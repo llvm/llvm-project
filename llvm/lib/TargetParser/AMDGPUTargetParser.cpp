@@ -46,12 +46,6 @@ struct GPUInfo {
   uint8_t BufferResourceNumRecordsWidth;
 };
 
-// Per-GPU data for the R600 GPUKinds.
-struct R600Info {
-  StringTable::Offset Name;
-  R600FeatureBitset Features;
-};
-
 #define GET_AMDGPU_NAME_TABLE
 #define GET_AMDGPU_GPU_TABLE
 #define GET_AMDGPU_GPU_ALIAS_TABLE
@@ -60,19 +54,10 @@ struct R600Info {
 #define GET_AMDGPU_FEATURE_NAME_TABLE
 #include "llvm/TargetParser/AMDGPUTargetParserDef.inc"
 
-#define GET_R600_NAME_TABLE
-#define GET_R600_GPU_TABLE
-#define GET_R600_GPU_ALIAS_TABLE
-#define GET_R600_FEATURE_NAME_TABLE
-#include "llvm/TargetParser/R600TargetParserDef.inc"
-
-// The string tables holding GPU-name-derived strings as offsets. R600 and
-// AMDGPU come from separate generated headers, each with its own pool.
+// The string table holding GPU-name-derived strings as offsets.
 constexpr StringTable AMDGPUNameStrTab = AMDGPUNameTable;
-constexpr StringTable R600NameStrTab = R600NameTable;
 
-// Look up the GPUInfo row for an AMDGCN GPUKind, or nullptr for GK_NONE / a
-// non-AMDGCN (R600) kind.
+// Look up the GPUInfo row for an AMDGCN GPUKind, or nullptr for GK_NONE.
 const GPUInfo *getAMDGPUInfo(GPUKind AK) {
   if (AK < AMDGPUFirstGPUKind)
     return nullptr;
@@ -80,16 +65,6 @@ const GPUInfo *getAMDGPUInfo(GPUKind AK) {
   if (Idx >= std::size(AMDGPUGPUTable))
     return nullptr;
   return &AMDGPUGPUTable[Idx];
-}
-
-// Look up the R600Info row for an R600 GPUKind, or nullptr for a non-R600 kind.
-const R600Info *getR600Info(GPUKind AK) {
-  if (AK < R600FirstGPUKind)
-    return nullptr;
-  unsigned Idx = AK - R600FirstGPUKind;
-  if (Idx >= std::size(R600GPUTable))
-    return nullptr;
-  return &R600GPUTable[Idx];
 }
 
 // Scan a name -> GPUKind table (canonical names, then aliases) for \p CPU.
@@ -297,19 +272,9 @@ StringRef llvm::AMDGPU::getSubArchName(Triple::SubArchType SubArch) {
       [AMDGPUSubArchTripleNameOffsets[SubArch - Triple::FirstAMDGPUSubArch]];
 }
 
-StringRef llvm::AMDGPU::getArchNameR600(GPUKind AK) {
-  const R600Info *Info = getR600Info(AK);
-  return Info ? R600NameStrTab[Info->Name] : "";
-}
-
 AMDGPU::GPUKind llvm::AMDGPU::parseArchAMDGCN(StringRef CPU) {
   return parseArchImpl(CPU, AMDGPUGPUTable, AMDGPUFirstGPUKind,
                        AMDGPUNameStrTab, AMDGPUGPUAliases);
-}
-
-AMDGPU::GPUKind llvm::AMDGPU::parseArchR600(StringRef CPU) {
-  return parseArchImpl(CPU, R600GPUTable, R600FirstGPUKind, R600NameStrTab,
-                       R600GPUAliases);
 }
 
 const AMDGPUFeatureBitset &AMDGPU::getFeatureBitset(GPUKind AK) {
@@ -321,12 +286,6 @@ const AMDGPUFeatureBitset &AMDGPU::getFeatureBitset(GPUKind AK) {
 const AMDGPUFeatureBitset &
 AMDGPU::getFeatureBitset(Triple::SubArchType SubArch) {
   return getFeatureBitset(getGPUKindFromSubArch(SubArch));
-}
-
-const R600FeatureBitset &AMDGPU::getFeatureBitsetR600(GPUKind AK) {
-  static constexpr R600FeatureBitset Empty{};
-  const R600Info *Info = getR600Info(AK);
-  return Info ? Info->Features : Empty;
 }
 
 void AMDGPU::getFeatureNames(const AMDGPUFeatureBitset &Features,
@@ -352,13 +311,6 @@ void AMDGPU::fillValidArchListAMDGCN(SmallVectorImpl<StringRef> &Values,
     if (isCPUValidForSubArch(SubArch, A.Kind))
       Values.push_back(AMDGPUNameStrTab[A.AltName]);
   }
-}
-
-void AMDGPU::fillValidArchListR600(SmallVectorImpl<StringRef> &Values) {
-  for (const R600Info &Info : R600GPUTable)
-    Values.push_back(R600NameStrTab[Info.Name]);
-  for (const GPUNameAlias &A : R600GPUAliases)
-    Values.push_back(R600NameStrTab[A.AltName]);
 }
 
 AMDGPU::IsaVersion AMDGPU::getIsaVersion(StringRef GPU) {
@@ -597,11 +549,11 @@ unsigned AMDGPU::getMaxWavesPerEU(Triple::SubArchType SubArch) {
 
 StringRef AMDGPU::getCanonicalArchName(const Triple &T, StringRef Arch) {
   assert(T.isAMDGPU());
-  auto ProcKind = T.isAMDGCN() ? parseArchAMDGCN(Arch) : parseArchR600(Arch);
+  GPUKind ProcKind = parseArchAMDGCN(Arch);
   if (ProcKind == GK_NONE)
     return StringRef();
 
-  return T.isAMDGCN() ? getArchNameAMDGCN(ProcKind) : getArchNameR600(ProcKind);
+  return getArchNameAMDGCN(ProcKind);
 }
 
 // Capability features clang queries via the feature bitset but must not
@@ -732,37 +684,10 @@ AMDGPU::fillAMDGPUFeatureMap(StringRef GPU, const Triple &T,
         addGPUFeatures(*Info, /*Overwrite=*/true, Features);
     Features["wavefrontsize32"] = true;
     Features["wavefrontsize64"] = true;
-  } else if (T.isAMDGCN()) {
-    return fillAMDGCNFeatureMap(GPU, T, Features);
-  } else {
-    if (GPU.empty())
-      GPU = "r600";
-
-    switch (llvm::AMDGPU::parseArchR600(GPU)) {
-    case GK_CAYMAN:
-    case GK_CYPRESS:
-    case GK_RV770:
-    case GK_RV670:
-      // TODO: Add fp64 when implemented.
-      break;
-    case GK_TURKS:
-    case GK_CAICOS:
-    case GK_BARTS:
-    case GK_SUMO:
-    case GK_REDWOOD:
-    case GK_JUNIPER:
-    case GK_CEDAR:
-    case GK_RV730:
-    case GK_RV710:
-    case GK_RS880:
-    case GK_R630:
-    case GK_R600:
-      break;
-    default:
-      llvm_unreachable("Unhandled GPU!");
-    }
+    return {NO_ERROR, StringRef()};
   }
-  return {NO_ERROR, StringRef()};
+
+  return fillAMDGCNFeatureMap(GPU, T, Features);
 }
 
 TargetID::TargetID(GPUKind Arch, const Triple &TT, TargetIDSetting XnackSetting,

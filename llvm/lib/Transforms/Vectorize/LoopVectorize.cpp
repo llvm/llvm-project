@@ -131,7 +131,6 @@
 #include "llvm/IR/Value.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/InstructionCost.h"
@@ -176,18 +175,11 @@ STATISTIC(LoopsEarlyExitVectorized, "Number of early exit loops vectorized");
 STATISTIC(LoopsPartialAliasVectorized,
           "Number of partial aliasing loops vectorized");
 
-static cl::opt<ElementCount> EpilogueVectorizationForceVF(
-    "epilogue-vectorization-force-VF", cl::init(ElementCount::getFixed(1)),
-    cl::Hidden,
-    cl::desc("When epilogue vectorization is enabled, and a value greater than "
-             "1 is specified, forces the given VF for all applicable epilogue "
-             "loops. Note: This allows all scalable VFs >= vscale x 1."));
-
 // Returns true if the epilogue VF has been set to a non-zero value other than
 // VF=1 (scalar).
-static bool hasForcedEpilogueVF() {
-  return EpilogueVectorizationForceVF.isNonZero() &&
-         EpilogueVectorizationForceVF != ElementCount::getFixed(1);
+static bool hasForcedEpilogueVF(const VectorizeOptions &Opts) {
+  return Opts.epilogue_vectorization_force_VF.isNonZero() &&
+         Opts.epilogue_vectorization_force_VF != ElementCount::getFixed(1);
 }
 
 // Likelyhood of bypassing the vectorized loop because there are zero trips left
@@ -2945,14 +2937,15 @@ static EpilogueLowering getEpilogueTailLowering(
     return CM_EpilogueAllowed;
   }
 
-  if (!Hints.getWidth() || !hasForcedEpilogueVF()) {
+  if (!Hints.getWidth() || !hasForcedEpilogueVF(Opts)) {
     reportVectorizationInfo("For now, epilogue tail-folding can't be "
                             "applied without forced main/epilogue loop VF",
                             "UnsupportedEpilogueTailFoldingPolicy", ORE, L);
     return CM_EpilogueAllowed;
   }
 
-  if (ElementCount::isKnownLE(Hints.getWidth(), EpilogueVectorizationForceVF)) {
+  if (ElementCount::isKnownLE(Hints.getWidth(),
+                              Opts.epilogue_vectorization_force_VF)) {
     reportVectorizationInfo("For now, epilogue tail-folding can't be applied "
                             "when VF of the main loop <= VF of the epilogue",
                             "UnsupportedEpilogueTailFoldingPolicy", ORE, L);
@@ -3080,8 +3073,8 @@ std::unique_ptr<VPlan> LoopVectorizationPlanner::selectBestEpiloguePlan(
     return nullptr;
   }
 
-  if (hasForcedEpilogueVF()) {
-    if (estimateElementCount(EpilogueVectorizationForceVF,
+  if (hasForcedEpilogueVF(Opts)) {
+    if (estimateElementCount(Opts.epilogue_vectorization_force_VF,
                              Config.getVScaleForTuning()) >=
         IC * estimateElementCount(MainLoopVF, Config.getVScaleForTuning())) {
       // Note that the main loop leaves IC * MainLoopVF iterations iff a scalar
@@ -3093,10 +3086,10 @@ std::unique_ptr<VPlan> LoopVectorizationPlanner::selectBestEpiloguePlan(
     }
 
     LLVM_DEBUG(dbgs() << "LEV: Epilogue vectorization factor is forced.\n");
-    if (hasPlanWithVF(EpilogueVectorizationForceVF)) {
+    if (hasPlanWithVF(Opts.epilogue_vectorization_force_VF)) {
       std::unique_ptr<VPlan> Clone(
-          getPlanFor(EpilogueVectorizationForceVF).duplicate());
-      Clone->setVF(EpilogueVectorizationForceVF);
+          getPlanFor(Opts.epilogue_vectorization_force_VF).duplicate());
+      Clone->setVF(Opts.epilogue_vectorization_force_VF);
       return Clone;
     }
 
@@ -5021,7 +5014,7 @@ void LoopVectorizationPlanner::plan(ElementCount UserVF, unsigned UserIC) {
         // Try to build a tail-folded epilogue Vplan. Otherwise build a regular
         // plan for the epilogue:
         if (!planForEpilogueTF()) {
-          ElementCount EpilogueUserVF = EpilogueVectorizationForceVF;
+          ElementCount EpilogueUserVF = Opts.epilogue_vectorization_force_VF;
           if (EpilogueUserVF.isVector() &&
               ElementCount::isKnownLT(EpilogueUserVF, UserVF)) {
             CM->collectNonVectorizedAndSetWideningDecisions(EpilogueUserVF);
@@ -5087,14 +5080,14 @@ bool LoopVectorizationPlanner::planForEpilogueTF() {
   });
 
   FixedScalableVFPair MaxFactors =
-      CM->computeMaxVF(EpilogueVectorizationForceVF, /*UserIC*/ 1);
+      CM->computeMaxVF(Opts.epilogue_vectorization_force_VF, /*UserIC*/ 1);
   if (!MaxFactors || !CM->foldTailByMasking()) {
     // Cases that should not be vectorized or tail-folded.
     reportVectorizationInfo("This case of epilogue loop can't be tail-folded",
                             "InvalidTailFoldedEpilogue", ORE, OrigLoop);
     return false;
   }
-  ElementCount MaxSafeVF = EpilogueVectorizationForceVF.isScalable()
+  ElementCount MaxSafeVF = Opts.epilogue_vectorization_force_VF.isScalable()
                                ? MaxFactors.ScalableVF
                                : MaxFactors.FixedVF;
   // TODO: A forced fixed-width main VF disables scalable vectorization, so the
@@ -5102,7 +5095,8 @@ bool LoopVectorizationPlanner::planForEpilogueTF() {
   // always rejected. Compute the epilogue's max safe VF independently of the
   // forced main VF, so that a fixed-width main loop with a scalable tail-folded
   // epilogue can still be forced.
-  if (!ElementCount::isKnownLE(EpilogueVectorizationForceVF, MaxSafeVF)) {
+  if (!ElementCount::isKnownLE(Opts.epilogue_vectorization_force_VF,
+                               MaxSafeVF)) {
     reportVectorizationInfo(
         "EpilogueVF ignored because it may be larger than the maximal safe VF",
         "InvalidTailFoldedEpilogue", ORE, OrigLoop);
@@ -5129,11 +5123,12 @@ bool LoopVectorizationPlanner::planForEpilogueTF() {
 
   // Collect the instructions (and their associated costs) that will be more
   // profitable to scalarize.
-  CM->collectNonVectorizedAndSetWideningDecisions(EpilogueVectorizationForceVF);
+  CM->collectNonVectorizedAndSetWideningDecisions(
+      Opts.epilogue_vectorization_force_VF);
 
   size_t NumPlansBefore = VPlans.size();
-  buildVPlans(*VPlan1, EpilogueVectorizationForceVF,
-              EpilogueVectorizationForceVF);
+  buildVPlans(*VPlan1, Opts.epilogue_vectorization_force_VF,
+              Opts.epilogue_vectorization_force_VF);
 
   // Building the tail-folded VPlan may fail, e.g. maxnum/minnum reductions
   // without nnan need a scalar tail.
@@ -5144,7 +5139,7 @@ bool LoopVectorizationPlanner::planForEpilogueTF() {
     return false;
   }
   VPlan &Plan = *VPlans.back();
-  assert(Plan.getSingleVF() == EpilogueVectorizationForceVF &&
+  assert(Plan.getSingleVF() == Opts.epilogue_vectorization_force_VF &&
          Plan.hasTailFolded() &&
          "Expected to build a valid tail-folded VPlan with epilogue VF");
 
@@ -5160,7 +5155,8 @@ bool LoopVectorizationPlanner::planForEpilogueTF() {
     return false;
   }
 
-  if (!cost(Plan, EpilogueVectorizationForceVF, /*RU=*/nullptr).isValid()) {
+  if (!cost(Plan, Opts.epilogue_vectorization_force_VF, /*RU=*/nullptr)
+           .isValid()) {
     VPlans.pop_back();
     reportVectorizationInfo("This case of epilogue loop can't be tail-folded "
                             "- Invalid costs",
@@ -5373,10 +5369,11 @@ LoopVectorizationPlanner::computeBestVF() {
     return {VectorizationFactor(FirstPlan.getSingleVF(), 0, 0), &FirstPlan};
   }
 
-  if (hasPlanWithVF(UserVF) && hasForcedEpilogueVF() && VPlans.size() == 2) {
+  if (hasPlanWithVF(UserVF) && hasForcedEpilogueVF(Opts) &&
+      VPlans.size() == 2) {
     assert(VPlans[0]->getSingleVF() == UserVF &&
            "expected second plan to be for the forced UserVF");
-    assert(VPlans[1]->getSingleVF() == EpilogueVectorizationForceVF &&
+    assert(VPlans[1]->getSingleVF() == Opts.epilogue_vectorization_force_VF &&
            "expected first plan to be for the forced epilogue VF");
     return {VectorizationFactor(UserVF, 0, 0), VPlans[0].get()};
   }
@@ -6985,7 +6982,8 @@ static bool isOutsideLoopWorkProfitable(GeneratedRTChecks &Checks,
   //      early exits, the vector.early.exit blocks.
   //  * VecC is the cost of a single vector iteration.
   //  * TC is the actual trip count of the loop
-  //  * VF is the vectorization factor
+  //  * VF is the effective vectorization factor, i.e. the number of original
+  //    iterations processed per vector iteration
   //  * EpiCost is the cost of the generated epilogue, including the cost
   //    of the remaining scalar operations.
   //
@@ -6999,7 +6997,7 @@ static bool isOutsideLoopWorkProfitable(GeneratedRTChecks &Checks,
   // For now we assume the epilogue cost EpiC = 0 for simplicity. Note that
   // the computations are performed on doubles, not integers and the result
   // is rounded up, hence we get an upper estimate of the TC.
-  unsigned IntVF = estimateElementCount(VF.Width, VScale);
+  unsigned IntVF = estimateElementCount(Plan.getEffectiveVF(VF.Width), VScale);
   uint64_t Div = ScalarC * IntVF - VF.Cost.getValue();
   uint64_t MinTC1 =
       Div == 0 ? 0 : divideCeil(TotalCost.getValue() * IntVF, Div);
