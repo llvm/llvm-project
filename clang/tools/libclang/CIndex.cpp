@@ -5294,10 +5294,10 @@ static const Decl *getDeclFromExpr(const Stmt *E) {
 // the name up in the primary template. Return null unless exactly one
 // declaration is found, since the cursor can only name one.
 static const Decl *getDeclFromDependentExpr(const Expr *E, ASTContext &Ctx) {
-  // Look through a call to its callee, as getDeclFromExpr() does. Only the
-  // dependent names themselves are resolved: HeuristicResolver's handling of
-  // other callees (e.g., returning the class a call returns) doesn't name what
-  // the call refers to.
+  // Look through a call to its callee, as getDeclFromExpr() does, and resolve
+  // only the dependent name itself. HeuristicResolver::resolveCalleeOfCallExpr()
+  // isn't suitable; for example, for 'm.make()()', it would return the class that
+  // 'm.make()' returns, rather than 'make'.
   if (const auto *CE = dyn_cast<CallExpr>(E))
     return getDeclFromDependentExpr(CE->getCallee(), Ctx);
 
