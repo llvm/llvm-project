@@ -29,7 +29,6 @@
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineOptimizationRemarkEmitter.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
-#include "llvm/InitializePasses.h"
 #include "llvm/Pass.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
@@ -37,12 +36,6 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "hexagon-hvx-save"
-
-static cl::opt<unsigned> HVXSaveThreshold(
-    "hexagon-hvx-save-threshold", cl::Hidden, cl::init(128 * 8),
-    cl::desc("Minimum number of bytes of HVX caller-saved register data live "
-             "across a call to trigger a remark (default: 8 x 128-byte "
-             "vectors)"));
 
 namespace {
 
@@ -179,7 +172,7 @@ struct HexagonHVXSaveRemark : public MachineFunctionPass {
                             << " has " << NumVecs << " HVX vector(s) live ("
                             << TotalBytes << " bytes)\n");
 
-          if (TotalBytes >= HVXSaveThreshold) {
+          if (TotalBytes >= HST.getCLOpts().hvx_save_threshold) {
             MORE.emit([&]() {
               MachineOptimizationRemarkAnalysis R(
                   DEBUG_TYPE, "HVXSaveAroundCall", MI.getDebugLoc(), &MBB);

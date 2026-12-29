@@ -31,6 +31,7 @@ class MachineBlockFrequencyInfo;
 class MachineDominatorTree;
 class MachineLoopInfo;
 class ProfileSummaryInfo;
+class RegisterClassInfo;
 class VirtRegMap;
 
 struct CompSpillWeight {
@@ -58,10 +59,6 @@ class LLVM_LIBRARY_VISIBILITY RABasic : public MachineFunctionPass,
   std::priority_queue<const LiveInterval *, std::vector<const LiveInterval *>,
                       CompSpillWeight>
       Queue;
-
-  // Scratch space.  Allocated here to avoid repeated malloc calls in
-  // selectOrSplit().
-  BitVector UsableRegs;
 
   bool LRE_CanEraseVirtReg(Register) override;
   void LRE_WillShrinkVirtReg(Register) override;
@@ -99,7 +96,7 @@ public:
   bool run(MachineFunction &MF, VirtRegMap &VRM, LiveIntervals &LIS,
            LiveRegMatrix &LRM, LiveStacks &LSS, MachineBlockFrequencyInfo &MBFI,
            MachineDominatorTree &MDT, MachineLoopInfo &Loops,
-           ProfileSummaryInfo *PSI);
+           RegisterClassInfo &RCI, ProfileSummaryInfo *PSI);
 
   MachineFunctionProperties getRequiredProperties() const override {
     return MachineFunctionProperties().set(

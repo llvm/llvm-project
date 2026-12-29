@@ -45,6 +45,7 @@ enum CondCodes {
 FunctionPass *createNVPTXISelDag(NVPTXTargetMachine &TM,
                                  llvm::CodeGenOptLevel OptLevel);
 ModulePass *createNVPTXAssignValidGlobalNamesLegacyPass();
+ModulePass *createNVPTXCanonicalizeDynamicSharedLegacyPass();
 ModulePass *createGenericToNVVMLegacyPass();
 ModulePass *createNVPTXCtorDtorLoweringLegacyPass();
 FunctionPass *createNVPTXAtomicLowerLegacyPass();
@@ -60,7 +61,6 @@ FunctionPass *createNVPTXLowerAllocaLegacyPass();
 FunctionPass *createNVPTXLowerUnreachableLegacyPass(bool TrapUnreachable,
                                                     bool NoTrapAfterNoreturn);
 FunctionPass *createNVPTXLowerAggrCopiesLegacyPass();
-FunctionPass *createNVPTXMarkKernelPtrsGlobalPass();
 FunctionPass *createNVPTXTagInvariantLoadsPass();
 FunctionPass *createNVPTXIRPeepholePass();
 MachineFunctionPass *createNVPTXPeepholeLegacyPass();
@@ -74,6 +74,7 @@ void initializeNVPTXAllocaHoistingLegacyPassPass(PassRegistry &);
 void initializeNVPTXAsmPrinterPass(PassRegistry &);
 void initializeNVPTXAssignValidGlobalNamesLegacyPassPass(PassRegistry &);
 void initializeNVPTXAtomicLowerLegacyPassPass(PassRegistry &);
+void initializeNVPTXCanonicalizeDynamicSharedLegacyPassPass(PassRegistry &);
 void initializeNVPTXCtorDtorLoweringLegacyPass(PassRegistry &);
 void initializeNVPTXLowerAggrCopiesLegacyPassPass(PassRegistry &);
 void initializeNVPTXLowerAllocaLegacyPassPass(PassRegistry &);
@@ -84,11 +85,9 @@ void initializeNVPTXProxyRegErasureLegacyPassPass(PassRegistry &);
 void initializeNVPTXForwardParamsLegacyPassPass(PassRegistry &);
 void initializeNVPTXAddressFolderLegacyPassPass(PassRegistry &);
 void initializeNVVMIntrRangePass(PassRegistry &);
-void initializeNVVMReflectPass(PassRegistry &);
 void initializeNVPTXAAWrapperPassPass(PassRegistry &);
 void initializeNVPTXExternalAAWrapperPass(PassRegistry &);
 void initializeNVPTXPeepholeLegacyPassPass(PassRegistry &);
-void initializeNVPTXMarkKernelPtrsGlobalLegacyPassPass(PassRegistry &);
 void initializeNVPTXTagInvariantLoadLegacyPassPass(PassRegistry &);
 void initializeNVPTXIRPeepholePass(PassRegistry &);
 void initializeNVPTXPrologEpilogLegacyPassPass(PassRegistry &);
@@ -101,6 +100,12 @@ public:
 
 class NVPTXAssignValidGlobalNamesPass
     : public RequiredPassInfoMixin<NVPTXAssignValidGlobalNamesPass> {
+public:
+  PreservedAnalyses run(Module &M, ModuleAnalysisManager &MAM);
+};
+
+class NVPTXCanonicalizeDynamicSharedPass
+    : public RequiredPassInfoMixin<NVPTXCanonicalizeDynamicSharedPass> {
 public:
   PreservedAnalyses run(Module &M, ModuleAnalysisManager &MAM);
 };
@@ -188,12 +193,6 @@ public:
   PreservedAnalyses run(Function &F, FunctionAnalysisManager &FAM);
 };
 
-class NVPTXMarkKernelPtrsGlobalPass
-    : public OptionalPassInfoMixin<NVPTXMarkKernelPtrsGlobalPass> {
-public:
-  PreservedAnalyses run(Function &F, FunctionAnalysisManager &FAM);
-};
-
 class NVPTXTagInvariantLoadsPass
     : public OptionalPassInfoMixin<NVPTXTagInvariantLoadsPass> {
 public:
@@ -211,6 +210,10 @@ class NVPTXAddressFolderPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 class NVPTXForwardParamsPass
@@ -218,6 +221,10 @@ class NVPTXForwardParamsPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 class NVPTXISelDAGToDAGPass : public SelectionDAGISelPass {
@@ -250,6 +257,10 @@ class NVPTXReplaceImageHandlesPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 namespace NVPTX {
@@ -424,7 +435,8 @@ enum CvtMode {
   FTZ_FLAG = 0x10,
   SAT_FLAG = 0x20,
   RELU_FLAG = 0x40,
-  SATFINITE_FLAG = 0x80
+  SATFINITE_FLAG = 0x80,
+  PZO_FLAG = 0x100
 };
 }
 

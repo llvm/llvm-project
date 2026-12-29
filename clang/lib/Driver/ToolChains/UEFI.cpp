@@ -90,7 +90,7 @@ void tools::uefi::Linker::ConstructJob(Compilation &C, const JobAction &JA,
   bool NoLibc = Args.hasArg(options::OPT_nolibc);
   if (!Args.hasArg(options::OPT_nostdlib, options::OPT_nodefaultlibs,
                    options::OPT_r)) {
-    addSanitizerRuntimes(TC, Args, CmdArgs);
+    addSanitizerRuntimes(TC, Args, CmdArgs, C);
 
     addXRayRuntime(TC, Args, CmdArgs);
 
@@ -114,7 +114,7 @@ void tools::uefi::Linker::ConstructJob(Compilation &C, const JobAction &JA,
 
   auto LinkerPath = TC.GetProgramPath(Linker.str().c_str());
   auto LinkCmd = std::make_unique<Command>(
-      JA, *this, ResponseFileSupport::AtFileUTF16(),
+      JA, *this, ResponseFileSupport::AtFileMSVC(),
       Args.MakeArgString(LinkerPath), CmdArgs, Inputs, Output);
   C.addCommand(std::move(LinkCmd));
 }

@@ -423,7 +423,7 @@ SourceManager::GetDefaultFileAndLine() {
       Module *executable_ptr = target_sp->GetExecutableModulePointer();
       if (executable_ptr) {
         SymbolContextList sc_list;
-        ConstString main_name("main");
+        static constexpr llvm::StringLiteral main_name("main");
 
         ModuleFunctionSearchOptions function_options;
         function_options.include_symbols =
@@ -486,28 +486,6 @@ SourceManager::File::File(SupportFileNSP support_file_nsp, TargetSP target_sp)
 
 void SourceManager::File::CommonInitializer(SupportFileNSP support_file_nsp,
                                             TargetSP target_sp) {
-  // It might take a while to read a source file, for example because it's
-  // coming from a virtual file system that's fetching the data on demand. When
-  // reading the data exceeds a certain threshold, show a progress event to let
-  // the user know what's going on.
-  static constexpr auto g_progress_delay = std::chrono::milliseconds(500);
-
-  std::future<void> future = std::async(std::launch::async, [=]() {
-    CommonInitializerImpl(support_file_nsp, target_sp);
-  });
-
-  std::optional<Progress> progress;
-  if (future.wait_for(g_progress_delay) == std::future_status::timeout) {
-    Debugger *debugger = target_sp ? &target_sp->GetDebugger() : nullptr;
-    progress.emplace("Loading source file",
-                     support_file_nsp->GetSpecOnly().GetFilename().str(), 1,
-                     debugger);
-  }
-  future.wait();
-}
-
-void SourceManager::File::CommonInitializerImpl(SupportFileNSP support_file_nsp,
-                                                TargetSP target_sp) {
   // Set the file and update the modification time.
   SetSupportFile(support_file_nsp);
 
@@ -580,8 +558,29 @@ void SourceManager::File::CommonInitializerImpl(SupportFileNSP support_file_nsp,
 
   // If the file exists, read in the data.
   if (m_mod_time != llvm::sys::TimePoint<>()) {
-    m_data_sp = FileSystem::Instance().CreateDataBuffer(
-        m_support_file_nsp->GetSpecOnly());
+    // It might take a while to read a source file, for example because it's
+    // coming from a virtual file system that's fetching the data on demand.
+    // When reading the data exceeds a certain threshold, show a progress event
+    // to let the user know what's going on.
+    //
+    // Only the read runs on another thread. The lookups above lock recursive
+    // mutexes the caller may hold, such as the target's module list mutex.
+    static constexpr auto g_progress_delay = std::chrono::milliseconds(500);
+
+    std::future<void> future = std::async(std::launch::async, [this]() {
+      m_data_sp = FileSystem::Instance().CreateDataBuffer(
+          m_support_file_nsp->GetSpecOnly());
+    });
+
+    std::optional<Progress> progress;
+    if (future.wait_for(g_progress_delay) == std::future_status::timeout) {
+      Debugger *debugger = target_sp ? &target_sp->GetDebugger() : nullptr;
+      progress.emplace("Loading source file",
+                       support_file_nsp->GetSpecOnly().GetFilename().str(), 1,
+                       debugger);
+    }
+    future.wait();
+
     // Even if we have a valid modification time, reading the data might fail.
     // Use the checksum from the line entry so we don't show a checksum
     // mismatch.
@@ -611,15 +610,17 @@ uint32_t SourceManager::File::GetLineOffset(uint32_t line) {
     return 0;
 
   if (CalculateLineOffsets(line)) {
-    if (line < m_offsets.size())
-      return m_offsets[line - 1]; // yes we want "line - 1" in the index
+    SharedLocked<const LineOffsets *, std::shared_mutex> offsets =
+        m_offsets.LockShared();
+    if (line < offsets->size())
+      return (*offsets)[line - 1]; // yes we want "line - 1" in the index
   }
   return UINT32_MAX;
 }
 
 uint32_t SourceManager::File::GetNumLines() {
   CalculateLineOffsets();
-  return m_offsets.size();
+  return m_offsets.LockShared()->size();
 }
 
 const char *SourceManager::File::PeekLineData(uint32_t line) {
@@ -669,7 +670,7 @@ bool SourceManager::File::LineIsValid(uint32_t line) {
     return false;
 
   if (CalculateLineOffsets(line))
-    return line < m_offsets.size();
+    return line < m_offsets.LockShared()->size();
   return false;
 }
 
@@ -782,11 +783,22 @@ bool SourceManager::File::CalculateLineOffsets(uint32_t line) {
   line =
       UINT32_MAX; // TODO: take this line out when we support partial indexing
   if (line == UINT32_MAX) {
-    // Already done?
-    if (!m_offsets.empty() && m_offsets[0] == UINT32_MAX)
+    // Already done? Check with just a reader lock first so concurrent reads
+    // of an already-indexed file don't serialize on each other.
+    {
+      SharedLocked<const LineOffsets *, std::shared_mutex> offsets =
+          m_offsets.LockShared();
+      if (!offsets->empty() && (*offsets)[0] == UINT32_MAX)
+        return true;
+    }
+
+    Locked<LineOffsets *, std::shared_mutex> offsets = m_offsets.Lock();
+    // Another thread may have finished indexing while we were waiting for
+    // the writer lock.
+    if (!offsets->empty() && (*offsets)[0] == UINT32_MAX)
       return true;
 
-    if (m_offsets.empty()) {
+    if (offsets->empty()) {
       if (!m_data_sp)
         return false;
 
@@ -798,7 +810,7 @@ bool SourceManager::File::CalculateLineOffsets(uint32_t line) {
 
         // Push a 1 at index zero to indicate the file has been completely
         // indexed.
-        m_offsets.push_back(UINT32_MAX);
+        offsets->push_back(UINT32_MAX);
         const char *s;
         for (s = start; s < end; ++s) {
           char curr_ch = *s;
@@ -810,12 +822,12 @@ bool SourceManager::File::CalculateLineOffsets(uint32_t line) {
                   ++s;
               }
             }
-            m_offsets.push_back(s + 1 - start);
+            offsets->push_back(s + 1 - start);
           }
         }
-        if (!m_offsets.empty()) {
-          if (m_offsets.back() < size_t(end - start))
-            m_offsets.push_back(end - start);
+        if (!offsets->empty()) {
+          if (offsets->back() < size_t(end - start))
+            offsets->push_back(end - start);
         }
         return true;
       }

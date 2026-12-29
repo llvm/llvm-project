@@ -14,16 +14,15 @@
 #include "SIPreAllocateWWMRegs.h"
 #include "AMDGPU.h"
 #include "GCNSubtarget.h"
-#include "MCTargetDesc/AMDGPUMCTargetDesc.h"
 #include "SIMachineFunctionInfo.h"
+#include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/PostOrderIterator.h"
-#include "llvm/CodeGen/LiveDebugVariables.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/LiveRegMatrix.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/RegisterClassInfo.h"
-#include "llvm/CodeGen/SlotIndexes.h"
 #include "llvm/CodeGen/VirtRegMap.h"
 #include "llvm/InitializePasses.h"
 
@@ -31,12 +30,10 @@ using namespace llvm;
 
 #define DEBUG_TYPE "si-pre-allocate-wwm-regs"
 
-static cl::opt<bool>
-    EnablePreallocateSGPRSpillVGPRs("amdgpu-prealloc-sgpr-spill-vgprs",
-                                    cl::init(false), cl::Hidden);
-
 bool llvm::isPreallocateSGPRSpillVGPRsEnabled(const MachineFunction &MF) {
-  return EnablePreallocateSGPRSpillVGPRs ||
+  return MF.getSubtarget<GCNSubtarget>()
+             .getCLOpts()
+             .prealloc_sgpr_spill_vgprs ||
          MF.getFunction().hasFnAttribute("amdgpu-prealloc-sgpr-spill-vgprs");
 }
 
@@ -50,19 +47,20 @@ private:
   LiveIntervals *LIS;
   LiveRegMatrix *Matrix;
   VirtRegMap *VRM;
-  const RegisterClassInfo &RegClassInfo;
+  RegisterClassInfo &RCI;
 
   std::vector<unsigned> RegsToRewrite;
 #ifndef NDEBUG
   void printWWMInfo(const MachineInstr &MI);
 #endif
-  bool processDef(MachineOperand &MO);
+  bool processDef(MachineOperand &MO, const BitVector *PerLaneMask = nullptr);
+  bool preallocateLDSFlushScratch(MachineFunction &MF);
   void rewriteRegs(MachineFunction &MF);
 
 public:
   SIPreAllocateWWMRegs(LiveIntervals *LIS, LiveRegMatrix *Matrix,
-                       VirtRegMap *VRM, const RegisterClassInfo &RCI)
-      : LIS(LIS), Matrix(Matrix), VRM(VRM), RegClassInfo(RCI) {}
+                       VirtRegMap *VRM, RegisterClassInfo &RCI)
+      : LIS(LIS), Matrix(Matrix), VRM(VRM), RCI(RCI) {}
   bool run(MachineFunction &MF);
 };
 
@@ -78,14 +76,8 @@ public:
     AU.addRequired<LiveIntervalsWrapperPass>();
     AU.addRequired<VirtRegMapWrapperLegacy>();
     AU.addRequired<LiveRegMatrixWrapperLegacy>();
-    // TODO: Update RCI with the additional reserved registers the pass sets.
     AU.addRequired<MachineRegisterClassInfoWrapperPass>();
-    AU.setPreservesCFG();
-    AU.addPreserved<LiveIntervalsWrapperPass>();
-    AU.addPreserved<SlotIndexesWrapperPass>();
-    AU.addPreserved<VirtRegMapWrapperLegacy>();
-    AU.addPreserved<LiveRegMatrixWrapperLegacy>();
-    AU.addPreserved<LiveDebugVariablesWrapperLegacy>();
+    AU.setPreservesAll();
     MachineFunctionPass::getAnalysisUsage(AU);
   }
 };
@@ -105,11 +97,8 @@ char SIPreAllocateWWMRegsLegacy::ID = 0;
 
 char &llvm::SIPreAllocateWWMRegsLegacyID = SIPreAllocateWWMRegsLegacy::ID;
 
-FunctionPass *llvm::createSIPreAllocateWWMRegsLegacyPass() {
-  return new SIPreAllocateWWMRegsLegacy();
-}
-
-bool SIPreAllocateWWMRegs::processDef(MachineOperand &MO) {
+bool SIPreAllocateWWMRegs::processDef(MachineOperand &MO,
+                                      const BitVector *PerLaneMask) {
   Register Reg = MO.getReg();
   if (Reg.isPhysical())
     return false;
@@ -122,54 +111,47 @@ bool SIPreAllocateWWMRegs::processDef(MachineOperand &MO) {
 
   LiveInterval &LI = LIS->getInterval(Reg);
 
-  for (MCRegister PhysReg : RegClassInfo.getOrder(MRI->getRegClass(Reg))) {
-    if (!MRI->isPhysRegUsed(PhysReg, /*SkipRegMaskTest=*/true) &&
-        Matrix->checkInterference(LI, PhysReg) == LiveRegMatrix::IK_Free) {
-      Matrix->assign(LI, PhysReg);
-      assert(PhysReg != 0);
-      RegsToRewrite.push_back(Reg);
-      return true;
-    }
+  bool IsLDSFlushScratch = PerLaneMask != nullptr;
+  for (MCRegister PhysReg : RCI.getOrder(MRI->getRegClass(Reg))) {
+    if (IsLDSFlushScratch && !PerLaneMask->empty() &&
+        !PerLaneMask->test(PhysReg))
+      continue;
+    if (MRI->isPhysRegUsed(PhysReg, /*SkipRegMaskTest=*/true))
+      continue;
+
+    // The flush scratch is allocated first, and every flush initializes it
+    // before use. Its virtual live range does not have to survive regmasks.
+    if (IsLDSFlushScratch
+            ? Matrix->checkRegUnitInterference(LI, PhysReg)
+            : Matrix->checkInterference(LI, PhysReg) != LiveRegMatrix::IK_Free)
+      continue;
+
+    Matrix->assign(LI, PhysReg);
+    assert(PhysReg != 0);
+    RegsToRewrite.push_back(Reg);
+    return true;
   }
 
   llvm_unreachable("physreg not found for WWM expression");
 }
 
 void SIPreAllocateWWMRegs::rewriteRegs(MachineFunction &MF) {
-  for (MachineBasicBlock &MBB : MF) {
-    for (MachineInstr &MI : MBB) {
-      for (MachineOperand &MO : MI.operands()) {
-        if (!MO.isReg())
-          continue;
-
-        const Register VirtReg = MO.getReg();
-        if (VirtReg.isPhysical())
-          continue;
-
-        if (!VirtReg.isValid())
-          continue;
-
-        if (!VRM->hasPhys(VirtReg))
-          continue;
-
-        Register PhysReg = VRM->getPhys(VirtReg);
-        const unsigned SubReg = MO.getSubReg();
-        if (SubReg != 0) {
-          PhysReg = TRI->getSubReg(PhysReg, SubReg);
-          MO.setSubReg(0);
-        }
-
-        MO.setReg(PhysReg);
-        MO.setIsRenamable(false);
-      }
-    }
-  }
-
   SIMachineFunctionInfo *MFI = MF.getInfo<SIMachineFunctionInfo>();
 
   for (unsigned Reg : RegsToRewrite) {
     const Register PhysReg = VRM->getPhys(Reg);
     assert(PhysReg != 0);
+
+    // Include the instructions inside bundles as well as the bundle header.
+    for (MachineOperand &MO : make_early_inc_range(MRI->reg_operands(Reg))) {
+      if (unsigned SubReg = MO.getSubReg()) {
+        MO.setSubReg(0);
+        MO.setReg(TRI->getSubReg(PhysReg, SubReg));
+      } else {
+        MO.setReg(PhysReg);
+      }
+      MO.setIsRenamable(false);
+    }
 
     LiveInterval &LI = LIS->getInterval(Reg);
     Matrix->unassign(LI, /*ClearAllReferencingSegments=*/true);
@@ -180,8 +162,53 @@ void SIPreAllocateWWMRegs::rewriteRegs(MachineFunction &MF) {
 
   RegsToRewrite.clear();
 
-  // Update the set of reserved registers to include WWM ones.
+  // Update the set of reserved registers to include WWM ones
+  // without unnecessarily invalidating RegClassInfo.
   MRI->freezeReservedRegs();
+  RCI.updateReservedRegs(MRI->getReservedRegs());
+}
+
+bool SIPreAllocateWWMRegs::preallocateLDSFlushScratch(MachineFunction &MF) {
+  if (MF.empty() ||
+      !MF.getSubtarget<GCNSubtarget>().hasNeedsLDSFlushForAsyncLDSAccess())
+    return false;
+
+  auto *MFI = MF.getInfo<SIMachineFunctionInfo>();
+  for (MachineInstr &MI : MF.front()) {
+    if (!MI.isImplicitDef())
+      continue;
+    MachineOperand &Def = MI.getOperand(0);
+    if (!Def.getReg().isVirtual() ||
+        !MFI->checkFlag(Def.getReg(), AMDGPU::VirtRegFlag::LDS_FLUSH_SCRATCH))
+      continue;
+
+    // The scratch register is reserved independently of the SGPR spill pool.
+    // It must not share a physical register with any per-lane VGPR value.
+    BitVector PerLaneMask = MFI->getPerLaneVGPRMask();
+    MFI->clearPerLaneVGPRAllocMask();
+    MRI->freezeReservedRegs();
+    RCI.updateReservedRegs(MRI->getReservedRegs());
+    Register ScratchVGPR = Def.getReg();
+    bool Assigned = processDef(Def, &PerLaneMask);
+    if (Assigned) {
+      // These ties only connect the virtual live range. The reserved physical
+      // register is initialized before every use inside a flush bundle.
+      for (MachineOperand &Use :
+           make_early_inc_range(MRI->use_operands(ScratchVGPR))) {
+        if (Use.isTied())
+          Use.getParent()->removeOperand(Use.getOperandNo());
+      }
+    }
+    MFI->updatePerLaneVGPRMask(PerLaneMask);
+    rewriteRegs(MF);
+    if (!Assigned)
+      return false;
+    // The flush bundles now define the physical scratch register directly.
+    LIS->RemoveMachineInstrFromMaps(MI);
+    MI.eraseFromParent();
+    return true;
+  }
+  return false;
 }
 
 #ifndef NDEBUG
@@ -213,7 +240,7 @@ bool SIPreAllocateWWMRegsLegacy::runOnMachineFunction(MachineFunction &MF) {
   auto *LIS = &getAnalysis<LiveIntervalsWrapperPass>().getLIS();
   auto *Matrix = &getAnalysis<LiveRegMatrixWrapperLegacy>().getLRM();
   auto *VRM = &getAnalysis<VirtRegMapWrapperLegacy>().getVRM();
-  const auto &RCI = getAnalysis<MachineRegisterClassInfoWrapperPass>().getRCI();
+  auto &RCI = getAnalysis<MachineRegisterClassInfoWrapperPass>().getRCI();
   return SIPreAllocateWWMRegs(LIS, Matrix, VRM, RCI).run(MF);
 }
 
@@ -226,6 +253,7 @@ bool SIPreAllocateWWMRegs::run(MachineFunction &MF) {
   TRI = &TII->getRegisterInfo();
   MRI = &MF.getRegInfo();
 
+  bool AllocatedLDSFlushScratch = preallocateLDSFlushScratch(MF);
   bool PreallocateSGPRSpillVGPRs = isPreallocateSGPRSpillVGPRsEnabled(MF);
 
   bool RegsAssigned = false;
@@ -271,7 +299,7 @@ bool SIPreAllocateWWMRegs::run(MachineFunction &MF) {
   }
 
   if (!RegsAssigned)
-    return false;
+    return AllocatedLDSFlushScratch;
 
   rewriteRegs(MF);
   return true;
@@ -283,12 +311,7 @@ SIPreAllocateWWMRegsPass::run(MachineFunction &MF,
   auto *LIS = &MFAM.getResult<LiveIntervalsAnalysis>(MF);
   auto *Matrix = &MFAM.getResult<LiveRegMatrixAnalysis>(MF);
   auto *VRM = &MFAM.getResult<VirtRegMapAnalysis>(MF);
-  const auto &RCI = MFAM.getResult<MachineRegisterClassAnalysis>(MF);
+  auto &RCI = MFAM.getResult<MachineRegisterClassAnalysis>(MF);
   SIPreAllocateWWMRegs(LIS, Matrix, VRM, RCI).run(MF);
-  // The pass reserves WWM registers, invalidating RegisterClassInfo's
-  // allocation order, so it cannot be preserved (see the legacy
-  // getAnalysisUsage above).
-  PreservedAnalyses PA = PreservedAnalyses::all();
-  PA.abandon<MachineRegisterClassAnalysis>();
-  return PA;
+  return PreservedAnalyses::all();
 }

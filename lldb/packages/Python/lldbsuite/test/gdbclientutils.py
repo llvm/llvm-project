@@ -42,8 +42,8 @@ def escape_binary(message):
     Escape the binary message using the process described in the GDB server
     protocol documentation.
 
-    Most bytes are sent through as-is, but $, #, and { are escaped by writing
-    a { followed by the original byte mod 0x20.
+    Most bytes are sent through as-is, but $, #, and } are escaped by writing
+    a } followed by the original byte XOR 0x20.
     """
     out = ""
     for c in message:
@@ -292,6 +292,8 @@ class MockGDBServerResponder:
             return self.vAttach(int(pid, 16))
         if packet[0] == "Z":
             return self.setBreakpoint(packet)
+        if packet[0] == "z":
+            return self.clearBreakpoint(packet)
         if packet.startswith("qThreadStopInfo"):
             threadnum = int(packet[15:], 16)
             return self.threadStopInfo(threadnum)
@@ -299,6 +301,8 @@ class MockGDBServerResponder:
             return self.QThreadSuffixSupported()
         if packet == "QListThreadsInStopReply":
             return self.QListThreadsInStopReply()
+        if packet == "jThreadsInfo":
+            return self.jThreadsInfo()
         if packet.startswith("qMemoryRegionInfo:"):
             return self.qMemoryRegionInfo(int(packet.split(":")[1], 16))
         if packet == "qQueryGDBServer":
@@ -355,6 +359,9 @@ class MockGDBServerResponder:
         return "2f"
 
     def qOffsets(self) -> str:
+        return ""
+
+    def jThreadsInfo(self) -> str:
         return ""
 
     def qProcessInfo(self) -> str:
@@ -444,6 +451,9 @@ class MockGDBServerResponder:
     def setBreakpoint(self, packet) -> str:
         raise self.UnexpectedPacketException()
 
+    def clearBreakpoint(self, packet) -> str:
+        raise self.UnexpectedPacketException()
+
     def threadStopInfo(self, threadnum) -> str:
         return ""
 
@@ -495,6 +505,25 @@ class MockGDBServerResponder:
 
     class UnexpectedPacketException(Exception):
         pass
+
+
+class MockGDBServerXMLResponder(MockGDBServerResponder):
+    def __init__(self, docs, register_data):
+        super().__init__()
+        self.docs = docs
+        self.register_data = register_data
+
+    def qXferRead(self, obj, annex, offset, length):
+        try:
+            return self.docs[annex], False
+        except KeyError:
+            return None, False
+
+    def readRegister(self, regnum):
+        return "E01"
+
+    def readRegisters(self):
+        return self.register_data
 
 
 class ServerChannel(ABC):

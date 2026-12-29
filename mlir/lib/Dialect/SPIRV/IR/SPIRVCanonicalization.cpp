@@ -140,13 +140,10 @@ struct ArithmeticExtendedBinaryFold final : OpRewritePattern<Op> {
     Value lhs = op.getOperand1();
     Value rhs = op.getOperand2();
 
-    // iaddcarry  (x, 0) = <0, x>
-    // isubborrow (x, 0) = <x, 0>
+    // iaddcarry/isubborrow (x, 0) = <x, 0>
     if (matchPattern(rhs, m_Zero())) {
-      std::array<Value, 2> constituents =
-          IsSub ? std::array{lhs, rhs} : std::array{rhs, lhs};
-      rewriter.replaceOpWithNewOp<spirv::CompositeConstructOp>(op, op.getType(),
-                                                               constituents);
+      rewriter.replaceOpWithNewOp<spirv::CompositeConstructOp>(
+          op, op.getType(), ValueRange{lhs, rhs});
       return success();
     }
 
@@ -250,23 +247,18 @@ struct MulExtendedFold final : OpRewritePattern<MulOp> {
   }
 };
 
-using SMulExtendedOpFold = MulExtendedFold<spirv::SMulExtendedOp, true>;
-void spirv::SMulExtendedOp::getCanonicalizationPatterns(
-    RewritePatternSet &patterns, MLIRContext *context) {
-  patterns.add<SMulExtendedOpFold>(context);
-}
+template <typename MulOp>
+struct MulExtendedOpXOne final : OpRewritePattern<MulOp> {
+  using OpRewritePattern<MulOp>::OpRewritePattern;
 
-struct UMulExtendedOpXOne final : OpRewritePattern<spirv::UMulExtendedOp> {
-  using Base::Base;
-
-  LogicalResult matchAndRewrite(spirv::UMulExtendedOp op,
+  LogicalResult matchAndRewrite(MulOp op,
                                 PatternRewriter &rewriter) const override {
     Location loc = op.getLoc();
     Value lhs = op.getOperand1();
     Value rhs = op.getOperand2();
     Type constituentType = lhs.getType();
 
-    // umulextended (x, 1) = <x, 0>
+    // [su]mulextended (x, 1) = <x, 0>
     if (matchPattern(rhs, m_One())) {
       Value zero = spirv::ConstantOp::getZero(constituentType, loc, rewriter);
       Value constituents[2] = {lhs, zero};
@@ -279,7 +271,15 @@ struct UMulExtendedOpXOne final : OpRewritePattern<spirv::UMulExtendedOp> {
   }
 };
 
+using SMulExtendedOpFold = MulExtendedFold<spirv::SMulExtendedOp, true>;
+using SMulExtendedOpXOne = MulExtendedOpXOne<spirv::SMulExtendedOp>;
+void spirv::SMulExtendedOp::getCanonicalizationPatterns(
+    RewritePatternSet &patterns, MLIRContext *context) {
+  patterns.add<SMulExtendedOpFold, SMulExtendedOpXOne>(context);
+}
+
 using UMulExtendedOpFold = MulExtendedFold<spirv::UMulExtendedOp, false>;
+using UMulExtendedOpXOne = MulExtendedOpXOne<spirv::UMulExtendedOp>;
 void spirv::UMulExtendedOp::getCanonicalizationPatterns(
     RewritePatternSet &patterns, MLIRContext *context) {
   patterns.add<UMulExtendedOpFold, UMulExtendedOpXOne>(context);
@@ -391,7 +391,7 @@ OpFoldResult spirv::CompositeExtractOp::fold(FoldAdaptor adaptor) {
   if (auto constructOp =
           compositeOp.getDefiningOp<spirv::CompositeConstructOp>()) {
     auto type = cast<spirv::CompositeType>(constructOp.getType());
-    if (getIndices().size() == 1 &&
+    if (getIndices().size() == 1 && type.hasCompileTimeKnownNumElements() &&
         constructOp.getConstituents().size() == type.getNumElements()) {
       auto i = cast<IntegerAttr>(*getIndices().begin());
       if (i.getValue().getSExtValue() <
@@ -534,9 +534,11 @@ OpFoldResult spirv::SModOp::fold(FoldAdaptor adaptor) {
           return c;
         if (b.isNegative()) {
           APInt zero = APInt::getZero(c.getBitWidth());
-          return a.isNegative() ? (zero - c) : (b + c);
+          return a.isNegative() ? (std::move(zero) - c) : (b + std::move(c));
         }
-        return a.isNegative() ? (b - c) : c;
+        if (a.isNegative())
+          return b - std::move(c);
+        return c;
       });
   return div0OrOverflow ? Attribute() : res;
 }
@@ -642,7 +644,7 @@ OpFoldResult spirv::SNegateOp::fold(FoldAdaptor adaptor) {
   return constFoldUnaryOp<IntegerAttr>(
       adaptor.getOperands(), [](const APInt &a) {
         APInt zero = APInt::getZero(a.getBitWidth());
-        return zero - a;
+        return std::move(zero) - a;
       });
 }
 
@@ -745,11 +747,10 @@ OpFoldResult spirv::LogicalNotOp::fold(FoldAdaptor adaptor) {
   // According to the SPIR-V spec:
   //
   // Complement the bits of Operand.
-  return constFoldUnaryOp<IntegerAttr>(adaptor.getOperands(),
-                                       [](const APInt &a) {
-                                         APInt zero = APInt::getZero(1);
-                                         return a == 1 ? zero : (zero + 1);
-                                       });
+  return constFoldUnaryOp<IntegerAttr>(
+      adaptor.getOperands(), [](const APInt &a) {
+        return a == 1 ? APInt::getZero(1) : APInt::getAllOnes(1);
+      });
 }
 
 void spirv::LogicalNotOp::getCanonicalizationPatterns(
@@ -1303,7 +1304,8 @@ private:
   // Checks that given blocks follow the following rules:
   // 1. Each conditional block consists of two operations, the first operation
   //    is a `spirv.Store` and the last operation is a `spirv.Branch`.
-  // 2. Each `spirv.Store` uses the same pointer and the same memory attributes.
+  // 2. Each `spirv.Store` uses the same pointer, value type and memory
+  //    attributes.
   // 3. A control flow goes into the given merge block from the given
   //    conditional blocks.
   LogicalResult canCanonicalizeSelection(Block *trueBlock, Block *falseBlock,
@@ -1362,8 +1364,11 @@ LogicalResult ConvertSelectionOpToSelect::canCanonicalizeSelection(
           .isScalarOrVector();
 
   // Check that each `spirv.Store` uses the same pointer, memory access
-  // attributes and a valid type of the value.
+  // attributes and a valid type of the value. Stores through an untyped
+  // pointer may differ in value type.
   if ((trueBrStoreOp.getPtr() != falseBrStoreOp.getPtr()) ||
+      trueBrStoreOp.getValue().getType() !=
+          falseBrStoreOp.getValue().getType() ||
       !isSameAttrList(trueBrStoreOp, falseBrStoreOp) || !isScalarOrVector) {
     return failure();
   }

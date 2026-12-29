@@ -49,6 +49,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CodeGen/MachineCopyPropagation.h"
+#include "CodeGenOptions.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SetVector.h"
@@ -56,13 +57,13 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/iterator_range.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/CodeGen/MachineOperand.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
-#include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
@@ -87,11 +88,6 @@ STATISTIC(SpillageChainsLength, "Length of spillage chains");
 STATISTIC(NumSpillageChains, "Number of spillage chains");
 DEBUG_COUNTER(FwdCounter, "machine-cp-fwd",
               "Controls which register COPYs are forwarded");
-
-static cl::opt<bool> MCPUseCopyInstr("mcp-use-is-copy-instr", cl::init(false),
-                                     cl::Hidden);
-static cl::opt<cl::boolOrDefault>
-    EnableSpillageCopyElimination("enable-spill-copy-elim", cl::Hidden);
 
 namespace {
 
@@ -481,16 +477,20 @@ public:
 };
 
 class MachineCopyPropagation {
+  const CodeGenOptions &Opts;
   const TargetRegisterInfo *TRI = nullptr;
   const TargetInstrInfo *TII = nullptr;
   const MachineRegisterInfo *MRI = nullptr;
+  LLVMContext &Ctx;
 
   // Return true if this is a copy instruction and false otherwise.
   bool UseCopyInstr;
 
 public:
-  MachineCopyPropagation(bool CopyInstr = false)
-      : UseCopyInstr(CopyInstr || MCPUseCopyInstr) {}
+  MachineCopyPropagation(LLVMContext &Ctx, const CodeGenOptions &Opts,
+                         bool CopyInstr)
+      : Opts(Opts), Ctx(Ctx),
+        UseCopyInstr(CopyInstr || Opts.mcp_use_is_copy_instr) {}
 
   bool run(MachineFunction &MF);
 
@@ -896,7 +896,7 @@ void MachineCopyPropagation::forwardUses(MachineInstr &MI) {
       continue;
     }
 
-    if (!DebugCounter::shouldExecute(FwdCounter)) {
+    if (!Ctx.getDebugCounters().shouldExecute(FwdCounter)) {
       LLVM_DEBUG(dbgs() << "MCP: Skipping forwarding due to debug counter:\n  "
                         << MI);
       continue;
@@ -1603,14 +1603,18 @@ bool MachineCopyPropagationLegacy::runOnMachineFunction(MachineFunction &MF) {
   if (skipFunction(MF.getFunction()))
     return false;
 
-  return MachineCopyPropagation(UseCopyInstr).run(MF);
+  return MachineCopyPropagation(MF.getFunction().getContext(),
+                                getCodeGenOptions(MF), UseCopyInstr)
+      .run(MF);
 }
 
 PreservedAnalyses
 MachineCopyPropagationPass::run(MachineFunction &MF,
                                 MachineFunctionAnalysisManager &) {
   MFPropsModifier _(*this, MF);
-  if (!MachineCopyPropagation(UseCopyInstr).run(MF))
+  if (!MachineCopyPropagation(MF.getFunction().getContext(),
+                              getCodeGenOptions(MF), UseCopyInstr)
+           .run(MF))
     return PreservedAnalyses::all();
   auto PA = getMachineFunctionPassPreservedAnalyses();
   PA.preserveSet<CFGAnalyses>();
@@ -1618,19 +1622,9 @@ MachineCopyPropagationPass::run(MachineFunction &MF,
 }
 
 bool MachineCopyPropagation::run(MachineFunction &MF) {
-  bool IsSpillageCopyElimEnabled = false;
-  switch (EnableSpillageCopyElimination) {
-  case cl::boolOrDefault::BOU_UNSET:
-    IsSpillageCopyElimEnabled =
-        MF.getSubtarget().enableSpillageCopyElimination();
-    break;
-  case cl::boolOrDefault::BOU_TRUE:
-    IsSpillageCopyElimEnabled = true;
-    break;
-  case cl::boolOrDefault::BOU_FALSE:
-    IsSpillageCopyElimEnabled = false;
-    break;
-  }
+  bool IsSpillageCopyElimEnabled =
+      valueOr(Opts.mcp_spill_copy_elim,
+              MF.getSubtarget().enableSpillageCopyElimination());
 
   Changed = false;
 

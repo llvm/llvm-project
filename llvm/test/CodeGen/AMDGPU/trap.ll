@@ -1,5 +1,6 @@
 ; RUN: llc -global-isel=0 -mtriple=amdgpu7.00--amdhsa < %s | FileCheck -check-prefix=GCN -check-prefix=HSA-TRAP %s
 ; RUN: llc -global-isel=1 -mtriple=amdgpu7.00--amdhsa < %s | FileCheck -check-prefix=GCN -check-prefix=HSA-TRAP %s
+; RUN: llc -global-isel=1 -mtriple=amdgpu9.00-unknown-mesa3d -mattr=-trap-handler < %s | FileCheck -check-prefix=GISEL-TRAP %s
 
 ; RUN: llc -global-isel=0 -mtriple=amdgpu7.00--amdhsa -mattr=+trap-handler < %s | FileCheck -check-prefix=GCN -check-prefix=HSA-TRAP %s
 ; RUN: llc -global-isel=1 -mtriple=amdgpu7.00--amdhsa -mattr=+trap-handler < %s | FileCheck -check-prefix=GCN -check-prefix=HSA-TRAP %s
@@ -123,6 +124,12 @@ ret:
 ; TRAP-BIT: enable_trap_handler = 1
 ; NO-TRAP-BIT: enable_trap_handler = 0
 
+; GISEL-TRAP-LABEL: {{^}}non_entry_trap_no_unreachable:
+; GISEL-TRAP: [[ENDPGM:.LBB[0-9]+_[0-9]+]]:{{$}}
+; GISEL-TRAP-NEXT: s_endpgm
+; GISEL-TRAP: s_cbranch_execnz [[ENDPGM]]
+; GISEL-TRAP: ds_write_b32
+
 ; HSA-TRAP: BB{{[0-9]_[0-9]+}}: ; %trap
 ; HSA-TRAP: s_mov_b64 s[0:1], s[6:7]
 ; HSA-TRAP-NEXT: s_trap 2
@@ -142,8 +149,30 @@ ret:
   ret void
 }
 
+; A trailing debug record must not make the trap split the block and add an
+; s_cbranch_execnz.
+; GCN-LABEL: {{^}}trap_debug:
+; GCN-NOT:   s_cbranch_execnz
+; HSA-TRAP: s_trap 2
+; NO-HSA-TRAP: s_endpgm
+; NO-MESA-TRAP: s_endpgm
+define amdgpu_kernel void @trap_debug() !dbg !4 {
+  call void @llvm.trap(), !dbg !7
+    #dbg_value(i32 0, !5, !DIExpression(), !7)
+  unreachable
+}
+
 attributes #0 = { nounwind noreturn }
 attributes #1 = { nounwind }
 
-!llvm.module.flags = !{!0}
+!llvm.module.flags = !{!0, !8}
 !0 = !{i32 1, !"amdhsa_code_object_version", i32 400}
+!8 = !{i32 2, !"Debug Info Version", i32 3}
+!llvm.dbg.cu = !{!1}
+!1 = distinct !DICompileUnit(language: DW_LANG_C, file: !2, emissionKind: FullDebug)
+!2 = !DIFile(filename: "trap.ll", directory: "/")
+!3 = !DISubroutineType(types: !{})
+!4 = distinct !DISubprogram(name: "trap_debug", scope: !2, file: !2, type: !3, spFlags: DISPFlagDefinition, unit: !1)
+!5 = !DILocalVariable(name: "x", scope: !4, file: !2, type: !6)
+!6 = !DIBasicType(name: "int", size: 32, encoding: DW_ATE_signed)
+!7 = !DILocation(line: 1, scope: !4)

@@ -607,7 +607,7 @@ static std::optional<DependencyScanResult> scanDependencies(
     ArrayRef<std::unique_ptr<Command>> Jobs,
     llvm::DenseMap<StringRef, const StdModuleManifest::Module *> ManifestLookup,
     StringRef ModuleCachePath, StringRef WorkingDirectory,
-    DiagnosticsEngine &Diags) {
+    StringRef DepScanLogPath, DiagnosticsEngine &Diags) {
   llvm::PrettyStackTraceString CrashInfo("Performing module dependency scan.");
 
   // Classify the jobs based on scan eligibility.
@@ -645,6 +645,7 @@ static std::optional<DependencyScanResult> scanDependencies(
   const bool HasStdlibModuleInputs = !StdlibModuleScanIndexByID.empty();
 
   deps::DependencyScanningServiceOptions Opts;
+  Opts.LogPath = DepScanLogPath.str();
   deps::DependencyScanningService ScanningService(std::move(Opts));
 
   std::unique_ptr<llvm::ThreadPoolInterface> ThreadPool;
@@ -1479,9 +1480,9 @@ pruneUnusedStdlibModuleJobs(CompilationGraph &Graph,
   // Collect all reachable non-image job nodes.
   llvm::SmallPtrSet<JobNode *, 16> PrunableJobNodes;
   for (auto *PrunableJobNodeRoot : UnusedStdlibModuleJobNodes) {
+    auto ReachableNodes = llvm::depth_first(cast<CGNode>(PrunableJobNodeRoot));
     auto ReachableJobNodes =
-        llvm::map_range(llvm::depth_first(cast<CGNode>(PrunableJobNodeRoot)),
-                        llvm::CastTo<JobNode>);
+        llvm::map_range(ReachableNodes, llvm::CastTo<JobNode>);
     auto ReachableNonImageNodes = llvm::make_filter_range(
         ReachableJobNodes, [](auto *N) { return !llvm::isa<ImageJobNode>(N); });
     PrunableJobNodes.insert_range(ReachableNonImageNodes);
@@ -1571,7 +1572,8 @@ static void propagateModuleFileMappingArg(Compilation &C,
                                           StringRef ModuleOutputPath) {
   const StringRef ModuleName = Node.InputDeps.ModuleName;
 
-  auto DependentNodes = llvm::drop_begin(llvm::depth_first<CGNode *>(&Node));
+  auto ReachableNodes = llvm::depth_first<CGNode *>(&Node);
+  auto DependentNodes = llvm::drop_begin(ReachableNodes);
   auto DependentScannedNodes = llvm::map_range(
       llvm::make_filter_range(DependentNodes, llvm::IsaPred<ScannedJobNode>),
       llvm::CastTo<ScannedJobNode>);
@@ -1655,8 +1657,18 @@ void driver::modules::runModulesDriver(
   auto MaybeCWD = C.getDriver().getVFS().getCurrentWorkingDirectory();
   const auto CWD = MaybeCWD ? std::move(*MaybeCWD) : ".";
 
-  auto MaybeScanResults = scanDependencies(Jobs, ManifestEntryBySource,
-                                           *MaybeModuleCachePath, CWD, Diags);
+  const llvm::opt::Arg *LogPathArg =
+      C.getArgs().getLastArg(options::OPT_fdepscan_log_path);
+  StringRef DepScanLogPath =
+      LogPathArg ? StringRef(LogPathArg->getValue()).trim() : StringRef();
+  if (LogPathArg && DepScanLogPath.empty()) {
+    Diags.Report(diag::err_drv_depscan_log_path_empty);
+    return;
+  }
+
+  auto MaybeScanResults =
+      scanDependencies(Jobs, ManifestEntryBySource, *MaybeModuleCachePath, CWD,
+                       DepScanLogPath, Diags);
   if (!MaybeScanResults) {
     Diags.Report(diag::err_dependency_scan_failed);
     return;

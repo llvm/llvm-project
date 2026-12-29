@@ -9,6 +9,7 @@
 #include "flang/Parser/message.h"
 #include "flang/Common/idioms.h"
 #include "flang/Parser/char-set.h"
+#include "llvm/ADT/StringRef.h"
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
 #include <cstdarg>
@@ -90,6 +91,10 @@ const char *MessageFormattedText::Convert(std::string_view &&s) {
 
 const char *MessageFormattedText::Convert(CharBlock x) {
   return Convert(x.ToString());
+}
+
+const char *MessageFormattedText::Convert(llvm::StringRef x) {
+  return Convert(x.str());
 }
 
 std::string MessageExpectedText::ToString() const {
@@ -500,11 +505,13 @@ void Messages::Emit(llvm::raw_ostream &o, const AllCookedSources &allCooked,
     msg->Emit(o, allCooked, echoSourceLines, hintFlagPtr);
     if (warningsAreErrors || msg->IsFatal()) {
       ++errorsEmitted;
-    }
-    // If maxErrorsToEmit is 0, emit all errors, otherwise break after
-    // maxErrorsToEmit.
-    if (maxErrorsToEmit > 0 && errorsEmitted >= maxErrorsToEmit) {
-      break;
+      if (maxErrorsToEmit > 0 && errorsEmitted >= maxErrorsToEmit) {
+        // Do not emit any more diagnostics, including warnings,
+        // once the error limit has been reached.
+        o << "compilation terminated: error limit of " << maxErrorsToEmit
+          << " reached.\n";
+        break;
+      }
     }
   }
 }

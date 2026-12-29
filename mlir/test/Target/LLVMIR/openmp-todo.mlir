@@ -1,5 +1,52 @@
 // RUN: mlir-translate -mlir-to-llvmir -split-input-file -verify-diagnostics %s
 
+// -----
+
+llvm.func @target_enter_data_iterated_depend(%x: !llvm.ptr) {
+  %one = llvm.mlir.constant(1 : i64) : i64
+  %it = omp.iterator(%i: i64) = (%one to %one step %one) {
+    omp.yield(%x : !llvm.ptr)
+  } -> !omp.iterated<!llvm.ptr>
+  // expected-error@+2 {{Unhandled clause depend in omp.target_enter_data}}
+  // expected-error@+1 {{LLVM Translation failed}}
+  omp.target_enter_data depend(taskdependin -> %it : !omp.iterated<!llvm.ptr>) {
+    omp.terminator
+  }
+  llvm.return
+}
+
+// -----
+
+llvm.func @target_exit_data_iterated_depend(%x: !llvm.ptr) {
+  %one = llvm.mlir.constant(1 : i64) : i64
+  %it = omp.iterator(%i: i64) = (%one to %one step %one) {
+    omp.yield(%x : !llvm.ptr)
+  } -> !omp.iterated<!llvm.ptr>
+  // expected-error@+2 {{Unhandled clause depend in omp.target_exit_data}}
+  // expected-error@+1 {{LLVM Translation failed}}
+  omp.target_exit_data depend(taskdependin -> %it : !omp.iterated<!llvm.ptr>) {
+    omp.terminator
+  }
+  llvm.return
+}
+
+// -----
+
+llvm.func @target_update_iterated_depend(%x: !llvm.ptr) {
+  %one = llvm.mlir.constant(1 : i64) : i64
+  %it = omp.iterator(%i: i64) = (%one to %one step %one) {
+    omp.yield(%x : !llvm.ptr)
+  } -> !omp.iterated<!llvm.ptr>
+  // expected-error@+2 {{Unhandled clause depend in omp.target_update}}
+  // expected-error@+1 {{LLVM Translation failed}}
+  omp.target_update depend(taskdependin -> %it : !omp.iterated<!llvm.ptr>) {
+    omp.terminator
+  }
+  llvm.return
+}
+
+// -----
+
 
 llvm.func @atomic_hint(%v : !llvm.ptr, %x : !llvm.ptr, %expr : i32) {
   // expected-warning@below {{hint clause discarded}}
@@ -77,17 +124,6 @@ llvm.func @sections_allocate(%x : !llvm.ptr) {
 
 // -----
 
-llvm.func @scope_allocate(%x : !llvm.ptr) {
-  // expected-error@below {{not yet implemented: Unhandled clause allocate in omp.scope operation}}
-  // expected-error@below {{LLVM Translation failed for operation: omp.scope}}
-  omp.scope allocate(%x : !llvm.ptr -> %x : !llvm.ptr) {
-    omp.terminator
-  }
-  llvm.return
-}
-
-// -----
-
 omp.private {type = private} @x.privatizer : i32 init {
 ^bb0(%mold: !llvm.ptr, %private: !llvm.ptr):
   %c0 = llvm.mlir.constant(0 : i32) : i32
@@ -123,10 +159,10 @@ atomic {
   llvm.atomicrmw fadd %arg2, %2 monotonic : !llvm.ptr, f32
   omp.yield
 }
-llvm.func @scan_reduction(%lb : i32, %ub : i32, %step : i32, %x : !llvm.ptr) {
-  // expected-error@below {{not yet implemented: Unhandled clause reduction with modifier in omp.wsloop operation}}
-  // expected-error@below {{LLVM Translation failed for operation: omp.wsloop}}
-  omp.wsloop reduction(mod:inscan, @add_f32 %x -> %prv : !llvm.ptr) {
+llvm.func @simd_reduction(%lb : i32, %ub : i32, %step : i32, %x : !llvm.ptr) {
+  // expected-error@below {{not yet implemented: Unhandled clause reduction with modifier in omp.simd operation}}
+  // expected-error@below {{LLVM Translation failed for operation: omp.simd}}
+  omp.simd reduction(inscan @add_f32 %x -> %prv : !llvm.ptr) {
     omp.loop_nest (%iv) : i32 = (%lb) to (%ub) step (%step) {
       omp.scan inclusive(%prv : !llvm.ptr)
       omp.yield
@@ -157,7 +193,244 @@ atomic {
 llvm.func @parallel_task_reduction_modifier_byref(%x : !llvm.ptr) {
   // expected-error@below {{not yet implemented: Unhandled clause task reduction modifier with by-ref reduction in omp.parallel operation}}
   // expected-error@below {{LLVM Translation failed for operation: omp.parallel}}
-  omp.parallel reduction(mod: task, byref @add_f32 %x -> %prv : !llvm.ptr) {
+  omp.parallel reduction(task byref @add_f32 %x -> %prv : !llvm.ptr) {
+    omp.terminator
+  }
+  llvm.return
+}
+
+// -----
+
+omp.declare_reduction @add_f32 : f32
+init {
+^bb0(%arg: f32):
+  %0 = llvm.mlir.constant(0.0 : f32) : f32
+  omp.yield (%0 : f32)
+}
+combiner {
+^bb1(%arg0: f32, %arg1: f32):
+  %1 = llvm.fadd %arg0, %arg1 : f32
+  omp.yield (%1 : f32)
+}
+atomic {
+^bb2(%arg2: !llvm.ptr, %arg3: !llvm.ptr):
+  %2 = llvm.load %arg3 : !llvm.ptr -> f32
+  llvm.atomicrmw fadd %arg2, %2 monotonic : !llvm.ptr, f32
+  omp.yield
+}
+llvm.func @scan_reduction(%lb : i32, %ub : i32, %step : i32, %x : !llvm.ptr) {
+  // expected-error@below {{LLVM Translation failed for operation: omp.parallel}}
+  omp.parallel {
+    // expected-error@below {{LLVM Translation failed for operation: omp.wsloop}}
+    omp.wsloop reduction(inscan @add_f32 %x -> %prv : !llvm.ptr) {
+      // expected-error@below {{LLVM Translation failed for operation: omp.loop_nest}}
+      omp.loop_nest (%iv) : i32 = (%lb) to (%ub) step (%step) {
+        // expected-error@below {{not yet implemented: Unhandled clause exclusive in omp.scan operation}}
+        // expected-error@below {{LLVM Translation failed for operation: omp.scan}}
+        omp.scan exclusive(%prv : !llvm.ptr)
+        omp.yield
+      }
+    }
+    omp.terminator
+  }
+  llvm.return
+}
+
+// -----
+
+omp.declare_reduction @add_f32 : f32
+init {
+^bb0(%arg: f32):
+  %0 = llvm.mlir.constant(0.0 : f32) : f32
+  omp.yield (%0 : f32)
+}
+combiner {
+^bb1(%arg0: f32, %arg1: f32):
+  %1 = llvm.fadd %arg0, %arg1 : f32
+  omp.yield (%1 : f32)
+}
+atomic {
+^bb2(%arg2: !llvm.ptr, %arg3: !llvm.ptr):
+  %2 = llvm.load %arg3 : !llvm.ptr -> f32
+  llvm.atomicrmw fadd %arg2, %2 monotonic : !llvm.ptr, f32
+  omp.yield
+}
+llvm.func @scan_reduction_byref(%lb : i32, %ub : i32, %step : i32, %x : !llvm.ptr) {
+  // expected-error@below {{LLVM Translation failed for operation: omp.parallel}}
+  omp.parallel {
+    // expected-error@below {{not yet implemented: Unhandled clause inscan reduction modifier with by-ref reduction in omp.wsloop operation}}
+    // expected-error@below {{LLVM Translation failed for operation: omp.wsloop}}
+    omp.wsloop reduction(inscan byref @add_f32 %x -> %prv : !llvm.ptr) {
+      omp.loop_nest (%iv) : i32 = (%lb) to (%ub) step (%step) {
+        omp.scan inclusive(%prv : !llvm.ptr)
+        omp.yield
+      }
+    }
+    omp.terminator
+  }
+  llvm.return
+}
+
+// -----
+
+omp.declare_reduction @add_f32 : f32
+init {
+^bb0(%arg: f32):
+  %0 = llvm.mlir.constant(0.0 : f32) : f32
+  omp.yield (%0 : f32)
+}
+combiner {
+^bb1(%arg0: f32, %arg1: f32):
+  %1 = llvm.fadd %arg0, %arg1 : f32
+  omp.yield (%1 : f32)
+}
+atomic {
+^bb2(%arg2: !llvm.ptr, %arg3: !llvm.ptr):
+  %2 = llvm.load %arg3 : !llvm.ptr -> f32
+  llvm.atomicrmw fadd %arg2, %2 monotonic : !llvm.ptr, f32
+  omp.yield
+}
+llvm.func @scan_reduction_orphaned(%lb : i32, %ub : i32, %step : i32, %x : !llvm.ptr) {
+  // expected-error@below {{not yet implemented: Unhandled clause inscan reduction on an orphaned worksharing loop (no enclosing parallel region) in omp.wsloop operation}}
+  // expected-error@below {{LLVM Translation failed for operation: omp.wsloop}}
+  omp.wsloop reduction(inscan @add_f32 %x -> %prv : !llvm.ptr) {
+    omp.loop_nest (%iv) : i32 = (%lb) to (%ub) step (%step) {
+      omp.scan inclusive(%prv : !llvm.ptr)
+      omp.yield
+    }
+  }
+  llvm.return
+}
+
+// -----
+
+omp.declare_reduction @add_f32 : f32
+init {
+^bb0(%arg: f32):
+  %0 = llvm.mlir.constant(0.0 : f32) : f32
+  omp.yield (%0 : f32)
+}
+combiner {
+^bb1(%arg0: f32, %arg1: f32):
+  %1 = llvm.fadd %arg0, %arg1 : f32
+  omp.yield (%1 : f32)
+}
+atomic {
+^bb2(%arg2: !llvm.ptr, %arg3: !llvm.ptr):
+  %2 = llvm.load %arg3 : !llvm.ptr -> f32
+  llvm.atomicrmw fadd %arg2, %2 monotonic : !llvm.ptr, f32
+  omp.yield
+}
+llvm.func @scan_reduction_multidim(%lb : i32, %ub : i32, %step : i32, %x : !llvm.ptr) {
+  // expected-error@below {{LLVM Translation failed for operation: omp.parallel}}
+  omp.parallel {
+    // expected-error@below {{not yet implemented: Unhandled clause inscan reduction on a collapsed (multi-dimensional) loop nest in omp.wsloop operation}}
+    // expected-error@below {{LLVM Translation failed for operation: omp.wsloop}}
+    omp.wsloop reduction(inscan @add_f32 %x -> %prv : !llvm.ptr) {
+      omp.loop_nest (%iv, %iv2) : i32 = (%lb, %lb) to (%ub, %ub) step (%step, %step) collapse(2) {
+        omp.scan inclusive(%prv : !llvm.ptr)
+        omp.yield
+      }
+    }
+    omp.terminator
+  }
+  llvm.return
+}
+
+// -----
+
+omp.declare_reduction @add_f32 : f32
+init {
+^bb0(%arg: f32):
+  %0 = llvm.mlir.constant(0.0 : f32) : f32
+  omp.yield (%0 : f32)
+}
+combiner {
+^bb1(%arg0: f32, %arg1: f32):
+  %1 = llvm.fadd %arg0, %arg1 : f32
+  omp.yield (%1 : f32)
+}
+llvm.func @scan_reduction_tiled(%lb : i32, %ub : i32, %step : i32, %x : !llvm.ptr, %y : !llvm.ptr) {
+  // expected-error@below {{LLVM Translation failed for operation: omp.parallel}}
+  omp.parallel {
+    // expected-error@below {{not yet implemented: Unhandled clause inscan reduction on a tiled loop nest in omp.wsloop operation}}
+    // expected-error@below {{LLVM Translation failed for operation: omp.wsloop}}
+    omp.wsloop reduction(inscan @add_f32 %x -> %px, inscan @add_f32 %y -> %py : !llvm.ptr, !llvm.ptr) {
+      omp.loop_nest (%iv) : i32 = (%lb) to (%ub) step (%step) tiles(4) {
+        omp.scan inclusive(%px, %py : !llvm.ptr, !llvm.ptr)
+        omp.yield
+      }
+    }
+    omp.terminator
+  }
+  llvm.return
+}
+
+// -----
+
+omp.declare_reduction @add_f32 : f32
+init {
+^bb0(%arg: f32):
+  %0 = llvm.mlir.constant(0.0 : f32) : f32
+  omp.yield (%0 : f32)
+}
+combiner {
+^bb1(%arg0: f32, %arg1: f32):
+  %1 = llvm.fadd %arg0, %arg1 : f32
+  omp.yield (%1 : f32)
+}
+atomic {
+^bb2(%arg2: !llvm.ptr, %arg3: !llvm.ptr):
+  %2 = llvm.load %arg3 : !llvm.ptr -> f32
+  llvm.atomicrmw fadd %arg2, %2 monotonic : !llvm.ptr, f32
+  omp.yield
+}
+omp.private {type = linear} @lin.i32 : i32
+llvm.func @scan_reduction_linear(%lb : i32, %ub : i32, %step : i32, %x : !llvm.ptr, %lin : !llvm.ptr) {
+  // expected-error@below {{LLVM Translation failed for operation: omp.parallel}}
+  omp.parallel {
+    // expected-error@below {{not yet implemented: Unhandled clause inscan reduction with linear clause in omp.wsloop operation}}
+    // expected-error@below {{LLVM Translation failed for operation: omp.wsloop}}
+    omp.wsloop linear(@lin.i32 %lin -> %larg : !llvm.ptr = %step : i32) linear_var_types([i32]) reduction(inscan @add_f32 %x -> %prv : !llvm.ptr) {
+      omp.loop_nest (%iv) : i32 = (%lb) to (%ub) step (%step) {
+        omp.scan inclusive(%prv : !llvm.ptr)
+        omp.yield
+      }
+    }
+    omp.terminator
+  }
+  llvm.return
+}
+
+// -----
+
+omp.declare_reduction @add_i32 : i32 init {
+^bb0(%arg0: i32):
+  %0 = llvm.mlir.constant(0 : i32) : i32
+  omp.yield(%0 : i32)
+} combiner {
+^bb0(%arg0: i32, %arg1: i32):
+  %0 = llvm.add %arg0, %arg1 : i32
+  omp.yield(%0 : i32)
+}
+llvm.func @scan_reduction_side_effect_cross_use(%lb : i32, %ub : i32, %step : i32, %a : !llvm.ptr, %b : !llvm.ptr, %x : !llvm.ptr) {
+  // expected-error@below {{LLVM Translation failed for operation: omp.parallel}}
+  omp.parallel {
+    // expected-error@below {{LLVM Translation failed for operation: omp.wsloop}}
+    omp.wsloop reduction(inscan @add_i32 %x -> %prv : !llvm.ptr) {
+      // expected-error@below {{LLVM Translation failed for operation: omp.loop_nest}}
+      omp.loop_nest (%iv) : i32 = (%lb) to (%ub) step (%step) {
+        %e = llvm.load %a : !llvm.ptr -> i32
+        %v = llvm.load %prv : !llvm.ptr -> i32
+        %s = llvm.add %v, %e : i32
+        llvm.store %s, %prv : i32, !llvm.ptr
+        // expected-error@below {{not yet implemented: non-recomputable value defined before omp.scan and used after it}}
+        // expected-error@below {{LLVM Translation failed for operation: omp.scan}}
+        omp.scan inclusive(%prv : !llvm.ptr)
+        llvm.store %e, %b : i32, !llvm.ptr
+        omp.yield
+      }
+    }
     omp.terminator
   }
   llvm.return
@@ -586,7 +859,7 @@ omp.declare_reduction @add_reduction_modifier_i32 : i32 init {
 llvm.func @taskloop_reduction_modifier(%lb : i32, %ub : i32, %step : i32, %x : !llvm.ptr) {
   // expected-error@below {{not yet implemented: Unhandled clause reduction with modifier in omp.taskloop.context operation}}
   // expected-error@below {{LLVM Translation failed for operation: omp.taskloop.context}}
-  omp.taskloop.context reduction(mod:inscan, @add_reduction_modifier_i32 %x -> %arg0 : !llvm.ptr) {
+  omp.taskloop.context reduction(inscan @add_reduction_modifier_i32 %x -> %arg0 : !llvm.ptr) {
     omp.taskloop.wrapper {
       omp.loop_nest (%iv) : i32 = (%lb) to (%ub) step (%step) {
         omp.yield
@@ -627,13 +900,17 @@ llvm.func @taskloop_reduction_two_arg_init(%lb : i32, %ub : i32, %step : i32, %x
 
 // -----
 
-llvm.func @taskwait_nowait() {
-  // expected-error@below {{not yet implemented: Unhandled clause nowait in omp.taskwait operation}}
-  // expected-error@below {{LLVM Translation failed for operation: omp.taskwait}}
-  omp.taskwait nowait {
-    omp.terminator
+// `nowait` on dispatch is unimplemented for OpenMP <= 5.1; from 5.2 it has no
+// effect and is accepted (see openmp-dispatch.mlir).
+module attributes {omp.version = #omp.version<version = 51>} {
+  llvm.func @dispatch_nowait() {
+    // expected-error@below {{not yet implemented: Unhandled clause nowait in omp.dispatch operation}}
+    // expected-error@below {{LLVM Translation failed for operation: omp.dispatch}}
+    omp.dispatch nowait {
+      omp.terminator
+    }
+    llvm.return
   }
-  llvm.return
 }
 
 // -----
@@ -819,12 +1096,13 @@ llvm.func @target_data_map_iterator(%addr : !llvm.ptr) {
 // -----
 
 module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
+  // Translation does not support mappers with multi-dimensional iterators.
   omp.declare_mapper @mapper_with_iterator : !llvm.struct<"mapper_type", (i32)> {
   ^bb0(%arg: !llvm.ptr):
     %c0 = llvm.mlir.constant(0 : i64) : i64
     %c10 = llvm.mlir.constant(10 : i64) : i64
     %c1 = llvm.mlir.constant(1 : i64) : i64
-    %it = omp.iterator(%iv: i64) = (%c0 to %c10 step %c1) {
+    %it = omp.iterator(%iv: i64, %jv: i64) = (%c0 to %c10 step %c1, %c0 to %c10 step %c1) {
       %m = omp.map.info var_ptr(%arg : !llvm.ptr, !llvm.struct<"mapper_type", (i32)>) map_clauses(tofrom) capture(ByRef) name("") -> !llvm.ptr
       omp.yield(%m : !llvm.ptr)
     } -> !omp.iterated<!llvm.ptr>
@@ -832,10 +1110,38 @@ module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
     omp.declare_mapper.info map_iterated(%it : !omp.iterated<!llvm.ptr>)
   }
 
-  llvm.func @target_data_mapper_iterator(%addr : !llvm.ptr) {
+  llvm.func @target_mapper_iterator(%addr : !llvm.ptr) {
     %map = omp.map.info var_ptr(%addr : !llvm.ptr, !llvm.struct<"mapper_type", (i32)>) map_clauses(tofrom) capture(ByRef) mapper(@mapper_with_iterator) name("") -> !llvm.ptr
-    // expected-error@below {{LLVM Translation failed for operation: omp.target_data}}
-    omp.target_data map_entries(%map : !llvm.ptr) {}
+    // expected-error@below {{LLVM Translation failed for operation: omp.target}}
+    omp.target kernel_type(generic) map_entries(%map -> %arg0 : !llvm.ptr) {
+      omp.terminator
+    }
+    llvm.return
+  }
+}
+
+// -----
+
+module attributes {omp.target_triples = ["amdgcn-amd-amdhsa"]} {
+  omp.declare_mapper @mapper_with_iterator : !llvm.struct<"mapper_type", (i32)> {
+  ^bb0(%arg: !llvm.ptr):
+    %c0 = llvm.mlir.constant(0 : i64) : i64
+    %c10 = llvm.mlir.constant(10 : i64) : i64
+    %c1 = llvm.mlir.constant(1 : i64) : i64
+    %it = omp.iterator(%iv: i64, %jv: i64) = (%c0 to %c10 step %c1, %c0 to %c10 step %c1) {
+      %m = omp.map.info var_ptr(%arg : !llvm.ptr, !llvm.struct<"mapper_type", (i32)>) map_clauses(tofrom) capture(ByRef) name("") -> !llvm.ptr
+      omp.yield(%m : !llvm.ptr)
+    } -> !omp.iterated<!llvm.ptr>
+    // expected-error@below {{not yet implemented: Unhandled clause map/motion clause with iterator modifier in omp.declare_mapper.info operation}}
+    omp.declare_mapper.info map_iterated(%it : !omp.iterated<!llvm.ptr>)
+  }
+
+  llvm.func @target_if_mapper_iterator(%addr : !llvm.ptr, %cond : i1) {
+    %map = omp.map.info var_ptr(%addr : !llvm.ptr, !llvm.struct<"mapper_type", (i32)>) map_clauses(tofrom) capture(ByRef) mapper(@mapper_with_iterator) name("") -> !llvm.ptr
+    // expected-error@below {{LLVM Translation failed for operation: omp.target}}
+    omp.target kernel_type(generic) if(%cond) map_entries(%map -> %arg0 : !llvm.ptr) {
+      omp.terminator
+    }
     llvm.return
   }
 }

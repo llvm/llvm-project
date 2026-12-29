@@ -42,6 +42,7 @@
 //   f: float32_t (float)
 //   d: float64_t (double)
 //   y: bfloat16_t (bfloat16)
+//   g: float4_e2m1 (OFP4 E2M1, lowered to i8)
 //
 // This way, given an LMUL, a record with a TypeRange "sil" will cause the
 // definition of 3 builtins. Each type "t" in the TypeRange (in this example
@@ -185,6 +186,11 @@ class RVVBuiltin<string suffix, string prototype, string type_range,
 
   // This builtin has a masked form.
   bit HasMasked = true;
+
+  // The masked form's predicate operand normally has the same LMUL as the
+  // unmasked base type. Some mixed-LMUL instructions instead predicate the
+  // result elements.
+  bit MaskedPrototypeHasResultMask = false;
 
   // This is used by intrinsics that need vtype.altfmt
   bit AltFmt = false;

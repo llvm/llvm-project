@@ -12,8 +12,10 @@
 # RUN: dsymutil --linker classic -f -oso-prepend-path=%p/../Inputs/odr-uniquing-DW_AT_name-conflict -y %p/dummy-debug-map-arm64.map -o - \
 # RUN:     | llvm-dwarfdump --verify - | FileCheck %s
 
+# The method is not external, so the parallel linker keeps the declarations of
+# the two units apart.
 # RUN: dsymutil --linker parallel -f -oso-prepend-path=%p/../Inputs/odr-uniquing-DW_AT_name-conflict -y %p/dummy-debug-map-arm64.map -o - \
-# RUN:     | not llvm-dwarfdump --verify - | FileCheck %s --check-prefix=PARALLEL-ODR
+# RUN:     | llvm-dwarfdump --verify - | FileCheck %s
 
 # RUN: dsymutil --linker classic -f -oso-prepend-path=%p/../Inputs/odr-uniquing-DW_AT_name-conflict -y %p/dummy-debug-map-arm64.map -no-odr -o - \
 # RUN:     | llvm-dwarfdump --verify - | FileCheck %s
@@ -22,7 +24,3 @@
 # RUN:     | llvm-dwarfdump --verify - | FileCheck %s
 
 # CHECK: No errors.
-
-# FIXME: parallel DWARFLinker uses wrong DW_AT_name when inserting uniqued subprogram into .debug_names
-# PARALLEL-ODR:      Verifying .debug_names...
-# PARALLEL-ODR-NEXT: error: Name Index {{.*}} mismatched Name of DIE

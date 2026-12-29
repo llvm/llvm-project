@@ -108,11 +108,23 @@ createWebAssemblyInstructionSelector(const WebAssemblyTargetMachine &,
                                      const WebAssemblySubtarget &,
                                      const WebAssemblyRegisterBankInfo &);
 
-FunctionPass *createWebAssemblyPostLegalizerCombiner();
-void initializeWebAssemblyPostLegalizerCombinerPass(PassRegistry &);
+class WebAssemblyPostLegalizerCombinerPass
+    : public RequiredPassInfoMixin<WebAssemblyPostLegalizerCombinerPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
 
-FunctionPass *createWebAssemblyPreLegalizerCombiner();
-void initializeWebAssemblyPreLegalizerCombinerPass(PassRegistry &);
+FunctionPass *createWebAssemblyPostLegalizerCombinerLegacyPass();
+
+class WebAssemblyPreLegalizerCombinerPass
+    : public RequiredPassInfoMixin<WebAssemblyPreLegalizerCombinerPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createWebAssemblyPreLegalizerCombinerLegacyPass();
 
 // ISel and immediate followup passes.
 class WebAssemblyISelDAGToDAGPass : public SelectionDAGISelPass {
@@ -175,6 +187,10 @@ class WebAssemblyOptimizeLiveIntervalsPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setTracksLiveness();
+  }
 };
 
 FunctionPass *createWebAssemblyOptimizeLiveIntervalsLegacyPass();
@@ -216,6 +232,10 @@ class WebAssemblyFixBrTableDefaultsPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createWebAssemblyFixBrTableDefaultsLegacyPass();
@@ -333,6 +353,8 @@ void initializeWebAssemblyMemIntrinsicResultsLegacyPass(PassRegistry &);
 void initializeWebAssemblyNullifyDebugValueListsLegacyPass(PassRegistry &);
 void initializeWebAssemblyOptimizeLiveIntervalsLegacyPass(PassRegistry &);
 void initializeWebAssemblyPeepholeLegacyPass(PassRegistry &);
+void initializeWebAssemblyPostLegalizerCombinerLegacyPass(PassRegistry &);
+void initializeWebAssemblyPreLegalizerCombinerLegacyPass(PassRegistry &);
 void initializeWebAssemblyRegColoringLegacyPass(PassRegistry &);
 void initializeWebAssemblyRegNumberingLegacyPass(PassRegistry &);
 void initializeWebAssemblyRegStackifyLegacyPass(PassRegistry &);

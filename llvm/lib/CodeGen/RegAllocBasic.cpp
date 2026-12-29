@@ -28,6 +28,7 @@
 #include "llvm/CodeGen/Passes.h"
 #include "llvm/CodeGen/RegAllocBasic.h"
 #include "llvm/CodeGen/RegAllocRegistry.h"
+#include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/CodeGen/SlotIndexes.h"
 #include "llvm/CodeGen/VirtRegMap.h"
 #include "llvm/Pass.h"
@@ -59,6 +60,7 @@ INITIALIZE_PASS_DEPENDENCY(MachineLoopInfoWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(VirtRegMapWrapperLegacy)
 INITIALIZE_PASS_DEPENDENCY(LiveRegMatrixWrapperLegacy)
 INITIALIZE_PASS_DEPENDENCY(ProfileSummaryInfoWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(MachineRegisterClassInfoWrapperPass)
 INITIALIZE_PASS_END(RABasic, "regallocbasic", "Basic Register Allocator", false,
                     false)
 
@@ -110,6 +112,7 @@ void RABasic::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.addPreserved<VirtRegMapWrapperLegacy>();
   AU.addRequired<LiveRegMatrixWrapperLegacy>();
   AU.addPreserved<LiveRegMatrixWrapperLegacy>();
+  AU.addRequired<MachineRegisterClassInfoWrapperPass>();
   MachineFunctionPass::getAnalysisUsage(AU);
 }
 
@@ -177,7 +180,7 @@ MCRegister RABasic::selectOrSplit(const LiveInterval &VirtReg,
 
   // Check for an available register in this class.
   auto Order =
-      AllocationOrder::create(VirtReg.reg(), *VRM, RegClassInfo, Matrix);
+      AllocationOrder::create(VirtReg.reg(), *VRM, *RegClassInfo, Matrix);
   for (MCRegister PhysReg : Order) {
     assert(PhysReg.isValid());
     // Check for interference in PhysReg
@@ -228,18 +231,20 @@ bool RABasic::runOnMachineFunction(MachineFunction &mf) {
              getAnalysis<MachineBlockFrequencyInfoWrapperPass>().getMBFI(),
              getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree(),
              getAnalysis<MachineLoopInfoWrapperPass>().getLI(),
+             getAnalysis<MachineRegisterClassInfoWrapperPass>().getRCI(),
              &getAnalysis<ProfileSummaryInfoWrapperPass>().getPSI());
 }
 
 bool RABasic::run(MachineFunction &mf, VirtRegMap &VRMRef,
                   LiveIntervals &LISRef, LiveRegMatrix &LRMRef, LiveStacks &LSS,
                   MachineBlockFrequencyInfo &MBFI, MachineDominatorTree &MDT,
-                  MachineLoopInfo &Loops, ProfileSummaryInfo *PSI) {
+                  MachineLoopInfo &Loops, RegisterClassInfo &RCI,
+                  ProfileSummaryInfo *PSI) {
   LLVM_DEBUG(dbgs() << "********** BASIC REGISTER ALLOCATION **********\n"
                     << "********** Function: " << mf.getName() << '\n');
 
   MF = &mf;
-  RegAllocBase::init(VRMRef, LISRef, LRMRef);
+  RegAllocBase::init(VRMRef, LISRef, LRMRef, RCI);
   VirtRegAuxInfo VRAI(*MF, *LIS, *VRM, Loops, MBFI, PSI);
   VRAI.calculateSpillWeightsAndHints();
 
@@ -272,7 +277,9 @@ PreservedAnalyses RABasicPass::run(MachineFunction &MF,
                           MFAM.getResult<LiveStacksAnalysis>(MF),
                           MFAM.getResult<MachineBlockFrequencyAnalysis>(MF),
                           MFAM.getResult<MachineDominatorTreeAnalysis>(MF),
-                          MFAM.getResult<MachineLoopAnalysis>(MF), PSI);
+                          MFAM.getResult<MachineLoopAnalysis>(MF),
+                          MFAM.getResult<MachineRegisterClassAnalysis>(MF),
+                          PSI);
   if (!Changed)
     return PreservedAnalyses::all();
   auto PA = getMachineFunctionPassPreservedAnalyses();

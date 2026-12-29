@@ -12,6 +12,7 @@
 #include "hdr/fenv_macros.h"
 #include "hdr/stdint_proxy.h"
 #include "hdr/types/fenv_t.h"
+#include "src/__support/CPP/type_traits.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/macros/attributes.h" // For LIBC_INLINE
 #include "src/__support/macros/config.h"
@@ -139,12 +140,12 @@ LIBC_INLINE int raise_except(int excepts) {
   float large_value = FPBits<float>::max_normal().get_val();
   float small_value = FPBits<float>::min_normal().get_val();
   auto divfunc = [](float a, float b) {
-    __asm__ __volatile__("flds  s0, %0\n\t"
-                         "flds  s1, %1\n\t"
-                         "fdivs s0, s0, s1\n\t"
-                         : // No outputs
-                         : "m"(a), "m"(b)
-                         : "s0", "s1" /* s0 and s1 are clobbered */);
+    asm volatile("flds  s0, %0\n\t"
+                 "flds  s1, %1\n\t"
+                 "fdivs s0, s0, s1\n\t"
+                 : // No outputs
+                 : "m"(a), "m"(b)
+                 : "s0", "s1" /* s0 and s1 are clobbered */);
   };
 
   uint32_t to_raise = FEnv::exception_macro_to_status_bits(excepts);
@@ -187,21 +188,26 @@ LIBC_INLINE int raise_except(int excepts) {
   return result;
 }
 
-LIBC_INLINE int get_round() {
-  uint32_t mode = (FEnv::get_fpscr() >> FEnv::RoundingControlBitPosition) & 0x3;
-  switch (mode) {
-  case FEnv::TONEAREST:
+LIBC_INLINE LIBC_CONSTEXPR_DEFAULT int get_round() {
+  if (cpp::is_constant_evaluated()) {
     return FE_TONEAREST;
-  case FEnv::DOWNWARD:
-    return FE_DOWNWARD;
-  case FEnv::UPWARD:
-    return FE_UPWARD;
-  case FEnv::TOWARDZERO:
-    return FE_TOWARDZERO;
-  default:
-    return -1; // Error value.
+  } else {
+    uint32_t mode =
+        (FEnv::get_fpscr() >> FEnv::RoundingControlBitPosition) & 0x3;
+    switch (mode) {
+    case FEnv::TONEAREST:
+      return FE_TONEAREST;
+    case FEnv::DOWNWARD:
+      return FE_DOWNWARD;
+    case FEnv::UPWARD:
+      return FE_UPWARD;
+    case FEnv::TOWARDZERO:
+      return FE_TOWARDZERO;
+    default:
+      return -1; // Error value.
+    }
+    return 0;
   }
-  return 0;
 }
 
 LIBC_INLINE int set_round(int mode) {

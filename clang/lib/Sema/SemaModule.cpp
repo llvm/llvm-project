@@ -566,7 +566,8 @@ Sema::ActOnPrivateModuleFragmentDecl(SourceLocation ModuleLoc,
   TU->setLocalOwningModule(PrivateModuleFragment);
 
   // FIXME: Consider creating an explicit representation of this declaration.
-  return nullptr;
+  // Returning TU as marker for it is correctly parsed.
+  return ConvertDeclToDeclGroup(TU);
 }
 
 DeclResult Sema::ActOnModuleImport(SourceLocation StartLoc,
@@ -763,7 +764,8 @@ void Sema::BuildModuleInclude(SourceLocation DirectiveLoc, Module *Mod) {
 
   if (getLangOpts().isCompilingModule()) {
     Module *ThisModule = PP.getHeaderSearchInfo().lookupModule(
-        getLangOpts().CurrentModule, DirectiveLoc, false, false);
+        getLangOpts().CurrentModule, /*AllowSearch=*/false,
+        /*AllowExtraModuleMapSearch=*/false);
     (void)ThisModule;
     // For named modules, the current module name is not known while parsing the
     // global module fragment and lookupModule may return null.
@@ -1190,7 +1192,7 @@ bool ExposureChecker::isTULocal(const NamedDecl *D) {
   // - a specialization of a TU-local template,
   // - a specialization of a template with any TU-local template argument, or
   ArrayRef<TemplateArgument> TemplateArgs;
-  NamedDecl *PrimaryTemplate = nullptr;
+  const TemplateDecl *PrimaryTemplate = nullptr;
   if (auto *CTSD = dyn_cast<ClassTemplateSpecializationDecl>(D)) {
     TemplateArgs = CTSD->getTemplateArgs().asArray();
     PrimaryTemplate = CTSD->getSpecializedTemplate();
@@ -1213,6 +1215,11 @@ bool ExposureChecker::isTULocal(const NamedDecl *D) {
   if (!PrimaryTemplate)
     // Following off, we only check for specializations.
     return false;
+
+  // A recursive check can cache a negative result for a specialization
+  // before we discover that the templated declaration is an exposure.
+  if (ExposureSet.contains(PrimaryTemplate->getTemplatedDecl()))
+    return true;
 
   if (KnownNonExposureSet.count(D))
     return false;
@@ -1241,8 +1248,7 @@ bool ExposureChecker::isTULocal(const NamedDecl *D) {
   // [basic.link]p15.5
   // - a specialization of a template whose (possibly instantiated) declaration
   // is an exposure.
-  if (ExposureSet.count(PrimaryTemplate) ||
-      checkExposure(PrimaryTemplate, /*Diag=*/false))
+  if (checkExposure(PrimaryTemplate, /*Diag=*/false))
     return true;
 
   // Avoid calling checkExposure again since it is expensive.
@@ -1621,4 +1627,26 @@ void Sema::checkReferenceToTULocalFromOtherTU(
 
   PendingCheckReferenceForTULocal.push_back(
       std::make_pair(FD, PointOfInstantiation));
+}
+
+bool Sema::isFromSameSingleIncludeHeader(const Decl *PrevD,
+                                         SourceLocation NewLoc) {
+  if (!PrevD->isFromASTFile())
+    return false;
+  SourceLocation PrevLoc = PrevD->getLocation();
+  if (!PrevLoc.isValid() || !NewLoc.isValid())
+    return false;
+  SourceManager &SM = getSourceManager();
+  auto [PrevFileID, PrevOffset] = SM.getDecomposedExpansionLoc(PrevLoc);
+  auto [NewFileID, NewOffset] = SM.getDecomposedExpansionLoc(NewLoc);
+  if (PrevOffset != NewOffset)
+    return false;
+  OptionalFileEntryRef PrevFileRef = SM.getFileEntryRefForID(PrevFileID),
+                       NewFileRef = SM.getFileEntryRefForID(NewFileID);
+  if (*PrevFileRef != *NewFileRef)
+    return false;
+  const HeaderFileInfo *HFI =
+      getPreprocessor().getHeaderSearchInfo().getExistingFileInfo(*PrevFileRef);
+  return (HFI->isPragmaOnce || HFI->isImport ||
+          HFI->LazyControllingMacro.isValid());
 }

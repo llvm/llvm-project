@@ -25,6 +25,7 @@
 #include "lldb/API/SBSymbolContext.h"
 #include "lldb/API/SBTarget.h"
 #include "lldb/API/SBThread.h"
+#include "lldb/API/SBThreadPlan.h"
 #include "lldb/API/SBValue.h"
 #include "lldb/Host/ProcessLaunchInfo.h"
 #include "lldb/Interpreter/CommandReturnObject.h"
@@ -38,6 +39,11 @@ using namespace lldb_private;
 lldb::DataExtractorSP
 ScriptInterpreterBridge::GetDataExtractor(const lldb::SBData &data) {
   return data.m_opaque_sp;
+}
+
+lldb::ThreadPlanSP
+ScriptInterpreterBridge::GetThreadPlan(const lldb::SBThreadPlan &thread_plan) {
+  return thread_plan.GetSP();
 }
 
 lldb::BreakpointSP
@@ -98,13 +104,15 @@ Event *ScriptInterpreterBridge::GetEvent(const lldb::SBEvent &event) {
 
 lldb::StreamSP
 ScriptInterpreterBridge::GetStream(const lldb::SBStream &stream) {
-  if (stream.m_opaque_up) {
-    lldb::StreamSP s = std::make_shared<lldb_private::StreamString>();
-    *s << reinterpret_cast<StreamString *>(stream.m_opaque_up.get())->m_packet;
-    return s;
-  }
+  if (!stream.m_opaque_up)
+    return nullptr;
 
-  return nullptr;
+  lldb::StreamSP s = std::make_shared<lldb_private::StreamString>();
+  if (stream.m_is_file)
+    return s;
+  *s << static_cast<lldb_private::StreamString *>(stream.m_opaque_up.get())
+            ->m_packet;
+  return s;
 }
 
 SymbolContext ScriptInterpreterBridge::GetSymbolContext(

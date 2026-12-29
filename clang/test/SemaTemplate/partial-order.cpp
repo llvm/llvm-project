@@ -73,3 +73,34 @@ Trait<Y> t;
 // expected-note@#gh51866-one{{partial specialization matches}}
 // expected-note@#gh51866-two{{partial specialization matches}}
 }
+
+namespace GH27357 {
+struct S {
+  using type = int;
+};
+
+// T and Ts are used in a non-deduced context and have no value,
+// so deduction fails in // both directions ([temp.deduct.partial]p12).
+template <class T> int add(typename T::type); // #gh27357-1
+template <class T, class... Ts>
+int add(typename T::type, typename Ts::type...); // #gh27357-2
+
+int x = add<S>(0);
+// expected-error@-1 {{call to 'add' is ambiguous}}
+// expected-note@#gh27357-1 {{candidate function [with T = GH27357::S]}}
+// expected-note@#gh27357-2 {{candidate function [with T = GH27357::S, Ts = <>]}}
+} // namespace GH27357
+
+namespace GH50067 {
+template<typename T, typename U> struct S {};
+template<typename T> struct S<T, T> {}; // #gh50067-tt
+template<typename T, typename U> struct S<T*, U*> {}; // #gh50067-ptr
+template<typename ... Ts> using V = void;
+template<typename T, typename U = void> struct X {};
+template<typename T> struct X<T, V<typename S<T, T>::type>>;
+X<int*> xpi;
+S<int*, int*>::foo x = "hello";
+// expected-error@-1 2 {{ambiguous partial specializations of 'S<int *, int *>'}}
+// expected-note@#gh50067-tt 2 {{partial specialization matches [with T = int *]}}
+// expected-note@#gh50067-ptr 2 {{partial specialization matches [with T = int, U = int]}}
+} // namespace GH50067

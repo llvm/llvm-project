@@ -21,7 +21,7 @@ using namespace ::testing;
 
 class sycl::detail::MockQueue : public sycl::queue {
 public:
-  using sycl::queue::setKernelParameters;
+  using sycl::queue::setKernelLaunchParams;
   using sycl::queue::sycl_kernel_launch;
 };
 
@@ -29,6 +29,12 @@ struct KernelData {
   char Arr[16];
   int SomeInt;
   double DoubleArr[8];
+};
+
+struct TestKernel;
+struct TestKernelInfo {
+  using kernel_name = TestKernel;
+  static constexpr char kernel_entry_point_name[] = "TestKernel";
 };
 
 TEST(Queue, KernelLaunch) {
@@ -64,11 +70,17 @@ TEST(Queue, KernelLaunch) {
         EXPECT_EQ(std::memcmp(PayloadPtr, &Data, sizeof(KernelData)), 0);
         return OL_SUCCESS;
       });
-  Q.sycl_kernel_launch<class TestKernel>("TestKernel", Data);
+  Q.sycl_kernel_launch<TestKernelInfo>(Data);
 
   EXPECT_CALL(Mock.get(), olSyncQueue(_)).Times(1);
   Q.wait();
 }
+
+struct DimSwapTestKernel;
+struct DimSwapTestKernelInfo {
+  using kernel_name = DimSwapTestKernel;
+  static constexpr char kernel_entry_point_name[] = "DimSwapTestKernel";
+};
 
 // Captures the ol_kernel_launch_size_args_t passed to olLaunchKernel.
 // SetParams is called with the queue to invoke setKernelParameters.
@@ -90,14 +102,14 @@ static ol_kernel_launch_size_args_t captureKernelLaunchArgs(
       });
   SetParams(Q);
   KernelData Data{};
-  Q.sycl_kernel_launch<class DimSwapTestKernel>("DimSwapTestKernel", Data);
+  Q.sycl_kernel_launch<DimSwapTestKernelInfo>(Data);
   return Captured;
 }
 
 struct DimSwapParam {
   // Name used by the test runner to identify the case.
   const char *Description;
-  // Calls setKernelParameters on Q with the appropriate range.
+  // Calls kernel dependency/range setup on Q with the appropriate range.
   std::function<void(sycl::detail::MockQueue &)> SetParams;
   // Expected fields of ol_kernel_launch_size_args_t after the swap.
   uint32_t ExpDims;
@@ -132,7 +144,7 @@ INSTANTIATE_TEST_SUITE_P(
                      [](sycl::detail::MockQueue &Q) {
                        sycl::nd_range<1> NDR(sycl::range<1>{8},
                                              sycl::range<1>{2});
-                       Q.setKernelParameters({}, NDR);
+                       Q.setKernelLaunchParams(std::vector<sycl::event>{}, NDR);
                      },
                      /*Dims=*/1, /*NG=*/4, 1, 1, /*GS=*/2, 1, 1},
         // 2D nd_range: swap [0]<->[1].
@@ -141,7 +153,7 @@ INSTANTIATE_TEST_SUITE_P(
                      [](sycl::detail::MockQueue &Q) {
                        sycl::nd_range<2> NDR(sycl::range<2>{4, 6},
                                              sycl::range<2>{2, 3});
-                       Q.setKernelParameters({}, NDR);
+                       Q.setKernelLaunchParams(std::vector<sycl::event>{}, NDR);
                      },
                      /*Dims=*/2, /*NG=*/2, 2, 1, /*GS=*/3, 2, 1},
         // 3D nd_range: swap [0]<->[2].
@@ -151,7 +163,7 @@ INSTANTIATE_TEST_SUITE_P(
                      [](sycl::detail::MockQueue &Q) {
                        sycl::nd_range<3> NDR(sycl::range<3>{2, 4, 6},
                                              sycl::range<3>{1, 2, 3});
-                       Q.setKernelParameters({}, NDR);
+                       Q.setKernelLaunchParams(std::vector<sycl::event>{}, NDR);
                      },
                      /*Dims=*/3, /*NG=*/2, 2, 2, /*GS=*/3, 2, 1},
         // 2D range (no local): swap [0]<->[1], GroupSize stays {1,1,1}.
@@ -159,7 +171,7 @@ INSTANTIATE_TEST_SUITE_P(
         DimSwapParam{"2D_Range",
                      [](sycl::detail::MockQueue &Q) {
                        sycl::range<2> R(4, 6);
-                       Q.setKernelParameters({}, R);
+                       Q.setKernelLaunchParams(std::vector<sycl::event>{}, R);
                      },
                      /*Dims=*/2, /*NG=*/6, 4, 1, /*GS=*/1, 1, 1}),
     [](const ::testing::TestParamInfo<DimSwapParam> &Info) {

@@ -60,6 +60,15 @@ FriendDecl *CXXRecordDecl::getFirstFriend() const {
   return First ? cast<FriendDecl>(First) : nullptr;
 }
 
+void CXXRecordDecl::loadLazyFriends() {
+  assert(hasDefinition());
+  assert(hasLazyFriends());
+  ExternalASTSource *Source = getParentASTContext().getExternalSource();
+  FriendDecl *Friend = cast_or_null<FriendDecl>(data().FirstFriend.get(Source));
+  while (Friend && Friend->NextFriend.isOffset())
+    Friend = cast_or_null<FriendDecl>(Friend->NextFriend.get(Source));
+}
+
 SourceRange FriendDecl::getSourceRange() const {
   if (TypeSourceInfo *TInfo = getFriendType()) {
     SourceLocation EndL =
@@ -84,4 +93,23 @@ SourceRange FriendDecl::getSourceRange() const {
     return SourceRange(getFriendLoc(), ND->getEndLoc());
   }
   return SourceRange(getFriendLoc(), getLocation());
+}
+
+bool clang::isHiddenFriendOfImplicitInstantiation(const NamedDecl *D) {
+  const auto *FD = dyn_cast<FunctionDecl>(D);
+  if (!FD || FD->getFriendObjectKind() != Decl::FOK_Undeclared)
+    return false;
+  const auto *RD = dyn_cast<CXXRecordDecl>(FD->getLexicalDeclContext());
+  if (!RD || RD->getTemplateSpecializationKind() != TSK_ImplicitInstantiation)
+    return false;
+  const CXXRecordDecl *Canon = RD->getCanonicalDecl();
+  for (const ParmVarDecl *P : FD->parameters()) {
+    QualType T = P->getType().getNonReferenceType();
+    while (const auto *PT = T->getAs<PointerType>())
+      T = PT->getPointeeType();
+    if (const auto *ParamRD = T->getAsCXXRecordDecl();
+        ParamRD && ParamRD->getCanonicalDecl() == Canon)
+      return true;
+  }
+  return false;
 }

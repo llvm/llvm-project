@@ -17,10 +17,10 @@ void trunc_Param(inout int X) {}
 // CHECK: store i32 [[IVal]], ptr [[ArgTmp]]
 // CHECK: call void {{.*}}trunc_Param{{.*}}(ptr noalias noundef nonnull align 4 dereferenceable(4) [[ArgTmp]])
 // CHECK: [[IRet:%.*]] = load i32, ptr [[ArgTmp]]
-// CHECK: [[FRet:%.*]] = sitofp reassoc nnan ninf nsz arcp afn i32 [[IRet]] to float
+// CHECK: [[FRet:%.*]] = sitofp fast i32 [[IRet]] to float
 // CHECK: store float [[FRet]], ptr [[F]]
 // OPT: [[IVal:%.*]] = fptosi float {{.*}} to i32
-// OPT: [[FVal:%.*]] = sitofp reassoc nnan ninf nsz arcp afn i32 [[IVal]] to float
+// OPT: [[FVal:%.*]] = sitofp fast i32 [[IVal]] to float
 // OPT: ret float [[FVal]]
 export float case1(float F) {
   trunc_Param(F);
@@ -104,10 +104,10 @@ void funky(inout int3 X) {
 // Write it back.
 // CHECK:  [[RetVal:%.*]] = load <3 x i32>, ptr [[ArgTmp]]
 // CHECK:  [[Src0:%.*]] = extractelement <3 x i32> [[RetVal]], i32 0
-// CHECK:  [[PtrY:%.*]] = getelementptr <3 x i32>, ptr %V, i32 0, i32 1
+// CHECK:  [[PtrY:%.*]] = getelementptr i8, ptr %V, i32 4
 // CHECK:  store i32 [[Src0]], ptr [[PtrY]], align 4
 // CHECK:  [[Src1:%.*]] = extractelement <3 x i32> [[RetVal]], i32 1
-// CHECK:  [[PtrZ:%.*]] = getelementptr <3 x i32>, ptr %V, i32 0, i32 2
+// CHECK:  [[PtrZ:%.*]] = getelementptr i8, ptr %V, i32 8
 // CHECK:  store i32 [[Src1]], ptr [[PtrZ]], align 4
 // CHECK:  [[Src2:%.*]] = extractelement <3 x i32> [[RetVal]], i32 2
 // CHECK:  store i32 [[Src2]], ptr %V, align 4
@@ -212,11 +212,11 @@ void trunc_vec(inout int3 V) {}
 // CHECK: store <3 x i32> [[IVal]], ptr [[Tmp]]
 // CHECK: call void {{.*}}trunc_vec{{.*}}(ptr noalias noundef nonnull align 4 dereferenceable(12) [[Tmp]])
 // CHECK: [[IRet:%.*]] = load <3 x i32>, ptr [[Tmp]]
-// CHECK: [[FRet:%.*]] = sitofp reassoc nnan ninf nsz arcp afn <3 x i32> [[IRet]] to <3 x float>
+// CHECK: [[FRet:%.*]] = sitofp fast <3 x i32> [[IRet]] to <3 x float>
 // CHECK: store <3 x float> [[FRet]], ptr [[V]]
 
 // OPT: [[IVal:%.*]] = fptosi <3 x float> {{.*}} to <3 x i32>
-// OPT: [[FVal:%.*]] = sitofp reassoc nnan ninf nsz arcp afn <3 x i32> [[IVal]] to <3 x float>
+// OPT: [[FVal:%.*]] = sitofp fast <3 x i32> [[IVal]] to <3 x float>
 // OPT: ret <3 x float> [[FVal]]
 
 export float3 case8(float3 V) {

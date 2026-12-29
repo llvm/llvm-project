@@ -244,9 +244,6 @@ function (add_flangrt_library name)
       target_compile_options(${tgtname} PRIVATE
         # Always enable preprocessor regardless of file extension
         "$<$<COMPILE_LANGUAGE:Fortran>:-cpp>"
-
-        # Missing type descriptors are expected for intrinsic modules
-        "$<$<COMPILE_LANGUAGE:Fortran>:SHELL:-mmlir;SHELL:-ignore-missing-type-desc>"
       )
     endif ()
 
@@ -295,7 +292,7 @@ function (add_flangrt_library name)
     endif ()
 
     # Add target specific options if necessary.
-    if ("${LLVM_DEFAULT_TARGET_TRIPLE}" MATCHES "^amdgcn")
+    if ("${LLVM_DEFAULT_TARGET_TRIPLE}" MATCHES "^amdgpu|^amdgcn")
       target_compile_options(${tgtname} PRIVATE
           $<$<COMPILE_LANGUAGE:CXX>:-nogpulib -flto -fvisibility=hidden>
           $<$<COMPILE_LANGUAGE:Fortran>:-nogpulib -flto>
@@ -397,6 +394,7 @@ function (add_flangrt_library name)
         )
 
       install(TARGETS ${tgtname}
+          COMPONENT flang-rt
           ARCHIVE DESTINATION "${RUNTIMES_INSTALL_RESOURCE_LIB_PATH}"
           LIBRARY DESTINATION "${RUNTIMES_INSTALL_RESOURCE_LIB_PATH}"
         )

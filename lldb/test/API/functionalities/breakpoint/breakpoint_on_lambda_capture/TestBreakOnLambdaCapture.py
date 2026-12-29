@@ -11,6 +11,8 @@ from lldbsuite.test.lldbtest import *
 
 
 @requireThreadSupport
+# Flakey and stalls locally - https://github.com/llvm/llvm-project/issues/220942.
+@skipIf(oslist=["windows"], archs=["aarch64"])
 class TestBreakOnLambdaCapture(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
 
@@ -18,7 +20,7 @@ class TestBreakOnLambdaCapture(TestBase):
         self.build()
         self.main_source_file = lldb.SBFileSpec("main.cpp")
 
-        (target, process, main_thread, _) = lldbutil.run_to_source_breakpoint(
+        target, process, main_thread, _ = lldbutil.run_to_source_breakpoint(
             self, "First break", self.main_source_file
         )
 

@@ -27,6 +27,8 @@
 #include "llvm/ADT/BitmaskEnum.h"
 #include "llvm/ADT/PointerUnion.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
+#include "llvm/ADT/SmallVector.h"
+#include "llvm/Support/Compiler.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/PointerLikeTypeTraits.h"
 #include "llvm/Support/TrailingObjects.h"
@@ -40,6 +42,7 @@ class BitVector;
 namespace mlir {
 class Dialect;
 class DictionaryAttr;
+class DynamicOpDefinition;
 class ElementsAttr;
 struct EmptyProperties;
 class MutableOperandRangeRange;
@@ -61,6 +64,37 @@ class Value;
 class ValueRange;
 template <typename ValueRangeT>
 class ValueTypeRange;
+
+namespace detail {
+/// Append a present attribute-backed property to a dictionary's attributes.
+void appendAttributeProperty(llvm::SmallVectorImpl<NamedAttribute> &attrs,
+                             StringRef name, Attribute attr);
+
+/// Route legacy builder attributes to either the operation's properties or
+/// its discardable attribute dictionary. The callback handles conversion and
+/// diagnostics for the operation-specific properties.
+void splitPropertiesAndDiscardableAttributes(
+    OperationState &state, ArrayRef<NamedAttribute> attributes,
+    ArrayRef<StringRef> inherentNames,
+    llvm::function_ref<LogicalResult(DictionaryAttr)> setProperties);
+
+/// Assign a generated attribute-backed property after checking its type.
+/// Keep the conversion out of each operation's generated property setter.
+template <typename AttrT>
+LLVM_ATTRIBUTE_NOINLINE LogicalResult
+setAttributeProperty(AttrT &storage, Attribute attr, StringRef name,
+                     llvm::function_ref<InFlightDiagnostic()> emitError) {
+  if (!attr)
+    return success();
+  if (auto converted = llvm::dyn_cast<AttrT>(attr)) {
+    storage = converted;
+    return success();
+  }
+  emitError() << "Invalid attribute `" << name
+              << "` in property conversion: " << attr;
+  return failure();
+}
+} // namespace detail
 
 //===----------------------------------------------------------------------===//
 // PropertyRef
@@ -121,8 +155,7 @@ public:
   /// may not be populated.
   struct InterfaceConcept {
     virtual ~InterfaceConcept() = default;
-    virtual LogicalResult foldHook(Operation *, ArrayRef<Attribute>,
-                                   SmallVectorImpl<OpFoldResult> &) = 0;
+    virtual OperationName::FoldHookFn getFoldHookFn() const = 0;
     virtual void getCanonicalizationPatterns(RewritePatternSet &,
                                              MLIRContext *) = 0;
     virtual bool hasTrait(TypeID) = 0;
@@ -203,6 +236,11 @@ public:
     /// The TypeID of the Properties struct for this operation.
     TypeID propertiesTypeID;
 
+  private:
+    /// Returns true if this model is a DynamicOpDefinition.
+    virtual bool isDynamic() const { return false; }
+
+    friend DynamicOpDefinition;
     friend class RegisteredOperationName;
   };
 
@@ -214,8 +252,7 @@ protected:
         : Impl(name, dialect, typeID, std::move(interfaceMap)) {
       propertiesTypeID = TypeID::get<Attribute>();
     }
-    LogicalResult foldHook(Operation *, ArrayRef<Attribute>,
-                           SmallVectorImpl<OpFoldResult> &) final;
+    OperationName::FoldHookFn getFoldHookFn() const final;
     void getCanonicalizationPatterns(RewritePatternSet &, MLIRContext *) final;
     bool hasTrait(TypeID) final;
     OperationName::ParseAssemblyFn getParseAssemblyFn() final;
@@ -279,9 +316,15 @@ public:
   /// This allows expression of some simple in-place canonicalizations (e.g.
   /// "x+0 -> x", "min(x,y,x,z) -> min(x,y,z)", "x+y-x -> y", etc), as well as
   /// generalized constant folding.
+  FoldHookFn getFoldHookFn() const { return getImpl()->getFoldHookFn(); }
+
+  bool hasFoldHook() const { return static_cast<bool>(getFoldHookFn()); }
+
   LogicalResult foldHook(Operation *op, ArrayRef<Attribute> operands,
                          SmallVectorImpl<OpFoldResult> &results) const {
-    return getImpl()->foldHook(op, operands, results);
+    if (FoldHookFn fn = getFoldHookFn())
+      return fn(op, operands, results);
+    return failure();
   }
 
   /// This hook returns any canonicalization pattern rewrites that the
@@ -508,7 +551,9 @@ public:
   StringAttr getIdentifier() const { return getImpl()->getName(); }
 
   void print(raw_ostream &os) const;
-  void dump() const;
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  LLVM_DUMP_METHOD void dump() const;
+#endif
 
   /// Represent the operation name as an opaque pointer. (Used to support
   /// PointerLikeTypeTraits).
@@ -531,6 +576,7 @@ private:
   Impl *impl = nullptr;
 
   /// Allow access to the Impl struct.
+  friend DynamicOpDefinition;
   friend MLIRContextImpl;
   friend DenseMapInfo<mlir::OperationName>;
   friend DenseMapInfo<mlir::RegisteredOperationName>;
@@ -567,9 +613,10 @@ public:
                TypeID::get<ConcreteOp>(), ConcreteOp::getInterfaceMap()) {
       propertiesTypeID = TypeID::get<Properties>();
     }
-    LogicalResult foldHook(Operation *op, ArrayRef<Attribute> attrs,
-                           SmallVectorImpl<OpFoldResult> &results) final {
-      return ConcreteOp::getFoldHookFn()(op, attrs, results);
+    OperationName::FoldHookFn getFoldHookFn() const final {
+      if constexpr (ConcreteOp::getFoldHookFn() != nullptr)
+        return ConcreteOp::getFoldHookFn();
+      return nullptr;
     }
     void getCanonicalizationPatterns(RewritePatternSet &set,
                                      MLIRContext *context) final {
@@ -711,7 +758,11 @@ public:
   /// of operations they contain.
   template <typename T>
   static void insert(Dialect &dialect) {
-    insert(std::make_unique<Model<T>>(&dialect), T::getAttributeNames());
+    static_assert(sizeof(Model<T>) == sizeof(Impl));
+    static_assert(alignof(Model<T>) == alignof(Impl));
+    std::unique_ptr<Impl> ownedModel(new (allocateModelStorage())
+                                         Model<T>(&dialect));
+    insert(std::move(ownedModel), T::getAttributeNames());
   }
   /// The use of this method is in general discouraged in favor of
   /// 'insert<CustomOp>(dialect)'.
@@ -729,6 +780,9 @@ public:
   }
 
 private:
+  /// Allocate storage for one type-erased operation model.
+  static void *allocateModelStorage();
+
   RegisteredOperationName(Impl *impl) : OperationName(impl) {}
 
   /// Allow access to the constructor.
@@ -790,8 +844,8 @@ std::pair<IteratorT, bool> findAttrSorted(IteratorT first, IteratorT last,
 template <typename IteratorT>
 std::pair<IteratorT, bool> findAttrSorted(IteratorT first, IteratorT last,
                                           StringAttr name) {
-  constexpr unsigned kSmallAttributeList = 16;
-  if (std::distance(first, last) > kSmallAttributeList)
+  constexpr size_t kSmallAttributeList = 16;
+  if (static_cast<size_t>(std::distance(first, last)) > kSmallAttributeList)
     return findAttrSorted(first, last, name.strref());
   return findAttrUnsorted(first, last, name);
 }
@@ -999,12 +1053,10 @@ struct OperationState {
 
 private:
   /// The deleter and setter are non-null whenever `properties` is, and are
-  /// only called after checking it. Coverity misses this invariant and flags
-  /// the empty `function_ref`s as uninitialized.
-  // coverity[uninit_member]
+  /// only called after checking it.
   PropertyRef properties;
-  llvm::function_ref<void(PropertyRef)> propertiesDeleter;
-  llvm::function_ref<void(PropertyRef, const PropertyRef)> propertiesSetter;
+  void (*propertiesDeleter)(PropertyRef) = nullptr;
+  void (*propertiesSetter)(PropertyRef, const PropertyRef) = nullptr;
   friend class Operation;
 
 public:
@@ -1257,6 +1309,13 @@ public:
   /// Print SSA IDs using their NameLoc, if provided, as prefix.
   OpPrintingFlags &printNameLocAsPrefix(bool enable = true);
 
+  /// Always use aliases even for non top-level ops. When set, printing any
+  /// op initializes aliases and prints via the top-level path, so dumps of
+  /// nested ops (e.g. per-function pass instrumentation) use type and
+  /// attribute aliases instead of expanding them. Takes precedence over
+  /// local scope.
+  OpPrintingFlags &alwaysUseAliases(bool enable = true);
+
   /// Return if the given ElementsAttr should be elided.
   bool shouldElideElementsAttr(ElementsAttr attr) const;
 
@@ -1286,6 +1345,9 @@ public:
 
   /// Return if operation verification should be skipped.
   bool shouldAssumeVerified() const;
+
+  /// Return if aliases should always be used.
+  bool shouldAlwaysUseAliases() const;
 
   /// Return if the printer should use local scope when dumping the IR.
   bool shouldUseLocalScope() const;
@@ -1324,6 +1386,9 @@ private:
 
   /// Skip operation verification.
   bool assumeVerifiedFlag : 1;
+
+  /// Always use aliases even for non top-level ops.
+  bool alwaysUseAliasesFlag : 1;
 
   /// Print operations with numberings local to the current operation.
   bool printLocalScope : 1;
@@ -1389,8 +1454,9 @@ struct OperationEquivalence {
   /// * `checkEquivalent` is a callback to check if two values are equivalent.
   ///   For two operations to be equivalent, their operands must be the same SSA
   ///   value or this callback must return `success`.
-  /// * `markEquivalent` is a callback to inform the caller that the analysis
-  ///   determined that two values are equivalent.
+  /// * `markEquivalent` is a callback invoked tentatively for corresponding
+  ///   values before full equivalence is established; it may be called even
+  ///   when the comparison returns `false`.
   /// * `checkCommutativeEquivalent` is an optional callback to check for
   ///   equivalence across two ranges for a commutative operation. If not passed
   ///   in, then equivalence is checked pairwise. This callback is needed to be
@@ -1398,9 +1464,9 @@ struct OperationEquivalence {
   ///
   /// Note: Additional information regarding value equivalence can be injected
   /// into the analysis via `checkEquivalent`. Typically, callers may want
-  /// values that were determined to be equivalent as per `markEquivalent` to be
-  /// reflected in `checkEquivalent`, unless `exactValueMatch` or a different
-  /// equivalence relationship is desired.
+  /// values marked via `markEquivalent` to be reflected in `checkEquivalent`,
+  /// unless `exactValueMatch` or a different equivalence relationship is
+  /// desired.
   static bool
   isEquivalentTo(Operation *lhs, Operation *rhs,
                  function_ref<LogicalResult(Value, Value)> checkEquivalent,
@@ -1413,7 +1479,10 @@ struct OperationEquivalence {
   static bool isEquivalentTo(Operation *lhs, Operation *rhs, Flags flags);
 
   /// Compare two regions (including their subregions) and return if they are
-  /// equivalent. See also `isEquivalentTo` for details.
+  /// equivalent. Block arguments and direct operation results across the region
+  /// are passed to `markEquivalent` before checking operands, successors, or
+  /// nested regions, supporting non-lexical dominance order and forward or
+  /// cyclic value references. See also `isEquivalentTo` for callback details.
   static bool isRegionEquivalentTo(
       Region *lhs, Region *rhs,
       function_ref<LogicalResult(Value, Value)> checkEquivalent,

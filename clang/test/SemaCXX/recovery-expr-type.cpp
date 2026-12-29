@@ -1,7 +1,7 @@
 // RUN: %clang_cc1 -triple=x86_64-unknown-unknown -o - %s -std=gnu++17 -fsyntax-only -verify -fexperimental-new-constant-interpreter
 // RUN: %clang_cc1 -triple=x86_64-unknown-unknown -o - %s -std=gnu++20 -fsyntax-only -verify -fexperimental-new-constant-interpreter
-// RUN: %clang_cc1 -triple=x86_64-unknown-unknown -o - %s -std=gnu++17 -fsyntax-only -verify
-// RUN: %clang_cc1 -triple=x86_64-unknown-unknown -o - %s -std=gnu++20 -fsyntax-only -verify
+// RUN: %clang_cc1 -triple=x86_64-unknown-unknown -o - %s -std=gnu++17 -fsyntax-only -verify=expected,ref
+// RUN: %clang_cc1 -triple=x86_64-unknown-unknown -o - %s -std=gnu++20 -fsyntax-only -verify=expected,ref
 
 
 namespace test0 {
@@ -195,7 +195,62 @@ using V = U<S<T>>;
 
 namespace GH202117 {
 template<template<decltype(foo())> typename T> struct S {}; // expected-error {{use of undeclared identifier 'foo'}}
-template<int*> struct P;
-S<P> s;
+template<int*> struct P; // expected-error@-1 {{conversion from 'int' to 'int *' is not allowed}}
+S<P> s; // expected-note {{template template argument has different template parameters}}
+// expected-note@-3 {{previous template template parameter}} expected-note@-2 {{declared here}}
 } // namespace GH202117
 
+namespace GH45913 {
+bool g_volatile_bool; // #gh45913-bool
+a < b < // #gh45913-lt
+#if __cplusplus >= 202002L
+// expected-warning@#gh45913-lt {{declaration does not declare anything}}
+#else
+// expected-error@#gh45913-lt {{no template named 'a'}}
+#endif
+struct decltype((l_volatile_long = throw))::template c<>; // #gh45913-decl
+// expected-error@#gh45913-decl {{use of undeclared identifier 'l_volatile_long'; did you mean 'g_volatile_bool'?}}
+// expected-note@#gh45913-bool {{'g_volatile_bool' declared here}}
+// expected-error@#gh45913-decl 2 {{cannot use 'throw' with exceptions disabled}}
+// expected-error@#gh45913-decl 2 {{assigning to 'bool' from incompatible type 'void'}}
+// expected-error@#gh45913-decl 3 {{expected '>'}}
+// expected-note@#gh45913-lt 3 {{to match this '<'}}
+// expected-error@#gh45913-decl {{type name requires a specifier or qualifier}}
+} // namespace GH45913
+
+namespace test17 {
+struct A { int arr[1]; };
+struct B {
+  static constexpr A &a = A{{0}}; // expected-error {{non-const lvalue reference to type 'A' cannot bind to a temporary of type 'A'}}
+};
+
+B x;
+
+int v = x.a.arr[0]; // Do not crash when evaluating a static reference with an invalid initializer.
+} // namespace test17
+
+namespace test18 {
+struct B {
+  static constexpr int &a = 0; // expected-error {{non-const lvalue reference to type 'int' cannot bind to a temporary of type 'int'}} \
+                                 ref-note {{declared here}}
+};
+
+B x;
+// Diagnose why constant evaluation fails when reading a reference with an
+// invalid initializer.
+static_assert(x.a == 0); // expected-error {{static assertion expression is not an integral constant expression}} \
+                           ref-note {{read of non-constexpr variable 'a' is not allowed in a constant expression}}
+} // namespace test18
+
+namespace GH112137 {
+struct S {
+  static const int sdm = sdm = 42; // #gh112137-sdm
+  // expected-error@-1 {{cannot assign to variable 'sdm' with const-qualified type 'const int'}}
+  // expected-note@#gh112137-sdm {{variable 'sdm' declared const here}}
+};
+extern S *s; // #gh112137-s
+constexpr int e4 = s->sdm;
+// expected-error@-1 {{constexpr variable 'e4' must be initialized by a constant expression}}
+// ref-note@-2 {{read of non-constexpr variable 's' is not allowed in a constant expression}}
+// ref-note@#gh112137-s {{declared here}}
+} // namespace GH112137

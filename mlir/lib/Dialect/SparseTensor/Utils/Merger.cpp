@@ -661,8 +661,14 @@ bool Merger::isSingleCondition(TensorId t, ExprId e) const {
   case TensorExp::Kind::kBinary:
     return false;
   case TensorExp::Kind::kDenseOp:
-    // Since Merger guarantees all the operands of the kDenseOp to be dense, the
-    // operation must be single-condition.
+    // Single-condition only when the operands are. All operands being dense
+    // is not sufficient: an expression built from loop indices alone has no
+    // operands and does not depend on `t`.
+    if (!isSingleCondition(t, expr.children.e0))
+      return false;
+    if (expr.children.e1 != detail::kInvalidId)
+      return isSingleCondition(t, expr.children.e1) ||
+             isInvariant(expr.children.e1);
     return true;
   }
   llvm_unreachable("unexpected kind");
@@ -1674,7 +1680,8 @@ Value Merger::buildExp(RewriterBase &rewriter, Location loc, ExprId e, Value v0,
   case TensorExp::Kind::kTruncF:
     return arith::TruncFOp::create(rewriter, loc, inferType(e, v0), v0);
   case TensorExp::Kind::kExtF:
-    return arith::ExtFOp::create(rewriter, loc, inferType(e, v0), v0);
+    return arith::ExtFOp::create(rewriter, loc, TypeRange{inferType(e, v0)},
+                                 ValueRange{v0}, arith::ExtFOp::Properties{});
   case TensorExp::Kind::kCastFS:
     return arith::FPToSIOp::create(rewriter, loc, inferType(e, v0), v0);
   case TensorExp::Kind::kCastFU:

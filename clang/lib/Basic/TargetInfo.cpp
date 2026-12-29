@@ -21,7 +21,6 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/Support/ErrorHandling.h"
-#include "llvm/TargetParser/TargetParser.h"
 #include "llvm/TargetParser/Triple.h"
 #include <cstdlib>
 using namespace clang;
@@ -46,6 +45,8 @@ static constexpr LangASMap FakeAddrSpaceMap = {
     {LangAS::sycl_global_host, 6},
     {LangAS::sycl_local, 3},
     {LangAS::sycl_private, 0},
+    {LangAS::sycl_generic, 4},
+    {LangAS::sycl_constant, 2},
     {LangAS::ptr32_sptr, 10},
     {LangAS::ptr32_uptr, 11},
     {LangAS::ptr64, 12},
@@ -582,6 +583,14 @@ void TargetInfo::adjust(DiagnosticsEngine &Diags, LangOptions &Opts,
   // Check if it's CUDA device compilation; ensure layout consistency with host.
   if (Opts.CUDA && Opts.CUDAIsDevice && Aux && !HasMicrosoftRecordLayout)
     HasMicrosoftRecordLayout = Aux->getCXXABI().isMicrosoft();
+
+  // In CUDA and HIP, the host registers kernels and device variables with
+  // their device names, so the host and the device must mangle them in the
+  // same way. Device targets can map the same language address space to
+  // different numbers, e.g. AMDGPU and SPIR-V, so both sides mangle them by
+  // name.
+  if (Opts.CUDA)
+    UseAddrSpaceMapMangling = false;
 }
 
 bool TargetInfo::initFeatureMap(

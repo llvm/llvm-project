@@ -37,7 +37,6 @@ class MachineOperand;
 class MipsSubtarget;
 class MCRegisterClass;
 using TargetRegisterClass = MCRegisterClass;
-class TargetRegisterInfo;
 
 class MipsInstrInfo : public MipsGenInstrInfo {
   virtual void anchor();
@@ -136,6 +135,9 @@ public:
     return static_cast<const MipsRegisterInfo &>(
         TargetInstrInfo::getRegisterInfo());
   }
+
+  const TargetRegisterClass *
+  getInlineAsmMemoryOperandRegClass(InlineAsm::ConstraintCode C) const override;
 
   virtual unsigned getOppositeBranchOpc(unsigned Opc) const = 0;
 

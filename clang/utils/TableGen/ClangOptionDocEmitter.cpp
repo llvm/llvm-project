@@ -16,7 +16,6 @@
 #include "llvm/TableGen/Record.h"
 #include "llvm/TableGen/TableGenBackend.h"
 #include <cctype>
-#include <cstring>
 #include <map>
 
 using namespace llvm;
@@ -61,11 +60,23 @@ static bool isOptionVisible(const Record *Option, const Record *DocInfo) {
   return false;
 }
 
+// Whether the option is visible to the primary program being documented, that
+// is, the first entry of VisibilityMask. Options that are only visible to a
+// secondary program (such as clang-cl options on the clang page) are documented
+// on their own, in their own group, rather than being folded into the entry of
+// the option they alias; the alias is a different spelling in a different
+// driver, so presenting it as a spelling of the primary program's option would
+// be misleading.
+static bool isVisibleToPrimaryProgram(const Record *Option,
+                                      const Record *DocInfo) {
+  std::vector<StringRef> Masks =
+      DocInfo->getValueAsListOfStrings("VisibilityMask");
+  return !Masks.empty() && hasFlag(Option, Masks.front(), "Visibility");
+}
+
 // Reorganize the records into a suitable form for emitting documentation.
 Documentation extractDocumentation(const RecordKeeper &Records,
                                    const Record *DocInfo) {
-  Documentation Result;
-
   // Build the tree of groups. The root in the tree is the fake option group
   // (Record*)nullptr, which contains all top-level groups and options.
   std::map<const Record *, std::vector<const Record *>> OptionsInGroup;
@@ -101,14 +112,17 @@ Documentation extractDocumentation(const RecordKeeper &Records,
   }
 
   for (const Record *R : Records.getAllDerivedDefinitions("Option")) {
+    bool PrimaryProgram = isVisibleToPrimaryProgram(R, DocInfo);
     if (auto *A = dyn_cast<DefInit>(R->getValueInit("Alias"))) {
-      Aliases[A->getDef()].push_back(R);
-      continue;
+      if (PrimaryProgram) {
+        Aliases[A->getDef()].push_back(R);
+        continue;
+      }
     }
 
     // Pretend no-X and Xno-Y options are aliases of X and XY.
     std::string Name = std::string(R->getValueAsString("Name"));
-    if (Name.size() >= 4) {
+    if (PrimaryProgram && Name.size() >= 4) {
       if (Name.substr(0, 3) == "no-") {
         if (const Record *Opt = OptionsByName[Name.substr(3)]) {
           Aliases[Opt].push_back(R);
@@ -186,7 +200,9 @@ const unsigned UnlimitedArgs = unsigned(-1);
 // arguments are accepted.
 unsigned getNumArgsForKind(const Record *OptionKind, const Record *Option) {
   return StringSwitch<unsigned>(OptionKind->getName())
-      .Cases({"KIND_JOINED", "KIND_JOINED_OR_SEPARATE", "KIND_SEPARATE"}, 1)
+      .Cases({"KIND_JOINED", "KIND_JOINED_OR_SEPARATE", "KIND_SEPARATE",
+              "KIND_SEPARATE_OR_EQ"},
+             1)
       .Cases({"KIND_REMAINING_ARGS", "KIND_REMAINING_ARGS_JOINED",
               "KIND_COMMAJOINED"},
              UnlimitedArgs)
@@ -195,12 +211,12 @@ unsigned getNumArgsForKind(const Record *OptionKind, const Record *Option) {
       .Default(0);
 }
 
-std::string escapeRST(StringRef Str) {
+std::string escapePlainTextForMarkdown(StringRef Str) {
   std::string Out;
-  for (auto K : Str) {
-    if (StringRef("`*|[]\\").count(K))
+  for (char C : Str) {
+    if (StringRef("*[]\\<>").count(C))
       Out.push_back('\\');
-    Out.push_back(K);
+    Out.push_back(C);
   }
   return Out;
 }
@@ -219,42 +235,62 @@ bool canSphinxCopeWithOption(const Record *Option) {
 }
 
 void emitHeading(int Depth, const std::string &Heading, raw_ostream &OS) {
-  assert(Depth < 8 && "groups nested too deeply");
-  OS << Heading << '\n'
-     << std::string(Heading.size(), "=~-_'+<>"[Depth]) << "\n";
+  assert(Depth < 5 && "groups nested too deeply");
+  OS << std::string(Depth + 2, '#') << ' ' << Heading << "\n\n";
 }
 
 /// Get the value of field \p Primary, if possible. If \p Primary does not
-/// exist, get the value of \p Fallback and escape it for rST emission.
-std::string getRSTStringWithTextFallback(const Record *R, StringRef Primary,
-                                         StringRef Fallback) {
+/// exist, get the value of \p Fallback and escape it for Markdown emission.
+std::string getMarkdownStringWithTextFallback(const Record *R,
+                                              StringRef Primary,
+                                              StringRef Fallback) {
   for (auto Field : {Primary, Fallback}) {
     if (auto *V = R->getValue(Field)) {
       StringRef Value;
       if (auto *SV = dyn_cast_or_null<StringInit>(V->getValue()))
         Value = SV->getValue();
       if (!Value.empty())
-        return Field == Primary ? Value.str() : escapeRST(Value);
+        return Field == Primary ? Value.str()
+                                : escapePlainTextForMarkdown(Value);
     }
   }
   return std::string(StringRef());
 }
 
+// The Sphinx option directive contents do not need to be escaped. They use
+// standard usage conventions, where angle brackets are values, and square
+// brackets are optional arguments. See
+// https://www.sphinx-doc.org/en/master/usage/domains/standard.html#directive-option
 void emitOptionWithArgs(StringRef Prefix, const Record *Option,
                         ArrayRef<StringRef> Args, raw_ostream &OS) {
-  OS << Prefix << escapeRST(Option->getValueAsString("Name"));
+  OS << Prefix << Option->getValueAsString("Name");
 
   std::pair<StringRef, StringRef> Separators =
       getSeparatorsForKind(Option->getValueAsDef("Kind"));
 
   StringRef Separator = Separators.first;
   for (auto Arg : Args) {
-    OS << Separator << escapeRST(Arg);
+    OS << Separator << Arg;
     Separator = Separators.second;
   }
 }
 
 constexpr StringLiteral DefaultMetaVarName = "<arg>";
+
+// Whether Option is spelled as its alias with the alias arguments joined on,
+// such as /O1 for /O with argument "1". An "(equivalent to ...)" note would
+// only repeat the option's own name.
+bool isSpelledAsAliasWithArgs(const Record *Option) {
+  const Record *Alias = Option->getValueAsDef("Alias");
+  std::vector<StringRef> AliasArgs =
+      Option->getValueAsListOfStrings("AliasArgs");
+  if (AliasArgs.size() != 1 ||
+      !getSeparatorsForKind(Alias->getValueAsDef("Kind")).first.empty())
+    return false;
+  StringRef Name = Option->getValueAsString("Name");
+  return Name.consume_front(Alias->getValueAsString("Name")) &&
+         Name == AliasArgs.front();
+}
 
 void emitOptionName(StringRef Prefix, const Record *Option, raw_ostream &OS) {
   // Find the arguments to list after the option.
@@ -285,14 +321,15 @@ void emitOptionName(StringRef Prefix, const Record *Option, raw_ostream &OS) {
 
   emitOptionWithArgs(Prefix, Option,
                      std::vector<StringRef>(Args.begin(), Args.end()), OS);
+  if (Option->getValueAsDef("Kind")->getName() == "KIND_SEPARATE_OR_EQ")
+    OS << ", " << Prefix << Option->getValueAsString("Name") << '=' << Args[0];
 
   auto AliasArgs = Option->getValueAsListOfStrings("AliasArgs");
-  if (!AliasArgs.empty()) {
+  if (!AliasArgs.empty() && !isSpelledAsAliasWithArgs(Option)) {
     const Record *Alias = Option->getValueAsDef("Alias");
     OS << " (equivalent to ";
-    emitOptionWithArgs(
-        Alias->getValueAsListOfStrings("Prefixes").front(), Alias,
-        AliasArgs, OS);
+    emitOptionWithArgs(Alias->getValueAsListOfStrings("Prefixes").front(),
+                       Alias, AliasArgs, OS);
     OS << ")";
   }
 }
@@ -346,17 +383,15 @@ void emitOption(const DocumentedOption &Option, const Record *DocInfo,
 
   std::string Program = DocInfo->getValueAsString("Program").lower();
   if (SphinxWorkaroundSuffix)
-    OS << ".. program:: " << Program << SphinxWorkaroundSuffix << "\n";
+    OS << ":::{program} " << Program << SphinxWorkaroundSuffix << "\n:::\n\n";
 
   // Emit the names of the option.
-  OS << ".. option:: ";
+  OS << ":::{option} ";
   bool EmittedAny = false;
   forEachOptionName(Option, DocInfo, [&](const Record *Option) {
     EmittedAny = emitOptionNames(Option, OS, EmittedAny);
   });
-  if (SphinxWorkaroundSuffix)
-    OS << "\n.. program:: " << Program;
-  OS << "\n\n";
+  OS << "\n:::\n\n";
 
   // Emit the description, if we have one.
   const Record *R = Option.Option;
@@ -376,7 +411,8 @@ void emitOption(const DocumentedOption &Option, const Record *DocInfo,
       for (const Init *Visibility : Visibilities) {
         if (Visibility->getAsUnquotedString() == DocInfoMask) {
           // Use the first one we find.
-          Description = escapeRST(VisibilityHelp->getValueAsString("Text"));
+          Description = escapePlainTextForMarkdown(
+              VisibilityHelp->getValueAsString("Text"));
           break;
         }
       }
@@ -390,7 +426,7 @@ void emitOption(const DocumentedOption &Option, const Record *DocInfo,
 
   // If there's not a program specific string, use the default one.
   if (Description.empty())
-    Description = getRSTStringWithTextFallback(R, "DocBrief", "HelpText");
+    Description = getMarkdownStringWithTextFallback(R, "DocBrief", "HelpText");
 
   if (!isa<UnsetInit>(R->getValueInit("Values"))) {
     if (!Description.empty() && Description.back() != '.')
@@ -404,16 +440,23 @@ void emitOption(const DocumentedOption &Option, const Record *DocInfo,
 
     SmallVector<StringRef> Values;
     SplitString(R->getValueAsString("Values"), Values, ",");
-    Description += (" " + MetaVarName + " must be '").str();
+    Description += " " + escapePlainTextForMarkdown(MetaVarName) + " must be '";
     if (Values.size() > 1) {
-      Description += join(Values.begin(), Values.end() - 1, "', '");
+      for (auto [I, Value] : enumerate(drop_end(Values))) {
+        if (I)
+          Description += "', '";
+        Description += escapePlainTextForMarkdown(Value);
+      }
       Description += "' or '";
     }
-    Description += (Values.back() + "'.").str();
+    Description += escapePlainTextForMarkdown(Values.back()) + "'.";
   }
 
   if (!Description.empty())
     OS << Description << "\n\n";
+
+  if (SphinxWorkaroundSuffix)
+    OS << ":::{program} " << Program << "\n:::\n\n";
 }
 
 void emitDocumentation(int Depth, const Documentation &Doc,
@@ -422,11 +465,12 @@ void emitDocumentation(int Depth, const Documentation &Doc,
 void emitGroup(int Depth, const DocumentedGroup &Group, const Record *DocInfo,
                raw_ostream &OS) {
   emitHeading(Depth,
-              getRSTStringWithTextFallback(Group.Group, "DocName", "Name"), OS);
+              getMarkdownStringWithTextFallback(Group.Group, "DocName", "Name"),
+              OS);
 
   // Emit the description, if we have one.
   std::string Description =
-      getRSTStringWithTextFallback(Group.Group, "DocBrief", "HelpText");
+      getMarkdownStringWithTextFallback(Group.Group, "DocBrief", "HelpText");
   if (!Description.empty())
     OS << Description << "\n\n";
 
@@ -452,7 +496,8 @@ void clang::EmitClangOptDocs(const RecordKeeper &Records, raw_ostream &OS) {
     return;
   }
   OS << DocInfo->getValueAsString("Intro") << "\n";
-  OS << ".. program:: " << DocInfo->getValueAsString("Program").lower() << "\n";
+  OS << ":::{program} " << DocInfo->getValueAsString("Program").lower()
+     << "\n:::\n\n";
 
   emitDocumentation(0, extractDocumentation(Records, DocInfo), DocInfo, OS);
 }

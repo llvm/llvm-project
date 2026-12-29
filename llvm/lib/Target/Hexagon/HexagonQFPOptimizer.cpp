@@ -64,7 +64,6 @@
 #include "Hexagon.h"
 #include "HexagonInstrInfo.h"
 #include "HexagonSubtarget.h"
-#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -81,13 +80,6 @@
 #define DEBUG_TYPE "hexagon-qfp-optimizer"
 
 using namespace llvm;
-
-cl::opt<bool>
-    DisableQFOptimizer("disable-qfp-opt", cl::init(false),
-                       cl::desc("Disable optimization of Qfloat operations."));
-cl::opt<bool> DisableQFOptForMul(
-    "disable-qfp-opt-mul", cl::init(true),
-    cl::desc("Disable optimization of Qfloat operations for multiply."));
 
 namespace {
 const std::map<unsigned short, unsigned short> QFPInstMap{
@@ -164,7 +156,6 @@ bool HexagonQFPOptimizer::optimizeQfp(MachineInstr *MI,
 bool HexagonQFPOptimizer::optimizeQfpOneOp(MachineInstr *MI,
                                            MachineBasicBlock *MBB) {
 
-  RegState Op0F = {};
   auto It = QFPInstMap.find(MI->getOpcode());
   if (It == QFPInstMap.end())
     return false;
@@ -195,12 +186,9 @@ bool HexagonQFPOptimizer::optimizeQfpOneOp(MachineInstr *MI,
                            &Hexagon::HvxWRRegClass)
       return false;
 
-    // Analyze the use operands of the conversion to get their KILL status
     MachineOperand &SrcOp = DefMI->getOperand(1);
-    Op0F = getKillRegState(SrcOp.isKill());
-    SrcOp.setIsKill(false);
     MIB = BuildMI(*MBB, MI, MI->getDebugLoc(), HII->get(InstTy), Res.getReg())
-              .addReg(SrcOp.getReg(), Op0F, SrcOp.getSubReg());
+              .addReg(SrcOp.getReg(), {}, SrcOp.getSubReg());
     LLVM_DEBUG(dbgs() << "\n[Inserting]: "; MIB.getInstr()->dump());
     return true;
   }
@@ -210,8 +198,6 @@ bool HexagonQFPOptimizer::optimizeQfpOneOp(MachineInstr *MI,
 bool HexagonQFPOptimizer::optimizeQfpTwoOp(MachineInstr *MI,
                                            MachineBasicBlock *MBB) {
 
-  RegState Op0F = {};
-  RegState Op1F = {};
   auto It = QFPInstMap.find(MI->getOpcode());
   if (It == QFPInstMap.end())
     return false;
@@ -265,15 +251,8 @@ bool HexagonQFPOptimizer::optimizeQfpTwoOp(MachineInstr *MI,
              &Hexagon::HvxWRRegClass))
       return false;
 
-    // Analyze the use operands of the conversion to get their KILL status
     MachineOperand &Src1 = DefMI1->getOperand(1);
     MachineOperand &Src2 = DefMI2->getOperand(1);
-
-    Op0F = getKillRegState(Src1.isKill());
-    Src1.setIsKill(false);
-
-    Op1F = getKillRegState(Src2.isKill());
-    Src2.setIsKill(false);
 
     if (MI->getOpcode() != Hexagon::V6_vmpy_qf32_sf) {
       auto OuterIt = QFPInstMap.find(MI->getOpcode());
@@ -286,8 +265,8 @@ bool HexagonQFPOptimizer::optimizeQfpTwoOp(MachineInstr *MI,
     }
 
     MIB = BuildMI(*MBB, MI, MI->getDebugLoc(), HII->get(InstTy), Res.getReg())
-              .addReg(Src1.getReg(), Op0F, Src1.getSubReg())
-              .addReg(Src2.getReg(), Op1F, Src2.getSubReg());
+              .addReg(Src1.getReg(), {}, Src1.getSubReg())
+              .addReg(Src2.getReg(), {}, Src2.getSubReg());
     LLVM_DEBUG(dbgs() << "\n[Inserting]: "; MIB.getInstr()->dump());
     return true;
 
@@ -306,12 +285,9 @@ bool HexagonQFPOptimizer::optimizeQfpTwoOp(MachineInstr *MI,
     MachineOperand &Src1 = DefMI1->getOperand(1);
     MachineOperand &Src2 = MI->getOperand(2);
 
-    Op0F = getKillRegState(Src1.isKill());
-    Src1.setIsKill(false);
-    Op1F = getKillRegState(Src2.isKill());
     MIB = BuildMI(*MBB, MI, MI->getDebugLoc(), HII->get(InstTy), Res.getReg())
-              .addReg(Src1.getReg(), Op0F, Src1.getSubReg())
-              .addReg(Src2.getReg(), Op1F, Src2.getSubReg());
+              .addReg(Src1.getReg(), {}, Src1.getSubReg())
+              .addReg(Src2.getReg(), {}, Src2.getSubReg());
     LLVM_DEBUG(dbgs() << "\n[Inserting]: "; MIB.getInstr()->dump());
     return true;
 
@@ -330,9 +306,6 @@ bool HexagonQFPOptimizer::optimizeQfpTwoOp(MachineInstr *MI,
     MachineOperand &Src1 = MI->getOperand(1);
     MachineOperand &Src2 = DefMI2->getOperand(1);
 
-    Op1F = getKillRegState(Src2.isKill());
-    Src2.setIsKill(false);
-    Op0F = getKillRegState(Src1.isKill());
     if (InstTy == Hexagon::V6_vsub_qf16_mix ||
         InstTy == Hexagon::V6_vsub_qf32_mix) {
       if (!HST->useHVXV81Ops())
@@ -345,13 +318,19 @@ bool HexagonQFPOptimizer::optimizeQfpTwoOp(MachineInstr *MI,
       else if (Def2OP == Hexagon::V6_vconv_hf_qf16)
         InstTy = Hexagon::V6_vsub_hf_mix;
       MIB = BuildMI(*MBB, MI, MI->getDebugLoc(), HII->get(InstTy), Res.getReg())
-                .addReg(Src1.getReg(), Op0F, Src1.getSubReg())
-                .addReg(Src2.getReg(), Op1F, Src2.getSubReg());
+                .addReg(Src1.getReg(), {}, Src1.getSubReg())
+                .addReg(Src2.getReg(), {}, Src2.getSubReg());
+    } else if (InstTy == Hexagon::V6_vsub_qf16 ||
+               InstTy == Hexagon::V6_vsub_qf32) {
+      // Folding the right operand's conversion must preserve subtraction order.
+      MIB = BuildMI(*MBB, MI, MI->getDebugLoc(), HII->get(InstTy), Res.getReg())
+                .addReg(Src1.getReg(), {}, Src1.getSubReg())
+                .addReg(Src2.getReg(), {}, Src2.getSubReg());
     } else {
       MIB = BuildMI(*MBB, MI, MI->getDebugLoc(), HII->get(InstTy), Res.getReg())
-                .addReg(Src2.getReg(), Op1F,
+                .addReg(Src2.getReg(), {},
                         Src2.getSubReg()) // Notice the operands are flipped.
-                .addReg(Src1.getReg(), Op0F, Src1.getSubReg());
+                .addReg(Src1.getReg(), {}, Src1.getSubReg());
     }
     LLVM_DEBUG(dbgs() << "\n[Inserting]: "; MIB.getInstr()->dump());
     return true;
@@ -364,10 +343,10 @@ bool HexagonQFPOptimizer::runOnMachineFunction(MachineFunction &MF) {
 
   bool Changed = false;
 
-  if (DisableQFOptimizer)
+  HST = &MF.getSubtarget<HexagonSubtarget>();
+  if (!HST->getCLOpts().enable_qfp_opt)
     return Changed;
 
-  HST = &MF.getSubtarget<HexagonSubtarget>();
   if (!HST->useHVXV68Ops() || !HST->usePackets() ||
       skipFunction(MF.getFunction()))
     return false;
@@ -385,7 +364,7 @@ bool HexagonQFPOptimizer::runOnMachineFunction(MachineFunction &MF) {
       ++MII; // As MI might be removed.
       if (QFPInstMap.count(MI->getOpcode())) {
         auto OpC = MI->getOpcode();
-        if (DisableQFOptForMul && HII->isQFPMul(MI))
+        if (!HST->getCLOpts().enable_qfp_opt_mul && HII->isQFPMul(MI))
           continue;
         if (OpC != Hexagon::V6_vconv_sf_qf32 &&
             OpC != Hexagon::V6_vconv_hf_qf16) {

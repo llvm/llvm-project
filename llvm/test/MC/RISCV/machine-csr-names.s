@@ -271,6 +271,48 @@ csrrs t1, mip, zero
 # uimm12
 csrrs t2, 0x344, zero
 
+# mistatus
+# name
+# CHECK-INST: csrrs t1, mistatus, zero
+# CHECK-ENC: encoding: [0x73,0x23,0x60,0x34]
+# CHECK-INST-ALIAS: csrr t1, mistatus
+# uimm12
+# CHECK-INST: csrrs t2, mistatus, zero
+# CHECK-ENC: encoding: [0xf3,0x23,0x60,0x34]
+# CHECK-INST-ALIAS: csrr t2, mistatus
+# name
+csrrs t1, mistatus, zero
+# uimm12
+csrrs t2, 0x346, zero
+
+# mithreshold
+# name
+# CHECK-INST: csrrs t1, mithreshold, zero
+# CHECK-ENC: encoding: [0x73,0x23,0x70,0x34]
+# CHECK-INST-ALIAS: csrr t1, mithreshold
+# uimm12
+# CHECK-INST: csrrs t2, mithreshold, zero
+# CHECK-ENC: encoding: [0xf3,0x23,0x70,0x34]
+# CHECK-INST-ALIAS: csrr t2, mithreshold
+# name
+csrrs t1, mithreshold, zero
+# uimm12
+csrrs t2, 0x347, zero
+
+# mtopsi
+# name
+# CHECK-INST: csrrs t1, mtopsi, zero
+# CHECK-ENC: encoding: [0x73,0x23,0x80,0x34]
+# CHECK-INST-ALIAS: csrr t1, mtopsi
+# uimm12
+# CHECK-INST: csrrs t2, mtopsi, zero
+# CHECK-ENC: encoding: [0xf3,0x23,0x80,0x34]
+# CHECK-INST-ALIAS: csrr t2, mtopsi
+# name
+csrrs t1, mtopsi, zero
+# uimm12
+csrrs t2, 0x348, zero
+
 # mspcs
 # name
 # CHECK-INST: csrrs t1, mspcs, zero
@@ -2785,3 +2827,63 @@ csrrs t1, minstretcfg, zero
 # CHECK-ENC:  encoding: [0xf3,0x23,0x20,0x32]
 # CHECK-INST-ALIAS: csrr t2, minstretcfg
 csrrs t2, 0x322, zero
+
+################################################
+# Machine Worlds Registers (Smwid, Smlwid, Smlwidlist, Smwiddeleg)
+################################################
+
+# mlwid
+# name
+# CHECK-INST: csrrs t1, mlwid, zero
+# CHECK-ENC: encoding: [0x73,0x23,0x00,0x39]
+# CHECK-INST-ALIAS: csrr t1, mlwid
+# uimm12
+# CHECK-INST: csrrs t2, mlwid, zero
+# CHECK-ENC: encoding: [0xf3,0x23,0x00,0x39]
+# CHECK-INST-ALIAS: csrr t2, mlwid
+# name
+csrrs t1, mlwid, zero
+# uimm12
+csrrs t2, 0x390, zero
+
+# mwiddeleg
+# name
+# CHECK-INST: csrrs t1, mwiddeleg, zero
+# CHECK-ENC: encoding: [0x73,0x23,0x80,0x74]
+# CHECK-INST-ALIAS: csrr t1, mwiddeleg
+# uimm12
+# CHECK-INST: csrrs t2, mwiddeleg, zero
+# CHECK-ENC: encoding: [0xf3,0x23,0x80,0x74]
+# CHECK-INST-ALIAS: csrr t2, mwiddeleg
+# name
+csrrs t1, mwiddeleg, zero
+# uimm12
+csrrs t2, 0x748, zero
+
+# mwid
+# name
+# CHECK-INST: csrrs t1, mwid, zero
+# CHECK-ENC: encoding: [0x73,0x23,0x90,0x74]
+# CHECK-INST-ALIAS: csrr t1, mwid
+# uimm12
+# CHECK-INST: csrrs t2, mwid, zero
+# CHECK-ENC: encoding: [0xf3,0x23,0x90,0x74]
+# CHECK-INST-ALIAS: csrr t2, mwid
+# name
+csrrs t1, mwid, zero
+# uimm12
+csrrs t2, 0x749, zero
+
+# mlwidlist
+# name
+# CHECK-INST: csrrs t1, mlwidlist, zero
+# CHECK-ENC: encoding: [0x73,0x23,0xa0,0x74]
+# CHECK-INST-ALIAS: csrr t1, mlwidlist
+# uimm12
+# CHECK-INST: csrrs t2, mlwidlist, zero
+# CHECK-ENC: encoding: [0xf3,0x23,0xa0,0x74]
+# CHECK-INST-ALIAS: csrr t2, mlwidlist
+# name
+csrrs t1, mlwidlist, zero
+# uimm12
+csrrs t2, 0x74A, zero

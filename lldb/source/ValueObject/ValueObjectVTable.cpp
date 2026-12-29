@@ -17,6 +17,8 @@
 #include "lldb/lldb-forward.h"
 #include "lldb/lldb-private-enumerations.h"
 
+#include "llvm/Support/Error.h"
+
 using namespace lldb;
 using namespace lldb_private;
 
@@ -77,14 +79,16 @@ protected:
 
     // Each `vtable_entry_addr` points to the function pointer.
     addr_t vtable_entry_addr = parent_addr + m_func_idx * m_addr_size;
-    addr_t vfunc_ptr =
-        process_sp->ReadPointerFromMemory(vtable_entry_addr, m_error);
-    if (m_error.Fail()) {
+    llvm::Expected<lldb::addr_t> vfunc_ptr_or_err =
+        process_sp->ReadPointerFromMemory(vtable_entry_addr);
+    if (!vfunc_ptr_or_err) {
+      llvm::consumeError(vfunc_ptr_or_err.takeError());
       m_error = Status::FromErrorStringWithFormat(
           "failed to read virtual function entry 0x%16.16" PRIx64,
           vtable_entry_addr);
       return false;
     }
+    addr_t vfunc_ptr = *vfunc_ptr_or_err;
 
     vfunc_ptr = process_sp->FixCodeAddress(vfunc_ptr);
 
@@ -172,18 +176,18 @@ llvm::Expected<uint32_t> ValueObjectVTable::CalculateNumChildren(uint32_t max) {
 
 ValueType ValueObjectVTable::GetValueType() const { return eValueTypeVTable; }
 
-ConstString ValueObjectVTable::GetTypeName() {
+std::string ValueObjectVTable::GetTypeName() {
   if (m_vtable_symbol)
-    return m_vtable_symbol->GetName();
-  return ConstString();
+    return m_vtable_symbol->GetName().GetString();
+  return {};
 }
 
-ConstString ValueObjectVTable::GetQualifiedTypeName() { return GetTypeName(); }
+std::string ValueObjectVTable::GetQualifiedTypeName() { return GetTypeName(); }
 
-ConstString ValueObjectVTable::GetDisplayTypeName() {
+std::string ValueObjectVTable::GetDisplayTypeName() {
   if (m_vtable_symbol)
-    return m_vtable_symbol->GetDisplayName();
-  return ConstString();
+    return m_vtable_symbol->GetDisplayName().GetString();
+  return {};
 }
 
 bool ValueObjectVTable::IsInScope() { return GetParent()->IsInScope(); }

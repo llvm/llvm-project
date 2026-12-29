@@ -25,7 +25,6 @@
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
-#include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/Instructions.h"
 
@@ -115,9 +114,6 @@ public:
   bool runOnMachineFunction(MachineFunction &MF) override;
 
   void getAnalysisUsage(AnalysisUsage &AU) const override;
-
-private:
-  X86PreLegalizerCombinerImplRuleConfig RuleConfig;
 };
 } // end anonymous namespace
 
@@ -135,8 +131,6 @@ void X86PreLegalizerCombinerLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
 
 X86PreLegalizerCombinerLegacy::X86PreLegalizerCombinerLegacy()
     : MachineFunctionPass(ID) {
-  if (!RuleConfig.parseCommandLineOption())
-    report_fatal_error("Invalid rule identifier");
 }
 
 bool X86PreLegalizerCombinerLegacy::runOnMachineFunction(MachineFunction &MF) {
@@ -155,6 +149,13 @@ bool X86PreLegalizerCombinerLegacy::runOnMachineFunction(MachineFunction &MF) {
       &getAnalysis<GISelValueTrackingAnalysisLegacy>().get(MF);
   MachineDominatorTree *MDT =
       &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
+
+  const X86Subtarget &ST = MF.getSubtarget<X86Subtarget>();
+  X86PreLegalizerCombinerImplRuleConfig RuleConfig;
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().x86prelegalizercombiner_only_enable_rule))
+    reportFatalUsageError("Invalid rule identifier");
+
   CombinerInfo CInfo = createCombinerInfo(EnableOpt, F);
   X86PreLegalizerCombinerImpl Impl(MF, CInfo, *VT, CSEInfo, RuleConfig, MDT);
   return Impl.combineMachineInstrs();
@@ -179,13 +180,16 @@ X86PreLegalizerCombinerPass::run(MachineFunction &MF,
   if (MF.getProperties().hasFailedISel())
     return PreservedAnalyses::all();
 
+  const X86Subtarget &ST = MF.getSubtarget<X86Subtarget>();
   X86PreLegalizerCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
-    report_fatal_error("Invalid rule identifier");
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().x86prelegalizercombiner_only_enable_rule))
+    reportFatalUsageError("Invalid rule identifier");
 
   auto &CSEInfo = MFAM.getResult<GISelCSEAnalysis>(MF);
   const Function &F = MF.getFunction();
-  bool EnableOpt = MF.getTarget().getOptLevel() != CodeGenOptLevel::None;
+  bool EnableOpt = MF.getTarget().getOptLevel() != CodeGenOptLevel::None &&
+                   !shouldSkipOptimizationForOptBisect(F);
   GISelValueTracking &VT = MFAM.getResult<GISelValueTrackingAnalysis>(MF);
   MachineDominatorTree &MDT = MFAM.getResult<MachineDominatorTreeAnalysis>(MF);
   CombinerInfo CInfo = createCombinerInfo(EnableOpt, F);

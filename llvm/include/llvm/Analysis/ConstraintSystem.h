@@ -15,6 +15,7 @@
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/MathExtras.h"
 
+#include <optional>
 #include <string>
 
 namespace llvm {
@@ -56,6 +57,11 @@ private:
   static int64_t getConstant(ArrayRef<Entry> R) {
     return hasConstantEntry(R) ? R.front().Coefficient : 0;
   }
+
+  /// Decide \p R without running FM if possible. Otherwise, replace \p R by its
+  /// negation and return std::nullopt: \p R is implied iff the system plus the
+  /// negated row has no solution.
+  std::optional<bool> tryTrivialImplication(RowTy &R) const;
 
   /// Number of variables in the system, not counting the constant part. The
   /// variables use the indices 1 to NumVariables.
@@ -104,6 +110,7 @@ public:
     for (const Entry &E : R)
       if (E.Coefficient != 0)
         NewRow.push_back(E);
+    normalizeByGCD(NewRow);
     return true;
   }
 
@@ -114,6 +121,10 @@ public:
 
   /// Returns true if there may be a solution for the constraints in the system.
   LLVM_ABI bool mayHaveSolution();
+
+  /// Divide the variable coefficients of \p R by their greatest common divisor
+  /// G and round the constant down to a multiple of G.
+  LLVM_ABI static void normalizeByGCD(MutableArrayRef<Entry> R);
 
   static RowTy negate(RowTy R) {
     assert(hasConstantEntry(R) && "row must have a constant entry");
@@ -155,7 +166,14 @@ public:
   LLVM_ABI std::pair<ConstraintSystem, RowTy>
   getSubSystem(ArrayRef<Entry> R) const;
 
+  /// Returns true if a single row of the system implies \p R.
+  LLVM_ABI bool isImpliedBySingleRow(ArrayRef<Entry> R) const;
+
   LLVM_ABI bool isConditionImplied(RowTy R) const;
+
+  /// Like the member overload, but solves in \p CS itself instead of in a
+  /// copy. \p CS is left in an unspecified state.
+  LLVM_ABI static bool isConditionImplied(ConstraintSystem &&CS, RowTy R);
   LLVM_ABI bool isConditionImpliedInSubSystem(ArrayRef<Entry> R) const;
 
   const RowTy &getLastConstraint() const {
@@ -171,6 +189,9 @@ public:
 
   /// Returns the number of rows in the constraint system.
   unsigned size() const { return Constraints.size(); }
+
+  /// Returns the rows currently in the system.
+  ArrayRef<RowTy> getConstraints() const { return Constraints; }
 
   /// Print the constraints in the system.
   LLVM_ABI void dump() const;

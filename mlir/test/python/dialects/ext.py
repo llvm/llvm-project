@@ -2,7 +2,9 @@
 
 from mlir.ir import *
 from mlir.dialects import arith
+from mlir.dialects._ods_common import _cext
 from mlir.dialects.ext import *
+from mlir.passmanager import PassManager
 from mlir.rewrite import *
 from mlir import ir
 from typing import Any, Optional, Sequence, TypeVar, Union
@@ -103,6 +105,174 @@ def testMyInt():
         print(adaptor1.lhs)
         # CHECK: OpResult(%1 = "myint.constant"() {value = 3 : i32} : () -> i32)
         print(adaptor1.rhs)
+
+
+# CHECK: TEST: testBareOperandAndResult
+@run
+def testBareOperandAndResult():
+    class TestBare(Dialect, name="ext_bare"):
+        pass
+
+    class BareOp(TestBare.Operation, name="bare"):
+        lhs: Operand
+        rhs: Operand
+        res: Result
+
+    class BareSpecifierOp(TestBare.Operation, name="bare_specifier"):
+        arg: Operand = operand(kw_only=True)
+        res: Result = result(kw_only=True)
+
+    class BareVariadicOp(TestBare.Operation, name="bare_variadic"):
+        ins: Sequence[Operand]
+        outs: Sequence[Result]
+        maybe_in: Optional[Operand] = None
+        maybe_out: Optional[Result] = None
+
+    with Context(), Location.unknown():
+        TestBare.load()
+
+        # CHECK: irdl.dialect @ext_bare {
+        # CHECK:   irdl.operation @bare {
+        # CHECK:     %0 = irdl.any
+        # CHECK:     %1 = irdl.any
+        # CHECK:     irdl.operands(lhs: %0, rhs: %1)
+        # CHECK:     %2 = irdl.any
+        # CHECK:     irdl.results(res: %2)
+        # CHECK:   }
+        # CHECK:   irdl.operation @bare_specifier {
+        # CHECK:     %0 = irdl.any
+        # CHECK:     irdl.operands(arg: %0)
+        # CHECK:     %1 = irdl.any
+        # CHECK:     irdl.results(res: %1)
+        # CHECK:   }
+        # CHECK:   irdl.operation @bare_variadic {
+        # CHECK:     %0 = irdl.any
+        # CHECK:     %1 = irdl.any
+        # CHECK:     irdl.operands(ins: variadic %0, maybe_in: optional %1)
+        # CHECK:     %2 = irdl.any
+        # CHECK:     %3 = irdl.any
+        # CHECK:     irdl.results(outs: variadic %2, maybe_out: optional %3)
+        # CHECK:   }
+        # CHECK: }
+        print(TestBare._mlir_module)
+
+        # CHECK: (self, /, lhs, rhs, res, *, loc=None, ip=None)
+        print(BareOp.__init__.__signature__)
+        # CHECK: (self, /, *, arg, res, loc=None, ip=None)
+        print(BareSpecifierOp.__init__.__signature__)
+        # CHECK: (self, /, ins, outs, *, maybe_in=None, maybe_out=None, loc=None, ip=None)
+        print(BareVariadicOp.__init__.__signature__)
+
+        i32 = IntegerType.get_signless(32)
+        f32 = F32Type.get()
+        module = Module.create()
+        with InsertionPoint(module.body):
+            ione = arith.constant(i32, 1)
+            fone = arith.constant(f32, 1.0)
+            bare = BareOp(ione, fone, f32)
+            bare_specifier = BareSpecifierOp(arg=fone, res=i32)
+            variadic = BareVariadicOp(
+                [ione, ione],
+                [i32, i32],
+                maybe_in=fone,
+                maybe_out=f32,
+            )
+            empty = BareVariadicOp([], [])
+
+        assert module.operation.verify()
+        # CHECK: "ext_bare.bare"(%c1_i32, %cst) : (i32, f32) -> f32
+        # CHECK: "ext_bare.bare_specifier"(%cst) : (f32) -> i32
+        # CHECK: "ext_bare.bare_variadic"(%c1_i32, %c1_i32, %cst) {operandSegmentSizes = array<i32: 2, 1>, resultSegmentSizes = array<i32: 2, 1>} : (i32, i32, f32) -> (i32, i32, f32)
+        # CHECK: "ext_bare.bare_variadic"() {operandSegmentSizes = array<i32: 0, 0>, resultSegmentSizes = array<i32: 0, 0>} : () -> ()
+        print(module)
+
+        # Different bare operands are constrained independently.
+        # CHECK: i32 f32 f32
+        print(bare.lhs.type, bare.rhs.type, bare.res.type)
+        # CHECK: f32 i32
+        print(bare_specifier.arg.type, bare_specifier.res.type)
+        # CHECK: 2 f32 2 f32
+        print(
+            len(variadic.ins),
+            variadic.maybe_in.type,
+            len(variadic.outs),
+            variadic.maybe_out.type,
+        )
+        # CHECK: 0 None 0 None
+        print(len(empty.ins), empty.maybe_in, len(empty.outs), empty.maybe_out)
+
+
+# CHECK: TEST: testBareAttribute
+@run
+def testBareAttribute():
+    class TestBareAttr(Dialect, name="ext_bare_attr"):
+        pass
+
+    class CustomAttr(TestBareAttr.Attribute, name="custom"):
+        value: StringAttr
+
+    class BareOp(TestBareAttr.Operation, name="bare"):
+        lhs: Attribute
+        rhs: Attribute
+
+    class BareSpecifierOp(TestBareAttr.Operation, name="bare_specifier"):
+        a: Attribute = attribute()
+        b: Attribute = attribute(kw_only=True)
+        c: Attribute = attribute(default_factory=lambda: StringAttr.get("default"))
+
+    with Context(), Location.unknown():
+        TestBareAttr.load()
+
+        # CHECK: irdl.dialect @ext_bare_attr {
+        # CHECK:   irdl.attribute @custom {
+        # CHECK:     %0 = irdl.base "#builtin.string"
+        # CHECK:     irdl.parameters(value: %0)
+        # CHECK:   }
+        # CHECK:   irdl.operation @bare {
+        # CHECK:     %0 = irdl.any
+        # CHECK:     %1 = irdl.any
+        # CHECK:     irdl.attributes {"lhs" = %0, "rhs" = %1}
+        # CHECK:   }
+        # CHECK:   irdl.operation @bare_specifier {
+        # CHECK:     %0 = irdl.any
+        # CHECK:     %1 = irdl.any
+        # CHECK:     %2 = irdl.any
+        # CHECK:     irdl.attributes {"a" = %0, "b" = %1, "c" = %2}
+        # CHECK:   }
+        # CHECK: }
+        print(TestBareAttr._mlir_module)
+
+        # CHECK: (self, /, lhs, rhs, *, loc=None, ip=None)
+        print(BareOp.__init__.__signature__)
+        # CHECK: (self, /, a, *, b, c=None, loc=None, ip=None)
+        print(BareSpecifierOp.__init__.__signature__)
+
+        i32 = IntegerType.get_signless(32)
+        iattr = IntegerAttr.get(i32, 42)
+        sattr = StringAttr.get("hello")
+        tattr = TypeAttr.get(i32)
+        custom = CustomAttr.get(sattr)
+        module = Module.create()
+        with InsertionPoint(module.body):
+            bare = BareOp(iattr, sattr)
+            BareOp(sattr, iattr)
+            defaulted = BareSpecifierOp(custom, b=tattr)
+            overridden = BareSpecifierOp(tattr, b=UnitAttr.get(), c=iattr)
+
+        assert module.operation.verify()
+        # CHECK: "ext_bare_attr.bare"() {lhs = 42 : i32, rhs = "hello"} : () -> ()
+        # CHECK: "ext_bare_attr.bare"() {lhs = "hello", rhs = 42 : i32} : () -> ()
+        # CHECK: "ext_bare_attr.bare_specifier"() {a = #ext_bare_attr.custom<"hello">, b = i32, c = "default"} : () -> ()
+        # CHECK: "ext_bare_attr.bare_specifier"() {a = i32, b, c = 42 : i32} : () -> ()
+        print(module)
+
+        # Different bare attributes are constrained independently.
+        # CHECK: 42 : i32 "hello"
+        print(bare.lhs, bare.rhs)
+        # CHECK: #ext_bare_attr.custom<"hello"> i32 "default"
+        print(defaulted.a, defaulted.b, defaulted.c)
+        # CHECK: i32 unit 42 : i32
+        print(overridden.a, overridden.b, overridden.c)
 
 
 # CHECK: TEST: testDialectLoadInMultipleContexts
@@ -479,6 +649,19 @@ def testExtDialectWithRegion():
 
     with Context(), Location.unknown():
         TestRegion.load()
+        assert not IsTerminatorTrait.attach(YieldOp)
+        assert not ParentIsIfTrait.attach(YieldOp.OPERATION_NAME)
+        for trait, name in (
+            (IsTerminatorTrait, "builtin.module"),
+            (ParentIsIfTrait, "ext_region.missing"),
+        ):
+            try:
+                trait.attach(name)
+            except ValueError as e:
+                assert name in str(e)
+            else:
+                raise AssertionError(f"expected trait attachment to fail for {name}")
+
         # CHECK: irdl.dialect @ext_region {
         # CHECK:   irdl.operation @if {
         # CHECK:     %0 = irdl.is i1
@@ -714,9 +897,9 @@ def testExtDialectWithType():
         arr: Result[Array]
 
     class MakeArray3Op(TestType.Operation, name="make_array3"):
-        arr: Result[
-            Array[IntegerType[32], IntegerAttr[IntegerType[32], 3]]
-        ] = infer_result()
+        arr: Result[Array[IntegerType[32], IntegerAttr[IntegerType[32], 3]]] = (
+            infer_result()
+        )
 
     with Context(), Location.unknown():
         TestType.load()
@@ -1094,6 +1277,177 @@ def testExtDialectWithPublicInterfaces():
             recursively_speculatable_iface.getSpeculatability()
             == ir.Speculatability.RecursivelySpeculatable,
         )
+
+
+def check_expired_patterns(patterns, root):
+    try:
+        patterns.add(root, lambda *_: True)
+    except RuntimeError as e:
+        assert "no longer valid" in str(e)
+    else:
+        raise AssertionError("expected a borrowed pattern set to expire")
+
+
+# CHECK: TEST: testExtDialectCanonicalizationPatterns
+@run
+def testExtDialectCanonicalizationPatterns():
+    saved = []
+
+    class TestCanonicalization(Dialect, name="ext_canonicalization"):
+        pass
+
+    class CanonicalizeOp(TestCanonicalization.Operation, name="canonicalize"):
+        input: Operand[IntegerType[32]]
+        output: Result[IntegerType[32]] = infer_result()
+
+        @staticmethod
+        def get_canonicalization_patterns(patterns):
+            saved.append((patterns, Context.current))
+
+            def replace_with_input(op, rewriter):
+                rewriter.replace_op(op, [op.input])
+
+            patterns.add(CanonicalizeOp, replace_with_input)
+
+    class SinkOp(TestCanonicalization.Operation, name="sink"):
+        input: Operand[IntegerType[32]]
+
+    class OtherDialect(Dialect, name="ext_canonicalization_other"):
+        pass
+
+    with Context() as ctx, Location.unknown():
+        TestCanonicalization.load()
+        # Canonicalizing another dialect's IRDL must not collect our patterns.
+        OtherDialect.load()
+        assert not saved
+
+        i32 = IntegerType.get_signless(32)
+        module = Module.create()
+        with InsertionPoint(module.body):
+            one = arith.constant(i32, 1)
+            canonicalized = CanonicalizeOp(one)
+            SinkOp(canonicalized)
+
+        assert module.operation.verify()
+        pm = PassManager.parse("builtin.module(canonicalize)")
+        assert not saved
+
+        # The callback should see the operation's context, even if another
+        # context is current when running the pass.
+        with Context() as other:
+            pm.run(module.operation)
+            assert Context.current is other
+        patterns, context = saved.pop()
+        assert context is ctx
+        assert isinstance(patterns, RewritePatternSet)
+        check_expired_patterns(patterns, CanonicalizeOp)
+
+        # CHECK: module {
+        # CHECK:   %[[ONE:.*]] = arith.constant 1 : i32
+        # CHECK-NOT: "ext_canonicalization.canonicalize"
+        # CHECK:   "ext_canonicalization.sink"(%[[ONE]]) : (i32) -> ()
+        # CHECK: }
+        print(module)
+
+
+# CHECK: TEST: testExtDialectCanonicalizationLifetime
+@run
+def testExtDialectCanonicalizationLifetime():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    # Pause add() during Python attribute lookup until the hook has returned.
+    # The borrowed set must be checked after lookup, even on a GIL build.
+    lookup_started = Event()
+    resume = Event()
+    pending = []
+
+    class DelayedRoot(type):
+        @property
+        def OPERATION_NAME(cls):
+            lookup_started.set()
+            if not resume.wait(timeout=10):
+                raise TimeoutError("hook did not return during root lookup")
+            return TestOp.OPERATION_NAME
+
+    class Root(metaclass=DelayedRoot):
+        pass
+
+    class TestLifetime(Dialect, name="ext_canonicalization_lifetime"):
+        pass
+
+    class TestOp(TestLifetime.Operation, name="op"):
+        @staticmethod
+        def get_canonicalization_patterns(patterns):
+            pending.append(pool.submit(check_expired_patterns, patterns, Root))
+            lookup_started.wait(timeout=10)
+
+    with Context(), Location.unknown(), ThreadPoolExecutor(max_workers=1) as pool:
+        TestLifetime.load()
+        pm = PassManager.parse("builtin.module(canonicalize)")
+        try:
+            pm.run(Module.create().operation)
+            assert lookup_started.is_set()
+        finally:
+            resume.set()
+        pending.pop().result()
+
+
+# CHECK: TEST: testExtDialectCanonicalizationErrors
+@run
+def testExtDialectCanonicalizationErrors():
+    class InvalidHook(Dialect, name="ext_invalid_hook"):
+        pass
+
+    class InvalidOp(InvalidHook.Operation, name="invalid"):
+        get_canonicalization_patterns = 42
+
+    with Context():
+        try:
+            InvalidHook.load()
+        except TypeError as e:
+            assert "ext_invalid_hook.invalid.get_canonicalization_patterns" in str(e)
+        else:
+            raise AssertionError("expected a non-callable hook to be rejected")
+
+    class TestErrors(Dialect, name="ext_canonicalization_errors"):
+        pass
+
+    saved = []
+
+    class BrokenOp(TestErrors.Operation, name="broken"):
+        @classmethod
+        def get_canonicalization_patterns(cls, patterns):
+            saved.append(patterns)
+            raise ValueError(f"failed to collect patterns for {cls.OPERATION_NAME}")
+
+    with Context(), Location.unknown():
+        TestErrors.load()
+        for name in ("builtin.module", "ext_canonicalization_errors.missing"):
+            try:
+                _cext.rewrite._set_canonicalization_patterns(name, lambda *_: None)
+            except ValueError as e:
+                assert name in str(e)
+            else:
+                raise AssertionError(f"expected registration to fail for {name}")
+
+        # The native hook cannot propagate exceptions through the pass manager.
+        errors = []
+
+        def on_error(args):
+            check_expired_patterns(saved.pop(), BrokenOp)
+            errors.append(str(args.exc_value))
+
+        old_hook = sys.unraisablehook
+        try:
+            sys.unraisablehook = on_error
+            pm = PassManager.parse("builtin.module(canonicalize)")
+            pm.run(Module.create().operation)
+        finally:
+            sys.unraisablehook = old_hook
+        assert errors == [
+            "failed to collect patterns for ext_canonicalization_errors.broken"
+        ]
 
 
 # CHECK: TEST: testExtDialectWithPure

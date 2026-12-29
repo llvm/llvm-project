@@ -26,7 +26,6 @@
 #include <cstdint>
 #include <iterator>
 #include <list>
-#include <utility>
 
 #define DEBUG_TYPE "mips-elf-object-writer"
 
@@ -118,8 +117,6 @@ unsigned MipsELFObjectWriter::getRelocType(const MCFixup &Fixup,
   }
 
   switch (Kind) {
-  case FK_NONE:
-    return ELF::R_MIPS_NONE;
   case FK_Data_1:
     reportError(Fixup.getLoc(), "MIPS does not support one byte relocations");
     return ELF::R_MIPS_NONE;
@@ -277,10 +274,6 @@ unsigned MipsELFObjectWriter::getRelocType(const MCFixup &Fixup,
     return ELF::R_MICROMIPS_HIGHER;
   case Mips::fixup_MICROMIPS_HIGHEST:
     return ELF::R_MICROMIPS_HIGHEST;
-  case Mips::fixup_Mips_JALR:
-    return ELF::R_MIPS_JALR;
-  case Mips::fixup_MICROMIPS_JALR:
-    return ELF::R_MICROMIPS_JALR;
   }
 
   reportError(Fixup.getLoc(), "unsupported relocation type");

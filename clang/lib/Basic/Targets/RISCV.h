@@ -99,9 +99,9 @@ public:
                  StringRef CPU,
                  const std::vector<std::string> &FeaturesVec) const override;
 
-  std::optional<std::pair<unsigned, unsigned>>
-  getVScaleRange(const LangOptions &LangOpts, ArmStreamingKind Mode,
-                 llvm::StringMap<bool> *FeatureMap = nullptr) const override;
+  std::optional<std::pair<unsigned, unsigned>> getVScaleRange(
+      const LangOptions &LangOpts, ArmStreamingKind Mode,
+      const llvm::StringMap<bool> *FeatureMap = nullptr) const override;
 
   bool hasFeature(StringRef Feature) const override;
 
@@ -154,7 +154,7 @@ public:
   }
 
   CFBranchLabelSchemeKind getDefaultCFBranchLabelScheme() const override {
-    return CFBranchLabelSchemeKind::FuncSig;
+    return CFBranchLabelSchemeKind::Unlabeled;
   }
 
   bool
@@ -198,6 +198,7 @@ public:
   RISCV64TargetInfo(const llvm::Triple &Triple, const TargetOptions &Opts)
       : RISCVTargetInfo(Triple, Opts) {
     LongWidth = LongAlign = PointerWidth = PointerAlign = 64;
+    BitIntMaxAlign = 128;
     IntMaxType = Int64Type = SignedLong;
     resetDataLayout();
   }

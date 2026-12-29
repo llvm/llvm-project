@@ -10,21 +10,27 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef ORC_RT_SESSION_H
-#define ORC_RT_SESSION_H
+#ifndef ORC_RT_BEDROCK_SESSION_H
+#define ORC_RT_BEDROCK_SESSION_H
 
 #include "orc-rt/bedrock/BootstrapInfo.h"
-#include "orc-rt/bedrock/Error.h"
 #include "orc-rt/bedrock/ExecutorProcessInfo.h"
-#include "orc-rt/bedrock/LockedAccess.h"
 #include "orc-rt/bedrock/Service.h"
 #include "orc-rt/bedrock/SimpleSymbolTable.h"
+#include "orc-rt/bedrock/TaskDispatcher.h"
 #include "orc-rt/bedrock/TaskGroup.h"
-#include "orc-rt/bedrock/WrapperFunction.h"
-#include "orc-rt/bedrock/move_only_function.h"
+#include "orc-rt/support/Error.h"
+#include "orc-rt/support/LockedAccess.h"
+#include "orc-rt/support/RemoteSymbolLookupSet.h"
+#include "orc-rt/support/SymbolLookupResult.h"
+#include "orc-rt/support/WrapperFunction.h"
+#include "orc-rt/support/move_only_function.h"
 
-#include "orc-rt-c/CoreTypes.h"
-#include "orc-rt-c/WrapperFunction.h"
+#include "orc-rt-c/bedrock/ControllerHandlerTag.h"
+#include "orc-rt-c/config.h"
+#include "orc-rt-c/support/CoreTypes.h"
+#include "orc-rt-c/support/LogLevel.h"
+#include "orc-rt-c/support/WrapperFunction.h"
 
 #include <cassert>
 #include <condition_variable>
@@ -70,27 +76,20 @@ private:
     }
   };
 
+  // Defined in orc-rt/bedrock/CallAsyncAndBlockCurrentThread.h.
+  template <typename OpFn, typename... ArgTs>
+  friend auto callAsyncAndBlockCurrentThread(Session &S, OpFn &&Op,
+                                             ArgTs &&...Args) noexcept;
+
 public:
-  using ErrorReporterFn = move_only_function<void(Error)>;
-  using OnDisconnectFn = move_only_function<void(Error)>;
-  using OnDetachFn = move_only_function<void()>;
-  using OnShutdownFn = move_only_function<void()>;
+  using ErrorReporterFn = move_only_function<void(Session &, Error) noexcept>;
+  using OnDisconnectFn = move_only_function<void(Error) noexcept>;
+  using OnDetachFn = move_only_function<void() noexcept>;
+  using OnShutdownFn = move_only_function<void() noexcept>;
 
   /// Return value callback used to return results from callController.
   using OnControllerCallReturnFn =
       move_only_function<void(WrapperFunctionBuffer)>;
-
-  /// A unit of work handed to the Session's DispatchFn for execution.
-  using Task = move_only_function<void()>;
-
-  /// Callback used by the Session to dispatch tasks for execution.
-  ///
-  /// The Session builds a Task for each unit of work it needs run -- an
-  /// incoming wrapper-function call, or a continuation for a result returned
-  /// by the controller -- and hands it to this callback, which is responsible
-  /// for arranging the task to be run inline, queued, or posted to a thread
-  /// pool.
-  using DispatchFn = move_only_function<void(Task)>;
 
   /// Provides access to the controller.
   class ControllerAccess {
@@ -138,7 +137,7 @@ public:
       OnControllerCallReturnFn Wrapped;
     };
 
-    ControllerAccess(Session &S) : S(S) {}
+    ControllerAccess(Session &S) noexcept : S(S) {}
 
     /// Initiate connection with controller.
     ///
@@ -190,7 +189,7 @@ public:
     virtual void disconnect() = 0;
 
     /// Report an error to the session.
-    void reportError(Error Err) { S.reportError(std::move(Err)); }
+    void reportError(Error Err) noexcept { S.reportError(std::move(Err)); }
 
     /// Call the handler in the controller associated with the given tag.
     ///
@@ -214,7 +213,7 @@ public:
     /// without one needs none (a handler that enters Session-managed code must
     /// acquire its own keepalive and handle denial).
     virtual void callController(OnControllerCallReturn OnComplete,
-                                orc_rt_ControllerHandlerTag T,
+                                orc_rt_ControllerHandlerTag *T,
                                 WrapperFunctionBuffer ArgBytes) = 0;
 
     /// Send the result of the given wrapper function call to the controller.
@@ -231,16 +230,17 @@ public:
     /// installing a handler via Session::setOnDisconnect:
     ///
     ///   - Success: the disconnection was orderly. Either it was requested
-    ///     locally via disconnect, or the controller announced that it was
-    ///     going away (e.g. by sending an explicit hangup message).
+    ///     locally via disconnect, or the controller cleanly disconnected (e.g.
+    ///     by sending an explicit hangup message with a success value).
     ///
     ///   - Failure: the disconnection was abnormal, and Err describes what was
-    ///     observed: a communication failure, a protocol error, or the
-    ///     controller vanishing without announcing it (e.g. end-of-file on a
-    ///     transport whose protocol requires an explicit hangup). The cause of
-    ///     an abnormal disconnection is generally unknowable -- the controller
-    ///     may have crashed, been killed, or become unreachable -- so Err
-    ///     should describe what was observed rather than assert a cause.
+    ///     observed: a communication failure, a protocol error, a failure the
+    ///     controller reported as it disconnected, or the controller vanishing
+    ///     without announcing it (e.g. end-of-file on a transport whose
+    ///     protocol requires an explicit hangup). The cause of an abnormal
+    ///     disconnection is generally unknowable -- the controller may have
+    ///     crashed, been killed, or become unreachable -- so Err should
+    ///     describe what was observed rather than assert a cause.
     ///
     /// Pass the terminal error here rather than to reportError: if no
     /// on-disconnect handler is installed the Session forwards Err to the error
@@ -311,15 +311,21 @@ public:
   /// program are not generally visible to ORC-RT, but can optionally be
   /// reported by calling the orc_rt_Session_reportError function.)
   ///
-  /// The Dispatch callback is invoked to run tasks generated by the Session
-  /// (incoming wrapper-function calls, and continuations for results returned
-  /// by the controller), and is responsible for arranging each task to be run
-  /// inline, queued, or posted to a thread pool.
+  /// The ReportError function is passed the reporting Session along with
+  /// the error, so a single reporter can serve many Sessions, and can
+  /// identify the one reporting (e.g. by address) without needing to be
+  /// constructed with a reference to it.
+  ///
+  /// The Dispatcher is used to run tasks generated by the Session (incoming
+  /// wrapper-function calls, and continuations for results returned by the
+  /// controller), and is responsible for arranging each task to be run
+  /// inline, queued, or posted to a thread pool. The Dispatcher's shutdown
+  /// method is called from the Session's destructor (see ~Session).
   ///
   /// Note that entry into the reporter is not synchronized: it may be
   /// called from multiple threads concurrently.
-  Session(ExecutorProcessInfo EPI, DispatchFn Dispatch,
-          ErrorReporterFn ReportError);
+  Session(ExecutorProcessInfo EPI, std::unique_ptr<TaskDispatcher> Dispatcher,
+          ErrorReporterFn ReportError) noexcept;
 
   // Sessions are not copyable or moveable.
   Session(const Session &) = delete;
@@ -330,15 +336,23 @@ public:
   /// Destroy the session object.
   ///
   /// This will trigger shutdown if it has not happened already. Destruction
-  /// will block until the Session lifecycle completes.
+  /// will block until the Session lifecycle completes, then shut down the
+  /// TaskDispatcher (which may block until all dispatched tasks complete).
+  ///
+  /// The Session must not be destroyed from a task running on its own
+  /// TaskDispatcher: a dispatcher that waits for its tasks to complete would
+  /// deadlock.
   ~Session();
 
   /// Provides information about the host process that the Session is running
   /// in.
   const ExecutorProcessInfo &processInfo() const noexcept { return EPI; }
 
+  /// Dispatch a task using the Session's TaskDispatcher.
+  void dispatch(Task T) { Dispatcher->dispatch(std::move(T)); }
+
   /// Report an error via the ErrorReporter function.
-  void reportError(Error Err) { ReportError(std::move(Err)); }
+  void reportError(Error Err) noexcept { ReportError(*this, std::move(Err)); }
 
   /// Set a handler to be called when the Session's controller connection ends.
   ///
@@ -349,13 +363,14 @@ public:
   /// The Error it receives describes how the connection ended:
   ///
   ///   - Success: the disconnection was orderly -- it was requested locally,
-  ///     the controller announced that it was going away, or no controller was
-  ///     ever attached (with no connection to lose, the disconnect trivially
+  ///     the controller cleanly disconnected, or no controller was ever
+  ///     attached (with no connection to lose, the disconnect trivially
   ///     succeeds).
   ///
   ///   - Failure: the disconnection was abnormal -- a failure to connect in
-  ///     the first place, a communication failure, or the controller vanishing
-  ///     without announcing it.
+  ///     the first place, a communication failure, a failure the controller
+  ///     reported as it disconnected, or the controller vanishing without
+  ///     announcing it.
   ///
   /// The handler takes ownership of the Error and must consume it. Note that
   /// success covers both an orderly disconnection and never having attached; a
@@ -392,6 +407,36 @@ public:
     this->OnDisconnect = std::move(OnDisconnect);
   }
 
+  /// Add instance symbols to the Session.
+  ///
+  /// Instance symbols name objects created at runtime (e.g. service
+  /// instances). Such objects have no symbols under the standard object
+  /// models, so instance symbols give them names that can be looked up (see
+  /// lookupInstanceSymbols) and linked against.
+  ///
+  /// NewSymbols may be a range of (SymbolNameSpec, address) pairs, or an
+  /// rvalue SimpleSymbolTable. Names are mangled as they're added (see
+  /// SymbolNameSpec), so lookups must use the resulting linker-level names.
+  ///
+  /// Duplicate handling follows SimpleSymbolTable::addUnique: re-adding an
+  /// existing (name, address) pair is allowed, but if any name in NewSymbols
+  /// is already registered with a different address then an error is
+  /// returned and none of NewSymbols are added.
+  template <typename SymbolRangeT>
+  Error addInstanceSymbols(SymbolRangeT &&NewSymbols) noexcept {
+    std::scoped_lock<std::mutex> Lock(M);
+    return InstanceSymbols.addUnique(std::forward<SymbolRangeT>(NewSymbols));
+  }
+
+  /// Look up instance symbols, returning one result per element of LS, in
+  /// the same order. Names are linker-level and used as written.
+  ///
+  /// Missing symbols are reported as described by SymbolLookupResult: a missing
+  /// weakly referenced symbol yields a null address, and a missing required
+  /// symbol yields an empty optional.
+  SymbolLookupResult
+  lookupInstanceSymbols(const RemoteSymbolLookupSet &LS) const noexcept;
+
   /// Add a Service to the session.
   template <typename ServiceT>
   ServiceT &addService(std::unique_ptr<ServiceT> Srv) {
@@ -420,6 +465,18 @@ public:
     if (!Srv)
       return Srv.takeError();
     return addService(std::move(*Srv));
+  }
+
+  /// Attach to an already constructed ControllerAccess instance.
+  ///
+  /// A Session may be attached at most once, and attach must not be called
+  /// after -- or concurrently with -- detach or shutdown: by the time a detach
+  /// has been requested it may be arbitrarily far along, so there is no point
+  /// at which a newly attached controller could be connected, or its
+  /// disconnection coherently reported. Violating this is a programming error,
+  /// checked by assertion.
+  void attach(std::shared_ptr<ControllerAccess> CA, BootstrapInfo BI) noexcept {
+    doAttach(std::move(CA), std::move(BI));
   }
 
   /// Construct a ControllerAccessT and immediately attach using the given
@@ -575,7 +632,7 @@ public:
   /// called via WrapperFunction::call using a ControllerCaller object (returned
   /// by the controllerCaller method).
   void callController(OnControllerCallReturnFn OnComplete,
-                      orc_rt_ControllerHandlerTag T,
+                      orc_rt_ControllerHandlerTag *T,
                       WrapperFunctionBuffer ArgBytes) {
     if (auto TmpCA = std::atomic_load(&CA))
       TmpCA->callController(std::move(OnComplete), T, std::move(ArgBytes));
@@ -590,7 +647,7 @@ public:
   /// Useable as a Caller implementation with WrapperFunction::call.
   class ControllerCaller {
   public:
-    ControllerCaller(Session &S, orc_rt_ControllerHandlerTag T) : S(S), T(T) {}
+    ControllerCaller(Session &S, orc_rt_ControllerHandlerTag *T) : S(S), T(T) {}
 
     void operator()(OnControllerCallReturnFn &&HandleResult,
                     WrapperFunctionBuffer ArgBytes) {
@@ -599,14 +656,28 @@ public:
 
   private:
     Session &S;
-    orc_rt_ControllerHandlerTag T;
+    orc_rt_ControllerHandlerTag *T;
   };
 
   /// Get a WrapperFunction::call-compatible Caller that will call the given
   /// handler in the controller via Session::callController.
-  ControllerCaller controllerCaller(orc_rt_ControllerHandlerTag T) noexcept {
+  ControllerCaller controllerCaller(orc_rt_ControllerHandlerTag *T) noexcept {
     return ControllerCaller(*this, T);
   }
+
+  /// Error reporter that logs errors via ORC_RT_LOG at Error level in the
+  /// Session category, tagged with the reporting Session's address.
+  ///
+  /// Only available if Error-level logging is compiled in: code that must
+  /// build under every logging configuration should guard uses with
+  /// `#if ORC_RT_LOG_ENABLED(Error)`, and pick another reporter otherwise.
+  /// Errors may still be suppressed at runtime by logging configuration.
+  ///
+  /// NOTE: This is an error reporter, not a general-purpose logging API: pass
+  /// it as the Session's error reporter, and report errors via reportError.
+#if ORC_RT_LOG_ENABLED(Error)
+  static void logErrors(Session &S, Error Err) noexcept;
+#endif
 
 private:
   enum class State {
@@ -665,7 +736,7 @@ private:
       return;
     }
 
-    Dispatch([this, CallId, Fn, ArgBytes = std::move(ArgBytes),
+    dispatch([this, CallId, Fn, ArgBytes = std::move(ArgBytes),
               T = std::move(T)]() mutable {
       Fn(wrap(this), ArgBytes.release(), &wrapperReturn, CallId);
     });
@@ -687,7 +758,7 @@ private:
       abort();
     }
 
-    Dispatch(
+    dispatch(
         [OnComplete = std::move(OnComplete.Wrapped),
          ResultBytes = std::move(ResultBytes),
          T = std::move(T)]() mutable { OnComplete(std::move(ResultBytes)); });
@@ -719,7 +790,7 @@ private:
                             uint64_t CallId);
 
   ExecutorProcessInfo EPI;
-  DispatchFn Dispatch;
+  std::unique_ptr<TaskDispatcher> Dispatcher;
   std::shared_ptr<TaskGroup> KeepaliveTaskGroup = TaskGroup::Create();
   std::shared_ptr<ControllerAccess> CA;
   ErrorReporterFn ReportError;
@@ -729,6 +800,7 @@ private:
   std::condition_variable CV;
   State CurrentState = State::Start;
   State TargetState = State::None;
+  SimpleSymbolTable InstanceSymbols;
   std::vector<std::unique_ptr<Service>> Services;
   NotificationService &Notifiers;
 };
@@ -746,4 +818,4 @@ private:
 
 } // namespace orc_rt
 
-#endif // ORC_RT_SESSION_H
+#endif // ORC_RT_BEDROCK_SESSION_H

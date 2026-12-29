@@ -16,8 +16,10 @@
 #define LLVM_CODEGEN_TARGETREGISTERINFO_H
 
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringTable.h"
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/RegisterBank.h"
@@ -39,6 +41,7 @@ class DIExpression;
 class LiveRegMatrix;
 class MachineFunction;
 class MachineInstr;
+class RegisterClassInfo;
 class RegScavenger;
 class VirtRegMap;
 class LiveIntervals;
@@ -97,6 +100,11 @@ private:
   LaneBitmask CoveringLanes;
   const RegClassInfo *const RCInfos;
   const MVT::SimpleValueType *const RCVTLists;
+
+  ArrayRef<uint32_t> RegMaskData; ///< Concatenated bitmasks for all regmasks.
+  StringTable RegMaskNames;
+  ArrayRef<StringTable::Offset> RegMaskNameOffs;
+
   unsigned HwMode;
 
 protected:
@@ -108,6 +116,8 @@ protected:
                      LaneBitmask CoveringLanes,
                      const RegClassInfo *const RCInfos,
                      const MVT::SimpleValueType *const RCVTLists,
+                     ArrayRef<uint32_t> RegMaskData, StringTable RegMaskNames,
+                     ArrayRef<StringTable::Offset> RegMaskNameOffs,
                      unsigned Mode = 0);
 
 public:
@@ -387,9 +397,20 @@ public:
   /// \p mask1.
   bool regmaskSubsetEqual(const uint32_t *mask0, const uint32_t *mask1) const;
 
-  /// Return all the call-preserved register masks defined for this target.
-  virtual ArrayRef<const uint32_t *> getRegMasks() const = 0;
-  virtual ArrayRef<const char *> getRegMaskNames() const = 0;
+  /// Number of call-preserved register masks defined for this target.
+  unsigned getNumRegMasks() const {
+    // RegMaskData is the concatenation of all data, so we use the name array to
+    // get the number of reg masks.
+    return RegMaskNameOffs.size();
+  }
+  const uint32_t *getRegMask(unsigned Idx) const {
+    unsigned Stride = alignTo(getNumRegs(), 32) / 32;
+    // Use slice() for bounds checking in assert builds.
+    return RegMaskData.slice(Idx * Stride, Stride).data();
+  }
+  StringRef getRegMaskName(unsigned Idx) const {
+    return RegMaskNames[RegMaskNameOffs[Idx]];
+  }
 
   /// Returns a bitset indexed by physical register number indicating if a
   /// register is a special register that has particular uses and should be
@@ -637,6 +658,13 @@ public:
     return nullptr;
   }
 
+  /// Return a register class where domain (integer/floating point) crossings
+  /// should be minimized.
+  virtual const TargetRegisterClass *
+  getRegClassToMinimizeDomainCrossings() const {
+    return nullptr;
+  }
+
 protected:
   /// Overridden by TableGen in targets that have sub-registers.
   virtual unsigned composeSubRegIndicesImpl(unsigned, unsigned) const {
@@ -702,6 +730,13 @@ protected:
     return RCInfos[getNumRegClasses() * HwMode + RC.getID()];
   }
 
+  /// Custom reordering of the allocation order.
+  virtual void filterAndSortForAntiHintedRegs(
+      Register VirtReg, MutableArrayRef<MCPhysReg> CustomOrder,
+      const BitVector &AntiHintedRegUnits, const MachineFunction &MF,
+      const LiveRegMatrix *Matrix = nullptr,
+      const RegisterClassInfo *RegClassInfo = nullptr) const;
+
 public:
   /// Returns the register class associated with the enumeration value.
   /// See class MCOperandInfo.
@@ -714,14 +749,6 @@ public:
   const TargetRegisterClass *
   getCommonSubClass(const TargetRegisterClass *A,
                     const TargetRegisterClass *B) const;
-
-  /// Returns a TargetRegisterClass used for pointer values.
-  /// If a target supports multiple different pointer register classes,
-  /// kind specifies which one is indicated.
-  virtual const TargetRegisterClass *
-  getPointerRegClass(unsigned Kind = 0) const {
-    llvm_unreachable("Target didn't implement getPointerRegClass!");
-  }
 
   /// Returns a legal register class to copy a register in the specified class
   /// to or from. If it is possible to copy the register directly without using
@@ -837,7 +864,7 @@ public:
   /// expect to see generic copy hints added.
   virtual bool
   getRegAllocationHints(Register VirtReg, ArrayRef<MCPhysReg> Order,
-                        SmallVectorImpl<MCPhysReg> &Hints,
+                        SmallSetVector<MCPhysReg, 16> &Hints,
                         const MachineFunction &MF,
                         const VirtRegMap *VRM = nullptr,
                         const LiveRegMatrix *Matrix = nullptr) const;
@@ -851,6 +878,18 @@ public:
                                   MachineFunction &MF) const {
     // Do nothing.
   }
+
+  /// Return true if Reg overlaps one of the anti-hinted register units.
+  bool isAntiHintedReg(MCPhysReg Reg,
+                       const BitVector &AntiHintedRegUnits) const;
+
+  /// Apply anti-hints to the allocation order.
+  void applyRegAllocationAntiHints(
+      Register VirtReg, ArrayRef<MCPhysReg> Order,
+      SmallVectorImpl<MCPhysReg> &HintsAndCustomOrder, unsigned NumHints,
+      const BitVector &AntiHintedRegUnits, const MachineFunction &MF,
+      const LiveRegMatrix *Matrix = nullptr,
+      const RegisterClassInfo *RegClassInfo = nullptr) const;
 
   /// Allow the target to reverse allocation order of local live ranges. This
   /// will generally allocate shorter local live ranges first. For targets with
@@ -1090,8 +1129,8 @@ public:
       ArrayRef<MCPhysReg> Exceptions = ArrayRef<MCPhysReg>()) const;
 
   virtual const TargetRegisterClass *
-  getConstrainedRegClassForOperand(const MachineOperand &MO,
-                                   const MachineRegisterInfo &MRI) const {
+  getConstrainedRegClassForReg(Register Reg,
+                               const MachineRegisterInfo &MRI) const {
     return nullptr;
   }
 
@@ -1138,19 +1177,21 @@ public:
 // also satisfies the above requirement, assuming Reg:0 == Reg.
 //
 class SuperRegClassIterator {
-  const unsigned RCMaskWords;
+  const TargetRegisterClass *RC;
   unsigned SubReg = 0;
   const uint16_t *Idx;
+  /// Offset of the mask of the entry Idx points at. Walked in step with Idx,
+  /// so that advancing costs one load rather than re-locating the offsets.
+  const uint32_t *MaskOff;
   const uint32_t *Mask;
 
 public:
   /// Create a SuperRegClassIterator that visits all the super-register classes
   /// of RC. When IncludeSelf is set, also include the (0, sub-classes) entry.
-  SuperRegClassIterator(const TargetRegisterClass *RC,
-                        const TargetRegisterInfo *TRI,
-                        bool IncludeSelf = false)
-    : RCMaskWords((TRI->getNumRegClasses() + 31) / 32),
-      Idx(RC->getSuperRegIndices()), Mask(RC->getSubClassMask()) {
+  SuperRegClassIterator(const TargetRegisterClass *RC, bool IncludeSelf = false)
+      : RC(RC), Idx(RC->getSuperRegIndices()),
+        MaskOff(RC->getSuperRegClassMaskOffsets()),
+        Mask(RC->getSubClassMask()) {
     if (!IncludeSelf)
       ++*this;
   }
@@ -1169,10 +1210,12 @@ public:
   /// Advance iterator to the next entry.
   void operator++() {
     assert(isValid() && "Cannot move iterator past end.");
-    Mask += RCMaskWords;
     SubReg = *Idx++;
-    if (!SubReg)
+    if (!SubReg) {
       Idx = nullptr;
+      return;
+    }
+    Mask = RC->getSuperRegClassMaskAt(*MaskOff++);
   }
 };
 

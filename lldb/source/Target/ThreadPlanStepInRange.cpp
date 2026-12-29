@@ -130,12 +130,8 @@ void ThreadPlanStepInRange::GetDescription(Stream *s,
 bool ThreadPlanStepInRange::ShouldStop(Event *event_ptr) {
   Log *log = GetLog(LLDBLog::Step);
 
-  if (log) {
-    StreamString s;
-    DumpAddress(s.AsRawOstream(), GetThread().GetRegisterContext()->GetPC(),
-                GetTarget().GetArchitecture().GetAddressByteSize());
-    LLDB_LOGF(log, "ThreadPlanStepInRange reached %s.", s.GetData());
-  }
+  LLDB_LOG(log, "ThreadPlanStepInRange reached {0}.",
+           GetThread().GetRegisterContext()->GetPCProcessAddress());
   ClearNextBranchBreakpointExplainedStop();
 
   if (IsPlanComplete())
@@ -165,6 +161,8 @@ bool ThreadPlanStepInRange::ShouldStop(Event *event_ptr) {
 
     bool stop_others = (m_stop_others == lldb::eOnlyThisThread);
 
+    if (IsCurrentFrameEquivalentToStartFrame())
+      SetCurrentFrameAsStartFrame();
     FrameComparison frame_order = CompareCurrentFrameToStartFrame();
 
     Thread &thread = GetThread();
@@ -240,7 +238,8 @@ bool ThreadPlanStepInRange::ShouldStop(Event *event_ptr) {
       lldb::StackFrameSP curr_frame = thread.GetStackFrameAtIndex(0);
       if (curr_frame) {
         size_t bytes_to_skip = 0;
-        lldb::addr_t curr_addr = thread.GetRegisterContext()->GetPC();
+        ProcessAddress curr_addr =
+            thread.GetRegisterContext()->GetPCProcessAddress();
         Address func_start_address;
 
         SymbolContext sc = curr_frame->GetSymbolContext(eSymbolContextFunction |
@@ -258,9 +257,11 @@ bool ThreadPlanStepInRange::ShouldStop(Event *event_ptr) {
         // the entry point can still be inside the prologue. What says the
         // prologue has yet to run is the pc being below its end.
         if (bytes_to_skip != 0) {
-          const lldb::addr_t prologue_end =
-              func_start_address.GetLoadAddress(&GetTarget()) + bytes_to_skip;
-          if (curr_addr >= prologue_end)
+          const ProcessAddress prologue_end =
+              func_start_address.GetProcessAddress(&GetTarget()) +
+              bytes_to_skip;
+          if (curr_addr.GetAddressSpace() != prologue_end.GetAddressSpace() ||
+              curr_addr.GetValue() >= prologue_end.GetValue())
             bytes_to_skip = 0;
         }
 

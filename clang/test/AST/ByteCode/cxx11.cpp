@@ -492,7 +492,7 @@ namespace SubPtr {
   constexpr int diff2 = &a[1][3] - &a[1][0];
   constexpr int diff3 = &a[2][0] - &a[1][0]; // both-error {{constant expression}} \
                                              // both-note {{subtracted pointers are not elements of the same array}}
-  // static_assert(&a[2][0] == &a[1][3], ""); FIXME
+  static_assert(&a[2][0] == &a[1][3], "");
   constexpr int diff4 = (&b + 1) - &b;
   constexpr int diff5 = &a[1][2].n - &a[1][0].n; // both-error {{constant expression}} \
                                                  // both-note {{subtracted pointers are not elements of the same array}}
@@ -501,3 +501,52 @@ namespace SubPtr {
                                                      // both-note {{subtracted pointers are not elements of the same array}}
   constexpr auto diff8 = &a[1][2].n - (&a[1][2].n + 1);
 }
+
+namespace ConstexprForRangeVar {
+  void f() {
+    int arr[] = {1, 2, 3};
+    for (constexpr int a : arr) {} // both-error {{constexpr variable 'a' must be initialized by a constant expression}} \
+                                   // both-note-re {{read of implicit variable '__begin{{[0-9]+}}' of range-based 'for' loop is not allowed in a constant expression}}
+  }
+}
+
+namespace OpaqueArrayIndex {
+
+  int n;
+  int a[1];
+  constexpr int *r = &(&n + 1)[(unsigned __int128)-1]; // both-error {{constant expression}} \
+                                                       // both-note {{456 of non-array object}}
+  constexpr int *r2 = &a[(unsigned __int128)-1]; // both-error {{constant expression}} \
+                                                 // both-note {{455 of array of 1 element}}
+  constexpr int *r3 = &a[2];  // both-error {{constant expression}} \
+                              // both-note {{2 of array of 1 element}}
+  constexpr int *r4 = &a[-1];  // both-error {{constant expression}} \
+                               // both-note {{-1 of array of 1 element}}
+  constexpr int *q = (&n + 1) - (unsigned __int128)-1; // both-error {{constant expression}} \
+                                                       // both-note {{cannot refer to element -3402}}
+  constexpr int *f = &a[0] + 1 + (unsigned long)-1; // both-error {{constant expression}} \
+                                                    // both-note {{cannot refer to element 1844}}
+
+}
+
+namespace ArrayOfUnknownBound {
+  struct Y { int a; };
+  extern Y yarr[];
+  constexpr Y *p = yarr;
+  constexpr int *q = &p->a;
+}
+
+namespace GH134796 {
+struct C {
+  int a;
+};
+struct S {
+  constexpr S() {
+    ((C*)this)->a = 12; // both-warning {{use of this statement in a constexpr constructor is a C++14 extension}}
+    // expected-note@-1 {{cast that performs the conversions of a reinterpret_cast is not allowed in a constant expression}}
+    // ref-note@-2 {{subexpression not valid in a constant expression}}
+  }
+};
+constexpr S s; // both-error {{constexpr variable 's' must be initialized by a constant expression}} \
+               // both-note {{in call to 'S()'}}
+} // namespace GH134796

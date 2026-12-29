@@ -9,7 +9,9 @@
 #include "RISCVInstrInfo.h"
 #include "RISCVSubtarget.h"
 #include "RISCVTargetMachine.h"
+#include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
+#include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/Module.h"
 #include "llvm/MC/TargetRegistry.h"
@@ -41,19 +43,19 @@ protected:
     LLVMInitializeRISCVTargetMC();
   }
 
-  RISCVInstrInfoTest() {
+  RISCVInstrInfoTest(StringRef Features = "") {
     std::string Error;
     Triple TT(GetParam());
     const Target *TheTarget = TargetRegistry::lookupTarget(TT, Error);
     TargetOptions Options;
 
     TM.reset(static_cast<RISCVTargetMachine *>(TheTarget->createTargetMachine(
-        TT, "generic", "", Options, std::nullopt, std::nullopt,
+        TT, "generic", Features, Options, std::nullopt, std::nullopt,
         CodeGenOptLevel::Default)));
 
     Ctx = std::make_unique<LLVMContext>();
     M = std::make_unique<Module>("Module", *Ctx);
-    M->setDataLayout(TM->createDataLayout());
+    M->setDataLayout(TT.computeDataLayout());
     auto *FType = FunctionType::get(Type::getVoidTy(*Ctx), false);
     auto *F = Function::Create(FType, GlobalValue::ExternalLinkage, "Test", *M);
     MMI = std::make_unique<MachineModuleInfo>(TM.get());
@@ -66,6 +68,122 @@ protected:
     MF = std::make_unique<MachineFunction>(*F, *TM, *ST, MMI->getContext(), 42);
   }
 };
+
+class RISCVXQCIInstrInfoTest : public RISCVInstrInfoTest {
+protected:
+  RISCVXQCIInstrInfoTest() : RISCVInstrInfoTest("+xqci") {}
+};
+
+class RISCVSFBInstrInfoTest : public RISCVInstrInfoTest {
+protected:
+  RISCVSFBInstrInfoTest()
+      : RISCVInstrInfoTest(
+            "+short-forward-branch-ialu,+short-forward-branch-iload") {}
+};
+
+TEST_P(RISCVSFBInstrInfoTest, FoldPredicatedLoadSubregisters) {
+  const RISCVInstrInfo *TII = ST->getInstrInfo();
+  MachineRegisterInfo &MRI = MF->getRegInfo();
+  MachineBasicBlock *MBB = MF->CreateMachineBasicBlock();
+  MF->push_back(MBB);
+  int FI =
+      MF->getFrameInfo().CreateSpillStackObject(ST->getXLen() / 8, Align(4));
+
+  // Exercise both folding entry points, both select operands, and ties between
+  // scalar registers and subregisters of a pair in either direction.
+  for (bool FoldStack : {false, true}) {
+    for (unsigned FoldOp : {1u, 2u}) {
+      for (unsigned PairOperands : {0u, 1u, 2u, 3u}) {
+        SCOPED_TRACE(testing::Message()
+                     << FoldStack << '/' << FoldOp << '/' << PairOperands);
+        auto MakeReg = [&](bool Pair) {
+          return MRI.createVirtualRegister(Pair ? &RISCV::GPRPairNoX0RegClass
+                                                : &RISCV::GPRRegClass);
+        };
+        Register Dest = MakeReg(PairOperands & 1);
+        Register Preserved = MakeReg(PairOperands & 2);
+        unsigned DestSub = PairOperands & 1 ? RISCV::sub_gpr_odd : 0;
+        unsigned PreservedSub = PairOperands & 2 ? RISCV::sub_gpr_odd : 0;
+        Register Loaded = MakeReg(false);
+        MachineInstr *LoadMI =
+            BuildMI(*MBB, MBB->end(), DebugLoc(), TII->get(RISCV::LW), Loaded)
+                .addFrameIndex(FI)
+                .addImm(0)
+                .addMemOperand(MF->getMachineMemOperand(
+                    MachinePointerInfo::getFixedStack(*MF, FI),
+                    MachineMemOperand::MOLoad, 4, Align(4)));
+        MachineInstrBuilder MI =
+            BuildMI(*MBB, MBB->end(), DebugLoc(),
+                    TII->get(RISCV::PseudoCCMOVGPR))
+                .addReg(Dest,
+                        RegState::Define | RegState::Dead | RegState::Undef,
+                        DestSub);
+        for (unsigned Op : {1u, 2u}) {
+          if (Op == FoldOp)
+            MI.addReg(Loaded);
+          else
+            MI.addReg(Preserved, RegState::Undef, PreservedSub);
+        }
+        MI.addImm(RISCV::BEQ).addReg(RISCV::X10).addReg(RISCV::X11);
+        MachineInstr *CopyMI = nullptr;
+        MachineInstr *Folded =
+            FoldStack ? TII->foldMemoryOperand(*MI, {FoldOp}, FI, CopyMI)
+                      : TII->foldMemoryOperand(*MI, {FoldOp}, *LoadMI, CopyMI);
+        ASSERT_NE(Folded, nullptr);
+        EXPECT_EQ(Folded->getOpcode(), FoldStack && ST->is64Bit()
+                                           ? RISCV::PseudoCCLD
+                                           : RISCV::PseudoCCLW);
+        EXPECT_EQ(Folded->getOperand(0).getReg(), Dest);
+        EXPECT_EQ(Folded->getOperand(0).getSubReg(), DestSub);
+        EXPECT_TRUE(Folded->getOperand(0).isDead());
+        EXPECT_TRUE(Folded->getOperand(0).isUndef());
+        EXPECT_EQ(Folded->getOperand(1).getReg(), Preserved);
+        EXPECT_EQ(Folded->getOperand(1).getSubReg(), PreservedSub);
+        EXPECT_TRUE(Folded->getOperand(1).isUndef());
+        EXPECT_EQ(Folded->findTiedOperandIdx(0), 1u);
+        EXPECT_EQ(Folded->getOperand(4).getImm(),
+                  FoldOp == 1 ? RISCV::BNE : RISCV::BEQ);
+        EXPECT_EQ(MRI.getRegClass(Dest), PairOperands & 1
+                                             ? &RISCV::GPRPairNoX0RegClass
+                                             : &RISCV::GPRRegClass);
+        EXPECT_EQ(MRI.getRegClass(Preserved), PairOperands & 2
+                                                  ? &RISCV::GPRPairNoX0RegClass
+                                                  : &RISCV::GPRRegClass);
+      }
+    }
+  }
+}
+
+TEST_P(RISCVSFBInstrInfoTest, RejectIncompatiblePredicatedLoadOperands) {
+  const RISCVInstrInfo *TII = ST->getInstrInfo();
+  MachineRegisterInfo &MRI = MF->getRegInfo();
+  MachineBasicBlock *MBB = MF->CreateMachineBasicBlock();
+  MF->push_back(MBB);
+  int FI =
+      MF->getFrameInfo().CreateSpillStackObject(ST->getXLen() / 8, Align(4));
+  Register Scalar = MRI.createVirtualRegister(&RISCV::GPRRegClass);
+  Register Pair = MRI.createVirtualRegister(&RISCV::GPRPairNoX0RegClass);
+  auto Check = [&](Register Dest, unsigned DestSub, Register Preserved,
+                   unsigned PreservedSub) {
+    MachineInstr *MI =
+        BuildMI(*MBB, MBB->end(), DebugLoc(), TII->get(RISCV::PseudoCCMOVGPR))
+            .addReg(Dest, RegState::Define, DestSub)
+            .addReg(Preserved, {}, PreservedSub)
+            .addReg(Scalar)
+            .addImm(RISCV::BEQ)
+            .addReg(RISCV::X10)
+            .addReg(RISCV::X11);
+    MachineInstr *CopyMI = nullptr;
+    EXPECT_EQ(TII->foldMemoryOperand(*MI, {2}, FI, CopyMI), nullptr);
+  };
+  // A whole pair cannot be used as the scalar destination or preserved value.
+  Check(Pair, 0, Scalar, 0);
+  Check(Scalar, 0, Pair, 0);
+  // Distinct physical registers cannot satisfy a tie.
+  Check(RISCV::X10, 0, RISCV::X11, 0);
+  // A tie within a virtual register must refer to the same subregister.
+  Check(Pair, RISCV::sub_gpr_even, Pair, RISCV::sub_gpr_odd);
+}
 
 TEST_P(RISCVInstrInfoTest, IsAddImmediate) {
   const RISCVInstrInfo *TII = ST->getInstrInfo();
@@ -203,7 +321,6 @@ TEST_P(RISCVInstrInfoTest, IsCopyInstrImpl) {
 
 TEST_P(RISCVInstrInfoTest, GetMemOperandsWithOffsetWidth) {
   const RISCVInstrInfo *TII = ST->getInstrInfo();
-  const TargetRegisterInfo *TRI = ST->getRegisterInfo();
   DebugLoc DL;
 
   SmallVector<const MachineOperand *> BaseOps;
@@ -219,7 +336,7 @@ TEST_P(RISCVInstrInfoTest, GetMemOperandsWithOffsetWidth) {
                          .addMemOperand(MMO)
                          .getInstr();
   bool Res = TII->getMemOperandsWithOffsetWidth(*MI, BaseOps, Offset,
-                                                OffsetIsScalable, Width, TRI);
+                                                OffsetIsScalable, Width);
   ASSERT_TRUE(Res);
   ASSERT_EQ(BaseOps.size(), 1u);
   ASSERT_TRUE(BaseOps.front()->isReg());
@@ -237,7 +354,7 @@ TEST_P(RISCVInstrInfoTest, GetMemOperandsWithOffsetWidth) {
            .addImm(36)
            .addMemOperand(MMO);
   Res = TII->getMemOperandsWithOffsetWidth(*MI, BaseOps, Offset,
-                                           OffsetIsScalable, Width, TRI);
+                                           OffsetIsScalable, Width);
   ASSERT_TRUE(Res);
   ASSERT_EQ(BaseOps.size(), 1u);
   ASSERT_TRUE(BaseOps.front()->isReg());
@@ -253,7 +370,7 @@ TEST_P(RISCVInstrInfoTest, GetMemOperandsWithOffsetWidth) {
            .addReg(RISCV::X3)
            .addMemOperand(MMO);
   Res = TII->getMemOperandsWithOffsetWidth(*MI, BaseOps, Offset,
-                                           OffsetIsScalable, Width, TRI);
+                                           OffsetIsScalable, Width);
   ASSERT_FALSE(Res); // Vector loads/stored are not handled for now.
 
   BaseOps.clear();
@@ -261,7 +378,7 @@ TEST_P(RISCVInstrInfoTest, GetMemOperandsWithOffsetWidth) {
            .addReg(RISCV::X5)
            .addImm(16);
   Res = TII->getMemOperandsWithOffsetWidth(*MI, BaseOps, Offset,
-                                           OffsetIsScalable, Width, TRI);
+                                           OffsetIsScalable, Width);
 
   BaseOps.clear();
   MMO = MF->getMachineMemOperand(MachinePointerInfo(),
@@ -272,7 +389,7 @@ TEST_P(RISCVInstrInfoTest, GetMemOperandsWithOffsetWidth) {
            .addImm(4)
            .addMemOperand(MMO);
   Res = TII->getMemOperandsWithOffsetWidth(*MI, BaseOps, Offset,
-                                           OffsetIsScalable, Width, TRI);
+                                           OffsetIsScalable, Width);
   ASSERT_TRUE(Res);
   ASSERT_EQ(BaseOps.size(), 1u);
   ASSERT_TRUE(BaseOps.front()->isFI());
@@ -379,7 +496,113 @@ TEST_P(RISCVInstrInfoTest, GetDestEEW) {
   EXPECT_EQ(RISCV::getDestLog2EEW(TII->get(RISCV::TH_VMAQA_VV), 5), 5u);
 }
 
+TEST_P(RISCVInstrInfoTest, ZvbdotaFPProperties) {
+  const RISCVInstrInfo *TII = ST->getInstrInfo();
+
+  auto CheckProperties = [&](unsigned Opcode, bool UsesFRM) {
+    const MCInstrDesc &Desc = TII->get(Opcode);
+    EXPECT_TRUE(Desc.mayRaiseFPException());
+    EXPECT_EQ(Desc.hasImplicitUseOfPhysReg(RISCV::FRM), UsesFRM);
+    EXPECT_TRUE(Desc.hasImplicitUseOfPhysReg(RISCV::VL));
+    EXPECT_TRUE(Desc.hasImplicitUseOfPhysReg(RISCV::VTYPE));
+  };
+
+  CheckProperties(RISCV::VFWBDOTA_VV, false);
+  CheckProperties(RISCV::VFQWBDOTA_VV, false);
+  CheckProperties(RISCV::VFQWBDOTA_ALT_VV, false);
+  CheckProperties(RISCV::VFBDOTA_VV, true);
+}
+
+TEST_P(RISCVXQCIInstrInfoTest, XQCIEInstSize) {
+  const RISCVInstrInfo *TII = ST->getInstrInfo();
+  MachineBasicBlock *MBB = MF->CreateMachineBasicBlock();
+  MF->push_back(MBB);
+
+  auto MakeLoad = [&](unsigned Opcode) {
+    MachineMemOperand *MMO = MF->getMachineMemOperand(
+        MachinePointerInfo(), MachineMemOperand::MOLoad, 4, Align(4));
+    return BuildMI(MBB, DebugLoc(), TII->get(Opcode), RISCV::X0)
+        .addReg(RISCV::X14)
+        .addImm(0)
+        .addMemOperand(MMO)
+        .getInstr();
+  };
+
+  auto MakeStore = [&](unsigned Opcode) {
+    MachineMemOperand *MMO = MF->getMachineMemOperand(
+        MachinePointerInfo(), MachineMemOperand::MOStore, 4, Align(4));
+    return BuildMI(MBB, DebugLoc(), TII->get(Opcode))
+        .addReg(RISCV::X0)
+        .addReg(RISCV::X14)
+        .addImm(0)
+        .addMemOperand(MMO)
+        .getInstr();
+  };
+
+  auto MakeEAI = [&](unsigned Opcode) {
+    return BuildMI(MBB, DebugLoc(), TII->get(Opcode), RISCV::X31)
+        .addReg(RISCV::X31)
+        .addImm(100)
+        .getInstr();
+  };
+
+  auto MakeEI = [&](unsigned Opcode) {
+    return BuildMI(MBB, DebugLoc(), TII->get(Opcode), RISCV::X31)
+        .addReg(RISCV::X30)
+        .addImm(1)
+        .getInstr();
+  };
+
+  auto MakeBranch = [&](unsigned Opcode) {
+    return BuildMI(MBB, DebugLoc(), TII->get(Opcode))
+        .addReg(RISCV::X14)
+        .addImm(1)
+        .addImm(2)
+        .getInstr();
+  };
+
+  auto MakeJump = [&](unsigned Opcode) {
+    return BuildMI(MBB, DebugLoc(), TII->get(Opcode)).addImm(4096).getInstr();
+  };
+
+  auto CheckSize = [&](MachineInstr *MI) {
+    EXPECT_EQ(4u, TII->getInstSizeInBytes(*MI));
+  };
+
+  CheckSize(MakeLoad(RISCV::QC_E_LW));
+  CheckSize(MakeLoad(RISCV::QC_E_LB));
+  CheckSize(MakeLoad(RISCV::QC_E_LH));
+  CheckSize(MakeLoad(RISCV::QC_E_LBU));
+  CheckSize(MakeLoad(RISCV::QC_E_LHU));
+  CheckSize(MakeStore(RISCV::QC_E_SW));
+  CheckSize(MakeStore(RISCV::QC_E_SB));
+  CheckSize(MakeStore(RISCV::QC_E_SH));
+  CheckSize(MakeJump(RISCV::QC_E_JAL));
+  CheckSize(MakeJump(RISCV::QC_E_J));
+  CheckSize(BuildMI(MBB, DebugLoc(), TII->get(RISCV::QC_E_LI), RISCV::X31)
+                .addImm(123)
+                .getInstr());
+  CheckSize(MakeEI(RISCV::QC_E_ADDI));
+  CheckSize(MakeEI(RISCV::QC_E_ANDI));
+  CheckSize(MakeEI(RISCV::QC_E_ORI));
+  CheckSize(MakeEI(RISCV::QC_E_XORI));
+  CheckSize(MakeEAI(RISCV::QC_E_ADDAI));
+  CheckSize(MakeEAI(RISCV::QC_E_ANDAI));
+  CheckSize(MakeEAI(RISCV::QC_E_ORAI));
+  CheckSize(MakeEAI(RISCV::QC_E_XORAI));
+  CheckSize(MakeBranch(RISCV::QC_E_BEQI));
+  CheckSize(MakeBranch(RISCV::QC_E_BNEI));
+  CheckSize(MakeBranch(RISCV::QC_E_BLTI));
+  CheckSize(MakeBranch(RISCV::QC_E_BGEUI));
+  CheckSize(MakeBranch(RISCV::QC_E_BLTUI));
+  CheckSize(MakeBranch(RISCV::QC_E_BGEI));
+}
+
 } // namespace
 
 INSTANTIATE_TEST_SUITE_P(RV32And64, RISCVInstrInfoTest,
+                         testing::Values("riscv32", "riscv64"));
+INSTANTIATE_TEST_SUITE_P(RV32, RISCVXQCIInstrInfoTest,
+                         testing::Values("riscv32"));
+INSTANTIATE_TEST_SUITE_P(RV32And64, RISCVSFBInstrInfoTest,
                          testing::Values("riscv32", "riscv64"));
