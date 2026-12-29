@@ -106,6 +106,7 @@ enum class FloatModeKind;
 class GlobalDecl;
 class IdentifierTable;
 class LangOptions;
+class LinkageComputer;
 class MangleContext;
 class MangleNumberingContext;
 class MemberSpecializationInfo;
@@ -852,6 +853,7 @@ private:
   clang::PrintingPolicy PrintingPolicy;
   mutable std::unique_ptr<interp::Context> InterpContext;
   std::unique_ptr<ParentMapContext> ParentMapCtx;
+  std::unique_ptr<LinkageComputer> LC;
 
   /// Keeps track of the deallocated DeclListNodes for future reuse.
   DeclListNode *ListNodeFreeList = nullptr;
@@ -882,6 +884,21 @@ public:
       Ctx_.CUDAConstantEvalCtx.NoWrongSidedVars = NoWrongSidedVars;
     }
     ~CUDAConstantEvalContextRAII() { Ctx.CUDAConstantEvalCtx = SavedCtx; }
+  };
+
+  /// Returns the active LinkageComputer, or nullptr if none.
+  LinkageComputer *getLinkageComputer() const { return LC.get(); }
+
+  /// RAII scope that reuses a single LinkageComputer across queries on this
+  /// ASTContext while the AST is not being mutated. Must not be nested.
+  class LinkageComputerRAII {
+    ASTContext &Ctx;
+
+  public:
+    explicit LinkageComputerRAII(ASTContext &Ctx);
+    ~LinkageComputerRAII();
+    LinkageComputerRAII(const LinkageComputerRAII &) = delete;
+    LinkageComputerRAII &operator=(const LinkageComputerRAII &) = delete;
   };
 
   /// Returns the dynamic AST node parent map context.
@@ -3494,11 +3511,29 @@ public:
   bool propertyTypesAreCompatible(QualType, QualType);
   bool typesAreBlockPointerCompatible(QualType, QualType);
 
-  bool isObjCIdType(QualType T) const { return T == getObjCIdType(); }
+  /// Returns true if \p T is spelled with the predefined `id` typedef or with
+  /// a typedef that redefines it, e.g., `typedef struct objc_object *id;` in
+  /// objc/objc.h. Qualified types and other sugar, including typedefs of
+  /// `id`, do not match.
+  bool isObjCIdTypedef(QualType T) const {
+    return isObjCBuiltinTypedef(T, getObjCIdType());
+  }
 
-  bool isObjCClassType(QualType T) const { return T == getObjCClassType(); }
+  /// Returns true if \p T is spelled with the predefined `Class` typedef or
+  /// with a typedef that redefines it, e.g.,
+  /// `typedef struct objc_class *Class;` in objc/objc.h. Qualified types and
+  /// other sugar, including typedefs of `Class`, do not match.
+  bool isObjCClassTypedef(QualType T) const {
+    return isObjCBuiltinTypedef(T, getObjCClassType());
+  }
 
-  bool isObjCSelType(QualType T) const { return T == getObjCSelType(); }
+  /// Returns true if \p T is spelled with the predefined `SEL` typedef or
+  /// with a typedef that redefines it, e.g.,
+  /// `typedef struct objc_selector *SEL;` in objc/objc.h. Qualified types and
+  /// other sugar, including typedefs of `SEL`, do not match.
+  bool isObjCSelTypedef(QualType T) const {
+    return isObjCBuiltinTypedef(T, getObjCSelType());
+  }
 
   bool ObjCQualifiedIdTypesAreCompatible(const ObjCObjectPointerType *LHS,
                                          const ObjCObjectPointerType *RHS,
@@ -3905,6 +3940,11 @@ public:
 
 private:
   void InitBuiltinType(CanQualType &R, BuiltinType::Kind K);
+
+  /// Returns true if \p T is an unqualified TypedefType whose decl is either
+  /// the decl of the predefined typedef \p BuiltinTy or a typedef that
+  /// redefines it.
+  bool isObjCBuiltinTypedef(QualType T, QualType BuiltinTy) const;
 
   class ObjCEncOptions {
     unsigned Bits;

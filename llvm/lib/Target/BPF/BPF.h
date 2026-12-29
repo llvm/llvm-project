@@ -57,6 +57,10 @@ class BPFMISimplifyPatchablePass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createBPFMISimplifyPatchableLegacyPass();
@@ -65,6 +69,10 @@ class BPFMIPeepholePass : public OptionalPassInfoMixin<BPFMIPeepholePass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createBPFMIPeepholeLegacyPass();

@@ -17,7 +17,6 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
-#include "llvm/Analysis/AssumeBundleQueries.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/BasicBlock.h"
@@ -52,6 +51,36 @@ AssumptionCache::getOrInsertAffectedValues(Value *V) {
   return AffectedValues[AffectedValueCallbackVH(V, this)];
 }
 
+bool AssumptionCache::assumeBundlesFor(
+    const Value *V,
+    function_ref<bool(BundleAttr, OperandBundleUse, AssumeInst *)> Func) {
+  for (auto Assume : assumptionsFor(V)) {
+    if (Assume.Index == ExprResultIdx || !Assume)
+      continue;
+    auto *AI = cast<AssumeInst>(Assume.Assume);
+    auto OBU = AI->getOperandBundleAt(Assume.Index);
+    if (Func(getBundleAttrFromOBU(OBU), OBU, AI))
+      return true;
+  }
+  return false;
+}
+
+bool AssumptionCache::validAssumeBundlesOfKind(
+    BundleAttr Bundle, const Value *V,
+    function_ref<bool(OperandBundleUse)> Func, const Instruction *CtxI,
+    const DominatorTree *DT) {
+  assert(
+      isSingleValueBundleAttr(Bundle) &&
+      "Cannot use validAssumeBundlesOfKind with a non-single-value attribute");
+  return assumeBundlesFor(
+      V, [&](BundleAttr BA, OperandBundleUse OBU, AssumeInst *AI) {
+        if (Bundle != BA || OBU.Inputs[0] != V ||
+            !isValidAssumeForContext(AI, CtxI, DT))
+          return false;
+        return Func(OBU);
+      });
+}
+
 void AssumptionCache::findValuesAffectedByOperandBundle(
     OperandBundleUse Bundle, function_ref<void(Value *)> InsertAffected) {
   auto AddAffectedVal = [&](Value *V) {
@@ -59,13 +88,28 @@ void AssumptionCache::findValuesAffectedByOperandBundle(
       InsertAffected(V);
   };
 
-  auto Attr = getBundleAttrFromOBU(Bundle);
-  if (Attr == BundleAttr::SeparateStorage) {
-    assert(Bundle.Inputs.size() == 2 && "separate_storage must have two args");
-    AddAffectedVal(getUnderlyingObject(Bundle.Inputs[0]));
-    AddAffectedVal(getUnderlyingObject(Bundle.Inputs[1]));
-  } else if (Bundle.Inputs.size() > ABA_WasOn && Attr != BundleAttr::Ignore)
-    AddAffectedVal(Bundle.Inputs[ABA_WasOn]);
+  switch (auto BA = getBundleAttrFromOBU(Bundle); BA) {
+  case BundleAttr::None:
+    llvm_unreachable("Unexpected Attribute");
+
+  // These assumes don't have any affected values
+  case BundleAttr::Ignore:
+  case BundleAttr::Cold:
+    break;
+
+  case BundleAttr::SeparateStorage: {
+    auto [A, B] = getAssumeSeparateStorageInfo(Bundle);
+    AddAffectedVal(getUnderlyingObject(A));
+    AddAffectedVal(getUnderlyingObject(B));
+  } break;
+
+  default:
+    assert(isSingleValueBundleAttr(BA) &&
+           "Affected values are only handled for SingleValue attributes by "
+           "default");
+    AddAffectedVal(Bundle.Inputs[0]);
+    break;
+  }
 }
 
 static void

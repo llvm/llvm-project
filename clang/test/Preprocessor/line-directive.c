@@ -1,9 +1,5 @@
 // RUN: %clang_cc1 -std=c99 -fsyntax-only -verify -pedantic %s
-// RUN: not %clang_cc1 -E %s 2>&1 | grep 'blonk.c:98:2: error: ABC'
-// RUN: not %clang_cc1 -E %s 2>&1 | grep 'blonk.c:99:2: error: DEF'
-// RUN: not %clang_cc1 -E %s 2>&1 | grep 'line-directive.c:26:2: error: MAIN7'
-// RUN: not %clang_cc1 -E %s 2>&1 | grep 'enter-1:244:2: error: ENTER1'
-// RUN: not %clang_cc1 -E %s 2>&1 | grep 'main:250:2: error: MAIN2'
+// RUN: not %clang_cc1 -E %s -o /dev/null 2>&1 | FileCheck %s
 
 // expected-error@+1{{cannot pop empty include stack}}
 # 18 "" 2
@@ -139,3 +135,18 @@ undefined t; // expected-error {{unknown type name 'undefined'}}
 
 #line 280 <> // expected-error {{invalid filename for #line directive}}
 #line 282 <foo> // expected-error {{invalid filename for #line directive}}
+
+// RUN: not %clang_cc1 -E %s -o /dev/null 2>&1 | FileCheck %s --strict-whitespace --check-prefix=CHECK-MAX
+#line 4294967295 "max.c" // expected-warning {{C requires #line number to be less than 2147483648, allowed as extension}}
+int line_max_1[__LINE__ == 4294967295U ? 1 : -1];
+int line_max_2[__LINE__ == 4294967295U ? 1 : -1];
+#error MAXLINE
+// expected-error@-1{{MAXLINE}}
+// CHECK-MAX: max.c:4294967295:2: error: MAXLINE
+// CHECK-MAX-NEXT: {{^}} 4294967295 | #error MAXLINE
+
+// CHECK: line-directive.c:26:2: error: MAIN7
+// CHECK: blonk.c:98:2: error: ABC
+// CHECK: blonk.c:99:2: error: DEF
+// CHECK: enter-1:244:2: error: ENTER1
+// CHECK: main:250:2: error: MAIN2

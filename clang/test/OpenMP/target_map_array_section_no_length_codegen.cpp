@@ -87,49 +87,49 @@ void array_section_no_length_map_clause(float *d, int index) {
 // CHECK-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[D_ADDR]], align 4
 // CHECK-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[D_ADDR]], align 4
 // CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP2]], i32 0
-// CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_BASEPTRS]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS]], i32 0
 // CHECK-NEXT:    store ptr [[TMP1]], ptr [[TMP3]], align 4
-// CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_PTRS]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_PTRS]], i32 0
 // CHECK-NEXT:    store ptr [[ARRAYIDX]], ptr [[TMP4]], align 4
-// CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_MAPPERS]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS]], i32 0
 // CHECK-NEXT:    store ptr null, ptr [[TMP5]], align 4
-// CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_BASEPTRS]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS]], i32 4
 // CHECK-NEXT:    store ptr [[D_ADDR]], ptr [[TMP6]], align 4
-// CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_PTRS]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_PTRS]], i32 4
 // CHECK-NEXT:    store ptr [[ARRAYIDX]], ptr [[TMP7]], align 4
-// CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_MAPPERS]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS]], i32 4
 // CHECK-NEXT:    store ptr null, ptr [[TMP8]], align 4
-// CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_BASEPTRS]], i32 0, i32 2
+// CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS]], i32 8
 // CHECK-NEXT:    store ptr null, ptr [[TMP9]], align 4
-// CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_PTRS]], i32 0, i32 2
+// CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_PTRS]], i32 8
 // CHECK-NEXT:    store ptr null, ptr [[TMP10]], align 4
-// CHECK-NEXT:    [[TMP11:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_MAPPERS]], i32 0, i32 2
+// CHECK-NEXT:    [[TMP11:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS]], i32 8
 // CHECK-NEXT:    store ptr null, ptr [[TMP11]], align 4
-// CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS]], i32 0
 // CHECK-NEXT:    store i32 5, ptr [[TMP12]], align 4
-// CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP13:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS]], i32 4
 // CHECK-NEXT:    store i32 3, ptr [[TMP13]], align 4
-// CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 2
+// CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS]], i32 8
 // CHECK-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS]], ptr [[TMP14]], align 4
-// CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 3
+// CHECK-NEXT:    [[TMP15:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS]], i32 12
 // CHECK-NEXT:    store ptr [[DOTOFFLOAD_PTRS]], ptr [[TMP15]], align 4
-// CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 4
+// CHECK-NEXT:    [[TMP16:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS]], i32 16
 // CHECK-NEXT:    store ptr @.offload_sizes, ptr [[TMP16]], align 4
-// CHECK-NEXT:    [[TMP17:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 5
+// CHECK-NEXT:    [[TMP17:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS]], i32 20
 // CHECK-NEXT:    store ptr @.offload_maptypes, ptr [[TMP17]], align 4
-// CHECK-NEXT:    [[TMP18:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 6
+// CHECK-NEXT:    [[TMP18:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS]], i32 24
 // CHECK-NEXT:    store ptr null, ptr [[TMP18]], align 4
-// CHECK-NEXT:    [[TMP19:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 7
+// CHECK-NEXT:    [[TMP19:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS]], i32 28
 // CHECK-NEXT:    store ptr null, ptr [[TMP19]], align 4
-// CHECK-NEXT:    [[TMP20:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 8
+// CHECK-NEXT:    [[TMP20:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS]], i32 32
 // CHECK-NEXT:    store i64 0, ptr [[TMP20]], align 8
-// CHECK-NEXT:    [[TMP21:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 9
+// CHECK-NEXT:    [[TMP21:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS]], i32 40
 // CHECK-NEXT:    store i64 0, ptr [[TMP21]], align 8
-// CHECK-NEXT:    [[TMP22:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 10
+// CHECK-NEXT:    [[TMP22:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS]], i32 48
 // CHECK-NEXT:    store [3 x i32] [i32 -1, i32 0, i32 0], ptr [[TMP22]], align 4
-// CHECK-NEXT:    [[TMP23:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 11
+// CHECK-NEXT:    [[TMP23:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS]], i32 60
 // CHECK-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP23]], align 4
-// CHECK-NEXT:    [[TMP24:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS]], i32 0, i32 12
+// CHECK-NEXT:    [[TMP24:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS]], i32 72
 // CHECK-NEXT:    store i32 0, ptr [[TMP24]], align 4
 // CHECK-NEXT:    [[TMP25:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1:[0-9]+]], i64 -1, i32 -1, i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z34array_section_no_length_map_clausePfi_l16.region_id, ptr [[KERNEL_ARGS]])
 // CHECK-NEXT:    [[TMP26:%.*]] = icmp ne i32 [[TMP25]], 0
@@ -142,49 +142,49 @@ void array_section_no_length_map_clause(float *d, int index) {
 // CHECK-NEXT:    [[TMP28:%.*]] = load ptr, ptr [[D_ADDR]], align 4
 // CHECK-NEXT:    [[TMP29:%.*]] = load ptr, ptr [[D_ADDR]], align 4
 // CHECK-NEXT:    [[ARRAYIDX1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP29]], i32 8
-// CHECK-NEXT:    [[TMP30:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_BASEPTRS2]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP30:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS2]], i32 0
 // CHECK-NEXT:    store ptr [[TMP28]], ptr [[TMP30]], align 4
-// CHECK-NEXT:    [[TMP31:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_PTRS3]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP31:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_PTRS3]], i32 0
 // CHECK-NEXT:    store ptr [[ARRAYIDX1]], ptr [[TMP31]], align 4
-// CHECK-NEXT:    [[TMP32:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_MAPPERS4]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP32:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS4]], i32 0
 // CHECK-NEXT:    store ptr null, ptr [[TMP32]], align 4
-// CHECK-NEXT:    [[TMP33:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_BASEPTRS2]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP33:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS2]], i32 4
 // CHECK-NEXT:    store ptr [[D_ADDR]], ptr [[TMP33]], align 4
-// CHECK-NEXT:    [[TMP34:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_PTRS3]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP34:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_PTRS3]], i32 4
 // CHECK-NEXT:    store ptr [[ARRAYIDX1]], ptr [[TMP34]], align 4
-// CHECK-NEXT:    [[TMP35:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_MAPPERS4]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP35:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS4]], i32 4
 // CHECK-NEXT:    store ptr null, ptr [[TMP35]], align 4
-// CHECK-NEXT:    [[TMP36:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_BASEPTRS2]], i32 0, i32 2
+// CHECK-NEXT:    [[TMP36:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS2]], i32 8
 // CHECK-NEXT:    store ptr null, ptr [[TMP36]], align 4
-// CHECK-NEXT:    [[TMP37:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_PTRS3]], i32 0, i32 2
+// CHECK-NEXT:    [[TMP37:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_PTRS3]], i32 8
 // CHECK-NEXT:    store ptr null, ptr [[TMP37]], align 4
-// CHECK-NEXT:    [[TMP38:%.*]] = getelementptr inbounds [3 x ptr], ptr [[DOTOFFLOAD_MAPPERS4]], i32 0, i32 2
+// CHECK-NEXT:    [[TMP38:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS4]], i32 8
 // CHECK-NEXT:    store ptr null, ptr [[TMP38]], align 4
-// CHECK-NEXT:    [[TMP39:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS5]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP39:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i32 0
 // CHECK-NEXT:    store i32 5, ptr [[TMP39]], align 4
-// CHECK-NEXT:    [[TMP40:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS5]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP40:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i32 4
 // CHECK-NEXT:    store i32 3, ptr [[TMP40]], align 4
-// CHECK-NEXT:    [[TMP41:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS5]], i32 0, i32 2
+// CHECK-NEXT:    [[TMP41:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i32 8
 // CHECK-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS2]], ptr [[TMP41]], align 4
-// CHECK-NEXT:    [[TMP42:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS5]], i32 0, i32 3
+// CHECK-NEXT:    [[TMP42:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i32 12
 // CHECK-NEXT:    store ptr [[DOTOFFLOAD_PTRS3]], ptr [[TMP42]], align 4
-// CHECK-NEXT:    [[TMP43:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS5]], i32 0, i32 4
+// CHECK-NEXT:    [[TMP43:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i32 16
 // CHECK-NEXT:    store ptr @.offload_sizes.1, ptr [[TMP43]], align 4
-// CHECK-NEXT:    [[TMP44:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS5]], i32 0, i32 5
+// CHECK-NEXT:    [[TMP44:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i32 20
 // CHECK-NEXT:    store ptr @.offload_maptypes.2, ptr [[TMP44]], align 4
-// CHECK-NEXT:    [[TMP45:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS5]], i32 0, i32 6
+// CHECK-NEXT:    [[TMP45:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i32 24
 // CHECK-NEXT:    store ptr null, ptr [[TMP45]], align 4
-// CHECK-NEXT:    [[TMP46:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS5]], i32 0, i32 7
+// CHECK-NEXT:    [[TMP46:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i32 28
 // CHECK-NEXT:    store ptr null, ptr [[TMP46]], align 4
-// CHECK-NEXT:    [[TMP47:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS5]], i32 0, i32 8
+// CHECK-NEXT:    [[TMP47:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i32 32
 // CHECK-NEXT:    store i64 0, ptr [[TMP47]], align 8
-// CHECK-NEXT:    [[TMP48:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS5]], i32 0, i32 9
+// CHECK-NEXT:    [[TMP48:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i32 40
 // CHECK-NEXT:    store i64 0, ptr [[TMP48]], align 8
-// CHECK-NEXT:    [[TMP49:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS5]], i32 0, i32 10
+// CHECK-NEXT:    [[TMP49:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i32 48
 // CHECK-NEXT:    store [3 x i32] [i32 -1, i32 0, i32 0], ptr [[TMP49]], align 4
-// CHECK-NEXT:    [[TMP50:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS5]], i32 0, i32 11
+// CHECK-NEXT:    [[TMP50:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i32 60
 // CHECK-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP50]], align 4
-// CHECK-NEXT:    [[TMP51:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS5]], i32 0, i32 12
+// CHECK-NEXT:    [[TMP51:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS5]], i32 72
 // CHECK-NEXT:    store i32 0, ptr [[TMP51]], align 4
 // CHECK-NEXT:    [[TMP52:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 -1, i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z34array_section_no_length_map_clausePfi_l23.region_id, ptr [[KERNEL_ARGS5]])
 // CHECK-NEXT:    [[TMP53:%.*]] = icmp ne i32 [[TMP52]], 0
@@ -207,61 +207,61 @@ void array_section_no_length_map_clause(float *d, int index) {
 // CHECK-NEXT:    [[ARRAYIDX9:%.*]] = getelementptr inbounds [4 x i8], ptr [[TMP61]], i32 [[TMP62]]
 // CHECK-NEXT:    [[TMP63:%.*]] = load ptr, ptr [[ARRAYIDX9]], align 4
 // CHECK-NEXT:    [[ARRAYIDX10:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP63]], i32 0
-// CHECK-NEXT:    [[TMP64:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_BASEPTRS11]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP64:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS11]], i32 0
 // CHECK-NEXT:    store ptr [[TMP54]], ptr [[TMP64]], align 4
-// CHECK-NEXT:    [[TMP65:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_PTRS12]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP65:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_PTRS12]], i32 0
 // CHECK-NEXT:    store ptr [[TMP54]], ptr [[TMP65]], align 4
-// CHECK-NEXT:    [[TMP66:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_MAPPERS13]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP66:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS13]], i32 0
 // CHECK-NEXT:    store ptr null, ptr [[TMP66]], align 4
-// CHECK-NEXT:    [[TMP67:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_BASEPTRS11]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP67:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS11]], i32 4
 // CHECK-NEXT:    store ptr [[TMP59]], ptr [[TMP67]], align 4
-// CHECK-NEXT:    [[TMP68:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_PTRS12]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP68:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_PTRS12]], i32 4
 // CHECK-NEXT:    store ptr [[ARRAYIDX10]], ptr [[TMP68]], align 4
-// CHECK-NEXT:    [[TMP69:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_MAPPERS13]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP69:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS13]], i32 4
 // CHECK-NEXT:    store ptr null, ptr [[TMP69]], align 4
-// CHECK-NEXT:    [[TMP70:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_BASEPTRS11]], i32 0, i32 2
+// CHECK-NEXT:    [[TMP70:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS11]], i32 8
 // CHECK-NEXT:    store ptr [[ARRAYIDX8]], ptr [[TMP70]], align 4
-// CHECK-NEXT:    [[TMP71:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_PTRS12]], i32 0, i32 2
+// CHECK-NEXT:    [[TMP71:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_PTRS12]], i32 8
 // CHECK-NEXT:    store ptr [[ARRAYIDX10]], ptr [[TMP71]], align 4
-// CHECK-NEXT:    [[TMP72:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_MAPPERS13]], i32 0, i32 2
+// CHECK-NEXT:    [[TMP72:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS13]], i32 8
 // CHECK-NEXT:    store ptr null, ptr [[TMP72]], align 4
-// CHECK-NEXT:    [[TMP73:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_BASEPTRS11]], i32 0, i32 3
+// CHECK-NEXT:    [[TMP73:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS11]], i32 12
 // CHECK-NEXT:    store i32 [[TMP56]], ptr [[TMP73]], align 4
-// CHECK-NEXT:    [[TMP74:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_PTRS12]], i32 0, i32 3
+// CHECK-NEXT:    [[TMP74:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_PTRS12]], i32 12
 // CHECK-NEXT:    store i32 [[TMP56]], ptr [[TMP74]], align 4
-// CHECK-NEXT:    [[TMP75:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_MAPPERS13]], i32 0, i32 3
+// CHECK-NEXT:    [[TMP75:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS13]], i32 12
 // CHECK-NEXT:    store ptr null, ptr [[TMP75]], align 4
-// CHECK-NEXT:    [[TMP76:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_BASEPTRS11]], i32 0, i32 4
+// CHECK-NEXT:    [[TMP76:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS11]], i32 16
 // CHECK-NEXT:    store ptr null, ptr [[TMP76]], align 4
-// CHECK-NEXT:    [[TMP77:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_PTRS12]], i32 0, i32 4
+// CHECK-NEXT:    [[TMP77:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_PTRS12]], i32 16
 // CHECK-NEXT:    store ptr null, ptr [[TMP77]], align 4
-// CHECK-NEXT:    [[TMP78:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_MAPPERS13]], i32 0, i32 4
+// CHECK-NEXT:    [[TMP78:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS13]], i32 16
 // CHECK-NEXT:    store ptr null, ptr [[TMP78]], align 4
-// CHECK-NEXT:    [[TMP79:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS14]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP79:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS14]], i32 0
 // CHECK-NEXT:    store i32 5, ptr [[TMP79]], align 4
-// CHECK-NEXT:    [[TMP80:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS14]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP80:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS14]], i32 4
 // CHECK-NEXT:    store i32 5, ptr [[TMP80]], align 4
-// CHECK-NEXT:    [[TMP81:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS14]], i32 0, i32 2
+// CHECK-NEXT:    [[TMP81:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS14]], i32 8
 // CHECK-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS11]], ptr [[TMP81]], align 4
-// CHECK-NEXT:    [[TMP82:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS14]], i32 0, i32 3
+// CHECK-NEXT:    [[TMP82:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS14]], i32 12
 // CHECK-NEXT:    store ptr [[DOTOFFLOAD_PTRS12]], ptr [[TMP82]], align 4
-// CHECK-NEXT:    [[TMP83:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS14]], i32 0, i32 4
+// CHECK-NEXT:    [[TMP83:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS14]], i32 16
 // CHECK-NEXT:    store ptr @.offload_sizes.3, ptr [[TMP83]], align 4
-// CHECK-NEXT:    [[TMP84:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS14]], i32 0, i32 5
+// CHECK-NEXT:    [[TMP84:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS14]], i32 20
 // CHECK-NEXT:    store ptr @.offload_maptypes.4, ptr [[TMP84]], align 4
-// CHECK-NEXT:    [[TMP85:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS14]], i32 0, i32 6
+// CHECK-NEXT:    [[TMP85:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS14]], i32 24
 // CHECK-NEXT:    store ptr null, ptr [[TMP85]], align 4
-// CHECK-NEXT:    [[TMP86:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS14]], i32 0, i32 7
+// CHECK-NEXT:    [[TMP86:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS14]], i32 28
 // CHECK-NEXT:    store ptr null, ptr [[TMP86]], align 4
-// CHECK-NEXT:    [[TMP87:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS14]], i32 0, i32 8
+// CHECK-NEXT:    [[TMP87:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS14]], i32 32
 // CHECK-NEXT:    store i64 0, ptr [[TMP87]], align 8
-// CHECK-NEXT:    [[TMP88:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS14]], i32 0, i32 9
+// CHECK-NEXT:    [[TMP88:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS14]], i32 40
 // CHECK-NEXT:    store i64 0, ptr [[TMP88]], align 8
-// CHECK-NEXT:    [[TMP89:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS14]], i32 0, i32 10
+// CHECK-NEXT:    [[TMP89:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS14]], i32 48
 // CHECK-NEXT:    store [3 x i32] [i32 -1, i32 0, i32 0], ptr [[TMP89]], align 4
-// CHECK-NEXT:    [[TMP90:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS14]], i32 0, i32 11
+// CHECK-NEXT:    [[TMP90:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS14]], i32 60
 // CHECK-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP90]], align 4
-// CHECK-NEXT:    [[TMP91:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS14]], i32 0, i32 12
+// CHECK-NEXT:    [[TMP91:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS14]], i32 72
 // CHECK-NEXT:    store i32 0, ptr [[TMP91]], align 4
 // CHECK-NEXT:    [[TMP92:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 -1, i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z34array_section_no_length_map_clausePfi_l32.region_id, ptr [[KERNEL_ARGS14]])
 // CHECK-NEXT:    [[TMP93:%.*]] = icmp ne i32 [[TMP92]], 0
@@ -294,63 +294,63 @@ void array_section_no_length_map_clause(float *d, int index) {
 // CHECK-NEXT:    [[TMP109:%.*]] = select i1 [[TMP107]], i32 [[TMP108]], i32 0
 // CHECK-NEXT:    [[TMP110:%.*]] = sext i32 [[TMP109]] to i64
 // CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[DOTOFFLOAD_SIZES]], ptr align 4 @.offload_sizes.5, i32 40, i1 false)
-// CHECK-NEXT:    [[TMP111:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_BASEPTRS22]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP111:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS22]], i32 0
 // CHECK-NEXT:    store ptr [[TMP94]], ptr [[TMP111]], align 4
-// CHECK-NEXT:    [[TMP112:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_PTRS23]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP112:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_PTRS23]], i32 0
 // CHECK-NEXT:    store ptr [[TMP94]], ptr [[TMP112]], align 4
-// CHECK-NEXT:    [[TMP113:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_MAPPERS24]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP113:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS24]], i32 0
 // CHECK-NEXT:    store ptr null, ptr [[TMP113]], align 4
-// CHECK-NEXT:    [[TMP114:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_BASEPTRS22]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP114:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS22]], i32 4
 // CHECK-NEXT:    store ptr [[TMP99]], ptr [[TMP114]], align 4
-// CHECK-NEXT:    [[TMP115:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_PTRS23]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP115:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_PTRS23]], i32 4
 // CHECK-NEXT:    store ptr [[ARRAYIDX20]], ptr [[TMP115]], align 4
-// CHECK-NEXT:    [[TMP116:%.*]] = getelementptr inbounds [5 x i64], ptr [[DOTOFFLOAD_SIZES]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP116:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_SIZES]], i32 8
 // CHECK-NEXT:    store i64 [[TMP110]], ptr [[TMP116]], align 4
-// CHECK-NEXT:    [[TMP117:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_MAPPERS24]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP117:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS24]], i32 4
 // CHECK-NEXT:    store ptr null, ptr [[TMP117]], align 4
-// CHECK-NEXT:    [[TMP118:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_BASEPTRS22]], i32 0, i32 2
+// CHECK-NEXT:    [[TMP118:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS22]], i32 8
 // CHECK-NEXT:    store ptr [[ARRAYIDX18]], ptr [[TMP118]], align 4
-// CHECK-NEXT:    [[TMP119:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_PTRS23]], i32 0, i32 2
+// CHECK-NEXT:    [[TMP119:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_PTRS23]], i32 8
 // CHECK-NEXT:    store ptr [[ARRAYIDX20]], ptr [[TMP119]], align 4
-// CHECK-NEXT:    [[TMP120:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_MAPPERS24]], i32 0, i32 2
+// CHECK-NEXT:    [[TMP120:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS24]], i32 8
 // CHECK-NEXT:    store ptr null, ptr [[TMP120]], align 4
-// CHECK-NEXT:    [[TMP121:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_BASEPTRS22]], i32 0, i32 3
+// CHECK-NEXT:    [[TMP121:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS22]], i32 12
 // CHECK-NEXT:    store i32 [[TMP96]], ptr [[TMP121]], align 4
-// CHECK-NEXT:    [[TMP122:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_PTRS23]], i32 0, i32 3
+// CHECK-NEXT:    [[TMP122:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_PTRS23]], i32 12
 // CHECK-NEXT:    store i32 [[TMP96]], ptr [[TMP122]], align 4
-// CHECK-NEXT:    [[TMP123:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_MAPPERS24]], i32 0, i32 3
+// CHECK-NEXT:    [[TMP123:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS24]], i32 12
 // CHECK-NEXT:    store ptr null, ptr [[TMP123]], align 4
-// CHECK-NEXT:    [[TMP124:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_BASEPTRS22]], i32 0, i32 4
+// CHECK-NEXT:    [[TMP124:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_BASEPTRS22]], i32 16
 // CHECK-NEXT:    store ptr null, ptr [[TMP124]], align 4
-// CHECK-NEXT:    [[TMP125:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_PTRS23]], i32 0, i32 4
+// CHECK-NEXT:    [[TMP125:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_PTRS23]], i32 16
 // CHECK-NEXT:    store ptr null, ptr [[TMP125]], align 4
-// CHECK-NEXT:    [[TMP126:%.*]] = getelementptr inbounds [5 x ptr], ptr [[DOTOFFLOAD_MAPPERS24]], i32 0, i32 4
+// CHECK-NEXT:    [[TMP126:%.*]] = getelementptr inbounds i8, ptr [[DOTOFFLOAD_MAPPERS24]], i32 16
 // CHECK-NEXT:    store ptr null, ptr [[TMP126]], align 4
-// CHECK-NEXT:    [[TMP127:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS25]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP127:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS25]], i32 0
 // CHECK-NEXT:    store i32 5, ptr [[TMP127]], align 4
-// CHECK-NEXT:    [[TMP128:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS25]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP128:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS25]], i32 4
 // CHECK-NEXT:    store i32 5, ptr [[TMP128]], align 4
-// CHECK-NEXT:    [[TMP129:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS25]], i32 0, i32 2
+// CHECK-NEXT:    [[TMP129:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS25]], i32 8
 // CHECK-NEXT:    store ptr [[DOTOFFLOAD_BASEPTRS22]], ptr [[TMP129]], align 4
-// CHECK-NEXT:    [[TMP130:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS25]], i32 0, i32 3
+// CHECK-NEXT:    [[TMP130:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS25]], i32 12
 // CHECK-NEXT:    store ptr [[DOTOFFLOAD_PTRS23]], ptr [[TMP130]], align 4
-// CHECK-NEXT:    [[TMP131:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS25]], i32 0, i32 4
+// CHECK-NEXT:    [[TMP131:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS25]], i32 16
 // CHECK-NEXT:    store ptr [[DOTOFFLOAD_SIZES]], ptr [[TMP131]], align 4
-// CHECK-NEXT:    [[TMP132:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS25]], i32 0, i32 5
+// CHECK-NEXT:    [[TMP132:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS25]], i32 20
 // CHECK-NEXT:    store ptr @.offload_maptypes.6, ptr [[TMP132]], align 4
-// CHECK-NEXT:    [[TMP133:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS25]], i32 0, i32 6
+// CHECK-NEXT:    [[TMP133:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS25]], i32 24
 // CHECK-NEXT:    store ptr null, ptr [[TMP133]], align 4
-// CHECK-NEXT:    [[TMP134:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS25]], i32 0, i32 7
+// CHECK-NEXT:    [[TMP134:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS25]], i32 28
 // CHECK-NEXT:    store ptr null, ptr [[TMP134]], align 4
-// CHECK-NEXT:    [[TMP135:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS25]], i32 0, i32 8
+// CHECK-NEXT:    [[TMP135:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS25]], i32 32
 // CHECK-NEXT:    store i64 0, ptr [[TMP135]], align 8
-// CHECK-NEXT:    [[TMP136:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS25]], i32 0, i32 9
+// CHECK-NEXT:    [[TMP136:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS25]], i32 40
 // CHECK-NEXT:    store i64 0, ptr [[TMP136]], align 8
-// CHECK-NEXT:    [[TMP137:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS25]], i32 0, i32 10
+// CHECK-NEXT:    [[TMP137:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS25]], i32 48
 // CHECK-NEXT:    store [3 x i32] [i32 -1, i32 0, i32 0], ptr [[TMP137]], align 4
-// CHECK-NEXT:    [[TMP138:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS25]], i32 0, i32 11
+// CHECK-NEXT:    [[TMP138:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS25]], i32 60
 // CHECK-NEXT:    store [3 x i32] zeroinitializer, ptr [[TMP138]], align 4
-// CHECK-NEXT:    [[TMP139:%.*]] = getelementptr inbounds nuw [[STRUCT___TGT_KERNEL_ARGUMENTS]], ptr [[KERNEL_ARGS25]], i32 0, i32 12
+// CHECK-NEXT:    [[TMP139:%.*]] = getelementptr inbounds nuw i8, ptr [[KERNEL_ARGS25]], i32 72
 // CHECK-NEXT:    store i32 0, ptr [[TMP139]], align 4
 // CHECK-NEXT:    [[TMP140:%.*]] = call i32 @__tgt_target_kernel(ptr @[[GLOB1]], i64 -1, i32 -1, i32 0, ptr @.{{__omp_offloading_[0-9a-z]+_[0-9a-z]+}}__Z34array_section_no_length_map_clausePfi_l43.region_id, ptr [[KERNEL_ARGS25]])
 // CHECK-NEXT:    [[TMP141:%.*]] = icmp ne i32 [[TMP140]], 0

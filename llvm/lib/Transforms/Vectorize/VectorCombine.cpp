@@ -35,8 +35,10 @@
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/IR/ProfDataUtils.h"
+#include "llvm/Support/Allocator.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/MathExtras.h"
+#include "llvm/Transforms/Utils/InstructionWorklist.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
 #include "llvm/Transforms/Utils/MetadataUtils.h"
@@ -46,7 +48,6 @@
 #include <set>
 
 #define DEBUG_TYPE "vector-combine"
-#include "llvm/Transforms/Utils/InstructionWorklist.h"
 
 using namespace llvm;
 using namespace llvm::PatternMatch;
@@ -78,7 +79,7 @@ public:
                 })),
         TTI(TTI), DT(DT), AA(AA), DL(DL), CostKind(CostKind),
         SQ(*DL, /*TLI=*/nullptr, &DT, &AC),
-        TryEarlyFoldsOnly(TryEarlyFoldsOnly), Worklist(F) {}
+        TryEarlyFoldsOnly(TryEarlyFoldsOnly), Worklist(F, DEBUG_TYPE) {}
 
   bool run();
 
@@ -134,6 +135,7 @@ private:
   bool scalarizeLoadExtract(LoadInst *LI, VectorType *VecTy, Value *Ptr);
   bool scalarizeLoadBitcast(LoadInst *LI, VectorType *VecTy, Value *Ptr);
   bool scalarizeExtExtract(Instruction &I);
+  bool foldFDivToUDiv(Instruction &I);
   bool foldConcatOfBoolMasks(Instruction &I);
   bool foldPermuteOfBinops(Instruction &I);
   bool foldShuffleOfBinops(Instruction &I);
@@ -327,10 +329,12 @@ bool VectorCombine::vectorizeLoadInsert(Instruction &I) {
   unsigned AS = Load->getPointerAddressSpace();
   InstructionCost OldCost =
       TTI.getMemoryOpCost(Instruction::Load, LoadTy, Alignment, AS, CostKind);
-  APInt DemandedElts = APInt::getOneBitSet(MinVecNumElts, 0);
-  OldCost +=
-      TTI.getScalarizationOverhead(MinVecTy, DemandedElts,
-                                   /* Insert */ true, HasExtract, CostKind);
+
+  auto *InsertEltTy = cast<FixedVectorType>(I.getType());
+  unsigned InsertEltNumEls = InsertEltTy->getNumElements();
+  APInt DemandedElts = APInt::getOneBitSet(InsertEltNumEls, 0);
+  OldCost += TTI.getScalarizationOverhead(
+      InsertEltTy, DemandedElts, /*Insert=*/true, HasExtract, CostKind);
 
   // New pattern: load VecPtr
   InstructionCost NewCost =
@@ -353,6 +357,8 @@ bool VectorCombine::vectorizeLoadInsert(Instruction &I) {
 
   // We can aggressively convert to the vector form because the backend can
   // invert this transform if it does not result in a performance win.
+  LLVM_DEBUG(dbgs() << "vectorizeLoadInsert: OldCost: " << OldCost
+                    << " vs NewCost: " << NewCost << '\n');
   if (OldCost < NewCost || !NewCost.isValid())
     return false;
 
@@ -2521,6 +2527,94 @@ bool VectorCombine::scalarizeExtExtract(Instruction &I) {
   return true;
 }
 
+/// Try to fold fptoui(fdiv(x,y)) to udiv(x,y), where x & y are either uitofp
+/// instructions or fp-constants that exactly represent integers.
+bool VectorCombine::foldFDivToUDiv(Instruction &I) {
+  const DataLayout &DL = I.getDataLayout();
+  Value *X, *Y;
+  if (!match(&I, m_FPToUI(m_OneUse(m_FDiv(m_Value(X), m_Value(Y))))))
+    return false;
+
+  Type *IntTy = I.getType();
+
+  auto MatchConstOrInst = [&](Value *V) -> Value * {
+    Value *Src;
+    // Match uitofp with the same integer type as the fptoui result.
+    // Exact representability is checked separately below.
+    if (match(V, m_OneUse(m_UIToFP(m_SpecificType(IntTy, Src))))) {
+      if (Src->getType() != IntTy)
+        return nullptr;
+      return Src;
+    }
+    // match FP constants that survive FP->integer->FP casts.
+    Constant *C;
+    if (match(V, m_Constant(C))) {
+      Constant *IntC =
+          ConstantFoldCastOperand(Instruction::FPToUI, C, IntTy, DL);
+      if (!IntC)
+        return nullptr;
+      Constant *FloatC =
+          ConstantFoldCastOperand(Instruction::UIToFP, IntC, C->getType(), DL);
+      if (C != FloatC)
+        return nullptr;
+      return IntC;
+    }
+    return nullptr;
+  };
+
+  Value *SrcX = MatchConstOrInst(X);
+  if (!SrcX)
+    return false;
+  Value *SrcY = MatchConstOrInst(Y);
+  if (!SrcY)
+    return false;
+
+  SimplifyQuery S = SQ.getWithInstruction(&I);
+
+  TTI::OperandValueInfo OpSrcX = TTI::getOperandInfo(SrcX);
+  TTI::OperandValueInfo OpSrcY = TTI::getOperandInfo(SrcY);
+
+  Type *FloatTy = X->getType();
+  unsigned Precision =
+      APFloat::semanticsPrecision(FloatTy->getScalarType()->getFltSemantics());
+  // Use known bits so values narrower than their integer type can be accepted.
+  if (computeKnownBits(SrcX, S).countMaxActiveBits() > Precision ||
+      computeKnownBits(SrcY, S).countMaxActiveBits() > Precision)
+    return false;
+
+  // Integer division by zero is UB. We must prove the divisor
+  // is known non-zero to safely transform fdiv into udiv.
+  if (!isKnownNonZero(SrcY, S))
+    return false;
+
+  // Integer divison by poison is UB.
+  if (!isGuaranteedNotToBePoison(SrcY, S.AC, S.CtxI, S.DT))
+    return false;
+
+  InstructionCost OldCost =
+      TTI.getInstructionCost(&I, CostKind) +
+      TTI.getArithmeticInstrCost(Instruction::FDiv, FloatTy, CostKind);
+  // Add cost if the src is an uitofp instruction.
+  if (auto *InstX = dyn_cast<Instruction>(X))
+    OldCost += TTI.getInstructionCost(InstX, CostKind);
+  if (auto *InstY = dyn_cast<Instruction>(Y))
+    OldCost += TTI.getInstructionCost(InstY, CostKind);
+  // NewCost = udiv
+  InstructionCost NewCost = TTI.getArithmeticInstrCost(
+      Instruction::UDiv, IntTy, CostKind, OpSrcX, OpSrcY, {SrcX, SrcY});
+
+  LLVM_DEBUG(dbgs() << "Found division of vector float to unsigned integer: "
+                    << I << "\n  OldCost: " << OldCost
+                    << " vs NewCost: " << NewCost << "\n");
+
+  if (NewCost > OldCost)
+    return false;
+
+  Value *NewInst = Builder.CreateUDiv(SrcX, SrcY);
+  replaceValue(I, *NewInst);
+  return true;
+}
+
 /// Try to fold "(or (zext (bitcast X)), (shl (zext (bitcast Y)), C))"
 /// to "(bitcast (concat X, Y))"
 /// where X/Y are bitcasted from i1 mask vectors.
@@ -3747,23 +3841,49 @@ static bool isFreeConcat(ArrayRef<InstLane> Item, TTI::TargetCostKind CostKind,
   return true;
 }
 
-static Value *
-generateNewInstTree(ArrayRef<InstLane> Item, Use *From,
-                    const DenseSet<std::pair<Value *, Use *>> &IdentityLeafs,
-                    const DenseSet<std::pair<Value *, Use *>> &SplatLeafs,
-                    const DenseSet<std::pair<Value *, Use *>> &ConcatLeafs,
-                    IRBuilderBase &Builder, InstructionWorklist &WorkList,
-                    const TargetTransformInfo *TTI) {
+namespace {
+// How foldShuffleToIdentity gets a value for a lane mapping.
+enum class LaneRebuildKind {
+  // Rebuild the operation in the desired lane order.
+  Op,
+  // Reuse a vector already in the desired lane order.
+  Identity,
+  // Broadcast a lane or a constant.
+  Splat,
+  // Concatenate existing vectors.
+  Concat,
+};
+
+struct LaneRebuildEntry {
+  LaneRebuildKind Kind = LaneRebuildKind::Op;
+  // The value generated for the lanes, once there is one.
+  Value *Generated = nullptr;
+};
+
+// Records how to rebuild the value for each lane mapping and caches the result.
+using LaneRebuildMap = DenseMap<ArrayRef<InstLane>, LaneRebuildEntry>;
+} // namespace
+
+static Value *generateNewInstTree(ArrayRef<InstLane> Item,
+                                  LaneRebuildMap &Entries,
+                                  IRBuilderBase &Builder,
+                                  InstructionWorklist &WorkList,
+                                  const TargetTransformInfo *TTI);
+
+static Value *generateNewInst(ArrayRef<InstLane> Item, LaneRebuildKind Kind,
+                              LaneRebuildMap &Entries, IRBuilderBase &Builder,
+                              InstructionWorklist &WorkList,
+                              const TargetTransformInfo *TTI) {
   auto [FrontV, FrontLane] = Item.front();
 
-  if (IdentityLeafs.contains(std::make_pair(FrontV, From))) {
+  if (Kind == LaneRebuildKind::Identity) {
     return FrontV;
   }
-  if (SplatLeafs.contains(std::make_pair(FrontV, From))) {
+  if (Kind == LaneRebuildKind::Splat) {
     SmallVector<int, 16> Mask(Item.size(), FrontLane);
     return Builder.CreateShuffleVector(FrontV, Mask);
   }
-  if (ConcatLeafs.contains(std::make_pair(FrontV, From))) {
+  if (Kind == LaneRebuildKind::Concat) {
     unsigned NumElts =
         cast<FixedVectorType>(FrontV->getType())->getNumElements();
     SmallVector<Value *> Values(Item.size() / NumElts, nullptr);
@@ -3823,9 +3943,7 @@ generateNewInstTree(ArrayRef<InstLane> Item, Use *From,
             NewItem.push_back(lookThroughShuffles(Op, Lane * R + J));
         }
       }
-      Value *Op = generateNewInstTree(NewItem, &BitCast->getOperandUse(0),
-                                      IdentityLeafs, SplatLeafs, ConcatLeafs,
-                                      Builder, WorkList, TTI);
+      Value *Op = generateNewInstTree(NewItem, Entries, Builder, WorkList, TTI);
       return Builder.CreateBitCast(
           Op, FixedVectorType::get(BCDstTy->getScalarType(), Item.size()));
     }
@@ -3839,9 +3957,8 @@ generateNewInstTree(ArrayRef<InstLane> Item, Use *From,
       Ops[Idx] = II->getOperand(Idx);
       continue;
     }
-    Ops[Idx] = generateNewInstTree(
-        generateInstLaneVectorFromOperand(Item, Idx), &I->getOperandUse(Idx),
-        IdentityLeafs, SplatLeafs, ConcatLeafs, Builder, WorkList, TTI);
+    Ops[Idx] = generateNewInstTree(generateInstLaneVectorFromOperand(Item, Idx),
+                                   Entries, Builder, WorkList, TTI);
     // Don't re-queue the operand of a bitcast we just regenerated. Doing so
     // lets foldBitcastShuffle sink the bitcast back into a shuffle(bitcast),
     // which foldShuffleToIdentity then re-matches as the same superfluous
@@ -3892,6 +4009,20 @@ generateNewInstTree(ArrayRef<InstLane> Item, Use *From,
   return Value;
 }
 
+static Value *generateNewInstTree(ArrayRef<InstLane> Item,
+                                  LaneRebuildMap &Entries,
+                                  IRBuilderBase &Builder,
+                                  InstructionWorklist &WorkList,
+                                  const TargetTransformInfo *TTI) {
+  auto It = Entries.find(Item);
+  assert(It != Entries.end() && "Generating lanes that were not visited");
+  auto &[Key, Entry] = *It;
+  if (!Entry.Generated)
+    Entry.Generated =
+        generateNewInst(Key, Entry.Kind, Entries, Builder, WorkList, TTI);
+  return Entry.Generated;
+}
+
 // Starting from a shuffle, look up through operands tracking the shuffled index
 // of each lane. If we can simplify away the shuffles to identities then
 // do so.
@@ -3900,13 +4031,21 @@ bool VectorCombine::foldShuffleToIdentity(Instruction &I) {
   if (!Ty || I.use_empty())
     return false;
 
+  // Owns the storage referenced by lane mappings.
+  BumpPtrAllocator Allocator;
+  LaneRebuildMap Entries;
+  SmallVector<ArrayRef<InstLane>> Candidates;
+  auto AddCandidate = [&](ArrayRef<InstLane> Item) {
+    if (!Entries.contains(Item))
+      Candidates.push_back(
+          Entries.try_emplace(Item.copy(Allocator)).first->first);
+  };
+
   SmallVector<InstLane> Start(Ty->getNumElements());
   for (unsigned M = 0, E = Ty->getNumElements(); M < E; ++M)
     Start[M] = lookThroughShuffles(&I, M);
 
-  SmallVector<std::pair<SmallVector<InstLane>, Use *>> Candidates;
-  Candidates.push_back(std::make_pair(Start, &*I.use_begin()));
-  DenseSet<std::pair<Value *, Use *>> IdentityLeafs, SplatLeafs, ConcatLeafs;
+  AddCandidate(Start);
   unsigned NumVisited = 0;
   bool TraversedElCountChangingBitcast = false;
 
@@ -3914,9 +4053,7 @@ bool VectorCombine::foldShuffleToIdentity(Instruction &I) {
     if (++NumVisited > Opts.vector_combine_max_scan_instrs)
       return false;
 
-    auto ItemFrom = Candidates.pop_back_val();
-    auto Item = ItemFrom.first;
-    auto From = ItemFrom.second;
+    ArrayRef<InstLane> Item = Candidates.pop_back_val();
     auto [FrontV, FrontLane] = Item.front();
 
     // If we found an undef first lane then bail out to keep things simple.
@@ -3932,29 +4069,29 @@ bool VectorCombine::foldShuffleToIdentity(Instruction &I) {
           return !E.value().first || (isEquivBitcast(E.value().first, FrontV) &&
                                       E.value().second == (int)E.index());
         })) {
-      IdentityLeafs.insert(std::make_pair(FrontV, From));
+      Entries[Item].Kind = LaneRebuildKind::Identity;
       continue;
     }
     // Look for constants, for the moment only supporting constant splats.
     if (auto *C = dyn_cast<Constant>(FrontV);
         C && C->getSplatValue() &&
-        all_of(drop_begin(Item), [Item](InstLane &IL) {
+        all_of(drop_begin(Item), [Item](const InstLane &IL) {
           Value *FrontV = Item.front().first;
           Value *V = IL.first;
           return !V || (isa<Constant>(V) &&
                         cast<Constant>(V)->getSplatValue() ==
                             cast<Constant>(FrontV)->getSplatValue());
         })) {
-      SplatLeafs.insert(std::make_pair(FrontV, From));
+      Entries[Item].Kind = LaneRebuildKind::Splat;
       continue;
     }
     // Look for a splat value.
-    if (all_of(drop_begin(Item), [Item](InstLane &IL) {
+    if (all_of(drop_begin(Item), [Item](const InstLane &IL) {
           auto [FrontV, FrontLane] = Item.front();
           auto [V, Lane] = IL;
           return !V || (V == FrontV && Lane == FrontLane);
         })) {
-      SplatLeafs.insert(std::make_pair(FrontV, From));
+      Entries[Item].Kind = LaneRebuildKind::Splat;
       continue;
     }
 
@@ -3996,15 +4133,12 @@ bool VectorCombine::foldShuffleToIdentity(Instruction &I) {
         if (auto *BO = dyn_cast<BinaryOperator>(FrontV);
             BO && BO->isIntDivRem())
           return false;
-        Candidates.emplace_back(generateInstLaneVectorFromOperand(Item, 0),
-                                &cast<Instruction>(FrontV)->getOperandUse(0));
-        Candidates.emplace_back(generateInstLaneVectorFromOperand(Item, 1),
-                                &cast<Instruction>(FrontV)->getOperandUse(1));
+        AddCandidate(generateInstLaneVectorFromOperand(Item, 0));
+        AddCandidate(generateInstLaneVectorFromOperand(Item, 1));
         continue;
       } else if (isa<UnaryOperator, TruncInst, ZExtInst, SExtInst, FPToSIInst,
                      FPToUIInst, SIToFPInst, UIToFPInst>(FrontV)) {
-        Candidates.emplace_back(generateInstLaneVectorFromOperand(Item, 0),
-                                &cast<Instruction>(FrontV)->getOperandUse(0));
+        AddCandidate(generateInstLaneVectorFromOperand(Item, 0));
         continue;
       } else if (auto *BitCast = dyn_cast<BitCastInst>(FrontV)) {
         auto *BCDstTy = dyn_cast<FixedVectorType>(BitCast->getDestTy());
@@ -4014,8 +4148,7 @@ bool VectorCombine::foldShuffleToIdentity(Instruction &I) {
           ElementCount SrcEC = BCSrcTy->getElementCount();
           if (DstEC == SrcEC) {
             // Same element count - simple pass-through.
-            Candidates.emplace_back(generateInstLaneVectorFromOperand(Item, 0),
-                                    &BitCast->getOperandUse(0));
+            AddCandidate(generateInstLaneVectorFromOperand(Item, 0));
             continue;
           }
           unsigned DstElts = DstEC.getFixedValue();
@@ -4057,7 +4190,7 @@ bool VectorCombine::foldShuffleToIdentity(Instruction &I) {
             }
             if (Valid) {
               TraversedElCountChangingBitcast = true;
-              Candidates.emplace_back(NItem, &BitCast->getOperandUse(0));
+              AddCandidate(NItem);
               continue;
             }
           } else if (SrcElts > DstElts && SrcElts % DstElts == 0) {
@@ -4075,17 +4208,14 @@ bool VectorCombine::foldShuffleToIdentity(Instruction &I) {
                 NItem.push_back(lookThroughShuffles(Op, Lane * R + J));
             }
             TraversedElCountChangingBitcast = true;
-            Candidates.emplace_back(NItem, &BitCast->getOperandUse(0));
+            AddCandidate(NItem);
             continue;
           }
         }
-      } else if (auto *Sel = dyn_cast<SelectInst>(FrontV)) {
-        Candidates.emplace_back(generateInstLaneVectorFromOperand(Item, 0),
-                                &Sel->getOperandUse(0));
-        Candidates.emplace_back(generateInstLaneVectorFromOperand(Item, 1),
-                                &Sel->getOperandUse(1));
-        Candidates.emplace_back(generateInstLaneVectorFromOperand(Item, 2),
-                                &Sel->getOperandUse(2));
+      } else if (isa<SelectInst>(FrontV)) {
+        AddCandidate(generateInstLaneVectorFromOperand(Item, 0));
+        AddCandidate(generateInstLaneVectorFromOperand(Item, 1));
+        AddCandidate(generateInstLaneVectorFromOperand(Item, 2));
         continue;
       } else if (auto *II = dyn_cast<IntrinsicInst>(FrontV);
                  II && isTriviallyVectorizable(II->getIntrinsicID()) &&
@@ -4093,7 +4223,7 @@ bool VectorCombine::foldShuffleToIdentity(Instruction &I) {
         for (unsigned Op = 0, E = II->getNumOperands() - 1; Op < E; Op++) {
           if (isVectorIntrinsicWithScalarOpAtArg(II->getIntrinsicID(), Op,
                                                  &TTI)) {
-            if (!all_of(drop_begin(Item), [Item, Op](InstLane &IL) {
+            if (!all_of(drop_begin(Item), [Item, Op](const InstLane &IL) {
                   Value *FrontV = Item.front().first;
                   Value *V = IL.first;
                   return !V || (cast<Instruction>(V)->getOperand(Op) ==
@@ -4102,16 +4232,14 @@ bool VectorCombine::foldShuffleToIdentity(Instruction &I) {
               return false;
             continue;
           }
-          Candidates.emplace_back(
-              generateInstLaneVectorFromOperand(Item, Op),
-              &cast<Instruction>(FrontV)->getOperandUse(Op));
+          AddCandidate(generateInstLaneVectorFromOperand(Item, Op));
         }
         continue;
       }
     }
 
     if (isFreeConcat(Item, CostKind, TTI)) {
-      ConcatLeafs.insert(std::make_pair(FrontV, From));
+      Entries[Item].Kind = LaneRebuildKind::Concat;
       continue;
     }
 
@@ -4132,9 +4260,7 @@ bool VectorCombine::foldShuffleToIdentity(Instruction &I) {
   // If we got this far, we know the shuffles are superfluous and can be
   // removed. Scan through again and generate the new tree of instructions.
   Builder.SetInsertPoint(&I);
-  Value *V =
-      generateNewInstTree(Start, &*I.use_begin(), IdentityLeafs, SplatLeafs,
-                          ConcatLeafs, Builder, Worklist, &TTI);
+  Value *V = generateNewInstTree(Start, Entries, Builder, Worklist, &TTI);
   replaceValue(I, *V);
   return true;
 }
@@ -6670,8 +6796,7 @@ bool VectorCombine::foldBitcastOfVPLoad(Instruction &I) {
     return false;
 
   VectorType *OrigVecTy = cast<VectorType>(II->getType());
-  Align OrigAlign =
-      DL.getValueOrABITypeAlignment(II->getPointerAlignment(), OrigVecTy);
+  Align OrigAlign = II->getPointerAlignment().valueOrOne();
   ElementCount OrigVecCnt = OrigVecTy->getElementCount();
   VectorType *NewVecTy = cast<VectorType>(Cast->getDestTy());
   ElementCount NewVecCnt = NewVecTy->getElementCount();
@@ -7346,6 +7471,9 @@ bool VectorCombine::run() {
         return true;
     if (Opcode == Instruction::BitCast)
       if (foldBitOrderReverseAndSwap(I))
+        return true;
+    if (Opcode == Instruction::FPToUI)
+      if (foldFDivToUDiv(I))
         return true;
 
     // Otherwise, try folds that improve codegen but may interfere with

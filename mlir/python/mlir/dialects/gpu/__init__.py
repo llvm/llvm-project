@@ -44,9 +44,6 @@ class GPUFuncOp(GPUFuncOp):
     __doc__ = GPUFuncOp.__doc__
 
     KERNEL_ATTR_NAME = "gpu.kernel"
-    KNOWN_BLOCK_SIZE_ATTR_NAME = "known_block_size"
-    KNOWN_GRID_SIZE_ATTR_NAME = "known_grid_size"
-
     FUNCTION_TYPE_ATTR_NAME = "function_type"
     SYM_NAME_ATTR_NAME = "sym_name"
 
@@ -61,6 +58,7 @@ class GPUFuncOp(GPUFuncOp):
         private_attrib_attrs: Optional[Sequence[dict]] = None,
         known_block_size: Optional[Union[Sequence[int], DenseI32ArrayAttr]] = None,
         known_grid_size: Optional[Union[Sequence[int], DenseI32ArrayAttr]] = None,
+        known_cluster_size: Optional[Union[Sequence[int], DenseI32ArrayAttr]] = None,
         loc=None,
         ip=None,
         body_builder: Optional[Callable[[GPUFuncOp], None]] = None,
@@ -68,7 +66,7 @@ class GPUFuncOp(GPUFuncOp):
         """
         Create a GPUFuncOp with the provided `function_type`, `sym_name`,
         `kernel`, `workgroup_attrib_attrs`, `private_attrib_attrs`, `known_block_size`,
-        `known_grid_size`, and `body_builder`.
+        `known_grid_size`, `known_cluster_size`, and `body_builder`.
         - `function_type` is a FunctionType or a TypeAttr.
         - `sym_name` is a string or a StringAttr representing the function name.
         - `kernel` is a boolean representing whether the function is a kernel.
@@ -76,6 +74,7 @@ class GPUFuncOp(GPUFuncOp):
         - `private_attrib_attrs` is an optional list of dictionaries.
         - `known_block_size` is an optional list of integers or a DenseI32ArrayAttr representing the known block size.
         - `known_grid_size` is an optional list of integers or a DenseI32ArrayAttr representing the known grid size.
+        - `known_cluster_size` is an optional list of integers or a DenseI32ArrayAttr representing the known cluster size.
         - `body_builder` is an optional callback. When provided, a new entry block
           is created and the callback is invoked with the new op as argument within
           an InsertionPoint context already set for the block. The callback is
@@ -95,34 +94,15 @@ class GPUFuncOp(GPUFuncOp):
             res_attrs=res_attrs,
             workgroup_attrib_attrs=workgroup_attrib_attrs,
             private_attrib_attrs=private_attrib_attrs,
+            known_block_size=known_block_size,
+            known_grid_size=known_grid_size,
+            known_cluster_size=known_cluster_size,
             loc=loc,
             ip=ip,
         )
 
         if kernel:
             self.attributes[self.KERNEL_ATTR_NAME] = UnitAttr.get()
-
-        if known_block_size is not None:
-            if isinstance(known_block_size, Sequence):
-                block_size = DenseI32ArrayAttr.get(known_block_size)
-                self.attributes[self.KNOWN_BLOCK_SIZE_ATTR_NAME] = block_size
-            elif isinstance(known_block_size, DenseI32ArrayAttr):
-                self.attributes[self.KNOWN_BLOCK_SIZE_ATTR_NAME] = known_block_size
-            else:
-                raise ValueError(
-                    "known_block_size must be a list of integers or a DenseI32ArrayAttr"
-                )
-
-        if known_grid_size is not None:
-            if isinstance(known_grid_size, Sequence):
-                grid_size = DenseI32ArrayAttr.get(known_grid_size)
-                self.attributes[self.KNOWN_GRID_SIZE_ATTR_NAME] = grid_size
-            elif isinstance(known_grid_size, DenseI32ArrayAttr):
-                self.attributes[self.KNOWN_GRID_SIZE_ATTR_NAME] = known_grid_size
-            else:
-                raise ValueError(
-                    "known_grid_size must be a list of integers or a DenseI32ArrayAttr"
-                )
 
         if body_builder is not None:
             with InsertionPoint(self.add_entry_block()):

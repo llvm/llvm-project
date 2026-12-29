@@ -7,15 +7,15 @@
 ; CHECK-DAG: OpCapability FunctionPointersINTEL
 ; CHECK: OpExtension "SPV_INTEL_function_pointers"
 
-; CHECK-DAG: %[[TyVoid:.*]] = OpTypeVoid
-; CHECK-DAG: %[[TyInt32:.*]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#TyVoid:]] = OpTypeVoid
+; CHECK-DAG: %[[#TyInt32:]] = OpTypeInt 32 0
 
-; CHECK-DAG: %[[TyFun:.*]] = OpTypeFunction %[[TyVoid]] %[[TyInt32]] %[[TyInt32]]
-; CHECK-DAG: %[[TyPtrFun:.*]] = OpTypePointer CodeSectionINTEL %[[TyFun]]
+; CHECK-DAG: %[[#TyFun:]] = OpTypeFunction %[[#TyVoid]] %[[#TyInt32]] %[[#TyInt32]]
+; CHECK-DAG: %[[#TyPtrFun:]] = OpTypePointer CodeSectionINTEL %[[#TyFun]]
 
 ; CHECK: OpFunction
-; CHECK: %[[Load:.*]] = OpLoad %[[TyPtrFun]]
-; CHECK: FunctionPointerCallINTEL %[[TyVoid]] %[[Load]]
+; CHECK: %[[#Load:]] = OpLoad %[[#TyPtrFun]]
+; CHECK: FunctionPointerCallINTEL %[[#TyVoid]] %[[#Load]]
 
 %struct.ident_t = type { i32, i32, i32, i32, ptr addrspace(4) }
 

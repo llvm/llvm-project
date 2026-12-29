@@ -60,17 +60,17 @@ int maini1() {
 // HOST: define {{.*}}i32 @{{.*}}maini1{{.*}}()
 // HOST: [[BASEPTRS:%.+]] = alloca [4 x ptr],
 // HOST: [[PTRS:%.+]] = alloca [4 x ptr],
-// HOST: getelementptr inbounds [4 x ptr], ptr [[BASEPTRS]], i{{[0-9]+}} 0, i{{[0-9]+}} 0
-// HOST: getelementptr inbounds [4 x ptr], ptr [[PTRS]], i{{[0-9]+}} 0, i{{[0-9]+}} 0
+// HOST: getelementptr inbounds i8, ptr [[BASEPTRS]], i{{[0-9]+}} 0
+// HOST: getelementptr inbounds i8, ptr [[PTRS]], i{{[0-9]+}} 0
 
-// HOST: [[BP1:%.+]] = getelementptr inbounds [4 x ptr], ptr [[BASEPTRS]], i{{[0-9]+}} 0, i{{[0-9]+}} 1
+// HOST: [[BP1:%.+]] = getelementptr inbounds i8, ptr [[BASEPTRS]], i{{[0-9]+}} 8
 // HOST: store ptr @c_decl_tgt_ref_ptr, ptr [[BP1]],
-// HOST: [[P1:%.+]] = getelementptr inbounds [4 x ptr], ptr [[PTRS]], i{{[0-9]+}} 0, i{{[0-9]+}} 1
+// HOST: [[P1:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i{{[0-9]+}} 8
 // HOST: store ptr @c, ptr [[P1]],
 
-// HOST: [[BP2:%.+]] = getelementptr inbounds [4 x ptr], ptr [[BASEPTRS]], i{{[0-9]+}} 0, i{{[0-9]+}} 2
+// HOST: [[BP2:%.+]] = getelementptr inbounds i8, ptr [[BASEPTRS]], i{{[0-9]+}} 16
 // HOST: store ptr @[[D_PTR]], ptr [[BP2]],
-// HOST: [[P2:%.+]] = getelementptr inbounds [4 x ptr], ptr [[PTRS]], i{{[0-9]+}} 0, i{{[0-9]+}} 2
+// HOST: [[P2:%.+]] = getelementptr inbounds i8, ptr [[PTRS]], i{{[0-9]+}} 16
 // HOST: store ptr @[[D]], ptr [[P2]],
 
 // HOST: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr %{{.+}})

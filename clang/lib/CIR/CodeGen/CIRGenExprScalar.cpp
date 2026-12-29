@@ -210,8 +210,9 @@ public:
 
   mlir::Value VisitAddrLabelExpr(const AddrLabelExpr *e) {
     auto func = cast<cir::FuncOp>(cgf.curFn);
-    cir::BlockAddrInfoAttr blockInfoAttr = cir::BlockAddrInfoAttr::get(
-        &cgf.getMLIRContext(), func.getSymName(), e->getLabel()->getName());
+    auto blockInfoAttr =
+        cir::BlockAddrInfoAttr::get(&cgf.getMLIRContext(), func.getSymName(),
+                                    cgf.getLabelAttr(e->getLabel()));
     // GotoSolver collects this cir.block_address op after FlattenCFG to keep
     // the label and wire it as an indirect-branch successor.
     return cir::BlockAddressOp::create(builder, cgf.getLoc(e->getSourceRange()),
@@ -569,8 +570,12 @@ public:
         // If we can't recognize overflow as undefined behavior, assume that
         // overflow saturates. This protects against normal optimizations if we
         // are compiling with non-standard FP semantics.
-        if (!cgf.cgm.getCodeGenOpts().StrictFloatCastOverflow)
-          cgf.getCIRGenModule().errorNYI("strict float cast overflow");
+        // Restrict saturation to scalars. For vector and matrix casts, dstTy
+        // is the element type, so it differs from fullDstTy.
+        if (!cgf.cgm.getCodeGenOpts().StrictFloatCastOverflow &&
+            fullDstTy == dstTy)
+          return builder.createFPToIntSat(src.getLoc(), src,
+                                          mlir::cast<cir::IntType>(dstTy));
         castKind = cir::CastKind::float_to_int;
       } else if (mlir::isa<cir::FPTypeInterface>(dstTy)) {
         // TODO: split this to createFPExt/createFPTrunc
@@ -2973,6 +2978,7 @@ mlir::Value ScalarExprEmitter::VisitCastExpr(CastExpr *ce) {
     cgf.emitIgnoredExpr(subExpr);
     return {};
 
+  case CK_MatrixCast:
   case CK_FixedPointCast:
     return emitScalarConversion(Visit(subExpr), subExpr->getType(), destTy,
                                 ce->getExprLoc());
@@ -3343,7 +3349,8 @@ mlir::Value ScalarExprEmitter::VisitRealImag(const UnaryOperator *e,
     mlir::Value operand = promotionTy.isNull()
                               ? Visit(op)
                               : cgf.emitPromotedScalarExpr(op, promotionTy);
-    return builder.createComplexReal(loc, operand);
+    // Operand can be nullptr in case the result of the expression is ignored
+    return operand ? builder.createComplexReal(loc, operand) : operand;
   }
 
   // __imag on a scalar returns zero. Emit the subexpr to ensure side

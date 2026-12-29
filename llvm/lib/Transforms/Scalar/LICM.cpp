@@ -480,7 +480,7 @@ bool LoopInvariantCodeMotion::runOnLoop(Loop *L, const LICMDependencies &Deps,
           MSSAInsertPts.push_back(nullptr);
         }
 
-        for (auto [PointerMustAliases, HasReadsOutsideSet] :
+        for (const auto &[PointerMustAliases, HasReadsOutsideSet] :
              collectPromotionCandidates(Deps, LoopLocalAliasScopes, L)) {
           LocalPromoted |= promoteLoopAccessesToScalars(
               PointerMustAliases, ExitBlocks, InsertPts, MSSAInsertPts, PIC,
@@ -2352,7 +2352,6 @@ static bool hoistGEP(Instruction &I, Loop &L, const LICMDependencies &Deps) {
 
   BasicBlock *Preheader = L.getLoopPreheader();
   IRBuilder<> Builder(Preheader->getTerminator());
-  Builder.disableGEPCanonicalization();
   Value *NewSrc = Builder.CreateGEP(GEP->getSourceElementType(), SrcPtr,
                                     SmallVector<Value *>(GEP->indices()),
                                     "invariant.gep", IsInBounds);

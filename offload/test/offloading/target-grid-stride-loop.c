@@ -1,0 +1,42 @@
+// clang-format off
+// RUN: %libomptarget-compile-generic -O3
+// RUN: env LIBOMPTARGET_INFO=16 OMP_NUM_TEAMS=16 OMP_TEAMS_THREAD_LIMIT=16 \
+// RUN:   %libomptarget-run-generic 2>&1 | %fcheck-generic
+// REQUIRES: amdgpu
+
+#include <stdio.h>
+
+static int check_errors(int *array) {
+  int errors = 0;
+  for (int i = 0; i < 1024; ++i)
+    if (array[i] != i + 1)
+      ++errors;
+  return errors;
+}
+
+int main(void) {
+  int array[1024];
+  int errors = 0;
+
+  // Grid-stride loop kernel with a lastprivate variable
+  for (int i = 0; i < 1024; ++i)
+    array[i] = 1;
+  int grid_stride_last = -1;
+#pragma omp target teams distribute parallel for num_teams(3)                  \
+    lastprivate(grid_stride_last) map(tofrom : grid_stride_last)
+  for (int i = 0; i < 1024; ++i) {
+    array[i] = i + 1;
+    grid_stride_last = i;
+  }
+  errors += check_errors(array);
+  if (grid_stride_last != 1023)
+    ++errors;
+
+  printf("number of errors: %d\n", errors);
+  return 0;
+}
+
+// CHECK:  omptarget device {{[0-9]+}} info: Launching kernel
+// CHECK-SAME: {{.*}} SPMD-Grid-Stride-Loop mode
+// CHECK:  info: #Args: 3 Teams x Thrds:    3x  16 {{.*}}
+// CHECK:  number of errors: 0
