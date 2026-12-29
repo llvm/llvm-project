@@ -213,13 +213,52 @@ func.func @dcast_per_channel_unranked(%arg0: tensor<*x!qalias>) -> tensor<*xf32>
 // CHECK: %[[SCALED:.*]] = arith.divf %[[ARG_0]], %[[SCALE]] : f32
 // CHECK: %[[ZERO_POINT_FLOAT:.*]] = arith.sitofp %[[ZERO_POINT]] : i8 to f32
 // CHECK: %[[STORED:.*]] = arith.addf %[[SCALED]], %[[ZERO_POINT_FLOAT]] : f32
-// CHECK: %[[STORED_INT:.*]] = arith.fptosi %[[STORED]] : f32 to i8
+// CHECK-DAG: %[[MIN:.*]] = arith.constant -1.280000e+02 : f32
+// CHECK-DAG: %[[MAX:.*]] = arith.constant 1.270000e+02 : f32
+// CHECK: %[[STORED_CLAMPED_TEMP:.*]] = arith.maximumf %[[STORED]], %[[MIN]] : f32
+// CHECK: %[[STORED_CLAMPED:.*]] = arith.minimumf %[[STORED_CLAMPED_TEMP]], %[[MAX]] : f32
+// CHECK: %[[STORED_INT:.*]] = arith.fptosi %[[STORED_CLAMPED]] : f32 to i8
 
 // CHECK: %[[STORED_QUANT:.*]] = quant.scast %[[STORED_INT]] : i8 to !quant.uniform<i8:f32, 2.000000e+00:10>
 // CHECK: return %[[STORED_QUANT]] : !quant.uniform<i8:f32, 2.000000e+00:10>
 
 !qalias = !quant.uniform<i8:f32, 2.0:10>
 func.func @qcast_per_layer_scalar(%arg0: f32) -> !qalias {
+  %0 = quant.qcast %arg0 : f32 to !qalias
+  return %0 : !qalias
+}
+
+// -----
+
+// CHECK-LABEL: @qcast_per_layer_scalar_unsigned(
+// CHECK: %[[STORED:.*]] = arith.addf
+// CHECK-DAG: %[[MIN:.*]] = arith.constant 0.000000e+00 : f32
+// CHECK-DAG: %[[MAX:.*]] = arith.constant 2.550000e+02 : f32
+// CHECK: %[[LOWER:.*]] = arith.maximumf %[[STORED]], %[[MIN]] : f32
+// CHECK: %[[CLAMPED:.*]] = arith.minimumf %[[LOWER]], %[[MAX]] : f32
+// CHECK: %[[STORED_INT:.*]] = arith.fptoui %[[CLAMPED]] : f32 to i8
+// CHECK: quant.scast %[[STORED_INT]]
+
+!qalias = !quant.uniform<u8:f32, 0.25:121>
+func.func @qcast_per_layer_scalar_unsigned(%arg0: f32) -> !qalias {
+  %0 = quant.qcast %arg0 : f32 to !qalias
+  return %0 : !qalias
+}
+
+// -----
+
+// CHECK-LABEL: @qcast_per_layer_scalar_i32
+// CHECK: %[[SCALED:.*]] = arith.divf
+// CHECK: %[[WIDE:.*]] = arith.extf %[[SCALED]] : f32 to f64
+// CHECK-DAG: %[[MIN:.*]] = arith.constant 0xC1E0000000000000 : f64
+// CHECK-DAG: %[[MAX:.*]] = arith.constant 0x41DFFFFFFFC00000 : f64
+// CHECK: %[[LOWER:.*]] = arith.maximumf %[[WIDE]], %[[MIN]] : f64
+// CHECK: %[[CLAMPED:.*]] = arith.minimumf %[[LOWER]], %[[MAX]] : f64
+// CHECK: %[[STORED_INT:.*]] = arith.fptosi %[[CLAMPED]] : f64 to i32
+// CHECK: quant.scast %[[STORED_INT]]
+
+!qalias = !quant.uniform<i32:f32, 1.0>
+func.func @qcast_per_layer_scalar_i32(%arg0: f32) -> !qalias {
   %0 = quant.qcast %arg0 : f32 to !qalias
   return %0 : !qalias
 }
@@ -233,14 +272,14 @@ func.func @qcast_per_layer_scalar(%arg0: f32) -> !qalias {
 // CHECK-DAG: %[[ZERO_POINT:.*]] = arith.constant 0 : i8
 
 // CHECK: %[[SCALED:.*]] = arith.divf %[[ARG_0]], %[[SCALE]] : f32
-// CHECK: %[[STORED_INT:.*]] = arith.fptosi %[[SCALED]] : f32 to i8
 
-// CHECK-DAG: %[[C_NEG_5:.*]] = arith.constant -5 : i8
-// CHECK-DAG: %[[C_10:.*]] = arith.constant 10 : i8
-// CHECK: %[[STORED_CLAMPED_TEMP:.*]] = arith.maxsi %[[STORED_INT]], %[[C_NEG_5]] : i8
-// CHECK: %[[STORED_CLAMPED:.*]] = arith.minsi %[[STORED_CLAMPED_TEMP]], %[[C_10]] : i8
+// CHECK-DAG: %[[C_NEG_5:.*]] = arith.constant -5.000000e+00 : f32
+// CHECK-DAG: %[[C_10:.*]] = arith.constant 1.000000e+01 : f32
+// CHECK: %[[STORED_CLAMPED_TEMP:.*]] = arith.maximumf %[[SCALED]], %[[C_NEG_5]] : f32
+// CHECK: %[[STORED_CLAMPED:.*]] = arith.minimumf %[[STORED_CLAMPED_TEMP]], %[[C_10]] : f32
+// CHECK: %[[STORED_INT:.*]] = arith.fptosi %[[STORED_CLAMPED]] : f32 to i8
 
-// CHECK: %[[STORED_QUANT:.*]] = quant.scast %[[STORED_CLAMPED]] : i8 to !quant.uniform<i8<-5:10>:f32, 2.000000e+00>
+// CHECK: %[[STORED_QUANT:.*]] = quant.scast %[[STORED_INT]] : i8 to !quant.uniform<i8<-5:10>:f32, 2.000000e+00>
 // CHECK: return %[[STORED_QUANT]] : !quant.uniform<i8<-5:10>:f32, 2.000000e+00>
 
 !qalias = !quant.uniform<i8<-5:10>:f32, 2.0>
@@ -258,14 +297,14 @@ func.func @qcast_per_layer_scalar_bounds(%arg0: f32) -> !qalias {
 // CHECK-DAG: %[[ZERO_POINT:.*]] = arith.constant 0 : i8
 
 // CHECK: %[[SCALED:.*]] = arith.divf %[[ARG_0]], %[[SCALE]] : f32
-// CHECK: %[[STORED_INT:.*]] = arith.fptoui %[[SCALED]] : f32 to i8
 
-// CHECK-DAG: %[[C_2:.*]] = arith.constant 2 : i8
-// CHECK-DAG: %[[C_10:.*]] = arith.constant 10 : i8
-// CHECK: %[[STORED_CLAMPED_TEMP:.*]] = arith.maxui %[[STORED_INT]], %[[C_2]] : i8
-// CHECK: %[[STORED_CLAMPED:.*]] = arith.minui %[[STORED_CLAMPED_TEMP]], %[[C_10]] : i8
+// CHECK-DAG: %[[C_2:.*]] = arith.constant 2.000000e+00 : f32
+// CHECK-DAG: %[[C_10:.*]] = arith.constant 1.000000e+01 : f32
+// CHECK: %[[STORED_CLAMPED_TEMP:.*]] = arith.maximumf %[[SCALED]], %[[C_2]] : f32
+// CHECK: %[[STORED_CLAMPED:.*]] = arith.minimumf %[[STORED_CLAMPED_TEMP]], %[[C_10]] : f32
+// CHECK: %[[STORED_INT:.*]] = arith.fptoui %[[STORED_CLAMPED]] : f32 to i8
 
-// CHECK: %[[STORED_QUANT:.*]] = quant.scast %[[STORED_CLAMPED]] : i8 to !quant.uniform<u8<2:10>:f32, 2.000000e+00>
+// CHECK: %[[STORED_QUANT:.*]] = quant.scast %[[STORED_INT]] : i8 to !quant.uniform<u8<2:10>:f32, 2.000000e+00>
 // CHECK: return %[[STORED_QUANT]] : !quant.uniform<u8<2:10>:f32, 2.000000e+00>
 
 !qalias = !quant.uniform<u8<2:10>:f32, 2.0>
@@ -288,7 +327,9 @@ func.func @qcast_per_layer_scalar_unsigned_bounds(%arg0: f32) -> !qalias {
 // CHECK: %[[ZERO_POINT_TENSOR:.*]] = tensor.splat %[[ZERO_POINT]] : tensor<i8>
 // CHECK: %[[ZERO_POINT_FLOAT:.*]] = arith.sitofp %[[ZERO_POINT_TENSOR]] : tensor<i8> to tensor<f32>
 // CHECK: %[[STORED_FLOAT:.*]] = arith.addf %[[SCALED]], %[[ZERO_POINT_FLOAT]] : tensor<f32>
-// CHECK: %[[STORED_INT:.*]] = arith.fptosi %[[STORED_FLOAT]] : tensor<f32> to tensor<i8>
+// CHECK: %[[STORED_CLAMPED_TEMP:.*]] = arith.maximumf %[[STORED_FLOAT]], %{{.*}} : tensor<f32>
+// CHECK: %[[STORED_CLAMPED:.*]] = arith.minimumf %[[STORED_CLAMPED_TEMP]], %{{.*}} : tensor<f32>
+// CHECK: %[[STORED_INT:.*]] = arith.fptosi %[[STORED_CLAMPED]] : tensor<f32> to tensor<i8>
 
 // CHECK: %[[STORED_QUANT:.*]] = quant.scast %[[STORED_INT]] : tensor<i8> to tensor<!quant.uniform<i8:f32, 2.000000e+00:10>>
 // CHECK: return %[[STORED_QUANT]] : tensor<!quant.uniform<i8:f32, 2.000000e+00:10>>
@@ -315,7 +356,9 @@ func.func @qcast_per_layer_0d(%arg0: tensor<f32>) -> tensor<!qalias> {
 // CHECK: %[[ZERO_POINT_TENSOR:.*]] = tensor.splat %[[ZERO_POINT]]{{\[}}%[[DIM_1]]] : tensor<3x?x5xi8>
 // CHECK: %[[ZERO_POINT_TENSOR_FLOAT:.*]] = arith.sitofp %[[ZERO_POINT_TENSOR]] : tensor<3x?x5xi8> to tensor<3x?x5xf32>
 // CHECK: %[[STORED:.*]] = arith.addf %[[SCALED]], %[[ZERO_POINT_TENSOR_FLOAT]] : tensor<3x?x5xf32>
-// CHECK: %[[STORED_INT:.*]] = arith.fptosi %[[STORED]] : tensor<3x?x5xf32> to tensor<3x?x5xi8>
+// CHECK: %[[STORED_CLAMPED_TEMP:.*]] = arith.maximumf %[[STORED]], %{{.*}} : tensor<3x?x5xf32>
+// CHECK: %[[STORED_CLAMPED:.*]] = arith.minimumf %[[STORED_CLAMPED_TEMP]], %{{.*}} : tensor<3x?x5xf32>
+// CHECK: %[[STORED_INT:.*]] = arith.fptosi %[[STORED_CLAMPED]] : tensor<3x?x5xf32> to tensor<3x?x5xi8>
 
 // CHECK: %[[STORED_QUANT:.*]] = quant.scast %[[STORED_INT]] : tensor<3x?x5xi8> to tensor<3x?x5x!quant.uniform<i8:f32, 2.000000e+00:10>>
 // CHECK: return %[[STORED_QUANT]] : tensor<3x?x5x!quant.uniform<i8:f32, 2.000000e+00:10>>
@@ -341,16 +384,16 @@ func.func @qcast_per_layer_ranked(%arg0: tensor<3x?x5xf32>) -> tensor<3x?x5x!qal
 // CHECK: %[[ZERO_POINT_FLOAT:.*]] = arith.sitofp %[[ZERO_POINT_SPLAT]] : tensor<3x5xi8> to tensor<3x5xf32>
 
 // CHECK: %[[STORED_FLOAT:.*]] = arith.addf %[[SCALED]], %[[ZERO_POINT_FLOAT]] : tensor<3x5xf32>
-// CHECK: %[[STORED_INT:.*]] = arith.fptosi %[[STORED_FLOAT]] : tensor<3x5xf32> to tensor<3x5xi8>
 
-// CHECK-DAG: %[[C_NEG_8:.*]] = arith.constant -8 : i8
-// CHECK-DAG: %[[C_7:.*]] = arith.constant 7 : i8
-// CHECK-DAG: %[[SPLAT_NEG_8:.*]] = tensor.splat %[[C_NEG_8]] : tensor<3x5xi8>
-// CHECK-DAG: %[[SPLAT_7:.*]] = tensor.splat %[[C_7]] : tensor<3x5xi8>
-// CHECK: %[[STORED_CLAMPED_TEMP:.*]] = arith.maxsi %[[STORED_INT]], %[[SPLAT_NEG_8]] : tensor<3x5xi8>
-// CHECK: %[[STORED_CLAMPED:.*]] = arith.minsi %[[STORED_CLAMPED_TEMP]], %[[SPLAT_7]] : tensor<3x5xi8>
+// CHECK-DAG: %[[C_NEG_8:.*]] = arith.constant -8.000000e+00 : f32
+// CHECK-DAG: %[[C_7:.*]] = arith.constant 7.000000e+00 : f32
+// CHECK-DAG: %[[SPLAT_NEG_8:.*]] = tensor.splat %[[C_NEG_8]] : tensor<3x5xf32>
+// CHECK-DAG: %[[SPLAT_7:.*]] = tensor.splat %[[C_7]] : tensor<3x5xf32>
+// CHECK: %[[STORED_CLAMPED_TEMP:.*]] = arith.maximumf %[[STORED_FLOAT]], %[[SPLAT_NEG_8]] : tensor<3x5xf32>
+// CHECK: %[[STORED_CLAMPED:.*]] = arith.minimumf %[[STORED_CLAMPED_TEMP]], %[[SPLAT_7]] : tensor<3x5xf32>
+// CHECK: %[[STORED_INT:.*]] = arith.fptosi %[[STORED_CLAMPED]] : tensor<3x5xf32> to tensor<3x5xi8>
 
-// CHECK: %[[STORED_QUANT:.*]] = quant.scast %[[STORED_CLAMPED]] : tensor<3x5xi8> to tensor<3x5x!quant.uniform<i8<-8:7>:f32, 2.000000e+00:10>>
+// CHECK: %[[STORED_QUANT:.*]] = quant.scast %[[STORED_INT]] : tensor<3x5xi8> to tensor<3x5x!quant.uniform<i8<-8:7>:f32, 2.000000e+00:10>>
 // CHECK: return %[[STORED_QUANT]] : tensor<3x5x!quant.uniform<i8<-8:7>:f32, 2.000000e+00:10>>
 
 !qalias = !quant.uniform<i8<-8:7>:f32, 2.0:10>
@@ -380,7 +423,9 @@ func.func @qcast_per_layer_ranked_bounds(%arg0: tensor<3x5xf32>) -> tensor<3x5x!
 // CHECK: %[[ZERO_POINT_SPLAT:.*]] = tensor.splat %[[ZERO_POINT]]{{\[}}%[[DIM_0]]] : tensor<?xi8>
 // CHECK: %[[ZERO_POINT_FLOAT:.*]] = arith.sitofp %[[ZERO_POINT_SPLAT]] : tensor<?xi8> to tensor<?xf32>
 // CHECK: %[[STORED:.*]] = arith.addf %[[SCALED]], %[[ZERO_POINT_FLOAT]] : tensor<?xf32>
-// CHECK: %[[STORED_INT:.*]] = arith.fptosi %[[STORED]] : tensor<?xf32> to tensor<?xi8>
+// CHECK: %[[STORED_CLAMPED_TEMP:.*]] = arith.maximumf %[[STORED]], %{{.*}} : tensor<?xf32>
+// CHECK: %[[STORED_CLAMPED:.*]] = arith.minimumf %[[STORED_CLAMPED_TEMP]], %{{.*}} : tensor<?xf32>
+// CHECK: %[[STORED_INT:.*]] = arith.fptosi %[[STORED_CLAMPED]] : tensor<?xf32> to tensor<?xi8>
 
 // CHECK: %[[STORED_UNRANKED:.*]] = tensor.reshape %[[STORED_INT]](%[[SHAPE]]) : (tensor<?xi8>, tensor<?xindex>) -> tensor<*xi8>
 // CHECK: %[[STORED_QUANT:.*]] = quant.scast %[[STORED_UNRANKED]] : tensor<*xi8> to tensor<*x!quant.uniform<i8:f32, 2.000000e+00:10>>
@@ -414,7 +459,9 @@ func.func @qcast_per_layer_unranked(%arg0: tensor<*xf32>) -> tensor<*x!qalias> {
 // CHECK:   %[[SCALED:.*]] = arith.divf %[[IN]], %[[SCALE]] : f32
 // CHECK:   %[[ZERO_POINT_FLOAT:.*]] = arith.sitofp %[[ZERO_POINT]] : i8 to f32
 // CHECK:   %[[STORED_FLOAT:.*]] = arith.addf %[[SCALED]], %[[ZERO_POINT_FLOAT]] : f32
-// CHECK:   %[[STORED_INT:.*]] = arith.fptosi %[[STORED_FLOAT]] : f32 to i8
+// CHECK:   %[[STORED_CLAMPED_TEMP:.*]] = arith.maximumf %[[STORED_FLOAT]], %{{.*}} : f32
+// CHECK:   %[[STORED_CLAMPED:.*]] = arith.minimumf %[[STORED_CLAMPED_TEMP]], %{{.*}} : f32
+// CHECK:   %[[STORED_INT:.*]] = arith.fptosi %[[STORED_CLAMPED]] : f32 to i8
 // CHECK:   linalg.yield %[[STORED_INT]] : i8
 // CHECK: } -> tensor<4x?x?x5xi8>
 
@@ -444,12 +491,12 @@ func.func @qcast_per_channel_ranked(%arg0: tensor<4x?x?x5xf32>) -> tensor<4x?x?x
 // CHECK:   %[[SCALED:.*]] = arith.divf %[[IN]], %[[SCALE]] : f32
 // CHECK:   %[[ZERO_POINT_FLOAT:.*]] = arith.sitofp %[[ZERO_POINT]] : i8 to f32
 // CHECK:   %[[STORED_FLOAT:.*]] = arith.addf %[[SCALED]], %[[ZERO_POINT_FLOAT]] : f32
-// CHECK:   %[[STORED_INT:.*]] = arith.fptosi %[[STORED_FLOAT]] : f32 to i8
-// CHECK:   %[[C_NEG_8:.*]] = arith.constant -8 : i8
-// CHECK:   %[[C_7:.*]] = arith.constant 7 : i8
-// CHECK:   %[[STORED_CLAMPED_TEMP:.*]] = arith.maxsi %[[STORED_INT]], %[[C_NEG_8]] : i8
-// CHECK:   %[[STORED_CLAMPED:.*]] = arith.minsi %[[STORED_CLAMPED_TEMP]], %[[C_7]] : i8
-// CHECK:   linalg.yield %[[STORED_CLAMPED]] : i8
+// CHECK:   %[[C_NEG_8:.*]] = arith.constant -8.000000e+00 : f32
+// CHECK:   %[[C_7:.*]] = arith.constant 7.000000e+00 : f32
+// CHECK:   %[[STORED_CLAMPED_TEMP:.*]] = arith.maximumf %[[STORED_FLOAT]], %[[C_NEG_8]] : f32
+// CHECK:   %[[STORED_CLAMPED:.*]] = arith.minimumf %[[STORED_CLAMPED_TEMP]], %[[C_7]] : f32
+// CHECK:   %[[STORED_INT:.*]] = arith.fptosi %[[STORED_CLAMPED]] : f32 to i8
+// CHECK:   linalg.yield %[[STORED_INT]] : i8
 // CHECK: } -> tensor<4x2x5xi8>
 
 // CHECK: %[[STORED_QUANT:.*]] = quant.scast %[[GENERIC]] : tensor<4x2x5xi8> to tensor<4x2x5x!quant.uniform<i8<-8:7>:f32:1, {2.000000e+00,3.000000e+00}>>
@@ -495,7 +542,9 @@ func.func @qcast_per_channel_ranked_bounds(%arg0: tensor<4x2x5xf32>) -> tensor<4
 // CHECK:   %[[SCALED:.*]] = arith.divf %[[IN]], %[[SCALE]] : f32
 // CHECK:   %[[ZERO_POINT_FLOAT:.*]] = arith.sitofp %[[ZERO_POINT]] : i8 to f32
 // CHECK:   %[[STORED_FLOAT:.*]] = arith.addf %[[SCALED]], %[[ZERO_POINT_FLOAT]] : f32
-// CHECK:   %[[STORED_INT:.*]] = arith.fptosi %[[STORED_FLOAT]] : f32 to i8
+// CHECK:   %[[STORED_CLAMPED_TEMP:.*]] = arith.maximumf %[[STORED_FLOAT]], %{{.*}} : f32
+// CHECK:   %[[STORED_CLAMPED:.*]] = arith.minimumf %[[STORED_CLAMPED_TEMP]], %{{.*}} : f32
+// CHECK:   %[[STORED_INT:.*]] = arith.fptosi %[[STORED_CLAMPED]] : f32 to i8
 // CHECK:   linalg.yield %[[STORED_INT]] : i8
 // CHECK: } -> tensor<?x3x?xi8>
 
@@ -531,7 +580,9 @@ func.func @qcast_per_channel_unranked(%arg0: tensor<*xf32>) -> tensor<*x!qalias>
 // CHECK:   %[[SCALED:.*]] = arith.divf %[[IN]], %[[SCALE]] : f32
 // CHECK:   %[[ZERO_POINT_FLOAT:.*]] = arith.sitofp %[[ZERO_POINT]] : i8 to f32
 // CHECK:   %[[STORED_FLOAT:.*]] = arith.addf %[[SCALED]], %[[ZERO_POINT_FLOAT]] : f32
-// CHECK:   %[[STORED_INT:.*]] = arith.fptosi %[[STORED_FLOAT]] : f32 to i8
+// CHECK:   %[[STORED_CLAMPED_TEMP:.*]] = arith.maximumf %[[STORED_FLOAT]], %{{.*}} : f32
+// CHECK:   %[[STORED_CLAMPED:.*]] = arith.minimumf %[[STORED_CLAMPED_TEMP]], %{{.*}} : f32
+// CHECK:   %[[STORED_INT:.*]] = arith.fptosi %[[STORED_CLAMPED]] : f32 to i8
 // CHECK:   linalg.yield %[[STORED_INT]] : i8
 // CHECK: } -> tensor<2x?x?x4xi8>
 
@@ -561,7 +612,9 @@ func.func @qcast_sub_channel_ranked(%arg0: tensor<2x?x?x4xf32>) -> tensor<2x?x?x
 // CHECK:   %[[SCALED:.*]] = arith.divf %[[IN]], %[[SCALE]] : f32
 // CHECK:   %[[ZERO_POINT_FLOAT:.*]] = arith.sitofp %[[ZERO_POINT]] : i8 to f32
 // CHECK:   %[[STORED_FLOAT:.*]] = arith.addf %[[SCALED]], %[[ZERO_POINT_FLOAT]] : f32
-// CHECK:   %[[STORED_INT:.*]] = arith.fptosi %[[STORED_FLOAT]] : f32 to i8
+// CHECK:   %[[STORED_CLAMPED_TEMP:.*]] = arith.maximumf %[[STORED_FLOAT]], %{{.*}} : f32
+// CHECK:   %[[STORED_CLAMPED:.*]] = arith.minimumf %[[STORED_CLAMPED_TEMP]], %{{.*}} : f32
+// CHECK:   %[[STORED_INT:.*]] = arith.fptosi %[[STORED_CLAMPED]] : f32 to i8
 // CHECK:   linalg.yield %[[STORED_INT]] : i8
 // CHECK: } -> tensor<2x3x5x4xi8>
 

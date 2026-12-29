@@ -115,9 +115,9 @@ def quant_QuantizeCastOp : quant_Op<"qcast", [
         zeroPointFloat = convertIntToFloat(zeroPoint, expressedType)
         scaledValue = expressedValue / scale
         storedValueFloat = scaledValue + zeroPointFloat
-        storedValue = convertFloatToInt(storedValueFloat, storageType)
-        storedValueClamped = clamp(storedValue, storageMin, storageMax)
-        quantizedValue = reinterpretCast(storedValueClamped, quantizedType)
+        storedValueClamped = clamp(storedValueFloat, storageMin, storageMax)
+        storedValue = convertFloatToInt(storedValueClamped, storageType)
+        quantizedValue = reinterpretCast(storedValue, quantizedType)
         return quantizedValue
     ```
 
