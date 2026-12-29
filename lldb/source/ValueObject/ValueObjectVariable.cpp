@@ -205,6 +205,22 @@ bool ValueObjectVariable::UpdateValue() {
       if (compiler_type.IsValid()) {
         m_value.SetCompilerType(compiler_type);
 
+        // A variable can be smaller than the register it lives in, e.g. an int
+        // in the low half of RCX. Drop the register's other bits, or they would
+        // become part of the value for users of the Scalar, such as
+        // GetValueAsSigned().
+        Scalar &scalar = m_value.GetScalar();
+        if (m_value.GetValueType() == Value::ValueType::Scalar &&
+            m_resolved_value.GetContextType() ==
+                Value::ContextType::RegisterInfo &&
+            scalar.GetType() == Scalar::e_int) {
+          std::optional<uint64_t> type_size =
+              llvm::expectedToOptional(compiler_type.GetByteSize(
+                  exe_ctx.GetBestExecutionContextScope()));
+          if (type_size && *type_size > 0 && *type_size < scalar.GetByteSize())
+            scalar.TruncOrExtendTo(*type_size * 8, /*sign=*/false);
+        }
+
         if (lldb::ProcessSP process_sp = GetProcessSP())
           if (LanguageRuntime *runtime = process_sp->GetLanguageRuntime(
                   compiler_type.GetMinimumLanguage()))
