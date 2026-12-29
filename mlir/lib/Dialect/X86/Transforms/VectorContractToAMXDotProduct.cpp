@@ -83,26 +83,43 @@ static Value collapseInnerDims(OpBuilder &builder, Location loc, Value input) {
   return memref::CollapseShapeOp::create(builder, loc, input, reassociation);
 }
 
-// Check if a vector.contract operand has a memref read source.
+// Returns the base operand for a vector load or transfer read (if it is
+// memref-typed).
+static Value getReadBase(Operation *read) {
+  return llvm::TypeSwitch<Operation *, Value>(read)
+      .Case<LoadOp>([](auto loadOp) { return loadOp.getBase(); })
+      .Case<TransferReadOp>([](auto readOp) {
+        Value base = readOp.getBase();
+        return isa<MemRefType>(base.getType()) ? base : Value{};
+      })
+      .Default({});
+}
+
+// Returns the indices of a vector load or transfer read.
+static SmallVector<Value> getReadIndices(Operation *read) {
+  return llvm::TypeSwitch<Operation *, SmallVector<Value>>(read)
+      .Case<TransferReadOp, LoadOp>(
+          [](auto readOp) { return readOp.getIndices(); })
+      .Default({});
+}
+
+// Check if a vector.contract operand reads from a memref of at least rank 2.
 static bool isReadSrcMemref(Value operand) {
   Operation *defOp = operand.getDefiningOp();
   if (!defOp)
     return false;
 
-  Value srcBuff;
-  llvm::TypeSwitch<Operation *>(operand.getDefiningOp())
-      .Case<TransferReadOp, LoadOp>(
-          [&](auto readOp) { srcBuff = readOp.getOperand(0); });
-
-  return srcBuff && isa<MemRefType>(srcBuff.getType());
+  Value base = getReadBase(defOp);
+  return base && cast<MemRefType>(base.getType()).getRank() >= 2;
 }
 
-// Return true if any of the values is a masked or out-of-bounds transfer_read,
-// which can't be replaced by a load.
-static bool hasMaskedOrOutOfBoundsRead(ArrayRef<Value> values) {
+// Return true if any of the values is a masked, out-of-bounds, or
+// broadcast/permuted transfer_read, which can't be replaced by a tile load.
+static bool hasUnsupportedTransferRead(ArrayRef<Value> values) {
   return llvm::any_of(values, [](Value value) {
     auto readOp = value.getDefiningOp<TransferReadOp>();
-    return readOp && (readOp.getMask() || readOp.hasOutOfBoundsDim());
+    return readOp && (readOp.getMask() || readOp.hasOutOfBoundsDim() ||
+                      !readOp.getPermutationMap().isMinorIdentity());
   });
 }
 
@@ -113,19 +130,13 @@ static bool isVnniOperandRead(Value operand, int64_t vnni) {
   if (!defOp)
     return false;
 
-  Value srcBuff;
-  OpFoldResult vnniIndex;
-  llvm::TypeSwitch<Operation *>(defOp).Case<TransferReadOp, LoadOp>(
-      [&](auto readOp) {
-        srcBuff = readOp.getBase();
-        vnniIndex = readOp.getIndices().back();
-      });
-
+  Value srcBuff = getReadBase(defOp);
   if (!srcBuff)
     return false;
-  auto srcType = dyn_cast<MemRefType>(srcBuff.getType());
-  return srcType && srcType.getRank() > 0 &&
-         srcType.getShape().back() == vnni && isZeroInteger(vnniIndex);
+  Value vnniIndex = getReadIndices(defOp).back();
+  auto srcType = cast<MemRefType>(srcBuff.getType());
+  return srcType.getShape().back() == vnni && isZeroInteger(vnniIndex) &&
+         srcType.areTrailingDimsContiguous(2);
 }
 
 // Replaces the indices of the two innermost dims of a VNNI operand by the
@@ -139,33 +150,18 @@ static void collapseVnniIndices(OpBuilder &rewriter, Location loc,
 }
 
 // Get the MemRef source and offset index for the operands of
-// vector.contract.
+// vector.contract. If the operand is not the accumulator, it returns the source
+// and indices after collapsing the VNNI dim.
 static FailureOr<std::pair<Value, SmallVector<Value>>>
 getSrcIndxValue(OpBuilder &rewriter, Location loc, Value operand,
                 bool isNotAcc) {
   Operation *defOp = operand.getDefiningOp();
   if (!defOp)
     return failure();
-
-  Value srcBuff;
-  SmallVector<OpFoldResult> indexVals;
-  llvm::TypeSwitch<Operation *>(operand.getDefiningOp())
-      .Case<TransferReadOp, LoadOp>([&](auto readOp) {
-        indexVals = SmallVector<OpFoldResult>(readOp.getIndices().begin(),
-                                              readOp.getIndices().end());
-        srcBuff = readOp.getOperand(0);
-      });
-
-  if (!srcBuff || !isa<MemRefType>(srcBuff.getType()))
+  Value srcBuff = getReadBase(defOp);
+  if (!srcBuff)
     return failure();
-
-  SmallVector<Value> indices;
-  indices.reserve(indexVals.size());
-
-  for (OpFoldResult ofr : indexVals) {
-    indices.push_back(
-        mlir::getValueOrCreateConstantIndexOp(rewriter, loc, ofr));
-  }
+  SmallVector<Value> indices = getReadIndices(defOp);
 
   if (isNotAcc) {
     collapseVnniIndices(rewriter, loc, indices,
@@ -190,12 +186,37 @@ static LogicalResult validateLoopStep(OpBuilder &rewriter, Value step,
   return success();
 }
 
+// Checks that the innermost operand dims are LHS [M, K], RHS [K, N] and ACC
+// [M, N], each followed by the VNNI dim for VNNI inputs.
+static bool hasMatmulLayout(vector::ContractionOp contractOp, bool isVnni) {
+  SmallVector<AffineMap> maps = contractOp.getIndexingMapsArray();
+  unsigned vnni = isVnni ? 1 : 0;
+  if (maps[0].getNumResults() < 2 + vnni ||
+      maps[1].getNumResults() < 2 + vnni || maps[2].getNumResults() < 2)
+    return false;
+  auto dimFromEnd = [](AffineMap map, unsigned pos) {
+    return map.getResults().drop_back(pos).back();
+  };
+  AffineExpr lhsM = dimFromEnd(maps[0], vnni + 1);
+  AffineExpr lhsK = dimFromEnd(maps[0], vnni);
+  AffineExpr rhsK = dimFromEnd(maps[1], vnni + 1);
+  AffineExpr rhsN = dimFromEnd(maps[1], vnni);
+  auto kDim = dyn_cast<AffineDimExpr>(lhsK);
+  return kDim && lhsK == rhsK &&
+         contractOp.getIteratorTypesArray()[kDim.getPosition()] ==
+             vector::IteratorType::reduction &&
+         lhsM == dimFromEnd(maps[2], 1) && rhsN == dimFromEnd(maps[2], 0);
+}
+
 // Function to validate the vector.contract operation.
 static LogicalResult validateContractOps(OpBuilder &rewriter,
                                          vector::ContractionOp contractOp,
                                          unsigned int blockingFactor,
-                                         Value srcBuffLhs, Value srcBuffRhs,
-                                         bool srcValidate) {
+                                         bool isVnni, Value srcBuffLhs,
+                                         Value srcBuffRhs, bool srcValidate) {
+  if (contractOp.getKind() != vector::CombiningKind::ADD ||
+      !hasMatmulLayout(contractOp, isVnni))
+    return failure();
 
   if (srcValidate) {
     // Get the MemRef buffer of LHS operand.
@@ -288,11 +309,7 @@ static Value getLoopNestInit(Value acc, ArrayRef<scf::ForOp> loops) {
 static unsigned getIndexPosition(Value operand, scf::ForOp loop) {
   Value iv = loop.getInductionVar();
 
-  Value srcBuff;
-  llvm::TypeSwitch<Operation *>(operand.getDefiningOp())
-      .Case<TransferReadOp, LoadOp>(
-          [&](auto readOp) { srcBuff = readOp.getOperand(0); });
-
+  Value srcBuff = getReadBase(operand.getDefiningOp());
   auto subview = srcBuff.getDefiningOp<memref::SubViewOp>();
   if (!subview)
     return 0;
@@ -320,6 +337,25 @@ static amx::TileLoadOp createTileLoads(OpBuilder &rewriter, Location loc,
 
   amx::TileType tileType = amx::TileType::get({16, (16 * offset)}, ipType);
   return amx::TileLoadOp::create(rewriter, loc, tileType, mat, indices);
+}
+
+// Checks that the flat RHS reads form a single pair of tiles at the origin of
+// their base, which is where they are packed from.
+static bool hasSinglePackedRhsPair(ArrayRef<vector::ContractionOp> ops) {
+  llvm::SmallSetVector<Operation *, 2> reads;
+  for (vector::ContractionOp op : ops)
+    reads.insert(op.getRhs().getDefiningOp());
+  if (reads.size() != 2)
+    return false;
+
+  auto isReadAtN = [](Operation *read, int64_t n) {
+    SmallVector<Value> indices = getReadIndices(read);
+    return !indices.empty() &&
+           llvm::all_of(ArrayRef(indices).drop_back(), isZeroInteger) &&
+           getConstantIntValue(indices.back()) == n;
+  };
+  return (isReadAtN(reads[0], 0) && isReadAtN(reads[1], 16)) ||
+         (isReadAtN(reads[1], 0) && isReadAtN(reads[0], 16));
 }
 
 static void performShuffle(OpBuilder &rewriter, Location loc, Value matB,
@@ -773,40 +809,17 @@ createLoops(OpBuilder &rewriter, Location loc, Value lowerBound,
           }
         }
         IRMapping rhsMapping;
-
-        Value matB;
-        Operation *rhsOp = vectorOpRhs;
-
-        // Clone for the subview type operations
-        if (rhsOp->getNumOperands() > 0) {
-
-          if (outerLoop) {
-            int64_t outerPos = getIndexPosition(contractOp.getRhs(), outerLoop);
-
-            if (outerPos >= 0) {
-              unsigned operandIdx = static_cast<unsigned>(outerPos + 1);
-
-              if (operandIdx < rhsOp->getNumOperands())
-                rhsMapping.map(rhsOp->getOperand(operandIdx), ivOuterLoop);
-            }
-          }
-
-          int64_t innerPos = getIndexPosition(contractOp.getRhs(), innerLoop);
-
-          if (innerPos >= 0) {
-            unsigned operandIdx = static_cast<unsigned>(innerPos + 1);
-
-            if (operandIdx < rhsOp->getNumOperands())
-              rhsMapping.map(rhsOp->getOperand(operandIdx), ivNewInnerLoop);
-          }
-
-          auto rhsClone = rewriterNewInnerLoop.clone(*rhsOp, rhsMapping);
-          matB = rhsClone->getResult(0);
-
-        } else {
-          // The mat B is of kind 'memref.get_global @__constant'
-          matB = rhsOp->getResult(0);
-        }
+        if (outerLoop)
+          rhsMapping.map(
+              vectorOpRhs->getOperand(
+                  getIndexPosition(contractOp.getRhs(), outerLoop) + 1),
+              ivOuterLoop);
+        rhsMapping.map(
+            vectorOpRhs->getOperand(
+                getIndexPosition(contractOp.getRhs(), innerLoop) + 1),
+            ivNewInnerLoop);
+        Value matB =
+            rewriterNewInnerLoop.clone(*vectorOpRhs, rhsMapping)->getResult(0);
 
         if (!isVnni) {
           if (outerLoop) {
@@ -845,6 +858,56 @@ createLoops(OpBuilder &rewriter, Location loc, Value lowerBound,
       });
 
   return newLoop;
+}
+
+// Returns true if the pipelined lowering, which only re-creates the operand
+// subviews for other iterations, can't reproduce the loop bodies (innermost
+// loop first). This is the case if the bodies contain other ops, e.g.,
+// operand producers filling the operand buffers, or if the operands aren't read
+// at invariant indices from subviews following the reduction loop indices.
+static bool needsClonedLoopBodies(ArrayRef<scf::ForOp> loops,
+                                  ArrayRef<vector::ContractionOp> ops) {
+  scf::ForOp outermost = loops.back();
+  scf::ForOp innermost = loops.front();
+  auto isInvariant = [&](Value v) {
+    return outermost.isDefinedOutsideOfLoop(v);
+  };
+  SmallVector<Value> ivs = llvm::map_to_vector(
+      loops, [](scf::ForOp loop) { return loop.getInductionVar(); });
+
+  llvm::SmallDenseSet<Operation *> expected;
+  for (vector::ContractionOp op : ops) {
+    expected.insert(op);
+    for (Value operand : {op.getLhs(), op.getRhs()}) {
+      Operation *read = operand.getDefiningOp();
+      auto subview = getReadBase(read).getDefiningOp<memref::SubViewOp>();
+      if (!subview || subview->getBlock() != innermost.getBody() ||
+          llvm::any_of(ivs,
+                       [&](Value iv) {
+                         return !llvm::is_contained(subview.getOffsets(), iv);
+                       }) ||
+          llvm::any_of(subview->getOperands(),
+                       [&](Value v) {
+                         return !isInvariant(v) && !llvm::is_contained(ivs, v);
+                       }) ||
+          !llvm::all_of(getReadIndices(read), isInvariant))
+        return true;
+
+      expected.insert(read);
+      expected.insert(subview);
+    }
+  }
+
+  auto nestedLoopIsOnlyOpInBody = [](scf::ForOp nested, scf::ForOp loop) {
+    auto ops = loop.getBody()->without_terminator();
+    return std::distance(ops.begin(), ops.end()) == 1 &&
+           &*ops.begin() == nested.getOperation();
+  };
+
+  return llvm::any_of(innermost.getBody()->without_terminator(),
+                      [&](Operation &op) { return !expected.contains(&op); }) ||
+         !llvm::all_of_zip(loops.drop_back(), loops.drop_front(),
+                           nestedLoopIsOnlyOpInBody);
 }
 
 // Implements tiled dot-product operation for a vector.contract operation or a
@@ -1019,17 +1082,18 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
         return rewriter.notifyMatchFailure(contractOp,
                                            "The ACC src is not a MemRef type.");
 
-      if (hasMaskedOrOutOfBoundsRead(
+      if (hasUnsupportedTransferRead(
               {contractOp.getLhs(), contractOp.getRhs(), contractOp.getAcc()}))
         return rewriter.notifyMatchFailure(
-            contractOp, "The reads should be unmasked and in bounds.");
+            contractOp, "The reads should be unmasked, in bounds and "
+                        "have a minor identity map.");
 
       bool collapse = false;
       if (isVnni)
         collapse = true;
 
       LogicalResult validate = validateContractOps(
-          rewriter, contractOp, dimValue, Value(), Value(), false);
+          rewriter, contractOp, dimValue, isVnni, Value(), Value(), false);
 
       if (failed(validate))
         return rewriter.notifyMatchFailure(
@@ -1072,14 +1136,9 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
       // Create the subview and then load.
       amx::TileLoadOp loadRhs;
       if (!isVnni) {
-        VectorType vecTy;
-        SmallVector<OpFoldResult> indexVals;
-        llvm::TypeSwitch<Operation *>(contractOp.getRhs().getDefiningOp())
-            .Case<TransferReadOp, LoadOp>([&](auto readOp) {
-              indexVals = SmallVector<OpFoldResult>(readOp.getIndices().begin(),
-                                                    readOp.getIndices().end());
-              vecTy = readOp.getType();
-            });
+        VectorType vecTy = contractOp.getRhsType();
+        SmallVector<OpFoldResult> indexVals(indicesRhs.begin(),
+                                            indicesRhs.end());
         auto one = rewriter.getIndexAttr(1);
         SmallVector<OpFoldResult> strides(indexVals.size(), one);
         // A rank-reducing read drops leading unit dims. Append them back for
@@ -1265,21 +1324,6 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
       return rewriter.notifyMatchFailure(contractOp,
                                          "Failed to get the RHS src.");
     auto [srcBuffRhs, indicesRhs] = *srcIndxRhs;
-    Operation *vectorOpLhs;
-    llvm::TypeSwitch<Operation *>(contractOp.getLhs().getDefiningOp())
-        .Case<TransferReadOp, LoadOp>([&](auto readOp) {
-          vectorOpLhs = readOp.getBase().getDefiningOp();
-        });
-
-    Operation *vectorOpRhs;
-    llvm::TypeSwitch<Operation *>(contractOp.getRhs().getDefiningOp())
-        .Case<TransferReadOp, LoadOp>([&](auto readOp) {
-          vectorOpRhs = readOp.getBase().getDefiningOp();
-        });
-
-    if (!vectorOpLhs || !vectorOpRhs)
-      return rewriter.notifyMatchFailure(
-          contractOp, "Failed to find LHS or RHS read source operation");
 
     // Retrive all the contaction operation within the loop.
     SmallVector<vector::ContractionOp> ops;
@@ -1297,7 +1341,7 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
                           "operation does not read whole VNNI groups.");
 
         LogicalResult validate = validateContractOps(
-            rewriter, contract, dimValue, srcBuffLhs, srcBuffRhs, true);
+            rewriter, contract, dimValue, isVnni, srcBuffLhs, srcBuffRhs, true);
 
         if (failed(validate))
           return rewriter.notifyMatchFailure(
@@ -1315,11 +1359,12 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
                           "transfer_read for all contracts");
 
         Value accInit = getLoopNestInit(contract.getAcc(), loopLists);
-        if (hasMaskedOrOutOfBoundsRead(
+        if (hasUnsupportedTransferRead(
                 {contract.getLhs(), contract.getRhs(), accInit}))
           return rewriter.notifyMatchFailure(
-              contractOp, "The reads of an associated contract operation "
-                          "should be unmasked and in bounds.");
+              contractOp,
+              "The reads of an associated contract operation "
+              "should be unmasked, in bounds and have a minor identity map.");
         Operation *accInitOp = accInit.getDefiningOp();
         bool carried = !isa_and_present<TransferReadOp, LoadOp>(accInitOp) &&
                        !isZeroVectorConstant(accInitOp);
@@ -1375,7 +1420,44 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
       return createTileZeros(rewriter, loop.getLoc(), opType, loop, ops.size());
     };
 
+    // If direct tile stores aren't possible but there is an initial value in
+    // memory, it is added up row-wise from the whole buffer, so it must hold
+    // exactly the register block, two tiles wide.
+    // NB: Carried-in accumulators are added to the results instead.
+    bool addAccFromMemory =
+        !inPlaceAccWrites && !isAccZeroVectorConstant && carriedAccs.empty();
+    if (addAccFromMemory) {
+      auto accBase = getReadBase(accReadOp);
+      MemRefType accType;
+      if (accBase)
+        accType = dyn_cast<MemRefType>(accBase.getType());
+      if (!accType || accType.getRank() < 2 || !accType.hasStaticShape() ||
+          accType.getShape().end()[-1] != 32 ||
+          accType.getShape().end()[-2] * 2 !=
+              static_cast<int64_t>(ops.size() * 16))
+        return rewriter.notifyMatchFailure(
+            contractOp, "The accumulator buffer should match the register "
+                        "block.");
+    }
+
+    if (!isVnni && !hasSinglePackedRhsPair(ops))
+      return rewriter.notifyMatchFailure(
+          contractOp, "The flat RHS reads should form a single pair of tiles "
+                      "at the origin of their base.");
+
+    if (needsClonedLoopBodies(loopLists, ops))
+      return rewriter.notifyMatchFailure(
+          contractOp, "The loop bodies should only contain the contractions "
+                      "and their operand reads from loop-indexed subviews.");
+
+    // The guard above ensures the operand bases are subviews.
+    Operation *vectorOpLhs =
+        getReadBase(contractOp.getLhs().getDefiningOp()).getDefiningOp();
+    Operation *vectorOpRhs =
+        getReadBase(contractOp.getRhs().getDefiningOp()).getDefiningOp();
+
     scf::ForOp newLoop;
+
     // Case 2a: Reduction loop depth is 2.
     if (loopLists.size() == 2) {
       outerLoop = loopLists[1];
@@ -1659,9 +1741,6 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
       return success();
     }
 
-    // Carried-in accumulators are added to the results instead.
-    bool addAccFromMemory = !isAccZeroVectorConstant && carriedAccs.empty();
-
     // Direct tile stores weren't possible, so we need a temporary buffer to
     // move tile register contents through memory.
     unsigned int M, N;
@@ -1671,19 +1750,8 @@ struct VectorContractToAMXDotProduct : public AddContractionOpRewritePattern {
     if (addAccFromMemory) {
       // We accumulate onto a register tile in memory, hence we let the
       // temporary buffer match its shape.
-      llvm::TypeSwitch<Operation *>(accReadOp).Case<TransferReadOp, LoadOp>(
-          [&](auto readOp) {
-            srcBuffAcc = readOp.getOperand(0);
-
-            auto indices = readOp.getIndices();
-            indicesAcc.reserve(indices.size());
-
-            llvm::transform(indices, std::back_inserter(indicesAcc),
-                            [&](OpFoldResult ofr) {
-                              return mlir::getValueOrCreateConstantIndexOp(
-                                  rewriter, loc, ofr);
-                            });
-          });
+      srcBuffAcc = getReadBase(accReadOp);
+      indicesAcc = getReadIndices(accReadOp);
       auto outputShapes = cast<MemRefType>(srcBuffAcc.getType()).getShape();
       M = outputShapes[outputShapes.size() - 2];
       N = outputShapes[outputShapes.size() - 1];
