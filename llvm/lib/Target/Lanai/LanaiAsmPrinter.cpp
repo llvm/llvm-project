@@ -53,8 +53,6 @@ public:
   bool PrintAsmOperand(const MachineInstr *MI, unsigned OpNo,
                        const char *ExtraCode, raw_ostream &O) override;
   void emitInstruction(const MachineInstr *MI) override;
-  bool isBlockOnlyReachableByFallthrough(
-      const MachineBasicBlock *MBB) const override;
 
 private:
   void customEmitInstruction(const MachineInstr *MI);
@@ -213,34 +211,6 @@ void LanaiAsmPrinter::emitInstruction(const MachineInstr *MI) {
 
     customEmitInstruction(&*I);
   } while ((++I != E) && I->isInsideBundle());
-}
-
-// isBlockOnlyReachableByFallthough - Return true if the basic block has
-// exactly one predecessor and the control transfer mechanism between
-// the predecessor and this block is a fall-through.
-// FIXME: could the overridden cases be handled in analyzeBranch?
-bool LanaiAsmPrinter::isBlockOnlyReachableByFallthrough(
-    const MachineBasicBlock *MBB) const {
-  // The predecessor has to be immediately before this block.
-  const MachineBasicBlock *Pred = *MBB->pred_begin();
-
-  // If the predecessor is a switch statement, assume a jump table
-  // implementation, so it is not a fall through.
-  if (const BasicBlock *B = Pred->getBasicBlock())
-    if (isa<SwitchInst>(B->getTerminator()))
-      return false;
-
-  // Check default implementation
-  if (!AsmPrinter::isBlockOnlyReachableByFallthrough(MBB))
-    return false;
-
-  // Otherwise, check the last instruction.
-  // Check if the last terminator is an unconditional branch.
-  MachineBasicBlock::const_iterator I = Pred->end();
-  while (I != Pred->begin() && !(--I)->isTerminator()) {
-  }
-
-  return !I->isBarrier();
 }
 
 char LanaiAsmPrinter::ID = 0;
