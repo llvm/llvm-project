@@ -653,7 +653,7 @@ void AMDGPUAsmPrinter::collectCallEdge(const MachineInstr &MI) {
       TII->getNamedOperand(MI, AMDGPU::OpName::callee);
   if (!Callee || !Callee->isGlobal())
     return;
-  DirectCallEdges.insert(
+  CallEdges.insert(
       {getSymbol(&MF->getFunction()), getSymbol(Callee->getGlobal())});
 }
 
@@ -692,6 +692,17 @@ void AMDGPUAsmPrinter::emitAMDGPUInfo(Module &M) {
         const auto *CB = dyn_cast<CallBase>(&I);
         if (!CB || !CB->isIndirectCall())
           continue;
+        // With !callees, the call can only call the listed functions, so it
+        // gets a call edge to each of them instead of its type-ID. Kernels
+        // cannot be called.
+        SmallVector<Function *, 4> Callees;
+        if (CB->getCalleesMetadata(Callees)) {
+          for (const Function *Callee : Callees) {
+            if (!AMDGPU::isKernel(Callee->getCallingConv()))
+              CallEdges.insert({getSymbol(&F), getSymbol(Callee)});
+          }
+          continue;
+        }
         std::string TId =
             computeTypeId(CB->getFunctionType(), M.getDataLayout());
         if (SeenTypeIds.insert(TId).second)
@@ -700,7 +711,7 @@ void AMDGPUAsmPrinter::emitAMDGPUInfo(Module &M) {
     }
   }
 
-  if (FunctionInfos.empty() && DirectCallEdges.empty() && !HasLDSUses &&
+  if (FunctionInfos.empty() && CallEdges.empty() && !HasLDSUses &&
       !HasNamedBarriers && AddrTakenTypeIds.empty() && IndirectCalls.empty())
     return;
 
@@ -712,9 +723,9 @@ void AMDGPUAsmPrinter::emitAMDGPUInfo(Module &M) {
     Data.TypeIds.push_back({Sym, TypeId});
   }
 
-  for (auto &[CallerSym, CalleeSym] : DirectCallEdges)
+  for (auto &[CallerSym, CalleeSym] : CallEdges)
     Data.Calls.push_back({CallerSym, CalleeSym});
-  DirectCallEdges.clear();
+  CallEdges.clear();
 
   if (HasLDSUses) {
     for (const MDNode *N : LDSMD->operands()) {
