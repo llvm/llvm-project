@@ -1,0 +1,84 @@
+# RUN: llc -mtriple=aarch64 -run-pass=machine-outliner -verify-machineinstrs \
+# RUN:   %s -o - | FileCheck %s
+
+# CFI cannot be duplicated as part of a bundle. Keep the bundle in each
+# caller and outline the common tail that follows it.
+
+--- |
+  define void @f() noredzone { ret void }
+  define void @g() noredzone { ret void }
+  define void @head1() noredzone { ret void }
+  define void @head2() noredzone { ret void }
+...
+---
+name: f
+body: |
+  bb.0:
+    liveins: $lr
+    ; CHECK-LABEL: name: f
+    ; CHECK:       BUNDLE {
+    ; CHECK-NEXT:    HINT 0
+    ; CHECK-NEXT:    CFI_INSTRUCTION same_value $w30
+    ; CHECK-NEXT:  }
+    ; CHECK-NEXT:  TCRETURNdi [[FN:@OUTLINED_FUNCTION_[0-9]+]]
+    BUNDLE {
+      HINT 0
+      CFI_INSTRUCTION same_value $w30
+    }
+    $x0 = ORRXri $xzr, 1
+    $x1 = ORRXri $xzr, 2
+    RET $lr
+...
+---
+name: g
+body: |
+  bb.0:
+    liveins: $lr
+    ; CHECK-LABEL: name: g
+    ; CHECK:       BUNDLE {
+    ; CHECK-NEXT:    HINT 0
+    ; CHECK-NEXT:    CFI_INSTRUCTION same_value $w30
+    ; CHECK-NEXT:  }
+    ; CHECK-NEXT:  TCRETURNdi [[FN]]
+    BUNDLE {
+      HINT 0
+      CFI_INSTRUCTION same_value $w30
+    }
+    $x0 = ORRXri $xzr, 1
+    $x1 = ORRXri $xzr, 2
+    RET $lr
+...
+# A CFI instruction can itself start a bundle. Rebuilding just the CFI
+# instruction in the outlined function would drop the HINT.
+---
+name: head1
+body: |
+  bb.0:
+    liveins: $lr
+    ; CHECK-LABEL: name: head1
+    ; CHECK:       CFI_INSTRUCTION same_value $w30 {
+    ; CHECK-NEXT:    HINT 0
+    ; CHECK-NEXT:  }
+    $x0 = ORRXri $xzr, 3
+    CFI_INSTRUCTION same_value $w30 {
+      HINT 0
+    }
+    $x1 = ORRXri $xzr, 4
+    RET $lr
+...
+---
+name: head2
+body: |
+  bb.0:
+    liveins: $lr
+    ; CHECK-LABEL: name: head2
+    ; CHECK:       CFI_INSTRUCTION same_value $w30 {
+    ; CHECK-NEXT:    HINT 0
+    ; CHECK-NEXT:  }
+    $x0 = ORRXri $xzr, 3
+    CFI_INSTRUCTION same_value $w30 {
+      HINT 0
+    }
+    $x1 = ORRXri $xzr, 4
+    RET $lr
+...
