@@ -598,7 +598,7 @@ public:
   std::optional<SVal>
   getConstantValFromConstArrayInitializer(RegionBindingsConstRef B,
                                           const ElementRegion *R);
-  std::optional<SVal> getConstantValFromInitializer(const FieldRegion *R,
+  std::optional<SVal> getConstantValFromInitializer(const TypedValueRegion *R,
                                                     bool IsMainAnalysis);
   std::optional<SVal>
   getSValFromInitListExpr(const InitListExpr *ILE,
@@ -2092,6 +2092,11 @@ SVal RegionStoreManager::getBindingForElement(RegionBindingsConstRef B,
   if (isa<CodeTextRegion>(superR))
     return UnknownVal();
 
+  // Try the initializer for what the array path above cannot handle,
+  // such as array members like `obj.arr[1]`.
+  if (auto V = getConstantValFromInitializer(R, B.isMainAnalysis()))
+    return *V;
+
   // Handle the case where we are indexing into a larger scalar object.
   // For example, this handles:
   //   int x = ...
@@ -2111,9 +2116,14 @@ SVal RegionStoreManager::getBindingForElement(RegionBindingsConstRef B,
   return getBindingForFieldOrElementCommon(B, R, R->getElementType());
 }
 
+/// Resolve a field or element region from the initializer of the variable it
+/// is rooted in, by following the field and element path down from it.
+/// Returns std::nullopt if the path or the initializer cannot be followed or
+/// trusted.
 std::optional<SVal>
-RegionStoreManager::getConstantValFromInitializer(const FieldRegion *R,
+RegionStoreManager::getConstantValFromInitializer(const TypedValueRegion *R,
                                                   bool IsMainAnalysis) {
+  assert((isa<FieldRegion, ElementRegion>(R)));
   SmallVector<const SubRegion *, 4> Path;
   const MemRegion *Cur = R;
   while (Cur && !isa<VarRegion>(Cur)) {
@@ -2134,7 +2144,7 @@ RegionStoreManager::getConstantValFromInitializer(const FieldRegion *R,
   if (isa<ParmVarDecl>(VD))
     return std::nullopt;
 
-  QualType LeafTy = R->getDecl()->getType();
+  QualType LeafTy = R->getValueType();
 
   // FIXME: In C, inside main(), non-const globals are trusted even after
   // an invalidation, because the initializer is consulted before the default
