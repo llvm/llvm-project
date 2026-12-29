@@ -907,7 +907,7 @@ entry:
 declare half @_Z4pownDhi(half, i32)
 
 define half @test_pown_f16(half %x, i32 %y) {
-; GCN-POSTLINK-LABEL: define half @test_pown_f16(
+; GCN-POSTLINK-LABEL: define nofpclass(nan inf) half @test_pown_f16(
 ; GCN-POSTLINK-SAME: half [[X:%.*]], i32 [[Y:%.*]]) local_unnamed_addr #[[ATTR2:[0-9]+]] {
 ; GCN-POSTLINK-NEXT:  [[ENTRY:.*:]]
 ; GCN-POSTLINK-NEXT:    [[__FABS:%.*]] = tail call fast half @llvm.fabs.f16(half [[X]])
@@ -920,10 +920,10 @@ define half @test_pown_f16(half %x, i32 %y) {
 ; GCN-POSTLINK-NEXT:    [[TMP0:%.*]] = bitcast half [[X]] to i16
 ; GCN-POSTLINK-NEXT:    [[__POW_SIGN:%.*]] = and i16 [[__YEVEN]], [[TMP0]]
 ; GCN-POSTLINK-NEXT:    [[TMP1:%.*]] = bitcast i16 [[__POW_SIGN]] to half
-; GCN-POSTLINK-NEXT:    [[__POW_SIGN1:%.*]] = tail call fast half @llvm.copysign.f16(half [[__EXP2]], half [[TMP1]])
+; GCN-POSTLINK-NEXT:    [[__POW_SIGN1:%.*]] = tail call fast nofpclass(nan inf) half @llvm.copysign.f16(half [[__EXP2]], half [[TMP1]])
 ; GCN-POSTLINK-NEXT:    ret half [[__POW_SIGN1]]
 ;
-; GCN-PRELINK-LABEL: define half @test_pown_f16(
+; GCN-PRELINK-LABEL: define nofpclass(nan inf) half @test_pown_f16(
 ; GCN-PRELINK-SAME: half [[X:%.*]], i32 [[Y:%.*]]) local_unnamed_addr #[[ATTR2:[0-9]+]] {
 ; GCN-PRELINK-NEXT:  [[ENTRY:.*:]]
 ; GCN-PRELINK-NEXT:    [[__FABS:%.*]] = tail call fast half @llvm.fabs.f16(half [[X]])
@@ -936,10 +936,10 @@ define half @test_pown_f16(half %x, i32 %y) {
 ; GCN-PRELINK-NEXT:    [[TMP0:%.*]] = bitcast half [[X]] to i16
 ; GCN-PRELINK-NEXT:    [[__POW_SIGN:%.*]] = and i16 [[__YEVEN]], [[TMP0]]
 ; GCN-PRELINK-NEXT:    [[TMP1:%.*]] = bitcast i16 [[__POW_SIGN]] to half
-; GCN-PRELINK-NEXT:    [[__POW_SIGN1:%.*]] = tail call fast half @llvm.copysign.f16(half [[__EXP2]], half [[TMP1]])
+; GCN-PRELINK-NEXT:    [[__POW_SIGN1:%.*]] = tail call fast nofpclass(nan inf) half @llvm.copysign.f16(half [[__EXP2]], half [[TMP1]])
 ; GCN-PRELINK-NEXT:    ret half [[__POW_SIGN1]]
 ;
-; GCN-NATIVE-LABEL: define half @test_pown_f16(
+; GCN-NATIVE-LABEL: define nofpclass(nan inf) half @test_pown_f16(
 ; GCN-NATIVE-SAME: half [[X:%.*]], i32 [[Y:%.*]]) local_unnamed_addr #[[ATTR3:[0-9]+]] {
 ; GCN-NATIVE-NEXT:  [[ENTRY:.*:]]
 ; GCN-NATIVE-NEXT:    [[__FABS:%.*]] = tail call fast half @llvm.fabs.f16(half [[X]])
@@ -952,7 +952,7 @@ define half @test_pown_f16(half %x, i32 %y) {
 ; GCN-NATIVE-NEXT:    [[TMP0:%.*]] = bitcast half [[X]] to i16
 ; GCN-NATIVE-NEXT:    [[__POW_SIGN:%.*]] = and i16 [[__YEVEN]], [[TMP0]]
 ; GCN-NATIVE-NEXT:    [[TMP1:%.*]] = bitcast i16 [[__POW_SIGN]] to half
-; GCN-NATIVE-NEXT:    [[__POW_SIGN1:%.*]] = tail call fast half @llvm.copysign.f16(half [[__EXP2]], half [[TMP1]])
+; GCN-NATIVE-NEXT:    [[__POW_SIGN1:%.*]] = tail call fast nofpclass(nan inf) half @llvm.copysign.f16(half [[__EXP2]], half [[TMP1]])
 ; GCN-NATIVE-NEXT:    ret half [[__POW_SIGN1]]
 ;
 entry:
@@ -1127,31 +1127,31 @@ declare half @_Z3powDhDh(half, half)
 declare <2 x half> @_Z3powDv2_DhS_(<2 x half>, <2 x half>)
 
 define half @test_pow_fast_f16__y_13(half %x) {
-; GCN-POSTLINK-LABEL: define half @test_pow_fast_f16__y_13(
+; GCN-POSTLINK-LABEL: define nofpclass(nan inf) half @test_pow_fast_f16__y_13(
 ; GCN-POSTLINK-SAME: half [[X:%.*]]) local_unnamed_addr #[[ATTR2]] {
 ; GCN-POSTLINK-NEXT:    [[__FABS:%.*]] = tail call fast half @llvm.fabs.f16(half [[X]])
 ; GCN-POSTLINK-NEXT:    [[__LOG2:%.*]] = tail call fast half @llvm.log2.f16(half [[__FABS]])
 ; GCN-POSTLINK-NEXT:    [[__YLOGX:%.*]] = fmul fast half [[__LOG2]], 1.300000e+01
 ; GCN-POSTLINK-NEXT:    [[__EXP2:%.*]] = tail call fast nofpclass(nan ninf nzero nsub nnorm) half @llvm.exp2.f16(half [[__YLOGX]])
-; GCN-POSTLINK-NEXT:    [[__POW_SIGN1:%.*]] = tail call fast half @llvm.copysign.f16(half [[__EXP2]], half [[X]])
+; GCN-POSTLINK-NEXT:    [[__POW_SIGN1:%.*]] = tail call fast nofpclass(nan inf) half @llvm.copysign.f16(half [[__EXP2]], half [[X]])
 ; GCN-POSTLINK-NEXT:    ret half [[__POW_SIGN1]]
 ;
-; GCN-PRELINK-LABEL: define half @test_pow_fast_f16__y_13(
+; GCN-PRELINK-LABEL: define nofpclass(nan inf) half @test_pow_fast_f16__y_13(
 ; GCN-PRELINK-SAME: half [[X:%.*]]) local_unnamed_addr #[[ATTR2]] {
 ; GCN-PRELINK-NEXT:    [[__FABS:%.*]] = tail call fast half @llvm.fabs.f16(half [[X]])
 ; GCN-PRELINK-NEXT:    [[__LOG2:%.*]] = tail call fast half @llvm.log2.f16(half [[__FABS]])
 ; GCN-PRELINK-NEXT:    [[__YLOGX:%.*]] = fmul fast half [[__LOG2]], 1.300000e+01
 ; GCN-PRELINK-NEXT:    [[__EXP2:%.*]] = tail call fast nofpclass(nan ninf nzero nsub nnorm) half @llvm.exp2.f16(half [[__YLOGX]])
-; GCN-PRELINK-NEXT:    [[__POW_SIGN1:%.*]] = tail call fast half @llvm.copysign.f16(half [[__EXP2]], half [[X]])
+; GCN-PRELINK-NEXT:    [[__POW_SIGN1:%.*]] = tail call fast nofpclass(nan inf) half @llvm.copysign.f16(half [[__EXP2]], half [[X]])
 ; GCN-PRELINK-NEXT:    ret half [[__POW_SIGN1]]
 ;
-; GCN-NATIVE-LABEL: define half @test_pow_fast_f16__y_13(
+; GCN-NATIVE-LABEL: define nofpclass(nan inf) half @test_pow_fast_f16__y_13(
 ; GCN-NATIVE-SAME: half [[X:%.*]]) local_unnamed_addr #[[ATTR3]] {
 ; GCN-NATIVE-NEXT:    [[__FABS:%.*]] = tail call fast half @llvm.fabs.f16(half [[X]])
 ; GCN-NATIVE-NEXT:    [[__LOG2:%.*]] = tail call fast half @llvm.log2.f16(half [[__FABS]])
 ; GCN-NATIVE-NEXT:    [[__YLOGX:%.*]] = fmul fast half [[__LOG2]], 1.300000e+01
 ; GCN-NATIVE-NEXT:    [[__EXP2:%.*]] = tail call fast nofpclass(nan ninf nzero nsub nnorm) half @llvm.exp2.f16(half [[__YLOGX]])
-; GCN-NATIVE-NEXT:    [[__POW_SIGN1:%.*]] = tail call fast half @llvm.copysign.f16(half [[__EXP2]], half [[X]])
+; GCN-NATIVE-NEXT:    [[__POW_SIGN1:%.*]] = tail call fast nofpclass(nan inf) half @llvm.copysign.f16(half [[__EXP2]], half [[X]])
 ; GCN-NATIVE-NEXT:    ret half [[__POW_SIGN1]]
 ;
   %powr = tail call fast half @_Z3powDhDh(half %x, half 13.0)
@@ -1159,31 +1159,31 @@ define half @test_pow_fast_f16__y_13(half %x) {
 }
 
 define <2 x half> @test_pow_fast_v2f16__y_13(<2 x half> %x) {
-; GCN-POSTLINK-LABEL: define <2 x half> @test_pow_fast_v2f16__y_13(
+; GCN-POSTLINK-LABEL: define nofpclass(nan inf) <2 x half> @test_pow_fast_v2f16__y_13(
 ; GCN-POSTLINK-SAME: <2 x half> [[X:%.*]]) local_unnamed_addr #[[ATTR2]] {
 ; GCN-POSTLINK-NEXT:    [[__FABS:%.*]] = tail call fast <2 x half> @llvm.fabs.v2f16(<2 x half> [[X]])
 ; GCN-POSTLINK-NEXT:    [[__LOG2:%.*]] = tail call fast <2 x half> @llvm.log2.v2f16(<2 x half> [[__FABS]])
 ; GCN-POSTLINK-NEXT:    [[__YLOGX:%.*]] = fmul fast <2 x half> [[__LOG2]], splat (half 1.300000e+01)
 ; GCN-POSTLINK-NEXT:    [[__EXP2:%.*]] = tail call fast nofpclass(nan ninf nzero nsub nnorm) <2 x half> @llvm.exp2.v2f16(<2 x half> [[__YLOGX]])
-; GCN-POSTLINK-NEXT:    [[__POW_SIGN1:%.*]] = tail call fast <2 x half> @llvm.copysign.v2f16(<2 x half> [[__EXP2]], <2 x half> [[X]])
+; GCN-POSTLINK-NEXT:    [[__POW_SIGN1:%.*]] = tail call fast nofpclass(nan inf) <2 x half> @llvm.copysign.v2f16(<2 x half> [[__EXP2]], <2 x half> [[X]])
 ; GCN-POSTLINK-NEXT:    ret <2 x half> [[__POW_SIGN1]]
 ;
-; GCN-PRELINK-LABEL: define <2 x half> @test_pow_fast_v2f16__y_13(
+; GCN-PRELINK-LABEL: define nofpclass(nan inf) <2 x half> @test_pow_fast_v2f16__y_13(
 ; GCN-PRELINK-SAME: <2 x half> [[X:%.*]]) local_unnamed_addr #[[ATTR2]] {
 ; GCN-PRELINK-NEXT:    [[__FABS:%.*]] = tail call fast <2 x half> @llvm.fabs.v2f16(<2 x half> [[X]])
 ; GCN-PRELINK-NEXT:    [[__LOG2:%.*]] = tail call fast <2 x half> @llvm.log2.v2f16(<2 x half> [[__FABS]])
 ; GCN-PRELINK-NEXT:    [[__YLOGX:%.*]] = fmul fast <2 x half> [[__LOG2]], splat (half 1.300000e+01)
 ; GCN-PRELINK-NEXT:    [[__EXP2:%.*]] = tail call fast nofpclass(nan ninf nzero nsub nnorm) <2 x half> @llvm.exp2.v2f16(<2 x half> [[__YLOGX]])
-; GCN-PRELINK-NEXT:    [[__POW_SIGN1:%.*]] = tail call fast <2 x half> @llvm.copysign.v2f16(<2 x half> [[__EXP2]], <2 x half> [[X]])
+; GCN-PRELINK-NEXT:    [[__POW_SIGN1:%.*]] = tail call fast nofpclass(nan inf) <2 x half> @llvm.copysign.v2f16(<2 x half> [[__EXP2]], <2 x half> [[X]])
 ; GCN-PRELINK-NEXT:    ret <2 x half> [[__POW_SIGN1]]
 ;
-; GCN-NATIVE-LABEL: define <2 x half> @test_pow_fast_v2f16__y_13(
+; GCN-NATIVE-LABEL: define nofpclass(nan inf) <2 x half> @test_pow_fast_v2f16__y_13(
 ; GCN-NATIVE-SAME: <2 x half> [[X:%.*]]) local_unnamed_addr #[[ATTR3]] {
 ; GCN-NATIVE-NEXT:    [[__FABS:%.*]] = tail call fast <2 x half> @llvm.fabs.v2f16(<2 x half> [[X]])
 ; GCN-NATIVE-NEXT:    [[__LOG2:%.*]] = tail call fast <2 x half> @llvm.log2.v2f16(<2 x half> [[__FABS]])
 ; GCN-NATIVE-NEXT:    [[__YLOGX:%.*]] = fmul fast <2 x half> [[__LOG2]], splat (half 1.300000e+01)
 ; GCN-NATIVE-NEXT:    [[__EXP2:%.*]] = tail call fast nofpclass(nan ninf nzero nsub nnorm) <2 x half> @llvm.exp2.v2f16(<2 x half> [[__YLOGX]])
-; GCN-NATIVE-NEXT:    [[__POW_SIGN1:%.*]] = tail call fast <2 x half> @llvm.copysign.v2f16(<2 x half> [[__EXP2]], <2 x half> [[X]])
+; GCN-NATIVE-NEXT:    [[__POW_SIGN1:%.*]] = tail call fast nofpclass(nan inf) <2 x half> @llvm.copysign.v2f16(<2 x half> [[__EXP2]], <2 x half> [[X]])
 ; GCN-NATIVE-NEXT:    ret <2 x half> [[__POW_SIGN1]]
 ;
   %powr = tail call fast <2 x half> @_Z3powDv2_DhS_(<2 x half> %x, <2 x half> <half 13.0, half 13.0>)

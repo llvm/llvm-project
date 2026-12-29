@@ -991,28 +991,28 @@ extern "C" __device__ double test_cbrt(double x) {
   return cbrt(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test_ceilf(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(sub) float @test_ceilf(
 // DEFAULT-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.ceil.f32(float [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) float @llvm.ceil.f32(float [[X]])
 // DEFAULT-NEXT:    ret float [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) float @test_ceilf(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf sub) float @test_ceilf(
 // FINITEONLY-SAME: float noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) float @llvm.ceil.f32(float nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf sub) float @llvm.ceil.f32(float nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret float [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef float @test_ceilf(
+// APPROX-LABEL: define dso_local noundef nofpclass(sub) float @test_ceilf(
 // APPROX-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.ceil.f32(float [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) float @llvm.ceil.f32(float [[X]])
 // APPROX-NEXT:    ret float [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef float @test_ceilf(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(sub) float @test_ceilf(
 // NCRDIV-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.ceil.f32(float [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) float @llvm.ceil.f32(float [[X]])
 // NCRDIV-NEXT:    ret float [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef float @test_ceilf(
@@ -1025,28 +1025,28 @@ extern "C" __device__ float test_ceilf(float x) {
   return ceilf(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef double @test_ceil(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(sub) double @test_ceil(
 // DEFAULT-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.ceil.f64(double [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) double @llvm.ceil.f64(double [[X]])
 // DEFAULT-NEXT:    ret double [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) double @test_ceil(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf sub) double @test_ceil(
 // FINITEONLY-SAME: double noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) double @llvm.ceil.f64(double nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf sub) double @llvm.ceil.f64(double nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret double [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef double @test_ceil(
+// APPROX-LABEL: define dso_local noundef nofpclass(sub) double @test_ceil(
 // APPROX-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.ceil.f64(double [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) double @llvm.ceil.f64(double [[X]])
 // APPROX-NEXT:    ret double [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef double @test_ceil(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(sub) double @test_ceil(
 // NCRDIV-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.ceil.f64(double [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) double @llvm.ceil.f64(double [[X]])
 // NCRDIV-NEXT:    ret double [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef double @test_ceil(
@@ -1603,28 +1603,28 @@ extern "C" __device__ double test_erfinv(double x) {
   return erfinv(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test_exp10f(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) float @test_exp10f(
 // DEFAULT-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.exp10.f32(float [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) float @llvm.exp10.f32(float [[X]])
 // DEFAULT-NEXT:    ret float [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) float @test_exp10f(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf nzero nsub nnorm) float @test_exp10f(
 // FINITEONLY-SAME: float noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) float @llvm.exp10.f32(float nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf nzero nsub nnorm) float @llvm.exp10.f32(float nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret float [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef float @test_exp10f(
+// APPROX-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) float @test_exp10f(
 // APPROX-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.exp10.f32(float [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) float @llvm.exp10.f32(float [[X]])
 // APPROX-NEXT:    ret float [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef float @test_exp10f(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) float @test_exp10f(
 // NCRDIV-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.exp10.f32(float [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) float @llvm.exp10.f32(float [[X]])
 // NCRDIV-NEXT:    ret float [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef float @test_exp10f(
@@ -1637,28 +1637,28 @@ extern "C" __device__ float test_exp10f(float x) {
   return exp10f(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef double @test_exp10(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) double @test_exp10(
 // DEFAULT-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.exp10.f64(double [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) double @llvm.exp10.f64(double [[X]])
 // DEFAULT-NEXT:    ret double [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) double @test_exp10(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf nzero nsub nnorm) double @test_exp10(
 // FINITEONLY-SAME: double noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) double @llvm.exp10.f64(double nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf nzero nsub nnorm) double @llvm.exp10.f64(double nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret double [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef double @test_exp10(
+// APPROX-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) double @test_exp10(
 // APPROX-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.exp10.f64(double [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) double @llvm.exp10.f64(double [[X]])
 // APPROX-NEXT:    ret double [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef double @test_exp10(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) double @test_exp10(
 // NCRDIV-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.exp10.f64(double [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) double @llvm.exp10.f64(double [[X]])
 // NCRDIV-NEXT:    ret double [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef double @test_exp10(
@@ -1671,28 +1671,28 @@ extern "C" __device__ double test_exp10(double x) {
   return exp10(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test_exp2f(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) float @test_exp2f(
 // DEFAULT-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.exp2.f32(float [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) float @llvm.exp2.f32(float [[X]])
 // DEFAULT-NEXT:    ret float [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) float @test_exp2f(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf nzero nsub nnorm) float @test_exp2f(
 // FINITEONLY-SAME: float noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) float @llvm.exp2.f32(float nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf nzero nsub nnorm) float @llvm.exp2.f32(float nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret float [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef float @test_exp2f(
+// APPROX-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) float @test_exp2f(
 // APPROX-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.exp2.f32(float [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) float @llvm.exp2.f32(float [[X]])
 // APPROX-NEXT:    ret float [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef float @test_exp2f(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) float @test_exp2f(
 // NCRDIV-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.exp2.f32(float [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) float @llvm.exp2.f32(float [[X]])
 // NCRDIV-NEXT:    ret float [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef float @test_exp2f(
@@ -1705,28 +1705,28 @@ extern "C" __device__ float test_exp2f(float x) {
   return exp2f(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef double @test_exp2(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) double @test_exp2(
 // DEFAULT-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.exp2.f64(double [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) double @llvm.exp2.f64(double [[X]])
 // DEFAULT-NEXT:    ret double [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) double @test_exp2(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf nzero nsub nnorm) double @test_exp2(
 // FINITEONLY-SAME: double noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) double @llvm.exp2.f64(double nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf nzero nsub nnorm) double @llvm.exp2.f64(double nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret double [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef double @test_exp2(
+// APPROX-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) double @test_exp2(
 // APPROX-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.exp2.f64(double [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) double @llvm.exp2.f64(double [[X]])
 // APPROX-NEXT:    ret double [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef double @test_exp2(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) double @test_exp2(
 // NCRDIV-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.exp2.f64(double [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) double @llvm.exp2.f64(double [[X]])
 // NCRDIV-NEXT:    ret double [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef double @test_exp2(
@@ -1739,28 +1739,28 @@ extern "C" __device__ double test_exp2(double x) {
   return exp2(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test_expf(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) float @test_expf(
 // DEFAULT-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.exp.f32(float [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) float @llvm.exp.f32(float [[X]])
 // DEFAULT-NEXT:    ret float [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) float @test_expf(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf nzero nsub nnorm) float @test_expf(
 // FINITEONLY-SAME: float noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) float @llvm.exp.f32(float nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf nzero nsub nnorm) float @llvm.exp.f32(float nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret float [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef float @test_expf(
+// APPROX-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) float @test_expf(
 // APPROX-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.exp.f32(float [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) float @llvm.exp.f32(float [[X]])
 // APPROX-NEXT:    ret float [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef float @test_expf(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) float @test_expf(
 // NCRDIV-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.exp.f32(float [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) float @llvm.exp.f32(float [[X]])
 // NCRDIV-NEXT:    ret float [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef float @test_expf(
@@ -1773,28 +1773,28 @@ extern "C" __device__ float test_expf(float x) {
   return expf(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef double @test_exp(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) double @test_exp(
 // DEFAULT-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.exp.f64(double [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) double @llvm.exp.f64(double [[X]])
 // DEFAULT-NEXT:    ret double [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) double @test_exp(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf nzero nsub nnorm) double @test_exp(
 // FINITEONLY-SAME: double noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) double @llvm.exp.f64(double nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf nzero nsub nnorm) double @llvm.exp.f64(double nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret double [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef double @test_exp(
+// APPROX-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) double @test_exp(
 // APPROX-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.exp.f64(double [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) double @llvm.exp.f64(double [[X]])
 // APPROX-NEXT:    ret double [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef double @test_exp(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) double @test_exp(
 // NCRDIV-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.exp.f64(double [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) double @llvm.exp.f64(double [[X]])
 // NCRDIV-NEXT:    ret double [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef double @test_exp(
@@ -1875,28 +1875,28 @@ extern "C" __device__ double test_expm1(double x) {
   return expm1(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test_fabsf(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) float @test_fabsf(
 // DEFAULT-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.fabs.f32(float [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) float @llvm.fabs.f32(float [[X]])
 // DEFAULT-NEXT:    ret float [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) float @test_fabsf(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf nzero nsub nnorm) float @test_fabsf(
 // FINITEONLY-SAME: float noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) float @llvm.fabs.f32(float nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf nzero nsub nnorm) float @llvm.fabs.f32(float nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret float [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef float @test_fabsf(
+// APPROX-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) float @test_fabsf(
 // APPROX-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.fabs.f32(float [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) float @llvm.fabs.f32(float [[X]])
 // APPROX-NEXT:    ret float [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef float @test_fabsf(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) float @test_fabsf(
 // NCRDIV-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.fabs.f32(float [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) float @llvm.fabs.f32(float [[X]])
 // NCRDIV-NEXT:    ret float [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef float @test_fabsf(
@@ -1909,28 +1909,28 @@ extern "C" __device__ float test_fabsf(float x) {
   return fabsf(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef double @test_fabs(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) double @test_fabs(
 // DEFAULT-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.fabs.f64(double [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) double @llvm.fabs.f64(double [[X]])
 // DEFAULT-NEXT:    ret double [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) double @test_fabs(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf nzero nsub nnorm) double @test_fabs(
 // FINITEONLY-SAME: double noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) double @llvm.fabs.f64(double nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf nzero nsub nnorm) double @llvm.fabs.f64(double nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret double [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef double @test_fabs(
+// APPROX-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) double @test_fabs(
 // APPROX-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.fabs.f64(double [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) double @llvm.fabs.f64(double [[X]])
 // APPROX-NEXT:    ret double [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef double @test_fabs(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(ninf nzero nsub nnorm) double @test_fabs(
 // NCRDIV-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.fabs.f64(double [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero nsub nnorm) double @llvm.fabs.f64(double [[X]])
 // NCRDIV-NEXT:    ret double [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef double @test_fabs(
@@ -2045,28 +2045,28 @@ extern "C" __device__ float test_fdividef(float x, float y) {
   return fdividef(x, y);
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test_floorf(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(sub) float @test_floorf(
 // DEFAULT-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.floor.f32(float [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) float @llvm.floor.f32(float [[X]])
 // DEFAULT-NEXT:    ret float [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) float @test_floorf(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf sub) float @test_floorf(
 // FINITEONLY-SAME: float noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) float @llvm.floor.f32(float nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf sub) float @llvm.floor.f32(float nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret float [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef float @test_floorf(
+// APPROX-LABEL: define dso_local noundef nofpclass(sub) float @test_floorf(
 // APPROX-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.floor.f32(float [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) float @llvm.floor.f32(float [[X]])
 // APPROX-NEXT:    ret float [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef float @test_floorf(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(sub) float @test_floorf(
 // NCRDIV-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.floor.f32(float [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) float @llvm.floor.f32(float [[X]])
 // NCRDIV-NEXT:    ret float [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef float @test_floorf(
@@ -2079,28 +2079,28 @@ extern "C" __device__ float test_floorf(float x) {
   return floorf(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef double @test_floor(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(sub) double @test_floor(
 // DEFAULT-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.floor.f64(double [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) double @llvm.floor.f64(double [[X]])
 // DEFAULT-NEXT:    ret double [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) double @test_floor(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf sub) double @test_floor(
 // FINITEONLY-SAME: double noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) double @llvm.floor.f64(double nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf sub) double @llvm.floor.f64(double nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret double [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef double @test_floor(
+// APPROX-LABEL: define dso_local noundef nofpclass(sub) double @test_floor(
 // APPROX-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.floor.f64(double [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) double @llvm.floor.f64(double [[X]])
 // APPROX-NEXT:    ret double [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef double @test_floor(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(sub) double @test_floor(
 // NCRDIV-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.floor.f64(double [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) double @llvm.floor.f64(double [[X]])
 // NCRDIV-NEXT:    ret double [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef double @test_floor(
@@ -2419,7 +2419,7 @@ extern "C" __device__ double test_fmod(double x, double y) {
   return fmod(x, y);
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test_frexpf(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(sub) float @test_frexpf(
 // DEFAULT-SAME: float noundef [[X:%.*]], ptr nofree noundef writeonly captures(none) initializes((0, 4)) [[Y:%.*]]) local_unnamed_addr #[[ATTR5:[0-9]+]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
 // DEFAULT-NEXT:    [[TMP0:%.*]] = tail call { float, i32 } @llvm.frexp.f32.i32(float [[X]])
@@ -2428,7 +2428,7 @@ extern "C" __device__ double test_fmod(double x, double y) {
 // DEFAULT-NEXT:    [[TMP2:%.*]] = extractvalue { float, i32 } [[TMP0]], 0
 // DEFAULT-NEXT:    ret float [[TMP2]]
 //
-// FINITEONLY-LABEL: define dso_local nofpclass(nan inf) float @test_frexpf(
+// FINITEONLY-LABEL: define dso_local nofpclass(nan inf sub) float @test_frexpf(
 // FINITEONLY-SAME: float noundef nofpclass(nan inf) [[X:%.*]], ptr nofree noundef writeonly captures(none) initializes((0, 4)) [[Y:%.*]]) local_unnamed_addr #[[ATTR5:[0-9]+]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
 // FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call { float, i32 } @llvm.frexp.f32.i32(float nofpclass(nan inf) [[X]])
@@ -2437,7 +2437,7 @@ extern "C" __device__ double test_fmod(double x, double y) {
 // FINITEONLY-NEXT:    [[TMP2:%.*]] = extractvalue { float, i32 } [[TMP0]], 0
 // FINITEONLY-NEXT:    ret float [[TMP2]]
 //
-// APPROX-LABEL: define dso_local noundef float @test_frexpf(
+// APPROX-LABEL: define dso_local noundef nofpclass(sub) float @test_frexpf(
 // APPROX-SAME: float noundef [[X:%.*]], ptr nofree noundef writeonly captures(none) initializes((0, 4)) [[Y:%.*]]) local_unnamed_addr #[[ATTR5:[0-9]+]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
 // APPROX-NEXT:    [[TMP0:%.*]] = tail call { float, i32 } @llvm.frexp.f32.i32(float [[X]])
@@ -2446,7 +2446,7 @@ extern "C" __device__ double test_fmod(double x, double y) {
 // APPROX-NEXT:    [[TMP2:%.*]] = extractvalue { float, i32 } [[TMP0]], 0
 // APPROX-NEXT:    ret float [[TMP2]]
 //
-// NCRDIV-LABEL: define dso_local noundef float @test_frexpf(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(sub) float @test_frexpf(
 // NCRDIV-SAME: float noundef [[X:%.*]], ptr nofree noundef writeonly captures(none) initializes((0, 4)) [[Y:%.*]]) local_unnamed_addr #[[ATTR5:[0-9]+]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
 // NCRDIV-NEXT:    [[TMP0:%.*]] = tail call { float, i32 } @llvm.frexp.f32.i32(float [[X]])
@@ -2468,7 +2468,7 @@ extern "C" __device__ float test_frexpf(float x, int* y) {
   return frexpf(x, y);
 }
 
-// DEFAULT-LABEL: define dso_local noundef double @test_frexp(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(sub) double @test_frexp(
 // DEFAULT-SAME: double noundef [[X:%.*]], ptr nofree noundef writeonly captures(none) initializes((0, 4)) [[Y:%.*]]) local_unnamed_addr #[[ATTR5]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
 // DEFAULT-NEXT:    [[TMP0:%.*]] = tail call { double, i32 } @llvm.frexp.f64.i32(double [[X]])
@@ -2477,7 +2477,7 @@ extern "C" __device__ float test_frexpf(float x, int* y) {
 // DEFAULT-NEXT:    [[TMP2:%.*]] = extractvalue { double, i32 } [[TMP0]], 0
 // DEFAULT-NEXT:    ret double [[TMP2]]
 //
-// FINITEONLY-LABEL: define dso_local nofpclass(nan inf) double @test_frexp(
+// FINITEONLY-LABEL: define dso_local nofpclass(nan inf sub) double @test_frexp(
 // FINITEONLY-SAME: double noundef nofpclass(nan inf) [[X:%.*]], ptr nofree noundef writeonly captures(none) initializes((0, 4)) [[Y:%.*]]) local_unnamed_addr #[[ATTR5]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
 // FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call { double, i32 } @llvm.frexp.f64.i32(double nofpclass(nan inf) [[X]])
@@ -2486,7 +2486,7 @@ extern "C" __device__ float test_frexpf(float x, int* y) {
 // FINITEONLY-NEXT:    [[TMP2:%.*]] = extractvalue { double, i32 } [[TMP0]], 0
 // FINITEONLY-NEXT:    ret double [[TMP2]]
 //
-// APPROX-LABEL: define dso_local noundef double @test_frexp(
+// APPROX-LABEL: define dso_local noundef nofpclass(sub) double @test_frexp(
 // APPROX-SAME: double noundef [[X:%.*]], ptr nofree noundef writeonly captures(none) initializes((0, 4)) [[Y:%.*]]) local_unnamed_addr #[[ATTR5]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
 // APPROX-NEXT:    [[TMP0:%.*]] = tail call { double, i32 } @llvm.frexp.f64.i32(double [[X]])
@@ -2495,7 +2495,7 @@ extern "C" __device__ float test_frexpf(float x, int* y) {
 // APPROX-NEXT:    [[TMP2:%.*]] = extractvalue { double, i32 } [[TMP0]], 0
 // APPROX-NEXT:    ret double [[TMP2]]
 //
-// NCRDIV-LABEL: define dso_local noundef double @test_frexp(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(sub) double @test_frexp(
 // NCRDIV-SAME: double noundef [[X:%.*]], ptr nofree noundef writeonly captures(none) initializes((0, 4)) [[Y:%.*]]) local_unnamed_addr #[[ATTR5]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
 // NCRDIV-NEXT:    [[TMP0:%.*]] = tail call { double, i32 } @llvm.frexp.f64.i32(double [[X]])
@@ -3667,28 +3667,28 @@ extern "C" __device__ long long int test_llround(double x) {
   return llround(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test_log10f(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(nzero sub) float @test_log10f(
 // DEFAULT-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.log10.f32(float [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(nzero sub) float @llvm.log10.f32(float [[X]])
 // DEFAULT-NEXT:    ret float [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) float @test_log10f(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf nzero sub) float @test_log10f(
 // FINITEONLY-SAME: float noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) float @llvm.log10.f32(float nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf nzero sub) float @llvm.log10.f32(float nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret float [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef float @test_log10f(
+// APPROX-LABEL: define dso_local noundef nofpclass(nzero sub) float @test_log10f(
 // APPROX-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.log10.f32(float [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(nzero sub) float @llvm.log10.f32(float [[X]])
 // APPROX-NEXT:    ret float [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef float @test_log10f(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(nzero sub) float @test_log10f(
 // NCRDIV-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.log10.f32(float [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(nzero sub) float @llvm.log10.f32(float [[X]])
 // NCRDIV-NEXT:    ret float [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef float @test_log10f(
@@ -3803,28 +3803,28 @@ extern "C" __device__ double test_log1p(double x) {
   return log1p(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test_log2f(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(nzero sub) float @test_log2f(
 // DEFAULT-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.log2.f32(float [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(nzero sub) float @llvm.log2.f32(float [[X]])
 // DEFAULT-NEXT:    ret float [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) float @test_log2f(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf nzero sub) float @test_log2f(
 // FINITEONLY-SAME: float noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) float @llvm.log2.f32(float nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf nzero sub) float @llvm.log2.f32(float nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret float [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef float @test_log2f(
+// APPROX-LABEL: define dso_local noundef nofpclass(nzero sub) float @test_log2f(
 // APPROX-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.amdgcn.log.f32(float [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(nzero sub) float @llvm.amdgcn.log.f32(float [[X]])
 // APPROX-NEXT:    ret float [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef float @test_log2f(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(nzero sub) float @test_log2f(
 // NCRDIV-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.log2.f32(float [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(nzero sub) float @llvm.log2.f32(float [[X]])
 // NCRDIV-NEXT:    ret float [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef float @test_log2f(
@@ -3871,21 +3871,21 @@ extern "C" __device__ double test_log2(double x) {
   return log2(x);
 }
 
-// DEFAULT-LABEL: define dso_local float @test_logbf(
+// DEFAULT-LABEL: define dso_local nofpclass(nzero sub) float @test_logbf(
 // DEFAULT-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
 // DEFAULT-NEXT:    [[TMP0:%.*]] = tail call { float, i32 } @llvm.frexp.f32.i32(float [[X]])
 // DEFAULT-NEXT:    [[TMP1:%.*]] = extractvalue { float, i32 } [[TMP0]], 1
 // DEFAULT-NEXT:    [[TMP2:%.*]] = add nsw i32 [[TMP1]], -1
 // DEFAULT-NEXT:    [[TMP3:%.*]] = sitofp contract i32 [[TMP2]] to float
-// DEFAULT-NEXT:    [[TMP4:%.*]] = tail call contract float @llvm.fabs.f32(float [[X]])
+// DEFAULT-NEXT:    [[TMP4:%.*]] = tail call contract nofpclass(ninf nzero nsub nnorm) float @llvm.fabs.f32(float [[X]])
 // DEFAULT-NEXT:    [[TMP5:%.*]] = fcmp contract one float [[TMP4]], +inf
 // DEFAULT-NEXT:    [[TMP6:%.*]] = select contract i1 [[TMP5]], float [[TMP3]], float [[TMP4]]
 // DEFAULT-NEXT:    [[TMP7:%.*]] = fcmp contract oeq float [[X]], 0.000000e+00
 // DEFAULT-NEXT:    [[TMP8:%.*]] = select contract i1 [[TMP7]], float -inf, float [[TMP6]]
 // DEFAULT-NEXT:    ret float [[TMP8]]
 //
-// FINITEONLY-LABEL: define dso_local nofpclass(nan inf) float @test_logbf(
+// FINITEONLY-LABEL: define dso_local nofpclass(nan inf nzero sub) float @test_logbf(
 // FINITEONLY-SAME: float noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
 // FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call { float, i32 } @llvm.frexp.f32.i32(float nofpclass(nan inf) [[X]])
@@ -3894,28 +3894,28 @@ extern "C" __device__ double test_log2(double x) {
 // FINITEONLY-NEXT:    [[TMP3:%.*]] = sitofp nnan ninf contract i32 [[TMP2]] to float
 // FINITEONLY-NEXT:    ret float [[TMP3]]
 //
-// APPROX-LABEL: define dso_local float @test_logbf(
+// APPROX-LABEL: define dso_local nofpclass(nzero sub) float @test_logbf(
 // APPROX-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
 // APPROX-NEXT:    [[TMP0:%.*]] = tail call { float, i32 } @llvm.frexp.f32.i32(float [[X]])
 // APPROX-NEXT:    [[TMP1:%.*]] = extractvalue { float, i32 } [[TMP0]], 1
 // APPROX-NEXT:    [[TMP2:%.*]] = add nsw i32 [[TMP1]], -1
 // APPROX-NEXT:    [[TMP3:%.*]] = sitofp contract i32 [[TMP2]] to float
-// APPROX-NEXT:    [[TMP4:%.*]] = tail call contract float @llvm.fabs.f32(float [[X]])
+// APPROX-NEXT:    [[TMP4:%.*]] = tail call contract nofpclass(ninf nzero nsub nnorm) float @llvm.fabs.f32(float [[X]])
 // APPROX-NEXT:    [[TMP5:%.*]] = fcmp contract one float [[TMP4]], +inf
 // APPROX-NEXT:    [[TMP6:%.*]] = select contract i1 [[TMP5]], float [[TMP3]], float [[TMP4]]
 // APPROX-NEXT:    [[TMP7:%.*]] = fcmp contract oeq float [[X]], 0.000000e+00
 // APPROX-NEXT:    [[TMP8:%.*]] = select contract i1 [[TMP7]], float -inf, float [[TMP6]]
 // APPROX-NEXT:    ret float [[TMP8]]
 //
-// NCRDIV-LABEL: define dso_local float @test_logbf(
+// NCRDIV-LABEL: define dso_local nofpclass(nzero sub) float @test_logbf(
 // NCRDIV-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
 // NCRDIV-NEXT:    [[TMP0:%.*]] = tail call { float, i32 } @llvm.frexp.f32.i32(float [[X]])
 // NCRDIV-NEXT:    [[TMP1:%.*]] = extractvalue { float, i32 } [[TMP0]], 1
 // NCRDIV-NEXT:    [[TMP2:%.*]] = add nsw i32 [[TMP1]], -1
 // NCRDIV-NEXT:    [[TMP3:%.*]] = sitofp contract i32 [[TMP2]] to float
-// NCRDIV-NEXT:    [[TMP4:%.*]] = tail call contract float @llvm.fabs.f32(float [[X]])
+// NCRDIV-NEXT:    [[TMP4:%.*]] = tail call contract nofpclass(ninf nzero nsub nnorm) float @llvm.fabs.f32(float [[X]])
 // NCRDIV-NEXT:    [[TMP5:%.*]] = fcmp contract one float [[TMP4]], +inf
 // NCRDIV-NEXT:    [[TMP6:%.*]] = select contract i1 [[TMP5]], float [[TMP3]], float [[TMP4]]
 // NCRDIV-NEXT:    [[TMP7:%.*]] = fcmp contract oeq float [[X]], 0.000000e+00
@@ -3940,21 +3940,21 @@ extern "C" __device__ float test_logbf(float x) {
   return logbf(x);
 }
 
-// DEFAULT-LABEL: define dso_local double @test_logb(
+// DEFAULT-LABEL: define dso_local nofpclass(nzero sub) double @test_logb(
 // DEFAULT-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
 // DEFAULT-NEXT:    [[TMP0:%.*]] = tail call { double, i32 } @llvm.frexp.f64.i32(double [[X]])
 // DEFAULT-NEXT:    [[TMP1:%.*]] = extractvalue { double, i32 } [[TMP0]], 1
 // DEFAULT-NEXT:    [[TMP2:%.*]] = add nsw i32 [[TMP1]], -1
 // DEFAULT-NEXT:    [[TMP3:%.*]] = sitofp contract i32 [[TMP2]] to double
-// DEFAULT-NEXT:    [[TMP4:%.*]] = tail call contract double @llvm.fabs.f64(double [[X]])
+// DEFAULT-NEXT:    [[TMP4:%.*]] = tail call contract nofpclass(ninf nzero nsub nnorm) double @llvm.fabs.f64(double [[X]])
 // DEFAULT-NEXT:    [[TMP5:%.*]] = fcmp contract one double [[TMP4]], +inf
 // DEFAULT-NEXT:    [[TMP6:%.*]] = select contract i1 [[TMP5]], double [[TMP3]], double [[TMP4]]
 // DEFAULT-NEXT:    [[TMP7:%.*]] = fcmp contract oeq double [[X]], 0.000000e+00
 // DEFAULT-NEXT:    [[TMP8:%.*]] = select contract i1 [[TMP7]], double -inf, double [[TMP6]]
 // DEFAULT-NEXT:    ret double [[TMP8]]
 //
-// FINITEONLY-LABEL: define dso_local nofpclass(nan inf) double @test_logb(
+// FINITEONLY-LABEL: define dso_local nofpclass(nan inf nzero sub) double @test_logb(
 // FINITEONLY-SAME: double noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
 // FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call { double, i32 } @llvm.frexp.f64.i32(double nofpclass(nan inf) [[X]])
@@ -3963,28 +3963,28 @@ extern "C" __device__ float test_logbf(float x) {
 // FINITEONLY-NEXT:    [[TMP3:%.*]] = sitofp nnan ninf contract i32 [[TMP2]] to double
 // FINITEONLY-NEXT:    ret double [[TMP3]]
 //
-// APPROX-LABEL: define dso_local double @test_logb(
+// APPROX-LABEL: define dso_local nofpclass(nzero sub) double @test_logb(
 // APPROX-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
 // APPROX-NEXT:    [[TMP0:%.*]] = tail call { double, i32 } @llvm.frexp.f64.i32(double [[X]])
 // APPROX-NEXT:    [[TMP1:%.*]] = extractvalue { double, i32 } [[TMP0]], 1
 // APPROX-NEXT:    [[TMP2:%.*]] = add nsw i32 [[TMP1]], -1
 // APPROX-NEXT:    [[TMP3:%.*]] = sitofp contract i32 [[TMP2]] to double
-// APPROX-NEXT:    [[TMP4:%.*]] = tail call contract double @llvm.fabs.f64(double [[X]])
+// APPROX-NEXT:    [[TMP4:%.*]] = tail call contract nofpclass(ninf nzero nsub nnorm) double @llvm.fabs.f64(double [[X]])
 // APPROX-NEXT:    [[TMP5:%.*]] = fcmp contract one double [[TMP4]], +inf
 // APPROX-NEXT:    [[TMP6:%.*]] = select contract i1 [[TMP5]], double [[TMP3]], double [[TMP4]]
 // APPROX-NEXT:    [[TMP7:%.*]] = fcmp contract oeq double [[X]], 0.000000e+00
 // APPROX-NEXT:    [[TMP8:%.*]] = select contract i1 [[TMP7]], double -inf, double [[TMP6]]
 // APPROX-NEXT:    ret double [[TMP8]]
 //
-// NCRDIV-LABEL: define dso_local double @test_logb(
+// NCRDIV-LABEL: define dso_local nofpclass(nzero sub) double @test_logb(
 // NCRDIV-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
 // NCRDIV-NEXT:    [[TMP0:%.*]] = tail call { double, i32 } @llvm.frexp.f64.i32(double [[X]])
 // NCRDIV-NEXT:    [[TMP1:%.*]] = extractvalue { double, i32 } [[TMP0]], 1
 // NCRDIV-NEXT:    [[TMP2:%.*]] = add nsw i32 [[TMP1]], -1
 // NCRDIV-NEXT:    [[TMP3:%.*]] = sitofp contract i32 [[TMP2]] to double
-// NCRDIV-NEXT:    [[TMP4:%.*]] = tail call contract double @llvm.fabs.f64(double [[X]])
+// NCRDIV-NEXT:    [[TMP4:%.*]] = tail call contract nofpclass(ninf nzero nsub nnorm) double @llvm.fabs.f64(double [[X]])
 // NCRDIV-NEXT:    [[TMP5:%.*]] = fcmp contract one double [[TMP4]], +inf
 // NCRDIV-NEXT:    [[TMP6:%.*]] = select contract i1 [[TMP5]], double [[TMP3]], double [[TMP4]]
 // NCRDIV-NEXT:    [[TMP7:%.*]] = fcmp contract oeq double [[X]], 0.000000e+00
@@ -4009,28 +4009,28 @@ extern "C" __device__ double test_logb(double x) {
   return logb(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test_logf(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(nzero sub) float @test_logf(
 // DEFAULT-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.log.f32(float [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(nzero sub) float @llvm.log.f32(float [[X]])
 // DEFAULT-NEXT:    ret float [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) float @test_logf(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf nzero sub) float @test_logf(
 // FINITEONLY-SAME: float noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) float @llvm.log.f32(float nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf nzero sub) float @llvm.log.f32(float nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret float [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef float @test_logf(
+// APPROX-LABEL: define dso_local noundef nofpclass(nzero sub) float @test_logf(
 // APPROX-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.log.f32(float [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(nzero sub) float @llvm.log.f32(float [[X]])
 // APPROX-NEXT:    ret float [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef float @test_logf(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(nzero sub) float @test_logf(
 // NCRDIV-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.log.f32(float [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(nzero sub) float @llvm.log.f32(float [[X]])
 // NCRDIV-NEXT:    ret float [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef float @test_logf(
@@ -4319,7 +4319,7 @@ extern "C" __device__ double test_modf(double x, double* y) {
   return modf(x, y);
 }
 
-// DEFAULT-LABEL: define dso_local float @test_nanf(
+// DEFAULT-LABEL: define dso_local nofpclass(snan inf zero sub norm) float @test_nanf(
 // DEFAULT-SAME: ptr nofree noundef readonly captures(none) [[TAG:%.*]]) local_unnamed_addr #[[ATTR0]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
 // DEFAULT-NEXT:    [[TMP0:%.*]] = load i8, ptr [[TAG]], align 1, !tbaa [[CHAR_TBAA8]]
@@ -4406,12 +4406,12 @@ extern "C" __device__ double test_modf(double x, double* y) {
 // DEFAULT-NEXT:    [[TMP14:%.*]] = bitcast i32 [[BF_SET9_I]] to float
 // DEFAULT-NEXT:    ret float [[TMP14]]
 //
-// FINITEONLY-LABEL: define dso_local nofpclass(nan inf) float @test_nanf(
+// FINITEONLY-LABEL: define dso_local nofpclass(all) float @test_nanf(
 // FINITEONLY-SAME: ptr nofree noundef readonly captures(none) [[TAG:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
 // FINITEONLY-NEXT:    ret float poison
 //
-// APPROX-LABEL: define dso_local float @test_nanf(
+// APPROX-LABEL: define dso_local nofpclass(snan inf zero sub norm) float @test_nanf(
 // APPROX-SAME: ptr nofree noundef readonly captures(none) [[TAG:%.*]]) local_unnamed_addr #[[ATTR0]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
 // APPROX-NEXT:    [[TMP0:%.*]] = load i8, ptr [[TAG]], align 1, !tbaa [[CHAR_TBAA8]]
@@ -4498,7 +4498,7 @@ extern "C" __device__ double test_modf(double x, double* y) {
 // APPROX-NEXT:    [[TMP14:%.*]] = bitcast i32 [[BF_SET9_I]] to float
 // APPROX-NEXT:    ret float [[TMP14]]
 //
-// NCRDIV-LABEL: define dso_local float @test_nanf(
+// NCRDIV-LABEL: define dso_local nofpclass(snan inf zero sub norm) float @test_nanf(
 // NCRDIV-SAME: ptr nofree noundef readonly captures(none) [[TAG:%.*]]) local_unnamed_addr #[[ATTR0]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
 // NCRDIV-NEXT:    [[TMP0:%.*]] = load i8, ptr [[TAG]], align 1, !tbaa [[CHAR_TBAA8]]
@@ -4673,7 +4673,7 @@ extern "C" __device__ float test_nanf(const char *tag) {
   return nanf(tag);
 }
 
-// DEFAULT-LABEL: define dso_local double @test_nan(
+// DEFAULT-LABEL: define dso_local nofpclass(snan inf zero sub norm) double @test_nan(
 // DEFAULT-SAME: ptr nofree noundef readonly captures(none) [[TAG:%.*]]) local_unnamed_addr #[[ATTR0]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
 // DEFAULT-NEXT:    [[TMP0:%.*]] = load i8, ptr [[TAG]], align 1, !tbaa [[CHAR_TBAA8]]
@@ -4759,12 +4759,12 @@ extern "C" __device__ float test_nanf(const char *tag) {
 // DEFAULT-NEXT:    [[TMP14:%.*]] = bitcast i64 [[BF_SET9_I]] to double
 // DEFAULT-NEXT:    ret double [[TMP14]]
 //
-// FINITEONLY-LABEL: define dso_local nofpclass(nan inf) double @test_nan(
+// FINITEONLY-LABEL: define dso_local nofpclass(all) double @test_nan(
 // FINITEONLY-SAME: ptr nofree noundef readonly captures(none) [[TAG:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
 // FINITEONLY-NEXT:    ret double poison
 //
-// APPROX-LABEL: define dso_local double @test_nan(
+// APPROX-LABEL: define dso_local nofpclass(snan inf zero sub norm) double @test_nan(
 // APPROX-SAME: ptr nofree noundef readonly captures(none) [[TAG:%.*]]) local_unnamed_addr #[[ATTR0]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
 // APPROX-NEXT:    [[TMP0:%.*]] = load i8, ptr [[TAG]], align 1, !tbaa [[CHAR_TBAA8]]
@@ -4850,7 +4850,7 @@ extern "C" __device__ float test_nanf(const char *tag) {
 // APPROX-NEXT:    [[TMP14:%.*]] = bitcast i64 [[BF_SET9_I]] to double
 // APPROX-NEXT:    ret double [[TMP14]]
 //
-// NCRDIV-LABEL: define dso_local double @test_nan(
+// NCRDIV-LABEL: define dso_local nofpclass(snan inf zero sub norm) double @test_nan(
 // NCRDIV-SAME: ptr nofree noundef readonly captures(none) [[TAG:%.*]]) local_unnamed_addr #[[ATTR0]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
 // NCRDIV-NEXT:    [[TMP0:%.*]] = load i8, ptr [[TAG]], align 1, !tbaa [[CHAR_TBAA8]]
@@ -5023,22 +5023,22 @@ extern "C" __device__ double test_nan(const char *tag) {
   return nan(tag);
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test_nanf_emptystr(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(snan inf zero sub norm) float @test_nanf_emptystr(
 // DEFAULT-SAME: ) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
 // DEFAULT-NEXT:    ret float +qnan
 //
-// FINITEONLY-LABEL: define dso_local nofpclass(nan inf) float @test_nanf_emptystr(
+// FINITEONLY-LABEL: define dso_local nofpclass(all) float @test_nanf_emptystr(
 // FINITEONLY-SAME: ) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
 // FINITEONLY-NEXT:    ret float poison
 //
-// APPROX-LABEL: define dso_local noundef float @test_nanf_emptystr(
+// APPROX-LABEL: define dso_local noundef nofpclass(snan inf zero sub norm) float @test_nanf_emptystr(
 // APPROX-SAME: ) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
 // APPROX-NEXT:    ret float +qnan
 //
-// NCRDIV-LABEL: define dso_local noundef float @test_nanf_emptystr(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(snan inf zero sub norm) float @test_nanf_emptystr(
 // NCRDIV-SAME: ) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
 // NCRDIV-NEXT:    ret float +qnan
@@ -5052,22 +5052,22 @@ extern "C" __device__ float test_nanf_emptystr() {
   return nanf("");
 }
 
-// DEFAULT-LABEL: define dso_local noundef double @test_nan_emptystr(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(snan inf zero sub norm) double @test_nan_emptystr(
 // DEFAULT-SAME: ) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
 // DEFAULT-NEXT:    ret double +qnan
 //
-// FINITEONLY-LABEL: define dso_local nofpclass(nan inf) double @test_nan_emptystr(
+// FINITEONLY-LABEL: define dso_local nofpclass(all) double @test_nan_emptystr(
 // FINITEONLY-SAME: ) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
 // FINITEONLY-NEXT:    ret double poison
 //
-// APPROX-LABEL: define dso_local noundef double @test_nan_emptystr(
+// APPROX-LABEL: define dso_local noundef nofpclass(snan inf zero sub norm) double @test_nan_emptystr(
 // APPROX-SAME: ) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
 // APPROX-NEXT:    ret double +qnan
 //
-// NCRDIV-LABEL: define dso_local noundef double @test_nan_emptystr(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(snan inf zero sub norm) double @test_nan_emptystr(
 // NCRDIV-SAME: ) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
 // NCRDIV-NEXT:    ret double +qnan
@@ -5081,22 +5081,22 @@ extern "C" __device__ double test_nan_emptystr() {
   return nan("");
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test_nanf_fill(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(snan inf zero sub norm) float @test_nanf_fill(
 // DEFAULT-SAME: ) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
 // DEFAULT-NEXT:    ret float +qnan
 //
-// FINITEONLY-LABEL: define dso_local nofpclass(nan inf) float @test_nanf_fill(
+// FINITEONLY-LABEL: define dso_local nofpclass(all) float @test_nanf_fill(
 // FINITEONLY-SAME: ) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
 // FINITEONLY-NEXT:    ret float poison
 //
-// APPROX-LABEL: define dso_local noundef float @test_nanf_fill(
+// APPROX-LABEL: define dso_local noundef nofpclass(snan inf zero sub norm) float @test_nanf_fill(
 // APPROX-SAME: ) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
 // APPROX-NEXT:    ret float +qnan
 //
-// NCRDIV-LABEL: define dso_local noundef float @test_nanf_fill(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(snan inf zero sub norm) float @test_nanf_fill(
 // NCRDIV-SAME: ) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
 // NCRDIV-NEXT:    ret float +qnan
@@ -5110,22 +5110,22 @@ extern "C" __device__ float test_nanf_fill() {
   return nanf("0x456");
 }
 
-// DEFAULT-LABEL: define dso_local noundef double @test_nan_fill(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(snan inf zero sub norm) double @test_nan_fill(
 // DEFAULT-SAME: ) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
 // DEFAULT-NEXT:    ret double +qnan
 //
-// FINITEONLY-LABEL: define dso_local nofpclass(nan inf) double @test_nan_fill(
+// FINITEONLY-LABEL: define dso_local nofpclass(all) double @test_nan_fill(
 // FINITEONLY-SAME: ) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
 // FINITEONLY-NEXT:    ret double poison
 //
-// APPROX-LABEL: define dso_local noundef double @test_nan_fill(
+// APPROX-LABEL: define dso_local noundef nofpclass(snan inf zero sub norm) double @test_nan_fill(
 // APPROX-SAME: ) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
 // APPROX-NEXT:    ret double +qnan
 //
-// NCRDIV-LABEL: define dso_local noundef double @test_nan_fill(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(snan inf zero sub norm) double @test_nan_fill(
 // NCRDIV-SAME: ) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
 // NCRDIV-NEXT:    ret double +qnan
@@ -5139,28 +5139,28 @@ extern "C" __device__ double test_nan_fill() {
   return nan("0x123");
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test_nearbyintf(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(sub) float @test_nearbyintf(
 // DEFAULT-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.nearbyint.f32(float [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) float @llvm.nearbyint.f32(float [[X]])
 // DEFAULT-NEXT:    ret float [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) float @test_nearbyintf(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf sub) float @test_nearbyintf(
 // FINITEONLY-SAME: float noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) float @llvm.nearbyint.f32(float nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf sub) float @llvm.nearbyint.f32(float nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret float [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef float @test_nearbyintf(
+// APPROX-LABEL: define dso_local noundef nofpclass(sub) float @test_nearbyintf(
 // APPROX-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.nearbyint.f32(float [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) float @llvm.nearbyint.f32(float [[X]])
 // APPROX-NEXT:    ret float [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef float @test_nearbyintf(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(sub) float @test_nearbyintf(
 // NCRDIV-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.nearbyint.f32(float [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) float @llvm.nearbyint.f32(float [[X]])
 // NCRDIV-NEXT:    ret float [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef float @test_nearbyintf(
@@ -5173,28 +5173,28 @@ extern "C" __device__ float test_nearbyintf(float x) {
   return nearbyintf(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef double @test_nearbyint(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(sub) double @test_nearbyint(
 // DEFAULT-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.nearbyint.f64(double [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) double @llvm.nearbyint.f64(double [[X]])
 // DEFAULT-NEXT:    ret double [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) double @test_nearbyint(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf sub) double @test_nearbyint(
 // FINITEONLY-SAME: double noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) double @llvm.nearbyint.f64(double nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf sub) double @llvm.nearbyint.f64(double nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret double [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef double @test_nearbyint(
+// APPROX-LABEL: define dso_local noundef nofpclass(sub) double @test_nearbyint(
 // APPROX-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.nearbyint.f64(double [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) double @llvm.nearbyint.f64(double [[X]])
 // APPROX-NEXT:    ret double [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef double @test_nearbyint(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(sub) double @test_nearbyint(
 // NCRDIV-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.nearbyint.f64(double [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) double @llvm.nearbyint.f64(double [[X]])
 // NCRDIV-NEXT:    ret double [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef double @test_nearbyint(
@@ -5547,7 +5547,7 @@ extern "C" __device__ double test_normcdfinv(double x) {
   return normcdfinv(x);
 }
 
-// DEFAULT-LABEL: define dso_local float @test_normf(
+// DEFAULT-LABEL: define dso_local nofpclass(ninf nzero sub nnorm) float @test_normf(
 // DEFAULT-SAME: i32 noundef [[X:%.*]], ptr nofree noundef readonly captures(none) [[Y:%.*]]) local_unnamed_addr #[[ATTR0]] {
 // DEFAULT-NEXT:  [[ENTRY:.*]]:
 // DEFAULT-NEXT:    [[TOBOOL_NOT_I1:%.*]] = icmp eq i32 [[X]], 0
@@ -5564,13 +5564,13 @@ extern "C" __device__ double test_normcdfinv(double x) {
 // DEFAULT-NEXT:    [[TOBOOL_NOT_I:%.*]] = icmp eq i32 [[DEC_I]], 0
 // DEFAULT-NEXT:    br i1 [[TOBOOL_NOT_I]], label %[[_ZL5NORMFIPKF_EXIT_LOOPEXIT:.*]], label %[[WHILE_BODY_I]], !llvm.loop [[LOOP21:![0-9]+]]
 // DEFAULT:       [[_ZL5NORMFIPKF_EXIT_LOOPEXIT]]:
-// DEFAULT-NEXT:    [[TMP1:%.*]] = tail call contract float @llvm.sqrt.f32(float [[ADD_I]])
+// DEFAULT-NEXT:    [[TMP1:%.*]] = tail call contract nofpclass(ninf nzero sub nnorm) float @llvm.sqrt.f32(float [[ADD_I]])
 // DEFAULT-NEXT:    br label %[[_ZL5NORMFIPKF_EXIT]]
 // DEFAULT:       [[_ZL5NORMFIPKF_EXIT]]:
 // DEFAULT-NEXT:    [[__R_0_I_LCSSA:%.*]] = phi float [ 0.000000e+00, %[[ENTRY]] ], [ [[TMP1]], %[[_ZL5NORMFIPKF_EXIT_LOOPEXIT]] ]
 // DEFAULT-NEXT:    ret float [[__R_0_I_LCSSA]]
 //
-// FINITEONLY-LABEL: define dso_local nofpclass(nan inf) float @test_normf(
+// FINITEONLY-LABEL: define dso_local nofpclass(nan inf nzero sub nnorm) float @test_normf(
 // FINITEONLY-SAME: i32 noundef [[X:%.*]], ptr nofree noundef readonly captures(none) [[Y:%.*]]) local_unnamed_addr #[[ATTR0]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*]]:
 // FINITEONLY-NEXT:    [[TOBOOL_NOT_I1:%.*]] = icmp eq i32 [[X]], 0
@@ -5587,13 +5587,13 @@ extern "C" __device__ double test_normcdfinv(double x) {
 // FINITEONLY-NEXT:    [[TOBOOL_NOT_I:%.*]] = icmp eq i32 [[DEC_I]], 0
 // FINITEONLY-NEXT:    br i1 [[TOBOOL_NOT_I]], label %[[_ZL5NORMFIPKF_EXIT_LOOPEXIT:.*]], label %[[WHILE_BODY_I]], !llvm.loop [[LOOP21:![0-9]+]]
 // FINITEONLY:       [[_ZL5NORMFIPKF_EXIT_LOOPEXIT]]:
-// FINITEONLY-NEXT:    [[TMP1:%.*]] = tail call nnan ninf contract nofpclass(nan inf) float @llvm.sqrt.f32(float [[ADD_I]])
+// FINITEONLY-NEXT:    [[TMP1:%.*]] = tail call nnan ninf contract nofpclass(nan inf nzero sub nnorm) float @llvm.sqrt.f32(float [[ADD_I]])
 // FINITEONLY-NEXT:    br label %[[_ZL5NORMFIPKF_EXIT]]
 // FINITEONLY:       [[_ZL5NORMFIPKF_EXIT]]:
 // FINITEONLY-NEXT:    [[__R_0_I_LCSSA:%.*]] = phi float [ 0.000000e+00, %[[ENTRY]] ], [ [[TMP1]], %[[_ZL5NORMFIPKF_EXIT_LOOPEXIT]] ]
 // FINITEONLY-NEXT:    ret float [[__R_0_I_LCSSA]]
 //
-// APPROX-LABEL: define dso_local float @test_normf(
+// APPROX-LABEL: define dso_local nofpclass(ninf nzero sub nnorm) float @test_normf(
 // APPROX-SAME: i32 noundef [[X:%.*]], ptr nofree noundef readonly captures(none) [[Y:%.*]]) local_unnamed_addr #[[ATTR0]] {
 // APPROX-NEXT:  [[ENTRY:.*]]:
 // APPROX-NEXT:    [[TOBOOL_NOT_I1:%.*]] = icmp eq i32 [[X]], 0
@@ -5610,13 +5610,13 @@ extern "C" __device__ double test_normcdfinv(double x) {
 // APPROX-NEXT:    [[TOBOOL_NOT_I:%.*]] = icmp eq i32 [[DEC_I]], 0
 // APPROX-NEXT:    br i1 [[TOBOOL_NOT_I]], label %[[_ZL5NORMFIPKF_EXIT_LOOPEXIT:.*]], label %[[WHILE_BODY_I]], !llvm.loop [[LOOP21:![0-9]+]]
 // APPROX:       [[_ZL5NORMFIPKF_EXIT_LOOPEXIT]]:
-// APPROX-NEXT:    [[TMP1:%.*]] = tail call contract float @llvm.sqrt.f32(float [[ADD_I]])
+// APPROX-NEXT:    [[TMP1:%.*]] = tail call contract nofpclass(ninf nzero sub nnorm) float @llvm.sqrt.f32(float [[ADD_I]])
 // APPROX-NEXT:    br label %[[_ZL5NORMFIPKF_EXIT]]
 // APPROX:       [[_ZL5NORMFIPKF_EXIT]]:
 // APPROX-NEXT:    [[__R_0_I_LCSSA:%.*]] = phi float [ 0.000000e+00, %[[ENTRY]] ], [ [[TMP1]], %[[_ZL5NORMFIPKF_EXIT_LOOPEXIT]] ]
 // APPROX-NEXT:    ret float [[__R_0_I_LCSSA]]
 //
-// NCRDIV-LABEL: define dso_local float @test_normf(
+// NCRDIV-LABEL: define dso_local nofpclass(ninf nzero sub nnorm) float @test_normf(
 // NCRDIV-SAME: i32 noundef [[X:%.*]], ptr nofree noundef readonly captures(none) [[Y:%.*]]) local_unnamed_addr #[[ATTR0]] {
 // NCRDIV-NEXT:  [[ENTRY:.*]]:
 // NCRDIV-NEXT:    [[TOBOOL_NOT_I1:%.*]] = icmp eq i32 [[X]], 0
@@ -5633,7 +5633,7 @@ extern "C" __device__ double test_normcdfinv(double x) {
 // NCRDIV-NEXT:    [[TOBOOL_NOT_I:%.*]] = icmp eq i32 [[DEC_I]], 0
 // NCRDIV-NEXT:    br i1 [[TOBOOL_NOT_I]], label %[[_ZL5NORMFIPKF_EXIT_LOOPEXIT:.*]], label %[[WHILE_BODY_I]], !llvm.loop [[LOOP22:![0-9]+]]
 // NCRDIV:       [[_ZL5NORMFIPKF_EXIT_LOOPEXIT]]:
-// NCRDIV-NEXT:    [[TMP1:%.*]] = tail call contract float @llvm.sqrt.f32(float [[ADD_I]]), !fpmath [[META23:![0-9]+]]
+// NCRDIV-NEXT:    [[TMP1:%.*]] = tail call contract nofpclass(ninf nzero sub nnorm) float @llvm.sqrt.f32(float [[ADD_I]]), !fpmath [[META23:![0-9]+]]
 // NCRDIV-NEXT:    br label %[[_ZL5NORMFIPKF_EXIT]]
 // NCRDIV:       [[_ZL5NORMFIPKF_EXIT]]:
 // NCRDIV-NEXT:    [[__R_0_I_LCSSA:%.*]] = phi float [ 0.000000e+00, %[[ENTRY]] ], [ [[TMP1]], %[[_ZL5NORMFIPKF_EXIT_LOOPEXIT]] ]
@@ -5666,7 +5666,7 @@ extern "C" __device__ float test_normf(int x, const float *y) {
   return normf(x, y);
 }
 
-// DEFAULT-LABEL: define dso_local double @test_norm(
+// DEFAULT-LABEL: define dso_local nofpclass(ninf nzero sub nnorm) double @test_norm(
 // DEFAULT-SAME: i32 noundef [[X:%.*]], ptr nofree noundef readonly captures(none) [[Y:%.*]]) local_unnamed_addr #[[ATTR0]] {
 // DEFAULT-NEXT:  [[ENTRY:.*]]:
 // DEFAULT-NEXT:    [[TOBOOL_NOT_I1:%.*]] = icmp eq i32 [[X]], 0
@@ -5683,13 +5683,13 @@ extern "C" __device__ float test_normf(int x, const float *y) {
 // DEFAULT-NEXT:    [[TOBOOL_NOT_I:%.*]] = icmp eq i32 [[DEC_I]], 0
 // DEFAULT-NEXT:    br i1 [[TOBOOL_NOT_I]], label %[[_ZL4NORMIPKD_EXIT_LOOPEXIT:.*]], label %[[WHILE_BODY_I]], !llvm.loop [[LOOP22:![0-9]+]]
 // DEFAULT:       [[_ZL4NORMIPKD_EXIT_LOOPEXIT]]:
-// DEFAULT-NEXT:    [[TMP1:%.*]] = tail call contract double @llvm.sqrt.f64(double [[ADD_I]])
+// DEFAULT-NEXT:    [[TMP1:%.*]] = tail call contract nofpclass(ninf nzero sub nnorm) double @llvm.sqrt.f64(double [[ADD_I]])
 // DEFAULT-NEXT:    br label %[[_ZL4NORMIPKD_EXIT]]
 // DEFAULT:       [[_ZL4NORMIPKD_EXIT]]:
 // DEFAULT-NEXT:    [[__R_0_I_LCSSA:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[TMP1]], %[[_ZL4NORMIPKD_EXIT_LOOPEXIT]] ]
 // DEFAULT-NEXT:    ret double [[__R_0_I_LCSSA]]
 //
-// FINITEONLY-LABEL: define dso_local nofpclass(nan inf) double @test_norm(
+// FINITEONLY-LABEL: define dso_local nofpclass(nan inf nzero sub nnorm) double @test_norm(
 // FINITEONLY-SAME: i32 noundef [[X:%.*]], ptr nofree noundef readonly captures(none) [[Y:%.*]]) local_unnamed_addr #[[ATTR0]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*]]:
 // FINITEONLY-NEXT:    [[TOBOOL_NOT_I1:%.*]] = icmp eq i32 [[X]], 0
@@ -5706,13 +5706,13 @@ extern "C" __device__ float test_normf(int x, const float *y) {
 // FINITEONLY-NEXT:    [[TOBOOL_NOT_I:%.*]] = icmp eq i32 [[DEC_I]], 0
 // FINITEONLY-NEXT:    br i1 [[TOBOOL_NOT_I]], label %[[_ZL4NORMIPKD_EXIT_LOOPEXIT:.*]], label %[[WHILE_BODY_I]], !llvm.loop [[LOOP22:![0-9]+]]
 // FINITEONLY:       [[_ZL4NORMIPKD_EXIT_LOOPEXIT]]:
-// FINITEONLY-NEXT:    [[TMP1:%.*]] = tail call nnan ninf contract nofpclass(nan inf) double @llvm.sqrt.f64(double [[ADD_I]])
+// FINITEONLY-NEXT:    [[TMP1:%.*]] = tail call nnan ninf contract nofpclass(nan inf nzero sub nnorm) double @llvm.sqrt.f64(double [[ADD_I]])
 // FINITEONLY-NEXT:    br label %[[_ZL4NORMIPKD_EXIT]]
 // FINITEONLY:       [[_ZL4NORMIPKD_EXIT]]:
 // FINITEONLY-NEXT:    [[__R_0_I_LCSSA:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[TMP1]], %[[_ZL4NORMIPKD_EXIT_LOOPEXIT]] ]
 // FINITEONLY-NEXT:    ret double [[__R_0_I_LCSSA]]
 //
-// APPROX-LABEL: define dso_local double @test_norm(
+// APPROX-LABEL: define dso_local nofpclass(ninf nzero sub nnorm) double @test_norm(
 // APPROX-SAME: i32 noundef [[X:%.*]], ptr nofree noundef readonly captures(none) [[Y:%.*]]) local_unnamed_addr #[[ATTR0]] {
 // APPROX-NEXT:  [[ENTRY:.*]]:
 // APPROX-NEXT:    [[TOBOOL_NOT_I1:%.*]] = icmp eq i32 [[X]], 0
@@ -5729,13 +5729,13 @@ extern "C" __device__ float test_normf(int x, const float *y) {
 // APPROX-NEXT:    [[TOBOOL_NOT_I:%.*]] = icmp eq i32 [[DEC_I]], 0
 // APPROX-NEXT:    br i1 [[TOBOOL_NOT_I]], label %[[_ZL4NORMIPKD_EXIT_LOOPEXIT:.*]], label %[[WHILE_BODY_I]], !llvm.loop [[LOOP22:![0-9]+]]
 // APPROX:       [[_ZL4NORMIPKD_EXIT_LOOPEXIT]]:
-// APPROX-NEXT:    [[TMP1:%.*]] = tail call contract double @llvm.sqrt.f64(double [[ADD_I]])
+// APPROX-NEXT:    [[TMP1:%.*]] = tail call contract nofpclass(ninf nzero sub nnorm) double @llvm.sqrt.f64(double [[ADD_I]])
 // APPROX-NEXT:    br label %[[_ZL4NORMIPKD_EXIT]]
 // APPROX:       [[_ZL4NORMIPKD_EXIT]]:
 // APPROX-NEXT:    [[__R_0_I_LCSSA:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[TMP1]], %[[_ZL4NORMIPKD_EXIT_LOOPEXIT]] ]
 // APPROX-NEXT:    ret double [[__R_0_I_LCSSA]]
 //
-// NCRDIV-LABEL: define dso_local double @test_norm(
+// NCRDIV-LABEL: define dso_local nofpclass(ninf nzero sub nnorm) double @test_norm(
 // NCRDIV-SAME: i32 noundef [[X:%.*]], ptr nofree noundef readonly captures(none) [[Y:%.*]]) local_unnamed_addr #[[ATTR0]] {
 // NCRDIV-NEXT:  [[ENTRY:.*]]:
 // NCRDIV-NEXT:    [[TOBOOL_NOT_I1:%.*]] = icmp eq i32 [[X]], 0
@@ -5752,7 +5752,7 @@ extern "C" __device__ float test_normf(int x, const float *y) {
 // NCRDIV-NEXT:    [[TOBOOL_NOT_I:%.*]] = icmp eq i32 [[DEC_I]], 0
 // NCRDIV-NEXT:    br i1 [[TOBOOL_NOT_I]], label %[[_ZL4NORMIPKD_EXIT_LOOPEXIT:.*]], label %[[WHILE_BODY_I]], !llvm.loop [[LOOP24:![0-9]+]]
 // NCRDIV:       [[_ZL4NORMIPKD_EXIT_LOOPEXIT]]:
-// NCRDIV-NEXT:    [[TMP1:%.*]] = tail call contract double @llvm.sqrt.f64(double [[ADD_I]])
+// NCRDIV-NEXT:    [[TMP1:%.*]] = tail call contract nofpclass(ninf nzero sub nnorm) double @llvm.sqrt.f64(double [[ADD_I]])
 // NCRDIV-NEXT:    br label %[[_ZL4NORMIPKD_EXIT]]
 // NCRDIV:       [[_ZL4NORMIPKD_EXIT]]:
 // NCRDIV-NEXT:    [[__R_0_I_LCSSA:%.*]] = phi double [ 0.000000e+00, %[[ENTRY]] ], [ [[TMP1]], %[[_ZL4NORMIPKD_EXIT_LOOPEXIT]] ]
@@ -6245,28 +6245,28 @@ extern "C" __device__ double test_rhypot(double x, double y) {
   return rhypot(x, y);
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test_rintf(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(sub) float @test_rintf(
 // DEFAULT-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.rint.f32(float [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) float @llvm.rint.f32(float [[X]])
 // DEFAULT-NEXT:    ret float [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) float @test_rintf(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf sub) float @test_rintf(
 // FINITEONLY-SAME: float noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) float @llvm.rint.f32(float nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf sub) float @llvm.rint.f32(float nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret float [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef float @test_rintf(
+// APPROX-LABEL: define dso_local noundef nofpclass(sub) float @test_rintf(
 // APPROX-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.rint.f32(float [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) float @llvm.rint.f32(float [[X]])
 // APPROX-NEXT:    ret float [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef float @test_rintf(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(sub) float @test_rintf(
 // NCRDIV-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.rint.f32(float [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) float @llvm.rint.f32(float [[X]])
 // NCRDIV-NEXT:    ret float [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef float @test_rintf(
@@ -6279,28 +6279,28 @@ extern "C" __device__ float test_rintf(float x) {
   return rintf(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef double @test_rint(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(sub) double @test_rint(
 // DEFAULT-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.rint.f64(double [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) double @llvm.rint.f64(double [[X]])
 // DEFAULT-NEXT:    ret double [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) double @test_rint(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf sub) double @test_rint(
 // FINITEONLY-SAME: double noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) double @llvm.rint.f64(double nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf sub) double @llvm.rint.f64(double nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret double [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef double @test_rint(
+// APPROX-LABEL: define dso_local noundef nofpclass(sub) double @test_rint(
 // APPROX-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.rint.f64(double [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) double @llvm.rint.f64(double [[X]])
 // APPROX-NEXT:    ret double [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef double @test_rint(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(sub) double @test_rint(
 // NCRDIV-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.rint.f64(double [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) double @llvm.rint.f64(double [[X]])
 // NCRDIV-NEXT:    ret double [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef double @test_rint(
@@ -6667,28 +6667,28 @@ extern "C" __device__ double test_rnorm4d(double x, double y, double z, double w
   return rnorm4d(x, y, z, w);
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test_roundf(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(sub) float @test_roundf(
 // DEFAULT-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.round.f32(float [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) float @llvm.round.f32(float [[X]])
 // DEFAULT-NEXT:    ret float [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) float @test_roundf(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf sub) float @test_roundf(
 // FINITEONLY-SAME: float noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) float @llvm.round.f32(float nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf sub) float @llvm.round.f32(float nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret float [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef float @test_roundf(
+// APPROX-LABEL: define dso_local noundef nofpclass(sub) float @test_roundf(
 // APPROX-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.round.f32(float [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) float @llvm.round.f32(float [[X]])
 // APPROX-NEXT:    ret float [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef float @test_roundf(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(sub) float @test_roundf(
 // NCRDIV-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.round.f32(float [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) float @llvm.round.f32(float [[X]])
 // NCRDIV-NEXT:    ret float [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef float @test_roundf(
@@ -6701,28 +6701,28 @@ extern "C" __device__ float test_roundf(float x) {
   return roundf(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef double @test_round(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(sub) double @test_round(
 // DEFAULT-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.round.f64(double [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) double @llvm.round.f64(double [[X]])
 // DEFAULT-NEXT:    ret double [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) double @test_round(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf sub) double @test_round(
 // FINITEONLY-SAME: double noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) double @llvm.round.f64(double nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf sub) double @llvm.round.f64(double nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret double [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef double @test_round(
+// APPROX-LABEL: define dso_local noundef nofpclass(sub) double @test_round(
 // APPROX-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.round.f64(double [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) double @llvm.round.f64(double [[X]])
 // APPROX-NEXT:    ret double [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef double @test_round(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(sub) double @test_round(
 // NCRDIV-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.round.f64(double [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) double @llvm.round.f64(double [[X]])
 // NCRDIV-NEXT:    ret double [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef double @test_round(
@@ -7438,28 +7438,28 @@ extern "C" __device__ double test_sinpi(double x) {
   return sinpi(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test_sqrtf(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(ninf sub nnorm) float @test_sqrtf(
 // DEFAULT-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.sqrt.f32(float [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf sub nnorm) float @llvm.sqrt.f32(float [[X]])
 // DEFAULT-NEXT:    ret float [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) float @test_sqrtf(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf sub nnorm) float @test_sqrtf(
 // FINITEONLY-SAME: float noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) float @llvm.sqrt.f32(float nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf sub nnorm) float @llvm.sqrt.f32(float nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret float [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef float @test_sqrtf(
+// APPROX-LABEL: define dso_local noundef nofpclass(ninf sub nnorm) float @test_sqrtf(
 // APPROX-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.sqrt.f32(float [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf sub nnorm) float @llvm.sqrt.f32(float [[X]])
 // APPROX-NEXT:    ret float [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef float @test_sqrtf(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(ninf sub nnorm) float @test_sqrtf(
 // NCRDIV-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.sqrt.f32(float [[X]]), !fpmath [[META23]]
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf sub nnorm) float @llvm.sqrt.f32(float [[X]]), !fpmath [[META23]]
 // NCRDIV-NEXT:    ret float [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef float @test_sqrtf(
@@ -7472,28 +7472,28 @@ extern "C" __device__ float test_sqrtf(float x) {
   return sqrtf(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef double @test_sqrt(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(ninf sub nnorm) double @test_sqrt(
 // DEFAULT-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.sqrt.f64(double [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf sub nnorm) double @llvm.sqrt.f64(double [[X]])
 // DEFAULT-NEXT:    ret double [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) double @test_sqrt(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf sub nnorm) double @test_sqrt(
 // FINITEONLY-SAME: double noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) double @llvm.sqrt.f64(double nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf sub nnorm) double @llvm.sqrt.f64(double nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret double [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef double @test_sqrt(
+// APPROX-LABEL: define dso_local noundef nofpclass(ninf sub nnorm) double @test_sqrt(
 // APPROX-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.sqrt.f64(double [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf sub nnorm) double @llvm.sqrt.f64(double [[X]])
 // APPROX-NEXT:    ret double [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef double @test_sqrt(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(ninf sub nnorm) double @test_sqrt(
 // NCRDIV-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.sqrt.f64(double [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf sub nnorm) double @llvm.sqrt.f64(double [[X]])
 // NCRDIV-NEXT:    ret double [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef double @test_sqrt(
@@ -7710,28 +7710,28 @@ extern "C" __device__ double test_tgamma(double x) {
   return tgamma(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test_truncf(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(sub) float @test_truncf(
 // DEFAULT-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.trunc.f32(float [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) float @llvm.trunc.f32(float [[X]])
 // DEFAULT-NEXT:    ret float [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) float @test_truncf(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf sub) float @test_truncf(
 // FINITEONLY-SAME: float noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) float @llvm.trunc.f32(float nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf sub) float @llvm.trunc.f32(float nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret float [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef float @test_truncf(
+// APPROX-LABEL: define dso_local noundef nofpclass(sub) float @test_truncf(
 // APPROX-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.trunc.f32(float [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) float @llvm.trunc.f32(float [[X]])
 // APPROX-NEXT:    ret float [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef float @test_truncf(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(sub) float @test_truncf(
 // NCRDIV-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.trunc.f32(float [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) float @llvm.trunc.f32(float [[X]])
 // NCRDIV-NEXT:    ret float [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef float @test_truncf(
@@ -7744,28 +7744,28 @@ extern "C" __device__ float test_truncf(float x) {
   return truncf(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef double @test_trunc(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(sub) double @test_trunc(
 // DEFAULT-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.trunc.f64(double [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) double @llvm.trunc.f64(double [[X]])
 // DEFAULT-NEXT:    ret double [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) double @test_trunc(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf sub) double @test_trunc(
 // FINITEONLY-SAME: double noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) double @llvm.trunc.f64(double nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf sub) double @llvm.trunc.f64(double nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret double [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef double @test_trunc(
+// APPROX-LABEL: define dso_local noundef nofpclass(sub) double @test_trunc(
 // APPROX-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.trunc.f64(double [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) double @llvm.trunc.f64(double [[X]])
 // APPROX-NEXT:    ret double [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef double @test_trunc(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(sub) double @test_trunc(
 // NCRDIV-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.trunc.f64(double [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(sub) double @llvm.trunc.f64(double [[X]])
 // NCRDIV-NEXT:    ret double [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef double @test_trunc(
@@ -8296,32 +8296,32 @@ extern "C" __device__ float test___cosf(float x) {
   return __cosf(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test___exp10f(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(ninf nzero sub nnorm) float @test___exp10f(
 // DEFAULT-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
 // DEFAULT-NEXT:    [[MUL_I:%.*]] = fmul contract float [[X]], f0x40549A78
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.amdgcn.exp2.f32(float [[MUL_I]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero sub nnorm) float @llvm.amdgcn.exp2.f32(float [[MUL_I]])
 // DEFAULT-NEXT:    ret float [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) float @test___exp10f(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf nzero sub nnorm) float @test___exp10f(
 // FINITEONLY-SAME: float noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
 // FINITEONLY-NEXT:    [[MUL_I:%.*]] = fmul nnan ninf contract float [[X]], f0x40549A78
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) float @llvm.amdgcn.exp2.f32(float [[MUL_I]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf nzero sub nnorm) float @llvm.amdgcn.exp2.f32(float [[MUL_I]])
 // FINITEONLY-NEXT:    ret float [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef float @test___exp10f(
+// APPROX-LABEL: define dso_local noundef nofpclass(ninf nzero sub nnorm) float @test___exp10f(
 // APPROX-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
 // APPROX-NEXT:    [[MUL_I:%.*]] = fmul contract float [[X]], f0x40549A78
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.amdgcn.exp2.f32(float [[MUL_I]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero sub nnorm) float @llvm.amdgcn.exp2.f32(float [[MUL_I]])
 // APPROX-NEXT:    ret float [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef float @test___exp10f(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(ninf nzero sub nnorm) float @test___exp10f(
 // NCRDIV-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
 // NCRDIV-NEXT:    [[MUL_I:%.*]] = fmul contract float [[X]], f0x40549A78
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.amdgcn.exp2.f32(float [[MUL_I]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero sub nnorm) float @llvm.amdgcn.exp2.f32(float [[MUL_I]])
 // NCRDIV-NEXT:    ret float [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef float @test___exp10f(
@@ -8335,32 +8335,32 @@ extern "C" __device__ float test___exp10f(float x) {
   return __exp10f(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test___expf(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(ninf nzero sub nnorm) float @test___expf(
 // DEFAULT-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
 // DEFAULT-NEXT:    [[MUL_I:%.*]] = fmul contract float [[X]], f0x3FB8AA3B
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.amdgcn.exp2.f32(float [[MUL_I]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero sub nnorm) float @llvm.amdgcn.exp2.f32(float [[MUL_I]])
 // DEFAULT-NEXT:    ret float [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) float @test___expf(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf nzero sub nnorm) float @test___expf(
 // FINITEONLY-SAME: float noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
 // FINITEONLY-NEXT:    [[MUL_I:%.*]] = fmul nnan ninf contract float [[X]], f0x3FB8AA3B
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) float @llvm.amdgcn.exp2.f32(float [[MUL_I]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf nzero sub nnorm) float @llvm.amdgcn.exp2.f32(float [[MUL_I]])
 // FINITEONLY-NEXT:    ret float [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef float @test___expf(
+// APPROX-LABEL: define dso_local noundef nofpclass(ninf nzero sub nnorm) float @test___expf(
 // APPROX-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
 // APPROX-NEXT:    [[MUL_I:%.*]] = fmul contract float [[X]], f0x3FB8AA3B
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.amdgcn.exp2.f32(float [[MUL_I]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero sub nnorm) float @llvm.amdgcn.exp2.f32(float [[MUL_I]])
 // APPROX-NEXT:    ret float [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef float @test___expf(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(ninf nzero sub nnorm) float @test___expf(
 // NCRDIV-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
 // NCRDIV-NEXT:    [[MUL_I:%.*]] = fmul contract float [[X]], f0x3FB8AA3B
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.amdgcn.exp2.f32(float [[MUL_I]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf nzero sub nnorm) float @llvm.amdgcn.exp2.f32(float [[MUL_I]])
 // NCRDIV-NEXT:    ret float [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef float @test___expf(
@@ -8544,28 +8544,28 @@ extern "C" __device__ float test___frcp_rn(float x) {
   return __frcp_rn(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test___frsqrt_rn(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(nzero sub nnorm) float @test___frsqrt_rn(
 // DEFAULT-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.amdgcn.rsq.f32(float [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(nzero sub nnorm) float @llvm.amdgcn.rsq.f32(float [[X]])
 // DEFAULT-NEXT:    ret float [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) float @test___frsqrt_rn(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf zero sub nnorm) float @test___frsqrt_rn(
 // FINITEONLY-SAME: float noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) float @llvm.amdgcn.rsq.f32(float nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf zero sub nnorm) float @llvm.amdgcn.rsq.f32(float nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret float [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef float @test___frsqrt_rn(
+// APPROX-LABEL: define dso_local noundef nofpclass(nzero sub nnorm) float @test___frsqrt_rn(
 // APPROX-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.amdgcn.rsq.f32(float [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(nzero sub nnorm) float @llvm.amdgcn.rsq.f32(float [[X]])
 // APPROX-NEXT:    ret float [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef float @test___frsqrt_rn(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(nzero sub nnorm) float @test___frsqrt_rn(
 // NCRDIV-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.amdgcn.rsq.f32(float [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(nzero sub nnorm) float @llvm.amdgcn.rsq.f32(float [[X]])
 // NCRDIV-NEXT:    ret float [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef float @test___frsqrt_rn(
@@ -8646,28 +8646,28 @@ extern "C" __device__ float test___fsub_rn(float x, float y) {
   return __fsub_rn(x, y);
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test___log10f(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(nzero sub) float @test___log10f(
 // DEFAULT-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.log10.f32(float [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(nzero sub) float @llvm.log10.f32(float [[X]])
 // DEFAULT-NEXT:    ret float [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) float @test___log10f(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf nzero sub) float @test___log10f(
 // FINITEONLY-SAME: float noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) float @llvm.log10.f32(float nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf nzero sub) float @llvm.log10.f32(float nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret float [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef float @test___log10f(
+// APPROX-LABEL: define dso_local noundef nofpclass(nzero sub) float @test___log10f(
 // APPROX-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.log10.f32(float [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(nzero sub) float @llvm.log10.f32(float [[X]])
 // APPROX-NEXT:    ret float [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef float @test___log10f(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(nzero sub) float @test___log10f(
 // NCRDIV-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.log10.f32(float [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(nzero sub) float @llvm.log10.f32(float [[X]])
 // NCRDIV-NEXT:    ret float [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef float @test___log10f(
@@ -8680,28 +8680,28 @@ extern "C" __device__ float test___log10f(float x) {
   return __log10f(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test___log2f(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(nzero sub) float @test___log2f(
 // DEFAULT-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.amdgcn.log.f32(float [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(nzero sub) float @llvm.amdgcn.log.f32(float [[X]])
 // DEFAULT-NEXT:    ret float [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) float @test___log2f(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf nzero sub) float @test___log2f(
 // FINITEONLY-SAME: float noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) float @llvm.amdgcn.log.f32(float nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf nzero sub) float @llvm.amdgcn.log.f32(float nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret float [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef float @test___log2f(
+// APPROX-LABEL: define dso_local noundef nofpclass(nzero sub) float @test___log2f(
 // APPROX-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.amdgcn.log.f32(float [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(nzero sub) float @llvm.amdgcn.log.f32(float [[X]])
 // APPROX-NEXT:    ret float [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef float @test___log2f(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(nzero sub) float @test___log2f(
 // NCRDIV-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.amdgcn.log.f32(float [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(nzero sub) float @llvm.amdgcn.log.f32(float [[X]])
 // NCRDIV-NEXT:    ret float [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef float @test___log2f(
@@ -8714,28 +8714,28 @@ extern "C" __device__ float test___log2f(float x) {
   return __log2f(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test___logf(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(nzero sub) float @test___logf(
 // DEFAULT-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.log.f32(float [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(nzero sub) float @llvm.log.f32(float [[X]])
 // DEFAULT-NEXT:    ret float [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) float @test___logf(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf nzero sub) float @test___logf(
 // FINITEONLY-SAME: float noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) float @llvm.log.f32(float nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf nzero sub) float @llvm.log.f32(float nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret float [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef float @test___logf(
+// APPROX-LABEL: define dso_local noundef nofpclass(nzero sub) float @test___logf(
 // APPROX-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.log.f32(float [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(nzero sub) float @llvm.log.f32(float [[X]])
 // APPROX-NEXT:    ret float [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef float @test___logf(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(nzero sub) float @test___logf(
 // NCRDIV-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef float @llvm.log.f32(float [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(nzero sub) float @llvm.log.f32(float [[X]])
 // NCRDIV-NEXT:    ret float [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef float @test___logf(
@@ -8782,7 +8782,7 @@ extern "C" __device__ float test___powf(float x, float y) {
   return __powf(x, y);
 }
 
-// DEFAULT-LABEL: define dso_local noundef float @test___saturatef(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(pinf) float @test___saturatef(
 // DEFAULT-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
 // DEFAULT-NEXT:    [[CMP_I:%.*]] = fcmp contract olt float [[X]], 0.000000e+00
@@ -8800,7 +8800,7 @@ extern "C" __device__ float test___powf(float x, float y) {
 // FINITEONLY-NEXT:    [[COND5_I:%.*]] = select nnan ninf contract i1 [[CMP_I]], float 0.000000e+00, float [[COND_I]]
 // FINITEONLY-NEXT:    ret float [[COND5_I]]
 //
-// APPROX-LABEL: define dso_local noundef float @test___saturatef(
+// APPROX-LABEL: define dso_local noundef nofpclass(pinf) float @test___saturatef(
 // APPROX-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
 // APPROX-NEXT:    [[CMP_I:%.*]] = fcmp contract olt float [[X]], 0.000000e+00
@@ -8809,7 +8809,7 @@ extern "C" __device__ float test___powf(float x, float y) {
 // APPROX-NEXT:    [[COND5_I:%.*]] = select contract i1 [[CMP_I]], float 0.000000e+00, float [[COND_I]]
 // APPROX-NEXT:    ret float [[COND5_I]]
 //
-// NCRDIV-LABEL: define dso_local noundef float @test___saturatef(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(pinf) float @test___saturatef(
 // NCRDIV-SAME: float noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
 // NCRDIV-NEXT:    [[CMP_I:%.*]] = fcmp contract olt float [[X]], 0.000000e+00
@@ -9099,28 +9099,28 @@ extern "C" __device__ double test___drcp_rn(double x) {
   return __drcp_rn(x);
 }
 
-// DEFAULT-LABEL: define dso_local noundef double @test___dsqrt_rn(
+// DEFAULT-LABEL: define dso_local noundef nofpclass(ninf sub nnorm) double @test___dsqrt_rn(
 // DEFAULT-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // DEFAULT-NEXT:  [[ENTRY:.*:]]
-// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.sqrt.f64(double [[X]])
+// DEFAULT-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf sub nnorm) double @llvm.sqrt.f64(double [[X]])
 // DEFAULT-NEXT:    ret double [[TMP0]]
 //
-// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf) double @test___dsqrt_rn(
+// FINITEONLY-LABEL: define dso_local noundef nofpclass(nan inf sub nnorm) double @test___dsqrt_rn(
 // FINITEONLY-SAME: double noundef nofpclass(nan inf) [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // FINITEONLY-NEXT:  [[ENTRY:.*:]]
-// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf) double @llvm.sqrt.f64(double nofpclass(nan inf) [[X]])
+// FINITEONLY-NEXT:    [[TMP0:%.*]] = tail call nnan ninf contract noundef nofpclass(nan inf sub nnorm) double @llvm.sqrt.f64(double nofpclass(nan inf) [[X]])
 // FINITEONLY-NEXT:    ret double [[TMP0]]
 //
-// APPROX-LABEL: define dso_local noundef double @test___dsqrt_rn(
+// APPROX-LABEL: define dso_local noundef nofpclass(ninf sub nnorm) double @test___dsqrt_rn(
 // APPROX-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // APPROX-NEXT:  [[ENTRY:.*:]]
-// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.sqrt.f64(double [[X]])
+// APPROX-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf sub nnorm) double @llvm.sqrt.f64(double [[X]])
 // APPROX-NEXT:    ret double [[TMP0]]
 //
-// NCRDIV-LABEL: define dso_local noundef double @test___dsqrt_rn(
+// NCRDIV-LABEL: define dso_local noundef nofpclass(ninf sub nnorm) double @test___dsqrt_rn(
 // NCRDIV-SAME: double noundef [[X:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // NCRDIV-NEXT:  [[ENTRY:.*:]]
-// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef double @llvm.sqrt.f64(double [[X]])
+// NCRDIV-NEXT:    [[TMP0:%.*]] = tail call contract noundef nofpclass(ninf sub nnorm) double @llvm.sqrt.f64(double [[X]])
 // NCRDIV-NEXT:    ret double [[TMP0]]
 //
 // AMDGCNSPIRV-LABEL: define spir_func noundef double @test___dsqrt_rn(
