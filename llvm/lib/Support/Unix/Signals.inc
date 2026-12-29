@@ -82,6 +82,10 @@
 #include <sys/syscall.h>
 #endif
 
+#if LLVM_ENABLE_THREADS
+#include <pthread.h>
+#endif
+
 using namespace llvm;
 
 static void SignalHandler(int Sig, siginfo_t *Info, void *Context);
@@ -96,6 +100,23 @@ static std::atomic<SignalHandlerFunctionType> InfoSignalFunction = nullptr;
 /// The function to call on SIGPIPE (one-time use only).
 static std::atomic<SignalHandlerFunctionType> OneShotPipeSignalFunction =
     nullptr;
+
+#if LLVM_ENABLE_THREADS
+static std::atomic<pthread_t> FatalSignalHandlerThread{};
+
+static void recordFatalSignalHandlerThread() {
+  FatalSignalHandlerThread.store(pthread_self(), std::memory_order_relaxed);
+}
+
+static bool isFatalSignalHandlerThread() {
+  return pthread_equal(FatalSignalHandlerThread.load(std::memory_order_relaxed),
+                       pthread_self());
+}
+#else
+// Without threads, the caller is always the thread running the handler.
+static void recordFatalSignalHandlerThread() {}
+static bool isFatalSignalHandlerThread() { return true; }
+#endif
 
 namespace {
 /// Sentinel stored in a node after the signal handler has removed the file;
@@ -422,7 +443,7 @@ void sys::CleanupOnSignal(uintptr_t Context) {
 }
 
 // The signal handler that runs.
-static void SignalHandler(int Sig, siginfo_t *Info, void *Context) {
+static void SignalHandlerImpl(int Sig, siginfo_t *Info, void *Context) {
   // Restore the signal behavior to default, so that the program actually
   // crashes when we return and the signal reissues.  This also ensures that if
   // we crash in our signal handler that the program will terminate immediately
@@ -434,18 +455,24 @@ static void SignalHandler(int Sig, siginfo_t *Info, void *Context) {
   sigfillset(&SigMask);
   sigprocmask(SIG_UNBLOCK, &SigMask, nullptr);
 
+  setFatalSignalHandlerRunning();
+
   {
     RemoveFilesToRemove();
 
     if (Sig == SIGPIPE)
       if (auto OldOneShotPipeFunction =
-              OneShotPipeSignalFunction.exchange(nullptr))
+              OneShotPipeSignalFunction.exchange(nullptr)) {
+        clearFatalSignalHandlerRunning();
         return OldOneShotPipeFunction();
+      }
 
     bool IsIntSig = llvm::is_contained(IntSigs, Sig);
     if (IsIntSig)
-      if (auto OldInterruptFunction = InterruptFunction.exchange(nullptr))
+      if (auto OldInterruptFunction = InterruptFunction.exchange(nullptr)) {
+        clearFatalSignalHandlerRunning();
         return OldInterruptFunction();
+      }
 
     if (Sig == SIGPIPE || IsIntSig) {
       raise(Sig); // Execute the default handler.
@@ -506,8 +533,14 @@ static void SignalHandler(int Sig, siginfo_t *Info, void *Context) {
     raise(Sig);
 }
 
+static void SignalHandler(int Sig, siginfo_t *Info, void *Context) {
+  llvm::scope_exit Clear(clearFatalSignalHandlerRunning);
+  SignalHandlerImpl(Sig, Info, Context);
+}
+
 static void SignalHandlerTerminate(int Sig, siginfo_t *Info, void *Context) {
-  SignalHandler(Sig, Info, Context);
+  llvm::scope_exit Clear(clearFatalSignalHandlerRunning);
+  SignalHandlerImpl(Sig, Info, Context);
 
   // Resignal if it is a kill signal so that the exit code contains the
   // terminating signal number.

@@ -51,6 +51,13 @@ LLVM_ABI bool RemoveFileOnSignal(StringRef Filename,
 /// signal delivery.
 LLVM_ABI void DontRemoveFileOnSignal(StringRef Filename);
 
+/// Wait for a fatal signal handler running on another thread.
+///
+/// Function returns once the process resumes from handler (for example, when it
+/// calls the function set by SetInterruptFunction()), and returns immediately
+/// when no fatal signal is running or it is called on the handler's thread.
+LLVM_ABI void WaitForFatalSignalHandler();
+
 /// When an error signal (such as SIGABRT or SIGSEGV) is delivered to the
 /// process, print a stack trace and then exit.
 /// Print a stack trace if a fatal signal occurs.

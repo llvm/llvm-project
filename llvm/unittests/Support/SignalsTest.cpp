@@ -16,6 +16,14 @@
 #include "llvm/Config/config.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include <atomic>
+#include <cstdlib>
+#include <thread>
+#ifndef _WIN32
+#include <csignal>
+#include <time.h>
+#include <unistd.h>
+#endif
 
 using namespace llvm;
 using namespace llvm::sys;
@@ -67,3 +75,50 @@ TEST(SignalsTest, SymbolizerMarkupDisabled) {
 }
 
 #endif // defined(HAVE_BACKTRACE) && ...
+
+TEST(SignalsTest, WaitForFatalSignalHandlerNoHandler) {
+  // Must return immediately when no fatal signal handler is running.
+  sys::WaitForFatalSignalHandler();
+}
+
+#if GTEST_HAS_DEATH_TEST && !defined(_WIN32)
+TEST(SignalsTest, WaitForFatalSignalHandlerBlocksOtherThreads) {
+  GTEST_FLAG_SET(death_test_style, "threadsafe");
+  auto Run = []() {
+    struct State {
+      std::atomic<bool> Ready{false};
+      std::atomic<bool> Go{false};
+      std::atomic<bool> Returned{false};
+    } S;
+
+    std::thread Worker([&]() {
+      S.Ready.store(true, std::memory_order_release);
+      while (!S.Go.load(std::memory_order_acquire))
+        std::this_thread::yield();
+      sys::WaitForFatalSignalHandler();
+      S.Returned.store(true, std::memory_order_release);
+    });
+
+    while (!S.Ready.load(std::memory_order_acquire))
+      std::this_thread::yield();
+
+    sys::AddSignalHandler(
+        [](void *Cookie) {
+          // Must return immediately when called on the handler's own thread.
+          sys::WaitForFatalSignalHandler();
+          auto *ST = static_cast<State *>(Cookie);
+          ST->Go.store(true, std::memory_order_release);
+          struct timespec TS = {0, 300 * 1000 * 1000}; // 300 ms
+          nanosleep(&TS, nullptr);
+          if (ST->Returned.load(std::memory_order_acquire))
+            _exit(42);
+        },
+        &S);
+
+    Worker.detach();
+    abort();
+  };
+
+  EXPECT_EXIT(Run(), ::testing::KilledBySignal(SIGABRT), "");
+}
+#endif
