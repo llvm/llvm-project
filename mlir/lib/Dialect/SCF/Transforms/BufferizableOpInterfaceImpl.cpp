@@ -660,20 +660,31 @@ struct ForOpInterface
     // Indices of all iter_args that have tensor type. These are the ones that
     // are bufferized.
     DenseSet<int64_t> indices = getTensorIndices(forOp.getInitArgs());
+    // Note: `analysisState` is guaranteed to be a `OneShotAnalysisState`, but
+    // this type cannot be used in the signature of `resolveConflicts` because
+    // the op interface is in the "IR" build unit and the `OneShotAnalysisState`
+    // is defined in the "Transforms" build unit.
+    const auto &state =
+        static_cast<const OneShotAnalysisState &>(analysisState);
     // For every yielded value, does it alias with something defined outside of
-    // the loop?
+    // the loop or with another value that is yielded without a copy?
     SmallVector<Value> yieldValues;
+    SmallVector<Value> yieldedWithoutCopy;
     for (const auto it : llvm::enumerate(yieldOp.getResults())) {
-      // Note: `state` is guaranteed to be a `OneShotAnalysisState`, but this
-      // type cannot be used in the signature of `resolveConflicts` because the
-      // op interface is in the "IR" build unit and the `OneShotAnalysisState`
-      // is defined in the "Transforms" build unit.
-      if (!indices.contains(it.index()) ||
+      if (!indices.contains(it.index())) {
+        yieldValues.push_back(it.value());
+        continue;
+      }
+      bool aliasesOtherYield =
+          llvm::any_of(yieldedWithoutCopy, [&](Value other) {
+            return state.areAliasingBufferizedValues(it.value(), other);
+          });
+      if (!aliasesOtherYield &&
           doesNotAliasExternalValue(
               it.value(), &forOp.getRegion(),
-              /*exceptions=*/forOp.getRegionIterArg(it.index()),
-              static_cast<const OneShotAnalysisState &>(analysisState))) {
+              /*exceptions=*/forOp.getRegionIterArg(it.index()), state)) {
         yieldValues.push_back(it.value());
+        yieldedWithoutCopy.push_back(it.value());
         continue;
       }
       FailureOr<Value> alloc = allocateTensorForShapedValue(

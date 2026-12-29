@@ -983,3 +983,32 @@ func.func @check_scfforall_inplace_bufferizer(%arg0 : tensor<?x?xf32>,
 }
 // CHECK-LABEL: func @check_scfforall_inplace_bufferizer
 //   CHECK-NOT:   memref.alloc
+
+// -----
+
+// The same tensor is yielded twice. The two loop results must not share the
+// same buffer.
+
+// CHECK-LABEL: func @scf_for_yield_same_tensor_twice(
+//  CHECK-SAME:     %[[X:.*]]: i32, %[[Y:.*]]: i32,
+//       CHECK:   %[[R:.*]]:2 = scf.for
+//       CHECK:     %[[ALLOC0:.*]] = memref.alloc()
+//       CHECK:     memref.store %[[X]], %[[ALLOC0]]
+//       CHECK:     %[[ALLOC1:.*]] = memref.alloc()
+//       CHECK:     memref.copy %[[ALLOC0]], %[[ALLOC1]]
+//       CHECK:     scf.yield %[[ALLOC0]], %[[ALLOC1]]
+//       CHECK:   memref.store %[[Y]], %[[R]]#0
+//       CHECK:   memref.load %[[R]]#1
+func.func @scf_for_yield_same_tensor_twice(
+    %x: i32, %y: i32, %n: index, %init: tensor<1xi32>) -> (tensor<1xi32>, i32) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %r:2 = scf.for %i = %c0 to %n step %c1
+      iter_args(%a = %init, %b = %init) -> (tensor<1xi32>, tensor<1xi32>) {
+    %t = tensor.from_elements %x : tensor<1xi32>
+    scf.yield %t, %t : tensor<1xi32>, tensor<1xi32>
+  }
+  %w = tensor.insert %y into %r#0[%c0] : tensor<1xi32>
+  %e = tensor.extract %r#1[%c0] : tensor<1xi32>
+  return %w, %e : tensor<1xi32>, i32
+}
