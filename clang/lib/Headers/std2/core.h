@@ -2699,6 +2699,61 @@ basic_string
     return .some(rel copy);
   }
 
+  // As assign and replace, but false, with the string as it was, where those
+  // panic: for replace, a bad position; for both, running out of memory.
+  bool try_assign(self^, basic_string_view<value_type> rhs) noexcept safe {
+    if (rhs.size() > self.capacity() && !self.try_reserve(rhs.size())) return false;
+    self.assign(rhs);
+    return true;
+  }
+
+  bool try_replace(self^, size_type pos, size_type n, basic_string_view<value_type> text) noexcept safe {
+    if (pos > self.size()) return false;
+    size_type len = self.size() - pos;
+    if (n < len) len = n;
+    if (!self.str().is_char_boundary(pos) || !self.str().is_char_boundary(pos + len))
+      return false;
+    if (text.size() > len && !self.try_grow_for(text.size() - len)) return false;
+    self.replace(pos, n, text);
+    return true;
+  }
+
+  // As shrink_to_fit, but if memory runs out the string keeps the capacity
+  // it had and the result is false.
+  bool try_shrink_to_fit(self^) noexcept safe {
+    if (self->capacity_ == self->size_) return true;
+    value_type* p = nullptr;
+    if (self->size_ != 0) {
+      void* storage = try_allocate_array(self->size_, sizeof(value_type));
+      if (!storage) return false;
+      unsafe {
+        p = static_cast<value_type*>(storage);
+        std::memcpy(p, self->p_, self->size_ * sizeof(value_type));
+      }
+    }
+    unsafe { ::operator delete(self->p_); }
+    self->p_ = p;
+    self->capacity_ = self->size_;
+    return true;
+  }
+
+  // As to_upper and to_lower, but none if memory runs out for the copy.
+  optional<basic_string> try_to_upper(self const^) noexcept safe {
+    optional<basic_string> copy = self.try_clone();
+    if (copy.is_none()) return .none;
+    basic_string s = (rel copy).or_panic();
+    mut s.set_ascii_case(true);
+    return .some(rel s);
+  }
+
+  optional<basic_string> try_to_lower(self const^) noexcept safe {
+    optional<basic_string> copy = self.try_clone();
+    if (copy.is_none()) return .none;
+    basic_string s = (rel copy).or_panic();
+    mut s.set_ascii_case(false);
+    return .some(rel s);
+  }
+
   // Replaces the text, keeping the capacity: `s = "text"`.
   void assign(self^, basic_string_view<value_type> rhs) safe {
     self->size_ = 0;
@@ -2877,21 +2932,13 @@ basic_string
   // made lower case (to_lower); every other character is kept.
   basic_string to_upper(self const^) safe {
     basic_string s = cpy self;
-    for (size_type i = 0; i < s.size_; ++i) {
-      unsafe { value_type c = s.p_[i]; }
-      if (c >= value_type('a') && c <= value_type('z'))
-        unsafe { s.p_[i] = static_cast<value_type>(c - (value_type('a') - value_type('A'))); }
-    }
+    mut s.set_ascii_case(true);
     return rel s;
   }
 
   basic_string to_lower(self const^) safe {
     basic_string s = cpy self;
-    for (size_type i = 0; i < s.size_; ++i) {
-      unsafe { value_type c = s.p_[i]; }
-      if (c >= value_type('A') && c <= value_type('Z'))
-        unsafe { s.p_[i] = static_cast<value_type>(c + (value_type('a') - value_type('A'))); }
-    }
+    mut s.set_ascii_case(false);
     return rel s;
   }
 
@@ -2946,6 +2993,21 @@ basic_string
   static constexpr size_type npos = size_type(-1);
 
   private:
+  // Makes the ASCII letters a-z upper case, or A-Z lower case, in place.
+  void set_ascii_case(self^, bool upper) noexcept safe {
+    value_type first = upper ? value_type('a') : value_type('A');
+    value_type last = upper ? value_type('z') : value_type('Z');
+    for (size_type i = 0; i < self->size_; ++i) {
+      unsafe { value_type c = self->p_[i]; }
+      if (c < first || c > last) continue;
+      // The two cases of a letter are value_type('a') - value_type('A') apart.
+      if (upper)
+        unsafe { self->p_[i] = static_cast<value_type>(c - (value_type('a') - value_type('A'))); }
+      else
+        unsafe { self->p_[i] = static_cast<value_type>(c + (value_type('a') - value_type('A'))); }
+    }
+  }
+
   // As grow_for, but false, with nothing changed, if the memory can't be
   // had: for double the capacity or, failing that, for just what is needed.
   bool try_grow_for(self^, size_type extra) noexcept safe {
@@ -3879,6 +3941,21 @@ class [[unsafe::send(false)]] rc
     else if (self->p_->weak_ != 1)
       unsafe { self->p_ = allocated_or_panic(new(std::nothrow) rc_inner(release(self->p_))); }
     unsafe { return ^*const_cast<T*>(addr *self->p_->data_.get()); }
+  }
+
+  // As make_mut, but none, with the rc as it was, if memory runs out for the
+  // new allocation. Copying the value can still panic if T's copy does.
+  optional<T^> try_make_mut(self^) safe requires(is_clone_v<T>) {
+    if (self->p_->strong_ != 1) {
+      expected<rc, T> made = try_new(cpy *self->p_->data_.get());
+      if (made.is_err()) return .none;
+      *self = (rel made).or_panic();
+    } else if (self->p_->weak_ != 1) {
+      void* storage = try_allocate_array(1, sizeof(rc_inner), alignof(rc_inner));
+      if (!storage) return .none;
+      unsafe { self->p_ = new(storage) rc_inner(release(self->p_)); }
+    }
+    unsafe { return .some(^*const_cast<T*>(addr *self->p_->data_.get())); }
   }
 
 private:
@@ -4999,6 +5076,58 @@ public:
     vector copy{};
     if (!mut copy.try_append_range(self.slice())) return .none;
     return .some(rel copy);
+  }
+
+  // As with_capacity, but none if the memory can't be had.
+  static optional<vector> try_with_capacity(size_type n) noexcept safe {
+    vector v{};
+    if (!mut v.try_reserve(n)) return .none;
+    return .some(rel v);
+  }
+
+  // As append, but if memory runs out the vector is left as it was and .err
+  // gives other back.
+  expected<(), vector> try_append(self^, vector other) noexcept safe {
+    if (!self.try_grow_for(other.size())) return .err(rel other);
+    self.append(rel other);
+    return .ok((,));
+  }
+
+  // As extend, but if memory runs out it stops: the items appended so far
+  // stay, and .err gives back the item that there was no room for. The rest
+  // are still in the iterator; give views::by_ref of it to keep them.
+  template<iterator I>
+  expected<(), T> try_extend(self^, I it) safe
+    requires(typename impl<I, iterator>::item_type == T)
+  {
+    while (true) {
+      optional<T> x = impl<I, iterator>::next(^it);
+      if (x.is_none()) return .ok((,));
+      expected<(), T> put = self.try_push_back((rel x).or_panic());
+      if (put.is_err()) return rel put;
+    }
+  }
+
+  // As shrink_to_fit, but if memory runs out the vector keeps the capacity
+  // it had and the result is false.
+  bool try_shrink_to_fit(self^) noexcept safe {
+    if (self->capacity_ == self->size_) return true;
+    if (self->size_ == 0) {
+      unsafe { free_array(self->p_, alignof(value_type)); }
+      self->p_ = nullptr;
+      self->capacity_ = 0;
+      return true;
+    }
+    void* storage = try_allocate_array(self->size_, sizeof(value_type), alignof(value_type));
+    if (!storage) return false;
+    unsafe {
+      value_type* p = static_cast<value_type*>(storage);
+      relocate_array(p, self.data(), self->size_);
+      free_array(self->p_, alignof(value_type));
+      self->p_ = p;
+    }
+    self->capacity_ = self->size_;
+    return true;
   }
 
   optional<T> try_remove(self^, size_type i) safe {
@@ -7423,6 +7552,24 @@ auto choose/(a)([T; dyn]^/a s, random_engine^ random) safe -> optional<T^/a>
   return std2::get(s, random.uniform(std::size_t(0), n - 1));
 }
 
+namespace detail {
+
+// A copy of a vector of vectors, or none if memory runs out for one of the
+// vectors. Copying an element can still panic if T's copy does.
+template<class T>
+optional<vector<vector<T>>> try_clone_rows(const vector<vector<T>>^ rows) safe {
+  vector<vector<T>> copy{};
+  if (!mut copy.try_reserve(rows.size())) return .none;
+  for (std::size_t i = 0; i < rows.size(); ++i) {
+    optional<vector<T>> row = rows[i].try_clone();
+    if (row.is_none()) return .none;
+    mut copy.push_back((rel row).or_panic());
+  }
+  return .some(rel copy);
+}
+
+} // namespace detail
+
 ////////////////////////////////////////////////////////////////////////////////
 // stack.h
 
@@ -7464,6 +7611,22 @@ public:
   optional<const value_type^> peek(const self^) noexcept safe { return self->items_.last(); }
   optional<value_type^> peek_mut(self^) noexcept safe { return (^self->items_).last_mut(); }
 
+  // As push, but if memory runs out the stack is left as it was and .err
+  // gives t back.
+  expected<(), T> try_push(self^, T t) noexcept safe {
+    return mut self->items_.try_push_back(rel t);
+  }
+
+  // A copy of the stack, or none if memory runs out for it; `cpy` panics
+  // there. Copying an element can still panic if T's copy does.
+  optional<stack> try_clone(const self^) safe requires(is_clone_v<T>) {
+    optional<vector<T>> items = self->items_.try_clone();
+    if (items.is_none()) return .none;
+    stack copy{};
+    copy.items_ = (rel items).or_panic();
+    return .some(rel copy);
+  }
+
   void clear(self^) safe {
     mut self->items_.clear();
   }
@@ -7504,8 +7667,22 @@ public:
 
   void push(self^, T t) safe {
     mut self->items_.push_back(rel t);
-    // Sift the new element up. Whole elements are exchanged, and never
-    // while less runs, so the vector always holds every element once.
+    self.sift_up();
+  }
+
+  // As push, but if memory runs out the queue is left as it was and .err
+  // gives t back.
+  expected<(), T> try_push(self^, T t) safe {
+    expected<(), T> put = mut self->items_.try_push_back(rel t);
+    if (put.is_err()) return rel put;
+    self.sift_up();
+    return .ok((,));
+  }
+
+  // Moves the last element, which was just added, up to its place. Whole
+  // elements are exchanged, and never while less runs, so the vector always
+  // holds every element once.
+  void sift_up(self^) safe {
     size_type child = self->items_.size() - 1;
     while (child > 0) {
       size_type parent = (child - 1) / 2;
@@ -8003,9 +8180,34 @@ public:
     place at = self.first_not_before(^const key);
     if (self.found(at, ^const key))
       return .ok(.some(replace<V>(^self.entry_at(at)->value, rel value)));
-    expected<(), entry_type> put = self.try_insert_at(at, entry_type{rel key, rel value});
+    expected<place, entry_type> put = self.try_insert_at(at, entry_type{rel key, rel value});
     if (put.is_err()) return .err((rel put).err_or_panic());
     return .ok(.none);
+  }
+
+  // As get_or_insert, but if memory runs out the map keeps the entries it
+  // had and .err gives the key and the value back.
+  expected<V^, entry_type> try_get_or_insert(self^, K key, V value) safe {
+    place at = self.first_not_before(^const key);
+    if (!self.found(at, ^const key)) {
+      expected<place, entry_type> put = self.try_insert_at(at, entry_type{rel key, rel value});
+      if (put.is_err()) return .err((rel put).err_or_panic());
+      at = (rel put).or_panic();
+    }
+    return .ok(^self.entry_at(at)->value);
+  }
+
+  // A copy of the map, or none if memory runs out for it; `cpy` panics
+  // there. Copying an entry can still panic if the copy of K or V does.
+  optional<map> try_clone(const self^) safe
+    requires(is_clone_v<K> && is_clone_v<V> && is_clone_v<Less>)
+  {
+    optional<vector<chunk_type>> chunks = detail::try_clone_rows(^const self->chunks_);
+    if (chunks.is_none()) return .none;
+    map copy(cpy self->less_);
+    copy.chunks_ = (rel chunks).or_panic();
+    copy.size_ = self->size_;
+    return .some(rel copy);
   }
 
   // The value of key, after inserting value for it if the map doesn't
@@ -8287,20 +8489,20 @@ private:
 
   // As insert_at, but if memory runs out the map keeps the entries it had
   // and .err gives e back. A full chunk may have been divided all the same.
-  expected<(), entry_type> try_insert_at(self^, place at, entry_type e) safe {
+  expected<place, entry_type> try_insert_at(self^, place at, entry_type e) safe {
     size_type chunks = self->chunks_.size();
     if (at.chunk == chunks &&
         (chunks == 0 || self->chunks_[chunks - 1].size() == chunk_capacity)) {
       chunk_type chunk{};
       expected<(), entry_type> first = mut chunk.try_push_back(rel e);
-      if (first.is_err()) return rel first;
+      if (first.is_err()) return .err((rel first).err_or_panic());
       expected<(), chunk_type> added = mut self->chunks_.try_push_back(rel chunk);
       if (added.is_err()) {
         chunk_type back = (rel added).err_or_panic();
         return .err((mut back.pop_back()).or_panic());
       }
       ++self->size_;
-      return .ok((,));
+      return .ok(place{chunks, 0});
     }
     if (at.chunk == chunks) {
       at = place{chunks - 1, self->chunks_[chunks - 1].size()};
@@ -8318,9 +8520,9 @@ private:
         at = place{at.chunk + 1, at.index - chunk_capacity / 2};
     }
     expected<(), entry_type> put = (^self->chunks_)[at.chunk].try_insert(at.index, rel e);
-    if (put.is_err()) return rel put;
+    if (put.is_err()) return .err((rel put).err_or_panic());
     ++self->size_;
-    return .ok((,));
+    return .ok(at);
   }
 
   // Removes the entry at that place.
@@ -8588,6 +8790,30 @@ public:
         mut self->entries_.try_insert(i, entry_type{rel key, rel value});
     if (put.is_err()) return .err((rel put).err_or_panic());
     return .ok(.none);
+  }
+
+  // As get_or_insert, but if memory runs out the map is left as it was and
+  // .err gives the key and the value back.
+  expected<V^, entry_type> try_get_or_insert(self^, K key, V value) safe {
+    size_type i = self.lower_bound(^const key);
+    if (!self.found(i, ^const key)) {
+      expected<(), entry_type> added =
+          mut self->entries_.try_insert(i, entry_type{rel key, rel value});
+      if (added.is_err()) return .err((rel added).err_or_panic());
+    }
+    return .ok(^(^self->entries_)[i].value);
+  }
+
+  // A copy of the map, or none if memory runs out for it; `cpy` panics
+  // there. Copying an entry can still panic if the copy of K or V does.
+  optional<flat_map> try_clone(const self^) safe
+    requires(is_clone_v<K> && is_clone_v<V> && is_clone_v<Less>)
+  {
+    optional<vector<entry_type>> entries = self->entries_.try_clone();
+    if (entries.is_none()) return .none;
+    flat_map copy(cpy self->less_);
+    copy.entries_ = (rel entries).or_panic();
+    return .some(rel copy);
   }
 
   // The value of key, after inserting value for it if the map doesn't
@@ -9058,6 +9284,46 @@ public:
     if (put.is_err()) return .err((rel put).err_or_panic());
     ++self->size_;
     return .ok(.none);
+  }
+
+  // As get_or_insert, but if memory runs out the map keeps the entries it
+  // had and .err gives the key and the value back.
+  expected<V^, entry_type> try_get_or_insert(self^, K key, V value) safe {
+    if (self->size_ >= self->buckets_.size()) {
+      size_type more = self->buckets_.size() == 0 ? 8 : 2 * self->buckets_.size();
+      if (!self.try_rehash(more) && self->buckets_.empty())
+        return .err(entry_type{rel key, rel value});
+    }
+    size_type b = self.bucket_of(^const key);
+    size_type n = self->buckets_[b].size();
+    for (size_type i = 0; i < n; ++i) {
+      if (detail::equal_to<K>(^const self->buckets_[b][i].key, ^const key))
+        return .ok(^(^(^self->buckets_)[b])[i].value);
+    }
+    expected<(), entry_type> added =
+        (^self->buckets_)[b].try_push_back(entry_type{rel key, rel value});
+    if (added.is_err()) return .err((rel added).err_or_panic());
+    ++self->size_;
+    return .ok(^(^(^self->buckets_)[b])[n].value);
+  }
+
+  // A copy of the map, or none if memory runs out for it; `cpy` panics
+  // there. Copying an entry can still panic if the copy of K or V does.
+  optional<unordered_map> try_clone(const self^) safe
+    requires(is_clone_v<K> && is_clone_v<V> && is_clone_v<Hash>)
+  {
+    optional<vector<bucket_type>> buckets = detail::try_clone_rows(^const self->buckets_);
+    if (buckets.is_none()) return .none;
+    unordered_map copy(cpy self->hash_);
+    copy.buckets_ = (rel buckets).or_panic();
+    copy.size_ = self->size_;
+    return .some(rel copy);
+  }
+
+  // As reserve, but if memory runs out the map is left as it was and the
+  // result is false.
+  bool try_reserve(self^, size_type n) safe {
+    return n <= self->buckets_.size() || self.try_rehash(n < 8 ? 8 : n);
   }
 
   // The value of key, after inserting value for it if the map doesn't
@@ -9592,6 +9858,24 @@ public:
     return .ok(true);
   }
 
+  // A copy of the set, or none if memory runs out for it; `cpy` panics
+  // there. Copying a key can still panic if K's copy does.
+  optional<unordered_set> try_clone(const self^) safe
+    requires(is_clone_v<K> && is_clone_v<Hash>)
+  {
+    auto keys = self->keys_.try_clone();
+    if (keys.is_none()) return .none;
+    unordered_set copy(cpy *self->keys_.hash_function());
+    copy.keys_ = (rel keys).or_panic();
+    return .some(rel copy);
+  }
+
+  // As reserve, but if memory runs out the set is left as it was and the
+  // result is false.
+  bool try_reserve(self^, size_type n) safe {
+    return mut self->keys_.try_reserve(n);
+  }
+
   bool contains(const self^, const K^ key) safe {
     return self->keys_.contains_key(key);
   }
@@ -9798,6 +10082,18 @@ public:
       return .err(rel entry.key);
     }
     return .ok((rel put).or_panic().is_none());
+  }
+
+  // A copy of the set, or none if memory runs out for it; `cpy` panics
+  // there. Copying a key can still panic if K's copy does.
+  optional<set> try_clone(const self^) safe
+    requires(is_clone_v<K> && is_clone_v<Less>)
+  {
+    auto keys = self->keys_.try_clone();
+    if (keys.is_none()) return .none;
+    set copy(cpy *self->keys_.key_comp());
+    copy.keys_ = (rel keys).or_panic();
+    return .some(rel copy);
   }
 
   // Each lookup takes the key, or what key_view<K> gives to stand for one: a
@@ -10007,6 +10303,18 @@ public:
     expected<(), K> put = mut self->keys_.try_insert(i, rel key);
     if (put.is_err()) return .err((rel put).err_or_panic());
     return .ok(true);
+  }
+
+  // A copy of the set, or none if memory runs out for it; `cpy` panics
+  // there. Copying a key can still panic if K's copy does.
+  optional<flat_set> try_clone(const self^) safe
+    requires(is_clone_v<K> && is_clone_v<Less>)
+  {
+    optional<vector<K>> keys = self->keys_.try_clone();
+    if (keys.is_none()) return .none;
+    flat_set copy(cpy self->less_);
+    copy.keys_ = (rel keys).or_panic();
+    return .some(rel copy);
   }
 
   // Each lookup takes the key, or what key_view<K> gives to stand for one: a
@@ -10479,6 +10787,39 @@ public:
     return n <= self->capacity_ || self.try_reallocate(n);
   }
 
+  // As resize and shrink_to_fit, but if memory runs out the deque is left as
+  // it was and the result is false. Copying value can still panic if T's
+  // copy does.
+  bool try_resize(self^, size_type n, T value) safe requires(is_clone_v<T>) {
+    if (n > self->capacity_) {
+      // At least double, or just n if there is no memory for that.
+      size_type cap = self->capacity_;
+      bool doubled = cap <= size_type(-1) / 2 && 2 * cap > n && self.try_reallocate(2 * cap);
+      if (!doubled && !self.try_reallocate(n)) return false;
+    }
+    self.resize(n, rel value);
+    return true;
+  }
+
+  bool try_shrink_to_fit(self^) noexcept safe {
+    if (self->size_ == self->capacity_) return true;
+    if (self->size_ == 0) {
+      self.shrink_to_fit();
+      return true;
+    }
+    return self.try_reallocate(self->size_);
+  }
+
+  // A copy of the deque, or none if memory runs out for its buffer; `cpy`
+  // panics there. Copying an element can still panic if T's copy does.
+  optional<deque> try_clone(const self^) safe requires(is_clone_v<T>) {
+    deque copy{};
+    if (!mut copy.try_reserve(self->size_)) return .none;
+    for (size_type i = 0; i < self->size_; ++i)
+      mut copy.push_back(cpy self[i]);
+    return .some(rel copy);
+  }
+
   // As push_back and push_front, but if the deque is full and can't grow, it
   // is left as it was and .err gives t back.
   expected<(), T> try_push_back(self^, T t) noexcept safe {
@@ -10591,7 +10932,7 @@ private:
   }
 
   // As reallocate, but if the memory can't be had nothing changes and the
-  // result is false. ncap is more than the capacity.
+  // result is false. ncap is at least the size, and not zero.
   bool try_reallocate(self^, size_type ncap) noexcept safe {
     static_assert(relocates_as_bytes_v<T>);
     void* storage = try_allocate_array(ncap, sizeof(T), alignof(T));
@@ -10847,6 +11188,22 @@ public:
   // empty queue.
   optional<const value_type^> peek(const self^) noexcept safe { return self->items_.first(); }
   optional<const value_type^> peek_back(const self^) noexcept safe { return self->items_.last(); }
+
+  // As push, but if memory runs out the queue is left as it was and .err
+  // gives t back.
+  expected<(), T> try_push(self^, T t) noexcept safe {
+    return mut self->items_.try_push_back(rel t);
+  }
+
+  // A copy of the queue, or none if memory runs out for it; `cpy` panics
+  // there. Copying an element can still panic if T's copy does.
+  optional<queue> try_clone(const self^) safe requires(is_clone_v<T>) {
+    optional<deque<T>> items = self->items_.try_clone();
+    if (items.is_none()) return .none;
+    queue copy{};
+    copy.items_ = (rel items).or_panic();
+    return .some(rel copy);
+  }
 
 private:
   deque<T> items_;

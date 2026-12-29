@@ -508,6 +508,28 @@ public:
     unsafe { return ^*const_cast<T*>(addr *self->p_->data_.get()); }
   }
 
+  // As make_mut, but none, with the arc as it was, if memory runs out for
+  // the new allocation. Copying the value can still panic if T's copy does.
+  optional<T^> try_make_mut(self^) safe requires(is_clone_v<T>) {
+    std::size_t one = 1;
+    if (!self->p_->strong_.compare_exchange_strong(^one, 0)) {
+      expected<arc, T> made = try_new(cpy *self->p_->data_.get());
+      if (made.is_err()) return .none;
+      *self = (rel made).or_panic();
+    } else if (self->p_->weak_.load() != 1) {
+      void* storage = try_allocate_array(1, sizeof(arc_inner), alignof(arc_inner));
+      if (!storage) {
+        // Nothing has moved: this is the only arc again.
+        self->p_->strong_.store(1);
+        return .none;
+      }
+      unsafe { self->p_ = new(storage) arc_inner(release(self->p_)); }
+    } else {
+      self->p_->strong_.store(1);
+    }
+    unsafe { return .some(^*const_cast<T*>(addr *self->p_->data_.get())); }
+  }
+
 private:
   // Takes the value out for the only arc, which has set the strong count to 0
   // and must not use p again.
