@@ -1594,6 +1594,30 @@ bool Attributor::isAssumedDead(const Use &U,
                        UsedAssumedInformation, CheckBBLivenessOnly, DepClass);
 }
 
+const AAIsDead *
+Attributor::lookupFunctionLiveness(const Function &F,
+                                   const IRPosition::CallBaseContext *CBCtx,
+                                   const AbstractAttribute *QueryingAA) {
+  // The abstract attribute of a position never changes once created.
+  if (!CBCtx) {
+    if (const AAIsDead *LivenessAA = FunctionLiveness.lookup(&F)) {
+      LastLivenessFn = &F;
+      LastLivenessAA = LivenessAA;
+      return LivenessAA;
+    }
+  }
+
+  const AAIsDead *LivenessAA = getOrCreateAAFor<AAIsDead>(
+      IRPosition::function(F, CBCtx), QueryingAA, DepClassTy::NONE);
+  if (LivenessAA && !CBCtx) {
+    FunctionLiveness[&F] = LivenessAA;
+    LastLivenessFn = &F;
+    LastLivenessAA = LivenessAA;
+  }
+
+  return LivenessAA;
+}
+
 bool Attributor::isAssumedDead(const Instruction &I,
                                const AbstractAttribute *QueryingAA,
                                const AAIsDead *FnLivenessAA,
@@ -1610,8 +1634,7 @@ bool Attributor::isAssumedDead(const Instruction &I,
 
   const Function &F = *I.getFunction();
   if (!FnLivenessAA || FnLivenessAA->getAnchorScope() != &F)
-    FnLivenessAA = getOrCreateAAFor<AAIsDead>(IRPosition::function(F, CBCtx),
-                                              QueryingAA, DepClassTy::NONE);
+    FnLivenessAA = getFunctionLiveness(F, CBCtx, QueryingAA);
 
   // Don't use recursive reasoning.
   if (!FnLivenessAA || QueryingAA == FnLivenessAA)
@@ -1713,8 +1736,7 @@ bool Attributor::isAssumedDead(const BasicBlock &BB,
     return false;
   const Function &F = *BB.getParent();
   if (!FnLivenessAA || FnLivenessAA->getAnchorScope() != &F)
-    FnLivenessAA = getOrCreateAAFor<AAIsDead>(IRPosition::function(F),
-                                              QueryingAA, DepClassTy::NONE);
+    FnLivenessAA = getFunctionLiveness(F, nullptr, QueryingAA);
 
   // Don't use recursive reasoning.
   if (!FnLivenessAA || QueryingAA == FnLivenessAA)
