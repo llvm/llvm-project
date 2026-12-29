@@ -4973,8 +4973,13 @@ static SDValue lowerBuildVectorViaPacking(SDValue Op, SelectionDAG &DAG,
                              ElemDL, XLenVT, A, B),
           0);
 
-    A = DAG.getNode(ISD::AND, SDLoc(A), XLenVT, A, Mask);
-    B = DAG.getNode(ISD::AND, SDLoc(B), XLenVT, B, Mask);
+    // A frozen undef or poison element can take any value, so use zero instead.
+    A = A.isUndef()
+            ? DAG.getConstant(0, SDLoc(A), XLenVT)
+            : DAG.getNode(ISD::AND, SDLoc(A), XLenVT, DAG.getFreeze(A), Mask);
+    B = B.isUndef()
+            ? DAG.getConstant(0, SDLoc(B), XLenVT)
+            : DAG.getNode(ISD::AND, SDLoc(B), XLenVT, DAG.getFreeze(B), Mask);
     SDValue ShtAmt = DAG.getConstant(ElemSizeInBits, ElemDL, XLenVT);
     return DAG.getNode(ISD::OR, ElemDL, XLenVT, A,
                        DAG.getNode(ISD::SHL, ElemDL, XLenVT, B, ShtAmt),
@@ -26299,11 +26304,6 @@ SDValue RISCVTargetLowering::PerformDAGCombine(SDNode *N,
     }
     break;
   }
-  case RISCVISD::PSLL: {
-    if (isNullConstant(N->getOperand(1)))
-      return N->getOperand(0);
-    break;
-  }
   case RISCVISD::SSHA:
   case RISCVISD::SSHAR:
   case RISCVISD::SSHL:
@@ -26356,13 +26356,35 @@ SDValue RISCVTargetLowering::PerformDAGCombine(SDNode *N,
     return DAG.getNode(ShiftOpc, DL, VT, N->getOperand(0),
                        DAG.getConstant(EltBits - 1, DL, XLenVT));
   }
+  case RISCVISD::PSLL:
   case RISCVISD::PSRL:
   case RISCVISD::PSRA: {
     auto *C2 = dyn_cast<ConstantSDNode>(N->getOperand(1));
     if (!C2)
       break;
-    if (C2->isZero())
+
+    // All element widths use the low 5 bits of the shift amount.
+    unsigned ShAmt = C2->getZExtValue() & 31;
+    if (!ShAmt)
       return N->getOperand(0);
+
+    unsigned Opc = N->getOpcode();
+    EVT VT = N->getValueType(0);
+    unsigned EltBits = VT.getScalarSizeInBits();
+
+    // Oversized logical shifts produce zero. For PSRA, shifting by EltBits - 1
+    // already fills each element with its sign bit and fits the immediate form.
+    if (Opc == RISCVISD::PSRA)
+      ShAmt = std::min(ShAmt, EltBits - 1);
+    else if (ShAmt >= EltBits)
+      return DAG.getConstant(0, DL, VT);
+
+    if (ShAmt != C2->getZExtValue())
+      return DAG.getNode(Opc, DL, VT, N->getOperand(0),
+                         DAG.getConstant(ShAmt, DL, XLenVT));
+
+    if (Opc == RISCVISD::PSLL)
+      break;
 
     // Fold (PSRL/PSRA (trunc (PSRL X, C1)), C2) -> (trunc (PSRL/PSRA X, C1+C2))
     // Fold (PSRL/PSRA (concat (trunc (PSRL X, C1)), (trunc (PSRL Y, C1))), C2)
@@ -26397,16 +26419,15 @@ SDValue RISCVTargetLowering::PerformDAGCombine(SDNode *N,
         return std::nullopt;
       return TruncPSRLMatch{NewShAmt, PSRLVal.getOperand(0)};
     };
-    auto MakeFoldedShift = [&](const TruncPSRLMatch &M, EVT VT,
-                               unsigned OuterOpc) {
-      SDValue NewShift = DAG.getNode(OuterOpc, DL, M.Src.getValueType(), M.Src,
+    auto MakeFoldedShift = [&](const TruncPSRLMatch &M, EVT VT) {
+      SDValue NewShift = DAG.getNode(Opc, DL, M.Src.getValueType(), M.Src,
                                      DAG.getConstant(M.NewShAmt, DL, XLenVT));
       return DAG.getNode(ISD::TRUNCATE, DL, VT, NewShift);
     };
 
     SDValue Src = N->getOperand(0);
     if (auto M = MatchTruncPSRL(Src, C2))
-      return MakeFoldedShift(*M, Src.getValueType(), N->getOpcode());
+      return MakeFoldedShift(*M, VT);
 
     if (Src.getOpcode() == ISD::CONCAT_VECTORS && Src.hasOneUse() &&
         Src.getNumOperands() == 2) {
@@ -26415,10 +26436,9 @@ SDValue RISCVTargetLowering::PerformDAGCombine(SDNode *N,
       auto M0 = MatchTruncPSRL(Op0, C2);
       auto M1 = MatchTruncPSRL(Op1, C2);
       if (M0 && M1)
-        return DAG.getNode(
-            ISD::CONCAT_VECTORS, DL, N->getValueType(0),
-            MakeFoldedShift(*M0, Op0.getValueType(), N->getOpcode()),
-            MakeFoldedShift(*M1, Op1.getValueType(), N->getOpcode()));
+        return DAG.getNode(ISD::CONCAT_VECTORS, DL, VT,
+                           MakeFoldedShift(*M0, Op0.getValueType()),
+                           MakeFoldedShift(*M1, Op1.getValueType()));
     }
 
     break;
@@ -32103,7 +32123,9 @@ bool RISCVTargetLowering::fallBackToDAGISel(const Instruction &Inst) const {
       Op == Instruction::ICmp || Op == Instruction::ZExt ||
       Op == Instruction::SExt || Op == Instruction::ExtractElement ||
       Op == Instruction::Select || Op == Instruction::FCmp ||
-      Op == Instruction::FPExt || Op == Instruction::FPTrunc)
+      Op == Instruction::FPExt || Op == Instruction::FPTrunc ||
+      Op == Instruction::FPToSI || Op == Instruction::FPToUI ||
+      Op == Instruction::Trunc)
     return false;
 
   if (auto *II = dyn_cast<IntrinsicInst>(&Inst)) {

@@ -1,7 +1,7 @@
 ; The symtab must record the full 64-bit size; a 32-bit field would store 1.
 
-; RUN: env LLVM_OVERRIDE_PRODUCER=producer opt -o %t %s
-; RUN: env LLVM_OVERRIDE_PRODUCER=producer llvm-lto2 dump-symtab %t | FileCheck %s
+; RUN: opt -o %t %s
+; RUN: llvm-lto2 dump-symtab %t | FileCheck %s
 
 target datalayout = "e-m:e-i64:64-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -17,7 +17,7 @@ define void @use() {
 }
 
 ; CHECK:      version: 5
-; CHECK-NEXT: producer: producer
+; CHECK-NEXT: producer:
 ; CHECK-NEXT: target triple: x86_64-unknown-linux-gnu
 ; CHECK-NEXT: source filename: irsymtab-large-common.ll
 ; CHECK-NEXT: dependent libraries:

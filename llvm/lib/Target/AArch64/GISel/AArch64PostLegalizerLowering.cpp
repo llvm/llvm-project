@@ -1554,14 +1554,17 @@ AArch64PostLegalizerLoweringImpl::AArch64PostLegalizerLoweringImpl(
 {
 }
 
-bool runPostLegalizerLowering(
-    MachineFunction &MF,
-    const AArch64PostLegalizerLoweringImplRuleConfig &RuleConfig) {
+bool runPostLegalizerLowering(MachineFunction &MF) {
   if (MF.getProperties().hasFailedISel())
     return false;
   const Function &F = MF.getFunction();
 
   const AArch64Subtarget &ST = MF.getSubtarget<AArch64Subtarget>();
+  AArch64PostLegalizerLoweringImplRuleConfig RuleConfig;
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().aarch64postlegalizerlowering_only_enable_rule))
+    reportFatalUsageError("invalid rule identifier");
+
   CombinerInfo CInfo(/*AllowIllegalOps=*/true, /*ShouldLegalizeIllegal=*/false,
                      /*LegalizerInfo=*/nullptr, /*OptEnabled=*/true,
                      F.hasOptSize(), F.hasMinSize());
@@ -1587,9 +1590,6 @@ public:
 
   bool runOnMachineFunction(MachineFunction &MF) override;
   void getAnalysisUsage(AnalysisUsage &AU) const override;
-
-private:
-  AArch64PostLegalizerLoweringImplRuleConfig RuleConfig;
 };
 } // end anonymous namespace
 
@@ -1601,15 +1601,12 @@ void AArch64PostLegalizerLoweringLegacy::getAnalysisUsage(
 }
 
 AArch64PostLegalizerLoweringLegacy::AArch64PostLegalizerLoweringLegacy()
-    : MachineFunctionPass(ID) {
-  if (!RuleConfig.parseCommandLineOption())
-    report_fatal_error("Invalid rule identifier");
-}
+    : MachineFunctionPass(ID) {}
 
 bool AArch64PostLegalizerLoweringLegacy::runOnMachineFunction(
     MachineFunction &MF) {
   assert(MF.getProperties().hasLegalized() && "Expected a legalized function?");
-  return runPostLegalizerLowering(MF, RuleConfig);
+  return runPostLegalizerLowering(MF);
 }
 
 char AArch64PostLegalizerLoweringLegacy::ID = 0;
@@ -1620,23 +1617,11 @@ INITIALIZE_PASS_END(AArch64PostLegalizerLoweringLegacy, DEBUG_TYPE,
                     "Lower AArch64 MachineInstrs after legalization", false,
                     false)
 
-AArch64PostLegalizerLoweringPass::AArch64PostLegalizerLoweringPass()
-    : RuleConfig(
-          std::make_unique<AArch64PostLegalizerLoweringImplRuleConfig>()) {
-  if (!RuleConfig->parseCommandLineOption())
-    reportFatalUsageError("invalid rule identifier");
-}
-
-AArch64PostLegalizerLoweringPass::AArch64PostLegalizerLoweringPass(
-    AArch64PostLegalizerLoweringPass &&) = default;
-
-AArch64PostLegalizerLoweringPass::~AArch64PostLegalizerLoweringPass() = default;
-
 PreservedAnalyses
 AArch64PostLegalizerLoweringPass::run(MachineFunction &MF,
                                       MachineFunctionAnalysisManager &MFAM) {
   MFPropsModifier _(*this, MF);
-  const bool Changed = runPostLegalizerLowering(MF, *RuleConfig);
+  const bool Changed = runPostLegalizerLowering(MF);
 
   if (!Changed)
     return PreservedAnalyses::all();

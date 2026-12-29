@@ -114,6 +114,17 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  nearest_integer_test
+  SUITE
+    libc-fputil-tests
+  SRCS
+    nearest_integer_test.cpp
+  DEPENDS
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.nearest_integer
+)
+
+add_fp_unittest(
   double_double_test
   SUITE
     libc-fputil-tests
@@ -123,6 +134,7 @@ add_fp_unittest(
     libc.src.__support.FPUtil.double_double
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
+    libc.src.__support.macros.properties.cpu_features
 )
 
 add_fp_unittest(
