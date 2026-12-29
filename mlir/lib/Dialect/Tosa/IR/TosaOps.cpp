@@ -1117,7 +1117,7 @@ static LogicalResult verifyPoolingOp(T op) {
 }
 
 template <typename T>
-static LogicalResult verifyAvgPoolCommonTypeAndZpChecks(T op) {
+static LogicalResult verifyAvgPoolCommonTypeChecks(T op) {
   const Type inputETy = getStorageElementTypeOrSelf(op.getInput().getType());
   const Type resultETy = getStorageElementTypeOrSelf(op.getOutput().getType());
   const Type inputZpETy =
@@ -1148,14 +1148,6 @@ static LogicalResult verifyAvgPoolCommonTypeAndZpChecks(T op) {
                           "element type, got ")
            << resultETy << " and " << outputZpETy;
 
-  FailureOr<int64_t> maybeIZp = op.getInputZeroPoint();
-  if (succeeded(maybeIZp) && op.verifyInputZeroPoint(*maybeIZp).failed())
-    return failure();
-
-  FailureOr<int64_t> maybeOZp = op.getOutputZeroPoint();
-  if (succeeded(maybeOZp) && op.verifyOutputZeroPoint(*maybeOZp).failed())
-    return failure();
-
   return success();
 }
 
@@ -1185,7 +1177,7 @@ static void extractAdaptivePoolingConstShapeOperands(
 LogicalResult tosa::AvgPool2dOp::verify() {
   if (failed(verifyPoolingOp(*this)))
     return failure();
-  if (failed(verifyAvgPoolCommonTypeAndZpChecks(*this)))
+  if (failed(verifyAvgPoolCommonTypeChecks(*this)))
     return failure();
   return success();
 }
@@ -1203,7 +1195,15 @@ LogicalResult tosa::AvgPool2dAdaptiveOp::verify() {
                                  values.pad, getInput(), getOutput())))
     return failure();
 
-  if (failed(verifyAvgPoolCommonTypeAndZpChecks(*this)))
+  if (failed(verifyAvgPoolCommonTypeChecks(*this)))
+    return failure();
+
+  FailureOr<int64_t> maybeIZp = getInputZeroPoint();
+  if (succeeded(maybeIZp) && verifyInputZeroPoint(*maybeIZp).failed())
+    return failure();
+
+  FailureOr<int64_t> maybeOZp = getOutputZeroPoint();
+  if (succeeded(maybeOZp) && verifyOutputZeroPoint(*maybeOZp).failed())
     return failure();
 
   return success();
@@ -3231,7 +3231,9 @@ LogicalResult TransposeOp::reifyResultShapes(
   const llvm::ArrayRef<int32_t> transposePerms = getPerms();
 
   Value input = getInput1();
-  auto inputType = cast<TensorType>(input.getType());
+  auto inputType = dyn_cast<RankedTensorType>(input.getType());
+  if (!inputType)
+    return failure();
 
   SmallVector<OpFoldResult> returnedDims(inputType.getRank());
   for (auto dim : transposePerms) {

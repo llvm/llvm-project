@@ -341,6 +341,13 @@ public:
         return true;
       }
       break;
+    case Value::ConstantPtrAuthVal:
+      // On arm64e, Clang emits a signed pointer such as `&some_function` as a
+      // ConstantPtrAuth. Signing requires the target's keys, which the
+      // interpreter does not have, so resolve it to the unsigned pointer.
+      if (const auto *ptrauth = dyn_cast<ConstantPtrAuth>(constant))
+        return ResolveConstantValue(value, ptrauth->getPointer());
+      break;
     }
     return false;
   }
@@ -523,6 +530,9 @@ static bool CanResolveConstant(llvm::Constant *constant) {
     }
   case Value::ConstantPointerNullVal:
     return true;
+  case Value::ConstantPtrAuthVal:
+    // Resolved to the unsigned pointer; see ResolveConstantValue.
+    return CanResolveConstant(cast<ConstantPtrAuth>(constant)->getPointer());
   }
 }
 

@@ -616,7 +616,7 @@ public:
 } // end anonymous namespace
 
 Defined *Thunk::addSymbol(StringRef name, uint8_t type, uint64_t value,
-                          InputSectionBase &section) {
+                          InputSection &section) {
   Defined *d =
       addSyntheticLocal(ctx, name, type, value + offset, /*size=*/0, section);
   syms.push_back(d);
@@ -1257,7 +1257,9 @@ void MipsThunk::addSymbols(ThunkSection &isec) {
 
 InputSection *MipsThunk::getTargetInputSection() const {
   auto &dr = cast<Defined>(destination);
-  return dyn_cast<InputSection>(dr.section);
+  if (!dr.section->isDirectToOS())
+    return nullptr;
+  return dr.section;
 }
 
 // Write microMIPS R2-R5 LA25 thunk code
@@ -1282,7 +1284,9 @@ void MicroMipsThunk::addSymbols(ThunkSection &isec) {
 
 InputSection *MicroMipsThunk::getTargetInputSection() const {
   auto &dr = cast<Defined>(destination);
-  return dyn_cast<InputSection>(dr.section);
+  if (!dr.section->isDirectToOS())
+    return nullptr;
+  return dr.section;
 }
 
 // Write microMIPS R6 LA25 thunk code
@@ -1307,7 +1311,9 @@ void MicroMipsR6Thunk::addSymbols(ThunkSection &isec) {
 
 InputSection *MicroMipsR6Thunk::getTargetInputSection() const {
   auto &dr = cast<Defined>(destination);
-  return dyn_cast<InputSection>(dr.section);
+  if (!dr.section->isDirectToOS())
+    return nullptr;
+  return dr.section;
 }
 
 void elf::writePPC32PltCallStub(Ctx &ctx, uint8_t *buf, uint64_t p,
@@ -1584,7 +1590,7 @@ void HexagonThunk::writeTo(uint8_t *buf) {
 }
 void HexagonThunk::addSymbols(ThunkSection &isec) {
   Symbol *enclosing = isec.getEnclosingSymbol(relOffset);
-  StringRef src = enclosing ? enclosing->getName() : isec.name;
+  StringRef src = enclosing ? enclosing->getName() : isec.name();
 
   addSymbol(
       saver().save("__hexagon_thunk_" + destination.getName() + "_from_" + src),

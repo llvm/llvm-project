@@ -34,11 +34,13 @@ class ScopedUnwinding {
   explicit ScopedUnwinding(AsanThread *t) : thread(t) {
     if (thread) {
       can_unwind = !thread->isUnwinding();
-      thread->setUnwinding(true);
+      if (can_unwind)
+        thread->setUnwinding(true);
     }
   }
   ~ScopedUnwinding() {
-    if (thread)
+    // Only the scope that set the flag clears it.
+    if (thread && can_unwind)
       thread->setUnwinding(false);
   }
 

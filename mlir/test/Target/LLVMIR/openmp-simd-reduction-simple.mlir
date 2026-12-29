@@ -10,7 +10,7 @@ omp.declare_reduction @add_reduction_f32 : f32 init {
   %0 = llvm.fadd %arg0, %arg1 fastmath<contract> : f32
   omp.yield(%0 : f32)
 }
-llvm.func @_QPsimd_reduction(%arg0: !llvm.ptr {fir.bindc_name = "a", llvm.nocapture}, %arg1: !llvm.ptr {fir.bindc_name = "sum", llvm.nocapture}) {
+llvm.func @_QPsimd_reduction(%arg0: !llvm.ptr {fir.bindc_name = "a", llvm.captures = #llvm.captures<none>}, %arg1: !llvm.ptr {fir.bindc_name = "sum", llvm.captures = #llvm.captures<none>}) {
   %0 = llvm.mlir.constant(0.000000e+00 : f32) : f32
   %1 = llvm.mlir.constant(1 : i32) : i32
   %2 = llvm.mlir.constant(1024 : i32) : i32

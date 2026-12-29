@@ -13,8 +13,15 @@ func.func @test_argmax(%arg0: tensor<14x19xbf16>) -> tensor<14xi32> {
 
 // -----
 func.func @test_argmin(%arg0: tensor<14x19xbf16>) -> tensor<14xi32> {
-  // expected-error@+1 {{'tosa.argmin' op illegal: requires any of [bf16] profiles/extensions to be specified in the target environment}}
+  // expected-error@+1 {{'tosa.argmin' op illegal: requires all of [argmin, bf16] profiles/extensions to be specified in the target environment}}
   %0 = tosa.argmin %arg0 axis(1) : (tensor<14x19xbf16>) -> tensor<14xi32>
+  return %0 : tensor<14xi32>
+}
+
+// -----
+func.func @test_argmin_missing_argmin_extension(%arg0: tensor<14x19xi8>) -> tensor<14xi32> {
+  // expected-error@+1 {{'tosa.argmin' op illegal: requires any of [argmin] profiles/extensions to be specified in the target environment}}
+  %0 = tosa.argmin %arg0 axis(1) : (tensor<14x19xi8>) -> tensor<14xi32>
   return %0 : tensor<14xi32>
 }
 

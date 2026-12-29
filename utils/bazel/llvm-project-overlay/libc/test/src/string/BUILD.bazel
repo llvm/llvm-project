@@ -58,8 +58,14 @@ libc_test(
     name = "strcmp_test",
     srcs = ["strcmp_test.cpp"],
     deps = [
+        "//libc/src/__support/macros/properties:os",
         "//libc/src/string:strcmp",
-    ],
+    ] + select({
+        "//libc:full_build": [],
+        "//conditions:default": [
+            ":protected_pages",
+        ],
+    }),
 )
 
 libc_test(

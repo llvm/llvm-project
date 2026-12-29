@@ -37,7 +37,7 @@ Expected<ProgramTy> ProgramTy::create(ol_context_handle_t Context,
 }
 
 Expected<MemoryBufferRef> ProgramTy::getImage() const {
-  void *Base = nullptr;
+  const void *Base = nullptr;
   size_t Size = 0;
   if (auto Res = olGetProgramInfo(Handle, OL_PROGRAM_INFO_IMAGE_BASE,
                                   sizeof(Base), &Base))
@@ -93,7 +93,7 @@ Error ProgramTy::readGlobalFromImage(const char *Name, void *Dst,
                               "failed to find global symbol %s: %s", Name,
                               Res->Details);
 
-  void *ImageAddress = nullptr;
+  const void *ImageAddress = nullptr;
   if (auto Res =
           olGetSymbolInfo(Symbol, OL_SYMBOL_INFO_GLOBAL_VARIABLE_HOST_ADDRESS,
                           sizeof(ImageAddress), &ImageAddress))

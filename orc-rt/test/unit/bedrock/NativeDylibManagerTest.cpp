@@ -63,12 +63,12 @@ static Expected<SymbolLookupResult> syncLookup(NativeDylibManager &NDM,
 }
 
 TEST(NativeDylibManagerTest, Create) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   NativeDylibManager NDM(S);
 }
 
 TEST(NativeDylibManagerTest, Load) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   NativeDylibManager NDM(S);
 
   EXPECT_THAT_EXPECTED(syncLoad(NDM, ORC_RT_TEST_DYLIB_PATH),
@@ -76,14 +76,14 @@ TEST(NativeDylibManagerTest, Load) {
 }
 
 TEST(NativeDylibManagerTest, LoadNonExistent) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   NativeDylibManager NDM(S);
 
   EXPECT_THAT_EXPECTED(syncLoad(NDM, "/no/such/library.dylib"), Failed());
 }
 
 TEST(NativeDylibManagerTest, LoadEmptyPathReturnsGlobalHandle) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   NativeDylibManager NDM(S);
 
   // The global handle's value is implementation-defined, so verify by looking
@@ -100,7 +100,7 @@ TEST(NativeDylibManagerTest, LoadEmptyPathReturnsGlobalHandle) {
 }
 
 TEST(NativeDylibManagerTest, LookupSingleSymbol) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   NativeDylibManager NDM(S);
 
   auto Handle = syncLoad(NDM, ORC_RT_TEST_DYLIB_PATH);
@@ -119,7 +119,7 @@ TEST(NativeDylibManagerTest, LookupSingleSymbol) {
 }
 
 TEST(NativeDylibManagerTest, LookupMultipleSymbols) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   NativeDylibManager NDM(S);
 
   auto Handle = syncLoad(NDM, ORC_RT_TEST_DYLIB_PATH);
@@ -142,7 +142,7 @@ TEST(NativeDylibManagerTest, LookupMultipleSymbols) {
 }
 
 TEST(NativeDylibManagerTest, LookupWeakMissingSymbol) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   NativeDylibManager NDM(S);
 
   auto Handle = syncLoad(NDM, ORC_RT_TEST_DYLIB_PATH);
@@ -157,7 +157,7 @@ TEST(NativeDylibManagerTest, LookupWeakMissingSymbol) {
 }
 
 TEST(NativeDylibManagerTest, LookupRequiredMissingSymbol) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   NativeDylibManager NDM(S);
 
   auto Handle = syncLoad(NDM, ORC_RT_TEST_DYLIB_PATH);
@@ -171,7 +171,7 @@ TEST(NativeDylibManagerTest, LookupRequiredMissingSymbol) {
 }
 
 TEST(NativeDylibManagerTest, LookupMixedRequiredAndWeak) {
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
   NativeDylibManager NDM(S);
 
   auto Handle = syncLoad(NDM, ORC_RT_TEST_DYLIB_PATH);

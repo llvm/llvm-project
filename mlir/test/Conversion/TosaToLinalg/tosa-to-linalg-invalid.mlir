@@ -70,6 +70,30 @@ func.func @rescale_unsupported_i48_output(%arg0: tensor<2xi8>) -> tensor<2xi48> 
 
 // -----
 
+func.func @rescale_unranked_input(%arg0: tensor<*xi8>) -> tensor<?x?x?xi8> {
+  %multiplier = "tosa.const"() <{values = dense<1> : tensor<1xi32> }> : () -> tensor<1xi32>
+  %shift = "tosa.const"() <{values = dense<0> : tensor<1xi8> }> : () -> tensor<1xi8>
+  %input_zp = "tosa.const"() <{values = dense<0> : tensor<1xi8>}> : () -> tensor<1xi8>
+  %output_zp = "tosa.const"() <{values = dense<0> : tensor<1xi8>}> : () -> tensor<1xi8>
+  // expected-error@+1 {{failed to legalize operation 'tosa.rescale'}}
+  %0 = tosa.rescale %arg0, %multiplier, %shift, %input_zp, %output_zp scale32(true) rounding_mode<SINGLE_ROUND> per_channel(false) input_unsigned(false) output_unsigned(false) : (tensor<*xi8>, tensor<1xi32>, tensor<1xi8>, tensor<1xi8>, tensor<1xi8>) -> tensor<?x?x?xi8>
+  return %0 : tensor<?x?x?xi8>
+}
+
+// -----
+
+func.func @rescale_unranked_output(%arg0: tensor<13x21x3xi8>) -> tensor<*xi8> {
+  %multiplier = "tosa.const"() <{values = dense<1> : tensor<1xi32> }> : () -> tensor<1xi32>
+  %shift = "tosa.const"() <{values = dense<0> : tensor<1xi8> }> : () -> tensor<1xi8>
+  %input_zp = "tosa.const"() <{values = dense<0> : tensor<1xi8>}> : () -> tensor<1xi8>
+  %output_zp = "tosa.const"() <{values = dense<0> : tensor<1xi8>}> : () -> tensor<1xi8>
+  // expected-error@+1 {{failed to legalize operation 'tosa.rescale'}}
+  %0 = tosa.rescale %arg0, %multiplier, %shift, %input_zp, %output_zp scale32(true) rounding_mode<SINGLE_ROUND> per_channel(false) input_unsigned(false) output_unsigned(false) : (tensor<13x21x3xi8>, tensor<1xi32>, tensor<1xi8>, tensor<1xi8>, tensor<1xi8>) -> tensor<*xi8>
+  return %0 : tensor<*xi8>
+}
+
+// -----
+
 // CHECK-LABEL: @rescale_invalid_input_zp
 func.func @rescale_invalid_input_zp(%arg0: tensor<2xi32>) -> tensor<2xi32> {
   %multiplier = "tosa.const"() <{values = dense<1073741824> : tensor<1xi32> }> : () -> tensor<1xi32>
@@ -118,6 +142,25 @@ func.func @unranked_reduce(%arg0: tensor<*xf32>) -> tensor<*xf32> {
   // expected-error@+1 {{failed to legalize operation 'tosa.reduce_sum'}}
   %0 = tosa.reduce_sum %arg0 axis(0) : (tensor<*xf32>) -> tensor<*xf32>
   return %0 : tensor<*xf32>
+}
+
+// -----
+
+// The result type is more dynamic than the shape inferred from the input,
+// which means the IR has not been processed by --tosa-infer-shapes.
+func.func @reduce_uninferred_result(%arg0: tensor<2x3x?x?xi1>) -> tensor<?x?x?x?xi1> {
+  // expected-error@+1 {{failed to legalize operation 'tosa.reduce_all'}}
+  %0 = tosa.reduce_all %arg0 axis(1) : (tensor<2x3x?x?xi1>) -> tensor<?x?x?x?xi1>
+  return %0 : tensor<?x?x?x?xi1>
+}
+
+// -----
+
+// The reduced axis is dynamic in the result type, but must be 1.
+func.func @reduce_uninferred_axis(%arg0: tensor<?x?xf32>) -> tensor<?x?xf32> {
+  // expected-error@+1 {{failed to legalize operation 'tosa.reduce_sum'}}
+  %0 = tosa.reduce_sum %arg0 axis(1) : (tensor<?x?xf32>) -> tensor<?x?xf32>
+  return %0 : tensor<?x?xf32>
 }
 
 // -----

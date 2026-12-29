@@ -17,3 +17,11 @@ MCSection *BPFTargetLoweringObjectFileELF::getSectionForJumpTable(
     const MachineJumpTableEntry *JTE) const {
   return getContext().getELFSection(".jumptables", ELF::SHT_PROGBITS, 0);
 }
+
+MCSection *BPFTargetLoweringObjectFileELF::SelectSectionForGlobal(
+    const GlobalObject *GO, SectionKind Kind, const TargetMachine &TM) const {
+  // libbpf accepts subprograms in .text only.
+  if (Kind.isText())
+    return getTextSection();
+  return TargetLoweringObjectFileELF::SelectSectionForGlobal(GO, Kind, TM);
+}
