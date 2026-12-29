@@ -3496,7 +3496,7 @@ void SMSchedule::orderDependence(const SwingSchedulerDAG *SSD, SUnit *SU,
         continue;
       if (OE.isOrderDep() && stageScheduled(*I) == StageInst1) {
         OrderBeforeUse = true;
-        if (Pos < MoveUse)
+        if ((MoveUse == 0) || (Pos < MoveUse))
           MoveUse = Pos;
       }
       // We did not handle HW dependences in previous for loop,
