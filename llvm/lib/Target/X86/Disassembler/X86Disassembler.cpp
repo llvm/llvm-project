@@ -1400,9 +1400,9 @@ static int getInstructionID(struct InternalInstruction *insn,
   }
 
   if (insn->opcodeType == ONEBYTE && insn->opcode == 0x90 &&
-      insn->rexPrefix & 0x01) {
-    // NOOP shouldn't decode as NOOP if REX.b is set. Instead it should decode
-    // as XCHG %r8, %eax.
+      (bFromREX(insn->rexPrefix) || b2FromREX2(insn->rex2ExtensionPrefix[1]))) {
+    // NOOP shouldn't decode as NOOP if REX.b or REX2.b4 is set. Instead it
+    // should decode as XCHG %r8, %eax or XCHG %r16, %eax.
     const struct InstructionSpecifier *spec;
     uint16_t instructionIDWithNewOpcode;
     const struct InstructionSpecifier *specWithNewOpcode;
