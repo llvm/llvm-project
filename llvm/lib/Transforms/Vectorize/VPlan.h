@@ -3656,9 +3656,9 @@ public:
   VPExpressionRecipe(ExpressionTypes ExpressionType,
                      ArrayRef<VPSingleDefRecipe *> ExpressionRecipes);
 
-  VPExpressionRecipe(VPWidenCastRecipe *Ext, VPReductionRecipe *Red)
+  VPExpressionRecipe(VPSingleDefRecipe *Ext, VPReductionRecipe *Red)
       : VPExpressionRecipe(ExpressionTypes::ExtendedReduction, {Ext, Red}) {}
-  VPExpressionRecipe(VPWidenCastRecipe *Ext, VPWidenRecipe *Neg,
+  VPExpressionRecipe(VPSingleDefRecipe *Ext, VPWidenRecipe *Neg,
                      VPReductionRecipe *Red)
       : VPExpressionRecipe(ExpressionTypes::NegatedExtendedReduction,
                            {Ext, Neg, Red}) {
@@ -3674,11 +3674,11 @@ public:
   }
   VPExpressionRecipe(VPWidenRecipe *Mul, VPReductionRecipe *Red)
       : VPExpressionRecipe(ExpressionTypes::MulAccReduction, {Mul, Red}) {}
-  VPExpressionRecipe(VPWidenCastRecipe *Ext0, VPWidenCastRecipe *Ext1,
+  VPExpressionRecipe(VPSingleDefRecipe *Ext0, VPSingleDefRecipe *Ext1,
                      VPWidenRecipe *Mul, VPReductionRecipe *Red)
       : VPExpressionRecipe(ExpressionTypes::ExtMulAccReduction,
                            {Ext0, Ext1, Mul, Red}) {}
-  VPExpressionRecipe(VPWidenCastRecipe *Ext0, VPWidenCastRecipe *Ext1,
+  VPExpressionRecipe(VPSingleDefRecipe *Ext0, VPSingleDefRecipe *Ext1,
                      VPWidenRecipe *Mul, VPWidenRecipe *Neg,
                      VPReductionRecipe *Red)
       : VPExpressionRecipe(ExpressionTypes::ExtNegatedMulAccReduction,

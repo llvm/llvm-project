@@ -582,6 +582,18 @@ template <typename Op0_t> inline auto m_WidenAnyExtend(const Op0_t &Op0) {
   return m_Isa<VPWidenCastRecipe>(m_CombineOr(m_ZExtOrSExt(Op0), m_FPExt(Op0)));
 }
 
+struct m_Cast { // NOLINT
+  bool match(const VPSingleDefRecipe *R) const {
+    return match(R->getVPSingleValue());
+  }
+  bool match(const VPRecipeBase *R) const {
+    return R->getNumDefinedValues() == 1 && match(R->getVPSingleValue());
+  }
+  bool match(const VPValue *V) const {
+    return Instruction::isCast(vputils::getOpcode(V));
+  }
+};
+
 template <typename Op0_t> inline auto m_AnyNeg(const Op0_t &Op0) {
   return m_CombineOr(m_Sub(m_ZeroInt(), Op0), m_FNeg(Op0));
 }
@@ -1243,6 +1255,33 @@ template <typename SubPattern_t> struct OneUse_match {
 };
 
 template <typename T> inline OneUse_match<T> m_OneUse(const T &SubPattern) {
+  return SubPattern;
+}
+
+template <typename SubPattern_t, bool Invert = false>
+struct FirstLaneOnly_match { // NOLINT
+  SubPattern_t SubPattern;
+
+  FirstLaneOnly_match(const SubPattern_t &SP) : SubPattern(SP) {}
+
+  bool match(const VPSingleDefRecipe *R) const {
+    return match(R->getVPSingleValue());
+  }
+
+  bool match(const VPRecipeBase *R) const {
+    return R->getNumDefinedValues() == 1 && match(R->getVPSingleValue());
+  }
+
+  bool match(const VPValue *V) const {
+    return (Invert ? !vputils::onlyFirstLaneUsed(V)
+                   : vputils::onlyFirstLaneUsed(V)) &&
+           SubPattern.match(V);
+  }
+};
+
+template <typename T>
+inline FirstLaneOnly_match<T, /*Invert=*/false>
+m_FirstLaneOnly(const T &SubPattern) { // NOLINT
   return SubPattern;
 }
 
