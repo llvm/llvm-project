@@ -22,12 +22,12 @@
 # RUN: llvm-readelf -l out4 | FileCheck %s --check-prefix=SEG2
 
 #            Type      Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
-# SEG2:      GNU_RELRO 0x000248 0x0000000000202248 0x0000000000202248 0x000260 0x000260 R   0x1
-# SEG2-NEXT: GNU_RELRO 0x0014a8 0x00000000002044a8 0x00000000002044a8 0x000000 0x000b58 R   0x1
+# SEG2:      GNU_RELRO 0x0002b8 0x00000000002032b8 0x00000000002032b8 0x000260 0x000260 R   0x1
+# SEG2-NEXT: GNU_RELRO 0x001518 0x0000000000206518 0x0000000000206518 0x000000 0x000ae8 R   0x1
 
 # SEG2:      Section to Segment mapping:
-# SEG2:      06     .data.rel.ro {{$}}
-# SEG2-NEXT: 07     .relro_padding {{$}}
+# SEG2:      08     .data.rel.ro {{$}}
+# SEG2-NEXT: 09     .relro_padding {{$}}
 
 ## Test that lld can group data sections based on its hotness prefix.
 

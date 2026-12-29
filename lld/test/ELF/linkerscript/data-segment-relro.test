@@ -54,8 +54,8 @@
 # CHECK3-NEXT: GNU_RELRO      0x001108 0x0000000000001108 0x0000000000001108 0x000008 0x000008 R   0x1
 
 # CHECK3:      Section to Segment mapping:
-# CHECK3:        07     .dynamic {{$}}
-# CHECK3-NEXT:   08     .got {{$}}
+# CHECK3:        08     .dynamic {{$}}
+# CHECK3-NEXT:   09     .got {{$}}
 
 #--- a.s
 .global _start
