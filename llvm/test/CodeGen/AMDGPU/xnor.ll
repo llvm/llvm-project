@@ -971,5 +971,169 @@ entry:
   ret void
 }
 
+define amdgpu_kernel void @scalar_xnor_v2i32_one_use(
+; GFX6-LABEL: scalar_xnor_v2i32_one_use:
+; GFX6:       ; %bb.0: ; %entry
+; GFX6-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0xb
+; GFX6-NEXT:    s_load_dwordx2 s[4:5], s[4:5], 0x9
+; GFX6-NEXT:    s_mov_b32 s7, 0xf000
+; GFX6-NEXT:    s_mov_b32 s6, -1
+; GFX6-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX6-NEXT:    s_xnor_b64 s[0:1], s[0:1], s[2:3]
+; GFX6-NEXT:    v_mov_b32_e32 v0, s0
+; GFX6-NEXT:    v_mov_b32_e32 v1, s1
+; GFX6-NEXT:    buffer_store_dwordx2 v[0:1], off, s[4:7], 0
+; GFX6-NEXT:    s_endpgm
+;
+; GFX7-LABEL: scalar_xnor_v2i32_one_use:
+; GFX7:       ; %bb.0: ; %entry
+; GFX7-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0xb
+; GFX7-NEXT:    s_load_dwordx2 s[4:5], s[4:5], 0x9
+; GFX7-NEXT:    s_mov_b32 s7, 0xf000
+; GFX7-NEXT:    s_mov_b32 s6, -1
+; GFX7-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX7-NEXT:    s_xnor_b64 s[0:1], s[0:1], s[2:3]
+; GFX7-NEXT:    v_mov_b32_e32 v0, s0
+; GFX7-NEXT:    v_mov_b32_e32 v1, s1
+; GFX7-NEXT:    buffer_store_dwordx2 v[0:1], off, s[4:7], 0
+; GFX7-NEXT:    s_endpgm
+;
+; GFX8-LABEL: scalar_xnor_v2i32_one_use:
+; GFX8:       ; %bb.0: ; %entry
+; GFX8-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x2c
+; GFX8-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x24
+; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX8-NEXT:    s_xnor_b64 s[0:1], s[0:1], s[2:3]
+; GFX8-NEXT:    v_mov_b32_e32 v0, s6
+; GFX8-NEXT:    v_mov_b32_e32 v1, s7
+; GFX8-NEXT:    v_mov_b32_e32 v3, s1
+; GFX8-NEXT:    v_mov_b32_e32 v2, s0
+; GFX8-NEXT:    flat_store_dwordx2 v[0:1], v[2:3]
+; GFX8-NEXT:    s_endpgm
+;
+; GFX900-LABEL: scalar_xnor_v2i32_one_use:
+; GFX900:       ; %bb.0: ; %entry
+; GFX900-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x2c
+; GFX900-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x24
+; GFX900-NEXT:    v_mov_b32_e32 v2, 0
+; GFX900-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX900-NEXT:    s_xnor_b64 s[0:1], s[0:1], s[2:3]
+; GFX900-NEXT:    v_mov_b32_e32 v0, s0
+; GFX900-NEXT:    v_mov_b32_e32 v1, s1
+; GFX900-NEXT:    global_store_dwordx2 v2, v[0:1], s[6:7]
+; GFX900-NEXT:    s_endpgm
+;
+; GFX906-LABEL: scalar_xnor_v2i32_one_use:
+; GFX906:       ; %bb.0: ; %entry
+; GFX906-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x2c
+; GFX906-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x24
+; GFX906-NEXT:    v_mov_b32_e32 v2, 0
+; GFX906-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX906-NEXT:    s_xnor_b64 s[0:1], s[0:1], s[2:3]
+; GFX906-NEXT:    v_mov_b32_e32 v0, s0
+; GFX906-NEXT:    v_mov_b32_e32 v1, s1
+; GFX906-NEXT:    global_store_dwordx2 v2, v[0:1], s[6:7]
+; GFX906-NEXT:    s_endpgm
+;
+; GFX950-LABEL: scalar_xnor_v2i32_one_use:
+; GFX950:       ; %bb.0: ; %entry
+; GFX950-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x2c
+; GFX950-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x24
+; GFX950-NEXT:    v_mov_b32_e32 v0, 0
+; GFX950-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX950-NEXT:    s_xnor_b64 s[0:1], s[0:1], s[2:3]
+; GFX950-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-NEXT:    global_store_dwordx2 v0, v[2:3], s[6:7]
+; GFX950-NEXT:    s_endpgm
+    ptr addrspace(1) %r0, <2 x i32> %a, <2 x i32> %b) {
+entry:
+  %xor = xor <2 x i32> %a, %b
+  %r0.val = xor <2 x i32> %xor, splat (i32 -1)
+  store <2 x i32> %r0.val, ptr addrspace(1) %r0
+  ret void
+}
+
+define amdgpu_kernel void @scalar_xor_na_b_v2i32_one_use(
+; GFX6-LABEL: scalar_xor_na_b_v2i32_one_use:
+; GFX6:       ; %bb.0: ; %entry
+; GFX6-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0xb
+; GFX6-NEXT:    s_load_dwordx2 s[4:5], s[4:5], 0x9
+; GFX6-NEXT:    s_mov_b32 s7, 0xf000
+; GFX6-NEXT:    s_mov_b32 s6, -1
+; GFX6-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX6-NEXT:    s_xnor_b64 s[0:1], s[0:1], s[2:3]
+; GFX6-NEXT:    v_mov_b32_e32 v0, s0
+; GFX6-NEXT:    v_mov_b32_e32 v1, s1
+; GFX6-NEXT:    buffer_store_dwordx2 v[0:1], off, s[4:7], 0
+; GFX6-NEXT:    s_endpgm
+;
+; GFX7-LABEL: scalar_xor_na_b_v2i32_one_use:
+; GFX7:       ; %bb.0: ; %entry
+; GFX7-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0xb
+; GFX7-NEXT:    s_load_dwordx2 s[4:5], s[4:5], 0x9
+; GFX7-NEXT:    s_mov_b32 s7, 0xf000
+; GFX7-NEXT:    s_mov_b32 s6, -1
+; GFX7-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX7-NEXT:    s_xnor_b64 s[0:1], s[0:1], s[2:3]
+; GFX7-NEXT:    v_mov_b32_e32 v0, s0
+; GFX7-NEXT:    v_mov_b32_e32 v1, s1
+; GFX7-NEXT:    buffer_store_dwordx2 v[0:1], off, s[4:7], 0
+; GFX7-NEXT:    s_endpgm
+;
+; GFX8-LABEL: scalar_xor_na_b_v2i32_one_use:
+; GFX8:       ; %bb.0: ; %entry
+; GFX8-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x2c
+; GFX8-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x24
+; GFX8-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX8-NEXT:    s_xnor_b64 s[0:1], s[0:1], s[2:3]
+; GFX8-NEXT:    v_mov_b32_e32 v0, s6
+; GFX8-NEXT:    v_mov_b32_e32 v1, s7
+; GFX8-NEXT:    v_mov_b32_e32 v3, s1
+; GFX8-NEXT:    v_mov_b32_e32 v2, s0
+; GFX8-NEXT:    flat_store_dwordx2 v[0:1], v[2:3]
+; GFX8-NEXT:    s_endpgm
+;
+; GFX900-LABEL: scalar_xor_na_b_v2i32_one_use:
+; GFX900:       ; %bb.0: ; %entry
+; GFX900-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x2c
+; GFX900-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x24
+; GFX900-NEXT:    v_mov_b32_e32 v2, 0
+; GFX900-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX900-NEXT:    s_xnor_b64 s[0:1], s[0:1], s[2:3]
+; GFX900-NEXT:    v_mov_b32_e32 v0, s0
+; GFX900-NEXT:    v_mov_b32_e32 v1, s1
+; GFX900-NEXT:    global_store_dwordx2 v2, v[0:1], s[6:7]
+; GFX900-NEXT:    s_endpgm
+;
+; GFX906-LABEL: scalar_xor_na_b_v2i32_one_use:
+; GFX906:       ; %bb.0: ; %entry
+; GFX906-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x2c
+; GFX906-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x24
+; GFX906-NEXT:    v_mov_b32_e32 v2, 0
+; GFX906-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX906-NEXT:    s_xnor_b64 s[0:1], s[0:1], s[2:3]
+; GFX906-NEXT:    v_mov_b32_e32 v0, s0
+; GFX906-NEXT:    v_mov_b32_e32 v1, s1
+; GFX906-NEXT:    global_store_dwordx2 v2, v[0:1], s[6:7]
+; GFX906-NEXT:    s_endpgm
+;
+; GFX950-LABEL: scalar_xor_na_b_v2i32_one_use:
+; GFX950:       ; %bb.0: ; %entry
+; GFX950-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x2c
+; GFX950-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x24
+; GFX950-NEXT:    v_mov_b32_e32 v0, 0
+; GFX950-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX950-NEXT:    s_xnor_b64 s[0:1], s[0:1], s[2:3]
+; GFX950-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; GFX950-NEXT:    global_store_dwordx2 v0, v[2:3], s[6:7]
+; GFX950-NEXT:    s_endpgm
+    ptr addrspace(1) %r0, <2 x i32> %a, <2 x i32> %b) {
+entry:
+  %na = xor <2 x i32> %a, splat (i32 -1)
+  %r0.val = xor <2 x i32> %na, %b
+  store <2 x i32> %r0.val, ptr addrspace(1) %r0
+  ret void
+}
+
 ; Function Attrs: nounwind readnone
 declare i32 @llvm.amdgcn.workitem.id.x() #0
