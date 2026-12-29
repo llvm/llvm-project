@@ -106,17 +106,17 @@ TEST_F(ProcessGDBRemoteDiagnosticsTest, PacketHistoryContributesToBundle) {
 }
 
 namespace {
-class WireAddressProcess : public ProcessGDBRemote {
+class AddressSpaceSuffixProcess : public ProcessGDBRemote {
 public:
-  WireAddressProcess(TargetSP target_sp, ListenerSP listener_sp)
+  AddressSpaceSuffixProcess(TargetSP target_sp, ListenerSP listener_sp)
       : ProcessGDBRemote(target_sp, listener_sp) {}
-  using ProcessGDBRemote::GetWireAddress;
+  using ProcessGDBRemote::GetAddressSpaceSuffix;
 };
 } // namespace
 
-// A packet with no field for an address space can only name an address in the
-// default one.
-TEST_F(ProcessGDBRemoteDiagnosticsTest, WireAddressOutsideDefaultAddressSpace) {
+// An address in the default address space needs no suffix, and a server
+// without address spaces cannot name any other one.
+TEST_F(ProcessGDBRemoteDiagnosticsTest, AddressSpaceSuffixWithoutSupport) {
   ArchSpec arch("x86_64-apple-macosx-");
   Platform::SetHostPlatform(PlatformRemoteMacOSX::CreateInstance(true, &arch));
 
@@ -129,10 +129,11 @@ TEST_F(ProcessGDBRemoteDiagnosticsTest, WireAddressOutsideDefaultAddressSpace) {
       *debugger_sp, "", arch, eLoadDependentsNo, platform_sp, target_sp);
   ASSERT_TRUE(target_sp);
 
-  auto process_sp = std::make_shared<WireAddressProcess>(
+  auto process_sp = std::make_shared<AddressSpaceSuffixProcess>(
       target_sp, Listener::MakeListener("test-listener"));
-  EXPECT_THAT_EXPECTED(process_sp->GetWireAddress(0x1000),
-                       llvm::HasValue(0x1000u));
-  EXPECT_THAT_EXPECTED(process_sp->GetWireAddress(ProcessAddress(0x1000, 1)),
-                       llvm::Failed());
+  EXPECT_THAT_EXPECTED(process_sp->GetAddressSpaceSuffix(0x1000),
+                       llvm::HasValue(""));
+  EXPECT_THAT_EXPECTED(
+      process_sp->GetAddressSpaceSuffix(ProcessAddress(0x1000, 1)),
+      llvm::Failed());
 }
