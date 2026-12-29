@@ -1182,6 +1182,16 @@ bool RISCVLegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
     MI.eraseFromParent();
     return true;
   }
+  case Intrinsic::thread_pointer: {
+    Register DstReg = MI.getOperand(0).getReg();
+    LLT DstTy = Helper.MIRBuilder.getMRI()->getType(DstReg);
+    if (!DstTy.isPointer() || DstTy.getSizeInBits() != STI.getXLen())
+      return false;
+
+    Helper.MIRBuilder.buildCopy(DstReg, Register(RISCV::X4));
+    MI.eraseFromParent();
+    return true;
+  }
   case Intrinsic::riscv_vsetvli:
   case Intrinsic::riscv_vsetvlimax:
   case Intrinsic::riscv_masked_atomicrmw_add:
