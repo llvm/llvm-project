@@ -49,6 +49,7 @@
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/CodeGen/DFAPacketizer.h"
 #include "llvm/CodeGen/LiveIntervals.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -371,6 +372,7 @@ bool MachinePipelinerLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 MachinePipelinerPass::run(MachineFunction &MF,
                           MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   if (!runMachinePipeliner(
           MF,
           [&]() -> const MachineLoopInfo & {

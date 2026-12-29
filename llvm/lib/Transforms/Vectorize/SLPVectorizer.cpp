@@ -28,6 +28,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/MapVector.h"
+#include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/PriorityQueue.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
@@ -4892,36 +4893,17 @@ private:
       assert(NumOps > 0 && "No operands");
       if (ScheduleCopyableDataMap.empty())
         return false;
-      SmallDenseMap<TreeEntry *, unsigned> PotentiallyReorderedEntriesCount;
       ArrayRef<TreeEntry *> Entries = SLP.getTreeEntries(User);
       if (Entries.empty())
         return false;
       unsigned CurNumOps = 0;
       for (const Use &U : make_filter_range(
                User->operands(), [&](const Use &U) { return U.get() == Op; })) {
-        ++CurNumOps;
+        if (++CurNumOps != NumOps)
+          continue;
         // Check all tree entries, if they have operands replaced by copyable
         // data.
         for (TreeEntry *TE : Entries) {
-          unsigned Inc = 0;
-          bool IsNonSchedulableWithParentPhiNode =
-              TE->doesNotNeedToSchedule() && TE->UserTreeIndex &&
-              TE->UserTreeIndex.UserTE->hasState() &&
-              TE->UserTreeIndex.UserTE->State != TreeEntry::SplitVectorize &&
-              TE->UserTreeIndex.UserTE->getOpcode() == Instruction::PHI;
-          // Count the number of unique phi nodes, which are the parent for
-          // parent entry, and exit, if all the unique phis are processed.
-          if (IsNonSchedulableWithParentPhiNode) {
-            SmallPtrSet<Value *, 4> ParentsUniqueUsers;
-            const TreeEntry *ParentTE = TE->UserTreeIndex.UserTE;
-            for (PHINode *PHI : make_isa_range<PHINode>(ParentTE->Scalars))
-              if (ParentsUniqueUsers.insert(PHI).second &&
-                  is_contained(PHI->incoming_values(), User))
-                ++Inc;
-          } else {
-            Inc = count(TE->Scalars, User);
-          }
-
           // Check if the user is commutative.
           // The commutatives are handled later, as their operands can be
           // reordered.
@@ -4955,8 +4937,6 @@ private:
           if ((!IsCommutativeUser || IsCommutativeWithSameOps) &&
               (!isa<CmpInst>(User) ||
                User->getOperand(0) == User->getOperand(1))) {
-            if (CurNumOps != NumOps)
-              continue;
             // A reassociated node flattens the operand chain, so the operand
             // may be placed in any operand column rather than at the
             // instruction's operand number.
@@ -4982,62 +4962,35 @@ private:
               continue;
             return false;
           }
-          // Only count the occurrence matching this call's NumOps.
-          if (CurNumOps != NumOps)
-            continue;
-          PotentiallyReorderedEntriesCount.try_emplace(TE, 0)
-              .first->getSecond() += Inc;
-        }
-      }
-      if (PotentiallyReorderedEntriesCount.empty())
-        return true;
-      // Check the commutative/cmp entries.
-      for (auto &P : PotentiallyReorderedEntriesCount) {
-        SmallPtrSet<Value *, 4> ParentsUniqueUsers;
-        bool IsNonSchedulableWithParentPhiNode =
-            P.first->doesNotNeedToSchedule() && P.first->UserTreeIndex &&
-            P.first->UserTreeIndex.UserTE->hasState() &&
-            P.first->UserTreeIndex.UserTE->State != TreeEntry::SplitVectorize &&
-            P.first->UserTreeIndex.UserTE->getOpcode() == Instruction::PHI;
-        auto *It = find(P.first->Scalars, User);
-        do {
-          assert(It != P.first->Scalars.end() &&
-                 "User is not in the tree entry");
-          int Lane = std::distance(P.first->Scalars.begin(), It);
-          assert(Lane >= 0 && "Lane is not found");
-          if (isa<StoreInst, InsertValueInst>(User) &&
-              !P.first->ReorderIndices.empty())
-            Lane = P.first->ReorderIndices[Lane];
-          assert(Lane < static_cast<int>(P.first->Scalars.size()) &&
-                 "Couldn't find extract lane");
-          // Count the number of unique phi nodes, which are the parent for
-          // parent entry, and exit, if all the unique phis are processed.
-          if (IsNonSchedulableWithParentPhiNode) {
-            const TreeEntry *ParentTE = P.first->UserTreeIndex.UserTE;
-            Value *User = ParentTE->Scalars[Lane];
-            if (!ParentsUniqueUsers.insert(User).second) {
-              It =
-                  find(make_range(std::next(It), P.first->Scalars.end()), User);
-              continue;
-            }
-          }
+          assert(NumOps == 1 &&
+                 "Expected single occurrence for distinct commutable operands");
           // Flattened nodes may place an operand in any column; scan all of
           // them so copyable scheduling does not double-count.
-          for (unsigned OpIdx :
-               seq<unsigned>(P.first->hasReassocScalars()
-                                 ? P.first->getNumOperands()
-                                 : getNumberOfPotentiallyCommutativeOps(
-                                       P.first->getMainOp()))) {
-            if (P.first->getOperand(OpIdx)[Lane] == Op &&
-                getScheduleCopyableData(EdgeInfo(P.first, OpIdx), Op))
-              --P.getSecond();
+          unsigned NumOperands =
+              TE->hasReassocScalars()
+                  ? TE->getNumOperands()
+                  : getNumberOfPotentiallyCommutativeOps(TE->getMainOp());
+          [[maybe_unused]] bool FoundLane = false;
+          for (auto [Lane, V] : enumerate(TE->Scalars)) {
+            if (V != User)
+              continue;
+            FoundLane = true;
+            bool FoundOperand = false;
+            for (unsigned OpIdx : seq<unsigned>(NumOperands)) {
+              if (TE->getOperand(OpIdx)[Lane] != Op)
+                continue;
+              if (!getScheduleCopyableData(EdgeInfo(TE, OpIdx), Op))
+                return false;
+              FoundOperand = true;
+            }
+            if (!FoundOperand)
+              return false;
           }
-          // If parent node is schedulable, it will be handled correctly.
-          It = find(make_range(std::next(It), P.first->Scalars.end()), User);
-        } while (It != P.first->Scalars.end());
+          assert(FoundLane && "User is not in the tree entry");
+        }
+        return true;
       }
-      return all_of(PotentiallyReorderedEntriesCount,
-                    [&](const auto &P) { return P.second == NumOps - 1; });
+      llvm_unreachable("Operand occurrence not found");
     }
 
     SmallVector<ScheduleCopyableData *>
@@ -5400,8 +5353,7 @@ private:
               [&](Instruction *I, TreeEntry *UserTE, unsigned OpIdx,
                   SmallDenseSet<std::pair<const ScheduleEntity *, unsigned>>
                       &Checked,
-                  bool IsExpandedOperand = false,
-                  bool CopyableDepsOnly = false) {
+                  bool IsExpandedOperand = false) {
                 if (!ScheduleCopyableDataMap.empty()) {
                   const EdgeInfo EI = {UserTE, OpIdx};
                   if (ScheduleCopyableData *CD =
@@ -5412,8 +5364,6 @@ private:
                     return;
                   }
                 }
-                if (CopyableDepsOnly)
-                  return;
                 auto It = OperandsUses.find(I);
                 if (It == OperandsUses.end()) {
                   // Column value may be a peeled intermediate, not a direct
@@ -5427,6 +5377,15 @@ private:
                   if (ScheduleData *OpSD = getScheduleData(I)) {
                     unsigned CheckedOpIdx = mapTreeToInstOperandIdx(
                         UserTE->getOpcode(), In->getOpcode(), OpIdx);
+                    // Map commuted columns back to the instruction's operand
+                    // index so swapped lanes release the same use only once.
+                    if (CheckedOpIdx < 2 && In->getNumOperands() >= 2 &&
+                        In->getOperand(CheckedOpIdx) != I &&
+                        In->getOperand(CheckedOpIdx ^ 1) == I &&
+                        (isa<CmpInst>(In) || isCommutative(In) ||
+                         isCommutative(UserTE->getMatchingMainOpOrAltOp(In),
+                                       In)))
+                      CheckedOpIdx ^= 1;
                     if (!IsExpandedOperand &&
                         !Checked.insert(std::make_pair(OpSD, CheckedOpIdx))
                              .second)
@@ -5447,20 +5406,11 @@ private:
           for (ScheduleBundle *Bundle : Bundles) {
             if (ScheduleCopyableDataMap.empty() && TotalOpCount == 0)
               break;
-            SmallPtrSet<Value *, 4> ParentsUniqueUsers;
             // Need to search for the lane since the tree entry can be
             // reordered.
             SmallVector<unsigned, 1> InLanes =
                 GetLanes(Bundle->getTreeEntry(), In);
             assert(!InLanes.empty() && "Couldn't find extract lane");
-            bool IsNonSchedulableWithParentPhiNode =
-                Bundle->getTreeEntry()->doesNotNeedToSchedule() &&
-                Bundle->getTreeEntry()->UserTreeIndex &&
-                Bundle->getTreeEntry()->UserTreeIndex.UserTE->hasState() &&
-                Bundle->getTreeEntry()->UserTreeIndex.UserTE->State !=
-                    TreeEntry::SplitVectorize &&
-                Bundle->getTreeEntry()->UserTreeIndex.UserTE->getOpcode() ==
-                    Instruction::PHI;
             for (int Lane : InLanes) {
               if (isa<StoreInst, InsertValueInst>(In) &&
                   !Bundle->getTreeEntry()->ReorderIndices.empty())
@@ -5480,17 +5430,6 @@ private:
                       Bundle->getTreeEntry()->isCopyableElement(In)) &&
                      "Missed TreeEntry operands?");
 
-              // Count the number of unique phi nodes, which are the parent
-              // entry, and handle the non-copyable deps only on the first lane
-              // for each such phi. Copyable deps are counted per operand column
-              // lane and are released on every lane.
-              bool CopyableDepsOnly =
-                  IsNonSchedulableWithParentPhiNode &&
-                  !ParentsUniqueUsers
-                       .insert(Bundle->getTreeEntry()
-                                   ->UserTreeIndex.UserTE->Scalars[Lane])
-                       .second;
-
               // A blended-load operand node is the synthetic blend mask, not an
               // IR operand of the load. Use the real pointer operand for
               // scheduling so the def-use counters stay balanced; the mask is
@@ -5503,13 +5442,12 @@ private:
                         IsBlended ? In->getOperand(OpIdx)
                                   : Bundle->getTreeEntry()->getOperand(
                                         OpIdx)[Lane])) {
-                  FoundInOpColumns |= (I == In) && !CopyableDepsOnly;
+                  FoundInOpColumns |= I == In;
                   LLVM_DEBUG(dbgs() << "SLP:   check for readiness (def): "
                                     << *I << "\n");
                   DecrUnschedForInst(
                       I, Bundle->getTreeEntry(), OpIdx, Checked,
-                      Bundle->getTreeEntry()->isExpandedOperand(In, OpIdx),
-                      /*CopyableDepsOnly=*/CopyableDepsOnly);
+                      Bundle->getTreeEntry()->isExpandedOperand(In, OpIdx));
                 }
             }
           }
@@ -14333,7 +14271,7 @@ bool BoUpSLP::areAllUsersVectorized(
 static InstructionCost canConvertToFMA(ArrayRef<Value *> VL,
                                        const InstructionsState &S,
                                        DominatorTree &DT, const DataLayout &DL,
-                                       TargetTransformInfo &TTI,
+                                       const TargetTransformInfo &TTI,
                                        const TargetLibraryInfo &TLI,
                                        const BoUpSLP &R);
 
@@ -14355,7 +14293,7 @@ static Instruction *getFusableFMulOperand(Instruction *I,
 /// context instruction is passed: targets that model the fmuladd fusion would
 /// discount the unfused side of the comparison as well.
 static InstructionCost getUnfusedBinOpCost(Instruction *I,
-                                           TargetTransformInfo &TTI,
+                                           const TargetTransformInfo &TTI,
                                            const TargetLibraryInfo &TLI,
                                            TTI::TargetCostKind CostKind) {
   assert(match(I, m_BinOp()) && "Expected a binary operator.");
@@ -14926,7 +14864,7 @@ void BoUpSLP::reorderGatherNode(TreeEntry &TE) {
 static InstructionCost canConvertToFMA(ArrayRef<Value *> VL,
                                        const InstructionsState &S,
                                        DominatorTree &DT, const DataLayout &DL,
-                                       TargetTransformInfo &TTI,
+                                       const TargetTransformInfo &TTI,
                                        const TargetLibraryInfo &TLI,
                                        const BoUpSLP &R) {
   assert(all_of(VL,
@@ -19817,7 +19755,7 @@ bool BoUpSLP::isFullyVectorizableTinyTree(bool ForReduction) const {
 }
 
 bool BoUpSLP::isTreeTinyAndNotFullyVectorizable(bool ForReduction) const {
-  if (!DebugCounter::shouldExecute(VectorizedGraphs))
+  if (!F->getContext().getDebugCounters().shouldExecute(VectorizedGraphs))
     return true;
 
   // If we are revectorizing reduction, it may result in same reduction pattern
@@ -24530,10 +24468,14 @@ Instruction &BoUpSLP::getLastInstructionInBundle(const TreeEntry *E) {
   if (E->State == TreeEntry::SplitVectorize) {
     Res = FindLastInst();
     if (ArrayRef<TreeEntry *> Entries = getTreeEntries(Res); !Entries.empty()) {
-      for (auto *E : Entries) {
-        auto *I = dyn_cast_if_present<Instruction>(E->VectorizedValue);
+      for (const TreeEntry *TE : Entries) {
+        // Deleted and trimmed nodes do not emit a vector at Res.
+        if (Shared.DeletedNodes.contains(TE) ||
+            Shared.TransformedToGatherNodes.contains(TE))
+          continue;
+        auto *I = dyn_cast_if_present<Instruction>(TE->VectorizedValue);
         if (!I)
-          I = &getLastInstructionInBundle(E);
+          I = &getLastInstructionInBundle(TE);
         if (Res->getParent() == I->getParent() && Res->comesBefore(I))
           Res = I;
       }
@@ -25091,6 +25033,8 @@ public:
       // itself.
       if (!EI->hasOneUse() ||
           R.Shared.ExternalUsesAsOriginalScalar.contains(EI) ||
+          R.Shared.ExternalUsesAsOriginalScalar.contains(EI->user_back()) ||
+          R.Shared.ExternalUseReplacements.contains(EI) ||
           (E->UserTreeIndex && E->UserTreeIndex.EdgeIdx == UINT_MAX &&
            !R.isVectorized(EI) &&
            count_if(E->Scalars, [&](Value *V) { return V == EI; }) !=
@@ -28836,6 +28780,17 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
   else
     Builder.SetInsertPoint(F->getEntryBlock().begin());
 
+  // Externally used values, which are not operands of the reduction ops (e.g.
+  // gathered narrowed reduction leaves), may lose all users once the tree
+  // scalars are erased; keep them alive for the reduction epilogue. Too many
+  // users - keep conservatively.
+  if (Candidate.isReductionTree())
+    for (Instruction *I : make_isa_range<Instruction>(ExternallyUsedValues))
+      if (I->hasNUsesOrMore(UsesLimit) || none_of(I->users(), [&](User *U) {
+            return Candidate.UserIgnoreSet.contains(U);
+          }))
+        Shared.ExternalUseReplacements.insert(I);
+
   // Vectorize gather operands of the nodes with the external uses only.
   SmallVector<std::pair<TreeEntry *, Instruction *>> GatherEntries;
   // Multiple gather TEs may share the same UserTE - cache the per-UserTE
@@ -29114,7 +29069,8 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
                 DenseMap<BasicBlock *, Value *>>
       StructFieldExtracts;
   SmallDenseSet<Value *, 4> UsedInserts;
-  DenseMap<std::pair<Value *, Type *>, Value *> VectorCasts;
+  SmallDenseMap<std::pair<Value *, PointerIntPair<Type *, 1, bool>>, Value *>
+      VectorCasts;
   SmallDenseSet<Value *, 4> ScalarsWithNullptrUser;
   SmallDenseSet<ExtractElementInst *, 4> IgnoredExtracts;
   // The copyable lanes are equal to their scalars. The vector is reused only
@@ -29405,7 +29361,9 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
           if (BWIt != Candidate.MinBWs.end() &&
               Vec->getType() != VU->getType()) {
             auto *ScalarTy = FTy->getElementType();
-            auto Key = std::make_pair(Vec, ScalarTy);
+            bool IsSigned = BWIt->second.second;
+            auto Key = std::make_pair(
+                Vec, PointerIntPair<Type *, 1, bool>(ScalarTy, IsSigned));
             auto VecIt = VectorCasts.find(Key);
             if (VecIt == VectorCasts.end() ||
                 !DT->dominates(VecIt->second, VU)) {
@@ -29430,7 +29388,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
                   getWidenedType(
                       ScalarTy,
                       cast<FixedVectorType>(Vec->getType())->getNumElements()),
-                  BWIt->second.second);
+                  IsSigned);
               VectorCasts.insert_or_assign(Key, Vec);
             } else {
               Vec = VecIt->second;
@@ -29819,16 +29777,6 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
         SI->setCondition(Constant::getNullValue(SI->getCondition()->getType()));
     }
   }
-  // Externally used values, which are not operands of the reduction ops (e.g.
-  // gathered narrowed reduction leaves), may lose all users once the tree
-  // scalars are erased; keep them alive for the reduction epilogue. Too many
-  // users - keep conservatively.
-  if (Candidate.isReductionTree())
-    for (Instruction *I : make_isa_range<Instruction>(ExternallyUsedValues))
-      if (I->hasNUsesOrMore(UsesLimit) || none_of(I->users(), [&](User *U) {
-            return Candidate.UserIgnoreSet.contains(U);
-          }))
-        Shared.ExternalUseReplacements.insert(I);
   // Retain to-be-deleted instructions for some debug-info bookkeeping and alias
   // cache correctness.
   // NOTE: removeInstructionAndOperands only marks the instruction for deletion
@@ -30019,7 +29967,7 @@ bool BoUpSLP::tryVectorizeInsertReuse(InsertElementInst *IEI,
                        "chain: "
                     << Cost << ".\n");
   if (!Cost.isValid() || Cost >= -getCostThreshold() ||
-      !DebugCounter::shouldExecute(VectorizedGraphs))
+      !F->getContext().getDebugCounters().shouldExecute(VectorizedGraphs))
     return false;
 
   ORE->emit(OptimizationRemark(SV_NAME, "VectorizedList", IEI)
@@ -30499,17 +30447,16 @@ BoUpSLP::BlockScheduling::tryScheduleBundle(ArrayRef<Value *> VL, BoUpSLP *SLP,
     // the dependency counts of their operands once too many.
     const bool WillReSchedule =
         ReSchedule || (OldScheduleEnd && ScheduleEnd != OldScheduleEnd);
-    auto NeedsDependencyUpdate = [&](ScheduleData *SD) {
-      return isInSchedulingRegion(*SD) &&
-             (WillReSchedule || !SD->isScheduled());
-    };
-    for (ScheduleData *SD :
-         make_filter_range(RecalcCopyableOperandDeps, NeedsDependencyUpdate)) {
+    RecalcCopyableOperandDeps.remove_if([&](ScheduleData *SD) {
+      if (!isInSchedulingRegion(*SD))
+        return true;
+      if (!WillReSchedule && SD->isScheduled())
+        return false;
       if (SD->hasValidDependencies())
         SD->clearDirectDependencies();
       ControlDependentMembers.push_back(SD);
-    }
-    RecalcCopyableOperandDeps.clear();
+      return true;
+    });
     auto CheckIfNeedToClearDeps = [&](ScheduleBundle &Bundle) {
       auto ClearOperandDeps = [&](ScheduleData *OpSD) {
         OpSD->clearDirectDependencies();
@@ -30931,6 +30878,10 @@ void BoUpSLP::BlockScheduling::calculateDependencies(
           assert(Lane < static_cast<int>(EI.UserTE->Scalars.size()) &&
                  "Couldn't find extract lane");
           auto *In = cast<Instruction>(EI.UserTE->Scalars[Lane]);
+          if (!Visited.insert(In).second) {
+            It = find(make_range(std::next(It), Op.end()), CD->getInst());
+            continue;
+          }
           if (EI.UserTE->isCopyableElement(In)) {
             // We may have not have related copyable scheduling data, if the
             // instruction is non-schedulable.
@@ -30943,20 +30894,17 @@ void BoUpSLP::BlockScheduling::calculateDependencies(
                   (InsertInReadyList && UseSD->isReady()))
                 WorkList.push_back(UseSD);
             }
-          } else if (Visited.insert(In).second) {
-            if (ScheduleData *UseSD = getScheduleData(In)) {
-              unsigned ExtraDeps = 1;
-              // Increment twice, since the operand was expanded in binop.
-              if (EI.UserTE->isExpandedBinOp(In))
-                ExtraDeps = 2;
-              for_each(seq(ExtraDeps),
-                       [&](unsigned) { CD->incDependencies(); });
-              if (!UseSD->isScheduled())
-                CD->incrementUnscheduledDeps(ExtraDeps);
-              if (!UseSD->hasValidDependencies() ||
-                  (InsertInReadyList && UseSD->isReady()))
-                WorkList.push_back(UseSD);
-            }
+          } else if (ScheduleData *UseSD = getScheduleData(In)) {
+            unsigned ExtraDeps = 1;
+            // Increment twice, since the operand was expanded in binop.
+            if (EI.UserTE->isExpandedBinOp(In))
+              ExtraDeps = 2;
+            for_each(seq(ExtraDeps), [&](unsigned) { CD->incDependencies(); });
+            if (!UseSD->isScheduled())
+              CD->incrementUnscheduledDeps(ExtraDeps);
+            if (!UseSD->hasValidDependencies() ||
+                (InsertInReadyList && UseSD->isReady()))
+              WorkList.push_back(UseSD);
           }
           It = find(make_range(std::next(It), Op.end()), CD->getInst());
         } while (It != Op.end());
@@ -33159,7 +33107,7 @@ public:
   /// Attempt to vectorize Operands for the given VF
   /// Returns false if no more attempts should be made for the context
   bool vectorizeOneVF(const TargetTransformInfo &TTI, unsigned VF,
-                      BoUpSLP::ValueSet &VectorizedStores, bool &Changed,
+                      bool &Changed,
                       llvm::function_ref<std::optional<bool>(
                           ArrayRef<Value *>, unsigned, unsigned, unsigned &)>
                           VectorizeStoreChain);
@@ -33516,8 +33464,7 @@ bool StoreChainContext::checkTreeSizes(const unsigned SliceStartIdx,
 }
 
 bool StoreChainContext::vectorizeOneVF(
-    const TargetTransformInfo &TTI, unsigned VF,
-    BoUpSLP::ValueSet &VectorizedStores, bool &Changed,
+    const TargetTransformInfo &TTI, unsigned VF, bool &Changed,
     llvm::function_ref<std::optional<bool>(ArrayRef<Value *>, unsigned,
                                            unsigned, unsigned &)>
         VectorizeStoreChain) {
@@ -33556,10 +33503,6 @@ bool StoreChainContext::vectorizeOneVF(
         }
       }
       auto MarkVectorized = [&](unsigned Len) {
-        // Mark the vectorized stores so that we don't vectorize them
-        // again.
-        VectorizedStores.insert_range(
-            ArrayRef(Operands).slice(SliceStartIdx, Len));
         AnyProfitableGraph = RepeatChanged = Changed = true;
         // If we vectorized initial block, no need to try to vectorize
         // it again.
@@ -33737,9 +33680,6 @@ bool SLPVectorizerPass::vectorizeStores(
     ArrayRef<StoreInst *> Stores, BoUpSLP &R,
     DenseSet<std::tuple<Value *, Value *, Value *, Value *, unsigned>> &Visited,
     bool AllowMaskedStores) {
-  // We may run into multiple chains that merge into a single chain. We mark the
-  // stores that we vectorized so that we don't visit the same store twice.
-  BoUpSLP::ValueSet VectorizedStores;
   bool Changed = false;
   SmallVector<std::unique_ptr<StoreChainContext>> AllContexts;
   SmallVector<unsigned> RangeSizesByIdx(Stores.size(), 1);
@@ -33846,7 +33786,7 @@ bool SLPVectorizerPass::vectorizeStores(
              VFUnval && *VFUnval >= LimitVF; VFUnval = Context.getCurrentVF()) {
           unsigned VF = *VFUnval;
           if (!Context.vectorizeOneVF(
-                  *TTI, VF, VectorizedStores, Changed,
+                  *TTI, VF, Changed,
                   [this, &R](ArrayRef<Value *> Chain, unsigned Idx,
                              unsigned MinVF, unsigned &Size) {
                     return vectorizeStoreChain(Chain, R, Idx, MinVF, Size);
@@ -33948,7 +33888,7 @@ bool SLPVectorizerPass::vectorizeStores(
 
   SmallVector<Value *> Remaining;
   for (StoreInst *SI : Stores)
-    if (!R.isDeleted(SI) && !VectorizedStores.contains(SI))
+    if (!R.isDeleted(SI))
       Remaining.push_back(SI);
   if (Remaining.size() < 2)
     return Changed;
@@ -33985,10 +33925,8 @@ bool SLPVectorizerPass::vectorizeStores(
 
   unsigned Size = 0;
   if (vectorizeStoreChain(Sorted, R, /*Idx=*/0, /*MinVF=*/2, Size)
-          .value_or(false)) {
-    VectorizedStores.insert_range(Sorted);
+          .value_or(false))
     Changed = true;
-  }
   return Changed;
 }
 
@@ -34303,6 +34241,13 @@ class HorizontalReduction {
   using ReductionOpsType = SmallVector<Value *, 16>;
   using ReductionOpsListType = SmallVector<ReductionOpsType, 2>;
   const VectorizeOptions &Opts;
+  ScalarEvolution &SE;
+  DominatorTree &DT;
+  const DataLayout &DL;
+  const TargetTransformInfo &TTI;
+  const TargetLibraryInfo &TLI;
+  AssumptionCache *AC;
+  LoopInfo &LI;
   ReductionOpsListType ReductionOps;
   /// List of possibly reduced values.
   SmallVector<SmallVector<Value *>> ReducedVals;
@@ -34318,7 +34263,9 @@ class HorizontalReduction {
   /// Ordered reductions with cast-interleaved links only.
   SmallVector<Instruction *> RoundedLinks;
   /// The type of reduction operation.
-  RecurKind RdxKind;
+  RecurKind RdxKind = RecurKind::None;
+  /// True when matched as a linearized ordered reduction chain.
+  bool IsOrderedChain = false;
   /// Checks if the optimization of original scalar identity operations on
   /// matched horizontal reductions is enabled and allowed.
   bool IsSupportedHorRdxIdentityOp = false;
@@ -34566,9 +34513,7 @@ private:
   /// Optimizes original placement of the reduced values for the reduction tree.
   /// For example, if there is a zext i1 + selects, we can merge select
   /// into zext and improve emission of the reductions.
-  void optimizeReducedVals(BoUpSLP &R, DominatorTree &DT, const DataLayout &DL,
-                           const TargetTransformInfo &TTI,
-                           const TargetLibraryInfo &TLI) {
+  void optimizeReducedVals(BoUpSLP &R) {
     SmallDenseMap<unsigned, unsigned> UsedReductionOpIds;
     for (const auto [Idx, Vals] : enumerate(ReducedVals)) {
       if (auto *I = dyn_cast<Instruction>(Vals.front()))
@@ -34625,11 +34570,36 @@ private:
     }
   }
 
+  /// Resets per-match reduction state so the instance can be reused.
+  void clear() {
+    ReductionOps.clear();
+    ReducedVals.clear();
+    NegatedReducedVals.clear();
+    ReducedValsToOps.clear();
+    RoundedLinks.clear();
+    VectorValuesAndScales.clear();
+    NarrowedLeafShifts.clear();
+    NarrowedChainInsts.clear();
+    UnfrozenOrLikeCmpOps.clear();
+    HasOrLikeRdxOps = false;
+    IsSupportedHorRdxIdentityOp = false;
+  }
+
 public:
-  explicit HorizontalReduction(const VectorizeOptions &Opts) : Opts(Opts) {}
-  HorizontalReduction(const VectorizeOptions &Opts, Instruction *I,
-                      ArrayRef<Value *> Ops)
-      : Opts(Opts), ReductionRoot(I), ReductionLimit(2) {
+  HorizontalReduction(const VectorizeOptions &Opts, ScalarEvolution &SE,
+                      DominatorTree &DT, const DataLayout &DL,
+                      const TargetTransformInfo &TTI,
+                      const TargetLibraryInfo &TLI, AssumptionCache *AC,
+                      LoopInfo &LI)
+      : Opts(Opts), SE(SE), DT(DT), DL(DL), TTI(TTI), TLI(TLI), AC(AC), LI(LI) {
+  }
+  HorizontalReduction(const VectorizeOptions &Opts, ScalarEvolution &SE,
+                      DominatorTree &DT, const DataLayout &DL,
+                      const TargetTransformInfo &TTI,
+                      const TargetLibraryInfo &TLI, AssumptionCache *AC,
+                      LoopInfo &LI, Instruction *I, ArrayRef<Value *> Ops)
+      : Opts(Opts), SE(SE), DT(DT), DL(DL), TTI(TTI), TLI(TLI), AC(AC), LI(LI),
+        ReductionRoot(I), ReductionLimit(2) {
     RdxKind = getRdxKind(I);
     ReductionOps.emplace_back().push_back(I);
     ReducedVals.emplace_back().assign(Ops.begin(), Ops.end());
@@ -34663,6 +34633,7 @@ public:
     // Analyze "regular" integer/FP types for reductions - no target-specific
     // types or pointers.
     assert(ReductionRoot && "Reduction root is not set!");
+    IsOrderedChain = false;
     RK = isVectorizable(RdxKind, cast<Instruction>(ReductionRoot),
                         all_of(ReducedVals, [](ArrayRef<Value *> Ops) {
                           return Ops.size() == 2;
@@ -34682,13 +34653,6 @@ public:
   /// LHS-associated and [v4,v3,v2,v1,v0] for RHS-associated chains.
   /// \returns true if the chain is a valid ordered reduction.
   bool matchOrderedReduction(BoUpSLP &R, Instruction *Root, bool MatchLHS) {
-    ReducedVals.clear();
-    ReducedValsToOps.clear();
-    ReductionOps.clear();
-    RoundedLinks.clear();
-    NarrowedLeafShifts.clear();
-    NarrowedChainInsts.clear();
-    NegatedReducedVals.clear();
     RdxKind = getRdxKind(Root);
     // Currently, only ordered fadd reductions are supported.
     if (RdxKind != RecurKind::FAdd)
@@ -34709,6 +34673,8 @@ public:
 
     // This is an ordered (linearized) reduction regardless of whether the
     // individual operations are associative.
+    clear();
+    IsOrderedChain = true;
     RK = ReductionOrdering::Ordered;
     ReductionRoot = Root;
     BasicBlock *BB = Root->getParent();
@@ -34776,10 +34742,7 @@ public:
       for (ReductionOpsType &RdxOps : ReductionOps)
         for (Value *RdxOp : RdxOps)
           R.analyzedReductionRoot(cast<Instruction>(RdxOp));
-      ReducedVals.pop_back();
-      ReducedValsToOps.clear();
-      ReductionOps.clear();
-      RoundedLinks.clear();
+      clear();
       return false;
     }
     std::reverse(ReducedVals.back().begin(), ReducedVals.back().end());
@@ -34805,10 +34768,6 @@ public:
   /// Try to find a reduction tree. If \p FlattenLinks is false, the
   /// reassociable fsub/fneg and or-like select links are kept as leaves.
   bool matchAssociativeReduction(BoUpSLP &R, Instruction *Root,
-                                 ScalarEvolution &SE, DominatorTree &DT,
-                                 const DataLayout &DL,
-                                 const TargetTransformInfo &TTI,
-                                 const TargetLibraryInfo &TLI,
                                  bool FlattenLinks = true) {
     RdxKind = getRdxKind(Root);
     // A reassociable fsub root is a flattened link of an fadd reduction: its
@@ -34840,6 +34799,8 @@ public:
         Sel && !IsOrLikeRoot && !Sel->getCondition()->hasOneUse())
       RK = ReductionOrdering::Ordered;
 
+    clear();
+    IsOrderedChain = false;
     ReductionRoot = Root;
 
     // Iterate through all the operands of the possible reduction tree and
@@ -34942,7 +34903,7 @@ public:
           return true;
         if (CanHaveOrLikeSelects && isa<SelectInst>(I))
           return isOrLikeSelect(I, DL, Opts.slp_recursion_max_depth,
-                                !AllowUnfrozenOrLike, R.AC);
+                                !AllowUnfrozenOrLike, AC);
         return TrackSign && isFlattenableNegation(I);
       };
       // Checks if the operands of the \p TreeN instruction are also reduction
@@ -34961,7 +34922,7 @@ public:
                   cast<ICmpInst>(OrLikeSel->getCondition())->getOperand(0);
               if (CmpOp != LastNoundefCmpOp &&
                   !UnfrozenOrLikeCmpOps.contains(CmpOp)) {
-                if (isGuaranteedNotToBeUndef(CmpOp, R.AC)) {
+                if (isGuaranteedNotToBeUndef(CmpOp, AC)) {
                   LastNoundefCmpOp = CmpOp;
                 } else {
                   UnfrozenOrLikeCmpOps.insert(CmpOp);
@@ -35321,7 +35282,7 @@ public:
       }
       // Post optimize reduced values to get better reduction sequences and
       // sort them by size.
-      optimizeReducedVals(R, DT, DL, TTI, TLI);
+      optimizeReducedVals(R);
       // Sort the reduced values by number of same/alternate opcode and/or
       // pointer operand. For the sign-aware reductions, same-size groups are
       // ordered by their expected profitability: the first vectorized group
@@ -35892,15 +35853,15 @@ public:
     }
   };
 
-  /// Attempt to vectorize the tree found by matchAssociativeReduction.
+  /// Attempt to vectorize the matched horizontal reduction.
   /// \p IsSeedRoot allows vectorizing the groups at the minimum vector
   /// factor. Set for single-use seed-level roots only. If \p KeepInnerRoots
   /// is true, failure marks only the root as analyzed so inner sub-chains can
   /// still be tried.
-  Value *tryToReduce(BoUpSLP &V, const DataLayout &DL, TargetTransformInfo *TTI,
-                     const TargetLibraryInfo &TLI, AssumptionCache *AC,
-                     DominatorTree &DT, LoopInfo &LI, bool IsSeedRoot = false,
+  Value *tryToReduce(BoUpSLP &V, bool IsSeedRoot = false,
                      bool KeepInnerRoots = false) {
+    if (IsOrderedChain)
+      return tryToReduceOrdered(V);
     constexpr unsigned RegMaxNumber = 4;
     const unsigned RedValsMaxNumber =
         (RK == ReductionOrdering::Ordered &&
@@ -35949,9 +35910,11 @@ public:
     DenseMap<Value *, WeakTrackingVH> TrackedVals(ReducedVals.size() *
                                                   ReducedVals.front().size());
 
-    bool AnyBoolLogicOp = any_of(ReductionOps.back(), [](Value *V) {
-      return isBoolLogicOp(cast<Instruction>(V));
-    });
+    // Ordered reductions keep the original reduction ops intact.
+    bool AnyBoolLogicOp = RK == ReductionOrdering::Unordered &&
+                          any_of(ReductionOps.back(), [](Value *V) {
+                            return isBoolLogicOp(cast<Instruction>(V));
+                          });
     // A logical and/or op masks the poison of its second operand by the first
     // one, so the poison of a reduced value is masked by all the values
     // preceding it in the reduction. Only the non-poisonous parts (e.g. the
@@ -35966,6 +35929,9 @@ public:
     SmallDenseMap<Value *, unsigned> RdxValPos;
     if (AnyBoolLogicOp) {
       SmallPtrSet<Value *, 16> RdxOps(llvm::from_range, ReductionOps.front());
+#ifndef NDEBUG
+      SmallPtrSet<Value *, 16> Visited;
+#endif
       SmallVector<Value *> Worklist(1, ReductionRoot);
       while (!Worklist.empty()) {
         Value *V = Worklist.pop_back_val();
@@ -35973,6 +35939,8 @@ public:
           RdxValPos.try_emplace(V, RdxValPos.size());
           continue;
         }
+        assert(Visited.insert(V).second &&
+               "Expected a tree of unordered reduction ops.");
         auto *I = cast<Instruction>(V);
         Worklist.push_back(getRdxOperand(I, 1));
         Worklist.push_back(getRdxOperand(I, 0));
@@ -36023,7 +35991,7 @@ public:
     // A reduction that accumulates a loop phi can be emitted as a vector
     // accumulator in the loop plus a single reduction after it.
     LoopAccumulator LoopAcc(cast<Instruction>(ReductionRoot), RdxKind, RK, V,
-                            *TTI, LI);
+                            TTI, LI);
     LoopAcc.prepare(RdxFMF, ReducedVals, ReducedValsToOps, NegatedReducedVals,
                     !NarrowedLeafShifts.empty());
     // Set when the slice costed as the vector accumulator was vectorized.
@@ -36112,7 +36080,7 @@ public:
         if (!LocalReducedVals.empty())
           Ops = LocalReducedVals[MergeIdx];
         Ops.append(RV.begin(), RV.end());
-        InstructionsCompatibilityAnalysis Analysis(DT, DL, *TTI, TLI);
+        InstructionsCompatibilityAnalysis Analysis(DT, DL, TTI, TLI);
         InstructionsState OpS = Analysis.buildInstructionsState(
             Ops, V, /*WithProfitabilityCheck=*/true);
         if (OpS) {
@@ -36404,7 +36372,7 @@ public:
           RegMaxNumber * RedValsMaxNumber);
 
       unsigned ReduxWidth = NumReducedVals;
-      auto GetVectorFactor = [&, &TTI = *TTI](unsigned ReduxWidth) {
+      auto GetVectorFactor = [&](unsigned ReduxWidth) {
         unsigned NumRegs, NumAvailRegs;
         Type *ScalarTy = Candidates.front()->getType();
         ReduxWidth = getFloorFullVectorNumberOfElements(
@@ -36627,8 +36595,8 @@ public:
           ReductionCost = 0;
         else
           ReductionCost = getReductionCost(
-              TTI, VL, TrackedToOrig, Pos, SameValuesCounter, IsCmpSelMinMax,
-              GroupRdxFMF, V, DT, DL, TLI, HorVecCost, RdxOpCost);
+              VL, TrackedToOrig, Pos, SameValuesCounter, IsCmpSelMinMax,
+              GroupRdxFMF, V, HorVecCost, RdxOpCost);
         // The vector accumulator form is used if it is not more expensive than
         // the horizontal reduction on every iteration.
         InstructionCost LoopAccDelta = 0;
@@ -36666,11 +36634,11 @@ public:
             if (ReduxWidth > ReductionLimit && V.isTreeNotExtendable()) {
               // Add subvectors of VL to the list of the analyzed values.
               for (unsigned VF = getFloorFullVectorNumberOfElements(
-                       *TTI, VL.front()->getType(), ReduxWidth - 1,
+                       TTI, VL.front()->getType(), ReduxWidth - 1,
                        Opts.slp_revec);
                    VF >= ReductionLimit;
                    VF = getFloorFullVectorNumberOfElements(
-                       *TTI, VL.front()->getType(), VF - 1, Opts.slp_revec)) {
+                       TTI, VL.front()->getType(), VF - 1, Opts.slp_revec)) {
                 if (has_single_bit(VF) &&
                     V.getCanonicalGraphSize() != V.getTreeSize())
                   continue;
@@ -36789,8 +36757,8 @@ public:
             }
           }
           if (Value *Bitmask = tryEmitBoolBitmaskRdx(
-                  Builder, V, *TTI, BitmaskMatch, VectorizedRoot, VL,
-                  TrackedToOrig, Pos, MaskConsts, GroupRdxFMF)) {
+                  Builder, V, BitmaskMatch, VectorizedRoot, VL, TrackedToOrig,
+                  Pos, MaskConsts, GroupRdxFMF)) {
             VectorizedRoot = Bitmask;
           } else {
             if (AnyMask) {
@@ -36911,8 +36879,8 @@ public:
     Value *AccV = LoopAcc.tryEmit(
         Builder, RdxFMF, LoopAccVectorized, VectorizedTree, LeftoverReductions,
         VectorValuesAndScales, RequiredExtract, ReducedValsToOps, ReductionOps,
-        [this, TTI = TTI](Value *Vec, IRBuilderBase &B, Type *Ty) {
-          return emitReduction(Vec, B, TTI, TTI::CastContextHint::None, Ty);
+        [this](Value *Vec, IRBuilderBase &B, Type *Ty) {
+          return emitReduction(Vec, B, TTI::CastContextHint::None, Ty);
         });
     if (AccV)
       VectorizedTree = AccV;
@@ -36932,13 +36900,13 @@ public:
                      ReducedValsToOps.at(RdxVal).size();
             });
           }))
-        Res = tryEmitBoolReduxBitcastCmp(Builder, *TTI, RdxKind, P.Vec,
+        Res = tryEmitBoolReduxBitcastCmp(Builder, TTI, RdxKind, P.Vec,
                                          ReductionRoot, GroupRdxFMF,
                                          V.getCostKind());
       if (!Res)
-        std::tie(Res, ResNegated) = emitReduction(
-            Builder, *TTI,
-            BoolReduxWideTy ? BoolReduxWideTy : ReductionRoot->getType());
+        std::tie(Res, ResNegated) =
+            emitReduction(Builder, BoolReduxWideTy ? BoolReduxWideTy
+                                                   : ReductionRoot->getType());
       Builder.setFastMathFlags(RdxFMF);
       // The reduction result of the all-negated parts is subtracted in the
       // final combine.
@@ -37101,14 +37069,12 @@ public:
     return VectorizedTree;
   }
 
+private:
   /// Attempt to vectorize an ordered (linearized) reduction chain.
-  /// Reduced values from matchOrderedReduction() are in accumulation order.
-  /// Vectorized subsets are immediately reduced via ordered reduction
-  /// intrinsics; non-vectorized values are folded linearly.
-  Value *tryToReduceOrdered(BoUpSLP &V, const DataLayout &DL,
-                            TargetTransformInfo *TTI,
-                            const TargetLibraryInfo &TLI, AssumptionCache *AC,
-                            DominatorTree &DT) {
+  /// Reduced values are in accumulation order. Vectorized subsets are
+  /// immediately reduced via ordered reduction intrinsics; non-vectorized
+  /// values are folded linearly.
+  Value *tryToReduceOrdered(BoUpSLP &V) {
     constexpr unsigned RegMaxNumber = 4;
     constexpr unsigned RedValsMaxNumber = 128;
 
@@ -37154,7 +37120,7 @@ public:
                              RedValsMaxNumber, RegMaxNumber * RedValsMaxNumber);
 
     unsigned ReduxWidth = 0;
-    auto GetVectorFactor = [&, &TTI = *TTI](unsigned ReduxWidth) {
+    auto GetVectorFactor = [&](unsigned ReduxWidth) {
       Type *ScalarTy = Candidates.front()->getType();
       ReduxWidth = getFloorFullVectorNumberOfElements(TTI, ScalarTy, ReduxWidth,
                                                       Opts.slp_revec);
@@ -37226,9 +37192,8 @@ public:
 
       InstructionCost VectorCost, RdxOpCost;
       InstructionCost ReductionCost = getReductionCost(
-          TTI, VL, /*TrackedToOrig=*/{}, /*Pos=*/0, EmptySameValuesCounter,
-          /*IsCmpSelMinMax=*/false, RdxFMF, V, DT, DL, TLI, VectorCost,
-          RdxOpCost);
+          VL, /*TrackedToOrig=*/{}, /*Pos=*/0, EmptySameValuesCounter,
+          /*IsCmpSelMinMax=*/false, RdxFMF, V, VectorCost, RdxOpCost);
       InstructionCost Cost =
           V.getTreeCost(TreeCost, VL, ReductionCost, RdxRootInst);
       LLVM_DEBUG(dbgs() << "SLP: Found cost = " << Cost
@@ -37345,10 +37310,9 @@ public:
       Builder.SetCurrentDebugLocation(
           cast<Instruction>(ReductionRoot)->getDebugLoc());
       VectorizedTree = createSingleOp(
-          Builder, *TTI, V.getCastContextHint(V.Candidate.getRootNode()),
-          SuccessRoot, /*Scale=*/1,
-          /*IsSigned=*/false, DestTy,
-          /*ReducedInTree=*/false, VectorizedTree);
+          Builder, V.getCastContextHint(V.Candidate.getRootNode()), SuccessRoot,
+          /*Scale=*/1, /*IsSigned=*/false, DestTy, /*ReducedInTree=*/false,
+          VectorizedTree);
 
       // Fold trailing scalars [SuccessStart+SuccessWidth, N).
       for (Value *RdxVal :
@@ -37387,13 +37351,11 @@ public:
     return VectorizedTree;
   }
 
-private:
   /// Creates the reduction from the given \p Vec vector value with the given
   /// scale \p Scale and signedness \p IsSigned.
-  Value *createSingleOp(IRBuilderBase &Builder, const TargetTransformInfo &TTI,
-                        TTI::CastContextHint Ctx, Value *Vec, unsigned Scale,
-                        bool IsSigned, Type *DestTy, bool ReducedInTree,
-                        Value *Start = nullptr) {
+  Value *createSingleOp(IRBuilderBase &Builder, TTI::CastContextHint Ctx,
+                        Value *Vec, unsigned Scale, bool IsSigned, Type *DestTy,
+                        bool ReducedInTree, Value *Start = nullptr) {
     Value *Rdx;
     if (ReducedInTree) {
       Rdx = Vec;
@@ -37432,7 +37394,7 @@ private:
           Rdx = createOp(Builder, RdxKind, Rdx, SubVec, "rdx.op", ReductionOps);
       }
     } else {
-      Rdx = emitReduction(Vec, Builder, &TTI, Ctx, DestTy, Start);
+      Rdx = emitReduction(Vec, Builder, Ctx, DestTy, Start);
     }
     if (Rdx->getType() != DestTy)
       Rdx = Builder.CreateIntCast(Rdx, DestTy, IsSigned);
@@ -37466,7 +37428,6 @@ private:
   /// reduction in a single vector part and is cheaper than the shift and
   /// reduction sequence. Returns nullptr otherwise.
   Value *tryEmitBoolBitmaskRdx(IRBuilderBase &Builder, const BoUpSLP &R,
-                               const TargetTransformInfo &TTI,
                                BoolBitmask Match, Value *VectorizedRoot,
                                ArrayRef<Value *> VL,
                                ArrayRef<Value *> TrackedToOrig, unsigned Pos,
@@ -37528,11 +37489,10 @@ private:
   /// \p VectorCost receives the cost of the emitted vector code alone and
   /// \p RdxOpCost the cost of the reduction operation in it.
   InstructionCost getReductionCost(
-      TargetTransformInfo *TTI, ArrayRef<Value *> ReducedVals,
-      ArrayRef<Value *> TrackedToOrig, unsigned Pos,
-      const SmallMapVector<Value *, unsigned, 16> SameValuesCounter,
+      ArrayRef<Value *> ReducedVals, ArrayRef<Value *> TrackedToOrig,
+      unsigned Pos,
+      const SmallMapVector<Value *, unsigned, 16> &SameValuesCounter,
       bool IsCmpSelMinMax, FastMathFlags FMF, const BoUpSLP &R,
-      DominatorTree &DT, const DataLayout &DL, const TargetLibraryInfo &TLI,
       InstructionCost &VectorCost, InstructionCost &RdxOpCost) {
     const TTI::TargetCostKind CostKind = R.getCostKind();
     Type *ScalarTy = ReducedVals.front()->getType();
@@ -37631,14 +37591,14 @@ private:
                 // The reduced value itself must be a fusable fmul, whose cost
                 // is excluded.
                 if (RdxOpS && RdxOpS.isAddSubOrFNegLikeOp() &&
-                    isFusableFMulOperand(RdxVal, RdxOp, *TTI)) {
+                    isFusableFMulOperand(RdxVal, RdxOp, TTI)) {
                   InstructionCost FMACost =
-                      canConvertToFMA(RdxOp, RdxOpS, DT, DL, *TTI, TLI, R);
+                      canConvertToFMA(RdxOp, RdxOpS, DT, DL, TTI, TLI, R);
                   if (FMACost.isValid()) {
                     LLVM_DEBUG(dbgs() << "FMA cost: " << FMACost << "\n");
                     // Also, exclude scalar fmul cost.
                     InstructionCost FMulCost =
-                        TTI->getInstructionCost(RdxVal, CostKind);
+                        TTI.getInstructionCost(RdxVal, CostKind);
                     LLVM_DEBUG(dbgs()
                                << "Minus FMul cost: " << FMulCost << "\n");
                     FMACost -= FMulCost;
@@ -37646,7 +37606,7 @@ private:
                     continue;
                   }
                 }
-                ScalarCost += TTI->getInstructionCost(RdxOp, CostKind);
+                ScalarCost += TTI.getInstructionCost(RdxOp, CostKind);
                 continue;
               }
               ScalarCost = InstructionCost::getInvalid();
@@ -37684,19 +37644,19 @@ private:
           auto *WideVecTy =
               cast<VectorType>(getWidenedType(WideTy, ReduxWidth));
           if (DoesRequireReductionOp) {
-            VectorCost = TTI->getExtendedReductionCost(
+            VectorCost = TTI.getExtendedReductionCost(
                 RdxOpcode, /*IsUnsigned=*/true, WideTy, NarrowVecTy, FMF,
                 CostKind);
           } else {
             VectorCost =
-                TTI->getCastInstrCost(Instruction::ZExt, WideVecTy, NarrowVecTy,
-                                      TTI::CastContextHint::None, CostKind) +
-                TTI->getArithmeticInstrCost(RdxOpcode, WideVecTy, CostKind);
+                TTI.getCastInstrCost(Instruction::ZExt, WideVecTy, NarrowVecTy,
+                                     TTI::CastContextHint::None, CostKind) +
+                TTI.getArithmeticInstrCost(RdxOpcode, WideVecTy, CostKind);
           }
           for (Instruction *I : NarrowedChainInsts)
-            VectorCost -= TTI->getInstructionCost(I, CostKind);
+            VectorCost -= TTI.getInstructionCost(I, CostKind);
           VectorCost += getNarrowedLeafOpsCost(
-              *TTI, NarrowedLeafShifts, NarrowVecTy, WideVecTy,
+              TTI, NarrowedLeafShifts, NarrowVecTy, WideVecTy,
               cast<Instruction>(ReductionRoot), CostKind);
           // The boolean bitmask emission may be cheaper. Restricted to the
           // first vector part, same as in the emission.
@@ -37712,10 +37672,10 @@ private:
             SmallVector<int> PermMask =
                 getBoolBitmaskPermMask(ReducedVals, TrackedToOrig, Pos, R);
             InstructionCost BitmaskCost = getBoolBitmaskCost(
-                *TTI, Match == BoolBitmask::NeedMask, ScalarTy, WideTy,
+                TTI, Match == BoolBitmask::NeedMask, ScalarTy, WideTy,
                 ReduxWidth, PermMask, ReductionRoot, CostKind);
             for (Instruction *I : NarrowedChainInsts)
-              BitmaskCost -= TTI->getInstructionCost(I, CostKind);
+              BitmaskCost -= TTI.getInstructionCost(I, CostKind);
             VectorCost = std::min(VectorCost, BitmaskCost);
           }
         } else if (DoesRequireReductionOp) {
@@ -37724,14 +37684,14 @@ private:
             unsigned ScalarTyNumElements = VecTy->getNumElements();
             for (unsigned I : seq<unsigned>(ReducedVals.size())) {
               VectorCost +=
-                  getShuffleCost(*TTI, TTI::SK_ExtractSubvector, VectorTy,
+                  getShuffleCost(TTI, TTI::SK_ExtractSubvector, VectorTy,
                                  CostKind, {}, I * ScalarTyNumElements, VecTy);
             }
             // We get one less arithmetic instruction compared to number of
             // reduced values. We are also passing CtxI so that the backend can
             // synthesize FMF from the respective reduction instruction.
             for (unsigned I : seq<unsigned>(ReducedVals.size() - 1)) {
-              VectorCost += TTI->getArithmeticInstrCost(
+              VectorCost += TTI.getArithmeticInstrCost(
                   RdxOpcode, VecTy, CostKind,
                   TTI::getOperandInfo(ReducedVals[I]),
                   TTI::getOperandInfo(ReducedVals[I + 1]), {},
@@ -37745,14 +37705,14 @@ private:
               auto *WideVecTy = cast<FixedVectorType>(
                   getWidenedType(BoolReduxWideTy, ReduxWidth));
               VectorCost = getBoolReduxWideRdxCost(
-                  *TTI, RdxKind, WideVecTy, ReductionRoot, FMF, CostKind);
+                  TTI, RdxKind, WideVecTy, ReductionRoot, FMF, CostKind);
               // The trunc+bitcast+cmp form applies only when the whole
               // reduction is a single vector part, without scalar remainders.
               if (this->ReducedVals.size() == 1 &&
                   ReducedVals.size() == this->ReducedVals.front().size())
                 VectorCost = std::min(
                     VectorCost, getBoolReduxBitcastCmpCost(
-                                    *TTI, RdxKind, WideVecTy, ReductionRoot,
+                                    TTI, RdxKind, WideVecTy, ReductionRoot,
                                     NarrowedChainInsts, CostKind));
             } else if (RType == RedTy) {
               if (VectorTy->getElementType()->isIntegerTy(1) &&
@@ -37761,16 +37721,16 @@ private:
                    (RdxKind == RecurKind::Add && !ScalarTy->isIntegerTy(1)))) {
                 VectorCost =
                     getI1ReductionCost(
-                        RdxKind, *TTI, VectorTy, ScalarTy,
+                        RdxKind, TTI, VectorTy, ScalarTy,
                         R.getCastContextHint(R.Candidate.getRootNode()),
                         CostKind)
                         .first;
               } else {
-                VectorCost = TTI->getArithmeticReductionCost(
-                    RdxOpcode, VectorTy, FMF, CostKind);
+                VectorCost = TTI.getArithmeticReductionCost(RdxOpcode, VectorTy,
+                                                            FMF, CostKind);
               }
             } else {
-              VectorCost = TTI->getExtendedReductionCost(
+              VectorCost = TTI.getExtendedReductionCost(
                   RdxOpcode, !IsSigned, RedTy,
                   cast<VectorType>(getWidenedType(RType, ReduxWidth)), FMF,
                   CostKind);
@@ -37794,7 +37754,7 @@ private:
               // fusable fmuls.
               if (!RdxVal->hasOneUse() ||
                   !isFusableFMulOperand(
-                      RdxVal, cast<Instruction>(RdxVal->user_back()), *TTI)) {
+                      RdxVal, cast<Instruction>(RdxVal->user_back()), TTI)) {
                 Ops.clear();
                 break;
               }
@@ -37805,16 +37765,16 @@ private:
             if (!Ops.empty()) {
               InstructionsState S = getSameOpcode(Ops, TLI);
               if (S && S.isAddSubOrFNegLikeOp())
-                FMACost = canConvertToFMA(Ops, S, DT, DL, *TTI, TLI, R);
+                FMACost = canConvertToFMA(Ops, S, DT, DL, TTI, TLI, R);
               if (FMACost.isValid()) {
                 // Calculate actual FMAD cost.
                 IntrinsicCostAttributes ICA(Intrinsic::fmuladd, RVecTy,
                                             {RVecTy, RVecTy, RVecTy}, FMF);
-                FMACost = TTI->getIntrinsicInstrCost(ICA, CostKind);
+                FMACost = TTI.getIntrinsicInstrCost(ICA, CostKind);
 
                 LLVM_DEBUG(dbgs() << "Vector FMA cost: " << FMACost << "\n");
                 // Also, exclude vector fmul cost.
-                InstructionCost FMulCost = TTI->getArithmeticInstrCost(
+                InstructionCost FMulCost = TTI.getArithmeticInstrCost(
                     Instruction::FMul, RVecTy, CostKind);
                 LLVM_DEBUG(dbgs()
                            << "Minus vector FMul cost: " << FMulCost << "\n");
@@ -37826,12 +37786,12 @@ private:
             VectorCost += FMACost;
           else
             VectorCost +=
-                TTI->getArithmeticInstrCost(RdxOpcode, RVecTy, CostKind);
+                TTI.getArithmeticInstrCost(RdxOpcode, RVecTy, CostKind);
           if (RType != RedTy) {
             unsigned Opcode = Instruction::Trunc;
             if (RedTy->getScalarSizeInBits() > RType->getScalarSizeInBits())
               Opcode = IsSigned ? Instruction::SExt : Instruction::ZExt;
-            VectorCost += TTI->getCastInstrCost(
+            VectorCost += TTI.getCastInstrCost(
                 Opcode, VectorTy, RVecTy, TTI::CastContextHint::None, CostKind);
           }
         }
@@ -37844,14 +37804,14 @@ private:
         // itself, if the actual reduction operation was not found - guard the
         // second operand access.
         if (RdxOp->isUnaryOp())
-          return TTI->getArithmeticInstrCost(
+          return TTI.getArithmeticInstrCost(
                      RdxOp->getOpcode(), ScalarCostTy, CostKind,
                      TTI::getOperandInfo(RdxOp->getOperand(0)), {}, {}, RdxOp) +
-                 TTI->getArithmeticInstrCost(RdxOpcode, ScalarCostTy, CostKind);
+                 TTI.getArithmeticInstrCost(RdxOpcode, ScalarCostTy, CostKind);
         TTI::OperandValueInfo Op2Info;
         if (RdxOp->getNumOperands() > 1)
           Op2Info = TTI::getOperandInfo(RdxOp->getOperand(1));
-        return TTI->getArithmeticInstrCost(
+        return TTI.getArithmeticInstrCost(
             RdxOpcode, ScalarCostTy, CostKind,
             TTI::getOperandInfo(RdxOp->getOperand(0)), Op2Info, {}, RdxOp);
       });
@@ -37870,7 +37830,7 @@ private:
       Intrinsic::ID Id = getMinMaxReductionIntrinsicOp(RdxKind);
       if (!AllConsts) {
         if (DoesRequireReductionOp) {
-          VectorCost = TTI->getMinMaxReductionCost(Id, VectorTy, FMF, CostKind);
+          VectorCost = TTI.getMinMaxReductionCost(Id, VectorTy, FMF, CostKind);
           RdxOpCost = VectorCost;
         } else {
           // Check if the previous reduction already exists and account it as
@@ -37881,12 +37841,12 @@ private:
           VectorType *RVecTy =
               cast<VectorType>(getWidenedType(RType, ReduxWidth));
           IntrinsicCostAttributes ICA(Id, RVecTy, {RVecTy, RVecTy}, FMF);
-          VectorCost += TTI->getIntrinsicInstrCost(ICA, CostKind);
+          VectorCost += TTI.getIntrinsicInstrCost(ICA, CostKind);
           if (RType != RedTy) {
             unsigned Opcode = Instruction::Trunc;
             if (RedTy->getScalarSizeInBits() > RType->getScalarSizeInBits())
               Opcode = IsSigned ? Instruction::SExt : Instruction::ZExt;
-            VectorCost += TTI->getCastInstrCost(
+            VectorCost += TTI.getCastInstrCost(
                 Opcode, VectorTy, RVecTy, TTI::CastContextHint::None, CostKind);
           }
           RdxOpCost = VectorCost;
@@ -37894,7 +37854,7 @@ private:
       }
       ScalarCost = EvaluateScalarCost([&](Instruction *RdxOp) {
         IntrinsicCostAttributes ICA(Id, ScalarTy, {ScalarTy, ScalarTy}, FMF);
-        return TTI->getIntrinsicInstrCost(ICA, CostKind);
+        return TTI.getIntrinsicInstrCost(ICA, CostKind);
       });
       break;
     }
@@ -37916,9 +37876,7 @@ private:
   /// values). \returns the combined value and a flag set if it represents a
   /// negated result (all parts negated) and must be subtracted in the final
   /// combine.
-  std::pair<Value *, bool> emitReduction(IRBuilderBase &Builder,
-                                         const TargetTransformInfo &TTI,
-                                         Type *DestTy) {
+  std::pair<Value *, bool> emitReduction(IRBuilderBase &Builder, Type *DestTy) {
     Value *ReducedSubTree = nullptr;
     bool ResNegated = false;
     // Combines the accumulated value \p Acc (with the sign \p AccNegated)
@@ -37946,8 +37904,8 @@ private:
     auto CreateSingleOp = [&](Value *Vec, unsigned Scale, bool IsSigned,
                               bool ReducedInTree, bool Negated,
                               TTI::CastContextHint Ctx) {
-      Value *Rdx = createSingleOp(Builder, TTI, Ctx, Vec, Scale, IsSigned,
-                                  DestTy, ReducedInTree);
+      Value *Rdx = createSingleOp(Builder, Ctx, Vec, Scale, IsSigned, DestTy,
+                                  ReducedInTree);
       if (!ReducedSubTree) {
         ReducedSubTree = Rdx;
         ResNegated = Negated;
@@ -38138,7 +38096,6 @@ private:
   /// Emits an i1 reduction in the cheaper of the plain and the bitcast-based
   /// form. Returns nullptr if not an i1 reduction handled here.
   Value *emitI1Reduction(Value *VectorizedValue, IRBuilderBase &Builder,
-                         const TargetTransformInfo &TTI,
                          TTI::CastContextHint Ctx, Type *DestTy, Value *Start) {
     auto *FTy = cast<FixedVectorType>(VectorizedValue->getType());
     bool IsAdd = RdxKind == RecurKind::Add &&
@@ -38186,14 +38143,14 @@ private:
   /// If \p Start is non-null, emit an ordered reduction intrinsic that
   /// sequentially accumulates into \p Start (only valid for FAdd/FMulAdd).
   Value *emitReduction(Value *VectorizedValue, IRBuilderBase &Builder,
-                       const TargetTransformInfo *TTI, TTI::CastContextHint Ctx,
-                       Type *DestTy, Value *Start = nullptr) {
+                       TTI::CastContextHint Ctx, Type *DestTy,
+                       Value *Start = nullptr) {
     assert(VectorizedValue && "Need to have a vectorized tree node");
     assert(RdxKind != RecurKind::FMulAdd &&
            "A call to the llvm.fmuladd intrinsic is not handled yet");
 
     if (Value *Rdx =
-            emitI1Reduction(VectorizedValue, Builder, *TTI, Ctx, DestTy, Start))
+            emitI1Reduction(VectorizedValue, Builder, Ctx, DestTy, Start))
       return Rdx;
     ++NumVectorInstructions;
     if (Start)
@@ -38506,49 +38463,8 @@ bool SLPVectorizerPass::vectorizeHorReduction(
   std::queue<std::pair<Instruction *, unsigned>> Stack;
   Stack.emplace(SelectRoot(), 0);
   SmallPtrSet<Value *, 8> VisitedInstrs;
+  HorizontalReduction HorRdx(*Opts, *SE, *DT, *DL, *TTI, *TLI, AC, *LI);
   bool Res = false;
-  auto TryToReduce = [this, &R, TTI = TTI](Instruction *Inst,
-                                           bool IsSeedRoot) -> Value * {
-    if (R.isAnalyzedReductionRoot(Inst))
-      return nullptr;
-    if (!isReductionCandidate(Inst))
-      return nullptr;
-    HorizontalReduction HorRdx(*Opts);
-    Value *Res = nullptr;
-    if (HorRdx.matchAssociativeReduction(R, Inst, *SE, *DT, *DL, *TTI, *TLI)) {
-      Value *Red =
-          HorRdx.tryToReduce(R, *DL, TTI, *TLI, AC, *DT, *LI, IsSeedRoot);
-      // The chain with flattened links produced no vector part: retry with
-      // them as leaves, they may be vectorizable on their own.
-      if (!Red && HorRdx.hasFlattenedLinks() &&
-          !R.isAnalyzedReductionRoot(Inst)) {
-        HorizontalReduction UnflattenedHorRdx(*Opts);
-        if (UnflattenedHorRdx.matchAssociativeReduction(
-                R, Inst, *SE, *DT, *DL, *TTI, *TLI, /*FlattenLinks=*/false))
-          Red = UnflattenedHorRdx.tryToReduce(
-              R, *DL, TTI, *TLI, AC, *DT, *LI, IsSeedRoot,
-              /*KeepInnerRoots=*/HorRdx.hasUnfrozenOrLikeCmpOps());
-      }
-      if (Red) {
-        if (Red != Inst)
-          return Red;
-        Res = Red;
-      }
-    }
-    if (HorizontalReduction::isSupportedOrderedReductionOp(Inst)) {
-      if (HorRdx.matchOrderedReduction(R, Inst, /*MatchLHS=*/true))
-        if (Value *Red =
-                HorRdx.tryToReduceOrdered(R, *DL, TTI, *TLI, AC, *DT)) {
-          if (Red != Inst)
-            return Red;
-          Res = Red;
-        }
-      if (HorRdx.matchOrderedReduction(R, Inst, /*MatchLHS=*/false))
-        if (Value *Red = HorRdx.tryToReduceOrdered(R, *DL, TTI, *TLI, AC, *DT))
-          return Red;
-    }
-    return Res;
-  };
   auto TryAppendToPostponedInsts = [&](Instruction *FutureSeed) {
     if (TryOperandsAsNewSeeds && FutureSeed == Root) {
       FutureSeed = getNonPhiOperand(Root, P);
@@ -38574,8 +38490,8 @@ bool SLPVectorizerPass::vectorizeHorReduction(
       continue;
     // The minimum-vector-factor allowance applies to single-use seed-level
     // roots only.
-    if (Value *VectorizedV =
-            TryToReduce(Inst, /*IsSeedRoot=*/Level == 0 && Inst->hasOneUse())) {
+    if (Value *VectorizedV = tryToReduce(
+            HorRdx, R, Inst, /*IsSeedRoot=*/Level == 0 && Inst->hasOneUse())) {
       Res = true;
       if (auto *I = dyn_cast<Instruction>(VectorizedV); I && I != Inst) {
         // Try to find another reduction.
@@ -38645,12 +38561,12 @@ bool SLPVectorizerPass::vectorizeSeedReductions(ArrayRef<Value *> Vals,
              [&](PHINode &P) { return P.hasOneUse() && !Accs.contains(&P); }))
     return false;
   bool Res = false;
+  HorizontalReduction HorRdx(*Opts, *SE, *DT, *DL, *TTI, *TLI, AC, *LI);
   for (Instruction *I : Roots) {
     if (R.isDeleted(I))
       continue;
-    HorizontalReduction HorRdx(*Opts);
-    if (HorRdx.matchAssociativeReduction(R, I, *SE, *DT, *DL, *TTI, *TLI))
-      Res |= HorRdx.tryToReduce(R, *DL, TTI, *TLI, AC, *DT, *LI) != nullptr;
+    if (HorRdx.matchAssociativeReduction(R, I))
+      Res |= HorRdx.tryToReduce(R) != nullptr;
   }
   return Res;
 }
@@ -38728,7 +38644,8 @@ bool SLPVectorizerPass::tryToVectorize(
     Type *Ty = Inst->getType();
     if (!isValidElementType(Ty, Opts->slp_revec) || Ty->isPointerTy())
       return false;
-    HorizontalReduction HorRdx(*Opts, Inst, Ops);
+    HorizontalReduction HorRdx(*Opts, *SE, *DT, *DL, TTI, *TLI, AC, *LI, Inst,
+                               Ops);
     if (!HorRdx.matchReductionForOperands())
       return false;
     // Check the cost of operations.
@@ -38751,7 +38668,7 @@ bool SLPVectorizerPass::tryToVectorize(
                              CostKind)
               .first > ScalarCost)
         return false;
-      return HorRdx.tryToReduce(R, *DL, &TTI, *TLI, AC, *DT, *LI) != nullptr;
+      return HorRdx.tryToReduce(R) != nullptr;
     }
     InstructionCost RedCost;
     switch (getRdxKind(Inst)) {
@@ -38779,7 +38696,7 @@ bool SLPVectorizerPass::tryToVectorize(
     if (RedCost >= ScalarCost)
       return false;
 
-    return HorRdx.tryToReduce(R, *DL, &TTI, *TLI, AC, *DT, *LI) != nullptr;
+    return HorRdx.tryToReduce(R) != nullptr;
   };
   if (Candidates.size() == 1)
     return TryToReduce(I, {Op0, Op1}) ||

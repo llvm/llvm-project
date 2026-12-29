@@ -619,9 +619,11 @@ void VPlanTransforms::convertEVLExitCond(VPlan &Plan) {
     AVL = UnsafeAVL;
 
   VPValue *AVLNext;
+  // The trip count may have been frozen, if it is also an induction step.
+  auto m_TC = m_Specific(Plan.getTripCount());
   [[maybe_unused]] bool FoundAVLNext =
       match(AVL, m_VPInstruction<Instruction::PHI>(
-                     m_Specific(Plan.getTripCount()), m_VPValue(AVLNext)));
+                     m_CombineOr(m_TC, m_Freeze(m_TC)), m_VPValue(AVLNext)));
   assert(FoundAVLNext && "Didn't find AVL backedge?");
 
   VPBasicBlock *Latch = LoopRegion->getExitingBasicBlock();

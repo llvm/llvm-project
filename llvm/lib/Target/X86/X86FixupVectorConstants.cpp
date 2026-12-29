@@ -20,6 +20,7 @@
 #include "X86InstrInfo.h"
 #include "X86Subtarget.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineConstantPool.h"
 
 using namespace llvm;
@@ -797,6 +798,7 @@ bool X86FixupVectorConstantsLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86FixupVectorConstantsPass::run(MachineFunction &MF,
                                  MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   X86FixupVectorConstantsImpl Impl;
   return Impl.runOnMachineFunction(MF)
              ? getMachineFunctionPassPreservedAnalyses()
