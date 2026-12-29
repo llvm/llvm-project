@@ -12,13 +12,12 @@ AMDGPUInstructionNotation
 AMDGPUDwarfExtensionsForHeterogeneousDebugging
 AMDGPUDwarfExtensionAllowLocationDescriptionOnTheDwarfExpressionStack/AMDGPUDwarfExtensionAllowLocationDescriptionOnTheDwarfExpressionStack
 AMDGPU/DeveloperGuideline
+AMDGPU/StaticSimulator
 ```
 
 ## Introduction
 
-The AMDGPU backend provides ISA code generation for AMD GPUs, starting with the
-R600 family up until the current GCN families. It lives in the
-`llvm/lib/Target/AMDGPU` directory.
+The AMDGPU backend provides ISA code generation for AMD GCN GPUs. It lives in the `llvm/lib/Target/AMDGPU` directory.
 
 ## LLVM
 
@@ -43,8 +42,6 @@ compatibility.
 
 * - Architecture
   - Description
-* - `r600`
-  - AMD GPUs HD2XXX-HD6XXX for graphics and compute shaders.
 * - `amdgpu`
   - AMD GPUs GCN GFX6 onwards for graphics and compute shaders.
 * - `amdgcn`
@@ -110,7 +107,7 @@ are placeholders for families that do not yet have a generic target. See
   - `amdgpu12.50s` (`gfx1250-strict`)
 * - `amdgpu12.5`
   - `gfx12-5-generic`
-  - `amdgpu12.50` (`gfx1250`), `amdgpu12.51` (`gfx1251`)
+  - `amdgpu12.50` (`gfx1250`), `amdgpu12.51` (`gfx1251`), `amdgpu12.60` (`gfx1260`)
 * - `amdgpu13`
   - `gfx13-generic`
   - `amdgpu13.10` (`gfx1310`)
@@ -199,9 +196,7 @@ specify the AMDGPU processor together with optional target features. See
 {ref}`amdgpu-target-id` and {ref}`amdgpu-target-features` for AMD GPU target
 specific information.
 
-Every processor supports every OS ABI (see {ref}`amdgpu-os`) with the following exceptions:
-
-- `amdhsa` is not supported in `r600` architecture (see {ref}`amdgpu-architecture-table`).
+Every processor supports every OS ABI (see {ref}`amdgpu-os`).
 
   :::{list-table} AMDGPU Processors
   :name: amdgpu-processor-table
@@ -216,166 +211,6 @@ Every processor supports every OS ABI (see {ref}`amdgpu-os`) with the following 
     - Target Properties
     - OS Support *(see* {ref}`amdgpu-os <amdgpu-os>` *and corresponding runtime release notes for current information and level of support)*
     - Example Products
-  * - **Radeon HD 2000/3000 Series (R600)** \[{ref}`AMD-RADEON-HD-2000-3000 <amd-radeon-hd-2000-3000>`\]
-    -
-    -
-    -
-    -
-    -
-    -
-    -
-  * - `r600`
-    -
-    - `r600`
-    - dGPU
-    -
-    - - Does not support generic address space
-    -
-    -
-  * - `r630`
-    -
-    - `r600`
-    - dGPU
-    -
-    - - Does not support generic address space
-    -
-    -
-  * - `rs880`
-    -
-    - `r600`
-    - dGPU
-    -
-    - - Does not support generic address space
-    -
-    -
-  * - `rv670`
-    -
-    - `r600`
-    - dGPU
-    -
-    - - Does not support generic address space
-    -
-    -
-  * - **Radeon HD 4000 Series (R700)** \[{ref}`AMD-RADEON-HD-4000 <amd-radeon-hd-4000>`\]
-    -
-    -
-    -
-    -
-    -
-    -
-    -
-  * - `rv710`
-    -
-    - `r600`
-    - dGPU
-    -
-    - - Does not support generic address space
-    -
-    -
-  * - `rv730`
-    -
-    - `r600`
-    - dGPU
-    -
-    - - Does not support generic address space
-    -
-    -
-  * - `rv770`
-    -
-    - `r600`
-    - dGPU
-    -
-    - - Does not support generic address space
-    -
-    -
-  * - **Radeon HD 5000 Series (Evergreen)** \[{ref}`AMD-RADEON-HD-5000 <amd-radeon-hd-5000>`\]
-    -
-    -
-    -
-    -
-    -
-    -
-    -
-  * - `cedar`
-    -
-    - `r600`
-    - dGPU
-    -
-    - - Does not support generic address space
-    -
-    -
-  * - `cypress`
-    -
-    - `r600`
-    - dGPU
-    -
-    - - Does not support generic address space
-    -
-    -
-  * - `juniper`
-    -
-    - `r600`
-    - dGPU
-    -
-    - - Does not support generic address space
-    -
-    -
-  * - `redwood`
-    -
-    - `r600`
-    - dGPU
-    -
-    - - Does not support generic address space
-    -
-    -
-  * - `sumo`
-    -
-    - `r600`
-    - dGPU
-    -
-    - - Does not support generic address space
-    -
-    -
-  * - **Radeon HD 6000 Series (Northern Islands)** \[{ref}`AMD-RADEON-HD-6000 <amd-radeon-hd-6000>`\]
-    -
-    -
-    -
-    -
-    -
-    -
-    -
-  * - `barts`
-    -
-    - `r600`
-    - dGPU
-    -
-    - - Does not support generic address space
-    -
-    -
-  * - `caicos`
-    -
-    - `r600`
-    - dGPU
-    -
-    - - Does not support generic address space
-    -
-    -
-  * - `cayman`
-    -
-    - `r600`
-    - dGPU
-    -
-    - - Does not support generic address space
-    -
-    -
-  * - `turks`
-    -
-    - `r600`
-    - dGPU
-    -
-    - - Does not support generic address space
-    -
-    -
   * - **GCN GFX6 (Southern Islands (SI))** \[{ref}`AMD-GCN-GFX6 <amd-gcn-gfx6>`\]
     -
     -
@@ -1218,6 +1053,22 @@ Every processor supports every OS ABI (see {ref}`amdgpu-os`) with the following 
       Add product
       names.
       ```
+  * - `gfx1260`
+    -
+    - `amdgpu12.60`
+    - APU
+    -
+    - - Architected flat scratch
+      - Packed work-item IDs
+      - Globally Accessible Scratch
+      - Workgroup Clusters
+    -
+    - *TBA*
+
+      ```{todo}
+      Add product
+      names.
+      ```
   * - **GCN GFX13 (RDNA 5)**
     -
     -
@@ -1392,6 +1243,7 @@ Generic processor code objects are versioned. See {ref}`amdgpu-generic-processor
   - `amdgpu12.5`
   - - `gfx1250`
     - `gfx1251`
+    - `gfx1260`
   - - xnack
   - - Architected flat scratch
     - Packed work-item IDs
@@ -2648,6 +2500,12 @@ The AMDGPU backend implements the following LLVM IR intrinsics.
     This performs dot product with two i32 operands (holding a vector of 8 4bit values), summed with the fifth i32 operand.
     The i1 sixth operand is used to clamp the output.
     The i1s preceding the vector operands decide the signedness.
+* - llvm.amdgcn.ubfe
+  - Extracts a bitfield from the first operand and zero-extends it.
+    The second operand is the bit offset of the field and the third operand is its width in bits.
+    Only the low 5 bits of the offset are used for an i32 operand, and the low 6 bits for an i64 operand, so an offset that is not less than the bit width wraps around.
+* - llvm.amdgcn.sbfe
+  - Similar to `llvm.amdgcn.ubfe`, but sign-extends the bitfield.
 * - llvm.amdgcn.sched.barrier
   - Controls the types of instructions that may be allowed to cross the intrinsic during instruction scheduling.
     The parameter is a mask for the instruction types that can cross the intrinsic.
@@ -3920,7 +3778,6 @@ The AMDGPU backend uses the following ELF header:
 
 : The ELF class is:
 
-  - `ELFCLASS32` for `r600` architecture.
   - `ELFCLASS64` for `amdgcn` architecture which only supports 64-bit
     process address space applications.
 
@@ -3980,7 +3837,7 @@ The AMDGPU backend uses the following ELF header:
 `e_machine`
 
 : The value `EM_AMDGPU` is used for the machine for all processors supported
-  by the `r600` and `amdgcn` architectures (see
+  by the `amdgcn` architecture (see
   {ref}`amdgpu-processor-table`). The specific processor is specified in the
   `NT_AMD_HSA_ISA_VERSION` note record for code object V2 (see
   {ref}`amdgpu-note-records-v2`) and in the `EF_AMDGPU_MACH` bit field of the
@@ -4393,9 +4250,9 @@ The AMDGPU backend uses the following ELF header:
   * - `EF_AMDGPU_MACH_AMDGCN_GFX9_4_GENERIC`
     - 0x05f
     - `gfx9-4-generic`
-  * - *reserved*
+  * - `EF_AMDGPU_MACH_AMDGCN_GFX1260`
     - 0x060
-    - Reserved.
+    - `gfx1260`
   * - *reserved*
     - 0x061
     - Reserved.
@@ -16218,8 +16075,7 @@ On entry to a function:
     objects and to convert this address to a flat address by adding the flat
     scratch aperture base address.
 
-    The swizzled SP value is always 4-byte aligned for the `r600`
-    architecture and 16-byte aligned for the `amdgcn` architecture.
+    The swizzled SP value is always 16-byte aligned for the `amdgcn` architecture.
 
     :::{note}
     The `amdgcn` value is selected to avoid dynamic stack alignment for the
@@ -18318,18 +18174,6 @@ effort required to accurately calculate GPR usage.
 
 (amd-gcn-gfx12-rdna4)=
 [AMD-GCN-GFX12-RDNA4] [AMD RDNA 4 Instruction Set Architecture](https://www.amd.com/content/dam/amd/en/documents/radeon-tech-docs/instruction-set-architectures/rdna4-instruction-set-architecture.pdf)
-
-(amd-radeon-hd-2000-3000)=
-[AMD-RADEON-HD-2000-3000] [AMD R6xx shader ISA](http://developer.amd.com/wordpress/media/2012/10/R600_Instruction_Set_Architecture.pdf)
-
-(amd-radeon-hd-4000)=
-[AMD-RADEON-HD-4000] [AMD R7xx shader ISA](http://developer.amd.com/wordpress/media/2012/10/R700-Family_Instruction_Set_Architecture.pdf)
-
-(amd-radeon-hd-5000)=
-[AMD-RADEON-HD-5000] [AMD Evergreen shader ISA](http://developer.amd.com/wordpress/media/2012/10/AMD_Evergreen-Family_Instruction_Set_Architecture.pdf)
-
-(amd-radeon-hd-6000)=
-[AMD-RADEON-HD-6000] [AMD Cayman/Trinity shader ISA](http://developer.amd.com/wordpress/media/2012/10/AMD_HD_6900_Series_Instruction_Set_Architecture.pdf)
 
 (amd-rocm)=
 [AMD-ROCm] [AMD ROCm™ Platform](https://rocmdocs.amd.com/)

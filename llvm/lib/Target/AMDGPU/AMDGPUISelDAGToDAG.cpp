@@ -14,10 +14,9 @@
 #include "AMDGPUISelDAGToDAG.h"
 #include "AMDGPU.h"
 #include "AMDGPUInstrInfo.h"
+#include "AMDGPULaneMaskUtils.h"
 #include "AMDGPUMachineInstrs.h"
 #include "AMDGPUSubtarget.h"
-#include "MCTargetDesc/R600MCTargetDesc.h"
-#include "R600RegisterInfo.h"
 #include "SIISelLowering.h"
 #include "SIMachineFunctionInfo.h"
 #include "llvm/Analysis/UniformityAnalysis.h"
@@ -568,8 +567,7 @@ void AMDGPUDAGToDAGISel::SelectBuildVector(SDNode *N, unsigned RegClassID) {
     return;
   }
 
-  bool IsGCN = CurDAG->getSubtarget().getTargetTriple().isAMDGCN();
-  if (IsGCN && Subtarget->has64BitLiterals() && VT.getSizeInBits() == 64 &&
+  if (Subtarget->has64BitLiterals() && VT.getSizeInBits() == 64 &&
       CurDAG->isConstantValueOfAnyType(SDValue(N, 0))) {
     uint64_t C = 0;
     bool AllConst = true;
@@ -608,16 +606,14 @@ void AMDGPUDAGToDAGISel::SelectBuildVector(SDNode *N, unsigned RegClassID) {
   bool IsRegSeq = true;
   unsigned NOps = N->getNumOperands();
   unsigned EltSizeInRegs = EltVT.getSizeInBits() / 32;
-  assert(IsGCN || EltSizeInRegs == 1);
   for (unsigned i = 0; i < NOps; i++) {
     // XXX: Why is this here?
     if (isa<RegisterSDNode>(N->getOperand(i))) {
       IsRegSeq = false;
       break;
     }
-    unsigned Sub = IsGCN ? SIRegisterInfo::getSubRegFromChannel(
-                               i * EltSizeInRegs, EltSizeInRegs)
-                         : R600RegisterInfo::getSubRegFromChannel(i);
+    unsigned Sub =
+        SIRegisterInfo::getSubRegFromChannel(i * EltSizeInRegs, EltSizeInRegs);
     RegSeqArgs[1 + (2 * i)] = N->getOperand(i);
     RegSeqArgs[1 + (2 * i) + 1] = CurDAG->getTargetConstant(Sub, DL, MVT::i32);
   }
@@ -627,9 +623,8 @@ void AMDGPUDAGToDAGISel::SelectBuildVector(SDNode *N, unsigned RegClassID) {
     MachineSDNode *ImpDef = CurDAG->getMachineNode(TargetOpcode::IMPLICIT_DEF,
                                                    DL, EltVT);
     for (unsigned i = NOps; i < NumVectorElts; ++i) {
-      unsigned Sub = IsGCN ? SIRegisterInfo::getSubRegFromChannel(
-                                 i * EltSizeInRegs, EltSizeInRegs)
-                           : R600RegisterInfo::getSubRegFromChannel(i);
+      unsigned Sub = SIRegisterInfo::getSubRegFromChannel(i * EltSizeInRegs,
+                                                          EltSizeInRegs);
       RegSeqArgs[1 + (2 * i)] = SDValue(ImpDef, 0);
       RegSeqArgs[1 + (2 * i) + 1] =
           CurDAG->getTargetConstant(Sub, DL, MVT::i32);
@@ -1086,35 +1081,6 @@ AMDGPUISelDAGToDAGPass::run(MachineFunction &MF,
 //===----------------------------------------------------------------------===//
 // Complex Patterns
 //===----------------------------------------------------------------------===//
-
-bool AMDGPUDAGToDAGISel::SelectADDRVTX_READ(SDValue Addr, SDValue &Base,
-                                            SDValue &Offset) {
-  return false;
-}
-
-bool AMDGPUDAGToDAGISel::SelectADDRIndirect(SDValue Addr, SDValue &Base,
-                                            SDValue &Offset) {
-  ConstantSDNode *C;
-  SDLoc DL(Addr);
-
-  if ((C = dyn_cast<ConstantSDNode>(Addr))) {
-    Base = CurDAG->getRegister(R600::INDIRECT_BASE_ADDR, MVT::i32);
-    Offset = CurDAG->getTargetConstant(C->getZExtValue(), DL, MVT::i32);
-  } else if ((Addr.getOpcode() == AMDGPUISD::DWORDADDR) &&
-             (C = dyn_cast<ConstantSDNode>(Addr.getOperand(0)))) {
-    Base = CurDAG->getRegister(R600::INDIRECT_BASE_ADDR, MVT::i32);
-    Offset = CurDAG->getTargetConstant(C->getZExtValue(), DL, MVT::i32);
-  } else if ((Addr.getOpcode() == ISD::ADD || Addr.getOpcode() == ISD::OR) &&
-            (C = dyn_cast<ConstantSDNode>(Addr.getOperand(1)))) {
-    Base = Addr.getOperand(0);
-    Offset = CurDAG->getTargetConstant(C->getZExtValue(), DL, MVT::i32);
-  } else {
-    Base = Addr;
-    Offset = CurDAG->getTargetConstant(0, DL, MVT::i32);
-  }
-
-  return true;
-}
 
 SDValue AMDGPUDAGToDAGISel::getMaterializedScalarImm32(int64_t Val,
                                                        const SDLoc &DL) const {
@@ -3441,6 +3407,32 @@ void AMDGPUDAGToDAGISel::SelectINTRINSIC_W_CHAIN(SDNode *N) {
   SelectCode(N);
 }
 
+void AMDGPUDAGToDAGISel::SelectWQMVote(SDNode *N) {
+  SDLoc SL(N);
+  SDValue Src = N->getOperand(1);
+  const AMDGPU::LaneMaskConstants &LMC =
+      AMDGPU::LaneMaskConstants::get(*Subtarget);
+
+  if (auto *C = dyn_cast<ConstantSDNode>(Src)) {
+    // Constant false can be simplified to 0
+    if (C->isZero()) {
+      // (wqm_vote 0) -> (S_MOV 0)
+      CurDAG->SelectNodeTo(N, LMC.MovOpc, N->getVTList(), Src);
+      return;
+    }
+
+    // (wqm_vote 1) -> (S_WQM EXEC)
+    Src = CurDAG->getRegister(LMC.ExecReg, MVT::i1);
+  } else {
+    // (wqm_vote src) -> (S_WQM (S_AND src, EXEC))
+    SDValue Exec = CurDAG->getRegister(LMC.ExecReg, MVT::i1);
+    Src = SDValue(CurDAG->getMachineNode(LMC.AndOpc, SL, MVT::i1, {Src, Exec}),
+                  0);
+  }
+
+  CurDAG->SelectNodeTo(N, LMC.WQMOpc, N->getVTList(), Src);
+}
+
 void AMDGPUDAGToDAGISel::SelectINTRINSIC_WO_CHAIN(SDNode *N) {
   unsigned IntrID = N->getConstantOperandVal(0);
   unsigned Opcode = AMDGPU::INSTRUCTION_LIST_END;
@@ -3471,6 +3463,9 @@ void AMDGPUDAGToDAGISel::SelectINTRINSIC_WO_CHAIN(SDNode *N) {
     break;
   case Intrinsic::amdgcn_interp_p1_f16:
     SelectInterpP1F16(N);
+    return;
+  case Intrinsic::amdgcn_wqm_vote:
+    SelectWQMVote(N);
     return;
   case Intrinsic::amdgcn_permlane16_swap:
   case Intrinsic::amdgcn_permlane32_swap: {
@@ -4679,17 +4674,16 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(SDValue In,
     //                          1     0     1
     //                          1     1     0
     //                          1     1     1
-    const uint8_t SrcBits[3] = { 0xf0, 0xcc, 0xaa };
+    ArrayRef<uint8_t> SrcBits = AMDGPU::BitOp3SrcBits;
 
-    if (auto *C = dyn_cast<ConstantSDNode>(Op)) {
-      if (C->isAllOnes()) {
-        Bits = 0xff;
-        return true;
-      }
-      if (C->isZero()) {
-        Bits = 0;
-        return true;
-      }
+    if (isAllOnesOrAllOnesSplat(Op)) {
+      Bits = 0xff;
+      return true;
+    }
+
+    if (isZeroOrZeroSplat(Op)) {
+      Bits = 0;
+      return true;
     }
 
     for (unsigned I = 0; I < Src.size(); ++I) {
@@ -4798,7 +4792,7 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(SDValue In,
     // findSlot: locate the Src slot a getOperandBits result depends on,
     // including negated (XOR with -1) patterns that getOperandBits
     // resolves via the NOT shortcut (~SrcBits[I]).
-    const uint8_t SrcBitsConst[3] = {0xf0, 0xcc, 0xaa};
+    ArrayRef<uint8_t> SrcBitsConst = AMDGPU::BitOp3SrcBits;
     auto findSlot = [&](uint8_t Bits, SDValue Op,
                         const SmallVectorImpl<SDValue> &S) -> int {
       SDValue NegatedInner;
@@ -4897,20 +4891,12 @@ bool AMDGPUDAGToDAGISel::SelectBITOP3(SDValue In, SDValue &Src0, SDValue &Src1,
   if (NumOpcodes < 4 && !In->isDivergent())
     return false;
 
-  if (NumOpcodes == 2 && In.getValueType() == MVT::i32) {
-    // Avoid using BITOP3 for OR3, XOR3, AND_OR. This is not faster but makes
-    // asm more readable. This cannot be modeled with AddedComplexity because
-    // selector does not know how many operations did we match.
-    if ((In.getOpcode() == ISD::XOR || In.getOpcode() == ISD::OR) &&
-        (In.getOperand(0).getOpcode() == In.getOpcode() ||
-         In.getOperand(1).getOpcode() == In.getOpcode()))
-      return false;
-
-    if (In.getOpcode() == ISD::OR &&
-        (In.getOperand(0).getOpcode() == ISD::AND ||
-         In.getOperand(1).getOpcode() == ISD::AND))
-      return false;
-  }
+  // Avoid using BITOP3 for OR3, XOR3, AND_OR, XNOR. This is not faster but
+  // makes asm more readable. This cannot be modeled with AddedComplexity
+  // because selector does not know how many operations did we match.
+  if (NumOpcodes == 2 && In.getValueType() == MVT::i32 &&
+      Subtarget->hasNonBitOp3Equivalent(TTbl))
+    return false;
 
   // Last operand can be ignored, turning a ternary operation into a binary.
   // For example: (~a & b & c) | (~a & b & ~c) -> (~a & b). We can replace
@@ -4953,9 +4939,7 @@ SDValue AMDGPUDAGToDAGISel::getHi16Elt(SDValue In) const {
   return SDValue();
 }
 
-bool AMDGPUDAGToDAGISel::isVGPRImm(const SDNode * N) const {
-  assert(CurDAG->getTarget().getTargetTriple().isAMDGCN());
-
+bool AMDGPUDAGToDAGISel::isVGPRImm(const SDNode *N) const {
   const SIRegisterInfo *SIRI = Subtarget->getRegisterInfo();
   const SIInstrInfo *SII = Subtarget->getInstrInfo();
 

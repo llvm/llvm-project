@@ -91,7 +91,7 @@ define i32 @sad8b_signed(<8 x i8> %a, <8 x i8> %b) {
 ; CHECK-NEXT:     r1:0 = vaddw(r1:0,r5:4)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r5:4 = combine(#0,r1)
+; CHECK-NEXT:     r5:4 = rol(r1:0,#32)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     r1:0 = vaddw(r1:0,r5:4)
@@ -151,7 +151,7 @@ define i32 @sum_diff_no_abs(<8 x i8> %a, <8 x i8> %b) {
 ; CHECK-NEXT:     r1:0 = vaddw(r5:4,r1:0)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r3:2 = combine(#0,r1)
+; CHECK-NEXT:     r3:2 = rol(r1:0,#32)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     r1:0 = vaddw(r1:0,r3:2)

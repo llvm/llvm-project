@@ -12,6 +12,9 @@
 #include "Plugins/Platform/MacOSX/PlatformRemoteMacOSX.h"
 #include "TestingSupport/SubsystemRAII.h"
 #include "TestingSupport/TestUtilities.h"
+#include "lldb/Breakpoint/Breakpoint.h"
+#include "lldb/Breakpoint/BreakpointLocation.h"
+#include "lldb/Breakpoint/BreakpointSite.h"
 #include "lldb/Core/AddressRange.h"
 #include "lldb/Core/Debugger.h"
 #include "lldb/Core/Module.h"
@@ -2157,6 +2160,12 @@ public:
   // A cached read would reach DoReadMemory at the start of a cache line.
   bool ShouldUseMemoryCache(const ProcessAddress &) override { return false; }
 
+  // A breakpoint site needs no trap written to exist.
+  Status EnableBreakpointSite(BreakpointSite *site) override {
+    m_enabled_sites.push_back(site->GetProcessAddress());
+    return {};
+  }
+
   // Boilerplate.
   bool CanDebug(lldb::TargetSP, bool) override { return true; }
   Status DoDestroy() override { return {}; }
@@ -2166,6 +2175,7 @@ public:
   llvm::StringRef GetPluginName() override { return "address-space"; }
 
   std::vector<ProcessAddress> m_reads;
+  std::vector<ProcessAddress> m_enabled_sites;
 };
 
 // An object file that reads its sections from the memory of a process.
@@ -2457,4 +2467,67 @@ TEST_F(MemoryTest, TestResolveAndCompareInAddressSpace) {
   EXPECT_NE(Address::CompareLoadAddress(Address(test.section_sp, 0x10),
                                         Address(data_section_sp, 0x10), target),
             0);
+}
+
+// Test that a breakpoint site is kept by address space and address.
+TEST_F(MemoryTest, TestBreakpointSiteInAddressSpace) {
+  AddressSpaceTestTarget test;
+  ASSERT_TRUE(test.process_sp);
+  Target *target = test.target_sp.get();
+
+  const ProcessAddress pc = test.load_addr + 0x10;
+  BreakpointSP bp_sp =
+      target->CreateBreakpoint(pc, /*internal=*/true, /*hardware=*/false);
+  ASSERT_TRUE(bp_sp);
+  ASSERT_EQ(bp_sp->GetNumLocations(), 1u);
+  EXPECT_EQ(bp_sp->GetLocationAtIndex(0)->GetAddress().GetSection(),
+            test.section_sp);
+
+  auto &sites = test.process_sp->GetBreakpointSiteList();
+  BreakpointSiteSP site_sp = sites.FindByAddress(pc);
+  ASSERT_TRUE(site_sp);
+  EXPECT_EQ(site_sp->GetProcessAddress(), pc);
+  EXPECT_EQ(site_sp->GetLoadAddress(), pc.GetValue());
+  // The same address in the default address space has no site.
+  EXPECT_FALSE(sites.FindByAddress(pc.GetValue()));
+  // A trap is only ever written to the default address space.
+  EXPECT_THAT(
+      test.process_sp->EnableSoftwareBreakpoint(site_sp.get()).AsCString(),
+      testing::HasSubstr("in address space"));
+
+  // An address without a section cannot say which address space it is in, so
+  // there is no breakpoint to make of one that resolves to nothing.
+  EXPECT_FALSE(target->CreateBreakpoint(
+      ProcessAddress(0x5000, AddressSpaceProcess::g_addr_space),
+      /*internal=*/true, /*hardware=*/false));
+}
+
+// Test that threads stepping over breakpoints at the same address in two
+// address spaces are tracked apart.
+TEST_F(MemoryTest, TestStepOverBreakpointInAddressSpace) {
+  AddressSpaceTestTarget test;
+  ASSERT_TRUE(test.process_sp);
+  Target *target = test.target_sp.get();
+
+  const ProcessAddress pc = test.load_addr + 0x10;
+  const ProcessAddress default_pc = pc.GetValue();
+  ASSERT_TRUE(
+      target->CreateBreakpoint(pc, /*internal=*/true, /*hardware=*/false));
+  ASSERT_TRUE(target->CreateBreakpoint(default_pc, /*internal=*/true,
+                                       /*hardware=*/false));
+
+  ThreadList &threads = test.process_sp->GetThreadList();
+  threads.RegisterThreadSteppingOverBreakpoint(pc, /*tid=*/1);
+  threads.RegisterThreadSteppingOverBreakpoint(default_pc, /*tid=*/2);
+
+  // A site is enabled again when the last thread stepping over its address,
+  // in its address space, is done.
+  test.process_sp->m_enabled_sites.clear();
+  threads.ThreadFinishedSteppingOverBreakpoint(pc, /*tid=*/1);
+  ASSERT_EQ(test.process_sp->m_enabled_sites.size(), 1u);
+  EXPECT_EQ(test.process_sp->m_enabled_sites[0], pc);
+
+  threads.ThreadFinishedSteppingOverBreakpoint(default_pc, /*tid=*/2);
+  ASSERT_EQ(test.process_sp->m_enabled_sites.size(), 2u);
+  EXPECT_EQ(test.process_sp->m_enabled_sites[1], default_pc);
 }

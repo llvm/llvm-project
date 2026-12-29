@@ -674,6 +674,9 @@ MachThread::GetTSDAddressForThread(uint64_t plo_pthread_tsd_base_address_offset,
                                    uint64_t plo_pthread_tsd_entry_size) {
   nub_addr_t tsd_addr = INVALID_NUB_ADDRESS;
   nub_addr_t pthread_t_value = GetPThreadT();
+  // New threads that libpthread has not set up yet have no pthread_t.
+  if (pthread_t_value == INVALID_NUB_ADDRESS)
+    return INVALID_NUB_ADDRESS;
   if (plo_pthread_tsd_base_offset != 0 &&
       plo_pthread_tsd_base_offset != INVALID_NUB_ADDRESS) {
     tsd_addr = pthread_t_value + plo_pthread_tsd_base_offset;

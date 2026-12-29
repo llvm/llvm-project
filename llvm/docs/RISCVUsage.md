@@ -359,7 +359,7 @@ The primary goal of experimental support is to assist in the process of ratifica
 
 `experimental-p`
 
-: LLVM implements the [0.21 draft specification](https://github.com/riscv/riscv-p-spec/blob/master/P-ext-proposal.adoc).
+: LLVM implements the [0.61 draft specification](https://github.com/riscv/riscv-p-spec/blob/master/P-ext-proposal.adoc).
 
 `experimental-zicfilp`, `experimental-zicfiss`
 
@@ -388,6 +388,10 @@ The primary goal of experimental support is to assist in the process of ratifica
 `experimental-smpmpmt`
 
 : LLVM implements the [0.6 draft specification](https://github.com/riscv/riscv-isa-manual/blob/smpmpmt/src/smpmpmt.adoc).
+
+`experimental-smwid`, `experimental-smlwid`, `experimental-smlwidlist`, `experimental-smwiddeleg`, `experimental-sswid`
+
+: LLVM implements the [0.9 draft specification](https://github.com/riscv/riscv-worlds/releases/tag/riscv-isa-release-8f4e2b0-2026-08-12).
 
 `experimental-zvabd`
 

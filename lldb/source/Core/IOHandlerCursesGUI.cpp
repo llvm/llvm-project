@@ -5440,7 +5440,7 @@ public:
     BreakpointSiteSP breakpoint_site = breakpoint_location->GetBreakpointSite();
     if (breakpoint_location->IsIndirect() && breakpoint_site) {
       Address resolved_address;
-      resolved_address.SetLoadAddress(breakpoint_site->GetLoadAddress(),
+      resolved_address.SetLoadAddress(breakpoint_site->GetProcessAddress(),
                                       &breakpoint_location->GetTarget());
       const Symbol *resolved_symbol =
           resolved_address.CalculateSymbolContextSymbol();
