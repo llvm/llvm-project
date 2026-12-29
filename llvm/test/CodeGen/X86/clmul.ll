@@ -3351,23 +3351,11 @@ define i32 @clmul_i32_allones(i32 %x) nounwind {
 ;
 ; SSE-PCLMUL-LABEL: clmul_i32_allones:
 ; SSE-PCLMUL:       # %bb.0:
-; SSE-PCLMUL-NEXT:    movl $4294967295, %eax # imm = 0xFFFFFFFF
-; SSE-PCLMUL-NEXT:    movq %rax, %xmm0
-; SSE-PCLMUL-NEXT:    movd %edi, %xmm1
-; SSE-PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm1
-; SSE-PCLMUL-NEXT:    movq %xmm1, %rax
+; SSE-PCLMUL-NEXT:    movd %edi, %xmm0
+; SSE-PCLMUL-NEXT:    pclmulqdq $0, {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SSE-PCLMUL-NEXT:    movq %xmm0, %rax
 ; SSE-PCLMUL-NEXT:    # kill: def $eax killed $eax killed $rax
 ; SSE-PCLMUL-NEXT:    retq
-;
-; AVX-LABEL: clmul_i32_allones:
-; AVX:       # %bb.0:
-; AVX-NEXT:    movl $4294967295, %eax # imm = 0xFFFFFFFF
-; AVX-NEXT:    vmovq %rax, %xmm0
-; AVX-NEXT:    vmovd %edi, %xmm1
-; AVX-NEXT:    vpclmulqdq $0, %xmm0, %xmm1, %xmm0
-; AVX-NEXT:    vmovq %xmm0, %rax
-; AVX-NEXT:    # kill: def $eax killed $eax killed $rax
-; AVX-NEXT:    retq
   %r = call i32 @llvm.clmul.i32(i32 %x, i32 -1)
   ret i32 %r
 }
@@ -3391,24 +3379,11 @@ define i32 @clmul_i32_zext_allones(i16 %x) nounwind {
 ; SSE-PCLMUL-LABEL: clmul_i32_zext_allones:
 ; SSE-PCLMUL:       # %bb.0:
 ; SSE-PCLMUL-NEXT:    movzwl %di, %eax
-; SSE-PCLMUL-NEXT:    movl $65535, %ecx # imm = 0xFFFF
-; SSE-PCLMUL-NEXT:    movq %rcx, %xmm0
-; SSE-PCLMUL-NEXT:    movd %eax, %xmm1
-; SSE-PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm1
-; SSE-PCLMUL-NEXT:    movq %xmm1, %rax
+; SSE-PCLMUL-NEXT:    movd %eax, %xmm0
+; SSE-PCLMUL-NEXT:    pclmulqdq $0, {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SSE-PCLMUL-NEXT:    movq %xmm0, %rax
 ; SSE-PCLMUL-NEXT:    # kill: def $eax killed $eax killed $rax
 ; SSE-PCLMUL-NEXT:    retq
-;
-; AVX-LABEL: clmul_i32_zext_allones:
-; AVX:       # %bb.0:
-; AVX-NEXT:    movzwl %di, %eax
-; AVX-NEXT:    movl $65535, %ecx # imm = 0xFFFF
-; AVX-NEXT:    vmovq %rcx, %xmm0
-; AVX-NEXT:    vmovd %eax, %xmm1
-; AVX-NEXT:    vpclmulqdq $0, %xmm0, %xmm1, %xmm0
-; AVX-NEXT:    vmovq %xmm0, %rax
-; AVX-NEXT:    # kill: def $eax killed $eax killed $rax
-; AVX-NEXT:    retq
   %x32 = zext i16 %x to i32
   %r = call i32 @llvm.clmul.i32(i32 %x32, i32 65535)
   ret i32 %r
@@ -3437,19 +3412,17 @@ define i64 @clmul_i64_allones(i64 %x) nounwind {
 ;
 ; SSE-PCLMUL-LABEL: clmul_i64_allones:
 ; SSE-PCLMUL:       # %bb.0:
-; SSE-PCLMUL-NEXT:    movq $-1, %rax
-; SSE-PCLMUL-NEXT:    movq %rax, %xmm0
-; SSE-PCLMUL-NEXT:    movq %rdi, %xmm1
+; SSE-PCLMUL-NEXT:    movq %rdi, %xmm0
+; SSE-PCLMUL-NEXT:    pcmpeqd %xmm1, %xmm1
 ; SSE-PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm1
 ; SSE-PCLMUL-NEXT:    movq %xmm1, %rax
 ; SSE-PCLMUL-NEXT:    retq
 ;
 ; AVX-LABEL: clmul_i64_allones:
 ; AVX:       # %bb.0:
-; AVX-NEXT:    movq $-1, %rax
-; AVX-NEXT:    vmovq %rax, %xmm0
-; AVX-NEXT:    vmovq %rdi, %xmm1
-; AVX-NEXT:    vpclmulqdq $0, %xmm0, %xmm1, %xmm0
+; AVX-NEXT:    vmovq %rdi, %xmm0
+; AVX-NEXT:    vpcmpeqd %xmm1, %xmm1, %xmm1
+; AVX-NEXT:    vpclmulqdq $0, %xmm1, %xmm0, %xmm0
 ; AVX-NEXT:    vmovq %xmm0, %rax
 ; AVX-NEXT:    retq
   %r = call i64 @llvm.clmul.i64(i64 %x, i64 -1)
@@ -3553,23 +3526,11 @@ define i25 @clmul_i25_allones(i25 %x) nounwind {
 ;
 ; SSE-PCLMUL-LABEL: clmul_i25_allones:
 ; SSE-PCLMUL:       # %bb.0:
-; SSE-PCLMUL-NEXT:    movl $33554431, %eax # imm = 0x1FFFFFF
-; SSE-PCLMUL-NEXT:    movq %rax, %xmm0
-; SSE-PCLMUL-NEXT:    movd %edi, %xmm1
-; SSE-PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm1
-; SSE-PCLMUL-NEXT:    movq %xmm1, %rax
+; SSE-PCLMUL-NEXT:    movd %edi, %xmm0
+; SSE-PCLMUL-NEXT:    pclmulqdq $0, {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SSE-PCLMUL-NEXT:    movq %xmm0, %rax
 ; SSE-PCLMUL-NEXT:    # kill: def $eax killed $eax killed $rax
 ; SSE-PCLMUL-NEXT:    retq
-;
-; AVX-LABEL: clmul_i25_allones:
-; AVX:       # %bb.0:
-; AVX-NEXT:    movl $33554431, %eax # imm = 0x1FFFFFF
-; AVX-NEXT:    vmovq %rax, %xmm0
-; AVX-NEXT:    vmovd %edi, %xmm1
-; AVX-NEXT:    vpclmulqdq $0, %xmm0, %xmm1, %xmm0
-; AVX-NEXT:    vmovq %xmm0, %rax
-; AVX-NEXT:    # kill: def $eax killed $eax killed $rax
-; AVX-NEXT:    retq
   %r = call i25 @llvm.clmul.i25(i25 %x, i25 -1)
   ret i25 %r
 }
@@ -3597,21 +3558,10 @@ define i44 @clmul_i44_allones(i44 %x) nounwind {
 ;
 ; SSE-PCLMUL-LABEL: clmul_i44_allones:
 ; SSE-PCLMUL:       # %bb.0:
-; SSE-PCLMUL-NEXT:    movabsq $17592186044415, %rax # imm = 0xFFFFFFFFFFF
-; SSE-PCLMUL-NEXT:    movq %rax, %xmm0
-; SSE-PCLMUL-NEXT:    movq %rdi, %xmm1
-; SSE-PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm1
-; SSE-PCLMUL-NEXT:    movq %xmm1, %rax
+; SSE-PCLMUL-NEXT:    movq %rdi, %xmm0
+; SSE-PCLMUL-NEXT:    pclmulqdq $0, {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SSE-PCLMUL-NEXT:    movq %xmm0, %rax
 ; SSE-PCLMUL-NEXT:    retq
-;
-; AVX-LABEL: clmul_i44_allones:
-; AVX:       # %bb.0:
-; AVX-NEXT:    movabsq $17592186044415, %rax # imm = 0xFFFFFFFFFFF
-; AVX-NEXT:    vmovq %rax, %xmm0
-; AVX-NEXT:    vmovq %rdi, %xmm1
-; AVX-NEXT:    vpclmulqdq $0, %xmm0, %xmm1, %xmm0
-; AVX-NEXT:    vmovq %xmm0, %rax
-; AVX-NEXT:    retq
   %r = call i44 @llvm.clmul.i44(i44 %x, i44 -1)
   ret i44 %r
 }
@@ -3688,26 +3638,12 @@ define i16 @clmulr_i16_allones(i16 %x) nounwind {
 ; SSE-PCLMUL-LABEL: clmulr_i16_allones:
 ; SSE-PCLMUL:       # %bb.0:
 ; SSE-PCLMUL-NEXT:    movzwl %di, %eax
-; SSE-PCLMUL-NEXT:    movl $4294967295, %ecx # imm = 0xFFFFFFFF
-; SSE-PCLMUL-NEXT:    movq %rcx, %xmm0
-; SSE-PCLMUL-NEXT:    movd %eax, %xmm1
-; SSE-PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm1
-; SSE-PCLMUL-NEXT:    movq %xmm1, %rax
+; SSE-PCLMUL-NEXT:    movd %eax, %xmm0
+; SSE-PCLMUL-NEXT:    pclmulqdq $0, {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SSE-PCLMUL-NEXT:    movq %xmm0, %rax
 ; SSE-PCLMUL-NEXT:    shrl $15, %eax
 ; SSE-PCLMUL-NEXT:    # kill: def $ax killed $ax killed $rax
 ; SSE-PCLMUL-NEXT:    retq
-;
-; AVX-LABEL: clmulr_i16_allones:
-; AVX:       # %bb.0:
-; AVX-NEXT:    movzwl %di, %eax
-; AVX-NEXT:    movl $4294967295, %ecx # imm = 0xFFFFFFFF
-; AVX-NEXT:    vmovq %rcx, %xmm0
-; AVX-NEXT:    vmovd %eax, %xmm1
-; AVX-NEXT:    vpclmulqdq $0, %xmm0, %xmm1, %xmm0
-; AVX-NEXT:    vmovq %xmm0, %rax
-; AVX-NEXT:    shrl $15, %eax
-; AVX-NEXT:    # kill: def $ax killed $ax killed $rax
-; AVX-NEXT:    retq
   %x.ext = zext i16 %x to i32
   %clmul = call i32 @llvm.clmul.i32(i32 %x.ext, i32 -1)
   %res.ext = lshr i32 %clmul, 15
@@ -3741,9 +3677,8 @@ define i32 @clmulr_i32_allones(i32 %x) nounwind {
 ;
 ; SSE-PCLMUL-LABEL: clmulr_i32_allones:
 ; SSE-PCLMUL:       # %bb.0:
-; SSE-PCLMUL-NEXT:    movq $-1, %rax
-; SSE-PCLMUL-NEXT:    movq %rax, %xmm0
-; SSE-PCLMUL-NEXT:    movd %edi, %xmm1
+; SSE-PCLMUL-NEXT:    movd %edi, %xmm0
+; SSE-PCLMUL-NEXT:    pcmpeqd %xmm1, %xmm1
 ; SSE-PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm1
 ; SSE-PCLMUL-NEXT:    movq %xmm1, %rax
 ; SSE-PCLMUL-NEXT:    shrq $31, %rax
@@ -3752,10 +3687,9 @@ define i32 @clmulr_i32_allones(i32 %x) nounwind {
 ;
 ; AVX-LABEL: clmulr_i32_allones:
 ; AVX:       # %bb.0:
-; AVX-NEXT:    movq $-1, %rax
-; AVX-NEXT:    vmovq %rax, %xmm0
-; AVX-NEXT:    vmovd %edi, %xmm1
-; AVX-NEXT:    vpclmulqdq $0, %xmm0, %xmm1, %xmm0
+; AVX-NEXT:    vmovd %edi, %xmm0
+; AVX-NEXT:    vpcmpeqd %xmm1, %xmm1, %xmm1
+; AVX-NEXT:    vpclmulqdq $0, %xmm1, %xmm0, %xmm0
 ; AVX-NEXT:    vmovq %xmm0, %rax
 ; AVX-NEXT:    shrq $31, %rax
 ; AVX-NEXT:    # kill: def $eax killed $eax killed $rax
@@ -3846,11 +3780,13 @@ define i64 @clmulr_i64_allones(i64 %x) nounwind {
 ;
 ; SSE2-PCLMUL-LABEL: clmulr_i64_allones:
 ; SSE2-PCLMUL:       # %bb.0:
-; SSE2-PCLMUL-NEXT:    movq $-1, %rax
-; SSE2-PCLMUL-NEXT:    movq %rax, %xmm0
-; SSE2-PCLMUL-NEXT:    movq %rdi, %xmm1
+; SSE2-PCLMUL-NEXT:    movq %rdi, %xmm0
+; SSE2-PCLMUL-NEXT:    pcmpeqd %xmm1, %xmm1
 ; SSE2-PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm1
 ; SSE2-PCLMUL-NEXT:    movq %xmm1, %rcx
+; SSE2-PCLMUL-NEXT:    movq $-1, %rax
+; SSE2-PCLMUL-NEXT:    movq %rax, %xmm1
+; SSE2-PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm1
 ; SSE2-PCLMUL-NEXT:    pshufd {{.*#+}} xmm0 = xmm1[2,3,2,3]
 ; SSE2-PCLMUL-NEXT:    movq %xmm0, %rax
 ; SSE2-PCLMUL-NEXT:    xorq %rcx, %rax
@@ -3859,11 +3795,13 @@ define i64 @clmulr_i64_allones(i64 %x) nounwind {
 ;
 ; SSE42-PCLMUL-LABEL: clmulr_i64_allones:
 ; SSE42-PCLMUL:       # %bb.0:
-; SSE42-PCLMUL-NEXT:    movq $-1, %rax
-; SSE42-PCLMUL-NEXT:    movq %rax, %xmm0
-; SSE42-PCLMUL-NEXT:    movq %rdi, %xmm1
+; SSE42-PCLMUL-NEXT:    movq %rdi, %xmm0
+; SSE42-PCLMUL-NEXT:    pcmpeqd %xmm1, %xmm1
 ; SSE42-PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm1
 ; SSE42-PCLMUL-NEXT:    movq %xmm1, %rcx
+; SSE42-PCLMUL-NEXT:    movq $-1, %rax
+; SSE42-PCLMUL-NEXT:    movq %rax, %xmm1
+; SSE42-PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm1
 ; SSE42-PCLMUL-NEXT:    pextrq $1, %xmm1, %rax
 ; SSE42-PCLMUL-NEXT:    xorq %rcx, %rax
 ; SSE42-PCLMUL-NEXT:    shldq $1, %rcx, %rax
@@ -3871,11 +3809,13 @@ define i64 @clmulr_i64_allones(i64 %x) nounwind {
 ;
 ; AVX-LABEL: clmulr_i64_allones:
 ; AVX:       # %bb.0:
+; AVX-NEXT:    vmovq %rdi, %xmm0
+; AVX-NEXT:    vpcmpeqd %xmm1, %xmm1, %xmm1
+; AVX-NEXT:    vpclmulqdq $0, %xmm1, %xmm0, %xmm1
+; AVX-NEXT:    vmovq %xmm1, %rcx
 ; AVX-NEXT:    movq $-1, %rax
-; AVX-NEXT:    vmovq %rax, %xmm0
-; AVX-NEXT:    vmovq %rdi, %xmm1
-; AVX-NEXT:    vpclmulqdq $0, %xmm0, %xmm1, %xmm0
-; AVX-NEXT:    vmovq %xmm0, %rcx
+; AVX-NEXT:    vmovq %rax, %xmm1
+; AVX-NEXT:    vpclmulqdq $0, %xmm1, %xmm0, %xmm0
 ; AVX-NEXT:    vpextrq $1, %xmm0, %rax
 ; AVX-NEXT:    xorq %rcx, %rax
 ; AVX-NEXT:    shldq $1, %rcx, %rax
@@ -3959,26 +3899,12 @@ define i16 @clmulh_i16_allones(i16 %x) nounwind {
 ; SSE-PCLMUL-LABEL: clmulh_i16_allones:
 ; SSE-PCLMUL:       # %bb.0:
 ; SSE-PCLMUL-NEXT:    movzwl %di, %eax
-; SSE-PCLMUL-NEXT:    movl $4294967295, %ecx # imm = 0xFFFFFFFF
-; SSE-PCLMUL-NEXT:    movq %rcx, %xmm0
-; SSE-PCLMUL-NEXT:    movd %eax, %xmm1
-; SSE-PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm1
-; SSE-PCLMUL-NEXT:    movq %xmm1, %rax
+; SSE-PCLMUL-NEXT:    movd %eax, %xmm0
+; SSE-PCLMUL-NEXT:    pclmulqdq $0, {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SSE-PCLMUL-NEXT:    movq %xmm0, %rax
 ; SSE-PCLMUL-NEXT:    shrl $16, %eax
 ; SSE-PCLMUL-NEXT:    # kill: def $ax killed $ax killed $rax
 ; SSE-PCLMUL-NEXT:    retq
-;
-; AVX-LABEL: clmulh_i16_allones:
-; AVX:       # %bb.0:
-; AVX-NEXT:    movzwl %di, %eax
-; AVX-NEXT:    movl $4294967295, %ecx # imm = 0xFFFFFFFF
-; AVX-NEXT:    vmovq %rcx, %xmm0
-; AVX-NEXT:    vmovd %eax, %xmm1
-; AVX-NEXT:    vpclmulqdq $0, %xmm0, %xmm1, %xmm0
-; AVX-NEXT:    vmovq %xmm0, %rax
-; AVX-NEXT:    shrl $16, %eax
-; AVX-NEXT:    # kill: def $ax killed $ax killed $rax
-; AVX-NEXT:    retq
   %x.ext = zext i16 %x to i32
   %clmul = call i32 @llvm.clmul.i32(i32 %x.ext, i32 -1)
   %res.ext = lshr i32 %clmul, 16
@@ -4012,9 +3938,8 @@ define i32 @clmulh_i32_allones(i32 %x) nounwind {
 ;
 ; SSE-PCLMUL-LABEL: clmulh_i32_allones:
 ; SSE-PCLMUL:       # %bb.0:
-; SSE-PCLMUL-NEXT:    movq $-1, %rax
-; SSE-PCLMUL-NEXT:    movq %rax, %xmm0
-; SSE-PCLMUL-NEXT:    movd %edi, %xmm1
+; SSE-PCLMUL-NEXT:    movd %edi, %xmm0
+; SSE-PCLMUL-NEXT:    pcmpeqd %xmm1, %xmm1
 ; SSE-PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm1
 ; SSE-PCLMUL-NEXT:    movq %xmm1, %rax
 ; SSE-PCLMUL-NEXT:    shrq $32, %rax
@@ -4023,10 +3948,9 @@ define i32 @clmulh_i32_allones(i32 %x) nounwind {
 ;
 ; AVX-LABEL: clmulh_i32_allones:
 ; AVX:       # %bb.0:
-; AVX-NEXT:    movq $-1, %rax
-; AVX-NEXT:    vmovq %rax, %xmm0
-; AVX-NEXT:    vmovd %edi, %xmm1
-; AVX-NEXT:    vpclmulqdq $0, %xmm0, %xmm1, %xmm0
+; AVX-NEXT:    vmovd %edi, %xmm0
+; AVX-NEXT:    vpcmpeqd %xmm1, %xmm1, %xmm1
+; AVX-NEXT:    vpclmulqdq $0, %xmm1, %xmm0, %xmm0
 ; AVX-NEXT:    vmovq %xmm0, %rax
 ; AVX-NEXT:    shrq $32, %rax
 ; AVX-NEXT:    # kill: def $eax killed $eax killed $rax
@@ -4116,11 +4040,13 @@ define i64 @clmulh_i64_allones(i64 %x) nounwind {
 ;
 ; SSE2-PCLMUL-LABEL: clmulh_i64_allones:
 ; SSE2-PCLMUL:       # %bb.0:
-; SSE2-PCLMUL-NEXT:    movq $-1, %rax
-; SSE2-PCLMUL-NEXT:    movq %rax, %xmm0
-; SSE2-PCLMUL-NEXT:    movq %rdi, %xmm1
+; SSE2-PCLMUL-NEXT:    movq %rdi, %xmm0
+; SSE2-PCLMUL-NEXT:    pcmpeqd %xmm1, %xmm1
 ; SSE2-PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm1
 ; SSE2-PCLMUL-NEXT:    movq %xmm1, %rcx
+; SSE2-PCLMUL-NEXT:    movq $-1, %rax
+; SSE2-PCLMUL-NEXT:    movq %rax, %xmm1
+; SSE2-PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm1
 ; SSE2-PCLMUL-NEXT:    pshufd {{.*#+}} xmm0 = xmm1[2,3,2,3]
 ; SSE2-PCLMUL-NEXT:    movq %xmm0, %rax
 ; SSE2-PCLMUL-NEXT:    xorq %rcx, %rax
@@ -4128,22 +4054,26 @@ define i64 @clmulh_i64_allones(i64 %x) nounwind {
 ;
 ; SSE42-PCLMUL-LABEL: clmulh_i64_allones:
 ; SSE42-PCLMUL:       # %bb.0:
-; SSE42-PCLMUL-NEXT:    movq $-1, %rax
-; SSE42-PCLMUL-NEXT:    movq %rax, %xmm0
-; SSE42-PCLMUL-NEXT:    movq %rdi, %xmm1
+; SSE42-PCLMUL-NEXT:    movq %rdi, %xmm0
+; SSE42-PCLMUL-NEXT:    pcmpeqd %xmm1, %xmm1
 ; SSE42-PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm1
 ; SSE42-PCLMUL-NEXT:    movq %xmm1, %rcx
+; SSE42-PCLMUL-NEXT:    movq $-1, %rax
+; SSE42-PCLMUL-NEXT:    movq %rax, %xmm1
+; SSE42-PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm1
 ; SSE42-PCLMUL-NEXT:    pextrq $1, %xmm1, %rax
 ; SSE42-PCLMUL-NEXT:    xorq %rcx, %rax
 ; SSE42-PCLMUL-NEXT:    retq
 ;
 ; AVX-LABEL: clmulh_i64_allones:
 ; AVX:       # %bb.0:
+; AVX-NEXT:    vmovq %rdi, %xmm0
+; AVX-NEXT:    vpcmpeqd %xmm1, %xmm1, %xmm1
+; AVX-NEXT:    vpclmulqdq $0, %xmm1, %xmm0, %xmm1
+; AVX-NEXT:    vmovq %xmm1, %rcx
 ; AVX-NEXT:    movq $-1, %rax
-; AVX-NEXT:    vmovq %rax, %xmm0
-; AVX-NEXT:    vmovq %rdi, %xmm1
-; AVX-NEXT:    vpclmulqdq $0, %xmm0, %xmm1, %xmm0
-; AVX-NEXT:    vmovq %xmm0, %rcx
+; AVX-NEXT:    vmovq %rax, %xmm1
+; AVX-NEXT:    vpclmulqdq $0, %xmm1, %xmm0, %xmm0
 ; AVX-NEXT:    vpextrq $1, %xmm0, %rax
 ; AVX-NEXT:    xorq %rcx, %rax
 ; AVX-NEXT:    retq

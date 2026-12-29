@@ -771,80 +771,77 @@ define <8 x i64> @pext_v8i64(<8 x i64> %val, <8 x i64> %mask) nounwind {
 ;
 ; AVX2-SLOW-LABEL: pext_v8i64:
 ; AVX2-SLOW:       # %bb.0:
-; AVX2-SLOW-NEXT:    vpcmpeqd %ymm5, %ymm5, %ymm5
-; AVX2-SLOW-NEXT:    vpxor %ymm5, %ymm2, %ymm4
-; AVX2-SLOW-NEXT:    vpaddq %ymm4, %ymm4, %ymm6
-; AVX2-SLOW-NEXT:    movq $-1, %rax
-; AVX2-SLOW-NEXT:    vmovq %rax, %xmm4
-; AVX2-SLOW-NEXT:    vpbroadcastq %xmm4, %ymm4
-; AVX2-SLOW-NEXT:    vpclmulqdq $1, %ymm4, %ymm6, %ymm7
-; AVX2-SLOW-NEXT:    vpclmulqdq $0, %ymm4, %ymm6, %ymm8
-; AVX2-SLOW-NEXT:    vpunpcklqdq {{.*#+}} ymm7 = ymm8[0],ymm7[0],ymm8[2],ymm7[2]
-; AVX2-SLOW-NEXT:    vpand %ymm2, %ymm7, %ymm8
-; AVX2-SLOW-NEXT:    vpandn %ymm6, %ymm7, %ymm6
-; AVX2-SLOW-NEXT:    vpclmulqdq $1, %ymm4, %ymm6, %ymm7
-; AVX2-SLOW-NEXT:    vpxor %ymm2, %ymm8, %ymm9
-; AVX2-SLOW-NEXT:    vpclmulqdq $0, %ymm4, %ymm6, %ymm10
-; AVX2-SLOW-NEXT:    vpsrlq $1, %ymm8, %ymm11
-; AVX2-SLOW-NEXT:    vpor %ymm11, %ymm9, %ymm9
-; AVX2-SLOW-NEXT:    vpunpcklqdq {{.*#+}} ymm7 = ymm10[0],ymm7[0],ymm10[2],ymm7[2]
-; AVX2-SLOW-NEXT:    vpand %ymm7, %ymm9, %ymm10
-; AVX2-SLOW-NEXT:    vpandn %ymm6, %ymm7, %ymm6
-; AVX2-SLOW-NEXT:    vpclmulqdq $1, %ymm4, %ymm6, %ymm7
-; AVX2-SLOW-NEXT:    vpxor %ymm10, %ymm9, %ymm9
-; AVX2-SLOW-NEXT:    vpclmulqdq $0, %ymm4, %ymm6, %ymm11
-; AVX2-SLOW-NEXT:    vpsrlq $2, %ymm10, %ymm12
-; AVX2-SLOW-NEXT:    vpor %ymm12, %ymm9, %ymm9
-; AVX2-SLOW-NEXT:    vpunpcklqdq {{.*#+}} ymm7 = ymm11[0],ymm7[0],ymm11[2],ymm7[2]
-; AVX2-SLOW-NEXT:    vpand %ymm7, %ymm9, %ymm11
+; AVX2-SLOW-NEXT:    vpcmpeqd %ymm4, %ymm4, %ymm4
+; AVX2-SLOW-NEXT:    vpxor %ymm4, %ymm2, %ymm5
+; AVX2-SLOW-NEXT:    vpaddq %ymm5, %ymm5, %ymm5
+; AVX2-SLOW-NEXT:    vpclmulqdq $1, %ymm4, %ymm5, %ymm6
+; AVX2-SLOW-NEXT:    vpclmulqdq $0, %ymm4, %ymm5, %ymm7
+; AVX2-SLOW-NEXT:    vpunpcklqdq {{.*#+}} ymm6 = ymm7[0],ymm6[0],ymm7[2],ymm6[2]
+; AVX2-SLOW-NEXT:    vpand %ymm2, %ymm6, %ymm7
+; AVX2-SLOW-NEXT:    vpandn %ymm5, %ymm6, %ymm5
+; AVX2-SLOW-NEXT:    vpclmulqdq $1, %ymm4, %ymm5, %ymm6
+; AVX2-SLOW-NEXT:    vpxor %ymm7, %ymm2, %ymm8
+; AVX2-SLOW-NEXT:    vpclmulqdq $0, %ymm4, %ymm5, %ymm9
+; AVX2-SLOW-NEXT:    vpsrlq $1, %ymm7, %ymm10
+; AVX2-SLOW-NEXT:    vpor %ymm10, %ymm8, %ymm8
+; AVX2-SLOW-NEXT:    vpunpcklqdq {{.*#+}} ymm6 = ymm9[0],ymm6[0],ymm9[2],ymm6[2]
+; AVX2-SLOW-NEXT:    vpand %ymm6, %ymm8, %ymm9
+; AVX2-SLOW-NEXT:    vpandn %ymm5, %ymm6, %ymm5
+; AVX2-SLOW-NEXT:    vpclmulqdq $1, %ymm4, %ymm5, %ymm6
+; AVX2-SLOW-NEXT:    vpxor %ymm9, %ymm8, %ymm8
+; AVX2-SLOW-NEXT:    vpclmulqdq $0, %ymm4, %ymm5, %ymm10
+; AVX2-SLOW-NEXT:    vpsrlq $2, %ymm9, %ymm11
+; AVX2-SLOW-NEXT:    vpor %ymm11, %ymm8, %ymm8
+; AVX2-SLOW-NEXT:    vpunpcklqdq {{.*#+}} ymm6 = ymm10[0],ymm6[0],ymm10[2],ymm6[2]
+; AVX2-SLOW-NEXT:    vpand %ymm6, %ymm8, %ymm10
 ; AVX2-SLOW-NEXT:    vpand %ymm2, %ymm0, %ymm0
-; AVX2-SLOW-NEXT:    vpand %ymm0, %ymm8, %ymm2
+; AVX2-SLOW-NEXT:    vpand %ymm7, %ymm0, %ymm2
 ; AVX2-SLOW-NEXT:    vpxor %ymm2, %ymm0, %ymm0
 ; AVX2-SLOW-NEXT:    vpsrlq $1, %ymm2, %ymm2
 ; AVX2-SLOW-NEXT:    vpor %ymm2, %ymm0, %ymm0
-; AVX2-SLOW-NEXT:    vpand %ymm0, %ymm10, %ymm2
+; AVX2-SLOW-NEXT:    vpand %ymm0, %ymm9, %ymm2
 ; AVX2-SLOW-NEXT:    vpxor %ymm2, %ymm0, %ymm0
 ; AVX2-SLOW-NEXT:    vpsrlq $2, %ymm2, %ymm2
 ; AVX2-SLOW-NEXT:    vpor %ymm2, %ymm0, %ymm0
-; AVX2-SLOW-NEXT:    vpand %ymm0, %ymm11, %ymm2
+; AVX2-SLOW-NEXT:    vpand %ymm0, %ymm10, %ymm2
 ; AVX2-SLOW-NEXT:    vpxor %ymm2, %ymm0, %ymm0
 ; AVX2-SLOW-NEXT:    vpsrlq $4, %ymm2, %ymm2
 ; AVX2-SLOW-NEXT:    vpor %ymm2, %ymm0, %ymm0
-; AVX2-SLOW-NEXT:    vpxor %ymm11, %ymm9, %ymm2
-; AVX2-SLOW-NEXT:    vpsrlq $4, %ymm11, %ymm8
-; AVX2-SLOW-NEXT:    vpor %ymm2, %ymm8, %ymm2
-; AVX2-SLOW-NEXT:    vpandn %ymm6, %ymm7, %ymm6
-; AVX2-SLOW-NEXT:    vpclmulqdq $1, %ymm4, %ymm6, %ymm7
-; AVX2-SLOW-NEXT:    vpclmulqdq $0, %ymm4, %ymm6, %ymm8
-; AVX2-SLOW-NEXT:    vpunpcklqdq {{.*#+}} ymm7 = ymm8[0],ymm7[0],ymm8[2],ymm7[2]
-; AVX2-SLOW-NEXT:    vpand %ymm2, %ymm7, %ymm8
-; AVX2-SLOW-NEXT:    vpand %ymm0, %ymm8, %ymm9
-; AVX2-SLOW-NEXT:    vpxor %ymm0, %ymm9, %ymm0
-; AVX2-SLOW-NEXT:    vpsrlq $8, %ymm9, %ymm9
-; AVX2-SLOW-NEXT:    vpor %ymm0, %ymm9, %ymm0
-; AVX2-SLOW-NEXT:    vpxor %ymm2, %ymm8, %ymm2
+; AVX2-SLOW-NEXT:    vpxor %ymm10, %ymm8, %ymm2
+; AVX2-SLOW-NEXT:    vpsrlq $4, %ymm10, %ymm7
+; AVX2-SLOW-NEXT:    vpor %ymm7, %ymm2, %ymm2
+; AVX2-SLOW-NEXT:    vpandn %ymm5, %ymm6, %ymm5
+; AVX2-SLOW-NEXT:    vpclmulqdq $1, %ymm4, %ymm5, %ymm6
+; AVX2-SLOW-NEXT:    vpclmulqdq $0, %ymm4, %ymm5, %ymm7
+; AVX2-SLOW-NEXT:    vpunpcklqdq {{.*#+}} ymm6 = ymm7[0],ymm6[0],ymm7[2],ymm6[2]
+; AVX2-SLOW-NEXT:    vpand %ymm2, %ymm6, %ymm7
+; AVX2-SLOW-NEXT:    vpand %ymm7, %ymm0, %ymm8
+; AVX2-SLOW-NEXT:    vpxor %ymm0, %ymm8, %ymm0
 ; AVX2-SLOW-NEXT:    vpsrlq $8, %ymm8, %ymm8
-; AVX2-SLOW-NEXT:    vpor %ymm2, %ymm8, %ymm2
-; AVX2-SLOW-NEXT:    vpandn %ymm6, %ymm7, %ymm6
-; AVX2-SLOW-NEXT:    vpclmulqdq $1, %ymm4, %ymm6, %ymm7
-; AVX2-SLOW-NEXT:    vpclmulqdq $0, %ymm4, %ymm6, %ymm8
-; AVX2-SLOW-NEXT:    vpunpcklqdq {{.*#+}} ymm7 = ymm8[0],ymm7[0],ymm8[2],ymm7[2]
-; AVX2-SLOW-NEXT:    vpand %ymm2, %ymm7, %ymm8
-; AVX2-SLOW-NEXT:    vpand %ymm0, %ymm8, %ymm9
-; AVX2-SLOW-NEXT:    vpxor %ymm0, %ymm9, %ymm0
-; AVX2-SLOW-NEXT:    vpsrlq $16, %ymm9, %ymm9
-; AVX2-SLOW-NEXT:    vpor %ymm0, %ymm9, %ymm0
-; AVX2-SLOW-NEXT:    vpxor %ymm2, %ymm8, %ymm2
+; AVX2-SLOW-NEXT:    vpor %ymm0, %ymm8, %ymm0
+; AVX2-SLOW-NEXT:    vpxor %ymm7, %ymm2, %ymm2
+; AVX2-SLOW-NEXT:    vpsrlq $8, %ymm7, %ymm7
+; AVX2-SLOW-NEXT:    vpor %ymm7, %ymm2, %ymm2
+; AVX2-SLOW-NEXT:    vpandn %ymm5, %ymm6, %ymm5
+; AVX2-SLOW-NEXT:    vpclmulqdq $1, %ymm4, %ymm5, %ymm6
+; AVX2-SLOW-NEXT:    vpclmulqdq $0, %ymm4, %ymm5, %ymm7
+; AVX2-SLOW-NEXT:    vpunpcklqdq {{.*#+}} ymm6 = ymm7[0],ymm6[0],ymm7[2],ymm6[2]
+; AVX2-SLOW-NEXT:    vpand %ymm2, %ymm6, %ymm7
+; AVX2-SLOW-NEXT:    vpand %ymm7, %ymm0, %ymm8
+; AVX2-SLOW-NEXT:    vpxor %ymm0, %ymm8, %ymm0
 ; AVX2-SLOW-NEXT:    vpsrlq $16, %ymm8, %ymm8
-; AVX2-SLOW-NEXT:    vpor %ymm2, %ymm8, %ymm2
-; AVX2-SLOW-NEXT:    vpandn %ymm6, %ymm7, %ymm6
-; AVX2-SLOW-NEXT:    vpclmulqdq $1, %ymm4, %ymm6, %ymm7
-; AVX2-SLOW-NEXT:    vpclmulqdq $0, %ymm4, %ymm6, %ymm6
-; AVX2-SLOW-NEXT:    vpunpcklqdq {{.*#+}} ymm6 = ymm6[0],ymm7[0],ymm6[2],ymm7[2]
+; AVX2-SLOW-NEXT:    vpor %ymm0, %ymm8, %ymm0
+; AVX2-SLOW-NEXT:    vpxor %ymm7, %ymm2, %ymm2
+; AVX2-SLOW-NEXT:    vpsrlq $16, %ymm7, %ymm7
+; AVX2-SLOW-NEXT:    vpor %ymm7, %ymm2, %ymm2
+; AVX2-SLOW-NEXT:    vpandn %ymm5, %ymm6, %ymm5
+; AVX2-SLOW-NEXT:    vpclmulqdq $1, %ymm4, %ymm5, %ymm6
+; AVX2-SLOW-NEXT:    vpclmulqdq $0, %ymm4, %ymm5, %ymm5
+; AVX2-SLOW-NEXT:    vpunpcklqdq {{.*#+}} ymm5 = ymm5[0],ymm6[0],ymm5[2],ymm6[2]
 ; AVX2-SLOW-NEXT:    vpand %ymm2, %ymm0, %ymm2
-; AVX2-SLOW-NEXT:    vpand %ymm6, %ymm2, %ymm2
+; AVX2-SLOW-NEXT:    vpand %ymm5, %ymm2, %ymm2
 ; AVX2-SLOW-NEXT:    vpxor %ymm2, %ymm0, %ymm0
-; AVX2-SLOW-NEXT:    vpxor %ymm5, %ymm3, %ymm5
+; AVX2-SLOW-NEXT:    vpxor %ymm4, %ymm3, %ymm5
 ; AVX2-SLOW-NEXT:    vpaddq %ymm5, %ymm5, %ymm5
 ; AVX2-SLOW-NEXT:    vpclmulqdq $1, %ymm4, %ymm5, %ymm6
 ; AVX2-SLOW-NEXT:    vpsrlq $32, %ymm2, %ymm2

@@ -1054,11 +1054,10 @@ define <2 x i64> @pdep_v2i64(<2 x i64> %val, <2 x i64> %mask) nounwind {
 ;
 ; PCLMUL-LABEL: pdep_v2i64:
 ; PCLMUL:       # %bb.0:
-; PCLMUL-NEXT:    pcmpeqd %xmm2, %xmm2
-; PCLMUL-NEXT:    pxor %xmm1, %xmm2
+; PCLMUL-NEXT:    pcmpeqd %xmm5, %xmm5
+; PCLMUL-NEXT:    movdqa %xmm1, %xmm2
+; PCLMUL-NEXT:    pxor %xmm5, %xmm2
 ; PCLMUL-NEXT:    paddq %xmm2, %xmm2
-; PCLMUL-NEXT:    movq $-1, %rax
-; PCLMUL-NEXT:    movq %rax, %xmm5
 ; PCLMUL-NEXT:    movdqa %xmm2, %xmm3
 ; PCLMUL-NEXT:    pclmulqdq $1, %xmm5, %xmm3
 ; PCLMUL-NEXT:    movdqa %xmm2, %xmm6
@@ -1174,11 +1173,9 @@ define <2 x i64> @pdep_v2i64(<2 x i64> %val, <2 x i64> %mask) nounwind {
 ;
 ; AVX2-SLOW-LABEL: pdep_v2i64:
 ; AVX2-SLOW:       # %bb.0:
-; AVX2-SLOW-NEXT:    vpcmpeqd %xmm2, %xmm2, %xmm2
-; AVX2-SLOW-NEXT:    vpxor %xmm2, %xmm1, %xmm2
+; AVX2-SLOW-NEXT:    vpcmpeqd %xmm4, %xmm4, %xmm4
+; AVX2-SLOW-NEXT:    vpxor %xmm4, %xmm1, %xmm2
 ; AVX2-SLOW-NEXT:    vpaddq %xmm2, %xmm2, %xmm3
-; AVX2-SLOW-NEXT:    movq $-1, %rax
-; AVX2-SLOW-NEXT:    vmovq %rax, %xmm4
 ; AVX2-SLOW-NEXT:    vpclmulqdq $1, %xmm4, %xmm3, %xmm2
 ; AVX2-SLOW-NEXT:    vpclmulqdq $0, %xmm4, %xmm3, %xmm5
 ; AVX2-SLOW-NEXT:    vpunpcklqdq {{.*#+}} xmm5 = xmm5[0],xmm2[0]
