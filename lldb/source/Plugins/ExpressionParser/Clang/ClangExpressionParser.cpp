@@ -76,6 +76,7 @@
 #include "lldb/Core/Disassembler.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Expression/DiagnosticManager.h"
+#include "lldb/Expression/ExternalSymbolResolver.h"
 #include "lldb/Expression/IRExecutionUnit.h"
 #include "lldb/Expression/IRInterpreter.h"
 #include "lldb/Host/File.h"
@@ -1555,14 +1556,11 @@ lldb_private::Status ClangExpressionParser::DoPrepareForExecution(
     custom_passes.EarlyPasses->run(*llvm_module_up);
   }
 
-  execution_unit_sp = std::make_shared<IRExecutionUnit>(
-      m_llvm_context, // handed off here
-      llvm_module_up, // handed off here
-      function_name, exe_ctx.GetTargetSP(), sc,
-      m_compiler->getTargetOpts().Features);
+  ExternalSymbolResolver symbol_resolver(
+      sc, llvm_module_up->getDataLayout().getGlobalPrefix() == '_');
 
   if (auto *options = m_expr.GetOptions())
-    execution_unit_sp->AppendPreferredSymbolContexts(
+    symbol_resolver.AppendPreferredSymbolContexts(
         options->GetPreferredSymbolContexts());
 
   ClangExpressionHelper *type_system_helper =
@@ -1573,11 +1571,10 @@ lldb_private::Status ClangExpressionParser::DoPrepareForExecution(
   if (decl_map) {
     StreamString error_stream;
     IRForTarget ir_for_target(decl_map, m_expr.NeedsVariableResolution(),
-                              execution_unit_sp->GetExternalSymbolResolver(),
-                              error_stream, execution_policy,
+                              symbol_resolver, error_stream, execution_policy,
                               function_name.AsCString(nullptr));
 
-    if (!ir_for_target.runOnModule(*execution_unit_sp->GetModule())) {
+    if (!ir_for_target.runOnModule(*llvm_module_up)) {
       err = Status(error_stream.GetString().str());
       return err;
     }
@@ -1591,7 +1588,8 @@ lldb_private::Status ClangExpressionParser::DoPrepareForExecution(
       bool interpret_function_calls =
           !process ? false : process->CanInterpretFunctionCalls();
       can_interpret = IRInterpreter::CanInterpret(
-          *execution_unit_sp->GetModule(), *execution_unit_sp->GetFunction(),
+          *llvm_module_up,
+          *llvm_module_up->getFunction(function_name.GetStringRef()),
           interpret_error, interpret_function_calls);
 
       if (!can_interpret && execution_policy == eExecutionPolicyNever) {
@@ -1639,7 +1637,7 @@ lldb_private::Status ClangExpressionParser::DoPrepareForExecution(
           IRDynamicChecks ir_dynamic_checks(*checker_funcs,
                                             function_name.AsCString(nullptr));
 
-          llvm::Module *module = execution_unit_sp->GetModule();
+          llvm::Module *module = llvm_module_up.get();
           if (!module || !ir_dynamic_checks.runOnModule(*module)) {
             err = Status::FromErrorString(
                 "Couldn't add dynamic checks to the expression");
@@ -1657,14 +1655,19 @@ lldb_private::Status ClangExpressionParser::DoPrepareForExecution(
         }
       }
     }
-
-    if (execution_policy == eExecutionPolicyAlways ||
-        execution_policy == eExecutionPolicyTopLevel || !can_interpret) {
-      execution_unit_sp->GetRunnableInfo(err, func_addr, func_end);
-    }
-  } else {
-    execution_unit_sp->GetRunnableInfo(err, func_addr, func_end);
   }
+
+  // The IR has been rewritten, and we know whether it will be interpreted, so
+  // the execution unit can take over the module.
+  execution_unit_sp = std::make_shared<IRExecutionUnit>(
+      m_llvm_context, // handed off here
+      llvm_module_up, // handed off here
+      function_name, exe_ctx.GetTargetSP(), std::move(symbol_resolver),
+      m_compiler->getTargetOpts().Features);
+
+  if (!decl_map || execution_policy == eExecutionPolicyAlways ||
+      execution_policy == eExecutionPolicyTopLevel || !can_interpret)
+    execution_unit_sp->GetRunnableInfo(err, func_addr, func_end);
 
   return err;
 }

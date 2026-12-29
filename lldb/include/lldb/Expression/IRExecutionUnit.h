@@ -61,7 +61,8 @@ public:
   /// Constructor
   IRExecutionUnit(std::unique_ptr<llvm::LLVMContext> &context_up,
                   std::unique_ptr<llvm::Module> &module_up, ConstString &name,
-                  const lldb::TargetSP &target_sp, const SymbolContext &sym_ctx,
+                  const lldb::TargetSP &target_sp,
+                  ExternalSymbolResolver symbol_resolver,
                   std::vector<std::string> &cpu_features);
 
   /// Destructor
@@ -98,10 +99,6 @@ public:
 
   lldb::addr_t FindSymbol(ConstString name, bool &missing_weak) {
     return m_external_symbol_resolver.FindSymbol(name, missing_weak);
-  }
-
-  ExternalSymbolResolver &GetExternalSymbolResolver() {
-    return m_external_symbol_resolver;
   }
 
   void GetStaticInitializers(std::vector<lldb::addr_t> &static_initializers);
@@ -160,10 +157,6 @@ public:
 
   const std::vector<JittedGlobalVariable> &GetJittedGlobalVariables() {
     return m_jitted_global_variables;
-  }
-
-  void AppendPreferredSymbolContexts(SymbolContextList const &contexts) {
-    m_external_symbol_resolver.AppendPreferredSymbolContexts(contexts);
   }
 
 private:
