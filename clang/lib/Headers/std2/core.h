@@ -572,6 +572,20 @@ public:
     }
   }
 
+  // As substr, but none where substr panics: if pos is past the end or if
+  // either end splits a character (Rust's str::get).
+  optional<basic_string_view/a> checked_substr(self, size_type pos, size_type n = npos) noexcept safe {
+    if (pos > self.size()) return .none;
+    size_type len = self.size() - pos;
+    if (n < len) len = n;
+    if (!self.is_char_boundary(pos) || !self.is_char_boundary(pos + len))
+      return .none;
+    unsafe {
+      return .some(basic_string_view(
+        slice_from_raw_parts(self.data() + pos, len), no_utf_check{}));
+    }
+  }
+
   // Shortens this view by its first (remove_prefix) or last (remove_suffix) n
   // code units. Panics if n is more than the size or if the view would then
   // start or end inside a character.
@@ -2664,6 +2678,10 @@ basic_string
     return self.str().substr(pos, n);
   }
 
+  optional<basic_string_view<value_type>> checked_substr(self const^, size_type pos, size_type n = size_type(-1)) noexcept safe {
+    return self.str().checked_substr(pos, n);
+  }
+
   size_type find(self const^, basic_string_view<value_type> needle, size_type pos = 0) noexcept safe {
     return self.str().find(needle, pos);
   }
@@ -3198,6 +3216,35 @@ public:
     if (n == 0) panic("chrono duration divided by zero");
     if (n == -1) return duration() - self;
     return duration(self.ns_ / n);
+  }
+
+  // The same arithmetic, with none where the operator panics (Rust's
+  // checked_add, checked_sub, checked_mul and checked_div).
+  constexpr optional<duration> checked_add(self, duration rhs) noexcept safe {
+    std::int64_t r = 0;
+    unsafe { bool bad = __builtin_add_overflow(self.ns_, rhs.ns_, &r); }
+    if (bad) return .none;
+    return .some(duration(r));
+  }
+
+  constexpr optional<duration> checked_sub(self, duration rhs) noexcept safe {
+    std::int64_t r = 0;
+    unsafe { bool bad = __builtin_sub_overflow(self.ns_, rhs.ns_, &r); }
+    if (bad) return .none;
+    return .some(duration(r));
+  }
+
+  constexpr optional<duration> checked_mul(self, std::int64_t n) noexcept safe {
+    std::int64_t r = 0;
+    unsafe { bool bad = __builtin_mul_overflow(self.ns_, n, &r); }
+    if (bad) return .none;
+    return .some(duration(r));
+  }
+
+  constexpr optional<duration> checked_div(self, std::int64_t n) noexcept safe {
+    if (n == 0) return .none;
+    if (n == -1) return duration().checked_sub(self);
+    return .some(duration(self.ns_ / n));
   }
 
   constexpr bool operator==(self, duration rhs) noexcept safe { return self.ns_ == rhs.ns_; }
@@ -4382,6 +4429,34 @@ public:
   value_type^ back(self^) noexcept safe {
     if (self.empty()) panic_bounds("back of an empty vector");
     unsafe { return ^self.data()[self.size() - 1]; }
+  }
+
+  // Element i, or none if there is no such element; v[i] panics there
+  // (Rust's get and get_mut).
+  optional<const value_type^> get(const self^, size_type i) noexcept safe {
+    if (i >= self.size()) return .none;
+    unsafe { return .some(^const self.data()[i]); }
+  }
+  optional<value_type^> get_mut(self^, size_type i) noexcept safe {
+    if (i >= self.size()) return .none;
+    unsafe { return .some(^self.data()[i]); }
+  }
+
+  // The first and last elements, or none for an empty vector; front and
+  // back panic there.
+  optional<const value_type^> first(const self^) noexcept safe {
+    return self.get(0);
+  }
+  optional<value_type^> first_mut(self^) noexcept safe {
+    return self.get_mut(0);
+  }
+  optional<const value_type^> last(const self^) noexcept safe {
+    if (self.empty()) return .none;
+    return self.get(self.size() - 1);
+  }
+  optional<value_type^> last_mut(self^) noexcept safe {
+    if (self.empty()) return .none;
+    return self.get_mut(self.size() - 1);
   }
 
   // Whether an element equals value.
@@ -6939,6 +7014,10 @@ public:
   const value_type^ top(const self^) noexcept safe { return self->items_.back(); }
   value_type^ top(self^) noexcept safe { return (^self->items_).back(); }
 
+  // The element pop would remove, or none for an empty stack.
+  optional<const value_type^> peek(const self^) noexcept safe { return self->items_.last(); }
+  optional<value_type^> peek_mut(self^) noexcept safe { return (^self->items_).last_mut(); }
+
   void clear(self^) safe {
     mut self->items_.clear();
   }
@@ -6973,6 +7052,9 @@ public:
 
   // The greatest element; panics on an empty queue.
   const value_type^ top(const self^) noexcept safe { return self->items_.front(); }
+
+  // The greatest element, or none for an empty queue (Rust's peek).
+  optional<const value_type^> peek(const self^) noexcept safe { return self->items_.first(); }
 
   void push(self^, T t) safe {
     mut self->items_.push_back(rel t);
@@ -9681,6 +9763,27 @@ public:
     if (i >= self->size_) return .none;
     unsafe { return .some(^const self->p_[self.slot(i)]); }
   }
+  optional<value_type^> get_mut(self^, size_type i) noexcept safe {
+    if (i >= self->size_) return .none;
+    unsafe { return .some(^self->p_[self.slot(i)]); }
+  }
+
+  // The first and last elements, or none for an empty deque; front and
+  // back panic there.
+  optional<const value_type^> first(const self^) noexcept safe {
+    return self.get(0);
+  }
+  optional<value_type^> first_mut(self^) noexcept safe {
+    return self.get_mut(0);
+  }
+  optional<const value_type^> last(const self^) noexcept safe {
+    if (self->size_ == 0) return .none;
+    return self.get(self->size_ - 1);
+  }
+  optional<value_type^> last_mut(self^) noexcept safe {
+    if (self->size_ == 0) return .none;
+    return self.get_mut(self->size_ - 1);
+  }
 
   // Exchanges the elements at positions i and j; panics if either is out
   // of bounds.
@@ -10072,6 +10175,11 @@ public:
   // empty queue.
   const value_type^ front(const self^) noexcept safe { return self->items_.front(); }
   const value_type^ back(const self^) noexcept safe { return self->items_.back(); }
+
+  // The next element to leave and the last one added, or none for an
+  // empty queue.
+  optional<const value_type^> peek(const self^) noexcept safe { return self->items_.first(); }
+  optional<const value_type^> peek_back(const self^) noexcept safe { return self->items_.last(); }
 
 private:
   deque<T> items_;
