@@ -113,9 +113,12 @@ constexpr bool test() {
       const int* end() const;
     };
     using TView = std::ranges::transform_view<View, std::identity>;
-    using Iter  = std::ranges::iterator_t<const TView>;
-    static_assert(std::same_as<Iter::iterator_concept, std::random_access_iterator_tag>);
-    static_assert(std::same_as<Iter::iterator_category, std::random_access_iterator_tag>);
+    using Iter  = std::ranges::iterator_t<TView>;
+    static_assert(std::same_as<Iter::iterator_concept, std::forward_iterator_tag>);
+    static_assert(std::same_as<Iter::iterator_category, std::forward_iterator_tag>);
+    using CIter = std::ranges::iterator_t<const TView>;
+    static_assert(std::same_as<CIter::iterator_concept, std::random_access_iterator_tag>);
+    static_assert(std::same_as<CIter::iterator_category, std::random_access_iterator_tag>);
   }
 
   return true;
