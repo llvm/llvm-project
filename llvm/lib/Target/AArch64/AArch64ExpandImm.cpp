@@ -600,10 +600,7 @@ static inline void expandMOVImmSimple(uint64_t Imm, unsigned BitSize,
 //   movk x0, #0x9249, lsl #16
 //   orr  x0, x0, x0, lsl #30
 //
-// For N in [17, 32) the shifted copy may overlap into the low 32 bits, so
-// Base is rebuilt instead from the low N bits of Imm (untouched by the shift)
-// and Imm >> 32 shifted back by 32 - N (Base's upper bits). This also holds
-// when there is no overlap, e.g.
+// For N in [17, 32) the shifted copy may overlap into the low 32 bits, e.g.
 // 0x0123'4567'9234'5678 = 0x12345678 | (0x12345678 << 28):
 //   movz x0, #0x5678
 //   movk x0, #0x1234, lsl #16
@@ -612,6 +609,9 @@ static bool tryOrrWithShiftedCopy(uint64_t Imm, bool AllowThreeSequence,
                                   SmallVectorImpl<ImmInsnModel> &Insn) {
   for (unsigned N = 17; N < 48; ++N) {
     uint64_t Base = Imm & 0xffffffffULL;
+    // If Imm = Base | (Base << N), recover the low 32-bit Base from
+    // Imm[0..N-1] and Imm[32..32+N-1] for N < 32; otherwise Base is
+    // just the low 32 bits of Imm.
     if (N < 32)
       Base = ((Imm & ((1ULL << N) - 1)) | ((Imm >> 32) << (32 - N))) &
              0xffffffffULL;
