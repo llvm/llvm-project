@@ -645,6 +645,7 @@ struct VarInfo : public SymbolInfo {
 struct FunctionInfo : public SymbolInfo {
   FunctionInfo(SymbolID USR = SymbolID())
       : SymbolInfo(InfoType::IT_function, USR) {}
+  FunctionInfo(const FunctionInfo &Other, llvm::BumpPtrAllocator &Arena);
 
   static bool classof(const Info *I) { return I->IT == InfoType::IT_function; }
 

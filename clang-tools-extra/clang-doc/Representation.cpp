@@ -549,6 +549,15 @@ void EnumInfo::merge(EnumInfo &&Other) {
   SymbolInfo::merge(std::move(Other));
 }
 
+FunctionInfo::FunctionInfo(const FunctionInfo &Other, BumpPtrAllocator &Arena)
+    : SymbolInfo(Other, Arena), Parent(Other.Parent),
+      ReturnType(Other.ReturnType), Params(allocateArray(Other.Params, Arena)),
+      Prototype(Other.Prototype), Access(Other.Access),
+      IsMethod(Other.IsMethod) {
+  if (Other.Template)
+    Template.emplace(*Other.Template, Arena);
+}
+
 void FunctionInfo::merge(FunctionInfo &&Other) {
   assert(mergeable(Other));
   if (!IsMethod)
@@ -606,7 +615,12 @@ BaseRecordInfo::BaseRecordInfo() : RecordInfo() {}
 BaseRecordInfo::BaseRecordInfo(const BaseRecordInfo &Other,
                                BumpPtrAllocator &Arena)
     : RecordInfo(Other, Arena), Access(Other.Access),
-      IsVirtual(Other.IsVirtual), IsParent(Other.IsParent) {}
+      IsVirtual(Other.IsVirtual), IsParent(Other.IsParent) {
+  // Methods are the only children that are serialized for a base record.
+  for (const FunctionInfo &F : Other.Children.Functions)
+    Children.Functions.push_back(
+        *allocateListNode<FunctionInfo>(Arena, F, Arena));
+}
 
 BaseRecordInfo::BaseRecordInfo(SymbolID USR, StringRef Name, StringRef Path,
                                bool IsVirtual, AccessSpecifier Access,
