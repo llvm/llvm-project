@@ -29,8 +29,9 @@ define i32 @cttz_elts_high_lane_v3i32() {
 ; padding, would change these.
 define i32 @cttz_elts_v3i32(<3 x i32> %v) {
 ; CHECK-LABEL: cttz_elts_v3i32:
-; CHECK:     p1 = vcmpw.eq(r1:0,r5:4)
-; CHECK:     p0 = vcmpw.eq(r7:6,r5:4)
+; CHECK:     [[PAIR:r[0-9]+:[0-9]+]] = combine(#0,#0)
+; CHECK-DAG: p0 = vcmpw.eq(r1:0,[[PAIR]])
+; CHECK-DAG: p1 = vcmpw.eq({{r[0-9]+:[0-9]+}},[[PAIR]])
 ; CHECK:     r0 = sub(#4,r0)
   %res = call i32 @llvm.experimental.cttz.elts.i32.v3i32(<3 x i32> %v, i1 false)
   ret i32 %res
@@ -39,8 +40,9 @@ define i32 @cttz_elts_v3i32(<3 x i32> %v) {
 ; Same shape for the zero-poison variant; padding must still be emitted.
 define i32 @cttz_elts_zero_poison_v3i32(<3 x i32> %v) {
 ; CHECK-LABEL: cttz_elts_zero_poison_v3i32:
-; CHECK:     p0 = vcmpw.eq(r1:0,r3:2)
-; CHECK:     p1 = vcmpw.eq(r7:6,r3:2)
+; CHECK:     [[PAIR:r[0-9]+:[0-9]+]] = combine(#0,#0)
+; CHECK-DAG: p0 = vcmpw.eq(r1:0,[[PAIR]])
+; CHECK-DAG: p1 = vcmpw.eq({{r[0-9]+:[0-9]+}},[[PAIR]])
 ; CHECK:     r0 = sub(#4,r0)
   %res = call i32 @llvm.experimental.cttz.elts.i32.v3i32(<3 x i32> %v, i1 true)
   ret i32 %res

@@ -405,6 +405,11 @@ constexpr int strMinus() {
 static_assert(strMinus() == 0, ""); // expected-error {{not an integral constant expression}} \
                                     // expected-note {{in call to}}
 
+constexpr const char *p = getStr();
+constexpr const char *q = getStr();
+static_assert(p == q, ""); // expected-error {{not an integral constant expression}} \
+                           // expected-note {{comparison of addresses of potentially overlapping literals has unspecified value}}
+
 constexpr int a = 0;
 constexpr int b = 1;
 constexpr int n = &b - &a; // expected-error {{must be initialized by a constant expression}} \

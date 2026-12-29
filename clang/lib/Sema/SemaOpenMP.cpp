@@ -24,7 +24,6 @@
 #include "clang/AST/DeclOpenMP.h"
 #include "clang/AST/DynamicRecursiveASTVisitor.h"
 #include "clang/AST/OpenMPClause.h"
-#include "clang/AST/RecursiveASTVisitor.h"
 #include "clang/AST/Stmt.h"
 #include "clang/AST/StmtCXX.h"
 #include "clang/AST/StmtOpenMP.h"
@@ -140,11 +139,11 @@ private:
   using LCDeclInfo = std::pair<unsigned, VarDecl *>;
   using LoopControlVariablesMapTy =
       llvm::SmallDenseMap<const ValueDecl *, LCDeclInfo, 8>;
-  /// Struct that associates a component with the clause kind where they are
-  /// found.
+  /// Struct that associates component lists with the clause kinds where they
+  /// are found.
   struct MappedExprComponentTy {
     OMPClauseMappableExprCommon::MappableExprComponentLists Components;
-    OpenMPClauseKind Kind = OMPC_unknown;
+    SmallVector<OpenMPClauseKind, 8> Kinds;
   };
   using MappedExprComponentsTy =
       llvm::DenseMap<const ValueDecl *, MappedExprComponentTy>;
@@ -1083,9 +1082,9 @@ public:
     for (; SI != SE; ++SI) {
       auto MI = SI->MappedExprComponents.find(VD);
       if (MI != SI->MappedExprComponents.end())
-        for (OMPClauseMappableExprCommon::MappableExprComponentListRef L :
-             MI->second.Components)
-          if (Check(L, MI->second.Kind))
+        for (auto [L, K] :
+             llvm::zip_equal(MI->second.Components, MI->second.Kinds))
+          if (Check(L, K))
             return true;
     }
     return false;
@@ -1105,9 +1104,9 @@ public:
     const SharingMapTy &StackElem = getStackElemAtLevel(Level);
     auto MI = StackElem.MappedExprComponents.find(VD);
     if (MI != StackElem.MappedExprComponents.end())
-      for (OMPClauseMappableExprCommon::MappableExprComponentListRef L :
-           MI->second.Components)
-        if (Check(L, MI->second.Kind))
+      for (auto [L, K] :
+           llvm::zip_equal(MI->second.Components, MI->second.Kinds))
+        if (Check(L, K))
           return true;
     return false;
   }
@@ -1122,7 +1121,7 @@ public:
     // Create new entry and append the new components there.
     MEC.Components.resize(MEC.Components.size() + 1);
     MEC.Components.back().append(Components.begin(), Components.end());
-    MEC.Kind = WhereFoundClauseKind;
+    MEC.Kinds.push_back(WhereFoundClauseKind);
   }
 
   unsigned getNestingLevel() const {
@@ -3870,11 +3869,20 @@ StmtResult SemaOpenMP::ActOnOpenMPAssumeDirective(ArrayRef<OMPClause *> Clauses,
 
 StmtResult SemaOpenMP::ActOnOpenMPMetaDirective(
     SourceLocation StartLoc, SourceLocation EndLoc,
-    ArrayRef<OMPTraitInfo *> TraitInfos, ArrayRef<Stmt *> Variants) {
+    ArrayRef<OMPTraitInfo *> TraitInfos, ArrayRef<Stmt *> Variants,
+    Stmt *SharedStmt) {
   // Without an 'otherwise' clause, the last variant is the implicit one.
   bool HasImplicitOtherwise = Variants.size() == TraitInfos.size() + 1;
   assert((HasImplicitOtherwise || Variants.size() == TraitInfos.size()) &&
          "Expected one variant per metadirective clause");
+  [[maybe_unused]] auto TakesStmt = [](const Stmt *V) {
+    const auto *D = dyn_cast<OMPExecutableDirective>(V);
+    return D && !D->isStandaloneDirective();
+  };
+  assert((SharedStmt ? !llvm::all_of(Variants, TakesStmt)
+                     : llvm::all_of(Variants, TakesStmt) ||
+                           llvm::none_of(Variants, TakesStmt)) &&
+         "Expected a shared statement only for variants that do not take one");
   SmallVector<OMPTraitInfo *, 4> AllTraitInfos(TraitInfos);
   if (HasImplicitOtherwise)
     AllTraitInfos.push_back(&getASTContext().getNewOMPTraitInfo());
@@ -3895,9 +3903,9 @@ StmtResult SemaOpenMP::ActOnOpenMPMetaDirective(
     }
     Conditions.push_back(Cond);
   }
-  return OMPMetaDirective::Create(getASTContext(), StartLoc, EndLoc, Variants,
-                                  Conditions, AllTraitInfos,
-                                  HasImplicitOtherwise);
+  return OMPMetaDirective::Create(
+      getASTContext(), StartLoc, EndLoc, Variants, Conditions, AllTraitInfos,
+      HasImplicitOtherwise, getConstructTraits(), SharedStmt);
 }
 
 OMPRequiresDecl *
@@ -4950,6 +4958,14 @@ getUnknownRegionParams(Sema &SemaRef) {
 }
 
 static SmallVector<SemaOpenMP::CapturedParamNameType>
+getTaskgraphRegionParams(Sema &SemaRef) {
+  SmallVector<SemaOpenMP::CapturedParamNameType> Params{
+      std::make_pair(StringRef(), QualType()) // __context with shared vars
+  };
+  return Params;
+}
+
+static SmallVector<SemaOpenMP::CapturedParamNameType>
 getTaskloopRegionParams(Sema &SemaRef) {
   ASTContext &Context = SemaRef.getASTContext();
   QualType KmpInt32Ty =
@@ -5021,6 +5037,10 @@ static void processCapturedRegions(Sema &SemaRef, OpenMPDirectiveKind DKind,
       // Mark this captured region as inlined, because we don't use outlined
       // function directly.
       MarkAsInlined(SemaRef.getCurCapturedRegion());
+      break;
+    case OMPD_taskgraph:
+      SemaRef.ActOnCapturedRegionStart(
+          Loc, CurScope, CR_OpenMP, getTaskgraphRegionParams(SemaRef), Level);
       break;
     case OMPD_target:
       SemaRef.ActOnCapturedRegionStart(Loc, CurScope, CR_OpenMP,
@@ -6685,7 +6705,7 @@ public:
       std::string Name = FD->getNameInfo().getAsString();
       IsOpenMPAPI = Name.find("omp_") == 0;
     }
-    TeamsLoopCanBeParallelFor =
+    TeamsLoopCanBeParallelFor &=
         IsOpenMPAPI || SemaRef.getLangOpts().OpenMPNoNestedParallelism;
     if (!TeamsLoopCanBeParallelFor)
       return;
@@ -7055,6 +7075,10 @@ StmtResult SemaOpenMP::ActOnOpenMPExecutableDirective(
            "No associated statement allowed for 'omp taskwait' directive");
     Res = ActOnOpenMPTaskwaitDirective(ClausesWithImplicit, StartLoc, EndLoc);
     break;
+  case OMPD_taskgraph:
+    Res = ActOnOpenMPTaskgraphDirective(ClausesWithImplicit, AStmt, StartLoc,
+                                        EndLoc);
+    break;
   case OMPD_taskgroup:
     Res = ActOnOpenMPTaskgroupDirective(ClausesWithImplicit, AStmt, StartLoc,
                                         EndLoc);
@@ -7273,10 +7297,6 @@ StmtResult SemaOpenMP::ActOnOpenMPExecutableDirective(
   case OMPD_begin_declare_variant:
   case OMPD_end_declare_variant:
     llvm_unreachable("OpenMP Directive is not allowed");
-  case OMPD_taskgraph:
-    Diag(StartLoc, diag::err_omp_unexpected_directive)
-        << 1 << getOpenMPDirectiveName(OMPD_taskgraph);
-    return StmtError();
   case OMPD_unknown:
   default:
     llvm_unreachable("Unknown OpenMP directive");
@@ -7313,6 +7333,7 @@ StmtResult SemaOpenMP::ActOnOpenMPExecutableDirective(
       case OMPC_grainsize:
       case OMPC_num_tasks:
       case OMPC_final:
+      case OMPC_nogroup:
       case OMPC_priority:
       case OMPC_novariants:
       case OMPC_nocontext:
@@ -7361,7 +7382,6 @@ StmtResult SemaOpenMP::ActOnOpenMPExecutableDirective(
       case OMPC_threads:
       case OMPC_simd:
       case OMPC_map:
-      case OMPC_nogroup:
       case OMPC_defaultmap:
       case OMPC_to:
       case OMPC_from:
@@ -7379,6 +7399,7 @@ StmtResult SemaOpenMP::ActOnOpenMPExecutableDirective(
       case OMPC_bind:
       case OMPC_filter:
       case OMPC_severity:
+      case OMPC_memscope:
       case OMPC_message:
         continue;
       case OMPC_allocator:
@@ -7449,6 +7470,35 @@ StmtResult SemaOpenMP::ActOnOpenMPExecutableDirective(
         DSAStack->hasRequiresDeclWithClause<OMPDynamicAllocatorsClause>())) {
     // Register target to DSA Stack.
     DSAStack->addTargetDirLocation(StartLoc);
+  }
+
+  // CodeGen emits the vtables of mapped dynamic classes for offloading, so
+  // mark them used; the MS ABI needs this to set up deleting destructors.
+  if (Res.isUsable() && !getLangOpts().OpenMPSimd &&
+      !SemaRef.CurContext->isDependentContext() &&
+      !SemaRef.isUnevaluatedContext() &&
+      (isOpenMPTargetExecutionDirective(Kind) || Kind == OMPD_target_data ||
+       (getLangOpts().OpenMPIsTargetDevice &&
+        isOpenMPTargetDataManagementDirective(Kind)))) {
+    const auto *Dir = cast<OMPExecutableDirective>(Res.get());
+    for (const OMPMapClause *C : Dir->getClausesOfKind<OMPMapClause>()) {
+      for (const Expr *E : C->varlist()) {
+        auto [RD, VD] = OMPMapClause::getVTableDecl(E);
+        if (!VD || !RD)
+          continue;
+        CXXRecordDecl *Def = RD->getDefinition();
+        if (!Def || !Def->isCompleteDefinition()) {
+          DeferredOffloadVTables.try_emplace(RD->getCanonicalDecl(),
+                                             E->getExprLoc());
+          continue;
+        }
+        OMPMapClause::forEachOffloadVTable(Def, [&](CXXRecordDecl *Class) {
+          SemaRef.MarkVTableUsed(E->getExprLoc(), Class,
+                                 /*DefinitionRequired=*/false,
+                                 /*ForOpenMPOffload=*/true);
+        });
+      }
+    }
   }
 
   return Res;
@@ -7960,6 +8010,17 @@ ExprResult SemaOpenMP::ActOnOpenMPCall(ExprResult Call, Scope *Scope,
          CalleeFnDecl->specific_attrs<OMPDeclareVariantAttr>()) {
       Expr *VariantRef = A->getVariantFuncRef();
 
+      // OpenMP 6.0, 9.6: on a non-host device, a variant with append_args or
+      // adjust_args using need_device_ptr or need_device_addr is not a
+      // replacement candidate.
+      if (getLangOpts().OpenMPIsTargetDevice &&
+          (A->appendArgs_size() > 0 ||
+           llvm::any_of(A->adjustArgs(), [](const OMPAdjustArgsDescriptor *D) {
+             return D->AdjustOp == OMPC_ADJUST_ARGS_need_device_ptr ||
+                    D->AdjustOp == OMPC_ADJUST_ARGS_need_device_addr;
+           })))
+        continue;
+
       VariantMatchInfo VMI;
       OMPTraitInfo &TI = A->getTraitInfo();
       TI.getAsVariantMatchInfo(Context, VMI);
@@ -8087,6 +8148,12 @@ SemaOpenMP::checkOpenMPDeclareVariantFunction(SemaOpenMP::DeclGroupPtrTy DG,
     Diag(SR.getBegin(), diag::err_omp_function_expected) << VariantId;
     return std::nullopt;
   }
+
+  // Drop the directive if an expression already failed; RecoveryExpr is
+  // instantiation-dependent and would otherwise bypass validation below.
+  auto ContainsErrors = [](Expr *&E, bool) { return E && E->containsErrors(); };
+  if (VariantRef->containsErrors() || TI.anyScoreOrCondition(ContainsErrors))
+    return std::nullopt;
 
   auto ShouldDelayChecks = [](Expr *&E, bool) {
     return E && (E->isTypeDependent() || E->isValueDependent() ||
@@ -11436,10 +11503,11 @@ checkOpenMPLoop(OpenMPDirectiveKind DKind, Expr *CollapseLoopCountExpr,
     PrevEUB =
         SemaRef.ActOnFinishFullExpr(PrevEUB.get(), /*DiscardedValue=*/false);
 
-    // Build IV <= PrevUB or IV < PrevUB + 1 for unsigned IV to be used in
-    // parallel for is in combination with a distribute directive with
-    // schedule(static, 1)
-    Expr *BoundPrevUB = PrevUB.get();
+    // Build IV <= PrevUB (or IV < PrevUB + 1 for unsigned IV) for a parallel
+    // for combined with a distribute directive with schedule(static, 1). Use
+    // PrevUB converted to the loop upper-bound type to avoid widening IV or
+    // changing its signedness in the comparison.
+    Expr *BoundPrevUB = NewPrevUB.get();
     if (UseStrictCompare) {
       BoundPrevUB =
           SemaRef
@@ -12062,7 +12130,8 @@ StmtResult SemaOpenMP::ActOnOpenMPTeamsGenericLoopDirective(
   DSAStack->setParentTeamsRegionLoc(StartLoc);
 
   return OMPTeamsGenericLoopDirective::Create(
-      getASTContext(), StartLoc, EndLoc, NestedLoopCount, Clauses, AStmt, B);
+      getASTContext(), StartLoc, EndLoc, NestedLoopCount, Clauses, AStmt, B,
+      teamsLoopCanBeParallelFor(AStmt, SemaRef));
 }
 
 StmtResult SemaOpenMP::ActOnOpenMPTargetTeamsGenericLoopDirective(
@@ -12532,6 +12601,25 @@ SemaOpenMP::ActOnOpenMPTaskwaitDirective(ArrayRef<OMPClause *> Clauses,
 }
 
 StmtResult
+SemaOpenMP::ActOnOpenMPTaskgraphDirective(ArrayRef<OMPClause *> Clauses,
+                                          Stmt *AStmt, SourceLocation StartLoc,
+                                          SourceLocation EndLoc) {
+  llvm::omp::Version OMPVersion = getLangOpts().getOpenMPVersion();
+  if (OMPVersion < 60) {
+    Diag(StartLoc, diag::err_omp_unexpected_directive)
+        << 1 << getOpenMPDirectiveName(OMPD_taskgraph, OMPVersion);
+    return StmtError();
+  }
+  if (!AStmt)
+    return StmtError();
+
+  assert(isa<CapturedStmt>(AStmt) && "Captured statement expected");
+
+  return OMPTaskgraphDirective::Create(getASTContext(), StartLoc, EndLoc,
+                                       Clauses, AStmt);
+}
+
+StmtResult
 SemaOpenMP::ActOnOpenMPTaskgroupDirective(ArrayRef<OMPClause *> Clauses,
                                           Stmt *AStmt, SourceLocation StartLoc,
                                           SourceLocation EndLoc) {
@@ -12555,7 +12643,7 @@ StmtResult SemaOpenMP::ActOnOpenMPFlushDirective(ArrayRef<OMPClause *> Clauses,
   for (OMPClause *C : Clauses) {
     if (C->getClauseKind() == OMPC_flush)
       FC = cast<OMPFlushClause>(C);
-    else
+    else if (C->getClauseKind() != OMPC_memscope)
       OrderClause = C;
   }
   llvm::omp::Version OMPVersion = getLangOpts().getOpenMPVersion();
@@ -12798,8 +12886,6 @@ class OpenMPAtomicUpdateChecker {
   };
   /// Reference to Sema.
   Sema &SemaRef;
-  /// A location for note diagnostics (when error is found).
-  SourceLocation NoteLoc;
   /// 'x' lvalue part of the source atomic expression.
   Expr *X;
   /// 'expr' rvalue part of the source atomic expression.
@@ -13931,6 +14017,7 @@ StmtResult SemaOpenMP::ActOnOpenMPAtomicDirective(ArrayRef<OMPClause *> Clauses,
     }
     // The following clauses are allowed, but we don't need to do anything here.
     case OMPC_hint:
+    case OMPC_memscope:
       break;
     default:
       llvm_unreachable("unknown clause is encountered");
@@ -14422,6 +14509,31 @@ StmtResult SemaOpenMP::ActOnOpenMPAtomicDirective(ArrayRef<OMPClause *> Clauses,
       }
       // We reuse IsXLHSInRHSPart to tell if it is in the form 'x ordop expr'.
       IsXLHSInRHSPart = Checker.isXBinopExpr();
+    }
+  }
+
+  // OpenMP 6.0 [17.8.4, memscope Clause, Restrictions]
+  // The binding thread set defined by the scope-specifier of the memscope
+  // clause on an atomic construct must be a subset of all threads that are
+  // executing tasks in the contention group if the size of the atomically
+  // accessed storage location is not 8, 16, 32, or 64 bits.
+  // Without a memscope clause the construct behaves as if it had
+  // memscope(device), but only an explicit clause is diagnosed, so that atomic
+  // accesses to other sizes that were valid before OpenMP 6.0 remain so.
+  if (const auto *MC =
+          OMPExecutableDirective::getSingleClause<OMPMemscopeClause>(Clauses);
+      MC && MC->getMemscopeKind() != OMPC_MEMSCOPE_cgroup && X &&
+      !X->isInstantiationDependent()) {
+    QualType XTy = X->getType().getNonReferenceType();
+    if (!XTy->isIncompleteType()) {
+      uint64_t Size = Context.getTypeSize(XTy);
+      if (Size != 8 && Size != 16 && Size != 32 && Size != 64) {
+        Diag(MC->getBeginLoc(), diag::err_omp_atomic_memscope_size)
+            << getOpenMPSimpleClauseTypeName(OMPC_memscope,
+                                             MC->getMemscopeKind())
+            << XTy << Size << X->getSourceRange();
+        return StmtError();
+      }
     }
   }
 
@@ -18685,6 +18797,9 @@ OMPClause *SemaOpenMP::ActOnOpenMPSingleExprClause(OpenMPClauseKind Kind,
   case OMPC_nowait:
     Res = ActOnOpenMPNowaitClause(StartLoc, EndLoc, LParenLoc, Expr);
     break;
+  case OMPC_nogroup:
+    Res = ActOnOpenMPNogroupClause(StartLoc, EndLoc, LParenLoc, Expr);
+    break;
   case OMPC_priority:
     Res = ActOnOpenMPPriorityClause(Expr, StartLoc, LParenLoc, EndLoc);
     break;
@@ -18768,7 +18883,6 @@ OMPClause *SemaOpenMP::ActOnOpenMPSingleExprClause(OpenMPClauseKind Kind,
   case OMPC_threads:
   case OMPC_simd:
   case OMPC_map:
-  case OMPC_nogroup:
   case OMPC_dist_schedule:
   case OMPC_defaultmap:
   case OMPC_unknown:
@@ -18790,6 +18904,7 @@ OMPClause *SemaOpenMP::ActOnOpenMPSingleExprClause(OpenMPClauseKind Kind,
   case OMPC_order:
   case OMPC_at:
   case OMPC_severity:
+  case OMPC_memscope:
   case OMPC_destroy:
   case OMPC_inclusive:
   case OMPC_exclusive:
@@ -19080,6 +19195,28 @@ isNonNegativeIntegerValue(Expr *&ValExpr, Sema &SemaRef, OpenMPClauseKind CKind,
   return true;
 }
 
+/// Convert a validated OpenMP spatial count to the runtime type.
+static bool convertOpenMPSpatialCountToInt32(Expr *&ValExpr, Sema &SemaRef) {
+  if (ValExpr->isTypeDependent() || ValExpr->isValueDependent() ||
+      ValExpr->isInstantiationDependent())
+    return true;
+
+  // The OpenMP integer check may diagnose a non-integral expression while
+  // leaving it in place so other diagnostics can still be produced. Avoid a
+  // second, unrelated diagnostic from the runtime type conversion.
+  if (!ValExpr->getType()->isIntegralOrUnscopedEnumerationType())
+    return true;
+
+  QualType Int32Ty =
+      getIntTypeForBitwidthOrBitInt(SemaRef.Context, 32, /*Signed=*/true);
+  ExprResult Res = SemaRef.PerformImplicitConversion(
+      ValExpr, Int32Ty, AssignmentAction::Converting);
+  if (Res.isInvalid())
+    return false;
+  ValExpr = Res.get();
+  return true;
+}
+
 static std::string getListOfPossibleValues(OpenMPClauseKind K, unsigned First,
                                            unsigned Last,
                                            ArrayRef<unsigned> Exclude = {}) {
@@ -19158,6 +19295,10 @@ OMPClause *SemaOpenMP::ActOnOpenMPNumThreadsClause(
         << getOpenMPClauseName(OMPC_num_threads) << "6.0";
     return nullptr;
   }
+
+  for (Expr *&ValExpr : Vars)
+    if (!convertOpenMPSpatialCountToInt32(ValExpr, SemaRef))
+      return nullptr;
 
   OpenMPDirectiveKind DKind = DSAStack->getCurrentDirective();
   OpenMPDirectiveKind CaptureRegion = getOpenMPCaptureRegionForClause(
@@ -19247,9 +19388,11 @@ ExprResult SemaOpenMP::VerifyPositiveIntegerConstantInClause(
 
 void SemaOpenMP::setOpenMPDeviceNum(int Num) { DeviceNum = Num; }
 
-void SemaOpenMP::setOpenMPDeviceNumID(StringRef ID) { DeviceNumID = ID; }
-
 int SemaOpenMP::getOpenMPDeviceNum() const { return DeviceNum; }
+
+ArrayRef<llvm::omp::TraitProperty> SemaOpenMP::getConstructTraits() {
+  return DSAStack->getConstructTraits();
+}
 
 void SemaOpenMP::ActOnOpenMPDeviceNum(Expr *DeviceNumExpr) {
   llvm::APSInt Result;
@@ -19266,13 +19409,7 @@ void SemaOpenMP::ActOnOpenMPDeviceNum(Expr *DeviceNumExpr) {
            diag::err_omp_negative_expression_in_clause)
           << "device_num" << 0 << DeviceNumExpr->getSourceRange();
     }
-  } else if (auto *DeclRef = dyn_cast<DeclRefExpr>(DeviceNumExpr)) {
-    // Check if the expression is an identifier
-    IdentifierInfo *IdInfo = DeclRef->getDecl()->getIdentifier();
-    if (IdInfo) {
-      setOpenMPDeviceNumID(IdInfo->getName());
-    }
-  } else {
+  } else if (!isa<DeclRefExpr>(DeviceNumExpr)) {
     Diag(DeviceNumExpr->getExprLoc(), diag::err_expected_expression);
   }
 }
@@ -19464,6 +19601,11 @@ OMPClause *SemaOpenMP::ActOnOpenMPSimpleClause(
   case OMPC_severity:
     Res = ActOnOpenMPSeverityClause(
         static_cast<OpenMPSeverityClauseKind>(Argument), ArgumentLoc, StartLoc,
+        LParenLoc, EndLoc);
+    break;
+  case OMPC_memscope:
+    Res = ActOnOpenMPMemscopeClause(
+        static_cast<OpenMPMemscopeClauseKind>(Argument), ArgumentLoc, StartLoc,
         LParenLoc, EndLoc);
     break;
   case OMPC_threadset:
@@ -19837,6 +19979,22 @@ OMPClause *SemaOpenMP::ActOnOpenMPSeverityClause(OpenMPSeverityClauseKind Kind,
   }
   return new (getASTContext())
       OMPSeverityClause(Kind, KindKwLoc, StartLoc, LParenLoc, EndLoc);
+}
+
+OMPClause *SemaOpenMP::ActOnOpenMPMemscopeClause(OpenMPMemscopeClauseKind Kind,
+                                                 SourceLocation KindKwLoc,
+                                                 SourceLocation StartLoc,
+                                                 SourceLocation LParenLoc,
+                                                 SourceLocation EndLoc) {
+  if (Kind == OMPC_MEMSCOPE_unknown) {
+    Diag(KindKwLoc, diag::err_omp_unexpected_clause_value)
+        << getListOfPossibleValues(OMPC_memscope, /*First=*/0,
+                                   /*Last=*/OMPC_MEMSCOPE_unknown)
+        << getOpenMPClauseNameForDiag(OMPC_memscope);
+    return nullptr;
+  }
+  return new (getASTContext())
+      OMPMemscopeClause(Kind, KindKwLoc, StartLoc, LParenLoc, EndLoc);
 }
 
 OMPClause *SemaOpenMP::ActOnOpenMPMessageClause(Expr *ME,
@@ -20292,6 +20450,7 @@ OMPClause *SemaOpenMP::ActOnOpenMPSingleExprWithArgClause(
   case OMPC_nontemporal:
   case OMPC_at:
   case OMPC_severity:
+  case OMPC_memscope:
   case OMPC_message:
   case OMPC_destroy:
   case OMPC_novariants:
@@ -20482,7 +20641,9 @@ OMPClause *SemaOpenMP::ActOnOpenMPClause(OpenMPClauseKind Kind,
     Res = ActOnOpenMPSIMDClause(StartLoc, EndLoc);
     break;
   case OMPC_nogroup:
-    Res = ActOnOpenMPNogroupClause(StartLoc, EndLoc);
+    Res = ActOnOpenMPNogroupClause(StartLoc, EndLoc,
+                                   /*LParenLoc=*/SourceLocation(),
+                                   /*Condition=*/nullptr);
     break;
   case OMPC_unified_address:
     Res = ActOnOpenMPUnifiedAddressClause(StartLoc, EndLoc);
@@ -20567,6 +20728,7 @@ OMPClause *SemaOpenMP::ActOnOpenMPClause(OpenMPClauseKind Kind,
   case OMPC_order:
   case OMPC_at:
   case OMPC_severity:
+  case OMPC_memscope:
   case OMPC_message:
   case OMPC_novariants:
   case OMPC_nocontext:
@@ -20701,8 +20863,40 @@ OMPClause *SemaOpenMP::ActOnOpenMPSIMDClause(SourceLocation StartLoc,
 }
 
 OMPClause *SemaOpenMP::ActOnOpenMPNogroupClause(SourceLocation StartLoc,
-                                                SourceLocation EndLoc) {
-  return new (getASTContext()) OMPNogroupClause(StartLoc, EndLoc);
+                                                SourceLocation EndLoc,
+                                                SourceLocation LParenLoc,
+                                                Expr *Condition) {
+  Expr *ValExpr = Condition;
+  Stmt *HelperValStmt = nullptr;
+  OpenMPDirectiveKind CaptureRegion = OMPD_unknown;
+  if (Condition) {
+    if (!Condition->isValueDependent() && !Condition->isTypeDependent() &&
+        !Condition->isInstantiationDependent() &&
+        !Condition->containsUnexpandedParameterPack()) {
+      ExprResult Val = SemaRef.CheckBooleanCondition(StartLoc, Condition);
+      if (Val.isInvalid())
+        return nullptr;
+
+      ValExpr = SemaRef.MakeFullExpr(Val.get()).get();
+      if (!ValExpr)
+        return nullptr;
+
+      OpenMPDirectiveKind DKind = DSAStack->getCurrentDirective();
+      CaptureRegion = getOpenMPCaptureRegionForClause(
+          DKind, OMPC_nogroup, getLangOpts().getOpenMPVersion());
+      if (CaptureRegion != OMPD_unknown &&
+          !SemaRef.CurContext->isDependentContext()) {
+        llvm::MapVector<const Expr *, DeclRefExpr *> Captures;
+        ExprResult Cap = tryBuildCapture(SemaRef, ValExpr, Captures);
+        if (Cap.isInvalid())
+          return nullptr;
+        ValExpr = Cap.get();
+        HelperValStmt = buildPreInits(getASTContext(), Captures);
+      }
+    }
+  }
+  return new (getASTContext()) OMPNogroupClause(
+      ValExpr, HelperValStmt, CaptureRegion, StartLoc, LParenLoc, EndLoc);
 }
 
 OMPClause *SemaOpenMP::ActOnOpenMPUnifiedAddressClause(SourceLocation StartLoc,
@@ -20835,7 +21029,8 @@ static bool isValidInteropVariable(Sema &SemaRef, Expr *InteropVarExpr,
   if (SemaRef.LookupName(Result, SemaRef.getCurScope())) {
     NamedDecl *ND = Result.getFoundDecl();
     if (const auto *TD = dyn_cast<TypeDecl>(ND)) {
-      InteropType = QualType(TD->getTypeForDecl(), 0);
+      InteropType = SemaRef.Context.getTypeDeclType(
+          ElaboratedTypeKeyword::None, /*Qualifier=*/std::nullopt, TD);
     } else {
       HasError = true;
     }
@@ -21239,6 +21434,7 @@ OMPClause *SemaOpenMP::ActOnOpenMPVarListClause(OpenMPClauseKind Kind,
   case OMPC_order:
   case OMPC_at:
   case OMPC_severity:
+  case OMPC_memscope:
   case OMPC_message:
   case OMPC_destroy:
   case OMPC_novariants:
@@ -24511,6 +24707,45 @@ static bool checkArrayExpressionDoesNotReferToUnitySize(Sema &SemaRef,
   return ConstLength.getSExtValue() != 1;
 }
 
+/// Return true if it can be proven that the provided array section refers to
+/// the whole dimension of the array whose base type is \a BaseQTy.
+static bool checkArrayExpressionRefersToWholeSize(Sema &SemaRef,
+                                                  const ArraySectionExpr *OASE,
+                                                  QualType BaseQTy) {
+  ASTContext &Ctx = SemaRef.getASTContext();
+  auto EvaluatesTo = [&Ctx](const Expr *E, const llvm::APSInt &Value) {
+    Expr::EvalResult Result;
+    return !E->isValueDependent() && E->EvaluateAsInt(Result, Ctx) &&
+           llvm::APSInt::isSameValue(Result.Val.getInt(), Value);
+  };
+
+  if (OASE->getColonLocFirst().isInvalid()) {
+    const auto *CATy = dyn_cast<ConstantArrayType>(BaseQTy.getTypePtr());
+    return CATy && CATy->getSize().isOne();
+  }
+
+  const Expr *Stride = OASE->getStride();
+  if (Stride && !EvaluatesTo(Stride, llvm::APSInt::get(1)))
+    return false;
+  const Expr *LowerBound = OASE->getLowerBound();
+  if (LowerBound && !EvaluatesTo(LowerBound, llvm::APSInt::get(0)))
+    return false;
+
+  if (!BaseQTy->isConstantArrayType() && !BaseQTy->isVariableArrayType())
+    return false;
+
+  // Without a length the section covers the rest of the dimension.
+  const Expr *Length = OASE->getLength();
+  if (!Length)
+    return true;
+
+  // The size expression of a variable length array may have changed since the
+  // declaration, so only a constant size can be compared with the length.
+  const auto *CATy = dyn_cast<ConstantArrayType>(BaseQTy.getTypePtr());
+  return CATy && EvaluatesTo(Length, llvm::APSInt(CATy->getSize(),
+                                                  /*isUnsigned=*/true));
+}
+
 // The base of elements of list in a map clause have to be either:
 //  - a reference to variable or field.
 //  - a member expression.
@@ -24808,14 +25043,21 @@ public:
       // If this array section refers to the whole dimension we can still
       // accept other array sections before this one, except if the base is a
       // pointer. Otherwise, only unitary sections are accepted.
-      if (NotWhole || IsPointer)
+      //
+      // 'target update' transfers non-contiguous sections, so a section that
+      // is not provably whole (e.g. of a variable length array) is treated as
+      // partial there: a descriptor is correct either way, whole rows are not.
+      if (NotWhole || IsPointer ||
+          (DKind == OMPD_target_update && SemaRef.getLangOpts().OpenMP >= 50 &&
+           !checkArrayExpressionRefersToWholeSize(SemaRef, OASE, CurType)))
         AllowWholeSizeArraySection = false;
     } else if (DKind == OMPD_target_update &&
                SemaRef.getLangOpts().OpenMP >= 50) {
       if (IsPointer && !AllowAnotherPtr)
         SemaRef.Diag(ELoc, diag::err_omp_section_length_undefined)
             << /*array of unknown bound */ 1;
-      else
+      // A single element (no colon) keeps the storage contiguous.
+      else if (OASE->getColonLocFirst().isValid())
         IsNonContiguous = true;
     } else if (AllowUnitySizeArraySection && NotUnity) {
       // A unity or whole array section is not allowed and that is not
@@ -24862,10 +25104,25 @@ public:
   bool VisitOMPArrayShapingExpr(OMPArrayShapingExpr *E) {
     Expr *Base = E->getBase();
 
+    // OpenMP 5.0 [2.1.4, Array Shaping, Restrictions]: the shape-operator may
+    // appear only in clauses that explicitly allow it. As the base of array
+    // sections only the motion clauses do (OpenMP 5.0 [2.12.6]).
+    if (!Components.empty() && CKind != OMPC_to && CKind != OMPC_from) {
+      if (!NoDiagnose)
+        SemaRef.Diag(E->getBeginLoc(), diag::err_omp_array_shaping_use);
+      return false;
+    }
+
+    // The shaped 'this' pointer is the base of the list item.
+    if (const auto *TE = dyn_cast<CXXThisExpr>(Base->IgnoreParenCasts())) {
+      assert(!RelevantExpr && "RelevantExpr is expected to be nullptr");
+      RelevantExpr = TE;
+    }
+
     // Record the component - we don't have any declaration associated.
     Components.emplace_back(E, nullptr, IsNonContiguous);
 
-    return Visit(Base->IgnoreParenImpCasts());
+    return RelevantExpr || Visit(Base->IgnoreParenImpCasts());
   }
 
   bool VisitUnaryOperator(UnaryOperator *UO) {
@@ -24949,17 +25206,20 @@ static const Expr *checkMapClauseExpressionBase(
     // Check if the highest dimension array section has length specified
     if (SemaRef.getLangOpts().OpenMP >= 50 && !CurComponents.empty() &&
         (CKind == OMPC_to || CKind == OMPC_from)) {
-      auto CI = CurComponents.rbegin();
-      auto CE = CurComponents.rend();
-      for (; CI != CE; ++CI) {
-        const auto *OASE =
-            dyn_cast<ArraySectionExpr>(CI->getAssociatedExpression());
-        if (!OASE)
-          continue;
-        if (OASE && OASE->getLength())
-          break;
-        SemaRef.Diag(ELoc, diag::err_array_section_does_not_specify_length)
-            << ERange;
+      // The outermost dimension is the last array expression of the leading
+      // run; a subscript in the base (e.g. 'pp[3]') is not a dimension.
+      auto It = llvm::find_if_not(
+          CurComponents,
+          [](const OMPClauseMappableExprCommon::MappableComponent &C) {
+            return isa<ArraySectionExpr, ArraySubscriptExpr>(
+                C.getAssociatedExpression());
+          });
+      if (It != CurComponents.begin()) {
+        const auto *OASE = dyn_cast<ArraySectionExpr>(
+            std::prev(It)->getAssociatedExpression());
+        if (OASE && OASE->getColonLocFirst().isValid() && !OASE->getLength())
+          SemaRef.Diag(ELoc, diag::err_array_section_does_not_specify_length)
+              << ERange;
       }
     }
     return Checker.getFoundBase();
@@ -25021,7 +25281,8 @@ static bool checkMapConflicts(
           // OpenMP 4.5 [2.15.5.1, map Clause, Restrictions, p.3]
           //  At most one list item can be an array item derived from a given
           //  variable in map clauses of the same construct.
-          if (CurrentRegionOnly &&
+          // Dropped in OpenMP 5.0.
+          if (CurrentRegionOnly && SemaRef.LangOpts.OpenMP < 50 &&
               (isa<ArraySubscriptExpr>(CI->getAssociatedExpression()) ||
                isa<ArraySectionExpr>(CI->getAssociatedExpression()) ||
                isa<OMPArrayShapingExpr>(CI->getAssociatedExpression())) &&
@@ -25058,9 +25319,6 @@ static bool checkMapConflicts(
                          SI->getAssociatedExpression())) {
             const Expr *E = OASE->getBase()->IgnoreParenImpCasts();
             Type = ArraySectionExpr::getBaseOriginalType(E).getCanonicalType();
-          } else if (const auto *OASE = dyn_cast<OMPArrayShapingExpr>(
-                         SI->getAssociatedExpression())) {
-            Type = OASE->getBase()->getType()->getPointeeType();
           }
           if (Type.isNull() || Type->isAnyPointerType() ||
               checkArrayExpressionDoesNotReferToWholeSize(
@@ -25093,15 +25351,20 @@ static bool checkMapConflicts(
           return false;
         }
 
-        QualType DerivedType =
-            std::prev(CI)->getAssociatedDeclaration()->getType();
+        // The last matching component has no declaration when both
+        // expressions section the same array (OpenMP 5.0 motion clauses).
+        QualType DerivedType;
+        if (const ValueDecl *DerivedDecl =
+                std::prev(CI)->getAssociatedDeclaration())
+          DerivedType = DerivedDecl->getType();
         SourceLocation DerivedLoc =
             std::prev(CI)->getAssociatedExpression()->getExprLoc();
 
         // OpenMP 4.5 [2.15.5.1, map Clause, Restrictions, C++, p.1]
         //  If the type of a list item is a reference to a type T then the type
         //  will be considered to be T for all purposes of this clause.
-        DerivedType = DerivedType.getNonReferenceType();
+        if (!DerivedType.isNull())
+          DerivedType = DerivedType.getNonReferenceType();
 
         // OpenMP 4.5 [2.15.5.1, map Clause, Restrictions, C/C++, p.1]
         //  A variable for which the type is pointer and an array section
@@ -25114,7 +25377,7 @@ static bool checkMapConflicts(
         //  storage in the device data environment, all of the original storage
         //  must have corresponding storage in the device data environment.
         //
-        if (DerivedType->isAnyPointerType()) {
+        if (!DerivedType.isNull() && DerivedType->isAnyPointerType()) {
           if (CI == CE || SI == SE) {
             SemaRef.Diag(
                 DerivedLoc,
@@ -25934,7 +26197,7 @@ static void checkMappableExpressionList(
     // Store the components in the stack so that they can be used to check
     // against other clauses later on.
     DSAS->addMappableExpressionComponents(CurDeclaration, CurComponents,
-                                          /*WhereFoundClauseKind=*/OMPC_map);
+                                          /*WhereFoundClauseKind=*/CKind);
 
     // Save the components and declaration to create the clause. For purposes of
     // the clause creation, any component list that has base 'this' uses
@@ -26005,6 +26268,27 @@ OMPClause *SemaOpenMP::ActOnOpenMPMapClause(
       MVLI.VarComponents, MVLI.UDMapperList, IteratorModifier, Modifiers,
       ModifiersLoc, MapperIdScopeSpec.getWithLocInContext(getASTContext()),
       MapperId, MapType, IsMapTypeImplicit, MapLoc);
+}
+
+bool SemaOpenMP::markDeferredOffloadVTables() {
+  if (DeferredOffloadVTables.empty())
+    return false;
+  bool MarkedAny = false;
+  for (const auto &Entry : DeferredOffloadVTables.takeVector()) {
+    CXXRecordDecl *RD = Entry.first;
+    SourceLocation Loc = Entry.second;
+    CXXRecordDecl *Def = RD->getDefinition();
+    if (!Def || !Def->isCompleteDefinition()) {
+      DeferredOffloadVTables.try_emplace(RD, Loc);
+      continue;
+    }
+    OMPMapClause::forEachOffloadVTable(Def, [&](CXXRecordDecl *Class) {
+      SemaRef.MarkVTableUsed(Loc, Class, /*DefinitionRequired=*/false,
+                             /*ForOpenMPOffload=*/true);
+      MarkedAny = true;
+    });
+  }
+  return MarkedAny;
 }
 
 QualType SemaOpenMP::ActOnOpenMPDeclareReductionType(SourceLocation TyLoc,
@@ -26486,7 +26770,8 @@ OMPClause *SemaOpenMP::ActOnOpenMPNumTeamsClause(
   if (VarList.empty())
     return nullptr;
 
-  for (Expr *ValExpr : VarList) {
+  SmallVector<Expr *, 3> Vars(VarList.begin(), VarList.end());
+  for (Expr *&ValExpr : Vars) {
     // OpenMP [teams Construct, Restrictions]
     // The num_teams expression must evaluate to a positive integer value.
     if (!isNonNegativeIntegerValue(ValExpr, SemaRef, OMPC_num_teams,
@@ -26510,7 +26795,7 @@ OMPClause *SemaOpenMP::ActOnOpenMPNumTeamsClause(
 
   if (Modifier == OMPC_NUMTEAMS_dims) {
     ExprResult Res = ActOnOpenMPDimsModifier(
-        OMPC_num_teams, Modifier, ModifierExpr, ModifierLoc, VarList, EndLoc);
+        OMPC_num_teams, Modifier, ModifierExpr, ModifierLoc, Vars, EndLoc);
     if (Res.isInvalid())
       return nullptr;
     ModifierExpr = Res.get();
@@ -26533,7 +26818,7 @@ OMPClause *SemaOpenMP::ActOnOpenMPNumTeamsClause(
 
     // OpenMP 5.2: Validate lower-bound is less than or equal to upper-bound.
     Expr *LowerBound = ModifierExpr;
-    Expr *UpperBound = VarList[0];
+    Expr *UpperBound = Vars[0];
 
     // Check if both are compile-time constants for validation.
     if (!LowerBound->isValueDependent() && !UpperBound->isValueDependent() &&
@@ -26555,21 +26840,26 @@ OMPClause *SemaOpenMP::ActOnOpenMPNumTeamsClause(
     }
   }
 
+  for (Expr *&ValExpr : Vars)
+    if (!convertOpenMPSpatialCountToInt32(ValExpr, SemaRef))
+      return nullptr;
+  if (Modifier == OMPC_NUMTEAMS_lower_bound &&
+      !convertOpenMPSpatialCountToInt32(ModifierExpr, SemaRef))
+    return nullptr;
+
   OpenMPDirectiveKind DKind = DSAStack->getCurrentDirective();
   OpenMPDirectiveKind CaptureRegion = getOpenMPCaptureRegionForClause(
       DKind, OMPC_num_teams, getLangOpts().getOpenMPVersion());
   if (CaptureRegion == OMPD_unknown || SemaRef.CurContext->isDependentContext())
     return OMPNumTeamsClause::Create(getASTContext(), CaptureRegion, StartLoc,
-                                     LParenLoc, EndLoc, VarList, Modifier,
+                                     LParenLoc, EndLoc, Vars, Modifier,
                                      ModifierExpr, ModifierLoc,
                                      /*PreInit=*/nullptr);
 
   llvm::MapVector<const Expr *, DeclRefExpr *> Captures;
-  SmallVector<Expr *, 3> Vars;
-  for (Expr *ValExpr : VarList) {
+  for (Expr *&ValExpr : Vars) {
     ValExpr = SemaRef.MakeFullExpr(ValExpr).get();
     ValExpr = tryBuildCapture(SemaRef, ValExpr, Captures).get();
-    Vars.push_back(ValExpr);
   }
 
   if (ModifierExpr) {
@@ -26590,7 +26880,8 @@ OMPClause *SemaOpenMP::ActOnOpenMPThreadLimitClause(
   if (VarList.empty())
     return nullptr;
 
-  for (Expr *ValExpr : VarList) {
+  SmallVector<Expr *, 3> Vars(VarList.begin(), VarList.end());
+  for (Expr *&ValExpr : Vars) {
     // OpenMP [teams Constrcut, Restrictions]
     // The thread_limit expression must evaluate to a positive integer value.
     if (!isNonNegativeIntegerValue(ValExpr, SemaRef, OMPC_thread_limit,
@@ -26599,29 +26890,30 @@ OMPClause *SemaOpenMP::ActOnOpenMPThreadLimitClause(
   }
 
   if (Modifier == OMPC_THREADLIMIT_dims) {
-    ExprResult Res =
-        ActOnOpenMPDimsModifier(OMPC_thread_limit, Modifier, ModifierExpr,
-                                ModifierLoc, VarList, EndLoc);
+    ExprResult Res = ActOnOpenMPDimsModifier(
+        OMPC_thread_limit, Modifier, ModifierExpr, ModifierLoc, Vars, EndLoc);
     if (Res.isInvalid())
       return nullptr;
     ModifierExpr = Res.get();
   }
+
+  for (Expr *&ValExpr : Vars)
+    if (!convertOpenMPSpatialCountToInt32(ValExpr, SemaRef))
+      return nullptr;
 
   OpenMPDirectiveKind DKind = DSAStack->getCurrentDirective();
   OpenMPDirectiveKind CaptureRegion = getOpenMPCaptureRegionForClause(
       DKind, OMPC_thread_limit, getLangOpts().getOpenMPVersion());
   if (CaptureRegion == OMPD_unknown || SemaRef.CurContext->isDependentContext())
     return OMPThreadLimitClause::Create(getASTContext(), CaptureRegion,
-                                        StartLoc, LParenLoc, EndLoc, VarList,
+                                        StartLoc, LParenLoc, EndLoc, Vars,
                                         Modifier, ModifierExpr, ModifierLoc,
                                         /*PreInit=*/nullptr);
 
   llvm::MapVector<const Expr *, DeclRefExpr *> Captures;
-  SmallVector<Expr *, 3> Vars;
-  for (Expr *ValExpr : VarList) {
+  for (Expr *&ValExpr : Vars) {
     ValExpr = SemaRef.MakeFullExpr(ValExpr).get();
     ValExpr = tryBuildCapture(SemaRef, ValExpr, Captures).get();
-    Vars.push_back(ValExpr);
   }
 
   if (ModifierExpr) {
@@ -28335,8 +28627,11 @@ ExprResult SemaOpenMP::ActOnOMPArraySectionExpr(
     SourceLocation ColonLocFirst, SourceLocation ColonLocSecond, Expr *Length,
     Expr *Stride, SourceLocation RBLoc) {
   ASTContext &Context = getASTContext();
+  // OpenMP 5.0 [2.1.4, Array Shaping]: the result of the shape-operator is an
+  // lvalue of n-dimensional array type, so it can be the base of a section.
+  bool IsShapedBase = Base->hasPlaceholderType(BuiltinType::OMPArrayShaping);
   if (Base->hasPlaceholderType() &&
-      !Base->hasPlaceholderType(BuiltinType::ArraySection)) {
+      !Base->hasPlaceholderType(BuiltinType::ArraySection) && !IsShapedBase) {
     ExprResult Result = SemaRef.CheckPlaceholderExpr(Base);
     if (Result.isInvalid())
       return ExprError();
@@ -28505,7 +28800,7 @@ ExprResult SemaOpenMP::ActOnOMPArraySectionExpr(
     }
   }
 
-  if (!Base->hasPlaceholderType(BuiltinType::ArraySection)) {
+  if (!Base->hasPlaceholderType(BuiltinType::ArraySection) && !IsShapedBase) {
     ExprResult Result = SemaRef.DefaultFunctionArrayLvalueConversion(Base);
     if (Result.isInvalid())
       return ExprError();
@@ -28533,11 +28828,14 @@ ExprResult SemaOpenMP::ActOnOMPArrayShapingExpr(
   // Delay analysis of the types/expressions if instantiation/specialization is
   // required.
   if (!BaseTy->isPointerType() && Base->isTypeDependent())
-    return OMPArrayShapingExpr::Create(Context, Context.DependentTy, Base,
-                                       LParenLoc, RParenLoc, Dims, Brackets);
+    return OMPArrayShapingExpr::Create(Context, Context.DependentTy,
+                                       Context.DependentTy, Base, LParenLoc,
+                                       RParenLoc, Dims, Brackets);
   if (!BaseTy->isPointerType() ||
       (!Base->isTypeDependent() &&
-       BaseTy->getPointeeType()->isIncompleteType()))
+       (BaseTy->getPointeeType()->isIncompleteType() ||
+        BaseTy->getPointeeType()->isSizelessType() ||
+        BaseTy->getPointeeType()->isFunctionType())))
     return ExprError(Diag(Base->getExprLoc(),
                           diag::err_omp_non_pointer_type_array_shaping_base)
                      << Base->getSourceRange());
@@ -28587,8 +28885,36 @@ ExprResult SemaOpenMP::ActOnOMPArrayShapingExpr(
   }
   if (ErrorFound)
     return ExprError();
-  return OMPArrayShapingExpr::Create(Context, Context.OMPArrayShapingTy, Base,
-                                     LParenLoc, RParenLoc, NewDims, Brackets);
+
+  // OpenMP 5.0 [2.1.4, Array Shaping]: the result has n-dimensional array type
+  // s1 x ... x sn of T; build it like the type of a declared array.
+  QualType ShapedTy = BaseTy->getPointeeType();
+  for (size_t I = NewDims.size(); I > 0; --I) {
+    Expr *Dim = NewDims[I - 1];
+    if (Dim->isTypeDependent() || Dim->isValueDependent()) {
+      ShapedTy = Context.getDependentSizedArrayType(
+          ShapedTy, Dim, ArraySizeModifier::Normal, /*IndexTypeQuals=*/0);
+      continue;
+    }
+    std::optional<llvm::APSInt> Size;
+    // An array of variable length arrays is itself a variable length array.
+    if (ShapedTy->isDependentType() || ShapedTy->isConstantSizeType())
+      Size = Dim->getIntegerConstantExpr(Context);
+    if (Size) {
+      if (SemaRef.checkArrayTooLarge(ShapedTy, *Size, Dim->getExprLoc(),
+                                     Brackets[I - 1]))
+        return ExprError();
+      ShapedTy = Context.getConstantArrayType(ShapedTy, *Size, Dim,
+                                              ArraySizeModifier::Normal,
+                                              /*IndexTypeQuals=*/0);
+    } else {
+      ShapedTy = Context.getVariableArrayType(
+          ShapedTy, Dim, ArraySizeModifier::Normal, /*IndexTypeQuals=*/0);
+    }
+  }
+  return OMPArrayShapingExpr::Create(Context, Context.OMPArrayShapingTy,
+                                     ShapedTy, Base, LParenLoc, RParenLoc,
+                                     NewDims, Brackets);
 }
 
 ExprResult SemaOpenMP::ActOnOMPIteratorExpr(Scope *S,

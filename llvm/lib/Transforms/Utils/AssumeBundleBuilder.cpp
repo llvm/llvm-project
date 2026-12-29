@@ -7,7 +7,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/Utils/AssumeBundleBuilder.h"
-#include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AssumeBundleQueries.h"
@@ -209,13 +208,13 @@ struct AssumeBuilderState {
   }
 
   AssumeInst *build() {
+    LLVMContext &C = M->getContext();
     if (AssumedKnowledgeMap.empty())
       return nullptr;
-    if (!DebugCounter::shouldExecute(BuildAssumeCounter))
+    if (!C.getDebugCounters().shouldExecute(BuildAssumeCounter))
       return nullptr;
     Function *FnAssume =
         Intrinsic::getOrInsertDeclaration(M, Intrinsic::assume);
-    LLVMContext &C = M->getContext();
     SmallVector<OperandBundleDef, 8> OpBundle;
     for (auto &MapElem : AssumedKnowledgeMap) {
       SmallVector<Value *, 2> Args;

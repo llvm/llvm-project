@@ -327,8 +327,6 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_MFMA_interleave(ptr
 ; GCN-ILP-NEXT:    v_mfma_f32_32x32x1f32 v[0:31], v34, v35, v[0:31]
 ; GCN-ILP-NEXT:    s_nop 15
 ; GCN-ILP-NEXT:    s_nop 2
-; GCN-ILP-NEXT:    ds_write_b128 v32, v[4:7] offset:16400
-; GCN-ILP-NEXT:    ds_read_b128 v[4:7], v33 offset:49168
 ; GCN-ILP-NEXT:    ds_write_b128 v32, v[0:3] offset:16384
 ; GCN-ILP-NEXT:    ds_read_b128 v[0:3], v33 offset:49152
 ; GCN-ILP-NEXT:    ds_write_b128 v32, v[12:15] offset:16432
@@ -343,13 +341,13 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_MFMA_interleave(ptr
 ; GCN-ILP-NEXT:    ds_read_b128 v[28:31], v33 offset:49264
 ; GCN-ILP-NEXT:    ds_write_b128 v32, v[24:27] offset:16480
 ; GCN-ILP-NEXT:    ds_read_b128 v[24:27], v33 offset:49248
+; GCN-ILP-NEXT:    ds_write_b128 v32, v[4:7] offset:16400
+; GCN-ILP-NEXT:    ds_read_b128 v[4:7], v33 offset:49168
 ; GCN-ILP-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-ILP-NEXT:    v_mfma_f32_32x32x1f32 v[0:31], v34, v35, v[0:31]
 ; GCN-ILP-NEXT:    v_add_u32_e32 v33, 0x6000, v33
 ; GCN-ILP-NEXT:    s_nop 15
 ; GCN-ILP-NEXT:    s_nop 1
-; GCN-ILP-NEXT:    ds_write_b128 v32, v[4:7] offset:24592
-; GCN-ILP-NEXT:    ds_read_b128 v[4:7], v33 offset:57360
 ; GCN-ILP-NEXT:    ds_write_b128 v32, v[0:3] offset:24576
 ; GCN-ILP-NEXT:    ds_read_b128 v[0:3], v33 offset:57344
 ; GCN-ILP-NEXT:    ds_write_b128 v32, v[12:15] offset:24624
@@ -364,6 +362,8 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_MFMA_interleave(ptr
 ; GCN-ILP-NEXT:    ds_read_b128 v[28:31], v33 offset:57456
 ; GCN-ILP-NEXT:    ds_write_b128 v32, v[24:27] offset:24672
 ; GCN-ILP-NEXT:    ds_read_b128 v[24:27], v33 offset:57440
+; GCN-ILP-NEXT:    ds_write_b128 v32, v[4:7] offset:24592
+; GCN-ILP-NEXT:    ds_read_b128 v[4:7], v33 offset:57360
 ; GCN-ILP-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-ILP-NEXT:    v_mfma_f32_32x32x1f32 v[0:31], v34, v35, v[0:31]
 ; GCN-ILP-NEXT:    ; sched_group_barrier mask(0x00000100) size(8) SyncID(0)
@@ -736,8 +736,6 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_MFMA_interleave_spl
 ; GCN-ILP-NEXT:    ; sched_group_barrier mask(0x00000008) size(1) SyncID(0)
 ; GCN-ILP-NEXT:    s_nop 15
 ; GCN-ILP-NEXT:    s_nop 1
-; GCN-ILP-NEXT:    ds_write_b128 v32, v[0:3]
-; GCN-ILP-NEXT:    ds_read_b128 v[0:3], v33 offset:8192
 ; GCN-ILP-NEXT:    ds_write_b128 v32, v[4:7] offset:16
 ; GCN-ILP-NEXT:    ds_read_b128 v[4:7], v33 offset:8208
 ; GCN-ILP-NEXT:    ds_write_b128 v32, v[8:11] offset:32
@@ -752,6 +750,8 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_MFMA_interleave_spl
 ; GCN-ILP-NEXT:    ds_read_b128 v[24:27], v33 offset:8288
 ; GCN-ILP-NEXT:    ds_write_b128 v32, v[28:31] offset:112
 ; GCN-ILP-NEXT:    ds_read_b128 v[28:31], v33 offset:8304
+; GCN-ILP-NEXT:    ds_write_b128 v32, v[0:3]
+; GCN-ILP-NEXT:    ds_read_b128 v[0:3], v33 offset:8192
 ; GCN-ILP-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-ILP-NEXT:    v_mfma_f32_32x32x1f32 v[0:31], v34, v35, v[0:31]
 ; GCN-ILP-NEXT:    v_mov_b32_e32 v32, s1
@@ -805,8 +805,6 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_MFMA_interleave_spl
 ; GCN-ILP-NEXT:    v_add_u32_e32 v33, 0x6000, v33
 ; GCN-ILP-NEXT:    s_nop 15
 ; GCN-ILP-NEXT:    s_nop 1
-; GCN-ILP-NEXT:    ds_write_b128 v32, v[0:3] offset:24576
-; GCN-ILP-NEXT:    ds_read_b128 v[0:3], v33 offset:57344
 ; GCN-ILP-NEXT:    ds_write_b128 v32, v[4:7] offset:24592
 ; GCN-ILP-NEXT:    ds_read_b128 v[4:7], v33 offset:57360
 ; GCN-ILP-NEXT:    ds_write_b128 v32, v[8:11] offset:24608
@@ -821,6 +819,8 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_MFMA_interleave_spl
 ; GCN-ILP-NEXT:    ds_read_b128 v[24:27], v33 offset:57440
 ; GCN-ILP-NEXT:    ds_write_b128 v32, v[28:31] offset:24688
 ; GCN-ILP-NEXT:    ds_read_b128 v[28:31], v33 offset:57456
+; GCN-ILP-NEXT:    ds_write_b128 v32, v[0:3] offset:24576
+; GCN-ILP-NEXT:    ds_read_b128 v[0:3], v33 offset:57344
 ; GCN-ILP-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-ILP-NEXT:    v_mfma_f32_32x32x1f32 v[0:31], v34, v35, v[0:31]
 ; GCN-ILP-NEXT:    ; sched_group_barrier mask(0x00000100) size(8) SyncID(0)

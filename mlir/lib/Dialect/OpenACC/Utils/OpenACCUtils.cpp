@@ -202,6 +202,23 @@ std::string mlir::acc::getRecipeName(mlir::acc::RecipeKind kind,
   return recipeName;
 }
 
+std::optional<mlir::acc::FirstprivateRecipeOp>
+mlir::acc::getOrCreateFirstprivateRecipe(
+    mlir::OpBuilder &builder, mlir::Location loc, mlir::ModuleOp module,
+    llvm::StringRef recipeName, mlir::Value var, llvm::StringRef varName,
+    mlir::ValueRange bounds) {
+  if (auto existing =
+          module.lookupSymbol<mlir::acc::FirstprivateRecipeOp>(recipeName))
+    return existing;
+
+  // A recipe is a module-level symbol. The builder may point inside a
+  // function, where it cannot be inserted.
+  mlir::OpBuilder::InsertionGuard guard(builder);
+  builder.setInsertionPointToStart(module.getBody());
+  return mlir::acc::FirstprivateRecipeOp::createAndPopulate(
+      builder, loc, recipeName, var, varName, bounds);
+}
+
 mlir::Value mlir::acc::getBaseEntity(mlir::Value val) {
   if (auto partialEntityAccessOp =
           val.getDefiningOp<PartialEntityAccessOpInterface>()) {
@@ -322,6 +339,10 @@ bool mlir::acc::isDeviceAccessibleValue(
   if (!defOp)
     return false;
 
+  if (mlir::isa<acc::AllocOp, acc::GetDevicePtrOp, acc::UseDeviceOp,
+                acc::DevicePtrOp>(defOp))
+    return true;
+
   // `acc.declare` with deviceptr marks data that is already associated with
   // the device.
   if (auto declareAttr =
@@ -365,6 +386,15 @@ bool mlir::acc::isInDeviceMemoryValue(
   mlir::Operation *defOp = val.getDefiningOp();
   if (!defOp)
     return false;
+
+  if (mlir::isa<acc::AllocOp, acc::GetDevicePtrOp, acc::UseDeviceOp>(defOp))
+    return true;
+
+  if (auto devPtr = mlir::dyn_cast<acc::DevicePtrOp>(defOp)) {
+    mlir::Value var = devPtr.getVar();
+    return !var || !isDeviceAccessibleValue(var, symbolTables) ||
+           isInDeviceMemoryValue(var, symbolTables);
+  }
 
   // `acc.declare` with deviceptr marks data whose storage is already in device
   // memory.

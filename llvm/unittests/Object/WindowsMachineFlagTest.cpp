@@ -19,6 +19,7 @@ TEST(WindowsMachineFlagTest, KnownMachineTypes) {
   EXPECT_EQ("arm64x", machineToStr(COFF::IMAGE_FILE_MACHINE_ARM64X));
   EXPECT_EQ("x64", machineToStr(COFF::IMAGE_FILE_MACHINE_AMD64));
   EXPECT_EQ("x86", machineToStr(COFF::IMAGE_FILE_MACHINE_I386));
+  EXPECT_EQ("mips", machineToStr(COFF::IMAGE_FILE_MACHINE_R4000));
 }
 
 TEST(WindowsMachineFlagTest, UnknownMachineTypes) {

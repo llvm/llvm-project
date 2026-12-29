@@ -10,9 +10,6 @@ add_subdirectory(Lowering)
 add_clang_library(CIRRegisterAllDialects
   RegisterAllDialects.cpp
 
-  DEPENDS
-  mlir-headers
-
   LINK_LIBS PUBLIC
   MLIRCIR
   CIROpenACCSupport

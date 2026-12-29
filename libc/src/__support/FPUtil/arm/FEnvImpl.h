@@ -140,12 +140,12 @@ LIBC_INLINE int raise_except(int excepts) {
   float large_value = FPBits<float>::max_normal().get_val();
   float small_value = FPBits<float>::min_normal().get_val();
   auto divfunc = [](float a, float b) {
-    __asm__ __volatile__("flds  s0, %0\n\t"
-                         "flds  s1, %1\n\t"
-                         "fdivs s0, s0, s1\n\t"
-                         : // No outputs
-                         : "m"(a), "m"(b)
-                         : "s0", "s1" /* s0 and s1 are clobbered */);
+    asm volatile("flds  s0, %0\n\t"
+                 "flds  s1, %1\n\t"
+                 "fdivs s0, s0, s1\n\t"
+                 : // No outputs
+                 : "m"(a), "m"(b)
+                 : "s0", "s1" /* s0 and s1 are clobbered */);
   };
 
   uint32_t to_raise = FEnv::exception_macro_to_status_bits(excepts);

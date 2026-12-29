@@ -531,134 +531,134 @@ define <vscale x 64 x i1> @reverse_nxv64i1(<vscale x 64 x i1> %a) {
 ; RV32-BITS-UNKNOWN:       # %bb.0:
 ; RV32-BITS-UNKNOWN-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
 ; RV32-BITS-UNKNOWN-NEXT:    vmv.v.i v8, 0
-; RV32-BITS-UNKNOWN-NEXT:    vmerge.vim v16, v8, 1, v0
+; RV32-BITS-UNKNOWN-NEXT:    vmerge.vim v8, v8, 1, v0
 ; RV32-BITS-UNKNOWN-NEXT:    vsetvli a0, zero, e16, m2, ta, ma
-; RV32-BITS-UNKNOWN-NEXT:    vid.v v8
+; RV32-BITS-UNKNOWN-NEXT:    vid.v v16
 ; RV32-BITS-UNKNOWN-NEXT:    csrr a0, vlenb
 ; RV32-BITS-UNKNOWN-NEXT:    addi a0, a0, -1
-; RV32-BITS-UNKNOWN-NEXT:    vrsub.vx v24, v8, a0
+; RV32-BITS-UNKNOWN-NEXT:    vrsub.vx v24, v16, a0
 ; RV32-BITS-UNKNOWN-NEXT:    vsetvli zero, zero, e8, m1, ta, ma
-; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v15, v16, v24
-; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v14, v17, v24
-; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v13, v18, v24
-; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v12, v19, v24
-; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v11, v20, v24
-; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v10, v21, v24
-; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v9, v22, v24
-; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v8, v23, v24
+; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v23, v8, v24
+; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v22, v9, v24
+; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v21, v10, v24
+; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v20, v11, v24
+; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v19, v12, v24
+; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v18, v13, v24
+; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v17, v14, v24
+; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v16, v15, v24
 ; RV32-BITS-UNKNOWN-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
-; RV32-BITS-UNKNOWN-NEXT:    vmsne.vi v0, v8, 0
+; RV32-BITS-UNKNOWN-NEXT:    vmsne.vi v0, v16, 0
 ; RV32-BITS-UNKNOWN-NEXT:    ret
 ;
 ; RV32-BITS-256-LABEL: reverse_nxv64i1:
 ; RV32-BITS-256:       # %bb.0:
 ; RV32-BITS-256-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
 ; RV32-BITS-256-NEXT:    vmv.v.i v8, 0
-; RV32-BITS-256-NEXT:    vmerge.vim v16, v8, 1, v0
+; RV32-BITS-256-NEXT:    vmerge.vim v8, v8, 1, v0
 ; RV32-BITS-256-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
-; RV32-BITS-256-NEXT:    vid.v v8
+; RV32-BITS-256-NEXT:    vid.v v16
 ; RV32-BITS-256-NEXT:    csrr a0, vlenb
 ; RV32-BITS-256-NEXT:    addi a0, a0, -1
-; RV32-BITS-256-NEXT:    vrsub.vx v24, v8, a0
-; RV32-BITS-256-NEXT:    vrgather.vv v15, v16, v24
-; RV32-BITS-256-NEXT:    vrgather.vv v14, v17, v24
-; RV32-BITS-256-NEXT:    vrgather.vv v13, v18, v24
-; RV32-BITS-256-NEXT:    vrgather.vv v12, v19, v24
-; RV32-BITS-256-NEXT:    vrgather.vv v11, v20, v24
-; RV32-BITS-256-NEXT:    vrgather.vv v10, v21, v24
-; RV32-BITS-256-NEXT:    vrgather.vv v9, v22, v24
-; RV32-BITS-256-NEXT:    vrgather.vv v8, v23, v24
+; RV32-BITS-256-NEXT:    vrsub.vx v24, v16, a0
+; RV32-BITS-256-NEXT:    vrgather.vv v23, v8, v24
+; RV32-BITS-256-NEXT:    vrgather.vv v22, v9, v24
+; RV32-BITS-256-NEXT:    vrgather.vv v21, v10, v24
+; RV32-BITS-256-NEXT:    vrgather.vv v20, v11, v24
+; RV32-BITS-256-NEXT:    vrgather.vv v19, v12, v24
+; RV32-BITS-256-NEXT:    vrgather.vv v18, v13, v24
+; RV32-BITS-256-NEXT:    vrgather.vv v17, v14, v24
+; RV32-BITS-256-NEXT:    vrgather.vv v16, v15, v24
 ; RV32-BITS-256-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
-; RV32-BITS-256-NEXT:    vmsne.vi v0, v8, 0
+; RV32-BITS-256-NEXT:    vmsne.vi v0, v16, 0
 ; RV32-BITS-256-NEXT:    ret
 ;
 ; RV32-BITS-512-LABEL: reverse_nxv64i1:
 ; RV32-BITS-512:       # %bb.0:
 ; RV32-BITS-512-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
 ; RV32-BITS-512-NEXT:    vmv.v.i v8, 0
-; RV32-BITS-512-NEXT:    vmerge.vim v16, v8, 1, v0
+; RV32-BITS-512-NEXT:    vmerge.vim v8, v8, 1, v0
 ; RV32-BITS-512-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
-; RV32-BITS-512-NEXT:    vid.v v8
+; RV32-BITS-512-NEXT:    vid.v v16
 ; RV32-BITS-512-NEXT:    csrr a0, vlenb
 ; RV32-BITS-512-NEXT:    addi a0, a0, -1
-; RV32-BITS-512-NEXT:    vrsub.vx v24, v8, a0
-; RV32-BITS-512-NEXT:    vrgather.vv v15, v16, v24
-; RV32-BITS-512-NEXT:    vrgather.vv v14, v17, v24
-; RV32-BITS-512-NEXT:    vrgather.vv v13, v18, v24
-; RV32-BITS-512-NEXT:    vrgather.vv v12, v19, v24
-; RV32-BITS-512-NEXT:    vrgather.vv v11, v20, v24
-; RV32-BITS-512-NEXT:    vrgather.vv v10, v21, v24
-; RV32-BITS-512-NEXT:    vrgather.vv v9, v22, v24
-; RV32-BITS-512-NEXT:    vrgather.vv v8, v23, v24
+; RV32-BITS-512-NEXT:    vrsub.vx v24, v16, a0
+; RV32-BITS-512-NEXT:    vrgather.vv v23, v8, v24
+; RV32-BITS-512-NEXT:    vrgather.vv v22, v9, v24
+; RV32-BITS-512-NEXT:    vrgather.vv v21, v10, v24
+; RV32-BITS-512-NEXT:    vrgather.vv v20, v11, v24
+; RV32-BITS-512-NEXT:    vrgather.vv v19, v12, v24
+; RV32-BITS-512-NEXT:    vrgather.vv v18, v13, v24
+; RV32-BITS-512-NEXT:    vrgather.vv v17, v14, v24
+; RV32-BITS-512-NEXT:    vrgather.vv v16, v15, v24
 ; RV32-BITS-512-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
-; RV32-BITS-512-NEXT:    vmsne.vi v0, v8, 0
+; RV32-BITS-512-NEXT:    vmsne.vi v0, v16, 0
 ; RV32-BITS-512-NEXT:    ret
 ;
 ; RV64-BITS-UNKNOWN-LABEL: reverse_nxv64i1:
 ; RV64-BITS-UNKNOWN:       # %bb.0:
 ; RV64-BITS-UNKNOWN-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
 ; RV64-BITS-UNKNOWN-NEXT:    vmv.v.i v8, 0
-; RV64-BITS-UNKNOWN-NEXT:    vmerge.vim v16, v8, 1, v0
+; RV64-BITS-UNKNOWN-NEXT:    vmerge.vim v8, v8, 1, v0
 ; RV64-BITS-UNKNOWN-NEXT:    vsetvli a0, zero, e16, m2, ta, ma
-; RV64-BITS-UNKNOWN-NEXT:    vid.v v8
+; RV64-BITS-UNKNOWN-NEXT:    vid.v v16
 ; RV64-BITS-UNKNOWN-NEXT:    csrr a0, vlenb
 ; RV64-BITS-UNKNOWN-NEXT:    addi a0, a0, -1
-; RV64-BITS-UNKNOWN-NEXT:    vrsub.vx v24, v8, a0
+; RV64-BITS-UNKNOWN-NEXT:    vrsub.vx v24, v16, a0
 ; RV64-BITS-UNKNOWN-NEXT:    vsetvli zero, zero, e8, m1, ta, ma
-; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v15, v16, v24
-; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v14, v17, v24
-; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v13, v18, v24
-; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v12, v19, v24
-; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v11, v20, v24
-; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v10, v21, v24
-; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v9, v22, v24
-; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v8, v23, v24
+; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v23, v8, v24
+; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v22, v9, v24
+; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v21, v10, v24
+; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v20, v11, v24
+; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v19, v12, v24
+; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v18, v13, v24
+; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v17, v14, v24
+; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v16, v15, v24
 ; RV64-BITS-UNKNOWN-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
-; RV64-BITS-UNKNOWN-NEXT:    vmsne.vi v0, v8, 0
+; RV64-BITS-UNKNOWN-NEXT:    vmsne.vi v0, v16, 0
 ; RV64-BITS-UNKNOWN-NEXT:    ret
 ;
 ; RV64-BITS-256-LABEL: reverse_nxv64i1:
 ; RV64-BITS-256:       # %bb.0:
 ; RV64-BITS-256-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
 ; RV64-BITS-256-NEXT:    vmv.v.i v8, 0
-; RV64-BITS-256-NEXT:    vmerge.vim v16, v8, 1, v0
+; RV64-BITS-256-NEXT:    vmerge.vim v8, v8, 1, v0
 ; RV64-BITS-256-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
-; RV64-BITS-256-NEXT:    vid.v v8
+; RV64-BITS-256-NEXT:    vid.v v16
 ; RV64-BITS-256-NEXT:    csrr a0, vlenb
 ; RV64-BITS-256-NEXT:    addi a0, a0, -1
-; RV64-BITS-256-NEXT:    vrsub.vx v24, v8, a0
-; RV64-BITS-256-NEXT:    vrgather.vv v15, v16, v24
-; RV64-BITS-256-NEXT:    vrgather.vv v14, v17, v24
-; RV64-BITS-256-NEXT:    vrgather.vv v13, v18, v24
-; RV64-BITS-256-NEXT:    vrgather.vv v12, v19, v24
-; RV64-BITS-256-NEXT:    vrgather.vv v11, v20, v24
-; RV64-BITS-256-NEXT:    vrgather.vv v10, v21, v24
-; RV64-BITS-256-NEXT:    vrgather.vv v9, v22, v24
-; RV64-BITS-256-NEXT:    vrgather.vv v8, v23, v24
+; RV64-BITS-256-NEXT:    vrsub.vx v24, v16, a0
+; RV64-BITS-256-NEXT:    vrgather.vv v23, v8, v24
+; RV64-BITS-256-NEXT:    vrgather.vv v22, v9, v24
+; RV64-BITS-256-NEXT:    vrgather.vv v21, v10, v24
+; RV64-BITS-256-NEXT:    vrgather.vv v20, v11, v24
+; RV64-BITS-256-NEXT:    vrgather.vv v19, v12, v24
+; RV64-BITS-256-NEXT:    vrgather.vv v18, v13, v24
+; RV64-BITS-256-NEXT:    vrgather.vv v17, v14, v24
+; RV64-BITS-256-NEXT:    vrgather.vv v16, v15, v24
 ; RV64-BITS-256-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
-; RV64-BITS-256-NEXT:    vmsne.vi v0, v8, 0
+; RV64-BITS-256-NEXT:    vmsne.vi v0, v16, 0
 ; RV64-BITS-256-NEXT:    ret
 ;
 ; RV64-BITS-512-LABEL: reverse_nxv64i1:
 ; RV64-BITS-512:       # %bb.0:
 ; RV64-BITS-512-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
 ; RV64-BITS-512-NEXT:    vmv.v.i v8, 0
-; RV64-BITS-512-NEXT:    vmerge.vim v16, v8, 1, v0
+; RV64-BITS-512-NEXT:    vmerge.vim v8, v8, 1, v0
 ; RV64-BITS-512-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
-; RV64-BITS-512-NEXT:    vid.v v8
+; RV64-BITS-512-NEXT:    vid.v v16
 ; RV64-BITS-512-NEXT:    csrr a0, vlenb
 ; RV64-BITS-512-NEXT:    addi a0, a0, -1
-; RV64-BITS-512-NEXT:    vrsub.vx v24, v8, a0
-; RV64-BITS-512-NEXT:    vrgather.vv v15, v16, v24
-; RV64-BITS-512-NEXT:    vrgather.vv v14, v17, v24
-; RV64-BITS-512-NEXT:    vrgather.vv v13, v18, v24
-; RV64-BITS-512-NEXT:    vrgather.vv v12, v19, v24
-; RV64-BITS-512-NEXT:    vrgather.vv v11, v20, v24
-; RV64-BITS-512-NEXT:    vrgather.vv v10, v21, v24
-; RV64-BITS-512-NEXT:    vrgather.vv v9, v22, v24
-; RV64-BITS-512-NEXT:    vrgather.vv v8, v23, v24
+; RV64-BITS-512-NEXT:    vrsub.vx v24, v16, a0
+; RV64-BITS-512-NEXT:    vrgather.vv v23, v8, v24
+; RV64-BITS-512-NEXT:    vrgather.vv v22, v9, v24
+; RV64-BITS-512-NEXT:    vrgather.vv v21, v10, v24
+; RV64-BITS-512-NEXT:    vrgather.vv v20, v11, v24
+; RV64-BITS-512-NEXT:    vrgather.vv v19, v12, v24
+; RV64-BITS-512-NEXT:    vrgather.vv v18, v13, v24
+; RV64-BITS-512-NEXT:    vrgather.vv v17, v14, v24
+; RV64-BITS-512-NEXT:    vrgather.vv v16, v15, v24
 ; RV64-BITS-512-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
-; RV64-BITS-512-NEXT:    vmsne.vi v0, v8, 0
+; RV64-BITS-512-NEXT:    vmsne.vi v0, v16, 0
 ; RV64-BITS-512-NEXT:    ret
   %res = call <vscale x 64 x i1> @llvm.vector.reverse.nxv64i1(<vscale x 64 x i1> %a)
   ret <vscale x 64 x i1> %res
@@ -1146,111 +1146,111 @@ define <vscale x 64 x i8> @reverse_nxv64i8(<vscale x 64 x i8> %a) {
 ; RV32-BITS-UNKNOWN-LABEL: reverse_nxv64i8:
 ; RV32-BITS-UNKNOWN:       # %bb.0:
 ; RV32-BITS-UNKNOWN-NEXT:    vsetvli a0, zero, e16, m2, ta, ma
-; RV32-BITS-UNKNOWN-NEXT:    vmv8r.v v16, v8
-; RV32-BITS-UNKNOWN-NEXT:    vid.v v8
+; RV32-BITS-UNKNOWN-NEXT:    vid.v v16
 ; RV32-BITS-UNKNOWN-NEXT:    csrr a0, vlenb
 ; RV32-BITS-UNKNOWN-NEXT:    addi a0, a0, -1
-; RV32-BITS-UNKNOWN-NEXT:    vrsub.vx v24, v8, a0
+; RV32-BITS-UNKNOWN-NEXT:    vrsub.vx v24, v16, a0
 ; RV32-BITS-UNKNOWN-NEXT:    vsetvli zero, zero, e8, m1, ta, ma
-; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v15, v16, v24
-; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v14, v17, v24
-; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v13, v18, v24
-; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v12, v19, v24
-; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v11, v20, v24
-; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v10, v21, v24
-; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v9, v22, v24
-; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v8, v23, v24
+; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v23, v8, v24
+; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v22, v9, v24
+; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v21, v10, v24
+; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v20, v11, v24
+; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v19, v12, v24
+; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v18, v13, v24
+; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v17, v14, v24
+; RV32-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v16, v15, v24
+; RV32-BITS-UNKNOWN-NEXT:    vmv8r.v v8, v16
 ; RV32-BITS-UNKNOWN-NEXT:    ret
 ;
 ; RV32-BITS-256-LABEL: reverse_nxv64i8:
 ; RV32-BITS-256:       # %bb.0:
 ; RV32-BITS-256-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
-; RV32-BITS-256-NEXT:    vmv8r.v v16, v8
-; RV32-BITS-256-NEXT:    vid.v v8
+; RV32-BITS-256-NEXT:    vid.v v16
 ; RV32-BITS-256-NEXT:    csrr a0, vlenb
 ; RV32-BITS-256-NEXT:    addi a0, a0, -1
-; RV32-BITS-256-NEXT:    vrsub.vx v24, v8, a0
-; RV32-BITS-256-NEXT:    vrgather.vv v15, v16, v24
-; RV32-BITS-256-NEXT:    vrgather.vv v14, v17, v24
-; RV32-BITS-256-NEXT:    vrgather.vv v13, v18, v24
-; RV32-BITS-256-NEXT:    vrgather.vv v12, v19, v24
-; RV32-BITS-256-NEXT:    vrgather.vv v11, v20, v24
-; RV32-BITS-256-NEXT:    vrgather.vv v10, v21, v24
-; RV32-BITS-256-NEXT:    vrgather.vv v9, v22, v24
-; RV32-BITS-256-NEXT:    vrgather.vv v8, v23, v24
+; RV32-BITS-256-NEXT:    vrsub.vx v24, v16, a0
+; RV32-BITS-256-NEXT:    vrgather.vv v23, v8, v24
+; RV32-BITS-256-NEXT:    vrgather.vv v22, v9, v24
+; RV32-BITS-256-NEXT:    vrgather.vv v21, v10, v24
+; RV32-BITS-256-NEXT:    vrgather.vv v20, v11, v24
+; RV32-BITS-256-NEXT:    vrgather.vv v19, v12, v24
+; RV32-BITS-256-NEXT:    vrgather.vv v18, v13, v24
+; RV32-BITS-256-NEXT:    vrgather.vv v17, v14, v24
+; RV32-BITS-256-NEXT:    vrgather.vv v16, v15, v24
+; RV32-BITS-256-NEXT:    vmv8r.v v8, v16
 ; RV32-BITS-256-NEXT:    ret
 ;
 ; RV32-BITS-512-LABEL: reverse_nxv64i8:
 ; RV32-BITS-512:       # %bb.0:
 ; RV32-BITS-512-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
-; RV32-BITS-512-NEXT:    vmv8r.v v16, v8
-; RV32-BITS-512-NEXT:    vid.v v8
+; RV32-BITS-512-NEXT:    vid.v v16
 ; RV32-BITS-512-NEXT:    csrr a0, vlenb
 ; RV32-BITS-512-NEXT:    addi a0, a0, -1
-; RV32-BITS-512-NEXT:    vrsub.vx v24, v8, a0
-; RV32-BITS-512-NEXT:    vrgather.vv v15, v16, v24
-; RV32-BITS-512-NEXT:    vrgather.vv v14, v17, v24
-; RV32-BITS-512-NEXT:    vrgather.vv v13, v18, v24
-; RV32-BITS-512-NEXT:    vrgather.vv v12, v19, v24
-; RV32-BITS-512-NEXT:    vrgather.vv v11, v20, v24
-; RV32-BITS-512-NEXT:    vrgather.vv v10, v21, v24
-; RV32-BITS-512-NEXT:    vrgather.vv v9, v22, v24
-; RV32-BITS-512-NEXT:    vrgather.vv v8, v23, v24
+; RV32-BITS-512-NEXT:    vrsub.vx v24, v16, a0
+; RV32-BITS-512-NEXT:    vrgather.vv v23, v8, v24
+; RV32-BITS-512-NEXT:    vrgather.vv v22, v9, v24
+; RV32-BITS-512-NEXT:    vrgather.vv v21, v10, v24
+; RV32-BITS-512-NEXT:    vrgather.vv v20, v11, v24
+; RV32-BITS-512-NEXT:    vrgather.vv v19, v12, v24
+; RV32-BITS-512-NEXT:    vrgather.vv v18, v13, v24
+; RV32-BITS-512-NEXT:    vrgather.vv v17, v14, v24
+; RV32-BITS-512-NEXT:    vrgather.vv v16, v15, v24
+; RV32-BITS-512-NEXT:    vmv8r.v v8, v16
 ; RV32-BITS-512-NEXT:    ret
 ;
 ; RV64-BITS-UNKNOWN-LABEL: reverse_nxv64i8:
 ; RV64-BITS-UNKNOWN:       # %bb.0:
 ; RV64-BITS-UNKNOWN-NEXT:    vsetvli a0, zero, e16, m2, ta, ma
-; RV64-BITS-UNKNOWN-NEXT:    vmv8r.v v16, v8
-; RV64-BITS-UNKNOWN-NEXT:    vid.v v8
+; RV64-BITS-UNKNOWN-NEXT:    vid.v v16
 ; RV64-BITS-UNKNOWN-NEXT:    csrr a0, vlenb
 ; RV64-BITS-UNKNOWN-NEXT:    addi a0, a0, -1
-; RV64-BITS-UNKNOWN-NEXT:    vrsub.vx v24, v8, a0
+; RV64-BITS-UNKNOWN-NEXT:    vrsub.vx v24, v16, a0
 ; RV64-BITS-UNKNOWN-NEXT:    vsetvli zero, zero, e8, m1, ta, ma
-; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v15, v16, v24
-; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v14, v17, v24
-; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v13, v18, v24
-; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v12, v19, v24
-; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v11, v20, v24
-; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v10, v21, v24
-; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v9, v22, v24
-; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v8, v23, v24
+; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v23, v8, v24
+; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v22, v9, v24
+; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v21, v10, v24
+; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v20, v11, v24
+; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v19, v12, v24
+; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v18, v13, v24
+; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v17, v14, v24
+; RV64-BITS-UNKNOWN-NEXT:    vrgatherei16.vv v16, v15, v24
+; RV64-BITS-UNKNOWN-NEXT:    vmv8r.v v8, v16
 ; RV64-BITS-UNKNOWN-NEXT:    ret
 ;
 ; RV64-BITS-256-LABEL: reverse_nxv64i8:
 ; RV64-BITS-256:       # %bb.0:
 ; RV64-BITS-256-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
-; RV64-BITS-256-NEXT:    vmv8r.v v16, v8
-; RV64-BITS-256-NEXT:    vid.v v8
+; RV64-BITS-256-NEXT:    vid.v v16
 ; RV64-BITS-256-NEXT:    csrr a0, vlenb
 ; RV64-BITS-256-NEXT:    addi a0, a0, -1
-; RV64-BITS-256-NEXT:    vrsub.vx v24, v8, a0
-; RV64-BITS-256-NEXT:    vrgather.vv v15, v16, v24
-; RV64-BITS-256-NEXT:    vrgather.vv v14, v17, v24
-; RV64-BITS-256-NEXT:    vrgather.vv v13, v18, v24
-; RV64-BITS-256-NEXT:    vrgather.vv v12, v19, v24
-; RV64-BITS-256-NEXT:    vrgather.vv v11, v20, v24
-; RV64-BITS-256-NEXT:    vrgather.vv v10, v21, v24
-; RV64-BITS-256-NEXT:    vrgather.vv v9, v22, v24
-; RV64-BITS-256-NEXT:    vrgather.vv v8, v23, v24
+; RV64-BITS-256-NEXT:    vrsub.vx v24, v16, a0
+; RV64-BITS-256-NEXT:    vrgather.vv v23, v8, v24
+; RV64-BITS-256-NEXT:    vrgather.vv v22, v9, v24
+; RV64-BITS-256-NEXT:    vrgather.vv v21, v10, v24
+; RV64-BITS-256-NEXT:    vrgather.vv v20, v11, v24
+; RV64-BITS-256-NEXT:    vrgather.vv v19, v12, v24
+; RV64-BITS-256-NEXT:    vrgather.vv v18, v13, v24
+; RV64-BITS-256-NEXT:    vrgather.vv v17, v14, v24
+; RV64-BITS-256-NEXT:    vrgather.vv v16, v15, v24
+; RV64-BITS-256-NEXT:    vmv8r.v v8, v16
 ; RV64-BITS-256-NEXT:    ret
 ;
 ; RV64-BITS-512-LABEL: reverse_nxv64i8:
 ; RV64-BITS-512:       # %bb.0:
 ; RV64-BITS-512-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
-; RV64-BITS-512-NEXT:    vmv8r.v v16, v8
-; RV64-BITS-512-NEXT:    vid.v v8
+; RV64-BITS-512-NEXT:    vid.v v16
 ; RV64-BITS-512-NEXT:    csrr a0, vlenb
 ; RV64-BITS-512-NEXT:    addi a0, a0, -1
-; RV64-BITS-512-NEXT:    vrsub.vx v24, v8, a0
-; RV64-BITS-512-NEXT:    vrgather.vv v15, v16, v24
-; RV64-BITS-512-NEXT:    vrgather.vv v14, v17, v24
-; RV64-BITS-512-NEXT:    vrgather.vv v13, v18, v24
-; RV64-BITS-512-NEXT:    vrgather.vv v12, v19, v24
-; RV64-BITS-512-NEXT:    vrgather.vv v11, v20, v24
-; RV64-BITS-512-NEXT:    vrgather.vv v10, v21, v24
-; RV64-BITS-512-NEXT:    vrgather.vv v9, v22, v24
-; RV64-BITS-512-NEXT:    vrgather.vv v8, v23, v24
+; RV64-BITS-512-NEXT:    vrsub.vx v24, v16, a0
+; RV64-BITS-512-NEXT:    vrgather.vv v23, v8, v24
+; RV64-BITS-512-NEXT:    vrgather.vv v22, v9, v24
+; RV64-BITS-512-NEXT:    vrgather.vv v21, v10, v24
+; RV64-BITS-512-NEXT:    vrgather.vv v20, v11, v24
+; RV64-BITS-512-NEXT:    vrgather.vv v19, v12, v24
+; RV64-BITS-512-NEXT:    vrgather.vv v18, v13, v24
+; RV64-BITS-512-NEXT:    vrgather.vv v17, v14, v24
+; RV64-BITS-512-NEXT:    vrgather.vv v16, v15, v24
+; RV64-BITS-512-NEXT:    vmv8r.v v8, v16
 ; RV64-BITS-512-NEXT:    ret
   %res = call <vscale x 64 x i8> @llvm.vector.reverse.nxv64i8(<vscale x 64 x i8> %a)
   ret <vscale x 64 x i8> %res
@@ -1344,20 +1344,20 @@ define <vscale x 32 x i16> @reverse_nxv32i16(<vscale x 32 x i16> %a) {
 ; CHECK-LABEL: reverse_nxv32i16:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
-; CHECK-NEXT:    vmv8r.v v16, v8
-; CHECK-NEXT:    vid.v v8
+; CHECK-NEXT:    vid.v v16
 ; CHECK-NEXT:    csrr a0, vlenb
 ; CHECK-NEXT:    srli a0, a0, 1
 ; CHECK-NEXT:    addi a0, a0, -1
-; CHECK-NEXT:    vrsub.vx v24, v8, a0
-; CHECK-NEXT:    vrgather.vv v15, v16, v24
-; CHECK-NEXT:    vrgather.vv v14, v17, v24
-; CHECK-NEXT:    vrgather.vv v13, v18, v24
-; CHECK-NEXT:    vrgather.vv v12, v19, v24
-; CHECK-NEXT:    vrgather.vv v11, v20, v24
-; CHECK-NEXT:    vrgather.vv v10, v21, v24
-; CHECK-NEXT:    vrgather.vv v9, v22, v24
-; CHECK-NEXT:    vrgather.vv v8, v23, v24
+; CHECK-NEXT:    vrsub.vx v24, v16, a0
+; CHECK-NEXT:    vrgather.vv v23, v8, v24
+; CHECK-NEXT:    vrgather.vv v22, v9, v24
+; CHECK-NEXT:    vrgather.vv v21, v10, v24
+; CHECK-NEXT:    vrgather.vv v20, v11, v24
+; CHECK-NEXT:    vrgather.vv v19, v12, v24
+; CHECK-NEXT:    vrgather.vv v18, v13, v24
+; CHECK-NEXT:    vrgather.vv v17, v14, v24
+; CHECK-NEXT:    vrgather.vv v16, v15, v24
+; CHECK-NEXT:    vmv8r.v v8, v16
 ; CHECK-NEXT:    ret
   %res = call <vscale x 32 x i16> @llvm.vector.reverse.nxv32i16(<vscale x 32 x i16> %a)
   ret <vscale x 32 x i16> %res
@@ -1435,20 +1435,20 @@ define <vscale x 16 x i32> @reverse_nxv16i32(<vscale x 16 x i32> %a) {
 ; CHECK-LABEL: reverse_nxv16i32:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vmv8r.v v16, v8
-; CHECK-NEXT:    vid.v v8
+; CHECK-NEXT:    vid.v v16
 ; CHECK-NEXT:    csrr a0, vlenb
 ; CHECK-NEXT:    srli a0, a0, 2
 ; CHECK-NEXT:    addi a0, a0, -1
-; CHECK-NEXT:    vrsub.vx v24, v8, a0
-; CHECK-NEXT:    vrgather.vv v15, v16, v24
-; CHECK-NEXT:    vrgather.vv v14, v17, v24
-; CHECK-NEXT:    vrgather.vv v13, v18, v24
-; CHECK-NEXT:    vrgather.vv v12, v19, v24
-; CHECK-NEXT:    vrgather.vv v11, v20, v24
-; CHECK-NEXT:    vrgather.vv v10, v21, v24
-; CHECK-NEXT:    vrgather.vv v9, v22, v24
-; CHECK-NEXT:    vrgather.vv v8, v23, v24
+; CHECK-NEXT:    vrsub.vx v24, v16, a0
+; CHECK-NEXT:    vrgather.vv v23, v8, v24
+; CHECK-NEXT:    vrgather.vv v22, v9, v24
+; CHECK-NEXT:    vrgather.vv v21, v10, v24
+; CHECK-NEXT:    vrgather.vv v20, v11, v24
+; CHECK-NEXT:    vrgather.vv v19, v12, v24
+; CHECK-NEXT:    vrgather.vv v18, v13, v24
+; CHECK-NEXT:    vrgather.vv v17, v14, v24
+; CHECK-NEXT:    vrgather.vv v16, v15, v24
+; CHECK-NEXT:    vmv8r.v v8, v16
 ; CHECK-NEXT:    ret
   %res = call <vscale x 16 x i32> @llvm.vector.reverse.nxv16i32(<vscale x 16 x i32> %a)
   ret <vscale x 16 x i32> %res
@@ -1510,20 +1510,20 @@ define <vscale x 8 x i64> @reverse_nxv8i64(<vscale x 8 x i64> %a) {
 ; CHECK-LABEL: reverse_nxv8i64:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e64, m1, ta, ma
-; CHECK-NEXT:    vmv8r.v v16, v8
-; CHECK-NEXT:    vid.v v8
+; CHECK-NEXT:    vid.v v16
 ; CHECK-NEXT:    csrr a0, vlenb
 ; CHECK-NEXT:    srli a0, a0, 3
 ; CHECK-NEXT:    addi a0, a0, -1
-; CHECK-NEXT:    vrsub.vx v24, v8, a0
-; CHECK-NEXT:    vrgather.vv v15, v16, v24
-; CHECK-NEXT:    vrgather.vv v14, v17, v24
-; CHECK-NEXT:    vrgather.vv v13, v18, v24
-; CHECK-NEXT:    vrgather.vv v12, v19, v24
-; CHECK-NEXT:    vrgather.vv v11, v20, v24
-; CHECK-NEXT:    vrgather.vv v10, v21, v24
-; CHECK-NEXT:    vrgather.vv v9, v22, v24
-; CHECK-NEXT:    vrgather.vv v8, v23, v24
+; CHECK-NEXT:    vrsub.vx v24, v16, a0
+; CHECK-NEXT:    vrgather.vv v23, v8, v24
+; CHECK-NEXT:    vrgather.vv v22, v9, v24
+; CHECK-NEXT:    vrgather.vv v21, v10, v24
+; CHECK-NEXT:    vrgather.vv v20, v11, v24
+; CHECK-NEXT:    vrgather.vv v19, v12, v24
+; CHECK-NEXT:    vrgather.vv v18, v13, v24
+; CHECK-NEXT:    vrgather.vv v17, v14, v24
+; CHECK-NEXT:    vrgather.vv v16, v15, v24
+; CHECK-NEXT:    vmv8r.v v8, v16
 ; CHECK-NEXT:    ret
   %res = call <vscale x 8 x i64> @llvm.vector.reverse.nxv8i64(<vscale x 8 x i64> %a)
   ret <vscale x 8 x i64> %res
@@ -1621,20 +1621,20 @@ define <vscale x 32 x bfloat> @reverse_nxv32bf16(<vscale x 32 x bfloat> %a) {
 ; CHECK-LABEL: reverse_nxv32bf16:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
-; CHECK-NEXT:    vmv8r.v v16, v8
-; CHECK-NEXT:    vid.v v8
+; CHECK-NEXT:    vid.v v16
 ; CHECK-NEXT:    csrr a0, vlenb
 ; CHECK-NEXT:    srli a0, a0, 1
 ; CHECK-NEXT:    addi a0, a0, -1
-; CHECK-NEXT:    vrsub.vx v24, v8, a0
-; CHECK-NEXT:    vrgather.vv v15, v16, v24
-; CHECK-NEXT:    vrgather.vv v14, v17, v24
-; CHECK-NEXT:    vrgather.vv v13, v18, v24
-; CHECK-NEXT:    vrgather.vv v12, v19, v24
-; CHECK-NEXT:    vrgather.vv v11, v20, v24
-; CHECK-NEXT:    vrgather.vv v10, v21, v24
-; CHECK-NEXT:    vrgather.vv v9, v22, v24
-; CHECK-NEXT:    vrgather.vv v8, v23, v24
+; CHECK-NEXT:    vrsub.vx v24, v16, a0
+; CHECK-NEXT:    vrgather.vv v23, v8, v24
+; CHECK-NEXT:    vrgather.vv v22, v9, v24
+; CHECK-NEXT:    vrgather.vv v21, v10, v24
+; CHECK-NEXT:    vrgather.vv v20, v11, v24
+; CHECK-NEXT:    vrgather.vv v19, v12, v24
+; CHECK-NEXT:    vrgather.vv v18, v13, v24
+; CHECK-NEXT:    vrgather.vv v17, v14, v24
+; CHECK-NEXT:    vrgather.vv v16, v15, v24
+; CHECK-NEXT:    vmv8r.v v8, v16
 ; CHECK-NEXT:    ret
   %res = call <vscale x 32 x bfloat> @llvm.vector.reverse.nxv32bf16(<vscale x 32 x bfloat> %a)
   ret <vscale x 32 x bfloat> %res
@@ -1728,20 +1728,20 @@ define <vscale x 32 x half> @reverse_nxv32f16(<vscale x 32 x half> %a) {
 ; CHECK-LABEL: reverse_nxv32f16:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
-; CHECK-NEXT:    vmv8r.v v16, v8
-; CHECK-NEXT:    vid.v v8
+; CHECK-NEXT:    vid.v v16
 ; CHECK-NEXT:    csrr a0, vlenb
 ; CHECK-NEXT:    srli a0, a0, 1
 ; CHECK-NEXT:    addi a0, a0, -1
-; CHECK-NEXT:    vrsub.vx v24, v8, a0
-; CHECK-NEXT:    vrgather.vv v15, v16, v24
-; CHECK-NEXT:    vrgather.vv v14, v17, v24
-; CHECK-NEXT:    vrgather.vv v13, v18, v24
-; CHECK-NEXT:    vrgather.vv v12, v19, v24
-; CHECK-NEXT:    vrgather.vv v11, v20, v24
-; CHECK-NEXT:    vrgather.vv v10, v21, v24
-; CHECK-NEXT:    vrgather.vv v9, v22, v24
-; CHECK-NEXT:    vrgather.vv v8, v23, v24
+; CHECK-NEXT:    vrsub.vx v24, v16, a0
+; CHECK-NEXT:    vrgather.vv v23, v8, v24
+; CHECK-NEXT:    vrgather.vv v22, v9, v24
+; CHECK-NEXT:    vrgather.vv v21, v10, v24
+; CHECK-NEXT:    vrgather.vv v20, v11, v24
+; CHECK-NEXT:    vrgather.vv v19, v12, v24
+; CHECK-NEXT:    vrgather.vv v18, v13, v24
+; CHECK-NEXT:    vrgather.vv v17, v14, v24
+; CHECK-NEXT:    vrgather.vv v16, v15, v24
+; CHECK-NEXT:    vmv8r.v v8, v16
 ; CHECK-NEXT:    ret
   %res = call <vscale x 32 x half> @llvm.vector.reverse.nxv32f16(<vscale x 32 x half> %a)
   ret <vscale x 32 x half> %res
@@ -1819,20 +1819,20 @@ define <vscale x 16 x float> @reverse_nxv16f32(<vscale x 16 x float> %a) {
 ; CHECK-LABEL: reverse_nxv16f32:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vmv8r.v v16, v8
-; CHECK-NEXT:    vid.v v8
+; CHECK-NEXT:    vid.v v16
 ; CHECK-NEXT:    csrr a0, vlenb
 ; CHECK-NEXT:    srli a0, a0, 2
 ; CHECK-NEXT:    addi a0, a0, -1
-; CHECK-NEXT:    vrsub.vx v24, v8, a0
-; CHECK-NEXT:    vrgather.vv v15, v16, v24
-; CHECK-NEXT:    vrgather.vv v14, v17, v24
-; CHECK-NEXT:    vrgather.vv v13, v18, v24
-; CHECK-NEXT:    vrgather.vv v12, v19, v24
-; CHECK-NEXT:    vrgather.vv v11, v20, v24
-; CHECK-NEXT:    vrgather.vv v10, v21, v24
-; CHECK-NEXT:    vrgather.vv v9, v22, v24
-; CHECK-NEXT:    vrgather.vv v8, v23, v24
+; CHECK-NEXT:    vrsub.vx v24, v16, a0
+; CHECK-NEXT:    vrgather.vv v23, v8, v24
+; CHECK-NEXT:    vrgather.vv v22, v9, v24
+; CHECK-NEXT:    vrgather.vv v21, v10, v24
+; CHECK-NEXT:    vrgather.vv v20, v11, v24
+; CHECK-NEXT:    vrgather.vv v19, v12, v24
+; CHECK-NEXT:    vrgather.vv v18, v13, v24
+; CHECK-NEXT:    vrgather.vv v17, v14, v24
+; CHECK-NEXT:    vrgather.vv v16, v15, v24
+; CHECK-NEXT:    vmv8r.v v8, v16
 ; CHECK-NEXT:    ret
   %res = call <vscale x 16 x float> @llvm.vector.reverse.nxv16f32(<vscale x 16 x float> %a)
   ret <vscale x 16 x float> %res
@@ -1894,20 +1894,20 @@ define <vscale x 8 x double> @reverse_nxv8f64(<vscale x 8 x double> %a) {
 ; CHECK-LABEL: reverse_nxv8f64:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e64, m1, ta, ma
-; CHECK-NEXT:    vmv8r.v v16, v8
-; CHECK-NEXT:    vid.v v8
+; CHECK-NEXT:    vid.v v16
 ; CHECK-NEXT:    csrr a0, vlenb
 ; CHECK-NEXT:    srli a0, a0, 3
 ; CHECK-NEXT:    addi a0, a0, -1
-; CHECK-NEXT:    vrsub.vx v24, v8, a0
-; CHECK-NEXT:    vrgather.vv v15, v16, v24
-; CHECK-NEXT:    vrgather.vv v14, v17, v24
-; CHECK-NEXT:    vrgather.vv v13, v18, v24
-; CHECK-NEXT:    vrgather.vv v12, v19, v24
-; CHECK-NEXT:    vrgather.vv v11, v20, v24
-; CHECK-NEXT:    vrgather.vv v10, v21, v24
-; CHECK-NEXT:    vrgather.vv v9, v22, v24
-; CHECK-NEXT:    vrgather.vv v8, v23, v24
+; CHECK-NEXT:    vrsub.vx v24, v16, a0
+; CHECK-NEXT:    vrgather.vv v23, v8, v24
+; CHECK-NEXT:    vrgather.vv v22, v9, v24
+; CHECK-NEXT:    vrgather.vv v21, v10, v24
+; CHECK-NEXT:    vrgather.vv v20, v11, v24
+; CHECK-NEXT:    vrgather.vv v19, v12, v24
+; CHECK-NEXT:    vrgather.vv v18, v13, v24
+; CHECK-NEXT:    vrgather.vv v17, v14, v24
+; CHECK-NEXT:    vrgather.vv v16, v15, v24
+; CHECK-NEXT:    vmv8r.v v8, v16
 ; CHECK-NEXT:    ret
   %res = call <vscale x 8 x double> @llvm.vector.reverse.nxv8f64(<vscale x 8 x double> %a)
   ret <vscale x 8 x double> %res

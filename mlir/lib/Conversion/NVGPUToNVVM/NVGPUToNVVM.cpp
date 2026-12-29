@@ -22,7 +22,17 @@
 #include "mlir/Dialect/LLVMIR/LLVMMemoryOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMTypes.h"
 #include "mlir/Dialect/LLVMIR/LLVMVectorOps.h"
-#include "mlir/Dialect/LLVMIR/NVVMDialect.h"
+#include "mlir/Dialect/LLVMIR/NVVMArithOps.h"
+#include "mlir/Dialect/LLVMIR/NVVMAsyncCopyOps.h"
+#include "mlir/Dialect/LLVMIR/NVVMAttributes.h"
+#include "mlir/Dialect/LLVMIR/NVVMConvertOps.h"
+#include "mlir/Dialect/LLVMIR/NVVMDataMovementOps.h"
+#include "mlir/Dialect/LLVMIR/NVVMDialectDecl.h"
+#include "mlir/Dialect/LLVMIR/NVVMIndexSRegOps.h"
+#include "mlir/Dialect/LLVMIR/NVVMMBarrierOps.h"
+#include "mlir/Dialect/LLVMIR/NVVMMmaOps.h"
+#include "mlir/Dialect/LLVMIR/NVVMSyncOps.h"
+#include "mlir/Dialect/LLVMIR/NVVMWgmmaOps.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/NVGPU/IR/NVGPUDialect.h"
 #include "mlir/Dialect/SCF/Transforms/Patterns.h"
@@ -40,10 +50,8 @@
 
 #define DEBUG_TYPE "nvgpu-to-nvvm"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTNVGPUTONVVMPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 
@@ -255,6 +263,91 @@ MemRefType nvgpu::getMBarrierMemrefType(MLIRContext *context,
                          IntegerType::get(context, 64), layout, memorySpace);
 }
 
+static int64_t getNumElementsOrOne(Type type) {
+  auto vecType = dyn_cast<VectorType>(type);
+  return vecType ? vecType.getNumElements() : 1;
+}
+
+/// Converts a scalar or n-D vector to a 1-D vector zero-padded to `numElems`.
+static Value flattenTo1DVector(ImplicitLocOpBuilder &b, Value value,
+                               int64_t numElems) {
+  Type type = value.getType();
+  Type elemType = getElementTypeOrSelf(type);
+  auto flatType = VectorType::get({getNumElementsOrOne(type)}, elemType);
+  if (!isa<VectorType>(type))
+    value = vector::BroadcastOp::create(b, flatType, value);
+  else if (cast<VectorType>(type).getRank() > 1)
+    value = vector::ShapeCastOp::create(b, flatType, value);
+
+  if (numElems == flatType.getNumElements())
+    return value;
+  auto paddedType = VectorType::get({numElems}, elemType);
+  Value zero = arith::ConstantOp::create(
+      b, DenseElementsAttr::get(paddedType, b.getZeroAttr(elemType)));
+  return vector::InsertStridedSliceOp::create(
+      b, value, zero, SmallVector<int64_t>{0}, SmallVector<int64_t>{1});
+}
+
+/// Inverse of `flattenTo1DVector`: drops the padding and reshapes to `type`.
+static Value restoreFrom1DVector(ImplicitLocOpBuilder &b, Value value,
+                                 Type type) {
+  int64_t numElems = getNumElementsOrOne(type);
+
+  // Remove padding
+  if (cast<VectorType>(value.getType()).getNumElements() != numElems)
+    value = vector::ExtractStridedSliceOp::create(
+        b, value, SmallVector<int64_t>{0}, SmallVector<int64_t>{numElems},
+        SmallVector<int64_t>{1});
+
+  auto vecType = dyn_cast<VectorType>(type);
+  if (!vecType)
+    return vector::ExtractOp::create(b, value, SmallVector<int64_t>{0});
+  if (vecType.getRank() > 1)
+    return vector::ShapeCastOp::create(b, vecType, value);
+  return value;
+}
+
+/// Applies `chunkOperation` to `chunkSize`-element slices of the 1-D vectors
+/// `operands` and concatenates the results. 1-element slices are scalars.
+static Value splitAndApply(ImplicitLocOpBuilder &b, ValueRange operands,
+                           Type resultElemType, int64_t chunkSize,
+                           function_ref<Value(ValueRange)> chunkOperation) {
+  int64_t numElems = cast<VectorType>(operands[0].getType()).getNumElements();
+  if (numElems > 1 && numElems <= chunkSize)
+    return chunkOperation(operands);
+
+  auto extractChunk = [&](Value vec, int64_t offset, int64_t size) -> Value {
+    if (size == 1)
+      return vector::ExtractOp::create(b, vec, offset);
+    return vector::ExtractStridedSliceOp::create(
+        b, vec, SmallVector<int64_t>{offset}, SmallVector<int64_t>{size},
+        SmallVector<int64_t>{1});
+  };
+  auto insertChunk = [&](Value chunk, Value vec, int64_t offset) -> Value {
+    if (!isa<VectorType>(chunk.getType()))
+      return vector::InsertOp::create(b, chunk, vec, offset);
+    return vector::InsertStridedSliceOp::create(
+        b, chunk, vec, SmallVector<int64_t>{offset}, SmallVector<int64_t>{1});
+  };
+
+  auto resultType = VectorType::get({numElems}, resultElemType);
+  Value result = arith::ConstantOp::create(
+      b, DenseElementsAttr::get(resultType, b.getZeroAttr(resultElemType)));
+  for (int64_t offset = 0; offset < numElems; offset += chunkSize) {
+    int64_t size = std::min(chunkSize, numElems - offset);
+
+    // Extract the chunks from the input operands into a small vector (one
+    // value in the SmallVector for each operand chunk)
+    SmallVector<Value> chunks = llvm::map_to_vector(
+        operands, [&](Value v) { return extractChunk(v, offset, size); });
+
+    // Apply the chunk operation to the chunks and insert the result back into
+    // the result vector.
+    result = insertChunk(chunkOperation(chunks), result, offset);
+  }
+  return result;
+}
+
 namespace {
 
 struct MmaLdMatrixOpToNVVM : public ConvertOpToLLVMPattern<nvgpu::LdMatrixOp> {
@@ -340,6 +433,12 @@ static FailureOr<NVVM::MMATypes> getNvvmMmaType(Type t) {
     return NVVM::MMATypes::e4m3;
   if (elType.isF8E5M2())
     return NVVM::MMATypes::e5m2;
+  if (isa<Float6E3M2FNType>(elType))
+    return NVVM::MMATypes::e3m2;
+  if (isa<Float6E2M3FNType>(elType))
+    return NVVM::MMATypes::e2m3;
+  if (isa<Float4E2M1FNType>(elType))
+    return NVVM::MMATypes::e2m1;
   return failure();
 }
 
@@ -401,6 +500,82 @@ struct MmaSyncOptoNVVM : public ConvertOpToLLVMPattern<nvgpu::MmaSyncOp> {
                             /*multiplicandLayouts=*/
                             std::array<NVVM::MMALayout, 2>{
                                 NVVM::MMALayout::row, NVVM::MMALayout::col});
+    rewriter.replaceOp(op, convertIntrinsicResult(op.getLoc(), intrinsicResTy,
+                                                  desiredRetTy, intrinsicResult,
+                                                  rewriter));
+    return success();
+  }
+};
+
+/// Packs the A or B fragment of `nvgpu.mma.block_scale` into the 32-bit
+/// registers expected by `nvvm.mma.block_scale`. With kind mxf8f6f4, every
+/// element takes a byte: f6 values sit in the lower 6 bits and f4E2M1FN values
+/// in the middle 4 bits (bits 2 to 5). With mxf4 and mxf4nvf4, eight
+/// f4E2M1FN values are packed into each register.
+static SmallVector<Value> packBlockScaleOperand(ImplicitLocOpBuilder &b,
+                                                Value operand, Type elementType,
+                                                bool isMxf8f6f4) {
+  SmallVector<Value> result;
+  auto arrayTy = cast<LLVM::LLVMArrayType>(operand.getType());
+  auto i8x4Ty = VectorType::get(4, b.getI8Type());
+  for (unsigned i = 0, e = arrayTy.getNumElements(); i < e; ++i) {
+    Value reg = LLVM::ExtractValueOp::create(b, operand, i);
+    if (isMxf8f6f4 && elementType.getIntOrFloatBitWidth() < 8)
+      reg = LLVM::ZExtOp::create(b, i8x4Ty, reg);
+    if (isMxf8f6f4 && isa<Float4E2M1FNType>(elementType)) {
+      Value two = LLVM::ConstantOp::create(
+          b, i8x4Ty, DenseElementsAttr::get(i8x4Ty, b.getI8IntegerAttr(2)));
+      reg = LLVM::ShlOp::create(b, reg, two);
+    }
+    result.push_back(LLVM::BitcastOp::create(b, b.getI32Type(), reg));
+  }
+  return result;
+}
+
+struct MmaBlockScaleOpToNVVM
+    : public ConvertOpToLLVMPattern<nvgpu::MmaBlockScaleOp> {
+  using ConvertOpToLLVMPattern<nvgpu::MmaBlockScaleOp>::ConvertOpToLLVMPattern;
+
+  LogicalResult
+  matchAndRewrite(nvgpu::MmaBlockScaleOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    ImplicitLocOpBuilder b(op.getLoc(), rewriter);
+    Type aElementType = op.getMatrixA().getType().getElementType();
+    Type bElementType = op.getMatrixB().getType().getElementType();
+    // The verifier only allows element types that have a PTX type.
+    NVVM::MMATypes ptxTypeA = *getNvvmMmaType(aElementType);
+    NVVM::MMATypes ptxTypeB = *getNvvmMmaType(bElementType);
+    bool isMxf8f6f4 = op.getKind() == NVVM::MMABlockScaleKind::MXF8F6F4;
+
+    SmallVector<Value> matA = packBlockScaleOperand(b, adaptor.getMatrixA(),
+                                                    aElementType, isMxf8f6f4);
+    SmallVector<Value> matB = packBlockScaleOperand(b, adaptor.getMatrixB(),
+                                                    bElementType, isMxf8f6f4);
+    SmallVector<Value> matC =
+        unpackOperandVector(b, adaptor.getMatrixC(), NVVM::MMATypes::f32);
+
+    auto makeI16 = [&](uint16_t value) -> Value {
+      return LLVM::ConstantOp::create(b, b.getI16Type(),
+                                      b.getI16IntegerAttr(value));
+    };
+    // Create the selectors in separate statements so that their order does
+    // not depend on the compiler's order of evaluating call arguments.
+    Value byteIdA = makeI16(op.getByteIdA());
+    Value threadIdA = makeI16(op.getThreadIdA());
+    Value byteIdB = makeI16(op.getByteIdB());
+    Value threadIdB = makeI16(op.getThreadIdB());
+    SmallVector<int64_t> mmaShape =
+        llvm::map_to_vector(op.getMmaShape(), [](Attribute a) {
+          return cast<IntegerAttr>(a).getInt();
+        });
+
+    Type desiredRetTy = typeConverter->convertType(op.getType());
+    Type intrinsicResTy = inferIntrinsicResultType(desiredRetTy);
+    Value intrinsicResult = NVVM::MmaBlockScaleOp::create(
+        b, intrinsicResTy, matA, matB, matC, adaptor.getScaleA(), byteIdA,
+        threadIdA, adaptor.getScaleB(), byteIdB, threadIdB, mmaShape,
+        std::array<NVVM::MMATypes, 2>{ptxTypeA, ptxTypeB}, op.getScaleVecSize(),
+        op.getBlockScaleFormat(), op.getKind());
     rewriter.replaceOp(op, convertIntrinsicResult(op.getLoc(), intrinsicResTy,
                                                   desiredRetTy, intrinsicResult,
                                                   rewriter));
@@ -2321,37 +2496,17 @@ struct NVGPUFPCanonicalizePattern : public OpRewritePattern<CvtOp> {
     int effSrcBW = getEffectiveBitWidth(srcBW);
     int effDstBW = getEffectiveBitWidth(dstBW);
 
-    bool isScalar = !isa<VectorType>(inType);
     auto srcVecTy = dyn_cast<VectorType>(inType);
-    bool isMultiRank = srcVecTy && srcVecTy.getRank() > 1;
-    int64_t numElems = isScalar ? 1 : srcVecTy.getNumElements();
+    int64_t numElems = getNumElementsOrOne(inType);
     int step = IsTrunc ? effSrcBW / effDstBW : effDstBW / effSrcBW;
     int64_t paddedElems = computePaddedElems(numElems, srcBW, dstBW, step);
-    bool needsPad = (paddedElems != numElems);
 
-    if (!isScalar && !isMultiRank && !needsPad)
+    if (srcVecTy && srcVecTy.getRank() == 1 && paddedElems == numElems)
       return failure();
 
     ImplicitLocOpBuilder b(op->getLoc(), rewriter);
-    Value input = op.getIn();
-
-    if (isScalar)
-      input = vector::BroadcastOp::create(b, VectorType::get({1}, srcElemTy),
-                                          input);
-    if (isMultiRank)
-      input = vector::ShapeCastOp::create(
-          b, VectorType::get({numElems}, srcElemTy), input);
-
-    if (needsPad) {
-      auto paddedTy = VectorType::get({paddedElems}, srcElemTy);
-      Value zero = arith::ConstantOp::create(
-          b, DenseElementsAttr::get(paddedTy, b.getZeroAttr(srcElemTy)));
-      input = vector::InsertStridedSliceOp::create(
-          b, input, zero, SmallVector<int64_t>{0}, SmallVector<int64_t>{1});
-    }
-
-    auto cvtDstTy =
-        VectorType::get({needsPad ? paddedElems : numElems}, dstElemTy);
+    Value input = flattenTo1DVector(b, op.getIn(), paddedElems);
+    auto cvtDstTy = VectorType::get({paddedElems}, dstElemTy);
     Value cvt;
     if constexpr (IsTrunc) {
       cvt = CvtOp::create(b, cvtDstTy, input, op.getRndAttr(), op.getSatAttr(),
@@ -2360,24 +2515,8 @@ struct NVGPUFPCanonicalizePattern : public OpRewritePattern<CvtOp> {
       cvt =
           CvtOp::create(b, cvtDstTy, input, op.getRndAttr(), op.getReluAttr());
     }
-    Value result = cvt;
 
-    if (needsPad) {
-      result = vector::ExtractStridedSliceOp::create(
-          b, result, SmallVector<int64_t>{0}, SmallVector<int64_t>{numElems},
-          SmallVector<int64_t>{1});
-    }
-
-    if (isMultiRank) {
-      result =
-          vector::ShapeCastOp::create(b, cast<VectorType>(outType), result);
-    }
-
-    if (isScalar) {
-      result = vector::ExtractOp::create(b, result, SmallVector<int64_t>{0});
-    }
-
-    rewriter.replaceOp(op, result);
+    rewriter.replaceOp(op, restoreFrom1DVector(b, cvt, outType));
     return success();
   }
 };
@@ -2386,6 +2525,53 @@ using NVGPUTruncfCanonicalizePattern =
     NVGPUFPCanonicalizePattern<nvgpu::TruncfOp, true>;
 using NVGPUExtfCanonicalizePattern =
     NVGPUFPCanonicalizePattern<nvgpu::ExtfOp, false>;
+
+//===----------------------------------------------------------------------===//
+// NVGPUAddFOp / NVGPUSubFOp Lowering
+//===----------------------------------------------------------------------===//
+
+/// Lowers to NVVM ops on packed x2 vectors and scalars (only scalars for f64).
+template <typename SrcOp, typename DstOp>
+struct NVGPUFloatBinaryOpLowering : public OpRewritePattern<SrcOp> {
+  using OpRewritePattern<SrcOp>::OpRewritePattern;
+
+  LogicalResult matchAndRewrite(SrcOp op,
+                                PatternRewriter &rewriter) const override {
+    ImplicitLocOpBuilder b(op->getLoc(), rewriter);
+    auto createChunkOp = [&](ValueRange operands) -> Value {
+      return DstOp::create(b, operands[0].getType(), operands[0], operands[1],
+                           op.getRndAttr(), op.getSatAttr(), op.getFtzAttr());
+    };
+
+    Type type = op.getType();
+    if (!isa<VectorType>(type)) {
+      rewriter.replaceOp(op, createChunkOp(op->getOperands()));
+      return success();
+    }
+
+    Type elemType = getElementTypeOrSelf(type);
+    int64_t numElems = getNumElementsOrOne(type);
+    Value lhs = flattenTo1DVector(b, op.getLhs(), numElems);
+    Value rhs = flattenTo1DVector(b, op.getRhs(), numElems);
+
+    // Chunk size is 1 for f64 since only scalar f64 operations are natively
+    // supported.
+    int64_t chunkSize = elemType.isF64() ? 1 : 2;
+
+    // Split the input vector into chunks and create an NVVM binary arithmetic
+    // Op for each chunk.
+    Value result =
+        splitAndApply(b, {lhs, rhs}, elemType, chunkSize, createChunkOp);
+
+    rewriter.replaceOp(op, restoreFrom1DVector(b, result, type));
+    return success();
+  }
+};
+
+using NVGPUAddFOpLowering =
+    NVGPUFloatBinaryOpLowering<nvgpu::AddFOp, NVVM::AddFOp>;
+using NVGPUSubFOpLowering =
+    NVGPUFloatBinaryOpLowering<nvgpu::SubFOp, NVVM::SubFOp>;
 } // namespace
 
 void mlir::nvgpu::populateCommonGPUTypeAndAttributeConversions(
@@ -2432,10 +2618,11 @@ void mlir::populateNVGPUToNVVMConversionPatterns(
       NVGPUWarpgroupMmaInitAccumulatorOpLowering, // nvgpu.warpgroup.mma.init.accumulator
       NVGPUTruncfOpLowering,                      // nvgpu.truncf
       NVGPUExtfOpLowering,                        // nvgpu.extf
+      MmaBlockScaleOpToNVVM,                      // nvgpu.mma.block_scale
       MmaSyncOptoNVVM, MmaLdMatrixOpToNVVM, NVGPUAsyncCopyLowering,
       NVGPUAsyncCreateGroupLowering, NVGPUAsyncWaitLowering,
       NVGPUMmaSparseSyncLowering, NVGPURcpOpLowering>(converter);
 
-  patterns.add<NVGPUTruncfCanonicalizePattern, NVGPUExtfCanonicalizePattern>(
-      patterns.getContext());
+  patterns.add<NVGPUTruncfCanonicalizePattern, NVGPUExtfCanonicalizePattern,
+               NVGPUAddFOpLowering, NVGPUSubFOpLowering>(patterns.getContext());
 }

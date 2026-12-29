@@ -129,8 +129,8 @@ public:
 
 char XtensaDAGToDAGISelLegacy::ID = 0;
 
-FunctionPass *llvm::createXtensaISelDag(XtensaTargetMachine &TM,
-                                        CodeGenOptLevel OptLevel) {
+FunctionPass *llvm::createXtensaISelDagLegacyPass(XtensaTargetMachine &TM,
+                                                  CodeGenOptLevel OptLevel) {
   return new XtensaDAGToDAGISelLegacy(TM, OptLevel);
 }
 
@@ -241,4 +241,9 @@ bool XtensaDAGToDAGISel::SelectInlineAsmMemoryOperand(
   }
   }
   return false;
+}
+
+XtensaISelDAGToDAGPass::XtensaISelDAGToDAGPass(XtensaTargetMachine &TM,
+                                               CodeGenOptLevel OptLevel)
+    : SelectionDAGISelPass(std::make_unique<XtensaDAGToDAGISel>(TM, OptLevel)) {
 }

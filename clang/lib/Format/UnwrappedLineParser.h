@@ -161,6 +161,9 @@ private:
   void parseSquare(bool SkipLambda = false);
   void keepAncestorBraces();
   void parseUnbracedBody(bool CheckEOF = false);
+  bool isFollowedByConditionalElse() const;
+  bool canInsertBraces(const FormatToken &LBraceTok,
+                       const FormatToken &RBraceTok) const;
   void handleAttributes();
   bool handleCppAttributes();
   bool isBlockBegin(const FormatToken &Tok) const;
@@ -248,7 +251,7 @@ private:
   // NextTok specifies the next token. A null pointer NextTok is supported, and
   // signifies either the absence of a next token, or that the next token
   // shouldn't be taken into account for the analysis.
-  void distributeComments(const ArrayRef<FormatToken *> &Comments,
+  void distributeComments(ArrayRef<FormatToken *> Comments,
                           const FormatToken *NextTok);
 
   // Adds the comment preceding the next token to unwrapped lines.
@@ -438,6 +441,9 @@ private:
   // parsed again only for its effect on the preprocessor bookkeeping. See
   // readToken().
   llvm::SmallPtrSet<const FormatToken *, 16> ParsedPPDirectives;
+
+  // Follows an if statement whose else may be in a skipped preprocessor branch.
+  const FormatToken *TokenAfterIfWithConditionalElse = nullptr;
 
   // Contains the first start column where the source begins. This is zero for
   // normal source code and may be nonzero when formatting a code fragment that
