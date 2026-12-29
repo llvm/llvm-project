@@ -73,11 +73,12 @@ private:
 
 // A FileOutputBuffer which keeps data in memory and writes to the final
 // output file on commit(). This is used only when we cannot use OnDiskBuffer.
-class InMemoryBuffer : public FileOutputBuffer {
+// OMB is the type that owns the underlying memory, for example
+// OwningMemoryBlock or OwningHeapMemoryBlock.
+template <typename OMB> class InMemoryBuffer : public FileOutputBuffer {
 public:
-  InMemoryBuffer(StringRef Path, MemoryBlock Buf, std::size_t BufSize,
-                 unsigned Mode)
-      : FileOutputBuffer(Path), Buffer(Buf), BufferSize(BufSize),
+  InMemoryBuffer(StringRef Path, OMB &&Buf, std::size_t BufSize, unsigned Mode)
+      : FileOutputBuffer(Path), Buffer(std::move(Buf)), BufferSize(BufSize),
         Mode(Mode) {}
 
   uint8_t *getBufferStart() const override { return (uint8_t *)Buffer.base(); }
@@ -108,20 +109,31 @@ public:
 
 private:
   // Buffer may actually contain a larger memory block than BufferSize
-  OwningMemoryBlock Buffer;
+  OMB Buffer;
   size_t BufferSize;
   unsigned Mode;
 };
 } // namespace
 
-static Expected<std::unique_ptr<InMemoryBuffer>>
+static Expected<std::unique_ptr<FileOutputBuffer>>
 createInMemoryBuffer(StringRef Path, size_t Size, unsigned Mode) {
+#ifdef __MVS__
+  // mmap() fails with EDC5157I on z/OS in some configurations, even for
+  // anonymous mappings, so back in-memory buffers with the heap instead.
+  OwningHeapMemoryBlock MB(Size);
+  if (!MB.base())
+    return errorCodeToError(make_error_code(errc::not_enough_memory));
+  return std::make_unique<InMemoryBuffer<OwningHeapMemoryBlock>>(
+      Path, std::move(MB), Size, Mode);
+#else
   std::error_code EC;
-  MemoryBlock MB = Memory::allocateMappedMemory(
-      Size, nullptr, sys::Memory::MF_READ | sys::Memory::MF_WRITE, EC);
+  OwningMemoryBlock MB(Memory::allocateMappedMemory(
+      Size, nullptr, sys::Memory::MF_READ | sys::Memory::MF_WRITE, EC));
   if (EC)
     return errorCodeToError(EC);
-  return std::make_unique<InMemoryBuffer>(Path, MB, Size, Mode);
+  return std::make_unique<InMemoryBuffer<OwningMemoryBlock>>(
+      Path, std::move(MB), Size, Mode);
+#endif
 }
 
 static Expected<std::unique_ptr<FileOutputBuffer>>

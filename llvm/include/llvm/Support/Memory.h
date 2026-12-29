@@ -15,6 +15,8 @@
 
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/DataTypes.h"
+#include <memory>
+#include <new>
 #include <system_error>
 #include <utility>
 
@@ -168,6 +170,40 @@ namespace sys {
     }
   private:
     MemoryBlock M;
+  };
+
+  /// Owning block of zero-initialized heap memory. This is the heap-allocated
+  /// counterpart of OwningMemoryBlock, for platforms or configurations where
+  /// mapped memory is unavailable.
+  class OwningHeapMemoryBlock {
+  public:
+    OwningHeapMemoryBlock() = default;
+    /// Allocate \p Size bytes of zero-initialized memory. If the allocation
+    /// fails, base() returns nullptr.
+    explicit OwningHeapMemoryBlock(size_t Size)
+        : Data(new (std::nothrow) uint8_t[Size]()), Size(Data ? Size : 0) {}
+    OwningHeapMemoryBlock(OwningHeapMemoryBlock &&Other)
+        : Data(std::move(Other.Data)), Size(Other.Size) {
+      Other.Size = 0;
+    }
+    OwningHeapMemoryBlock &operator=(OwningHeapMemoryBlock &&Other) {
+      Data = std::move(Other.Data);
+      Size = Other.Size;
+      Other.Size = 0;
+      return *this;
+    }
+    void *base() const { return Data.get(); }
+    /// The size as it was allocated.
+    size_t allocatedSize() const { return Size; }
+    /// Free the memory and reset to the empty state.
+    void release() {
+      Data.reset();
+      Size = 0;
+    }
+
+  private:
+    std::unique_ptr<uint8_t[]> Data;
+    size_t Size = 0;
   };
 
 #ifndef NDEBUG
