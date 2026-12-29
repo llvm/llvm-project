@@ -395,20 +395,21 @@ define void @ptr_iv_runtime_step(ptr noalias %dst, i64 %n, i64 %step) {
 ; STRIDED-LABEL: define void @ptr_iv_runtime_step(
 ; STRIDED-SAME: ptr noalias [[DST:%.*]], i64 [[N:%.*]], i64 [[STEP:%.*]]) {
 ; STRIDED-NEXT:  [[ENTRY:.*:]]
+; STRIDED-NEXT:    [[TMP9:%.*]] = freeze i64 [[STEP]]
+; STRIDED-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i64> poison, i64 [[TMP9]], i64 0
+; STRIDED-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT]], <4 x i64> poison, <4 x i32> zeroinitializer
 ; STRIDED-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 4
 ; STRIDED-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; STRIDED:       [[VECTOR_PH]]:
 ; STRIDED-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 3
 ; STRIDED-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
-; STRIDED-NEXT:    [[TMP1:%.*]] = mul i64 [[N_VEC]], [[STEP]]
+; STRIDED-NEXT:    [[TMP1:%.*]] = mul i64 [[N_VEC]], [[TMP9]]
 ; STRIDED-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP1]]
 ; STRIDED-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; STRIDED:       [[VECTOR_BODY]]:
 ; STRIDED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[OUTER_LATCH3:.*]] ]
 ; STRIDED-NEXT:    [[VEC_IND:%.*]] = phi <4 x i64> [ <i64 0, i64 1, i64 2, i64 3>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[OUTER_LATCH3]] ]
 ; STRIDED-NEXT:    [[POINTER_PHI:%.*]] = phi ptr [ [[DST]], %[[VECTOR_PH]] ], [ [[PTR_IND:%.*]], %[[OUTER_LATCH3]] ]
-; STRIDED-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i64> poison, i64 [[STEP]], i64 0
-; STRIDED-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT]], <4 x i64> poison, <4 x i32> zeroinitializer
 ; STRIDED-NEXT:    [[TMP3:%.*]] = mul <4 x i64> <i64 0, i64 1, i64 2, i64 3>, [[BROADCAST_SPLAT]]
 ; STRIDED-NEXT:    [[VECTOR_GEP:%.*]] = getelementptr i8, ptr [[POINTER_PHI]], <4 x i64> [[TMP3]]
 ; STRIDED-NEXT:    br label %[[INNER1:.*]]
@@ -422,7 +423,7 @@ define void @ptr_iv_runtime_step(ptr noalias %dst, i64 %n, i64 %step) {
 ; STRIDED-NEXT:    call void @llvm.masked.scatter.v4i64.v4p0(<4 x i64> [[VEC_IND]], <4 x ptr> align 8 [[VECTOR_GEP]], <4 x i1> splat (i1 true))
 ; STRIDED-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; STRIDED-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <4 x i64> [[VEC_IND]], splat (i64 4)
-; STRIDED-NEXT:    [[TMP7:%.*]] = shl i64 [[STEP]], 2
+; STRIDED-NEXT:    [[TMP7:%.*]] = shl i64 [[TMP9]], 2
 ; STRIDED-NEXT:    [[PTR_IND]] = getelementptr i8, ptr [[POINTER_PHI]], i64 [[TMP7]]
 ; STRIDED-NEXT:    [[TMP8:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
 ; STRIDED-NEXT:    br i1 [[TMP8]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP13:![0-9]+]]

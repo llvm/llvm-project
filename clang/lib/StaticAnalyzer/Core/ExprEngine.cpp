@@ -2701,7 +2701,18 @@ assumeCondition(const Stmt *ConditionStmt, ExplodedNode *N) {
     }
   }
 
-  // If the condition is still unknown, give up.
+  // If the condition is still unknown, conjure a symbol for it to recover some
+  // path-sensitivity.
+  if (X.isUnknown()) {
+    SValBuilder &SVB = State->getStateManager().getSValBuilder();
+    // Some types, like floating-point ones, cannot be symbolic.
+    if (SVal Conjured = SVB.conjureSymbolVal(ConditionExpr->getType());
+        !Conjured.isUnknown()) {
+      X = Conjured;
+      State = State->BindExpr(ConditionExpr, N->getStackFrame(), X);
+    }
+  }
+
   if (X.isUnknownOrUndef())
     return std::nullopt;
 
