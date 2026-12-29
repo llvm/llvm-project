@@ -2259,6 +2259,8 @@ static bool IsSafeAndProfitableToMove(bool isLd, unsigned Base,
       continue;
     if (I->isCall() || I->isTerminator() || I->hasUnmodeledSideEffects())
       return false;
+    if (I->hasOrderedMemoryRef())
+      return false;
     if (I->mayStore() || (!isLd && I->mayLoad()))
       for (MachineInstr *MemOp : MemOps)
         if (I->mayAlias(AA, *MemOp, /*UseTBAA*/ false))
