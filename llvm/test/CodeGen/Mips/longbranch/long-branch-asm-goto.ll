@@ -4,8 +4,10 @@
 
 ; The asm goto's default destination is also its indirect target, and the
 ; .space puts it out of the branch's range, so the branch to it becomes a long
-; branch. The asm can still go to %t itself, so its block keeps that edge.
-define i32 @test_long_branch_to_asm_goto_target(i1 %c) {
+; branch. The asm can still go to %t itself, so its block keeps that edge. %t
+; does more than return, so that tail duplication doesn't copy it into %b and
+; leave it next to %a.
+define i32 @test_long_branch_to_asm_goto_target(i1 %c, i32 %n) {
 ; O32-LABEL: test_long_branch_to_asm_goto_target:
 ; O32:       # %bb.0: # %entry
 ; O32-NEXT:    andi $1, $4, 1
@@ -51,17 +53,18 @@ define i32 @test_long_branch_to_asm_goto_target(i1 %c) {
 ; O32-NEXT:  $BB0_5: # Inline asm indirect target
 ; O32-NEXT:    # %t
 ; O32-NEXT:    # Label of block must be emitted
+; O32-NEXT:    addu $1, $2, $5
 ; O32-NEXT:    jr $ra
-; O32-NEXT:    nop
+; O32-NEXT:    mul $2, $1, $5
 ;
 ; N64-LABEL: test_long_branch_to_asm_goto_target:
 ; N64:       # %bb.0: # %entry
 ; N64-NEXT:    sll $1, $4, 0
 ; N64-NEXT:    andi $1, $1, 1
 ; N64-NEXT:    beqz $1, .LBB0_4
-; N64-NEXT:    nop
+; N64-NEXT:    sll $2, $5, 0
 ; N64-NEXT:  # %bb.1: # %a
-; N64-NEXT:    addiu $2, $zero, 1
+; N64-NEXT:    addiu $3, $zero, 1
 ; N64-NEXT:    #APP
 ; N64-NEXT:    .set push
 ; N64-NEXT:    .set at
@@ -97,12 +100,13 @@ define i32 @test_long_branch_to_asm_goto_target(i1 %c) {
 ; N64-EMPTY:
 ; N64-NEXT:    .set pop
 ; N64-NEXT:    #NO_APP
-; N64-NEXT:    addiu $2, $zero, 2
+; N64-NEXT:    addiu $3, $zero, 2
 ; N64-NEXT:  .LBB0_5: # Inline asm indirect target
 ; N64-NEXT:    # %t
 ; N64-NEXT:    # Label of block must be emitted
+; N64-NEXT:    addu $1, $3, $2
 ; N64-NEXT:    jr $ra
-; N64-NEXT:    nop
+; N64-NEXT:    mul $2, $1, $2
 entry:
   br i1 %c, label %a, label %b
 
@@ -116,5 +120,7 @@ b:
 
 t:
   %r = phi i32 [ 1, %a ], [ 1, %a ], [ 2, %b ]
-  ret i32 %r
+  %s = add i32 %r, %n
+  %m = mul i32 %s, %n
+  ret i32 %m
 }
