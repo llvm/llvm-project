@@ -68,3 +68,77 @@ define i1 @is_neg_normal_neg_one() {
   %class = call i1 @llvm.is.fpclass.ppcf128(ppc_fp128 -1.0, i32 8) ; 0x8 = "-normal"
   ret i1 %class
 }
+
+; Check that the number of sign bits is not computed from the wrong double.
+
+define i1 @isfinite_pinf() {
+; BE-LABEL: isfinite_pinf:
+; BE:       # %bb.0:
+; BE-NEXT:    li 3, 0
+; BE-NEXT:    blr
+;
+; LE-LABEL: isfinite_pinf:
+; LE:       # %bb.0:
+; LE-NEXT:    li 3, 0
+; LE-NEXT:    blr
+;
+; LE-O0-LABEL: isfinite_pinf:
+; LE-O0:       # %bb.0:
+; LE-O0-NEXT:    crxor 20, 20, 20
+; LE-O0-NEXT:    li 3, 0
+; LE-O0-NEXT:    blr
+  %class = call i1 @llvm.is.fpclass.ppcf128(ppc_fp128 +inf, i32 504) ; 0x1f8 = "finite"
+  ret i1 %class
+}
+
+define i1 @isfinite_select_pinf_qnan(i1 %cond) {
+; BE-LABEL: isfinite_select_pinf_qnan:
+; BE:       # %bb.0:
+; BE-NEXT:    li 3, 0
+; BE-NEXT:    blr
+;
+; LE-LABEL: isfinite_select_pinf_qnan:
+; LE:       # %bb.0:
+; LE-NEXT:    li 3, 0
+; LE-NEXT:    blr
+;
+; LE-O0-LABEL: isfinite_select_pinf_qnan:
+; LE-O0:       # %bb.0:
+; LE-O0-NEXT:    andi. 3, 3, 1
+; LE-O0-NEXT:    crxor 20, 20, 20
+; LE-O0-NEXT:    li 3, 0
+; LE-O0-NEXT:    blr
+  %select = select i1 %cond, ppc_fp128 +inf, ppc_fp128 +qnan
+  %class = call i1 @llvm.is.fpclass.ppcf128(ppc_fp128 %select, i32 504) ; 0x1f8 = "finite"
+  ret i1 %class
+}
+
+define i1 @isfinite_low64(i64 %x) {
+; BE-LABEL: isfinite_low64:
+; BE:       # %bb.0:
+; BE-NEXT:    li 3, 1
+; BE-NEXT:    blr
+;
+; LE-LABEL: isfinite_low64:
+; LE:       # %bb.0:
+; LE-NEXT:    rldicl 3, 3, 12, 53
+; LE-NEXT:    li 4, 1
+; LE-NEXT:    cmpldi 3, 2047
+; LE-NEXT:    li 3, 0
+; LE-NEXT:    isellt 3, 4, 3
+; LE-NEXT:    blr
+;
+; LE-O0-LABEL: isfinite_low64:
+; LE-O0:       # %bb.0:
+; LE-O0-NEXT:    rldicl 3, 3, 12, 53
+; LE-O0-NEXT:    cmpldi 3, 2047
+; LE-O0-NEXT:    crmove 20, 0
+; LE-O0-NEXT:    li 4, 0
+; LE-O0-NEXT:    li 3, 1
+; LE-O0-NEXT:    isel 3, 3, 4, 20
+; LE-O0-NEXT:    blr
+  %zext = zext i64 %x to i128
+  %cast = bitcast i128 %zext to ppc_fp128
+  %class = call i1 @llvm.is.fpclass.ppcf128(ppc_fp128 %cast, i32 504) ; 0x1f8 = "finite"
+  ret i1 %class
+}

@@ -5476,6 +5476,10 @@ unsigned SelectionDAG::ComputeNumSignBits(SDValue Op, const APInt &DemandedElts,
   case ISD::EXTRACT_ELEMENT: {
     if (VT.isScalableVector())
       break;
+    // The element order of ppc_fp128 does not match its i128 layout on
+    // little-endian targets.
+    if (Op.getOperand(0).getValueType() == MVT::ppcf128)
+      break;
     const int KnownSign = ComputeNumSignBits(Op.getOperand(0), Depth+1);
     const int BitWidth = Op.getValueSizeInBits();
     const int Items = Op.getOperand(0).getValueSizeInBits() / BitWidth;
