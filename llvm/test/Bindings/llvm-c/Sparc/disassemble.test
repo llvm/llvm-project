@@ -1,0 +1,6 @@
+; REQUIRES: asserts
+; RUN: not --crash llvm-c-test --disassemble < %s 2>&1 | FileCheck %s
+
+; FIXME: This should print the disassembly.
+sparcv9-linux-gnu NULL 40 00 00 02 10 80 00 02
+;CHECK: CommentStream is not set.
