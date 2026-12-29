@@ -11,16 +11,7 @@ define amdgpu_kernel void @add_one_max_offset() {
 ; GFX1250-SDAG-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-SDAG-NEXT:    v_nop
 ; GFX1250-SDAG-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-SDAG-NEXT:    v_mbcnt_lo_u32_b32 v0, exec_lo, 0
-; GFX1250-SDAG-NEXT:    s_mov_b32 s0, exec_lo
-; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-SDAG-NEXT:    v_cmpx_eq_u32_e32 0, v0
-; GFX1250-SDAG-NEXT:  ; %bb.1:
-; GFX1250-SDAG-NEXT:    s_bcnt1_i32_b32 s0, s0
-; GFX1250-SDAG-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s0
-; GFX1250-SDAG-NEXT:    ds_add_u32 v0, v1 offset:65532
-; GFX1250-SDAG-NEXT:  ; %bb.2:
+; GFX1250-SDAG-NEXT:    ds_append v0 offset:65532
 ; GFX1250-SDAG-NEXT:    s_endpgm
 ;
 ; GFX1250-GISEL-LABEL: add_one_max_offset:

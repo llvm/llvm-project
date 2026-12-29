@@ -23,6 +23,7 @@
 
 #include "AMDGPU.h"
 #include "AMDGPUInstrInfo.h"
+#include "AMDGPUMachineFunctionInfo.h"
 #include "AMDGPUMemoryUtils.h"
 #include "GCNSubtarget.h"
 #include "llvm/Analysis/DomTreeUpdater.h"
@@ -226,13 +227,24 @@ bool AMDGPUAtomicOptimizerImpl::isDSAppendConsumeCandidate(
     return false;
 
   // ds_append and ds_consume only support a constant address.
+  const Value *Ptr = I.getPointerOperand();
+  APInt Offset(DL.getIndexTypeSizeInBits(Ptr->getType()), 0);
   const auto *GV = dyn_cast<GlobalVariable>(
-      I.getPointerOperand()->stripInBoundsConstantOffsets());
+      Ptr->stripAndAccumulateInBoundsConstantOffsets(DL, Offset));
   if (!GV || !TLI->shouldUseLDSConstAddress(GV))
     return false;
 
   // The address of dynamic LDS is only known after instruction selection.
   if (isDynamicLDS(*GV))
+    return false;
+
+  // The address must be dword aligned and fit in the 16 bit offset field. The
+  // base is unknown for shaders, so assume zero. Instruction selection checks
+  // the final address again, so a wrong guess is still safe.
+  uint32_t Base = AMDGPUMachineFunctionInfo::get32BitAbsoluteAddress(
+                      *GV, AMDGPUAS::LOCAL_ADDRESS)
+                      .value_or(0);
+  if (!isShiftedUInt<14, 2>(Base + Offset.getSExtValue()))
     return false;
 
   return true;
