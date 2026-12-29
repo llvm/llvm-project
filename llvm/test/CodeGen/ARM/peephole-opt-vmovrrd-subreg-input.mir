@@ -40,3 +40,25 @@ body: |
     $r1 = COPY %10
     tBX_RET 14, $noreg, implicit $r0, implicit $r1
 ...
+
+# An EXTRACT_SUBREG composes dsub_1 and ssub_0. Its source must be
+# constrained to a class where the resulting ssub_2 index is valid.
+---
+name: extract_subreg_subreg_input_constrain_class
+body: |
+  bb.0:
+    liveins: $q8
+    ; CHECK-LABEL: name: extract_subreg_subreg_input_constrain_class
+    ; CHECK: liveins: $q8
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:mqpr = COPY $q8
+    ; CHECK-NEXT: [[EXTRACT_SUBREG:%[0-9]+]]:spr = EXTRACT_SUBREG [[COPY]].dsub_1, %subreg.ssub_0
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:spr = COPY [[COPY]].ssub_2
+    ; CHECK-NEXT: $s0 = COPY [[COPY1]]
+    ; CHECK-NEXT: tBX_RET 14 /* CC::al */, $noreg, implicit $s0
+    %0:qpr = COPY $q8
+    %1:spr = EXTRACT_SUBREG %0.dsub_1, %subreg.ssub_0
+    %2:spr = COPY %1
+    $s0 = COPY %2
+    tBX_RET 14, $noreg, implicit $s0
+...
