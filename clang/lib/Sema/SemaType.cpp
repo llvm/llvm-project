@@ -4493,13 +4493,17 @@ static bool DiagnoseMultipleAddrSpaceAttributes(Sema &S, LangAS ASOld,
 // These types are affected by `#pragma assume_nonnull`, and missing nullability
 // will be diagnosed with -Wnullability-completeness.
 static bool shouldHaveNullability(QualType T) {
-  return T->canHaveNullability(/*ResultIfUnknown=*/false) &&
-         // For now, do not infer/require nullability on C++ smart pointers.
-         // It's unclear whether the pragma's behavior is useful for C++.
-         // e.g. treating type-aliases and template-type-parameters differently
-         // from types of declarations can be surprising.
-         !isa<RecordType, TemplateSpecializationType>(
-             T->getCanonicalTypeInternal());
+  // For now, do not infer/require nullability on C++ smart pointers.
+  // It's unclear whether the pragma's behavior is useful for C++.
+  // e.g. treating type-aliases and template-type-parameters differently
+  // from types of declarations can be surprising.
+  //
+  // Check this first: for a template specialization, canHaveNullability walks
+  // every redeclaration of the class template looking for [[clang::nullable]],
+  // which is wasted work when the type is excluded here anyway.
+  return !isa<RecordType, TemplateSpecializationType>(
+             T->getCanonicalTypeInternal()) &&
+         T->canHaveNullability(/*ResultIfUnknown=*/false);
 }
 
 static TypeSourceInfo *GetFullTypeForDeclarator(TypeProcessingState &state,
