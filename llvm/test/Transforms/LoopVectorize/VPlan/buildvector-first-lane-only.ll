@@ -15,7 +15,8 @@ define i16 @last_active_lane_live_out(i32 %x) {
 ; CHECK-NEXT:  Successor(s): middle.block
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  middle.block:
-; CHECK-NEXT:    EMIT-SCALAR vp<[[VP2:%[0-9]+]]> = trunc ir<%x> to i16
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP1:%[0-9]+]]> = trunc ir<%x> to i16
+; CHECK-NEXT:    EMIT-SCALAR vp<[[VP2:%[0-9]+]]> = freeze vp<[[VP1]]>
 ; CHECK-NEXT:  Successor(s): ir-bb<exit>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  ir-bb<exit>:

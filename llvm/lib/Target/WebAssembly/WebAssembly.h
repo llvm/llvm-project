@@ -187,6 +187,10 @@ class WebAssemblyOptimizeLiveIntervalsPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setTracksLiveness();
+  }
 };
 
 FunctionPass *createWebAssemblyOptimizeLiveIntervalsLegacyPass();
