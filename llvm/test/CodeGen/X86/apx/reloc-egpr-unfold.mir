@@ -1,0 +1,53 @@
+# RUN: llc -mtriple=x86_64 -mattr=+egpr -run-pass=two-address-instruction %s -o - | FileCheck %s --check-prefix=NOAPXREL
+# RUN: llc -mtriple=x86_64 -mattr=+egpr -run-pass=two-address-instruction %s -o - -x86-enable-apx-for-relocation=true | FileCheck %s --check-prefix=APXREL
+
+# %0 is live after the instruction with the GOT load, so the two-address pass
+# unfolds the load. That runs after X86SuppressAPXForRelocation, so without
+# -x86-enable-apx-for-relocation the new load must be kept out of the EGPRs.
+
+# NOAPXREL-LABEL: name: imul_gotpcrel
+# NOAPXREL:       %{{[0-9]+}}:gr64_norex2 = MOV64rm $rip, 1, $noreg, target-flags(x86-gotpcrel) @g, $noreg
+# NOAPXREL-LABEL: name: add_gottpoff
+# NOAPXREL:       %{{[0-9]+}}:gr64_norex2 = MOV64rm $rip, 1, $noreg, target-flags(x86-gottpoff) @t, $noreg
+
+# APXREL-LABEL: name: imul_gotpcrel
+# APXREL:       %{{[0-9]+}}:gr64 = MOV64rm $rip, 1, $noreg, target-flags(x86-gotpcrel) @g, $noreg
+# APXREL-LABEL: name: add_gottpoff
+# APXREL:       %{{[0-9]+}}:gr64 = MOV64rm $rip, 1, $noreg, target-flags(x86-gottpoff) @t, $noreg
+
+--- |
+  @g = external global i64
+  @t = external thread_local(initialexec) global i64
+
+  define i64 @imul_gotpcrel() {
+    ret i64 0
+  }
+
+  define i64 @add_gottpoff() {
+    ret i64 0
+  }
+...
+---
+name: imul_gotpcrel
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $rdi
+    %0:gr64 = COPY $rdi
+    %1:gr64 = IMUL64rm %0, $rip, 1, $noreg, target-flags(x86-gotpcrel) @g, $noreg, implicit-def dead $eflags :: (load (s64) from got)
+    %2:gr64 = ADD64rr %0, %1, implicit-def dead $eflags
+    $rax = COPY %2
+    RET 0, $rax
+...
+---
+name: add_gottpoff
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $rdi
+    %0:gr64 = COPY $rdi
+    %1:gr64_norex2 = ADD64rm %0, $rip, 1, $noreg, target-flags(x86-gottpoff) @t, $noreg, implicit-def dead $eflags :: (load (s64) from got)
+    %2:gr64 = ADD64rr %0, %1, implicit-def dead $eflags
+    $rax = COPY %2
+    RET 0, $rax
+...
