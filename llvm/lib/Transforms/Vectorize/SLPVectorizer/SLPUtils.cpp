@@ -2191,7 +2191,6 @@ bool isScalarInsertChain(Value *V, SmallVectorImpl<Value *> &Elts,
     // The value itself may have several users (e.g. an add and a sub), the
     // intermediate inserts must not.
     if ((Cur != V && !IE->hasOneUse()) || !Idx || Elts[*Idx] ||
-        Elt->getType() != VecTy->getElementType() ||
         (Cur != V && IsVectorized(IE)) ||
         (isa<Instruction>(Elt) && IsVectorized(Elt)))
       return false;
