@@ -23,6 +23,18 @@ define <2 x half> @vector_sint64ToHalf_strict(<2 x i64> %int64) strictfp {
   ret <2 x half> %fp16
 }
 
+define <2 x half> @vector_sint64ToHalf_strict_load(ptr %p) nounwind strictfp {
+; CHECK-LABEL: vector_sint64ToHalf_strict_load:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vmovups (%rdi), %xmm0
+; CHECK-NEXT:    vcvtqq2ph %zmm0, %xmm0
+; CHECK-NEXT:    vzeroupper
+; CHECK-NEXT:    retq
+  %int64 = load <2 x i64>, ptr %p, align 8
+  %fp16 = call <2 x half> @llvm.experimental.constrained.sitofp.v2f16.v2i64(<2 x i64> %int64, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
+  ret <2 x half> %fp16
+}
+
 define <4 x half> @vector_sint64x4ToHalf_strict(<4 x i64> %int64) strictfp {
 ; CHECK-LABEL: vector_sint64x4ToHalf_strict:
 ; CHECK:       # %bb.0:
@@ -121,6 +133,18 @@ define <4 x half> @vector_uint64x4ToHalf_strict(<4 x i64> %int64) strictfp {
 ; CHECK-NEXT:    vcvtuqq2ph %zmm0, %xmm0
 ; CHECK-NEXT:    vzeroupper
 ; CHECK-NEXT:    retq
+  %fp16 = call <4 x half> @llvm.experimental.constrained.uitofp.v4f16.v4i64(<4 x i64> %int64, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
+  ret <4 x half> %fp16
+}
+
+define <4 x half> @vector_uint64x4ToHalf_strict_load(ptr %p) nounwind strictfp {
+; CHECK-LABEL: vector_uint64x4ToHalf_strict_load:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vmovups (%rdi), %ymm0
+; CHECK-NEXT:    vcvtuqq2ph %zmm0, %xmm0
+; CHECK-NEXT:    vzeroupper
+; CHECK-NEXT:    retq
+  %int64 = load <4 x i64>, ptr %p, align 8
   %fp16 = call <4 x half> @llvm.experimental.constrained.uitofp.v4f16.v4i64(<4 x i64> %int64, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
   ret <4 x half> %fp16
 }

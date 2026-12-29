@@ -13793,33 +13793,25 @@ let Predicates = [HasFP16, HasVLX] in {
 // Use the 512-bit instructions to implement v2i64/v4i64 without VLX. For strict
 // conversions, set the upper elements to zero so that they raise no extra
 // exceptions.
-let Predicates = [HasFP16, NoVLX] in {
-  def : Pat<(v8f16 (X86VSintToFP (v2i64 VR128X:$src))),
-            (VCVTQQ2PHZrr (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)),
-                                         VR128X:$src, sub_xmm))>;
-  def : Pat<(v8f16 (X86VUintToFP (v2i64 VR128X:$src))),
-            (VCVTUQQ2PHZrr (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)),
-                                          VR128X:$src, sub_xmm))>;
-  def : Pat<(v8f16 (X86strict_VSintToFP (v2i64 VR128:$src))),
-            (VCVTQQ2PHZrr (SUBREG_TO_REG (v2i64 (VMOVDQArr VR128:$src)),
-                                         sub_xmm))>;
-  def : Pat<(v8f16 (X86strict_VUintToFP (v2i64 VR128:$src))),
-            (VCVTUQQ2PHZrr (SUBREG_TO_REG (v2i64 (VMOVDQArr VR128:$src)),
-                                          sub_xmm))>;
-
-  def : Pat<(v8f16 (X86VSintToFP (v4i64 VR256X:$src))),
-            (VCVTQQ2PHZrr (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)),
-                                         VR256X:$src, sub_ymm))>;
-  def : Pat<(v8f16 (X86VUintToFP (v4i64 VR256X:$src))),
-            (VCVTUQQ2PHZrr (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)),
-                                          VR256X:$src, sub_ymm))>;
-  def : Pat<(v8f16 (X86strict_VSintToFP (v4i64 VR256:$src))),
-            (VCVTQQ2PHZrr (SUBREG_TO_REG (v4i64 (VMOVDQAYrr VR256:$src)),
-                                         sub_ymm))>;
-  def : Pat<(v8f16 (X86strict_VUintToFP (v4i64 VR256:$src))),
-            (VCVTUQQ2PHZrr (SUBREG_TO_REG (v4i64 (VMOVDQAYrr VR256:$src)),
-                                          sub_ymm))>;
+multiclass avx512_cvtqq2ph_novl<Instruction Inst, list<SDNode> Ops> {
+  let Predicates = [HasFP16, NoVLX] in
+  foreach Src = [v2i64x_info, v4i64x_info] in {
+    defvar Is128 = !eq(Src.Size, 128);
+    defvar Wide = (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), Src.RC:$src,
+                                 Src.SubRegIdx);
+    defvar RC = !if(Is128, VR128, VR256);
+    defvar Move = !if(Is128, VMOVDQArr, VMOVDQAYrr);
+    defvar ZeroExt = (SUBREG_TO_REG (Src.VT (Move RC:$src)), Src.SubRegIdx);
+    foreach Op = Ops in {
+      defvar SrcRC = !if(Op.IsStrictFP, RC, Src.RC);
+      def : Pat<(v8f16 (Op (Src.VT SrcRC:$src))),
+                (Inst !if(Op.IsStrictFP, ZeroExt, Wide))>;
+    }
+  }
 }
+
+defm : avx512_cvtqq2ph_novl<VCVTQQ2PHZrr, [X86VSintToFP, X86strict_VSintToFP]>;
+defm : avx512_cvtqq2ph_novl<VCVTUQQ2PHZrr, [X86VUintToFP, X86strict_VUintToFP]>;
 
 let Constraints = "@earlyclobber $dst, $src1 = $dst" in {
   multiclass avx512_cfmaop_rm<bits<8> opc, string OpcodeStr, SDNode OpNode, X86VectorVTInfo _, bit IsCommutable> {
