@@ -18,20 +18,26 @@
 namespace acct = llvm::acc::target;
 using namespace acct;
 
-std::optional<ContigDataSectionTy>
-acct::getContigDataSection(const CFI_cdesc_t *Desc) {
+DataSectionTy acct::getDataSection(const CFI_cdesc_t *Desc) {
   size_t Bytes = Desc->elem_len;
   bool Contiguous = true;
+  bool AssumedSize = false;
   for (int I = 0; I < Desc->rank; ++I) {
     const CFI_dim_t &Dim = Desc->dim[I];
     if (Dim.extent != 1 && Dim.sm != static_cast<CFI_index_t>(Bytes))
       Contiguous = false;
-    Bytes *= Dim.extent;
+    // The extent of the last dimension of an assumed-size array is -1.
+    if (Dim.extent == -1)
+      AssumedSize = true;
+    else
+      Bytes *= Dim.extent;
   }
   // An empty data section is contiguous.
-  if (Contiguous || Bytes == 0)
-    return ContigDataSectionTy{Desc->base_addr, Bytes};
-  return std::nullopt;
+  if (!Contiguous && Bytes != 0)
+    return NonContigDataSectionTy{};
+  if (AssumedSize)
+    return AssumedSizeDataSectionTy{Desc->base_addr};
+  return ContigDataSectionTy{Desc->base_addr, Bytes};
 }
 
 bool acct::isPresent(DeviceTy &Device, void *HostPtr, size_t Bytes) {

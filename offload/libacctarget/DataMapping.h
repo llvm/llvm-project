@@ -18,7 +18,7 @@
 #include "device.h"
 
 #include <cstddef>
-#include <optional>
+#include <variant>
 
 namespace llvm::acc::target {
 
@@ -28,10 +28,20 @@ struct ContigDataSectionTy {
   size_t Bytes;
 };
 
-/// The data section described by the Fortran descriptor \p Desc, or
-/// std::nullopt if it is not contiguous.
-std::optional<ContigDataSectionTy>
-getContigDataSection(const CFI_cdesc_t *Desc);
+/// A contiguous data section of unknown size (assumed-size array).
+struct AssumedSizeDataSectionTy {
+  void *Ptr;
+};
+
+/// A data section that is not contiguous.
+struct NonContigDataSectionTy {};
+
+using DataSectionTy =
+    std::variant<ContigDataSectionTy, AssumedSizeDataSectionTy,
+                 NonContigDataSectionTy>;
+
+/// The data section described by the Fortran descriptor \p Desc.
+DataSectionTy getDataSection(const CFI_cdesc_t *Desc);
 
 /// Whether the host data [\p HostPtr, \p HostPtr + \p Bytes) is present on
 /// \p Device.

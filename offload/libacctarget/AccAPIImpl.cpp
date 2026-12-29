@@ -21,7 +21,7 @@
 #include "openacc.h"
 
 #include <cstdint>
-#include <optional>
+#include <variant>
 
 namespace llvm::acc::impl::f {
 #include "AccFImplDecls.inc"
@@ -45,18 +45,6 @@ static int fortranWaitAny(DeviceTy &Device, int Count, const int64_t *WaitArg) {
     return Index;
   // Adjust indexing for fortran
   return Index + 1;
-}
-
-/// The data section described by the Fortran descriptor \p Desc of
-/// \p Routine, which must be contiguous.
-static ContigDataSectionTy
-getContigDataSectionOrAbort(const char *Routine, const CFI_cdesc_t *Desc) {
-  std::optional<ContigDataSectionTy> Section = getContigDataSection(Desc);
-  // OpenACC 3.4, sec. 3.2: An acc_error_invalid_data_section error is issued
-  // if the data section is not contiguous.
-  if (!Section)
-    REPORT_FATAL() << Routine << ": the data section is not contiguous";
-  return *Section;
 }
 
 namespace llvm::acc::impl::f {
@@ -355,7 +343,16 @@ void cfi_acc_detach_finalize_async(const CFI_cdesc_t *ptr_addr,
 }
 
 int cfi_acc_is_present(const CFI_cdesc_t *data_arg) {
-  auto [Ptr, Bytes] = getContigDataSectionOrAbort("acc_is_present", data_arg);
+  DataSectionTy Section = getDataSection(data_arg);
+  // OpenACC 3.4, sec. 3.2.25: An acc_error_invalid_data_section error is issued
+  // if data_arg is an array section that is not contiguous.
+  if (std::holds_alternative<NonContigDataSectionTy>(Section))
+    REPORT_FATAL() << "acc_is_present: the data section is not contiguous";
+  // We do not know the size of an assumed-size array, so just check if the ptr
+  // is present.
+  if (auto *AssumedSize = std::get_if<AssumedSizeDataSectionTy>(&Section))
+    return acc_is_present(AssumedSize->Ptr, 0);
+  auto [Ptr, Bytes] = std::get<ContigDataSectionTy>(Section);
   return acc_is_present(Ptr, Bytes);
 }
 

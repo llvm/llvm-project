@@ -62,6 +62,7 @@ program t
     ! Data in shared memory is present at its host address.
     call expect('present in shared memory with bytes', &
                 acc_is_present(b(n), 4))
+    call expect('assumed-size in shared memory', assumed_size_present(b))
     call expect('deviceptr in shared memory', &
                 c_associated(acc_deviceptr(b), c_loc(b)))
     call expect('hostptr in shared memory', &
@@ -80,6 +81,8 @@ program t
     call expect('zero byte is_present succeeds', acc_is_present(b(n), 0))
     call expect('not present beyond the data', &
                 .not. acc_is_present(b(n), 8))
+    call expect('assumed-size present after map_data', &
+                assumed_size_present(b))
     call expect('deviceptr is the mapped memory', &
                 c_associated(acc_deviceptr(b), d))
     call expect('deviceptr of an element', &
@@ -93,6 +96,8 @@ program t
     ! acc_unmap_data ends the data lifetime.
     call acc_unmap_data(b)
     call expect('absent after unmap_data', .not. acc_is_present(b))
+    call expect('assumed-size absent after unmap_data', &
+                .not. assumed_size_present(b))
     call expect('no deviceptr after unmap_data', &
                 .not. c_associated(acc_deviceptr(b)))
     call expect('no hostptr after unmap_data', &
@@ -103,6 +108,13 @@ program t
   print '(A)', 'PASS'
 
 contains
+  ! The size of an assumed-size array is unknown: it is present if its first
+  ! element is.
+  logical function assumed_size_present(x)
+    real :: x(*)
+    assumed_size_present = acc_is_present(x)
+  end function
+
   ! The address bytes bytes after ptr.
   type(c_ptr) function offset(ptr, bytes)
     type(c_ptr), intent(in) :: ptr
