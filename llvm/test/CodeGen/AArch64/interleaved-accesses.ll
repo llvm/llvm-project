@@ -10,7 +10,6 @@
 ; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for load_factor3_wide
 ; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for load_factor4_wide
 ; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for load_factor2_fp128
-; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for load_large_vector
 ; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for load_large_vector_intrinsic
 ; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for store_factor3_intrinsic
 ; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for store_factor3_wide_intrinsic
@@ -3043,19 +3042,14 @@ define <4 x i1> @load_large_vector(ptr %p) {
 ;
 ; CHECK-GI-LABEL: load_large_vector:
 ; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    ldp q1, q2, [x0, #32]
-; CHECK-GI-NEXT:    add x8, x0, #24
-; CHECK-GI-NEXT:    ldr q0, [x0, #80]
-; CHECK-GI-NEXT:    ldr q3, [x0]
-; CHECK-GI-NEXT:    add x9, x0, #72
-; CHECK-GI-NEXT:    ext v1.16b, v3.16b, v1.16b, #8
-; CHECK-GI-NEXT:    ext v0.16b, v2.16b, v0.16b, #8
-; CHECK-GI-NEXT:    ld1 { v3.d }[1], [x8]
-; CHECK-GI-NEXT:    ld1 { v2.d }[1], [x9]
-; CHECK-GI-NEXT:    cmeq v0.2d, v2.2d, v0.2d
-; CHECK-GI-NEXT:    cmeq v1.2d, v3.2d, v1.2d
-; CHECK-GI-NEXT:    uzp1 v0.4s, v1.4s, v0.4s
+; CHECK-GI-NEXT:    add x8, x0, #48
+; CHECK-GI-NEXT:    ld3 { v0.2d, v1.2d, v2.2d }, [x0]
+; CHECK-GI-NEXT:    ld3 { v3.2d, v4.2d, v5.2d }, [x8]
+; CHECK-GI-NEXT:    cmeq v0.2d, v0.2d, v1.2d
+; CHECK-GI-NEXT:    cmeq v1.2d, v3.2d, v4.2d
 ; CHECK-GI-NEXT:    mvn v0.16b, v0.16b
+; CHECK-GI-NEXT:    mvn v1.16b, v1.16b
+; CHECK-GI-NEXT:    uzp1 v0.4s, v0.4s, v1.4s
 ; CHECK-GI-NEXT:    xtn v0.4h, v0.4s
 ; CHECK-GI-NEXT:    ret
   %l = load <12 x ptr>, ptr %p
