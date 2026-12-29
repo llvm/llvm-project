@@ -1,8 +1,9 @@
 ! RUN: bbc -emit-hlfir -fcuda -gpu=managed %s -o - | FileCheck %s
 
-! Under -gpu=managed, ALLOCATABLE and POINTER components of derived types are
-! implicitly attributed as managed, exactly as allocatables and pointers
-! declared in an ordinary scope are (see cuda-gpu-managed.cuf).
+! Under -gpu=managed, ALLOCATABLE components of derived types are implicitly
+! attributed as managed, exactly as allocatables declared in an ordinary scope
+! are (see cuda-gpu-managed.cuf). POINTER components get no attribute: their
+! target is put in managed memory by the allocator selected at ALLOCATE.
 
 module mod_derived
   type :: t
@@ -43,8 +44,10 @@ end subroutine
 
 ! CHECK-LABEL: func.func @_QPtest_component_pointer()
 ! CHECK: fir.embox {{.*}} allocator_idx(3)
-! CHECK: cuf.allocate {{.*}} data_attr(managed) pointer -> i32
-! CHECK: cuf.deallocate {{.*}} data_attr(managed) pointer -> i32
+! CHECK-NOT: cuf.allocate
+! CHECK: fir.call @_FortranAPointerAllocate(
+! CHECK-NOT: cuf.deallocate
+! CHECK: fir.call @_FortranAPointerDeallocate(
 
 ! -----------------------------------------------------------------------------
 ! ALLOCATABLE component of a module-scope derived-type object
@@ -96,6 +99,33 @@ end subroutine
 ! CHECK: fir.embox {{.*}} allocator_idx(2)
 ! CHECK: cuf.allocate {{.*}} data_attr(device) -> i32
 ! CHECK: cuf.deallocate {{.*}} data_attr(device) -> i32
+
+! A pointer to a type with a component the user attributed is still a managed
+! object, unlike a pointer to a type whose components only the compiler
+! attributed (see cuda-gpu-managed-pointer.cuf).
+subroutine test_pointer_to_explicit_device_component()
+  use mod_explicit
+  type(td), pointer :: p
+  allocate(p)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_pointer_to_explicit_device_component()
+! CHECK: cuf.alloc !fir.box<!fir.ptr<!fir.type<_QMmod_explicitTtd{{.*}}>>> uniq_name("_QFtest_pointer_to_explicit_device_componentEp") bindc_name("p") data_attr(managed)
+! CHECK: cuf.allocate {{.*}} data_attr(managed) pointer -> i32
+
+! It is allocated with MOLD= and deallocated as a managed object too.
+subroutine test_pointer_to_explicit_device_component_mold()
+  use mod_explicit
+  type(td), pointer :: p, q
+  allocate(p)
+  allocate(q, mold=p)
+  deallocate(q)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_pointer_to_explicit_device_component_mold()
+! CHECK: cuf.allocate {{.*}} data_attr(managed) pointer -> i32
+! CHECK: cuf.allocate {{.*}} data_attr(managed) pointer -> i32
+! CHECK: cuf.deallocate {{.*}} data_attr(managed) pointer -> i32
 
 ! -----------------------------------------------------------------------------
 ! The implicit attribution must not override a memory space the user

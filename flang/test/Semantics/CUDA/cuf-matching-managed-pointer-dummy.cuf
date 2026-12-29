@@ -1,0 +1,44 @@
+! RUN: bbc -emit-hlfir -fcuda -gpu=managed %s -o - | FileCheck %s
+
+! Under -gpu=mem:managed the target of a pointer is in managed memory. A
+! pointer dummy with no CUDA attribute therefore matches a pointer actual as a
+! managed dummy does, and is a better match than a device pointer dummy.
+
+module m
+  interface gen
+    module procedure sub_host
+    module procedure sub_device
+  end interface
+  interface gen_in
+    module procedure sub_in
+  end interface
+contains
+  subroutine sub_host(x)
+    real, pointer :: x(:)
+  end subroutine
+  subroutine sub_device(x)
+    real, device, pointer :: x(:)
+  end subroutine
+  subroutine sub_in(x)
+    real, pointer, intent(in) :: x(:)
+  end subroutine
+end module
+
+subroutine driver
+  use m
+  real, pointer :: host_ptr(:)
+  real, managed, pointer :: managed_ptr(:)
+  real, device, pointer :: device_ptr(:)
+  real, target :: host_target(4)
+  call gen(host_ptr)
+  call gen(managed_ptr)
+  call gen(device_ptr)
+  ! A target that is not in managed memory still matches a pointer dummy.
+  call gen_in(host_target)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPdriver
+! CHECK: fir.call @_QMmPsub_host
+! CHECK: fir.call @_QMmPsub_host
+! CHECK: fir.call @_QMmPsub_device
+! CHECK: fir.call @_QMmPsub_in
