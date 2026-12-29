@@ -2946,45 +2946,6 @@ SDValue DAGCombiner::visitADDLike(SDNode *N) {
   EVT VT = N0.getValueType();
   SDLoc DL(N);
 
-  // fold (add x, undef) -> undef
-  if (N0.isUndef())
-    return N0;
-  if (N1.isUndef())
-    return N1;
-
-  // fold (add c1, c2) -> c1+c2
-  // only forward flags if operation was originally an add
-  if (SDValue C = DAG.FoldConstantArithmetic(
-          ISD::ADD, DL, VT, {N0, N1},
-          N->getOpcode() == ISD::ADD ? N->getFlags() : SDNodeFlags()))
-    return C;
-
-  // Canonicalize a constant to the RHS. OR and XOR move their constant to the
-  // RHS before they call this, so N is an ADD and its flags still hold.
-  if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
-      !DAG.isConstantIntBuildVectorOrConstantInt(N1)) {
-    assert(N->getOpcode() == ISD::ADD &&
-           "OR and XOR should canonicalize first");
-    return DAG.getNode(ISD::ADD, DL, VT, N1, N0, N->getFlags());
-  }
-
-  if (areBitwiseNotOfEachother(N0, N1))
-    return DAG.getConstant(APInt::getAllOnes(VT.getScalarSizeInBits()), DL, VT);
-
-  // fold vector ops
-  if (VT.isVector()) {
-    if (SDValue FoldedVOp = SimplifyVBinOp(N, DL))
-      return FoldedVOp;
-
-    // fold (add x, 0) -> x, vector edition
-    if (ISD::isConstantSplatVectorAllZeros(N1))
-      return N0;
-  }
-
-  // fold (add x, 0) -> x
-  if (isNullConstant(N1))
-    return N0;
-
   if (N0.getOpcode() == ISD::SUB) {
     SDValue N00 = N0.getOperand(0);
     SDValue N01 = N0.getOperand(1);
@@ -3307,6 +3268,39 @@ SDValue DAGCombiner::visitADD(SDNode *N) {
   SDValue N1 = N->getOperand(1);
   EVT VT = N0.getValueType();
   SDLoc DL(N);
+
+  // fold (add x, undef) -> undef
+  if (N0.isUndef())
+    return N0;
+  if (N1.isUndef())
+    return N1;
+
+  // fold (add c1, c2) -> c1+c2
+  if (SDValue C =
+          DAG.FoldConstantArithmetic(ISD::ADD, DL, VT, {N0, N1}, N->getFlags()))
+    return C;
+
+  // canonicalize constant to RHS
+  if (DAG.isConstantIntBuildVectorOrConstantInt(N0) &&
+      !DAG.isConstantIntBuildVectorOrConstantInt(N1))
+    return DAG.getNode(ISD::ADD, DL, VT, N1, N0, N->getFlags());
+
+  if (areBitwiseNotOfEachother(N0, N1))
+    return DAG.getAllOnesConstant(DL, VT);
+
+  // fold vector ops
+  if (VT.isVector()) {
+    if (SDValue FoldedVOp = SimplifyVBinOp(N, DL))
+      return FoldedVOp;
+
+    // fold (add x, 0) -> x, vector edition
+    if (ISD::isConstantSplatVectorAllZeros(N1))
+      return N0;
+  }
+
+  // fold (add x, 0) -> x
+  if (isNullConstant(N1))
+    return N0;
 
   if (SDValue Combined = visitADDLike(N))
     return Combined;
@@ -7397,7 +7391,7 @@ static SDValue foldAndOrOfSETCC(SDNode *LogicOp, SelectionDAG &DAG) {
   return SDValue();
 }
 
-// Combine `(select c, (X & 1), 0)` -> `(and (zext c), X)`.
+// Combine `(select c, (X & 1), 0)` -> `(and (zext c), (freeze X))`.
 // We canonicalize to the `select` form in the middle end, but the `and` form
 // gets better codegen and all tested targets (arm, x86, riscv)
 static SDValue combineSelectAsExtAnd(SDValue Cond, SDValue T, SDValue F,
@@ -7421,7 +7415,9 @@ static SDValue combineSelectAsExtAnd(SDValue Cond, SDValue T, SDValue F,
 
   SDValue CondMask =
       OpVT == CondVT ? Cond : DAG.getBoolExtOrTrunc(Cond, DL, OpVT, CondVT);
-  return DAG.getNode(ISD::AND, DL, OpVT, CondMask, T.getOperand(0));
+  return DAG.getNode(
+      ISD::AND, DL, OpVT, CondMask,
+      DAG.getFreeze(T.getOperand(0), UndefPoisonKind::PoisonOnly));
 }
 
 /// The mask that the single-bit-test select fold ANDs with the selected value:
@@ -32012,8 +32008,8 @@ SDValue DAGCombiner::foldSelectCCToShiftAnd(const SDLoc &DL, SDValue N0,
                                             ISD::CondCode CC) {
   // If this is a select where the false operand is zero and the compare is a
   // check of the sign bit, see if we can perform the "gzip trick":
-  // select_cc setlt X, 0, A, 0 -> and (sra X, size(X)-1), A
-  // select_cc setgt X, 0, A, 0 -> and (not (sra X, size(X)-1)), A
+  // select_cc setlt X, 0, A, 0 -> and (sra X, size(X)-1), (freeze A)
+  // select_cc setgt X, 0, A, 0 -> and (not (sra X, size(X)-1)), (freeze A)
   EVT XType = N0.getValueType();
   EVT AType = N2.getValueType();
   if (!isNullConstant(N3) || !XType.bitsGE(AType))
@@ -32074,6 +32070,9 @@ SDValue DAGCombiner::foldSelectCCToShiftAnd(const SDLoc &DL, SDValue N0,
   if (CC == ISD::SETGT)
     Shift = DAG.getNOT(DL, Shift, AType);
 
+  // If the select picks the 0, it doesn't depend on A, but the AND does.
+  if (N0 != N2)
+    N2 = DAG.getFreeze(N2, UndefPoisonKind::PoisonOnly);
   return DAG.getNode(ISD::AND, DL, AType, Shift, N2);
 }
 
@@ -32262,7 +32261,8 @@ SDValue DAGCombiner::SimplifySelectCC(const SDLoc &DL, SDValue N0, SDValue N1,
   if (SDValue V = foldSelectCCToShiftAnd(DL, N0, N1, N2, N3, CC))
     return V;
 
-  // fold (select_cc seteq (and x, y), 0, 0, A) -> (and (sra (shl x)) A)
+  // fold (select_cc seteq (and x, y), 0, 0, A)
+  //   -> (and (sra (shl x)) (freeze A))
   // where y is has a single bit set.
   // A plaintext description would be, we can turn the SELECT_CC into an AND
   // when the condition can be materialized as an all-ones register.  Any
@@ -32275,7 +32275,8 @@ SDValue DAGCombiner::SimplifySelectCC(const SDLoc &DL, SDValue N0, SDValue N1,
     if (ConstAndRHS && ConstAndRHS->getAPIntValue().isPowerOf2()) {
       unsigned BitIdx = ConstAndRHS->getAPIntValue().logBase2();
       if (SDValue Mask = getSingleBitTestMask(DAG, SDLoc(N0), AndLHS, BitIdx))
-        return DAG.getNode(ISD::AND, DL, VT, Mask, N3);
+        return DAG.getNode(ISD::AND, DL, VT, Mask,
+                           DAG.getFreeze(N3, UndefPoisonKind::PoisonOnly));
     }
   }
 

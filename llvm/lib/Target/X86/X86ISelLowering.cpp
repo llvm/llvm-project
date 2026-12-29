@@ -2635,16 +2635,18 @@ X86TargetLowering::X86TargetLowering(const X86TargetMachine &TM,
 
   // Partial reductions that map onto the dot product instructions:
   //   vpdpbusd / vpdpwssd (AVX512-VNNI, AVX-VNNI)
-  //   vpdpbssd / vpdpbuud (AVX-VNNI-INT8, AVX10.2)
-  //   vpdpwsud / vpdpwuud (AVX-VNNI-INT16, AVX10.2)
+  //   vpdpbssd / vpdpbuud (AVX-VNNI-INT8, AVX10_V1_AUX)
+  //   vpdpwsud / vpdpwuud (AVX-VNNI-INT16, AVX10_V1_AUX)
   //   vdpbf16ps (AVX512-BF16)
   //   vdpphps (AVX10.2)
   // 512-bit shapes are split in two when only the VEX encoding is available.
   // Without VNNI, the signed i16 dot product uses pmaddwd + paddd instead.
   if (!Subtarget.useSoftFloat()) {
     bool HasVNNI = Subtarget.hasVNNI() || Subtarget.hasAVXVNNI();
-    bool HasVNNIINT8 = Subtarget.hasAVXVNNIINT8() || Subtarget.hasAVX10_2();
-    bool HasVNNIINT16 = Subtarget.hasAVXVNNIINT16() || Subtarget.hasAVX10_2();
+    bool HasVNNIINT8 =
+        Subtarget.hasAVXVNNIINT8() || Subtarget.hasAVX10_V1_AUX();
+    bool HasVNNIINT16 =
+        Subtarget.hasAVXVNNIINT16() || Subtarget.hasAVX10_V1_AUX();
     for (MVT AccVT : {MVT::v4i32, MVT::v8i32, MVT::v16i32}) {
       if (AccVT == MVT::v16i32 && !Subtarget.useAVX512Regs())
         break;
@@ -2944,8 +2946,8 @@ X86TargetLowering::X86TargetLowering(const X86TargetMachine &TM,
   MaxLoadsPerMemcmp = 2;
   MaxLoadsPerMemcmpOptSize = 2;
 
-  // Default loop alignment, which can be replaced by -align-loops or the
-  // "align-loops" function attribute and raised by llvm.loop.align metadata.
+  // Default loop alignment, which can be replaced by the "align-loops"
+  // function attribute and raised by llvm.loop.align metadata.
   setPrefLoopAlignment(Align(16));
 
   // An out-of-order CPU can speculatively execute past a predictable branch,
@@ -7405,19 +7407,19 @@ static SDValue peekThroughCompletePermute(SDValue Op, const SelectionDAG &DAG) {
 
 static SDValue removeUnnecessaryPermutes(const SDLoc &DL, SDValue Op,
                                          SelectionDAG &DAG) {
-  Op = peekThroughBitcasts(Op);
-
   if (SDValue NewSrc = peekThroughCompletePermute(Op, DAG))
     return NewSrc;
 
-  if (Op.getOpcode() == X86ISD::PACKSS) {
-    SDValue NewLHS = removeUnnecessaryPermutes(DL, Op.getOperand(0), DAG);
-    SDValue NewRHS = removeUnnecessaryPermutes(DL, Op.getOperand(1), DAG);
+  SDValue BC = peekThroughBitcasts(Op);
+  if (BC.getOpcode() == X86ISD::PACKSS &&
+      (BC.getScalarValueSizeInBits() % Op.getScalarValueSizeInBits()) == 0) {
+    SDValue NewLHS = removeUnnecessaryPermutes(DL, BC.getOperand(0), DAG);
+    SDValue NewRHS = removeUnnecessaryPermutes(DL, BC.getOperand(1), DAG);
     if (NewLHS || NewRHS) {
-      MVT SrcVT = Op.getOperand(0).getSimpleValueType();
-      NewLHS = NewLHS ? DAG.getBitcast(SrcVT, NewLHS) : Op.getOperand(0);
-      NewRHS = NewRHS ? DAG.getBitcast(SrcVT, NewRHS) : Op.getOperand(1);
-      return DAG.getNode(Op.getOpcode(), DL, Op.getValueType(), NewLHS, NewRHS);
+      MVT SrcVT = BC.getOperand(0).getSimpleValueType();
+      NewLHS = NewLHS ? DAG.getBitcast(SrcVT, NewLHS) : BC.getOperand(0);
+      NewRHS = NewRHS ? DAG.getBitcast(SrcVT, NewRHS) : BC.getOperand(1);
+      return DAG.getNode(BC.getOpcode(), DL, BC.getValueType(), NewLHS, NewRHS);
     }
   }
 
@@ -35283,13 +35285,13 @@ static SDValue LowerPARTIAL_REDUCE_MLA(SDValue Op,
       Has512 = Subtarget.hasVNNI();
     } else {
       Opc = X86ISD::VPDPWSUD;
-      Has512 = Subtarget.hasAVX10_2();
+      Has512 = Subtarget.hasAVX10_V1_AUX();
     }
     break;
   case ISD::PARTIAL_REDUCE_SMLA:
     if (IsI8) {
       Opc = X86ISD::VPDPBSSD;
-      Has512 = Subtarget.hasAVX10_2();
+      Has512 = Subtarget.hasAVX10_V1_AUX();
     } else {
       Opc = X86ISD::VPDPWSSD;
       Has512 = Subtarget.hasVNNI();
@@ -35297,7 +35299,7 @@ static SDValue LowerPARTIAL_REDUCE_MLA(SDValue Op,
     break;
   case ISD::PARTIAL_REDUCE_UMLA:
     Opc = IsI8 ? X86ISD::VPDPBUUD : X86ISD::VPDPWUUD;
-    Has512 = Subtarget.hasAVX10_2();
+    Has512 = Subtarget.hasAVX10_V1_AUX();
     break;
   }
 
@@ -41041,17 +41043,20 @@ unsigned X86TargetLowering::ComputeNumSignBitsForTargetNode(
     // Helper to detect PACKSSDW(BITCAST(PACKSSDW(X)),BITCAST(PACKSSDW(Y)))
     // patterns often used to compact vXi64 allsignbit patterns.
     auto NumSignBitsPACKSS = [&](SDValue V, const APInt &Elts) -> unsigned {
-      SDValue BC = peekThroughBitcasts(V);
-      if (BC.getOpcode() == X86ISD::PACKSS &&
-          BC.getScalarValueSizeInBits() == 16 &&
-          V.getScalarValueSizeInBits() == 32) {
-        SDValue BC0 = peekThroughBitcasts(BC.getOperand(0));
-        SDValue BC1 = peekThroughBitcasts(BC.getOperand(1));
-        if (BC0.getScalarValueSizeInBits() == 64 &&
-            BC1.getScalarValueSizeInBits() == 64 &&
-            DAG.ComputeNumSignBits(BC0, Depth + 1) == 64 &&
-            DAG.ComputeNumSignBits(BC1, Depth + 1) == 64)
-          return 32;
+      if (V.getScalarValueSizeInBits() == 32) {
+        SDValue BC = peekThroughBitcasts(V);
+        if (BC.getOpcode() == X86ISD::VPERMI)
+          BC = peekThroughBitcasts(BC.getOperand(0));
+        if (BC.getOpcode() == X86ISD::PACKSS &&
+            BC.getScalarValueSizeInBits() == 16) {
+          SDValue BC0 = peekThroughBitcasts(BC.getOperand(0));
+          SDValue BC1 = peekThroughBitcasts(BC.getOperand(1));
+          if (BC0.getScalarValueSizeInBits() == 64 &&
+              BC1.getScalarValueSizeInBits() == 64 &&
+              DAG.ComputeNumSignBits(BC0, Depth + 1) == 64 &&
+              DAG.ComputeNumSignBits(BC1, Depth + 1) == 64)
+            return 32;
+        }
       }
       return DAG.ComputeNumSignBits(V, Elts, Depth + 1);
     };

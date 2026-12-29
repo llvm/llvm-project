@@ -44,7 +44,8 @@ LIBC_INLINE_VAR constexpr size_t native_vector_size = 64 / sizeof(T);
 #elif defined(LIBC_TARGET_CPU_HAS_AVX2)
 template <typename T>
 LIBC_INLINE_VAR constexpr size_t native_vector_size = 32 / sizeof(T);
-#elif defined(LIBC_TARGET_CPU_HAS_SSE2) || defined(LIBC_TARGET_CPU_HAS_ARM_NEON)
+#elif defined(LIBC_TARGET_CPU_HAS_SSE2) ||                                     \
+    defined(LIBC_TARGET_CPU_HAS_ARM_NEON) || defined(LIBC_TARGET_CPU_HAS_MVE)
 template <typename T>
 LIBC_INLINE_VAR constexpr size_t native_vector_size = 16 / sizeof(T);
 #else
