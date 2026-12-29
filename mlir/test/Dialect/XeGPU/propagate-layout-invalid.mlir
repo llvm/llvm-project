@@ -1,4 +1,4 @@
-// RUN: mlir-opt -xevm-attach-target='chip=cri' -test-xegpu-propagate-layouts="layout-kind=lane" -split-input-file -verify-diagnostics %s
+// RUN: mlir-opt -xevm-attach-target='chip=cri' -test-xegpu-propagate-layouts="layout-kind=inst" -split-input-file -verify-diagnostics %s
 
 // The default DPAS A / B lane layouts pair only with the native C/D lane
 // layout, so a dpas that specifies only a non-native layout_cd is rejected.
