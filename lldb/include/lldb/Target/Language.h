@@ -567,11 +567,10 @@ public:
   }
 
   /// Returns an explanation of why there is no variable named \p name in
-  /// \p sc, for example because \p sc is a closure that didn't capture a
-  /// variable of that name from its parent function, or an empty string.
-  virtual std::string
-  GetMissingVariableDiagnostic(llvm::StringRef name,
-                               const SymbolContext &sc) const {
+  /// \p frame, for example because \p frame is a closure that didn't capture
+  /// a variable of that name from its parent function, or an empty string.
+  virtual std::string GetMissingVariableDiagnostic(llvm::StringRef name,
+                                                   StackFrame &frame) const {
     return {};
   }
 
