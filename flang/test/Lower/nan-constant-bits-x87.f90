@@ -6,10 +6,11 @@
 subroutine test_nan_kind10(x10)
   real(10) :: x10
 
-  ! Use REAL(boz, 10) which takes the BOZ digits as the bit pattern of the
-  ! resultinstead of TRANSFER from INTEGER(16) like the other
-  ! nan-constant-bits- tests because TRANSFER is host endianness dependent as
-  ! it is folded by copying host bytes.
+  ! Use REAL(boz, 10), which takes the BOZ digits as the bit pattern of the
+  ! result. The other nan-constant-bits tests use TRANSFER between types of
+  ! the same size. Folding TRANSFER here would copy host bytes from the
+  ! 128-bit INTEGER(16) into a result with only 80 value bits, so the bit
+  ! pattern would depend on host byte order.
   x10 = real(z'7FFF8000000000000001', 10) ! signaling NaN with payload
 end subroutine
 
