@@ -1557,6 +1557,19 @@ func.func @test_fold_i1_to_i32_cast() -> tensor<i32> {
 
 // -----
 
+// CHECK-LABEL: @test_fold_i1_to_f32_cast
+// CHECK-DAG: %[[I:.*]] = tosa.const values(dense<1> : tensor<2xi32>)
+// CHECK-DAG: %[[F:.*]] = tosa.const values(dense<1.000000e+00> : tensor<2xf32>)
+// CHECK: return %[[I]], %[[F]]
+func.func @test_fold_i1_to_f32_cast() -> (tensor<2xi32>, tensor<2xf32>) {
+  %t = "tosa.const"() <{values = dense<true> : tensor<2xi1>}> : () -> tensor<2xi1>
+  %i = tosa.cast %t : (tensor<2xi1>) -> tensor<2xi32>
+  %f = tosa.cast %t : (tensor<2xi1>) -> tensor<2xf32>
+  return %i, %f : tensor<2xi32>, tensor<2xf32>
+}
+
+// -----
+
 // CHECK-LABEL: @test_fold_i32_to_i1_cast
 // CHECK: %[[OUT:.*]] = tosa.const values(dense<true> : tensor<i1>) : () -> tensor<i1>
 // CHECK: return %[[OUT]] : tensor<i1>
