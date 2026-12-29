@@ -53,10 +53,108 @@ exit:
   ret void
 }
 
+define void @postinc_symbolic_start_unsigned_noundef(i32 noundef %start, i32 noundef %n, i1 noundef %c) {
+; CHECK-LABEL: define void @postinc_symbolic_start_unsigned_noundef(
+; CHECK-SAME: i32 noundef [[START:%.*]], i32 noundef [[N:%.*]], i1 noundef [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[PRE:%.*]] = icmp ult i32 [[START]], [[N]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
+; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
+; CHECK:       [[LOOP_HEADER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    [[C_1:%.*]] = icmp slt i32 [[IV]], [[N]]
+; CHECK-NEXT:    call void @use(i1 [[C_1]])
+; CHECK-NEXT:    [[C_2:%.*]] = icmp sge i32 [[IV]], [[START]]
+; CHECK-NEXT:    call void @use(i1 [[C_2]])
+; CHECK-NEXT:    br i1 [[C]], label %[[EXIT:.*]], label %[[LOOP_LATCH]]
+; CHECK:       [[LOOP_LATCH]]:
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw i32 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i32 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP_HEADER]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %pre = icmp ult i32 %start, %n
+  call void @llvm.assume(i1 %pre)
+  br label %loop.header
+
+loop.header:
+  %iv = phi i32 [ %start, %entry ], [ %iv.next, %loop.latch ]
+  %t = icmp ult i32 %iv, %n
+  call void @use(i1 %t)
+  %t.2 = icmp uge i32 %iv, %start
+  call void @use(i1 %t.2)
+  %c.1 = icmp slt i32 %iv, %n
+  call void @use(i1 %c.1)
+  %c.2 = icmp sge i32 %iv, %start
+  call void @use(i1 %c.2)
+  br i1 %c, label %exit, label %loop.latch
+
+loop.latch:
+  %iv.next = add i32 %iv, 1
+  %ec = icmp eq i32 %iv.next, %n
+  br i1 %ec, label %exit, label %loop.header
+
+exit:
+  ret void
+}
+
 ; The signed facts need the signed precondition.
 define void @postinc_symbolic_start_signed(i32 %start, i32 %n, i1 %c) {
 ; CHECK-LABEL: define void @postinc_symbolic_start_signed(
 ; CHECK-SAME: i32 [[START:%.*]], i32 [[N:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[PRE:%.*]] = icmp slt i32 [[START]], [[N]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
+; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
+; CHECK:       [[LOOP_HEADER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    [[C_1:%.*]] = icmp ult i32 [[IV]], [[N]]
+; CHECK-NEXT:    call void @use(i1 [[C_1]])
+; CHECK-NEXT:    [[C_2:%.*]] = icmp uge i32 [[IV]], [[START]]
+; CHECK-NEXT:    call void @use(i1 [[C_2]])
+; CHECK-NEXT:    br i1 [[C]], label %[[EXIT:.*]], label %[[LOOP_LATCH]]
+; CHECK:       [[LOOP_LATCH]]:
+; CHECK-NEXT:    [[IV_NEXT]] = add nsw i32 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i32 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP_HEADER]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %pre = icmp slt i32 %start, %n
+  call void @llvm.assume(i1 %pre)
+  br label %loop.header
+
+loop.header:
+  %iv = phi i32 [ %start, %entry ], [ %iv.next, %loop.latch ]
+  %t = icmp slt i32 %iv, %n
+  call void @use(i1 %t)
+  %t.2 = icmp sge i32 %iv, %start
+  call void @use(i1 %t.2)
+  %c.1 = icmp ult i32 %iv, %n
+  call void @use(i1 %c.1)
+  %c.2 = icmp uge i32 %iv, %start
+  call void @use(i1 %c.2)
+  br i1 %c, label %exit, label %loop.latch
+
+loop.latch:
+  %iv.next = add i32 %iv, 1
+  %ec = icmp eq i32 %iv.next, %n
+  br i1 %ec, label %exit, label %loop.header
+
+exit:
+  ret void
+}
+
+define void @postinc_symbolic_start_signed_noundef(i32 noundef %start, i32 noundef %n, i1 noundef %c) {
+; CHECK-LABEL: define void @postinc_symbolic_start_signed_noundef(
+; CHECK-SAME: i32 noundef [[START:%.*]], i32 noundef [[N:%.*]], i1 noundef [[C:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[PRE:%.*]] = icmp slt i32 [[START]], [[N]]
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
@@ -241,6 +339,51 @@ exit:
 define void @phi_compare_symbolic_start_non_strict_precondition(i32 %start, i32 %n, i1 %c) {
 ; CHECK-LABEL: define void @phi_compare_symbolic_start_non_strict_precondition(
 ; CHECK-SAME: i32 [[START:%.*]], i32 [[N:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[PRE:%.*]] = icmp ule i32 [[START]], [[N]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
+; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
+; CHECK:       [[LOOP_HEADER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i32 [[IV]], [[N]]
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP_LATCH]]
+; CHECK:       [[LOOP_LATCH]]:
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    [[C_0:%.*]] = icmp sge i32 [[IV]], [[START]]
+; CHECK-NEXT:    call void @use(i1 [[C_0]])
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw i32 [[IV]], 1
+; CHECK-NEXT:    br i1 [[C]], label %[[EXIT]], label %[[LOOP_HEADER]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %pre = icmp ule i32 %start, %n
+  call void @llvm.assume(i1 %pre)
+  br label %loop.header
+
+loop.header:
+  %iv = phi i32 [ %start, %entry ], [ %iv.next, %loop.latch ]
+  %ec = icmp eq i32 %iv, %n
+  br i1 %ec, label %exit, label %loop.latch
+
+loop.latch:
+  %t = icmp uge i32 %iv, %start
+  call void @use(i1 %t)
+  %c.0 = icmp sge i32 %iv, %start
+  call void @use(i1 %c.0)
+  %c.1 = icmp uge i32 %iv, %start
+  call void @use(i1 %c.1)
+  %iv.next = add i32 %iv, 1
+  br i1 %c, label %exit, label %loop.header
+
+exit:
+  ret void
+}
+
+define void @phi_compare_symbolic_start_non_strict_precondition_noundef(i32 noundef %start, i32 noundef %n, i1 noundef %c) {
+; CHECK-LABEL: define void @phi_compare_symbolic_start_non_strict_precondition_noundef(
+; CHECK-SAME: i32 noundef [[START:%.*]], i32 noundef [[N:%.*]], i1 noundef [[C:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[PRE:%.*]] = icmp ule i32 [[START]], [[N]]
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
@@ -576,6 +719,39 @@ exit:
   ret void
 }
 
+define void @postinc_symbolic_start_header_is_latch_noundef(i32 noundef %start, i32 noundef %n) {
+; CHECK-LABEL: define void @postinc_symbolic_start_header_is_latch_noundef(
+; CHECK-SAME: i32 noundef [[START:%.*]], i32 noundef [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[PRE:%.*]] = icmp ult i32 [[START]], [[N]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw i32 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i32 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %pre = icmp ult i32 %start, %n
+  call void @llvm.assume(i1 %pre)
+  br label %loop
+
+loop:
+  %iv = phi i32 [ %start, %entry ], [ %iv.next, %loop ]
+  %t = icmp ult i32 %iv, %n
+  call void @use(i1 %t)
+  %iv.next = add i32 %iv, 1
+  %ec = icmp eq i32 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
 define void @phi_compare_symbolic_start_header_is_latch(i32 %start, i32 %n) {
 ; CHECK-LABEL: define void @phi_compare_symbolic_start_header_is_latch(
 ; CHECK-SAME: i32 [[START:%.*]], i32 [[N:%.*]]) {
@@ -625,6 +801,42 @@ exit:
 define void @postinc_symbolic_start_header_is_latch_exit_block(i32 %start, i32 %n) {
 ; CHECK-LABEL: define void @postinc_symbolic_start_header_is_latch_exit_block(
 ; CHECK-SAME: i32 [[START:%.*]], i32 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[PRE:%.*]] = icmp ult i32 [[START]], [[N]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw i32 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i32 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    ret void
+;
+entry:
+  %pre = icmp ult i32 %start, %n
+  call void @llvm.assume(i1 %pre)
+  br label %loop
+
+loop:
+  %iv = phi i32 [ %start, %entry ], [ %iv.next, %loop ]
+  %iv.next = add i32 %iv, 1
+  %ec = icmp eq i32 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  %t = icmp ult i32 %iv, %n
+  call void @use(i1 %t)
+  %c.1 = icmp ule i32 %iv.next, %n
+  call void @use(i1 %c.1)
+  ret void
+}
+
+define void @postinc_symbolic_start_header_is_latch_exit_block_noundef(i32 noundef %start, i32 noundef %n) {
+; CHECK-LABEL: define void @postinc_symbolic_start_header_is_latch_exit_block_noundef(
+; CHECK-SAME: i32 noundef [[START:%.*]], i32 noundef [[N:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[PRE:%.*]] = icmp ult i32 [[START]], [[N]]
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[PRE]])
