@@ -21,7 +21,7 @@ int sizeofOperand() {
 
 void sizeofOperandIsReachable() {
   (void)(Return(), sizeof(NoReturn().m()));
-  g();
+  g(); // no-warning: the destructor never runs
 }
 
 int alignofOperand() {
