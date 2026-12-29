@@ -352,3 +352,21 @@ func.func @forwarded_uses(%x: i32, %y: i32) -> i32 {
 ^join(%produced: i32, %unused: i32, %result: i32):
   return %result : i32
 }
+
+// -----
+
+// The error edge produces the only argument and forwards no operands. Even
+// though the argument is unused, the success edge must still supply it.
+// CHECK-LABEL: func.func @produced_only(
+// CHECK-NEXT:   %[[SUM:.*]] = arith.addi
+// CHECK-NEXT:   "test.internal_br"(%[[SUM]])[^bb1, ^bb1]
+// CHECK:      ^bb1(%{{.*}}: i32):
+// CHECK-NEXT:   return
+func.func @produced_only(%x: i32, %y: i32) {
+  %sum = arith.addi %x, %y : i32
+  "test.internal_br"(%sum) [^join, ^join] {
+    operandSegmentSizes = array<i32: 1, 0>
+  } : (i32) -> ()
+^join(%unused: i32):
+  return
+}

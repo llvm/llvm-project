@@ -322,6 +322,7 @@ private:
 } // namespace
 
 static bool isUseSpeciallyKnownDead(OpOperand &use, LiveMap &liveMap) {
+  assert(liveMap.wasProvenLive(use.getOwner()) && "expected a live user");
   // This pass generally treats all uses of an op as live if the op itself is
   // considered live. However, for successor operands to terminators we need a
   // finer-grained notion where we deduce liveness for operands individually.
@@ -371,20 +372,19 @@ static void propagateTerminatorLiveness(Operation *op, LiveMap &liveMap) {
   // Keep produced arguments live and map forwarded operands to the block
   // arguments whose liveness they depend on.
   for (unsigned i = 0, e = op->getNumSuccessors(); i != e; ++i) {
-    Block *successor = op->getSuccessor(i);
+    auto args = op->getSuccessor(i)->getArguments();
     // Computing a successor operand range can itself be expensive.
-    if (successor->getNumArguments() == 0)
+    if (args.empty())
       continue;
     SuccessorOperands successorOperands =
         branchInterface.getSuccessorOperands(i);
-    for (unsigned j = 0, end = successorOperands.size(); j != end; ++j) {
-      BlockArgument arg = successor->getArgument(j);
-      if (successorOperands.isOperandProduced(j))
-        liveMap.setProvedLive(arg);
-      else
-        liveMap.recordSuccessorArgument(
-            op->getOpOperand(successorOperands.getOperandIndex(j)), arg);
-    }
+    unsigned produced = successorOperands.getProducedOperandCount();
+    for (BlockArgument arg : args.take_front(produced))
+      liveMap.setProvedLive(arg);
+    for (auto [use, arg] :
+         llvm::zip_equal(successorOperands.getMutableForwardedOperands(),
+                         args.drop_front(produced)))
+      liveMap.recordSuccessorArgument(use, arg);
   }
 }
 
