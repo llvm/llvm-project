@@ -1,0 +1,23 @@
+# Check that the output does not depend on the number of threads.
+
+# RUN: llvm-mc -triple x86_64-unknown-linux %p/../Inputs/type_dedup_v5/a.s -filetype=obj -o %t-a.o \
+# RUN:         -split-dwarf-file=%t-a.dwo -dwarf-version=5
+# RUN: llvm-mc -triple x86_64-unknown-linux %p/../Inputs/type_dedup_v5/b.s -filetype=obj -o %t-b.o \
+# RUN:         -split-dwarf-file=%t-b.dwo -dwarf-version=5
+# RUN: llvm-dwp --threads=1 %t-a.dwo %t-b.dwo -o %t-v5-1.dwp
+# RUN: llvm-dwp --threads=3 %t-a.dwo %t-b.dwo -o %t-v5-3.dwp
+# RUN: llvm-dwp %t-a.dwo %t-b.dwo -o %t-v5.dwp
+# RUN: cmp %t-v5-1.dwp %t-v5-3.dwp
+# RUN: cmp %t-v5-1.dwp %t-v5.dwp
+
+# RUN: llvm-dwp --threads=1 %p/../Inputs/merge/notypes/c.dwo %p/../Inputs/merge/notypes/ab.dwp \
+# RUN:   %p/../Inputs/type_dedup/a.dwo -o %t-v4-1.dwp
+# RUN: llvm-dwp --threads=3 %p/../Inputs/merge/notypes/c.dwo %p/../Inputs/merge/notypes/ab.dwp \
+# RUN:   %p/../Inputs/type_dedup/a.dwo -o %t-v4-3.dwp
+# RUN: cmp %t-v4-1.dwp %t-v4-3.dwp
+
+# RUN: not llvm-dwp --threads=0 %t-a.dwo -o %t.dwp 2>&1 | FileCheck --check-prefix=ZERO %s
+# RUN: not llvm-dwp --threads=x %t-a.dwo -o %t.dwp 2>&1 | FileCheck --check-prefix=INVALID %s
+
+# ZERO: invalid value for --threads: '0', expected a positive integer
+# INVALID: invalid value for --threads: 'x', expected a positive integer
