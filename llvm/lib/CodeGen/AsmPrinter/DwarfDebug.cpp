@@ -2257,13 +2257,18 @@ void DwarfDebug::beginInstruction(const MachineInstr *MI) {
   if (ScopeUsesKeyInstructions && DL && DL.getLine())
     IsKey = KeyInstructions.contains(MI);
 
-  if (!DL && MI == PrologEndLoc) {
-    // In rare situations, we might want to place the end of the prologue
-    // somewhere that doesn't have a source location already. It should be in
-    // the entry block.
+  // In rare situations, we might want to place the end of the prologue
+  // somewhere that doesn't have a source location already, or only a line 0
+  // one, which isn't a place for a breakpoint. Give it the scope line. A scope
+  // line of zero, as in an artificial function, is no better than a line 0
+  // location, which is then left as it is.
+  if (MI == PrologEndLoc &&
+      (!DL || (DL.getLine() == 0 && SP->getScopeLine() != 0))) {
+    // It should be in the entry block: past it only a call can be chosen, and
+    // that call was already given the scope line.
     assert(MI->getParent() == &*MI->getMF()->begin());
     recordSourceLine(SP->getScopeLine(), 0, SP,
-                     DWARF2_FLAG_PROLOGUE_END | DWARF2_FLAG_IS_STMT);
+                     Flags | DWARF2_FLAG_PROLOGUE_END | DWARF2_FLAG_IS_STMT);
     return;
   }
 
@@ -2460,9 +2465,13 @@ findPrologueEndLoc(const MachineFunction *MF) {
     // and put prologue_end there. This isn't ideal, but signals that the call
     // is where execution in the function starts, and is less catastrophic than
     // stepping over the call.
+    // A call that is marked as implicit code isn't one of the function's own,
+    // but one that the compiler added, like those of a sanitizer's prologue.
+    // Stepping over it is what we want: the function's own code, which may
+    // store its arguments, only starts after it.
     if (CurInst->isCall()) {
       if (const DILocation *Loc = CurInst->getDebugLoc().get();
-          Loc && Loc->getLine() == 0) {
+          Loc && Loc->getLine() == 0 && !Loc->isImplicitCode()) {
         // Create and assign the scope-line position.
         unsigned ScopeLine = SP->getScopeLine();
         DILocation *ScopeLineDILoc =
