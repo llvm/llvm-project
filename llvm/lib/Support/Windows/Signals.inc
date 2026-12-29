@@ -589,7 +589,12 @@ void llvm::sys::RunInterruptHandlers() {
   // error handler). We must ensure that the critical section is properly
   // initialized.
   InitializeThreading();
-  Cleanup(true);
+  // Only remove the files registered for removal; do not run the signal
+  // handlers.  report_fatal_error with no registered error handler reaches
+  // here on the graceful-exit path and must not dump a backtrace, matching the
+  // Unix implementation.  Real crashes still dump a backtrace via
+  // LLVMUnhandledExceptionFilter, which calls Cleanup(true).
+  Cleanup(false);
 }
 
 /// Find the Windows Registry Key for a given location.
