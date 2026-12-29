@@ -175,7 +175,7 @@ defm : BoolField<"ppc-use-base-pointer", "true",
 // PPCTargetMachine.cpp
 defm : BoolField<"ppc-branch-coalesce", "false",
   "enable coalescing of duplicate branches for PPC">;
-defm : BoolField<"ppc-ctr-loops", "true",
+defm : BoolField<"ppc-enable-ctr-loops", "true",
   "Enable CTR loops for PPC">;
 defm : BoolField<"ppc-extra-toc-reg-deps", "true",
   "Add extra TOC register dependencies">;
