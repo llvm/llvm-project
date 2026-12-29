@@ -367,10 +367,13 @@ PrologEpilogInserterPass::run(MachineFunction &MF,
 
   // We change the CFG in multiple cases, such as with stack-clash protection
   // enabled, segmented stacks, and HiPE. The only CFG modifications the pass
-  // ever performs add blocks, so we can just check the block count.
+  // ever performs add blocks, so we can just check the block count. We
+  // use getNumBlockIDs to avoid the O(N) walk of MF.size(). This is safe
+  // because we never call RenumberBlocks, so getNumBlockIDs strictly increases
+  // whenever a new block is inserted.
   // TODO: We should propagate this info directly once we are done with NewPM
   // transition.
-  if (MF.size() != OriginalBlockCount)
+  if (MF.getNumBlockIDs() != OriginalBlockCount)
     return getMachineFunctionPassPreservedAnalyses();
 
   return getMachineFunctionPassPreservedAnalyses().preserveSet<CFGAnalyses>();
