@@ -1,0 +1,100 @@
+# RUN: llc -mtriple=aarch64 -run-pass=prolog-epilog,machine-outliner \
+# RUN:   -verify-machineinstrs %s -o - | FileCheck %s --check-prefix=MIXED
+# RUN: sed '/^  define /s/noreturn //' %s | llc -mtriple=aarch64 -x mir \
+# RUN:   -run-pass=prolog-epilog,machine-outliner -verify-machineinstrs -o - | \
+# RUN:   FileCheck %s --check-prefix=SINGLE
+
+# The call to callee requires an LR spill in the outlined function. Of the
+# two noreturn callers, only reg_save can use X19 to save LR. Choosing stack
+# saves for all three callers and then dropping needs_stack used to leave
+# two callers with a frame that required a second stack fixup.
+#
+# Without the noreturn attributes, all callers can use a plain BL. Check that
+# the outlined function adjusts the SP-relative address exactly once.
+
+--- |
+  define void @callee() { ret void }
+  define void @needs_stack() noreturn nounwind { unreachable }
+  define void @direct() { ret void }
+  define void @reg_save() noreturn nounwind { unreachable }
+...
+---
+name: callee
+body: |
+  bb.0:
+    RET_ReallyLR
+...
+---
+name: needs_stack
+body: |
+  bb.0:
+    ; MIXED-LABEL: name: needs_stack
+    ; MIXED:       BL @callee
+    ; MIXED-NEXT:  $x0 = ADDXri $sp, 8, 0
+    ; SINGLE-LABEL: name: needs_stack
+    ; SINGLE:       BL @[[FN:OUTLINED_FUNCTION_[0-9]+]]
+    liveins: $x0
+    $x0 = LDRXui $x0, 1
+    $x0 = LDRXui $x0, 2
+    $x0 = LDRXui $x0, 3
+    $x0 = LDRXui $x0, 4
+    $x0 = LDRXui $x0, 5
+    $x0 = LDRXui $x0, 6
+    $x0 = LDRXui $x0, 7
+    $x0 = LDRXui $x0, 8
+    BL @callee, csr_aarch64_aapcs, implicit-def dead $lr, implicit $sp, implicit $x0
+    $x0 = ADDXri $sp, 8, 0
+    BRK 0
+...
+---
+name: direct
+body: |
+  bb.0:
+    ; MIXED-LABEL: name: direct
+    ; MIXED:       BL @callee
+    ; MIXED-NEXT:  $x0 = ADDXri $sp, 8, 0
+    ; SINGLE-LABEL: name: direct
+    ; SINGLE:       BL @[[FN]]
+    liveins: $x0
+    $x0 = LDRXui $x0, 1
+    $x0 = LDRXui $x0, 2
+    $x0 = LDRXui $x0, 3
+    $x0 = LDRXui $x0, 4
+    $x0 = LDRXui $x0, 5
+    $x0 = LDRXui $x0, 6
+    $x0 = LDRXui $x0, 7
+    $x0 = LDRXui $x0, 8
+    BL @callee, csr_aarch64_aapcs, implicit-def dead $lr, implicit $sp, implicit $x0
+    $x0 = ADDXri $sp, 8, 0
+    $x19 = COPY $x0
+    RET_ReallyLR
+...
+---
+name: reg_save
+body: |
+  bb.0:
+    ; MIXED-LABEL: name: reg_save
+    ; MIXED:       BL @callee
+    ; MIXED-NEXT:  $x0 = ADDXri $sp, 8, 0
+    ; SINGLE-LABEL: name: reg_save
+    ; SINGLE:       BL @[[FN]]
+    liveins: $x0
+    $x0 = LDRXui $x0, 1
+    $x0 = LDRXui $x0, 2
+    $x0 = LDRXui $x0, 3
+    $x0 = LDRXui $x0, 4
+    $x0 = LDRXui $x0, 5
+    $x0 = LDRXui $x0, 6
+    $x0 = LDRXui $x0, 7
+    $x0 = LDRXui $x0, 8
+    BL @callee, csr_aarch64_aapcs, implicit-def dead $lr, implicit $sp, implicit $x0
+    $x0 = ADDXri $sp, 8, 0
+    $x19 = ADDXri $x0, 1, 0
+    BRK 0
+...
+
+# SINGLE:       name: [[FN]]
+# SINGLE:       $sp = STRXpre $lr, $sp, -16
+# SINGLE:       BL @callee
+# SINGLE-NEXT:  $x0 = ADDXri $sp, 24, 0
+# SINGLE-NEXT:  $sp, $lr = LDRXpost $sp, 16
