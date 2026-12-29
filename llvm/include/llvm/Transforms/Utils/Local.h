@@ -416,6 +416,10 @@ LLVM_ABI bool removeUnreachableBlocks(Function &F,
 /// Patch the replacement so that it is not more restrictive than the value
 /// being replaced. Unless DoesKMove is set, it assumes that the replacement
 /// does not get moved from its original position.
+///
+/// FIXME: Intersecting flags is not sufficient for GEPs that compute the same
+/// offset through different steps, as nowrap flags apply to each step. This is
+/// usually hidden by InstCombine canonicalizing such GEPs to single steps.
 LLVM_ABI void patchReplacementInstruction(Instruction *I, Value *Repl,
                                           bool DoesKMove = false);
 
