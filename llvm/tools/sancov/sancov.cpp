@@ -900,7 +900,8 @@ static void getObjectCoveragePoints(const object::ObjectFile &O,
       }
       uint64_t Addr = Index + SectionAddr;
       // The runtime records GetPreviousInstructionPc of the return address,
-      // which is past the delay slot, if any. The slot is as big as the call.
+      // which is past the delay slot, if any. The slot is as big as the call,
+      // except in microMIPS code, which sancov does not decode.
       uint64_t RetAddr = Addr + Size;
       if (MII->get(Inst.getOpcode()).hasDelaySlot())
         RetAddr += Size;
