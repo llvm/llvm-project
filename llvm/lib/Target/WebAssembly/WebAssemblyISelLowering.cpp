@@ -3654,7 +3654,9 @@ static SDValue performBitmaskCombine(SDNode *N, SelectionDAG &DAG) {
 
   SDValue LHS;
   if (!sd_match(N->getOperand(1),
-                m_c_SpecificSetCC(ISD::SETLT, m_Value(LHS), m_Zero())))
+                m_SpecificSetCC(ISD::SETLT, m_Value(LHS), m_Zero())) &&
+      !sd_match(N->getOperand(1),
+                m_SpecificSetCC(ISD::SETGT, m_Zero(), m_Value(LHS))))
     return SDValue();
 
   SDLoc DL(N);
