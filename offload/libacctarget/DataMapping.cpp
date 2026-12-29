@@ -91,17 +91,8 @@ void acct::mapData(DeviceTy &Device, void *HostPtr, void *DevicePtr,
   if (sharesMemory(Device))
     return;
   MappingInfoTy &MappingInfo = Device.getMappingInfo();
-  {
-    MappingInfoTy::HDTTMapAccessorTy HDTTMap =
-        MappingInfo.HostDataToTargetMap.getExclusiveAccessor();
-    LookupResult LR = MappingInfo.lookupMapping(HDTTMap, HostPtr, Bytes);
-    if (LR.Flags.IsContained || LR.Flags.ExtendsBefore || LR.Flags.ExtendsAfter)
-      REPORT_FATAL() << "The host data at " << HostPtr << " (" << Bytes
-                     << " bytes) is already present";
-  }
-  // The dynamic reference counter of the mapping is infinite: only unmapData
-  // ends its lifetime.
-  if (MappingInfo.associatePtr(HostPtr, DevicePtr, Bytes) != OFFLOAD_SUCCESS)
+  if (MappingInfo.associateNonOverlappingPtr(HostPtr, DevicePtr, Bytes) !=
+      OFFLOAD_SUCCESS)
     REPORT_FATAL() << "The host data at " << HostPtr << " could not be mapped";
 }
 
