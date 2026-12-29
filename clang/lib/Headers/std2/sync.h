@@ -1753,6 +1753,8 @@ template<class T>
 (sender<T>, receiver<T>) channel() safe;
 template<class T>
 (sender<T>, receiver<T>) channel(std::size_t capacity) safe;
+template<class T>
+optional<(sender<T>, receiver<T>)> try_channel(std::size_t capacity) safe;
 
 // Why try_send gave the value back (Rust's TrySendError).
 template<class T+>
@@ -1782,6 +1784,8 @@ class [[unsafe::send(T~is_send), unsafe::sync(T~is_send)]] sender
   friend (sender<U>, receiver<U>) channel() safe;
   template<class U>
   friend (sender<U>, receiver<U>) channel(std::size_t) safe;
+  template<class U>
+  friend optional<(sender<U>, receiver<U>)> try_channel(std::size_t) safe;
 
 public:
   sender(sender const^ rhs) safe
@@ -1854,6 +1858,8 @@ class [[unsafe::send(T~is_send), unsafe::sync(false)]] receiver
   friend (sender<U>, receiver<U>) channel() safe;
   template<class U>
   friend (sender<U>, receiver<U>) channel(std::size_t) safe;
+  template<class U>
+  friend optional<(sender<U>, receiver<U>)> try_channel(std::size_t) safe;
 
 public:
   receiver(receiver const^) = delete;
@@ -1927,6 +1933,19 @@ template<class T>
     detail::channel_state<T>* st =
         allocated_or_panic(new(std::nothrow) detail::channel_state<T>(capacity));
     return (sender<T>(st), receiver<T>(st));
+  }
+}
+
+// As channel, but none where channel panics: if capacity is zero or memory
+// runs out. Its queue grows as values are sent, up to the capacity, and
+// running out of memory then still panics.
+template<class T>
+optional<(sender<T>, receiver<T>)> try_channel(std::size_t capacity) safe {
+  if (capacity == 0) return .none;
+  unsafe {
+    detail::channel_state<T>* st = new(std::nothrow) detail::channel_state<T>(capacity);
+    if (!st) return .none;
+    return .some((sender<T>(st), receiver<T>(st)));
   }
 }
 
