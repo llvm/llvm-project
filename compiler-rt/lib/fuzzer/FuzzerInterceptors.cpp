@@ -196,7 +196,12 @@ ATTRIBUTE_INTERFACE int strcasecmp(const char *s1, const char *s2) {
   return result;
 }
 
-ATTRIBUTE_INTERFACE char *strstr(const char *s1, const char *s2) {
+// glibc's <string.h> declares strstr and strcasestr as extern "C++" overloads,
+// which conflict with extern "C" definitions of the same name. Use distinct C++
+// names and set the symbol names via __asm__ instead.
+ATTRIBUTE_INTERFACE char *fuzzer_strstr(const char *s1,
+                                        const char *s2) __asm__("strstr");
+ATTRIBUTE_INTERFACE char *fuzzer_strstr(const char *s1, const char *s2) {
   if (!FuzzerInited)
     return internal_strstr(s1, s2);
   char *result = REAL(strstr)(s1, s2);
@@ -204,7 +209,9 @@ ATTRIBUTE_INTERFACE char *strstr(const char *s1, const char *s2) {
   return result;
 }
 
-ATTRIBUTE_INTERFACE char *strcasestr(const char *s1, const char *s2) {
+ATTRIBUTE_INTERFACE char *
+fuzzer_strcasestr(const char *s1, const char *s2) __asm__("strcasestr");
+ATTRIBUTE_INTERFACE char *fuzzer_strcasestr(const char *s1, const char *s2) {
   ensureFuzzerInited();
   char *result = REAL(strcasestr)(s1, s2);
   __sanitizer_weak_hook_strcasestr(GET_CALLER_PC(), s1, s2, result);
@@ -245,9 +252,9 @@ static void fuzzerInit() {
   REAL(strcasecmp) = reinterpret_cast<strcasecmp_type>(
       getFuncAddr("strcasecmp", reinterpret_cast<uintptr_t>(&strcasecmp)));
   REAL(strstr) = reinterpret_cast<strstr_type>(
-      getFuncAddr("strstr", reinterpret_cast<uintptr_t>(&strstr)));
-  REAL(strcasestr) = reinterpret_cast<strcasestr_type>(
-      getFuncAddr("strcasestr", reinterpret_cast<uintptr_t>(&strcasestr)));
+      getFuncAddr("strstr", reinterpret_cast<uintptr_t>(&fuzzer_strstr)));
+  REAL(strcasestr) = reinterpret_cast<strcasestr_type>(getFuncAddr(
+      "strcasestr", reinterpret_cast<uintptr_t>(&fuzzer_strcasestr)));
   REAL(memmem) = reinterpret_cast<memmem_type>(
       getFuncAddr("memmem", reinterpret_cast<uintptr_t>(&memmem)));
 

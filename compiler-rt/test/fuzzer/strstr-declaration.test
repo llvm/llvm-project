@@ -1,0 +1,11 @@
+REQUIRES: glibc
+
+# glibc's <string.h> also defines strstr inline when optimizing, so test both
+# with (the default) and without optimizations.
+RUN: %no_fuzzer_cpp_compiler -include string.h -c %libfuzzer_src/FuzzerInterceptors.cpp -o %t.o
+RUN: llvm-nm --defined-only --extern-only %t.o | FileCheck %s
+RUN: %no_fuzzer_cpp_compiler -O0 -include string.h -c %libfuzzer_src/FuzzerInterceptors.cpp -o %t.o
+RUN: llvm-nm --defined-only --extern-only %t.o | FileCheck %s
+
+CHECK-DAG: {{ [TD] strstr$}}
+CHECK-DAG: {{ [TD] strcasestr$}}
