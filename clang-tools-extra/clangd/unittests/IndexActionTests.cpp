@@ -147,6 +147,33 @@ TEST_F(IndexActionTest, CollectIncludeGraph) {
                              hasDigest(digest(Level2HeaderCode))))));
 }
 
+TEST_F(IndexActionTest, IncludeGraphForcedInclude) {
+  std::string MainFilePath = testPath("main.cpp");
+  std::string DirectPath = testPath("direct.h");
+  std::string ForcedPath = testPath("forced.h");
+  std::string NestedPath = testPath("nested.h");
+  std::string MacrosPath = testPath("macros.h");
+  addFile(MainFilePath, "#include \"direct.h\"");
+  addFile(DirectPath, "");
+  addFile(ForcedPath, "#include \"nested.h\"");
+  addFile(NestedPath, "");
+  addFile(MacrosPath, "#define MACRO");
+
+  IndexFileIn IndexFile = runIndexingAction(
+      MainFilePath, {"-include", ForcedPath, "-imacros", MacrosPath});
+  EXPECT_THAT(
+      toMap(*IndexFile.Sources),
+      UnorderedElementsAre(
+          Pair(
+              toUri(MainFilePath),
+              AllOf(isTU(), includesAre({DirectPath, ForcedPath, MacrosPath}))),
+          Pair(toUri(DirectPath), AllOf(Not(isTU()), includesAre({}))),
+          Pair(toUri(ForcedPath),
+               AllOf(Not(isTU()), includesAre({NestedPath}))),
+          Pair(toUri(NestedPath), AllOf(Not(isTU()), includesAre({}))),
+          Pair(toUri(MacrosPath), AllOf(Not(isTU()), includesAre({})))));
+}
+
 TEST_F(IndexActionTest, IncludeGraphSelfInclude) {
   std::string MainFilePath = testPath("main.cpp");
   std::string MainCode = "#include \"header.h\"";

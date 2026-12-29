@@ -96,7 +96,12 @@ public:
     if (!IncludeURI)
       return;
 
-    auto IncludingURI = toURI(SM.getFileEntryRefForID(SM.getFileID(HashLoc)));
+    auto IncludingFile = SM.getFileEntryRefForID(SM.getFileID(HashLoc));
+    // -include and -imacros have no #include line in a file. Record the main
+    // file as the includer.
+    if (!IncludingFile)
+      IncludingFile = SM.getFileEntryRefForID(SM.getMainFileID());
+    auto IncludingURI = toURI(IncludingFile);
     if (!IncludingURI)
       return;
 
