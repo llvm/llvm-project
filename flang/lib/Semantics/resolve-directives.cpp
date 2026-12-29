@@ -1244,18 +1244,28 @@ void AccAttributeVisitor::CheckAssociatedLoop(
         "COLLAPSE on DO CONCURRENT is non-standard"_warn_en_US);
   }
 
+  // Set when the walk stops at a deeper loop that is not perfectly nested,
+  // i.e. when COLLAPSE(FORCE:n) would have reached it.
+  bool stoppedOnImperfectNest{false};
+
   const auto getNextDoConstruct =
-      [this, forceCollapsed](const parser::Block &block,
+      [this, forceCollapsed, &stoppedOnImperfectNest](
+          const parser::Block &block,
           std::int64_t &level) -> const parser::DoConstruct * {
+    bool sawOtherStmt{false};
     for (const auto &entry : block) {
       if (const auto *doConstruct = GetDoConstructIf(entry)) {
+        if (sawOtherStmt) {
+          stoppedOnImperfectNest = true;
+          return nullptr;
+        }
         return doConstruct;
       } else if (parser::Unwrap<parser::CompilerDirective>(entry)) {
         // It is allowed to have a compiler directive associated with the loop.
         continue;
       } else if (const auto &accLoop{
                      parser::Unwrap<parser::OpenACCLoopConstruct>(entry)}) {
-        if (level == 0)
+        if (level == 0 || sawOtherStmt)
           break;
         const auto &beginDir{
             std::get<parser::AccBeginLoopDirective>(accLoop->t)};
@@ -1264,7 +1274,7 @@ void AccAttributeVisitor::CheckAssociatedLoop(
         level = 0;
       } else {
         if (!forceCollapsed) {
-          break;
+          sawOtherStmt = true;
         }
       }
     }
@@ -1374,16 +1384,21 @@ void AccAttributeVisitor::CheckAssociatedLoop(
     const auto &block{std::get<parser::Block>(loop->t)};
     loop = getNextDoConstruct(block, level);
     if (loop && level > 0 && !forceCollapsed && hasCodeAfter(block, *loop)) {
+      stoppedOnImperfectNest = true;
       break;
     }
   }
 
   if (level != 0) {
     context_.Say(GetContext().directiveSource,
-        "Not enough %s for COLLAPSE(%jd) clause, found %jd, expected %jd more"_err_en_US,
+        "Not enough %s for COLLAPSE(%jd) clause, found %jd, expected %jd more%s"_err_en_US,
         forceCollapsed ? "nested loops" : "perfectly nested loops",
         GetContext().associatedLoopLevel,
-        GetContext().associatedLoopLevel - level, level);
+        GetContext().associatedLoopLevel - level, level,
+        stoppedOnImperfectNest
+            ? "; use COLLAPSE(FORCE:n) if the intervening code may execute "
+              "more than once per outer iteration"
+            : "");
   }
 }
 
