@@ -803,8 +803,9 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
                   II->getType()->getScalarType()->getFltSemantics())
             : DenormalMode::getDynamic();
 
+      const bool HasNSZ = cast<FPMathOperator>(II)->hasNoSignedZeros();
       Known = KnownFPClass::minMaxLike(KnownLHS, KnownRHS, getMinMaxKind(IID),
-                                       Mode);
+                                       Mode, HasNSZ);
       break;
     }
     case Intrinsic::canonicalize: {
@@ -1620,6 +1621,10 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
         switch (II->getIntrinsicID()) {
         case Intrinsic::fma:
         case Intrinsic::fmuladd: {
+          // The phi has to be the addend. If it is a factor, L and R are the
+          // other factor and the addend, so L == R doesn't mean a square.
+          if (II->getArgOperand(2) != P)
+            break;
           KnownFPClass KnownStart;
           computeKnownFPClass(Init, DemandedElts, InterestedClasses, KnownStart,
                               Q, Depth + 1);
