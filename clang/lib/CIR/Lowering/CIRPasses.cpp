@@ -103,7 +103,8 @@ runCIRToCIRPasses(mlir::ModuleOp theModule, mlir::MLIRContext &mlirContext,
 
   llvm::TimeTraceScope scope("CIR To CIR Passes");
 
-  std::optional<llvm::Triple> triple = cir::getTripleFromModule(theModule);
+  std::optional<llvm::Triple> triple =
+      cir::getTripleFromNearestModule(theModule);
   if (!triple)
     return theModule.emitError()
            << "missing '" << cir::CIRDialect::getTripleAttrName()

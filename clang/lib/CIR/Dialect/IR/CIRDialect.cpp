@@ -629,16 +629,21 @@ static LogicalResult verifyProducedBy(Operation *op, Value operand,
   return success();
 }
 
-std::optional<llvm::Triple> cir::getTripleFromModule(mlir::ModuleOp mod) {
-  auto tripleAttr =
-      mod->getAttrOfType<mlir::StringAttr>(CIRDialect::getTripleAttrName());
-  if (!tripleAttr)
-    return std::nullopt;
-
-  // Verifying the validity of the triple attribute happens in
-  // cir::CIRDialect::verifyOperationAttribute; verifyOperationAttribute
-  // should error first if we have an invalid attribute.
-  return llvm::Triple{tripleAttr.getValue()};
+std::optional<llvm::Triple>
+cir::getTripleFromNearestModule(mlir::Operation *op) {
+  while (op) {
+    op = mlir::SymbolTable::getNearestSymbolTable(op);
+    if (!op)
+      break;
+    if (auto tripleAttr = op->getAttrOfType<mlir::StringAttr>(
+            cir::CIRDialect::getTripleAttrName()))
+      // Verifying the validity of the triple attribute happens in
+      // cir::CIRDialect::verifyOperationAttribute; verifyOperationAttribute
+      // should error first if we have an invalid attribute.
+      return llvm::Triple{tripleAttr.getValue()};
+    op = op->getParentOp();
+  }
+  return std::nullopt;
 }
 
 //===----------------------------------------------------------------------===//

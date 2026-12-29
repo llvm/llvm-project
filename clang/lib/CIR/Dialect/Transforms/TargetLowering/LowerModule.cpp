@@ -67,7 +67,8 @@ std::unique_ptr<LowerModule> createLowerModule(mlir::ModuleOp module) {
 
   // Fetch target information.
   std::unique_ptr<clang::TargetInfo> targetInfo;
-  if (std::optional<llvm::Triple> triple = cir::getTripleFromModule(module)) {
+  if (std::optional<llvm::Triple> triple =
+          cir::getTripleFromNearestModule(module)) {
     clang::TargetOptions targetOptions;
     targetOptions.Triple = triple->str();
     targetInfo = clang::targets::AllocateTarget(*triple, targetOptions);

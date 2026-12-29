@@ -7854,8 +7854,7 @@ mlir::LogicalResult CIRToLLVMTokenNoneOpLowering::matchAndRewrite(
 mlir::LogicalResult CIRToLLVMCpuIdOpLowering::matchAndRewrite(
     cir::CpuIdOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
-  mlir::ModuleOp moduleOp = op->getParentOfType<mlir::ModuleOp>();
-  std::optional<llvm::Triple> triple = cir::getTripleFromModule(moduleOp);
+  std::optional<llvm::Triple> triple = cir::getTripleFromNearestModule(op);
   if (!triple)
     return op.emitOpError()
            << "requires a '" << cir::CIRDialect::getTripleAttrName()
