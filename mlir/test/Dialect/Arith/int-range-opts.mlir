@@ -256,3 +256,56 @@ func.func @dense_resource_branch(%condition: i1) -> vector<4xi32> {
     }
   }
 #-}
+
+// -----
+
+// The result of `scf.parallel` is not known to the analysis, so the `scf.if`
+// must not be folded to the constant yielded by its other branch.
+
+// CHECK-LABEL: func @parallel_result_unknown
+// CHECK: %[[SUM:.*]] = scf.parallel
+// CHECK: %[[RES:.*]] = scf.if
+// CHECK: scf.yield %[[SUM]]
+// CHECK: return %[[RES]]
+func.func @parallel_result_unknown(%cond: i1, %x: i32) -> i32 {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %zero = arith.constant 0 : i32
+  %sum = scf.parallel (%i) = (%c0) to (%c1) step (%c1) init (%zero) -> i32 {
+    scf.reduce(%x : i32) {
+    ^bb0(%a: i32, %b: i32):
+      %s = arith.addi %a, %b : i32
+      scf.reduce.return %s : i32
+    }
+  }
+  %r = scf.if %cond -> i32 {
+    scf.yield %zero : i32
+  } else {
+    scf.yield %sum : i32
+  }
+  return %r : i32
+}
+
+// -----
+
+// The same applies to the result of `scf.forall`.
+
+// CHECK-LABEL: func @forall_result_unknown
+// CHECK: %[[OUT:.*]] = scf.forall
+// CHECK: %[[RES:.*]] = scf.if
+// CHECK: scf.yield %[[OUT]]
+// CHECK: return %[[RES]]
+func.func @forall_result_unknown(%cond: i1, %x: tensor<1xi32>, %init: tensor<8xi32>) -> tensor<8xi32> {
+  %zero = arith.constant dense<0> : tensor<8xi32>
+  %out = scf.forall (%i) in (8) shared_outs(%o = %init) -> tensor<8xi32> {
+    scf.forall.in_parallel {
+      tensor.parallel_insert_slice %x into %o[%i] [1] [1] : tensor<1xi32> into tensor<8xi32>
+    }
+  }
+  %r = scf.if %cond -> tensor<8xi32> {
+    scf.yield %zero : tensor<8xi32>
+  } else {
+    scf.yield %out : tensor<8xi32>
+  }
+  return %r : tensor<8xi32>
+}
