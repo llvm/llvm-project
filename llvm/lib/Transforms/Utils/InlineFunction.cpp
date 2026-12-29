@@ -1496,7 +1496,8 @@ static bool MayContainThrowingOrExitingCallAfterCB(CallBase *Begin,
 // Add attributes from CB params and Fn attributes that can always be propagated
 // to the corresponding argument / inner callbases.
 static void AddParamAndFnBasicAttributes(
-    const CallBase &CB, function_ref<CallBase *(const CallBase &)> GetNewCall) {
+    const CallBase &CB, const ValueToValueMapTy &VMap,
+    function_ref<CallBase *(const CallBase &)> GetNewCall) {
   auto *CalledFunction = CB.getCalledFunction();
   auto &Context = CalledFunction->getContext();
 
@@ -1514,18 +1515,28 @@ static void AddParamAndFnBasicAttributes(
       Attribute::NonNull,         Attribute::NoFPClass,
       Attribute::Alignment,       Attribute::Range};
 
-  for (unsigned I = 0, E = CB.arg_size(); I < E; ++I) {
+  for (unsigned I = 0, E = CalledFunction->arg_size(); I < E; ++I) {
     ValidObjParamAttrs.emplace_back(AttrBuilder{CB.getContext()});
     ValidExactParamAttrs.emplace_back(AttrBuilder{CB.getContext()});
+    // The copy made for a byval argument is a new object. Attributes of the
+    // call site may describe the original, which can be readonly or larger, so
+    // only use those of the callee's parameter.
+    bool IsCopy = VMap.lookup(CalledFunction->getArg(I)) != CB.getArgOperand(I);
+    auto HasAttr = [&](Attribute::AttrKind AK) {
+      return IsCopy ? CalledFunction->hasParamAttribute(I, AK)
+                    : CB.paramHasAttr(I, AK);
+    };
+
     // Access attributes can be propagated to any param with the same underlying
     // object as the argument.
-    if (CB.paramHasAttr(I, Attribute::ReadNone))
+    if (HasAttr(Attribute::ReadNone))
       ValidObjParamAttrs.back().addAttribute(Attribute::ReadNone);
-    if (CB.paramHasAttr(I, Attribute::ReadOnly))
+    if (HasAttr(Attribute::ReadOnly))
       ValidObjParamAttrs.back().addAttribute(Attribute::ReadOnly);
 
     for (Attribute::AttrKind AK : ExactAttrsToPropagate) {
-      Attribute Attr = CB.getParamAttr(I, AK);
+      Attribute Attr = IsCopy ? CalledFunction->getParamAttribute(I, AK)
+                              : CB.getParamAttr(I, AK);
       if (Attr.isValid())
         ValidExactParamAttrs.back().addAttribute(Attr);
     }
@@ -2984,7 +2995,7 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
 
     // Clone attributes on the params of the callsite to calls within the
     // inlined function which use the same param.
-    AddParamAndFnBasicAttributes(CB, GetClonedCall);
+    AddParamAndFnBasicAttributes(CB, VMap, GetClonedCall);
 
     propagateMemProfMetadata(CB, InlinedFunctionInfo.ContainsMemProfMetadata,
                              FirstNewBlock, Caller->end(), ORE);
