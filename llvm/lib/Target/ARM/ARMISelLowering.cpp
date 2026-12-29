@@ -1168,17 +1168,18 @@ ARMTargetLowering::ARMTargetLowering(const TargetMachine &TM_,
   setAtomicLoadExtAction(ISD::ZEXTLOAD, MVT::i32, {MVT::i8, MVT::i16}, Legal);
 
   // Compute supported atomic widths.
-  if (TT.isOSLinux() || (!Subtarget->isMClass() && Subtarget->hasV6Ops())) {
+  if (TT.isOSLinux() || (!Subtarget->isMClass() && Subtarget->hasV6Ops() &&
+                         !Subtarget->isThumb1Only())) {
     // For targets where __sync_* routines are reliably available, we use them
     // if necessary.
     //
     // ARM Linux always supports 64-bit atomics through kernel-assisted atomic
     // routines (kernel 3.1 or later). FIXME: Not with compiler-rt?
     //
-    // ARMv6 targets have native instructions in ARM mode. For Thumb mode,
-    // such targets should provide __sync_* routines, which use the ARM mode
-    // instructions. (ARMv6 doesn't have dmb, but it has an equivalent
-    // encoding; see ARMISD::MEMBARRIER_MCR.)
+    // ARMv6 targets have native instructions in ARM mode. Thumb1 would need
+    // __sync_* routines which use the ARM mode instructions, but compiler-rt
+    // only provides the 4 and 8 byte fetch operations. (ARMv6 doesn't have
+    // dmb, but it has an equivalent encoding; see ARMISD::MEMBARRIER_MCR.)
     setMaxAtomicSizeInBitsSupported(64);
   } else if ((Subtarget->isMClass() && Subtarget->hasV8MBaselineOps()) ||
              Subtarget->hasForced32BitAtomics()) {
