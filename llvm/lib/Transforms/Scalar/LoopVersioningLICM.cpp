@@ -542,6 +542,11 @@ PreservedAnalyses LoopVersioningLICMPass::run(Loop &L, LoopAnalysisManager &AM,
   ScalarEvolution *SE = &LAR.SE;
   DominatorTree *DT = &LAR.DT;
   const Function *F = L.getHeader()->getParent();
+
+  // Versioning duplicates the loop.
+  if (F->hasOptSize())
+    return PreservedAnalyses::all();
+
   OptimizationRemarkEmitter ORE(F);
 
   LoopAccessInfoManager LAIs(*SE, *AA, *DT, LAR.LI, nullptr, nullptr, &LAR.AC);
