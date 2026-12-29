@@ -58,26 +58,30 @@ define amdgpu_kernel void @fence_barrier_latency_test(ptr addrspace(1) %global_p
 ; CHECK-NEXT:    s_add_co_i32 s7, s7, s6
 ; CHECK-NEXT:    s_add_co_i32 s21, s21, s20
 ; CHECK-NEXT:    s_add_co_i32 s19, s19, s18
-; CHECK-NEXT:    s_add_co_i32 s4, s4, s5
-; CHECK-NEXT:    s_add_co_i32 s21, s21, s20
-; CHECK-NEXT:    s_add_co_i32 s4, s4, s5
-; CHECK-NEXT:    s_add_co_i32 s7, s7, s6
-; CHECK-NEXT:    s_add_co_i32 s19, s19, s18
-; CHECK-NEXT:    s_add_co_i32 s21, s21, s20
-; CHECK-NEXT:    s_add_co_i32 s19, s19, s18
-; CHECK-NEXT:    s_add_co_i32 s21, s21, s20
-; CHECK-NEXT:    s_add_co_i32 s7, s7, s6
-; CHECK-NEXT:    s_add_co_i32 s4, s4, s5
-; CHECK-NEXT:    s_add_co_i32 s7, s7, s6
-; CHECK-NEXT:    s_add_co_i32 s4, s4, s5
-; CHECK-NEXT:    s_add_co_i32 s19, s19, s18
-; CHECK-NEXT:    s_add_co_i32 s21, s21, s20
-; CHECK-NEXT:    s_add_co_i32 s19, s19, s18
-; CHECK-NEXT:    s_add_co_i32 s21, s21, s20
-; CHECK-NEXT:    s_add_co_i32 s7, s7, s6
-; CHECK-NEXT:    s_add_co_i32 s4, s4, s5
 ; CHECK-NEXT:    s_wait_dscnt 0x0
 ; CHECK-NEXT:    s_barrier_signal -1
+; CHECK-NEXT:    s_add_co_i32 s4, s4, s5
+; CHECK-NEXT:    s_add_co_i32 s21, s21, s20
+; CHECK-NEXT:    s_add_co_i32 s4, s4, s5
+; CHECK-NEXT:    s_add_co_i32 s7, s7, s6
+; CHECK-NEXT:    s_add_co_i32 s19, s19, s18
+; CHECK-NEXT:    s_add_co_i32 s21, s21, s20
+; CHECK-NEXT:    s_add_co_i32 s19, s19, s18
+; CHECK-NEXT:    s_add_co_i32 s21, s21, s20
+; CHECK-NEXT:    s_add_co_i32 s7, s7, s6
+; CHECK-NEXT:    s_add_co_i32 s4, s4, s5
+; CHECK-NEXT:    s_add_co_i32 s7, s7, s6
+; CHECK-NEXT:    s_add_co_i32 s4, s4, s5
+; CHECK-NEXT:    s_add_co_i32 s19, s19, s18
+; CHECK-NEXT:    s_add_co_i32 s21, s21, s20
+; CHECK-NEXT:    s_add_co_i32 s19, s19, s18
+; CHECK-NEXT:    s_barrier_wait -1
+; CHECK-NEXT:    s_wait_tensorcnt 0xa
+; CHECK-NEXT:    tensor_load_to_lds s[0:3], s[8:15]
+; CHECK-NEXT:    v_nop
+; CHECK-NEXT:    s_add_co_i32 s21, s21, s20
+; CHECK-NEXT:    s_add_co_i32 s7, s7, s6
+; CHECK-NEXT:    s_add_co_i32 s4, s4, s5
 ; CHECK-NEXT:    s_add_co_i32 s7, s7, s6
 ; CHECK-NEXT:    s_add_co_i32 s4, s4, s5
 ; CHECK-NEXT:    s_add_co_i32 s19, s19, s18
@@ -108,18 +112,8 @@ define amdgpu_kernel void @fence_barrier_latency_test(ptr addrspace(1) %global_p
 ; CHECK-NEXT:    v_dual_add_nc_u32 v14, s7, v3 :: v_dual_add_nc_u32 v15, s4, v2
 ; CHECK-NEXT:    v_dual_add_nc_u32 v2, v9, v13 :: v_dual_add_nc_u32 v3, v8, v12
 ; CHECK-NEXT:    v_dual_add_nc_u32 v7, v7, v11 :: v_dual_add_nc_u32 v6, v6, v10
-; CHECK-NEXT:    s_mov_b32 s4, exec_lo
 ; CHECK-NEXT:    v_dual_add_nc_u32 v2, v5, v2 :: v_dual_add_nc_u32 v3, v4, v3
 ; CHECK-NEXT:    v_dual_add_nc_u32 v4, v14, v7 :: v_dual_add_nc_u32 v5, v15, v6
-; CHECK-NEXT:    s_barrier_wait -1
-; CHECK-NEXT:    s_mov_b32 exec_lo, 63
-; CHECK-NEXT:    v_mov_b32_e32 v0, 0
-; CHECK-NEXT:    ds_or_b32 v0, v0
-; CHECK-NEXT:    s_mov_b32 exec_lo, s4
-; CHECK-NEXT:    s_wait_dscnt 0x0
-; CHECK-NEXT:    s_wait_tensorcnt 0xa
-; CHECK-NEXT:    tensor_load_to_lds s[0:3], s[8:15]
-; CHECK-NEXT:    v_nop
 ; CHECK-NEXT:    global_store_b128 v1, v[2:5], s[16:17]
 ; CHECK-NEXT:    s_endpgm
 entry:

@@ -632,7 +632,9 @@ SmallVector<SectionCommand *, 0> ScriptParser::readOverlay() {
   // counter should be equal to the overlay base address plus size of the
   // largest section seen in the overlay.
   // Here we want to create the Dot assignment command to achieve that.
-  Expr moveDot = [=] {
+  Expr moveDot = [=, s = ctx.script]() -> ExprValue {
+    if (!addrExpr)
+      return s->getDot();
     uint64_t max = 0;
     for (SectionCommand *cmd : v)
       max = std::max(max, cast<OutputDesc>(cmd)->osec.size);
@@ -827,6 +829,9 @@ SmallVector<SectionPattern, 0> ScriptParser::readInputSectionsList() {
         break;
       }
       SectionMatcher.addPattern(readName());
+      // An inner EXCLUDE_FILE applies only to the next section pattern.
+      if (!excludeFilePat.empty())
+        break;
     }
 
     if (!SectionMatcher.empty())
@@ -842,6 +847,7 @@ SmallVector<SectionPattern, 0> ScriptParser::readInputSectionsList() {
 // Reads contents of "SECTIONS" directive. That directive contains a
 // list of glob patterns for input sections. The grammar is as follows.
 //
+// <rule>     ::= <exclude>? <glob-pattern> "(" <patterns>+ ")"
 // <patterns> ::= <section-list>
 //              | <sort> "(" <section-list> ")"
 //              | <sort> "(" <sort> "(" <section-list> ")" ")"
@@ -853,6 +859,13 @@ SmallVector<SectionPattern, 0> ScriptParser::readInputSectionsList() {
 InputSectionDescription *
 ScriptParser::readInputSectionRules(StringRef filePattern, uint64_t withFlags,
                                     uint64_t withoutFlags) {
+  StringMatcher excludedFilePat;
+  if (filePattern == "EXCLUDE_FILE") {
+    expect("(");
+    excludedFilePat = readFilePatterns();
+    filePattern = next();
+  }
+
   auto *cmd =
       make<InputSectionDescription>(filePattern, withFlags, withoutFlags);
   expect("(");
@@ -879,6 +892,8 @@ ScriptParser::readInputSectionRules(StringRef filePattern, uint64_t withFlags,
     for (SectionPattern &pat : v) {
       pat.sortInner = inner;
       pat.sortOuter = outer;
+      for (const SingleStringMatcher &p : excludedFilePat.getPatterns())
+        pat.excludedFilePat.addPattern(p);
     }
 
     std::move(v.begin(), v.end(), std::back_inserter(cmd->sectionPatterns));

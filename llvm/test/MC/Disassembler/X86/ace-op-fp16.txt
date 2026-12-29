@@ -1,0 +1,10 @@
+# RUN: llvm-mc --disassemble %s -triple=x86_64 | FileCheck %s --check-prefixes=ATT
+# RUN: llvm-mc --disassemble %s -triple=x86_64 -x86-asm-syntax=intel --output-asm-variant=1 | FileCheck %s --check-prefixes=INTEL
+
+# ATT:   top2phps	%zmm28, %zmm29, %tmm6
+# INTEL: top2phps	tmm6, zmm29, zmm28
+0x62,0x92,0x1f,0x40,0x5c,0xf5
+
+# ATT:   top2phps	%zmm17, %zmm2, %tmm3
+# INTEL: top2phps	tmm3, zmm2, zmm17
+0x62,0xf2,0x77,0x40,0x5c,0xda

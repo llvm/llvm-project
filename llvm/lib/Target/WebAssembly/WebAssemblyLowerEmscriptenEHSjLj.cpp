@@ -318,7 +318,6 @@ class WebAssemblyLowerEmscriptenEHSjLjImpl {
 
   std::function<DominatorTree &(Function &F)> GetDominatorTree;
 
-  using InstVector = SmallVectorImpl<Instruction *>;
   bool runEHOnFunction(Function &F);
   bool runSjLjOnFunction(Function &F);
   void handleLongjmpableCallsForEmscriptenSjLj(

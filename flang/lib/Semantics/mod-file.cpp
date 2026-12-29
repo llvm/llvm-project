@@ -601,7 +601,8 @@ void ModFileWriter::PutSymbol(
             if (symbol.owner().IsDerivedType()) {
               // generic binding
               for (const Symbol &proc : x.specificProcs()) {
-                PutGenericName(typeBindings << "generic::", symbol)
+                PutAttrs(typeBindings << "generic", symbol.attrs());
+                PutGenericName(typeBindings << "::", symbol)
                     << "=>" << proc.name() << '\n';
               }
             } else {
@@ -1546,7 +1547,7 @@ void ModFileWriter::PutUserReduction(
   // The module content for a OpenMP Declare Reduction is the OpenMP
   // declaration. There may be multiple declarations.
   // Decls are pointers, so do not use a reference.
-  for (const auto *decl : details.GetDeclList()) {
+  for (const auto *decl : details.GetSortedDirectives(context_)) {
     Unparse(os, *decl, context_.langOptions());
   }
   // Emit a Fortran accessibility statement for the reduction identifier
@@ -2284,24 +2285,42 @@ void SubprogramSymbolCollector::Collect() {
   if (details.isFunction()) {
     DoSymbol(details.result());
   }
+  // Is this USE-associated symbol needed by the subprogram?
+  auto considerUse{[&](const Symbol &symbol, const UseDetails &useDetails) {
+    const Symbol &ultimate{useDetails.symbol().GetUltimate()};
+    bool needed{useSet_.count(ultimate) > 0};
+    if (const auto *generic{ultimate.detailsIf<GenericDetails>()}) {
+      // The generic may not be needed itself, but the specific procedure
+      // &/or derived type that it shadows may be needed.
+      const Symbol *spec{generic->specific()};
+      const Symbol *dt{generic->derivedType()};
+      needed = needed || (spec && useSet_.count(spec->GetUltimate()) > 0) ||
+          (dt && useSet_.count(dt->GetUltimate()) > 0);
+    } else if (const auto *subp{ultimate.detailsIf<SubprogramDetails>()}) {
+      const Symbol *interface{subp->moduleInterface()};
+      needed = needed || (interface && useSet_.count(*interface) > 0);
+    }
+    if (needed) {
+      need_.push_back(symbol);
+    }
+  }};
   for (const auto &pair : scope_) {
     const Symbol &symbol{*pair.second};
     if (const auto *useDetails{symbol.detailsIf<UseDetails>()}) {
-      const Symbol &ultimate{useDetails->symbol().GetUltimate()};
-      bool needed{useSet_.count(ultimate) > 0};
-      if (const auto *generic{ultimate.detailsIf<GenericDetails>()}) {
-        // The generic may not be needed itself, but the specific procedure
-        // &/or derived type that it shadows may be needed.
-        const Symbol *spec{generic->specific()};
-        const Symbol *dt{generic->derivedType()};
-        needed = needed || (spec && useSet_.count(spec->GetUltimate()) > 0) ||
-            (dt && useSet_.count(dt->GetUltimate()) > 0);
-      } else if (const auto *subp{ultimate.detailsIf<SubprogramDetails>()}) {
-        const Symbol *interface { subp->moduleInterface() };
-        needed = needed || (interface && useSet_.count(*interface) > 0);
-      }
-      if (needed) {
-        need_.push_back(symbol);
+      considerUse(symbol, *useDetails);
+    } else if (const auto *generic{symbol.detailsIf<GenericDetails>()}) {
+      // A use-associated name can be a GenericDetails symbol here (for
+      // example, a renamed generic that also names a derived type, or a
+      // generic extended by a local interface). Its USE associations are kept
+      // in uses(). The same entity can be recorded more than once; write one
+      // USE for it.
+      UnorderedSymbolSet seen;
+      for (const Symbol &used : generic->uses()) {
+        if (const auto *usedDetails{used.detailsIf<UseDetails>()};
+            usedDetails &&
+            seen.insert(usedDetails->symbol().GetUltimate()).second) {
+          considerUse(used, *usedDetails);
+        }
       }
     } else if (symbol.has<SubprogramDetails>()) {
       // An internal subprogram is needed if it is used as interface
@@ -2346,6 +2365,16 @@ void SubprogramSymbolCollector::DoSymbol(
       imports_.insert(name);
     }
     return;
+  }
+  if (scope.IsDerivedType()) {
+    // A component of a derived type that is not defined in this subprogram
+    // (for example, one reached through a component reference in a bound)
+    // is resolved through the type that declares it, so this reference alone
+    // does not require an IMPORT or USE of the component's type.
+    const Symbol *typeSymbol{scope.symbol()};
+    if (typeSymbol && typeSymbol->owner() != scope_) {
+      return;
+    }
   }
   if (!needSet_.insert(symbol).second) {
     return; // already done
@@ -2459,7 +2488,18 @@ bool SubprogramSymbolCollector::NeedImport(
     return true;
   } else if (const Symbol *found{scope_.FindSymbol(name)}) {
     // detect import from ancestor of use-associated symbol
-    return found->has<UseDetails>() && found->owner() != scope_;
+    if (found->owner() == scope_) {
+      return false;
+    }
+    if (found->has<UseDetails>()) {
+      return true;
+    }
+    // A use-associated name can also be a GenericDetails symbol (for example,
+    // a renamed generic that also names a derived type). It must be the
+    // derived type being asked about, not an unrelated one with the same name.
+    const auto *generic{found->detailsIf<GenericDetails>()};
+    const Symbol *derivedType{generic ? generic->derivedType() : nullptr};
+    return derivedType && &derivedType->GetUltimate() == &symbol.GetUltimate();
   } else {
     // "found" can be null in the case of a use-associated derived type's
     // parent type, and also in the case of an object (like a dummy argument)
