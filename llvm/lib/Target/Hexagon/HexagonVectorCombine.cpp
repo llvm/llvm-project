@@ -68,18 +68,6 @@
 using namespace llvm;
 
 namespace {
-cl::opt<bool> DumpModule("hvc-dump-module", cl::Hidden);
-cl::opt<bool> VAEnabled("hvc-va", cl::Hidden, cl::init(true)); // Align
-cl::opt<bool> VIEnabled("hvc-vi", cl::Hidden, cl::init(true)); // Idioms
-cl::opt<bool> VADoFullStores("hvc-va-full-stores", cl::Hidden);
-
-cl::opt<unsigned> VAGroupCountLimit("hvc-va-group-count-limit", cl::Hidden,
-                                    cl::init(~0));
-cl::opt<unsigned> VAGroupSizeLimit("hvc-va-group-size-limit", cl::Hidden,
-                                   cl::init(~0));
-cl::opt<unsigned>
-    MinLoadGroupSizeForAlignment("hvc-ld-min-group-size-for-alignment",
-                                 cl::Hidden, cl::init(4));
 
 class HexagonVectorCombine {
 public:
@@ -1001,7 +989,7 @@ auto AlignVectors::createLoadGroups(const AddrList &Group) const -> MoveList {
   // Form load groups.
   // To avoid complications with moving code across basic blocks, only form
   // groups that are contained within a single basic block.
-  unsigned SizeLimit = VAGroupSizeLimit;
+  unsigned SizeLimit = HVC.HST.getCLOpts().hvc_va_group_size_limit;
   if (SizeLimit == 0)
     return {};
 
@@ -1057,7 +1045,8 @@ auto AlignVectors::createLoadGroups(const AddrList &Group) const -> MoveList {
   }
 
   // Erase groups smaller than the minimum load group size.
-  unsigned LoadGroupSizeLimit = MinLoadGroupSizeForAlignment;
+  unsigned LoadGroupSizeLimit =
+      HVC.HST.getCLOpts().hvc_ld_min_group_size_for_alignment;
   erase_if(LoadGroups, [LoadGroupSizeLimit](const MoveGroup &G) {
     return G.Main.size() < LoadGroupSizeLimit;
   });
@@ -1084,7 +1073,7 @@ auto AlignVectors::createStoreGroups(const AddrList &Group) const -> MoveList {
   // Form store groups.
   // To avoid complications with moving code across basic blocks, only form
   // groups that are contained within a single basic block.
-  unsigned SizeLimit = VAGroupSizeLimit;
+  unsigned SizeLimit = HVC.HST.getCLOpts().hvc_va_group_size_limit;
   if (SizeLimit == 0)
     return {};
 
@@ -1156,7 +1145,7 @@ auto AlignVectors::createStoreGroups(const AddrList &Group) const -> MoveList {
   // Erase groups where every store is a full HVX vector. The reason is that
   // aligning predicated stores generates complex code that may be less
   // efficient than a sequence of unaligned vector stores.
-  if (!VADoFullStores) {
+  if (!HVC.HST.getCLOpts().hvc_va_full_stores) {
     erase_if(StoreGroups, [this](const MoveGroup &G) {
       return G.IsHvx && llvm::all_of(G.Main, [this](Instruction *S) {
                auto MaybeInfo = this->getAddrInfo(*S);
@@ -1720,7 +1709,7 @@ auto AlignVectors::run() -> bool {
   });
 
   // Cumulative limit on the number of groups.
-  unsigned CountLimit = VAGroupCountLimit;
+  unsigned CountLimit = HVC.HST.getCLOpts().hvc_va_group_count_limit;
   if (CountLimit == 0)
     return false;
 
@@ -3348,18 +3337,18 @@ auto HvxIdioms::run() -> bool {
 // --- End HvxIdioms
 
 auto HexagonVectorCombine::run() -> bool {
-  if (DumpModule)
+  if (HST.getCLOpts().hvc_dump_module)
     dbgs() << "Module before HexagonVectorCombine\n" << *F.getParent();
 
   bool Changed = false;
   if (HST.useHVXOps()) {
-    if (VAEnabled)
+    if (HST.getCLOpts().hvc_va)
       Changed |= AlignVectors(*this).run();
-    if (VIEnabled)
+    if (HST.getCLOpts().hvc_vi)
       Changed |= HvxIdioms(*this).run();
   }
 
-  if (DumpModule) {
+  if (HST.getCLOpts().hvc_dump_module) {
     dbgs() << "Module " << (Changed ? "(modified)" : "(unchanged)")
            << " after HexagonVectorCombine\n"
            << *F.getParent();
