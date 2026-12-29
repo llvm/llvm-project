@@ -8825,10 +8825,23 @@ llvm::Metadata *
 CodeGenModule::CreateMetadataIdentifierImpl(QualType T, MetadataTypeMap &Map,
                                             StringRef Suffix, bool ForceString,
                                             bool NormalizeIntegers) {
-  if (auto *FnType = T->getAs<FunctionProtoType>())
-    T = getContext().getFunctionType(
+  auto StripExceptionSpec = [&](const FunctionProtoType *FnType) {
+    return getContext().getFunctionType(
         FnType->getReturnType(), FnType->getParamTypes(),
         FnType->getExtProtoInfo().withExceptionSpec(EST_None));
+  };
+
+  if (const auto *FnType = T->getAs<FunctionProtoType>()) {
+    if (FnType->getExceptionSpecType() != EST_None)
+      T = StripExceptionSpec(FnType);
+  } else if (const auto *MPT = T->getAs<MemberPointerType>()) {
+    if (const auto *FnType = MPT->getPointeeType()->getAs<FunctionProtoType>();
+        FnType && FnType->getExceptionSpecType() != EST_None) {
+      T = getContext().getMemberPointerType(StripExceptionSpec(FnType),
+                                            MPT->getQualifier(),
+                                            MPT->getMostRecentCXXRecordDecl());
+    }
+  }
 
   llvm::Metadata *&InternalId = Map[T.getCanonicalType()];
   if (InternalId)
