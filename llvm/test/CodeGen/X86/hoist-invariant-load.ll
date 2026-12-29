@@ -306,4 +306,31 @@ exit:
   ret void
 }
 
+; The load is narrowed to the byte that the mask covers and hoisted.
+define void @test_narrowed(ptr dereferenceable(4) align(4) %p, ptr %q) {
+; CHECK-LABEL: test_narrowed:
+; CHECK:       ## %bb.0: ## %entry
+; CHECK-NEXT:    movzbl 1(%rdi), %eax
+; CHECK-NEXT:    .p2align 4
+; CHECK-NEXT:  LBB6_1: ## %loop
+; CHECK-NEXT:    ## =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    movl $0, (%rsi)
+; CHECK-NEXT:    testb $12, %al
+; CHECK-NEXT:    je LBB6_1
+; CHECK-NEXT:  ## %bb.2: ## %exit
+; CHECK-NEXT:    retq
+entry:
+  br label %loop
+
+loop:
+  store volatile i32 0, ptr %q, align 4
+  %load = load i32, ptr %p, align 4, !invariant.load !0
+  %and = and i32 %load, 3072
+  %cmp = icmp eq i32 %and, 0
+  br i1 %cmp, label %loop, label %exit
+
+exit:
+  ret void
+}
+
 !0 = !{}

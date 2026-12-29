@@ -1619,6 +1619,61 @@ define i8 @test_nontemporal_P1_load_i8(ptr %p) {
   ret i8 %1
 }
 
+; The load is narrowed to the byte that the mask covers and keeps its hint.
+define i1 @test_nontemporal_P1_load_i32_narrowed(ptr %p) {
+; CHECK-RV64-LABEL: test_nontemporal_P1_load_i32_narrowed:
+; CHECK-RV64:       # %bb.0:
+; CHECK-RV64-NEXT:    ntl.p1
+; CHECK-RV64-NEXT:    lbu a0, 1(a0)
+; CHECK-RV64-NEXT:    andi a0, a0, 12
+; CHECK-RV64-NEXT:    seqz a0, a0
+; CHECK-RV64-NEXT:    ret
+;
+; CHECK-RV32-LABEL: test_nontemporal_P1_load_i32_narrowed:
+; CHECK-RV32:       # %bb.0:
+; CHECK-RV32-NEXT:    ntl.p1
+; CHECK-RV32-NEXT:    lbu a0, 1(a0)
+; CHECK-RV32-NEXT:    andi a0, a0, 12
+; CHECK-RV32-NEXT:    seqz a0, a0
+; CHECK-RV32-NEXT:    ret
+;
+; CHECK-RV64C-LABEL: test_nontemporal_P1_load_i32_narrowed:
+; CHECK-RV64C:       # %bb.0:
+; CHECK-RV64C-NEXT:    c.ntl.p1
+; CHECK-RV64C-NEXT:    lbu a0, 1(a0)
+; CHECK-RV64C-NEXT:    andi a0, a0, 12
+; CHECK-RV64C-NEXT:    seqz a0, a0
+; CHECK-RV64C-NEXT:    ret
+;
+; CHECK-RV32C-LABEL: test_nontemporal_P1_load_i32_narrowed:
+; CHECK-RV32C:       # %bb.0:
+; CHECK-RV32C-NEXT:    c.ntl.p1
+; CHECK-RV32C-NEXT:    lbu a0, 1(a0)
+; CHECK-RV32C-NEXT:    andi a0, a0, 12
+; CHECK-RV32C-NEXT:    seqz a0, a0
+; CHECK-RV32C-NEXT:    ret
+;
+; CHECK-RV64V-LABEL: test_nontemporal_P1_load_i32_narrowed:
+; CHECK-RV64V:       # %bb.0:
+; CHECK-RV64V-NEXT:    ntl.p1
+; CHECK-RV64V-NEXT:    lbu a0, 1(a0)
+; CHECK-RV64V-NEXT:    andi a0, a0, 12
+; CHECK-RV64V-NEXT:    seqz a0, a0
+; CHECK-RV64V-NEXT:    ret
+;
+; CHECK-RV32V-LABEL: test_nontemporal_P1_load_i32_narrowed:
+; CHECK-RV32V:       # %bb.0:
+; CHECK-RV32V-NEXT:    ntl.p1
+; CHECK-RV32V-NEXT:    lbu a0, 1(a0)
+; CHECK-RV32V-NEXT:    andi a0, a0, 12
+; CHECK-RV32V-NEXT:    seqz a0, a0
+; CHECK-RV32V-NEXT:    ret
+  %1 = load i32, ptr %p, !nontemporal !0, !riscv-nontemporal-domain !1
+  %2 = and i32 %1, 3072
+  %3 = icmp eq i32 %2, 0
+  ret i1 %3
+}
+
 define half @test_nontemporal_P1_load_half(ptr %p) nounwind {
 ; CHECK-RV64-LABEL: test_nontemporal_P1_load_half:
 ; CHECK-RV64:       # %bb.0:
