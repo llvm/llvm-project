@@ -18033,10 +18033,10 @@ Align BoUpSLP::getVectorAccessAlignment(Value *Ptr, Type *VecTy,
       TTI->getMemoryOpCost(Opcode, VecTy, Alignment, AS, CostKind))
     return Alignment;
   if (Enforce)
-    NewAlign = std::min(
-        getOrEnforceKnownAlignment(Ptr, NewAlign, *DL, CtxI, AC, DT,
-                                   /*LookThroughOffsets=*/true),
-        PrefAlign);
+    NewAlign =
+        std::min(getOrEnforceKnownAlignment(Ptr, NewAlign, *DL, CtxI, AC, DT,
+                                            /*LookThroughOffsets=*/true),
+                 PrefAlign);
   return std::max(Alignment, NewAlign);
 }
 
@@ -33237,8 +33237,8 @@ private:
   bool checkTreeSizes(const unsigned SliceStartIdx, const unsigned VF) const;
   /// Returns true if the target reports the vector store of the \p VF stores
   /// starting at \p SliceStartIdx as slower than the scalar stores.
-  bool isSlowVectorStore(const TargetTransformInfo &TTI,
-                         unsigned SliceStartIdx, unsigned VF) const;
+  bool isSlowVectorStore(const TargetTransformInfo &TTI, unsigned SliceStartIdx,
+                         unsigned VF) const;
 
   /// In RangeSizes, element has not been vectorized, but due to the elements
   /// around it being vectorized, it does not have enough neighboring elements

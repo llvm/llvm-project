@@ -1620,12 +1620,10 @@ Align llvm::tryEnforceAlignment(Value *V, Align PrefAlign,
 /// global variable, as computed by a chain of GEPs, consider the alignment of
 /// that object instead. Its alignment is raised to no more than the alignment
 /// the known trailing zeros of the offset guarantee.
-static Align enforceAlignmentThroughOffsets(Value *V, Align PrefAlign,
-                                            const DataLayout &DL,
-                                            const Instruction *CtxI,
-                                            AssumptionCache *AC,
-                                            const DominatorTree *DT,
-                                            bool DryRun) {
+static Align
+enforceAlignmentThroughOffsets(Value *V, Align PrefAlign, const DataLayout &DL,
+                               const Instruction *CtxI, AssumptionCache *AC,
+                               const DominatorTree *DT, bool DryRun) {
   constexpr unsigned MaxGEPs = 6;
   unsigned OffsetTZ = Value::MaxAlignmentExponent;
   Value *Base = V->stripPointerCasts();
@@ -1675,27 +1673,27 @@ Align llvm::getOrEnforceKnownAlignment(Value *V, MaybeAlign PrefAlign,
   Align Alignment = Align::fromLog2(std::min(Known.getBitWidth() - 1, TrailZ));
 
   if (PrefAlign && *PrefAlign > Alignment)
-    Alignment = std::max(
-        Alignment,
-        LookThroughOffsets
-            ? enforceAlignmentThroughOffsets(V, *PrefAlign, DL, CtxI, AC, DT,
-                                             /*DryRun=*/false)
-            : tryEnforceAlignment(V, *PrefAlign, DL));
+    Alignment = std::max(Alignment,
+                         LookThroughOffsets
+                             ? enforceAlignmentThroughOffsets(V, *PrefAlign, DL,
+                                                              CtxI, AC, DT,
+                                                              /*DryRun=*/false)
+                             : tryEnforceAlignment(V, *PrefAlign, DL));
 
   // We don't need to make any adjustment.
   return Alignment;
 }
 
 Align llvm::getAchievableAlignment(Value *V, Align PrefAlign,
-                                  const DataLayout &DL,
-                                  const Instruction *CtxI, AssumptionCache *AC,
-                                  const DominatorTree *DT) {
+                                   const DataLayout &DL,
+                                   const Instruction *CtxI, AssumptionCache *AC,
+                                   const DominatorTree *DT) {
   Align Alignment = getKnownAlignment(V, DL, CtxI, AC, DT);
   if (PrefAlign <= Alignment)
     return Alignment;
   return std::max(Alignment,
-                  enforceAlignmentThroughOffsets(V, PrefAlign, DL, CtxI, AC,
-                                                 DT, /*DryRun=*/true));
+                  enforceAlignmentThroughOffsets(V, PrefAlign, DL, CtxI, AC, DT,
+                                                 /*DryRun=*/true));
 }
 
 ///===---------------------------------------------------------------------===//
