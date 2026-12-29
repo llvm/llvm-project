@@ -126,13 +126,15 @@ runVPreLegalizerCombiner(MachineFunction &MF, function_ref<bool()> ShouldSkip,
                          function_ref<MachineDominatorTree *()> GetMDT) {
   if (MF.getProperties().hasFailedISel())
     return false;
+
+  const RISCVSubtarget &ST = MF.getSubtarget<RISCVSubtarget>();
   RISCVPreLegalizerCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().riscvprelegalizercombiner_only_enable_rule))
     reportFatalUsageError("Invalid rule identifier");
 
   GISelCSEInfo *CSEInfo = GetCSEInfo();
 
-  const RISCVSubtarget &ST = MF.getSubtarget<RISCVSubtarget>();
   const auto *LI = ST.getLegalizerInfo();
 
   const Function &F = MF.getFunction();

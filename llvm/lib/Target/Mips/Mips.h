@@ -89,6 +89,10 @@ class MipsOptimizePICCallPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createMipsOptimizePICCallLegacyPass();

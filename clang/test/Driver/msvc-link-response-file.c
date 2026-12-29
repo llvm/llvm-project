@@ -26,6 +26,19 @@
 // MSVC: a.obj{{"?}} "\\server\share\x.lib" "my file.lib" "-libpath:\\server\my share\\" "a\"b.lib" -fillera
 // MSVC: (end of response file)
 
+// clang-cl passes linker arguments with '/link', and puts them before the
+// input. The input is relative, so that it isn't read as a '/' option.
+// RUN: %python -c "print('/link -filler' + 'a' * 140000)" > %t.dir/cl-filler.rsp
+// RUN: cd %t.dir && not %clang_cl --target=x86_64-pc-windows-msvc \
+// RUN:   -fuse-ld=no-such-linker -v a.obj @%t.dir/cl-filler.rsp \
+// RUN:   /link '\\server\share\x.lib' 'my file.lib' \
+// RUN:   '-libpath:\\server\my share\' 'a"b.lib' 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=CL
+
+// CL: Arguments passed via response file:
+// CL: -fillera{{a*}} "\\server\share\x.lib" "my file.lib" "-libpath:\\server\my share\\" "a\"b.lib" a.obj
+// CL: (end of response file)
+
 // GNU-style linkers keep POSIX quoting.
 // RUN: not %clang --target=x86_64-unknown-linux-gnu -nostdlib -v %t.dir/a.obj \
 // RUN:   '-Wl,\\server\share\x.lib' @%t.dir/filler.rsp 2>&1 \

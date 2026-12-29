@@ -119,6 +119,10 @@ infrastructure are described first, followed by tool-specific sections.
   `__attribute__((...))` and `__declspec(...)`) from the declaration to the
   generated out-of-line definition.
 
+- The `Add using-declaration` tweak now removes redundant namespace qualifiers
+  from all unshadowed occurrences of the symbol within the target scope, rather
+  than only the selected occurrence.
+
 #### Signature help
 
 - Parameters declared with a `decltype` are now displayed as the type the
@@ -160,10 +164,15 @@ infrastructure are described first, followed by tool-specific sections.
   `ImplementationFileExtensions` contains an invalid entry, such as one with a
   leading dot. The invalid option is now reported as a warning.
 
+- {program}`clang-tidy` now recognizes files without an extension as
+  headers when `HeaderFileExtensions` includes the empty string. This fixes
+  false positives in {doc}`misc-use-internal-linkage
+  <clang-tidy/checks/misc/use-internal-linkage>`.
+
 - Added a new {program}`clang-tidy` command line option `-sarif-export=<file>`
   in which clang-tidy diagnostics are exported in the [SARIF](https://sarifweb.azurewebsites.net/)
   format.
-  
+
 #### New checks
 
 - New {doc}`bugprone-macro-condition
@@ -297,6 +306,9 @@ infrastructure are described first, followed by tool-specific sections.
     Boolean model that avoids relying on a SAT solver. Previously, only SAT was
     available. This leads to faster analysis, but the trade-off is more false
     positives (when has value checks involve correlated variables or ORs).
+
+  - Fixed a crash and false positives when `ASSERT_TRUE` or `ASSERT_FALSE` is
+    given a temporary optional, such as `ASSERT_TRUE(std::optional<int>(opt))`.
 
 - Fixed false positives in {doc}`concurrency-mt-unsafe
   <clang-tidy/checks/concurrency/mt-unsafe>` when calling functions with

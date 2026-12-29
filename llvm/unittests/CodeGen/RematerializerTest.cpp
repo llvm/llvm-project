@@ -1150,9 +1150,10 @@ TEST_F(RematerializerTest, Rollback) {
   });
 }
 
-/// Checks that rollback re-creates MIs at correct positions when the order of
-/// register deletions forces the re-creation logic to iterate through multiple
-/// deleted registers' respective insert position to find a valid one.
+/// Checks that rollback re-creates MIs at correct positions for every order in
+/// which adjacent registers can be deleted, including when a register's
+/// re-creation position is the definition of another register deleted after
+/// it.
 TEST_F(RematerializerTest, RollbackInvalidInsertPos) {
   StringRef MIRBody = R"MIR(
   bb.0:
@@ -1309,6 +1310,315 @@ TEST_F(RematerializerTest, RollbackNextPosIsRemat) {
     // The rematerialization of %1 was recorded so is rolled back, %3 is
     // re-created before the S_NOP in its region.
     ExpectSeq(RW->getReg(Cst3).getFirstDef(), Nop2);
+  });
+}
+
+/// The rollbacker used to re-create a register at a correct IR position but an
+/// incorrect rematerialization region in a situation where two successive
+/// regions with no gap in-between them would see the last instruction of the
+/// first region be rematerialized at the beginning of the second region. Here,
+/// %cst initially in the top region would end up in the bottom region after
+/// rematerialization before S_NOP and rollback, failing the last assert.
+TEST_F(RematerializerTest, RollbackZeroGapRegion) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    %cst:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode
+    S_NOP 0, implicit %cst
+    S_ENDPGM 0
+)MIR";
+  // The two regions are directly adjacent (zero gap): the first ends on the
+  // S_NOP where the second (containing %cst's only user) begins.
+  BuildRegionsFn BuildRegions =
+      [](MachineFunction &MF,
+         SmallVectorImpl<Rematerializer::RegionBoundaries> &Regions) {
+        MachineBasicBlock &MBB0 = *MF.getBlockNumbered(0);
+        MachineInstr *Nop = &*std::next(MBB0.begin());
+        MachineInstr *EndPgm = &*std::prev(MBB0.end());
+        Regions.push_back({MBB0.begin(), Nop->getIterator()});
+        Regions.push_back({Nop->getIterator(), EndPgm->getIterator()});
+      };
+
+  rematerializerTest(
+      MIRBody,
+      [&](RematerializerWrapper &RW) {
+        Rematerializer::DependencyReuseInfo DRI;
+        Rollbacker Rollback;
+        RW->addListener(&Rollback);
+
+        const unsigned MBB0Top = 0, MBB0Bot = 1;
+        const RegisterIdx Cst = 0;
+
+        ASSERT_EQ(RW->getRegion(MBB0Top).second, RW->getRegion(MBB0Bot).first);
+        ASSERT_REGION_SIZES();
+
+        RegisterIdx R1 = RW->rematerializeToRegion(Cst, MBB0Bot, DRI);
+        RW.removeMIs(MBB0Top, 1).addMIs(MBB0Bot, 1);
+        ASSERT_REGION_SIZES();
+
+        // Rematerialize the rematerialization in the same region. This deletes
+        // %cst's re-creation position (the first rematerialization), which the
+        // rollbacker re-creates before re-creating %cst.
+        RW->rematerializeToRegion(R1, MBB0Bot, DRI.clear());
+        ASSERT_REGION_SIZES();
+
+        // Rolling back must leave region sizes and boundaries identical to the
+        // beginning.
+        Rollback.rollback(*RW);
+        RW.addMIs(MBB0Top, 1).removeMIs(MBB0Bot, 1);
+        ASSERT_REGION_SIZES();
+        ASSERT_EQ(RW->getRegion(MBB0Top).second, RW->getRegion(MBB0Bot).first);
+      },
+      doNothing, BuildRegions);
+}
+
+/// Same as RollbackZeroGapRegion, but with two registers of different origins.
+/// %0 is rematerialized to the bottom region first, then %1, then both are
+/// rolled back.
+TEST_F(RematerializerTest, RollbackZeroGapRegionTwoOrigins) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    %0:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode
+    %1:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 1, implicit $exec, implicit $mode
+    S_NOP 0, implicit %0, implicit %1
+    S_ENDPGM 0
+)MIR";
+  BuildRegionsFn BuildRegions =
+      [](MachineFunction &MF,
+         SmallVectorImpl<Rematerializer::RegionBoundaries> &Regions) {
+        MachineBasicBlock &MBB0 = *MF.getBlockNumbered(0);
+        MachineInstr *Nop = &*std::next(MBB0.begin(), 2);
+        MachineInstr *EndPgm = &*std::prev(MBB0.end());
+        Regions.push_back({MBB0.begin(), Nop->getIterator()});
+        Regions.push_back({Nop->getIterator(), EndPgm->getIterator()});
+      };
+
+  rematerializerTest(
+      MIRBody,
+      [&](RematerializerWrapper &RW) {
+        Rematerializer::DependencyReuseInfo DRI;
+        Rollbacker Rollback;
+        RW->addListener(&Rollback);
+
+        const unsigned MBB0Top = 0, MBB0Bot = 1;
+        const RegisterIdx Cst0 = 0, Cst1 = 1;
+        ASSERT_REGION_SIZES();
+
+        // Rematerialize both %0 and %1 to the bottom region.
+        RW->rematerializeToRegion(Cst0, MBB0Bot, DRI);
+        RW.removeMIs(MBB0Top, 1).addMIs(MBB0Bot, 1);
+        ASSERT_REGION_SIZES();
+        RW->rematerializeToRegion(Cst1, MBB0Bot, DRI.clear());
+        RW.removeMIs(MBB0Top, 1).addMIs(MBB0Bot, 1);
+        ASSERT_REGION_SIZES();
+
+        // Rolling back must leave region sizes and boundaries identical to the
+        // beginning.
+        Rollback.rollback(*RW);
+        RW.addMIs(MBB0Top, 2).removeMIs(MBB0Bot, 2);
+        ASSERT_REGION_SIZES();
+        ASSERT_EQ(RW->getRegion(MBB0Top).second, RW->getRegion(MBB0Bot).first);
+      },
+      doNothing, BuildRegions);
+}
+
+/// %1 depends on %0. %1 is rematerialized to the bottom region with %0 reused,
+/// then %0 is rematerialized to the bottom region. Rollback must re-create
+/// both registers in the top region.
+TEST_F(RematerializerTest, RollbackZeroGapRegionDependentOrigins) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    %0:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode
+    %1:vgpr_32 = V_ADD_U32_e32 %0, %0, implicit $exec
+    S_NOP 0, implicit %1
+    S_ENDPGM 0
+)MIR";
+  BuildRegionsFn BuildRegions =
+      [](MachineFunction &MF,
+         SmallVectorImpl<Rematerializer::RegionBoundaries> &Regions) {
+        MachineBasicBlock &MBB0 = *MF.getBlockNumbered(0);
+        MachineInstr *Nop = &*std::next(MBB0.begin(), 2);
+        MachineInstr *EndPgm = &*std::prev(MBB0.end());
+        Regions.push_back({MBB0.begin(), Nop->getIterator()});
+        Regions.push_back({Nop->getIterator(), EndPgm->getIterator()});
+      };
+
+  rematerializerTest(
+      MIRBody,
+      [&](RematerializerWrapper &RW) {
+        Rematerializer::DependencyReuseInfo DRI;
+        Rollbacker Rollback;
+        RW->addListener(&Rollback);
+
+        const unsigned MBB0Top = 0, MBB0Bot = 1;
+        const RegisterIdx Cst0 = 0, Add1 = 1;
+        ASSERT_REGION_SIZES();
+
+        RW->rematerializeToRegion(Add1, MBB0Bot, DRI.reuse(Cst0));
+        RW.removeMIs(MBB0Top, 1).addMIs(MBB0Bot, 1);
+        ASSERT_REGION_SIZES();
+        RW->rematerializeToRegion(Cst0, MBB0Bot, DRI.clear());
+        RW.removeMIs(MBB0Top, 1).addMIs(MBB0Bot, 1);
+        ASSERT_REGION_SIZES();
+
+        Rollback.rollback(*RW);
+        RW.addMIs(MBB0Top, 2).removeMIs(MBB0Bot, 2);
+        ASSERT_REGION_SIZES();
+        ASSERT_EQ(RW->getRegion(MBB0Top).second, RW->getRegion(MBB0Bot).first);
+      },
+      doNothing, BuildRegions);
+}
+
+/// Rematerializes a rematerialization of a register with a dependency. %1 is
+/// first moved to bb.1, then from bb.1 to bb.2. The dependency is
+/// rematerialized along with the register both times in the first round, and is
+/// only rematerialized the first time in the second round. Rollback must
+/// restore the original MIR in both cases.
+TEST_F(RematerializerTest, RollbackRematOfRematWithDependency) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    %0:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode
+    %1:vgpr_32 = V_ADD_U32_e32 %0, %0, implicit $exec
+    S_NOP 0
+
+  bb.1:
+    S_NOP 0
+
+  bb.2:
+    S_NOP 0, implicit %1
+    S_ENDPGM 0
+)MIR";
+  rematerializerTest(MIRBody, [](RematerializerWrapper &RW) {
+    Rematerializer::DependencyReuseInfo DRI;
+    Rollbacker Rollback;
+    RW->addListener(&Rollback);
+
+    const unsigned MBB1 = 1, MBB2 = 2;
+    const RegisterIdx Cst0 = 0, Add1 = 1;
+    MachineInstr &NopMBB1 = *RW.MF.getBlockNumbered(MBB1)->begin();
+    MachineInstr &NopMBB2 = *RW.MF.getBlockNumbered(MBB2)->begin();
+
+    auto CheckRollbackRestoresOriginalState = [&]() {
+      Rollback.rollback(*RW);
+      // Region sizes were never updated so this checks that all regions have
+      // the same number of instructions as in the beginning.
+      ASSERT_REGION_SIZES();
+      EXPECT_TRUE(RW->getReg(Cst0).isAlive());
+      EXPECT_TRUE(RW->getReg(Add1).isAlive());
+      EXPECT_EQ(RW->getReg(Add1).Dependencies[0], Cst0);
+    };
+
+    // Rematerialize %1 to MBB1 then to MBB2 along with its dependency both
+    // times.
+    RegisterIdx RematAdd1 =
+        RW->rematerializeToPos(Add1, MBB1, NopMBB1.getIterator(), DRI.clear());
+    RW->transferUser(Add1, RematAdd1, MBB2, NopMBB2);
+
+    RegisterIdx RematCst0 = RW->getReg(RematAdd1).Dependencies[0];
+    RW->rematerializeToRegion(RematAdd1, MBB2, DRI.clear());
+    CheckRollbackRestoresOriginalState();
+
+    // Rematerialize %1 to MBB1 along with its dependency then to MBB2 without
+    // its dependency, which stays in MBB1.
+    RematAdd1 =
+        RW->rematerializeToPos(Add1, MBB1, NopMBB1.getIterator(), DRI.clear());
+    RW->transferUser(Add1, RematAdd1, MBB2, NopMBB2);
+    RematCst0 = RW->getReg(RematAdd1).Dependencies[0];
+    RW->rematerializeToRegion(RematAdd1, MBB2, DRI.clear().reuse(RematCst0));
+    CheckRollbackRestoresOriginalState();
+  });
+}
+
+/// Rematerializing %0 to bb.1 makes original register %1 depend on a
+/// rematerialization of %0, and deletes %0. %1 is then rematerialized to bb.2,
+/// reusing its dependency in the first round and rematerializing it in the
+/// second round (which deletes the first rematerialization of %0). Rollback
+/// must make %1 depend on %0 again in both cases.
+TEST_F(RematerializerTest, RollbackOrigDependsOnRemat) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    %0:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode
+    S_NOP 0
+
+  bb.1:
+    %1:vgpr_32 = V_ADD_U32_e32 %0, %0, implicit $exec
+    S_NOP 0
+
+  bb.2:
+    S_NOP 0, implicit %1
+    S_ENDPGM 0
+)MIR";
+  rematerializerTest(MIRBody, [](RematerializerWrapper &RW) {
+    Rematerializer::DependencyReuseInfo DRI;
+    Rollbacker Rollback;
+    RW->addListener(&Rollback);
+
+    const unsigned MBB1 = 1, MBB2 = 2;
+    const RegisterIdx Cst0 = 0, Add1 = 1;
+
+    auto CheckRollbackRestoresOriginalState = [&]() {
+      Rollback.rollback(*RW);
+      // Region sizes were never updated so this checks that all regions have
+      // the same number of instructions as in the beginning.
+      ASSERT_REGION_SIZES();
+      EXPECT_TRUE(RW->getReg(Cst0).isAlive());
+      EXPECT_TRUE(RW->getReg(Add1).isAlive());
+      EXPECT_EQ(RW->getReg(Add1).Dependencies[0], Cst0);
+    };
+
+    // Rematerialize %0 to MBB1, then %1 to MBB2 re-using the rematerialization
+    // of %0.
+    RegisterIdx RematCst0 = RW->rematerializeToRegion(Cst0, MBB1, DRI.clear());
+    RW->rematerializeToRegion(Add1, MBB2, DRI.clear().reuse(RematCst0));
+    CheckRollbackRestoresOriginalState();
+
+    // Rematerialize %0 to MBB1, then %1 to MBB2 along with the
+    // rematerialization of %0.
+    RematCst0 = RW->rematerializeToRegion(Cst0, MBB1, DRI.clear());
+    RW->rematerializeToRegion(Add1, MBB2, DRI.clear());
+    CheckRollbackRestoresOriginalState();
+  });
+}
+
+/// %0 is a dependency of both %1 and %2. %1 is rematerialized to bb.1 along
+/// with %0, then %2 is rematerialized to bb.1 using the rematerialization of %0
+/// created for %1, deleting %0. Rollback must make both %1 and %2 depend on %0
+/// again.
+TEST_F(RematerializerTest, RollbackSharedDependency) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    %0:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode
+    %1:vgpr_32 = V_ADD_U32_e32 %0, %0, implicit $exec
+    %2:vgpr_32 = V_ADD_U32_e32 %0, %0, implicit $exec
+    S_NOP 0
+
+  bb.1:
+    S_NOP 0, implicit %1, implicit %2
+    S_ENDPGM 0
+)MIR";
+  rematerializerTest(MIRBody, [](RematerializerWrapper &RW) {
+    Rematerializer::DependencyReuseInfo DRI;
+    Rollbacker Rollback;
+    RW->addListener(&Rollback);
+
+    const unsigned MBB1 = 1;
+    const RegisterIdx Cst0 = 0, Add1 = 1, Add2 = 2;
+
+    // Rematerialize %0 and %1 to MBB1. %0 is still used by %2 so it is not
+    // deleted.
+    RegisterIdx RematAdd1 = RW->rematerializeToRegion(Add1, MBB1, DRI.clear());
+    RegisterIdx RematCst0 = RW->getReg(RematAdd1).Dependencies[0];
+    // Rematerialize %2 to MBB1. %2's rematerialization uses the existing
+    // rematerialization of %0, so %0 loses its last user and is deleted.
+    RW->rematerializeToRegion(Add2, MBB1,
+                              DRI.clear().useRemat(Cst0, RematCst0));
+
+    Rollback.rollback(*RW);
+    ASSERT_REGION_SIZES();
+    EXPECT_TRUE(RW->getReg(Cst0).isAlive());
+    EXPECT_TRUE(RW->getReg(Add1).isAlive());
+    EXPECT_TRUE(RW->getReg(Add2).isAlive());
+    EXPECT_EQ(RW->getReg(Add1).Dependencies[0], Cst0);
+    EXPECT_EQ(RW->getReg(Add2).Dependencies[0], Cst0);
   });
 }
 
