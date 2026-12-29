@@ -560,6 +560,7 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
     setTargetDAGCombine(ISD::MUL);
     setTargetDAGCombine({ISD::SREM, ISD::UREM});
     setTargetDAGCombine(ISD::BUILD_VECTOR);
+    setTargetDAGCombine(ISD::FREEZE);
   }
 
   // Set DAG combine for 'LASX' feature.
@@ -4356,20 +4357,15 @@ SDValue LoongArchTargetLowering::lowerCONCAT_VECTORS(SDValue Op,
   unsigned NumZero = 0;
   unsigned NumNonZero = 0;
   unsigned NonZeros = 0;
-  SmallSet<SDValue, 4> Undefs;
   for (unsigned i = 0; i != NumOperands; ++i) {
     SDValue SubVec = Op.getOperand(i);
     if (SubVec.isUndef())
       continue;
-    if (ISD::isFreezeUndef(SubVec)) {
-      // If the freeze(undef) has multiple uses then we must fold to zero.
-      if (SubVec.hasOneUse()) {
-        ++NumFreezeUndef;
-      } else {
-        ++NumZero;
-        Undefs.insert(SubVec);
-      }
-    } else if (ISD::isBuildVectorAllZeros(SubVec))
+    // A freeze(undef) with multiple uses is folded to zero by
+    // performFREEZECombine, so treat it as an ordinary operand here.
+    if (ISD::isFreezeUndef(SubVec) && SubVec.hasOneUse())
+      ++NumFreezeUndef;
+    else if (ISD::isBuildVectorAllZeros(SubVec))
       ++NumZero;
     else {
       assert(i < sizeof(NonZeros) * CHAR_BIT); // Ensure the shift is in range.
@@ -4390,13 +4386,14 @@ SDValue LoongArchTargetLowering::lowerCONCAT_VECTORS(SDValue Op,
   }
 
   // Otherwise, build it up through insert_subvectors.
-  SDValue Vec = NumZero ? DAG.getConstant(0, DL, ResVT)
-                        : (NumFreezeUndef ? DAG.getFreeze(DAG.getUNDEF(ResVT))
-                                          : DAG.getUNDEF(ResVT));
-
-  // Replace Undef operands with ZeroVector.
-  for (SDValue U : Undefs)
-    DAG.ReplaceAllUsesWith(U, DAG.getConstant(0, DL, U.getSimpleValueType()));
+  SDValue Vec;
+  if (NumZero)
+    Vec = ResVT.isFloatingPoint() ? DAG.getConstantFP(0.0, DL, ResVT)
+                                  : DAG.getConstant(0, DL, ResVT);
+  else if (NumFreezeUndef)
+    Vec = DAG.getFreeze(DAG.getUNDEF(ResVT));
+  else
+    Vec = DAG.getUNDEF(ResVT);
 
   MVT SubVT = Op.getOperand(0).getSimpleValueType();
   unsigned NumSubElems = SubVT.getVectorNumElements();
@@ -11029,6 +11026,19 @@ static SDValue performEXTENDCombine(SDNode *N, SelectionDAG &DAG,
   return SDValue();
 }
 
+// freeze(undef) is selected to a COPY of IMPLICIT_DEF, so its uses may end up
+// with different values. Fold it to zero if it has multiple uses.
+static SDValue performFREEZECombine(SDNode *N, SelectionDAG &DAG) {
+  EVT VT = N->getValueType(0);
+  if (!N->getOperand(0).isUndef() || N->hasOneUse() || !VT.isVector() ||
+      !DAG.getTargetLoweringInfo().isTypeLegal(VT))
+    return SDValue();
+
+  SDLoc DL(N);
+  return VT.isFloatingPoint() ? DAG.getConstantFP(0.0, DL, VT)
+                              : DAG.getConstant(0, DL, VT);
+}
+
 static SDValue
 performCONCAT_VECTORSCombine(SDNode *N, SelectionDAG &DAG,
                              TargetLowering::DAGCombinerInfo &DCI,
@@ -12125,6 +12135,8 @@ SDValue LoongArchTargetLowering::PerformDAGCombine(SDNode *N,
     return performVREPLVECombine(N, DAG, DCI, Subtarget);
   case ISD::BUILD_VECTOR:
     return performBUILD_VECTORCombine(N, DAG, DCI, Subtarget);
+  case ISD::FREEZE:
+    return performFREEZECombine(N, DAG);
   case ISD::CONCAT_VECTORS:
     return performCONCAT_VECTORSCombine(N, DAG, DCI, Subtarget);
   case ISD::VSELECT:

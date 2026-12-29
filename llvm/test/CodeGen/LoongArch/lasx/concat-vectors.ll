@@ -217,3 +217,179 @@ entry:
   %1 = shufflevector <2 x double> %a, <2 x double> %b, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
   ret <4 x double> %1
 }
+
+define <8 x float> @concat_zero_v8f32_1(<4 x float> %a) {
+; CHECK-LABEL: concat_zero_v8f32_1:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    # kill: def $vr0 killed $vr0 def $xr0
+; CHECK-NEXT:    xvrepli.b $xr1, 0
+; CHECK-NEXT:    xvpermi.q $xr1, $xr0, 48
+; CHECK-NEXT:    xvori.b $xr0, $xr1, 0
+; CHECK-NEXT:    ret
+entry:
+  %1 = shufflevector <4 x float> %a, <4 x float> zeroinitializer, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+  ret <8 x float> %1
+}
+
+define <8 x float> @concat_zero_v8f32_2(<4 x float> %a) {
+; CHECK-LABEL: concat_zero_v8f32_2:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    # kill: def $vr0 killed $vr0 def $xr0
+; CHECK-NEXT:    xvrepli.b $xr1, 0
+; CHECK-NEXT:    xvpermi.q $xr1, $xr0, 2
+; CHECK-NEXT:    xvori.b $xr0, $xr1, 0
+; CHECK-NEXT:    ret
+entry:
+  %1 = shufflevector <4 x float> zeroinitializer, <4 x float> %a, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+  ret <8 x float> %1
+}
+
+;; The freeze(poison) has multiple uses, so it is folded to zero.
+define <8 x float> @concat_freeze_poison_v8f32(<4 x float> %a, ptr %dst) {
+; CHECK-LABEL: concat_freeze_poison_v8f32:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    # kill: def $vr0 killed $vr0 def $xr0
+; CHECK-NEXT:    vrepli.b $vr2, 0
+; CHECK-NEXT:    xvrepli.b $xr1, 0
+; CHECK-NEXT:    xvpermi.q $xr1, $xr0, 48
+; CHECK-NEXT:    vst $vr2, $a0, 0
+; CHECK-NEXT:    xvori.b $xr0, $xr1, 0
+; CHECK-NEXT:    ret
+entry:
+  %0 = freeze <4 x float> poison
+  store <4 x float> %0, ptr %dst
+  %1 = shufflevector <4 x float> %a, <4 x float> %0, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+  ret <8 x float> %1
+}
+
+define <4 x double> @concat_zero_v4f64_1(<2 x double> %a) {
+; CHECK-LABEL: concat_zero_v4f64_1:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    # kill: def $vr0 killed $vr0 def $xr0
+; CHECK-NEXT:    xvrepli.b $xr1, 0
+; CHECK-NEXT:    xvpermi.q $xr1, $xr0, 48
+; CHECK-NEXT:    xvori.b $xr0, $xr1, 0
+; CHECK-NEXT:    ret
+entry:
+  %1 = shufflevector <2 x double> %a, <2 x double> zeroinitializer, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+  ret <4 x double> %1
+}
+
+define <4 x double> @concat_zero_v4f64_2(<2 x double> %a) {
+; CHECK-LABEL: concat_zero_v4f64_2:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    # kill: def $vr0 killed $vr0 def $xr0
+; CHECK-NEXT:    xvrepli.b $xr1, 0
+; CHECK-NEXT:    xvpermi.q $xr1, $xr0, 2
+; CHECK-NEXT:    xvori.b $xr0, $xr1, 0
+; CHECK-NEXT:    ret
+entry:
+  %1 = shufflevector <2 x double> zeroinitializer, <2 x double> %a, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+  ret <4 x double> %1
+}
+
+;; The freeze(poison) has multiple uses, so it is folded to zero.
+define <4 x double> @concat_freeze_poison_v4f64(<2 x double> %a, ptr %dst) {
+; CHECK-LABEL: concat_freeze_poison_v4f64:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    # kill: def $vr0 killed $vr0 def $xr0
+; CHECK-NEXT:    vrepli.b $vr2, 0
+; CHECK-NEXT:    xvrepli.b $xr1, 0
+; CHECK-NEXT:    xvpermi.q $xr1, $xr0, 48
+; CHECK-NEXT:    vst $vr2, $a0, 0
+; CHECK-NEXT:    xvori.b $xr0, $xr1, 0
+; CHECK-NEXT:    ret
+entry:
+  %0 = freeze <2 x double> poison
+  store <2 x double> %0, ptr %dst
+  %1 = shufflevector <2 x double> %a, <2 x double> %0, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+  ret <4 x double> %1
+}
+
+;; Concatenating the same vector with both freeze(poison) and zero used to crash.
+define void @concat_freeze_poison_and_zero_v8f32(ptr %p, ptr %q, ptr %r, ptr %s) {
+; CHECK-LABEL: concat_freeze_poison_and_zero_v8f32:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a0, 0
+; CHECK-NEXT:    vrepli.b $vr1, 0
+; CHECK-NEXT:    vst $vr1, $a1, 0
+; CHECK-NEXT:    xvrepli.b $xr1, 0
+; CHECK-NEXT:    xvpermi.q $xr1, $xr0, 48
+; CHECK-NEXT:    xvst $xr1, $a2, 0
+; CHECK-NEXT:    xvst $xr1, $a3, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <4 x float>, ptr %p
+  %z = freeze <4 x float> poison
+  store <4 x float> %z, ptr %q
+  %0 = shufflevector <4 x float> %a, <4 x float> %z, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+  store <8 x float> %0, ptr %r
+  %1 = shufflevector <4 x float> %a, <4 x float> zeroinitializer, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+  store <8 x float> %1, ptr %s
+  ret void
+}
+
+;; Concatenating the same vector with both freeze(poison) and zero used to crash.
+define void @concat_freeze_poison_and_zero_v8i32(ptr %p, ptr %q, ptr %r, ptr %s) {
+; CHECK-LABEL: concat_freeze_poison_and_zero_v8i32:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a0, 0
+; CHECK-NEXT:    vrepli.b $vr1, 0
+; CHECK-NEXT:    vst $vr1, $a1, 0
+; CHECK-NEXT:    xvrepli.b $xr1, 0
+; CHECK-NEXT:    xvpermi.q $xr1, $xr0, 48
+; CHECK-NEXT:    xvst $xr1, $a2, 0
+; CHECK-NEXT:    xvst $xr1, $a3, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <4 x i32>, ptr %p
+  %z = freeze <4 x i32> poison
+  store <4 x i32> %z, ptr %q
+  %0 = shufflevector <4 x i32> %a, <4 x i32> %z, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+  store <8 x i32> %0, ptr %r
+  %1 = shufflevector <4 x i32> %a, <4 x i32> zeroinitializer, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+  store <8 x i32> %1, ptr %s
+  ret void
+}
+
+;; All uses of the freeze(poison) must see the same value.
+define void @concat_freeze_poison_twice_v8f32(ptr %p, ptr %q, ptr %r, ptr %s) {
+; CHECK-LABEL: concat_freeze_poison_twice_v8f32:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a0, 0
+; CHECK-NEXT:    vrepli.b $vr1, 0
+; CHECK-NEXT:    vst $vr1, $a1, 0
+; CHECK-NEXT:    xvrepli.b $xr1, 0
+; CHECK-NEXT:    xvst $xr1, $a2, 0
+; CHECK-NEXT:    vst $vr0, $a3, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <4 x float>, ptr %p
+  %z = freeze <4 x float> poison
+  store <4 x float> %z, ptr %q
+  %0 = shufflevector <4 x float> %z, <4 x float> %z, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+  store <8 x float> %0, ptr %r
+  store <4 x float> %a, ptr %s
+  ret void
+}
+
+;; All uses of the freeze(poison) must see the same value.
+define void @concat_freeze_poison_twice_v8i32(ptr %p, ptr %q, ptr %r, ptr %s) {
+; CHECK-LABEL: concat_freeze_poison_twice_v8i32:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a0, 0
+; CHECK-NEXT:    vrepli.b $vr1, 0
+; CHECK-NEXT:    vst $vr1, $a1, 0
+; CHECK-NEXT:    xvrepli.b $xr1, 0
+; CHECK-NEXT:    xvst $xr1, $a2, 0
+; CHECK-NEXT:    vst $vr0, $a3, 0
+; CHECK-NEXT:    ret
+entry:
+  %a = load <4 x i32>, ptr %p
+  %z = freeze <4 x i32> poison
+  store <4 x i32> %z, ptr %q
+  %0 = shufflevector <4 x i32> %z, <4 x i32> %z, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+  store <8 x i32> %0, ptr %r
+  store <4 x i32> %a, ptr %s
+  ret void
+}
