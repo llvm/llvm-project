@@ -229,12 +229,6 @@ findSplitPointForStackProtector(MachineBasicBlock *BB,
 /// simpler test.
 LLVM_ABI FPClassTest invertFPClassTestIfSimpler(FPClassTest Test, bool UseFCmp);
 
-/// Assuming the instruction \p MI is going to be deleted, attempt to salvage
-/// debug users of \p MI by writing the effect of \p MI in a DIExpression.
-LLVM_ABI void salvageDebugInfoForDbgValue(const MachineRegisterInfo &MRI,
-                                          MachineInstr &MI,
-                                          ArrayRef<MachineOperand *> DbgUsers);
-
 /// Emit an optimization remark if the call \p CB was lowered as a tail call,
 /// or a missed-optimization remark if it was a tail call candidate that could
 /// not be lowered as one. \p PassName identifies the instruction selector.
