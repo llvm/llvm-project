@@ -474,7 +474,7 @@ coro_t cond_discard_nontrivial(bool c) { c ? (void)co_await AwaitNT{} : (void)0;
 // LLVM: call void @_ZN7AwaitNT12await_resumeEv(ptr {{.*}} %[[V:[0-9]+]], ptr
 // LLVM-NEXT: br label %[[BB1:[0-9]+]]
 // LLVM: [[BB1]]:
-// LLVM-NEXT: %[[X_ADDR:.*]] = getelementptr inbounds nuw %struct.NT, ptr %[[V]], i32 0, i32 0
+// LLVM-NEXT: %[[X_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[V]], i64 0
 // LLVM-NEXT: %[[X:.*]] = load i32, ptr %[[X_ADDR]], align 4
 // LLVM-NEXT: call void @_Z3usei(i32 noundef %[[X]])
 // LLVM-NEXT: br label %[[BB2:[0-9]+]]

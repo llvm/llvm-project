@@ -17,3 +17,12 @@ __device__ fp16x8_t test_global_load_transpose(const _Float16 *in_ptr) {
       reinterpret_cast<__UINTPTR_TYPE__>(in_ptr));
   return __builtin_amdgcn_global_load_tr_b128_v8f16(glb_ptr);
 }
+
+typedef __attribute__((address_space(3))) float *LDSPtr;
+
+// CHECK-LABEL: FunctionDecl {{.*}} test_const_lds_ptr
+// CHECK: ImplicitCastExpr {{.*}} '__shared__ float *' <AddressSpaceConversion>
+// CHECK-NEXT: ImplicitCastExpr {{.*}} <LValueToRValue>
+__device__ float test_const_lds_ptr(const LDSPtr p) {
+  return __builtin_amdgcn_ds_atomic_fadd_f32(p, 1.0f);
+}

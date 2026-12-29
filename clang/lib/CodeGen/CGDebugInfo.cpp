@@ -425,9 +425,13 @@ llvm::DIScope *CGDebugInfo::getContextDescriptor(const Decl *Context,
   return Default;
 }
 
-void CGDebugInfo::recordDeclarationLexicalScope(const Decl &D) {
-  if (LexicalBlockStack.empty())
+void CGDebugInfo::recordDeclarationLexicalScope(const CodeGenFunction &CGF,
+                                                const Decl &D) {
+  // Only record the scope when emitting an entity in its own declaration
+  // context.
+  if (CGF.CurCodeDecl != cast<Decl>(D.getDeclContext()))
     return;
+  assert(!LexicalBlockStack.empty() && "Region stack mismatch, stack empty!");
   LexicalBlockMap[D.getCanonicalDecl()].reset(LexicalBlockStack.back());
 }
 
@@ -1826,6 +1830,20 @@ llvm::DIType *CGDebugInfo::CreateType(const TypedefType *Ty,
                                       llvm::DIFile *Unit) {
   TypedefNameDecl *TND = Ty->getDecl();
   llvm::DIType *Underlying = getOrCreateType(TND->getUnderlyingType(), Unit);
+
+  // When using preferred names, creating the underlying type can
+  // create this typedef as well, and a class may already be described
+  // by this typedef under a different spelling. Reuse it.
+  if (CGM.getCodeGenOpts().getDebuggerTuning() == llvm::DebuggerKind::LLDB) {
+    if (llvm::DIType *T = getTypeOrNull(QualType(Ty, 0)))
+      return T;
+    if (const auto *RD = TND->getUnderlyingType()->getAsCXXRecordDecl())
+      if (const auto *PNA = RD->getAttr<PreferredNameAttr>())
+        if (const auto *PrefTy = PNA->getTypedefType()->getAs<TypedefType>())
+          if (declaresSameEntity(PrefTy->getDecl(), TND))
+            if (llvm::DIType *T = getTypeOrNull(QualType(PrefTy, 0)))
+              return T;
+  }
 
   if (TND->hasAttr<NoDebugAttr>())
     return Underlying;
@@ -4844,11 +4862,15 @@ void CGDebugInfo::collectVarDeclProps(const VarDecl *VD, llvm::DIFile *&Unit,
   }
 
   // Get context for static locals (that are technically globals) the same way
-  // we do for "local" locals -- by using current lexical block.
+  // as for local types -- by using the recorded lexical block.
+  // FIXME(llvm-project/issues/54475): Use
+  // CGDebugInfo::getDeclarationLexicalScope() once the GDB tuning restriction
+  // is lifted.
   if (VD->isStaticLocal()) {
-    assert(!LexicalBlockStack.empty() && "Region stack mismatch, stack empty!");
-    VDContext = LexicalBlockStack.back();
-    return;
+    if (llvm::DIScope *S = LexicalBlockMap.lookup(VD)) {
+      VDContext = S;
+      return;
+    }
   }
 
   // Since we emit declarations (DW_AT_members) for static members, place the
@@ -5329,7 +5351,8 @@ void CGDebugInfo::EmitFunctionDecl(GlobalDecl GD, SourceLocation Loc,
   // Preserve btf_decl_tag attributes for parameters of extern functions
   // for BPF target. The parameters created in this loop are attached as
   // DISubprogram's retainedNodes in the DIBuilder::finalize() call.
-  if (IsDeclForCallSite && CGM.getTarget().getTriple().isBPF()) {
+  if (IsDeclForCallSite && CGM.getTarget().getTriple().isBPF() &&
+      CGM.getCodeGenOpts().hasReducedDebugInfo()) {
     if (auto *FD = dyn_cast<FunctionDecl>(D)) {
       llvm::DITypeArray ParamTypes = STy->getTypeArray();
       unsigned ArgNo = 1;
@@ -5477,7 +5500,7 @@ void CGDebugInfo::EmitLexicalBlockStart(CGBuilderTy &Builder,
       CGM.getLLVMContext(), getLineNumber(Loc), getColumnNumber(Loc),
       LexicalBlockStack.back(), CurInlinedAt));
 
-  if (DebugKind <= llvm::codegenoptions::DebugLineTablesOnly)
+  if (!CGM.getCodeGenOpts().hasReducedDebugInfo())
     return;
 
   // Create a new lexical block and push it on the stack.
@@ -5491,7 +5514,7 @@ void CGDebugInfo::EmitLexicalBlockEnd(CGBuilderTy &Builder,
   // Provide an entry in the line table for the end of the block.
   EmitLocation(Builder, Loc);
 
-  if (DebugKind <= llvm::codegenoptions::DebugLineTablesOnly)
+  if (!CGM.getCodeGenOpts().hasReducedDebugInfo())
     return;
 
   LexicalBlockStack.pop_back();

@@ -53,6 +53,7 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.string.strstr
     libc.src.string.strtok
     libc.src.string.strtok_r
+    libc.src.string.strverscmp
 
     # string.h entrypoints that depend on malloc
     libc.src.string.strdup

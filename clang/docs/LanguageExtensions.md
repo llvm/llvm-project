@@ -1796,11 +1796,11 @@ More information can be found [here](Modules.md).
 | Pack Indexing                                 | `__cpp_pack_indexing`              | C++26         | C++03         |
 | `= delete ("should have a reason");`          | `__cpp_deleted_function`           | C++26         | C++03         |
 | Variadic Friends                              | `__cpp_variadic_friend`            | C++26         | C++03         |
-| Trivial Relocatability                        | `__cpp_trivial_relocatability`     | C++26         | C++03         |
 | `#embed`                                      | `__cpp_pp_embed`                   | C++26         | C++03         |
 |``auto()`` cast                                | `__cpp_auto_cast`                  | C++26         | C++03         |
 | Pack Indexing for Template Names              | `__cpp_pack_indexing >= 202606L`   | C++2d         | C++03         |
 | Defaulted postfix `++` and `--` operators     |                                    | C++2d         | C++03         |
+| Octal literals prefixed with `0o` or `0O`     |                                    | C++2d         | C++03         |
 | Designated initializers (N494)                |                                    | C99           | C89           |
 | `_Complex` (N693)                             |                                    | C99           | C89, C++      |
 | `_Bool` (N815)                                |                                    | C99           | C89           |
@@ -1833,7 +1833,7 @@ More information can be found [here](Modules.md).
 | Free positioning of labels (N2508)            |                                    | C23           | C89           |
 | `#elifdef` (N2645)                            |                                    | C23           | C89           |
 | `__has_include` (N2799)                       |                                    | C23           | C89           |
-| Octal literals prefixed with `0o` or `0O`     |                                    | C2y           | C89, C++      |
+| Octal literals prefixed with `0o` or `0O`     |                                    | C2y           | C89           |
 | `_Countof` (N3369, N3469)                     |                                    | C2y           | C89           |
 | `_Generic` with a type operand (N3260)        |                                    | C2y           | C89, C++      |
 | `++`/`--` on `_Complex` value (N3259)         |                                    | C2y           | C89, C++      |
@@ -2107,6 +2107,9 @@ The following type trait primitives are supported by Clang. Those traits marked
   implementation-defined total ordering of all types, `std::strong_ordering::greater` if `U` precedes `T`,
   and `std::strong_ordering::equal` if they are the same type.
   The order is stable across translation units for a given platform/ABI.
+- `__builtin_mangled_name(T)` (C++): Returns a `const char8_t*` pointing to a null-terminated string representing the
+  mangled name of `T` for the target ABI. The returned string has static storage duration and can be used in constant
+  expressions.
 
 In addition, the following expression traits are supported:
 

@@ -305,13 +305,13 @@ define <4 x i64> @buildvec_vid_step1_add0_v4i64() {
 ;
 ; RV64ZVE32-LABEL: buildvec_vid_step1_add0_v4i64:
 ; RV64ZVE32:       # %bb.0:
-; RV64ZVE32-NEXT:    li a1, 2
-; RV64ZVE32-NEXT:    li a2, 3
-; RV64ZVE32-NEXT:    sd a1, 16(a0)
-; RV64ZVE32-NEXT:    sd a2, 24(a0)
-; RV64ZVE32-NEXT:    li a1, 1
-; RV64ZVE32-NEXT:    sd a1, 8(a0)
+; RV64ZVE32-NEXT:    li a1, 3
+; RV64ZVE32-NEXT:    li a2, 2
+; RV64ZVE32-NEXT:    li a3, 1
 ; RV64ZVE32-NEXT:    sd zero, 0(a0)
+; RV64ZVE32-NEXT:    sd a3, 8(a0)
+; RV64ZVE32-NEXT:    sd a2, 16(a0)
+; RV64ZVE32-NEXT:    sd a1, 24(a0)
 ; RV64ZVE32-NEXT:    ret
   ret <4 x i64> <i64 0, i64 1, i64 2, i64 3>
 }
@@ -333,13 +333,13 @@ define <4 x i64> @buildvec_vid_step2_add0_v4i64() {
 ;
 ; RV64ZVE32-LABEL: buildvec_vid_step2_add0_v4i64:
 ; RV64ZVE32:       # %bb.0:
-; RV64ZVE32-NEXT:    li a1, 4
-; RV64ZVE32-NEXT:    li a2, 6
-; RV64ZVE32-NEXT:    sd a1, 16(a0)
-; RV64ZVE32-NEXT:    sd a2, 24(a0)
-; RV64ZVE32-NEXT:    li a1, 2
-; RV64ZVE32-NEXT:    sd a1, 8(a0)
+; RV64ZVE32-NEXT:    li a1, 6
+; RV64ZVE32-NEXT:    li a2, 4
+; RV64ZVE32-NEXT:    li a3, 2
 ; RV64ZVE32-NEXT:    sd zero, 0(a0)
+; RV64ZVE32-NEXT:    sd a3, 8(a0)
+; RV64ZVE32-NEXT:    sd a2, 16(a0)
+; RV64ZVE32-NEXT:    sd a1, 24(a0)
 ; RV64ZVE32-NEXT:    ret
   ret <4 x i64> <i64 0, i64 2, i64 4, i64 6>
 }
@@ -538,8 +538,8 @@ define void @buildvec_dominant0_v2i32(ptr %x) {
 ; RV64ZVE32-NEXT:    lui a1, %hi(.LCPI40_0)
 ; RV64ZVE32-NEXT:    ld a1, %lo(.LCPI40_0)(a1)
 ; RV64ZVE32-NEXT:    li a2, -1
-; RV64ZVE32-NEXT:    sd a2, 8(a0)
 ; RV64ZVE32-NEXT:    sd a1, 0(a0)
+; RV64ZVE32-NEXT:    sd a2, 8(a0)
 ; RV64ZVE32-NEXT:    ret
   store <2 x i64> <i64 2049638230412172402, i64 -1>, ptr %x
   ret void
@@ -569,8 +569,8 @@ define void @buildvec_dominant1_optsize_v2i32(ptr %x) optsize {
 ; RV64ZVE32-NEXT:    lui a1, %hi(.LCPI41_0)
 ; RV64ZVE32-NEXT:    ld a1, %lo(.LCPI41_0)(a1)
 ; RV64ZVE32-NEXT:    li a2, -1
-; RV64ZVE32-NEXT:    sd a2, 8(a0)
 ; RV64ZVE32-NEXT:    sd a1, 0(a0)
+; RV64ZVE32-NEXT:    sd a2, 8(a0)
 ; RV64ZVE32-NEXT:    ret
   store <2 x i64> <i64 2049638230412172402, i64 -1>, ptr %x
   ret void
@@ -1124,10 +1124,10 @@ define <4 x i64> @v4xi64_exact(i64 %a, i64 %b, i64 %c, i64 %d) vscale_range(2,2)
 ;
 ; RV64ZVE32-LABEL: v4xi64_exact:
 ; RV64ZVE32:       # %bb.0:
+; RV64ZVE32-NEXT:    sd a1, 0(a0)
+; RV64ZVE32-NEXT:    sd a2, 8(a0)
 ; RV64ZVE32-NEXT:    sd a3, 16(a0)
 ; RV64ZVE32-NEXT:    sd a4, 24(a0)
-; RV64ZVE32-NEXT:    sd a2, 8(a0)
-; RV64ZVE32-NEXT:    sd a1, 0(a0)
 ; RV64ZVE32-NEXT:    ret
   %v1 = insertelement <4 x i64> poison, i64 %a, i32 0
   %v2 = insertelement <4 x i64> %v1, i64 %b, i32 1
@@ -1182,14 +1182,14 @@ define <8 x i64> @v8xi64_exact(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %f, i
 ; RV64ZVE32-LABEL: v8xi64_exact:
 ; RV64ZVE32:       # %bb.0:
 ; RV64ZVE32-NEXT:    ld t0, 0(sp)
-; RV64ZVE32-NEXT:    sd a7, 48(a0)
-; RV64ZVE32-NEXT:    sd t0, 56(a0)
-; RV64ZVE32-NEXT:    sd a3, 16(a0)
-; RV64ZVE32-NEXT:    sd a4, 24(a0)
 ; RV64ZVE32-NEXT:    sd a5, 32(a0)
 ; RV64ZVE32-NEXT:    sd a6, 40(a0)
-; RV64ZVE32-NEXT:    sd a2, 8(a0)
+; RV64ZVE32-NEXT:    sd a7, 48(a0)
+; RV64ZVE32-NEXT:    sd t0, 56(a0)
 ; RV64ZVE32-NEXT:    sd a1, 0(a0)
+; RV64ZVE32-NEXT:    sd a2, 8(a0)
+; RV64ZVE32-NEXT:    sd a3, 16(a0)
+; RV64ZVE32-NEXT:    sd a4, 24(a0)
 ; RV64ZVE32-NEXT:    ret
   %v1 = insertelement <8 x i64> poison, i64 %a, i32 0
   %v2 = insertelement <8 x i64> %v1, i64 %b, i32 1
@@ -1231,14 +1231,14 @@ define <8 x i64> @v8xi64_exact_equal_halves(i64 %a, i64 %b, i64 %c, i64 %d) vsca
 ;
 ; RV64ZVE32-LABEL: v8xi64_exact_equal_halves:
 ; RV64ZVE32:       # %bb.0:
-; RV64ZVE32-NEXT:    sd a3, 48(a0)
-; RV64ZVE32-NEXT:    sd a4, 56(a0)
-; RV64ZVE32-NEXT:    sd a3, 16(a0)
-; RV64ZVE32-NEXT:    sd a4, 24(a0)
 ; RV64ZVE32-NEXT:    sd a1, 32(a0)
 ; RV64ZVE32-NEXT:    sd a2, 40(a0)
-; RV64ZVE32-NEXT:    sd a2, 8(a0)
+; RV64ZVE32-NEXT:    sd a3, 48(a0)
+; RV64ZVE32-NEXT:    sd a4, 56(a0)
 ; RV64ZVE32-NEXT:    sd a1, 0(a0)
+; RV64ZVE32-NEXT:    sd a2, 8(a0)
+; RV64ZVE32-NEXT:    sd a3, 16(a0)
+; RV64ZVE32-NEXT:    sd a4, 24(a0)
 ; RV64ZVE32-NEXT:    ret
   %v1 = insertelement <8 x i64> poison, i64 %a, i32 0
   %v2 = insertelement <8 x i64> %v1, i64 %b, i32 1
@@ -1276,10 +1276,10 @@ define <8 x i64> @v8xi64_exact_undef_suffix(i64 %a, i64 %b, i64 %c, i64 %d) vsca
 ;
 ; RV64ZVE32-LABEL: v8xi64_exact_undef_suffix:
 ; RV64ZVE32:       # %bb.0:
+; RV64ZVE32-NEXT:    sd a1, 0(a0)
+; RV64ZVE32-NEXT:    sd a2, 8(a0)
 ; RV64ZVE32-NEXT:    sd a3, 16(a0)
 ; RV64ZVE32-NEXT:    sd a4, 24(a0)
-; RV64ZVE32-NEXT:    sd a2, 8(a0)
-; RV64ZVE32-NEXT:    sd a1, 0(a0)
 ; RV64ZVE32-NEXT:    ret
   %v1 = insertelement <8 x i64> poison, i64 %a, i32 0
   %v2 = insertelement <8 x i64> %v1, i64 %b, i32 1
@@ -1313,10 +1313,10 @@ define <8 x i64> @v8xi64_exact_undef_prefix(i64 %a, i64 %b, i64 %c, i64 %d) vsca
 ;
 ; RV64ZVE32-LABEL: v8xi64_exact_undef_prefix:
 ; RV64ZVE32:       # %bb.0:
+; RV64ZVE32-NEXT:    sd a1, 32(a0)
+; RV64ZVE32-NEXT:    sd a2, 40(a0)
 ; RV64ZVE32-NEXT:    sd a3, 48(a0)
 ; RV64ZVE32-NEXT:    sd a4, 56(a0)
-; RV64ZVE32-NEXT:    sd a2, 40(a0)
-; RV64ZVE32-NEXT:    sd a1, 32(a0)
 ; RV64ZVE32-NEXT:    ret
   %v1 = insertelement <8 x i64> poison, i64 %a, i32 4
   %v2 = insertelement <8 x i64> %v1, i64 %b, i32 5
@@ -2562,7 +2562,7 @@ define <16 x i8> @buildvec_v16i8_undef_edges(ptr %p) {
 ; RVA22U64-NEXT:    lbu a0, 161(a0)
 ; RVA22U64-NEXT:    or a1, a1, a3
 ; RVA22U64-NEXT:    slli a5, a5, 24
-; RVA22U64-NEXT:    or a1, a1, a5
+; RVA22U64-NEXT:    add.uw a1, a5, a1
 ; RVA22U64-NEXT:    slli a4, a4, 8
 ; RVA22U64-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
 ; RVA22U64-NEXT:    vmv.v.x v8, a1
@@ -3352,6 +3352,270 @@ define <4 x i1> @buildvec_i1_splat(i1 %e1) {
   %v3 = insertelement <4 x i1> %v2, i1 %e1, i32 2
   %v4 = insertelement <4 x i1> %v3, i1 %e1, i32 3
   ret <4 x i1> %v4
+}
+
+; Element 0 of %s isn't demanded, so it becomes poison. It must not poison
+; element 1 when they're packed together.
+define <4 x i1> @buildvec_v4i1_pack_undemanded_elt(<8 x i1> %x, <1 x i1> %y) {
+; RV32-ONLY-LABEL: buildvec_v4i1_pack_undemanded_elt:
+; RV32-ONLY:       # %bb.0:
+; RV32-ONLY-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RV32-ONLY-NEXT:    vmv.v.i v9, 0
+; RV32-ONLY-NEXT:    vmv.x.s a0, v0
+; RV32-ONLY-NEXT:    slli a1, a0, 29
+; RV32-ONLY-NEXT:    srli a1, a1, 31
+; RV32-ONLY-NEXT:    vmv.v.x v10, a1
+; RV32-ONLY-NEXT:    slli a1, a0, 26
+; RV32-ONLY-NEXT:    srli a1, a1, 31
+; RV32-ONLY-NEXT:    vslide1down.vx v10, v10, a1
+; RV32-ONLY-NEXT:    srli a0, a0, 31
+; RV32-ONLY-NEXT:    vslide1down.vx v10, v10, a0
+; RV32-ONLY-NEXT:    vand.vi v10, v10, 1
+; RV32-ONLY-NEXT:    vsetivli zero, 8, e8, mf2, ta, ma
+; RV32-ONLY-NEXT:    vfirst.m a0, v0
+; RV32-ONLY-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RV32-ONLY-NEXT:    vmsne.vi v0, v10, 0
+; RV32-ONLY-NEXT:    seqz a0, a0
+; RV32-ONLY-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; RV32-ONLY-NEXT:    vmv.s.x v10, a0
+; RV32-ONLY-NEXT:    vsetvli zero, zero, e8, mf4, ta, ma
+; RV32-ONLY-NEXT:    vmerge.vim v9, v9, 1, v0
+; RV32-ONLY-NEXT:    vsetivli zero, 1, e8, mf8, ta, ma
+; RV32-ONLY-NEXT:    vmor.mm v0, v10, v8
+; RV32-ONLY-NEXT:    vmv.s.x v8, zero
+; RV32-ONLY-NEXT:    vmerge.vim v8, v8, 1, v0
+; RV32-ONLY-NEXT:    vsetivli zero, 1, e8, mf4, tu, ma
+; RV32-ONLY-NEXT:    vmv.v.v v9, v8
+; RV32-ONLY-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RV32-ONLY-NEXT:    vmsne.vi v0, v9, 0
+; RV32-ONLY-NEXT:    ret
+;
+; RV32VB-LABEL: buildvec_v4i1_pack_undemanded_elt:
+; RV32VB:       # %bb.0:
+; RV32VB-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RV32VB-NEXT:    vmv.v.i v9, 0
+; RV32VB-NEXT:    vmv.x.s a0, v0
+; RV32VB-NEXT:    srli a1, a0, 5
+; RV32VB-NEXT:    srli a2, a0, 7
+; RV32VB-NEXT:    srli a0, a0, 2
+; RV32VB-NEXT:    andi a1, a1, 1
+; RV32VB-NEXT:    andi a2, a2, 1
+; RV32VB-NEXT:    andi a0, a0, 1
+; RV32VB-NEXT:    slli a1, a1, 16
+; RV32VB-NEXT:    slli a2, a2, 24
+; RV32VB-NEXT:    slli a0, a0, 24
+; RV32VB-NEXT:    or a1, a2, a1
+; RV32VB-NEXT:    srli a0, a0, 16
+; RV32VB-NEXT:    or a0, a0, a1
+; RV32VB-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; RV32VB-NEXT:    vmv.s.x v10, a0
+; RV32VB-NEXT:    vsetvli zero, zero, e8, mf4, ta, ma
+; RV32VB-NEXT:    vand.vi v10, v10, 1
+; RV32VB-NEXT:    vsetivli zero, 8, e8, mf2, ta, ma
+; RV32VB-NEXT:    vfirst.m a0, v0
+; RV32VB-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RV32VB-NEXT:    vmsne.vi v0, v10, 0
+; RV32VB-NEXT:    seqz a0, a0
+; RV32VB-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; RV32VB-NEXT:    vmv.s.x v10, a0
+; RV32VB-NEXT:    vsetvli zero, zero, e8, mf4, ta, ma
+; RV32VB-NEXT:    vmerge.vim v9, v9, 1, v0
+; RV32VB-NEXT:    vsetivli zero, 1, e8, mf8, ta, ma
+; RV32VB-NEXT:    vmor.mm v0, v10, v8
+; RV32VB-NEXT:    vmv.s.x v8, zero
+; RV32VB-NEXT:    vmerge.vim v8, v8, 1, v0
+; RV32VB-NEXT:    vsetivli zero, 1, e8, mf4, tu, ma
+; RV32VB-NEXT:    vmv.v.v v9, v8
+; RV32VB-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RV32VB-NEXT:    vmsne.vi v0, v9, 0
+; RV32VB-NEXT:    ret
+;
+; RV32VB-PACK-LABEL: buildvec_v4i1_pack_undemanded_elt:
+; RV32VB-PACK:       # %bb.0:
+; RV32VB-PACK-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RV32VB-PACK-NEXT:    vmv.v.i v9, 0
+; RV32VB-PACK-NEXT:    vmv.x.s a0, v0
+; RV32VB-PACK-NEXT:    srli a1, a0, 31
+; RV32VB-PACK-NEXT:    slli a2, a0, 26
+; RV32VB-PACK-NEXT:    slli a0, a0, 29
+; RV32VB-PACK-NEXT:    srli a2, a2, 31
+; RV32VB-PACK-NEXT:    srli a0, a0, 31
+; RV32VB-PACK-NEXT:    packh a1, a2, a1
+; RV32VB-PACK-NEXT:    packh a0, a0, a0
+; RV32VB-PACK-NEXT:    pack a0, a0, a1
+; RV32VB-PACK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; RV32VB-PACK-NEXT:    vmv.s.x v10, a0
+; RV32VB-PACK-NEXT:    vsetvli zero, zero, e8, mf4, ta, ma
+; RV32VB-PACK-NEXT:    vand.vi v10, v10, 1
+; RV32VB-PACK-NEXT:    vsetivli zero, 8, e8, mf2, ta, ma
+; RV32VB-PACK-NEXT:    vfirst.m a0, v0
+; RV32VB-PACK-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RV32VB-PACK-NEXT:    vmsne.vi v0, v10, 0
+; RV32VB-PACK-NEXT:    seqz a0, a0
+; RV32VB-PACK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; RV32VB-PACK-NEXT:    vmv.s.x v10, a0
+; RV32VB-PACK-NEXT:    vsetvli zero, zero, e8, mf4, ta, ma
+; RV32VB-PACK-NEXT:    vmerge.vim v9, v9, 1, v0
+; RV32VB-PACK-NEXT:    vsetivli zero, 1, e8, mf8, ta, ma
+; RV32VB-PACK-NEXT:    vmor.mm v0, v10, v8
+; RV32VB-PACK-NEXT:    vmv.s.x v8, zero
+; RV32VB-PACK-NEXT:    vmerge.vim v8, v8, 1, v0
+; RV32VB-PACK-NEXT:    vsetivli zero, 1, e8, mf4, tu, ma
+; RV32VB-PACK-NEXT:    vmv.v.v v9, v8
+; RV32VB-PACK-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RV32VB-PACK-NEXT:    vmsne.vi v0, v9, 0
+; RV32VB-PACK-NEXT:    ret
+;
+; RV64V-ONLY-LABEL: buildvec_v4i1_pack_undemanded_elt:
+; RV64V-ONLY:       # %bb.0:
+; RV64V-ONLY-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RV64V-ONLY-NEXT:    vmv.v.i v9, 0
+; RV64V-ONLY-NEXT:    vmv.x.s a0, v0
+; RV64V-ONLY-NEXT:    slli a1, a0, 61
+; RV64V-ONLY-NEXT:    srli a1, a1, 63
+; RV64V-ONLY-NEXT:    vmv.v.x v10, a1
+; RV64V-ONLY-NEXT:    slli a1, a0, 58
+; RV64V-ONLY-NEXT:    srli a1, a1, 63
+; RV64V-ONLY-NEXT:    vslide1down.vx v10, v10, a1
+; RV64V-ONLY-NEXT:    srli a0, a0, 63
+; RV64V-ONLY-NEXT:    vslide1down.vx v10, v10, a0
+; RV64V-ONLY-NEXT:    vand.vi v10, v10, 1
+; RV64V-ONLY-NEXT:    vsetivli zero, 8, e8, mf2, ta, ma
+; RV64V-ONLY-NEXT:    vfirst.m a0, v0
+; RV64V-ONLY-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RV64V-ONLY-NEXT:    vmsne.vi v0, v10, 0
+; RV64V-ONLY-NEXT:    seqz a0, a0
+; RV64V-ONLY-NEXT:    vsetvli zero, zero, e64, m2, ta, ma
+; RV64V-ONLY-NEXT:    vmv.s.x v10, a0
+; RV64V-ONLY-NEXT:    vsetvli zero, zero, e8, mf4, ta, ma
+; RV64V-ONLY-NEXT:    vmerge.vim v9, v9, 1, v0
+; RV64V-ONLY-NEXT:    vsetivli zero, 1, e8, mf8, ta, ma
+; RV64V-ONLY-NEXT:    vmor.mm v0, v10, v8
+; RV64V-ONLY-NEXT:    vmv.s.x v8, zero
+; RV64V-ONLY-NEXT:    vmerge.vim v8, v8, 1, v0
+; RV64V-ONLY-NEXT:    vsetivli zero, 1, e8, mf4, tu, ma
+; RV64V-ONLY-NEXT:    vmv.v.v v9, v8
+; RV64V-ONLY-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RV64V-ONLY-NEXT:    vmsne.vi v0, v9, 0
+; RV64V-ONLY-NEXT:    ret
+;
+; RVA22U64-LABEL: buildvec_v4i1_pack_undemanded_elt:
+; RVA22U64:       # %bb.0:
+; RVA22U64-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RVA22U64-NEXT:    vmv.v.i v9, 0
+; RVA22U64-NEXT:    vmv.x.s a0, v0
+; RVA22U64-NEXT:    srli a1, a0, 5
+; RVA22U64-NEXT:    srli a2, a0, 7
+; RVA22U64-NEXT:    srli a0, a0, 2
+; RVA22U64-NEXT:    andi a1, a1, 1
+; RVA22U64-NEXT:    andi a2, a2, 1
+; RVA22U64-NEXT:    andi a0, a0, 1
+; RVA22U64-NEXT:    slli a1, a1, 16
+; RVA22U64-NEXT:    slli a2, a2, 24
+; RVA22U64-NEXT:    slli a0, a0, 8
+; RVA22U64-NEXT:    or a1, a1, a2
+; RVA22U64-NEXT:    add.uw a0, a0, a1
+; RVA22U64-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; RVA22U64-NEXT:    vmv.s.x v10, a0
+; RVA22U64-NEXT:    vsetvli zero, zero, e8, mf4, ta, ma
+; RVA22U64-NEXT:    vand.vi v10, v10, 1
+; RVA22U64-NEXT:    vsetivli zero, 8, e8, mf2, ta, ma
+; RVA22U64-NEXT:    vfirst.m a0, v0
+; RVA22U64-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RVA22U64-NEXT:    vmsne.vi v0, v10, 0
+; RVA22U64-NEXT:    seqz a0, a0
+; RVA22U64-NEXT:    vsetvli zero, zero, e64, m2, ta, ma
+; RVA22U64-NEXT:    vmv.s.x v10, a0
+; RVA22U64-NEXT:    vsetvli zero, zero, e8, mf4, ta, ma
+; RVA22U64-NEXT:    vmerge.vim v9, v9, 1, v0
+; RVA22U64-NEXT:    vsetivli zero, 1, e8, mf8, ta, ma
+; RVA22U64-NEXT:    vmor.mm v0, v10, v8
+; RVA22U64-NEXT:    vmv.s.x v8, zero
+; RVA22U64-NEXT:    vmerge.vim v8, v8, 1, v0
+; RVA22U64-NEXT:    vsetivli zero, 1, e8, mf4, tu, ma
+; RVA22U64-NEXT:    vmv.v.v v9, v8
+; RVA22U64-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RVA22U64-NEXT:    vmsne.vi v0, v9, 0
+; RVA22U64-NEXT:    ret
+;
+; RVA22U64-PACK-LABEL: buildvec_v4i1_pack_undemanded_elt:
+; RVA22U64-PACK:       # %bb.0:
+; RVA22U64-PACK-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RVA22U64-PACK-NEXT:    vmv.v.i v9, 0
+; RVA22U64-PACK-NEXT:    vmv.x.s a0, v0
+; RVA22U64-PACK-NEXT:    srli a1, a0, 63
+; RVA22U64-PACK-NEXT:    bexti a2, a0, 5
+; RVA22U64-PACK-NEXT:    bexti a0, a0, 2
+; RVA22U64-PACK-NEXT:    packh a1, a2, a1
+; RVA22U64-PACK-NEXT:    packh a0, a0, a0
+; RVA22U64-PACK-NEXT:    packw a0, a0, a1
+; RVA22U64-PACK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; RVA22U64-PACK-NEXT:    vmv.s.x v10, a0
+; RVA22U64-PACK-NEXT:    vsetvli zero, zero, e8, mf4, ta, ma
+; RVA22U64-PACK-NEXT:    vand.vi v10, v10, 1
+; RVA22U64-PACK-NEXT:    vsetivli zero, 8, e8, mf2, ta, ma
+; RVA22U64-PACK-NEXT:    vfirst.m a0, v0
+; RVA22U64-PACK-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RVA22U64-PACK-NEXT:    vmsne.vi v0, v10, 0
+; RVA22U64-PACK-NEXT:    seqz a0, a0
+; RVA22U64-PACK-NEXT:    vsetvli zero, zero, e64, m2, ta, ma
+; RVA22U64-PACK-NEXT:    vmv.s.x v10, a0
+; RVA22U64-PACK-NEXT:    vsetvli zero, zero, e8, mf4, ta, ma
+; RVA22U64-PACK-NEXT:    vmerge.vim v9, v9, 1, v0
+; RVA22U64-PACK-NEXT:    vsetivli zero, 1, e8, mf8, ta, ma
+; RVA22U64-PACK-NEXT:    vmor.mm v0, v10, v8
+; RVA22U64-PACK-NEXT:    vmv.s.x v8, zero
+; RVA22U64-PACK-NEXT:    vmerge.vim v8, v8, 1, v0
+; RVA22U64-PACK-NEXT:    vsetivli zero, 1, e8, mf4, tu, ma
+; RVA22U64-PACK-NEXT:    vmv.v.v v9, v8
+; RVA22U64-PACK-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RVA22U64-PACK-NEXT:    vmsne.vi v0, v9, 0
+; RVA22U64-PACK-NEXT:    ret
+;
+; RV64ZVE32-LABEL: buildvec_v4i1_pack_undemanded_elt:
+; RV64ZVE32:       # %bb.0:
+; RV64ZVE32-NEXT:    addi sp, sp, -16
+; RV64ZVE32-NEXT:    .cfi_def_cfa_offset 16
+; RV64ZVE32-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RV64ZVE32-NEXT:    vmv.v.i v9, 0
+; RV64ZVE32-NEXT:    vmv.x.s a0, v0
+; RV64ZVE32-NEXT:    slli a1, a0, 61
+; RV64ZVE32-NEXT:    srli a1, a1, 63
+; RV64ZVE32-NEXT:    vmv.v.x v10, a1
+; RV64ZVE32-NEXT:    slli a1, a0, 58
+; RV64ZVE32-NEXT:    srli a1, a1, 63
+; RV64ZVE32-NEXT:    vslide1down.vx v10, v10, a1
+; RV64ZVE32-NEXT:    srli a0, a0, 63
+; RV64ZVE32-NEXT:    vslide1down.vx v10, v10, a0
+; RV64ZVE32-NEXT:    vand.vi v10, v10, 1
+; RV64ZVE32-NEXT:    vsetivli zero, 8, e8, mf2, ta, ma
+; RV64ZVE32-NEXT:    vfirst.m a0, v0
+; RV64ZVE32-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RV64ZVE32-NEXT:    vmsne.vi v0, v10, 0
+; RV64ZVE32-NEXT:    li a1, 64
+; RV64ZVE32-NEXT:    seqz a0, a0
+; RV64ZVE32-NEXT:    addi a2, sp, 8
+; RV64ZVE32-NEXT:    sd a0, 8(sp)
+; RV64ZVE32-NEXT:    vsetvli zero, a1, e8, m4, ta, ma
+; RV64ZVE32-NEXT:    vlm.v v10, (a2)
+; RV64ZVE32-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RV64ZVE32-NEXT:    vmerge.vim v9, v9, 1, v0
+; RV64ZVE32-NEXT:    vsetivli zero, 1, e8, mf4, ta, ma
+; RV64ZVE32-NEXT:    vmor.mm v0, v10, v8
+; RV64ZVE32-NEXT:    vmv.s.x v8, zero
+; RV64ZVE32-NEXT:    vsetvli zero, zero, e8, mf4, tu, ma
+; RV64ZVE32-NEXT:    vmerge.vim v9, v8, 1, v0
+; RV64ZVE32-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; RV64ZVE32-NEXT:    vmsne.vi v0, v9, 0
+; RV64ZVE32-NEXT:    addi sp, sp, 16
+; RV64ZVE32-NEXT:    .cfi_def_cfa_offset 0
+; RV64ZVE32-NEXT:    ret
+  %s = shufflevector <8 x i1> %x, <8 x i1> poison, <4 x i32> <i32 0, i32 2, i32 5, i32 7>
+  %lo = shufflevector <4 x i1> %s, <4 x i1> poison, <1 x i32> zeroinitializer
+  %or = or <1 x i1> %lo, %y
+  %wide = shufflevector <1 x i1> %or, <1 x i1> poison, <4 x i32> <i32 0, i32 poison, i32 poison, i32 poison>
+  %r = shufflevector <4 x i1> %wide, <4 x i1> %s, <4 x i32> <i32 0, i32 5, i32 6, i32 7>
+  ret <4 x i1> %r
 }
 
 define <4 x i32> @buildvec_vredsum_slideup(<8 x i32> %arg0, <8 x i32> %arg1, <8 x i32> %arg2, <8 x i32> %arg3) nounwind {

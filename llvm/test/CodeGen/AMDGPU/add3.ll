@@ -20,10 +20,16 @@ define amdgpu_ps float @add3(i32 %a, i32 %b, i32 %c) {
 ; GFX9-NEXT:    v_add3_u32 v0, v0, v1, v2
 ; GFX9-NEXT:    ; return to shader part epilog
 ;
-; GFX10P-LABEL: add3:
-; GFX10P:       ; %bb.0:
-; GFX10P-NEXT:    v_add3_u32 v0, v0, v1, v2
-; GFX10P-NEXT:    ; return to shader part epilog
+; GFX10-LABEL: add3:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    v_add3_u32 v0, v0, v1, v2
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: add3:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_add3_u32 v0, v0, v1, v2
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
   %x = add i32 %a, %b
   %result = add i32 %x, %c
   %bc = bitcast i32 %result to float
@@ -44,11 +50,18 @@ define amdgpu_ps float @mad_no_add3(i32 %a, i32 %b, i32 %c, i32 %d, i32 %e) {
 ; GFX9-NEXT:    v_mad_u32_u24 v0, v2, v3, v0
 ; GFX9-NEXT:    ; return to shader part epilog
 ;
-; GFX10P-LABEL: mad_no_add3:
-; GFX10P:       ; %bb.0:
-; GFX10P-NEXT:    v_mad_u32_u24 v0, v0, v1, v4
-; GFX10P-NEXT:    v_mad_u32_u24 v0, v2, v3, v0
-; GFX10P-NEXT:    ; return to shader part epilog
+; GFX10-LABEL: mad_no_add3:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    v_mad_u32_u24 v0, v0, v1, v4
+; GFX10-NEXT:    v_mad_u32_u24 v0, v2, v3, v0
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: mad_no_add3:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_mad_u32_u24 v0, v0, v1, v4
+; GFX11-NEXT:    v_mad_u32_u24 v0, v2, v3, v0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
   %a0 = shl i32 %a, 8
   %a1 = lshr i32 %a0, 8
   %b0 = shl i32 %b, 8
@@ -91,6 +104,7 @@ define amdgpu_ps float @add3_vgpr_b(i32 inreg %a, i32 %b, i32 inreg %c) {
 ; GFX11-LABEL: add3_vgpr_b:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_add3_u32 v0, s1, s0, v0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %x = add i32 %a, %b
   %result = add i32 %x, %c
@@ -110,10 +124,16 @@ define amdgpu_ps float @add3_vgpr_all2(i32 %a, i32 %b, i32 %c) {
 ; GFX9-NEXT:    v_add3_u32 v0, v1, v2, v0
 ; GFX9-NEXT:    ; return to shader part epilog
 ;
-; GFX10P-LABEL: add3_vgpr_all2:
-; GFX10P:       ; %bb.0:
-; GFX10P-NEXT:    v_add3_u32 v0, v1, v2, v0
-; GFX10P-NEXT:    ; return to shader part epilog
+; GFX10-LABEL: add3_vgpr_all2:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    v_add3_u32 v0, v1, v2, v0
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: add3_vgpr_all2:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_add3_u32 v0, v1, v2, v0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
   %x = add i32 %b, %c
   %result = add i32 %a, %x
   %bc = bitcast i32 %result to float
@@ -140,6 +160,7 @@ define amdgpu_ps float @add3_vgpr_bc(i32 inreg %a, i32 %b, i32 %c) {
 ; GFX11-LABEL: add3_vgpr_bc:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_add3_u32 v0, s0, v0, v1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %x = add i32 %a, %b
   %result = add i32 %x, %c
@@ -159,10 +180,16 @@ define amdgpu_ps float @add3_vgpr_const(i32 %a, i32 %b) {
 ; GFX9-NEXT:    v_add3_u32 v0, v0, v1, 16
 ; GFX9-NEXT:    ; return to shader part epilog
 ;
-; GFX10P-LABEL: add3_vgpr_const:
-; GFX10P:       ; %bb.0:
-; GFX10P-NEXT:    v_add3_u32 v0, v0, v1, 16
-; GFX10P-NEXT:    ; return to shader part epilog
+; GFX10-LABEL: add3_vgpr_const:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    v_add3_u32 v0, v0, v1, 16
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: add3_vgpr_const:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_add3_u32 v0, v0, v1, 16
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
   %x = add i32 %a, %b
   %result = add i32 %x, 16
   %bc = bitcast i32 %result to float
@@ -183,11 +210,18 @@ define amdgpu_ps <2 x float> @add3_multiuse_outer(i32 %a, i32 %b, i32 %c, i32 %x
 ; GFX9-NEXT:    v_mul_lo_u32 v1, v0, v3
 ; GFX9-NEXT:    ; return to shader part epilog
 ;
-; GFX10P-LABEL: add3_multiuse_outer:
-; GFX10P:       ; %bb.0:
-; GFX10P-NEXT:    v_add3_u32 v0, v0, v1, v2
-; GFX10P-NEXT:    v_mul_lo_u32 v1, v0, v3
-; GFX10P-NEXT:    ; return to shader part epilog
+; GFX10-LABEL: add3_multiuse_outer:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    v_add3_u32 v0, v0, v1, v2
+; GFX10-NEXT:    v_mul_lo_u32 v1, v0, v3
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: add3_multiuse_outer:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_add3_u32 v0, v0, v1, v2
+; GFX11-NEXT:    v_mul_lo_u32 v1, v0, v3
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
   %inner = add i32 %a, %b
   %outer = add i32 %inner, %c
   %x1 = mul i32 %outer, %x
@@ -210,11 +244,18 @@ define amdgpu_ps <2 x float> @add3_multiuse_inner(i32 %a, i32 %b, i32 %c) {
 ; GFX9-NEXT:    v_add_u32_e32 v1, v0, v2
 ; GFX9-NEXT:    ; return to shader part epilog
 ;
-; GFX10P-LABEL: add3_multiuse_inner:
-; GFX10P:       ; %bb.0:
-; GFX10P-NEXT:    v_add_nc_u32_e32 v0, v0, v1
-; GFX10P-NEXT:    v_add_nc_u32_e32 v1, v0, v2
-; GFX10P-NEXT:    ; return to shader part epilog
+; GFX10-LABEL: add3_multiuse_inner:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    v_add_nc_u32_e32 v0, v0, v1
+; GFX10-NEXT:    v_add_nc_u32_e32 v1, v0, v2
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: add3_multiuse_inner:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_add_nc_u32_e32 v0, v0, v1
+; GFX11-NEXT:    v_add_nc_u32_e32 v1, v0, v2
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
   %inner = add i32 %a, %b
   %outer = add i32 %inner, %c
   %r1 = insertelement <2 x i32> poison, i32 %inner, i32 0
@@ -262,6 +303,7 @@ define amdgpu_ps float @add3_uniform_vgpr(float inreg %a, float inreg %b, float 
 ; GFX11-NEXT:    v_add_f32_e64 v2, s2, 0x40400000
 ; GFX11-NEXT:    v_add_nc_u32_e32 v0, v0, v1
 ; GFX11-NEXT:    v_add_nc_u32_e32 v0, v0, v2
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %a1 = fadd float %a, 1.0
   %b2 = fadd float %b, 2.0
@@ -274,3 +316,5 @@ define amdgpu_ps float @add3_uniform_vgpr(float inreg %a, float inreg %b, float 
   %bc = bitcast i32 %result to float
   ret float %bc
 }
+;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
+; GFX10P: {{.*}}

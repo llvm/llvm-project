@@ -63,25 +63,25 @@ LLVMInitializePowerPCTarget() {
   initializePPCCTRLoopsVerifyPass(PR);
 #endif
   initializePPCLoopInstrFormPrepPass(PR);
-  initializePPCTOCRegDepsPass(PR);
-  initializePPCEarlyReturnPass(PR);
-  initializePPCVSXWACCCopyPass(PR);
+  initializePPCTOCRegDepsLegacyPass(PR);
+  initializePPCEarlyReturnLegacyPass(PR);
+  initializePPCVSXWACCCopyLegacyPass(PR);
   initializePPCVSXFMAMutatePass(PR);
-  initializePPCVSXSwapRemovalPass(PR);
+  initializePPCVSXSwapRemovalLegacyPass(PR);
   initializePPCReduceCRLogicalsPass(PR);
-  initializePPCBSelPass(PR);
+  initializePPCBranchSelectorLegacyPass(PR);
   initializePPCBranchCoalescingPass(PR);
-  initializePPCBoolRetToIntPass(PR);
+  initializePPCBoolRetToIntLegacyPass(PR);
   initializePPCPreEmitPeepholePass(PR);
-  initializePPCTLSDynamicCallPass(PR);
+  initializePPCTLSDynamicCallLegacyPass(PR);
   initializePPCMIPeepholePass(PR);
-  initializePPCLowerMASSVEntriesPass(PR);
-  initializePPCGenScalarMASSEntriesPass(PR);
-  initializePPCExpandAtomicPseudoPass(PR);
+  initializePPCLowerMASSVEntriesLegacyPass(PR);
+  initializePPCGenScalarMASSEntriesLegacyPass(PR);
+  initializePPCExpandAtomicPseudoLegacyPass(PR);
   initializeGlobalISel(PR);
   initializePPCCTRLoopsPass(PR);
   initializePPCDAGToDAGISelLegacyPass(PR);
-  initializePPCPrepareIFuncsOnAIXPass(PR);
+  initializePPCPrepareIFuncsOnAIXLegacyPass(PR);
   initializePPCLinuxAsmPrinterPass(PR);
   initializePPCAIXAsmPrinterPass(PR);
 }
@@ -155,15 +155,7 @@ static Reloc::Model getEffectiveRelocModel(const Triple &TT,
     report_fatal_error("invalid relocation model, AIX only supports PIC",
                        false);
 
-  if (RM)
-    return *RM;
-
-  // Big Endian PPC and AIX default to PIC.
-  if (TT.getArch() == Triple::ppc64 || TT.isOSAIX())
-    return Reloc::PIC_;
-
-  // Rest are static by default.
-  return Reloc::Static;
+  return RM ? *RM : TT.getDefaultRelocModel();
 }
 
 static CodeModel::Model
@@ -364,16 +356,16 @@ TargetPassConfig *PPCTargetMachine::createPassConfig(PassManagerBase &PM) {
 
 void PPCPassConfig::addIRPasses() {
   if (TM->getOptLevel() != CodeGenOptLevel::None)
-    addPass(createPPCBoolRetToIntPass());
+    addPass(createPPCBoolRetToIntLegacyPass());
   addPass(createAtomicExpandLegacyPass());
 
   // Lower generic MASSV routines to PowerPC subtarget-specific entries.
-  addPass(createPPCLowerMASSVEntriesPass());
+  addPass(createPPCLowerMASSVEntriesLegacyPass());
 
   // Generate PowerPC target-specific entries for scalar math functions
   // that are available in IBM MASS (scalar) library.
   if (TM->getOptLevel() == CodeGenOptLevel::Aggressive && CLOpts.scalar_mass)
-    addPass(createPPCGenScalarMASSEntriesPass());
+    addPass(createPPCGenScalarMASSEntriesLegacyPass());
 
   // If explicitly requested, add explicit data prefetch intrinsics.
   if (CLOpts.prefetching != BoolOrDefault::Default)
@@ -393,7 +385,7 @@ void PPCPassConfig::addIRPasses() {
   }
 
   if (TM->getTargetTriple().isOSAIX())
-    addPass(createPPCPrepareIFuncsOnAIXPass());
+    addPass(createPPCPrepareIFuncsOnAIXLegacyPass());
 
   TargetPassConfig::addIRPasses();
 }
@@ -425,14 +417,14 @@ bool PPCPassConfig::addILPOpts() {
 
 bool PPCPassConfig::addInstSelector() {
   // Install an instruction selector.
-  addPass(createPPCISelDag(getPPCTargetMachine(), getOptLevel()));
+  addPass(createPPCISelDagLegacyPass(getPPCTargetMachine(), getOptLevel()));
 
 #ifndef NDEBUG
   if (CLOpts.ctr_loops && getOptLevel() != CodeGenOptLevel::None)
     addPass(createPPCCTRLoopsVerify());
 #endif
 
-  addPass(createPPCVSXWACCCopyPass());
+  addPass(createPPCVSXWACCCopyLegacyPass());
   return false;
 }
 
@@ -451,7 +443,7 @@ void PPCPassConfig::addMachineSSAOptimization() {
   // introduced at code generation to normalize vector element order.
   if (TM->getTargetTriple().getArch() == Triple::ppc64le &&
       CLOpts.vsx_swap_removal)
-    addPass(createPPCVSXSwapRemovalPass());
+    addPass(createPPCVSXSwapRemovalLegacyPass());
   // Reduce the number of cr-logical ops.
   if (CLOpts.reduce_cr_logicals && getOptLevel() != CodeGenOptLevel::None)
     addPass(createPPCReduceCRLogicalsPass());
@@ -473,9 +465,9 @@ void PPCPassConfig::addPreRegAlloc() {
 
   // FIXME: We probably don't need to run these for -fPIE.
   if (getPPCTargetMachine().isPositionIndependent())
-    addPass(createPPCTLSDynamicCallPass());
+    addPass(createPPCTLSDynamicCallLegacyPass());
   if (CLOpts.extra_toc_reg_deps)
-    addPass(createPPCTOCRegDepsPass());
+    addPass(createPPCTOCRegDepsLegacyPass());
 }
 
 void PPCPassConfig::addPreSched2() {
@@ -487,16 +479,16 @@ void PPCPassConfig::addPreEmitPass() {
   addPass(createPPCPreEmitPeepholePass());
 
   if (getOptLevel() != CodeGenOptLevel::None)
-    addPass(createPPCEarlyReturnPass());
+    addPass(createPPCEarlyReturnLegacyPass());
 }
 
 void PPCPassConfig::addPreEmitPass2() {
   // Schedule the expansion of AMOs at the last possible moment, avoiding the
   // possibility for other passes to break the requirements for forward
   // progress in the LL/SC block.
-  addPass(createPPCExpandAtomicPseudoPass());
+  addPass(createPPCExpandAtomicPseudoLegacyPass());
   // Must run branch selection immediately preceding the asm printer.
-  addPass(createPPCBranchSelectionPass());
+  addPass(createPPCBranchSelectorLegacyPass());
 }
 
 TargetTransformInfo

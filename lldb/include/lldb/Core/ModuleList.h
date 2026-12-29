@@ -115,6 +115,8 @@ public:
   bool SetEnableExternalLookup(bool new_value);
   bool GetEnableTypeSystemClike() const;
   bool SetEnableTypeSystemClike(bool new_value);
+  bool GetTypeSystemClangThreadSafety() const;
+  bool SetTypeSystemClangThreadSafety(bool new_value);
   lldb::SymbolSharedCacheUse GetSharedCacheBinaryLoading() const;
   bool GetLLDBIndexCacheForceDisable() const;
   bool GetLLDBIndexCacheTypeSymtab() const;
@@ -125,6 +127,7 @@ public:
   uint64_t GetLLDBIndexCacheMaxPercent();
   uint64_t GetLLDBIndexCacheExpirationDays();
   FileSpec GetLLDBIndexCachePath() const;
+  bool SetLLDBIndexCachePath(const FileSpec &path);
   bool GetLoadSymbolOnDemand() const;
   uint64_t GetDemangledNameInfoCacheSize() const;
   lldb::SymbolDownload GetSymbolAutoDownload() const;

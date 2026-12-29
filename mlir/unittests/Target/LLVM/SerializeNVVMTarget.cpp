@@ -270,6 +270,46 @@ TEST_F(MLIRTargetLLVMNVVM,
   }
 }
 
+// Test that the translation uses the data layout of the target. On NVPTX an
+// i64 is aligned to 8 bytes; the default data layout aligns it to 4.
+TEST_F(MLIRTargetLLVMNVVM,
+       SKIP_WITHOUT_NVPTX(TranslationUsesTargetDataLayout)) {
+  MLIRContext context(registry);
+
+  OwningOpRef<ModuleOp> module = parseSourceString<ModuleOp>(R"mlir(
+      gpu.module @nvvm_test {
+        llvm.func @nvvm_kernel(%src: !llvm.ptr, %dst: !llvm.ptr)
+            attributes {gpu.kernel, nvvm.kernel} {
+          %0 = llvm.getelementptr %src[0, 1]
+              : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(i32, i64)>
+          %1 = llvm.load %0 : !llvm.ptr -> i64
+          llvm.store %1, %dst : i64, !llvm.ptr
+          llvm.return
+        }
+      })mlir",
+                                                             &context);
+  ASSERT_TRUE(!!module);
+
+  auto serializer =
+      dyn_cast<gpu::TargetAttrInterface>(NVVM::NVVMTargetAttr::get(&context));
+  ASSERT_TRUE(!!serializer);
+
+  std::string initialLLVMIR;
+  auto initialCallback = [&initialLLVMIR](llvm::Module &module) {
+    llvm::raw_string_ostream ros(initialLLVMIR);
+    module.print(ros, nullptr);
+  };
+  gpu::TargetOptions options({}, {}, {}, {}, gpu::CompilationTarget::Offload,
+                             {}, initialCallback);
+  std::optional<gpu::SerializedObject> object = serializer.serializeToObject(
+      *(*module).getBody()->getOps<gpu::GPUModuleOp>().begin(), options);
+  ASSERT_TRUE(object != std::nullopt);
+
+  // The second field is at offset 8, and its load is aligned to 8 bytes.
+  EXPECT_THAT(initialLLVMIR, testing::HasSubstr("ptr %0, i64 8"));
+  EXPECT_THAT(initialLLVMIR, testing::HasSubstr("align 8"));
+}
+
 // Test that LLVM optimization remarks are imported into the remark engine.
 TEST_F(MLIRTargetLLVMNVVM, SKIP_WITHOUT_NVPTX(LLVMRemarksAreImported)) {
   MLIRContext context(registry);

@@ -110,6 +110,8 @@ llvm::json::Value toJSON(const StoppedEventBody &SEB) {
     Result.insert({"allThreadsStopped", SEB.allThreadsStopped});
   if (!SEB.hitBreakpointIds.empty())
     Result.insert({"hitBreakpointIds", SEB.hitBreakpointIds});
+  if (SEB.focusedStackFrameId)
+    Result.insert({"$__lldb_focusedStackFrameId", *SEB.focusedStackFrameId});
 
   return Result;
 }

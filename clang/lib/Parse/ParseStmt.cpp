@@ -681,10 +681,6 @@ StmtResult Parser::ParseSEHExceptBlock(SourceLocation ExceptLoc) {
 }
 
 StmtResult Parser::ParseSEHFinallyBlock(SourceLocation FinallyLoc) {
-  PoisonIdentifierRAIIObject raii(Ident__abnormal_termination, false),
-    raii2(Ident___abnormal_termination, false),
-    raii3(Ident_AbnormalTermination, false);
-
   if (Tok.isNot(tok::l_brace))
     return StmtError(Diag(Tok, diag::err_expected) << tok::l_brace);
 
@@ -2472,10 +2468,10 @@ StmtResult Parser::ParseBreakOrContinueStatement(bool IsContinue) {
     Target =
         Actions.LookupExistingLabel(Tok.getIdentifierInfo(), Tok.getLocation());
     LabelLoc = ConsumeToken();
-    if (!getLangOpts().NamedLoops)
-      // TODO: Make this a compatibility/extension warning instead once the
-      // syntax of this feature is finalised.
-      Diag(LabelLoc, diag::err_c2y_labeled_break_continue) << IsContinue;
+    DiagCompat(LabelLoc, getLangOpts().CPlusPlus
+                             ? diag_compat::cxx_labeled_break_continue
+                             : diag_compat::c_labeled_break_continue)
+        << IsContinue;
     if (!Target) {
       Diag(LabelLoc, diag::err_break_continue_label_not_found) << IsContinue;
       return StmtError();

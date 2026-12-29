@@ -193,7 +193,44 @@ a function. The points below are the ones that most often need stating.
 - The {doc}`math.h status tables <../headers/math>` record the accuracy of
   each function, including any that are not correctly rounded yet.
 - `errno` and floating point exceptions are reported only through
-  `fputil::set_errno_if_required` and `fputil::raise_except_if_required`.
+  `fputil::set_errno_if_required`, `fputil::raise_except_if_required`, and the
+  typed helpers `fputil::raise_overflow_except_if_required<T>()`,
+  `fputil::raise_underflow_except_if_required<T>()`, and
+  `fputil::raise_inexact_except_if_required<T>()`.
+
+(fp_optimization_barriers)=
+
+### Floating-point optimization barriers
+
+The macros in `src/__support/macros/optimization.h` control compiler
+optimizations on `float` and `double` values without spilling them to memory
+and remain `constexpr`-safe:
+
+- **`LIBC_DO_NOT_OPTIMIZE(x, ...)`** is a non-`volatile` SSA value barrier on
+  `float` or `double` lvalues. It prevents constant folding, reassociation, and
+  FMA contraction across the barrier while allowing the compiler to keep values
+  in registers, schedule pure operations, and dead-code eliminate unused
+  results. Use it when the exact evaluation order or rounding must be preserved
+  in all build modes (for example, error-free transforms or Dekker splits).
+- **`LIBC_DO_NOT_OPTIMIZE_ROUNDING(x, ...)`** behaves like
+  `LIBC_DO_NOT_OPTIMIZE` in default builds, and compiles to a no-op when
+  `LIBC_MATH_ASSUME_ROUND_NEAREST_ONLY` is enabled. Use it when the barrier is
+  only needed to prevent constant folding under dynamic rounding modes
+  (`FE_UPWARD`, `FE_DOWNWARD`, `FE_TOWARDZERO`). Do not pass the same variable
+  to both `LIBC_DO_NOT_OPTIMIZE` and `LIBC_DO_NOT_OPTIMIZE_ROUNDING`.
+- **`LIBC_FORCE_EVAL(expr, ...)`** is a `volatile` register sink for `float` or
+  `double` values (falling back to a `volatile` store on MSVC and targets
+  without an explicit register constraint). Use it when a computation's result
+  is discarded and only its floating-point exception side effects are needed
+  (for example, inside `raise_{overflow,underflow,inexact}_except_if_required`).
+  Pair it with a `const volatile` or runtime-dependent operand inside
+  conditional branches so the compiler cannot constant-fold or hoist the
+  floating-point operation above the branch. Do not use `LIBC_DO_NOT_OPTIMIZE`
+  on an unused value for this purpose, because compilers can dead-code
+  eliminate non-`volatile` barriers.
+- **`details::load_constants_from(&table)`** hides the base address of a
+  constant table on AArch64 so the compiler emits paired loads (`ldp`) rather
+  than rematerializing individual floating-point constants.
 
 (math_function_structure)=
 
