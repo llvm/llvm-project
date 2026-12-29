@@ -19388,11 +19388,10 @@ SDValue DAGCombiner::visitFADDForFMACombine(SDNode *N) {
     auto FoldFAddFMAChain = [&](SDValue FMA, SDValue E) {
       SmallVector<SDValue, 4> FMAChain;
       SDValue TmpFMA = FMA;
-      while (isFusedOp(TmpFMA) && TmpFMA.hasOneUse() &&
-             TmpFMA->getFlags().hasAllowReassociation()) {
+      while (isFusedOp(TmpFMA) && TmpFMA.hasOneUse()) {
         FMAChain.push_back(TmpFMA);
         SDValue FMul = TmpFMA->getOperand(2);
-        if (isContractableFMUL(FMul) && FMul.hasOneUse()) {
+        if (FMul.getOpcode() == ISD::FMUL && FMul.hasOneUse()) {
           SDValue C = FMul.getOperand(0);
           SDValue D = FMul.getOperand(1);
           SDValue Res = DAG.getNode(PreferredFusedOpcode, SL, VT, C, D, E);
