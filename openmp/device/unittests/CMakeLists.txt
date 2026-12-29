@@ -20,6 +20,17 @@ add_unittest(OpenMPDeviceUnitTests WorkshareTests WorkshareTest.cpp)
 target_include_directories(WorkshareTests PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/../include)
 
+# Trap on signed overflow without requiring a sanitizer runtime.
+include(CheckCXXCompilerFlag)
+check_cxx_compiler_flag(
+  "-fsanitize=signed-integer-overflow -fsanitize-trap=signed-integer-overflow"
+  OPENMP_DEVICE_UNITTESTS_HAVE_SANITIZE_TRAP)
+if(OPENMP_DEVICE_UNITTESTS_HAVE_SANITIZE_TRAP)
+  target_compile_options(WorkshareTests PRIVATE
+    -fsanitize=signed-integer-overflow
+    -fsanitize-trap=signed-integer-overflow)
+endif()
+
 configure_lit_site_cfg(
   ${CMAKE_CURRENT_SOURCE_DIR}/lit.site.cfg.py.in
   ${CMAKE_CURRENT_BINARY_DIR}/lit.site.cfg.py
