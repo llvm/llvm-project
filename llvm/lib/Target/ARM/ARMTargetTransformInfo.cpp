@@ -1662,6 +1662,41 @@ InstructionCost ARMTTIImpl::getMemoryOpCost(unsigned Opcode, Type *Src,
 }
 
 InstructionCost
+ARMTTIImpl::getAtomicRMWInstrCost(const AtomicRMWInst *RMW,
+                                  TTI::TargetCostKind CostKind) const {
+  if (RMW->getModule()->getThreadModel() == ThreadModel::Single)
+    return TTI::TCC_Basic;
+  Type *Ty = RMW->getType();
+  // AtomicExpandPass casts scalar pointer/FP xchg to integer before LL/SC
+  // expansion (fixed-vector xchg is left unmodeled).
+  bool IsCastableXchg = RMW->getOperation() == AtomicRMWInst::Xchg &&
+                        (Ty->isPointerTy() || Ty->isFloatingPointTy());
+  if (!Ty->isIntegerTy() && !IsCastableXchg)
+    return TTI::TCC_Basic;
+  // Mirrors atomicSizeSupported() in AtomicExpandPass.cpp.
+  uint64_t StoreSize = DL.getTypeStoreSize(Ty).getFixedValue();
+  if (StoreSize > TLI->getMaxAtomicSizeInBitsSupported() / 8 ||
+      !TLI->isAtomicAlignmentSupported(RMW->getAlign(), StoreSize))
+    return TTI::TCC_Basic;
+  if (TLI->shouldExpandAtomicRMWInIR(RMW) !=
+      TargetLoweringBase::AtomicExpansionKind::LLSC)
+    return TTI::TCC_Basic;
+  // Base LL/SC loop: ldrex, strex, cmp, branch (4), plus at least 1 for the
+  // RMW operation (except xchg) and any inserted barrier fences.
+  InstructionCost Cost = 4;
+  if (RMW->getOperation() != AtomicRMWInst::Xchg)
+    Cost += 1;
+  if (TLI->shouldInsertFencesForAtomic(RMW)) {
+    AtomicOrdering Ord = RMW->getOrdering();
+    if (isReleaseOrStronger(Ord))
+      Cost += 1;
+    if (isAcquireOrStronger(Ord))
+      Cost += 1;
+  }
+  return Cost;
+}
+
+InstructionCost
 ARMTTIImpl::getMemIntrinsicInstrCost(const MemIntrinsicCostAttributes &MICA,
                                      TTI::TargetCostKind CostKind) const {
   switch (MICA.getID()) {

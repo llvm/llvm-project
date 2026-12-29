@@ -49,6 +49,7 @@ typedef unsigned ID;
 
 class AllocaInst;
 class AssumptionCache;
+class AtomicRMWInst;
 class BlockFrequencyInfo;
 class DominatorTree;
 class CondBrInst;
@@ -1305,6 +1306,12 @@ public:
   /// Return the expected cost of supporting the floating point operation
   /// of the specified type.
   LLVM_ABI InstructionCost getFPOpCost(Type *Ty) const;
+
+  /// Return the expected number of instructions \p RMW expands to when the
+  /// target lowers it to a loop in IR (for example, LL/SC), or TCC_Basic
+  /// otherwise (native instruction, libcall, or not modeled).
+  LLVM_ABI InstructionCost getAtomicRMWInstrCost(const AtomicRMWInst *RMW,
+                                                 TargetCostKind CostKind) const;
 
   /// Return the expected cost of materializing for the given integer
   /// immediate of the specified type.
