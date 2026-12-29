@@ -1,0 +1,24 @@
+# RUN: env LLD_IN_TEST=1 not lld-link /dll /noentry /machine:x64 /out:%t.dll %p/Inputs/invalid-section-alignment.obj 2>&1 | FileCheck %s
+# RUN: yaml2obj %s -o %t.valid.obj
+# RUN: lld-link /dll /noentry /machine:x64 /out:%t.valid.dll %t.valid.obj
+
+# CHECK: error: {{.*}}invalid-section-alignment.obj: invalid section alignment
+# CHECK-NOT: Assertion failed
+
+--- !COFF
+header:
+  Machine:         IMAGE_FILE_MACHINE_AMD64
+  Characteristics: [ ]
+sections:
+  - Name:            .text
+    Characteristics: [ IMAGE_SCN_CNT_CODE, IMAGE_SCN_MEM_EXECUTE, IMAGE_SCN_MEM_READ ]
+    Alignment:       8192
+    SectionData:     C3
+symbols:
+  - Name:            f
+    Value:           0
+    SectionNumber:   1
+    SimpleType:      IMAGE_SYM_TYPE_NULL
+    ComplexType:     IMAGE_SYM_DTYPE_FUNCTION
+    StorageClass:    IMAGE_SYM_CLASS_EXTERNAL
+...
