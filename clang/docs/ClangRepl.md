@@ -76,6 +76,10 @@ read-evaluate-print-loop (REPL) style. It uses Clang as a library to compile the
 high level programming language into LLVM IR. Then the LLVM IR is executed by
 the LLVM just-in-time (JIT) infrastructure.
 
+On supported terminals, Clang-Repl dims the `clang-repl>` and `clang-repl...`
+prompts to distinguish them from your input. To disable dimming, set the
+`NO_COLOR` environment variable to a nonempty value.
+
 ## Basic:
 
 ```text

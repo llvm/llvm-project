@@ -102,17 +102,27 @@ struct LineEditor::InternalData {
 
   unsigned PrevCount;
   std::string ContinuationOutput;
+  std::string EditPrompt;
 
   FILE *Out;
+
+  void printPrompt(raw_ostream &OS) const {
+    if (EditPrompt.empty())
+      OS << LE->getPrompt();
+    else
+      OS << LE->PromptPrefix << LE->getPrompt() << LE->PromptSuffix;
+  }
 };
 
 namespace {
 
 const char *ElGetPromptFn(EditLine *EL) {
   LineEditor::InternalData *Data;
-  if (el_get(EL, EL_CLIENTDATA, &Data) == 0)
+  if (el_get(EL, EL_CLIENTDATA, &Data) != 0)
+    return "> ";
+  if (Data->EditPrompt.empty())
     return Data->LE->getPrompt().c_str();
-  return "> ";
+  return Data->EditPrompt.c_str();
 }
 
 // Handles tab completion.
@@ -175,8 +185,8 @@ unsigned char ElCompletionFn(EditLine *EL, int ch) {
         // Fool libedit into thinking nothing has changed. Reprint its prompt
         // and the user input. Note that the cursor will remain at the end of
         // the line after this.
-        OS << Data->LE->getPrompt()
-           << StringRef(LI->buffer, LI->lastchar - LI->buffer);
+        Data->printPrompt(OS);
+        OS << StringRef(LI->buffer, LI->lastchar - LI->buffer);
 
         // This is the number of characters we need to tell libedit to go back:
         // the distance between end of line and the original cursor position.
@@ -207,7 +217,11 @@ LineEditor::LineEditor(StringRef ProgName, StringRef HistoryPath, FILE *In,
   Data->EL = ::el_init(ProgName.str().c_str(), In, Out, Err);
   assert(Data->EL);
 
+#ifdef EL_PROMPT_ESC
+  ::el_set(Data->EL, EL_PROMPT_ESC, ElGetPromptFn, '\1');
+#else
   ::el_set(Data->EL, EL_PROMPT, ElGetPromptFn);
+#endif
   ::el_set(Data->EL, EL_EDITOR, "emacs");
   ::el_set(Data->EL, EL_SIGNAL, 1);
   ::el_set(Data->EL, EL_HIST, history, Data->Hist);
@@ -256,6 +270,17 @@ void LineEditor::setHistorySize(int size) {
 }
 
 std::optional<std::string> LineEditor::readLine() const {
+#ifdef EL_PROMPT_ESC
+  Data->EditPrompt.clear();
+  // libedit attaches each escape sequence to the next visible character.
+  // Keep the final space outside the reset sequence.
+  if (!PromptPrefix.empty() && StringRef(Prompt).ends_with(" ")) {
+    raw_string_ostream OS(Data->EditPrompt);
+    OS << '\1' << PromptPrefix << '\1' << StringRef(Prompt).drop_back() << '\1'
+       << PromptSuffix << "\1 ";
+  }
+#endif
+
   // Call el_gets to prompt the user and read the user's input.
   int LineLen = 0;
   const char *Line = ::el_gets(Data->EL, &LineLen);
@@ -301,7 +326,8 @@ void LineEditor::loadHistory() {}
 void LineEditor::setHistorySize(int size) {}
 
 std::optional<std::string> LineEditor::readLine() const {
-  ::fprintf(Data->Out, "%s", Prompt.c_str());
+  ::fprintf(Data->Out, "%s%s%s", PromptPrefix.c_str(), Prompt.c_str(),
+            PromptSuffix.c_str());
 
   std::string Line;
   do {

@@ -31,6 +31,7 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/ManagedStatic.h" // llvm_shutdown
 #include "llvm/Support/Path.h"
+#include "llvm/Support/Process.h"
 #include "llvm/Support/Signals.h"
 #include "llvm/Support/TargetSelect.h"
 #include "llvm/Support/VirtualFileSystem.h"
@@ -376,6 +377,11 @@ int main(int argc, const char **argv) {
 
   if (OptInputs.empty()) {
     llvm::LineEditor LE("clang-repl", Opts.history_file);
+    using llvm::sys::Process;
+    if (Process::StandardInIsUserInput() && llvm::outs().has_colors() &&
+        !Process::ColorNeedsFlush() &&
+        Process::GetEnv("NO_COLOR").value_or("").empty())
+      LE.setPromptStyle("\033[2m", "\033[0m"); // Faint
     std::string Input;
     LE.setListCompleter(ReplListCompleter(CB, *Interp));
     while (std::optional<std::string> Line = LE.readLine()) {

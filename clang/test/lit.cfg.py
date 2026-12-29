@@ -246,6 +246,8 @@ if not skip_clang_repl_checks and have_host_jit_feature_support("jit"):
 
 if lit.util.pythonize_bool(config.have_libedit):
     config.available_features.add("libedit")
+    if lit.util.pythonize_bool(config.have_el_prompt_esc):
+        config.available_features.add("libedit-prompt-esc")
 
 if config.clang_staticanalyzer:
     config.available_features.add("staticanalyzer")
