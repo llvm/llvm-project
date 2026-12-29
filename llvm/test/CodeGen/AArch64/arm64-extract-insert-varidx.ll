@@ -350,13 +350,13 @@ define ptr @test_varidx_extract_v2p0(<2 x ptr> %x, i32 %idx) {
 define i8 @test_varidx_extract_v16s8_stored(<16 x i8> %x, ptr %p, i64 %idx, i24 %w) {
 ; CHECK-SD-LABEL: test_varidx_extract_v16s8_stored:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    lsr w9, w2, #16
+; CHECK-SD-NEXT:    and x9, x1, #0xf
 ; CHECK-SD-NEXT:    str q0, [x0]
-; CHECK-SD-NEXT:    and x10, x1, #0xf
 ; CHECK-SD-NEXT:    mov x8, x0
-; CHECK-SD-NEXT:    strb w9, [x0, #2]
-; CHECK-SD-NEXT:    ldrb w0, [x0, x10]
+; CHECK-SD-NEXT:    lsr w10, w2, #16
+; CHECK-SD-NEXT:    ldrb w0, [x0, x9]
 ; CHECK-SD-NEXT:    strh w2, [x8]
+; CHECK-SD-NEXT:    strb w10, [x8, #2]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: test_varidx_extract_v16s8_stored:
@@ -382,14 +382,14 @@ define i8 @test_varidx_extract_v16s8_stored(<16 x i8> %x, ptr %p, i64 %idx, i24 
 define i8 @test_varidx_extract_v16s8_stored_memcpy(<16 x i8> %x, ptr %p, i64 %idx, ptr %q) {
 ; CHECK-SD-LABEL: test_varidx_extract_v16s8_stored_memcpy:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    str q0, [x0]
 ; CHECK-SD-NEXT:    and x9, x1, #0xf
+; CHECK-SD-NEXT:    str q0, [x0]
 ; CHECK-SD-NEXT:    mov x8, x0
 ; CHECK-SD-NEXT:    ldrb w10, [x2, #2]
-; CHECK-SD-NEXT:    ldrh w11, [x2]
-; CHECK-SD-NEXT:    strb w10, [x0, #2]
 ; CHECK-SD-NEXT:    ldrb w0, [x0, x9]
-; CHECK-SD-NEXT:    strh w11, [x8]
+; CHECK-SD-NEXT:    ldrh w9, [x2]
+; CHECK-SD-NEXT:    strb w10, [x8, #2]
+; CHECK-SD-NEXT:    strh w9, [x8]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: test_varidx_extract_v16s8_stored_memcpy:
