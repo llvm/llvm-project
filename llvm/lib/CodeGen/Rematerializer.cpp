@@ -584,6 +584,25 @@ void Rematerializer::addRegIfRematerializable(
   }
   for (const auto &[UnrematReg, DeadDefs] : SanitizeDeps) {
     ValidUnrematDeps.set(UnrematReg.virtRegIndex());
+
+    // Sub-register definitions not marked undef read the register's previous
+    // value in the main range, even though they read no lane of it. Those that
+    // read values of definitions about to be renamed must be marked undef,
+    // since they would otherwise read a non-existent value.
+    const LiveInterval &LI = LIS.getInterval(UnrematReg);
+    SmallPtrSet<const VNInfo *, 2> DeadVNIs;
+    for (MachineInstr *DefMI : DeadDefs) {
+      SlotIndex DefIdx = LIS.getInstructionIndex(*DefMI);
+      DeadVNIs.insert(LI.Query(DefIdx).valueDefined());
+    }
+    for (MachineOperand &MO : MRI.def_operands(UnrematReg)) {
+      if (!MO.getSubReg() || MO.isUndef())
+        continue;
+      SlotIndex DefIdx = LIS.getInstructionIndex(*MO.getParent());
+      if (DeadVNIs.contains(LI.Query(DefIdx).valueIn()))
+        MO.setIsUndef();
+    }
+
     // Move each definition that is never read to its own fresh register, where
     // it is a dead definition.
     for (MachineInstr *DefMI : DeadDefs) {
@@ -632,7 +651,8 @@ bool Rematerializer::canRenameUnreadDefs(
   // live right after its definition. This happens when a later sub-register
   // definition is marked undef without the main range being shrunk. Such
   // values are never read, but any shrinking of the main range would reveal
-  // their definitions as dead.
+  // their definitions as dead. Values only read in the main range by later
+  // sub-register definitions not marked undef are also identified here.
   for (const VNInfo *VNI : LI.valnos) {
     if (VNI->isUnused())
       continue;
@@ -654,6 +674,18 @@ bool Rematerializer::canRenameUnreadDefs(
     for (const MachineOperand &MO : DefMI->all_defs()) {
       if (MO.getReg() == Reg && MO.isTied())
         return false;
+    }
+    // A dead-definition later joined by a PHI cannot be given a fresh register
+    // because it would create a code path to the PHI without a definition of
+    // the register.
+    for (const VNInfo *PHIVNI : LI.valnos) {
+      if (PHIVNI->isUnused() || !PHIVNI->isPHIDef())
+        continue;
+      const MachineBasicBlock *PHIMBB = LIS.getMBBFromIndex(PHIVNI->def);
+      for (const MachineBasicBlock *Pred : PHIMBB->predecessors()) {
+        if (LI.getVNInfoBefore(LIS.getMBBEndIdx(Pred)) == VNI)
+          return false;
+      }
     }
     UnreadDefs.push_back(DefMI);
   }

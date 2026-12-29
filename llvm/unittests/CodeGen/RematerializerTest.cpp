@@ -1082,6 +1082,92 @@ TEST_F(RematerializerTest, UnreadPHIDef) {
       PreRemat);
 }
 
+/// A sub-register definition that is not marked undef reads the register's
+/// previous value in the main range, but not in sub-ranges. The sub0 definition
+/// of %0 is never read in any sub-range, so it is moved to a fresh register.
+/// sub1 definitions of the same register then read a value that no longer
+/// exists, unless they are marked undef.
+TEST_F(RematerializerTest, UnreadDefReadByPartialDefs) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    successors: %bb.1, %bb.2
+    undef %0.sub0:vreg_64 = V_MOV_B32_e32 0, implicit $exec, implicit-def $m0
+    S_CBRANCH_SCC0 %bb.2, implicit undef $scc
+
+  bb.1:
+    successors: %bb.3
+    %0.sub1:vreg_64 = V_MOV_B32_e32 0, implicit $exec
+    S_BRANCH %bb.3
+
+  bb.2:
+    %0.sub1:vreg_64 = V_MOV_B32_e32 1, implicit $exec
+
+  bb.3:
+    %1:vgpr_32 = V_ADD_U32_e32 %0.sub1, %0.sub1, implicit $exec
+    S_NOP 0, implicit %1
+    S_ENDPGM 0
+)MIR";
+  rematerializerTest(MIRBody, [&](RematerializerWrapper &RW) {
+    // Only %1 should be rematerializable. %0.sub0 is defined with an
+    // implicit-def $m0 so the register cannot be rematerialized.
+    ASSERT_EQ(RW->getNumRegs(), 1U);
+
+    // The never read sub0 definition was moved to a fresh register, and both
+    // sub1 definitions no longer read %0.
+    const MachineOperand &Sub0DefMO =
+        RW.MF.getBlockNumbered(0)->begin()->getOperand(0);
+    EXPECT_TRUE(Sub0DefMO.isDead());
+    for (unsigned MBBNum : {1, 2}) {
+      const MachineOperand &Sub1DefMO =
+          RW.MF.getBlockNumbered(MBBNum)->begin()->getOperand(0);
+      EXPECT_NE(Sub0DefMO.getReg(), Sub1DefMO.getReg());
+      EXPECT_TRUE(Sub1DefMO.isUndef());
+    }
+  });
+}
+
+/// The sub0 definition of %0 in bb.1 is never read in any sub-range, but its
+/// value is joined by a PHI value in bb.4 (thorugh bb.2), which is read by the
+/// use of sub1, a lane that is undefined along the bb.1 path. The definition
+/// cannot be moved to a fresh register, since the bb.1 path would then have no
+/// definition of %0. Registers depending on it are not rematerializable.
+TEST_F(RematerializerTest, UnreadDefJoinedByPHI) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    successors: %bb.1, %bb.3
+    S_CBRANCH_SCC0 %bb.3, implicit undef $scc
+
+  bb.1:
+    successors: %bb.2
+    undef %0.sub0:vreg_64 = V_MOV_B32_e32 0, implicit $exec, implicit-def $m0
+    S_BRANCH %bb.2
+
+  bb.2:
+    successors: %bb.4
+    S_BRANCH %bb.4
+
+  bb.3:
+    undef %0.sub1:vreg_64 = V_MOV_B32_e32 1, implicit $exec
+
+  bb.4:
+    %1:vgpr_32 = V_ADD_U32_e32 %0.sub1, %0.sub1, implicit $exec
+    S_NOP 0, implicit %1
+    S_ENDPGM 0
+)MIR";
+  rematerializerTest(MIRBody, [&](RematerializerWrapper &RW) {
+    // %1 depends on %0, whose unread value cannot be removed.
+    ASSERT_EQ(RW->getNumRegs(), 0U);
+
+    // The MIR is left untouched.
+    const MachineOperand &Sub0DefMO =
+        RW.MF.getBlockNumbered(1)->begin()->getOperand(0);
+    const MachineOperand &Sub1DefMO =
+        RW.MF.getBlockNumbered(3)->begin()->getOperand(0);
+    EXPECT_EQ(Sub0DefMO.getReg(), Sub1DefMO.getReg());
+    EXPECT_FALSE(Sub0DefMO.isDead());
+  });
+}
+
 /// Checks that rollback works as expected when the rollback listener is added
 /// mid-rematerializations.
 TEST_F(RematerializerTest, Rollback) {
