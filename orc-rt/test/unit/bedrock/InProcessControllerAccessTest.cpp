@@ -11,7 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "orc-rt/bedrock/InProcessControllerAccess.h"
-#include "orc-rt/bedrock/QueueingRunner.h"
+#include "orc-rt/bedrock/QueueingTaskDispatcher.h"
 
 #include "gtest/gtest.h"
 
@@ -301,11 +301,11 @@ static void echoWrapper(orc_rt_SessionRef S,
 
 TEST(InProcessControllerAccessTest, CallFromControllerSuccess) {
   // The mock IPEPC initiates a wrapper call into IPCA. The Session's
-  // dispatch hook (a QueueingRunner over `Tasks`) enqueues the
+  // dispatch hook (a QueueingTaskDispatcher over `Tasks`) enqueues the
   // invocation; draining the queue runs the wrapper, which echoes its
   // arguments back. Verify the mock receives the echoed bytes via
   // ReturnWrapperResult.
-  QueueingRunner<>::WorkQueue Tasks;
+  QueueingTaskDispatcher<>::WorkQueue Tasks;
   Session S(mockExecutorProcessInfo(), queueingDispatch(Tasks), noErrors);
 
   std::unique_ptr<MockIPEPC> Mock;
@@ -325,7 +325,7 @@ TEST(InProcessControllerAccessTest, CallFromControllerSuccess) {
   // dispatched.
   ASSERT_FALSE(Result);
 
-  QueueingRunner<>::runFIFOUntilEmpty(Tasks);
+  QueueingTaskDispatcher<>::runFIFOUntilEmpty(Tasks);
 
   ASSERT_TRUE(Result);
   EXPECT_EQ(*Result, "world");

@@ -53,7 +53,6 @@ class LibraryOptionsContext;
 namespace sampleprof {
 
 class ProfiledBinary;
-class MissingFrameInferrer;
 
 struct InstructionPointer {
   const ProfiledBinary *Binary;
@@ -253,6 +252,8 @@ class ProfiledBinary {
   // Executable text sections represented as sorted, non-overlapping preferred
   // virtual address intervals [Start, End). Used to validate function ranges.
   RangesTy TextSections;
+  // Address range of .plt, which is not disassembled.
+  llvm::AddressRange PLTRange;
 
   // A map of mapping function name to BinaryFunction info.
   StringMap<BinaryFunction> BinaryFunctions;
@@ -309,15 +310,14 @@ class ProfiledBinary {
   DenseSet<uint64_t> BranchAddressSet;
   // A set of indirect branch instruction addresses.
   DenseSet<uint64_t> IndirectBranchAddressSet;
+  // A set of potential tail call instruction addresses. Populated only when
+  // missing frame inference and pseudo probes are enabled.
+  DenseSet<uint64_t> TailCallAddressSet;
   // A set of branch target addresses (destinations of branches/calls).
   DenseSet<uint64_t> BranchTargetAddressSet;
 
   // Estimate and track function prolog and epilog ranges.
   PrologEpilogTracker ProEpilogTracker;
-
-  // Infer missing frames due to compiler optimizations such as tail call
-  // elimination.
-  std::unique_ptr<MissingFrameInferrer> MissingContextInferrer;
 
   // Track function sizes under different context
   BinarySizeContextTracker FuncSizeTracker;
@@ -350,11 +350,13 @@ class ProfiledBinary {
   // Pseudo probe decoder
   MCPseudoProbeDecoder ProbeDecoder;
 
-  // Function name to probe frame map for top-level outlined functions.
+  // Function name to probe frame map for top-level outlined functions. Filled
+  // by decodePseudoProbe for CS profiles when context-size tracking is on.
   StringMap<MCDecodedPseudoProbeInlineTree *> TopLevelProbeFrameMap;
 
   // Indirect call probes by (function GUID, probe index), from the decoded
-  // functions. Filled by decodePseudoProbe when pre-inliner ICP checks are on.
+  // functions. Filled by decodePseudoProbe for CS profiles when pre-inliner
+  // ICP checks are on.
   DenseSet<std::pair<uint64_t, uint32_t>> IndirectCallProbes;
 
   bool UseFSDiscriminator = false;
@@ -412,7 +414,7 @@ class ProfiledBinary {
   // Return true if pseudo probe in Obj is usable.
   bool checkPseudoProbe(const object::ObjectFile *Obj, StringRef ObjPath);
 
-  void decodePseudoProbe(const object::ObjectFile *Obj);
+  void decodePseudoProbe(const object::ObjectFile *Obj, bool ProfileIsCS);
 
   void checkUseFSDiscriminator(
       const object::ObjectFile *Obj,
@@ -475,7 +477,7 @@ public:
   /// owned by this ProfiledBinary object.
   StringRef symbolizeDataAddress(uint64_t Address);
 
-  void decodePseudoProbe();
+  void decodePseudoProbe(bool ProfileIsCS);
 
   const cl::LibraryOptionsContext &getLibraryOptions() const {
     return LibraryOptions;
@@ -524,6 +526,10 @@ public:
     return AddressToInstSizeMap.find(Address) != AddressToInstSizeMap.end();
   }
 
+  bool addressInPLT(uint64_t Address) const {
+    return PLTRange.contains(Address);
+  }
+
   bool addressIsCall(uint64_t Address) const {
     return CallAddressSet.count(Address);
   }
@@ -539,6 +545,9 @@ public:
   }
   bool addressIsIndirectBranch(uint64_t Address) const {
     return IndirectBranchAddressSet.count(Address);
+  }
+  bool addressIsTailCall(uint64_t Address) const {
+    return TailCallAddressSet.count(Address);
   }
   bool addressIsTransfer(uint64_t Address) {
     return BranchAddressSet.count(Address) || RetAddressSet.count(Address) ||
@@ -647,9 +656,6 @@ public:
     return FuncSizeTracker.getFuncSizeForContext(ContextNode);
   }
 
-  void inferMissingFrames(const SmallVectorImpl<uint64_t> &Context,
-                          SmallVectorImpl<uint64_t> &NewContext);
-
   // Load the symbols from debug table and populate into symbol list.
   void populateSymbolListFromDWARF(ProfileSymbolList &SymbolList);
 
@@ -679,10 +685,6 @@ public:
   }
 
   void flushSymbolizer() { Symbolizer.reset(); }
-
-  MissingFrameInferrer *getMissingContextInferrer() {
-    return MissingContextInferrer.get();
-  }
 
   // Compare two addresses' inline context
   bool inlineContextEqual(uint64_t Add1, uint64_t Add2);

@@ -13,7 +13,7 @@
 
 #include "orc-rt-internal/tools/OptionParser.h"
 #include "orc-rt/bedrock/Session.h"
-#include "orc-rt/bedrock/ThreadPoolRunner.h"
+#include "orc-rt/bedrock/ThreadPoolTaskDispatcher.h"
 #include "orc-rt/connect-socket/SocketConnector.h"
 #include "orc-rt/connect-tcp/TCPConnector.h"
 #include "orc-rt/connect/ConnectionSpec.h"
@@ -106,7 +106,7 @@ static void reportError(Session &S, Error Err) noexcept {
 /// controller (and other Session tasks) on a thread pool. An executor without
 /// threads could run each task inline instead.
 static Expected<std::unique_ptr<TaskDispatcher>> makeDispatcher() noexcept {
-  return std::make_unique<ThreadPoolRunner>(4);
+  return std::make_unique<ThreadPoolTaskDispatcher>(4);
 }
 
 /// Creates a Session for this process and connects it to the controller

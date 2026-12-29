@@ -15,7 +15,7 @@
 #define ORC_RT_UNITTEST_BEDROCKTESTUTILS_H
 
 #include "orc-rt/bedrock/ExecutorProcessInfo.h"
-#include "orc-rt/bedrock/QueueingRunner.h"
+#include "orc-rt/bedrock/QueueingTaskDispatcher.h"
 #include "orc-rt/bedrock/Session.h"
 #include "orc-rt/bedrock/TaskDispatcher.h"
 
@@ -44,6 +44,13 @@ public:
     T();
   }
   void shutdown() override {}
+
+private:
+  void ensureProgressUntil(
+      move_only_function<bool() const noexcept> Ready) noexcept override {
+    EXPECT_TRUE(Ready())
+        << "Result should always be ready for a no-dispatch session";
+  }
 };
 
 /// TaskDispatcher that runs tasks on the current thread.
@@ -51,6 +58,13 @@ class InlineDispatcher : public TaskDispatcher {
 public:
   void dispatch(Task T) override { T(); }
   void shutdown() override {}
+
+private:
+  void ensureProgressUntil(
+      move_only_function<bool() const noexcept> Ready) noexcept override {
+    EXPECT_TRUE(Ready())
+        << "Result should always be ready for an inline dispatcher";
+  }
 };
 
 /// Returns a NoDispatcher, for use as a Session's TaskDispatcher.
@@ -63,11 +77,11 @@ inline std::unique_ptr<TaskDispatcher> inlineDispatch() {
   return std::make_unique<InlineDispatcher>();
 }
 
-/// Returns a QueueingRunner that pushes tasks onto Q, for use as a Session's
-/// TaskDispatcher.
+/// Returns a QueueingTaskDispatcher that pushes tasks onto Q, for use as a
+/// Session's TaskDispatcher.
 template <typename WorkQueueT>
 std::unique_ptr<TaskDispatcher> queueingDispatch(WorkQueueT &Q) {
-  return std::make_unique<QueueingRunner<WorkQueueT>>(Q);
+  return std::make_unique<QueueingTaskDispatcher<WorkQueueT>>(Q);
 }
 
 /// ControllerAccess for testing executor-to-controller calls. Routes each call

@@ -22,6 +22,7 @@
 #include "X86Subtarget.h"
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -95,6 +96,10 @@ public:
 
   /// Perform tile register configure.
   bool runOnMachineFunction(MachineFunction &MFunc) override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 
   static char ID;
 };
@@ -793,7 +798,6 @@ bool X86FastPreTileConfigImpl::runOnMachineFunction(MachineFunction &MFunc) {
   // the bit vector.
   MayLiveAcrossBlocks.resize(NumVirtRegs * 3);
   bool Change = false;
-  assert(MRI->isSSA());
 
   // Canonicalize the phi node first.
   for (MachineBasicBlock &MBB : MFunc)
@@ -827,6 +831,7 @@ bool X86FastPreTileConfigLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86FastPreTileConfigPass::run(MachineFunction &MF,
                               MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   X86FastPreTileConfigImpl Impl;
   bool Changed = Impl.runOnMachineFunction(MF);
   return Changed ? getMachineFunctionPassPreservedAnalyses()

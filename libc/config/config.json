@@ -95,8 +95,8 @@
   },
   "string": {
     "LIBC_CONF_STRING_LENGTH_IMPL": {
-      "value": "element",
-      "doc": "Selects the implementation for string-length: 'element', 'word', 'clang_vector', or 'arch_vector'."
+      "value": "automatic",
+      "doc": "Selects the implementation for string-length: 'automatic' (from the target CPU features), 'element', 'word', 'clang_vector', or 'arch_vector'."
     },
     "LIBC_CONF_FIND_FIRST_CHARACTER_IMPL": {
       "value": "element",

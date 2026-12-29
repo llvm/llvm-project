@@ -1068,7 +1068,7 @@ def NVVM_MBarrierTryWaitParityOp : NVVM_PTXBuilder_Op<"mbarrier.try_wait.parity"
 }
 
 def NVVM_MBarrierTestWaitOp : NVVM_SingleResultIntrinsicOp<"mbarrier.test.wait",
-    [NVVMRequiresSM<[SM80]>]> {
+    [InferTypeOpAdaptorWithIsCompatible, NVVMRequiresSM<[SM80]>]> {
   let summary = "MBarrier Non-Blocking Test Wait Operation";
   let description = [{
     The `nvvm.mbarrier.test.wait` operation performs a non-blocking test for the
@@ -1095,13 +1095,31 @@ def NVVM_MBarrierTestWaitOp : NVVM_SingleResultIntrinsicOp<"mbarrier.test.wait",
       Even phases have parity 0, odd phases have parity 1.
     - `scope`: This specifies the set of threads that directly observe the memory
       synchronizing effect of the `mbarrier.test.wait` operation.
-    - `relaxed`: When set to true, the `arrive` operation has relaxed memory semantics
+    - `relaxed`: When set to true, the `wait` operation has relaxed memory semantics
       and does not provide any ordering or visibility guarantees.
+    - `phase`: Selects the PTX `.phase_type` qualifier. `none` (the default)
+      omits the qualifier and checks completion of the primary phase without
+      report results. `primary` checks completion of the primary phase and
+      enables the report result described below. `conditional` requires an
+      `i32` phase parity operand and checks completion of the conditional
+      phase, which can complete independently from the primary phase; it does
+      not produce report results. For `.layout::v0` mbarrier objects, the
+      primary and conditional phases complete in unison and `reportPredicate`
+      and `reportValue` are always zero.
 
     The operation returns a boolean value indicating whether the specified phase 
     has completed:
     - `true`: The immediately preceding phase has completed
     - `false`: The phase is still incomplete (current phase)
+
+    With `phase = primary`, the result may alternatively be a
+    `!llvm.struct<(i1, i1)>` containing the completion result and
+    `reportPredicate`, or a `!llvm.struct<(i1, i1, i32)>` that also contains
+    `reportValue` (a `.b8` value in PTX represented in the `i32` field). The
+    `reportPredicate` and `reportValue` are undefined when completion is
+    `false`. For `.layout::v1` mbarrier objects, the conditional phase advances
+    only if the payload report is zero; if `reportPredicate` is zero,
+    `reportValue` is guaranteed to be zero.
 
     **Memory ordering guarantees**: When this wait returns true, the following 
     ordering guarantees hold:
@@ -1120,26 +1138,35 @@ def NVVM_MBarrierTestWaitOp : NVVM_SingleResultIntrinsicOp<"mbarrier.test.wait",
     5. No ordering guarantee exists for memory accesses by the same thread
        between `mbarrier.arrive` and this wait.
 
+    The phase selection and report results require `sm_90` or higher. Similarly, cluster scope and relaxed semantics
+    also require `sm_90` or higher.
+
     [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#parallel-synchronization-and-communication-instructions-mbarrier-test-wait-try-wait)
   }];
 
-  let results = (outs I1:$res);
+  let results = (outs AnyTypeOf<[I1, LLVM_AnyStruct]>:$res);
   let arguments = (ins
     AnyTypeOf<[LLVM_PointerGeneric, LLVM_PointerShared]>:$addr,
     AnyTypeOf<[I64, I32]>:$stateOrPhase,
     DefaultValuedAttr<MemScopeKindAttr, "MemScopeKind::CTA">:$scope,
-    DefaultValuedAttr<BoolAttr, "false">:$relaxed);
+    DefaultValuedAttr<BoolAttr, "false">:$relaxed,
+    DefaultValuedAttr<NVVM_MBarrierPhaseAttr,
+                      "MBarrierPhase::NONE">:$mbarrierPhase);
 
   let assemblyFormat = [{
     $addr `,` $stateOrPhase oilist(
-      `scope` `=` enum($scope) | `relaxed` `=` $relaxed
+      `scope` `=` enum($scope) | `relaxed` `=` $relaxed |
+      `phase` `=` enum($mbarrierPhase)
     ) attr-dict `:` type(operands) `->` type($res)
   }];
   let hasVerifier = 1;
+  let llvmBuilder = [{
+    $res = lowerMBarrierWait(op, builder, moduleTranslation);
+  }];
 }
 
 def NVVM_MBarrierTryWaitOp : NVVM_SingleResultIntrinsicOp<"mbarrier.try_wait",
-    [NVVMRequiresSM<[SM90]>]> {
+    [InferTypeOpAdaptorWithIsCompatible, NVVMRequiresSM<[SM90]>]> {
   let summary = "MBarrier try wait on state or phase with an optional timelimit";
   let description = [{
     The `nvvm.mbarrier.try_wait` operation checks whether the specified
@@ -1153,23 +1180,34 @@ def NVVM_MBarrierTryWaitOp : NVVM_SingleResultIntrinsicOp<"mbarrier.try_wait",
     this operation and its operands are otherwise similar to those of the
     `nvvm.mbarrier.test.wait` Op.
 
+    The `phase` attribute selects the PTX `.phase_type` qualifier using the
+    same rules as the `nvvm.mbarrier.test.wait` operation mentioned above.
+
+    The phase selection and report results require `sm_90` or higher.
+
     [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#parallel-synchronization-and-communication-instructions-mbarrier-test-wait-try-wait)
   }];
 
-  let results = (outs I1:$res);
+  let results = (outs AnyTypeOf<[I1, LLVM_AnyStruct]>:$res);
   let arguments = (ins
     AnyTypeOf<[LLVM_PointerGeneric, LLVM_PointerShared]>:$addr,
     AnyTypeOf<[I64, I32]>:$stateOrPhase,
     Optional<I32>:$ticks,
     DefaultValuedAttr<MemScopeKindAttr, "MemScopeKind::CTA">:$scope,
-    DefaultValuedAttr<BoolAttr, "false">:$relaxed);
+    DefaultValuedAttr<BoolAttr, "false">:$relaxed,
+    DefaultValuedAttr<NVVM_MBarrierPhaseAttr,
+                      "MBarrierPhase::NONE">:$mbarrierPhase);
 
   let assemblyFormat = [{
     $addr `,` $stateOrPhase (`,` $ticks^)? oilist(
-      `scope` `=` enum($scope) | `relaxed` `=` $relaxed
+      `scope` `=` enum($scope) | `relaxed` `=` $relaxed |
+      `phase` `=` enum($mbarrierPhase)
     ) attr-dict `:` type(operands) `->` type($res)
   }];
   let hasVerifier = 1;
+  let llvmBuilder = [{
+    $res = lowerMBarrierWait(op, builder, moduleTranslation);
+  }];
 }
 } // let partition = NVVM_MBarrierPartition
 
@@ -4265,7 +4303,7 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOp :
                   Variadic<I32>:$coordinates,
                   LLVM_PointerShared:$mbar,                  
                   Variadic<I16>:$im2colOffsets,
-                  Optional<I16>:$multicastMask,
+                  Optional<AnyTypeOf<[I16, I32]>>:$multicastMask,
                   Optional<I64>:$l2CacheHint,
                   DefaultValuedAttr<TMALoadModeAttr, "TMALoadMode::TILE">:$mode,
                   DefaultValuedAttr<BoolAttr, "false">:$isCTAOnly,
@@ -4279,8 +4317,8 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOp :
     The `multicastMask` operand is optional. When it is present, the Op copies
     data from global memory to shared memory of multiple CTAs in the cluster.
     Operand `multicastMask` specifies the destination CTAs in the cluster such 
-    that each bit position in the 16-bit `multicastMask` operand corresponds to
-    the `nvvm.read.ptx.sreg.ctaid` of the destination CTA.     
+    that each bit position in the 16-bit or 32-bit `multicastMask` operand
+    corresponds to the `nvvm.read.ptx.sreg.ctaid` of the destination CTA.
 
     The `l2CacheHint` operand is optional, and it is used to specify cache 
     eviction policy that may be used during the memory access.
@@ -4304,7 +4342,7 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOp :
       | `mode` `=` enum($mode) | `cta_only` `=` $isCTAOnly
       | `group` `=` custom<CTAGroup>($group)
     )
-    attr-dict  `:` type($dstMem) `,` type($tmaDescriptor)
+    attr-dict `:` type($dstMem) `,` type($tmaDescriptor) (`,` type($multicastMask)^)?
   }];
 
   let extraClassDefinition = [{
@@ -4315,7 +4353,9 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOp :
       ptx += std::to_string(dim) + "d.";
       ptx += "shared::cluster.global.mbarrier::complete_tx::bytes";      
       if(im2colDim) ptx += ".im2col";
-      if(getMulticastMask()) ptx += ".multicast::cluster";      
+      if(Value mcMask = getMulticastMask())
+        ptx += mcMask.getType().isInteger(32) ? ".multicast::cluster::32b"
+                                              : ".multicast::cluster";
       if(getL2CacheHint()) ptx += ".L2::cache_hint";
       
       auto preg = [](int r) { return "%" + std::to_string(r); };
@@ -4800,8 +4840,8 @@ def NVVM_CpAsyncBulkGlobalToSharedClusterOp :
     destination is shared::cluster memory. When it is present, this Op copies
     data from global memory to shared memory of multiple CTAs in the cluster.
     Operand `multicastMask` specifies the destination CTAs in the cluster such
-    that each bit position in the 16-bit `multicastMask` operand corresponds to
-    the `nvvm.read.ptx.sreg.ctaid` of the destination CTA. 
+    that each bit position in the 16-bit or 32-bit `multicastMask` operand
+    corresponds to the `nvvm.read.ptx.sreg.ctaid` of the destination CTA.
 
     The `l2CacheHint` operand is optional, and it is used to specify cache
     eviction policy that may be used during the memory access.
@@ -4814,14 +4854,14 @@ def NVVM_CpAsyncBulkGlobalToSharedClusterOp :
     LLVM_PointerGlobal:$srcMem,
     LLVM_PointerShared:$mbar,
     I32:$size,
-    Optional<I16>:$multicastMask,
+    Optional<AnyTypeOf<[I16, I32]>>:$multicastMask,
     Optional<I64>:$l2CacheHint);
 
   let assemblyFormat = [{
     $dstMem `,` $srcMem `,` $mbar `,` $size
     (`multicast_mask` `=` $multicastMask^ )?
     (`l2_cache_hint` `=` $l2CacheHint^ )?
-    attr-dict  `:` type($dstMem) `,` type($srcMem)
+    attr-dict `:` type($dstMem) `,` type($srcMem) (`,` type($multicastMask)^)?
   }];
 
   let hasVerifier = 1;
