@@ -2690,9 +2690,14 @@ bool SPIRVInstructionSelector::selectCopyMemory(MachineInstr &I) const {
     SPIRVTypeInst SrcPointeeTy =
         GR.getPointeeType(GR.getSPIRVTypeForVReg(SrcReg));
     const Type *LLVMPointeeTy = GR.getTypeForSPIRVType(PointeeTy);
-    // Signed types are not cached, so equal types may be distinct instructions.
+    const bool IsDstSigned = GR.hasSignedIntegers(PointeeTy);
+    const bool IsSrcSigned = GR.hasSignedIntegers(SrcPointeeTy);
+    // Signed types are not cached and share their LLVM type with their unsigned
+    // version, so a signed copy may have distinct types of one LLVM type. Other
+    // such pairs differ in more than signedness, such as explicit layout.
     if (PointeeTy != SrcPointeeTy &&
-        LLVMPointeeTy != GR.getTypeForSPIRVType(SrcPointeeTy))
+        ((!IsDstSigned && !IsSrcSigned) ||
+         LLVMPointeeTy != GR.getTypeForSPIRVType(SrcPointeeTy)))
       return diagnoseUnsupported(
           I, "OpCopyMemory requires operands to have the same type");
     uint64_t CopySize = getIConstVal(I.getOperand(2).getReg(), MRI);
@@ -2703,7 +2708,7 @@ bool SPIRVInstructionSelector::selectCopyMemory(MachineInstr &I) const {
     if (CopySize != DL.getTypeStoreSize(const_cast<Type *>(LLVMPointeeTy)))
       return diagnoseUnsupported(
           I, "OpCopyMemory requires the size to match the pointee type size");
-    if (GR.hasSignedIntegers(PointeeTy) != GR.hasSignedIntegers(SrcPointeeTy))
+    if (IsDstSigned != IsSrcSigned)
       return selectSignednessCastingCopy(DstReg, PointeeTy, SrcReg,
                                          SrcPointeeTy, I);
   }
