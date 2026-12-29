@@ -1152,8 +1152,10 @@ Context::allocate(uint64_t Size, uint64_t Align, StringRef Name, unsigned AS,
     return nullptr;
   uint64_t AlignedAddr = alignTo(AllocationBase, Align);
   unsigned AddressBW = DL.getAddressSizeInBits(AS);
-  // Make sure the address can be represented.
-  if (!isUIntN(AddressBW, AlignedAddr))
+  // Make sure the address range can be represented.
+  bool Overflow = false;
+  uint64_t EndAddr = SaturatingAdd(AlignedAddr, Size, &Overflow);
+  if (Overflow || !isUIntN(AddressBW, EndAddr))
     return nullptr;
   auto MemObj = makeIntrusiveRefCnt<MemoryObject>(
       AlignedAddr, Size, Name, AS, InitKind, AllocKind, IsIRGlobalValue);
