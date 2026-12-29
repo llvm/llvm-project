@@ -311,6 +311,8 @@ static Type *getTypeFromOpParamType(OpParamType Kind, LLVMContext &Ctx,
     return Type::getInt64Ty(Ctx);
   case OpParamType::OverloadTy:
     return OverloadTy;
+  case OpParamType::OverloadEltTy:
+    return OverloadTy->getScalarType();
   case OpParamType::VectorTy:
     llvm_unreachable("VectorTy is only valid in overload lists");
   case OpParamType::ResRetHalfTy:
