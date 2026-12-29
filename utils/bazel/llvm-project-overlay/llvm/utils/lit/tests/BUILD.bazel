@@ -29,6 +29,9 @@ lit_expand_template(
             "//llvm:count",
             "//llvm:not",
             "//llvm:split-file",
+            # `lit.cfg` runs `utils/lit/lit.py` under `llvm_src_root` as the
+            # `%{lit}` program.
+            "//llvm/utils/lit:lit.py",
         ] + glob(["Inputs/**"]),
     )
     for src in glob(

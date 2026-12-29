@@ -1,19 +1,19 @@
-load("//llvm:lit_test.bzl", "lit_test")
+load("//llvm:lit_test.bzl", "lit_testsuite")
 
 licenses(["notice"])
 
 package(default_visibility = ["//visibility:public"])
 
-[
-    lit_test(
-        name = "%s.test" % src,
-        srcs = [src],
-        data = [
-            "//mlir:LinalgStructuredOpsTdFiles",
-            "//mlir:mlir-linalg-ods-yaml-gen",
-            "//mlir:mlir-tblgen",
-            "//mlir/test:lit_data",
-        ],
-    )
-    for src in glob(["**/*.yaml"])
-]
+lit_testsuite(
+    name = "check-mlir-mlir-linalg-ods-gen",
+    srcs = glob(["**/*.yaml"]),
+    data = [
+        "//mlir:LinalgStructuredOpsTdFiles",
+        "//mlir:mlir-linalg-ods-yaml-gen",
+        "//mlir:mlir-tblgen",
+        "//mlir/test:lit_data",
+    ] + glob(
+        ["**/lit.local.cfg"],
+        allow_empty = True,
+    ),
+)
