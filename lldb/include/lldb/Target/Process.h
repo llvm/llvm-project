@@ -3449,10 +3449,20 @@ protected:
       return m_private_state.GetValue();
     }
 
-    lldb::StateType GetPublicState() const { return m_public_state.GetValue(); }
+    // The public state is the callback state if you are on a thread running
+    // callbacks.
+    lldb::StateType GetPublicState() const {
+      const Policy policy = PolicyStack::Get().Current();
+      if (policy.view == Policy::View::StopCallback)
+        return m_callback_state.GetValue();
+      return m_public_state.GetValue();
+    }
 
     void SetPublicState(lldb::StateType new_value) {
-      m_public_state.SetValue(new_value);
+      const Policy policy = PolicyStack::Get().Current();
+      if (policy.view == Policy::View::StopCallback)
+        return m_callback_state.SetValue(new_value);
+      return m_public_state.SetValue(new_value);
     }
 
     void SetPrivateState(lldb::StateType new_value) {
@@ -3472,22 +3482,61 @@ protected:
     }
 
     void SetPublicStateNoLock(lldb::StateType new_state) {
+      const Policy policy = PolicyStack::Get().Current();
+      if (policy.view == Policy::View::StopCallback)
+        m_callback_state.SetValueNoLock(new_state);
       m_public_state.SetValueNoLock(new_state);
     }
 
-    bool SetPublicRunLockToRunning() { return m_public_run_lock.SetRunning(); }
+    bool SetPublicRunLockToRunning() {
+      const Policy policy = PolicyStack::Get().Current();
+      if (policy.view == Policy::View::StopCallback)
+        return m_callback_run_lock.SetRunning();
+      return m_public_run_lock.SetRunning();
+    }
 
     bool SetPrivateRunLockToRunning() {
       return m_private_run_lock.SetRunning();
     }
 
-    bool SetPublicRunLockToStopped() { return m_public_run_lock.SetStopped(); }
+    bool SetPublicRunLockToStopped() {
+      const Policy policy = PolicyStack::Get().Current();
+      if (policy.view == Policy::View::StopCallback)
+        return m_callback_run_lock.SetStopped();
+      return m_public_run_lock.SetStopped();
+    }
 
     bool SetPrivateRunLockToStopped() {
       return m_private_run_lock.SetStopped();
     }
 
     ProcessRunLock &GetRunLock();
+
+    [[nodiscard]] std::optional<PolicyStack::Guard> SetServicingCallbacks() {
+      // Only StopCallback threads can change the PrivateStateThread policy.
+      std::lock_guard<std::mutex> guard(m_policy_stack_ptr_mutex);
+      if (!m_policy_stack)
+        return {};
+      assert(PolicyStack::Get().Current().view == Policy::View::StopCallback);
+      m_process.ControlPrivateStateThread(
+          Process::eBroadcastInternalStateControlPause);
+      PolicyStack::Guard ret_guard = m_policy_stack->PushStopCallbackState();
+      m_process.ControlPrivateStateThread(
+          Process::eBroadcastInternalStateControlResume);
+      return ret_guard;
+    }
+
+    // This is called once when the PrivateStateThread is started up.
+    void SetPolicyStack(PolicyStack &policy_stack) {
+      std::lock_guard<std::mutex> guard(m_policy_stack_ptr_mutex);
+      m_policy_stack = &policy_stack;
+    }
+    // This is called on the way out of the private state thread, before the
+    // final event is sent.
+    void ClearPolicyStack() {
+      std::lock_guard<std::mutex> guard(m_policy_stack_ptr_mutex);
+      m_policy_stack = nullptr;
+    }
 
     Process &m_process;
     ///< The process state that we show to client code.  This will often differ
@@ -3497,21 +3546,42 @@ protected:
     ThreadSafeValue<lldb::StateType> m_public_state;
     ///< The actual state of our process
     ThreadSafeValue<lldb::StateType> m_private_state;
+    ///< The state of the process to the thread running stop callbacks
+    ThreadSafeValue<lldb::StateType> m_callback_state;
+
     ///< HostThread for the thread that watches for internal state events
     HostThread m_private_state_thread;
     //< These are the locks that client code acquires both to wait on the
     //< process stopping, and then to ensure that it stays in the stopped state
     //< while the client code is operating on it.  Again, we need a parallel
-    //set, < one for public client code and one for code working on behalf of
-    //the < private state management.
+    //< one for public client code and one for code working on behalf of the
+    //< private state management.
+    //< There is another twist here, which is that when we are running callbacks
+    //< in the middle between private event handling and fully returning control
+    //< to the user, we need to not mess with the public run lock, but we can't
+    //< lock the private run lock since the callbacks might for instance run
+    //< expressions which means the private state thread might need to acquire
+    //< that.
     ProcessRunLock m_public_run_lock;
     ProcessRunLock m_private_run_lock;
+    ProcessRunLock m_callback_run_lock;
     bool m_is_running = false;
     Purpose m_purpose;
+    // This holds a pointer to the Policy Stack in the TSD made for it.  This
+    // Allows code that needs to coordinate policies between the PST and another
+    // thread - e.g. when handling stop callbacks on the event handler thread -
+    // to modify the PST's policy.
+    PolicyStack *m_policy_stack = nullptr;
+    std::mutex m_policy_stack_ptr_mutex;
     ///< This will be the thread name given to the Private State HostThread when
     ///< it gets spun up.
     std::string m_thread_name;
   };
+
+  std::optional<PolicyStack::Guard> PrivateStateServicingCallbacks() {
+    assert(m_current_private_state_thread_sp);
+    return m_current_private_state_thread_sp->SetServicingCallbacks();
+  }
 
   bool SetPrivateRunLockToStopped() {
     assert(m_current_private_state_thread_sp);
@@ -3799,7 +3869,8 @@ private:
   // debugee.
 
   lldb::thread_result_t
-  RunPrivateStateThread(PrivateStateThread::Purpose purpose);
+  RunPrivateStateThread(PrivateStateThread::Purpose purpose,
+                        PrivateStateThread &this_private_state_thread);
 
 protected:
   void HandlePrivateEvent(lldb::EventSP &event_sp);

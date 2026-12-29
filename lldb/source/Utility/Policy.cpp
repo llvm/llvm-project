@@ -23,8 +23,14 @@ PolicyStack &PolicyStack::Get() {
   return s_stack;
 }
 
-Policy PolicyStack::Current() const {
-  Policy p = m_stack.back();
+Policy PolicyStack::Current() {
+  Policy p;
+  if (m_stack.size() == 0) {
+    p = Policy::CreatePublicState();
+    m_stack.push_back(p);
+  } else {
+    p = m_stack.back();
+  }
   // `Current()` is called on every read of the current policy (e.g. every
   // `Process::GetState()`, itself called on every prompt redraw), so log
   // only when verbose is set to avoid drowning out the process log.
@@ -58,6 +64,16 @@ Policy Policy::CreatePrivateState(PrivateStatePurpose purpose) {
   return p;
 }
 
+Policy Policy::CreateStopCallbackState() {
+  Policy p = PolicyStack::Get().Current();
+  p.view = View::StopCallback;
+  p.capabilities.can_bypass_target_api_mutex = true;
+  // FIXME: I would like this to be true, but I bet it would break scripts:
+  p.capabilities.can_run_all_threads = false;
+  p.capabilities.can_try_all_threads = false;
+  return p;
+}
+
 Policy Policy::CreatePublicStateRunningExpression() {
   Policy p = PolicyStack::Get().Current();
   p.capabilities.can_run_breakpoint_actions = false;
@@ -83,11 +99,15 @@ PolicyStack::Guard::~Guard() {
     llvm::report_fatal_error(
         "PolicyStack::Guard destroyed on a different thread than the one "
         "that created it");
-  Get().Pop();
+  if (m_stack_to_pop)
+    m_stack_to_pop->Pop();
+  else
+    Get().Pop();
 }
 
 PolicyStack::Guard::Guard(Guard &&other)
-    : m_thread_id(other.m_thread_id), m_active(other.m_active) {
+    : m_stack_to_pop(other.m_stack_to_pop), m_thread_id(other.m_thread_id),
+      m_active(other.m_active) {
   if (m_active && m_thread_id != std::this_thread::get_id())
     llvm::report_fatal_error("PolicyStack::Guard moved across threads");
   other.m_active = false;
@@ -104,6 +124,7 @@ PolicyStack::Guard &PolicyStack::Guard::operator=(Guard &&other) {
             "one that created it");
       Get().Pop();
     }
+    m_stack_to_pop = other.m_stack_to_pop;
     m_thread_id = other.m_thread_id;
     m_active = other.m_active;
     other.m_active = false;

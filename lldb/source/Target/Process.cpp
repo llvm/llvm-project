@@ -559,6 +559,7 @@ Process::Process(lldb::TargetSP target_sp, ListenerSP listener_sp,
       &m_private_state_control_broadcaster,
       eBroadcastInternalStateControlStop | eBroadcastInternalStateControlPause |
           eBroadcastInternalStateControlResume);
+
   // We need something valid here, even if just the default UnixSignalsSP.
   assert(m_unix_signals_sp && "null m_unix_signals_sp after initialization");
 
@@ -1326,6 +1327,8 @@ StateType Process::GetState() {
   Policy policy = PolicyStack::Get().Current();
   if (policy.view == Policy::View::Private)
     return GetPrivateState();
+  else if (policy.view == Policy::View::StopCallback)
+    return GetPrivateState();
 
   // Once the private state thread has exited, nothing is left to consume the
   // public state-changed event and update the public state accordingly (see
@@ -1335,6 +1338,10 @@ StateType Process::GetState() {
   if (!m_current_private_state_thread_sp->IsRunning())
     return GetPrivateState();
 
+  // Note, we don't have to handle the StopCallback policy in handing out the
+  // public state here, the private state thread object has to manage that for
+  // us since it has to know which state IT has to update, either the real
+  // public state or the one reported to the callbacks.
   return GetPublicState();
 }
 
@@ -4313,7 +4320,7 @@ bool Process::PrivateStateThread::StartupThread() {
   llvm::Expected<HostThread> private_state_thread =
       ThreadLauncher::LaunchThread(
           m_thread_name,
-          [this] { return m_process.RunPrivateStateThread(m_purpose); },
+          [this] { return m_process.RunPrivateStateThread(m_purpose, *this); },
           8 * 1024 * 1024);
   if (!private_state_thread) {
     LLDB_LOG_ERROR(GetLog(LLDBLog::Host), private_state_thread.takeError(),
@@ -4336,6 +4343,9 @@ ProcessRunLock &Process::PrivateStateThread::GetRunLock() {
   Policy policy = PolicyStack::Get().Current();
   if (policy.view == Policy::View::Private)
     return m_private_run_lock;
+  if (policy.view == Policy::View::StopCallback)
+    return m_callback_run_lock;
+
   return m_public_run_lock;
 }
 
@@ -4605,13 +4615,15 @@ Status Process::HaltPrivate() {
 }
 
 thread_result_t
-Process::RunPrivateStateThread(PrivateStateThread::Purpose purpose) {
+Process::RunPrivateStateThread(PrivateStateThread::Purpose purpose,
+                               PrivateStateThread &this_private_state_thread) {
   // All PSTs see the private reality (private state, private run lock).
   // A PST created to run an expression additionally skips frame providers
   // and recognizers, since that's the only reason RunThreadPlan spins up a
   // second, temporary PST while the primary one is backed up.
   PolicyStack::Guard policy_guard =
       PolicyStack::Get().PushPrivateState(purpose);
+  this_private_state_thread.SetPolicyStack(PolicyStack::Get());
 
   bool control_only = true;
 
@@ -4633,6 +4645,7 @@ Process::RunPrivateStateThread(PrivateStateThread::Purpose purpose) {
 
       switch (event_sp->GetType()) {
       case eBroadcastInternalStateControlStop:
+        this_private_state_thread.ClearPolicyStack();
         exit_now = true;
         break; // doing any internal state management below
 
@@ -4732,7 +4745,7 @@ Process::RunPrivateStateThread(PrivateStateThread::Purpose purpose) {
                 ") about to exit with internal state %s...",
                 __FUNCTION__, static_cast<void *>(this), GetID(),
                 StateAsCString(internal_state));
-
+      this_private_state_thread.ClearPolicyStack();
       break;
     }
   }
@@ -4907,53 +4920,85 @@ void Process::ProcessEventData::DoOnRemoval(Event *event_ptr) {
     return;
   m_update_state++;
 
-  process_sp->SetPublicState(
-      m_state, Process::ProcessEventData::GetRestartedFromEvent(event_ptr));
+  // WillPublicStop, ShouldStop and the StopHooks below might run scripting
+  // extensions which need to see the current state, but we also don't want
+  // the rest of the world to see this stop yet, so push the private state
+  // policy before we go on.  Not only do we need this thread to act as a
+  // Callback servicing thread, but when the private state thread is handing out
+  // State Changes we need to make sure it is changing the callback state and
+  // not the Public State that the rest of the world is listening to.
+  // Do both here.
+  // One other tricky thing, I need the callback and policy guard destructors
+  // to run before the public state gets updated, so I have to add a scope for
+  // the policy guards:
+  // We need to set the full public state on the way out of this function,
+  // but we don't want to do that too early or other threads watching the
+  // state will interfere with the ShouldStop process.  So only set the state
+  // on exit, and use the PolicyStack for running scripting extensions.
+  // We also need to tell the private state thread it is servicing callbacks
+  // while this callback handling is in flight.  Do this AFTER the policy push
+  // since this needs to happen after that.
 
-  if (m_state == eStateStopped && !m_restarted) {
-    // Let process subclasses know we are about to do a public stop and do
-    // anything they might need to in order to speed up register and memory
-    // accesses.
-    process_sp->WillPublicStop();
-  }
+  StateType cur_state = m_state;
+  bool restarted = Process::ProcessEventData::GetRestartedFromEvent(event_ptr);
+  llvm::scope_exit set_public_state(
+      [&]() { process_sp->SetPublicState(cur_state, restarted); });
 
-  // If this is a halt event, even if the halt stopped with some reason other
-  // than a plain interrupt (e.g. we had already stopped for a breakpoint when
-  // the halt request came through) don't do the StopInfo actions, as they may
-  // end up restarting the process.
-  if (m_interrupted)
-    return;
+  {
+    PolicyStack::Guard policy_guard =
+        PolicyStack::Get().PushStopCallbackState();
+    // If the state is exited, then the private state thread is already shut
+    // down, and we don't need/can't tell it it is servicing a callback.
+    std::optional<PolicyStack::Guard> callback_guard =
+        process_sp->m_current_private_state_thread_sp->SetServicingCallbacks();
 
-  // If we're not stopped or have restarted, then skip the StopInfo actions:
-  if (m_state != eStateStopped || m_restarted) {
-    return;
-  }
+    if (m_state == eStateStopped && !m_restarted) {
+      // Let process subclasses know we are about to do a public stop and do
+      // anything they might need to in order to speed up register and memory
+      // accesses.
+      process_sp->WillPublicStop();
+    }
 
-  bool does_anybody_have_an_opinion = false;
-  bool still_should_stop = ShouldStop(event_ptr, does_anybody_have_an_opinion);
+    // If this is a halt event, even if the halt stopped with some reason other
+    // than a plain interrupt (e.g. we had already stopped for a breakpoint when
+    // the halt request came through) don't do the StopInfo actions, as they may
+    // end up restarting the process.
+    if (m_interrupted)
+      return;
 
-  if (GetRestarted()) {
-    return;
-  }
+    // If we're not stopped or have restarted, then skip the StopInfo actions:
+    if (m_state != eStateStopped || m_restarted) {
+      return;
+    }
 
-  if (!still_should_stop && does_anybody_have_an_opinion) {
-    // We've been asked to continue, so do that here.
-    SetRestarted(true);
-    // Use the private resume method here, since we aren't changing the run
-    // lock state.
-    process_sp->PrivateResume();
-  } else {
-    bool hijacked = process_sp->IsHijackedForEvent(eBroadcastBitStateChanged) &&
-                    !process_sp->StateChangedIsHijackedForSynchronousResume();
+    bool does_anybody_have_an_opinion = false;
+    bool still_should_stop =
+        ShouldStop(event_ptr, does_anybody_have_an_opinion);
 
-    if (!hijacked) {
-      // If we didn't restart, run the Stop Hooks here.
-      // Don't do that if state changed events aren't hooked up to the
-      // public (or SyncResume) broadcasters.  StopHooks are just for
-      // real public stops.  They might also restart the target,
-      // so watch for that.
-      if (process_sp->GetTarget().RunStopHooks())
-        SetRestarted(true);
+    if (GetRestarted()) {
+      return;
+    }
+
+    if (!still_should_stop && does_anybody_have_an_opinion) {
+      // We've been asked to continue, so do that here.
+      SetRestarted(true);
+      // Use the private resume method here, since we aren't changing the run
+      // lock state.
+      process_sp->PrivateResume();
+    } else {
+      bool hijacked =
+          process_sp->IsHijackedForEvent(eBroadcastBitStateChanged) &&
+          !process_sp->StateChangedIsHijackedForSynchronousResume();
+
+      if (!hijacked) {
+        // If we didn't restart, run the Stop Hooks here.
+        // Don't do that if state changed events aren't hooked up to the
+        // public (or SyncResume) broadcasters.  StopHooks are just for
+        // real public stops.  They might also restart the target,
+        // so watch for that.
+        if (process_sp->GetTarget().RunStopHooks())
+          SetRestarted(true);
+      }
     }
   }
 }
