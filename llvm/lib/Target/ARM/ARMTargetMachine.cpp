@@ -203,8 +203,8 @@ FloatABI::ABIType ARMBaseTargetMachine::getFloatABI(const Module &M) const {
 
 ARM::ARMABI ARMBaseTargetMachine::getEffectiveABI(const Module &M) const {
   // Consistency of "target-abi" and -target-abi is validated elsewhere.
-  if (const auto *MD = cast_or_null<MDString>(M.getModuleFlag("target-abi")))
-    return ARM::computeTargetABI(TargetTriple, MD->getString());
+  if (StringRef ABIName = M.getTargetABIFromMD(); !ABIName.empty())
+    return ARM::computeTargetABI(TargetTriple, ABIName);
   return ARM::computeTargetABI(TargetTriple, Options.MCOptions.getABIName());
 }
 
