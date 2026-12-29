@@ -575,18 +575,6 @@ bool BranchRelaxation::fixupConditionalBranch(MachineInstr &MI) {
   return true;
 }
 
-/// Return true if \p MBB's INLINEASM_BR can go to \p Succ.
-static bool hasInlineAsmBrTo(const MachineBasicBlock &MBB,
-                             const MachineBasicBlock *Succ) {
-  if (!Succ->isInlineAsmBrIndirectTarget())
-    return false;
-
-  const MachineInstr *AsmBr = MBB.getInlineAsmBr();
-  return AsmBr && any_of(AsmBr->operands(), [Succ](const MachineOperand &MO) {
-           return MO.isMBB() && MO.getMBB() == Succ;
-         });
-}
-
 bool BranchRelaxation::fixupUnconditionalBranch(MachineInstr &MI) {
   MachineBasicBlock *MBB = MI.getParent();
   unsigned OldBrSize = TII->getInstSizeInBytes(MI);
@@ -620,7 +608,7 @@ bool BranchRelaxation::fixupUnconditionalBranch(MachineInstr &MI) {
 
     // An INLINEASM_BR in MBB that can go to DestBB itself still needs that
     // edge, so only the branch's share of it moves to BranchBB.
-    if (hasInlineAsmBrTo(*MBB, DestBB))
+    if (MBB->hasInlineAsmBrTo(DestBB))
       MBB->splitSuccessor(DestBB, BranchBB, /*NormalizeSuccProbs=*/true);
     else
       MBB->replaceSuccessor(DestBB, BranchBB);
