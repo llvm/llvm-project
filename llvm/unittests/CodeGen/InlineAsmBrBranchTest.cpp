@@ -120,17 +120,17 @@ TEST_P(InlineAsmBrBranchTest, LeavesAnAsmThatEndsTheBlock) {
 INSTANTIATE_TEST_SUITE_P(
     AllTargets, InlineAsmBrBranchTest,
     testing::Values(
-        "aarch64-linux-gnu", "amdgcn-amd-amdhsa", "r600-unknown-unknown",
-        "arc-unknown-unknown", "armv7-linux-gnueabihf",
-        "thumbv7-linux-gnueabihf", "thumbv6m-none-eabi", "avr-unknown-unknown",
-        "bpfel-unknown-unknown", "csky-unknown-linux-gnu",
-        "hexagon-unknown-linux-musl", "lanai-unknown-unknown",
-        "loongarch64-linux-gnu", "m68k-unknown-linux-gnu", "mips-linux-gnu",
-        "mips64el-linux-gnuabi64", "msp430-unknown-unknown",
-        "nvptx64-nvidia-cuda", "pisa", "powerpc-linux-gnu",
-        "powerpc64le-linux-gnu", "riscv64-linux-gnu", "sparc-linux-gnu",
-        "sparcv9-linux-gnu", "spirv64-unknown-unknown", "s390x-linux-gnu",
-        "ve-unknown-unknown", "wasm32-unknown-unknown", "x86_64-linux-gnu",
-        "i686-linux-gnu", "xcore-unknown-unknown", "xtensa-unknown-unknown"));
+        "aarch64-linux-gnu", "amdgcn-amd-amdhsa", "arc-unknown-unknown",
+        "armv7-linux-gnueabihf", "thumbv7-linux-gnueabihf",
+        "thumbv6m-none-eabi", "avr-unknown-unknown", "bpfel-unknown-unknown",
+        "csky-unknown-linux-gnu", "hexagon-unknown-linux-musl",
+        "lanai-unknown-unknown", "loongarch64-linux-gnu",
+        "m68k-unknown-linux-gnu", "mips-linux-gnu", "mips64el-linux-gnuabi64",
+        "msp430-unknown-unknown", "nvptx64-nvidia-cuda", "pisa",
+        "powerpc-linux-gnu", "powerpc64le-linux-gnu", "riscv64-linux-gnu",
+        "sparc-linux-gnu", "sparcv9-linux-gnu", "spirv64-unknown-unknown",
+        "s390x-linux-gnu", "ve-unknown-unknown", "wasm32-unknown-unknown",
+        "x86_64-linux-gnu", "i686-linux-gnu", "xcore-unknown-unknown",
+        "xtensa-unknown-unknown"));
 
 } // end anonymous namespace

@@ -91,7 +91,7 @@ private:
                            CompatibilityCheckFn CheckFn);
 
   const AnalysisOptions &Opts;
-  DenseMap<PassID, CompatibilityCheckFn> TrackedPasses;
+  SmallDenseMap<PassID, CompatibilityCheckFn, 2> TrackedPasses;
 };
 
 /// A function/module analysis which provides an empty \c LastRunTrackingInfo.
