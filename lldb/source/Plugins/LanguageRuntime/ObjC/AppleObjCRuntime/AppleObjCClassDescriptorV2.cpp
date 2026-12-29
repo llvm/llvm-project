@@ -309,9 +309,15 @@ bool ClassDescriptorV2::method_t::Read(DataExtractor &extractor,
   lldb::offset_t cursor = 0;
 
   if (is_small) {
-    uint32_t nameref_offset = extractor.GetU32_unchecked(&cursor);
-    uint32_t types_offset = extractor.GetU32_unchecked(&cursor);
-    uint32_t imp_offset = extractor.GetU32_unchecked(&cursor);
+    // Each field of a small method is a signed 32-bit offset: the selector
+    // reference, type string or function it refers to may come before the
+    // method list.
+    auto read_offset = [&]() {
+      return static_cast<int32_t>(extractor.GetU32_unchecked(&cursor));
+    };
+    int32_t nameref_offset = read_offset();
+    int32_t types_offset = read_offset();
+    int32_t imp_offset = read_offset();
 
     m_name_ptr = addr + nameref_offset;
 
