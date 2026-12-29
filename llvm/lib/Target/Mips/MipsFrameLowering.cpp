@@ -24,7 +24,7 @@ using namespace llvm;
 // Stack Frame Processing methods
 // +----------------------------+
 //
-// The stack is allocated decrementing the stack pointer on
+// The stack is allocated by decrementing the stack pointer on
 // the first instruction of a function prologue. Once decremented,
 // all stack references are done through a positive offset
 // from the stack/frame pointer, so the stack is considered
@@ -55,11 +55,11 @@ using namespace llvm;
 //
 // Examples:
 // - reference to the actual stack frame
-//   for any local area var there is smt like : FI >= 0, StackOffset: 4
+//   for any local area var there is something like : FI >= 0, StackOffset: 4
 //     sw REGX, 4(SP)
 //
 // - reference to previous stack frame
-//   suppose there's a load to the 5th arguments : FI < 0, StackOffset: 16.
+//   suppose there's a load to the 5th argument : FI < 0, StackOffset: 16.
 //   The emitted instruction will be something like:
 //     lw REGX, 16+StackSize(SP)
 //
