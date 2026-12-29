@@ -1961,7 +1961,8 @@ Instruction *InstCombinerImpl::visitAShr(BinaryOperator &I) {
   Value *X, *Y;
   if (match(Op0,
             m_c_NSWAdd(m_NSWShl(m_Value(X), m_Specific(Op1)), m_Value(Y))) &&
-      (Op0->hasOneUse() || match(Y, m_ImmConstant()))) {
+      (Op0->hasOneUse() ||
+       (match(Y, m_ImmConstant()) && match(Op1, m_ImmConstant())))) {
     Value *NewAShr = Builder.CreateAShr(Y, Op1, "", I.isExact());
     auto *NewAdd = BinaryOperator::CreateNSWAdd(X, NewAShr);
     NewAdd->setHasNoUnsignedWrap(
