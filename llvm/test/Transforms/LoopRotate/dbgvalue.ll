@@ -263,6 +263,47 @@ L0.latch:
   br label %L0, !dbg !77
 }
 
+; Test that the debug records of every duplicated header instruction are
+; cloned into the preheader, not only those of the first one.
+define void @duplicated_header(ptr %p) !dbg !90 {
+; CHECK-LABEL: define void @duplicated_header(
+; CHECK: entry:
+; CHECK-NEXT: #dbg_value(i32 0,
+; CHECK-NEXT: %a1 = load i32, ptr %p
+; CHECK-NEXT: #dbg_value(i32 %a1,
+; CHECK-NEXT: %cmp2 = icmp slt i32 0, %a1
+; CHECK-NEXT: #dbg_value(i1 %cmp2,
+; CHECK-NEXT: br i1 %cmp2
+; CHECK: body:
+; CHECK-NEXT: %i3 = phi i32
+; CHECK-NEXT: #dbg_value(i32 %i3,
+; CHECK: store i32 %inc, ptr %p
+; CHECK-NEXT: #dbg_value(i32 %inc,
+; CHECK-NEXT: %a = load i32, ptr %p
+; CHECK-NEXT: #dbg_value(i32 %a,
+; CHECK-NEXT: %cmp = icmp slt i32 %inc, %a
+; CHECK-NEXT: #dbg_value(i1 %cmp,
+entry:
+  br label %header
+
+header:
+  %i = phi i32 [ 0, %entry ], [ %inc, %body ]
+  call void @llvm.dbg.value(metadata i32 %i, metadata !91, metadata !DIExpression()), !dbg !94
+  %a = load i32, ptr %p, !dbg !94
+  call void @llvm.dbg.value(metadata i32 %a, metadata !92, metadata !DIExpression()), !dbg !94
+  %cmp = icmp slt i32 %i, %a, !dbg !94
+  call void @llvm.dbg.value(metadata i1 %cmp, metadata !93, metadata !DIExpression()), !dbg !94
+  br i1 %cmp, label %body, label %exit, !dbg !94
+
+body:
+  %inc = add nsw i32 %i, 1, !dbg !94
+  store i32 %inc, ptr %p, !dbg !94
+  br label %header, !dbg !94
+
+exit:
+  ret void, !dbg !94
+}
+
 !llvm.module.flags = !{!20}
 !llvm.dbg.cu = !{!2}
 
@@ -321,3 +362,8 @@ L0.latch:
 !85 = distinct !DILexicalBlock(line: 33, column: 14, file: !18, scope: !83)
 !86 = !DILocation(line: 36, column: 3, scope: !83)
 !87 = !DILocation(line: 37, column: 1, scope: !83)
+!90 = distinct !DISubprogram(name: "duplicated_header", line: 1, isLocal: false, isDefinition: true, isOptimized: true, unit: !2, file: !18, scope: !1, type: !3)
+!91 = !DILocalVariable(name: "i", line: 2, scope: !90, file: !1, type: !5)
+!92 = !DILocalVariable(name: "a", line: 3, scope: !90, file: !1, type: !5)
+!93 = !DILocalVariable(name: "c", line: 4, scope: !90, file: !1, type: !5)
+!94 = !DILocation(line: 2, scope: !90)
