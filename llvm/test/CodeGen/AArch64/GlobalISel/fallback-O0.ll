@@ -7,15 +7,8 @@ define i80 @unmerge_i80() {
 ; CHECK-LABEL: unmerge_i80:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    mov x9, xzr
-; CHECK-NEXT:    orr x8, x9, x9, lsl #8
-; CHECK-NEXT:    orr x8, x8, x9, lsl #16
-; CHECK-NEXT:    orr x8, x8, x9, lsl #24
-; CHECK-NEXT:    orr x8, x8, x9, lsl #32
-; CHECK-NEXT:    orr x8, x8, x9, lsl #40
-; CHECK-NEXT:    orr x8, x8, x9, lsl #48
-; CHECK-NEXT:    orr x10, x8, x9, lsl #56
 ; CHECK-NEXT:    // implicit-def: $x8
-; CHECK-NEXT:    and x0, x10, #0x1
+; CHECK-NEXT:    and x0, x9, #0x1
 ; CHECK-NEXT:    and x1, x8, x9
 ; CHECK-NEXT:    ret
 entry:

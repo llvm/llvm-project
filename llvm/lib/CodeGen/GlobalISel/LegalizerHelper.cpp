@@ -8090,7 +8090,16 @@ LegalizerHelper::narrowScalarExt(MachineInstr &MI, unsigned TypeIdx,
     return UnableToLegalize;
 
   SmallVector<Register, 8> Parts;
-  LLT GCDTy = extractGCDType(Parts, DstTy, NarrowTy, SrcReg);
+  LLT GCDTy;
+  if (MRI.getType(SrcReg).getSizeInBits() < NarrowTy.getSizeInBits()) {
+    // Extend to a whole part rather than merge pieces of the source's width,
+    // which the target may be unable to select.
+    GCDTy = NarrowTy;
+    Parts.push_back(
+        MIRBuilder.buildInstr(MI.getOpcode(), {NarrowTy}, {SrcReg}).getReg(0));
+  } else {
+    GCDTy = extractGCDType(Parts, DstTy, NarrowTy, SrcReg);
+  }
   LLT LCMTy = buildLCMMergePieces(DstTy, NarrowTy, GCDTy, Parts, MI.getOpcode());
   buildWidenedRemergeToDst(DstReg, LCMTy, Parts);
 
