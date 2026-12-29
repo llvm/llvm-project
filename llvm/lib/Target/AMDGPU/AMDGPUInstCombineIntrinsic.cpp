@@ -621,6 +621,24 @@ static CallInst *rewriteCall(IRBuilderBase &B, CallInst &Old,
   return NewCall;
 }
 
+/// \returns the dimension of the workitem ID that \p V reads, if \p V is a call
+/// to llvm.amdgcn.workitem.id.{x,y,z}.
+static std::optional<unsigned> getWorkitemIDDim(const Value *V) {
+  const auto *II = dyn_cast<IntrinsicInst>(V);
+  if (!II)
+    return std::nullopt;
+  switch (II->getIntrinsicID()) {
+  case Intrinsic::amdgcn_workitem_id_x:
+    return 0;
+  case Intrinsic::amdgcn_workitem_id_y:
+    return 1;
+  case Intrinsic::amdgcn_workitem_id_z:
+    return 2;
+  default:
+    return std::nullopt;
+  }
+}
+
 // Return true for sequences of instructions that effectively assign
 // each lane to its thread ID
 static bool isThreadID(const GCNSubtarget &ST, Value *V) {
@@ -2023,6 +2041,20 @@ GCNTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     const Use &Src = II.getArgOperandUse(SrcIdx);
     if (AMDGPU::isTriviallyUniform(Src))
       return IC.replaceInstUsesWith(II, Src.get());
+
+    // readfirstlane of a workitem ID returns the ID of a workitem in the same
+    // workgroup. Workitem IDs are never undef or poison, and exceeding the
+    // workgroup size bounds is undefined, so every such ID is below the
+    // bound.
+    if (IID == Intrinsic::amdgcn_readfirstlane && !II.getRange()) {
+      if (std::optional<unsigned> Dim = getWorkitemIDDim(Src.get())) {
+        unsigned MaxID = ST->getMaxWorkitemID(*II.getFunction(), *Dim);
+        unsigned BitWidth = II.getType()->getScalarSizeInBits();
+        II.addRangeRetAttr(
+            ConstantRange(APInt(BitWidth, 0), APInt(BitWidth, MaxID + 1)));
+        return &II;
+      }
+    }
 
     if (IID == Intrinsic::amdgcn_readlane &&
         simplifyDemandedLaneMaskArg(IC, II, 1))
