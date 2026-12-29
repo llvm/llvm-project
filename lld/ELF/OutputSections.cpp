@@ -917,7 +917,8 @@ void OutputSection::checkDynRelAddends(Ctx &ctx) {
     if (!sec)
       return;
     for (const DynamicReloc &rel : sec->relocs) {
-      int64_t addend = rel.addend;
+      int64_t addend = rel.computeAddend(ctx);
+      uint64_t offset = rel.getOffset();
       const OutputSection *relOsec = rel.inputSec->getOutputSection();
       assert(relOsec != nullptr && "missing output section for relocation");
       // Some targets have NOBITS synthetic sections with dynamic relocations
@@ -932,7 +933,7 @@ void OutputSection::checkDynRelAddends(Ctx &ctx) {
       if (ctx.arg.zMarkPlt && rel.type == ctx.target->pltRel)
         continue;
       const uint8_t *relocTarget =
-          ctx.bufferStart + relOsec->offset + (rel.r_offset - relOsec->addr);
+          ctx.bufferStart + relOsec->offset + (offset - relOsec->addr);
       // For SHT_NOBITS the written addend is always zero.
       int64_t writtenAddend =
           relOsec->type == SHT_NOBITS
@@ -943,7 +944,7 @@ void OutputSection::checkDynRelAddends(Ctx &ctx) {
             << "wrote incorrect addend value 0x" << utohexstr(writtenAddend)
             << " instead of 0x" << utohexstr(addend)
             << " for dynamic relocation " << rel.type << " at offset 0x"
-            << utohexstr(rel.r_offset)
+            << utohexstr(offset)
             << (rel.sym ? " against symbol " + rel.sym->getName() : "");
     }
   });
