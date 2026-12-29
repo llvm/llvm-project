@@ -4,6 +4,7 @@
 ; Clang emits a phi with fast-math flags for this conditional fabs:
 ;   __m128 mask = cond ? _mm_set1_ps(-0.0f) : _mm_setzero_ps();
 ;   return _mm_andnot_ps(mask, x);
+; Folding the phi to a single zero is permitted under nsz.
 
 define <4 x float> @cond_fabs_phi(i1 %cond, <4 x float> %x) {
 ; CHECK-LABEL: define <4 x float> @cond_fabs_phi(

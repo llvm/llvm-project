@@ -4,7 +4,8 @@
 ; RUN: llc < %s -mtriple=x86_64-- -mattr=+avx512vl | FileCheck %s --check-prefixes=AVX,AVX512
 
 ; Selecting between -0.0 and +0.0 is used to create a conditional sign mask for
-; bitwise operations.
+; bitwise operations. Folding the select to a single zero is permitted under
+; nsz.
 
 define <4 x float> @cond_fabs_vector_select(i1 zeroext %cond, <4 x float> %x) {
 ; SSE2-LABEL: cond_fabs_vector_select:

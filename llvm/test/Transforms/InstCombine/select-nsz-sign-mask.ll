@@ -2,7 +2,8 @@
 ; RUN: opt < %s -passes=instcombine -S | FileCheck %s
 
 ; Selecting between -0.0 and +0.0 is used to create a conditional sign mask for
-; bitwise operations.
+; bitwise operations. Folding the select to a single zero is permitted under
+; nsz.
 
 define i32 @bitcast_select_nsz(i1 %cond) {
 ; CHECK-LABEL: define i32 @bitcast_select_nsz(
@@ -15,6 +16,7 @@ define i32 @bitcast_select_nsz(i1 %cond) {
   ret i32 %mask
 }
 
+; Inverting the masks turns them into NaN bit patterns, so nnan must be dropped.
 define <4 x float> @cond_fabs_vector_select(i1 %cond, <4 x float> %x) {
 ; CHECK-LABEL: define <4 x float> @cond_fabs_vector_select(
 ; CHECK-SAME: i1 [[COND:%.*]], <4 x float> [[X:%.*]]) {
@@ -24,7 +26,7 @@ define <4 x float> @cond_fabs_vector_select(i1 %cond, <4 x float> %x) {
 ; CHECK-NEXT:    [[RET:%.*]] = bitcast <4 x i32> [[AND]] to <4 x float>
 ; CHECK-NEXT:    ret <4 x float> [[RET]]
 ;
-  %sel = select nsz i1 %cond, <4 x float> splat (float -0.0), <4 x float> zeroinitializer
+  %sel = select nnan nsz i1 %cond, <4 x float> splat (float -0.0), <4 x float> zeroinitializer
   %mask = bitcast <4 x float> %sel to <4 x i32>
   %not = xor <4 x i32> %mask, splat (i32 -1)
   %x.int = bitcast <4 x float> %x to <4 x i32>
@@ -33,10 +35,11 @@ define <4 x float> @cond_fabs_vector_select(i1 %cond, <4 x float> %x) {
   ret <4 x float> %ret
 }
 
+; nnan is only valid here while the select is not inverted.
 define <4 x float> @cond_fabs_scalar_select(i1 %cond, <4 x float> %x) {
 ; CHECK-LABEL: define <4 x float> @cond_fabs_scalar_select(
 ; CHECK-SAME: i1 [[COND:%.*]], <4 x float> [[X:%.*]]) {
-; CHECK-NEXT:    [[SEL:%.*]] = select nsz i1 [[COND]], float -0.000000e+00, float 0.000000e+00
+; CHECK-NEXT:    [[SEL:%.*]] = select nnan nsz i1 [[COND]], float -0.000000e+00, float 0.000000e+00
 ; CHECK-NEXT:    [[INSERT:%.*]] = insertelement <4 x float> poison, float [[SEL]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <4 x float> [[INSERT]] to <4 x i32>
 ; CHECK-NEXT:    [[TMP2:%.*]] = xor <4 x i32> [[TMP1]], <i32 -1, i32 poison, i32 poison, i32 poison>
@@ -46,7 +49,7 @@ define <4 x float> @cond_fabs_scalar_select(i1 %cond, <4 x float> %x) {
 ; CHECK-NEXT:    [[RET:%.*]] = bitcast <4 x i32> [[AND]] to <4 x float>
 ; CHECK-NEXT:    ret <4 x float> [[RET]]
 ;
-  %sel = select nsz i1 %cond, float -0.0, float 0.0
+  %sel = select nnan nsz i1 %cond, float -0.0, float 0.0
   %insert = insertelement <4 x float> poison, float %sel, i64 0
   %splat = shufflevector <4 x float> %insert, <4 x float> poison, <4 x i32> zeroinitializer
   %mask = bitcast <4 x float> %splat to <4 x i32>
