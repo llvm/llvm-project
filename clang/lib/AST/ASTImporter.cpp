@@ -8022,7 +8022,7 @@ ExpectedStmt ASTNodeImporter::VisitStringLiteral(StringLiteral *E) {
 
   return StringLiteral::Create(Importer.getToContext(), E->getBytes(),
                                E->getKind(), E->isPascal(), *ToTypeOrErr,
-                               ToLocations);
+                               ToLocations, E->getConversionMap());
 }
 
 ExpectedStmt ASTNodeImporter::VisitCompoundLiteralExpr(CompoundLiteralExpr *E) {
