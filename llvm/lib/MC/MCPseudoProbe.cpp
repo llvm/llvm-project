@@ -8,6 +8,7 @@
 
 #include "llvm/MC/MCPseudoProbe.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/BinaryFormat/ELF.h"
 #include "llvm/IR/PseudoProbe.h"
 #include "llvm/MC/MCAsmInfo.h"
 #include "llvm/MC/MCAssembler.h"
@@ -16,6 +17,7 @@
 #include "llvm/MC/MCObjectFileInfo.h"
 #include "llvm/MC/MCObjectStreamer.h"
 #include "llvm/MC/MCSymbol.h"
+#include "llvm/MC/MCSymbolELF.h"
 #include "llvm/Support/Endian.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/LEB128.h"
@@ -85,6 +87,8 @@ void MCPseudoProbe::emit(MCObjectStreamer *MCOS,
       F->makeLEB(true, AddrDelta);
       MCOS->newFragment();
     }
+  } else if (hasAddress(Attributes)) {
+    MCOS->emitSymbolValue(Label, 8);
   } else {
     // Emit the GUID of the split function that the sentinel probe represents.
     MCOS->emitInt64(Guid);
@@ -164,8 +168,9 @@ void MCPseudoProbeInlineTree::emit(MCObjectStreamer *MCOS,
   if (Parent->isRoot()) {
     assert(isSentinelProbe(LastProbe->getAttributes()) &&
            "Starting probe of a top-level function should be a sentinel probe");
-    // The main body of a split function doesn't need a sentinel probe.
-    if (LastProbe->getGuid() != Guid)
+    // The main body of a split function doesn't need a sentinel probe, unless
+    // it is encoded against an address.
+    if (LastProbe->getGuid() != Guid || hasAddress(LastProbe->getAttributes()))
       NeedSentinel = true;
   }
 
@@ -208,6 +213,15 @@ void MCPseudoProbeInlineTree::emit(MCObjectStreamer *MCOS,
   });
 }
 
+/// Return true if probes of \p FuncSym should be encoded against its address:
+/// names of local functions may not be unique after linking.
+static bool useFunctionAddress(const MCContext &Ctx, const MCSymbol &FuncSym) {
+  return Ctx.getObjectFileType() == MCContext::IsELF &&
+         Ctx.getAsmInfo().getCodePointerSize() == 8 &&
+         static_cast<const MCSymbolELF &>(FuncSym).getBinding() ==
+             ELF::STB_LOCAL;
+}
+
 void MCPseudoProbeSections::emit(MCObjectStreamer *MCOS) {
   MCContext &Ctx = MCOS->getContext();
   SmallVector<std::pair<MCSymbol *, MCPseudoProbeInlineTree *>> Vec;
@@ -237,13 +251,15 @@ void MCPseudoProbeSections::emit(MCObjectStreamer *MCOS) {
         Inlinees.emplace_back(Child.first, Child.second.get());
       llvm::sort(Inlinees, llvm::less_first());
 
+      uint32_t Attributes = (uint32_t)PseudoProbeAttributes::Sentinel;
+      if (useFunctionAddress(Ctx, *FuncSym))
+        Attributes |= (uint32_t)PseudoProbeAttributes::HasAddress;
       for (const auto &Inlinee : Inlinees) {
         // Emit the group guarded by a sentinel probe.
         MCPseudoProbe SentinelProbe(
             const_cast<MCSymbol *>(FuncSym), MD5Hash(FuncSym->getName()),
             (uint32_t)PseudoProbeReservedId::Invalid,
-            (uint32_t)PseudoProbeType::Block,
-            (uint32_t)PseudoProbeAttributes::Sentinel, 0);
+            (uint32_t)PseudoProbeType::Block, Attributes, 0);
         const MCPseudoProbe *Probe = &SentinelProbe;
         Inlinee.second->emit(MCOS, Probe);
       }
@@ -521,9 +537,11 @@ bool MCPseudoProbeDecoder::buildAddress2ProbeMap(
       Addr = cantFail(errorOrToExpected(readUnencodedNumber<int64_t>()));
       if (isSentinelProbe(Attr)) {
         // For sentinel probe, the addr field actually stores the GUID of the
-        // split function. Convert it to the real address.
-        if (auto V = FuncStartAddrs.lookup(Addr))
-          Addr = V;
+        // split function, unless it has an address. Convert it to the real
+        // address.
+        if (!hasAddress(Attr))
+          if (auto V = FuncStartAddrs.lookup(Addr))
+            Addr = V;
       } else {
         // For now we assume all probe encoding should be either based on
         // leading probe address or function start address.

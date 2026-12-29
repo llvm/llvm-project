@@ -29,12 +29,14 @@
 //          TYPE (uint4)
 //            0 - block probe, 1 - indirect call, 2 - direct call
 //          ATTRIBUTE (uint3)
-//            1 - reserved
+//            1 - HasAddress, for sentinel probes
 //            2 - Sentinel
 //            4 - HasDiscriminator
 //          ADDRESS_TYPE (uint1)
 //            0 - code address for regular probes (for downwards compatibility)
-//              - GUID of linkage name for sentinel probes
+//              - for sentinel probes, GUID of linkage name, or the function
+//                address with HasAddress. Local functions use the address as
+//                their names may not be unique after linking.
 //            1 - address delta
 //          CODE_ADDRESS (uint64 or ULEB128)
 //            code address or address delta, depending on ADDRESS_TYPE
