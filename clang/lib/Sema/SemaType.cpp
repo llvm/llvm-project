@@ -10864,12 +10864,10 @@ QualType Sema::BuiltinChangeSignedness(QualType BaseType, UTTKind UKind,
     return QualType();
   }
 
-  if (auto *ED = BaseType->getAsEnumDecl()) {
-    if (!ED->isComplete()) {
-      Diag(Loc, diag::err_underlying_type_of_incomplete_enum) << BaseType;
-      Diag(ED->getLocation(), diag::note_forward_declaration) << ED;
-      return QualType();
-    }
+  if (auto *ED = BaseType->getAsEnumDecl(); ED && !ED->isComplete()) {
+    Diag(Loc, diag::err_underlying_type_of_incomplete_enum) << BaseType;
+    Diag(ED->getLocation(), diag::note_forward_declaration) << ED;
+    return QualType();
   }
 
   bool IsNonIntIntegral =
