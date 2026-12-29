@@ -13,10 +13,10 @@
 #define LLVM_TRANSFORMS_COROUTINES_COROSHAPE_H
 
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/IR/CoroInstr.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/Support/Compiler.h"
-#include "llvm/Transforms/Coroutines/CoroInstr.h"
 
 namespace llvm {
 
@@ -173,14 +173,16 @@ struct Shape {
   PointerType *getSwitchResumePointerType() const {
     assert(ABI == coro::ABI::Switch);
     assert(CoroBegin && "CoroBegin not assigned");
-    return PointerType::getUnqual(CoroBegin->getContext());
+    const DataLayout &DL = CoroBegin->getModule()->getDataLayout();
+    return PointerType::get(CoroBegin->getContext(),
+                            DL.getProgramAddressSpace());
   }
 
   FunctionType *getResumeFunctionType() const {
     switch (ABI) {
     case coro::ABI::Switch:
       return FunctionType::get(Type::getVoidTy(CoroBegin->getContext()),
-                               PointerType::getUnqual(CoroBegin->getContext()),
+                               CoroBegin->getType(),
                                /*IsVarArg=*/false);
     case coro::ABI::Retcon:
     case coro::ABI::RetconOnce:

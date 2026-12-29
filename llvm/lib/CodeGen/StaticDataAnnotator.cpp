@@ -101,7 +101,10 @@ PreservedAnalyses StaticDataAnnoatorPass::run(Module &M,
   StaticDataProfileInfo *SDPI = &MAM.getResult<StaticDataProfileInfoAnalysis>(M)
                                      .getStaticDataProfileInfo();
   ProfileSummaryInfo *PSI = &MAM.getResult<ProfileSummaryAnalysis>(M);
-  return annotateModule(M, SDPI, PSI)
-             ? PreservedAnalyses::none().preserveSet<CFGAnalyses>()
-             : PreservedAnalyses::all();
+  if (!annotateModule(M, SDPI, PSI))
+    return PreservedAnalyses::all();
+  PreservedAnalyses PA;
+  PA.preserve<FunctionAnalysisManagerModuleProxy>();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
 }

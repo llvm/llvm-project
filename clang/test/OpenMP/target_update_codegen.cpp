@@ -56,12 +56,12 @@ void foo(int arg) {
   // CK1-32-DAG: [[FPBPGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i32 8
   // CK1-64-DAG: [[FPBPGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 0
   // CK1-DAG: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{4|8}} [[FPBPGEP]], ptr align {{4|8}} [[BP:%.+]], i[[sz]] {{4|8}}, i1 false)
-  // CK1-DAG: [[BPGEP:%.+]] = getelementptr inbounds [1 x ptr], ptr [[BP]], i32 0, i32 0
+  // CK1-DAG: [[BPGEP:%.+]] = getelementptr inbounds i8, ptr [[BP]], {{i32|i64}} 0
   // CK1-DAG: store ptr [[GC:@[^,]+]], ptr [[BPGEP]], align
   // CK1-32-DAG: [[FPPGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i32 12
   // CK1-64-DAG: [[FPPGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 8
   // CK1-DAG: call void @llvm.memcpy.p0.p0.i[[sz]](ptr align {{4|8}} [[FPPGEP]], ptr align {{4|8}} [[P:%.+]], i[[sz]] {{4|8}}, i1 false)
-  // CK1-DAG: [[PGEP:%.+]] = getelementptr inbounds [1 x ptr], ptr [[P]], i32 0, i32 0
+  // CK1-DAG: [[PGEP:%.+]] = getelementptr inbounds i8, ptr [[P]], {{i32|i64}} 0
   // CK1-DAG: store ptr [[GC]], ptr [[PGEP]], align
   // CK1-32-DAG: [[FPSZGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i32 0
   // CK1-64-DAG: [[FPSZGEP:%.+]] = getelementptr inbounds nuw i8, ptr [[PRIVATES]], i64 16
@@ -79,8 +79,8 @@ void foo(int arg) {
   // CK1: [[IFTHEN]]
   // CK1-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 4, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[SIZE02]], ptr [[MTYPE02]]{{.+}}, ptr null)
 
-  // CK1-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK1-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+  // CK1-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK1-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
   // CK1-DAG: store ptr [[VAL0:%[^,]+]], ptr [[BP0]]
   // CK1-DAG: store ptr [[VAL0]], ptr [[P0]]
   // CK1: br label %[[IFEND:[^,]+]]
@@ -98,9 +98,9 @@ void foo(int arg) {
   // Region 03
   // CK1-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[S:%[^,]+]], ptr [[MTYPE03]]{{.+}}, ptr null)
 
-  // CK1-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK1-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
-  // CK1-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0, i{{.+}} 0
+  // CK1-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK1-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
+  // CK1-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0
   // CK1-DAG: store ptr [[VAL0:%[^,]+]], ptr [[BP0]]
   // CK1-DAG: store ptr [[VAL0]], ptr [[P0]]
   // CK1-DAG: store i64 [[CSVAL0:%[^,]+]], ptr [[S0]]
@@ -118,8 +118,8 @@ void foo(int arg) {
 
   // CK1-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[SIZE04]], ptr [[MTYPE04]]{{.+}}, ptr null)
 
-  // CK1-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK1-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+  // CK1-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK1-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
   // CK1-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
   // CK1-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
   // CK1-DAG: [[VAR0]] = load ptr, ptr getelementptr inbounds nuw (i8, ptr @gb, i{{64|32}} {{8|4}})
@@ -191,8 +191,8 @@ int bar(int arg){
 // CK2-DAG: [[DEV]] = sext i32 [[DEVi32:%[^,]+]] to i64
 // CK2-DAG: [[DEVi32]] = load i32, ptr %{{[^,]+}},
 
-// CK2-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK2-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK2-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK2-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK2-DAG: store ptr [[VAR0:%[^,]+]], ptr [[BP0]]
 // CK2-DAG: store ptr [[SEC0:%[^,]+]], ptr [[P0]]
 // CK2-DAG: [[VAR0]] = load ptr, ptr [[VAR00:%[^,]+]],
@@ -308,8 +308,8 @@ void lvalue(int *B, int l, int e) {
 
   // CK5-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[SIZE00]], ptr [[MTYPE00]]{{.+}}, ptr null)
 
-  // CK5-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK5-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+  // CK5-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK5-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
   // CK5-DAG: store ptr [[B_VAL:%.+]], ptr [[BP0]]
   // CK5-DAG: store ptr [[B_VAL_2:%.+]], ptr [[P0]]
   // CK5-DAG: [[B_VAL]] = load ptr, ptr [[B_ADDR:%.+]]
@@ -346,8 +346,8 @@ void lvalue(int *B, int l, int e) {
 
   // CK6-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[SIZE00]], ptr [[MTYPE00]]{{.+}}, ptr null)
 
-  // CK6-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK6-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+  // CK6-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK6-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
   // CK6-DAG: store ptr [[TWO:%.+]], ptr [[BP0]]
   // CK6-DAG: store ptr [[ADD_PTR:%.+]], ptr [[P0]]
   // CK6-64-DAG: [[ADD_PTR]] = getelementptr inbounds [4 x i8], ptr [[ONE:%.+]], i{{32|64}} [[IDX_EXT:%.+]]
@@ -389,8 +389,8 @@ void lvalue(int *B, int l, int e) {
 
   // CK7-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[SIZE00]], ptr [[MTYPE00]]{{.+}}, ptr null)
 
-  // CK7-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK7-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+  // CK7-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK7-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
   // CK7-DAG: store ptr [[B_VAL:%.+]], ptr [[BP0]]
   // CK7-DAG: store ptr [[ARRAY_IDX:%.+]], ptr [[P0]]
   // CK7-DAG: [[ARRAY_IDX]] = getelementptr inbounds [4 x i8], ptr [[ADD_PTR:%.+]], i{{32|64}} [[IDX_PROM:%.+]]
@@ -438,8 +438,8 @@ void lvalue(int **B, int l, int e) {
 
   // CK8-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[SIZE00]], ptr [[MTYPE00]]{{.+}}, ptr null)
 
-  // CK8-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK8-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+  // CK8-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK8-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
   // CK8-DAG: store ptr [[ARRAY_IDX_1_VAL:%.+]], ptr [[BP0]]
   // CK8-DAG: store ptr [[ARRAY_IDX_4:%.+]], ptr [[P0]]
   // CK8-DAG: [[ARRAY_IDX_1_VAL]] = load ptr, ptr [[ARRAY_IDX_1:%[^,]+]]
@@ -493,8 +493,8 @@ void lvalue(struct S *s, int l, int e) {
 
   // CK9-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[SIZE00]], ptr [[MTYPE00]]{{.+}}, ptr null)
   //
-  // CK9-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK9-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+  // CK9-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK9-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
   // CK9-DAG: store ptr [[P_VAL:%.+]], ptr [[BP0]]
   // CK9-DAG: store ptr [[P_VAL_1:%.+]], ptr [[P0]]
   // CK9-DAG: [[P_VAL]] = load ptr, ptr [[P:%.+]],
@@ -540,8 +540,8 @@ void lvalue(struct S *s, int l, int e) {
 
   // CK10-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[SIZE00]], ptr [[MTYPE00]]{{.+}}, ptr null)
   //
-  // CK10-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK10-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+  // CK10-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK10-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
   // CK10-DAG: store ptr [[S_P:%.+]], ptr [[BP0]]
   // CK10-DAG: store ptr [[ADD_PTR:%.+]], ptr [[P0]]
   // CK10-DAG: [[S_P]] = load ptr, ptr [[P_VAL:%.+]]
@@ -590,8 +590,8 @@ void lvalue(struct S *s, int l, int e) {
 
   // CK11-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[SIZE00]], ptr [[MTYPE00]]{{.+}}, ptr null)
   //
-  // CK11-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK11-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+  // CK11-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK11-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
   // CK11-DAG: store ptr [[S_P:%.+]], ptr [[BP0]]
   // CK11-DAG: store ptr [[ARRAY_IDX:%.+]], ptr [[P0]]
   // CK11-DAG: [[S_P]] = load ptr, ptr [[P:%.+]],
@@ -640,8 +640,8 @@ void lvalue(struct S *s, int l, int e) {
 
   // CK12-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[SIZE00]], ptr [[MTYPE00]]{{.+}}, ptr null)
   //
-  // CK12-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK12-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+  // CK12-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK12-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
   // CK12-DAG: store ptr [[PVAL:%.+]], ptr [[BP0]]
   // CK12-DAG: store ptr [[PVAL1:%.+]], ptr [[P0]]
   // CK12-DAG: [[PVAL]] = load ptr, ptr [[P:%[^,]+]]
@@ -689,8 +689,8 @@ void lvalue(int **BB, int a, int b) {
 
   // CK13-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[SIZE00]], ptr [[MTYPE00]]{{.+}}, ptr null)
 
-  // CK13-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK13-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+  // CK13-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK13-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
   // CK13-DAG: store ptr [[ADD_PTR_VAL:%.+]], ptr [[BP0]]
   // CK13-DAG: store ptr [[ADD_PTR1:%.+]], ptr [[P0]]
   // CK13-DAG: [[ADD_PTR_VAL]] = load ptr, ptr [[ADD_PTR:%[^,]+]]
@@ -754,8 +754,8 @@ struct SSB {
 
     // CK14-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[SIZE00]], ptr [[MTYPE00]]{{.+}}, ptr null)
 
-    // CK14-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-    // CK14-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+    // CK14-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+    // CK14-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
     // CK14-DAG: store ptr [[D_VAL:%.+]], ptr [[BP0]]
     // CK14-DAG: store ptr [[ADD_PTR:%.+]], ptr [[P0]]
     // CK14-DAG: [[D_VAL]] = load ptr, ptr [[D:%[^,]+]]
@@ -811,8 +811,8 @@ void lvalue_member(SSA *sap) {
 
   // CK15-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[SIZE00]], ptr [[MTYPE00]]{{.+}}, ptr null)
 
-  // CK15-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK15-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+  // CK15-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK15-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
   // CK15-DAG: store ptr [[P_VAL:%.+]], ptr [[BP0]]
   // CK15-DAG: store ptr [[ADD_PTR:%.+]], ptr [[P0]]
   // CK15-DAG: [[P_VAL]] = load ptr, ptr [[P:%[^,]+]]
@@ -853,8 +853,8 @@ void lvalue_find_base(float *f, int *i) {
 
   // CK16-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[SIZE00]], ptr [[MTYPE00]]{{.+}}, ptr null)
 
-  // CK16-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK16-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+  // CK16-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK16-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
   // CK16-DAG: store ptr [[F:%.+]], ptr [[BP0]]
   // CK16-DAG: store ptr [[ADD_PTR:%.+]], ptr [[P0]]
   // CK16-32-DAG: [[ADD_PTR]] = getelementptr inbounds [4 x i8], ptr [[THREE:%.+]], i32 [[I:%.+]]
@@ -901,8 +901,8 @@ void lvalue_find_base(float **f, SSA *sa) {
 
   // CK17-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[SIZE00]], ptr [[MTYPE00]]{{.+}}, ptr null)
 
-  // CK17-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK17-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+  // CK17-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK17-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
   // CK17-DAG: store ptr [[ADD_PTR_VAL:%.+]], ptr [[BP0]],
   // CK17-DAG: store ptr [[ADD_PTR_I:%.+]], ptr [[P0]],
   // CK17-DAG: [[ADD_PTR_VAL]] = load ptr, ptr [[ADD_PTR:%[^,]+]]
@@ -962,9 +962,9 @@ void array_shaping(float *f, int sa) {
 
   // CK18-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[S:%[^,]+]], ptr [[MTYPE_TO]]{{.+}}, ptr null)
 
-  // CK18-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK18-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
-  // CK18-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0, i{{.+}} 0
+  // CK18-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK18-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
+  // CK18-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0
 
   // CK18-DAG: store ptr [[F1:%.+]], ptr [[BP0]],
   // CK18-DAG: store ptr [[F2:%.+]], ptr [[P0]],
@@ -981,9 +981,9 @@ void array_shaping(float *f, int sa) {
   sa = 1;
   // CK18-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[S:%[^,]+]], ptr [[MTYPE_FROM]]{{.+}}, ptr null)
 
-  // CK18-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK18-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
-  // CK18-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0, i{{.+}} 0
+  // CK18-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK18-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
+  // CK18-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0
 
   // CK18-DAG: store ptr [[F1:%.+]], ptr [[BP0]],
   // CK18-DAG: store ptr [[F2:%.+]], ptr [[P0]],
@@ -1031,9 +1031,9 @@ void check_present(int arg) {
   // Region 00
   // CK19-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[S:%[^,]+]], ptr [[MTYPE00]]{{.+}}, ptr null)
 
-  // CK19-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK19-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
-  // CK19-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0, i{{.+}} 0
+  // CK19-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK19-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
+  // CK19-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0
   // CK19-DAG: store ptr [[VAL0:%[^,]+]], ptr [[BP0]]
   // CK19-DAG: store ptr [[VAL0]], ptr [[P0]]
   // CK19-DAG: store i64 [[CSVAL0:%[^,]+]], ptr [[S0]]
@@ -1043,9 +1043,9 @@ void check_present(int arg) {
   // Region 01
   // CK19-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP:%[^,]+]], ptr [[P:%[^,]+]], ptr [[S:%[^,]+]], ptr [[MTYPE01]]{{.+}}, ptr null)
 
-  // CK19-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-  // CK19-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
-  // CK19-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0, i{{.+}} 0
+  // CK19-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+  // CK19-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
+  // CK19-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0
   // CK19-DAG: store ptr [[VAL0:%[^,]+]], ptr [[BP0]]
   // CK19-DAG: store ptr [[VAL0]], ptr [[P0]]
   // CK19-DAG: store i64 [[CSVAL0:%[^,]+]], ptr [[S0]]
@@ -1090,33 +1090,33 @@ void foo(int arg) {
   // CK20: [[ARRAY_DECAY:%.+]] = getelementptr inbounds i8, ptr [[ARRAY_IDX]], {{.+}} 0
   // CK20-64: [[ARRAY_IDX_1:%.+]] = getelementptr inbounds nuw i8, ptr [[ARRAY_DECAY]], i64 16
   // CK20-32: [[ARRAY_IDX_1:%.+]] = getelementptr inbounds nuw i8, ptr [[ARRAY_DECAY]], i32 8
-  // CK20: [[BP0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[BP:%.+]], {{.+}} 0, {{.+}} 0
+  // CK20: [[BP0:%.+]] = getelementptr inbounds i8, ptr [[BP:%.+]], {{.+}} 0
   // CK20: store ptr [[ARR]], ptr [[BP0]],
-  // CK20: [[P0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[P:%.+]], {{.+}} 0, {{.+}} 0
+  // CK20: [[P0:%.+]] = getelementptr inbounds i8, ptr [[P:%.+]], {{.+}} 0
   // CK20: store ptr [[ARRAY_IDX_1]], ptr [[P0]],
-  // CK20: [[DIM_1:%.+]] = getelementptr inbounds [3 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 0
-  // CK20: [[OFFSET:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_1]], {{.+}} 0, {{.+}} 0
+  // CK20: [[DIM_1:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 0
+  // CK20: [[OFFSET:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_1]], {{.+}} 0
   // CK20: store i64 0, ptr [[OFFSET]],
-  // CK20: [[COUNT:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_1]], {{.+}} 0, {{.+}} 1
+  // CK20: [[COUNT:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_1]], {{.+}} 8
   // CK20: store i64 2, ptr [[COUNT]],
-  // CK20: [[STRIDE:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_1]], {{.+}} 0, {{.+}} 2
+  // CK20: [[STRIDE:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_1]], {{.+}} 16
   // CK20: store i64 {{32|64}}, ptr [[STRIDE]],
-  // CK20: [[DIM_2:%.+]] = getelementptr inbounds [3 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 1
-  // CK20: [[OFFSET_2:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_2]], {{.+}} 0, {{.+}} 0
+  // CK20: [[DIM_2:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 24
+  // CK20: [[OFFSET_2:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_2]], {{.+}} 0
   // CK20: store i64 {{8|16}}, ptr [[OFFSET_2]],
-  // CK20: [[COUNT_2:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_2]], {{.+}} 0, {{.+}} 1
+  // CK20: [[COUNT_2:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_2]], {{.+}} 8
   // CK20: store i64 4, ptr [[COUNT_2]],
-  // CK20: [[STRIDE_2:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_2]], {{.+}} 0, {{.+}} 2
+  // CK20: [[STRIDE_2:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_2]], {{.+}} 16
   // CK20: store i64 {{8|16}}, ptr [[STRIDE_2]],
-  // CK20: [[DIM_3:%.+]] = getelementptr inbounds [3 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 2
-  // CK20: [[OFFSET_3:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_3]], {{.+}} 0, {{.+}} 0
+  // CK20: [[DIM_3:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 48
+  // CK20: [[OFFSET_3:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_3]], {{.+}} 0
   // CK20: store i64 0, ptr [[OFFSET_3]],
-  // CK20: [[COUNT_3:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_3]], {{.+}} 0, {{.+}} 1
+  // CK20: [[COUNT_3:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_3]], {{.+}} 8
   // CK20: store i64 {{8|16}}, ptr [[COUNT_3]],
-  // CK20: [[STRIDE_3:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_3]], {{.+}} 0, {{.+}} 2
+  // CK20: [[STRIDE_3:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_3]], {{.+}} 16
   // CK20: store i64 1, ptr [[STRIDE_3]],
   // CK20-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP]], ptr [[P:%[^,]+]], ptr [[MSIZE]], ptr [[MTYPE]]{{.+}})
-  // CK20-DAG: [[PTRS:%.+]] = getelementptr inbounds [1 x ptr], ptr %.offload_ptrs, i32 0, i32 0
+  // CK20-DAG: [[PTRS:%.+]] = getelementptr inbounds i8, ptr %.offload_ptrs, {{i32|i64}} 0
   // CK20-DAG: store ptr [[DIMS]], ptr [[PTRS]],
 
 #pragma omp target update to(arr[0:2][1:4])
@@ -1160,39 +1160,40 @@ struct ST {
     // CK21-32: [[ARRAY_IDX_1:%.+]] = getelementptr inbounds nuw i8, ptr [[ARRAY_DECAY]], i32 40
     // CK21: [[ARRAY_DECAY_2:%.+]] = getelementptr inbounds i8, ptr [[ARRAY_IDX_1]], {{.+}} 0
     // CK21: [[ARRAY_IDX_3:%.+]] = getelementptr inbounds {{.+}}, ptr [[ARRAY_DECAY_2]], {{.+}} 0
-    // CK21: [[BP0:%.+]] = getelementptr inbounds [2 x ptr], ptr [[BP:%.+]], {{.+}} 0, {{.+}} 0
-    // CK21: [[P0:%.+]] = getelementptr inbounds [2 x ptr], ptr [[P:%.+]], i{{.+}} 0, i{{.+}} 0
-    // CK21: [[DIM_1:%.+]] = getelementptr inbounds [4 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 0
-    // CK21: [[OFFSET_1:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_1]], {{.+}} 0, {{.+}} 0
+    // CK21: [[BP0:%.+]] = getelementptr inbounds i8, ptr [[BP:%.+]], {{.+}} 0
+    // CK21: [[P0:%.+]] = getelementptr inbounds i8, ptr [[P:%.+]], i{{.+}} 0
+    // CK21: [[DIM_1:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 0
+    // CK21: [[OFFSET_1:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_1]], {{.+}} 0
     // CK21: store i64 0, ptr [[OFFSET_1]],
-    // CK21: [[COUNT_1:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_1]], {{.+}} 0, {{.+}} 1
+    // CK21: [[COUNT_1:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_1]], {{.+}} 8
     // CK21: store i64 2, ptr [[COUNT_1]],
-    // CK21: [[STRIDE_1:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_1]], {{.+}} 0, {{.+}} 2
+    // CK21: [[STRIDE_1:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_1]], {{.+}} 16
     // CK21: store i64 {{400|800}}, ptr [[STRIDE_1]],
-    // CK21: [[DIM_2:%.+]] = getelementptr inbounds [4 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 1
-    // CK21: [[OFFSET_2:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_2]], {{.+}} 0, {{.+}} 0
+    // CK21: [[DIM_2:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 24
+    // CK21: [[OFFSET_2:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_2]], {{.+}} 0
     // CK21: store i64 {{40|80}}, ptr [[OFFSET_2]],
-    // CK21: [[COUNT_2:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_2]], {{.+}} 0, {{.+}} 1
+    // CK21: [[COUNT_2:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_2]], {{.+}} 8
     // CK21: store i64 3, ptr [[COUNT_2]],
-    // CK21: [[STRIDE_2:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_2]], {{.+}} 0, {{.+}} 2
+    // CK21: [[STRIDE_2:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_2]], {{.+}} 16
     // CK21: store i64 {{40|80}}, ptr [[STRIDE_2]],
-    // CK21: [[DIM_3:%.+]] = getelementptr inbounds [4 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 2
-    // CK21: [[OFFSET_3:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_3]], {{.+}} 0, {{.+}} 0
+    // CK21: [[DIM_3:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 48
+    // CK21: [[OFFSET_3:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_3]], {{.+}} 0
     // CK21: store i64 0, ptr [[OFFSET_3]],
-    // CK21: [[COUNT_3:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_3]], {{.+}} 0, {{.+}} 1
+    // CK21: [[COUNT_3:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_3]], {{.+}} 8
     // CK21: store i64 4, ptr [[COUNT_3]],
-    // CK21: [[STRIDE_3:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_3]], {{.+}} 0, {{.+}} 2
+    // CK21: [[STRIDE_3:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_3]], {{.+}} 16
     // CK21: store i64 {{4|8}}, ptr [[STRIDE_3]],
-    // CK21: [[DIM_4:%.+]] = getelementptr inbounds [4 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 3
-    // CK21: [[OFFSET_4:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_4]], {{.+}} 0, {{.+}} 0
+    // CK21: [[DIM_4:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 72
+    // CK21: [[OFFSET_4:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_4]], {{.+}} 0
     // CK21: store i64 0, ptr [[OFFSET_4]],
-    // CK21: [[COUNT_4:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_4]], {{.+}} 0, {{.+}} 1
+    // CK21: [[COUNT_4:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_4]], {{.+}} 8
     // CK21: store i64 {{4|8}}, ptr [[COUNT_4]],
-    // CK21: [[STRIDE_4:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_4]], {{.+}} 0, {{.+}} 2
+    // CK21: [[STRIDE_4:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_4]], {{.+}} 16
     // CK21: store i64 1, ptr [[STRIDE_4]],
     // CK21-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 2, ptr [[BP]], ptr [[P:%[^,]+]], ptr [[GEPSZ:%.+]], ptr [[MTYPE]]{{.+}})
     // CK21-DAG: store ptr [[DIMS]], ptr [[PTRS1:%.+]],
-    // CK21-DAG: [[PTRS1]] = getelementptr inbounds [2 x ptr], ptr [[P]], i32 0, i32 1
+    // CK21-64-DAG: [[PTRS1]] = getelementptr inbounds i8, ptr [[P]], i64 8
+    // CK21-32-DAG: [[PTRS1]] = getelementptr inbounds i8, ptr [[P]], i32 4
     // CK21: ret void
 #pragma omp target update to(dptr[0:2][1:3][0:4])
   }
@@ -1234,38 +1235,38 @@ struct ST {
     // CK22: [[ARRAY_DECAY:%.+]] = getelementptr inbounds i8, ptr [[ARRAY_IDX]], {{.+}} 0
     // CK22-64: [[ARRAY_IDX_2:%.+]] = getelementptr inbounds nuw i8, ptr [[ARRAY_DECAY:%.+]], i64 8
     // CK22-32: [[ARRAY_IDX_2:%.+]] = getelementptr inbounds nuw i8, ptr [[ARRAY_DECAY:%.+]], i32 4
-    // CK22: [[BP0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[BP:%.+]], {{.+}} 0, {{.+}} 0
-    // CK22: [[P0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[P:%.+]], i{{.+}} 0, i{{.+}} 0
-    // CK22: [[DIM_1:%.+]] = getelementptr inbounds [4 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 0
-    // CK22: [[OFFSET:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_1]], {{.+}} 0, {{.+}} 0
+    // CK22: [[BP0:%.+]] = getelementptr inbounds i8, ptr [[BP:%.+]], {{.+}} 0
+    // CK22: [[P0:%.+]] = getelementptr inbounds i8, ptr [[P:%.+]], i{{.+}} 0
+    // CK22: [[DIM_1:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 0
+    // CK22: [[OFFSET:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_1]], {{.+}} 0
     // CK22: store i64 0, ptr [[OFFSET]],
-    // CK22: [[COUNT:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_1]], {{.+}} 0, {{.+}} 1
+    // CK22: [[COUNT:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_1]], {{.+}} 8
     // CK22: store i64 2, ptr [[COUNT]],
-    // CK22: [[STRIDE:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_1]], {{.+}} 0, {{.+}} 2
+    // CK22: [[STRIDE:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_1]], {{.+}} 16
     // CK22: store i64 200, ptr [[STRIDE]],
-    // CK22: [[DIM_2:%.+]] = getelementptr inbounds [4 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 1
-    // CK22: [[OFFSET:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_2]], {{.+}} 0, {{.+}} 0
+    // CK22: [[DIM_2:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 24
+    // CK22: [[OFFSET:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_2]], {{.+}} 0
     // CK22: store i64 40, ptr [[OFFSET]],
-    // CK22: [[COUNT:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_2]], {{.+}} 0, {{.+}} 1
+    // CK22: [[COUNT:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_2]], {{.+}} 8
     // CK22: store i64 3, ptr [[COUNT]],
-    // CK22: [[STRIDE:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_2]], {{.+}} 0, {{.+}} 2
+    // CK22: [[STRIDE:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_2]], {{.+}} 16
     // CK22: store i64 40, ptr [[STRIDE]],
-    // CK22: [[DIM_3:%.+]] = getelementptr inbounds [4 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 2
-    // CK22: [[OFFSET:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_3]], {{.+}} 0, {{.+}} 0
+    // CK22: [[DIM_3:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 48
+    // CK22: [[OFFSET:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_3]], {{.+}} 0
     // CK22: store i64 0, ptr [[OFFSET]],
-    // CK22: [[COUNT:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_3]], {{.+}} 0, {{.+}} 1
+    // CK22: [[COUNT:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_3]], {{.+}} 8
     // CK22: store i64 4, ptr [[COUNT]],
-    // CK22: [[STRIDE:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_3]], {{.+}} 0, {{.+}} 2
+    // CK22: [[STRIDE:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_3]], {{.+}} 16
     // CK22: store i64 4, ptr [[STRIDE]],
-    // CK22: [[DIM_4:%.+]] = getelementptr inbounds [4 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 3
-    // CK22: [[OFFSET:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_4]], {{.+}} 0, {{.+}} 0
+    // CK22: [[DIM_4:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 72
+    // CK22: [[OFFSET:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_4]], {{.+}} 0
     // CK22: store i64 0, ptr [[OFFSET]],
-    // CK22: [[COUNT:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_4]], {{.+}} 0, {{.+}} 1
+    // CK22: [[COUNT:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_4]], {{.+}} 8
     // CK22: store i64 4, ptr [[COUNT]],
-    // CK22: [[STRIDE:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_4]], {{.+}} 0, {{.+}} 2
+    // CK22: [[STRIDE:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_4]], {{.+}} 16
     // CK22: store i64 1, ptr [[STRIDE]],
     // CK22-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP]], ptr [[P:%[^,]+]], ptr [[MSIZE]], ptr [[MTYPE]]{{.+}})
-    // CK22-DAG: [[PTRS:%.+]] = getelementptr inbounds [1 x ptr], ptr %.offload_ptrs, i32 0, i32 0
+    // CK22-DAG: [[PTRS:%.+]] = getelementptr inbounds i8, ptr %.offload_ptrs, {{i32|i64}} 0
     // CK22-DAG: store ptr [[DIMS]], ptr [[PTRS]],
 #pragma omp target update to(arr[0:2][1:3][0:4])
   }
@@ -1311,40 +1312,40 @@ void foo(int arg) {
   // CK23: [[ARRAY_DECAY_2:%.+]] = getelementptr inbounds i8, ptr [[ARRAY_IDX_1]], {{.+}} 0
   // CK23: [[ARRAY_IDX_2:%.+]] = getelementptr inbounds nuw i8, ptr [[ARRAY_DECAY_2]], {{.+}}
   // CK23: [[MUL:%.+]] = mul nuw i64 4,
-  // CK23: [[BP0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[BP:%.+]], {{.+}} 0, {{.+}} 0
+  // CK23: [[BP0:%.+]] = getelementptr inbounds i8, ptr [[BP:%.+]], {{.+}} 0
   // CK23: store ptr [[ARR]], ptr [[BP0]],
-  // CK23: [[P0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[P:%.+]], {{.+}} 0, {{.+}} 0
+  // CK23: [[P0:%.+]] = getelementptr inbounds i8, ptr [[P:%.+]], {{.+}} 0
   // CK23: store ptr [[ARRAY_IDX_2]], ptr [[P0]],
-  // CK23: [[DIM_1:%.+]] = getelementptr inbounds [4 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 0
-  // CK23: [[OFFSET:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_1]], {{.+}} 0, {{.+}} 0
+  // CK23: [[DIM_1:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 0
+  // CK23: [[OFFSET:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_1]], {{.+}} 0
   // CK23: store i64 0, ptr [[OFFSET]],
-  // CK23: [[COUNT:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_1]], {{.+}} 0, {{.+}} 1
+  // CK23: [[COUNT:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_1]], {{.+}} 8
   // CK23: store i64 2, ptr [[COUNT]],
-  // CK23: [[STRIDE:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_1]], {{.+}} 0, {{.+}} 2
+  // CK23: [[STRIDE:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_1]], {{.+}} 16
   // CK23: store i64 200, ptr [[STRIDE]],
-  // CK23: [[DIM_2:%.+]] = getelementptr inbounds [4 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 1
-  // CK23: [[OFFSET_2:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_2]], {{.+}} 0, {{.+}} 0
+  // CK23: [[DIM_2:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 24
+  // CK23: [[OFFSET_2:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_2]], {{.+}} 0
   // CK23: store i64 20, ptr [[OFFSET_2]],
-  // CK23: [[COUNT_2:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_2]], {{.+}} 0, {{.+}} 1
+  // CK23: [[COUNT_2:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_2]], {{.+}} 8
   // CK23: store i64 2, ptr [[COUNT_2]],
-  // CK23: [[STRIDE_2:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_2]], {{.+}} 0, {{.+}} 2
+  // CK23: [[STRIDE_2:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_2]], {{.+}} 16
   // CK23: store i64 20, ptr [[STRIDE_2]],
-  // CK23: [[DIM_3:%.+]] = getelementptr inbounds [4 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 2
-  // CK23: [[OFFSET_3:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_3]], {{.+}} 0, {{.+}} 0
+  // CK23: [[DIM_3:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 48
+  // CK23: [[OFFSET_3:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_3]], {{.+}} 0
   // CK23: store i64 0, ptr [[OFFSET_3]],
-  // CK23: [[COUNT_3:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_3]], {{.+}} 0, {{.+}} 1
+  // CK23: [[COUNT_3:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_3]], {{.+}} 8
   // CK23: store i64 2, ptr [[COUNT_3]],
-  // CK23: [[STRIDE_3:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_3]], {{.+}} 0, {{.+}} 2
+  // CK23: [[STRIDE_3:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_3]], {{.+}} 16
   // CK23: store i64 [[MUL]], ptr [[STRIDE_3]],
-  // CK23: [[DIM_4:%.+]] = getelementptr inbounds [4 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 3
-  // CK23: [[OFFSET_4:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_4]], {{.+}} 0, {{.+}} 0
+  // CK23: [[DIM_4:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 72
+  // CK23: [[OFFSET_4:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_4]], {{.+}} 0
   // CK23: store i64 0, ptr [[OFFSET_4]],
-  // CK23: [[COUNT_4:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_4]], {{.+}} 0, {{.+}} 1
+  // CK23: [[COUNT_4:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_4]], {{.+}} 8
   // CK23: store i64 4, ptr [[COUNT_4]],
-  // CK23: [[STRIDE_4:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_4]], {{.+}} 0, {{.+}} 2
+  // CK23: [[STRIDE_4:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_4]], {{.+}} 16
   // CK23: store i64 1, ptr [[STRIDE_4]],
   // CK23-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP]], ptr [[P:%[^,]+]], ptr [[MSIZE]], ptr [[MTYPE]]{{.+}})
-  // CK23-DAG: [[PTRS:%.+]] = getelementptr inbounds [1 x ptr], ptr %.offload_ptrs, i32 0, i32 0
+  // CK23-DAG: [[PTRS:%.+]] = getelementptr inbounds i8, ptr %.offload_ptrs, {{i32|i64}} 0
   // CK23-DAG: store ptr [[DIMS]], ptr [[PTRS]],
 #pragma omp target update to(farr[0:2:2][1:2:1][0:2:arg])
 }
@@ -1385,40 +1386,40 @@ void foo(int arg) {
   // CK24: [[SUB:%.+]] = sub nuw i64 4, [[ARG:%.+]]
   // CK24: [[LEN:%.+]] = udiv {{.+}} [[SUB]], 1
   // CK24: [[MUL_ARG:%.+]] = mul nuw i64 40, [[ARG]]
-  // CK24: [[BP0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[BP:%.+]], {{.+}} 0, {{.+}} 0
+  // CK24: [[BP0:%.+]] = getelementptr inbounds i8, ptr [[BP:%.+]], {{.+}} 0
   // CK24: store ptr [[ARR]], ptr [[BP0]],
-  // CK24: [[P0:%.+]] = getelementptr inbounds [1 x ptr], ptr [[P:%.+]], {{.+}} 0, {{.+}} 0
+  // CK24: [[P0:%.+]] = getelementptr inbounds i8, ptr [[P:%.+]], {{.+}} 0
   // CK24: store ptr [[ARRAY_IDX_2]], ptr [[P0]],
-  // CK24: [[DIM_1:%.+]] = getelementptr inbounds [4 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 0
-  // CK24: [[OFFSET:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_1]], {{.+}} 0, {{.+}} 0
+  // CK24: [[DIM_1:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 0
+  // CK24: [[OFFSET:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_1]], {{.+}} 0
   // CK24: store i64 0, ptr [[OFFSET]],
-  // CK24: [[COUNT:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_1]], {{.+}} 0, {{.+}} 1
+  // CK24: [[COUNT:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_1]], {{.+}} 8
   // CK24: store i64 2, ptr [[COUNT]],
-  // CK24: [[STRIDE:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_1]], {{.+}} 0, {{.+}} 2
+  // CK24: [[STRIDE:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_1]], {{.+}} 16
   // CK24: store i64 320, ptr [[STRIDE]],
-  // CK24: [[DIM_2:%.+]] = getelementptr inbounds [4 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 1
-  // CK24: [[OFFSET_2:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_2]], {{.+}} 0, {{.+}} 0
+  // CK24: [[DIM_2:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 24
+  // CK24: [[OFFSET_2:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_2]], {{.+}} 0
   // CK24: store i64 [[MUL_ARG]], ptr [[OFFSET_2]],
-  // CK24: [[COUNT_2:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_2]], {{.+}} 0, {{.+}} 1
+  // CK24: [[COUNT_2:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_2]], {{.+}} 8
   // CK24: store i64 [[LEN]], ptr [[COUNT_2]],
-  // CK24: [[STRIDE_2:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_2]], {{.+}} 0, {{.+}} 2
+  // CK24: [[STRIDE_2:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_2]], {{.+}} 16
   // CK24: store i64 40, ptr [[STRIDE_2]],
-  // CK24: [[DIM_3:%.+]] = getelementptr inbounds [4 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 2
-  // CK24: [[OFFSET_3:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_3]], {{.+}} 0, {{.+}} 0
+  // CK24: [[DIM_3:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 48
+  // CK24: [[OFFSET_3:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_3]], {{.+}} 0
   // CK24: store i64 0, ptr [[OFFSET_3]],
-  // CK24: [[COUNT_3:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_3]], {{.+}} 0, {{.+}} 1
+  // CK24: [[COUNT_3:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_3]], {{.+}} 8
   // CK24: store i64 2, ptr [[COUNT_3]],
-  // CK24: [[STRIDE_3:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_3]], {{.+}} 0, {{.+}} 2
+  // CK24: [[STRIDE_3:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_3]], {{.+}} 16
   // CK24: store i64 [[MUL]], ptr [[STRIDE_3]],
-  // CK24: [[DIM_4:%.+]] = getelementptr inbounds [4 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 3
-  // CK24: [[OFFSET_4:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_4]], {{.+}} 0, {{.+}} 0
+  // CK24: [[DIM_4:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 72
+  // CK24: [[OFFSET_4:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_4]], {{.+}} 0
   // CK24: store i64 0, ptr [[OFFSET_4]],
-  // CK24: [[COUNT_4:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_4]], {{.+}} 0, {{.+}} 1
+  // CK24: [[COUNT_4:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_4]], {{.+}} 8
   // CK24: store i64 8, ptr [[COUNT_4]],
-  // CK24: [[STRIDE_4:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_4]], {{.+}} 0, {{.+}} 2
+  // CK24: [[STRIDE_4:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_4]], {{.+}} 16
   // CK24: store i64 1, ptr [[STRIDE_4]],
   // CK24-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr [[BP]], ptr [[P:%[^,]+]], ptr [[MSIZE]], ptr [[MTYPE]]{{.+}})
-  // CK24-DAG: [[PTRS:%.+]] = getelementptr inbounds [1 x ptr], ptr %.offload_ptrs, i32 0, i32 0
+  // CK24-DAG: [[PTRS:%.+]] = getelementptr inbounds i8, ptr %.offload_ptrs, {{i32|i64}} 0
   // CK24-DAG: store ptr [[DIMS]], ptr [[PTRS]],
 #pragma omp target update to(darr[0:2:2][arg: :1][:2:arg])
 }
@@ -1461,60 +1462,61 @@ void foo(int arg) {
   // CK25: [[ARRAY_IDX_4:%.+]] = getelementptr inbounds nuw i8, ptr [[FARR:%.+]], {{.+}} 0
   // CK25: [[ARRAY_DECAY_5:%.+]] = getelementptr inbounds i8, ptr [[ARRAY_IDX_4]], {{.+}} 0
   // CK25: [[ARRAY_IDX_6:%.+]] = getelementptr inbounds nuw i8, ptr [[ARRAY_DECAY_5:%.+]], {{.+}} 4
-  // CK25: [[BP0:%.+]] = getelementptr inbounds [3 x ptr], ptr [[BP:%.+]], i{{.+}} 0, i{{.+}} 0
-  // CK25: [[P0:%.+]] = getelementptr inbounds [3 x ptr], ptr [[P:%.+]], i{{.+}} 0, i{{.+}} 0
-  // CK25: [[DIM_1:%.+]] = getelementptr inbounds [4 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 0
-  // CK25: [[OFFSET:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_1]], {{.+}} 0, {{.+}} 0
+  // CK25: [[BP0:%.+]] = getelementptr inbounds i8, ptr [[BP:%.+]], i{{.+}} 0
+  // CK25: [[P0:%.+]] = getelementptr inbounds i8, ptr [[P:%.+]], i{{.+}} 0
+  // CK25: [[DIM_1:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 0
+  // CK25: [[OFFSET:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_1]], {{.+}} 0
   // CK25: store i64 0, ptr [[OFFSET]],
-  // CK25: [[COUNT:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_1]], {{.+}} 0, {{.+}} 1
+  // CK25: [[COUNT:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_1]], {{.+}} 8
   // CK25: store i64 2, ptr [[COUNT]],
-  // CK25: [[STRIDE:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_1]], {{.+}} 0, {{.+}} 2
+  // CK25: [[STRIDE:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_1]], {{.+}} 16
   // CK25: store i64 80, ptr [[STRIDE]],
-  // CK25: [[DIM_2:%.+]] = getelementptr inbounds [4 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 1
-  // CK25: [[OFFSET_2:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_2]], {{.+}} 0, {{.+}} 0
+  // CK25: [[DIM_2:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 24
+  // CK25: [[OFFSET_2:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_2]], {{.+}} 0
   // CK25: store i64 [[ARG:%.+]], ptr [[OFFSET_2]],
-  // CK25: [[COUNT_2:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_2]], {{.+}} 0, {{.+}} 1
+  // CK25: [[COUNT_2:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_2]], {{.+}} 8
   // CK25: store i64 [[LEN]], ptr [[COUNT_2]],
-  // CK25: [[STRIDE_2:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_2]], {{.+}} 0, {{.+}} 2
+  // CK25: [[STRIDE_2:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_2]], {{.+}} 16
   // CK25: store i64 20, ptr [[STRIDE_2]],
-  // CK25: [[DIM_3:%.+]] = getelementptr inbounds [4 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 2
-  // CK25: [[OFFSET_3:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_3]], {{.+}} 0, {{.+}} 0
+  // CK25: [[DIM_3:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 48
+  // CK25: [[OFFSET_3:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_3]], {{.+}} 0
   // CK25: store i64 4, ptr [[OFFSET_3]],
-  // CK25: [[COUNT_3:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_3]], {{.+}} 0, {{.+}} 1
+  // CK25: [[COUNT_3:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_3]], {{.+}} 8
   // CK25: store i64 4, ptr [[COUNT_3]],
-  // CK25: [[STRIDE_3:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_3]], {{.+}} 0, {{.+}} 2
+  // CK25: [[STRIDE_3:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_3]], {{.+}} 16
   // CK25: store i64 4, ptr [[STRIDE_3]],
-  // CK25: [[DIM_4:%.+]] = getelementptr inbounds [4 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS]], {{.+}} 0, {{.+}} 3
-  // CK25: [[OFFSET_4:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_4]], {{.+}} 0, {{.+}} 0
+  // CK25: [[DIM_4:%.+]] = getelementptr inbounds i8, ptr [[DIMS]], {{.+}} 72
+  // CK25: [[OFFSET_4:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_4]], {{.+}} 0
   // CK25: store i64 0, ptr [[OFFSET_4]],
-  // CK25: [[COUNT_4:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_4]], {{.+}} 0, {{.+}} 1
+  // CK25: [[COUNT_4:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_4]], {{.+}} 8
   // CK25: store i64 4, ptr [[COUNT_4]],
-  // CK25: [[STRIDE_4:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_4]], {{.+}} 0, {{.+}} 2
+  // CK25: [[STRIDE_4:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_4]], {{.+}} 16
   // CK25: store i64 1, ptr [[STRIDE_4]],
-  // CK25: [[PTRS:%.+]] = getelementptr inbounds [3 x ptr], ptr %.offload_ptrs, i32 0, i32 0
+  // CK25: [[PTRS:%.+]] = getelementptr inbounds i8, ptr %.offload_ptrs, {{i32|i64}} 0
   // CK25: store ptr [[DIMS]], ptr [[PTRS]],
-  // CK25: [[DIM_5:%.+]] = getelementptr inbounds [3 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS_2]], {{.+}} 0, {{.+}} 0
-  // CK25: [[OFFSET_2_1:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_5]], {{.+}} 0, {{.+}} 0
+  // CK25: [[DIM_5:%.+]] = getelementptr inbounds i8, ptr [[DIMS_2]], {{.+}} 0
+  // CK25: [[OFFSET_2_1:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_5]], {{.+}} 0
   // CK25: store i64 0, ptr [[OFFSET_2_1]],
-  // CK25: [[COUNT_2_1:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_5]], {{.+}} 0, {{.+}} 1
+  // CK25: [[COUNT_2_1:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_5]], {{.+}} 8
   // CK25: store i64 2, ptr [[COUNT_2_1]],
-  // CK25: [[STRIDE_2_1:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_5]], {{.+}} 0, {{.+}} 2
+  // CK25: [[STRIDE_2_1:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_5]], {{.+}} 16
   // CK25: store i64 12, ptr [[STRIDE_2_1]],
-  // CK25: [[DIM_6:%.+]] = getelementptr inbounds [3 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS_2]], {{.+}} 0, {{.+}} 1
-  // CK25: [[OFFSET_2_2:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_6]], {{.+}} 0, {{.+}} 0
+  // CK25: [[DIM_6:%.+]] = getelementptr inbounds i8, ptr [[DIMS_2]], {{.+}} 24
+  // CK25: [[OFFSET_2_2:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_6]], {{.+}} 0
   // CK25: store i64 4, ptr [[OFFSET_2_2]],
-  // CK25: [[COUNT_2_2:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_6]], {{.+}} 0, {{.+}} 1
+  // CK25: [[COUNT_2_2:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_6]], {{.+}} 8
   // CK25: store i64 2, ptr [[COUNT_2_2]],
-  // CK25: [[STRIDE_2_2:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_6]], {{.+}} 0, {{.+}} 2
+  // CK25: [[STRIDE_2_2:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_6]], {{.+}} 16
   // CK25: store i64 4, ptr [[STRIDE_2_2]],
-  // CK25: [[DIM_7:%.+]] = getelementptr inbounds [3 x [[STRUCT_DESCRIPTOR]]], ptr [[DIMS_2]], {{.+}} 0, {{.+}} 2
-  // CK25: [[OFFSET_2_3:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_7]], {{.+}} 0, {{.+}} 0
+  // CK25: [[DIM_7:%.+]] = getelementptr inbounds i8, ptr [[DIMS_2]], {{.+}} 48
+  // CK25: [[OFFSET_2_3:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_7]], {{.+}} 0
   // CK25: store i64 0, ptr [[OFFSET_2_3]],
-  // CK25: [[COUNT_2_3:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_7]], {{.+}} 0, {{.+}} 1
+  // CK25: [[COUNT_2_3:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_7]], {{.+}} 8
   // CK25: store i64 4, ptr [[COUNT_2_3]],
-  // CK25: [[STRIDE_2_3:%.+]] = getelementptr inbounds nuw [[STRUCT_DESCRIPTOR]], ptr [[DIM_7]], {{.+}} 0, {{.+}} 2
+  // CK25: [[STRIDE_2_3:%.+]] = getelementptr inbounds nuw i8, ptr [[DIM_7]], {{.+}} 16
   // CK25: store i64 1, ptr [[STRIDE_2_3]],
-  // CK25: [[PTRS_2:%.+]] = getelementptr inbounds [3 x ptr], ptr %.offload_ptrs, i32 0, i32 2
+  // CK25-64: [[PTRS_2:%.+]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 16
+  // CK25-32: [[PTRS_2:%.+]] = getelementptr inbounds i8, ptr %.offload_ptrs, i32 8
   // CK25: store ptr [[DIMS_2]], ptr [[PTRS_2]],
   // CK25-DAG: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 3, ptr [[BP]], ptr [[P:%[^,]+]], ptr [[MSIZE]], ptr [[MTYPE]]{{.+}})
 
@@ -1589,7 +1591,7 @@ struct ST {
     // CK27: [[P_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[THIS]], {{i32|i64}} 0
     // CK27-NEXT: [[P:%.+]] = load ptr, ptr [[P_ADDR]]
     // CK27: store ptr [[P]], ptr
-    // CK27: getelementptr inbounds [3 x %struct.descriptor_dim{{.*}}], ptr %{{.+}}, i{{.+}} 0, i{{.+}} 0
+    // CK27: getelementptr inbounds i8, ptr %{{.+}}, i{{.+}} 0
     // CK27: call void @__tgt_target_data_update_mapper(ptr @{{.+}}, i64 -1, i32 1, ptr %{{.+}}, ptr %{{.+}}, ptr @{{.+}}, ptr @{{.+}}, ptr null, ptr null)
 #pragma omp target update from((([n][n])this->p)[0:n][1])
   }

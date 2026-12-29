@@ -300,7 +300,6 @@ struct DataRecordHandle {
     LayoutFlags Flags;
     uint64_t DataSize = 0;
     uint32_t NumRefs = 0;
-    int64_t RefsRelOffset = 0;
     int64_t DataRelOffset = 0;
     uint64_t getTotalSize() const {
       return DataRecordHandle::getTotalSize(DataRelOffset, DataSize);
@@ -827,7 +826,6 @@ DataRecordHandle::Layout::Layout(const Input &I) {
       GrowSizeFieldsBy4B();
 
     assert(isAligned(Align(8), RelOffset));
-    RefsRelOffset = RelOffset;
     RelOffset += 8 * NumRefs;
   } else {
     // The array of 4B refs doesn't need 8B alignment, but the data will need
@@ -839,7 +837,6 @@ DataRecordHandle::Layout::Layout(const Input &I) {
     uint64_t RefListSize = 4 * NumRefs;
     if (!isAligned(Align(8), RelOffset + RefListSize))
       GrowSizeFieldsBy4B();
-    RefsRelOffset = RelOffset;
     RelOffset += RefListSize;
   }
 

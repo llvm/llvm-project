@@ -1,6 +1,7 @@
 #include "attach.h"
 #include <chrono>
 #include <cstdio>
+#include <fstream>
 #include <thread>
 
 long double outermost_return_long_double (long double my_long_double);
@@ -13,12 +14,14 @@ int main (int argc, char const *argv[])
     double my_double = 1234.5678;
     long double my_long_double = 1234.5678;
 
-    // For simplicity assume that any cmdline argument means wait for attach.
+    // For simplicity assume that any cmdline argument is a path to a sync file
+    // and means wait for attach.
     if (argc > 1)
     {
-        volatile int wait_for_attach=1;
-        while (wait_for_attach)
-            std::this_thread::sleep_for(std::chrono::microseconds(1));
+      std::ofstream(argv[1]).close();
+      volatile int wait_for_attach = 1;
+      while (wait_for_attach)
+        std::this_thread::sleep_for(std::chrono::microseconds(1));
     }
 
     printf("my_string=%s\n", my_string);

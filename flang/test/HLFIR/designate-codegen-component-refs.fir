@@ -250,3 +250,18 @@ func.func @test_array_comp_slice_contiguous(%arg0: !fir.box<!fir.array<2x!fir.ty
 // CHECK:           %[[VAL_16:.*]] = fir.slice %[[VAL_10]]#0, %[[VAL_15]], %[[VAL_8]] path %[[VAL_7]] : (index, index, index, !fir.field) -> !fir.slice<1>
 // CHECK:           %[[VAL_17:.*]] = fir.rebox %[[ARG0]](%[[VAL_6]]) {{\[}}%[[VAL_16]]] : (!fir.box<!fir.array<2x!fir.type<_QMtypesTt{i:i32}>>, volatile>, !fir.shift<1>, !fir.slice<1>) -> !fir.box<!fir.ref<!fir.array<2xi32>, volatile>, volatile>
 // CHECK:           %[[VAL_18:.*]] = fir.box_addr %[[VAL_17]] : (!fir.box<!fir.ref<!fir.array<2xi32>, volatile>, volatile>) -> !fir.ref<!fir.array<2xi32>, volatile>
+
+func.func @test_array_comp_whole_with_non_default_lb(%arg0: !fir.ref<!fir.type<tt{n:!fir.array<3x!fir.type<t{i:i32}>>}>>) {
+  %0:2 = hlfir.declare %arg0 uniq_name("x") : (!fir.ref<!fir.type<tt{n:!fir.array<3x!fir.type<t{i:i32}>>}>>) -> (!fir.ref<!fir.type<tt{n:!fir.array<3x!fir.type<t{i:i32}>>}>>, !fir.ref<!fir.type<tt{n:!fir.array<3x!fir.type<t{i:i32}>>}>>)
+  %c3 = arith.constant 3 : index
+  %c2 = arith.constant 2 : index
+  %1 = fir.shape_shift %c2, %c3 : (index, index) -> !fir.shapeshift<1>
+  %2 = hlfir.designate %0#0{"n"}   shape %1 : (!fir.ref<!fir.type<tt{n:!fir.array<3x!fir.type<t{i:i32}>>}>>, !fir.shapeshift<1>) -> !fir.box<!fir.array<3x!fir.type<t{i:i32}>>>
+  return
+}
+// CHECK-LABEL:   func.func @test_array_comp_whole_with_non_default_lb(
+// CHECK-SAME:    %[[ARG:.*]]: !fir.ref<!fir.type<tt{n:!fir.array<3x!fir.type<t{i:i32}>>}>>
+// CHECK:  %[[X_REF:.*]] = fir.declare %[[ARG]] uniq_name("x") :
+// CHECK:  %[[SHAPE:.*]] = fir.shape_shift %{{.*}}, %{{.*}} :
+// CHECK:  %[[N_REF:.*]] = fir.coordinate_of %[[X_REF]], n : (!fir.ref<!fir.type<tt{n:!fir.array<3x!fir.type<t{i:i32}>>}>>) -> !fir.ref<!fir.array<3x!fir.type<t{i:i32}>>>
+// CHECK:  %[[BOXED:.*]] = fir.embox %[[N_REF]](%[[SHAPE]]) : (!fir.ref<!fir.array<3x!fir.type<t{i:i32}>>>, !fir.shapeshift<1>) -> !fir.box<!fir.array<3x!fir.type<t{i:i32}>>>

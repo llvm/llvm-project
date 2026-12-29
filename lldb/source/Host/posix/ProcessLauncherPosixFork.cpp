@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "lldb/Host/posix/ProcessLauncherPosixFork.h"
+#include "lldb/Host/Config.h"
 #include "lldb/Host/FileSystem.h"
 #include "lldb/Host/Host.h"
 #include "lldb/Host/HostProcess.h"
@@ -25,10 +26,6 @@
 
 #include <csignal>
 #include <sstream>
-
-#if defined(__FreeBSD__)
-#include <sys/param.h>
-#endif
 
 #if defined(__linux__)
 #include <sys/personality.h>
@@ -113,9 +110,11 @@ struct ForkLaunchInfo {
 } // namespace
 
 static void CloseFileDescriptors(const ForkLaunchInfo &info) {
-#if defined(__FreeBSD__) && __FreeBSD_version >= 1202000
+#if HAVE_CLOSE_RANGE
   // Close gaps between preserved descriptors without scanning RLIMIT_NOFILE.
   // The list is prepared before fork, so this path needs no allocations.
+  // FreeBSD and Linux differ in the flags and errno values of close_range().
+  // No flags are passed and any error falls back to the existing cleanup.
   unsigned first = 0;
   bool closed = true;
   for (int fd : info.preserved_fds) {

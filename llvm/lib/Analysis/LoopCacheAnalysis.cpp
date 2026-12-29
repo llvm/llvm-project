@@ -315,13 +315,13 @@ CacheCostTy IndexedReference::computeRefCost(const Loop &L,
       assert(AR && AR->getLoop() && "Expecting valid loop");
       const SCEV *TripCount =
           computeTripCount(*AR->getLoop(), *Sizes.back(), SE);
-      Type *WiderType = SE.getWiderType(RefCost->getType(), TripCount->getType());
-      // For the multiplication result to fit, request a type twice as wide.
-      // Bail out if doubling would exceed MAX_INT_BITS.
-      auto *WiderIntTy = cast<IntegerType>(WiderType);
-      if (WiderIntTy->getBitWidth() > IntegerType::MAX_INT_BITS / 2)
+      // The product of an N-bit and an M-bit value always fits in N+M bits.
+      // Bail out if that would exceed MAX_INT_BITS.
+      uint64_t ProductBits = SE.getTypeSizeInBits(RefCost->getType()) +
+                             SE.getTypeSizeInBits(TripCount->getType());
+      if (ProductBits > IntegerType::MAX_INT_BITS)
         return CacheCostTy::getInvalid();
-      WiderType = WiderIntTy->getExtendedType();
+      Type *WiderType = IntegerType::get(SE.getContext(), ProductBits);
       RefCost = SE.getMulExpr(SE.getNoopOrZeroExtend(RefCost, WiderType),
                               SE.getNoopOrZeroExtend(TripCount, WiderType));
     }

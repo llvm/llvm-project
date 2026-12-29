@@ -608,3 +608,100 @@ func.func @semiaffine_simplification_floordiv_and_ceildiv_const(%arg0: tensor<?x
   // CHECK-NEXT: return %[[C6]], %[[C7]]
   return %a, %b : index, index
 }
+
+// -----
+
+// A floordiv/ceildiv by a symbol may only be distributed over a sum when at
+// most one summand is not an exact multiple of the symbol, e.g.
+// ((d0 * s0) floordiv 4 + (d1 * s0) floordiv 4) floordiv s0 is 3 for
+// s0 = 3, d0 = d1 = 7, but d0 floordiv 4 + d1 floordiv 4 is 2.
+// CHECK-DAG: #[[$NO_SIMPLIFY_FLOOR:.*]] = affine_map<()[s0, s1, s2] -> (((s0 * s1) floordiv 4 + (s0 * s2) floordiv 4) floordiv s0)>
+// CHECK-DAG: #[[$ONE_INEXACT:.*]] = affine_map<()[s0, s1] -> (s0 + s1 floordiv 4)>
+// CHECK-DAG: #[[$NO_SIMPLIFY_CEIL:.*]] = affine_map<()[s0, s1, s2] -> (((s0 * s1) ceildiv 4 + (s0 * s2) ceildiv 4) ceildiv s0)>
+// CHECK-DAG: #[[$MUL_EXACT_FACTOR:.*]] = affine_map<()[s0, s1] -> ((s0 * s1) floordiv 4)>
+// CHECK-DAG: #[[$NO_SIMPLIFY_MUL:.*]] = affine_map<()[s0, s1, s2] -> ((((s0 * s1) floordiv 4) * 3 + (s0 * s2) * 3) floordiv s0)>
+// CHECK-LABEL: func @semiaffine_div_of_sum_of_inexact_terms
+// CHECK-SAME:  (%[[ARG0:.*]]: index, %[[ARG1:.*]]: index, %[[ARG2:.*]]: index)
+func.func @semiaffine_div_of_sum_of_inexact_terms(%arg0: index, %arg1: index, %arg2: index) -> (index, index, index, index, index) {
+  %0 = affine.apply affine_map<(d0, d1)[s0] -> (((d0 * s0) floordiv 4 + (d1 * s0) floordiv 4) floordiv s0)>(%arg0, %arg1)[%arg2]
+  %1 = affine.apply affine_map<(d0, d1)[s0] -> ((d0 * s0 + (d1 * s0) floordiv 4) floordiv s0)>(%arg0, %arg1)[%arg2]
+  %2 = affine.apply affine_map<(d0, d1)[s0] -> (((d0 * s0) ceildiv 4 + (d1 * s0) ceildiv 4) ceildiv s0)>(%arg0, %arg1)[%arg2]
+  %3 = affine.apply affine_map<(d0)[s0] -> ((((d0 * s0) floordiv 4) * s0) floordiv s0)>(%arg0)[%arg2]
+  %4 = affine.apply affine_map<(d0, d1)[s0] -> ((((d0 * s0) floordiv 4 + d1 * s0) * 3) floordiv s0)>(%arg0, %arg1)[%arg2]
+  return %0, %1, %2, %3, %4 : index, index, index, index, index
+}
+// CHECK-NEXT: %[[R0:.*]] = affine.apply #[[$NO_SIMPLIFY_FLOOR]]()[%[[ARG2]], %[[ARG0]], %[[ARG1]]]
+// CHECK-NEXT: %[[R1:.*]] = affine.apply #[[$ONE_INEXACT]]()[%[[ARG0]], %[[ARG1]]]
+// CHECK-NEXT: %[[R2:.*]] = affine.apply #[[$NO_SIMPLIFY_CEIL]]()[%[[ARG2]], %[[ARG0]], %[[ARG1]]]
+// CHECK-NEXT: %[[R3:.*]] = affine.apply #[[$MUL_EXACT_FACTOR]]()[%[[ARG2]], %[[ARG0]]]
+// CHECK-NEXT: %[[R4:.*]] = affine.apply #[[$NO_SIMPLIFY_MUL]]()[%[[ARG2]], %[[ARG0]], %[[ARG1]]]
+// CHECK-NEXT: return %[[R0]], %[[R1]], %[[R2]], %[[R3]], %[[R4]]
+
+// -----
+
+// The divisibility check must be applied to the simplified LHS, which is what
+// gets divided. Simplifying the inner division cancels the only exact factor
+// of s0, so the outer division by s0 must be kept.
+// CHECK-DAG: #[[$NESTED_CONST:.*]] = affine_map<()[s0] -> (((s0 floordiv 4) * 2) floordiv s0)>
+// CHECK-LABEL: func @semiaffine_nested_div_cancelled_factor_const
+// CHECK-SAME:  (%[[ARG0:.*]]: index)
+func.func @semiaffine_nested_div_cancelled_factor_const(%arg0: index) -> index {
+  // CHECK-NEXT: %[[R:.*]] = affine.apply #[[$NESTED_CONST]]()[%[[ARG0]]]
+  // CHECK-NEXT: return %[[R]]
+  %0 = affine.apply affine_map<()[s0] -> (((s0 * ((s0 floordiv 4) * 2)) floordiv s0) floordiv s0)>()[%arg0]
+  return %0 : index
+}
+
+// -----
+
+// Same as above with a symbolic factor. For s0 = 4 and s1 = 1 the original
+// expression evaluates to 0, while s0 floordiv 4 would evaluate to 1.
+// CHECK-DAG: #[[$NESTED_SYM:.*]] = affine_map<()[s0, s1] -> (((s0 floordiv 4) * s1) floordiv s0)>
+// CHECK-LABEL: func @semiaffine_nested_div_cancelled_factor_sym
+// CHECK-SAME:  (%[[ARG0:.*]]: index, %[[ARG1:.*]]: index)
+func.func @semiaffine_nested_div_cancelled_factor_sym(%arg0: index, %arg1: index) -> index {
+  // CHECK-NEXT: %[[R:.*]] = affine.apply #[[$NESTED_SYM]]()[%[[ARG0]], %[[ARG1]]]
+  // CHECK-NEXT: return %[[R]]
+  %0 = affine.apply affine_map<()[s0, s1] -> (((s0 * ((s0 floordiv 4) * s1)) floordiv s0) floordiv s0)>()[%arg0, %arg1]
+  return %0 : index
+}
+
+// -----
+
+// (x - x mod s0) is a multiple of s0, so its mod by s0 is 0, but its quotient
+// is not: (7 - 7 mod s0) floordiv s0 is 2 for s0 = 3.
+// CHECK-DAG: #[[$MOS_FLOOR:.*]] = affine_map<()[s0] -> ((-(7 mod s0) + 7) floordiv s0)>
+// CHECK-DAG: #[[$MOS_CEIL:.*]] = affine_map<()[s0] -> ((-(7 mod s0) + 7) ceildiv s0)>
+// CHECK-LABEL: func @semiaffine_mod_of_mod_subtraction
+// CHECK-SAME:  (%[[ARG0:.*]]: index)
+func.func @semiaffine_mod_of_mod_subtraction(%arg0: index) -> (index, index, index) {
+  // CHECK-DAG: %[[ZERO:.*]] = arith.constant 0 : index
+  // CHECK-DAG: %[[FLOOR:.*]] = affine.apply #[[$MOS_FLOOR]]()[%[[ARG0]]]
+  // CHECK-DAG: %[[CEIL:.*]] = affine.apply #[[$MOS_CEIL]]()[%[[ARG0]]]
+  // CHECK:     return %[[ZERO]], %[[FLOOR]], %[[CEIL]]
+  %0 = affine.apply affine_map<()[s0] -> ((7 - 7 mod s0) mod s0)>()[%arg0]
+  %1 = affine.apply affine_map<()[s0] -> ((7 - 7 mod s0) floordiv s0)>()[%arg0]
+  %2 = affine.apply affine_map<()[s0] -> ((7 - 7 mod s0) ceildiv s0)>()[%arg0]
+  return %0, %1, %2 : index, index, index
+}
+
+// Nested divisions that reduce to (7 - 7 mod s0) floordiv s0 must not fold
+// to 0.
+// CHECK-LABEL: func @semiaffine_nested_mod_of_mod_subtraction
+// CHECK-SAME:  (%[[ARG0:.*]]: index)
+func.func @semiaffine_nested_mod_of_mod_subtraction(%arg0: index) -> index {
+  // CHECK-NEXT: %[[R:.*]] = affine.apply #[[$MOS_FLOOR]]()[%[[ARG0]]]
+  // CHECK-NEXT: return %[[R]]
+  %0 = affine.apply affine_map<()[s0] -> (((((7 - 7 mod s0) * s0 * s0) ceildiv s0) floordiv s0) floordiv s0)>()[%arg0]
+  return %0 : index
+}
+
+// Same expression with s0 = 3: the result is 2.
+// CHECK-LABEL: func @semiaffine_nested_mod_of_mod_subtraction_const
+func.func @semiaffine_nested_mod_of_mod_subtraction_const() -> index {
+  // CHECK: %[[C2:.*]] = arith.constant 2 : index
+  // CHECK-NEXT: return %[[C2]]
+  %s = arith.constant 3 : index
+  %0 = affine.apply affine_map<()[s0] -> (((((7 - 7 mod s0) * s0 * s0) ceildiv s0) floordiv s0) floordiv s0)>()[%s]
+  return %0 : index
+}
