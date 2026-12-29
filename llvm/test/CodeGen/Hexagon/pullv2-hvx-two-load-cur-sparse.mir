@@ -1,0 +1,44 @@
+# RUN: llc -enable-global-sched=true -mtriple=hexagon -mattr=+hvx-length128b,+hvxv79,+v79 \
+# RUN:   -run-pass=global-schedV2 -enable-hvx-superblock-heuristic=false \
+# RUN:   -enable-hvx-two-load-cur-bypass -verify-machineinstrs %s -o - | FileCheck %s
+#
+# The two-load .cur bypass pulls the consumer of the load into the load's
+# packet. Moving it erases the header of its source bundle: the
+# single-instruction bundle that sparse pullup wrapped it in (direct_low), or a
+# two-instruction bundle (two_src). The pullup loop must not visit the erased
+# header afterwards.
+# CHECK-LABEL: name: direct_low
+# CHECK: $v0, $r0 = V6_vL32b_cur_pi
+# CHECK-NEXT: $v8 = V6_vaddw internal killed $v0, killed $v1
+# CHECK-LABEL: name: two_src
+# CHECK: $v0, $r0 = V6_vL32b_cur_pi
+# CHECK: $v8 = V6_vaddw internal killed $v0, killed $v1
+---
+name: direct_low
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $r0, $r31, $v1
+    $v0, $r0 = V6_vL32b_pi $r0, 128 :: (load (s1024))
+    $v8 = V6_vaddw $v0, $v1
+    J2_jump %bb.1, implicit-def $pc
+  bb.1:
+    liveins: $r31, $v8
+    PS_jmpret $r31, implicit-def $pc, implicit $v8
+...
+---
+name: two_src
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $r0, $r2, $r31, $v1
+    $v0, $r0 = V6_vL32b_pi $r0, 128 :: (load (s1024))
+    BUNDLE implicit-def $v8, implicit-def $r3, implicit $v0, implicit $v1, implicit $r2 {
+      $v8 = V6_vaddw $v0, $v1
+      $r3 = A2_addi $r2, 1
+    }
+    J2_jump %bb.1, implicit-def $pc
+  bb.1:
+    liveins: $r31, $v8, $r3
+    PS_jmpret $r31, implicit-def $pc, implicit $v8, implicit $r3
+...
