@@ -737,7 +737,8 @@ static uint64_t getPreviousInstructionPc(uint64_t PC, Triple TheTriple) {
 // "jalr $25". Unless the linker relaxed the call to a direct bal, its target is
 // only known from the GOT entry, which holds the link-time address of f when f
 // is defined in the file. This assumes $gp holds _gp, so it does not handle
-// multi-GOT links.
+// multi-GOT links. Nor does it handle -mxgot, where the load is not relative to
+// $gp.
 class MipsGOTCalls {
   static constexpr int T9 = 25, GP = 28; // DWARF register numbers.
 
@@ -755,7 +756,9 @@ class MipsGOTCalls {
   std::optional<uint64_t> readGOT(uint64_t Addr) const {
     unsigned Size = ELF->getBytesInAddress();
     for (object::SectionRef Sec : ELF->sections()) {
-      if (Sec.isVirtual() || Addr < Sec.getAddress() ||
+      // Sections that are not loaded have address 0, so they may seem to match.
+      if (!(object::ELFSectionRef(Sec).getFlags() & ELF::SHF_ALLOC) ||
+          Sec.isVirtual() || Addr < Sec.getAddress() ||
           Addr + Size > Sec.getAddress() + Sec.getSize())
         continue;
       Expected<StringRef> Contents = Sec.getContents();
