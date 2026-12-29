@@ -246,6 +246,8 @@ public:
         TTI(Tti), TLI(TLi), LI(Li), DT(Dt), AC(AC), DB(DB), DL(DL), ORE(ORE),
         CostKind(getSLPCostKind(Func)),
         Builder(Se->getModule(), TargetFolder(*DL)) {
+    Candidates.push_back(std::unique_ptr<CandidateState>(new CandidateState()));
+    Candidate = Candidates.front().get();
     CodeMetrics::collectEphemeralValues(F, AC, EphValues);
     // Use the vector register size specified by the target unless overridden
     // by a command-line option.
@@ -308,7 +310,7 @@ public:
   /// Sets the narrowed reduction chain instructions, dropped together with
   /// the reduction.
   void setNarrowedChainInsts(ArrayRef<Instruction *> Insts) {
-    Candidate.NarrowedChainInsts.insert(Insts.begin(), Insts.end());
+    Candidate->NarrowedChainInsts.insert(Insts.begin(), Insts.end());
   }
 
   /// Returns true if the last buildTree() observed a may-alias memory
@@ -360,11 +362,11 @@ public:
   /// looking through the vectorized cast node, are vectorized as the alternate
   /// node with the different opcodes in the halves.
   bool canSplitStoredValues(ArrayRef<Value *> Stores) const {
-    if (Candidate.VectorizableTree.empty() ||
-        Candidate.getRootNode().isGather() ||
-        Candidate.getRootNodeScalars() != Stores)
+    if (Candidate->VectorizableTree.empty() ||
+        Candidate->getRootNode().isGather() ||
+        Candidate->getRootNodeScalars() != Stores)
       return false;
-    const TreeEntry *E = getOperandEntry(&Candidate.getRootNode(), 0);
+    const TreeEntry *E = getOperandEntry(&Candidate->getRootNode(), 0);
     bool IsCast = E->State == TreeEntry::Vectorize && !E->isAltShuffle() &&
                   E->getMainOp()->isCast();
     if (IsCast)
@@ -437,30 +439,30 @@ public:
   /// Returns the lane the given value is vectorized to in the current root
   /// node.
   unsigned findCurrentRootLaneForValue(Value *V) const {
-    return Candidate.getRootNode().findLaneForValue(V);
+    return Candidate->getRootNode().findLaneForValue(V);
   }
 
   /// Returns the type/is-signed info for the root node in the graph without
   /// casting.
   std::optional<std::pair<Type *, bool>>
   getCurrentRootNodeTypeWithNoCast() const {
-    return Candidate.getCurrentRootNodeTypeWithNoCast();
+    return Candidate->getCurrentRootNodeTypeWithNoCast();
   }
 
   /// Returns reduction type after minbitdth analysis.
   FixedVectorType *getReductionType() const {
-    if (Candidate.ReductionBitWidth == 0 ||
-        !Candidate.getRootNodeScalars().front()->getType()->isIntegerTy() ||
-        Candidate.ReductionBitWidth >=
+    if (Candidate->ReductionBitWidth == 0 ||
+        !Candidate->getRootNodeScalars().front()->getType()->isIntegerTy() ||
+        Candidate->ReductionBitWidth >=
             DL->getTypeSizeInBits(
-                Candidate.getRootNodeScalars().front()->getType()))
+                Candidate->getRootNodeScalars().front()->getType()))
       return cast<FixedVectorType>(
-          getWidenedType(Candidate.getRootNodeScalars().front()->getType(),
-                         Candidate.getRootNode().getVectorFactor()));
+          getWidenedType(Candidate->getRootNodeScalars().front()->getType(),
+                         Candidate->getRootNode().getVectorFactor()));
     return cast<FixedVectorType>(getWidenedType(
-        IntegerType::get(Candidate.getRootNodeScalars().front()->getContext(),
-                         Candidate.ReductionBitWidth),
-        Candidate.getRootNode().getVectorFactor()));
+        IntegerType::get(Candidate->getRootNodeScalars().front()->getContext(),
+                         Candidate->ReductionBitWidth),
+        Candidate->getRootNode().getVectorFactor()));
   }
 
   /// Builds external uses of the vectorized scalars, i.e. the list of
@@ -492,11 +494,11 @@ public:
     }
     TreeBlocksSchedules.clear();
     Shared.clear();
-    Candidate.clear();
+    Candidate->clear();
   }
 
   unsigned getCurrentTreeSize() const {
-    return Candidate.VectorizableTree.size();
+    return Candidate->VectorizableTree.size();
   }
 
   /// Returns the size of the current tree, stopping at gathers
@@ -506,9 +508,9 @@ public:
   /// computation.
   unsigned getTreeSizeExcludingGathers() const {
     unsigned Cnt = 0;
-    SmallBitVector GatherTreeNodes(Candidate.VectorizableTree.size(), false);
-    for (unsigned NodeIdx : seq<unsigned>(Candidate.VectorizableTree.size())) {
-      auto &TE = Candidate.VectorizableTree[NodeIdx];
+    SmallBitVector GatherTreeNodes(Candidate->VectorizableTree.size(), false);
+    for (unsigned NodeIdx : seq<unsigned>(Candidate->VectorizableTree.size())) {
+      auto &TE = Candidate->VectorizableTree[NodeIdx];
       if (Shared.DeletedNodes.contains(TE.get()))
         continue;
       auto IsGather = [&](TreeEntry *TE) {
@@ -528,7 +530,7 @@ public:
   /// Returns true if the tree gathers any scalars other than constants.
   bool hasNonConstantGathers() const {
     return any_of(
-        Candidate.VectorizableTree, [&](const std::unique_ptr<TreeEntry> &TE) {
+        Candidate->VectorizableTree, [&](const std::unique_ptr<TreeEntry> &TE) {
           return !Shared.DeletedNodes.contains(TE.get()) &&
                  (TE->isGather() ||
                   Shared.TransformedToGatherNodes.contains(TE.get())) &&
@@ -538,12 +540,12 @@ public:
 
   /// Returns the base graph size, before any transformations.
   unsigned getCurrentCanonicalGraphSize() const {
-    return Candidate.BaseGraphSize;
+    return Candidate->BaseGraphSize;
   }
 
   /// Number of tree entries that form the splat gather subtrees.
   unsigned getCurrentNumSplatSubtreeEntries() const {
-    return Candidate.NumCanonicalSplatSubtreeEntries;
+    return Candidate->NumCanonicalSplatSubtreeEntries;
   }
 
   /// Perform LICM and CSE on the newly generated gather sequences.
@@ -2291,7 +2293,7 @@ public:
   }
   /// Checks if the specified value was not schedule.
   bool isNotScheduled(const Value *V) const {
-    return Candidate.NonScheduledFirst.contains(V);
+    return Candidate->NonScheduledFirst.contains(V);
   }
 
   /// Check if \p V is a peeled reassociated scalar still owned by a live
@@ -2309,9 +2311,9 @@ public:
     // Peeled reassociated scalars are subsumed by the flattened node and
     // erased during vectorization, not external users. Kept ones survive and
     // their uses of erased scalars become extracts like any other.
-    return isDeleted(UserInst) || Candidate.UserIgnoreSet.contains(UserInst) ||
+    return isDeleted(UserInst) || Candidate->UserIgnoreSet.contains(UserInst) ||
            (isReassocScalarVectorized(UserInst) &&
-            !Candidate.KeptReassocScalars.contains(UserInst));
+            !Candidate->KeptReassocScalars.contains(UserInst));
   }
 
   /// Checks if \p UserInst is the first load of the copyable loads, whose wide
@@ -2518,7 +2520,7 @@ private:
     return !I->use_empty() && !isDeleted(I) && !isVectorized(I) &&
            !isGathered(I) && !I->hasNUsesOrMore(UsesLimit) &&
            none_of(I->users(), [&](User *U) {
-             return Candidate.UserIgnoreSet.contains(U);
+             return Candidate->UserIgnoreSet.contains(U);
            });
   }
 
@@ -2754,7 +2756,8 @@ private:
   /// bitcast and bit pack roots are emitted as scalars, so their lanes cannot
   /// be extracted for other users.
   bool hasSingleReductionUse(Value *V) const {
-    return V->hasOneUse() && Candidate.UserIgnoreSet.contains(*V->user_begin());
+    return V->hasOneUse() &&
+           Candidate->UserIgnoreSet.contains(*V->user_begin());
   }
 
   /// Checks if the tree represents disjoint or reduction of shl(zext, (0, 8,
@@ -3420,15 +3423,15 @@ private:
              EntryState != TreeEntry::SplitVectorize)) &&
            "Need to vectorize gather entry?");
     // Gathered loads still gathered? Do not create entry, use the original one.
-    if (Candidate.GatheredLoadsEntriesFirst.has_value() &&
+    if (Candidate->GatheredLoadsEntriesFirst.has_value() &&
         EntryState == TreeEntry::NeedToGather && S &&
         S.getOpcode() == Instruction::Load && UserTreeIdx.EdgeIdx == UINT_MAX &&
         !UserTreeIdx.UserTE)
       return nullptr;
-    Candidate.VectorizableTree.push_back(
-        std::make_unique<TreeEntry>(Candidate.VectorizableTree));
-    TreeEntry *Last = Candidate.VectorizableTree.back().get();
-    Last->Idx = Candidate.VectorizableTree.size() - 1;
+    Candidate->VectorizableTree.push_back(
+        std::make_unique<TreeEntry>(Candidate->VectorizableTree));
+    TreeEntry *Last = Candidate->VectorizableTree.back().get();
+    Last->Idx = Candidate->VectorizableTree.size() - 1;
     Last->State = EntryState;
     Last->RegionEntry = RegionEntry;
     if (UserTreeIdx.UserTE && UserTreeIdx.EdgeIdx != UINT_MAX)
@@ -3537,7 +3540,7 @@ private:
         }
       }
       if (AllConstsOrCasts)
-        Candidate.CastMaxMinBWSizes =
+        Candidate->CastMaxMinBWSizes =
             std::make_pair(std::numeric_limits<unsigned>::max(), 1);
       Shared.MustGather.insert_range(VL);
     }
@@ -3549,13 +3552,13 @@ private:
 #ifndef NDEBUG
   /// Debug printer.
   LLVM_DUMP_METHOD void dumpVectorizableTree() const {
-    for (unsigned Id : seq<unsigned>(Candidate.VectorizableTree.size())) {
-      Candidate.VectorizableTree[Id]->dump();
+    for (unsigned Id : seq<unsigned>(Candidate->VectorizableTree.size())) {
+      Candidate->VectorizableTree[Id]->dump();
       if (Shared.TransformedToGatherNodes.contains(
-              Candidate.VectorizableTree[Id].get()))
+              Candidate->VectorizableTree[Id].get()))
         dbgs() << "[[TRANSFORMED TO GATHER]]";
       else if (Shared.DeletedNodes.contains(
-                   Candidate.VectorizableTree[Id].get()))
+                   Candidate->VectorizableTree[Id].get()))
         dbgs() << "[[DELETED NODE]]";
       dbgs() << "\n";
     }
@@ -4146,7 +4149,9 @@ private:
   };
 
   // Destroy shared and scheduler references before candidate entries.
-  CandidateState Candidate;
+  SmallVector<std::unique_ptr<CandidateState>> Candidates;
+  // The candidate currently being operated on. Owned by Candidates.
+  CandidateState *Candidate = nullptr;
   SharedGraphState Shared;
 
   /// Returns the external uses for graph visualization.
@@ -6386,7 +6391,8 @@ bool BoUpSLP::isWidenedStridedLoad(const TreeEntry *E) const {
   if (E->State != TreeEntry::StridedVectorize ||
       E->getOpcode() != Instruction::Load)
     return false;
-  const StridedPtrInfo &SPtrInfo = Candidate.TreeEntryToStridedPtrInfoMap.at(E);
+  const StridedPtrInfo &SPtrInfo =
+      Candidate->TreeEntryToStridedPtrInfoMap.at(E);
   return SPtrInfo.Ty->getNumElements() != E->Scalars.size();
 }
 
@@ -6722,7 +6728,7 @@ bool BoUpSLP::analyzeRtStrideCandidate(ArrayRef<Value *> PointerOps,
     UpdateSortedIndices(SortedIndicesForOffset, IndicesInAllPointerOps, J);
   }
 
-  if (any_of(Candidate.InversedConditions,
+  if (any_of(Candidate->InversedConditions,
              [&](Value *C) { return isValueUsedInSCEV(*SE, Stride0, C); }))
     return false;
 
@@ -6804,10 +6810,10 @@ BoUpSLP::LoadsState BoUpSLP::canVectorizeLoads(
     SmallVector<Value *> Conditions;
     if (isSelectedBaseLoad(ScalarTy, PointerOps, *DL, TrueBase, FalseBase,
                            Conditions) &&
-        (Candidate.InversedConditions.empty() ||
+        (Candidate->InversedConditions.empty() ||
          none_of(Conditions,
                  [&](Value *C) {
-                   return Candidate.InversedConditions.contains(C);
+                   return Candidate->InversedConditions.contains(C);
                  })) &&
         TTI->isLegalMaskedLoad(VecTy, computeBlendedLoadBaseAlignment(VL, *DL),
                                cast<LoadInst>(VL0)->getPointerAddressSpace()))
@@ -6859,8 +6865,8 @@ BoUpSLP::LoadsState BoUpSLP::canVectorizeLoads(
             VL, PointerOps, Order, *TTI, *DL, *SE, *AC, *DT, *TLI, CostKind,
             [&](Value *V) {
               return areAllUsersVectorized(cast<Instruction>(V),
-                                           Candidate.isReductionTree()
-                                               ? &Candidate.UserIgnoreSet
+                                           Candidate->isReductionTree()
+                                               ? &Candidate->UserIgnoreSet
                                                : nullptr);
             },
             Opts.slp_revec, Cache))
@@ -7138,7 +7144,7 @@ BoUpSLP::findPartiallyOrderedLoads(const BoUpSLP::TreeEntry &TE) {
   }
 
   BoUpSLP::OrdersType Order;
-  if (!Candidate.LoadEntriesToVectorize.contains(TE.Idx) &&
+  if (!Candidate->LoadEntriesToVectorize.contains(TE.Idx) &&
       clusterSortPtrAccesses(Ptrs, BBs, ScalarTy, *DL, *SE,
                              Opts.slp_recursion_max_depth, Order, Cache))
     return std::move(Order);
@@ -7543,31 +7549,31 @@ bool BoUpSLP::isProfitableToReorder() const {
   constexpr unsigned TinyTree = 10;
   constexpr unsigned PhiOpsLimit = 12;
   constexpr unsigned GatherLoadsLimit = 2;
-  if (Candidate.VectorizableTree.size() <= TinyTree)
+  if (Candidate->VectorizableTree.size() <= TinyTree)
     return true;
-  if (Candidate.getRootNode().hasState() &&
-      !Candidate.getRootNode().isGather() &&
-      (Candidate.getRootNode().getOpcode() == Instruction::Store ||
-       Candidate.getRootNode().getOpcode() == Instruction::PHI ||
-       (Candidate.getRootNode().getVectorFactor() <= TinyVF &&
-        (Candidate.getRootNode().getOpcode() == Instruction::PtrToInt ||
-         Candidate.getRootNode().getOpcode() == Instruction::PtrToAddr ||
-         Candidate.getRootNode().getOpcode() == Instruction::ICmp))) &&
-      Candidate.getRootNode().ReorderIndices.empty()) {
+  if (Candidate->getRootNode().hasState() &&
+      !Candidate->getRootNode().isGather() &&
+      (Candidate->getRootNode().getOpcode() == Instruction::Store ||
+       Candidate->getRootNode().getOpcode() == Instruction::PHI ||
+       (Candidate->getRootNode().getVectorFactor() <= TinyVF &&
+        (Candidate->getRootNode().getOpcode() == Instruction::PtrToInt ||
+         Candidate->getRootNode().getOpcode() == Instruction::PtrToAddr ||
+         Candidate->getRootNode().getOpcode() == Instruction::ICmp))) &&
+      Candidate->getRootNode().ReorderIndices.empty()) {
     // Check if the tree has only single store and single (unordered) load node,
     // other nodes are phis or geps/binops, combined with phis, and/or single
     // gather load node
-    if (Candidate.getRootNode().hasState() &&
-        Candidate.getRootNode().getOpcode() == Instruction::PHI &&
-        Candidate.getRootNodeScalars().size() == TinyVF &&
-        Candidate.getRootNode().getNumOperands() > PhiOpsLimit)
+    if (Candidate->getRootNode().hasState() &&
+        Candidate->getRootNode().getOpcode() == Instruction::PHI &&
+        Candidate->getRootNodeScalars().size() == TinyVF &&
+        Candidate->getRootNode().getNumOperands() > PhiOpsLimit)
       return false;
     // Single node, which require reorder - skip.
-    if (Candidate.getRootNode().hasState() &&
-        Candidate.getRootNode().getOpcode() == Instruction::Store &&
-        Candidate.getRootNode().ReorderIndices.empty()) {
+    if (Candidate->getRootNode().hasState() &&
+        Candidate->getRootNode().getOpcode() == Instruction::Store &&
+        Candidate->getRootNode().ReorderIndices.empty()) {
       const unsigned ReorderedSplitsCnt = count_if(
-          Candidate.VectorizableTree,
+          Candidate->VectorizableTree,
           [&](const std::unique_ptr<TreeEntry> &TE) {
             return TE->State == TreeEntry::SplitVectorize &&
                    !TE->ReorderIndices.empty() && TE->UserTreeIndex.UserTE &&
@@ -7576,7 +7582,7 @@ bool BoUpSLP::isProfitableToReorder() const {
           });
       if (ReorderedSplitsCnt <= 1 &&
           static_cast<unsigned>(count_if(
-              Candidate.VectorizableTree,
+              Candidate->VectorizableTree,
               [&](const std::unique_ptr<TreeEntry> &TE) {
                 return ((!TE->isGather() &&
                          (TE->ReorderIndices.empty() ||
@@ -7590,25 +7596,25 @@ bool BoUpSLP::isProfitableToReorder() const {
                           TE->getOpcode() == Instruction::Load ||
                           TE->getOpcode() == Instruction::ZExt ||
                           TE->getOpcode() == Instruction::SExt))) &&
-                       (Candidate.getRootNode().getVectorFactor() > TinyVF ||
+                       (Candidate->getRootNode().getVectorFactor() > TinyVF ||
                         !TE->isGather() || none_of(TE->Scalars, [&](Value *V) {
                           return !isConstant(V) && isVectorized(V);
                         }));
-              })) >= Candidate.VectorizableTree.size() - ReorderedSplitsCnt)
+              })) >= Candidate->VectorizableTree.size() - ReorderedSplitsCnt)
         return false;
     }
     bool HasPhis = false;
     bool HasLoad = true;
     unsigned GatherLoads = 0;
     for (const std::unique_ptr<TreeEntry> &TE :
-         ArrayRef(Candidate.VectorizableTree).drop_front()) {
+         ArrayRef(Candidate->VectorizableTree).drop_front()) {
       if (TE->State == TreeEntry::SplitVectorize)
         continue;
       if (!TE->hasState()) {
         if (all_of(TE->Scalars, IsaPred<Constant, PHINode>) ||
             all_of(TE->Scalars, IsaPred<BinaryOperator, PHINode>))
           continue;
-        if (Candidate.getRootNodeScalars().size() == TinyVF &&
+        if (Candidate->getRootNodeScalars().size() == TinyVF &&
             any_of(TE->Scalars, IsaPred<PHINode, GEPOperator>))
           continue;
         return true;
@@ -7632,7 +7638,7 @@ bool BoUpSLP::isProfitableToReorder() const {
            static_cast<unsigned>(count_if(TE->Scalars, IsaPred<PHINode>)) <
                TE->Scalars.size() / 2))
         return true;
-      if (Candidate.getRootNodeScalars().size() == TinyVF &&
+      if (Candidate->getRootNodeScalars().size() == TinyVF &&
           TE->getNumOperands() > PhiOpsLimit)
         return false;
       HasPhis = true;
@@ -7692,7 +7698,7 @@ void BoUpSLP::reorderTopToBottom() {
   DenseMap<const TreeEntry *, SmallVector<OrdersType, 1>>
       ExternalUserReorderMap;
   // TODO: Reordering of struct types is not supported.
-  if (any_of(Candidate.VectorizableTree,
+  if (any_of(Candidate->VectorizableTree,
              [&](const std::unique_ptr<TreeEntry> &TE) {
                return TE->State == TreeEntry::Vectorize &&
                       isa<StructType>(
@@ -7700,12 +7706,12 @@ void BoUpSLP::reorderTopToBottom() {
              }))
     return;
   // Compute IgnoreReorder once - it depends only on UserIgnoreSet and
-  // Candidate.getRootNode(), which do not change during this loop.
+  // Candidate->getRootNode(), which do not change during this loop.
   const bool IgnoreReorder =
-      !Candidate.isReductionTree() && Candidate.getRootNode().hasState() &&
-      (Candidate.getRootNode().getOpcode() == Instruction::InsertElement ||
-       Candidate.getRootNode().getOpcode() == Instruction::InsertValue ||
-       Candidate.getRootNode().getOpcode() == Instruction::Store);
+      !Candidate->isReductionTree() && Candidate->getRootNode().hasState() &&
+      (Candidate->getRootNode().getOpcode() == Instruction::InsertElement ||
+       Candidate->getRootNode().getOpcode() == Instruction::InsertValue ||
+       Candidate->getRootNode().getOpcode() == Instruction::Store);
   // The operand subtrees of a blended load and of a revec shufflevector build
   // the masks in the lane order of the user scalars, so they are not reordered
   // with the graph. The same for the calls with linear arguments, which keep
@@ -7724,9 +7730,9 @@ void BoUpSLP::reorderTopToBottom() {
   // Find all reorderable nodes with the given VF.
   // Currently the are vectorized stores,loads,extracts + some gathering of
   // extracts.
-  for_each(Candidate.VectorizableTree, [&, &TTIRef = *TTI](
-                                           const std::unique_ptr<TreeEntry>
-                                               &TE) {
+  for_each(Candidate->VectorizableTree, [&, &TTIRef = *TTI](
+                                            const std::unique_ptr<TreeEntry>
+                                                &TE) {
     if (IsFixedOrderOperand(TE.get()))
       return;
     // Look for external users that will probably be vectorized.
@@ -7795,7 +7801,7 @@ void BoUpSLP::reorderTopToBottom() {
   });
 
   // Reorder the graph nodes according to their vectorization factor.
-  for (unsigned VF = Candidate.getRootNode().getVectorFactor();
+  for (unsigned VF = Candidate->getRootNode().getVectorFactor();
        !VFToOrderedEntries.empty() && VF > 1; --VF) {
     auto It = VFToOrderedEntries.find(VF);
     if (It == VFToOrderedEntries.end())
@@ -7924,10 +7930,10 @@ void BoUpSLP::reorderTopToBottom() {
     // The splat-gather subtree load roots stay in memory order: the reusing
     // gathers fetch lanes by value.
     for (std::unique_ptr<TreeEntry> &TE : make_filter_range(
-             Candidate.VectorizableTree, [&](std::unique_ptr<TreeEntry> &TE) {
+             Candidate->VectorizableTree, [&](std::unique_ptr<TreeEntry> &TE) {
                return (TE->State != TreeEntry::Vectorize ||
                        TE->getOpcode() != Instruction::Load ||
-                       !is_contained(Candidate.SplatGatheredScalarsRoots,
+                       !is_contained(Candidate->SplatGatheredScalarsRoots,
                                      TE.get())) &&
                       !IsFixedOrderOperand(TE.get());
              })) {
@@ -8080,7 +8086,7 @@ void BoUpSLP::reorderBottomToTop(bool IgnoreReorder) {
   // Currently the are vectorized loads,extracts without alternate operands +
   // some gathering of extracts.
   SmallPtrSet<const TreeEntry *, 4> NonVectorized;
-  for (const std::unique_ptr<TreeEntry> &TE : Candidate.VectorizableTree) {
+  for (const std::unique_ptr<TreeEntry> &TE : Candidate->VectorizableTree) {
     if (TE->State != TreeEntry::Vectorize &&
         TE->State != TreeEntry::StridedVectorize &&
         TE->State != TreeEntry::ExpandVectorize &&
@@ -8159,7 +8165,7 @@ void BoUpSLP::reorderBottomToTop(bool IgnoreReorder) {
         assert(Data.first->CombinedEntriesWithIndices.size() == 2 &&
                "Expected exactly 2 entries.");
         for (const auto &P : Data.first->CombinedEntriesWithIndices) {
-          TreeEntry &OpTE = *Candidate.VectorizableTree[P.first];
+          TreeEntry &OpTE = *Candidate->VectorizableTree[P.first];
           // The order of an operand that has both reordered and reused scalars
           // cannot be absorbed into the split node cleanly: clearing the
           // reorder indices while keeping the reuse mask (or vice versa)
@@ -8208,7 +8214,7 @@ void BoUpSLP::reorderBottomToTop(bool IgnoreReorder) {
       // Do not move the operand order to the root PHI node when the root
       // order must be preserved: the root has no user to take over the order
       // and it cannot be dropped at the end of the reordering.
-      if (!IgnoreReorder && Data.first == &Candidate.getRootNode() &&
+      if (!IgnoreReorder && Data.first == &Candidate->getRootNode() &&
           !Data.first->UserTreeIndex &&
           Data.first->State == TreeEntry::Vectorize &&
           Data.first->getOpcode() == Instruction::PHI &&
@@ -8460,7 +8466,7 @@ void BoUpSLP::reorderBottomToTop(bool IgnoreReorder) {
                 TE->ReorderIndices.empty()) &&
                "Non-matching sizes of user/operand entries.");
         reorderOrder(TE->ReorderIndices, Mask);
-        if (IgnoreReorder && TE == &Candidate.getRootNode())
+        if (IgnoreReorder && TE == &Candidate->getRootNode())
           IgnoreReorder = false;
       }
       // For gathers just need to reorder its scalars.
@@ -8520,9 +8526,9 @@ void BoUpSLP::reorderBottomToTop(bool IgnoreReorder) {
     }
   }
   // If the reordering is unnecessary, just remove the reorder.
-  if (IgnoreReorder && !Candidate.getRootNode().ReorderIndices.empty() &&
-      Candidate.getRootNode().ReuseShuffleIndices.empty())
-    Candidate.getRootNode().ReorderIndices.clear();
+  if (IgnoreReorder && !Candidate->getRootNode().ReorderIndices.empty() &&
+      Candidate->getRootNode().ReuseShuffleIndices.empty())
+    Candidate->getRootNode().ReorderIndices.clear();
 }
 
 Instruction *BoUpSLP::getRootEntryInstruction(const TreeEntry &Entry) const {
@@ -8547,7 +8553,7 @@ void BoUpSLP::buildExternalUses(
   // entry's scalars, or modeled as a copyable element, which is emitted as
   // a scalar) survive as plain code, along with the peeled scalars
   // in their operand chains, which no vector node can rematerialize.
-  Candidate.KeptReassocScalars.clear();
+  Candidate->KeptReassocScalars.clear();
   SmallVector<const Value *, 8> KeptWorklist;
   for (const auto &[V, Owners] : Shared.ReassocScalarToTreeEntries)
     if ((isGathered(V) || !getTreeEntries(V).empty() ||
@@ -8555,20 +8561,20 @@ void BoUpSLP::buildExternalUses(
                 [V = V](const TreeEntry *TE) {
                   return TE->isCopyableElement(const_cast<Value *>(V));
                 })) &&
-        Candidate.KeptReassocScalars.insert(V).second)
+        Candidate->KeptReassocScalars.insert(V).second)
       KeptWorklist.push_back(V);
   while (!KeptWorklist.empty()) {
     const Value *V = KeptWorklist.pop_back_val();
     for (const Value *Op : cast<Instruction>(V)->operand_values())
       if (Shared.ReassocScalarToTreeEntries.contains(Op) &&
-          Candidate.KeptReassocScalars.insert(Op).second)
+          Candidate->KeptReassocScalars.insert(Op).second)
         KeptWorklist.push_back(Op);
   }
   // The blended loads and the loads of the extracted aggregates use the
   // pointers of the out-of-tree instructions. If vectorized, these pointers
   // get erased, so all their uses must be replaced by the extracts.
   SmallPtrSet<Value *, 4> VectorLoadPtrs;
-  for (const std::unique_ptr<TreeEntry> &TE : Candidate.VectorizableTree) {
+  for (const std::unique_ptr<TreeEntry> &TE : Candidate->VectorizableTree) {
     if (Shared.DeletedNodes.contains(TE.get()) ||
         Shared.TransformedToGatherNodes.contains(TE.get()))
       continue;
@@ -8584,12 +8590,12 @@ void BoUpSLP::buildExternalUses(
   }
   // The paired divisions of the vectorized remainders.
   SmallPtrSet<const Instruction *, 4> PairedDivs;
-  for (const auto &[TE, Divs] : Candidate.PairedDivisions)
+  for (const auto &[TE, Divs] : Candidate->PairedDivisions)
     if (!Shared.DeletedNodes.contains(TE) &&
         !Shared.TransformedToGatherNodes.contains(TE))
       PairedDivs.insert_range(make_first_range(Divs));
   // Collect the values that we need to extract from the tree.
-  for (auto &TEPtr : Candidate.VectorizableTree) {
+  for (auto &TEPtr : Candidate->VectorizableTree) {
     TreeEntry *Entry = TEPtr.get();
 
     // No need to handle users of gathered values.
@@ -8612,7 +8618,7 @@ void BoUpSLP::buildExternalUses(
 
       if (!IsStructScalar && (VectorLoadPtrs.contains(Scalar) ||
                               Scalar->hasNUsesOrMore(NumVectScalars))) {
-        assert(!Candidate.InversedConditions.contains(Scalar) &&
+        assert(!Candidate->InversedConditions.contains(Scalar) &&
                "Cannot extract inversed condition lane.");
         unsigned FoundLane = Entry->findLaneForValue(Scalar);
         LLVM_DEBUG(dbgs() << "SLP: Need to extract from lane " << FoundLane
@@ -8627,7 +8633,7 @@ void BoUpSLP::buildExternalUses(
       // Check if the scalar is externally used as an extra arg.
       const auto ExtI = ExternallyUsedValues.find(Scalar);
       if (ExtI != ExternallyUsedValues.end()) {
-        assert(!Candidate.InversedConditions.contains(Scalar) &&
+        assert(!Candidate->InversedConditions.contains(Scalar) &&
                "Cannot extract inversed condition lane.");
         unsigned FoundLane = Entry->findLaneForValue(Scalar);
         LLVM_DEBUG(dbgs() << "SLP: Need to extract: Extra arg from lane "
@@ -8692,7 +8698,7 @@ void BoUpSLP::buildExternalUses(
           Shared.PairedDivisionUses.emplace_back(Scalar, U, *Entry, FoundLane);
           continue;
         }
-        assert(!Candidate.InversedConditions.contains(Scalar) &&
+        assert(!Candidate->InversedConditions.contains(Scalar) &&
                "Cannot extract inversed condition lane.");
         LLVM_DEBUG(dbgs() << "SLP: Need to extract:" << *UserInst
                           << " from lane " << FoundLane << " from " << *Scalar
@@ -8712,7 +8718,7 @@ void BoUpSLP::buildExternalUses(
   // external use for it to replace the stride operand with the extract.
   SmallVector<std::pair<const SCEV *, BasicBlock *>> Strides;
   for (const auto &[StridedTE, SPtrInfo] :
-       Candidate.TreeEntryToStridedPtrInfoMap)
+       Candidate->TreeEntryToStridedPtrInfoMap)
     if (SPtrInfo.StrideSCEV && !SPtrInfo.StrideVal &&
         !Shared.DeletedNodes.contains(StridedTE) &&
         !Shared.TransformedToGatherNodes.contains(StridedTE))
@@ -8720,7 +8726,7 @@ void BoUpSLP::buildExternalUses(
                            StridedTE->getMainOp()->getParent());
   if (Strides.empty())
     return;
-  for (const std::unique_ptr<TreeEntry> &TEPtr : Candidate.VectorizableTree) {
+  for (const std::unique_ptr<TreeEntry> &TEPtr : Candidate->VectorizableTree) {
     TreeEntry *Entry = TEPtr.get();
     if (Entry->isGather() || Entry->State == TreeEntry::SplitVectorize ||
         Shared.DeletedNodes.contains(Entry) ||
@@ -8746,7 +8752,7 @@ void BoUpSLP::buildExternalUses(
         Shared.ExternalUses[It->second].User = nullptr;
         continue;
       }
-      assert(!Candidate.InversedConditions.contains(Scalar) &&
+      assert(!Candidate->InversedConditions.contains(Scalar) &&
              "Cannot extract inversed condition lane.");
       unsigned FoundLane = Entry->findLaneForValue(Scalar);
       LLVM_DEBUG(dbgs() << "SLP: Need to extract: strided load stride from "
@@ -8907,10 +8913,10 @@ BoUpSLP::findExternalStoreUsersReorderIndices(TreeEntry *TE) const {
 #ifdef EXPENSIVE_CHECKS
 void BoUpSLP::verifyCandidateOwnership() const {
   SmallPtrSet<const TreeEntry *, 32> Entries;
-  for (const auto &P : enumerate(Candidate.VectorizableTree)) {
+  for (const auto &P : enumerate(Candidate->VectorizableTree)) {
     const TreeEntry &TE = *P.value();
     Entries.insert(&TE);
-    assert(&TE.Container == &Candidate.VectorizableTree &&
+    assert(&TE.Container == &Candidate->VectorizableTree &&
            "Tree entry belongs to another candidate container");
     assert(TE.Idx == P.index() && "Tree entry has an inconsistent index");
   }
@@ -8920,7 +8926,7 @@ void BoUpSLP::verifyCandidateOwnership() const {
   auto VerifyEntry = [&](const TreeEntry *TE) {
     assert(Entries.contains(TE) && "Tree entry is not owned by this candidate");
   };
-  for (const auto &TE : Candidate.VectorizableTree)
+  for (const auto &TE : Candidate->VectorizableTree)
     if (const TreeEntry *UserTE = TE->UserTreeIndex.UserTE)
       VerifyEntry(UserTE);
 
@@ -8944,22 +8950,22 @@ void BoUpSLP::verifyCandidateOwnership() const {
   for (const auto &P : Shared.ReassocScalarToTreeEntries)
     for (const TreeEntry *TE : P.second)
       VerifyEntry(TE);
-  for (const auto &P : Candidate.EntryToLastInstruction)
+  for (const auto &P : Candidate->EntryToLastInstruction)
     VerifyEntry(P.first);
   for (const TreeEntry *TE : Shared.PostponedGathers)
     VerifyEntry(TE);
   for (const auto &P : Shared.ValueToGatherNodes)
     for (const TreeEntry *TE : P.second)
       VerifyEntry(TE);
-  for (const auto &P : Candidate.TreeEntryToStridedPtrInfoMap)
+  for (const auto &P : Candidate->TreeEntryToStridedPtrInfoMap)
     VerifyEntry(P.first);
-  for (const TreeEntry *TE : Candidate.SplatGatheredScalarsRoots)
+  for (const TreeEntry *TE : Candidate->SplatGatheredScalarsRoots)
     VerifyEntry(TE);
-  for (const auto &P : Candidate.CompressEntryToData)
+  for (const auto &P : Candidate->CompressEntryToData)
     VerifyEntry(P.first);
-  for (const auto &P : Candidate.PairedDivisions)
+  for (const auto &P : Candidate->PairedDivisions)
     VerifyEntry(P.first);
-  for (const auto &P : Candidate.GatherChoices) {
+  for (const auto &P : Candidate->GatherChoices) {
     VerifyEntry(P.first);
     for (const GatherChoice &Choice : P.second)
       for (const TreeEntry *TE : Choice)
@@ -8969,7 +8975,7 @@ void BoUpSLP::verifyCandidateOwnership() const {
     VerifyEntry(&EU.E);
   for (const ExternalUser &EU : Shared.PairedDivisionUses)
     VerifyEntry(&EU.E);
-  for (const auto &P : Candidate.MinBWs)
+  for (const auto &P : Candidate->MinBWs)
     VerifyEntry(P.first);
 
   for (const auto &P : BlocksSchedules) {
@@ -8991,12 +8997,12 @@ void BoUpSLP::buildTree(ArrayRef<Value *> Roots,
                         const SmallDenseSet<Value *> &UserIgnoreLst,
                         ArrayRef<Value *> UnfrozenOrLikeCmpOps) {
   resetCandidate();
-  assert(Candidate.TreeEntryToStridedPtrInfoMap.empty() &&
+  assert(Candidate->TreeEntryToStridedPtrInfoMap.empty() &&
          "TreeEntryToStridedPtrInfoMap is not cleared");
   assert(!UserIgnoreLst.empty() && "Expected non-empty list of ignored users.");
-  Candidate.UserIgnoreSet = UserIgnoreLst;
+  Candidate->UserIgnoreSet = UserIgnoreLst;
   for (Value *CmpOp : UnfrozenOrLikeCmpOps)
-    Candidate.OrLikeFreezes.try_emplace(CmpOp, nullptr);
+    Candidate->OrLikeFreezes.try_emplace(CmpOp, nullptr);
   if (!allSameType(Roots))
     return;
   buildTreeRec(Roots, 0, EdgeInfo());
@@ -9009,7 +9015,7 @@ void BoUpSLP::buildTree(ArrayRef<Value *> Roots,
 
 void BoUpSLP::buildTree(ArrayRef<Value *> Roots) {
   resetCandidate();
-  assert(Candidate.TreeEntryToStridedPtrInfoMap.empty() &&
+  assert(Candidate->TreeEntryToStridedPtrInfoMap.empty() &&
          "TreeEntryToStridedPtrInfoMap is not cleared");
   if (!allSameType(Roots))
     return;
@@ -9175,13 +9181,13 @@ void BoUpSLP::tryToVectorizeGatheredLoads(
         std::tuple<BasicBlock *, Value *, Type *>,
         SmallVector<SmallVector<std::pair<LoadInst *, int64_t>>>, 8>
         &GatheredLoads) {
-  Candidate.GatheredLoadsEntriesFirst = Candidate.VectorizableTree.size();
+  Candidate->GatheredLoadsEntriesFirst = Candidate->VectorizableTree.size();
 
   SmallVector<SmallPtrSet<const Value *, 4>> LoadSetsToVectorize(
-      Candidate.LoadEntriesToVectorize.size());
+      Candidate->LoadEntriesToVectorize.size());
   for (auto [Idx, Set] :
-       zip(Candidate.LoadEntriesToVectorize, LoadSetsToVectorize))
-    Set.insert_range(Candidate.VectorizableTree[Idx]->Scalars);
+       zip(Candidate->LoadEntriesToVectorize, LoadSetsToVectorize))
+    Set.insert_range(Candidate->VectorizableTree[Idx]->Scalars);
 
   // Sort loads by distance.
   auto LoadSorter = [](const std::pair<LoadInst *, int64_t> &L1,
@@ -9509,9 +9515,9 @@ void BoUpSLP::tryToVectorizeGatheredLoads(
               // Cannot represent the loads as consecutive vectorizable nodes -
               // just exit.
               unsigned ConsecutiveNodesSize = 0;
-              if (!Candidate.LoadEntriesToVectorize.empty() &&
+              if (!Candidate->LoadEntriesToVectorize.empty() &&
                   InterleaveFactor == 0 &&
-                  any_of(zip(Candidate.LoadEntriesToVectorize,
+                  any_of(zip(Candidate->LoadEntriesToVectorize,
                              LoadSetsToVectorize),
                          [&, Slice = Slice](const auto &P) {
                            const auto *It = find_if(Slice, [&](Value *V) {
@@ -9520,7 +9526,7 @@ void BoUpSLP::tryToVectorizeGatheredLoads(
                            if (It == Slice.end())
                              return false;
                            const TreeEntry &TE =
-                               *Candidate.VectorizableTree[std::get<0>(P)];
+                               *Candidate->VectorizableTree[std::get<0>(P)];
                            ArrayRef<Value *> VL = TE.Scalars;
                            OrdersType Order;
                            SmallVector<Value *> PointerOps;
@@ -9565,23 +9571,23 @@ void BoUpSLP::tryToVectorizeGatheredLoads(
                   continue;
                 // Check if the subslice is to be-vectorized entry, which is not
                 // equal to entry.
-                if (any_of(zip(Candidate.LoadEntriesToVectorize,
+                if (any_of(zip(Candidate->LoadEntriesToVectorize,
                                LoadSetsToVectorize),
                            [&](const auto &P) {
                              return !SubSlice.equals(
                                         Candidate
-                                            .VectorizableTree[std::get<0>(P)]
+                                            ->VectorizableTree[std::get<0>(P)]
                                             ->Scalars) &&
                                     set_is_subset(SubSlice, std::get<1>(P));
                            }))
                   continue;
-                unsigned Sz = Candidate.VectorizableTree.size();
+                unsigned Sz = Candidate->VectorizableTree.size();
                 // A chunk smaller than InterleaveFactor cannot form an
                 // interleave group; keep it non-interleaved instead.
                 buildTreeRec(
                     SubSlice, 0, EdgeInfo(),
                     SubSlice.size() >= InterleaveFactor ? InterleaveFactor : 0);
-                if (Sz == Candidate.VectorizableTree.size()) {
+                if (Sz == Candidate->VectorizableTree.size()) {
                   IsVectorized = false;
                   // Try non-interleaved vectorization with smaller vector
                   // factor.
@@ -9624,8 +9630,8 @@ void BoUpSLP::tryToVectorizeGatheredLoads(
     }
   }
   // Try to vectorize postponed load entries, previously marked as gathered.
-  for (unsigned Idx : Candidate.LoadEntriesToVectorize) {
-    const TreeEntry &E = *Candidate.VectorizableTree[Idx];
+  for (unsigned Idx : Candidate->LoadEntriesToVectorize) {
+    const TreeEntry &E = *Candidate->VectorizableTree[Idx];
     SmallVector<Value *> GatheredScalars(E.Scalars.begin(), E.Scalars.end());
     // Avoid reordering, if possible.
     if (!E.ReorderIndices.empty()) {
@@ -9639,9 +9645,9 @@ void BoUpSLP::tryToVectorizeGatheredLoads(
   }
   // If no new entries created, consider it as no gathered loads entries must be
   // handled.
-  if (static_cast<unsigned>(*Candidate.GatheredLoadsEntriesFirst) ==
-      Candidate.VectorizableTree.size())
-    Candidate.GatheredLoadsEntriesFirst.reset();
+  if (static_cast<unsigned>(*Candidate->GatheredLoadsEntriesFirst) ==
+      Candidate->VectorizableTree.size())
+    Candidate->GatheredLoadsEntriesFirst.reset();
 }
 
 /// Generates key/subkey pair for the given value to provide effective sorting
@@ -9926,13 +9932,13 @@ BoUpSLP::TreeEntry::EntryState BoUpSLP::getScalarsVectorizationState(
     // from such a struct, we read/write packed bits disagreeing with the
     // unvectorized version.
     auto IsGatheredNode = [&]() {
-      if (!Candidate.GatheredLoadsEntriesFirst)
+      if (!Candidate->GatheredLoadsEntriesFirst)
         return false;
       return all_of(VL, [&](Value *V) {
         if (isa<PoisonValue>(V))
           return true;
         return any_of(getTreeEntries(V), [&](const TreeEntry *TE) {
-          return TE->Idx >= *Candidate.GatheredLoadsEntriesFirst;
+          return TE->Idx >= *Candidate->GatheredLoadsEntriesFirst;
         });
       });
     };
@@ -9949,41 +9955,41 @@ BoUpSLP::TreeEntry::EntryState BoUpSLP::getScalarsVectorizationState(
     case LoadsState::Vectorize:
       return TreeEntry::Vectorize;
     case LoadsState::CompressVectorize:
-      if (!Candidate.IsGraphTransformMode &&
-          Candidate.VectorizableTree.size() > 1) {
+      if (!Candidate->IsGraphTransformMode &&
+          Candidate->VectorizableTree.size() > 1) {
         // Delay slow vectorized nodes for better vectorization attempts.
-        Candidate.LoadEntriesToVectorize.insert(
-            Candidate.VectorizableTree.size());
+        Candidate->LoadEntriesToVectorize.insert(
+            Candidate->VectorizableTree.size());
         return TreeEntry::NeedToGather;
       }
       return IsGatheredNode() ? TreeEntry::NeedToGather
                               : TreeEntry::CompressVectorize;
     case LoadsState::ScatterVectorize:
-      if (!Candidate.IsGraphTransformMode &&
-          Candidate.VectorizableTree.size() > 1) {
+      if (!Candidate->IsGraphTransformMode &&
+          Candidate->VectorizableTree.size() > 1) {
         // Delay slow vectorized nodes for better vectorization attempts.
-        Candidate.LoadEntriesToVectorize.insert(
-            Candidate.VectorizableTree.size());
+        Candidate->LoadEntriesToVectorize.insert(
+            Candidate->VectorizableTree.size());
         return TreeEntry::NeedToGather;
       }
       return IsGatheredNode() ? TreeEntry::NeedToGather
                               : TreeEntry::ScatterVectorize;
     case LoadsState::StridedVectorize:
-      if (!Candidate.IsGraphTransformMode &&
-          Candidate.VectorizableTree.size() > 1) {
+      if (!Candidate->IsGraphTransformMode &&
+          Candidate->VectorizableTree.size() > 1) {
         // Delay slow vectorized nodes for better vectorization attempts.
-        Candidate.LoadEntriesToVectorize.insert(
-            Candidate.VectorizableTree.size());
+        Candidate->LoadEntriesToVectorize.insert(
+            Candidate->VectorizableTree.size());
         return TreeEntry::NeedToGather;
       }
       return IsGatheredNode() ? TreeEntry::NeedToGather
                               : TreeEntry::StridedVectorize;
     case LoadsState::BlendedLoadVectorize:
-      if (!Candidate.IsGraphTransformMode &&
-          Candidate.VectorizableTree.size() > 1) {
+      if (!Candidate->IsGraphTransformMode &&
+          Candidate->VectorizableTree.size() > 1) {
         // Delay slow vectorized nodes for better vectorization attempts.
-        Candidate.LoadEntriesToVectorize.insert(
-            Candidate.VectorizableTree.size());
+        Candidate->LoadEntriesToVectorize.insert(
+            Candidate->VectorizableTree.size());
         return TreeEntry::NeedToGather;
       }
       return IsGatheredNode() ? TreeEntry::NeedToGather
@@ -10701,7 +10707,7 @@ bool BoUpSLP::tryToFindDuplicates(SmallVectorImpl<Value *> &VL,
     }
     InstructionCost CostDiff = UniquesCost - InsertsCost;
     if (CostDiff < TTI::TCC_Expensive ||
-        (getCurrentTreeSize() == 0 && Candidate.isReductionTree() &&
+        (getCurrentTreeSize() == 0 && Candidate->isReductionTree() &&
          CostDiff == TTI::TCC_Expensive))
       return std::make_pair(S && (!S.isAltShuffle() || !BuildGatherOnly),
                             false);
@@ -10878,9 +10884,9 @@ bool BoUpSLP::canBuildSplitNode(ArrayRef<Value *> VL,
                                     Op2);
     InstructionCost NewCost =
         NewVecOpsCost + InsertCost +
-        (!Candidate.VectorizableTree.empty() &&
-                 Candidate.getRootNode().hasState() &&
-                 Candidate.getRootNode().getOpcode() == Instruction::Store
+        (!Candidate->VectorizableTree.empty() &&
+                 Candidate->getRootNode().hasState() &&
+                 Candidate->getRootNode().getOpcode() == Instruction::Store
              ? NewShuffleCost
              : 0);
     // If not profitable to split - exit.
@@ -12466,7 +12472,7 @@ public:
 } // namespace
 
 void BoUpSLP::tryToVectorizeSplatGatheredScalars() {
-  unsigned PrevTreeSize = Candidate.VectorizableTree.size();
+  unsigned PrevTreeSize = Candidate->VectorizableTree.size();
   auto LoadsSubkey = [](size_t /*Key*/, LoadInst *LI) {
     return hash_value(getUnderlyingObject(LI->getPointerOperand()));
   };
@@ -12478,7 +12484,7 @@ void BoUpSLP::tryToVectorizeSplatGatheredScalars() {
       Groups;
   // Only gathers with vectorized (non-gather) users can reuse the broadcast.
   for (const std::unique_ptr<TreeEntry> &TE : make_filter_range(
-           Candidate.VectorizableTree,
+           Candidate->VectorizableTree,
            [&](const std::unique_ptr<TreeEntry> &TE) {
              return TE->isGather() && TE->UserTreeIndex &&
                     !TE->UserTreeIndex.UserTE->isGather() &&
@@ -12490,7 +12496,7 @@ void BoUpSLP::tryToVectorizeSplatGatheredScalars() {
     if (!I ||
         isa<ExtractElementInst, InsertElementInst, ShuffleVectorInst>(I) ||
         I->getType()->isVoidTy() || isVectorized(I) || isDeleted(I) ||
-        Candidate.UserIgnoreSet.contains(I))
+        Candidate->UserIgnoreSet.contains(I))
       continue;
     // Scheduling new memory bundles in a to-be-versioned tree records extra
     // alias-check pairs and can push the region over the versioning limits.
@@ -12518,12 +12524,12 @@ void BoUpSLP::tryToVectorizeSplatGatheredScalars() {
       // Copyable-aware check so bundles with copyable lanes are not skipped.
       if (!Analysis.buildInstructionsState(Group.getArrayRef(), *this))
         continue;
-      unsigned PrevSize = Candidate.VectorizableTree.size();
+      unsigned PrevSize = Candidate->VectorizableTree.size();
       // Copyable schedule data is keyed by edge, so each root needs its own.
       buildTreeRec(Group.getArrayRef(), 0, EdgeInfo(nullptr, PrevSize));
-      if (PrevSize == Candidate.VectorizableTree.size())
+      if (PrevSize == Candidate->VectorizableTree.size())
         continue;
-      TreeEntry *NewRoot = Candidate.VectorizableTree[PrevSize].get();
+      TreeEntry *NewRoot = Candidate->VectorizableTree[PrevSize].get();
       if (NewRoot->isGather()) {
         // Failed to vectorize the bundle: drop the added gather entry, it has
         // no users and only adds cost.
@@ -12532,8 +12538,8 @@ void BoUpSLP::tryToVectorizeSplatGatheredScalars() {
           if (It != Shared.ValueToGatherNodes.end())
             It->second.remove(NewRoot);
         }
-        Candidate.LoadEntriesToVectorize.remove(PrevSize);
-        Candidate.VectorizableTree.pop_back();
+        Candidate->LoadEntriesToVectorize.remove(PrevSize);
+        Candidate->VectorizableTree.pop_back();
         continue;
       }
       // The root has no users, the gathers reuse its lanes by value: keep the
@@ -12541,13 +12547,13 @@ void BoUpSLP::tryToVectorizeSplatGatheredScalars() {
       if (NewRoot->State == TreeEntry::Vectorize &&
           NewRoot->getOpcode() == Instruction::Load)
         NewRoot->ReorderIndices.clear();
-      Candidate.SplatGatheredScalarsRoots.push_back(NewRoot);
+      Candidate->SplatGatheredScalarsRoots.push_back(NewRoot);
     }
   };
   BuildSubtree(Groups);
   BuildSubtree(FallbackGroups);
-  Candidate.NumCanonicalSplatSubtreeEntries =
-      Candidate.VectorizableTree.size() - PrevTreeSize;
+  Candidate->NumCanonicalSplatSubtreeEntries =
+      Candidate->VectorizableTree.size() - PrevTreeSize;
 }
 
 SmallVector<std::pair<unsigned, SmallVector<int>>>
@@ -12592,7 +12598,7 @@ bool BoUpSLP::isUsedOnlyByFPMath(const EdgeInfo &UserTreeIdx) const {
   };
   // A slice of a gather node is used only by the user of the gather node.
   EdgeInfo EI = UserTreeIdx;
-  bool IsRoot = Candidate.VectorizableTree.empty();
+  bool IsRoot = Candidate->VectorizableTree.empty();
   while (EI.UserTE && EI.EdgeIdx == UINT_MAX) {
     IsRoot = EI.UserTE->Idx == 0;
     EI = EI.UserTE->UserTreeIndex;
@@ -12603,8 +12609,8 @@ bool BoUpSLP::isUsedOnlyByFPMath(const EdgeInfo &UserTreeIdx) const {
            !UserTE->hasBlendedCopyables() && IsFPMath(UserTE->getMainOp()) &&
            IsFPMath(UserTE->getAltOp());
   // The root vector of a reduction tree is used only by the reduction ops.
-  return IsRoot && Candidate.isReductionTree() &&
-         all_of(Candidate.UserIgnoreSet, [&](Value *V) {
+  return IsRoot && Candidate->isReductionTree() &&
+         all_of(Candidate->UserIgnoreSet, [&](Value *V) {
            auto *I = dyn_cast<Instruction>(V);
            return I && IsFPMath(I);
          });
@@ -12620,7 +12626,7 @@ BoUpSLP::getScalarsVectorizationLegality(ArrayRef<Value *> VL, unsigned Depth,
       VL, *this, /*WithProfitabilityCheck=*/true, /*SkipSameCodeCheck=*/false,
       isUsedOnlyByFPMath(UserTreeIdx));
   // All compares of a chain must use the same frozen value.
-  if (Candidate.needsOrLikeFreeze(VL))
+  if (Candidate->needsOrLikeFreeze(VL))
     return ScalarsVectorizationLegality(S, /*IsLegal=*/false,
                                         /*TryToFindDuplicates=*/true,
                                         /*TrySplitVectorize=*/false);
@@ -12638,7 +12644,7 @@ BoUpSLP::getScalarsVectorizationLegality(ArrayRef<Value *> VL, unsigned Depth,
     if (RegionEntry)
       S = RegionS;
   }
-  auto IsRdxOp = [&](Value *V) { return Candidate.UserIgnoreSet.contains(V); };
+  auto IsRdxOp = [&](Value *V) { return Candidate->UserIgnoreSet.contains(V); };
 
   bool AreScatterAllGEPSameBlock = false;
   if (!S) {
@@ -12671,7 +12677,7 @@ BoUpSLP::getScalarsVectorizationLegality(ArrayRef<Value *> VL, unsigned Depth,
       // The or-like selects are vectorized only in the root select node.
       return ScalarsVectorizationLegality(
           S, /*IsLegal=*/false, /*TryToFindDuplicates=*/true,
-          /*TrySplitVectorize=*/!Candidate.isReductionTree() ||
+          /*TrySplitVectorize=*/!Candidate->isReductionTree() ||
               none_of(VL, IsRdxOp));
     }
     // Reset S to make it GetElementPtr kind of node.
@@ -12785,16 +12791,16 @@ BoUpSLP::getScalarsVectorizationLegality(ArrayRef<Value *> VL, unsigned Depth,
 
   // An inversed condition lane no longer produces the original scalar value, so
   // do not re-vectorize its user in another node.
-  if (!Candidate.InversedConditions.empty()) {
+  if (!Candidate->InversedConditions.empty()) {
     assert(none_of(VL,
                    [&](Value *V) {
-                     return Candidate.InversedConditions.contains(V);
+                     return Candidate->InversedConditions.contains(V);
                    }) &&
            "Cannot reuse inversed condition lane.");
     if (any_of(make_isa_range<Instruction>(VL), [&](Instruction *I) {
           return !S.isCopyableElement(I) &&
                  any_of(I->operands(), [&](Value *Op) {
-                   return Candidate.InversedConditions.contains(Op);
+                   return Candidate->InversedConditions.contains(Op);
                  });
         })) {
       LLVM_DEBUG(dbgs() << "SLP: Gathering due to inversed condition.\n");
@@ -12848,8 +12854,8 @@ BoUpSLP::getScalarsVectorizationLegality(ArrayRef<Value *> VL, unsigned Depth,
         if (isVectorized(I))
           Vectorized.clearBit(Idx);
         else if (!I->hasOneUser() &&
-                 !areAllUsersVectorized(I, Candidate.isReductionTree()
-                                               ? &Candidate.UserIgnoreSet
+                 !areAllUsersVectorized(I, Candidate->isReductionTree()
+                                               ? &Candidate->UserIgnoreSet
                                                : nullptr))
           Extracted.setBit(Idx);
       }
@@ -12881,7 +12887,7 @@ BoUpSLP::getScalarsVectorizationLegality(ArrayRef<Value *> VL, unsigned Depth,
 
   // Only or-like selects can be both reduction operations and reduced values.
   // Model them as copyable lanes of a non-reduction select at the root.
-  if (Candidate.isReductionTree() && any_of(VL, IsRdxOp)) {
+  if (Candidate->isReductionTree() && any_of(VL, IsRdxOp)) {
     InstructionsState OrLikeS =
         !UserTreeIdx.UserTE && !RegionEntry &&
                 S.getOpcode() == Instruction::Select &&
@@ -13172,11 +13178,11 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
                                        /*SameVF=*/true))) {
         // Build gather node for loads, they will be gathered later.
         TE->CombinedEntriesWithIndices.emplace_back(
-            Candidate.VectorizableTree.size(), Idx == 0 ? 0 : Op1.size());
+            Candidate->VectorizableTree.size(), Idx == 0 ? 0 : Op1.size());
         (void)newTreeEntry(Op, TreeEntry::NeedToGather, Invalid, S, {TE, Idx});
       } else {
         TE->CombinedEntriesWithIndices.emplace_back(
-            Candidate.VectorizableTree.size(), Idx == 0 ? 0 : Op1.size());
+            Candidate->VectorizableTree.size(), Idx == 0 ? 0 : Op1.size());
         buildTreeRec(Op, Depth, {TE, Idx});
       }
     };
@@ -13279,7 +13285,7 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
   // form a single vector load, to load them at once with the gathered loads.
   auto IsMergeableLoadOperand = [&]() {
     const TreeEntry *UserTE = UserTreeIdx.UserTE;
-    if (Candidate.IsGraphTransformMode || ReuseShuffleIndices.empty() ||
+    if (Candidate->IsGraphTransformMode || ReuseShuffleIndices.empty() ||
         S.getOpcode() != Instruction::Load ||
         isa<FixedVectorType>(S.getMainOp()->getType()) || !UserTE ||
         UserTE->State != TreeEntry::Vectorize || UserTE->isAltShuffle() ||
@@ -13299,7 +13305,8 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
                              PoolSPtrInfo) == LoadsState::Vectorize;
   };
   if (State == TreeEntry::Vectorize && IsMergeableLoadOperand()) {
-    Candidate.LoadEntriesToVectorize.insert(Candidate.VectorizableTree.size());
+    Candidate->LoadEntriesToVectorize.insert(
+        Candidate->VectorizableTree.size());
     State = TreeEntry::NeedToGather;
   }
   // The calls of the library function without the vector variant for all the
@@ -13328,7 +13335,7 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
   // Check the loop nest. We need to be sure we handle a single loop nest at a
   // time to avoid incorrect cost estimation because of the loop aware cost
   // model.
-  if (Candidate.VectorizableTree.empty()) {
+  if (Candidate->VectorizableTree.empty()) {
     assert(Shared.CurrentLoopNest.empty() && "Expected empty loop nest");
     // Process the first node? Initial fill of the loop nest.
     BasicBlock *Parent = S.getMainOp()->getParent();
@@ -13461,7 +13468,7 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
         return;
     }
     newGatherTreeEntry(VL, S, UserTreeIdx, ReuseShuffleIndices);
-    Candidate.NonScheduledFirst.insert(VL.front());
+    Candidate->NonScheduledFirst.insert(VL.front());
     if (S.getOpcode() == Instruction::Load &&
         BS.ScheduleRegionSize < BS.ScheduleRegionSizeLimit)
       registerNonVectorizableLoads(ArrayRef(VL));
@@ -13702,7 +13709,7 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
         // Vectorizing non-consecutive loads with `llvm.masked.gather`.
         TE = newTreeEntry(VL, TreeEntry::StridedVectorize, Bundle, S,
                           UserTreeIdx, ReuseShuffleIndices, CurrentOrder);
-        Candidate.TreeEntryToStridedPtrInfoMap[TE] = SPtrInfo;
+        Candidate->TreeEntryToStridedPtrInfoMap[TE] = SPtrInfo;
         LLVM_DEBUG(dbgs() << "SLP: added a new TreeEntry (strided LoadInst).\n";
                    TE->dump());
         break;
@@ -13764,19 +13771,19 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
     case Instruction::Trunc:
     case Instruction::FPTrunc:
     case Instruction::BitCast: {
-      auto [PrevMaxBW, PrevMinBW] = Candidate.CastMaxMinBWSizes.value_or(
+      auto [PrevMaxBW, PrevMinBW] = Candidate->CastMaxMinBWSizes.value_or(
           std::make_pair(std::numeric_limits<unsigned>::min(),
                          std::numeric_limits<unsigned>::max()));
       if (ShuffleOrOp == Instruction::ZExt ||
           ShuffleOrOp == Instruction::SExt) {
-        Candidate.CastMaxMinBWSizes = std::make_pair(
+        Candidate->CastMaxMinBWSizes = std::make_pair(
             std::max<unsigned>(DL->getTypeSizeInBits(VL0->getType()),
                                PrevMaxBW),
             std::min<unsigned>(
                 DL->getTypeSizeInBits(VL0->getOperand(0)->getType()),
                 PrevMinBW));
       } else if (ShuffleOrOp == Instruction::Trunc) {
-        Candidate.CastMaxMinBWSizes = std::make_pair(
+        Candidate->CastMaxMinBWSizes = std::make_pair(
             std::max<unsigned>(
                 DL->getTypeSizeInBits(VL0->getOperand(0)->getType()),
                 PrevMaxBW),
@@ -13793,7 +13800,7 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
       for (unsigned I : seq<unsigned>(VL0->getNumOperands()))
         buildTreeRec(TE->getOperand(I), Depth, {TE, I});
       if (ShuffleOrOp == Instruction::Trunc) {
-        Candidate.ExtraBitWidthNodes.insert(getOperandEntry(TE, 0)->Idx);
+        Candidate->ExtraBitWidthNodes.insert(getOperandEntry(TE, 0)->Idx);
       } else if (ShuffleOrOp == Instruction::SIToFP ||
                  ShuffleOrOp == Instruction::UIToFP) {
         unsigned NumSignBits =
@@ -13804,7 +13811,7 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
         }
         if (NumSignBits * 2 >=
             DL->getTypeSizeInBits(VL0->getOperand(0)->getType()))
-          Candidate.ExtraBitWidthNodes.insert(getOperandEntry(TE, 0)->Idx);
+          Candidate->ExtraBitWidthNodes.insert(getOperandEntry(TE, 0)->Idx);
       }
       return;
     }
@@ -13855,12 +13862,12 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
             computeNumSignBits(VL0->getOperand(0), SimplifyQuery(*DL, DT, AC));
         if (NumSignBits0 * 2 >=
             DL->getTypeSizeInBits(VL0->getOperand(0)->getType()))
-          Candidate.ExtraBitWidthNodes.insert(getOperandEntry(TE, 0)->Idx);
+          Candidate->ExtraBitWidthNodes.insert(getOperandEntry(TE, 0)->Idx);
         unsigned NumSignBits1 =
             computeNumSignBits(VL0->getOperand(1), SimplifyQuery(*DL, DT, AC));
         if (NumSignBits1 * 2 >=
             DL->getTypeSizeInBits(VL0->getOperand(1)->getType()))
-          Candidate.ExtraBitWidthNodes.insert(getOperandEntry(TE, 1)->Idx);
+          Candidate->ExtraBitWidthNodes.insert(getOperandEntry(TE, 1)->Idx);
       }
       return;
     }
@@ -13967,7 +13974,7 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
         TreeEntry *TE =
             newTreeEntry(VL, TreeEntry::StridedVectorize, Bundle, S,
                          UserTreeIdx, ReuseShuffleIndices, CurrentOrder);
-        Candidate.TreeEntryToStridedPtrInfoMap[TE] = SPtrInfo;
+        Candidate->TreeEntryToStridedPtrInfoMap[TE] = SPtrInfo;
         LLVM_DEBUG(
             dbgs() << "SLP: added a new TreeEntry (strided StoreInst).\n";
             TE->dump());
@@ -13981,7 +13988,7 @@ void BoUpSLP::buildTreeRec(ArrayRef<Value *> VLRef, unsigned Depth,
         TreeEntry *TE =
             newTreeEntry(VL, TreeEntry::ExpandVectorize, Bundle, S, UserTreeIdx,
                          ExpandShuffleMask, CurrentOrder);
-        Candidate.TreeEntryToStridedPtrInfoMap[TE] = SPtrInfo;
+        Candidate->TreeEntryToStridedPtrInfoMap[TE] = SPtrInfo;
         LLVM_DEBUG(
             dbgs()
                 << "SLP: added a new TreeEntry (expanded masked StoreInst).\n";
@@ -14319,7 +14326,7 @@ BoUpSLP::getFMulFusingUser(Instruction *I, bool InTree) const {
   // reduction operations itself. The lanes of the combined fmuladd node are
   // fused with its own fmul operand node, not with the other operand.
   if (getFusableFMulOperand(U, *TTI) != I ||
-      (InTree && (Candidate.UserIgnoreSet.contains(U) ||
+      (InTree && (Candidate->UserIgnoreSet.contains(U) ||
                   any_of(getTreeEntries(U), [](const TreeEntry *TE) {
                     return TE->CombinedOp == TreeEntry::FMulAdd;
                   }))))
@@ -14365,7 +14372,7 @@ bool BoUpSLP::bypassesInstCountCheck(InstructionCost TreeCost) const {
   if (!Opts.slp_vectorize_poor_throughput || TreeCost >= -getCostThreshold())
     return false;
   PoorThroughputOpCache Cache;
-  return any_of(Candidate.VectorizableTree,
+  return any_of(Candidate->VectorizableTree,
                 [&](const std::unique_ptr<TreeEntry> &Ptr) {
                   const TreeEntry &TE = *Ptr;
                   return TE.hasState() && !Shared.DeletedNodes.contains(&TE) &&
@@ -14381,7 +14388,7 @@ bool BoUpSLP::collectGatherUserOps(
     const TreeEntry &E, SmallVectorImpl<TTI::BuildVectorUseOp> &UserOps) const {
   UserOps.clear();
   for (const auto &TE :
-       make_filter_range(Candidate.VectorizableTree, [&](const auto &TE) {
+       make_filter_range(Candidate->VectorizableTree, [&](const auto &TE) {
          return !Shared.DeletedNodes.contains(TE.get());
        })) {
     if (!(TE->isGather() ||
@@ -14413,7 +14420,7 @@ bool BoUpSLP::collectGatherUserOps(
 
 uint64_t BoUpSLP::getNumScalarInsts(bool HasTreeLoop) {
   uint64_t Total = 0;
-  for (const std::unique_ptr<TreeEntry> &Ptr : Candidate.VectorizableTree) {
+  for (const std::unique_ptr<TreeEntry> &Ptr : Candidate->VectorizableTree) {
     const TreeEntry &TE = *Ptr;
     if (Shared.DeletedNodes.contains(&TE))
       continue;
@@ -14537,12 +14544,12 @@ uint64_t BoUpSLP::getNumVectorInsts(bool HasTreeLoop, bool CountExtracts) {
   // instructions. Doing the same for the other trees changes their VF=2
   // decisions.
   const bool HasFusedAlt = any_of(
-      Candidate.VectorizableTree,
+      Candidate->VectorizableTree,
       [&](const std::unique_ptr<TreeEntry> &Ptr) { return IsFusedAlt(*Ptr); });
   // Source vector -> max scale among the gather entries sharing it, so the
   // combined shufflevector is still weighted like an in-loop entry below.
   SmallDenseMap<Value *, uint64_t, 4> GatherExtractSourceVecs;
-  for (const std::unique_ptr<TreeEntry> &Ptr : Candidate.VectorizableTree) {
+  for (const std::unique_ptr<TreeEntry> &Ptr : Candidate->VectorizableTree) {
     const TreeEntry &TE = *Ptr;
     if (Shared.DeletedNodes.contains(&TE))
       continue;
@@ -14647,7 +14654,7 @@ uint64_t BoUpSLP::getNumVectorInsts(bool HasTreeLoop, bool CountExtracts) {
       continue;
     // The extract of the lane, which is free in the target, is not emitted.
     Type *ScalarTy = EU.Scalar->getType();
-    if (HasFusedAlt && !Candidate.MinBWs.contains(&EU.E) &&
+    if (HasFusedAlt && !Candidate->MinBWs.contains(&EU.E) &&
         VectorType::isValidElementType(ScalarTy) &&
         TTI->getVectorInstrCost(
             Instruction::ExtractElement,
@@ -14713,7 +14720,7 @@ void BoUpSLP::reorderGatherNode(TreeEntry &TE) {
     return;
 
   if (any_of(seq<unsigned>(TE.Idx), [&](unsigned Idx) {
-        return Candidate.VectorizableTree[Idx]->isSame(TE.Scalars);
+        return Candidate->VectorizableTree[Idx]->isSame(TE.Scalars);
       }))
     return;
 
@@ -14988,7 +14995,7 @@ bool BoUpSLP::matchesShlZExt(const TreeEntry &TE, OrdersType &Order,
   IsBSwap = false;
   ForLoads = false;
   if (TE.State != TreeEntry::Vectorize || TE.isAltShuffle() ||
-      !TE.isInOrder() || Candidate.MinBWs.contains(&TE) ||
+      !TE.isInOrder() || Candidate->MinBWs.contains(&TE) ||
       any_of(TE.Scalars, [&](Value *V) { return !hasSingleReductionUse(V); }))
     return false;
   Type *ScalarTy = TE.getMainOp()->getType();
@@ -15003,7 +15010,7 @@ bool BoUpSLP::matchesShlZExt(const TreeEntry &TE, OrdersType &Order,
   // Lhs should be zext i<stride> to I<sz>.
   if (!(LhsTE->State == TreeEntry::Vectorize &&
         LhsTE->getOpcode() == Instruction::ZExt && !LhsTE->isAltShuffle() &&
-        LhsTE->isInOrder() && !Candidate.MinBWs.contains(LhsTE) &&
+        LhsTE->isInOrder() && !Candidate->MinBWs.contains(LhsTE) &&
         all_of(LhsTE->Scalars, [](Value *V) { return V->hasOneUse(); })))
     return false;
   Type *SrcScalarTy = cast<ZExtInst>(LhsTE->getMainOp())->getSrcTy();
@@ -15012,7 +15019,7 @@ bool BoUpSLP::matchesShlZExt(const TreeEntry &TE, OrdersType &Order,
       !isPowerOf2_64(LhsTE->getVectorFactor()))
     return false;
   if (!(RhsTE->isGather() && RhsTE->isInOrder() &&
-        !Candidate.MinBWs.contains(RhsTE)))
+        !Candidate->MinBWs.contains(RhsTE)))
     return false;
   Order.clear();
   unsigned CurrentValue = 0;
@@ -15266,7 +15273,7 @@ bool BoUpSLP::matchesBitPack(const TreeEntry &TE) const {
          "Expected And or Shl node.");
   auto IsVectorizedOneUseNode = [&](const TreeEntry *N) {
     return N->State == TreeEntry::Vectorize && !N->isAltShuffle() &&
-           N->isInOrder() && !Candidate.MinBWs.contains(N) &&
+           N->isInOrder() && !Candidate->MinBWs.contains(N) &&
            all_of(N->Scalars, [&](Value *V) {
              return (N->hasCopyableElements() && N->isCopyableElement(V)) ||
                     (N == &TE ? hasSingleReductionUse(V) : V->hasOneUse());
@@ -15299,7 +15306,7 @@ bool BoUpSLP::matchesBitPack(const TreeEntry &TE) const {
   // node or a simple gather.
   if ((!LhsTE->isGather() && LhsTE->State != TreeEntry::Vectorize) ||
       (LhsTE->hasState() && LhsTE->isAltShuffle()) || !LhsTE->isInOrder() ||
-      Candidate.MinBWs.contains(LhsTE))
+      Candidate->MinBWs.contains(LhsTE))
     return false;
   std::optional<BitPackInfo> Info = computeBitPackLayout(TE);
   if (!Info)
@@ -15333,7 +15340,7 @@ bool BoUpSLP::canInverseCondition(Value *V) const {
   return V->hasOneUse() && getTreeEntries(V->user_back()).size() == 1 &&
          getTreeEntries(V).size() == 1 &&
          Shared.ValueToGatherNodes.lookup(V).empty() &&
-         none_of(Candidate.TreeEntryToStridedPtrInfoMap, [&](const auto &P) {
+         none_of(Candidate->TreeEntryToStridedPtrInfoMap, [&](const auto &P) {
            return P.second.StrideSCEV && !P.second.StrideVal &&
                   isValueUsedInSCEV(*SE, P.second.StrideSCEV, V);
          });
@@ -15424,8 +15431,8 @@ bool BoUpSLP::matchesInversedBitTestSelect(
   // vectorization.
   if (!Op1TE->isGather() || !Op1TE->isInOrder() || !Op2TE->isGather() ||
       !Op2TE->isInOrder() ||
-      Candidate.LoadEntriesToVectorize.contains(Op1TE->Idx) ||
-      Candidate.LoadEntriesToVectorize.contains(Op2TE->Idx))
+      Candidate->LoadEntriesToVectorize.contains(Op1TE->Idx) ||
+      Candidate->LoadEntriesToVectorize.contains(Op2TE->Idx))
     return false;
   // The inversed lanes must have the only select user, vectorized in a single
   // node.
@@ -15486,13 +15493,13 @@ bool BoUpSLP::matchesSelectOfBits(const TreeEntry &SelectTE) const {
     return false;
   if (!SelectTE.isInOrder())
     return false;
-  if (!Candidate.isReductionTree() || SelectTE.Idx != 0)
+  if (!Candidate->isReductionTree() || SelectTE.Idx != 0)
     return false;
   if (any_of(SelectTE.Scalars,
              [&](Value *V) { return !hasSingleReductionUse(V); }))
     return false;
   // Check that all reduction operands are or instructions.
-  if (any_of(Candidate.UserIgnoreSet,
+  if (any_of(Candidate->UserIgnoreSet,
              [](Value *V) { return !match(V, m_Or(m_Value(), m_Value())); }))
     return false;
   const TreeEntry *Op1TE = getOperandEntry(&SelectTE, 1);
@@ -15522,8 +15529,8 @@ bool BoUpSLP::matchesSelectOfBits(const TreeEntry &SelectTE) const {
   Type *CmpTy = CmpInst::makeCmpResultType(OpTy);
   auto *VecTy =
       cast<VectorType>(getWidenedType(ScalarTy, SelectTE.getVectorFactor()));
-  auto It = Candidate.MinBWs.find(&SelectTE);
-  if (It != Candidate.MinBWs.end()) {
+  auto It = Candidate->MinBWs.find(&SelectTE);
+  if (It != Candidate->MinBWs.end()) {
     auto *EffectiveScalarTy =
         IntegerType::get(F->getContext(), It->second.first);
     VecTy = cast<VectorType>(
@@ -15599,7 +15606,7 @@ void BoUpSLP::convertCompressedLoadToStrided(TreeEntry &E) {
       LI0->getPointerOperand(), CommonAlignment,
       TTI::CastContextHint::GatherScatter, CostKind, /*IsReverse=*/false);
   if (StridedCost >= CompressedCost && !Opts.slp_force_strided_loads) {
-    Candidate.CompressEntryToData.try_emplace(&E, std::move(CompressInfo));
+    Candidate->CompressEntryToData.try_emplace(&E, std::move(CompressInfo));
     return;
   }
 
@@ -15610,11 +15617,11 @@ void BoUpSLP::convertCompressedLoadToStrided(TreeEntry &E) {
            << "; CompressedCost = " << CompressedCost << "\n";
   });
   E.State = TreeEntry::StridedVectorize;
-  Candidate.TreeEntryToStridedPtrInfoMap[&E] = SPtrInfo;
+  Candidate->TreeEntryToStridedPtrInfoMap[&E] = SPtrInfo;
 }
 
 void BoUpSLP::transformNodes() {
-  Candidate.BaseGraphSize = Candidate.VectorizableTree.size();
+  Candidate->BaseGraphSize = Candidate->VectorizableTree.size();
   // Turn graph transforming mode on and off, when done.
   class GraphTransformModeRAAI {
     bool &SavedIsGraphTransformMode;
@@ -15625,11 +15632,11 @@ void BoUpSLP::transformNodes() {
       IsGraphTransformMode = true;
     }
     ~GraphTransformModeRAAI() { SavedIsGraphTransformMode = false; }
-  } TransformContext(Candidate.IsGraphTransformMode);
+  } TransformContext(Candidate->IsGraphTransformMode);
 
   // Perform transformations that modify nodes in-place last.
   llvm::scope_exit PreferStridedLoads([&] {
-    for (std::unique_ptr<TreeEntry> &E : Candidate.VectorizableTree) {
+    for (std::unique_ptr<TreeEntry> &E : Candidate->VectorizableTree) {
       if (E->State == TreeEntry::CompressVectorize &&
           !Shared.DeletedNodes.contains(E.get()))
         convertCompressedLoadToStrided(*E);
@@ -15664,22 +15671,22 @@ void BoUpSLP::transformNodes() {
   // maps the reduced values to the lanes by the root scalars. Put the distinct
   // sub-fields of the same wider scalar in the natural order to emit them
   // without a permutation.
-  if (Candidate.isReductionTree() && Candidate.getRootNode().isGather() &&
-      Candidate.getRootNode().ReuseShuffleIndices.empty())
+  if (Candidate->isReductionTree() && Candidate->getRootNode().isGather() &&
+      Candidate->getRootNode().ReuseShuffleIndices.empty())
     if (std::optional<std::tuple<Value *, unsigned, SmallVector<int>>> Fields =
-            matchGatheredExtractedFields(Candidate.getRootNode().Scalars,
+            matchGatheredExtractedFields(Candidate->getRootNode().Scalars,
                                          *DL)) {
       auto &[Src, FieldWidth, Mask] = *Fields;
       SmallVector<int> SortedMask(Mask);
       sort(SortedMask);
       if (equal(SortedMask,
                 seq<int>(Src->getType()->getIntegerBitWidth() / FieldWidth)))
-        reorderScalars(Candidate.getRootNode().Scalars, Mask);
+        reorderScalars(Candidate->getRootNode().Scalars, Mask);
     }
 
   // Try to reorder gather nodes for better vectorization opportunities.
-  for (unsigned Idx : seq<unsigned>(Candidate.BaseGraphSize)) {
-    TreeEntry &E = *Candidate.VectorizableTree[Idx];
+  for (unsigned Idx : seq<unsigned>(Candidate->BaseGraphSize)) {
+    TreeEntry &E = *Candidate->VectorizableTree[Idx];
     if (E.isGather())
       reorderGatherNode(E);
   }
@@ -15688,7 +15695,7 @@ void BoUpSLP::transformNodes() {
   // gathered nodes each having less than 16 elements.
   constexpr unsigned VFLimit = 16;
   bool ForceLoadGather =
-      count_if(Candidate.VectorizableTree,
+      count_if(Candidate->VectorizableTree,
                [&](const std::unique_ptr<TreeEntry> &TE) {
                  return TE->isGather() && TE->hasState() &&
                         TE->getOpcode() == Instruction::Load &&
@@ -15789,8 +15796,8 @@ void BoUpSLP::transformNodes() {
   SmallDenseMap<const Loop *, SmallVector<const TreeEntry *, 2>, 2>
       LoopHeaderPHIs;
   if (!LI->empty()) {
-    for (unsigned Idx : seq<unsigned>(Candidate.BaseGraphSize)) {
-      const TreeEntry *TE = Candidate.VectorizableTree[Idx].get();
+    for (unsigned Idx : seq<unsigned>(Candidate->BaseGraphSize)) {
+      const TreeEntry *TE = Candidate->VectorizableTree[Idx].get();
       if (TE->State == TreeEntry::Vectorize && TE->hasState() &&
           TE->getOpcode() == Instruction::PHI && TE->Scalars.size() > 2) {
         const BasicBlock *PhiBB = TE->getMainOp()->getParent();
@@ -15800,15 +15807,15 @@ void BoUpSLP::transformNodes() {
     }
   }
   // The tree may grow here, so iterate over nodes, built before.
-  for (unsigned Idx : seq<unsigned>(Candidate.BaseGraphSize)) {
-    TreeEntry &E = *Candidate.VectorizableTree[Idx];
+  for (unsigned Idx : seq<unsigned>(Candidate->BaseGraphSize)) {
+    TreeEntry &E = *Candidate->VectorizableTree[Idx];
     if (E.isGather()) {
       ArrayRef<Value *> VL = E.Scalars;
       const unsigned Sz = getVectorElementSize(VL.front());
       unsigned MinVF = getMinVF(2 * Sz);
       // Do not try partial vectorization for small nodes (<= 2), nodes with the
       // same opcode and same parent block or all constants.
-      if (VL.size() <= 2 || Candidate.LoadEntriesToVectorize.contains(Idx) ||
+      if (VL.size() <= 2 || Candidate->LoadEntriesToVectorize.contains(Idx) ||
           !(!E.hasState() || E.getOpcode() == Instruction::Load ||
             // We use allSameOpcode instead of isAltShuffle because we don't
             // want to use interchangeable instruction here.
@@ -15964,13 +15971,13 @@ void BoUpSLP::transformNodes() {
               };
               // Try to vectorize reduced values or if all users are vectorized.
               // For expensive instructions extra extracts might be profitable.
-              if ((!Candidate.isReductionTree() || E.Idx != 0) &&
+              if ((!Candidate->isReductionTree() || E.Idx != 0) &&
                   IsMainOpCheap() &&
                   !all_of(make_isa_range<Instruction>(Slice),
                           [&](Instruction *I) {
                             return areAllUsersVectorized(
-                                I, Candidate.isReductionTree()
-                                       ? &Candidate.UserIgnoreSet
+                                I, Candidate->isReductionTree()
+                                       ? &Candidate->UserIgnoreSet
                                        : nullptr);
                           }))
                 continue;
@@ -15990,7 +15997,7 @@ void BoUpSLP::transformNodes() {
                     registerNonVectorizableLoads(Slice);
                     // If reductions and the scalars from the root node are
                     // analyzed - mark as non-vectorizable reduction.
-                    if (Candidate.isReductionTree() && E.Idx == 0)
+                    if (Candidate->isReductionTree() && E.Idx == 0)
                       analyzedReductionVals(Slice);
                   }
                   continue;
@@ -16032,20 +16039,21 @@ void BoUpSLP::transformNodes() {
             // If any instruction is vectorized already - do not try again.
             SameTE = getSameValuesTreeEntry(*It, Slice);
           }
-          unsigned PrevSize = Candidate.VectorizableTree.size();
+          unsigned PrevSize = Candidate->VectorizableTree.size();
           [[maybe_unused]] unsigned PrevEntriesSize =
-              Candidate.LoadEntriesToVectorize.size();
+              Candidate->LoadEntriesToVectorize.size();
           buildTreeRec(Slice, 0, EdgeInfo(&E, UINT_MAX));
-          if (PrevSize + 1 == Candidate.VectorizableTree.size() && !SameTE &&
-              Candidate.VectorizableTree[PrevSize]->isGather() &&
-              Candidate.VectorizableTree[PrevSize]->hasState() &&
-              Candidate.VectorizableTree[PrevSize]->getOpcode() !=
+          if (PrevSize + 1 == Candidate->VectorizableTree.size() && !SameTE &&
+              Candidate->VectorizableTree[PrevSize]->isGather() &&
+              Candidate->VectorizableTree[PrevSize]->hasState() &&
+              Candidate->VectorizableTree[PrevSize]->getOpcode() !=
                   Instruction::ExtractElement &&
               !isSplat(Slice)) {
-            if (Candidate.isReductionTree() && E.Idx == 0 && VF == 2)
+            if (Candidate->isReductionTree() && E.Idx == 0 && VF == 2)
               analyzedReductionVals(Slice);
-            Candidate.VectorizableTree.pop_back();
-            assert(PrevEntriesSize == Candidate.LoadEntriesToVectorize.size() &&
+            Candidate->VectorizableTree.pop_back();
+            assert(PrevEntriesSize ==
+                       Candidate->LoadEntriesToVectorize.size() &&
                    "LoadEntriesToVectorize expected to remain the same");
             continue;
           }
@@ -16102,7 +16110,7 @@ void BoUpSLP::transformNodes() {
           StridedPtrInfo SPtrInfo;
           SPtrInfo.StrideVal = ConstantInt::get(StrideTy, 1);
           SPtrInfo.Ty = VecTy;
-          Candidate.TreeEntryToStridedPtrInfoMap[&E] = SPtrInfo;
+          Candidate->TreeEntryToStridedPtrInfoMap[&E] = SPtrInfo;
           E.State = TreeEntry::StridedVectorize;
         }
       }
@@ -16145,7 +16153,7 @@ void BoUpSLP::transformNodes() {
           StridedPtrInfo SPtrInfo;
           SPtrInfo.StrideVal = ConstantInt::get(StrideTy, 1);
           SPtrInfo.Ty = VecTy;
-          Candidate.TreeEntryToStridedPtrInfoMap[&E] = SPtrInfo;
+          Candidate->TreeEntryToStridedPtrInfoMap[&E] = SPtrInfo;
         }
       } else if (!E.ReorderIndices.empty()) {
         // Check for interleaved stores.
@@ -16219,7 +16227,7 @@ void BoUpSLP::transformNodes() {
         ValueList &Op1 = E.getOperand(1);
         ValueList &Op2 = E.getOperand(2);
         for (const unsigned Idx : InversedCmpsIndices.set_bits()) {
-          Candidate.InversedConditions.insert(CmpTE->Scalars[Idx]);
+          Candidate->InversedConditions.insert(CmpTE->Scalars[Idx]);
           Value *V1 = Op1TE->Scalars[Idx];
           Value *V2 = Op2TE->Scalars[Idx];
           std::swap(Op1TE->Scalars[Idx], Op2TE->Scalars[Idx]);
@@ -16257,11 +16265,11 @@ void BoUpSLP::transformNodes() {
         break;
       if (E.Idx != 0 || DL->isBigEndian())
         break;
-      if (!Candidate.isReductionTree())
+      if (!Candidate->isReductionTree())
         break;
       // Check that all reduction operands are disjoint or instructions.
       if (E.getOpcode() == Instruction::Shl &&
-          all_of(Candidate.UserIgnoreSet, [](Value *V) {
+          all_of(Candidate->UserIgnoreSet, [](Value *V) {
             return match(V, m_DisjointOr(m_Value(), m_Value()));
           })) {
         OrdersType Order;
@@ -16304,7 +16312,7 @@ void BoUpSLP::transformNodes() {
         }
       }
       // Check that all reduction operands are or instructions.
-      if (any_of(Candidate.UserIgnoreSet, [](Value *V) {
+      if (any_of(Candidate->UserIgnoreSet, [](Value *V) {
             return !match(V, m_Or(m_Value(), m_Value()));
           }))
         break;
@@ -16357,7 +16365,7 @@ void BoUpSLP::transformNodes() {
   // The nodes, built for the slices of the gathered nodes, are fused with their
   // fmul operands in the vector code too.
   for (std::unique_ptr<TreeEntry> &TE :
-       drop_begin(Candidate.VectorizableTree, Candidate.BaseGraphSize))
+       drop_begin(Candidate->VectorizableTree, Candidate->BaseGraphSize))
     if (TE->hasState() &&
         is_contained({Instruction::FAdd, Instruction::FSub}, TE->getOpcode()))
       CombineFMulAdd(*TE);
@@ -16366,7 +16374,7 @@ void BoUpSLP::transformNodes() {
   // swap of the scalar, if profitable.
   SmallVector<TreeEntry *> GatherNodes;
   SmallVector<SmallVector<Value *>> GatheredScalars;
-  for (const std::unique_ptr<TreeEntry> &TE : Candidate.VectorizableTree) {
+  for (const std::unique_ptr<TreeEntry> &TE : Candidate->VectorizableTree) {
     if (!TE->isGather() || !TE->ReuseShuffleIndices.empty() ||
         !TE->CombinedEntriesWithIndices.empty())
       continue;
@@ -16398,25 +16406,26 @@ void BoUpSLP::transformNodes() {
   for (unsigned Idx : BSwapGathers.set_bits())
     GatherNodes[Idx]->CombinedOp = TreeEntry::ExtractedFieldsBSwap;
 
-  if (Candidate.LoadEntriesToVectorize.empty()) {
+  if (Candidate->LoadEntriesToVectorize.empty()) {
     // Single load node - exit.
-    if (Candidate.VectorizableTree.size() <= 1 &&
-        Candidate.getRootNode().hasState() &&
-        Candidate.getRootNode().getOpcode() == Instruction::Load)
+    if (Candidate->VectorizableTree.size() <= 1 &&
+        Candidate->getRootNode().hasState() &&
+        Candidate->getRootNode().getOpcode() == Instruction::Load)
       return;
     // Small graph with small VF - exit.
     constexpr unsigned SmallTree = 3;
     constexpr unsigned SmallVF = 2;
-    if ((Candidate.VectorizableTree.size() <= SmallTree &&
-         Candidate.getRootNodeScalars().size() == SmallVF) ||
-        (Candidate.VectorizableTree.size() <= 2 && Candidate.isReductionTree()))
+    if ((Candidate->VectorizableTree.size() <= SmallTree &&
+         Candidate->getRootNodeScalars().size() == SmallVF) ||
+        (Candidate->VectorizableTree.size() <= 2 &&
+         Candidate->isReductionTree()))
       return;
 
-    if (Candidate.getRootNode().isNonPowOf2Vec() &&
+    if (Candidate->getRootNode().isNonPowOf2Vec() &&
         getCurrentCanonicalGraphSize() != getCurrentTreeSize() &&
-        Candidate.isReductionTree() &&
+        Candidate->isReductionTree() &&
         getCurrentCanonicalGraphSize() <= SmallTree &&
-        count_if(ArrayRef(Candidate.VectorizableTree)
+        count_if(ArrayRef(Candidate->VectorizableTree)
                      .drop_front(getCurrentCanonicalGraphSize()),
                  [](const std::unique_ptr<TreeEntry> &TE) {
                    return TE->isGather() && TE->hasState() &&
@@ -16432,7 +16441,7 @@ void BoUpSLP::transformNodes() {
                  SmallVector<SmallVector<std::pair<LoadInst *, int64_t>>>, 8>
       GatheredLoads;
 
-  for (std::unique_ptr<TreeEntry> &TE : Candidate.VectorizableTree) {
+  for (std::unique_ptr<TreeEntry> &TE : Candidate->VectorizableTree) {
     TreeEntry &E = *TE;
     if (E.isGather() &&
         ((E.hasState() && E.getOpcode() == Instruction::Load) ||
@@ -16784,8 +16793,8 @@ class BoUpSLP::ShuffleCostEstimator : public BaseShuffleAnalysis {
         return TTI::TCC_Free;
       Type *EScalarTy = E.Scalars.front()->getType();
       bool IsSigned = true;
-      if (auto It = R.Candidate.MinBWs.find(&E);
-          It != R.Candidate.MinBWs.end()) {
+      if (auto It = R.Candidate->MinBWs.find(&E);
+          It != R.Candidate->MinBWs.end()) {
         EScalarTy = IntegerType::get(EScalarTy->getContext(), It->second.first);
         IsSigned = It->second.second;
       }
@@ -17010,7 +17019,7 @@ public:
     // Check if it can be considered reused if same extractelements were
     // vectorized already.
     bool PrevNodeFound = any_of(
-        ArrayRef(R.Candidate.VectorizableTree).take_front(E->Idx),
+        ArrayRef(R.Candidate->VectorizableTree).take_front(E->Idx),
         [&](const std::unique_ptr<TreeEntry> &TE) {
           return ((TE->hasState() && !TE->isAltShuffle() &&
                    TE->getOpcode() == Instruction::ExtractElement) ||
@@ -17322,7 +17331,7 @@ public:
     // credited back for the gathers directly feeding the reduction.
     // Instructions vectorized elsewhere are skipped: their scalar cost is
     // already a part of the scalar baseline.
-    if (R.Candidate.isReductionTree() &&
+    if (R.Candidate->isReductionTree() &&
         (!E.UserTreeIndex || E.UserTreeIndex.UserTE->Idx == 0)) {
       auto GetScalarCost = [&](Instruction *I) {
         return isa<CastInst>(I)
@@ -17410,8 +17419,8 @@ public:
       for (auto [E, Idx] : SubVectors) {
         Type *EScalarTy = E->Scalars.front()->getType();
         bool IsSigned = true;
-        if (auto It = R.Candidate.MinBWs.find(E);
-            It != R.Candidate.MinBWs.end()) {
+        if (auto It = R.Candidate->MinBWs.find(E);
+            It != R.Candidate->MinBWs.end()) {
           EScalarTy =
               IntegerType::get(EScalarTy->getContext(), It->second.first);
           IsSigned = It->second.second;
@@ -17710,8 +17719,8 @@ BoUpSLP::getVectorSpillReloadCost(const TreeEntry *E, Type *ScalarTy,
 
   auto GetEntryVecTy = [&](const TreeEntry *TE) -> std::pair<Type *, Type *> {
     Type *ScalarTy = getValueType(TE->Scalars.front(), Opts.slp_revec);
-    auto BWIt = Candidate.MinBWs.find(TE);
-    if (BWIt != Candidate.MinBWs.end()) {
+    auto BWIt = Candidate->MinBWs.find(TE);
+    if (BWIt != Candidate->MinBWs.end()) {
       auto *VTy = dyn_cast<FixedVectorType>(ScalarTy);
       ScalarTy = IntegerType::get(F->getContext(), BWIt->second.first);
       if (VTy)
@@ -17723,7 +17732,7 @@ BoUpSLP::getVectorSpillReloadCost(const TreeEntry *E, Type *ScalarTy,
 
   if (E->State == TreeEntry::SplitVectorize) {
     for (const auto &[Idx, _] : E->CombinedEntriesWithIndices) {
-      const TreeEntry *OpTE = Candidate.VectorizableTree[Idx].get();
+      const TreeEntry *OpTE = Candidate->VectorizableTree[Idx].get();
 
       if (!CountedOpEntries.insert(OpTE).second)
         continue;
@@ -17805,7 +17814,7 @@ BoUpSLP::getVectorSpillReloadCost(const TreeEntry *E, Type *ScalarTy,
         TTI->getRegisterClassReloadCost(RegClass, CostKind);
     // No need to spill cost only for the root entry (Idx == 0), for reduction
     // and non-returning instructions, like void calls.
-    if (E->Idx > 0 || !Candidate.isReductionTree() ||
+    if (E->Idx > 0 || !Candidate->isReductionTree() ||
         !E->Scalars[0]->getType()->isVoidTy())
       SingleRegSpillReload +=
           TTI->getRegisterClassSpillCost(RegClass, CostKind);
@@ -17844,7 +17853,7 @@ InstructionCost BoUpSLP::getPairedDivisionsCost(const TreeEntry *E,
   assert((Opcode == Instruction::URem || Opcode == Instruction::SRem) &&
          "Expected remainder.");
   assert(RemCost.isValid() && "Expected valid remainder cost.");
-  Candidate.PairedDivisions.erase(E);
+  Candidate->PairedDivisions.erase(E);
   SmallVector<std::pair<Instruction *, unsigned>> Divs;
   ArrayRef<Value *> LHS = E->getOperand(0);
   ArrayRef<Value *> RHS = E->getOperand(1);
@@ -17913,7 +17922,7 @@ InstructionCost BoUpSLP::getPairedDivisionsCost(const TreeEntry *E,
       GetExtractsCost(LHSDemandedElts) + GetExtractsCost(RHSDemandedElts);
   if (Cost - OperandExtractsCost >= RemCost)
     return InstructionCost::getInvalid();
-  Candidate.PairedDivisions.try_emplace(E, std::move(Divs));
+  Candidate->PairedDivisions.try_emplace(E, std::move(Divs));
   return Cost;
 }
 
@@ -17934,8 +17943,8 @@ BoUpSLP::getGatherNodeCost(const TreeEntry *E, Type *ScalarTy,
     InitialChecked.emplace(llvm::from_range, CheckedExtracts);
   SmallVector<SmallVector<GatherCandidate>> Candidates;
   InstructionCost Cost = GetCost({}, CheckedExtracts, Candidates);
-  if (!Candidate.GatherChoices.empty())
-    Candidate.GatherChoices.erase(E);
+  if (!Candidate->GatherChoices.empty())
+    Candidate->GatherChoices.erase(E);
   // The local estimates of the parts are a heuristic cutoff for the trials,
   // they do not include the extract credits and are not used with them.
   const bool HasExtractCredits =
@@ -17988,7 +17997,7 @@ BoUpSLP::getGatherNodeCost(const TreeEntry *E, Type *ScalarTy,
   // The extracts are checked before the nodes are matched, so the trials
   // check the same extracts as the default node.
   if (IsCheaper)
-    Candidate.GatherChoices.try_emplace(E, std::move(Best));
+    Candidate->GatherChoices.try_emplace(E, std::move(Best));
   return Cost;
 }
 
@@ -18007,15 +18016,15 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
 
   // If we have computed a smaller type for the expression, update VecTy so
   // that the costs will be accurate.
-  auto It = Candidate.MinBWs.find(E);
+  auto It = Candidate->MinBWs.find(E);
   Type *OrigScalarTy = ScalarTy;
-  if (It != Candidate.MinBWs.end()) {
+  if (It != Candidate->MinBWs.end()) {
     auto *VecTy = dyn_cast<FixedVectorType>(ScalarTy);
     ScalarTy = IntegerType::get(F->getContext(), It->second.first);
     if (VecTy)
       ScalarTy = getWidenedType(ScalarTy, VecTy->getNumElements());
-  } else if (E->Idx == 0 && Candidate.isReducedBitcastRoot() &&
-             Candidate.getRootNode().CombinedOp != TreeEntry::ReducedBitPack) {
+  } else if (E->Idx == 0 && Candidate->isReducedBitcastRoot() &&
+             Candidate->getRootNode().CombinedOp != TreeEntry::ReducedBitPack) {
     const TreeEntry *ZExt = getOperandEntry(E, /*Idx=*/0);
     ScalarTy = cast<CastInst>(ZExt->getMainOp())->getSrcTy();
   }
@@ -18054,15 +18063,15 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
           cast<VectorType>(getWidenedType(
               ScalarTy,
               Candidate
-                  .VectorizableTree[E->CombinedEntriesWithIndices.back().first]
+                  ->VectorizableTree[E->CombinedEntriesWithIndices.back().first]
                   ->getVectorFactor())));
     } else {
       unsigned CommonVF = std::max(
           Candidate
-              .VectorizableTree[E->CombinedEntriesWithIndices.front().first]
+              ->VectorizableTree[E->CombinedEntriesWithIndices.front().first]
               ->getVectorFactor(),
           Candidate
-              .VectorizableTree[E->CombinedEntriesWithIndices.back().first]
+              ->VectorizableTree[E->CombinedEntriesWithIndices.back().first]
               ->getVectorFactor());
       VectorCost =
           getShuffleCost(*TTI, TTI::SK_PermuteTwoSrc,
@@ -18164,21 +18173,21 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
         // resized. Nodes without a parent (roots of the splat gather
         // subtrees) are resized back to their original type when the reusing
         // gather nodes are emitted.
-        if (It != Candidate.MinBWs.end() &&
+        if (It != Candidate->MinBWs.end() &&
             !UnaryInstruction::isCast(E->getOpcode()) && E->Idx != 0 &&
             (E->getOpcode() != Instruction::Load || E->UserTreeIndex)) {
           const EdgeInfo &EI = E->UserTreeIndex;
           if (!EI.UserTE || !EI.UserTE->hasState() ||
               EI.UserTE->getOpcode() != Instruction::Select ||
               EI.EdgeIdx != 0) {
-            auto UserBWIt = Candidate.MinBWs.find(EI.UserTE);
+            auto UserBWIt = Candidate->MinBWs.find(EI.UserTE);
             Type *UserScalarTy =
                 !EI.UserTE ? OrigScalarTy
                 : (EI.UserTE->isGather() ||
                    EI.UserTE->State == TreeEntry::SplitVectorize)
                     ? EI.UserTE->Scalars.front()->getType()
                     : EI.UserTE->getOperand(EI.EdgeIdx).front()->getType();
-            if (UserBWIt != Candidate.MinBWs.end())
+            if (UserBWIt != Candidate->MinBWs.end())
               UserScalarTy = IntegerType::get(ScalarTy->getContext(),
                                               UserBWIt->second.first);
             if (ScalarTy != UserScalarTy) {
@@ -18554,7 +18563,7 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
   case Instruction::Trunc:
   case Instruction::FPTrunc:
   case Instruction::BitCast: {
-    auto SrcIt = Candidate.MinBWs.find(getOperandEntry(E, 0));
+    auto SrcIt = Candidate->MinBWs.find(getOperandEntry(E, 0));
     Type *SrcScalarTy = VL0->getOperand(0)->getType();
     auto *SrcVecTy = getWidenedType(SrcScalarTy, VL.size());
     unsigned Opcode = ShuffleOrOp;
@@ -18562,18 +18571,18 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
     // zext and uitofp cannot absorb the sign extension of a signed demoted
     // operand and inttoptr needs the original type, so extend it back first.
     std::optional<std::pair<uint64_t, bool>> ExtBackBW;
-    if (SrcIt != Candidate.MinBWs.end() &&
+    if (SrcIt != Candidate->MinBWs.end() &&
         (Opcode == Instruction::IntToPtr ||
          (SrcIt->second.second &&
           (Opcode == Instruction::UIToFP || Opcode == Instruction::ZExt)))) {
       ExtBackBW = SrcIt->second;
-      SrcIt = Candidate.MinBWs.end();
+      SrcIt = Candidate->MinBWs.end();
     }
     if (!ScalarTy->isFPOrFPVectorTy() && !SrcScalarTy->isFPOrFPVectorTy() &&
-        (SrcIt != Candidate.MinBWs.end() || It != Candidate.MinBWs.end())) {
+        (SrcIt != Candidate->MinBWs.end() || It != Candidate->MinBWs.end())) {
       // Check if the values are candidates to demote.
       unsigned SrcBWSz = DL->getTypeSizeInBits(SrcScalarTy->getScalarType());
-      if (SrcIt != Candidate.MinBWs.end()) {
+      if (SrcIt != Candidate->MinBWs.end()) {
         SrcBWSz = SrcIt->second.first;
         unsigned SrcScalarTyNumElements = getNumElements(SrcScalarTy);
         SrcScalarTy = IntegerType::get(F->getContext(), SrcBWSz);
@@ -18585,16 +18594,16 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
         VecOpcode = Instruction::BitCast;
       } else if (BWSz < SrcBWSz) {
         VecOpcode = Instruction::Trunc;
-      } else if (It != Candidate.MinBWs.end()) {
+      } else if (It != Candidate->MinBWs.end()) {
         assert(BWSz > SrcBWSz && "Invalid cast!");
         VecOpcode = It->second.second ? Instruction::SExt : Instruction::ZExt;
-      } else if (SrcIt != Candidate.MinBWs.end()) {
+      } else if (SrcIt != Candidate->MinBWs.end()) {
         assert(BWSz > SrcBWSz && "Invalid cast!");
         VecOpcode =
             SrcIt->second.second ? Instruction::SExt : Instruction::ZExt;
       }
     } else if (VecOpcode == Instruction::SIToFP &&
-               SrcIt != Candidate.MinBWs.end() && !SrcIt->second.second) {
+               SrcIt != Candidate->MinBWs.end() && !SrcIt->second.second) {
       VecOpcode = Instruction::UIToFP;
     }
     auto GetScalarCost = [&](unsigned Idx) -> InstructionCost {
@@ -18617,8 +18626,8 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
           VL0->getOpcode() == Opcode && VecOpcode == Opcode ? VL0 : nullptr;
 
       bool IsArithmeticExtendedReduction =
-          E->Idx == 0 && Candidate.isReductionTree() &&
-          all_of(Candidate.UserIgnoreSet, [](Value *V) {
+          E->Idx == 0 && Candidate->isReductionTree() &&
+          all_of(Candidate->UserIgnoreSet, [](Value *V) {
             auto *I = cast<Instruction>(V);
             return is_contained({Instruction::Add, Instruction::FAdd,
                                  Instruction::Mul, Instruction::FMul,
@@ -18794,7 +18803,7 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
     auto GetVectorCost = [&](InstructionCost CommonCost) {
       // An absorbed boolean zero-test leaf emits no conversion; only the
       // reorder shuffle (in CommonCost) may remain.
-      if (Candidate.isBooleanizedNode(E))
+      if (Candidate->isBooleanizedNode(E))
         return CommonCost;
       // For selects, the condition type may differ from the result type
       // (e.g. condition is <N x i1> while result is <N x i32>). For
@@ -19045,7 +19054,8 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
       // The pack works on the vectorized operand in its own (possibly
       // demoted) type.
       Type *SrcScalarTy = SrcTE->Scalars.front()->getType();
-      if (auto It = Candidate.MinBWs.find(SrcTE); It != Candidate.MinBWs.end())
+      if (auto It = Candidate->MinBWs.find(SrcTE);
+          It != Candidate->MinBWs.end())
         SrcScalarTy = IntegerType::get(F->getContext(), It->second.first);
       // The source lanes are packed into the node type.
       Type *DstScalarTy = SrcTE == LhsTE ? SrcScalarTy : ScalarTy;
@@ -19058,9 +19068,9 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
                          E->getMainOp(), ShiftWidth);
       // A demoted result is re-extended to the reduction type.
       if (DstScalarTy != OrigScalarTy) {
-        auto It = Candidate.MinBWs.find(E);
+        auto It = Candidate->MinBWs.find(E);
         PackCost += TTI.getCastInstrCost(
-            It != Candidate.MinBWs.end() && It->second.second
+            It != Candidate->MinBWs.end() && It->second.second
                 ? Instruction::SExt
                 : Instruction::ZExt,
             OrigScalarTy, DstScalarTy, getCastContextHint(*LhsTE), CostKind);
@@ -19156,7 +19166,7 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
     };
     auto GetVectorCost = [=](InstructionCost CommonCost) {
       // And peephole only applies to plain 2-operand nodes.
-      if (ShuffleOrOp == Instruction::And && It != Candidate.MinBWs.end() &&
+      if (ShuffleOrOp == Instruction::And && It != Candidate->MinBWs.end() &&
           !E->hasReassocScalars()) {
         for (unsigned I : seq<unsigned>(0, E->getNumOperands())) {
           ArrayRef<Value *> Ops = E->getOperand(I);
@@ -19188,7 +19198,7 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
       InstructionCost Cost =
           TTI->getArithmeticInstrCost(ShuffleOrOp, VecTy, CostKind, Op1Info,
                                       Op2Info, {}, CxtI, TLI, E->Scalars);
-      if (IsRem && It == Candidate.MinBWs.end() && Cost.isValid()) {
+      if (IsRem && It == Candidate->MinBWs.end() && Cost.isValid()) {
         if (InstructionCost PairedCost = getPairedDivisionsCost(E, Cost);
             PairedCost.isValid())
           return PairedCost + CommonCost;
@@ -19249,7 +19259,7 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
         break;
       case TreeEntry::StridedVectorize: {
         const StridedPtrInfo &SPtrInfo =
-            Candidate.TreeEntryToStridedPtrInfoMap.at(E);
+            Candidate->TreeEntryToStridedPtrInfoMap.at(E);
         FixedVectorType *StridedLoadTy = SPtrInfo.Ty;
         assert(StridedLoadTy && "Missing StridedPointerInfo for tree entry.");
         Align CommonAlignment =
@@ -19262,8 +19272,8 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
         break;
       }
       case TreeEntry::CompressVectorize: {
-        auto It = Candidate.CompressEntryToData.find(E);
-        if (It == Candidate.CompressEntryToData.end()) {
+        auto It = Candidate->CompressEntryToData.find(E);
+        if (It == Candidate->CompressEntryToData.end()) {
           SmallVector<Value *> Scalars(VL);
           if (!E->ReorderIndices.empty()) {
             SmallVector<int> Mask(E->ReorderIndices.begin(),
@@ -19285,7 +19295,8 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
               CompressInfo, Cache);
           assert(CompressInfo.LoadVecTy &&
                  "Expected the compress mask to be built.");
-          It = Candidate.CompressEntryToData.try_emplace(E, CompressInfo).first;
+          It =
+              Candidate->CompressEntryToData.try_emplace(E, CompressInfo).first;
         }
         VecLdCost = getCompressedLoadCost(*TTI, LI0, It->second, CostKind);
         break;
@@ -19346,7 +19357,7 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
       InstructionCost VecStCost;
       if (E->State == TreeEntry::StridedVectorize) {
         const StridedPtrInfo &SPtrInfo =
-            Candidate.TreeEntryToStridedPtrInfoMap.at(E);
+            Candidate->TreeEntryToStridedPtrInfoMap.at(E);
         FixedVectorType *StridedStoreTy = SPtrInfo.Ty;
         assert(StridedStoreTy && "Missing StridedPointerInfo for tree entry.");
         Align CommonAlignment =
@@ -19369,7 +19380,7 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
                                         getCastContextHint(*E), CostKind);
       } else if (E->State == TreeEntry::ExpandVectorize) {
         const StridedPtrInfo &SPtrInfo =
-            Candidate.TreeEntryToStridedPtrInfoMap.at(E);
+            Candidate->TreeEntryToStridedPtrInfoMap.at(E);
         FixedVectorType *MaskedStoreTy = SPtrInfo.Ty;
         assert(MaskedStoreTy && "Missing StridedPointerInfo for tree entry.");
         Align CommonAlignment =
@@ -19431,7 +19442,7 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
       Intrinsic::ID ID = getVectorIntrinsicIDForCall(CI, TLI);
       SmallVector<Type *> ArgTys = buildIntrinsicArgTypes(
           CI, ID, getNumElements(VecTy),
-          It != Candidate.MinBWs.end() ? It->second.first : 0, *TTI);
+          It != Candidate->MinBWs.end() ? It->second.first : 0, *TTI);
       auto VecCallCosts =
           getVectorCallCosts(CI, VecTy, *TTI, *TLI, ArgTys, CostKind,
                              E->Scalars, *SE, E->hasLinearCallArgs(TLI));
@@ -19451,7 +19462,7 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
     // Try to find the previous shuffle node with the same operands and same
     // main/alternate ops.
     auto TryFindNodeWithEqualOperands = [=]() {
-      for (const std::unique_ptr<TreeEntry> &TE : Candidate.VectorizableTree) {
+      for (const std::unique_ptr<TreeEntry> &TE : Candidate->VectorizableTree) {
         if (TE.get() == E)
           break;
         if (TE->hasState() && TE->isAltShuffle() &&
@@ -19578,8 +19589,8 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
         // The casts of the demoted operand must take its signedness into
         // account. If any of them cannot do it, the operand is extended back
         // first.
-        if (auto SrcIt = Candidate.MinBWs.find(getOperandEntry(E, 0));
-            SrcIt != Candidate.MinBWs.end()) {
+        if (auto SrcIt = Candidate->MinBWs.find(getOperandEntry(E, 0));
+            SrcIt != Candidate->MinBWs.end()) {
           Type *DemotedSrcTy = SrcTy->getWithNewBitWidth(SrcIt->second.first);
           std::optional<unsigned> DemotedOpcode0 =
               getCastOpcodeForDemotedOperand(Opcode0, SrcIt->second.second);
@@ -19699,7 +19710,7 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
 
 bool BoUpSLP::isFullyVectorizableTinyTree(bool ForReduction) const {
   LLVM_DEBUG(dbgs() << "SLP: Check whether the tree with height "
-                    << Candidate.VectorizableTree.size()
+                    << Candidate->VectorizableTree.size()
                     << " is fully vectorizable .\n");
 
   auto &&AreVectorizableGathers = [this](const TreeEntry *TE, unsigned Limit) {
@@ -19723,39 +19734,41 @@ bool BoUpSLP::isFullyVectorizableTinyTree(bool ForReduction) const {
   };
 
   // We only handle trees of heights 1 and 2.
-  if (Candidate.VectorizableTree.size() == 1 &&
-      (Candidate.VectorizableTree[0]->State == TreeEntry::Vectorize ||
-       Candidate.VectorizableTree[0]->State == TreeEntry::StridedVectorize ||
-       Candidate.VectorizableTree[0]->State == TreeEntry::ExpandVectorize ||
-       Candidate.VectorizableTree[0]->State == TreeEntry::CompressVectorize ||
-       Candidate.VectorizableTree[0]->State ==
+  if (Candidate->VectorizableTree.size() == 1 &&
+      (Candidate->VectorizableTree[0]->State == TreeEntry::Vectorize ||
+       Candidate->VectorizableTree[0]->State == TreeEntry::StridedVectorize ||
+       Candidate->VectorizableTree[0]->State == TreeEntry::ExpandVectorize ||
+       Candidate->VectorizableTree[0]->State == TreeEntry::CompressVectorize ||
+       Candidate->VectorizableTree[0]->State ==
            TreeEntry::BlendedLoadVectorize ||
        (ForReduction &&
-        AreVectorizableGathers(Candidate.VectorizableTree[0].get(),
-                               Candidate.VectorizableTree[0]->Scalars.size()) &&
-        Candidate.VectorizableTree[0]->getVectorFactor() > 2)))
+        AreVectorizableGathers(
+            Candidate->VectorizableTree[0].get(),
+            Candidate->VectorizableTree[0]->Scalars.size()) &&
+        Candidate->VectorizableTree[0]->getVectorFactor() > 2)))
     return true;
 
-  if (Candidate.VectorizableTree.size() != 2)
+  if (Candidate->VectorizableTree.size() != 2)
     return false;
 
   // Handle splat and all-constants stores. Also try to vectorize tiny trees
   // with the second gather nodes if they have less scalar operands rather than
   // the initial tree element (may be profitable to shuffle the second gather)
   // or they are extractelements, which form shuffle.
-  if (Candidate.VectorizableTree[0]->State == TreeEntry::Vectorize &&
-      AreVectorizableGathers(Candidate.VectorizableTree[1].get(),
-                             Candidate.VectorizableTree[0]->Scalars.size()))
+  if (Candidate->VectorizableTree[0]->State == TreeEntry::Vectorize &&
+      AreVectorizableGathers(Candidate->VectorizableTree[1].get(),
+                             Candidate->VectorizableTree[0]->Scalars.size()))
     return true;
 
   // Gathering cost would be too much for tiny trees.
-  if (Candidate.VectorizableTree[0]->isGather() ||
-      (Candidate.VectorizableTree[1]->isGather() &&
-       Candidate.VectorizableTree[0]->State != TreeEntry::ScatterVectorize &&
-       Candidate.VectorizableTree[0]->State != TreeEntry::StridedVectorize &&
-       Candidate.VectorizableTree[0]->State != TreeEntry::ExpandVectorize &&
-       Candidate.VectorizableTree[0]->State != TreeEntry::CompressVectorize &&
-       Candidate.VectorizableTree[0]->State != TreeEntry::BlendedLoadVectorize))
+  if (Candidate->VectorizableTree[0]->isGather() ||
+      (Candidate->VectorizableTree[1]->isGather() &&
+       Candidate->VectorizableTree[0]->State != TreeEntry::ScatterVectorize &&
+       Candidate->VectorizableTree[0]->State != TreeEntry::StridedVectorize &&
+       Candidate->VectorizableTree[0]->State != TreeEntry::ExpandVectorize &&
+       Candidate->VectorizableTree[0]->State != TreeEntry::CompressVectorize &&
+       Candidate->VectorizableTree[0]->State !=
+           TreeEntry::BlendedLoadVectorize))
     return false;
 
   return true;
@@ -19769,21 +19782,21 @@ bool BoUpSLP::isTreeTinyAndNotFullyVectorizable(bool ForReduction) const {
   // with shuffles as leaves of the reduction. Prevent SLP from revectorizing
   // that shuffle pattern.
   if (Opts.slp_revec && ForReduction &&
-      Candidate.VectorizableTree.size() == 3 &&
-      Candidate.VectorizableTree[0]->State == TreeEntry::Vectorize &&
-      Candidate.VectorizableTree[0]->getOpcode() ==
+      Candidate->VectorizableTree.size() == 3 &&
+      Candidate->VectorizableTree[0]->State == TreeEntry::Vectorize &&
+      Candidate->VectorizableTree[0]->getOpcode() ==
           Instruction::ShuffleVector &&
-      Candidate.VectorizableTree[1]->isGather() &&
-      isSplat(Candidate.VectorizableTree[1]->Scalars) &&
-      Candidate.VectorizableTree[2]->isGather() &&
-      allConstant(Candidate.VectorizableTree[2]->Scalars)) {
+      Candidate->VectorizableTree[1]->isGather() &&
+      isSplat(Candidate->VectorizableTree[1]->Scalars) &&
+      Candidate->VectorizableTree[2]->isGather() &&
+      allConstant(Candidate->VectorizableTree[2]->Scalars)) {
     LLVM_DEBUG(dbgs() << "SLP: Rejecting reduction tree with 3 nodes(shuffle "
                          "as root and remaining are gather nodes).\n");
     return true;
   }
 
   // Graph is empty - do nothing.
-  if (Candidate.VectorizableTree.empty()) {
+  if (Candidate->VectorizableTree.empty()) {
     assert(Shared.ExternalUses.empty() &&
            "We shouldn't have any external users");
 
@@ -19791,21 +19804,21 @@ bool BoUpSLP::isTreeTinyAndNotFullyVectorizable(bool ForReduction) const {
   }
 
   // FIXME: support buildvector of the gather nodes with struct types.
-  if (any_of(Candidate.VectorizableTree,
+  if (any_of(Candidate->VectorizableTree,
              [&](const std::unique_ptr<TreeEntry> &TE) {
                return TE->isGather() &&
                       isa<StructType>(TE->Scalars.front()->getType());
              })) {
     LLVM_DEBUG(
         dbgs() << "SLP: rejecting tree with buildvector struct values of size "
-               << Candidate.VectorizableTree.size() << ".\n");
+               << Candidate->VectorizableTree.size() << ".\n");
     return true;
   }
 
   // Cache values from the root node and the cost-threshold options to avoid
   // re-querying them inside hot predicates below.
-  const unsigned TreeSize = Candidate.VectorizableTree.size();
-  const TreeEntry &Front = Candidate.getRootNode();
+  const unsigned TreeSize = Candidate->VectorizableTree.size();
+  const TreeEntry &Front = Candidate->getRootNode();
   const bool FrontIsGather = Front.isGather();
   const bool FrontHasState = Front.hasState();
   const unsigned FrontOpcode = FrontHasState ? Front.getOpcode() : 0u;
@@ -19831,7 +19844,7 @@ bool BoUpSLP::isTreeTinyAndNotFullyVectorizable(bool ForReduction) const {
     // The gathered void calls produce no vector code.
     if ((TreeSize <= Opts.slp_min_tree_size ||
          Front.Scalars.front()->getType()->isVoidTy()) &&
-        all_of(Candidate.VectorizableTree,
+        all_of(Candidate->VectorizableTree,
                [](const std::unique_ptr<TreeEntry> &TE) {
                  return TE->isGather() ||
                         TE->State == TreeEntry::SplitVectorize;
@@ -19842,25 +19855,25 @@ bool BoUpSLP::isTreeTinyAndNotFullyVectorizable(bool ForReduction) const {
         (Front.getVectorFactor() == 2 ||
          all_of(
              make_isa_range<Instruction>(Front.Scalars), [&](Instruction *I) {
-               return !areAllUsersVectorized(I, Candidate.isReductionTree()
-                                                    ? &Candidate.UserIgnoreSet
+               return !areAllUsersVectorized(I, Candidate->isReductionTree()
+                                                    ? &Candidate->UserIgnoreSet
                                                     : nullptr);
              })))
       return true;
   }
   // No need to vectorize inserts of gathered values.
   if (TreeSize == 2 && isa<InsertElementInst>(Front.Scalars[0]) &&
-      Candidate.VectorizableTree[1]->isGather() &&
-      (Candidate.VectorizableTree[1]->getVectorFactor() <= 2 ||
-       !(isSplat(Candidate.VectorizableTree[1]->Scalars) ||
-         allConstant(Candidate.VectorizableTree[1]->Scalars))))
+      Candidate->VectorizableTree[1]->isGather() &&
+      (Candidate->VectorizableTree[1]->getVectorFactor() <= 2 ||
+       !(isSplat(Candidate->VectorizableTree[1]->Scalars) ||
+         allConstant(Candidate->VectorizableTree[1]->Scalars))))
     return true;
 
   // The tree with only 3 nodes, where 2 last are gathers/buildvectors, not
   // profitable for vectorization.
   if (TreeSize == 3 && getCostThreshold() == 0 &&
       (!ForReduction || Front.getVectorFactor() <= 2) &&
-      all_of(ArrayRef(Candidate.VectorizableTree).drop_front(),
+      all_of(ArrayRef(Candidate->VectorizableTree).drop_front(),
              [&](const std::unique_ptr<TreeEntry> &TE) {
                return TE->isGather() && TE->getVectorFactor() <= Limit &&
                       !all_of(
@@ -19880,12 +19893,12 @@ bool BoUpSLP::isTreeTinyAndNotFullyVectorizable(bool ForReduction) const {
     if (TreeSize > 1 && ThresholdNonNegative &&
         (!FrontHasState || (FrontOpcode != Instruction::Call &&
                             FrontOpcode != Instruction::Store)) &&
-        count_if(Candidate.VectorizableTree,
+        count_if(Candidate->VectorizableTree,
                  [](const std::unique_ptr<TreeEntry> &TE) {
                    return TE->State == TreeEntry::Vectorize;
                  }) == 1 &&
-        all_of(Candidate.VectorizableTree, [](const std::unique_ptr<TreeEntry>
-                                                  &TE) {
+        all_of(Candidate->VectorizableTree, [](const std::unique_ptr<TreeEntry>
+                                                   &TE) {
           return TE->State == TreeEntry::Vectorize ||
                  (TE->isGather() && !isSplat(TE->Scalars) &&
                   !all_of(TE->Scalars,
@@ -19898,8 +19911,8 @@ bool BoUpSLP::isTreeTinyAndNotFullyVectorizable(bool ForReduction) const {
     // is default. The cost of vectorized PHI nodes is almost always 0 + the
     // cost of gathers/buildvectors.
     if (!ThresholdSet &&
-        all_of(Candidate.VectorizableTree, [&](const std::unique_ptr<TreeEntry>
-                                                   &TE) {
+        all_of(Candidate->VectorizableTree, [&](const std::unique_ptr<TreeEntry>
+                                                    &TE) {
           const bool IsGather = TE->isGather();
           const bool HasState = TE->hasState();
           const unsigned Op = HasState ? TE->getOpcode() : 0u;
@@ -19935,7 +19948,7 @@ bool BoUpSLP::isTreeTinyAndNotFullyVectorizable(bool ForReduction) const {
           return isa<PoisonValue>(V) || Shared.MustGather.contains(V);
         });
       };
-      if (all_of(Candidate.VectorizableTree, Compatible) && HasVectorPhi)
+      if (all_of(Candidate->VectorizableTree, Compatible) && HasVectorPhi)
         return true;
     }
 
@@ -19943,8 +19956,8 @@ bool BoUpSLP::isTreeTinyAndNotFullyVectorizable(bool ForReduction) const {
     if (ThresholdNonNegative) {
       const bool IsLargeTree = TreeSize >= LargeTree;
       bool HasSingleLoad = false;
-      if (all_of(Candidate.VectorizableTree, [&](const std::unique_ptr<
-                                                 TreeEntry> &TE) {
+      if (all_of(Candidate->VectorizableTree, [&](const std::unique_ptr<
+                                                  TreeEntry> &TE) {
             const bool IsGather = TE->isGather();
             const bool HasState = TE->hasState();
             const unsigned Op = HasState ? TE->getOpcode() : 0u;
@@ -19976,7 +19989,7 @@ bool BoUpSLP::isTreeTinyAndNotFullyVectorizable(bool ForReduction) const {
           Front.Scalars.front()->getType()->isIntegerTy()) {
         bool VectorNodeFound = false;
         bool AnyNonConst = false;
-        if (all_of(Candidate.VectorizableTree,
+        if (all_of(Candidate->VectorizableTree,
                    [&](const std::unique_ptr<TreeEntry> &TE) {
                      if (TE->State == TreeEntry::Vectorize && TE->hasState()) {
                        const unsigned Op = TE->getOpcode();
@@ -20031,7 +20044,7 @@ bool BoUpSLP::isTreeTinyAndNotFullyVectorizable(bool ForReduction) const {
     if (!ThresholdSet) {
       SmallVector<const TreeEntry *> StoreLoadNodes;
       unsigned NumGathers = 0;
-      if (all_of(Candidate.VectorizableTree,
+      if (all_of(Candidate->VectorizableTree,
                  [&](const std::unique_ptr<TreeEntry> &TE) {
                    const bool IsGather = TE->isGather();
                    if (!IsGather && TE->hasState()) {
@@ -20062,7 +20075,7 @@ bool BoUpSLP::isTreeTinyAndNotFullyVectorizable(bool ForReduction) const {
     // small nodes with reuses, we can skip it.
     if (ThresholdNonNegative && TreeSize > LimitTreeSize) {
       const TreeEntry *VectorNode = nullptr;
-      if (all_of(Candidate.VectorizableTree,
+      if (all_of(Candidate->VectorizableTree,
                  [&](const std::unique_ptr<TreeEntry> &TE) {
                    if (!TE->isGather() && TE->hasState() &&
                        TE->State != TreeEntry::SplitVectorize &&
@@ -20081,7 +20094,7 @@ bool BoUpSLP::isTreeTinyAndNotFullyVectorizable(bool ForReduction) const {
     // user tree node) and other buildvectors, we can skip it.
     if (ThresholdSet && TreeSize >= Limit &&
         Front.State == TreeEntry::SplitVectorize &&
-        count_if(ArrayRef(Candidate.VectorizableTree).drop_front(),
+        count_if(ArrayRef(Candidate->VectorizableTree).drop_front(),
                  [](const std::unique_ptr<TreeEntry> &TE) {
                    return !TE->isGather() && TE->UserTreeIndex.UserTE &&
                           TE->UserTreeIndex.UserTE->Idx == 0;
@@ -20092,9 +20105,9 @@ bool BoUpSLP::isTreeTinyAndNotFullyVectorizable(bool ForReduction) const {
     // buildvector - skip it.
     if (ThresholdSet && TreeSize > 2 && Front.State == TreeEntry::Vectorize &&
         FrontOpcode == Instruction::InsertElement &&
-        Candidate.VectorizableTree[1]->State == TreeEntry::Vectorize &&
-        Candidate.VectorizableTree[1]->getOpcode() == Instruction::PHI &&
-        all_of(ArrayRef(Candidate.VectorizableTree).drop_front(2),
+        Candidate->VectorizableTree[1]->State == TreeEntry::Vectorize &&
+        Candidate->VectorizableTree[1]->getOpcode() == Instruction::PHI &&
+        all_of(ArrayRef(Candidate->VectorizableTree).drop_front(2),
                [](const std::unique_ptr<TreeEntry> &TE) {
                  return TE->isGather();
                }))
@@ -20122,8 +20135,8 @@ bool BoUpSLP::isTreeTinyAndNotFullyVectorizable(bool ForReduction) const {
        FrontOpcode != Instruction::PHI &&
        FrontOpcode != Instruction::GetElementPtr &&
        allSameBlock(Front.Scalars));
-  if (any_of(Candidate.VectorizableTree, [&](const std::unique_ptr<TreeEntry>
-                                                 &TE) {
+  if (any_of(Candidate->VectorizableTree, [&](const std::unique_ptr<TreeEntry>
+                                                  &TE) {
         return TE->isGather() && all_of(TE->Scalars, [&](Value *V) {
                  return isa<ExtractElementInst, Constant>(V) ||
                         (IsAllowedSingleBVNode &&
@@ -20133,7 +20146,7 @@ bool BoUpSLP::isTreeTinyAndNotFullyVectorizable(bool ForReduction) const {
       }))
     return false;
 
-  const TreeEntry &Back = *Candidate.VectorizableTree.back();
+  const TreeEntry &Back = *Candidate->VectorizableTree.back();
   if (Back.isGather() && Back.hasState() && Back.isAltShuffle()) {
     const unsigned BackVF = Back.getVectorFactor();
     if (BackVF > 2 && allSameBlock(Back.Scalars) &&
@@ -20154,9 +20167,9 @@ bool BoUpSLP::isTreeTinyAndNotFullyVectorizable(bool ForReduction) const {
 bool BoUpSLP::isCurrentTreeNotExtendable() const {
   if (getCurrentCanonicalGraphSize() != getCurrentTreeSize()) {
     constexpr unsigned SmallTree = 3;
-    if (Candidate.getRootNode().isNonPowOf2Vec() &&
+    if (Candidate->getRootNode().isNonPowOf2Vec() &&
         getCurrentCanonicalGraphSize() <= SmallTree &&
-        count_if(ArrayRef(Candidate.VectorizableTree)
+        count_if(ArrayRef(Candidate->VectorizableTree)
                      .drop_front(getCurrentCanonicalGraphSize()),
                  [](const std::unique_ptr<TreeEntry> &TE) {
                    return TE->isGather() && TE->hasState() &&
@@ -20168,7 +20181,7 @@ bool BoUpSLP::isCurrentTreeNotExtendable() const {
   }
   bool Res = false;
   for (unsigned Idx : seq<unsigned>(getCurrentTreeSize())) {
-    TreeEntry &E = *Candidate.VectorizableTree[Idx];
+    TreeEntry &E = *Candidate->VectorizableTree[Idx];
     if (E.State == TreeEntry::SplitVectorize)
       return false;
     if (!E.isGather())
@@ -20195,7 +20208,7 @@ InstructionCost BoUpSLP::getSpillCost() {
   // cost of keeping the value live across it (for example, if spills and
   // fills are required).
 
-  const TreeEntry *Root = &Candidate.getRootNode();
+  const TreeEntry *Root = &Candidate->getRootNode();
   if (Root->isGather())
     return 0;
 
@@ -20205,7 +20218,7 @@ InstructionCost BoUpSLP::getSpillCost() {
   SmallDenseMap<const TreeEntry *, Instruction *> EntriesToInsertionPoint;
   SmallPtrSet<const Instruction *, 8> LastInstructions;
   SmallPtrSet<const TreeEntry *, 8> ScalarOrPseudoEntries;
-  for (const auto &TEPtr : Candidate.VectorizableTree) {
+  for (const auto &TEPtr : Candidate->VectorizableTree) {
     if (TEPtr->CombinedOp == TreeEntry::ReducedBitcast ||
         TEPtr->CombinedOp == TreeEntry::ReducedBitcastBSwap ||
         TEPtr->CombinedOp == TreeEntry::ReducedBitcastLoads ||
@@ -20321,7 +20334,7 @@ InstructionCost BoUpSLP::getSpillCost() {
   // block, and a user in a later block keeps it live to the end of the block of
   // the moved bundle.
   SmallDenseMap<const TreeEntry *, Instruction *> ReusedUntil;
-  for (const auto &TEPtr : Candidate.VectorizableTree) {
+  for (const auto &TEPtr : Candidate->VectorizableTree) {
     const TreeEntry *UserTE = TEPtr->UserTreeIndex.UserTE;
     // A gather split out of another gather is covered by its parent.
     if (HoistedEntries.empty() || !TEPtr->isGather() || !UserTE ||
@@ -20395,7 +20408,7 @@ InstructionCost BoUpSLP::getSpillCost() {
       CheckedInstructions;
   unsigned Budget = 0;
   const unsigned BudgetLimit =
-      Opts.slp_schedule_budget / Candidate.VectorizableTree.size();
+      Opts.slp_schedule_budget / Candidate->VectorizableTree.size();
   auto CheckForNonVecCallsInSameBlock = [&](Instruction *First,
                                             const Instruction *Last) {
     assert(First->getParent() == Last->getParent() &&
@@ -20460,8 +20473,8 @@ InstructionCost BoUpSLP::getSpillCost() {
     if (ScalarOrPseudoEntries.contains(Op))
       return;
     Type *ScalarTy = Op->Scalars.front()->getType();
-    auto It = Candidate.MinBWs.find(Op);
-    if (It != Candidate.MinBWs.end())
+    auto It = Candidate->MinBWs.find(Op);
+    if (It != Candidate->MinBWs.end())
       ScalarTy = IntegerType::get(ScalarTy->getContext(), It->second.first);
     auto *VecTy = getWidenedType(ScalarTy, Op->getVectorFactor());
     InstructionCost KeepLiveCost = TTI->getCostOfKeepingLiveOverCall(VecTy);
@@ -20670,8 +20683,8 @@ InstructionCost BoUpSLP::getSpillCost() {
       return false;
 
     // Different demoted bitwidth would make the two edge costs unequal.
-    if (Candidate.MinBWs.lookup(SameTE).first !=
-        Candidate.MinBWs.lookup(Gather).first)
+    if (Candidate->MinBWs.lookup(SameTE).first !=
+        Candidate->MinBWs.lookup(Gather).first)
       return false;
 
     // The spill walk does not descend through gather entries; if any ancestor
@@ -20758,7 +20771,7 @@ InstructionCost BoUpSLP::getSpillCost() {
         // Vectorized parts of the gather node are combined at the user
         // position and are live across the calls in between.
         for (const auto &[Idx, _] : Op->CombinedEntriesWithIndices) {
-          const TreeEntry *SubTE = Candidate.VectorizableTree[Idx].get();
+          const TreeEntry *SubTE = Candidate->VectorizableTree[Idx].get();
           if (SubTE->isGather() ||
               Shared.TransformedToGatherNodes.contains(SubTE) ||
               ScalarOrPseudoEntries.contains(SubTE))
@@ -20901,7 +20914,7 @@ void BoUpSLP::detectBooleanizedNodes() {
   // chain: an and/or node whose operand is itself a booleanized and/or node
   // consumes the wide value directly.
   for (const std::unique_ptr<TreeEntry> &TE :
-       reverse(Candidate.VectorizableTree)) {
+       reverse(Candidate->VectorizableTree)) {
     // Logical and/or on i1 with booleanized wide leaves is emitted in the
     // wide type: bit 0 of a bitwise and/or is the and/or of the operands'
     // bit 0. The leaf conversions are absorbed and a single trunc of the
@@ -20925,7 +20938,7 @@ void BoUpSLP::detectBooleanizedNodes() {
                  return cast<Instruction>(V)->hasPoisonGeneratingFlags();
                }) ||
         // Reduction trees are handled by the reduction's own booleanization.
-        Candidate.isReductionTree() ||
+        Candidate->isReductionTree() ||
         (TE->UserTreeIndex.UserTE &&
          !IsSafeBoolUser(TE->UserTreeIndex.UserTE,
                          TE->UserTreeIndex.EdgeIdx)) ||
@@ -20937,11 +20950,11 @@ void BoUpSLP::detectBooleanizedNodes() {
     for (unsigned I : seq<unsigned>(TE->getNumOperands())) {
       const TreeEntry *OpE = getOperandEntry(TE.get(), I);
       Type *ColTy = GetBoolLeafWideTy(OpE);
-      if (!ColTy && Candidate.isBooleanizedNode(OpE) &&
+      if (!ColTy && Candidate->isBooleanizedNode(OpE) &&
           (OpE->getOpcode() == Instruction::And ||
            OpE->getOpcode() == Instruction::Or))
         ColTy = IntegerType::get(F->getContext(),
-                                 Candidate.MinBWs.lookup(OpE).first);
+                                 Candidate->MinBWs.lookup(OpE).first);
       if (!ColTy || (WideTy && ColTy != WideTy)) {
         Bail = true;
         break;
@@ -20951,10 +20964,10 @@ void BoUpSLP::detectBooleanizedNodes() {
     if (Bail || !WideTy)
       continue;
     unsigned WideBW = WideTy->getIntegerBitWidth();
-    Candidate.MinBWs.try_emplace(TE.get(), WideBW, /*IsSigned=*/false);
+    Candidate->MinBWs.try_emplace(TE.get(), WideBW, /*IsSigned=*/false);
     for (unsigned I : seq<unsigned>(TE->getNumOperands()))
-      Candidate.MinBWs.try_emplace(getOperandEntry(TE.get(), I), WideBW,
-                                   /*IsSigned=*/false);
+      Candidate->MinBWs.try_emplace(getOperandEntry(TE.get(), I), WideBW,
+                                    /*IsSigned=*/false);
   }
 }
 
@@ -20962,14 +20975,14 @@ InstructionCost
 BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
                                                Instruction *RdxRoot) {
   // FIXME: support buildvector of the gather nodes with struct types.
-  if (any_of(Candidate.VectorizableTree,
+  if (any_of(Candidate->VectorizableTree,
              [&](const std::unique_ptr<TreeEntry> &TE) {
                return TE->isGather() &&
                       isa<StructType>(TE->Scalars.front()->getType());
              })) {
     LLVM_DEBUG(
         dbgs() << "SLP: rejecting tree with buildvector struct values of size "
-               << Candidate.VectorizableTree.size() << ".\n");
+               << Candidate->VectorizableTree.size() << ".\n");
     return InstructionCost::getInvalid();
   }
 
@@ -20981,11 +20994,11 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
   // the profitable narrower node. Same for the trees, rejected before the cost
   // estimation, and for the buildvector trees, rejected by the insert/extract
   // overhead rather than by the members themselves.
-  const TreeEntry &Root = Candidate.getRootNode();
+  const TreeEntry &Root = Candidate->getRootNode();
   if (!Root.hasState() ||
       !isa<InsertElementInst, InsertValueInst>(Root.getMainOp())) {
     for (const std::unique_ptr<TreeEntry> &TE :
-         make_filter_range(Candidate.VectorizableTree,
+         make_filter_range(Candidate->VectorizableTree,
                            [](const std::unique_ptr<TreeEntry> &TE) {
                              return !TE->isGather() && TE->Scalars.size() <= 2;
                            })) {
@@ -21000,7 +21013,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
   SmallSetVector<TreeEntry *, 4> GatheredLoadsNodes;
   SmallDenseMap<const TreeEntry *, InstructionCost> ExtractCosts;
   LLVM_DEBUG(dbgs() << "SLP: Calculating cost for tree of size "
-                    << Candidate.VectorizableTree.size() << ".\n");
+                    << Candidate->VectorizableTree.size() << ".\n");
   // The V-only-dependent part of the predicate. Same V is commonly seen in
   // multiple TEs (shared scalars), so cache the result across calls.
   // DeletedNodes is read-only during this cost loop, so caching is safe.
@@ -21055,7 +21068,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
   SmallDenseMap<const TreeEntry *, uint64_t> EntryToScale;
   uint64_t PrevScale = 0;
   BasicBlock *PrevVecParent = nullptr;
-  for (const std::unique_ptr<TreeEntry> &Ptr : Candidate.VectorizableTree) {
+  for (const std::unique_ptr<TreeEntry> &Ptr : Candidate->VectorizableTree) {
     TreeEntry &TE = *Ptr;
     // No need to count the cost for combined entries, they are combined and
     // just skip their cost.
@@ -21132,8 +21145,8 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
       }
       if (!DemandedElts.isZero()) {
         Type *ScalarTy = TE.Scalars.front()->getType();
-        auto It = Candidate.MinBWs.find(&TE);
-        if (It != Candidate.MinBWs.end())
+        auto It = Candidate->MinBWs.find(&TE);
+        if (It != Candidate->MinBWs.end())
           ScalarTy = IntegerType::get(ScalarTy->getContext(), It->second.first);
         auto *VecTy = getWidenedType(ScalarTy, TE.getVectorFactor());
         InstructionCost ExtCost =
@@ -21156,14 +21169,14 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
   // the node cost and have to be trimmed, so do not bail out if there are
   // any.
   if (getCostThreshold() < 0 && Cost < -getCostThreshold() &&
-      Candidate.SplatGatheredScalarsRoots.empty())
+      Candidate->SplatGatheredScalarsRoots.empty())
     return Cost;
   // The narrow non-profitable tree in loop? Skip, may cause regressions.
   constexpr unsigned PartLimit = 2;
   // Measure the narrowness by the width the tree is vectorized at.
-  const TreeEntry *RootTE = &Candidate.getRootNode();
+  const TreeEntry *RootTE = &Candidate->getRootNode();
   unsigned Sz;
-  if (auto It = Candidate.MinBWs.find(RootTE); It != Candidate.MinBWs.end()) {
+  if (auto It = Candidate->MinBWs.find(RootTE); It != Candidate->MinBWs.end()) {
     Sz = It->second.first;
   } else {
     Sz = std::max<unsigned>(
@@ -21174,10 +21187,10 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
   }
   const unsigned MinVF = getMinVF(Sz);
   if (Cost >= -getCostThreshold() &&
-      Candidate.getRootNodeScalars().size() * PartLimit <= MinVF &&
-      (!Candidate.getRootNode().hasState() ||
-       (Candidate.getRootNode().getOpcode() != Instruction::Store &&
-        LI->getLoopFor(Candidate.getRootNode().getMainOp()->getParent()))))
+      Candidate->getRootNodeScalars().size() * PartLimit <= MinVF &&
+      (!Candidate->getRootNode().hasState() ||
+       (Candidate->getRootNode().getOpcode() != Instruction::Store &&
+        LI->getLoopFor(Candidate->getRootNode().getMainOp()->getParent()))))
     return Cost;
   // Store the cost + external uses estimation as the first element of the
   // tuple, just the cost as the second element of the tuple. Required to return
@@ -21185,14 +21198,14 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
   // Extracts, calculated here, are just quick estimations.
   SmallVector<
       std::tuple<InstructionCost, InstructionCost, SmallVector<unsigned>>>
-      SubtreeCosts(Candidate.VectorizableTree.size());
+      SubtreeCosts(Candidate->VectorizableTree.size());
   auto IsNotDeleted = [&](const TreeEntry *TE) {
     return !Shared.DeletedNodes.contains(TE);
   };
   // (Re)computes the subtree costs for the nodes that are not deleted.
   auto ComputeSubtreeCosts = [&]() {
     SubtreeCosts.assign(
-        Candidate.VectorizableTree.size(),
+        Candidate->VectorizableTree.size(),
         std::tuple<InstructionCost, InstructionCost, SmallVector<unsigned>>());
     auto UpdateParentNodes =
         [&](const TreeEntry *UserTE, const TreeEntry *TE,
@@ -21209,7 +21222,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
             UserTE = UserTE->UserTreeIndex.UserTE;
           }
         };
-    for (const std::unique_ptr<TreeEntry> &Ptr : Candidate.VectorizableTree) {
+    for (const std::unique_ptr<TreeEntry> &Ptr : Candidate->VectorizableTree) {
       TreeEntry &TE = *Ptr;
       if (Shared.DeletedNodes.contains(&TE))
         continue;
@@ -21243,8 +21256,8 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
       SmallMapVector<const TreeEntry *, SmallVector<Value *>, 4>;
   auto GetScalarTy = [&](const TreeEntry *TE) {
     Type *ScalarTy = getValueType(TE->Scalars.front(), Opts.slp_revec);
-    auto It = Candidate.MinBWs.find(TE);
-    if (It != Candidate.MinBWs.end())
+    auto It = Candidate->MinBWs.find(TE);
+    if (It != Candidate->MinBWs.end())
       ScalarTy = IntegerType::get(ScalarTy->getContext(), It->second.first);
     return ScalarTy;
   };
@@ -21302,7 +21315,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
   // Returns true if removing RootTE and its subtree would leave a surviving
   // demoted node feeding a non-demoted poison-generating user.
   auto WouldInvalidateMinBWs = [&](const TreeEntry *RootTE) {
-    if (Candidate.MinBWProtectedUsers.empty())
+    if (Candidate->MinBWProtectedUsers.empty())
       return false;
     ArrayRef<unsigned> ChildNodes = std::get<2>(SubtreeCosts[RootTE->Idx]);
     auto IsRemoved = [&](const TreeEntry *TE) {
@@ -21310,7 +21323,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
              Shared.TransformedToGatherNodes.contains(TE) ||
              is_contained(ChildNodes, TE->Idx);
     };
-    return any_of(Candidate.MinBWProtectedUsers, [&](const auto &Dep) {
+    return any_of(Candidate->MinBWProtectedUsers, [&](const auto &Dep) {
       return IsRemoved(Dep.second) && !IsRemoved(Dep.first);
     });
   };
@@ -21351,7 +21364,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     // scalar users too, so their extracts are part of the price as well.
     KeepCost += std::get<1>(SubtreeCosts[TE->Idx]);
     for (unsigned Idx : std::get<2>(SubtreeCosts[TE->Idx]))
-      KeepCost += ExtractCosts.lookup(Candidate.VectorizableTree[Idx].get());
+      KeepCost += ExtractCosts.lookup(Candidate->VectorizableTree[Idx].get());
     // The reusing gather nodes currently pay the broadcast cost; without
     // the subtree they fall back to plain insertion sequences. Gather
     // nodes already erased from NodesCosts are being deleted and do not
@@ -21364,23 +21377,23 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     Shared.DeletedNodes.insert(TE);
     SmallVector<TreeEntry *> TempDeleted;
     for (unsigned Idx : std::get<2>(SubtreeCosts[TE->Idx])) {
-      TreeEntry *Child = Candidate.VectorizableTree[Idx].get();
+      TreeEntry *Child = Candidate->VectorizableTree[Idx].get();
       if (Shared.DeletedNodes.insert(Child).second)
         TempDeleted.push_back(Child);
     }
     // The tentative re-costing must not change the nodes to shuffle from.
     std::optional<SmallDenseMap<const TreeEntry *, SmallVector<GatherChoice>>>
         SavedGatherChoices;
-    if (!Candidate.GatherChoices.empty())
-      SavedGatherChoices = Candidate.GatherChoices;
+    if (!Candidate->GatherChoices.empty())
+      SavedGatherChoices = Candidate->GatherChoices;
     DroppedGathersCost = 0;
     auto HasCost = [&](const auto &P) { return NodesCosts.contains(P.first); };
     for (const auto &[BVE, _] : make_filter_range(ValuesToInsert, HasCost))
       DroppedGathersCost += RecostEntry(BVE);
     if (SavedGatherChoices)
-      Candidate.GatherChoices = std::move(*SavedGatherChoices);
-    else if (!Candidate.GatherChoices.empty())
-      Candidate.GatherChoices.clear();
+      Candidate->GatherChoices = std::move(*SavedGatherChoices);
+    else if (!Candidate->GatherChoices.empty())
+      Candidate->GatherChoices.clear();
     Shared.DeletedNodes.erase(TE);
     for (TreeEntry *Child : TempDeleted)
       Shared.DeletedNodes.erase(Child);
@@ -21402,7 +21415,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     if (EraseCosts)
       NodesCosts.erase(TE);
     for (unsigned Idx : std::get<2>(SubtreeCosts[TE->Idx])) {
-      TreeEntry *Child = Candidate.VectorizableTree[Idx].get();
+      TreeEntry *Child = Candidate->VectorizableTree[Idx].get();
       Shared.DeletedNodes.insert(Child);
       if (EraseCosts)
         NodesCosts.erase(Child);
@@ -21422,8 +21435,8 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
   // not pay off; returns true if anything was dropped.
   auto DropUnprofitableSplatSubtrees = [&](bool EraseCosts) {
     bool Dropped = false;
-    for (TreeEntry *TE :
-         make_filter_range(Candidate.SplatGatheredScalarsRoots, IsNotDeleted)) {
+    for (TreeEntry *TE : make_filter_range(Candidate->SplatGatheredScalarsRoots,
+                                           IsNotDeleted)) {
       ValuesToInsertTy ValuesToInsert;
       InstructionCost CurrentGathersCost = 0, DroppedGathersCost = 0;
       if (IsSplatSubtreeProfitable(TE, ValuesToInsert, CurrentGathersCost,
@@ -21468,16 +21481,16 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
   // node, so only the root nodes are checked and included into the worklist.
   for (const auto [Idx, P] :
        make_filter_range(enumerate(SubtreeCosts), [&](const auto &Elem) {
-         return Candidate.VectorizableTree[Elem.index()]->State !=
+         return Candidate->VectorizableTree[Elem.index()]->State !=
                 TreeEntry::CombinedVectorize;
        }))
-    Worklist.emplace(Candidate.VectorizableTree[Idx].get(), P);
+    Worklist.emplace(Candidate->VectorizableTree[Idx].get(), P);
 
   // Narrow store trees with non-profitable immediate values - exit.
-  if (!Candidate.isReductionTree() &&
-      Candidate.getRootNode().getVectorFactor() < MinVF &&
-      Candidate.getRootNode().hasState() &&
-      Candidate.getRootNode().getOpcode() == Instruction::Store &&
+  if (!Candidate->isReductionTree() &&
+      Candidate->getRootNode().getVectorFactor() < MinVF &&
+      Candidate->getRootNode().hasState() &&
+      Candidate->getRootNode().getOpcode() == Instruction::Store &&
       (Worklist.top().first->Idx == 0 || Worklist.top().first->Idx == 1))
     return Cost;
 
@@ -21498,7 +21511,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
         // Splat subtree roots are decided by the keep/drop check below: their
         // scalars are materialized in the reusing splat gathers, not in a
         // gather of the root's own scalars.
-        is_contained(Candidate.SplatGatheredScalarsRoots, TE) ||
+        is_contained(Candidate->SplatGatheredScalarsRoots, TE) ||
         // Exit early if the parent node is split node and any of scalars is
         // used in other split nodes.
         (TE->UserTreeIndex &&
@@ -21544,7 +21557,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     if (!Shared.TransformedToGatherNodes.empty()) {
       for (unsigned Idx : std::get<2>(Worklist.top().second)) {
         auto It = Shared.TransformedToGatherNodes.find(
-            Candidate.VectorizableTree[Idx].get());
+            Candidate->VectorizableTree[Idx].get());
         if (It != Shared.TransformedToGatherNodes.end()) {
           TotalSubtreeCost -= std::get<0>(SubtreeCosts[Idx]);
           SubtreeCost -= std::get<1>(SubtreeCosts[Idx]);
@@ -21619,7 +21632,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     // Erase subtree if it is non-profitable.
     // Skip, if the struct call in the subtree is still reused by the
     // extractvalue node outside of the subtree.
-    if (any_of(Candidate.VectorizableTree,
+    if (any_of(Candidate->VectorizableTree,
                [&](const std::unique_ptr<TreeEntry> &EV) {
                  return !EV->StructEVIndices.empty() && EV.get() != TE &&
                         !Shared.DeletedNodes.contains(EV.get()) &&
@@ -21639,15 +21652,15 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
       return TotalSubtreeCost == GatherCost && TE->hasState() &&
              TE->isAltShuffle() && Instruction::isBinaryOp(TE->getOpcode()) &&
              none_of(Nodes, [&](unsigned Idx) {
-               return Candidate.VectorizableTree[Idx]->hasState() &&
-                      Candidate.VectorizableTree[Idx]->getOpcode() ==
+               return Candidate->VectorizableTree[Idx]->hasState() &&
+                      Candidate->VectorizableTree[Idx]->getOpcode() ==
                           Instruction::ExtractElement;
              });
     };
     // Non-power-of-2 entries may have inflated costs - add a margin of 1
     // before trimming to avoid over-pruning.
     bool HasNonPowerOf2 = any_of(Nodes, [&](unsigned Idx) {
-      return !has_single_bit(Candidate.VectorizableTree[Idx]->Scalars.size());
+      return !has_single_bit(Candidate->VectorizableTree[Idx]->Scalars.size());
     });
     InstructionCost TrimMargin = HasNonPowerOf2 ? Scale : 0;
     if ((TotalSubtreeCost > GatherCost + TrimMargin ||
@@ -21657,8 +21670,8 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
       // endless attempts to vectorize. When the tree is already profitable,
       // skip trimming this node and let the post-loop logic (including
       // gathered loads processing) decide.
-      if (Candidate.getRootNode().hasState() &&
-          Candidate.getRootNode().getOpcode() == Instruction::InsertElement &&
+      if (Candidate->getRootNode().hasState() &&
+          Candidate->getRootNode().getOpcode() == Instruction::InsertElement &&
           TE->Idx == 1) {
         if (Cost < -getCostThreshold()) {
           LLVM_DEBUG(dbgs() << "SLP: Skipping trim of node " << TE->Idx
@@ -21686,13 +21699,13 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
         NodesCosts.erase(TE);
       }
       for (unsigned Idx : Nodes) {
-        TreeEntry &ChildTE = *Candidate.VectorizableTree[Idx];
+        TreeEntry &ChildTE = *Candidate->VectorizableTree[Idx];
         Shared.DeletedNodes.insert(&ChildTE);
         Shared.TransformedToGatherNodes.erase(&ChildTE);
         NodesCosts.erase(&ChildTE);
       }
-      if (!Changed && !Candidate.GatherChoices.empty())
-        OrigGatherChoices = Candidate.GatherChoices;
+      if (!Changed && !Candidate->GatherChoices.empty())
+        OrigGatherChoices = Candidate->GatherChoices;
       Changed = true;
     }
     Worklist.pop();
@@ -21704,19 +21717,19 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
   // the budget so a kept subtree cannot reject the main tree. The gate mirrors
   // the veto conditions.
   const bool ApplyInstCountVeto =
-      (!Candidate.SplatGatheredScalarsRoots.empty() ||
+      (!Candidate->SplatGatheredScalarsRoots.empty() ||
        !GatheredLoadsNodes.empty()) &&
       CostKind != TTI::TCK_CodeSize && Opts.slp_inst_count_check &&
       TTI->preferSLPInstCountCheck() &&
-      Candidate.getRootNode().getVectorFactor() == 2 &&
+      Candidate->getRootNode().getVectorFactor() == 2 &&
       getCostThreshold() == 0 &&
       (!Opts.slp_revec ||
-       !isa<VectorType>(Candidate.getRootNodeScalars().front()->getType()));
+       !isa<VectorType>(Candidate->getRootNodeScalars().front()->getType()));
   const Loop *InstCountLoop = nullptr;
   if (ApplyInstCountVeto && Opts.slp_cost_loop_trip_count != 0 &&
-      Candidate.getRootNode().hasState())
+      Candidate->getRootNode().hasState())
     InstCountLoop =
-        LI->getLoopFor(Candidate.getRootNode().getMainOp()->getParent());
+        LI->getLoopFor(Candidate->getRootNode().getMainOp()->getParent());
   auto TrimAuxSubtreesForInstCount = [&](InstructionCost &Cost,
                                          bool UseCurrentNodeCosts) {
     if (!ApplyInstCountVeto || bypassesInstCountCheck(Cost))
@@ -21725,7 +21738,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     auto GetCurrentSubtreeCost = [&](const TreeEntry *TE) {
       InstructionCost C = NodesCosts.lookup(TE);
       for (unsigned Idx : std::get<2>(SubtreeCosts[TE->Idx]))
-        C += NodesCosts.lookup(Candidate.VectorizableTree[Idx].get());
+        C += NodesCosts.lookup(Candidate->VectorizableTree[Idx].get());
       return C;
     };
     auto DropReusedSubtree = [&](TreeEntry *TE, bool DeadOnly) {
@@ -21770,7 +21783,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     do {
       Retry = false;
       for (ArrayRef<TreeEntry *> Roots :
-           {ArrayRef<TreeEntry *>(Candidate.SplatGatheredScalarsRoots),
+           {ArrayRef<TreeEntry *>(Candidate->SplatGatheredScalarsRoots),
             GatheredLoadsNodes.getArrayRef()})
         for (TreeEntry *TE : Roots)
           if (DropReusedSubtree(TE, /*DeadOnly=*/NumVector <= NumScalar)) {
@@ -21786,7 +21799,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     // unprofitable ones instead of letting them reject the whole tree.
     InstructionCost TotalCost = std::get<1>(SubtreeCosts.front());
     for (TreeEntry *TE : make_filter_range(
-             Candidate.SplatGatheredScalarsRoots, [&](TreeEntry *TE) {
+             Candidate->SplatGatheredScalarsRoots, [&](TreeEntry *TE) {
                return !Shared.DeletedNodes.contains(TE);
              })) {
       ValuesToInsertTy ValuesToInsert;
@@ -21849,7 +21862,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     DeleteSubtree(TE, /*EraseCosts=*/true);
   }
 
-  for (std::unique_ptr<TreeEntry> &TE : Candidate.VectorizableTree) {
+  for (std::unique_ptr<TreeEntry> &TE : Candidate->VectorizableTree) {
     if (!TE->UserTreeIndex &&
         Shared.TransformedToGatherNodes.contains(TE.get())) {
       assert(TE->getOpcode() == Instruction::Load && "Expected load only.");
@@ -21884,11 +21897,11 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     Shared.TransformedToGatherNodes.clear();
     NodesCosts = OrigNodesCosts;
     if (OrigGatherChoices)
-      Candidate.GatherChoices = std::move(*OrigGatherChoices);
-    else if (!Candidate.GatherChoices.empty())
-      Candidate.GatherChoices.clear();
-    if (!Candidate.SplatGatheredScalarsRoots.empty()) {
-      for (const std::unique_ptr<TreeEntry> &TE : Candidate.VectorizableTree)
+      Candidate->GatherChoices = std::move(*OrigGatherChoices);
+    else if (!Candidate->GatherChoices.empty())
+      Candidate->GatherChoices.clear();
+    if (!Candidate->SplatGatheredScalarsRoots.empty()) {
+      for (const std::unique_ptr<TreeEntry> &TE : Candidate->VectorizableTree)
         if (TE->isGather() && !Shared.DeletedNodes.contains(TE.get()))
           NodesCosts[TE.get()] = RecostEntry(TE.get());
       DropUnprofitableSplatSubtrees(/*EraseCosts=*/false);
@@ -21904,7 +21917,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
   auto TrimmedDeletedNodes = Shared.DeletedNodes;
   auto TrimmedTransformedNodes = Shared.TransformedToGatherNodes;
   auto TrimmedNodesCosts = NodesCosts;
-  auto TrimmedGatherChoices = std::move(Candidate.GatherChoices);
+  auto TrimmedGatherChoices = std::move(Candidate->GatherChoices);
   const InstructionCost RestoredCost = ComputeRestoredCost();
   LLVM_DEBUG(dbgs() << "SLP: Trimmed tree cost = " << TrimmedCost
                     << ", restored tree cost = " << RestoredCost << ".\n");
@@ -21916,25 +21929,25 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
     Shared.DeletedNodes = std::move(TrimmedDeletedNodes);
     Shared.TransformedToGatherNodes = std::move(TrimmedTransformedNodes);
     NodesCosts = std::move(TrimmedNodesCosts);
-    Candidate.GatherChoices = std::move(TrimmedGatherChoices);
+    Candidate->GatherChoices = std::move(TrimmedGatherChoices);
     // If the remaining tree is just a buildvector - exit, it will cause
     // endless attempts to vectorize.
-    if (Candidate.VectorizableTree.size() >= 2 &&
-        Candidate.getRootNode().hasState() &&
-        Candidate.getRootNode().getOpcode() == Instruction::InsertElement &&
+    if (Candidate->VectorizableTree.size() >= 2 &&
+        Candidate->getRootNode().hasState() &&
+        Candidate->getRootNode().getOpcode() == Instruction::InsertElement &&
         Shared.TransformedToGatherNodes.contains(
-            Candidate.VectorizableTree[1].get()))
+            Candidate->VectorizableTree[1].get()))
       return InstructionCost::getInvalid();
-    if (Candidate.VectorizableTree.size() >= 3 &&
-        Candidate.getRootNode().hasState() &&
-        Candidate.getRootNode().getOpcode() == Instruction::InsertElement &&
-        Candidate.VectorizableTree[1]->hasState() &&
-        Candidate.VectorizableTree[1]->State == TreeEntry::Vectorize &&
-        (Candidate.VectorizableTree[1]->getOpcode() == Instruction::ZExt ||
-         Candidate.VectorizableTree[1]->getOpcode() == Instruction::SExt ||
-         Candidate.VectorizableTree[1]->getOpcode() == Instruction::Trunc) &&
+    if (Candidate->VectorizableTree.size() >= 3 &&
+        Candidate->getRootNode().hasState() &&
+        Candidate->getRootNode().getOpcode() == Instruction::InsertElement &&
+        Candidate->VectorizableTree[1]->hasState() &&
+        Candidate->VectorizableTree[1]->State == TreeEntry::Vectorize &&
+        (Candidate->VectorizableTree[1]->getOpcode() == Instruction::ZExt ||
+         Candidate->VectorizableTree[1]->getOpcode() == Instruction::SExt ||
+         Candidate->VectorizableTree[1]->getOpcode() == Instruction::Trunc) &&
         Shared.TransformedToGatherNodes.contains(
-            Candidate.VectorizableTree[2].get()))
+            Candidate->VectorizableTree[2].get()))
       return InstructionCost::getInvalid();
   }
   TrimAuxSubtreesForInstCount(NewCost, /*UseCurrentNodeCosts=*/true);
@@ -21963,17 +21976,17 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
   // targets.
   if (CostKind != TTI::TCK_CodeSize && Opts.slp_inst_count_check &&
       TTI->preferSLPInstCountCheck() &&
-      Candidate.getRootNode().getVectorFactor() == 2 &&
+      Candidate->getRootNode().getVectorFactor() == 2 &&
       getCostThreshold() == 0 &&
       (!Opts.slp_revec ||
-       !isa<VectorType>(Candidate.getRootNodeScalars().front()->getType()))) {
+       !isa<VectorType>(Candidate->getRootNodeScalars().front()->getType()))) {
     // Loop containing the tree root; null for flat code or disabled
     // loop-aware modeling. Shared by both calls below.
     const Loop *TreeLoop = nullptr;
     if (Opts.slp_cost_loop_trip_count != 0 &&
-        Candidate.getRootNode().hasState())
+        Candidate->getRootNode().hasState())
       TreeLoop =
-          LI->getLoopFor(Candidate.getRootNode().getMainOp()->getParent());
+          LI->getLoopFor(Candidate->getRootNode().getMainOp()->getParent());
     uint64_t NumScalar = getNumScalarInsts(TreeLoop);
     uint64_t NumVector = getNumVectorInsts(TreeLoop);
     // In loops, the extracts are not scaled by the trip count and just break
@@ -21982,7 +21995,7 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
     if (NumVector > NumScalar && TreeLoop && !Shared.ExternalUses.empty()) {
       const uint64_t NumNoExtracts =
           getNumVectorInsts(TreeLoop, /*CountExtracts=*/false);
-      Instruction *Root = Candidate.getRootNode().getMainOp();
+      Instruction *Root = Candidate->getRootNode().getMainOp();
       if (NumNoExtracts <= NumScalar &&
           hasHighRegisterPressure(Opts.slp_schedule_budget, *Root->getParent(),
                                   getValueType(Root, Opts.slp_revec), *TTI))
@@ -22019,9 +22032,9 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
     return C * Scale;
   };
   Instruction *ReductionRoot = RdxRoot;
-  if (Candidate.isReductionTree()) {
+  if (Candidate->isReductionTree()) {
     // Scale reduction cost to the factor of the loop nest trip count.
-    ReductionCost = ScaleCost(ReductionCost, Candidate.getRootNode(),
+    ReductionCost = ScaleCost(ReductionCost, Candidate->getRootNode(),
                               /*Scalar=*/nullptr, ReductionRoot);
   }
 
@@ -22040,8 +22053,8 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
   // external uses.
   constexpr unsigned CostLimit = 100;
   if (Cost >= -getCostThreshold() + CostLimit &&
-      (Candidate.VectorizableTree.size() - Shared.DeletedNodes.size()) *
-              Candidate.getRootNode().getVectorFactor() <
+      (Candidate->VectorizableTree.size() - Shared.DeletedNodes.size()) *
+              Candidate->getRootNode().getVectorFactor() <
           CostLimit)
     return Cost;
 
@@ -22223,7 +22236,7 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
     assert(EU.Lane < BundleWidth && "Extracted lane out of bounds.");
     auto *VecTy = getWidenedType(ScalarTy, BundleWidth);
     const TreeEntry *Entry = &EU.E;
-    auto It = Candidate.MinBWs.find(Entry);
+    auto It = Candidate->MinBWs.find(Entry);
     SmallVector<unsigned, 1> Indices;
     if (isa<StructType>(VecTy)) {
       assert(EU.User && "Expected user for struct extract");
@@ -22234,7 +22247,7 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
     auto ExtractKey = std::make_pair(EU.Scalar, Indices);
     if (!FoldedInsertIdx && !ExtractCostCalculated.insert(ExtractKey).second)
       continue;
-    if (It != Candidate.MinBWs.end()) {
+    if (It != Candidate->MinBWs.end()) {
       Type *MinTy = IntegerType::get(F->getContext(), It->second.first);
       if (auto *VecTy = dyn_cast<FixedVectorType>(ScalarTy))
         MinTy = getWidenedType(MinTy, VecTy->getNumElements());
@@ -22491,15 +22504,15 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
             (KeepScalar ||
              (ScaledScalarCost - ScaledExtraCost <=
                   InstructionCost(TTI::TCC_Basic) * ExtractScale &&
-              Candidate.getRootNodeScalars().size() > 2)) &&
-            Candidate.getRootNode().hasState() &&
-            Candidate.getRootNode().getOpcode() == Instruction::PHI &&
+              Candidate->getRootNodeScalars().size() > 2)) &&
+            Candidate->getRootNode().hasState() &&
+            Candidate->getRootNode().getOpcode() == Instruction::PHI &&
             !Inst->hasNUsesOrMore(UsesLimit) &&
             none_of(Inst->users(),
                     [&](User *U) {
                       auto *PHIUser = dyn_cast<PHINode>(U);
                       return (!PHIUser ||
-                              PHIUser->getParent() != Candidate.getRootNode()
+                              PHIUser->getParent() != Candidate->getRootNode()
                                                           .getMainOp()
                                                           ->getParent()) &&
                              !isVectorized(U);
@@ -22520,8 +22533,8 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
                    ScaledExtraCost - ScaledScalarCost <=
                        InstructionCost(TTI::TCC_Basic) * ExtractScale &&
                    !IsAddressIndex &&
-                   (!Candidate.GatheredLoadsEntriesFirst.has_value() ||
-                    Entry->Idx < *Candidate.GatheredLoadsEntriesFirst)) {
+                   (!Candidate->GatheredLoadsEntriesFirst.has_value() ||
+                    Entry->Idx < *Candidate->GatheredLoadsEntriesFirst)) {
           unsigned ScalarUsesCount = count_if(Entry->Scalars, [&](Value *V) {
             return ValueToExtUses->contains(V);
           });
@@ -22640,8 +22653,8 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
       Data.InsertElements.emplace_back(VU);
       DemandedElts.push_back(APInt::getZero(FTy->getNumElements()));
       VecId = ShuffledInserts.size() - 1;
-      auto BWIt = Candidate.MinBWs.find(ScalarTE);
-      if (BWIt != Candidate.MinBWs.end() &&
+      auto BWIt = Candidate->MinBWs.find(ScalarTE);
+      if (BWIt != Candidate->MinBWs.end() &&
           VectorCasts.insert(std::make_pair(ScalarTE, FTy->getElementType()))
               .second) {
         InstructionCost C = getDemotedTypeCastCost(
@@ -22723,14 +22736,14 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
   }
   // Add reduced value cost, if resized.
   if (!VectorizedVals.empty()) {
-    const TreeEntry &Root = Candidate.getRootNode();
-    auto BWIt = Candidate.MinBWs.find(&Root);
-    if (BWIt != Candidate.MinBWs.end()) {
+    const TreeEntry &Root = Candidate->getRootNode();
+    auto BWIt = Candidate->MinBWs.find(&Root);
+    if (BWIt != Candidate->MinBWs.end()) {
       Type *DstTy = Root.Scalars.front()->getType();
       unsigned OriginalSz = DL->getTypeSizeInBits(DstTy->getScalarType());
-      unsigned SrcSz = Candidate.ReductionBitWidth == 0
+      unsigned SrcSz = Candidate->ReductionBitWidth == 0
                            ? BWIt->second.first
-                           : Candidate.ReductionBitWidth;
+                           : Candidate->ReductionBitWidth;
       if (OriginalSz != SrcSz) {
         unsigned Opcode = Instruction::Trunc;
         if (OriginalSz > SrcSz)
@@ -22750,11 +22763,11 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
 
   // Buildvector with externally used scalars, which should remain as scalars,
   // should not be vectorized, the compiler may hang.
-  if (getCostThreshold() < 0 && Candidate.VectorizableTree.size() > 1 &&
-      isa<InsertElementInst>(Candidate.VectorizableTree[0]->Scalars[0]) &&
-      Candidate.VectorizableTree[1]->hasState() &&
-      Candidate.VectorizableTree[1]->State == TreeEntry::Vectorize &&
-      all_of(Candidate.VectorizableTree[1]->Scalars, [&](Value *V) {
+  if (getCostThreshold() < 0 && Candidate->VectorizableTree.size() > 1 &&
+      isa<InsertElementInst>(Candidate->VectorizableTree[0]->Scalars[0]) &&
+      Candidate->VectorizableTree[1]->hasState() &&
+      Candidate->VectorizableTree[1]->State == TreeEntry::Vectorize &&
+      all_of(Candidate->VectorizableTree[1]->Scalars, [&](Value *V) {
         return Shared.ExternalUsesAsOriginalScalar.contains(V);
       }))
     return InstructionCost::getInvalid();
@@ -22775,18 +22788,18 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
   }
 
   // Add the cost for reduced value resize (if required).
-  if (Candidate.ReductionBitWidth != 0) {
-    assert(Candidate.isReductionTree() && "Expected reduction tree.");
-    const TreeEntry &E = Candidate.getRootNode();
-    auto It = Candidate.MinBWs.find(&E);
-    if (It != Candidate.MinBWs.end() &&
-        It->second.first != Candidate.ReductionBitWidth) {
+  if (Candidate->ReductionBitWidth != 0) {
+    assert(Candidate->isReductionTree() && "Expected reduction tree.");
+    const TreeEntry &E = Candidate->getRootNode();
+    auto It = Candidate->MinBWs.find(&E);
+    if (It != Candidate->MinBWs.end() &&
+        It->second.first != Candidate->ReductionBitWidth) {
       unsigned SrcSize = It->second.first;
-      unsigned DstSize = Candidate.ReductionBitWidth;
+      unsigned DstSize = Candidate->ReductionBitWidth;
       unsigned Opcode = Instruction::Trunc;
       if (SrcSize < DstSize) {
         bool IsArithmeticExtendedReduction =
-            all_of(Candidate.UserIgnoreSet, [](Value *V) {
+            all_of(Candidate->UserIgnoreSet, [](Value *V) {
               auto *I = cast<Instruction>(V);
               return is_contained({Instruction::Add, Instruction::FAdd,
                                    Instruction::Mul, Instruction::FMul,
@@ -22823,7 +22836,7 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
         }
         InstructionCost CastCost =
             TTI->getCastInstrCost(Opcode, DstVecTy, SrcVecTy, CCH, CostKind);
-        CastCost = ScaleCost(CastCost, Candidate.getRootNode(),
+        CastCost = ScaleCost(CastCost, Candidate->getRootNode(),
                              /*Scalar=*/nullptr, ReductionRoot);
         Cost += CastCost;
         LLVM_DEBUG(dbgs() << "SLP: Adding cost " << CastCost
@@ -22855,7 +22868,7 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
   }
   LLVM_DEBUG(dbgs() << Str);
   if (Opts.view_slp_tree) {
-    SLPGraphView G(*this, Candidate);
+    SLPGraphView G(*this, *Candidate);
     ViewGraph(G, "SLP" + F->getName(), false, Str);
   }
 #endif
@@ -23023,7 +23036,7 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
   auto GetUserEntry = [&](const TreeEntry *TE) {
     while (TE->UserTreeIndex && TE->UserTreeIndex.EdgeIdx == UINT_MAX)
       TE = TE->UserTreeIndex.UserTE;
-    if (TE == &Candidate.getRootNode())
+    if (TE == &Candidate->getRootNode())
       return EdgeInfo(const_cast<TreeEntry *>(TE), 0);
     return TE->UserTreeIndex;
   };
@@ -23186,7 +23199,7 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
   const bool IsTETransformed =
       HasTransformedGathers && Shared.TransformedToGatherNodes.contains(TE);
   const bool HasDeletedNodes = !Shared.DeletedNodes.empty();
-  const bool HasSplatSubtrees = !Candidate.SplatGatheredScalarsRoots.empty();
+  const bool HasSplatSubtrees = !Candidate->SplatGatheredScalarsRoots.empty();
   const bool NeedValNodePairs = CollectCandidates || !Forced.empty();
   const unsigned TargetBW =
       ScalarTy->isIntOrIntVectorTy() ? ScalarTy->getScalarSizeInBits() : 0;
@@ -23239,14 +23252,14 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
     for (const TreeEntry *TEPtr : GatherNodes) {
       if (TEPtr == TE || TEPtr->Idx == 0 ||
           (HasDeletedNodes && Shared.DeletedNodes.contains(TEPtr)) ||
-          (HasSplatSubtrees && Candidate.isSplatSubtreeGather(TEPtr)) ||
+          (HasSplatSubtrees && Candidate->isSplatSubtreeGather(TEPtr)) ||
           (!TEPtr->CombinedEntriesWithIndices.empty() &&
            any_of(TEPtr->CombinedEntriesWithIndices, [&](const auto &P) {
-             return Candidate.VectorizableTree[P.first]->hasInexactCopyables();
+             return Candidate->VectorizableTree[P.first]->hasInexactCopyables();
            })))
         continue;
       // Do not extend a narrower demoted gather back to a wider type.
-      if (uint64_t SrcBW = Candidate.MinBWs.lookup(TEPtr).first;
+      if (uint64_t SrcBW = Candidate->MinBWs.lookup(TEPtr).first;
           SrcBW && SrcBW < TargetBW)
         continue;
       assert(any_of(TEPtr->Scalars,
@@ -23376,7 +23389,7 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
     bool IsVecEmpty = true, IsVecAdded = false;
     if (!VTEs.empty()) {
       bool CheckFirst =
-          ForOrder && VTEs.size() > 1 && Candidate.GatheredLoadsEntriesFirst;
+          ForOrder && VTEs.size() > 1 && Candidate->GatheredLoadsEntriesFirst;
       bool OnlyVectorize = false;
       for (const TreeEntry *VTE : VTEs) {
         // The combined nodes have no own vector to shuffle from.
@@ -23388,7 +23401,7 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
           // Order by the vectorized nodes only, if the first node is not
           // vectorized.
           if (VTE->State != TreeEntry::Vectorize &&
-              VTE->Idx < *Candidate.GatheredLoadsEntriesFirst)
+              VTE->Idx < *Candidate->GatheredLoadsEntriesFirst)
             OnlyVectorize = true;
         }
         if (OnlyVectorize && VTE->State != TreeEntry::Vectorize)
@@ -23827,8 +23840,8 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
       return It->second;
     auto *I = dyn_cast<Instruction>(V);
     bool Res = I && !isVectorized(I) && !isVectorLikeInstWithConstOps(I) &&
-               !areAllUsersVectorized(I, Candidate.isReductionTree()
-                                             ? &Candidate.UserIgnoreSet
+               !areAllUsersVectorized(I, Candidate->isReductionTree()
+                                             ? &Candidate->UserIgnoreSet
                                              : nullptr) &&
                isSimple(I);
     It->second = Res;
@@ -24066,15 +24079,15 @@ BoUpSLP::isGatherShuffledEntry(
   Entries.clear();
   Candidates.clear();
   // No need to check for the topmost gather node.
-  if (TE == &Candidate.getRootNode() &&
-      (!Candidate.GatheredLoadsEntriesFirst.has_value() ||
-       none_of(ArrayRef(Candidate.VectorizableTree).drop_front(),
+  if (TE == &Candidate->getRootNode() &&
+      (!Candidate->GatheredLoadsEntriesFirst.has_value() ||
+       none_of(ArrayRef(Candidate->VectorizableTree).drop_front(),
                [](const std::unique_ptr<TreeEntry> &TE) {
                  return !TE->isGather();
                })))
     return {};
   Mask.assign(VL.size(), PoisonMaskElem);
-  assert((TE->UserTreeIndex || TE == &Candidate.getRootNode()) &&
+  assert((TE->UserTreeIndex || TE == &Candidate->getRootNode()) &&
          "Expected only single user of the gather node.");
   unsigned PWSz =
       getFullVectorNumberOfElements(*TTI, ScalarTy, VL.size(), Opts.slp_revec);
@@ -24355,8 +24368,8 @@ BoUpSLP::getBuildVectorCost(ArrayRef<Value *> VL, Type *ScalarTy, Value *Root,
 }
 
 Instruction &BoUpSLP::getLastInstructionInBundle(const TreeEntry *E) {
-  auto It = Candidate.EntryToLastInstruction.find(E);
-  if (It != Candidate.EntryToLastInstruction.end())
+  auto It = Candidate->EntryToLastInstruction.find(E);
+  if (It != Candidate->EntryToLastInstruction.end())
     return *cast<Instruction>(It->second);
   Instruction *Res = nullptr;
   if (E->RegionEntry) {
@@ -24366,7 +24379,7 @@ Instruction &BoUpSLP::getLastInstructionInBundle(const TreeEntry *E) {
         Res = I;
     assert(Res && E->doesNotNeedToSchedule() &&
            "Expected a non-scheduled node with a scalar in the region entry.");
-    Candidate.EntryToLastInstruction.try_emplace(E, Res);
+    Candidate->EntryToLastInstruction.try_emplace(E, Res);
     return *Res;
   }
   // Get the basic block this bundle is in. All instructions in the bundle
@@ -24383,9 +24396,9 @@ Instruction &BoUpSLP::getLastInstructionInBundle(const TreeEntry *E) {
   }
   auto *BB = Front->getParent();
   assert(
-      ((Candidate.GatheredLoadsEntriesFirst.has_value() &&
+      ((Candidate->GatheredLoadsEntriesFirst.has_value() &&
         Opcode == Instruction::Load && E->isGather() &&
-        E->Idx < *Candidate.GatheredLoadsEntriesFirst) ||
+        E->Idx < *Candidate->GatheredLoadsEntriesFirst) ||
        E->State == TreeEntry::SplitVectorize || E->hasCopyableElements() ||
        all_of(E->Scalars,
               [=](Value *V) -> bool {
@@ -24414,9 +24427,9 @@ Instruction &BoUpSLP::getLastInstructionInBundle(const TreeEntry *E) {
               E->State == TreeEntry::SplitVectorize ||
               (isVectorLikeInstWithConstOps(LastInst) &&
                isVectorLikeInstWithConstOps(I)) ||
-              (Candidate.GatheredLoadsEntriesFirst.has_value() &&
+              (Candidate->GatheredLoadsEntriesFirst.has_value() &&
                Opcode == Instruction::Load && E->isGather() &&
-               E->Idx < *Candidate.GatheredLoadsEntriesFirst)) &&
+               E->Idx < *Candidate->GatheredLoadsEntriesFirst)) &&
              "Expected vector-like or non-GEP in GEP node insts only.");
       if (!DT->isReachableFromEntry(LastInst->getParent())) {
         LastInst = I;
@@ -24488,16 +24501,16 @@ Instruction &BoUpSLP::getLastInstructionInBundle(const TreeEntry *E) {
           Res = I;
       }
     }
-    Candidate.EntryToLastInstruction.try_emplace(E, Res);
+    Candidate->EntryToLastInstruction.try_emplace(E, Res);
     return *Res;
   }
 
   // Set insertpoint for gathered loads to the very first load.
-  if (Candidate.GatheredLoadsEntriesFirst.has_value() &&
-      E->Idx >= *Candidate.GatheredLoadsEntriesFirst && !E->isGather() &&
+  if (Candidate->GatheredLoadsEntriesFirst.has_value() &&
+      E->Idx >= *Candidate->GatheredLoadsEntriesFirst && !E->isGather() &&
       Opcode == Instruction::Load) {
     Res = FindFirstInst();
-    Candidate.EntryToLastInstruction.try_emplace(E, Res);
+    Candidate->EntryToLastInstruction.try_emplace(E, Res);
     return *Res;
   }
 
@@ -24555,7 +24568,7 @@ Instruction &BoUpSLP::getLastInstructionInBundle(const TreeEntry *E) {
       Res = FindLastInst();
     else
       Res = FindFirstInst();
-    Candidate.EntryToLastInstruction.try_emplace(E, Res);
+    Candidate->EntryToLastInstruction.try_emplace(E, Res);
     return *Res;
   }
 
@@ -24566,7 +24579,7 @@ Instruction &BoUpSLP::getLastInstructionInBundle(const TreeEntry *E) {
   if (Bundle) {
     assert(!E->isGather() && "Gathered instructions should not be scheduled");
     Res = Bundle->getBundle().back()->getInst();
-    Candidate.EntryToLastInstruction.try_emplace(E, Res);
+    Candidate->EntryToLastInstruction.try_emplace(E, Res);
     return *Res;
   }
 
@@ -24591,7 +24604,7 @@ Instruction &BoUpSLP::getLastInstructionInBundle(const TreeEntry *E) {
   if (!Res)
     Res = FindLastInst();
   assert(Res && "Failed to find last instruction in bundle");
-  Candidate.EntryToLastInstruction.try_emplace(E, Res);
+  Candidate->EntryToLastInstruction.try_emplace(E, Res);
   return *Res;
 }
 
@@ -24625,15 +24638,15 @@ void BoUpSLP::setInsertPointAfterBundle(const TreeEntry *E) {
        (E->doesNotNeedToSchedule() ||
         (E->hasCopyableElements() && !E->isCopyableElement(LastInst) &&
          isUsedOutsideBlock(LastInst)))) ||
-      (Candidate.GatheredLoadsEntriesFirst.has_value() &&
-       E->Idx >= *Candidate.GatheredLoadsEntriesFirst && !E->isGather() &&
+      (Candidate->GatheredLoadsEntriesFirst.has_value() &&
+       E->Idx >= *Candidate->GatheredLoadsEntriesFirst && !E->isGather() &&
        E->getOpcode() == Instruction::Load)) {
     Builder.SetInsertPoint(LastInstIt);
   } else {
     // Set the insertion point after the last instruction in the bundle. Set the
     // debug location to Front.
     Builder.SetInsertPoint(LastInst->getNextNode()->getIterator());
-    if (Instruction *Res = Candidate.LastInstructionToPos.lookup(LastInst)) {
+    if (Instruction *Res = Candidate->LastInstructionToPos.lookup(LastInst)) {
       Builder.SetInsertPoint(Res->getIterator());
     } else {
       Res = Builder.CreateAlignedLoad(Builder.getPtrTy(),
@@ -24642,7 +24655,7 @@ void BoUpSLP::setInsertPointAfterBundle(const TreeEntry *E) {
       Builder.SetInsertPoint(Res->getIterator());
       eraseInstruction(Res);
       if (E->State != TreeEntry::SplitVectorize)
-        Candidate.LastInstructionToPos.try_emplace(LastInst, Res);
+        Candidate->LastInstructionToPos.try_emplace(LastInst, Res);
     }
   }
   Builder.SetCurrentDebugLocation(
@@ -24650,7 +24663,7 @@ void BoUpSLP::setInsertPointAfterBundle(const TreeEntry *E) {
 }
 
 bool BoUpSLP::canFreezeOrLikeCmpOps() const {
-  const TreeEntry &RootTE = Candidate.getRootNode();
+  const TreeEntry &RootTE = Candidate->getRootNode();
   if (RootTE.State != TreeEntry::Vectorize ||
       RootTE.CombinedOp != TreeEntry::NotCombinedOp ||
       RootTE.getOpcode() != Instruction::Select ||
@@ -24668,7 +24681,7 @@ bool BoUpSLP::canFreezeOrLikeCmpOps() const {
   if (CondTE->State == TreeEntry::SplitVectorize)
     return IsLive(CondTE) &&
            all_of(CondTE->CombinedEntriesWithIndices, [&](const auto &P) {
-             return IsValidCmpEntry(Candidate.VectorizableTree[P.first].get());
+             return IsValidCmpEntry(Candidate->VectorizableTree[P.first].get());
            });
   return IsValidCmpEntry(CondTE);
 }
@@ -24824,7 +24837,7 @@ Value *BoUpSLP::gather(
       Vec = CreateShuffle(Root, Vec, Mask);
       if (auto *OI = dyn_cast<Instruction>(OriginalRoot);
           OI && OI->use_empty() &&
-          none_of(Candidate.VectorizableTree,
+          none_of(Candidate->VectorizableTree,
                   [&](const std::unique_ptr<TreeEntry> &TE) {
                     return TE->VectorizedValue == OI;
                   }))
@@ -25066,7 +25079,7 @@ public:
                    (isa<GetElementPtrInst>(U) &&
                     !R.areAllUsersVectorized(cast<Instruction>(U))) ||
                    (!UTEs.empty() &&
-                    count_if(R.Candidate.VectorizableTree,
+                    count_if(R.Candidate->VectorizableTree,
                              [&](const std::unique_ptr<TreeEntry> &TE) {
                                return TE->UserTreeIndex.UserTE ==
                                           UTEs.front() &&
@@ -25302,9 +25315,9 @@ public:
   Value *gather(MutableArrayRef<Value *> VL, unsigned MaskVF = 0,
                 Value *Root = nullptr,
                 TTI::VectorInstrContext = TTI::VectorInstrContext::None) {
-    if (!R.Candidate.OrLikeFreezes.empty())
+    if (!R.Candidate->OrLikeFreezes.empty())
       for (Value *&V : VL)
-        if (Value *Fr = R.Candidate.OrLikeFreezes.lookup(V))
+        if (Value *Fr = R.Candidate->OrLikeFreezes.lookup(V))
           V = Fr;
     return R.gather(VL, Root, ScalarTy,
                     [&](Value *V1, Value *V2, ArrayRef<int> Mask) {
@@ -25471,7 +25484,7 @@ std::optional<ResTy> BoUpSLP::processExtractedFieldsGather(
     ArrayRef<Value *> VL,
     ArrayRef<std::pair<const TreeEntry *, unsigned>> SubVectors) {
   if (!SubVectors.empty() || !E->ReuseShuffleIndices.empty() ||
-      !ScalarTy->isIntegerTy() || Candidate.needsOrLikeFreeze(VL))
+      !ScalarTy->isIntegerTy() || Candidate->needsOrLikeFreeze(VL))
     return std::nullopt;
   std::optional<std::tuple<Value *, unsigned, SmallVector<int>>>
       ExtractedFields = matchGatheredExtractedFields(VL, *DL);
@@ -25515,12 +25528,12 @@ ResTy BoUpSLP::processBuildVector(
     for (auto [EIdx, Idx] : E->CombinedEntriesWithIndices)
       for_each(
           MutableArrayRef(GatheredScalars)
-              .slice(Idx, Candidate.VectorizableTree[EIdx]->getVectorFactor()),
+              .slice(Idx, Candidate->VectorizableTree[EIdx]->getVectorFactor()),
           [&](Value *&V) { V = PoisonValue::get(V->getType()); });
     transform(E->CombinedEntriesWithIndices, SubVectors.begin(),
               [&](const auto &P) {
-                return std::make_pair(Candidate.VectorizableTree[P.first].get(),
-                                      P.second);
+                return std::make_pair(
+                    Candidate->VectorizableTree[P.first].get(), P.second);
               });
   }
   // Build a mask out of the reorder indices and reorder scalars per this
@@ -25841,7 +25854,7 @@ ResTy BoUpSLP::processBuildVector(
       // non-poisonous, or by freezing the incoming scalar value first.
       auto *It = find_if(Scalars, [&](Value *V) {
         return !isa<UndefValue>(V) &&
-               (Candidate.OrLikeFreezes.contains(V) ||
+               (Candidate->OrLikeFreezes.contains(V) ||
                 isGuaranteedNotToBePoison(V, AC) || CanReplaceUndefsViaUser(V));
       });
       if (It != Scalars.end()) {
@@ -26069,7 +26082,7 @@ ResTy BoUpSLP::processBuildVector(
               // it may be poison.
               if constexpr (std::is_same_v<ResTy, Value *>)
                 if (any_of(NonConstants, IsNonPoisonUndef) &&
-                    !Candidate.OrLikeFreezes.contains(V) &&
+                    !Candidate->OrLikeFreezes.contains(V) &&
                     !isGuaranteedNotToBePoison(V, AC))
                   V = ShuffleBuilder.createFreeze(V);
               SmallVector<Value *> Values(NonConstants.size(),
@@ -26135,12 +26148,12 @@ Value *BoUpSLP::createBuildVector(const TreeEntry *E, Type *ScalarTy) {
   if (E->State != TreeEntry::SplitVectorize ||
       !Shared.TransformedToGatherNodes.contains(E)) {
     for (auto [EIdx, _] : E->CombinedEntriesWithIndices)
-      (void)vectorizeTree(Candidate.VectorizableTree[EIdx].get());
+      (void)vectorizeTree(Candidate->VectorizableTree[EIdx].get());
   }
   ArrayRef<GatherChoice> Forced;
-  if (!Candidate.GatherChoices.empty()) {
-    if (auto It = Candidate.GatherChoices.find(E);
-        It != Candidate.GatherChoices.end())
+  if (!Candidate->GatherChoices.empty()) {
+    if (auto It = Candidate->GatherChoices.find(E);
+        It != Candidate->GatherChoices.end())
       Forced = It->second;
   }
   SmallVector<SmallVector<GatherCandidate>, 0> Candidates;
@@ -26161,8 +26174,8 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
 
   Value *V = E->Scalars.front();
   Type *ScalarTy = getValueType(V, Opts.slp_revec);
-  auto It = Candidate.MinBWs.find(E);
-  if (It != Candidate.MinBWs.end()) {
+  auto It = Candidate->MinBWs.find(E);
+  if (It != Candidate->MinBWs.end()) {
     auto *VecTy = dyn_cast<FixedVectorType>(ScalarTy);
     ScalarTy = IntegerType::get(F->getContext(), It->second.first);
     if (VecTy)
@@ -26173,14 +26186,14 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
   auto *VecTy = getWidenedType(ScalarTy, E->Scalars.size());
   if (E->isGather() || Shared.TransformedToGatherNodes.contains(E)) {
     // Set insert point for non-reduction initial nodes.
-    if (E->hasState() && E->Idx == 0 && !Candidate.isReductionTree())
+    if (E->hasState() && E->Idx == 0 && !Candidate->isReductionTree())
       setInsertPointAfterBundle(E);
     Value *Vec = createBuildVector(E, ScalarTy);
     E->VectorizedValue = Vec;
     return Vec;
   }
   auto GetEntrySignedness = [&](const TreeEntry *OpE) {
-    if (auto It = Candidate.MinBWs.find(OpE); It != Candidate.MinBWs.end())
+    if (auto It = Candidate->MinBWs.find(OpE); It != Candidate->MinBWs.end())
       return It->second.second;
     return any_of(OpE->Scalars, [&](Value *R) {
       return !isa<PoisonValue>(R) && !isKnownNonNegative(R, SimplifyQuery(*DL));
@@ -26192,13 +26205,14 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
     setInsertPointAfterBundle(E);
     TreeEntry &OpTE1 =
         *Candidate
-             .VectorizableTree[E->CombinedEntriesWithIndices.front().first];
+             ->VectorizableTree[E->CombinedEntriesWithIndices.front().first];
     assert(OpTE1.isSame(
                ArrayRef(E->Scalars).take_front(OpTE1.getVectorFactor())) &&
            "Expected same first part of scalars.");
     Value *Op1 = vectorizeTree(&OpTE1);
     TreeEntry &OpTE2 =
-        *Candidate.VectorizableTree[E->CombinedEntriesWithIndices.back().first];
+        *Candidate
+             ->VectorizableTree[E->CombinedEntriesWithIndices.back().first];
     assert(
         OpTE2.isSame(ArrayRef(E->Scalars).take_back(OpTE2.getVectorFactor())) &&
         "Expected same second part of scalars.");
@@ -26301,8 +26315,8 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
         E->CombinedEntriesWithIndices.size());
     transform(E->CombinedEntriesWithIndices, SubVectors.begin(),
               [&](const auto &P) {
-                return std::make_pair(Candidate.VectorizableTree[P.first].get(),
-                                      P.second);
+                return std::make_pair(
+                    Candidate->VectorizableTree[P.first].get(), P.second);
               });
     assert(
         (E->CombinedEntriesWithIndices.empty() || E->ReorderIndices.empty()) &&
@@ -26414,7 +26428,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
     if (!Opcode)
       Opcode = E->getOpcode();
     propagateIRFlags(V, UniqueInsts.getArrayRef(), nullptr,
-                     It == Candidate.MinBWs.end());
+                     It == Candidate->MinBWs.end());
     auto *I = dyn_cast<Instruction>(V);
     if (!I)
       return V;
@@ -26523,7 +26537,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
         }))
       I->dropPoisonGeneratingFlags();
     // Drop nuw flags for abs(sub(commutative), true).
-    if (!Candidate.MinBWs.contains(E) && Opcode == Instruction::Sub &&
+    if (!Candidate->MinBWs.contains(E) && Opcode == Instruction::Sub &&
         (E->hasCopyableElements() || any_of(Scalars, [](Value *Scalar) {
            auto *SI = dyn_cast<Instruction>(Scalar);
            return !SI || isCommutative(SI);
@@ -26531,7 +26545,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
       I->setHasNoUnsignedWrap(/*b=*/false);
     // A sub feeding icmp eq/ne 0 may have its operands swapped; nsw does not
     // survive a - b -> b - a (a - b can be INT_MIN while b - a overflows).
-    if (!Candidate.MinBWs.contains(E) && Opcode == Instruction::Sub &&
+    if (!Candidate->MinBWs.contains(E) && Opcode == Instruction::Sub &&
         any_of(make_isa_range<Instruction>(Scalars), [](Instruction *SI) {
           if (SI->getOpcode() != Instruction::Sub || !isCommutative(SI))
             return false;
@@ -26547,7 +26561,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
     // constant isn't INT_MIN (negating it would overflow); nuw never
     // survives a nonzero constant, since that flips the valid range from
     // X >= C to X < C.
-    if (!Candidate.MinBWs.contains(E) &&
+    if (!Candidate->MinBWs.contains(E) &&
         (Opcode == Instruction::Add || Opcode == Instruction::Sub)) {
       for (Value *V : UniqueInsts) {
         auto *SI = cast<Instruction>(V);
@@ -26568,7 +26582,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
     // mul nsw X, INT_MIN is not equivalent to shl nsw X, BW-1, because shl nsw
     // poisons when the sign bit is shifted out of a positive value. When a mul
     // lane is converted to shl with shift amount BW-1, nsw must be dropped.
-    if (!Candidate.MinBWs.contains(E) && Opcode == Instruction::Shl &&
+    if (!Candidate->MinBWs.contains(E) && Opcode == Instruction::Shl &&
         any_of(UniqueInsts, [&](Value *V) {
           auto *SI = cast<Instruction>(V);
           if (SI->getOpcode() != Instruction::Mul)
@@ -26582,7 +26596,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
     // shl nsw X, BW-1 is not equivalent to mul nsw X, INT_MIN: shl nsw never
     // poisons at X = -1 (shifted-out bits match the sign bit), but mul nsw
     // does. A shl lane converted to mul this way must drop nsw.
-    if (!Candidate.MinBWs.contains(E) && Opcode == Instruction::Mul &&
+    if (!Candidate->MinBWs.contains(E) && Opcode == Instruction::Mul &&
         any_of(UniqueInsts, [&](Value *V) {
           auto *SI = cast<Instruction>(V);
           if (SI->getOpcode() != Instruction::Shl)
@@ -26596,7 +26610,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
     // a known-zero narrow sign bit), a converted lane's adjusted constant
     // flips the sign, or a copyable lane compares different i1 constants.
     if (auto *ICmp = dyn_cast<ICmpInst>(I);
-        ICmp && It == Candidate.MinBWs.end()) {
+        ICmp && It == Candidate->MinBWs.end()) {
       // The bit tests compare and L, R, which sign-extends from the narrow
       // type only if both L and R do.
       bool IsSigned0 =
@@ -26635,7 +26649,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
   switch (ShuffleOrOp) {
     case Instruction::PHI: {
       assert((E->ReorderIndices.empty() || !E->ReuseShuffleIndices.empty() ||
-              E != &Candidate.getRootNode() || E->UserTreeIndex) &&
+              E != &Candidate->getRootNode() || E->UserTreeIndex) &&
              "PHI reordering is free.");
       auto *PH = cast<PHINode>(VL0);
       Builder.SetInsertPoint(PH->getParent()->getFirstNonPHIIt());
@@ -26681,16 +26695,16 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
             // emitted.
             if (OpTE->isGather() && !Shared.DeletedNodes.contains(OpTE))
               for (auto [EIdx, _] : OpTE->CombinedEntriesWithIndices)
-                (void)vectorizeTree(Candidate.VectorizableTree[EIdx].get());
+                (void)vectorizeTree(Candidate->VectorizableTree[EIdx].get());
             continue;
           }
         }
 
         Value *Vec = vectorizeOperand(E, I);
         if (VecTy != Vec->getType()) {
-          assert((It != Candidate.MinBWs.end() ||
+          assert((It != Candidate->MinBWs.end() ||
                   getOperandEntry(E, I)->isGather() ||
-                  Candidate.MinBWs.contains(getOperandEntry(E, I))) &&
+                  Candidate->MinBWs.contains(getOperandEntry(E, I))) &&
                  "Expected item in MinBWs.");
           Vec = Builder.CreateIntCast(Vec, VecTy, GetOperandSignedness(I));
         }
@@ -26751,7 +26765,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
       if (cast<VectorType>(V->getType())->getElementType() != ScalarTy) {
         assert(ScalarTy->isIntegerTy() && "Expected item in MinBWs.");
         std::pair<unsigned, bool> Res =
-            Candidate.MinBWs.lookup(getOperandEntry(E, 1));
+            Candidate->MinBWs.lookup(getOperandEntry(E, 1));
         assert(Res.first > 0 && "Expected item in MinBWs.");
         V = Builder.CreateIntCast(
             V,
@@ -26945,8 +26959,8 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
       auto *CI = cast<CastInst>(VL0);
       Instruction::CastOps VecOpcode = CI->getOpcode();
       Type *SrcScalarTy = cast<VectorType>(InVec->getType())->getElementType();
-      auto SrcIt = Candidate.MinBWs.find(getOperandEntry(E, 0));
-      if (SrcIt != Candidate.MinBWs.end() &&
+      auto SrcIt = Candidate->MinBWs.find(getOperandEntry(E, 0));
+      if (SrcIt != Candidate->MinBWs.end() &&
           (VecOpcode == Instruction::IntToPtr ||
            (SrcIt->second.second && (VecOpcode == Instruction::UIToFP ||
                                      VecOpcode == Instruction::ZExt)))) {
@@ -26954,33 +26968,33 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
             InVec, getWidenedType(CI->getSrcTy(), E->Scalars.size()),
             SrcIt->second.second);
         SrcScalarTy = CI->getSrcTy()->getScalarType();
-        SrcIt = Candidate.MinBWs.end();
+        SrcIt = Candidate->MinBWs.end();
       }
       if (!ScalarTy->isFPOrFPVectorTy() && !SrcScalarTy->isFPOrFPVectorTy() &&
-          (SrcIt != Candidate.MinBWs.end() || It != Candidate.MinBWs.end() ||
+          (SrcIt != Candidate->MinBWs.end() || It != Candidate->MinBWs.end() ||
            SrcScalarTy != CI->getOperand(0)->getType()->getScalarType())) {
         // Check if the values are candidates to demote.
         unsigned SrcBWSz = DL->getTypeSizeInBits(SrcScalarTy);
-        if (SrcIt != Candidate.MinBWs.end())
+        if (SrcIt != Candidate->MinBWs.end())
           SrcBWSz = SrcIt->second.first;
         unsigned BWSz = DL->getTypeSizeInBits(ScalarTy->getScalarType());
         if (BWSz == SrcBWSz) {
           VecOpcode = Instruction::BitCast;
         } else if (BWSz < SrcBWSz) {
           VecOpcode = Instruction::Trunc;
-        } else if (It != Candidate.MinBWs.end()) {
+        } else if (It != Candidate->MinBWs.end()) {
           assert(BWSz > SrcBWSz && "Invalid cast!");
           VecOpcode = It->second.second ? Instruction::SExt : Instruction::ZExt;
-        } else if (SrcIt != Candidate.MinBWs.end()) {
+        } else if (SrcIt != Candidate->MinBWs.end()) {
           assert(BWSz > SrcBWSz && "Invalid cast!");
           VecOpcode =
               SrcIt->second.second ? Instruction::SExt : Instruction::ZExt;
         }
       } else if (VecOpcode == Instruction::SIToFP &&
-                 SrcIt != Candidate.MinBWs.end() && !SrcIt->second.second) {
+                 SrcIt != Candidate->MinBWs.end() && !SrcIt->second.second) {
         VecOpcode = Instruction::UIToFP;
       } else if (VecOpcode == Instruction::BitCast &&
-                 SrcIt != Candidate.MinBWs.end() &&
+                 SrcIt != Candidate->MinBWs.end() &&
                  ScalarTy->isFPOrFPVectorTy()) {
         Type *OrigSrcScalarTy = CI->getSrcTy();
         auto *OrigSrcVectorTy =
@@ -26995,7 +27009,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
         V = PropagateIRFlags(V);
         // Wrap flags of the original trunc do not hold for a demoted result.
         if (auto *TI = dyn_cast<TruncInst>(V);
-            TI && It != Candidate.MinBWs.end())
+            TI && It != Candidate->MinBWs.end())
           TI->dropPoisonGeneratingFlags();
       }
       V = FinalShuffle(V, E);
@@ -27013,8 +27027,8 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
       if (L->getType() != R->getType()) {
         assert((getOperandEntry(E, 0)->isGather() ||
                 getOperandEntry(E, 1)->isGather() ||
-                Candidate.MinBWs.contains(getOperandEntry(E, 0)) ||
-                Candidate.MinBWs.contains(getOperandEntry(E, 1))) &&
+                Candidate->MinBWs.contains(getOperandEntry(E, 0)) ||
+                Candidate->MinBWs.contains(getOperandEntry(E, 1))) &&
                "Expected item in MinBWs.");
         const unsigned LBW = cast<VectorType>(L->getType())
                                  ->getElementType()
@@ -27062,7 +27076,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
       // wide operand vector, and the i1 lanes are restored by the trunc at
       // the booleanized user node. (Trunc leaves are no-ops after the generic
       // MinBWs cast processing.)
-      bool IsBooleanized = Candidate.isBooleanizedNode(E);
+      bool IsBooleanized = Candidate->isBooleanizedNode(E);
       Value *V = IsBooleanized
                      ? (all_of(E->getOperand(0),
                                [](Value *V) { return match(V, m_Zero()); })
@@ -27086,11 +27100,11 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
       Value *True = vectorizeOperand(E, 1);
       Value *False = vectorizeOperand(E, 2);
       if (True->getType() != VecTy || False->getType() != VecTy) {
-        assert((It != Candidate.MinBWs.end() ||
+        assert((It != Candidate->MinBWs.end() ||
                 getOperandEntry(E, 1)->isGather() ||
                 getOperandEntry(E, 2)->isGather() ||
-                Candidate.MinBWs.contains(getOperandEntry(E, 1)) ||
-                Candidate.MinBWs.contains(getOperandEntry(E, 2))) &&
+                Candidate->MinBWs.contains(getOperandEntry(E, 1)) ||
+                Candidate->MinBWs.contains(getOperandEntry(E, 2))) &&
                "Expected item in MinBWs.");
         if (True->getType() != VecTy)
           True = Builder.CreateIntCast(True, VecTy, GetOperandSignedness(1));
@@ -27144,9 +27158,9 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
       Value *Op = vectorizeOperand(E, 0);
 
       if (Op->getType() != VecTy) {
-        assert((It != Candidate.MinBWs.end() ||
+        assert((It != Candidate->MinBWs.end() ||
                 getOperandEntry(E, 0)->isGather() ||
-                Candidate.MinBWs.contains(getOperandEntry(E, 0))) &&
+                Candidate->MinBWs.contains(getOperandEntry(E, 0))) &&
                "Expected item in MinBWs.");
         Op = Builder.CreateIntCast(Op, VecTy, GetOperandSignedness(0));
       }
@@ -27388,7 +27402,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
 
       Value *LHS = vectorizeOperand(E, 0);
       Value *RHS = vectorizeOperand(E, 1);
-      if (ShuffleOrOp == Instruction::And && It != Candidate.MinBWs.end()) {
+      if (ShuffleOrOp == Instruction::And && It != Candidate->MinBWs.end()) {
         assert(E->getNumOperands() == 2 && "Expected exactly 2 operands.");
         for (unsigned I : seq<unsigned>(0, E->getNumOperands())) {
           ArrayRef<Value *> Ops = E->getOperand(I);
@@ -27410,11 +27424,11 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
       LHS = FreezePlaceholders(LHS, 0);
       RHS = FreezePlaceholders(RHS, 1);
       if (LHS->getType() != VecTy || RHS->getType() != VecTy) {
-        assert((It != Candidate.MinBWs.end() ||
+        assert((It != Candidate->MinBWs.end() ||
                 getOperandEntry(E, 0)->isGather() ||
                 getOperandEntry(E, 1)->isGather() ||
-                Candidate.MinBWs.contains(getOperandEntry(E, 0)) ||
-                Candidate.MinBWs.contains(getOperandEntry(E, 1))) &&
+                Candidate->MinBWs.contains(getOperandEntry(E, 0)) ||
+                Candidate->MinBWs.contains(getOperandEntry(E, 1))) &&
                "Expected item in MinBWs.");
         if (LHS->getType() != VecTy)
           LHS = Builder.CreateIntCast(LHS, VecTy, GetOperandSignedness(0));
@@ -27456,7 +27470,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
       V = PropagateIRFlags(V);
       V = BlendCopyables(V, {LHS, RHS});
       Value *Div = nullptr;
-      for (auto [I, Lane] : Candidate.PairedDivisions.lookup(E)) {
+      for (auto [I, Lane] : Candidate->PairedDivisions.lookup(E)) {
         assert(!PaddedVecTy && "Expected no paired divisions for masked rem.");
         if (isDeleted(I))
           continue;
@@ -27507,7 +27521,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
             VecTy, PO, commonAlignment(LI->getAlign(), Shift));
       } else if (E->State == TreeEntry::CompressVectorize) {
         auto [IsMasked, InterleaveFactor, CompressMask, LoadVecTy] =
-            Candidate.CompressEntryToData.at(E);
+            Candidate->CompressEntryToData.at(E);
         Align CommonAlignment = LI->getAlign();
         if (IsMasked) {
           unsigned VF = getNumElements(LoadVecTy);
@@ -27542,7 +27556,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
         Type *StrideTy = DL->getIndexType(PO->getType());
         Value *StrideVal;
         const StridedPtrInfo &SPtrInfo =
-            Candidate.TreeEntryToStridedPtrInfoMap.at(E);
+            Candidate->TreeEntryToStridedPtrInfoMap.at(E);
         StridedLoadTy = SPtrInfo.Ty;
         assert(StridedLoadTy && "Missing StridedPointerInfo for tree entry.");
         unsigned StridedLoadEC =
@@ -27656,7 +27670,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
         ST = Builder.CreateAlignedStore(VecValue, Ptr, SI->getAlign());
       } else if (E->State == TreeEntry::ExpandVectorize) {
         const StridedPtrInfo &SPtrInfo =
-            Candidate.TreeEntryToStridedPtrInfoMap.at(E);
+            Candidate->TreeEntryToStridedPtrInfoMap.at(E);
         FixedVectorType *StridedStoreTy = SPtrInfo.Ty;
         assert(StridedStoreTy && "Missing StridedPointerInfo for tree entry.");
         Align CommonAlignment = computeCommonAlignment<StoreInst>(E->Scalars);
@@ -27687,7 +27701,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
         Type *StrideTy = DL->getIndexType(SI->getPointerOperandType());
 
         const StridedPtrInfo &SPtrInfo =
-            Candidate.TreeEntryToStridedPtrInfoMap.at(E);
+            Candidate->TreeEntryToStridedPtrInfoMap.at(E);
         FixedVectorType *StridedStoreTy = SPtrInfo.Ty;
         assert(StridedStoreTy && "Missing StridedPointerInfo for tree entry.");
         unsigned StridedStoreEC = getNumElements(StridedStoreTy);
@@ -27767,7 +27781,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
       bool UseIntrinsic = false;
       if (ID != Intrinsic::not_intrinsic) {
         SmallVector<Type *> ArgTys = buildIntrinsicArgTypes(
-            CI, ID, VF, It != Candidate.MinBWs.end() ? It->second.first : 0,
+            CI, ID, VF, It != Candidate->MinBWs.end() ? It->second.first : 0,
             *TTI);
         auto VecCallCosts =
             getVectorCallCosts(CI, VecTy, *TTI, *TLI, ArgTys, CostKind,
@@ -27800,7 +27814,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
           ScalarArg = CEI->getArgOperand(I);
           // if decided to reduce bitwidth of abs intrinsic, it second argument
           // must be set false (do not return poison, if value issigned min).
-          if (ID == Intrinsic::abs && It != Candidate.MinBWs.end() &&
+          if (ID == Intrinsic::abs && It != Candidate->MinBWs.end() &&
               It->second.first < DL->getTypeSizeInBits(CEI->getType()))
             ScalarArg = Builder.getFalse();
           OpVecs.push_back(ScalarArg);
@@ -27820,11 +27834,11 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
         ScalarArg = CEI->getArgOperand(I);
         if (cast<VectorType>(OpVec->getType())->getElementType() !=
                 ScalarArg->getType()->getScalarType() &&
-            It == Candidate.MinBWs.end()) {
+            It == Candidate->MinBWs.end()) {
           auto *CastTy =
               getWidenedType(ScalarArg->getType(), getNumElements(VecTy));
           OpVec = Builder.CreateIntCast(OpVec, CastTy, GetOperandSignedness(I));
-        } else if (It != Candidate.MinBWs.end()) {
+        } else if (It != Candidate->MinBWs.end()) {
           OpVec = Builder.CreateIntCast(OpVec, VecTy, GetOperandSignedness(I));
         }
         LLVM_DEBUG(dbgs() << "SLP: OpVec[" << I << "]: " << *OpVec << "\n");
@@ -27996,11 +28010,11 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
             ((Instruction::isBinaryOp(E->getOpcode()) &&
               (LHS->getType() != VecTy || RHS->getType() != VecTy)) ||
              (isa<CmpInst>(VL0) && LHS->getType() != RHS->getType()))) {
-          assert((It != Candidate.MinBWs.end() ||
+          assert((It != Candidate->MinBWs.end() ||
                   getOperandEntry(E, 0)->State == TreeEntry::NeedToGather ||
                   getOperandEntry(E, 1)->State == TreeEntry::NeedToGather ||
-                  Candidate.MinBWs.contains(getOperandEntry(E, 0)) ||
-                  Candidate.MinBWs.contains(getOperandEntry(E, 1))) &&
+                  Candidate->MinBWs.contains(getOperandEntry(E, 0)) ||
+                  Candidate->MinBWs.contains(getOperandEntry(E, 1))) &&
                  "Expected item in MinBWs.");
           Type *CastTy = VecTy;
           if (isa<CmpInst>(VL0) && LHS->getType() != RHS->getType()) {
@@ -28038,8 +28052,8 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
           // The casts of the demoted operand must take its signedness into
           // account. If any of them cannot do it, the operand is extended back
           // first.
-          if (auto SrcIt = Candidate.MinBWs.find(getOperandEntry(E, 0));
-              SrcIt != Candidate.MinBWs.end()) {
+          if (auto SrcIt = Candidate->MinBWs.find(getOperandEntry(E, 0));
+              SrcIt != Candidate->MinBWs.end()) {
             std::optional<unsigned> DemotedOpcode0 =
                 getCastOpcodeForDemotedOperand(Opcode0, SrcIt->second.second);
             std::optional<unsigned> DemotedOpcode1 =
@@ -28113,7 +28127,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
     }
     case TreeEntry::ReducedBitcast:
     case TreeEntry::ReducedBitcastBSwap: {
-      assert(Candidate.isReductionTree() &&
+      assert(Candidate->isReductionTree() &&
              "Expected reduction operations only.");
       setInsertPointAfterBundle(E);
       TreeEntry *ZExt = getOperandEntry(E, /*Idx=*/0);
@@ -28146,7 +28160,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
     }
     case TreeEntry::ReducedBitcastLoads:
     case TreeEntry::ReducedBitcastBSwapLoads: {
-      assert(Candidate.isReductionTree() &&
+      assert(Candidate->isReductionTree() &&
              "Expected reduction operations only.");
       TreeEntry *ZExt = getOperandEntry(E, /*Idx=*/0);
       TreeEntry *Load = getOperandEntry(ZExt, /*Idx=*/0);
@@ -28180,7 +28194,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
       return V;
     }
     case TreeEntry::ReducedBitPack: {
-      assert(Candidate.isReductionTree() &&
+      assert(Candidate->isReductionTree() &&
              "Expected reduction operations only.");
       setInsertPointAfterBundle(E);
       TreeEntry *ShlTE = E->getOpcode() == Instruction::And
@@ -28220,7 +28234,7 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
       return V;
     }
     case TreeEntry::ReducedCmpBitcast: {
-      assert(Candidate.isReductionTree() &&
+      assert(Candidate->isReductionTree() &&
              "Expected reduction operations only.");
       setInsertPointAfterBundle(E);
       TreeEntry *Op1TE = getOperandEntry(E, /*Idx=*/1);
@@ -28749,13 +28763,13 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
 #endif
   // Clean Entry-to-LastInstruction table. It can be affected after scheduling,
   // need to rebuild it.
-  Candidate.EntryToLastInstruction.clear();
+  Candidate->EntryToLastInstruction.clear();
   // All blocks must be scheduled before any instructions are inserted.
   for (auto &BSIter : BlocksSchedules)
     scheduleBlock(*this, BSIter.second.get());
   // Cache last instructions for the nodes to avoid side effects, which may
   // appear during vectorization, like extra uses, etc.
-  for (const std::unique_ptr<TreeEntry> &TE : Candidate.VectorizableTree) {
+  for (const std::unique_ptr<TreeEntry> &TE : Candidate->VectorizableTree) {
     // Need to generate insertion point for loads nodes of the bitcast/bswap
     // ops.
     if (TE->isGather() || Shared.DeletedNodes.contains(TE.get()) ||
@@ -28780,7 +28794,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
   versionBlocksForRuntimeChecks();
 
   // Freeze once per compared value to keep the conditions mutually exclusive.
-  for (auto &[CmpOp, Fr] : Candidate.OrLikeFreezes)
+  for (auto &[CmpOp, Fr] : Candidate->OrLikeFreezes)
     Fr = createFreezeAfterDef(Builder, CmpOp, *F, CmpOp->getName() + ".fr");
 
   if (ReductionRoot)
@@ -28792,10 +28806,10 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
   // gathered narrowed reduction leaves), may lose all users once the tree
   // scalars are erased; keep them alive for the reduction epilogue. Too many
   // users - keep conservatively.
-  if (Candidate.isReductionTree())
+  if (Candidate->isReductionTree())
     for (Instruction *I : make_isa_range<Instruction>(ExternallyUsedValues))
       if (I->hasNUsesOrMore(UsesLimit) || none_of(I->users(), [&](User *U) {
-            return Candidate.UserIgnoreSet.contains(U);
+            return Candidate->UserIgnoreSet.contains(U);
           }))
         Shared.ExternalUseReplacements.insert(I);
 
@@ -28806,7 +28820,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
   // user list.
   SmallDenseMap<const TreeEntry *, bool> UserTEScalarsUsedOutsideBlockCache;
   for (const std::unique_ptr<TreeEntry> &TE :
-       make_filter_range(Candidate.VectorizableTree,
+       make_filter_range(Candidate->VectorizableTree,
                          [&](const std::unique_ptr<TreeEntry> &TE) {
                            return !Shared.DeletedNodes.contains(TE.get());
                          })) {
@@ -28838,19 +28852,19 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
   // the splat gathers can be emitted as their broadcasts. They go before the
   // gathered loads, which skip entries that already have a vector value.
   for (TreeEntry *TE : make_filter_range(
-           Candidate.SplatGatheredScalarsRoots, [&](TreeEntry *TE) {
+           Candidate->SplatGatheredScalarsRoots, [&](TreeEntry *TE) {
              return !Shared.DeletedNodes.contains(TE) && !TE->VectorizedValue;
            }))
     (void)vectorizeTree(TE);
   // Emit gathered loads first to emit better code for the users of those
   // gathered loads.
   for (const std::unique_ptr<TreeEntry> &TE :
-       make_filter_range(Candidate.VectorizableTree,
+       make_filter_range(Candidate->VectorizableTree,
                          [&](const std::unique_ptr<TreeEntry> &TE) {
                            return !Shared.DeletedNodes.contains(TE.get());
                          })) {
-    if (Candidate.GatheredLoadsEntriesFirst.has_value() &&
-        TE->Idx >= *Candidate.GatheredLoadsEntriesFirst &&
+    if (Candidate->GatheredLoadsEntriesFirst.has_value() &&
+        TE->Idx >= *Candidate->GatheredLoadsEntriesFirst &&
         !TE->VectorizedValue && (!TE->isGather() || TE->UserTreeIndex)) {
       assert((TE->UserTreeIndex ||
               (TE->getOpcode() == Instruction::Load && !TE->isGather())) &&
@@ -28858,7 +28872,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
       (void)vectorizeTree(TE.get());
     }
   }
-  (void)vectorizeTree(&Candidate.getRootNode());
+  (void)vectorizeTree(&Candidate->getRootNode());
   // Run through the list of postponed gathers and emit them, replacing the temp
   // emitted allocas with actual vector instructions.
   ArrayRef<const TreeEntry *> PostponedNodes =
@@ -28910,8 +28924,8 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
       for (Value *V : TE->Scalars) {
         if (isVectorized(V)) {
           for (const TreeEntry *MNTE : getTreeEntries(V)) {
-            auto It = Candidate.MinBWs.find(MNTE);
-            if (It != Candidate.MinBWs.end()) {
+            auto It = Candidate->MinBWs.find(MNTE);
+            if (It != Candidate->MinBWs.end()) {
               IsSigned = IsSigned.value_or(false) || It->second.second;
               if (*IsSigned)
                 break;
@@ -28921,8 +28935,8 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
             break;
           // Scan through gather nodes.
           for (const TreeEntry *BVE : Shared.ValueToGatherNodes.lookup(V)) {
-            auto It = Candidate.MinBWs.find(BVE);
-            if (It != Candidate.MinBWs.end()) {
+            auto It = Candidate->MinBWs.find(BVE);
+            if (It != Candidate->MinBWs.end()) {
               IsSigned = IsSigned.value_or(false) || It->second.second;
               if (*IsSigned)
                 break;
@@ -28942,8 +28956,8 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
       }
       if (IsSigned.value_or(false)) {
         // Final attempt - check user node.
-        auto It = Candidate.MinBWs.find(TE->UserTreeIndex.UserTE);
-        if (It != Candidate.MinBWs.end())
+        auto It = Candidate->MinBWs.find(TE->UserTreeIndex.UserTE);
+        if (It != Candidate->MinBWs.end())
           IsSigned = It->second.second;
       }
       assert(IsSigned &&
@@ -29087,7 +29101,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
   for (const ExternalUser &EU : Shared.ExternalUses)
     ExtractedEntries.insert(&EU.E);
   SmallDenseMap<Value *, const TreeEntry *> CopyableToEntry;
-  for (const std::unique_ptr<TreeEntry> &TE : Candidate.VectorizableTree) {
+  for (const std::unique_ptr<TreeEntry> &TE : Candidate->VectorizableTree) {
     if (TE->State != TreeEntry::Vectorize || !TE->hasCopyableElements() ||
         !ExtractedEntries.contains(TE.get()) || !TE->UserTreeIndex ||
         !TE->UserTreeIndex.UserTE->hasState() ||
@@ -29345,9 +29359,9 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
         // Reduced values that are not operands of the reduction ops (e.g.
         // narrowed reduction leaves) lose all users once the tree scalars are
         // erased; keep the replacement alive for the reduction epilogue.
-        bool NeedsProtection = Candidate.isReductionTree() &&
+        bool NeedsProtection = Candidate->isReductionTree() &&
                                none_of(Scalar->users(), [&](llvm::User *U) {
-                                 return Candidate.UserIgnoreSet.contains(U);
+                                 return Candidate->UserIgnoreSet.contains(U);
                                });
         Scalar->replaceAllUsesWith(NewInst);
         if (NeedsProtection)
@@ -29365,8 +29379,8 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
           if (!UsedInserts.insert(VU).second)
             continue;
           // Need to use original vector, if the root is truncated.
-          auto BWIt = Candidate.MinBWs.find(E);
-          if (BWIt != Candidate.MinBWs.end() &&
+          auto BWIt = Candidate->MinBWs.find(E);
+          if (BWIt != Candidate->MinBWs.end() &&
               Vec->getType() != VU->getType()) {
             auto *ScalarTy = FTy->getElementType();
             bool IsSigned = BWIt->second.second;
@@ -29594,7 +29608,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
 
   SmallVector<Instruction *> RemovedInsts;
   // For each vectorized value:
-  for (auto &TEPtr : Candidate.VectorizableTree) {
+  for (auto &TEPtr : Candidate->VectorizableTree) {
     TreeEntry *Entry = TEPtr.get();
 
     // No need to handle users of gathered values.
@@ -29644,7 +29658,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
           LLVM_DEBUG(dbgs() << "SLP: \tvalidating user:" << *U << ".\n");
 
           // It is legal to delete users in the ignorelist.
-          assert((isVectorized(U) || Candidate.UserIgnoreSet.contains(U) ||
+          assert((isVectorized(U) || Candidate->UserIgnoreSet.contains(U) ||
                   (isa_and_nonnull<Instruction>(U) &&
                    isDeleted(cast<Instruction>(U)))) &&
                  "Deleting out-of-tree value");
@@ -29660,14 +29674,14 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
     // kept because the tree still claims them.
     for (Value *V :
          make_filter_range(Entry->getReassocScalars(), [&](Value *V) {
-           return !Candidate.KeptReassocScalars.contains(V);
+           return !Candidate->KeptReassocScalars.contains(V);
          })) {
 #ifndef NDEBUG
       for (User *U : V->users()) {
         LLVM_DEBUG(dbgs() << "SLP: \tvalidating user:" << *U << ".\n");
         // Single-use peeled scalars are consumed by this entry or a sibling
         // in the same chain.
-        assert((isVectorized(U) || Candidate.UserIgnoreSet.contains(U) ||
+        assert((isVectorized(U) || Candidate->UserIgnoreSet.contains(U) ||
                 (isa_and_nonnull<Instruction>(U) &&
                  isDeleted(cast<Instruction>(U)))) &&
                "Deleting out-of-tree value");
@@ -29686,7 +29700,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
   // from intermediate vectors is folded into the root vector instead of being
   // dropped on erase.
   {
-    Value *RootVec = Candidate.getRootNode().VectorizedValue;
+    Value *RootVec = Candidate->getRootNode().VectorizedValue;
     // Seed with the scalars already queued for removal - a vector whose only
     // user is a scalar-to-be-removed is also dead.
     SmallPtrSet<Value *, 16> DeadSet(RemovedInsts.begin(), RemovedInsts.end());
@@ -29696,7 +29710,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
     };
     SmallPtrSet<const Value *, 16> Candidates;
     SmallVector<Instruction *, 16> Worklist;
-    for (const auto &TEPtr : Candidate.VectorizableTree) {
+    for (const auto &TEPtr : Candidate->VectorizableTree) {
       Value *VV = TEPtr->VectorizedValue;
       if (!VV || VV == RootVec || VV->getType()->isVoidTy() ||
           DeadSet.contains(VV))
@@ -29726,11 +29740,11 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
 
   // Merge the DIAssignIDs from the about-to-be-deleted instructions into the
   // new vector instruction.
-  if (auto *V = dyn_cast<Instruction>(Candidate.getRootNode().VectorizedValue))
+  if (auto *V = dyn_cast<Instruction>(Candidate->getRootNode().VectorizedValue))
     V->mergeDIAssignID(RemovedInsts);
 
   // Clear up reduction references, if any.
-  if (Candidate.isReductionTree()) {
+  if (Candidate->isReductionTree()) {
     for (Instruction *I : RemovedInsts) {
       ArrayRef<TreeEntry *> Entries = getTreeEntries(I);
       // Dead intermediate vector instructions collected above have no tree
@@ -29742,28 +29756,28 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
           !SplitEntries.empty() && SplitEntries.front()->Idx < IE->Idx)
         IE = SplitEntries.front();
       if (IE->Idx != 0 &&
-          !(Candidate.getRootNode().isGather() && IE->UserTreeIndex &&
+          !(Candidate->getRootNode().isGather() && IE->UserTreeIndex &&
             (Shared.ValueToGatherNodes.lookup(I).contains(
-                 &Candidate.getRootNode()) ||
-             (IE->UserTreeIndex.UserTE == &Candidate.getRootNode() &&
+                 &Candidate->getRootNode()) ||
+             (IE->UserTreeIndex.UserTE == &Candidate->getRootNode() &&
               IE->UserTreeIndex.EdgeIdx == UINT_MAX))) &&
-          !(Candidate.getRootNode().State == TreeEntry::SplitVectorize &&
+          !(Candidate->getRootNode().State == TreeEntry::SplitVectorize &&
             IE->UserTreeIndex &&
-            is_contained(Candidate.getRootNodeScalars(), I)) &&
-          !(Candidate.GatheredLoadsEntriesFirst.has_value() &&
-            IE->Idx >= *Candidate.GatheredLoadsEntriesFirst &&
-            Candidate.getRootNode().isGather() &&
-            is_contained(Candidate.getRootNodeScalars(), I)) &&
-          !(!Candidate.getRootNode().isGather() &&
-            Candidate.getRootNode().isCopyableElement(I)) &&
+            is_contained(Candidate->getRootNodeScalars(), I)) &&
+          !(Candidate->GatheredLoadsEntriesFirst.has_value() &&
+            IE->Idx >= *Candidate->GatheredLoadsEntriesFirst &&
+            Candidate->getRootNode().isGather() &&
+            is_contained(Candidate->getRootNodeScalars(), I)) &&
+          !(!Candidate->getRootNode().isGather() &&
+            Candidate->getRootNode().isCopyableElement(I)) &&
           // Dropped narrowed reduction chain instructions and the or-like
           // selects, modeled as copyables of the root node, may still use
           // non-root scalars; such uses must be cleared as well.
-          ((Candidate.NarrowedChainInsts.empty() &&
-            !Candidate.getRootNode().hasCopyableElements()) ||
+          ((Candidate->NarrowedChainInsts.empty() &&
+            !Candidate->getRootNode().hasCopyableElements()) ||
            (!I->hasNUsesOrMore(UsesLimit) && none_of(I->users(), [&](User *U) {
-             return Candidate.NarrowedChainInsts.contains(U) ||
-                    Candidate.getRootNode().isCopyableElement(U);
+             return Candidate->NarrowedChainInsts.contains(U) ||
+                    Candidate->getRootNode().isCopyableElement(U);
            }))))
         continue;
       SmallVector<SelectInst *> LogicalOpSelects;
@@ -29777,7 +29791,7 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
           LogicalOpSelects.push_back(cast<SelectInst>(U.getUser()));
           return false;
         }
-        return Candidate.UserIgnoreSet.contains(U.getUser());
+        return Candidate->UserIgnoreSet.contains(U.getUser());
       });
       // Replace conditions of the poisoning logical ops with the non-poison
       // constant value.
@@ -29800,23 +29814,23 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
   Builder.ClearInsertionPoint();
   Shared.InstrElementSize.clear();
 
-  const TreeEntry &RootTE = Candidate.getRootNode();
+  const TreeEntry &RootTE = Candidate->getRootNode();
   Value *Vec = RootTE.VectorizedValue;
-  if (auto It = Candidate.MinBWs.find(&RootTE);
-      Candidate.ReductionBitWidth != 0 && It != Candidate.MinBWs.end() &&
-      Candidate.ReductionBitWidth != It->second.first) {
+  if (auto It = Candidate->MinBWs.find(&RootTE);
+      Candidate->ReductionBitWidth != 0 && It != Candidate->MinBWs.end() &&
+      Candidate->ReductionBitWidth != It->second.first) {
     IRBuilder<>::InsertPointGuard Guard(Builder);
     Builder.SetInsertPoint(ReductionRoot->getIterator());
-    if (Candidate.isReducedBitcastRoot() ||
-        Candidate.isReducedCmpBitcastRoot()) {
+    if (Candidate->isReducedBitcastRoot() ||
+        Candidate->isReducedCmpBitcastRoot()) {
       Vec = Builder.CreateIntCast(
-          Vec, Builder.getIntNTy(Candidate.ReductionBitWidth),
+          Vec, Builder.getIntNTy(Candidate->ReductionBitWidth),
           It->second.second);
 
     } else {
       Vec = Builder.CreateIntCast(
           Vec,
-          VectorType::get(Builder.getIntNTy(Candidate.ReductionBitWidth),
+          VectorType::get(Builder.getIntNTy(Candidate->ReductionBitWidth),
                           cast<VectorType>(Vec->getType())->getElementCount()),
           It->second.second);
     }
@@ -30299,7 +30313,7 @@ BoUpSLP::BlockScheduling::tryScheduleBundle(ArrayRef<Value *> VL, BoUpSLP *SLP,
         if (HasCopyables && S.isCopyableElement(I))
           return false;
         return any_of(
-            SLP->Candidate.VectorizableTree,
+            SLP->Candidate->VectorizableTree,
             [&](const std::unique_ptr<TreeEntry> &TE) {
               return TE->UserTreeIndex &&
                      TE->UserTreeIndex.UserTE->State == TreeEntry::Vectorize &&
@@ -30319,7 +30333,7 @@ BoUpSLP::BlockScheduling::tryScheduleBundle(ArrayRef<Value *> VL, BoUpSLP *SLP,
             !doesNotNeedToBeScheduled(I))
           return false;
         return any_of(
-            SLP->Candidate.VectorizableTree,
+            SLP->Candidate->VectorizableTree,
             [&](const std::unique_ptr<TreeEntry> &TE) {
               return TE.get() != EI.UserTE && !TE->isGather() &&
                      TE->hasCopyableElements() && TE->isCopyableElement(I) &&
@@ -31482,8 +31496,8 @@ void BoUpSLP::scheduleBlock(const BoUpSLP &R, BlockScheduling *BS) {
               !Bundle->getTreeEntry()->getOperations().isNonSchedulable(I))
             I->moveBeforePreserving(LastScheduledInst->getIterator());
       }
-      Candidate.EntryToLastInstruction.try_emplace(Bundle->getTreeEntry(),
-                                                   LastScheduledInst);
+      Candidate->EntryToLastInstruction.try_emplace(Bundle->getTreeEntry(),
+                                                    LastScheduledInst);
     } else {
       auto *SD = cast<ScheduleData>(Picked);
       Instruction *PickedInst = SD->getInst();
@@ -31733,7 +31747,7 @@ bool BoUpSLP::collectValuesToDemote(
   if (any_of(E.Scalars, [&](Value *V) {
         return !isa<Constant>(V) && !all_of(V->users(), [=](User *U) {
           return isVectorized(U) ||
-                 (E.Idx == 0 && Candidate.UserIgnoreSet.contains(U)) ||
+                 (E.Idx == 0 && Candidate->UserIgnoreSet.contains(U)) ||
                  (!isa<CmpInst>(U) && U->getType()->isSized() &&
                   !U->getType()->isScalableTy() &&
                   DL->getTypeSizeInBits(U->getType()) <= BitWidth);
@@ -31830,9 +31844,9 @@ bool BoUpSLP::collectValuesToDemote(
   if (E.State == TreeEntry::SplitVectorize)
     return TryProcessInstruction(
         BitWidth,
-        {Candidate.VectorizableTree[E.CombinedEntriesWithIndices.front().first]
+        {Candidate->VectorizableTree[E.CombinedEntriesWithIndices.front().first]
              .get(),
-         Candidate.VectorizableTree[E.CombinedEntriesWithIndices.back().first]
+         Candidate->VectorizableTree[E.CombinedEntriesWithIndices.back().first]
              .get()});
 
   if (E.isAltShuffle()) {
@@ -32078,32 +32092,32 @@ void BoUpSLP::computeMinimumValueSizes() {
   detectBooleanizedNodes();
 
   // The void calls produce no value to demote.
-  if (isa<CallInst>(Candidate.getRootNodeScalars().front()) &&
-      Candidate.getRootNodeScalars().front()->getType()->isVoidTy())
+  if (isa<CallInst>(Candidate->getRootNodeScalars().front()) &&
+      Candidate->getRootNodeScalars().front()->getType()->isVoidTy())
     return;
 
   // We only attempt to truncate integer expressions.
   bool IsStoreOrInsertElt =
-      Candidate.getRootNode().hasState() &&
-      (Candidate.getRootNode().getOpcode() == Instruction::Store ||
-       Candidate.getRootNode().getOpcode() == Instruction::InsertElement ||
-       Candidate.getRootNode().getOpcode() == Instruction::InsertValue);
-  if ((IsStoreOrInsertElt || Candidate.isReductionTree()) &&
-      Candidate.ExtraBitWidthNodes.size() <= 1 &&
-      (!Candidate.CastMaxMinBWSizes ||
-       Candidate.CastMaxMinBWSizes->second == 0 ||
-       Candidate.CastMaxMinBWSizes->first /
-               Candidate.CastMaxMinBWSizes->second <=
+      Candidate->getRootNode().hasState() &&
+      (Candidate->getRootNode().getOpcode() == Instruction::Store ||
+       Candidate->getRootNode().getOpcode() == Instruction::InsertElement ||
+       Candidate->getRootNode().getOpcode() == Instruction::InsertValue);
+  if ((IsStoreOrInsertElt || Candidate->isReductionTree()) &&
+      Candidate->ExtraBitWidthNodes.size() <= 1 &&
+      (!Candidate->CastMaxMinBWSizes ||
+       Candidate->CastMaxMinBWSizes->second == 0 ||
+       Candidate->CastMaxMinBWSizes->first /
+               Candidate->CastMaxMinBWSizes->second <=
            2))
     return;
 
   unsigned NodeIdx = 0;
-  if (IsStoreOrInsertElt && !Candidate.getRootNode().isGather())
+  if (IsStoreOrInsertElt && !Candidate->getRootNode().isGather())
     NodeIdx = 1;
 
   // Ensure the roots of the vectorizable tree don't form a cycle.
-  assert((Candidate.VectorizableTree[NodeIdx]->isGather() || NodeIdx != 0 ||
-          !Candidate.VectorizableTree[NodeIdx]->UserTreeIndex) &&
+  assert((Candidate->VectorizableTree[NodeIdx]->isGather() || NodeIdx != 0 ||
+          !Candidate->VectorizableTree[NodeIdx]->UserTreeIndex) &&
          "Unexpected tree is graph.");
 
   // The first value node for store/insertelement is sext/zext/trunc? Skip it,
@@ -32113,8 +32127,8 @@ void BoUpSLP::computeMinimumValueSizes() {
   SmallVector<unsigned> RootDemotes;
   SmallDenseSet<unsigned, 8> NodesToKeepBWs;
   if (NodeIdx != 0 &&
-      Candidate.VectorizableTree[NodeIdx]->State == TreeEntry::Vectorize &&
-      Candidate.VectorizableTree[NodeIdx]->getOpcode() == Instruction::Trunc) {
+      Candidate->VectorizableTree[NodeIdx]->State == TreeEntry::Vectorize &&
+      Candidate->VectorizableTree[NodeIdx]->getOpcode() == Instruction::Trunc) {
     assert(IsStoreOrInsertElt && "Expected store/insertelement seeded graph.");
     IsTruncRoot = true;
     RootDemotes.push_back(NodeIdx);
@@ -32128,7 +32142,7 @@ void BoUpSLP::computeMinimumValueSizes() {
   };
 
   // Analyzed the reduction already and not profitable - exit.
-  if (IsAnalyzedMinBWVal(Candidate.VectorizableTree[NodeIdx]->Scalars.front(),
+  if (IsAnalyzedMinBWVal(Candidate->VectorizableTree[NodeIdx]->Scalars.front(),
                          getTreeSizeExcludingGathers()))
     return;
 
@@ -32164,7 +32178,7 @@ void BoUpSLP::computeMinimumValueSizes() {
                     unsigned UserTESz = DL->getTypeSizeInBits(
                         UserTE->Scalars.front()->getType());
                     auto IsWiderMinBW = [&](const TreeEntry *TE) {
-                      return Candidate.MinBWs.lookup(TE).first > UserTESz;
+                      return Candidate->MinBWs.lookup(TE).first > UserTESz;
                     };
                     if (all_of(TEs, IsWiderMinBW) &&
                         all_of(ReassocTEs, IsWiderMinBW))
@@ -32174,8 +32188,8 @@ void BoUpSLP::computeMinimumValueSizes() {
         })) {
       ToDemote.push_back(E.Idx);
       const TreeEntry *UserTE = E.UserTreeIndex.UserTE;
-      auto It = Candidate.MinBWs.find(UserTE);
-      if (It != Candidate.MinBWs.end())
+      auto It = Candidate->MinBWs.find(UserTE);
+      if (It != Candidate->MinBWs.end())
         return It->second.first;
       unsigned MaxBitWidth =
           DL->getTypeSizeInBits(UserTE->Scalars.front()->getType());
@@ -32297,7 +32311,7 @@ void BoUpSLP::computeMinimumValueSizes() {
         (MaxDepthLevel <= Limit &&
          !(((Opcode == Instruction::SExt || Opcode == Instruction::ZExt) &&
             (!IsTopRoot ||
-             !(IsStoreOrInsertElt || Candidate.isReductionTree()) ||
+             !(IsStoreOrInsertElt || Candidate->isReductionTree()) ||
              DL->getTypeSizeInBits(TreeRootIT) /
                      DL->getTypeSizeInBits(
                          E.getMainOp()->getOperand(0)->getType()) >
@@ -32314,7 +32328,7 @@ void BoUpSLP::computeMinimumValueSizes() {
   auto IsPoisonOp = [&](const Instruction *UI) {
     return UI->hasPoisonGeneratingAnnotations() &&
            (!isa<OverflowingBinaryOperator>(UI) ||
-            !Candidate.UserIgnoreSet.contains(UI));
+            !Candidate->UserIgnoreSet.contains(UI));
   };
   // Returns true if any non-demoted downstream integer user (looking through
   // reduction ops, whose own wrap flags are dropped) has poison-generating
@@ -32344,28 +32358,28 @@ void BoUpSLP::computeMinimumValueSizes() {
   // be demoted as a result. That is, those seeded by truncations we will
   // modify.
   // Add reduction ops sizes, if any.
-  if (Candidate.isReductionTree() &&
-      isa<IntegerType>(Candidate.getRootNodeScalars().front()->getType())) {
-    const TreeEntry &Root = Candidate.getRootNode();
+  if (Candidate->isReductionTree() &&
+      isa<IntegerType>(Candidate->getRootNodeScalars().front()->getType())) {
+    const TreeEntry &Root = Candidate->getRootNode();
     bool IsI1ExtAddReduction =
         Root.State == TreeEntry::Vectorize &&
         isa<ZExtInst, SExtInst>(Root.getMainOp()) &&
         isa<ZExtInst, SExtInst>(Root.getAltOp()) &&
         cast<CastInst>(Root.getMainOp())->getSrcTy() == Builder.getInt1Ty() &&
         all_of(
-            make_isa_range<Instruction>(Candidate.UserIgnoreSet),
+            make_isa_range<Instruction>(Candidate->UserIgnoreSet),
             [](Instruction *I) { return I->getOpcode() == Instruction::Add; });
     // Convert vector_reduce_add(ZExt(<n x i1>)) to ZExtOrTrunc(ctpop(bitcast <n
     // x i1> to in)).
     if (IsI1ExtAddReduction && !Root.isAltShuffle() &&
         Root.getOpcode() == Instruction::ZExt) {
-      Candidate.ReductionBitWidth = 1;
+      Candidate->ReductionBitWidth = 1;
     } else if (IsI1ExtAddReduction && Root.isAltShuffle()) {
       // Each lane is -1, 0 or 1, so the sum needs the active bits of the vector
       // factor plus a sign bit.
-      Candidate.ReductionBitWidth = bit_width(Root.getVectorFactor()) + 1;
+      Candidate->ReductionBitWidth = bit_width(Root.getVectorFactor()) + 1;
     } else {
-      for (Value *V : make_filter_range(Candidate.UserIgnoreSet, [](Value *V) {
+      for (Value *V : make_filter_range(Candidate->UserIgnoreSet, [](Value *V) {
              return !isa<PoisonValue>(V);
            })) {
         unsigned NumSignBits =
@@ -32382,43 +32396,44 @@ void BoUpSLP::computeMinimumValueSizes() {
           if (BitWidth2 < BitWidth1 && HasUnsafePoisonUsers(I))
             BitWidth2 = BitWidth1;
         }
-        Candidate.ReductionBitWidth = std::max(std::min(BitWidth1, BitWidth2),
-                                               Candidate.ReductionBitWidth);
+        Candidate->ReductionBitWidth = std::max(std::min(BitWidth1, BitWidth2),
+                                                Candidate->ReductionBitWidth);
       }
     }
-    if (Candidate.ReductionBitWidth < 8 && Candidate.ReductionBitWidth > 1)
-      Candidate.ReductionBitWidth = 8;
+    if (Candidate->ReductionBitWidth < 8 && Candidate->ReductionBitWidth > 1)
+      Candidate->ReductionBitWidth = 8;
 
-    Candidate.ReductionBitWidth = bit_ceil(Candidate.ReductionBitWidth);
+    Candidate->ReductionBitWidth = bit_ceil(Candidate->ReductionBitWidth);
   }
   bool IsTopRoot = NodeIdx == 0;
-  while (NodeIdx < Candidate.VectorizableTree.size() &&
-         Candidate.VectorizableTree[NodeIdx]->State == TreeEntry::Vectorize &&
-         Candidate.VectorizableTree[NodeIdx]->getOpcode() ==
+  while (NodeIdx < Candidate->VectorizableTree.size() &&
+         Candidate->VectorizableTree[NodeIdx]->State == TreeEntry::Vectorize &&
+         Candidate->VectorizableTree[NodeIdx]->getOpcode() ==
              Instruction::Trunc) {
     RootDemotes.push_back(NodeIdx);
     ++NodeIdx;
     IsTruncRoot = true;
   }
   bool IsSignedCmp = false;
-  if (Candidate.isReductionTree() &&
-      all_of(Candidate.UserIgnoreSet,
+  if (Candidate->isReductionTree() &&
+      all_of(Candidate->UserIgnoreSet,
              match_fn(m_CombineOr(m_SMin(m_Value(), m_Value()),
                                   m_SMax(m_Value(), m_Value())))))
     IsSignedCmp = true;
-  while (NodeIdx < Candidate.VectorizableTree.size()) {
-    ArrayRef<Value *> TreeRoot = Candidate.VectorizableTree[NodeIdx]->Scalars;
+  while (NodeIdx < Candidate->VectorizableTree.size()) {
+    ArrayRef<Value *> TreeRoot = Candidate->VectorizableTree[NodeIdx]->Scalars;
     unsigned Limit = 2;
-    if (IsTopRoot && Candidate.ReductionBitWidth ==
-                         DL->getTypeSizeInBits(
-                             Candidate.getRootNodeScalars().front()->getType()))
+    if (IsTopRoot &&
+        Candidate->ReductionBitWidth ==
+            DL->getTypeSizeInBits(
+                Candidate->getRootNodeScalars().front()->getType()))
       Limit = 3;
     unsigned MaxBitWidth = ComputeMaxBitWidth(
-        *Candidate.VectorizableTree[NodeIdx], IsTopRoot,
+        *Candidate->VectorizableTree[NodeIdx], IsTopRoot,
         IsProfitableToDemoteRoot, Limit, IsTruncRoot, IsSignedCmp);
     auto IsDemotedEntry = [&](const TreeEntry *TE, bool AllowTrunc = false) {
       // The user in a wider type extends the scalar back.
-      if (uint64_t BW = Candidate.MinBWs.lookup(TE).first)
+      if (uint64_t BW = Candidate->MinBWs.lookup(TE).first)
         return BW <= MaxBitWidth;
       if (AllowTrunc && TE->State == TreeEntry::Vectorize &&
           TE->getOpcode() == Instruction::Trunc && !TE->isAltShuffle() &&
@@ -32436,7 +32451,7 @@ void BoUpSLP::computeMinimumValueSizes() {
     if (MaxBitWidth != 0) {
       SmallVector<unsigned> WideExts(
           make_filter_range(ToDemote, [&](unsigned Idx) {
-            const TreeEntry &TE = *Candidate.VectorizableTree[Idx];
+            const TreeEntry &TE = *Candidate->VectorizableTree[Idx];
             Value *Src;
             if (TE.State != TreeEntry::Vectorize || TE.isAltShuffle() ||
                 !match(TE.getMainOp(), m_ZExtOrSExt(m_Value(Src))) ||
@@ -32487,11 +32502,11 @@ void BoUpSLP::computeMinimumValueSizes() {
       return NumBits > MaxBitWidth && HasUnsafePoisonUsers(I, IsDemotedStop);
     };
     if (MaxBitWidth != 0 && any_of(ToDemote, [&](unsigned Idx) {
-          const TreeEntry &TE = *Candidate.VectorizableTree[Idx];
+          const TreeEntry &TE = *Candidate->VectorizableTree[Idx];
           // A gather does not replace scalar uses, and wider gathers cannot
           // reuse narrower demoted gathers, so only its tree user can extend
           // it.
-          if (Candidate.MinBWs.contains(&TE) ||
+          if (Candidate->MinBWs.contains(&TE) ||
               (TE.isGather() && TE.UserTreeIndex &&
                IsDemotedEntry(TE.UserTreeIndex.UserTE, /*AllowTrunc=*/true)))
             return false;
@@ -32500,16 +32515,16 @@ void BoUpSLP::computeMinimumValueSizes() {
                                   IsSignedEntry(TE)));
         }))
       MaxBitWidth = 0;
-    if (Candidate.ReductionBitWidth != 0 &&
+    if (Candidate->ReductionBitWidth != 0 &&
         (IsTopRoot || !RootDemotes.empty())) {
-      if (MaxBitWidth != 0 && Candidate.ReductionBitWidth < MaxBitWidth)
-        Candidate.ReductionBitWidth = bit_ceil(MaxBitWidth);
+      if (MaxBitWidth != 0 && Candidate->ReductionBitWidth < MaxBitWidth)
+        Candidate->ReductionBitWidth = bit_ceil(MaxBitWidth);
       else if (MaxBitWidth == 0)
-        Candidate.ReductionBitWidth = 0;
+        Candidate->ReductionBitWidth = 0;
     }
 
     for (unsigned Idx : RootDemotes) {
-      if (all_of(Candidate.VectorizableTree[Idx]->Scalars, [&](Value *V) {
+      if (all_of(Candidate->VectorizableTree[Idx]->Scalars, [&](Value *V) {
             uint32_t OrigBitWidth =
                 DL->getTypeSizeInBits(V->getType()->getScalarType());
             if (OrigBitWidth > MaxBitWidth) {
@@ -32524,35 +32539,35 @@ void BoUpSLP::computeMinimumValueSizes() {
     IsTopRoot = false;
     IsProfitableToDemoteRoot = true;
 
-    if (Candidate.ExtraBitWidthNodes.empty()) {
-      NodeIdx = Candidate.VectorizableTree.size();
+    if (Candidate->ExtraBitWidthNodes.empty()) {
+      NodeIdx = Candidate->VectorizableTree.size();
     } else {
       unsigned NewIdx = 0;
       do {
-        NewIdx = *Candidate.ExtraBitWidthNodes.begin();
-        Candidate.ExtraBitWidthNodes.erase(
-            Candidate.ExtraBitWidthNodes.begin());
-      } while (NewIdx <= NodeIdx && !Candidate.ExtraBitWidthNodes.empty());
+        NewIdx = *Candidate->ExtraBitWidthNodes.begin();
+        Candidate->ExtraBitWidthNodes.erase(
+            Candidate->ExtraBitWidthNodes.begin());
+      } while (NewIdx <= NodeIdx && !Candidate->ExtraBitWidthNodes.empty());
       NodeIdx = NewIdx;
       IsTruncRoot =
-          NodeIdx < Candidate.VectorizableTree.size() &&
-          Candidate.VectorizableTree[NodeIdx]->UserTreeIndex &&
-          Candidate.VectorizableTree[NodeIdx]->UserTreeIndex.EdgeIdx == 0 &&
-          Candidate.VectorizableTree[NodeIdx]
+          NodeIdx < Candidate->VectorizableTree.size() &&
+          Candidate->VectorizableTree[NodeIdx]->UserTreeIndex &&
+          Candidate->VectorizableTree[NodeIdx]->UserTreeIndex.EdgeIdx == 0 &&
+          Candidate->VectorizableTree[NodeIdx]
               ->UserTreeIndex.UserTE->hasState() &&
-          Candidate.VectorizableTree[NodeIdx]
+          Candidate->VectorizableTree[NodeIdx]
                   ->UserTreeIndex.UserTE->getOpcode() == Instruction::Trunc &&
-          !Candidate.VectorizableTree[NodeIdx]
+          !Candidate->VectorizableTree[NodeIdx]
                ->UserTreeIndex.UserTE->isAltShuffle();
       IsSignedCmp =
-          NodeIdx < Candidate.VectorizableTree.size() &&
-          Candidate.VectorizableTree[NodeIdx]->UserTreeIndex &&
-          Candidate.VectorizableTree[NodeIdx]
+          NodeIdx < Candidate->VectorizableTree.size() &&
+          Candidate->VectorizableTree[NodeIdx]->UserTreeIndex &&
+          Candidate->VectorizableTree[NodeIdx]
               ->UserTreeIndex.UserTE->hasState() &&
-          Candidate.VectorizableTree[NodeIdx]
+          Candidate->VectorizableTree[NodeIdx]
                   ->UserTreeIndex.UserTE->getOpcode() == Instruction::ICmp &&
           any_of(
-              make_isa_range<ICmpInst>(Candidate.VectorizableTree[NodeIdx]
+              make_isa_range<ICmpInst>(Candidate->VectorizableTree[NodeIdx]
                                            ->UserTreeIndex.UserTE->Scalars),
               [&](ICmpInst *IC) {
                 return IC->isSigned() ||
@@ -32569,7 +32584,7 @@ void BoUpSLP::computeMinimumValueSizes() {
         MaxBitWidth >=
             cast<IntegerType>(TreeRoot.front()->getType()->getScalarType())
                 ->getBitWidth()) {
-      if (Candidate.isReductionTree()) {
+      if (Candidate->isReductionTree()) {
         unsigned Sz = getTreeSizeExcludingGathers();
         for (Value *V : TreeRoot)
           AnalyzedMinBWVals.insert_or_assign(V, Sz);
@@ -32581,10 +32596,10 @@ void BoUpSLP::computeMinimumValueSizes() {
     // Finally, map the values we can demote to the maximum bit with we
     // computed.
     for (unsigned Idx : ToDemote) {
-      TreeEntry *TE = Candidate.VectorizableTree[Idx].get();
-      if (Candidate.MinBWs.contains(TE))
+      TreeEntry *TE = Candidate->VectorizableTree[Idx].get();
+      if (Candidate->MinBWs.contains(TE))
         continue;
-      Candidate.MinBWs.try_emplace(TE, MaxBitWidth, IsSignedEntry(*TE));
+      Candidate->MinBWs.try_emplace(TE, MaxBitWidth, IsSignedEntry(*TE));
     }
     for (const auto &P : ProtectedStops) {
       const TreeEntry *DefTE = P.first;
@@ -32594,9 +32609,9 @@ void BoUpSLP::computeMinimumValueSizes() {
         continue;
       auto AddOwners = [&](auto Owners) {
         for (const TreeEntry *UserTE : Owners) {
-          if (UserTE != DefTE && !is_contained(Candidate.MinBWProtectedUsers,
+          if (UserTE != DefTE && !is_contained(Candidate->MinBWProtectedUsers,
                                                std::make_pair(DefTE, UserTE)))
-            Candidate.MinBWProtectedUsers.emplace_back(DefTE, UserTE);
+            Candidate->MinBWProtectedUsers.emplace_back(DefTE, UserTE);
         }
       };
       AddOwners(getTreeEntries(UI));
@@ -35678,8 +35693,8 @@ public:
                      bool SameScaleFactor) const {
       if (!Phi || VectorizedTree || HasVectorizedSlices || Pos != 0 ||
           (OptReusedScalars && SameScaleFactor) ||
-          R.Candidate.isReducedBitcastRoot() ||
-          R.Candidate.isReducedCmpBitcastRoot() ||
+          R.Candidate->isReducedBitcastRoot() ||
+          R.Candidate->isReducedCmpBitcastRoot() ||
           (NumCalls != 0 && !Root->getType()->isFloatingPointTy()))
         return false;
       if (!all_of(ArrayRef(Candidates).drop_front(ReduxWidth),
@@ -35715,7 +35730,7 @@ public:
       Loop *L = LI.getLoopFor(Phi->getParent());
       InstructionCost Delta =
           AccVecCost * R.getLoopNestScale(L) -
-          HorVecCost * R.getScaleToLoopIterations(R.Candidate.getRootNode(),
+          HorVecCost * R.getScaleToLoopIterations(R.Candidate->getRootNode(),
                                                   nullptr, Root) +
           getExitCost(FMF, L);
       LLVM_DEBUG(dbgs() << "SLP: Loop accumulator cost delta " << Delta
@@ -36599,8 +36614,8 @@ public:
         // Estimate cost.
         InstructionCost ReductionCost, HorVecCost = 0, RdxOpCost = 0;
         if (RK == ReductionOrdering::Ordered ||
-            V.Candidate.isReducedBitcastRoot() ||
-            V.Candidate.isReducedCmpBitcastRoot())
+            V.Candidate->isReducedBitcastRoot() ||
+            V.Candidate->isReducedCmpBitcastRoot())
           ReductionCost = 0;
         else
           ReductionCost = getReductionCost(
@@ -36714,8 +36729,8 @@ public:
         // The roots, reduced in-tree, produce the scalar result of the or
         // reduction, which is not affected by the reused values.
         if (OptReusedScalars && !SameScaleFactor &&
-            !V.Candidate.isReducedBitcastRoot() &&
-            !V.Candidate.isReducedCmpBitcastRoot()) {
+            !V.Candidate->isReducedBitcastRoot() &&
+            !V.Candidate->isReducedCmpBitcastRoot()) {
           // The reuse counters are stored in the deduplicated candidates
           // order, but the emitted reduction vector lane order is defined by
           // the root node, which may be reordered, split or have copyable
@@ -36746,7 +36761,7 @@ public:
           if (VectorizedRoot->getType()->getScalarType() != NarrowTy) {
             VectorizedRoot = Builder.CreateIntCast(
                 VectorizedRoot, getWidenedType(NarrowTy, VF),
-                V.Candidate.isSignedMinBitwidthRootNode());
+                V.Candidate->isSignedMinBitwidthRootNode());
             ++NumVectorInstructions;
           }
           SmallVector<Constant *> ShiftConsts(VF, ConstantInt::get(WideTy, 0));
@@ -36790,7 +36805,7 @@ public:
         Type *VecTy = VectorizedRoot->getType();
         Type *RedScalarTy = VecTy->getScalarType();
         TTI::CastContextHint RootCtx =
-            V.getCastContextHint(V.Candidate.getRootNode());
+            V.getCastContextHint(V.Candidate->getRootNode());
         // A group of negated reduced values (from an fsub/fneg in the chain)
         // is subtracted in the final combine.
         VectorValuesAndScales.emplace_back(
@@ -36800,10 +36815,10 @@ public:
                 : 1,
             RedScalarTy != ScalarTy->getScalarType()
                 ? NarrowedLeafShifts.empty() &&
-                      V.Candidate.isSignedMinBitwidthRootNode()
+                      V.Candidate->isSignedMinBitwidthRootNode()
                 : true,
-            V.Candidate.isReducedBitcastRoot() ||
-                V.Candidate.isReducedCmpBitcastRoot() ||
+            V.Candidate->isReducedBitcastRoot() ||
+                V.Candidate->isReducedCmpBitcastRoot() ||
                 !VectorizedRoot->getType()->isVectorTy(),
             GroupNegated, RootCtx);
         LoopAccVectorized = UseLoopAccForm;
@@ -37319,7 +37334,8 @@ private:
       Builder.SetCurrentDebugLocation(
           cast<Instruction>(ReductionRoot)->getDebugLoc());
       VectorizedTree = createSingleOp(
-          Builder, V.getCastContextHint(V.Candidate.getRootNode()), SuccessRoot,
+          Builder, V.getCastContextHint(V.Candidate->getRootNode()),
+          SuccessRoot,
           /*Scale=*/1, /*IsSigned=*/false, DestTy, /*ReducedInTree=*/false,
           VectorizedTree);
 
@@ -37451,7 +37467,7 @@ private:
     // Applies only when the whole reduction is a single vector part.
     if (NarrowedLeafShifts.size() != VL.size() || VF != VL.size() ||
         !VectorValuesAndScales.empty() ||
-        !R.Candidate.getRootNode().ReuseShuffleIndices.empty())
+        !R.Candidate->getRootNode().ReuseShuffleIndices.empty())
       return nullptr;
     if (Match == BoolBitmask::None)
       return nullptr;
@@ -37672,9 +37688,9 @@ private:
           BoolBitmask Match =
               VectorValuesAndScales.empty() &&
                       NarrowedLeafShifts.size() == ReduxWidth &&
-                      R.Candidate.getRootNode().getVectorFactor() ==
+                      R.Candidate->getRootNode().getVectorFactor() ==
                           ReduxWidth &&
-                      R.Candidate.getRootNode().ReuseShuffleIndices.empty()
+                      R.Candidate->getRootNode().ReuseShuffleIndices.empty()
                   ? isBoolBitmaskRdx(RdxKind, NarrowedLeafShifts, DL)
                   : BoolBitmask::None;
           if (Match != BoolBitmask::None) {
@@ -37732,7 +37748,7 @@ private:
                 VectorCost =
                     getI1ReductionCost(
                         RdxKind, TTI, VectorTy, ScalarTy,
-                        R.getCastContextHint(R.Candidate.getRootNode()),
+                        R.getCastContextHint(R.Candidate->getRootNode()),
                         CostKind)
                         .first;
               } else {
@@ -38252,12 +38268,12 @@ private:
     assert(IsSupportedHorRdxIdentityOp &&
            "The optimization of matched scalar identity horizontal reductions "
            "must be supported.");
-    Type *ScalarTy = R.Candidate.getRootNodeScalars().front()->getType();
+    Type *ScalarTy = R.Candidate->getRootNodeScalars().front()->getType();
     auto *VTy = cast<FixedVectorType>(VectorizedValue->getType());
     if (VTy->getElementType() != ScalarTy) {
       VectorizedValue = Builder.CreateIntCast(
           VectorizedValue, getWidenedType(ScalarTy, VTy->getNumElements()),
-          R.Candidate.isSignedMinBitwidthRootNode());
+          R.Candidate->isSignedMinBitwidthRootNode());
     }
     assert(TrackedToOrig.size() == VTy->getNumElements() &&
            "Expected the original value for each lane.");
