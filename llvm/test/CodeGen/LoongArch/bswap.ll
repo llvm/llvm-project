@@ -922,3 +922,288 @@ define i64 @masked64_zext_mask_before_shift(ptr %p) {
   %r = or i64 %b, %d
   ret i64 %r
 }
+
+define i64 @swap_halfwords(i64 %x) {
+; LA32R-LABEL: swap_halfwords:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    srli.w $a2, $a0, 16
+; LA32R-NEXT:    slli.w $a0, $a0, 16
+; LA32R-NEXT:    or $a0, $a0, $a2
+; LA32R-NEXT:    srli.w $a2, $a1, 16
+; LA32R-NEXT:    slli.w $a1, $a1, 16
+; LA32R-NEXT:    or $a1, $a1, $a2
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: swap_halfwords:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    rotri.w $a1, $a1, 16
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: swap_halfwords:
+; LA64:       # %bb.0:
+; LA64-NEXT:    srli.d $a1, $a0, 16
+; LA64-NEXT:    bstrins.d $a1, $zero, 31, 16
+; LA64-NEXT:    slli.d $a0, $a0, 16
+; LA64-NEXT:    lu12i.w $a2, -16
+; LA64-NEXT:    lu32i.d $a2, -65536
+; LA64-NEXT:    and $a0, $a0, $a2
+; LA64-NEXT:    or $a0, $a1, $a0
+; LA64-NEXT:    ret
+  %a = lshr i64 %x, 16
+  %b = and i64 %a, 281470681808895
+  %c = shl i64 %x, 16
+  %d = and i64 %c, -281470681808896
+  %r = or i64 %b, %d
+  ret i64 %r
+}
+
+define i64 @swap_halfwords_mask_before_shift(i64 %x) {
+; LA32R-LABEL: swap_halfwords_mask_before_shift:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    srli.w $a2, $a0, 16
+; LA32R-NEXT:    slli.w $a0, $a0, 16
+; LA32R-NEXT:    or $a0, $a0, $a2
+; LA32R-NEXT:    srli.w $a2, $a1, 16
+; LA32R-NEXT:    slli.w $a1, $a1, 16
+; LA32R-NEXT:    or $a1, $a1, $a2
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: swap_halfwords_mask_before_shift:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    rotri.w $a1, $a1, 16
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: swap_halfwords_mask_before_shift:
+; LA64:       # %bb.0:
+; LA64-NEXT:    lu12i.w $a1, -16
+; LA64-NEXT:    lu32i.d $a1, -65536
+; LA64-NEXT:    and $a1, $a0, $a1
+; LA64-NEXT:    srli.d $a1, $a1, 16
+; LA64-NEXT:    lu12i.w $a2, 15
+; LA64-NEXT:    ori $a2, $a2, 4095
+; LA64-NEXT:    lu32i.d $a2, 65535
+; LA64-NEXT:    and $a0, $a0, $a2
+; LA64-NEXT:    slli.d $a0, $a0, 16
+; LA64-NEXT:    or $a0, $a0, $a1
+; LA64-NEXT:    ret
+  %a = and i64 %x, -281470681808896
+  %b = lshr i64 %a, 16
+  %c = and i64 %x, 281470681808895
+  %d = shl i64 %c, 16
+  %r = or i64 %d, %b
+  ret i64 %r
+}
+
+define i64 @swap_halfwords_zext(i32 %w) {
+; LA32R-LABEL: swap_halfwords_zext:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    srli.w $a1, $a0, 16
+; LA32R-NEXT:    slli.w $a0, $a0, 16
+; LA32R-NEXT:    or $a0, $a0, $a1
+; LA32R-NEXT:    move $a1, $zero
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: swap_halfwords_zext:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    move $a1, $zero
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: swap_halfwords_zext:
+; LA64:       # %bb.0:
+; LA64-NEXT:    bstrpick.d $a1, $a0, 31, 16
+; LA64-NEXT:    bstrins.d $a1, $a0, 31, 16
+; LA64-NEXT:    move $a0, $a1
+; LA64-NEXT:    ret
+  %x = zext i32 %w to i64
+  %a = lshr i64 %x, 16
+  %b = and i64 %a, 281470681808895
+  %c = shl i64 %x, 16
+  %d = and i64 %c, -281470681808896
+  %r = or i64 %b, %d
+  ret i64 %r
+}
+
+define i64 @swap_halfwords_zext_load(ptr %p) {
+; LA32R-LABEL: swap_halfwords_zext_load:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    ld.w $a0, $a0, 0
+; LA32R-NEXT:    srli.w $a1, $a0, 16
+; LA32R-NEXT:    slli.w $a0, $a0, 16
+; LA32R-NEXT:    or $a0, $a0, $a1
+; LA32R-NEXT:    move $a1, $zero
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: swap_halfwords_zext_load:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    ld.w $a0, $a0, 0
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    move $a1, $zero
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: swap_halfwords_zext_load:
+; LA64:       # %bb.0:
+; LA64-NEXT:    ld.wu $a1, $a0, 0
+; LA64-NEXT:    srli.d $a0, $a1, 16
+; LA64-NEXT:    bstrins.d $a0, $a1, 31, 16
+; LA64-NEXT:    ret
+  %w = load i32, ptr %p
+  %x = zext i32 %w to i64
+  %a = and i64 %x, -281470681808896
+  %b = lshr i64 %a, 16
+  %c = and i64 %x, 281470681808895
+  %d = shl i64 %c, 16
+  %r = or i64 %b, %d
+  ret i64 %r
+}
+
+define i64 @swap_halfwords_bad_mask(i64 %x) {
+; LA32R-LABEL: swap_halfwords_bad_mask:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    srli.w $a2, $a1, 16
+; LA32R-NEXT:    slli.w $a1, $a1, 16
+; LA32R-NEXT:    or $a1, $a1, $a2
+; LA32R-NEXT:    srli.w $a2, $a0, 16
+; LA32R-NEXT:    slli.w $a0, $a0, 16
+; LA32R-NEXT:    or $a0, $a0, $a2
+; LA32R-NEXT:    addi.w $a2, $zero, -2
+; LA32R-NEXT:    and $a0, $a0, $a2
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: swap_halfwords_bad_mask:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    rotri.w $a1, $a1, 16
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    bstrins.w $a0, $zero, 0, 0
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: swap_halfwords_bad_mask:
+; LA64:       # %bb.0:
+; LA64-NEXT:    srli.d $a1, $a0, 16
+; LA64-NEXT:    lu12i.w $a2, 15
+; LA64-NEXT:    ori $a2, $a2, 4094
+; LA64-NEXT:    lu32i.d $a2, 65535
+; LA64-NEXT:    and $a1, $a1, $a2
+; LA64-NEXT:    slli.d $a0, $a0, 16
+; LA64-NEXT:    lu12i.w $a2, -16
+; LA64-NEXT:    lu32i.d $a2, -65536
+; LA64-NEXT:    and $a0, $a0, $a2
+; LA64-NEXT:    or $a0, $a1, $a0
+; LA64-NEXT:    ret
+  %a = lshr i64 %x, 16
+  %b = and i64 %a, 281470681808894
+  %c = shl i64 %x, 16
+  %d = and i64 %c, -281470681808896
+  %r = or i64 %b, %d
+  ret i64 %r
+}
+
+define i64 @swap_halfwords_unmasked_right(i64 %x) {
+; LA32R-LABEL: swap_halfwords_unmasked_right:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    srli.w $a2, $a1, 16
+; LA32R-NEXT:    slli.w $a3, $a1, 16
+; LA32R-NEXT:    or $a1, $a3, $a2
+; LA32R-NEXT:    srli.w $a2, $a0, 16
+; LA32R-NEXT:    slli.w $a0, $a0, 16
+; LA32R-NEXT:    or $a0, $a0, $a2
+; LA32R-NEXT:    or $a0, $a0, $a3
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: swap_halfwords_unmasked_right:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    slli.w $a2, $a1, 16
+; LA32S-NEXT:    rotri.w $a0, $a0, 16
+; LA32S-NEXT:    or $a0, $a0, $a2
+; LA32S-NEXT:    rotri.w $a1, $a1, 16
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: swap_halfwords_unmasked_right:
+; LA64:       # %bb.0:
+; LA64-NEXT:    srli.d $a1, $a0, 16
+; LA64-NEXT:    slli.d $a0, $a0, 16
+; LA64-NEXT:    lu12i.w $a2, -16
+; LA64-NEXT:    lu32i.d $a2, -65536
+; LA64-NEXT:    and $a0, $a0, $a2
+; LA64-NEXT:    or $a0, $a1, $a0
+; LA64-NEXT:    ret
+  %a = lshr i64 %x, 16
+  %b = shl i64 %x, 16
+  %c = and i64 %b, -281470681808896
+  %r = or i64 %a, %c
+  ret i64 %r
+}
+
+define i64 @swap_halfwords_mixed_shifts(i64 %x) {
+; LA32R-LABEL: swap_halfwords_mixed_shifts:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    srli.w $a2, $a0, 16
+; LA32R-NEXT:    slli.w $a0, $a0, 8
+; LA32R-NEXT:    lu12i.w $a3, -16
+; LA32R-NEXT:    and $a0, $a0, $a3
+; LA32R-NEXT:    or $a0, $a2, $a0
+; LA32R-NEXT:    srli.w $a2, $a1, 16
+; LA32R-NEXT:    slli.w $a1, $a1, 8
+; LA32R-NEXT:    and $a1, $a1, $a3
+; LA32R-NEXT:    or $a1, $a2, $a1
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: swap_halfwords_mixed_shifts:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    bstrpick.w $a2, $a0, 23, 8
+; LA32S-NEXT:    srli.w $a0, $a0, 16
+; LA32S-NEXT:    bstrins.w $a0, $a2, 31, 16
+; LA32S-NEXT:    srli.w $a2, $a1, 16
+; LA32S-NEXT:    bstrpick.w $a1, $a1, 23, 8
+; LA32S-NEXT:    bstrins.w $a2, $a1, 31, 16
+; LA32S-NEXT:    move $a1, $a2
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: swap_halfwords_mixed_shifts:
+; LA64:       # %bb.0:
+; LA64-NEXT:    srli.d $a1, $a0, 16
+; LA64-NEXT:    bstrins.d $a1, $zero, 31, 16
+; LA64-NEXT:    slli.d $a0, $a0, 8
+; LA64-NEXT:    lu12i.w $a2, -16
+; LA64-NEXT:    lu32i.d $a2, -65536
+; LA64-NEXT:    and $a0, $a0, $a2
+; LA64-NEXT:    or $a0, $a1, $a0
+; LA64-NEXT:    ret
+  %a = lshr i64 %x, 16
+  %b = and i64 %a, 281470681808895
+  %c = shl i64 %x, 8
+  %d = and i64 %c, -281470681808896
+  %r = or i64 %b, %d
+  ret i64 %r
+}
+
+define i64 @rotate_right_16(i64 %x) {
+; LA32R-LABEL: rotate_right_16:
+; LA32R:       # %bb.0:
+; LA32R-NEXT:    srli.w $a2, $a0, 16
+; LA32R-NEXT:    slli.w $a3, $a1, 16
+; LA32R-NEXT:    or $a2, $a3, $a2
+; LA32R-NEXT:    srli.w $a1, $a1, 16
+; LA32R-NEXT:    slli.w $a0, $a0, 16
+; LA32R-NEXT:    or $a1, $a0, $a1
+; LA32R-NEXT:    move $a0, $a2
+; LA32R-NEXT:    ret
+;
+; LA32S-LABEL: rotate_right_16:
+; LA32S:       # %bb.0:
+; LA32S-NEXT:    bytepick.w $a2, $a0, $a1, 2
+; LA32S-NEXT:    bytepick.w $a1, $a1, $a0, 2
+; LA32S-NEXT:    move $a0, $a2
+; LA32S-NEXT:    ret
+;
+; LA64-LABEL: rotate_right_16:
+; LA64:       # %bb.0:
+; LA64-NEXT:    rotri.d $a0, $a0, 16
+; LA64-NEXT:    ret
+  %a = lshr i64 %x, 16
+  %b = shl i64 %x, 48
+  %r = or i64 %a, %b
+  ret i64 %r
+}
