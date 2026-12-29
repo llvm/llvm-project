@@ -1180,6 +1180,10 @@ class ACE_Op<string mnemonic, list<Trait> traits = []>
 // Index of a block scale group within one operand's half of BSR.
 def ACE_ScaleGroupAttr : ConfinedAttr<I8Attr, [IntNonNegative, IntMaxValue<3>]>;
 
+// Static rounding mode with exceptions suppressed (X86 NO_EXC | RC):
+// 8 = nearest, 9 = down, 10 = up, 11 = toward zero.
+def ACE_RoundingAttr : ConfinedAttr<I32Attr, [IntMinValue<8>, IntMaxValue<11>]>;
+
 def BlockScaleInitOp : ACE_Op<"block_scale_init", [
     X86IntrinsicOpInterface,
     MemoryEffects<[MemWrite]>
@@ -1235,25 +1239,31 @@ def TileMulFOutProdOp : ACE_Op<"tile_mulf", [Pure,
   let description = [{
     Computes the outer-product of two floating-point vectors and
     accumulates the result into an F32 AMX tile accumulator. Supports
-    "f32 <- bf16 x bf16" with 32-element vectors and
+    "f32 <- f32 x f32" with 16-element vectors,
+    "f32 <- bf16 x bf16" and "f32 <- f16 x f16" with 32-element vectors, and
     "f32 <- f8E5M2/f8E4M3FN x f8E5M2/f8E4M3FN" with 64-element vectors and
     block scales from BSR.
 
     The accumulator must have the fixed ACE tile shape of 16 rows x 64 bytes,
     i.e. `!x86.amx.tile<16x16xf32>`.
 
-    Each input holds 16 groups of K consecutive elements (K = 2 for BF16,
-    K = 4 for FP8), i.e. a K-packed (VNNI-style) 16xK slice: group `i` of
-    `lhs` feeds accumulator row `i` and group `j` of `rhs` feeds
-    accumulator column `j`:
+    Each input holds 16 groups of K consecutive elements (K = 1 for F32,
+    K = 2 for BF16/F16, K = 4 for FP8), i.e. a K-packed (VNNI-style) 16xK
+    slice: group `i` of `lhs` feeds accumulator row `i` and group `j` of
+    `rhs` feeds accumulator column `j`:
 
     ```
     acc[i][j] += sum(k < K) lhs[i * K + k] * rhs[j * K + k]
     ```
 
-    The operation is eventually lowered into one of the "top2bf16ps",
-    "top4mxbf8ps", "top4mxhf8ps", "top4mxbhf8ps", or "top4mxhbf8ps"
-    instructions, selected from the `lhs`/`rhs` element types.
+    F32 inputs round with the MXCSR rounding mode unless a static
+    `rounding` mode is given (8 = nearest, 9 = down, 10 = up,
+    11 = toward zero), which also suppresses all exceptions.
+
+    The operation is eventually lowered into one of the "top1ps",
+    "top2bf16ps", "top2phps", "top4mxbf8ps", "top4mxhf8ps",
+    "top4mxbhf8ps", or "top4mxhbf8ps" instructions, selected from the
+    `lhs`/`rhs` element types.
 
     Example:
 
@@ -1262,17 +1272,20 @@ def TileMulFOutProdOp : ACE_Op<"tile_mulf", [Pure,
         : vector<32xbf16>, vector<32xbf16>, !x86.amx.tile<16x16xf32>
       %1 = x86.ace.tile_mulf %a, %b, %acc scale_sel(1, 2)
         : vector<64xf8E5M2>, vector<64xf8E4M3FN>, !x86.amx.tile<16x16xf32>
+      %2 = x86.ace.tile_mulf %c, %d, %acc rounding(11)
+        : vector<16xf32>, vector<16xf32>, !x86.amx.tile<16x16xf32>
     ```
   }];
 
   let arguments = (ins
-      FixedVectorOfRankAndLengthAndType<[1], [32, 64],
-                                        [BF16, F8E5M2, F8E4M3FN]>:$lhs,
-      FixedVectorOfRankAndLengthAndType<[1], [32, 64],
-                                        [BF16, F8E5M2, F8E4M3FN]>:$rhs,
+      FixedVectorOfRankAndLengthAndType<[1], [16, 32, 64],
+                                        [F32, BF16, F16, F8E5M2, F8E4M3FN]>:$lhs,
+      FixedVectorOfRankAndLengthAndType<[1], [16, 32, 64],
+                                        [F32, BF16, F16, F8E5M2, F8E4M3FN]>:$rhs,
       AMXTileF32:$acc,
       OptionalAttr<ACE_ScaleGroupAttr>:$lhsScaleGroup,
-      OptionalAttr<ACE_ScaleGroupAttr>:$rhsScaleGroup);
+      OptionalAttr<ACE_ScaleGroupAttr>:$rhsScaleGroup,
+      OptionalAttr<ACE_RoundingAttr>:$rounding);
   let results = (outs AMXTileF32:$res);
   let extraClassDeclaration = [{
     AMXTileType getAccTileType() {
@@ -1286,6 +1299,10 @@ def TileMulFOutProdOp : ACE_Op<"tile_mulf", [Pure,
           ::llvm::cast<::mlir::VectorType>(getLhs().getType()).getElementType();
       auto rhsElemType =
           ::llvm::cast<::mlir::VectorType>(getRhs().getType()).getElementType();
+      if (lhsElemType.isF32())
+        return "llvm.x86.acev2.top1ps.internal";
+      if (lhsElemType.isF16())
+        return "llvm.x86.acev2.top2phps.internal";
       if (lhsElemType.isBF16())
         return "llvm.x86.acev1.top2bf16ps.internal";
 
@@ -1305,6 +1322,7 @@ def TileMulFOutProdOp : ACE_Op<"tile_mulf", [Pure,
   }];
   let assemblyFormat = "$lhs `,` $rhs `,` $acc "
                        "(`scale_sel` `(` $lhsScaleGroup^ `,` $rhsScaleGroup `)`)? "
+                       "(`rounding` `(` $rounding^ `)`)? "
                        "attr-dict `:` "
                        "qualified(type($lhs)) `,` qualified(type($rhs))"
                        " `,` qualified(type($acc)) ";

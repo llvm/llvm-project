@@ -16,6 +16,40 @@ func.func @ace_tile_mulf_bf16(%vecA: vector<32xbf16>, %vecB: vector<32xbf16>,
   return
 }
 
+// CHECK-LABEL: define void @ace_tile_mulf_f16
+func.func @ace_tile_mulf_f16(%vecA: vector<32xf16>, %vecB: vector<32xf16>,
+    %idx: index, %out: memref<?x?xf32>)
+{
+  // CHECK: call x86_amx @llvm.x86.tilezero.internal(i16 16, i16 64)
+  %acc = x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
+  // CHECK: call x86_amx @llvm.x86.acev2.top2phps.internal(i16 16, i16 64, x86_amx %{{.+}}, <32 x half> %{{.+}}, <32 x half> %{{.+}})
+  %tRes = x86.ace.tile_mulf %vecA, %vecB, %acc
+    : vector<32xf16>, vector<32xf16>, !x86.amx.tile<16x16xf32>
+  // CHECK: call void @llvm.x86.tilestored64.internal
+  x86.amx.tile_store %out[%idx, %idx], %tRes : memref<?x?xf32>, !x86.amx.tile<16x16xf32>
+  return
+}
+
+// CHECK-LABEL: define void @ace_tile_mulf_f32
+func.func @ace_tile_mulf_f32(%vecA: vector<16xf32>, %vecB: vector<16xf32>,
+    %idx: index, %out: memref<?x?xf32>)
+{
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  // CHECK: call x86_amx @llvm.x86.tilezero.internal(i16 16, i16 64)
+  %acc = x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
+  // CHECK: call x86_amx @llvm.x86.acev2.top1ps.internal(i16 16, i16 64, x86_amx %{{.+}}, <16 x float> %{{.+}}, <16 x float> %{{.+}}, i32 4)
+  // CHECK: call x86_amx @llvm.x86.acev2.top1ps.internal(i16 16, i16 64, x86_amx %{{.+}}, <16 x float> %{{.+}}, <16 x float> %{{.+}}, i32 8)
+  %tRes = x86.ace.tile_mulf %vecA, %vecB, %acc
+    : vector<16xf32>, vector<16xf32>, !x86.amx.tile<16x16xf32>
+  %tRes1 = x86.ace.tile_mulf %vecA, %vecB, %acc rounding(8)
+    : vector<16xf32>, vector<16xf32>, !x86.amx.tile<16x16xf32>
+  // CHECK-COUNT-2: call void @llvm.x86.tilestored64.internal
+  x86.amx.tile_store %out[%idx, %c0], %tRes : memref<?x?xf32>, !x86.amx.tile<16x16xf32>
+  x86.amx.tile_store %out[%idx, %c16], %tRes1 : memref<?x?xf32>, !x86.amx.tile<16x16xf32>
+  return
+}
+
 // CHECK-LABEL: define void @ace_tile_mulf8
 func.func @ace_tile_mulf8(
     %hA: vector<64xf8E4M3FN>, %hB: vector<64xf8E4M3FN>,

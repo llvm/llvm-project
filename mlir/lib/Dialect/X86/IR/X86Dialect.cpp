@@ -431,13 +431,33 @@ LogicalResult x86::ace::TileMulFOutProdOp::verify() {
 
   Type lhsElem = lhsType.getElementType();
   Type rhsElem = rhsType.getElementType();
-  if (lhsElem.isBF16() || rhsElem.isBF16()) {
+  auto getNonFP8Name = [](Type t) -> StringRef {
+    if (t.isF32())
+      return "F32";
+    if (t.isBF16())
+      return "BF16";
+    if (t.isF16())
+      return "F16";
+    return "";
+  };
+  StringRef name = getNonFP8Name(lhsElem);
+  if (name.empty())
+    name = getNonFP8Name(rhsElem);
+
+  if (getRounding() && !lhsElem.isF32())
+    return emitOpError("unexpected rounding for non-F32 input vectors");
+
+  if (!name.empty()) {
     if (lhsElem != rhsElem)
-      return emitOpError("expected both input vectors to be BF16");
-    if (lhsType.getNumElements() != 32 || rhsType.getNumElements() != 32)
-      return emitOpError("expected 32-element BF16 input vectors");
+      return emitOpError("expected both input vectors to be ") << name;
+    int64_t numElems = lhsElem.isF32() ? 16 : 32;
+    if (lhsType.getNumElements() != numElems ||
+        rhsType.getNumElements() != numElems)
+      return emitOpError("expected ")
+             << numElems << "-element " << name << " input vectors";
     if (getLhsScaleGroup() || getRhsScaleGroup())
-      return emitOpError("unexpected scale groups for BF16 input vectors");
+      return emitOpError("unexpected scale groups for ")
+             << name << " input vectors";
     return success();
   }
 
@@ -493,6 +513,12 @@ SmallVector<Value> x86::ace::TileMulFOutProdOp::getIntrinsicOperands(
         loc, *getLhsScaleGroup(), *getRhsScaleGroup(), rewriter));
   intrinsicOperands.append(
       {adaptor.getAcc(), adaptor.getLhs(), adaptor.getRhs()});
+
+  // TOP1PS takes the rounding mode last; 4 (CUR_DIRECTION) selects MXCSR.
+  if (cast<VectorType>(getLhs().getType()).getElementType().isF32())
+    intrinsicOperands.push_back(LLVM::ConstantOp::create(
+        rewriter, loc, rewriter.getI32Type(),
+        rewriter.getI32IntegerAttr(getRounding().value_or(4))));
 
   return intrinsicOperands;
 }
