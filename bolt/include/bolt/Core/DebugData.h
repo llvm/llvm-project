@@ -691,7 +691,7 @@ private:
   std::unique_ptr<DebugBufferVector> LocBodyBuffer;
   std::unique_ptr<raw_svector_ostream> LocBodyStream;
   std::vector<uint64_t> RelativeLocListOffsets;
-  uint32_t NumberOfEntries{0};
+  std::optional<size_t> EmptyLocListIndex;
 };
 
 /// Abstract interface for classes that apply modifications to a binary string.
