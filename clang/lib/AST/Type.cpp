@@ -2587,6 +2587,12 @@ bool Type::isArithmeticType() const {
   return isa<ComplexType>(CanonicalType) || isBitIntType();
 }
 
+bool Type::hasBooleanConversionSemantics() const {
+  if (const auto *ED = getAsEnumDecl())
+    return ED->isFixed() && ED->getIntegerType()->isBooleanType();
+  return isBooleanType();
+}
+
 bool Type::hasBooleanRepresentation() const {
   if (const auto *VT = dyn_cast<VectorType>(CanonicalType))
     return VT->getElementType()->isBooleanType();
@@ -2622,11 +2628,10 @@ Type::ScalarTypeKind Type::getScalarTypeKind() const {
   } else if (isa<MemberPointerType>(T)) {
     return STK_MemberPointer;
   } else if (isa<EnumType>(T)) {
-    const EnumDecl *ED = T->castAsEnumDecl();
-    assert(ED->isComplete());
+    assert(T->castAsEnumDecl()->isComplete());
     // C23 6.7.3.3p16: conversion to an enumerated type with a fixed underlying
     // type has the same semantics as conversion to the underlying type.
-    if (ED->isFixed() && ED->getIntegerType()->isBooleanType())
+    if (hasBooleanConversionSemantics())
       return STK_Bool;
     return STK_Integral;
   } else if (const auto *CT = dyn_cast<ComplexType>(T)) {
@@ -3960,6 +3965,11 @@ FunctionProtoType::FunctionProtoType(QualType result, ArrayRef<QualType> params,
     FunctionTypeBits.HasExtraBitfields = true;
     auto &ExtraBits = *getTrailingObjects<FunctionTypeExtraBitfields>();
     ExtraBits = FunctionTypeExtraBitfields();
+
+    // Propagate the RISC-V state attributes.
+    assert(epi.RISCVAttributes <= RISCVAttributeMask &&
+           "Not enough bits to encode RISC-V attributes");
+    ExtraBits.RISCVAttributes = epi.RISCVAttributes;
   } else {
     FunctionTypeBits.HasExtraBitfields = false;
   }
@@ -4246,9 +4256,9 @@ void FunctionProtoType::Profile(llvm::FoldingSetNodeID &ID, QualType Result,
   unsigned EffectCount = epi.FunctionEffects.size();
   bool HasConds = !epi.FunctionEffects.Conditions.empty();
 
-  ID.AddInteger((EffectCount << 3) | (HasConds << 2) |
+  ID.AddInteger((EffectCount << 15) | (HasConds << 14) |
+                (epi.CFIUncheckedCallee << 13) | (epi.RISCVAttributes << 10) |
                 (epi.AArch64SMEAttributes << 1) | epi.HasTrailingReturn);
-  ID.AddInteger(epi.CFIUncheckedCallee);
 
   for (unsigned Idx = 0; Idx != EffectCount; ++Idx) {
     ID.AddInteger(epi.FunctionEffects.Effects[Idx].toOpaqueInt32());
@@ -4308,7 +4318,6 @@ CountAttributedType::CountAttributedType(
     bool OrNull, ArrayRef<TypeCoupledDeclRefInfo> CoupledDecls)
     : BoundsAttributedType(CountAttributed, Wrapped, Canon),
       CountExpr(CountExpr) {
-  CountAttributedTypeBits.NumCoupledDecls = CoupledDecls.size();
   CountAttributedTypeBits.CountInBytes = CountInBytes;
   CountAttributedTypeBits.OrNull = OrNull;
   // `CoupledDecls` is already allocated by the caller (Create), so it
@@ -4349,7 +4358,6 @@ void CountAttributedType::complete(
   assert(E && "completing with a null count expression");
   CountExpr = E;
   Decls = allocateCoupledDecls(Ctx, CoupledDecls);
-  CountAttributedTypeBits.NumCoupledDecls = Decls.size();
 }
 
 StringRef CountAttributedType::getAttributeName(bool WithMacroPrefix) const {

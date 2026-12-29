@@ -55,6 +55,7 @@
 #include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/CodeGen/LazyMachineBlockFrequencyInfo.h"
 #include "llvm/CodeGen/LiveRegUnits.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -204,6 +205,11 @@ Register X86FixupBWInstImpl::getSuperRegDestIfDead(MachineInstr *OrigMI) const {
   // If it isn't, then the register isn't really dead even if the
   // super-register is considered dead.
   if (SubRegIdx == X86::sub_8bit_hi)
+    return Register();
+
+  // Treat reserved registers as always live: their uses need not be modeled
+  // (RET64 has no $rsp operand), so their upper bits can look dead here.
+  if (MF->getRegInfo().isReserved(SuperDestReg))
     return Register();
 
   // Test all regunits of the super register that are not part of the
@@ -611,6 +617,7 @@ bool X86FixupBWInstLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86FixupBWInstsPass::run(MachineFunction &MF,
                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   ProfileSummaryInfo *PSI =
       MFAM.getResult<ModuleAnalysisManagerMachineFunctionProxy>(MF)
           .getCachedResult<ProfileSummaryAnalysis>(

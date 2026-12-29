@@ -8,6 +8,7 @@ define amdgpu_ps float @fpext_f16_to_f32_uniform(half inreg %a) {
 ; GFX11-LABEL: fpext_f16_to_f32_uniform:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_cvt_f32_f16_e32 v0, s0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: fpext_f16_to_f32_uniform:
@@ -24,11 +25,13 @@ define amdgpu_ps float @fpext_f16_to_f32_div(half %a) {
 ; GFX11-FAKE16-LABEL: fpext_f16_to_f32_div:
 ; GFX11-FAKE16:       ; %bb.0:
 ; GFX11-FAKE16-NEXT:    v_cvt_f32_f16_e32 v0, v0
+; GFX11-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-TRUE16-LABEL: fpext_f16_to_f32_div:
 ; GFX11-TRUE16:       ; %bb.0:
 ; GFX11-TRUE16-NEXT:    v_cvt_f32_f16_e32 v0, v0.l
+; GFX11-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-FAKE16-LABEL: fpext_f16_to_f32_div:
@@ -142,6 +145,7 @@ define amdgpu_ps <2 x float> @fpext_v2f16_to_v2f32_uniform(<2 x half> inreg %a) 
 ; GFX11-NEXT:    s_lshr_b32 s1, s0, 16
 ; GFX11-NEXT:    v_cvt_f32_f16_e32 v0, s0
 ; GFX11-NEXT:    v_cvt_f32_f16_e32 v1, s1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: fpext_v2f16_to_v2f32_uniform:
@@ -162,6 +166,7 @@ define amdgpu_ps <2 x float> @fpext_v2f16_to_v2f32_div(<2 x half> %a) {
 ; GFX11-FAKE16-NEXT:    v_cvt_f32_f16_e32 v0, v0
 ; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX11-FAKE16-NEXT:    v_cvt_f32_f16_e32 v1, v1
+; GFX11-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-TRUE16-LABEL: fpext_v2f16_to_v2f32_div:
@@ -170,6 +175,7 @@ define amdgpu_ps <2 x float> @fpext_v2f16_to_v2f32_div(<2 x half> %a) {
 ; GFX11-TRUE16-NEXT:    v_cvt_f32_f16_e32 v1, v0.h
 ; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX11-TRUE16-NEXT:    v_mov_b32_e32 v0, v2
+; GFX11-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-FAKE16-LABEL: fpext_v2f16_to_v2f32_div:
@@ -254,6 +260,7 @@ define amdgpu_ps float @fpext_bf16_to_f32_uniform(bfloat inreg %a) {
 ; GFX11-NEXT:    s_lshl_b32 s0, s0, 16
 ; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: fpext_bf16_to_f32_uniform:
@@ -270,6 +277,7 @@ define amdgpu_ps float @fpext_bf16_to_f32_div(bfloat %a) {
 ; GFX11-LABEL: fpext_bf16_to_f32_div:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: fpext_bf16_to_f32_div:
@@ -330,6 +338,7 @@ define amdgpu_ps <2 x float> @fpext_v2bf16_to_v2f32_uniform(<2 x bfloat> inreg %
 ; GFX11-NEXT:    s_lshl_b32 s1, s1, 16
 ; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-LABEL: fpext_v2bf16_to_v2f32_uniform:
@@ -351,6 +360,7 @@ define amdgpu_ps <2 x float> @fpext_v2bf16_to_v2f32_div(<2 x bfloat> %a) {
 ; GFX11-FAKE16-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX11-FAKE16-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
+; GFX11-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-FAKE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-TRUE16-LABEL: fpext_v2bf16_to_v2f32_div:
@@ -359,6 +369,7 @@ define amdgpu_ps <2 x float> @fpext_v2bf16_to_v2f32_div(<2 x bfloat> %a) {
 ; GFX11-TRUE16-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
 ; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX11-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
+; GFX11-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-TRUE16-NEXT:    ; return to shader part epilog
 ;
 ; GFX12-FAKE16-LABEL: fpext_v2bf16_to_v2f32_div:

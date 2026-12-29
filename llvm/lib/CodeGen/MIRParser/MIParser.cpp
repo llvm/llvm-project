@@ -160,12 +160,9 @@ void PerTargetMIParsingState::initNames2RegMasks() {
     return;
   const auto *TRI = Subtarget.getRegisterInfo();
   assert(TRI && "Expected target register info");
-  ArrayRef<const uint32_t *> RegMasks = TRI->getRegMasks();
-  ArrayRef<const char *> RegMaskNames = TRI->getRegMaskNames();
-  assert(RegMasks.size() == RegMaskNames.size());
-  for (size_t I = 0, E = RegMasks.size(); I < E; ++I)
+  for (size_t I = 0, E = TRI->getNumRegMasks(); I < E; ++I)
     Names2RegMasks.insert(
-        std::make_pair(StringRef(RegMaskNames[I]).lower(), RegMasks[I]));
+        std::make_pair(TRI->getRegMaskName(I), TRI->getRegMask(I)));
 }
 
 const uint32_t *PerTargetMIParsingState::getRegMask(StringRef Identifier) {
@@ -2971,14 +2968,13 @@ bool MIParser::parseIntrinsicOperand(MachineOperand &Dest) {
   if (Token.isNot(MIToken::NamedGlobalValue))
     return error("expected syntax intrinsic(@llvm.whatever)");
 
-  std::string Name = std::string(Token.stringValue());
+  // Find out what intrinsic we're dealing with.
+  Intrinsic::ID ID = Intrinsic::lookupIntrinsicID(Token.stringValue());
   lex();
 
   if (expectAndConsume(MIToken::rparen))
     return error("expected ')' to terminate intrinsic name");
 
-  // Find out what intrinsic we're dealing with.
-  Intrinsic::ID ID = Intrinsic::lookupIntrinsicID(Name);
   if (ID == Intrinsic::not_intrinsic)
     return error("unknown intrinsic name");
   Dest = MachineOperand::CreateIntrinsicID(ID);

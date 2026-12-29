@@ -226,12 +226,11 @@ SarifDocumentWriter::createPhysicalLocation(const CharSourceRange &R) {
 
   if (I == CurrentArtifacts.end()) {
     uint32_t Idx = static_cast<uint32_t>(CurrentArtifacts.size());
-    const SarifArtifactLocation &Location =
-        SarifArtifactLocation::create(FileURI).setIndex(Idx);
-    const SarifArtifact &Artifact = SarifArtifact::create(Location)
-                                        .setRoles({"resultFile"})
-                                        .setLength(FE->getSize())
-                                        .setMimeType("text/plain");
+    const auto Location = SarifArtifactLocation::create(FileURI).setIndex(Idx);
+    const auto Artifact = SarifArtifact::create(Location)
+                              .setRoles({"resultFile"})
+                              .setLength(FE->getSize())
+                              .setMimeType("text/plain");
     auto StatusIter = CurrentArtifacts.insert({FileURI, Artifact});
     // If inserted, ensure the original iterator points to the newly inserted
     // element, so it can be used downstream.

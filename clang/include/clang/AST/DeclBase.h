@@ -257,6 +257,7 @@ protected:
   llvm::PointerIntPair<Decl *, 3, ModuleOwnershipKind> NextInContextAndBits;
 
 private:
+  friend class ASTDeclUnmerger;
   friend class DeclContext;
 
   struct MultipleDC {
@@ -1467,6 +1468,8 @@ enum class LinkageSpecLanguageIDs;
 class DeclContext {
   /// For makeDeclVisibleInContextImpl
   friend class ASTDeclReader;
+  /// For Clang-Repl's error-recovery
+  friend class ASTDeclUnmerger;
   /// For checking the new bits in the Serialization part.
   friend class ASTDeclWriter;
   /// For reconcileExternalVisibleStorage, CreateStoredDeclsMap,
@@ -2137,7 +2140,9 @@ public:
   }
 
   ASTContext &getParentASTContext() const {
-    return cast<Decl>(this)->getASTContext();
+    if (CachedASTContext)
+      return *CachedASTContext;
+    return *(CachedASTContext = &cast<Decl>(this)->getASTContext());
   }
 
   bool isClosure() const { return getDeclKind() == Decl::Block; }

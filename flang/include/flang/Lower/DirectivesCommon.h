@@ -292,17 +292,12 @@ genBoundsOps(fir::FirOpBuilder &builder, mlir::Location loc,
           }
         }
         if (lower && upper) {
-          if (lval && uval && *uval < *lval) {
-            mlir::emitError(loc, "zero sized array section");
+          // Stride is mandatory in evaluate::Triplet. Make sure it's 1.
+          auto val = Fortran::evaluate::ToInt64(triplet->GetStride());
+          if (!val || *val != 1) {
+            mlir::emitError(loc, "stride cannot be specified on "
+                                 "an array section");
             break;
-          } else {
-            // Stride is mandatory in evaluate::Triplet. Make sure it's 1.
-            auto val = Fortran::evaluate::ToInt64(triplet->GetStride());
-            if (!val || *val != 1) {
-              mlir::emitError(loc, "stride cannot be specified on "
-                                   "an array section");
-              break;
-            }
           }
         }
 

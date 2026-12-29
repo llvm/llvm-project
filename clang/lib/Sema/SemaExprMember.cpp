@@ -1773,7 +1773,7 @@ ExprResult Sema::ActOnMemberAccessExpr(Scope *S, Expr *Base,
       if (getLangOpts().HLSL) {
         QualType Ty = Res.get()->getType();
         if (Ty->isHLSLResourceRecord() || Ty->isHLSLResourceRecordArray())
-          if (!HLSL().ActOnResourceMemberAccessExpr(ME))
+          if (!HLSL().CheckResourceArrayAccess(ME->getBase()))
             Res = ExprError();
       }
     }

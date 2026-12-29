@@ -38,7 +38,6 @@ class CallOp;
 class InvokeOp;
 
 namespace detail {
-class DataLayoutImporter;
 class DebugImporter;
 class LoopAnnotationImporter;
 } // namespace detail
@@ -82,7 +81,7 @@ public:
 
   /// Converts the data layout of the LLVM module to an MLIR data layout
   /// specification.
-  LogicalResult convertDataLayout();
+  void convertDataLayout();
 
   /// Converts target triple of the LLVM module to an MLIR target triple
   /// specification.
@@ -511,10 +510,11 @@ private:
   /// and stores a mapping from the struct to the symbol pointing to the
   /// translated operation.
   void processComdat(const llvm::Comdat *comdat);
+  /// Returns the symbol of `global`, generating one for a nameless global.
+  FlatSymbolRefAttr getGlobalSymbolRef(llvm::GlobalValue *global);
   /// Returns a symbol name for a nameless global. MLIR, in contrast to LLVM,
   /// always requires a symbol name.
-  FlatSymbolRefAttr
-  getOrCreateNamelessSymbolName(llvm::GlobalVariable *globalVar);
+  FlatSymbolRefAttr getOrCreateNamelessSymbolName(llvm::GlobalValue *global);
   /// Returns the global insertion point for the next global operation. If the
   /// `globalInsertionOp` is set, the insertion point is placed after the
   /// specified operation. Otherwise, it defaults to the start of the module.
@@ -537,7 +537,7 @@ private:
   /// The LLVM module being imported.
   std::unique_ptr<llvm::Module> llvmModule;
   /// Nameless globals.
-  DenseMap<llvm::GlobalVariable *, FlatSymbolRefAttr> namelessGlobals;
+  DenseMap<llvm::GlobalValue *, FlatSymbolRefAttr> namelessGlobals;
   /// Counter used to assign a unique ID to each nameless global.
   unsigned namelessGlobalId = 0;
 

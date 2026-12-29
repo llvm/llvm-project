@@ -866,10 +866,25 @@ public:
     uint64_t PseudoProbeLooseMatchedSampleCount{0};
     ///   the count of call matched samples
     uint64_t CallMatchedSampleCount{0};
+
+    /// Profile quality metrics as printed: fractions at the configured
+    /// percentile over the hottest NumFunctions functions (0 if not computed).
+    struct ProfileQualityStats {
+      uint64_t NumFunctions{0};
+      double CFGDiscontinuity{0};
+      double CallGraphFlowGap{0};
+      double CFGFlowGap{0};
+      double CFGFlowGapWorst{0};
+      double EHUsageBBEC{0};
+      double EHUsageInvokeEC{0};
+    } ProfileQuality;
   } Stats;
 
   // Original binary execution count stats.
   DynoStats InitialDynoStats;
+
+  // Execution count stats after optimizations, set with -dyno-stats.
+  DynoStats FinalDynoStats;
 
   // Address of the first allocated segment.
   uint64_t FirstAllocAddress{std::numeric_limits<uint64_t>::max()};

@@ -139,7 +139,9 @@ public:
   MemRefType clone(ArrayRef<int64_t> shape) const;
 
   /// Return true if the specified element type is ok in a memref.
-  static bool isValidElementType(Type type);
+  static bool isValidElementType(Type type) {
+    return llvm::isa<MemRefElementTypeInterface>(type);
+  }
 
   /// Methods for support type inquiry through isa, cast, and dyn_cast.
   static bool classof(Type type);
@@ -410,13 +412,6 @@ public:
 
 inline bool BaseMemRefType::classof(Type type) {
   return llvm::isa<MemRefType, UnrankedMemRefType>(type);
-}
-
-inline bool BaseMemRefType::isValidElementType(Type type) {
-  return type.isIntOrIndexOrFloat() ||
-         llvm::isa<ComplexType, MemRefType, VectorType, UnrankedMemRefType>(
-             type) ||
-         llvm::isa<MemRefElementTypeInterface>(type);
 }
 
 inline bool TensorType::classof(Type type) {
