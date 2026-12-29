@@ -12,6 +12,7 @@ let EncoderMethod = "getSMEMOffsetEncoding",
     DecoderMethod = "decodeSMEMOffset" in {
 def SMEMOffset : ImmOperand<i32, "SMEMOffset", 1>;
 def SMEMOffsetMod : NamedIntOperand<"offset", 0> {
+  let ImmTy = Offset.ImmTy;
   let AlwaysPrint = 1;
   let PrintInHex = 1;
 }

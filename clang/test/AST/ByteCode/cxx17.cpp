@@ -214,3 +214,11 @@ namespace UnknownSizeArray {
   };
   S s = S();
 }
+
+namespace ReferenceLambdaCapture {
+  constexpr int g(const int& r) {
+      return [&]() { return r; }();
+  }
+  constexpr auto x = g(3);
+  static_assert(x == 3, "");
+}

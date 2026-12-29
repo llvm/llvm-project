@@ -338,6 +338,11 @@ public:
       Target *target,
       AddressClass addr_class = AddressClass::eInvalid) const;
 
+  /// Same as GetOpcodeLoadAddress, together with the address space the
+  /// address is in.
+  ProcessAddress GetOpcodeProcessAddress(
+      Target *target, AddressClass addr_class = AddressClass::eInvalid) const;
+
   /// Get the section relative offset value.
   ///
   /// \return
@@ -417,13 +422,12 @@ public:
   ///     address to not resolve to a section in a module, this often
   ///     happens for JIT'ed code, or any load addresses on the stack
   ///     or heap.
-  bool SetLoadAddress(lldb::addr_t load_addr, Target *target,
+  bool SetLoadAddress(const ProcessAddress &load_addr, Target *target,
                       bool allow_section_end = false);
 
-  bool SetOpcodeLoadAddress(
-      lldb::addr_t load_addr, Target *target,
-      AddressClass addr_class = AddressClass::eInvalid,
-      bool allow_section_end = false);
+  bool SetOpcodeLoadAddress(const ProcessAddress &load_addr, Target *target,
+                            AddressClass addr_class = AddressClass::eInvalid,
+                            bool allow_section_end = false);
 
   bool SetCallableLoadAddress(lldb::addr_t load_addr, Target *target);
 

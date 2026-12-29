@@ -3,8 +3,8 @@
 
 ;; NOTE: This does not check for structured control-flow operations.
 
-; CHECK-DAG: OpName [[FOO:%.+]] "foo"
-; CHECK-DAG: OpName [[BAR:%.+]] "bar"
+; CHECK-DAG: OpName %[[#FOO:]] "foo"
+; CHECK-DAG: OpName %[[#BAR:]] "bar"
 
 ; CHECK-DAG: %[[#I32:]] = OpTypeInt 32
 ; CHECK-DAG: %[[#BOOL:]] = OpTypeBool
@@ -39,16 +39,16 @@ merge_label:
 ; CHECK: OpBranchConditional %[[#COND]] %[[#TRUE_LABEL:]] %[[#FALSE_LABEL:]]
 
 ; CHECK: %[[#FALSE_LABEL]] = OpLabel
-; CHECK: %[[#V2:]] = OpFunctionCall %[[#I32]] [[BAR]]
+; CHECK: %[[#V2:]] = OpFunctionCall %[[#I32]] %[[#BAR]]
 ; CHECK: OpBranch %[[#MERGE_LABEL:]]
 
 ; CHECK: %[[#TRUE_LABEL]] = OpLabel
-; CHECK: %[[#V1:]] = OpFunctionCall %[[#I32]] [[FOO]]
+; CHECK: %[[#V1:]] = OpFunctionCall %[[#I32]] %[[#FOO]]
 ; CHECK: OpBranch %[[#MERGE_LABEL]]
 
 
 ; CHECK: %[[#MERGE_LABEL]] = OpLabel
-; CHECK-NEXT: [[V:%.+]] = OpPhi %[[#I32]] %[[#V1]] %[[#TRUE_LABEL]] %[[#V2]] %[[#FALSE_LABEL]]
-; CHECK: OpReturnValue [[V]]
+; CHECK-NEXT: %[[#V:]] = OpPhi %[[#I32]] %[[#V1]] %[[#TRUE_LABEL]] %[[#V2]] %[[#FALSE_LABEL]]
+; CHECK: OpReturnValue %[[#V]]
 
 ; CHECK-NEXT: OpFunctionEnd

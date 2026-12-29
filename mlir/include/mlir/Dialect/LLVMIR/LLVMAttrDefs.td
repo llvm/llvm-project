@@ -1101,6 +1101,55 @@ def LLVM_MemoryEffectsAttr : LLVM_Attr<"MemoryEffects", "memory_effects"> {
 }
 
 //===----------------------------------------------------------------------===//
+// CapturesAttr
+//===----------------------------------------------------------------------===//
+
+def LLVM_CaptureComponentsParameter : AttrParameter<
+    "::llvm::CaptureComponents", "captured pointer components"> {
+  list<string> cppIncludes = ["llvm/Support/ModRef.h"];
+}
+
+def LLVM_CapturesAttr : LLVM_Attr<"Captures", "captures"> {
+  let summary = "Components of a pointer that may be captured";
+  let description = [{
+    Corresponds to the `captures(...)` parameter attribute of LLVM IR.
+    `other` holds the components of the pointer that may be captured other
+    than through the return value, and `ret` the components that may be
+    captured through the return value.
+
+    The syntax is the one of LLVM IR: the components captured through the
+    return value follow `ret:`, and are the same as the other components when
+    `ret:` is absent. Components captured only through the return value
+    require a pointer result.
+
+    Use `llvm.captures = #llvm.captures<none>` for a pointer that cannot be
+    captured. LLVM IR export also accepts the deprecated unit attribute
+    `llvm.nocapture` for this case. An argument cannot have both attributes.
+
+    Example:
+
+    ```mlir
+    llvm.func @f(!llvm.ptr {llvm.captures = #llvm.captures<address>})
+    llvm.func @g(!llvm.ptr {llvm.captures = #llvm.captures<address_is_null, ret: address, provenance>}) -> !llvm.ptr
+    ```
+  }];
+  let parameters = (ins LLVM_CaptureComponentsParameter:$other,
+                        LLVM_CaptureComponentsParameter:$ret);
+  let builders = [
+    AttrBuilder<(ins "::llvm::CaptureInfo":$captureInfo), [{
+      return $_get($_ctxt, captureInfo.getOtherComponents(),
+                   captureInfo.getRetComponents());
+    }]>
+  ];
+  let extraClassDeclaration = [{
+    ::llvm::CaptureInfo getCaptureInfo() const {
+      return ::llvm::CaptureInfo(getOther(), getRet());
+    }
+  }];
+  let hasCustomAssemblyFormat = 1;
+}
+
+//===----------------------------------------------------------------------===//
 // DenormalFPEnvAttr
 //===----------------------------------------------------------------------===//
 
@@ -1772,14 +1821,16 @@ def ModuleFlagAttr
     flag described by `ModFlagBehaviorAttr`, the second is a string ID
     and third is the value of the flag. Supported keys and values include:
       - Arbitrary `key`s holding integer constants, integer-like dialect
-        attributes, strings, or non-empty string arrays.
+        attributes, strings, or non-empty string arrays. Integer constants
+        keep their bit width in LLVM IR.
       - Domain specific keys (e.g "CG Profile"), holding lists of supported
         module flag values (e.g. `llvm.cgprofile_entry`).
 
     Example:
     ```mlir
       llvm.module_flags [
-          #llvm.mlir.module_flag<error, "wchar_size", 4>,
+          #llvm.mlir.module_flag<error, "wchar_size", 4 : i32>,
+          #llvm.mlir.module_flag<error, "Large Data Threshold", 65536 : i64>,
           #llvm.mlir.module_flag<error, "probe-stack", "inline-asm">,
           #llvm.mlir.module_flag<append, "CG Profile", [
             #llvm.cgprofile_entry<from = @from, to = @to, count = 222>,

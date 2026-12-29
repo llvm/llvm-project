@@ -124,12 +124,6 @@ using TargetRegisterClass = MCRegisterClass;
     /// Emit the FILL_FD pseudo instruction
     MachineBasicBlock *emitFILL_FD(MachineInstr &MI,
                                    MachineBasicBlock *BB) const;
-    /// Emit the FEXP2_W_1 pseudo instructions.
-    MachineBasicBlock *emitFEXP2_W_1(MachineInstr &MI,
-                                     MachineBasicBlock *BB) const;
-    /// Emit the FEXP2_D_1 pseudo instructions.
-    MachineBasicBlock *emitFEXP2_D_1(MachineInstr &MI,
-                                     MachineBasicBlock *BB) const;
   };
 
 } // end namespace llvm

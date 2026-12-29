@@ -1208,6 +1208,12 @@ def X86vmcvtph2hf8 : SDNode<"X86ISD::VMCVTPH2HF8",
 def X86vmcvtph2hf8s : SDNode<"X86ISD::VMCVTPH2HF8S",
                         SDTAVX10CONVERT_I8F16_MASK>;
 
+// AVX10.3 VPINTERLEAVE
+def X86vpinterleavehb : SDNode<"X86ISD::VPINTERLEAVEHB", SDTShuff2Op>;
+def X86vpinterleavelb : SDNode<"X86ISD::VPINTERLEAVELB", SDTShuff2Op>;
+def X86vpinterleavehw : SDNode<"X86ISD::VPINTERLEAVEHW", SDTShuff2Op>;
+def X86vpinterleavelw : SDNode<"X86ISD::VPINTERLEAVELW", SDTShuff2Op>;
+
 // AVX10 V2 AUX convert SDTypeProfiles
 def SDTAVX10CONVERT_I8F32 : SDTypeProfile<1, 1, [
   SDTCVecEltisVT<0, i8>, SDTCVecEltisVT<1, f32>
@@ -1764,9 +1770,8 @@ def X86Vfpclass_su : PatFrag<(ops node:$src1, node:$src2),
   return N->hasOneUse();
 }]>;
 
-// These nodes use 'vnot' instead of 'not' to support vectors.
-def vandn : PatFrag<(ops node:$i0, node:$i1), (and (vnot node:$i0), node:$i1)>;
-def vxnor : PatFrag<(ops node:$i0, node:$i1), (vnot (xor node:$i0, node:$i1))>;
+def vandn : PatFrag<(ops node:$i0, node:$i1), (and (not node:$i0), node:$i1)>;
+def vxnor : PatFrag<(ops node:$i0, node:$i1), (not (xor node:$i0, node:$i1))>;
 
 // Used for matching masked operations. Ensures the operation part only has a
 // single use.

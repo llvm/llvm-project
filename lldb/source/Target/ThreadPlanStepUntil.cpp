@@ -23,9 +23,9 @@ using namespace lldb_private;
 // ThreadPlanStepUntil: Run until we reach a given line number or step out of
 // the current frame
 
-ThreadPlanStepUntil::ThreadPlanStepUntil(Thread &thread,
-                                         llvm::ArrayRef<addr_t> address_list,
-                                         bool stop_others, uint32_t frame_idx)
+ThreadPlanStepUntil::ThreadPlanStepUntil(
+    Thread &thread, llvm::ArrayRef<ProcessAddress> address_list,
+    bool stop_others, uint32_t frame_idx)
     : ThreadPlan(ThreadPlan::eKindStepUntil, "Step until", thread,
                  eVoteNoOpinion, eVoteNoOpinion),
       m_step_from_insn(LLDB_INVALID_ADDRESS),
@@ -61,14 +61,14 @@ ThreadPlanStepUntil::ThreadPlanStepUntil(Thread &thread,
 
   m_stack_id = frame_sp->GetStackID();
 
-  for (addr_t address : address_list) {
+  for (const ProcessAddress &address : address_list) {
     Breakpoint *until_bp = target.CreateBreakpoint(address, true, false).get();
     if (until_bp != nullptr) {
       until_bp->SetThreadID(m_tid);
-      m_until_points[address] = until_bp->GetID();
+      m_until_points[address.GetSpaceAndValue()] = until_bp->GetID();
       until_bp->SetBreakpointKind("until-target");
     } else {
-      m_until_points[address] = LLDB_INVALID_BREAK_ID;
+      m_until_points[address.GetSpaceAndValue()] = LLDB_INVALID_BREAK_ID;
     }
   }
 }
@@ -100,16 +100,15 @@ void ThreadPlanStepUntil::GetDescription(Stream *s,
   if (m_until_points.size() == 1) {
     s->Printf("Stepping from address 0x%" PRIx64 " until we reach 0x%" PRIx64
               " using breakpoint %d",
-              (uint64_t)m_step_from_insn,
-              (uint64_t)(*m_until_points.begin()).first,
+              m_step_from_insn.GetValue(), m_until_points.begin()->first.second,
               (*m_until_points.begin()).second);
   } else {
     s->Printf("Stepping from address 0x%" PRIx64 " until we reach one of:",
-              (uint64_t)m_step_from_insn);
+              m_step_from_insn.GetValue());
     for (const auto &[address, break_id] : m_until_points)
-      s->Printf("\n\t0x%" PRIx64 " (bp: %d)", (uint64_t)address, break_id);
+      s->Printf("\n\t0x%" PRIx64 " (bp: %d)", address.second, break_id);
   }
-  s->Printf(" stepped out address is 0x%" PRIx64 ".", (uint64_t)m_return_addr);
+  s->Printf(" stepped out address is 0x%" PRIx64 ".", m_return_addr.GetValue());
 }
 
 bool ThreadPlanStepUntil::ValidatePlan(Stream *error) {

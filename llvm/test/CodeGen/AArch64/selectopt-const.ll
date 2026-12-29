@@ -70,3 +70,49 @@ for.body:                                         ; preds = %for.body.preheader,
   %exitcond.not = icmp eq i64 %indvars.iv.next, %wide.trip.count
   br i1 %exitcond.not, label %for.cond.cleanup, label %for.body
 }
+
+; %k.next selects between two constants, so it is not treated like a select
+; and must not be converted to a branch together with %s.
+define void @test_const_follower(ptr %a, ptr %b, ptr %out, i64 %n, i32 %y) {
+; CHECK-LABEL: test_const_follower:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    mov w8, #5 // =0x5
+; CHECK-NEXT:    mov w9, #7 // =0x7
+; CHECK-NEXT:    mov w10, #5 // =0x5
+; CHECK-NEXT:    .p2align 5, , 16
+; CHECK-NEXT:  .LBB1_1: // %loop
+; CHECK-NEXT:    // =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    ldr w11, [x0], #4
+; CHECK-NEXT:    ldr w12, [x1], #4
+; CHECK-NEXT:    sdiv w10, w11, w10
+; CHECK-NEXT:    cmp w10, w4
+; CHECK-NEXT:    csel w11, w11, w12, gt
+; CHECK-NEXT:    csel w10, w8, w9, gt
+; CHECK-NEXT:    str w11, [x2], #4
+; CHECK-NEXT:    subs x3, x3, #1
+; CHECK-NEXT:    b.ne .LBB1_1
+; CHECK-NEXT:  // %bb.2: // %exit
+; CHECK-NEXT:    ret
+entry:
+  br label %loop
+
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %loop ]
+  %k = phi i32 [ 5, %entry ], [ %k.next, %loop ]
+  %pa = getelementptr i32, ptr %a, i64 %i
+  %x = load i32, ptr %pa
+  %pb = getelementptr i32, ptr %b, i64 %i
+  %ld = load i32, ptr %pb
+  %t = sdiv i32 %x, %k
+  %c = icmp sgt i32 %t, %y
+  %s = select i1 %c, i32 %x, i32 %ld
+  %k.next = select i1 %c, i32 5, i32 7
+  %po = getelementptr i32, ptr %out, i64 %i
+  store i32 %s, ptr %po
+  %i.next = add i64 %i, 1
+  %ec = icmp eq i64 %i.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}

@@ -566,6 +566,10 @@ llvm::Error BreakpointLocation::ResolveBreakpointSite() {
   if (m_bp_site_sp || IsFacade())
     return llvm::Error::success();
 
+  // A disabled location must not own a site.
+  if (!IsEnabled())
+    return llvm::Error::success();
+
   Process *process = m_owner.GetTarget().GetProcessSP().get();
   if (process == nullptr)
     return llvm::createStringError("no process");
@@ -743,7 +747,8 @@ void BreakpointLocation::GetDescription(Stream *s,
 
     if (IsIndirect() && m_bp_site_sp) {
       Address resolved_address;
-      resolved_address.SetLoadAddress(m_bp_site_sp->GetLoadAddress(), target);
+      resolved_address.SetLoadAddress(m_bp_site_sp->GetProcessAddress(),
+                                      target);
       const Symbol *resolved_symbol =
           resolved_address.CalculateSymbolContextSymbol();
       if (resolved_symbol) {

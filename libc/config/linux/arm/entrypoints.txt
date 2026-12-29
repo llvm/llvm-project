@@ -228,6 +228,9 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.sys.eventfd.eventfd_read
     libc.src.sys.eventfd.eventfd_write
 
+    # sys/fanotify.h entrypoints
+    libc.src.sys.fanotify.fanotify_init
+
     # sys/inotify.h entrypoints
     libc.src.sys.inotify.inotify_add_watch
     libc.src.sys.inotify.inotify_init
