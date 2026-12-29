@@ -912,6 +912,18 @@ inline void* allocate_array(std::size_t n, std::size_t size,
   unsafe { return allocated_or_panic(::operator new(bytes, std::nothrow)); }
 }
 
+// As allocate_array, but null where that panics: when the byte count
+// doesn't fit in size_t and when memory runs out.
+inline void* try_allocate_array(std::size_t n, std::size_t size,
+                                std::size_t align = __STDCPP_DEFAULT_NEW_ALIGNMENT__) noexcept safe {
+  std::size_t bytes = 0;
+  unsafe { bool overflow = __builtin_mul_overflow(n, size, &bytes); }
+  if (overflow) return nullptr;
+  if (align > __STDCPP_DEFAULT_NEW_ALIGNMENT__)
+    unsafe { return ::operator new(bytes, std::align_val_t(align), std::nothrow); }
+  unsafe { return ::operator new(bytes, std::nothrow); }
+}
+
 // Whether T may be relocated as bytes. Instantiating it for a type that
 // 'rel' refuses (a pinned type, or a class defined without the safety
 // feature that is not trivially copyable) is the error 'rel' gives, and for
@@ -2014,6 +2026,20 @@ public:
     unsafe { return box(allocated_or_panic(new(std::nothrow) T())); }
   }
 
+  // A box holding t, or t back in .err if memory ran out; the constructor
+  // panics there (Rust's Box::try_new).
+  static
+  expected<box, T> try_new(T t) noexcept safe
+  {
+    void* storage = try_allocate_array(1, sizeof(T), alignof(T));
+    if (!storage) return .err(rel t);
+    unsafe {
+      T* p = static_cast<T*>(storage);
+      __rel_write(p, rel t);
+      return .ok(box(p));
+    }
+  }
+
   T^ borrow(self^) noexcept safe {
     return ^*self->p_;
   }
@@ -2588,6 +2614,40 @@ basic_string
     self.grow_for(rhs.size());
     unsafe { std::memcpy(self->p_ + self.size(), rhs.data(), rhs.size() * sizeof(value_type)); };
     self->size_ += rhs.size();
+  }
+
+  // As reserve, but if the memory can't be had the string is left as it was
+  // and the result is false; reserve panics there.
+  bool try_reserve(self^, size_type n) noexcept safe {
+    if (n <= self.capacity()) return true;
+    void* storage = try_allocate_array(n, sizeof(value_type));
+    if (!storage) return false;
+    unsafe { auto p = static_cast<value_type*>(storage); }
+    if (self->p_) {
+      unsafe { std::memcpy(p, self.data(), self.size() * sizeof(value_type)); }
+      unsafe { ::operator delete(self->p_); }
+    }
+    self->p_ = p;
+    self->capacity_ = n;
+    return true;
+  }
+
+  // As append, but if the string can't grow to hold rhs, it is left as it
+  // was and the result is false; append panics there.
+  bool try_append(self^, basic_string_view<value_type> rhs) noexcept safe {
+    if (rhs.empty()) return true;
+    size_type size = self.size();
+    if (rhs.size() > size_type(-1) - size) return false;
+    size_type need = size + rhs.size();
+    if (need > self.capacity()) {
+      // Doubling, or just what is needed if there is no memory for that.
+      size_type cap = self.capacity();
+      size_type more = cap <= size_type(-1) / 2 && 2 * cap > need ? 2 * cap : need;
+      if (!self.try_reserve(more) && !self.try_reserve(need)) return false;
+    }
+    unsafe { std::memcpy(self->p_ + size, rhs.data(), rhs.size() * sizeof(value_type)); }
+    self->size_ += rhs.size();
+    return true;
   }
 
   // Replaces the text, keeping the capacity: `s = "text"`.
@@ -3623,6 +3683,16 @@ class [[unsafe::send(false)]] rc
   rc(T t) safe
     : p_(allocated_or_panic(new(std::nothrow) rc_inner(rel t)))
   {
+  }
+
+  // An rc holding t, or t back in .err if memory ran out; the constructor
+  // panics there (Rust's Rc::try_new).
+  static
+  expected<rc, T> try_new(T t) noexcept safe
+  {
+    void* storage = try_allocate_array(1, sizeof(rc_inner), alignof(rc_inner));
+    if (!storage) return .err(rel t);
+    unsafe { return .ok(rc(new(storage) rc_inner(rel t), adopt{})); }
   }
 
   rc(rc const^ rhs) safe
@@ -4809,6 +4879,39 @@ public:
 
     self->p_ = p;
     self->capacity_ = n;
+  }
+
+  // As reserve, but if the memory can't be had the vector is left as it was
+  // and the result is false; reserve panics there (Rust's
+  // try_reserve_exact, with the total in place of the number to add).
+  bool try_reserve(self^, size_type n) noexcept safe {
+    if (n <= self.capacity()) return true;
+    void* storage = try_allocate_array(n, sizeof(value_type), alignof(value_type));
+    if (!storage) return false;
+    value_type* p;
+    unsafe {
+      p = static_cast<value_type*>(storage);
+      relocate_array(p, self.data(), self.size());
+      free_array(self->p_, alignof(value_type));
+    }
+    self->p_ = p;
+    self->capacity_ = n;
+    return true;
+  }
+
+  // As push_back, but if the vector is full and can't grow, it is left as it
+  // was and .err gives t back; push_back panics there.
+  expected<(), T> try_push_back(self^, T t) noexcept safe {
+    if (self.capacity() == self.size()) {
+      size_type cap = self.capacity();
+      // Doubling, or one more element if there is no memory for that.
+      bool grown = cap <= size_type(-1) / 2 && self.try_reserve(cap ? 2 * cap : 1);
+      if (!grown && (cap == size_type(-1) || !self.try_reserve(cap + 1)))
+        return .err(rel t);
+    }
+    __rel_write(self->p_ + self->size_, rel t);
+    ++self->size_;
+    return .ok((,));
   }
 
 private:
@@ -10021,6 +10124,29 @@ public:
     if (n > self->capacity_) self.reallocate(n);
   }
 
+  // As reserve, but if the memory can't be had the deque is left as it was
+  // and the result is false; reserve panics there.
+  bool try_reserve(self^, size_type n) noexcept safe {
+    return n <= self->capacity_ || self.try_reallocate(n);
+  }
+
+  // As push_back and push_front, but if the deque is full and can't grow, it
+  // is left as it was and .err gives t back.
+  expected<(), T> try_push_back(self^, T t) noexcept safe {
+    if (!self.try_grow()) return .err(rel t);
+    unsafe { __rel_write(self->p_ + self.slot(self->size_), rel t); }
+    ++self->size_;
+    return .ok((,));
+  }
+
+  expected<(), T> try_push_front(self^, T t) noexcept safe {
+    if (!self.try_grow()) return .err(rel t);
+    self->head_ = self->head_ == 0 ? self->capacity_ - 1 : self->head_ - 1;
+    unsafe { __rel_write(self->p_ + self->head_, rel t); }
+    ++self->size_;
+    return .ok((,));
+  }
+
   size_type capacity(const self^) noexcept safe {
     return self->capacity_;
   }
@@ -10104,6 +10230,34 @@ private:
 
   void grow(self^) safe {
     self.reallocate(self->capacity_ ? 2 * self->capacity_ : 4);
+  }
+
+  // Room for one more element: true if there is some or it could be made,
+  // by doubling or, with no memory for that, by one element.
+  bool try_grow(self^) noexcept safe {
+    size_type cap = self->capacity_;
+    if (self->size_ != cap) return true;
+    if (cap <= size_type(-1) / 2 && self.try_reallocate(cap ? 2 * cap : 4)) return true;
+    return cap != size_type(-1) && self.try_reallocate(cap + 1);
+  }
+
+  // As reallocate, but if the memory can't be had nothing changes and the
+  // result is false. ncap is more than the capacity.
+  bool try_reallocate(self^, size_type ncap) noexcept safe {
+    static_assert(relocates_as_bytes_v<T>);
+    void* storage = try_allocate_array(ncap, sizeof(T), alignof(T));
+    if (!storage) return false;
+    unsafe {
+      T* p = static_cast<T*>(storage);
+      for (size_type i = 0; i < self->size_; ++i)
+        std::memcpy(static_cast<void*>(p + i),
+                    static_cast<const void*>(self->p_ + self.slot(i)), sizeof(T));
+      free_array(self->p_, alignof(T));
+      self->p_ = p;
+    }
+    self->capacity_ = ncap;
+    self->head_ = 0;
+    return true;
   }
 
   // Gives the deque a buffer for ncap elements, no fewer than it has, and
@@ -13087,6 +13241,46 @@ string join(I it, string_view separator) safe {
     if (!first) mut out.append(separator);
     first = false;
     mut out.append(detail::text_of((rel x).or_panic()));
+  }
+}
+
+// As sum and product, but none where they panic: if the total of integers
+// overflows. The iterator is not advanced past the item that overflows it.
+template<iterator I>
+  requires detail::summable<detail::number_of_t<typename impl<I, iterator>::item_type>>
+optional<detail::number_of_t<typename impl<I, iterator>::item_type>> checked_sum(I it) safe {
+  using T = detail::number_of_t<typename impl<I, iterator>::item_type>;
+  T total = 0;
+  while (true) {
+    optional<typename impl<I, iterator>::item_type> x =
+        impl<I, iterator>::next(^it);
+    if (x.is_none()) return .some(total);
+    T v = detail::number_value((rel x).or_panic());
+    if constexpr (std::is_integral_v<T>) {
+      unsafe { bool bad = __builtin_add_overflow(total, v, &total); }
+      if (bad) return .none;
+    } else {
+      total = total + v;
+    }
+  }
+}
+
+template<iterator I>
+  requires detail::summable<detail::number_of_t<typename impl<I, iterator>::item_type>>
+optional<detail::number_of_t<typename impl<I, iterator>::item_type>> checked_product(I it) safe {
+  using T = detail::number_of_t<typename impl<I, iterator>::item_type>;
+  T total = 1;
+  while (true) {
+    optional<typename impl<I, iterator>::item_type> x =
+        impl<I, iterator>::next(^it);
+    if (x.is_none()) return .some(total);
+    T v = detail::number_value((rel x).or_panic());
+    if constexpr (std::is_integral_v<T>) {
+      unsafe { bool bad = __builtin_mul_overflow(total, v, &total); }
+      if (bad) return .none;
+    } else {
+      total = total * v;
+    }
   }
 }
 

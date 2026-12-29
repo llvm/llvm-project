@@ -396,6 +396,16 @@ public:
   {
   }
 
+  // An arc holding t, or t back in .err if memory ran out; the constructor
+  // panics there (Rust's Arc::try_new).
+  static
+  expected<arc, T> try_new(T t) noexcept safe
+  {
+    void* storage = try_allocate_array(1, sizeof(arc_inner), alignof(arc_inner));
+    if (!storage) return .err(rel t);
+    unsafe { return .ok(arc(new(storage) arc_inner(rel t), adopt{})); }
+  }
+
   template<typename T2>
   explicit arc(T2 t) safe :
     arc(T(rel t)) { }
