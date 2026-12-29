@@ -88,7 +88,7 @@ body: |
   ; CHECK-LABEL: name: @srem_const_const
   ; CHECK-NEXT: %0:_ KnownBits:00000000000000000000000000001010 SignBits:28 IsKnownNeverZero:1
   ; CHECK-NEXT: %1:_ KnownBits:00000000000000000000000000000011 SignBits:30 IsKnownNeverZero:1
-  ; CHECK-NEXT: %2:_ KnownBits:000000000000000000000000000000?? SignBits:28 IsKnownNeverZero:0
+  ; CHECK-NEXT: %2:_ KnownBits:00000000000000000000000000000001 SignBits:28 IsKnownNeverZero:1
     %0:_(i32) = G_CONSTANT i32 10
     %1:_(i32) = G_CONSTANT i32 3
     %2:_(i32) = G_SREM %0, %1
@@ -135,7 +135,7 @@ body: |
   ; CHECK-LABEL: name: @numsignbits_srem_const_const
   ; CHECK-NEXT: %0:_ KnownBits:00000000000000000000000000001010 SignBits:28 IsKnownNeverZero:1
   ; CHECK-NEXT: %1:_ KnownBits:00000000000000000000000000000011 SignBits:30 IsKnownNeverZero:1
-  ; CHECK-NEXT: %2:_ KnownBits:000000000000000000000000000000?? SignBits:28 IsKnownNeverZero:0
+  ; CHECK-NEXT: %2:_ KnownBits:00000000000000000000000000000001 SignBits:28 IsKnownNeverZero:1
     %0:_(i32) = G_CONSTANT i32 10
     %1:_(i32) = G_CONSTANT i32 3
     %2:_(i32) = G_SREM %0, %1

@@ -91,7 +91,7 @@ define i8 @test4(i8 %x) nounwind readnone {
 ; NO-POPCOUNT-NEXT:    andl $127, %edi
 ; NO-POPCOUNT-NEXT:    imull $134480385, %edi, %eax # imm = 0x8040201
 ; NO-POPCOUNT-NEXT:    shrl $3, %eax
-; NO-POPCOUNT-NEXT:    andl $286331153, %eax # imm = 0x11111111
+; NO-POPCOUNT-NEXT:    andl $286331137, %eax # imm = 0x11111101
 ; NO-POPCOUNT-NEXT:    imull $286331153, %eax, %eax # imm = 0x11111111
 ; NO-POPCOUNT-NEXT:    shrl $28, %eax
 ; NO-POPCOUNT-NEXT:    # kill: def $al killed $al killed $eax
