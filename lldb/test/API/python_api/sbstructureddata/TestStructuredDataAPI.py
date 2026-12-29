@@ -410,6 +410,7 @@ class TestStructuredDataAPI(TestBase):
         for key in data:
             self.assertIn(key, keys)
             keys.remove(key)
+        self.assertEqual(keys, set())
 
     def test_getitem_array(self):
         array = [1, 2, 3]
