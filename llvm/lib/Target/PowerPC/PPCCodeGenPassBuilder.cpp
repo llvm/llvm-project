@@ -72,18 +72,20 @@ protected:
 void PPCCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   const PPCOptions &CLOpts = getTM().getCLOpts();
 
-  if (getOptLevel() != CodeGenOptLevel::None) {
-    // TODO(XFabian): Add PPCBoolRetToIntPass
-  }
+  if (getOptLevel() != CodeGenOptLevel::None)
+    addFunctionPass(PPCBoolRetToIntPass(getTM()), PMW);
+
   addFunctionPass(AtomicExpandPass(getTM()), PMW);
 
   // Lower generic MASSV routines to PowerPC subtarget-specific entries.
-  // TODO(XFabian): Add PPCLowerMASSVEntriesPass
+  flushFPMsToMPM(PMW);
+  addModulePass(PPCLowerMASSVEntriesPass(getTM()), PMW);
 
   // Generate PowerPC target-specific entries for scalar math functions
   // that are available in IBM MASS (scalar) library.
   if (getOptLevel() == CodeGenOptLevel::Aggressive && CLOpts.scalar_mass) {
-    // TODO(XFabian): Add PPCGenScalarMASSEntriesPass
+    flushFPMsToMPM(PMW);
+    addModulePass(PPCGenScalarMASSEntriesPass(), PMW);
   }
 
   // If explicitly requested, add explicit data prefetch intrinsics.
@@ -106,7 +108,8 @@ void PPCCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   }
 
   if (getTM().getTargetTriple().isOSAIX()) {
-    // TODO(XFabian): Add PPCPrepareIFuncsOnAIXPass
+    flushFPMsToMPM(PMW);
+    addModulePass(PPCPrepareIFuncsOnAIXPass(), PMW);
   }
 
   Base::addIRPasses(PMW);
@@ -219,9 +222,8 @@ void PPCCodeGenPassBuilder::addPreRegAlloc(PassManagerWrapper &PMW) {
   }
 
   // FIXME: We probably don't need to run these for -fPIE.
-  if (getTM().isPositionIndependent()) {
-    // TODO(XFabian): Add PPCTLSDynamicCallPass
-  }
+  if (getTM().isPositionIndependent())
+    addMachineFunctionPass(PPCTLSDynamicCallPass(), PMW);
   if (getTM().getCLOpts().extra_toc_reg_deps)
     addMachineFunctionPass(PPCTOCRegDepsPass(), PMW);
 }

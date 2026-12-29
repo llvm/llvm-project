@@ -359,9 +359,10 @@ int LoopVectorizationLegality::isConsecutivePtr(Type *AccessTy,
                             ? LAI->getSymbolicStrides()
                             : SymbolicStrideMap();
   SmallVector<const SCEVPredicate *> Predicates;
-  int Stride = getPtrStride(PSE, AccessTy, Ptr, TheLoop, *DT, Strides, false,
-                            AllowRuntimeSCEVChecks ? &Predicates : nullptr)
-                   .value_or(0);
+  int64_t Stride = getPtrStride(PSE, AccessTy, Ptr, TheLoop, *DT, Strides,
+                                /*ShouldCheckWrap=*/false,
+                                AllowRuntimeSCEVChecks ? &Predicates : nullptr)
+                       .value_or(0);
   if (Stride != 1 && Stride != -1)
     return 0;
   PSE.addPredicates(Predicates);
