@@ -12982,6 +12982,10 @@ bool OpenMPAtomicUpdateChecker::checkBinaryOperation(
         NoteRange = SourceRange(NoteLoc, NoteLoc);
         ErrorFound = NotABinaryOperator;
       }
+    } else if (AtomicBinOp->getRHS()->containsErrors() &&
+               AtomicBinOp->getRHS()->isInstantiationDependent()) {
+      // Already diagnosed; the RecoveryExpr hides the original form.
+      ErrorFound = NotAValidExpression;
     } else {
       NoteLoc = ErrorLoc = AtomicBinOp->getRHS()->getExprLoc();
       NoteRange = ErrorRange = AtomicBinOp->getRHS()->getSourceRange();
@@ -12994,7 +12998,8 @@ bool OpenMPAtomicUpdateChecker::checkBinaryOperation(
     NoteRange = SourceRange(NoteLoc, NoteLoc);
     ErrorFound = NotAnAssignmentOp;
   }
-  if (ErrorFound != NoError && DiagId != 0 && NoteId != 0) {
+  if (ErrorFound != NoError && ErrorFound != NotAValidExpression &&
+      DiagId != 0 && NoteId != 0) {
     SemaRef.Diag(ErrorLoc, DiagId) << ErrorRange;
     SemaRef.Diag(NoteLoc, NoteId) << ErrorFound << NoteRange;
     return true;
@@ -13057,9 +13062,8 @@ bool OpenMPAtomicUpdateChecker::checkStatement(Stmt *S, unsigned DiagId,
         NoteLoc = ErrorLoc = AtomicBody->getExprLoc();
         NoteRange = ErrorRange = AtomicBody->getSourceRange();
       } else if (AtomicBody->containsErrors()) {
+        // Already diagnosed; the RecoveryExpr hides the original form.
         ErrorFound = NotAValidExpression;
-        NoteLoc = ErrorLoc = AtomicBody->getExprLoc();
-        NoteRange = ErrorRange = AtomicBody->getSourceRange();
       }
     } else {
       ErrorFound = NotAScalarType;
@@ -13071,7 +13075,8 @@ bool OpenMPAtomicUpdateChecker::checkStatement(Stmt *S, unsigned DiagId,
     NoteLoc = ErrorLoc = S->getBeginLoc();
     NoteRange = ErrorRange = SourceRange(NoteLoc, NoteLoc);
   }
-  if (ErrorFound != NoError && DiagId != 0 && NoteId != 0) {
+  if (ErrorFound != NoError && ErrorFound != NotAValidExpression &&
+      DiagId != 0 && NoteId != 0) {
     SemaRef.Diag(ErrorLoc, DiagId) << ErrorRange;
     SemaRef.Diag(NoteLoc, NoteId) << ErrorFound << NoteRange;
     return true;
