@@ -73,7 +73,7 @@ struct std::hash<Moveable> {
 #if TEST_STD_VER >= 26
 template <>
 struct ::support::constexpr_hash<Moveable> {
-  TEST_CONSTEXPR_CXX26 std::size_t operator()(const Moveable& m) const {
+  constexpr std::size_t operator()(const Moveable& m) const {
     return ::support::constexpr_hash<int>()(m.int_) + ::support::constexpr_hash<double>()(m.double_);
   }
 };

@@ -18,22 +18,30 @@
 #include <unordered_map>
 #include <cassert>
 
+#include "constexpr_hash.h"
 #include "test_macros.h"
 
 struct Key {
   template <typename T>
-  Key(const T&) {}
-  bool operator==(const Key&) const { return true; }
+  TEST_CONSTEXPR_CXX26 Key(const T&) {}
+  TEST_CONSTEXPR_CXX26 bool operator==(const Key&) const { return true; }
 };
 
 template <>
 struct std::hash<Key> {
   std::size_t operator()(Key const&) const { return 0; }
 };
+#if TEST_STD_VER >= 26
+template <>
+struct support::constexpr_hash<Key> {
+  constexpr std::size_t operator()(Key const&) const { return 0; }
+};
+#endif
 
+template <template <class Key> class Hash = std::hash >
 TEST_CONSTEXPR_CXX26 bool test() {
-  typedef std::unordered_map<Key, int> MapT;
-  typedef MapT::iterator Iter;
+  typedef std::unordered_map<Key, int, Hash<Key> > MapT;
+  typedef typename MapT::iterator Iter;
   MapT map;
   Iter it = map.find(Key(0));
   assert(it == map.end());
@@ -45,7 +53,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
 }
 int main(int, char**) {
 #if _LIBCPP_STD_VER >= 26
-  static_assert(test());
+  static_assert(test<support::constexpr_hash>());
 #endif
   test();
   return 0;

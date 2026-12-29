@@ -23,14 +23,16 @@
 #include <string>
 #include <cassert>
 
+#include "constexpr_hash.h"
 #include "test_macros.h"
 #include "min_allocator.h"
 
+template <template <class Key> class Hash = std::hash >
 TEST_CONSTEXPR_CXX26 bool test() {
   {
-    typedef std::unordered_map<int, std::string> C;
+    typedef std::unordered_map<int, std::string, Hash<int> > C;
     typedef std::pair<int, std::string> P;
-    typedef C::local_iterator I;
+    typedef typename C::local_iterator I;
     P a[] = {
         P(1, "one"),
         P(2, "two"),
@@ -41,7 +43,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
     };
     C c(a, a + sizeof(a) / sizeof(a[0]));
     assert(c.bucket_count() >= 5);
-    C::size_type b = c.bucket(0);
+    typename C::size_type b = c.bucket(0);
     I i            = c.begin(b);
     I j            = c.end(b);
     assert(std::distance(i, j) == 0);
@@ -75,9 +77,9 @@ TEST_CONSTEXPR_CXX26 bool test() {
     assert(i->second == "four");
   }
   {
-    typedef std::unordered_map<int, std::string> C;
+    typedef std::unordered_map<int, std::string, Hash<int> > C;
     typedef std::pair<int, std::string> P;
-    typedef C::const_local_iterator I;
+    typedef typename C::const_local_iterator I;
     P a[] = {
         P(1, "one"),
         P(2, "two"),
@@ -88,7 +90,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
     };
     const C c(a, a + sizeof(a) / sizeof(a[0]));
     assert(c.bucket_count() >= 5);
-    C::size_type b = c.bucket(0);
+    typename C::size_type b = c.bucket(0);
     I i            = c.begin(b);
     I j            = c.end(b);
     assert(std::distance(i, j) == 0);
@@ -122,9 +124,9 @@ TEST_CONSTEXPR_CXX26 bool test() {
     assert(i->second == "four");
   }
   {
-    typedef std::unordered_map<int, std::string> C;
+    typedef std::unordered_map<int, std::string, Hash<int> > C;
     typedef std::pair<int, std::string> P;
-    typedef C::const_local_iterator I;
+    typedef typename C::const_local_iterator I;
     P a[] = {
         P(1, "one"),
         P(2, "two"),
@@ -135,7 +137,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
     };
     C c(a, a + sizeof(a) / sizeof(a[0]));
     assert(c.bucket_count() >= 5);
-    C::size_type b = c.bucket(0);
+    typename C::size_type b = c.bucket(0);
     I i            = c.cbegin(b);
     I j            = c.cend(b);
     assert(std::distance(i, j) == 0);
@@ -169,9 +171,9 @@ TEST_CONSTEXPR_CXX26 bool test() {
     assert(i->second == "four");
   }
   {
-    typedef std::unordered_map<int, std::string> C;
+    typedef std::unordered_map<int, std::string, Hash<int> > C;
     typedef std::pair<int, std::string> P;
-    typedef C::const_local_iterator I;
+    typedef typename C::const_local_iterator I;
     P a[] = {
         P(1, "one"),
         P(2, "two"),
@@ -182,7 +184,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
     };
     const C c(a, a + sizeof(a) / sizeof(a[0]));
     assert(c.bucket_count() >= 5);
-    C::size_type b = c.bucket(0);
+    typename C::size_type b = c.bucket(0);
     I i            = c.cbegin(b);
     I j            = c.cend(b);
     assert(std::distance(i, j) == 0);
@@ -217,14 +219,11 @@ TEST_CONSTEXPR_CXX26 bool test() {
   }
 #if TEST_STD_VER >= 11
   {
-    typedef std::unordered_map<int,
-                               std::string,
-                               std::hash<int>,
-                               std::equal_to<int>,
-                               min_allocator<std::pair<const int, std::string>>>
-        C;
+    typedef std::
+        unordered_map<int, std::string, Hash<int>, std::equal_to<int>, min_allocator<std::pair<const int, std::string>>>
+            C;
     typedef std::pair<int, std::string> P;
-    typedef C::local_iterator I;
+    typedef typename C::local_iterator I;
     P a[] = {
         P(1, "one"),
         P(2, "two"),
@@ -235,7 +234,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
     };
     C c(a, a + sizeof(a) / sizeof(a[0]));
     assert(c.bucket_count() >= 5);
-    C::size_type b = c.bucket(0);
+    typename C::size_type b = c.bucket(0);
     I i            = c.begin(b);
     I j            = c.end(b);
     assert(std::distance(i, j) == 0);
@@ -269,14 +268,11 @@ TEST_CONSTEXPR_CXX26 bool test() {
     assert(i->second == "four");
   }
   {
-    typedef std::unordered_map<int,
-                               std::string,
-                               std::hash<int>,
-                               std::equal_to<int>,
-                               min_allocator<std::pair<const int, std::string>>>
-        C;
+    typedef std::
+        unordered_map<int, std::string, Hash<int>, std::equal_to<int>, min_allocator<std::pair<const int, std::string>>>
+            C;
     typedef std::pair<int, std::string> P;
-    typedef C::const_local_iterator I;
+    typedef typename C::const_local_iterator I;
     P a[] = {
         P(1, "one"),
         P(2, "two"),
@@ -287,7 +283,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
     };
     const C c(a, a + sizeof(a) / sizeof(a[0]));
     assert(c.bucket_count() >= 5);
-    C::size_type b = c.bucket(0);
+    typename C::size_type b = c.bucket(0);
     I i            = c.begin(b);
     I j            = c.end(b);
     assert(std::distance(i, j) == 0);
@@ -321,14 +317,11 @@ TEST_CONSTEXPR_CXX26 bool test() {
     assert(i->second == "four");
   }
   {
-    typedef std::unordered_map<int,
-                               std::string,
-                               std::hash<int>,
-                               std::equal_to<int>,
-                               min_allocator<std::pair<const int, std::string>>>
-        C;
+    typedef std::
+        unordered_map<int, std::string, Hash<int>, std::equal_to<int>, min_allocator<std::pair<const int, std::string>>>
+            C;
     typedef std::pair<int, std::string> P;
-    typedef C::const_local_iterator I;
+    typedef typename C::const_local_iterator I;
     P a[] = {
         P(1, "one"),
         P(2, "two"),
@@ -339,7 +332,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
     };
     C c(a, a + sizeof(a) / sizeof(a[0]));
     assert(c.bucket_count() >= 5);
-    C::size_type b = c.bucket(0);
+    typename C::size_type b = c.bucket(0);
     I i            = c.cbegin(b);
     I j            = c.cend(b);
     assert(std::distance(i, j) == 0);
@@ -373,14 +366,11 @@ TEST_CONSTEXPR_CXX26 bool test() {
     assert(i->second == "four");
   }
   {
-    typedef std::unordered_map<int,
-                               std::string,
-                               std::hash<int>,
-                               std::equal_to<int>,
-                               min_allocator<std::pair<const int, std::string>>>
-        C;
+    typedef std::
+        unordered_map<int, std::string, Hash<int>, std::equal_to<int>, min_allocator<std::pair<const int, std::string>>>
+            C;
     typedef std::pair<int, std::string> P;
-    typedef C::const_local_iterator I;
+    typedef typename C::const_local_iterator I;
     P a[] = {
         P(1, "one"),
         P(2, "two"),
@@ -391,7 +381,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
     };
     const C c(a, a + sizeof(a) / sizeof(a[0]));
     assert(c.bucket_count() >= 5);
-    C::size_type b = c.bucket(0);
+    typename C::size_type b = c.bucket(0);
     I i            = c.cbegin(b);
     I j            = c.cend(b);
     assert(std::distance(i, j) == 0);
@@ -430,7 +420,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
 }
 int main(int, char**) {
 #if _LIBCPP_STD_VER >= 26
-  static_assert(test());
+  static_assert(test<support::constexpr_hash>());
 #endif
   test();
   return 0;

@@ -19,8 +19,8 @@
 
 template <class Tp>
 struct MyHash {
-  MyHash() {}
-  std::size_t operator()(Tp const&) const { return 42; }
+  TEST_CONSTEXPR_CXX26 MyHash() {}
+  TEST_CONSTEXPR_CXX26 std::size_t operator()(Tp const&) const { return 42; }
 };
 
 struct A {
@@ -32,7 +32,7 @@ struct A {
   Map::const_local_iterator clit;
 };
 
-inline bool operator==(A const& L, A const& R) { return &L == &R; }
+TEST_CONSTEXPR_CXX26 inline bool operator==(A const& L, A const& R) { return &L == &R; }
 
 TEST_CONSTEXPR_CXX26 bool test() {
   A a;

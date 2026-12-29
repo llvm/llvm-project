@@ -388,21 +388,21 @@ public:
   typedef value_type& reference;
   using pointer = __rebind_pointer_t<_NodePtr, value_type>;
 
-  __hash_local_iterator() _NOEXCEPT : __node_(nullptr) {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_local_iterator() _NOEXCEPT : __node_(nullptr) {}
 
-  reference operator*() const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 reference operator*() const {
     _LIBCPP_ASSERT_NON_NULL(
         __node_ != nullptr, "Attempted to dereference a non-dereferenceable unordered container local_iterator");
     return __node_->__upcast()->__get_value();
   }
 
-  pointer operator->() const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 pointer operator->() const {
     _LIBCPP_ASSERT_NON_NULL(
         __node_ != nullptr, "Attempted to dereference a non-dereferenceable unordered container local_iterator");
     return pointer_traits<pointer>::pointer_to(__node_->__upcast()->__get_value());
   }
 
-  __hash_local_iterator& operator++() {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_local_iterator& operator++() {
     _LIBCPP_ASSERT_NON_NULL(
         __node_ != nullptr, "Attempted to increment a non-incrementable unordered container local_iterator");
     __node_ = __node_->__next_;
@@ -411,19 +411,24 @@ public:
     return *this;
   }
 
-  __hash_local_iterator operator++(int) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_local_iterator operator++(int) {
     __hash_local_iterator __t(*this);
     ++(*this);
     return __t;
   }
 
-  friend bool operator==(const __hash_local_iterator& __x, const __hash_local_iterator& __y) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 friend bool
+  operator==(const __hash_local_iterator& __x, const __hash_local_iterator& __y) {
     return __x.__node_ == __y.__node_;
   }
-  friend bool operator!=(const __hash_local_iterator& __x, const __hash_local_iterator& __y) { return !(__x == __y); }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 friend bool
+  operator!=(const __hash_local_iterator& __x, const __hash_local_iterator& __y) {
+    return !(__x == __y);
+  }
 
 private:
-  explicit __hash_local_iterator(__next_pointer __node, size_t __bucket, size_t __bucket_count) _NOEXCEPT
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 explicit __hash_local_iterator(
+      __next_pointer __node, size_t __bucket, size_t __bucket_count) _NOEXCEPT
       : __node_(__node),
         __bucket_(__bucket),
         __bucket_count_(__bucket_count) {
@@ -463,26 +468,26 @@ public:
   typedef const value_type& reference;
   using pointer = __rebind_pointer_t<_ConstNodePtr, const value_type>;
 
-  __hash_const_local_iterator() _NOEXCEPT : __node_(nullptr) {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_const_local_iterator() _NOEXCEPT : __node_(nullptr) {}
 
-  __hash_const_local_iterator(const __non_const_iterator& __x) _NOEXCEPT
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_const_local_iterator(const __non_const_iterator& __x) _NOEXCEPT
       : __node_(__x.__node_),
         __bucket_(__x.__bucket_),
         __bucket_count_(__x.__bucket_count_) {}
 
-  reference operator*() const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 reference operator*() const {
     _LIBCPP_ASSERT_NON_NULL(
         __node_ != nullptr, "Attempted to dereference a non-dereferenceable unordered container const_local_iterator");
     return __node_->__upcast()->__get_value();
   }
 
-  pointer operator->() const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 pointer operator->() const {
     _LIBCPP_ASSERT_NON_NULL(
         __node_ != nullptr, "Attempted to dereference a non-dereferenceable unordered container const_local_iterator");
     return pointer_traits<pointer>::pointer_to(__node_->__upcast()->__get_value());
   }
 
-  __hash_const_local_iterator& operator++() {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_const_local_iterator& operator++() {
     _LIBCPP_ASSERT_NON_NULL(
         __node_ != nullptr, "Attempted to increment a non-incrementable unordered container const_local_iterator");
     __node_ = __node_->__next_;
@@ -491,21 +496,24 @@ public:
     return *this;
   }
 
-  __hash_const_local_iterator operator++(int) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_const_local_iterator operator++(int) {
     __hash_const_local_iterator __t(*this);
     ++(*this);
     return __t;
   }
 
-  friend bool operator==(const __hash_const_local_iterator& __x, const __hash_const_local_iterator& __y) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 friend bool
+  operator==(const __hash_const_local_iterator& __x, const __hash_const_local_iterator& __y) {
     return __x.__node_ == __y.__node_;
   }
-  friend bool operator!=(const __hash_const_local_iterator& __x, const __hash_const_local_iterator& __y) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 friend bool
+  operator!=(const __hash_const_local_iterator& __x, const __hash_const_local_iterator& __y) {
     return !(__x == __y);
   }
 
 private:
-  explicit __hash_const_local_iterator(__next_pointer __node_ptr, size_t __bucket, size_t __bucket_count) _NOEXCEPT
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 explicit __hash_const_local_iterator(
+      __next_pointer __node_ptr, size_t __bucket, size_t __bucket_count) _NOEXCEPT
       : __node_(__node_ptr),
         __bucket_(__bucket),
         __bucket_count_(__bucket_count) {
@@ -698,7 +706,7 @@ private:
   _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type& size() _NOEXCEPT { return __size_; }
 
   template <class _NodeConstructor>
-  void __construct_from_hash_table(
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __construct_from_hash_table(
       __next_pointer __other_iter, __next_pointer __own_iter, size_t __current_chash, _NodeConstructor __construct) {
     auto __bucket_count = bucket_count();
 
@@ -711,13 +719,14 @@ private:
         __current_chash             = __new_chash;
       }
 
-      __own_iter->__next_ = static_cast<__next_pointer>(__new_node.release());
+      __own_iter->__next_ = std::__static_fancy_pointer_cast<__next_pointer>(__new_node.release());
       __own_iter          = __own_iter->__next_;
     }
   }
 
   template <class _NodeConstructor>
-  void __construct_from_hash_table(__next_pointer __other_iter, _NodeConstructor __construct) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void
+  __construct_from_hash_table(__next_pointer __other_iter, _NodeConstructor __construct) {
     __next_pointer __own_iter = __first_node_.__ptr();
     // If copying a node throws, the nodes that have already been constructed and linked into the
     // list have to be deallocated. When this is called from the copy constructor the enclosing
@@ -732,7 +741,7 @@ private:
     });
     {
       __node_holder __new_node = __construct(__other_iter);
-      __own_iter->__next_      = static_cast<__next_pointer>(__new_node.release());
+      __own_iter->__next_      = std::__static_fancy_pointer_cast<__next_pointer>(__new_node.release());
     }
 
     size_t __current_chash          = std::__constrain_hash(__own_iter->__next_->__hash(), bucket_count());
@@ -743,20 +752,21 @@ private:
     __guard.__complete();
   }
 
-  void __copy_construct(__next_pointer __other_iter, __next_pointer __own_iter, size_t __current_hash) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void
+  __copy_construct(__next_pointer __other_iter, __next_pointer __own_iter, size_t __current_hash) {
     __construct_from_hash_table(__other_iter, __own_iter, __current_hash, [this](__next_pointer __nd) {
       return __construct_node_hash(__nd->__hash(), __nd->__upcast()->__get_value());
     });
   }
 
-  void __copy_construct(__next_pointer __other_iter) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __copy_construct(__next_pointer __other_iter) {
     __construct_from_hash_table(__other_iter, [this](__next_pointer __nd) {
       return __construct_node_hash(__nd->__hash(), __nd->__upcast()->__get_value());
     });
   }
 
   template <class _ValueT = _Tp, __enable_if_t<__is_hash_value_type<_ValueT>::value, int> = 0>
-  void __move_construct(__next_pointer __other_iter) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __move_construct(__next_pointer __other_iter) {
     __construct_from_hash_table(__other_iter, [this](__next_pointer __nd) {
       auto& __pair = __nd->__upcast()->__get_value();
       return __construct_node_hash(__nd->__hash(), const_cast<key_type&&>(__pair.first), std::move(__pair.second));
@@ -764,7 +774,7 @@ private:
   }
 
   template <class _ValueT = _Tp, __enable_if_t<!__is_hash_value_type<_ValueT>::value, int> = 0>
-  void __move_construct(__next_pointer __other_iter) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __move_construct(__next_pointer __other_iter) {
     __construct_from_hash_table(__other_iter, [this](__next_pointer __nd) {
       return __construct_node_hash(__nd->__hash(), std::move(__nd->__upcast()->__get_value()));
     });
@@ -929,11 +939,11 @@ public:
 
   _LIBCPP_CONSTEXPR_SINCE_CXX26 void clear() _NOEXCEPT;
   _LIBCPP_CONSTEXPR_SINCE_CXX26 void __rehash_unique(size_type __n) { __rehash<true>(__n); }
-  void __rehash_multi(size_type __n) { __rehash<false>(__n); }
-  void __reserve_unique(size_type __n) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __rehash_multi(size_type __n) { __rehash<false>(__n); }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __reserve_unique(size_type __n) {
     __rehash_unique(static_cast<size_type>(__ceilf_helper(__n / max_load_factor())));
   }
-  void __reserve_multi(size_type __n) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void __reserve_multi(size_type __n) {
     __rehash_multi(static_cast<size_type>(__ceilf_helper(__n / max_load_factor())));
   }
 
@@ -945,7 +955,7 @@ public:
   _LIBCPP_CONSTEXPR_SINCE_CXX26 const_iterator end() const _NOEXCEPT;
 
   template <class _Key>
-  size_type bucket(const _Key& __k) const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type bucket(const _Key& __k) const {
     _LIBCPP_ASSERT_ARGUMENT_WITHIN_DOMAIN(
         bucket_count() > 0, "unordered container::bucket(key) called when bucket_count() == 0");
     return std::__constrain_hash(hash_function()(__k), bucket_count());
@@ -1183,7 +1193,8 @@ _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__hash_t
   __bucket_list_.reset(__pointer_alloc_traits::allocate(__bucket_list_del.__alloc(), __bucket_count));
   __bucket_list_del.size() = __bucket_count;
 
-  std::fill_n(__bucket_list_.get(), __bucket_count, nullptr);
+  for (size_type __i = 0; __i < __bucket_count; ++__i)
+    std::__construct_at(std::__static_fancy_pointer_cast<__next_pointer*>(__bucket_list_.get() + __i), nullptr);
 
   __copy_construct(__other.__first_node_.__next_);
   __size_ = __other.size();

@@ -19,6 +19,8 @@
 
 #include <unordered_map>
 
+#include "constexpr_hash.h"
+#include "test_macros.h"
 #include "test_transparent_unordered.h"
 
 TEST_CONSTEXPR_CXX26 bool test() {
