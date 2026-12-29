@@ -19,6 +19,7 @@
 #include "llvm/Support/IOSandbox.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/Process.h"
 
 using namespace llvm;
 using namespace llvm::cas;
@@ -201,10 +202,8 @@ Error OnDiskCAS::exportDataToFile(ObjectHandle Node, StringRef Path) const {
     if (std::error_code EC =
             sys::fs::openFileForWrite(TmpPath, FD, sys::fs::CD_OpenExisting))
       return createFileError(TmpPath, EC);
-    auto CloseFile = scope_exit([&FD] {
-      sys::fs::file_t File = sys::fs::convertFDToNativeFile(FD);
-      sys::fs::closeFile(File);
-    });
+    auto CloseFile =
+        scope_exit([&FD] { sys::Process::SafelyCloseFileDescriptor(FD); });
     if (std::error_code EC = sys::fs::resize_file(FD, FBData.Data.size()))
       return createFileError(TmpPath, EC);
   }
