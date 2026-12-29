@@ -14,6 +14,7 @@
 #include "AArch64InstrInfo.h"
 #include "AArch64Subtarget.h"
 #include "MCTargetDesc/AArch64InstPrinter.h"
+#include "llvm/CodeGen/LiveRegUnits.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysis.h"
@@ -420,17 +421,6 @@ static bool shouldUseFrameHelper(MachineBasicBlock &MBB,
     break;
   }
   case FrameHelperType::Epilog:
-    // Bail-out if X16 is live across the epilog helper because it is used in
-    // the helper to handle X30.
-    for (auto NextMI = NextMBBI; NextMI != MBB.end(); NextMI++) {
-      if (NextMI->readsRegister(AArch64::W16, TRI))
-        return false;
-    }
-    // Epilog may not be in the last block. Check the liveness in successors.
-    for (const MachineBasicBlock *SuccMBB : MBB.successors()) {
-      if (SuccMBB->isLiveIn(AArch64::W16) || SuccMBB->isLiveIn(AArch64::X16))
-        return false;
-    }
     // No change in InstCount for the regular epilog case.
     break;
   case FrameHelperType::EpilogTail: {
@@ -444,10 +434,27 @@ static bool shouldUseFrameHelper(MachineBasicBlock &MBB,
   }
   }
 
-  return InstCount >= MBB.getParent()
-                          ->getSubtarget<AArch64Subtarget>()
-                          .getCLOpts()
-                          .frame_helper_size_threshold;
+  const AArch64Options &CLOpts =
+      MBB.getParent()->getSubtarget<AArch64Subtarget>().getCLOpts();
+  if (InstCount < CLOpts.frame_helper_size_threshold)
+    return false;
+
+  // EpilogTail replaces the return, so nothing runs after its helper.
+  if (Type == FrameHelperType::EpilogTail)
+    return true;
+
+  // A helper call clobbers X16 and X17: a linker range-extension thunk on it
+  // may use both, and the epilog helper returns through X16. A prolog helper
+  // call also clobbers LR, which `llvm.returnaddress` may read later; the
+  // epilog helper restores LR. Do not use a helper if any of these registers
+  // is live after the call, e.g. X16 set before a shrink-wrapped prolog.
+  LiveRegUnits LRU(*TRI);
+  LRU.addLiveOuts(MBB);
+  for (auto I = MBB.end(); I != NextMBBI;)
+    LRU.stepBackward(*--I);
+  bool IsEpilog = Type == FrameHelperType::Epilog;
+  return (IsEpilog || LRU.available(AArch64::LR)) &&
+         LRU.available(AArch64::X16) && LRU.available(AArch64::X17);
 }
 
 /// Lower a HOM_Epilog pseudo instruction into a helper call while
