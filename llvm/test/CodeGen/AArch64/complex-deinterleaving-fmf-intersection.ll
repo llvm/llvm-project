@@ -104,18 +104,19 @@ entry:
 define <4 x double> @fcmla_missing_reassoc(<4 x double> %a, <4 x double> %b, <4 x double> %c) {
 ; CHECK-LABEL: fcmla_missing_reassoc:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    zip1 v6.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip2 v2.2d, v2.2d, v3.2d
-; CHECK-NEXT:    zip2 v3.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip1 v4.2d, v4.2d, v5.2d
-; CHECK-NEXT:    zip1 v5.2d, v0.2d, v1.2d
+; CHECK-NEXT:    zip1 v6.2d, v0.2d, v1.2d
+; CHECK-NEXT:    zip2 v7.2d, v2.2d, v3.2d
 ; CHECK-NEXT:    zip2 v0.2d, v0.2d, v1.2d
-; CHECK-NEXT:    fmla v3.2d, v5.2d, v2.2d
-; CHECK-NEXT:    fmla v4.2d, v5.2d, v6.2d
-; CHECK-NEXT:    fmla v3.2d, v0.2d, v6.2d
-; CHECK-NEXT:    fmls v4.2d, v0.2d, v2.2d
-; CHECK-NEXT:    zip1 v0.2d, v4.2d, v3.2d
-; CHECK-NEXT:    zip2 v1.2d, v4.2d, v3.2d
+; CHECK-NEXT:    zip1 v1.2d, v2.2d, v3.2d
+; CHECK-NEXT:    zip1 v3.2d, v4.2d, v5.2d
+; CHECK-NEXT:    zip2 v4.2d, v4.2d, v5.2d
+; CHECK-NEXT:    fmul v2.2d, v7.2d, v6.2d
+; CHECK-NEXT:    fmla v3.2d, v6.2d, v1.2d
+; CHECK-NEXT:    fmla v2.2d, v0.2d, v1.2d
+; CHECK-NEXT:    fmls v3.2d, v0.2d, v7.2d
+; CHECK-NEXT:    fadd v1.2d, v2.2d, v4.2d
+; CHECK-NEXT:    zip1 v0.2d, v3.2d, v1.2d
+; CHECK-NEXT:    zip2 v1.2d, v3.2d, v1.2d
 ; CHECK-NEXT:    ret
 entry:
   %a.real = shufflevector <4 x double> %a, <4 x double> poison, <2 x i32> <i32 0, i32 2>
