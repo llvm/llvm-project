@@ -6815,21 +6815,35 @@ MDNode *llvm::UpgradeTBAANode(MDNode &MD) {
 
 MDNode *llvm::UpgradeTBAAStructNode(MDNode &MD) {
   // !tbaa.struct is a list of (offset, size, tag) triples. Upgrade any
-  // old-style scalar field tag to struct-path form via UpgradeTBAANode.
+  // old-style scalar field tag to struct-path form via UpgradeTBAANode, and
+  // drop nodes with decreasing field offsets (as older Clang emitted for
+  // unions).
   unsigned NumOperands = MD.getNumOperands();
   if (NumOperands == 0 || NumOperands % 3 != 0)
     return &MD; // Malformed; leave it for the verifier to reject.
 
+  std::optional<APInt> PrevOffset;
   SmallVector<Metadata *, 12> Elts(MD.op_begin(), MD.op_end());
   bool Changed = false;
-  for (unsigned I = 2; I < NumOperands; I += 3) {
-    auto *Tag = dyn_cast_or_null<MDNode>(Elts[I]);
+  for (unsigned I = 0; I < NumOperands; I += 3) {
+    if (auto *OffsetCI = mdconst::dyn_extract_or_null<ConstantInt>(Elts[I])) {
+      const APInt &Offset = OffsetCI->getValue();
+      if (PrevOffset) {
+        unsigned Width =
+            std::max(PrevOffset->getBitWidth(), Offset.getBitWidth());
+        if (PrevOffset->zext(Width).ugt(Offset.zext(Width)))
+          return nullptr;
+      }
+      PrevOffset = Offset;
+    }
+
+    auto *Tag = dyn_cast_or_null<MDNode>(Elts[I + 2]);
     if (!Tag)
       continue;
     MDNode *Upgraded = UpgradeTBAANode(*Tag);
     if (Upgraded == Tag)
       continue;
-    Elts[I] = Upgraded;
+    Elts[I + 2] = Upgraded;
     Changed = true;
   }
   return Changed ? MDNode::get(MD.getContext(), Elts) : &MD;
@@ -8112,7 +8126,7 @@ MDNode *llvm::upgradeInstructionLoopAttachment(MDNode &N) {
 
 std::string llvm::UpgradeDataLayoutString(StringRef DL, StringRef TT) {
   Triple T(TT);
-  // The only data layout upgrades needed for pre-GCN, SPIR or SPIRV are setting
+  // The only data layout upgrades needed for SPIR or SPIRV are setting
   // the address space of globals to 1. This does not apply to SPIRV Logical.
   if ((T.isSPIR() || (T.isSPIRV() && !T.isSPIRVLogical())) &&
       !DL.contains("-G") && !DL.starts_with("G")) {
@@ -8134,40 +8148,36 @@ std::string llvm::UpgradeDataLayoutString(StringRef DL, StringRef TT) {
     if (!DL.contains("-G") && !DL.starts_with("G"))
       Res.append(Res.empty() ? "G1" : "-G1");
 
-    // AMDGCN data layout upgrades.
-    if (T.isAMDGCN()) {
+    // Add missing non-integral declarations.
+    // This goes before adding new address spaces to prevent incoherent string
+    // values.
+    if (!DL.contains("-ni") && !DL.starts_with("ni"))
+      Res.append("-ni:7:8:9");
+    // Update ni:7 to ni:7:8:9.
+    if (DL.ends_with("ni:7"))
+      Res.append(":8:9");
+    if (DL.ends_with("ni:7:8"))
+      Res.append(":9");
 
-      // Add missing non-integral declarations.
-      // This goes before adding new address spaces to prevent incoherent string
-      // values.
-      if (!DL.contains("-ni") && !DL.starts_with("ni"))
-        Res.append("-ni:7:8:9");
-      // Update ni:7 to ni:7:8:9.
-      if (DL.ends_with("ni:7"))
-        Res.append(":8:9");
-      if (DL.ends_with("ni:7:8"))
-        Res.append(":9");
+    // Add sizing for address spaces 7 and 8 (fat raw buffers and buffer
+    // resources) An empty data layout has already been upgraded to G1 by now.
+    if (!DL.contains("-p7") && !DL.starts_with("p7"))
+      Res.append("-p7:160:256:256:32");
+    if (!DL.contains("-p8") && !DL.starts_with("p8"))
+      Res.append("-p8:128:128:128:48");
+    constexpr StringRef OldP8("-p8:128:128-");
+    if (DL.contains(OldP8))
+      Res.replace(Res.find(OldP8), OldP8.size(), "-p8:128:128:128:48-");
+    if (!DL.contains("-p9") && !DL.starts_with("p9"))
+      Res.append("-p9:192:256:256:32");
 
-      // Add sizing for address spaces 7 and 8 (fat raw buffers and buffer
-      // resources) An empty data layout has already been upgraded to G1 by now.
-      if (!DL.contains("-p7") && !DL.starts_with("p7"))
-        Res.append("-p7:160:256:256:32");
-      if (!DL.contains("-p8") && !DL.starts_with("p8"))
-        Res.append("-p8:128:128:128:48");
-      constexpr StringRef OldP8("-p8:128:128-");
-      if (DL.contains(OldP8))
-        Res.replace(Res.find(OldP8), OldP8.size(), "-p8:128:128:128:48-");
-      if (!DL.contains("-p9") && !DL.starts_with("p9"))
-        Res.append("-p9:192:256:256:32");
-
-      // Add sizing for address space 10 through 15.
-      // AS 10, 11 and 14 are reserved and defaulted to 32:32
-      // AS 12 is reserved for downstream and keeps the default (64-bit) size.
-      // AS 13 and 15 are in use and are 32:32.
-      for (StringRef AS : {"p10", "p11", "p13", "p14", "p15"}) {
-        if (!DL.contains(("-" + AS).str()) && !DL.starts_with(AS))
-          Res.append(("-" + AS + ":32:32").str());
-      }
+    // Add sizing for address space 10 through 15.
+    // AS 10, 11 and 14 are reserved and defaulted to 32:32
+    // AS 12 is reserved for downstream and keeps the default (64-bit) size.
+    // AS 13 and 15 are in use and are 32:32.
+    for (StringRef AS : {"p10", "p11", "p13", "p14", "p15"}) {
+      if (!DL.contains(("-" + AS).str()) && !DL.starts_with(AS))
+        Res.append(("-" + AS + ":32:32").str());
     }
 
     // Upgrade the ELF mangling mode.

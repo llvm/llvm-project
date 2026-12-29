@@ -22,6 +22,23 @@
 
 using namespace llvm;
 
+/// Return the number of bits in the word displacement of a branch fixup, or 0
+/// for any other fixup.
+static unsigned getBranchDispBits(unsigned Kind) {
+  switch (Kind) {
+  case ELF::R_SPARC_WDISP10:
+    return 10;
+  case ELF::R_SPARC_WDISP16:
+    return 16;
+  case ELF::R_SPARC_WDISP19:
+    return 19;
+  case ELF::R_SPARC_WDISP22:
+    return 22;
+  default:
+    return 0;
+  }
+}
+
 static unsigned adjustFixupValue(unsigned Kind, uint64_t Value) {
   switch (Kind) {
   default:
@@ -52,9 +69,6 @@ static unsigned adjustFixupValue(unsigned Kind, uint64_t Value) {
   }
 
   case ELF::R_SPARC_WDISP10: {
-    // FIXME this really should be an error reporting check.
-    assert((Value & 0x3) == 0);
-
     // 7.17 Compare and Branch
     // Inst{20-19} = d10hi;
     // Inst{12-5}  = d10lo;
@@ -323,6 +337,21 @@ void SparcAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
     Value = (Value & 0x3ff) + Sparc::getOLO10Addend(Fixup.getValue());
     if (!isInt<13>(int64_t(Value))) {
       getContext().reportError(Fixup.getLoc(), "fixup value out of range");
+      return;
+    }
+  }
+
+  // A branch displacement resolved here leaves no relocation for the linker
+  // to check, so reject one that does not fit instead of truncating it.
+  if (unsigned Bits = getBranchDispBits(Fixup.getKind())) {
+    int64_t Disp = Value;
+    if (Disp % 4 != 0) {
+      getContext().reportError(Fixup.getLoc(),
+                               "branch target is not 4-byte aligned");
+      return;
+    }
+    if (!isIntN(Bits, Disp / 4)) {
+      getContext().reportError(Fixup.getLoc(), "branch target out of range");
       return;
     }
   }
