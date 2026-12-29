@@ -47,8 +47,7 @@ using namespace llvm;
 //
 // Offset - offset from sp after stack allocation on function prologue
 //
-// The sp is the stack pointer subtracted/added from the stack size
-// at the Prologue/Epilogue
+// The stack size is subtracted from/added to the sp in the prologue/epilogue.
 //
 // References to the previous stack (to obtain arguments) are done
 // with offsets that exceed the stack size: (stacksize+(4*(num_arg-1)))
