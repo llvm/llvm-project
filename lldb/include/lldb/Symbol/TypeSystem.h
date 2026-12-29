@@ -250,6 +250,9 @@ public:
     return false;
   }
 
+  virtual std::vector<lldb_private::CompilerContext>
+  GetCompilerContext(lldb::opaque_compiler_type_t type);
+
   // AST related queries
 
   virtual uint32_t GetPointerByteSize() = 0;

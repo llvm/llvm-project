@@ -299,6 +299,8 @@ void Target::CleanupProcess() {
 }
 
 void Target::DeleteCurrentProcess() {
+  // Modules may be rebuilt before the next process starts.
+  ClearCompleteDefinitions();
   if (m_process_sp) {
     // We dispose any active tracing sessions on the current process
     m_trace_sp.reset();
@@ -2062,6 +2064,8 @@ void Target::SymbolsDidLoad(ModuleList &module_list) {
 }
 
 void Target::ModulesDidUnload(ModuleList &module_list, bool delete_locations) {
+  // A cached definition may come from an unloaded module.
+  ClearCompleteDefinitions();
   if (m_valid && module_list.GetSize()) {
     UnloadModuleSections(module_list);
     auto data_sp =
@@ -3733,6 +3737,126 @@ lldb_private::SummaryStatisticsSP Target::GetSummaryStatisticsSPForProviderName(
 
 SummaryStatisticsCache &Target::GetSummaryStatisticsCache() {
   return m_summary_statistics_cache;
+}
+
+bool Target::CompilerContextsLess::operator()(
+    const std::vector<CompilerContext> &lhs,
+    const std::vector<CompilerContext> &rhs) const {
+  return std::lexicographical_compare(
+      lhs.begin(), lhs.end(), rhs.begin(), rhs.end(),
+      [](const CompilerContext &l, const CompilerContext &r) {
+        if (l.kind != r.kind)
+          return l.kind < r.kind;
+        return std::less<const char *>()(l.name.GetCString(),
+                                         r.name.GetCString());
+      });
+}
+
+CompilerType Target::FindCompleteDefinition(const CompilerType &type) {
+  if (!type.IsValid())
+    return CompilerType();
+
+  // GetTypeQualifiers() includes the qualifiers inside a typedef, which the
+  // rebuilt typedef already carries.
+  if (type.IsTypedefType()) {
+    CompilerType typedefed_type = type.GetTypedefedType();
+    CompilerType complete_typedefed = FindCompleteDefinition(typedefed_type);
+    if (!complete_typedefed.IsValid())
+      return CompilerType();
+    // The defining module may not have the typedef's scope, so the typedef is
+    // recreated at file scope under its qualified name.
+    return complete_typedefed
+        .CreateTypedef(type.GetTypeName().c_str(), CompilerDeclContext(),
+                       /*payload=*/0)
+        .AddTypeQualifiers(type.GetTypeQualifiers() &
+                           ~typedefed_type.GetTypeQualifiers());
+  }
+
+  // An array's element stride comes from the empty definition, so rebuild it
+  // over the complete element type. IsArrayType() reports the canonical
+  // element type, so the element is read with its typedefs here.
+  CompilerType canonical_element;
+  uint64_t element_count = 0;
+  bool is_incomplete_array = false;
+  if (type.IsArrayType(&canonical_element, &element_count,
+                       &is_incomplete_array)) {
+    if (is_incomplete_array)
+      return CompilerType();
+    CompilerType element_type = type.GetArrayElementType(/*exe_scope=*/nullptr);
+    CompilerType complete_element = FindCompleteDefinition(element_type);
+    if (!complete_element.IsValid())
+      return CompilerType();
+    return complete_element
+        .AddTypeQualifiers(canonical_element.GetTypeQualifiers() &
+                           ~element_type.GetTypeQualifiers())
+        .GetArrayType(element_count);
+  }
+
+  bool is_rvalue_reference = false;
+  if (type.IsReferenceType(/*pointee_type=*/nullptr, &is_rvalue_reference)) {
+    CompilerType complete_pointee =
+        FindCompleteDefinition(type.GetNonReferenceType());
+    if (!complete_pointee.IsValid())
+      return CompilerType();
+    return is_rvalue_reference ? complete_pointee.GetRValueReferenceType()
+                               : complete_pointee.GetLValueReferenceType();
+  }
+
+  // The variable view shows the members of a pointee directly under the
+  // pointer, so the pointer needs the complete pointee up front.
+  if (type.GetTypeClass() == lldb::eTypeClassPointer) {
+    CompilerType complete_pointee =
+        FindCompleteDefinition(type.GetPointeeType());
+    if (!complete_pointee.IsValid())
+      return CompilerType();
+    return complete_pointee.GetPointerType().AddTypeQualifiers(
+        type.GetTypeQualifiers());
+  }
+
+  if (!type.GetCanonicalType().IsForcefullyCompleted())
+    return CompilerType();
+
+  CompilerType complete_type =
+      FindCompleteDefinitionForContext(type.GetCompilerContext());
+  if (!complete_type.IsValid())
+    return CompilerType();
+  return complete_type.AddTypeQualifiers(type.GetTypeQualifiers());
+}
+
+CompilerType Target::FindCompleteDefinitionForContext(
+    const std::vector<CompilerContext> &context) {
+  if (context.empty())
+    return CompilerType();
+
+  {
+    std::lock_guard<std::mutex> guard(m_complete_definitions_mutex);
+    auto pos = m_complete_definitions.find(context);
+    if (pos != m_complete_definitions.end())
+      return pos->second;
+  }
+
+  // Symbol files only index type definitions, so this never finds another
+  // declaration-only or forcefully completed copy of the type. The match is
+  // left to complete itself lazily when it is displayed.
+  const TypeQueryOptions options =
+      TypeQueryOptions::e_exact_match | TypeQueryOptions::e_find_one;
+  TypeQuery query(context, options);
+  TypeResults results;
+  m_images.FindTypes(/*search_first=*/nullptr, query, results);
+  TypeSP type_sp = results.GetFirstType();
+  // A miss isn't cached, so a definition in a module loaded later is found.
+  if (!type_sp)
+    return CompilerType();
+
+  CompilerType complete_type = type_sp->GetForwardCompilerType();
+  std::lock_guard<std::mutex> guard(m_complete_definitions_mutex);
+  m_complete_definitions.emplace(context, complete_type);
+  return complete_type;
+}
+
+void Target::ClearCompleteDefinitions() {
+  std::lock_guard<std::mutex> guard(m_complete_definitions_mutex);
+  m_complete_definitions.clear();
 }
 
 void Target::SaveScriptedLaunchInfo(lldb_private::ProcessInfo &process_info) {

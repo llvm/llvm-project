@@ -104,6 +104,31 @@ bool CompilerType::IsForcefullyCompleted() const {
   return false;
 }
 
+bool CompilerType::IsForcefullyCompletedType() const {
+  // The parts of a canonical type are canonical, so no typedefs remain.
+  CompilerType canonical = GetCanonicalType();
+  while (canonical.IsValid()) {
+    CompilerType element_type;
+    if (canonical.IsArrayType(&element_type))
+      canonical = element_type;
+    else if (canonical.IsReferenceType())
+      canonical = canonical.GetNonReferenceType();
+    else if (canonical.GetTypeClass() == lldb::eTypeClassPointer)
+      canonical = canonical.GetPointeeType();
+    else
+      return canonical.IsForcefullyCompleted();
+  }
+  return false;
+}
+
+std::vector<lldb_private::CompilerContext>
+CompilerType::GetCompilerContext() const {
+  if (IsValid())
+    if (auto type_system_sp = GetTypeSystem())
+      return type_system_sp->GetCompilerContext(m_type);
+  return {};
+}
+
 bool CompilerType::IsConst() const {
   if (IsValid())
     if (auto type_system_sp = GetTypeSystem())
@@ -735,6 +760,18 @@ CompilerType CompilerType::AddRestrictModifier() const {
     if (auto type_system_sp = GetTypeSystem())
       return type_system_sp->AddRestrictModifier(m_type);
   return CompilerType();
+}
+
+CompilerType CompilerType::AddTypeQualifiers(unsigned mask) const {
+  CompilerType type = *this;
+  for (auto add_modifier :
+       {&CompilerType::AddConstModifier, &CompilerType::AddVolatileModifier,
+        &CompilerType::AddRestrictModifier}) {
+    CompilerType qualified = (type.*add_modifier)();
+    if (mask & qualified.GetTypeQualifiers() & ~type.GetTypeQualifiers())
+      type = qualified;
+  }
+  return type;
 }
 
 CompilerType CompilerType::CreateTypedef(const char *name,

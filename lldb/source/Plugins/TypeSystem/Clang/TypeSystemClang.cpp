@@ -10177,6 +10177,16 @@ bool TypeSystemClang::IsForcefullyCompleted(lldb::opaque_compiler_type_t type) {
   return false;
 }
 
+std::vector<lldb_private::CompilerContext>
+TypeSystemClang::GetCompilerContext(lldb::opaque_compiler_type_t type) {
+  std::lock_guard<TypeSystemClangMutex> guard(GetMutex());
+  if (!type)
+    return {};
+  if (clang::TagDecl *tag_decl = GetCanonicalQualType(type)->getAsTagDecl())
+    return DeclGetCompilerContext(tag_decl);
+  return {};
+}
+
 bool TypeSystemClang::SetDeclIsForcefullyCompleted(const clang::TagDecl *td) {
   std::lock_guard<TypeSystemClangMutex> guard(GetMutex());
   if (td == nullptr)
