@@ -797,6 +797,75 @@ TEST_F(SelectionDAGPatternMatchTest, matchConstants) {
   EXPECT_TRUE(sd_match(PoisonVInt32VT, m_Undef()));
 }
 
+TEST_F(SelectionDAGPatternMatchTest, matchBitcastSplatImm) {
+  SDLoc DL;
+  auto Int32VT = EVT::getIntegerVT(Context, 32);
+  auto Int64VT = EVT::getIntegerVT(Context, 64);
+  auto VInt32VT = EVT::getVectorVT(Context, Int32VT, 4);
+  auto VInt64VT = EVT::getVectorVT(Context, Int64VT, 2);
+
+  // A v2i64 bitcast of a v4i32 BUILD_VECTOR of constants, as type
+  // legalization produces for a v2i64 splat when i64 is not legal.
+  auto BitcastBV = [&](ArrayRef<std::optional<uint32_t>> Elts) {
+    SmallVector<SDValue, 4> Ops;
+    for (std::optional<uint32_t> Elt : Elts)
+      Ops.push_back(Elt ? DAG->getConstant(*Elt, DL, Int32VT)
+                        : DAG->getUNDEF(Int32VT));
+    return DAG->getBitcast(VInt64VT, DAG->getBuildVector(VInt32VT, DL, Ops));
+  };
+
+  SDValue Arg0 = DAG->getCopyFromReg(DAG->getEntryNode(), DL,
+                                     Register::index2VirtReg(1), VInt64VT);
+  SDValue Const = DAG->getConstant(0x7fffffff, DL, Int64VT);
+  SDValue Splat = DAG->getConstant(0x7fffffff, DL, VInt64VT);
+  // 0x7fffffff in each i64 lane: low half first on little endian, high half
+  // first on big endian.
+  SDValue LESplat = BitcastBV({0x7fffffff, 0, 0x7fffffff, 0});
+  SDValue BESplat = BitcastBV({0, 0x7fffffff, 0, 0x7fffffff});
+  SDValue SameHalves = BitcastBV({5, 5, 5, 5});
+  SDValue NotSplat = BitcastBV({0x7fffffff, 0, 1, 0});
+  SDValue WithUndef = BitcastBV({0x7fffffff, std::nullopt, 0x7fffffff, 0});
+  SDValue FPBitcast = DAG->getBitcast(
+      EVT::getVectorVT(Context, MVT::f64, 2),
+      DAG->getBuildVector(
+          VInt32VT, DL,
+          SmallVector<SDValue, 4>(4, DAG->getConstant(5, DL, Int32VT))));
+  SDValue Narrowing = DAG->getBitcast(
+      VInt32VT,
+      DAG->getBuildVector(VInt64VT, DL,
+                          {DAG->getConstant(0x500000005, DL, Int64VT),
+                           DAG->getConstant(0x500000005, DL, Int64VT)}));
+
+  using namespace SDPatternMatch;
+  APInt Max(64, 0x7fffffff);
+  for (bool IsBE : {false, true}) {
+    EXPECT_TRUE(sd_match(Const, m_BitcastSplatImm(Max, IsBE)));
+    EXPECT_TRUE(sd_match(Splat, m_BitcastSplatImm(Max, IsBE)));
+    EXPECT_TRUE(
+        sd_match(SameHalves, m_BitcastSplatImm(APInt(64, 0x500000005), IsBE)));
+    EXPECT_FALSE(sd_match(Arg0, m_BitcastSplatImm(Max, IsBE)));
+    EXPECT_FALSE(sd_match(NotSplat, m_BitcastSplatImm(Max, IsBE)));
+    EXPECT_FALSE(sd_match(WithUndef, m_BitcastSplatImm(Max, IsBE)));
+    // The value must have the element width of the matched node.
+    EXPECT_FALSE(sd_match(SameHalves, m_BitcastSplatImm(APInt(32, 5), IsBE)));
+    // A bitcast to a floating-point vector is not an integer splat.
+    EXPECT_FALSE(
+        sd_match(FPBitcast, m_BitcastSplatImm(APInt(64, 0x500000005), IsBE)));
+    // A source with wider elements matches when it splats at the narrower
+    // width.
+    EXPECT_TRUE(sd_match(Narrowing, m_BitcastSplatImm(APInt(32, 5), IsBE)));
+    EXPECT_FALSE(sd_match(Narrowing, m_BitcastSplatImm(APInt(32, 6), IsBE)));
+  }
+
+  EXPECT_TRUE(sd_match(LESplat, m_BitcastSplatImm(Max, /*IsBigEndian=*/false)));
+  EXPECT_FALSE(sd_match(LESplat, m_BitcastSplatImm(Max, /*IsBigEndian=*/true)));
+  EXPECT_TRUE(sd_match(BESplat, m_BitcastSplatImm(Max, /*IsBigEndian=*/true)));
+  EXPECT_FALSE(
+      sd_match(BESplat, m_BitcastSplatImm(Max, /*IsBigEndian=*/false)));
+  EXPECT_FALSE(sd_match(LESplat, m_BitcastSplatImm(APInt(64, 0x7ffffffe),
+                                                   /*IsBigEndian=*/false)));
+}
+
 TEST_F(SelectionDAGPatternMatchTest, patternCombinators) {
   SDLoc DL;
   auto Int32VT = EVT::getIntegerVT(Context, 32);
