@@ -453,6 +453,7 @@ readability/*
 | {doc}`readability-use-concise-preprocessor-directives <readability/use-concise-preprocessor-directives>` | Yes |
 | {doc}`readability-use-std-min-max <readability/use-std-min-max>` | Yes |
 | {doc}`safecxx-mark-safe <safecxx/mark-safe>` | Yes |
+| {doc}`safecxx-panicking-call <safecxx/panicking-call>` |  |
 | {doc}`safecxx-param-to-borrow <safecxx/param-to-borrow>` | Yes |
 
 :::

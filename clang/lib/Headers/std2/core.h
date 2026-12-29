@@ -497,7 +497,7 @@ public:
       return (*self.p_)~length;
   }
 
-  bool empty(self) noexcept safe {
+  [[nodiscard]] bool empty(self) noexcept safe {
     return (self.size() == 0);
   }
 
@@ -574,7 +574,7 @@ public:
 
   // As substr, but none where substr panics: if pos is past the end or if
   // either end splits a character (Rust's str::get).
-  optional<basic_string_view/a> checked_substr(self, size_type pos, size_type n = npos) noexcept safe {
+  [[nodiscard]] optional<basic_string_view/a> checked_substr(self, size_type pos, size_type n = npos) noexcept safe {
     if (pos > self.size()) return .none;
     size_type len = self.size() - pos;
     if (n < len) len = n;
@@ -914,7 +914,7 @@ inline void* allocate_array(std::size_t n, std::size_t size,
 
 // As allocate_array, but null where that panics: when the byte count
 // doesn't fit in size_t and when memory runs out.
-inline void* try_allocate_array(std::size_t n, std::size_t size,
+[[nodiscard]] inline void* try_allocate_array(std::size_t n, std::size_t size,
                                 std::size_t align = __STDCPP_DEFAULT_NEW_ALIGNMENT__) noexcept safe {
   std::size_t bytes = 0;
   unsafe { bool overflow = __builtin_mul_overflow(n, size, &bytes); }
@@ -1772,7 +1772,7 @@ impl basic_string_chars<CharT>: make_iter {
 // A view of the code units if they are well-formed UTF, which the
 // constructor of basic_string_view panics about (Rust's str::from_utf8).
 template<class CharT>
-auto checked_string_view/(a)(const [CharT; dyn]^/a units) noexcept safe
+[[nodiscard]] auto checked_string_view/(a)(const [CharT; dyn]^/a units) noexcept safe
   -> optional<basic_string_view<CharT>/a>
 {
   if (!basic_string_view<CharT>::is_valid_utf(units)) return .none;
@@ -2033,7 +2033,7 @@ public:
   // A new box holding a copy of the value, or none if memory runs out for
   // the box; `cpy` panics there. Copying the value can still panic if T's
   // copy does.
-  optional<box> try_clone(const self^) safe requires(is_clone_v<T>)
+  [[nodiscard]] optional<box> try_clone(const self^) safe requires(is_clone_v<T>)
   {
     static_assert(!detail::may_be_base<T>,
                   "a box of a base class can't be copied: the object may be of "
@@ -2051,7 +2051,7 @@ public:
 
   // A box holding t, or t back in .err if memory ran out; the constructor
   // panics there (Rust's Box::try_new).
-  static
+  [[nodiscard]] static
   expected<box, T> try_new(T t) noexcept safe
   {
     void* storage = try_allocate_array(1, sizeof(T), alignof(T));
@@ -2616,7 +2616,7 @@ basic_string
     return self->capacity_;
   }
 
-  bool empty(self const^) noexcept safe {
+  [[nodiscard]] bool empty(self const^) noexcept safe {
     return self->size_ == 0;
   }
 
@@ -2641,7 +2641,7 @@ basic_string
 
   // As reserve, but if the memory can't be had the string is left as it was
   // and the result is false; reserve panics there.
-  bool try_reserve(self^, size_type n) noexcept safe {
+  [[nodiscard]] bool try_reserve(self^, size_type n) noexcept safe {
     if (n <= self.capacity()) return true;
     void* storage = try_allocate_array(n, sizeof(value_type));
     if (!storage) return false;
@@ -2657,7 +2657,7 @@ basic_string
 
   // As append, but if the string can't grow to hold rhs, it is left as it
   // was and the result is false; append panics there.
-  bool try_append(self^, basic_string_view<value_type> rhs) noexcept safe {
+  [[nodiscard]] bool try_append(self^, basic_string_view<value_type> rhs) noexcept safe {
     if (rhs.empty()) return true;
     if (!self.try_grow_for(rhs.size())) return false;
     unsafe { std::memcpy(self->p_ + self.size(), rhs.data(), rhs.size() * sizeof(value_type)); }
@@ -2668,7 +2668,7 @@ basic_string
   // As insert, push, push_back and resize, but false, with the string as it
   // was, where those panic: for a bad position or character, and when memory
   // runs out.
-  bool try_insert(self^, size_type pos, basic_string_view<value_type> text) noexcept safe {
+  [[nodiscard]] bool try_insert(self^, size_type pos, basic_string_view<value_type> text) noexcept safe {
     if (!self.str().is_char_boundary(pos)) return false;
     if (text.empty()) return true;
     if (!self.try_grow_for(text.size())) return false;
@@ -2676,19 +2676,19 @@ basic_string
     return true;
   }
 
-  bool try_push(self^, char32_t c) noexcept safe requires(sizeof(value_type) == 1) {
+  [[nodiscard]] bool try_push(self^, char32_t c) noexcept safe requires(sizeof(value_type) == 1) {
     if (c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) return false;
     if (!self.try_grow_for(c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4)) return false;
     self.push(c);
     return true;
   }
 
-  bool try_push_back(self^, value_type c) noexcept safe requires(sizeof(value_type) == 1) {
+  [[nodiscard]] bool try_push_back(self^, value_type c) noexcept safe requires(sizeof(value_type) == 1) {
     if (static_cast<unsigned char>(c) >= 0x80) return false;
     return self.try_push(static_cast<char32_t>(static_cast<unsigned char>(c)));
   }
 
-  bool try_resize(self^, size_type n, value_type c = value_type()) noexcept safe {
+  [[nodiscard]] bool try_resize(self^, size_type n, value_type c = value_type()) noexcept safe {
     size_type old = self->size_;
     if (n <= old) {
       if (!self.str().is_char_boundary(n)) return false;
@@ -2703,7 +2703,7 @@ basic_string
   }
 
   // A copy of the string, or none if memory runs out; `cpy` panics there.
-  optional<basic_string> try_clone(const self^) noexcept safe {
+  [[nodiscard]] optional<basic_string> try_clone(const self^) noexcept safe {
     basic_string copy{};
     if (!mut copy.try_append(self.str())) return .none;
     return .some(rel copy);
@@ -2711,13 +2711,13 @@ basic_string
 
   // As assign and replace, but false, with the string as it was, where those
   // panic: for replace, a bad position; for both, running out of memory.
-  bool try_assign(self^, basic_string_view<value_type> rhs) noexcept safe {
+  [[nodiscard]] bool try_assign(self^, basic_string_view<value_type> rhs) noexcept safe {
     if (rhs.size() > self.capacity() && !self.try_reserve(rhs.size())) return false;
     self.assign(rhs);
     return true;
   }
 
-  bool try_replace(self^, size_type pos, size_type n, basic_string_view<value_type> text) noexcept safe {
+  [[nodiscard]] bool try_replace(self^, size_type pos, size_type n, basic_string_view<value_type> text) noexcept safe {
     if (pos > self.size()) return false;
     size_type len = self.size() - pos;
     if (n < len) len = n;
@@ -2730,7 +2730,7 @@ basic_string
 
   // As shrink_to_fit, but if memory runs out the string keeps the capacity
   // it had and the result is false.
-  bool try_shrink_to_fit(self^) noexcept safe {
+  [[nodiscard]] bool try_shrink_to_fit(self^) noexcept safe {
     if (self->capacity_ == self->size_) return true;
     value_type* p = nullptr;
     if (self->size_ != 0) {
@@ -2748,7 +2748,7 @@ basic_string
   }
 
   // As to_upper and to_lower, but none if memory runs out for the copy.
-  optional<basic_string> try_to_upper(self const^) noexcept safe {
+  [[nodiscard]] optional<basic_string> try_to_upper(self const^) noexcept safe {
     optional<basic_string> copy = self.try_clone();
     if (copy.is_none()) return .none;
     basic_string s = (rel copy).or_panic();
@@ -2756,7 +2756,7 @@ basic_string
     return .some(rel s);
   }
 
-  optional<basic_string> try_to_lower(self const^) noexcept safe {
+  [[nodiscard]] optional<basic_string> try_to_lower(self const^) noexcept safe {
     optional<basic_string> copy = self.try_clone();
     if (copy.is_none()) return .none;
     basic_string s = (rel copy).or_panic();
@@ -2852,7 +2852,7 @@ basic_string
     return self.str().substr(pos, n);
   }
 
-  optional<basic_string_view<value_type>> checked_substr(self const^, size_type pos, size_type n = size_type(-1)) noexcept safe {
+  [[nodiscard]] optional<basic_string_view<value_type>> checked_substr(self const^, size_type pos, size_type n = size_type(-1)) noexcept safe {
     return self.str().checked_substr(pos, n);
   }
 
@@ -3020,7 +3020,7 @@ basic_string
 
   // As grow_for, but false, with nothing changed, if the memory can't be
   // had: for double the capacity or, failing that, for just what is needed.
-  bool try_grow_for(self^, size_type extra) noexcept safe {
+  [[nodiscard]] bool try_grow_for(self^, size_type extra) noexcept safe {
     size_type size = self.size();
     if (extra > size_type(-1) - size) return false;
     size_type need = size + extra;
@@ -3054,7 +3054,7 @@ inline string string_from_ascii(const char* p, std::size_t n) {
 }
 
 // The same, or none if memory runs out.
-inline optional<string> try_string_from_ascii(const char* p, std::size_t n) {
+[[nodiscard]] inline optional<string> try_string_from_ascii(const char* p, std::size_t n) {
   using view = basic_string_view<char>;
   string out{};
   if (!mut out.try_append(view(slice_from_raw_parts(p, n), view::no_utf_check{})))
@@ -3252,7 +3252,7 @@ string to_string(T value) safe {
 // As to_string, but none if memory runs out for the text; to_string panics
 // there.
 template<class T>
-optional<string> try_to_string(T value) noexcept safe
+[[nodiscard]] optional<string> try_to_string(T value) noexcept safe
 requires(std::is_integral_v<T> && !std::is_same_v<T, bool> &&
          !std::is_same_v<T, char>)
 {
@@ -3260,14 +3260,14 @@ requires(std::is_integral_v<T> && !std::is_same_v<T, bool> &&
 }
 
 template<class T>
-optional<string> try_to_string(T value) noexcept safe requires(std::is_floating_point_v<T>)
+[[nodiscard]] optional<string> try_to_string(T value) noexcept safe requires(std::is_floating_point_v<T>)
 {
   unsafe { return detail::float_text(value, detail::try_string_from_ascii); }
 }
 
 template<class T>
 requires(std::is_same_v<T, bool>)
-optional<string> try_to_string(T value) noexcept safe {
+[[nodiscard]] optional<string> try_to_string(T value) noexcept safe {
   unsafe {
     return value ? detail::try_string_from_ascii("true", 4)
                  : detail::try_string_from_ascii("false", 5);
@@ -3458,28 +3458,28 @@ public:
 
   // The same arithmetic, with none where the operator panics (Rust's
   // checked_add, checked_sub, checked_mul and checked_div).
-  constexpr optional<duration> checked_add(self, duration rhs) noexcept safe {
+  [[nodiscard]] constexpr optional<duration> checked_add(self, duration rhs) noexcept safe {
     std::int64_t r = 0;
     unsafe { bool bad = __builtin_add_overflow(self.ns_, rhs.ns_, &r); }
     if (bad) return .none;
     return .some(duration(r));
   }
 
-  constexpr optional<duration> checked_sub(self, duration rhs) noexcept safe {
+  [[nodiscard]] constexpr optional<duration> checked_sub(self, duration rhs) noexcept safe {
     std::int64_t r = 0;
     unsafe { bool bad = __builtin_sub_overflow(self.ns_, rhs.ns_, &r); }
     if (bad) return .none;
     return .some(duration(r));
   }
 
-  constexpr optional<duration> checked_mul(self, std::int64_t n) noexcept safe {
+  [[nodiscard]] constexpr optional<duration> checked_mul(self, std::int64_t n) noexcept safe {
     std::int64_t r = 0;
     unsafe { bool bad = __builtin_mul_overflow(self.ns_, n, &r); }
     if (bad) return .none;
     return .some(duration(r));
   }
 
-  constexpr optional<duration> checked_div(self, std::int64_t n) noexcept safe {
+  [[nodiscard]] constexpr optional<duration> checked_div(self, std::int64_t n) noexcept safe {
     if (n == 0) return .none;
     if (n == -1) return duration().checked_sub(self);
     return .some(duration(self.ns_ / n));
@@ -3865,7 +3865,7 @@ class [[unsafe::send(false)]] rc
 
   // An rc holding t, or t back in .err if memory ran out; the constructor
   // panics there (Rust's Rc::try_new).
-  static
+  [[nodiscard]] static
   expected<rc, T> try_new(T t) noexcept safe
   {
     void* storage = try_allocate_array(1, sizeof(rc_inner), alignof(rc_inner));
@@ -3934,7 +3934,7 @@ class [[unsafe::send(false)]] rc
   // The value, if this is the only rc; otherwise this rc, unchanged. Weak
   // references don't prevent it, and are left without a value (Rust's
   // Rc::try_unwrap).
-  expected<T, rc> try_unwrap(self) noexcept safe {
+  [[nodiscard]] expected<T, rc> try_unwrap(self) noexcept safe {
     if (self.p_->strong_ != 1) return .err(rel self);
     rc_inner* p = self.p_;
     forget(rel self);
@@ -3955,7 +3955,7 @@ class [[unsafe::send(false)]] rc
 
   // As make_mut, but none, with the rc as it was, if memory runs out for the
   // new allocation. Copying the value can still panic if T's copy does.
-  optional<T^> try_make_mut(self^) safe requires(is_clone_v<T>) {
+  [[nodiscard]] optional<T^> try_make_mut(self^) safe requires(is_clone_v<T>) {
     if (self->p_->strong_ != 1) {
       expected<rc, T> made = try_new(cpy *self->p_->data_.get());
       if (made.is_err()) return .none;
@@ -4235,7 +4235,7 @@ class ref_cell
 
   ref_cell(ref_cell const^) = delete;
 
-  optional<ref> try_borrow(self const^) noexcept safe
+  [[nodiscard]] optional<ref> try_borrow(self const^) noexcept safe
   {
     auto b = self->borrow_count_.get();
     if (b < 0) return .none;
@@ -4250,7 +4250,7 @@ class ref_cell
     };
   }
 
-  optional<ref_mut> try_borrow_mut(self const^) noexcept safe
+  [[nodiscard]] optional<ref_mut> try_borrow_mut(self const^) noexcept safe
   {
     auto b = self->borrow_count_.get();
     if (b > 0) return .none;
@@ -4334,7 +4334,7 @@ interface display {
   // text. A type that writes with out's try_ members overrides it and
   // returns what they return; try_format then reports the failure. This
   // default reports nothing: it calls fmt, which panics.
-  bool try_fmt(const self^, string^ out) safe {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe {
     self.fmt(out);
     return true;
   }
@@ -4497,7 +4497,7 @@ basic_string<CharT> string_from_utf8_lossy(const [CharT; dyn]^ units) safe {
 // one ill-formed unit is three units long.
 template<class CharT>
 requires(sizeof(CharT) == 1)
-optional<basic_string<CharT>> try_string_from_utf8_lossy(const [CharT; dyn]^ units) safe {
+[[nodiscard]] optional<basic_string<CharT>> try_string_from_utf8_lossy(const [CharT; dyn]^ units) safe {
   std::size_t n = (*units)~length;
   basic_string<CharT> out{};
   if (basic_string_view<CharT>::is_valid_utf(units)) {
@@ -4657,7 +4657,7 @@ public:
     return self->capacity_;
   }
 
-  bool empty(const self^) noexcept safe {
+  [[nodiscard]] bool empty(const self^) noexcept safe {
     return self.size() == 0;
   }
 
@@ -5039,7 +5039,7 @@ public:
   // back in .err.
   // try_insert, try_insert_range and try_split_off also report running out
   // of memory in this way.
-  expected<(), T> try_insert(self^, size_type i, T t) safe {
+  [[nodiscard]] expected<(), T> try_insert(self^, size_type i, T t) safe {
     if (i > self.size() || !self.try_grow_for(1)) return .err(rel t);
     self.insert(i, rel t);
     return .ok((,));
@@ -5047,7 +5047,7 @@ public:
 
   // False, with the vector as it was, if i is past the end or memory runs
   // out. Copying an element can still panic if T's copy does.
-  bool try_insert_range(self^, size_type i, const [value_type; dyn]^ s) safe requires(is_clone_v<T>) {
+  [[nodiscard]] bool try_insert_range(self^, size_type i, const [value_type; dyn]^ s) safe requires(is_clone_v<T>) {
     if (i > self.size()) return false;
     // The copies are made first, in a vector of their own, so that this
     // vector has no gap in it while T's copy constructor runs.
@@ -5068,13 +5068,13 @@ public:
 
   // As append_range and resize, but false, with the vector as it was, if
   // memory runs out. Copying an element can still panic if T's copy does.
-  bool try_append_range(self^, const [value_type; dyn]^ s) safe requires(is_clone_v<T>) {
+  [[nodiscard]] bool try_append_range(self^, const [value_type; dyn]^ s) safe requires(is_clone_v<T>) {
     if (!self.try_grow_for((*s)~length)) return false;
     self.append_range(s);
     return true;
   }
 
-  bool try_resize(self^, size_type n, T value) safe requires(is_clone_v<T>) {
+  [[nodiscard]] bool try_resize(self^, size_type n, T value) safe requires(is_clone_v<T>) {
     if (n > self.size() && !self.try_grow_for(n - self.size())) return false;
     self.resize(n, rel value);
     return true;
@@ -5082,14 +5082,14 @@ public:
 
   // A copy of the vector, or none if memory runs out for its buffer; `cpy`
   // panics there. Copying an element can still panic if T's copy does.
-  optional<vector> try_clone(const self^) safe requires(is_clone_v<T>) {
+  [[nodiscard]] optional<vector> try_clone(const self^) safe requires(is_clone_v<T>) {
     vector copy{};
     if (!mut copy.try_append_range(self.slice())) return .none;
     return .some(rel copy);
   }
 
   // As with_capacity, but none if the memory can't be had.
-  static optional<vector> try_with_capacity(size_type n) noexcept safe {
+  [[nodiscard]] static optional<vector> try_with_capacity(size_type n) noexcept safe {
     vector v{};
     if (!mut v.try_reserve(n)) return .none;
     return .some(rel v);
@@ -5097,7 +5097,7 @@ public:
 
   // As append, but if memory runs out the vector is left as it was and .err
   // gives other back.
-  expected<(), vector> try_append(self^, vector other) noexcept safe {
+  [[nodiscard]] expected<(), vector> try_append(self^, vector other) noexcept safe {
     if (!self.try_grow_for(other.size())) return .err(rel other);
     self.append(rel other);
     return .ok((,));
@@ -5107,7 +5107,7 @@ public:
   // stay, and .err gives back the item that there was no room for. The rest
   // are still in the iterator; give views::by_ref of it to keep them.
   template<iterator I>
-  expected<(), T> try_extend(self^, I it) safe
+  [[nodiscard]] expected<(), T> try_extend(self^, I it) safe
     requires(typename impl<I, iterator>::item_type == T)
   {
     while (true) {
@@ -5120,7 +5120,7 @@ public:
 
   // As shrink_to_fit, but if memory runs out the vector keeps the capacity
   // it had and the result is false.
-  bool try_shrink_to_fit(self^) noexcept safe {
+  [[nodiscard]] bool try_shrink_to_fit(self^) noexcept safe {
     if (self->capacity_ == self->size_) return true;
     if (self->size_ == 0) {
       unsafe { free_array(self->p_, alignof(value_type)); }
@@ -5140,29 +5140,29 @@ public:
     return true;
   }
 
-  optional<T> try_remove(self^, size_type i) safe {
+  [[nodiscard]] optional<T> try_remove(self^, size_type i) safe {
     if (i >= self.size()) return .none;
     return .some(self.remove(i));
   }
 
-  optional<T> try_swap_remove(self^, size_type i) safe {
+  [[nodiscard]] optional<T> try_swap_remove(self^, size_type i) safe {
     if (i >= self.size()) return .none;
     return .some(self.swap_remove(i));
   }
 
-  bool try_swap(self^, size_type i, size_type j) safe {
+  [[nodiscard]] bool try_swap(self^, size_type i, size_type j) safe {
     if (i >= self.size() || j >= self.size()) return false;
     self.swap(i, j);
     return true;
   }
 
-  bool try_erase(self^, size_type first, size_type last) safe {
+  [[nodiscard]] bool try_erase(self^, size_type first, size_type last) safe {
     if (first > last || last > self.size()) return false;
     self.erase(first, last);
     return true;
   }
 
-  optional<vector> try_split_off(self^, size_type i) safe {
+  [[nodiscard]] optional<vector> try_split_off(self^, size_type i) safe {
     size_type n = self.size();
     if (i > n) return .none;
     vector tail{};
@@ -5216,7 +5216,7 @@ public:
   // As reserve, but if the memory can't be had the vector is left as it was
   // and the result is false; reserve panics there (Rust's
   // try_reserve_exact, with the total in place of the number to add).
-  bool try_reserve(self^, size_type n) noexcept safe {
+  [[nodiscard]] bool try_reserve(self^, size_type n) noexcept safe {
     if (n <= self.capacity()) return true;
     void* storage = try_allocate_array(n, sizeof(value_type), alignof(value_type));
     if (!storage) return false;
@@ -5233,7 +5233,7 @@ public:
 
   // As push_back, but if the vector is full and can't grow, it is left as it
   // was and .err gives t back; push_back panics there.
-  expected<(), T> try_push_back(self^, T t) noexcept safe {
+  [[nodiscard]] expected<(), T> try_push_back(self^, T t) noexcept safe {
     if (!self.try_grow_for(1)) return .err(rel t);
     __rel_write(self->p_ + self->size_, rel t);
     ++self->size_;
@@ -5244,7 +5244,7 @@ private:
 
   // As grow_for, but false, with nothing changed, if the memory can't be
   // had: for double the capacity or, failing that, for just what is needed.
-  bool try_grow_for(self^, size_type extra) noexcept safe {
+  [[nodiscard]] bool try_grow_for(self^, size_type extra) noexcept safe {
     size_type size = self.size();
     if (extra > size_type(-1) - size) return false;
     size_type need = size + extra;
@@ -5986,7 +5986,7 @@ auto split_at/(a)([T; dyn]^/a s, std::size_t mid) noexcept safe
 
 // As split_at, but none if mid is past the end (Rust's split_at_checked).
 template<class T>
-auto checked_split_at/(a)([T; dyn]^/a s, std::size_t mid) noexcept safe
+[[nodiscard]] auto checked_split_at/(a)([T; dyn]^/a s, std::size_t mid) noexcept safe
   -> optional<pair<[T; dyn]^/a, [T; dyn]^/a>>
 {
   if (mid > (*s)~length) return .none;
@@ -5996,7 +5996,7 @@ auto checked_split_at/(a)([T; dyn]^/a s, std::size_t mid) noexcept safe
 // As subslice, but none for a reversed range or one past the end (Rust's
 // get and get_mut with a range).
 template<class T>
-auto checked_subslice/(a)([T; dyn]^/a s, std::size_t begin, std::size_t end)
+[[nodiscard]] auto checked_subslice/(a)([T; dyn]^/a s, std::size_t begin, std::size_t end)
   noexcept safe -> optional<[T; dyn]^/a>
 {
   if (begin > end || end > (*s)~length) return .none;
@@ -6005,7 +6005,7 @@ auto checked_subslice/(a)([T; dyn]^/a s, std::size_t begin, std::size_t end)
 
 // The same for the elements of an array.
 template<class T, std::size_t N>
-auto checked_subslice/(a)([T; N]^/a s, std::size_t begin, std::size_t end)
+[[nodiscard]] auto checked_subslice/(a)([T; N]^/a s, std::size_t begin, std::size_t end)
   noexcept safe -> optional<[T; dyn]^/a>
 {
   [T; dyn]^/a all = s;
@@ -6013,7 +6013,7 @@ auto checked_subslice/(a)([T; N]^/a s, std::size_t begin, std::size_t end)
 }
 
 template<class T, std::size_t N>
-auto checked_subslice/(a)(const [T; N]^/a s, std::size_t begin, std::size_t end)
+[[nodiscard]] auto checked_subslice/(a)(const [T; N]^/a s, std::size_t begin, std::size_t end)
   noexcept safe -> optional<const [T; dyn]^/a>
 {
   const [T; dyn]^/a all = s;
@@ -6023,7 +6023,7 @@ auto checked_subslice/(a)(const [T; N]^/a s, std::size_t begin, std::size_t end)
 // copy and swap_ranges for slices that may differ in length: if they do,
 // nothing is written and the result is false.
 template<class T>
-bool try_copy(const [T; dyn]^ src, [T; dyn]^ dst) safe
+[[nodiscard]] bool try_copy(const [T; dyn]^ src, [T; dyn]^ dst) safe
 requires(is_clone_v<T> && requires(const T^ x) { T(cpy *x); })
 {
   if ((*src)~length != (*dst)~length) return false;
@@ -6033,7 +6033,7 @@ requires(is_clone_v<T> && requires(const T^ x) { T(cpy *x); })
 
 template<class T>
 requires detail::mutable_element<T>
-bool try_swap_ranges([T; dyn]^ a, [T; dyn]^ b) noexcept safe {
+[[nodiscard]] bool try_swap_ranges([T; dyn]^ a, [T; dyn]^ b) noexcept safe {
   if ((*a)~length != (*b)~length) return false;
   swap_ranges(a, b);
   return true;
@@ -6043,7 +6043,7 @@ bool try_swap_ranges([T; dyn]^ a, [T; dyn]^ b) noexcept safe {
 // end: then the slice is left as it was and the result is false.
 template<class T>
 requires detail::mutable_element<T>
-bool try_partial_sort([T; dyn]^ s, std::size_t count) safe {
+[[nodiscard]] bool try_partial_sort([T; dyn]^ s, std::size_t count) safe {
   if (count > (*s)~length) return false;
   partial_sort(s, count);
   return true;
@@ -6051,7 +6051,7 @@ bool try_partial_sort([T; dyn]^ s, std::size_t count) safe {
 
 template<class T, class F>
 requires detail::mutable_element<T>
-bool try_partial_sort([T; dyn]^ s, std::size_t count, F less) safe
+[[nodiscard]] bool try_partial_sort([T; dyn]^ s, std::size_t count, F less) safe
 requires detail::safe_less<F, T>
 {
   if (count > (*s)~length) return false;
@@ -6061,7 +6061,7 @@ requires detail::safe_less<F, T>
 
 template<class T>
 requires detail::mutable_element<T>
-bool try_nth_element([T; dyn]^ s, std::size_t nth) safe {
+[[nodiscard]] bool try_nth_element([T; dyn]^ s, std::size_t nth) safe {
   if (nth >= (*s)~length) return false;
   nth_element(s, nth);
   return true;
@@ -6069,7 +6069,7 @@ bool try_nth_element([T; dyn]^ s, std::size_t nth) safe {
 
 template<class T, class F>
 requires detail::mutable_element<T>
-bool try_nth_element([T; dyn]^ s, std::size_t nth, F less) safe
+[[nodiscard]] bool try_nth_element([T; dyn]^ s, std::size_t nth, F less) safe
 requires detail::safe_less<F, T>
 {
   if (nth >= (*s)~length) return false;
@@ -6630,7 +6630,7 @@ void rotate([T; dyn]^ s, std::size_t mid) noexcept safe;
 // result is false.
 template<class T>
 requires detail::mutable_element<T>
-bool try_rotate([T; dyn]^ s, std::size_t mid) noexcept safe {
+[[nodiscard]] bool try_rotate([T; dyn]^ s, std::size_t mid) noexcept safe {
   if (mid > (*s)~length) return false;
   rotate(s, mid);
   return true;
@@ -6948,7 +6948,7 @@ T integer_min() noexcept safe {
 
 // The sum, difference or product, or none when it doesn't fit in T.
 template<detail::integer T>
-optional<T> checked_add(T a, T b) noexcept safe {
+[[nodiscard]] optional<T> checked_add(T a, T b) noexcept safe {
   T r = 0;
   unsafe { bool overflow = __builtin_add_overflow(a, b, &r); }
   if (overflow) return .none;
@@ -6956,7 +6956,7 @@ optional<T> checked_add(T a, T b) noexcept safe {
 }
 
 template<detail::integer T>
-optional<T> checked_sub(T a, T b) noexcept safe {
+[[nodiscard]] optional<T> checked_sub(T a, T b) noexcept safe {
   T r = 0;
   unsafe { bool overflow = __builtin_sub_overflow(a, b, &r); }
   if (overflow) return .none;
@@ -6964,7 +6964,7 @@ optional<T> checked_sub(T a, T b) noexcept safe {
 }
 
 template<detail::integer T>
-optional<T> checked_mul(T a, T b) noexcept safe {
+[[nodiscard]] optional<T> checked_mul(T a, T b) noexcept safe {
   T r = 0;
   unsafe { bool overflow = __builtin_mul_overflow(a, b, &r); }
   if (overflow) return .none;
@@ -6974,7 +6974,7 @@ optional<T> checked_mul(T a, T b) noexcept safe {
 // The quotient, or none when b is zero or the quotient does not fit (the
 // most negative value divided by -1).
 template<detail::integer T>
-optional<T> checked_div(T a, T b) noexcept safe {
+[[nodiscard]] optional<T> checked_div(T a, T b) noexcept safe {
   if (b == 0) return .none;
   if (std::is_signed_v<T> && a == detail::integer_min<T>() &&
       b == static_cast<T>(-1))
@@ -6984,7 +6984,7 @@ optional<T> checked_div(T a, T b) noexcept safe {
 
 // The remainder, or none in the cases where checked_div gives none.
 template<detail::integer T>
-optional<T> checked_rem(T a, T b) noexcept safe {
+[[nodiscard]] optional<T> checked_rem(T a, T b) noexcept safe {
   if (b == 0) return .none;
   if (std::is_signed_v<T> && a == detail::integer_min<T>() &&
       b == static_cast<T>(-1))
@@ -6995,7 +6995,7 @@ optional<T> checked_rem(T a, T b) noexcept safe {
 // -a, or none when T can't hold it: the most negative value of a signed
 // type, and every unsigned value but zero.
 template<detail::integer T>
-optional<T> checked_neg(T a) noexcept safe {
+[[nodiscard]] optional<T> checked_neg(T a) noexcept safe {
   T r = 0;
   unsafe { bool overflow = __builtin_sub_overflow(static_cast<T>(0), a, &r); }
   if (overflow) return .none;
@@ -7013,7 +7013,7 @@ std::make_unsigned_t<T> unsigned_abs(T a) noexcept safe {
 }
 
 template<detail::integer T>
-optional<T> checked_abs(T a) noexcept safe {
+[[nodiscard]] optional<T> checked_abs(T a) noexcept safe {
   if (std::is_signed_v<T> && a == detail::integer_min<T>()) return .none;
   return .some(static_cast<T>(unsigned_abs(a)));
 }
@@ -7129,7 +7129,7 @@ bool in_range(From x) noexcept safe {
 
 // x as a To, or none when To can't hold its value (Rust's To::try_from).
 template<detail::integer To, detail::integer From>
-optional<To> checked_cast(From x) noexcept safe {
+[[nodiscard]] optional<To> checked_cast(From x) noexcept safe {
   if (!in_range<To>(x)) return .none;
   return .some(static_cast<To>(x));
 }
@@ -7574,7 +7574,7 @@ namespace detail {
 // A copy of a vector of vectors, or none if memory runs out for one of the
 // vectors. Copying an element can still panic if T's copy does.
 template<class T>
-optional<vector<vector<T>>> try_clone_rows(const vector<vector<T>>^ rows) safe {
+[[nodiscard]] optional<vector<vector<T>>> try_clone_rows(const vector<vector<T>>^ rows) safe {
   vector<vector<T>> copy{};
   if (!mut copy.try_reserve(rows.size())) return .none;
   for (std::size_t i = 0; i < rows.size(); ++i) {
@@ -7610,7 +7610,7 @@ public:
   }
 
   size_type size(const self^) noexcept safe { return self->items_.size(); }
-  bool empty(const self^) noexcept safe { return self->items_.empty(); }
+  [[nodiscard]] bool empty(const self^) noexcept safe { return self->items_.empty(); }
 
   void push(self^, T t) safe {
     mut self->items_.push_back(rel t);
@@ -7630,13 +7630,13 @@ public:
 
   // As push, but if memory runs out the stack is left as it was and .err
   // gives t back.
-  expected<(), T> try_push(self^, T t) noexcept safe {
+  [[nodiscard]] expected<(), T> try_push(self^, T t) noexcept safe {
     return mut self->items_.try_push_back(rel t);
   }
 
   // A copy of the stack, or none if memory runs out for it; `cpy` panics
   // there. Copying an element can still panic if T's copy does.
-  optional<stack> try_clone(const self^) safe requires(is_clone_v<T>) {
+  [[nodiscard]] optional<stack> try_clone(const self^) safe requires(is_clone_v<T>) {
     optional<vector<T>> items = self->items_.try_clone();
     if (items.is_none()) return .none;
     stack copy{};
@@ -7674,7 +7674,7 @@ public:
   }
 
   size_type size(const self^) noexcept safe { return self->items_.size(); }
-  bool empty(const self^) noexcept safe { return self->items_.empty(); }
+  [[nodiscard]] bool empty(const self^) noexcept safe { return self->items_.empty(); }
 
   // The greatest element; panics on an empty queue.
   const value_type^ top(const self^) noexcept safe { return self->items_.front(); }
@@ -7689,7 +7689,7 @@ public:
 
   // As push, but if memory runs out the queue is left as it was and .err
   // gives t back.
-  expected<(), T> try_push(self^, T t) safe {
+  [[nodiscard]] expected<(), T> try_push(self^, T t) safe {
     expected<(), T> put = mut self->items_.try_push_back(rel t);
     if (put.is_err()) return rel put;
     self.sift_up();
@@ -8176,7 +8176,7 @@ public:
   }
 
   size_type size(const self^) noexcept safe { return self->size_; }
-  bool empty(const self^) noexcept safe { return self->size_ == 0; }
+  [[nodiscard]] bool empty(const self^) noexcept safe { return self->size_ == 0; }
 
   // The order of the keys.
   const Less^ key_comp(const self^) noexcept safe { return ^self->less_; }
@@ -8193,7 +8193,7 @@ public:
 
   // As insert, but if memory runs out the map keeps the entries it had and
   // .err gives the key and the value back; insert panics there.
-  expected<optional<V>, entry_type> try_insert(self^, K key, V value) safe {
+  [[nodiscard]] expected<optional<V>, entry_type> try_insert(self^, K key, V value) safe {
     place at = self.first_not_before(^const key);
     if (self.found(at, ^const key))
       return .ok(.some(replace<V>(^self.entry_at(at)->value, rel value)));
@@ -8204,7 +8204,7 @@ public:
 
   // As get_or_insert, but if memory runs out the map keeps the entries it
   // had and .err gives the key and the value back.
-  expected<V^, entry_type> try_get_or_insert(self^, K key, V value) safe {
+  [[nodiscard]] expected<V^, entry_type> try_get_or_insert(self^, K key, V value) safe {
     place at = self.first_not_before(^const key);
     if (!self.found(at, ^const key)) {
       expected<place, entry_type> put = self.try_insert_at(at, entry_type{rel key, rel value});
@@ -8216,7 +8216,7 @@ public:
 
   // A copy of the map, or none if memory runs out for it; `cpy` panics
   // there. Copying an entry can still panic if the copy of K or V does.
-  optional<map> try_clone(const self^) safe
+  [[nodiscard]] optional<map> try_clone(const self^) safe
     requires(is_clone_v<K> && is_clone_v<V> && is_clone_v<Less>)
   {
     optional<vector<chunk_type>> chunks = detail::try_clone_rows(^const self->chunks_);
@@ -8506,7 +8506,7 @@ private:
 
   // As insert_at, but if memory runs out the map keeps the entries it had
   // and .err gives e back. A full chunk may have been divided all the same.
-  expected<place, entry_type> try_insert_at(self^, place at, entry_type e) safe {
+  [[nodiscard]] expected<place, entry_type> try_insert_at(self^, place at, entry_type e) safe {
     size_type chunks = self->chunks_.size();
     if (at.chunk == chunks &&
         (chunks == 0 || self->chunks_[chunks - 1].size() == chunk_capacity)) {
@@ -8783,7 +8783,7 @@ public:
     return self->entries_.size();
   }
 
-  bool empty(const self^) noexcept safe {
+  [[nodiscard]] bool empty(const self^) noexcept safe {
     return self.size() == 0;
   }
 
@@ -8799,7 +8799,7 @@ public:
 
   // As insert, but if memory runs out the map is left as it was and .err
   // gives the key and the value back; insert panics there.
-  expected<optional<V>, entry_type> try_insert(self^, K key, V value) safe {
+  [[nodiscard]] expected<optional<V>, entry_type> try_insert(self^, K key, V value) safe {
     size_type i = self.lower_bound(^const key);
     if (self.found(i, ^const key))
       return .ok(.some(replace<V>(^(^self->entries_)[i].value, rel value)));
@@ -8811,7 +8811,7 @@ public:
 
   // As get_or_insert, but if memory runs out the map is left as it was and
   // .err gives the key and the value back.
-  expected<V^, entry_type> try_get_or_insert(self^, K key, V value) safe {
+  [[nodiscard]] expected<V^, entry_type> try_get_or_insert(self^, K key, V value) safe {
     size_type i = self.lower_bound(^const key);
     if (!self.found(i, ^const key)) {
       expected<(), entry_type> added =
@@ -8823,7 +8823,7 @@ public:
 
   // A copy of the map, or none if memory runs out for it; `cpy` panics
   // there. Copying an entry can still panic if the copy of K or V does.
-  optional<flat_map> try_clone(const self^) safe
+  [[nodiscard]] optional<flat_map> try_clone(const self^) safe
     requires(is_clone_v<K> && is_clone_v<V> && is_clone_v<Less>)
   {
     optional<vector<entry_type>> entries = self->entries_.try_clone();
@@ -9261,7 +9261,7 @@ public:
     return self->size_;
   }
 
-  bool empty(const self^) noexcept safe {
+  [[nodiscard]] bool empty(const self^) noexcept safe {
     return self->size_ == 0;
   }
 
@@ -9283,7 +9283,7 @@ public:
 
   // As insert, but if memory runs out the map keeps the entries it had and
   // .err gives the key and the value back; insert panics there.
-  expected<optional<V>, entry_type> try_insert(self^, K key, V value) safe {
+  [[nodiscard]] expected<optional<V>, entry_type> try_insert(self^, K key, V value) safe {
     if (self->size_ >= self->buckets_.size()) {
       size_type more = self->buckets_.size() == 0 ? 8 : 2 * self->buckets_.size();
       // A map that has buckets works without more of them, only slower.
@@ -9305,7 +9305,7 @@ public:
 
   // As get_or_insert, but if memory runs out the map keeps the entries it
   // had and .err gives the key and the value back.
-  expected<V^, entry_type> try_get_or_insert(self^, K key, V value) safe {
+  [[nodiscard]] expected<V^, entry_type> try_get_or_insert(self^, K key, V value) safe {
     if (self->size_ >= self->buckets_.size()) {
       size_type more = self->buckets_.size() == 0 ? 8 : 2 * self->buckets_.size();
       if (!self.try_rehash(more) && self->buckets_.empty())
@@ -9326,7 +9326,7 @@ public:
 
   // A copy of the map, or none if memory runs out for it; `cpy` panics
   // there. Copying an entry can still panic if the copy of K or V does.
-  optional<unordered_map> try_clone(const self^) safe
+  [[nodiscard]] optional<unordered_map> try_clone(const self^) safe
     requires(is_clone_v<K> && is_clone_v<V> && is_clone_v<Hash>)
   {
     optional<vector<bucket_type>> buckets = detail::try_clone_rows(^const self->buckets_);
@@ -9339,7 +9339,7 @@ public:
 
   // As reserve, but if memory runs out the map is left as it was and the
   // result is false.
-  bool try_reserve(self^, size_type n) safe {
+  [[nodiscard]] bool try_reserve(self^, size_type n) safe {
     return n <= self->buckets_.size() || self.try_rehash(n < 8 ? 8 : n);
   }
 
@@ -9541,7 +9541,7 @@ private:
 
   // As rehash, but if memory runs out nothing changes and the result is
   // false. Every new bucket is given its memory before any entry moves.
-  bool try_rehash(self^, size_type n) safe {
+  [[nodiscard]] bool try_rehash(self^, size_type n) safe {
     vector<bucket_type> fresh{};
     vector<size_type> counts{};
     if (!mut fresh.try_reserve(n) || !mut counts.try_resize(n, 0)) return false;
@@ -9852,7 +9852,7 @@ public:
     return self->keys_.size();
   }
 
-  bool empty(const self^) noexcept safe {
+  [[nodiscard]] bool empty(const self^) noexcept safe {
     return self->keys_.empty();
   }
 
@@ -9865,7 +9865,7 @@ public:
 
   // As insert, but if memory runs out the set keeps the keys it had and
   // .err gives the key back; insert panics there.
-  expected<bool, K> try_insert(self^, K key) safe {
+  [[nodiscard]] expected<bool, K> try_insert(self^, K key) safe {
     if (self->keys_.contains_key(^const key)) return .ok(false);
     auto put = mut self->keys_.try_insert(rel key, present{});
     if (put.is_err()) {
@@ -9877,7 +9877,7 @@ public:
 
   // A copy of the set, or none if memory runs out for it; `cpy` panics
   // there. Copying a key can still panic if K's copy does.
-  optional<unordered_set> try_clone(const self^) safe
+  [[nodiscard]] optional<unordered_set> try_clone(const self^) safe
     requires(is_clone_v<K> && is_clone_v<Hash>)
   {
     auto keys = self->keys_.try_clone();
@@ -9889,7 +9889,7 @@ public:
 
   // As reserve, but if memory runs out the set is left as it was and the
   // result is false.
-  bool try_reserve(self^, size_type n) safe {
+  [[nodiscard]] bool try_reserve(self^, size_type n) safe {
     return mut self->keys_.try_reserve(n);
   }
 
@@ -10080,7 +10080,7 @@ public:
   }
 
   size_type size(const self^) noexcept safe { return self->keys_.size(); }
-  bool empty(const self^) noexcept safe { return self->keys_.empty(); }
+  [[nodiscard]] bool empty(const self^) noexcept safe { return self->keys_.empty(); }
 
   // The order of the keys.
   const Less^ key_comp(const self^) noexcept safe { return self->keys_.key_comp(); }
@@ -10092,7 +10092,7 @@ public:
 
   // As insert, but if memory runs out the set keeps the keys it had and
   // .err gives the key back; insert panics there.
-  expected<bool, K> try_insert(self^, K key) safe {
+  [[nodiscard]] expected<bool, K> try_insert(self^, K key) safe {
     auto put = mut self->keys_.try_insert(rel key, present{});
     if (put.is_err()) {
       auto entry = (rel put).err_or_panic();
@@ -10103,7 +10103,7 @@ public:
 
   // A copy of the set, or none if memory runs out for it; `cpy` panics
   // there. Copying a key can still panic if K's copy does.
-  optional<set> try_clone(const self^) safe
+  [[nodiscard]] optional<set> try_clone(const self^) safe
     requires(is_clone_v<K> && is_clone_v<Less>)
   {
     auto keys = self->keys_.try_clone();
@@ -10300,7 +10300,7 @@ public:
     return self->keys_.size();
   }
 
-  bool empty(const self^) noexcept safe {
+  [[nodiscard]] bool empty(const self^) noexcept safe {
     return self.size() == 0;
   }
 
@@ -10314,7 +10314,7 @@ public:
 
   // As insert, but if memory runs out the set is left as it was and .err
   // gives the key back; insert panics there.
-  expected<bool, K> try_insert(self^, K key) safe {
+  [[nodiscard]] expected<bool, K> try_insert(self^, K key) safe {
     size_type i = self.first_not_before(^const key);
     if (i < self.size() && !self->less_(^const key, ^const self->keys_[i])) return .ok(false);
     expected<(), K> put = mut self->keys_.try_insert(i, rel key);
@@ -10324,7 +10324,7 @@ public:
 
   // A copy of the set, or none if memory runs out for it; `cpy` panics
   // there. Copying a key can still panic if K's copy does.
-  optional<flat_set> try_clone(const self^) safe
+  [[nodiscard]] optional<flat_set> try_clone(const self^) safe
     requires(is_clone_v<K> && is_clone_v<Less>)
   {
     optional<vector<K>> keys = self->keys_.try_clone();
@@ -10627,7 +10627,7 @@ public:
     return self->size_;
   }
 
-  bool empty(const self^) noexcept safe {
+  [[nodiscard]] bool empty(const self^) noexcept safe {
     return self->size_ == 0;
   }
 
@@ -10750,20 +10750,20 @@ public:
   // swap, insert and remove for positions that may be out of bounds. Where
   // the other member panics, these leave the deque as it was and say so in
   // what they return; try_insert gives t back in .err.
-  bool try_swap(self^, size_type i, size_type j) safe {
+  [[nodiscard]] bool try_swap(self^, size_type i, size_type j) safe {
     if (i >= self->size_ || j >= self->size_) return false;
     self.swap(i, j);
     return true;
   }
 
-  expected<(), T> try_insert(self^, size_type i, T t) safe {
+  [[nodiscard]] expected<(), T> try_insert(self^, size_type i, T t) safe {
     // Running out of memory is reported in the same way.
     if (i > self->size_ || !self.try_grow()) return .err(rel t);
     self.insert(i, rel t);
     return .ok((,));
   }
 
-  optional<T> try_remove(self^, size_type i) safe {
+  [[nodiscard]] optional<T> try_remove(self^, size_type i) safe {
     if (i >= self->size_) return .none;
     return .some(self.remove(i));
   }
@@ -10800,14 +10800,14 @@ public:
 
   // As reserve, but if the memory can't be had the deque is left as it was
   // and the result is false; reserve panics there.
-  bool try_reserve(self^, size_type n) noexcept safe {
+  [[nodiscard]] bool try_reserve(self^, size_type n) noexcept safe {
     return n <= self->capacity_ || self.try_reallocate(n);
   }
 
   // As resize and shrink_to_fit, but if memory runs out the deque is left as
   // it was and the result is false. Copying value can still panic if T's
   // copy does.
-  bool try_resize(self^, size_type n, T value) safe requires(is_clone_v<T>) {
+  [[nodiscard]] bool try_resize(self^, size_type n, T value) safe requires(is_clone_v<T>) {
     if (n > self->capacity_) {
       // At least double, or just n if there is no memory for that.
       size_type cap = self->capacity_;
@@ -10818,7 +10818,7 @@ public:
     return true;
   }
 
-  bool try_shrink_to_fit(self^) noexcept safe {
+  [[nodiscard]] bool try_shrink_to_fit(self^) noexcept safe {
     if (self->size_ == self->capacity_) return true;
     if (self->size_ == 0) {
       self.shrink_to_fit();
@@ -10829,7 +10829,7 @@ public:
 
   // A copy of the deque, or none if memory runs out for its buffer; `cpy`
   // panics there. Copying an element can still panic if T's copy does.
-  optional<deque> try_clone(const self^) safe requires(is_clone_v<T>) {
+  [[nodiscard]] optional<deque> try_clone(const self^) safe requires(is_clone_v<T>) {
     deque copy{};
     if (!mut copy.try_reserve(self->size_)) return .none;
     for (size_type i = 0; i < self->size_; ++i)
@@ -10839,14 +10839,14 @@ public:
 
   // As push_back and push_front, but if the deque is full and can't grow, it
   // is left as it was and .err gives t back.
-  expected<(), T> try_push_back(self^, T t) noexcept safe {
+  [[nodiscard]] expected<(), T> try_push_back(self^, T t) noexcept safe {
     if (!self.try_grow()) return .err(rel t);
     unsafe { __rel_write(self->p_ + self.slot(self->size_), rel t); }
     ++self->size_;
     return .ok((,));
   }
 
-  expected<(), T> try_push_front(self^, T t) noexcept safe {
+  [[nodiscard]] expected<(), T> try_push_front(self^, T t) noexcept safe {
     if (!self.try_grow()) return .err(rel t);
     self->head_ = self->head_ == 0 ? self->capacity_ - 1 : self->head_ - 1;
     unsafe { __rel_write(self->p_ + self->head_, rel t); }
@@ -10941,7 +10941,7 @@ private:
 
   // Room for one more element: true if there is some or it could be made,
   // by doubling or, with no memory for that, by one element.
-  bool try_grow(self^) noexcept safe {
+  [[nodiscard]] bool try_grow(self^) noexcept safe {
     size_type cap = self->capacity_;
     if (self->size_ != cap) return true;
     if (cap <= size_type(-1) / 2 && self.try_reallocate(cap ? 2 * cap : 4)) return true;
@@ -10950,7 +10950,7 @@ private:
 
   // As reallocate, but if the memory can't be had nothing changes and the
   // result is false. ncap is at least the size, and not zero.
-  bool try_reallocate(self^, size_type ncap) noexcept safe {
+  [[nodiscard]] bool try_reallocate(self^, size_type ncap) noexcept safe {
     static_assert(relocates_as_bytes_v<T>);
     void* storage = try_allocate_array(ncap, sizeof(T), alignof(T));
     if (!storage) return false;
@@ -11186,7 +11186,7 @@ public:
   }
 
   size_type size(const self^) noexcept safe { return self->items_.size(); }
-  bool empty(const self^) noexcept safe { return self->items_.empty(); }
+  [[nodiscard]] bool empty(const self^) noexcept safe { return self->items_.empty(); }
 
   void push(self^, T t) safe {
     mut self->items_.push_back(rel t);
@@ -11208,13 +11208,13 @@ public:
 
   // As push, but if memory runs out the queue is left as it was and .err
   // gives t back.
-  expected<(), T> try_push(self^, T t) noexcept safe {
+  [[nodiscard]] expected<(), T> try_push(self^, T t) noexcept safe {
     return mut self->items_.try_push_back(rel t);
   }
 
   // A copy of the queue, or none if memory runs out for it; `cpy` panics
   // there. Copying an element can still panic if T's copy does.
-  optional<queue> try_clone(const self^) safe requires(is_clone_v<T>) {
+  [[nodiscard]] optional<queue> try_clone(const self^) safe requires(is_clone_v<T>) {
     optional<deque<T>> items = self->items_.try_clone();
     if (items.is_none()) return .none;
     queue copy{};
@@ -11348,7 +11348,7 @@ string display_string(const T^ x) safe {
 
 // The same, or none if the type's try_fmt reports that memory ran out.
 template<display T>
-optional<string> try_display_string(const T^ x) safe {
+[[nodiscard]] optional<string> try_display_string(const T^ x) safe {
   string out{};
   if (!impl<T, display>::try_fmt(x, ^out)) return .none;
   return .some(rel out);
@@ -11364,7 +11364,7 @@ void fmt_or_panic(const T^ x, string^ out) safe {
 
 // Adds the text of a number to out; false if memory ran out.
 template<class T>
-bool try_append_number(string^ out, T value) safe {
+[[nodiscard]] bool try_append_number(string^ out, T value) safe {
   optional<string> text = try_to_string(value);
   if (text.is_none()) return false;
   string digits = (rel text).or_panic();
@@ -11420,7 +11420,7 @@ impl const T^ : display {
   void fmt(const self^, string^ out) safe override {
     impl<T, display>::fmt(*self, out);
   }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     return impl<T, display>::try_fmt(*self, out);
   }
 };
@@ -11477,7 +11477,7 @@ impl T : default_value {
 template<detail::plain_integer T>
 impl T : display {
   void fmt(const self^, string^ out) safe override { detail::fmt_or_panic<T>(self, out); }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     return detail::try_append_number(out, *self);
   }
 };
@@ -11485,14 +11485,14 @@ impl T : display {
 template<std::floating_point T>
 impl T : display {
   void fmt(const self^, string^ out) safe override { detail::fmt_or_panic<T>(self, out); }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     return detail::try_append_number(out, *self);
   }
 };
 
 impl bool : display {
   void fmt(const self^, string^ out) safe override { detail::fmt_or_panic<bool>(self, out); }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     return out.try_append(*self ? string_view("true") : string_view("false"));
   }
 };
@@ -11501,7 +11501,7 @@ impl bool : display {
 // scalar value, as U+FFFD.
 impl char32_t : display {
   void fmt(const self^, string^ out) safe override { detail::fmt_or_panic<char32_t>(self, out); }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     char32_t c = *self;
     if (c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) c = 0xFFFD;
     return out.try_push(c);
@@ -11510,7 +11510,7 @@ impl char32_t : display {
 
 impl char : display {
   void fmt(const self^, string^ out) safe override { detail::fmt_or_panic<char>(self, out); }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     return out.try_push(static_cast<char32_t>(static_cast<unsigned char>(*self)));
   }
 };
@@ -11687,7 +11687,7 @@ impl box<T> : display {
   void fmt(const self^, string^ out) safe override {
     impl<T, display>::fmt(^const **self, out);
   }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     return impl<T, display>::try_fmt(^const **self, out);
   }
 };
@@ -11731,7 +11731,7 @@ impl rc<T> : display {
   void fmt(const self^, string^ out) safe override {
     impl<T, display>::fmt(^const **self, out);
   }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     return impl<T, display>::try_fmt(^const **self, out);
   }
 };
@@ -12367,7 +12367,7 @@ impl chrono::duration : ordered {
 
 impl parse_error : display {
   void fmt(const self^, string^ out) safe override { detail::fmt_or_panic<parse_error>(self, out); }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     string_view text = "";
     switch (*self) {
     case parse_error::empty: text = "no digits to parse"; break;
@@ -14021,7 +14021,7 @@ string join(I it, string_view separator) safe {
 // overflows. The iterator is not advanced past the item that overflows it.
 template<iterator I>
   requires detail::summable<detail::number_of_t<typename impl<I, iterator>::item_type>>
-optional<detail::number_of_t<typename impl<I, iterator>::item_type>> checked_sum(I it) safe {
+[[nodiscard]] optional<detail::number_of_t<typename impl<I, iterator>::item_type>> checked_sum(I it) safe {
   using T = detail::number_of_t<typename impl<I, iterator>::item_type>;
   T total = 0;
   while (true) {
@@ -14040,7 +14040,7 @@ optional<detail::number_of_t<typename impl<I, iterator>::item_type>> checked_sum
 
 template<iterator I>
   requires detail::summable<detail::number_of_t<typename impl<I, iterator>::item_type>>
-optional<detail::number_of_t<typename impl<I, iterator>::item_type>> checked_product(I it) safe {
+[[nodiscard]] optional<detail::number_of_t<typename impl<I, iterator>::item_type>> checked_product(I it) safe {
   using T = detail::number_of_t<typename impl<I, iterator>::item_type>;
   T total = 1;
   while (true) {
@@ -14231,7 +14231,7 @@ enum class env_error {
 
 impl env_error : display {
   void fmt(const self^, string^ out) safe override { detail::fmt_or_panic<env_error>(self, out); }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     string_view text = "";
     switch (*self) {
     case env_error::not_present: text = "environment variable not found"; break;
@@ -14243,7 +14243,7 @@ impl env_error : display {
 
 impl io_error : display {
   void fmt(const self^, string^ out) safe override { detail::fmt_or_panic<io_error>(self, out); }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     unsafe {
       char buffer[256] = {};
 #if defined(_WIN32)
@@ -14461,7 +14461,7 @@ bool display_tuple(const (Ts...,)^ t, string^ out) safe {
 template<display T, std::size_t N>
 impl [T; N] : display {
   void fmt(const self^, string^ out) safe override { detail::fmt_or_panic<[T; N]>(self, out); }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     return detail::display_slice<T>(self, out);
   }
 };
@@ -14469,7 +14469,7 @@ impl [T; N] : display {
 template<display T>
 impl vector<T> : display {
   void fmt(const self^, string^ out) safe override { detail::fmt_or_panic<vector<T>>(self, out); }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     return detail::display_slice<T>(self.slice(), out);
   }
 };
@@ -14477,7 +14477,7 @@ impl vector<T> : display {
 template<display T>
 impl deque<T> : display {
   void fmt(const self^, string^ out) safe override { detail::fmt_or_panic<deque<T>>(self, out); }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     return detail::display_items<T>(self.iter(), U'[', U']', out);
   }
 };
@@ -14487,7 +14487,7 @@ impl set<K, Less> : display {
   void fmt(const self^, string^ out) safe override {
     detail::fmt_or_panic<set<K, Less>>(self, out);
   }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     return detail::display_items<K>(self.iter(), U'{', U'}', out);
   }
 };
@@ -14497,7 +14497,7 @@ impl flat_set<K, Less> : display {
   void fmt(const self^, string^ out) safe override {
     detail::fmt_or_panic<flat_set<K, Less>>(self, out);
   }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     return detail::display_items<K>(self.iter(), U'{', U'}', out);
   }
 };
@@ -14507,7 +14507,7 @@ impl unordered_set<K, Hash> : display {
   void fmt(const self^, string^ out) safe override {
     detail::fmt_or_panic<unordered_set<K, Hash>>(self, out);
   }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     return detail::display_items<K>(self.iter(), U'{', U'}', out);
   }
 };
@@ -14517,7 +14517,7 @@ impl map<K, V, Less> : display {
   void fmt(const self^, string^ out) safe override {
     detail::fmt_or_panic<map<K, V, Less>>(self, out);
   }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     return detail::display_entries<K, V>(self.iter(), out);
   }
 };
@@ -14527,7 +14527,7 @@ impl flat_map<K, V, Less> : display {
   void fmt(const self^, string^ out) safe override {
     detail::fmt_or_panic<flat_map<K, V, Less>>(self, out);
   }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     return detail::display_entries<K, V>(self.iter(), out);
   }
 };
@@ -14537,7 +14537,7 @@ impl unordered_map<K, V, Hash> : display {
   void fmt(const self^, string^ out) safe override {
     detail::fmt_or_panic<unordered_map<K, V, Hash>>(self, out);
   }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     return detail::display_entries<K, V>(self.iter(), out);
   }
 };
@@ -14547,7 +14547,7 @@ impl pair<T1, T2> : display {
   void fmt(const self^, string^ out) safe override {
     detail::fmt_or_panic<pair<T1, T2>>(self, out);
   }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     return out.try_push(U'(') &&
            detail::display_element<T1>(^const self->first, ^*out) &&
            out.try_append(string_view(", ")) &&
@@ -14561,7 +14561,7 @@ impl (Ts...,) : display {
   void fmt(const self^, string^ out) safe override {
     detail::fmt_or_panic<(Ts...,)>(self, out);
   }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     return detail::display_tuple<Ts...>(self, out);
   }
 };
@@ -14572,7 +14572,7 @@ impl optional<T> : display {
   void fmt(const self^, string^ out) safe override {
     detail::fmt_or_panic<optional<T>>(self, out);
   }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     return match (*self) {
       .some(^const x) => out.try_append(string_view("some(")) &&
                          detail::display_element<T>(x, ^*out) && out.try_push(U')');
@@ -14587,7 +14587,7 @@ impl expected<T, E> : display {
   void fmt(const self^, string^ out) safe override {
     detail::fmt_or_panic<expected<T, E>>(self, out);
   }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     return match (*self) {
       .ok(^const x) => out.try_append(string_view("ok(")) &&
                        detail::display_element<T>(x, ^*out) && out.try_push(U')');
@@ -14817,7 +14817,7 @@ impl chrono::date_time : display {
   void fmt(const self^, string^ out) safe override {
     detail::fmt_or_panic<chrono::date_time>(self, out);
   }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     std::int64_t year = self->year;
     if (year < 0) {
       if (!out.try_push(U'-')) return false;
@@ -14838,7 +14838,7 @@ impl chrono::time_point<chrono::system_clock> : display {
     chrono::date_time d = chrono::to_utc(*self);
     impl<chrono::date_time, display>::fmt(^const d, out);
   }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     chrono::date_time d = chrono::to_utc(*self);
     return impl<chrono::date_time, display>::try_fmt(^const d, out);
   }
@@ -14848,7 +14848,7 @@ impl chrono::weekday : display {
   void fmt(const self^, string^ out) safe override {
     detail::fmt_or_panic<chrono::weekday>(self, out);
   }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     [string_view; 7] names { "Sunday", "Monday", "Tuesday", "Wednesday",
                              "Thursday", "Friday", "Saturday" };
     std::size_t i = static_cast<std::size_t>(*self);
@@ -14862,7 +14862,7 @@ impl chrono::duration : display {
   void fmt(const self^, string^ out) safe override {
     detail::fmt_or_panic<chrono::duration>(self, out);
   }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     std::int64_t ns = self->count();
     // The magnitude of the lowest value doesn't fit an int64_t.
     std::uint64_t n = static_cast<std::uint64_t>(ns);

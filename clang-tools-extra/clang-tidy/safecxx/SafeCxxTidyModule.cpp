@@ -9,6 +9,7 @@
 #include "../ClangTidy.h"
 #include "../ClangTidyModule.h"
 #include "MarkSafeCheck.h"
+#include "PanickingCallCheck.h"
 #include "ParamToBorrowCheck.h"
 
 namespace clang::tidy {
@@ -21,6 +22,7 @@ class SafeCxxModule : public ClangTidyModule {
 public:
   void addCheckFactories(ClangTidyCheckFactories &CheckFactories) override {
     CheckFactories.registerCheck<MarkSafeCheck>("safecxx-mark-safe");
+    CheckFactories.registerCheck<PanickingCallCheck>("safecxx-panicking-call");
     CheckFactories.registerCheck<ParamToBorrowCheck>("safecxx-param-to-borrow");
   }
 };

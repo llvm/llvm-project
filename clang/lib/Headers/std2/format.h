@@ -118,7 +118,7 @@ struct format_ref {
 // that reports that memory ran out, this throws, which try_format turns into
 // none; a program compiled without exceptions has only the panic.
 template<class T>
-string try_display_text(const T& value) {
+[[nodiscard]] string try_display_text(const T& value) {
   optional<string> text = try_display_string<T>(^const value);
   if (text.is_none()) {
 #if defined(__cpp_exceptions)
@@ -210,7 +210,7 @@ string format_to_string(const char* text, std::size_t size, const Args^... args)
 // running out of memory with an exception, so a program compiled without
 // exceptions is ended by the standard library there instead.
 template<class... Args>
-optional<string> try_format_to_string(const char* text, std::size_t size, const Args^... args) {
+[[nodiscard]] optional<string> try_format_to_string(const char* text, std::size_t size, const Args^... args) {
 #if defined(__cpp_exceptions)
   try {
 #endif
@@ -247,7 +247,7 @@ string format(format_string<std::type_identity_t<Args>...> fmt, const Args^... a
 // the default, which panics. A program compiled without exceptions is ended
 // by the standard library when its formatting runs out of memory.
 template<class... Args>
-optional<string> try_format(format_string<std::type_identity_t<Args>...> fmt, const Args^... args) safe {
+[[nodiscard]] optional<string> try_format(format_string<std::type_identity_t<Args>...> fmt, const Args^... args) safe {
   unsafe { return detail::try_format_to_string(fmt.data(), fmt.size(), args...); }
 }
 

@@ -398,7 +398,7 @@ public:
 
   // An arc holding t, or t back in .err if memory ran out; the constructor
   // panics there (Rust's Arc::try_new).
-  static
+  [[nodiscard]] static
   expected<arc, T> try_new(T t) noexcept safe
   {
     void* storage = try_allocate_array(1, sizeof(arc_inner), alignof(arc_inner));
@@ -481,7 +481,7 @@ public:
   // references don't prevent it, and are left without a value. Of two arcs
   // on two threads that both try, it is possible that neither gets the value
   // (Rust's Arc::try_unwrap).
-  expected<T, arc> try_unwrap(self) noexcept safe {
+  [[nodiscard]] expected<T, arc> try_unwrap(self) noexcept safe {
     // Once the strong count is 0, no upgrade can make another arc.
     std::size_t one = 1;
     if (!self.p_->strong_.compare_exchange_strong(^one, 0))
@@ -510,7 +510,7 @@ public:
 
   // As make_mut, but none, with the arc as it was, if memory runs out for
   // the new allocation. Copying the value can still panic if T's copy does.
-  optional<T^> try_make_mut(self^) safe requires(is_clone_v<T>) {
+  [[nodiscard]] optional<T^> try_make_mut(self^) safe requires(is_clone_v<T>) {
     std::size_t one = 1;
     if (!self->p_->strong_.compare_exchange_strong(^one, 0)) {
       expected<arc, T> made = try_new(cpy *self->p_->data_.get());
@@ -1105,7 +1105,7 @@ public:
 
   // The guard if the mutex was free, none if a guard holds it, whichever
   // thread that guard belongs to.
-  optional<lock_guard> try_lock(self const^) safe {
+  [[nodiscard]] optional<lock_guard> try_lock(self const^) safe {
     unsafe {
       bool locked = !detail::lock_is_held(self->mtx_.get()) &&
                     mut self->mtx_.get()->try_lock();
@@ -1242,7 +1242,7 @@ public:
   // The exclusive guard if no guard holds the mutex, and the shared guard
   // if no exclusive guard does; none otherwise, and none whenever the
   // calling thread already holds a guard of this mutex.
-  optional<lock_guard> try_lock(self const^) safe {
+  [[nodiscard]] optional<lock_guard> try_lock(self const^) safe {
     unsafe {
       bool locked = !detail::lock_is_held(self->mtx_.get()) &&
                     self->mtx_.get()&->try_lock();
@@ -1252,7 +1252,7 @@ public:
     return .some(lock_guard(self));
   }
 
-  optional<shared_lock_guard> try_lock_shared(self const^) safe {
+  [[nodiscard]] optional<shared_lock_guard> try_lock_shared(self const^) safe {
     unsafe {
       bool locked = !detail::lock_is_held(self->mtx_.get()) &&
                     self->mtx_.get()&->try_lock_shared();
@@ -1576,7 +1576,7 @@ public:
   }
 
   // Whether the count is zero.
-  bool try_wait(self const^) noexcept safe {
+  [[nodiscard]] bool try_wait(self const^) noexcept safe {
     unsafe {
       state* st = self->state_->get();
       std::lock_guard<std::mutex> guard(mut st->lock);
@@ -1633,7 +1633,7 @@ public:
   }
 
   // Takes a permit if there is one now.
-  bool try_acquire(self const^) noexcept safe {
+  [[nodiscard]] bool try_acquire(self const^) noexcept safe {
     unsafe {
       state* st = self->state_->get();
       std::lock_guard<std::mutex> guard(mut st->lock);
@@ -1644,7 +1644,7 @@ public:
   }
 
   // As acquire, giving up after the timeout.
-  bool try_acquire_for(self const^, chrono::duration timeout) noexcept safe {
+  [[nodiscard]] bool try_acquire_for(self const^, chrono::duration timeout) noexcept safe {
     unsafe {
       state* st = self->state_->get();
       auto deadline = detail::deadline_after(timeout);
@@ -1776,7 +1776,7 @@ template<class T>
 template<class T>
 (sender<T>, receiver<T>) channel(std::size_t capacity) safe;
 template<class T>
-optional<(sender<T>, receiver<T>)> try_channel(std::size_t capacity) safe;
+[[nodiscard]] optional<(sender<T>, receiver<T>)> try_channel(std::size_t capacity) safe;
 
 // Why try_send gave the value back (Rust's TrySendError).
 template<class T+>
@@ -1847,7 +1847,7 @@ public:
   }
 
   // As send, but gives the value back instead of waiting for room.
-  expected<(), try_send_error<T>> try_send(self const^, T value) safe {
+  [[nodiscard]] expected<(), try_send_error<T>> try_send(self const^, T value) safe {
     unsafe {
       detail::channel_state<T>* st = self->st_;
       std::lock_guard<std::mutex> guard(mut st->lock);
@@ -1913,7 +1913,7 @@ public:
   }
 
   // The value at the front of the queue if there is one now.
-  optional<T> try_recv(self const^) noexcept safe {
+  [[nodiscard]] optional<T> try_recv(self const^) noexcept safe {
     unsafe {
       detail::channel_state<T>* st = self->st_;
       std::lock_guard<std::mutex> guard(mut st->lock);
@@ -1962,7 +1962,7 @@ template<class T>
 // runs out. Its queue grows as values are sent, up to the capacity, and
 // running out of memory then still panics.
 template<class T>
-optional<(sender<T>, receiver<T>)> try_channel(std::size_t capacity) safe {
+[[nodiscard]] optional<(sender<T>, receiver<T>)> try_channel(std::size_t capacity) safe {
   if (capacity == 0) return .none;
   unsafe {
     detail::channel_state<T>* st = new(std::nothrow) detail::channel_state<T>(capacity);
@@ -2261,7 +2261,7 @@ impl arc<T> : display {
   void fmt(const self^, string^ out) safe override {
     impl<T, display>::fmt(^const **self, out);
   }
-  bool try_fmt(const self^, string^ out) safe override {
+  [[nodiscard]] bool try_fmt(const self^, string^ out) safe override {
     return impl<T, display>::try_fmt(^const **self, out);
   }
 };
