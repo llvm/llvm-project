@@ -32,6 +32,7 @@ def ExynosM5Model : SchedMachineModel;
 def FalkorModel : SchedMachineModel;
 def HIP12Model : SchedMachineModel;
 def KryoModel : SchedMachineModel;
+def MONAKAModel : SchedMachineModel;
 def NeoverseN1Model : SchedMachineModel;
 def NeoverseN2Model : SchedMachineModel;
 def NeoverseN3Model : SchedMachineModel;

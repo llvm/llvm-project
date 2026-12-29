@@ -390,21 +390,24 @@ namespace floating_comparison {
   __builtin_isless(X, Y) && !__builtin_isless(Y, X) &&                   \
   __builtin_islessequal(X, Y) && !__builtin_islessequal(Y, X) &&         \
   __builtin_islessgreater(X, Y) && __builtin_islessgreater(Y, X) &&      \
-  !__builtin_isunordered(X, Y) && !__builtin_isunordered(Y, X)
+  !__builtin_isunordered(X, Y) && !__builtin_isunordered(Y, X) &&        \
+  !__builtin_iseqsig(X, Y) && !__builtin_iseqsig(Y, X)
 #define EQUAL(X, Y) \
   !__builtin_isgreater(X, Y) && !__builtin_isgreater(Y, X) &&            \
   __builtin_isgreaterequal(X, Y) && __builtin_isgreaterequal(Y, X) &&    \
   !__builtin_isless(X, Y) && !__builtin_isless(Y, X) &&                  \
   __builtin_islessequal(X, Y) && __builtin_islessequal(Y, X) &&          \
   !__builtin_islessgreater(X, Y) && !__builtin_islessgreater(Y, X) &&    \
-  !__builtin_isunordered(X, Y) && !__builtin_isunordered(Y, X)
+  !__builtin_isunordered(X, Y) && !__builtin_isunordered(Y, X) &&        \
+  __builtin_iseqsig(X, Y) && __builtin_iseqsig(Y, X)
 #define UNORDERED(X, Y) \
   !__builtin_isgreater(X, Y) && !__builtin_isgreater(Y, X) &&            \
   !__builtin_isgreaterequal(X, Y) && !__builtin_isgreaterequal(Y, X) &&  \
   !__builtin_isless(X, Y) && !__builtin_isless(Y, X) &&                  \
   !__builtin_islessequal(X, Y) && !__builtin_islessequal(Y, X) &&        \
   !__builtin_islessgreater(X, Y) && !__builtin_islessgreater(Y, X) &&    \
-  __builtin_isunordered(X, Y) && __builtin_isunordered(Y, X)
+  __builtin_isunordered(X, Y) && __builtin_isunordered(Y, X) &&          \
+  !__builtin_iseqsig(X, Y) && !__builtin_iseqsig(Y, X)
 
   static_assert(LESS(0.0, 1.0));
   static_assert(LESS(0.0, __builtin_inf()));
@@ -1766,6 +1769,8 @@ namespace Memchr {
   auto &&i1 = (const signed char []){-128};
   static_assert(__builtin_memchr(&u1, -(0x0f + 1), 1) == &u1);
   static_assert(__builtin_memchr(i1, 0x80, 1) == i1);
+  static_assert(__builtin_memchr(&u1, 12, 10) == &u1); // both-error {{not an integral constant expression}} \
+                                                       // both-note {{read of dereferenced one-past-the-end pointer}}
 
   enum class E : unsigned char {};
   struct EPair { E e, f; };

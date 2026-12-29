@@ -132,6 +132,14 @@ defm : ValueField<"amdgpu-limit-wave-threshold", "unsigned", "50",
 defm : ValueField<"amdgpu-membound-threshold", "unsigned", "50",
   "Function mem bound threshold in %">;
 
+// AMDGPUPostLegalizerCombiner.cpp
+defm : OptionalValueField<"amdgpupostlegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in AMDGPUPostLegalizerCombiner pass">;
+
+// AMDGPUPreLegalizerCombiner.cpp
+defm : OptionalValueField<"amdgpuprelegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in AMDGPUPreLegalizerCombiner pass">;
+
 // AMDGPUPreloadKernelArguments.cpp
 defm : BoolField<"amdgpu-kernarg-preload", "true",
   "Enable preload kernel arguments to SGPRs">;
@@ -153,6 +161,10 @@ defm : OptionalValueField<"amdgpu-promote-alloca-to-vector-vgpr-ratio", "unsigne
   "Ratio of VGPRs to budget for promoting alloca to vectors">;
 defm : ValueField<"amdgpu-promote-alloca-vector-loop-user-weight", "unsigned", "4",
   "The bonus weight of users of allocas within loop when sorting profitable allocas">;
+
+// AMDGPURegBankCombiner.cpp
+defm : OptionalValueField<"amdgpuregbankcombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in AMDGPURegBankCombiner pass">;
 
 // AMDGPUResourceUsageAnalysis.cpp
 defm : OptionalValueField<"amdgpu-assume-dynamic-stack-object-size", "uint32_t",
@@ -195,6 +207,11 @@ let Condition = AssertsOnly in
 defm : BoolField<"amdgpu-module-splitting-serial-execution", "false",
   "use a lock file so only one process in the system can run this pass at once. useful to avoid mangled debug output in multithreaded environments">;
 
+// AMDGPUStaticSimulator.cpp
+let Condition = AssertsOnly in
+defm : BoolField<"amdgpu-static-sim-verbose", "false",
+  "Enable verbose per-instruction logging in static simulator">;
+
 // AMDGPUSwLowerLDS.cpp
 defm : BoolField<"amdgpu-asan-instrument-lds", "true",
   "Run asan instrumentation on LDS instructions lowered to global memory">;
@@ -235,6 +252,8 @@ defm : BoolField<"amdgpu-enable-remove-incompatible-functions", "true",
   "Enable removal of functions when they use features not supported by the target GPU">;
 defm : BoolField<"amdgpu-enable-rewrite-partial-reg-uses", "true",
   "Enable rewrite partial reg uses pass">;
+defm : BoolField<"amdgpu-enable-static-simulator", "false",
+  "Enable static performance simulator for AMDGPU kernels">;
 defm : BoolField<"amdgpu-enable-sw-lower-lds", "true",
   "Enable lowering of lds to global memory pass and asan instrument resulting IR">;
 defm : BoolField<"amdgpu-enable-uniform-intrinsic-combine", "true",
@@ -388,12 +407,6 @@ defm : BoolField<"amdgpu-use-aa-in-codegen", "true",
   "Enable the use of AA during codegen">;
 defm : BoolField<"amdgpu-vgpr-index-mode", "false",
   "Use GPR indexing mode instead of movrel for vector indexing">;
-
-// R600TargetMachine.cpp
-defm : BoolField<"r600-if-convert", "true",
-  "Use if conversion pass">;
-defm : BoolField<"r600-ir-structurize", "true",
-  "Use StructurizeCFG IR pass">;
 
 // SIFixSGPRCopies.cpp
 defm : BoolField<"amdgpu-enable-merge-m0", "true",

@@ -337,7 +337,10 @@ Value *SCEVExpander::InsertBinop(Instruction::BinaryOps Opcode, Value *LHS,
       BO->setHasNoSignedWrap();
     return Builder.Insert(BO);
   }
-  return Builder.CreateNoWrapBinOp(Opcode, LHS, RHS, IsNUW, IsNSW);
+  // The folder may thread the operation over an LCSSA phi and return a value
+  // defined inside another loop, so restore LCSSA form for the result.
+  Value *V = Builder.CreateNoWrapBinOp(Opcode, LHS, RHS, IsNUW, IsNSW);
+  return fixupLCSSAFormFor(V);
 }
 
 /// expandAddToGEP - Expand an addition expression with a pointer type into
@@ -721,6 +724,8 @@ Value *SCEVExpander::visitUDivExpr(SCEVUseT<const SCEVUDivExpr *> S) {
 }
 
 Value *SCEVExpander::expandDivisor(const SCEV *Divisor) {
+  // Use flags may not hold where the divisor is expanded, so drop them.
+  Divisor = Divisor->getCanonical();
   Value *V = expand(Divisor);
   if (!SafeDivisorMode)
     return V;
@@ -2217,19 +2222,24 @@ bool SCEVExpander::isHighCostExpansionHelper(
 }
 
 Value *SCEVExpander::expandCodeForPredicate(const SCEVPredicate *Pred,
-                                            Instruction *IP) {
+                                            Instruction *IP, bool NeedsFreeze) {
   assert(IP);
+  Value *Check;
   switch (Pred->getKind()) {
   case SCEVPredicate::P_Union:
-    return expandUnionPredicate(cast<SCEVUnionPredicate>(Pred), IP);
+    return expandUnionPredicate(cast<SCEVUnionPredicate>(Pred), IP,
+                                NeedsFreeze);
   case SCEVPredicate::P_Compare:
-    return expandComparePredicate(cast<SCEVComparePredicate>(Pred), IP);
+    Check = expandComparePredicate(cast<SCEVComparePredicate>(Pred), IP);
+    break;
   case SCEVPredicate::P_Wrap: {
     auto *AddRecPred = cast<SCEVWrapPredicate>(Pred);
-    return expandWrapPredicate(AddRecPred, IP);
+    Check = expandWrapPredicate(AddRecPred, IP);
+    break;
   }
   }
-  llvm_unreachable("Unknown SCEV predicate type");
+
+  return NeedsFreeze ? Builder.CreateFreeze(Check) : Check;
 }
 
 Value *SCEVExpander::expandComparePredicate(const SCEVComparePredicate *Pred,
@@ -2393,11 +2403,11 @@ Value *SCEVExpander::expandWrapPredicate(const SCEVWrapPredicate *Pred,
 }
 
 Value *SCEVExpander::expandUnionPredicate(const SCEVUnionPredicate *Union,
-                                          Instruction *IP) {
+                                          Instruction *IP, bool NeedsFreeze) {
   // Loop over all checks in this set.
   SmallVector<Value *> Checks;
   for (const auto *Pred : Union->getPredicates()) {
-    Checks.push_back(expandCodeForPredicate(Pred, IP));
+    Checks.push_back(expandCodeForPredicate(Pred, IP, NeedsFreeze));
     Builder.SetInsertPoint(IP);
   }
 
@@ -2481,8 +2491,9 @@ struct SCEVFindUnsafe {
 
   bool follow(const SCEV *S) {
     if (const SCEVUDivExpr *D = dyn_cast<SCEVUDivExpr>(S)) {
-      if (!SE.isKnownNonZero(D->getRHS()) ||
-          !SE.isGuaranteedNotToBePoison(D->getRHS())) {
+      // Divisors are expanded without use flags, see expandDivisor.
+      const SCEV *RHS = D->getRHS()->getCanonical();
+      if (!SE.isKnownNonZero(RHS) || !SE.isGuaranteedNotToBePoison(RHS)) {
         IsUnsafe = true;
         return false;
       }

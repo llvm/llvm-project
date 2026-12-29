@@ -90,6 +90,7 @@ endif()
 
 set(environ_internal_deps
   libc.config.app_h
+  libc.hdr.stdint_proxy
   libc.hdr.types.size_t
   libc.src.__support.checked_ptr
   libc.src.__support.CPP.new
@@ -492,14 +493,14 @@ add_entrypoint_object(
   HDRS
     mbstowcs.h
   DEPENDS
+    libc.hdr.stdint_proxy
     libc.hdr.types.size_t
     libc.hdr.types.wchar_t
-    libc.src.__support.common
-    libc.src.__support.macros.config
-    libc.src.__support.macros.null_check
     libc.src.__support.libc_errno
+    libc.src.__support.macros.null_check
     libc.src.__support.wchar.mbstate
     libc.src.__support.wchar.mbsnrtowcs
+    libc.src.errno.errno
 )
 
 add_entrypoint_object(
@@ -522,10 +523,14 @@ add_entrypoint_object(
   HDRS
     wcstombs.h
   DEPENDS
+    libc.hdr.stdint_proxy
+    libc.hdr.types.size_t
     libc.hdr.types.wchar_t
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.null_check
     libc.src.__support.wchar.mbstate
     libc.src.__support.wchar.wcsnrtombs
-    libc.src.__support.libc_errno
+    libc.src.errno.errno
 )
 
 if(NOT LIBC_TARGET_OS_IS_BAREMETAL AND NOT LIBC_TARGET_OS_IS_GPU)

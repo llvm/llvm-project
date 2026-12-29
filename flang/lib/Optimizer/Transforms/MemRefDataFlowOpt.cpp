@@ -16,10 +16,8 @@
 #include "llvm/ADT/SmallVector.h"
 #include <optional>
 
-namespace fir {
 #define GEN_PASS_DEF_MEMREFDATAFLOWOPT
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "fir-memref-dataflow-opt"
 

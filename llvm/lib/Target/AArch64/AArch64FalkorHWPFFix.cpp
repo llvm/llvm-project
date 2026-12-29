@@ -46,6 +46,7 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/DebugCounter.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/Transforms/Utils.h"
 #include <iterator>
 #include <utility>
 
@@ -84,10 +85,12 @@ public:
   FalkorMarkStridedAccessesLegacy() : FunctionPass(ID) {}
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.setPreservesCFG();
     AU.addRequired<TargetPassConfig>();
     AU.addPreserved<DominatorTreeWrapperPass>();
     AU.addRequired<LoopInfoWrapperPass>();
     AU.addPreserved<LoopInfoWrapperPass>();
+    AU.addPreservedID(LoopSimplifyID);
     AU.addRequired<ScalarEvolutionWrapperPass>();
     AU.addPreserved<ScalarEvolutionWrapperPass>();
   }
@@ -699,6 +702,7 @@ void FalkorHWPFFix::runOnLoop(MachineLoop &L, MachineFunction &Fn) {
     return;
 
   MachineRegisterInfo &MRI = Fn.getRegInfo();
+  DebugCounters &DC = Fn.getFunction().getContext().getDebugCounters();
 
   // Go through all the basic blocks in the current loop and fix any streaming
   // loads to avoid collisions with any other loads.
@@ -725,7 +729,7 @@ void FalkorHWPFFix::runOnLoop(MachineLoop &L, MachineFunction &Fn) {
       bool Fixed = false;
       LLVM_DEBUG(dbgs() << "Attempting to fix tag collision: " << MI);
 
-      if (!DebugCounter::shouldExecute(FixCounter)) {
+      if (!DC.shouldExecute(FixCounter)) {
         LLVM_DEBUG(dbgs() << "Skipping fix due to debug counter:\n  " << MI);
         continue;
       }

@@ -30,6 +30,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/SparseBitVector.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineConstantPool.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -82,6 +83,10 @@ public:
   StringRef getPassName() const override { return X86SLHPassName; }
   bool runOnMachineFunction(MachineFunction &MF) override;
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 
   /// Pass identification, replacement for typeid.
   static char ID;
@@ -2230,6 +2235,7 @@ void X86SpeculativeLoadHardeningImpl::hardenIndirectCallOrJumpInstr(
 PreservedAnalyses
 X86SpeculativeLoadHardeningPass::run(MachineFunction &MF,
                                      MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   X86SpeculativeLoadHardeningImpl Impl;
   const bool Changed = Impl.run(MF);
   LLVM_DEBUG(dbgs() << "Final speculative load hardened function:\n"; MF.dump();

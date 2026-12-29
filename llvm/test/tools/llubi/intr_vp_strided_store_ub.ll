@@ -59,16 +59,16 @@ define void @constant_mem() {
   ret void
 }
 
-; Without an align attribute the base pointer must have the ABI alignment of
-; i32, even though lane 0 is disabled and lane 1 is aligned.
+; The align attribute applies to the base pointer even though lane 0 is
+; disabled and lane 1 is aligned.
 define void @misaligned_base() {
 ; MISALIGNED-BASE: Entering function: misaligned_base
 ; MISALIGNED-BASE-NEXT: %p = getelementptr i8, ptr @a, i64 2 => ptr 0x12 [@a + 2]
 ; MISALIGNED-BASE-NEXT: Stacktrace:
-; MISALIGNED-BASE-NEXT: #0   call void @llvm.experimental.vp.strided.store.v4i32.p0.i64(<4 x i32> zeroinitializer, ptr %p, i64 2, <4 x i1> <i1 false, i1 true, i1 false, i1 false>, i32 2) at @misaligned_base <stdin>:{{[0-9]+}}
+; MISALIGNED-BASE-NEXT: #0   call void @llvm.experimental.vp.strided.store.v4i32.p0.i64(<4 x i32> zeroinitializer, ptr align 4 %p, i64 2, <4 x i1> <i1 false, i1 true, i1 false, i1 false>, i32 2) at @misaligned_base <stdin>:{{[0-9]+}}
 ; MISALIGNED-BASE-NEXT: Immediate UB detected: Invalid memory access with a poison pointer.
 ; MISALIGNED-BASE-NEXT: error: Execution of function 'misaligned_base' failed.
   %p = getelementptr i8, ptr @a, i64 2
-  call void @llvm.experimental.vp.strided.store(<4 x i32> zeroinitializer, ptr %p, i64 2, <4 x i1> <i1 false, i1 true, i1 false, i1 false>, i32 2)
+  call void @llvm.experimental.vp.strided.store(<4 x i32> zeroinitializer, ptr align 4 %p, i64 2, <4 x i1> <i1 false, i1 true, i1 false, i1 false>, i32 2)
   ret void
 }

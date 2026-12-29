@@ -15,11 +15,11 @@
 #include "llvm/Analysis/MLModelRunner.h"
 #include "llvm/Analysis/TensorSpec.h"
 #include "llvm/CodeGen/RegAllocEvictionAdvisor.h"
+#include "llvm/CodeGen/RegAllocPriorityAdvisor.h"
 #if defined(LLVM_HAVE_TF_AOT_REGALLOCEVICTMODEL) || defined(LLVM_HAVE_TFLITE)
 #include "llvm/Analysis/ModelUnderTrainingRunner.h"
 #include "llvm/Analysis/Utils/TrainingLogger.h"
 #endif
-#include "MLRegAllocEvictAdvisor.h"
 #include "llvm/Analysis/NoInferenceModelRunner.h"
 #include "llvm/Analysis/ReleaseModeModelRunner.h"
 #include "llvm/Analysis/Utils/MLGOUtils.h"
@@ -30,6 +30,7 @@
 #include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/Passes.h"
+#include "llvm/CodeGen/RegAllocScoringPass.h"
 #include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/CodeGen/VirtRegMap.h"
 #include "llvm/IR/Module.h"
@@ -55,7 +56,7 @@ using CompiledModelType = NoopSavedModelImpl;
 #endif
 
 #include "llvm/Analysis/EmitCModelRunner.h"
-#include "llvm/CodeGen/RegAllocEvictModels.h"
+#include "llvm/CodeGen/RegAllocEvictModels.inc"
 
 enum class MLGORegAllocModelChoice {
   Default,
@@ -83,7 +84,8 @@ createMLGORegAllocModelRunner(LLVMContext &Ctx,
     return nullptr;
 #define MLGO_MODEL(CLASS_NAME, CLI_FLAG)                                       \
   case MLGORegAllocModelChoice::CLASS_NAME:                                    \
-    return std::make_unique<EmitCModelRunner<CLASS_NAME>>(Ctx, InputFeatures);
+    return EmitCModelRunner<CLASS_NAME>::createAndEnsureValid(Ctx,             \
+                                                              InputFeatures);
 #include "llvm/CodeGen/RegAllocEvictModels.def"
   }
   llvm_unreachable("Unknown MLGO model type!");
@@ -132,13 +134,13 @@ extern cl::opt<unsigned> EvictInterferenceCutoff;
 } // namespace llvm
 
 namespace {
-class RegAllocScoring : public MachineFunctionPass {
+class RegAllocScoringLegacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  RegAllocScoring() : MachineFunctionPass(ID) {}
+  RegAllocScoringLegacy() : MachineFunctionPass(ID) {}
 
-  ~RegAllocScoring() override = default;
+  ~RegAllocScoringLegacy() override = default;
 
   StringRef getPassName() const override {
     return "Register Allocation Pass Scoring";
@@ -158,12 +160,12 @@ public:
 };
 } // namespace
 
-char RegAllocScoring::ID = 0;
-FunctionPass *llvm::createRegAllocScoringPass() {
-  return new RegAllocScoring();
+char RegAllocScoringLegacy::ID = 0;
+FunctionPass *llvm::createRegAllocScoringLegacyPass() {
+  return new RegAllocScoringLegacy();
 }
 
-INITIALIZE_PASS(RegAllocScoring, "regallocscoringpass",
+INITIALIZE_PASS(RegAllocScoringLegacy, "regalloc-scoring",
                 "Register Allocation Scoring Pass", false, false)
 
 // ===================================
@@ -315,11 +317,11 @@ protected:
 
   /// Load the features of the given VirtReg (allocated or not) at column Pos,
   /// but if  that can't be evicted, return false instead.
-  bool
-  loadInterferenceFeatures(const LiveInterval &VirtReg, MCRegister PhysReg,
-                           bool IsHint, const SmallVirtRegSet &FixedRegisters,
-                           llvm::SmallVectorImpl<float> &Largest, size_t Pos,
-                           SmallVectorImpl<LRStartEndInfo> &LRPosInfo) const;
+  bool loadInterferenceFeatures(const LiveInterval &VirtReg, MCRegister PhysReg,
+                                bool IsHint,
+                                const SmallVirtRegSet &FixedRegisters,
+                                llvm::SmallVectorImpl<float> &Largest,
+                                size_t Pos) const;
 
 private:
   static float getInitialQueueSize(const MachineFunction &MF);
@@ -331,8 +333,8 @@ private:
 
   void extractFeatures(const SmallVectorImpl<const LiveInterval *> &Intervals,
                        llvm::SmallVectorImpl<float> &Largest, size_t Pos,
-                       int64_t IsHint, int64_t LocalIntfsCount, float NumUrgent,
-                       SmallVectorImpl<LRStartEndInfo> &LRPosInfo) const;
+                       int64_t IsHint, int64_t LocalIntfsCount,
+                       float NumUrgent) const;
 
   // Point-in-time: we didn't learn this, so we always delegate to the
   // default.
@@ -677,8 +679,7 @@ int64_t MLEvictAdvisor::tryFindEvictionCandidatePosition(
 bool MLEvictAdvisor::loadInterferenceFeatures(
     const LiveInterval &VirtReg, MCRegister PhysReg, bool IsHint,
     const SmallVirtRegSet &FixedRegisters,
-    llvm::SmallVectorImpl<float> &Largest, size_t Pos,
-    llvm::SmallVectorImpl<LRStartEndInfo> &LRPosInfo) const {
+    llvm::SmallVectorImpl<float> &Largest, size_t Pos) const {
   // It is only possible to evict virtual register interference.
   if (Matrix->checkInterference(VirtReg, PhysReg) > LiveRegMatrix::IK_VirtReg) {
     // leave unavailable
@@ -748,7 +749,7 @@ bool MLEvictAdvisor::loadInterferenceFeatures(
   // OK, so if we made it this far, this LR is an eviction candidate, load its
   // features.
   extractFeatures(InterferingIntervals, Largest, Pos, IsHint, LocalIntfs,
-                  NumUrgent, LRPosInfo);
+                  NumUrgent);
   return true;
 }
 
@@ -791,7 +792,6 @@ MCRegister MLEvictAdvisor::tryFindEvictionCandidate(
   // reset all the features to 0) Use Pos to capture the column we load
   // features at - in AllocationOrder order.
   size_t Pos = 0;
-  SmallVector<LRStartEndInfo, MaxColumnsCapacityHint> LRPosInfo;
   for (auto I = Order.begin(), E = Order.getOrderLimitEnd(OrderLimit); I != E;
        ++I, ++Pos) {
     if (Pos == CandidateVirtRegPos)
@@ -805,7 +805,7 @@ MCRegister MLEvictAdvisor::tryFindEvictionCandidate(
       continue;
     }
     if (loadInterferenceFeatures(VirtReg, PhysReg, I.isHint(), FixedRegisters,
-                                 Largest, Pos, LRPosInfo)) {
+                                 Largest, Pos)) {
       ++Available;
       Regs[Pos] = std::make_pair(PhysReg, true);
     }
@@ -822,7 +822,7 @@ MCRegister MLEvictAdvisor::tryFindEvictionCandidate(
     extractFeatures(SmallVector<const LiveInterval *, 1>(1, &VirtReg), Largest,
                     CandidateVirtRegPos, /*IsHint*/ 0,
                     /*LocalIntfsCount*/ 0,
-                    /*NumUrgent*/ 0.0, LRPosInfo);
+                    /*NumUrgent*/ 0.0);
   assert(InitialQSize > 0.0 && "We couldn't have gotten here if we had "
                                "nothing to allocate initially.");
   // Normalize the features.
@@ -923,8 +923,7 @@ MLEvictAdvisor::getLIFeatureComponents(const LiveInterval &LI) const {
 void MLEvictAdvisor::extractFeatures(
     const SmallVectorImpl<const LiveInterval *> &Intervals,
     llvm::SmallVectorImpl<float> &Largest, size_t Pos, int64_t IsHint,
-    int64_t LocalIntfsCount, float NumUrgent,
-    SmallVectorImpl<LRStartEndInfo> &LRPosInfo) const {
+    int64_t LocalIntfsCount, float NumUrgent) const {
   int64_t NumDefsAndUses = 0;
   int64_t NumBrokenHints = 0;
   double R = 0.0;
@@ -1071,22 +1070,42 @@ int64_t DevelopmentModeEvictAdvisor::tryFindEvictionCandidatePosition(
   return Ret;
 }
 
-bool RegAllocScoring::runOnMachineFunction(MachineFunction &MF) {
+static void scoreRegAlloc(MachineFunction &MF,
+                          RegAllocEvictionAdvisorProvider &EvictProvider,
+                          RegAllocPriorityAdvisorProvider &PriorityProvider,
+                          MachineBlockFrequencyInfo &MBFI) {
   std::optional<float> CachedReward;
   auto GetReward = [&]() {
     if (!CachedReward)
-      CachedReward = static_cast<float>(
-          calculateRegAllocScore(
-              MF, getAnalysis<MachineBlockFrequencyInfoWrapperPass>().getMBFI())
-              .getScore());
+      CachedReward =
+          static_cast<float>(calculateRegAllocScore(MF, MBFI).getScore());
     return *CachedReward;
   };
 
-  getAnalysis<RegAllocEvictionAdvisorAnalysisLegacy>().logRewardIfNeeded(
-      MF, GetReward);
-  getAnalysis<RegAllocPriorityAdvisorAnalysisLegacy>().logRewardIfNeeded(
-      MF, GetReward);
+  EvictProvider.logRewardIfNeeded(MF, GetReward);
+  PriorityProvider.logRewardIfNeeded(MF, GetReward);
+}
+bool RegAllocScoringLegacy::runOnMachineFunction(MachineFunction &MF) {
+  RegAllocEvictionAdvisorProvider &EvictProvider =
+      getAnalysis<RegAllocEvictionAdvisorAnalysisLegacy>().getProvider();
+  RegAllocPriorityAdvisorProvider &PriorityProvider =
+      getAnalysis<RegAllocPriorityAdvisorAnalysisLegacy>().getProvider();
+  MachineBlockFrequencyInfo &MBFI =
+      getAnalysis<MachineBlockFrequencyInfoWrapperPass>().getMBFI();
+  scoreRegAlloc(MF, EvictProvider, PriorityProvider, MBFI);
   return false;
+}
+PreservedAnalyses
+RegAllocScoringPass::run(MachineFunction &MF,
+                         MachineFunctionAnalysisManager &MFAM) {
+  RegAllocEvictionAdvisorProvider &EvictProvider =
+      *MFAM.getResult<RegAllocEvictionAdvisorAnalysis>(MF).Provider;
+  RegAllocPriorityAdvisorProvider &PriorityProvider =
+      *MFAM.getResult<RegAllocPriorityAdvisorAnalysis>(MF).Provider;
+  MachineBlockFrequencyInfo &MBFI =
+      MFAM.getResult<MachineBlockFrequencyAnalysis>(MF);
+  scoreRegAlloc(MF, EvictProvider, PriorityProvider, MBFI);
+  return PreservedAnalyses::all();
 }
 #endif // #ifdef LLVM_HAVE_TFLITE
 
@@ -1116,5 +1135,11 @@ llvm::createReleaseModeAdvisorAnalysisLegacy() {
 
 // In all cases except development mode, we don't need scoring.
 #if !defined(LLVM_HAVE_TFLITE)
-bool RegAllocScoring::runOnMachineFunction(MachineFunction &) { return false; }
+bool RegAllocScoringLegacy::runOnMachineFunction(MachineFunction &) {
+  return false;
+}
+PreservedAnalyses RegAllocScoringPass::run(MachineFunction &,
+                                           MachineFunctionAnalysisManager &) {
+  return PreservedAnalyses::all();
+}
 #endif

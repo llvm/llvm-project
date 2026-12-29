@@ -4,6 +4,8 @@
 # RUN: llc -mtriple=amdgpu12.50-amd-amdhsa -amdgpu-xnack=1 -run-pass=si-insert-async-barrier-arrive-workaround,si-insert-waitcnts -o - %s | FileCheck %s --check-prefix=ON
 # RUN: llc -mtriple=amdgpu12.50-amd-amdhsa -amdgpu-xnack=0 -run-pass=si-insert-async-barrier-arrive-workaround,si-insert-waitcnts -o - %s | FileCheck %s --check-prefix=OFF
 # RUN: llc -mtriple=amdgpu12.51-amd-amdhsa -amdgpu-xnack=0 -run-pass=si-insert-async-barrier-arrive-workaround,si-insert-waitcnts -o - %s | FileCheck %s --check-prefix=OFF
+# RUN: llc -mtriple=amdgpu12.5-amd-amdhsa -run-pass=si-insert-async-barrier-arrive-workaround,si-insert-waitcnts -o - %s | FileCheck %s --check-prefix=ON
+# RUN: llc -mtriple=amdgpu12.60-amd-amdhsa -run-pass=si-insert-async-barrier-arrive-workaround,si-insert-waitcnts -o - %s | FileCheck %s --check-prefix=OFF
 
 --- |
   define amdgpu_kernel void @live_scc() { ret void }
@@ -17,7 +19,6 @@
 
 ---
 name: live_scc
-tracksRegLiveness: true
 machineFunctionInfo:
   isEntryFunction: true
   sgprForEXECCopy: '$sgpr105'
@@ -55,7 +56,6 @@ body: |
 
 ---
 name: empty_exec
-tracksRegLiveness: true
 machineFunctionInfo:
   isEntryFunction: true
   sgprForEXECCopy: '$sgpr105'
@@ -94,7 +94,6 @@ body: |
 
 ---
 name: no_arrive
-tracksRegLiveness: true
 machineFunctionInfo:
   isEntryFunction: true
 body: |
@@ -119,7 +118,6 @@ body: |
 
 ---
 name: multiple_arrivals
-tracksRegLiveness: true
 machineFunctionInfo:
   isEntryFunction: true
   sgprForEXECCopy: '$sgpr105'
@@ -173,7 +171,6 @@ body: |
 
 ---
 name: partial_wait
-tracksRegLiveness: true
 machineFunctionInfo:
   isEntryFunction: true
   sgprForEXECCopy: '$sgpr105'
@@ -212,7 +209,6 @@ body: |
 
 ---
 name: expert_partial_wait
-tracksRegLiveness: true
 machineFunctionInfo:
   isEntryFunction: true
   sgprForEXECCopy: '$sgpr105'

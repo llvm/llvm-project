@@ -903,11 +903,6 @@ ClangExpressionParser::ClangExpressionParser(
   // 7. Most of this we get from the CompilerInstance, but we also want to give
   // the context an ExternalASTSource.
 
-  auto &PP = m_compiler->getPreprocessor();
-  auto &builtin_context = PP.getBuiltinInfo();
-  builtin_context.initializeBuiltins(PP.getIdentifierTable(),
-                                     m_compiler->getLangOpts());
-
   m_compiler->createASTContext();
   clang::ASTContext &ast_context = m_compiler->getASTContext();
 
@@ -1577,9 +1572,10 @@ lldb_private::Status ClangExpressionParser::DoPrepareForExecution(
 
   if (decl_map) {
     StreamString error_stream;
-    IRForTarget ir_for_target(
-        decl_map, m_expr.NeedsVariableResolution(), *execution_unit_sp,
-        error_stream, execution_policy, function_name.AsCString(nullptr));
+    IRForTarget ir_for_target(decl_map, m_expr.NeedsVariableResolution(),
+                              execution_unit_sp->GetExternalSymbolResolver(),
+                              error_stream, execution_policy,
+                              function_name.AsCString(nullptr));
 
     if (!ir_for_target.runOnModule(*execution_unit_sp->GetModule())) {
       err = Status(error_stream.GetString().str());

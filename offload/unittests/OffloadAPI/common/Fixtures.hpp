@@ -9,6 +9,7 @@
 #include <OffloadAPI.h>
 #include <OffloadPrint.hpp>
 #include <algorithm>
+#include <atomic>
 #include <gtest/gtest.h>
 #include <optional>
 #include <string>
@@ -161,7 +162,7 @@ struct ManuallyTriggeredTask {
   std::mutex M;
   std::condition_variable CV;
   bool Flag = false;
-  ol_event_handle_t CompleteEvent;
+  ol_event_handle_t CompleteEvent = nullptr;
 
   ol_result_t enqueue(ol_queue_handle_t Queue) {
     if (auto Err = olLaunchHostFunction(
@@ -181,13 +182,30 @@ struct ManuallyTriggeredTask {
     EXPECT_TRUE(Flag);
   }
 
+  /// Unblocks the host task without waiting for it to finish.
+  void release() {
+    {
+      std::lock_guard<std::mutex> Lock(M);
+      Flag = true;
+    }
+    CV.notify_all();
+  }
+
   ol_result_t trigger() {
-    Flag = true;
-    CV.notify_one();
+    release();
 
     return olSyncEvent(CompleteEvent);
   }
 };
+
+/// Enqueues a host function on \p Queue that sets \p Flag.
+inline ol_result_t enqueueSetFlag(ol_queue_handle_t Queue,
+                                  std::atomic<bool> &Flag) {
+  return olLaunchHostFunction(
+      Queue,
+      [](void *Data) { static_cast<std::atomic<bool> *>(Data)->store(true); },
+      &Flag);
+}
 
 struct OffloadTest : ::testing::Test {
   ol_device_handle_t Host = TestEnvironment::getHostDevice();
@@ -447,6 +465,19 @@ inline DeviceSetsVec groupedCompatibleDevices() {
   for (auto &[Key, Devices] : Groups)
     if (Devices.size() > 1)
       Res.push_back(std::move(Devices));
+  return Res;
+}
+
+// Each device paired with the next one, wrapping around from the last device
+// to the first: (#0, #1), (#1, #2), ..., (#N-1, #0).
+inline std::vector<std::pair<TestEnvironment::Device, TestEnvironment::Device>>
+allAdjacentDevicePairs(const DevicesVec &Devices) {
+  std::vector<std::pair<TestEnvironment::Device, TestEnvironment::Device>> Res;
+  if (Devices.size() < 2)
+    return Res;
+
+  for (size_t I = 0; I < Devices.size(); ++I)
+    Res.push_back({Devices[I], Devices[(I + 1) % Devices.size()]});
   return Res;
 }
 

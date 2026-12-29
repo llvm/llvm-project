@@ -2239,7 +2239,8 @@ void Sema::DiagnoseUnusedButSetDecl(const VarDecl *VD,
     return;
 
   //  In C++, `_` variables behave as if they were maybe_unused
-  if (VD->hasAttr<UnusedAttr>() || VD->isPlaceholderVar(getLangOpts()))
+  if (VD->hasAttr<UnusedAttr>() || VD->hasAttr<UsedAttr>() ||
+      VD->isPlaceholderVar(getLangOpts()))
     return;
 
   const auto *Ty = VD->getType().getTypePtr()->getBaseElementTypeUnsafe();
@@ -4938,8 +4939,8 @@ void Sema::MergeVarDecl(VarDecl *New, LookupResult &Previous) {
     return New->setInvalidDecl();
   }
 
-  if (New->isInline() && !Old->getMostRecentDecl()->isInline()) {
-    if (VarDecl *Def = Old->getDefinition()) {
+  if (New->isInline()) {
+    if (VarDecl *Def = Old->getDefinition(); Def && !Def->isInline()) {
       // C++1z [dcl.fcn.spec]p4:
       //   If the definition of a variable appears in a translation unit before
       //   its first declaration as inline, the program is ill-formed.
@@ -9075,10 +9076,12 @@ void Sema::CheckVariableDeclarationType(VarDecl *NewVD) {
   }
 
   // The top-level type of a variable declaration cannot have a SYCL address
-  // space qualifier.
+  // space qualifier. The exception is an extern declaration of an array of
+  // unknown bound in the local address space which is mapped to the
+  // dynamically allocated local memory region for a kernel launch.
   if (getLangOpts().isSYCL()) {
     LangAS AS = Context.getBaseElementType(T).getAddressSpace();
-    if (isSYCLAddressSpace(AS)) {
+    if (isSYCLAddressSpace(AS) && !SemaSYCL::isDynamicLocalMemoryDecl(NewVD)) {
       Diag(NewVD->getLocation(), diag::err_sycl_address_space_qualified_object)
           << Qualifiers::getAddrSpaceAsString(AS);
       NewVD->setInvalidDecl();
@@ -9932,6 +9935,9 @@ static bool isOpenCLSizeDependentType(ASTContext &C, QualType Ty) {
 }
 
 static OpenCLParamType getOpenCLKernelParameterType(Sema &S, QualType PT) {
+  if (PT->isCooperativeMatrixType())
+    return InvalidKernelParam;
+
   if (PT->isDependentType())
     return InvalidKernelParam;
 
@@ -10873,6 +10879,10 @@ Sema::ActOnFunctionDeclarator(Scope *S, Declarator &D, DeclContext *DC,
   // Finally, we know we have the right number of parameters, install them.
   NewFD->setParams(Params);
 
+  // Now that the parameter types are known, find the hidden friends of
+  // imported class template instantiations that this may redeclare.
+  LookupImportedHiddenFriendRedeclarations(NewFD, Previous);
+
   // If this declarator is a declaration and not a definition, its parameters
   // will not be pushed onto a scope chain. That means we will not issue any
   // reserved identifier warnings for the declaration, but we will for the
@@ -11257,6 +11267,13 @@ Sema::ActOnFunctionDeclarator(Scope *S, Declarator &D, DeclContext *DC,
       Diag(NewFD->getLocation(), diag::ext_out_of_line_declaration)
         << D.getCXXScopeSpec().getRange();
     }
+  }
+
+  if (getLangOpts().HLSL &&
+      getLangOpts().getHLSLVersion() < LangOptions::HLSL_202x) {
+    if (const auto *MD = dyn_cast<CXXMethodDecl>(NewFD);
+        MD && !MD->isStatic() && MD->isConst())
+      Diag(MD->getLocation(), diag::ext_hlsl_const_member_function);
   }
 
   if (getLangOpts().HLSL && D.isFunctionDefinition()) {
@@ -14344,6 +14361,15 @@ void Sema::AddInitializerToDecl(Decl *RealDecl, Expr *Init, bool DirectInit) {
     return;
   }
 
+  // Dynamic local memory cannot be initialized.
+  if (getLangOpts().isSYCL() &&
+      VDecl->getType().getAddressSpace() == LangAS::sycl_local) {
+    Diag(VDecl->getLocation(), diag::err_sycl_address_space_qualified_object)
+        << Qualifiers::getAddrSpaceAsString(LangAS::sycl_local);
+    VDecl->setInvalidDecl();
+    return;
+  }
+
   // The LoaderUninitialized attribute acts as a definition (of undef).
   if (VDecl->hasAttr<LoaderUninitializedAttr>()) {
     Diag(VDecl->getLocation(), diag::err_loader_uninitialized_cant_init);
@@ -14755,6 +14781,12 @@ void Sema::ActOnUninitializedDecl(Decl *RealDecl) {
       return;
 
     this->CheckAttributesOnDeducedType(RealDecl);
+
+    // Don't diagnose dynamic local memory declarations in template
+    // instantiations. We would have already diagnosed them in the template or,
+    // if the type is dependent, once the type is known.
+    if (getLangOpts().isSYCL() && !inTemplateInstantiation())
+      SYCL().CheckDynamicLocalMemoryDecl(Var);
 
     // C++11 [class.static.data]p3: A static data member can be declared with
     // the constexpr specifier; if so, its declaration shall specify
@@ -16503,14 +16535,8 @@ LambdaScopeInfo *Sema::RebuildLambdaScopeInfo(CXXMethodDecl *CallOperator) {
   LSI->AfterParameterList = CurContext == CallOperator;
   LSI->BeforeCompoundStatement = false;
 
-  // GLTemplateParameterList is necessary for getCurGenericLambda() which is
-  // used at the point of dealing with potential captures.
-  //
-  // We don't use LambdaClass->isGenericLambda() because this value doesn't
-  // flip for instantiated generic lambdas, where no FunctionTemplateDecls are
-  // associated. (Technically, we could recover that list from their
-  // instantiation patterns, but for now, the GLTemplateParameterList seems
-  // unnecessary in these cases.)
+  // A generic lambda's call operator specialization has no template parameter
+  // list, even though the closure is still marked as generic.
   if (FunctionTemplateDecl *FTD = CallOperator->getDescribedFunctionTemplate())
     LSI->GLTemplateParameterList = FTD->getTemplateParameters();
   const LambdaCaptureDefault LCD = LambdaClass->getLambdaCaptureDefault();
@@ -16779,27 +16805,23 @@ Decl *Sema::ActOnStartOfFunctionDef(Scope *FnBodyScope, Decl *D,
 
   if (!FD->isInvalidDecl() && FD->hasAttr<SYCLKernelEntryPointAttr>() &&
       FnBodyScope) {
-    // An implicit call expression is synthesized for functions declared with
-    // the sycl_kernel_entry_point attribute. The call may resolve to a
-    // function template, a member function template, or a call operator
-    // of a variable template depending on the results of unqualified lookup
-    // for 'sycl_kernel_launch' from the beginning of the function body.
-    // Performing that lookup requires the stack of parsing scopes active
-    // when the definition is parsed and is thus done here; the result is
-    // cached in FunctionScopeInfo and used to synthesize the (possibly
-    // unresolved) call expression after the function body has been parsed.
+    // A function declared with the sycl_kernel_entry_point attribute has its
+    // body wrapped in a SYCLKernelCallStmt or UnresolvedSYCLKernelCallStmt.
+    // Those statements cannot be constructed until the function body has been
+    // parsed, but portions of the AST needed for construction have to be
+    // constructed early, before the function body has been parsed. Those are
+    // collected here.
     const auto *SKEPAttr = FD->getAttr<SYCLKernelEntryPointAttr>();
     if (!SKEPAttr->isInvalidAttr()) {
-      ExprResult LaunchIdExpr =
-          SYCL().BuildSYCLKernelLaunchIdExpr(FD, SKEPAttr->getKernelName());
-      // Do not mark 'FD' as invalid if construction of `LaunchIDExpr` produces
-      // an invalid result. Name lookup failure for 'sycl_kernel_launch' is
-      // treated as an error in the definition of 'FD'; treating it as an error
-      // of the declaration would affect overload resolution which would
-      // potentially result in additional errors. If construction of
-      // 'LaunchIDExpr' failed, then 'SYCLKernelLaunchIdExpr' will be assigned
-      // a null pointer value below; that is expected.
-      getCurFunction()->SYCLKernelLaunchIdExpr = LaunchIdExpr.get();
+      // If construction of the AST fragments fails, SYCLKernelASTFragments
+      // will be assigned a disengaged value. This is expected and checked
+      // after the function body is parsed. Failure to construct the AST
+      // fragments is treated as an error in the definition of 'FD'; 'FD'
+      // is not marked as invalid since treating such failures as an error
+      // in the declaration would affect overload resolution which would
+      // potentially result in additional errors.
+      getCurFunction()->SYCLKernelASTFragments =
+          SYCL().BuildSYCLKernelCallStmtASTFragments(FD);
     }
   }
 
@@ -17004,30 +17026,26 @@ Decl *Sema::ActOnFinishFunctionBody(Decl *dcl, Stmt *Body, bool IsInstantiation,
       SKEPAttr->setInvalidAttr();
     }
 
-    // Build an unresolved SYCL kernel call statement for a function template,
-    // validate that a SYCL kernel call statement was instantiated for an
-    // (implicit or explicit) instantiation of a function template, or otherwise
-    // build a (resolved) SYCL kernel call statement for a non-templated
-    // function or an explicit specialization.
+    // Build a SYCL kernel call statement to wrap the function body.
     if (Body && !SKEPAttr->isInvalidAttr()) {
       StmtResult SR;
       if (FD->isTemplateInstantiation()) {
         // The function body should already be a SYCLKernelCallStmt in this
         // case, but might not be if there were previous errors.
         SR = Body;
-      } else if (!getCurFunction()->SYCLKernelLaunchIdExpr) {
-        // If name lookup for a template named sycl_kernel_launch failed
-        // earlier, don't try to build a SYCL kernel call statement as that
-        // would cause additional errors to be issued; just proceed with the
-        // original function body.
+      } else if (!getCurFunction()->SYCLKernelASTFragments) {
+        // Construction of the AST fragments failed earlier and diagnostics
+        // will have already been issued. Don't try to build a SYCL kernel
+        // call statement as that would cause additional errors to be issued;
+        // proceed with the original function body.
         SR = Body;
-      } else if (FD->isTemplated()) {
-        SR = SYCL().BuildUnresolvedSYCLKernelCallStmt(
-            cast<CompoundStmt>(Body), getCurFunction()->SYCLKernelLaunchIdExpr);
       } else {
+        // Construct the SYCL kernel call statement. This will build an
+        // UnresolvedSYCLKernelCallStmt if FD is templated and a
+        // SYCLKernelCallStmt otherwise.
         SR = SYCL().BuildSYCLKernelCallStmt(
             FD, cast<CompoundStmt>(Body),
-            getCurFunction()->SYCLKernelLaunchIdExpr);
+            *getCurFunction()->SYCLKernelASTFragments);
       }
       // If construction of the replacement body fails, just continue with the
       // original function body. An early error return here is not valid; the
@@ -18465,8 +18483,6 @@ Sema::ActOnTag(Scope *S, unsigned TagSpec, TagUseKind TUK, SourceLocation KWLoc,
       // parsing of the struct).
       if (TUK == TagUseKind::Definition &&
           (!SkipBody || !SkipBody->ShouldSkip)) {
-        if (LangOpts.HLSL)
-          RD->addAttr(PackedAttr::CreateImplicit(Context));
         AddAlignmentAttributesForRecord(RD);
         AddMsStructLayoutForRecord(RD);
       }
@@ -19155,6 +19171,10 @@ CreateNewDecl:
                                cast_or_null<RecordDecl>(PrevDecl));
   }
 
+  // Impossible to declare struct/union/class in enum.
+  if (TUK == TagUseKind::Declaration && DC->getDeclKind() == Decl::Enum)
+    Invalid = true;
+
   // Only C23 and later allow defining new types in 'offsetof()'.
   if (OOK != OffsetOfKind::Outside && TUK == TagUseKind::Definition &&
       !getLangOpts().CPlusPlus && !getLangOpts().C23)
@@ -19209,8 +19229,6 @@ CreateNewDecl:
     // the #pragma tokens are effectively skipped over during the
     // parsing of the struct).
     if (TUK == TagUseKind::Definition && (!SkipBody || !SkipBody->ShouldSkip)) {
-      if (LangOpts.HLSL)
-        RD->addAttr(PackedAttr::CreateImplicit(Context));
       AddAlignmentAttributesForRecord(RD);
       AddMsStructLayoutForRecord(RD);
     }
@@ -20615,6 +20633,7 @@ void Sema::ActOnFields(Scope *S, SourceLocation RecLoc, Decl *EnclosingDecl,
 
     // Handle attributes before checking the layout.
     ProcessDeclAttributeList(S, Record, Attrs);
+    CheckFieldCapabilityAttrs(Record);
 
     // Maybe randomize the record's decls. We automatically randomize a record
     // of function pointers, unless it has the "no_randomize_layout" attribute.

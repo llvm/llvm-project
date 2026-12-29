@@ -2885,6 +2885,9 @@ CFGBlock *CFGBuilder::VisitCallExpr(CallExpr *C, AddStmtChoice asc) {
       AnalyzerNoReturn = true;
     if (FD->hasAttr<NoThrowAttr>())
       AddEHEdge = false;
+    // Other unevaluated builtins, such as __builtin_constant_p, keep their
+    // arguments so that DiagRuntimeBehavior can drop warnings in branches of
+    // them that fold away.
     if (isBuiltinAssumeWithSideEffects(FD->getASTContext(), C) ||
         FD->getBuiltinID() == Builtin::BI__builtin_object_size ||
         FD->getBuiltinID() == Builtin::BI__builtin_dynamic_object_size)
@@ -5411,6 +5414,25 @@ CFGBlock *CFGBuilder::VisitOMPExecutableDirective(OMPExecutableDirective *D,
       addLocalScopeAndDtors(S);
     if (CFGBlock *R = addStmt(S))
       B = R;
+  }
+  // The variants are alternatives; visiting them in sequence may miss a
+  // warning on one path but keeps their statements visible.
+  if (auto *MD = dyn_cast<OMPMetaDirective>(D)) {
+    if (Stmt *Shared = MD->getSharedStmt()) {
+      if (!isa<CompoundStmt>(Shared))
+        addLocalScopeAndDtors(Shared);
+      if (CFGBlock *R = addStmt(Shared))
+        B = R;
+    }
+    for (Stmt *V : llvm::reverse(MD->variants()))
+      if (CFGBlock *R = addStmt(V))
+        B = R;
+    for (Expr *Cond : llvm::reverse(MD->conditions())) {
+      if (!Cond)
+        continue;
+      if (CFGBlock *R = addStmt(Cond))
+        B = R;
+    }
   }
 
   return B;
