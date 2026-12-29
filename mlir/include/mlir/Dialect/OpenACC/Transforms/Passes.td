@@ -423,7 +423,9 @@ def ACCSpecializeForDevice : OpenACCPass<"acc-specialize-for-device", "mlir::fun
       acc.kernel_environment
     - Unstructured data (erased): acc.enter_data, acc.exit_data, acc.update,
       acc.declare_enter, acc.declare_exit
-    - Compute constructs (inline region): acc.parallel, acc.serial, acc.kernels
+    - Compute constructs (inline region): acc.parallel, acc.serial, acc.kernels.
+      A construct with a private, firstprivate, or reduction clause is not
+      erased.
     - Runtime ops (erased): acc.init, acc.shutdown, acc.set, acc.wait
                   (folded if known): acc.on_device
   }];

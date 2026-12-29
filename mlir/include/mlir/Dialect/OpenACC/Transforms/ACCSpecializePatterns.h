@@ -19,7 +19,9 @@
 //
 // - ACCRegionUnwrapConversion<OpTy>: Inlines the region of an operation
 //   and erases the wrapper. Used for structured data constructs
-//   (acc.data, acc.host_data) and compute constructs (acc.parallel, etc.)
+//   (acc.data, acc.host_data) and compute constructs (acc.parallel, etc.).
+//   A compute construct with a private, firstprivate, or reduction clause is
+//   not erased.
 //
 // - ACCDeclareEnterOpConversion: Erases acc.declare_enter and its
 //   associated acc.declare_exit operation.
@@ -32,6 +34,8 @@
 #include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/Dialect/OpenACC/OpenACCUtilsLoop.h"
 #include "mlir/IR/PatternMatch.h"
+
+#include <type_traits>
 
 namespace mlir {
 namespace acc {
@@ -89,7 +93,9 @@ public:
 /// A multi-block region is wrapped in scf.execute_region instead, since its
 /// blocks cannot be moved into the parent block. Used for structured data
 /// constructs (acc.data, acc.host_data, acc.kernel_environment, acc.declare)
-/// and compute constructs (acc.parallel, acc.serial, acc.kernels).
+/// and compute constructs (acc.parallel, acc.serial, acc.kernels). A compute
+/// construct with a private, firstprivate, or reduction clause is not
+/// erased.
 template <typename OpTy>
 class ACCRegionUnwrapConversion : public OpRewritePattern<OpTy> {
   using OpRewritePattern<OpTy>::OpRewritePattern;
@@ -97,6 +103,11 @@ class ACCRegionUnwrapConversion : public OpRewritePattern<OpTy> {
 public:
   LogicalResult matchAndRewrite(OpTy op,
                                 PatternRewriter &rewriter) const override {
+    // Private, firstprivate, and reduction operands are erased with the
+    // construct.
+    if (hasRecipeClause(op))
+      return failure();
+
     Region &region = op.getRegion();
     if (region.empty()) {
       rewriter.eraseOp(op);
@@ -116,6 +127,19 @@ public:
     rewriter.inlineBlockBefore(block, op);
     rewriter.eraseOp(op);
     return success();
+  }
+
+private:
+  /// True when \p op has a private, firstprivate, or reduction operand.
+  /// Data constructs do not carry those clauses.
+  static bool hasRecipeClause(OpTy op) {
+    if constexpr (std::is_same_v<OpTy, ParallelOp> ||
+                  std::is_same_v<OpTy, SerialOp> ||
+                  std::is_same_v<OpTy, KernelsOp>)
+      return !op.getPrivateOperands().empty() ||
+             !op.getFirstprivateOperands().empty() ||
+             !op.getReductionOperands().empty();
+    return false;
   }
 };
 

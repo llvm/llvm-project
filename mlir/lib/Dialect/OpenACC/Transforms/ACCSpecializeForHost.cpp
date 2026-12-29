@@ -57,6 +57,8 @@
 // 3. Structured Data/Compute Constructs (region inlined):
 //    acc.data, acc.host_data, acc.kernel_environment, acc.declare,
 //    acc.parallel, acc.serial, acc.kernels
+//    A compute construct with a private, firstprivate, or reduction clause
+//    is not erased.
 //
 // 4. Unstructured Data Ops (erased):
 //    acc.enter_data, acc.exit_data, acc.update

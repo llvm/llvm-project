@@ -359,3 +359,60 @@ func.func @on_device_outside_parallel() {
   }
   return
 }
+
+//===----------------------------------------------------------------------===//
+// Nested compute constructs
+//===----------------------------------------------------------------------===//
+
+// A nested construct with no privatization clause is inlined.
+// CHECK-LABEL: func.func @nested_parallel_inlined
+// CHECK:       acc.parallel
+// CHECK-NOT:   acc.parallel
+// CHECK:       arith.addi
+func.func @nested_parallel_inlined(%arg0 : memref<i32>) {
+  %c1 = arith.constant 1 : i32
+  acc.parallel {
+    acc.parallel {
+      %v = memref.load %arg0[] : memref<i32>
+      %add = arith.addi %v, %c1 : i32
+      memref.store %add, %arg0[] : memref<i32>
+      acc.yield
+    }
+    acc.yield
+  }
+  return
+}
+
+acc.firstprivate.recipe @firstprivatization_memref_i32 : memref<i32> init {
+^bb0(%arg0: memref<i32>):
+  %0 = memref.alloca() : memref<i32>
+  acc.yield %0 : memref<i32>
+} copy {
+^bb0(%arg0: memref<i32>, %arg1: memref<i32>):
+  %0 = memref.load %arg0[] : memref<i32>
+  memref.store %0, %arg1[] : memref<i32>
+  acc.terminator
+}
+
+// A nested construct with a firstprivate clause keeps that clause.
+// CHECK-LABEL: func.func @nested_parallel_firstprivate
+// CHECK:       acc.firstprivate
+// CHECK:       acc.parallel firstprivate
+// CHECK:       arith.addi
+// CHECK:       acc.yield
+// CHECK:       acc.yield
+func.func @nested_parallel_firstprivate(%arg0 : memref<i32>) {
+  %c1 = arith.constant 1 : i32
+  %copy = acc.copyin varPtr(%arg0 : memref<i32>) -> memref<i32>
+  acc.parallel dataOperands(%copy : memref<i32>) {
+    %fp = acc.firstprivate varPtr(%copy : memref<i32>) recipe(@firstprivatization_memref_i32) -> memref<i32>
+    acc.parallel firstprivate(%fp : memref<i32>) {
+      %v = memref.load %fp[] : memref<i32>
+      %add = arith.addi %v, %c1 : i32
+      memref.store %add, %fp[] : memref<i32>
+      acc.yield
+    }
+    acc.yield
+  }
+  return
+}
