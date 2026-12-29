@@ -60,3 +60,37 @@ define ptr @test_natural_alloca(i32 %numelts) {
   %addr = alloca i128, i32 %numelts
   ret ptr %addr
 }
+
+; The stack can't be realigned, so an alloca with a larger alignment is dynamic.
+define void @test_no_realign_stack() "no-realign-stack" {
+  ; CHECK-LABEL: name: test_no_realign_stack
+  ; CHECK: bb.1 (%ir-block.0):
+  ; CHECK-NEXT:   [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 1
+  ; CHECK-NEXT:   [[C1:%[0-9]+]]:_(i64) = G_CONSTANT i64 4
+  ; CHECK-NEXT:   [[FRAME_INDEX:%[0-9]+]]:_(p0) = G_FRAME_INDEX %stack.0.aligned
+  ; CHECK-NEXT:   [[ZEXT:%[0-9]+]]:_(i64) = G_ZEXT [[C]](i32)
+  ; CHECK-NEXT:   [[MUL:%[0-9]+]]:_(i64) = G_MUL [[ZEXT]], [[C1]]
+  ; CHECK-NEXT:   [[C2:%[0-9]+]]:_(i64) = G_CONSTANT i64 15
+  ; CHECK-NEXT:   [[ADD:%[0-9]+]]:_(i64) = nuw G_ADD [[MUL]], [[C2]]
+  ; CHECK-NEXT:   [[C3:%[0-9]+]]:_(i64) = G_CONSTANT i64 -16
+  ; CHECK-NEXT:   [[AND:%[0-9]+]]:_(i64) = G_AND [[ADD]], [[C3]]
+  ; CHECK-NEXT:   [[DYN_STACKALLOC:%[0-9]+]]:_(p0) = G_DYN_STACKALLOC [[AND]](i64), 32
+  ; CHECK-NEXT:   LIFETIME_START %stack.0.aligned
+  ; CHECK-NEXT:   ADJCALLSTACKDOWN 0, 0, implicit-def $sp, implicit $sp
+  ; CHECK-NEXT:   $x0 = COPY [[FRAME_INDEX]](p0)
+  ; CHECK-NEXT:   $x1 = COPY [[DYN_STACKALLOC]](p0)
+  ; CHECK-NEXT:   BL @use, csr_aarch64_aapcs, implicit-def dead $lr, implicit $sp, implicit $x0, implicit $x1
+  ; CHECK-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def $sp, implicit $sp
+  ; CHECK-NEXT:   LIFETIME_END %stack.0.aligned
+  ; CHECK-NEXT:   RET_ReallyLR
+  %aligned = alloca i32, align 16
+  %overaligned = alloca i32, align 32
+  call void @llvm.lifetime.start(ptr %aligned)
+  call void @llvm.lifetime.start(ptr %overaligned)
+  call void @use(ptr %aligned, ptr %overaligned)
+  call void @llvm.lifetime.end(ptr %overaligned)
+  call void @llvm.lifetime.end(ptr %aligned)
+  ret void
+}
+
+declare void @use(ptr, ptr)

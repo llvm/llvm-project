@@ -795,6 +795,10 @@ class IRTranslatorImpl {
   /// their offsets.
   ValueToVRegInfo::VRegListT &allocateVRegs(const Value &Val);
 
+  /// Return true if \p AI gets a slot in the static stack frame. An alloca that
+  /// needs more alignment than the frame can give is allocated dynamically.
+  bool hasFixedStackSlot(const AllocaInst &AI) const;
+
   /// Get the frame index that represents \p Val.
   /// If such VReg does not exist, it is created.
   int getOrCreateFrameIndex(const AllocaInst &AI);
@@ -1029,11 +1033,18 @@ ArrayRef<Register> IRTranslatorImpl::getOrCreateVRegs(const Value &Val) {
   return *VRegs;
 }
 
+bool IRTranslatorImpl::hasFixedStackSlot(const AllocaInst &AI) const {
+  const MachineFrameInfo &MFI = MF->getFrameInfo();
+  return AI.isStaticAlloca() &&
+         (MFI.isStackRealignable() || AI.getAlign() <= MFI.getStackAlign());
+}
+
 int IRTranslatorImpl::getOrCreateFrameIndex(const AllocaInst &AI) {
   auto [MapEntry, Inserted] = FrameIndices.try_emplace(&AI);
   if (!Inserted)
     return MapEntry->second;
 
+  assert(hasFixedStackSlot(AI) && "alloca is allocated dynamically");
   TypeSize TySize = AI.getAllocationSize(*DL).value_or(TypeSize::getZero());
   uint64_t Size = TySize.getKnownMinValue();
 
@@ -3097,7 +3108,7 @@ bool IRTranslatorImpl::translateKnownIntrinsic(const CallInst &CI,
                                                   : TargetOpcode::LIFETIME_END;
 
     const AllocaInst *AI = dyn_cast<AllocaInst>(CI.getArgOperand(0));
-    if (!AI || !AI->isStaticAlloca())
+    if (!AI || !hasFixedStackSlot(*AI))
       return true;
 
     MIRBuilder.buildInstr(Op).addFrameIndex(getOrCreateFrameIndex(*AI));
@@ -4073,7 +4084,7 @@ bool IRTranslatorImpl::translateAlloca(const User &U,
   if (AI.isSwiftError())
     return true;
 
-  if (AI.isStaticAlloca()) {
+  if (hasFixedStackSlot(AI)) {
     Register Res = getOrCreateVReg(AI);
     int FI = getOrCreateFrameIndex(AI);
     auto MIB = MIRBuilder.buildFrameIndex(Res, FI);
@@ -4727,7 +4738,7 @@ void IRTranslatorImpl::translateDbgValueRecord(Value *V,
   }
 
   if (auto *AI = dyn_cast<AllocaInst>(V);
-      AI && AI->isStaticAlloca() && Expression->startsWithDeref()) {
+      AI && hasFixedStackSlot(*AI) && Expression->startsWithDeref()) {
     // If the value is an alloca and the expression starts with a
     // dereference, track a stack slot instead of a register, as registers
     // may be clobbered.
@@ -4813,7 +4824,7 @@ void IRTranslatorImpl::translateDbgDeclareRecord(
   assert(Variable->isValidLocationForIntrinsic(DL) &&
          "Expected inlined-at fields to agree");
   auto AI = dyn_cast<AllocaInst>(Address);
-  if (AI && AI->isStaticAlloca()) {
+  if (AI && hasFixedStackSlot(*AI)) {
     // Static allocas are tracked at the MF level, no need for DBG_VALUE
     // instructions (in fact, they get ignored if they *do* exist).
     MF->setVariableDbgInfo(Variable, Expression,
