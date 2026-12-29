@@ -207,6 +207,8 @@ public:
   /// Determine how a mapping change affects the current site, without
   /// installing a breakpoint or running an indirect function resolver.
   /// If a section is specified, only consider it and its descendants.
+  /// A location without a site needs no update (Keep). If only the
+  /// implementation moved, the cached resolver result is stale (Remove).
   SiteChange GetSiteChange(const Section *section = nullptr) const;
 
   // The next section are generic report functions.
@@ -284,8 +286,9 @@ public:
   ///     \b true or \b false as given in the description above.
   bool IsIndirect() const { return m_indirect_target != nullptr; }
 
-  /// Remember the resolver's load address and the implementation's section
-  /// and offset so we can detect changes to either mapping.
+  /// Record the resolver's load address and the implementation's mapping.
+  /// \p symbol_address names the resolver symbol and \p opcode_addr is the
+  /// implementation's opcode address after architecture-specific fixups.
   void RecordIndirectTarget(lldb::addr_t resolver_addr,
                             const Address &symbol_address,
                             lldb::addr_t opcode_addr);

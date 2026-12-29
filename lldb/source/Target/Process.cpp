@@ -1870,6 +1870,7 @@ Process::CreateBreakpointSite(const BreakpointLocationSP &constituent,
     return m_breakpoint_site_list.Add(bp_site_sp);
   }
 
+  constituent->ClearIndirectTarget();
   if (ShouldShowError(*this) || use_hardware) {
     // Report error for setting breakpoint...
     GetTarget().GetDebugger().GetAsyncErrorStream()->Printf(

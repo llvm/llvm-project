@@ -626,13 +626,18 @@ void BreakpointLocation::RecordIndirectTarget(addr_t resolver_addr,
                                               addr_t opcode_addr) {
   Target &target = GetTarget();
   Address implementation;
-  if (!target.ResolveLoadAddress(opcode_addr, implementation)) {
-    // An explicit child mapping can hide a sibling from reverse lookup.
-    // The resolver and implementation may still share a mapped ancestor.
+  if (!target.ResolveLoadAddress(opcode_addr, implementation) ||
+      implementation.GetProcessAddress(&target) !=
+          ProcessAddress(opcode_addr)) {
+    // An explicit child mapping can hide a sibling or match an address
+    // that the child no longer covers through its parent.
+    implementation.Clear();
     for (SectionSP section = symbol_address.GetSection(); section;
          section = section->GetParent()) {
       const ProcessAddress base = section->GetLoadBaseProcessAddress(&target);
-      if (!base.IsInDefaultAddressSpace() || opcode_addr < base.GetValue())
+      if (!base.IsInDefaultAddressSpace() ||
+          base.GetValue() == LLDB_INVALID_ADDRESS ||
+          opcode_addr < base.GetValue())
         continue;
       const addr_t offset = opcode_addr - base.GetValue();
       if (offset >= section->GetByteSize())
@@ -679,9 +684,11 @@ BreakpointLocation::GetSiteChange(const Section *section) const {
   }
 
   // Re-running an unchanged resolver would reuse its cached implementation.
-  if (IsIndirect() && m_indirect_target->implementation.IsSectionOffset() &&
+  // The recorded offset already identifies the opcode. A deleted section
+  // retains its offset but no longer has a process address.
+  if (IsIndirect() && m_indirect_target->implementation.IsValid() &&
       affected(m_indirect_target->implementation) &&
-      m_indirect_target->implementation.GetOpcodeProcessAddress(&target) !=
+      m_indirect_target->implementation.GetProcessAddress(&target) !=
           m_bp_site_sp->GetProcessAddress())
     return SiteChange::Remove;
   return SiteChange::Keep;
