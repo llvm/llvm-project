@@ -14,6 +14,8 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "mlir/Bytecode/BytecodeWriter.h"
+#include "mlir/IR/AttrTypeSubElements.h"
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/MLIRContext.h"
@@ -23,6 +25,9 @@
 #include "mlir/Support/FileUtilities.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "clang/CIR/InitAllDialects.h"
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringMap.h"
@@ -32,6 +37,7 @@
 #include "llvm/Support/ToolOutputFile.h"
 #include "llvm/Support/WithColor.h"
 
+#include <functional>
 #include <optional>
 #include <string>
 
@@ -77,6 +83,163 @@ static void setOffloadAttrs(mlir::ModuleOp moduleOp, llvm::StringRef name,
       cir::OffloadKindAttr::get(moduleOp.getContext(), offloadKind));
 }
 
+// Makes the replacer map each named record with getNew. It does not look into
+// named records, so recursive ones need no special care.
+static void
+replaceNamedRecords(mlir::AttrTypeReplacer &replacer,
+                    std::function<cir::RecordType(cir::RecordType)> getNew) {
+  using Result = std::optional<std::pair<mlir::Type, mlir::WalkResult>>;
+  replacer.addReplacement([getNew](cir::RecordType record) -> Result {
+    if (!record.getName())
+      return std::nullopt;
+    return {{getNew(record), mlir::WalkResult::skip()}};
+  });
+  // The generic replacement cannot rebuild a function type that returns void.
+  replacer.addReplacement([&replacer](cir::FuncType func) -> Result {
+    auto inputs = llvm::map_to_vector(func.getInputs(), [&](mlir::Type type) {
+      return replacer.replace(type);
+    });
+    return {{func.clone(inputs, replacer.replace(func.getReturnType())),
+             mlir::WalkResult::skip()}};
+  });
+}
+
+static void replaceInModule(mlir::AttrTypeReplacer &replacer,
+                            mlir::ModuleOp moduleOp) {
+  replacer.recursivelyReplaceElementsIn(moduleOp, /*replaceAttrs=*/true,
+                                        /*replaceLocs=*/false,
+                                        /*replaceTypes=*/true);
+}
+
+static llvm::SetVector<cir::RecordType>
+collectNamedRecords(mlir::ModuleOp moduleOp) {
+  llvm::SetVector<cir::RecordType> records;
+  mlir::AttrTypeReplacer collector;
+  replaceNamedRecords(collector, [&](cir::RecordType record) {
+    records.insert(record);
+    return record;
+  });
+  replaceInModule(collector, moduleOp);
+  // The list grows while the members are visited.
+  for (size_t i = 0; i < records.size(); ++i)
+    for (mlir::Type member : records[i].getMembers())
+      collector.replace(member);
+  return records;
+}
+
+static cir::RecordType getIncompleteRecord(cir::RecordType record,
+                                           const llvm::Twine &name) {
+  auto nameAttr = mlir::StringAttr::get(record.getContext(), name);
+  if (record.isUnion())
+    return cir::UnionType::get(record.getContext(), nameAttr);
+  return cir::StructType::get(record.getContext(), nameAttr, record.isClass());
+}
+
+static mlir::Type getUnionPadding(cir::RecordType record) {
+  auto unionType = mlir::dyn_cast<cir::UnionType>(record);
+  return unionType ? unionType.getPadding() : mlir::Type();
+}
+
+// Prints the body of a record, or nothing if it is incomplete. The records in
+// it are printed by name only.
+static std::string printBody(cir::RecordType record) {
+  std::string body;
+  if (record.isIncomplete())
+    return body;
+  mlir::AttrTypeReplacer toNames;
+  replaceNamedRecords(toNames, [](cir::RecordType member) {
+    return getIncompleteRecord(member, member.getName().getValue() + "?");
+  });
+  llvm::raw_string_ostream os(body);
+  os << record.getPacked() << ' ' << getUnionPadding(record);
+  for (auto [member, kind] :
+       llvm::zip_equal(record.getMembers(), record.getMemberKinds()))
+    os << ' ' << static_cast<int>(kind) << ' ' << toNames.replace(member);
+  return body;
+}
+
+// A context holds one body per record name, but host and device may give a
+// name different bodies: unnamed records are numbered per compilation, and
+// members can depend on __CUDA_ARCH__. Renames the records whose name has
+// another body in containerBodies, and the records that refer to them, to
+// <name>.<module name>. Then adds the records to containerBodies.
+static void
+renameClashingRecords(mlir::ModuleOp moduleOp,
+                      llvm::StringMap<std::string> &containerBodies) {
+  llvm::SetVector<cir::RecordType> records = collectNamedRecords(moduleOp);
+  llvm::DenseSet<mlir::Type> clashes;
+  for (cir::RecordType record : records) {
+    std::string body = printBody(record);
+    std::string &existing = containerBodies[record.getName().getValue()];
+    if (existing.empty())
+      existing = body;
+    else if (!body.empty() && body != existing)
+      clashes.insert(record);
+  }
+  if (clashes.empty())
+    return;
+
+  llvm::DenseMap<mlir::StringAttr, mlir::StringAttr> newNames;
+  llvm::DenseMap<cir::RecordType, cir::RecordType> newRecords;
+  for (cir::RecordType record : records) {
+    mlir::AttrTypeWalker walker;
+    walker.addWalk([&](mlir::Type type) {
+      return clashes.contains(type) ? mlir::WalkResult::interrupt()
+                                    : mlir::WalkResult::advance();
+    });
+    if (!walker.walk(record).wasInterrupted())
+      continue;
+    std::string name = record.getName().str();
+    do {
+      name += ("." + *moduleOp.getSymName()).str();
+    } while (containerBodies.contains(name));
+    // Later modules cannot share a renamed record.
+    containerBodies[name] = "renamed";
+    newRecords[record] = getIncompleteRecord(record, name);
+    newNames[record.getName()] = newRecords[record].getName();
+  }
+
+  mlir::AttrTypeReplacer replacer;
+  replaceNamedRecords(replacer, [&](cir::RecordType record) {
+    return newRecords.lookup_or(record, record);
+  });
+  for (auto [record, newRecord] : newRecords) {
+    if (record.isIncomplete())
+      continue;
+    auto members =
+        llvm::map_to_vector(record.getMembers(), [&](mlir::Type member) {
+          return replacer.replace(member);
+        });
+    cir::RecordType(newRecord).complete(members, record.getPacked(),
+                                        getUnionPadding(record),
+                                        record.getMemberKinds());
+  }
+  replaceInModule(replacer, moduleOp);
+
+  // The record layouts are looked up by record name.
+  llvm::StringRef layoutsName = cir::CIRDialect::getRecordLayoutsAttrName();
+  if (auto layouts =
+          moduleOp->getAttrOfType<mlir::DictionaryAttr>(layoutsName)) {
+    mlir::NamedAttrList renamed;
+    for (mlir::NamedAttribute layout : layouts)
+      renamed.append(newNames.lookup_or(layout.getName(), layout.getName()),
+                     layout.getValue());
+    moduleOp->setAttr(layoutsName,
+                      renamed.getDictionary(moduleOp.getContext()));
+  }
+}
+
+// Operations cannot change context, so go through bytecode.
+static mlir::OwningOpRef<mlir::ModuleOp>
+moveToContext(mlir::MLIRContext &context, mlir::ModuleOp moduleOp) {
+  std::string bytecode;
+  llvm::raw_string_ostream os(bytecode);
+  if (mlir::failed(mlir::writeBytecodeToFile(moduleOp, os)))
+    return {};
+  return mlir::parseSourceString<mlir::ModuleOp>(
+      bytecode, mlir::ParserConfig(&context, /*verifyAfterParse=*/false));
+}
+
 static mlir::OwningOpRef<mlir::ModuleOp>
 combineInputs(mlir::MLIRContext &context,
               llvm::ArrayRef<llvm::StringRef> InputFileNames) {
@@ -84,11 +247,16 @@ combineInputs(mlir::MLIRContext &context,
   mlir::OwningOpRef<mlir::ModuleOp> hostModule;
   llvm::SmallVector<mlir::OwningOpRef<mlir::ModuleOp>> deviceModules;
   std::optional<bool> isHIP;
+  llvm::StringMap<std::string> containerBodies;
 
   for (llvm::StringRef fileName : InputFileNames) {
+    // The first input has nothing to clash with. The others are parsed on
+    // their own and then imported.
+    bool isFirst = !hostModule && deviceModules.empty();
+    mlir::MLIRContext ownContext(context.getDialectRegistry());
     mlir::OwningOpRef<mlir::ModuleOp> moduleOp =
-        mlir::parseSourceFile<mlir::ModuleOp>(fileName,
-                                              mlir::ParserConfig(&context));
+        mlir::parseSourceFile<mlir::ModuleOp>(
+            fileName, mlir::ParserConfig(isFirst ? &context : &ownContext));
     if (!moduleOp) {
       mlir::emitError(unknownLoc)
           << "failed to parse input file '" << fileName << "'";
@@ -109,20 +277,32 @@ combineInputs(mlir::MLIRContext &context,
       return {};
     }
 
-    if (!loweringOpts->getCudaIsDevice()) {
-      if (hostModule) {
-        mlir::emitError(moduleOp->getLoc(), "expected exactly one host module");
+    bool isDevice = loweringOpts->getCudaIsDevice();
+    if (!isDevice && hostModule) {
+      mlir::emitError(moduleOp->getLoc(), "expected exactly one host module");
+      return {};
+    }
+    if (isDevice)
+      setOffloadAttrs(*moduleOp,
+                      ("device_" + llvm::Twine(deviceModules.size())).str(),
+                      cir::OffloadKind::Device);
+    else
+      setOffloadAttrs(*moduleOp, "host", cir::OffloadKind::Host);
+
+    renameClashingRecords(*moduleOp, containerBodies);
+    if (!isFirst) {
+      moduleOp = moveToContext(context, *moduleOp);
+      if (!moduleOp) {
+        mlir::emitError(unknownLoc)
+            << "failed to import input file '" << fileName << "'";
         return {};
       }
-      setOffloadAttrs(*moduleOp, "host", cir::OffloadKind::Host);
-      hostModule = std::move(moduleOp);
-      continue;
     }
 
-    std::string deviceName =
-        ("device_" + llvm::Twine(deviceModules.size())).str();
-    setOffloadAttrs(*moduleOp, deviceName, cir::OffloadKind::Device);
-    deviceModules.push_back(std::move(moduleOp));
+    if (isDevice)
+      deviceModules.push_back(std::move(moduleOp));
+    else
+      hostModule = std::move(moduleOp);
   }
 
   if (!hostModule) {

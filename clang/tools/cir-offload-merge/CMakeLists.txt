@@ -20,6 +20,7 @@ add_clang_tool(cir-offload-merge
 target_link_libraries(cir-offload-merge
   PRIVATE
   CIRRegisterAllDialects
+  MLIRBytecodeWriter
   MLIRCIR
   MLIRIR
   MLIRParser

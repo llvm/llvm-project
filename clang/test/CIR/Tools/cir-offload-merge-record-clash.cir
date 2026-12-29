@@ -1,0 +1,128 @@
+// Host and device can give one record name different bodies. The clashing
+// device records are renamed, the others are shared with the host.
+
+// RUN: rm -rf %t && split-file %s %t
+
+// RUN: cir-offload-merge -combine %t/host.cir %t/device-a.cir %t/device-b.cir -o %t/combined.cir
+// RUN: cir-opt %t/combined.cir --verify-roundtrip -o /dev/null
+// RUN: FileCheck %s --check-prefix=COMBINE --input-file=%t/combined.cir
+
+// Each module can be split off again.
+// RUN: cir-offload-merge -split %t/combined.cir -o %t/split
+// RUN: cir-opt %t/split-host.cir --verify-roundtrip -o /dev/null
+// RUN: cir-opt %t/split-cuda-0.cir --verify-roundtrip -o /dev/null
+// RUN: cir-opt %t/split-cuda-1.cir --verify-roundtrip -o /dev/null
+
+// Bytecode inputs work the same way.
+// RUN: cir-opt %t/host.cir --emit-bytecode -o %t/host.cirbc
+// RUN: cir-opt %t/device-a.cir --emit-bytecode -o %t/device-a.cirbc
+// RUN: cir-opt %t/device-b.cir --emit-bytecode -o %t/device-b.cirbc
+// RUN: cir-offload-merge -combine %t/host.cirbc %t/device-a.cirbc %t/device-b.cirbc -o %t/from-bytecode.cir
+// RUN: diff %t/combined.cir %t/from-bytecode.cir
+
+// The first input keeps its names, whichever side it is.
+// RUN: cir-offload-merge -combine %t/device-a.cir %t/host.cir -o %t/device-first.cir
+// RUN: cir-opt %t/device-first.cir --verify-roundtrip -o /dev/null
+// RUN: FileCheck %s --check-prefix=DEVICE-FIRST --implicit-check-not=.device_0 --input-file=%t/device-first.cir
+
+// The new name is not one that is already in use.
+// RUN: cir-offload-merge -combine %t/names-host.cir %t/names-device.cir -o %t/names.cir
+// RUN: FileCheck %s --check-prefix=NAMES --implicit-check-not=Wrapper.device_0 --input-file=%t/names.cir
+
+// COMBINE-DAG: !cir.struct<"Same" {data !s32i}>
+// COMBINE-DAG: !cir.struct<"anon.0" {data !cir.double}>
+// COMBINE-DAG: !cir.struct<"anon.0.device_0" {data !s32i}>
+// COMBINE-DAG: !cir.struct<"anon.0.device_1" {data !s64i}>
+// COMBINE-DAG: !cir.union<"U" {data !s32i}>
+// COMBINE-DAG: !cir.union<"U.device_0" {data !s64i}>
+
+// A recursive record, and a record that contains it.
+// COMBINE-DAG: !cir.struct<"Node" {data !cir.ptr<!cir.struct<"Node">>, data !s64i, data !s32i}>
+// COMBINE-DAG: !cir.struct<"Node.device_0" {data !cir.ptr<!cir.struct<"Node.device_0">>, data !s32i}>
+// COMBINE-DAG: !cir.struct<"Outer" {data !rec_Node}>
+// COMBINE-DAG: !cir.struct<"Outer.device_0" {data !rec_Node2Edevice_0}>
+
+// A record that refers to a renamed one is renamed too.
+// COMBINE-DAG: !cir.struct<"DeviceOnly.device_0" {data !rec_Node2Edevice_0, data !cir.ptr<!cir.func<(!cir.ptr<!rec_Node2Edevice_0>)>>}>
+
+// The host does not know the body of Opaque, which is not a clash.
+// COMBINE-DAG: !cir.struct<"Opaque" {data !s32i}>
+
+// The record layouts follow the names.
+// COMBINE:      module @host
+// COMBINE-SAME: anon.0 = #cir.record_layout<{{[^>]*}}record_align = 8>
+// COMBINE:      module @device_0
+// COMBINE-SAME: Same = #cir.record_layout<{{[^>]*}}record_align = 4>
+// COMBINE-SAME: anon.0.device_0 = #cir.record_layout<{{[^>]*}}record_align = 4>
+// COMBINE:        cir.func{{.*}} @use(%{{.*}}: !cir.ptr<!rec_Outer2Edevice_0>{{.*}}, %{{.*}}: !cir.ptr<!rec_Same>
+// COMBINE:          cir.get_member %{{.*}}[0] {name = "n"} : !cir.ptr<!rec_Outer2Edevice_0> -> !cir.ptr<!rec_Node2Edevice_0>
+// COMBINE:      module @device_1
+// COMBINE-SAME: anon.0.device_1 = #cir.record_layout<{{[^>]*}}record_align = 8>
+
+// DEVICE-FIRST-DAG: !cir.struct<"anon.0" {data !s32i}>
+// DEVICE-FIRST-DAG: !cir.struct<"anon.0.host" {data !cir.double}>
+
+// NAMES-DAG: !cir.struct<"R" {data !cir.double}>
+// NAMES-DAG: !cir.struct<"R.device_0" {data !s64i}>
+// NAMES-DAG: !cir.struct<"R.device_0.device_0" {data !s32i}>
+
+// Wrapper is shared, although only one side knows the body of Impl.
+// NAMES-DAG: !cir.struct<"Impl" {data !s32i}>
+// NAMES-DAG: !cir.struct<"Wrapper" {data !cir.ptr<!rec_Impl>}>
+
+//--- host.cir
+!s32i = !cir.int<s, 32>
+!s64i = !cir.int<s, 64>
+!rec_Same = !cir.struct<"Same" {data !s32i}>
+!rec_anon = !cir.struct<"anon.0" {data !cir.double}>
+!rec_U = !cir.union<"U" {data !s32i}>
+!rec_Node = !cir.struct<"Node" {data !cir.ptr<!cir.struct<"Node">>, data !s64i, data !s32i}>
+!rec_Outer = !cir.struct<"Outer" {data !rec_Node}>
+!rec_Opaque = !cir.struct<"Opaque" incomplete>
+module attributes {cir.lowering_options = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = true, cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false, gpu_rdc = false, openmp = false, openmp_is_target_device = false, clang_abi_compat = 17, long_double_size = 0, sanitize_address = false, sanitize_kernel_address = false, sanitize_hwaddress = false, enable_noundef_attrs = false, no_trapping_math = true, ssp_buffer_size = 8>, cir.record_layouts = {"anon.0" = #cir.record_layout<arg_passing_kind = can_pass_in_regs, has_trivial_dtor = true, record_align = 8>}} {
+  cir.func private @host_fn(!cir.ptr<!rec_Same>, !cir.ptr<!rec_anon>, !cir.ptr<!rec_U>, !cir.ptr<!rec_Outer>, !cir.ptr<!rec_Opaque>)
+}
+
+//--- device-a.cir
+!s32i = !cir.int<s, 32>
+!s64i = !cir.int<s, 64>
+!rec_Same = !cir.struct<"Same" {data !s32i}>
+!rec_anon = !cir.struct<"anon.0" {data !s32i}>
+!rec_U = !cir.union<"U" {data !s64i}>
+!rec_Node = !cir.struct<"Node" {data !cir.ptr<!cir.struct<"Node">>, data !s32i}>
+!rec_Outer = !cir.struct<"Outer" {data !rec_Node}>
+!rec_DeviceOnly = !cir.struct<"DeviceOnly" {data !rec_Node, data !cir.ptr<!cir.func<(!cir.ptr<!rec_Node>)>>}>
+!rec_Opaque = !cir.struct<"Opaque" {data !s32i}>
+module attributes {cir.lowering_options = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = true, cuda_is_device = true, hip = false, hlsl = false, sycl_is_device = false, gpu_rdc = false, openmp = false, openmp_is_target_device = false, clang_abi_compat = 17, long_double_size = 0, sanitize_address = false, sanitize_kernel_address = false, sanitize_hwaddress = false, enable_noundef_attrs = false, no_trapping_math = true, ssp_buffer_size = 8>, cir.record_layouts = {"Same" = #cir.record_layout<arg_passing_kind = can_pass_in_regs, has_trivial_dtor = true, record_align = 4>, "anon.0" = #cir.record_layout<arg_passing_kind = can_pass_in_regs, has_trivial_dtor = true, record_align = 4>}} {
+  cir.func private @types(!cir.ptr<!rec_anon>, !cir.ptr<!rec_U>, !cir.ptr<!rec_DeviceOnly>, !cir.ptr<!rec_Opaque>)
+  cir.func @use(%outer: !cir.ptr<!rec_Outer>, %same: !cir.ptr<!rec_Same>) {
+    %0 = cir.get_member %outer[0] {name = "n"} : !cir.ptr<!rec_Outer> -> !cir.ptr<!rec_Node>
+    cir.return
+  }
+}
+
+//--- device-b.cir
+!s64i = !cir.int<s, 64>
+!rec_anon = !cir.struct<"anon.0" {data !s64i}>
+module attributes {cir.lowering_options = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = true, cuda_is_device = true, hip = false, hlsl = false, sycl_is_device = false, gpu_rdc = false, openmp = false, openmp_is_target_device = false, clang_abi_compat = 17, long_double_size = 0, sanitize_address = false, sanitize_kernel_address = false, sanitize_hwaddress = false, enable_noundef_attrs = false, no_trapping_math = true, ssp_buffer_size = 8>, cir.record_layouts = {"anon.0" = #cir.record_layout<arg_passing_kind = can_pass_in_regs, has_trivial_dtor = true, record_align = 8>}} {
+  cir.func private @types(!cir.ptr<!rec_anon>)
+}
+
+//--- names-host.cir
+!rec_R = !cir.struct<"R" {data !cir.double}>
+!rec_Impl = !cir.struct<"Impl" incomplete>
+!rec_Wrapper = !cir.struct<"Wrapper" {data !cir.ptr<!rec_Impl>}>
+module attributes {cir.lowering_options = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = true, cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false, gpu_rdc = false, openmp = false, openmp_is_target_device = false, clang_abi_compat = 17, long_double_size = 0, sanitize_address = false, sanitize_kernel_address = false, sanitize_hwaddress = false, enable_noundef_attrs = false, no_trapping_math = true, ssp_buffer_size = 8>} {
+  cir.func private @host_fn(!cir.ptr<!rec_R>, !cir.ptr<!rec_Wrapper>)
+}
+
+//--- names-device.cir
+!s32i = !cir.int<s, 32>
+!s64i = !cir.int<s, 64>
+!rec_R = !cir.struct<"R" {data !s32i}>
+!rec_R0 = !cir.struct<"R.device_0" {data !s64i}>
+!rec_Impl = !cir.struct<"Impl" {data !s32i}>
+!rec_Wrapper = !cir.struct<"Wrapper" {data !cir.ptr<!rec_Impl>}>
+module attributes {cir.lowering_options = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = true, cuda_is_device = true, hip = false, hlsl = false, sycl_is_device = false, gpu_rdc = false, openmp = false, openmp_is_target_device = false, clang_abi_compat = 17, long_double_size = 0, sanitize_address = false, sanitize_kernel_address = false, sanitize_hwaddress = false, enable_noundef_attrs = false, no_trapping_math = true, ssp_buffer_size = 8>} {
+  cir.func private @types(!cir.ptr<!rec_R>, !cir.ptr<!rec_R0>, !cir.ptr<!rec_Wrapper>)
+}
