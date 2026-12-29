@@ -292,7 +292,7 @@ static InstrSignature instrToSignature(const MachineInstr &MI,
                                        SPIRV::ModuleAnalysisInfo &MAI,
                                        bool UseDefReg) {
   Register DefReg;
-  SmallVector<MachineOperand> Operands;
+  SmallVector<MachineOperand, 8> Operands;
   for (unsigned i = 0; i < MI.getNumOperands(); ++i) {
     // The only decorations that can be applied more than once to a given <id>
     // or structure member are FuncParamAttr (38), UserSemantic (5635),
@@ -338,7 +338,7 @@ static InstrSignature instrToSignature(const MachineInstr &MI,
     }
   }
 
-  SmallVector<MachineOperand> Decorations;
+  SmallVector<MachineOperand, 4> Decorations;
   if (DefReg.isValid())
     collectDecorationOperands(MI.getMF()->getRegInfo(), DefReg, Decorations);
   return operandsToSignature(MI.getOpcode(), Operands, Decorations);
