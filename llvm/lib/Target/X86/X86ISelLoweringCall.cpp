@@ -2230,7 +2230,9 @@ X86TargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
       SDValue Src = OutVals[ArgIdx];
       ISD::ArgFlagsTy Flags = Outs[ArgIdx].Flags;
 
-      if (!Flags.isByVal())
+      // A byval passed indirectly has no stack slot here; the Indirect case
+      // below copies it into a local object and passes its address.
+      if (!Flags.isByVal() || !VA.isMemLoc())
         continue;
 
       auto PtrVT = getPointerTy(DAG.getDataLayout());
@@ -3120,6 +3122,13 @@ bool X86TargetLowering::isEligibleForSiblingCallOpt(
   // If the callee takes no arguments then go on to check the results of the
   // call.
   if (!Outs.empty()) {
+    // Indirect arguments point into our own frame, which a sibcall releases.
+    // Check them even without stack arguments: vectorcall outside Win64 has
+    // no shadow area.
+    for (const CCValAssign &VA : ArgLocs)
+      if (VA.getLocInfo() == CCValAssign::Indirect)
+        return false;
+
     if (StackArgsSize > 0) {
       // Check if the arguments are already laid out in the right way as
       // the caller's fixed stack objects.
@@ -3130,8 +3139,6 @@ bool X86TargetLowering::isEligibleForSiblingCallOpt(
         const CCValAssign &VA = ArgLocs[I];
         SDValue Arg = OutVals[I];
         ISD::ArgFlagsTy Flags = Outs[I].Flags;
-        if (VA.getLocInfo() == CCValAssign::Indirect)
-          return false;
         if (!VA.isRegLoc()) {
           if (!MatchingStackOffset(Arg, VA.getLocMemOffset(), Flags, MFI, MRI,
                                    TII, VA))
