@@ -1,0 +1,15 @@
+# REQUIRES: asserts
+# RUN: not llc -mtriple=hexagon -run-pass=hexagon-acc-var-expansion -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=hexagon -passes=hexagon-acc-var-expansion -filetype=null %s 2>&1 | FileCheck %s
+
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function not_ssa.
+# CHECK-NEXT: Required properties: IsSSA
+# CHECK-NEXT: Current properties: NoPHIs, TracksLiveness{{$}}
+---
+name:            not_ssa
+body:             |
+  bb.0:
+    liveins: $r0
+    %0:intregs = COPY $r0
+    %0:intregs = COPY $r0
+...
