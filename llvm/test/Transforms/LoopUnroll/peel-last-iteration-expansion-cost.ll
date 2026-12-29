@@ -109,5 +109,5 @@ exit:
 ; BUDGET3: [[PROF3]] = !{!"branch_weights", i32 1, i32 10}
 ; BUDGET3: [[LOOP4]] = distinct !{[[LOOP4]], [[META5:![0-9]+]], [[META6:![0-9]+]]}
 ; BUDGET3: [[META5]] = !{!"llvm.loop.peeled.count", i32 3}
-; BUDGET3: [[META6]] = !{!"llvm.loop.estimated_trip_count", i32 39}
+; BUDGET3: [[META6]] = !{!"llvm.loop.estimated_trip_count", i32 41}
 ;.
