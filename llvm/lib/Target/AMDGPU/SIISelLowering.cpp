@@ -21201,28 +21201,46 @@ void SITargetLowering::computeKnownBitsForTargetInstr(
     // producing exactly 0 or 1.
     Known.Zero.setHighBits(Known.getBitWidth() - 1);
     break;
+  case AMDGPU::G_AMDGPU_SMIN3:
+  case AMDGPU::G_AMDGPU_SMAX3:
   case AMDGPU::G_AMDGPU_SMED3:
+  case AMDGPU::G_AMDGPU_UMIN3:
+  case AMDGPU::G_AMDGPU_UMAX3:
   case AMDGPU::G_AMDGPU_UMED3: {
     auto [Dst, Src0, Src1, Src2] = MI->getFirst4Regs();
 
-    KnownBits Known2;
-    VT.computeKnownBitsImpl(Src2, Known2, DemandedElts, Depth + 1);
-    if (Known2.isUnknown())
-      break;
-
-    KnownBits Known1;
-    VT.computeKnownBitsImpl(Src1, Known1, DemandedElts, Depth + 1);
-    if (Known1.isUnknown())
-      break;
-
-    KnownBits Known0;
+    KnownBits Known0, Known1, Known2;
     VT.computeKnownBitsImpl(Src0, Known0, DemandedElts, Depth + 1);
-    if (Known0.isUnknown())
-      break;
+    VT.computeKnownBitsImpl(Src1, Known1, DemandedElts, Depth + 1);
+    VT.computeKnownBitsImpl(Src2, Known2, DemandedElts, Depth + 1);
 
-    // TODO: Handle LeadZero/LeadOne from UMIN/UMAX handling.
-    Known.Zero = Known0.Zero & Known1.Zero & Known2.Zero;
-    Known.One = Known0.One & Known1.One & Known2.One;
+    switch (MI->getOpcode()) {
+    case AMDGPU::G_AMDGPU_SMIN3:
+      Known = KnownBits::smin(KnownBits::smin(Known0, Known1), Known2);
+      break;
+    case AMDGPU::G_AMDGPU_SMAX3:
+      Known = KnownBits::smax(KnownBits::smax(Known0, Known1), Known2);
+      break;
+    case AMDGPU::G_AMDGPU_UMIN3:
+      Known = KnownBits::umin(KnownBits::umin(Known0, Known1), Known2);
+      break;
+    case AMDGPU::G_AMDGPU_UMAX3:
+      Known = KnownBits::umax(KnownBits::umax(Known0, Known1), Known2);
+      break;
+    // med3(a, b, c) = max(min(a, b), min(max(a, b), c))
+    case AMDGPU::G_AMDGPU_SMED3:
+      Known = KnownBits::smax(
+          KnownBits::smin(Known0, Known1),
+          KnownBits::smin(KnownBits::smax(Known0, Known1), Known2));
+      break;
+    case AMDGPU::G_AMDGPU_UMED3:
+      Known = KnownBits::umax(
+          KnownBits::umin(Known0, Known1),
+          KnownBits::umin(KnownBits::umax(Known0, Known1), Known2));
+      break;
+    default:
+      llvm_unreachable("unexpected opcode");
+    }
     break;
   }
   }

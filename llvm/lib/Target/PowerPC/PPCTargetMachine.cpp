@@ -71,17 +71,17 @@ LLVMInitializePowerPCTarget() {
   initializePPCReduceCRLogicalsPass(PR);
   initializePPCBranchSelectorLegacyPass(PR);
   initializePPCBranchCoalescingPass(PR);
-  initializePPCBoolRetToIntPass(PR);
+  initializePPCBoolRetToIntLegacyPass(PR);
   initializePPCPreEmitPeepholePass(PR);
-  initializePPCTLSDynamicCallPass(PR);
+  initializePPCTLSDynamicCallLegacyPass(PR);
   initializePPCMIPeepholePass(PR);
-  initializePPCLowerMASSVEntriesPass(PR);
+  initializePPCLowerMASSVEntriesLegacyPass(PR);
   initializePPCGenScalarMASSEntriesLegacyPass(PR);
   initializePPCExpandAtomicPseudoLegacyPass(PR);
   initializeGlobalISel(PR);
   initializePPCCTRLoopsPass(PR);
   initializePPCDAGToDAGISelLegacyPass(PR);
-  initializePPCPrepareIFuncsOnAIXPass(PR);
+  initializePPCPrepareIFuncsOnAIXLegacyPass(PR);
   initializePPCLinuxAsmPrinterPass(PR);
   initializePPCAIXAsmPrinterPass(PR);
 }
@@ -356,11 +356,11 @@ TargetPassConfig *PPCTargetMachine::createPassConfig(PassManagerBase &PM) {
 
 void PPCPassConfig::addIRPasses() {
   if (TM->getOptLevel() != CodeGenOptLevel::None)
-    addPass(createPPCBoolRetToIntPass());
+    addPass(createPPCBoolRetToIntLegacyPass());
   addPass(createAtomicExpandLegacyPass());
 
   // Lower generic MASSV routines to PowerPC subtarget-specific entries.
-  addPass(createPPCLowerMASSVEntriesPass());
+  addPass(createPPCLowerMASSVEntriesLegacyPass());
 
   // Generate PowerPC target-specific entries for scalar math functions
   // that are available in IBM MASS (scalar) library.
@@ -385,7 +385,7 @@ void PPCPassConfig::addIRPasses() {
   }
 
   if (TM->getTargetTriple().isOSAIX())
-    addPass(createPPCPrepareIFuncsOnAIXPass());
+    addPass(createPPCPrepareIFuncsOnAIXLegacyPass());
 
   TargetPassConfig::addIRPasses();
 }
@@ -465,7 +465,7 @@ void PPCPassConfig::addPreRegAlloc() {
 
   // FIXME: We probably don't need to run these for -fPIE.
   if (getPPCTargetMachine().isPositionIndependent())
-    addPass(createPPCTLSDynamicCallPass());
+    addPass(createPPCTLSDynamicCallLegacyPass());
   if (CLOpts.extra_toc_reg_deps)
     addPass(createPPCTOCRegDepsLegacyPass());
 }

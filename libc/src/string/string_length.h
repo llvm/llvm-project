@@ -21,6 +21,7 @@
 #include "src/__support/CPP/type_traits.h" // cpp::is_same_v
 #include "src/__support/bytes.h"
 #include "src/__support/macros/attributes.h"
+#include "src/__support/macros/properties/cpu_features.h"
 
 #if LIBC_HAS_VECTOR_TYPE
 #include "src/string/memory_utils/generic/inline_strlen.h"
@@ -34,7 +35,7 @@
 
 // Set sensible defaults
 #ifndef LIBC_COPT_STRING_LENGTH_IMPL
-#define LIBC_COPT_STRING_LENGTH_IMPL element
+#define LIBC_COPT_STRING_LENGTH_IMPL automatic
 #endif
 #ifndef LIBC_COPT_FIND_FIRST_CHARACTER_IMPL
 #define LIBC_COPT_FIND_FIRST_CHARACTER_IMPL element
@@ -152,6 +153,13 @@ find_first_character(const unsigned char *src, unsigned char ch,
 }
 
 } // namespace word
+
+// The implementation for the CPU features of the target.
+#if LIBC_HAS_VECTOR_TYPE && defined(LIBC_TARGET_CPU_HAS_MVE)
+namespace automatic = clang_vector;
+#else
+namespace automatic = element;
+#endif
 
 // Dispatch mechanism for implementations of performance-sensitive
 // functions. Always measure, but generally from lower- to higher-performance

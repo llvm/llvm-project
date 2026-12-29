@@ -271,6 +271,10 @@ public:
     }
     AU.addRequired<TargetPassConfig>();
   }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 } // end anonymous namespace
@@ -704,6 +708,7 @@ void MachineSinking::FindCycleSinkCandidates(
 PreservedAnalyses
 MachineSinkingPass::run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   auto *DT = &MFAM.getResult<MachineDominatorTreeAnalysis>(MF);
   auto *PDT = &MFAM.getResult<MachinePostDominatorTreeAnalysis>(MF);
   auto *CI = &MFAM.getResult<MachineCycleAnalysis>(MF);
