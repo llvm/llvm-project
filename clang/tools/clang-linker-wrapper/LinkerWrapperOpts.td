@@ -37,6 +37,10 @@ def device_linker_args_EQ : Joined<["--"], "device-linker=">,
 def device_compiler_args_EQ : Joined<["--"], "device-compiler=">,
   Flags<[WrapperOnlyOption]>, MetaVarName<"<value> or <triple>=<value>">,
   HelpText<"Arguments to pass to the device compiler invocation">;
+def device_backend_options_EQ : Joined<["--"], "device-backend-options=">,
+  Flags<[WrapperOnlyOption]>, MetaVarName<"<triple>=<value>">,
+  HelpText<"Build flag to embed in OpenMP device images for the Intel device "
+           "compiler. Can be repeated.">;
 def dry_run : Flag<["--"], "dry-run">,
   Flags<[WrapperOnlyOption]>,
   HelpText<"Print program arguments without running">;

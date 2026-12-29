@@ -705,8 +705,17 @@ Error containerizeRawImage(std::unique_ptr<MemoryBuffer> &Img, OffloadKind Kind,
   llvm::Triple Triple(Args.getLastArgValue(OPT_triple_EQ));
   if (Kind == OFK_OpenMP && Triple.isSPIRV() &&
       Triple.getVendor() == llvm::Triple::Intel &&
-      !Args.hasArg(OPT_embed_bitcode))
-    return offloading::intel::containerizeOpenMPSPIRVImage(Img, Triple);
+      !Args.hasArg(OPT_embed_bitcode)) {
+    // The runtime passes these build flags to the device compiler.
+    SmallVector<StringRef> BuildFlags;
+    for (const Arg *A : Args.filtered(OPT_device_backend_options_EQ)) {
+      auto [Target, Flag] = StringRef(A->getValue()).split('=');
+      if (llvm::Triple(Target).isCompatibleWith(Triple))
+        BuildFlags.push_back(Flag);
+    }
+    return offloading::intel::containerizeOpenMPSPIRVImage(
+        Img, Triple, llvm::join(BuildFlags, " "));
+  }
   return Error::success();
 }
 
@@ -1229,7 +1238,8 @@ DerivedArgList getLinkerArgs(ArrayRef<OffloadFile> Input,
     if (TT.getArch() == Triple::ArchType::UnknownArch)
       DAL.AddJoinedArg(nullptr, Tbl.getOption(OPT_compiler_arg_EQ),
                        Args.MakeArgString(Arg));
-    else if (Value.empty())
+    // Without a '=' this is a plain value. `<triple>=` is an empty argument.
+    else if (!Arg.contains('='))
       DAL.AddJoinedArg(nullptr, Tbl.getOption(OPT_compiler_arg_EQ),
                        Args.MakeArgString(Triple));
     else if (TT.isCompatibleWith(CurrentTT))

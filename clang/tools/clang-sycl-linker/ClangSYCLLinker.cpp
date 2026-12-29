@@ -161,13 +161,20 @@ static Expected<std::string> findProgram(const ArgList &Args, StringRef Name,
   return *Path;
 }
 
+/// Print \p CmdArgs, quoting the arguments that would otherwise be ambiguous.
 static void printCommands(ArrayRef<StringRef> CmdArgs) {
   if (CmdArgs.empty())
     return;
 
-  llvm::errs() << " \"" << CmdArgs.front() << "\" ";
-  llvm::errs() << llvm::join(std::next(CmdArgs.begin()), CmdArgs.end(), " ")
-               << "\n";
+  llvm::errs() << ' ';
+  sys::printArg(llvm::errs(), CmdArgs.front(), /*Quote=*/true);
+  for (StringRef Arg : CmdArgs.drop_front()) {
+    llvm::errs() << ' ';
+    sys::printArg(llvm::errs(), Arg,
+                  /*Quote=*/Arg.empty() ||
+                      Arg.find_first_of("\t\r\n\f\v") != StringRef::npos);
+  }
+  llvm::errs() << '\n';
 }
 
 /// Execute the command \p ExecutablePath with the arguments \p Args.
@@ -666,6 +673,18 @@ static Error runCodeGen(StringRef File, const llvm::Triple &TargetTriple,
   return Error::success();
 }
 
+/// \returns the build flags for the Intel device compiler as the single string
+/// that its consumers take.
+static std::string getBackendOptions(const ArgList &Args) {
+  return llvm::join(Args.getAllArgValues(OPT_backend_options_EQ), " ");
+}
+
+static void appendAOTToolArgs(SmallVectorImpl<StringRef> &CmdArgs,
+                              const ArgList &Args, unsigned ID) {
+  for (const Arg *A : Args.filtered(ID))
+    CmdArgs.push_back(A->getValue());
+}
+
 /// Run AOT compilation for Intel CPU.
 /// Calls opencl-aot tool to generate device code for the Intel OpenCL CPU
 /// Runtime.
@@ -684,8 +703,14 @@ static Error runAOTCompileIntelCPU(StringRef InputFile, StringRef OutputFile,
 
   CmdArgs.push_back(*OpenCLAOTPath);
   CmdArgs.push_back("--device=cpu");
-  StringRef ExtraArgs = Args.getLastArgValue(OPT_opencl_aot_options_EQ);
-  ExtraArgs.split(CmdArgs, " ", /*MaxSplit=*/-1, /*KeepEmpty=*/false);
+
+  std::string BuildOptions = getBackendOptions(Args);
+  if (!BuildOptions.empty()) {
+    BuildOptions.insert(0, "--bo=");
+    CmdArgs.push_back(BuildOptions);
+  }
+  appendAOTToolArgs(CmdArgs, Args, OPT_opencl_aot_options_EQ);
+
   CmdArgs.push_back("-o");
   CmdArgs.push_back(OutputFile);
   CmdArgs.push_back(InputFile);
@@ -728,11 +753,14 @@ static Error runAOTCompileIntelGPU(StringRef InputFile, StringRef OutputFile,
   if (Args.hasArg(OPT_no_embed_virtual_arch))
     CmdArgs.push_back("-exclude_ir");
 
-  // getAllArgValues returns a temporary vector; retain it so the StringRefs
-  // remain valid through the executeCommands call below.
-  std::vector<std::string> ExtraArgsStorage =
-      Args.getAllArgValues(OPT_ocloc_options_EQ);
-  llvm::append_range(CmdArgs, ExtraArgsStorage);
+  std::string BuildOptions = getBackendOptions(Args);
+  // ocloc concatenates the values of repeated -options, so this composes with
+  // an -options in --ocloc-options.
+  if (!BuildOptions.empty()) {
+    CmdArgs.push_back("-options");
+    CmdArgs.push_back(BuildOptions);
+  }
+  appendAOTToolArgs(CmdArgs, Args, OPT_ocloc_options_EQ);
 
   CmdArgs.push_back("-output");
   CmdArgs.push_back(OutputFile);
@@ -1042,6 +1070,12 @@ static Error runSYCLLink(ArrayRef<std::unique_ptr<MemoryBuffer>> Inputs,
     if (Error Err = aotCompileSplitModules(SplitModules, Args))
       return Err;
 
+  // The runtime passes these to the device compiler. An image compiled ahead of
+  // time has already been built with them.
+  std::string CompileOpts;
+  if (!IsAOTCompileNeeded)
+    CompileOpts = getBackendOptions(Args);
+
   // Collect all images to be packed into a single OffloadBinary.
   SmallVector<OffloadingImage> Images;
   for (SplitModule &SI : SplitModules) {
@@ -1061,16 +1095,22 @@ static Error runSYCLLink(ArrayRef<std::unique_ptr<MemoryBuffer>> Inputs,
     TheImage.StringData["arch"] =
         Args.MakeArgString(Args.getLastArgValue(OPT_arch_EQ));
     TheImage.StringData["symbols"] = SI.Symbols;
+    if (!CompileOpts.empty())
+      TheImage.StringData["compile-opts"] = CompileOpts;
     TheImage.Image = std::move(*FileOrErr);
     Images.emplace_back(std::move(TheImage));
   }
 
   if (Verbose) {
-    for (const OffloadingImage &Image : Images)
-      errs() << formatv(
-          "sycl-bundle: image kind: {0}, triple: {1}, arch: {2}\n",
-          getImageKindName(Image.TheImageKind),
-          Image.StringData.lookup("triple"), Image.StringData.lookup("arch"));
+    for (const OffloadingImage &Image : Images) {
+      errs() << formatv("sycl-bundle: image kind: {0}, triple: {1}, arch: {2}",
+                        getImageKindName(Image.TheImageKind),
+                        Image.StringData.lookup("triple"),
+                        Image.StringData.lookup("arch"));
+      if (!CompileOpts.empty())
+        errs() << ", compile-opts: " << CompileOpts;
+      errs() << "\n";
+    }
   }
 
   llvm::SmallString<0> Buffer = OffloadBinary::write(Images);

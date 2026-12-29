@@ -35,6 +35,7 @@
 #include <vector>
 
 #include <llvm/ADT/SmallVector.h>
+#include <llvm/Support/Error.h>
 
 using namespace sycl;
 using namespace ::testing;
@@ -213,6 +214,58 @@ TEST_F(ProgramCacheTest, ProgramIsCreatedPerDeviceImage) {
   EXPECT_NE(FirstKernel, SecondKernel);
 
   Manager.unregisterFatBin(Binary.data(), Binary.size());
+}
+
+// olCreateProgram takes no build options: an image with "compile-opts" is
+// passed inside an OffloadBinary that carries them, any other image is passed
+// as is.
+TEST_F(ProgramCacheTest, CompileOptionsArePassedWithImage) {
+  for (llvm::StringRef CompileOpts : {"", "-a -b c"}) {
+    const std::string KernelName = "kernel";
+    std::array<llvm::StringRef, 1> KernelNames = {KernelName};
+    llvm::SmallString<0> Symbols;
+    llvm::offloading::sycl::writeSymbolTable(KernelNames, Symbols);
+
+    llvm::object::OffloadBinary::OffloadingImage Image =
+        sycl::unittests::createSYCLImage(Symbols);
+    if (!CompileOpts.empty())
+      Image.StringData["compile-opts"] = CompileOpts;
+    const std::string RawImage = Image.Image->getBuffer().str();
+    sycl::unittests::ScopedBinaryRegistration Registration(
+        llvm::object::OffloadBinary::write(Image));
+
+    // The passed memory is only valid during the call, so copy it.
+    std::string ProgramImageBytes;
+    EXPECT_CALL(Mock.get(), olCreateProgram(_, _, _, _, _))
+        .WillOnce([&](ol_context_handle_t, ol_device_handle_t Device,
+                      const void *Data, size_t Size,
+                      ol_program_handle_t *Program) -> ol_result_t {
+          ProgramImageBytes.assign(static_cast<const char *>(Data), Size);
+          *Program = mock::createDummyHandleWithData<ol_program_handle_t>(
+              reinterpret_cast<unsigned char *>(&Device), sizeof(Device));
+          return OL_SUCCESS;
+        });
+
+    const device Device;
+    std::shared_ptr<detail::ContextImpl> Context = createContext(Device);
+    EXPECT_NE(getKernel(Context, Device, KernelName), nullptr);
+
+    if (CompileOpts.empty()) {
+      EXPECT_EQ(ProgramImageBytes, RawImage);
+    } else {
+      std::unique_ptr<llvm::MemoryBuffer> Buffer =
+          llvm::MemoryBuffer::getMemBufferCopy(ProgramImageBytes);
+      auto InnerOrErr = llvm::object::OffloadBinary::create(*Buffer);
+      ASSERT_TRUE(static_cast<bool>(InnerOrErr))
+          << llvm::toString(InnerOrErr.takeError());
+      ASSERT_EQ(InnerOrErr->size(), 1u);
+      const llvm::object::OffloadBinary &Inner = *InnerOrErr->front();
+      EXPECT_EQ(Inner.getImageKind(), llvm::object::IMG_SPIRV);
+      EXPECT_EQ(Inner.getTriple(), sycl::unittests::DefaultImageTriple);
+      EXPECT_EQ(Inner.getString("compile-opts"), CompileOpts);
+      EXPECT_EQ(Inner.getImage(), RawImage);
+    }
+  }
 }
 
 // liboffload does not reference-count contexts: a program tied to a context

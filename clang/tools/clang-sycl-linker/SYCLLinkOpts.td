@@ -77,13 +77,21 @@ def print_linked_module : Flag<["--"], "print-linked-module">,
                           Flags<[LinkerOnlyOption]>,
                           HelpText<"Print the linked module's IR for testing">;
 
+def backend_options_EQ : Joined<["--", "-"], "backend-options=">,
+  Flags<[LinkerOnlyOption]>,
+  HelpText<"Build flags for the Intel device compiler. Passed to ocloc or "
+           "opencl-aot, or embedded in a device image that is compiled just in "
+           "time. Can be repeated.">;
+
 def ocloc_options_EQ : Joined<["--", "-"], "ocloc-options=">,
   Flags<[LinkerOnlyOption]>,
-  HelpText<"Options passed to ocloc for Intel GPU AOT compilation">;
+  HelpText<"Argument passed to ocloc for Intel GPU AOT compilation. Can be "
+           "repeated.">;
 
 def opencl_aot_options_EQ : Joined<["--", "-"], "opencl-aot-options=">,
   Flags<[LinkerOnlyOption]>,
-  HelpText<"Options passed to opencl-aot for Intel CPU AOT compilation">;
+  HelpText<"Argument passed to opencl-aot for Intel CPU AOT compilation. Can "
+           "be repeated.">;
 
 def module_split_mode_EQ : Joined<["--", "-"], "module-split-mode=">,
   Flags<[LinkerOnlyOption]>, MetaVarName<"<mode>">,
