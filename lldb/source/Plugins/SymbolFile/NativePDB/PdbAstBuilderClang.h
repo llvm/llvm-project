@@ -15,10 +15,12 @@
 #include "lldb/Utility/ConstString.h"
 
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/DebugInfo/CodeView/CVRecord.h"
 #include "llvm/Support/Threading.h"
 
 namespace clang {
+class TemplateArgument;
 class TagDecl;
 class DeclContext;
 class Decl;
@@ -138,6 +140,15 @@ private:
   clang::QualType CreateArrayType(const llvm::codeview::ArrayRecord &array);
   clang::QualType CreateAliasType(PdbTypeSymId id,
                                   const llvm::codeview::AliasRecord &ar);
+
+  /// Records declared for template arguments that aren't in the PDB.
+  llvm::StringMap<clang::QualType> m_template_argument_decls;
+
+  /// Resolve a type spelled in a CodeView template argument list.
+  clang::QualType GetTemplateArgumentType(llvm::StringRef name);
+  std::optional<clang::TemplateArgument>
+  GetTemplateArgument(llvm::StringRef arg);
+
   clang::QualType CreateRecordType(PdbTypeSymId id, const CVTagRecord &record);
   clang::QualType CreateEnumType(PdbTypeSymId id,
                                  const llvm::codeview::EnumRecord &record);
