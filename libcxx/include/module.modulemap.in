@@ -2284,6 +2284,7 @@ module std {
     module element_count                   { header "__utility/element_count.h" }
     module exception_guard                 { header "__utility/exception_guard.h" }
     module exchange                        { header "__utility/exchange.h" }
+    module flip_comp                       { header "__utility/flip_comp.h" }
     module forward_like                    { header "__utility/forward_like.h" }
     module ignore_argument                 { header "__utility/ignore_argument.h" }
     module in_place                        {
