@@ -814,6 +814,7 @@ void SelectOptimizeImpl::collectSelectGroups(BasicBlock &BB,
     Value *Val;
     ConstantInt *Shift;
     if (match(I, m_Shr(m_Value(Val), m_ConstantInt(Shift))) &&
+        I->getType()->isIntegerTy() &&
         Shift->equalsInt(I->getType()->getIntegerBitWidth() - 1)) {
       for (auto *CmpI : SeenCmp) {
         auto Pred = CmpI->getPredicate();
@@ -865,7 +866,7 @@ void SelectOptimizeImpl::collectSelectGroups(BasicBlock &BB,
     // This check is unnecessary, but it prevents costly access to the
     // SelectInfo map.
     if ((match(I, MatchZExtOrSExtPattern) && X->getType()->isIntegerTy(1)) ||
-        (match(I, MatchShiftPattern) &&
+        (match(I, MatchShiftPattern) && X->getType()->isIntegerTy() &&
          Shift->equalsInt(X->getType()->getIntegerBitWidth() - 1))) {
       if (I->getOpcode() != Instruction::Add &&
           I->getOpcode() != Instruction::Sub &&
