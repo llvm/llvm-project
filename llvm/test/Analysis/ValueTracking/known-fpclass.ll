@@ -54,3 +54,97 @@ define i1 @vector_reverse_fpclass_demanded_fail(<4 x double> %vec, double nofpcl
   %cmp = fcmp oge double %ele, 0.0
   ret i1 %cmp
 }
+
+; The loop adds b * b to %x, so %x is never negative.
+define i1 @fma_recurrence_phi_is_addend(double noundef %b, i32 %n) {
+; CHECK-LABEL: @fma_recurrence_phi_is_addend(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[I_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[X:%.*]] = phi double [ 1.000000e+00, [[ENTRY]] ], [ [[X_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[X_NEXT]] = call double @llvm.fma.f64(double [[B:%.*]], double [[B]], double [[X]])
+; CHECK-NEXT:    [[I_NEXT]] = add i32 [[I]], 1
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i32 [[I]], [[N:%.*]]
+; CHECK-NEXT:    br i1 [[DONE]], label [[EXIT:%.*]], label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %i.next, %loop ]
+  %x = phi double [ 1.0, %entry ], [ %x.next, %loop ]
+  %x.next = call double @llvm.fma.f64(double %b, double %b, double %x)
+  %i.next = add i32 %i, 1
+  %done = icmp eq i32 %i, %n
+  br i1 %done, label %exit, label %loop
+
+exit:
+  %cmp = fcmp olt double %x, 0.0
+  ret i1 %cmp
+}
+
+; The loop adds b to x * b. This is negative after one iteration with b = -5.
+define i1 @fma_recurrence_phi_is_factor0(double noundef %b, i32 %n) {
+; CHECK-LABEL: @fma_recurrence_phi_is_factor0(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[I_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[X:%.*]] = phi double [ 1.000000e+00, [[ENTRY]] ], [ [[X_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[X_NEXT]] = call double @llvm.fma.f64(double [[X]], double [[B:%.*]], double [[B]])
+; CHECK-NEXT:    [[I_NEXT]] = add i32 [[I]], 1
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i32 [[I]], [[N:%.*]]
+; CHECK-NEXT:    br i1 [[DONE]], label [[EXIT:%.*]], label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp olt double [[X]], 0.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+entry:
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %i.next, %loop ]
+  %x = phi double [ 1.0, %entry ], [ %x.next, %loop ]
+  %x.next = call double @llvm.fma.f64(double %x, double %b, double %b)
+  %i.next = add i32 %i, 1
+  %done = icmp eq i32 %i, %n
+  br i1 %done, label %exit, label %loop
+
+exit:
+  %cmp = fcmp olt double %x, 0.0
+  ret i1 %cmp
+}
+
+define i1 @fmuladd_recurrence_phi_is_factor1(double noundef %b, i32 %n) {
+; CHECK-LABEL: @fmuladd_recurrence_phi_is_factor1(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, [[ENTRY:%.*]] ], [ [[I_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[X:%.*]] = phi double [ 1.000000e+00, [[ENTRY]] ], [ [[X_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[X_NEXT]] = call double @llvm.fmuladd.f64(double [[B:%.*]], double [[X]], double [[B]])
+; CHECK-NEXT:    [[I_NEXT]] = add i32 [[I]], 1
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i32 [[I]], [[N:%.*]]
+; CHECK-NEXT:    br i1 [[DONE]], label [[EXIT:%.*]], label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp olt double [[X]], 0.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+entry:
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %i.next, %loop ]
+  %x = phi double [ 1.0, %entry ], [ %x.next, %loop ]
+  %x.next = call double @llvm.fmuladd.f64(double %b, double %x, double %b)
+  %i.next = add i32 %i, 1
+  %done = icmp eq i32 %i, %n
+  br i1 %done, label %exit, label %loop
+
+exit:
+  %cmp = fcmp olt double %x, 0.0
+  ret i1 %cmp
+}

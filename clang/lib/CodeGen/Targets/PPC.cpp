@@ -712,12 +712,15 @@ RValue PPC32_SVR4_ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAList,
     Address OverflowArea =
         Address(Builder.CreateLoad(OverflowAreaAddr, "argp.cur"), CGF.Int8Ty,
                 OverflowAreaAlign);
-    // Round up address of argument to alignment
+    // Round up address of argument to alignment. An indirect argument's slot
+    // holds only a pointer to it.
     CharUnits Align = CGF.getContext().getTypeAlignInChars(Ty);
 
     // Because ppc_fp128 is passed as 2 f64 values, the alignment is only 8.
     if (isPPC_FP128InFPRs)
       Align = CharUnits::fromQuantity(8);
+    if (isIndirect)
+      Align = OverflowAreaAlign;
 
     if (Align > OverflowAreaAlign) {
       llvm::Value *Ptr = OverflowArea.emitRawPointer(CGF);

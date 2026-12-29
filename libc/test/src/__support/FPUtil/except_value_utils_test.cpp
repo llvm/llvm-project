@@ -7,7 +7,7 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// Unittests for exceptional, small-rounding, and narrowing cast utilities.
+/// Unittests for exceptional, small-rounding, narrowing, and hypot utilities.
 ///
 //===----------------------------------------------------------------------===//
 
@@ -19,6 +19,7 @@
 #include "src/__support/FPUtil/bfloat16.h"
 #include "src/__support/FPUtil/cast.h"
 #include "src/__support/FPUtil/except_value_utils.h"
+#include "src/__support/FPUtil/hypot.h"
 #include "src/__support/libc_errno.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
@@ -617,7 +618,7 @@ TYPED_TEST(LlvmLibcSmallUnderflowTest, RoundSmallAllBoundaryModes) {
   this->test_all_combos();
 }
 
-class LlvmLibcNarrowingBoundaryTest
+class LlvmLibcNarrowingAndHypotBoundaryTest
     : public LIBC_NAMESPACE::testing::FEnvSafeTest {
   template <bool AfterRounding> LIBC_NOINLINE static float eval_cast(double v) {
     volatile double vv = v;
@@ -709,13 +710,133 @@ class LlvmLibcNarrowingBoundaryTest
     }
   }
 
+  template <typename T, bool AfterRounding>
+  LIBC_NOINLINE static T eval_hypot(T x, T y) {
+    volatile T vx = x;
+    volatile T vy = y;
+    volatile T out = LIBC_NAMESPACE::fputil::hypot<T, AfterRounding>(vx, vy);
+    return out;
+  }
+
+  template <typename T, typename BType>
+  void check_hypot_boundary_type(BType b_even_mant, BType b_odd_lo_mant,
+                                 BType b_odd_hi_mant) {
+    using Bits = FPBits<T>;
+    const T max_sub = Bits::max_subnormal().get_val();
+    const T min_norm = Bits::min_normal().get_val();
+    const T b_even = Bits(b_even_mant).get_val();
+    const T b_odd_lo = Bits(b_odd_lo_mant).get_val();
+    const T b_odd_hi = Bits(b_odd_hi_mant).get_val();
+
+    const RoundingMode modes[4] = {
+        RoundingMode::Nearest,
+        RoundingMode::Upward,
+        RoundingMode::Downward,
+        RoundingMode::TowardZero,
+    };
+
+    for (int m = 0; m < 4; ++m) {
+      RoundingMode mode = modes[m];
+#ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+      if (mode != RoundingMode::Nearest)
+        continue;
+#endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+      ForceRoundingMode r(mode);
+      if (!r.success)
+        continue;
+
+      auto run_both = [&](T x, T y, T expected, [[maybe_unused]] bool uf_before,
+                          [[maybe_unused]] bool uf_after) {
+        LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+        T out_before = eval_hypot<T, /*AfterRounding=*/false>(x, y);
+        EXPECT_FP_EQ(expected, out_before);
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+        if (math_errhandling & MATH_ERREXCEPT) {
+          int exc = uf_before ? (FE_UNDERFLOW | FE_INEXACT) : FE_INEXACT;
+          EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT), exc);
+        }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+
+        LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+        T out_after = eval_hypot<T, /*AfterRounding=*/true>(x, y);
+        EXPECT_FP_EQ(expected, out_after);
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+        if (math_errhandling & MATH_ERREXCEPT) {
+          int exc = uf_after ? (FE_UNDERFLOW | FE_INEXACT) : FE_INEXACT;
+          EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT), exc);
+        }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+      };
+
+      // 1) hypot(max_sub, max_sub) ~ sqrt(2) * min_norm > min_norm:
+      //    never underflows in either mode.
+      {
+        LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+        T res_b = eval_hypot<T, /*AfterRounding=*/false>(max_sub, max_sub);
+        EXPECT_TRUE(Bits(res_b).is_normal());
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+        if (math_errhandling & MATH_ERREXCEPT) {
+          EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT),
+                    FE_INEXACT);
+        }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+        LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+        T res_a = eval_hypot<T, /*AfterRounding=*/true>(max_sub, max_sub);
+        EXPECT_FP_EQ(res_b, res_a);
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+        if (math_errhandling & MATH_ERREXCEPT) {
+          EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT),
+                    FE_INEXACT);
+        }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+      }
+
+      // 2) y_full == ONE - 2 (round_bit == 0, r > 0):
+      //    FE_UPWARD carries IEEE subnormal to min_norm, but p-bit unbounded
+      //    rounds to ONE - 1 < ONE, so both modes raise FE_UNDERFLOW.
+      run_both(max_sub, b_even,
+               (mode == RoundingMode::Upward) ? min_norm : max_sub,
+               /*uf_before=*/true, /*uf_after=*/true);
+
+      // 3) y_full == ONE - 1, 0 < r < ONE:
+      //    Nearest and Upward round IEEE result to min_norm; p-bit unbounded
+      //    reaches min_norm only in Upward.
+      run_both(max_sub, b_odd_lo,
+               (mode == RoundingMode::Nearest || mode == RoundingMode::Upward)
+                   ? min_norm
+                   : max_sub,
+               /*uf_before=*/true,
+               /*uf_after=*/(mode != RoundingMode::Upward));
+
+      // 4) y_full == ONE - 1, r >= ONE:
+      //    p-bit unbounded reaches min_norm in both Nearest and Upward.
+      run_both(max_sub, b_odd_hi,
+               (mode == RoundingMode::Nearest || mode == RoundingMode::Upward)
+                   ? min_norm
+                   : max_sub,
+               /*uf_before=*/true,
+               /*uf_after=*/
+               (mode != RoundingMode::Nearest && mode != RoundingMode::Upward));
+    }
+  }
+
 public:
   void run_cast_tests() {
     check_cast_double_to_float</*AfterRounding=*/true>();
     check_cast_double_to_float</*AfterRounding=*/false>();
   }
+
+  void run_hypot_tests() {
+    check_hypot_boundary_type<float, uint32_t>(2000U, 3000U, 4000U);
+    check_hypot_boundary_type<double, uint64_t>(50'000'000ULL, 70'000'000ULL,
+                                                90'000'000ULL);
+  }
 };
 
-TEST_F(LlvmLibcNarrowingBoundaryTest, CastDoubleToFloatAllModes) {
+TEST_F(LlvmLibcNarrowingAndHypotBoundaryTest, CastDoubleToFloatAllModes) {
   run_cast_tests();
+}
+
+TEST_F(LlvmLibcNarrowingAndHypotBoundaryTest, HypotMinNormalBoundary) {
+  run_hypot_tests();
 }

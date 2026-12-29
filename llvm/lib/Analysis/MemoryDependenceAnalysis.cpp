@@ -334,8 +334,6 @@ MemDepResult MemoryDependenceResults::getSimplePointerDependencyFrom(
     BasicBlock *BB, Instruction *QueryInst, unsigned *Limit,
     BatchAAResults &BatchAA) {
   bool isInvariantLoad = false;
-  Align MemLocAlign =
-      MemLoc.Ptr->getPointerAlignment(BB->getDataLayout());
 
   unsigned DefaultLimit = getDefaultBlockScanLimit();
   if (!Limit)
@@ -373,11 +371,8 @@ MemDepResult MemoryDependenceResults::getSimplePointerDependencyFrom(
   // do want to respect mustalias results since defs are useful for value
   // forwarding, but any mayalias write can be assumed to be noalias.
   // Arguably, this logic should be pushed inside AliasAnalysis itself.
-  if (isLoad && QueryInst) {
+  if (isLoad && QueryInst)
     isInvariantLoad = QueryInst->hasMetadata(LLVMContext::MD_invariant_load);
-    if (LoadInst *LI = dyn_cast<LoadInst>(QueryInst))
-      MemLocAlign = LI->getAlign();
-  }
 
   // True for volatile instruction.
   // For Load/Store return true if atomic ordering is stronger than AO,
@@ -541,8 +536,7 @@ MemDepResult MemoryDependenceResults::getSimplePointerDependencyFrom(
         return MemDepResult::getDef(Inst);
       if (isInvariantLoad)
         continue;
-      if (isStorePreservingMemoryLocation(SI, MemLoc, MemLocAlign, BatchAA,
-                                          *Limit))
+      if (isStorePreservingMemoryLocation(SI, MemLoc, BatchAA, *Limit))
         continue;
       return MemDepResult::getClobber(Inst);
     }
