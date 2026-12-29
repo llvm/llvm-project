@@ -7,6 +7,12 @@
 
 ! RUN: %flang_fc1 -emit-hlfir -fopenmp -fdo-concurrent-to-openmp=device %s -o - \
 ! RUN:   | FileCheck %s --check-prefixes=COMMON,DEVICE
+
+! The serial copy of the loop that is kept in the device module gets its own
+! copy of the loop-local value.
+! RUN: %flang_fc1 -emit-hlfir -fopenmp -fopenmp-is-target-device \
+! RUN:   -fdo-concurrent-to-openmp=device %s -o - \
+! RUN:   | FileCheck %s --check-prefixes=SERIAL,COMMON,DEVICE
 module struct_mod
     type test_struct
         integer, allocatable :: x_
@@ -48,6 +54,16 @@ program main
 
     print *, "total =", total
 end program main
+
+! SERIAL: fir.do_concurrent {
+! SERIAL:   %[[SERIAL_TEMP:.*]] = fir.alloca !fir.type<_QMstruct_modTtest_struct{x_:!fir.box<!fir.heap<i32>>}> <{bindc_name = ".result"}>
+! SERIAL:   fir.do_concurrent.loop {{.*}} {
+! SERIAL:     %[[SERIAL_DECLARE:.*]]:2 = hlfir.declare %[[SERIAL_TEMP]]
+! SERIAL:     %[[SERIAL_VAL:.*]] = fir.call @_QMstruct_modPconstruct_from_components
+! SERIAL:     fir.save_result %[[SERIAL_VAL]] to %[[SERIAL_DECLARE]]#0
+! SERIAL:     %[[SERIAL_EMBOXED:.*]] = fir.embox %[[SERIAL_TEMP]]
+! SERIAL:   }
+! SERIAL: }
 
 ! DEVICE: omp.target {{.*}} {
 ! DEVICE: omp.teams {
