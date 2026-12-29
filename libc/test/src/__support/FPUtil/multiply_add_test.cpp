@@ -11,10 +11,13 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/double_double.h"
 #include "src/__support/FPUtil/dyadic_float.h"
 #include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/frac128.h"
+#include "src/__support/macros/properties/types.h"
+#include "src/__support/sign.h"
 #include "test/UnitTest/FPMatcher.h"
 #include "test/UnitTest/Test.h"
 
@@ -55,8 +58,8 @@ public:
       }
     }
 
-    // Directed rounding on subnormals: x - x * 2^-25 vs x + x * (-2^-25).
-    const T eps = T(0x1.0p-25);
+    // Directed rounding on subnormals: x - x * 2^-12 vs x + x * (-2^-12).
+    const T eps = T(0x1.0p-12);
     EXPECT_FP_EQ_ALL_ROUNDING(multiply_add(min_denormal, -eps, min_denormal),
                               sub_multiply(min_denormal, min_denormal, eps));
     EXPECT_FP_EQ_ALL_ROUNDING(
@@ -65,11 +68,22 @@ public:
   }
 
   void test_fma_precision() {
-    if constexpr (LIBC_NAMESPACE::fputil::internal::HasHardwareFma<T>::value) {
-      // With a = 1 + 2^-12, a * a = 1 + 2^-11 + 2^-24:
-      // single-rounded FMA preserves the 2^-24 low bit when 1 is cancelled.
-      const T a = T(1.0) + T(0x1.0p-12);
-      const T expected = T(0x1.0p-11) + T(0x1.0p-24);
+    if constexpr (LIBC_NAMESPACE::fputil::HAS_FMA<T>) {
+      // With k = FRACTION_LEN / 2 + 1 and a = 1 + 2^-k,
+      // a * a = 1 + 2^-(k-1) + 2^-(2*k) where 2*k > FRACTION_LEN.
+      // Single-rounded FMA preserves the 2^-(2*k) term when 1 is cancelled.
+      constexpr int K = (FPBits::FRACTION_LEN / 2) + 1;
+      const T eps = FPBits::create_value(LIBC_NAMESPACE::Sign::POS,
+                                         FPBits::EXP_BIAS - K, 0)
+                        .get_val();
+      const T two_eps = FPBits::create_value(LIBC_NAMESPACE::Sign::POS,
+                                             FPBits::EXP_BIAS - (K - 1), 0)
+                            .get_val();
+      const T eps_sq = FPBits::create_value(LIBC_NAMESPACE::Sign::POS,
+                                            FPBits::EXP_BIAS - (2 * K), 0)
+                           .get_val();
+      const T a = T(1.0) + eps;
+      const T expected = two_eps + eps_sq;
       EXPECT_FP_EQ(expected, multiply_add(a, a, T(-1.0)));
       EXPECT_FP_EQ(expected, multiply_sub(a, a, T(1.0)));
       EXPECT_FP_EQ(-expected, sub_multiply(T(1.0), a, a));
@@ -85,7 +99,11 @@ public:
   }
 };
 
-using MultiplyAddFPTypes = LIBC_NAMESPACE::testing::Types<float, double>;
+using MultiplyAddFPTypes = LIBC_NAMESPACE::testing::Types<
+#ifdef LIBC_TYPES_HAS_FLOAT16
+    float16,
+#endif // LIBC_TYPES_HAS_FLOAT16
+    float, double>;
 
 TYPED_TEST_SUITE(LlvmLibcMultiplyAddTest, MultiplyAddFPTypes);
 
