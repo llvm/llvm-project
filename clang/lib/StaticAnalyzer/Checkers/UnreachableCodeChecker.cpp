@@ -225,6 +225,13 @@ bool UnreachableCodeChecker::isInvalidPath(const CFGBlock *CB,
   if (!pred)
     return false;
 
+  // Code that follows a call to an 'analyzer_noreturn' function is only
+  // unreachable in the analyzer's model: such calls can return at runtime,
+  // so reporting it as dead code is a false positive. This mirrors what
+  // 94f369c did for -Wunreachable-code (PR #229577).
+  if (pred->hasOnlyAnalyzerNoReturnElement())
+    return true;
+
   // Get the predecessor block's terminator condition
   const Stmt *cond = pred->getTerminatorCondition();
 
