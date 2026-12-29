@@ -2058,6 +2058,7 @@ class ExpansionContext {
   TokenizerCallback Tokenizer;
 
   /// File system used for all file access when running the expansion.
+  /// If nullptr, accesses the host OS filesystem directly.
   vfs::FileSystem *FS;
 
   /// Path used to resolve relative rsp files. If empty, the file system

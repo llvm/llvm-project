@@ -1158,12 +1158,71 @@ static void ExpandBasePaths(StringRef BasePath, StringSaver &Saver,
   }
 }
 
+namespace {
+struct FileInfo {
+  sys::fs::file_type Type = sys::fs::file_type::status_error;
+  sys::fs::UniqueID UID;
+
+  bool isStatusKnown() const {
+    return Type != sys::fs::file_type::status_error;
+  }
+  bool exists() const {
+    return isStatusKnown() && Type != sys::fs::file_type::file_not_found;
+  }
+  bool equivalent(const FileInfo &Other) const {
+    assert(isStatusKnown() && Other.isStatusKnown());
+    return UID == Other.UID;
+  }
+};
+} // namespace
+
+static ErrorOr<FileInfo> getFileInfo(vfs::FileSystem *FS, const Twine &Path) {
+  if (FS) {
+    ErrorOr<vfs::Status> Status = FS->status(Path);
+    if (!Status)
+      return Status.getError();
+    return FileInfo{Status->getType(), Status->getUniqueID()};
+  }
+  sys::fs::file_status Status;
+  if (std::error_code EC = sys::fs::status(Path, Status))
+    return EC;
+  return FileInfo{Status.type(), Status.getUniqueID()};
+}
+
+static ErrorOr<std::unique_ptr<MemoryBuffer>>
+getBufferForFile(vfs::FileSystem *FS, StringRef FName) {
+  if (!FS)
+    return MemoryBuffer::getFile(FName, /*IsText=*/true);
+  auto FileOrErr = FS->openFileForRead(FName);
+  if (!FileOrErr)
+    return FileOrErr.getError();
+  return (*FileOrErr)->getBuffer(FName);
+}
+
+static std::error_code getCurrentWorkingDirectory(vfs::FileSystem *FS,
+                                                  SmallVectorImpl<char> &Dir) {
+  if (!FS)
+    return sys::fs::current_path(Dir);
+  auto CWD = FS->getCurrentWorkingDirectory();
+  if (!CWD)
+    return CWD.getError();
+  Dir.assign(CWD->begin(), CWD->end());
+  return {};
+}
+
+static std::error_code makeAbsolutePath(vfs::FileSystem *FS,
+                                        SmallVectorImpl<char> &Path) {
+  if (FS)
+    return FS->makeAbsolute(Path);
+  return sys::fs::make_absolute(Path);
+}
+
 // FName must be an absolute path.
 Error ExpansionContext::expandResponseFile(
     StringRef FName, SmallVectorImpl<const char *> &NewArgv) {
   assert(sys::path::is_absolute(FName));
   llvm::ErrorOr<std::unique_ptr<MemoryBuffer>> MemBufOrErr =
-      FS->getBufferForFile(FName);
+      getBufferForFile(FS, FName);
   if (!MemBufOrErr) {
     std::error_code EC = MemBufOrErr.getError();
     return llvm::createStringError(EC, Twine("cannot not open file '") + FName +
@@ -1284,11 +1343,9 @@ Error ExpansionContext::expandResponseFiles(
     SmallString<128> CurrDir;
     if (llvm::sys::path::is_relative(FName)) {
       if (CurrentDir.empty()) {
-        if (auto CWD = FS->getCurrentWorkingDirectory()) {
-          CurrDir = *CWD;
-        } else {
-          return createStringError(
-              CWD.getError(), Twine("cannot get absolute path for: ") + FName);
+        if (std::error_code EC = getCurrentWorkingDirectory(FS, CurrDir)) {
+          return createStringError(EC, Twine("cannot get absolute path for: ") +
+                                           FName);
         }
       } else {
         CurrDir = CurrentDir;
@@ -1297,7 +1354,7 @@ Error ExpansionContext::expandResponseFiles(
       FName = CurrDir.c_str();
     }
 
-    ErrorOr<llvm::vfs::Status> Res = FS->status(FName);
+    ErrorOr<FileInfo> Res = getFileInfo(FS, FName);
     if (!Res || !Res->exists()) {
       std::error_code EC = Res.getError();
       if (!InConfigFile) {
@@ -1313,11 +1370,11 @@ Error ExpansionContext::expandResponseFiles(
       return createStringError(EC, Twine("cannot not open file '") + FName +
                                        "': " + EC.message());
     }
-    const llvm::vfs::Status &FileStatus = Res.get();
+    const FileInfo &FileStatus = Res.get();
 
     auto IsEquivalent =
         [FileStatus, this](const ResponseFileRecord &RFile) -> ErrorOr<bool> {
-      ErrorOr<llvm::vfs::Status> RHS = FS->status(RFile.File);
+      ErrorOr<FileInfo> RHS = getFileInfo(FS, RFile.File);
       if (!RHS)
         return RHS.getError();
       return FileStatus.equivalent(*RHS);
@@ -1396,22 +1453,22 @@ bool cl::ExpandResponseFiles(StringSaver &Saver, TokenizerCallback Tokenizer,
 
 ExpansionContext::ExpansionContext(BumpPtrAllocator &A, TokenizerCallback T,
                                    vfs::FileSystem *FS)
-    : Saver(A), Tokenizer(T), FS(FS ? FS : vfs::getRealFileSystem().get()) {}
+    : Saver(A), Tokenizer(T), FS(FS) {}
 
 bool ExpansionContext::findConfigFile(StringRef FileName,
                                       SmallVectorImpl<char> &FilePath) {
   SmallString<128> CfgFilePath;
   const auto FileExists = [this](SmallString<128> Path) -> bool {
-    auto Status = FS->status(Path);
-    return Status &&
-           Status->getType() == llvm::sys::fs::file_type::regular_file;
+    auto Status = getFileInfo(FS, Path);
+    return Status && Status->Type == llvm::sys::fs::file_type::regular_file;
   };
 
   // If file name contains directory separator, treat it as a path to
   // configuration file.
   if (llvm::sys::path::has_parent_path(FileName)) {
     CfgFilePath = FileName;
-    if (llvm::sys::path::is_relative(FileName) && FS->makeAbsolute(CfgFilePath))
+    if (llvm::sys::path::is_relative(FileName) &&
+        makeAbsolutePath(FS, CfgFilePath))
       return false;
     if (!FileExists(CfgFilePath))
       return false;
@@ -1440,7 +1497,7 @@ Error ExpansionContext::readConfigFile(StringRef CfgFile,
   SmallString<128> AbsPath;
   if (sys::path::is_relative(CfgFile)) {
     AbsPath.assign(CfgFile);
-    if (std::error_code EC = FS->makeAbsolute(AbsPath))
+    if (std::error_code EC = makeAbsolutePath(FS, AbsPath))
       return make_error<StringError>(
           EC, Twine("cannot get absolute path for " + CfgFile));
     CfgFile = AbsPath.str();
@@ -1537,8 +1594,7 @@ bool CommandLineParser::ParseCommandLineOptions(
     Errs = &errs();
   bool ErrorParsing = false;
 
-  // Expand response files. Without an @file argument, skip the expansion so
-  // that the I/O sandbox does not reject the real file system default.
+  // Expand response files if any argument starts with '@'.
   SmallVector<const char *, 20> newArgv(argv, argv + argc);
   BumpPtrAllocator A;
   if (any_of(newArgv, [](const char *Arg) { return Arg[0] == '@'; })) {
