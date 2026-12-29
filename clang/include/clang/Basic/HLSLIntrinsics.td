@@ -883,6 +883,15 @@ Return the computed distance vector.
   let VaryingMatDims = [];
 }
 
+def hlsl_evaluate_attribute_centroid
+    : HLSLOneArgBuiltin<"EvaluateAttributeCentroid",
+                       "__builtin_hlsl_evaluate_attribute_centroid"> {
+  let VaryingTypes = [HalfTy, FloatTy];
+  let VaryingLongVector = 1;
+  let IsConvergent = 1;
+  let Availability = SM6_0;
+}
+
 // Returns the base-e exponential, or e**x, of the specified value.
 def hlsl_exp : HLSLOneArgBuiltin<"exp", "__builtin_elementwise_exp"> {
   let Doc = [{

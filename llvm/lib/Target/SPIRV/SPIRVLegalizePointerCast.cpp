@@ -860,6 +860,16 @@ class SPIRVLegalizePointerCastImpl {
                          CastedOperand, Alignment);
           continue;
         }
+        if (Intrin->getIntrinsicID() == Intrinsic::spv_eval_centroid) {
+          B.SetInsertPoint(Intrin);
+          auto Result = getPointerToFirstCompatibleType(
+              B, OriginalOperand, Intrin->getArgOperand(0)->getType(),
+              Intrin->getType(), false);
+          if (!Result || Result->second != Intrin->getType())
+            llvm_unreachable("Failed to legalize interpolation pointer.");
+          Intrin->setArgOperand(0, Result->first);
+          continue;
+        }
       }
 
       llvm_unreachable("Unsupported ptrcast user. Please fix.");

@@ -6095,6 +6095,17 @@ bool SPIRVInstructionSelector::selectIntrinsic(Register ResVReg,
   }
   case Intrinsic::spv_ddx:
     return selectDerivativeInst(ResVReg, ResType, I, SPIRV::OpDPdx);
+  case Intrinsic::spv_eval_centroid: {
+    unsigned Width = GR.getScalarOrVectorBitWidth(ResType);
+    if (Width == 16 &&
+        !STI.canUseExtension(SPIRV::Extension::SPV_AMD_gpu_shader_half_float))
+      return diagnoseUnsupported(I, "16-bit centroid interpolation requires "
+                                    "SPV_AMD_gpu_shader_half_float");
+    if (Width != 16 && Width != 32)
+      return diagnoseUnsupported(
+          I, "centroid interpolation requires 16-bit or 32-bit floats");
+    return selectExtInst(ResVReg, ResType, I, GL::InterpolateAtCentroid);
+  }
   case Intrinsic::spv_ddy:
     return selectDerivativeInst(ResVReg, ResType, I, SPIRV::OpDPdy);
   case Intrinsic::spv_ddx_coarse:

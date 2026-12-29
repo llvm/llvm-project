@@ -1324,28 +1324,6 @@ createSPIRVSampleMaskStore(IRBuilder<> &B, CodeGenModule &CGM,
   B.CreateStore(Source, Ptr);
 }
 
-llvm::Value *CGHLSLRuntime::emitSPIRVUserSemanticLoad(
-    llvm::IRBuilder<> &B, llvm::Type *Type, const clang::DeclaratorDecl *Decl,
-    HLSLAppliedSemanticAttr *Semantic, std::optional<unsigned> Index,
-    llvm::hlsl::InterpolationMode InterpMode) {
-  Twine BaseName = Twine(Semantic->getAttrName()->getName());
-  Twine VariableName = BaseName.concat(Twine(Index.value_or(0)));
-
-  unsigned Location = SPIRVLastAssignedInputSemanticLocation;
-  if (auto *L = Decl->getAttr<HLSLVkLocationAttr>())
-    Location = L->getLocation();
-
-  // DXC completely ignores the semantic/index pair. Location are assigned from
-  // the first semantic to the last.
-  llvm::ArrayType *AT = dyn_cast<llvm::ArrayType>(Type);
-  unsigned ElementCount = AT ? AT->getNumElements() : 1;
-  SPIRVLastAssignedInputSemanticLocation += ElementCount;
-
-  return createSPIRVInputLoad(B, CGM.getModule(), Type, VariableName.str(),
-                              llvm::hlsl::SPIRVInterfaceDecoration::Location,
-                              Location, InterpMode);
-}
-
 static void createSPIRVOutputStore(
     IRBuilder<> &B, llvm::Module &M, llvm::Value *Source, const Twine &Name,
     llvm::hlsl::SPIRVInterfaceDecoration Decoration, unsigned Operand,
@@ -1366,32 +1344,6 @@ static void createSPIRVOutputStore(
   GV->setVisibility(llvm::GlobalValue::HiddenVisibility);
   addSPIRVInterfaceDecorations(GV, Decoration, Operand, InterpMode);
   B.CreateStore(Source, GV);
-}
-
-void CGHLSLRuntime::emitSPIRVUserSemanticStore(
-    llvm::IRBuilder<> &B, llvm::Value *Source,
-    const clang::DeclaratorDecl *Decl, HLSLAppliedSemanticAttr *Semantic,
-    std::optional<unsigned> Index, llvm::hlsl::InterpolationMode InterpMode,
-    bool UseLocationFromIndex) {
-  Twine BaseName = Twine(Semantic->getAttrName()->getName());
-  Twine VariableName = BaseName.concat(Twine(Index.value_or(0)));
-
-  unsigned Location;
-  if (UseLocationFromIndex) {
-    Location = Index.value_or(0);
-  } else {
-    Location = SPIRVLastAssignedOutputSemanticLocation;
-    llvm::ArrayType *AT = dyn_cast<llvm::ArrayType>(Source->getType());
-    // In the case of an array, locations are assigned from the first semantic
-    // to the last.
-    SPIRVLastAssignedOutputSemanticLocation += AT ? AT->getNumElements() : 1;
-  }
-  if (auto *L = Decl->getAttr<HLSLVkLocationAttr>())
-    Location = L->getLocation();
-
-  createSPIRVOutputStore(B, CGM.getModule(), Source, VariableName.str(),
-                         llvm::hlsl::SPIRVInterfaceDecoration::Location,
-                         Location, InterpMode);
 }
 
 namespace {
@@ -1467,6 +1419,99 @@ static SemanticShape getSemanticShape(ASTContext &Ctx, QualType Ty) {
   }
 
   return Shape;
+}
+
+static llvm::Type *getSPIRVMatrixSemanticType(CodeGenModule &CGM,
+                                              const SemanticShape &Shape) {
+  llvm::Type *Type = CGM.getTypes().ConvertTypeForMem(Shape.RowType);
+  for (unsigned Dimension : llvm::reverse(Shape.Dimensions))
+    Type = llvm::ArrayType::get(Type, Dimension);
+  return Type;
+}
+
+llvm::Value *CGHLSLRuntime::emitSPIRVUserSemanticLoad(
+    llvm::IRBuilder<> &B, llvm::Type *Type, const clang::DeclaratorDecl *Decl,
+    HLSLAppliedSemanticAttr *Semantic, std::optional<unsigned> Index,
+    llvm::hlsl::InterpolationMode InterpMode) {
+  Twine VariableName = Twine(Semantic->getAttrName()->getName())
+                           .concat(Twine(Index.value_or(0)));
+  SemanticShape Shape =
+      getSemanticShape(CGM.getContext(), getSemanticLeafType(Decl));
+  llvm::Type *InterfaceType =
+      Shape.IsMatrix ? getSPIRVMatrixSemanticType(CGM, Shape) : Type;
+
+  unsigned Location = SPIRVLastAssignedInputSemanticLocation;
+  if (auto *L = Decl->getAttr<HLSLVkLocationAttr>())
+    Location = L->getLocation();
+  auto *AT = dyn_cast<llvm::ArrayType>(Type);
+  SPIRVLastAssignedInputSemanticLocation +=
+      Shape.IsMatrix ? Shape.getNumRows() : (AT ? AT->getNumElements() : 1);
+
+  llvm::Value *Input = createSPIRVInputLoad(
+      B, CGM.getModule(), InterfaceType, VariableName.str(),
+      llvm::hlsl::SPIRVInterfaceDecoration::Location, Location, InterpMode);
+  if (!Shape.IsMatrix || !Type->isVectorTy())
+    return Input;
+
+  llvm::Value *Result = llvm::PoisonValue::get(Type);
+  for (unsigned Row = 0; Row < Shape.getNumRows(); ++Row) {
+    llvm::Value *Value =
+        B.CreateExtractValue(Input, Shape.getArrayIndicesForRow(Row));
+    if (Value->getType() != CGM.getTypes().ConvertType(Shape.RowType))
+      Value =
+          B.CreateICmpNE(Value, llvm::Constant::getNullValue(Value->getType()));
+    for (unsigned Col = 0; Col < Shape.Cols; ++Col)
+      Result = B.CreateInsertElement(Result, B.CreateExtractElement(Value, Col),
+                                     Shape.getMatrixElementIndex(Row, Col));
+  }
+  return Result;
+}
+
+void CGHLSLRuntime::emitSPIRVUserSemanticStore(
+    llvm::IRBuilder<> &B, llvm::Value *Source,
+    const clang::DeclaratorDecl *Decl, HLSLAppliedSemanticAttr *Semantic,
+    std::optional<unsigned> Index, llvm::hlsl::InterpolationMode InterpMode,
+    bool UseLocationFromIndex) {
+  Twine VariableName = Twine(Semantic->getAttrName()->getName())
+                           .concat(Twine(Index.value_or(0)));
+  SemanticShape Shape =
+      getSemanticShape(CGM.getContext(), getSemanticLeafType(Decl));
+  if (Shape.IsMatrix && Source->getType()->isVectorTy()) {
+    llvm::Value *Result =
+        llvm::PoisonValue::get(getSPIRVMatrixSemanticType(CGM, Shape));
+    auto *RowType = CGM.getTypes().ConvertType(Shape.RowType);
+    for (unsigned Row = 0; Row < Shape.getNumRows(); ++Row) {
+      llvm::Value *Value = llvm::PoisonValue::get(RowType);
+      for (unsigned Col = 0; Col < Shape.Cols; ++Col)
+        Value = B.CreateInsertElement(
+            Value,
+            B.CreateExtractElement(Source,
+                                   Shape.getMatrixElementIndex(Row, Col)),
+            Col);
+      auto *MemoryType = CGM.getTypes().ConvertTypeForMem(Shape.RowType);
+      if (Value->getType() != MemoryType)
+        Value = B.CreateZExt(Value, MemoryType);
+      Result =
+          B.CreateInsertValue(Result, Value, Shape.getArrayIndicesForRow(Row));
+    }
+    Source = Result;
+  }
+
+  unsigned Location;
+  if (UseLocationFromIndex) {
+    Location = Index.value_or(0);
+  } else {
+    Location = SPIRVLastAssignedOutputSemanticLocation;
+    auto *AT = dyn_cast<llvm::ArrayType>(Source->getType());
+    SPIRVLastAssignedOutputSemanticLocation +=
+        Shape.IsMatrix ? Shape.getNumRows() : (AT ? AT->getNumElements() : 1);
+  }
+  if (auto *L = Decl->getAttr<HLSLVkLocationAttr>())
+    Location = L->getLocation();
+
+  createSPIRVOutputStore(B, CGM.getModule(), Source, VariableName.str(),
+                         llvm::hlsl::SPIRVInterfaceDecoration::Location,
+                         Location, InterpMode);
 }
 
 // Calls Fn on each semantic leaf of Decl, with the semantic attribute applied

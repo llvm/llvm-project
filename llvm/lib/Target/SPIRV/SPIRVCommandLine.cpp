@@ -29,6 +29,7 @@ using namespace llvm;
 constexpr EnumStringDef<SPIRV::Extension::Extension> SPIRVExtensionDefs[] = {
 #define ENTRY(Name) {{#Name}, SPIRV::Extension::Extension::Name},
     // clang-format off
+    ENTRY(SPV_AMD_gpu_shader_half_float)
     ENTRY(SPV_EXT_shader_atomic_float_add)
     ENTRY(SPV_EXT_shader_atomic_float16_add)
     ENTRY(SPV_EXT_shader_atomic_float_min_max)

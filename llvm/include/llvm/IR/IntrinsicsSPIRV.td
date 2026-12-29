@@ -486,6 +486,11 @@ let TargetPrefix = "spv" in {
 
   def int_spv_discard : DefaultAttrsIntrinsic<[], [], []>;
 
+  def int_spv_eval_centroid
+      : DefaultAttrsIntrinsic<[llvm_anyfloat_ty], [llvm_anyptr_ty],
+                              [IntrReadMem, IntrArgMemOnly, IntrConvergent,
+                               NoCapture<ArgIndex<0>>]>;
+
   def int_spv_ddx
       : DefaultAttrsIntrinsic<[llvm_anyfloat_ty], [LLVMMatchType<0>],
                               [IntrNoMem, IntrTriviallyScalarizable]>;

@@ -2527,6 +2527,13 @@ void SPIRVEmitIntrinsicsImpl::replacePointerOperandWithPtrCast(
 
 void SPIRVEmitIntrinsicsImpl::insertPtrCastOrAssignTypeInstr(Instruction *I,
                                                              IRBuilder<> &B) {
+  if (auto *II = dyn_cast<IntrinsicInst>(I))
+    if (II->getIntrinsicID() == Intrinsic::spv_eval_centroid) {
+      replacePointerOperandWithPtrCast(I, II->getArgOperand(0), II->getType(),
+                                       0, B);
+      return;
+    }
+
   // Handle basic instructions:
   StoreInst *SI = dyn_cast<StoreInst>(I);
   if (IsKernelArgInt8(CurrF, SI)) {

@@ -4865,10 +4865,75 @@ static bool CheckInterlockedBuiltin(Sema &S, CallExpr *TheCall,
   return false;
 }
 
+static bool CheckAttributeEvaluationInput(Sema &S, Expr *Input) {
+  auto Error = [&](StringRef Reason) {
+    S.Diag(Input->getExprLoc(), diag::err_hlsl_attribute_evaluation_input)
+        << "EvaluateAttributeCentroid" << Reason;
+    return true;
+  };
+  const auto *FD = S.getCurFunctionDecl();
+  const auto *Stage = FD ? FD->getAttr<HLSLShaderAttr>() : nullptr;
+  if (Stage && Stage->getType() != llvm::Triple::Pixel)
+    return Error("a pixel shader");
+
+  const Expr *E = Input->IgnoreParenImpCasts();
+  if (!E->isLValue())
+    return Error("an input semantic");
+
+  const HLSLParsedSemanticAttr *Semantic = nullptr;
+  const HLSLInterpolationModifierAttr *Interpolation = nullptr;
+  const ParmVarDecl *Parameter = nullptr;
+  auto VisitDecl = [&](const ValueDecl *D) {
+    if (const auto *A = D->getAttr<HLSLParsedSemanticAttr>())
+      Semantic = A;
+    if (!Interpolation)
+      Interpolation = D->getAttr<HLSLInterpolationModifierAttr>();
+  };
+  while (true) {
+    E = E->IgnoreParenImpCasts();
+    if (const auto *Member = dyn_cast<MemberExpr>(E)) {
+      VisitDecl(Member->getMemberDecl());
+      E = Member->getBase();
+    } else if (const auto *Element = dyn_cast<ExtVectorElementExpr>(E)) {
+      E = Element->getBase();
+    } else if (const auto *Element = dyn_cast<ArraySubscriptExpr>(E)) {
+      E = Element->getBase();
+    } else if (const auto *Element = dyn_cast<MatrixSubscriptExpr>(E)) {
+      E = Element->getBase();
+    } else {
+      if (const auto *Ref = dyn_cast<DeclRefExpr>(E)) {
+        VisitDecl(Ref->getDecl());
+        Parameter = dyn_cast<ParmVarDecl>(Ref->getDecl());
+      }
+      break;
+    }
+  }
+  if (!Stage || !Parameter)
+    return false;
+  if (Semantic && llvm::hlsl::getSemanticKind(Semantic->getSemanticName()) ==
+                      SemanticKind::Position)
+    return Error("a non-Position input semantic");
+  if (Interpolation &&
+      static_cast<InterpolationModifier>(Interpolation->getModifiers()) ==
+          InterpolationModifier::NoInterpolation)
+    return Error("an input semantic with linear interpolation");
+  return false;
+}
+
 // Note: returning true in this case results in CheckBuiltinFunctionCall
 // returning an ExprError
 bool SemaHLSL::CheckBuiltinFunctionCall(unsigned BuiltinID, CallExpr *TheCall) {
   switch (BuiltinID) {
+  case Builtin::BI__builtin_hlsl_evaluate_attribute_centroid: {
+    if (SemaRef.checkArgCount(TheCall, 1))
+      return true;
+    if (CheckAllArgTypesAreCorrect(&SemaRef, TheCall,
+                                   CheckFloatOrHalfRepresentation))
+      return true;
+    if (CheckAttributeEvaluationInput(SemaRef, TheCall->getArg(0)))
+      return true;
+    return SemaRef.PrepareBuiltinElementwiseMathOneArgCall(TheCall);
+  }
   case Builtin::BI__builtin_hlsl_barrier: {
     if (SemaRef.checkArgCount(TheCall, 2))
       return true;
