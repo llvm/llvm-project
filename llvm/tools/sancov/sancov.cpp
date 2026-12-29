@@ -298,16 +298,13 @@ void RawCoverage::write(const std::string &FileName,
 
   switch (Coverage.Header.Bitness) {
   case Bitness64:
-    for (auto Addr : *Coverage.Addrs) {
-      uint64_t Addr64 = Addr;
-      OS.write(reinterpret_cast<const char *>(&Addr64), sizeof(Addr64));
-    }
+    for (uint64_t Addr : *Coverage.Addrs)
+      support::endian::write<uint64_t>(OS, Addr, endianness::native);
     break;
   case Bitness32:
-    for (auto Addr : *Coverage.Addrs) {
-      uint32_t Addr32 = static_cast<uint32_t>(Addr);
-      OS.write(reinterpret_cast<const char *>(&Addr32), sizeof(Addr32));
-    }
+    for (uint64_t Addr : *Coverage.Addrs)
+      support::endian::write<uint32_t>(OS, static_cast<uint32_t>(Addr),
+                                       endianness::native);
     break;
   default:
     fail("Unsupported bitness: " + std::to_string(Coverage.Header.Bitness));

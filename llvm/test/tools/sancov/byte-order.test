@@ -4,20 +4,29 @@
 RUN: rm -rf %t && mkdir %t
 RUN: %python -c "import struct; open('%/t/le32.0.sancov', 'wb').write(struct.pack('<QII', 0xC0BFFFFFFFFFFF32, 0x10004, 0x2000c))"
 RUN: %python -c "import struct; open('%/t/be32.0.sancov', 'wb').write(struct.pack('>QII', 0xC0BFFFFFFFFFFF32, 0x10004, 0x2000c))"
-RUN: %python -c "import struct; open('%/t/le64.0.sancov', 'wb').write(struct.pack('<QQQ', 0xC0BFFFFFFFFFFF64, 0x10004, 0x2000c))"
-RUN: %python -c "import struct; open('%/t/be64.0.sancov', 'wb').write(struct.pack('>QQQ', 0xC0BFFFFFFFFFFF64, 0x10004, 0x2000c))"
-RUN: sancov -print %t/le32.0.sancov | FileCheck %s
-RUN: sancov -print %t/be32.0.sancov | FileCheck %s
-RUN: sancov -print %t/le64.0.sancov | FileCheck %s
-RUN: sancov -print %t/be64.0.sancov | FileCheck %s
+RUN: %python -c "import struct; open('%/t/le64.0.sancov', 'wb').write(struct.pack('<QQQ', 0xC0BFFFFFFFFFFF64, 0x100010004, 0x20002000c))"
+RUN: %python -c "import struct; open('%/t/be64.0.sancov', 'wb').write(struct.pack('>QQQ', 0xC0BFFFFFFFFFFF64, 0x100010004, 0x20002000c))"
+RUN: sancov -print %t/le32.0.sancov | FileCheck %s --check-prefix=PC32
+RUN: sancov -print %t/be32.0.sancov | FileCheck %s --check-prefix=PC32
+RUN: sancov -print %t/le64.0.sancov | FileCheck %s --check-prefix=PC64
+RUN: sancov -print %t/be64.0.sancov | FileCheck %s --check-prefix=PC64
+
+## Commands that also take an object file recognize coverage files by the magic.
+RUN: not sancov -covered-functions %t/le64.0.sancov 2>&1 | FileCheck %s --check-prefix=NOOBJ
+RUN: not sancov -covered-functions %t/be64.0.sancov 2>&1 | FileCheck %s --check-prefix=NOOBJ
 
 ## -union and -diff write the result in the host's byte order.
-RUN: %python -c "import struct; open('%/t/be64.1.sancov', 'wb').write(struct.pack('>QQ', 0xC0BFFFFFFFFFFF64, 0x30008))"
+RUN: %python -c "import struct; open('%/t/be64.1.sancov', 'wb').write(struct.pack('>QQ', 0xC0BFFFFFFFFFFF64, 0x300030008))"
 RUN: sancov -union --output=%t/union.sancov %t/le64.0.sancov %t/be64.1.sancov
-RUN: sancov -print %t/union.sancov | FileCheck %s --check-prefixes=CHECK,UNION
+RUN: sancov -print %t/union.sancov | FileCheck %s --check-prefixes=PC64,UNION
 RUN: sancov -diff --output=%t/diff.sancov %t/union.sancov %t/be64.1.sancov
-RUN: sancov -print %t/diff.sancov | FileCheck %s --implicit-check-not=0x30008
+RUN: sancov -print %t/diff.sancov | FileCheck %s --check-prefix=PC64 --implicit-check-not=0x300030008
 
-CHECK:      0x10004
-CHECK-NEXT: 0x2000c
-UNION-NEXT: 0x30008
+PC32:       0x10004
+PC32-NEXT:  0x2000c
+
+PC64:       0x100010004
+PC64-NEXT:  0x20002000c
+UNION-NEXT: 0x300030008
+
+NOOBJ: ERROR: Object file for coverage not found:
