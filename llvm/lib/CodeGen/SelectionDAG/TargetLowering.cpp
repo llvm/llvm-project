@@ -9969,16 +9969,14 @@ SDValue TargetLowering::expandCONVERT_TO_ARBITRARY_FP(SDNode *Node,
   SDValue IsInf = DAG.getSetCC(dl, FPSetCCVT, AbsVal, FPInf, ISD::SETOEQ);
 
   // Use integer operations to not depend on the denormal mode.
-  SDValue EffSrcMant = DAG.getNode(ISD::AND, dl, IntVT, Src,
-                                   DAG.getConstant(SrcMantMask, dl, IntVT));
-  SDValue SrcExp =
-      DAG.getNode(ISD::AND, dl, IntVT,
-                  DAG.getNode(ISD::SRL, dl, IntVT, Src,
-                              DAG.getShiftAmountConstant(SrcMant, IntVT, dl)),
-                  DAG.getConstant(SrcExpMask, dl, IntVT));
-  SDValue NewExp =
-      DAG.getNode(ISD::ADD, dl, IntVT, SrcExp,
-                  DAG.getSignedConstant(DstBias - SrcBias, dl, IntVT));
+  SDValue MantMask = DAG.getConstant(SrcMantMask, dl, IntVT);
+  SDValue EffSrcMant = DAG.getNode(ISD::AND, dl, IntVT, Src, MantMask);
+  SDValue ExpShift = DAG.getShiftAmountConstant(SrcMant, IntVT, dl);
+  SDValue ShiftedExp = DAG.getNode(ISD::SRL, dl, IntVT, Src, ExpShift);
+  SDValue ExpMask = DAG.getConstant(SrcExpMask, dl, IntVT);
+  SDValue SrcExp = DAG.getNode(ISD::AND, dl, IntVT, ShiftedExp, ExpMask);
+  SDValue BiasDiff = DAG.getSignedConstant(DstBias - SrcBias, dl, IntVT);
+  SDValue NewExp = DAG.getNode(ISD::ADD, dl, IntVT, SrcExp, BiasDiff);
 
   // Compute rounding increment given the round bit, sticky bits, and LSB
   // of the truncated mantissa.
