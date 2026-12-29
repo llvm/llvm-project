@@ -1572,10 +1572,10 @@ def applySubstitutions(script, substitutions, conditions={}, recursion_limit=Non
 
     # We use #_MARKER_# to hide %% while we do the other substitutions.
     def escapePercents(ln):
-        return _caching_re_compile("%%").sub("#_MARKER_#", ln)
+        return str.replace(ln, "%%", "#_MARKER_#")
 
     def unescapePercents(ln):
-        return _caching_re_compile("#_MARKER_#").sub("%", ln)
+        return str.replace(ln, "#_MARKER_#", "%")
 
     def substituteIfElse(ln):
         # early exit to avoid wasting time on lines without
@@ -1669,6 +1669,8 @@ def applySubstitutions(script, substitutions, conditions={}, recursion_limit=Non
     def processLine(ln):
         # Apply substitutions
         ln = substituteIfElse(escapePercents(ln))
+        # A replacement can form a new %% only if it contains % or removes text.
+        needs_escape = True
         for a, b in substitutions:
             b = b.replace("\\", "\\\\")
             # re.compile() has a built-in LRU cache with 512 entries. In some
@@ -1678,7 +1680,10 @@ def applySubstitutions(script, substitutions, conditions={}, recursion_limit=Non
             # short-lived, since the set of substitutions is fairly small, and
             # since thrashing has such bad consequences, not bounding the cache
             # seems reasonable.
-            ln = _caching_re_compile(a).sub(str(b), escapePercents(ln))
+            if needs_escape:
+                ln = escapePercents(ln)
+            ln = _caching_re_compile(a).sub(str(b), ln)
+            needs_escape = not b or "%" in b
 
         # Strip the trailing newline and any extra whitespace.
         return ln.strip()
