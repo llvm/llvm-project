@@ -435,3 +435,97 @@ def test_confined_enum_attr():
         # with the builder of the latter.
         # CHECK: nvvm.sqrt %{{.*}}, rnd = <rn> : f32
         nvvm.sqrt(x, nvvm.FPRoundingMode.RN)
+
+
+# CHECK-LABEL: TEST: test_tma_load_override
+@constructAndPrintInModule
+def test_tma_load_override():
+    i16 = T.i16()
+    i32 = T.i32()
+
+    @func.FuncOp.from_py_func(
+        llvm.PointerType.get(7),
+        llvm.PointerType.get(3),
+        llvm.PointerType.get(),
+        llvm.PointerType.get(3),
+        llvm.PointerType.get(1),
+        i32,
+        i16,
+        i32,
+        i16,
+        i16,
+        i32,
+        T.i64(),
+    )
+    def tma_load_override(
+        dst_cluster,
+        dst_cta,
+        tmap,
+        mbar,
+        addr,
+        crd,
+        i16_val,
+        stride,
+        upper,
+        mc16,
+        mc32,
+        ch,
+    ):
+        # Address-only override (tile, 1D) into shared::cluster.
+        nvvm.cp_async_bulk_tensor_shared_cluster_global_override(
+            dst_cluster, tmap, mbar, addr, [crd], [], [], []
+        )
+        # Address-only override (im2col, 3D) with all the optional operands.
+        nvvm.cp_async_bulk_tensor_shared_cluster_global_override(
+            dst_cluster,
+            tmap,
+            mbar,
+            addr,
+            [crd, crd, crd],
+            [i16_val],
+            [],
+            [],
+            multicast_mask=mc16,
+            l2_cache_hint=ch,
+            mode=nvvm.TMALoadMode.IM2COL,
+            group=nvvm.CTAGroupKind.CTA_2,
+        )
+        # Address-only override (tile_gather4, 2D) into shared::cta.
+        nvvm.cp_async_bulk_tensor_shared_cluster_global_override(
+            dst_cta,
+            tmap,
+            mbar,
+            addr,
+            [crd] * 5,
+            [],
+            [],
+            [],
+            mode=nvvm.TMALoadMode.TILE_GATHER4,
+        )
+        # Dimension override (tile, 1D) into shared::cta.
+        nvvm.cp_async_bulk_tensor_shared_cluster_global_override(
+            dst_cta, tmap, mbar, addr, [crd], [], [i16_val], []
+        )
+        # Dimension and stride override (tile, 2D) with a 32-bit multicast mask.
+        nvvm.cp_async_bulk_tensor_shared_cluster_global_override(
+            dst_cluster,
+            tmap,
+            mbar,
+            addr,
+            [crd, crd],
+            [],
+            [i16_val, i16_val],
+            [stride],
+            upper_stride=upper,
+            multicast_mask=mc32,
+        )
+
+
+# CHECK-LABEL: func.func @tma_load_override(
+# CHECK-SAME: %[[DST_CLUSTER:[a-zA-Z0-9_]+]]: !llvm.ptr<7>, %[[DST_CTA:[a-zA-Z0-9_]+]]: !llvm.ptr<3>, %[[TMAP:[a-zA-Z0-9_]+]]: !llvm.ptr, %[[MBAR:[a-zA-Z0-9_]+]]: !llvm.ptr<3>, %[[ADDR:[a-zA-Z0-9_]+]]: !llvm.ptr<1>, %[[CRD:[a-zA-Z0-9_]+]]: i32, %[[I16_VAL:[a-zA-Z0-9_]+]]: i16, %[[STRIDE:[a-zA-Z0-9_]+]]: i32, %[[UPPER:[a-zA-Z0-9_]+]]: i16, %[[MC16:[a-zA-Z0-9_]+]]: i16, %[[MC32:[a-zA-Z0-9_]+]]: i32, %[[CH:[a-zA-Z0-9_]+]]: i64)
+# CHECK-NEXT: nvvm.cp.async.bulk.tensor.shared.cluster.global.override %[[DST_CLUSTER]], %[[TMAP]], %[[MBAR]], %[[ADDR]], box[%[[CRD]]] : !llvm.ptr<7>, !llvm.ptr, <1>{{$}}
+# CHECK-NEXT: nvvm.cp.async.bulk.tensor.shared.cluster.global.override %[[DST_CLUSTER]], %[[TMAP]], %[[MBAR]], %[[ADDR]], box[%[[CRD]], %[[CRD]], %[[CRD]]] im2col[%[[I16_VAL]]] multicast_mask = %[[MC16]] l2_cache_hint = %[[CH]] mode = im2col group = cta_2 : !llvm.ptr<7>, !llvm.ptr, <1>, i16
+# CHECK-NEXT: nvvm.cp.async.bulk.tensor.shared.cluster.global.override %[[DST_CTA]], %[[TMAP]], %[[MBAR]], %[[ADDR]], box[%[[CRD]], %[[CRD]], %[[CRD]], %[[CRD]], %[[CRD]]] mode = tile_gather4 : !llvm.ptr<3>, !llvm.ptr, <1>{{$}}
+# CHECK-NEXT: nvvm.cp.async.bulk.tensor.shared.cluster.global.override %[[DST_CTA]], %[[TMAP]], %[[MBAR]], %[[ADDR]], box[%[[CRD]]] tensor_size[%[[I16_VAL]]] : !llvm.ptr<3>, !llvm.ptr, <1>{{$}}
+# CHECK-NEXT: nvvm.cp.async.bulk.tensor.shared.cluster.global.override %[[DST_CLUSTER]], %[[TMAP]], %[[MBAR]], %[[ADDR]], box[%[[CRD]], %[[CRD]]] tensor_size[%[[I16_VAL]], %[[I16_VAL]]] lower_stride[%[[STRIDE]]] upper_stride[%[[UPPER]]] multicast_mask = %[[MC32]] : !llvm.ptr<7>, !llvm.ptr, <1>, i32
+# CHECK-NEXT: return

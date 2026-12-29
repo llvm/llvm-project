@@ -4385,6 +4385,92 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOp :
 
 }
 
+def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOverrideAddrOp :
+  NVVM_VoidIntrinsicOp<"cp.async.bulk.tensor.shared.cluster.global.override",
+                       [AttrSizedOperandSegments, NVVMRequiresSM<[SM107f]>]> {
+  let arguments = (ins
+    AnyTypeOf<[LLVM_PointerShared, LLVM_PointerSharedCluster]>:$dstMem,
+    LLVM_PointerGeneric:$tmaDescriptor,
+    LLVM_PointerShared:$mbar,
+    LLVM_PointerGlobal:$overrideAddr,
+    Variadic<I32>:$coordinates,
+    Variadic<I16>:$im2colOffsets,
+    Variadic<I16>:$tensorSize,
+    Variadic<I32>:$lowerStride,
+    Optional<I16>:$upperStride,
+    Optional<AnyTypeOf<[I16, I32]>>:$multicastMask,
+    Optional<I64>:$l2CacheHint,
+    OptionalAttr<CTAGroupKindAttr>:$group,
+    DefaultValuedAttr<TMALoadModeAttr, "TMALoadMode::TILE">:$mode);
+
+  let summary = "Async bulk tensor copy from global to shared::cluster or "
+                "shared::cta memory with tensor-map field overrides";
+  let description = [{
+    Initiates an asynchronous copy of tensor data from global memory to
+    shared::cluster or shared::cta memory while overriding specific fields of
+    the opaque tensor-map object with explicit operands. It corresponds to the
+    `cp.async.bulk.tensor.[1-5]d.*` PTX instructions qualified with
+    `.override::*`. The destination is selected by the address space of
+    `dstMem` (7 for shared::cluster, 3 for shared::cta).
+
+    The override variant is selected by which optional operands are provided:
+
+    - `override.addr` (`.override::global_address`): only `overrideAddr` is
+      given; the global base address from the tensor-map is replaced.
+      Supported in all the load modes.
+    - `override.addr.dim` (1D, `tile` only): `overrideAddr` plus `tensorSize`
+      (one element); also overrides the tensor global dimension.
+    - `override.addr.dim.stride` (2D-5D, `tile` only): `overrideAddr` plus
+      `tensorSize`, `lowerStride`, and `upperStride`; also overrides the
+      global dimensions and strides.
+
+    Each `tensorSize` element holds an 8-bit value in its low byte.
+    `upperStride` packs the 4-bit upper bits of each stride, starting with
+    the first stride in the least significant nibble.
+
+    The optional `multicastMask` (`i16` or `i32`) and `group` are supported
+    only with shared::cluster; the `override.addr.dim*` variants require an
+    `i32` mask. `coordinates`, `im2colOffsets`, `mode`, `multicastMask`, and
+    `l2CacheHint` otherwise follow the same rules as
+    `nvvm.cp.async.bulk.tensor.shared.cluster.global`.
+
+    Examples:
+    ```mlir
+    // override.addr (im2col, 3D) with a 16-bit multicast mask
+    nvvm.cp.async.bulk.tensor.shared.cluster.global.override %dst, %desc, %mbar, %addr, box[%d0, %d1, %d2]
+      im2col[%off0] multicast_mask = %mc mode = im2col : !llvm.ptr<7>, !llvm.ptr, !llvm.ptr<1>, i16
+
+    // override.addr.dim.stride (tile, 2D) into shared::cta
+    nvvm.cp.async.bulk.tensor.shared.cluster.global.override %dst, %desc, %mbar, %addr, box[%zero, %zero]
+      tensor_size[%ts0, %ts1] lower_stride[%stride] upper_stride[%upper] : !llvm.ptr<3>, !llvm.ptr, !llvm.ptr<1>
+    ```
+
+    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-cp-async-bulk-tensor)
+  }];
+
+  let assemblyFormat = [{
+    $dstMem `,`
+    $tmaDescriptor `,`
+    $mbar `,`
+    $overrideAddr `,`
+    `box` `[`$coordinates `]`
+    oilist(
+      `im2col` `[` $im2colOffsets `]`
+      | `tensor_size` `[` $tensorSize `]`
+      | `lower_stride` `[` $lowerStride `]`
+      | `upper_stride` `[` $upperStride `]`
+      | `multicast_mask` `=` $multicastMask
+      | `l2_cache_hint` `=` $l2CacheHint
+      | `mode` `=` enum($mode)
+      | `group` `=` custom<CTAGroup>($group)
+    )
+    attr-dict `:` type($dstMem) `,` type($tmaDescriptor) `,` type($overrideAddr)
+    (`,` type($multicastMask)^)?
+  }];
+
+  let hasVerifier = 1;
+}
+
 //===----------------------------------------------------------------------===//
 // NVVM TMA Shared to Global Ops
 //===----------------------------------------------------------------------===//

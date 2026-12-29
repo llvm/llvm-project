@@ -256,6 +256,32 @@ LogicalResult CpAsyncBulkTensorGlobalToSharedClusterOp::verify() {
                              getMode(), getLoc());
 }
 
+LogicalResult CpAsyncBulkTensorGlobalToSharedClusterOverrideAddrOp::verify() {
+  if (failed(verifyTMALoadParams(getCoordinates().size(),
+                                 getIm2colOffsets().size(), getMode(),
+                                 getLoc())))
+    return failure();
+
+  if (isPtrInSharedCTASpace(getDstMem())) {
+    if (getMulticastMask())
+      return emitError("Multicast is not supported with shared::cta mode.");
+    if (getGroup())
+      return emitError("CTAGroup is not supported with shared::cta mode.");
+  }
+
+  if (failed(CpAsyncBulkTensorOverrideAddrCommonVerifier(
+          getCoordinates(), getTensorSize(), getLowerStride(), getUpperStride(),
+          getMode() == TMALoadMode::TILE, getLoc())))
+    return failure();
+
+  Value mcMask = getMulticastMask();
+  if (mcMask && !getTensorSize().empty() && !mcMask.getType().isInteger(32))
+    return emitError("Expected 32-bit multicast mask when overriding tensor "
+                     "dimensions");
+
+  return success();
+}
+
 LogicalResult CpAsyncBulkTensorReduceOp::verify() {
   TMAStoreMode mode = getMode();
   size_t dims = getCoordinates().size();
@@ -674,6 +700,137 @@ CpAsyncBulkTensorGlobalToSharedClusterOp::getIntrinsicIDAndArgs(
          "Invalid intrinsic for CpAsyncBulkTensorGlobalToSharedClusterOp.");
 
   return {id, std::move(args)};
+}
+
+NVVM::IDArgPair
+CpAsyncBulkTensorGlobalToSharedClusterOverrideAddrOp::getIntrinsicIDAndArgs(
+    Operation &op, LLVM::ModuleTranslation &mt, llvm::IRBuilderBase &builder) {
+  auto thisOp =
+      cast<NVVM::CpAsyncBulkTensorGlobalToSharedClusterOverrideAddrOp>(op);
+  const bool isCTAOnly = isPtrInSharedCTASpace(thisOp.getDstMem());
+  const bool isDimStride = !thisOp.getTensorSize().empty();
+
+  llvm::SmallVector<llvm::Value *> args;
+  args.push_back(mt.lookupValue(thisOp.getDstMem()));
+  args.push_back(mt.lookupValue(thisOp.getMbar()));
+  args.push_back(mt.lookupValue(thisOp.getTmaDescriptor()));
+  args.push_back(mt.lookupValue(thisOp.getOverrideAddr()));
+  for (Value v : thisOp.getTensorSize())
+    args.push_back(mt.lookupValue(v));
+  for (Value v : thisOp.getLowerStride())
+    args.push_back(mt.lookupValue(v));
+  if (thisOp.getUpperStride())
+    args.push_back(mt.lookupValue(thisOp.getUpperStride()));
+  for (Value v : thisOp.getCoordinates())
+    args.push_back(mt.lookupValue(v));
+  for (Value v : thisOp.getIm2colOffsets())
+    args.push_back(mt.lookupValue(v));
+
+  mlir::Value mcMask = thisOp.getMulticastMask();
+  const bool hasMC = static_cast<bool>(mcMask);
+  mlir::Value cacheHint = thisOp.getL2CacheHint();
+  const bool hasCacheHint = static_cast<bool>(cacheHint);
+  llvm::Value *cacheHintArg =
+      hasCacheHint ? mt.lookupValue(cacheHint) : builder.getInt64(0);
+
+  // flag_valid_pattern = disabled
+  llvm::Value *flagValidPattern = builder.getInt32(0);
+
+  if (!isCTAOnly) {
+    // The dim/stride override variants take only a 32-bit multicast mask.
+    llvm::Value *mcZero =
+        isDimStride ? builder.getInt32(0) : builder.getInt16(0);
+    args.push_back(hasMC ? mt.lookupValue(mcMask) : mcZero);
+    args.push_back(cacheHintArg);
+    args.push_back(builder.getInt1(hasMC));
+    args.push_back(builder.getInt1(hasCacheHint));
+    // CTA_1/2 is mapped to values 1 and 2 for the intrinsics.
+    const int32_t cg =
+        thisOp.getGroup() ? (static_cast<int32_t>(*thisOp.getGroup()) + 1) : 0;
+    args.push_back(builder.getInt32(cg));
+    args.push_back(flagValidPattern);
+  } else {
+    // For shared::cta, only cache-hint is applicable.
+    args.push_back(cacheHintArg);
+    args.push_back(builder.getInt1(hasCacheHint));
+    args.push_back(flagValidPattern);
+  }
+
+  using namespace llvm::Intrinsic;
+  const unsigned NI = not_intrinsic;
+  // clang-format off
+  // override_addr variants, indexed [isCTAOnly][mode][dim].
+  static constexpr ID IDTable[2][5][6] = {
+      {{NI,
+        nvvm_cp_async_bulk_tensor_g2s_tile_override_addr_1d,
+        nvvm_cp_async_bulk_tensor_g2s_tile_override_addr_2d,
+        nvvm_cp_async_bulk_tensor_g2s_tile_override_addr_3d,
+        nvvm_cp_async_bulk_tensor_g2s_tile_override_addr_4d,
+        nvvm_cp_async_bulk_tensor_g2s_tile_override_addr_5d},
+       {NI, NI, NI,
+        nvvm_cp_async_bulk_tensor_g2s_im2col_override_addr_3d,
+        nvvm_cp_async_bulk_tensor_g2s_im2col_override_addr_4d,
+        nvvm_cp_async_bulk_tensor_g2s_im2col_override_addr_5d},
+       {NI, NI, NI,
+        nvvm_cp_async_bulk_tensor_g2s_im2col_w_override_addr_3d,
+        nvvm_cp_async_bulk_tensor_g2s_im2col_w_override_addr_4d,
+        nvvm_cp_async_bulk_tensor_g2s_im2col_w_override_addr_5d},
+       {NI, NI, NI,
+        nvvm_cp_async_bulk_tensor_g2s_im2col_w_128_override_addr_3d,
+        nvvm_cp_async_bulk_tensor_g2s_im2col_w_128_override_addr_4d,
+        nvvm_cp_async_bulk_tensor_g2s_im2col_w_128_override_addr_5d},
+       {NI, NI, NI, NI, NI,
+        nvvm_cp_async_bulk_tensor_g2s_tile_gather4_override_addr_2d}},
+      {{NI,
+        nvvm_cp_async_bulk_tensor_g2s_cta_tile_override_addr_1d,
+        nvvm_cp_async_bulk_tensor_g2s_cta_tile_override_addr_2d,
+        nvvm_cp_async_bulk_tensor_g2s_cta_tile_override_addr_3d,
+        nvvm_cp_async_bulk_tensor_g2s_cta_tile_override_addr_4d,
+        nvvm_cp_async_bulk_tensor_g2s_cta_tile_override_addr_5d},
+       {NI, NI, NI,
+        nvvm_cp_async_bulk_tensor_g2s_cta_im2col_override_addr_3d,
+        nvvm_cp_async_bulk_tensor_g2s_cta_im2col_override_addr_4d,
+        nvvm_cp_async_bulk_tensor_g2s_cta_im2col_override_addr_5d},
+       {NI, NI, NI,
+        nvvm_cp_async_bulk_tensor_g2s_cta_im2col_w_override_addr_3d,
+        nvvm_cp_async_bulk_tensor_g2s_cta_im2col_w_override_addr_4d,
+        nvvm_cp_async_bulk_tensor_g2s_cta_im2col_w_override_addr_5d},
+       {NI, NI, NI,
+        nvvm_cp_async_bulk_tensor_g2s_cta_im2col_w_128_override_addr_3d,
+        nvvm_cp_async_bulk_tensor_g2s_cta_im2col_w_128_override_addr_4d,
+        nvvm_cp_async_bulk_tensor_g2s_cta_im2col_w_128_override_addr_5d},
+       {NI, NI, NI, NI, NI,
+        nvvm_cp_async_bulk_tensor_g2s_cta_tile_gather4_override_addr_2d}}};
+
+  // Tile-only override_addr_dim (1D) / override_addr_dim_stride (2D-5D)
+  // variants, indexed [isCTAOnly][dim].
+  static constexpr ID dimStrideIDTable[2][6] = {
+      {NI, nvvm_cp_async_bulk_tensor_g2s_tile_override_addr_dim_1d,
+       nvvm_cp_async_bulk_tensor_g2s_tile_override_addr_dim_stride_2d,
+       nvvm_cp_async_bulk_tensor_g2s_tile_override_addr_dim_stride_3d,
+       nvvm_cp_async_bulk_tensor_g2s_tile_override_addr_dim_stride_4d,
+       nvvm_cp_async_bulk_tensor_g2s_tile_override_addr_dim_stride_5d},
+      {NI, nvvm_cp_async_bulk_tensor_g2s_cta_tile_override_addr_dim_1d,
+       nvvm_cp_async_bulk_tensor_g2s_cta_tile_override_addr_dim_stride_2d,
+       nvvm_cp_async_bulk_tensor_g2s_cta_tile_override_addr_dim_stride_3d,
+       nvvm_cp_async_bulk_tensor_g2s_cta_tile_override_addr_dim_stride_4d,
+       nvvm_cp_async_bulk_tensor_g2s_cta_tile_override_addr_dim_stride_5d}};
+  // clang-format on
+
+  static_assert(getMaxEnumValForTMALoadMode() == std::size(IDTable[0]) - 1,
+                "TMALoadModes must match number of rows in IDTable");
+  size_t mode = static_cast<size_t>(thisOp.getMode());
+  size_t dim = thisOp.getCoordinates().size();
+  assert(dim < std::size(dimStrideIDTable[0]) &&
+         "Invalid dim for "
+         "CpAsyncBulkTensorGlobalToSharedClusterOverrideAddrOp");
+
+  ID intrinsicID = isDimStride ? dimStrideIDTable[isCTAOnly][dim]
+                               : IDTable[isCTAOnly][mode][dim];
+  assert(intrinsicID != NI &&
+         "Invalid intrinsic for "
+         "CpAsyncBulkTensorGlobalToSharedClusterOverrideAddrOp");
+  return {intrinsicID, std::move(args)};
 }
 
 mlir::NVVM::IDArgPair CpAsyncBulkTensorPrefetchOp::getIntrinsicIDAndArgs(
