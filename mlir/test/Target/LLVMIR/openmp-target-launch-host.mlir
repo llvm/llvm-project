@@ -13,6 +13,18 @@
 // CHECK: %{{.*}} = call i32 @__tgt_target_kernel(ptr {{.*}}, i64 -1, i32 %[[NUM_TEAMS_ARG]], i32 [[NUM_THREADS:10]], ptr @.[[OUTLINED_FN:.*]].region_id, ptr %[[KERNEL_ARGS]])
 // CHECK: call void @[[OUTLINED_FN]](i32 %[[NUM_TEAMS_ARG]], ptr null)
 
+// Multi-dim num_threads: each dimension is combined with the thread_limit entry
+// of the same dimension. dim0 = min(20, 64) = 20. The target's thread_limit is
+// 1-D, so its trailing dim is implicitly 1 and dim1 = min(1, %num_threads_y).
+// CHECK: define void @main_multidim_num_threads(i32 %[[NTH_Y:.*]])
+// CHECK: %[[KERNEL_ARGS2:.*]] = alloca %struct.__tgt_kernel_arguments
+// CHECK: %[[NTH_CMP:.*]] = icmp ult i32 %[[NTH_Y]], 1
+// CHECK: %[[NTH_Y_MIN:.*]] = select i1 %[[NTH_CMP]], i32 %[[NTH_Y]], i32 1
+// CHECK: %[[NTH_ARR:.*]] = insertvalue [3 x i32] [i32 20, i32 0, i32 0], i32 %[[NTH_Y_MIN]], 1
+// CHECK: %[[NTH_GEP:.*]] = getelementptr inbounds nuw i8, ptr %[[KERNEL_ARGS2]], i64 84
+// CHECK-NEXT: store [3 x i32] %[[NTH_ARR]], ptr %[[NTH_GEP]], align 4
+// CHECK: call i32 @__tgt_target_kernel(ptr {{.*}}, i64 -1, i32 {{.*}}, i32 20, ptr @.{{.*}}.region_id, ptr %[[KERNEL_ARGS2]])
+
 // CHECK: define internal void @[[OUTLINED_FN]](i32 %[[NUM_TEAMS_OUTLINED:.*]], ptr %{{.*}})
 // CHECK: call void @__kmpc_push_num_teams_51(ptr {{.*}}, i32 {{.*}}, i32 %[[NUM_TEAMS_OUTLINED]], i32 %[[NUM_TEAMS_OUTLINED]], i32 [[NUM_THREADS]])
 module attributes {omp.is_target_device = false, omp.target_triples = ["amdgcn-amd-amdhsa"]} {
@@ -26,6 +38,33 @@ module attributes {omp.is_target_device = false, omp.target_triples = ["amdgcn-a
       }
       omp.terminator
     }
+    llvm.return
+  }
+
+  llvm.func @main_multidim_num_threads(%num_threads_y : i32) {
+    %target_threads = llvm.mlir.constant(20 : i32) : i32
+    %num_threads_x = llvm.mlir.constant(64 : i32) : i32
+    %lb = llvm.mlir.constant(1 : i32) : i32
+    %ub = llvm.mlir.constant(100 : i32) : i32
+    %step = llvm.mlir.constant(1 : i32) : i32
+    omp.target kernel_type(spmd) thread_limit(%target_threads : i32)
+               host_eval(%lb -> %arg_lb, %ub -> %arg_ub, %step -> %arg_step,
+                         %num_threads_x -> %arg_ntx, %num_threads_y -> %arg_nty : i32, i32, i32, i32, i32) {
+      omp.teams {
+        omp.parallel num_threads(%arg_ntx, %arg_nty : i32, i32) {
+          omp.distribute {
+            omp.wsloop {
+              omp.loop_nest (%iv) : i32 = (%arg_lb) to (%arg_ub) inclusive step (%arg_step) {
+                omp.yield
+              }
+            } {omp.composite}
+          } {omp.composite}
+          omp.terminator
+        } {omp.composite}
+        omp.terminator
+      } {omp.combined}
+      omp.terminator
+    } {omp.combined}
     llvm.return
   }
 }

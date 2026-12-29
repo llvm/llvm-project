@@ -702,8 +702,15 @@ static LogicalResult checkImplementationStatus(Operation &op) {
       result = todo("num_teams with multi-dimensional values");
   };
   auto checkNumThreads = [&todo](auto op, LogicalResult &result) {
-    if (op.hasNumThreadsMultiDim())
-      result = todo("num_threads with multi-dimensional values");
+    if (op.getNumThreadsDimsCount() > 3) {
+      result = todo("num_threads with more than 3 dimensions");
+      return;
+    }
+
+    if (op.hasNumThreadsMultiDim() &&
+        !op->template getParentOfType<omp::TargetOp>())
+      result = todo(
+          "num_threads with multi-dimensional values outside target region");
   };
 
   auto checkThreadLimit = [&todo](auto op, LogicalResult &result) {
@@ -10296,13 +10303,12 @@ static llvm::IRBuilderBase::InsertPoint createDeviceArgumentAccessor(
 ///
 /// Loop bounds and steps are only optionally populated, if output vectors are
 /// provided.
-static void
-extractHostEvalClauses(omp::TargetOp targetOp, Value &numThreads,
-                       Value &numTeamsLower, Value &numTeamsUpper,
-                       Value &threadLimit,
-                       llvm::SmallVectorImpl<Value> *lowerBounds = nullptr,
-                       llvm::SmallVectorImpl<Value> *upperBounds = nullptr,
-                       llvm::SmallVectorImpl<Value> *steps = nullptr) {
+static void extractHostEvalClauses(
+    omp::TargetOp targetOp, llvm::SmallVectorImpl<Value> &numThreadsVars,
+    Value &numTeamsLower, Value &numTeamsUpper, Value &threadLimit,
+    llvm::SmallVectorImpl<Value> *lowerBounds = nullptr,
+    llvm::SmallVectorImpl<Value> *upperBounds = nullptr,
+    llvm::SmallVectorImpl<Value> *steps = nullptr) {
   auto blockArgIface = llvm::cast<omp::BlockArgOpenMPOpInterface>(*targetOp);
   for (auto item : llvm::zip_equal(targetOp.getHostEvalVars(),
                                    blockArgIface.getHostEvalBlockArgs())) {
@@ -10323,11 +10329,19 @@ extractHostEvalClauses(omp::TargetOp targetOp, Value &numThreads,
               llvm_unreachable("unsupported host_eval use");
           })
           .Case([&](omp::ParallelOp parallelOp) {
-            if (!parallelOp.getNumThreadsVars().empty() &&
-                parallelOp.getNumThreads(0) == blockArg)
-              numThreads = hostEvalVar;
-            else
+            if (llvm::is_contained(parallelOp.getNumThreadsVars(), blockArg)) {
+              for (auto [i, threadsVar] :
+                   llvm::enumerate(parallelOp.getNumThreadsVars())) {
+                if (threadsVar == blockArg) {
+                  if (numThreadsVars.size() <= i)
+                    numThreadsVars.resize(i + 1);
+                  numThreadsVars[i] = hostEvalVar;
+                  break;
+                }
+              }
+            } else {
               llvm_unreachable("unsupported host_eval use");
+            }
           })
           .Case([&](omp::LoopNestOp loopOp) {
             auto processBounds =
@@ -10434,10 +10448,11 @@ initTargetDefaultAttrs(omp::TargetOp targetOp, Operation *capturedOp,
                        bool isTargetDevice, bool isGPU) {
   // TODO: Handle constant 'if' clauses.
 
-  Value numThreads, numTeamsLower, numTeamsUpper, threadLimit;
+  Value numTeamsLower, numTeamsUpper, threadLimit;
+  llvm::SmallVector<Value> numThreadsVars;
   if (!isTargetDevice) {
-    extractHostEvalClauses(targetOp, numThreads, numTeamsLower, numTeamsUpper,
-                           threadLimit);
+    extractHostEvalClauses(targetOp, numThreadsVars, numTeamsLower,
+                           numTeamsUpper, threadLimit);
   } else {
     // In the target device, values for these clauses are not passed as
     // host_eval, but instead evaluated prior to entry to the region. This
@@ -10452,8 +10467,10 @@ initTargetDefaultAttrs(omp::TargetOp targetOp, Operation *capturedOp,
     }
 
     if (auto parallelOp = castOrGetParentOfType<omp::ParallelOp>(capturedOp)) {
-      if (!parallelOp.getNumThreadsVars().empty())
-        numThreads = parallelOp.getNumThreads(0);
+      // Handle multi-dimensional num_threads
+      numThreadsVars.reserve(parallelOp.getNumThreadsVars().size());
+      for (auto threadsVar : parallelOp.getNumThreadsVars())
+        numThreadsVars.push_back(threadsVar);
     }
   }
 
@@ -10500,24 +10517,38 @@ initTargetDefaultAttrs(omp::TargetOp targetOp, Operation *capturedOp,
   setMaxValueFromClause(threadLimit, teamsThreadLimitVal);
 
   // Extract 'max_threads' clause from 'parallel' or set to 1 if it's SIMD.
+  // Other 'num_threads' dimensions are handled below.
   int32_t maxThreadsVal = -1;
-  if (castOrGetParentOfType<omp::ParallelOp>(capturedOp))
-    setMaxValueFromClause(numThreads, maxThreadsVal);
-  else if (castOrGetParentOfType<omp::SimdOp>(capturedOp,
-                                              /*immediateParent=*/true))
+  if (castOrGetParentOfType<omp::ParallelOp>(capturedOp)) {
+    if (!numThreadsVars.empty())
+      setMaxValueFromClause(numThreadsVars[0], maxThreadsVal);
+  } else if (castOrGetParentOfType<omp::SimdOp>(capturedOp,
+                                                /*immediateParent=*/true))
     maxThreadsVal = 1;
 
   // For max values, < 0 means unset, == 0 means set but unknown. Select the
   // minimum value between 'max_threads' and 'thread_limit' clauses that were
   // set.
-  int32_t combinedMaxThreadsVal = targetThreadLimitVal;
-  if (combinedMaxThreadsVal < 0 ||
-      (teamsThreadLimitVal >= 0 && teamsThreadLimitVal < combinedMaxThreadsVal))
-    combinedMaxThreadsVal = teamsThreadLimitVal;
+  auto combineMaxValues = [](int32_t current, int32_t other) {
+    return current < 0 || (other >= 0 && other < current) ? other : current;
+  };
+  int32_t combinedMaxThreadsVal =
+      combineMaxValues(targetThreadLimitVal, teamsThreadLimitVal);
+  combinedMaxThreadsVal =
+      combineMaxValues(combinedMaxThreadsVal, maxThreadsVal);
 
-  if (combinedMaxThreadsVal < 0 ||
-      (maxThreadsVal >= 0 && maxThreadsVal < combinedMaxThreadsVal))
-    combinedMaxThreadsVal = maxThreadsVal;
+  // One entry per 'num_threads' dimension. Trailing dims of a specified
+  // 'thread_limit' clause are implicitly 1.
+  llvm::SmallVector<int32_t, 3> combinedMaxThreadsVals = {
+      combinedMaxThreadsVal};
+  int32_t trailingThreadLimitVal =
+      targetThreadLimitVal >= 0 || teamsThreadLimitVal >= 0 ? 1 : -1;
+  for (size_t i = 1, e = numThreadsVars.size(); i < e; ++i) {
+    int32_t maxThreadsDimVal = -1;
+    setMaxValueFromClause(numThreadsVars[i], maxThreadsDimVal);
+    combinedMaxThreadsVals.push_back(
+        combineMaxValues(trailingThreadLimitVal, maxThreadsDimVal));
+  }
 
   int32_t reductionDataSize = 0;
   if (isGPU && capturedOp) {
@@ -10545,7 +10576,7 @@ initTargetDefaultAttrs(omp::TargetOp targetOp, Operation *capturedOp,
   attrs.MinTeams.front() = minTeamsVal;
   attrs.MaxTeams.front() = maxTeamsVal;
   attrs.MinThreads.front() = 1;
-  attrs.MaxThreads.front() = combinedMaxThreadsVal;
+  attrs.MaxThreads = combinedMaxThreadsVals;
   attrs.ReductionDataSize = reductionDataSize;
 }
 
@@ -10563,10 +10594,11 @@ initTargetRuntimeAttrs(llvm::IRBuilderBase &builder,
   omp::LoopNestOp loopOp = castOrGetParentOfType<omp::LoopNestOp>(capturedOp);
   unsigned numLoops = loopOp ? loopOp.getNumLoops() : 0;
 
-  Value numThreads, numTeamsLower, numTeamsUpper, teamsThreadLimit;
+  Value numTeamsLower, numTeamsUpper, teamsThreadLimit;
+  llvm::SmallVector<Value> numThreadsVars;
   llvm::SmallVector<Value> lowerBounds(numLoops), upperBounds(numLoops),
       steps(numLoops);
-  extractHostEvalClauses(targetOp, numThreads, numTeamsLower, numTeamsUpper,
+  extractHostEvalClauses(targetOp, numThreadsVars, numTeamsLower, numTeamsUpper,
                          teamsThreadLimit, &lowerBounds, &upperBounds, &steps);
 
   // TODO: Handle constant 'if' clauses.
@@ -10591,8 +10623,35 @@ initTargetRuntimeAttrs(llvm::IRBuilderBase &builder,
     attrs.TeamsThreadLimit.front() = builder.CreateSExtOrTrunc(
         moduleTranslation.lookupValue(teamsThreadLimit), builder.getInt32Ty());
 
-  if (numThreads)
-    attrs.MaxThreads.front() = moduleTranslation.lookupValue(numThreads);
+  // Pass one runtime value per 'num_threads' dimension. A null first entry
+  // means the clause is not specified, so all dimensions must be present.
+  if (!numThreadsVars.empty()) {
+    [[maybe_unused]] omp::ParallelOp parallelOp =
+        castOrGetParentOfType<omp::ParallelOp>(capturedOp);
+    assert(parallelOp &&
+           "expected omp.parallel with host-evaluated num_threads");
+    assert(numThreadsVars.size() == parallelOp.getNumThreadsVars().size() &&
+           "expected all num_threads dimensions to be host-evaluated");
+    assert(llvm::all_of(numThreadsVars, [](Value v) { return v; }) &&
+           "expected non-null host_eval value for each num_threads dimension");
+
+    attrs.MaxThreads.clear();
+    for (Value numThreadsVar : numThreadsVars)
+      attrs.MaxThreads.push_back(moduleTranslation.lookupValue(numThreadsVar));
+
+    // Each 'num_threads' dimension is combined with the 'thread_limit' entries
+    // of the same dimension. Trailing dims of a specified clause are implicitly
+    // 1, whereas an absent clause stays null so it imposes no constraint.
+    auto padThreadLimit = [&](llvm::SmallVectorImpl<llvm::Value *> &vec,
+                              bool isSpecified) {
+      if (vec.size() < attrs.MaxThreads.size())
+        vec.resize(attrs.MaxThreads.size(),
+                   isSpecified ? builder.getInt32(1) : nullptr);
+    };
+    padThreadLimit(attrs.TargetThreadLimit,
+                   !targetOp.getThreadLimitVars().empty());
+    padThreadLimit(attrs.TeamsThreadLimit, static_cast<bool>(teamsThreadLimit));
+  }
 
   if (targetOp.hasHostEvalTripCount()) {
     llvm::OpenMPIRBuilder *ompBuilder = getOpenMPBuilder(moduleTranslation);
