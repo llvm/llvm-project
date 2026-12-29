@@ -96,6 +96,12 @@ static void sectionMapping(IO &IO, WasmYAML::TargetFeaturesSection &Section) {
   IO.mapRequired("Features", Section.Features);
 }
 
+static void sectionMapping(IO &IO, WasmYAML::BranchHintSection &Section) {
+  commonSectionMapping(IO, Section);
+  IO.mapRequired("Name", Section.Name);
+  IO.mapRequired("Entries", Section.Entries);
+}
+
 static void sectionMapping(IO &IO, WasmYAML::CustomSection &Section) {
   commonSectionMapping(IO, Section);
   IO.mapRequired("Name", Section.Name);
@@ -204,6 +210,10 @@ void MappingTraits<std::unique_ptr<WasmYAML::Section>>::mapping(
       if (!IO.outputting())
         Section.reset(new WasmYAML::TargetFeaturesSection());
       sectionMapping(IO, *cast<WasmYAML::TargetFeaturesSection>(Section.get()));
+    } else if (SectionName == "metadata.code.branch_hint") {
+      if (!IO.outputting())
+        Section.reset(new WasmYAML::BranchHintSection());
+      sectionMapping(IO, *cast<WasmYAML::BranchHintSection>(Section.get()));
     } else {
       if (!IO.outputting())
         Section.reset(new WasmYAML::CustomSection(SectionName));
@@ -353,6 +363,24 @@ void MappingTraits<WasmYAML::FeatureEntry>::mapping(
     IO &IO, WasmYAML::FeatureEntry &FeatureEntry) {
   IO.mapRequired("Prefix", FeatureEntry.Prefix);
   IO.mapRequired("Name", FeatureEntry.Name);
+}
+
+void MappingTraits<wasm::WasmFunctionBranchHints>::mapping(
+    IO &IO, wasm::WasmFunctionBranchHints &FuncEntry) {
+  IO.mapRequired("FuncIdx", FuncEntry.FuncIdx);
+  IO.mapRequired("Hints", FuncEntry.Hints);
+}
+
+void MappingTraits<wasm::WasmBranchHint>::mapping(
+    IO &IO, wasm::WasmBranchHint &ItemEntry) {
+  IO.mapRequired("Offset", ItemEntry.Offset);
+  IO.mapRequired("Data", ItemEntry.Data);
+}
+
+void ScalarEnumerationTraits<wasm::WasmCodeMetadataBranchHint>::enumeration(
+    IO &IO, wasm::WasmCodeMetadataBranchHint &Hint) {
+  IO.enumCase(Hint, "UNLIKELY", wasm::WasmCodeMetadataBranchHint::UNLIKELY);
+  IO.enumCase(Hint, "LIKELY", wasm::WasmCodeMetadataBranchHint::LIKELY);
 }
 
 void MappingTraits<WasmYAML::SegmentInfo>::mapping(

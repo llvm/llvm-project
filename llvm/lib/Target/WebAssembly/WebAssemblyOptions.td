@@ -10,6 +10,12 @@ include "llvm/Option/LibraryOptions.td"
 
 def WebAssemblyOptions : OptionsStruct<prefix = "wasm-">;
 
+// WebAssemblyAsmPrinter.cpp
+defm : ValueField<"wasm-branch-prob-high", "float", "0.95f",
+  "lowest branch probability to not be annotated as likely taken (range [0.0-1.0])">;
+defm : ValueField<"wasm-branch-prob-low", "float", "0.05f",
+  "highest branch probability to be annotated as unlikely taken (range [0.0-1.0])">;
+
 // WebAssemblyCFGSort.cpp
 // Disabling is only for testing unwind destination mismatches in CFGStackify.
 defm : BoolField<"wasm-ehpad-sort", "true",
