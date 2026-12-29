@@ -68,3 +68,170 @@ define i1 @is_neg_normal_neg_one() {
   %class = call i1 @llvm.is.fpclass.ppcf128(ppc_fp128 -1.0, i32 8) ; 0x8 = "-normal"
   ret i1 %class
 }
+
+; Check that the correct double is used when only some of the bits are demanded.
+
+define i64 @bitcast_low64(ppc_fp128 %x) {
+; BE-LABEL: bitcast_low64:
+; BE:       # %bb.0:
+; BE-NEXT:    mffprd 3, 2
+; BE-NEXT:    blr
+;
+; LE-LABEL: bitcast_low64:
+; LE:       # %bb.0:
+; LE-NEXT:    blr
+;
+; LE-O0-LABEL: bitcast_low64:
+; LE-O0:       # %bb.0:
+; LE-O0-NEXT:    mffprd 3, 1
+; LE-O0-NEXT:    blr
+  %cast = bitcast ppc_fp128 %x to i128
+  %trunc = trunc i128 %cast to i64
+  ret i64 %trunc
+}
+
+define i64 @bitcast_high64(ppc_fp128 %x) {
+; BE-LABEL: bitcast_high64:
+; BE:       # %bb.0:
+; BE-NEXT:    mffprd 3, 1
+; BE-NEXT:    blr
+;
+; LE-LABEL: bitcast_high64:
+; LE:       # %bb.0:
+; LE-NEXT:    blr
+;
+; LE-O0-LABEL: bitcast_high64:
+; LE-O0:       # %bb.0:
+; LE-O0-NEXT:    # implicit-def: $x3
+; LE-O0-NEXT:    blr
+  %cast = bitcast ppc_fp128 %x to i128
+  %shift = lshr i128 %cast, 64
+  %trunc = trunc i128 %shift to i64
+  ret i64 %trunc
+}
+
+; This is how clang implements __builtin_signbit on little-endian targets.
+define i32 @signbit_le(ppc_fp128 %x) {
+; BE-LABEL: signbit_le:
+; BE:       # %bb.0:
+; BE-NEXT:    mffprd 3, 2
+; BE-NEXT:    rldicl 3, 3, 1, 63
+; BE-NEXT:    blr
+;
+; LE-LABEL: signbit_le:
+; LE:       # %bb.0:
+; LE-NEXT:    li 3, 0
+; LE-NEXT:    blr
+;
+; LE-O0-LABEL: signbit_le:
+; LE-O0:       # %bb.0:
+; LE-O0-NEXT:    mffprd 4, 2
+; LE-O0-NEXT:    mffprd 3, 1
+; LE-O0-NEXT:    rotldi 3, 3, 1
+; LE-O0-NEXT:    rldimi 3, 4, 1, 0
+; LE-O0-NEXT:    # kill: def $r3 killed $r3 killed $x3
+; LE-O0-NEXT:    li 4, 1
+; LE-O0-NEXT:    and 3, 3, 4
+; LE-O0-NEXT:    clrldi 3, 3, 32
+; LE-O0-NEXT:    blr
+  %cast = bitcast ppc_fp128 %x to i128
+  %shift = lshr i128 %cast, 63
+  %trunc = trunc i128 %shift to i32
+  %sign = and i32 %trunc, 1
+  ret i32 %sign
+}
+
+; Regression tests for #44820.
+define i1 @high64_is_negative(ppc_fp128 %x) {
+; BE-LABEL: high64_is_negative:
+; BE:       # %bb.0:
+; BE-NEXT:    mffprd 3, 1
+; BE-NEXT:    rldicl 3, 3, 1, 63
+; BE-NEXT:    blr
+;
+; LE-LABEL: high64_is_negative:
+; LE:       # %bb.0:
+; LE-NEXT:    li 3, 0
+; LE-NEXT:    blr
+;
+; LE-O0-LABEL: high64_is_negative:
+; LE-O0:       # %bb.0:
+; LE-O0-NEXT:    mffprd 3, 2
+; LE-O0-NEXT:    cmpdi 3, 0
+; LE-O0-NEXT:    # kill: def $cr5lt killed $cr0lt killed $cr0
+; LE-O0-NEXT:    rldicl 3, 3, 1, 63
+; LE-O0-NEXT:    blr
+  %cast = bitcast ppc_fp128 %x to i128
+  %shift = lshr i128 %cast, 64
+  %high = trunc i128 %shift to i64
+  %cmp = icmp slt i64 %high, 0
+  ret i1 %cmp
+}
+
+define i1 @low64_is_negative(ppc_fp128 %x) {
+; BE-LABEL: low64_is_negative:
+; BE:       # %bb.0:
+; BE-NEXT:    mffprd 3, 2
+; BE-NEXT:    rldicl 3, 3, 1, 63
+; BE-NEXT:    blr
+;
+; LE-LABEL: low64_is_negative:
+; LE:       # %bb.0:
+; LE-NEXT:    li 3, 0
+; LE-NEXT:    blr
+;
+; LE-O0-LABEL: low64_is_negative:
+; LE-O0:       # %bb.0:
+; LE-O0-NEXT:    mffprd 3, 1
+; LE-O0-NEXT:    cmpdi 3, 0
+; LE-O0-NEXT:    # kill: def $cr5lt killed $cr0lt killed $cr0
+; LE-O0-NEXT:    rldicl 3, 3, 1, 63
+; LE-O0-NEXT:    blr
+  %cast = bitcast ppc_fp128 %x to i128
+  %low = trunc i128 %cast to i64
+  %cmp = icmp slt i64 %low, 0
+  ret i1 %cmp
+}
+
+; Regression tests for #222495.
+define double @low64_as_double(ppc_fp128 %x) {
+; BE-LABEL: low64_as_double:
+; BE:       # %bb.0:
+; BE-NEXT:    fmr 1, 2
+; BE-NEXT:    blr
+;
+; LE-LABEL: low64_as_double:
+; LE:       # %bb.0:
+; LE-NEXT:    blr
+;
+; LE-O0-LABEL: low64_as_double:
+; LE-O0:       # %bb.0:
+; LE-O0-NEXT:    mffprd 3, 1
+; LE-O0-NEXT:    mtfprd 1, 3
+; LE-O0-NEXT:    blr
+  %cast = bitcast ppc_fp128 %x to i128
+  %trunc = trunc i128 %cast to i64
+  %double = bitcast i64 %trunc to double
+  ret double %double
+}
+
+define double @high64_as_double(ppc_fp128 %x) {
+; BE-LABEL: high64_as_double:
+; BE:       # %bb.0:
+; BE-NEXT:    blr
+;
+; LE-LABEL: high64_as_double:
+; LE:       # %bb.0:
+; LE-NEXT:    blr
+;
+; LE-O0-LABEL: high64_as_double:
+; LE-O0:       # %bb.0:
+; LE-O0-NEXT:    # implicit-def: $x3
+; LE-O0-NEXT:    mtfprd 1, 3
+; LE-O0-NEXT:    blr
+  %cast = bitcast ppc_fp128 %x to i128
+  %shift = lshr i128 %cast, 64
+  %trunc = trunc i128 %shift to i64
+  %double = bitcast i64 %trunc to double
+  ret double %double
+}
