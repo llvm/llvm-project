@@ -314,8 +314,8 @@ bool isSpecialOpaqueType(const Type *Ty);
 // Check if the function is an SPIR-V entry point
 bool isEntryPoint(const Function &F);
 
-// Check if GV is an Input or Output variable of integers, or of vectors or
-// arrays of them, that `!spirv.signed` marks as signed.
+// Check if GV is a shader Input or Output variable of integers, or of vectors
+// or arrays of them, that `!spirv.signed` marks as signed.
 bool isSignedInterfaceVariable(const GlobalVariable &GV,
                                const SPIRVSubtarget &ST);
 

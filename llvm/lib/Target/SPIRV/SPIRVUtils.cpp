@@ -617,7 +617,8 @@ bool isSignedInterfaceVariable(const GlobalVariable &GV,
   // Only loads, stores and memcpys through GV, or through GEPs of it, use the
   // signed type. That suffices because Clang never passes the address of the
   // variables it marks on (call, select, phi).
-  if (!GV.hasMetadata("spirv.signed"))
+  // The Kernel capability forbids signed integer types.
+  if (!ST.isShader() || !GV.hasMetadata("spirv.signed"))
     return false;
   auto SC = addressSpaceToStorageClass(GV.getAddressSpace(), ST);
   if (SC != SPIRV::StorageClass::Input && SC != SPIRV::StorageClass::Output)
