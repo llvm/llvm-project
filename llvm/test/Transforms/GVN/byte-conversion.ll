@@ -224,8 +224,7 @@ define <vscale x 2 x ptr> @nxv2b64_store_to_nxv2ptr_load(ptr %p, <vscale x 2 x b
 ; CHECK-LABEL: define <vscale x 2 x ptr> @nxv2b64_store_to_nxv2ptr_load(
 ; CHECK-SAME: ptr [[P:%.*]], <vscale x 2 x b64> [[X:%.*]]) {
 ; CHECK-NEXT:    store <vscale x 2 x b64> [[X]], ptr [[P]], align 16
-; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <vscale x 2 x b64> [[X]] to <vscale x 2 x i64>
-; CHECK-NEXT:    [[TMP1:%.*]] = inttoptr <vscale x 2 x i64> [[TMP2]] to <vscale x 2 x ptr>
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <vscale x 2 x b64> [[X]] to <vscale x 2 x ptr>
 ; CHECK-NEXT:    ret <vscale x 2 x ptr> [[TMP1]]
 ;
   store <vscale x 2 x b64> %x, ptr %p
@@ -237,8 +236,7 @@ define <vscale x 2 x b64> @nxv2ptr_store_to_nxv2b64_load(ptr %p, <vscale x 2 x p
 ; CHECK-LABEL: define <vscale x 2 x b64> @nxv2ptr_store_to_nxv2b64_load(
 ; CHECK-SAME: ptr [[P:%.*]], <vscale x 2 x ptr> [[X:%.*]]) {
 ; CHECK-NEXT:    store <vscale x 2 x ptr> [[X]], ptr [[P]], align 16
-; CHECK-NEXT:    [[TMP2:%.*]] = ptrtoint <vscale x 2 x ptr> [[X]] to <vscale x 2 x i64>
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <vscale x 2 x i64> [[TMP2]] to <vscale x 2 x b64>
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <vscale x 2 x ptr> [[X]] to <vscale x 2 x b64>
 ; CHECK-NEXT:    ret <vscale x 2 x b64> [[TMP1]]
 ;
   store <vscale x 2 x ptr> %x, ptr %p
