@@ -1131,6 +1131,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   functions and for calls in constant expressions, `static_assert` conditions,
   and initializers of `constexpr` variables.
 
+- `-Warray-bounds-pointer-arithmetic` now diagnoses constant offsets other than
+  zero and one applied to the address of a non-array variable, such as
+  `&var + 2`, and checks offsets applied to `&array[0]` against the bounds of
+  `array`. (#GH136379)
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
