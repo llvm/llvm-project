@@ -762,3 +762,45 @@ TEST(MsgPackDocument, TestYAMLBoolean) {
   ASSERT_EQ(GetFirst(Doc).getBool(), true);
   ASSERT_EQ(ToYAML(Doc), "---\n- true\n...\n");
 }
+
+TEST(MsgPackDocument, TestYAMLBinary) {
+  auto RoundTrip = [](StringRef Bytes, StringRef Base64) {
+    Document Doc;
+    DocNode N = Doc.getNode(MemoryBufferRef(Bytes, ""));
+    EXPECT_EQ(N.toString(), Base64);
+    Doc.getRoot().getMap(/*Convert=*/true)["bin"] = N;
+
+    std::string YAML;
+    raw_string_ostream OS(YAML);
+    Doc.toYAML(OS);
+    // YAML output always writes an empty scalar as ''.
+    std::string Quoted = Base64.empty() ? "''" : ("\"" + Base64 + "\"").str();
+    EXPECT_EQ(YAML, "---\nbin:             !!binary " + Quoted + "\n...\n");
+
+    Document Doc2;
+    ASSERT_TRUE(Doc2.fromYAML(YAML));
+    DocNode N2 = Doc2.getRoot().getMap()["bin"];
+    ASSERT_EQ(N2.getKind(), Type::Binary);
+    EXPECT_EQ(N2.getBinary().getBuffer(), Bytes);
+  };
+
+  RoundTrip("", "");
+  RoundTrip(StringRef("\0", 1), "AA==");
+  RoundTrip("\xff\xff\xff", "////");
+  // Base64 that would otherwise parse as a number or boolean.
+  RoundTrip("\xd3\x5d\xb7", "0123");
+  RoundTrip("\xb6\xbb\x9e", "true");
+}
+
+TEST(MsgPackDocument, TestInputYAMLBinary) {
+  // The value does not have to be quoted.
+  Document Doc;
+  ASSERT_TRUE(Doc.fromYAML("- !!binary AQID\n"));
+  DocNode N = Doc.getRoot().getArray()[0];
+  ASSERT_EQ(N.getKind(), Type::Binary);
+  EXPECT_EQ(N.getBinary().getBuffer(), "\x1\x2\x3");
+
+  // Invalid length, and invalid character.
+  EXPECT_FALSE(Doc.fromYAML("- !!binary AQI\n"));
+  EXPECT_FALSE(Doc.fromYAML("- !!binary 'AQ*D'\n"));
+}

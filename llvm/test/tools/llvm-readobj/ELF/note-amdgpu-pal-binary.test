@@ -1,0 +1,23 @@
+## Check that a msgpack binary value in AMDGPU PAL metadata is printed as base64.
+
+# RUN: yaml2obj %s -o %t.o
+# RUN: llvm-readobj --notes %t.o | FileCheck %s
+# RUN: llvm-readelf --notes %t.o | FileCheck %s
+
+# CHECK:      AMDGPU Metadata:
+# CHECK:      amdpal.pipelines:
+# CHECK-NEXT:   - .api_create_info: !!binary "AA=="
+# CHECK-NEXT: ...
+
+## The note is the msgpack encoding of the above, with .api_create_info encoded
+## as C40100 (bin8, length 1, one zero byte).
+
+--- !ELF
+FileHeader:
+  Class: ELFCLASS64
+  Data:  ELFDATA2LSB
+  Type:  ET_REL
+Sections:
+  - Name:    .note
+    Type:    SHT_NOTE
+    Content: 070000002800000020000000414D44475055000081B0616D6470616C2E706970656C696E65739181B02E6170695F6372656174655F696E666FC40100
