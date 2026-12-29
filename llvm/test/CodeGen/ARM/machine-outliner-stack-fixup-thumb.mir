@@ -182,6 +182,12 @@ body:             |
     ;CHECK-NEXT: $r1 = t2LDREX $sp, 253, 14 /* CC::al */, $noreg
     ;CHECK-NEXT: tBX_RET 14 /* CC::al */, $noreg
 
+    ;CHECK: name:           OUTLINED_FUNCTION_[[I12]]
+    ;CHECK: $r0 = t2LDRi12 $sp, 0, 14 /* CC::al */, $noreg
+    ;CHECK-NEXT: $r0 = t2LDRi12 $sp, 4, 14 /* CC::al */, $noreg
+    ;CHECK-NEXT: $r0 = t2LDRi12 $sp, 4086, 14 /* CC::al */, $noreg
+    ;CHECK-NEXT: tBX_RET 14 /* CC::al */, $noreg
+
     ;CHECK: name:           OUTLINED_FUNCTION_[[I8]]
     ;CHECK: t2STRHT $r0, $sp, 0, 14 /* CC::al */, $noreg
     ;CHECK-NEXT: t2STRHT $r0, $sp, 4, 14 /* CC::al */, $noreg
@@ -193,12 +199,6 @@ body:             |
     ;CHECK-NEXT: t2STRDi8 $r0, $r1, $sp, 8, 14 /* CC::al */, $noreg
     ;CHECK-NEXT: t2STRDi8 $r0, $r1, $sp, 1012, 14 /* CC::al */, $noreg
     ;CHECK-NEXT: tBX_RET 14 /* CC::al */, $nore
-
-    ;CHECK: name:           OUTLINED_FUNCTION_[[I12]]
-    ;CHECK: $r0 = t2LDRi12 $sp, 0, 14 /* CC::al */, $noreg
-    ;CHECK-NEXT: $r0 = t2LDRi12 $sp, 4, 14 /* CC::al */, $noreg
-    ;CHECK-NEXT: $r0 = t2LDRi12 $sp, 4086, 14 /* CC::al */, $noreg
-    ;CHECK-NEXT: tBX_RET 14 /* CC::al */, $noreg
 
     ;CHECK: name:           OUTLINED_FUNCTION_[[SHARED]]
     ;CHECK: $r0 = tMOVr $r1, 14 /* CC::al */, $noreg
