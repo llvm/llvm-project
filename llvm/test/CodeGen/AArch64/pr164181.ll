@@ -68,18 +68,19 @@ define void @f(i1 %var_0, i16 %var_1, i64 %var_2, i8 %var_3, i16 %var_4, i1 %var
 ; CHECK-NEXT:    str x8, [sp, #56] // 8-byte Spill
 ; CHECK-NEXT:    add x8, x24, w24, uxtw #1
 ; CHECK-NEXT:    ldr x21, [x21, :got_lo12:var_50]
-; CHECK-NEXT:    str x25, [sp, #72] // 8-byte Spill
+; CHECK-NEXT:    str x24, [sp, #88] // 8-byte Spill
 ; CHECK-NEXT:    str x14, [sp, #152] // 8-byte Spill
 ; CHECK-NEXT:    lsl x6, x8, #3
 ; CHECK-NEXT:    str x4, [sp, #16] // 8-byte Spill
-; CHECK-NEXT:    str x24, [sp, #88] // 8-byte Spill
 ; CHECK-NEXT:    str w20, [sp, #8] // 4-byte Spill
+; CHECK-NEXT:    str x25, [sp, #72] // 8-byte Spill
 ; CHECK-NEXT:    b .LBB0_4
 ; CHECK-NEXT:    .p2align 5, , 16
 ; CHECK-NEXT:  .LBB0_3: // in Loop: Header=BB0_4 Depth=1
 ; CHECK-NEXT:    ldr w20, [sp, #8] // 4-byte Reload
 ; CHECK-NEXT:    ldr x23, [sp, #32] // 8-byte Reload
 ; CHECK-NEXT:    ldr x14, [sp, #152] // 8-byte Reload
+; CHECK-NEXT:    mov x22, xzr
 ; CHECK-NEXT:    mov w3, #1 // =0x1
 ; CHECK-NEXT:    mov w30, #1 // =0x1
 ; CHECK-NEXT:    mov w26, w20
@@ -104,9 +105,9 @@ define void @f(i1 %var_0, i16 %var_1, i64 %var_2, i8 %var_3, i16 %var_4, i1 %var
 ; CHECK-NEXT:    ldr w9, [sp, #28] // 4-byte Reload
 ; CHECK-NEXT:    ldr x4, [sp, #16] // 8-byte Reload
 ; CHECK-NEXT:    ldp x23, x12, [sp, #40] // 16-byte Folded Reload
-; CHECK-NEXT:    mov x22, xzr
 ; CHECK-NEXT:    mov w26, wzr
 ; CHECK-NEXT:    mov w8, wzr
+; CHECK-NEXT:    mov x22, xzr
 ; CHECK-NEXT:    tbz w9, #0, .LBB0_3
 ; CHECK-NEXT:  .LBB0_6: // %for.body67.us
 ; CHECK-NEXT:    // Parent Loop BB0_4 Depth=1
@@ -272,10 +273,10 @@ define void @f(i1 %var_0, i16 %var_1, i64 %var_2, i8 %var_3, i16 %var_4, i1 %var
 ; CHECK-NEXT:    // Parent Loop BB0_8 Depth=3
 ; CHECK-NEXT:    // Parent Loop BB0_10 Depth=4
 ; CHECK-NEXT:    // => This Inner Loop Header: Depth=5
-; CHECK-NEXT:    adrp x25, :got:var_32
+; CHECK-NEXT:    adrp x24, :got:var_32
 ; CHECK-NEXT:    ldur w23, [x20, #-12]
-; CHECK-NEXT:    ldr x25, [x25, :got_lo12:var_32]
-; CHECK-NEXT:    strh w23, [x25]
+; CHECK-NEXT:    ldr x24, [x24, :got_lo12:var_32]
+; CHECK-NEXT:    strh w23, [x24]
 ; CHECK-NEXT:    sxtb w23, w26
 ; CHECK-NEXT:    strb w3, [x17]
 ; CHECK-NEXT:    bic w26, w23, w23, asr #31
@@ -284,19 +285,19 @@ define void @f(i1 %var_0, i16 %var_1, i64 %var_2, i8 %var_3, i16 %var_4, i1 %var
 ; CHECK-NEXT:  // %bb.27: // %if.then254.us
 ; CHECK-NEXT:    // in Loop: Header=BB0_26 Depth=5
 ; CHECK-NEXT:    ldrh w23, [x27, x8, lsl #1]
-; CHECK-NEXT:    adrp x25, :got:var_35
-; CHECK-NEXT:    ldr x25, [x25, :got_lo12:var_35]
+; CHECK-NEXT:    adrp x24, :got:var_35
+; CHECK-NEXT:    ldr x24, [x24, :got_lo12:var_35]
 ; CHECK-NEXT:    cmp w23, #0
 ; CHECK-NEXT:    csel x23, xzr, x19, eq
-; CHECK-NEXT:    str x23, [x25]
+; CHECK-NEXT:    str x23, [x24]
 ; CHECK-NEXT:    strh w1, [x18]
 ; CHECK-NEXT:  .LBB0_28: // %if.end282.us
 ; CHECK-NEXT:    // in Loop: Header=BB0_26 Depth=5
 ; CHECK-NEXT:    mov x23, #-18403 // =0xffffffffffffb81d
 ; CHECK-NEXT:    movk x23, #58909, lsl #16
-; CHECK-NEXT:    orr x25, x4, x23
+; CHECK-NEXT:    orr x24, x4, x23
 ; CHECK-NEXT:    adrp x4, :got:var_39
-; CHECK-NEXT:    str x25, [x7]
+; CHECK-NEXT:    str x24, [x7]
 ; CHECK-NEXT:    ldr x4, [x4, :got_lo12:var_39]
 ; CHECK-NEXT:    str x10, [x4]
 ; CHECK-NEXT:    ldrb w4, [x6, x9]
@@ -328,27 +329,27 @@ define void @f(i1 %var_0, i16 %var_1, i64 %var_2, i8 %var_3, i16 %var_4, i1 %var
 ; CHECK-NEXT:    mov w3, #1152 // =0x480
 ; CHECK-NEXT:    mov x14, xzr
 ; CHECK-NEXT:    mov w28, wzr
-; CHECK-NEXT:    mov x4, x25
+; CHECK-NEXT:    mov x4, x24
 ; CHECK-NEXT:    lsl x22, x8, #1
-; CHECK-NEXT:    mov x25, #-1 // =0xffffffffffffffff
+; CHECK-NEXT:    mov x24, #-1 // =0xffffffffffffffff
 ; CHECK-NEXT:    madd x8, x8, x3, x11
-; CHECK-NEXT:    mov w24, w30
+; CHECK-NEXT:    mov w25, w30
 ; CHECK-NEXT:    mov w3, #-7680 // =0xffffe200
 ; CHECK-NEXT:    b .LBB0_36
 ; CHECK-NEXT:    .p2align 5, , 16
 ; CHECK-NEXT:  .LBB0_34: // %if.then466.us
 ; CHECK-NEXT:    // in Loop: Header=BB0_36 Depth=5
-; CHECK-NEXT:    sxtb w24, w28
+; CHECK-NEXT:    sxtb w25, w28
 ; CHECK-NEXT:    ldr x3, [sp, #136] // 8-byte Reload
-; CHECK-NEXT:    bic w28, w24, w24, asr #31
-; CHECK-NEXT:    ldr x24, [sp, #152] // 8-byte Reload
-; CHECK-NEXT:    str x3, [x24]
+; CHECK-NEXT:    bic w28, w25, w25, asr #31
+; CHECK-NEXT:    ldr x25, [sp, #152] // 8-byte Reload
+; CHECK-NEXT:    str x3, [x25]
 ; CHECK-NEXT:    mov w3, #-7680 // =0xffffe200
 ; CHECK-NEXT:  .LBB0_35: // %for.inc505.us
 ; CHECK-NEXT:    // in Loop: Header=BB0_36 Depth=5
 ; CHECK-NEXT:    add x14, x14, #1
-; CHECK-NEXT:    adds x25, x25, #1
-; CHECK-NEXT:    mov w24, wzr
+; CHECK-NEXT:    adds x24, x24, #1
+; CHECK-NEXT:    mov w25, wzr
 ; CHECK-NEXT:    b.ne .LBB0_9
 ; CHECK-NEXT:  .LBB0_36: // %for.body380.us
 ; CHECK-NEXT:    // Parent Loop BB0_4 Depth=1
@@ -356,17 +357,17 @@ define void @f(i1 %var_0, i16 %var_1, i64 %var_2, i8 %var_3, i16 %var_4, i1 %var
 ; CHECK-NEXT:    // Parent Loop BB0_8 Depth=3
 ; CHECK-NEXT:    // Parent Loop BB0_10 Depth=4
 ; CHECK-NEXT:    // => This Inner Loop Header: Depth=5
-; CHECK-NEXT:    mov w30, w24
-; CHECK-NEXT:    ldrh w24, [x22]
+; CHECK-NEXT:    mov w30, w25
+; CHECK-NEXT:    ldrh w25, [x22]
 ; CHECK-NEXT:    tst w0, #0x1
-; CHECK-NEXT:    strh w24, [x11]
-; CHECK-NEXT:    csel w24, w16, w3, ne
-; CHECK-NEXT:    str w24, [x21]
+; CHECK-NEXT:    strh w25, [x11]
+; CHECK-NEXT:    csel w25, w16, w3, ne
+; CHECK-NEXT:    str w25, [x21]
 ; CHECK-NEXT:    cbz x15, .LBB0_35
 ; CHECK-NEXT:  // %bb.37: // %if.then436.us
 ; CHECK-NEXT:    // in Loop: Header=BB0_36 Depth=5
-; CHECK-NEXT:    ldrh w24, [x8]
-; CHECK-NEXT:    cbnz w24, .LBB0_34
+; CHECK-NEXT:    ldrh w25, [x8]
+; CHECK-NEXT:    cbnz w25, .LBB0_34
 ; CHECK-NEXT:  // %bb.38: // in Loop: Header=BB0_36 Depth=5
 ; CHECK-NEXT:    mov w28, wzr
 ; CHECK-NEXT:    b .LBB0_35

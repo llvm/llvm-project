@@ -4226,12 +4226,23 @@ void RegisterCoalescer::joinAllIntervals() {
   LLVM_DEBUG(dbgs() << "********** JOINING INTERVALS ***********\n");
   assert(WorkList.empty() && LocalWorkList.empty() && "Old data still around.");
 
+  SmallVector<MachineInstr *, 8> ConstantCopies;
   std::vector<MBBPriorityInfo> MBBs;
   MBBs.reserve(MF->size());
   for (MachineBasicBlock &MBB : *MF) {
     MBBs.push_back(MBBPriorityInfo(&MBB, Loops->getLoopDepth(&MBB),
                                    JoinSplitEdges && isSplitEdge(&MBB)));
+    // Prioritize constant-register copies before their intervals can be merged
+    // with other values in higher-priority blocks.
+    for (MachineInstr &MI : MBB) {
+      if (!MI.isCopy())
+        continue;
+      Register SrcReg = MI.getOperand(1).getReg();
+      if (SrcReg.isPhysical() && TRI->isConstantPhysReg(SrcReg))
+        ConstantCopies.push_back(&MI);
+    }
   }
+  copyCoalesceWorkList(ConstantCopies);
   llvm::sort(MBBs, [](const MBBPriorityInfo &LHS, const MBBPriorityInfo &RHS) {
     return compareMBBPriority(&LHS, &RHS) < 0;
   });
