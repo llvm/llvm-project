@@ -14,10 +14,13 @@
 #ifndef LLVM_ACC_OFFLOAD_DATA_MAPPING_H_
 #define LLVM_ACC_OFFLOAD_DATA_MAPPING_H_
 
+#include "DeviceManager.h"
 #include "ISO_Fortran_binding.h"
+#include "QueueManager.h"
 #include "device.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <variant>
 
 namespace llvm::acc::target {
@@ -62,6 +65,31 @@ void mapData(DeviceTy &Device, void *HostPtr, void *DevicePtr, size_t Bytes);
 
 /// End the data lifetime that mapData started for \p HostPtr.
 void unmapData(DeviceTy &Device, void *HostPtr);
+
+/// Run \p Callback with the queue of \p Async on \p Device, and return its
+/// result. A blocking queue is synchronized first, and an error from that is
+/// returned.
+template <typename CallbackTy>
+int withQueue(DeviceTy &Device, int64_t Async, CallbackTy &&Callback) {
+  QueueManagerTy::QueueWrapperTy Queue = getQM().getQueue(Device, Async);
+  AsyncInfoTy &AsyncInfo = Queue.getAsyncInfo();
+  int Rc = Callback(AsyncInfo);
+  if (Rc == OFFLOAD_SUCCESS &&
+      AsyncInfo.SyncType == AsyncInfoTy::SyncTy::BLOCKING)
+    Rc = AsyncInfo.synchronize();
+  return Rc;
+}
+
+/// Run \p Callback on the current device of type \p DeviceType, with the queue
+/// of \p Async on it, and return its result.
+template <typename CallbackTy>
+int withDeviceAndQueue(acc_device_t DeviceType, int64_t Async,
+                       CallbackTy &&Callback) {
+  DeviceTy &Device = getDM().getDeviceOrAbort(DeviceType);
+  return withQueue(Device, Async, [&](AsyncInfoTy &AsyncInfo) {
+    return Callback(Device, AsyncInfo);
+  });
+}
 
 } // namespace llvm::acc::target
 
