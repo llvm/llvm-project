@@ -3,7 +3,6 @@
 // RUN: %libomptarget-compileopt-generic
 // RUN: env IGC_ForceOCLSIMDWidth=16 %libomptarget-run-generic | %fcheck-generic
 
-// REQUIRES: gpu
 // FIXME: The values of warps 16 and up are dropped, others counted repeatedly.
 // XFAIL: intelgpu
 
