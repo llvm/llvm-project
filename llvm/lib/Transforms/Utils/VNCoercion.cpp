@@ -383,8 +383,9 @@ static Value *getStoreValueForLoadHelper(Value *SrcVal, unsigned Offset,
     // The lanes of the stored and loaded vectors may not line up, so extract
     // from the stored value as a scalar byte type.
     SrcVal = Builder.CreateBitCast(SrcVal, Type::getByteNTy(Ctx, SrcBits));
-    Type *ExtractTy =
-        LoadTy->isVectorTy() ? Type::getByteNTy(Ctx, LoadBits) : LoadTy;
+    Type *ExtractTy = LoadTy->isVectorTy() || LoadTy->isX86_AMXTy()
+                          ? Type::getByteNTy(Ctx, LoadBits)
+                          : LoadTy;
     SrcVal =
         Builder.CreateBitExtract(ExtractTy, SrcVal, Builder.getInt32(ShiftAmt));
     return Builder.CreateBitCast(SrcVal, LoadTy);

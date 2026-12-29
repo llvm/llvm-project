@@ -128,6 +128,31 @@ define i20 @store_v3i8_to_i20(<3 x i8> %v, ptr %p) {
   ret i20 %l
 }
 
+define void @store_v2048i8_to_amx(<2048 x i8> %v, ptr %p, ptr %q) {
+; LE-LABEL: define void @store_v2048i8_to_amx(
+; LE-SAME: <2048 x i8> [[V:%.*]], ptr [[P:%.*]], ptr [[Q:%.*]]) {
+; LE-NEXT:    store <2048 x i8> [[V]], ptr [[P]], align 2048
+; LE-NEXT:    [[TMP1:%.*]] = bitcast <2048 x i8> [[V]] to b16384
+; LE-NEXT:    [[TMP2:%.*]] = bitextract b8192, b16384 [[TMP1]], i32 0
+; LE-NEXT:    [[TMP3:%.*]] = bitcast b8192 [[TMP2]] to x86_amx
+; LE-NEXT:    store x86_amx [[TMP3]], ptr [[Q]], align 64
+; LE-NEXT:    ret void
+;
+; BE-LABEL: define void @store_v2048i8_to_amx(
+; BE-SAME: <2048 x i8> [[V:%.*]], ptr [[P:%.*]], ptr [[Q:%.*]]) {
+; BE-NEXT:    store <2048 x i8> [[V]], ptr [[P]], align 2048
+; BE-NEXT:    [[TMP1:%.*]] = bitcast <2048 x i8> [[V]] to b16384
+; BE-NEXT:    [[TMP2:%.*]] = bitextract b8192, b16384 [[TMP1]], i32 8192
+; BE-NEXT:    [[TMP3:%.*]] = bitcast b8192 [[TMP2]] to x86_amx
+; BE-NEXT:    store x86_amx [[TMP3]], ptr [[Q]], align 64
+; BE-NEXT:    ret void
+;
+  store <2048 x i8> %v, ptr %p
+  %x = load x86_amx, ptr %p
+  store x86_amx %x, ptr %q
+  ret void
+}
+
 define <4 x float> @store_v4i32_to_v4f32(<4 x i32> %v, ptr %p) {
 ; CHECK-LABEL: define <4 x float> @store_v4i32_to_v4f32(
 ; CHECK-SAME: <4 x i32> [[V:%.*]], ptr [[P:%.*]]) {
