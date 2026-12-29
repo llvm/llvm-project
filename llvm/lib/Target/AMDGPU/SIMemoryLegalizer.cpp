@@ -382,7 +382,8 @@ public:
   };
 
   /// Add final touches to a `mayLoad` instruction \p MI.
-  virtual bool finalizeLoad(MachineBasicBlock::iterator &MI) const {
+  virtual bool finalizeLoad(MachineBasicBlock::iterator &MI,
+                            bool Volatile) const {
     return false;
   }
 
@@ -577,7 +578,8 @@ public:
 
   bool finalizeStore(MachineInstr &MI, bool Atomic) const override;
 
-  bool finalizeLoad(MachineBasicBlock::iterator &MI) const override;
+  bool finalizeLoad(MachineBasicBlock::iterator &MI,
+                    bool Volatile) const override;
 
   bool handleCooperativeAtomic(MachineInstr &MI) const override;
 
@@ -2164,16 +2166,25 @@ bool SIGfx12CacheControl::finalizeStore(MachineInstr &MI, bool Atomic) const {
   return Changed;
 }
 
-bool SIGfx12CacheControl::finalizeLoad(MachineBasicBlock::iterator &MI) const {
+bool SIGfx12CacheControl::finalizeLoad(MachineBasicBlock::iterator &MI,
+                                       bool Volatile) const {
+  bool Changed = false;
+  // Atomic loads don't get enableVolatileAndOrNonTemporal's volatile wait.
+  if (Volatile && ST.requiresWaitXCntForSingleAccessInstructions() &&
+      SIInstrInfo::isVMEM(*MI)) {
+    MachineBasicBlock &MBB = *MI->getParent();
+    BuildMI(MBB, MI, MI->getDebugLoc(), TII->get(S_WAIT_XCNT_soft)).addImm(0);
+    Changed = true;
+  }
   if (!SIInstrInfo::isLoadMonitor(MI->getOpcode()))
-    return false;
+    return Changed;
 
   // load_monitor instructions need at least SCOPE_SE to ensure L2 is hit.
   MachineOperand *CPol = TII->getNamedOperand(*MI, AMDGPU::OpName::cpol);
   assert(CPol && "load_monitor must have a cpol operand");
   if ((CPol->getImm() & AMDGPU::CPol::SCOPE) < AMDGPU::CPol::SCOPE_SE)
-    return setScope(MI, AMDGPU::CPol::SCOPE_SE);
-  return false;
+    Changed |= setScope(MI, AMDGPU::CPol::SCOPE_SE);
+  return Changed;
 }
 
 bool SIGfx12CacheControl::handleCooperativeAtomic(MachineInstr &MI) const {
@@ -2293,7 +2304,7 @@ bool SIMemoryLegalizer::expandLoad(const SIMemOpInfo &MOI,
           MI, MOI.getInstrAddrSpace(), SIMemOp::LOAD, /*IsVolatile=*/false,
           /*IsNonTemporal=*/true);
 
-    Changed |= CC->finalizeLoad(MI);
+    Changed |= CC->finalizeLoad(MI, MOI.isVolatile());
     Changed |= CC->setCFS(MI, MOI.getCFS());
 
     if (Order == AtomicOrdering::SequentiallyConsistent)
@@ -2325,7 +2336,7 @@ bool SIMemoryLegalizer::expandLoad(const SIMemOpInfo &MOI,
       MI, MOI.getInstrAddrSpace(), SIMemOp::LOAD, MOI.isVolatile(),
       MOI.isNonTemporal(), MOI.isLastUse());
 
-  Changed |= CC->finalizeLoad(MI);
+  Changed |= CC->finalizeLoad(MI, /*Volatile=*/false);
   Changed |= CC->setCFS(MI, MOI.getCFS());
 
   return Changed;
