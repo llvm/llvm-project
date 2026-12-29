@@ -51,6 +51,7 @@ public:
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.addRequired<MachineDominatorTreeWrapperPass>();
+    AU.setPreservesAll();
     MachineFunctionPass::getAnalysisUsage(AU);
   }
 
@@ -151,7 +152,7 @@ queue_preds:
   return true;
 }
 
-static bool verifyCTRLoops(MachineFunction &MF,
+static void verifyCTRLoops(MachineFunction &MF,
                            const MachineDominatorTree &MDT) {
   // Verify that all bdnz/bdz instructions are dominated by a loop mtctr before
   // any other instructions that might clobber the ctr register.
@@ -168,22 +169,20 @@ static bool verifyCTRLoops(MachineFunction &MF,
           llvm_unreachable("Invalid PPC CTR loop!");
     }
   }
-
-  return false;
 }
 
 bool PPCCTRLoopsVerifyLegacy::runOnMachineFunction(MachineFunction &MF) {
   MachineDominatorTree &MDT =
       getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
-  return verifyCTRLoops(MF, MDT);
+  verifyCTRLoops(MF, MDT);
+  return false;
 }
 
 PreservedAnalyses
 PPCCTRLoopsVerifyPass::run(MachineFunction &MF,
                            MachineFunctionAnalysisManager &MFAM) {
   MachineDominatorTree &MDT = MFAM.getResult<MachineDominatorTreeAnalysis>(MF);
-  if (!verifyCTRLoops(MF, MDT))
-    return PreservedAnalyses::all();
-  return getMachineFunctionPassPreservedAnalyses();
+  verifyCTRLoops(MF, MDT);
+  return PreservedAnalyses::all();
 }
 #endif // NDEBUG
