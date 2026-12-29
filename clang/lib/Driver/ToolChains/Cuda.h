@@ -141,6 +141,10 @@ public:
 
   bool HasNativeLLVMSupport() const override { return false; }
 
+  LTOKind
+  getLTOMode(const llvm::opt::ArgList &Args,
+             Action::OffloadKind Kind = Action::OFK_None) const override;
+
   std::string getInputFilename(const InputInfo &Input) const override;
 
   llvm::opt::DerivedArgList *
