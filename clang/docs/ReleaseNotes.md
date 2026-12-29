@@ -2117,6 +2117,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed a false positive in `unix.StdCLibraryFunctions` for `mmap` with `MAP_ANON` and a Mach VM tag on Darwin; the `fd` argument of `mmap` is no longer constrained on Darwin. (#GH219568)
 - `unix.StdCLibraryFunctions` now matches C library functions regardless of `restrict` qualifiers. This fixes false negatives with C libraries that omit them, such as the MSVC UCRT `fopen`. (#GH236747, #GH238383)
 - Fixed a false positive in `alpha.deadcode.UnreachableCode` in CTU mode when the analysis budget is exhausted. (#GH219225)
+- Fixed a false positive in `alpha.deadcode.UnreachableCode`, introduced in Clang 22, that reported code after calls to `analyzer_noreturn` functions. (#GH257206)
 - Fixed a false negative for lambdas with explicit object parameters (`this auto self`), where captured variables were not resolved, so for example `core.DivideZero` did not report. (#GH218708)
 - Fixed a false negative in `deadcode.DeadStores` when the assigned variable is parenthesized, like `(value) = input;`. (#GH227176)
 - Fixed a false positive in the `deadcode.DeadStores` checker where dead stores to the placeholder variable `_` were reported. (#GH250237)

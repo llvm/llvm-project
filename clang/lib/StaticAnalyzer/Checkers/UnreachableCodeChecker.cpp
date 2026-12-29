@@ -221,7 +221,16 @@ bool UnreachableCodeChecker::isInvalidPath(const CFGBlock *CB,
   if (CB->pred_size() == 0)
     return false;
 
-  const CFGBlock *pred = *CB->pred_begin();
+  const CFGBlock::AdjacentBlock &PredEdge = *CB->pred_begin();
+
+  // Code after an 'analyzer_noreturn' call runs at runtime, let's be
+  // conservative and assume it continues execution at runtime.
+  if (!PredEdge.isReachable()) {
+    const CFGBlock *Alt = PredEdge.getPossiblyUnreachableBlock();
+    return Alt && Alt->hasOnlyAnalyzerNoReturnElement();
+  }
+
+  const CFGBlock *pred = PredEdge.getReachableBlock();
   if (!pred)
     return false;
 
