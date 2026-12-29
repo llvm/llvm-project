@@ -1606,10 +1606,10 @@ vpunpcklwd         (%rax), %ymm17, %ymm19 {z}{k1}
 # CHECK-NEXT:  1      1     1.00                        vpmovw2m	%xmm0, %k0
 # CHECK-NEXT:  1      1     1.00                        vpmovb2m	%ymm0, %k0
 # CHECK-NEXT:  1      1     1.00                        vpmovw2m	%ymm0, %k0
-# CHECK-NEXT:  1      1     0.33                        vpmovm2b	%k0, %xmm0
-# CHECK-NEXT:  1      1     0.33                        vpmovm2w	%k0, %xmm0
-# CHECK-NEXT:  1      1     0.33                        vpmovm2b	%k0, %ymm0
-# CHECK-NEXT:  1      1     0.33                        vpmovm2w	%k0, %ymm0
+# CHECK-NEXT:  1      3     0.33                        vpmovm2b	%k0, %xmm0
+# CHECK-NEXT:  1      3     0.33                        vpmovm2w	%k0, %xmm0
+# CHECK-NEXT:  1      3     0.33                        vpmovm2b	%k0, %ymm0
+# CHECK-NEXT:  1      3     0.33                        vpmovm2w	%k0, %ymm0
 # CHECK-NEXT:  1      1     1.00                        vpmovsxbw	%xmm16, %xmm19
 # CHECK-NEXT:  2      7     1.00    *                   vpmovsxbw	(%rax), %xmm19
 # CHECK-NEXT:  1      1     1.00                        vpmovsxbw	%xmm16, %xmm19 {%k1}

@@ -357,6 +357,8 @@ defm : X86WriteRes<WriteVecMoveY,        [ICXPort015], 1, [1], 1>;
 defm : X86WriteRes<WriteVecMoveZ,        [ICXPort05],  1, [1], 1>;
 defm : X86WriteRes<WriteVecMoveToGpr,    [ICXPort0], 2, [1], 1>;
 defm : X86WriteRes<WriteVecMoveFromGpr,  [ICXPort5], 1, [1], 1>;
+defm : X86WriteRes<WriteMaskMoveToVec8X,  [ICXPort015], 3, [1], 1>;
+defm : X86WriteRes<WriteMaskMoveToVec8Z,  [ICXPort05], 3, [1], 1>;
 
 defm : ICXWriteResPair<WriteVecALU,   [ICXPort05], 1, [1], 1, 5>; // Vector integer ALU op, no logicals.
 defm : ICXWriteResPair<WriteVecALUX,  [ICXPort01], 1, [1], 1, 6>;

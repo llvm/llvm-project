@@ -390,6 +390,13 @@ def  WriteVecMoveY        : SchedWrite;
 def  WriteVecMoveZ        : SchedWrite;
 def  WriteVecMoveToGpr    : SchedWrite;
 def  WriteVecMoveFromGpr  : SchedWrite;
+// Vec8 covers 8 and 16 bits elements, while Vec32 covers both 32 and 64 bits.
+def  WriteMaskMoveToVec32X : SchedWriteFallback<WriteVecMoveX>;
+def  WriteMaskMoveToVec32Y : SchedWriteFallback<WriteVecMoveY>;
+def  WriteMaskMoveToVec32Z : SchedWriteFallback<WriteVecMoveZ>;
+def  WriteMaskMoveToVec8X  : SchedWriteFallback<WriteMaskMoveToVec32X>;
+def  WriteMaskMoveToVec8Y  : SchedWriteFallback<WriteMaskMoveToVec8X>;
+def  WriteMaskMoveToVec8Z  : SchedWriteFallback<WriteMaskMoveToVec32Z>;
 
 defm WriteVecALU    : X86SchedWritePair<ReadAfterVecLd>;  // Vector integer ALU op, no logicals.
 defm WriteVecALUX   : X86SchedWritePair<ReadAfterVecXLd>; // Vector integer ALU op, no logicals (XMM).
