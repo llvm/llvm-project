@@ -11,8 +11,14 @@
 // CHECK-NEXT: Other: 0
 // CHECK-NEXT: Section: dm (0xFF00)
 
-// RUN: ld.lld %t -o %t2
+// RUN: ld.lld %t -o %t2 --threads=4
 // RUN: llvm-readobj --symbols %t2 | FileCheck --check-prefix=LINKED %s
+
+/// .foo is laid out in parallel. Test that this matches the serial layout and
+/// that the names of its symbols are intact.
+// RUN: ld.lld %t -o %t1 --threads=1
+// RUN: cmp %t1 %t2
+// RUN: llvm-nm %t2 | grep ' foo[0-9]*$' | count 9001
 
 // Test also with a linker script.
 // RUN: echo "SECTIONS { . = SIZEOF_HEADERS; .text : { *(.text) } }" > %t.script
@@ -27,6 +33,10 @@
 // LINKED-NEXT: Type: None
 // LINKED-NEXT: Other: 0
 // LINKED-NEXT: Section: dm
+// LINKED:      Name: foo_start
+// LINKED-NEXT: Value: 0x[[#%X,FOO:]]
+// LINKED:      Name: foo_end
+// LINKED-NEXT: Value: 0x[[#%X,FOO+0x1D4C4]]
 
 .macro gen_sections4 x
         .section a\x
@@ -119,3 +129,23 @@ gen_sections4 m
 
 .global _start
 _start:
+
+.macro foo align
+        .section .foo,"aw",@progbits,unique,\@
+        .p2align \align
+foo\@:
+        .long 0
+.endm
+
+.global foo_start, foo_end
+foo 0
+foo_start:
+.rept 3000
+        foo 0
+        foo 3
+.endr
+.rept 1500
+        foo 6
+        foo 0
+.endr
+foo_end:

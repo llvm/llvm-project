@@ -106,8 +106,6 @@ class CommChannel:
 
 @skipIfWasm  # runInTerminal has the client run the program, and a Wasm module is not executable
 class TestDAP_runInTerminal_launcher(DAPTestCaseBase):
-    USE_DEFAULT_DEBUG_ADAPTER = False
-
     def test_launch_target_requires_comm_file(self):
         proc = subprocess.run(
             [

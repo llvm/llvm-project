@@ -585,6 +585,10 @@ defm : OptionalBoolField<"switch-range-to-icmp",
 defm : OptionalBoolField<"switch-to-lookup",
   "Convert switches to lookup tables">;
 
+// Sink.cpp
+defm : ValueField<"sink-max-uses-to-scan", "unsigned", "32",
+  "Maximum number of uses of an operand to scan when checking whether sinking into a postdominator extends its live range">;
+
 // SpeculativeExecution.cpp
 // Speculating just a few instructions from a larger block tends not to be
 // profitable and this limit prevents that. A reason for that is that small
