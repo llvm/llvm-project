@@ -12,15 +12,13 @@
 # LLVM-RELA64-NEXT: R_X86_64_NONE - 0xFFFFFFFFFFFFCFC7{{$}}
 # LLVM-RELA64-NEXT: R_X86_64_NONE - 0x12345{{$}}
 
-## FIXME: GNU readelf prints addends differently.
-##        See https://bugs.llvm.org/show_bug.cgi?id=45235.
 # GNU-RELA64:      Type          Symbol's Value  Symbol's Name + Addend
 # GNU-RELA64-NEXT: R_X86_64_NONE                                 0{{$}}
 # GNU-RELA64-NEXT: R_X86_64_NONE                                 1{{$}}
-# GNU-RELA64-NEXT: R_X86_64_NONE                                 ffffffffffffffff{{$}}
+# GNU-RELA64-NEXT: R_X86_64_NONE                                 -1{{$}}
 # GNU-RELA64-NEXT: R_X86_64_NONE                                 7fffffffffffffff{{$}}
-# GNU-RELA64-NEXT: R_X86_64_NONE                                 8000000000000000{{$}}
-# GNU-RELA64-NEXT: R_X86_64_NONE                                 ffffffffffffcfc7{{$}}
+# GNU-RELA64-NEXT: R_X86_64_NONE                                 -8000000000000000{{$}}
+# GNU-RELA64-NEXT: R_X86_64_NONE                                 -3039{{$}}
 # GNU-RELA64-NEXT: R_X86_64_NONE                                 12345{{$}}
 
 # RUN: yaml2obj --docnum=1 -DENCODE=MSB -DTYPE=SHT_RELA %s -o %t.be64.rela
@@ -87,15 +85,13 @@ Sections:
 # LLVM-RELA32-NEXT: R_386_NONE - 0x80000000{{$}}
 # LLVM-RELA32-NEXT: R_386_NONE - 0xFFFFCFC7{{$}}
 
-## FIXME: GNU readelf prints addends differently.
-##        See https://bugs.llvm.org/show_bug.cgi?id=45235.
 # GNU-RELA32:      Type       Sym. Value  Symbol's Name + Addend
 # GNU-RELA32-NEXT: R_386_NONE                             0{{$}}
 # GNU-RELA32-NEXT: R_386_NONE                             1{{$}}
-# GNU-RELA32-NEXT: R_386_NONE                             ffffffffffffffff{{$}}
+# GNU-RELA32-NEXT: R_386_NONE                             -1{{$}}
 # GNU-RELA32-NEXT: R_386_NONE                             7fffffff{{$}}
-# GNU-RELA32-NEXT: R_386_NONE                             ffffffff80000000{{$}}
-# GNU-RELA32-NEXT: R_386_NONE                             ffffffffffffcfc7{{$}}
+# GNU-RELA32-NEXT: R_386_NONE                             -80000000{{$}}
+# GNU-RELA32-NEXT: R_386_NONE                             -3039{{$}}
 
 # RUN: yaml2obj --docnum=2 -DENCODE=MSB -DTYPE=SHT_RELA %s -o %t.be32.rela
 # RUN: llvm-readobj -r %t.be32.rela | FileCheck %s --check-prefix=LLVM-RELA32

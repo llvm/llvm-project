@@ -7,15 +7,15 @@
 
 # REL:      Relocation section '.rela.text' at offset {{.*}} contains 1 entries:
 # REL-NEXT:    Offset             Info             Type               Symbol's Value  Symbol's Name + Addend
-# REL-NEXT: 0000000000000000  0000000000000000 R_X86_64_NONE                     ffffffffffffffff
+# REL-NEXT: 0000000000000000  0000000000000000 R_X86_64_NONE                     -1{{$}}
 # REL-EMPTY:
 # REL-NEXT: Relocation section '.rela.dyn' at offset {{.*}} contains 1 entries:
 # REL-NEXT:    Offset             Info             Type               Symbol's Value  Symbol's Name + Addend
-# REL-NEXT: 0000000000000008  0000000000000000 R_X86_64_NONE                     ffffffffffffffff
+# REL-NEXT: 0000000000000008  0000000000000000 R_X86_64_NONE                     -1{{$}}
 
 # DYN:      'RELA' relocation section at offset {{.*}} contains 24 bytes:
 # DYN-NEXT:     Offset             Info             Type               Symbol's Value  Symbol's Name + Addend
-# DYN-NEXT: 0000000000000008  0000000000000000 R_X86_64_NONE                     ffffffffffffffff
+# DYN-NEXT: 0000000000000008  0000000000000000 R_X86_64_NONE                     -1{{$}}
 
 --- !ELF
 FileHeader:
