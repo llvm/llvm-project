@@ -779,8 +779,7 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
     return 2 * IntSize < FPSize;
   };
 
-  // Masks are converted to half the FP width and compared with zero. Other
-  // results are poison, so the low bit does not need to be tested.
+  // Masks are converted to half the FP width and compared with zero.
   LegalityPredicate FPToIMaskVecPred = [=, &ST](const LegalityQuery &Query) {
     LLT FPEltTy = Query.Types[1].getElementType();
     return (FPEltTy == f16 && ST.hasVInstructionsF16()) || FPEltTy == f32 ||
@@ -801,6 +800,10 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
             LLT IntTy = LLT::integer(Query.Types[1].getScalarSizeInBits() / 2);
             return std::make_pair(0u, Query.Types[0].changeElementType(IntTy));
           })
+      // widenScalarIf would add a vand to test the low bit when truncating the
+      // widened result to i1.
+      // FIXME: SelectionDAG avoids the vand with an AssertSExt or AssertZExt on
+      // the widened result. Do the same and use widenScalarIf.
       .customIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
                     typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
                     FPToIMaskVecPred))
@@ -2143,6 +2146,8 @@ bool RISCVLegalizerInfo::legalizeFPToIMask(MachineInstr &MI,
   Register Src = MI.getOperand(1).getReg();
   LLT SrcTy = MRI.getType(Src);
 
+  // Results other than 0 and 1 (or -1) are poison, so compare with zero
+  // without testing the low bit.
   LLT IntTy =
       SrcTy.changeElementType(LLT::integer(SrcTy.getScalarSizeInBits() / 2));
   auto Conv = MIB.buildInstr(MI.getOpcode(), {IntTy}, {Src});
