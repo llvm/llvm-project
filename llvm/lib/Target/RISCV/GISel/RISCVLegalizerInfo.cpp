@@ -200,8 +200,8 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   getActionDefinitionsBuilder(G_TRUNC)
       .customIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
                     typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST)))
-      // FIXME: Truncate to i1 vectors with vand and vmsne.
-      .unsupportedIf(typeIsLegalBoolVec(0, BoolVecTys, ST))
+      .customIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
+                    typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST)))
       .alwaysLegal();
 
   {
@@ -2097,6 +2097,16 @@ bool RISCVLegalizerInfo::legalizeVecTrunc(MachineInstr &MI,
   Register Src = MI.getOperand(1).getReg();
   LLT DstTy = MRI.getType(Dst);
   LLT SrcTy = MRI.getType(Src);
+
+  // Truncate to i1 by testing the low bit, as SelectionDAG does.
+  if (DstTy.getScalarSizeInBits() == 1) {
+    auto One = MIB.buildConstant(SrcTy, 1);
+    auto And = MIB.buildAnd(SrcTy, Src, One);
+    auto Zero = MIB.buildConstant(SrcTy, 0);
+    MIB.buildICmp(CmpInst::ICMP_NE, Dst, And, Zero);
+    MI.eraseFromParent();
+    return true;
+  }
 
   // Use an all-ones mask and VLMAX, as SelectionDAG does.
   auto [Mask, VL] = buildDefaultVLOps(DstTy, MIB, MRI);
