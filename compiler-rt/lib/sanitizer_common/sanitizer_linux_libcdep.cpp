@@ -649,6 +649,8 @@ static void GetTls(uptr *addr, uptr *size) {
   *size += 1664;
 #        elif SANITIZER_FREEBSD
   *size += 128;  // RTLD_STATIC_TLS_EXTRA
+#        endif
+#        if SANITIZER_GLIBC || SANITIZER_FREEBSD
 #          if defined(__mips__) || defined(__powerpc64__) || SANITIZER_RISCV64
   const uptr pre_tcb_size = TlsPreTcbSize();
   *addr -= pre_tcb_size;
