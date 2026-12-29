@@ -10,6 +10,7 @@
 #include "llvm/Transforms/Utils/LowerHLSLAttributeEvaluation.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/Analysis/AliasAnalysis.h"
+#include "llvm/Analysis/InstSimplifyFolder.h"
 #include "llvm/Analysis/Loads.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Frontend/HLSL/SemanticSignatures.h"
@@ -27,10 +28,21 @@ using namespace llvm;
 namespace {
 
 class AttributeEvaluator {
+  struct InputLocation {
+    Value *Source;
+    SmallVector<unsigned> Indices;
+  };
+
+  struct InputCoordinates {
+    Type *Ty;
+    Type *PointeeTy;
+    SmallVector<Value *> Operands;
+  };
+
   CallInst &Call;
   AAResults &AA;
   SmallVector<OperandBundleDef> Bundles;
-  IRBuilder<> B;
+  IRBuilder<InstSimplifyFolder> B;
 
   Error inputError(StringRef Reason) {
     return createStringError("EvaluateAttributeCentroid requires %s",
@@ -86,10 +98,80 @@ class AttributeEvaluator {
     return Error::success();
   }
 
+  Value *getOffset(const APInt &ConstantOffset,
+                   const SmallMapVector<Value *, APInt, 4> &VariableOffsets) {
+    Value *Offset = B.getInt(ConstantOffset);
+    for (const auto &[Index, Scale] : VariableOffsets)
+      Offset = B.CreateAdd(
+          Offset, B.CreateMul(B.CreateSExtOrTrunc(Index, Offset->getType()),
+                              B.getInt(Scale)));
+    return Offset;
+  }
+
+  Value *mergeIndex(ArrayRef<InputCoordinates> Inputs, unsigned Operand,
+                    ArrayRef<int64_t> Offsets, const APInt &ConstantOffset,
+                    const SmallMapVector<Value *, APInt, 4> &VariableOffsets) {
+    Value *First = Inputs.front().Operands[Operand];
+    if (llvm::all_of(Inputs, [&](const InputCoordinates &Input) {
+          return Input.Operands[Operand] == First;
+        }))
+      return First;
+
+    // Keep the array index when the input coordinates have a fixed stride.
+    unsigned Width = ConstantOffset.getBitWidth();
+    auto *FirstIndex = dyn_cast<ConstantInt>(First);
+    auto *NextIndex = dyn_cast<ConstantInt>(Inputs[1].Operands[Operand]);
+    if (FirstIndex && NextIndex && FirstIndex != NextIndex &&
+        llvm::all_of(Inputs, [&](const InputCoordinates &Input) {
+          return isa<ConstantInt>(Input.Operands[Operand]);
+        })) {
+      APInt Base = FirstIndex->getValue().sextOrTrunc(Width);
+      APInt IndexDelta = NextIndex->getValue().sextOrTrunc(Width) - Base;
+      APInt ByteDelta = APInt(Width, Offsets[1]) - APInt(Width, Offsets[0]);
+      if (!IndexDelta.isZero() && ByteDelta.srem(IndexDelta).isZero()) {
+        APInt Stride = ByteDelta.sdiv(IndexDelta);
+        APInt Delta = ConstantOffset - APInt(Width, Offsets[0]);
+        bool IsAffine =
+            !Stride.isZero() && Delta.srem(Stride).isZero() &&
+            llvm::all_of(VariableOffsets, [&](const auto &Variable) {
+              return Variable.second.srem(Stride).isZero();
+            });
+        for (unsigned I = 0; IsAffine && I < Inputs.size(); ++I) {
+          APInt Bytes = APInt(Width, Offsets[I]) - APInt(Width, Offsets[0]);
+          APInt Index = cast<ConstantInt>(Inputs[I].Operands[Operand])
+                            ->getValue()
+                            .sextOrTrunc(Width);
+          IsAffine =
+              Bytes.srem(Stride).isZero() && Bytes.sdiv(Stride) == Index - Base;
+        }
+        if (IsAffine) {
+          Type *Ty = First->getType();
+          unsigned IndexWidth = Ty->getIntegerBitWidth();
+          Value *Index = ConstantInt::get(
+              Ty, (Base + Delta.sdiv(Stride)).sextOrTrunc(IndexWidth));
+          for (const auto &[Variable, Scale] : VariableOffsets)
+            Index = B.CreateAdd(
+                Index,
+                B.CreateMul(B.CreateSExtOrTrunc(Variable, Ty),
+                            ConstantInt::get(Ty, Scale.sdiv(Stride).sextOrTrunc(
+                                                     IndexWidth))));
+          return Index;
+        }
+      }
+    }
+
+    Value *Offset = getOffset(ConstantOffset, VariableOffsets);
+    Value *Result = PoisonValue::get(First->getType());
+    for (auto [Input, StoreOffset] : llvm::zip(Inputs, Offsets))
+      Result = B.CreateSelect(
+          B.CreateICmpEQ(Offset,
+                         ConstantInt::get(Offset->getType(), StoreOffset)),
+          Input.Operands[Operand], Result);
+    return Result;
+  }
+
   Expected<Value *> evaluateLocalLoad(LoadInst &Load,
                                       ArrayRef<unsigned> Indices) {
-    // SROA leaves dynamically indexed arrays in memory. Evaluate each stored
-    // input, then select the result with the original byte offset.
     const DataLayout &DL = Call.getDataLayout();
     Value *Pointer = Load.getPointerOperand();
     auto *Allocation = dyn_cast<AllocaInst>(getUnderlyingObject(Pointer));
@@ -116,13 +198,8 @@ class AttributeEvaluator {
       Pointer = GEP->getPointerOperand();
     }
 
-    Value *Offset = B.getInt(ConstantOffset);
-    for (auto &[Index, Scale] : VariableOffsets)
-      Offset = B.CreateAdd(
-          Offset, B.CreateMul(B.CreateSExtOrTrunc(Index, Offset->getType()),
-                              B.getInt(Scale)));
-
-    Value *Result = nullptr;
+    SmallVector<InputLocation> Inputs;
+    SmallVector<int64_t> Offsets;
     SmallSet<int64_t, 8> SeenOffsets;
     BatchAAResults BatchAA(AA);
     for (BasicBlock &BB : *Load.getFunction())
@@ -158,52 +235,100 @@ class AttributeEvaluator {
         Probe->eraseFromParent();
         if (!Available || Available->getType() != Load.getType())
           return inputError("an input semantic");
-        auto Element = evaluate(Available, Indices);
-        if (!Element)
-          return Element.takeError();
-        if (!Result)
-          Result = PoisonValue::get((*Element)->getType());
-        Result = B.CreateSelect(
-            B.CreateICmpEQ(Offset,
-                           ConstantInt::get(Offset->getType(), StoreOffset)),
-            *Element, Result);
+        auto Input = resolve(Available, Indices);
+        if (!Input)
+          return Input.takeError();
+        Inputs.push_back(std::move(*Input));
+        Offsets.push_back(StoreOffset);
       }
-    if (!Result)
+    if (Inputs.empty())
       return inputError("an input semantic");
+
+    SmallVector<InputCoordinates> Coordinates;
+    for (const InputLocation &Input : Inputs) {
+      if (isa<ExtractElementInst>(Input.Source) ||
+          (isa<LoadInst>(Input.Source) &&
+           isa<AllocaInst>(getUnderlyingObject(
+               cast<LoadInst>(Input.Source)->getPointerOperand()))))
+        break;
+      auto Location = getCoordinates(Input);
+      if (!Location)
+        return Location.takeError();
+      Coordinates.push_back(std::move(*Location));
+    }
+    if (Coordinates.size() == Inputs.size()) {
+      InputCoordinates Merged = Coordinates.front();
+      bool Compatible =
+          llvm::all_of(Coordinates, [&](const InputCoordinates &Input) {
+            return Input.Ty == Merged.Ty &&
+                   Input.PointeeTy == Merged.PointeeTy &&
+                   Input.Operands.size() == Merged.Operands.size() &&
+                   Input.Operands[0] == Merged.Operands[0] &&
+                   (Merged.PointeeTy ||
+                    Input.Operands[2] == Merged.Operands[2]);
+          });
+      Type *Ty = Merged.PointeeTy;
+      for (unsigned I = 2; Compatible && Ty && I < Merged.Operands.size();
+           ++I) {
+        if (isa<StructType>(Ty))
+          Compatible =
+              llvm::all_of(Coordinates, [&](const InputCoordinates &Input) {
+                return Input.Operands[I] == Merged.Operands[I];
+              });
+        Ty = GetElementPtrInst::getTypeAtIndex(Ty, Merged.Operands[I]);
+      }
+      if (Compatible) {
+        for (unsigned I = 1; I < Merged.Operands.size(); ++I)
+          Merged.Operands[I] = mergeIndex(Coordinates, I, Offsets,
+                                          ConstantOffset, VariableOffsets);
+        return emit(Merged);
+      }
+    }
+
+    Value *Offset = getOffset(ConstantOffset, VariableOffsets);
+    Value *Result = nullptr;
+    for (auto [Input, StoreOffset] : llvm::zip(Inputs, Offsets)) {
+      auto Element = evaluate(Input);
+      if (!Element)
+        return Element.takeError();
+      if (!Result)
+        Result = PoisonValue::get((*Element)->getType());
+      Result = B.CreateSelect(
+          B.CreateICmpEQ(Offset,
+                         ConstantInt::get(Offset->getType(), StoreOffset)),
+          *Element, Result);
+    }
     return Result;
   }
 
-  Expected<Value *> evaluate(Value *V, ArrayRef<unsigned> Indices) {
+  Expected<InputLocation> resolve(Value *V, ArrayRef<unsigned> Indices) {
     if (auto *Extract = dyn_cast<ExtractValueInst>(V)) {
       SmallVector<unsigned> Path(Extract->getIndices());
       llvm::append_range(Path, Indices);
-      return evaluate(Extract->getAggregateOperand(), Path);
+      return resolve(Extract->getAggregateOperand(), Path);
     }
     if (auto *Insert = dyn_cast<InsertValueInst>(V)) {
       ArrayRef<unsigned> Path = Insert->getIndices();
       if (Indices.size() >= Path.size() &&
           Indices.take_front(Path.size()) == Path)
-        return evaluate(Insert->getInsertedValueOperand(),
-                        Indices.drop_front(Path.size()));
-      return evaluate(Insert->getAggregateOperand(), Indices);
+        return resolve(Insert->getInsertedValueOperand(),
+                       Indices.drop_front(Path.size()));
+      return resolve(Insert->getAggregateOperand(), Indices);
     }
     if (auto *Extract = dyn_cast<ExtractElementInst>(V)) {
       if (auto *Index = dyn_cast<ConstantInt>(Extract->getIndexOperand())) {
         unsigned Lane = Index->getZExtValue();
-        return evaluate(Extract->getVectorOperand(), {Lane});
+        return resolve(Extract->getVectorOperand(), {Lane});
       }
-      auto Vector = evaluateVector(Extract->getVectorOperand());
-      if (!Vector)
-        return Vector.takeError();
-      return B.CreateExtractElement(*Vector, Extract->getIndexOperand());
+      return InputLocation{V, SmallVector<unsigned>(Indices)};
     }
     if (auto *Insert = dyn_cast<InsertElementInst>(V)) {
       auto *Index = dyn_cast<ConstantInt>(Insert->getOperand(2));
       if (!Index || Indices.empty())
         return inputError("an input semantic");
       if (Indices.front() == Index->getZExtValue())
-        return evaluate(Insert->getOperand(1), Indices.drop_front());
-      return evaluate(Insert->getOperand(0), Indices);
+        return resolve(Insert->getOperand(1), Indices.drop_front());
+      return resolve(Insert->getOperand(0), Indices);
     }
     if (auto *Shuffle = dyn_cast<ShuffleVectorInst>(V)) {
       if (Indices.empty())
@@ -213,8 +338,8 @@ class AttributeEvaluator {
         return inputError("an input semantic");
       unsigned Width = cast<FixedVectorType>(Shuffle->getOperand(0)->getType())
                            ->getNumElements();
-      return evaluate(Shuffle->getOperand(Lane >= static_cast<int>(Width)),
-                      {static_cast<unsigned>(Lane) % Width});
+      return resolve(Shuffle->getOperand(Lane >= static_cast<int>(Width)),
+                     {static_cast<unsigned>(Lane) % Width});
     }
     if (auto *Load = dyn_cast<IntrinsicInst>(V)) {
       if (Load->getIntrinsicID() == Intrinsic::matrix_transpose &&
@@ -224,39 +349,76 @@ class AttributeEvaluator {
         unsigned Cols =
             cast<ConstantInt>(Load->getArgOperand(2))->getZExtValue();
         unsigned Lane = Indices.front();
-        return evaluate(Load->getArgOperand(0),
-                        {(Lane % Cols) * Rows + Lane / Cols});
+        return resolve(Load->getArgOperand(0),
+                       {(Lane % Cols) * Rows + Lane / Cols});
       }
+    }
+    return InputLocation{V, SmallVector<unsigned>(Indices)};
+  }
+
+  Expected<InputCoordinates> getCoordinates(const InputLocation &Input) {
+    Value *V = Input.Source;
+    ArrayRef<unsigned> Indices = Input.Indices;
+    if (auto *Load = dyn_cast<IntrinsicInst>(V)) {
       if (Load->getIntrinsicID() != Intrinsic::dx_load_input)
         return inputError("an input semantic");
       if (Error E = checkDXILInput(*Load))
         return std::move(E);
       unsigned Lane = Indices.empty() ? 0 : Indices.front();
       Value *Col = B.CreateAdd(Load->getArgOperand(2), B.getInt8(Lane));
-      return B.CreateIntrinsic(
-          Intrinsic::dx_eval_centroid, {V->getType()->getScalarType()},
-          {Load->getArgOperand(0), Load->getArgOperand(1), Col}, {}, "",
-          Bundles);
+      return InputCoordinates{
+          V->getType()->getScalarType(),
+          nullptr,
+          {Load->getArgOperand(0), Load->getArgOperand(1), Col}};
     }
     if (auto *Load = dyn_cast<LoadInst>(V)) {
-      if (isa<AllocaInst>(getUnderlyingObject(Load->getPointerOperand())))
-        return evaluateLocalLoad(*Load, Indices);
       if (Error E = checkSPIRVInput(*Load))
         return std::move(E);
       Value *Pointer = Load->getPointerOperand();
       Type *Ty = Load->getType();
-      if (!Indices.empty()) {
-        SmallVector<Value *> Path{B.getInt32(0)};
-        for (unsigned Index : Indices)
-          Path.push_back(B.getInt32(Index));
-        Ty = GetElementPtrInst::getIndexedType(Ty, Path);
-        Pointer = B.CreateGEP(Load->getType(), Pointer, Path);
-      }
-      return B.CreateIntrinsic(Intrinsic::spv_eval_centroid,
-                               {Ty, Pointer->getType()}, {Pointer}, {}, "",
-                               Bundles);
+      SmallVector<Value *> Path{B.getInt32(0)};
+      for (unsigned Index : Indices)
+        Path.push_back(B.getInt32(Index));
+      Ty = GetElementPtrInst::getIndexedType(Ty, Path);
+      SmallVector<Value *> Operands{Pointer};
+      llvm::append_range(Operands, Path);
+      return InputCoordinates{Ty, Load->getType(), std::move(Operands)};
     }
     return inputError("an input semantic");
+  }
+
+  Value *emit(const InputCoordinates &Input) {
+    if (!Input.PointeeTy)
+      return B.CreateIntrinsic(Intrinsic::dx_eval_centroid, {Input.Ty},
+                               Input.Operands, {}, "", Bundles);
+    Value *Pointer = B.CreateGEP(Input.PointeeTy, Input.Operands[0],
+                                 ArrayRef(Input.Operands).drop_front());
+    return B.CreateIntrinsic(Intrinsic::spv_eval_centroid,
+                             {Input.Ty, Pointer->getType()}, {Pointer}, {}, "",
+                             Bundles);
+  }
+
+  Expected<Value *> evaluate(const InputLocation &Input) {
+    if (auto *Extract = dyn_cast<ExtractElementInst>(Input.Source)) {
+      auto Vector = evaluateVector(Extract->getVectorOperand());
+      if (!Vector)
+        return Vector.takeError();
+      return B.CreateExtractElement(*Vector, Extract->getIndexOperand());
+    }
+    if (auto *Load = dyn_cast<LoadInst>(Input.Source))
+      if (isa<AllocaInst>(getUnderlyingObject(Load->getPointerOperand())))
+        return evaluateLocalLoad(*Load, Input.Indices);
+    auto Location = getCoordinates(Input);
+    if (!Location)
+      return Location.takeError();
+    return emit(*Location);
+  }
+
+  Expected<Value *> evaluate(Value *V, ArrayRef<unsigned> Indices) {
+    auto Input = resolve(V, Indices);
+    if (!Input)
+      return Input.takeError();
+    return evaluate(*Input);
   }
 
   Expected<Value *> evaluateVector(Value *V) {
@@ -273,7 +435,8 @@ class AttributeEvaluator {
 
 public:
   AttributeEvaluator(CallInst &Call, AAResults &AA)
-      : Call(Call), AA(AA), B(&Call) {
+      : Call(Call), AA(AA),
+        B(Call.getIterator(), InstSimplifyFolder(Call.getDataLayout())) {
     if (auto Bundle = Call.getOperandBundle(LLVMContext::OB_convergencectrl))
       Bundles.emplace_back(*Bundle);
   }

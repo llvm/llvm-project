@@ -40,13 +40,23 @@ float2 main(Input input) : SV_Target {
 }
 
 // DXIL-LABEL: define void @dynamic_array
-// DXIL: call {{.*}}float @llvm.dx.eval.centroid.f32(i32 0, i32 0, i8 0)
-// DXIL: [[ROW1:%.*]] = call {{.*}}float @llvm.dx.eval.centroid.f32(i32 0, i32 1, i8 0)
-// DXIL: [[IS_ROW1:%.*]] = icmp eq i32 {{.*}}, {{[18]}}
-// DXIL: select i1 [[IS_ROW1]], float [[ROW1]], float {{.*}}
+// DXIL: [[INDEX:%.*]] = call i32 @llvm.dx.load.input.i32(i32 1, i32 0, i8 0,
+// DXIL-NOT: @llvm.dx.eval.centroid
+// DXIL: call {{.*}}float @llvm.dx.eval.centroid.f32(i32 0, i32 [[INDEX]], i8 0)
+// DXIL-NOT: @llvm.dx.eval.centroid
 // DXIL: call {{.*}}float @llvm.dx.eval.centroid.f32(i32 0, i32 0, i8 1)
+// DXIL-NOT: @llvm.dx.eval.centroid
+// DXIL: ret void
 // SPIRV-LABEL: define {{.*}}void @dynamic_array
-// SPIRV-COUNT-3: call {{.*}}float @llvm.spv.eval.centroid.f32.p7(ptr addrspace(7)
+// SPIRV: [[INDEX:%.*]] = load i32, ptr addrspace(7) @INDEX0
+// SPIRV-NOT: @llvm.spv.eval.centroid
+// SPIRV: [[INPUT:%.*]] = getelementptr [8 x i8], ptr addrspace(7) @COLOR{{[0-9.]+}}, i32 [[INDEX]]
+// SPIRV-NOT: @llvm.spv.eval.centroid
+// SPIRV: call {{.*}}float @llvm.spv.eval.centroid.f32.p7(ptr addrspace(7) [[INPUT]])
+// SPIRV-NOT: @llvm.spv.eval.centroid
+// SPIRV: call {{.*}}float @llvm.spv.eval.centroid.f32.p7(ptr addrspace(7)
+// SPIRV-NOT: @llvm.spv.eval.centroid
+// SPIRV: ret void
 [shader("pixel")]
 float dynamic_array(float2 values[2] : COLOR,
                     nointerpolation uint index : INDEX,
@@ -55,4 +65,22 @@ float dynamic_array(float2 values[2] : COLOR,
     return 0;
   return EvaluateAttributeCentroid(values[index].x) +
          EvaluateAttributeCentroid(values[0].y);
+}
+
+// DXIL-LABEL: define void @dynamic_swizzle
+// DXIL: [[INDEX:%.*]] = call i32 @llvm.dx.load.input.i32(i32 1, i32 0, i8 0,
+// DXIL-NOT: @llvm.dx.eval.centroid
+// DXIL: call {{.*}}float @llvm.dx.eval.centroid.f32(i32 0, i32 [[INDEX]], i8 2)
+// DXIL-NOT: @llvm.dx.eval.centroid
+// DXIL: call {{.*}}float @llvm.dx.eval.centroid.f32(i32 0, i32 [[INDEX]], i8 0)
+// DXIL-NOT: @llvm.dx.eval.centroid
+// DXIL: ret void
+// SPIRV-LABEL: define {{.*}}void @dynamic_swizzle
+// SPIRV-COUNT-2: call {{.*}}float @llvm.spv.eval.centroid.f32.p7(ptr addrspace(7)
+// SPIRV-NOT: @llvm.spv.eval.centroid
+// SPIRV: ret void
+[shader("pixel")]
+float2 dynamic_swizzle(float4 values[4] : COLOR,
+                       nointerpolation uint index : INDEX) : SV_Target {
+  return EvaluateAttributeCentroid(values[index].zx);
 }
