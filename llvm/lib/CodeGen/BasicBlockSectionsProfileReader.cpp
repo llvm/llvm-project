@@ -13,14 +13,21 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CodeGen/BasicBlockSectionsProfileReader.h"
+#include "CodeGenOptions.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/IR/DebugInfoMetadata.h"
+#include "llvm/IR/DiagnosticInfo.h"
+#include "llvm/IR/LLVMContext.h"
+#include "llvm/IR/Module.h"
 #include "llvm/Pass.h"
+#include "llvm/ProfileData/SampleProf.h"
+#include "llvm/ProfileData/SampleProfReader.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/LineIterator.h"
@@ -591,11 +598,78 @@ Error BasicBlockSectionsProfileReader::ReadProfile() {
   }
 }
 
-bool BasicBlockSectionsProfileReaderWrapperPass::doInitialization(Module &M) {
-  if (!BBSPR.MBuf)
-    return false;
+void BasicBlockSectionsProfileReader::loadSupplementalSampleProfile(Module &M) {
+  SampleReader.reset();
+  const CodeGenOptions &Opts = getCodeGenOptions(M);
+  StringRef ProfileFile = Opts.sample_profile_supplement;
+  // Only the weights matched by BBIDs are supplemented.
+  if (ProfileFile.empty() || !Opts.basic_block_section_match_infer ||
+      !Opts.propeller_match_bbid)
+    return;
+  LLVMContext &Ctx = M.getContext();
+  if (ProfileSummaryInfo(M).hasSampleProfile() ||
+      !Opts.fs_profile_file.empty()) {
+    Ctx.diagnose(DiagnosticInfoSampleProfile(
+        ProfileFile,
+        "Supplemental sample profiles are not supported with SampleFDO",
+        DS_Warning));
+    return;
+  }
+  auto ReaderOrErr = sampleprof::SampleProfileReader::create(
+      ProfileFile, Ctx, Ctx.getVirtualFileSystem(),
+      EnableFSDiscriminator ? sampleprof::FSDiscriminatorPass::PassLast
+                            : sampleprof::FSDiscriminatorPass::Base,
+      Opts.sample_profile_supplement_remapping_file);
+  if (std::error_code EC = ReaderOrErr.getError()) {
+    Ctx.diagnose(DiagnosticInfoSampleProfile(
+        ProfileFile,
+        "Could not open supplemental sample profile: " + EC.message()));
+    return;
+  }
+  std::unique_ptr<sampleprof::SampleProfileReader> Reader =
+      std::move(*ReaderOrErr);
+  Reader->setModule(&M);
+  if (Reader->read() != sampleprof_error::success) {
+    Ctx.diagnose(DiagnosticInfoSampleProfile(
+        ProfileFile, "Could not read supplemental sample profile"));
+    return;
+  }
+  if (Reader->profileIsProbeBased()) {
+    Ctx.diagnose(DiagnosticInfoSampleProfile(
+        ProfileFile,
+        "Pseudo probe based supplemental sample profiles are not supported",
+        DS_Warning));
+    return;
+  }
+  if (Reader->profileIsCS()) {
+    Ctx.diagnose(DiagnosticInfoSampleProfile(
+        ProfileFile,
+        "Context-sensitive supplemental sample profiles are not supported",
+        DS_Warning));
+    return;
+  }
+  if (Reader->profileIsFS() && !EnableFSDiscriminator) {
+    Ctx.diagnose(DiagnosticInfoSampleProfile(
+        ProfileFile,
+        "Flow-sensitive supplemental sample profiles require "
+        "-enable-fs-discriminator",
+        DS_Warning));
+    return;
+  }
+  if (!Reader->profileIsFS() && EnableFSDiscriminator) {
+    Ctx.diagnose(DiagnosticInfoSampleProfile(
+        ProfileFile,
+        "Non-flow-sensitive supplemental sample profiles are not supported "
+        "with -enable-fs-discriminator",
+        DS_Warning));
+    return;
+  }
+  SampleReader = std::move(Reader);
+}
+
+void BasicBlockSectionsProfileReader::readProfileForModule(Module &M) {
   // Get the function name to debug info filename mapping.
-  BBSPR.FunctionNameToDIFilename.clear();
+  FunctionNameToDIFilename.clear();
   for (const Function &F : M) {
     SmallString<128> DIFilename;
     if (F.isDeclaration())
@@ -607,21 +681,37 @@ bool BasicBlockSectionsProfileReaderWrapperPass::doInitialization(Module &M) {
         DIFilename = sys::path::remove_leading_dotslash(CU->getFilename());
     }
     [[maybe_unused]] bool inserted =
-        BBSPR.FunctionNameToDIFilename.try_emplace(F.getName(), DIFilename)
-            .second;
+        FunctionNameToDIFilename.try_emplace(F.getName(), DIFilename).second;
     assert(inserted);
   }
-  if (auto Err = BBSPR.ReadProfile())
+  if (auto Err = ReadProfile())
     report_fatal_error(std::move(Err));
+  loadSupplementalSampleProfile(M);
+}
+
+bool BasicBlockSectionsProfileReaderWrapperPass::doInitialization(Module &M) {
+  if (!BBSPR.MBuf)
+    return false;
+  BBSPR.readProfileForModule(M);
+  return false;
+}
+
+bool BasicBlockSectionsProfileReaderWrapperPass::doFinalization(Module &M) {
+  BBSPR.SampleReader.reset();
   return false;
 }
 
 AnalysisKey BasicBlockSectionsProfileReaderAnalysis::Key;
 
 BasicBlockSectionsProfileReader
-BasicBlockSectionsProfileReaderAnalysis::run(Function &F,
-                                             FunctionAnalysisManager &AM) {
-  return BasicBlockSectionsProfileReader(TM->getBBSectionsFuncListBuf());
+BasicBlockSectionsProfileReaderAnalysis::run(Module &M,
+                                             ModuleAnalysisManager &AM) {
+  const MemoryBuffer *Buf = TM ? TM->getBBSectionsFuncListBuf() : nullptr;
+  if (!Buf)
+    return BasicBlockSectionsProfileReader();
+  BasicBlockSectionsProfileReader BBSPR(Buf);
+  BBSPR.readProfileForModule(M);
+  return BBSPR;
 }
 
 bool BasicBlockSectionsProfileReaderWrapperPass::isFunctionHot(
