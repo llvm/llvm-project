@@ -191,7 +191,7 @@ count_t ConvertTimeSpecToCount(int kind, const struct timespec &tspec) {
   return ConvertSecondsNanosecondsToCount(kind, sec, nsec);
 }
 
-#ifndef _AIX
+#if !defined(_AIX) && !(defined(__ANDROID__) && __ANDROID_API__ < 29)
 // More accurate version with nanosecond accuracy
 template <typename Unused = void>
 [[maybe_unused]] static count_t GetSystemClockCount(
@@ -207,7 +207,7 @@ template <typename Unused = void>
   // with the requested kind at the call site.
   return ConvertTimeSpecToCount(kind, tspec);
 }
-#endif // !_AIX
+#endif // !_AIX && !(Android < 29)
 #endif // !NO_TIMESPEC
 
 template <typename Unused = void>
