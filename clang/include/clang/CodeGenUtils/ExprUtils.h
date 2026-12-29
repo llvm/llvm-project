@@ -143,6 +143,18 @@ CharUnits GetNumNonZeroBytesInInit(const Expr *E, CodeGenFunctionTy &CGF) {
   return NumNonZeroBytes;
 }
 
+/// Return the `counted_by` member in a `__builtin_counted_by_ref` argument,
+/// looking through `&member` and `&member[i]`. Return nullptr if none is found.
+const MemberExpr *getCountedByRefMember(const Expr *Arg);
+
+/// Find the innermost record or pointer expression in the access \p Base
+/// from which \p CountDecl can be reached. Return nullptr if none is found.
+/// If \p Path is provided, append the fields leading to the count, innermost
+/// first, including any intervening anonymous structs or unions.
+const Expr *
+findCountedByFieldBase(const Expr *Base, const FieldDecl *CountDecl,
+                       SmallVectorImpl<const FieldDecl *> *Path = nullptr);
+
 /// Detect the unusual situation where an inline version of a builtin is
 /// shadowed by a non-inline version.  In that case we should pick the external
 /// one everywhere.  That's GCC behavior too.

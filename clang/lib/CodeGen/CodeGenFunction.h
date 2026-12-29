@@ -3534,7 +3534,8 @@ public:
   void EmitAllocToken(llvm::CallBase *CB, const CallExpr *E);
 
   llvm::Value *GetCountedByFieldExprGEP(const Expr *Base, const FieldDecl *FD,
-                                        const FieldDecl *CountDecl);
+                                        const FieldDecl *CountDecl,
+                                        bool ForDynamicObjectSize = false);
 
   /// Build an expression accessing the "counted_by" field.
   llvm::Value *EmitLoadOfCountedByField(const Expr *Base, const FieldDecl *FD,

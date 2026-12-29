@@ -831,6 +831,50 @@ LValue CIRGenFunction::emitLValueForFieldInitialization(
                         cgm.getTBAAInfoForSubobject(base, fieldType));
 }
 
+Address CIRGenFunction::emitAddrOfCountedByField(const Expr *base,
+                                                 const FieldDecl *countDecl) {
+  if (countDecl->isBitField())
+    return Address::invalid();
+
+  auto diagnoseUnsupportedBase = [&] {
+    cgm.errorNYI(base->getSourceRange(),
+                 "__builtin_counted_by_ref: unsupported base expression");
+    return Address::invalid();
+  };
+
+  SmallVector<const FieldDecl *, 8> fieldPath;
+  const Expr *structBase =
+      CodeGenUtils::findCountedByFieldBase(base, countDecl, &fieldPath);
+  if (!structBase || structBase->HasSideEffects(getContext()))
+    return diagnoseUnsupportedBase();
+
+  LValue lv;
+  if (structBase->getType()->isPointerType()) {
+    LValueBaseInfo baseInfo;
+    TBAAAccessInfo tbaaInfo;
+    Address addr = emitPointerWithAlignment(structBase, &baseInfo, &tbaaInfo);
+    QualType recordTy = structBase->getType()->getPointeeType();
+    lv = makeAddrLValue(addr, recordTy, baseInfo, tbaaInfo);
+  } else if (structBase->isLValue()) {
+    lv = emitLValue(structBase);
+    if (!lv.getPointer())
+      return Address::invalid();
+  } else {
+    return diagnoseUnsupportedBase();
+  }
+
+  // Address the count with one cir.get_member per level of nesting.
+  bool isInBounds = !getLangOpts().PointerOverflowDefined &&
+                    !isUnderlyingBasePointerConstantNull(structBase);
+  for (const FieldDecl *field : llvm::reverse(fieldPath)) {
+    lv = emitLValueForField(lv, field, isInBounds);
+    if (!lv.getPointer())
+      return Address::invalid();
+  }
+
+  return lv.getAddress();
+}
+
 /// Converts a scalar value from its primary IR type (as returned
 /// by ConvertType) to its load/store type.
 mlir::Value CIRGenFunction::emitToMemory(mlir::Value value, QualType ty) {

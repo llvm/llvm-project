@@ -1938,6 +1938,12 @@ public:
                                  llvm::StringRef fieldName, unsigned fieldIndex,
                                  bool isInBounds = true);
 
+  /// Emit the address of \p countDecl for a counted member access \p base.
+  /// Return an invalid address for a bit-field count or an unsupported base,
+  /// diagnosing the latter.
+  Address emitAddrOfCountedByField(const Expr *base,
+                                   const FieldDecl *countDecl);
+
   mlir::Value emitAlloca(llvm::StringRef name, mlir::Type ty,
                          mlir::Location loc, clang::CharUnits alignment,
                          bool insertIntoFnEntryBlock,

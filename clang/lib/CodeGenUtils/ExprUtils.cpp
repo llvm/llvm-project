@@ -9,6 +9,7 @@
 #include "clang/CodeGenUtils/ExprUtils.h"
 #include "clang/AST/Attr.h"
 #include "clang/AST/ExprCXX.h"
+#include "clang/AST/StmtVisitor.h"
 
 namespace clang::CodeGenUtils {
 
@@ -214,6 +215,113 @@ bool castPreservesZero(const CastExpr *CE) {
     return false;
   }
   llvm_unreachable("Unhandled clang::CastKind enum");
+}
+
+const MemberExpr *getCountedByRefMember(const Expr *Arg) {
+  Arg = Arg->IgnoreParenImpCasts();
+  if (const auto *UO = dyn_cast<UnaryOperator>(Arg);
+      UO && UO->getOpcode() == UO_AddrOf) {
+    Arg = UO->getSubExpr()->IgnoreParenImpCasts();
+    if (const auto *ASE = dyn_cast<ArraySubscriptExpr>(Arg))
+      Arg = ASE->getBase()->IgnoreParenImpCasts();
+  }
+
+  if (const auto *ME = dyn_cast<MemberExpr>(Arg)) {
+    const auto *CATy =
+        ME->getMemberDecl()->getType()->getAs<CountAttributedType>();
+    if (CATy && CATy->getKind() == CountAttributedType::CountedBy)
+      return ME;
+  }
+  return nullptr;
+}
+
+namespace {
+
+/// Find the record from which to address the count field. For instance, for
+/// `p->ptr->array` we want `p->ptr`, even if `p` has the same type.
+class StructAccessBase
+    : public ConstStmtVisitor<StructAccessBase, const Expr *> {
+  const FieldDecl *CountDecl;
+  SmallVectorImpl<const FieldDecl *> *Path;
+
+  bool findField(const RecordDecl *RD) const {
+    for (const FieldDecl *FD : RD->fields()) {
+      if (FD != CountDecl) {
+        const RecordDecl *Nested = FD->getType()->getAsRecordDecl();
+        if (!Nested || !findField(Nested))
+          continue;
+      }
+
+      // Only record the successful path as the recursion unwinds.
+      if (Path)
+        Path->push_back(FD);
+      return true;
+    }
+    return false;
+  }
+
+  bool containsCount(const Expr *E) const {
+    QualType Ty = E->getType();
+    if (Ty->isPointerType())
+      Ty = Ty->getPointeeType();
+    const RecordDecl *RD = Ty->getAsRecordDecl();
+    return RD && findField(RD);
+  }
+
+public:
+  StructAccessBase(const FieldDecl *CountDecl,
+                   SmallVectorImpl<const FieldDecl *> *Path)
+      : CountDecl(CountDecl), Path(Path) {}
+
+  const Expr *VisitStmt(const Stmt *S) { return nullptr; }
+
+  const Expr *VisitDeclRefExpr(const DeclRefExpr *E) {
+    return containsCount(E) ? E : nullptr;
+  }
+  const Expr *VisitMemberExpr(const MemberExpr *E) {
+    // Keep the selected subobject in `s.second.array` when `s.first` and
+    // `s.second` have the same record type.
+    return containsCount(E) ? E : Visit(E->getBase());
+  }
+  const Expr *VisitCompoundLiteralExpr(const CompoundLiteralExpr *E) {
+    return containsCount(E) ? E : nullptr;
+  }
+  const Expr *VisitCallExpr(const CallExpr *E) {
+    return containsCount(E) ? E : nullptr;
+  }
+  const Expr *
+  VisitAbstractConditionalOperator(const AbstractConditionalOperator *E) {
+    return containsCount(E) ? E : nullptr;
+  }
+  const Expr *VisitArraySubscriptExpr(const ArraySubscriptExpr *E) {
+    return containsCount(E) ? E : Visit(E->getBase());
+  }
+  const Expr *VisitCastExpr(const CastExpr *E) {
+    if (E->getCastKind() == CK_LValueToRValue)
+      return containsCount(E) ? E : nullptr;
+    return Visit(E->getSubExpr());
+  }
+  const Expr *VisitParenExpr(const ParenExpr *E) {
+    return Visit(E->getSubExpr());
+  }
+  const Expr *VisitUnaryAddrOf(const UnaryOperator *E) {
+    return Visit(E->getSubExpr());
+  }
+  const Expr *VisitUnaryDeref(const UnaryOperator *E) {
+    return Visit(E->getSubExpr());
+  }
+};
+
+} // end anonymous namespace
+
+const Expr *findCountedByFieldBase(const Expr *Base, const FieldDecl *CountDecl,
+                                   SmallVectorImpl<const FieldDecl *> *Path) {
+  // A counted pointer can point to its own record type. Start at its owner
+  // so we don't follow the pointer to a different object's count.
+  if (const auto *ME = dyn_cast<MemberExpr>(Base);
+      ME && ME->getMemberDecl()->getType()->isCountAttributedType())
+    Base = ME->getBase();
+  return StructAccessBase(CountDecl, Path).Visit(Base);
 }
 
 bool onlyHasInlineBuiltinDeclaration(const FunctionDecl *FD) {
