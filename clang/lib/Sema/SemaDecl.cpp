@@ -16845,17 +16845,10 @@ void Sema::applyFunctionAttributesBeforeParsingBody(Decl *FD) {
 void Sema::computeNRVO(Stmt *Body, FunctionScopeInfo *Scope) {
   ReturnStmt **Returns = Scope->Returns.data();
 
-  const FunctionDecl *FD = getCurFunctionDecl(/*AllowLambda=*/true);
-  bool IsImmediate = FD && (FD->isImmediateFunction() ||
-                            (FD->isImmediateEscalating() &&
-                             Scope->FoundImmediateEscalatingExpression));
-  bool WarnNRVO = !IsImmediate;
   for (unsigned I = 0, E = Scope->Returns.size(); I != E; ++I) {
     if (const VarDecl *NRVOCandidate = Returns[I]->getNRVOCandidate()) {
       if (!NRVOCandidate->isNRVOVariable()) {
-        if (WarnNRVO)
-          Diag(Returns[I]->getRetValue()->getExprLoc(),
-               diag::warn_not_eliding_copy_on_return);
+        Scope->NotElided.push_back(Returns[I]->getRetValue()->getExprLoc());
         Returns[I]->setNRVOCandidate(nullptr);
       }
     }
@@ -17471,6 +17464,11 @@ Decl *Sema::ActOnFinishFunctionBody(Decl *dcl, Stmt *Body, bool IsInstantiation,
 
   if (FD)
     CheckImmediateEscalatingFunctionDefinition(FD, getCurFunction());
+
+  if (!FD || !FD->isImmediateFunction()) {
+    for (SourceLocation Loc : getCurFunction()->NotElided)
+      Diag(Loc, diag::warn_not_eliding_copy_on_return);
+  }
 
   if (!IsInstantiation)
     PopDeclContext();

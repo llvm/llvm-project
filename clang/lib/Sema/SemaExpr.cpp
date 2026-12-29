@@ -17776,6 +17776,9 @@ ExprResult Sema::ActOnBlockStmtExpr(SourceLocation CaretLoc,
       !BD->isDependentContext())
     computeNRVO(Body, BSI);
 
+  for (SourceLocation Loc : BSI->NotElided)
+    Diag(Loc, diag::warn_not_eliding_copy_on_return);
+
   if (RetTy.hasNonTrivialToPrimitiveDestructCUnion() ||
       RetTy.hasNonTrivialToPrimitiveCopyCUnion())
     checkNonTrivialCUnion(RetTy, BD->getCaretLocation(),

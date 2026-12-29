@@ -219,6 +219,10 @@ public:
   /// optimization, or if we need to infer a return type.
   SmallVector<ReturnStmt*, 4> Returns;
 
+  /// The location of all returns whose copy was not elided. -Wnrvo is
+  /// emitted for them once we know whether the function is immediate.
+  SmallVector<SourceLocation, 1> NotElided;
+
   /// The promise object for this coroutine, if any.
   VarDecl *CoroutinePromise = nullptr;
 
