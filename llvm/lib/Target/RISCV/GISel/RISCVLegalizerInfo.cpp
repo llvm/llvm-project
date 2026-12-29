@@ -891,12 +891,27 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
     return FPSize == IntSize || FPSize == 2 * IntSize || 2 * FPSize == IntSize;
   };
 
+  // Integer elements less than half the FP width are extended to half the FP
+  // width first, and then converted with vfwcvt.
+  LegalityPredicate IToFPWideVecPred = [=](const LegalityQuery &Query) {
+    unsigned FPSize = Query.Types[0].getScalarSizeInBits();
+    unsigned IntSize = Query.Types[1].getScalarSizeInBits();
+    return FPSize > 2 * IntSize;
+  };
+
   getActionDefinitionsBuilder({G_SITOFP, G_UITOFP})
       .legalFor(ST.hasStdExtF(), {{f32, sXLen}})
       .legalFor(ST.hasStdExtD(), {{f64, sXLen}})
       .legalFor(ST.hasStdExtZfh(), {{f16, sXLen}})
       .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
                    typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST), IToFPVecPred))
+      .widenScalarIf(
+          all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+              typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST), IToFPWideVecPred),
+          [=](const LegalityQuery &Query) {
+            LLT IntTy = LLT::integer(Query.Types[0].getScalarSizeInBits() / 2);
+            return std::make_pair(1u, Query.Types[1].changeElementType(IntTy));
+          })
       .widenScalarToNextPow2(1)
       // Promote to XLen if the operation is legal.
       .widenScalarIf(
