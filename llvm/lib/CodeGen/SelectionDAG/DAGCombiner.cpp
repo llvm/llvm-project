@@ -24704,6 +24704,33 @@ bool DAGCombiner::tryStoreMergeOfLoads(SmallVectorImpl<MemOpLink> &StoreNodes,
     LoadNodes.push_back(MemOpLink(Ld, LdOffset));
   }
 
+  // Check whether the first NumElts stores write the bytes of a wide load in
+  // reverse order, and whether the target can swap them.
+  auto CanMergeWithBswap = [&](unsigned NumElts) {
+    EVT VT = EVT::getIntegerVT(Context, NumElts * 8);
+    if (MemVT != MVT::i8 || LoadNodes.size() < NumElts || !TLI.isTypeLegal(VT))
+      return false;
+    // Targets with only byte-reversed loads and stores combine BSWAP into them.
+    if (!hasOperation(ISD::BSWAP, VT) &&
+        (LegalOperations || !TLI.hasTargetDAGCombine(ISD::BSWAP)))
+      return false;
+    for (unsigned I = 1; I < NumElts; ++I)
+      if (LoadNodes[I].OffsetFromBase != LoadNodes[0].OffsetFromBase - I ||
+          LoadNodes[I].MemNode->getChain() != LoadNodes[0].MemNode->getChain())
+        return false;
+    LSBaseSDNode *St = StoreNodes[0].MemNode;
+    LSBaseSDNode *Ld = LoadNodes[NumElts - 1].MemNode;
+    unsigned IsFastSt = 0, IsFastLd = 0;
+    return TLI.canMergeStoresTo(St->getAddressSpace(), VT,
+                                DAG.getMachineFunction()) &&
+           TLI.allowsMemoryAccess(Context, DL, VT, *St->getMemOperand(),
+                                  &IsFastSt) &&
+           IsFastSt &&
+           TLI.allowsMemoryAccess(Context, DL, VT, *Ld->getMemOperand(),
+                                  &IsFastLd) &&
+           IsFastLd;
+  };
+
   while (NumConsecutiveStores >= 2 && LoadNodes.size() >= 2) {
     Align RequiredAlignment;
     bool NeedRotate = false;
@@ -24727,6 +24754,15 @@ bool DAGCombiner::tryStoreMergeOfLoads(SmallVectorImpl<MemOpLink> &StoreNodes,
         NeedRotate = true;
       }
     }
+    // If the loads are byte-reversed, see if we can swap them into place.
+    unsigned BswapElts = 0;
+    for (unsigned N : {8, 4}) {
+      if (CanMergeWithBswap(N)) {
+        std::reverse(LoadNodes.begin(), LoadNodes.begin() + N);
+        BswapElts = N;
+        break;
+      }
+    }
     LSBaseSDNode *FirstInChain = StoreNodes[0].MemNode;
     unsigned FirstStoreAS = FirstInChain->getAddressSpace();
     Align FirstStoreAlign = FirstInChain->getAlign();
@@ -24746,7 +24782,8 @@ bool DAGCombiner::tryStoreMergeOfLoads(SmallVectorImpl<MemOpLink> &StoreNodes,
     bool DoIntegerTruncate = false;
     int64_t StartAddress = LoadNodes[0].OffsetFromBase;
     SDValue LoadChain = FirstLoad->getChain();
-    for (unsigned i = 1; i < LoadNodes.size(); ++i) {
+    unsigned NumLoads = BswapElts ? BswapElts : LoadNodes.size();
+    for (unsigned i = 1; i < NumLoads; ++i) {
       // All loads must share the same chain.
       if (LoadNodes[i].MemNode->getChain() != LoadChain)
         break;
@@ -24773,7 +24810,7 @@ bool DAGCombiner::tryStoreMergeOfLoads(SmallVectorImpl<MemOpLink> &StoreNodes,
       // legality checks for the integer type, but we can't handle the rotate
       // case with vectors.
       // FIXME: We could use a shuffle in place of the rotate.
-      if (!NeedRotate && TLI.isTypeLegal(StoreTy) &&
+      if (!NeedRotate && !BswapElts && TLI.isTypeLegal(StoreTy) &&
           TLI.canMergeStoresTo(FirstStoreAS, StoreTy,
                                DAG.getMachineFunction()) &&
           TLI.allowsMemoryAccess(Context, DL, StoreTy,
@@ -24840,6 +24877,9 @@ bool DAGCombiner::tryStoreMergeOfLoads(SmallVectorImpl<MemOpLink> &StoreNodes,
     unsigned NumElem = std::min(NumConsecutiveStores, LastConsecutiveLoad + 1);
     NumElem = std::min(LastLegalType, NumElem);
     Align FirstLoadAlign = FirstLoad->getAlign();
+
+    assert((!BswapElts || NumElem == BswapElts) &&
+           "Byte-reversed loads must be merged as a whole");
 
     if (NumElem < 2) {
       // We know that candidate stores are in order and of correct
@@ -24948,6 +24988,8 @@ bool DAGCombiner::tryStoreMergeOfLoads(SmallVectorImpl<MemOpLink> &StoreNodes,
         // Target can convert to the identical ROTR if it does not have ROTL.
         StoreOp =
             DAG.getNode(ISD::ROTL, ValueDL, JointMemOpVT, NewLoad, RotAmt);
+      } else if (BswapElts) {
+        StoreOp = DAG.getNode(ISD::BSWAP, ValueDL, JointMemOpVT, NewLoad);
       }
       NewStore = DAG.getStore(
           NewStoreChain, StoreDL, StoreOp, FirstInChain->getBasePtr(),
