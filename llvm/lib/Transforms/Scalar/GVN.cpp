@@ -619,6 +619,7 @@ GVNValueTable::Expression GVNValueTable::createExpr(Instruction *I) {
     E.VarArgs.push_back(lookupOrAdd(GCR->getBasePtr()));
     E.VarArgs.push_back(lookupOrAdd(GCR->getDerivedPtr()));
   } else {
+    E.VarArgs.reserve(I->getNumOperands());
     for (Use &Op : I->operands())
       E.VarArgs.push_back(lookupOrAdd(Op));
   }
