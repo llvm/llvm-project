@@ -12,8 +12,8 @@ struct S {
 [numthreads(1,1,1)]
 void main () {
   S Vals[] = {1,2,3}; // expected-note {{declared here}}
-  constexpr int3 I = false ? (float3)Vals : Vals[0].V.xxx; // #conversions
-  // both-warning@#conversions {{implicit conversion turns floating-point number into integer: 'float3' (aka 'vector<float, 3>') to 'vector<int, 3>' (vector of 3 'int' values)}}
+  constexpr int3 I = false ? hlsl::elementwise_cast<float3>(Vals) : Vals[0].V.xxx; // #conversions
+  // both-warning@#conversions {{implicit conversion turns floating-point number into integer: 'vector<float, 3>' (vector of 3 'float' values) to 'vector<int, 3>' (vector of 3 'int' values)}}
   // both-warning@#conversions {{implicit conversion turns floating-point number into integer: 'vector<float, 3>' (vector of 3 'float' values) to 'vector<int, 3>' (vector of 3 'int' values)}}
   // both-error@#conversions {{constexpr variable 'I' must be initialized by a constant expression}}
   // expected-note@#conversions {{read of non-constexpr variable 'Vals' is not allowed in a constant expression}}

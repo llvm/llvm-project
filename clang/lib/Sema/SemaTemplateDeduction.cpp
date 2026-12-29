@@ -4506,7 +4506,14 @@ static bool AdjustFunctionParmAndArgTypesForDeduction(
     //   - If A is a function type, the pointer type produced by the
     //     function-to-pointer standard conversion (4.3) is used in place
     //     of A for type deduction; otherwise,
-    if (ArgType->canDecayToPointerType())
+    // HLSL passes constant arrays by value, so deduce the array type itself
+    // rather than the decayed pointer type.
+    if (S.getLangOpts().HLSL && ArgType->isConstantArrayType() &&
+        !ArgType->isArrayParameterType()) {
+      Qualifiers Quals;
+      ArgType = S.Context.getArrayParameterType(
+          S.Context.getUnqualifiedArrayType(ArgType, Quals));
+    } else if (ArgType->canDecayToPointerType())
       ArgType = S.Context.getDecayedType(ArgType);
     else {
       // - If A is a cv-qualified type, the top level cv-qualifiers of A's

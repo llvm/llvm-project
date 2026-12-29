@@ -561,6 +561,7 @@ KEYWORD(column_major                , KEYHLSL)
 // HLSL Packed Types
 #define HLSL_PACKED_TYPE(Name, Id, SingletonId) KEYWORD(Name, KEYHLSL)
 #include "clang/Basic/HLSLPackedTypes.def"
+KEYWORD(__builtin_elementwise_cast   , KEYHLSL)
 
 // Borland Extensions.
 KEYWORD(__pascal                    , KEYALL)

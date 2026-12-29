@@ -1227,7 +1227,8 @@ CanThrowResult Sema::canThrow(const Stmt *S) {
   case Expr::CXXAddrspaceCastExprClass:
   case Expr::CXXReinterpretCastExprClass:
   case Expr::BuiltinBitCastExprClass:
-      // FIXME: Properly determine whether a variably-modified type can throw.
+  case Expr::BuiltinElementwiseCastExprClass:
+    // FIXME: Properly determine whether a variably-modified type can throw.
     if (cast<Expr>(S)->getType()->isVariablyModifiedType())
       return CT_Can;
     return canSubStmtsThrow(*this, S);

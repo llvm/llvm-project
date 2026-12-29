@@ -3503,6 +3503,12 @@ public:
     return getSema().BuildBuiltinBitCastExpr(KWLoc, TSI, Sub, RParenLoc);
   }
 
+  ExprResult RebuildBuiltinElementwiseCastExpr(SourceLocation KWLoc,
+                                               TypeSourceInfo *TSI, Expr *Sub,
+                                               SourceLocation RParenLoc) {
+    return getSema().BuildHLSLElementwiseCastExpr(KWLoc, TSI, Sub, RParenLoc);
+  }
+
   /// Build a new C++ typeid(type) expression.
   ///
   /// By default, performs semantic analysis to build the new expression.
@@ -15224,6 +15230,21 @@ TreeTransform<Derived>::TransformBuiltinBitCastExpr(BuiltinBitCastExpr *BCE) {
 
   return getDerived().RebuildBuiltinBitCastExpr(BCE->getBeginLoc(), TSI,
                                                 Sub.get(), BCE->getEndLoc());
+}
+
+template <typename Derived>
+ExprResult TreeTransform<Derived>::TransformBuiltinElementwiseCastExpr(
+    BuiltinElementwiseCastExpr *E) {
+  TypeSourceInfo *TSI = getDerived().TransformType(E->getTypeInfoAsWritten());
+  if (!TSI)
+    return ExprError();
+
+  ExprResult Sub = getDerived().TransformExpr(E->getSubExpr());
+  if (Sub.isInvalid())
+    return ExprError();
+
+  return getDerived().RebuildBuiltinElementwiseCastExpr(
+      E->getBeginLoc(), TSI, Sub.get(), E->getEndLoc());
 }
 
 template<typename Derived>

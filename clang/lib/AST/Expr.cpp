@@ -3943,7 +3943,8 @@ bool Expr::HasSideEffects(const ASTContext &Ctx,
   case CXXConstCastExprClass:
   case CXXAddrspaceCastExprClass:
   case CXXFunctionalCastExprClass:
-  case BuiltinBitCastExprClass: {
+  case BuiltinBitCastExprClass:
+  case BuiltinElementwiseCastExprClass: {
     // While volatile reads are side-effecting in both C and C++, we treat them
     // as having possible (not definite) side-effects. This allows idiomatic
     // code to behave without warning, such as sizeof(*v) for a volatile-

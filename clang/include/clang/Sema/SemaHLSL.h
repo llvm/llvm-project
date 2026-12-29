@@ -30,6 +30,7 @@
 
 namespace clang {
 class AttributeCommonInfo;
+class Declarator;
 class IdentifierInfo;
 class InitializedEntity;
 class InitializationKind;
@@ -223,6 +224,10 @@ public:
                                   SourceLocation NameLoc);
 
   bool CanPerformScalarCast(QualType SrcTy, QualType DestTy);
+  ExprResult ActOnBuiltinElementwiseCastExpr(SourceLocation KWLoc,
+                                             Declarator &Dcl,
+                                             ExprResult Operand,
+                                             SourceLocation RParenLoc);
   bool CanPerformElementwiseCast(Expr *Src, QualType DestType);
   bool CanPerformAggregateSplatCast(Expr *Src, QualType DestType);
   bool CanPerformPackedTypeCast(Expr *Src, QualType DestTy);

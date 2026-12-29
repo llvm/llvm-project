@@ -2118,6 +2118,9 @@ enum StmtCode {
   EXPR_HLSL_OUT_ARG,
 
   STMT_DEFER,
+
+  /// A BuiltinElementwiseCastExpr record.
+  EXPR_BUILTIN_ELEMENTWISE_CAST,
 };
 
 /// The kinds of designators that can occur in a

@@ -7563,6 +7563,36 @@ public:
   }
 };
 
+/// Represents an HLSL __builtin_elementwise_cast(T, v) expression.
+class BuiltinElementwiseCastExpr final
+    : public ExplicitCastExpr,
+      private llvm::TrailingObjects<BuiltinElementwiseCastExpr,
+                                    CXXBaseSpecifier *> {
+  friend class ASTStmtReader;
+  friend class CastExpr;
+  friend TrailingObjects;
+
+  SourceLocation KWLoc;
+  SourceLocation RParenLoc;
+
+public:
+  BuiltinElementwiseCastExpr(QualType T, ExprValueKind VK, CastKind CK,
+                             Expr *SrcExpr, TypeSourceInfo *DstType,
+                             SourceLocation KWLoc, SourceLocation RParenLoc)
+      : ExplicitCastExpr(BuiltinElementwiseCastExprClass, T, VK, CK, SrcExpr, 0,
+                         false, DstType),
+        KWLoc(KWLoc), RParenLoc(RParenLoc) {}
+  BuiltinElementwiseCastExpr(EmptyShell Empty)
+      : ExplicitCastExpr(BuiltinElementwiseCastExprClass, Empty, 0, false) {}
+
+  SourceLocation getBeginLoc() const LLVM_READONLY { return KWLoc; }
+  SourceLocation getEndLoc() const LLVM_READONLY { return RParenLoc; }
+
+  static bool classof(const Stmt *T) {
+    return T->getStmtClass() == BuiltinElementwiseCastExprClass;
+  }
+};
+
 /// Frontend produces RecoveryExprs on semantic errors that prevent creating
 /// other well-formed expressions. E.g. when type-checking of a binary operator
 /// fails, we cannot produce a BinaryOperator expression. Instead, we can choose

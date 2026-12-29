@@ -142,6 +142,7 @@ namespace {
     bool CheckHLSLCStyleCast(CheckedConversionKind CCK);
     void CheckCStyleCast();
     void CheckBuiltinBitCast();
+    void CheckBuiltinElementwiseCast();
     void CheckAddrspaceCast();
 
     void updatePartOfExplicitCastFlags(CastExpr *CE) {
@@ -467,6 +468,63 @@ ExprResult Sema::BuildBuiltinBitCastExpr(SourceLocation KWLoc,
       new (Context) BuiltinBitCastExpr(Op.ResultType, Op.ValueKind, Op.Kind,
                                        Op.SrcExpr.get(), TSI, KWLoc, RParenLoc);
   return Op.complete(BCE);
+}
+
+ExprResult Sema::BuildHLSLElementwiseCastExpr(SourceLocation KWLoc,
+                                              TypeSourceInfo *TSI,
+                                              Expr *Operand,
+                                              SourceLocation RParenLoc) {
+  if (Operand->hasPlaceholderType()) {
+    ExprResult PR = CheckPlaceholderExpr(Operand);
+    if (PR.isInvalid())
+      return ExprError();
+    Operand = PR.get();
+  }
+
+  CastOperation Op(*this, TSI->getType(), Operand);
+  Op.OpRange = CastOperation::OpRangeType(KWLoc, KWLoc, RParenLoc);
+  TypeLoc TL = TSI->getTypeLoc();
+  Op.DestRange = SourceRange(TL.getBeginLoc(), TL.getEndLoc());
+
+  if (!Operand->isTypeDependent() && !TSI->getType()->isDependentType()) {
+    Op.CheckBuiltinElementwiseCast();
+    if (Op.SrcExpr.isInvalid())
+      return ExprError();
+  }
+
+  return Op.complete(new (Context) BuiltinElementwiseCastExpr(
+      Op.ResultType, Op.ValueKind, Op.Kind, Op.SrcExpr.get(), TSI, KWLoc,
+      RParenLoc));
+}
+
+void CastOperation::CheckBuiltinElementwiseCast() {
+  QualType SrcType = SrcExpr.get()->getType();
+
+  if (Self.RequireCompleteType(OpRange.getBegin(), DestType,
+                               diag::err_typecheck_cast_to_incomplete) ||
+      Self.RequireCompleteType(OpRange.getBegin(), SrcType,
+                               diag::err_incomplete_type)) {
+    SrcExpr = ExprError();
+    return;
+  }
+
+  assert(Self.getLangOpts().HLSL && "Must be HLSL!");
+  if (Self.HLSL().CanPerformElementwiseCast(SrcExpr.get(), DestType)) {
+    if (SrcType->isConstantArrayType())
+      SrcExpr = Self.ImpCastExprToType(
+          SrcExpr.get(), Self.Context.getArrayParameterType(SrcType),
+          CK_HLSLArrayRValue, VK_PRValue, nullptr,
+          CheckedConversionKind::OtherCast);
+    else
+      SrcExpr = Self.DefaultLvalueConversion(SrcExpr.get());
+
+    Kind = CK_HLSLElementwiseCast;
+    return;
+  }
+
+  Self.Diag(OpRange.getBegin(), diag::err_hlsl_elementwise_cast)
+      << SrcType << DestType << OpRange;
+  SrcExpr = ExprError();
 }
 
 /// Try to diagnose a failed overloaded cast.  Returns true if
@@ -2987,6 +3045,10 @@ bool CastOperation::CheckHLSLCStyleCast(CheckedConversionKind CCK) {
   // aggregate casting.
   // This case should not trigger on regular vector cast, vector truncation
   if (Self.HLSL().CanPerformElementwiseCast(SrcExpr.get(), DestType)) {
+    if (Self.getLangOpts().getHLSLVersion() >= LangOptions::HLSL_202x)
+      Self.Diag(OpRange.getBegin(), diag::warn_hlsl_deprecated_elementwise_cast)
+          << (CCK == CheckedConversionKind::FunctionalCast) << SrcTy << DestType
+          << OpRange;
     if (SrcTy->isConstantArrayType())
       SrcExpr = Self.ImpCastExprToType(
           SrcExpr.get(), Self.Context.getArrayParameterType(SrcTy),

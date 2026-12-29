@@ -8396,14 +8396,18 @@ ExpectedStmt ASTNodeImporter::VisitExplicitCastExpr(ExplicitCastExpr *E) {
         *ToLParenLocOrErr, OCE->getBridgeKind(), E->getCastKind(),
         *ToBridgeKeywordLocOrErr, ToTypeInfoAsWritten, ToSubExpr);
   }
-  case Stmt::BuiltinBitCastExprClass: {
-    auto *BBC = cast<BuiltinBitCastExpr>(E);
-    ExpectedSLoc ToKWLocOrErr = import(BBC->getBeginLoc());
+  case Stmt::BuiltinBitCastExprClass:
+  case Stmt::BuiltinElementwiseCastExprClass: {
+    ExpectedSLoc ToKWLocOrErr = import(E->getBeginLoc());
     if (!ToKWLocOrErr)
       return ToKWLocOrErr.takeError();
-    ExpectedSLoc ToRParenLocOrErr = import(BBC->getEndLoc());
+    ExpectedSLoc ToRParenLocOrErr = import(E->getEndLoc());
     if (!ToRParenLocOrErr)
       return ToRParenLocOrErr.takeError();
+    if (isa<BuiltinElementwiseCastExpr>(E))
+      return new (Importer.getToContext()) BuiltinElementwiseCastExpr(
+          ToType, E->getValueKind(), E->getCastKind(), ToSubExpr,
+          ToTypeInfoAsWritten, *ToKWLocOrErr, *ToRParenLocOrErr);
     return new (Importer.getToContext()) BuiltinBitCastExpr(
         ToType, E->getValueKind(), E->getCastKind(), ToSubExpr,
         ToTypeInfoAsWritten, *ToKWLocOrErr, *ToRParenLocOrErr);

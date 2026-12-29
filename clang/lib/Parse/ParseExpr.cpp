@@ -1268,6 +1268,11 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
       *NotPrimaryExpression = true;
     Res = ParseBuiltinBitCast();
     break;
+  case tok::kw___builtin_elementwise_cast:
+    if (NotPrimaryExpression)
+      *NotPrimaryExpression = true;
+    Res = ParseBuiltinElementwiseCast();
+    break;
   case tok::kw_typeid:
     if (NotPrimaryExpression)
       *NotPrimaryExpression = true;

@@ -276,6 +276,7 @@ def DeprecatedDynamicExceptionSpec
     : DiagGroup<"deprecated-dynamic-exception-spec">;
 def HipDeprecatedBuiltins : DiagGroup<"hip-deprecated-builtins">;
 def DeprecatedBuiltins : DiagGroup<"deprecated-builtins">;
+def DeprecatedHLSLElementwiseCast : DiagGroup<"deprecated-hlsl-elementwise-cast">;
 def DeprecatedImplementations :DiagGroup<"deprecated-implementations">;
 def DeprecatedIncrementBool : DiagGroup<"deprecated-increment-bool">;
 def DeprecatedRegister : DiagGroup<"deprecated-register">;
@@ -300,6 +301,7 @@ def Deprecated : DiagGroup<"deprecated", [DeprecatedAnonEnumEnumConversion,
                                           DeprecatedEnumEnumConversion,
                                           DeprecatedEnumFloatConversion,
                                           DeprecatedBuiltins,
+                                          DeprecatedHLSLElementwiseCast,
                                           DeprecatedIncrementBool,
                                           DeprecatedLiteralOperator,
                                           DeprecatedPragma,
