@@ -423,8 +423,9 @@ enum RecordFlags : unsigned {
   HasNonTrivialCopyAssignment = 1 << 7,
   HasNonTrivialDestructor = 1 << 8,
   HasNonTrivialDefaultConstructor = 1 << 9,
+  IsTrivialForMSVC = 1 << 10,
   LLVM_MARK_AS_BITMASK_ENUM(
-      /* LargestValue = */ HasNonTrivialDefaultConstructor),
+      /* LargestValue = */ IsTrivialForMSVC),
 };
 
 class RecordType : public Type {
@@ -479,6 +480,11 @@ public:
   bool hasNonTrivialDefaultConstructor() const {
     return static_cast<unsigned>(
                Flags & RecordFlags::HasNonTrivialDefaultConstructor) != 0;
+  }
+  /// True if the record meets the MSVC C++ ABI triviality rules for direct
+  /// return from non-instance functions.
+  bool isTrivialForMSVC() const {
+    return static_cast<unsigned>(Flags & RecordFlags::IsTrivialForMSVC) != 0;
   }
   uint32_t getNumBaseClasses() const { return BaseClasses.size(); }
   uint32_t getNumVirtualBaseClasses() const {

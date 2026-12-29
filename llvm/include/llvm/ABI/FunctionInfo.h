@@ -45,6 +45,10 @@ public:
     /// Ignore the argument (treat as void). Useful for void and empty structs.
     Ignore,
 
+    /// Only valid for aggregate argument types. The structure expands into
+    /// consecutive arguments for its constituent fields.
+    Expand,
+
     /// Only valid for aggregate argument types. The value is expanded into
     /// one argument per non-padding element of CoerceToType. Arrays of i8 are
     /// assumed to be padding.
@@ -81,14 +85,17 @@ private:
   bool Conservative : 1;
   bool IndirectByVal : 1;
   bool IndirectRealign : 1;
+  bool SRetAfterThis : 1;
+  bool InReg : 1;
   bool CanBeFlattened : 1;
   unsigned NeededIntRegs : 3;
   unsigned NeededSseRegs : 3;
 
   ArgInfo(Kind K = Direct)
       : TheKind(K), SignExt(false), ZeroExt(false), Conservative(false),
-        IndirectByVal(false), IndirectRealign(false), CanBeFlattened(false),
-        NeededIntRegs(0), NeededSseRegs(0) {}
+        IndirectByVal(false), IndirectRealign(false), SRetAfterThis(false),
+        InReg(false), CanBeFlattened(false), NeededIntRegs(0),
+        NeededSseRegs(0) {}
 
 public:
   /// \param T The type to coerce to. If null, the argument's original type is
@@ -161,6 +168,8 @@ public:
 
   static ArgInfo getIgnore() { return ArgInfo(Ignore); }
 
+  static ArgInfo getExpand() { return ArgInfo(Expand); }
+
   /// \param CoerceToType Aggregate type whose non-padding elements are the
   ///        in-memory pieces of the value, in order. Padding elements are
   ///        arrays of i8.
@@ -200,11 +209,26 @@ public:
     return *this;
   }
 
+  /// Mark this argument or return value with the inreg attribute.
+  ArgInfo &setInReg(bool IR) {
+    assert((isDirect() || isExtend() || isIndirect()) && "Invalid Kind!");
+    InReg = IR;
+    return *this;
+  }
+
+  /// Place the indirect sret parameter after the implicit this parameter.
+  ArgInfo &setSRetAfterThis(bool AfterThis) {
+    assert(isIndirect() && "Invalid Kind!");
+    SRetAfterThis = AfterThis;
+    return *this;
+  }
+
   Kind getKind() const { return TheKind; }
   bool isDirect() const { return TheKind == Direct; }
   bool isIndirect() const { return TheKind == Indirect; }
   bool isIndirectAliased() const { return TheKind == IndirectAliased; }
   bool isIgnore() const { return TheKind == Ignore; }
+  bool isExpand() const { return TheKind == Expand; }
   bool isExtend() const { return TheKind == Extend; }
   bool isCoerceAndExpand() const { return TheKind == CoerceAndExpand; }
 
@@ -251,6 +275,16 @@ public:
   bool getIndirectRealign() const {
     assert((isIndirect() || isIndirectAliased()) && "Invalid Kind!");
     return IndirectRealign;
+  }
+
+  bool isInReg() const {
+    assert((isDirect() || isExtend() || isIndirect()) && "Invalid Kind!");
+    return InReg;
+  }
+
+  bool isSRetAfterThis() const {
+    assert(isIndirect() && "Invalid Kind!");
+    return SRetAfterThis;
   }
 
   /// Whether a Direct record coercion may be split into one wire argument
@@ -353,11 +387,13 @@ private:
   unsigned NumArgs;
   CallingConv::ID CC = CallingConv::C;
   RequiredArgs Required;
+  bool IsInstanceMethod = false;
 
   FunctionInfo(CallingConv::ID CC, const Type *RetTy, unsigned NumArguments,
-               RequiredArgs Required)
+               RequiredArgs Required, bool IsInstanceMethod)
       : ReturnType(RetTy), ReturnInfo(ArgInfo::getDirect()),
-        NumArgs(NumArguments), CC(CC), Required(Required) {}
+        NumArgs(NumArguments), CC(CC), Required(Required),
+        IsInstanceMethod(IsInstanceMethod) {}
 
   friend class TrailingObjects;
 
@@ -376,13 +412,16 @@ public:
   LLVM_ABI static std::unique_ptr<FunctionInfo>
   create(CallingConv::ID CC, const Type *ReturnType,
          ArrayRef<const Type *> ArgTypes,
-         RequiredArgs Required = RequiredArgs::All);
+         RequiredArgs Required = RequiredArgs::All,
+         bool IsInstanceMethod = false);
 
   const Type *getReturnType() const { return ReturnType; }
   ArgInfo &getReturnInfo() { return ReturnInfo; }
   const ArgInfo &getReturnInfo() const { return ReturnInfo; }
 
   CallingConv::ID getCallingConvention() const { return CC; }
+
+  bool isInstanceMethod() const { return IsInstanceMethod; }
 
   bool isVariadic() const { return Required.allowsOptionalArgs(); }
 

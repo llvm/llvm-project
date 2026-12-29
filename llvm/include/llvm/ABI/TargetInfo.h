@@ -101,6 +101,17 @@ public:
   /// registers (e.g. one with a non-trivial copy constructor or destructor).
   virtual unsigned getSRetAddrSpace() const { return 0; }
 
+  /// Return true if this target uses the Microsoft C++ ABI.
+  virtual bool isMicrosoftCXXABI() const { return false; }
+
+  /// Return true if indirect sret parameters for Microsoft C++ ABI returns
+  /// carry the inreg attribute.
+  virtual bool isSRetInReg() const { return false; }
+
+  /// Return true if homogeneous vector aggregates count as trivial for
+  /// Microsoft C++ ABI direct returns.
+  virtual bool isMicrosoftCXXHVATrivialForReturn() const { return false; }
+
   /// Whether the target has a 128-bit integer type. Default true.
   virtual bool hasInt128Type() const { return true; }
 
@@ -153,6 +164,10 @@ protected:
 
   /// Returns the scalar a single-element struct reduces to, else null.
   LLVM_ABI const Type *isSingleElementStruct(const Type *Ty) const;
+
+  /// Classify a C++ record return type using Microsoft C++ ABI rules.
+  /// Returns true if the return type is indirect.
+  LLVM_ABI bool classifyMicrosoftCXXRecordReturnType(FunctionInfo &FI) const;
 
   /// Apply rules for classifying return types that are common to all targets.
   LLVM_ABI bool maybeCommonClassifyReturnType(FunctionInfo &FI) const;

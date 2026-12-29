@@ -13,7 +13,8 @@ using namespace llvm::abi;
 
 std::unique_ptr<FunctionInfo>
 FunctionInfo::create(CallingConv::ID CC, const Type *ReturnType,
-                     ArrayRef<const Type *> ArgTypes, RequiredArgs Required) {
+                     ArrayRef<const Type *> ArgTypes, RequiredArgs Required,
+                     bool IsInstanceMethod) {
 
   assert((!Required.allowsOptionalArgs() ||
           Required.getNumRequiredArgs() <= ArgTypes.size()) &&
@@ -23,8 +24,8 @@ FunctionInfo::create(CallingConv::ID CC, const Type *ReturnType,
 
   // FunctionInfo overloads operator delete, so we can use std::unique_ptr
   // without worrying about sized deallocation of trailing objects.
-  std::unique_ptr<FunctionInfo> FI(
-      new (Buffer) FunctionInfo(CC, ReturnType, ArgTypes.size(), Required));
+  std::unique_ptr<FunctionInfo> FI(new (Buffer) FunctionInfo(
+      CC, ReturnType, ArgTypes.size(), Required, IsInstanceMethod));
 
   ArgEntry *Args = FI->getTrailingObjects();
   for (unsigned I = 0; I < ArgTypes.size(); ++I)
