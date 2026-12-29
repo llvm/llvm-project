@@ -581,7 +581,8 @@ static bool X86SelectAddress(MachineInstr &I, const X86TargetMachine &TM,
                              const MachineRegisterInfo &MRI,
                              const X86Subtarget &STI, X86AddressMode &AM) {
   assert(I.getOperand(0).isReg() && "unsupported operand.");
-  assert(MRI.getType(I.getOperand(0).getReg()).isPointer() &&
+  assert((MRI.getType(I.getOperand(0).getReg()).isPointer() ||
+          MRI.getType(I.getOperand(0).getReg()).isScalar()) &&
          "unsupported type.");
 
   switch (I.getOpcode()) {
@@ -704,12 +705,11 @@ bool X86InstructionSelector::selectLoadStoreOp(MachineInstr &I,
 }
 
 static unsigned getLeaOP(LLT Ty, const X86Subtarget &STI) {
-  if (Ty == LLT::pointer(0, 64))
+  if (Ty == LLT::pointer(0, 64) || Ty == LLT::scalar(64))
     return X86::LEA64r;
-  else if (Ty == LLT::pointer(0, 32))
+  if (Ty == LLT::pointer(0, 32) || Ty == LLT::scalar(32))
     return STI.isTarget64BitILP32() ? X86::LEA64_32r : X86::LEA32r;
-  else
-    llvm_unreachable("Can't get LEA opcode. Unsupported type.");
+  llvm_unreachable("Can't get LEA opcode. Unsupported type.");
 }
 
 bool X86InstructionSelector::selectFrameIndexOrGep(MachineInstr &I,
