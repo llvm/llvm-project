@@ -1,0 +1,41 @@
+# RUN: llc -run-pass arm-prera-ldst-opt %s -o - | FileCheck %s
+# RUN: llc -passes=arm-prera-ldst-opt %s -o - | FileCheck %s
+--- |
+  target triple = "thumbv8---eabi"
+
+  define void @release_between_stores(ptr noalias nocapture %x, ptr noalias nocapture %str, i32 %a, i32 %b) {
+  entry:
+    store i32 %a, ptr %x, align 4
+    store atomic i32 1, ptr %str release, align 4
+    %p = getelementptr inbounds i32, ptr %x, i32 1
+    store i32 %b, ptr %p, align 4
+    ret void
+  }
+...
+---
+name:            release_between_stores
+alignment:       2
+liveins:
+  - { reg: '$r0', virtual-reg: '%0' }
+  - { reg: '$r1', virtual-reg: '%1' }
+  - { reg: '$r2', virtual-reg: '%2' }
+  - { reg: '$r3', virtual-reg: '%3' }
+body:             |
+  bb.0.entry:
+    liveins: $r0, $r1, $r2, $r3
+
+    ; CHECK-LABEL: name: release_between_stores
+    ; CHECK: t2STRi12 {{.*}} into %ir.x)
+    ; CHECK-NEXT: t2STL {{.*}} into %ir.str)
+    ; CHECK-NEXT: t2STRi12 {{.*}} into %ir.p)
+    %3 : gpr = COPY $r3
+    %2 : gpr = COPY $r2
+    %1 : gpr = COPY $r1
+    %0 : gpr = COPY $r0
+    %4 : rgpr = t2MOVi 1, 14, $noreg, $noreg
+    t2STRi12 %2, %0, 0, 14, $noreg :: (store (s32) into %ir.x)
+    t2STL %4, %1, 14, $noreg :: (store release (s32) into %ir.str)
+    t2STRi12 %3, %0, 4, 14, $noreg :: (store (s32) into %ir.p)
+    tBX_RET 14, $noreg
+
+...
