@@ -26,27 +26,45 @@ u32 GetMallocContextSize() {
   return atomic_load(&malloc_context_size, memory_order_acquire);
 }
 
+// Unwinding flag for threads with no AsanThread. Other platforms may have no
+// TLS set up in such a thread (Windows) or allocate it with malloc (Darwin,
+// Android's emulated TLS).
+#if (SANITIZER_LINUX && !SANITIZER_ANDROID) || SANITIZER_FUCHSIA
+static THREADLOCAL bool unwinding_tls;
+
+static bool GetTLSUnwinding() { return unwinding_tls; }
+static void SetTLSUnwinding(bool b) { unwinding_tls = b; }
+#else
+static bool GetTLSUnwinding() { return false; }
+static void SetTLSUnwinding(bool) {}
+#endif  // (SANITIZER_LINUX && !SANITIZER_ANDROID) || SANITIZER_FUCHSIA
+
 namespace {
 
 // ScopedUnwinding is a scope for stacktracing member of a context
 class ScopedUnwinding {
  public:
   explicit ScopedUnwinding(AsanThread *t) : thread(t) {
-    if (thread) {
-      can_unwind = !thread->isUnwinding();
-      if (can_unwind)
-        thread->setUnwinding(true);
-    }
+    can_unwind = !(thread ? thread->isUnwinding() : GetTLSUnwinding());
+    if (can_unwind)
+      SetUnwinding(true);
   }
   ~ScopedUnwinding() {
     // Only the scope that set the flag clears it.
-    if (thread && can_unwind)
-      thread->setUnwinding(false);
+    if (can_unwind)
+      SetUnwinding(false);
   }
 
   bool CanUnwind() const { return can_unwind; }
 
  private:
+  void SetUnwinding(bool b) {
+    if (thread)
+      thread->setUnwinding(b);
+    else
+      SetTLSUnwinding(b);
+  }
+
   AsanThread *thread = nullptr;
   bool can_unwind = true;
 };
