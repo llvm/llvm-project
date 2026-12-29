@@ -79,6 +79,7 @@ define i64 @bitcast_low64(ppc_fp128 %x) {
 ;
 ; LE-LABEL: bitcast_low64:
 ; LE:       # %bb.0:
+; LE-NEXT:    mffprd 3, 1
 ; LE-NEXT:    blr
 ;
 ; LE-O0-LABEL: bitcast_low64:
@@ -98,11 +99,12 @@ define i64 @bitcast_high64(ppc_fp128 %x) {
 ;
 ; LE-LABEL: bitcast_high64:
 ; LE:       # %bb.0:
+; LE-NEXT:    mffprd 3, 2
 ; LE-NEXT:    blr
 ;
 ; LE-O0-LABEL: bitcast_high64:
 ; LE-O0:       # %bb.0:
-; LE-O0-NEXT:    # implicit-def: $x3
+; LE-O0-NEXT:    mffprd 3, 2
 ; LE-O0-NEXT:    blr
   %cast = bitcast ppc_fp128 %x to i128
   %shift = lshr i128 %cast, 64
@@ -120,7 +122,8 @@ define i32 @signbit_le(ppc_fp128 %x) {
 ;
 ; LE-LABEL: signbit_le:
 ; LE:       # %bb.0:
-; LE-NEXT:    li 3, 0
+; LE-NEXT:    mffprd 3, 1
+; LE-NEXT:    rldicl 3, 3, 1, 63
 ; LE-NEXT:    blr
 ;
 ; LE-O0-LABEL: signbit_le:
@@ -151,7 +154,8 @@ define i1 @high64_is_negative(ppc_fp128 %x) {
 ;
 ; LE-LABEL: high64_is_negative:
 ; LE:       # %bb.0:
-; LE-NEXT:    li 3, 0
+; LE-NEXT:    mffprd 3, 2
+; LE-NEXT:    rldicl 3, 3, 1, 63
 ; LE-NEXT:    blr
 ;
 ; LE-O0-LABEL: high64_is_negative:
@@ -177,7 +181,8 @@ define i1 @low64_is_negative(ppc_fp128 %x) {
 ;
 ; LE-LABEL: low64_is_negative:
 ; LE:       # %bb.0:
-; LE-NEXT:    li 3, 0
+; LE-NEXT:    mffprd 3, 1
+; LE-NEXT:    rldicl 3, 3, 1, 63
 ; LE-NEXT:    blr
 ;
 ; LE-O0-LABEL: low64_is_negative:
@@ -222,11 +227,12 @@ define double @high64_as_double(ppc_fp128 %x) {
 ;
 ; LE-LABEL: high64_as_double:
 ; LE:       # %bb.0:
+; LE-NEXT:    fmr 1, 2
 ; LE-NEXT:    blr
 ;
 ; LE-O0-LABEL: high64_as_double:
 ; LE-O0:       # %bb.0:
-; LE-O0-NEXT:    # implicit-def: $x3
+; LE-O0-NEXT:    mffprd 3, 2
 ; LE-O0-NEXT:    mtfprd 1, 3
 ; LE-O0-NEXT:    blr
   %cast = bitcast ppc_fp128 %x to i128

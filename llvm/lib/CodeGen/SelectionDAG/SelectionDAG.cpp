@@ -4393,6 +4393,12 @@ KnownBits SelectionDAG::computeKnownBits(SDValue Op, const APInt &DemandedElts,
     // KnownBits::concat places its argument in the low bits.
     Known = computeKnownBits(Op.getOperand(0), Depth + 1);
     Known2 = computeKnownBits(Op.getOperand(1), Depth + 1);
+
+    // Operand 1 of a ppc_fp128 is always the high-order double, which is in the
+    // low 64 bits of the i128 layout on little-endian targets.
+    if (Op.getValueType() == MVT::ppcf128 && getDataLayout().isLittleEndian())
+      std::swap(Known, Known2);
+
     Known = Known2.concat(Known);
     break;
   }
@@ -5475,6 +5481,10 @@ unsigned SelectionDAG::ComputeNumSignBits(SDValue Op, const APInt &DemandedElts,
   }
   case ISD::EXTRACT_ELEMENT: {
     if (VT.isScalableVector())
+      break;
+    // The element order of ppc_fp128 does not match its i128 layout on
+    // little-endian targets.
+    if (Op.getOperand(0).getValueType() == MVT::ppcf128)
       break;
     const int KnownSign = ComputeNumSignBits(Op.getOperand(0), Depth+1);
     const int BitWidth = Op.getValueSizeInBits();

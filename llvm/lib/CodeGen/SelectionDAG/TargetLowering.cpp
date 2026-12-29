@@ -2844,18 +2844,25 @@ bool TargetLowering::SimplifyDemandedBits(
     break;
   }
   case ISD::BUILD_PAIR: {
-    EVT HalfVT = Op.getOperand(0).getValueType();
+    SDValue Lo = Op.getOperand(0);
+    SDValue Hi = Op.getOperand(1);
+    EVT HalfVT = Lo.getValueType();
     unsigned HalfBitWidth = HalfVT.getScalarSizeInBits();
+
+    // Operand 1 of a ppc_fp128 is always the high-order double, which is in the
+    // low 64 bits of the i128 layout on little-endian targets.
+    if (VT == MVT::ppcf128 && IsLE)
+      std::swap(Lo, Hi);
 
     APInt MaskLo = DemandedBits.getLoBits(HalfBitWidth).trunc(HalfBitWidth);
     APInt MaskHi = DemandedBits.getHiBits(HalfBitWidth).trunc(HalfBitWidth);
 
     KnownBits KnownLo, KnownHi;
 
-    if (SimplifyDemandedBits(Op.getOperand(0), MaskLo, KnownLo, TLO, Depth + 1))
+    if (SimplifyDemandedBits(Lo, MaskLo, KnownLo, TLO, Depth + 1))
       return true;
 
-    if (SimplifyDemandedBits(Op.getOperand(1), MaskHi, KnownHi, TLO, Depth + 1))
+    if (SimplifyDemandedBits(Hi, MaskHi, KnownHi, TLO, Depth + 1))
       return true;
 
     Known = KnownHi.concat(KnownLo);
@@ -3385,6 +3392,10 @@ bool TargetLowering::SimplifyDemandedBits(
   case ISD::FCOPYSIGN: {
     SDValue Op0 = Op.getOperand(0);
     SDValue Op1 = Op.getOperand(1);
+
+    // The position of the sign bit for ppc_fp128 is endian-dependent.
+    if (VT == MVT::ppcf128 || Op1.getValueType() == MVT::ppcf128)
+      break;
 
     unsigned BitWidth0 = Op0.getScalarValueSizeInBits();
     unsigned BitWidth1 = Op1.getScalarValueSizeInBits();

@@ -126,6 +126,7 @@ define ppc_fp128 @foo_ll(double %a, ppc_fp128 %b) #0 {
 ; LE:       # %bb.0: # %entry
 ; LE-NEXT:    mflr 0
 ; LE-NEXT:    stdu 1, -32(1)
+; LE-NEXT:    fmr 4, 3
 ; LE-NEXT:    fmr 3, 2
 ; LE-NEXT:    xxlxor 2, 2, 2
 ; LE-NEXT:    std 0, 48(1)
@@ -140,10 +141,11 @@ define ppc_fp128 @foo_ll(double %a, ppc_fp128 %b) #0 {
 ; BE:       # %bb.0: # %entry
 ; BE-NEXT:    mflr 0
 ; BE-NEXT:    stdu 1, -112(1)
+; BE-NEXT:    fmr 4, 3
 ; BE-NEXT:    fmr 3, 2
 ; BE-NEXT:    addis 3, 2, .LCPI3_0@toc@ha
-; BE-NEXT:    std 0, 128(1)
 ; BE-NEXT:    lfs 2, .LCPI3_0@toc@l(3)
+; BE-NEXT:    std 0, 128(1)
 ; BE-NEXT:    bl copysignl
 ; BE-NEXT:    nop
 ; BE-NEXT:    addi 1, 1, 112
@@ -155,6 +157,7 @@ define ppc_fp128 @foo_ll(double %a, ppc_fp128 %b) #0 {
 ; BE-VSX:       # %bb.0: # %entry
 ; BE-VSX-NEXT:    mflr 0
 ; BE-VSX-NEXT:    stdu 1, -112(1)
+; BE-VSX-NEXT:    fmr 4, 3
 ; BE-VSX-NEXT:    fmr 3, 2
 ; BE-VSX-NEXT:    xxlxor 2, 2, 2
 ; BE-VSX-NEXT:    std 0, 128(1)
@@ -171,33 +174,38 @@ define ppc_fp128 @foo_ll(double %a, ppc_fp128 %b) #0 {
 ; BE32-NEXT:    stwu 1, -96(1)
 ; BE32-NEXT:    stw 0, 100(1)
 ; BE32-NEXT:    li 3, 0
-; BE32-NEXT:    stfd 1, 32(1)
+; BE32-NEXT:    stfd 1, 24(1)
 ; BE32-NEXT:    stfd 2, 56(1)
+; BE32-NEXT:    stfd 3, 48(1)
+; BE32-NEXT:    stw 3, 36(1)
+; BE32-NEXT:    stw 3, 32(1)
+; BE32-NEXT:    lwz 3, 28(1)
+; BE32-NEXT:    lfd 2, 32(1)
 ; BE32-NEXT:    stw 3, 44(1)
+; BE32-NEXT:    lwz 3, 24(1)
 ; BE32-NEXT:    stw 3, 40(1)
-; BE32-NEXT:    lwz 3, 36(1)
-; BE32-NEXT:    lfd 4, 64(1)
-; BE32-NEXT:    stw 3, 52(1)
-; BE32-NEXT:    lwz 3, 32(1)
-; BE32-NEXT:    lfd 2, 40(1)
-; BE32-NEXT:    stw 3, 48(1)
 ; BE32-NEXT:    lwz 3, 60(1)
-; BE32-NEXT:    lfd 1, 48(1)
+; BE32-NEXT:    lfd 1, 40(1)
 ; BE32-NEXT:    stw 3, 76(1)
 ; BE32-NEXT:    lwz 3, 56(1)
 ; BE32-NEXT:    stw 3, 72(1)
+; BE32-NEXT:    lwz 3, 52(1)
 ; BE32-NEXT:    lfd 3, 72(1)
+; BE32-NEXT:    stw 3, 68(1)
+; BE32-NEXT:    lwz 3, 48(1)
+; BE32-NEXT:    stw 3, 64(1)
+; BE32-NEXT:    lfd 4, 64(1)
 ; BE32-NEXT:    bl copysignl
-; BE32-NEXT:    stfd 1, 16(1)
-; BE32-NEXT:    lwz 3, 20(1)
-; BE32-NEXT:    stfd 2, 24(1)
+; BE32-NEXT:    stfd 1, 8(1)
+; BE32-NEXT:    lwz 3, 12(1)
+; BE32-NEXT:    stfd 2, 16(1)
 ; BE32-NEXT:    stw 3, 92(1)
-; BE32-NEXT:    lwz 3, 16(1)
+; BE32-NEXT:    lwz 3, 8(1)
 ; BE32-NEXT:    stw 3, 88(1)
-; BE32-NEXT:    lwz 3, 28(1)
+; BE32-NEXT:    lwz 3, 20(1)
 ; BE32-NEXT:    lfd 1, 88(1)
 ; BE32-NEXT:    stw 3, 84(1)
-; BE32-NEXT:    lwz 3, 24(1)
+; BE32-NEXT:    lwz 3, 16(1)
 ; BE32-NEXT:    stw 3, 80(1)
 ; BE32-NEXT:    lfd 2, 80(1)
 ; BE32-NEXT:    lwz 0, 100(1)
