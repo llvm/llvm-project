@@ -1304,7 +1304,6 @@ define float @caller_sw_float(float %x, float %y, float %z) shadowcallstack {
 ; RV32-NEXT:    call callee_float
 ; RV32-NEXT:    mv a0, s1
 ; RV32-NEXT:    mv a1, s0
-; RV32-NEXT:    call __mulsf3
 ; RV32-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    lw s0, 8(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    lw s1, 4(sp) # 4-byte Folded Reload
@@ -1316,15 +1315,18 @@ define float @caller_sw_float(float %x, float %y, float %z) shadowcallstack {
 ; RV32-NEXT:    lw ra, -4(gp)
 ; RV32-NEXT:    addi gp, gp, -4
 ; RV32-NEXT:    .cfi_restore gp
-; RV32-NEXT:    ret
+; RV32-NEXT:    tail __mulsf3
 ;
 ; RV32-SAVE-RESTORE-LABEL: caller_sw_float:
 ; RV32-SAVE-RESTORE:       # %bb.0:
 ; RV32-SAVE-RESTORE-NEXT:    addi gp, gp, 4
 ; RV32-SAVE-RESTORE-NEXT:    sw ra, -4(gp)
 ; RV32-SAVE-RESTORE-NEXT:    .cfi_escape 0x16, 0x03, 0x02, 0x73, 0x7c #
-; RV32-SAVE-RESTORE-NEXT:    call t0, __riscv_save_2
+; RV32-SAVE-RESTORE-NEXT:    addi sp, sp, -16
 ; RV32-SAVE-RESTORE-NEXT:    .cfi_def_cfa_offset 16
+; RV32-SAVE-RESTORE-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
+; RV32-SAVE-RESTORE-NEXT:    sw s0, 8(sp) # 4-byte Folded Spill
+; RV32-SAVE-RESTORE-NEXT:    sw s1, 4(sp) # 4-byte Folded Spill
 ; RV32-SAVE-RESTORE-NEXT:    .cfi_offset ra, -4
 ; RV32-SAVE-RESTORE-NEXT:    .cfi_offset s0, -8
 ; RV32-SAVE-RESTORE-NEXT:    .cfi_offset s1, -12
@@ -1333,7 +1335,6 @@ define float @caller_sw_float(float %x, float %y, float %z) shadowcallstack {
 ; RV32-SAVE-RESTORE-NEXT:    call callee_float
 ; RV32-SAVE-RESTORE-NEXT:    mv a0, s1
 ; RV32-SAVE-RESTORE-NEXT:    mv a1, s0
-; RV32-SAVE-RESTORE-NEXT:    call __mulsf3
 ; RV32-SAVE-RESTORE-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
 ; RV32-SAVE-RESTORE-NEXT:    lw s0, 8(sp) # 4-byte Folded Reload
 ; RV32-SAVE-RESTORE-NEXT:    lw s1, 4(sp) # 4-byte Folded Reload
@@ -1345,7 +1346,7 @@ define float @caller_sw_float(float %x, float %y, float %z) shadowcallstack {
 ; RV32-SAVE-RESTORE-NEXT:    lw ra, -4(gp)
 ; RV32-SAVE-RESTORE-NEXT:    addi gp, gp, -4
 ; RV32-SAVE-RESTORE-NEXT:    .cfi_restore gp
-; RV32-SAVE-RESTORE-NEXT:    ret
+; RV32-SAVE-RESTORE-NEXT:    tail __mulsf3
 ;
 ; RV32D-SAVE-RESTORE-LABEL: caller_sw_float:
 ; RV32D-SAVE-RESTORE:       # %bb.0:
@@ -1392,7 +1393,6 @@ define float @caller_sw_float(float %x, float %y, float %z) shadowcallstack {
 ; RV32-ZCMP-NEXT:    mv s1, a1
 ; RV32-ZCMP-NEXT:    call callee_float
 ; RV32-ZCMP-NEXT:    cm.mva01s s1, s0
-; RV32-ZCMP-NEXT:    call __mulsf3
 ; RV32-ZCMP-NEXT:    cm.pop {ra, s0-s1}, 16
 ; RV32-ZCMP-NEXT:    .cfi_restore ra
 ; RV32-ZCMP-NEXT:    .cfi_restore s0
@@ -1401,7 +1401,7 @@ define float @caller_sw_float(float %x, float %y, float %z) shadowcallstack {
 ; RV32-ZCMP-NEXT:    lw ra, -4(gp)
 ; RV32-ZCMP-NEXT:    addi gp, gp, -4
 ; RV32-ZCMP-NEXT:    .cfi_restore gp
-; RV32-ZCMP-NEXT:    ret
+; RV32-ZCMP-NEXT:    tail __mulsf3
 ;
 ; RV32-ZCMP-SAVE-RESTORE-LABEL: caller_sw_float:
 ; RV32-ZCMP-SAVE-RESTORE:       # %bb.0:
@@ -1417,7 +1417,6 @@ define float @caller_sw_float(float %x, float %y, float %z) shadowcallstack {
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    mv s1, a1
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    call callee_float
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    cm.mva01s s1, s0
-; RV32-ZCMP-SAVE-RESTORE-NEXT:    call __mulsf3
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    cm.pop {ra, s0-s1}, 16
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore ra
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore s0
@@ -1426,7 +1425,7 @@ define float @caller_sw_float(float %x, float %y, float %z) shadowcallstack {
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    lw ra, -4(gp)
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    addi gp, gp, -4
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore gp
-; RV32-ZCMP-SAVE-RESTORE-NEXT:    ret
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    tail __mulsf3
 ;
 ; RV32-XQCCMP-LABEL: caller_sw_float:
 ; RV32-XQCCMP:       # %bb.0:
@@ -1442,7 +1441,6 @@ define float @caller_sw_float(float %x, float %y, float %z) shadowcallstack {
 ; RV32-XQCCMP-NEXT:    mv s1, a1
 ; RV32-XQCCMP-NEXT:    call callee_float
 ; RV32-XQCCMP-NEXT:    qc.cm.mva01s s1, s0
-; RV32-XQCCMP-NEXT:    call __mulsf3
 ; RV32-XQCCMP-NEXT:    qc.cm.pop {ra, s0-s1}, 16
 ; RV32-XQCCMP-NEXT:    .cfi_restore ra
 ; RV32-XQCCMP-NEXT:    .cfi_restore s0
@@ -1451,7 +1449,7 @@ define float @caller_sw_float(float %x, float %y, float %z) shadowcallstack {
 ; RV32-XQCCMP-NEXT:    lw ra, -4(gp)
 ; RV32-XQCCMP-NEXT:    addi gp, gp, -4
 ; RV32-XQCCMP-NEXT:    .cfi_restore gp
-; RV32-XQCCMP-NEXT:    ret
+; RV32-XQCCMP-NEXT:    tail __mulsf3
 ;
 ; RV64-LABEL: caller_sw_float:
 ; RV64:       # %bb.0:
@@ -2706,7 +2704,6 @@ define float @caller_hw_float(float %x, float %y, float %z) "hw-shadow-stack" {
 ; RV32-NEXT:    call callee_float
 ; RV32-NEXT:    mv a0, s1
 ; RV32-NEXT:    mv a1, s0
-; RV32-NEXT:    call __mulsf3
 ; RV32-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    lw s0, 8(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    lw s1, 4(sp) # 4-byte Folded Reload
@@ -2716,13 +2713,16 @@ define float @caller_hw_float(float %x, float %y, float %z) "hw-shadow-stack" {
 ; RV32-NEXT:    addi sp, sp, 16
 ; RV32-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-NEXT:    sspopchk ra
-; RV32-NEXT:    ret
+; RV32-NEXT:    tail __mulsf3
 ;
 ; RV32-SAVE-RESTORE-LABEL: caller_hw_float:
 ; RV32-SAVE-RESTORE:       # %bb.0:
 ; RV32-SAVE-RESTORE-NEXT:    sspush ra
-; RV32-SAVE-RESTORE-NEXT:    call t0, __riscv_save_2
+; RV32-SAVE-RESTORE-NEXT:    addi sp, sp, -16
 ; RV32-SAVE-RESTORE-NEXT:    .cfi_def_cfa_offset 16
+; RV32-SAVE-RESTORE-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
+; RV32-SAVE-RESTORE-NEXT:    sw s0, 8(sp) # 4-byte Folded Spill
+; RV32-SAVE-RESTORE-NEXT:    sw s1, 4(sp) # 4-byte Folded Spill
 ; RV32-SAVE-RESTORE-NEXT:    .cfi_offset ra, -4
 ; RV32-SAVE-RESTORE-NEXT:    .cfi_offset s0, -8
 ; RV32-SAVE-RESTORE-NEXT:    .cfi_offset s1, -12
@@ -2731,7 +2731,6 @@ define float @caller_hw_float(float %x, float %y, float %z) "hw-shadow-stack" {
 ; RV32-SAVE-RESTORE-NEXT:    call callee_float
 ; RV32-SAVE-RESTORE-NEXT:    mv a0, s1
 ; RV32-SAVE-RESTORE-NEXT:    mv a1, s0
-; RV32-SAVE-RESTORE-NEXT:    call __mulsf3
 ; RV32-SAVE-RESTORE-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
 ; RV32-SAVE-RESTORE-NEXT:    lw s0, 8(sp) # 4-byte Folded Reload
 ; RV32-SAVE-RESTORE-NEXT:    lw s1, 4(sp) # 4-byte Folded Reload
@@ -2741,7 +2740,7 @@ define float @caller_hw_float(float %x, float %y, float %z) "hw-shadow-stack" {
 ; RV32-SAVE-RESTORE-NEXT:    addi sp, sp, 16
 ; RV32-SAVE-RESTORE-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-SAVE-RESTORE-NEXT:    sspopchk ra
-; RV32-SAVE-RESTORE-NEXT:    ret
+; RV32-SAVE-RESTORE-NEXT:    tail __mulsf3
 ;
 ; RV32D-SAVE-RESTORE-LABEL: caller_hw_float:
 ; RV32D-SAVE-RESTORE:       # %bb.0:
@@ -2782,14 +2781,13 @@ define float @caller_hw_float(float %x, float %y, float %z) "hw-shadow-stack" {
 ; RV32-ZCMP-NEXT:    mv s1, a1
 ; RV32-ZCMP-NEXT:    call callee_float
 ; RV32-ZCMP-NEXT:    cm.mva01s s1, s0
-; RV32-ZCMP-NEXT:    call __mulsf3
 ; RV32-ZCMP-NEXT:    cm.pop {ra, s0-s1}, 16
 ; RV32-ZCMP-NEXT:    .cfi_restore ra
 ; RV32-ZCMP-NEXT:    .cfi_restore s0
 ; RV32-ZCMP-NEXT:    .cfi_restore s1
 ; RV32-ZCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-ZCMP-NEXT:    sspopchk ra
-; RV32-ZCMP-NEXT:    ret
+; RV32-ZCMP-NEXT:    tail __mulsf3
 ;
 ; RV32-ZCMP-SAVE-RESTORE-LABEL: caller_hw_float:
 ; RV32-ZCMP-SAVE-RESTORE:       # %bb.0:
@@ -2803,14 +2801,13 @@ define float @caller_hw_float(float %x, float %y, float %z) "hw-shadow-stack" {
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    mv s1, a1
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    call callee_float
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    cm.mva01s s1, s0
-; RV32-ZCMP-SAVE-RESTORE-NEXT:    call __mulsf3
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    cm.pop {ra, s0-s1}, 16
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore ra
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore s0
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_restore s1
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-ZCMP-SAVE-RESTORE-NEXT:    sspopchk ra
-; RV32-ZCMP-SAVE-RESTORE-NEXT:    ret
+; RV32-ZCMP-SAVE-RESTORE-NEXT:    tail __mulsf3
 ;
 ; RV32-XQCCMP-LABEL: caller_hw_float:
 ; RV32-XQCCMP:       # %bb.0:
@@ -2824,14 +2821,13 @@ define float @caller_hw_float(float %x, float %y, float %z) "hw-shadow-stack" {
 ; RV32-XQCCMP-NEXT:    mv s1, a1
 ; RV32-XQCCMP-NEXT:    call callee_float
 ; RV32-XQCCMP-NEXT:    qc.cm.mva01s s1, s0
-; RV32-XQCCMP-NEXT:    call __mulsf3
 ; RV32-XQCCMP-NEXT:    qc.cm.pop {ra, s0-s1}, 16
 ; RV32-XQCCMP-NEXT:    .cfi_restore ra
 ; RV32-XQCCMP-NEXT:    .cfi_restore s0
 ; RV32-XQCCMP-NEXT:    .cfi_restore s1
 ; RV32-XQCCMP-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-XQCCMP-NEXT:    sspopchk ra
-; RV32-XQCCMP-NEXT:    ret
+; RV32-XQCCMP-NEXT:    tail __mulsf3
 ;
 ; RV64-LABEL: caller_hw_float:
 ; RV64:       # %bb.0:

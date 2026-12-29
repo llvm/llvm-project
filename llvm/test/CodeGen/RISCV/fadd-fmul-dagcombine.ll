@@ -9,13 +9,8 @@
 define float @fadd_chain_to_fmul(float %a) nounwind {
 ; RV32I-LABEL: fadd_chain_to_fmul:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    lui a1, 263168
-; RV32I-NEXT:    call __mulsf3
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail __mulsf3
 ;
 ; RV32IF-LABEL: fadd_chain_to_fmul:
 ; RV32IF:       # %bb.0:
@@ -31,13 +26,8 @@ define float @fadd_chain_to_fmul(float %a) nounwind {
 define float @fmul_fadd_to_fmul(float %a) nounwind {
 ; RV32I-LABEL: fmul_fadd_to_fmul:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    lui a1, 264192
-; RV32I-NEXT:    call __mulsf3
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail __mulsf3
 ;
 ; RV32IF-LABEL: fmul_fadd_to_fmul:
 ; RV32IF:       # %bb.0:

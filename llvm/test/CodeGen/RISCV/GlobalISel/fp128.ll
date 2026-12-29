@@ -673,11 +673,10 @@ define float @fptrunc_f32(fp128 %x, float %y) nounwind {
 ; RV32I-NEXT:    sw a5, 12(sp)
 ; RV32I-NEXT:    call __trunctfsf2
 ; RV32I-NEXT:    mv a1, s0
-; RV32I-NEXT:    call __addsf3
 ; RV32I-NEXT:    lw ra, 28(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s0, 24(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    addi sp, sp, 32
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail __addsf3
 ;
 ; RV32D-LABEL: fptrunc_f32:
 ; RV32D:       # %bb.0:
