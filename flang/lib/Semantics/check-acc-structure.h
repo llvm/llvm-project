@@ -59,6 +59,8 @@ public:
   void Leave(const parser::OpenACCCombinedConstruct &);
   void Enter(const parser::OpenACCLoopConstruct &);
   void Leave(const parser::OpenACCLoopConstruct &);
+  void Enter(const parser::OpenACCPrefetchConstruct &);
+  void Leave(const parser::OpenACCPrefetchConstruct &);
   void Enter(const parser::OpenACCRoutineConstruct &);
   void Leave(const parser::OpenACCRoutineConstruct &);
   void Enter(const parser::OpenACCStandaloneConstruct &);
@@ -118,6 +120,7 @@ private:
   void CheckLoopLevelClauseValue(llvm::StringRef clauseName);
   void CheckLoopLevelClauseKernelsConflicts();
   void CheckRoutineCallInLoop(const Symbol &);
+  void CheckPrefetchObject(const parser::Designator &);
   // OpenACC 3.4 2.15.1: a loop parallelism level above the enclosing
   // routine is ignored.
   void WarnIfLoopClausesExceedRoutine(const parser::AccClauseList &);
