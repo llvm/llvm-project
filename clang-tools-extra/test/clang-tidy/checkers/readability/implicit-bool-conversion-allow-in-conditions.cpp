@@ -268,3 +268,16 @@ void implicitConversionPointerToBoolInConditionalsIsAllowed() {
   // CHECK-MESSAGES-INT: :[[@LINE-1]]:7: warning: implicit conversion 'void *' -> 'bool'
 }
 } // namespace WithAllowPointerConditions
+
+void implicitConversionIntOrPtrToBoolInStaticAssertIsNotIgnored() {
+  constexpr void *Nullptr = nullptr;
+  constexpr int TwoUpTen = 1024;
+
+  static_assert(TwoUpTen, "");
+  // CHECK-MESSAGES: :[[@LINE-1]]:17: warning: implicit conversion 'int' -> 'bool'
+  // CHECK-FIXES: static_assert(TwoUpTen != 0, "");
+
+  static_assert(!Nullptr, "");
+  // CHECK-MESSAGES: :[[@LINE-1]]:18: warning: implicit conversion 'void *' -> 'bool'
+  // CHECK-FIXES: static_assert(Nullptr == nullptr, "");
+}
