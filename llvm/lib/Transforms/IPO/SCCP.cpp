@@ -12,7 +12,9 @@
 
 #include "llvm/Transforms/IPO/SCCP.h"
 #include "IPOOptions.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/BlockFrequencyInfo.h"
 #include "llvm/Analysis/PostDominators.h"
@@ -21,6 +23,7 @@
 #include "llvm/Analysis/ValueLattice.h"
 #include "llvm/Analysis/ValueLatticeUtils.h"
 #include "llvm/Analysis/ValueTracking.h"
+#include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/IR/AttributeMask.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DIBuilder.h"
@@ -97,6 +100,21 @@ static void findReturnsToZap(Function &F,
       if (!isa<UndefValue>(RI->getOperand(0)))
         ReturnsToZap.push_back(RI);
   }
+}
+
+/// Look through aliases and qualifiers, but never use the pointee's size.
+static uint64_t getGlobalDebugSizeInBits(const DIType *Ty) {
+  static constexpr dwarf::Tag SizePreservingTags[] = {
+      dwarf::DW_TAG_typedef,        dwarf::DW_TAG_template_alias,
+      dwarf::DW_TAG_const_type,     dwarf::DW_TAG_volatile_type,
+      dwarf::DW_TAG_restrict_type,  dwarf::DW_TAG_atomic_type,
+      dwarf::DW_TAG_immutable_type, dwarf::DW_TAG_LLVM_ptrauth_type};
+  SmallPtrSet<const DIType *, 4> Visited;
+  while (Ty && !Ty->getSizeInBits() &&
+         is_contained(SizePreservingTags, Ty->getTag()) &&
+         Visited.insert(Ty).second)
+    Ty = cast<DIDerivedType>(Ty)->getBaseType();
+  return Ty ? Ty->getSizeInBits() : 0;
 }
 
 static bool runIPSCCP(
@@ -343,11 +361,24 @@ static bool runIPSCCP(
     // initializer value.
     SmallVector<DIGlobalVariableExpression *, 1> GVEs;
     GV->getDebugInfo(GVEs);
-    if (GVEs.size() == 1) {
+    if (GVEs.size() > 1) {
+      // A shared global may also describe variables that cover only part of
+      // its storage. Only use the initializer for whole variables.
+      Type *Ty = GV->getValueType();
+      llvm::erase_if(GVEs, [&](DIGlobalVariableExpression *GVE) {
+        auto *Var = GVE->getVariable();
+        return !Var->isDefinition() || GVE->getExpression()->getNumElements() ||
+               Ty->isVectorTy() ||
+               TypeSize::getFixed(getGlobalDebugSizeInBits(Var->getType())) !=
+                   DL.getTypeSizeInBits(Ty);
+      });
+    }
+    if (!GVEs.empty()) {
       DIBuilder DIB(M);
       if (DIExpression *InitExpr = getExpressionForConstant(
               DIB, *GV->getInitializer(), *GV->getValueType()))
-        GVEs[0]->replaceOperandWith(1, InitExpr);
+        for (auto *GVE : GVEs)
+          GVE->replaceOperandWith(1, InitExpr);
     }
 
     MadeChanges = true;
