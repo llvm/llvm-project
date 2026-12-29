@@ -1119,6 +1119,30 @@ func.func @negative_fold_extract_shapecast(%arg0 : vector<16xf32>) -> vector<4x2
 
 // -----
 
+// CHECK-LABEL: negative_fold_extract_shapecast_scalable_scalar
+//       CHECK:   %[[V:.*]] = vector.shape_cast %{{.*}} : vector<2x[4]xi32> to vector<[8]xi32>
+//       CHECK:   %[[R:.*]] = vector.extract %[[V]][4] : i32 from vector<[8]xi32>
+//       CHECK:   return %[[R]] : i32
+func.func @negative_fold_extract_shapecast_scalable_scalar(%arg0: vector<2x[4]xi32>) -> i32 {
+  %0 = vector.shape_cast %arg0 : vector<2x[4]xi32> to vector<[8]xi32>
+  %1 = vector.extract %0[4] : i32 from vector<[8]xi32>
+  return %1 : i32
+}
+
+// -----
+
+// CHECK-LABEL: negative_fold_extract_shapecast_scalable_subvec
+//       CHECK:   %[[V:.*]] = vector.shape_cast %{{.*}} : vector<5x1x3x[2]xf32> to vector<[15]x2xf32>
+//       CHECK:   %[[R:.*]] = vector.extract %[[V]][5] : vector<2xf32> from vector<[15]x2xf32>
+//       CHECK:   return %[[R]] : vector<2xf32>
+func.func @negative_fold_extract_shapecast_scalable_subvec(%arg0: vector<5x1x3x[2]xf32>) -> vector<2xf32> {
+  %0 = vector.shape_cast %arg0 : vector<5x1x3x[2]xf32> to vector<[15]x2xf32>
+  %1 = vector.extract %0[5] : vector<2xf32> from vector<[15]x2xf32>
+  return %1 : vector<2xf32>
+}
+
+// -----
+
 // CHECK-LABEL: fold_extract_shapecast_to_shapecast
 //  CHECK-SAME: (%[[ARG:.+]]: vector<3x4xf32>)
 //       CHECK:   %[[R:.+]] = vector.shape_cast %[[ARG]] : vector<3x4xf32> to vector<12xf32>
