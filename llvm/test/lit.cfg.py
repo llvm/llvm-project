@@ -643,6 +643,10 @@ if config.target_triple:
     # Direct object generation
     if not config.target_triple.startswith(("nvptx", "xcore")):
         config.available_features.add("object-emission")
+    # Targets whose assembly output (HLASM on z/OS) does not support GNU
+    # assembler syntax.
+    if not re.match(r".*-(zos)", config.target_triple):
+        config.available_features.add("gnu-asm-syntax")
 
 if config.have_llvm_driver:
     config.available_features.add("llvm-driver")
