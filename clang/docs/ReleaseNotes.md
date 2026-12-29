@@ -1648,6 +1648,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Clang no longer rejects immediate-escalating expressions in constexpr member
   functions of class templates.
 
+- Fixed a crash when `__make_signed` or `__make_unsigned` is applied to an enumeration type that is still incomplete.
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
