@@ -1,13 +1,22 @@
 ; RUN: llc < %s -mtriple=x86_64-windows-msvc -mattr=+egpr -regalloc=greedy | FileCheck %s --check-prefixes=CHECK,ALLOC
 ; RUN: llc < %s -mtriple=x86_64-windows-msvc -mattr=+egpr -regalloc=basic | FileCheck %s --check-prefixes=CHECK,ALLOC
 ; RUN: llc < %s -mtriple=x86_64-windows-msvc -mattr=+egpr -regalloc=pbqp | FileCheck %s --check-prefixes=CHECK,ALLOC
-; RUN: llc < %s -mtriple=x86_64-windows-msvc -mattr=+egpr -x86-setjmp-csr-warning-threshold=1 2>&1 | FileCheck %s --check-prefix=WARN
+; RUN: llc < %s -mtriple=x86_64-windows-msvc -mattr=+egpr -x86-setjmp-csr-warning-threshold=1 -pass-remarks-output=%t.yaml -pass-remarks-filter=x86-reg-info -o /dev/null
+; RUN: FileCheck %s --check-prefix=REMARK < %t.yaml
+; RUN: llc < %s -mtriple=x86_64-windows-msvc -mattr=+egpr -x86-setjmp-csr-warning-threshold=1 2>&1 | FileCheck %s --check-prefix=QUIET --allow-empty
 ;
-; Test that warnings are emitted exactly once per setjmp function.
-; WARN: warning: {{.*}}callee-saved register(s) reserved due to setjmp in 'test_setjmp_i64'
-; WARN-NOT: warning: {{.*}}callee-saved register(s) reserved due to setjmp in 'test_setjmp_i64'
-; WARN: warning: {{.*}}callee-saved register(s) reserved due to setjmp in 'test_setjmp_i32'
-; WARN-NOT: warning: {{.*}}callee-saved register(s) reserved due to setjmp in 'test_setjmp_i32'
+; The reserved registers cost performance but are not something the user can
+; act on, so this is a remark, which needs asking for, and not a warning, which
+; -Werror would turn into an error on ordinary input.
+; QUIET-NOT: {{warning|error}}
+;
+; Test that the remark is emitted exactly once per setjmp function.
+; REMARK: Name: SetjmpReservedCSR
+; REMARK-NEXT: Function: test_setjmp_i64
+; REMARK-NOT: Function: test_setjmp_i64
+; REMARK: Name: SetjmpReservedCSR
+; REMARK-NEXT: Function: test_setjmp_i32
+; REMARK-NOT: Function: test_setjmp_i32
 
 ; Test that R30 and R31 and all their sub-registers (r30d, r31d) are not
 ; allocated in functions that call setjmp (returns_twice) with Win64 APX
