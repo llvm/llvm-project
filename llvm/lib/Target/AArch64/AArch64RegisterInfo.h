@@ -151,6 +151,10 @@ public:
                       unsigned DstSubReg, const TargetRegisterClass *NewRC,
                       LiveIntervals &LIS) const override;
 
+  bool
+  shouldCoalesceReservedPhysReg(Register VirtReg, MCRegister PhysReg,
+                                const MachineRegisterInfo &MRI) const override;
+
   void getOffsetOpcodes(const StackOffset &Offset,
                         SmallVectorImpl<uint64_t> &Ops) const override;
 

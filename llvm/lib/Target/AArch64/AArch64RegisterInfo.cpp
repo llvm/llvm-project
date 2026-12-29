@@ -1494,6 +1494,33 @@ bool AArch64RegisterInfo::shouldCoalesce(
   return true;
 }
 
+bool AArch64RegisterInfo::shouldCoalesceReservedPhysReg(
+    Register VirtReg, MCRegister PhysReg,
+    const MachineRegisterInfo &MRI) const {
+  if (PhysReg != AArch64::SP && PhysReg != AArch64::WSP)
+    return true;
+
+  // SP can only be copied to and from a general purpose register. The FMOV and
+  // MSR that copy such a register to an FP register or to NZCV read encoding 31
+  // as the zero register, and no spare register is left to go through when the
+  // copy is expanded.
+  auto IsGPR = [&](const MachineOperand &MO) {
+    MCRegister Reg =
+        MO.getReg().isVirtual()
+            ? MCRegister(MRI.getRegClass(MO.getReg())->getRegister(0))
+            : MO.getReg().asMCReg();
+    if (MO.getSubReg())
+      Reg = getSubReg(Reg, MO.getSubReg());
+    return AArch64::GPR64allRegClass.contains(Reg) ||
+           AArch64::GPR32allRegClass.contains(Reg);
+  };
+  return all_of(MRI.reg_nodbg_instructions(VirtReg),
+                [&](const MachineInstr &MI) {
+                  return !MI.isCopy() ||
+                         (IsGPR(MI.getOperand(0)) && IsGPR(MI.getOperand(1)));
+                });
+}
+
 bool AArch64RegisterInfo::shouldAnalyzePhysregInMachineLoopInfo(
     MCRegister R) const {
   return R == AArch64::VG;
