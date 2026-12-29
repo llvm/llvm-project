@@ -148,6 +148,182 @@ def PDL_AttributeOp : PDL_Op<"attribute"> {
 }
 
 //===----------------------------------------------------------------------===//
+// pdl::BlockArgOp
+//===----------------------------------------------------------------------===//
+
+def PDL_BlockArgOp : PDL_Op<"block_arg"> {
+  let summary = "Extract a block argument by index";
+  let description = [{
+    `pdl.block_arg` operations extract a block argument from a block at a
+    given index. This is used for matching block arguments within regions,
+    such as loop induction variables or function parameters. An optional
+    `valueType` operand constrains the type of the extracted block argument.
+    If the block has no argument at the given index, the match fails. When the
+    parent `pdl.block` constrains the argument count to exactly N, the index
+    must be less than N.
+
+    This operation is only valid in the matcher; it is rejected within a
+    `pdl.rewrite`.
+
+    Example:
+
+    ```mlir
+    // Extract the first block argument:
+    %block = pdl.block 0 of %region
+    %arg0 = pdl.block_arg 0 of %block
+
+    // Extract a typed block argument:
+    %type = pdl.type : i32
+    %arg0 = pdl.block_arg 0 of %block : %type
+    ```
+  }];
+
+  let arguments = (ins PDL_Block:$parent,
+                       ConfinedAttr<I32Attr, [IntNonNegative]>:$index,
+                       Optional<PDL_Type>:$valueType);
+  let results = (outs PDL_Value:$val);
+  let assemblyFormat = "$index `of` $parent (`:` $valueType^)? attr-dict";
+  let builders = [
+    OpBuilder<(ins "Type":$resultType, "Value":$parent, "IntegerAttr":$index), [{
+      build($_builder, $_state, resultType, parent, index, Value());
+    }]>,
+    OpBuilder<(ins "Value":$parent, "unsigned":$index,
+                   CArg<"Value", "{}">:$valueType), [{
+      build($_builder, $_state, $_builder.getType<ValueType>(), parent,
+            $_builder.getI32IntegerAttr(index), valueType);
+    }]>,
+  ];
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// pdl::BlockArgsOp
+//===----------------------------------------------------------------------===//
+
+def PDL_BlockArgsOp : PDL_Op<"block_args"> {
+  let summary = "Extract a block argument group from a block";
+  let description = [{
+    `pdl.block_args` operations extract a range of block arguments from a block.
+    If an index is provided, this operation extracts block arguments starting
+    from that index. If no index is provided, this operation extracts all block
+    arguments. An optional `valueType` operand constrains the types of the
+    extracted range. When the result is a single `!pdl.value`, exactly one
+    argument must remain from the index onwards. If the block has fewer
+    arguments than the index, the match fails. When the parent `pdl.block`
+    constrains the argument count to exactly N, the index must not exceed N
+    (and must be less than N for the single value form).
+
+    This operation is only valid in the matcher; it is rejected within a
+    `pdl.rewrite`.
+
+    Example:
+
+    ```mlir
+    // Extract all block arguments:
+    %block = pdl.block 0 of %region
+    %args = pdl.block_args of %block
+
+    // Extract block arguments starting at index 1:
+    %block = pdl.block 0 of %region
+    %rest = pdl.block_args 1 of %block -> !pdl.range<value>
+
+    // Extract a single block argument at index 0 (scalar):
+    %block = pdl.block 0 of %region
+    %arg0 = pdl.block_args 0 of %block -> !pdl.value
+    ```
+  }];
+
+  let arguments = (ins PDL_Block:$parent,
+                       OptionalAttr<ConfinedAttr<I32Attr, [IntNonNegative]>>:$index,
+                       Optional<PDL_RangeOf<PDL_Type>>:$valueType);
+  let results = (outs PDL_InstOrRangeOf<PDL_Value>:$val);
+  let assemblyFormat = [{
+    ($index^)? `of` $parent (`:` $valueType^)?
+    custom<ResultsValueType>(ref($index), type($val)) attr-dict
+  }];
+  let builders = [
+    OpBuilder<(ins "Type":$resultType, "Value":$parent,
+                   "std::optional<unsigned>":$index,
+                   CArg<"Value", "{}">:$valueType), [{
+      build($_builder, $_state, resultType, parent,
+            index ? $_builder.getI32IntegerAttr(*index) : IntegerAttr(),
+            valueType);
+    }]>,
+    OpBuilder<(ins "Value":$parent, CArg<"Value", "{}">:$valueType), [{
+      build($_builder, $_state,
+            RangeType::get($_builder.getType<ValueType>()), parent,
+            IntegerAttr(), valueType);
+    }]>,
+  ];
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// pdl::BlockOp
+//===----------------------------------------------------------------------===//
+
+def PDL_BlockOp : PDL_Op<"block"> {
+  let summary = "Extract a block from a region by index";
+  let description = [{
+    `pdl.block` operations extract a block from a region at a given index. The
+    provided index is zero-based, where index 0 refers to the entry block. If
+    the region has no block at the given index, the match fails.
+
+    The number of block arguments can optionally be constrained: `args(N)`
+    requires exactly N arguments and `args(at_least N)` requires at least N
+    arguments. Without a constraint, any number of arguments is accepted.
+
+    This operation is only valid in the matcher; it is rejected within a
+    `pdl.rewrite`, and on a `pdl.region` marked `empty`.
+
+    Example:
+
+    ```mlir
+    // Extract the entry block of a region (unconstrained arguments):
+    %region = pdl.region 0 of %operation
+    %block = pdl.block 0 of %region
+
+    // Extract the entry block constrained to have zero arguments:
+    %block0 = pdl.block 0 of %region args(0)
+
+    // Extract the second block constrained to have at least one argument:
+    %block1 = pdl.block 1 of %region args(at_least 1)
+    ```
+  }];
+
+  let arguments = (ins PDL_Region:$parent,
+                       ConfinedAttr<I32Attr, [IntNonNegative]>:$index,
+                       OptionalAttr<ConfinedAttr<I32Attr, [IntNonNegative]>>
+                         :$argCount,
+                       UnitAttr:$argCountAtLeast);
+  let results = (outs PDL_Block:$block);
+  let assemblyFormat = [{
+    $index `of` $parent `` custom<BlockArgCount>($argCount, $argCountAtLeast)
+    attr-dict
+  }];
+  let builders = [
+    OpBuilder<(ins "Value":$parent, "unsigned":$index,
+                   CArg<"std::optional<unsigned>", "std::nullopt">:$argCount,
+                   CArg<"bool", "false">:$argCountAtLeast), [{
+      build($_builder, $_state, $_builder.getType<BlockType>(), parent,
+            $_builder.getI32IntegerAttr(index),
+            argCount ? $_builder.getI32IntegerAttr(*argCount) : IntegerAttr(),
+            argCountAtLeast ? $_builder.getUnitAttr() : UnitAttr());
+    }]>,
+  ];
+  let extraClassDeclaration = [{
+    /// Returns the exact number of block arguments required by this op, or
+    /// std::nullopt if the count is unconstrained or only a lower bound.
+    std::optional<unsigned> getExactArgCount() {
+      if (getArgCountAtLeast())
+        return std::nullopt;
+      return getArgCount();
+    }
+  }];
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
 // pdl::EraseOp
 //===----------------------------------------------------------------------===//
 
@@ -166,6 +342,32 @@ def PDL_EraseOp : PDL_Op<"erase", [HasParent<"pdl::RewriteOp">]> {
   }];
   let arguments = (ins PDL_Operation:$opValue);
   let assemblyFormat = "$opValue attr-dict";
+}
+
+//===----------------------------------------------------------------------===//
+// pdl::MoveBlockOp
+//===----------------------------------------------------------------------===//
+
+def PDL_MoveBlockOp
+    : PDL_Op<"move_block", [HasParent<"pdl::RewriteOp">]> {
+  let summary = "Move a block before a destination block";
+  let description = [{
+    `pdl.move_block` operations are used within `pdl.rewrite` regions to move
+    a source block before a destination block. This corresponds to
+    `PatternRewriter::moveBlockBefore`. Both blocks must be values from the
+    matcher. If the destination block is nested within the source block, the
+    rewrite fails.
+
+    Example:
+
+    ```mlir
+    pdl.move_block %source_block before %dest_block
+    ```
+  }];
+
+  let arguments = (ins PDL_Block:$sourceBlock, PDL_Block:$destBlock);
+  let assemblyFormat = "$sourceBlock `before` $destBlock attr-dict";
+  let hasVerifier = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -267,12 +469,37 @@ def PDL_OperationOp : PDL_Op<"operation", [AttrSizedOperandSegments]> {
     a handle to the operation itself. Handles to the results of the operation
     can be extracted via `pdl.result`.
 
+    An optional `parentBlock` operand may be specified to scope the operation
+    match to a specific block. When set, the operation only matches if it is a
+    direct child of the given block (operations nested deeper do not match).
+    This is typically used for matching inner operations within region/block
+    structural patterns. `parentBlock` is only valid in the matcher; it is
+    rejected within a `pdl.rewrite`.
+
+    Within a `pdl.rewrite`, two further optional parts are available (both are
+    rejected in the matcher):
+
+    * `regions(N)` creates the operation with N empty regions, which can then
+      be navigated with `pdl.region` and filled with `pdl.take_region`.
+    * `before %anchor` creates the operation immediately before the operation
+      `%anchor` instead of at the default insertion point (before the root of
+      the match). All operands of the new operation must dominate `%anchor`.
+
     Example:
 
     ```mlir
     // Define an instance of a `foo.op` operation.
     %op = pdl.operation "foo.op"(%arg0, %arg1 : !pdl.value, !pdl.value)
       {"attrA" = %attr0} -> (%type, %type : !pdl.type, !pdl.type)
+
+    // Define an operation scoped to a specific block.
+    %region = pdl.region 0 of %op
+    %block = pdl.block 0 of %region
+    %inner = pdl.operation "bar.op" in %block
+
+    // Within a `pdl.rewrite`: create an operation with one empty region,
+    // inserted immediately before `%inner`.
+    %new = pdl.operation "baz.op" regions(1) before %inner
     ```
 
     When used within a matching context, the name of the operation may be
@@ -353,12 +580,20 @@ def PDL_OperationOp : PDL_Op<"operation", [AttrSizedOperandSegments]> {
                        Variadic<PDL_InstOrRangeOf<PDL_Value>>:$operandValues,
                        Variadic<PDL_Attribute>:$attributeValues,
                        StrArrayAttr:$attributeValueNames,
-                       Variadic<PDL_InstOrRangeOf<PDL_Type>>:$typeValues);
+                       Variadic<PDL_InstOrRangeOf<PDL_Type>>:$typeValues,
+                       Optional<PDL_Block>:$parentBlock,
+                       OptionalAttr<ConfinedAttr<I32Attr, [IntNonNegative]>>
+                         :$regionCount,
+                       Optional<PDL_Operation>:$insertBeforeOp);
   let results = (outs PDL_Operation:$op);
   let assemblyFormat = [{
-    ($opName^)? (`(` $operandValues^ `:` type($operandValues) `)`)?
+    ($opName^)? (`(` $operandValues^ `:` type($operandValues) `)`)? ``
     custom<OperationOpAttributes>($attributeValues, $attributeValueNames)
-    (`->` `(` $typeValues^ `:` type($typeValues) `)`)? attr-dict
+    (`->` `(` $typeValues^ `:` type($typeValues) `)`)?
+    (`regions` `(` $regionCount^ `)`)?
+    (`in` $parentBlock^)?
+    (`before` $insertBeforeOp^)?
+    attr-dict
   }];
 
   let builders =
@@ -366,12 +601,18 @@ def PDL_OperationOp : PDL_Op<"operation", [AttrSizedOperandSegments]> {
                      CArg<"ValueRange", "{}">:$operandValues,
                      CArg<"ArrayRef<StringRef>", "{}">:$attrNames,
                      CArg<"ValueRange", "{}">:$attrValues,
-                     CArg<"ValueRange", "{}">:$resultTypes),
+                     CArg<"ValueRange", "{}">:$resultTypes,
+                     CArg<"Value", "{}">:$parentBlock,
+                     CArg<"std::optional<unsigned>", "std::nullopt">:$regionCount,
+                     CArg<"Value", "{}">:$insertBeforeOp),
                  [{
       auto nameAttr = name ? $_builder.getStringAttr(*name) : StringAttr();
       build($_builder, $_state, $_builder.getType<OperationType>(), nameAttr,
             operandValues, attrValues, $_builder.getStrArrayAttr(attrNames),
-            resultTypes);
+            resultTypes, parentBlock,
+            regionCount ? $_builder.getI32IntegerAttr(*regionCount)
+                        : IntegerAttr(),
+            insertBeforeOp);
     }]>,
   ];
   let extraClassDeclaration = [{
@@ -486,6 +727,58 @@ def PDL_RangeOp : PDL_Op<"range", [Pure, HasParent<"pdl::RewriteOp">]> {
     custom<RangeType>(ref(type($arguments)), type($result))
     attr-dict
   }];
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// pdl::RegionOp
+//===----------------------------------------------------------------------===//
+
+def PDL_RegionOp : PDL_Op<"region"> {
+  let summary = "Extract a region from an operation by index";
+  let description = [{
+    `pdl.region` operations extract a region from an operation at a given
+    index. The provided index is zero-based.
+
+    In the matcher, the match fails if the operation has no region at the
+    given index. The optional `empty` keyword additionally requires the region
+    to have zero blocks; a `pdl.block` cannot navigate into such a region.
+
+    Within a `pdl.rewrite`, the operation must be a `pdl.operation` created in
+    the same rewrite, and the index must be less than the number of regions it
+    is created with (see `regions(N)` on `pdl.operation`). Regions of matched
+    operations are navigated in the matcher instead. `empty` is not allowed
+    within a `pdl.rewrite`.
+
+    Example:
+
+    ```mlir
+    // Extract the first region of an operation:
+    %operation = pdl.operation ...
+    %region = pdl.region 0 of %operation
+
+    // Match a second region that has no blocks:
+    %else = pdl.region 1 of %operation empty
+
+    // Within a `pdl.rewrite`, navigate the region of a newly created op:
+    %new = pdl.operation "foo.op" regions(1)
+    %newRegion = pdl.region 0 of %new
+    ```
+  }];
+
+  let arguments = (ins PDL_Operation:$parent,
+                       ConfinedAttr<I32Attr, [IntNonNegative]>:$index,
+                       UnitAttr:$empty);
+  let results = (outs PDL_Region:$region);
+  let assemblyFormat = "$index `of` $parent (`empty` $empty^)? attr-dict";
+  let builders = [
+    OpBuilder<(ins "Value":$parent, "unsigned":$index,
+                   CArg<"bool", "false">:$empty), [{
+      build($_builder, $_state, $_builder.getType<RegionType>(), parent,
+            $_builder.getI32IntegerAttr(index),
+            empty ? $_builder.getUnitAttr() : UnitAttr());
+    }]>,
+  ];
   let hasVerifier = 1;
 }
 
@@ -680,6 +973,37 @@ def PDL_RewriteOp : PDL_Op<"rewrite", [
     attr-dict-with-keyword
   }];
   let hasRegionVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// pdl::TakeRegionOp
+//===----------------------------------------------------------------------===//
+
+def PDL_TakeRegionOp
+    : PDL_Op<"take_region", [HasParent<"pdl::RewriteOp">]> {
+  let summary = "Move all blocks of a region to the start of another region";
+  let description = [{
+    `pdl.take_region` operations are used within `pdl.rewrite` regions to move
+    all blocks from a source region to the start of a destination region,
+    leaving the source region empty. This corresponds to
+    `PatternRewriter::inlineRegionBefore(*source, *dest, dest->begin())` (which
+    matches `Region::takeBody` when the destination region is empty).
+
+    The source region must be a value from the matcher. The destination region
+    must be a value from the matcher or a region of an operation created in the
+    same rewrite. If the destination region is nested within the source
+    region, the rewrite fails.
+
+    Example:
+
+    ```mlir
+    pdl.take_region %source_region before %dest_region
+    ```
+  }];
+
+  let arguments = (ins PDL_Region:$sourceRegion, PDL_Region:$destRegion);
+  let assemblyFormat = "$sourceRegion `before` $destRegion attr-dict";
+  let hasVerifier = 1;
 }
 
 //===----------------------------------------------------------------------===//

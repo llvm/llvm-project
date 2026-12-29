@@ -23,12 +23,39 @@ using namespace mlir::pdl;
 //===----------------------------------------------------------------------===//
 
 /// Returns true if the given operation is used by a "binding" pdl operation.
-static bool hasBindingUse(Operation *op) {
-  for (Operation *user : op->getUsers())
-    // A result by itself is not binding, it must also be bound.
-    if (!isa<ResultOp, ResultsOp>(user) || hasBindingUse(user))
-      return true;
+static bool hasBindingUse(Operation *op, DenseSet<Operation *> &visited) {
+  if (!visited.insert(op).second)
+    return false;
+  for (OpOperand &use : op->getUses()) {
+    Operation *user = use.getOwner();
+    // Results, regions, blocks, and block arguments derived from this operation
+    // are not binding by themselves; they must also be bound. An operation
+    // placed `in` a block is binding, like any other operation user: it is
+    // structurally bound itself (see `verifyHasBindingUse`), and connectivity
+    // to the rest of the pattern is checked separately.
+    if (isa<ResultOp, ResultsOp, RegionOp, BlockOp>(user)) {
+      if (hasBindingUse(user, visited))
+        return true;
+      continue;
+    }
+    if (auto blockArgOp = dyn_cast<BlockArgOp>(user)) {
+      if (use.get() != blockArgOp.getParent() || hasBindingUse(user, visited))
+        return true;
+      continue;
+    }
+    if (auto blockArgsOp = dyn_cast<BlockArgsOp>(user)) {
+      if (use.get() != blockArgsOp.getParent() || hasBindingUse(user, visited))
+        return true;
+      continue;
+    }
+    return true;
+  }
   return false;
+}
+
+static bool hasBindingUse(Operation *op) {
+  DenseSet<Operation *> visited;
+  return hasBindingUse(op, visited);
 }
 
 /// Returns success if the given operation is not in the main matcher body or
@@ -37,6 +64,11 @@ static LogicalResult verifyHasBindingUse(Operation *op) {
   // If the parent is not a pattern, there is nothing to do.
   if (!llvm::isa_and_nonnull<PatternOp>(op->getParentOp()))
     return success();
+  // An OperationOp with a parentBlock is structurally bound to its containing
+  // block -- it is inherently connected to the pattern's match tree.
+  if (auto opOp = dyn_cast<OperationOp>(op))
+    if (opOp.getParentBlock())
+      return success();
   if (hasBindingUse(op))
     return success();
   return op->emitOpError(
@@ -44,8 +76,21 @@ static LogicalResult verifyHasBindingUse(Operation *op) {
       "`pdl.pattern`");
 }
 
-/// Visits all the pdl.operand(s), pdl.result(s), and pdl.operation(s)
-/// connected to the given operation.
+/// Returns true if the given operation is nested directly within a
+/// `pdl.rewrite`.
+static bool isWithinRewrite(Operation *op) {
+  return isa_and_nonnull<RewriteOp>(op->getParentOp());
+}
+
+/// Returns true if the given value is defined in the matcher body of a
+/// `pdl.pattern`, i.e. outside of its `pdl.rewrite`.
+static bool isDefinedInMatcher(Value value) {
+  return isa_and_nonnull<PatternOp>(value.getParentRegion()->getParentOp());
+}
+
+/// Visits all the pdl.operand(s), pdl.result(s), pdl.operation(s),
+/// pdl.region(s), pdl.block(s), and pdl.block_arg(s) connected to the given
+/// operation.
 static void visit(Operation *op, DenseSet<Operation *> &visited) {
   // If the parent is not a pattern, there is nothing to do.
   if (!isa<PatternOp>(op->getParentOp()) || isa<RewriteOp>(op))
@@ -60,10 +105,14 @@ static void visit(Operation *op, DenseSet<Operation *> &visited) {
       .Case([&visited](OperationOp operation) {
         for (Value operand : operation.getOperandValues())
           visit(operand.getDefiningOp(), visited);
+        // Traverse the parent block if this operation is scoped.
+        if (Value block = operation.getParentBlock())
+          visit(block.getDefiningOp(), visited);
       })
-      .Case<ResultOp, ResultsOp>([&visited](auto result) {
-        visit(result.getParent().getDefiningOp(), visited);
-      });
+      .Case<ResultOp, ResultsOp, RegionOp, BlockOp, BlockArgOp, BlockArgsOp>(
+          [&visited](auto childOp) {
+            visit(childOp.getParent().getDefiningOp(), visited);
+          });
 
   // Traverse the users.
   for (Operation *user : op->getUsers())
@@ -112,6 +161,122 @@ LogicalResult AttributeOp::verify() {
   }
   if (attrType)
     return emitOpError("expected only one of [`type`, `value`] to be set");
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
+// pdl::BlockArgOp
+//===----------------------------------------------------------------------===//
+
+/// Verifies an operation extracting block arguments starting at `index` from
+/// the block `parent`. When the parent `pdl.block` requires exactly N
+/// arguments, `index` must be less than N, or equal to N if `allowIndexAtEnd`
+/// is set (an empty trailing range).
+static LogicalResult verifyBlockArgAccess(Operation *op, Value parent,
+                                          std::optional<unsigned> index,
+                                          bool allowIndexAtEnd) {
+  if (isWithinRewrite(op)) {
+    return op->emitOpError("cannot be used within a `pdl.rewrite`")
+        .attachNote()
+        .append("extract block arguments in the matcher");
+  }
+  auto blockOp = parent.getDefiningOp<BlockOp>();
+  if (!index || !blockOp)
+    return success();
+  std::optional<unsigned> exactCount = blockOp.getExactArgCount();
+  if (!exactCount)
+    return success();
+  if (*index > *exactCount || (*index == *exactCount && !allowIndexAtEnd)) {
+    return op->emitOpError()
+           << "index " << *index << " is out of range for a block with exactly "
+           << *exactCount << " argument(s)";
+  }
+  return success();
+}
+
+LogicalResult BlockArgOp::verify() {
+  return verifyBlockArgAccess(*this, getParent(), getIndex(),
+                              /*allowIndexAtEnd=*/false);
+}
+
+//===----------------------------------------------------------------------===//
+// pdl::BlockArgsOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult BlockArgsOp::verify() {
+  bool isRange = isa<RangeType>(getType());
+  if (failed(
+          verifyValueGroupResultType(*this, getIndex().has_value(), getType())))
+    return failure();
+  if (getValueType() && !isRange) {
+    return emitOpError() << "expected `pdl.range<value>` result type when "
+                            "a value type range constraint is specified, but "
+                            "got: "
+                         << getType();
+  }
+  return verifyBlockArgAccess(*this, getParent(), getIndex(),
+                              /*allowIndexAtEnd=*/isRange);
+}
+
+//===----------------------------------------------------------------------===//
+// pdl::BlockOp
+//===----------------------------------------------------------------------===//
+
+static ParseResult parseBlockArgCount(OpAsmParser &p, IntegerAttr &argCount,
+                                      UnitAttr &argCountAtLeast) {
+  if (failed(p.parseOptionalKeyword("args")))
+    return success();
+  if (p.parseLParen())
+    return failure();
+  Builder &builder = p.getBuilder();
+  if (succeeded(p.parseOptionalKeyword("at_least")))
+    argCountAtLeast = builder.getUnitAttr();
+  int32_t count;
+  if (p.parseInteger(count) || p.parseRParen())
+    return failure();
+  argCount = builder.getI32IntegerAttr(count);
+  return success();
+}
+
+static void printBlockArgCount(OpAsmPrinter &p, BlockOp /*op*/,
+                               IntegerAttr argCount, UnitAttr argCountAtLeast) {
+  if (!argCount)
+    return;
+  p << " args(";
+  if (argCountAtLeast)
+    p << "at_least ";
+  p << argCount.getInt() << ')';
+}
+
+LogicalResult BlockOp::verify() {
+  if (isWithinRewrite(*this)) {
+    return emitOpError("cannot be used within a `pdl.rewrite`")
+        .attachNote()
+        .append("navigate blocks in the matcher");
+  }
+  if (getArgCountAtLeast() && !getArgCount())
+    return emitOpError("expected an argument count when `at_least` is set");
+  if (auto regionOp = getParent().getDefiningOp<RegionOp>();
+      regionOp && regionOp.getEmpty()) {
+    return emitOpError("cannot navigate into a region that is required to be "
+                       "empty")
+               .attachNote(regionOp.getLoc())
+           << "see region defined here";
+  }
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
+// pdl::MoveBlockOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult MoveBlockOp::verify() {
+  if (!isDefinedInMatcher(getSourceBlock()))
+    return emitOpError("expected the source block to be defined in the "
+                       "matcher");
+  if (!isDefinedInMatcher(getDestBlock()))
+    return emitOpError("expected the destination block to be defined in the "
+                       "matcher");
   return success();
 }
 
@@ -233,7 +398,8 @@ static LogicalResult verifyResultTypesAreInferrable(OperationOp op,
     // operand or the result of an input operation, it can be used.
     auto constrainsInput = [rewriterBlock](Operation *user) {
       return user->getBlock() != rewriterBlock &&
-             isa<OperandOp, OperandsOp, OperationOp>(user);
+             isa<OperandOp, OperandsOp, OperationOp, BlockArgOp, BlockArgsOp>(
+                 user);
     };
     if (TypeOp typeOp = dyn_cast<TypeOp>(resultTypeOp)) {
       if (typeOp.getConstantType() ||
@@ -255,10 +421,19 @@ static LogicalResult verifyResultTypesAreInferrable(OperationOp op,
 }
 
 LogicalResult OperationOp::verify() {
-  bool isWithinRewrite = isa_and_nonnull<RewriteOp>((*this)->getParentOp());
-  if (isWithinRewrite && !getOpName())
+  bool inRewrite = isWithinRewrite(*this);
+  if (inRewrite && !getOpName())
     return emitOpError("must have an operation name when nested within "
                        "a `pdl.rewrite`");
+  if (inRewrite && getParentBlock())
+    return emitOpError("cannot specify a parent block when nested within "
+                       "a `pdl.rewrite`");
+  if (!inRewrite && getRegionCount())
+    return emitOpError("can only specify a region count when nested within "
+                       "a `pdl.rewrite`");
+  if (!inRewrite && getInsertBeforeOp())
+    return emitOpError("can only specify an insertion point when nested "
+                       "within a `pdl.rewrite`");
   ArrayAttr attributeNames = getAttributeValueNamesAttr();
   auto attributeValues = getAttributeValues();
   if (attributeNames.size() != attributeValues.size()) {
@@ -271,7 +446,7 @@ LogicalResult OperationOp::verify() {
 
   // If the operation is within a rewrite body and doesn't have type inference,
   // ensure that the result types can be resolved.
-  if (isWithinRewrite && !mightHaveTypeInference()) {
+  if (inRewrite && !mightHaveTypeInference()) {
     if (failed(verifyResultTypesAreInferrable(*this, getTypeValues())))
       return failure();
   }
@@ -335,36 +510,46 @@ LogicalResult PatternOp::verifyRegions() {
   // user).
   bool first = true;
   DenseSet<Operation *> visited;
-  for (Operation &op : body.front()) {
-    // The following are the operations forming the connected component.
-    if (!isa<OperandOp, OperandsOp, ResultOp, ResultsOp, OperationOp>(op))
-      continue;
-
-    // Determine if the operation has a user in `pdl.rewrite`.
-    bool hasUserInRewrite = false;
-    for (Operation *user : op.getUsers()) {
-      Region *region = user->getParentRegion();
-      if (isa<RewriteOp>(user) ||
-          (region && isa<RewriteOp>(region->getParentOp()))) {
-        hasUserInRewrite = true;
-        break;
-      }
-    }
-
-    // If the operation does not have a user in `pdl.rewrite`, ignore it.
-    if (!hasUserInRewrite)
-      continue;
-
+  auto checkConnected = [&](Operation &op) -> LogicalResult {
     if (first) {
       // For the first operation, invoke visit.
       visit(&op, visited);
       first = false;
-    } else if (!visited.count(&op)) {
+    } else if (!visited.contains(&op)) {
       // For the subsequent operations, check if already visited.
       return emitOpError("the operations must form a connected component")
           .attachNote(op.getLoc())
           .append("see a disconnected value / operation here");
     }
+    return success();
+  };
+
+  for (Operation &op : body.front()) {
+    // The following are the operations forming the connected component.
+    if (!isa<OperandOp, OperandsOp, ResultOp, ResultsOp, OperationOp, RegionOp,
+             BlockOp, BlockArgOp, BlockArgsOp>(op))
+      continue;
+
+    // Determine if the operation has a user in `pdl.rewrite`.
+    bool hasUserInRewrite = llvm::any_of(op.getUsers(), [](Operation *user) {
+      Region *region = user->getParentRegion();
+      return isa<RewriteOp>(user) ||
+             (region && isa<RewriteOp>(region->getParentOp()));
+    });
+
+    // If the operation does not have a user in `pdl.rewrite`, ignore it.
+    if (!hasUserInRewrite)
+      continue;
+
+    if (failed(checkConnected(op)))
+      return failure();
+  }
+
+  // Also verify that every matcher `pdl.operation` is connected to the pattern,
+  // even if it has no direct user in `pdl.rewrite`.
+  for (OperationOp op : body.front().getOps<OperationOp>()) {
+    if (failed(checkConnected(*op)))
+      return failure();
   }
 
   return success();
@@ -397,8 +582,9 @@ static ParseResult parseRangeType(OpAsmParser &p, TypeRange argumentTypes,
                                   Type &resultType) {
   // If arguments were provided, infer the result type from the argument list.
   if (!argumentTypes.empty()) {
-    resultType = RangeType::get(getRangeElementTypeOrSelf(argumentTypes[0]));
-    return success();
+    resultType =
+        p.getChecked<RangeType>(getRangeElementTypeOrSelf(argumentTypes[0]));
+    return success(static_cast<bool>(resultType));
   }
   // Otherwise, parse the type as a trailing type.
   return p.parseColonType(resultType);
@@ -418,6 +604,35 @@ LogicalResult RangeOp::verify() {
       return emitOpError("expected operand to have element type ")
              << elementType << ", but got " << operandElementType;
     }
+  }
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
+// pdl::RegionOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult RegionOp::verify() {
+  if (!isWithinRewrite(*this))
+    return success();
+  if (getEmpty())
+    return emitOpError("cannot require an empty region within a "
+                       "`pdl.rewrite`");
+
+  // Within a rewrite, only regions of operations created by the rewrite may be
+  // navigated.
+  auto opOp = getParent().getDefiningOp<OperationOp>();
+  if (!opOp || !isWithinRewrite(opOp)) {
+    return emitOpError("within a `pdl.rewrite`, expected the parent to be a "
+                       "`pdl.operation` created in the rewrite")
+        .attachNote()
+        .append("navigate regions of matched operations in the matcher");
+  }
+  unsigned regionCount = opOp.getRegionCount().value_or(0);
+  if (getIndex() >= regionCount) {
+    return emitOpError() << "index " << getIndex()
+                         << " is out of range for an operation created with "
+                         << regionCount << " region(s)";
   }
   return success();
 }
@@ -448,19 +663,15 @@ static ParseResult parseResultsValueType(OpAsmParser &p, IntegerAttr index,
   return success();
 }
 
-static void printResultsValueType(OpAsmPrinter &p, ResultsOp op,
+template <typename OpTy>
+static void printResultsValueType(OpAsmPrinter &p, OpTy /*op*/,
                                   IntegerAttr index, Type resultType) {
   if (index)
     p << " -> " << resultType;
 }
 
 LogicalResult ResultsOp::verify() {
-  if (!getIndex() && llvm::isa<pdl::ValueType>(getType())) {
-    return emitOpError() << "expected `pdl.range<value>` result type when "
-                            "no index is specified, but got: "
-                         << getType();
-  }
-  return success();
+  return verifyValueGroupResultType(*this, getIndex().has_value(), getType());
 }
 
 //===----------------------------------------------------------------------===//
@@ -497,6 +708,23 @@ LogicalResult RewriteOp::verifyRegions() {
 /// The default dialect is `pdl`.
 StringRef RewriteOp::getDefaultDialect() {
   return PDLDialect::getDialectNamespace();
+}
+
+//===----------------------------------------------------------------------===//
+// pdl::TakeRegionOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult TakeRegionOp::verify() {
+  if (!isDefinedInMatcher(getSourceRegion()))
+    return emitOpError("expected the source region to be defined in the "
+                       "matcher");
+  Value dest = getDestRegion();
+  if (!isDefinedInMatcher(dest) && !dest.getDefiningOp<RegionOp>()) {
+    return emitOpError("expected the destination region to be defined in the "
+                       "matcher or to be a region of an operation created in "
+                       "the rewrite");
+  }
+  return success();
 }
 
 //===----------------------------------------------------------------------===//

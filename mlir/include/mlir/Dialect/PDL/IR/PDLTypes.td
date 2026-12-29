@@ -39,6 +39,19 @@ def PDL_Attribute : PDL_Type<"Attribute", "attribute"> {
 }
 
 //===----------------------------------------------------------------------===//
+// pdl::BlockType
+//===----------------------------------------------------------------------===//
+
+def PDL_Block : PDL_Type<"Block", "block"> {
+  let summary = "PDL handle to an `mlir::Block *`";
+  let description = [{
+    This type represents a handle to an instance of an `mlir::Block *`,
+    bound to a value that is usable within a PDL pattern or rewrite.
+    Blocks are always accessed through a parent region.
+  }];
+}
+
+//===----------------------------------------------------------------------===//
 // pdl::OperationType
 //===----------------------------------------------------------------------===//
 
@@ -70,6 +83,18 @@ def PDL_Range : PDL_Type<"Range", "range"> {
   let genVerifyDecl = 1;
   let hasCustomAssemblyFormat = 1;
   let skipDefaultBuilders = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// pdl::RegionType
+//===----------------------------------------------------------------------===//
+
+def PDL_Region : PDL_Type<"Region", "region"> {
+  let summary = "PDL handle to an `mlir::Region *`";
+  let description = [{
+    This type represents a handle to an instance of an `mlir::Region *`,
+    bound to a value that is usable within a PDL pattern or rewrite.
+  }];
 }
 
 //===----------------------------------------------------------------------===//
