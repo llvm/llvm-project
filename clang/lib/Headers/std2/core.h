@@ -560,7 +560,7 @@ public:
 
   // The code units [pos, pos + n), with n clipped to the end of the text.
   // Panics if pos is past the end or if either end splits a character.
-  basic_string_view/a substr(self, size_type pos, size_type n = npos) safe {
+  [[nodiscard]] basic_string_view/a substr(self, size_type pos, size_type n = npos) safe {
     if (pos > self.size()) panic_impl("substr position is out of range");
     size_type len = self.size() - pos;
     if (n < len) len = n;
@@ -639,7 +639,7 @@ public:
   // The text without leading (trim_start), trailing (trim_end) or both
   // kinds of ASCII white space: space, tab, newline, vertical tab, form feed
   // and carriage return.
-  basic_string_view/a trim_start(self) noexcept safe {
+  [[nodiscard]] basic_string_view/a trim_start(self) noexcept safe {
     size_type b = 0;
     while (b < self.size() && is_space(self.p_[b])) ++b;
     unsafe {
@@ -648,7 +648,7 @@ public:
     }
   }
 
-  basic_string_view/a trim_end(self) noexcept safe {
+  [[nodiscard]] basic_string_view/a trim_end(self) noexcept safe {
     size_type e = self.size();
     while (e > 0 && is_space(self.p_[e - 1])) --e;
     unsafe {
@@ -657,7 +657,7 @@ public:
     }
   }
 
-  basic_string_view/a trim(self) noexcept safe {
+  [[nodiscard]] basic_string_view/a trim(self) noexcept safe {
     return self.trim_start().trim_end();
   }
 
@@ -712,7 +712,7 @@ public:
 
   // The text with every occurrence of from, found left to right without
   // overlap, replaced by to. An empty from panics.
-  basic_string<value_type> replace_all(self, basic_string_view from,
+  [[nodiscard]] basic_string<value_type> replace_all(self, basic_string_view from,
                                        basic_string_view to) safe {
     if (from.empty()) panic_impl("replace_all of an empty text");
     basic_string<value_type> out{};
@@ -1028,7 +1028,7 @@ template<class T+>
 choice optional;
 
 template<class T+, class E+>
-choice expected {
+choice [[nodiscard]] expected {
   [[safety::unwrap]] ok(T),
   err(E);
 
@@ -2848,7 +2848,7 @@ basic_string
   }
 
   // The searches and tests of basic_string_view, on this string's text.
-  basic_string_view<value_type> substr(self const^, size_type pos, size_type n = size_type(-1)) safe {
+  [[nodiscard]] basic_string_view<value_type> substr(self const^, size_type pos, size_type n = size_type(-1)) safe {
     return self.str().substr(pos, n);
   }
 
@@ -2880,15 +2880,15 @@ basic_string
     return self.str().find(c, pos);
   }
 
-  basic_string_view<value_type> trim(self const^) noexcept safe {
+  [[nodiscard]] basic_string_view<value_type> trim(self const^) noexcept safe {
     return self.str().trim();
   }
 
-  basic_string_view<value_type> trim_start(self const^) noexcept safe {
+  [[nodiscard]] basic_string_view<value_type> trim_start(self const^) noexcept safe {
     return self.str().trim_start();
   }
 
-  basic_string_view<value_type> trim_end(self const^) noexcept safe {
+  [[nodiscard]] basic_string_view<value_type> trim_end(self const^) noexcept safe {
     return self.str().trim_end();
   }
 
@@ -2912,7 +2912,7 @@ basic_string
     return self.str().is_ascii();
   }
 
-  basic_string replace_all(self const^, basic_string_view<value_type> from,
+  [[nodiscard]] basic_string replace_all(self const^, basic_string_view<value_type> from,
                            basic_string_view<value_type> to) safe {
     return self.str().replace_all(from, to);
   }
@@ -2940,13 +2940,13 @@ basic_string
 
   // A copy with the ASCII letters a-z made upper case (to_upper) or A-Z
   // made lower case (to_lower); every other character is kept.
-  basic_string to_upper(self const^) safe {
+  [[nodiscard]] basic_string to_upper(self const^) safe {
     basic_string s = cpy self;
     mut s.set_ascii_case(true);
     return rel s;
   }
 
-  basic_string to_lower(self const^) safe {
+  [[nodiscard]] basic_string to_lower(self const^) safe {
     basic_string s = cpy self;
     mut s.set_ascii_case(false);
     return rel s;
@@ -4242,7 +4242,7 @@ class ref_cell
     return .some(ref{self->t_.get(), self->borrow_count_});
   }
 
-  ref borrow(self const^) noexcept safe {
+  [[nodiscard]] ref borrow(self const^) noexcept safe {
     auto opt = self.try_borrow();
     return match(rel opt) {
       .some(b) => rel b;
@@ -4258,7 +4258,7 @@ class ref_cell
     return .some(ref_mut{self->t_.get(), self->borrow_count_});
   }
 
-  ref_mut borrow_mut(self const^) noexcept safe {
+  [[nodiscard]] ref_mut borrow_mut(self const^) noexcept safe {
     auto opt = self.try_borrow_mut();
     return match(rel opt) {
       .some(b) => rel b;
@@ -5554,7 +5554,7 @@ public:
 
   // Passes buffered output to the operating system; false if that failed.
   // After anything but a write there is nothing to pass, and it returns true.
-  bool flush(self^) noexcept safe {
+  [[nodiscard]] bool flush(self^) noexcept safe {
     if (self->last_ != op::output) return true;
     unsafe {
       if (std::fflush(self->f_) != 0) return false;

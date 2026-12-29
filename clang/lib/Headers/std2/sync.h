@@ -1094,7 +1094,7 @@ public:
 
   // Blocks until the mutex is free. Panics if the calling thread already
   // holds it, which would otherwise wait for itself.
-  lock_guard lock(self const^) safe {
+  [[nodiscard]] lock_guard lock(self const^) safe {
     unsafe {
       detail::lock_must_be_free(self->mtx_.get());
       mut self->mtx_.get()->lock();
@@ -1221,7 +1221,7 @@ public:
   // lock and lock_shared block until the mutex can be taken in that mode.
   // They panic if the calling thread already holds a guard of this mutex,
   // exclusive or shared: a thread may hold only one.
-  lock_guard lock(self const^) safe  {
+  [[nodiscard]] lock_guard lock(self const^) safe  {
     unsafe {
       detail::lock_must_be_free(self->mtx_.get());
       self->mtx_.get()&->lock();
@@ -1230,7 +1230,7 @@ public:
     return lock_guard(self);
   }
 
-  shared_lock_guard lock_shared(self const^) safe {
+  [[nodiscard]] shared_lock_guard lock_shared(self const^) safe {
     unsafe {
       detail::lock_must_be_free(self->mtx_.get());
       self->mtx_.get()&->lock_shared();
