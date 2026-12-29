@@ -8,6 +8,7 @@ foo:
 
   std Z+12, r9
   std Z+30, r7
+  std Z+63, r11
 
   std Y+foo, r9
 
@@ -16,6 +17,7 @@ foo:
 
 ; CHECK: std Z+12, r9                 ; encoding: [0x94,0x86]
 ; CHECK: std Z+30, r7                 ; encoding: [0x76,0x8e]
+; CHECK: std Z+63, r11                ; encoding: [0xb7,0xae]
 
 ; CHECK: std Y+foo, r9                ; encoding: [0x98'A',0x82'A']
 
@@ -23,3 +25,4 @@ foo:
 ; INST: std Y+0, r0
 ; INST: std Z+12, r9
 ; INST: std Z+30, r7
+; INST: std Z+63, r11

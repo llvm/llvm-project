@@ -28,6 +28,8 @@ ldi r16, 0, 0
 # AVR2: expected a register
 ldd r24, 0x100
 # AVR2: expected Y or Z as base register
+ldd r24, r28+5
+# AVR2: expected Y or Z as base register
 ldd r24, X+22
 # AVR2: expected offset in range [0, 63]
 ldd r24, Y+97

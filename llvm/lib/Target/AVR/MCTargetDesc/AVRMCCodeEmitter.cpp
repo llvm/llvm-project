@@ -169,7 +169,6 @@ unsigned AVRMCCodeEmitter::encodeMemri(const MCInst &MI, unsigned OpNo,
       return 0;
     }
     OffsetBits = OffVal;
-    OffsetBits = OffsetOp.getImm();
   } else if (OffsetOp.isExpr()) {
     OffsetBits = 0;
     addFixup(Fixups, 0, OffsetOp.getExpr(), AVR::fixup_6);
