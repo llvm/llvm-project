@@ -31,6 +31,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -181,70 +182,13 @@ public:
   LLVM_ABI Expected<word_t> readSlow(unsigned NumBits);
 
   Expected<uint32_t> ReadVBR(const unsigned NumBits) {
-    Expected<unsigned> MaybeRead = Read(NumBits);
-    if (!MaybeRead)
-      return MaybeRead;
-    uint32_t Piece = MaybeRead.get();
-
-    assert(NumBits <= 32 && NumBits >= 1 && "Invalid NumBits value");
-    const uint32_t MaskBitOrder = (NumBits - 1);
-    const uint32_t Mask = 1UL << MaskBitOrder;
-
-    if ((Piece & Mask) == 0)
-      return Piece;
-
-    uint32_t Result = 0;
-    unsigned NextBit = 0;
-    while (true) {
-      Result |= (Piece & (Mask - 1)) << NextBit;
-
-      if ((Piece & Mask) == 0)
-        return Result;
-
-      NextBit += NumBits-1;
-      if (NextBit >= 32)
-        return createStringError(std::errc::illegal_byte_sequence,
-                                 "Unterminated VBR");
-
-      MaybeRead = Read(NumBits);
-      if (!MaybeRead)
-        return MaybeRead;
-      Piece = MaybeRead.get();
-    }
+    return readVBRImpl<uint32_t>(NumBits);
   }
 
   // Read a VBR that may have a value up to 64-bits in size. The chunk size of
   // the VBR must still be <= 32 bits though.
   Expected<uint64_t> ReadVBR64(const unsigned NumBits) {
-    Expected<uint64_t> MaybeRead = Read(NumBits);
-    if (!MaybeRead)
-      return MaybeRead;
-    uint32_t Piece = MaybeRead.get();
-    assert(NumBits <= 32 && NumBits >= 1 && "Invalid NumBits value");
-    const uint32_t MaskBitOrder = (NumBits - 1);
-    const uint32_t Mask = 1UL << MaskBitOrder;
-
-    if ((Piece & Mask) == 0)
-      return uint64_t(Piece);
-
-    uint64_t Result = 0;
-    unsigned NextBit = 0;
-    while (true) {
-      Result |= uint64_t(Piece & (Mask - 1)) << NextBit;
-
-      if ((Piece & Mask) == 0)
-        return Result;
-
-      NextBit += NumBits-1;
-      if (NextBit >= 64)
-        return createStringError(std::errc::illegal_byte_sequence,
-                                 "Unterminated VBR");
-
-      MaybeRead = Read(NumBits);
-      if (!MaybeRead)
-        return MaybeRead;
-      Piece = MaybeRead.get();
-    }
+    return readVBRImpl<uint64_t>(NumBits);
   }
 
   void SkipToFourByteBoundary() {
@@ -265,6 +209,35 @@ public:
     // Don't allow reserving more elements than the number of bits, assuming
     // at least one bit is needed to encode an element.
     return Size < BitcodeBytes.size() * 8;
+  }
+
+private:
+  /// Read a variable-bit-rate unsigned integer (uint32_t or uint64_t) encoded
+  /// in \p NumBits-bit chunks (low NumBits - 1 payload bits, MSB continuation).
+  template <typename T> Expected<T> readVBRImpl(const unsigned NumBits) {
+    static_assert(std::is_same_v<T, uint32_t> || std::is_same_v<T, uint64_t>,
+                  "Expected uint32_t or uint64_t");
+    assert(NumBits <= 32 && NumBits >= 1 && "Invalid NumBits value");
+    constexpr unsigned ResultBits = sizeof(T) * 8;
+    const uint32_t Mask = 1UL << (NumBits - 1);
+
+    T Result = 0;
+    unsigned NextBit = 0;
+    while (true) {
+      Expected<word_t> MaybeRead = Read(NumBits);
+      if (!MaybeRead)
+        return MaybeRead.takeError();
+      uint32_t Piece = MaybeRead.get();
+      Result |= T(Piece & (Mask - 1)) << NextBit;
+
+      if ((Piece & Mask) == 0)
+        return Result;
+
+      NextBit += NumBits - 1;
+      if (NextBit >= ResultBits)
+        return createStringError(std::errc::illegal_byte_sequence,
+                                 "Unterminated VBR");
+    }
   }
 };
 
