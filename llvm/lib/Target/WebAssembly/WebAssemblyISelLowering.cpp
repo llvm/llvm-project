@@ -2585,6 +2585,20 @@ static SDValue LowerConvertLow(SDValue Op, SelectionDAG &DAG) {
   if (FirstSrcVec.getValueType() != ExpectedSrcVT)
     return SDValue();
 
+  if (NumLanes == 4) {
+    // CONVERT_LOW_{S,U} only have a v2f64 pattern
+    // (f64x2.convert_low_i32x4_{s,u}). Converting all four lanes of a v4i32 in
+    // order converts the whole vector, so use a v4f32 {s,u}int_to_fp
+    // (f32x4.convert_i32x4_{s,u}) instead.
+    if (FirstOpcode == WebAssemblyISD::CONVERT_LOW_S)
+      return DAG.getNode(ISD::SINT_TO_FP, DL, MVT::v4f32, FirstSrcVec);
+    if (FirstOpcode == WebAssemblyISD::CONVERT_LOW_U)
+      return DAG.getNode(ISD::UINT_TO_FP, DL, MVT::v4f32, FirstSrcVec);
+    // f32x4.promote_low_f16x8 needs FP16.
+    if (!DAG.getSubtarget<WebAssemblySubtarget>().hasFP16())
+      return SDValue();
+  }
+
   auto Src = FirstSrcVec;
   if (NumLanes == 2 &&
       (FirstIndex != 0 || SecondIndex != 1 || FirstSrcVec != SecondSrcVec)) {
