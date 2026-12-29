@@ -192,6 +192,9 @@ class InlineSpiller : public Spiller {
   // Values that failed to remat at some point.
   SmallPtrSet<VNInfo*, 8> UsedValues;
 
+  // Tied defs moved into rematerialized registers, still to be spilled.
+  SmallVector<std::pair<MachineInstr *, Register>, 4> TiedRematSpills;
+
   // Dead defs generated during spilling.
   SmallVector<MachineInstr*, 8> DeadDefs;
 
@@ -235,6 +238,9 @@ private:
   void markValueUsed(LiveInterval *, VNInfo *);
   bool hasPhysRegAvailable(const MachineInstr &MI);
   bool reMaterializeFor(LiveInterval &, MachineInstr &MI);
+  bool reMaterializeTiedFor(LiveInterval &, MachineInstr &MI,
+                            const LiveRangeEdit::Remat &RM,
+                            ArrayRef<std::pair<MachineInstr *, unsigned>> Ops);
   void reMaterializeAll();
 
   bool coalesceStackAccess(MachineInstr *MI, Register Reg);
@@ -966,9 +972,9 @@ bool InlineSpiller::reMaterializeFor(LiveInterval &VirtReg, MachineInstr &MI) {
     return false;
   }
 
-  // If the instruction also writes VirtReg.reg, it had better not require the
-  // same register for uses and defs.
   if (RI.Tied) {
+    if (reMaterializeTiedFor(VirtReg, MI, RM, Ops))
+      return true;
     markValueUsed(&VirtReg, ParentVNI);
     LLVM_DEBUG(dbgs() << "\tcannot remat tied reg: " << UseIdx << '\t' << MI);
     return false;
@@ -1032,10 +1038,57 @@ bool InlineSpiller::reMaterializeFor(LiveInterval &VirtReg, MachineInstr &MI) {
   return true;
 }
 
+/// Rematerialize into a tied use, moving MI's tied def to the new register.
+/// VirtReg may be the original, so its live values must stay intact.
+bool InlineSpiller::reMaterializeTiedFor(
+    LiveInterval &VirtReg, MachineInstr &MI, const LiveRangeEdit::Remat &RM,
+    ArrayRef<std::pair<MachineInstr *, unsigned>> Ops) {
+  // Folding the stack slot into MI beats rematerializing a costlier def.
+  if (!TII.isAsCheapAsAMove(*RM.OrigMI) || MI.isBundled() ||
+      VirtReg.hasSubRanges())
+    return false;
+  for (const auto &[OpMI, OpIdx] : Ops) {
+    const MachineOperand &MO = OpMI->getOperand(OpIdx);
+    if (MO.getSubReg() || MO.isEarlyClobber())
+      return false;
+  }
+
+  SlotIndex DefIdx = LIS.getInstructionIndex(MI).getRegSlot();
+  VNInfo *DefVNI = VirtReg.getVNInfoAt(DefIdx);
+  if (!DefVNI || DefVNI->def != DefIdx)
+    return false;
+
+  if (!canGuaranteeAssignmentAfterRemat(VirtReg.reg(), MI))
+    return false;
+
+  Register NewVReg = Edit->createFrom(Original);
+  MRI.constrainRegClass(NewVReg, MRI.getRegClass(VirtReg.reg()));
+  SlotIndex RematIdx =
+      Edit->rematerializeAt(*MI.getParent(), MI, NewVReg, RM, TRI);
+  LIS.getInstructionFromIndex(RematIdx)->setDebugLoc(MI.getDebugLoc());
+  LLVM_DEBUG(dbgs() << "\tremat:  " << RematIdx << '\t'
+                    << *LIS.getInstructionFromIndex(RematIdx));
+
+  for (const auto &[OpMI, OpIdx] : Ops)
+    OpMI->getOperand(OpIdx).setReg(NewVReg);
+
+  if (VirtReg.getSegmentContaining(DefIdx)->end == DefIdx.getDeadSlot()) {
+    MI.addRegisterDead(NewVReg, &TRI);
+    VirtReg.removeValNo(DefVNI);
+  } else {
+    TiedRematSpills.emplace_back(&MI, NewVReg);
+  }
+  LLVM_DEBUG(dbgs() << "\t        " << DefIdx << '\t' << MI << '\n');
+
+  ++NumRemats;
+  return true;
+}
+
 /// reMaterializeAll - Try to rematerialize as many uses as possible,
 /// and trim the live ranges after.
 void InlineSpiller::reMaterializeAll() {
   UsedValues.clear();
+  TiedRematSpills.clear();
 
   // Try to remat before all uses of snippets.
   bool anyRemat = false;
@@ -1617,6 +1670,11 @@ void InlineSpiller::spillAll() {
                                      StackInt->getValNumInfo(0));
   LLVM_DEBUG(dbgs() << "Merged spilled regs: " << *StackInt << '\n');
 
+  for (auto [MI, Reg] : TiedRematSpills) {
+    assert(!LIS.hasInterval(Reg) && "Interval computed before its spill");
+    insertSpill(Reg, MI);
+  }
+
   // Spill around uses of all RegsToSpill.
   for (Register Reg : RegsToSpill) {
     spillAroundUses(Reg);
@@ -1668,6 +1726,8 @@ void InlineSpiller::spill(LiveRangeEdit &edit, AllocationOrder *order) {
 
   collectRegsToSpill();
   reMaterializeAll();
+  assert((!RegsToSpill.empty() || TiedRematSpills.empty()) &&
+         "Rematerialized tied def left without a spill");
 
   // Remat may handle everything.
   if (!RegsToSpill.empty())

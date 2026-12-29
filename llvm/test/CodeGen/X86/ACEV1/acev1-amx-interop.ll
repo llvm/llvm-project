@@ -48,6 +48,9 @@ define <256 x i32> @amx_tile_to_vector_on_ace_target() nounwind {
 ; so they spill with TILESTORED rather than the row-by-row TILEMOVROW sequence.
 define void @amx_spill_on_ace_target(ptr %out) nounwind {
 ; CHECK-LABEL: amx_spill_on_ace_target:
+; CHECK:         tdpbssd
+; CHECK:         tilezero %tmm[[ACC:[0-7]]]
+; CHECK-NEXT:    tdpbssd %tmm{{[0-7]}}, %tmm{{[0-7]}}, %tmm[[ACC]]
 ; CHECK:         tilestored %tmm{{[0-7]}}, {{.*}}(%r{{[a-z0-9]+}}
 ; CHECK:         tileloadd {{.*}}(%r{{[a-z0-9]+}}{{.*}}, %tmm{{[0-7]}}
   %t0 = call x86_amx @llvm.x86.tilezero.internal(i16 8, i16 32)

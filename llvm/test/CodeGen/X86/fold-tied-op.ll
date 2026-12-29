@@ -38,8 +38,6 @@ define i64 @fn1() #0 {
 ; CHECK-NEXT:    leal (%edx,%edx), %esi
 ; CHECK-NEXT:    orl %edx, %esi
 ; CHECK-NEXT:    movl %esi, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
-; CHECK-NEXT:    movl $-1028477379, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Folded Spill
-; CHECK-NEXT:    # imm = 0xC2B2AE3D
 ; CHECK-NEXT:    movl 16(%edi), %ebx
 ; CHECK-NEXT:    movl 20(%edi), %esi
 ; CHECK-NEXT:    movl %esi, %edx
@@ -55,7 +53,7 @@ define i64 @fn1() #0 {
 ; CHECK-NEXT:    adcl %eax, %esi
 ; CHECK-NEXT:    movl 24(%edi), %edx
 ; CHECK-NEXT:    movl %edx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
-; CHECK-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %eax # 4-byte Reload
+; CHECK-NEXT:    movl $-1028477379, %eax # imm = 0xC2B2AE3D
 ; CHECK-NEXT:    imull %edx, %eax
 ; CHECK-NEXT:    movl %eax, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
 ; CHECK-NEXT:    movl %edx, %eax
