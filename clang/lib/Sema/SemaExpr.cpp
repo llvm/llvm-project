@@ -5889,6 +5889,20 @@ struct ImmediateCallVisitor : DynamicRecursiveASTVisitor {
 
 struct EnsureImmediateInvocationInDefaultArgs
     : TreeTransform<EnsureImmediateInvocationInDefaultArgs> {
+  ExprResult TransformUnaryOperator(UnaryOperator *E) {
+    if (E->isTypeDependent())
+      return TreeTransform<EnsureImmediateInvocationInDefaultArgs>::
+          TransformUnaryOperator(E);
+
+    ExprResult Input = getDerived().TransformExpr(E->getSubExpr());
+    if (Input.isInvalid())
+      return ExprError();
+
+    return UnaryOperator::Create(
+        SemaRef.Context, Input.get(), E->getOpcode(), E->getType(),
+        E->getValueKind(), E->getObjectKind(), E->getOperatorLoc(),
+        E->canOverflow(), E->getFPFeatures());
+  }
   ExprResult TransformBinaryOperator(BinaryOperator *E) {
     if (E->isTypeDependent())
       return TreeTransform<EnsureImmediateInvocationInDefaultArgs>::
