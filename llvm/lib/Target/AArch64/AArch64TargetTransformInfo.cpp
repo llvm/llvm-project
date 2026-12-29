@@ -5221,6 +5221,14 @@ AArch64TTIImpl::getBuildVectorContextHint(
                                        m_FAdd(m_Value(), m_Value()),
                                        m_FSub(m_Value(), m_Value())))))
                  return false;
+               // Like SLP's getFusableFMulOperand, prefer the first eligible
+               // product. If the LHS fuses, the RHS is the accumulator.
+               const auto *LHS = dyn_cast<Instruction>(FAddSub->getOperand(0));
+               if (LHS && LHS != U &&
+                   LHS->getParent() == FAddSub->getParent() &&
+                   match(LHS, m_OneUse(m_AllowContract(
+                                  m_FMul(m_Value(), m_Value())))))
+                 return false;
                if (!FusedOpcode)
                  FusedOpcode = FAddSub->getOpcode();
                return *FusedOpcode == FAddSub->getOpcode();
