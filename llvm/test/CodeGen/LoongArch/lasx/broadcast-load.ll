@@ -231,3 +231,117 @@ define <4 x double> @vldrepl_d_dbl_offset(ptr %ptr) {
   ret <4 x double> %tmp2
 }
 
+;; The chain result of the load is used by the store, which shouldn't prevent the
+;; load from being lowered to [x]vldrepl.
+
+define void @xvldrepl_b_chain(ptr %ptr, ptr %dst) {
+; CHECK-LABEL: xvldrepl_b_chain:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    ld.b $a0, $a0, 8
+; CHECK-NEXT:    xvreplgr2vr.b $xr0, $a0
+; CHECK-NEXT:    xvst $xr0, $a1, 0
+; CHECK-NEXT:    ret
+  %p = getelementptr i8, ptr %ptr, i64 8
+  %tmp = load i8, ptr %p
+  %tmp1 = insertelement <32 x i8> poison, i8 %tmp, i32 0
+  %tmp2 = shufflevector <32 x i8> %tmp1, <32 x i8> poison, <32 x i32> zeroinitializer
+  store <32 x i8> %tmp2, ptr %dst
+  ret void
+}
+
+define void @xvldrepl_h_chain(ptr %ptr, ptr %dst) {
+; CHECK-LABEL: xvldrepl_h_chain:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    ld.h $a0, $a0, 8
+; CHECK-NEXT:    xvreplgr2vr.h $xr0, $a0
+; CHECK-NEXT:    xvst $xr0, $a1, 0
+; CHECK-NEXT:    ret
+  %p = getelementptr i8, ptr %ptr, i64 8
+  %tmp = load i16, ptr %p
+  %tmp1 = insertelement <16 x i16> poison, i16 %tmp, i32 0
+  %tmp2 = shufflevector <16 x i16> %tmp1, <16 x i16> poison, <16 x i32> zeroinitializer
+  store <16 x i16> %tmp2, ptr %dst
+  ret void
+}
+
+define void @xvldrepl_w_chain(ptr %ptr, ptr %dst) {
+; CHECK-LABEL: xvldrepl_w_chain:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    ld.w $a0, $a0, 8
+; CHECK-NEXT:    xvreplgr2vr.w $xr0, $a0
+; CHECK-NEXT:    xvst $xr0, $a1, 0
+; CHECK-NEXT:    ret
+  %p = getelementptr i8, ptr %ptr, i64 8
+  %tmp = load i32, ptr %p
+  %tmp1 = insertelement <8 x i32> poison, i32 %tmp, i32 0
+  %tmp2 = shufflevector <8 x i32> %tmp1, <8 x i32> poison, <8 x i32> zeroinitializer
+  store <8 x i32> %tmp2, ptr %dst
+  ret void
+}
+
+define void @xvldrepl_d_chain(ptr %ptr, ptr %dst) {
+; LA32-LABEL: xvldrepl_d_chain:
+; LA32:       # %bb.0:
+; LA32-NEXT:    ld.w $a2, $a0, 12
+; LA32-NEXT:    fld.s $fa0, $a0, 8
+; LA32-NEXT:    vinsgr2vr.w $vr0, $a2, 1
+; LA32-NEXT:    xvreplve0.d $xr0, $xr0
+; LA32-NEXT:    xvst $xr0, $a1, 0
+; LA32-NEXT:    ret
+;
+; LA64-LABEL: xvldrepl_d_chain:
+; LA64:       # %bb.0:
+; LA64-NEXT:    ld.d $a0, $a0, 8
+; LA64-NEXT:    xvreplgr2vr.d $xr0, $a0
+; LA64-NEXT:    xvst $xr0, $a1, 0
+; LA64-NEXT:    ret
+  %p = getelementptr i8, ptr %ptr, i64 8
+  %tmp = load i64, ptr %p
+  %tmp1 = insertelement <4 x i64> poison, i64 %tmp, i32 0
+  %tmp2 = shufflevector <4 x i64> %tmp1, <4 x i64> poison, <4 x i32> zeroinitializer
+  store <4 x i64> %tmp2, ptr %dst
+  ret void
+}
+
+define void @xvldrepl_w_flt_chain(ptr %ptr, ptr %dst) {
+; CHECK-LABEL: xvldrepl_w_flt_chain:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    fld.s $fa0, $a0, 8
+; CHECK-NEXT:    xvreplve0.w $xr0, $xr0
+; CHECK-NEXT:    xvst $xr0, $a1, 0
+; CHECK-NEXT:    ret
+  %p = getelementptr i8, ptr %ptr, i64 8
+  %tmp = load float, ptr %p
+  %tmp1 = insertelement <8 x float> poison, float %tmp, i32 0
+  %tmp2 = shufflevector <8 x float> %tmp1, <8 x float> poison, <8 x i32> zeroinitializer
+  store <8 x float> %tmp2, ptr %dst
+  ret void
+}
+
+define void @xvldrepl_d_dbl_chain(ptr %ptr, ptr %dst) {
+; CHECK-LABEL: xvldrepl_d_dbl_chain:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    fld.d $fa0, $a0, 8
+; CHECK-NEXT:    xvreplve0.d $xr0, $xr0
+; CHECK-NEXT:    xvst $xr0, $a1, 0
+; CHECK-NEXT:    ret
+  %p = getelementptr i8, ptr %ptr, i64 8
+  %tmp = load double, ptr %p
+  %tmp1 = insertelement <4 x double> poison, double %tmp, i32 0
+  %tmp2 = shufflevector <4 x double> %tmp1, <4 x double> poison, <4 x i32> zeroinitializer
+  store <4 x double> %tmp2, ptr %dst
+  ret void
+}
+
+;; A volatile load shouldn't be lowered to [x]vldrepl.
+define <8 x i32> @should_not_be_optimized_volatile_load(ptr %ptr) {
+; CHECK-LABEL: should_not_be_optimized_volatile_load:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    ld.w $a0, $a0, 0
+; CHECK-NEXT:    xvreplgr2vr.w $xr0, $a0
+; CHECK-NEXT:    ret
+  %tmp = load volatile i32, ptr %ptr
+  %tmp1 = insertelement <8 x i32> poison, i32 %tmp, i32 0
+  %tmp2 = shufflevector <8 x i32> %tmp1, <8 x i32> poison, <8 x i32> zeroinitializer
+  ret <8 x i32> %tmp2
+}
