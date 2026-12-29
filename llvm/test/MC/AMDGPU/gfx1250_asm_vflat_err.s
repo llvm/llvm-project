@@ -145,8 +145,53 @@ global_load_b32 v1, v[2:3], off th:TH_PREFETCH_HT_NONSPEC
 global_store_b32 v[2:3], v1, off th:TH_PREFETCH_RT_NONSPEC
 // GFX1250-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: invalid th value for non-prefetch instructions
 
+global_prefetch_b8 v[2:3], off th:TH_PREFETCH_RT_SPEC_256B
+// GFX1250-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: th value is not supported on this GPU
+
+global_prefetch_b8 v[2:3], off th:TH_PREFETCH_RT_NONSPEC_256B
+// GFX1250-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: th value is not supported on this GPU
+
+global_prefetch_b8 v[2:3], off th:TH_PREFETCH_HT_SPEC_256B
+// GFX1250-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: th value is not supported on this GPU
+
+global_prefetch_b8 v[2:3], off th:TH_PREFETCH_HT_NONSPEC_256B
+// GFX1250-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: th value is not supported on this GPU
+
+global_prefetch_b8 v[2:3], off th:TH_PREFETCH_RT_SPEC_512B
+// GFX1250-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: th value is not supported on this GPU
+
+global_prefetch_b8 v[2:3], off th:TH_PREFETCH_RT_NONSPEC_512B
+// GFX1250-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: th value is not supported on this GPU
+
 global_prefetch_b8 v[2:3], off th:TH_PREFETCH_HT_SPEC_512B
-// GFX1250-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: invalid th value
+// GFX1250-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: th value is not supported on this GPU
+
+global_prefetch_b8 v[2:3], off th:TH_PREFETCH_HT_NONSPEC_512B
+// GFX1250-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: th value is not supported on this GPU
+
+flat_prefetch_b8 v[2:3] th:TH_PREFETCH_RT_SPEC_256B
+// GFX1250-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: th value is not supported on this GPU
+
+flat_prefetch_b8 v[2:3] th:TH_PREFETCH_RT_NONSPEC_256B
+// GFX1250-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: th value is not supported on this GPU
+
+flat_prefetch_b8 v[2:3] th:TH_PREFETCH_HT_SPEC_256B
+// GFX1250-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: th value is not supported on this GPU
+
+flat_prefetch_b8 v[2:3] th:TH_PREFETCH_HT_NONSPEC_256B
+// GFX1250-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: th value is not supported on this GPU
+
+flat_prefetch_b8 v[2:3] th:TH_PREFETCH_RT_SPEC_512B
+// GFX1250-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: th value is not supported on this GPU
+
+flat_prefetch_b8 v[2:3] th:TH_PREFETCH_RT_NONSPEC_512B
+// GFX1250-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: th value is not supported on this GPU
+
+flat_prefetch_b8 v[2:3] th:TH_PREFETCH_HT_SPEC_512B
+// GFX1250-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: th value is not supported on this GPU
+
+flat_prefetch_b8 v[2:3] th:TH_PREFETCH_HT_NONSPEC_512B
+// GFX1250-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: th value is not supported on this GPU
 
 global_prefetch_b8 v[2:3], off th:TH_LOAD_WB
 // GFX1250-ERR: :[[@LINE-1]]:{{[0-9]+}}: error: invalid th value

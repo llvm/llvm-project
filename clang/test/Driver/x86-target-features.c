@@ -323,6 +323,19 @@
 // ACEV1: "-target-feature" "+acev1"
 // NO-ACEV1: "-target-feature" "-acev1"
 
+// RUN: %clang --target=x86_64-unknown-linux-gnu -maceopfp16 %s \
+// RUN: -### -o %t.o 2>&1 | FileCheck -check-prefix=ACEOPFP16 %s
+// RUN: %clang --target=x86_64-unknown-linux-gnu -mno-aceopfp16 %s \
+// RUN: -### -o %t.o 2>&1 | FileCheck -check-prefix=NO-ACEOPFP16 %s
+// ACEOPFP16: "-target-feature" "+aceopfp16"
+// NO-ACEOPFP16: "-target-feature" "-aceopfp16"
+
+// RUN: %clang --target=x86_64-unknown-linux-gnu -maceopfp32 %s \
+// RUN: -### -o %t.o 2>&1 | FileCheck -check-prefix=ACEOPFP32 %s
+// RUN: %clang --target=x86_64-unknown-linux-gnu -mno-aceopfp32 %s \
+// RUN: -### -o %t.o 2>&1 | FileCheck -check-prefix=NO-ACEOPFP32 %s
+// ACEOPFP32: "-target-feature" "+aceopfp32"
+// NO-ACEOPFP32: "-target-feature" "-aceopfp32"
 // RUN: %clang --target=i386 -march=i386 -mhreset %s -### 2>&1 | FileCheck -check-prefix=HRESET %s
 // RUN: %clang --target=i386 -march=i386 -mno-hreset %s -### 2>&1 | FileCheck -check-prefix=NO-HRESET %s
 // HRESET: "-target-feature" "+hreset"
@@ -397,6 +410,11 @@
 // RUN: %clang --target=i386 -mno-avx10.2 %s -### -o %t.o 2>&1 -Werror | FileCheck -check-prefix=NO-AVX10_2 %s
 // AVX10_2: "-target-feature" "+avx10.2"
 // NO-AVX10_2: "-target-feature" "-avx10.2"
+
+// RUN: %clang --target=i386 -mavx10v1aux %s -### -o %t.o 2>&1 -Werror | FileCheck -check-prefix=AVX10_V1_AUX %s
+// RUN: %clang --target=i386 -mno-avx10v1aux %s -### -o %t.o 2>&1 -Werror | FileCheck -check-prefix=NO-AVX10_V1_AUX %s
+// AVX10_V1_AUX: "-target-feature" "+avx10v1aux"
+// NO-AVX10_V1_AUX: "-target-feature" "-avx10v1aux"
 
 // RUN: %clang --target=i386 -mavx10.3 %s -### -o %t.o 2>&1 -Werror | FileCheck -check-prefix=AVX10_3 %s
 // RUN: %clang --target=i386 -mno-avx10.3 %s -### -o %t.o 2>&1 -Werror | FileCheck -check-prefix=NO-AVX10_3 %s
