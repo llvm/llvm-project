@@ -852,7 +852,8 @@ LogicalResult TruncfOp::verify() {
       return emitOpError("RS (stochastic) rounding is only supported for "
                          "f32->f16/bf16/f8/f6/f4, got ")
              << srcType << " -> " << dstType;
-    if (isSupportedNarrowRS && getSat() != mlir::NVVM::SaturationMode::SATFINITE)
+    if (isSupportedNarrowRS &&
+        getSat() != mlir::NVVM::SaturationMode::SATFINITE)
       return emitOpError("RS (stochastic) rounding for f32->f8/f6/f4 requires "
                          "satfinite saturation mode, got ")
              << getSatAttr();

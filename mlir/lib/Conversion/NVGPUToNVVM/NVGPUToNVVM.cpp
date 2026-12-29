@@ -2133,8 +2133,8 @@ static Value createTruncConversion(
   }
   case FPTruncConvOp::F32x4_TO_F4x4_RS: {
     Value src = extractF32Quad(b, srcI32Vec, srcBaseIdx);
-    return b.create<NVVM::ConvertF32x4ToF4x4Op>(
-        i16Ty, src, randomBits, reluAttr, dstTyAttr);
+    return b.create<NVVM::ConvertF32x4ToF4x4Op>(i16Ty, src, randomBits,
+                                                reluAttr, dstTyAttr);
   }
   }
   llvm_unreachable("unhandled FPTruncConvOp");
@@ -2252,10 +2252,10 @@ static LogicalResult lowerTruncf(nvgpu::TruncfOp op,
       int curStep = srcStep;
       while (curStep > 0) {
         curStep -= numSrcI32PerConv;
-        Value subResult = createTruncConversion(
-            b, ctx, convOp, srcI32Vec, srcIdx + curStep, rndModeAttr,
-            satModeAttr, reluBoolAttr, dstElemType, actualDstFloatType,
-            randomBits);
+        Value subResult =
+            createTruncConversion(b, ctx, convOp, srcI32Vec, srcIdx + curStep,
+                                  rndModeAttr, satModeAttr, reluBoolAttr,
+                                  dstElemType, actualDstFloatType, randomBits);
         subVec = b.create<LLVM::InsertElementOp>(
             subVec, subResult,
             b.create<LLVM::ConstantOp>(i64Ty, b.getI64IntegerAttr(insertIdx)));
