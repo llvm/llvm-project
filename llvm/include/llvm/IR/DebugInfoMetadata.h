@@ -2882,6 +2882,9 @@ public:
   /// written explicitly by the user (e.g. cleanup stuff in C++ put on a closing
   /// bracket). It's useful for code coverage to not show a counter on "empty"
   /// lines.
+  /// Instrumentation passes also set it on the line 0 location of code they
+  /// add where there is no location to take. The end of the prologue isn't put
+  /// on a line 0 call that is so marked.
   bool isImplicitCode() const { return SubclassData1; }
   void setImplicitCode(bool ImplicitCode) { SubclassData1 = ImplicitCode; }
 
