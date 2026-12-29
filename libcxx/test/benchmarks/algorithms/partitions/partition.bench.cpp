@@ -117,6 +117,19 @@ int main(int argc, char** argv) {
     bm.operator()<std::list<int>>("std::partition(list<int>) (sparse)", std_partition);
   }
 
+  // Benchmark std::partition on new random elements every time, so that the branch predictor can't learn them.
+  auto shuffled = [](auto& st) {
+    std::vector<int> input(1 << 20), c(st.range(0));
+    std::generate(input.begin(), input.end(), Generate<int>::random);
+    std::size_t offset = 0;
+    for ([[maybe_unused]] auto _ : st) {
+      std::copy_n(input.begin() + offset, c.size(), c.begin());
+      offset = (offset + c.size()) % (input.size() - c.size());
+      benchmark::DoNotOptimize(std::partition(c.begin(), c.end(), [](int i) { return i % 2 == 0; }));
+    }
+  };
+  benchmark::RegisterBenchmark("std::partition(vector<int>) (shuffled)", shuffled)->Arg(32)->Arg(1024)->Arg(8192);
+
   benchmark::Initialize(&argc, argv);
   benchmark::RunSpecifiedBenchmarks();
   benchmark::Shutdown();
