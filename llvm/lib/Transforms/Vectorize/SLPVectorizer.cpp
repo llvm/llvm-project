@@ -24304,10 +24304,10 @@ InstructionCost BoUpSLP::getGatherCost(ArrayRef<Value *> VL, bool ForPoisonSrc,
       // use, see isScalarInsertChain()), the original inserts become dead.
       if (V->hasOneUse()) {
         auto *NarrowTy = cast<VectorType>(ScalarTy);
-        for (auto [Idx, Elt] : enumerate(Elts))
-          Cost -= TTI->getVectorInstrCost(Instruction::InsertElement, NarrowTy,
-                                          CostKind, Idx,
-                                          PoisonValue::get(NarrowTy), Elt);
+        Cost -= getScalarizationOverhead(
+            *TTI, Opts.slp_revec, NarrowTy->getScalarType(), NarrowTy,
+            APInt::getAllOnes(NumElts), /*Insert=*/true, /*Extract=*/false,
+            CostKind, /*ForPoisonSrc=*/true, Elts);
       }
       return;
     }
