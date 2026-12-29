@@ -35,66 +35,38 @@ bool llvm::operator<(FoldingSetNodeIDRef LHS, FoldingSetNodeIDRef RHS) {
 
 void FoldingSetNodeID::AddString(StringRef String) {
   unsigned Size = String.size();
+  unsigned Units = Size / 4;
+  unsigned Rem = Size % 4;
+  unsigned OldSize = Bits.size();
+  unsigned NumInserts = 1 + Units + (Rem ? 1 : 0);
+  Bits.resize_for_overwrite(OldSize + NumInserts);
 
-  unsigned NumInserts = 1 + divideCeil(Size, 4);
-  Bits.reserve(Bits.size() + NumInserts);
-
-  Bits.push_back(Size);
+  unsigned *Dst = Bits.data() + OldSize;
+  *Dst++ = Size;
   if (!Size)
     return;
 
-  unsigned Units = Size / 4;
-  unsigned Pos = 0;
-  const unsigned *Base = (const unsigned *)String.data();
-
-  // If the string is aligned do a bulk transfer.
-  if (!((intptr_t)Base & 3)) {
-    Bits.append(Base, Base + Units);
-    Pos = (Units + 1) * 4;
-  } else {
-    // Otherwise do it the hard way.
-    // To be compatible with above bulk transfer, we need to take endianness
-    // into account.
-    static_assert(sys::IsBigEndianHost || sys::IsLittleEndianHost,
-                  "Unexpected host endianness");
-    if (sys::IsBigEndianHost) {
-      for (Pos += 4; Pos <= Size; Pos += 4) {
-        unsigned V = ((unsigned char)String[Pos - 4] << 24) |
-                     ((unsigned char)String[Pos - 3] << 16) |
-                     ((unsigned char)String[Pos - 2] << 8) |
-                     (unsigned char)String[Pos - 1];
-        Bits.push_back(V);
-      }
-    } else { // Little-endian host
-      for (Pos += 4; Pos <= Size; Pos += 4) {
-        unsigned V = ((unsigned char)String[Pos - 1] << 24) |
-                     ((unsigned char)String[Pos - 2] << 16) |
-                     ((unsigned char)String[Pos - 3] << 8) |
-                     (unsigned char)String[Pos - 4];
-        Bits.push_back(V);
-      }
-    }
+  if (Units) {
+    memcpy(Dst, String.data(), Units * 4);
+    Dst += Units;
   }
 
   // With the leftover bits.
-  unsigned V = 0;
-  // Pos will have overshot size by 4 - #bytes left over.
-  // No need to take endianness into account here - this is always executed.
-  switch (Pos - Size) {
-  case 1:
-    V = (V << 8) | (unsigned char)String[Size - 3];
-    [[fallthrough]];
-  case 2:
-    V = (V << 8) | (unsigned char)String[Size - 2];
-    [[fallthrough]];
-  case 3:
-    V = (V << 8) | (unsigned char)String[Size - 1];
-    break;
-  default:
-    return; // Nothing left.
+  if (Rem) {
+    unsigned V = 0;
+    switch (Rem) {
+    case 3:
+      V = (V << 8) | (unsigned char)String[Size - 3];
+      [[fallthrough]];
+    case 2:
+      V = (V << 8) | (unsigned char)String[Size - 2];
+      [[fallthrough]];
+    case 1:
+      V = (V << 8) | (unsigned char)String[Size - 1];
+      break;
+    }
+    *Dst = V;
   }
-
-  Bits.push_back(V);
 }
 
 void FoldingSetNodeID::AddNodeID(const FoldingSetNodeID &ID) {
