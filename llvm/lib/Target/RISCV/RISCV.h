@@ -146,6 +146,10 @@ class RISCVMergeBaseOffsetPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createRISCVMergeBaseOffsetLegacyPass();
@@ -262,6 +266,10 @@ class RISCVLoadStoreOptPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createRISCVLoadStoreOptLegacyPass();
@@ -272,6 +280,10 @@ class RISCVPreAllocZilsdOptPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createRISCVPreAllocZilsdOptLegacyPass();

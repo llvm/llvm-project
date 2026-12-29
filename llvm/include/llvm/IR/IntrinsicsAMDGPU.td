@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// This file defines all of the R600-specific intrinsics.
+// This file defines all of the AMDGPU-specific intrinsics.
 //
 //===----------------------------------------------------------------------===//
 

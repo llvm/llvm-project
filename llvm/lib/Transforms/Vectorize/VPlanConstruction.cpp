@@ -32,6 +32,7 @@
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/IR/InstrTypes.h"
 #include "llvm/IR/MDBuilder.h"
+#include "llvm/IR/ProfDataUtils.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
 #include "llvm/Transforms/Utils/LoopVersioning.h"
@@ -2274,6 +2275,14 @@ static bool handleFirstArgMinOrMax(
   FindIVSelect->replaceAllUsesWith(FinalRdxResult);
   FindLastIVPhiR->setStartValue(FindIVSelect->getOperand(2));
 
+  // From the original loop, we only have information on the overall percentage
+  // the condition was false, and thus no information on what percentage of loop
+  // executions resulted in the condition always being false. Because of this,
+  // mark the select as having an unknown profile.
+  Function &F = *Plan.getIRFunction();
+  if (MDNode *MD = getExplicitlyUnknownBranchWeightsIfProfiled(F, DEBUG_TYPE))
+    FinalIVSelect->setMetadata(LLVMContext::MD_prof, MD);
+
   // Erase the old FindIV result pattern which is now dead.
   FindIVSelect->eraseFromParent();
   FindIVCmp->eraseFromParent();
@@ -2413,11 +2422,6 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
         FindIVMinMaxKind != RecurKind::UMax)
       return false;
 
-    // TODO: Support cases where IVOp is the IV increment.
-    if (!match(IVOp, m_TruncOrSelf(m_VPValue(IVOp))) ||
-        !isa<VPWidenIntOrFpInductionRecipe>(IVOp))
-      return false;
-
     // Check if the predicate is compatible with the reduction kind.
     bool IsValidKindPred = [RdxKind, Pred]() {
       switch (RdxKind) {
@@ -2477,8 +2481,12 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
 
     bool IsStrictPredicate = CmpInst::isStrictPredicate(Pred);
     if (IsStrictPredicate) {
-      if (!handleFirstArgMinOrMax(Plan, MinOrMaxPhiR, FindIVPhiR,
-                                  cast<VPWidenIntOrFpInductionRecipe>(IVOp),
+      match(IVOp, m_TruncOrSelf(m_VPValue(IVOp)));
+      auto *WideIV = dyn_cast<VPWidenIntOrFpInductionRecipe>(IVOp);
+      // TODO: Drop widened induction variable restriction on first index.
+      if (!WideIV)
+        return false;
+      if (!handleFirstArgMinOrMax(Plan, MinOrMaxPhiR, FindIVPhiR, WideIV,
                                   MinOrMaxResult, FindIVSelect, FindIVCmp,
                                   FindIVRdxResult))
         return false;

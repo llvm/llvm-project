@@ -745,9 +745,9 @@ public:
   /// default destination or one of its indirect targets.
   LLVM_ABI bool isInlineAsmBrSuccessor() const;
 
-  /// Returns true if this block's INLINEASM_BR has \p Target among its labels,
-  /// which makes \p Target one of the asm's indirect targets.
-  LLVM_ABI bool hasInlineAsmBrLabel(const MachineBasicBlock *Target) const;
+  /// Returns true if this block's INLINEASM_BR can go to \p Succ. A pass that
+  /// moves this block's edge to \p Succ has to keep it for the asm then.
+  LLVM_ABI bool hasInlineAsmBrTo(const MachineBasicBlock *Succ) const;
 
   /// Returns true if this is the indirect dest of an INLINEASM_BR.
   bool isInlineAsmBrIndirectTarget() const {

@@ -227,6 +227,7 @@
 ; O0-WINDOWS-NEXT: require<collector-metadata>
 ; O0-WINDOWS-NEXT: require<runtime-libcall-info>
 ; O0-WINDOWS-NEXT: require<libcall-lowering-info>
+; O0-WINDOWS-NEXT: windows-secure-hot-patching
 ; O0-WINDOWS-NEXT: pre-isel-intrinsic-lowering
 ; O0-WINDOWS-NEXT: function
 ; O0-WINDOWS-NEXT:   expand-ir-insts<O0>
@@ -310,6 +311,7 @@
 ; O3-WINDOWS-NEXT: require<collector-metadata>
 ; O3-WINDOWS-NEXT: require<runtime-libcall-info>
 ; O3-WINDOWS-NEXT: require<libcall-lowering-info>
+; O3-WINDOWS-NEXT: windows-secure-hot-patching
 ; O3-WINDOWS-NEXT: function
 ; O3-WINDOWS-NEXT:   objc-arc-contract
 ; O3-WINDOWS-NEXT: pre-isel-intrinsic-lowering

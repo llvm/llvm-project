@@ -483,6 +483,14 @@ public:
     return createNaryOp(Instruction::Freeze, Op, DL, Name);
   }
 
+  /// Create a freeze of \p Op that only generates a single scalar.
+  VPInstruction *createScalarFreeze(VPValue *Op,
+                                    DebugLoc DL = DebugLoc::getUnknown()) {
+    return tryInsertInstruction(new VPInstruction(
+        Instruction::Freeze, Op, /*Flags=*/{}, /*MD=*/{}, DL, /*Name=*/"",
+        /*ResultTy=*/nullptr, /*Attrs=*/{}, /*GeneratesSingleScalar=*/true));
+  }
+
   VPWidenCastRecipe *createWidenCast(Instruction::CastOps Opcode, VPValue *Op,
                                      Type *ResultTy) {
     assert(Op->getScalarType() != ResultTy &&
