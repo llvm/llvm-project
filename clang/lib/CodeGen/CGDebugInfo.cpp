@@ -3369,15 +3369,23 @@ static bool canUseCtorHoming(const CXXRecordDecl *RD) {
   return HasNonDeletedCtor;
 }
 
+static bool hasExternalTypeDefinition(const RecordDecl *RD) {
+  // Anonymous structs and unions have no name by which a debugger can
+  // resolve a forward declaration in another translation unit.
+  if (RD->isAnonymousStructOrUnion())
+    return false;
+  auto *ES = RD->getASTContext().getExternalSource();
+  return ES && ES->hasExternalDefinitions(RD) == ExternalASTSource::EK_Always;
+}
+
 static bool shouldOmitDefinition(llvm::codegenoptions::DebugInfoKind DebugKind,
                                  bool DebugTypeExtRefs, const RecordDecl *RD,
                                  const LangOptions &LangOpts) {
   if (DebugTypeExtRefs && isDefinedInClangModule(RD->getDefinition()))
     return true;
 
-  if (auto *ES = RD->getASTContext().getExternalSource())
-    if (ES->hasExternalDefinitions(RD) == ExternalASTSource::EK_Always)
-      return true;
+  if (hasExternalTypeDefinition(RD))
+    return true;
 
   // Only emit forward declarations in line tables only to keep debug info size
   // small. This only applies to CodeView, since we don't emit types in DWARF
@@ -3501,7 +3509,8 @@ static void completeStandardLayoutUnionType(CGDebugInfo &DebugInfo,
   // requires all its members / base types to be standard-layout.
   assert(CRD->isStandardLayout());
 
-  DebugInfo.completeClassData(CRD);
+  if (!hasExternalTypeDefinition(CRD))
+    DebugInfo.completeClassData(CRD);
   completeStandardLayoutUnionMembers(DebugInfo, CRD);
 }
 
