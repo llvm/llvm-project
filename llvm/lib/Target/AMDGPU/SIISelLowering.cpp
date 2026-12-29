@@ -4057,7 +4057,8 @@ SDValue SITargetLowering::LowerCallResult(
   SmallVector<CCValAssign, 16> RVLocs;
   CCState CCInfo(CallConv, IsVarArg, DAG.getMachineFunction(), RVLocs,
                  *DAG.getContext());
-  CCInfo.AnalyzeCallResult(Ins, RetCC);
+  if (!CCInfo.AnalyzeCallResult(Ins, RetCC))
+    llvm_unreachable("Unable to assign call result");
 
   // Copy all of the result registers out of their specified physreg.
   for (CCValAssign VA : RVLocs) {

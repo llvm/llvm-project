@@ -750,7 +750,8 @@ SDValue LanaiTargetLowering::LowerCallResult(
   CCState CCInfo(CallConv, IsVarArg, DAG.getMachineFunction(), RVLocs,
                  *DAG.getContext());
 
-  CCInfo.AnalyzeCallResult(Ins, RetCC_Lanai32);
+  if (!CCInfo.AnalyzeCallResult(Ins, RetCC_Lanai32))
+    llvm_unreachable("Unable to assign call result");
 
   // Copy all of the result registers out of their specified physreg.
   for (unsigned I = 0; I != RVLocs.size(); ++I) {

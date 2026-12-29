@@ -717,7 +717,9 @@ SDValue CSKYTargetLowering::LowerCall(CallLoweringInfo &CLI,
   // Assign locations to each value returned by this call.
   SmallVector<CCValAssign, 16> CSKYLocs;
   CCState RetCCInfo(CallConv, IsVarArg, MF, CSKYLocs, *DAG.getContext());
-  RetCCInfo.AnalyzeCallResult(Ins, CCAssignFnForReturn(CallConv, IsVarArg));
+  if (!RetCCInfo.AnalyzeCallResult(Ins,
+                                   CCAssignFnForReturn(CallConv, IsVarArg)))
+    llvm_unreachable("Unable to assign call result");
 
   // Copy all of the result registers out of their specified physreg.
   for (auto &VA : CSKYLocs) {

@@ -31,3 +31,13 @@ define i128 @forward_first(i128 %a, i128 %b) {
   %q = extractvalue { i128, i128 } %r, 0
   ret i128 %q
 }
+
+declare swiftcc i128 @callee_i128(i128)
+
+; Both calling conventions return an i128 in RAX and RDX.
+define i128 @forward_i128(i128 %a) {
+; CHECK-LABEL: forward_i128:
+; CHECK:       jmp callee_i128
+  %r = tail call swiftcc i128 @callee_i128(i128 %a)
+  ret i128 %r
+}

@@ -3110,7 +3110,8 @@ bool AArch64FastISel::finishCall(CallLoweringInfo &CLI, unsigned NumBytes) {
   // Now the return values.
   SmallVector<CCValAssign, 16> RVLocs;
   CCState CCInfo(CC, false, *FuncInfo.MF, RVLocs, *Context);
-  CCInfo.AnalyzeCallResult(CLI.Ins, CCAssignFnForCall(CC));
+  if (!CCInfo.AnalyzeCallResult(CLI.Ins, CCAssignFnForCall(CC)))
+    return false;
 
   Register ResultReg = FuncInfo.CreateRegs(CLI.RetTy);
   for (unsigned i = 0; i != RVLocs.size(); ++i) {

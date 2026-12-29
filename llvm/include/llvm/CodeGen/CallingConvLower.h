@@ -299,18 +299,17 @@ public:
     AnalyzeCallOperands(Outs, Fn);
   }
 
-  /// AnalyzeCallResult - Analyze the return values of a call,
-  /// incorporating info about the passed values into this state.
-  LLVM_ABI void AnalyzeCallResult(const SmallVectorImpl<ISD::InputArg> &Ins,
-                                  CCAssignFn Fn);
+  /// Assign locations to the results of a call. Return false if any result
+  /// cannot be assigned, leaving the state partially updated.
+  [[nodiscard]] LLVM_ABI bool
+  AnalyzeCallResult(const SmallVectorImpl<ISD::InputArg> &Ins, CCAssignFn Fn);
 
   /// A shadow allocated register is a register that was allocated
   /// but wasn't added to the location list (Locs).
   /// \returns true if the register was allocated as shadow or false otherwise.
   LLVM_ABI bool IsShadowAllocatedReg(MCRegister Reg) const;
 
-  /// AnalyzeCallResult - Same as above except it's specialized for calls which
-  /// produce a single value.
+  /// Assign a location to a single call result that must be handled.
   LLVM_ABI void AnalyzeCallResult(MVT VT, Type *OrigTy, CCAssignFn Fn);
 
   /// getFirstUnallocated - Return the index of the first unallocated register
