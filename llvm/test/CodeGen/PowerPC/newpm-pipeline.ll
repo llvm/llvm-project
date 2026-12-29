@@ -1,15 +1,15 @@
 ; RUN: llc -enable-new-pm -mtriple=powerpc64 -O0 -print-pipeline-passes=tree < %s 2>&1 \
-; RUN:   | FileCheck %s --check-prefix=O0
+; RUN:   | FileCheck %s --check-prefixes=O0,O0-PIC
 ; RUN: llc -enable-new-pm -mtriple=powerpc64 -O3 -print-pipeline-passes=tree < %s 2>&1 \
-; RUN:   | FileCheck %s --check-prefix=O3
+; RUN:   | FileCheck %s --check-prefixes=O3,O3-PIC
 ; RUN: llc -enable-new-pm -mtriple=powerpc64le -O0 -print-pipeline-passes=tree < %s 2>&1 \
 ; RUN:   | FileCheck %s --check-prefix=O0
 ; RUN: llc -enable-new-pm -mtriple=powerpc64le -O3 -print-pipeline-passes=tree < %s 2>&1 \
 ; RUN:   | FileCheck %s --check-prefix=O3
 ; RUN: llc -enable-new-pm -mtriple=powerpc64-ibm-aix -O0 -print-pipeline-passes=tree < %s 2>&1 \
-; RUN:   | FileCheck %s --check-prefix=O0
+; RUN:   | FileCheck %s --check-prefixes=O0,O0-PIC,O0-AIX
 ; RUN: llc -enable-new-pm -mtriple=powerpc64-ibm-aix -O3 -print-pipeline-passes=tree < %s 2>&1 \
-; RUN:   | FileCheck %s --check-prefix=O3
+; RUN:   | FileCheck %s --check-prefixes=O3,O3-PIC,O3-AIX
 
 ; O0: require<MachineModuleAnalysis>
 ; O0-NEXT: require<profile-summary>
@@ -20,6 +20,9 @@
 ; O0-NEXT: function
 ; O0-NEXT:   expand-ir-insts<O0>
 ; O0-NEXT:   atomic-expand
+; O0-NEXT: ppc-lower-massv-entries
+; O0-AIX-NEXT: ppc-prepare-ifuncs-on-aix
+; O0-NEXT: function
 ; O0-NEXT:   verify
 ; O0-NEXT:   gc-lowering
 ; O0-NEXT: shadow-stack-gc-lowering
@@ -41,6 +44,7 @@
 ; O0-NEXT:     ppc-vsx-wacc-copy
 ; O0-NEXT:     finalize-isel
 ; O0-NEXT:     localstackalloc
+; O0-PIC-NEXT:     ppc-tls-dynamic-call
 ; O0-NEXT:     ppc-toc-reg-deps
 ; O0-NEXT:     phi-node-elimination
 ; O0-NEXT:     regallocfast
@@ -74,11 +78,16 @@
 ; O3-NEXT: pre-isel-intrinsic-lowering
 ; O3-NEXT: function
 ; O3-NEXT:   expand-ir-insts<O3>
+; O3-NEXT:   ppc-bool-ret-to-int
 ; O3-NEXT:   atomic-expand
+; O3-NEXT: ppc-lower-massv-entries
+; O3-NEXT: function
 ; O3-NEXT:   separate-const-offset-from-gep<lower-gep>
 ; O3-NEXT:   early-cse<>
 ; O3-NEXT:   loop-mssa
 ; O3-NEXT:     licm<allowspeculation>
+; O3-AIX-NEXT: ppc-prepare-ifuncs-on-aix
+; O3-AIX-NEXT: function
 ; O3-NEXT:   verify
 ; O3-NEXT:   loop
 ; O3-NEXT:     canon-freeze
@@ -122,6 +131,7 @@
 ; O3-NEXT:     peephole-opt
 ; O3-NEXT:     dead-mi-elimination
 ; O3-NEXT:     dead-mi-elimination
+; O3-PIC-NEXT:     ppc-tls-dynamic-call
 ; O3-NEXT:     ppc-toc-reg-deps
 ; O3-NEXT:     detect-dead-lanes
 ; O3-NEXT:     init-undef

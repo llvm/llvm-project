@@ -1,5 +1,5 @@
-# RUN: llc -march=hexagon -run-pass=hexagon-widen-loads -max-bb-size-for-load-store-widening=8 %s -o - | FileCheck %s --check-prefix=WIDEN
-# RUN: llc -march=hexagon -run-pass=hexagon-widen-loads -max-bb-size-for-load-store-widening=7 %s -o - | FileCheck %s --check-prefix=NO-WIDEN
+# RUN: llc -march=hexagon -run-pass=hexagon-widen-loads -hexagon-max-bb-size-for-load-store-widening=8 %s -o - | FileCheck %s --check-prefix=WIDEN
+# RUN: llc -march=hexagon -run-pass=hexagon-widen-loads -hexagon-max-bb-size-for-load-store-widening=7 %s -o - | FileCheck %s --check-prefix=NO-WIDEN
 
 # The block has eight non-debug instructions. The widening threshold should
 # ignore the DBG_VALUE. A limit of seven provides a non-widening control.
