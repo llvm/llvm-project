@@ -125,9 +125,9 @@ struct DAP final : public DAPTransport::MessageHandler {
   /// Map step in target id to list of function targets that user can choose.
   llvm::DenseMap<lldb::addr_t, std::string> step_in_targets;
 
-  /// A copy of the last LaunchRequest so we can reuse its arguments if we get a
-  /// RestartRequest. Restarting an AttachRequest is not supported.
-  std::optional<protocol::LaunchRequestArguments> last_launch_request;
+  /// A copy of the last LaunchRequestArguments so we can reuse its arguments if
+  /// we get a RestartRequest. Restarting an AttachRequest is not supported.
+  std::optional<protocol::LaunchRequestArguments> last_launch_args;
 
   /// The focused thread for this DAP session.
   lldb::tid_t focus_tid = LLDB_INVALID_THREAD_ID;

@@ -51,7 +51,11 @@ Error AttachRequestHandler::Run(const AttachRequestArguments &args) const {
   if (Error err = dap.RunInitCommands())
     return err;
 
-  dap.ConfigureSourceMaps();
+  // The targets attachCommands create copy the global source map.
+  // TODO(da-viper): In server mode warn about attach commands using the global
+  // source map.
+  if (!args.attachCommands.empty())
+    dap.ConfigureSourceMaps();
 
   lldb::SBError error;
   // Attach by name passes a process name as program, so this can fail.
@@ -67,6 +71,8 @@ Error AttachRequestHandler::Run(const AttachRequestArguments &args) const {
   }
   if (target.IsValid())
     dap.SetTarget(target);
+  if (args.attachCommands.empty())
+    dap.ConfigureSourceMaps();
 
   // Run any pre run LLDB commands the user specified in the launch.json
   if (Error err = dap.RunPreRunCommands())

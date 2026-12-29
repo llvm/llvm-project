@@ -2,10 +2,12 @@
 Test lldb-dap RestartRequest.
 """
 
+import re
+
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import line_number
 from lldbsuite.test.tools.lldb_dap import DAPTestCaseBase
-from lldbsuite.test.tools.lldb_dap.types import LaunchArgs
+from lldbsuite.test.tools.lldb_dap.types import LaunchArgs, RestartArgs
 
 
 class TestDAP_restart(DAPTestCaseBase):
@@ -97,3 +99,79 @@ class TestDAP_restart(DAPTestCaseBase):
         self.assertEqual(argc_val.value_as_int, 5, "argc != 5 after restart")
 
         session.continue_to_exit()
+
+    def test_session_settings(self):
+        """
+        Tests that a restart keeps the settings that set up the session, like
+        "sourceMap" and "initCommands", and refuses if a different "program" is used.
+        """
+        program = self.getBuildArtifact("a.out")
+        launch_dir = self.getBuildDir()
+        session = self.build_and_create_session()
+
+        process_event = session.launch(
+            LaunchArgs(
+                program,
+                initCommands=["lldb-dap repl-mode command"],
+                sourceMap=[("launch", launch_dir)],
+                stopOnEntry=True,
+            )
+        )
+
+        # Verify restart does not affect session settings.
+        def verify_session_settings():
+            response = session.run_command("settings show target.source-map")
+            result = response.body.result
+            self.assertRegex(result, rf'"launch" -> "{re.escape(launch_dir)}"')
+
+            self.assertEqual(result.count('"launch" ->'), 1, "duplicate source maps")
+            response = session.run_command("lldb-dap repl-mode")
+            self.assertIn("lldb-dap repl-mode command.", response.body.result)
+
+        session.verify_stopped_on_entry(after=process_event)
+        self.assertTrue(session.capabilities().supportsRestartRequest)
+        verify_session_settings()
+
+        last_event = session.last_event()
+        session.restart(
+            LaunchArgs(
+                program,
+                initCommands=["lldb-dap repl-mode variable"],
+                sourceMap=[("restart", self.getSourceDir())],
+                stopOnEntry=True,
+            )
+        )
+        session.verify_stopped_on_entry(after=last_event)
+        verify_session_settings()
+
+        # Restarting with a different program should fail.
+        restart_args = RestartArgs(LaunchArgs(self.getBuildArtifact("other")))
+        error_response = session.send_request(restart_args).error()
+
+        response_body = self.expect_not_none(error_response.body)
+        error_msg = self.expect_not_none(response_body.error)
+        self.assertIn("different 'program'", error_msg.format)
+
+    def test_launch_commands(self):
+        """
+        Tests that a session launched with "launchCommands" can't be restarted.
+        """
+        program = self.getBuildArtifact("a.out")
+        session = self.build_and_create_session()
+        process_event = session.launch(
+            LaunchArgs(
+                program,
+                launchCommands=[
+                    f'target create "{program}"',
+                    "process launch --stop-at-entry",
+                ],
+                stopOnEntry=True,
+            )
+        )
+        session.verify_stopped_on_entry(after=process_event)
+        self.assertFalse(session.capabilities().supportsRestartRequest)
+
+        error_response = session.send_request(RestartArgs()).error()
+        response_body = self.expect_not_none(error_response.body)
+        error_msg = self.expect_not_none(response_body.error)
+        self.assertIn("'launchCommands'", error_msg.format)
