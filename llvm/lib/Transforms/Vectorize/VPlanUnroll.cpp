@@ -448,6 +448,11 @@ void UnrollState::unrollBlock(VPBlockBase *VPB) {
         match(&R, m_ComputeReductionResult(m_VPValue(Op1)))) {
       auto *VPI = cast<VPInstruction>(&R);
       addUniformForAllParts(VPI);
+      // ExtractLastActive already combines all parts of an in-loop findlast.
+      if (VPI->getOpcode() == VPInstruction::ComputeReductionResult &&
+          VPI->isReductionInLoop() &&
+          VPI->getRecurKind() == RecurKind::FindLast)
+        continue;
       for (unsigned Part = 1; Part != UF; ++Part)
         VPI->addOperand(getValueForPart(Op1, Part));
       continue;
