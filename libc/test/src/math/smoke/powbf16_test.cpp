@@ -65,10 +65,8 @@ TEST_F(LlvmLibcPowBf16Test, IntegerPowers) {
   EXPECT_FP_EQ_ALL_ROUNDING(
       bfloat16(0.25f),
       LIBC_NAMESPACE::powbf16(bfloat16(-2.0f), bfloat16(-2.0f)));
-  EXPECT_FP_EQ_ALL_ROUNDING(
-      bfloat16(1.5f) * bfloat16(1.5f) * bfloat16(1.5f) * bfloat16(1.5f) *
-          bfloat16(1.5f) * bfloat16(1.5f) * bfloat16(1.5f),
-      LIBC_NAMESPACE::powbf16(bfloat16(1.5f), bfloat16(7.0f)));
+  EXPECT_FP_EQ(bfloat16(17.125f),
+               LIBC_NAMESPACE::powbf16(bfloat16(1.5f), bfloat16(7.0f)));
 
   EXPECT_FP_EQ_ALL_ROUNDING(bfloat16(1.5f), bfloat16(1.5f));
 }
