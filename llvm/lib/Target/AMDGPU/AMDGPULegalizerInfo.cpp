@@ -3505,12 +3505,6 @@ bool AMDGPULegalizerInfo::legalizeGlobalValue(
 
   const SITargetLowering *TLI = ST.getTargetLowering();
 
-  if (TLI->shouldEmitFixup(GV)) {
-    buildPCRelGlobalAddress(DstReg, Ty, B, GV, 0);
-    MI.eraseFromParent();
-    return true;
-  }
-
   if (TLI->shouldEmitPCReloc(GV)) {
     buildPCRelGlobalAddress(DstReg, Ty, B, GV, 0, SIInstrInfo::MO_REL32);
     MI.eraseFromParent();

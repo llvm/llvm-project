@@ -5,8 +5,6 @@
 ; CHECK-GI:       warning: Instruction selection used fallback path for v2p0_p0
 ; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for v3p0_p0
 ; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for v4p0_p0
-; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for icmp_eq_v2p0_Zero_RHS
-; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for icmp_eq_v2p0_Zero_LHS
 
 define i64 @i64_i64(i64 %a, i64 %b, i64 %d, i64 %e) {
 ; CHECK-LABEL: i64_i64:
@@ -1413,6 +1411,17 @@ entry:
   ret <2 x i128> %s
 }
 
+define <2 x i1> @cmp_2xptr(<2 x ptr> %a, <2 x ptr> %b) {
+; CHECK-LABEL: cmp_2xptr:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmeq v0.2d, v0.2d, v1.2d
+; CHECK-NEXT:    mvn v0.16b, v0.16b
+; CHECK-NEXT:    xtn v0.2s, v0.2d
+; CHECK-NEXT:    ret
+  %ne = icmp ne <2 x ptr> %a, %b
+  ret <2 x i1> %ne
+}
+
 define <2 x ptr> @v2p0_p0(<2 x ptr> %a, <2 x ptr> %b, <2 x ptr> %d, <2 x ptr> %e) {
 ; CHECK-LABEL: v2p0_p0:
 ; CHECK:       // %bb.0: // %entry
@@ -1541,11 +1550,18 @@ define <2 x i1> @icmp_eq_v2i64_Zero_RHS(<2 x i64> %a) {
 }
 
 define <2 x i1> @icmp_eq_v2p0_Zero_RHS(<2 x ptr> %a) {
-; CHECK-LABEL: icmp_eq_v2p0_Zero_RHS:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    cmeq v0.2d, v0.2d, #0
-; CHECK-NEXT:    xtn v0.2s, v0.2d
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: icmp_eq_v2p0_Zero_RHS:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    cmeq v0.2d, v0.2d, #0
+; CHECK-SD-NEXT:    xtn v0.2s, v0.2d
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: icmp_eq_v2p0_Zero_RHS:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    movi v1.2d, #0000000000000000
+; CHECK-GI-NEXT:    cmeq v0.2d, v0.2d, v1.2d
+; CHECK-GI-NEXT:    xtn v0.2s, v0.2d
+; CHECK-GI-NEXT:    ret
     %c = icmp eq <2 x ptr> %a, splat (ptr null)
     ret <2 x i1> %c
 }
@@ -1883,11 +1899,18 @@ define <2 x i1> @icmp_eq_v2i64_Zero_LHS(<2 x i64> %a) {
 }
 
 define <2 x i1> @icmp_eq_v2p0_Zero_LHS(<2 x ptr> %a) {
-; CHECK-LABEL: icmp_eq_v2p0_Zero_LHS:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    cmeq v0.2d, v0.2d, #0
-; CHECK-NEXT:    xtn v0.2s, v0.2d
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: icmp_eq_v2p0_Zero_LHS:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    cmeq v0.2d, v0.2d, #0
+; CHECK-SD-NEXT:    xtn v0.2s, v0.2d
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: icmp_eq_v2p0_Zero_LHS:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    movi v1.2d, #0000000000000000
+; CHECK-GI-NEXT:    cmeq v0.2d, v0.2d, v1.2d
+; CHECK-GI-NEXT:    xtn v0.2s, v0.2d
+; CHECK-GI-NEXT:    ret
     %c = icmp eq <2 x ptr> splat (ptr null), %a
     ret <2 x i1> %c
 }

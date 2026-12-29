@@ -1524,7 +1524,7 @@ define i64 @noneof_cmpgtq_splat_v16i64(ptr %keys, i64 %probe) {
 ; AVX2-NEXT:    vpackssdw %ymm2, %ymm0, %ymm0
 ; AVX2-NEXT:    vpmovmskb %ymm0, %ecx
 ; AVX2-NEXT:    xorl %eax, %eax
-; AVX2-NEXT:    testl $-1431655766, %ecx # imm = 0xAAAAAAAA
+; AVX2-NEXT:    testl %ecx, %ecx
 ; AVX2-NEXT:    sete %al
 ; AVX2-NEXT:    vzeroupper
 ; AVX2-NEXT:    retq
