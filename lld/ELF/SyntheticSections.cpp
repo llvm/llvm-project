@@ -451,13 +451,20 @@ bool EhFrameHeader::updateAllocSize(Ctx &ctx) {
   // will not need another iteration.
   EhFrameSection *ehFrame = ctx.in.ehFrame.get();
 
-  // Determine if 64-bit encodings are needed.
+  // Determine if 64-bit encodings are needed. If all sections are in range, so
+  // are the FDEs and their PCs.
+  int64_t hdrVA = getVA();
   std::atomic<bool> newLarge =
-      !isInt<32>(ehFrame->getParent()->addr - getVA() - 4);
-  forEachFde([&](size_t, int64_t pcRel, int64_t fdeVARel) {
-    if (!isInt<32>(pcRel) || !isInt<32>(fdeVARel))
-      newLarge = true;
-  });
+      !isInt<32>(ehFrame->getParent()->addr - hdrVA - 4);
+  if (llvm::any_of(ctx.outputSections, [=](OutputSection *osec) {
+        return (osec->flags & SHF_ALLOC) &&
+               (!isInt<32>(osec->addr - hdrVA) ||
+                !isInt<32>(osec->addr + osec->size - hdrVA));
+      }))
+    forEachFde([&](size_t, int64_t pcRel, int64_t fdeVARel) {
+      if (!isInt<32>(pcRel) || !isInt<32>(fdeVARel))
+        newLarge = true;
+    });
   large = newLarge;
 
   // Compute size.
@@ -1171,7 +1178,7 @@ DynamicSection::DynamicSection(Ctx &ctx)
 //   .rela.dyn
 //
 // DT_RELASZ is the total size of the included sections.
-static uint64_t addRelaSz(Ctx &ctx, const RelocationBaseSection &relaDyn) {
+static uint64_t addRelaSz(Ctx &ctx, const RelocationSection &relaDyn) {
   size_t size = relaDyn.getSize();
   if (ctx.in.relaPlt->getParent() == relaDyn.getParent())
     size += ctx.in.relaPlt->getSize();
@@ -1465,7 +1472,6 @@ uint64_t DynamicReloc::getOffset() const {
 }
 
 int64_t DynamicReloc::computeAddend(Ctx &ctx) const {
-  assert(!isFinal && "addend already computed");
   uint64_t ca = inputSec->getRelocTargetVA(
       ctx, Relocation{expr, type, 0, addend, sym}, getOffset());
   return ctx.arg.is64 ? ca : SignExtend64<32>(ca);
@@ -1484,24 +1490,26 @@ uint32_t DynamicReloc::getSymIndex(SymbolTableBaseSection *symTab) const {
   return index;
 }
 
-RelocationBaseSection::RelocationBaseSection(Ctx &ctx, StringRef name,
-                                             uint32_t type, int32_t dynamicTag,
-                                             int32_t sizeDynamicTag,
-                                             bool combreloc,
-                                             unsigned concurrency)
-    : SyntheticSection(ctx, name, type, SHF_ALLOC, ctx.arg.wordsize),
-      dynamicTag(dynamicTag), sizeDynamicTag(sizeDynamicTag),
-      relocsVec(concurrency), relativeRel(ctx.target->relativeRel),
-      combreloc(combreloc) {}
+RelocationSection::RelocationSection(Ctx &ctx, StringRef name, bool combreloc,
+                                     unsigned concurrency)
+    : SyntheticSection(ctx, name, ctx.arg.isRela ? SHT_RELA : SHT_REL,
+                       SHF_ALLOC, ctx.arg.wordsize),
+      dynamicTag(ctx.arg.isRela ? DT_RELA : DT_REL),
+      sizeDynamicTag(ctx.arg.isRela ? DT_RELASZ : DT_RELSZ),
+      shards(concurrency), relativeRel(ctx.target->relativeRel),
+      combreloc(combreloc) {
+  entsize = ctx.arg.wordsize * (ctx.arg.isRela ? 3 : 2);
+}
 
-void RelocationBaseSection::addSymbolReloc(
-    RelType dynType, InputSection &isec, uint64_t offsetInSec, Symbol &sym,
-    int64_t addend, std::optional<RelType> addendRelType) {
+void RelocationSection::addSymbolReloc(RelType dynType, InputSection &isec,
+                                       uint64_t offsetInSec, Symbol &sym,
+                                       int64_t addend,
+                                       std::optional<RelType> addendRelType) {
   addReloc(true, dynType, isec, offsetInSec, sym, addend, R_ADDEND,
            addendRelType ? *addendRelType : ctx.target->noneRel);
 }
 
-void RelocationBaseSection::addAddendOnlyRelocIfNonPreemptible(
+void RelocationSection::addAddendOnlyRelocIfNonPreemptible(
     RelType dynType, InputSection &isec, uint64_t offsetInSec, Symbol &sym,
     RelType addendRelType) {
   // No need to write an addend to the section for preemptible symbols.
@@ -1511,27 +1519,18 @@ void RelocationBaseSection::addAddendOnlyRelocIfNonPreemptible(
     addReloc(false, dynType, isec, offsetInSec, sym, 0, R_ABS, addendRelType);
 }
 
-void RelocationBaseSection::mergeRels() {
-  size_t newSize = relativeRelocs.size();
-  for (const auto &v : relocsVec)
-    newSize += v.size();
-  relativeRelocs.reserve(newSize);
-  // Classify relocsVec entries into relativeRelocs or relocs. Note that
-  // relocsVec may contain non-relative entries (e.g. R_AARCH64_AUTH_RELATIVE)
-  // so we must check the type.
-  for (const auto &v : relocsVec)
-    for (const DynamicReloc &r : v)
-      addReloc(r);
-  relocsVec.clear();
-}
-
-void RelocationBaseSection::finalizeContents() {
-  mergeRels();
+void RelocationSection::finalizeContents() {
+  size_t numRelative = 0;
+  for (Shard &s : shards) {
+    llvm::append_range(relocs, s.relocs);
+    s.relocs.clear();
+    numRelative += s.relativeRelocs.size();
+  }
   // Cache the count for DT_RELACOUNT. DynamicSection::computeContents
   // uses ctx.arg.zCombreloc (not the per-section combreloc) to decide whether
   // to emit DT_RELACOUNT, so this must match.
   if (combreloc)
-    numRelativeRelocs = relativeRelocs.size();
+    numRelativeRelocs = numRelative;
   SymbolTableBaseSection *symTab = ctx.in.dynSymTab.get();
 
   // When linking glibc statically, .rel{,a}.plt contains R_*_IRELATIVE
@@ -1553,76 +1552,65 @@ void RelocationBaseSection::finalizeContents() {
   }
 }
 
-void DynamicReloc::finalize(Ctx &ctx, SymbolTableBaseSection *symt) {
-  r_offset = getOffset();
-  r_sym = getSymIndex(symt);
-  addend = computeAddend(ctx);
-  isFinal = true; // Catch errors
+void RelocationSection::writeTo(uint8_t *buf) { invokeELFT(writeToImpl, buf); }
+
+template <class ELFT> void RelocationSection::writeToImpl(uint8_t *buf) {
+  if (ctx.arg.isRela)
+    writeRels(reinterpret_cast<typename ELFT::Rela *>(buf));
+  else
+    writeRels(reinterpret_cast<typename ELFT::Rel *>(buf));
 }
 
-void RelocationBaseSection::computeRels() {
-  SymbolTableBaseSection *symTab = ctx.in.dynSymTab.get();
-  parallelForEach(relativeRelocs, [&ctx = ctx, symTab](DynamicReloc &rel) {
-    rel.finalize(ctx, symTab);
-  });
-  parallelForEach(relocs, [&ctx = ctx, symTab](DynamicReloc &rel) {
-    rel.finalize(ctx, symTab);
-  });
+template <class RelTy> void RelocationSection::writeRels(RelTy *p) {
+  auto write = [&](ArrayRef<DynamicReloc> rels) {
+    parallelFor(0, rels.size(), [&](size_t i) {
+      const DynamicReloc &rel = rels[i];
+      p[i].r_offset = rel.getOffset();
+      p[i].setSymbolAndType(rel.getSymIndex(ctx.in.dynSymTab.get()), rel.type,
+                            ctx.arg.isMips64EL);
+      if constexpr (RelTy::HasAddend)
+        p[i].r_addend = rel.computeAddend(ctx);
+    });
+    p += rels.size();
+  };
+
+  // Sort by (!IsRelative,SymIndex,r_offset). DT_REL[A]COUNT requires us to
+  // place R_*_RELATIVE first. SymIndex is to improve locality, while r_offset
+  // is to make results easier to read.
+  RelTy *begin = p;
+  for (const Shard &s : shards)
+    write(s.relativeRelocs);
+  parallelSort(begin, p,
+               [](auto &a, auto &b) { return a.r_offset < b.r_offset; });
 
   // Place IRELATIVE relocations last so that other dynamic relocations are
   // applied before IFUNC resolvers run.
   auto irelative = std::stable_partition(
       relocs.begin(), relocs.end(),
       [t = ctx.target->iRelativeRel](auto &r) { return r.type != t; });
-
-  // Sort by (!IsRelative,SymIndex,r_offset). DT_REL[A]COUNT requires us to
-  // place R_*_RELATIVE first. SymIndex is to improve locality, while r_offset
-  // is to make results easier to read.
-  parallelSort(relativeRelocs.begin(), relativeRelocs.end(),
-               [](auto &a, auto &b) { return a.r_offset < b.r_offset; });
+  begin = p;
+  write(relocs);
   // Non-relative relocations are few, so don't bother with parallelSort.
   if (combreloc)
-    llvm::sort(relocs.begin(), irelative, [](auto &a, auto &b) {
-      return std::tie(a.r_sym, a.r_offset) < std::tie(b.r_sym, b.r_offset);
-    });
+    llvm::sort(begin, begin + (irelative - relocs.begin()),
+               [m = ctx.arg.isMips64EL](auto &a, auto &b) {
+                 return std::pair(a.getSymbol(m), uint64_t(a.r_offset)) <
+                        std::pair(b.getSymbol(m), uint64_t(b.r_offset));
+               });
 }
 
-RelocationSection::RelocationSection(Ctx &ctx, StringRef name, bool combreloc,
-                                     unsigned concurrency)
-    : RelocationBaseSection(ctx, name, ctx.arg.isRela ? SHT_RELA : SHT_REL,
-                            ctx.arg.isRela ? DT_RELA : DT_REL,
-                            ctx.arg.isRela ? DT_RELASZ : DT_RELSZ, combreloc,
-                            concurrency) {
-  this->entsize = ctx.arg.wordsize * (ctx.arg.isRela ? 3 : 2);
-}
-
-void RelocationSection::writeTo(uint8_t *buf) { invokeELFT(writeToImpl, buf); }
-
-template <class ELFT> void RelocationSection::writeToImpl(uint8_t *buf) {
-  computeRels();
-  // Write relative relocations first for DT_REL[A]COUNT.
-  for (const DynamicReloc &rel :
-       llvm::concat<const DynamicReloc>(relativeRelocs, relocs)) {
-    auto *p = reinterpret_cast<typename ELFT::Rela *>(buf);
-    p->r_offset = rel.r_offset;
-    p->setSymbolAndType(rel.r_sym, rel.type, ctx.arg.isMips64EL);
-    if (ctx.arg.isRela)
-      p->r_addend = rel.addend;
-    buf += entsize;
-  }
-}
-
-RelrBaseSection::RelrBaseSection(Ctx &ctx, unsigned concurrency,
-                                 bool isAArch64Auth)
+RelrSection::RelrSection(Ctx &ctx, unsigned concurrency, bool isAArch64Auth)
     : SyntheticSection(
           ctx, isAArch64Auth ? ".relr.auth.dyn" : ".relr.dyn",
           isAArch64Auth
               ? SHT_AARCH64_AUTH_RELR
               : (ctx.arg.useAndroidRelrTags ? SHT_ANDROID_RELR : SHT_RELR),
           SHF_ALLOC, ctx.arg.wordsize),
-      relocsVec(concurrency) {}
+      relocsVec(concurrency) {
+  entsize = ctx.arg.wordsize;
+}
 
-void RelrBaseSection::mergeRels() {
+void RelrSection::finalizeContents() {
   size_t newSize = relocs.size();
   for (const auto &v : relocsVec)
     newSize += v.size();
@@ -1632,16 +1620,13 @@ void RelrBaseSection::mergeRels() {
   relocsVec.clear();
 }
 
-void RelrBaseSection::finalizeContents() { mergeRels(); }
-
 AndroidPackedRelocationSection::AndroidPackedRelocationSection(
     Ctx &ctx, StringRef name, unsigned concurrency)
-    : RelocationBaseSection(
-          ctx, name, ctx.arg.isRela ? SHT_ANDROID_RELA : SHT_ANDROID_REL,
-          ctx.arg.isRela ? DT_ANDROID_RELA : DT_ANDROID_REL,
-          ctx.arg.isRela ? DT_ANDROID_RELASZ : DT_ANDROID_RELSZ,
-          /*combreloc=*/false, concurrency) {
-  this->entsize = 1;
+    : RelocationSection(ctx, name, /*combreloc=*/false, concurrency) {
+  type = ctx.arg.isRela ? SHT_ANDROID_RELA : SHT_ANDROID_REL;
+  dynamicTag = ctx.arg.isRela ? DT_ANDROID_RELA : DT_ANDROID_REL;
+  sizeDynamicTag = ctx.arg.isRela ? DT_ANDROID_RELASZ : DT_ANDROID_RELSZ;
+  entsize = 1;
 }
 
 bool AndroidPackedRelocationSection::updateAllocSize(Ctx &ctx) {
@@ -1699,7 +1684,7 @@ bool AndroidPackedRelocationSection::updateAllocSize(Ctx &ctx) {
   // The format header includes the number of relocations and the initial
   // offset (we set this to zero because the first relocation group will
   // perform the initial adjustment).
-  add(relativeRelocs.size() + relocs.size());
+  add(RelocationSection::getSize() / entsize);
   add(0);
 
   SymbolTableBaseSection *symTab = ctx.in.dynSymTab.get();
@@ -1714,8 +1699,9 @@ bool AndroidPackedRelocationSection::updateAllocSize(Ctx &ctx) {
     return r;
   };
   std::vector<Elf_Rela> relatives, nonRelatives;
-  for (const DynamicReloc &rel : relativeRelocs)
-    relatives.push_back(makeRela(rel));
+  for (const Shard &s : shards)
+    for (const DynamicReloc &rel : s.relativeRelocs)
+      relatives.push_back(makeRela(rel));
   for (const DynamicReloc &rel : relocs)
     nonRelatives.push_back(makeRela(rel));
 
@@ -1885,11 +1871,6 @@ bool AndroidPackedRelocationSection::updateAllocSize(Ctx &ctx) {
   return relocData.size() != oldSize;
 }
 
-RelrSection::RelrSection(Ctx &ctx, unsigned concurrency, bool isAArch64Auth)
-    : RelrBaseSection(ctx, concurrency, isAArch64Auth) {
-  this->entsize = ctx.arg.wordsize;
-}
-
 void RelrSection::writeTo(uint8_t *buf) {
   for (uint64_t v : relrRelocs) {
     if (ctx.arg.is64)
@@ -2034,9 +2015,8 @@ void SymbolTableBaseSection::finalizeContents() {
   // The dynamic symbol table records each symbol's index in the symbol itself.
   // The static .symtab cannot (the slot is taken) and instead uses a lazy
   // lookup table; see getSymbolIndex.
-  size_t i = 0;
-  for (const SymbolTableEntry &s : symbols)
-    s.sym->dynsymIndex = ++i;
+  parallelFor(0, symbols.size(),
+              [&](size_t i) { symbols[i].sym->dynsymIndex = i + 1; });
 }
 
 // The ELF spec requires local symbols to precede globals. We additionally group
@@ -2381,7 +2361,7 @@ void GnuHashTableSection::addSymbols(SmallVectorImpl<SymbolTableEntry> &v) {
   if (numDefined == 0)
     return;
 
-  symbols.resize(numDefined);
+  symbols.resize_for_overwrite(numDefined);
   parallelFor(0, numDefined, [&](size_t i) {
     Symbol *b = mid[i].sym;
     uint32_t hash = hashGnu(b->getName());
@@ -2394,9 +2374,9 @@ void GnuHashTableSection::addSymbols(SmallVectorImpl<SymbolTableEntry> &v) {
            std::tie(r.bucketIdx, r.strTabOffset);
   });
 
-  v.erase(mid, v.end());
-  for (const Entry &ent : symbols)
-    v.push_back({ent.sym, ent.strTabOffset});
+  parallelFor(0, numDefined, [&](size_t i) {
+    mid[i] = {symbols[i].sym, symbols[i].strTabOffset};
+  });
 }
 
 HashTableSection::HashTableSection(Ctx &ctx)

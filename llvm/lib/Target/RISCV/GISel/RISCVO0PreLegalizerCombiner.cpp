@@ -118,14 +118,14 @@ runO0PreLegalizerCombiner(MachineFunction &MF,
   if (MF.getProperties().hasFailedISel())
     return false;
 
+  const RISCVSubtarget &ST = MF.getSubtarget<RISCVSubtarget>();
   RISCVO0PreLegalizerCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().riscvo0prelegalizercombiner_only_enable_rule))
     reportFatalUsageError("Invalid rule identifier");
 
   const Function &F = MF.getFunction();
   GISelValueTracking *VT = GetVT();
-
-  const RISCVSubtarget &ST = MF.getSubtarget<RISCVSubtarget>();
 
   CombinerInfo CInfo(/*AllowIllegalOps*/ true, /*ShouldLegalizeIllegal*/ false,
                      /*LegalizerInfo*/ nullptr, /*EnableOpt*/ false,

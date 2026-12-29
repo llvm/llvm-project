@@ -308,3 +308,58 @@ define i64 @count_v16i64(ptr %keys, i64 %probe) {
   %i6 = zext nneg i16 %i5 to i64
   ret i64 %i6
 }
+
+define i32 @PR256724(ptr %p) {
+; SSE2-LABEL: PR256724:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    movdqu (%rdi), %xmm0
+; SSE2-NEXT:    pxor %xmm1, %xmm1
+; SSE2-NEXT:    movdqa %xmm0, %xmm2
+; SSE2-NEXT:    punpckhbw {{.*#+}} xmm2 = xmm2[8],xmm1[8],xmm2[9],xmm1[9],xmm2[10],xmm1[10],xmm2[11],xmm1[11],xmm2[12],xmm1[12],xmm2[13],xmm1[13],xmm2[14],xmm1[14],xmm2[15],xmm1[15]
+; SSE2-NEXT:    pshuflw {{.*#+}} xmm2 = xmm2[3,2,1,0,4,5,6,7]
+; SSE2-NEXT:    pshufhw {{.*#+}} xmm2 = xmm2[0,1,2,3,7,6,5,4]
+; SSE2-NEXT:    punpcklbw {{.*#+}} xmm0 = xmm0[0],xmm1[0],xmm0[1],xmm1[1],xmm0[2],xmm1[2],xmm0[3],xmm1[3],xmm0[4],xmm1[4],xmm0[5],xmm1[5],xmm0[6],xmm1[6],xmm0[7],xmm1[7]
+; SSE2-NEXT:    pshuflw {{.*#+}} xmm0 = xmm0[3,2,1,0,4,5,6,7]
+; SSE2-NEXT:    pshufhw {{.*#+}} xmm0 = xmm0[0,1,2,3,7,6,5,4]
+; SSE2-NEXT:    packuswb %xmm2, %xmm0
+; SSE2-NEXT:    movmskps %xmm0, %ecx
+; SSE2-NEXT:    shll $2, %ecx
+; SSE2-NEXT:    movabsq $4841987667533046032, %rax # imm = 0x4332322132212110
+; SSE2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; SSE2-NEXT:    shrq %cl, %rax
+; SSE2-NEXT:    andl $7, %eax
+; SSE2-NEXT:    # kill: def $eax killed $eax killed $rax
+; SSE2-NEXT:    retq
+;
+; SSE42-LABEL: PR256724:
+; SSE42:       # %bb.0:
+; SSE42-NEXT:    movdqu (%rdi), %xmm0
+; SSE42-NEXT:    pshufb {{.*#+}} xmm0 = xmm0[3,2,1,0,7,6,5,4,11,10,9,8,15,14,13,12]
+; SSE42-NEXT:    movmskps %xmm0, %eax
+; SSE42-NEXT:    popcntl %eax, %eax
+; SSE42-NEXT:    retq
+;
+; AVX2-LABEL: PR256724:
+; AVX2:       # %bb.0:
+; AVX2-NEXT:    vmovdqu (%rdi), %xmm0
+; AVX2-NEXT:    vpshufb {{.*#+}} xmm0 = xmm0[3,2,1,0,7,6,5,4,11,10,9,8,15,14,13,12]
+; AVX2-NEXT:    vmovmskps %xmm0, %eax
+; AVX2-NEXT:    popcntl %eax, %eax
+; AVX2-NEXT:    retq
+;
+; AVX512-LABEL: PR256724:
+; AVX512:       # %bb.0:
+; AVX512-NEXT:    vmovdqu (%rdi), %xmm0
+; AVX512-NEXT:    vpshufb {{.*#+}} xmm0 = xmm0[3,2,1,0,7,6,5,4,11,10,9,8,15,14,13,12]
+; AVX512-NEXT:    vmovmskps %xmm0, %eax
+; AVX512-NEXT:    popcntl %eax, %eax
+; AVX512-NEXT:    retq
+  %i0 = load <16 x i8>, ptr %p, align 1
+  %i1 = shufflevector <16 x i8> %i0, <16 x i8> poison, <16 x i32> <i32 3, i32 2, i32 1, i32 0, i32 7, i32 6, i32 5, i32 4, i32 11, i32 10, i32 9, i32 8, i32 15, i32 14, i32 13, i32 12>
+  %i2 = bitcast <16 x i8> %i1 to <4 x i32>
+  %i3 = icmp slt <4 x i32> %i2, zeroinitializer
+  %i4 = bitcast <4 x i1> %i3 to i4
+  %i5 = tail call range(i4 0, 5) i4 @llvm.ctpop.i4(i4 %i4)
+  %i6 = zext nneg i4 %i5 to i32
+  ret i32 %i6
+}

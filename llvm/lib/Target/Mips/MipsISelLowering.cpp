@@ -3823,20 +3823,24 @@ MipsTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
   setTypeIdForCallsiteInfo(CB, MF, CSInfo);
 
   // Check if it's really possible to do a tail call.
-  // For non-musttail calls, restrict to functions that won't require $gp
-  // restoration. In PIC mode, calling external functions via tail call can
-  // cause issues with $gp register handling (see D24763).
+  // A lazy binding stub needs $gp to point to the caller's GOT, but N32/N64
+  // restore the callee-saved $gp before a tail call. In N32/N64 PIC code, only
+  // tail call functions that bind locally, and treat libcalls as preemptible.
   bool IsMustTail = CLI.CB && CLI.CB->isMustTailCall();
   bool CalleeIsLocal = true;
-  if (GlobalAddressSDNode *G = dyn_cast<GlobalAddressSDNode>(Callee)) {
-    const GlobalValue *GV = G->getGlobal();
-    bool HasLocalLinkage = GV->hasLocalLinkage() || GV->hasPrivateLinkage();
-    bool HasHiddenVisibility =
-        GV->hasHiddenVisibility() || GV->hasProtectedVisibility();
-    if (GV->isDeclarationForLinker())
-      CalleeIsLocal = HasLocalLinkage || HasHiddenVisibility;
-    else
-      CalleeIsLocal = GV->isDSOLocal();
+  if (IsPIC && !ABI.IsO32()) {
+    if (auto *G = dyn_cast<GlobalAddressSDNode>(Callee)) {
+      const GlobalValue *GV = G->getGlobal();
+      bool HasLocalLinkage = GV->hasLocalLinkage() || GV->hasPrivateLinkage();
+      bool HasHiddenVisibility =
+          GV->hasHiddenVisibility() || GV->hasProtectedVisibility();
+      if (GV->isDeclarationForLinker())
+        CalleeIsLocal = HasLocalLinkage || HasHiddenVisibility;
+      else
+        CalleeIsLocal = GV->isDSOLocal();
+    } else if (isa<ExternalSymbolSDNode>(Callee)) {
+      CalleeIsLocal = false;
+    }
   }
 
   // -mips-tail-calls only controls whether other calls are turned into tail

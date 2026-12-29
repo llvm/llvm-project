@@ -65,6 +65,7 @@ defset list<CIR_NamedAttr> CIR_NamedAttrs = {
   def CIR_DontCallWarnAttrName : CIR_NamedAttr<"dontcall-warn">;
   def CIR_SrcLocAttrName : CIR_NamedAttr<"cir.srcloc">;
   def CIR_TypeMetadataAttrName : CIR_NamedAttr<"cir.type_metadata">;
+  def CIR_InternalTypeIdAttrName : CIR_NamedAttr<"cir.internal_type_id">;
   def CIR_VCallVisibilityAttrName : CIR_NamedAttr<"cir.vcall_visibility">;
   def CIR_VirtualFunctionElimAttrName
       : CIR_NamedAttr<"cir.virtual_function_elim">;

@@ -10,7 +10,7 @@
 // dsymutil.
 //===----------------------------------------------------------------------===//
 
-#include "LinkJob.h"
+#include "../../lib/ToolDrivers/dsymutil/LinkJob.h"
 #include "Reproducer.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"

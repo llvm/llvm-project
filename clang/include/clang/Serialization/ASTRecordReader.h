@@ -41,7 +41,6 @@ class ASTRecordReader
   ASTReader::RecordData Record;
 
   using RecordData = ASTReader::RecordData;
-  using RecordDataImpl = ASTReader::RecordDataImpl;
 
 public:
   /// Construct an ASTRecordReader that uses the default encoding scheme.

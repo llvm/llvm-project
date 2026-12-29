@@ -22,6 +22,7 @@
 #include "llvm/IR/Constant.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/GlobalVariable.h"
+#include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/Support/AMDGPUAddrSpace.h"
@@ -132,6 +133,11 @@ public:
       if (mlir::failed(amendTypeMetadata(op, attribute, moduleTranslation)))
         return mlir::failure();
     } else if (attribute.getName() ==
+               cir::CIRDialect::getInternalTypeIdAttrName()) {
+      if (mlir::failed(amendInternalTypeId(op, instructions, attribute,
+                                           moduleTranslation)))
+        return mlir::failure();
+    } else if (attribute.getName() ==
                cir::CIRDialect::getVCallVisibilityAttrName()) {
       if (mlir::failed(amendVCallVisibility(op, attribute, moduleTranslation)))
         return mlir::failure();
@@ -177,20 +183,45 @@ private:
       return op->emitError() << "unexpected " << attribute.getName();
 
     llvm::LLVMContext &ctx = moduleTranslation.getLLVMContext();
-    auto &internalIds =
-        moduleTranslation.getOrCreateExtension<InternalTypeIds>();
     for (auto entry : entries.getAsRange<cir::TypeMetadataAttr>()) {
       llvm::Metadata *id;
-      if (entry.getInternal()) {
-        llvm::MDNode *&node = internalIds.ids[entry.getTypeId()];
-        if (!node)
-          node = llvm::MDNode::getDistinct(ctx, {});
-        id = node;
-      } else {
+      if (entry.getInternal())
+        id = getInternalTypeId(entry.getTypeId(), moduleTranslation);
+      else
         id = llvm::MDString::get(ctx, entry.getTypeId().getValue());
-      }
       gv->addTypeMetadata(entry.getOffset(), id);
     }
+    return mlir::success();
+  }
+
+  static llvm::MDNode *
+  getInternalTypeId(mlir::StringAttr typeId,
+                    mlir::LLVM::ModuleTranslation &moduleTranslation) {
+    llvm::MDNode *&node =
+        moduleTranslation.getOrCreateExtension<InternalTypeIds>().ids[typeId];
+    if (!node)
+      node = llvm::MDNode::getDistinct(moduleTranslation.getLLVMContext(), {});
+    return node;
+  }
+
+  // Replace the type id operand of a type test with the distinct node of an
+  // internal type.
+  mlir::LogicalResult
+  amendInternalTypeId(mlir::Operation *op,
+                      llvm::ArrayRef<llvm::Instruction *> instructions,
+                      mlir::NamedAttribute attribute,
+                      mlir::LLVM::ModuleTranslation &moduleTranslation) const {
+    auto typeId = mlir::dyn_cast<mlir::StringAttr>(attribute.getValue());
+    auto *call = instructions.empty()
+                     ? nullptr
+                     : llvm::dyn_cast<llvm::IntrinsicInst>(instructions.back());
+    if (!typeId || !call ||
+        (call->getIntrinsicID() != llvm::Intrinsic::type_test &&
+         call->getIntrinsicID() != llvm::Intrinsic::public_type_test))
+      return op->emitError() << "unexpected " << attribute.getName();
+    call->setArgOperand(1, llvm::MetadataAsValue::get(
+                               moduleTranslation.getLLVMContext(),
+                               getInternalTypeId(typeId, moduleTranslation)));
     return mlir::success();
   }
 

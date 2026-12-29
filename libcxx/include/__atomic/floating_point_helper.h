@@ -30,7 +30,7 @@ constexpr bool __is_fp80_long_double() {
 template <class _Tp>
 constexpr bool __has_rmw_builtin() {
   static_assert(std::is_floating_point_v<_Tp>);
-#  ifndef _LIBCPP_COMPILER_CLANG_BASED
+#  if !_LIBCPP_COMPILER_CLANG_BASED
   return false;
 #  else
   // The builtin __c11_atomic_fetch_add errors during compilation for
