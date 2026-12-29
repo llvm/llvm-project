@@ -236,8 +236,7 @@ define <2 x double> @vldrepl_d_dbl_offset(ptr %ptr) {
 define void @vldrepl_b_chain(ptr %ptr, ptr %dst) {
 ; CHECK-LABEL: vldrepl_b_chain:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    ld.b $a0, $a0, 8
-; CHECK-NEXT:    vreplgr2vr.b $vr0, $a0
+; CHECK-NEXT:    vldrepl.b $vr0, $a0, 8
 ; CHECK-NEXT:    vst $vr0, $a1, 0
 ; CHECK-NEXT:    ret
   %p = getelementptr i8, ptr %ptr, i64 8
@@ -251,8 +250,7 @@ define void @vldrepl_b_chain(ptr %ptr, ptr %dst) {
 define void @vldrepl_h_chain(ptr %ptr, ptr %dst) {
 ; CHECK-LABEL: vldrepl_h_chain:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    ld.h $a0, $a0, 8
-; CHECK-NEXT:    vreplgr2vr.h $vr0, $a0
+; CHECK-NEXT:    vldrepl.h $vr0, $a0, 8
 ; CHECK-NEXT:    vst $vr0, $a1, 0
 ; CHECK-NEXT:    ret
   %p = getelementptr i8, ptr %ptr, i64 8
@@ -266,8 +264,7 @@ define void @vldrepl_h_chain(ptr %ptr, ptr %dst) {
 define void @vldrepl_w_chain(ptr %ptr, ptr %dst) {
 ; CHECK-LABEL: vldrepl_w_chain:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    ld.w $a0, $a0, 8
-; CHECK-NEXT:    vreplgr2vr.w $vr0, $a0
+; CHECK-NEXT:    vldrepl.w $vr0, $a0, 8
 ; CHECK-NEXT:    vst $vr0, $a1, 0
 ; CHECK-NEXT:    ret
   %p = getelementptr i8, ptr %ptr, i64 8
@@ -290,8 +287,7 @@ define void @vldrepl_d_chain(ptr %ptr, ptr %dst) {
 ;
 ; LA64-LABEL: vldrepl_d_chain:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    ld.d $a0, $a0, 8
-; LA64-NEXT:    vreplgr2vr.d $vr0, $a0
+; LA64-NEXT:    vldrepl.d $vr0, $a0, 8
 ; LA64-NEXT:    vst $vr0, $a1, 0
 ; LA64-NEXT:    ret
   %p = getelementptr i8, ptr %ptr, i64 8
@@ -305,8 +301,7 @@ define void @vldrepl_d_chain(ptr %ptr, ptr %dst) {
 define void @vldrepl_w_flt_chain(ptr %ptr, ptr %dst) {
 ; CHECK-LABEL: vldrepl_w_flt_chain:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    fld.s $fa0, $a0, 8
-; CHECK-NEXT:    vreplvei.w $vr0, $vr0, 0
+; CHECK-NEXT:    vldrepl.w $vr0, $a0, 8
 ; CHECK-NEXT:    vst $vr0, $a1, 0
 ; CHECK-NEXT:    ret
   %p = getelementptr i8, ptr %ptr, i64 8
@@ -320,8 +315,7 @@ define void @vldrepl_w_flt_chain(ptr %ptr, ptr %dst) {
 define void @vldrepl_d_dbl_chain(ptr %ptr, ptr %dst) {
 ; CHECK-LABEL: vldrepl_d_dbl_chain:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    fld.d $fa0, $a0, 8
-; CHECK-NEXT:    vreplvei.d $vr0, $vr0, 0
+; CHECK-NEXT:    vldrepl.d $vr0, $a0, 8
 ; CHECK-NEXT:    vst $vr0, $a1, 0
 ; CHECK-NEXT:    ret
   %p = getelementptr i8, ptr %ptr, i64 8

@@ -237,8 +237,7 @@ define <4 x double> @vldrepl_d_dbl_offset(ptr %ptr) {
 define void @xvldrepl_b_chain(ptr %ptr, ptr %dst) {
 ; CHECK-LABEL: xvldrepl_b_chain:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    ld.b $a0, $a0, 8
-; CHECK-NEXT:    xvreplgr2vr.b $xr0, $a0
+; CHECK-NEXT:    xvldrepl.b $xr0, $a0, 8
 ; CHECK-NEXT:    xvst $xr0, $a1, 0
 ; CHECK-NEXT:    ret
   %p = getelementptr i8, ptr %ptr, i64 8
@@ -252,8 +251,7 @@ define void @xvldrepl_b_chain(ptr %ptr, ptr %dst) {
 define void @xvldrepl_h_chain(ptr %ptr, ptr %dst) {
 ; CHECK-LABEL: xvldrepl_h_chain:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    ld.h $a0, $a0, 8
-; CHECK-NEXT:    xvreplgr2vr.h $xr0, $a0
+; CHECK-NEXT:    xvldrepl.h $xr0, $a0, 8
 ; CHECK-NEXT:    xvst $xr0, $a1, 0
 ; CHECK-NEXT:    ret
   %p = getelementptr i8, ptr %ptr, i64 8
@@ -267,8 +265,7 @@ define void @xvldrepl_h_chain(ptr %ptr, ptr %dst) {
 define void @xvldrepl_w_chain(ptr %ptr, ptr %dst) {
 ; CHECK-LABEL: xvldrepl_w_chain:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    ld.w $a0, $a0, 8
-; CHECK-NEXT:    xvreplgr2vr.w $xr0, $a0
+; CHECK-NEXT:    xvldrepl.w $xr0, $a0, 8
 ; CHECK-NEXT:    xvst $xr0, $a1, 0
 ; CHECK-NEXT:    ret
   %p = getelementptr i8, ptr %ptr, i64 8
@@ -291,8 +288,7 @@ define void @xvldrepl_d_chain(ptr %ptr, ptr %dst) {
 ;
 ; LA64-LABEL: xvldrepl_d_chain:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    ld.d $a0, $a0, 8
-; LA64-NEXT:    xvreplgr2vr.d $xr0, $a0
+; LA64-NEXT:    xvldrepl.d $xr0, $a0, 8
 ; LA64-NEXT:    xvst $xr0, $a1, 0
 ; LA64-NEXT:    ret
   %p = getelementptr i8, ptr %ptr, i64 8
@@ -306,8 +302,7 @@ define void @xvldrepl_d_chain(ptr %ptr, ptr %dst) {
 define void @xvldrepl_w_flt_chain(ptr %ptr, ptr %dst) {
 ; CHECK-LABEL: xvldrepl_w_flt_chain:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    fld.s $fa0, $a0, 8
-; CHECK-NEXT:    xvreplve0.w $xr0, $xr0
+; CHECK-NEXT:    xvldrepl.w $xr0, $a0, 8
 ; CHECK-NEXT:    xvst $xr0, $a1, 0
 ; CHECK-NEXT:    ret
   %p = getelementptr i8, ptr %ptr, i64 8
@@ -321,8 +316,7 @@ define void @xvldrepl_w_flt_chain(ptr %ptr, ptr %dst) {
 define void @xvldrepl_d_dbl_chain(ptr %ptr, ptr %dst) {
 ; CHECK-LABEL: xvldrepl_d_dbl_chain:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    fld.d $fa0, $a0, 8
-; CHECK-NEXT:    xvreplve0.d $xr0, $xr0
+; CHECK-NEXT:    xvldrepl.d $xr0, $a0, 8
 ; CHECK-NEXT:    xvst $xr0, $a1, 0
 ; CHECK-NEXT:    ret
   %p = getelementptr i8, ptr %ptr, i64 8
