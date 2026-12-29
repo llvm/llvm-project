@@ -1578,9 +1578,8 @@ declare void @use8(i8)
 declare void @use64(i64)
 
 define i8 @ashr_shl_add_nsw_var_shift_multi_use(i8 %x, i8 %z) {
-; CHECK-LABEL: define i8 @ashr_shl_add_nsw_var_shift_multi_use(
-; CHECK-SAME: i8 [[X:%.*]], i8 [[Z:%.*]]) {
-; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i8 [[X]], [[Z]]
+; CHECK-LABEL: @ashr_shl_add_nsw_var_shift_multi_use(
+; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i8 [[X:%.*]], [[Z:%.*]]
 ; CHECK-NEXT:    [[ADD:%.*]] = add nsw i8 [[SHL]], 40
 ; CHECK-NEXT:    call void @use8(i8 [[ADD]])
 ; CHECK-NEXT:    [[R:%.*]] = ashr i8 [[ADD]], [[Z]]
