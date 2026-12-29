@@ -456,6 +456,10 @@ macro(darwin_add_builtin_libraries)
       check_c_source_compiles("__bf16 foo(__bf16 x) { return x; }"
                               COMPILER_RT_HAS_${arch}_BFLOAT16)
       cmake_pop_check_state()
+      # Build _Float16 files only when "_Float16" is available.
+      if(COMPILER_RT_HAS_${arch}_FLOAT16)
+        list(APPEND ${arch}_SOURCES ${FLOAT16_SOURCES})
+      endif()
       # Build BF16 files only when "__bf16" is available.
       if(COMPILER_RT_HAS_${arch}_BFLOAT16)
         list(APPEND ${arch}_SOURCES ${BF16_SOURCES})
