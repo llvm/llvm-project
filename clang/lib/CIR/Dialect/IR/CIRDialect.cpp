@@ -5449,6 +5449,24 @@ void cir::LoadOp::getEffects(
   getLoadEffects(getAddrMutable(), isVolatileOrAtomic(), effects);
 }
 
+LogicalResult cir::LoadOp::verify() {
+  cir::ConstantRangeAttr range = getRangeAttr();
+  if (!range)
+    return success();
+  mlir::Type ty = getType();
+  if (!mlir::isa<cir::BoolType, cir::IntType>(ty))
+    return emitOpError() << "'range' requires a bool or integer result, but "
+                         << "got " << ty;
+  // The range applies to the in-memory representation.
+  uint64_t memWidth =
+      mlir::DataLayout::closest(*this).getTypeSizeInBits(ty).getFixedValue();
+  if (range.getBitWidth() != memWidth)
+    return emitOpError() << "'range' width " << range.getBitWidth()
+                         << " does not match the in-memory width " << memWidth
+                         << " of " << ty;
+  return success();
+}
+
 void cir::GetBitfieldOp::getEffects(
     SmallVectorImpl<MemoryEffects::EffectInstance> &effects) {
   getLoadEffects(getAddrMutable(), getIsVolatile(), effects);

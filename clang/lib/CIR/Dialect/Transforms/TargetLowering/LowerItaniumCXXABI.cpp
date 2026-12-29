@@ -807,7 +807,8 @@ static mlir::Value buildDynamicCastToVoidAfterNullCheck(
                           /*alignment=*/builder.getI64IntegerAttr(vptrAlign),
                           /*sync_scope=*/cir::SyncScopeKindAttr(),
                           /*mem_order=*/cir::MemOrderAttr(),
-                          /*invariant=*/false, op.getTbaaAttr());
+                          /*invariant=*/false, op.getTbaaAttr(),
+                          /*noundef=*/false, /*range=*/{});
   // The Itanium ABI always places an offset to the complete object at entry -2
   // in the vtable.
   mlir::Value offsetToTop = cir::VTableGetOffsetOp::create(
@@ -882,7 +883,8 @@ LowerItaniumCXXABI::lowerVTableGetTypeInfo(cir::VTableGetTypeInfoOp op,
       builder, loc, proxy, /*isDeref=*/false, /*isVolatile=*/false,
       /*isNontemporal=*/false, builder.getI64IntegerAttr(ptrAlign),
       cir::SyncScopeKindAttr(), cir::MemOrderAttr(),
-      /*invariant=*/false, /*tbaa=*/{});
+      /*invariant=*/false, /*tbaa=*/{},
+      /*noundef=*/false, /*range=*/{});
 }
 
 clang::CharUnits LowerItaniumCXXABI::getArrayCookieSizeImpl(
@@ -927,7 +929,8 @@ mlir::Value LowerItaniumCXXABI::readArrayCookieImpl(
       builder, loc, countPtr, /*isDeref=*/false, /*isVolatile=*/false,
       /*isNontemporal=*/false, builder.getAlignmentAttr(countAlignment),
       cir::SyncScopeKindAttr(), cir::MemOrderAttr(),
-      /*invariant=*/false, /*tbaa=*/{});
+      /*invariant=*/false, /*tbaa=*/{},
+      /*noundef=*/false, /*range=*/{});
 }
 
 clang::CharUnits
@@ -974,7 +977,8 @@ mlir::Value LowerARMCXXABI::readArrayCookieImpl(
       builder, loc, countPtr, /*isDeref=*/false, /*isVolatile=*/false,
       /*isNontemporal=*/false, builder.getAlignmentAttr(countAlignment),
       cir::SyncScopeKindAttr(), cir::MemOrderAttr(),
-      /*invariant=*/false, /*tbaa=*/{});
+      /*invariant=*/false, /*tbaa=*/{},
+      /*noundef=*/false, /*range=*/{});
 }
 
 } // namespace cir

@@ -2905,11 +2905,15 @@ mlir::LogicalResult CIRToLLVMLoadOpLowering::matchAndRewrite(
       rewriter, op->getLoc(), llvmTy, adaptor.getAddr(), alignment,
       op.getIsVolatile(), /*isNonTemporal=*/op.getIsNontemporal(),
       /*isInvariant=*/op.getInvariant(), /*isInvariantGroup=*/false,
-      /*isNoundef=*/false, ordering, llvmSyncScope.value_or(std::string()));
+      /*isNoundef=*/op.getNoundef(), ordering,
+      llvmSyncScope.value_or(std::string()));
   if (mlir::Attribute domain = op->getAttr("cir.riscv_nontemporal_domain"))
     newLoad->setAttr("cir.riscv_nontemporal_domain", domain);
   if (mlir::ArrayAttr tbaa = tbaaLowering.lowerTag(op.getTbaaAttr()))
     newLoad.setTBAATags(tbaa);
+  if (cir::ConstantRangeAttr range = op.getRangeAttr())
+    newLoad.setRangeAttr(mlir::LLVM::ConstantRangeAttr::get(
+        rewriter.getContext(), range.getLower(), range.getUpper()));
 
   // Convert adapted result to its original type if needed.
   mlir::Value result = emitFromMemory(rewriter, *getTypeConverter(), dataLayout,

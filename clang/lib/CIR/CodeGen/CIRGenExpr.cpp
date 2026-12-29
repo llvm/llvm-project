@@ -865,6 +865,51 @@ void CIRGenFunction::emitStoreOfScalar(mlir::Value value, LValue lvalue,
                     lvalue.getTBAAInfo(), isInit, lvalue.isNontemporal());
 }
 
+// Do not extend this to other types; see getRangeForType in CGExpr.cpp.
+static bool getRangeForType(CIRGenFunction &cgf, QualType ty, llvm::APInt &min,
+                            llvm::APInt &end) {
+  const CodeGenOptions &cgo = cgf.cgm.getCodeGenOpts();
+  if (ty->hasBooleanRepresentation() && !ty->isVectorType()) {
+    if (cgo.getLoadBoolFromMem() != CodeGenOptions::BoolFromMem::Strict)
+      return false;
+    uint64_t width = cgf.getContext().getTypeSize(ty);
+    min = llvm::APInt(width, 0);
+    end = llvm::APInt(width, 2);
+    return true;
+  }
+  const EnumDecl *ed = ty->getAsEnumDecl();
+  if (!cgf.getLangOpts().CPlusPlus || !cgo.StrictEnums || !ed || ed->isFixed())
+    return false;
+  ed->getValueRange(end, min);
+  return true;
+}
+
+// Whether classic codegen would emit a -fsanitize=bool/enum check for a load
+// of \p ty, which range metadata would let the optimizer fold away.
+static bool needsScalarRangeCheck(CIRGenFunction &cgf, QualType ty) {
+  bool isBool = ty->hasBooleanRepresentation() && !ty->isVectorType();
+  if (cgf.sanOpts.has(SanitizerKind::Bool) && isBool)
+    return true;
+  return cgf.sanOpts.has(SanitizerKind::Enum) && ty->isEnumeralType() &&
+         !cgf.getContext().isTypeIgnoredBySanitizer(SanitizerKind::Enum, ty);
+}
+
+void CIRGenFunction::maybeAttachRangeForLoad(cir::LoadOp load, QualType ty) {
+  if (needsScalarRangeCheck(*this, ty)) {
+    assert(!cir::MissingFeatures::opLoadEmitScalarRangeCheck());
+    return;
+  }
+  if (!cgm.getCodeGenOpts().isOptimizedBuild())
+    return;
+  llvm::APInt min, end;
+  // An empty or full range carries no information; MDBuilder drops it too.
+  if (!getRangeForType(*this, ty, min, end) || min == end)
+    return;
+  load.setNoundef(true);
+  load.setRangeAttr(
+      cir::ConstantRangeAttr::get(builder.getContext(), min, end));
+}
+
 mlir::Value CIRGenFunction::emitLoadOfScalar(Address addr, bool isVolatile,
                                              QualType ty, SourceLocation loc,
                                              LValueBaseInfo baseInfo,
@@ -888,11 +933,10 @@ mlir::Value CIRGenFunction::emitLoadOfScalar(Address addr, bool isVolatile,
   if (mlir::isa<cir::VoidType>(eltTy))
     cgm.errorNYI(loc, "emitLoadOfScalar: void type");
 
-  assert(!cir::MissingFeatures::opLoadEmitScalarRangeCheck());
-
   cir::LoadOp loadOp =
       builder.createLoad(getLoc(loc), addr, isVolatile, isNontemporal);
   decorateOperationWithTBAA(loadOp, tbaaInfo);
+  maybeAttachRangeForLoad(loadOp, ty);
 
   // Types with a boolean representation that are not the builtin bool (an enum
   // whose underlying type is bool, or a _BitInt(1)) need no register/memory

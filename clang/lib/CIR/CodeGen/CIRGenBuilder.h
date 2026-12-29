@@ -555,7 +555,8 @@ public:
                                /*alignment=*/align,
                                /*sync_scope=*/cir::SyncScopeKindAttr{},
                                /*mem_order=*/cir::MemOrderAttr{},
-                               /*invariant=*/false, /*tbaa=*/{});
+                               /*invariant=*/false, /*tbaa=*/{},
+                               /*noundef=*/false, /*range=*/{});
   }
 
   cir::LoadOp createAlignedLoad(mlir::Location loc, mlir::Type ty,
@@ -569,7 +570,8 @@ public:
                                alignAttr,
                                /*sync_scope=*/cir::SyncScopeKindAttr{},
                                /*mem_order=*/cir::MemOrderAttr{},
-                               /*invariant=*/false, /*tbaa=*/{});
+                               /*invariant=*/false, /*tbaa=*/{},
+                               /*noundef=*/false, /*range=*/{});
   }
 
   cir::LoadOp

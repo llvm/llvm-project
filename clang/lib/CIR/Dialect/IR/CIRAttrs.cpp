@@ -400,6 +400,46 @@ VScaleRangeAttr::verify(function_ref<InFlightDiagnostic()> emitError,
 }
 
 //===----------------------------------------------------------------------===//
+// ConstantRangeAttr definitions
+//===----------------------------------------------------------------------===//
+
+Attribute ConstantRangeAttr::parse(AsmParser &parser, Type odsType) {
+  llvm::SMLoc loc = parser.getCurrentLocation();
+  mlir::IntegerType widthType;
+  if (parser.parseLess() || parser.parseType(widthType) || parser.parseComma())
+    return {};
+  unsigned bitWidth = widthType.getWidth();
+  APInt lower(bitWidth, 0);
+  APInt upper(bitWidth, 0);
+  if (parser.parseInteger(lower) || parser.parseComma() ||
+      parser.parseInteger(upper) || parser.parseGreater())
+    return {};
+  // parseInteger yields the minimal width; negative bounds may need more bits.
+  return parser.getChecked<ConstantRangeAttr>(loc, parser.getContext(),
+                                              lower.sextOrTrunc(bitWidth),
+                                              upper.sextOrTrunc(bitWidth));
+}
+
+void ConstantRangeAttr::print(AsmPrinter &printer) const {
+  printer << "<i" << getBitWidth() << ", " << getLower() << ", " << getUpper()
+          << ">";
+}
+
+LogicalResult
+ConstantRangeAttr::verify(function_ref<InFlightDiagnostic()> emitError,
+                          APInt lower, APInt upper) {
+  if (lower.getBitWidth() != upper.getBitWidth())
+    return emitError() << "constant_range bounds must have the same width, "
+                       << "but got " << lower.getBitWidth() << " and "
+                       << upper.getBitWidth();
+  if (lower.getBitWidth() == 0)
+    return emitError() << "constant_range width must be nonzero";
+  if (lower == upper)
+    return emitError() << "constant_range must be neither empty nor full";
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // ConstPtrAttr definitions
 //===----------------------------------------------------------------------===//
 

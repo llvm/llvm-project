@@ -2590,6 +2590,9 @@ public:
                                TBAAAccessInfo tbaaInfo,
                                bool isNontemporal = false);
 
+  /// Mark \p load noundef with the value range of \p ty, if it has one.
+  void maybeAttachRangeForLoad(cir::LoadOp load, QualType ty);
+
   /// Emit code to compute a designator that specifies the location
   /// of the expression.
   /// FIXME: document this function better.

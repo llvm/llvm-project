@@ -389,7 +389,8 @@ public:
     return cir::LoadOp::create(*this, loc, ptr, /*isDeref=*/false, isVolatile,
                                isNontemporal, alignmentAttr,
                                cir::SyncScopeKindAttr{}, cir::MemOrderAttr{},
-                               /*invariant=*/false, /*tbaa=*/{});
+                               /*invariant=*/false, /*tbaa=*/{},
+                               /*noundef=*/false, /*range=*/{});
   }
 
   mlir::Value createAlignedLoad(mlir::Location loc, mlir::Value ptr,
@@ -614,7 +615,8 @@ public:
                                /*isVolatile=*/false, /*nontemporal=*/false,
                                alignmentAttr,
                                /*sync_scope=*/{}, /*mem_order=*/{},
-                               /*invariant=*/false, /*tbaa=*/{});
+                               /*invariant=*/false, /*tbaa=*/{},
+                               /*noundef=*/false, /*range=*/{});
   }
 
   cir::PtrStrideOp

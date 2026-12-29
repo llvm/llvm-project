@@ -1,0 +1,52 @@
+// RUN: cir-opt %s --verify-roundtrip | FileCheck %s
+// RUN: cir-opt %s --emit-bytecode | cir-opt | FileCheck %s
+
+!s32i = !cir.int<s, 32>
+!u32i = !cir.int<u, 32>
+!s1i = !cir.int<s, 1, bitint>
+
+module {
+  // CHECK-LABEL: cir.func @bool_load
+  // CHECK: cir.load noundef align(1) range<i8, 0, 2> %arg0 : !cir.ptr<!cir.bool>, !cir.bool
+  cir.func @bool_load(%arg0: !cir.ptr<!cir.bool>) -> !cir.bool {
+    %0 = cir.load noundef align(1) range<i8, 0, 2> %arg0 : !cir.ptr<!cir.bool>, !cir.bool
+    cir.return %0 : !cir.bool
+  }
+
+  // CHECK-LABEL: cir.func @signed_range
+  // CHECK: cir.load volatile noundef range<i32, -4, 4> %arg0 : !cir.ptr<!s32i>, !s32i
+  cir.func @signed_range(%arg0: !cir.ptr<!s32i>) -> !s32i {
+    %0 = cir.load volatile noundef range<i32, -4, 4> %arg0 : !cir.ptr<!s32i>, !s32i
+    cir.return %0 : !s32i
+  }
+
+  // A wrapping range is valid.
+  // CHECK-LABEL: cir.func @wrapping_range
+  // CHECK: cir.load range<i32, 1, 0> %arg0 : !cir.ptr<!u32i>, !u32i
+  cir.func @wrapping_range(%arg0: !cir.ptr<!u32i>) -> !u32i {
+    %0 = cir.load range<i32, 1, 0> %arg0 : !cir.ptr<!u32i>, !u32i
+    cir.return %0 : !u32i
+  }
+
+  // _BitInt(1) is ranged on its 8-bit storage.
+  // CHECK-LABEL: cir.func @bitint1_load
+  // CHECK: cir.load noundef range<i8, 0, 2> %arg0 : !cir.ptr<!cir.int<s, 1, bitint>>, !cir.int<s, 1, bitint>
+  cir.func @bitint1_load(%arg0: !cir.ptr<!s1i>) -> !s1i {
+    %0 = cir.load noundef range<i8, 0, 2> %arg0 : !cir.ptr<!s1i>, !s1i
+    cir.return %0 : !s1i
+  }
+
+  // CHECK-LABEL: cir.func @atomic_load
+  // CHECK: cir.load noundef align(1) syncscope(system) atomic(seq_cst) range<i8, 0, 2> %arg0 : !cir.ptr<!cir.bool>, !cir.bool
+  cir.func @atomic_load(%arg0: !cir.ptr<!cir.bool>) -> !cir.bool {
+    %0 = cir.load noundef align(1) syncscope(system) atomic(seq_cst) range<i8, 0, 2> %arg0 : !cir.ptr<!cir.bool>, !cir.bool
+    cir.return %0 : !cir.bool
+  }
+
+  // CHECK-LABEL: cir.func @plain_load
+  // CHECK: cir.load %arg0 : !cir.ptr<!cir.bool>, !cir.bool
+  cir.func @plain_load(%arg0: !cir.ptr<!cir.bool>) -> !cir.bool {
+    %0 = cir.load %arg0 : !cir.ptr<!cir.bool>, !cir.bool
+    cir.return %0 : !cir.bool
+  }
+}

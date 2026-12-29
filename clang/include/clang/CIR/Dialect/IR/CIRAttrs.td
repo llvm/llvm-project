@@ -1907,6 +1907,44 @@ def CIR_VScaleRangeAttr : CIR_Attr<"VScaleRange", "vscale_range"> {
 }
 
 //===----------------------------------------------------------------------===//
+// ConstantRangeAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_ConstantRangeAttr : CIR_Attr<"ConstantRange", "constant_range"> {
+  let summary = "A half-open integer range [lower, upper)";
+  let description = [{
+    Mirrors LLVM's `ConstantRange` as used by `!range` metadata
+    (https://llvm.org/docs/LangRef.html#range-metadata). The range may wrap
+    but must be neither empty nor full, so `lower` and `upper` differ. Both
+    bounds have the same width. Values are printed as signed integers.
+
+    Example:
+
+    ```
+    #cir.constant_range<i8, 0, 2>
+    ```
+  }];
+
+  let parameters = (ins APIntParameter<"">:$lower, APIntParameter<"">:$upper);
+
+  let builders = [
+    AttrBuilder<(ins "unsigned":$bitWidth, "int64_t":$lower,
+                     "int64_t":$upper), [{
+      return $_get($_ctxt, llvm::APInt(bitWidth, lower, /*isSigned=*/true),
+                   llvm::APInt(bitWidth, upper, /*isSigned=*/true));
+    }]>
+  ];
+
+  let extraClassDeclaration = [{
+    unsigned getBitWidth() const { return getLower().getBitWidth(); }
+  }];
+
+  let hasCustomAssemblyFormat = 1;
+  let genVerifyDecl = 1;
+  let canHaveIllegalCXXABIType = 0;
+}
+
+//===----------------------------------------------------------------------===//
 // GloblCtorAttr
 //===----------------------------------------------------------------------===//
 

@@ -771,6 +771,7 @@ static void emitAtomicOp(CIRGenFunction &cgf, AtomicExpr *expr, Address dest,
 
     load->setAttr("mem_order", orderAttr);
     load->setAttr("sync_scope", scopeAttr);
+    cgf.maybeAttachRangeForLoad(load, expr->getValueType());
 
     builder.createStore(loc, load->getResult(0), dest);
     return;

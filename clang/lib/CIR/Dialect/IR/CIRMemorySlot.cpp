@@ -145,7 +145,8 @@ Value cir::CopyOp::getStored(const MemorySlot &slot, OpBuilder &builder,
                              /*is_nontemporal=*/false, getSrcAlignmentAttr(),
                              /*sync_scope=*/cir::SyncScopeKindAttr(),
                              /*mem_order=*/cir::MemOrderAttr(),
-                             /*invariant=*/false, /*tbaa=*/{});
+                             /*invariant=*/false, /*tbaa=*/{},
+                             /*noundef=*/false, /*range=*/{});
 }
 
 DeletionKind cir::CopyOp::removeBlockingUses(
