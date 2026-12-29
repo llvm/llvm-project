@@ -105,7 +105,7 @@ Error dumpDebugStrings(DWARFContext &DCtx, DWARFYAML::Data &Y) {
 }
 
 Error dumpDebugARanges(DWARFContext &DCtx, DWARFYAML::Data &Y) {
-  DWARFDataExtractor ArangesData(DCtx.getDWARFObj().getArangesSection(),
+  DWARFDataExtractor ArangesData(DCtx.getDWARFObj().getArangesSection().Data,
                                  DCtx.isLittleEndian(), 0);
   uint64_t Offset = 0;
   DWARFDebugArangeSet Set;

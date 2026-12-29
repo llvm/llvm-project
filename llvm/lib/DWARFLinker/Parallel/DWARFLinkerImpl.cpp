@@ -788,7 +788,7 @@ Error DWARFLinkerImpl::LinkContext::emitInvariantSections() {
   getOrCreateSectionDescriptor(DebugSectionKind::DebugRngLists).OS
       << InputDWARFFile.Dwarf->getDWARFObj().getRnglistsSection().Data;
   getOrCreateSectionDescriptor(DebugSectionKind::DebugARanges).OS
-      << InputDWARFFile.Dwarf->getDWARFObj().getArangesSection();
+      << InputDWARFFile.Dwarf->getDWARFObj().getArangesSection().Data;
   getOrCreateSectionDescriptor(DebugSectionKind::DebugFrame).OS
       << InputDWARFFile.Dwarf->getDWARFObj().getFrameSection().Data;
   getOrCreateSectionDescriptor(DebugSectionKind::DebugAddr).OS

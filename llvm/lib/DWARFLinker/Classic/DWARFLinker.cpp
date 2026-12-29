@@ -3042,8 +3042,9 @@ void DWARFLinker::copyInvariantDebugSection(DWARFContext &Dwarf) {
       DebugSectionKind::DebugRange);
   TheDwarfEmitter->emitSectionContents(
       Dwarf.getDWARFObj().getFrameSection().Data, DebugSectionKind::DebugFrame);
-  TheDwarfEmitter->emitSectionContents(Dwarf.getDWARFObj().getArangesSection(),
-                                       DebugSectionKind::DebugARanges);
+  TheDwarfEmitter->emitSectionContents(
+      Dwarf.getDWARFObj().getArangesSection().Data,
+      DebugSectionKind::DebugARanges);
   TheDwarfEmitter->emitSectionContents(
       Dwarf.getDWARFObj().getAddrSection().Data, DebugSectionKind::DebugAddr);
   TheDwarfEmitter->emitSectionContents(

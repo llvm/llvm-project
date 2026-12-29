@@ -49,7 +49,8 @@ void DWARFDebugAranges::generate(DWARFContext *CTX) {
     return;
 
   // Extract aranges from .debug_aranges section.
-  DWARFDataExtractor ArangesData(CTX->getDWARFObj().getArangesSection(),
+  const DWARFObject &Obj = CTX->getDWARFObj();
+  DWARFDataExtractor ArangesData(Obj, Obj.getArangesSection(),
                                  CTX->isLittleEndian(), 0);
   extract(ArangesData, CTX->getRecoverableErrorHandler(),
           CTX->getWarningHandler());

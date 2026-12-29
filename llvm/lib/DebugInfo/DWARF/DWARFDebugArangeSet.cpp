@@ -70,8 +70,9 @@ Error DWARFDebugArangeSet::extract(DWARFDataExtractor data,
   std::tie(HeaderData.Length, HeaderData.Format) =
       data.getInitialLength(offset_ptr, &Err);
   HeaderData.Version = data.getU16(offset_ptr, &Err);
-  HeaderData.CuOffset = data.getUnsigned(
-      offset_ptr, dwarf::getDwarfOffsetByteSize(HeaderData.Format), &Err);
+  HeaderData.CuOffset = data.getRelocatedValue(
+      dwarf::getDwarfOffsetByteSize(HeaderData.Format), offset_ptr,
+      /*SectionIndex=*/nullptr, &Err);
   HeaderData.AddrSize = data.getU8(offset_ptr, &Err);
   HeaderData.SegSize = data.getU8(offset_ptr, &Err);
   if (Err) {
@@ -137,8 +138,10 @@ Error DWARFDebugArangeSet::extract(DWARFDataExtractor data,
   uint64_t end_offset = Offset + full_length;
   while (*offset_ptr < end_offset) {
     uint64_t EntryOffset = *offset_ptr;
-    arangeDescriptor.Address = data.getUnsigned(offset_ptr, HeaderData.AddrSize);
-    arangeDescriptor.Length = data.getUnsigned(offset_ptr, HeaderData.AddrSize);
+    arangeDescriptor.Address =
+        data.getRelocatedValue(HeaderData.AddrSize, offset_ptr);
+    arangeDescriptor.Length =
+        data.getRelocatedValue(HeaderData.AddrSize, offset_ptr);
 
     // Each set of tuples is terminated by a 0 for the address and 0
     // for the length.
