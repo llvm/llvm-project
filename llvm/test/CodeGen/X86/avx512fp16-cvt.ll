@@ -800,6 +800,22 @@ define i64 @half_to_s64(half %x) {
   ret i64 %a
 }
 
+define i8 @lrint_half_to_s8(half %x) nounwind {
+; X64-LABEL: lrint_half_to_s8:
+; X64:       # %bb.0:
+; X64-NEXT:    vcvtsh2si %xmm0, %eax
+; X64-NEXT:    # kill: def $al killed $al killed $eax
+; X64-NEXT:    retq
+;
+; X86-LABEL: lrint_half_to_s8:
+; X86:       # %bb.0:
+; X86-NEXT:    vcvtsh2si {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    # kill: def $al killed $al killed $eax
+; X86-NEXT:    retl
+  %a = call i8 @llvm.lrint.i8.f16(half %x)
+  ret i8 %a
+}
+
 define i16 @lrint_half_to_s16(half %x) nounwind {
 ; X64-LABEL: lrint_half_to_s16:
 ; X64:       # %bb.0:
@@ -809,8 +825,7 @@ define i16 @lrint_half_to_s16(half %x) nounwind {
 ;
 ; X86-LABEL: lrint_half_to_s16:
 ; X86:       # %bb.0:
-; X86-NEXT:    vmovsh {{.*#+}} xmm0 = mem[0],zero,zero,zero,zero,zero,zero,zero
-; X86-NEXT:    vcvtsh2si %xmm0, %eax
+; X86-NEXT:    vcvtsh2si {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    # kill: def $ax killed $ax killed $eax
 ; X86-NEXT:    retl
   %a = call i16 @llvm.lrint.i16.f16(half %x)
@@ -869,6 +884,52 @@ define i64 @lrint_half_to_s64_load(ptr %p) nounwind {
   %x = load half, ptr %p
   %a = call i64 @llvm.lrint.i64.f16(half %x)
   ret i64 %a
+}
+
+define i8 @llrint_half_to_s8(half %x) nounwind {
+; X64-LABEL: llrint_half_to_s8:
+; X64:       # %bb.0:
+; X64-NEXT:    vcvtsh2si %xmm0, %eax
+; X64-NEXT:    # kill: def $al killed $al killed $eax
+; X64-NEXT:    retq
+;
+; X86-LABEL: llrint_half_to_s8:
+; X86:       # %bb.0:
+; X86-NEXT:    vcvtsh2si {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    # kill: def $al killed $al killed $eax
+; X86-NEXT:    retl
+  %a = call i8 @llvm.llrint.i8.f16(half %x)
+  ret i8 %a
+}
+
+define i16 @llrint_half_to_s16(half %x) nounwind {
+; X64-LABEL: llrint_half_to_s16:
+; X64:       # %bb.0:
+; X64-NEXT:    vcvtsh2si %xmm0, %eax
+; X64-NEXT:    # kill: def $ax killed $ax killed $eax
+; X64-NEXT:    retq
+;
+; X86-LABEL: llrint_half_to_s16:
+; X86:       # %bb.0:
+; X86-NEXT:    vcvtsh2si {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    # kill: def $ax killed $ax killed $eax
+; X86-NEXT:    retl
+  %a = call i16 @llvm.llrint.i16.f16(half %x)
+  ret i16 %a
+}
+
+define i32 @llrint_half_to_s32(half %x) nounwind {
+; X64-LABEL: llrint_half_to_s32:
+; X64:       # %bb.0:
+; X64-NEXT:    vcvtsh2si %xmm0, %eax
+; X64-NEXT:    retq
+;
+; X86-LABEL: llrint_half_to_s32:
+; X86:       # %bb.0:
+; X86-NEXT:    vcvtsh2si {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    retl
+  %a = call i32 @llvm.llrint.i32.f16(half %x)
+  ret i32 %a
 }
 
 define i64 @llrint_half_to_s64(half %x) nounwind {

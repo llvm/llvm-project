@@ -13622,7 +13622,6 @@ defm VCVTTSH2USI64Z: avx512_cvt_s_all<0x78, "vcvttsh2usi", f16x_info, i64x_info,
                         "{q}", HasFP16>, T_MAP5, XS, REX_W, EVEX_CD8<16, CD8VT1>;
 
 let Predicates = [HasFP16] in {
-  def : Pat<(i16 (lrint FR16:$src)), (EXTRACT_SUBREG (VCVTSH2SIZrr_Int (COPY_TO_REGCLASS FR16:$src, VR128X)), sub_16bit)>;
   def : Pat<(i32 (lrint FR16:$src)), (VCVTSH2SIZrr_Int (COPY_TO_REGCLASS FR16:$src, VR128X))>;
   def : Pat<(i32 (lrint (loadf16 addr:$src))), (VCVTSH2SIZrm_Int addr:$src)>;
 }

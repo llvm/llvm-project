@@ -2408,8 +2408,8 @@ X86TargetLowering::X86TargetLowering(const X86TargetMachine &TM,
     setOperationAction(ISD::STRICT_FP_ROUND,      MVT::f16, Custom);
     setOperationAction(ISD::FP_EXTEND,            MVT::f32, Legal);
     setOperationAction(ISD::STRICT_FP_EXTEND,     MVT::f32, Legal);
-    setOperationAction(ISD::LRINT,                MVT::f16, Legal);
-    setOperationAction(ISD::LLRINT,               MVT::f16, Legal);
+    setOperationAction(ISD::LRINT, MVT::f16, Custom);
+    setOperationAction(ISD::LLRINT, MVT::f16, Custom);
 
     setCondCodeAction(ISD::SETOEQ, MVT::f16, Expand);
     setCondCodeAction(ISD::SETUNE, MVT::f16, Expand);
@@ -22718,8 +22718,14 @@ SDValue X86TargetLowering::LowerLRINT_LLRINT(SDValue Op,
   if (SrcVT.isVector())
     return DstVT.getScalarType() == MVT::i32 ? Op : SDValue();
 
-  if (SrcVT == MVT::f16)
-    return SDValue();
+  // A value that does not fit DstVT gives a non-deterministic result, so
+  // truncating is fine.
+  if (DstVT.bitsLT(MVT::i32) ||
+      (DstVT == MVT::i32 && Op.getOpcode() == ISD::LLRINT)) {
+    SDLoc DL(Op);
+    return DAG.getNode(ISD::TRUNCATE, DL, DstVT,
+                       DAG.getNode(ISD::LRINT, DL, MVT::i32, Src));
+  }
 
   // If the source is in an SSE register, the node is Legal.
   if (isScalarFPTypeInSSEReg(SrcVT))
