@@ -80,6 +80,11 @@ static uint64_t adjustFixupValue(MCContext &Ctx, const MCFixup &Fixup,
     checkBrFixup(24);
     return Value & 0x3fffffc;
   case PPC::fixup_ppc_half16:
+    if (!isIntN(16, Value))
+      Ctx.reportError(Fixup.getLoc(), "address out of range (" + Twine(Value) +
+                                          " not between " + Twine(minIntN(16)) +
+                                          " and " + Twine(maxIntN(16)) + ")" +
+                                          describeBranch());
     return Value & 0xffff;
   case PPC::fixup_ppc_half16ds:
   case PPC::fixup_ppc_half16dq:
