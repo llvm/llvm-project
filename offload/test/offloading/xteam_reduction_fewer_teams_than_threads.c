@@ -1,7 +1,6 @@
 // RUN: %libomptarget-compile-run-and-check-generic
 // RUN: %libomptarget-compileopt-run-and-check-generic
 
-// REQUIRES: gpu
 // FIXME: The last team hangs in the cross-team reduction.
 // UNSUPPORTED: intelgpu
 
