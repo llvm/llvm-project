@@ -19,6 +19,7 @@
 #include "CodeGenSchedule.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -84,27 +85,33 @@ CodeGenTarget::CodeGenTarget(const RecordKeeper &records)
   if (Targets.size() != 1)
     PrintFatalError("Multiple subclasses of Target defined!");
   TargetRec = Targets[0];
-  MacroFusions = Records.getAllDerivedDefinitions("FusionPredicates");
+  MacroFusions = Records.getAllDerivedDefinitions("FusionFor");
   llvm::sort(MacroFusions, [](const Record *LHS, const Record *RHS) {
-    return std::tuple(getMacroFusionName(LHS), LHS->getID()) <
-           std::tuple(getMacroFusionName(RHS), RHS->getID());
+    return std::tuple(getMacroFusionFeature(LHS)->getName(),
+                      getMacroFusionName(LHS), LHS->getID()) <
+           std::tuple(getMacroFusionFeature(RHS)->getName(),
+                      getMacroFusionName(RHS), RHS->getID());
   });
 
-  auto Dup = adjacent_find(MacroFusions, [](const Record *A, const Record *B) {
-    return getMacroFusionName(A) == getMacroFusionName(B);
-  });
-  if (Dup != MacroFusions.end()) {
-    const Record *Fusion = *std::next(Dup);
-    PrintError(Fusion, "duplicate macro fusion for '" +
-                           getMacroFusionName(Fusion) + "'");
-    PrintFatalNote(*Dup, "previous definition here");
+  StringMap<const Record *> Names;
+  for (const Record *Fusion : MacroFusions) {
+    StringRef Name = getMacroFusionName(Fusion);
+    auto [It, Inserted] = Names.try_emplace(Name, Fusion);
+    if (!Inserted) {
+      PrintError(Fusion, "duplicate macro fusion for '" + Name + "'");
+      PrintFatalNote(It->second, "previous definition here");
+    }
   }
 }
 
+const Record *CodeGenTarget::getMacroFusionFeature(const Record *Fusion) {
+  return Fusion->getValueAsDef("Feature");
+}
+
 StringRef CodeGenTarget::getMacroFusionName(const Record *Fusion) {
-  if (Fusion->isSubClassOf("FusionFor"))
-    return Fusion->getValueAsDef("Feature")->getName();
-  return Fusion->getName();
+  if (!Fusion->isAnonymous())
+    return Fusion->getName();
+  return getMacroFusionFeature(Fusion)->getName();
 }
 
 CodeGenTarget::~CodeGenTarget() = default;

@@ -8,196 +8,110 @@
 //
 // This file defines the TableGen-based macro fusion classes.
 
-// The target instruction that FusionPredicate will be evaluated on.
-class FusionTarget;
-def first_fusion_target : FusionTarget;
-def second_fusion_target : FusionTarget;
-def both_fusion_target : FusionTarget;
-
-// Base class of FusionPredicate, etc. The available variables are:
-// * const TargetInstrInfo &TII
-// * const TargetSubtargetInfo &STI
-// * const MachineRegisterInfo &MRI
-// * const MachineInstr *FirstMI
-// * const MachineInstr &SecondMI
-class FusionPredicate<FusionTarget target> {
-  FusionTarget Target = target;
+// IsFirst selects which instruction owns the operand. Named references
+// require the same single-slot layout for all opcodes matched on that side.
+class FusionOperand<bit isFirst> {
+  bit IsFirst = isFirst;
+  int Index = ?;
+  string Name = ?;
 }
-class FirstFusionPredicate: FusionPredicate<first_fusion_target>;
-class SecondFusionPredicate: FusionPredicate<second_fusion_target>;
-class BothFusionPredicate: FusionPredicate<both_fusion_target>;
-
-// FusionPredicate with raw code predicate.
-class FusionPredicateWithCode<code pred> : FusionPredicate<both_fusion_target> {
-  code Predicate = pred;
+class FirstOp<int index> : FusionOperand<true> {
+  let Index = index;
+}
+class SecondOp<int index> : FusionOperand<false> {
+  let Index = index;
+}
+class FirstNamedOp<string name> : FusionOperand<true> {
+  let Name = name;
+}
+class SecondNamedOp<string name> : FusionOperand<false> {
+  let Name = name;
 }
 
-// FusionPredicate with MCInstPredicate.
-class FusionPredicateWithMCInstPredicate<FusionTarget target, MCInstPredicate pred>
-  : FusionPredicate<target> {
+class FusionPredicate;
+
+// Apply an MCInstPredicate to the instruction selected by IsFirst.
+class FusionInstPredicate<bit isFirst, MCInstPredicate pred> : FusionPredicate {
+  bit IsFirst = isFirst;
   MCInstPredicate Predicate = pred;
 }
-class FirstFusionPredicateWithMCInstPredicate<MCInstPredicate pred>
-  : FusionPredicateWithMCInstPredicate<first_fusion_target, pred>;
-class SecondFusionPredicateWithMCInstPredicate<MCInstPredicate pred>
-  : FusionPredicateWithMCInstPredicate<second_fusion_target, pred>;
-// The pred will be applied on both firstMI and secondMI.
-class BothFusionPredicateWithMCInstPredicate<MCInstPredicate pred>
-  : FusionPredicateWithMCInstPredicate<both_fusion_target, pred>;
+class FirstInstPredicate<MCInstPredicate pred>
+  : FusionInstPredicate<true, pred>;
+class SecondInstPredicate<MCInstPredicate pred>
+  : FusionInstPredicate<false, pred>;
 
-// Tie firstOpIdx and secondOpIdx. The operand of `FirstMI` at position
-// `firstOpIdx` should be the same as the operand of `SecondMI` at position
-// `secondOpIdx`.
-// If the fusion has `IsCommutable` being true and the operand at `secondOpIdx`
-// has commutable operand, then the commutable operand will be checked too.
-class TieReg<int firstOpIdx, int secondOpIdx> : BothFusionPredicate {
-  int FirstOpIdx = firstOpIdx;
-  int SecondOpIdx = secondOpIdx;
+class OneUseAt<FusionOperand operand> : FusionPredicate {
+  FusionOperand Operand = operand;
 }
 
-// The operand of `FirstMI` at position `firstOpIdx` should be the same as the
-// operand at position `secondOpIdx`.
-// If the fusion has `IsCommutable` being true and the operand at `secondOpIdx`
-// has commutable operand, then the commutable operand will be checked too.
-class FirstInstHasSameReg<int firstOpIdx, int secondOpIdx> : FirstFusionPredicate {
-  int FirstOpIdx = firstOpIdx;
-  int SecondOpIdx = secondOpIdx;
+// Require one non-debug use when the first instruction's destination is virtual.
+def OneUse : OneUseAt<FirstOp<0>>;
+
+class FusionOperandComparison<FusionOperand lhs, FusionOperand rhs>
+  : FusionPredicate {
+  FusionOperand LHS = lhs;
+  FusionOperand RHS = rhs;
+}
+class SameReg<FusionOperand lhs, FusionOperand rhs, bit skipVirtualLHS = false>
+  : FusionOperandComparison<lhs, rhs> {
+  bit SkipVirtualLHS = skipVirtualLHS;
+}
+class DifferentReg<FusionOperand lhs, FusionOperand rhs>
+  : FusionOperandComparison<lhs, rhs>;
+class ImmLE<FusionOperand lhs, FusionOperand rhs>
+  : FusionOperandComparison<lhs, rhs>;
+
+// Compare register operands of the first and second instructions.
+class TieReg<int firstOpIdx, int secondOpIdx>
+  : SameReg<FirstOp<firstOpIdx>, SecondOp<secondOpIdx>>;
+
+// Compare registers within an instruction. A virtual left operand passes.
+class FirstInstHasSameReg<int firstOpIdx, int secondOpIdx>
+  : SameReg<FirstOp<firstOpIdx>, FirstOp<secondOpIdx>, true>;
+class SecondInstHasSameReg<int firstOpIdx, int secondOpIdx>
+  : SameReg<SecondOp<firstOpIdx>, SecondOp<secondOpIdx>, true>;
+
+// The function takes TII, STI, FirstMI and SecondMI by const reference, and
+// Dep by pointer. It returns true if the pair satisfies the predicate.
+class FusionPredicateWithFn<string name> : FusionPredicate {
+  string Function = name;
 }
 
-// The operand of `SecondMI` at position `firstOpIdx` should be the same as the
-// operand at position `secondOpIdx`.
-// If the fusion has `IsCommutable` being true and the operand at `secondOpIdx`
-// has commutable operand, then the commutable operand will be checked too.
-class SecondInstHasSameReg<int firstOpIdx, int secondOpIdx> : SecondFusionPredicate {
-  int FirstOpIdx = firstOpIdx;
-  int SecondOpIdx = secondOpIdx;
-}
-
-// A predicate for wildcard. The generated code will be like:
-// ```
-// if (!FirstMI)
-//   return ReturnValue;
-// ```
-class WildcardPred<bit ret> : FirstFusionPredicate {
-  bit ReturnValue = ret;
-}
-def WildcardFalse : WildcardPred<0>;
-def WildcardTrue : WildcardPred<1>;
-
-// Indicates that the destination register of `FirstMI` should have one use if
-// it is a virtual register.
-class OneUsePred : FirstFusionPredicate;
-def OneUse : OneUsePred;
-
-// Handled by MacroFusionPredicatorEmitter backend.
-// The generated predicator will be like:
-// ```
-// bool isNAME(const TargetInstrInfo &TII,
-//             const TargetSubtargetInfo &STI,
-//             const MachineInstr *FirstMI,
-//             const MachineInstr &SecondMI) {
-//   auto &MRI = SecondMI.getMF()->getRegInfo();
-//   /* Predicates */
-//   return true;
-// }
-// ```
-//
-// `IsCommutable` means whether we should handle commutable operands.
-//
-// `RunPreRA` and `RunPostRA` control in which scheduling stage the fusion
-// is allowed to fire. MacroFusion runs in both the pre-RA and post-RA machine
-// schedulers; by default a fusion participates in both. Setting one of them to
-// `false` makes the generated predicator return `false` early during that
-// stage (detected via the `NoVRegs` machine function property). At least one
-// of the two must be `true`.
-class FusionPredicates<list<FusionPredicate> predicates> {
+class FusionAll<list<FusionPredicate> predicates> : FusionPredicate {
   list<FusionPredicate> Predicates = predicates;
-  bit IsCommutable = 0;
+}
+
+// Apply the same MCInstPredicate to the first instruction, then the second.
+class BothInstPredicate<MCInstPredicate pred>
+  : FusionAll<[FirstInstPredicate<pred>, SecondInstPredicate<pred>]>;
+
+class FusionAny<list<FusionPredicate> predicates> : FusionPredicate {
+  list<FusionPredicate> Predicates = predicates;
+}
+
+// Try the whole group with the original operands and with one legal swap
+// involving Operand. Only operand-based predicates may be used in the group.
+class WithCommute<FusionOperand operand, list<FusionPredicate> predicates>
+  : FusionPredicate {
+  FusionOperand Operand = operand;
+  list<FusionPredicate> Predicates = predicates;
+}
+
+// SecondPred is also used to probe a candidate when the first instruction
+// is unknown. FirstPred and Predicates require both instructions.
+// Anonymous definitions use the feature name. Name additional definitions
+// explicitly to share the same feature.
+class FusionFor<SubtargetFeature feature, MCInstPredicate firstPred,
+                MCInstPredicate secondPred,
+                list<FusionPredicate> predicates = []> {
+  SubtargetFeature Feature = feature;
+  MCInstPredicate FirstPred = firstPred;
+  MCInstPredicate SecondPred = secondPred;
+  list<FusionPredicate> Predicates = predicates;
+  bit AllowNonDataDep = false;
+
+  // Enable at least one scheduling stage. The generated matchers use the
+  // NoVRegs machine function property to distinguish the two stages.
   bit RunPreRA = true;
   bit RunPostRA = true;
-}
-
-class Fusion<string name, string fieldName, string desc, list<FusionPredicate> predicates>
-  : SubtargetFeature<"fusion-" # name, fieldName, "true", desc>,
-    FusionPredicates<predicates> {
-  let InlineBehavior = InlineIgnore;
-}
-
-// Fusion predicates for the subtarget feature `feature`. The generated
-// predicator is named after the feature.
-class FusionFor<SubtargetFeature feature, list<FusionPredicate> predicates>
-  : FusionPredicates<predicates> {
-  SubtargetFeature Feature = feature;
-}
-
-// The generated predicator will be like:
-// ```
-// bool isFEATURE(const TargetInstrInfo &TII,
-//                const TargetSubtargetInfo &STI,
-//                const MachineInstr *FirstMI,
-//                const MachineInstr &SecondMI) {
-//   auto &MRI = SecondMI.getMF()->getRegInfo();
-//   /* Prolog */
-//   /* Predicate for `SecondMI` */
-//   /* Wildcard */
-//   /* Predicate for `FirstMI` */
-//   /* Check same registers */
-//   /* Check One Use */
-//   /* Tie registers */
-//   /* Epilog */
-//   return true;
-// }
-// ```
-//
-// where FEATURE is the name of the `SimpleFusion` or the feature of the
-// `SimpleFusionFor`.
-class SimpleFusionPredicates<MCInstPredicate firstPred,
-                             MCInstPredicate secondPred,
-                             list<FusionPredicate> prolog,
-                             list<FusionPredicate> epilog> {
-  list<FusionPredicate> Predicates =
-    !listconcat(
-      prolog,
-      [
-        SecondFusionPredicateWithMCInstPredicate<secondPred>,
-        WildcardTrue,
-        FirstFusionPredicateWithMCInstPredicate<firstPred>,
-        SecondInstHasSameReg<0, 1>,
-        OneUse,
-        TieReg<0, 1>,
-      ],
-      epilog);
-}
-
-class SimpleFusion<string name, string fieldName, string desc,
-                   MCInstPredicate firstPred, MCInstPredicate secondPred,
-                   list<FusionPredicate> prolog = [],
-                   list<FusionPredicate> epilog = []>
-  : Fusion<name, fieldName, desc,
-           SimpleFusionPredicates<firstPred, secondPred, prolog,
-                                  epilog>.Predicates>;
-
-class SimpleFusionFor<SubtargetFeature feature,
-                      MCInstPredicate firstPred, MCInstPredicate secondPred,
-                      list<FusionPredicate> prolog = [],
-                      list<FusionPredicate> epilog = []>
-  : FusionFor<feature,
-              SimpleFusionPredicates<firstPred, secondPred, prolog,
-                                     epilog>.Predicates>;
-
-class SingleFusion<string name, string fieldName, string desc,
-                   Instruction firstInst, Instruction secondInst,
-                   MCInstPredicate firstInstPred = TruePred,
-                   MCInstPredicate secondInstPred = TruePred,
-                   list<FusionPredicate> prolog = [],
-                   list<FusionPredicate> epilog = []>
-  : SimpleFusion<name, fieldName, desc,
-                 CheckAll<!listconcat(
-                            [CheckOpcode<[firstInst]>],
-                            [firstInstPred])>,
-                 CheckAll<!listconcat(
-                            [CheckOpcode<[secondInst]>],
-                            [secondInstPred])>,
-                 prolog, epilog> {
-  let IsCommutable = secondInst.isCommutable;
 }

@@ -19,41 +19,11 @@ defvar LoadImmPred = CheckAny<[
                        CheckOpcode<[LUI, AUIPC, QC_E_LI, QC_LI]>,
                      ]>;
 
-// This is like SimpleFusionPredicates with the following change:
-// - It omits the condition that the second instruction must clobber its input
-// - It allows the position of the dependency register to be customised in the
-//   second instruction (`secondDepOpIdx`).
-class XqciFusionPredicates<MCInstPredicate firstPred,
-                           MCInstPredicate secondPred,
-                           int secondDepOpIdx = 1,
-                           list<FusionPredicate> prolog = [],
-                           list<FusionPredicate> epilog = []> {
-  list<FusionPredicate> Predicates =
-    !listconcat(
-      prolog,
-      [
-        SecondFusionPredicateWithMCInstPredicate<secondPred>,
-        WildcardTrue,
-        FirstFusionPredicateWithMCInstPredicate<firstPred>,
-        OneUse,
-        TieReg<0, secondDepOpIdx>,
-      ],
-      epilog);
-}
-
-// This is like `SimpleFusionFor`, but uses `XqciFusionPredicates`, and requires
-// a RISCVFusionFeature rather than an arbtitrary SubtargetFeature.
-//
-// `secondDepOpIdx` is used for customising where the dependent register has to
-// appear in the second instruction.
-class XqciFusionFor<RISCVFusionFeature feature,
-                    MCInstPredicate firstPred, MCInstPredicate secondPred,
-                    int secondDepOpIdx = 1,
-                    list<FusionPredicate> prolog = [],
-                    list<FusionPredicate> epilog = []>
-  : FusionFor<feature,
-              XqciFusionPredicates<firstPred, secondPred, secondDepOpIdx, prolog,
-                                   epilog>.Predicates>;
+// The consumer can have a different destination or no destination.
+class XqciFusionFor<RISCVFusionFeature feature, MCInstPredicate firstPred,
+                    MCInstPredicate secondPred, int secondDepOpIdx = 1>
+  : FusionFor<feature, firstPred, secondPred,
+              [OneUse, TieReg<0, secondDepOpIdx>]>;
 
 // Load Immediate followed by arithmetic/logic:
 //   QC_E_LI rd1, imm
@@ -105,19 +75,19 @@ def : XqciFusionFor<TuneIndexedLoadStoreXqciFusion,
 // Fuse move/load-immediate followed by an instruction that updates its destination
 //   ADDI rd1, rs1, 0
 //   QC.MULIADD rd1, rd1(tied-def 0), rs2, imm
-def : SimpleFusionFor<TuneMovAccXqciFusion,
-                      CheckAny<[
-                        // Both forms of copies
-                        CheckAll<[
-                          CheckOpcode<[ADDI]>,
-                          CheckImmOperand<2, 0>,
-                        ]>,
-                        CheckOpcode<[COPY]>,
-                        LoadImmPred
-                      ]>,
-                      CheckOpcode<[
-                        QC_MULIADD,
-                        QC_INSB, QC_INSBI, QC_INSBR, QC_INSBRI,
-                        QC_INSBH, QC_INSBHR, QC_INSBPR, QC_INSBPRH,
-                        QC_E_XORAI, QC_E_ORAI, QC_E_ANDAI, QC_E_ADDAI
-                      ]>>;
+def : RISCVSimpleFusionFor<TuneMovAccXqciFusion,
+                           CheckAny<[
+                             // Both forms of copies
+                             CheckAll<[
+                               CheckOpcode<[ADDI]>,
+                               CheckImmOperand<2, 0>,
+                             ]>,
+                             CheckOpcode<[COPY]>,
+                             LoadImmPred
+                           ]>,
+                           CheckOpcode<[
+                             QC_MULIADD,
+                             QC_INSB, QC_INSBI, QC_INSBR, QC_INSBRI,
+                             QC_INSBH, QC_INSBHR, QC_INSBPR, QC_INSBPRH,
+                             QC_E_XORAI, QC_E_ORAI, QC_E_ANDAI, QC_E_ADDAI
+                           ]>>;

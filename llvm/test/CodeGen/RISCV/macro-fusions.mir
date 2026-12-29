@@ -25,6 +25,19 @@ body:             |
     PseudoRET
 ...
 
+# CHECK-LABEL: lui_addi_multiple_uses:%bb.0
+# CHECK-NOT: Macro fuse: {{.*}}LUI - ADDI
+---
+name: lui_addi_multiple_uses
+body:             |
+  bb.0:
+    %0:gpr = LUI 1
+    %1:gpr = ADDI %0, 3
+    %2:gpr = ADD %0, %1
+    $x10 = COPY %2
+    PseudoRET implicit $x10
+...
+
 # CHECK: auipc_addi
 # CHECK: Macro fuse: {{.*}}AUIPC - ADDI
 ---

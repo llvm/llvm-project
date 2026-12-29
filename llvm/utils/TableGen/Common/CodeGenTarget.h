@@ -183,11 +183,13 @@ public:
 
   bool hasMacroFusion() const { return !MacroFusions.empty(); }
 
-  /// Return the macro fusions, sorted by name.
+  /// Return the macro fusions, sorted by feature and predicate name.
   ArrayRef<const Record *> getMacroFusions() const { return MacroFusions; }
 
-  /// Return the name of a macro fusion, which is the name of the subtarget
-  /// feature that enables it.
+  /// Return the subtarget feature that enables a macro fusion.
+  static const Record *getMacroFusionFeature(const Record *Fusion);
+
+  /// Return the name used for the generated predicate and statistics.
   static StringRef getMacroFusionName(const Record *Fusion);
 
 private:

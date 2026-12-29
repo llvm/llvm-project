@@ -6,106 +6,300 @@
 //
 //===---------------------------------------------------------------------===//
 //
-// MacroFusionPredicatorEmitter implements a TableGen-driven predicators
-// generator for macro-op fusions.
+// This backend expands FusionFor records into predicates for the MacroFusion
+// DAG mutation. The generated header has separate sections for declarations
+// and implementations. The implementations call common CodeGen helpers.
+// Select the sections with GET_<TargetName>_MACRO_FUSION_PRED_DECL
+// or GET_<TargetName>_MACRO_FUSION_PRED_IMPL.
 //
-// This TableGen backend processes `Fusion` definitions and generates
-// predicators for checking if input instructions can be fused. These
-// predicators can used in `MacroFusion` DAG mutation.
+// The generated predicator has the following shape. Angle brackets mark
+// code expanded from the FusionFor record.
 //
-// The generated header file contains two parts: one for predicator
-// declarations and one for predicator implementations. The user can get them
-// by defining macro `GET_<TargetName>_MACRO_FUSION_PRED_DECL` or
-// `GET_<TargetName>_MACRO_FUSION_PRED_IMPL` and then including the generated
-// header file.
+//   STATISTIC(Num<Name>PreRA, "Times <Name> Triggered (pre-ra)");
+//   STATISTIC(Num<Name>PostRA, "Times <Name> Triggered (post-ra)");
 //
-// Each predicator also maintains `Statistic`s that count how often the fusion
-// is matched. A fusion that runs in both scheduling stages keeps separate
-// pre-RA and post-RA counters, because both schedulers run MacroFusion.
+//   bool is<Name>(const TargetInstrInfo &TII, const TargetSubtargetInfo &STI,
+//                const MachineInstr *FirstMI, const MachineInstr &SecondMI,
+//                const SDep *Dep) {
+//     if (<stage disabled by RunPreRA or RunPostRA>)
+//       return false;
+//     if (!<SecondPred matches SecondMI>)
+//       return false;
+//     if (!FirstMI) // Anchor probe.
+//       return true;
+//     if (isNonDataDep(Dep)) // Emitted when AllowNonDataDep is false.
+//       return false;
+//     if (!<FirstPred matches *FirstMI>)
+//       return false;
+//     auto &MRI = SecondMI.getMF()->getRegInfo();
+//     if (!<all Predicates match the pair>)
+//       return false;
+//     <increment Num<Name>PreRA or Num<Name>PostRA>;
+//     return true;
+//   }
 //
-// A fusion can opt out of a scheduling stage via the `RunPreRA`/`RunPostRA`
-// fields. When a stage is disabled, the generated predicator returns `false`
-// early during that stage (detected via the `NoVRegs` machine function
-// property) and only keeps the counter for the stage it actually runs in.
-//
-// A fusion running in both stages will be like:
-//
-// ```
-// STATISTIC(NumNAMEPreRA, "Times NAME Triggered (pre-ra)");
-// STATISTIC(NumNAMEPostRA, "Times NAME Triggered (post-ra)");
-// bool isNAME(const TargetInstrInfo &TII,
-//             const TargetSubtargetInfo &STI,
-//             const MachineInstr *FirstMI,
-//             const MachineInstr &SecondMI,
-//             const SDep *Dep) {
-//   if (isNonDataDep(Dep))
-//     return false;
-//   auto &MRI = SecondMI.getMF()->getRegInfo();
-//   /* Predicates */
-//   if (SecondMI.getMF()->getProperties().hasNoVRegs())
-//     ++NumNAMEPostRA;
-//   else
-//     ++NumNAMEPreRA;
-//   return true;
-// }
-// ```
-//
-// A fusion restricted to a single stage (e.g. pre-RA only) will be like:
-//
-// ```
-// STATISTIC(NumNAMEPreRA, "Times NAME Triggered (pre-ra)");
-// bool isNAME(const TargetInstrInfo &TII,
-//             const TargetSubtargetInfo &STI,
-//             const MachineInstr *FirstMI,
-//             const MachineInstr &SecondMI,
-//             const SDep *Dep) {
-//   if (isNonDataDep(Dep))
-//     return false;
-//   auto &MRI = SecondMI.getMF()->getRegInfo();
-//   if (SecondMI.getMF()->getProperties().hasNoVRegs())
-//     return false;
-//   /* Predicates */
-//   ++NumNAMEPreRA;
-//   return true;
-// }
-// ```
-//
-// The `Predicates` part is generated from a list of `FusionPredicate`, which
-// can be predefined predicates, a raw code string or `MCInstPredicate` defined
-// in TargetInstrPredicate.td.
+// Each enabled scheduling stage gets a STATISTIC counter. A single-stage
+// rule checks NoVRegs in the stage guard. A rule enabled in both stages uses
+// NoVRegs to select the counter. The counter records successful pair matches
+// before the scheduler attempts to fuse the pair. Anchor probes return before
+// the pair checks and the counter increment. In builds with statistics
+// enabled, -stats reports these counters.
 //
 //===---------------------------------------------------------------------===//
 
 #include "Common/CodeGenTarget.h"
 #include "Common/PredicateExpander.h"
-#include "llvm/Support/Debug.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/TableGen/CodeGenHelpers.h"
 #include "llvm/TableGen/Error.h"
 #include "llvm/TableGen/Record.h"
 #include "llvm/TableGen/TableGenBackend.h"
-#include <vector>
+#include <limits>
+#include <optional>
+#include <utility>
 
 using namespace llvm;
 
-#define DEBUG_TYPE "macro-fusion-predicator"
-
 namespace {
+void emitMCInstPredicate(const Record *Predicate, StringRef MI,
+                         PredicateExpander &PE, raw_ostream &OS,
+                         unsigned Indent = 2) {
+  OS.indent(Indent) << "{\n";
+  OS.indent(Indent + 2) << "[[maybe_unused]] const MachineInstr *MI = " << MI
+                        << ";\n";
+  OS.indent(Indent + 2) << "if (";
+  PE.setNegatePredicate(true);
+  PE.getIndent() = Indent / 2 + 2;
+  PE.expandPredicate(OS, Predicate);
+  OS << ")\n";
+  OS.indent(Indent + 2) << "  return false;\n";
+  OS.indent(Indent) << "}\n";
+}
+
+// Return a bound on the possible opcodes. An empty set means the predicate
+// cannot match. std::nullopt means there is no known bound.
+std::optional<SmallVector<const Record *>>
+getMatchingOpcodes(const Record *Predicate) {
+  if (Predicate->isSubClassOf("CheckOpcode")) {
+    auto Opcodes = Predicate->getValueAsListOfDefs("ValidOpcodes");
+    return SmallVector<const Record *>(Opcodes.begin(), Opcodes.end());
+  }
+  if (Predicate->isSubClassOf("MCFalse"))
+    return SmallVector<const Record *>();
+
+  if (Predicate->isSubClassOf("CheckAll")) {
+    std::optional<SmallVector<const Record *>> Opcodes;
+    for (const Record *Child : Predicate->getValueAsListOfDefs("Predicates")) {
+      auto ChildOpcodes = getMatchingOpcodes(Child);
+      if (!ChildOpcodes)
+        continue;
+      if (Opcodes)
+        llvm::erase_if(*Opcodes, [&](const Record *Opcode) {
+          return !llvm::is_contained(*ChildOpcodes, Opcode);
+        });
+      else
+        Opcodes = std::move(ChildOpcodes);
+    }
+    return Opcodes;
+  }
+  if (Predicate->isSubClassOf("CheckAny")) {
+    SmallVector<const Record *> Opcodes;
+    for (const Record *Child : Predicate->getValueAsListOfDefs("Predicates")) {
+      auto ChildOpcodes = getMatchingOpcodes(Child);
+      if (!ChildOpcodes)
+        return std::nullopt;
+      Opcodes.append(*ChildOpcodes);
+    }
+    return Opcodes;
+  }
+  return std::nullopt;
+}
+
+class FusionPredicateEmitter {
+  enum class Side { First, Second };
+  struct OperandRef {
+    Side InstSide;
+    unsigned Index;
+
+    StringRef getInstr() const {
+      return InstSide == Side::First ? "*FirstMI" : "SecondMI";
+    }
+  };
+
+  const CodeGenTarget &Target;
+  const Record *Fusion;
+  PredicateExpander &PE;
+  raw_ostream &OS;
+
+  OperandRef getOperand(const Record *Operand) const;
+  void emitOperandRef(OperandRef Operand, std::optional<Side> CommuteSide);
+  void emitPredicate(const Record *Predicate, unsigned Indent,
+                     std::optional<Side> CommuteSide);
+  void emitCommute(const Record *Predicate, unsigned Indent);
+
+public:
+  FusionPredicateEmitter(const CodeGenTarget &Target, const Record *Fusion,
+                         PredicateExpander &PE, raw_ostream &OS)
+      : Target(Target), Fusion(Fusion), PE(PE), OS(OS) {}
+
+  void emitPredicates(ArrayRef<const Record *> Predicates, unsigned Indent = 2,
+                      std::optional<Side> CommuteSide = std::nullopt);
+};
+
+FusionPredicateEmitter::OperandRef
+FusionPredicateEmitter::getOperand(const Record *Operand) const {
+  Side InstSide =
+      Operand->getValueAsBit("IsFirst") ? Side::First : Side::Second;
+
+  bool HasIndex = !Operand->isValueUnset("Index");
+  bool HasName = !Operand->isValueUnset("Name");
+  if (HasIndex == HasName)
+    PrintFatalError(Operand->getLoc(),
+                    "expected one fusion operand index or name");
+  if (HasIndex) {
+    int64_t Index = Operand->getValueAsInt("Index");
+    if (Index < 0 || Index > std::numeric_limits<unsigned>::max())
+      PrintFatalError(Operand->getLoc(),
+                      "fusion operand index is out of range");
+    return {InstSide, static_cast<unsigned>(Index)};
+  }
+
+  StringRef Name = Operand->getValueAsString("Name");
+  if (Name.empty())
+    PrintFatalError(Operand->getLoc(), "empty fusion operand name");
+  auto Opcodes = getMatchingOpcodes(Fusion->getValueAsDef(
+      InstSide == Side::First ? "FirstPred" : "SecondPred"));
+  if (!Opcodes)
+    PrintFatalError(Operand->getLoc(),
+                    "named fusion operand requires a bounded opcode set");
+  if (Opcodes->empty())
+    PrintFatalError(Operand->getLoc(),
+                    "named fusion operand requires a non-empty opcode set");
+
+  std::optional<unsigned> Index;
+  for (const Record *Opcode : *Opcodes) {
+    const CGIOperandList &Operands = Target.getInstruction(Opcode).Operands;
+    auto OpIdx = Operands.findOperandNamed(Name);
+    if (!OpIdx)
+      PrintFatalError(Operand->getLoc(), "no fusion operand named '" + Name +
+                                             "' in '" + Opcode->getName() +
+                                             "'");
+    const auto &Op = Operands[*OpIdx];
+    if (Op.MINumOperands != 1)
+      PrintFatalError(Operand->getLoc(),
+                      "fusion operand '" + Name +
+                          "' must occupy one machine operand");
+    if (Index && *Index != Op.MIOperandNo)
+      PrintFatalError(Operand->getLoc(),
+                      "fusion operand '" + Name + "' has inconsistent indices");
+    Index = Op.MIOperandNo;
+  }
+  return {InstSide, *Index};
+}
+
+void FusionPredicateEmitter::emitOperandRef(OperandRef Operand,
+                                            std::optional<Side> CommuteSide) {
+  OS << Operand.getInstr() << ", ";
+  if (CommuteSide == Operand.InstSide)
+    OS << "MacroFusionHelpers::getCommutedOperandIndex(" << Operand.Index
+       << ", SrcOpIdx1, SrcOpIdx2)";
+  else
+    OS << Operand.Index;
+}
+
+void FusionPredicateEmitter::emitCommute(const Record *Predicate,
+                                         unsigned Indent) {
+  OperandRef Operand = getOperand(Predicate->getValueAsDef("Operand"));
+  OS.indent(Indent) << "if (!MacroFusionHelpers::matchWithCommute(\n";
+  OS.indent(Indent + 4) << "TII, " << Operand.getInstr() << ", "
+                        << Operand.Index << ",\n";
+  OS.indent(Indent + 4) << "[&]([[maybe_unused]] unsigned SrcOpIdx1,\n";
+  OS.indent(Indent + 8) << "[[maybe_unused]] unsigned SrcOpIdx2) {\n";
+  emitPredicates(Predicate->getValueAsListOfDefs("Predicates"), Indent + 6,
+                 Operand.InstSide);
+  OS.indent(Indent + 6) << "return true;\n";
+  OS.indent(Indent + 4) << "}))\n";
+  OS.indent(Indent + 2) << "return false;\n";
+}
+
+void FusionPredicateEmitter::emitPredicate(const Record *Predicate,
+                                           unsigned Indent,
+                                           std::optional<Side> CommuteSide) {
+  bool IsSame = Predicate->isSubClassOf("SameReg");
+  if (IsSame || Predicate->isSubClassOf("DifferentReg") ||
+      Predicate->isSubClassOf("ImmLE")) {
+    OperandRef LHS = getOperand(Predicate->getValueAsDef("LHS"));
+    OperandRef RHS = getOperand(Predicate->getValueAsDef("RHS"));
+    StringRef Check = IsSame ? "checkSameReg"
+                      : Predicate->isSubClassOf("DifferentReg")
+                          ? "checkDifferentReg"
+                          : "checkImmLE";
+    OS.indent(Indent) << "if (!MacroFusionHelpers::" << Check << "(\n";
+    OS.indent(Indent + 4);
+    emitOperandRef(LHS, CommuteSide);
+    OS << ",\n";
+    OS.indent(Indent + 4);
+    emitOperandRef(RHS, CommuteSide);
+    if (IsSame && Predicate->getValueAsBit("SkipVirtualLHS"))
+      OS << ", /*SkipVirtualLHS=*/true";
+    OS << "))\n";
+    OS.indent(Indent + 2) << "return false;\n";
+  } else if (Predicate->isSubClassOf("OneUseAt")) {
+    OperandRef Operand = getOperand(Predicate->getValueAsDef("Operand"));
+    OS.indent(Indent) << "if (!MacroFusionHelpers::checkOneUse(";
+    emitOperandRef(Operand, CommuteSide);
+    OS << ", MRI))\n";
+    OS.indent(Indent + 2) << "return false;\n";
+  } else if (Predicate->isSubClassOf("FusionAll")) {
+    emitPredicates(Predicate->getValueAsListOfDefs("Predicates"), Indent,
+                   CommuteSide);
+  } else if (Predicate->isSubClassOf("FusionAny")) {
+    OS.indent(Indent) << "if (![&] {\n";
+    for (const Record *Child : Predicate->getValueAsListOfDefs("Predicates")) {
+      OS.indent(Indent + 2) << "if ([&] {\n";
+      emitPredicate(Child, Indent + 4, CommuteSide);
+      OS.indent(Indent + 4) << "return true;\n";
+      OS.indent(Indent + 2) << "}())\n";
+      OS.indent(Indent + 4) << "return true;\n";
+    }
+    OS.indent(Indent + 2) << "return false;\n";
+    OS.indent(Indent) << "}())\n";
+    OS.indent(Indent + 2) << "return false;\n";
+  } else if (CommuteSide.has_value()) {
+    PrintFatalError(Predicate->getLoc(),
+                    "expected an operand predicate inside WithCommute");
+  } else if (Predicate->isSubClassOf("WithCommute")) {
+    emitCommute(Predicate, Indent);
+  } else if (Predicate->isSubClassOf("FusionPredicateWithFn")) {
+    OS.indent(Indent) << "if (!" << Predicate->getValueAsString("Function")
+                      << "(TII, STI, *FirstMI, SecondMI, Dep))\n";
+    OS.indent(Indent + 2) << "return false;\n";
+  } else if (Predicate->isSubClassOf("FusionInstPredicate")) {
+    StringRef MI =
+        Predicate->getValueAsBit("IsFirst") ? "FirstMI" : "&SecondMI";
+    emitMCInstPredicate(Predicate->getValueAsDef("Predicate"), MI, PE, OS,
+                        Indent);
+  } else {
+    PrintFatalError(Predicate->getLoc(),
+                    "unsupported pair fusion predicate: " +
+                        Predicate->getType()->getAsString());
+  }
+}
+
+void FusionPredicateEmitter::emitPredicates(ArrayRef<const Record *> Predicates,
+                                            unsigned Indent,
+                                            std::optional<Side> CommuteSide) {
+  for (const Record *Predicate : Predicates)
+    emitPredicate(Predicate, Indent, CommuteSide);
+}
+
 class MacroFusionPredicatorEmitter {
   const CodeGenTarget Target;
 
-  void emitMacroFusionDecl(ArrayRef<const Record *> Fusions,
-                           PredicateExpander &PE, raw_ostream &OS);
+  void emitMacroFusionDecl(ArrayRef<const Record *> Fusions, raw_ostream &OS);
   void emitMacroFusionImpl(ArrayRef<const Record *> Fusions,
                            PredicateExpander &PE, raw_ostream &OS);
-  void emitPredicates(ArrayRef<const Record *> FirstPredicate,
-                      bool IsCommutable, PredicateExpander &PE,
-                      raw_ostream &OS);
-  void emitFirstPredicate(const Record *SecondPredicate, bool IsCommutable,
-                          PredicateExpander &PE, raw_ostream &OS);
-  void emitSecondPredicate(const Record *SecondPredicate, bool IsCommutable,
-                           PredicateExpander &PE, raw_ostream &OS);
-  void emitBothPredicate(const Record *Predicates, bool IsCommutable,
-                         PredicateExpander &PE, raw_ostream &OS);
 
 public:
   MacroFusionPredicatorEmitter(const RecordKeeper &R) : Target(R) {}
@@ -115,7 +309,7 @@ public:
 } // End anonymous namespace.
 
 void MacroFusionPredicatorEmitter::emitMacroFusionDecl(
-    ArrayRef<const Record *> Fusions, PredicateExpander &PE, raw_ostream &OS) {
+    ArrayRef<const Record *> Fusions, raw_ostream &OS) {
   IfDefEmitter IfDef(
       OS, ("GET_" + Target.getName() + "_MACRO_FUSION_PRED_DECL").str());
   NamespaceEmitter LlvmNS(OS, "llvm");
@@ -131,13 +325,11 @@ void MacroFusionPredicatorEmitter::emitMacroFusionImpl(
     ArrayRef<const Record *> Fusions, PredicateExpander &PE, raw_ostream &OS) {
   IfDefEmitter IfDef(
       OS, ("GET_" + Target.getName() + "_MACRO_FUSION_PRED_IMPL").str());
+  OS << "#include \"llvm/CodeGen/MacroFusionHelpers.h\"\n\n";
   NamespaceEmitter LlvmNS(OS, "llvm");
 
   for (const Record *Fusion : Fusions) {
     StringRef Name = CodeGenTarget::getMacroFusionName(Fusion);
-    std::vector<const Record *> Predicates =
-        Fusion->getValueAsListOfDefs("Predicates");
-    bool IsCommutable = Fusion->getValueAsBit("IsCommutable");
     bool RunPreRA = Fusion->getValueAsBit("RunPreRA");
     bool RunPostRA = Fusion->getValueAsBit("RunPostRA");
 
@@ -164,10 +356,6 @@ void MacroFusionPredicatorEmitter::emitMacroFusionImpl(
     OS.indent(4) << "const TargetSubtargetInfo &STI,\n";
     OS.indent(4) << "const MachineInstr *FirstMI,\n";
     OS.indent(4) << "const MachineInstr &SecondMI, const SDep *Dep) {\n";
-    OS.indent(2) << "if (isNonDataDep(Dep))\n";
-    OS.indent(4) << "return false;\n";
-    OS.indent(2)
-        << "[[maybe_unused]] auto &MRI = SecondMI.getMF()->getRegInfo();\n";
 
     // If the fusion opts out of a scheduling stage, bail out early when we are
     // running in that stage. The pre-RA scheduler still has virtual registers,
@@ -181,7 +369,19 @@ void MacroFusionPredicatorEmitter::emitMacroFusionImpl(
       OS.indent(4) << "return false;\n";
     }
 
-    emitPredicates(Predicates, IsCommutable, PE, OS);
+    emitMCInstPredicate(Fusion->getValueAsDef("SecondPred"), "&SecondMI", PE,
+                        OS);
+    OS.indent(2) << "if (!FirstMI)\n";
+    OS.indent(4) << "return true;\n";
+    if (!Fusion->getValueAsBit("AllowNonDataDep")) {
+      OS.indent(2) << "if (isNonDataDep(Dep))\n";
+      OS.indent(4) << "return false;\n";
+    }
+    emitMCInstPredicate(Fusion->getValueAsDef("FirstPred"), "FirstMI", PE, OS);
+    OS.indent(2)
+        << "[[maybe_unused]] auto &MRI = SecondMI.getMF()->getRegInfo();\n";
+    FusionPredicateEmitter(Target, Fusion, PE, OS)
+        .emitPredicates(Fusion->getValueAsListOfDefs("Predicates"));
 
     // Bump the statistic for the matched stage. When the fusion runs in both
     // stages we still have to tell them apart at runtime; otherwise the guard
@@ -202,184 +402,6 @@ void MacroFusionPredicatorEmitter::emitMacroFusionImpl(
   }
 }
 
-void MacroFusionPredicatorEmitter::emitPredicates(
-    ArrayRef<const Record *> Predicates, bool IsCommutable,
-    PredicateExpander &PE, raw_ostream &OS) {
-  for (const Record *Predicate : Predicates) {
-    const Record *Target = Predicate->getValueAsDef("Target");
-    if (Target->getName() == "first_fusion_target")
-      emitFirstPredicate(Predicate, IsCommutable, PE, OS);
-    else if (Target->getName() == "second_fusion_target")
-      emitSecondPredicate(Predicate, IsCommutable, PE, OS);
-    else if (Target->getName() == "both_fusion_target")
-      emitBothPredicate(Predicate, IsCommutable, PE, OS);
-    else
-      PrintFatalError(Target->getLoc(),
-                      "Unsupported 'FusionTarget': " + Target->getName());
-  }
-}
-
-void MacroFusionPredicatorEmitter::emitFirstPredicate(const Record *Predicate,
-                                                      bool IsCommutable,
-                                                      PredicateExpander &PE,
-                                                      raw_ostream &OS) {
-  if (Predicate->isSubClassOf("WildcardPred")) {
-    OS.indent(2) << "if (!FirstMI)\n";
-    OS.indent(2) << "  return "
-                 << (Predicate->getValueAsBit("ReturnValue") ? "true" : "false")
-                 << ";\n";
-  } else if (Predicate->isSubClassOf("OneUsePred")) {
-    OS.indent(2) << "{\n";
-    OS.indent(4) << "Register FirstDest = FirstMI->getOperand(0).getReg();\n";
-    OS.indent(4)
-        << "if (FirstDest.isVirtual() && !MRI.hasOneNonDBGUse(FirstDest))\n";
-    OS.indent(4) << "  return false;\n";
-    OS.indent(2) << "}\n";
-  } else if (Predicate->isSubClassOf("FirstInstHasSameReg")) {
-    int FirstOpIdx = Predicate->getValueAsInt("FirstOpIdx");
-    int SecondOpIdx = Predicate->getValueAsInt("SecondOpIdx");
-
-    OS.indent(2) << "if (!FirstMI->getOperand(" << FirstOpIdx
-                 << ").getReg().isVirtual()) {\n";
-    OS.indent(4) << "if (FirstMI->getOperand(" << FirstOpIdx
-                 << ").getReg() != FirstMI->getOperand(" << SecondOpIdx
-                 << ").getReg())";
-
-    if (IsCommutable) {
-      OS << " {\n";
-      OS.indent(6) << "if (!FirstMI->getDesc().isCommutable())\n";
-      OS.indent(6) << "  return false;\n";
-
-      OS.indent(6)
-          << "unsigned SrcOpIdx1 = " << SecondOpIdx
-          << ", SrcOpIdx2 = TargetInstrInfo::CommuteAnyOperandIndex;\n";
-      OS.indent(6)
-          << "if (TII.findCommutedOpIndices(FirstMI, SrcOpIdx1, SrcOpIdx2))\n";
-      OS.indent(6)
-          << "  if (FirstMI->getOperand(" << FirstOpIdx
-          << ").getReg() != FirstMI->getOperand(SrcOpIdx2).getReg())\n";
-      OS.indent(6) << "    return false;\n";
-      OS.indent(4) << "}\n";
-    } else {
-      OS << "\n";
-      OS.indent(4) << "  return false;\n";
-    }
-    OS.indent(2) << "}\n";
-  } else if (Predicate->isSubClassOf("FusionPredicateWithMCInstPredicate")) {
-    OS.indent(2) << "{\n";
-    OS.indent(4) << "[[maybe_unused]] const MachineInstr *MI = FirstMI;\n";
-    OS.indent(4) << "if (";
-    PE.setNegatePredicate(true);
-    PE.getIndent() = 3;
-    PE.expandPredicate(OS, Predicate->getValueAsDef("Predicate"));
-    OS << ")\n";
-    OS.indent(4) << "  return false;\n";
-    OS.indent(2) << "}\n";
-  } else {
-    PrintFatalError(Predicate->getLoc(),
-                    "Unsupported predicate for first instruction: " +
-                        Predicate->getType()->getAsString());
-  }
-}
-
-void MacroFusionPredicatorEmitter::emitSecondPredicate(const Record *Predicate,
-                                                       bool IsCommutable,
-                                                       PredicateExpander &PE,
-                                                       raw_ostream &OS) {
-  if (Predicate->isSubClassOf("FusionPredicateWithMCInstPredicate")) {
-    OS.indent(2) << "{\n";
-    OS.indent(4) << "[[maybe_unused]] const MachineInstr *MI = &SecondMI;\n";
-    OS.indent(4) << "if (";
-    PE.setNegatePredicate(true);
-    PE.getIndent() = 3;
-    PE.expandPredicate(OS, Predicate->getValueAsDef("Predicate"));
-    OS << ")\n";
-    OS.indent(4) << "  return false;\n";
-    OS.indent(2) << "}\n";
-  } else if (Predicate->isSubClassOf("SecondInstHasSameReg")) {
-    int FirstOpIdx = Predicate->getValueAsInt("FirstOpIdx");
-    int SecondOpIdx = Predicate->getValueAsInt("SecondOpIdx");
-
-    OS.indent(2) << "if (!SecondMI.getOperand(" << FirstOpIdx
-                 << ").getReg().isVirtual()) {\n";
-    OS.indent(4) << "if (SecondMI.getOperand(" << FirstOpIdx
-                 << ").getReg() != SecondMI.getOperand(" << SecondOpIdx
-                 << ").getReg())";
-
-    if (IsCommutable) {
-      OS << " {\n";
-      OS.indent(6) << "if (!SecondMI.getDesc().isCommutable())\n";
-      OS.indent(6) << "  return false;\n";
-
-      OS.indent(6)
-          << "unsigned SrcOpIdx1 = " << SecondOpIdx
-          << ", SrcOpIdx2 = TargetInstrInfo::CommuteAnyOperandIndex;\n";
-      OS.indent(6)
-          << "if (TII.findCommutedOpIndices(SecondMI, SrcOpIdx1, SrcOpIdx2))\n";
-      OS.indent(6)
-          << "  if (SecondMI.getOperand(" << FirstOpIdx
-          << ").getReg() != SecondMI.getOperand(SrcOpIdx2).getReg())\n";
-      OS.indent(6) << "    return false;\n";
-      OS.indent(4) << "}\n";
-    } else {
-      OS << "\n";
-      OS.indent(4) << "  return false;\n";
-    }
-    OS.indent(2) << "}\n";
-  } else {
-    PrintFatalError(Predicate->getLoc(),
-                    "Unsupported predicate for second instruction: " +
-                        Predicate->getType()->getAsString());
-  }
-}
-
-void MacroFusionPredicatorEmitter::emitBothPredicate(const Record *Predicate,
-                                                     bool IsCommutable,
-                                                     PredicateExpander &PE,
-                                                     raw_ostream &OS) {
-  if (Predicate->isSubClassOf("FusionPredicateWithCode"))
-    OS << Predicate->getValueAsString("Predicate");
-  else if (Predicate->isSubClassOf("BothFusionPredicateWithMCInstPredicate")) {
-    emitFirstPredicate(Predicate, IsCommutable, PE, OS);
-    emitSecondPredicate(Predicate, IsCommutable, PE, OS);
-  } else if (Predicate->isSubClassOf("TieReg")) {
-    int FirstOpIdx = Predicate->getValueAsInt("FirstOpIdx");
-    int SecondOpIdx = Predicate->getValueAsInt("SecondOpIdx");
-    OS.indent(2) << "if (!(FirstMI->getOperand(" << FirstOpIdx
-                 << ").isReg() &&\n";
-    OS.indent(2) << "      SecondMI.getOperand(" << SecondOpIdx
-                 << ").isReg() &&\n";
-    OS.indent(2) << "      FirstMI->getOperand(" << FirstOpIdx
-                 << ").getReg() == SecondMI.getOperand(" << SecondOpIdx
-                 << ").getReg()))";
-
-    if (IsCommutable) {
-      OS << " {\n";
-      OS.indent(4) << "if (!SecondMI.getDesc().isCommutable())\n";
-      OS.indent(4) << "  return false;\n";
-
-      OS.indent(4)
-          << "unsigned SrcOpIdx1 = " << SecondOpIdx
-          << ", SrcOpIdx2 = TargetInstrInfo::CommuteAnyOperandIndex;\n";
-      OS.indent(4)
-          << "if (TII.findCommutedOpIndices(SecondMI, SrcOpIdx1, SrcOpIdx2))\n";
-      OS.indent(4)
-          << "  if (FirstMI->getOperand(" << FirstOpIdx
-          << ").getReg() != SecondMI.getOperand(SrcOpIdx2).getReg())\n";
-      OS.indent(4) << "    return false;\n";
-      OS.indent(2) << "}";
-    } else {
-      OS << "\n";
-      OS.indent(2) << "  return false;";
-    }
-    OS << "\n";
-  } else {
-    PrintFatalError(Predicate->getLoc(),
-                    "Unsupported predicate for both instruction: " +
-                        Predicate->getType()->getAsString());
-  }
-}
-
 void MacroFusionPredicatorEmitter::run(raw_ostream &OS) {
   // Emit file header.
   emitSourceFileHeader("Macro Fusion Predicators", OS);
@@ -389,7 +411,7 @@ void MacroFusionPredicatorEmitter::run(raw_ostream &OS) {
   PE.setExpandForMC(false);
 
   ArrayRef<const Record *> Fusions = Target.getMacroFusions();
-  emitMacroFusionDecl(Fusions, PE, OS);
+  emitMacroFusionDecl(Fusions, OS);
   OS << "\n";
   emitMacroFusionImpl(Fusions, PE, OS);
 }
