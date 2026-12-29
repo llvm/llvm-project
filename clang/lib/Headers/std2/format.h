@@ -188,12 +188,48 @@ string format_to_string(const char* text, std::size_t size, const Args^... args)
 #endif
 }
 
+// The same, but none where format_to_string panics. std::vformat reports
+// running out of memory with an exception, so a program compiled without
+// exceptions is ended by the standard library there instead.
+template<class... Args>
+optional<string> try_format_to_string(const char* text, std::size_t size, const Args^... args) {
+#if defined(__cpp_exceptions)
+  try {
+#endif
+    std::tuple<format_ref<format_value_t<Args>>...> refs{
+        format_ref<format_value_t<Args>>{format_deref(*args)}...};
+    return std::apply(
+        [&](const auto&... ref) -> optional<string> {
+          std::string out = std::vformat(
+              std::string_view(text, size),
+              std::make_format_args(format_unwrap(ref)...));
+          return try_string_from_utf8_lossy(
+              slice_from_raw_parts(out.data(), out.size()));
+        },
+        refs);
+#if defined(__cpp_exceptions)
+  } catch (...) {
+    return .none;
+  }
+#endif
+}
+
 } // namespace detail
 
 // The arguments formatted as fmt says.
 template<class... Args>
 string format(format_string<std::type_identity_t<Args>...> fmt, const Args^... args) safe {
   unsafe { return detail::format_to_string(fmt.data(), fmt.size(), args...); }
+}
+
+// As format, but none where format panics: if memory runs out for the text,
+// or a width or precision taken from an argument is out of range. An
+// argument that implements display still panics if its own fmt runs out of
+// memory, and a program compiled without exceptions is ended by the
+// standard library when its formatting runs out of memory.
+template<class... Args>
+optional<string> try_format(format_string<std::type_identity_t<Args>...> fmt, const Args^... args) safe {
+  unsafe { return detail::try_format_to_string(fmt.data(), fmt.size(), args...); }
 }
 
 // format, written to standard output or standard error; the ln forms add a

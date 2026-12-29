@@ -2981,11 +2981,23 @@ inline string string_from_ascii(const char* p, std::size_t n) {
   return string(view(slice_from_raw_parts(p, n), view::no_utf_check{}));
 }
 
+// The same, or none if memory runs out.
+inline optional<string> try_string_from_ascii(const char* p, std::size_t n) {
+  using view = basic_string_view<char>;
+  string out{};
+  if (!mut out.try_append(view(slice_from_raw_parts(p, n), view::no_utf_check{})))
+    return .none;
+  return .some(rel out);
+}
+
+// The functions below write a number's text in a buffer of their own and
+// give it to make, which is string_from_ascii or try_string_from_ascii.
+
 // The number written d.ddde+dd at [t, end), a T with no more than the
 // digits that tell any two values apart, in fixed notation. Zeros stand for
 // the digits a large whole number has after those.
-template<class T>
-string fixed_from_scientific(const char* t, const char* end) {
+template<class T, class Make>
+auto fixed_from_scientific(const char* t, const char* end, Make make) {
   using limits = std::numeric_limits<T>;
   // Room for the digits before the point of the largest value, or the zeros
   // after the point of the smallest, and the significant digits.
@@ -3013,13 +3025,14 @@ string fixed_from_scientific(const char* t, const char* end) {
       *out++ = i < n ? digits[i] : '0';
     }
   }
-  return string_from_ascii(buf, static_cast<std::size_t>(out - buf));
+  return make(buf, static_cast<std::size_t>(out - buf));
 }
 
 // The text of a finite long double, for standard libraries whose to_chars
 // converts it to double (libc++): the shortest digits that read back as the
 // same value, in fixed notation.
-inline string long_double_to_string(long double value) {
+template<class Make>
+auto long_double_to_string(long double value, Make make) {
   using limits = std::numeric_limits<long double>;
   // The shortest precision that reads back, in the form d.ddde+dd.
   char text[limits::max_digits10 + 16];
@@ -3027,7 +3040,36 @@ inline string long_double_to_string(long double value) {
     std::snprintf(text, sizeof(text), "%.*Le", p, value);
     if (std::strtold(text, nullptr) == value) break;
   }
-  return fixed_from_scientific<long double>(text, text + std::strlen(text));
+  return fixed_from_scientific<long double>(text, text + std::strlen(text), make);
+}
+
+// The decimal text of an integer.
+template<class T, class Make>
+auto integer_text(T value, Make make) {
+  // digits10 + 1 digits and a sign; __int128 needs 40.
+  char buf[std::numeric_limits<T>::digits10 + 3];
+  auto r = std::to_chars(buf, buf + sizeof(buf), value);
+  if (r.ec != std::errc()) panic("to_string: number does not fit");
+  return make(buf, static_cast<std::size_t>(r.ptr - buf));
+}
+
+// The text of a floating-point number: the shortest digits that read back
+// as the same value, never in exponent form; NaN, inf, -inf.
+template<class T, class Make>
+auto float_text(T value, Make make) {
+  if (std::isnan(value)) return make("NaN", 3);
+  if (std::isinf(value)) return value < 0 ? make("-inf", 4) : make("inf", 3);
+#ifdef _LIBCPP_VERSION
+  if constexpr (std::is_same_v<T, long double>)
+    return long_double_to_string(value, make);
+#endif
+  // The scientific form has the shortest digits for every value; the fixed
+  // form of to_chars writes a large whole number out exactly.
+  char buf[std::numeric_limits<T>::max_digits10 + 16];
+  auto r = std::to_chars(buf, buf + sizeof(buf), value,
+                         std::chars_format::scientific);
+  if (r.ec != std::errc()) panic("to_string: number does not fit");
+  return fixed_from_scientific<T>(buf, r.ptr, make);
 }
 
 // Whether the standard library's from_chars reads a T. libc++'s has no
@@ -3113,13 +3155,7 @@ string to_string(T value) safe
 requires(std::is_integral_v<T> && !std::is_same_v<T, bool> &&
          !std::is_same_v<T, char>)
 {
-  unsafe {
-    // digits10 + 1 digits and a sign; __int128 needs 40.
-    char buf[std::numeric_limits<T>::digits10 + 3];
-    auto r = std::to_chars(buf, buf + sizeof(buf), value);
-    if (r.ec != std::errc()) panic("to_string: number does not fit");
-    return detail::string_from_ascii(buf, static_cast<std::size_t>(r.ptr - buf));
-  }
+  unsafe { return detail::integer_text(value, detail::string_from_ascii); }
 }
 
 // A floating-point number as Rust's Display writes it: the shortest digits
@@ -3127,23 +3163,7 @@ requires(std::is_integral_v<T> && !std::is_same_v<T, bool> &&
 template<class T>
 string to_string(T value) safe requires(std::is_floating_point_v<T>)
 {
-  unsafe {
-    if (std::isnan(value)) return detail::string_from_ascii("NaN", 3);
-    if (std::isinf(value))
-      return value < 0 ? detail::string_from_ascii("-inf", 4)
-                       : detail::string_from_ascii("inf", 3);
-#ifdef _LIBCPP_VERSION
-    if constexpr (std::is_same_v<T, long double>)
-      return detail::long_double_to_string(value);
-#endif
-    // The scientific form has the shortest digits for every value; the fixed
-    // form of to_chars writes a large whole number out exactly.
-    char buf[std::numeric_limits<T>::max_digits10 + 16];
-    auto r = std::to_chars(buf, buf + sizeof(buf), value,
-                           std::chars_format::scientific);
-    if (r.ec != std::errc()) panic("to_string: number does not fit");
-    return detail::fixed_from_scientific<T>(buf, r.ptr);
-  }
+  unsafe { return detail::float_text(value, detail::string_from_ascii); }
 }
 
 // A template so that only bool selects it: an ordinary function would also
@@ -3154,6 +3174,31 @@ string to_string(T value) safe {
   unsafe {
     return value ? detail::string_from_ascii("true", 4)
                  : detail::string_from_ascii("false", 5);
+  }
+}
+
+// As to_string, but none if memory runs out for the text; to_string panics
+// there.
+template<class T>
+optional<string> try_to_string(T value) noexcept safe
+requires(std::is_integral_v<T> && !std::is_same_v<T, bool> &&
+         !std::is_same_v<T, char>)
+{
+  unsafe { return detail::integer_text(value, detail::try_string_from_ascii); }
+}
+
+template<class T>
+optional<string> try_to_string(T value) noexcept safe requires(std::is_floating_point_v<T>)
+{
+  unsafe { return detail::float_text(value, detail::try_string_from_ascii); }
+}
+
+template<class T>
+requires(std::is_same_v<T, bool>)
+optional<string> try_to_string(T value) noexcept safe {
+  unsafe {
+    return value ? detail::try_string_from_ascii("true", 4)
+                 : detail::try_string_from_ascii("false", 5);
   }
 }
 
@@ -4276,11 +4321,11 @@ bool ask_less(F^ less, const T^ a, const T^ b) safe { return mut (*less)(a, b); 
 // sequence replaced by U+FFFD, the Unicode standard's recommended practice
 // (Rust's String::from_utf8_lossy). A truncated sequence is one replacement;
 // a byte that can't start or continue one is one replacement each.
+// append_utf8_lossy adds that text to out.
 template<class CharT>
 requires(sizeof(CharT) == 1)
-basic_string<CharT> string_from_utf8_lossy(const [CharT; dyn]^ units) safe {
+void append_utf8_lossy(basic_string<CharT>^ out, const [CharT; dyn]^ units) safe {
   using no_utf_check = typename basic_string_view<CharT>::no_utf_check;
-  basic_string<CharT> out{};
   std::size_t n = (*units)~length;
   std::size_t i = 0;
   // The start of the well-formed units not yet appended.
@@ -4339,7 +4384,32 @@ basic_string<CharT> string_from_utf8_lossy(const [CharT; dyn]^ units) safe {
         no_utf_check{}));
     }
   }
+}
+
+template<class CharT>
+requires(sizeof(CharT) == 1)
+basic_string<CharT> string_from_utf8_lossy(const [CharT; dyn]^ units) safe {
+  basic_string<CharT> out{};
+  append_utf8_lossy(^out, units);
   return out;
+}
+
+// As string_from_utf8_lossy, but none if memory runs out. The string is
+// given all its memory first: text that is well formed takes what the units
+// take, and other text at most three times that, since the replacement for
+// one ill-formed unit is three units long.
+template<class CharT>
+requires(sizeof(CharT) == 1)
+optional<basic_string<CharT>> try_string_from_utf8_lossy(const [CharT; dyn]^ units) safe {
+  std::size_t n = (*units)~length;
+  basic_string<CharT> out{};
+  if (basic_string_view<CharT>::is_valid_utf(units)) {
+    if (!mut out.try_reserve(n)) return .none;
+  } else {
+    if (n > std::size_t(-1) / 3 || !mut out.try_reserve(3 * n)) return .none;
+  }
+  append_utf8_lossy(^out, units);
+  return .some(rel out);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
