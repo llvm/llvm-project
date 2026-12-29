@@ -71,20 +71,6 @@ static cl::opt<bool> EnableLoopFusion("enable-loopfusion", cl::init(false),
                                       cl::Hidden,
                                       cl::desc("Enable the LoopFuse Pass"));
 
-enum class DebugLogging { None, Normal, Verbose, Quiet };
-
-static cl::opt<DebugLogging> DebugPM(
-    "debug-pass-manager", cl::Hidden, cl::ValueOptional,
-    cl::desc("Print pass management debugging information"),
-    cl::init(DebugLogging::None),
-    cl::values(
-        clEnumValN(DebugLogging::Normal, "", ""),
-        clEnumValN(DebugLogging::Quiet, "quiet",
-                   "Skip printing info about analyses"),
-        clEnumValN(
-            DebugLogging::Verbose, "verbose",
-            "Print extra information about adaptors and pass managers")));
-
 // This flag specifies a textual description of the alias analysis pipeline to
 // use when querying for aliasing information. It only works in concert with
 // the "passes" flag above.
@@ -450,11 +436,11 @@ bool llvm::runPassPipeline(
   }
 
   PassInstrumentationCallbacks PIC;
-  PrintPassOptions PrintPassOpts;
-  PrintPassOpts.Verbose = DebugPM == DebugLogging::Verbose;
-  PrintPassOpts.SkipAnalyses = DebugPM == DebugLogging::Quiet;
-  StandardInstrumentations SI(M.getContext(), DebugPM != DebugLogging::None,
-                              VK == VerifierKind::EachPass, PrintPassOpts);
+  std::optional<PrintPassOptions> DebugPM =
+      getDebugPassManagerOptions(M.getContext().getLibraryOptions());
+  StandardInstrumentations SI(M.getContext(), DebugPM.has_value(),
+                              VK == VerifierKind::EachPass,
+                              DebugPM.value_or(PrintPassOptions()));
   SI.registerCallbacks(PIC, &MAM);
   DebugifyEachInstrumentation Debugify;
   DebugifyStatsMap DIStatsMap;

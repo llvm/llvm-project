@@ -22,6 +22,7 @@
 #include "llvm/IR/DiagnosticPrinter.h"
 #include "llvm/IR/ModuleSummaryIndex.h"
 #include "llvm/LTO/LTO.h"
+#include "llvm/Passes/StandardInstrumentations.h"
 #include "llvm/Remarks/HotnessThresholdParser.h"
 #include "llvm/Support/Caching.h"
 #include "llvm/Support/CommandLine.h"
@@ -204,10 +205,6 @@ static cl::opt<bool>
                  cl::desc("Run PGO context sensitive IR instrumentation"),
                  cl::Hidden);
 
-static cl::opt<bool>
-    DebugPassManager("debug-pass-manager", cl::Hidden,
-                     cl::desc("Print pass management debugging information"));
-
 static cl::opt<std::string>
     StatsFile("stats-file", cl::desc("Filename to write statistics to"));
 
@@ -372,7 +369,8 @@ static int run(int argc, char **argv) {
     Conf.RelocModel = *RM;
   Conf.CodeModel = codegen::getExplicitCodeModel(LibraryOptions);
 
-  Conf.DebugPassManager = DebugPassManager;
+  Conf.DebugPassManager =
+      getDebugPassManagerOptions(LibraryOptions).has_value();
 
   if (SaveTemps && !SelectSaveTemps.empty()) {
     llvm::errs() << "-save-temps cannot be specified with -select-save-temps\n";
