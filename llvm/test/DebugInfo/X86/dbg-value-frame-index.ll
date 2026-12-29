@@ -20,10 +20,9 @@ while.end:
 }
 
 ; CHECK-LABEL: test
-; To get the value of the variable, we need to do [$rsp+8], i.e:
-; CHECK:       #DEBUG_VALUE: test:w <- [DW_OP_plus_uconst 8, DW_OP_deref] $rsp
-; DWARF:  DW_AT_location (
-; DWARF-NEXT:   [{{.*}}, {{.*}}): DW_OP_breg7 RSP+8)
+; To get the value of the variable, we need to do [$rsp+24], i.e:
+; CHECK:       #DEBUG_VALUE: test:w <- [DW_OP_plus_uconst 24, DW_OP_deref] $rsp
+; DWARF:  DW_AT_location (DW_OP_fbreg +24)
 
 ; Note: A previous version of this test checked for `[DW_OP_plus_uconst 8] [$rsp+0]`,
 ; which is incorrect, because it adds the stack offset after dereferencing the stack pointer.
