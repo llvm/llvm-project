@@ -14,7 +14,7 @@ meetings and represents the team on the *project council*.
 Second, *area teams* are responsible for maintaining an up-to-date and
 comprehensive list of maintainers for their area of the project. They can
 nominate any individual they deem appropriate as maintainer of any area they
-are responsible for. The role of maintainer remains a volunteer role, and any
+are responvsible for. The role of maintainer remains a volunteer role, and any
 individual can accept, decline, or resign the role for themselves as they feel
 appropriate.
 
