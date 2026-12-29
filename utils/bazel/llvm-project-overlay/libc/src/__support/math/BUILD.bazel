@@ -5433,7 +5433,6 @@ libc_support_library(
     ],
 )
 
-
 libc_support_library(
     name = "exp_constants",
     hdrs = ["exp_constants.h"],
