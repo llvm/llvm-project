@@ -244,11 +244,7 @@ static std::string computePowerDataLayout(const Triple &T, StringRef ABIName) {
   return Ret;
 }
 
-static std::string computeAMDDataLayout(const Triple &TT) {
-  if (TT.getArch() == Triple::r600)
-    return "e-m:e-p:32:32-i64:64-v16:16-v24:32-v32:32-v48:64-v96:128"
-           "-v192:256-v256:256-v512:512-v1024:1024-v2048:2048-n32:64-S32-A5-G1";
-
+static std::string computeAMDDataLayout() {
   // 32-bit private, local, and region pointers. 64-bit global, constant and
   // flat. 160-bit non-integral fat buffer pointers that include a 128-bit
   // buffer descriptor and a 32-bit offset, which are indexed by 32-bit values
@@ -536,8 +532,7 @@ std::string Triple::computeDataLayout(StringRef ABIName) const {
   case Triple::ppc64le:
     return computePowerDataLayout(*this, ABIName);
   case Triple::amdgpu:
-  case Triple::r600:
-    return computeAMDDataLayout(*this);
+    return computeAMDDataLayout();
   case Triple::riscv32:
   case Triple::riscv64:
   case Triple::riscv32be:
