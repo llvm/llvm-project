@@ -6708,8 +6708,11 @@ void LoongArchTargetLowering::ReplaceNodeResults(
   case ISD::LROUND: {
     SDValue Op0 = N->getOperand(0);
     EVT OpVT = Op0.getValueType();
-    RTLIB::Libcall LC =
-        OpVT == MVT::f64 ? RTLIB::LROUND_F64 : RTLIB::LROUND_F32;
+    if (OpVT == MVT::f16 || OpVT == MVT::bf16) {
+      OpVT = MVT::f32;
+      Op0 = DAG.getNode(ISD::FP_EXTEND, DL, OpVT, Op0);
+    }
+    RTLIB::Libcall LC = RTLIB::getLROUND(OpVT);
     MakeLibCallOptions CallOptions;
     CallOptions.setTypeListBeforeSoften(OpVT, MVT::i64);
     SDValue Result = makeLibCall(DAG, LC, MVT::i64, Op0, CallOptions, DL).first;
