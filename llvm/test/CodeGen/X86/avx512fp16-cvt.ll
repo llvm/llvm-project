@@ -658,28 +658,28 @@ define half @s128_to_half(i128 %x) {
 ; X86-NEXT:    sbbl $2147483647, %esi # imm = 0x7FFFFFFF
 ; X86-NEXT:    movl %edx, %esi
 ; X86-NEXT:    sbbl $0, %esi
-; X86-NEXT:    movl 20(%ebp), %esi
-; X86-NEXT:    movl %esi, %edi
-; X86-NEXT:    sbbl $0, %edi
-; X86-NEXT:    movl $2147483647, %edi # imm = 0x7FFFFFFF
-; X86-NEXT:    cmovll %ebx, %edi
-; X86-NEXT:    cmovgel %eax, %esi
+; X86-NEXT:    movl 20(%ebp), %edi
+; X86-NEXT:    movl %edi, %esi
+; X86-NEXT:    sbbl $0, %esi
+; X86-NEXT:    movl $2147483647, %esi # imm = 0x7FFFFFFF
+; X86-NEXT:    cmovll %ebx, %esi
+; X86-NEXT:    cmovgel %eax, %edi
 ; X86-NEXT:    cmovgel %eax, %edx
 ; X86-NEXT:    movl $-1, %ebx
 ; X86-NEXT:    cmovgel %ebx, %ecx
 ; X86-NEXT:    movl %ecx, %eax
 ; X86-NEXT:    negl %eax
 ; X86-NEXT:    movl $-2147483648, %eax # imm = 0x80000000
-; X86-NEXT:    sbbl %edi, %eax
+; X86-NEXT:    sbbl %esi, %eax
 ; X86-NEXT:    movl $-1, %eax
 ; X86-NEXT:    sbbl %edx, %eax
-; X86-NEXT:    sbbl %esi, %ebx
+; X86-NEXT:    sbbl %edi, %ebx
 ; X86-NEXT:    movl $-2147483648, %eax # imm = 0x80000000
-; X86-NEXT:    cmovgel %eax, %edi
+; X86-NEXT:    cmovgel %eax, %esi
 ; X86-NEXT:    movl $0, %eax
 ; X86-NEXT:    cmovgel %eax, %ecx
 ; X86-NEXT:    vmovd %ecx, %xmm0
-; X86-NEXT:    vpinsrd $1, %edi, %xmm0, %xmm0
+; X86-NEXT:    vpinsrd $1, %esi, %xmm0, %xmm0
 ; X86-NEXT:    vcvtqq2ph %xmm0, %xmm0
 ; X86-NEXT:    leal -12(%ebp), %esp
 ; X86-NEXT:    popl %esi

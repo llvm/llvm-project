@@ -75,19 +75,19 @@ define half @sitofp_i128_to_f16(i128 %a) nounwind strictfp {
 ; RV64IZFH-LABEL: sitofp_i128_to_f16:
 ; RV64IZFH:       # %bb.0:
 ; RV64IZFH-NEXT:    li a2, -1
-; RV64IZFH-NEXT:    srli a4, a2, 1
+; RV64IZFH-NEXT:    srli a3, a2, 1
 ; RV64IZFH-NEXT:    beqz a1, .LBB2_2
 ; RV64IZFH-NEXT:  # %bb.1:
-; RV64IZFH-NEXT:    srli a3, a1, 63
-; RV64IZFH-NEXT:    beqz a3, .LBB2_3
+; RV64IZFH-NEXT:    srli a4, a1, 63
+; RV64IZFH-NEXT:    beqz a4, .LBB2_3
 ; RV64IZFH-NEXT:    j .LBB2_4
 ; RV64IZFH-NEXT:  .LBB2_2:
-; RV64IZFH-NEXT:    sltu a3, a0, a4
-; RV64IZFH-NEXT:    bnez a3, .LBB2_4
+; RV64IZFH-NEXT:    sltu a4, a0, a3
+; RV64IZFH-NEXT:    bnez a4, .LBB2_4
 ; RV64IZFH-NEXT:  .LBB2_3:
-; RV64IZFH-NEXT:    mv a0, a4
+; RV64IZFH-NEXT:    mv a0, a3
 ; RV64IZFH-NEXT:  .LBB2_4:
-; RV64IZFH-NEXT:    neg a3, a3
+; RV64IZFH-NEXT:    neg a3, a4
 ; RV64IZFH-NEXT:    and a3, a3, a1
 ; RV64IZFH-NEXT:    slli a1, a2, 63
 ; RV64IZFH-NEXT:    beq a3, a2, .LBB2_6
@@ -108,19 +108,19 @@ define half @sitofp_i128_to_f16(i128 %a) nounwind strictfp {
 ; RV64IZHINX-LABEL: sitofp_i128_to_f16:
 ; RV64IZHINX:       # %bb.0:
 ; RV64IZHINX-NEXT:    li a2, -1
-; RV64IZHINX-NEXT:    srli a4, a2, 1
+; RV64IZHINX-NEXT:    srli a3, a2, 1
 ; RV64IZHINX-NEXT:    beqz a1, .LBB2_2
 ; RV64IZHINX-NEXT:  # %bb.1:
-; RV64IZHINX-NEXT:    srli a3, a1, 63
-; RV64IZHINX-NEXT:    beqz a3, .LBB2_3
+; RV64IZHINX-NEXT:    srli a4, a1, 63
+; RV64IZHINX-NEXT:    beqz a4, .LBB2_3
 ; RV64IZHINX-NEXT:    j .LBB2_4
 ; RV64IZHINX-NEXT:  .LBB2_2:
-; RV64IZHINX-NEXT:    sltu a3, a0, a4
-; RV64IZHINX-NEXT:    bnez a3, .LBB2_4
+; RV64IZHINX-NEXT:    sltu a4, a0, a3
+; RV64IZHINX-NEXT:    bnez a4, .LBB2_4
 ; RV64IZHINX-NEXT:  .LBB2_3:
-; RV64IZHINX-NEXT:    mv a0, a4
+; RV64IZHINX-NEXT:    mv a0, a3
 ; RV64IZHINX-NEXT:  .LBB2_4:
-; RV64IZHINX-NEXT:    neg a3, a3
+; RV64IZHINX-NEXT:    neg a3, a4
 ; RV64IZHINX-NEXT:    and a3, a3, a1
 ; RV64IZHINX-NEXT:    slli a1, a2, 63
 ; RV64IZHINX-NEXT:    beq a3, a2, .LBB2_6

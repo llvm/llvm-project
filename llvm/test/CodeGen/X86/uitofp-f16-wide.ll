@@ -283,24 +283,24 @@ define half @uitofp_i256_to_f16(i256 %x) nounwind {
 ; SSE2-NEXT:    movq %rsi, {{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    movq %rdx, {{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    movq %rax, {{[0-9]+}}(%rsp)
-; SSE2-NEXT:    movb $-26, %r9b
-; SSE2-NEXT:    subb %cl, %r9b
-; SSE2-NEXT:    movl %r9d, %r8d
-; SSE2-NEXT:    shrb $6, %r8b
-; SSE2-NEXT:    movzbl %r8b, %r8d
-; SSE2-NEXT:    movq 64(%rsp,%r8,8), %rbx
-; SSE2-NEXT:    movq 72(%rsp,%r8,8), %r14
-; SSE2-NEXT:    movq %rcx, %r8
-; SSE2-NEXT:    movl %r9d, %ecx
+; SSE2-NEXT:    movb $-26, %r8b
+; SSE2-NEXT:    subb %cl, %r8b
+; SSE2-NEXT:    movl %r8d, %r9d
+; SSE2-NEXT:    shrb $6, %r9b
+; SSE2-NEXT:    movzbl %r9b, %r9d
+; SSE2-NEXT:    movq 64(%rsp,%r9,8), %rbx
+; SSE2-NEXT:    movq 72(%rsp,%r9,8), %r14
+; SSE2-NEXT:    movq %rcx, %r9
+; SSE2-NEXT:    movl %r8d, %ecx
 ; SSE2-NEXT:    shrdq %cl, %r14, %rbx
-; SSE2-NEXT:    addb $26, %r8b
+; SSE2-NEXT:    addb $26, %r9b
 ; SSE2-NEXT:    movq %rdi, {{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    movdqa %xmm0, {{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    movdqa %xmm0, (%rsp)
 ; SSE2-NEXT:    movq %rsi, {{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    movq %rdx, {{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    movq %rax, {{[0-9]+}}(%rsp)
-; SSE2-NEXT:    movl %r8d, %eax
+; SSE2-NEXT:    movl %r9d, %eax
 ; SSE2-NEXT:    shrb $3, %al
 ; SSE2-NEXT:    andb $24, %al
 ; SSE2-NEXT:    negb %al
@@ -308,12 +308,12 @@ define half @uitofp_i256_to_f16(i256 %x) nounwind {
 ; SSE2-NEXT:    movq 48(%rsp,%rax), %rdx
 ; SSE2-NEXT:    movq 32(%rsp,%rax), %rsi
 ; SSE2-NEXT:    movq 40(%rsp,%rax), %rdi
-; SSE2-NEXT:    movq %rsi, %r9
-; SSE2-NEXT:    orq %rdx, %r9
+; SSE2-NEXT:    movq %rsi, %r8
+; SSE2-NEXT:    orq %rdx, %r8
 ; SSE2-NEXT:    movq 56(%rsp,%rax), %rax
 ; SSE2-NEXT:    orq %rdi, %rax
-; SSE2-NEXT:    movl %r8d, %ecx
-; SSE2-NEXT:    shldq %cl, %r9, %rax
+; SSE2-NEXT:    movl %r9d, %ecx
+; SSE2-NEXT:    shldq %cl, %r8, %rax
 ; SSE2-NEXT:    shldq %cl, %rdi, %rdx
 ; SSE2-NEXT:    shlq %cl, %rsi
 ; SSE2-NEXT:    orq %rdx, %rsi
@@ -425,23 +425,23 @@ define half @uitofp_i256_to_f16(i256 %x) nounwind {
 ; F16C-NEXT:    movq %rsi, -{{[0-9]+}}(%rsp)
 ; F16C-NEXT:    movq %rdx, -{{[0-9]+}}(%rsp)
 ; F16C-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; F16C-NEXT:    movb $-26, %r9b
-; F16C-NEXT:    subb %cl, %r9b
-; F16C-NEXT:    movl %r9d, %r8d
-; F16C-NEXT:    shrb $6, %r8b
-; F16C-NEXT:    movzbl %r8b, %r8d
-; F16C-NEXT:    movq -64(%rsp,%r8,8), %rbx
-; F16C-NEXT:    movq -56(%rsp,%r8,8), %r14
-; F16C-NEXT:    movq %rcx, %r8
-; F16C-NEXT:    movl %r9d, %ecx
+; F16C-NEXT:    movb $-26, %r8b
+; F16C-NEXT:    subb %cl, %r8b
+; F16C-NEXT:    movl %r8d, %r9d
+; F16C-NEXT:    shrb $6, %r9b
+; F16C-NEXT:    movzbl %r9b, %r9d
+; F16C-NEXT:    movq -64(%rsp,%r9,8), %rbx
+; F16C-NEXT:    movq -56(%rsp,%r9,8), %r14
+; F16C-NEXT:    movq %rcx, %r9
+; F16C-NEXT:    movl %r8d, %ecx
 ; F16C-NEXT:    shrdq %cl, %r14, %rbx
-; F16C-NEXT:    addb $26, %r8b
+; F16C-NEXT:    addb $26, %r9b
 ; F16C-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
 ; F16C-NEXT:    movq %rsi, -{{[0-9]+}}(%rsp)
 ; F16C-NEXT:    vmovdqu %ymm0, -{{[0-9]+}}(%rsp)
 ; F16C-NEXT:    movq %rdx, -{{[0-9]+}}(%rsp)
 ; F16C-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; F16C-NEXT:    movl %r8d, %eax
+; F16C-NEXT:    movl %r9d, %eax
 ; F16C-NEXT:    shrb $3, %al
 ; F16C-NEXT:    andb $24, %al
 ; F16C-NEXT:    negb %al
@@ -449,12 +449,12 @@ define half @uitofp_i256_to_f16(i256 %x) nounwind {
 ; F16C-NEXT:    movq -80(%rsp,%rax), %rdx
 ; F16C-NEXT:    movq -96(%rsp,%rax), %rsi
 ; F16C-NEXT:    movq -88(%rsp,%rax), %rdi
-; F16C-NEXT:    movq %rsi, %r9
-; F16C-NEXT:    orq %rdx, %r9
+; F16C-NEXT:    movq %rsi, %r8
+; F16C-NEXT:    orq %rdx, %r8
 ; F16C-NEXT:    movq -72(%rsp,%rax), %rax
 ; F16C-NEXT:    orq %rdi, %rax
-; F16C-NEXT:    movl %r8d, %ecx
-; F16C-NEXT:    shldq %cl, %r9, %rax
+; F16C-NEXT:    movl %r9d, %ecx
+; F16C-NEXT:    shldq %cl, %r8, %rax
 ; F16C-NEXT:    shldq %cl, %rdi, %rdx
 ; F16C-NEXT:    shlq %cl, %rsi
 ; F16C-NEXT:    orq %rdx, %rsi
@@ -566,23 +566,23 @@ define half @uitofp_i256_to_f16(i256 %x) nounwind {
 ; FP16-NEXT:    movq %rsi, -{{[0-9]+}}(%rsp)
 ; FP16-NEXT:    movq %rdx, -{{[0-9]+}}(%rsp)
 ; FP16-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; FP16-NEXT:    movb $-26, %r9b
-; FP16-NEXT:    subb %cl, %r9b
-; FP16-NEXT:    movl %r9d, %r8d
-; FP16-NEXT:    shrb $6, %r8b
-; FP16-NEXT:    movzbl %r8b, %r8d
-; FP16-NEXT:    movq -64(%rsp,%r8,8), %rbx
-; FP16-NEXT:    movq -56(%rsp,%r8,8), %r14
-; FP16-NEXT:    movq %rcx, %r8
-; FP16-NEXT:    movl %r9d, %ecx
+; FP16-NEXT:    movb $-26, %r8b
+; FP16-NEXT:    subb %cl, %r8b
+; FP16-NEXT:    movl %r8d, %r9d
+; FP16-NEXT:    shrb $6, %r9b
+; FP16-NEXT:    movzbl %r9b, %r9d
+; FP16-NEXT:    movq -64(%rsp,%r9,8), %rbx
+; FP16-NEXT:    movq -56(%rsp,%r9,8), %r14
+; FP16-NEXT:    movq %rcx, %r9
+; FP16-NEXT:    movl %r8d, %ecx
 ; FP16-NEXT:    shrdq %cl, %r14, %rbx
-; FP16-NEXT:    addb $26, %r8b
+; FP16-NEXT:    addb $26, %r9b
 ; FP16-NEXT:    movq %rdi, -{{[0-9]+}}(%rsp)
 ; FP16-NEXT:    movq %rsi, -{{[0-9]+}}(%rsp)
 ; FP16-NEXT:    vmovups %ymm0, -{{[0-9]+}}(%rsp)
 ; FP16-NEXT:    movq %rdx, -{{[0-9]+}}(%rsp)
 ; FP16-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
-; FP16-NEXT:    movl %r8d, %eax
+; FP16-NEXT:    movl %r9d, %eax
 ; FP16-NEXT:    shrb $3, %al
 ; FP16-NEXT:    andb $24, %al
 ; FP16-NEXT:    negb %al
@@ -590,12 +590,12 @@ define half @uitofp_i256_to_f16(i256 %x) nounwind {
 ; FP16-NEXT:    movq -80(%rsp,%rax), %rdx
 ; FP16-NEXT:    movq -96(%rsp,%rax), %rsi
 ; FP16-NEXT:    movq -88(%rsp,%rax), %rdi
-; FP16-NEXT:    movq %rsi, %r9
-; FP16-NEXT:    orq %rdx, %r9
+; FP16-NEXT:    movq %rsi, %r8
+; FP16-NEXT:    orq %rdx, %r8
 ; FP16-NEXT:    movq -72(%rsp,%rax), %rax
 ; FP16-NEXT:    orq %rdi, %rax
-; FP16-NEXT:    movl %r8d, %ecx
-; FP16-NEXT:    shldq %cl, %r9, %rax
+; FP16-NEXT:    movl %r9d, %ecx
+; FP16-NEXT:    shldq %cl, %r8, %rax
 ; FP16-NEXT:    shldq %cl, %rdi, %rdx
 ; FP16-NEXT:    shlq %cl, %rsi
 ; FP16-NEXT:    orq %rdx, %rsi
@@ -710,24 +710,24 @@ define half @uitofp_i256_to_f16(i256 %x) nounwind {
 ; WIN-SSE2-NEXT:    movq %rdx, {{[0-9]+}}(%rsp)
 ; WIN-SSE2-NEXT:    movq %r8, {{[0-9]+}}(%rsp)
 ; WIN-SSE2-NEXT:    movq %r9, {{[0-9]+}}(%rsp)
-; WIN-SSE2-NEXT:    movb $-26, %r11b
-; WIN-SSE2-NEXT:    subb %cl, %r11b
-; WIN-SSE2-NEXT:    movl %r11d, %r10d
-; WIN-SSE2-NEXT:    shrb $6, %r10b
-; WIN-SSE2-NEXT:    movzbl %r10b, %r10d
-; WIN-SSE2-NEXT:    movq 96(%rsp,%r10,8), %rbx
-; WIN-SSE2-NEXT:    movq 104(%rsp,%r10,8), %r14
-; WIN-SSE2-NEXT:    movq %rcx, %r10
-; WIN-SSE2-NEXT:    movl %r11d, %ecx
+; WIN-SSE2-NEXT:    movb $-26, %r10b
+; WIN-SSE2-NEXT:    subb %cl, %r10b
+; WIN-SSE2-NEXT:    movl %r10d, %r11d
+; WIN-SSE2-NEXT:    shrb $6, %r11b
+; WIN-SSE2-NEXT:    movzbl %r11b, %r11d
+; WIN-SSE2-NEXT:    movq 96(%rsp,%r11,8), %rbx
+; WIN-SSE2-NEXT:    movq 104(%rsp,%r11,8), %r14
+; WIN-SSE2-NEXT:    movq %rcx, %r11
+; WIN-SSE2-NEXT:    movl %r10d, %ecx
 ; WIN-SSE2-NEXT:    shrdq %cl, %r14, %rbx
-; WIN-SSE2-NEXT:    addb $26, %r10b
+; WIN-SSE2-NEXT:    addb $26, %r11b
 ; WIN-SSE2-NEXT:    movq %rax, {{[0-9]+}}(%rsp)
 ; WIN-SSE2-NEXT:    movdqa %xmm0, {{[0-9]+}}(%rsp)
 ; WIN-SSE2-NEXT:    movdqa %xmm0, {{[0-9]+}}(%rsp)
 ; WIN-SSE2-NEXT:    movq %rdx, {{[0-9]+}}(%rsp)
 ; WIN-SSE2-NEXT:    movq %r8, {{[0-9]+}}(%rsp)
 ; WIN-SSE2-NEXT:    movq %r9, {{[0-9]+}}(%rsp)
-; WIN-SSE2-NEXT:    movl %r10d, %eax
+; WIN-SSE2-NEXT:    movl %r11d, %eax
 ; WIN-SSE2-NEXT:    shrb $3, %al
 ; WIN-SSE2-NEXT:    andb $24, %al
 ; WIN-SSE2-NEXT:    negb %al
@@ -735,12 +735,12 @@ define half @uitofp_i256_to_f16(i256 %x) nounwind {
 ; WIN-SSE2-NEXT:    movq 80(%rsp,%rax), %rdx
 ; WIN-SSE2-NEXT:    movq 64(%rsp,%rax), %r8
 ; WIN-SSE2-NEXT:    movq 72(%rsp,%rax), %r9
-; WIN-SSE2-NEXT:    movq %r8, %r11
-; WIN-SSE2-NEXT:    orq %rdx, %r11
+; WIN-SSE2-NEXT:    movq %r8, %r10
+; WIN-SSE2-NEXT:    orq %rdx, %r10
 ; WIN-SSE2-NEXT:    movq 88(%rsp,%rax), %r14
 ; WIN-SSE2-NEXT:    orq %r9, %r14
-; WIN-SSE2-NEXT:    movl %r10d, %ecx
-; WIN-SSE2-NEXT:    shldq %cl, %r11, %r14
+; WIN-SSE2-NEXT:    movl %r11d, %ecx
+; WIN-SSE2-NEXT:    shldq %cl, %r10, %r14
 ; WIN-SSE2-NEXT:    shldq %cl, %r9, %rdx
 ; WIN-SSE2-NEXT:    shlq %cl, %r8
 ; WIN-SSE2-NEXT:    orq %rdx, %r8
@@ -856,23 +856,23 @@ define half @uitofp_i256_to_f16(i256 %x) nounwind {
 ; WIN-FP16-NEXT:    movq %rdx, {{[0-9]+}}(%rsp)
 ; WIN-FP16-NEXT:    movq %r8, {{[0-9]+}}(%rsp)
 ; WIN-FP16-NEXT:    movq %r9, {{[0-9]+}}(%rsp)
-; WIN-FP16-NEXT:    movb $-26, %r11b
-; WIN-FP16-NEXT:    subb %cl, %r11b
-; WIN-FP16-NEXT:    movl %r11d, %r10d
-; WIN-FP16-NEXT:    shrb $6, %r10b
-; WIN-FP16-NEXT:    movzbl %r10b, %r10d
-; WIN-FP16-NEXT:    movq 64(%rsp,%r10,8), %rbx
-; WIN-FP16-NEXT:    movq 72(%rsp,%r10,8), %r14
-; WIN-FP16-NEXT:    movq %rcx, %r10
-; WIN-FP16-NEXT:    movl %r11d, %ecx
+; WIN-FP16-NEXT:    movb $-26, %r10b
+; WIN-FP16-NEXT:    subb %cl, %r10b
+; WIN-FP16-NEXT:    movl %r10d, %r11d
+; WIN-FP16-NEXT:    shrb $6, %r11b
+; WIN-FP16-NEXT:    movzbl %r11b, %r11d
+; WIN-FP16-NEXT:    movq 64(%rsp,%r11,8), %rbx
+; WIN-FP16-NEXT:    movq 72(%rsp,%r11,8), %r14
+; WIN-FP16-NEXT:    movq %rcx, %r11
+; WIN-FP16-NEXT:    movl %r10d, %ecx
 ; WIN-FP16-NEXT:    shrdq %cl, %r14, %rbx
-; WIN-FP16-NEXT:    addb $26, %r10b
+; WIN-FP16-NEXT:    addb $26, %r11b
 ; WIN-FP16-NEXT:    movq %rax, {{[0-9]+}}(%rsp)
 ; WIN-FP16-NEXT:    movq %rdx, {{[0-9]+}}(%rsp)
 ; WIN-FP16-NEXT:    vmovups %ymm0, (%rsp)
 ; WIN-FP16-NEXT:    movq %r8, {{[0-9]+}}(%rsp)
 ; WIN-FP16-NEXT:    movq %r9, {{[0-9]+}}(%rsp)
-; WIN-FP16-NEXT:    movl %r10d, %eax
+; WIN-FP16-NEXT:    movl %r11d, %eax
 ; WIN-FP16-NEXT:    shrb $3, %al
 ; WIN-FP16-NEXT:    andb $24, %al
 ; WIN-FP16-NEXT:    negb %al
@@ -880,12 +880,12 @@ define half @uitofp_i256_to_f16(i256 %x) nounwind {
 ; WIN-FP16-NEXT:    movq 48(%rsp,%rax), %rdx
 ; WIN-FP16-NEXT:    movq 32(%rsp,%rax), %r8
 ; WIN-FP16-NEXT:    movq 40(%rsp,%rax), %r9
-; WIN-FP16-NEXT:    movq %r8, %r11
-; WIN-FP16-NEXT:    orq %rdx, %r11
+; WIN-FP16-NEXT:    movq %r8, %r10
+; WIN-FP16-NEXT:    orq %rdx, %r10
 ; WIN-FP16-NEXT:    movq 56(%rsp,%rax), %r14
 ; WIN-FP16-NEXT:    orq %r9, %r14
-; WIN-FP16-NEXT:    movl %r10d, %ecx
-; WIN-FP16-NEXT:    shldq %cl, %r11, %r14
+; WIN-FP16-NEXT:    movl %r11d, %ecx
+; WIN-FP16-NEXT:    shldq %cl, %r10, %r14
 ; WIN-FP16-NEXT:    shldq %cl, %r9, %rdx
 ; WIN-FP16-NEXT:    shlq %cl, %r8
 ; WIN-FP16-NEXT:    orq %rdx, %r8
@@ -1075,30 +1075,30 @@ define half @uitofp_i512_to_f16(i512 %x) nounwind {
 ; SSE2-NEXT:    shrl $3, %eax
 ; SSE2-NEXT:    andl $56, %eax
 ; SSE2-NEXT:    negl %eax
-; SSE2-NEXT:    movslq %eax, %rcx
-; SSE2-NEXT:    movq 80(%rsp,%rcx), %rax
-; SSE2-NEXT:    orq 112(%rsp,%rcx), %rax
-; SSE2-NEXT:    movq 96(%rsp,%rcx), %rsi
-; SSE2-NEXT:    movq 64(%rsp,%rcx), %rdx
-; SSE2-NEXT:    movq 72(%rsp,%rcx), %rdi
-; SSE2-NEXT:    movq %rdx, %r9
+; SSE2-NEXT:    cltq
+; SSE2-NEXT:    movq 80(%rsp,%rax), %rdx
+; SSE2-NEXT:    orq 112(%rsp,%rax), %rdx
+; SSE2-NEXT:    movq 96(%rsp,%rax), %rsi
+; SSE2-NEXT:    movq 64(%rsp,%rax), %r8
+; SSE2-NEXT:    movq 72(%rsp,%rax), %rdi
+; SSE2-NEXT:    movq %r8, %r9
 ; SSE2-NEXT:    orq %rsi, %r9
-; SSE2-NEXT:    orq %rax, %r9
-; SSE2-NEXT:    movq 88(%rsp,%rcx), %r11
-; SSE2-NEXT:    movq 120(%rsp,%rcx), %r8
-; SSE2-NEXT:    orq %r11, %r8
-; SSE2-NEXT:    orq 104(%rsp,%rcx), %rdi
-; SSE2-NEXT:    orq %rdi, %r8
+; SSE2-NEXT:    orq %rdx, %r9
+; SSE2-NEXT:    movq 88(%rsp,%rax), %r11
+; SSE2-NEXT:    movq 120(%rsp,%rax), %r15
+; SSE2-NEXT:    orq %r11, %r15
+; SSE2-NEXT:    orq 104(%rsp,%rax), %rdi
+; SSE2-NEXT:    orq %rdi, %r15
 ; SSE2-NEXT:    andl $63, %r10d
 ; SSE2-NEXT:    movl %r10d, %ecx
-; SSE2-NEXT:    shldq %cl, %r9, %r8
-; SSE2-NEXT:    shldq %cl, %rdi, %rax
+; SSE2-NEXT:    shldq %cl, %r9, %r15
+; SSE2-NEXT:    shldq %cl, %rdi, %rdx
 ; SSE2-NEXT:    shldq %cl, %r11, %rsi
-; SSE2-NEXT:    shlq %cl, %rdx
-; SSE2-NEXT:    orq %rsi, %rdx
-; SSE2-NEXT:    orq %rax, %rdx
+; SSE2-NEXT:    shlq %cl, %r8
+; SSE2-NEXT:    orq %rsi, %r8
+; SSE2-NEXT:    orq %rdx, %r8
 ; SSE2-NEXT:    xorl %edi, %edi
-; SSE2-NEXT:    orq %r8, %rdx
+; SSE2-NEXT:    orq %r15, %r8
 ; SSE2-NEXT:    setne %dil
 ; SSE2-NEXT:    orq %r13, %rdi
 ; SSE2-NEXT:  .LBB4_7: # %itofp-sw-epilog
@@ -1279,30 +1279,30 @@ define half @uitofp_i512_to_f16(i512 %x) nounwind {
 ; F16C-NEXT:    shrl $3, %eax
 ; F16C-NEXT:    andl $56, %eax
 ; F16C-NEXT:    negl %eax
-; F16C-NEXT:    movslq %eax, %rcx
-; F16C-NEXT:    movq -48(%rsp,%rcx), %rax
-; F16C-NEXT:    orq -16(%rsp,%rcx), %rax
-; F16C-NEXT:    movq -32(%rsp,%rcx), %rsi
-; F16C-NEXT:    movq -64(%rsp,%rcx), %rdx
-; F16C-NEXT:    movq -56(%rsp,%rcx), %rdi
-; F16C-NEXT:    movq %rdx, %r9
+; F16C-NEXT:    cltq
+; F16C-NEXT:    movq -48(%rsp,%rax), %rdx
+; F16C-NEXT:    orq -16(%rsp,%rax), %rdx
+; F16C-NEXT:    movq -32(%rsp,%rax), %rsi
+; F16C-NEXT:    movq -64(%rsp,%rax), %r8
+; F16C-NEXT:    movq -56(%rsp,%rax), %rdi
+; F16C-NEXT:    movq %r8, %r9
 ; F16C-NEXT:    orq %rsi, %r9
-; F16C-NEXT:    orq %rax, %r9
-; F16C-NEXT:    movq -40(%rsp,%rcx), %r11
-; F16C-NEXT:    movq -8(%rsp,%rcx), %r8
-; F16C-NEXT:    orq %r11, %r8
-; F16C-NEXT:    orq -24(%rsp,%rcx), %rdi
-; F16C-NEXT:    orq %rdi, %r8
+; F16C-NEXT:    orq %rdx, %r9
+; F16C-NEXT:    movq -40(%rsp,%rax), %r11
+; F16C-NEXT:    movq -8(%rsp,%rax), %r15
+; F16C-NEXT:    orq %r11, %r15
+; F16C-NEXT:    orq -24(%rsp,%rax), %rdi
+; F16C-NEXT:    orq %rdi, %r15
 ; F16C-NEXT:    andl $63, %r10d
 ; F16C-NEXT:    movl %r10d, %ecx
-; F16C-NEXT:    shldq %cl, %r9, %r8
-; F16C-NEXT:    shldq %cl, %rdi, %rax
+; F16C-NEXT:    shldq %cl, %r9, %r15
+; F16C-NEXT:    shldq %cl, %rdi, %rdx
 ; F16C-NEXT:    shldq %cl, %r11, %rsi
-; F16C-NEXT:    shlq %cl, %rdx
-; F16C-NEXT:    orq %rsi, %rdx
-; F16C-NEXT:    orq %rax, %rdx
+; F16C-NEXT:    shlq %cl, %r8
+; F16C-NEXT:    orq %rsi, %r8
+; F16C-NEXT:    orq %rdx, %r8
 ; F16C-NEXT:    xorl %edi, %edi
-; F16C-NEXT:    orq %r8, %rdx
+; F16C-NEXT:    orq %r15, %r8
 ; F16C-NEXT:    setne %dil
 ; F16C-NEXT:    orq %r13, %rdi
 ; F16C-NEXT:  .LBB4_7: # %itofp-sw-epilog
@@ -1371,39 +1371,39 @@ define half @uitofp_i512_to_f16(i512 %x) nounwind {
 ; FP16-NEXT:    pushq %r12
 ; FP16-NEXT:    pushq %rbx
 ; FP16-NEXT:    subq $264, %rsp # imm = 0x108
+; FP16-NEXT:    movq {{[0-9]+}}(%rsp), %rax
 ; FP16-NEXT:    movq {{[0-9]+}}(%rsp), %r10
-; FP16-NEXT:    movq {{[0-9]+}}(%rsp), %r11
-; FP16-NEXT:    movq %rsi, %rax
-; FP16-NEXT:    orq %r9, %rax
+; FP16-NEXT:    movq %rsi, %r11
+; FP16-NEXT:    orq %r9, %r11
 ; FP16-NEXT:    movq %rcx, %rbx
+; FP16-NEXT:    orq %r10, %rbx
 ; FP16-NEXT:    orq %r11, %rbx
-; FP16-NEXT:    orq %rax, %rbx
-; FP16-NEXT:    movq %rdi, %rax
-; FP16-NEXT:    orq %r8, %rax
+; FP16-NEXT:    movq %rdi, %r11
+; FP16-NEXT:    orq %r8, %r11
 ; FP16-NEXT:    movq %rdx, %r14
-; FP16-NEXT:    orq %r10, %r14
 ; FP16-NEXT:    orq %rax, %r14
+; FP16-NEXT:    orq %r11, %r14
 ; FP16-NEXT:    orq %rbx, %r14
 ; FP16-NEXT:    je .LBB4_1
 ; FP16-NEXT:  # %bb.2: # %itofp-if-end
-; FP16-NEXT:    bsrq %r11, %rax
-; FP16-NEXT:    xorl $63, %eax
-; FP16-NEXT:    bsrq %r10, %rbx
+; FP16-NEXT:    bsrq %r10, %r11
+; FP16-NEXT:    xorl $63, %r11d
+; FP16-NEXT:    bsrq %rax, %rbx
 ; FP16-NEXT:    xorl $63, %ebx
 ; FP16-NEXT:    orl $64, %ebx
-; FP16-NEXT:    testq %r11, %r11
-; FP16-NEXT:    cmovnel %eax, %ebx
+; FP16-NEXT:    testq %r10, %r10
+; FP16-NEXT:    cmovnel %r11d, %ebx
 ; FP16-NEXT:    bsrq %r9, %r14
 ; FP16-NEXT:    xorl $63, %r14d
-; FP16-NEXT:    bsrq %r8, %rax
-; FP16-NEXT:    xorl $63, %eax
-; FP16-NEXT:    orl $64, %eax
+; FP16-NEXT:    bsrq %r8, %r11
+; FP16-NEXT:    xorl $63, %r11d
+; FP16-NEXT:    orl $64, %r11d
 ; FP16-NEXT:    testq %r9, %r9
-; FP16-NEXT:    cmovnel %r14d, %eax
-; FP16-NEXT:    subl $-128, %eax
-; FP16-NEXT:    movq %r10, %r14
-; FP16-NEXT:    orq %r11, %r14
-; FP16-NEXT:    cmovnel %ebx, %eax
+; FP16-NEXT:    cmovnel %r14d, %r11d
+; FP16-NEXT:    subl $-128, %r11d
+; FP16-NEXT:    movq %rax, %r14
+; FP16-NEXT:    orq %r10, %r14
+; FP16-NEXT:    cmovnel %ebx, %r11d
 ; FP16-NEXT:    bsrq %rcx, %rbx
 ; FP16-NEXT:    xorl $63, %ebx
 ; FP16-NEXT:    bsrq %rdx, %r15
@@ -1424,15 +1424,15 @@ define half @uitofp_i512_to_f16(i512 %x) nounwind {
 ; FP16-NEXT:    cmovnel %r15d, %r14d
 ; FP16-NEXT:    addl $256, %r14d # imm = 0x100
 ; FP16-NEXT:    movq %r8, %rbx
-; FP16-NEXT:    orq %r10, %rbx
+; FP16-NEXT:    orq %rax, %rbx
 ; FP16-NEXT:    movq %r9, %r15
-; FP16-NEXT:    orq %r11, %r15
+; FP16-NEXT:    orq %r10, %r15
 ; FP16-NEXT:    orq %rbx, %r15
-; FP16-NEXT:    cmovnel %eax, %r14d
+; FP16-NEXT:    cmovnel %r11d, %r14d
 ; FP16-NEXT:    movl $512, %ebx # imm = 0x200
 ; FP16-NEXT:    subl %r14d, %ebx
-; FP16-NEXT:    movl $511, %eax # imm = 0x1FF
-; FP16-NEXT:    subl %r14d, %eax
+; FP16-NEXT:    movl $511, %r11d # imm = 0x1FF
+; FP16-NEXT:    subl %r14d, %r11d
 ; FP16-NEXT:    cmpl $25, %ebx
 ; FP16-NEXT:    jl .LBB4_10
 ; FP16-NEXT:  # %bb.3: # %itofp-if-then4
@@ -1452,8 +1452,8 @@ define half @uitofp_i512_to_f16(i512 %x) nounwind {
 ; FP16-NEXT:    movq %rcx, {{[0-9]+}}(%rsp)
 ; FP16-NEXT:    movq %r8, {{[0-9]+}}(%rsp)
 ; FP16-NEXT:    movq %r9, {{[0-9]+}}(%rsp)
+; FP16-NEXT:    movq %rax, {{[0-9]+}}(%rsp)
 ; FP16-NEXT:    movq %r10, {{[0-9]+}}(%rsp)
-; FP16-NEXT:    movq %r11, {{[0-9]+}}(%rsp)
 ; FP16-NEXT:    movl %r15d, %r12d
 ; FP16-NEXT:    andl $63, %r12d
 ; FP16-NEXT:    vmovq %r12, %xmm1
@@ -1477,18 +1477,18 @@ define half @uitofp_i512_to_f16(i512 %x) nounwind {
 ; FP16-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
 ; FP16-NEXT:    movq %r8, -{{[0-9]+}}(%rsp)
 ; FP16-NEXT:    movq %r9, -{{[0-9]+}}(%rsp)
+; FP16-NEXT:    movq %rax, -{{[0-9]+}}(%rsp)
 ; FP16-NEXT:    movq %r10, -{{[0-9]+}}(%rsp)
-; FP16-NEXT:    movq %r11, -{{[0-9]+}}(%rsp)
-; FP16-NEXT:    movl %r14d, %ecx
-; FP16-NEXT:    andl $63, %ecx
-; FP16-NEXT:    vmovq %rcx, %xmm1
+; FP16-NEXT:    movl %r14d, %eax
+; FP16-NEXT:    andl $63, %eax
+; FP16-NEXT:    vmovq %rax, %xmm1
 ; FP16-NEXT:    vpbroadcastq %xmm1, %xmm1
 ; FP16-NEXT:    vpandn %xmm4, %xmm1, %xmm2
 ; FP16-NEXT:    shrl $3, %r14d
 ; FP16-NEXT:    andl $56, %r14d
 ; FP16-NEXT:    negl %r14d
-; FP16-NEXT:    movslq %r14d, %rcx
-; FP16-NEXT:    vmovdqu64 -64(%rsp,%rcx), %zmm3
+; FP16-NEXT:    movslq %r14d, %rax
+; FP16-NEXT:    vmovdqu64 -64(%rsp,%rax), %zmm3
 ; FP16-NEXT:    valignq {{.*#+}} zmm0 = zmm0[7],zmm3[0,1,2,3,4,5,6]
 ; FP16-NEXT:    vpsrlq $1, %zmm0, %zmm0
 ; FP16-NEXT:    vpsrlq %xmm2, %zmm0, %zmm0
@@ -1500,23 +1500,23 @@ define half @uitofp_i512_to_f16(i512 %x) nounwind {
 ; FP16-NEXT:    setne %dil
 ; FP16-NEXT:    orq %r15, %rdi
 ; FP16-NEXT:  .LBB4_7: # %itofp-sw-epilog
-; FP16-NEXT:    movl %edi, %ecx
-; FP16-NEXT:    shrl $2, %ecx
-; FP16-NEXT:    andl $1, %ecx
-; FP16-NEXT:    orq %rdi, %rcx
-; FP16-NEXT:    addq $1, %rcx
-; FP16-NEXT:    testl $67108864, %ecx # imm = 0x4000000
+; FP16-NEXT:    movl %edi, %eax
+; FP16-NEXT:    shrl $2, %eax
+; FP16-NEXT:    andl $1, %eax
+; FP16-NEXT:    orq %rdi, %rax
+; FP16-NEXT:    addq $1, %rax
+; FP16-NEXT:    testl $67108864, %eax # imm = 0x4000000
 ; FP16-NEXT:    jne .LBB4_9
 ; FP16-NEXT:  # %bb.8:
-; FP16-NEXT:    shrq $2, %rcx
+; FP16-NEXT:    shrq $2, %rax
 ; FP16-NEXT:  .LBB4_11: # %itofp-if-end26
-; FP16-NEXT:    movl %eax, %ebx
-; FP16-NEXT:    cmpl $127, %eax
+; FP16-NEXT:    movl %r11d, %ebx
+; FP16-NEXT:    cmpl $127, %r11d
 ; FP16-NEXT:    ja .LBB4_13
 ; FP16-NEXT:  .LBB4_14: # %select.false
 ; FP16-NEXT:    shll $23, %ebx
-; FP16-NEXT:    andl $8388607, %ecx # imm = 0x7FFFFF
-; FP16-NEXT:    leal 1065353216(%rbx,%rcx), %eax
+; FP16-NEXT:    andl $8388607, %eax # imm = 0x7FFFFF
+; FP16-NEXT:    leal 1065353216(%rbx,%rax), %eax
 ; FP16-NEXT:    vmovd %eax, %xmm0
 ; FP16-NEXT:    vcvtss2sh %xmm0, %xmm0, %xmm0
 ; FP16-NEXT:  .LBB4_15: # %itofp-return
@@ -1535,20 +1535,20 @@ define half @uitofp_i512_to_f16(i512 %x) nounwind {
 ; FP16-NEXT:    movq %rdi, {{[0-9]+}}(%rsp)
 ; FP16-NEXT:    vxorps %xmm0, %xmm0, %xmm0
 ; FP16-NEXT:    vmovups %zmm0, {{[0-9]+}}(%rsp)
-; FP16-NEXT:    movl %r14d, %ecx
-; FP16-NEXT:    andl $63, %ecx
-; FP16-NEXT:    vmovd %ecx, %xmm0
+; FP16-NEXT:    movl %r14d, %eax
+; FP16-NEXT:    andl $63, %eax
+; FP16-NEXT:    vmovd %eax, %xmm0
 ; FP16-NEXT:    shrl $3, %r14d
 ; FP16-NEXT:    andl $56, %r14d
 ; FP16-NEXT:    negl %r14d
-; FP16-NEXT:    movslq %r14d, %rcx
-; FP16-NEXT:    vmovdqu 192(%rsp,%rcx), %xmm1
+; FP16-NEXT:    movslq %r14d, %rax
+; FP16-NEXT:    vmovdqu 192(%rsp,%rax), %xmm1
 ; FP16-NEXT:    vpsllq %xmm0, %xmm1, %xmm0
-; FP16-NEXT:    vmovd %xmm0, %ecx
+; FP16-NEXT:    vmovd %xmm0, %eax
 ; FP16-NEXT:    jmp .LBB4_11
 ; FP16-NEXT:  .LBB4_9: # %itofp-if-then20
-; FP16-NEXT:    shrq $3, %rcx
-; FP16-NEXT:    cmpl $127, %eax
+; FP16-NEXT:    shrq $3, %rax
+; FP16-NEXT:    cmpl $127, %r11d
 ; FP16-NEXT:    jbe .LBB4_14
 ; FP16-NEXT:  .LBB4_13:
 ; FP16-NEXT:    vmovsh {{.*#+}} xmm0 = [+Inf,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
@@ -1683,30 +1683,30 @@ define half @uitofp_i512_to_f16(i512 %x) nounwind {
 ; WIN-SSE2-NEXT:    shrl $3, %eax
 ; WIN-SSE2-NEXT:    andl $56, %eax
 ; WIN-SSE2-NEXT:    negl %eax
-; WIN-SSE2-NEXT:    movslq %eax, %rcx
-; WIN-SSE2-NEXT:    movq 112(%rsp,%rcx), %rax
-; WIN-SSE2-NEXT:    orq 144(%rsp,%rcx), %rax
-; WIN-SSE2-NEXT:    movq 128(%rsp,%rcx), %r8
-; WIN-SSE2-NEXT:    movq 96(%rsp,%rcx), %rdx
-; WIN-SSE2-NEXT:    movq 104(%rsp,%rcx), %r11
-; WIN-SSE2-NEXT:    movq %rdx, %rbx
+; WIN-SSE2-NEXT:    cltq
+; WIN-SSE2-NEXT:    movq 112(%rsp,%rax), %rdx
+; WIN-SSE2-NEXT:    orq 144(%rsp,%rax), %rdx
+; WIN-SSE2-NEXT:    movq 128(%rsp,%rax), %r8
+; WIN-SSE2-NEXT:    movq 96(%rsp,%rax), %r9
+; WIN-SSE2-NEXT:    movq 104(%rsp,%rax), %r11
+; WIN-SSE2-NEXT:    movq %r9, %rbx
 ; WIN-SSE2-NEXT:    orq %r8, %rbx
-; WIN-SSE2-NEXT:    orq %rax, %rbx
-; WIN-SSE2-NEXT:    movq 120(%rsp,%rcx), %r14
-; WIN-SSE2-NEXT:    movq 152(%rsp,%rcx), %r9
-; WIN-SSE2-NEXT:    orq %r14, %r9
-; WIN-SSE2-NEXT:    orq 136(%rsp,%rcx), %r11
-; WIN-SSE2-NEXT:    orq %r11, %r9
+; WIN-SSE2-NEXT:    orq %rdx, %rbx
+; WIN-SSE2-NEXT:    movq 120(%rsp,%rax), %r14
+; WIN-SSE2-NEXT:    movq 152(%rsp,%rax), %r15
+; WIN-SSE2-NEXT:    orq %r14, %r15
+; WIN-SSE2-NEXT:    orq 136(%rsp,%rax), %r11
+; WIN-SSE2-NEXT:    orq %r11, %r15
 ; WIN-SSE2-NEXT:    andl $63, %r10d
 ; WIN-SSE2-NEXT:    movl %r10d, %ecx
-; WIN-SSE2-NEXT:    shldq %cl, %rbx, %r9
-; WIN-SSE2-NEXT:    shldq %cl, %r11, %rax
+; WIN-SSE2-NEXT:    shldq %cl, %rbx, %r15
+; WIN-SSE2-NEXT:    shldq %cl, %r11, %rdx
 ; WIN-SSE2-NEXT:    shldq %cl, %r14, %r8
-; WIN-SSE2-NEXT:    shlq %cl, %rdx
-; WIN-SSE2-NEXT:    orq %r8, %rdx
-; WIN-SSE2-NEXT:    orq %rax, %rdx
+; WIN-SSE2-NEXT:    shlq %cl, %r9
+; WIN-SSE2-NEXT:    orq %r8, %r9
+; WIN-SSE2-NEXT:    orq %rdx, %r9
 ; WIN-SSE2-NEXT:    xorl %eax, %eax
-; WIN-SSE2-NEXT:    orq %r9, %rdx
+; WIN-SSE2-NEXT:    orq %r15, %r9
 ; WIN-SSE2-NEXT:    setne %al
 ; WIN-SSE2-NEXT:    orq %r13, %rax
 ; WIN-SSE2-NEXT:  .LBB4_7: # %itofp-sw-epilog
@@ -1780,41 +1780,41 @@ define half @uitofp_i512_to_f16(i512 %x) nounwind {
 ; WIN-FP16-NEXT:    pushq %rdi
 ; WIN-FP16-NEXT:    pushq %rbx
 ; WIN-FP16-NEXT:    subq $392, %rsp # imm = 0x188
-; WIN-FP16-NEXT:    movq {{[0-9]+}}(%rsp), %r11
+; WIN-FP16-NEXT:    movq {{[0-9]+}}(%rsp), %r10
 ; WIN-FP16-NEXT:    movq {{[0-9]+}}(%rsp), %rax
 ; WIN-FP16-NEXT:    movq {{[0-9]+}}(%rsp), %rdi
-; WIN-FP16-NEXT:    movq {{[0-9]+}}(%rsp), %rsi
-; WIN-FP16-NEXT:    movq %r9, %r10
-; WIN-FP16-NEXT:    orq %rsi, %r10
+; WIN-FP16-NEXT:    movq {{[0-9]+}}(%rsp), %r11
+; WIN-FP16-NEXT:    movq %r9, %rsi
+; WIN-FP16-NEXT:    orq %r11, %rsi
 ; WIN-FP16-NEXT:    movq %rdx, %rbx
 ; WIN-FP16-NEXT:    orq %rdi, %rbx
-; WIN-FP16-NEXT:    orq %r10, %rbx
-; WIN-FP16-NEXT:    movq %r8, %r10
-; WIN-FP16-NEXT:    orq %rax, %r10
+; WIN-FP16-NEXT:    orq %rsi, %rbx
+; WIN-FP16-NEXT:    movq %r8, %rsi
+; WIN-FP16-NEXT:    orq %rax, %rsi
 ; WIN-FP16-NEXT:    movq %rcx, %r14
-; WIN-FP16-NEXT:    orq %r11, %r14
 ; WIN-FP16-NEXT:    orq %r10, %r14
+; WIN-FP16-NEXT:    orq %rsi, %r14
 ; WIN-FP16-NEXT:    orq %rbx, %r14
 ; WIN-FP16-NEXT:    je .LBB4_1
 ; WIN-FP16-NEXT:  # %bb.2: # %itofp-if-end
-; WIN-FP16-NEXT:    bsrq %rsi, %r10
-; WIN-FP16-NEXT:    xorl $63, %r10d
+; WIN-FP16-NEXT:    bsrq %r11, %rsi
+; WIN-FP16-NEXT:    xorl $63, %esi
 ; WIN-FP16-NEXT:    bsrq %rax, %rbx
 ; WIN-FP16-NEXT:    xorl $63, %ebx
 ; WIN-FP16-NEXT:    orl $64, %ebx
-; WIN-FP16-NEXT:    testq %rsi, %rsi
-; WIN-FP16-NEXT:    cmovnel %r10d, %ebx
+; WIN-FP16-NEXT:    testq %r11, %r11
+; WIN-FP16-NEXT:    cmovnel %esi, %ebx
 ; WIN-FP16-NEXT:    bsrq %rdi, %r14
 ; WIN-FP16-NEXT:    xorl $63, %r14d
-; WIN-FP16-NEXT:    bsrq %r11, %r10
-; WIN-FP16-NEXT:    xorl $63, %r10d
-; WIN-FP16-NEXT:    orl $64, %r10d
+; WIN-FP16-NEXT:    bsrq %r10, %rsi
+; WIN-FP16-NEXT:    xorl $63, %esi
+; WIN-FP16-NEXT:    orl $64, %esi
 ; WIN-FP16-NEXT:    testq %rdi, %rdi
-; WIN-FP16-NEXT:    cmovnel %r14d, %r10d
-; WIN-FP16-NEXT:    subl $-128, %r10d
+; WIN-FP16-NEXT:    cmovnel %r14d, %esi
+; WIN-FP16-NEXT:    subl $-128, %esi
 ; WIN-FP16-NEXT:    movq %rax, %r14
-; WIN-FP16-NEXT:    orq %rsi, %r14
-; WIN-FP16-NEXT:    cmovnel %ebx, %r10d
+; WIN-FP16-NEXT:    orq %r11, %r14
+; WIN-FP16-NEXT:    cmovnel %ebx, %esi
 ; WIN-FP16-NEXT:    bsrq %r9, %rbx
 ; WIN-FP16-NEXT:    xorl $63, %ebx
 ; WIN-FP16-NEXT:    bsrq %r8, %r15
@@ -1834,16 +1834,16 @@ define half @uitofp_i512_to_f16(i512 %x) nounwind {
 ; WIN-FP16-NEXT:    orq %r9, %rbx
 ; WIN-FP16-NEXT:    cmovnel %r15d, %r14d
 ; WIN-FP16-NEXT:    addl $256, %r14d # imm = 0x100
-; WIN-FP16-NEXT:    movq %r11, %rbx
+; WIN-FP16-NEXT:    movq %r10, %rbx
 ; WIN-FP16-NEXT:    orq %rax, %rbx
 ; WIN-FP16-NEXT:    movq %rdi, %r15
-; WIN-FP16-NEXT:    orq %rsi, %r15
+; WIN-FP16-NEXT:    orq %r11, %r15
 ; WIN-FP16-NEXT:    orq %rbx, %r15
-; WIN-FP16-NEXT:    cmovnel %r10d, %r14d
+; WIN-FP16-NEXT:    cmovnel %esi, %r14d
 ; WIN-FP16-NEXT:    movl $512, %ebx # imm = 0x200
 ; WIN-FP16-NEXT:    subl %r14d, %ebx
-; WIN-FP16-NEXT:    movl $511, %r10d # imm = 0x1FF
-; WIN-FP16-NEXT:    subl %r14d, %r10d
+; WIN-FP16-NEXT:    movl $511, %esi # imm = 0x1FF
+; WIN-FP16-NEXT:    subl %r14d, %esi
 ; WIN-FP16-NEXT:    cmpl $25, %ebx
 ; WIN-FP16-NEXT:    jl .LBB4_10
 ; WIN-FP16-NEXT:  # %bb.3: # %itofp-if-then4
@@ -1861,10 +1861,10 @@ define half @uitofp_i512_to_f16(i512 %x) nounwind {
 ; WIN-FP16-NEXT:    movq %rdx, {{[0-9]+}}(%rsp)
 ; WIN-FP16-NEXT:    movq %r8, {{[0-9]+}}(%rsp)
 ; WIN-FP16-NEXT:    movq %r9, {{[0-9]+}}(%rsp)
-; WIN-FP16-NEXT:    movq %r11, {{[0-9]+}}(%rsp)
+; WIN-FP16-NEXT:    movq %r10, {{[0-9]+}}(%rsp)
 ; WIN-FP16-NEXT:    movq %rdi, {{[0-9]+}}(%rsp)
 ; WIN-FP16-NEXT:    movq %rax, {{[0-9]+}}(%rsp)
-; WIN-FP16-NEXT:    movq %rsi, {{[0-9]+}}(%rsp)
+; WIN-FP16-NEXT:    movq %r11, {{[0-9]+}}(%rsp)
 ; WIN-FP16-NEXT:    movl %r15d, %r12d
 ; WIN-FP16-NEXT:    andl $63, %r12d
 ; WIN-FP16-NEXT:    vmovq %r12, %xmm1
@@ -1886,10 +1886,10 @@ define half @uitofp_i512_to_f16(i512 %x) nounwind {
 ; WIN-FP16-NEXT:    vmovdqu64 %zmm0, (%rsp)
 ; WIN-FP16-NEXT:    movq %r8, {{[0-9]+}}(%rsp)
 ; WIN-FP16-NEXT:    movq %r9, {{[0-9]+}}(%rsp)
-; WIN-FP16-NEXT:    movq %r11, {{[0-9]+}}(%rsp)
+; WIN-FP16-NEXT:    movq %r10, {{[0-9]+}}(%rsp)
 ; WIN-FP16-NEXT:    movq %rdi, {{[0-9]+}}(%rsp)
 ; WIN-FP16-NEXT:    movq %rax, {{[0-9]+}}(%rsp)
-; WIN-FP16-NEXT:    movq %rsi, {{[0-9]+}}(%rsp)
+; WIN-FP16-NEXT:    movq %r11, {{[0-9]+}}(%rsp)
 ; WIN-FP16-NEXT:    movl %r14d, %eax
 ; WIN-FP16-NEXT:    andl $63, %eax
 ; WIN-FP16-NEXT:    vmovq %rax, %xmm1
@@ -1921,8 +1921,8 @@ define half @uitofp_i512_to_f16(i512 %x) nounwind {
 ; WIN-FP16-NEXT:  # %bb.8:
 ; WIN-FP16-NEXT:    shrq $2, %rax
 ; WIN-FP16-NEXT:  .LBB4_11: # %itofp-if-end26
-; WIN-FP16-NEXT:    movl %r10d, %ebx
-; WIN-FP16-NEXT:    cmpl $127, %r10d
+; WIN-FP16-NEXT:    movl %esi, %ebx
+; WIN-FP16-NEXT:    cmpl $127, %esi
 ; WIN-FP16-NEXT:    ja .LBB4_13
 ; WIN-FP16-NEXT:  .LBB4_14: # %select.false
 ; WIN-FP16-NEXT:    shll $23, %ebx
@@ -1961,7 +1961,7 @@ define half @uitofp_i512_to_f16(i512 %x) nounwind {
 ; WIN-FP16-NEXT:    jmp .LBB4_11
 ; WIN-FP16-NEXT:  .LBB4_9: # %itofp-if-then20
 ; WIN-FP16-NEXT:    shrq $3, %rax
-; WIN-FP16-NEXT:    cmpl $127, %r10d
+; WIN-FP16-NEXT:    cmpl $127, %esi
 ; WIN-FP16-NEXT:    jbe .LBB4_14
 ; WIN-FP16-NEXT:  .LBB4_13:
 ; WIN-FP16-NEXT:    vmovsh {{.*#+}} xmm0 = [+Inf,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0,0.0E+0]
