@@ -1378,6 +1378,9 @@ body:             |
     ; CHECK: DBG_VALUE $noreg, 0
     DBG_VALUE $noreg, 0, !7, !DIExpression(), debug-location !9
 
+    ; CHECK: DBG_VALUE $r0, $noreg
+    DBG_VALUE $r0, $noreg, !7, !DIExpression(), debug-location !9
+
     $d2 = COPY %5(f64)
     BX_RET 14, $noreg, implicit $r0, implicit $s1, implicit $d2
 

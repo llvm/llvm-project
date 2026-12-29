@@ -1225,9 +1225,6 @@ bool RegBankSelectImpl::applyMapping(
       MRI->setRegBank(Reg, *ValMapping.BreakDown[0].RegBank);
       break;
     case RepairingPlacement::Insert:
-      // Don't insert additional instruction for debug instruction.
-      if (MI.isDebugInstr())
-        break;
       if (!OpdMapper)
         OpdMapper.emplace(MI, InstrMapping, *MRI);
       OpdMapper->createVRegs(OpIdx);
@@ -1337,12 +1334,23 @@ bool RegBankSelectImpl::assignRegisterBanks(
       if (MI.isImplicitDef())
         continue;
 
+      // Debug instructions take the banks that other instructions choose.
+      if (MI.isDebugInstr())
+        continue;
+
       if (!assignInstr(MI, GetCachedMBFI, GetCachedMBPI)) {
         reportGISelFailure(MF, *MORE, "gisel-regbankselect",
                            "unable to map instruction", MI);
         return false;
       }
     }
+  }
+
+  // Only registers without a reachable definition still have no bank.
+  for (unsigned I = 0, E = MRI->getNumVirtRegs(); I != E; ++I) {
+    Register Reg = Register::index2VirtReg(I);
+    if (MRI->getRegClassOrRegBank(Reg).isNull())
+      MRI->markUsesInDebugValueAsUndef(Reg);
   }
 
   return true;

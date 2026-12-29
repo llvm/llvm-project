@@ -414,19 +414,6 @@ ARMRegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
     OperandsMapping =
         getOperandsMapping({&ARM::ValueMappings[ARM::GPR3OpsIdx], nullptr});
     break;
-  case DBG_VALUE: {
-    SmallVector<const ValueMapping *, 4> OperandBanks(NumOperands);
-    const MachineOperand &MaybeReg = MI.getOperand(0);
-    if (MaybeReg.isReg() && MaybeReg.getReg()) {
-      unsigned Size = MRI.getType(MaybeReg.getReg()).getSizeInBits();
-      if (Size > 32 && Size != 64)
-        return getInvalidInstructionMapping();
-      OperandBanks[0] = Size == 64 ? &ARM::ValueMappings[ARM::DPR3OpsIdx]
-                                   : &ARM::ValueMappings[ARM::GPR3OpsIdx];
-    }
-    OperandsMapping = getOperandsMapping(OperandBanks);
-    break;
-  }
   case G_GET_FPENV:
   case G_SET_FPENV:
   case G_GET_FPMODE:
