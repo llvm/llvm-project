@@ -3482,9 +3482,10 @@ ExprResult Parser::ParseRequiresExpression() {
           if (Tok.is(tok::l_splice))
             ParseSpliceSpecifier();
           if (Tok.is(tok::annot_splice)) {
-            // TODO(Reflection): add support for splice-specialization-specifier.
-            // For now, this function will detect if a splice is followed by a '<',
-            // and then issue diagnostics.
+            // TODO(Reflection): add support for
+            // splice-specialization-specifier. For now, this function will
+            // detect if a splice is followed by a '<', and then issue
+            // diagnostics.
             DiagnoseAndSkipSpliceTemplateArgs();
 
             if (NextToken().is(tok::coloncolon)) {
@@ -3494,9 +3495,9 @@ ExprResult Parser::ParseRequiresExpression() {
               TPA.Commit();
               CXXScopeSpec SpliceSS;
               ParseOptionalCXXScopeSpecifier(SpliceSS,
-                                                   /*ObjectType=*/nullptr,
-                                                   /*ObjectHasErrors=*/false,
-                                                   /*EnteringContext=*/false);
+                                             /*ObjectType=*/nullptr,
+                                             /*ObjectHasErrors=*/false,
+                                             /*EnteringContext=*/false);
               SkipUntil(tok::semi, tok::r_brace,
                         SkipUntilFlags::StopBeforeMatch);
               break;

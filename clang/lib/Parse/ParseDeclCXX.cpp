@@ -3953,7 +3953,7 @@ MemInitResult Parser::ParseMemInitializer(Decl *ConstructorDecl) {
     // For now, this function will detect if a splice is followed by a '<',
     // and then issue diagnostics.
     DiagnoseAndSkipSpliceTemplateArgs();
-    TemplateTypeTy = ParseCXXSpliceAsType(/*TypenameKWLoc=*/ SourceLocation());
+    TemplateTypeTy = ParseCXXSpliceAsType(/*TypenameKWLoc=*/SourceLocation());
   } else {
     TemplateIdAnnotation *TemplateId = Tok.is(tok::annot_template_id)
                                            ? takeTemplateIdAnnotation(Tok)

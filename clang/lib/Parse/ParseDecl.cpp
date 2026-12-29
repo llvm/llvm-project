@@ -5995,7 +5995,8 @@ bool Parser::isDeclarationSpecifier(
 
   case tok::annot_splice:
     // C++26 [dcl.type.splice]: A splice-specifier not preceded by 'typename'
-    // is only interpreted as a splice-type-specifier within a type-only context.
+    // is only interpreted as a splice-type-specifier within a type-only
+    // context.
     return AllowImplicitTypename == ImplicitTypenameContext::Yes ||
            NextToken().isOneOf(tok::identifier, tok::coloncolon);
 

@@ -4563,7 +4563,7 @@ void CXXNameMangler::mangleType(const PackIndexingType *T) {
 
 void CXXNameMangler::mangleType(const SpliceType *T) {
   // TODO(Reflection): Implement mangling for dependent splices.
-  // For now, its an open question on 
+  // For now, its an open question on
   // https://github.com/itanium-cxx-abi/cxx-abi/issues/208
   if (T->isDependentType()) {
     DiagnosticsEngine &Diags = Context.getDiags();

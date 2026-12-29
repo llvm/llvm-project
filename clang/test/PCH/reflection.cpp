@@ -20,4 +20,4 @@ static_assert(__is_same(A<^^unsigned int>::type, unsigned int));
 static_assert(__is_same(decltype(y), unsigned int));
 static_assert(__is_same(decltype(S<^^char>::m), char));
 B b(1);
-AliasInt x = 1;
+AliasInt c = 1;
