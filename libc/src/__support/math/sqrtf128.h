@@ -372,7 +372,7 @@ LIBC_INLINE Float128 sqrtf128(Float128 x) {
   // the rounding mode.
   // Check the lowest 14 bits (by clearing and sign-extending the top
   // 32 - 14 = 18 bits).
-  int dd = (static_cast<int>(v) << 18) >> 18;
+  int dd = static_cast<int>(static_cast<uint32_t>(v) << 18) >> 18;
 
   if (LIBC_UNLIKELY(dd < 4 && dd >= -8)) { // can round correctly?
     // m is almost the final result it can be only 1 ulp off so we
