@@ -164,9 +164,6 @@ public:
   LinkageInfo getDeclLinkageAndVisibility(const NamedDecl *D);
 
   LinkageInfo getTypeLinkageAndVisibility(const Type *T);
-  LinkageInfo getTypeLinkageAndVisibility(QualType T) {
-    return getTypeLinkageAndVisibility(T.getTypePtr());
-  }
 };
 } // namespace clang
 
