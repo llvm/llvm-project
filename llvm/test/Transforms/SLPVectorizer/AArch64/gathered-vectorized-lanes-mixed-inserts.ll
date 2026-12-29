@@ -9,7 +9,7 @@
 ; COST-NEXT: Pass:            slp-vectorizer
 ; COST-NEXT: Name:            StoresVectorized
 ; COST-NEXT: Function:        mixed_insert_costs
-; COST:        - Cost:            '-5'
+; COST:        - Cost:            '-12'
 
 define void @mixed_insert_costs(ptr noalias %p, ptr noalias %out, double %x0, double %x1, double %x2) {
 ; CHECK-LABEL: define void @mixed_insert_costs(
@@ -103,11 +103,11 @@ define void @four_lane_gather(ptr noalias %a, float %x, float %y, float %z, ptr 
 ; CHECK-LABEL: define void @four_lane_gather(
 ; CHECK-SAME: ptr noalias [[A:%.*]], float [[X:%.*]], float [[Y:%.*]], float [[Z:%.*]], ptr noalias [[OUT:%.*]]) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[A]], align 4
-; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x float> poison, float [[X]], i64 1
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x float> [[TMP1]], <4 x float> poison, <4 x i32> <i32 1, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x float> [[TMP5]], float [[X]], i64 1
 ; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x float> [[TMP2]], float [[Y]], i64 2
 ; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x float> [[TMP3]], float [[Z]], i64 3
-; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x float> [[TMP4]], <4 x float> [[TMP1]], <4 x i32> <i32 5, i32 1, i32 2, i32 3>
-; CHECK-NEXT:    [[TMP6:%.*]] = fsub <4 x float> [[TMP1]], [[TMP5]]
+; CHECK-NEXT:    [[TMP6:%.*]] = fsub <4 x float> [[TMP1]], [[TMP4]]
 ; CHECK-NEXT:    store <4 x float> [[TMP6]], ptr [[OUT]], align 4
 ; CHECK-NEXT:    ret void
 ;

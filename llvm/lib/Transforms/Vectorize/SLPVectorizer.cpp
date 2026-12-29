@@ -2684,15 +2684,6 @@ private:
                                      TTI::VectorInstrContext ContextHint =
                                          TTI::VectorInstrContext::None) const;
 
-  /// \returns the cost of the shuffles that take the values in \p VL from the
-  /// vectorized tree entries. Only the values in \p DemandedElts with a zero
-  /// insert cost are counted, as returned by \p GetInsertCost for the lane.
-  /// \param ForPoisonSrc true if initial vector is poison, false otherwise.
-  InstructionCost getVectorizedScalarsShuffleCost(
-      ArrayRef<Value *> VL, const APInt &DemandedElts, bool ForPoisonSrc,
-      Type *ScalarTy,
-      function_ref<InstructionCost(const APInt &)> GetInsertCost) const;
-
   /// \returns the cost of the shuffles that put the lanes of the tree entries
   /// in \p ValueMasks into the vector \p Base of \p ScalarTy elements.
   /// \p ScaleCost scales the cost of each lane shuffle, but not the cost of
@@ -23893,7 +23884,27 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
     TempEntries.push_back(Entries[I]);
   }
   Entries.swap(TempEntries);
-  if (!IsForced && EntryLanes.size() == Entries.size() &&
+  // A vectorized scalar left to the inserts is still moved from its vector,
+  // so its node is kept when the insert alone would be free.
+  SmallBitVector MustKeep(Entries.size());
+  if (!ForOrder && !IsForced && !isa<VectorType>(VL.front()->getType())) {
+    auto *MaskVecTy =
+        cast<VectorType>(getWidenedType(VL.front()->getType(), VL.size()));
+    bool IsPoisonSrc = none_of(TE->Scalars, [](Value *V) {
+      return !isa<UndefValue>(V) && isConstant(V);
+    });
+    for (const auto &[EntryIdx, I] : EntryLanes) {
+      Value *V = VL[I];
+      if (MustKeep.test(EntryIdx) || !isa<Instruction>(V) || !isVectorized(V))
+        continue;
+      if (getScalarizationOverhead(*TTI, Opts.slp_revec, VL.front()->getType(),
+                                   MaskVecTy, APInt::getOneBitSet(VL.size(), I),
+                                   /*Insert=*/true, /*Extract=*/false, CostKind,
+                                   IsPoisonSrc) == TTI::TCC_Free)
+        MustKeep.set(EntryIdx);
+    }
+  }
+  if (!IsForced && MustKeep.none() && EntryLanes.size() == Entries.size() &&
       !VL.equals(ArrayRef(TE->Scalars)
                      .slice(MaskBase, getNumElems(TE->Scalars.size(), SliceSize,
                                                   Part)))) {
@@ -23937,7 +23948,8 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
       break;
     }
   } else if (!isa<VectorType>(VL.front()->getType()) &&
-             (EntryLanes.size() > Entries.size() || VL.size() <= 2)) {
+             (EntryLanes.size() > Entries.size() || VL.size() <= 2 ||
+              MustKeep.any())) {
     // Do the cost estimation if shuffle beneficial than buildvector.
     SmallVector<int> SubMask(std::next(Mask.begin(), MaskBase),
                              std::next(Mask.begin(), MaskBase + VL.size()));
@@ -23995,10 +24007,11 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
     };
     InstructionCost ShuffleCost = GetShuffleCost(SubMask, Entries, VecTy);
     std::optional<unsigned> BestEntry;
-    if (Entries.size() > 1) {
+    // An entry stays alone only if no other entry must be kept.
+    if (Entries.size() > 1 && MustKeep.count() <= 1) {
       SmallVector<int> EntryMask;
       for (auto [K, E] : enumerate(Entries)) {
-        if (!E->isGather())
+        if (!E->isGather() || (MustKeep.any() && !MustKeep.test(K)))
           continue;
         EntryMask.assign(SubMask.begin(), SubMask.end());
         APInt DemandedElts = APInt::getZero(SubMask.size());
@@ -24035,7 +24048,8 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
         getScalarizationOverhead(*TTI, Opts.slp_revec, VL.front()->getType(),
                                  MaskVecTy, DemandedElts, /*Insert=*/true,
                                  /*Extract=*/false, CostKind);
-    if (BuildVectorCost >= ShuffleCost) {
+    if ((MustKeep.any() && ShuffleCost.isValid()) ||
+        BuildVectorCost >= ShuffleCost) {
       if (BestEntry) {
         // Keep only the lanes of the best entry, the other lanes are inserted.
         for (int &Idx : MutableArrayRef(Mask).slice(MaskBase, VL.size())) {
@@ -24267,61 +24281,6 @@ InstructionCost BoUpSLP::getEntriesLanesShuffleCost(
   return Cost;
 }
 
-InstructionCost BoUpSLP::getVectorizedScalarsShuffleCost(
-    ArrayRef<Value *> VL, const APInt &DemandedElts, bool ForPoisonSrc,
-    Type *ScalarTy,
-    function_ref<InstructionCost(const APInt &)> GetInsertCost) const {
-  if (isa<VectorType>(ScalarTy))
-    return TTI::TCC_Free;
-  const unsigned VF = VL.size();
-  auto *VecTy = cast<VectorType>(getWidenedType(ScalarTy, VF));
-  SmallMapVector<const TreeEntry *, SmallVector<int>, 2> EntryMasks;
-  APInt ShuffledElts = APInt::getZero(VF);
-  for (auto [I, V] : enumerate(VL)) {
-    if (!DemandedElts[I] || !isa<Instruction>(V) || V->getType() != ScalarTy)
-      continue;
-    ArrayRef<TreeEntry *> VTEs = getTreeEntries(V);
-    const auto *It = find_if(VTEs, [&](const TreeEntry *E) {
-      return !Shared.TransformedToGatherNodes.contains(E) &&
-             !Shared.DeletedNodes.contains(E);
-    });
-    if (It == VTEs.end())
-      continue;
-    // A paid insert also covers the lane move, as the extract folds into it.
-    if (GetInsertCost(APInt::getOneBitSet(VF, I)) != TTI::TCC_Free)
-      continue;
-    EntryMasks.try_emplace(*It, VF, PoisonMaskElem).first->second[I] =
-        (*It)->findLaneForValue(V);
-    ShuffledElts.setBit(I);
-  }
-  if (ShuffledElts.isZero())
-    return TTI::TCC_Free;
-
-  // The vector the shuffled scalars are placed into. It already holds the
-  // constants and the scalars inserted before the first shuffled one.
-  const unsigned FirstShuffled = ShuffledElts.countr_zero();
-  SmallVector<Constant *> BaseElts(VF, PoisonValue::get(ScalarTy));
-  for (auto [I, V] : enumerate(VL))
-    if (!ForPoisonSrc || (!ShuffledElts[I] && !isa<PoisonValue>(V) &&
-                          (!isa<Instruction>(V) || I < FirstShuffled)))
-      BaseElts[I] = Constant::getNullValue(ScalarTy);
-  Constant *Base = ConstantVector::get(BaseElts);
-
-  InstructionCost Cost = 0;
-  for (const TreeEntry *E : make_first_range(EntryMasks))
-    if (auto It = Candidate.MinBWs.find(E); It != Candidate.MinBWs.end())
-      Cost += getDemotedTypeCastCost(*TTI, VecTy, It->second,
-                                     getCastContextHint(*E), CostKind);
-  auto Vector = EntryMasks.takeVector();
-  Cost += getEntriesLanesShuffleCost(
-      Vector, Base, ScalarTy,
-      [](InstructionCost C, const TreeEntry &) { return C; });
-  // Keep the inserts alone if the target has no valid cost for the shuffles.
-  if (!Cost.isValid())
-    return TTI::TCC_Free;
-  return Cost;
-}
-
 InstructionCost BoUpSLP::getGatherCost(ArrayRef<Value *> VL, bool ForPoisonSrc,
                                        Type *ScalarTy) const {
   const unsigned VF = VL.size();
@@ -24360,19 +24319,13 @@ InstructionCost BoUpSLP::getGatherCost(ArrayRef<Value *> VL, bool ForPoisonSrc,
                        cast<VectorType>(VecTy), CostKind, ConstantShuffleMask);
   }
 
-  auto GetInsertCost = [&](const APInt &DemandedElts) {
-    return getScalarizationOverhead(
-        *TTI, Opts.slp_revec, ScalarTy, cast<VectorType>(VecTy), DemandedElts,
-        /*Insert=*/true,
-        /*Extract=*/false, CostKind, ForPoisonSrc && !IsAnyNonUndefConst, VL);
-  };
   // 2. Insert unique non-constants.
   if (!DemandedElements.isZero())
-    Cost += GetInsertCost(DemandedElements);
-
-  // 3. Shuffle the scalars of the vectorized entries.
-  Cost += getVectorizedScalarsShuffleCost(VL, DemandedElements, ForPoisonSrc,
-                                          ScalarTy, GetInsertCost);
+    Cost += getScalarizationOverhead(*TTI, Opts.slp_revec, ScalarTy,
+                                     cast<VectorType>(VecTy), DemandedElements,
+                                     /*Insert=*/true,
+                                     /*Extract=*/false, CostKind,
+                                     ForPoisonSrc && !IsAnyNonUndefConst, VL);
   return Cost;
 }
 

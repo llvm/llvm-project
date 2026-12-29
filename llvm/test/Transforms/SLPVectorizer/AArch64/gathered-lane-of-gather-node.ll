@@ -14,10 +14,10 @@ define void @load_lane_in_gather_node(ptr %a, ptr %out, half %y0, half %y1) {
 ; CHECK-NEXT:    [[T7:%.*]] = fmul half 1.000000e+00, [[L0]]
 ; CHECK-NEXT:    [[T8:%.*]] = fadd half [[Y0]], [[T7]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x half> poison, half [[Y0]], i64 0
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <2 x half> [[TMP1]], <2 x half> poison, <2 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <2 x half> <half poison, half 1.000000e+00>, half [[L1]], i64 0
-; CHECK-NEXT:    [[TMP4:%.*]] = fmul <2 x half> [[TMP2]], [[TMP3]]
-; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <2 x half> [[TMP3]], <2 x half> poison, <2 x i32> <i32 poison, i32 0>
+; CHECK-NEXT:    [[TMP18:%.*]] = shufflevector <2 x half> [[TMP1]], <2 x half> poison, <2 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP19:%.*]] = insertelement <2 x half> <half poison, half 1.000000e+00>, half [[L1]], i64 0
+; CHECK-NEXT:    [[TMP4:%.*]] = fmul <2 x half> [[TMP18]], [[TMP19]]
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <2 x half> [[TMP19]], <2 x half> poison, <2 x i32> <i32 poison, i32 0>
 ; CHECK-NEXT:    [[TMP6:%.*]] = insertelement <2 x half> [[TMP5]], half [[T8]], i64 0
 ; CHECK-NEXT:    [[TMP7:%.*]] = fsub <2 x half> [[TMP6]], [[TMP4]]
 ; CHECK-NEXT:    store half [[T3]], ptr [[OUT]], align 4

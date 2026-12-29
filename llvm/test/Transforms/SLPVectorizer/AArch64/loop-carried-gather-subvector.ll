@@ -143,11 +143,10 @@ define void @dual_recurrence(ptr %out, ptr %re_data, ptr %im_data, ptr %theta, i
 ; CHECK-NEXT:    [[TMP90:%.*]] = shufflevector <4 x double> [[TMP89]], <4 x double> <double -0.000000e+00, double poison, double poison, double poison>, <4 x i32> <i32 4, i32 1, i32 2, i32 3>
 ; CHECK-NEXT:    [[TMP91:%.*]] = shufflevector <2 x double> [[TMP49]], <2 x double> <double 1.000000e+00, double poison>, <4 x i32> <i32 2, i32 1, i32 1, i32 1>
 ; CHECK-NEXT:    [[TMP92:%.*]] = fmul <4 x double> [[TMP90]], [[TMP91]]
-; CHECK-NEXT:    [[TMP93:%.*]] = shufflevector <2 x double> [[TMP87]], <2 x double> poison, <3 x i32> <i32 poison, i32 0, i32 poison>
-; CHECK-NEXT:    [[TMP94:%.*]] = insertelement <3 x double> [[TMP93]], double [[IC0]], i64 0
-; CHECK-NEXT:    [[TMP95:%.*]] = shufflevector <2 x double> [[TMP87]], <2 x double> poison, <3 x i32> <i32 poison, i32 1, i32 poison>
-; CHECK-NEXT:    [[TMP96:%.*]] = shufflevector <2 x double> [[TMP87]], <2 x double> poison, <3 x i32> <i32 0, i32 1, i32 poison>
-; CHECK-NEXT:    [[TMP97:%.*]] = shufflevector <3 x double> [[TMP94]], <3 x double> [[TMP96]], <3 x i32> <i32 0, i32 1, i32 4>
+; CHECK-NEXT:    [[TMP93:%.*]] = shufflevector <2 x double> [[TMP87]], <2 x double> poison, <3 x i32> <i32 poison, i32 0, i32 1>
+; CHECK-NEXT:    [[TMP94:%.*]] = insertelement <4 x double> poison, double [[IC0]], i64 0
+; CHECK-NEXT:    [[TMP95:%.*]] = shufflevector <4 x double> [[TMP94]], <4 x double> poison, <3 x i32> <i32 0, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP97:%.*]] = shufflevector <3 x double> [[TMP93]], <3 x double> [[TMP95]], <3 x i32> <i32 3, i32 1, i32 2>
 ; CHECK-NEXT:    [[TMP98:%.*]] = shufflevector <3 x double> [[TMP97]], <3 x double> poison, <4 x i32> <i32 0, i32 0, i32 1, i32 2>
 ; CHECK-NEXT:    [[TMP99:%.*]] = fadd <4 x double> [[TMP98]], [[TMP92]]
 ; CHECK-NEXT:    [[TMP100:%.*]] = insertelement <4 x double> poison, double [[COSV]], i64 0
