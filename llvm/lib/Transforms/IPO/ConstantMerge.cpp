@@ -86,7 +86,7 @@ isUnmergeableGlobal(GlobalVariable *GV,
   // address space.
   return !GV->isConstant() || !GV->hasDefinitiveInitializer() ||
          !GV->hasGlobalUnnamedAddr() || GV->getType()->getAddressSpace() != 0 ||
-         GV->hasSection() ||
+         GV->hasSection() || GV->hasImplicitSection() ||
          // Don't touch thread-local variables.
          GV->isThreadLocal() ||
          // Don't touch values marked with attribute(used).
