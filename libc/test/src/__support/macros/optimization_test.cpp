@@ -159,13 +159,15 @@ TEST_F(LlvmLibcOptimizationTest, ForceEvalPreservesInexact) {
   if (!(math_errhandling & MATH_ERREXCEPT))
     return;
 
-  volatile float vf = 0x1.001p+0f;
+  const volatile float vf_val = 0x1.001p+0f;
   LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+  float vf = vf_val;
   LIBC_FORCE_EVAL(vf * vf);
   EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(FE_INEXACT), FE_INEXACT);
 
-  volatile double vd = 0x1.0000001p+0;
+  const volatile double vd_val = 0x1.0000001p+0;
   LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+  double vd = vd_val;
   LIBC_FORCE_EVAL(vd * vd);
   EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(FE_INEXACT), FE_INEXACT);
 }
