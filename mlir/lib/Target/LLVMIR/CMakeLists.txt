@@ -4,6 +4,7 @@ add_subdirectory(Transforms)
 set(LLVM_OPTIONAL_SOURCES
   ConvertFromLLVMIR.cpp
   ConvertToLLVMIR.cpp
+  DataLayoutExporter.cpp
   DataLayoutImporter.cpp
   DebugTranslation.cpp
   DebugImporter.cpp
@@ -16,6 +17,18 @@ set(LLVM_OPTIONAL_SOURCES
   TypeFromLLVM.cpp
   )
 
+
+add_mlir_library(MLIRLLVMIRDataLayout
+  DataLayoutExporter.cpp
+  DataLayoutImporter.cpp
+
+  LINK_COMPONENTS
+  Core
+
+  LINK_LIBS PUBLIC
+  MLIRDLTIDialect
+  MLIRLLVMDialect
+  )
 
 add_mlir_translation_library(MLIRTargetLLVMIRExport
   DebugTranslation.cpp
@@ -40,6 +53,7 @@ add_mlir_translation_library(MLIRTargetLLVMIRExport
   MLIRAnalysisBase
   MLIRDLTIDialect
   MLIRLLVMDialect
+  MLIRLLVMIRDataLayout
   MLIRLLVMIRTransforms
   MLIRTranslateLib
   MLIRTransformUtils
@@ -66,7 +80,6 @@ add_mlir_translation_library(MLIRToLLVMIRTranslationRegistration
   )
 
 add_mlir_translation_library(MLIRTargetLLVMIRImport
-  DataLayoutImporter.cpp
   DebugImporter.cpp
   LoopAnnotationImporter.cpp
   ModuleImport.cpp
@@ -86,6 +99,7 @@ add_mlir_translation_library(MLIRTargetLLVMIRImport
   LINK_LIBS PUBLIC
   MLIRDLTIDialect
   MLIRLLVMDialect
+  MLIRLLVMIRDataLayout
   MLIRTranslateLib
   )
 
