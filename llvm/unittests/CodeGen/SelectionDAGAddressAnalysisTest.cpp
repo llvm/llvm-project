@@ -85,14 +85,12 @@ TEST_F(SelectionDAGAddressAnalysisTest, offsetsWrapAtIndexWidth) {
   const int64_t High = int64_t(1) << 31;
   int64_t Diff;
 
-  // The offsets are 2^32 apart: the same address with a 32-bit index, but not
-  // with a 64-bit one.
+  // 2^32 apart: the same address only with a 32-bit index.
   ASSERT_TRUE(Match(Low, AS32).equalBaseIndex(Match(High, AS32), *DAG, Diff));
   EXPECT_EQ(Diff, 0);
   ASSERT_TRUE(Match(Low, 0).equalBaseIndex(Match(High, 0), *DAG, Diff));
   EXPECT_EQ(Diff, int64_t(1) << 32);
 
-  // Offsets that wrap at different widths are not comparable.
   EXPECT_FALSE(Match(Low, AS32).equalBaseIndex(Match(High, 0), *DAG, Diff));
 }
 
