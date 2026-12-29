@@ -1,0 +1,56 @@
+# RUN: llvm-mc -triple x86_64 -disassemble %s | FileCheck %s --check-prefix=ATT
+# RUN: llvm-mc -triple x86_64 -disassemble -output-asm-variant=1 %s | FileCheck %s --check-prefix=INTEL
+
+## A 0x66 mandatory prefix must be honored when REX2.W is set.
+
+# ATT:   movq	%r15, %xmm1
+# INTEL: movq	xmm1, r15
+0x66,0xd5,0x89,0x6e,0xcf
+
+# ATT:   movq	%xmm1, %r15
+# INTEL: movq	r15, xmm1
+0x66,0xd5,0x89,0x7e,0xcf
+
+# ATT:   movq	%r16, %xmm1
+# INTEL: movq	xmm1, r16
+0x66,0xd5,0x98,0x6e,0xc8
+
+# ATT:   movq	%xmm2, %r16
+# INTEL: movq	r16, xmm2
+0x66,0xd5,0x98,0x7e,0xd0
+
+# ATT:   movq	(%r16), %xmm1
+# INTEL: movq	xmm1, qword ptr [r16]
+0x66,0xd5,0x98,0x6e,0x08
+
+# ATT:   movq	%xmm1, (%r16)
+# INTEL: movq	qword ptr [r16], xmm1
+0x66,0xd5,0x98,0x7e,0x08
+
+# ATT:   movd	%r16d, %xmm1
+# INTEL: movd	xmm1, r16d
+0x66,0xd5,0x90,0x6e,0xc8
+
+## Without 0x66 these are still the MMX forms.
+
+# ATT:   movq	%r16, %mm1
+# INTEL: movq	mm1, r16
+0xd5,0x98,0x6e,0xc8
+
+## 0x66 is an operand-size override here, and REX2.W takes precedence over it.
+
+# ATT:   imulw	%r16w, %ax
+# INTEL: imul	ax, r16w
+0x66,0xd5,0x90,0xaf,0xc0
+
+# ATT:   imulq	%r16, %rax
+# INTEL: imul	rax, r16
+0x66,0xd5,0x98,0xaf,0xc0
+
+# ATT:   addw	%r16w, %ax
+# INTEL: add	ax, r16w
+0x66,0xd5,0x10,0x03,0xc0
+
+# ATT:   addq	%r16, %rax
+# INTEL: add	rax, r16
+0x66,0xd5,0x18,0x03,0xc0

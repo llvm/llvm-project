@@ -303,7 +303,8 @@ static int readPrefixes(struct InternalInstruction *insn) {
       if (peek(insn, nextByte))
         break;
       // 0x66 can't overwrite existing mandatory prefix and should be ignored
-      if (!insn->mandatoryPrefix && (nextByte == 0x0f || isREX(insn, nextByte)))
+      if (!insn->mandatoryPrefix &&
+          (nextByte == 0x0f || isREX(insn, nextByte) || isREX2(insn, nextByte)))
         insn->mandatoryPrefix = byte;
       break;
     }
