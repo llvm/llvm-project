@@ -67,3 +67,11 @@ int chooseExprNotChosen() {
 int chooseExprChosen() {
   (void)(Return(), __builtin_choose_expr(1, NoReturn().m(), 0));
 } // no-warning: the chosen subexpression is evaluated
+
+int chooseExprFalseNotChosen() {
+  (void)(Return(), __builtin_choose_expr(0, NoReturn().m(), 0));
+} // expected-warning {{non-void function does not return a value}}
+
+int chooseExprFalseChosen() {
+  (void)(Return(), __builtin_choose_expr(0, 0, NoReturn().m()));
+} // no-warning: the chosen subexpression is evaluated
