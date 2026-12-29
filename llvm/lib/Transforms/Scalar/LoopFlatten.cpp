@@ -219,6 +219,12 @@ struct FlattenInfo {
       return false;
     }
 
+    // The intermediate GEP must only be used by the matched GEP.
+    if (IsGEP && !U->getOperand(0)->hasOneUse()) {
+      LLVM_DEBUG(dbgs() << "Intermediate GEP has more than one use\n");
+      return false;
+    }
+
     // Look through extends if the IV has been widened. Don't look through
     // extends if we already looked through a trunc.
     if (Widened && (IsAdd || IsGEP) &&
