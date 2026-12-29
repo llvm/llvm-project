@@ -13791,7 +13791,7 @@ let Predicates = [HasFP16, HasVLX] in {
 }
 
 // Use the 512-bit instructions to implement v2i64/v4i64 without VLX. For strict
-// conversions, set the upper elements to zero so that they raise no extra
+// conversions, repeat the input elements so that they raise no extra
 // exceptions.
 multiclass avx512_cvtqq2ph_novl<Instruction Inst, list<SDNode> Ops> {
   let Predicates = [HasFP16, NoVLX] in
@@ -13799,13 +13799,15 @@ multiclass avx512_cvtqq2ph_novl<Instruction Inst, list<SDNode> Ops> {
     defvar Is128 = !eq(Src.Size, 128);
     defvar Wide = (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), Src.RC:$src,
                                  Src.SubRegIdx);
-    defvar RC = !if(Is128, VR128, VR256);
-    defvar Move = !if(Is128, VMOVDQArr, VMOVDQAYrr);
-    defvar ZeroExt = (SUBREG_TO_REG (Src.VT (Move RC:$src)), Src.SubRegIdx);
+    defvar Repeat = (VSHUFI64X2Zrri Wide, Wide, !if(Is128, 0x00, 0x44));
     foreach Op = Ops in {
-      defvar SrcRC = !if(Op.IsStrictFP, RC, Src.RC);
-      def : Pat<(v8f16 (Op (Src.VT SrcRC:$src))),
-                (Inst !if(Op.IsStrictFP, ZeroExt, Wide))>;
+      def : Pat<(v8f16 (Op (Src.VT Src.RC:$src))),
+                (Inst !if(Op.IsStrictFP, Repeat, Wide))>;
+      if Op.IsStrictFP then {
+        defvar Broadcast = !if(Is128, VBROADCASTI32X4Zrm, VBROADCASTI64X4Zrm);
+        def : Pat<(v8f16 (Op (Src.LdFrag addr:$src))),
+                  (Inst (Broadcast addr:$src))>;
+      }
     }
   }
 }

@@ -15,7 +15,8 @@ define <2 x half> @vector_sint64ToHalf(<2 x i64> %int64) {
 define <2 x half> @vector_sint64ToHalf_strict(<2 x i64> %int64) strictfp {
 ; CHECK-LABEL: vector_sint64ToHalf_strict:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vmovaps %xmm0, %xmm0
+; CHECK-NEXT:    # kill: def $xmm0 killed $xmm0 def $zmm0
+; CHECK-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm0[0,1,0,1,0,1,0,1]
 ; CHECK-NEXT:    vcvtqq2ph %zmm0, %xmm0
 ; CHECK-NEXT:    vzeroupper
 ; CHECK-NEXT:    retq
@@ -26,7 +27,7 @@ define <2 x half> @vector_sint64ToHalf_strict(<2 x i64> %int64) strictfp {
 define <2 x half> @vector_sint64ToHalf_strict_load(ptr %p) nounwind strictfp {
 ; CHECK-LABEL: vector_sint64ToHalf_strict_load:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vmovups (%rdi), %xmm0
+; CHECK-NEXT:    vbroadcasti32x4 {{.*#+}} zmm0 = mem[0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3]
 ; CHECK-NEXT:    vcvtqq2ph %zmm0, %xmm0
 ; CHECK-NEXT:    vzeroupper
 ; CHECK-NEXT:    retq
@@ -38,7 +39,8 @@ define <2 x half> @vector_sint64ToHalf_strict_load(ptr %p) nounwind strictfp {
 define <4 x half> @vector_sint64x4ToHalf_strict(<4 x i64> %int64) strictfp {
 ; CHECK-LABEL: vector_sint64x4ToHalf_strict:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vmovaps %ymm0, %ymm0
+; CHECK-NEXT:    # kill: def $ymm0 killed $ymm0 def $zmm0
+; CHECK-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm0[0,1,2,3,0,1,2,3]
 ; CHECK-NEXT:    vcvtqq2ph %zmm0, %xmm0
 ; CHECK-NEXT:    vzeroupper
 ; CHECK-NEXT:    retq
@@ -118,7 +120,8 @@ define <2 x half> @vector_uint64ToHalf(<2 x i64> %int64) {
 define <2 x half> @vector_uint64ToHalf_strict(<2 x i64> %int64) strictfp {
 ; CHECK-LABEL: vector_uint64ToHalf_strict:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vmovaps %xmm0, %xmm0
+; CHECK-NEXT:    # kill: def $xmm0 killed $xmm0 def $zmm0
+; CHECK-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm0[0,1,0,1,0,1,0,1]
 ; CHECK-NEXT:    vcvtuqq2ph %zmm0, %xmm0
 ; CHECK-NEXT:    vzeroupper
 ; CHECK-NEXT:    retq
@@ -129,7 +132,8 @@ define <2 x half> @vector_uint64ToHalf_strict(<2 x i64> %int64) strictfp {
 define <4 x half> @vector_uint64x4ToHalf_strict(<4 x i64> %int64) strictfp {
 ; CHECK-LABEL: vector_uint64x4ToHalf_strict:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vmovaps %ymm0, %ymm0
+; CHECK-NEXT:    # kill: def $ymm0 killed $ymm0 def $zmm0
+; CHECK-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm0[0,1,2,3,0,1,2,3]
 ; CHECK-NEXT:    vcvtuqq2ph %zmm0, %xmm0
 ; CHECK-NEXT:    vzeroupper
 ; CHECK-NEXT:    retq
@@ -140,7 +144,7 @@ define <4 x half> @vector_uint64x4ToHalf_strict(<4 x i64> %int64) strictfp {
 define <4 x half> @vector_uint64x4ToHalf_strict_load(ptr %p) nounwind strictfp {
 ; CHECK-LABEL: vector_uint64x4ToHalf_strict_load:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vmovups (%rdi), %ymm0
+; CHECK-NEXT:    vbroadcasti64x4 {{.*#+}} zmm0 = mem[0,1,2,3,0,1,2,3]
 ; CHECK-NEXT:    vcvtuqq2ph %zmm0, %xmm0
 ; CHECK-NEXT:    vzeroupper
 ; CHECK-NEXT:    retq

@@ -186,7 +186,8 @@ define half @sitofp_i64tof16(i64 %x) #0 {
 ;
 ; X86-NOVL-LABEL: sitofp_i64tof16:
 ; X86-NOVL:       # %bb.0:
-; X86-NOVL-NEXT:    vmovsd {{.*#+}} xmm0 = mem[0],zero
+; X86-NOVL-NEXT:    vmovq {{.*#+}} xmm0 = mem[0],zero
+; X86-NOVL-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm0[0,1,0,1,0,1,0,1]
 ; X86-NOVL-NEXT:    vcvtqq2ph %zmm0, %xmm0
 ; X86-NOVL-NEXT:    vzeroupper
 ; X86-NOVL-NEXT:    retl
@@ -404,7 +405,8 @@ define half @uitofp_i64tof16(i64 %x) #0 {
 ;
 ; X86-NOVL-LABEL: uitofp_i64tof16:
 ; X86-NOVL:       # %bb.0:
-; X86-NOVL-NEXT:    vmovsd {{.*#+}} xmm0 = mem[0],zero
+; X86-NOVL-NEXT:    vmovq {{.*#+}} xmm0 = mem[0],zero
+; X86-NOVL-NEXT:    vshufi64x2 {{.*#+}} zmm0 = zmm0[0,1,0,1,0,1,0,1]
 ; X86-NOVL-NEXT:    vcvtuqq2ph %zmm0, %xmm0
 ; X86-NOVL-NEXT:    vzeroupper
 ; X86-NOVL-NEXT:    retl
