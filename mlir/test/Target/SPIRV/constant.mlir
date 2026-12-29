@@ -382,6 +382,13 @@ spirv.module Logical Vulkan requires #spirv.vce<v1.3,
     spirv.ReturnValue %0 : !spirv.struct<(i32, !spirv.array<2 x i32>)>
   }
 
+  // CHECK-LABEL: @struct_const_identified
+  spirv.func @struct_const_identified() -> (!spirv.struct<outer, (i32, !spirv.array<2 x !spirv.struct<inner, (f32)>>)>) "None" {
+    // CHECK{LITERAL}: spirv.Constant [1 : i32, [[2.000000e+00 : f32], [3.000000e+00 : f32]]] : !spirv.struct<outer, (i32, !spirv.array<2 x !spirv.struct<inner, (f32)>>)>
+    %0 = spirv.Constant [1 : i32, [[2.0 : f32], [3.0 : f32]]] : !spirv.struct<outer, (i32, !spirv.array<2 x !spirv.struct<inner, (f32)>>)>
+    spirv.ReturnValue %0 : !spirv.struct<outer, (i32, !spirv.array<2 x !spirv.struct<inner, (f32)>>)>
+  }
+
   // CHECK-LABEL: @zero_array_const
   spirv.func @zero_array_const() -> (!spirv.array<4 x i32>) "None" {
     // CHECK: spirv.Constant [0 : i32, 0 : i32, 0 : i32, 0 : i32] : !spirv.array<4 x i32>

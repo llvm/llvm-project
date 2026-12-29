@@ -81,6 +81,8 @@ func.func @const() -> () {
   // CHECK: spirv.Constant dense<4> : !spirv.coopmatrix<16x16xi8, Subgroup, MatrixAcc>
   // CHECK: spirv.Constant [1 : i32, 2.000000e+00 : f32] : !spirv.struct<(i32, f32)>
   // CHECK: spirv.Constant [1 : i32, [dense<2> : vector<2xi32>]] : !spirv.struct<(i32, !spirv.array<1 x vector<2xi32>>)>
+  // CHECK: spirv.Constant [1 : i32] : !spirv.struct<S, (i32)>
+  // CHECK: spirv.Constant [2 : i32, #spirv.null : !spirv.ptr<!spirv.struct<Node, (i32, !spirv.ptr<!spirv.struct<Node>, CrossWorkgroup>)>, CrossWorkgroup>] : !spirv.struct<Node, (i32, !spirv.ptr<!spirv.struct<Node>, CrossWorkgroup>)>
 
   %0 = spirv.Constant true
   %1 = spirv.Constant 42 : i32
@@ -98,6 +100,8 @@ func.func @const() -> () {
   %13 = spirv.Constant dense<4> : !spirv.coopmatrix<16x16xi8, Subgroup, MatrixAcc>
   %14 = spirv.Constant [1 : i32, 2.0 : f32] : !spirv.struct<(i32, f32)>
   %15 = spirv.Constant [1 : i32, [dense<2> : vector<2xi32>]] : !spirv.struct<(i32, !spirv.array<1 x vector<2xi32>>)>
+  %16 = spirv.Constant [1 : i32] : !spirv.struct<S, (i32)>
+  %17 = spirv.Constant [2 : i32, #spirv.null : !spirv.ptr<!spirv.struct<Node, (i32, !spirv.ptr<!spirv.struct<Node>, CrossWorkgroup>)>, CrossWorkgroup>] : !spirv.struct<Node, (i32, !spirv.ptr<!spirv.struct<Node>, CrossWorkgroup>)>
   return
 }
 
@@ -207,14 +211,6 @@ func.func @struct_constant_wrong_member_count() -> () {
 func.func @struct_constant_wrong_member_type() -> () {
   // expected-error @+1 {{result type ('f32') does not match value type ('i32')}}
   %0 = spirv.Constant [1 : i32, 2 : i32] : !spirv.struct<(i32, f32)>
-  return
-}
-
-// -----
-
-func.func @struct_constant_identified() -> () {
-  // expected-error @+1 {{cannot have an identified struct as a constant type}}
-  %0 = spirv.Constant [1 : i32] : !spirv.struct<S, (i32)>
   return
 }
 

@@ -56,4 +56,11 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Lin
     %0 = spirv.Constant [#spirv.null : !spirv.array<2 x i32>, [1 : i32, 2 : i32]] : !spirv.array<2 x !spirv.array<2 x i32>>
     spirv.ReturnValue %0 : !spirv.array<2 x !spirv.array<2 x i32>>
   }
+
+  // CHECK-LABEL: @null_recursive_struct_constituent
+  spirv.func @null_recursive_struct_constituent() -> !spirv.struct<Node, (i32, !spirv.ptr<!spirv.struct<Node>, CrossWorkgroup>)> "None" {
+    // CHECK: spirv.Constant [1 : i32, #spirv.null : !spirv.ptr<!spirv.struct<Node, (i32, !spirv.ptr<!spirv.struct<Node>, CrossWorkgroup>)>, CrossWorkgroup>] : !spirv.struct<Node, (i32, !spirv.ptr<!spirv.struct<Node>, CrossWorkgroup>)>
+    %0 = spirv.Constant [1 : i32, #spirv.null : !spirv.ptr<!spirv.struct<Node, (i32, !spirv.ptr<!spirv.struct<Node>, CrossWorkgroup>)>, CrossWorkgroup>] : !spirv.struct<Node, (i32, !spirv.ptr<!spirv.struct<Node>, CrossWorkgroup>)>
+    spirv.ReturnValue %0 : !spirv.struct<Node, (i32, !spirv.ptr<!spirv.struct<Node>, CrossWorkgroup>)>
+  }
 }
