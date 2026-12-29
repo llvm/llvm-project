@@ -280,6 +280,49 @@ void UnionsBarrier3(U3 &u) {
   take(u.v3);
 }
 
+struct HoldingVirtualsArray {
+  A a[1];
+};
+
+// GH241257: members holding vptrs through arrays need the barrier too.
+union UArrays {
+  int ints[2];
+  B b;
+  A arr[2];
+  A arr2d[2][2];
+  HoldingVirtualsArray h;
+  HoldingVirtuals hs[2];
+};
+
+void take(int (&)[2]);
+void take(B &);
+void take(A (&)[2]);
+void take(A (&)[2][2]);
+void take(HoldingVirtualsArray &);
+void take(HoldingVirtuals (&)[2]);
+
+// CHECK-NEW-LABEL: define{{.*}} void @_Z20UnionsBarriersArraysR7UArrays(
+void UnionsBarriersArrays(UArrays &u) {
+  // CHECK-NEW-NOT: call ptr @llvm.launder.invariant.group.p0(ptr
+  // CHECK-NEW: call void @_Z4takeRA2_i(
+  take(u.ints);
+  // CHECK-NEW: call ptr @llvm.launder.invariant.group.p0(ptr
+  // CHECK-NEW: call void @_Z4takeR1B(
+  take(u.b);
+  // CHECK-NEW: call ptr @llvm.launder.invariant.group.p0(ptr
+  // CHECK-NEW: call void @_Z4takeRA2_1A(
+  take(u.arr);
+  // CHECK-NEW: call ptr @llvm.launder.invariant.group.p0(ptr
+  // CHECK-NEW: call void @_Z4takeRA2_A2_1A(
+  take(u.arr2d);
+  // CHECK-NEW: call ptr @llvm.launder.invariant.group.p0(ptr
+  // CHECK-NEW: call void @_Z4takeR20HoldingVirtualsArray(
+  take(u.h);
+  // CHECK-NEW: call ptr @llvm.launder.invariant.group.p0(ptr
+  // CHECK-NEW: call void @_Z4takeRA2_15HoldingVirtuals(
+  take(u.hs);
+}
+
 // CHECK-NEW-LABEL: define{{.*}} void @_Z7comparev()
 void compare() {
   A *a = new A;
