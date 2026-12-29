@@ -1,8 +1,12 @@
+from __future__ import annotations
+
 import argparse
 import enum
 import os
+import re
 import shlex
 import sys
+from collections.abc import Callable, Iterable, Sequence
 
 import lit.reports
 import lit.util
@@ -23,7 +27,7 @@ class TestOutputLevel(enum.IntEnum):
     ALL = 3
 
     @classmethod
-    def create(cls, value):
+    def create(cls, value: str) -> TestOutputLevel:
         if value == "off":
             return cls.OFF
         if value == "failed":
@@ -36,14 +40,22 @@ class TestOutputLevel(enum.IntEnum):
 
 
 class TestOutputAction(argparse.Action):
-    def __init__(self, option_strings, dest, **kwargs):
+    def __init__(self, option_strings: Sequence[str], dest: str, **kwargs) -> None:
         super().__init__(option_strings, dest, nargs=None, **kwargs)
 
-    def __call__(self, parser, namespace, value, option_string=None):
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        value: str | Sequence[object] | None,
+        option_string: str | None = None,
+    ) -> None:
         TestOutputAction.setOutputLevel(namespace, self.dest, value)
 
     @classmethod
-    def setOutputLevel(cls, namespace, dest, value):
+    def setOutputLevel(
+        cls, namespace: argparse.Namespace, dest: str, value: str
+    ) -> None:
         setattr(namespace, dest, value)
         if dest == "test_output" and TestOutputLevel.create(
             namespace.print_result_after
@@ -61,13 +73,25 @@ _TIME_TESTS_PREFIX = f"{_TIME_TESTS_OPT}="
 
 
 class AliasAction(argparse.Action):
-    def __init__(self, option_strings, dest, nargs=None, **kwargs):
+    def __init__(
+        self,
+        option_strings: Sequence[str],
+        dest: str,
+        nargs: int | str | None = None,
+        **kwargs,
+    ) -> None:
         self.expansion = kwargs.pop("alias", None)
         if not self.expansion:
             raise ValueError("no aliases expansion provided")
         super().__init__(option_strings, dest, nargs=0, **kwargs)
 
-    def __call__(self, parser, namespace, value, option_string=None):
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        value: str | Sequence[object] | None,
+        option_string: str | None = None,
+    ) -> None:
         for e in self.expansion:
             if callable(e):
                 e(namespace)
@@ -76,7 +100,7 @@ class AliasAction(argparse.Action):
                 setattr(namespace, dest, val)
 
 
-def parse_args():
+def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="lit", fromfile_prefix_chars="@")
     parser.add_argument(
         "test_paths",
@@ -588,19 +612,21 @@ def parse_args():
     return opts
 
 
-def _positive_int(arg):
+def _positive_int(arg: str) -> int:
     return _int(arg, "positive", lambda i: i > 0)
 
 
-def _time_tests_count(arg):
+def _time_tests_count(arg: str) -> int | str:
     if arg.lower() == "all":
         return "all"
     return _positive_int(arg)
 
 
-def _extract_time_tests_args(args):
-    processed = []
-    time_tests = None
+def _extract_time_tests_args(
+    args: Iterable[str],
+) -> tuple[list[str], int | str | None]:
+    processed: list[str] = []
+    time_tests: int | str | None = None
     for arg in args:
         if arg == _TIME_TESTS_OPT:
             time_tests = _TIME_TESTS_SLOWEST_DEFAULT
@@ -614,11 +640,11 @@ def _extract_time_tests_args(args):
     return processed, time_tests
 
 
-def _non_negative_int(arg):
+def _non_negative_int(arg: str) -> int:
     return _int(arg, "non-negative", lambda i: i >= 0)
 
 
-def _int(arg, kind, pred):
+def _int(arg: str, kind: str, pred: Callable[[int], bool]) -> int:
     desc = "requires {} integer, but found '{}'"
     try:
         i = int(arg)
@@ -629,11 +655,11 @@ def _int(arg, kind, pred):
     return i
 
 
-def _non_negative_float(arg):
+def _non_negative_float(arg: str) -> float:
     return _float(arg, "non-negative", lambda f: f >= 0.0)
 
 
-def _float(arg, kind, pred):
+def _float(arg: str, kind: str, pred: Callable[[float], bool]) -> float:
     try:
         f = float(arg)
         if not pred(f):
@@ -647,19 +673,17 @@ def _float(arg, kind, pred):
     return f
 
 
-def _case_insensitive_regex(arg):
-    import re
-
+def _case_insensitive_regex(arg: str) -> re.Pattern[str]:
     try:
         return re.compile(arg, re.IGNORECASE)
     except re.error as reason:
         raise _error("invalid regular expression: '{}', {}", arg, reason)
 
 
-def _semicolon_list(arg):
+def _semicolon_list(arg: str) -> list[str]:
     return arg.split(";")
 
 
-def _error(desc, *args):
+def _error(desc: str, *args: object) -> argparse.ArgumentTypeError:
     msg = desc.format(*args)
     return argparse.ArgumentTypeError(msg)
