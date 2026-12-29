@@ -148,7 +148,19 @@ TEST(SanitizerCommon, FileOps) {
   EXPECT_EQ(0u, internal_stat(tmpfile, &st1));
   EXPECT_EQ(0u, internal_lstat(tmpfile, &st2));
   EXPECT_EQ(0u, internal_fstat(fd, &st3));
+#  if SANITIZER_WORDSIZE == 64 || !defined(_FILE_OFFSET_BITS) || \
+      _FILE_OFFSET_BITS != 64
+  // With _FILE_OFFSET_BITS=64, the test's struct stat may not match the
+  // runtime's.
+  EXPECT_EQ(fsize, (uptr)st1.st_size);
+  EXPECT_EQ(fsize, (uptr)st2.st_size);
   EXPECT_EQ(fsize, (uptr)st3.st_size);
+  EXPECT_TRUE(S_ISREG(st1.st_mode));
+  EXPECT_TRUE(S_ISREG(st2.st_mode));
+  EXPECT_TRUE(S_ISREG(st3.st_mode));
+  EXPECT_EQ(st3.st_ino, st1.st_ino);
+  EXPECT_EQ(st3.st_ino, st2.st_ino);
+#  endif
 
   // Verify that internal_fstat does not write beyond the end of the supplied
   // buffer.
