@@ -17,6 +17,7 @@
 #define LLVM_MCA_HARDWAREUNITS_REGISTERFILE_H
 
 #include "llvm/ADT/APInt.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/MC/MCRegisterInfo.h"
 #include "llvm/MC/MCSchedule.h"
@@ -157,18 +158,12 @@ class RegisterFile : public HardwareUnit {
   //
   // Field `AllowMoveElimination` is set for registers that are used as
   // destination by optimizable register moves.
-  //
-  // Field `AliasRegID` is set by writes from register moves that have been
-  // eliminated at register renaming stage. A move eliminated at register
-  // renaming stage is effectively bypassed, and its write aliases the source
-  // register definition.
   struct RegisterRenamingInfo {
     IndexPlusCostPairTy IndexPlusCost;
     MCPhysReg RenameAs;
-    MCPhysReg AliasRegID;
     bool AllowMoveElimination;
     RegisterRenamingInfo()
-        : IndexPlusCost(std::make_pair(0U, 1U)), RenameAs(0U), AliasRegID(0U),
+        : IndexPlusCost(std::make_pair(0U, 1U)), RenameAs(0U),
           AllowMoveElimination(false) {}
   };
 
@@ -188,6 +183,12 @@ class RegisterFile : public HardwareUnit {
 
   // There is one entry per each register defined by the target.
   std::vector<RegisterMapping> RegisterMappings;
+
+  // Tracks destination registers that hold a copy of an in-flight WriteState
+  // due to move/swap elimination, so onInstructionExecuted and
+  // removeRegisterWrite can update and commit them when the producer executes
+  // and retires.
+  DenseMap<const WriteState *, SmallVector<MCPhysReg, 4>> AliasedWrites;
 
   // Used to track zero registers. There is one bit for each register defined by
   // the target. Bits are set for registers that are known to be zero.

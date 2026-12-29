@@ -138,13 +138,21 @@ void RegisterFile::onInstructionExecuted(Instruction *IS) {
         OtherWR.notifyExecuted(CurrentCycle);
     }
 
-    if (!WS.clearsSuperRegisters())
-      continue;
+    if (WS.clearsSuperRegisters()) {
+      for (MCPhysReg I : MRI.superregs(RegID)) {
+        WriteRef &OtherWR = RegisterMappings[I].first;
+        if (OtherWR.getWriteState() == &WS)
+          OtherWR.notifyExecuted(CurrentCycle);
+      }
+    }
 
-    for (MCPhysReg I : MRI.superregs(RegID)) {
-      WriteRef &OtherWR = RegisterMappings[I].first;
-      if (OtherWR.getWriteState() == &WS)
-        OtherWR.notifyExecuted(CurrentCycle);
+    auto It = AliasedWrites.find(&WS);
+    if (It != AliasedWrites.end()) {
+      for (MCPhysReg AliasReg : It->second) {
+        WriteRef &AliasWR = RegisterMappings[AliasReg].first;
+        if (AliasWR.getWriteState() == &WS)
+          AliasWR.notifyExecuted(CurrentCycle);
+      }
     }
   }
 }
@@ -309,11 +317,9 @@ void RegisterFile::addRegisterWrite(WriteRef Write,
 
     // Update the mapping for register RegID including its sub-registers.
     RegisterMappings[RegID].first = Write;
-    RegisterMappings[RegID].second.AliasRegID = 0U;
     for (MCPhysReg I :
          make_filter_range(MRI.subregs(RegID), isNonArtificial(MRI))) {
       RegisterMappings[I].first = Write;
-      RegisterMappings[I].second.AliasRegID = 0U;
     }
 
     // No physical registers are allocated for instructions that are optimized
@@ -327,10 +333,8 @@ void RegisterFile::addRegisterWrite(WriteRef Write,
     return;
 
   for (MCPhysReg I : MRI.superregs(RegID)) {
-    if (!IsEliminated) {
+    if (!IsEliminated)
       RegisterMappings[I].first = Write;
-      RegisterMappings[I].second.AliasRegID = 0U;
-    }
 
     ZeroRegisters.setBitVal(I, IsWriteZero);
   }
@@ -378,13 +382,22 @@ void RegisterFile::removeRegisterWrite(
       OtherWR.commit();
   }
 
-  if (!WS.clearsSuperRegisters())
-    return;
+  if (WS.clearsSuperRegisters()) {
+    for (MCPhysReg I : MRI.superregs(RegID)) {
+      WriteRef &OtherWR = RegisterMappings[I].first;
+      if (OtherWR.getWriteState() == &WS)
+        OtherWR.commit();
+    }
+  }
 
-  for (MCPhysReg I : MRI.superregs(RegID)) {
-    WriteRef &OtherWR = RegisterMappings[I].first;
-    if (OtherWR.getWriteState() == &WS)
-      OtherWR.commit();
+  auto It = AliasedWrites.find(&WS);
+  if (It != AliasedWrites.end()) {
+    for (MCPhysReg AliasReg : It->second) {
+      WriteRef &AliasWR = RegisterMappings[AliasReg].first;
+      if (AliasWR.getWriteState() == &WS)
+        AliasWR.commit();
+    }
+    AliasedWrites.erase(It);
   }
 }
 
@@ -460,30 +473,46 @@ bool RegisterFile::tryEliminateMoveOrSwap(MutableArrayRef<WriteState> Writes,
       return false;
   }
 
+  // Snapshot source mappings before updating destinations so that swaps
+  // (e.g. XCHG) read both original mappings before either is overwritten.
+  SmallVector<std::pair<WriteRef, bool>, 2> Snapshots;
+  Snapshots.reserve(Writes.size());
+  for (size_t I = 0, E = Writes.size(); I < E; ++I) {
+    const ReadState &RS = Reads[I];
+    const RegisterRenamingInfo &RRIFrom =
+        RegisterMappings[RS.getRegisterID()].second;
+    MCPhysReg FromReg =
+        RRIFrom.RenameAs ? RRIFrom.RenameAs : RS.getRegisterID();
+    Snapshots.emplace_back(RegisterMappings[FromReg].first,
+                           ZeroRegisters[RS.getRegisterID()]);
+  }
+
+  auto AssignWriteRef = [&](MCPhysReg Reg, const WriteRef &WR) {
+    RegisterMappings[Reg].first = WR;
+    if (const WriteState *AliasWS = WR.getWriteState())
+      AliasedWrites[AliasWS].push_back(Reg);
+  };
+
   for (size_t I = 0, E = Writes.size(); I < E; ++I) {
     ReadState &RS = Reads[I];
     WriteState &WS = Writes[E - (I + 1)];
+    const WriteRef &FromWR = Snapshots[I].first;
+    bool FromIsZero = Snapshots[I].second;
 
-    const RegisterMapping &RMFrom = RegisterMappings[RS.getRegisterID()];
-    const RegisterMapping &RMTo = RegisterMappings[WS.getRegisterID()];
-    const RegisterRenamingInfo &RRIFrom = RMFrom.second;
-    const RegisterRenamingInfo &RRITo = RMTo.second;
+    const RegisterRenamingInfo &RRITo =
+        RegisterMappings[WS.getRegisterID()].second;
+    MCPhysReg ToReg = RRITo.RenameAs ? RRITo.RenameAs : WS.getRegisterID();
 
-    // Construct an alias.
-    MCPhysReg AliasedReg =
-        RRIFrom.RenameAs ? RRIFrom.RenameAs : RS.getRegisterID();
-    MCPhysReg AliasReg = RRITo.RenameAs ? RRITo.RenameAs : WS.getRegisterID();
+    AssignWriteRef(ToReg, FromWR);
+    for (MCPhysReg SubReg :
+         make_filter_range(MRI.subregs(ToReg), isNonArtificial(MRI)))
+      AssignWriteRef(SubReg, FromWR);
+    if (WS.clearsSuperRegisters()) {
+      for (MCPhysReg SupReg : MRI.superregs(ToReg))
+        AssignWriteRef(SupReg, FromWR);
+    }
 
-    const RegisterRenamingInfo &RMAlias = RegisterMappings[AliasedReg].second;
-    if (RMAlias.AliasRegID)
-      AliasedReg = RMAlias.AliasRegID;
-
-    RegisterMappings[AliasReg].second.AliasRegID = AliasedReg;
-    for (MCPhysReg I :
-         make_filter_range(MRI.subregs(AliasReg), isNonArtificial(MRI)))
-      RegisterMappings[I].second.AliasRegID = AliasedReg;
-
-    if (ZeroRegisters[RS.getRegisterID()]) {
+    if (FromIsZero) {
       WS.setWriteZero();
       RS.setReadZero();
     }
@@ -518,11 +547,6 @@ void RegisterFile::collectWrites(
   assert(RegID && RegID < RegisterMappings.size());
   LLVM_DEBUG(dbgs() << "[PRF] collecting writes for register "
                     << MRI.getName(RegID) << '\n');
-
-  // Check if this is an alias.
-  const RegisterRenamingInfo &RRI = RegisterMappings[RegID].second;
-  if (RRI.AliasRegID)
-    RegID = RRI.AliasRegID;
 
   const WriteRef &WR = RegisterMappings[RegID].first;
   if (WR.getWriteState()) {

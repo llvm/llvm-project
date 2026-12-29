@@ -18,6 +18,7 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/TinyPtrVector.h"
 #include "llvm/MC/MCRegister.h" // definition of MCPhysReg.
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/MathExtras.h"
@@ -228,8 +229,10 @@ class WriteState {
   // that we don't break the WAW, and the two writes can be merged together.
   const WriteState *DependentWrite;
 
-  // A partial write that is in a false dependency with this write.
-  WriteState *PartialWrite;
+  // Partial writes that are in a false dependency with this write.
+  // Multiple partial writes can depend on the same write when register move
+  // elimination aliases two architectural registers to the same WriteState.
+  TinyPtrVector<WriteState *> PartialWrites;
   unsigned DependentWriteCyclesLeft;
 
   // Critical register dependency for this write.
@@ -248,7 +251,7 @@ public:
              bool clearsSuperRegs = false, bool writesZero = false)
       : WD(&Desc), CyclesLeft(UNKNOWN_CYCLES), RegisterID(RegID), PRFID(0),
         ClearsSuperRegs(clearsSuperRegs), WritesZero(writesZero),
-        IsEliminated(false), DependentWrite(nullptr), PartialWrite(nullptr),
+        IsEliminated(false), DependentWrite(nullptr),
         DependentWriteCyclesLeft(0), CRD() {}
 
   WriteState(const WriteState &Other) = default;
@@ -276,12 +279,7 @@ public:
   // write. IID is the instruction identifier associated with this write.
   LLVM_ABI void addUser(unsigned IID, WriteState *Use);
 
-  unsigned getNumUsers() const {
-    unsigned NumUsers = Users.size();
-    if (PartialWrite)
-      ++NumUsers;
-    return NumUsers;
-  }
+  unsigned getNumUsers() const { return Users.size() + PartialWrites.size(); }
 
   bool clearsSuperRegisters() const { return ClearsSuperRegs; }
   bool isWriteZero() const { return WritesZero; }
