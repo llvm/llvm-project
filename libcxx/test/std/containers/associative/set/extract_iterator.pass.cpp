@@ -37,6 +37,14 @@ TEST_CONSTEXPR_CXX26 void test(Container& c) {
 
 TEST_CONSTEXPR_CXX26 bool test() {
   {
+    std::set<int> m;
+    m.insert(1);
+    m.insert(2);
+    (void)m.extract(m.begin());
+    assert(m.begin() != m.end() && *m.begin() == 2);
+  }
+
+  {
     using set_type = std::set<int>;
     set_type m     = {1, 2, 3, 4, 5, 6};
     test(m);
