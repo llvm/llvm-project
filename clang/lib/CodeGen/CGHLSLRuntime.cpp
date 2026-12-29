@@ -1989,7 +1989,7 @@ llvm::Value *CGHLSLRuntime::emitSystemSemanticLoad(
       return createSPIRVInputLoad(B, CGM.getModule(), Type,
                                   Semantic->getAttrName()->getName(),
                                   llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
-                                  /* VertexIndex */ 42, InterpMode, IsSigned);
+                                  /* VertexIndex */ 42, InterpMode);
     if (CGM.getTarget().getTriple().isDXIL())
       return emitDXILUserSemanticLoad(B, Type, Decl, Semantic, Index,
                                       Signature);
@@ -2116,7 +2116,7 @@ llvm::Value *CGHLSLRuntime::emitSystemSemanticLoad(
       return createSPIRVInputLoad(B, CGM.getModule(), Type,
                                   Semantic->getAttrName()->getName(),
                                   llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
-                                  /* PrimitiveId */ 7, InterpMode, IsSigned);
+                                  /* PrimitiveId */ 7, InterpMode);
     // Pixel shaders read the primitive ID from the input signature. The
     // dx.op.primitiveID operation is only available to other stages.
     if (CGM.getTarget().getTriple().isDXIL())
@@ -2162,7 +2162,7 @@ llvm::Value *CGHLSLRuntime::emitSystemSemanticLoad(
       return createSPIRVInputLoad(B, CGM.getModule(), Type,
                                   Semantic->getAttrName()->getName(),
                                   llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
-                                  /* SampleId */ 18, InterpMode, IsSigned);
+                                  /* SampleId */ 18, InterpMode);
     if (CGM.getTarget().getTriple().isDXIL()) {
       assert(Type->isIntegerTy() && Type->getIntegerBitWidth() <= 32 &&
              "SV_SampleIndex must be a 16 or 32 bit scalar integer, as "
