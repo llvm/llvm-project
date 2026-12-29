@@ -33,21 +33,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "hexagon-copy-combine"
 
-static cl::opt<bool>
-    IsCombinesDisabled("disable-merge-into-combines", cl::Hidden,
-
-                       cl::desc("Disable merging into combines"));
-static cl::opt<bool>
-    IsConst64Disabled("disable-const64", cl::Hidden,
-
-                      cl::desc("Disable generation of const64"));
-static
-cl::opt<unsigned>
-MaxNumOfInstsBetweenNewValueStoreAndTFR("max-num-inst-between-tfr-and-nv-store",
-                   cl::Hidden, cl::init(4),
-                   cl::desc("Maximum distance between a tfr feeding a store we "
-                            "consider the store still to be newifiable"));
-
 namespace {
 
 class HexagonCopyToCombine : public MachineFunctionPass  {
@@ -55,6 +40,7 @@ class HexagonCopyToCombine : public MachineFunctionPass  {
   const TargetRegisterInfo *TRI;
   const HexagonSubtarget *ST;
   bool ShouldCombineAggressively;
+  bool IsConst64Disabled = false;
 
   DenseSet<MachineInstr *> PotentiallyNewifiableTFR;
   SmallVector<MachineInstr *, 8> DbgMItoMove;
@@ -174,7 +160,8 @@ template <unsigned N> static bool isGreaterThanNBitTFRI(const MachineInstr &I) {
 /// into a combine (ignoring register constraints).
 static bool areCombinableOperations(const TargetRegisterInfo *TRI,
                                     MachineInstr &HighRegInst,
-                                    MachineInstr &LowRegInst, bool AllowC64) {
+                                    MachineInstr &LowRegInst, bool AllowC64,
+                                    bool IsConst64Disabled) {
   unsigned HiOpc = HighRegInst.getOpcode();
   unsigned LoOpc = LowRegInst.getOpcode();
 
@@ -420,7 +407,8 @@ HexagonCopyToCombine::findPotentialNewifiableTFRs(MachineBasicBlock &BB) {
           ++It;
         }
 
-        if (NumInstsToDef > MaxNumOfInstsBetweenNewValueStoreAndTFR)
+        if (NumInstsToDef >
+            ST->getCLOpts().max_num_inst_between_tfr_and_nv_store)
           continue;
 
         PotentiallyNewifiableTFR.insert(DefInst);
@@ -454,12 +442,13 @@ bool HexagonCopyToCombine::runOnMachineFunction(MachineFunction &MF) {
   if (skipFunction(MF.getFunction()))
     return false;
 
-  if (IsCombinesDisabled) return false;
+  // Get target info.
+  ST = &MF.getSubtarget<HexagonSubtarget>();
+  if (!ST->getCLOpts().enable_merge_into_combines)
+    return false;
 
   bool HasChanged = false;
 
-  // Get target info.
-  ST = &MF.getSubtarget<HexagonSubtarget>();
   TRI = ST->getRegisterInfo();
   TII = ST->getInstrInfo();
 
@@ -470,6 +459,8 @@ bool HexagonCopyToCombine::runOnMachineFunction(MachineFunction &MF) {
   ShouldCombineAggressively =
       MF.getTarget().getOptLevel() <= CodeGenOptLevel::Default;
 
+  if (!ST->getCLOpts().enable_const64)
+    IsConst64Disabled = true;
   // Disable CONST64 for tiny core since it takes a LD resource.
   if (!OptForSize && ST->isTinyCore())
     IsConst64Disabled = true;
@@ -553,8 +544,10 @@ MachineInstr *HexagonCopyToCombine::findPairable(MachineInstr &I1,
     // Check that the two instructions are combinable.
     // The order matters because in a A2_tfrsi we might can encode a int8 as
     // the hi reg operand but only a uint6 as the low reg operand.
-    if ((IsI2LowReg && !areCombinableOperations(TRI, I1, *I2, AllowC64)) ||
-        (IsI1LowReg && !areCombinableOperations(TRI, *I2, I1, AllowC64)))
+    if ((IsI2LowReg &&
+         !areCombinableOperations(TRI, I1, *I2, AllowC64, IsConst64Disabled)) ||
+        (IsI1LowReg &&
+         !areCombinableOperations(TRI, *I2, I1, AllowC64, IsConst64Disabled)))
       break;
 
     if (isSafeToMoveTogether(I1, *I2, I1DestReg, I2DestReg, DoInsertAtI1))

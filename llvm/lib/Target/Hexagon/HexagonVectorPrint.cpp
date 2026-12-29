@@ -37,10 +37,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "hexagon-vector-print"
 
-static cl::opt<bool>
-    TraceHexVectorStoresOnly("trace-hex-vector-stores-only", cl::Hidden,
-                             cl::desc("Enables tracing of vector stores"));
-
 namespace {
 
 class HexagonVectorPrint : public MachineFunctionPass {
@@ -96,7 +92,8 @@ static void addAsmInstr(MachineBasicBlock *MBB, unsigned Reg,
     .addImm(ExtraInfo);
 }
 
-static bool getInstrVecReg(const MachineInstr &MI, unsigned &Reg) {
+static bool getInstrVecReg(const MachineInstr &MI, unsigned &Reg,
+                           bool TraceHexVectorStoresOnly) {
   if (MI.getNumOperands() < 1) return false;
   // Vec load or compute.
   if (MI.getOperand(0).isReg() && MI.getOperand(0).isDef()) {
@@ -122,6 +119,7 @@ static bool getInstrVecReg(const MachineInstr &MI, unsigned &Reg) {
 bool HexagonVectorPrint::runOnMachineFunction(MachineFunction &Fn) {
   bool Changed = false;
   QST = &Fn.getSubtarget<HexagonSubtarget>();
+  bool TraceStoresOnly = QST->getCLOpts().trace_hex_vector_stores_only;
   QII = QST->getInstrInfo();
   std::vector<MachineInstr *> VecPrintList;
   for (auto &MBB : Fn)
@@ -132,7 +130,7 @@ bool HexagonVectorPrint::runOnMachineFunction(MachineFunction &Fn) {
           if (MII->getNumOperands() < 1)
             continue;
           unsigned Reg = 0;
-          if (getInstrVecReg(*MII, Reg)) {
+          if (getInstrVecReg(*MII, Reg, TraceStoresOnly)) {
             VecPrintList.push_back((&*MII));
             LLVM_DEBUG(dbgs() << "Found vector reg inside bundle \n";
                        MII->dump());
@@ -140,7 +138,7 @@ bool HexagonVectorPrint::runOnMachineFunction(MachineFunction &Fn) {
         }
       } else {
         unsigned Reg = 0;
-        if (getInstrVecReg(MI, Reg)) {
+        if (getInstrVecReg(MI, Reg, TraceStoresOnly)) {
           VecPrintList.push_back(&MI);
           LLVM_DEBUG(dbgs() << "Found vector reg \n"; MI.dump());
         }
@@ -156,7 +154,7 @@ bool HexagonVectorPrint::runOnMachineFunction(MachineFunction &Fn) {
     MachineBasicBlock *MBB = I->getParent();
     LLVM_DEBUG(dbgs() << "Evaluating V MI\n"; I->dump());
     unsigned Reg = 0;
-    if (!getInstrVecReg(*I, Reg))
+    if (!getInstrVecReg(*I, Reg, TraceStoresOnly))
       llvm_unreachable("Need a vector reg");
     MachineBasicBlock::instr_iterator MII = I->getIterator();
     if (I->isInsideBundle()) {
