@@ -1657,7 +1657,7 @@ let TargetPrefix = "nvvm" in {
   // Min Max
   //
   let IntrProperties = [IntrNoMem, IntrSpeculatable, Commutative,
-                        IntrNoCreateUndefOrPoison] in {
+                        IntrNoCreateUndefOrPoison, IntrPropagatesPoison] in {
     foreach operation = ["min", "max"] in {
       def int_nvvm_f # operation # _d : NVVMBuiltin,
         DefaultAttrsIntrinsic<[llvm_double_ty], [llvm_double_ty, llvm_double_ty]>;

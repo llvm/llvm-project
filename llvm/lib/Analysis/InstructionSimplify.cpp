@@ -7640,7 +7640,7 @@ Value *llvm::simplifyIntrinsic(Intrinsic::ID IID, Type *ReturnType,
                                fp::ExceptionBehavior ExBehavior,
                                RoundingMode Rounding) {
   unsigned NumOperands = Args.size();
-  if (IID != Intrinsic::not_intrinsic && intrinsicPropagatesPoison(IID) &&
+  if (IID != Intrinsic::not_intrinsic && Intrinsic::propagatesPoison(IID) &&
       any_of(Args, IsaPred<PoisonValue>))
     return PoisonValue::get(ReturnType);
 

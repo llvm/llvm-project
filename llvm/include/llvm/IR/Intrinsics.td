@@ -271,6 +271,10 @@ def IntrHasSideEffects : IntrinsicProperty;
 // poison.
 def IntrNoCreateUndefOrPoison : IntrinsicFnAttr<NoCreateUndefOrPoison>;
 
+// A poison operand makes the result poison. For elementwise vector
+// intrinsics, this also applies to corresponding lanes of the result.
+def IntrPropagatesPoison : IntrinsicProperty;
+
 // This property indicates that the intrinsic is trivially scalarizable.
 def IntrTriviallyScalarizable : IntrinsicProperty;
 
@@ -1247,8 +1251,8 @@ def int_experimental_memset_pattern
 // FIXME: Add version of these floating point intrinsics which allow non-default
 // rounding modes and FP exception handling.
 
-let IntrProperties = [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison]
-  in {
+let IntrProperties = [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison,
+                     IntrPropagatesPoison] in {
   def int_fma  : DefaultAttrsIntrinsic<[llvm_anyfloat_ty],
                            [LLVMMatchType<0>, LLVMMatchType<0>,
                             LLVMMatchType<0>]>;
@@ -1273,9 +1277,6 @@ let IntrProperties = [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison]
   def int_exp  : DefaultAttrsIntrinsic<[llvm_anyfloat_ty], [LLVMMatchType<0>]>;
   def int_exp2 : DefaultAttrsIntrinsic<[llvm_anyfloat_ty], [LLVMMatchType<0>]>;
   def int_exp10 : DefaultAttrsIntrinsic<[llvm_anyfloat_ty], [LLVMMatchType<0>]>;
-  def int_fabs : DefaultAttrsIntrinsic<[llvm_anyfloat_ty], [LLVMMatchType<0>]>;
-  def int_copysign : DefaultAttrsIntrinsic<[llvm_anyfloat_ty],
-                               [LLVMMatchType<0>, LLVMMatchType<0>]>;
   def int_floor : DefaultAttrsIntrinsic<[llvm_anyfloat_ty], [LLVMMatchType<0>]>;
   def int_ceil  : DefaultAttrsIntrinsic<[llvm_anyfloat_ty], [LLVMMatchType<0>]>;
   def int_trunc : DefaultAttrsIntrinsic<[llvm_anyfloat_ty], [LLVMMatchType<0>]>;
@@ -1285,6 +1286,33 @@ let IntrProperties = [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison]
   def int_round : DefaultAttrsIntrinsic<[llvm_anyfloat_ty], [LLVMMatchType<0>]>;
   def int_roundeven    : DefaultAttrsIntrinsic<
                           [llvm_anyfloat_ty], [LLVMMatchType<0>]>;
+
+  def int_canonicalize : DefaultAttrsIntrinsic<
+                           [llvm_anyfloat_ty], [LLVMMatchType<0>],
+                           [IntrNoMem]>;
+
+  // If the value doesn't fit an unspecified value is returned, but this
+  // is not poison so we can still mark these as IntrNoCreateUndefOrPoison.
+  def int_lround : DefaultAttrsIntrinsic<[llvm_anyint_ty],
+                                         [llvm_anyfloat_same_width_ty<0>]>;
+  def int_llround : DefaultAttrsIntrinsic<[llvm_anyint_ty],
+                                         [llvm_anyfloat_same_width_ty<0>]>;
+  def int_lrint : DefaultAttrsIntrinsic<[llvm_anyint_ty],
+                                        [llvm_anyfloat_same_width_ty<0>]>;
+  def int_llrint : DefaultAttrsIntrinsic<[llvm_anyint_ty],
+                                         [llvm_anyfloat_same_width_ty<0>]>;
+
+  def int_ldexp : DefaultAttrsIntrinsic<[llvm_anyfloat_ty], [LLVMMatchType<0>,
+                                                             llvm_anyint_same_width_ty<0>]>;
+
+  def int_frexp : DefaultAttrsIntrinsic<[llvm_anyfloat_ty, llvm_anyint_same_width_ty<0>],
+                    [LLVMMatchType<0>]>;
+}
+
+let IntrProperties = [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison] in {
+  def int_fabs : DefaultAttrsIntrinsic<[llvm_anyfloat_ty], [LLVMMatchType<0>]>;
+  def int_copysign : DefaultAttrsIntrinsic<[llvm_anyfloat_ty],
+                               [LLVMMatchType<0>, LLVMMatchType<0>]>;
 
   // Truncate a floating point number with a specific rounding mode
   def int_fptrunc_round : DefaultAttrsIntrinsic<[ llvm_anyfloat_ty ],
@@ -1307,34 +1335,14 @@ let IntrProperties = [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison]
             [ llvm_anyint_same_width_ty<0>, llvm_metadata_ty ],
             [ IntrNoMem, IntrSpeculatable ]>;
 
-  def int_canonicalize : DefaultAttrsIntrinsic<
-                           [llvm_anyfloat_ty], [LLVMMatchType<0>],
-                           [IntrNoMem]>;
   // Arithmetic fence intrinsic.
   def int_arithmetic_fence : DefaultAttrsIntrinsic<
                                [llvm_anyfloat_ty], [LLVMMatchType<0>],
                                [IntrNoMem]>;
-
-  // If the value doesn't fit an unspecified value is returned, but this
-  // is not poison so we can still mark these as IntrNoCreateUndefOrPoison.
-  def int_lround : DefaultAttrsIntrinsic<[llvm_anyint_ty],
-                                         [llvm_anyfloat_same_width_ty<0>]>;
-  def int_llround : DefaultAttrsIntrinsic<[llvm_anyint_ty],
-                                         [llvm_anyfloat_same_width_ty<0>]>;
-  def int_lrint : DefaultAttrsIntrinsic<[llvm_anyint_ty],
-                                        [llvm_anyfloat_same_width_ty<0>]>;
-  def int_llrint : DefaultAttrsIntrinsic<[llvm_anyint_ty],
-                                         [llvm_anyfloat_same_width_ty<0>]>;
-
-  def int_ldexp : DefaultAttrsIntrinsic<[llvm_anyfloat_ty], [LLVMMatchType<0>,
-                                                             llvm_anyint_same_width_ty<0>]>;
-
-  def int_frexp : DefaultAttrsIntrinsic<[llvm_anyfloat_ty, llvm_anyint_same_width_ty<0>],
-                    [LLVMMatchType<0>]>;
 }
 
 // TODO: Move all of these into the IntrNoCreateUndefOrPoison case above.
-let IntrProperties = [IntrNoMem, IntrSpeculatable] in {
+let IntrProperties = [IntrNoMem, IntrSpeculatable, IntrPropagatesPoison] in {
   // These functions do not read memory, but are sensitive to the
   // rounding mode. LLVM purposely does not model changes to the FP
   // environment so they can be treated as readnone.
@@ -1357,27 +1365,33 @@ let IntrProperties = [IntrNoMem, IntrSpeculatable] in {
 
 def int_minnum : DefaultAttrsIntrinsic<[llvm_anyfloat_ty],
   [LLVMMatchType<0>, LLVMMatchType<0>],
-  [IntrNoMem, IntrSpeculatable, Commutative, IntrNoCreateUndefOrPoison]
+  [IntrNoMem, IntrSpeculatable, Commutative, IntrNoCreateUndefOrPoison,
+   IntrPropagatesPoison]
 >;
 def int_maxnum : DefaultAttrsIntrinsic<[llvm_anyfloat_ty],
   [LLVMMatchType<0>, LLVMMatchType<0>],
-  [IntrNoMem, IntrSpeculatable, Commutative, IntrNoCreateUndefOrPoison]
+  [IntrNoMem, IntrSpeculatable, Commutative, IntrNoCreateUndefOrPoison,
+   IntrPropagatesPoison]
 >;
 def int_minimum : DefaultAttrsIntrinsic<[llvm_anyfloat_ty],
   [LLVMMatchType<0>, LLVMMatchType<0>],
-  [IntrNoMem, IntrSpeculatable, Commutative, IntrNoCreateUndefOrPoison]
+  [IntrNoMem, IntrSpeculatable, Commutative, IntrNoCreateUndefOrPoison,
+   IntrPropagatesPoison]
 >;
 def int_maximum : DefaultAttrsIntrinsic<[llvm_anyfloat_ty],
   [LLVMMatchType<0>, LLVMMatchType<0>],
-  [IntrNoMem, IntrSpeculatable, Commutative, IntrNoCreateUndefOrPoison]
+  [IntrNoMem, IntrSpeculatable, Commutative, IntrNoCreateUndefOrPoison,
+   IntrPropagatesPoison]
 >;
 def int_minimumnum : DefaultAttrsIntrinsic<[llvm_anyfloat_ty],
   [LLVMMatchType<0>, LLVMMatchType<0>],
-  [IntrNoMem, IntrSpeculatable, Commutative, IntrNoCreateUndefOrPoison]
+  [IntrNoMem, IntrSpeculatable, Commutative, IntrNoCreateUndefOrPoison,
+   IntrPropagatesPoison]
 >;
 def int_maximumnum : DefaultAttrsIntrinsic<[llvm_anyfloat_ty],
   [LLVMMatchType<0>, LLVMMatchType<0>],
-  [IntrNoMem, IntrSpeculatable, Commutative, IntrNoCreateUndefOrPoison]
+  [IntrNoMem, IntrSpeculatable, Commutative, IntrNoCreateUndefOrPoison,
+   IntrPropagatesPoison]
 >;
 
 // Internal interface for object size checking
@@ -1410,7 +1424,8 @@ def int_is_fpclass
     : DefaultAttrsIntrinsic<[LLVMScalarOrSameVectorWidth<0, llvm_i1_ty>],
                             [llvm_anyfloat_ty, llvm_i32_ty],
                             [IntrNoMem, IntrSpeculatable,
-                             IntrNoCreateUndefOrPoison, ImmArg<ArgIndex<1>>,
+                             IntrNoCreateUndefOrPoison, IntrPropagatesPoison,
+                             ImmArg<ArgIndex<1>>,
                              ArgInfo<ArgIndex<1>,
                                      [ImmArgPrinter<"printFPClassMask">]>]>;
 
@@ -1448,20 +1463,6 @@ let IntrProperties = [IntrInaccessibleMemOnly, IntrStrictFP] in {
                                                       llvm_metadata_ty,
                                                       llvm_metadata_ty ]>;
 
-  def int_experimental_constrained_fma : DefaultAttrsIntrinsic<[ llvm_anyfloat_ty ],
-                                                    [ LLVMMatchType<0>,
-                                                      LLVMMatchType<0>,
-                                                      LLVMMatchType<0>,
-                                                      llvm_metadata_ty,
-                                                      llvm_metadata_ty ]>;
-
-  def int_experimental_constrained_fmuladd : DefaultAttrsIntrinsic<[ llvm_anyfloat_ty ],
-                                                       [ LLVMMatchType<0>,
-                                                         LLVMMatchType<0>,
-                                                         LLVMMatchType<0>,
-                                                         llvm_metadata_ty,
-                                                         llvm_metadata_ty ]>;
-
   def int_experimental_constrained_fptosi : DefaultAttrsIntrinsic<[ llvm_anyint_ty ],
                                                     [ llvm_anyfloat_same_width_ty<0>,
                                                       llvm_metadata_ty ]>;
@@ -1488,6 +1489,23 @@ let IntrProperties = [IntrInaccessibleMemOnly, IntrStrictFP] in {
   def int_experimental_constrained_fpext : DefaultAttrsIntrinsic<[ llvm_anyfloat_ty ],
                                                      [ llvm_anyfloat_same_width_ty<0>,
                                                        llvm_metadata_ty ]>;
+}
+
+let IntrProperties = [IntrInaccessibleMemOnly, IntrStrictFP,
+                     IntrPropagatesPoison] in {
+  def int_experimental_constrained_fma : DefaultAttrsIntrinsic<[ llvm_anyfloat_ty ],
+                                                    [ LLVMMatchType<0>,
+                                                      LLVMMatchType<0>,
+                                                      LLVMMatchType<0>,
+                                                      llvm_metadata_ty,
+                                                      llvm_metadata_ty ]>;
+
+  def int_experimental_constrained_fmuladd : DefaultAttrsIntrinsic<[ llvm_anyfloat_ty ],
+                                                       [ LLVMMatchType<0>,
+                                                         LLVMMatchType<0>,
+                                                         LLVMMatchType<0>,
+                                                         llvm_metadata_ty,
+                                                         llvm_metadata_ty ]>;
 
   // These intrinsics are sensitive to the rounding mode so we need constrained
   // versions of each of them.  When strict rounding and exception control are
@@ -1589,22 +1607,6 @@ let IntrProperties = [IntrInaccessibleMemOnly, IntrStrictFP] in {
                                                       [ llvm_any_scalar_float_ty,
                                                         llvm_metadata_ty,
                                                         llvm_metadata_ty ]>;
-  def int_experimental_constrained_maxnum : DefaultAttrsIntrinsic<[ llvm_anyfloat_ty ],
-                                                      [ LLVMMatchType<0>,
-                                                        LLVMMatchType<0>,
-                                                        llvm_metadata_ty ]>;
-  def int_experimental_constrained_minnum : DefaultAttrsIntrinsic<[ llvm_anyfloat_ty ],
-                                                      [ LLVMMatchType<0>,
-                                                        LLVMMatchType<0>,
-                                                        llvm_metadata_ty ]>;
-  def int_experimental_constrained_maximum : DefaultAttrsIntrinsic<[ llvm_anyfloat_ty ],
-                                                       [ LLVMMatchType<0>,
-                                                         LLVMMatchType<0>,
-                                                         llvm_metadata_ty ]>;
-  def int_experimental_constrained_minimum : DefaultAttrsIntrinsic<[ llvm_anyfloat_ty ],
-                                                       [ LLVMMatchType<0>,
-                                                         LLVMMatchType<0>,
-                                                         llvm_metadata_ty ]>;
   def int_experimental_constrained_ceil : DefaultAttrsIntrinsic<[ llvm_anyfloat_ty ],
                                                     [ LLVMMatchType<0>,
                                                       llvm_metadata_ty ]>;
@@ -1626,6 +1628,25 @@ let IntrProperties = [IntrInaccessibleMemOnly, IntrStrictFP] in {
   def int_experimental_constrained_trunc : DefaultAttrsIntrinsic<[ llvm_anyfloat_ty ],
                                                      [ LLVMMatchType<0>,
                                                        llvm_metadata_ty ]>;
+}
+
+let IntrProperties = [IntrInaccessibleMemOnly, IntrStrictFP] in {
+  def int_experimental_constrained_maxnum : DefaultAttrsIntrinsic<[ llvm_anyfloat_ty ],
+                                                      [ LLVMMatchType<0>,
+                                                        LLVMMatchType<0>,
+                                                        llvm_metadata_ty ]>;
+  def int_experimental_constrained_minnum : DefaultAttrsIntrinsic<[ llvm_anyfloat_ty ],
+                                                      [ LLVMMatchType<0>,
+                                                        LLVMMatchType<0>,
+                                                        llvm_metadata_ty ]>;
+  def int_experimental_constrained_maximum : DefaultAttrsIntrinsic<[ llvm_anyfloat_ty ],
+                                                       [ LLVMMatchType<0>,
+                                                         LLVMMatchType<0>,
+                                                         llvm_metadata_ty ]>;
+  def int_experimental_constrained_minimum : DefaultAttrsIntrinsic<[ llvm_anyfloat_ty ],
+                                                       [ LLVMMatchType<0>,
+                                                         LLVMMatchType<0>,
+                                                         llvm_metadata_ty ]>;
 
   // Constrained floating-point comparison (quiet and signaling variants).
   // Third operand is the predicate represented as a metadata string.
@@ -1654,8 +1675,8 @@ def int_expect_with_probability : DefaultAttrsIntrinsic<[llvm_anyint_ty],
 //
 
 // None of these intrinsics accesses memory at all.
-let IntrProperties = [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison]
-  in {
+let IntrProperties = [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison,
+                     IntrPropagatesPoison] in {
   def int_bswap: DefaultAttrsIntrinsic<[llvm_anyint_ty], [LLVMMatchType<0>]>;
   def int_ctpop: DefaultAttrsIntrinsic<[llvm_anyint_ty], [LLVMMatchType<0>]>;
   def int_bitreverse : DefaultAttrsIntrinsic<[llvm_anyint_ty], [LLVMMatchType<0>]>;
@@ -1663,19 +1684,23 @@ let IntrProperties = [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison]
       [LLVMMatchType<0>, LLVMMatchType<0>, LLVMMatchType<0>]>;
   def int_fshr : DefaultAttrsIntrinsic<[llvm_anyint_ty],
       [LLVMMatchType<0>, LLVMMatchType<0>, LLVMMatchType<0>]>;
-  def int_clmul : DefaultAttrsIntrinsic<[llvm_anyint_ty],
-      [LLVMMatchType<0>, LLVMMatchType<0>]>;
-  def int_pext : DefaultAttrsIntrinsic<[llvm_anyint_ty],
-      [LLVMMatchType<0>, LLVMMatchType<0>]>;
-  def int_pdep : DefaultAttrsIntrinsic<[llvm_anyint_ty],
-      [LLVMMatchType<0>, LLVMMatchType<0>]>;
   def int_smulh : DefaultAttrsIntrinsic<[llvm_anyint_ty],
       [LLVMMatchType<0>, LLVMMatchType<0>]>;
   def int_umulh : DefaultAttrsIntrinsic<[llvm_anyint_ty],
       [LLVMMatchType<0>, LLVMMatchType<0>]>;
 }
 
-let IntrProperties = [IntrNoMem, IntrSpeculatable, ImmArg<ArgIndex<1>>] in {
+let IntrProperties = [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison] in {
+  def int_clmul : DefaultAttrsIntrinsic<[llvm_anyint_ty],
+      [LLVMMatchType<0>, LLVMMatchType<0>]>;
+  def int_pext : DefaultAttrsIntrinsic<[llvm_anyint_ty],
+      [LLVMMatchType<0>, LLVMMatchType<0>]>;
+  def int_pdep : DefaultAttrsIntrinsic<[llvm_anyint_ty],
+      [LLVMMatchType<0>, LLVMMatchType<0>]>;
+}
+
+let IntrProperties = [IntrNoMem, IntrSpeculatable, IntrPropagatesPoison,
+                     ImmArg<ArgIndex<1>>] in {
   def int_ctlz : DefaultAttrsIntrinsic<[llvm_anyint_ty],
                                        [LLVMMatchType<0>, llvm_i1_ty]>;
   def int_cttz : DefaultAttrsIntrinsic<[llvm_anyint_ty],
@@ -1784,9 +1809,10 @@ def int_adjust_trampoline : DefaultAttrsIntrinsic<
 //===------------------------ Overflow Intrinsics -------------------------===//
 //
 
-// Expose the carry flag from add operations on two integrals.
-let IntrProperties = [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison]
-  in {
+// Expose the carry flag from add operations on two integrals. A poison lane
+// in either operand propagates to both result vectors.
+let IntrProperties = [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison,
+                     IntrPropagatesPoison] in {
   def int_sadd_with_overflow : DefaultAttrsIntrinsic<
                                  [llvm_anyint_ty,
                                   LLVMScalarOrSameVectorWidth<0, llvm_i1_ty>],
@@ -1819,36 +1845,42 @@ let IntrProperties = [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison]
 def int_sadd_sat : DefaultAttrsIntrinsic<[llvm_anyint_ty],
                              [LLVMMatchType<0>, LLVMMatchType<0>],
                              [IntrNoMem, IntrSpeculatable,
-                              IntrNoCreateUndefOrPoison, Commutative]>;
+                              IntrNoCreateUndefOrPoison, Commutative,
+                              IntrPropagatesPoison]>;
 def int_uadd_sat : DefaultAttrsIntrinsic<[llvm_anyint_ty],
                              [LLVMMatchType<0>, LLVMMatchType<0>],
                              [IntrNoMem, IntrSpeculatable,
-                              IntrNoCreateUndefOrPoison, Commutative]>;
+                              IntrNoCreateUndefOrPoison, Commutative,
+                              IntrPropagatesPoison]>;
 def int_ssub_sat : DefaultAttrsIntrinsic<[llvm_anyint_ty],
                              [LLVMMatchType<0>, LLVMMatchType<0>],
                              [IntrNoMem, IntrSpeculatable,
-                              IntrNoCreateUndefOrPoison]>;
+                              IntrNoCreateUndefOrPoison,
+                              IntrPropagatesPoison]>;
 def int_usub_sat : DefaultAttrsIntrinsic<[llvm_anyint_ty],
                              [LLVMMatchType<0>, LLVMMatchType<0>],
                              [IntrNoMem, IntrSpeculatable,
-                              IntrNoCreateUndefOrPoison]>;
+                              IntrNoCreateUndefOrPoison,
+                              IntrPropagatesPoison]>;
 def int_sshl_sat : DefaultAttrsIntrinsic<[llvm_anyint_ty],
                              [LLVMMatchType<0>, LLVMMatchType<0>],
-                             [IntrNoMem, IntrSpeculatable]>;
+                             [IntrNoMem, IntrSpeculatable,
+                              IntrPropagatesPoison]>;
 def int_ushl_sat : DefaultAttrsIntrinsic<[llvm_anyint_ty],
                              [LLVMMatchType<0>, LLVMMatchType<0>],
-                             [IntrNoMem, IntrSpeculatable]>;
+                             [IntrNoMem, IntrSpeculatable,
+                              IntrPropagatesPoison]>;
 
 //===------------------- Fixed Point Arithmetic Intrinsics ----------------===//
 //
 def int_smul_fix : DefaultAttrsIntrinsic<[llvm_anyint_ty],
                              [LLVMMatchType<0>, LLVMMatchType<0>, llvm_i32_ty],
-                             [IntrNoMem, IntrSpeculatable,
+                             [IntrNoMem, IntrSpeculatable, IntrPropagatesPoison,
                               Commutative, ImmArg<ArgIndex<2>>]>;
 
 def int_umul_fix : DefaultAttrsIntrinsic<[llvm_anyint_ty],
                              [LLVMMatchType<0>, LLVMMatchType<0>, llvm_i32_ty],
-                             [IntrNoMem, IntrSpeculatable,
+                             [IntrNoMem, IntrSpeculatable, IntrPropagatesPoison,
                               Commutative, ImmArg<ArgIndex<2>>]>;
 
 def int_sdiv_fix : DefaultAttrsIntrinsic<[llvm_anyint_ty],
@@ -1863,11 +1895,11 @@ def int_udiv_fix : DefaultAttrsIntrinsic<[llvm_anyint_ty],
 //
 def int_smul_fix_sat : DefaultAttrsIntrinsic<[llvm_anyint_ty],
                          [LLVMMatchType<0>, LLVMMatchType<0>, llvm_i32_ty],
-                         [IntrNoMem, IntrSpeculatable,
+                         [IntrNoMem, IntrSpeculatable, IntrPropagatesPoison,
                           Commutative, ImmArg<ArgIndex<2>>]>;
 def int_umul_fix_sat : DefaultAttrsIntrinsic<[llvm_anyint_ty],
                          [LLVMMatchType<0>, LLVMMatchType<0>, llvm_i32_ty],
-                         [IntrNoMem, IntrSpeculatable,
+                         [IntrNoMem, IntrSpeculatable, IntrPropagatesPoison,
                           Commutative, ImmArg<ArgIndex<2>>]>;
 
 def int_sdiv_fix_sat : DefaultAttrsIntrinsic<[llvm_anyint_ty],
@@ -1882,28 +1914,32 @@ def int_udiv_fix_sat : DefaultAttrsIntrinsic<[llvm_anyint_ty],
 //
 def int_abs : DefaultAttrsIntrinsic<
     [llvm_anyint_ty], [LLVMMatchType<0>, llvm_i1_ty],
-    [IntrNoMem, IntrSpeculatable, ImmArg<ArgIndex<1>>]>;
+    [IntrNoMem, IntrSpeculatable, IntrPropagatesPoison, ImmArg<ArgIndex<1>>]>;
 
 def int_smax : DefaultAttrsIntrinsic<
     [llvm_anyint_ty], [LLVMMatchType<0>, LLVMMatchType<0>],
-    [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison]>;
+    [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison,
+     IntrPropagatesPoison]>;
 def int_smin : DefaultAttrsIntrinsic<
     [llvm_anyint_ty], [LLVMMatchType<0>, LLVMMatchType<0>],
-    [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison]>;
+    [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison,
+     IntrPropagatesPoison]>;
 def int_umax : DefaultAttrsIntrinsic<
     [llvm_anyint_ty], [LLVMMatchType<0>, LLVMMatchType<0>],
-    [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison]>;
+    [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison,
+     IntrPropagatesPoison]>;
 def int_umin : DefaultAttrsIntrinsic<
     [llvm_anyint_ty], [LLVMMatchType<0>, LLVMMatchType<0>],
-    [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison]>;
+    [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison,
+     IntrPropagatesPoison]>;
 def int_scmp : DefaultAttrsIntrinsic<
     [llvm_anyint_same_width_ty<1>], [llvm_anyint_ty, LLVMMatchType<1>],
     [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison,
-     Range<RetIndex, -1, 2>]>;
+     IntrPropagatesPoison, Range<RetIndex, -1, 2>]>;
 def int_ucmp : DefaultAttrsIntrinsic<
     [llvm_anyint_same_width_ty<1>], [llvm_anyint_ty, LLVMMatchType<1>],
     [IntrNoMem, IntrSpeculatable, IntrNoCreateUndefOrPoison,
-     Range<RetIndex, -1, 2>]>;
+     IntrPropagatesPoison, Range<RetIndex, -1, 2>]>;
 
 //===------------------------- Memory Use Markers -------------------------===//
 //
@@ -2189,7 +2225,7 @@ def int_fake_use : DefaultAttrsIntrinsic<[], [llvm_vararg_ty],
 // First argument must be pointer or vector of pointer. This is checked by the
 // verifier.
 def int_ptrmask: PureIntrinsic<[llvm_any_ty],
-    [LLVMMatchType<0>, llvm_anyint_same_width_ty<0>]>;
+    [LLVMMatchType<0>, llvm_anyint_same_width_ty<0>], [IntrPropagatesPoison]>;
 
 // Intrinsic to wrap a thread local variable.
 def int_threadlocal_address : DefaultAttrsIntrinsic<[llvm_anyptr_ty],
@@ -2427,12 +2463,12 @@ def int_loop_dependence_war_mask:
 def int_get_active_lane_mask:
   DefaultAttrsIntrinsic<[llvm_any_vector_int_ty],
             [llvm_any_scalar_int_ty, LLVMMatchType<1>],
-            [IntrNoMem, IntrSpeculatable]>;
+            [IntrNoMem, IntrSpeculatable, IntrPropagatesPoison]>;
 
 def int_mask_beforefirst:
   DefaultAttrsIntrinsic<[llvm_anyvector_ty],
                         [LLVMMatchType<0>],
-                        [IntrNoMem, IntrSpeculatable]>;
+                        [IntrNoMem, IntrSpeculatable, IntrPropagatesPoison]>;
 
 def int_experimental_get_vector_length:
   DefaultAttrsIntrinsic<[llvm_i32_ty],
