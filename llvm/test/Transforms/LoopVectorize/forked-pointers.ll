@@ -175,69 +175,23 @@ for.body:
   br i1 %exitcond.not, label %for.cond.cleanup, label %for.body
 }
 
-; FIXME: The runtime checks do not cover all accesses to %Base.
 define void @forked_ptrs_header_phi_varying_latch_value(ptr %Base, ptr %Dest) {
 ; CHECK-LABEL: @forked_ptrs_header_phi_varying_latch_value(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    br label [[VECTOR_MEMCHECK:%.*]]
-; CHECK:       vector.memcheck:
-; CHECK-NEXT:    [[TMP0:%.*]] = getelementptr i8, ptr [[DEST:%.*]], i64 64
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[BASE:%.*]], i64 68
-; CHECK-NEXT:    [[TMP2:%.*]] = freeze ptr [[BASE]]
-; CHECK-NEXT:    [[TMP3:%.*]] = freeze ptr [[TMP1]]
-; CHECK-NEXT:    [[BOUND0:%.*]] = icmp ult ptr [[DEST]], [[TMP3]]
-; CHECK-NEXT:    [[BOUND1:%.*]] = icmp ult ptr [[TMP2]], [[TMP0]]
-; CHECK-NEXT:    [[FOUND_CONFLICT:%.*]] = and i1 [[BOUND0]], [[BOUND1]]
-; CHECK-NEXT:    br i1 [[FOUND_CONFLICT]], label [[SCALAR_PH:%.*]], label [[VECTOR_PH:%.*]]
-; CHECK:       vector.ph:
-; CHECK-NEXT:    br label [[VECTOR_BODY:%.*]]
-; CHECK:       vector.body:
-; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, [[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], [[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[VEC_IND:%.*]] = phi <4 x i64> [ <i64 0, i64 1, i64 2, i64 3>, [[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], [[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[VECTOR_RECUR:%.*]] = phi <4 x i64> [ <i64 poison, i64 poison, i64 poison, i64 0>, [[VECTOR_PH]] ], [ [[TMP4:%.*]], [[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[TMP4]] = sub nsw <4 x i64> splat (i64 16), [[VEC_IND]]
-; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i64> [[VECTOR_RECUR]], <4 x i64> [[TMP4]], <4 x i32> <i32 3, i32 4, i32 5, i32 6>
-; CHECK-NEXT:    [[TMP6:%.*]] = add nsw <4 x i64> [[VEC_IND]], [[TMP5]]
-; CHECK-NEXT:    [[TMP7:%.*]] = extractelement <4 x i64> [[TMP6]], i64 0
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds float, ptr [[BASE]], i64 [[TMP7]]
-; CHECK-NEXT:    [[TMP9:%.*]] = extractelement <4 x i64> [[TMP6]], i64 1
-; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr inbounds float, ptr [[BASE]], i64 [[TMP9]]
-; CHECK-NEXT:    [[TMP11:%.*]] = extractelement <4 x i64> [[TMP6]], i64 2
-; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr inbounds float, ptr [[BASE]], i64 [[TMP11]]
-; CHECK-NEXT:    [[TMP13:%.*]] = extractelement <4 x i64> [[TMP6]], i64 3
-; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr inbounds float, ptr [[BASE]], i64 [[TMP13]]
-; CHECK-NEXT:    [[TMP15:%.*]] = load float, ptr [[TMP8]], align 4, !alias.scope [[META4:![0-9]+]]
-; CHECK-NEXT:    [[TMP16:%.*]] = load float, ptr [[TMP10]], align 4, !alias.scope [[META4]]
-; CHECK-NEXT:    [[TMP17:%.*]] = load float, ptr [[TMP12]], align 4, !alias.scope [[META4]]
-; CHECK-NEXT:    [[TMP18:%.*]] = load float, ptr [[TMP14]], align 4, !alias.scope [[META4]]
-; CHECK-NEXT:    [[TMP19:%.*]] = insertelement <4 x float> poison, float [[TMP15]], i64 0
-; CHECK-NEXT:    [[TMP20:%.*]] = insertelement <4 x float> [[TMP19]], float [[TMP16]], i64 1
-; CHECK-NEXT:    [[TMP21:%.*]] = insertelement <4 x float> [[TMP20]], float [[TMP17]], i64 2
-; CHECK-NEXT:    [[TMP22:%.*]] = insertelement <4 x float> [[TMP21]], float [[TMP18]], i64 3
-; CHECK-NEXT:    [[TMP23:%.*]] = fadd <4 x float> [[TMP22]], splat (float 1.000000e+00)
-; CHECK-NEXT:    [[TMP24:%.*]] = getelementptr inbounds float, ptr [[DEST]], i64 [[INDEX]]
-; CHECK-NEXT:    store <4 x float> [[TMP23]], ptr [[TMP24]], align 4, !alias.scope [[META7:![0-9]+]], !noalias [[META4]]
-; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
-; CHECK-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <4 x i64> [[VEC_IND]], splat (i64 4)
-; CHECK-NEXT:    [[TMP25:%.*]] = icmp eq i64 [[INDEX_NEXT]], 16
-; CHECK-NEXT:    br i1 [[TMP25]], label [[MIDDLE_BLOCK:%.*]], label [[VECTOR_BODY]], !llvm.loop [[LOOP9:![0-9]+]]
-; CHECK:       middle.block:
-; CHECK-NEXT:    br label [[EXIT:%.*]]
-; CHECK:       scalar.ph:
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
-; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[OFF:%.*]] = phi i64 [ 0, [[SCALAR_PH]] ], [ [[OFF_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[OFF:%.*]] = phi i64 [ 0, [[ENTRY]] ], [ [[OFF_NEXT:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[OFF_NEXT]] = sub nsw i64 16, [[IV]]
 ; CHECK-NEXT:    [[IDX:%.*]] = add nsw i64 [[IV]], [[OFF]]
-; CHECK-NEXT:    [[GEP_BASE:%.*]] = getelementptr inbounds float, ptr [[BASE]], i64 [[IDX]]
+; CHECK-NEXT:    [[GEP_BASE:%.*]] = getelementptr inbounds float, ptr [[BASE:%.*]], i64 [[IDX]]
 ; CHECK-NEXT:    [[L:%.*]] = load float, ptr [[GEP_BASE]], align 4
 ; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[L]], 1.000000e+00
-; CHECK-NEXT:    [[GEP_DEST:%.*]] = getelementptr inbounds float, ptr [[DEST]], i64 [[IV]]
+; CHECK-NEXT:    [[GEP_DEST:%.*]] = getelementptr inbounds float, ptr [[DEST:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    store float [[ADD]], ptr [[GEP_DEST]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 16
-; CHECK-NEXT:    br i1 [[EC]], label [[EXIT]], label [[LOOP]], !llvm.loop [[LOOP10:![0-9]+]]
+; CHECK-NEXT:    br i1 [[EC]], label [[EXIT:%.*]], label [[LOOP]]
 ; CHECK:       exit:
 ; CHECK-NEXT:    ret void
 ;
