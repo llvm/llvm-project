@@ -307,10 +307,10 @@ infrastructure are described first, followed by tool-specific sections.
   <clang-tidy/checks/cppcoreguidelines/missing-std-forward>` check by diagnosing
   unforwarded `auto&&` parameters in C++20 abbreviated function templates.
 
-- Fixed a false positive in {doc}`cppcoreguidelines-prefer-member-initializer
-  <clang-tidy/checks/cppcoreguidelines/prefer-member-initializer>` when an
-  assignment depends on a field that a preceding non-const member function
-  call may have modified.
+- Improved {doc}`cppcoreguidelines-prefer-member-initializer
+  <clang-tidy/checks/cppcoreguidelines/prefer-member-initializer>` check by
+  fixing a false positive when an assignment reads a field that an earlier
+  call may have modified through a non-const member function or reference.
 
 - Improved {doc}`cppcoreguidelines-pro-type-member-init
   <clang-tidy/checks/cppcoreguidelines/pro-type-member-init>` check by treating

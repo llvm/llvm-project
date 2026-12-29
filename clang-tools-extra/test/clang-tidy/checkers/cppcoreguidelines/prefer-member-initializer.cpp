@@ -540,6 +540,45 @@ struct Snapshot {
   // CHECK-FIXES-NOT: direct = x;
   // CHECK-FIXES: }
 };
+
+void set(Counter &);
+void inspect(const Counter &, Counter);
+
+struct FunctionCall {
+  Counter counter;
+  int saved;
+
+  FunctionCall() {
+    set(counter);
+    saved = counter.get();
+  }
+  // CHECK-FIXES: FunctionCall() {
+  // CHECK-FIXES-NEXT: set(counter);
+  // CHECK-FIXES-NEXT: saved = counter.get();
+
+  FunctionCall(int) {
+    inspect(counter, counter);
+    saved = counter.get();
+    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: 'saved' should be initialized in a member initializer of the constructor
+  }
+  // CHECK-FIXES: FunctionCall(int) : saved(counter.get()) {
+};
+
+struct StaticCall {
+  static void update(Counter &, Counter &);
+  Counter first, second;
+  int a, b;
+
+  StaticCall() {
+    update(first, second);
+    a = first.get();
+    b = second.get();
+  }
+  // CHECK-FIXES: StaticCall() {
+  // CHECK-FIXES-NEXT: update(first, second);
+  // CHECK-FIXES-NEXT: a = first.get();
+  // CHECK-FIXES-NEXT: b = second.get();
+};
 } // namespace GH52837
 
 struct InitFromVarDecl {

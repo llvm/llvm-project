@@ -11,8 +11,8 @@
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/Decl.h"
 #include "clang/ASTMatchers/ASTMatchFinder.h"
+#include "clang/ASTMatchers/LowLevelHelpers.h"
 #include "llvm/ADT/DenseMap.h"
-#include "llvm/ADT/SmallPtrSet.h"
 
 using namespace clang::ast_matchers;
 
@@ -37,13 +37,6 @@ static bool isNoReturnCallStatement(const Stmt *S) {
 
 namespace {
 
-using FieldSet = llvm::SmallPtrSetImpl<const FieldDecl *>;
-
-AST_MATCHER_P2(FieldDecl, isUnsafeDependency, unsigned, Index, const FieldSet *,
-               ModifiedFields) {
-  return Node.getFieldIndex() >= Index || ModifiedFields->contains(&Node);
-}
-
 enum class AssignedLevel {
   // Field is not assigned.
   None,
@@ -55,32 +48,52 @@ enum class AssignedLevel {
   HasSideEffect,
   // Assignment of field has data dependence.
   HasDependence,
+  // A preceding call may have modified this field.
+  ModifiedByCall,
 };
+
+using FieldAssignments = llvm::DenseMap<const FieldDecl *, AssignedLevel>;
+
+AST_MATCHER_P2(FieldDecl, isUnsafeDependency, unsigned, Index,
+               const FieldAssignments *, AssignedFields) {
+  return Node.getFieldIndex() >= Index ||
+         AssignedFields->lookup(&Node) == AssignedLevel::ModifiedByCall;
+}
 
 } // namespace
 
-static const FieldDecl *getPossiblyModifiedField(const Stmt *S) {
+static void recordModifiedFields(const Stmt *S,
+                                 FieldAssignments &AssignedFields) {
   const auto *E = dyn_cast<Expr>(S);
   if (!E)
-    return nullptr;
+    return;
 
-  const auto *Call = dyn_cast<CXXMemberCallExpr>(E->IgnoreParenImpCasts());
+  const auto *Call = dyn_cast<CallExpr>(E->IgnoreParenImpCasts());
   if (!Call)
-    return nullptr;
+    return;
 
-  const auto *Method = Call->getMethodDecl();
-  if (!Method || Method->isConst())
-    return nullptr;
+  auto MarkField = [&](const Expr *Object) {
+    if (!Object)
+      return;
+    const auto *Member = dyn_cast<MemberExpr>(Object->IgnoreParenImpCasts());
+    if (!Member || !isa<CXXThisExpr>(Member->getBase()->IgnoreParenImpCasts()))
+      return;
+    if (const auto *Field = dyn_cast<FieldDecl>(Member->getMemberDecl()))
+      AssignedFields[Field] = AssignedLevel::ModifiedByCall;
+  };
 
-  const auto *Object = Call->getImplicitObjectArgument();
-  if (!Object)
-    return nullptr;
+  if (const auto *MemberCall = dyn_cast<CXXMemberCallExpr>(Call)) {
+    if (const auto *Method = MemberCall->getMethodDecl();
+        Method && !Method->isConst())
+      MarkField(MemberCall->getImplicitObjectArgument());
+  }
 
-  const auto *Member = dyn_cast<MemberExpr>(Object->IgnoreParenImpCasts());
-  if (!Member || !isa<CXXThisExpr>(Member->getBase()->IgnoreParenImpCasts()))
-    return nullptr;
-
-  return dyn_cast<FieldDecl>(Member->getMemberDecl());
+  matchEachArgumentWithParamType(
+      *Call, [&](QualType ParamType, const Expr *Arg) {
+        if (ParamType->isReferenceType() &&
+            !ParamType.getNonReferenceType().isConstQualified())
+          MarkField(Arg);
+      });
 }
 
 static bool canAdvanceAssignment(AssignedLevel Level) {
@@ -88,12 +101,11 @@ static bool canAdvanceAssignment(AssignedLevel Level) {
 }
 
 // Moving an assignment can change its value if it reads a field initialized
-// later or one that a preceding member call may have modified.
+// later or one that a preceding call may have modified.
 // TODO: Account for other side effects, such as mutations through aliases.
-static void updateAssignmentLevel(
-    const FieldDecl *Field, const Expr *Init, const CXXConstructorDecl *Ctor,
-    llvm::DenseMap<const FieldDecl *, AssignedLevel> &AssignedFields,
-    const FieldSet &ModifiedFields) {
+static void updateAssignmentLevel(const FieldDecl *Field, const Expr *Init,
+                                  const CXXConstructorDecl *Ctor,
+                                  FieldAssignments &AssignedFields) {
   const auto It = AssignedFields.try_emplace(Field, AssignedLevel::None).first;
 
   if (!canAdvanceAssignment(It->second))
@@ -109,7 +121,7 @@ static void updateAssignmentLevel(
   auto MemberMatcher =
       memberExpr(hasObjectExpression(cxxThisExpr()),
                  member(fieldDecl(isUnsafeDependency(Field->getFieldIndex(),
-                                                     &ModifiedFields))));
+                                                     &AssignedFields))));
   auto DeclMatcher = declRefExpr(
       to(valueDecl(unless(parmVarDecl()), hasDeclContext(equalsNode(Ctor)))));
   const bool HasDependence = !match(expr(anyOf(MemberMatcher, DeclMatcher,
@@ -193,13 +205,11 @@ void PreferMemberInitializerCheck::check(
   const CXXRecordDecl *Class = Ctor->getParent();
   bool FirstToCtorInits = true;
 
-  llvm::DenseMap<const FieldDecl *, AssignedLevel> AssignedFields{};
-  llvm::SmallPtrSet<const FieldDecl *, 4> ModifiedFields;
+  FieldAssignments AssignedFields;
 
   for (const CXXCtorInitializer *Init : Ctor->inits())
     if (const FieldDecl *Field = Init->getMember())
-      updateAssignmentLevel(Field, Init->getInit(), Ctor, AssignedFields,
-                            ModifiedFields);
+      updateAssignmentLevel(Field, Init->getInit(), Ctor, AssignedFields);
 
   for (const Stmt *S : Body->body()) {
     if (S->getBeginLoc().isMacroID()) {
@@ -222,8 +232,7 @@ void PreferMemberInitializerCheck::check(
     std::optional<AssignmentPair> AssignmentToMember =
         isAssignmentToMemberOf(Class, S, Ctor);
     if (!AssignmentToMember) {
-      if (const auto *Modified = getPossiblyModifiedField(S))
-        ModifiedFields.insert(Modified);
+      recordModifiedFields(S, AssignedFields);
       continue;
     }
     const FieldDecl *Field = AssignmentToMember->Field;
@@ -231,8 +240,7 @@ void PreferMemberInitializerCheck::check(
     if (Field->getParent() != Class)
       continue;
     const Expr *InitValue = AssignmentToMember->Init;
-    updateAssignmentLevel(Field, InitValue, Ctor, AssignedFields,
-                          ModifiedFields);
+    updateAssignmentLevel(Field, InitValue, Ctor, AssignedFields);
     if (!canAdvanceAssignment(AssignedFields[Field]))
       continue;
 
