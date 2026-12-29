@@ -1374,6 +1374,44 @@ Instruction *InstCombinerImpl::foldAddLikeCommutative(Value *LHS, Value *RHS,
     return NewAdd;
   }
 
+  // cttz(lo == 0 ? hi : lo, IsZeroPoison) + (lo == 0 ? HalfWidth : 0)
+  //   --> trunc(cttz(X, IsZeroPoison))
+  // where lo = trunc(X), hi = trunc(lshr(X, HalfWidth)), and
+  // bitwidth(X) == 2 * HalfWidth.
+  Value *Word, *IsZeroPoison, *Cond, *TVal, *FVal;
+  if (match(LHS, m_Intrinsic<Intrinsic::cttz>(m_Value(Word),
+                                              m_Value(IsZeroPoison))) &&
+      match(RHS, m_Select(m_Value(Cond), m_Value(TVal), m_Value(FVal)))) {
+    Type *HalfTy = LHS->getType();
+    unsigned HalfWidth = HalfTy->getScalarSizeInBits();
+    bool IsEq = false;
+    if (match(TVal, m_SpecificIntAllowPoison(HalfWidth)) &&
+        match(FVal, m_SpecificIntAllowPoison(0)))
+      IsEq = true;
+    else if (!match(TVal, m_SpecificIntAllowPoison(0)) ||
+             !match(FVal, m_SpecificIntAllowPoison(HalfWidth)))
+      return nullptr;
+
+    Value *Hi, *Lo, *X;
+    bool MatchedWord =
+        IsEq
+            ? match(Word, m_Select(m_Specific(Cond), m_Value(Hi), m_Value(Lo)))
+            : match(Word, m_Select(m_Specific(Cond), m_Value(Lo), m_Value(Hi)));
+    CmpPredicate Pred = IsEq ? ICmpInst::ICMP_EQ : ICmpInst::ICMP_NE;
+    if (MatchedWord &&
+        match(Cond, m_SpecificICmp(Pred, m_Specific(Lo),
+                                   m_SpecificIntAllowPoison(0))) &&
+        match(Lo, m_Trunc(m_Value(X))) &&
+        X->getType()->getScalarSizeInBits() == 2 * HalfWidth &&
+        match(Hi, m_Trunc(m_LShr(m_Specific(X),
+                                 m_SpecificIntAllowPoison(HalfWidth)))) &&
+        (LHS->hasOneUse() || RHS->hasOneUse())) {
+      Value *WideCttz =
+          Builder.CreateBinaryIntrinsic(Intrinsic::cttz, X, IsZeroPoison);
+      return new TruncInst(WideCttz, HalfTy);
+    }
+  }
+
   return nullptr;
 }
 
