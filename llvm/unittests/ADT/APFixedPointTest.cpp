@@ -685,6 +685,20 @@ TEST(FixedPoint, SAccumConversionOverflow) {
                               -549755813888);
 }
 
+TEST(FixedPoint, UnsignedToSignedConversionOverflow) {
+  APFixedPoint Val(128, FixedPointSemantics::GetIntegerSemantics(8, false));
+  auto Dst = FixedPointSemantics::GetIntegerSemantics(8, true);
+  bool Overflow = false;
+  Val.convert(Dst, &Overflow);
+  EXPECT_TRUE(Overflow);
+  EXPECT_EQ(Val.convert(Saturated(Dst)), APFixedPoint::getMax(Dst));
+
+  // The sign bit still limits the range when all bits are fractional.
+  FixedPointSemantics Fract(/*Width=*/8, /*Scale=*/8, /*IsSigned=*/true,
+                            /*IsSaturated=*/true, /*HasUnsignedPadding=*/false);
+  EXPECT_EQ(Val.convert(Fract), APFixedPoint::getMax(Fract));
+}
+
 TEST(FixedPoint, GetValueSignAfterConversion) {
   APFixedPoint Fixed(255 << 7, getSAccumSema());
   ASSERT_TRUE(Fixed.getValue().isSigned());
