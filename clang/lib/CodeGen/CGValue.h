@@ -604,13 +604,17 @@ class AggValueSlot {
   /// them.
   bool SanitizerCheckedFlag : 1;
 
+  /// MayAliasFlag - This is set to true if the slot was formed from an l-value
+  /// that may alias objects of any type, such as a member of a union.
+  bool MayAliasFlag : 1;
+
   AggValueSlot(Address Addr, Qualifiers Quals, bool DestructedFlag,
                bool ObjCGCFlag, bool ZeroedFlag, bool AliasedFlag,
                bool OverlapFlag, bool SanitizerCheckedFlag)
       : Addr(Addr), Quals(Quals), DestructedFlag(DestructedFlag),
         ObjCGCFlag(ObjCGCFlag), ZeroedFlag(ZeroedFlag),
         AliasedFlag(AliasedFlag), OverlapFlag(OverlapFlag),
-        SanitizerCheckedFlag(SanitizerCheckedFlag) {}
+        SanitizerCheckedFlag(SanitizerCheckedFlag), MayAliasFlag(false) {}
 
 public:
   enum IsAliased_t { IsNotAliased, IsAliased };
@@ -656,8 +660,11 @@ public:
             NeedsGCBarriers_t needsGC, IsAliased_t isAliased,
             Overlap_t mayOverlap, IsZeroed_t isZeroed = IsNotZeroed,
             IsSanitizerChecked_t isChecked = IsNotSanitizerChecked) {
-    return forAddr(LV.getAddress(), LV.getQuals(), isDestructed, needsGC,
-                   isAliased, mayOverlap, isZeroed, isChecked);
+    AggValueSlot Slot =
+        forAddr(LV.getAddress(), LV.getQuals(), isDestructed, needsGC,
+                isAliased, mayOverlap, isZeroed, isChecked);
+    Slot.MayAliasFlag = LV.getTBAAInfo().isMayAlias();
+    return Slot;
   }
 
   IsDestructed_t isExternallyDestructed() const {
@@ -713,6 +720,8 @@ public:
   bool isSanitizerChecked() const {
     return SanitizerCheckedFlag;
   }
+
+  bool isMayAlias() const { return MayAliasFlag; }
 
   RValue asRValue() const {
     if (isIgnored()) {

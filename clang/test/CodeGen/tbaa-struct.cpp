@@ -90,7 +90,7 @@ void copy5(D *d1, D *d2) {
 void copy6(AA *a1, A *a2) {
 // CHECK-LABEL: _Z5copy6P1AS0_
 // CHECK: call void @llvm.memcpy.p0.p0.i64(ptr noundef nonnull align 4 dereferenceable(16) %{{.*}}, ptr noundef nonnull align 4 dereferenceable(16) %{{.*}}, i64 16, i1 false)
-// CHECK-OLD-SAME: !tbaa.struct [[TBAA_STRUCT6]]
+// CHECK-OLD-SAME: !tbaa.struct [[TBAA_STRUCT_AA:![0-9]+]]
 // CHECK-NEW-SAME: !tbaa [[TBAA23:![0-9]+]]
   *a1 = *a2;
 }
@@ -98,7 +98,7 @@ void copy6(AA *a1, A *a2) {
 void copy7(A *a1, AA *a2) {
 // CHECK-LABEL: _Z5copy7P1AS0_
 // CHECK: call void @llvm.memcpy.p0.p0.i64(ptr noundef nonnull align 4 dereferenceable(16) %{{.*}}, ptr noundef nonnull align 4 dereferenceable(16) %{{.*}}, i64 16, i1 false)
-// CHECK-OLD-SAME: !tbaa.struct [[TBAA_STRUCT6]]
+// CHECK-OLD-SAME: !tbaa.struct [[TBAA_STRUCT_AA]]
 // CHECK-NEW-SAME: !tbaa [[TBAA23]]
   *a1 = *a2;
 }
@@ -246,6 +246,7 @@ void store_parts(ComplexMembers *a, float re, float im) {
 // CHECK-OLD: [[TBAA_STRUCT11]] = !{i64 0, i64 12, [[META9]]}
 // CHECK-OLD: [[TBAA_STRUCT12]] = !{i64 0, i64 1, [[META9]], i64 1, i64 1, [[META9]], i64 2, i64 1, [[META9]]}
 // CHECK-OLD: [[TBAA_STRUCT13]] = !{i64 0, i64 1, [[META9]], i64 4, i64 1, [[META9]], i64 5, i64 1, [[META9]]}
+// CHECK-OLD: [[TBAA_STRUCT_AA]] = !{i64 0, i64 2, [[META9]], i64 4, i64 4, [[META9]], i64 8, i64 1, [[META9]], i64 12, i64 4, [[META9]]}
 // CHECK-OLD: [[TBAA_STRUCT14]] = !{i64 0, i64 2, [[META9]], i64 2, i64 1, [[META9]], i64 8, i64 8, [[META15:![0-9]+]]}
 // CHECK-OLD: [[META15]] = !{[[META16:![0-9]+]], [[META16]], i64 0}
 // CHECK-OLD: [[META16]] = !{!"double", [[META4]], i64 0}

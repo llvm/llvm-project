@@ -449,8 +449,7 @@ CodeGenTBAA::CollectFields(uint64_t BaseOffset,
   return true;
 }
 
-llvm::MDNode *
-CodeGenTBAA::getTBAAStructInfo(QualType QTy) {
+llvm::MDNode *CodeGenTBAA::getTBAAStructInfo(QualType QTy, bool MayAlias) {
   if (CodeGenOpts.OptimizationLevel == 0 || CodeGenOpts.RelaxedAliasing)
     return nullptr;
 
@@ -460,7 +459,8 @@ CodeGenTBAA::getTBAAStructInfo(QualType QTy) {
     return N;
 
   SmallVector<llvm::MDBuilder::TBAAStructField, 4> Fields;
-  if (CollectFields(0, QTy, Fields, CodeGenUtils::typeHasMayAlias(QTy)))
+  if (CollectFields(0, QTy, Fields,
+                    MayAlias || CodeGenUtils::typeHasMayAlias(QTy)))
     return MDHelper.createTBAAStructNode(Fields);
 
   // For now, handle any other kind of type conservatively.

@@ -2223,10 +2223,10 @@ CodeGenModule::getTBAAVTablePtrAccessInfo(llvm::Type *VTablePtrType) {
   return TBAA->getVTablePtrAccessInfo(VTablePtrType);
 }
 
-llvm::MDNode *CodeGenModule::getTBAAStructInfo(QualType QTy) {
+llvm::MDNode *CodeGenModule::getTBAAStructInfo(QualType QTy, bool MayAlias) {
   if (!TBAA)
     return nullptr;
-  return TBAA->getTBAAStructInfo(QTy);
+  return TBAA->getTBAAStructInfo(QTy, MayAlias);
 }
 
 llvm::MDNode *CodeGenModule::getTBAABaseTypeInfo(QualType QTy) {

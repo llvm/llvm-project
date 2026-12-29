@@ -1242,6 +1242,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   Previously the output could fail to compile.
 - Fixed `#pragma push_macro` and `#pragma pop_macro` losing macros imported from
   a module. (#GH255107)
+- Fixed a miscompile where copying a struct to or from a member of a union, or
+  through a pointer to a `may_alias` type, was assumed not to alias accesses of
+  other types. (#GH241249)
 
 #### Bug Fixes to Compiler Builtins
 
