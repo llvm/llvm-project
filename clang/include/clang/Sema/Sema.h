@@ -4439,6 +4439,8 @@ public:
   Decl *ActOnSkippedFunctionBody(Decl *Decl);
   void ActOnFinishInlineFunctionDef(FunctionDecl *D);
 
+  void ActOnDelayAttribute(Decl *D);
+
   /// ActOnFinishDelayedAttribute - Invoked when we have finished parsing an
   /// attribute for which parsing is delayed.
   void ActOnFinishDelayedAttribute(Scope *S, Decl *D, ParsedAttributes &Attrs);
@@ -14117,18 +14119,25 @@ public:
                           FunctionProtoType::ExceptionSpecInfo &ESI,
                           SmallVectorImpl<QualType> &ExceptionStorage,
                           const MultiLevelTemplateArgumentList &Args);
-  /// An attribute whose instantiation is deferred, together with the
-  /// instantiation scope to instantiate it in.
-  struct LateInstantiatedAttribute {
-    const Attr *TmplAttr;
+  /// The late-parsed attributes of one declaration share a substitution scope.
+  struct LateInstantiatedAttrs {
+    const Decl *Pattern;
     LocalInstantiationScope *Scope;
     Decl *NewDecl;
 
-    LateInstantiatedAttribute(const Attr *A, LocalInstantiationScope *S,
-                              Decl *D)
-        : TmplAttr(A), Scope(S), NewDecl(D) {}
+    LateInstantiatedAttrs(const Decl *Pattern, LocalInstantiationScope *Scope,
+                          Decl *NewDecl)
+        : Pattern(Pattern), Scope(Scope), NewDecl(NewDecl) {}
   };
-  typedef SmallVector<LateInstantiatedAttribute, 1> LateInstantiatedAttrVec;
+  using LateInstantiatedAttrVec = SmallVector<LateInstantiatedAttrs, 1>;
+
+  // A nested class can be instantiated while its attributes are still tokens.
+  struct PendingMemberAttrs {
+    unsigned Unparsed = 0;
+    LateInstantiatedAttrVec Instantiations;
+  };
+  llvm::DenseMap<const Decl *, PendingMemberAttrs> PendingMemberAttributes;
+  void FinishPendingMemberAttrs(Decl *D);
 
   /// A form of SubstType intended specifically for instantiating the
   /// type of a FunctionDecl.  Its purpose is solely to force the
