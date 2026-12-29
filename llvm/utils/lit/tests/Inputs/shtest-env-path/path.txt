@@ -3,6 +3,10 @@
 ## Check that test.sh can be found using the configured PATH.
 #
 # RUN: env PATH=%S test.sh | FileCheck --check-prefix=CHECK %s
-#
+
+## A non-executable file earlier in PATH should not hide test.sh.
+# RUN: mkdir -p %t
+# RUN: echo "not executable" > %t/test.sh
+# RUN: env PATH=%t:%S test.sh | FileCheck %s
 
 # CHECK: TEST-ENV-PATH-123

@@ -173,7 +173,6 @@ def which(command, paths=None):
     if os.path.isabs(command) and os.path.isfile(command):
         return os.path.normcase(os.path.normpath(command))
 
-    # Would be nice if Python had a lib function for this.
     if not paths:
         paths = os.defpath
 
@@ -189,11 +188,11 @@ def which(command, paths=None):
     else:
         pathext = [""]
 
-    # Search the paths...
+    # On POSIX, skip non-executable files so they don't hide later PATH matches.
     for path in paths.split(os.pathsep):
         for ext in pathext:
             p = os.path.join(path, command + ext)
-            if os.path.exists(p) and not os.path.isdir(p):
+            if os.path.isfile(p) and (os.name == "nt" or os.access(p, os.X_OK)):
                 return os.path.normcase(os.path.abspath(p))
 
     return None
