@@ -819,18 +819,20 @@ static void processLaneForReplicateRegion(VPlan &Plan, Type *IdxTy,
         assert(match(NewR.getOperand(1), m_ZeroInt()) &&
                "extract indices must be zero");
         NewR.setOperand(1, IdxLane);
-      } else if (auto *NewPhi = dyn_cast<VPPhi>(&NewR)) {
-        auto *OldPhi = cast<VPPhi>(&OldR);
-        assert(vputils::onlyFirstLaneUsed(OldPhi) &&
-               "VPPhis expected to have only first lane used");
-        auto *BVUser = dyn_cast_or_null<VPInstruction>(OldPhi->getSingleUser());
-        if (BVUser && match(BVUser, m_BuildVector())) {
-          assert(BVUser->getOperand(0) == OldPhi &&
-                 "Unexpected first operand of build vector user");
-          BVUser->setOperand(Lane, NewPhi);
-        }
       }
     }
+  }
+}
+
+/// Replace extracts of lane L of \p Def with \p LaneDefs[L].
+static void replaceLaneExtracts(VPValue *Def, ArrayRef<VPValue *> LaneDefs) {
+  for (VPUser *U : to_vector(Def->users())) {
+    uint64_t Lane;
+    if (!match(U, m_ExtractElement(m_Specific(Def), m_ConstantInt(Lane))))
+      continue;
+    auto *Ext = cast<VPInstruction>(U);
+    Ext->replaceAllUsesWith(LaneDefs[Lane]);
+    Ext->eraseFromParent();
   }
 }
 
@@ -853,33 +855,6 @@ static void dissolveReplicateRegion(VPRegionBlock *Region, ElementCount VF,
   for (VPBlockBase *VPB : vp_depth_first_shallow(FirstLaneEntry))
     VPB->setParent(ParentRegion);
 
-  // Create a BuildVector in the successor for each predicated phi used beyond
-  // lane 0. Check before converting the phis to single scalars, as users may
-  // report that they only use the first lane of a single-scalar operand.
-  // Set lane 0 here and fill the remaining poison operands when cloning.
-  // BuildVectors of values with vector users are recorded to be replaced later
-  // by chains of insert-element and widen phis. Their scalar users keep
-  // extracting lanes, to avoid keeping the per-lane phis live as well. For
-  // values only used as scalars, combineRecipes folds the lane extracts to the
-  // per-lane phis.
-  unsigned NumLanes = VF.getFixedValue();
-  SmallVector<VPInstruction *> BuildVectors;
-  for (VPPredInstPHIRecipe &Phi :
-       map_range(FirstLaneExiting->phis(), CastTo<VPPredInstPHIRecipe>)) {
-    if (VF.isScalar() || vputils::onlyFirstLaneUsed(&Phi))
-      continue;
-
-    Type *ScalarTy = Phi.getScalarType();
-    VPValue *Poison = Plan.getPoison(ScalarTy);
-    SmallVector<VPValue *> BVOps(NumLanes, Poison);
-    auto *BV = new VPInstruction(VPInstruction::BuildVector, BVOps);
-    if (!vputils::onlyScalarValuesOrLanesUsed(&Phi))
-      BuildVectors.push_back(BV);
-    Phi.replaceAllUsesWith(BV);
-    BV->setOperand(0, &Phi);
-    BV->insertBefore(Successor->getFirstNonPhi());
-  }
-
   // Process the original blocks for lane 0: converting their recipes to
   // single-scalar.
   convertRecipesInRegionBlocksToSingleScalar(Plan, IdxTy, FirstLaneEntry, VF);
@@ -894,6 +869,11 @@ static void dissolveReplicateRegion(VPRegionBlock *Region, ElementCount VF,
 
   // Clone converted blocks for remaining lanes and process each in reverse
   // order, connecting each lane's Exiting block to the subsequent lane's entry.
+  // Record the per-lane phis.
+  unsigned NumLanes = VF.getFixedValue();
+  SmallVector<SmallVector<VPValue *>> LanePhis;
+  for (VPRecipeBase &Phi : FirstLaneExiting->phis())
+    LanePhis.emplace_back(NumLanes, Phi.getVPSingleValue());
   VPBlockBase *NextLaneEntry = Successor;
   for (int Lane = NumLanes - 1; Lane > 0; --Lane) {
     const auto &[CurrentLaneEntry, CurrentLaneExiting] =
@@ -903,6 +883,9 @@ static void dissolveReplicateRegion(VPRegionBlock *Region, ElementCount VF,
     processLaneForReplicateRegion(Plan, IdxTy, Lane,
                                   cast<VPBasicBlock>(FirstLaneEntry),
                                   cast<VPBasicBlock>(CurrentLaneEntry));
+    for (const auto &[Lanes, Phi] :
+         zip_equal(LanePhis, cast<VPBasicBlock>(CurrentLaneExiting)->phis()))
+      Lanes[Lane] = Phi.getVPSingleValue();
     VPBlockUtils::connectBlocks(CurrentLaneExiting, NextLaneEntry);
     NextLaneEntry = CurrentLaneEntry;
   }
@@ -914,29 +897,34 @@ static void dissolveReplicateRegion(VPRegionBlock *Region, ElementCount VF,
   VPBlockUtils::connectBlocks(Predecessor, FirstLaneEntry);
   VPBlockUtils::connectBlocks(FirstLaneExiting, NextLaneEntry);
 
-  // Fold BuildVector fed by scalar phis into VPWidenPHIRecipes with
-  // InsertElement per lane.
-  // TODO: check if this folding should be dropped.
-  for (VPInstruction *BV : BuildVectors) {
-    assert(BV->getNumOperands() == NumLanes &&
-           "BuildVector must have one operand per lane");
-    for (const auto &[Idx, Op] : enumerate(BV->operands())) {
+  for (ArrayRef<VPValue *> Lanes : LanePhis) {
+    VPValue *Phi = Lanes[0];
+    auto *Pack = findSingleUser<VPInstruction::Pack>(Phi);
+    if (!Pack) {
+      // Without Pack, lane extracts use the per-lane phis directly.
+      replaceLaneExtracts(Phi, Lanes);
+      continue;
+    }
+
+    // Lower the Pack to VPWidenPHIRecipes with InsertElement per lane. Scalar
+    // users keep extracting lanes, to not keep the per-lane phis live as well.
+    // TODO: check if this folding should be dropped.
+    VPValue *PrevVal = Plan.getPoison(Phi->getScalarType());
+    for (const auto &[Idx, Op] : enumerate(Lanes)) {
       auto *ScalarPhi = cast<VPPhi>(Op);
       auto DL = ScalarPhi->getDebugLoc();
       auto *PredOp = cast<VPSingleDefRecipe>(ScalarPhi->getOperand(1));
-      VPValue *Poison = ScalarPhi->getOperand(0);
-      VPValue *PrevVal = Idx == 0 ? Poison : BV->getOperand(Idx - 1);
       auto Builder = VPBuilder::getToInsertAfter(PredOp->getDefiningRecipe());
       auto *Insert = Builder.createNaryOp(
           Instruction::InsertElement,
           {PrevVal, PredOp, Plan.getConstantInt(64, Idx)}, DL);
       Builder.setInsertPoint(ScalarPhi);
-      auto *NewPhi = Builder.createWidenPhi({PrevVal, Insert}, DL);
-      ScalarPhi->replaceAllUsesWith(NewPhi);
+      PrevVal = Builder.createWidenPhi({PrevVal, Insert}, DL);
+      ScalarPhi->replaceAllUsesWith(PrevVal);
       ScalarPhi->eraseFromParent();
     }
-    BV->replaceAllUsesWith(BV->getOperand(NumLanes - 1));
-    BV->eraseFromParent();
+    Pack->replaceAllUsesWith(PrevVal);
+    Pack->eraseFromParent();
   }
 }
 
@@ -1031,15 +1019,8 @@ void VPlanTransforms::replicateByVF(VPlan &Plan, ElementCount VF) {
   replicateReplicateRegionsByVF(Plan, VF, IdxTy);
   // Replace the lane extracts created when dissolving replicate regions.
   for (VPSingleDefRecipe *DefR : reverse(ToRemove)) {
-    for (VPUser *U : to_vector(DefR->users())) {
-      uint64_t Lane;
-      [[maybe_unused]] bool Match =
-          match(U, m_ExtractElement(m_Specific(DefR), m_ConstantInt(Lane)));
-      assert(Match && "unexpected remaining user");
-      auto *Ext = cast<VPInstruction>(U);
-      Ext->replaceAllUsesWith(Def2LaneDefs.at(DefR)[Lane]);
-      Ext->eraseFromParent();
-    }
+    replaceLaneExtracts(DefR, Def2LaneDefs.at(DefR));
+    assert(DefR->user_empty() && "unexpected remaining user");
     DefR->eraseFromParent();
   }
 }
