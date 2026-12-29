@@ -18,6 +18,11 @@
 ; RUN:     -min-jump-table-entries=2 \
 ; RUN:     %s -o - 2>&1 | FileCheck %s --check-prefixes=NUM,JT
 
+; RUN: llc -mtriple=x86_64-unknown-linux-gnu -partition-static-data-sections \
+; RUN:     -function-sections -unique-section-names=false \
+; RUN:     -min-jump-table-entries=2 -enable-new-pm \
+; RUN:     %s -o - 2>&1 | FileCheck %s --check-prefixes=NUM,JT
+
 ; Section names will optionally have `.<func>` if -function-sections is enabled.
 ; RUN: llc -mtriple=x86_64-unknown-linux-gnu -partition-static-data-sections \
 ; RUN:     -function-sections -min-jump-table-entries=2 \
