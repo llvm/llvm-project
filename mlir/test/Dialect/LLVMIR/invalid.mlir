@@ -3111,3 +3111,17 @@ llvm.func @matrix_column_major_store_invalid_stride(%m: vector<48xf32>, %ptr: !l
     vector<48xf32> to !llvm.ptr stride i128
   llvm.return
 }
+
+// -----
+
+module {
+  // expected-error@below {{integer module flag value for key '"unsigned"' must have a signless integer type}}
+  llvm.module_flags [#llvm.mlir.module_flag<error, "unsigned", 4 : ui32>]
+}
+
+// -----
+
+module {
+  // expected-error@below {{integer module flag value for key '"index"' must have a signless integer type}}
+  llvm.module_flags [#llvm.mlir.module_flag<error, "index", 4 : index>]
+}
