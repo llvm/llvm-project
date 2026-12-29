@@ -2731,10 +2731,15 @@ void LoopVectorizationPlanner::emitInvalidCostRemarks(
     VPRecipeBase *R = Subset.front().first;
 
     std::pair<bool, unsigned> OpcodeOrIID;
-    if (Intrinsic::ID IID = vputils::getIntrinsicID(R))
-      OpcodeOrIID = {true, IID};
-    else if (unsigned Opcode = R->getOpcode())
-      OpcodeOrIID = {false, Opcode};
+    if (auto *Def = dyn_cast<VPSingleDefRecipe>(R))
+      if (auto ID = vputils::getOpcodeOrIntrinsicID(Def))
+        if (ID->first || (ID->second >= Instruction::TermOpsBegin &&
+                          ID->second <= Instruction::OtherOpsEnd))
+          OpcodeOrIID = *ID;
+    if (isa<VPBranchOnMaskRecipe>(R))
+      OpcodeOrIID = {false, Instruction::CondBr};
+    else if (isa<VPWidenStoreRecipe, VPWidenStoreEVLRecipe>(R))
+      OpcodeOrIID = {false, Instruction::Store};
     else if (isa<VPHeaderPHIRecipe>(R))
       OpcodeOrIID = {false, Instruction::PHI};
     else if (auto *InterleaveR = dyn_cast<VPInterleaveRecipe>(R))
