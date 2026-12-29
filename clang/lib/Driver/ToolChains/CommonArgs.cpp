@@ -288,9 +288,15 @@ getFramePointerKind(const llvm::opt::ArgList &Args,
       Args.hasFlag(options::OPT_mno_omit_leaf_frame_pointer,
                    options::OPT_momit_leaf_frame_pointer, DefaultLeafFP);
 
+  // On Android AArch64, reserve the frame pointer register (x29) in frameless
+  // leaf functions whenever frame pointers are enabled so the activation-record
+  // chain stays valid, while still letting -fomit-frame-pointer produce "none".
+  bool DefaultReserveFP =
+      mustMaintainValidFrameChain(Args, Triple) ||
+      (EnableFP && Triple.isAndroid() && Triple.isAArch64());
   bool FPRegReserved = Args.hasFlag(options::OPT_mreserve_frame_pointer_reg,
                                     options::OPT_mno_reserve_frame_pointer_reg,
-                                    mustMaintainValidFrameChain(Args, Triple));
+                                    DefaultReserveFP);
 
   if (EnableFP) {
     if (EnableLeafFP)

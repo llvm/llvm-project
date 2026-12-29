@@ -541,6 +541,49 @@ bool AArch64FrameLowering::canUseRedZone(const MachineFunction &MF) const {
            AFI->hasSVEStackSize() || LowerQRegCopyThroughMem);
 }
 
+/// Return true if \p MF preserves the AArch64 activation-record chain
+/// invariant (x29 either remains unchanged from the caller or points to a
+/// valid AAPCS64 frame record), allowing GNU_PROPERTY_1_FRAME_CHAIN to be
+/// emitted for the object.
+bool AArch64FrameLowering::preservesFrameChain(
+    const MachineFunction &MF) const {
+  // Naked functions have user-written prologues/epilogues we cannot verify.
+  if (MF.getFunction().hasFnAttribute(Attribute::Naked))
+    return false;
+  // Ensure x29 is reserved (used for a frame record or kept untouched in
+  // frameless leaf functions).
+  if (!isFPReserved(MF))
+    return false;
+
+  // Swift async functions tag bit 60 of the saved FP in the frame record
+  // (orr x29, x29, #0x1000000000000000), which breaks standard AAPCS64
+  // frame-chain walkers unless explicitly disabled.
+  const auto *AFI = MF.getInfo<AArch64FunctionInfo>();
+  if (AFI->hasSwiftAsyncContext() &&
+      MF.getTarget().Options.SwiftAsyncFramePointer !=
+          SwiftAsyncFramePointerMode::Never)
+    return false;
+
+  // Reject any non-prologue/epilogue instruction that modifies x29/w29
+  // (e.g., inline asm clobbers, local register variables, llvm.write_register,
+  // or calls with clobbering regmasks).
+  const bool HasFP = hasFP(MF);
+  const TargetRegisterInfo *TRI = MF.getSubtarget().getRegisterInfo();
+  for (const MachineBasicBlock &MBB : MF) {
+    for (const MachineInstr &MI : MBB.instrs()) {
+      if (MI.isDebugInstr() || MI.isMetaInstruction())
+        continue;
+      if (HasFP && (MI.getFlag(MachineInstr::FrameSetup) ||
+                    MI.getFlag(MachineInstr::FrameDestroy)))
+        continue;
+      if (MI.modifiesRegister(AArch64::FP, TRI))
+        return false;
+    }
+  }
+
+  return true;
+}
+
 /// hasFPImpl - Return true if the specified function should have a dedicated
 /// frame pointer register.
 bool AArch64FrameLowering::hasFPImpl(const MachineFunction &MF) const {

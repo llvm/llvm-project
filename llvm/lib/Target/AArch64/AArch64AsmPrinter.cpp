@@ -104,6 +104,12 @@ class AArch64AsmPrinter : public AsmPrinter {
   MapVector<MCSection *, std::vector<std::pair<MCSymbol *, MCSymbol *>>>
       SectionToImportedFunctionCalls;
   unsigned PAuthIFuncNextUniqueID = 1;
+  // Cached module-level .note.gnu.property values collected in
+  // emitStartOfAsmFile() and emitted in emitEndOfAsmFile() once
+  // PreservesFrameChain is finalized across all emitted functions.
+  unsigned GNUFlags = 0; // AArch64-specific (0xc0000000)
+  uint64_t PAuthABIPlatform = -1;
+  uint64_t PAuthABIVersion = -1;
 
 public:
   static char ID;
@@ -454,7 +460,7 @@ void AArch64AsmPrinter::emitStartOfAsmFile(Module &M) {
   // Assemble feature flags that may require creation of build attributes and a
   // note section.
   unsigned BAFlags = 0;
-  unsigned GNUFlags = 0;
+  GNUFlags = 0;
   if (const auto *BTE = mdconst::extract_or_null<ConstantInt>(
           M.getModuleFlag("branch-target-enforcement"))) {
     if (!BTE->isZero()) {
@@ -479,13 +485,13 @@ void AArch64AsmPrinter::emitStartOfAsmFile(Module &M) {
     }
   }
 
-  uint64_t PAuthABIPlatform = -1;
+  PAuthABIPlatform = -1;
   if (const auto *PAP = mdconst::extract_or_null<ConstantInt>(
           M.getModuleFlag("aarch64-elf-pauthabi-platform"))) {
     PAuthABIPlatform = PAP->getZExtValue();
   }
 
-  uint64_t PAuthABIVersion = -1;
+  PAuthABIVersion = -1;
   if (const auto *PAV = mdconst::extract_or_null<ConstantInt>(
           M.getModuleFlag("aarch64-elf-pauthabi-version"))) {
     PAuthABIVersion = PAV->getZExtValue();
@@ -503,8 +509,6 @@ void AArch64AsmPrinter::emitStartOfAsmFile(Module &M) {
 
   // Emit AArch64 Build Attributes
   emitAttributes(BAFlags, PAuthABIPlatform, PAuthABIVersion, TS);
-  // Emit a .note.gnu.property section with the flags.
-  TS->emitNoteSection(GNUFlags, PAuthABIPlatform, PAuthABIVersion);
 }
 
 void AArch64AsmPrinter::emitFunctionHeaderComment() {
@@ -1083,6 +1087,16 @@ void AArch64AsmPrinter::emitEndOfAsmFile(Module &M) {
   }
 
   if (TT.isOSBinFormatELF()) {
+    // Emit .note.gnu.property at end-of-file so GNU_PROPERTY_1_FRAME_CHAIN
+    // reflects every emitted function in the module.
+    uint32_t GenericGNUAndFlags = 0;
+    if (PreservesFrameChain)
+      GenericGNUAndFlags |= ELF::GNU_PROPERTY_1_FRAME_CHAIN;
+    auto *TS =
+        static_cast<AArch64TargetStreamer *>(OutStreamer->getTargetStreamer());
+    TS->emitNoteSection(GNUFlags, PAuthABIPlatform, PAuthABIVersion,
+                        GenericGNUAndFlags);
+
     // Output authenticated pointers as indirect symbols, if we have any. Each
     // stub slot is only ever written by the dynamic linker's R_AARCH64_AUTH_*
     // relocation, so it can be read-only after relocation.
