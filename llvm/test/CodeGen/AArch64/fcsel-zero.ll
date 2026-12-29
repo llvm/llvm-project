@@ -14,23 +14,27 @@ define float @foeq(float %a, float %b) {
   ret float %v
 }
 
+; ueq is also true if %a is a NaN, so the 0.0 can't be replaced by %a.
 define float @fueq(float %a, float %b) {
 ; CHECK-LABEL: fueq:
 ; CHECK:       // %bb.0:
+; CHECK-NEXT:    movi d2, #0000000000000000
 ; CHECK-NEXT:    fcmp s0, #0.0
-; CHECK-NEXT:    fcsel s1, s0, s1, eq
-; CHECK-NEXT:    fcsel s0, s0, s1, vs
+; CHECK-NEXT:    fcsel s0, s2, s1, eq
+; CHECK-NEXT:    fcsel s0, s2, s0, vs
 ; CHECK-NEXT:    ret
   %t = fcmp nsz ueq float %a, 0.0
   %v = select i1 %t, float 0.0, float %b
   ret float %v
 }
 
+; one is also false if %a is a NaN.
 define float @fone(float %a, float %b) {
 ; CHECK-LABEL: fone:
 ; CHECK:       // %bb.0:
+; CHECK-NEXT:    movi d2, #0000000000000000
 ; CHECK-NEXT:    fcmp s0, #0.0
-; CHECK-NEXT:    fcsel s0, s1, s0, mi
+; CHECK-NEXT:    fcsel s0, s1, s2, mi
 ; CHECK-NEXT:    fcsel s0, s1, s0, gt
 ; CHECK-NEXT:    ret
   %t = fcmp nsz one float %a, 0.0
@@ -63,9 +67,10 @@ define double @doeq(double %a, double %b) {
 define double @dueq(double %a, double %b) {
 ; CHECK-LABEL: dueq:
 ; CHECK:       // %bb.0:
+; CHECK-NEXT:    movi d2, #0000000000000000
 ; CHECK-NEXT:    fcmp d0, #0.0
-; CHECK-NEXT:    fcsel d1, d0, d1, eq
-; CHECK-NEXT:    fcsel d0, d0, d1, vs
+; CHECK-NEXT:    fcsel d0, d2, d1, eq
+; CHECK-NEXT:    fcsel d0, d2, d0, vs
 ; CHECK-NEXT:    ret
   %t = fcmp nsz ueq double %a, 0.0
   %v = select i1 %t, double 0.0, double %b
@@ -75,8 +80,9 @@ define double @dueq(double %a, double %b) {
 define double @done(double %a, double %b) {
 ; CHECK-LABEL: done:
 ; CHECK:       // %bb.0:
+; CHECK-NEXT:    movi d2, #0000000000000000
 ; CHECK-NEXT:    fcmp d0, #0.0
-; CHECK-NEXT:    fcsel d0, d1, d0, mi
+; CHECK-NEXT:    fcsel d0, d1, d2, mi
 ; CHECK-NEXT:    fcsel d0, d1, d0, gt
 ; CHECK-NEXT:    ret
   %t = fcmp nsz one double %a, 0.0
