@@ -3378,6 +3378,28 @@ static bool isRightShiftBitTestKnownToTerminate(Value *X, Value *BitPos,
   return Mask->countr_one() >= Pos;
 }
 
+static bool isLeftShiftBitTestKnownToTerminate(
+    Value *X, Value *BitPos, BasicBlock *Preheader,
+    const DataLayout &DL, DominatorTree *DT) {
+  using namespace PatternMatch;
+
+  uint64_t Pos;
+  unsigned Bitwidth = X->getType()->getScalarSizeInBits();
+
+  if (!X->getType()->isIntegerTy() ||
+      Bitwidth == 0 ||
+      !match(BitPos, m_ShiftAmt(Pos)) ||
+      Pos >= Bitwidth)
+    return false;
+
+  SimplifyQuery SQ(DL, DT, /*AC=*/nullptr,
+                   Preheader->getTerminator());
+
+  KnownBits Known = computeKnownBits(X, SQ);
+  APInt RelevantMask = APInt::getLowBitsSet(Bitwidth, Pos + 1);
+
+  return !(Known.One & RelevantMask).isZero();
+}
 /// Look for the following loop:
 /// \code
 ///   entry:
@@ -3464,6 +3486,10 @@ bool LoopIdiomRecognize::recognizeShiftUntilBitTest() {
   // A right shift must be guaranteed to reach a set bit at BitPos.
   if (IsRightShift && !isRightShiftBitTestKnownToTerminate(
                           X, BitPos, LoopPreheaderBB, *DL, DT)) {
+    return false;
+  }
+  if (!IsRightShift && !isLeftShiftBitTestKnownToTerminate(
+                           X, BitPos, LoopPreheaderBB, *DL, DT)) {
     return false;
   }
 
