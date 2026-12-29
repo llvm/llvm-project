@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "hdr/func/free.h"
 #include "src/__support/CPP/string_view.h"
 #include "src/stdio/scanf_core/converter.h"
 #include "src/stdio/scanf_core/core_structs.h"
@@ -284,4 +285,193 @@ TEST(LlvmLibcScanfConverterTest, ScansetConv) {
   ASSERT_EQ(reader.chars_read(), size_t(21));
   ASSERT_EQ(LIBC_NAMESPACE::cpp::string_view(result, 1),
             LIBC_NAMESPACE::cpp::string_view("g", 1));
+}
+
+TEST(LlvmLibcScanfConverterTest, StringConvAllocate) {
+  const char *str = "abcDEF123 654LKJihg   ";
+  char *result = nullptr;
+  LIBC_NAMESPACE::scanf_core::StringReader reader(str, sizeof(str));
+
+  LIBC_NAMESPACE::scanf_core::FormatSection conv;
+  conv.has_conv = true;
+  conv.conv_name = 's';
+  conv.flags = LIBC_NAMESPACE::scanf_core::ALLOCATE;
+  conv.output_ptr = &result;
+
+  ASSERT_EQ(LIBC_NAMESPACE::scanf_core::convert(&reader, conv),
+            static_cast<int>(LIBC_NAMESPACE::scanf_core::READ_OK));
+  ASSERT_EQ(reader.chars_read(), size_t(9));
+  ASSERT_NE(result, static_cast<char *>(nullptr));
+  ASSERT_STREQ(result, "abcDEF123");
+  ::free(result);
+  result = nullptr;
+
+  conv.max_width = 5;
+  ASSERT_EQ(LIBC_NAMESPACE::scanf_core::convert(&reader, conv),
+            static_cast<int>(LIBC_NAMESPACE::scanf_core::READ_OK));
+  ASSERT_EQ(reader.chars_read(), size_t(15));
+  ASSERT_NE(result, static_cast<char *>(nullptr));
+  ASSERT_STREQ(result, "654LK");
+  ::free(result);
+  result = nullptr;
+
+  conv.max_width = -1;
+  ASSERT_EQ(LIBC_NAMESPACE::scanf_core::convert(&reader, conv),
+            static_cast<int>(LIBC_NAMESPACE::scanf_core::READ_OK));
+  ASSERT_EQ(reader.chars_read(), size_t(19));
+  ASSERT_NE(result, static_cast<char *>(nullptr));
+  ASSERT_STREQ(result, "Jihg");
+  ::free(result);
+
+  // Matching failure should not allocate or modify the destination pointer.
+  char sentinel = 'x';
+  result = &sentinel;
+  ASSERT_EQ(LIBC_NAMESPACE::scanf_core::convert(&reader, conv),
+            static_cast<int>(LIBC_NAMESPACE::scanf_core::MATCHING_FAILURE));
+  ASSERT_EQ(result, &sentinel);
+}
+
+TEST(LlvmLibcScanfConverterTest, StringConvAllocateNoWrite) {
+  const char *str = "abcDEF123 654";
+  LIBC_NAMESPACE::scanf_core::StringReader reader(str, sizeof(str));
+
+  LIBC_NAMESPACE::scanf_core::FormatSection conv;
+  conv.has_conv = true;
+  conv.conv_name = 's';
+  conv.flags = static_cast<LIBC_NAMESPACE::scanf_core::FormatFlags>(
+      LIBC_NAMESPACE::scanf_core::NO_WRITE |
+      LIBC_NAMESPACE::scanf_core::ALLOCATE);
+
+  ASSERT_EQ(LIBC_NAMESPACE::scanf_core::convert(&reader, conv),
+            static_cast<int>(LIBC_NAMESPACE::scanf_core::READ_OK));
+  ASSERT_EQ(reader.chars_read(), size_t(9));
+}
+
+TEST(LlvmLibcScanfConverterTest, CharsConvAllocate) {
+  const char *str = "a bc";
+  char *result = nullptr;
+  LIBC_NAMESPACE::scanf_core::StringReader reader(str, sizeof(str));
+
+  LIBC_NAMESPACE::scanf_core::FormatSection conv;
+  conv.has_conv = true;
+  conv.conv_name = 'c';
+  conv.flags = LIBC_NAMESPACE::scanf_core::ALLOCATE;
+  conv.output_ptr = &result;
+
+  ASSERT_EQ(LIBC_NAMESPACE::scanf_core::convert(&reader, conv),
+            static_cast<int>(LIBC_NAMESPACE::scanf_core::READ_OK));
+  ASSERT_EQ(reader.chars_read(), size_t(1));
+  ASSERT_NE(result, static_cast<char *>(nullptr));
+  ASSERT_EQ(result[0], 'a');
+  ::free(result);
+  result = nullptr;
+
+  conv.max_width = 10;
+  ASSERT_EQ(LIBC_NAMESPACE::scanf_core::convert(&reader, conv),
+            static_cast<int>(LIBC_NAMESPACE::scanf_core::READ_OK));
+  ASSERT_EQ(reader.chars_read(), size_t(4));
+  ASSERT_NE(result, static_cast<char *>(nullptr));
+  ASSERT_EQ(LIBC_NAMESPACE::cpp::string_view(result, 3),
+            LIBC_NAMESPACE::cpp::string_view(" bc", 3));
+  ::free(result);
+
+  char sentinel = 'x';
+  result = &sentinel;
+  ASSERT_EQ(LIBC_NAMESPACE::scanf_core::convert(&reader, conv),
+            static_cast<int>(LIBC_NAMESPACE::scanf_core::MATCHING_FAILURE));
+  ASSERT_EQ(result, &sentinel);
+}
+
+TEST(LlvmLibcScanfConverterTest, ScansetConvAllocate) {
+  const char *str = "abc123";
+  char *result = nullptr;
+  LIBC_NAMESPACE::scanf_core::StringReader reader(str, sizeof(str));
+
+  LIBC_NAMESPACE::scanf_core::FormatSection conv;
+  conv.has_conv = true;
+  conv.conv_name = '[';
+  conv.flags = LIBC_NAMESPACE::scanf_core::ALLOCATE;
+  conv.output_ptr = &result;
+  conv.scan_set.set_range('a', 'z');
+
+  ASSERT_EQ(LIBC_NAMESPACE::scanf_core::convert(&reader, conv),
+            static_cast<int>(LIBC_NAMESPACE::scanf_core::READ_OK));
+  ASSERT_EQ(reader.chars_read(), size_t(3));
+  ASSERT_NE(result, static_cast<char *>(nullptr));
+  ASSERT_STREQ(result, "abc");
+  ::free(result);
+
+  char sentinel = 'x';
+  result = &sentinel;
+  ASSERT_EQ(LIBC_NAMESPACE::scanf_core::convert(&reader, conv),
+            static_cast<int>(LIBC_NAMESPACE::scanf_core::MATCHING_FAILURE));
+  ASSERT_EQ(reader.chars_read(), size_t(3));
+  ASSERT_EQ(result, &sentinel);
+}
+
+TEST(LlvmLibcScanfConverterTest, StringConvAllocateGrowthBoundaries) {
+  constexpr size_t LENGTHS[] = {1, 62, 63, 64, 65, 127, 128, 129, 200};
+  for (size_t len : LENGTHS) {
+    char input[201];
+    for (size_t i = 0; i < len; ++i)
+      input[i] = static_cast<char>('a' + (i % 26));
+    input[len] = '\0';
+
+    // %ms
+    {
+      char *result = nullptr;
+      LIBC_NAMESPACE::scanf_core::StringReader reader(input, len + 1);
+      LIBC_NAMESPACE::scanf_core::FormatSection conv;
+      conv.has_conv = true;
+      conv.conv_name = 's';
+      conv.flags = LIBC_NAMESPACE::scanf_core::ALLOCATE;
+      conv.output_ptr = &result;
+
+      ASSERT_EQ(LIBC_NAMESPACE::scanf_core::convert(&reader, conv),
+                static_cast<int>(LIBC_NAMESPACE::scanf_core::READ_OK));
+      ASSERT_EQ(reader.chars_read(), len);
+      ASSERT_NE(result, static_cast<char *>(nullptr));
+      ASSERT_STREQ(result, input);
+      ::free(result);
+    }
+
+    // %<len>mc
+    {
+      char *result = nullptr;
+      LIBC_NAMESPACE::scanf_core::StringReader reader(input, len + 1);
+      LIBC_NAMESPACE::scanf_core::FormatSection conv;
+      conv.has_conv = true;
+      conv.conv_name = 'c';
+      conv.flags = LIBC_NAMESPACE::scanf_core::ALLOCATE;
+      conv.max_width = static_cast<int>(len);
+      conv.output_ptr = &result;
+
+      ASSERT_EQ(LIBC_NAMESPACE::scanf_core::convert(&reader, conv),
+                static_cast<int>(LIBC_NAMESPACE::scanf_core::READ_OK));
+      ASSERT_EQ(reader.chars_read(), len);
+      ASSERT_NE(result, static_cast<char *>(nullptr));
+      ASSERT_EQ(LIBC_NAMESPACE::cpp::string_view(result, len),
+                LIBC_NAMESPACE::cpp::string_view(input, len));
+      ::free(result);
+    }
+
+    // %m[a-z]
+    {
+      char *result = nullptr;
+      LIBC_NAMESPACE::scanf_core::StringReader reader(input, len + 1);
+      LIBC_NAMESPACE::scanf_core::FormatSection conv;
+      conv.has_conv = true;
+      conv.conv_name = '[';
+      conv.flags = LIBC_NAMESPACE::scanf_core::ALLOCATE;
+      conv.scan_set.set_range('a', 'z');
+      conv.output_ptr = &result;
+
+      ASSERT_EQ(LIBC_NAMESPACE::scanf_core::convert(&reader, conv),
+                static_cast<int>(LIBC_NAMESPACE::scanf_core::READ_OK));
+      ASSERT_EQ(reader.chars_read(), len);
+      ASSERT_NE(result, static_cast<char *>(nullptr));
+      ASSERT_STREQ(result, input);
+      ::free(result);
+    }
+  }
 }
