@@ -5,7 +5,7 @@
 ; Test to confirm loop is not a candidate for LoopVersioningLICM.
 ;
 ; CHECK: Loop: Loop at depth 2 containing: %for.body3<header><latch><exiting>
-; CHECK-NEXT:    LAA: Runtime check not found !!
+; CHECK-NEXT:    Invariant not found !!
 ; CHECK-NEXT:    Loop instructions not suitable for LoopVersioningLICM
 
 define i32 @foo(ptr nocapture %var1, i32 %itr) #0 {

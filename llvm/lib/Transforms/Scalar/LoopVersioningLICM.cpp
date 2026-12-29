@@ -362,6 +362,17 @@ bool LoopVersioningLICM::legalLoopInstructions() {
   InvariantCounter = 0;
   IsReadOnlyLoop = true;
   using namespace ore;
+  // Loop should have at least one invariant load or store instruction. Check
+  // this first since LoopAccessInfo is quadratic in the number of accesses.
+  if (none_of(CurLoop->blocks(), [&](BasicBlock *BB) {
+        return any_of(*BB, [&](Instruction &I) {
+          Value *Ptr = getLoadStorePointerOperand(&I);
+          return Ptr && SE->isLoopInvariant(SE->getSCEV(Ptr), CurLoop);
+        });
+      })) {
+    LLVM_DEBUG(dbgs() << "    Invariant not found !!\n");
+    return false;
+  }
   // Get LoopAccessInfo from current loop via the proxy.
   LAI = &LAIs.getInfo(*CurLoop, /*AllowPartial=*/true);
   // Check LoopAccessInfo for need of runtime check.
@@ -398,11 +409,7 @@ bool LoopVersioningLICM::legalLoopInstructions() {
     });
     return false;
   }
-  // Loop should have at least one invariant load or store instruction.
-  if (!InvariantCounter) {
-    LLVM_DEBUG(dbgs() << "    Invariant not found !!\n");
-    return false;
-  }
+  assert(InvariantCounter && "Loop has no invariant access");
   // Read only loop not allowed.
   if (IsReadOnlyLoop) {
     LLVM_DEBUG(dbgs() << "    Found a read-only loop!\n");
