@@ -14173,6 +14173,9 @@ SDValue DAGCombiner::visitVECTOR_COMPRESS(SDNode *N) {
       if (MaskI.isUndef())
         continue;
 
+      // Mask lanes are logically i1, but a legalized BUILD_VECTOR can hold
+      // wider operands (e.g. i8 -1) where TLI.isConstTrueVal checks scalar
+      // boolean contents. Test bit 0 directly.
       if (MaskI->getAsAPIntVal()[0]) {
         SDValue VecI = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, ScalarVT, Vec,
                                    DAG.getVectorIdxConstant(I, DL));
