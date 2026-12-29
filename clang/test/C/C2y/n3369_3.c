@@ -211,7 +211,9 @@ void test5() {
   // previously returning the size of all VLA dimensions multiplied together
   // to get the total element count rather than the element count for a single
   // array rank. See GH141409
-  const int j = 2;
+  // The initializer is not an integer constant expression, so j is not a named
+  // constant (WG14 N3693) and arr is a VLA.
+  const int j = (int)(2.0 + 0.0);
   int arr[1][j + 2][j + 3][j + 4];
   int a = _Countof arr;
   int b = _Countof *arr;
