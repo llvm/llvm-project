@@ -2510,6 +2510,16 @@ private:
                                ArrayRef<Value *> VectorizedVals,
                                SmallPtrSetImpl<Value *> &CheckedExtracts);
 
+  /// \returns the alignment for the consecutive vector load or store of
+  /// \p VecTy through \p Ptr, given the common alignment \p Alignment of the
+  /// scalars and the load or store \p CtxI. If the target reports the vector
+  /// access as slower than the scalar accesses at that alignment, returns the
+  /// alignment that can be achieved by raising the alignment of the
+  /// underlying object, at most the access size, if that makes the access
+  /// cheaper. If \p Enforce is set, the alignment of the object is raised.
+  Align getVectorAccessAlignment(Value *Ptr, Type *VecTy, Align Alignment,
+                                 const Instruction *CtxI, bool Enforce) const;
+
   /// Checks if \p I is not deleted, not part of the tree and not used by the
   /// ignored users of the tree. A copyable lane is also the operand of its
   /// lane, so it is vectorized or gathered in the operand node. Returns false
@@ -17992,6 +18002,44 @@ BoUpSLP::getGatherNodeCost(const TreeEntry *E, Type *ScalarTy,
   return Cost;
 }
 
+Align BoUpSLP::getVectorAccessAlignment(Value *Ptr, Type *VecTy,
+                                        Align Alignment,
+                                        const Instruction *CtxI,
+                                        bool Enforce) const {
+  uint64_t VecBits = DL->getTypeStoreSizeInBits(VecTy).getFixedValue();
+  uint64_t ElemBits =
+      DL->getTypeStoreSizeInBits(VecTy->getScalarType()).getFixedValue();
+  if (Alignment.value() * 8 >= VecBits || ElemBits == 0)
+    return Alignment;
+  // Compare the relative speeds, as the LoadStoreVectorizer does.
+  LLVMContext &Ctx = VecTy->getContext();
+  unsigned AS = Ptr->getType()->getPointerAddressSpace();
+  unsigned ScalarSpeed = 0, VectorSpeed = 0;
+  if (!TTI->allowsMisalignedMemoryAccesses(Ctx, ElemBits, AS, Alignment,
+                                           &ScalarSpeed) ||
+      (TTI->allowsMisalignedMemoryAccesses(Ctx, VecBits, AS, Alignment,
+                                           &VectorSpeed) &&
+       VectorSpeed >= ScalarSpeed))
+    return Alignment;
+  Align PrefAlign(llvm::bit_floor(VecBits / 8));
+  Align NewAlign = std::min(
+      getAchievableAlignment(Ptr, PrefAlign, *DL, CtxI, AC, DT), PrefAlign);
+  if (NewAlign <= Alignment)
+    return Alignment;
+  // Only raise the alignment of the object if that makes the access cheaper.
+  constexpr TTI::TargetCostKind CostKind = TTI::TCK_RecipThroughput;
+  unsigned Opcode = CtxI->getOpcode();
+  if (TTI->getMemoryOpCost(Opcode, VecTy, NewAlign, AS, CostKind) >=
+      TTI->getMemoryOpCost(Opcode, VecTy, Alignment, AS, CostKind))
+    return Alignment;
+  if (Enforce)
+    NewAlign = std::min(
+        getOrEnforceKnownAlignment(Ptr, NewAlign, *DL, CtxI, AC, DT,
+                                   /*LookThroughOffsets=*/true),
+        PrefAlign);
+  return std::max(Alignment, NewAlign);
+}
+
 InstructionCost
 BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
                       SmallPtrSetImpl<Value *> &CheckedExtracts) {
@@ -19239,10 +19287,14 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
 
         } else {
           LoadInst *FirstLI = E->getFirstLoad();
+          const uint64_t Shift = getVectorLoadShift(E->Scalars);
+          Align Alignment = commonAlignment(FirstLI->getAlign(), Shift);
+          if (!Shift)
+            Alignment =
+                getVectorAccessAlignment(FirstLI->getPointerOperand(), VecTy,
+                                         Alignment, FirstLI, /*Enforce=*/false);
           VecLdCost = TTI->getMemoryOpCost(
-              Instruction::Load, VecTy,
-              commonAlignment(FirstLI->getAlign(),
-                              getVectorLoadShift(E->Scalars)),
+              Instruction::Load, VecTy, Alignment,
               FirstLI->getPointerAddressSpace(), CostKind,
               TTI::getOperandInfo(FirstLI->getPointerOperand()));
         }
@@ -19393,9 +19445,12 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
               BaseSI->getPointerAddressSpace(), CostKind);
         } else {
           TTI::OperandValueInfo OpInfo = TTI::getOperandInfo(E->getOperand(0));
-          VecStCost = TTI->getMemoryOpCost(
-              Instruction::Store, VecTy, BaseSI->getAlign(),
-              BaseSI->getPointerAddressSpace(), CostKind, OpInfo);
+          Align Alignment = getVectorAccessAlignment(
+              BaseSI->getPointerOperand(), VecTy, BaseSI->getAlign(), BaseSI,
+              /*Enforce=*/false);
+          VecStCost = TTI->getMemoryOpCost(Instruction::Store, VecTy, Alignment,
+                                           BaseSI->getPointerAddressSpace(),
+                                           CostKind, OpInfo);
         }
       }
       return VecStCost + CommonCost;
@@ -27500,11 +27555,14 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
         LI = E->getFirstLoad();
         PO = LI->getPointerOperand();
         const uint64_t Shift = getVectorLoadShift(E->Scalars);
+        Align Alignment = commonAlignment(LI->getAlign(), Shift);
         if (Shift)
           PO = Builder.CreatePtrAddWithSignedOffset(
               PO, -static_cast<int64_t>(Shift));
-        NewLI = Builder.CreateAlignedLoad(
-            VecTy, PO, commonAlignment(LI->getAlign(), Shift));
+        else
+          Alignment = getVectorAccessAlignment(PO, VecTy, Alignment, LI,
+                                               /*Enforce=*/true);
+        NewLI = Builder.CreateAlignedLoad(VecTy, PO, Alignment);
       } else if (E->State == TreeEntry::CompressVectorize) {
         auto [IsMasked, InterleaveFactor, CompressMask, LoadVecTy] =
             Candidate.CompressEntryToData.at(E);
@@ -27653,7 +27711,9 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
       Value *Ptr = SI->getPointerOperand();
       Instruction *ST;
       if (E->State == TreeEntry::Vectorize) {
-        ST = Builder.CreateAlignedStore(VecValue, Ptr, SI->getAlign());
+        Align Alignment = getVectorAccessAlignment(Ptr, VecTy, SI->getAlign(),
+                                                   SI, /*Enforce=*/true);
+        ST = Builder.CreateAlignedStore(VecValue, Ptr, Alignment);
       } else if (E->State == TreeEntry::ExpandVectorize) {
         const StridedPtrInfo &SPtrInfo =
             Candidate.TreeEntryToStridedPtrInfoMap.at(E);
