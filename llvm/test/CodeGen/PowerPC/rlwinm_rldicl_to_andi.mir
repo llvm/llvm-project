@@ -75,6 +75,16 @@
     ret i64 %a, !dbg !21
   }
 
+  define i64 @testRLDICLNoGPRUseSameValueDbgUse(i64 %a, i64 %b) !dbg !22 {
+  entry:
+    ret i64 %a
+  }
+
+  define signext i32 @testRLWINMSingleUseDefSameImmDbgUse(i32 signext %a) !dbg !26 {
+  entry:
+    ret i32 %a
+  }
+
   attributes #0 = { norecurse nounwind readnone "correctly-rounded-divide-sqrt-fp-math"="false" "disable-tail-calls"="false" "less-precise-fpmad"="false" "frame-pointer"="none" "no-infs-fp-math"="false" "no-jump-tables"="false" "no-nans-fp-math"="false" "no-signed-zeros-fp-math"="false" "no-trapping-math"="false" "stack-protector-buffer-size"="8" "target-cpu"="ppc64le" "target-features"="+altivec,+bpermd,+crypto,+direct-move,+extdiv,+htm,+power8-vector,+vsx,-power9-vector" "use-soft-float"="false" }
 
   !llvm.dbg.cu = !{!3}
@@ -103,6 +113,14 @@
   !19 = !{!20}
   !20 = !DILocalVariable(name: "r", scope: !18, file: !4, line: 3, type: !8)
   !21 = !DILocation(line: 3, column: 1, scope: !18)
+  !22 = distinct !DISubprogram(name: "testRLDICLNoGPRUseSameValueDbgUse", scope: !4, file: !4, line: 4, type: !6, scopeLine: 4, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !3, retainedNodes: !23)
+  !23 = !{!24}
+  !24 = !DILocalVariable(name: "r", scope: !22, file: !4, line: 4, type: !8)
+  !25 = !DILocation(line: 4, column: 1, scope: !22)
+  !26 = distinct !DISubprogram(name: "testRLWINMSingleUseDefSameImmDbgUse", scope: !4, file: !4, line: 5, type: !6, scopeLine: 5, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !3, retainedNodes: !27)
+  !27 = !{!28}
+  !28 = !DILocalVariable(name: "r", scope: !26, file: !4, line: 5, type: !9)
+  !29 = !DILocation(line: 5, column: 1, scope: !26)
 
 ...
 ---
@@ -402,7 +420,8 @@ body:             |
 ...
 ---
 # The rotate result has only a debug use, so the rotate is still rewritten,
-# and the DBG_VALUE of the changed GPR result becomes undef.
+# and the DBG_VALUE of the changed GPR result becomes undef. The load-immediate
+# does not change, so its DBG_VALUE stays valid.
 name:            testRLDICLNoGPRUseNonZeroDbgUse
 # CHECK: testRLDICLNoGPRUseNonZeroDbgUse
 # CHECK-LATE: testRLDICLNoGPRUseNonZeroDbgUse
@@ -417,6 +436,9 @@ body:             |
 
     %1:g8rc_and_g8rc_nox0 = COPY $x4, debug-location !13
     %0:g8rc_and_g8rc_nox0 = LI8 -11, debug-location !13
+    DBG_VALUE %0, $noreg, !12, !DIExpression(), debug-location !13
+    ; CHECK: %0:g8rc_and_g8rc_nox0 = LI8 -11
+    ; CHECK-NEXT: DBG_VALUE %0, $noreg
     %2:g8rc = RLDICL_rec %0, 2, 49, implicit-def $cr0, debug-location !13
     DBG_VALUE %2, $noreg, !12, !DIExpression(), debug-location !13
     ; CHECK: ANDI8_rec %0, 65525, implicit-def $cr0
@@ -472,5 +494,52 @@ body:             |
     %4:g8rc = ISEL8 %0, %1, %3.sub_eq, debug-location !21
     $x3 = COPY %4, debug-location !21
     BLR8 implicit $lr8, implicit $rm, implicit $x3, debug-location !21
+
+...
+---
+# The rotate result is the low 16 bits of the immediate, which ANDI8_rec also
+# produces, so the DBG_VALUE of the result stays valid.
+name:            testRLDICLNoGPRUseSameValueDbgUse
+# CHECK: testRLDICLNoGPRUseSameValueDbgUse
+# CHECK-LATE: testRLDICLNoGPRUseSameValueDbgUse
+alignment:       16
+tracksRegLiveness: true
+liveins:
+  - { reg: '$x3', virtual-reg: '%0' }
+  - { reg: '$x4', virtual-reg: '%1' }
+body:             |
+  bb.0.entry:
+    liveins: $x3, $x4
+
+    %1:g8rc_and_g8rc_nox0 = COPY $x4, debug-location !25
+    %0:g8rc_and_g8rc_nox0 = LI8 -11, debug-location !25
+    %2:g8rc = RLDICL_rec %0, 0, 48, implicit-def $cr0, debug-location !25
+    DBG_VALUE %2, $noreg, !24, !DIExpression(), debug-location !25
+    ; CHECK: %2:g8rc = ANDI8_rec %0, 65525, implicit-def $cr0
+    ; CHECK-NEXT: DBG_VALUE %2, $noreg
+    %3:crrc = COPY killed $cr0, debug-location !25
+    %4:g8rc = ISEL8 %0, %1, %3.sub_eq, debug-location !25
+    $x3 = COPY %4, debug-location !25
+    BLR8 implicit $lr8, implicit $rm, implicit $x3, debug-location !25
+
+...
+---
+# The rotate does not change the value, so the load-immediate keeps its
+# immediate and its DBG_VALUE stays valid.
+name:            testRLWINMSingleUseDefSameImmDbgUse
+# CHECK: testRLWINMSingleUseDefSameImmDbgUse
+# CHECK-LATE: testRLWINMSingleUseDefSameImmDbgUse
+tracksRegLiveness: true
+body:             |
+  bb.0.entry:
+    %0:gprc = LI 11, debug-location !29
+    DBG_VALUE %0, $noreg, !28, !DIExpression(), debug-location !29
+    ; CHECK: %0:gprc = LI 11
+    ; CHECK-NEXT: DBG_VALUE %0, $noreg
+    ; CHECK: ANDI8_rec {{.*}}, 11, implicit-def $cr0
+    %1:gprc = RLWINM_rec %0, 0, 0, 31, implicit-def $cr0, debug-location !29
+    %2:crrc = COPY killed $cr0, debug-location !29
+    $x3 = EXTSW_32_64 %1, debug-location !29
+    BLR8 implicit $lr8, implicit $rm, implicit $x3, debug-location !29
 
 ...

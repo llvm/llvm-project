@@ -4861,8 +4861,10 @@ bool PPCInstrInfo::simplifyToLI(MachineInstr &MI, MachineInstr &DefMI,
                  MRI->use_nodbg_empty(DstReg)) {
           if (NewImm) {
             assert(Immediate && "Transformation converted zero to non-zero?");
-            // The replacement preserves the CR result but not the GPR result.
-            MRI->markUsesInDebugValueAsUndef(DstReg);
+            // The replacement preserves the CR result, but it may change the
+            // GPR result.
+            if (NewImm != static_cast<uint16_t>(Immediate))
+              MRI->markUsesInDebugValueAsUndef(DstReg);
             NewImm = Immediate;
           }
         } else if (ImmChanged)
