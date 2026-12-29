@@ -21394,6 +21394,15 @@ static bool isCopyFromRegOfInlineAsm(const SDNode *N) {
   return false;
 }
 
+/// Return true if \p Reg is a callbr output that the INLINEASM_BR in the
+/// callbr's block defines. The callbr's indirect destinations read the output
+/// from it at their tops, where the read isn't glued to the asm.
+[[maybe_unused]]
+static bool isCallBrOutputRead(Register Reg, const MachineRegisterInfo &MRI) {
+  const MachineInstr *Def = MRI.getVRegDef(Reg);
+  return Def && Def->getOpcode() == TargetOpcode::INLINEASM_BR;
+}
+
 bool SITargetLowering::isSDNodeSourceOfDivergence(const SDNode *N,
                                                   FunctionLoweringInfo *FLI,
                                                   UniformityInfo *UA) const {
@@ -21411,7 +21420,8 @@ bool SITargetLowering::isSDNodeSourceOfDivergence(const SDNode *N,
     if (const Value *V = FLI->getValueFromVirtualReg(R->getReg()))
       return UA->isDivergentAtDef(V);
 
-    assert(Reg == FLI->DemoteRegister || isCopyFromRegOfInlineAsm(N));
+    assert(Reg == FLI->DemoteRegister || isCopyFromRegOfInlineAsm(N) ||
+           isCallBrOutputRead(Reg, MRI));
     return !TRI->isSGPRReg(MRI, Reg);
   }
   case ISD::LOAD: {

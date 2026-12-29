@@ -2140,6 +2140,11 @@ foreach vt = [i32, v2i16] in {
   >;
 }
 
+def : GCNPat<
+  (v2i32 (UniformUnaryFrag<not> (xor_oneuse v2i32:$src0, v2i32:$src1))),
+  (S_XNOR_B64 SSrc_b64:$src0, SSrc_b64:$src1)
+>;
+
 // Logical operations on lane masks combined with a NOT.
 multiclass LaneMaskNotPats<Instruction AndN2, Instruction OrN2,
                            Instruction Nand, Instruction Nor,
