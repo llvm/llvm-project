@@ -1501,6 +1501,8 @@ std::error_code SampleProfileReaderExtBinaryBase::readImpl() {
             hasSecFlag(Entry, SecFuncMetadataFlags::SecFlagIsProbeBased);
         FunctionSamples::ProfileIsProbeBased = ProfileIsProbeBased;
         continue;
+      // Read non-function sections (e.g. SecProfSummary, SecDataAccessProfile)
+      // normally below.
       default:
         break;
       }

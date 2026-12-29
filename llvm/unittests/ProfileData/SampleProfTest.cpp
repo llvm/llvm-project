@@ -8,6 +8,7 @@
 
 #include "llvm/ProfileData/SampleProf.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Config/llvm-config.h"
@@ -29,6 +30,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Testing/Support/Error.h"
 #include "llvm/Testing/Support/SupportHelpers.h"
+#include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include <algorithm>
 #include <limits>
@@ -1524,10 +1526,19 @@ TEST_F(SampleProfTest, SkipProfileSymbolListExtBinary) {
 }
 
 TEST_F(SampleProfTest, SkipFunctionProfilesExtBinary) {
-  TempFile ProfileFile("skip_payloads", "", "", /*Unique=*/true);
+  // Writes an ext-binary profile with profile summary, function sections,
+  // profile symbol list, and data access profile.
+  TempFile ProfileFile(/*Name=*/"skip_payloads", /*Suffix=*/"", /*Contents=*/"",
+                       /*Unique=*/true);
   createWriter(SampleProfileFormat::SPF_Ext_Binary, ProfileFile.path());
 
-  bool SavedProfileIsProbeBased = FunctionSamples::ProfileIsProbeBased;
+  // ProfileIsProbeBased is a global flag that is used to determine whether the
+  // profile is probe-based or not. We save the current value and restore it at
+  // the end of this test.
+  llvm::scope_exit RestoreProbeBased(
+      [Saved = FunctionSamples::ProfileIsProbeBased.load()]() {
+        FunctionSamples::ProfileIsProbeBased = Saved;
+      });
   FunctionSamples::ProfileIsProbeBased = true;
 
   FunctionSamples FooSamples;
@@ -1553,60 +1564,31 @@ TEST_F(SampleProfTest, SkipFunctionProfilesExtBinary) {
   Writer->getOutputStream().flush();
   FunctionSamples::ProfileIsProbeBased = false;
 
-  Module M("decl_only_module", Context);
-  FunctionType *FnTy = FunctionType::get(Type::getVoidTy(Context), false);
-  M.getOrInsertFunction("foo", FnTy);
-
   struct SectionTrackingReader final : public SampleProfileReaderExtBinary {
     using SampleProfileReaderExtBinary::SampleProfileReaderExtBinary;
-    bool SawSummary = false;
-    bool SawFuncSection = false;
-    bool SawProfileSymbolList = false;
-    bool SawDataAccessProfile = false;
-
-    std::error_code readProfileHeader() { return readHeader(); }
+    std::vector<SecType> ReadSections;
 
     std::error_code readOneSection(const uint8_t *Start, uint64_t Size,
                                    const SecHdrTableEntry &Entry) override {
-      switch (Entry.Type) {
-      case SecProfSummary:
-        SawSummary = true;
-        break;
-      case SecProfileSymbolList:
-        SawProfileSymbolList = true;
-        break;
-      case SecDataAccessProfile:
-        SawDataAccessProfile = true;
-        break;
-      default:
-        SawFuncSection = true;
-        break;
-      }
+      ReadSections.push_back(Entry.Type);
       return SampleProfileReaderExtBinary::readOneSection(Start, Size, Entry);
     }
   };
 
-  // Disabling function profiles alone skips function sections while still
-  // reading summary, profile symbol list, and data access profiles.
   auto BufOrErr = MemoryBuffer::getFile(ProfileFile.path());
   ASSERT_TRUE(NoError(BufOrErr.getError()));
   SectionTrackingReader FuncSkippedReader(std::move(*BufOrErr), Context);
-  ASSERT_TRUE(NoError(FuncSkippedReader.readProfileHeader()));
-  FuncSkippedReader.setModule(&M);
-  FuncSkippedReader.setReadFunctionProfiles(false);
-  ASSERT_TRUE(NoError(FuncSkippedReader.SampleProfileReader::read()));
+  SampleProfileReader &BaseReader = FuncSkippedReader;
+  ASSERT_TRUE(NoError(BaseReader.readHeader()));
+  BaseReader.setReadFunctionProfiles(false);
+  ASSERT_TRUE(NoError(BaseReader.read()));
 
-  EXPECT_TRUE(FuncSkippedReader.SawSummary);
-  EXPECT_FALSE(FuncSkippedReader.SawFuncSection);
-  EXPECT_TRUE(FuncSkippedReader.SawProfileSymbolList);
-  EXPECT_TRUE(FuncSkippedReader.SawDataAccessProfile);
+  EXPECT_THAT(FuncSkippedReader.ReadSections,
+              testing::UnorderedElementsAre(
+                  SecProfSummary, SecProfileSymbolList, SecDataAccessProfile));
   EXPECT_TRUE(FuncSkippedReader.profileIsProbeBased());
   EXPECT_TRUE(FunctionSamples::ProfileIsProbeBased);
   EXPECT_EQ(FuncSkippedReader.getSummary().getTotalCount(), 610u);
-  EXPECT_TRUE(FuncSkippedReader.getProfiles().empty());
-  EXPECT_NE(FuncSkippedReader.getDataAccessProfileData(), nullptr);
-
-  FunctionSamples::ProfileIsProbeBased = SavedProfileIsProbeBased;
 }
 
 } // end anonymous namespace

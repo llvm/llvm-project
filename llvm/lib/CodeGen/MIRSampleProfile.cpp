@@ -289,8 +289,12 @@ bool MIRProfileLoader::doInitialization(Module &M) {
 
   Reader = std::move(ReaderOrErr.get());
   Reader->setReadProfileSymbolList(false);
-  Reader->setReadFunctionProfiles(
-      llvm::any_of(M, [](const Function &F) { return !F.isDeclaration(); }));
+  const bool HasDefinedFunctions =
+      llvm::any_of(M, [](const Function &F) { return !F.isDeclaration(); });
+  Reader->setReadFunctionProfiles(HasDefinedFunctions);
+  if (!HasDefinedFunctions)
+    LLVM_DEBUG(dbgs() << "Skip reading function profiles for declaration-only "
+                         "module\n");
   Reader->setModule(&M);
   ProfileIsValid = (Reader->read() == sampleprof_error::success);
 
