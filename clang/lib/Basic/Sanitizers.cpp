@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "clang/Basic/Sanitizers.h"
+#include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/Hashing.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/Support/Format.h"
@@ -94,12 +95,12 @@ bool clang::parseSanitizerWeightedValue(StringRef Value, bool AllowGroups,
   if (!ParsedKind)
     return false;
   auto [N, W] = Value.split('=');
-  double A;
-  if (W.getAsDouble(A) || A < 0.0 || A > 1.0)
+  std::optional<double> A = llvm::getAsDouble(W);
+  if (!A || *A < 0.0 || *A > 1.0)
     return false;
   // AllowGroups is already taken into account for ParsedKind,
   // hence we unconditionally expandSanitizerGroups.
-  Cutoffs.set(expandSanitizerGroups(ParsedKind), A);
+  Cutoffs.set(expandSanitizerGroups(ParsedKind), *A);
   return true;
 }
 

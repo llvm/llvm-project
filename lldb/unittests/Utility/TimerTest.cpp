@@ -8,6 +8,7 @@
 
 #include "lldb/Utility/Timer.h"
 #include "lldb/Utility/StreamString.h"
+#include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
@@ -39,13 +40,13 @@ std::optional<CategoryStats> ParseCategory(llvm::StringRef dump,
       continue;
     if (matches[5] != category)
       continue;
-    CategoryStats stats;
-    if (matches[1].getAsDouble(stats.seconds) ||
-        matches[2].getAsDouble(stats.total) ||
-        matches[3].getAsDouble(stats.child) ||
-        matches[4].getAsInteger(10, stats.count))
+    auto Seconds = llvm::getAsDouble(matches[1]);
+    auto Total = llvm::getAsDouble(matches[2]);
+    auto Child = llvm::getAsDouble(matches[3]);
+    int Count;
+    if (!Seconds || !Total || !Child || matches[4].getAsInteger(10, Count))
       return std::nullopt;
-    return stats;
+    return CategoryStats{*Seconds, *Total, *Child, Count};
   }
   return std::nullopt;
 }

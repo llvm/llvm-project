@@ -240,6 +240,9 @@ Makes programs 10x faster by doing Special New Thing.
   only to allow incremental migration of LLVM IR tests, and will be removed in
   the near future.
 
+* Removed `StringRef::getAsDouble()`. Use `llvm::getAsDouble()` from
+  `llvm/ADT/APFloat.h` instead.
+
 ### Changes to building LLVM
 
 * The minimum required CMake version to build LLVM has been raised from 3.20.0

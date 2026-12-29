@@ -11864,4 +11864,26 @@ TEST(APFloatTest, UserDefinedSemanticsOneBit) {
   EXPECT_EQ(Prod.multiply(MInf, RM), APFloat::opOK);
   ExpectInf(Prod, false);
 }
+
+TEST(APFloatTest, getAsDouble) {
+  struct DoubleCase {
+    const char *Str;
+    bool AllowInexact;
+    std::optional<double> Expected;
+  };
+  constexpr DoubleCase Cases[] = {
+      {"0", false, 0.0},
+      {"0.0", false, 0.0},
+      {"-0.0", false, -0.0},
+      {"123.45", false, std::nullopt},
+      {"123.45", true, 123.45},
+      {"1.8e308", true, std::numeric_limits<double>::infinity()},
+      {"1.8e308", false, std::nullopt},
+      {"0x0.0000000000001P-1023", false, std::nullopt},
+      {"0x0.0000000000001P-1023", true, 0.0},
+  };
+  for (const auto &Entry : Cases) {
+    EXPECT_EQ(getAsDouble(Entry.Str, Entry.AllowInexact), Entry.Expected);
+  }
+}
 } // namespace

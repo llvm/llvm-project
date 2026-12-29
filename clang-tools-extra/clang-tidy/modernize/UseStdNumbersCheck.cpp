@@ -23,6 +23,7 @@
 #include "clang/Basic/SourceLocation.h"
 #include "clang/Basic/SourceManager.h"
 #include "clang/Lex/Lexer.h"
+#include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
@@ -288,7 +289,9 @@ UseStdNumbersCheck::UseStdNumbersCheck(const StringRef Name,
                                                utils::IncludeSorter::IS_LLVM),
                       areDiagsSelfContained()),
       DiffThresholdString{Options.get("DiffThreshold", "0.001")} {
-  if (DiffThresholdString.getAsDouble(DiffThreshold)) {
+  if (std::optional<double> Val = llvm::getAsDouble(DiffThresholdString)) {
+    DiffThreshold = *Val;
+  } else {
     configurationDiag(
         "Invalid DiffThreshold config value: '%0', expected a double")
         << DiffThresholdString;

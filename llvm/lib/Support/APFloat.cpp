@@ -6535,6 +6535,21 @@ std::optional<APFloat> exp(const APFloat &x, RoundingMode rounding_mode,
   return std::nullopt;
 }
 
+std::optional<double> getAsDouble(StringRef Str, bool AllowInexact) {
+  APFloat F(0.0);
+  auto StatusOrErr = F.convertFromString(Str, APFloat::rmNearestTiesToEven);
+  if (errorToBool(StatusOrErr.takeError()))
+    return std::nullopt;
+
+  APFloat::opStatus Status = *StatusOrErr;
+  if (Status != APFloat::opOK) {
+    if (!AllowInexact || !(Status & APFloat::opInexact))
+      return std::nullopt;
+  }
+
+  return F.convertToDouble();
+}
+
 } // namespace llvm
 
 #undef APFLOAT_DISPATCH_ON_SEMANTICS

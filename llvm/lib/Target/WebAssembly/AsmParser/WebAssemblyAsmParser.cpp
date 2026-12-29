@@ -19,6 +19,7 @@
 #include "MCTargetDesc/WebAssemblyMCTypeUtilities.h"
 #include "MCTargetDesc/WebAssemblyTargetStreamer.h"
 #include "TargetInfo/WebAssemblyTargetInfo.h"
+#include "llvm/ADT/APFloat.h"
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCInst.h"
@@ -471,13 +472,13 @@ public:
 
   bool parseSingleFloat(bool IsNegative, OperandVector &Operands) {
     auto &Flt = Lexer.getTok();
-    double Val;
-    if (Flt.getString().getAsDouble(Val, false))
+    std::optional<double> Val =
+        getAsDouble(Flt.getString(), /*AllowInexact=*/false);
+    if (!Val)
       return error("Cannot parse real: ", Flt);
-    if (IsNegative)
-      Val = -Val;
+    double Result = IsNegative ? -*Val : *Val;
     Operands.push_back(std::make_unique<WebAssemblyOperand>(
-        Flt.getLoc(), Flt.getEndLoc(), WebAssemblyOperand::FltOp{Val}));
+        Flt.getLoc(), Flt.getEndLoc(), WebAssemblyOperand::FltOp{Result}));
     Parser.Lex();
     return false;
   }

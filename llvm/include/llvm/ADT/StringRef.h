@@ -548,15 +548,6 @@ public:
   /// is removed from the beginning of the string.
   LLVM_ABI bool consumeInteger(unsigned Radix, APInt &Result);
 
-  /// Parse the current string as an IEEE double-precision floating
-  /// point value.  The string must be a well-formed double.
-  ///
-  /// If \p AllowInexact is false, the function will fail if the string
-  /// cannot be represented exactly.  Otherwise, the function only fails
-  /// in case of an overflow or underflow, or an invalid floating point
-  /// representation.
-  LLVM_ABI bool getAsDouble(double &Result, bool AllowInexact = true) const;
-
   /// @}
   /// @name String Operations
   /// @{
