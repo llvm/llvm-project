@@ -1,6 +1,6 @@
 ; RUN: not llvm-as < %s 2>&1 | FileCheck %s
 
-define void @fpmath1(i32 %i, float %f, <2 x float> %g) {
+define void @fpmath1(i32 %i, float %f, <2 x float> %g, ptr %p, <2 x i1> %m, <vscale x 4 x i1> %pg) {
   %s = add i32 %i, %i, !fpmath !0
 ; CHECK: fpmath requires a floating point result!
   %t = fadd float %f, %f, !fpmath !1
@@ -21,6 +21,14 @@ define void @fpmath1(i32 %i, float %f, <2 x float> %g) {
 ; CHECK: fpmath accuracy not a positive number!
   %double.fpmath = fadd float %f, %f, !fpmath !7
 ; CHECK: fpmath accuracy must have float type
+  %load = load float, ptr %p, !fpmath !0
+; CHECK: fpmath metadata is not for loads or readonly intrinsic calls
+  %masked.load = call <2 x float> @llvm.masked.load.v2f32.p0(ptr %p, <2 x i1> %m, <2 x float> %g), !fpmath !0
+; CHECK: fpmath metadata is not for loads or readonly intrinsic calls
+  %ld1 = call <vscale x 4 x float> @llvm.aarch64.sve.ld1.nxv4f32(<vscale x 4 x i1> %pg, ptr %p), !fpmath !0
+; CHECK: fpmath metadata is not for loads or readonly intrinsic calls
+  %sqrt = call float @llvm.sqrt.f32(float %f), !fpmath !0
+; Above line is correct.
   ret void
 }
 

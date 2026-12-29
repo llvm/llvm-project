@@ -6340,7 +6340,11 @@ void Verifier::visitInstruction(Instruction &I) {
   I.getAllMetadataOtherThanDebugLoc(MDs);
   for (auto [Kind, MD] : MDs) {
     switch (Kind) {
-    case LLVMContext::MD_fpmath:
+    case LLVMContext::MD_fpmath: {
+      auto *II = dyn_cast<IntrinsicInst>(&I);
+      Check(!isa<LoadInst>(I) &&
+                !(II && II->onlyReadsMemory() && !II->doesNotAccessMemory()),
+            "fpmath metadata is not for loads or readonly intrinsic calls", &I);
       Check(FPMathOperator::isSupportedFloatingPointType(I.getType()),
             "fpmath requires a floating point result!", &I);
       Check(MD->getNumOperands() == 1, "fpmath takes one operand!", &I);
@@ -6355,6 +6359,7 @@ void Verifier::visitInstruction(Instruction &I) {
         Check(false, "invalid fpmath accuracy!", &I);
       }
       break;
+    }
     case LLVMContext::MD_range:
       Check((isa<LoadInst, CallInst, InvokeInst, PHINode>(I)),
             "Ranges are only for loads, calls, invokes and phi nodes!", &I);
