@@ -54,6 +54,8 @@ add_fp_unittest(
     libc.src.__support.FPUtil.cast
     libc.src.__support.FPUtil.except_value_utils
     libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.float128
+    libc.src.__support.FPUtil.float80
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.hypot
     libc.src.__support.libc_errno
@@ -61,6 +63,7 @@ add_fp_unittest(
     libc.src.__support.macros.config
     libc.src.__support.macros.properties.types
     libc.src.__support.sign
+    libc.src.__support.uint128
 )
 
 add_fp_unittest(
