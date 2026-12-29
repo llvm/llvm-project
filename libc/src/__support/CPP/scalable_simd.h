@@ -42,9 +42,12 @@
 #include "hdr/types/size_t.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
+#include "src/__support/macros/properties/cpu_features.h"
 
 // Each header in scalable_simd/ defines internal::ScalableSIMDImpl.
-#if LIBC_HAS_VECTOR_TYPE
+#if defined(LIBC_TARGET_CPU_HAS_SVE)
+#include "src/__support/CPP/scalable_simd/sve.h"
+#elif LIBC_HAS_VECTOR_TYPE
 #include "src/__support/CPP/scalable_simd/generic.h"
 #endif // LIBC_HAS_VECTOR_TYPE
 

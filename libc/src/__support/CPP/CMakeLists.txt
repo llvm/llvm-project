@@ -332,10 +332,12 @@ add_header_library(
   HDRS
     scalable_simd.h
     scalable_simd/generic.h
+    scalable_simd/sve.h
   DEPENDS
     .algorithm
     .simd
     .type_traits
+    libc.hdr.limits_macros
     libc.hdr.stdint_proxy
     libc.hdr.types.size_t
     libc.src.__support.macros.attributes
