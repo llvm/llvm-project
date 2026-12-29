@@ -30,8 +30,7 @@ def AMDGPUInstrInfo : InstrInfo {
 }
 
 def AMDGPUAsmParser : AsmParser {
-  // Some of the R600 registers have the same name, so this crashes.
-  // For example T0_XYZW and T0_XY both have the asm name T0.
+  // Registers are parsed by AMDGPUAsmParser itself.
   let ShouldEmitMatchRegisterName = 0;
 }
 
@@ -101,7 +100,6 @@ def AMDGPU : Target {
 }
 
 // Dummy Instruction itineraries for pseudo instructions
-def ALU_NULL : FuncUnit;
 def NullALU : InstrItinClass;
 
 //===----------------------------------------------------------------------===//
