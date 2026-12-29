@@ -957,6 +957,16 @@ struct c_text {
     if (n != 0) std::memcpy(p, text, n);
     p[n] = 0;
   }
+
+  // The same, but p is null if memory runs out.
+  struct or_null { };
+  c_text(const char* text, std::size_t n, or_null) noexcept
+    : p(static_cast<char*>(try_allocate_array(n + 1, 1)))
+  {
+    if (!p) return;
+    if (n != 0) std::memcpy(p, text, n);
+    p[n] = 0;
+  }
   c_text(const c_text&) = delete;
   void operator=(const c_text&) = delete;
   ~c_text() { ::operator delete(p); }
@@ -5410,7 +5420,8 @@ public:
 
   // Opens the file at path. mode is one of fopen's: "r", "w", "a", "r+",
   // "w+", "a+", each optionally followed by "b". Anything else, an empty
-  // path, or a path with a zero byte in it gives the error EINVAL.
+  // path, or a path with a zero byte in it gives the error EINVAL. Here and
+  // in the members that read, running out of memory gives the error ENOMEM.
   static expected<file, int> open(string_view path, string_view mode) safe {
     bool known = false;
     string_view modes[6] = { "r", "w", "a", "r+", "w+", "a+" };
@@ -5422,8 +5433,9 @@ public:
     if (!known || path.empty() || path.find(char(0)) != string_view::npos)
       return .err(EINVAL);
     unsafe {
-      detail::c_text c_path(path.data(), path.size());
-      detail::c_text c_mode(mode.data(), mode.size());
+      detail::c_text c_path(path.data(), path.size(), detail::c_text::or_null{});
+      detail::c_text c_mode(mode.data(), mode.size(), detail::c_text::or_null{});
+      if (!c_path.p || !c_mode.p) return .err(ENOMEM);
       std::FILE* f = std::fopen(c_path.p, c_mode.p);
       if (!f) return .err(errno);
       return .ok(file(f));
@@ -5474,13 +5486,13 @@ public:
   expected<vector<unsigned char>, int> read_to_end(self^) safe {
     vector<unsigned char> all{};
     vector<unsigned char> chunk{};
-    mut chunk.resize(4096, 0);
+    if (!mut chunk.try_resize(4096, 0)) return .err(ENOMEM);
     for (;;) {
       expected<std::size_t, int> got = self.read(mut chunk.slice());
       if (got.is_err()) return .err((rel got).err_or_panic());
       std::size_t n = (rel got).or_panic();
       if (n == 0) break;
-      mut all.append_range(subslice(chunk.slice(), 0, n));
+      if (!mut all.try_append_range(subslice(chunk.slice(), 0, n))) return .err(ENOMEM);
     }
     return .ok(rel all);
   }
@@ -5497,7 +5509,9 @@ public:
     }
     optional<string_view> text = checked_string_view(units);
     if (text.is_none()) return .err(EILSEQ);
-    return .ok(string((rel text).or_panic()));
+    string out{};
+    if (!mut out.try_append((rel text).or_panic())) return .err(ENOMEM);
+    return .ok(rel out);
   }
 
   // Moves the position the next read or write starts at, and returns the new
@@ -5553,7 +5567,8 @@ public:
 // The next line of standard input without its line ending: none at the end
 // of input, the error EILSEQ for a line that isn't well-formed UTF-8, and
 // the C library's errno when reading fails, even part way through a line
-// (the part already read is lost).
+// (the part already read is lost). Running out of memory is the error
+// ENOMEM, and the part of the line already read is lost then too.
 inline expected<optional<string>, int> read_line() safe {
   unsafe {
     vector<char> line{};
@@ -5561,7 +5576,7 @@ inline expected<optional<string>, int> read_line() safe {
     errno = 0;
     std::clearerr(stdin);
     while ((c = std::fgetc(stdin)) != EOF && c != '\n')
-      mut line.push_back(static_cast<char>(c));
+      if ((mut line.try_push_back(static_cast<char>(c))).is_err()) return .err(ENOMEM);
     if (c == EOF && std::ferror(stdin)) return .err(errno != 0 ? errno : EIO);
     if (c == EOF && line.empty()) {
       optional<string> none = .none;
@@ -5571,7 +5586,9 @@ inline expected<optional<string>, int> read_line() safe {
     const [char; dyn]^ units = line.slice();
     optional<string_view> text = checked_string_view(units);
     if (text.is_none()) return .err(EILSEQ);
-    optional<string> some = .some(string((rel text).or_panic()));
+    string out{};
+    if (!mut out.try_append((rel text).or_panic())) return .err(ENOMEM);
+    optional<string> some = .some(rel out);
     return .ok(rel some);
   }
 }

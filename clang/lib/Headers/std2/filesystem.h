@@ -55,7 +55,8 @@ namespace std2 {
 // that can fail returns an expected whose error is the errno value, as file
 // does; io_error(value) describes it. A path with a zero byte in it, which the
 // operating system would cut short, gives EINVAL, and a name the operating
-// system returns that isn't UTF-8 gives EILSEQ.
+// system returns that isn't UTF-8 gives EILSEQ. Running out of memory gives
+// ENOMEM in the functions that return such an expected.
 //
 // Another program can change the file system between any two calls. Such a
 // race can make an operation fail or act on another file, but it is never
@@ -83,7 +84,7 @@ inline int to_errno(const std::error_code& code) noexcept {
 }
 
 // The result of body(ec), a T, or the error it left in ec. The exceptions
-// left are failures to allocate memory.
+// left are failures to allocate memory, which are the error ENOMEM.
 template<class T, class F>
 expected<T, int> run(F body) {
   std::error_code ec;
@@ -94,7 +95,7 @@ expected<T, int> run(F body) {
   } catch (const std::filesystem::filesystem_error& e) {
     return .err(to_errno(e.code()));
   } catch (...) {
-    panic("memory allocation failed");
+    return .err(ENOMEM);
   }
 }
 
@@ -106,7 +107,9 @@ inline expected<string, int> to_text(const std::filesystem::path& path) {
   std::u8string text = path.u8string();
   optional<string_view> checked = checked_string_view(units_of(text));
   if (checked.is_none()) return .err(EILSEQ);
-  return .ok(string((rel checked).or_panic()));
+  string out{};
+  if (!mut out.try_append((rel checked).or_panic())) return .err(ENOMEM);
+  return .ok(rel out);
 }
 
 // Runs body(ec), which returns a path, and returns its text.
@@ -120,7 +123,7 @@ expected<string, int> run_path(F body) {
   } catch (const std::filesystem::filesystem_error& e) {
     return .err(to_errno(e.code()));
   } catch (...) {
-    panic("memory allocation failed");
+    return .err(ENOMEM);
   }
 }
 
@@ -427,14 +430,17 @@ expected<vector<directory_entry>, int> list(string_view directory) {
                      : file_type::other;
       std::u8string text = it->path().u8string();
       bool exact = string_view::is_valid_utf(units_of(text));
-      mut entries.push_back(directory_entry{
-          string_from_utf8_lossy(units_of(text)), type, exact});
+      optional<string> name = try_string_from_utf8_lossy(units_of(text));
+      if (name.is_none()) return .err(ENOMEM);
+      expected<(), directory_entry> put = mut entries.try_push_back(
+          directory_entry{(rel name).or_panic(), type, exact});
+      if (put.is_err()) return .err(ENOMEM);
       mut it.increment(mut ec);
     }
   } catch (const std::filesystem::filesystem_error& e) {
     return .err(to_errno(e.code()));
   } catch (...) {
-    panic("memory allocation failed");
+    return .err(ENOMEM);
   }
   if (ec) return .err(to_errno(ec));
   return .ok(rel entries);
