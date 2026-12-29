@@ -1,9 +1,6 @@
 // RUN: %libomptarget-compile-run-and-check-generic
 // RUN: %libomptarget-compileopt-run-and-check-generic
 
-// FIXME: The last team hangs in the cross-team reduction.
-// UNSUPPORTED: intelgpu
-
 // More teams than a warp has lanes, but fewer than a team has threads. In the
 // last team, only some threads then combine the values of the teams, but in
 // more than one warp.
