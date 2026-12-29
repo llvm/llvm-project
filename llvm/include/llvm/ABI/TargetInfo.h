@@ -115,7 +115,8 @@ public:
 protected:
   LLVM_ABI RecordArgABI getRecordArgABI(const RecordType *RT) const;
   LLVM_ABI RecordArgABI getRecordArgABI(const Type *Ty) const;
-  LLVM_ABI bool isPromotableInteger(const IntegerType *IT) const;
+  /// Return true if \p IT is an integer that the ABI requires to be extended.
+  LLVM_ABI virtual bool isPromotableInteger(const IntegerType *IT) const;
 
   /// Bit width above which a _BitInt cannot stay in registers.
   unsigned getBitIntRegThreshold() const {
@@ -188,6 +189,14 @@ protected:
 };
 
 LLVM_ABI std::unique_ptr<TargetInfo> createBPFTargetInfo(TypeBuilder &TB);
+
+/// Create target ABI information for SystemZ.
+///
+/// Currently implements only integer extension classification: integer
+/// arguments and returns narrower than 64 bits are classified as Extend.
+/// Other types are passed through unchanged and must not be treated as fully
+/// classified by the SystemZ ABI.
+LLVM_ABI std::unique_ptr<TargetInfo> createSystemZTargetInfo(TypeBuilder &TB);
 
 struct AMDGPUABIOptions {
   /// Address space of indirect arguments and the stack.

@@ -14,6 +14,7 @@ static_library("ABI") {
     "Targets/AMDGPU.cpp",
     "Targets/BPF.cpp",
     "Targets/SPIRV.cpp",
+    "Targets/SystemZ.cpp",
     "Targets/X86.cpp",
     "Types.cpp",
   ]

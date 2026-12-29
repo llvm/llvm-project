@@ -11,6 +11,7 @@ add_llvm_unittest(ABITests
   TargetInfoTest.cpp
   AMDGPUTargetInfoTest.cpp
   SPIRVTargetInfoTest.cpp
+  SystemZTargetInfoTest.cpp
   X86TargetInfoTest.cpp
   TypesTest.cpp
   )
