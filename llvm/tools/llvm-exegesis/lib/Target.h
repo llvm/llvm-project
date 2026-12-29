@@ -237,6 +237,11 @@ public:
                      "getLoopCounterRegister() > 0");
   }
 
+  // Generates target-specific serializing instructions to emit immediately
+  // before entering benchmark code (e.g., LFENCE on x86) so the pipeline
+  // starts in a consistent state.
+  virtual std::vector<MCInst> generatePipelineFlush() const { return {}; }
+
   // Returns a list of unavailable registers.
   // Targets can use this to prevent some registers to be automatically selected
   // for use in snippets.

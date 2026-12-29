@@ -72,8 +72,9 @@ TEST_F(X86SnippetRepetitorTest, Duplicate) {
   // Duplicating creates a single basic block that repeats the instructions.
   ASSERT_EQ(MF->getNumBlockIDs(), 1u);
   EXPECT_THAT(MF->getBlockNumbered(0)->instrs(),
-              ElementsAre(HasOpcode(X86::NOOP), HasOpcode(X86::NOOP),
-                          HasOpcode(X86::NOOP), HasOpcode(X86::RET64)));
+              ElementsAre(HasOpcode(X86::LFENCE), HasOpcode(X86::NOOP),
+                          HasOpcode(X86::NOOP), HasOpcode(X86::NOOP),
+                          HasOpcode(X86::RET64)));
 }
 
 TEST_F(X86SnippetRepetitorTest, DuplicateSnippetInstructionCount) {
@@ -83,9 +84,9 @@ TEST_F(X86SnippetRepetitorTest, DuplicateSnippetInstructionCount) {
   // four instructions.
   ASSERT_EQ(MF->getNumBlockIDs(), 1u);
   EXPECT_THAT(MF->getBlockNumbered(0)->instrs(),
-              ElementsAre(HasOpcode(X86::NOOP), HasOpcode(X86::NOOP),
+              ElementsAre(HasOpcode(X86::LFENCE), HasOpcode(X86::NOOP),
                           HasOpcode(X86::NOOP), HasOpcode(X86::NOOP),
-                          HasOpcode(X86::RET64)));
+                          HasOpcode(X86::NOOP), HasOpcode(X86::RET64)));
 }
 
 TEST_F(X86SnippetRepetitorTest, Loop) {
