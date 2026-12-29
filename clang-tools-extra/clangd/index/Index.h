@@ -189,6 +189,14 @@ public:
       llvm::function_ref<void(const SymbolID &Subject, const Symbol &Object)>
           Callback) const = 0;
 
+  /// Returns the URI of a main file whose include graph contains \p FileURI. If
+  /// there are several, it is the best source of compile flags for the file.
+  /// The default implementation finds nothing.
+  virtual std::optional<std::string>
+  mainFileIncluding(llvm::StringRef FileURI) const {
+    return std::nullopt;
+  }
+
   /// Returns function which checks if the specified file was used to build this
   /// index or not. The function must only be called while the index is alive.
   using IndexedFiles =

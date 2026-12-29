@@ -541,6 +541,17 @@ TEST(MergeIndexTest, IndexedFiles) {
   EXPECT_EQ(ContainsFile("unittest:///foobar.cc"), IndexContents::None);
 }
 
+TEST(MergeIndexTest, MainFileIncluding) {
+  IncluderIndex Dyn, Static;
+  Dyn.MainFiles["a.h"] = "dynamic.cc";
+  Static.MainFiles["a.h"] = "static.cc";
+  Static.MainFiles["s.h"] = "s.cc";
+  MergedIndex Merge(&Dyn, &Static);
+  EXPECT_EQ(Merge.mainFileIncluding("a.h"), "dynamic.cc");
+  EXPECT_EQ(Merge.mainFileIncluding("s.h"), "s.cc");
+  EXPECT_EQ(Merge.mainFileIncluding("unknown.h"), std::nullopt);
+}
+
 TEST(MergeIndexTest, NonDocumentation) {
   using index::SymbolKind;
   Symbol L, R;

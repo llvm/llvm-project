@@ -88,6 +88,10 @@ infrastructure are described first, followed by tool-specific sections.
 
 #### Compile flags
 
+- A header without its own compile command now uses the command of a source file
+  that includes it, even if that file is not open. clangd finds the file in the
+  background index. Before, the command was guessed from a similar file name.
+
 #### Hover
 
 - The type a `decltype` resolves to is now also shown for composite types,

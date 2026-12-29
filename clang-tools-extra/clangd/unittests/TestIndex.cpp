@@ -159,5 +159,13 @@ std::vector<std::string> lookup(const SymbolIndex &I,
   return Results;
 }
 
+std::optional<std::string>
+IncluderIndex::mainFileIncluding(llvm::StringRef FileURI) const {
+  auto It = MainFiles.find(FileURI);
+  if (It == MainFiles.end())
+    return std::nullopt;
+  return It->second;
+}
+
 } // namespace clangd
 } // namespace clang

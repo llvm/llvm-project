@@ -335,6 +335,13 @@ void ClangdServer::reparseOpenFilesIfNeeded(
                     WantDiagnostics::Auto);
 }
 
+void ClangdServer::reparseFilesWithNewIncluders() {
+  if (BackgroundIdx && BackgroundIdx->takeIncludersChanged())
+    reparseOpenFilesIfNeeded([&](PathRef File) {
+      return WorkScheduler->mayReplaceGuessedCommand(File, *BackgroundIdx);
+    });
+}
+
 std::shared_ptr<const std::string> ClangdServer::getDraft(PathRef File) const {
   auto Draft = DraftMgr.getDraft(File);
   if (!Draft)

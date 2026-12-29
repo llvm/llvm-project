@@ -189,6 +189,14 @@ bool MergedIndex::containedRefs(
   return More || StaticHadMore;
 }
 
+std::optional<std::string>
+MergedIndex::mainFileIncluding(llvm::StringRef FileURI) const {
+  // The static index may be stale, so the dynamic index takes precedence.
+  if (auto MainFile = Dynamic->mainFileIncluding(FileURI))
+    return MainFile;
+  return Static->mainFileIncluding(FileURI);
+}
+
 llvm::unique_function<IndexContents(llvm::StringRef) const>
 MergedIndex::indexedFiles() const {
   return [DynamicContainsFile{Dynamic->indexedFiles()},

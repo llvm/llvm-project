@@ -269,6 +269,11 @@ public:
   /// Returns true if the file was not previously tracked.
   bool update(PathRef File, ParseInputs Inputs, WantDiagnostics WD);
 
+  /// Returns whether File has a guessed compile command and Index knows a file
+  /// that includes it. Another update() may then find a better command. It does
+  /// not if the includer has no reliable command.
+  bool mayReplaceGuessedCommand(PathRef File, const SymbolIndex &Index) const;
+
   /// Remove \p File from the list of tracked files and schedule removal of its
   /// resources. Pending diagnostics for closed files may not be delivered, even
   /// if requested with WantDiags::Auto or WantDiags::Yes.
