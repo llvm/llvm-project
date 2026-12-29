@@ -68,12 +68,17 @@ static bool shouldDisableArgRegFromCSR(CallingConv::ID CC) {
   return CC == CallingConv::X86_RegCall;
 }
 
-static void disableRegFromRegMask(uint32_t *RegMask, MCPhysReg Reg,
+static void disableRegFromRegMask(uint32_t *RegMask, MCRegister Reg,
                                   const TargetRegisterInfo *TRI) {
-  for (MCPhysReg SuperReg : TRI->superregs_inclusive(Reg))
-    if (TRI->superregs(SuperReg).empty())
-      for (MCPhysReg SubReg : TRI->subregs_inclusive(SuperReg))
-        RegMask[SubReg / 32] &= ~(1u << (SubReg % 32));
+  // For GPRs, disabling any sub-register disables the enclosing GPR CSR, so
+  // non-aliasing sibling sub-registers (e.g. AH, HAX) are not preserved either.
+  if (MCRegister GPR64 = getX86SubSuperRegister(Reg, 64))
+    Reg = GPR64;
+
+  // Clear only aliases of Reg so that disabling one element of a RegisterTuples
+  // pair for example K1 in K0_K1 does not clear its non-overlapping sibling K0.
+  for (MCRegAliasIterator AI(Reg, TRI, true); AI.isValid(); ++AI)
+    RegMask[*AI / 32] &= ~(1u << (*AI % 32));
 }
 
 static std::pair<MVT, unsigned>

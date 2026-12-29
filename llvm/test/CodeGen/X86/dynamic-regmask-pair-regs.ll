@@ -22,7 +22,7 @@ define void @caller_k1(<16 x i1> %m) nounwind {
   ret void
 }
 ; CHECK64-LABEL: name: caller_k1
-; CHECK64: CALL64pcrel32 target-flags(x86-plt) @callee_k1, CustomRegMask({{.*}},$ymm15,$k2,$k3,$k4,$k5,$k6,$k7,{{.*}}$zmm31,$k2_k3,$k4_k5,$k6_k7), implicit $rsp, implicit $ssp, implicit $k1
+; CHECK64: CALL64pcrel32 target-flags(x86-plt) @callee_k1, CustomRegMask({{.*}},$ymm15,$k0,$k2,$k3,$k4,$k5,$k6,$k7,{{.*}}$zmm31,$k2_k3,$k4_k5,$k6_k7), implicit $rsp, implicit $ssp, implicit $k1
 
 ; Check that disabling a GPR sub-register ($al) still removes non-aliasing
 ; sibling sub-registers ($ah, $hax) of the enclosing GPR CSR ($rax).
