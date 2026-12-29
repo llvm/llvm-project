@@ -57,6 +57,11 @@ private:
     if constexpr (extents_type::rank() == 0)
       return true;
 
+    for (rank_type __r = 0; __r < extents_type::rank(); ++__r) {
+      if (__ext.extent(__r) == 0)
+        return true;
+    }
+
     __checked_int<index_type> __prod(__ext.extent(0));
     for (rank_type __r = 1; __r < extents_type::rank(); __r++) {
       __prod *= __ext.extent(__r);
@@ -136,6 +141,11 @@ public:
   constexpr const extents_type& extents() const noexcept { return __extents_; }
 
   constexpr index_type required_span_size() const noexcept {
+    for (rank_type __r = 0; __r < extents_type::rank(); ++__r) {
+      if (__extents_.extent(__r) == 0)
+        return 0;
+    }
+
     index_type __size = 1;
     for (size_t __r = 0; __r < extents_type::rank(); __r++)
       __size *= __extents_.extent(__r);

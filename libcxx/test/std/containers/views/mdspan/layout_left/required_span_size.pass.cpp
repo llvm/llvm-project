@@ -41,6 +41,10 @@ constexpr bool test() {
   test_required_span_size(std::extents<int64_t, D, 8, D, D>(7, 9, 10), 5040);
   test_required_span_size(std::extents<int64_t, 1, 8, D, D>(9, 10), 720);
   test_required_span_size(std::extents<int64_t, 1, 0, D, D>(9, 10), 0);
+  test_required_span_size(std::extents<int32_t, 100000, 100000, 0>(), 0);
+  test_required_span_size(std::extents<uint16_t, 50000, 50000, 0>(), 0);
+  test_required_span_size(std::extents<int32_t, D, D, D>(100000, 100000, 0), 0);
+  test_required_span_size(std::extents<uint16_t, D, D, D>(50000, 50000, 0), 0);
   return true;
 }
 
