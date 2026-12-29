@@ -60,3 +60,12 @@
 ## r12 and r20 share the low encoding bits of rsp but are fine.
 # CHECK: push2	%r12, %r20
 0x62,0xd4,0x5c,0x10,0xff,0xf4
+
+## The inverted EVEX.X bit is 0 here. It does not extend a GPR in ModRM.rm, so
+## this is rax and not r16.
+# CHECK: push2	%rax, %rax
+0x62,0xb4,0x7c,0x18,0xff,0xf0
+
+## rax and r16 share the low 4 encoding bits but are distinct.
+# CHECK: pop2	%rax, %r16
+0x62,0xf4,0x7c,0x10,0x8f,0xc0
