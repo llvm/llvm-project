@@ -62,6 +62,27 @@ TEST(CFG, DeleteExpressionOnDependentType) {
   EXPECT_EQ(BuildResult::BuiltCFG, BuildCFG(Code).getStatus());
 }
 
+TEST(CFG, PrintDependentBaseInitializer) {
+  const char *Code = R"(
+    template <typename T>
+    struct Derived : public T {
+      Derived() : T() {}
+    };
+  )";
+
+  CFG::BuildOptions Options;
+  Options.AddInitializers = true;
+  BuildResult B = BuildCFG(Code, Options);
+  ASSERT_EQ(BuildResult::BuiltCFG, B.getStatus());
+
+  std::string Output;
+  llvm::raw_string_ostream OS(Output);
+  B.getCFG()->print(OS, B.getAST()->getLangOpts(), /*ShowColors=*/false);
+
+  EXPECT_THAT(Output, testing::HasSubstr("T("));
+  EXPECT_THAT(Output, testing::HasSubstr("(Base initializer)"));
+}
+
 // Constructing a CFG on a function template with a variable of incomplete type
 // should not crash.
 TEST(CFG, VariableOfIncompleteType) {
