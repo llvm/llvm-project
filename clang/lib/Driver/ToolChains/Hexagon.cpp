@@ -311,10 +311,13 @@ constructHexagonLinkArgs(Compilation &C, const JobAction &JA,
   //----------------------------------------------------------------------------
   //
   //----------------------------------------------------------------------------
-  bool IsStatic = Args.hasArg(options::OPT_static);
+  // -static-pie is only supported for musl, which provides rcrt1.o.
+  bool IsStaticPIE = HTC.getTriple().isMusl() && getStaticPIE(Args, HTC);
+  bool IsStatic = Args.hasArg(options::OPT_static) || IsStaticPIE;
   bool IsShared = Args.hasArg(options::OPT_shared);
-  bool IsPIE = Args.hasFlag(options::OPT_pie, options::OPT_no_pie,
-                            HTC.isPIEDefault(Args));
+  bool IsPIE =
+      IsStaticPIE || Args.hasFlag(options::OPT_pie, options::OPT_no_pie,
+                                  HTC.isPIEDefault(Args));
   bool IncStdLib = !Args.hasArg(options::OPT_nostdlib);
   bool IncStartFiles = !Args.hasArg(options::OPT_nostartfiles);
   bool IncDefLibs = !Args.hasArg(options::OPT_nodefaultlibs);
@@ -369,6 +372,14 @@ constructHexagonLinkArgs(Compilation &C, const JobAction &JA,
   if (IsPIE && !IsShared && !Args.hasArg(options::OPT_r))
     CmdArgs.push_back("-pie");
 
+  if (IsStaticPIE) {
+    // rcrt1.o relocates the program itself, which doesn't work if a dynamic
+    // loader is involved.
+    CmdArgs.push_back("--no-dynamic-linker");
+    CmdArgs.push_back("-z");
+    CmdArgs.push_back("text");
+  }
+
   if (auto G = toolchains::HexagonToolChain::getSmallDataThreshold(Args))
     CmdArgs.push_back(Args.MakeArgString("-G" + Twine(*G)));
 
@@ -376,7 +387,7 @@ constructHexagonLinkArgs(Compilation &C, const JobAction &JA,
   CmdArgs.push_back(Output.getFilename());
 
   if (HTC.getTriple().isMusl()) {
-    if (!Args.hasArg(options::OPT_shared, options::OPT_static, options::OPT_r))
+    if (!IsShared && !IsStatic && !Args.hasArg(options::OPT_r))
       CmdArgs.push_back("-dynamic-linker=/lib/ld-musl-hexagon.so.1");
 
     StringRef MLSuffix;
