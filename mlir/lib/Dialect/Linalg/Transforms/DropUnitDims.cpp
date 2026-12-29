@@ -118,10 +118,10 @@ struct MoveInitOperandsToInput : public OpRewritePattern<GenericOp> {
     for (OpOperand *op : candidates) {
       OpBuilder::InsertionGuard guard(rewriter);
       rewriter.setInsertionPointAfterValue(op->get());
-      auto elemType = cast<ShapedType>(op->get().getType()).getElementType();
+      auto type = cast<RankedTensorType>(op->get().getType());
       auto empty = tensor::EmptyOp::create(
           rewriter, loc, tensor::getMixedSizes(rewriter, loc, op->get()),
-          elemType);
+          type.getElementType(), type.getEncoding());
 
       unsigned start = genericOp.getDpsInits().getBeginOperandIndex();
       newOutputOperands[op->getOperandNumber() - start] = empty.getResult();
