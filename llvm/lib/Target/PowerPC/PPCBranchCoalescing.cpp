@@ -646,27 +646,23 @@ bool PPCBranchCoalescing::mergeCandidates(CoalescingCandidateInfo &SourceRegion,
   if (!validateCandidates(SourceRegion, TargetRegion))
     return false;
 
-  // canMerge() ignores debug users of the PHIs. If the other instructions
-  // move up, move these users down with the PHIs.
-  SmallVector<MachineInstr *, 4> PHIDbgUsers;
-  if (!SourceRegion.MustMoveDown)
-    for (MachineInstr &MI :
-         make_range(SourceRegion.BranchBlock->getFirstNonPHI(),
-                    SourceRegion.BranchBlock->getFirstTerminator()))
-      if (MI.isDebugValue() &&
-          any_of(SourceRegion.BranchBlock->phis(), [&](MachineInstr &PHI) {
-            return MI.hasDebugOperandForReg(PHI.getOperand(0).getReg());
-          }))
-        PHIDbgUsers.push_back(&MI);
-
   // Start the merging process by first handling the BranchBlock.
   // Move any PHIs in SourceRegion.BranchBlock down to the branch-taken block
   moveAndUpdatePHIs(SourceRegion.BranchBlock, SourceRegion.BranchTargetBlock);
-  MachineBasicBlock::iterator DbgInsertPt =
-      SourceRegion.BranchTargetBlock->getFirstNonPHI();
-  for (MachineInstr *MI : PHIDbgUsers)
-    SourceRegion.BranchTargetBlock->splice(DbgInsertPt,
-                                           SourceRegion.BranchBlock, MI);
+
+  // canMerge() ignores debug instructions. If the other instructions move up,
+  // move all DBG_VALUEs down, in order: some may read the PHIs, and moving only
+  // those would reorder the debug values of a variable.
+  if (!SourceRegion.MustMoveDown) {
+    MachineBasicBlock::iterator InsertPt =
+        SourceRegion.BranchTargetBlock->getFirstNonPHI();
+    for (MachineInstr &MI : make_early_inc_range(
+             make_range(SourceRegion.BranchBlock->getFirstNonPHI(),
+                        SourceRegion.BranchBlock->getFirstTerminator())))
+      if (MI.isDebugValue())
+        SourceRegion.BranchTargetBlock->splice(
+            InsertPt, SourceRegion.BranchBlock, MI.getIterator());
+  }
 
   // Move remaining instructions in SourceRegion.BranchBlock into
   // TargetRegion.BranchBlock
