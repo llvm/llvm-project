@@ -49,20 +49,6 @@ KnownFPClass KnownFPClass::applyInputDenormalMode(const KnownFPClass &KnownSrc,
   llvm_unreachable("covered switch over denormal mode");
 }
 
-KnownFPClass KnownFPClass::applyInputSemantics(const KnownFPClass &KnownSrc,
-                                               DenormalMode Mode,
-                                               bool MayBeNSZ) {
-  // We flush denormals first since it may add zeroes to the input classes.
-  KnownFPClass Known = applyInputDenormalMode(KnownSrc, Mode);
-
-  // NSZ means that a +0.0 or -0.0 input may be treated as a zero of the
-  // opposite sign.
-  if (MayBeNSZ && !Known.isKnownNever(fcZero))
-    Known |= fcZero;
-
-  return Known;
-}
-
 KnownFPClass KnownFPClass::applyOutputDenormalMode(const KnownFPClass &KnownSrc,
                                                    DenormalMode Mode) {
   KnownFPClass Known = KnownSrc;
@@ -973,8 +959,12 @@ KnownFPClass KnownFPClass::frem(const KnownFPClass &KnownLHS_,
                                 const KnownFPClass &KnownRHS_,
                                 DenormalMode Mode, bool MayBeNSZ) {
   // frem can ignore the sign bit of RHS.
-  KnownFPClass KnownLHS = applyInputSemantics(KnownLHS_, Mode, MayBeNSZ);
+  KnownFPClass KnownLHS = applyInputDenormalMode(KnownLHS_, Mode);
   KnownFPClass KnownRHS = applyInputDenormalMode(KnownRHS_, Mode);
+
+  if (MayBeNSZ && !KnownLHS.isKnownNever(fcZero))
+    KnownLHS |= fcZero;
+
   KnownFPClass Known;
 
   // We are assuming that frem(x, Inf) is already handled elsewhere.
@@ -1337,7 +1327,11 @@ KnownFPClass KnownFPClass::tan(const KnownFPClass &KnownSrc,
 
 KnownFPClass KnownFPClass::sinh(const KnownFPClass &KnownSrc_,
                                 DenormalMode Mode, bool MayBeNSZ) {
-  KnownFPClass KnownSrc = applyInputSemantics(KnownSrc_, Mode, MayBeNSZ);
+  KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
+
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
+    KnownSrc |= fcZero;
+
   KnownFPClass Known;
 
   // sinh is sign-preserving: sinh(x) < 0 iff x < 0.
@@ -1372,7 +1366,11 @@ KnownFPClass KnownFPClass::cosh(const KnownFPClass &KnownSrc) {
 
 KnownFPClass KnownFPClass::tanh(const KnownFPClass &KnownSrc_,
                                 DenormalMode Mode, bool MayBeNSZ) {
-  KnownFPClass KnownSrc = applyInputSemantics(KnownSrc_, Mode, MayBeNSZ);
+  KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
+
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
+    KnownSrc |= fcZero;
+
   KnownFPClass Known;
 
   // tanh is bounded to [-1, 1], never Inf.
@@ -1397,7 +1395,11 @@ KnownFPClass KnownFPClass::tanh(const KnownFPClass &KnownSrc_,
 
 KnownFPClass KnownFPClass::asin(const KnownFPClass &KnownSrc_,
                                 DenormalMode Mode, bool MayBeNSZ) {
-  KnownFPClass KnownSrc = applyInputSemantics(KnownSrc_, Mode, MayBeNSZ);
+  KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
+
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
+    KnownSrc |= fcZero;
+
   KnownFPClass Known;
 
   // asin is bounded to [-pi/2, pi/2], never Inf.
@@ -1443,7 +1445,11 @@ KnownFPClass KnownFPClass::acos(const KnownFPClass &KnownSrc) {
 
 KnownFPClass KnownFPClass::atan(const KnownFPClass &KnownSrc_,
                                 DenormalMode Mode, bool MayBeNSZ) {
-  KnownFPClass KnownSrc = applyInputSemantics(KnownSrc_, Mode, MayBeNSZ);
+  KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
+
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
+    KnownSrc |= fcZero;
+
   KnownFPClass Known;
 
   // atan is bounded to [-pi/2, pi/2], never Inf. atan(+-Inf) = +-pi/2 (finite).
@@ -1471,8 +1477,14 @@ KnownFPClass KnownFPClass::atan(const KnownFPClass &KnownSrc_,
 KnownFPClass KnownFPClass::atan2(const KnownFPClass &KnownY_,
                                  const KnownFPClass &KnownX_, DenormalMode Mode,
                                  bool MayBeNSZ) {
-  KnownFPClass KnownY = applyInputSemantics(KnownY_, Mode, MayBeNSZ);
-  KnownFPClass KnownX = applyInputSemantics(KnownX_, Mode, MayBeNSZ);
+  KnownFPClass KnownY = applyInputDenormalMode(KnownY_, Mode);
+  KnownFPClass KnownX = applyInputDenormalMode(KnownX_, Mode);
+
+  if (MayBeNSZ && !KnownY.isKnownNever(fcZero))
+    KnownY |= fcZero;
+  if (MayBeNSZ && !KnownX.isKnownNever(fcZero))
+    KnownX |= fcZero;
+
   KnownFPClass Known;
 
   // Even though these deductions are correct, we are ignoring the following
@@ -1887,7 +1899,10 @@ KnownFPClass KnownFPClass::pow(const KnownFPClass &KnownLHS_,
                                const KnownFPClass &KnownRHS, DenormalMode Mode,
                                bool MayBeNSZ) {
   // pow(x, +-0.0) == +1.0 or NaN
-  KnownFPClass KnownLHS = applyInputSemantics(KnownLHS_, Mode, MayBeNSZ);
+  KnownFPClass KnownLHS = applyInputDenormalMode(KnownLHS_, Mode);
+
+  if (MayBeNSZ && !KnownLHS.isKnownNever(fcZero))
+    KnownLHS |= fcZero;
 
   KnownFPClass Known;
 
@@ -1932,7 +1947,10 @@ KnownFPClass KnownFPClass::pow(const KnownFPClass &KnownLHS_,
 KnownFPClass KnownFPClass::powi(const KnownFPClass &KnownSrc_,
                                 const KnownBits &ExponentKnownBits,
                                 DenormalMode Mode, bool MayBeNSZ) {
-  KnownFPClass KnownSrc = applyInputSemantics(KnownSrc_, Mode, MayBeNSZ);
+  KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
+
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
+    KnownSrc |= fcZero;
 
   KnownFPClass Known;
   Known.propagateNonNaN(KnownSrc);
