@@ -5,12 +5,16 @@
 ; RUN:   -verify-machineinstrs < %s | FileCheck %s --check-prefix=RV32-MEDIUM
 ; RUN: llc -mtriple=riscv32 -relocation-model=pic -global-isel -global-isel-abort=1 \
 ; RUN:   -verify-machineinstrs < %s | FileCheck %s --check-prefix=RV32-PIC
+; RUN: llc -mtriple=riscv32 -mattr=+tagged-globals -global-isel -global-isel-abort=1 \
+; RUN:   -verify-machineinstrs < %s | FileCheck %s --check-prefix=RV32-TAG
 ; RUN: llc -mtriple=riscv64 -code-model=small -global-isel -global-isel-abort=1 \
 ; RUN:   -verify-machineinstrs < %s | FileCheck %s --check-prefix=RV64-SMALL
 ; RUN: llc -mtriple=riscv64 -code-model=medium -global-isel -global-isel-abort=1 \
 ; RUN:   -verify-machineinstrs < %s | FileCheck %s --check-prefix=RV64-MEDIUM
 ; RUN: llc -mtriple=riscv64 -relocation-model=pic -global-isel -global-isel-abort=1 \
 ; RUN:   -verify-machineinstrs < %s | FileCheck %s --check-prefix=RV64-PIC
+; RUN: llc -mtriple=riscv64 -mattr=+tagged-globals -global-isel -global-isel-abort=1 \
+; RUN:   -verify-machineinstrs < %s | FileCheck %s --check-prefix=RV64-TAG
 
 @addr = dso_local global ptr null
 
@@ -41,6 +45,15 @@ define ptr @ret_blockaddress() nounwind {
 ; RV32-PIC-NEXT:  # %bb.1: # %block
 ; RV32-PIC-NEXT:    ret
 ;
+; RV32-TAG-LABEL: ret_blockaddress:
+; RV32-TAG:       # %bb.0:
+; RV32-TAG-NEXT:  .Lpcrel_hi0:
+; RV32-TAG-NEXT:    auipc a0, %got_pcrel_hi(.Ltmp0)
+; RV32-TAG-NEXT:    lw a0, %pcrel_lo(.Lpcrel_hi0)(a0)
+; RV32-TAG-NEXT:  .Ltmp0: # Block address taken
+; RV32-TAG-NEXT:  # %bb.1: # %block
+; RV32-TAG-NEXT:    ret
+;
 ; RV64-SMALL-LABEL: ret_blockaddress:
 ; RV64-SMALL:       # %bb.0:
 ; RV64-SMALL-NEXT:    lui a0, %hi(.Ltmp0)
@@ -66,6 +79,15 @@ define ptr @ret_blockaddress() nounwind {
 ; RV64-PIC-NEXT:  .Ltmp0: # Block address taken
 ; RV64-PIC-NEXT:  # %bb.1: # %block
 ; RV64-PIC-NEXT:    ret
+;
+; RV64-TAG-LABEL: ret_blockaddress:
+; RV64-TAG:       # %bb.0:
+; RV64-TAG-NEXT:  .Lpcrel_hi0:
+; RV64-TAG-NEXT:    auipc a0, %got_pcrel_hi(.Ltmp0)
+; RV64-TAG-NEXT:    ld a0, %pcrel_lo(.Lpcrel_hi0)(a0)
+; RV64-TAG-NEXT:  .Ltmp0: # Block address taken
+; RV64-TAG-NEXT:  # %bb.1: # %block
+; RV64-TAG-NEXT:    ret
   br label %block
 
 block:
@@ -113,6 +135,21 @@ define void @test_blockaddress() nounwind {
 ; RV32-PIC-NEXT:  .LBB1_1: # %block
 ; RV32-PIC-NEXT:    ret
 ;
+; RV32-TAG-LABEL: test_blockaddress:
+; RV32-TAG:       # %bb.0:
+; RV32-TAG-NEXT:  .Lpcrel_hi1:
+; RV32-TAG-NEXT:    auipc a0, %got_pcrel_hi(.Ltmp1)
+; RV32-TAG-NEXT:  .Lpcrel_hi2:
+; RV32-TAG-NEXT:    auipc a1, %got_pcrel_hi(addr)
+; RV32-TAG-NEXT:    lw a0, %pcrel_lo(.Lpcrel_hi1)(a0)
+; RV32-TAG-NEXT:    lw a1, %pcrel_lo(.Lpcrel_hi2)(a1)
+; RV32-TAG-NEXT:    sw a0, 0(a1)
+; RV32-TAG-NEXT:    lw a0, 0(a1)
+; RV32-TAG-NEXT:    jr a0
+; RV32-TAG-NEXT:  .Ltmp1: # Block address taken
+; RV32-TAG-NEXT:  .LBB1_1: # %block
+; RV32-TAG-NEXT:    ret
+;
 ; RV64-SMALL-LABEL: test_blockaddress:
 ; RV64-SMALL:       # %bb.0:
 ; RV64-SMALL-NEXT:    lui a0, %hi(.Ltmp1)
@@ -152,6 +189,21 @@ define void @test_blockaddress() nounwind {
 ; RV64-PIC-NEXT:  .Ltmp1: # Block address taken
 ; RV64-PIC-NEXT:  .LBB1_1: # %block
 ; RV64-PIC-NEXT:    ret
+;
+; RV64-TAG-LABEL: test_blockaddress:
+; RV64-TAG:       # %bb.0:
+; RV64-TAG-NEXT:  .Lpcrel_hi1:
+; RV64-TAG-NEXT:    auipc a0, %got_pcrel_hi(.Ltmp1)
+; RV64-TAG-NEXT:  .Lpcrel_hi2:
+; RV64-TAG-NEXT:    auipc a1, %got_pcrel_hi(addr)
+; RV64-TAG-NEXT:    ld a0, %pcrel_lo(.Lpcrel_hi1)(a0)
+; RV64-TAG-NEXT:    ld a1, %pcrel_lo(.Lpcrel_hi2)(a1)
+; RV64-TAG-NEXT:    sd a0, 0(a1)
+; RV64-TAG-NEXT:    ld a0, 0(a1)
+; RV64-TAG-NEXT:    jr a0
+; RV64-TAG-NEXT:  .Ltmp1: # Block address taken
+; RV64-TAG-NEXT:  .LBB1_1: # %block
+; RV64-TAG-NEXT:    ret
   store volatile ptr blockaddress(@test_blockaddress, %block), ptr @addr
   %val = load volatile ptr, ptr @addr
   indirectbr ptr %val, [label %block]
