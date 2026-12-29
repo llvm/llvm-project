@@ -188,9 +188,8 @@ define i8 @udiv8(i8 %a, i8 %b) nounwind {
 ; XTENSA-NEXT:    addi a8, a1, -16
 ; XTENSA-NEXT:    or a1, a8, a8
 ; XTENSA-NEXT:    s32i a0, a1, 12 # 4-byte Folded Spill
-; XTENSA-NEXT:    movi a8, 255
-; XTENSA-NEXT:    and a2, a2, a8
-; XTENSA-NEXT:    and a3, a3, a8
+; XTENSA-NEXT:    extui a2, a2, 0, 8
+; XTENSA-NEXT:    extui a3, a3, 0, 8
 ; XTENSA-NEXT:    l32r a8, .LCPI7_0
 ; XTENSA-NEXT:    callx0 a8
 ; XTENSA-NEXT:    l32i a0, a1, 12 # 4-byte Folded Reload
@@ -200,10 +199,9 @@ define i8 @udiv8(i8 %a, i8 %b) nounwind {
 ;
 ; XTENSA-DIV-LABEL: udiv8:
 ; XTENSA-DIV:       # %bb.0:
-; XTENSA-DIV-NEXT:    movi a8, 255
-; XTENSA-DIV-NEXT:    and a9, a3, a8
-; XTENSA-DIV-NEXT:    and a8, a2, a8
-; XTENSA-DIV-NEXT:    quou a2, a8, a9
+; XTENSA-DIV-NEXT:    extui a8, a3, 0, 8
+; XTENSA-DIV-NEXT:    extui a9, a2, 0, 8
+; XTENSA-DIV-NEXT:    quou a2, a9, a8
 ; XTENSA-DIV-NEXT:    ret
   %1 = udiv i8 %a, %b
   ret i8 %1
@@ -215,8 +213,7 @@ define i8 @udiv8_constant(i8 %a) nounwind {
 ; XTENSA-NEXT:    addi a8, a1, -16
 ; XTENSA-NEXT:    or a1, a8, a8
 ; XTENSA-NEXT:    s32i a0, a1, 12 # 4-byte Folded Spill
-; XTENSA-NEXT:    movi a8, 255
-; XTENSA-NEXT:    and a2, a2, a8
+; XTENSA-NEXT:    extui a2, a2, 0, 8
 ; XTENSA-NEXT:    l32r a8, .LCPI8_0
 ; XTENSA-NEXT:    movi a3, 5
 ; XTENSA-NEXT:    callx0 a8
@@ -227,8 +224,7 @@ define i8 @udiv8_constant(i8 %a) nounwind {
 ;
 ; XTENSA-DIV-LABEL: udiv8_constant:
 ; XTENSA-DIV:       # %bb.0:
-; XTENSA-DIV-NEXT:    movi a8, 255
-; XTENSA-DIV-NEXT:    and a8, a2, a8
+; XTENSA-DIV-NEXT:    extui a8, a2, 0, 8
 ; XTENSA-DIV-NEXT:    movi a9, 5
 ; XTENSA-DIV-NEXT:    quou a2, a8, a9
 ; XTENSA-DIV-NEXT:    ret
@@ -260,8 +256,7 @@ define i8 @udiv8_constant_lhs(i8 %a) nounwind {
 ; XTENSA-NEXT:    addi a8, a1, -16
 ; XTENSA-NEXT:    or a1, a8, a8
 ; XTENSA-NEXT:    s32i a0, a1, 12 # 4-byte Folded Spill
-; XTENSA-NEXT:    movi a8, 255
-; XTENSA-NEXT:    and a3, a2, a8
+; XTENSA-NEXT:    extui a3, a2, 0, 8
 ; XTENSA-NEXT:    l32r a8, .LCPI10_0
 ; XTENSA-NEXT:    movi a2, 10
 ; XTENSA-NEXT:    callx0 a8
@@ -272,8 +267,7 @@ define i8 @udiv8_constant_lhs(i8 %a) nounwind {
 ;
 ; XTENSA-DIV-LABEL: udiv8_constant_lhs:
 ; XTENSA-DIV:       # %bb.0:
-; XTENSA-DIV-NEXT:    movi a8, 255
-; XTENSA-DIV-NEXT:    and a8, a2, a8
+; XTENSA-DIV-NEXT:    extui a8, a2, 0, 8
 ; XTENSA-DIV-NEXT:    movi a9, 10
 ; XTENSA-DIV-NEXT:    quou a2, a9, a8
 ; XTENSA-DIV-NEXT:    ret
@@ -287,10 +281,9 @@ define i16 @udiv16(i16 %a, i16 %b) nounwind {
 ; XTENSA-NEXT:    addi a8, a1, -16
 ; XTENSA-NEXT:    or a1, a8, a8
 ; XTENSA-NEXT:    s32i a0, a1, 12 # 4-byte Folded Spill
+; XTENSA-NEXT:    extui a2, a2, 0, 16
+; XTENSA-NEXT:    extui a3, a3, 0, 16
 ; XTENSA-NEXT:    l32r a8, .LCPI11_0
-; XTENSA-NEXT:    and a2, a2, a8
-; XTENSA-NEXT:    and a3, a3, a8
-; XTENSA-NEXT:    l32r a8, .LCPI11_1
 ; XTENSA-NEXT:    callx0 a8
 ; XTENSA-NEXT:    l32i a0, a1, 12 # 4-byte Folded Reload
 ; XTENSA-NEXT:    addi a8, a1, 16
@@ -299,10 +292,9 @@ define i16 @udiv16(i16 %a, i16 %b) nounwind {
 ;
 ; XTENSA-DIV-LABEL: udiv16:
 ; XTENSA-DIV:       # %bb.0:
-; XTENSA-DIV-NEXT:    l32r a8, .LCPI11_0
-; XTENSA-DIV-NEXT:    and a9, a3, a8
-; XTENSA-DIV-NEXT:    and a8, a2, a8
-; XTENSA-DIV-NEXT:    quou a2, a8, a9
+; XTENSA-DIV-NEXT:    extui a8, a3, 0, 16
+; XTENSA-DIV-NEXT:    extui a9, a2, 0, 16
+; XTENSA-DIV-NEXT:    quou a2, a9, a8
 ; XTENSA-DIV-NEXT:    ret
   %1 = udiv i16 %a, %b
   ret i16 %1
@@ -314,9 +306,8 @@ define i16 @udiv16_constant(i16 %a) nounwind {
 ; XTENSA-NEXT:    addi a8, a1, -16
 ; XTENSA-NEXT:    or a1, a8, a8
 ; XTENSA-NEXT:    s32i a0, a1, 12 # 4-byte Folded Spill
+; XTENSA-NEXT:    extui a2, a2, 0, 16
 ; XTENSA-NEXT:    l32r a8, .LCPI12_0
-; XTENSA-NEXT:    and a2, a2, a8
-; XTENSA-NEXT:    l32r a8, .LCPI12_1
 ; XTENSA-NEXT:    movi a3, 5
 ; XTENSA-NEXT:    callx0 a8
 ; XTENSA-NEXT:    l32i a0, a1, 12 # 4-byte Folded Reload
@@ -326,8 +317,7 @@ define i16 @udiv16_constant(i16 %a) nounwind {
 ;
 ; XTENSA-DIV-LABEL: udiv16_constant:
 ; XTENSA-DIV:       # %bb.0:
-; XTENSA-DIV-NEXT:    l32r a8, .LCPI12_0
-; XTENSA-DIV-NEXT:    and a8, a2, a8
+; XTENSA-DIV-NEXT:    extui a8, a2, 0, 16
 ; XTENSA-DIV-NEXT:    movi a9, 5
 ; XTENSA-DIV-NEXT:    quou a2, a8, a9
 ; XTENSA-DIV-NEXT:    ret

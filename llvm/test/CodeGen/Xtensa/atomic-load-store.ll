@@ -253,8 +253,7 @@ define void @atomic_store_i8_unordered(ptr %a, i8 %b) nounwind {
 ; XTENSA:       # %bb.0:
 ; XTENSA-NEXT:    entry a1, 32
 ; XTENSA-NEXT:    or a10, a2, a2
-; XTENSA-NEXT:    movi a8, 255
-; XTENSA-NEXT:    and a11, a3, a8
+; XTENSA-NEXT:    extui a11, a3, 0, 8
 ; XTENSA-NEXT:    l32r a8, .LCPI12_0
 ; XTENSA-NEXT:    movi a12, 0
 ; XTENSA-NEXT:    callx8 a8
@@ -274,8 +273,7 @@ define void @atomic_store_i8_monotonic(ptr %a, i8 %b) nounwind {
 ; XTENSA:       # %bb.0:
 ; XTENSA-NEXT:    entry a1, 32
 ; XTENSA-NEXT:    or a10, a2, a2
-; XTENSA-NEXT:    movi a8, 255
-; XTENSA-NEXT:    and a11, a3, a8
+; XTENSA-NEXT:    extui a11, a3, 0, 8
 ; XTENSA-NEXT:    l32r a8, .LCPI13_0
 ; XTENSA-NEXT:    movi a12, 0
 ; XTENSA-NEXT:    callx8 a8
@@ -295,8 +293,7 @@ define void @atomic_store_i8_release(ptr %a, i8 %b) nounwind {
 ; XTENSA:       # %bb.0:
 ; XTENSA-NEXT:    entry a1, 32
 ; XTENSA-NEXT:    or a10, a2, a2
-; XTENSA-NEXT:    movi a8, 255
-; XTENSA-NEXT:    and a11, a3, a8
+; XTENSA-NEXT:    extui a11, a3, 0, 8
 ; XTENSA-NEXT:    l32r a8, .LCPI14_0
 ; XTENSA-NEXT:    movi a12, 3
 ; XTENSA-NEXT:    callx8 a8
@@ -317,8 +314,7 @@ define void @atomic_store_i8_seq_cst(ptr %a, i8 %b) nounwind {
 ; XTENSA:       # %bb.0:
 ; XTENSA-NEXT:    entry a1, 32
 ; XTENSA-NEXT:    or a10, a2, a2
-; XTENSA-NEXT:    movi a8, 255
-; XTENSA-NEXT:    and a11, a3, a8
+; XTENSA-NEXT:    extui a11, a3, 0, 8
 ; XTENSA-NEXT:    l32r a8, .LCPI15_0
 ; XTENSA-NEXT:    movi a12, 5
 ; XTENSA-NEXT:    callx8 a8
@@ -340,9 +336,8 @@ define void @atomic_store_i16_unordered(ptr %a, i16 %b) nounwind {
 ; XTENSA:       # %bb.0:
 ; XTENSA-NEXT:    entry a1, 32
 ; XTENSA-NEXT:    or a10, a2, a2
+; XTENSA-NEXT:    extui a11, a3, 0, 16
 ; XTENSA-NEXT:    l32r a8, .LCPI16_0
-; XTENSA-NEXT:    and a11, a3, a8
-; XTENSA-NEXT:    l32r a8, .LCPI16_1
 ; XTENSA-NEXT:    movi a12, 0
 ; XTENSA-NEXT:    callx8 a8
 ; XTENSA-NEXT:    retw
@@ -361,9 +356,8 @@ define void @atomic_store_i16_monotonic(ptr %a, i16 %b) nounwind {
 ; XTENSA:       # %bb.0:
 ; XTENSA-NEXT:    entry a1, 32
 ; XTENSA-NEXT:    or a10, a2, a2
+; XTENSA-NEXT:    extui a11, a3, 0, 16
 ; XTENSA-NEXT:    l32r a8, .LCPI17_0
-; XTENSA-NEXT:    and a11, a3, a8
-; XTENSA-NEXT:    l32r a8, .LCPI17_1
 ; XTENSA-NEXT:    movi a12, 0
 ; XTENSA-NEXT:    callx8 a8
 ; XTENSA-NEXT:    retw
@@ -382,9 +376,8 @@ define void @atomic_store_i16_release(ptr %a, i16 %b) nounwind {
 ; XTENSA:       # %bb.0:
 ; XTENSA-NEXT:    entry a1, 32
 ; XTENSA-NEXT:    or a10, a2, a2
+; XTENSA-NEXT:    extui a11, a3, 0, 16
 ; XTENSA-NEXT:    l32r a8, .LCPI18_0
-; XTENSA-NEXT:    and a11, a3, a8
-; XTENSA-NEXT:    l32r a8, .LCPI18_1
 ; XTENSA-NEXT:    movi a12, 3
 ; XTENSA-NEXT:    callx8 a8
 ; XTENSA-NEXT:    retw
@@ -404,9 +397,8 @@ define void @atomic_store_i16_seq_cst(ptr %a, i16 %b) nounwind {
 ; XTENSA:       # %bb.0:
 ; XTENSA-NEXT:    entry a1, 32
 ; XTENSA-NEXT:    or a10, a2, a2
+; XTENSA-NEXT:    extui a11, a3, 0, 16
 ; XTENSA-NEXT:    l32r a8, .LCPI19_0
-; XTENSA-NEXT:    and a11, a3, a8
-; XTENSA-NEXT:    l32r a8, .LCPI19_1
 ; XTENSA-NEXT:    movi a12, 5
 ; XTENSA-NEXT:    callx8 a8
 ; XTENSA-NEXT:    retw

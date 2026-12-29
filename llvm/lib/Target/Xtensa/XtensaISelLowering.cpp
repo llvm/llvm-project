@@ -998,6 +998,14 @@ SDValue XtensaTargetLowering::LowerImmediate(SDValue Op,
     if ((OpNode.hasOneUse() && OpNode.user_begin()->getOpcode() == ISD::ADD) &&
         isShiftedInt<8, 8>(Value))
       return Op;
+    // Check if use node maybe lowered to the EXTUI instruction. Keep low-bit
+    // masks used only by ANDs. Select() turns them into EXTUI. Must match the
+    // mask check there.
+    if (APVal.isMask() && APVal.countr_one() <= 16 &&
+        all_of(OpNode.users(),
+               [](const SDNode *U) { return U->getOpcode() == ISD::AND; }))
+      return Op;
+
     Type *Ty = Type::getInt32Ty(*DAG.getContext());
     Constant *CV = ConstantInt::getSigned(Ty, Value);
     SDValue CP = DAG.getConstantPool(CV, MVT::i32);

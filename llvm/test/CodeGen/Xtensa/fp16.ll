@@ -82,11 +82,10 @@ define double @test_from_fp16(i16 %in) {
 ; CHECK-ESP32S2-NEXT:  # %bb.0:
 ; CHECK-ESP32S2-NEXT:    entry a1, 32
 ; CHECK-ESP32S2-NEXT:    .cfi_def_cfa_offset 32
+; CHECK-ESP32S2-NEXT:    extui a10, a2, 0, 16
 ; CHECK-ESP32S2-NEXT:    l32r a8, .LCPI1_0
-; CHECK-ESP32S2-NEXT:    and a10, a2, a8
-; CHECK-ESP32S2-NEXT:    l32r a8, .LCPI1_1
 ; CHECK-ESP32S2-NEXT:    callx8 a8
-; CHECK-ESP32S2-NEXT:    l32r a8, .LCPI1_2
+; CHECK-ESP32S2-NEXT:    l32r a8, .LCPI1_1
 ; CHECK-ESP32S2-NEXT:    callx8 a8
 ; CHECK-ESP32S2-NEXT:    or a2, a10, a10
 ; CHECK-ESP32S2-NEXT:    or a3, a11, a11
@@ -141,9 +140,8 @@ define dso_local float @cvt(half %a) unnamed_addr #0 {
 ; CHECK-ESP32S2-NEXT:  # %bb.0: # %start
 ; CHECK-ESP32S2-NEXT:    entry a1, 32
 ; CHECK-ESP32S2-NEXT:    .cfi_def_cfa_offset 32
+; CHECK-ESP32S2-NEXT:    extui a10, a2, 0, 16
 ; CHECK-ESP32S2-NEXT:    l32r a8, .LCPI3_0
-; CHECK-ESP32S2-NEXT:    and a10, a2, a8
-; CHECK-ESP32S2-NEXT:    l32r a8, .LCPI3_1
 ; CHECK-ESP32S2-NEXT:    callx8 a8
 ; CHECK-ESP32S2-NEXT:    or a2, a10, a10
 ; CHECK-ESP32S2-NEXT:    retw.n

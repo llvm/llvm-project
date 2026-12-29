@@ -4,8 +4,7 @@
 define i32 @mask8(i32 %x) nounwind {
 ; XTENSA-LABEL: mask8:
 ; XTENSA:       # %bb.0:
-; XTENSA-NEXT:    movi a8, 255
-; XTENSA-NEXT:    and a2, a2, a8
+; XTENSA-NEXT:    extui a2, a2, 0, 8
 ; XTENSA-NEXT:    ret
   %r = and i32 %x, 255
   ret i32 %r
@@ -14,8 +13,7 @@ define i32 @mask8(i32 %x) nounwind {
 define i32 @mask16(i32 %x) nounwind {
 ; XTENSA-LABEL: mask16:
 ; XTENSA:       # %bb.0:
-; XTENSA-NEXT:    l32r a8, .LCPI1_0
-; XTENSA-NEXT:    and a2, a2, a8
+; XTENSA-NEXT:    extui a2, a2, 0, 16
 ; XTENSA-NEXT:    ret
   %r = and i32 %x, 65535
   ret i32 %r
@@ -24,9 +22,7 @@ define i32 @mask16(i32 %x) nounwind {
 define i32 @extract(i32 %x) nounwind {
 ; XTENSA-LABEL: extract:
 ; XTENSA:       # %bb.0:
-; XTENSA-NEXT:    srli a8, a2, 5
-; XTENSA-NEXT:    movi a9, 255
-; XTENSA-NEXT:    and a2, a8, a9
+; XTENSA-NEXT:    extui a2, a2, 5, 8
 ; XTENSA-NEXT:    ret
   %s = lshr i32 %x, 5
   %r = and i32 %s, 255
@@ -36,9 +32,7 @@ define i32 @extract(i32 %x) nounwind {
 define i32 @extract_high(i32 %x) nounwind {
 ; XTENSA-LABEL: extract_high:
 ; XTENSA:       # %bb.0:
-; XTENSA-NEXT:    extui a8, a2, 20, 12
-; XTENSA-NEXT:    movi a9, 255
-; XTENSA-NEXT:    and a2, a8, a9
+; XTENSA-NEXT:    extui a2, a2, 20, 8
 ; XTENSA-NEXT:    ret
   %s = lshr i32 %x, 20
   %r = and i32 %s, 255
@@ -48,10 +42,9 @@ define i32 @extract_high(i32 %x) nounwind {
 define i32 @mask16_two_ands(i32 %x, i32 %y) nounwind {
 ; XTENSA-LABEL: mask16_two_ands:
 ; XTENSA:       # %bb.0:
-; XTENSA-NEXT:    l32r a8, .LCPI4_0
-; XTENSA-NEXT:    and a9, a3, a8
-; XTENSA-NEXT:    and a8, a2, a8
-; XTENSA-NEXT:    sub a2, a8, a9
+; XTENSA-NEXT:    extui a8, a3, 0, 16
+; XTENSA-NEXT:    extui a9, a2, 0, 16
+; XTENSA-NEXT:    sub a2, a9, a8
 ; XTENSA-NEXT:    ret
   %a = and i32 %x, 65535
   %b = and i32 %y, 65535
@@ -98,8 +91,7 @@ define i32 @or_mask(i16 %x) nounwind {
 ; XTENSA:       # %bb.0:
 ; XTENSA-NEXT:    l32r a8, .LCPI8_0
 ; XTENSA-NEXT:    or a8, a2, a8
-; XTENSA-NEXT:    l32r a9, .LCPI8_1
-; XTENSA-NEXT:    and a2, a8, a9
+; XTENSA-NEXT:    extui a2, a8, 0, 16
 ; XTENSA-NEXT:    ret
   %o = or i16 %x, -32768
   %z = zext i16 %o to i32
@@ -126,8 +118,7 @@ define i32 @variable_shift(i32 %x, i32 %y) nounwind {
 ; XTENSA:       # %bb.0:
 ; XTENSA-NEXT:    ssr a3
 ; XTENSA-NEXT:    srl a8, a2
-; XTENSA-NEXT:    l32r a9, .LCPI10_0
-; XTENSA-NEXT:    and a2, a8, a9
+; XTENSA-NEXT:    extui a2, a8, 0, 16
 ; XTENSA-NEXT:    ret
   %s = lshr i32 %x, %y
   %r = and i32 %s, 65535

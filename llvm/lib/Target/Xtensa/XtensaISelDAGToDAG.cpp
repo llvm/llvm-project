@@ -160,6 +160,39 @@ void XtensaDAGToDAGISel::Select(SDNode *Node) {
     }
     break;
   }
+  case ISD::AND: {
+    // We can select low-bit masks as EXTUI.
+    SDValue N0 = Node->getOperand(0);
+    SDValue N1 = Node->getOperand(1);
+    auto *C = dyn_cast<ConstantSDNode>(N1);
+    if (!C)
+      break;
+
+    const APInt &Mask = C->getAPIntValue();
+    const unsigned Width = Mask.countr_one();
+
+    // We can't fold if the RHS is not a mask, or the width doesn't fit into
+    // EXTUI's maskimm.
+    if (!Mask.isMask() || Width > 16)
+      break;
+
+    // Fold a constant SRL into EXTUI's shiftimm if the extracted field stays
+    // within 32 bits.
+    unsigned ShAmt = 0;
+    if (N0.getOpcode() == ISD::SRL) {
+      auto *ShC = dyn_cast<ConstantSDNode>(N0.getOperand(1));
+      if (ShC && ShC->getZExtValue() + Width <= 32) {
+        ShAmt = ShC->getZExtValue();
+        N0 = N0.getOperand(0);
+      }
+    }
+
+    SDNode *EXTUI = CurDAG->getMachineNode(
+        Xtensa::EXTUI, DL, VT, N0, CurDAG->getTargetConstant(ShAmt, DL, VT),
+        CurDAG->getTargetConstant(Width, DL, VT));
+    ReplaceNode(Node, EXTUI);
+    return;
+  }
   case ISD::SRL: {
     SDValue N0 = Node->getOperand(0);
     SDValue N1 = Node->getOperand(1);

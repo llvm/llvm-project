@@ -1348,16 +1348,14 @@ define i8 @muladd_demand(i8 %x, i8 %y) nounwind {
 ; XTENSA:       # %bb.0:
 ; XTENSA-NEXT:    slli a8, a2, 1
 ; XTENSA-NEXT:    sub a8, a3, a8
-; XTENSA-NEXT:    movi a9, 15
-; XTENSA-NEXT:    and a2, a8, a9
+; XTENSA-NEXT:    extui a2, a8, 0, 4
 ; XTENSA-NEXT:    ret
 ;
 ; XTENSA-MUL-LABEL: muladd_demand:
 ; XTENSA-MUL:       # %bb.0:
 ; XTENSA-MUL-NEXT:    slli a8, a2, 1
 ; XTENSA-MUL-NEXT:    sub a8, a3, a8
-; XTENSA-MUL-NEXT:    movi a9, 15
-; XTENSA-MUL-NEXT:    and a2, a8, a9
+; XTENSA-MUL-NEXT:    extui a2, a8, 0, 4
 ; XTENSA-MUL-NEXT:    ret
   %m = mul i8 %x, 14
   %a = add i8 %y, %m
@@ -1369,15 +1367,13 @@ define i8 @mulsub_demand(i8 %x, i8 %y) nounwind {
 ; XTENSA-LABEL: mulsub_demand:
 ; XTENSA:       # %bb.0:
 ; XTENSA-NEXT:    addx2 a8, a2, a3
-; XTENSA-NEXT:    movi a9, 15
-; XTENSA-NEXT:    and a2, a8, a9
+; XTENSA-NEXT:    extui a2, a8, 0, 4
 ; XTENSA-NEXT:    ret
 ;
 ; XTENSA-MUL-LABEL: mulsub_demand:
 ; XTENSA-MUL:       # %bb.0:
 ; XTENSA-MUL-NEXT:    addx2 a8, a2, a3
-; XTENSA-MUL-NEXT:    movi a9, 15
-; XTENSA-MUL-NEXT:    and a2, a8, a9
+; XTENSA-MUL-NEXT:    extui a2, a8, 0, 4
 ; XTENSA-MUL-NEXT:    ret
   %m = mul i8 %x, 14
   %a = sub i8 %y, %m

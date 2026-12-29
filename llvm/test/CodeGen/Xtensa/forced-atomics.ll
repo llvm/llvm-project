@@ -646,10 +646,10 @@ define i32 @rmw32_and_seq_cst(ptr %p) nounwind {
 ; XTENSA-ATOMIC-NEXT:    beqi a10, 1, .LBB19_4
 ; XTENSA-ATOMIC-NEXT:  .LBB19_2: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # =>This Inner Loop Header: Depth=1
-; XTENSA-ATOMIC-NEXT:    movi a10, 1
-; XTENSA-ATOMIC-NEXT:    and a8, a9, a10
+; XTENSA-ATOMIC-NEXT:    extui a8, a9, 0, 1
 ; XTENSA-ATOMIC-NEXT:    wsr a9, scompare1
 ; XTENSA-ATOMIC-NEXT:    s32c1i a8, a2, 0
+; XTENSA-ATOMIC-NEXT:    movi a10, 1
 ; XTENSA-ATOMIC-NEXT:    beq a8, a9, .LBB19_1
 ; XTENSA-ATOMIC-NEXT:  # %bb.3: # %atomicrmw.start
 ; XTENSA-ATOMIC-NEXT:    # in Loop: Header=BB19_2 Depth=1
