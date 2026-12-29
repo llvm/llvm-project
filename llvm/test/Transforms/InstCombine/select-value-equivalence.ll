@@ -86,6 +86,36 @@ define <2 x i8> @select_icmp_call_possibly_lanecrossing(<2 x i8> %x, <2 x i8> %y
   ret <2 x i8> %retval
 }
 
+define <2 x float> @select_icmp_bitcast_same_lanes(<2 x i32> %x, <2 x float> %z) {
+; CHECK-LABEL: define <2 x float> @select_icmp_bitcast_same_lanes(
+; CHECK-SAME: <2 x i32> [[X:%.*]], <2 x float> [[Z:%.*]]) {
+; CHECK-NEXT:    [[C:%.*]] = icmp eq <2 x i32> [[X]], <i32 5, i32 9>
+; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[C]], <2 x float> <float 7.006490e-45, float 1.261170e-44>, <2 x float> [[Z]]
+; CHECK-NEXT:    ret <2 x float> [[R]]
+;
+  %c = icmp eq <2 x i32> %x, <i32 5, i32 9>
+  %f = bitcast <2 x i32> %x to <2 x float>
+  %r = select <2 x i1> %c, <2 x float> %f, <2 x float> %z
+  ret <2 x float> %r
+}
+
+; Lane 0 of %d uses both lanes of %x.
+define <2 x i32> @select_icmp_bitcast_lanecrossing(<2 x i16> %x, <2 x i32> %z) {
+; CHECK-LABEL: define <2 x i32> @select_icmp_bitcast_lanecrossing(
+; CHECK-SAME: <2 x i16> [[X:%.*]], <2 x i32> [[Z:%.*]]) {
+; CHECK-NEXT:    [[C:%.*]] = icmp eq <2 x i16> [[X]], <i16 5, i16 9>
+; CHECK-NEXT:    [[S:%.*]] = bitcast <2 x i16> [[X]] to i32
+; CHECK-NEXT:    [[D:%.*]] = insertelement <2 x i32> <i32 poison, i32 0>, i32 [[S]], i64 0
+; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[C]], <2 x i32> [[D]], <2 x i32> [[Z]]
+; CHECK-NEXT:    ret <2 x i32> [[R]]
+;
+  %c = icmp eq <2 x i16> %x, <i16 5, i16 9>
+  %s = bitcast <2 x i16> %x to i32
+  %d = insertelement <2 x i32> zeroinitializer, i32 %s, i32 0
+  %r = select <2 x i1> %c, <2 x i32> %d, <2 x i32> %z
+  ret <2 x i32> %r
+}
+
 define float @select_fcmp_fadd_oeq_not_zero(float %x, float %y) {
 ; CHECK-LABEL: define float @select_fcmp_fadd_oeq_not_zero(
 ; CHECK-SAME: float [[X:%.*]], float [[Y:%.*]]) {

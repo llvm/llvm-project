@@ -134,6 +134,10 @@ public:
 
   Context &getContext() const { return Ctx; }
 
+  /// Return the frame of the currently executing function. The pointer is only
+  /// valid for the duration of the current callback.
+  Frame *getCurrentFrame() const { return CurrentFrame; }
+
   LLVM_ABI void requestProgramExit(ProgramExitInfo::ProgramExitKind Kind,
                                    uint64_t ExitCode = 0);
   LLVM_ABI void setFailed();
