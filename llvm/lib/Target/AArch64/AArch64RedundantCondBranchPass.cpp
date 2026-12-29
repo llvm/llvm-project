@@ -15,6 +15,7 @@
 
 #include "AArch64.h"
 #include "AArch64InstrInfo.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 
@@ -67,6 +68,7 @@ bool AArch64RedundantCondBranchLegacy::runOnMachineFunction(
 PreservedAnalyses
 AArch64RedundantCondBranchPass::run(MachineFunction &MF,
                                     MachineFunctionAnalysisManager &) {
+  MFPropsModifier _(*this, MF);
   if (runAArch64RedundantCondBranch(MF)) {
     return getMachineFunctionPassPreservedAnalyses();
   }
