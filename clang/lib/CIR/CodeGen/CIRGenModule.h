@@ -684,6 +684,8 @@ public:
     deferredDeclsToEmit.emplace_back(GD);
   }
 
+  std::vector<clang::GlobalDecl> aliases;
+
   void emitTopLevelDecl(clang::Decl *decl);
 
   /// Determine whether the definition must be emitted; if this returns \c

@@ -130,11 +130,12 @@ runCombinerOnMachineFunction(MachineFunction &MF, bool IsOptNone,
   bool EnableOpt =
       MF.getTarget().getOptLevel() != CodeGenOptLevel::None && !ShouldSkip();
 
-  MipsPostLegalizerCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
-    report_fatal_error("Invalid rule identifier");
-
   const MipsSubtarget &ST = MF.getSubtarget<MipsSubtarget>();
+  MipsPostLegalizerCombinerImplRuleConfig RuleConfig;
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().mipspostlegalizercombiner_only_enable_rule))
+    reportFatalUsageError("Invalid rule identifier");
+
   const MipsLegalizerInfo *LI =
       static_cast<const MipsLegalizerInfo *>(ST.getLegalizerInfo());
 

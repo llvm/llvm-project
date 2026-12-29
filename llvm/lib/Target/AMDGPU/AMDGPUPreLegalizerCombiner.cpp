@@ -204,15 +204,16 @@ static bool runCombiner(MachineFunction &MF,
                         function_ref<GISelValueTracking *()> GetVT,
                         function_ref<MachineDominatorTree *()> GetMDT,
                         bool EnableOpt) {
+  const GCNSubtarget &STI = MF.getSubtarget<GCNSubtarget>();
   AMDGPUPreLegalizerCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
+  if (!RuleConfig.parseCommandLineOption(
+          STI.getCLOpts().amdgpuprelegalizercombiner_only_enable_rule))
     reportFatalUsageError("Invalid rule identifier");
 
   // If the ISel pipeline failed, do not bother running that pass.
   if (MF.getProperties().hasFailedISel())
     return false;
 
-  const GCNSubtarget &STI = MF.getSubtarget<GCNSubtarget>();
   const Function &F = MF.getFunction();
   CombinerInfo CInfo(/*AllowIllegalOps=*/true, /*ShouldLegalizeIllegal=*/false,
                      nullptr, EnableOpt, F.hasOptSize(), F.hasMinSize());

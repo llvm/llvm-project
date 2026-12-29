@@ -9,6 +9,7 @@
 #ifndef LLVM_CODEGEN_MACHINELICM_H
 #define LLVM_CODEGEN_MACHINELICM_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
@@ -21,7 +22,12 @@ public:
 };
 
 class EarlyMachineLICMPass
-    : public MachineLICMBasePass<EarlyMachineLICMPass, true> {};
+    : public MachineLICMBasePass<EarlyMachineLICMPass, true> {
+public:
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
+};
 
 class MachineLICMPass : public MachineLICMBasePass<MachineLICMPass, false> {};
 
