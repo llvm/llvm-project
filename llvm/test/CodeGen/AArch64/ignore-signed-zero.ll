@@ -143,8 +143,9 @@ define float @test_fadd_zero_minnum_nsz_neg_const(float %x) {
 define <4 x float> @test_zero_fsub_select_max(<4 x float> %x) {
 ; CHECK-LABEL: test_zero_fsub_select_max:
 ; CHECK:       // %bb.0:
+; CHECK-NEXT:    movi v1.2d, #0000000000000000
+; CHECK-NEXT:    fsub v0.4s, v1.4s, v0.4s
 ; CHECK-NEXT:    fmov v1.4s, #-1.00000000
-; CHECK-NEXT:    fneg v0.4s, v0.4s
 ; CHECK-NEXT:    fcmgt v2.4s, v0.4s, v1.4s
 ; CHECK-NEXT:    bif v0.16b, v1.16b, v2.16b
 ; CHECK-NEXT:    ret
@@ -157,6 +158,8 @@ define <4 x float> @test_zero_fsub_select_max(<4 x float> %x) {
 define <4 x float> @test_fadd_zero_select_min(<4 x float> %x) {
 ; CHECK-LABEL: test_fadd_zero_select_min:
 ; CHECK:       // %bb.0:
+; CHECK-NEXT:    movi v1.2d, #0000000000000000
+; CHECK-NEXT:    fadd v0.4s, v0.4s, v1.4s
 ; CHECK-NEXT:    fmov v1.4s, #1.00000000
 ; CHECK-NEXT:    fcmgt v2.4s, v1.4s, v0.4s
 ; CHECK-NEXT:    bif v0.16b, v1.16b, v2.16b
