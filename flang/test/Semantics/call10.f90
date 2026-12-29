@@ -14,6 +14,9 @@ module m
   type :: polyAlloc
     class(t), allocatable :: a
   end type
+  type :: polyPtr
+    class(*), pointer :: p => null()
+  end type
 
   real, volatile, target :: volatile
 
@@ -100,6 +103,9 @@ module m
   pure subroutine s04(a) ! C1588
     !ERROR: An INTENT(OUT) dummy argument of a pure subroutine may not have a polymorphic ultimate component
     type(polyAlloc), intent(out) :: a
+  end subroutine
+  pure subroutine s04a(a) ! C1588: polymorphic pointer component is allowed
+    type(polyPtr), intent(out) :: a
   end subroutine
   pure subroutine s05 ! C1589
     !ERROR: A pure subprogram may not have a variable with the SAVE attribute

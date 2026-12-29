@@ -989,7 +989,7 @@ void CheckHelper::CheckObjectEntity(
         } else if (derived) {
           if (FindUltimateComponent(*derived, [](const Symbol &x) {
                 const DeclTypeSpec *type{x.GetType()};
-                return type && type->IsPolymorphic();
+                return IsAllocatable(x) && type && type->IsPolymorphic();
               })) { // C1588
             messages_.Say(
                 "An INTENT(OUT) dummy argument of a pure %s may not have a polymorphic ultimate component"_err_en_US,
