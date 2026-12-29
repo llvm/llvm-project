@@ -25,6 +25,7 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
 
 [[gnu::weak]] void __libcpp_verbose_abort(char const* format, ...) noexcept {
+#if _LIBCPP_HAS_C_STREAMS
   // Write message to stderr. We do this before formatting into a
   // buffer so that we still get some information out if that fails.
   {
@@ -33,6 +34,7 @@ _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
     std::vfprintf(stderr, format, list);
     va_end(list);
   }
+#endif
 
   // Format the arguments into an allocated buffer for CrashReport & friends.
   // We leak the buffer on purpose, since we're about to abort() anyway.

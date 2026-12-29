@@ -9,6 +9,7 @@
 // UNSUPPORTED: libcpp-has-no-unicode
 
 // UNSUPPORTED: c++03, c++11, c++14, c++17, c++20
+// UNSUPPORTED: no-c-streams
 
 // Ensure that APIs which take a FILE* are diagnosing passing a nullptr to them
 

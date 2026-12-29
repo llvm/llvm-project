@@ -6,6 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
+// UNSUPPORTED: no-c-streams
+
 #include <iostream>
 
 // FIXME: Remove after issue https://llvm.org/PR127348 resolved.

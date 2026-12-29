@@ -10,6 +10,9 @@
 
 // REQUIRES: windows
 
+// This test uses std::cerr.
+// UNSUPPORTED: no-c-streams
+
 // The C RunTime library on Windows supports locale strings with
 // characters outside the ASCII range. This poses challenges for
 // code that temporarily set a custom thread locale.

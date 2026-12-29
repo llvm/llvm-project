@@ -9,6 +9,9 @@
 // UNSUPPORTED: c++03, c++11, c++14, c++17, c++20
 // UNSUPPORTED: gcc
 
+// This test uses std::println, which requires C streams.
+// UNSUPPORTED: no-c-streams
+
 // XFAIL: has-no-cxx-module-support
 
 // A minimal test to validate import works.

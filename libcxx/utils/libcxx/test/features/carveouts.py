@@ -17,6 +17,7 @@ features = []
 # in effect. This keeps the logic for determining whether a carve-out applies in a single
 # place, and it guarantees that these Lit features agree with what the tests use.
 carveouts = {
+    "TEST_HAS_NO_C_STREAMS": "no-c-streams",
     "TEST_HAS_NO_FILESYSTEM": "no-filesystem",
     "TEST_HAS_NO_LOCALIZATION": "no-localization",
     "TEST_HAS_NO_RANDOM_DEVICE": "no-random-device",

@@ -18,6 +18,7 @@
 // of its derived classes.
 
 // UNSUPPORTED: no-filesystem
+// UNSUPPORTED: no-c-streams
 
 #include <cassert>
 #include <cstddef>

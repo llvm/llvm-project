@@ -10,6 +10,9 @@
 
 // bool sync_with_stdio(bool sync = true);
 
+// std::ios_base::sync_with_stdio is not provided when C streams are disabled.
+// UNSUPPORTED: no-c-streams
+
 #include <ios>
 #include <cassert>
 

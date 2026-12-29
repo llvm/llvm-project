@@ -61,7 +61,7 @@
 // to the fstream implementation for special files
 #if (defined(_LIBCPP_FILESYSTEM_USE_SENDFILE) || defined(_LIBCPP_FILESYSTEM_USE_COPY_FILE_RANGE) ||                    \
      defined(_LIBCPP_FILESYSTEM_USE_FSTREAM)) &&                                                                       \
-    _LIBCPP_HAS_LOCALIZATION
+    _LIBCPP_HAS_LOCALIZATION && _LIBCPP_HAS_C_STREAMS
 #  include <fstream>
 #  define _LIBCPP_FILESYSTEM_NEED_FSTREAM
 #endif
@@ -278,9 +278,9 @@ bool copy_file_impl_sendfile(FileDescriptor& read_fd, FileDescriptor& write_fd, 
   size_t count = read_fd.get_stat().st_size;
   // a zero-length file is either empty, or not copyable by this syscall
   // return early to avoid the syscall cost
-  // however, we can't afford this luxury in the no-locale build,
+  // however, we can't afford this luxury in the no-locale and no-c-streams builds,
   // as we can't utilize the fstream impl to copy empty files
-#  if _LIBCPP_HAS_LOCALIZATION
+#  if _LIBCPP_HAS_LOCALIZATION && _LIBCPP_HAS_C_STREAMS
   if (count == 0) {
     ec = {EINVAL, generic_category()};
     return false;
@@ -342,7 +342,7 @@ bool copy_file_impl(FileDescriptor& read_fd, FileDescriptor& write_fd, error_cod
 #  if defined(_LIBCPP_FILESYSTEM_NEED_FSTREAM)
   return copy_file_impl_fstream(read_fd, write_fd, ec);
 #  else
-  // since iostreams are unavailable in the no-locale build, just fail after a failed sendfile
+  // since file streams are unavailable in the no-locale and no-c-streams builds, just fail after a failed sendfile
   ec.assign(EINVAL, std::system_category());
   return false;
 #  endif
@@ -370,7 +370,13 @@ bool copy_file_impl(FileDescriptor& read_fd, FileDescriptor& write_fd, error_cod
 }
 #elif defined(_LIBCPP_FILESYSTEM_USE_FSTREAM)
 bool copy_file_impl(FileDescriptor& read_fd, FileDescriptor& write_fd, error_code& ec) {
+#  if defined(_LIBCPP_FILESYSTEM_NEED_FSTREAM)
   return copy_file_impl_fstream(read_fd, write_fd, ec);
+#  else
+  // file streams are unavailable in the no-locale and no-c-streams builds, so we have no way to copy the file
+  ec.assign(EINVAL, std::system_category());
+  return false;
+#  endif
 }
 #else
 #  error "Unknown implementation for copy_file_impl"

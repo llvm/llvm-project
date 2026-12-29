@@ -162,6 +162,7 @@ jobs:
           'generic-llvm-libc',
           'generic-merged',
           'generic-modules-cxx17-lsv',
+          'generic-no-c-streams',
           'generic-no-exceptions',
           'generic-no-experimental',
           'generic-no-filesystem',

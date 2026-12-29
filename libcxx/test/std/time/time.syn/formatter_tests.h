@@ -85,7 +85,7 @@ void check_invalid_type(const std::set<std::basic_string_view<CharT>>& valid_typ
     } catch (const std::format_error& e) {
       (void)e;
       if constexpr (std::same_as<CharT, char>)
-        std::cerr << "\nFormat string        " << fmt << "\nUnexpected exception " << e.what() << '\n';
+        test_eprintf("\nFormat string        %s\nUnexpected exception %s\n", fmt.c_str(), e.what());
       assert(false);
     }
 #endif

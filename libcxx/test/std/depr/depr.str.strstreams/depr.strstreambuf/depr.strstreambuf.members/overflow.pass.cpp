@@ -8,6 +8,9 @@
 
 // ADDITIONAL_COMPILE_FLAGS: -D_LIBCPP_DISABLE_DEPRECATION_WARNINGS -D_LIBCPP_ENABLE_CXX26_REMOVED_STRSTREAM
 
+// This test uses std::cout.
+// UNSUPPORTED: no-c-streams
+
 // <strstream>
 
 // class strstreambuf

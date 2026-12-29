@@ -49,6 +49,7 @@ on the availability of build systems with proper module support.
   - `LIBCXX_ENABLE_WIDE_CHARACTERS`
   - `LIBCXX_ENABLE_THREADS`
   - `LIBCXX_ENABLE_FILESYSTEM`
+  - `LIBCXX_ENABLE_C_STREAMS`
   - `LIBCXX_ENABLE_RANDOM_DEVICE`
   - `LIBCXX_ENABLE_UNICODE`
   - `LIBCXX_ENABLE_EXCEPTIONS` [^note-no-windows]

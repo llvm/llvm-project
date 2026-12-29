@@ -11,6 +11,9 @@
 // UNSUPPORTED: no-filesystem
 // XFAIL: no-localization
 
+// Without file streams, copy_file has no fallback for files that sendfile and copy_file_range can't copy.
+// XFAIL: no-c-streams
+
 // <filesystem>
 
 // bool copy_file(const path& from, const path& to);
