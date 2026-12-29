@@ -182,14 +182,5 @@ the next node in the order.
 3. Update the dominator tree.
 4. Recompute cycle information.
 
-## Invariants
-
-After construction:
-
-- Every divergent node with two successors has its primary successor first and
-its secondary successor second.
-- No flow node has exactly one successor.
-- Every lane edge refers to a wave node that is adjacent to its owner.
-
 After this step, the machine CFG and the wave-level graph have the same  
 nodes and edges.
