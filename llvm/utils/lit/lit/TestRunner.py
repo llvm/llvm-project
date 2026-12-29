@@ -1557,7 +1557,9 @@ class SubstDirective(ExpandableScriptDirective):
         substitutions[existing[0]] = (self.name, self.value)
 
 
-def applySubstitutions(script, substitutions, conditions={}, recursion_limit=None):
+def applySubstitutions(
+    script, substitutions, conditions={}, recursion_limit=None, assume_if_true=False
+):
     """
     Apply substitutions to the script.  Allow full regular expression syntax.
     Replace each matching occurrence of regular expression pattern a with
@@ -1568,6 +1570,9 @@ def applySubstitutions(script, substitutions, conditions={}, recursion_limit=Non
     the line can still can be substituted after being substituted
     `recursion_limit` times, it is an error. If the `recursion_limit` is
     `None` (the default), no recursive substitution is performed at all.
+
+    If `assume_if_true` is True, `%if` conditions are not evaluated and the
+    `%if` branch is always selected.
     """
 
     # We use #_MARKER_# to hide %% while we do the other substitutions.
@@ -1650,7 +1655,7 @@ def applySubstitutions(script, substitutions, conditions={}, recursion_limit=Non
                         if not found_end:
                             raise ValueError("'%}' is missing for %else substitution")
 
-                    if BooleanExpression.evaluate(cond, conditions):
+                    if assume_if_true or BooleanExpression.evaluate(cond, conditions):
                         result += branch_if
                     else:
                         result += branch_else
