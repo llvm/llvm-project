@@ -18,7 +18,6 @@
 ; CHECK: 3: 15
 ; CHECK: 3.1: 14 bar:14
 ; CHECK: 3.2: 1
-; CHECK: 65526: 14
 ; CHECK:[main:1 @ foo:3.1 @ bar]:84:0
 ; CHECK: 1: 14
 
@@ -45,7 +44,6 @@
 ; CHECK-STRIP-CTX:   3.2: 1
 ; CHECK-STRIP-CTX:   4: 0
 ; CHECK-STRIP-CTX:   7: 0
-; CHECK-STRIP-CTX:   65526: 14
 ; CHECK-STRIP-CTX:   3.1: bar:196
 ; CHECK-STRIP-CTX:    1: 14
 

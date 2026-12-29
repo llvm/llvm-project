@@ -47,7 +47,7 @@ FunctionPass *createX86ISelDag(X86TargetMachine &TM, CodeGenOptLevel OptLevel);
 
 /// This pass initializes a global base register for PIC on x86-32.
 class X86GlobalBaseRegPass
-    : public OptionalPassInfoMixin<X86GlobalBaseRegPass> {
+    : public RequiredPassInfoMixin<X86GlobalBaseRegPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
@@ -74,6 +74,10 @@ class X86FPStackifierPass : public OptionalPassInfoMixin<X86FPStackifierPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86FPStackifierLegacyPass();
@@ -94,6 +98,10 @@ class X86InsertVZeroUpperPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86InsertVZeroUpperLegacyPass();
@@ -115,6 +123,10 @@ class X86PadShortFunctionsPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86PadShortFunctionsLegacyPass();
@@ -126,6 +138,10 @@ class X86FixupLEAsPass : public OptionalPassInfoMixin<X86FixupLEAsPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86FixupLEAsLegacyPass();
@@ -137,6 +153,10 @@ class X86FixupInstTuningPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86FixupInstTuningLegacyPass();
@@ -147,6 +167,10 @@ class X86FixupVectorConstantsPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86FixupVectorConstantsLegacyPass();
@@ -157,6 +181,10 @@ class X86OptimizeLEAsPass : public OptionalPassInfoMixin<X86OptimizeLEAsPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createX86OptimizeLEAsLegacyPass();
@@ -166,6 +194,10 @@ class X86FixupSetCCPass : public OptionalPassInfoMixin<X86FixupSetCCPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createX86FixupSetCCLegacyPass();
@@ -177,6 +209,10 @@ class X86AvoidStoreForwardingBlocksPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createX86AvoidStoreForwardingBlocksLegacyPass();
@@ -187,6 +223,10 @@ class X86FlagsCopyLoweringPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createX86FlagsCopyLoweringLegacyPass();
@@ -206,6 +246,10 @@ class X86TileConfigPass : public RequiredPassInfoMixin<X86TileConfigPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoPHIs();
+  }
 };
 
 FunctionPass *createX86TileConfigLegacyPass();
@@ -216,6 +260,10 @@ class X86FastPreTileConfigPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createX86FastPreTileConfigLegacyPass();
@@ -226,6 +274,10 @@ class X86FastTileConfigPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoPHIs();
+  }
 };
 
 FunctionPass *createX86FastTileConfigLegacyPass();
@@ -236,6 +288,10 @@ class X86PreTileConfigPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createX86PreTileConfigLegacyPass();
@@ -271,6 +327,10 @@ class X86CallFrameOptimizationPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createX86CallFrameOptimizationLegacyPass();
@@ -290,10 +350,14 @@ FunctionPass *createX86WinEHStateLegacyPass();
 /// instructions into a sequence of actual instructions. This pass
 /// must run after prologue/epilogue insertion and before lowering
 /// the MachineInstr to MC.
-class X86ExpandPseudoPass : public OptionalPassInfoMixin<X86ExpandPseudoPass> {
+class X86ExpandPseudoPass : public RequiredPassInfoMixin<X86ExpandPseudoPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86ExpandPseudoLegacyPass();
@@ -304,6 +368,10 @@ class X86CmovConversionPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createX86CmovConversionLegacyPass();
@@ -316,6 +384,10 @@ class X86FixupBWInstsPass : public OptionalPassInfoMixin<X86FixupBWInstsPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86FixupBWInstsLegacyPass();
@@ -327,6 +399,10 @@ class X86DomainReassignmentPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createX86DomainReassignmentLegacyPass();
@@ -337,6 +413,10 @@ class X86CompressEVEXPass : public OptionalPassInfoMixin<X86CompressEVEXPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createX86CompressEVEXLegacyPass();
@@ -409,7 +489,7 @@ FunctionPass *createX86FenceNonTemporalStoresLegacyPass();
 
 /// // Analyzes and emits pseudos to support Win x64 Unwind V2.
 class X86WinEHUnwindV2Pass
-    : public OptionalPassInfoMixin<X86WinEHUnwindV2Pass> {
+    : public RequiredPassInfoMixin<X86WinEHUnwindV2Pass> {
 public:
   X86WinEHUnwindV2Pass() = default;
   PreservedAnalyses run(MachineFunction &MF,
@@ -431,9 +511,11 @@ public:
 
 FunctionPass *createX86LowerAMXTypeLegacyPass();
 
-// Suppresses APX features for relocations for supporting older linkers.
+/// Suppresses APX features for relocations for supporting older linkers.
+/// Required, not optional: it is needed for correctness, so it must also run
+/// on optnone functions.
 class X86SuppressAPXForRelocationPass
-    : public OptionalPassInfoMixin<X86SuppressAPXForRelocationPass> {
+    : public RequiredPassInfoMixin<X86SuppressAPXForRelocationPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
@@ -526,12 +608,16 @@ class X86SpeculativeLoadHardeningPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createX86SpeculativeLoadHardeningLegacyPass();
 
 class X86ArgumentStackSlotPass
-    : public OptionalPassInfoMixin<X86ArgumentStackSlotPass> {
+    : public RequiredPassInfoMixin<X86ArgumentStackSlotPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);

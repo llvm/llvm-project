@@ -153,6 +153,21 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
     // CHECK: spirv.ReturnValue [[RES3]]
     spirv.ReturnValue %3 : i32
   }
+
+  // CHECK-LABEL: @use_in_phi
+  spirv.func @use_in_phi() -> (i32) "None" {
+    // CHECK:      [[USE1:%.*]] = spirv.mlir.referenceof @sc_i32_1 : i32
+    // CHECK-NEXT: [[USE2:%.*]] = spirv.mlir.referenceof @sc_i32_1 : i32
+    // CHECK-NEXT: [[RES:%.*]] = spirv.SpecConstantOperation wraps "spirv.IAdd"([[USE1]], [[USE2]]) : (i32, i32) -> i32
+    // CHECK-NEXT: spirv.Branch ^[[BB:bb[0-9]+]]([[RES]] : i32)
+    // CHECK-NEXT: ^[[BB]]([[ARG:%.*]]: i32):
+    // CHECK-NEXT: spirv.ReturnValue [[ARG]]
+    %0 = spirv.mlir.referenceof @sc_i32_1 : i32
+    %1 = spirv.SpecConstantOperation wraps "spirv.IAdd"(%0, %0) : (i32, i32) -> i32
+    spirv.Branch ^bb1(%1 : i32)
+  ^bb1(%2: i32):
+    spirv.ReturnValue %2 : i32
+  }
 }
 
 // -----

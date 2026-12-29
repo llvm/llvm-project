@@ -1451,4 +1451,76 @@ TEST(SampleProfCanonicalNameTest, InvalidPolicyDeathTest) {
 }
 #endif
 
+TEST_F(SampleProfTest, SkipProfileSymbolListExtBinary) {
+  TempFile ProfileFile("skip_sym_list", "", "", /*Unique=*/true);
+  createWriter(SampleProfileFormat::SPF_Ext_Binary, ProfileFile.path());
+
+  FunctionSamples FooSamples;
+  FooSamples.setFunction(FunctionId("foo"));
+  FooSamples.addTotalSamples(7711);
+  FooSamples.addHeadSamples(610);
+  FooSamples.addBodySamples(1, 0, 610);
+
+  SampleProfileMap Profiles;
+  Profiles[FooSamples.getContext()] = FooSamples;
+
+  ProfileSymbolList List;
+  List.add("zoo", true);
+  List.add("moo", true);
+  Writer->setProfileSymbolList(&List);
+
+  ASSERT_TRUE(NoError(Writer->write(Profiles)));
+  Writer->getOutputStream().flush();
+
+  Module M("my_module", Context);
+  FunctionType *FnTy = FunctionType::get(Type::getVoidTy(Context), false);
+  M.getOrInsertFunction("foo", FnTy);
+
+  // Default read populates the profile symbol list.
+  readProfile(M, ProfileFile.path());
+  ASSERT_TRUE(NoError(Reader->read()));
+  std::unique_ptr<ProfileSymbolList> ReadList = Reader->getProfileSymbolList();
+  ASSERT_NE(ReadList, nullptr);
+  EXPECT_TRUE(ReadList->contains("zoo"));
+  EXPECT_TRUE(ReadList->contains("moo"));
+  const FunctionSamples *ReadFoo = Reader->getSamplesFor("foo");
+  ASSERT_NE(ReadFoo, nullptr);
+  EXPECT_EQ(ReadFoo->getTotalSamples(), 7711u);
+
+  // Disabling SecProfileSymbolList skips reading the section while still
+  // reading function samples intact.
+  struct SectionTrackingReader final : public SampleProfileReaderExtBinary {
+    using SampleProfileReaderExtBinary::SampleProfileReaderExtBinary;
+    bool SawProfileSymbolList = false;
+
+    std::error_code readProfileHeader() { return readHeader(); }
+    bool hasProfileSymbolList() const { return ProfSymList != nullptr; }
+
+    std::error_code readOneSection(const uint8_t *Start, uint64_t Size,
+                                   const SecHdrTableEntry &Entry) override {
+      if (Entry.Type == SecProfileSymbolList)
+        SawProfileSymbolList = true;
+      return SampleProfileReaderExtBinary::readOneSection(Start, Size, Entry);
+    }
+  };
+
+  auto BufOrErr = MemoryBuffer::getFile(ProfileFile.path());
+  ASSERT_TRUE(NoError(BufOrErr.getError()));
+  SectionTrackingReader TrackingReader(std::move(*BufOrErr), Context);
+  ASSERT_TRUE(NoError(TrackingReader.readProfileHeader()));
+  TrackingReader.setModule(&M);
+  TrackingReader.setReadProfileSymbolList(false);
+  ASSERT_TRUE(NoError(TrackingReader.SampleProfileReader::read()));
+  EXPECT_FALSE(TrackingReader.SawProfileSymbolList);
+  EXPECT_FALSE(TrackingReader.hasProfileSymbolList());
+  const FunctionSamples *ReadFooSkipped = TrackingReader.getSamplesFor("foo");
+  ASSERT_NE(ReadFooSkipped, nullptr);
+  EXPECT_EQ(ReadFooSkipped->getTotalSamples(), 7711u);
+
+#if GTEST_HAS_DEATH_TEST && !defined(NDEBUG)
+  EXPECT_DEATH(TrackingReader.getProfileSymbolList(),
+               "Cannot get profile symbol list when reading it is disabled");
+#endif
+}
+
 } // end anonymous namespace

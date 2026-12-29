@@ -162,20 +162,22 @@ define i64 @i64_nopoison(i64 %x) nounwind {
 ; SPARC-NEXT:  ! %bb.1: ! %cond.false
 ; SPARC-NEXT:    call __clzsi2
 ; SPARC-NEXT:    mov %i1, %o0
-; SPARC-NEXT:    mov %o0, %i2
+; SPARC-NEXT:    mov %o0, %i1
 ; SPARC-NEXT:    call __clzsi2
 ; SPARC-NEXT:    mov %i0, %o0
 ; SPARC-NEXT:    cmp %i0, 0
 ; SPARC-NEXT:    bne .LBB2_3
-; SPARC-NEXT:    mov %o0, %i1
+; SPARC-NEXT:    nop
 ; SPARC-NEXT:  ! %bb.2: ! %cond.false
-; SPARC-NEXT:    add %i2, 32, %i1
+; SPARC-NEXT:    add %i1, 32, %o0
 ; SPARC-NEXT:  .LBB2_3: ! %cond.false
-; SPARC-NEXT:    ret
-; SPARC-NEXT:    restore %g0, %g0, %o0
+; SPARC-NEXT:    ba .LBB2_5
+; SPARC-NEXT:    mov %g0, %i0
 ; SPARC-NEXT:  .LBB2_4:
+; SPARC-NEXT:    mov 64, %o0
+; SPARC-NEXT:  .LBB2_5: ! %cond.end
 ; SPARC-NEXT:    ret
-; SPARC-NEXT:    restore %g0, 64, %o1
+; SPARC-NEXT:    restore %g0, %o0, %o1
 ;
 ; SPARC-POPC-LABEL: i64_nopoison:
 ; SPARC-POPC:       ! %bb.0:
@@ -186,20 +188,22 @@ define i64 @i64_nopoison(i64 %x) nounwind {
 ; SPARC-POPC-NEXT:  ! %bb.1: ! %cond.false
 ; SPARC-POPC-NEXT:    call __clzsi2
 ; SPARC-POPC-NEXT:    mov %i1, %o0
-; SPARC-POPC-NEXT:    mov %o0, %i2
+; SPARC-POPC-NEXT:    mov %o0, %i1
 ; SPARC-POPC-NEXT:    call __clzsi2
 ; SPARC-POPC-NEXT:    mov %i0, %o0
 ; SPARC-POPC-NEXT:    cmp %i0, 0
 ; SPARC-POPC-NEXT:    bne .LBB2_3
-; SPARC-POPC-NEXT:    mov %o0, %i1
+; SPARC-POPC-NEXT:    nop
 ; SPARC-POPC-NEXT:  ! %bb.2: ! %cond.false
-; SPARC-POPC-NEXT:    add %i2, 32, %i1
+; SPARC-POPC-NEXT:    add %i1, 32, %o0
 ; SPARC-POPC-NEXT:  .LBB2_3: ! %cond.false
-; SPARC-POPC-NEXT:    ret
-; SPARC-POPC-NEXT:    restore %g0, %g0, %o0
+; SPARC-POPC-NEXT:    ba .LBB2_5
+; SPARC-POPC-NEXT:    mov %g0, %i0
 ; SPARC-POPC-NEXT:  .LBB2_4:
+; SPARC-POPC-NEXT:    mov 64, %o0
+; SPARC-POPC-NEXT:  .LBB2_5: ! %cond.end
 ; SPARC-POPC-NEXT:    ret
-; SPARC-POPC-NEXT:    restore %g0, 64, %o1
+; SPARC-POPC-NEXT:    restore %g0, %o0, %o1
 ;
 ; SPARC-VIS3-LABEL: i64_nopoison:
 ; SPARC-VIS3:       ! %bb.0:

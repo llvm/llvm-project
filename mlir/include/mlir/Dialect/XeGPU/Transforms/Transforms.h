@@ -22,7 +22,12 @@
 namespace mlir {
 class RewritePatternSet;
 
+namespace scf {
+class ForOp;
+} // namespace scf
+
 namespace xegpu {
+class LoadNdOp;
 
 /// Options to control the XeGPU unrolling. Its main purpose is to
 /// provide a way to customize the native shape of the operation.
@@ -63,10 +68,6 @@ struct UnrollOptions {
 void populateXeGPUPeepHoleOptimizerPatterns(RewritePatternSet &patterns);
 /// Appends patterns for array length optimization into `patterns`.
 void populateXeGPUArrayLengthOptimizationPatterns(RewritePatternSet &patterns);
-/// Appends patterns for XeGPU SIMT distribution into `patterns`.
-void populateXeGPUSubgroupDistributePatterns(RewritePatternSet &patterns);
-/// Appends patterns for moving function body into gpu.warp_execute_on_lane0 op.
-void populateXeGPUMoveFuncBodyToWarpOpPatterns(RewritePatternSet &patterns);
 /// Define the type conversions needed for XeGPU workgroup to subgroup
 /// distribution. This includes a context-aware 1:N conversion for VectorType
 /// (using the distribute layout attribute on the Value) and a 1:N conversion
@@ -120,6 +121,16 @@ void runContiguityAnalysis(Operation *root);
 void populateXeGPUUnrollPatterns(RewritePatternSet &patterns,
                                  const UnrollOptions &options);
 
+/// Returns true if `xegpu-insert-prefetch` would turn the 2D block load `load`,
+/// in the direct body of `forOp`, into a 2D block prefetch with an inferred
+/// layout, ignoring `xegpu.prefetch` policies and trip counts. Lets
+/// autotuners set policies only on block loads that can be prefetched:
+///
+///   if (xegpu::canPrefetchAhead(forOp, load))
+///     load->setAttr("xegpu.prefetch",
+///                   xegpu::PrefetchPolicyAttr::get(ctx, d, std::nullopt,
+///                                                  /*layout=*/nullptr));
+bool canPrefetchAhead(scf::ForOp forOp, LoadNdOp load);
 } // namespace xegpu
 } // namespace mlir
 

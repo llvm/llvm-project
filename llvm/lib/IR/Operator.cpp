@@ -120,11 +120,28 @@ Align GEPOperator::getMaxPreservedAlignment(const DataLayout &DL) const {
       /// If the index isn't known, we take 1 because it is the index that will
       /// give the worse alignment of the offset.
       const uint64_t ElemCount = OpC ? OpC->getLimitedValue() : 1;
-      Offset = GTI.getSequentialElementStride(DL) * ElemCount;
+      /// The size of a scalable type is a multiple of its known minimum size.
+      Offset =
+          GTI.getSequentialElementStride(DL).getKnownMinValue() * ElemCount;
     }
     Result = Align(MinAlign(Offset, Result.value()));
   }
   return Result;
+}
+
+/// Fast path for the canonical getelementptr i8 form: add the constant index
+/// \p Idx to \p Offset. Returns false if \p Idx is not a constant integer.
+static bool accumulateConstantByteOffset(const Value *Idx, APInt &Offset) {
+  auto *CI = dyn_cast<ConstantInt>(Idx);
+  if (!CI || !CI->getType()->isIntegerTy())
+    return false;
+  const APInt &Val = CI->getValue();
+  // Avoid a temporary if the index already has the width of the offset.
+  if (Val.getBitWidth() == Offset.getBitWidth())
+    Offset += Val;
+  else
+    Offset += Val.sextOrTrunc(Offset.getBitWidth());
+  return true;
 }
 
 bool GEPOperator::accumulateConstantOffset(
@@ -133,23 +150,22 @@ bool GEPOperator::accumulateConstantOffset(
   assert(Offset.getBitWidth() ==
              DL.getIndexSizeInBits(getPointerAddressSpace()) &&
          "The offset bit width does not match DL specification.");
+  Type *SourceType = getSourceElementType();
+  // Fast path for canonical getelementptr i8 form, which avoids copying the
+  // indices.
+  if (SourceType->isIntegerTy(8) && hasIndices() && !ExternalAnalysis)
+    return accumulateConstantByteOffset(getOperand(1), Offset);
   SmallVector<const Value *> Index(llvm::drop_begin(operand_values()));
-  return GEPOperator::accumulateConstantOffset(getSourceElementType(), Index,
-                                               DL, Offset, ExternalAnalysis);
+  return GEPOperator::accumulateConstantOffset(SourceType, Index, DL, Offset,
+                                               ExternalAnalysis);
 }
 
 bool GEPOperator::accumulateConstantOffset(
     Type *SourceType, ArrayRef<const Value *> Index, const DataLayout &DL,
     APInt &Offset, function_ref<bool(Value &, APInt &)> ExternalAnalysis) {
   // Fast path for canonical getelementptr i8 form.
-  if (SourceType->isIntegerTy(8) && !Index.empty() && !ExternalAnalysis) {
-    auto *CI = dyn_cast<ConstantInt>(Index.front());
-    if (CI && CI->getType()->isIntegerTy()) {
-      Offset += CI->getValue().sextOrTrunc(Offset.getBitWidth());
-      return true;
-    }
-    return false;
-  }
+  if (SourceType->isIntegerTy(8) && !Index.empty() && !ExternalAnalysis)
+    return accumulateConstantByteOffset(Index.front(), Offset);
 
   bool UsedExternalAnalysis = false;
   auto AccumulateOffset = [&](APInt Index, uint64_t Size) -> bool {

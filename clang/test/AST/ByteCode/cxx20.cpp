@@ -93,16 +93,13 @@ static_assert(initializedLocal3() == 20); // both-error {{not an integral consta
 
 
 
-#if 0
-// FIXME: This code should be rejected because we pass an uninitialized value
-//   as a function parameter.
 constexpr int inc(int a) { return a + 1; }
 constexpr int f() {
-    int i;
-    return inc(i);
+    int i; // both-note {{declared here}}
+    return inc(i); // both-note {{read of uninitialized object is not allowed in a constant expression}}
 }
-static_assert(f());
-#endif
+static_assert(f()); // both-error {{not an integral constant expression}} \
+                    // both-note {{in call to 'f()'}}
 
 /// Distinct literals have distinct addresses.
 /// see https://github.com/llvm/llvm-project/issues/58754
@@ -1646,4 +1643,13 @@ namespace Temporary {
   static_assert(&d.r == &d.a, ""); // ref-error {{not an integral constant expression}} \
                                    // ref-note {{initializer of 'd' is not a constant expression}} \
                                    // expected-error {{failed due to requirement}}
+}
+
+namespace NullExprInVistDRE {
+  template <class T> struct Storage {
+    T value;
+    constexpr ~Storage(){}
+  };
+  int test_array_destruction_order_log;
+  Storage test_array_destruction_order_storage{&test_array_destruction_order_log};
 }

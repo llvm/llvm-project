@@ -2,9 +2,11 @@ import os
 import itertools
 import platform
 import re
+import shutil
 import subprocess
 import sys
 
+import lit.TestRunner
 import lit.util
 from lit.formats import ShTest
 from lit.llvm import llvm_config
@@ -14,6 +16,7 @@ from lit.llvm.subst import ToolSubst
 import lldbflakes
 
 import posixpath
+
 
 def _get_lldb_init_path(config):
     return os.path.join(config.test_exec_root, "lit-lldb-init-quiet")
@@ -85,6 +88,26 @@ class ShTestLldb(ShTest):
         )
 
     def execute(self, test, litConfig):
+        # Give each test an index cache of its own, the default for every
+        # program that the test runs, so that what one test caches (the system
+        # libraries' Bloom filters, say) can't change what another one does.
+        # lit doesn't empty the Output directory that it is in, so empty it
+        # before each run of the test, reruns of flaky tests included.  A RUN
+        # line that replaces the environment can pass the directory on as
+        # %{lldb-index-cache}.
+        _, tmp_base = lit.TestRunner.getTempPaths(test)
+        index_cache = tmp_base + ".lldb-index-cache"
+        test.config.environment["LLDB_DEFAULT_INDEX_CACHE_DIR"] = index_cache
+
+        def run_with_empty_index_cache():
+            shutil.rmtree(index_cache, ignore_errors=True)
+            return lit.TestRunner.executeShTest(
+                test,
+                litConfig,
+                self.extra_substitutions + [("%{lldb-index-cache}", index_cache)],
+                self.preamble_commands,
+            )
+
         # Run each Shell test in a separate directory (on remote).
 
         # Find directory change command in %lldb substitution.
@@ -114,9 +137,7 @@ class ShTestLldb(ShTest):
                         cmd.replace(args_def, args_unique),
                     )
                 break
-        return lldbflakes.execute_with_reruns(
-            test, lambda: ShTest.execute(self, test, litConfig)
-        )
+        return lldbflakes.execute_with_reruns(test, run_with_empty_index_cache)
 
 
 def use_lldb_substitutions(config):

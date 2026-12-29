@@ -470,8 +470,11 @@ public:
                      DefaultingPyMlirContext ctx) {
     MlirConditionallySpeculatableOpInterfaceCallbacks callbacks;
     callbacks.userData = target.ptr();
-    nb::handle(static_cast<PyObject *>(callbacks.userData)).inc_ref();
-    callbacks.construct = nullptr;
+    // Take the reference in `construct`, which runs only if the attach
+    // succeeds, inside this call (GIL held). `destruct` releases it.
+    callbacks.construct = [](void *userData) {
+      nb::handle(static_cast<PyObject *>(userData)).inc_ref();
+    };
     callbacks.destruct = [](void *userData) {
       nb::gil_scoped_acquire acquire;
       nb::handle(static_cast<PyObject *>(userData)).dec_ref();
@@ -543,8 +546,11 @@ public:
                      DefaultingPyMlirContext ctx) {
     MlirMemoryEffectsOpInterfaceCallbacks callbacks;
     callbacks.userData = target.ptr();
-    nb::handle(static_cast<PyObject *>(callbacks.userData)).inc_ref();
-    callbacks.construct = nullptr;
+    // Take the reference in `construct`, which runs only if the attach
+    // succeeds, inside this call (GIL held). `destruct` releases it.
+    callbacks.construct = [](void *userData) {
+      nb::handle(static_cast<PyObject *>(userData)).inc_ref();
+    };
     callbacks.destruct = [](void *userData) {
       nb::gil_scoped_acquire acquire;
       nb::handle(static_cast<PyObject *>(userData)).dec_ref();

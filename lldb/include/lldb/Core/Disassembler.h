@@ -341,7 +341,7 @@ public:
   uint32_t GetIndexOfNextBranchInstruction(uint32_t start, bool ignore_calls,
                                            bool *found_calls) const;
 
-  uint32_t GetIndexOfInstructionAtLoadAddress(lldb::addr_t load_addr,
+  uint32_t GetIndexOfInstructionAtLoadAddress(const ProcessAddress &load_addr,
                                               Target &target);
 
   uint32_t GetIndexOfInstructionAtAddress(const Address &addr);
