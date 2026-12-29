@@ -2239,6 +2239,9 @@ impl arc<T> : display {
   void fmt(const self^, string^ out) safe override {
     impl<T, display>::fmt(^const **self, out);
   }
+  bool try_fmt(const self^, string^ out) safe override {
+    return impl<T, display>::try_fmt(^const **self, out);
+  }
 };
 
 template<class T>

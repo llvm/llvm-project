@@ -110,7 +110,25 @@ concept format_arg = std_formatted<T> || impl<T, display>;
 template<class T>
 struct format_ref {
   const T& value;
+  // Whether the text is to come from the type's try_fmt, for try_format.
+  bool reports_failure = false;
 };
+
+// The text of a display value for try_format: what its try_fmt writes. When
+// that reports that memory ran out, this throws, which try_format turns into
+// none; a program compiled without exceptions has only the panic.
+template<class T>
+string try_display_text(const T& value) {
+  optional<string> text = try_display_string<T>(^const value);
+  if (text.is_none()) {
+#if defined(__cpp_exceptions)
+    throw std::bad_alloc();
+#else
+    panic("memory allocation failed");
+#endif
+  }
+  return (rel text).or_panic();
+}
 
 template<class T>
 struct format_arg_type { using type = format_ref<T>; };
@@ -197,7 +215,7 @@ optional<string> try_format_to_string(const char* text, std::size_t size, const 
   try {
 #endif
     std::tuple<format_ref<format_value_t<Args>>...> refs{
-        format_ref<format_value_t<Args>>{format_deref(*args)}...};
+        format_ref<format_value_t<Args>>{format_deref(*args), true}...};
     return std::apply(
         [&](const auto&... ref) -> optional<string> {
           std::string out = std::vformat(
@@ -223,10 +241,11 @@ string format(format_string<std::type_identity_t<Args>...> fmt, const Args^... a
 }
 
 // As format, but none where format panics: if memory runs out for the text,
-// or a width or precision taken from an argument is out of range. An
-// argument that implements display still panics if its own fmt runs out of
-// memory, and a program compiled without exceptions is ended by the
-// standard library when its formatting runs out of memory.
+// or a width or precision taken from an argument is out of range. The text
+// of an argument that implements display comes from its try_fmt, so its
+// running out of memory is reported too, unless the type leaves try_fmt as
+// the default, which panics. A program compiled without exceptions is ended
+// by the standard library when its formatting runs out of memory.
 template<class... Args>
 optional<string> try_format(format_string<std::type_identity_t<Args>...> fmt, const Args^... args) safe {
   unsafe { return detail::try_format_to_string(fmt.data(), fmt.size(), args...); }
@@ -274,7 +293,9 @@ struct std::formatter<std2::detail::format_ref<T>, char>
     : std::formatter<std::string_view, char> {
   template<class FormatContext>
   auto format(const std2::detail::format_ref<T>& ref, FormatContext& ctx) const {
-    std2::string text = std2::display_string<T>(^const ref.value);
+    std2::string text = ref.reports_failure
+        ? std2::detail::try_display_text<T>(ref.value)
+        : std2::display_string<T>(^const ref.value);
     return std::formatter<std::string_view, char>::format(
         std::string_view(text.data(), text.size()), ctx);
   }

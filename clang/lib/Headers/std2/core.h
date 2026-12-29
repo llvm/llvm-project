@@ -4240,7 +4240,17 @@ interface hashable {
 
 // The text a person reads for the value, appended to out.
 interface display {
+  // Adds the text to out. It panics if memory runs out.
   void fmt(const self^, string^ out) safe;
+
+  // As fmt, but false if memory ran out; out may then hold part of the
+  // text. A type that writes with out's try_ members overrides it and
+  // returns what they return; try_format then reports the failure. This
+  // default reports nothing: it calls fmt, which panics.
+  bool try_fmt(const self^, string^ out) safe {
+    self.fmt(out);
+    return true;
+  }
 };
 
 // The value a type has when none is given: zero, empty or none.
@@ -10962,6 +10972,33 @@ string display_string(const T^ x) safe {
   return rel out;
 }
 
+// The same, or none if the type's try_fmt reports that memory ran out.
+template<display T>
+optional<string> try_display_string(const T^ x) safe {
+  string out{};
+  if (!impl<T, display>::try_fmt(x, ^out)) return .none;
+  return .some(rel out);
+}
+
+namespace detail {
+
+// The fmt of a type that writes its text in try_fmt.
+template<class T>
+void fmt_or_panic(const T^ x, string^ out) safe {
+  if (!impl<T, display>::try_fmt(x, out)) panic("memory allocation failed");
+}
+
+// Adds the text of a number to out; false if memory ran out.
+template<class T>
+bool try_append_number(string^ out, T value) safe {
+  optional<string> text = try_to_string(value);
+  if (text.is_none()) return false;
+  string digits = (rel text).or_panic();
+  return out.try_append(digits.str());
+}
+
+} // namespace detail
+
 ////////////////////////////////////////////////////////////////////////////////
 // Built-in types.
 
@@ -11008,6 +11045,9 @@ template<display T>
 impl const T^ : display {
   void fmt(const self^, string^ out) safe override {
     impl<T, display>::fmt(*self, out);
+  }
+  bool try_fmt(const self^, string^ out) safe override {
+    return impl<T, display>::try_fmt(*self, out);
   }
 };
 
@@ -11058,41 +11098,46 @@ impl T : default_value {
   static T make() safe override { return T(); }
 };
 
+// Each std2 type writes its text in try_fmt, and its fmt panics if that
+// reports that memory ran out.
 template<detail::plain_integer T>
 impl T : display {
-  void fmt(const self^, string^ out) safe override {
-    string text = to_string(*self);
-    out.append(text.str());
+  void fmt(const self^, string^ out) safe override { detail::fmt_or_panic<T>(self, out); }
+  bool try_fmt(const self^, string^ out) safe override {
+    return detail::try_append_number(out, *self);
   }
 };
 
 template<std::floating_point T>
 impl T : display {
-  void fmt(const self^, string^ out) safe override {
-    string text = to_string(*self);
-    out.append(text.str());
+  void fmt(const self^, string^ out) safe override { detail::fmt_or_panic<T>(self, out); }
+  bool try_fmt(const self^, string^ out) safe override {
+    return detail::try_append_number(out, *self);
   }
 };
 
 impl bool : display {
-  void fmt(const self^, string^ out) safe override {
-    out.append(*self ? string_view("true") : string_view("false"));
+  void fmt(const self^, string^ out) safe override { detail::fmt_or_panic<bool>(self, out); }
+  bool try_fmt(const self^, string^ out) safe override {
+    return out.try_append(*self ? string_view("true") : string_view("false"));
   }
 };
 
 // A code point is written as the character; a value that isn't a Unicode
 // scalar value, as U+FFFD.
 impl char32_t : display {
-  void fmt(const self^, string^ out) safe override {
+  void fmt(const self^, string^ out) safe override { detail::fmt_or_panic<char32_t>(self, out); }
+  bool try_fmt(const self^, string^ out) safe override {
     char32_t c = *self;
     if (c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) c = 0xFFFD;
-    out.push(c);
+    return out.try_push(c);
   }
 };
 
 impl char : display {
-  void fmt(const self^, string^ out) safe override {
-    out.push(static_cast<char32_t>(static_cast<unsigned char>(*self)));
+  void fmt(const self^, string^ out) safe override { detail::fmt_or_panic<char>(self, out); }
+  bool try_fmt(const self^, string^ out) safe override {
+    return out.try_push(static_cast<char32_t>(static_cast<unsigned char>(*self)));
   }
 };
 
@@ -11181,7 +11226,10 @@ impl basic_string_view<CharT> : hashable {
 };
 
 impl basic_string_view<char> : display {
-  void fmt(const self^, string^ out) safe override { out.append(*self); }
+  void fmt(const self^, string^ out) safe override {
+    detail::fmt_or_panic<basic_string_view<char>>(self, out);
+  }
+  bool try_fmt(const self^, string^ out) safe override { return out.try_append(*self); }
 };
 
 template<class CharT>
@@ -11215,7 +11263,10 @@ impl basic_string<CharT> : hashable {
 };
 
 impl basic_string<char> : display {
-  void fmt(const self^, string^ out) safe override { out.append(self.str()); }
+  void fmt(const self^, string^ out) safe override {
+    detail::fmt_or_panic<basic_string<char>>(self, out);
+  }
+  bool try_fmt(const self^, string^ out) safe override { return out.try_append(self.str()); }
 };
 
 template<class CharT>
@@ -11262,6 +11313,9 @@ impl box<T> : display {
   void fmt(const self^, string^ out) safe override {
     impl<T, display>::fmt(^const **self, out);
   }
+  bool try_fmt(const self^, string^ out) safe override {
+    return impl<T, display>::try_fmt(^const **self, out);
+  }
 };
 
 template<default_value T>
@@ -11302,6 +11356,9 @@ template<display T>
 impl rc<T> : display {
   void fmt(const self^, string^ out) safe override {
     impl<T, display>::fmt(^const **self, out);
+  }
+  bool try_fmt(const self^, string^ out) safe override {
+    return impl<T, display>::try_fmt(^const **self, out);
   }
 };
 
@@ -11935,12 +11992,15 @@ impl chrono::duration : ordered {
 };
 
 impl parse_error : display {
-  void fmt(const self^, string^ out) safe override {
+  void fmt(const self^, string^ out) safe override { detail::fmt_or_panic<parse_error>(self, out); }
+  bool try_fmt(const self^, string^ out) safe override {
+    string_view text = "";
     switch (*self) {
-    case parse_error::empty: out.append(string_view("no digits to parse")); break;
-    case parse_error::invalid: out.append(string_view("invalid character in number")); break;
-    case parse_error::overflow: out.append(string_view("number out of range")); break;
+    case parse_error::empty: text = "no digits to parse"; break;
+    case parse_error::invalid: text = "invalid character in number"; break;
+    case parse_error::overflow: text = "number out of range"; break;
     }
+    return out.try_append(text);
   }
 };
 
@@ -13796,16 +13856,20 @@ enum class env_error {
 };
 
 impl env_error : display {
-  void fmt(const self^, string^ out) safe override {
+  void fmt(const self^, string^ out) safe override { detail::fmt_or_panic<env_error>(self, out); }
+  bool try_fmt(const self^, string^ out) safe override {
+    string_view text = "";
     switch (*self) {
-    case env_error::not_present: out.append(string_view("environment variable not found")); break;
-    case env_error::not_utf8: out.append(string_view("environment variable is not UTF-8")); break;
+    case env_error::not_present: text = "environment variable not found"; break;
+    case env_error::not_utf8: text = "environment variable is not UTF-8"; break;
     }
+    return out.try_append(text);
   }
 };
 
 impl io_error : display {
-  void fmt(const self^, string^ out) safe override {
+  void fmt(const self^, string^ out) safe override { detail::fmt_or_panic<io_error>(self, out); }
+  bool try_fmt(const self^, string^ out) safe override {
     unsafe {
       char buffer[256] = {};
 #if defined(_WIN32)
@@ -13816,12 +13880,13 @@ impl io_error : display {
 #endif
       if (text && *text) {
         const [char; dyn]^ units = slice_from_raw_parts(text, std::strlen(text));
-        out.append(string_from_utf8_lossy(units));
-        return;
+        optional<string> decoded = try_string_from_utf8_lossy(units);
+        if (decoded.is_none()) return false;
+        string message = (rel decoded).or_panic();
+        return out.try_append(message.str());
       }
     }
-    out.append("error ");
-    out.append(to_string(self->code));
+    return out.try_append("error ") && detail::try_append_number(^*out, self->code);
   }
 };
 
@@ -13882,46 +13947,46 @@ inline expected<string, env_error> env_var(string_view name) safe {
 
 namespace detail {
 
-inline void display_quoted(char32_t c, char32_t quote, string^ out) safe {
+// Each of these adds text to out and returns false if memory ran out, as
+// display's try_fmt does.
+
+inline bool display_quoted(char32_t c, char32_t quote, string^ out) safe {
   switch (c) {
-  case U'\n': out.append(string_view("\\n")); return;
-  case U'\r': out.append(string_view("\\r")); return;
-  case U'\t': out.append(string_view("\\t")); return;
-  case U'\\': out.append(string_view("\\\\")); return;
+  case U'\n': return out.try_append(string_view("\\n"));
+  case U'\r': return out.try_append(string_view("\\r"));
+  case U'\t': return out.try_append(string_view("\\t"));
+  case U'\\': return out.try_append(string_view("\\\\"));
   default: break;
   }
   if (c < 0x20 || c == 0x7F) {
     const char32_t low = c % 16;
-    out.append(string_view("\\u{"));
-    if (c >= 16) out.push(U'0' + c / 16);
-    out.push(low < 10 ? U'0' + low : U'a' + (low - 10));
-    out.push(U'}');
-    return;
+    if (!out.try_append(string_view("\\u{"))) return false;
+    if (c >= 16 && !out.try_push(U'0' + c / 16)) return false;
+    return out.try_push(low < 10 ? U'0' + low : U'a' + (low - 10)) && out.try_push(U'}');
   }
-  if (c == quote) out.push(U'\\');
-  out.push(c);
+  if (c == quote && !out.try_push(U'\\')) return false;
+  return out.try_push(c);
 }
 
 // An element as it is shown inside something else.
 template<class T>
-void display_item(const T^ x, string^ out) safe {
+bool display_item(const T^ x, string^ out) safe {
   if constexpr (__is_same(T, string)) {
     string_view text = x.str();
-    display_item(^const text, out);
+    return display_item(^const text, out);
   } else if constexpr (__is_same(T, string_view)) {
-    out.push(U'"');
-    for (char32_t c : x->chars()) display_quoted(c, U'"', ^*out);
-    out.push(U'"');
+    if (!out.try_push(U'"')) return false;
+    for (char32_t c : x->chars())
+      if (!display_quoted(c, U'"', ^*out)) return false;
+    return out.try_push(U'"');
   } else if constexpr (__is_same(T, char)) {
-    out.push(U'\'');
-    display_quoted(static_cast<char32_t>(static_cast<unsigned char>(*x)), U'\'', ^*out);
-    out.push(U'\'');
+    return out.try_push(U'\'') &&
+           display_quoted(static_cast<char32_t>(static_cast<unsigned char>(*x)), U'\'', ^*out) &&
+           out.try_push(U'\'');
   } else if constexpr (__is_same(T, char32_t)) {
-    out.push(U'\'');
-    display_quoted(*x, U'\'', ^*out);
-    out.push(U'\'');
+    return out.try_push(U'\'') && display_quoted(*x, U'\'', ^*out) && out.try_push(U'\'');
   } else {
-    impl<T, display>::fmt(x, out);
+    return impl<T, display>::try_fmt(x, out);
   }
 }
 
@@ -13931,172 +13996,213 @@ template<class T>
 struct display_pointee<const T^> { using type = T; };
 
 template<class T>
-void display_element(const T^ x, string^ out) safe {
+bool display_element(const T^ x, string^ out) safe {
   using U = typename display_pointee<T>::type;
-  if constexpr (__is_same(U, void)) display_item<T>(x, out);
-  else display_element<U>(*x, out);
+  if constexpr (__is_same(U, void)) return display_item<T>(x, out);
+  else return display_element<U>(*x, out);
 }
 
 // The items of an iterator over shared borrows, between open and close.
 template<class T, class I>
-void display_items(I items, char32_t open, char32_t close, string^ out) safe {
-  out.push(open);
+bool display_items(I items, char32_t open, char32_t close, string^ out) safe {
+  if (!out.try_push(open)) return false;
   bool first = true;
   while (true) {
     optional<const T^> item = mut items.next();
     if (item.is_none()) break;
-    if (!first) out.append(string_view(", "));
+    if (!first && !out.try_append(string_view(", "))) return false;
     first = false;
-    display_element<T>(item.or_panic(), ^*out);
+    if (!display_element<T>(item.or_panic(), ^*out)) return false;
   }
-  out.push(close);
+  return out.try_push(close);
 }
 
 template<class K, class V, class I>
-void display_entries(I entries, string^ out) safe {
-  out.push(U'{');
+bool display_entries(I entries, string^ out) safe {
+  if (!out.try_push(U'{')) return false;
   bool first = true;
   while (true) {
     optional<const map_entry<K, V>^> item = mut entries.next();
     if (item.is_none()) break;
     const map_entry<K, V>^ entry = item.or_panic();
-    if (!first) out.append(string_view(", "));
+    if (!first && !out.try_append(string_view(", "))) return false;
     first = false;
-    display_element<K>(^const entry->key, ^*out);
-    out.append(string_view(": "));
-    display_element<V>(^const entry->value, ^*out);
+    if (!display_element<K>(^const entry->key, ^*out)) return false;
+    if (!out.try_append(string_view(": "))) return false;
+    if (!display_element<V>(^const entry->value, ^*out)) return false;
   }
-  out.push(U'}');
+  return out.try_push(U'}');
 }
 
 template<class T>
-void display_slice(const [T; dyn]^ s, string^ out) safe {
-  display_items<T>(slice_iterator<const T>(s), U'[', U']', out);
+bool display_slice(const [T; dyn]^ s, string^ out) safe {
+  return display_items<T>(slice_iterator<const T>(s), U'[', U']', out);
 }
 
 // A point and the digits of n / 10^places without the zeros at the end, or
 // nothing when n is zero.
-inline void append_fraction(std::int64_t n, std::size_t places, string^ out) safe {
-  if (n == 0) return;
+inline bool append_fraction(std::int64_t n, std::size_t places, string^ out) safe {
+  if (n == 0) return true;
   while (n % 10 == 0) {
     n /= 10;
     --places;
   }
-  string digits = to_string(n);
-  out.push(U'.');
-  for (std::size_t i = digits.size(); i < places; ++i) out.push(U'0');
-  out.append(digits.str());
+  optional<string> text = try_to_string(n);
+  if (text.is_none()) return false;
+  string digits = (rel text).or_panic();
+  if (!out.try_push(U'.')) return false;
+  for (std::size_t i = digits.size(); i < places; ++i)
+    if (!out.try_push(U'0')) return false;
+  return out.try_append(digits.str());
 }
 
+// Adds the next element of a tuple, unless an earlier one ran out of memory.
 template<class T>
-void display_next(const T^ x, bool^ first, string^ out) safe {
-  if (!*first) out.append(string_view(", "));
+void display_next(const T^ x, bool^ first, bool^ ok, string^ out) safe {
+  if (!*ok) return;
+  if (!*first && !out.try_append(string_view(", "))) {
+    *ok = false;
+    return;
+  }
   *first = false;
-  display_element<T>(x, out);
+  *ok = display_element<T>(x, out);
 }
 
 template<class... Ts>
-void display_tuple(const (Ts...,)^ t, string^ out) safe {
-  out.push(U'(');
+bool display_tuple(const (Ts...,)^ t, string^ out) safe {
+  if (!out.try_push(U'(')) return false;
   bool first = true;
+  bool ok = true;
   unsafe {
     auto& [...x] = *t;
-    (display_next<Ts>(^const x, ^first, ^*out), ...);
+    (display_next<Ts>(^const x, ^first, ^ok, ^*out), ...);
   }
-  if (sizeof...(Ts) == 1) out.push(U',');
-  out.push(U')');
+  if (!ok) return false;
+  if (sizeof...(Ts) == 1 && !out.try_push(U',')) return false;
+  return out.try_push(U')');
 }
 
 } // namespace detail
 
 template<display T, std::size_t N>
 impl [T; N] : display {
-  void fmt(const self^, string^ out) safe override { detail::display_slice<T>(self, out); }
+  void fmt(const self^, string^ out) safe override { detail::fmt_or_panic<[T; N]>(self, out); }
+  bool try_fmt(const self^, string^ out) safe override {
+    return detail::display_slice<T>(self, out);
+  }
 };
 
 template<display T>
 impl vector<T> : display {
-  void fmt(const self^, string^ out) safe override {
-    detail::display_slice<T>(self.slice(), out);
+  void fmt(const self^, string^ out) safe override { detail::fmt_or_panic<vector<T>>(self, out); }
+  bool try_fmt(const self^, string^ out) safe override {
+    return detail::display_slice<T>(self.slice(), out);
   }
 };
 
 template<display T>
 impl deque<T> : display {
-  void fmt(const self^, string^ out) safe override {
-    detail::display_items<T>(self.iter(), U'[', U']', out);
+  void fmt(const self^, string^ out) safe override { detail::fmt_or_panic<deque<T>>(self, out); }
+  bool try_fmt(const self^, string^ out) safe override {
+    return detail::display_items<T>(self.iter(), U'[', U']', out);
   }
 };
 
 template<display K, class Less>
 impl set<K, Less> : display {
   void fmt(const self^, string^ out) safe override {
-    detail::display_items<K>(self.iter(), U'{', U'}', out);
+    detail::fmt_or_panic<set<K, Less>>(self, out);
+  }
+  bool try_fmt(const self^, string^ out) safe override {
+    return detail::display_items<K>(self.iter(), U'{', U'}', out);
   }
 };
 
 template<display K, class Less>
 impl flat_set<K, Less> : display {
   void fmt(const self^, string^ out) safe override {
-    detail::display_items<K>(self.iter(), U'{', U'}', out);
+    detail::fmt_or_panic<flat_set<K, Less>>(self, out);
+  }
+  bool try_fmt(const self^, string^ out) safe override {
+    return detail::display_items<K>(self.iter(), U'{', U'}', out);
   }
 };
 
 template<display K, class Hash>
 impl unordered_set<K, Hash> : display {
   void fmt(const self^, string^ out) safe override {
-    detail::display_items<K>(self.iter(), U'{', U'}', out);
+    detail::fmt_or_panic<unordered_set<K, Hash>>(self, out);
+  }
+  bool try_fmt(const self^, string^ out) safe override {
+    return detail::display_items<K>(self.iter(), U'{', U'}', out);
   }
 };
 
 template<display K, display V, class Less>
 impl map<K, V, Less> : display {
   void fmt(const self^, string^ out) safe override {
-    detail::display_entries<K, V>(self.iter(), out);
+    detail::fmt_or_panic<map<K, V, Less>>(self, out);
+  }
+  bool try_fmt(const self^, string^ out) safe override {
+    return detail::display_entries<K, V>(self.iter(), out);
   }
 };
 
 template<display K, display V, class Less>
 impl flat_map<K, V, Less> : display {
   void fmt(const self^, string^ out) safe override {
-    detail::display_entries<K, V>(self.iter(), out);
+    detail::fmt_or_panic<flat_map<K, V, Less>>(self, out);
+  }
+  bool try_fmt(const self^, string^ out) safe override {
+    return detail::display_entries<K, V>(self.iter(), out);
   }
 };
 
 template<display K, display V, class Hash>
 impl unordered_map<K, V, Hash> : display {
   void fmt(const self^, string^ out) safe override {
-    detail::display_entries<K, V>(self.iter(), out);
+    detail::fmt_or_panic<unordered_map<K, V, Hash>>(self, out);
+  }
+  bool try_fmt(const self^, string^ out) safe override {
+    return detail::display_entries<K, V>(self.iter(), out);
   }
 };
 
 template<display T1, display T2>
 impl pair<T1, T2> : display {
   void fmt(const self^, string^ out) safe override {
-    out.push(U'(');
-    detail::display_element<T1>(^const self->first, ^*out);
-    out.append(string_view(", "));
-    detail::display_element<T2>(^const self->second, ^*out);
-    out.push(U')');
+    detail::fmt_or_panic<pair<T1, T2>>(self, out);
+  }
+  bool try_fmt(const self^, string^ out) safe override {
+    return out.try_push(U'(') &&
+           detail::display_element<T1>(^const self->first, ^*out) &&
+           out.try_append(string_view(", ")) &&
+           detail::display_element<T2>(^const self->second, ^*out) &&
+           out.try_push(U')');
   }
 };
 
 template<display... Ts>
 impl (Ts...,) : display {
-  void fmt(const self^, string^ out) safe override { detail::display_tuple<Ts...>(self, out); }
+  void fmt(const self^, string^ out) safe override {
+    detail::fmt_or_panic<(Ts...,)>(self, out);
+  }
+  bool try_fmt(const self^, string^ out) safe override {
+    return detail::display_tuple<Ts...>(self, out);
+  }
 };
 
 // some(value) or none.
 template<display T>
 impl optional<T> : display {
   void fmt(const self^, string^ out) safe override {
-    match (*self) {
-      .some(^const x) => {
-        out.append(string_view("some("));
-        detail::display_element<T>(x, ^*out);
-        out.push(U')');
-      }
-      .none => out.append(string_view("none"));
+    detail::fmt_or_panic<optional<T>>(self, out);
+  }
+  bool try_fmt(const self^, string^ out) safe override {
+    return match (*self) {
+      .some(^const x) => out.try_append(string_view("some(")) &&
+                         detail::display_element<T>(x, ^*out) && out.try_push(U')');
+      .none => out.try_append(string_view("none"));
     };
   }
 };
@@ -14105,17 +14211,14 @@ impl optional<T> : display {
 template<display T, display E>
 impl expected<T, E> : display {
   void fmt(const self^, string^ out) safe override {
-    match (*self) {
-      .ok(^const x) => {
-        out.append(string_view("ok("));
-        detail::display_element<T>(x, ^*out);
-        out.push(U')');
-      }
-      .err(^const e) => {
-        out.append(string_view("err("));
-        detail::display_element<E>(e, ^*out);
-        out.push(U')');
-      }
+    detail::fmt_or_panic<expected<T, E>>(self, out);
+  }
+  bool try_fmt(const self^, string^ out) safe override {
+    return match (*self) {
+      .ok(^const x) => out.try_append(string_view("ok(")) &&
+                       detail::display_element<T>(x, ^*out) && out.try_push(U')');
+      .err(^const e) => out.try_append(string_view("err(")) &&
+                        detail::display_element<E>(e, ^*out) && out.try_push(U')');
     };
   }
 };
@@ -14206,10 +14309,15 @@ constexpr date_time date_from_days(std::int64_t days) noexcept safe {
   return out;
 }
 
-inline void append_digits(std::int64_t n, std::size_t width, string^ out) safe {
-  string digits = to_string(n);
-  for (std::size_t i = digits.size(); i < width; ++i) out.push(U'0');
-  out.append(digits.str());
+// Adds n to out, with zeros before it up to width digits; false if memory
+// ran out.
+inline bool append_digits(std::int64_t n, std::size_t width, string^ out) safe {
+  optional<string> text = try_to_string(n);
+  if (text.is_none()) return false;
+  string digits = (rel text).or_panic();
+  for (std::size_t i = digits.size(); i < width; ++i)
+    if (!out.try_push(U'0')) return false;
+  return out.try_append(digits.str());
 }
 
 } // namespace detail
@@ -14333,24 +14441,21 @@ inline optional<time_point<system_clock>> parse_utc(string_view text) safe {
 // fraction as it has.
 impl chrono::date_time : display {
   void fmt(const self^, string^ out) safe override {
+    detail::fmt_or_panic<chrono::date_time>(self, out);
+  }
+  bool try_fmt(const self^, string^ out) safe override {
     std::int64_t year = self->year;
     if (year < 0) {
-      out.push(U'-');
+      if (!out.try_push(U'-')) return false;
       year = -year;
     }
-    chrono::detail::append_digits(year, 4, ^*out);
-    out.push(U'-');
-    chrono::detail::append_digits(self->month, 2, ^*out);
-    out.push(U'-');
-    chrono::detail::append_digits(self->day, 2, ^*out);
-    out.push(U'T');
-    chrono::detail::append_digits(self->hour, 2, ^*out);
-    out.push(U':');
-    chrono::detail::append_digits(self->minute, 2, ^*out);
-    out.push(U':');
-    chrono::detail::append_digits(self->second, 2, ^*out);
-    detail::append_fraction(self->nanosecond, 9, ^*out);
-    out.push(U'Z');
+    return chrono::detail::append_digits(year, 4, ^*out) && out.try_push(U'-') &&
+           chrono::detail::append_digits(self->month, 2, ^*out) && out.try_push(U'-') &&
+           chrono::detail::append_digits(self->day, 2, ^*out) && out.try_push(U'T') &&
+           chrono::detail::append_digits(self->hour, 2, ^*out) && out.try_push(U':') &&
+           chrono::detail::append_digits(self->minute, 2, ^*out) && out.try_push(U':') &&
+           chrono::detail::append_digits(self->second, 2, ^*out) &&
+           detail::append_fraction(self->nanosecond, 9, ^*out) && out.try_push(U'Z');
   }
 };
 
@@ -14359,14 +14464,21 @@ impl chrono::time_point<chrono::system_clock> : display {
     chrono::date_time d = chrono::to_utc(*self);
     impl<chrono::date_time, display>::fmt(^const d, out);
   }
+  bool try_fmt(const self^, string^ out) safe override {
+    chrono::date_time d = chrono::to_utc(*self);
+    return impl<chrono::date_time, display>::try_fmt(^const d, out);
+  }
 };
 
 impl chrono::weekday : display {
   void fmt(const self^, string^ out) safe override {
+    detail::fmt_or_panic<chrono::weekday>(self, out);
+  }
+  bool try_fmt(const self^, string^ out) safe override {
     [string_view; 7] names { "Sunday", "Monday", "Tuesday", "Wednesday",
                              "Thursday", "Friday", "Saturday" };
     std::size_t i = static_cast<std::size_t>(*self);
-    out.append(i < 7 ? names[i] : string_view("not a weekday"));
+    return out.try_append(i < 7 ? names[i] : string_view("not a weekday"));
   }
 };
 
@@ -14374,11 +14486,14 @@ impl chrono::weekday : display {
 // 100ns (as Rust's Duration prints).
 impl chrono::duration : display {
   void fmt(const self^, string^ out) safe override {
+    detail::fmt_or_panic<chrono::duration>(self, out);
+  }
+  bool try_fmt(const self^, string^ out) safe override {
     std::int64_t ns = self->count();
     // The magnitude of the lowest value doesn't fit an int64_t.
     std::uint64_t n = static_cast<std::uint64_t>(ns);
     if (ns < 0) {
-      out.push(U'-');
+      if (!out.try_push(U'-')) return false;
       n = 0 - n;
     }
     std::uint64_t unit = 1;
@@ -14387,10 +14502,9 @@ impl chrono::duration : display {
     if (n >= 1000000000) { unit = 1000000000; places = 9; name = "s"; }
     else if (n >= 1000000) { unit = 1000000; places = 6; name = "ms"; }
     else if (n >= 1000) { unit = 1000; places = 3; name = "µs"; }
-    string whole = to_string(n / unit);
-    out.append(whole.str());
-    detail::append_fraction(static_cast<std::int64_t>(n % unit), places, ^*out);
-    out.append(name);
+    return detail::try_append_number(^*out, n / unit) &&
+           detail::append_fraction(static_cast<std::int64_t>(n % unit), places, ^*out) &&
+           out.try_append(name);
   }
 };
 
