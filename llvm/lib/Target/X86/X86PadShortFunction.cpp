@@ -19,6 +19,7 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/CodeGen/LazyMachineBlockFrequencyInfo.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -124,6 +125,7 @@ bool X86PadShortFunctionsLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86PadShortFunctionsPass::run(MachineFunction &MF,
                               MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   X86PadShortFunctionsImpl Impl;
   bool Changed = Impl.runOnMachineFunction(
       MF,

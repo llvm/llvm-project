@@ -357,6 +357,9 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the AMDGPU Backend
 
+* Removed the R600 backend, which supported the TeraScale GPUs (Radeon HD 2000
+  to HD 6000 series). The `r600` target is no longer available.
+
 * Initial support for gfx1260
 
 * Added a compiler workaround for async barrier arrivals on gfx1250 and gfx1251
@@ -487,6 +490,7 @@ Makes programs 10x faster by doing Special New Thing.
 * Added `-mcpu=chipsalliance-veer-eh1` for the CHIPS Alliance VeeR EH1
   processor, with a scheduling model.
 * The behavior of i128 arguments with the LP64E ABI now matches gcc.
+* Updated P extension to 0.61.
 
 ### Changes to the WebAssembly Backend
 
@@ -503,6 +507,8 @@ Makes programs 10x faster by doing Special New Thing.
 ### Changes to the X86 Backend
 
 * Added assembler and code generation support for the `AVX10_V2_AUX`
+  instruction set.
+* Added assembler and code generation support for the `AVX10_V1_AUX`
   instruction set.
 * Added assembler and code generation support for ACE FP16/FP32 outer product instructions (`TOP2PHPS`, `TOP1PS`).
 * Added `avx10.3` target feature and assembler and code generation support for
