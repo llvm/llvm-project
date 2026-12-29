@@ -15,6 +15,7 @@
 
 #include "llvm/CodeGen/StackProtector.h"
 #include "CodeGenOptions.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/BranchProbabilityInfo.h"
@@ -218,14 +219,15 @@ bool StackProtector::runOnFunction(Function &Fn) {
   return Changed;
 }
 
-/// \param [out] IsLarge is set to true if a protectable array is found and
-/// it is "large" ( >= ssp-buffer-size).  In the case of a structure with
-/// multiple arrays, this gets set if any of them is large.
-static bool ContainsProtectableArray(Type *Ty, Module *M, unsigned SSPBufferSize,
-                                     bool &IsLarge, bool Strong,
-                                     bool InStruct) {
+using StructLayoutMap =
+    SmallDenseMap<const StructType *, MachineFrameInfo::SSPLayoutKind>;
+
+/// Return the stack protector layout required by arrays in Ty.
+static MachineFrameInfo::SSPLayoutKind
+getArrayLayout(Type *Ty, Module *M, unsigned SSPBufferSize, bool Strong,
+               bool InStruct, StructLayoutMap &StructLayouts) {
   if (!Ty)
-    return false;
+    return MachineFrameInfo::SSPLK_None;
   if (ArrayType *AT = dyn_cast<ArrayType>(Ty)) {
     if (!AT->getElementType()->isIntegerTy(8)) {
       // If we're on a non-Darwin platform or we're inside of a structure, don't
@@ -233,37 +235,38 @@ static bool ContainsProtectableArray(Type *Ty, Module *M, unsigned SSPBufferSize
       // However, in strong mode any array, regardless of type and size,
       // triggers a protector.
       if (!Strong && (InStruct || !M->getTargetTriple().isOSDarwin()))
-        return false;
+        return MachineFrameInfo::SSPLK_None;
     }
 
-    // If an array has more than SSPBufferSize bytes of allocated space, then we
-    // emit stack protectors.
-    if (SSPBufferSize <= M->getDataLayout().getTypeAllocSize(AT)) {
-      IsLarge = true;
-      return true;
-    }
-
-    if (Strong)
-      // Require a protector for all arrays in strong mode
-      return true;
+    if (SSPBufferSize <= M->getDataLayout().getTypeAllocSize(AT))
+      return MachineFrameInfo::SSPLK_LargeArray;
+    return Strong ? MachineFrameInfo::SSPLK_SmallArray
+                  : MachineFrameInfo::SSPLK_None;
   }
 
   const StructType *ST = dyn_cast<StructType>(Ty);
   if (!ST)
-    return false;
+    return MachineFrameInfo::SSPLK_None;
 
-  bool NeedsProtector = false;
-  for (Type *ET : ST->elements())
-    if (ContainsProtectableArray(ET, M, SSPBufferSize, IsLarge, Strong, true)) {
-      // If the element is a protectable array and is large (>= SSPBufferSize)
-      // then we are done.  If the protectable array is not large, then
-      // keep looking in case a subsequent element is a large array.
-      if (IsLarge)
-        return true;
-      NeedsProtector = true;
-    }
+  // A struct may occur exponentially often in a nested type. Only cache
+  // structs, since the layout of an array on Darwin depends on InStruct.
+  if (auto It = StructLayouts.find(ST); It != StructLayouts.end())
+    return It->second;
 
-  return NeedsProtector;
+  auto Kind = MachineFrameInfo::SSPLK_None;
+  for (Type *ET : ST->elements()) {
+    auto ElementKind = getArrayLayout(ET, M, SSPBufferSize, Strong,
+                                      /*InStruct=*/true, StructLayouts);
+    if (ElementKind == MachineFrameInfo::SSPLK_None)
+      continue;
+    Kind = ElementKind;
+    // A later large array takes precedence over a small one.
+    if (Kind == MachineFrameInfo::SSPLK_LargeArray)
+      break;
+  }
+
+  StructLayouts.try_emplace(ST, Kind);
+  return Kind;
 }
 
 /// Maximum remaining allocation size observed for a phi node, and how often
@@ -442,6 +445,7 @@ bool SSPLayoutAnalysis::requiresStackProtector(Function *F,
   else if (!F->hasFnAttribute(Attribute::StackProtect))
     return false;
 
+  StructLayoutMap StructLayouts;
   for (const BasicBlock &BB : *F) {
     for (const Instruction &I : BB) {
       if (const AllocaInst *AI = dyn_cast<AllocaInst>(&I)) {
@@ -490,14 +494,12 @@ bool SSPLayoutAnalysis::requiresStackProtector(Function *F,
           continue;
         }
 
-        bool IsLarge = false;
-        if (ContainsProtectableArray(AI->getAllocatedType(), M, SSPBufferSize,
-                                     IsLarge, Strong, false)) {
+        auto Kind = getArrayLayout(AI->getAllocatedType(), M, SSPBufferSize,
+                                   Strong, /*InStruct=*/false, StructLayouts);
+        if (Kind != MachineFrameInfo::SSPLK_None) {
           if (!Layout)
             return true;
-          Layout->insert(std::make_pair(
-              AI, IsLarge ? MachineFrameInfo::SSPLK_LargeArray
-                          : MachineFrameInfo::SSPLK_SmallArray));
+          Layout->insert(std::make_pair(AI, Kind));
           ORE.emit([&]() {
             return OptimizationRemark(DEBUG_TYPE, "StackProtectorBuffer", &I)
                    << "Stack protection applied to function "
