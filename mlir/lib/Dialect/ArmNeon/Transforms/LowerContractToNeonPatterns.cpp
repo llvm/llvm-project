@@ -167,35 +167,42 @@ protected:
       return rewriter.notifyMatchFailure(
           op, "iterator types do not correspond to matrix multiplication");
 
-    // Avoid 0-D vectors and 1-D rhs:
-    VectorType lhsType = op.getLhsType();
-    VectorType rhsType = op.getRhsType();
-    if (!lhsType.hasRank() || !rhsType.hasRank() || lhsType.getRank() > 2 ||
-        rhsType.getRank() != 2)
-      return rewriter.notifyMatchFailure(op, "Invalid operand rank");
+    if (!op.isAddKind())
+      return rewriter.notifyMatchFailure(op,
+                                         "expected an additive contraction");
+
+    // MMLA computes dot products of rows of both operands. The tiling below
+    // assumes a transposed RHS and a row-major accumulator.
+    MLIRContext *ctx = op.getContext();
+    auto hasMaps = [&](ArrayRef<ArrayRef<AffineExpr>> exprs) {
+      return op.getIndexingMapsArray() ==
+             AffineMap::inferFromExprList(exprs, ctx);
+    };
+    if (itTypes.size() == 3) {
+      AffineExpr m, n, k;
+      bindDims(ctx, m, n, k);
+      if (!hasMaps({{m, k}, {n, k}, {m, n}}))
+        return rewriter.notifyMatchFailure(op,
+                                           "unsupported matmul indexing maps");
+    } else {
+      AffineExpr n, k;
+      bindDims(ctx, n, k);
+      if (!hasMaps({{k}, {n, k}, {n}}))
+        return rewriter.notifyMatchFailure(op,
+                                           "unsupported vecmat indexing maps");
+    }
 
     // This codegen does not work for scalable vectors. Return failure so this
     // pattern is not accidentally chosen over patterns that lower to ArmSVE.
+    VectorType lhsType = op.getLhsType();
+    VectorType rhsType = op.getRhsType();
     if (lhsType.isScalable() || rhsType.isScalable())
       return rewriter.notifyMatchFailure(op,
                                          "Not applicable to scalable vectors");
 
-    // Initialize dimensions and check for a matching K dimension.
-    dimM = lhsType.getDimSize(0);
+    dimM = lhsType.getRank() == 1 ? 1 : lhsType.getDimSize(0);
     dimN = rhsType.getDimSize(0);
     dimK = rhsType.getDimSize(1);
-
-    int64_t lhsDimK;
-    if (lhsType.getRank() == 1) {
-      dimM = 1;
-      lhsDimK = lhsType.getDimSize(0);
-    } else {
-      lhsDimK = lhsType.getDimSize(1);
-    }
-
-    if (lhsDimK != dimK)
-      return rewriter.notifyMatchFailure(op, "Dimensions mismatch");
-
     return success();
   }
 

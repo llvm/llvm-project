@@ -212,6 +212,21 @@ func.func @vector_contract_vecmat_to_bfmmla(%lhs: vector<8xbf16>,
   return %0 : vector<4xf32>
 }
 
+// Two row-wise dot products share a parallel dimension, unlike a vecmat.
+// CHECK-LABEL: func.func @rowwise_dot_products(
+// CHECK: %[[RES:.*]] = vector.contract
+// CHECK: return %[[RES]]
+func.func @rowwise_dot_products(%lhs: vector<2x4xbf16>, %rhs: vector<2x4xbf16>,
+                                %acc: vector<2xf32>) -> vector<2xf32> {
+  %res = vector.contract {
+    indexing_maps = [affine_map<(n, k) -> (n, k)>,
+                     affine_map<(n, k) -> (n, k)>,
+                     affine_map<(n, k) -> (n)>],
+    iterator_types = ["parallel", "reduction"]
+  } %lhs, %rhs, %acc : vector<2x4xbf16>, vector<2x4xbf16> into vector<2xf32>
+  return %res : vector<2xf32>
+}
+
 module attributes {transform.with_named_sequence} {
   transform.named_sequence @__transform_main(%module: !transform.any_op {transform.readonly}) {
     %func = transform.structured.match ops{["func.func"]} in %module : (!transform.any_op) -> !transform.op<"func.func">
