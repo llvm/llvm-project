@@ -3036,8 +3036,19 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
     // terminator branches on. Computed lazily on the first join.
     CapExprSet TerminatorTrylockCaps;
     bool TerminatorTrylockCapsComputed = false;
-    for (CFGBlock::const_pred_iterator PI = CurrBlock->pred_begin(),
-         PE  = CurrBlock->pred_end(); PI != PE; ++PI) {
+    // The first reachable predecessor initializes the entry lockset and the
+    // rest are joined into it. A predecessor ending in 'continue' must be
+    // joined as a loop join (see below), so visit those after the others,
+    // whatever order the CFG lists the predecessors in.
+    SmallVector<const CFGBlock::AdjacentBlock *, 4> Preds;
+    for (const CFGBlock::AdjacentBlock &P : CurrBlock->preds())
+      Preds.push_back(&P);
+    std::stable_partition(
+        Preds.begin(), Preds.end(), [](const CFGBlock::AdjacentBlock *P) {
+          return !*P ||
+                 !isa_and_nonnull<ContinueStmt>((*P)->getTerminatorStmt());
+        });
+    for (const CFGBlock::AdjacentBlock *PI : Preds) {
       // if *PI -> CurrBlock is a back edge
       if (*PI == nullptr || !VisitedBlocks.alreadySet(*PI))
         continue;

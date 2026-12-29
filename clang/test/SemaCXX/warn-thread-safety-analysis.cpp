@@ -340,6 +340,29 @@ void sls_fun_bad_7() {
   sls_mu.Unlock();
 }
 
+// The CFG lists the 'continue' first; it must still get a loop join.
+void sls_fun_bad_continue_first() {
+  sls_mu.Lock(); // expected-note {{mutex acquired here}}
+  while (getBool()) { // \
+        expected-warning{{expecting mutex 'sls_mu' to be held at start of each loop}}
+    if (getBool()) {
+      sls_mu.Unlock();
+      continue;
+    }
+  }
+  sls_mu.Unlock();
+}
+
+void sls_fun_bad_continue_first_lock() {
+  while (getBool()) { // \
+        expected-warning{{expecting mutex 'sls_mu' to be held at start of each loop}}
+    if (getBool()) {
+      sls_mu.Lock(); // expected-note {{mutex acquired here}}
+      continue;
+    }
+  }
+}
+
 void sls_fun_bad_8() {
   sls_mu.Lock(); // expected-note{{mutex acquired here}}
 
