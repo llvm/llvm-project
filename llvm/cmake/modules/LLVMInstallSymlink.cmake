@@ -17,10 +17,13 @@ function(install_symlink name target outdir link_or_copy)
   endif()
   set(outdir "${DESTDIR}${outdir}")
 
+  file(MAKE_DIRECTORY "${outdir}")
+
   message(STATUS "Creating ${name}")
 
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -E ${link_or_copy} "${target}" "${name}"
-    WORKING_DIRECTORY "${outdir}")
+    WORKING_DIRECTORY "${outdir}"
+    COMMAND_ERROR_IS_FATAL ANY)
 
 endfunction()
