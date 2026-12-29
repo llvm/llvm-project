@@ -60,7 +60,7 @@ LLVMInitializePowerPCTarget() {
 
   PassRegistry &PR = *PassRegistry::getPassRegistry();
 #ifndef NDEBUG
-  initializePPCCTRLoopsVerifyPass(PR);
+  initializePPCCTRLoopsVerifyLegacyPass(PR);
 #endif
   initializePPCLoopInstrFormPrepPass(PR);
   initializePPCTOCRegDepsLegacyPass(PR);
@@ -421,7 +421,7 @@ bool PPCPassConfig::addInstSelector() {
 
 #ifndef NDEBUG
   if (CLOpts.ctr_loops && getOptLevel() != CodeGenOptLevel::None)
-    addPass(createPPCCTRLoopsVerify());
+    addPass(createPPCCTRLoopsVerifyLegacyPass());
 #endif
 
   addPass(createPPCVSXWACCCopyLegacyPass());

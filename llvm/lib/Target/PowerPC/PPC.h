@@ -36,7 +36,14 @@ class MCOperand;
 class ModulePass;
 
 #ifndef NDEBUG
-  FunctionPass *createPPCCTRLoopsVerify();
+class PPCCTRLoopsVerifyPass
+    : public RequiredPassInfoMixin<PPCCTRLoopsVerifyPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createPPCCTRLoopsVerifyLegacyPass();
 #endif
   FunctionPass *createPPCLoopInstrFormPrepPass(PPCTargetMachine &TM);
 
@@ -138,7 +145,7 @@ class ModulePass;
                                          MCOperand &OutMO, AsmPrinter &AP);
 
 #ifndef NDEBUG
-  void initializePPCCTRLoopsVerifyPass(PassRegistry&);
+  void initializePPCCTRLoopsVerifyLegacyPass(PassRegistry &);
 #endif
   void initializePPCLoopInstrFormPrepPass(PassRegistry&);
   void initializePPCTOCRegDepsLegacyPass(PassRegistry &);

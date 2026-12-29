@@ -39,40 +39,35 @@
 
 using namespace llvm;
 
-#define DEBUG_TYPE "ppc-ctrloops-verify"
+#define DEBUG_TYPE "ppc-ctr-loops-verify"
 
 namespace {
 
-  struct PPCCTRLoopsVerify : public MachineFunctionPass {
-  public:
-    static char ID;
+struct PPCCTRLoopsVerifyLegacy : public MachineFunctionPass {
+public:
+  static char ID;
 
-    PPCCTRLoopsVerify() : MachineFunctionPass(ID) {
-      initializePPCCTRLoopsVerifyPass(*PassRegistry::getPassRegistry());
-    }
+  PPCCTRLoopsVerifyLegacy() : MachineFunctionPass(ID) {}
 
-    void getAnalysisUsage(AnalysisUsage &AU) const override {
-      AU.addRequired<MachineDominatorTreeWrapperPass>();
-      MachineFunctionPass::getAnalysisUsage(AU);
-    }
+  void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.addRequired<MachineDominatorTreeWrapperPass>();
+    MachineFunctionPass::getAnalysisUsage(AU);
+  }
 
-    bool runOnMachineFunction(MachineFunction &MF) override;
+  bool runOnMachineFunction(MachineFunction &MF) override;
+};
 
-  private:
-    MachineDominatorTree *MDT;
-  };
-
-  char PPCCTRLoopsVerify::ID = 0;
+char PPCCTRLoopsVerifyLegacy::ID = 0;
 } // end anonymous namespace
 
-INITIALIZE_PASS_BEGIN(PPCCTRLoopsVerify, "ppc-ctr-loops-verify",
+INITIALIZE_PASS_BEGIN(PPCCTRLoopsVerifyLegacy, DEBUG_TYPE,
                       "PowerPC CTR Loops Verify", false, false)
 INITIALIZE_PASS_DEPENDENCY(MachineDominatorTreeWrapperPass)
-INITIALIZE_PASS_END(PPCCTRLoopsVerify, "ppc-ctr-loops-verify",
+INITIALIZE_PASS_END(PPCCTRLoopsVerifyLegacy, DEBUG_TYPE,
                     "PowerPC CTR Loops Verify", false, false)
 
-FunctionPass *llvm::createPPCCTRLoopsVerify() {
-  return new PPCCTRLoopsVerify();
+FunctionPass *llvm::createPPCCTRLoopsVerifyLegacyPass() {
+  return new PPCCTRLoopsVerifyLegacy();
 }
 
 static bool clobbersCTR(const MachineInstr &MI) {
@@ -156,13 +151,12 @@ queue_preds:
   return true;
 }
 
-bool PPCCTRLoopsVerify::runOnMachineFunction(MachineFunction &MF) {
-  MDT = &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
-
+static bool verifyCTRLoops(MachineFunction &MF,
+                           const MachineDominatorTree &MDT) {
   // Verify that all bdnz/bdz instructions are dominated by a loop mtctr before
   // any other instructions that might clobber the ctr register.
   for (MachineBasicBlock &MBB : MF) {
-    if (!MDT->isReachableFromEntry(&MBB))
+    if (!MDT.isReachableFromEntry(&MBB))
       continue;
 
     for (MachineBasicBlock::iterator MII = MBB.getFirstTerminator(),
@@ -176,5 +170,20 @@ bool PPCCTRLoopsVerify::runOnMachineFunction(MachineFunction &MF) {
   }
 
   return false;
+}
+
+bool PPCCTRLoopsVerifyLegacy::runOnMachineFunction(MachineFunction &MF) {
+  MachineDominatorTree &MDT =
+      getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
+  return verifyCTRLoops(MF, MDT);
+}
+
+PreservedAnalyses
+PPCCTRLoopsVerifyPass::run(MachineFunction &MF,
+                           MachineFunctionAnalysisManager &MFAM) {
+  MachineDominatorTree &MDT = MFAM.getResult<MachineDominatorTreeAnalysis>(MF);
+  if (!verifyCTRLoops(MF, MDT))
+    return PreservedAnalyses::all();
+  return getMachineFunctionPassPreservedAnalyses();
 }
 #endif // NDEBUG
