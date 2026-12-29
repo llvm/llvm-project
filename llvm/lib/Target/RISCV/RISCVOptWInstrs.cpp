@@ -37,6 +37,7 @@
 #include "RISCVSubtarget.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 
@@ -76,6 +77,10 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 
   StringRef getPassName() const override { return RISCV_OPT_W_INSTRS_NAME; }
@@ -941,6 +946,7 @@ bool RISCVOptWInstrsLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 RISCVOptWInstrsPass::run(MachineFunction &MF,
                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   bool Changed = RISCVOptWInstrsImpl().run(MF);
   if (!Changed)
     return PreservedAnalyses::all();

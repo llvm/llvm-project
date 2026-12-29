@@ -2612,6 +2612,8 @@ DSEState::eliminateDeadDefs(const MemoryLocationWrapper &KillingLocWrapper) {
   [[maybe_unused]] unsigned OrigNumSkipStores = SkipStores.size();
   ToCheck.insert(KillingLocWrapper.MemDef->getDefiningAccess());
 
+  DebugCounters &DC = F.getContext().getDebugCounters();
+
   // Check if MemoryAccesses in the worklist are killed by
   // "KillingLocWrapper.MemDef".
   for (unsigned I = 0; I < ToCheck.size(); I++) {
@@ -2663,7 +2665,7 @@ DSEState::eliminateDeadDefs(const MemoryLocationWrapper &KillingLocWrapper) {
     ToCheck.insert(DeadLocWrapper.MemDef->getDefiningAccess());
     NumGetDomMemoryDefPassed++;
 
-    if (!DebugCounter::shouldExecute(MemorySSACounter))
+    if (!DC.shouldExecute(MemorySSACounter))
       continue;
     if (isMemTerminatorInst(KillingLocWrapper.DefInst)) {
       if (KillingLocWrapper.UnderlyingObject != DeadLocWrapper.UnderlyingObject)

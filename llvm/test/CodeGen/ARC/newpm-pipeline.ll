@@ -33,6 +33,7 @@
 ; CHECK-NEXT:   safe-stack
 ; CHECK-NEXT:   stack-protector
 ; CHECK-NEXT:   verify
+; CHECK-NEXT: arc-asm-printer-begin
 ; CHECK-NEXT: function
 ; CHECK-NEXT:   machine-function
 ; CHECK-NEXT:     arc-isel
@@ -47,6 +48,8 @@
 ; CHECK-NEXT:     machine-sink
 ; CHECK-NEXT:     peephole-opt
 ; CHECK-NEXT:     dead-mi-elimination
+; CHECK-NEXT:     arc-expand-pseudos
+; CHECK-NEXT:     arc-opt-addr-mode
 ; CHECK-NEXT:     detect-dead-lanes
 ; CHECK-NEXT:     init-undef
 ; CHECK-NEXT:     process-implicit-defs
@@ -79,6 +82,7 @@
 ; CHECK-NEXT:     fentry-insert
 ; CHECK-NEXT:     xray-instrumentation
 ; CHECK-NEXT:     patchable-function
+; CHECK-NEXT:     arc-branch-finalize
 ; CHECK-NEXT:     funclet-layout
 ; CHECK-NEXT:     remove-loads-into-fake-uses
 ; CHECK-NEXT:     stackmap-liveness
@@ -86,4 +90,6 @@
 ; CHECK-NEXT:     machine-sanmd
 ; CHECK-NEXT:     stack-frame-layout
 ; CHECK-NEXT:     verify
+; CHECK-NEXT:     arc-asm-printer
 ; CHECK-NEXT:   free-machine-function
+; CHECK-NEXT: arc-asm-printer-end
