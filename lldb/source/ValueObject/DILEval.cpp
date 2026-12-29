@@ -2103,6 +2103,67 @@ Interpreter::VerifyArithmeticCast(CompilerType source_type,
   return CastKind::eArithmetic;
 }
 
+static void CollectBaseClassOffsets(CompilerType derived, CompilerType base,
+                                    uint64_t byte_offset,
+                                    llvm::SmallVectorImpl<uint64_t> &offsets) {
+  if (offsets.size() > 1)
+    return;
+  if (derived.CompareTypes(base)) {
+    offsets.push_back(byte_offset);
+    return;
+  }
+  for (uint32_t i = 0; i < derived.GetNumDirectBaseClasses(); ++i) {
+    uint32_t bit_offset = 0;
+    CompilerType base_class = derived.GetDirectBaseClassAtIndex(i, &bit_offset);
+    CollectBaseClassOffsets(base_class.GetCanonicalType(), base,
+                            byte_offset + bit_offset / 8, offsets);
+  }
+}
+
+static llvm::Expected<int64_t> GetPointerCastAdjustment(CompilerType source,
+                                                        CompilerType target) {
+  CompilerType derived = source.GetCanonicalType();
+  CompilerType base = target.GetCanonicalType();
+  if (!derived.IsRecordType() || !base.IsRecordType() ||
+      derived.CompareTypes(base))
+    return 0;
+
+  bool is_downcast = false;
+  llvm::SmallVector<uint64_t, 1> offsets;
+  CollectBaseClassOffsets(derived, base, 0, offsets);
+  if (offsets.empty()) {
+    std::swap(derived, base);
+    is_downcast = true;
+    CollectBaseClassOffsets(derived, base, 0, offsets);
+  }
+  if (offsets.empty())
+    return 0;
+
+  // A virtual base offset is only known from the object at run time.
+  CompilerType virtual_base;
+  if (derived.IsVirtualBase(base, &virtual_base))
+    return llvm::createStringError(
+        llvm::formatv("{0} {1} to {2} via virtual base {3}",
+                      is_downcast ? "cannot cast" : "unsupported cast from",
+                      source.GetPointerType().TypeDescription(),
+                      target.GetPointerType().TypeDescription(),
+                      virtual_base.TypeDescription()));
+
+  if (offsets.size() > 1) {
+    if (is_downcast)
+      return llvm::createStringError(
+          llvm::formatv("ambiguous cast from base {0} to derived {1}",
+                        base.TypeDescription(), derived.TypeDescription()));
+    return llvm::createStringError(
+        llvm::formatv("ambiguous conversion from derived class {0} to base "
+                      "class {1}",
+                      derived.TypeDescription(), base.TypeDescription()));
+  }
+
+  int64_t offset = offsets.front();
+  return is_downcast ? -offset : offset;
+}
+
 llvm::Expected<CastKind>
 Interpreter::VerifyCastType(lldb::ValueObjectSP operand,
                             CompilerType source_type, CompilerType target_type,
@@ -2200,6 +2261,23 @@ llvm::Expected<lldb::ValueObjectSP> Interpreter::Visit(const CastNode &node) {
                         ? operand->GetLoadAddress()
                         : (op_type.IsSigned() ? operand->GetValueAsSigned(0)
                                               : operand->GetValueAsUnsigned(0));
+    if (target_type.GetCanonicalType().GetTypeClass() ==
+            lldb::eTypeClassPointer &&
+        (op_type.GetCanonicalType().GetTypeClass() == lldb::eTypeClassPointer ||
+         op_type.IsArrayType())) {
+      CompilerType source = op_type.IsArrayType()
+                                ? op_type.GetArrayElementType(
+                                      m_exe_ctx.GetBestExecutionContextScope())
+                                : op_type.GetPointeeType();
+      llvm::Expected<int64_t> adjustment =
+          GetPointerCastAdjustment(source, target_type.GetPointeeType());
+      if (!adjustment)
+        return llvm::make_error<DILDiagnosticError>(
+            m_expr, llvm::toString(adjustment.takeError()), node.GetLocation());
+      // Keep a null pointer null.
+      if (addr != 0)
+        addr += *adjustment;
+    }
     result = ValueObject::CreateValueObjectFromAddress("result", addr,
                                                        m_exe_ctx, target_type,
                                                        /* do_deref */ false);
