@@ -295,18 +295,18 @@ static void SetShadowType(tysan_type_descriptor *td,
 }
 
 ALWAYS_INLINE
-static bool GetNotAllBadTD(uptr ShadowDataInt, uint64_t AccessSize) {
-  bool notAllBadTD = false;
+static bool GetNotAllUnkTD(uptr ShadowDataInt, uint64_t AccessSize) {
+  bool notAllUnkTD = false;
   for (uint64_t i = 1; i < AccessSize; ++i) {
     sptr **unkShadowData = (sptr **)(ShadowDataInt + (i << PtrShift()));
     sptr *ILdTD = *unkShadowData;
-    notAllBadTD = notAllBadTD || (ILdTD != nullptr);
+    notAllUnkTD = notAllUnkTD || (ILdTD != nullptr);
   }
-  return notAllBadTD;
+  return notAllUnkTD;
 }
 
 ALWAYS_INLINE
-static bool GetNotAllUnkTD(uptr ShadowDataInt, uint64_t AccessSize) {
+static bool GetNotAllBadTD(uptr ShadowDataInt, uint64_t AccessSize) {
   bool notAllBadTD = false;
   for (uint64_t i = 1; i < AccessSize; ++i) {
     sptr *badShadowData = (sptr *)(ShadowDataInt + (i << PtrShift()));
