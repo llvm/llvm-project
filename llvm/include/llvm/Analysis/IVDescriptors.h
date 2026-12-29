@@ -559,7 +559,7 @@ private:
   SCEVFlags NoWrapFlags{};
 };
 
-hash_code hash_value(const InductionDescriptor &ID); // NOLINT
+LLVM_ABI hash_code hash_value(const InductionDescriptor &ID); // NOLINT
 } // end namespace llvm
 
 #endif // LLVM_ANALYSIS_IVDESCRIPTORS_H
