@@ -24,6 +24,7 @@
 
 #include <cstdint>
 #include <initializer_list>
+#include <optional>
 #include <variant>
 
 namespace llvm::acc::impl::f {
@@ -51,15 +52,17 @@ static int fortranWaitAny(DeviceTy &Device, int Count, const int64_t *WaitArg) {
 }
 
 /// Check the arguments of the routine \p Routine: false if \p Bytes is zero
-/// and there is nothing to do. It is an error if one of \p Ptrs is a null
-/// pointer.
-static bool checkDataArgs(const char *Routine, size_t Bytes,
+/// and there is nothing to do. Unknown \p Bytes are those of present data,
+/// which are not zero. It is an error if one of \p Ptrs is a null pointer.
+static bool checkDataArgs(const char *Routine, std::optional<size_t> Bytes,
                           std::initializer_list<const void *> Ptrs) {
   if (Bytes == 0)
     return false;
-  if (llvm::is_contained(Ptrs, nullptr))
-    REPORT_FATAL() << Routine << ": null pointer with " << Bytes << " bytes";
-  return true;
+  if (!llvm::is_contained(Ptrs, nullptr))
+    return true;
+  if (Bytes)
+    REPORT_FATAL() << Routine << ": null pointer with " << *Bytes << " bytes";
+  REPORT_FATAL() << Routine << ": null pointer";
 }
 
 /// It is an error if the operations of the routine \p Routine failed with
@@ -67,6 +70,80 @@ static bool checkDataArgs(const char *Routine, size_t Bytes,
 static void checkResult(const char *Routine, int Rc) {
   if (Rc != OFFLOAD_SUCCESS)
     REPORT_FATAL() << Routine << " failed";
+}
+
+/// The data section described by the Fortran descriptor \p Desc of
+/// \p Routine, which must be contiguous and of known size.
+static ContigDataSectionTy getContigDataSectionToMap(const char *Routine,
+                                                     const CFI_cdesc_t *Desc) {
+  DataSectionTy Section = getDataSection(Desc);
+  // OpenACC 3.4, sec. 3.2: An acc_error_invalid_data_section error is issued
+  // if the data section is not contiguous.
+  if (std::holds_alternative<NonContigDataSectionTy>(Section))
+    REPORT_FATAL() << Routine << ": the data section is not contiguous";
+  if (std::holds_alternative<AssumedSizeDataSectionTy>(Section))
+    REPORT_FATAL() << Routine
+                   << ": the size of an assumed-size array is unknown";
+  return std::get<ContigDataSectionTy>(Section);
+}
+
+/// A data section that must be present. It can potentially be of unknown size
+/// for an assumed-size array.
+struct MappedDataSectionTy {
+  void *Ptr;
+  std::optional<size_t> Bytes;
+};
+
+/// The data section described by the Fortran descriptor \p Desc of
+/// \p Routine, which must be contiguous and present.
+static MappedDataSectionTy getMappedContigDataSection(const char *Routine,
+                                                      const CFI_cdesc_t *Desc) {
+  DataSectionTy Section = getDataSection(Desc);
+  if (auto *AssumedSize = std::get_if<AssumedSizeDataSectionTy>(&Section))
+    return {AssumedSize->Ptr, std::nullopt};
+  auto [Ptr, Bytes] = getContigDataSectionToMap(Routine, Desc);
+  return {Ptr, Bytes};
+}
+
+/// acc_copyin and acc_create.
+static void runEnterData(const char *Routine, void *Ptr, size_t Bytes,
+                         bool CopyIn, int64_t Async) {
+  if (!checkDataArgs(Routine, Bytes, {Ptr}))
+    return;
+  int Rc = withDeviceAndQueue(
+      acc_device_current, Async, [&](DeviceTy &Device, AsyncInfoTy &AsyncInfo) {
+        enterData(Device, Ptr, Bytes, CopyIn, AsyncInfo);
+        return OFFLOAD_SUCCESS;
+      });
+  checkResult(Routine, Rc);
+}
+
+/// acc_copyout and acc_delete, and their finalize forms.
+static void runExitData(const char *Routine, void *Ptr,
+                        std::optional<size_t> Bytes, bool CopyOut,
+                        bool Finalize, int64_t Async) {
+  if (!checkDataArgs(Routine, Bytes, {Ptr}))
+    return;
+  int Rc = withDeviceAndQueue(
+      acc_device_current, Async, [&](DeviceTy &Device, AsyncInfoTy &AsyncInfo) {
+        exitData(Device, Ptr, Bytes, CopyOut, Finalize, AsyncInfo);
+        return OFFLOAD_SUCCESS;
+      });
+  checkResult(Routine, Rc);
+}
+
+/// acc_update_device and acc_update_self.
+static void runUpdateData(const char *Routine, void *Ptr,
+                          std::optional<size_t> Bytes, bool ToDevice,
+                          int64_t Async) {
+  if (!checkDataArgs(Routine, Bytes, {Ptr}))
+    return;
+  int Rc = withDeviceAndQueue(
+      acc_device_current, Async, [&](DeviceTy &Device, AsyncInfoTy &AsyncInfo) {
+        updateData(Device, Ptr, Bytes, ToDevice, AsyncInfo);
+        return OFFLOAD_SUCCESS;
+      });
+  checkResult(Routine, Rc);
 }
 
 namespace llvm::acc::impl::f {
@@ -87,42 +164,62 @@ int acc_async_test_device(int64_t wait_arg, int dev_num) {
   return getQM().test(getDM().getDeviceOrAbort(dev_num), wait_arg);
 }
 
-void acc_copyin(void *data_arg, size_t bytes) { ACC_API_NYI(); }
+void acc_copyin(void *data_arg, size_t bytes) {
+  runEnterData("acc_copyin", data_arg, bytes, /*CopyIn=*/true, acc_async_sync);
+}
 
 void acc_copyin_async(void *data_arg, size_t bytes, int64_t async_arg) {
-  ACC_API_NYI();
+  runEnterData("acc_copyin", data_arg, bytes, /*CopyIn=*/true, async_arg);
 }
 
-void acc_copyout(void *data_arg, size_t bytes) { ACC_API_NYI(); }
+void acc_copyout(void *data_arg, size_t bytes) {
+  runExitData("acc_copyout", data_arg, bytes, /*CopyOut=*/true,
+              /*Finalize=*/false, acc_async_sync);
+}
 
 void acc_copyout_async(void *data_arg, size_t bytes, int64_t async_arg) {
-  ACC_API_NYI();
+  runExitData("acc_copyout", data_arg, bytes, /*CopyOut=*/true,
+              /*Finalize=*/false, async_arg);
 }
 
-void acc_copyout_finalize(void *data_arg, size_t bytes) { ACC_API_NYI(); }
+void acc_copyout_finalize(void *data_arg, size_t bytes) {
+  runExitData("acc_copyout_finalize", data_arg, bytes, /*CopyOut=*/true,
+              /*Finalize=*/true, acc_async_sync);
+}
 
 void acc_copyout_finalize_async(void *data_arg, size_t bytes,
                                 int64_t async_arg) {
-  ACC_API_NYI();
+  runExitData("acc_copyout_finalize", data_arg, bytes, /*CopyOut=*/true,
+              /*Finalize=*/true, async_arg);
 }
 
-void acc_create(void *data_arg, size_t bytes) { ACC_API_NYI(); }
+void acc_create(void *data_arg, size_t bytes) {
+  runEnterData("acc_create", data_arg, bytes, /*CopyIn=*/false, acc_async_sync);
+}
 
 void acc_create_async(void *data_arg, size_t bytes, int64_t async_arg) {
-  ACC_API_NYI();
+  runEnterData("acc_create", data_arg, bytes, /*CopyIn=*/false, async_arg);
 }
 
-void acc_delete(void *data_arg, size_t bytes) { ACC_API_NYI(); }
+void acc_delete(void *data_arg, size_t bytes) {
+  runExitData("acc_delete", data_arg, bytes, /*CopyOut=*/false,
+              /*Finalize=*/false, acc_async_sync);
+}
 
 void acc_delete_async(void *data_arg, size_t bytes, int64_t async_arg) {
-  ACC_API_NYI();
+  runExitData("acc_delete", data_arg, bytes, /*CopyOut=*/false,
+              /*Finalize=*/false, async_arg);
 }
 
-void acc_delete_finalize(void *data_arg, size_t bytes) { ACC_API_NYI(); }
+void acc_delete_finalize(void *data_arg, size_t bytes) {
+  runExitData("acc_delete_finalize", data_arg, bytes, /*CopyOut=*/false,
+              /*Finalize=*/true, acc_async_sync);
+}
 
 void acc_delete_finalize_async(void *data_arg, size_t bytes,
                                int64_t async_arg) {
-  ACC_API_NYI();
+  runExitData("acc_delete_finalize", data_arg, bytes, /*CopyOut=*/false,
+              /*Finalize=*/true, async_arg);
 }
 
 void *acc_deviceptr(void *data_arg) {
@@ -316,16 +413,24 @@ void acc_unmap_data(void *data_arg) {
   unmapData(getDM().getDeviceOrAbort(), data_arg);
 }
 
-void acc_update_device(void *data_arg, size_t bytes) { ACC_API_NYI(); }
-
-void acc_update_device_async(void *data_arg, size_t bytes, int64_t async_arg) {
-  ACC_API_NYI();
+void acc_update_device(void *data_arg, size_t bytes) {
+  runUpdateData("acc_update_device", data_arg, bytes, /*ToDevice=*/true,
+                acc_async_sync);
 }
 
-void acc_update_self(void *data_arg, size_t bytes) { ACC_API_NYI(); }
+void acc_update_device_async(void *data_arg, size_t bytes, int64_t async_arg) {
+  runUpdateData("acc_update_device", data_arg, bytes, /*ToDevice=*/true,
+                async_arg);
+}
+
+void acc_update_self(void *data_arg, size_t bytes) {
+  runUpdateData("acc_update_self", data_arg, bytes, /*ToDevice=*/false,
+                acc_async_sync);
+}
 
 void acc_update_self_async(void *data_arg, size_t bytes, int64_t async_arg) {
-  ACC_API_NYI();
+  runUpdateData("acc_update_self", data_arg, bytes, /*ToDevice=*/false,
+                async_arg);
 }
 
 void acc_wait(int64_t wait_arg) {
@@ -372,42 +477,78 @@ void cfi_acc_attach_async(const CFI_cdesc_t *ptr_addr, int64_t async_arg) {
   ACC_API_NYI();
 }
 
-void cfi_acc_copyin(const CFI_cdesc_t *data_arg) { ACC_API_NYI(); }
+void cfi_acc_copyin(const CFI_cdesc_t *data_arg) {
+  auto [Ptr, Bytes] = getContigDataSectionToMap("acc_copyin", data_arg);
+  acc_copyin(Ptr, Bytes);
+}
 
 void cfi_acc_copyin_async(const CFI_cdesc_t *data_arg, int64_t async_arg) {
-  ACC_API_NYI();
+  auto [Ptr, Bytes] = getContigDataSectionToMap("acc_copyin", data_arg);
+  acc_copyin_async(Ptr, Bytes, async_arg);
 }
 
-void cfi_acc_copyout(const CFI_cdesc_t *data_arg) { ACC_API_NYI(); }
+void cfi_acc_copyout(const CFI_cdesc_t *data_arg) {
+  auto [Ptr, Bytes] = getMappedContigDataSection("acc_copyout", data_arg);
+  runExitData("acc_copyout", Ptr, Bytes, /*CopyOut=*/true, /*Finalize=*/false,
+              acc_async_sync);
+}
 
 void cfi_acc_copyout_async(const CFI_cdesc_t *data_arg, int64_t async_arg) {
-  ACC_API_NYI();
+  auto [Ptr, Bytes] = getMappedContigDataSection("acc_copyout", data_arg);
+  runExitData("acc_copyout", Ptr, Bytes, /*CopyOut=*/true, /*Finalize=*/false,
+              async_arg);
 }
 
-void cfi_acc_copyout_finalize(const CFI_cdesc_t *data_arg) { ACC_API_NYI(); }
+void cfi_acc_copyout_finalize(const CFI_cdesc_t *data_arg) {
+  auto [Ptr, Bytes] =
+      getMappedContigDataSection("acc_copyout_finalize", data_arg);
+  runExitData("acc_copyout_finalize", Ptr, Bytes, /*CopyOut=*/true,
+              /*Finalize=*/true, acc_async_sync);
+}
 
 void cfi_acc_copyout_finalize_async(const CFI_cdesc_t *data_arg,
                                     int64_t async_arg) {
-  ACC_API_NYI();
+  auto [Ptr, Bytes] =
+      getMappedContigDataSection("acc_copyout_finalize", data_arg);
+  runExitData("acc_copyout_finalize", Ptr, Bytes, /*CopyOut=*/true,
+              /*Finalize=*/true, async_arg);
 }
 
-void cfi_acc_create(const CFI_cdesc_t *data_arg) { ACC_API_NYI(); }
+void cfi_acc_create(const CFI_cdesc_t *data_arg) {
+  auto [Ptr, Bytes] = getContigDataSectionToMap("acc_create", data_arg);
+  acc_create(Ptr, Bytes);
+}
 
 void cfi_acc_create_async(const CFI_cdesc_t *data_arg, int64_t async_arg) {
-  ACC_API_NYI();
+  auto [Ptr, Bytes] = getContigDataSectionToMap("acc_create", data_arg);
+  acc_create_async(Ptr, Bytes, async_arg);
 }
 
-void cfi_acc_delete(const CFI_cdesc_t *data_arg) { ACC_API_NYI(); }
+void cfi_acc_delete(const CFI_cdesc_t *data_arg) {
+  auto [Ptr, Bytes] = getMappedContigDataSection("acc_delete", data_arg);
+  runExitData("acc_delete", Ptr, Bytes, /*CopyOut=*/false, /*Finalize=*/false,
+              acc_async_sync);
+}
 
 void cfi_acc_delete_async(const CFI_cdesc_t *data_arg, int64_t async_arg) {
-  ACC_API_NYI();
+  auto [Ptr, Bytes] = getMappedContigDataSection("acc_delete", data_arg);
+  runExitData("acc_delete", Ptr, Bytes, /*CopyOut=*/false, /*Finalize=*/false,
+              async_arg);
 }
 
-void cfi_acc_delete_finalize(const CFI_cdesc_t *data_arg) { ACC_API_NYI(); }
+void cfi_acc_delete_finalize(const CFI_cdesc_t *data_arg) {
+  auto [Ptr, Bytes] =
+      getMappedContigDataSection("acc_delete_finalize", data_arg);
+  runExitData("acc_delete_finalize", Ptr, Bytes, /*CopyOut=*/false,
+              /*Finalize=*/true, acc_async_sync);
+}
 
 void cfi_acc_delete_finalize_async(const CFI_cdesc_t *data_arg,
                                    int64_t async_arg) {
-  ACC_API_NYI();
+  auto [Ptr, Bytes] =
+      getMappedContigDataSection("acc_delete_finalize", data_arg);
+  runExitData("acc_delete_finalize", Ptr, Bytes, /*CopyOut=*/false,
+              /*Finalize=*/true, async_arg);
 }
 
 void cfi_acc_detach(const CFI_cdesc_t *ptr_addr) { ACC_API_NYI(); }
@@ -437,17 +578,27 @@ int cfi_acc_is_present(const CFI_cdesc_t *data_arg) {
   return acc_is_present(Ptr, Bytes);
 }
 
-void cfi_acc_update_device(const CFI_cdesc_t *data_arg) { ACC_API_NYI(); }
+void cfi_acc_update_device(const CFI_cdesc_t *data_arg) {
+  auto [Ptr, Bytes] = getMappedContigDataSection("acc_update_device", data_arg);
+  runUpdateData("acc_update_device", Ptr, Bytes, /*ToDevice=*/true,
+                acc_async_sync);
+}
 
 void cfi_acc_update_device_async(const CFI_cdesc_t *data_arg,
                                  int64_t async_arg) {
-  ACC_API_NYI();
+  auto [Ptr, Bytes] = getMappedContigDataSection("acc_update_device", data_arg);
+  runUpdateData("acc_update_device", Ptr, Bytes, /*ToDevice=*/true, async_arg);
 }
 
-void cfi_acc_update_self(const CFI_cdesc_t *data_arg) { ACC_API_NYI(); }
+void cfi_acc_update_self(const CFI_cdesc_t *data_arg) {
+  auto [Ptr, Bytes] = getMappedContigDataSection("acc_update_self", data_arg);
+  runUpdateData("acc_update_self", Ptr, Bytes, /*ToDevice=*/false,
+                acc_async_sync);
+}
 
 void cfi_acc_update_self_async(const CFI_cdesc_t *data_arg, int64_t async_arg) {
-  ACC_API_NYI();
+  auto [Ptr, Bytes] = getMappedContigDataSection("acc_update_self", data_arg);
+  runUpdateData("acc_update_self", Ptr, Bytes, /*ToDevice=*/false, async_arg);
 }
 
 } // namespace llvm::acc::impl::f

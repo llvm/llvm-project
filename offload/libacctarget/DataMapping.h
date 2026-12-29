@@ -18,9 +18,11 @@
 #include "ISO_Fortran_binding.h"
 #include "QueueManager.h"
 #include "device.h"
+#include "omptarget.h"
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <variant>
 
 namespace llvm::acc::target {
@@ -90,6 +92,27 @@ int withDeviceAndQueue(acc_device_t DeviceType, int64_t Async,
     return Callback(Device, AsyncInfo);
   });
 }
+
+/// acc_copyin and acc_create: start a data lifetime of [\p HostPtr,
+/// \p HostPtr + \p Bytes) on \p Device, copying the data in if \p CopyIn, or
+/// increment its dynamic reference counter if it is present.
+void enterData(DeviceTy &Device, void *HostPtr, size_t Bytes, bool CopyIn,
+               AsyncInfoTy &AsyncInfo);
+
+/// acc_copyout and acc_delete: decrement the dynamic reference counter of the
+/// present host data [\p HostPtr, \p HostPtr + \p Bytes) on \p Device, or
+/// reset it if \p Finalize. The data lifetime ends when no counter is left,
+/// copying the data out first if \p CopyOut. Data of unknown \p Bytes extends
+/// to the end of the present data it starts in.
+void exitData(DeviceTy &Device, void *HostPtr, std::optional<size_t> Bytes,
+              bool CopyOut, bool Finalize, AsyncInfoTy &AsyncInfo);
+
+/// acc_update_device and acc_update_self: copy the present host data
+/// [\p HostPtr, \p HostPtr + \p Bytes) to \p Device if \p ToDevice, and
+/// from it otherwise. Data of unknown \p Bytes extends to the end of the
+/// present data it starts in.
+void updateData(DeviceTy &Device, void *HostPtr, std::optional<size_t> Bytes,
+                bool ToDevice, AsyncInfoTy &AsyncInfo);
 
 } // namespace llvm::acc::target
 

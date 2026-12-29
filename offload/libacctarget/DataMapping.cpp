@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 
 namespace acct = llvm::acc::target;
 using namespace acct;
@@ -108,4 +109,116 @@ void acct::unmapData(DeviceTy &Device, void *HostPtr) {
   if (Device.getMappingInfo().disassociatePtr(HostPtr) != OFFLOAD_SUCCESS)
     REPORT_FATAL() << "The host data at " << HostPtr
                    << " could not be unmapped";
+}
+
+void acct::enterData(DeviceTy &Device, void *HostPtr, size_t Bytes, bool CopyIn,
+                     AsyncInfoTy &AsyncInfo) {
+  if (Bytes == 0 || sharesMemory(Device))
+    return;
+  MappingInfoTy &MappingInfo = Device.getMappingInfo();
+  MappingInfoTy::HDTTMapAccessorTy HDTTMap =
+      MappingInfo.HostDataToTargetMap.getExclusiveAccessor();
+  // Present data gets its dynamic reference counter incremented. Otherwise the
+  // memory is allocated, the data is copied in if requested, and the counter
+  // starts at one.
+  TargetPointerResultTy TPR = MappingInfo.getTargetPointer(
+      HDTTMap, HostPtr, HostPtr, /*TgtPadding=*/0, Bytes,
+      /*HstPtrName=*/nullptr,
+      /*HasFlagTo=*/CopyIn, /*HasFlagAlways=*/false, /*IsImplicit=*/false,
+      /*UpdateRefCount=*/true, /*HasCloseModifier=*/false,
+      /*HasPresentModifier=*/false, /*HasHoldModifier=*/false, AsyncInfo);
+  if (!TPR.TargetPointer)
+    REPORT_FATAL() << "Failed to make the host data at " << HostPtr << " ("
+                   << Bytes << " bytes) present";
+}
+
+/// Look up the present host data [\p HostPtr, \p HostPtr + \p Bytes) in
+/// \p HDTTMap. Unknown \p Bytes are set to extend to the end of the present
+/// data that \p HostPtr is in. It is an error if the data is not present.
+static LookupResult lookupPresentData(MappingInfoTy &MappingInfo,
+                                      MappingInfoTy::HDTTMapAccessorTy &HDTTMap,
+                                      void *HostPtr,
+                                      std::optional<size_t> &Bytes) {
+  LookupResult LR =
+      MappingInfo.lookupMapping(HDTTMap, HostPtr, Bytes.value_or(1));
+  if (!LR.Flags.IsContained) {
+    if (Bytes)
+      REPORT_FATAL() << "The host data at " << HostPtr << " (" << *Bytes
+                     << " bytes) is not present";
+    REPORT_FATAL() << "The host data at " << HostPtr << " is not present";
+  }
+  if (!Bytes)
+    Bytes = LR.TPR.getEntry()->HstPtrEnd - reinterpret_cast<uintptr_t>(HostPtr);
+  return LR;
+}
+
+/// The device address of \p HostPtr in the present data of \p Entry.
+static void *getTgtPtr(const HostDataToTargetTy &Entry, void *HostPtr) {
+  return reinterpret_cast<void *>(
+      Entry.TgtPtrBegin +
+      (reinterpret_cast<uintptr_t>(HostPtr) - Entry.HstPtrBegin));
+}
+
+void acct::exitData(DeviceTy &Device, void *HostPtr,
+                    std::optional<size_t> Bytes, bool CopyOut, bool Finalize,
+                    AsyncInfoTy &AsyncInfo) {
+  if (Bytes == 0 || sharesMemory(Device))
+    return;
+  MappingInfoTy &MappingInfo = Device.getMappingInfo();
+  MappingInfoTy::HDTTMapAccessorTy HDTTMap =
+      MappingInfo.HostDataToTargetMap.getExclusiveAccessor();
+  LookupResult LR = lookupPresentData(MappingInfo, HDTTMap, HostPtr, Bytes);
+  assert(Bytes && "Bytes must be present on exit from lookupPresentData");
+  HostDataToTargetTy *Entry = LR.TPR.getEntry();
+  // OpenACC 3.4, sec. 3.2.19: If the dynamic reference counter for the data
+  // section is zero, no action is taken.
+  if (Entry->getDynRefCount() == 0)
+    return;
+  if (Finalize)
+    Entry->resetRefCount(/*UseHoldRefCount=*/false);
+  Entry->decRefCount(/*UseHoldRefCount=*/false);
+  if (Entry->getTotalRefCount() != 0)
+    return;
+
+  // The data lifetime ends. The data is not present from now on (OpenACC 3.4,
+  // sec. 3.2.19), so the entry leaves the map right away: a later copyin or
+  // create of the same or overlapping data must start a new data lifetime,
+  // with a copy in, instead of reviving the entry or failing as partly
+  // present. The device memory can only be freed once the work on the queue,
+  // including the copy out, is done. Deferring the free until the queue is
+  // waited for could accumulate device memory until it runs out, so the queue
+  // is synchronized here instead.
+  void *TgtPtr = getTgtPtr(*Entry, HostPtr);
+  // Unlock the entry before it is deleted.
+  LR.TPR.setEntry(nullptr);
+  if (MappingInfo.eraseMapEntry(HDTTMap, Entry, *Bytes) != OFFLOAD_SUCCESS)
+    REPORT_FATAL() << "Failed to remove the host data at " << HostPtr;
+  HDTTMap.destroy();
+  if (CopyOut && Device.retrieveData(HostPtr, TgtPtr, *Bytes, AsyncInfo) !=
+                     OFFLOAD_SUCCESS)
+    REPORT_FATAL() << "Failed to copy out the host data at " << HostPtr;
+  if (AsyncInfo.synchronize() != OFFLOAD_SUCCESS ||
+      MappingInfo.deallocTgtPtrAndEntry(Entry, *Bytes) != OFFLOAD_SUCCESS)
+    REPORT_FATAL() << "Failed to deallocate the host data at " << HostPtr;
+}
+
+void acct::updateData(DeviceTy &Device, void *HostPtr,
+                      std::optional<size_t> Bytes, bool ToDevice,
+                      AsyncInfoTy &AsyncInfo) {
+  if (Bytes == 0 || sharesMemory(Device))
+    return;
+  MappingInfoTy &MappingInfo = Device.getMappingInfo();
+  MappingInfoTy::HDTTMapAccessorTy HDTTMap =
+      MappingInfo.HostDataToTargetMap.getExclusiveAccessor();
+  LookupResult LR = lookupPresentData(MappingInfo, HDTTMap, HostPtr, Bytes);
+  assert(Bytes && "Bytes must be present on exit from lookupPresentData");
+  // The locked entry stays present during the copy.
+  HDTTMap.destroy();
+  HostDataToTargetTy *Entry = LR.TPR.getEntry();
+  void *TgtPtr = getTgtPtr(*Entry, HostPtr);
+  int Ret =
+      ToDevice ? Device.submitData(TgtPtr, HostPtr, *Bytes, AsyncInfo, Entry)
+               : Device.retrieveData(HostPtr, TgtPtr, *Bytes, AsyncInfo, Entry);
+  if (Ret != OFFLOAD_SUCCESS)
+    REPORT_FATAL() << "Failed to update the host data at " << HostPtr;
 }
