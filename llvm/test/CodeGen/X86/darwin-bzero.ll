@@ -12,3 +12,11 @@ define void @foo(ptr %p, i32 %len) {
   call void @llvm.memset.p0.i32(ptr %p, i8 0, i32 %len, i1 false)
   ret void
 }
+
+; CHECK-LABEL: volatile_memset:
+; CHECK-NOT: bzero
+; CHECK: {{calll|callq}} {{_?}}memset
+define void @volatile_memset(ptr %p, i32 %len) {
+  call void @llvm.memset.p0.i32(ptr %p, i8 0, i32 %len, i1 true)
+  ret void
+}

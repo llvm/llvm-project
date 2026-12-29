@@ -83,6 +83,9 @@ bool AArch64GISelUtils::matchEmitBZero(const MachineInstr &MI,
   if (Libcalls.getLibcallImpl(RTLIB::BZERO) == RTLIB::Unsupported)
     return false;
 
+  if (cast<GMemOperation>(MI).isVolatile())
+    return false;
+
   auto Zero =
       getIConstantVRegValWithLookThrough(MI.getOperand(1).getReg(), MRI);
   if (!Zero || Zero->Value.getSExtValue() != 0)
