@@ -15,11 +15,10 @@
 
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
-
 #define GEN_PASS_DECL_TOSATOSCFPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 namespace tosa {
 
 void populateTosaToSCFConversionPatterns(RewritePatternSet *patterns);

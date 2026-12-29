@@ -222,8 +222,8 @@ DEBUG_COUNTER(DebugInstrumentInstruction, "msan-instrument-instruction",
               "Controls which instruction to instrument");
 
 static const unsigned kOriginSize = 4;
-static const Align kMinOriginAlignment = Align(4);
-static const Align kShadowTLSAlignment = Align(8);
+static constexpr Align kMinOriginAlignment = Align::fromLog2(2);
+static constexpr Align kShadowTLSAlignment = Align::fromLog2(3);
 
 // These constants must be kept in sync with the ones in msan.h.
 // TODO: increase size to match SVE/SVE2/SME/SME2 limits
@@ -310,10 +310,10 @@ static const MemoryMapParams Linux_S390X_MemoryMapParams = {
 
 // aarch64 Linux
 static const MemoryMapParams Linux_AArch64_MemoryMapParams = {
-    0,               // AndMask (not used)
-    0x0B00000000000, // XorMask
-    0,               // ShadowBase (not used)
-    0x0200000000000, // OriginBase
+    0,                  // AndMask (not used)
+    0x600000000000,     // XorMask
+    0,                  // ShadowBase (not used)
+    -0x5C0000000000ULL, // OriginBase (origin is below shadow)
 };
 
 // loongarch64 Linux

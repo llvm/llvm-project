@@ -22,8 +22,8 @@ _LIBCPP_BEGIN_NAMESPACE_STD
 float __promote_impl(float);
 double __promote_impl(double);
 long double __promote_impl(long double);
-template <class _Tp>
-__enable_if_t<is_integral<_Tp>::value, double> __promote_impl(_Tp);
+template <class _Tp, __enable_if_t<is_integral<_Tp>::value, int> = 0>
+double __promote_impl(_Tp);
 
 template <class... _Args>
 using __promote_t _LIBCPP_NODEBUG = decltype((std::__promote_impl(_Args()) + ...));

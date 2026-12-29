@@ -318,7 +318,6 @@ RocmInstallationDetector::RocmInstallationDetector(
     const Driver &D, const llvm::Triple &HostTriple,
     const llvm::opt::ArgList &Args, bool DetectHIPRuntime)
     : D(D) {
-  Verbose = Args.hasArg(options::OPT_v);
   RocmPathArg = Args.getLastArgValue(options::OPT_rocm_path_EQ);
   PrintROCmSearchDirs = Args.hasArg(options::OPT_print_rocm_search_dirs);
   RocmDeviceLibPathArg =
@@ -633,11 +632,12 @@ void RocmInstallationDetector::AddHIPIncludeArgs(const ArgList &DriverArgs,
   // Prefer the newer HIPStdPar headers when both SDK layouts are installed.
   if (HasHipStdPar)
     AddAfter(HipcclInc);
-  AddAfter(getIncludePath());
-  SmallString<128> LibHipCxxPath(getIncludePath());
-  llvm::sys::path::append(LibHipCxxPath, "libhipcxx");
-  if (D.getVFS().exists(LibHipCxxPath))
-    AddAfter(LibHipCxxPath);
+  // The ROCm toolkit include path (e.g. /opt/rocm/include) is added later
+  // by AddHIPIncludeArgsLate, which is called after C++ stdlib headers but
+  // before C system headers. This positional ordering ensures ROCm headers
+  // beat distro-installed HIP headers in /usr/include without breaking
+  // C++ #include_next chains.
+
   // Ordinary HIP searches the unified layout after the existing SDK paths.
   if (!HasHipStdPar) {
     auto HipcclStatus = D.getVFS().status(HipcclInc);
@@ -648,6 +648,25 @@ void RocmInstallationDetector::AddHIPIncludeArgs(const ArgList &DriverArgs,
     CC1Args.append({"-include", "__clang_hip_runtime_wrapper.h"});
   if (HasHipStdPar)
     HandleHipStdPar();
+}
+
+void RocmInstallationDetector::AddHIPIncludeArgsLate(
+    const ArgList &DriverArgs, ArgStringList &CC1Args) const {
+  if (!DriverArgs.hasFlag(options::OPT_offload_inc, options::OPT_no_offload_inc,
+                          true))
+    return;
+  if (!hasHIPRuntime())
+    return;
+
+  StringRef IncPath = getIncludePath();
+  CC1Args.push_back("-internal-isystem");
+  CC1Args.push_back(DriverArgs.MakeArgString(IncPath));
+  SmallString<128> LibHipCxxPath(IncPath);
+  llvm::sys::path::append(LibHipCxxPath, "libhipcxx");
+  if (D.getVFS().exists(LibHipCxxPath)) {
+    CC1Args.push_back("-internal-isystem");
+    CC1Args.push_back(DriverArgs.MakeArgString(LibHipCxxPath));
+  }
 }
 
 void amdgpu::Linker::ConstructJob(Compilation &C, const JobAction &JA,
@@ -1139,27 +1158,7 @@ AMDGPUToolChain::checkTargetID(const llvm::opt::ArgList &DriverArgs) const {
 
 Expected<SmallVector<std::string>>
 AMDGPUToolChain::getSystemGPUArchs(const ArgList &Args) const {
-  // Detect AMD GPUs availible on the system.
-  std::string Program;
-  if (Arg *A = Args.getLastArg(options::OPT_offload_arch_tool_EQ))
-    Program = A->getValue();
-  else
-    Program = GetProgramPath("amdgpu-arch");
-
-  auto StdoutOrErr = getDriver().executeProgram({Program});
-  if (!StdoutOrErr)
-    return StdoutOrErr.takeError();
-
-  SmallVector<std::string, 1> GPUArchs;
-  for (StringRef Arch : llvm::split((*StdoutOrErr)->getBuffer(), "\n"))
-    if (!Arch.empty())
-      GPUArchs.push_back(Arch.str());
-
-  if (GPUArchs.empty())
-    return llvm::createStringError(std::error_code(),
-                                   "No AMD GPU detected in the system");
-
-  return std::move(GPUArchs);
+  return runGPUArchTool(Args, "amdgpu-arch", {}, "AMD");
 }
 
 bool RocmInstallationDetector::checkCommonBitcodeLibs(
@@ -1394,6 +1393,13 @@ void AMDGPUToolChain::AddHIPIncludeArgs(const ArgList &DriverArgs,
   }
 
   RocmInstallation->AddHIPIncludeArgs(DriverArgs, CC1Args);
+}
+
+void AMDGPUToolChain::AddHIPIncludeArgsLate(const ArgList &DriverArgs,
+                                            ArgStringList &CC1Args) const {
+  if (getTriple().getEnvironment() == llvm::Triple::LLVM)
+    return;
+  RocmInstallation->AddHIPIncludeArgsLate(DriverArgs, CC1Args);
 }
 
 VersionTuple AMDGPUToolChain::computeMSVCVersion(const Driver *D,

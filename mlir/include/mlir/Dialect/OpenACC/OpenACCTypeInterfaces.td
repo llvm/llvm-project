@@ -661,6 +661,74 @@ def OpenACC_ReducibleTypeInterface : TypeInterface<"ReducibleType"> {
         return ::mlir::Value();
       }]
     >,
+    InterfaceMethod<
+      /*description=*/[{
+        Creates and returns the value obtained by combining `lhs` and `rhs`
+        (both of this type) with the reduction operator `redOp`, or returns a
+        null `Value` if the operator is not supported for this type.
+      }],
+      /*retTy=*/"::mlir::Value",
+      /*methodName=*/"createReductionCombiner",
+      /*args=*/(ins "::mlir::OpBuilder &":$builder, "::mlir::Location":$loc,
+                    "::mlir::Value":$lhs, "::mlir::Value":$rhs,
+                    "::mlir::acc::ReductionOperator":$redOp),
+      /*methodBody=*/"",
+      /*defaultImplementation=*/[{
+        return ::mlir::Value();
+      }]
+    >,
+    InterfaceMethod<
+      /*description=*/[{
+        Converts `val` of this type to a builtin integer or float value on
+        which a reduction using `loweredKind` (for example, `gpu.all_reduce`)
+        can be performed, applying any operator-specific pre-transformation.
+        Sets `loweredKind` and returns the converted value, or returns a null
+        `Value` if `redOp` is not supported for this type.
+      }],
+      /*retTy=*/"::mlir::Value",
+      /*methodName=*/"convertToReductionType",
+      /*args=*/(ins "::mlir::OpBuilder &":$builder, "::mlir::Location":$loc,
+                    "::mlir::Value":$val,
+                    "::mlir::acc::ReductionOperator":$redOp,
+                    "::mlir::arith::AtomicRMWKind &":$loweredKind),
+      /*methodBody=*/"",
+      /*defaultImplementation=*/[{
+        return ::mlir::Value();
+      }]
+    >,
+    InterfaceMethod<
+      /*description=*/[{
+        Converts `val` produced by a reduction on the lowered type returned by
+        `convertToReductionType` back to this type, applying any
+        operator-specific post-transformation. Returns a null `Value` if
+        `redOp` is not supported for this type.
+      }],
+      /*retTy=*/"::mlir::Value",
+      /*methodName=*/"convertFromReductionType",
+      /*args=*/(ins "::mlir::OpBuilder &":$builder, "::mlir::Location":$loc,
+                    "::mlir::Value":$val,
+                    "::mlir::acc::ReductionOperator":$redOp),
+      /*methodBody=*/"",
+      /*defaultImplementation=*/[{
+        return ::mlir::Value();
+      }]
+    >,
+    InterfaceMethod<
+      /*description=*/[{
+        Returns true if `redOp` is supported for reductions on this type
+        (including operators that do not have a direct `arith::AtomicRMWKind`
+        mapping, such as Fortran `.eqv.` and `.neqv.`).
+      }],
+      /*retTy=*/"bool",
+      /*methodName=*/"supportsReductionOperator",
+      /*args=*/(ins "::mlir::acc::ReductionOperator":$redOp),
+      /*methodBody=*/"",
+      /*defaultImplementation=*/[{
+        return ::mlir::cast<::mlir::acc::ReducibleType>($_type)
+            .getAtomicRMWKind(redOp)
+            .has_value();
+      }]
+    >,
   ];
 }
 

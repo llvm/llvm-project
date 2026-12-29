@@ -1137,7 +1137,7 @@ void Preprocessor::LexTokensUntilEOF(std::vector<Token> *Tokens) {
   while (1) {
     Token Tok;
     Lex(Tok);
-    if (Tok.isOneOf(tok::unknown, tok::eof, tok::eod))
+    if (Tok.is(tok::eof))
       break;
     if (Tokens != nullptr)
       Tokens->push_back(Tok);
@@ -1479,32 +1479,11 @@ bool Preprocessor::HandleModuleContextualKeyword(Token &Result) {
   return false;
 }
 
-bool Preprocessor::CollectPPImportSuffixAndEnterStream(
-    SmallVectorImpl<Token> &Toks, bool StopUntilEOD) {
-  CollectPPImportSuffix(Toks);
-  EnterModuleSuffixTokenStream(Toks);
-  return false;
-}
-
 /// Collect the tokens of a C++20 pp-import-suffix.
-void Preprocessor::CollectPPImportSuffix(SmallVectorImpl<Token> &Toks,
-                                         bool StopUntilEOD) {
-  while (true) {
-    Toks.emplace_back();
-    Lex(Toks.back());
-
-    switch (Toks.back().getKind()) {
-    case tok::semi:
-      if (!StopUntilEOD)
-        return;
-      [[fallthrough]];
-    case tok::eod:
-    case tok::eof:
-      return;
-    default:
-      break;
-    }
-  }
+void Preprocessor::CollectPPImportSuffix(SmallVectorImpl<Token> &Toks) {
+  do {
+    Lex(Toks.emplace_back());
+  } while (Toks.back().isNoneOf(tok::semi, tok::eod, tok::eof));
 }
 
 // Allocate a holding buffer for a sequence of tokens and introduce it into
@@ -1515,7 +1494,7 @@ void Preprocessor::EnterModuleSuffixTokenStream(ArrayRef<Token> Toks) {
   auto ToksCopy = std::make_unique<Token[]>(Toks.size());
   std::copy(Toks.begin(), Toks.end(), ToksCopy.get());
   EnterTokenStream(std::move(ToksCopy), Toks.size(),
-                   /*DisableMacroExpansion*/ false, /*IsReinject*/ false);
+                   TokenStreamMode::AllowMacroExpansion);
   assert(CurTokenLexer && "Must have a TokenLexer");
   CurTokenLexer->setLexingCXXModuleDirective();
 }

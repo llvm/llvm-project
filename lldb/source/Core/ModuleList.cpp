@@ -37,6 +37,7 @@
 
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/Process.h"
 #include "llvm/Support/Threading.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -45,6 +46,7 @@
 #include <chrono>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -168,11 +170,22 @@ ModuleListProperties::ModuleListProperties() {
       true, m_experimental_properties_sp);
 
   // Make the platform's cache directory the default, so that clearing the
-  // setting goes back to it.
+  // setting goes back to it.  A non-empty LLDB_DEFAULT_INDEX_CACHE_DIR
+  // replaces it, so a test suite can keep every lldb it starts out of the
+  // user's index cache.  With neither, the path is empty, which turns the
+  // index cache off.
   llvm::SmallString<128> path;
-  if (llvm::sys::path::cache_directory(path)) {
+  std::optional<std::string> default_path =
+      llvm::sys::Process::GetEnv("LLDB_DEFAULT_INDEX_CACHE_DIR");
+  if (!default_path.value_or("").empty()) {
+    path = *default_path;
+  } else if (llvm::sys::path::cache_directory(path)) {
     llvm::sys::path::append(path, "lldb");
     llvm::sys::path::append(path, "IndexCache");
+  } else {
+    path.clear();
+  }
+  if (!path.empty()) {
     OptionValueFileSpec *path_value =
         m_index_cache_sp->GetPropertyAtIndexAsOptionValueFileSpec(
             ePropertyIndexCachePath);
@@ -245,6 +258,17 @@ bool ModuleListProperties::SetEnableTypeSystemClike(bool new_value) {
       ePropertyEnableTypeSystemClike, new_value);
 }
 
+bool ModuleListProperties::GetTypeSystemClangThreadSafety() const {
+  const uint32_t idx = ePropertyTypeSystemClangThreadSafety;
+  return m_experimental_properties_sp->GetPropertyAtIndexAs<bool>(idx).value_or(
+      g_modulelist_experimental_properties[idx].default_uint_value != 0);
+}
+
+bool ModuleListProperties::SetTypeSystemClangThreadSafety(bool new_value) {
+  return m_experimental_properties_sp->SetPropertyAtIndex(
+      ePropertyTypeSystemClangThreadSafety, new_value);
+}
+
 SymbolDownload ModuleListProperties::GetSymbolAutoDownload() const {
   // Backward compatibility alias.
   if (GetPropertyAtIndexAs<bool>(ePropertyEnableBackgroundLookup, false))
@@ -277,6 +301,10 @@ FileSpec ModuleListProperties::GetLLDBIndexCachePath() const {
   return m_index_cache_sp
       ->GetPropertyAtIndexAs<FileSpec>(ePropertyIndexCachePath)
       .value_or(FileSpec());
+}
+
+bool ModuleListProperties::SetLLDBIndexCachePath(const FileSpec &path) {
+  return m_index_cache_sp->SetPropertyAtIndex(ePropertyIndexCachePath, path);
 }
 
 bool ModuleListProperties::GetLLDBIndexCacheForceDisable() const {
@@ -623,7 +651,7 @@ void ModuleList::FindFunctions(llvm::StringRef name,
                                SymbolContextList &sc_list) const {
   if (name_type_mask & eFunctionNameTypeAuto) {
     std::vector<Module::LookupInfo> lookup_infos =
-        Module::LookupInfo::MakeLookupInfos(ConstString(name), name_type_mask,
+        Module::LookupInfo::MakeLookupInfos(name, name_type_mask,
                                             eLanguageTypeUnknown);
     std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
     for (const auto &lookup_info : lookup_infos) {
@@ -640,8 +668,8 @@ void ModuleList::FindFunctions(llvm::StringRef name,
   } else {
     std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
     for (const ModuleSP &module_sp : m_modules) {
-      module_sp->FindFunctions(ConstString(name), CompilerDeclContext(),
-                               name_type_mask, options, sc_list);
+      module_sp->FindFunctions(name, CompilerDeclContext(), name_type_mask,
+                               options, sc_list);
     }
   }
 }
@@ -651,7 +679,7 @@ void ModuleList::FindFunctionSymbols(llvm::StringRef name,
                                      SymbolContextList &sc_list) {
   if (name_type_mask & eFunctionNameTypeAuto) {
     std::vector<Module::LookupInfo> lookup_infos =
-        Module::LookupInfo::MakeLookupInfos(ConstString(name), name_type_mask,
+        Module::LookupInfo::MakeLookupInfos(name, name_type_mask,
                                             eLanguageTypeUnknown);
 
     std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
@@ -670,8 +698,7 @@ void ModuleList::FindFunctionSymbols(llvm::StringRef name,
   } else {
     std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
     for (const ModuleSP &module_sp : m_modules) {
-      module_sp->FindFunctionSymbols(ConstString(name), name_type_mask,
-                                     sc_list);
+      module_sp->FindFunctionSymbols(name, name_type_mask, sc_list);
     }
   }
 }
@@ -695,8 +722,8 @@ void ModuleList::FindGlobalVariables(llvm::StringRef name, size_t max_matches,
                                      VariableList &variable_list) const {
   std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
   for (const ModuleSP &module_sp : m_modules) {
-    module_sp->FindGlobalVariables(ConstString(name), CompilerDeclContext(),
-                                   max_matches, variable_list);
+    module_sp->FindGlobalVariables(name, CompilerDeclContext(), max_matches,
+                                   variable_list);
   }
 }
 
@@ -713,8 +740,7 @@ void ModuleList::FindSymbolsWithNameAndType(llvm::StringRef name,
                                             SymbolContextList &sc_list) const {
   std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
   for (const ModuleSP &module_sp : m_modules)
-    module_sp->FindSymbolsWithNameAndType(ConstString(name), symbol_type,
-                                          sc_list);
+    module_sp->FindSymbolsWithNameAndType(name, symbol_type, sc_list);
 }
 
 void ModuleList::FindSymbolsMatchingRegExAndType(
@@ -1573,11 +1599,13 @@ bool ModuleList::LoadScriptingResourceInTargetForModule(Module &module,
               // clang-format off
 R"('{0}' contains {1} debug script. To run this script in this debug session:
 
-    command script import "{2}"
+    settings set target.auto-load-scripts-for-modules {0}=true
 
 To run all discovered debug scripts in this session:
 
     settings set target.load-script-from-symbol-file true
+
+The script is {2}.
 )",
               // clang-format on
               module.GetFileSpec().GetFileNameStrippingExtension(),

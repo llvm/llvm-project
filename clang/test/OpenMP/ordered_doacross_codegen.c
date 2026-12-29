@@ -54,10 +54,10 @@ int main(void) {
 // CHECK-NEXT: sdiv i32 %{{.+}}, 1
 // CHECK-NEXT: sext i32 %{{.+}} to i64
 // CHECK-NORMAL-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT:%.+]], i64 0
-// CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds [1 x i64], ptr [[CNT:%.+]], i64 0, i64 0
+// CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT:%.+]], i64 0
 // CHECK-NEXT: store i64 %{{.+}}, ptr [[TMP]],
 // CHECK-NORMAL-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 0
-// CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds [1 x i64], ptr [[CNT]], i64 0, i64 0
+// CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 0
 // CHECK-NORMAL-NEXT: call void @__kmpc_doacross_post(ptr [[IDENT]], i32 [[GTID]], ptr [[TMP]])
 // CHECK-IRBUILDER-NEXT: [[GTID1:%.+]] = call i32 @__kmpc_global_thread_num(ptr [[IDENT:@.+]])
 // CHECK-IRBUILDER-NEXT: call void @__kmpc_doacross_post(ptr [[IDENT]], i32 [[GTID1]], ptr [[TMP]])
@@ -75,10 +75,10 @@ int main(void) {
 // CHECK-NEXT: sdiv i32 %{{.+}}, 1
 // CHECK-NEXT: sext i32 %{{.+}} to i64
 // CHECK-NORMAL-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT:%.+]], i64 0
-// CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds [1 x i64], ptr [[CNT:%.+]], i64 0, i64 0
+// CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT:%.+]], i64 0
 // CHECK-NEXT: store i64 %{{.+}}, ptr [[TMP]],
 // CHECK-NORMAL-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 0
-// CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds [1 x i64], ptr [[CNT]], i64 0, i64 0
+// CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 0
 // CHECK-NORMAL-NEXT: call void @__kmpc_doacross_wait(ptr [[IDENT]], i32 [[GTID]], ptr [[TMP]])
 // CHECK-IRBUILDER-NEXT: [[GTID2:%.+]] = call i32 @__kmpc_global_thread_num(ptr [[IDENT:@.+]])
 // CHECK-IRBUILDER-NEXT: call void @__kmpc_doacross_wait(ptr [[IDENT]], i32 [[GTID2]], ptr [[TMP]])
@@ -96,10 +96,10 @@ int main(void) {
 // CHECK-NEXT: sdiv i32 %{{.+}}, 1
 // CHECK-NEXT: sext i32 %{{.+}} to i64
 // CHECK-NORMAL-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT:%.+]], i64 0
-// CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds [1 x i64], ptr [[CNT:%.+]], i64 0, i64 0
+// CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT:%.+]], i64 0
 // CHECK-NEXT: store i64 %{{.+}}, ptr [[TMP]],
 // CHECK-NORMAL-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 0
-// CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds [1 x i64], ptr [[CNT]], i64 0, i64 0
+// CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 0
 // CHECK-NORMAL-NEXT: call void @__kmpc_doacross_wait(ptr [[IDENT]], i32 [[GTID]], ptr [[TMP]])
 // CHECK-IRBUILDER-NEXT: [[GTID2:%.+]] = call i32 @__kmpc_global_thread_num(ptr [[IDENT:@.+]])
 // CHECK-IRBUILDER-NEXT: call void @__kmpc_doacross_wait(ptr [[IDENT]], i32 [[GTID2]], ptr [[TMP]])
@@ -116,10 +116,10 @@ int main(void) {
 // CHECK-NEXT: sdiv i32 %{{.+}}, 1
 // CHECK-NEXT: sext i32 %{{.+}} to i64
 // CHECK-NORMAL-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT:%.+]], i64 0
-// CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds [1 x i64], ptr [[CNT:%.+]], i64 0, i64 0
+// CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT:%.+]], i64 0
 // CHECK-NEXT: store i64 %{{.+}}, ptr [[TMP]],
 // CHECK-NORMAL-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 0
-// CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds [1 x i64], ptr [[CNT]], i64 0, i64 0
+// CHECK-IRBUILDER-NEXT: [[TMP:%.+]] = getelementptr inbounds i8, ptr [[CNT]], i64 0
 // CHECK-NORMAL-NEXT: call void @__kmpc_doacross_post(ptr [[IDENT]], i32 [[GTID]], ptr [[TMP]])
 // CHECK-IRBUILDER-NEXT: [[GTID1:%.+]] = call i32 @__kmpc_global_thread_num(ptr [[IDENT:@.+]])
 // CHECK-IRBUILDER-NEXT: call void @__kmpc_doacross_post(ptr [[IDENT]], i32 [[GTID1]], ptr [[TMP]])

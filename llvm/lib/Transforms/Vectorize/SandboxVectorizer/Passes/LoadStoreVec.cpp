@@ -33,7 +33,7 @@ static bool isNonIntegralPtr(Type *Ty, const DataLayout &DL) {
          DL.isNonIntegralAddressSpace(ScalarTy->getPointerAddressSpace());
 }
 
-std::optional<Type *> LoadStoreVec::canVectorize(BndlRef<Instruction *> Bndl) {
+std::optional<Type *> LoadStoreVec::canVectorize(BndlRef<Value *> Bndl) {
   LLVM_DEBUG(dbgs() << DEBUG_PREFIX << "canVectorize() Bundle:\n";
              VecUtils::dump(Bndl));
   const auto &LegalityRes = Legality->canVectorizeLSV(Bndl);
@@ -100,14 +100,13 @@ static void lazyRAUWIf(Value *V, function_ref<bool(const Use &)> ShouldReplace,
   }
 }
 
-void LoadStoreVec::unpackIfNeeded(LoadInst *VecLoad,
-                                  BndlRef<Instruction *> OrigLoads,
-                                  BndlRef<Instruction *> SkipUsers) {
+void LoadStoreVec::unpackIfNeeded(LoadInst *VecLoad, BndlRef<Value *> OrigLoads,
+                                  BndlRef<Value *> SkipUsers) {
   Type *VecElemTy = cast<FixedVectorType>(VecLoad->getType())->getElementType();
   BasicBlock::iterator WhereIt = std::next(VecLoad->getIterator());
   unsigned Lane = 0;
-  for (Instruction *I : OrigLoads) {
-    auto *Orig = cast<LoadInst>(I);
+  for (Value *V : OrigLoads) {
+    auto *Orig = cast<LoadInst>(V);
     unsigned NumElems = Utils::getNumBits(Orig->getType(), *DL) /
                         Utils::getNumBits(VecElemTy, *DL);
     Type *LanesTy = getWidenedType(VecElemTy, NumElems);
@@ -135,7 +134,7 @@ void LoadStoreVec::unpackIfNeeded(LoadInst *VecLoad,
   }
 }
 
-LoadInst *LoadStoreVec::createVectorLoad(BndlRef<Instruction *> Loads) {
+LoadInst *LoadStoreVec::createVectorLoad(BndlRef<Value *> Loads) {
   Type *Ty = VecUtils::getCombinedVectorTypeFor(Loads, *DL);
   Value *LdPtr = cast<LoadInst>(Loads[0])->getPointerOperand();
   Align LdAlign = VecUtils::getVecAlignment(Loads);
@@ -144,6 +143,16 @@ LoadInst *LoadStoreVec::createVectorLoad(BndlRef<Instruction *> Loads) {
       LoadInst::create(Ty, LdPtr, LdAlign, LdWhereIt, *Ctx, "VecIinitL");
   VecUtils::propagateMetadataForVectorization(VecL, Loads);
   return VecL;
+}
+
+StoreInst *LoadStoreVec::createVectorStore(BndlRef<Value *> Stores,
+                                           Value *VecOp) {
+  Value *StPtr = cast<StoreInst>(Stores[0])->getPointerOperand();
+  Align StAlign = VecUtils::getVecAlignment(Stores);
+  auto StWhereIt = std::next(VecUtils::getLowest(Stores)->getIterator());
+  auto *VecS = StoreInst::create(VecOp, StPtr, StAlign, StWhereIt, *Ctx);
+  VecUtils::propagateMetadataForVectorization(VecS, Stores);
+  return VecS;
 }
 
 bool SameSizeReinterpret::canReinterpret(Type *SrcTy, Type *DestTy,
@@ -332,7 +341,7 @@ Constant *LoadStoreVec::createConstantVector(BndlRef<Constant *> Constants) {
   return ConstantVector::get(LaneTyConstants);
 }
 
-bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
+bool LoadStoreVec::vectorizeStores(BndlRef<Value *> Stores, Region &Rgn) {
   if (!canVectorize(Stores))
     return false;
   SmallVector<Value *, 4> Operands;
@@ -341,71 +350,56 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
     auto *Op = cast<StoreInst>(I)->getValueOperand();
     Operands.push_back(Op);
   }
-  BasicBlock *BB = Stores[0]->getParent();
-  // TODO: For now we only support load operands.
-  // TODO: For now we don't cross BBs.
-  bool AllLoadsInSameBB = all_of(Operands, [BB](Value *V) {
-    auto *LI = dyn_cast<LoadInst>(V);
-    return LI && LI->getParent() == BB;
-  });
-  bool AllConstants =
-      all_of(Operands, [](Value *V) { return isa<Constant>(V); });
-  if (!AllLoadsInSameBB && !AllConstants)
-    return false;
+  BasicBlock *BB = cast<StoreInst>(Stores[0])->getParent();
 
   // Vectorizing mixed floats and integers with external uses may not be
   // profitable on some targets, so save state here.
   saveIR(Rgn);
   Value *VecOp = nullptr;
-  SmallVector<Instruction *, 8> Loads;
-  SmallVector<Type *, 8> TypeVec;
-  if (AllLoadsInSameBB) {
-    Loads.reserve(Operands.size());
-    TypeVec.reserve(Operands.size());
-    for (Value *Op : Operands) {
-      Loads.push_back(cast<Instruction>(Op));
-      TypeVec.push_back(Op->getType());
+  if (isa<LoadInst>(Operands[0])) {
+    if (std::optional<Type *> LoadsVecTy = canVectorize(Operands)) {
+      // TODO: This is a legality check that should be moved to Legality.
+      SmallVector<Type *, 8> TypeVec;
+      for (Value *Op : Operands)
+        TypeVec.push_back(Op->getType());
+      if (!canUnpack(cast<FixedVectorType>(*LoadsVecTy), TypeVec)) {
+        Ctx->accept();
+        return false;
+      }
+      VecOp = createVectorLoad(Operands);
+      assert(VecOp != nullptr && "Expected vector value!");
+    } else {
+      VecOp = VecUtils::createPack(Operands, BB, *IMaps);
     }
 
-    std::optional<Type *> LoadsVecTy = canVectorize(Loads);
-
-    if (!LoadsVecTy) {
-      // TODO: Add an optimization remark
-      Ctx->accept();
-      return false;
-    }
-    if (!canUnpack(cast<FixedVectorType>(*LoadsVecTy), TypeVec)) {
-      // TODO: Add an optimization remark
-      Ctx->accept();
-      return false;
-    }
-
-    VecOp = createVectorLoad(Loads);
-    assert(VecOp != nullptr && "Expected vector value!");
-  } else if (AllConstants) {
+  } else if (all_of(Operands, [](Value *Op) { return isa<Constant>(Op); })) {
     SmallVector<Constant *, 8> Constants;
     Constants.reserve(Operands.size());
     for (Value *Op : Operands)
       Constants.push_back(cast<Constant>(Op));
     VecOp = createConstantVector(Constants);
     if (VecOp == nullptr) {
+      LLVM_DEBUG(
+          dbgs()
+          << DEBUG_PREFIX_LOCAL
+          << "Can't pack constants, giving up vectorizing the stores.\n");
       Ctx->accept();
       return false;
     }
+  } else {
+    // Mixed bag of operands.
+    VecOp = VecUtils::createPack(Operands, BB, *IMaps);
   }
 
-  // Generate vector store.
-  Value *StPtr = cast<StoreInst>(Stores[0])->getPointerOperand();
-  Align StAlign = VecUtils::getVecAlignment(Stores);
-  auto StWhereIt = std::next(VecUtils::getLowest(Stores)->getIterator());
-  auto *VecS = StoreInst::create(VecOp, StPtr, StAlign, StWhereIt, *Ctx);
-  VecUtils::propagateMetadataForVectorization(VecS, Stores);
+  createVectorStore(Stores, VecOp);
 
-  if (AllLoadsInSameBB) {
+  if (VecOp) {
     // The scalar stores are about to be erased, so only unpack the loads for
-    // their other users.
-    unpackIfNeeded(cast<LoadInst>(VecOp), Loads, Stores);
-    DeadInstrMorgue.collectPotentiallyDeadInstrs<Instruction>(Loads);
+    // their other users. If the loads are packed then VecOp won't be a
+    // LoadInst, in which case we don't need to unpack.
+    if (isa<LoadInst>(VecOp))
+      unpackIfNeeded(cast<LoadInst>(VecOp), Operands, Stores);
+    DeadInstrMorgue.collectPotentiallyDeadInstrs<Value>(Operands);
   }
   DeadInstrMorgue.collectPotentiallyDeadInstrs(Stores);
   DeadInstrMorgue.tryEraseDeadInstrs();
@@ -413,8 +407,7 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Instruction *> Stores, Region &Rgn) {
   return acceptOrRevert();
 }
 
-LoadInst *LoadStoreVec::vectorizeLoads(BndlRef<Instruction *> Loads,
-                                       Region &Rgn) {
+LoadInst *LoadStoreVec::vectorizeLoads(BndlRef<Value *> Loads, Region &Rgn) {
   auto VecTy = canVectorize(Loads);
   if (!VecTy)
     return nullptr;
@@ -422,14 +415,38 @@ LoadInst *LoadStoreVec::vectorizeLoads(BndlRef<Instruction *> Loads,
   // Each load is unpacked from the lanes it occupies in the vector and, for a
   // chain of mixed types, reinterpreted back as the type of the load.
   if (!canUnpack(cast<FixedVectorType>(*VecTy),
-                 map_range(Loads, [](Instruction *I) { return I->getType(); })))
+                 map_range(Loads, [](Value *I) { return I->getType(); })))
     return nullptr;
 
   saveIR(Rgn);
 
   auto *VecLoad = createVectorLoad(Loads);
+  if (VecLoad == nullptr) {
+    Ctx->accept();
+    return nullptr;
+  }
+
+  DeadInstrMorgue.collectPotentiallyDeadInstrs(Loads);
+
+  // Try to match a simple Load->Store pattern.
+  InstrMaps IMaps;
+  SmallPtrSet<Instruction *, 4> Claimed;
+  SmallVector<Value *, 4> VectorizedStores;
+  for (const auto &UserBndl :
+       VecUtils::getNextUserBundles(Loads, IMaps, Claimed)) {
+    if (!all_of(UserBndl, [](Value *V) { return isa<StoreInst>(V); }))
+      break;
+    if (!canVectorize(UserBndl))
+      break;
+
+    createVectorStore(UserBndl, VecLoad);
+    VectorizedStores.insert(VectorizedStores.end(), UserBndl.begin(),
+                            UserBndl.end());
+    DeadInstrMorgue.collectPotentiallyDeadInstrs(BndlRef<Value *>(UserBndl));
+  }
+
   assert(VecLoad != nullptr && "Expected vector load");
-  unpackIfNeeded(VecLoad, Loads);
+  unpackIfNeeded(VecLoad, Loads, /*SkipUpsers=*/VectorizedStores);
 
   DeadInstrMorgue.collectPotentiallyDeadInstrs(Loads);
   DeadInstrMorgue.tryEraseDeadInstrs();
@@ -440,18 +457,21 @@ LoadInst *LoadStoreVec::vectorizeLoads(BndlRef<Instruction *> Loads,
 }
 
 bool LoadStoreVec::runOnRegion(Region &Rgn, const Analyses &RegionAnalyses) {
-  SmallVector<Instruction *, 8> Bndl(Rgn.getAux().begin(), Rgn.getAux().end());
+  SmallVector<Value *, 8> Bndl(Rgn.getAux().begin(), Rgn.getAux().end());
   if (Bndl.size() < 2)
     return false;
-  Function &F = *Bndl[0]->getParent()->getParent();
+  Function &F = *cast<Instruction>(Bndl[0])->getParent()->getParent();
   DL = &F.getParent()->getDataLayout();
   Ctx = &F.getContext();
   A = &RegionAnalyses;
-  InstrMaps IMaps;
-  auto Opc = Bndl[0]->getOpcode();
-  assert(
-      all_of(Bndl, [Opc](Instruction *I) { return I->getOpcode() == Opc; }) &&
-      "Expected a homogeneous seed slice!");
+  InstrMaps InstrMaps;
+  IMaps = &InstrMaps;
+  auto Opc = cast<Instruction>(Bndl[0])->getOpcode();
+  assert(all_of(Bndl,
+                [Opc](Value *V) {
+                  return cast<Instruction>(V)->getOpcode() == Opc;
+                }) &&
+         "Expected a homogeneous seed slice!");
 
   SchedDirection Dir;
   switch (Opc) {
@@ -467,7 +487,7 @@ bool LoadStoreVec::runOnRegion(Region &Rgn, const Analyses &RegionAnalyses) {
 
   LegalityAnalysis L(A->getAA(), A->getScalarEvolution(),
                      F.getParent()->getDataLayout(), A->getTTI(),
-                     F.getContext(), IMaps, Dir);
+                     F.getContext(), *IMaps, Dir);
   Legality = &L;
 
   // Save state for the top-level roll-back if not Changed (below).

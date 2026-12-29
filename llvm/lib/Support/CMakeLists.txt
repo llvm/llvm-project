@@ -362,6 +362,11 @@ add_llvm_component_library(LLVMSupport
   LINK_COMPONENTS
   Demangle
   )
+if(MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  # cl.exe does not export the members of an explicit template instantiation
+  # that the precompiled header has already instantiated.
+  set_source_files_properties(SmallVector.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+endif()
 
 # Link ICU library if it is an external library.
 if(ICU_FOUND AND NOT HAVE_WINDOWS_ICU)

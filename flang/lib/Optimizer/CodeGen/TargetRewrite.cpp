@@ -35,10 +35,8 @@
 #include "llvm/Support/Debug.h"
 #include <optional>
 
-namespace fir {
 #define GEN_PASS_DEF_TARGETREWRITEPASS
 #include "flang/Optimizer/CodeGen/CGPasses.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "flang-target-rewrite"
 
@@ -579,6 +577,7 @@ public:
         newCall = fir::CallOp::create(*rewriter, loc, newResTys, newOpers,
                                       fir::CallOp::Properties{});
       }
+      newCall->setDiscardableAttrs(callOp->getDiscardableAttrDictionary());
       newCall.setFastmathAttr(callOp.getFastmathAttr());
       newCall.setProcedureAttrsAttr(callOp.getProcedureAttrsAttr());
       // Attributes of the arguments passed unchanged, by new argument index.

@@ -506,6 +506,45 @@ static void denormalizeStringVector(ArgumentConsumer Consumer,
   }
 }
 
+/// Parses -fclangir-analysis-warnings= in command line order.
+/// -fno-clangir-analysis-warnings drops the ones before it.
+static std::optional<ClangIRAnalysisWarningSet>
+normalizeClangIRAnalysisWarnings(OptSpecifier Opt, unsigned TableIndex,
+                                 const ArgList &Args,
+                                 DiagnosticsEngine &Diags) {
+  assert(TableIndex < SimpleEnumValueTablesSize);
+  const SimpleEnumValueTable &Table = SimpleEnumValueTables[TableIndex];
+  ClangIRAnalysisWarningSet Warnings;
+  for (const Arg *A : Args.filtered(Opt, OPT_fno_clangir_analysis_warnings)) {
+    if (A->getOption().matches(OPT_fno_clangir_analysis_warnings)) {
+      Warnings = ClangIRAnalysisWarningSet();
+      continue;
+    }
+    for (StringRef Value : A->getValues()) {
+      if (auto W = findValueTableByName(Table, Value))
+        Warnings.insert(static_cast<ClangIRAnalysisWarning>(W->Value));
+      else
+        Diags.Report(diag::err_drv_invalid_value)
+            << A->getAsString(Args) << Value;
+    }
+  }
+  return Warnings;
+}
+
+static void denormalizeClangIRAnalysisWarnings(
+    ArgumentConsumer Consumer, unsigned SpellingOffset,
+    Option::OptionClass OptClass, unsigned TableIndex,
+    const ClangIRAnalysisWarningSet &Warnings) {
+  assert(TableIndex < SimpleEnumValueTablesSize);
+  const SimpleEnumValueTable &Table = SimpleEnumValueTables[TableIndex];
+  SmallVector<StringRef> Values;
+  for (const SimpleEnumValue &V : llvm::ArrayRef(Table.Table, Table.Size))
+    if (Warnings.contains(static_cast<ClangIRAnalysisWarning>(V.Value)))
+      Values.push_back(V.Name);
+  denormalizeString(Consumer, SpellingOffset, OptClass, TableIndex,
+                    llvm::join(Values, ","));
+}
+
 static std::optional<std::string> normalizeTriple(OptSpecifier Opt,
                                                   int TableIndex,
                                                   const ArgList &Args,
@@ -5561,6 +5600,7 @@ void CowCompilerInvocation::visitMutPaths(
   // Codegen options.
   RETURN_IF(CodeGenOpts, CodeGenOpts->DebugCompilationDir);
   RETURN_IF(CodeGenOpts, CodeGenOpts->CoverageCompilationDir);
+  RETURN_IF(CodeGenOpts, CodeGenOpts->SanitizeCompilationDir);
 
   // Sanitizer options.
   RETURN_IF_MANY(LangOpts, LangOpts->NoSanitizeFiles);
@@ -5627,6 +5667,7 @@ void CompilerInvocation::clearImplicitModuleBuildOptions() {
   getHeaderSearchOpts().ModulesValidateOncePerBuildSession = false;
   getHeaderSearchOpts().ModulesValidateDirectoryDependencies = false;
   getHeaderSearchOpts().BuildSessionTimestamp = 0;
+  getHeaderSearchOpts().ImplicitModulesValidationKeys.clear();
   // The specific values we canonicalize to for pruning don't affect behaviour,
   /// so use the default values so they may be dropped from the command-line.
   getHeaderSearchOpts().ModuleCachePruneInterval = 7 * 24 * 60 * 60;

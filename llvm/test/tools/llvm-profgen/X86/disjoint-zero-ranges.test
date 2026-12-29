@@ -1,0 +1,25 @@
+; RUN: split-file %s %t
+; RUN: llvm-profgen --format=text --unsymbolized-profile=%t/shared-start.raw.prof \
+; RUN:   --binary=%S/Inputs/inline-noprobe.perfbin --output=- \
+; RUN:   | FileCheck %s --implicit-check-not="{{^}}foo:"
+; RUN: llvm-profgen --format=text --unsymbolized-profile=%t/shared-end.raw.prof \
+; RUN:   --binary=%S/Inputs/inline-noprobe.perfbin --output=- \
+; RUN:   | FileCheck %s --implicit-check-not="{{^}}foo:"
+
+; bar's zero-fill range is [5b0, 5bd]; each input also samples main at 650.
+; Keep shared-start and shared-end in separate runs so depth errors cannot
+; cancel out. Top-level foo must not be emitted (inlined foo in main is fine).
+; CHECK: main:40:0
+; CHECK: bar:0:0
+
+;--- shared-start.raw.prof
+3
+5b0-5b0:0
+5b0-5b2:0
+650-650:10
+0
+;--- shared-end.raw.prof
+2
+5b5-5bd:0
+650-650:10
+0

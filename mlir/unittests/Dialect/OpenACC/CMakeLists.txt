@@ -3,12 +3,15 @@ add_subdirectory(Standalone)
 add_mlir_unittest(MLIROpenACCTests
   OpenACCCGOpsTest.cpp
   OpenACCExtensionsTest.cpp
+  OpenACCLaunchPlanTest.cpp
   OpenACCOpsTest.cpp
   OpenACCOpsInterfacesTest.cpp
+  OpenACCParallelPlanTest.cpp
   OpenACCRuntimeUtilsTest.cpp
   OpenACCTypeInterfacesTest.cpp
   OpenACCUtilsCGTest.cpp
   OpenACCUtilsGPUTest.cpp
+  OpenACCUtilsPrivatizationTest.cpp
   OpenACCUtilsReductionTest.cpp
   OpenACCUtilsTest.cpp
   OpenACCUtilsTypeTest.cpp

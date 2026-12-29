@@ -1,6 +1,7 @@
 An N_LIBADDR entry gives the address, in the library of the current N_LIB
 entry, of the symbol of the N_FUN or N_STSYM entry which follows it. Check that
-it is the object address of this symbol in the debug map.
+it is the object address of this symbol in the debug map, where it tells apart
+the symbols of the library sharing a name.
 
 libsame_name has two static functions named scale, two static variables named
 count, and two variables named total, one static and one with hidden
@@ -21,8 +22,9 @@ $ ZERO_AR_DATE=1 clang -target arm64-apple-macos15 -dynamiclib \
     $D/same_name_a.o $D/same_name_b.o -o $D/libsame_name.dylib
 
 The symbol table is written by hand, with N_LIB (0x68), N_OSO (0x66),
-N_LIBADDR (0x6A), N_FUN (0x24) and N_STSYM (0x26) entries. It has the function
-a, and the scale function and the count variable of same_name_a.c.
+N_LIBADDR (0x6A), N_FUN (0x24), N_GSYM (0x20) and N_STSYM (0x26) entries. It
+has both scale functions and both total variables, but only the count variable
+of same_name_a.c, and not the function b.
 
 DEFINE: %{in} = %p/../Inputs/mergeable-libs/dwarf5
 DEFINE: %{dsymutil} = dsymutil -oso-prepend-path=%p/..
@@ -31,8 +33,8 @@ RUN: rm -rf %t && split-file %s %t
 RUN: %{dsymutil} %{in}/libsame_name.dylib -o %t/dsyms/libsame_name.dylib.dSYM
 RUN: yaml2obj %t/symtab.yaml -o %t/symtab
 
-The addresses, not the names, tell which scale function and count variable
-these are.
+The variable named total without an N_LIBADDR entry is the one with hidden
+visibility, which the linker made a local symbol like the static one.
 
 RUN: %{dsymutil} -dump-debug-map -D %t/dsyms %t/symtab 2>&1 \
 RUN:   | FileCheck %s --check-prefix=MAP \
@@ -42,6 +44,9 @@ MAP:      filename: {{.*}}libsame_name.dylib.dSYM{{.*}}libsame_name.dylib
 MAP:      sym: _a, objAddr: 0x3D8, binAddr: 0x8010, size: 0x34
 MAP-NEXT: sym: _count, objAddr: 0x1008, binAddr: 0x9004,
 MAP-NEXT: sym: _scale, objAddr: 0x40C, binAddr: 0x8044, size: 0x8
+MAP-NEXT: sym: _scale, objAddr: 0x458, binAddr: 0x8000, size: 0x8
+MAP-NEXT: sym: _total, objAddr: 0x1000, binAddr: 0x9008,
+MAP-NEXT: sym: _total, objAddr: 0x1004, binAddr: 0x9000,
 
 Without the dSYM of the library, its object files are linked. An N_LIBADDR
 entry holds no address of theirs, and their symbols are found by name.
@@ -55,12 +60,17 @@ OBJECTS:      filename: {{.*}}same_name_a.o
 OBJECTS:      sym: _a, objAddr: 0x0, binAddr: 0x8010, size: 0x34
 OBJECTS-NEXT: sym: _count, objAddr: 0x[[#%X,]], binAddr: 0x9004,
 OBJECTS-NEXT: sym: _scale, objAddr: 0x34, binAddr: 0x8044, size: 0x8
+OBJECTS-NEXT: sym: _total, objAddr: 0x3C, binAddr: 0x9008,
+OBJECTS:      filename: {{.*}}same_name_b.o
+OBJECTS:      sym: _scale, objAddr: 0x44, binAddr: 0x8000, size: 0x8
+OBJECTS-NEXT: sym: _total, objAddr: 0x4C, binAddr: 0x9000,
 
-An N_LIB entry may name any binary. Outside of a framework, its dSYM is named
-after it.
+An N_LIB entry may name any binary. Its dSYM is named after the bundle the
+binary is in, or after the binary outside of a bundle.
 
 RUN: cp %{in}/libsame_name.dylib %t/tool
 RUN: %{dsymutil} %t/tool -o %t/dsyms/tool.dSYM
+RUN: %{dsymutil} %t/tool -o %t/dsyms/tool.app.dSYM
 RUN: yaml2obj %t/tool.yaml -o %t/toolsymtab
 RUN: dsymutil -dump-debug-map -D %t/dsyms %t/toolsymtab 2>&1 \
 RUN:   | FileCheck %s --check-prefix=TOOL \
@@ -69,6 +79,8 @@ RUN:       --implicit-check-not=filename: --implicit-check-not=warning:
 TOOL: warning: (arm64) /path/to/tool.framework/tool no usable dSYM of the library was found in the dSYM search paths, linking its object files instead
 TOOL: filename: {{.*}}tool.dSYM{{.*}}tool
 TOOL: sym: _a, objAddr: 0x3D8, binAddr: 0x8010, size: 0x34
+TOOL: filename: {{.*}}tool.app.dSYM{{.*}}tool
+TOOL: sym: _b, objAddr: 0x414, binAddr: 0x8100, size: 0x44
 
 #--- symtab.yaml
 --- !mach-o
@@ -86,9 +98,9 @@ LoadCommands:
   - cmd:     LC_SYMTAB
     cmdsize: 24
     symoff:  56
-    nsyms:   10
-    stroff:  216
-    strsize: 89
+    nsyms:   19
+    stroff:  360
+    strsize: 139
 LinkEditData:
   NameList:
     - { n_strx: 1, n_type: 0x68, n_sect: 0, n_desc: 0, n_value: 0x0 }
@@ -99,8 +111,17 @@ LinkEditData:
     - { n_strx: 0, n_type: 0x6A, n_sect: 0, n_desc: 0, n_value: 0x40C }
     - { n_strx: 75, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x8044 }
     - { n_strx: 0, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x8 }
+    - { n_strx: 89, n_type: 0x20, n_sect: 0, n_desc: 0, n_value: 0x0 }
     - { n_strx: 0, n_type: 0x6A, n_sect: 0, n_desc: 0, n_value: 0x1008 }
     - { n_strx: 82, n_type: 0x26, n_sect: 0, n_desc: 0, n_value: 0x9004 }
+    - { n_strx: 1, n_type: 0x68, n_sect: 0, n_desc: 0, n_value: 0x0 }
+    - { n_strx: 96, n_type: 0x66, n_sect: 0, n_desc: 1, n_value: 0x0 }
+    - { n_strx: 0, n_type: 0x6A, n_sect: 0, n_desc: 0, n_value: 0x458 }
+    - { n_strx: 75, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x8000 }
+    - { n_strx: 0, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x8 }
+    - { n_strx: 0, n_type: 0x6A, n_sect: 0, n_desc: 0, n_value: 0x1004 }
+    - { n_strx: 89, n_type: 0x26, n_sect: 0, n_desc: 0, n_value: 0x9000 }
+    - { n_strx: 89, n_type: 0x03, n_sect: 0, n_desc: 0, n_value: 0x9008 }
   StringTable:
     - ''
     - '/path/to/libsame_name.dylib'
@@ -108,6 +129,8 @@ LinkEditData:
     - '_a'
     - '_scale'
     - '_count'
+    - '_total'
+    - 'Inputs/mergeable-libs/dwarf5/same_name_b.o'
 ...
 #--- tool.yaml
 --- !mach-o
@@ -125,9 +148,9 @@ LoadCommands:
   - cmd:     LC_SYMTAB
     cmdsize: 24
     symoff:  56
-    nsyms:   8
-    stroff:  184
-    strsize: 50
+    nsyms:   12
+    stroff:  248
+    strsize: 88
 LinkEditData:
   NameList:
     - { n_strx: 1, n_type: 0x68, n_sect: 0, n_desc: 0, n_value: 0x0 }
@@ -138,10 +161,15 @@ LinkEditData:
     - { n_strx: 0, n_type: 0x6A, n_sect: 0, n_desc: 0, n_value: 0x414 }
     - { n_strx: 47, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x8044 }
     - { n_strx: 0, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x44 }
+    - { n_strx: 50, n_type: 0x68, n_sect: 0, n_desc: 0, n_value: 0x0 }
+    - { n_strx: 0, n_type: 0x6A, n_sect: 0, n_desc: 0, n_value: 0x414 }
+    - { n_strx: 47, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x8100 }
+    - { n_strx: 0, n_type: 0x24, n_sect: 0, n_desc: 0, n_value: 0x44 }
   StringTable:
     - ''
     - '/path/to/tool'
     - '_a'
     - '/path/to/tool.framework/tool'
     - '_b'
+    - '/path/to/tool.app/Contents/MacOS/tool'
 ...
