@@ -1302,10 +1302,9 @@ createSPIRVBuiltinDelta(IRBuilder<> &B, llvm::Module &M, llvm::Type *Ty,
 // The SampleMask built-in is an array of 32-bit integers, with one element for
 // every 32 samples (see VUID-SampleMask-SampleMask-04359). SV_Coverage is a
 // single 32-bit mask, which maps to its first element.
-static llvm::GlobalVariable *
-createSPIRVSampleMaskVariable(CodeGenModule &CGM, llvm::Type *Ty,
-                              const Twine &Name, bool IsInput,
-                              llvm::hlsl::InterpolationMode InterpMode) {
+static llvm::GlobalVariable *createSPIRVSampleMaskVariable(
+    CodeGenModule &CGM, llvm::Type *Ty, const Twine &Name, bool IsInput,
+    llvm::hlsl::InterpolationMode InterpMode, bool IsSigned = false) {
   unsigned AddrSpace = CGM.getContext().getTargetAddressSpace(
       IsInput ? LangAS::hlsl_input : LangAS::hlsl_output);
   auto *GV = new llvm::GlobalVariable(
@@ -1317,16 +1316,16 @@ createSPIRVSampleMaskVariable(CodeGenModule &CGM, llvm::Type *Ty,
   GV->setVisibility(llvm::GlobalValue::HiddenVisibility);
   addSPIRVInterfaceDecorations(
       GV, llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
-      static_cast<unsigned>(llvm::hlsl::SPIRVBuiltIn::SampleMask), InterpMode);
+      static_cast<unsigned>(llvm::hlsl::SPIRVBuiltIn::SampleMask), InterpMode,
+      IsSigned);
   return GV;
 }
 
-static llvm::Value *
-createSPIRVSampleMaskLoad(IRBuilder<> &B, CodeGenModule &CGM, llvm::Type *Ty,
-                          const Twine &Name,
-                          llvm::hlsl::InterpolationMode InterpMode) {
+static llvm::Value *createSPIRVSampleMaskLoad(
+    IRBuilder<> &B, CodeGenModule &CGM, llvm::Type *Ty, const Twine &Name,
+    llvm::hlsl::InterpolationMode InterpMode, bool IsSigned) {
   llvm::GlobalVariable *GV = createSPIRVSampleMaskVariable(
-      CGM, Ty, Name, /* IsInput= */ true, InterpMode);
+      CGM, Ty, Name, /* IsInput= */ true, InterpMode, IsSigned);
   llvm::Value *Ptr =
       B.CreateStructuredGEP(GV->getValueType(), GV, {B.getInt32(0)});
   return B.CreateLoad(Ty, Ptr);
@@ -2128,8 +2127,9 @@ llvm::Value *CGHLSLRuntime::emitSystemSemanticLoad(
            "SV_Coverage is not available in this stage and should have been "
            "diagnosed by Sema");
     if (CGM.getTarget().getTriple().isSPIRV())
-      return createSPIRVSampleMaskLoad(
-          B, CGM, Type, Semantic->getAttrName()->getName(), InterpMode);
+      return createSPIRVSampleMaskLoad(B, CGM, Type,
+                                       Semantic->getAttrName()->getName(),
+                                       InterpMode, IsSigned);
     // The input coverage is not part of the signature and is read with a
     // dedicated operation.
     if (CGM.getTarget().getTriple().isDXIL())
@@ -2896,12 +2896,15 @@ void CGHLSLRuntime::initializeBufferFromBinding(const HLSLBufferDecl *BufDecl,
 
 void CGHLSLRuntime::handleGlobalVarDefinition(const VarDecl *VD,
                                               llvm::GlobalVariable *GV) {
+  const bool IsSigned = hasSignedIntegerBaseType(CGM.getContext(), VD);
   if (auto Attr = VD->getAttr<HLSLVkExtBuiltinInputAttr>())
     addSPIRVInterfaceDecorations(
-        GV, llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn, Attr->getBuiltIn());
+        GV, llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn, Attr->getBuiltIn(),
+        llvm::hlsl::InterpolationMode::Undefined, IsSigned);
   if (auto Attr = VD->getAttr<HLSLVkExtBuiltinOutputAttr>())
     addSPIRVInterfaceDecorations(
-        GV, llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn, Attr->getBuiltIn());
+        GV, llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn, Attr->getBuiltIn(),
+        llvm::hlsl::InterpolationMode::Undefined, IsSigned);
 }
 
 llvm::Instruction *CGHLSLRuntime::getConvergenceToken(BasicBlock &BB) {

@@ -17,11 +17,13 @@
 // CHECK-DAG: @H0 = {{.*}} i32, !spirv.Decorations ![[#]]{{$}}
 // CHECK-DAG: @SV_VertexID = {{.*}} i32, !spirv.Decorations ![[#]]{{$}}
 // CHECK-DAG: @R0 = {{.*}} i32, {{.*}}!spirv.signed ![[#SIGNED]]
+// CHECK-DAG: @SV_Coverage = {{.*}} [1 x i32], {{.*}}!spirv.signed ![[#SIGNED]]
 // CHECK-DAG: ![[#SIGNED]] = !{}
 
-// [[vk::ext_builtin_*]] globals are not marked: copying the array below lowers
-// to a memcpy at -O0, which signed interface variables do not support.
-// CHECK-DAG: @SampleMask = {{.*}} [1 x i32], align 4, !spirv.Decorations ![[#]]{{$}}
+// [[vk::ext_builtin_*]] globals are marked too. Copying the array below lowers
+// to a memcpy at -O0.
+// CHECK-DAG: @_ZL8Instance = {{.*}} i32, {{.*}}!spirv.signed ![[#SIGNED]]
+// CHECK-DAG: @SampleMask = {{.*}} [1 x i32], {{.*}}!spirv.signed ![[#SIGNED]]
 
 struct VSIn {
   int a : A;
@@ -50,16 +52,19 @@ VSOut vs_main(VSIn i, uint vid : SV_VertexID, int view : SV_ViewID,
   return o;
 }
 
+[[vk::ext_builtin_input(/* InstanceIndex */ 43)]] static const int Instance;
+
 // A signed return value.
 [shader("vertex")]
 int vs_ret() : R {
-  return 1;
+  return Instance;
 }
 
 [[vk::ext_builtin_output(/* SampleMask */ 20)]] static int SampleMask[1];
 
 [shader("pixel")]
-float4 ps_main(nointerpolation int mask[1] : M) : SV_Target {
+float4 ps_main(nointerpolation int mask[1] : M, int cov : SV_Coverage)
+    : SV_Target {
   SampleMask = mask;
-  return 0;
+  return (float)cov;
 }
