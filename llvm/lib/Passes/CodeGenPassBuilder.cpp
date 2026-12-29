@@ -450,13 +450,14 @@ void CodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   if (getOptLevel() != CodeGenOptLevel::None && !Opt.DisableLSR) {
     // These passes do not use MSSA.
     LoopPassManager LPM;
-    LPM.addPass(CanonicalizeFreezeInLoopsPass());
-    LPM.addPass(LoopStrengthReducePass());
+    addLoopPass(CanonicalizeFreezeInLoopsPass(), LPM);
+    addLoopPass(LoopStrengthReducePass(), LPM);
     if (Opt.EnableLoopTermFold)
-      LPM.addPass(LoopTermFoldPass());
-    addFunctionPass(createFunctionToLoopPassAdaptor(std::move(LPM),
-                                                    /*UseMemorySSA=*/false),
-                    PMW);
+      addLoopPass(LoopTermFoldPass(), LPM);
+    if (!LPM.isEmpty())
+      addFunctionPass(createFunctionToLoopPassAdaptor(std::move(LPM),
+                                                      /*UseMemorySSA=*/false),
+                      PMW, /*Force=*/true);
   }
 
   // Run GC lowering passes for builtin collectors

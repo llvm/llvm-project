@@ -355,6 +355,15 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   This is available in all C++ language modes as an extension, controlled
   by `-Wc++2d-extensions` and `-Wpre-c++2d-compat`.
 
+- Clang now has partial support for [P0085R5](https://wg21.link/p0085r5) (`0o`
+  and `0O` prefixes for octal literals). Literals such as `0o17` are no longer
+  diagnosed as an extension in C++2d mode. They remain available in all earlier
+  C++ language modes as an extension, controlled by `-Wc++2d-extensions` and
+  `-Wpre-c++2d-compat-pedantic`. `-Woctal-prefix-extension` is still accepted,
+  but no longer has any effect. Octal literals (other than `0`) without a `0o`
+  or `0O` prefix, such as `007`, are not diagnosed as deprecated yet, but will
+  be in a future version of Clang.
+
 #### C++2c Feature Support
 
 - `#embed` ([P1967R14](https://wg21.link/P1967R14)) is no longer diagnosed as
@@ -1112,6 +1121,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Non-viable candidates for a call without an object argument, such as
   `S::f(...)` naming static member functions, are now ordered by the quality of
   their argument conversions, as candidates for free functions already were.
+
+- Clang now diagnoses calls to the Microsoft SEH builtin
+  `__abnormal_termination` (and its `_abnormal_termination` spelling) outside
+  of a `__finally` block instead of crashing during code generation. The
+  builtin is now also available in Borland mode. (#GH213060)
 
 - Fixed false-positive `-Wfunction-effects` warnings for calls to `consteval`
   functions and for calls in constant expressions, `static_assert` conditions,
@@ -2038,6 +2052,14 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - visit identifier initializers in lambda capture as VarDecl instead of VariableRef. Warning: this changes behaviour.
 - add unary operator handling to `clang_getCursorSpelling()`.
+- `clang_getCursorReferenced()` now resolves references to members of
+  dependent types, such as `this->size()` in a class template deriving from
+  `A<T>`, using the same heuristics as clangd. This also affects
+  `clang_getCursorDefinition()` and `clang_findReferencesInFile()`.
+- `clang_getCursorSpelling()` now returns the member's name for such a
+  reference, and `clang_getCursorLocation()` returns the location of the name
+  rather than the start of the expression, even when the reference can't be
+  resolved.
 
 ### Code Completion
 

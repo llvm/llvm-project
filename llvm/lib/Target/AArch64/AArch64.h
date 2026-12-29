@@ -90,39 +90,24 @@ createAArch64InstructionSelector(const AArch64TargetMachine &,
                                  const AArch64RegisterBankInfo &);
 class AArch64O0PreLegalizerCombinerPass
     : public OptionalPassInfoMixin<AArch64O0PreLegalizerCombinerPass> {
-  std::unique_ptr<AArch64O0PreLegalizerCombinerImplRuleConfig> RuleConfig;
-
 public:
-  AArch64O0PreLegalizerCombinerPass();
-  AArch64O0PreLegalizerCombinerPass(AArch64O0PreLegalizerCombinerPass &&);
-  ~AArch64O0PreLegalizerCombinerPass();
-
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
 };
 
 class AArch64PreLegalizerCombinerPass
     : public OptionalPassInfoMixin<AArch64PreLegalizerCombinerPass> {
-  std::unique_ptr<AArch64PreLegalizerCombinerImplRuleConfig> RuleConfig;
-
 public:
-  AArch64PreLegalizerCombinerPass();
-  AArch64PreLegalizerCombinerPass(AArch64PreLegalizerCombinerPass &&);
-  ~AArch64PreLegalizerCombinerPass();
-
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
 };
 
 class AArch64PostLegalizerCombinerPass
     : public RequiredPassInfoMixin<AArch64PostLegalizerCombinerPass> {
-  std::unique_ptr<AArch64PostLegalizerCombinerImplRuleConfig> RuleConfig;
   const AArch64TargetMachine *TM;
 
 public:
-  AArch64PostLegalizerCombinerPass(const AArch64TargetMachine *TM);
-  AArch64PostLegalizerCombinerPass(AArch64PostLegalizerCombinerPass &&);
-  ~AArch64PostLegalizerCombinerPass();
+  AArch64PostLegalizerCombinerPass(const AArch64TargetMachine *TM) : TM(TM) {}
 
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
@@ -141,13 +126,7 @@ public:
 
 class AArch64PostLegalizerLoweringPass
     : public OptionalPassInfoMixin<AArch64PostLegalizerLoweringPass> {
-  std::unique_ptr<AArch64PostLegalizerLoweringImplRuleConfig> RuleConfig;
-
 public:
-  AArch64PostLegalizerLoweringPass();
-  AArch64PostLegalizerLoweringPass(AArch64PostLegalizerLoweringPass &&);
-  ~AArch64PostLegalizerLoweringPass();
-
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
 

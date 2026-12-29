@@ -129,13 +129,14 @@ static bool runCombinerOnMachineFunction(
   if (MF.getProperties().hasFailedISel())
     return false;
 
+  const WebAssemblySubtarget &ST = MF.getSubtarget<WebAssemblySubtarget>();
   WebAssemblyPreLegalizerCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().webassemblyprelegalizercombiner_only_enable_rule))
     reportFatalUsageError("Invalid rule identifier");
 
   GISelCSEInfo *CSEInfo = GetCSEInfo();
 
-  const WebAssemblySubtarget &ST = MF.getSubtarget<WebAssemblySubtarget>();
   const auto *LI = ST.getLegalizerInfo();
 
   const Function &F = MF.getFunction();
