@@ -1522,10 +1522,12 @@ Value *llvm::getReductionIdentity(Intrinsic::ID RdxID, Type *Ty,
   }
   case Intrinsic::vector_reduce_fmax:
   case Intrinsic::vector_reduce_fmaximum:
+  case Intrinsic::vector_reduce_fmaximumnum:
     Negative = true;
     [[fallthrough]];
   case Intrinsic::vector_reduce_fmin:
-  case Intrinsic::vector_reduce_fminimum: {
+  case Intrinsic::vector_reduce_fminimum:
+  case Intrinsic::vector_reduce_fminimumnum: {
     bool PropagatesNaN = RdxID == Intrinsic::vector_reduce_fminimum ||
                          RdxID == Intrinsic::vector_reduce_fmaximum;
     const fltSemantics &Semantics = Ty->getScalarType()->getFltSemantics();
