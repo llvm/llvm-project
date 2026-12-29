@@ -11238,22 +11238,38 @@ SDValue RISCVTargetLowering::lowerSELECT(SDValue Op, SelectionDAG &DAG) const {
     if (!Subtarget.hasConditionalMoveFusion() && !DAG.shouldOptForSize()) {
       using namespace llvm::SDPatternMatch;
 
+      // Match N as -X. N may also be (sext_inreg -X, i32) if X is already sign
+      // extended from i32, as produced for i32 negation on RV64.
+      auto IsNegOf = [&](SDValue N, SDValue X) {
+        if (sd_match(N, m_Neg(m_Specific(X))))
+          return true;
+        return N.getOpcode() == ISD::SIGN_EXTEND_INREG &&
+               cast<VTSDNode>(N.getOperand(1))->getVT() == MVT::i32 &&
+               sd_match(N.getOperand(0), m_Neg(m_Specific(X))) &&
+               DAG.ComputeMaxSignificantBits(X) <= 32;
+      };
+      // Lower a select between X and Neg, where Neg matched IsNegOf. X is
+      // negated when NegOpc produces zero for the other operand.
+      auto LowerSelectOfNeg = [&](SDValue X, SDValue Neg, unsigned KeepOpc,
+                                  unsigned NegOpc) {
+        X = DAG.getFreeze(X);
+        SDValue Res = DAG.getNode(ISD::SUB, DL, VT,
+                                  DAG.getNode(KeepOpc, DL, VT, X, CondV),
+                                  DAG.getNode(NegOpc, DL, VT, X, CondV));
+        if (Neg.getOpcode() == ISD::SIGN_EXTEND_INREG)
+          Res = DAG.getNode(ISD::SIGN_EXTEND_INREG, DL, VT, Res,
+                            Neg.getOperand(1));
+        return Res;
+      };
+
       // (select c, x, -x) -> (sub (czero_eqz x, c), (czero_nez x, c))
-      if (sd_match(FalseV, m_Neg(m_Specific(TrueV)))) {
-        TrueV = DAG.getFreeze(TrueV);
-        return DAG.getNode(
-            ISD::SUB, DL, VT,
-            DAG.getNode(RISCVISD::CZERO_EQZ, DL, VT, TrueV, CondV),
-            DAG.getNode(RISCVISD::CZERO_NEZ, DL, VT, TrueV, CondV));
-      }
+      if (IsNegOf(FalseV, TrueV))
+        return LowerSelectOfNeg(TrueV, FalseV, RISCVISD::CZERO_EQZ,
+                                RISCVISD::CZERO_NEZ);
       // (select c, -x, x) -> (sub (czero_nez x, c), (czero_eqz x, c))
-      if (sd_match(TrueV, m_Neg(m_Specific(FalseV)))) {
-        FalseV = DAG.getFreeze(FalseV);
-        return DAG.getNode(
-            ISD::SUB, DL, VT,
-            DAG.getNode(RISCVISD::CZERO_NEZ, DL, VT, FalseV, CondV),
-            DAG.getNode(RISCVISD::CZERO_EQZ, DL, VT, FalseV, CondV));
-      }
+      if (IsNegOf(TrueV, FalseV))
+        return LowerSelectOfNeg(FalseV, TrueV, RISCVISD::CZERO_NEZ,
+                                RISCVISD::CZERO_EQZ);
 
       // (select c, t, f) -> (or (czero_eqz t, c), (czero_nez f, c))
       return DAG.getNode(

@@ -3525,10 +3525,9 @@ define signext i32 @neg1_sext_i32(i32 signext %rs1, i1 zeroext %rc) {
 ;
 ; RV64ZICOND-LABEL: neg1_sext_i32:
 ; RV64ZICOND:       # %bb.0:
-; RV64ZICOND-NEXT:    negw a2, a0
+; RV64ZICOND-NEXT:    czero.nez a2, a0, a1
 ; RV64ZICOND-NEXT:    czero.eqz a0, a0, a1
-; RV64ZICOND-NEXT:    czero.nez a1, a2, a1
-; RV64ZICOND-NEXT:    or a0, a0, a1
+; RV64ZICOND-NEXT:    subw a0, a0, a2
 ; RV64ZICOND-NEXT:    ret
   %neg = sub i32 0, %rs1
   %sel = select i1 %rc, i32 %rs1, i32 %neg
@@ -3567,10 +3566,9 @@ define signext i32 @neg2_sext_i32(i32 signext %rs1, i1 zeroext %rc) {
 ;
 ; RV64ZICOND-LABEL: neg2_sext_i32:
 ; RV64ZICOND:       # %bb.0:
-; RV64ZICOND-NEXT:    negw a2, a0
+; RV64ZICOND-NEXT:    czero.eqz a2, a0, a1
 ; RV64ZICOND-NEXT:    czero.nez a0, a0, a1
-; RV64ZICOND-NEXT:    czero.eqz a1, a2, a1
-; RV64ZICOND-NEXT:    or a0, a1, a0
+; RV64ZICOND-NEXT:    subw a0, a0, a2
 ; RV64ZICOND-NEXT:    ret
   %neg = sub i32 0, %rs1
   %sel = select i1 %rc, i32 %neg, i32 %rs1
