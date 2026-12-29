@@ -23,9 +23,20 @@ define float @v_fdot2(<2 x half> %a, <2 x half> %b, float %c) {
 }
 
 define float @v_fdot2_clamp(<2 x half> %a, <2 x half> %b, float %c) {
-; GCN-LABEL: v_fdot2_clamp:
-; GCN:  ; %bb.0:
-; GCN:    v_dot2_f32_f16 v0, v0, v1, v2 clamp
+; GFX906-LABEL: v_fdot2_clamp:
+; GFX906:  ; %bb.0:
+; GFX906:    v_dot2_f32_f16 v2, v0, v1, v2
+; GFX906:    v_max_f32_e64 v0, v2, v2 clamp
+;
+; GFX10-LABEL: v_fdot2_clamp:
+; GFX10:  ; %bb.0:
+; GFX10:    v_dot2c_f32_f16 v2, v0, v1
+; GFX10:    v_max_f32_e64 v0, v2, v2 clamp
+;
+; GFX11-LABEL: v_fdot2_clamp:
+; GFX11:  ; %bb.0:
+; GFX11:    v_dot2acc_f32_f16 v2, v0, v1
+; GFX11:    v_max_f32_e64 v0, v2, v2 clamp
   %r = call float @llvm.amdgcn.fdot2(<2 x half> %a, <2 x half> %b, float %c, i1 true)
   ret float %r
 }

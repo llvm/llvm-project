@@ -1325,6 +1325,35 @@ bool AMDGPUInstructionSelector::selectG_INTRINSIC(MachineInstr &I) const {
     return selectPermlaneSwapIntrin(I, IntrinsicID);
   case Intrinsic::amdgcn_wave_shuffle:
     return selectWaveShuffleIntrin(I);
+  case Intrinsic::amdgcn_fdot2:
+  case Intrinsic::amdgcn_fdot2_f32_bf16: {
+    int64_t ClampImm = I.getOperand(5).getImm();
+    if (ClampImm != 0) {
+      MachineBasicBlock *BB = I.getParent();
+      auto NextIt = std::next(I.getIterator());
+      DebugLoc DL = I.getDebugLoc();
+      Register Dst = I.getOperand(0).getReg();
+      Register DotDst = MRI->cloneVirtualRegister(Dst);
+      I.getOperand(0).setReg(DotDst);
+      I.getOperand(5).setImm(0);
+      if (!selectImpl(I, *CoverageInfo)) {
+        I.getOperand(0).setReg(Dst);
+        I.getOperand(5).setImm(ClampImm);
+        return false;
+      }
+      auto ClampI =
+          BuildMI(*BB, NextIt, DL, TII.get(AMDGPU::V_MAX_F32_e64), Dst)
+              .addImm(0)
+              .addReg(DotDst)
+              .addImm(0)
+              .addReg(DotDst)
+              .addImm(1)
+              .addImm(0);
+      constrainSelectedInstRegOperands(*ClampI, TII, TRI, RBI);
+      return true;
+    }
+    return selectImpl(I, *CoverageInfo);
+  }
   default:
     return selectImpl(I, *CoverageInfo);
   }

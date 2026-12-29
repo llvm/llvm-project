@@ -115,8 +115,6 @@ static bool canMapVOP3PToVOPD(const SIInstrInfo &TII, const MachineInstr &MI,
     return false;
   if (!getNamedOp(MI, AMDGPU::OpName::src2).isReg())
     return false;
-  if (getNamedOp(MI, AMDGPU::OpName::clamp).getImm() != 0)
-    return false;
   return getNamedOp(MI, AMDGPU::OpName::vdst).getReg() ==
          getNamedOp(MI, AMDGPU::OpName::src2).getReg();
 }

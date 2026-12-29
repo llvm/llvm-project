@@ -418,6 +418,12 @@ v_cvt_sr_bf16_f32 v1, v2, v3 clamp
 v_cvt_sr_f16_f32 v1, v2, v3 clamp
 // GFX950: :[[@LINE-1]]:29: error: invalid operand for instruction
 
+v_dot2_f32_bf16 v0, v1, v2, v3 clamp
+// GFX950: :[[@LINE-1]]:32: error: invalid operand for instruction
+
+v_dot2_f32_f16 v0, v1, v2, v3 clamp
+// GFX950: :[[@LINE-1]]:31: error: invalid operand for instruction
+
 v_dot2c_f32_bf16_e64 v0, v1, v2 clamp
 // GFX950: :[[@LINE-1]]:33: error: invalid operand for instruction
 

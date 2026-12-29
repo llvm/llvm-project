@@ -872,11 +872,14 @@ defm V_DOT2_U32_U16 : VOP3PInst<"v_dot2_u32_u16",
   VOP3P_Profile<VOP_I32_V2I16_V2I16_I32>, int_amdgcn_udot2, 1>;
 } // End OtherPredicates = [HasDot2Insts]
 
+def DOT2_F16_Profile
+  : VOP3P_Profile<VOP_F32_V2F16_V2F16_F32, VOP3_REGULAR, /*HasDPP*/ 1> {
+  let HasClamp = 0;
+}
+
 let OtherPredicates = [HasDot10Insts], isCommutable = 1, usesCustomInserter = 1 in
 defm V_DOT2_F32_F16 :
-  VOP3PInstDotWithDual<"v_dot2_f32_f16",
-                       VOP3P_Profile<VOP_F32_V2F16_V2F16_F32, VOP3_REGULAR,
-                                     /*HasDPP*/ 1>,
+  VOP3PInstDotWithDual<"v_dot2_f32_f16", DOT2_F16_Profile,
                        AMDGPUfdot2, 0xC, "v_dot2acc_f32_f16">;
 
 let OtherPredicates = [HasDot7Insts] in {
@@ -897,6 +900,7 @@ defm V_DOT8_I32_I4  : VOP3PInst<"v_dot8_i32_i4",
 def DOT2_BF16_Profile
   : VOP3P_Profile<VOP_F32_V2BF16_V2BF16_F32, VOP3_REGULAR, /*HasDPP*/ 1> {
   let HasSrc1Mods = 1;
+  let HasClamp = 0;
 }
 
 let SubtargetPredicate = HasDot12Insts  in {
@@ -3102,7 +3106,37 @@ defm V_PK_MAXIMUM_F16 : VOP3P_Real_gfx11_gfx12_gfx13<0x1e>;
 defm V_DOT4_I32_IU8  : VOP3P_Real_gfx11_gfx12_gfx13<0x16>;
 defm V_DOT8_I32_IU4  : VOP3P_Real_gfx11_gfx12_gfx13<0x18>;
 
-defm V_DOT2_F32_BF16 : VOP3P_Realtriple_gfx11_gfx12<0x1a>;
+// The hardware ignores clamp, so accept any value when decoding.
+multiclass VOP3P_Realtriple_ignore_clamp<GFXGen Gen, bits<8> op,
+                                         string backing_ps_name = NAME,
+                                         string asmName = !cast<VOP3P_Pseudo>(NAME).Mnemonic> {
+  defvar ps = !cast<VOP3P_Pseudo>(backing_ps_name);
+  def Gen.Suffix :
+    VOP3P_Real_Gen<ps, Gen, asmName>,
+    VOP3Pe_gfx11_gfx12<op, ps.Pfl> {
+    let Inst{15} = ?;
+  }
+  def _dpp#Gen.Suffix
+      : VOP3P_DPP16<op, !cast<VOP_DPP_Pseudo>(backing_ps_name #"_dpp"),
+                    Gen.Subtarget> {
+    let AsmString = asmName #ps.Pfl.AsmVOP3DPP16;
+    let DecoderNamespace = Gen.DecoderNamespace;
+    let AssemblerPredicate = Gen.AssemblerPredicate;
+    let Inst{15} = ?;
+  }
+  def _dpp8#Gen.Suffix : VOP3P_DPP8_Base<op, ps> {
+    let AsmString = asmName #ps.Pfl.AsmVOP3DPP8;
+    let DecoderNamespace = Gen.DecoderNamespace;
+    let AssemblerPredicate = Gen.AssemblerPredicate;
+    let Inst{15} = ?;
+  }
+}
+
+multiclass VOP3P_Realtriple_ignore_clamp_gfx11_gfx12<bits<8> op>
+  : VOP3P_Realtriple_ignore_clamp<GFX11Gen, op>,
+    VOP3P_Realtriple_ignore_clamp<GFX12Gen, op>;
+
+defm V_DOT2_F32_BF16 : VOP3P_Realtriple_ignore_clamp_gfx11_gfx12<0x1a>;
 
 // GFX11+ signed dot products use IU8/IU4 opcodes with neg_lo bits set
 multiclass VOP3P_Real_SignedDot_gfx11<bits<8> op> {
@@ -3348,7 +3382,18 @@ defm V_PK_MUL_F16 : VOP3P_Real_vi <0x10>;
 defm V_PK_MIN_F16 : VOP3P_Real_vi <0x11>;
 defm V_PK_MAX_F16 : VOP3P_Real_vi <0x12>;
 
-defm V_DOT2_F32_BF16 : VOP3P_Real_vi<0x1a>;
+// The hardware ignores clamp, so accept any value when decoding.
+multiclass VOP3P_Real_ignore_clamp_vi<bits<7> op> {
+  def _vi : VOP3P_Real<!cast<VOP3_Pseudo>(NAME), SIEncodingFamily.VI>,
+            VOP3Pe_vi <op, !cast<VOP3_Pseudo>(NAME).Pfl> {
+    let AssemblerPredicate = isGFX9Only;
+    let DecoderNamespace = "GFX8";
+    let VOP3P = 1;
+    let Inst{15} = ?;
+  }
+}
+
+defm V_DOT2_F32_BF16 : VOP3P_Real_ignore_clamp_vi<0x1a>;
 defm V_PK_MINIMUM3_F16 : VOP3P_Real_vi <0x1b>;
 defm V_PK_MAXIMUM3_F16 : VOP3P_Real_vi <0x1c>;
 
@@ -3369,7 +3414,7 @@ defm V_FMA_MIXHI_F16 : VOP3P_Real_vi <0x22>;
 defm V_DOT2_I32_I16 : VOP3P_Real_vi <0x26>;
 defm V_DOT2_U32_U16 : VOP3P_Real_vi <0x27>;
 
-defm V_DOT2_F32_F16 : VOP3P_Real_vi <0x23>;
+defm V_DOT2_F32_F16 : VOP3P_Real_ignore_clamp_vi <0x23>;
 defm V_DOT4_U32_U8  : VOP3P_Real_vi <0x29>;
 defm V_DOT8_U32_U4  : VOP3P_Real_vi <0x2b>;
 
@@ -3538,7 +3583,21 @@ defm V_FMA_MIXHI_F16  : VOP3P_Real_gfx10_gfx11_gfx12_gfx13_Triple<0x22>;
 defm V_DOT2_I32_I16 : VOP3P_Real_gfx10 <0x14>;
 defm V_DOT2_U32_U16 : VOP3P_Real_gfx10 <0x15>;
 
-defm V_DOT2_F32_F16 : VOP3P_Real_gfx10_gfx11_gfx12_Triple<0x13>;
+let AssemblerPredicate = isGFX10Only, DecoderNamespace = "GFX10", VOP3P = 1 in {
+  multiclass VOP3P_Real_ignore_clamp_gfx10<bits<8> op> {
+    def _gfx10 : VOP3P_Real<!cast<VOP3P_Pseudo>(NAME), SIEncodingFamily.GFX10>,
+                 VOP3Pe_gfx10 <op, !cast<VOP3P_Pseudo>(NAME).Pfl> {
+      let Inst{15} = ?;
+    }
+  }
+} // End AssemblerPredicate = isGFX10Only, DecoderNamespace = "GFX10", VOP3P = 1
+
+multiclass VOP3P_Real_ignore_clamp_gfx10_gfx11_gfx12_Triple<bits<8> op> :
+  VOP3P_Real_ignore_clamp_gfx10<op>,
+  VOP3P_Realtriple_ignore_clamp<GFX11Gen, op>,
+  VOP3P_Realtriple_ignore_clamp<GFX12Gen, op>;
+
+defm V_DOT2_F32_F16 : VOP3P_Real_ignore_clamp_gfx10_gfx11_gfx12_Triple<0x13>;
 defm V_DOT4_U32_U8  : VOP3P_Real_gfx10_gfx11_gfx12_gfx13<0x17>;
 defm V_DOT8_U32_U4  : VOP3P_Real_gfx10_gfx11_gfx12_gfx13<0x19>;
 

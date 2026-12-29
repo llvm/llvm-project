@@ -3,6 +3,12 @@
 
 // check for error with sgpr or imm operands
 
+v_dot2_f32_bf16 v0, v1, v2, v3 clamp dpp8:[0,1,2,3,4,5,6,7]
+// GFX12: :[[@LINE-1]]:32: error: invalid operand for instruction
+
+v_dot2_f32_f16 v0, v1, v2, v3 clamp dpp8:[0,1,2,3,4,5,6,7]
+// GFX12: :[[@LINE-1]]:31: error: invalid operand for instruction
+
 v_dot4_f32_bf8_bf8 v0, v1, v2, 1 dpp8:[0,1,2,3,4,5,6,7]
 // GFX12: :[[@LINE-1]]:32: error: invalid operand for instruction
 
