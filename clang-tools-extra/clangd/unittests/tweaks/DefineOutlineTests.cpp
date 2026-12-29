@@ -290,6 +290,28 @@ inline Foo<T>::Foo(T z)  : bar(2){}
       {
           R"cpp(
             struct A {
+              virtual void f^oo() const = 0;
+            };)cpp",
+          R"cpp(
+            struct A {
+              virtual void foo() const = 0;
+            };)cpp",
+          " void A::foo() const  {}",
+      },
+      {
+          R"cpp(
+            struct A {
+              virtual ~^A() = 0;
+            };)cpp",
+          R"cpp(
+            struct A {
+              virtual ~A() = 0;
+            };)cpp",
+          " A::~A()  {}",
+      },
+      {
+          R"cpp(
+            struct A {
               virtual void f^oo() {}
             };)cpp",
           R"cpp(
@@ -835,6 +857,15 @@ TEST_F(DefineOutlineTest, InCppFile) {
             void Bar::foo() {}
             }
             }
+        )cpp"},
+      {
+          R"cpp(
+            struct S { virtual void ^f() const = 0; };
+            int main() { return 0; }
+        )cpp",
+          R"cpp(
+            struct S { virtual void f() const = 0; }; void S::f() const  {}
+            int main() { return 0; }
         )cpp"},
   };
 
