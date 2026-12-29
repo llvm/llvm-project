@@ -19,6 +19,7 @@
 #include "llvm/Support/Compression.h"
 #include "llvm/Support/Endian.h"
 #include "llvm/Support/ErrorHandling.h"
+#include "llvm/Support/Format.h"
 #include "llvm/Support/Path.h"
 #include <algorithm>
 #include <cstddef>
@@ -2769,6 +2770,70 @@ Error BinaryWriter::finalize() {
                              "failed to allocate memory buffer of " +
                                  Twine::utohexstr(TotalSize) + " bytes");
   SecWriter = std::make_unique<BinarySectionWriter>(*Buf);
+  return Error::success();
+}
+
+Error VerilogWriter::finalize() {
+  if (Obj.SymbolTable)
+    Obj.SymbolTable->prepareForLayout();
+  for (SectionBase &Sec : Obj.sections()) {
+    if (!(Sec.Flags & SHF_ALLOC) || Sec.Type == SHT_NOBITS)
+      continue;
+    if (auto *StrTab = dyn_cast<StringTableSection>(&Sec))
+      StrTab->prepareForLayout();
+    if (Sec.Size == 0)
+      continue;
+    uint64_t Addr = sectionPhysicalAddr(&Sec);
+    if (Sec.Size - 1 > UINT64_MAX - Addr)
+      return createStringError(errc::invalid_argument,
+                               "section '%s' address range overflows 64 bits",
+                               Sec.Name.c_str());
+    Sections.push_back(&Sec);
+  }
+  llvm::sort(Sections, [](const SectionBase *A, const SectionBase *B) {
+    return sectionPhysicalAddr(A) < sectionPhysicalAddr(B);
+  });
+  return Error::success();
+}
+
+Error VerilogWriter::write() {
+  for (SectionBase *Sec : Sections) {
+    SmallVector<uint8_t, 0> StringTableData;
+    ArrayRef<uint8_t> Data;
+    auto Updated = Obj.getUpdatedSections().find(Sec);
+    if (Updated != Obj.getUpdatedSections().end()) {
+      Data = Updated->second;
+    } else if (const auto *StrTab = dyn_cast<StringTableSection>(Sec)) {
+      StringTableData.resize(StrTab->Size);
+      StrTab->StrTabBuilder.write(StringTableData.data());
+      Data = StringTableData;
+    } else if (const auto *RelSec = dyn_cast<DynamicRelocationSection>(Sec)) {
+      Data = RelSec->Contents;
+    } else if (Sec->hasContents()) {
+      Data = Sec->getContents();
+    } else {
+      return createStringError(errc::operation_not_permitted,
+                               "cannot write '%s' out to Verilog",
+                               Sec->Name.c_str());
+    }
+    assert(Data.size() == Sec->Size);
+    uint64_t Addr = sectionPhysicalAddr(Sec);
+    Out << '@' << format_hex_no_prefix(Addr, Addr > UINT32_MAX ? 16 : 8, true)
+        << "\r\n";
+    while (!Data.empty()) {
+      ArrayRef<uint8_t> Chunk = Data.take_front(16);
+      SmallVector<char, 50> Line;
+      for (uint8_t Byte : Chunk) {
+        if (!Line.empty())
+          Line.push_back(' ');
+        Line.push_back(hexdigit(Byte >> 4));
+        Line.push_back(hexdigit(Byte & 0xf));
+      }
+      Line.append({'\r', '\n'});
+      Out.write(Line.data(), Line.size());
+      Data = Data.drop_front(Chunk.size());
+    }
+  }
   return Error::success();
 }
 

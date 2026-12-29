@@ -618,8 +618,9 @@ The following formats are supported by {program}`llvm-objcopy` for the
 {option}`--output-target` only:
 
 - `srec`
+- `verilog`
 
-Additionally, all targets except `binary`, `ihex`, and `srec` can have
+Additionally, all targets except `binary`, `ihex`, `srec`, and `verilog` can have
 `-freebsd` as a suffix.
 
 ## BINARY INPUT AND OUTPUT

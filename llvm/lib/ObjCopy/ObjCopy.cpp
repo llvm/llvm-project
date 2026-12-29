@@ -58,6 +58,9 @@ Error objcopy::executeObjcopyOnBinary(const MultiFormatConfig &Config,
     return elf::executeObjcopyOnBinary(Config.getCommonConfig(), *ELFConfig,
                                        *ELFBinary, Out);
   }
+  if (Config.getCommonConfig().OutputFormat == FileFormat::Verilog)
+    return createStringError(object_error::invalid_file_type,
+                             "Verilog output is only supported for ELF input");
   if (auto *COFFBinary = dyn_cast<object::COFFObjectFile>(&In)) {
     Expected<const COFFConfig &> COFFConfig = Config.getCOFFConfig();
     if (!COFFConfig)
