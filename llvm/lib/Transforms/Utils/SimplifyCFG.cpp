@@ -427,6 +427,58 @@ static InstructionCost computeSpeculationCost(const User *I,
   return TTI.getInstructionCost(I, TargetTransformInfo::TCK_SizeAndLatency);
 }
 
+/// Return the cost of a scalar `ctpop` power-of-2 comparison \p I when \p I
+/// compares a single-use `ctpop(X)` defined in \p BB against 1 or 2. In that
+/// case TargetLowering expands the pair to cheap bit-twiddling operations
+/// instead of a full software popcount. Returns std::nullopt otherwise.
+static std::optional<InstructionCost>
+getCtpopPow2CmpCost(Instruction *I, BasicBlock *BB,
+                    const TargetTransformInfo &TTI, IntrinsicInst *&CtpopInst) {
+  auto *ICI = dyn_cast<ICmpInst>(I);
+  if (!ICI)
+    return std::nullopt;
+
+  CmpPredicate Pred = ICI->getCmpPredicate();
+  Value *LHS = ICI->getOperand(0);
+  const APInt *RHS = nullptr;
+  if (!match(ICI->getOperand(1), m_APInt(RHS))) {
+    if (!match(LHS, m_APInt(RHS)))
+      return std::nullopt;
+    Pred = ICmpInst::getSwappedPredicate(Pred);
+    LHS = ICI->getOperand(1);
+  }
+
+  auto *Ctpop = dyn_cast<IntrinsicInst>(LHS);
+  if (!Ctpop || Ctpop->getIntrinsicID() != Intrinsic::ctpop ||
+      !Ctpop->hasOneUse() || Ctpop->getParent() != BB)
+    return std::nullopt;
+
+  Type *OpTy = Ctpop->getType();
+  if (OpTy->isVectorTy() || OpTy->getScalarSizeInBits() <= 1)
+    return std::nullopt;
+
+  bool IsPow2OrZeroCmp = (Pred == ICmpInst::ICMP_ULT && *RHS == 2) ||
+                         (Pred == ICmpInst::ICMP_ULE && *RHS == 1) ||
+                         (Pred == ICmpInst::ICMP_UGT && *RHS == 1) ||
+                         (Pred == ICmpInst::ICMP_UGE && *RHS == 2);
+  bool IsPow2Cmp =
+      (Pred == ICmpInst::ICMP_EQ || Pred == ICmpInst::ICMP_NE) && *RHS == 1;
+  if (!IsPow2OrZeroCmp && !IsPow2Cmp)
+    return std::nullopt;
+
+  CtpopInst = Ctpop;
+  unsigned BitOpOpc = IsPow2Cmp ? Instruction::Xor : Instruction::And;
+  InstructionCost BitOpCost =
+      TTI.getArithmeticInstrCost(Instruction::Add, OpTy,
+                                 TargetTransformInfo::TCK_SizeAndLatency) +
+      TTI.getArithmeticInstrCost(BitOpOpc, OpTy,
+                                 TargetTransformInfo::TCK_SizeAndLatency) +
+      computeSpeculationCost(ICI, TTI);
+  InstructionCost RawCost =
+      computeSpeculationCost(Ctpop, TTI) + computeSpeculationCost(ICI, TTI);
+  return std::min(BitOpCost, RawCost);
+}
+
 /// If we have a merge point of an "if condition" as accepted above,
 /// return true if the specified value dominates the block.  We don't handle
 /// the true generality of domination here, just a special case which works
@@ -492,9 +544,14 @@ static bool dominatesMergePoint(
   // two instruction out of the basic block. Let's treat this pattern as one
   // single cheap instruction here!
   WithOverflowInst *OverflowInst;
+  IntrinsicInst *CtpopInst = nullptr;
   if (match(I, m_ExtractValue<1>(m_OneUse(m_WithOverflowInst(OverflowInst))))) {
     ZeroCostInstructions.insert(OverflowInst);
     Cost += 1;
+  } else if (std::optional<InstructionCost> CtpopCmpCost =
+                 getCtpopPow2CmpCost(I, PBB, TTI, CtpopInst)) {
+    ZeroCostInstructions.insert(CtpopInst);
+    Cost += *CtpopCmpCost;
   } else if (!ZeroCostInstructions.contains(I))
     Cost += computeSpeculationCost(I, TTI);
 
