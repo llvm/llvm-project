@@ -3572,15 +3572,6 @@ void Verifier::visitFunction(const Function &F) {
       }
     }
 
-    [[fallthrough]];
-  case CallingConv::Fast:
-  case CallingConv::Cold:
-  case CallingConv::Intel_OCL_BI:
-  case CallingConv::PTX_Device:
-    Check(!F.isVarArg(),
-          "Calling convention does not support varargs or "
-          "perfect forwarding!",
-          &F);
     break;
   case CallingConv::PTX_Kernel:
     // PTX permits the abi_preserve directives only between a .func directive
@@ -3588,22 +3579,19 @@ void Verifier::visitFunction(const Function &F) {
     for (StringLiteral Attr : NVVMAttr::AbiPreserveAttrs)
       Check(!F.hasFnAttribute(Attr),
             "'" + Attr + "' is not allowed on kernel functions", &F);
-    Check(!F.isVarArg(),
-          "Calling convention does not support varargs or "
-          "perfect forwarding!",
-          &F);
     break;
   case CallingConv::AMDGPU_Gfx_WholeWave:
     Check(!F.arg_empty() && F.arg_begin()->getType()->isIntegerTy(1),
           "Calling convention requires first argument to be i1", &F);
     Check(!F.arg_begin()->hasInRegAttr(),
           "Calling convention requires first argument to not be inreg", &F);
-    Check(!F.isVarArg(),
-          "Calling convention does not support varargs or "
-          "perfect forwarding!",
-          &F);
     break;
   }
+
+  Check(!F.isVarArg() || CallingConv::supportsVarArgs(F.getCallingConv()),
+        "Calling convention does not support varargs or "
+        "perfect forwarding!",
+        &F);
 
   // Check that the argument values match the function type for this function...
   unsigned i = 0;
