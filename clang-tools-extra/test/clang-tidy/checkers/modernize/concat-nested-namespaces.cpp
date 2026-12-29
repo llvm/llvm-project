@@ -244,6 +244,23 @@ void foo() {}
 } // namespace comment_colon_2
 } // namespace comment_colon_2
 
+#define VERSION_BEGIN() inline namespace v1 {
+#define VERSION_END() }
+namespace library {
+VERSION_BEGIN()
+namespace unsafe {
+void f();
+}
+VERSION_END()
+}
+#undef VERSION_BEGIN
+#undef VERSION_END
+// CHECK-FIXES-NORMAL: namespace library {
+// CHECK-FIXES-NORMAL-NEXT: VERSION_BEGIN()
+// CHECK-FIXES-NORMAL-NEXT: namespace unsafe {
+// CHECK-FIXES-NORMAL: VERSION_END()
+// CHECK-FIXES-NORMAL-NEXT: }
+
 int main() {
   n26::n27::n28::n29::n30::t();
 #ifdef IEXIST
