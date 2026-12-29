@@ -119,6 +119,10 @@ infrastructure are described first, followed by tool-specific sections.
   `__attribute__((...))` and `__declspec(...)`) from the declaration to the
   generated out-of-line definition.
 
+- The `Add using-declaration` tweak now removes redundant namespace qualifiers
+  from all unshadowed occurrences of the symbol within the target scope, rather
+  than only the selected occurrence.
+
 #### Signature help
 
 - Parameters declared with a `decltype` are now displayed as the type the
@@ -168,7 +172,7 @@ infrastructure are described first, followed by tool-specific sections.
 - Added a new {program}`clang-tidy` command line option `-sarif-export=<file>`
   in which clang-tidy diagnostics are exported in the [SARIF](https://sarifweb.azurewebsites.net/)
   format.
-  
+
 #### New checks
 
 - New {doc}`bugprone-macro-condition

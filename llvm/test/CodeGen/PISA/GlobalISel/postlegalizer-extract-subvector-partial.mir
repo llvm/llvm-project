@@ -15,6 +15,7 @@
 
 ---
 name: extract_subvector_partial_upper
+legalized:       true
 body: |
   bb.0:
     ; CHECK-LABEL: name: extract_subvector_partial_upper

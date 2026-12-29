@@ -40,4 +40,20 @@
 ; DOUBLE-START: start-before and start-after specified!
 ; DOUBLE-STOP: stop-before and stop-after specified!
 
+; RUN: llc < %s -enable-new-pm -print-pipeline-passes -stop-after=loop-reduce -verify-machineinstrs -o /dev/null 2>&1 \
+; RUN:   | FileCheck %s -check-prefix=NPM-STOP-AFTER
+; NPM-STOP-AFTER: loop(canon-freeze,loop-reduce),verify),print-mir
+
+; RUN: llc < %s -enable-new-pm -print-pipeline-passes -stop-before=loop-reduce -verify-machineinstrs -o /dev/null 2>&1 \
+; RUN:   | FileCheck %s -check-prefix=NPM-STOP-BEFORE
+; NPM-STOP-BEFORE: loop(canon-freeze),verify),print-mir
+
+; RUN: llc < %s -enable-new-pm -print-pipeline-passes -start-after=loop-reduce -o /dev/null 2>&1 \
+; RUN:   | FileCheck %s -check-prefix=NPM-START-AFTER
+; NPM-START-AFTER: function(verify,gc-lowering),shadow-stack-gc-lowering
+
+; RUN: llc < %s -enable-new-pm -print-pipeline-passes -start-before=loop-reduce -o /dev/null 2>&1 \
+; RUN:   | FileCheck %s -check-prefix=NPM-START-BEFORE
+; NPM-START-BEFORE: function(verify,loop(loop-reduce),gc-lowering),shadow-stack-gc-lowering
+
 target triple = "x86_64-unknown-linux-gnu"
