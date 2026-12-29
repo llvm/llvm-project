@@ -2340,7 +2340,7 @@ bool DSEState::tryFoldIntoCalloc(MemoryDef *Def, const Value *DefUO) {
   } else {
     Type *SizeTTy = Malloc->getArgOperand(0)->getType();
     Calloc = emitCalloc(ConstantInt::get(SizeTTy, 1), Malloc->getArgOperand(0),
-                        IRB, TLI, Malloc->getType()->getPointerAddressSpace());
+                        IRB, TLI);
   }
   if (!Calloc)
     return false;

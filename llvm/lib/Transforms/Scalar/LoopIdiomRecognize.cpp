@@ -2261,6 +2261,13 @@ bool LoopIdiomRecognize::recognizeAndInsertStrLen() {
       return false;
   }
 
+  // The string must be in the address space that strlen/wcslen take.
+  if (Verifier.LoadBaseEv->getType()->getPointerAddressSpace() !=
+      TLI->getParamPtrAddressSpace(Verifier.OpWidth == 8 ? LibFunc_strlen
+                                                         : LibFunc_wcslen,
+                                   0, *Preheader->getModule()))
+    return false;
+
   // A call in a Windows EH funclet needs the funclet bundle, or WinEHPrepare
   // removes it and makes the rest of the funclet unreachable.
   SmallVector<OperandBundleDef, 1> Bundles;
