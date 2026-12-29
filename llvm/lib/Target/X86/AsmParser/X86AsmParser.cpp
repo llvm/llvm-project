@@ -4250,6 +4250,12 @@ bool X86AsmParser::validateInstruction(MCInst &Inst, const OperandVector &Ops) {
         UsesRex = true;
     }
 
+    // REX2 is reserved (#UD) for some legacy opcodes.
+    if (ForcedOpcodePrefix == OpcodePrefix_REX2 &&
+        X86II::isREX2Reserved(MII.get(Opcode)))
+      return Error(Ops[0]->getStartLoc(),
+                   "REX2 prefix is not allowed on this instruction");
+
     if (HReg &&
         (Enc == X86II::EVEX || ForcedOpcodePrefix == OpcodePrefix_REX2 ||
          ForcedOpcodePrefix == OpcodePrefix_REX || UsesRex)) {

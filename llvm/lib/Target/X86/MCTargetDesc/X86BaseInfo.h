@@ -1356,6 +1356,45 @@ inline bool canUseApxExtendedReg(const MCInstrDesc &Desc) {
   return !Encoding && (OpMap == X86II::OB || OpMap == X86II::TB);
 }
 
+/// \returns true if a REX2 prefix is reserved (#UD) for this instruction.
+/// Based on the Intel APX Architecture Specification.
+inline bool isREX2Reserved(const MCInstrDesc &Desc) {
+  uint64_t TSFlags = Desc.TSFlags;
+  // legacy-encoded instructions can have a REX2 prefix.
+  if (TSFlags & EncodingMask)
+    return false;
+
+  switch (Desc.getOpcode()) {
+  // REX2 + 0xA1 encodes JMPABS.
+  case X86::JMPABS64i:
+    return false;
+  // XSAVE*/XRSTOR* with REX2 trigger #UD.
+  case X86::XSAVE:
+  case X86::XSAVE64:
+  case X86::XSAVEOPT:
+  case X86::XSAVEOPT64:
+  case X86::XSAVEC:
+  case X86::XSAVEC64:
+  case X86::XSAVES:
+  case X86::XSAVES64:
+  case X86::XRSTOR:
+  case X86::XRSTOR64:
+  case X86::XRSTORS:
+  case X86::XRSTORS64:
+    return true;
+  }
+
+  uint8_t Row = getBaseOpcodeFor(TSFlags) >> 4;
+  switch (TSFlags & OpMapMask) {
+  case OB: // Legacy map 0
+    return Row == 0x4 || Row == 0x7 || Row == 0xA || Row == 0xE;
+  case TB: // Legacy map 1
+    return Row == 0x3 || Row == 0x8;
+  default:
+    return false;
+  }
+}
+
 /// \returns true if the MemoryOperand is a 32 extended (zmm16 or higher)
 /// registers, e.g. zmm21, etc.
 static inline bool is32ExtendedReg(MCRegister Reg) {

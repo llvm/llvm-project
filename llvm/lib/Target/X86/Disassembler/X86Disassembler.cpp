@@ -1813,6 +1813,13 @@ X86GenericDisassembler::X86GenericDisassembler(
   llvm_unreachable("Invalid CPU mode");
 }
 
+// REX2 is reserved (#UD) for some legacy opcodes.
+static bool isInvalidREX2(const InternalInstruction &Insn,
+                          const MCInstrInfo &MII) {
+  return Insn.rex2ExtensionPrefix[0] == 0xd5 &&
+         X86II::isREX2Reserved(MII.get(Insn.instructionID));
+}
+
 MCDisassembler::DecodeStatus X86GenericDisassembler::getInstruction(
     MCInst &Instr, uint64_t &Size, ArrayRef<uint8_t> Bytes, uint64_t Address,
     raw_ostream &CStream) const {
@@ -1827,7 +1834,7 @@ MCDisassembler::DecodeStatus X86GenericDisassembler::getInstruction(
 
   if (Bytes.empty() || readPrefixes(&Insn) || readOpcode(&Insn) ||
       getInstructionID(&Insn, MII.get()) || Insn.instructionID == 0 ||
-      readOperands(&Insn)) {
+      isInvalidREX2(Insn, *MII) || readOperands(&Insn)) {
     Size = Insn.readerCursor - Address;
     return Fail;
   }
