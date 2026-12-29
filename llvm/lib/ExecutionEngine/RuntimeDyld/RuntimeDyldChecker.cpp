@@ -526,7 +526,7 @@ private:
         FirstNonDigit = Expr.size();
     }
     return std::make_pair(Expr.substr(0, FirstNonDigit),
-                          Expr.substr(FirstNonDigit));
+                          Expr.substr(FirstNonDigit).ltrim());
   }
 
   // Evaluate a constant numeric expression (hexadecimal or decimal) and
