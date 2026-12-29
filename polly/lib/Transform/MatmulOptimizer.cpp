@@ -16,6 +16,7 @@
 #include "polly/Support/ISLTools.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Sequence.h"
 #include "llvm/ADT/SetOperations.h"
 #include "llvm/ADT/SmallVector.h"
@@ -29,9 +30,12 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/TypeSize.h"
 #include "llvm/Support/raw_ostream.h"
+#include "isl/aff.h"
 #include "isl/ctx.h"
+#include "isl/ilp.h"
 #include "isl/schedule_node.h"
 #include "isl/schedule_type.h"
+#include "isl/set.h"
 #include "isl/union_map.h"
 #include "isl/union_set.h"
 #include <algorithm>
@@ -317,6 +321,36 @@ static isl::map permuteDimensions(isl::map Map, isl::dim DimType,
   return Map;
 }
 
+/// Recover candidate row and column indices for a linearized matrix access.
+/// Return the original access if no constant row stride can be identified.
+static isl::map getMatMulCoordinates(isl::map Access) {
+  if (Access.range_tuple_dim().release() != 1 ||
+      Access.domain_tuple_dim().release() != 3 ||
+      !Access.is_single_valued().is_true())
+    return Access;
+
+  isl::pw_aff Offset = Access.as_pw_multi_aff().at(0);
+  if (!Offset.isa_aff().is_true())
+    return Access;
+
+  // In an offset of the form stride * i + j, the only coefficient greater
+  // than one is the row stride. isMatMulOperandAcc verifies both recovered
+  // indices over the entire statement domain.
+  isl::aff Aff = Offset.as_aff();
+  for (unsigned I = 0; I < 3; ++I) {
+    isl::val Stride =
+        isl::manage(isl_aff_get_coefficient_val(Aff.get(), isl_dim_in, I));
+    if (Stride.is_int().is_true() && Stride.gt(1).is_true()) {
+      isl::pw_aff Row = Offset.scale_down(Stride).floor();
+      isl::pw_aff Col = Offset.mod(Stride);
+      return isl::pw_multi_aff(Row)
+          .flat_range_product(isl::pw_multi_aff(Col))
+          .as_map();
+    }
+  }
+  return Access;
+}
+
 /// Check the form of the access relation.
 ///
 /// Check that the access relation @p AccMap has the form M[i][j], where i
@@ -331,11 +365,9 @@ static isl::map permuteDimensions(isl::map Map, isl::dim DimType,
 ///                  otherwise.
 static bool isMatMulOperandAcc(isl::set Domain, isl::map AccMap, int &FirstPos,
                                int &SecondPos) {
-  isl::space Space = AccMap.get_space();
-  isl::map Universe = isl::map::universe(Space);
-
-  if (unsignedFromIslSize(Space.dim(isl::dim::out)) != 2)
+  if (AccMap.range_tuple_dim().release() != 2)
     return false;
+  isl::map Universe = isl::map::universe(AccMap.get_space());
 
   // MatMul has the form:
   // for (i = 0; i < N; i++)
@@ -346,20 +378,17 @@ static bool isMatMulOperandAcc(isl::set Domain, isl::map AccMap, int &FirstPos,
   // Permutation of three outer loops: 3! = 6 possibilities.
   int FirstDims[] = {0, 0, 1, 1, 2, 2};
   int SecondDims[] = {1, 2, 2, 0, 0, 1};
+  AccMap = AccMap.intersect_domain(Domain);
   for (int i = 0; i < 6; i += 1) {
     auto PossibleMatMul =
         Universe.equate(isl::dim::in, FirstDims[i], isl::dim::out, 0)
             .equate(isl::dim::in, SecondDims[i], isl::dim::out, 1);
 
-    AccMap = AccMap.intersect_domain(Domain);
     PossibleMatMul = PossibleMatMul.intersect_domain(Domain);
 
-    // If AccMap spans entire domain (Non-partial write),
-    // compute FirstPos and SecondPos.
-    // If AccMap != PossibleMatMul here (the two maps have been gisted at
-    // this point), it means that the writes are not complete, or in other
-    // words, it is a Partial write and Partial writes must be rejected.
-    if (AccMap.is_equal(PossibleMatMul)) {
+    // Require the candidate coordinates at every statement instance.
+    // In particular, an access defined on only part of Domain cannot match.
+    if (AccMap.is_equal(PossibleMatMul).is_true()) {
       if (FirstPos != -1 && FirstPos != FirstDims[i])
         continue;
       FirstPos = FirstDims[i];
@@ -388,7 +417,7 @@ static bool isMatMulNonScalarReadAccess(MemoryAccess *MemAccess,
                                         MatMulInfoTy &MMI) {
   if (!MemAccess->isLatestArrayKind() || !MemAccess->isRead())
     return false;
-  auto AccMap = MemAccess->getLatestAccessRelation();
+  isl::map AccMap = getMatMulCoordinates(MemAccess->getLatestAccessRelation());
   isl::set StmtDomain = MemAccess->getStatement()->getDomain();
   if (isMatMulOperandAcc(StmtDomain, AccMap, MMI.i, MMI.j) && !MMI.ReadFromC) {
     MMI.ReadFromC = MemAccess;
@@ -445,29 +474,28 @@ static bool containsOnlyMatrMultAcc(isl::map PartialSchedule,
   return true;
 }
 
-/// Check for dependencies corresponding to the matrix multiplication.
+/// Check that all dependences within the statement follow the reduction
+/// from S(..., k, ...) to S(..., k + 1, ...).
 ///
-/// Check that there is only true dependence of the form
-/// S(..., k, ...) -> S(..., k + 1, …), where S is the SCoP statement
-/// represented by @p Schedule and k is @p Pos. Such a dependence corresponds
-/// to the dependency produced by the matrix multiplication.
-///
-/// @param  Schedule The schedule of the SCoP statement.
-/// @param  D The SCoP dependencies.
-/// @param  Pos The parameter to describe an acceptable true dependence.
-///             In case it has a negative value, try to determine its
-///             acceptable value.
-/// @return True in case dependencies correspond to the matrix multiplication
-///         and false, otherwise.
+/// @param Schedule The schedule of the SCoP statement.
+/// @param D The SCoP dependences.
+/// @param Pos The position of k, inferred from the dependences if negative.
 static bool containsOnlyMatMulDep(isl::map Schedule, const Dependences *D,
                                   int &Pos) {
-  isl::union_map Dep = D->getDependences(Dependences::TYPE_RAW);
-  isl::union_map Red = D->getDependences(Dependences::TYPE_RED);
-  if (!Red.is_null())
-    Dep = Dep.unite(Red);
-  auto DomainSpace = Schedule.get_space().domain();
-  auto Space = DomainSpace.map_from_domain_and_range(DomainSpace);
-  auto Deltas = Dep.extract_map(Space).deltas();
+  isl::space Space = Schedule.get_space().domain().map_from_set();
+  isl::map Flow =
+      D->getDependences(Dependences::TYPE_RAW | Dependences::TYPE_RED)
+          .extract_map(Space);
+
+  // If an input overlaps the result, tiling can move a write before a
+  // read of the same element in another row.
+  isl::map AntiAndOutput =
+      D->getDependences(Dependences::TYPE_WAR | Dependences::TYPE_WAW)
+          .extract_map(Space);
+  if (!AntiAndOutput.is_subset(Flow).is_true())
+    return false;
+
+  isl::set Deltas = Flow.deltas();
   int DeltasDimNum = unsignedFromIslSize(Deltas.dim(isl::dim::set));
   for (int i = 0; i < DeltasDimNum; i++) {
     auto Val = Deltas.plain_get_val_if_fixed(isl::dim::set, i);
@@ -489,9 +517,7 @@ static bool containsOnlyMatMulDep(isl::map Schedule, const Dependences *D,
 ///    memory and has the form S(..., i1, ..., i2, ...) -> M(i1, i2) or
 ///    S(..., i2, ..., i1, ...) -> M(i1, i2), where S is the SCoP statement
 ///    under consideration.
-/// 2. There is only one loop-carried true dependency, and it has the
-///    form S(..., i3, ...) -> S(..., i3 + 1, ...), and there are no
-///    loop-carried or anti dependencies.
+/// 2. All loop-carried dependences follow the reduction along i3.
 /// 3. SCoP contains three access relations, MA2, MA3, and MA4 that represent
 ///    reading from memory and have the form S(..., i3, ...) -> M(i1, i3),
 ///    S(..., i3, ...) -> M(i3, i2), S(...) -> M(i1, i2), respectively,
@@ -517,7 +543,8 @@ static bool containsMatrMult(isl::map PartialSchedule, const Dependences *D,
       continue;
     if (!MemAccessPtr->isWrite())
       return false;
-    auto AccMap = MemAccessPtr->getLatestAccessRelation();
+    isl::map AccMap =
+        getMatMulCoordinates(MemAccessPtr->getLatestAccessRelation());
     if (!isMatMulOperandAcc(Stmt->getDomain(), AccMap, MMI.i, MMI.j))
       return false;
     MMI.WriteToC = MemAccessPtr;
@@ -1079,6 +1106,32 @@ getBandNodeWithOriginDimOrder(isl::schedule_node Node) {
   return Node.insert_partial_schedule(PartialScheduleMultiPwAff);
 }
 
+/// Use the direct kernel when every nonempty iteration box spans at least two
+/// blocks of A in each dimension and a Kc-row panel of B exceeds L2.
+static bool shouldTileLinearMatMul(int BandDims, const MatMulInfoTy &MMI,
+                                   const MacroKernelParamsTy &Params) {
+  isl::set Domain = MMI.A->getStatement()->getDomain();
+  if (BandDims != 3 || Params.Kc <= 1 ||
+      isl_set_is_box(Domain.get()) != isl_bool_true)
+    return false;
+
+  // A bounding box can hide small products when a parameter limits the
+  // number of active rows. Check the smallest extent over all parameter values.
+  auto MinExtent = [&](int Dim) {
+    isl::pw_aff Extent =
+        Domain.dim_max(Dim).sub(Domain.dim_min(Dim)).add_constant(1);
+    return isl::manage(isl_pw_aff_min_val(Extent.release()));
+  };
+  if (!MinExtent(MMI.i).div(2).ge(Params.Mc).is_true() ||
+      !MinExtent(MMI.k).div(2).ge(Params.Kc).is_true())
+    return false;
+
+  // If a panel of B fits in L2, successive rows of A can reuse it directly.
+  isl::val BPanelBytes = MinExtent(MMI.j).mul(Params.Kc).mul(
+      MMI.B->getLatestScopArrayInfo()->getElemSizeInBytes());
+  return BPanelBytes.gt(SecondCacheLevelSize).is_true();
+}
+
 static isl::schedule_node optimizeMatMulPattern(isl::schedule_node Node,
                                                 const TargetTransformInfo *TTI,
                                                 MatMulInfoTy &MMI) {
@@ -1087,6 +1140,16 @@ static isl::schedule_node optimizeMatMulPattern(isl::schedule_node Node,
   assert(DimOutNum > 2 && "In case of the matrix multiplication the loop nest "
                           "and, consequently, the corresponding scheduling "
                           "functions have at least three dimensions.");
+  MemoryAccess *Operands[] = {MMI.A, MMI.B, MMI.ReadFromC, MMI.WriteToC};
+  bool HasLinearAccess = llvm::any_of(Operands, [](MemoryAccess *MA) {
+    return MA->getLatestScopArrayInfo()->getNumberOfDimensions() == 1;
+  });
+  MicroKernelParamsTy MicroKernelParams = getMicroKernelParams(TTI, MMI);
+  MacroKernelParamsTy MacroKernelParams =
+      getMacroKernelParams(TTI, MicroKernelParams, MMI);
+  if (HasLinearAccess &&
+      !shouldTileLinearMatMul(DimOutNum, MMI, MacroKernelParams))
+    return {};
   Node = getBandNodeWithOriginDimOrder(Node);
   Node = permuteBandNodeDimensions(Node, MMI.i, DimOutNum - 3);
   int NewJ = MMI.j == DimOutNum - 3 ? MMI.i : MMI.j;
@@ -1094,12 +1157,11 @@ static isl::schedule_node optimizeMatMulPattern(isl::schedule_node Node,
   Node = permuteBandNodeDimensions(Node, NewJ, DimOutNum - 2);
   NewK = NewK == DimOutNum - 2 ? NewJ : NewK;
   Node = permuteBandNodeDimensions(Node, NewK, DimOutNum - 1);
-  auto MicroKernelParams = getMicroKernelParams(TTI, MMI);
-  auto MacroKernelParams = getMacroKernelParams(TTI, MicroKernelParams, MMI);
   Node = createMacroKernel(Node, MacroKernelParams);
   Node = createMicroKernel(Node, MicroKernelParams);
-  if (MacroKernelParams.Mc == 1 || MacroKernelParams.Nc == 1 ||
-      MacroKernelParams.Kc == 1)
+  // The direct kernel retains the original linear loads and stores.
+  if (HasLinearAccess || MacroKernelParams.Mc == 1 ||
+      MacroKernelParams.Nc == 1 || MacroKernelParams.Kc == 1)
     return Node;
   auto MapOldIndVar = getInductionVariablesSubstitution(Node, MicroKernelParams,
                                                         MacroKernelParams);
