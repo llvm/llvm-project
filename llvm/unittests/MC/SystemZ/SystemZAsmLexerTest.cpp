@@ -614,4 +614,58 @@ TEST_F(SystemZAsmLexerLinux, CheckLabelCasePreserved2) {
   EXPECT_NE(&SymbolExpr->getSymbol(), nullptr);
   EXPECT_EQ((&SymbolExpr->getSymbol())->getName(), StringRef("label"));
 }
+
+// Return Text padded to column 71, Col72 in column 72, then Seq.
+static std::string makeHLASMLine(StringRef Text, char Col72,
+                                 StringRef Seq = "") {
+  std::string Line = Text.str();
+  Line.resize(71, ' ');
+  return Line + Col72 + Seq.str();
+}
+
+TEST_F(SystemZAsmLexerZOS, CheckHLASMContinuation) {
+  std::string Cont(15, ' ');
+  std::string Col71 = "LHI " + std::string(64, ' ') + "ABC";
+  std::pair<std::string, StringRef> Cases[] = {
+      {makeHLASMLine("LHI 1,", 'X', "SEQ00001") + "\n" + Cont + "2\n",
+       "LHI 1 , 2 EOS "},
+      {makeHLASMLine("LHI 1,", 'X') + "\r\n" + Cont + "2\r\n",
+       "LHI 1 , 2 EOS "},
+      // A name or number ending in column 71 stops before column 72.
+      {makeHLASMLine(Col71, 'X') + "\n" + Cont + "DEF\n", "LHI ABC DEF EOS "},
+      {makeHLASMLine("LHI " + std::string(65, ' ') + "12", '9') + "\n" + Cont +
+           "34\n",
+       "LHI 12 34 EOS "},
+      // Not continued: blank column 72, or a line shorter than 72 columns.
+      {makeHLASMLine(Col71, ' ') + "\n" + Cont + "DEF\n",
+       "LHI ABC EOS DEF EOS "},
+      {Col71 + "\n" + Cont + "DEF\n", "LHI ABC EOS DEF EOS "},
+      {makeHLASMLine("LHI 1,", 'X') + "\nABC" + std::string(12, ' ') + "2\n",
+       "LHI 1 , error 2 EOS "},
+      // A blank column 16 starts a comment, which may itself be continued.
+      {makeHLASMLine("LHI 1,", 'X') + "\n" + Cont + " COMMENT 2\nABC\n",
+       "LHI 1 , EOS ABC EOS "},
+      {makeHLASMLine("LHI 1,", 'X') + "\n" +
+           makeHLASMLine(Cont + " COMMENT", 'X') + "\n" + Cont + "2\n",
+       "LHI 1 , 2 EOS "},
+  };
+  std::string AsmStr, Expected;
+  for (auto &[Asm, Toks] : Cases) {
+    AsmStr += Asm;
+    Expected += Toks;
+  }
+  setupCallToAsmParser(AsmStr);
+  AsmLexer &Lexer = Parser->getLexer();
+  std::string Toks;
+  for (Lexer.Lex(); Lexer.isNot(AsmToken::Eof); Lexer.Lex()) {
+    if (Lexer.is(AsmToken::Space))
+      continue;
+    Toks += Lexer.is(AsmToken::EndOfStatement) ? "EOS"
+            : Lexer.is(AsmToken::Error)        ? "error"
+                                               : Lexer.getTok().getString();
+    Toks += ' ';
+  }
+  EXPECT_EQ(Toks, Expected);
+  EXPECT_EQ(Lexer.getErr(), "continuation line must be blank in columns 1-15");
+}
 } // end anonymous namespace
