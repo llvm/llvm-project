@@ -205,20 +205,29 @@ bool ValueObjectVariable::UpdateValue() {
       if (compiler_type.IsValid()) {
         m_value.SetCompilerType(compiler_type);
 
-        // A variable can be smaller than the register it lives in, e.g. an int
-        // in the low half of RCX. Drop the register's other bits, or they would
-        // become part of the value for users of the Scalar, such as
-        // GetValueAsSigned().
+        // An integer variable can be smaller than the register it lives in,
+        // e.g. an int in the low half of RCX. Drop the register's other bits,
+        // or they would become part of the value for users of the Scalar, such
+        // as GetValueAsSigned(). Then widen types smaller than int, as
+        // CompilerType::GetValueAsScalar() does for variables in memory.
         Scalar &scalar = m_value.GetScalar();
+        const lldb::Encoding encoding = compiler_type.GetEncoding();
         if (m_value.GetValueType() == Value::ValueType::Scalar &&
             m_resolved_value.GetContextType() ==
                 Value::ContextType::RegisterInfo &&
-            scalar.GetType() == Scalar::e_int) {
+            scalar.GetType() == Scalar::e_int &&
+            (encoding == lldb::eEncodingSint ||
+             encoding == lldb::eEncodingUint)) {
           std::optional<uint64_t> type_size =
               llvm::expectedToOptional(compiler_type.GetByteSize(
                   exe_ctx.GetBestExecutionContextScope()));
-          if (type_size && *type_size > 0 && *type_size < scalar.GetByteSize())
-            scalar.TruncOrExtendTo(*type_size * 8, /*sign=*/false);
+          if (type_size && *type_size > 0 &&
+              *type_size < scalar.GetByteSize()) {
+            const bool is_signed = encoding == lldb::eEncodingSint;
+            scalar.TruncOrExtendTo(*type_size * 8, is_signed);
+            if (*type_size < sizeof(int))
+              scalar.TruncOrExtendTo(sizeof(int) * 8, is_signed);
+          }
         }
 
         if (lldb::ProcessSP process_sp = GetProcessSP())
