@@ -105,3 +105,30 @@ llvm.func @tma_load_cluster_tile_gather4_override_addr(%dst : !llvm.ptr<7>, %tma
 
   llvm.return
 }
+
+llvm.func @tma_load_cluster_override_validate_pattern(%dst : !llvm.ptr<7>, %tma_desc : !llvm.ptr, %mbar : !llvm.ptr<3>, %override_addr : !llvm.ptr<1>, %d0 : i32, %d1 : i32, %d2 : i32, %off0 : i16, %ts0 : i16, %ts1 : i16, %stride : i32, %upper : i16, %mc : i16, %mc32 : i32, %ch : i64) {
+  // CHECK-LABEL: define void @tma_load_cluster_override_validate_pattern(ptr addrspace(7) %0, ptr %1, ptr addrspace(3) %2, ptr addrspace(1) %3, i32 %4, i32 %5, i32 %6, i16 %7, i16 %8, i16 %9, i32 %10, i16 %11, i16 %12, i32 %13, i64 %14) {
+  // CHECK-NEXT: call void @llvm.nvvm.cp.async.bulk.tensor.g2s.tile.override.addr.1d.i16(ptr addrspace(7) %0, ptr addrspace(3) %2, ptr %1, ptr addrspace(1) %3, i32 %4, i16 0, i64 0, i1 false, i1 false, i32 0, /* flag_valid_pattern=disabled */ i32 0)
+  // CHECK-NEXT: call void @llvm.nvvm.cp.async.bulk.tensor.g2s.tile.override.addr.1d.i16(ptr addrspace(7) %0, ptr addrspace(3) %2, ptr %1, ptr addrspace(1) %3, i32 %4, i16 0, i64 0, i1 false, i1 false, i32 0, /* flag_valid_pattern=per_16bytes::80000000 */ i32 1)
+  // CHECK-NEXT: call void @llvm.nvvm.cp.async.bulk.tensor.g2s.tile.override.addr.1d.i16(ptr addrspace(7) %0, ptr addrspace(3) %2, ptr %1, ptr addrspace(1) %3, i32 %4, i16 0, i64 0, i1 false, i1 false, i32 0, /* flag_valid_pattern=per_16bytes::8000 */ i32 2)
+  // CHECK-NEXT: call void @llvm.nvvm.cp.async.bulk.tensor.g2s.tile.override.addr.1d.i16(ptr addrspace(7) %0, ptr addrspace(3) %2, ptr %1, ptr addrspace(1) %3, i32 %4, i16 0, i64 0, i1 false, i1 false, i32 0, /* flag_valid_pattern=per_16bytes::80 */ i32 3)
+  // CHECK-NEXT: call void @llvm.nvvm.cp.async.bulk.tensor.g2s.tile.override.addr.1d.i16(ptr addrspace(7) %0, ptr addrspace(3) %2, ptr %1, ptr addrspace(1) %3, i32 %4, i16 0, i64 0, i1 false, i1 false, i32 0, /* flag_valid_pattern=per_16bytes::8 */ i32 4)
+  // CHECK-NEXT: call void @llvm.nvvm.cp.async.bulk.tensor.g2s.tile.override.addr.1d.i16(ptr addrspace(7) %0, ptr addrspace(3) %2, ptr %1, ptr addrspace(1) %3, i32 %4, i16 0, i64 0, i1 false, i1 false, i32 0, /* flag_valid_pattern=per_element::ff */ i32 5)
+  // CHECK-NEXT: call void @llvm.nvvm.cp.async.bulk.tensor.g2s.im2col.override.addr.3d.i16(ptr addrspace(7) %0, ptr addrspace(3) %2, ptr %1, ptr addrspace(1) %3, i32 %4, i32 %5, i32 %6, i16 %7, i16 %12, i64 %14, i1 true, i1 true, i32 1, /* flag_valid_pattern=per_16bytes::8000 */ i32 2)
+  // CHECK-NEXT: call void @llvm.nvvm.cp.async.bulk.tensor.g2s.tile.override.addr.dim.1d(ptr addrspace(7) %0, ptr addrspace(3) %2, ptr %1, ptr addrspace(1) %3, i16 %8, i32 %4, i32 0, i64 0, i1 false, i1 false, i32 0, /* flag_valid_pattern=per_16bytes::80 */ i32 3)
+  // CHECK-NEXT: call void @llvm.nvvm.cp.async.bulk.tensor.g2s.tile.override.addr.dim.stride.2d(ptr addrspace(7) %0, ptr addrspace(3) %2, ptr %1, ptr addrspace(1) %3, i16 %8, i16 %9, i32 %10, i16 %11, i32 %4, i32 %5, i32 %13, i64 %14, i1 true, i1 true, i32 2, /* flag_valid_pattern=per_element::ff */ i32 5)
+  // CHECK-NEXT: ret void
+  // CHECK-NEXT: }
+  nvvm.cp.async.bulk.tensor.shared.cluster.global.override %dst, %tma_desc, %mbar, %override_addr, box[%d0] validate_pattern = none : !llvm.ptr<7>, !llvm.ptr, !llvm.ptr<1>
+  nvvm.cp.async.bulk.tensor.shared.cluster.global.override %dst, %tma_desc, %mbar, %override_addr, box[%d0] validate_pattern = per_16bytes_80000000 : !llvm.ptr<7>, !llvm.ptr, !llvm.ptr<1>
+  nvvm.cp.async.bulk.tensor.shared.cluster.global.override %dst, %tma_desc, %mbar, %override_addr, box[%d0] validate_pattern = per_16bytes_8000 : !llvm.ptr<7>, !llvm.ptr, !llvm.ptr<1>
+  nvvm.cp.async.bulk.tensor.shared.cluster.global.override %dst, %tma_desc, %mbar, %override_addr, box[%d0] validate_pattern = per_16bytes_80 : !llvm.ptr<7>, !llvm.ptr, !llvm.ptr<1>
+  nvvm.cp.async.bulk.tensor.shared.cluster.global.override %dst, %tma_desc, %mbar, %override_addr, box[%d0] validate_pattern = per_16bytes_8 : !llvm.ptr<7>, !llvm.ptr, !llvm.ptr<1>
+  nvvm.cp.async.bulk.tensor.shared.cluster.global.override %dst, %tma_desc, %mbar, %override_addr, box[%d0] validate_pattern = per_element_ff : !llvm.ptr<7>, !llvm.ptr, !llvm.ptr<1>
+
+  nvvm.cp.async.bulk.tensor.shared.cluster.global.override %dst, %tma_desc, %mbar, %override_addr, box[%d0, %d1, %d2] im2col[%off0] multicast_mask = %mc l2_cache_hint = %ch validate_pattern = per_16bytes_8000 mode = im2col group = cta_1 : !llvm.ptr<7>, !llvm.ptr, !llvm.ptr<1>, i16
+  nvvm.cp.async.bulk.tensor.shared.cluster.global.override %dst, %tma_desc, %mbar, %override_addr, box[%d0] tensor_size[%ts0] validate_pattern = per_16bytes_80 : !llvm.ptr<7>, !llvm.ptr, !llvm.ptr<1>
+  nvvm.cp.async.bulk.tensor.shared.cluster.global.override %dst, %tma_desc, %mbar, %override_addr, box[%d0, %d1] tensor_size[%ts0, %ts1] lower_stride[%stride] upper_stride[%upper] multicast_mask = %mc32 l2_cache_hint = %ch validate_pattern = per_element_ff group = cta_2 : !llvm.ptr<7>, !llvm.ptr, !llvm.ptr<1>, i32
+
+  llvm.return
+}

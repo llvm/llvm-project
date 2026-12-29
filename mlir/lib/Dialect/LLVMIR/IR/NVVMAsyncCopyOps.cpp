@@ -733,8 +733,8 @@ CpAsyncBulkTensorGlobalToSharedClusterOverrideAddrOp::getIntrinsicIDAndArgs(
   llvm::Value *cacheHintArg =
       hasCacheHint ? mt.lookupValue(cacheHint) : builder.getInt64(0);
 
-  // flag_valid_pattern = disabled
-  llvm::Value *flagValidPattern = builder.getInt32(0);
+  llvm::Value *flagValidPattern =
+      builder.getInt32(static_cast<int32_t>(thisOp.getValidatePattern()));
 
   if (!isCTAOnly) {
     // The dim/stride override variants take only a 32-bit multicast mask.

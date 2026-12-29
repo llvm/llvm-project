@@ -4401,6 +4401,7 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOverrideAddrOp :
     Optional<AnyTypeOf<[I16, I32]>>:$multicastMask,
     Optional<I64>:$l2CacheHint,
     OptionalAttr<CTAGroupKindAttr>:$group,
+    DefaultValuedAttr<ValidatePatternAttr, "ValidatePattern::NONE">:$validatePattern,
     DefaultValuedAttr<TMALoadModeAttr, "TMALoadMode::TILE">:$mode);
 
   let summary = "Async bulk tensor copy from global to shared::cluster or "
@@ -4425,8 +4426,18 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOverrideAddrOp :
       global dimensions and strides.
 
     Each `tensorSize` element holds an 8-bit value in its low byte.
-    `upperStride` packs the 4-bit upper bits of each stride, starting with
-    the first stride in the least significant nibble.
+    `lowerStride` holds one `i32` value per stride, and `upperStride` packs
+    one 4-bit value per stride, starting with the first stride in the least
+    significant nibble. The unused bits of `upperStride` must be zero. The
+    effective global stride is
+    `global_stride[i] = (lowerStride[i] + (upper[i] << 32)) << 4`, where
+    `upper[i]` is the i-th 4-bit value in `upperStride`.
+
+    `overrideAddr` must be 16-byte aligned, otherwise, a runtime error is
+    raised. The behavior is undefined unless the memory range
+    `[overrideAddr, overrideAddr + CU_DEVICE_ATTRIBUTE_TENSOR_MAP_LARGE_ALLOC_MIN_SIZE)`
+    is allocated and accessible during execution, and, with the
+    `override.addr.dim*` variants, all the `coordinates` are zero.
 
     The optional `multicastMask` (`i16` or `i32`) and `group` are supported
     only with shared::cluster; the `override.addr.dim*` variants require an
@@ -4434,15 +4445,20 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOverrideAddrOp :
     `l2CacheHint` otherwise follow the same rules as
     `nvvm.cp.async.bulk.tensor.shared.cluster.global`.
 
+    The `validatePattern` attribute selects data-validity reporting for the
+    copy (`none` disables it); see `#nvvm.validate_pattern` for the supported
+    patterns and their requirements.
+
     Examples:
     ```mlir
     // override.addr (im2col, 3D) with a 16-bit multicast mask
     nvvm.cp.async.bulk.tensor.shared.cluster.global.override %dst, %desc, %mbar, %addr, box[%d0, %d1, %d2]
       im2col[%off0] multicast_mask = %mc mode = im2col : !llvm.ptr<7>, !llvm.ptr, !llvm.ptr<1>, i16
 
-    // override.addr.dim.stride (tile, 2D) into shared::cta
+    // override.addr.dim.stride (tile, 2D) into shared::cta with data-validity reporting
     nvvm.cp.async.bulk.tensor.shared.cluster.global.override %dst, %desc, %mbar, %addr, box[%zero, %zero]
-      tensor_size[%ts0, %ts1] lower_stride[%stride] upper_stride[%upper] : !llvm.ptr<3>, !llvm.ptr, !llvm.ptr<1>
+      tensor_size[%ts0, %ts1] lower_stride[%stride] upper_stride[%upper] validate_pattern = per_16bytes_8000
+      : !llvm.ptr<3>, !llvm.ptr, !llvm.ptr<1>
     ```
 
     [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-cp-async-bulk-tensor)
@@ -4461,6 +4477,7 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOverrideAddrOp :
       | `upper_stride` `[` $upperStride `]`
       | `multicast_mask` `=` $multicastMask
       | `l2_cache_hint` `=` $l2CacheHint
+      | `validate_pattern` `=` enum($validatePattern)
       | `mode` `=` enum($mode)
       | `group` `=` custom<CTAGroup>($group)
     )

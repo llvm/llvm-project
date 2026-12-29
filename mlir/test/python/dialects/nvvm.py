@@ -426,17 +426,6 @@ def test_mbarrier_wait_results():
 # CHECK-NEXT: nvvm.mbarrier.try_wait %{{.*}}, %{{.*}} phase = primary : !llvm.ptr<3>, i64 -> !llvm.struct<(i1, i1, i32)>
 
 
-# CHECK-LABEL: TEST: test_confined_enum_attr
-@constructAndPrintInModule
-def test_confined_enum_attr():
-    @func.FuncOp.from_py_func(T.f32())
-    def sqrt(x):
-        # `rnd` is a named `ConfinedAttr` of `FPRoundingModeAttr` and is built
-        # with the builder of the latter.
-        # CHECK: nvvm.sqrt %{{.*}}, rnd = <rn> : f32
-        nvvm.sqrt(x, nvvm.FPRoundingMode.RN)
-
-
 # CHECK-LABEL: TEST: test_tma_load_override
 @constructAndPrintInModule
 def test_tma_load_override():
@@ -506,7 +495,8 @@ def test_tma_load_override():
         nvvm.cp_async_bulk_tensor_shared_cluster_global_override(
             dst_cta, tmap, mbar, addr, [crd], [], [i16_val], []
         )
-        # Dimension and stride override (tile, 2D) with a 32-bit multicast mask.
+        # Dimension and stride override (tile, 2D) with a 32-bit multicast mask
+        # and data-validity reporting.
         nvvm.cp_async_bulk_tensor_shared_cluster_global_override(
             dst_cluster,
             tmap,
@@ -518,6 +508,7 @@ def test_tma_load_override():
             [stride],
             upper_stride=upper,
             multicast_mask=mc32,
+            validate_pattern=nvvm.ValidatePattern.PER_16BYTES_8000,
         )
 
 
@@ -527,5 +518,16 @@ def test_tma_load_override():
 # CHECK-NEXT: nvvm.cp.async.bulk.tensor.shared.cluster.global.override %[[DST_CLUSTER]], %[[TMAP]], %[[MBAR]], %[[ADDR]], box[%[[CRD]], %[[CRD]], %[[CRD]]] im2col[%[[I16_VAL]]] multicast_mask = %[[MC16]] l2_cache_hint = %[[CH]] mode = im2col group = cta_2 : !llvm.ptr<7>, !llvm.ptr, <1>, i16
 # CHECK-NEXT: nvvm.cp.async.bulk.tensor.shared.cluster.global.override %[[DST_CTA]], %[[TMAP]], %[[MBAR]], %[[ADDR]], box[%[[CRD]], %[[CRD]], %[[CRD]], %[[CRD]], %[[CRD]]] mode = tile_gather4 : !llvm.ptr<3>, !llvm.ptr, <1>{{$}}
 # CHECK-NEXT: nvvm.cp.async.bulk.tensor.shared.cluster.global.override %[[DST_CTA]], %[[TMAP]], %[[MBAR]], %[[ADDR]], box[%[[CRD]]] tensor_size[%[[I16_VAL]]] : !llvm.ptr<3>, !llvm.ptr, <1>{{$}}
-# CHECK-NEXT: nvvm.cp.async.bulk.tensor.shared.cluster.global.override %[[DST_CLUSTER]], %[[TMAP]], %[[MBAR]], %[[ADDR]], box[%[[CRD]], %[[CRD]]] tensor_size[%[[I16_VAL]], %[[I16_VAL]]] lower_stride[%[[STRIDE]]] upper_stride[%[[UPPER]]] multicast_mask = %[[MC32]] : !llvm.ptr<7>, !llvm.ptr, <1>, i32
+# CHECK-NEXT: nvvm.cp.async.bulk.tensor.shared.cluster.global.override %[[DST_CLUSTER]], %[[TMAP]], %[[MBAR]], %[[ADDR]], box[%[[CRD]], %[[CRD]]] tensor_size[%[[I16_VAL]], %[[I16_VAL]]] lower_stride[%[[STRIDE]]] upper_stride[%[[UPPER]]] multicast_mask = %[[MC32]] validate_pattern = per_16bytes_8000 : !llvm.ptr<7>, !llvm.ptr, <1>, i32
 # CHECK-NEXT: return
+
+
+# CHECK-LABEL: TEST: test_confined_enum_attr
+@constructAndPrintInModule
+def test_confined_enum_attr():
+    @func.FuncOp.from_py_func(T.f32())
+    def sqrt(x):
+        # `rnd` is a named `ConfinedAttr` of `FPRoundingModeAttr` and is built
+        # with the builder of the latter.
+        # CHECK: nvvm.sqrt %{{.*}}, rnd = <rn> : f32
+        nvvm.sqrt(x, nvvm.FPRoundingMode.RN)
