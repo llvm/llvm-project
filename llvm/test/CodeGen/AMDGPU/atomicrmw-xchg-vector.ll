@@ -1008,7 +1008,7 @@ define <4 x i8> @atomicrmw_xchg_local_v4i8(ptr addrspace(3) %ptr, <4 x i8> %val)
 ; GFX12-GISEL-NEXT:    s_cbranch_execnz .LBB33_1
 ; GFX12-GISEL-NEXT:  ; %bb.2: ; %atomicrmw.end
 ; GFX12-GISEL-NEXT:    s_or_b32 exec_lo, exec_lo, s0
-; GFX12-GISEL-NEXT:    v_mov_b32_e32 v0, v5
+; GFX12-GISEL-NEXT:    v_mov_b16_e32 v0.l, v5.l
 ; GFX12-GISEL-NEXT:    s_setpc_b64 s[30:31]
   %result = atomicrmw xchg ptr addrspace(3) %ptr, <4 x i8> %val seq_cst, align 4
   ret <4 x i8> %result

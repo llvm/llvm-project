@@ -4522,11 +4522,8 @@ define { half, half } @select_half_pair_optnone(i1 %c, { half, half } %a, { half
 ; GFX11-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX11-TRUE16-NEXT:    v_and_b32_e64 v0, 1, v0
 ; GFX11-TRUE16-NEXT:    v_cmp_eq_u32_e64 s0, v0, 1
-; GFX11-TRUE16-NEXT:    v_perm_b32 v0, v1, v3, 0x5040100
-; GFX11-TRUE16-NEXT:    v_cndmask_b16 v0.l, v0.l, v0.h, s0
-; GFX11-TRUE16-NEXT:    v_mov_b16_e32 v0.h, v4.l
-; GFX11-TRUE16-NEXT:    v_mov_b16_e32 v1.l, v2.l
-; GFX11-TRUE16-NEXT:    v_cndmask_b16 v1.l, v0.h, v1.l, s0
+; GFX11-TRUE16-NEXT:    v_cndmask_b16 v0.l, v3.l, v1.l, s0
+; GFX11-TRUE16-NEXT:    v_cndmask_b16 v1.l, v4.l, v2.l, s0
 ; GFX11-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-FAKE16-LABEL: select_half_pair_optnone:

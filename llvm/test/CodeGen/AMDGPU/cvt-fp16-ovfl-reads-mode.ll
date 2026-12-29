@@ -338,8 +338,8 @@ define i16 @cvt_pk_fp8_f16(<2 x half> %src) {
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
   ; CHECK-NEXT:   [[V_CVT_PK_FP8_F16_t16_e64_:%[0-9]+]]:vgpr_16 = V_CVT_PK_FP8_F16_t16_e64 0, [[COPY]], 0, implicit $mode, implicit $exec
-  ; CHECK-NEXT:   $vgpr0 = COPY [[V_CVT_PK_FP8_F16_t16_e64_]]
-  ; CHECK-NEXT:   SI_RETURN implicit $vgpr0
+  ; CHECK-NEXT:   $vgpr0_lo16 = COPY [[V_CVT_PK_FP8_F16_t16_e64_]]
+  ; CHECK-NEXT:   SI_RETURN implicit $vgpr0_lo16
   %cvt = call i16 @llvm.amdgcn.cvt.pk.fp8.f16(<2 x half> %src)
   ret i16 %cvt
 }
@@ -347,13 +347,12 @@ define i16 @cvt_pk_fp8_f16(<2 x half> %src) {
 define i32 @cvt_sr_fp8_f16(half %src, i32 %sr, i32 %old) {
   ; CHECK-LABEL: name: cvt_sr_fp8_f16
   ; CHECK: bb.0 (%ir-block.0):
-  ; CHECK-NEXT:   liveins: $vgpr0, $vgpr1, $vgpr2
+  ; CHECK-NEXT:   liveins: $vgpr0_lo16, $vgpr1, $vgpr2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr2
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:vgpr_32 = COPY $vgpr1
-  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:vgpr_32 = COPY $vgpr0
-  ; CHECK-NEXT:   [[COPY3:%[0-9]+]]:vgpr_16_lo16 = COPY [[COPY2]]
-  ; CHECK-NEXT:   [[V_CVT_SR_FP8_F16_t16_e64_:%[0-9]+]]:vgpr_32 = V_CVT_SR_FP8_F16_t16_e64 0, [[COPY3]], 0, [[COPY1]], [[COPY]], 0, implicit $mode, implicit $exec
+  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:vgpr_16_lo16 = COPY $vgpr0_lo16
+  ; CHECK-NEXT:   [[V_CVT_SR_FP8_F16_t16_e64_:%[0-9]+]]:vgpr_32 = V_CVT_SR_FP8_F16_t16_e64 0, [[COPY2]], 0, [[COPY1]], [[COPY]], 0, implicit $mode, implicit $exec
   ; CHECK-NEXT:   $vgpr0 = COPY [[V_CVT_SR_FP8_F16_t16_e64_]]
   ; CHECK-NEXT:   SI_RETURN implicit $vgpr0
   %cvt = call i32 @llvm.amdgcn.cvt.sr.fp8.f16(half %src, i32 %sr, i32 %old, i32 0)
@@ -367,8 +366,8 @@ define i16 @cvt_pk_bf8_f16(<2 x half> %src) {
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
   ; CHECK-NEXT:   [[V_CVT_PK_BF8_F16_t16_e64_:%[0-9]+]]:vgpr_16 = V_CVT_PK_BF8_F16_t16_e64 0, [[COPY]], 0, implicit $mode, implicit $exec
-  ; CHECK-NEXT:   $vgpr0 = COPY [[V_CVT_PK_BF8_F16_t16_e64_]]
-  ; CHECK-NEXT:   SI_RETURN implicit $vgpr0
+  ; CHECK-NEXT:   $vgpr0_lo16 = COPY [[V_CVT_PK_BF8_F16_t16_e64_]]
+  ; CHECK-NEXT:   SI_RETURN implicit $vgpr0_lo16
   %cvt = call i16 @llvm.amdgcn.cvt.pk.bf8.f16(<2 x half> %src)
   ret i16 %cvt
 }
@@ -376,13 +375,12 @@ define i16 @cvt_pk_bf8_f16(<2 x half> %src) {
 define i32 @cvt_sr_bf8_f16(half %src, i32 %sr, i32 %old) {
   ; CHECK-LABEL: name: cvt_sr_bf8_f16
   ; CHECK: bb.0 (%ir-block.0):
-  ; CHECK-NEXT:   liveins: $vgpr0, $vgpr1, $vgpr2
+  ; CHECK-NEXT:   liveins: $vgpr0_lo16, $vgpr1, $vgpr2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr2
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:vgpr_32 = COPY $vgpr1
-  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:vgpr_32 = COPY $vgpr0
-  ; CHECK-NEXT:   [[COPY3:%[0-9]+]]:vgpr_16_lo16 = COPY [[COPY2]]
-  ; CHECK-NEXT:   [[V_CVT_SR_BF8_F16_t16_e64_:%[0-9]+]]:vgpr_32 = V_CVT_SR_BF8_F16_t16_e64 0, [[COPY3]], 0, [[COPY1]], [[COPY]], 0, implicit $mode, implicit $exec
+  ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:vgpr_16_lo16 = COPY $vgpr0_lo16
+  ; CHECK-NEXT:   [[V_CVT_SR_BF8_F16_t16_e64_:%[0-9]+]]:vgpr_32 = V_CVT_SR_BF8_F16_t16_e64 0, [[COPY2]], 0, [[COPY1]], [[COPY]], 0, implicit $mode, implicit $exec
   ; CHECK-NEXT:   $vgpr0 = COPY [[V_CVT_SR_BF8_F16_t16_e64_]]
   ; CHECK-NEXT:   SI_RETURN implicit $vgpr0
   %cvt = call i32 @llvm.amdgcn.cvt.sr.bf8.f16(half %src, i32 %sr, i32 %old, i32 0)

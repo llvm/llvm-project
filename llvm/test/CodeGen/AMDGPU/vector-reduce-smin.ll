@@ -472,11 +472,11 @@ define i8 @test_vector_reduce_smin_v4i8(<4 x i8> %v) {
 ; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v3, v3, 0, 8
 ; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v1, v1, 0, 8
 ; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v2, v2, 0, 8
+; GFX11-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-SDAG-TRUE16-NEXT:    v_min_i16 v0.h, v1.l, v3.l
+; GFX11-SDAG-TRUE16-NEXT:    v_lshlrev_b16 v1.l, 8, v0.h
 ; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v0, v0, 0, 8
-; GFX11-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-SDAG-TRUE16-NEXT:    v_min_i16 v1.l, v1.l, v3.l
-; GFX11-SDAG-TRUE16-NEXT:    v_lshlrev_b16 v1.l, 8, v1.l
-; GFX11-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-SDAG-TRUE16-NEXT:    v_lshrrev_b32_e32 v1, 8, v1
 ; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v1, v1, 0, 8
 ; GFX11-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
@@ -506,25 +506,25 @@ define i8 @test_vector_reduce_smin_v4i8(<4 x i8> %v) {
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v1, v1, 0, 8
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v3, v3, 0, 8
 ; GFX11-GISEL-TRUE16-NEXT:    s_sext_i32_i8 s0, s0
-; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v2, v2, 0, 8
-; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v0, v0, 0, 8
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_1) | instid1(VALU_DEP_4)
-; GFX11-GISEL-TRUE16-NEXT:    v_min_i16 v1.l, v1.l, v3.l
+; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_3)
+; GFX11-GISEL-TRUE16-NEXT:    v_min_i16 v0.h, v1.l, v3.l
+; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v1, v2, 0, 8
 ; GFX11-GISEL-TRUE16-NEXT:    v_min3_i16 v3.l, v3.l, s0, s0
-; GFX11-GISEL-TRUE16-NEXT:    v_min3_i16 v5.l, v2.l, s0, s0
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_1) | instid1(VALU_DEP_3)
-; GFX11-GISEL-TRUE16-NEXT:    v_min_i16 v4.l, v1.l, s0
-; GFX11-GISEL-TRUE16-NEXT:    v_min3_i16 v0.l, v0.l, v2.l, v1.l
-; GFX11-GISEL-TRUE16-NEXT:    v_and_b32_e32 v1, 0xff, v5
+; GFX11-GISEL-TRUE16-NEXT:    v_min_i16 v2.l, v0.h, s0
+; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v4, v0, 0, 8
+; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX11-GISEL-TRUE16-NEXT:    v_min3_i16 v0.l, v1.l, s0, s0
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b32_e32 v2, 0xff, v2
+; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX11-GISEL-TRUE16-NEXT:    v_min3_i16 v1.l, v4.l, v1.l, v0.h
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b32_e32 v0, 0xff, v0
 ; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX11-GISEL-TRUE16-NEXT:    v_and_b32_e32 v4, 0xff, v4
-; GFX11-GISEL-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-GISEL-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 8, v4
-; GFX11-GISEL-TRUE16-NEXT:    v_and_or_b32 v0, v0, 0xff, v2
+; GFX11-GISEL-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 8, v2
+; GFX11-GISEL-TRUE16-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
+; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; GFX11-GISEL-TRUE16-NEXT:    v_and_or_b32 v1, v1, 0xff, v2
 ; GFX11-GISEL-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 24, v3
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-GISEL-TRUE16-NEXT:    v_or3_b32 v0, v0, v1, v2
+; GFX11-GISEL-TRUE16-NEXT:    v_or3_b32 v0, v1, v0, v2
 ; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-GISEL-FAKE16-LABEL: test_vector_reduce_smin_v4i8:
@@ -564,11 +564,11 @@ define i8 @test_vector_reduce_smin_v4i8(<4 x i8> %v) {
 ; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v3, v3, 0, 8
 ; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v1, v1, 0, 8
 ; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v2, v2, 0, 8
+; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX12-SDAG-TRUE16-NEXT:    v_min_i16 v0.h, v1.l, v3.l
+; GFX12-SDAG-TRUE16-NEXT:    v_lshlrev_b16 v1.l, 8, v0.h
 ; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v0, v0, 0, 8
-; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX12-SDAG-TRUE16-NEXT:    v_min_i16 v1.l, v1.l, v3.l
-; GFX12-SDAG-TRUE16-NEXT:    v_lshlrev_b16 v1.l, 8, v1.l
-; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX12-SDAG-TRUE16-NEXT:    v_lshrrev_b32_e32 v1, 8, v1
 ; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v1, v1, 0, 8
 ; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
@@ -606,25 +606,26 @@ define i8 @test_vector_reduce_smin_v4i8(<4 x i8> %v) {
 ; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v1, v1, 0, 8
 ; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v3, v3, 0, 8
 ; GFX12-GISEL-TRUE16-NEXT:    s_sext_i32_i8 s0, s0
-; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v2, v2, 0, 8
-; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v0, v0, 0, 8
-; GFX12-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_3) | instid1(VALU_DEP_3)
-; GFX12-GISEL-TRUE16-NEXT:    v_min_i16 v1.l, v1.l, v3.l
+; GFX12-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_3) | instid1(VALU_DEP_3)
+; GFX12-GISEL-TRUE16-NEXT:    v_min_i16 v0.h, v1.l, v3.l
+; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v1, v2, 0, 8
 ; GFX12-GISEL-TRUE16-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-GISEL-TRUE16-NEXT:    v_min3_i16 v3.l, v3.l, s0, s0
-; GFX12-GISEL-TRUE16-NEXT:    v_min3_i16 v5.l, v2.l, s0, s0
-; GFX12-GISEL-TRUE16-NEXT:    v_min_i16 v4.l, v1.l, s0
-; GFX12-GISEL-TRUE16-NEXT:    v_min3_i16 v0.l, v0.l, v2.l, v1.l
+; GFX12-GISEL-TRUE16-NEXT:    v_min_i16 v2.l, v0.h, s0
+; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v4, v0, 0, 8
+; GFX12-GISEL-TRUE16-NEXT:    v_min3_i16 v0.l, v1.l, s0, s0
 ; GFX12-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
-; GFX12-GISEL-TRUE16-NEXT:    v_and_b32_e32 v1, 0xff, v5
-; GFX12-GISEL-TRUE16-NEXT:    v_and_b32_e32 v4, 0xff, v4
+; GFX12-GISEL-TRUE16-NEXT:    v_and_b32_e32 v2, 0xff, v2
+; GFX12-GISEL-TRUE16-NEXT:    v_min3_i16 v1.l, v4.l, v1.l, v0.h
+; GFX12-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX12-GISEL-TRUE16-NEXT:    v_and_b32_e32 v0, 0xff, v0
+; GFX12-GISEL-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 8, v2
 ; GFX12-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX12-GISEL-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
-; GFX12-GISEL-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 8, v4
-; GFX12-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
-; GFX12-GISEL-TRUE16-NEXT:    v_and_or_b32 v0, v0, 0xff, v2
+; GFX12-GISEL-TRUE16-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
+; GFX12-GISEL-TRUE16-NEXT:    v_and_or_b32 v1, v1, 0xff, v2
 ; GFX12-GISEL-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 24, v3
-; GFX12-GISEL-TRUE16-NEXT:    v_or3_b32 v0, v0, v1, v2
+; GFX12-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX12-GISEL-TRUE16-NEXT:    v_or3_b32 v0, v1, v0, v2
 ; GFX12-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX12-GISEL-FAKE16-LABEL: test_vector_reduce_smin_v4i8:
@@ -851,23 +852,20 @@ define i8 @test_vector_reduce_smin_v8i8(<8 x i8> %v) {
 ; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v7, v7, 0, 8
 ; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v3, v3, 0, 8
 ; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v2, v2, 0, 8
-; GFX11-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(SKIP_1) | instid1(VALU_DEP_2)
-; GFX11-SDAG-TRUE16-NEXT:    v_min_i16 v1.l, v1.l, v5.l
-; GFX11-SDAG-TRUE16-NEXT:    v_mov_b16_e32 v5.l, v0.l
-; GFX11-SDAG-TRUE16-NEXT:    v_min3_i16 v0.l, v1.l, v3.l, v7.l
-; GFX11-SDAG-TRUE16-NEXT:    v_mov_b16_e32 v1.l, v6.l
-; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v3, v4, 0, 8
-; GFX11-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
-; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v4, v5, 0, 8
-; GFX11-SDAG-TRUE16-NEXT:    v_lshlrev_b16 v5.l, 8, v0.l
-; GFX11-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_3)
-; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v1, v1, 0, 8
-; GFX11-SDAG-TRUE16-NEXT:    v_min_i16 v0.l, v4.l, v3.l
-; GFX11-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX11-SDAG-TRUE16-NEXT:    v_lshrrev_b32_e32 v3, 8, v5
-; GFX11-SDAG-TRUE16-NEXT:    v_min3_i16 v0.l, v0.l, v2.l, v1.l
+; GFX11-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(SKIP_2) | instid1(VALU_DEP_3)
+; GFX11-SDAG-TRUE16-NEXT:    v_min_i16 v0.h, v1.l, v5.l
+; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v1, v4, 0, 8
+; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v5, v6, 0, 8
+; GFX11-SDAG-TRUE16-NEXT:    v_min3_i16 v0.h, v0.h, v3.l, v7.l
+; GFX11-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v3, v0, 0, 8
+; GFX11-SDAG-TRUE16-NEXT:    v_lshlrev_b16 v4.l, 8, v0.h
+; GFX11-SDAG-TRUE16-NEXT:    v_min_i16 v0.l, v3.l, v1.l
+; GFX11-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX11-SDAG-TRUE16-NEXT:    v_lshrrev_b32_e32 v1, 8, v4
+; GFX11-SDAG-TRUE16-NEXT:    v_min3_i16 v0.l, v0.l, v2.l, v5.l
 ; GFX11-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v1, v3, 0, 8
+; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v1, v1, 0, 8
 ; GFX11-SDAG-TRUE16-NEXT:    v_min_i16 v0.l, v0.l, v1.l
 ; GFX11-SDAG-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -901,34 +899,34 @@ define i8 @test_vector_reduce_smin_v8i8(<8 x i8> %v) {
 ; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v3, v3, 0, 8
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v7, v7, 0, 8
-; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v8, v1, 0, 8
+; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v1, v1, 0, 8
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v5, v5, 0, 8
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v2, v2, 0, 8
 ; GFX11-GISEL-TRUE16-NEXT:    s_sext_i32_i8 s0, s0
-; GFX11-GISEL-TRUE16-NEXT:    v_min_i16 v1.l, v3.l, v7.l
+; GFX11-GISEL-TRUE16-NEXT:    v_min_i16 v0.h, v3.l, v7.l
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v3, v6, 0, 8
-; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v6, v0, 0, 8
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v4, v4, 0, 8
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
-; GFX11-GISEL-TRUE16-NEXT:    v_min3_i16 v0.l, v8.l, v5.l, v1.l
-; GFX11-GISEL-TRUE16-NEXT:    v_min_i16 v0.h, v2.l, v3.l
-; GFX11-GISEL-TRUE16-NEXT:    v_min3_i16 v1.l, v1.l, s0, s0
+; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_1) | instid1(VALU_DEP_4)
+; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v6, v0, 0, 8
+; GFX11-GISEL-TRUE16-NEXT:    v_min3_i16 v0.l, v1.l, v5.l, v0.h
+; GFX11-GISEL-TRUE16-NEXT:    v_min_i16 v1.l, v2.l, v3.l
+; GFX11-GISEL-TRUE16-NEXT:    v_min3_i16 v3.l, v0.h, s0, s0
 ; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
 ; GFX11-GISEL-TRUE16-NEXT:    v_min_i16 v2.l, v0.l, s0
-; GFX11-GISEL-TRUE16-NEXT:    v_min3_i16 v1.h, v6.l, v4.l, v0.h
-; GFX11-GISEL-TRUE16-NEXT:    v_min3_i16 v3.l, v0.h, s0, s0
+; GFX11-GISEL-TRUE16-NEXT:    v_min3_i16 v1.h, v6.l, v4.l, v1.l
+; GFX11-GISEL-TRUE16-NEXT:    v_min3_i16 v1.l, v1.l, s0, s0
 ; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
 ; GFX11-GISEL-TRUE16-NEXT:    v_and_b32_e32 v2, 0xff, v2
 ; GFX11-GISEL-TRUE16-NEXT:    v_min_i16 v0.l, v1.h, v0.l
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_1) | instid1(VALU_DEP_4)
-; GFX11-GISEL-TRUE16-NEXT:    v_and_b32_e32 v3, 0xff, v3
-; GFX11-GISEL-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 24, v1
+; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b32_e32 v1, 0xff, v1
 ; GFX11-GISEL-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 8, v2
-; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX11-GISEL-TRUE16-NEXT:    v_lshlrev_b32_e32 v3, 16, v3
+; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX11-GISEL-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX11-GISEL-TRUE16-NEXT:    v_and_or_b32 v0, v0, 0xff, v2
+; GFX11-GISEL-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 24, v3
 ; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-GISEL-TRUE16-NEXT:    v_or3_b32 v0, v0, v3, v1
+; GFX11-GISEL-TRUE16-NEXT:    v_or3_b32 v0, v0, v1, v2
 ; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-GISEL-FAKE16-LABEL: test_vector_reduce_smin_v8i8:
@@ -977,23 +975,20 @@ define i8 @test_vector_reduce_smin_v8i8(<8 x i8> %v) {
 ; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v7, v7, 0, 8
 ; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v3, v3, 0, 8
 ; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v2, v2, 0, 8
-; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(SKIP_1) | instid1(VALU_DEP_2)
-; GFX12-SDAG-TRUE16-NEXT:    v_min_i16 v1.l, v1.l, v5.l
-; GFX12-SDAG-TRUE16-NEXT:    v_mov_b16_e32 v5.l, v0.l
-; GFX12-SDAG-TRUE16-NEXT:    v_min3_i16 v0.l, v1.l, v3.l, v7.l
-; GFX12-SDAG-TRUE16-NEXT:    v_mov_b16_e32 v1.l, v6.l
-; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v3, v4, 0, 8
-; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
-; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v4, v5, 0, 8
-; GFX12-SDAG-TRUE16-NEXT:    v_lshlrev_b16 v5.l, 8, v0.l
-; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_3)
-; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v1, v1, 0, 8
-; GFX12-SDAG-TRUE16-NEXT:    v_min_i16 v0.l, v4.l, v3.l
-; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX12-SDAG-TRUE16-NEXT:    v_lshrrev_b32_e32 v3, 8, v5
-; GFX12-SDAG-TRUE16-NEXT:    v_min3_i16 v0.l, v0.l, v2.l, v1.l
+; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(SKIP_2) | instid1(VALU_DEP_3)
+; GFX12-SDAG-TRUE16-NEXT:    v_min_i16 v0.h, v1.l, v5.l
+; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v1, v4, 0, 8
+; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v5, v6, 0, 8
+; GFX12-SDAG-TRUE16-NEXT:    v_min3_i16 v0.h, v0.h, v3.l, v7.l
+; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_2)
+; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v3, v0, 0, 8
+; GFX12-SDAG-TRUE16-NEXT:    v_lshlrev_b16 v4.l, 8, v0.h
+; GFX12-SDAG-TRUE16-NEXT:    v_min_i16 v0.l, v3.l, v1.l
+; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX12-SDAG-TRUE16-NEXT:    v_lshrrev_b32_e32 v1, 8, v4
+; GFX12-SDAG-TRUE16-NEXT:    v_min3_i16 v0.l, v0.l, v2.l, v5.l
 ; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v1, v3, 0, 8
+; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v1, v1, 0, 8
 ; GFX12-SDAG-TRUE16-NEXT:    v_min_i16 v0.l, v0.l, v1.l
 ; GFX12-SDAG-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -1035,35 +1030,35 @@ define i8 @test_vector_reduce_smin_v8i8(<8 x i8> %v) {
 ; GFX12-GISEL-TRUE16-NEXT:    s_wait_kmcnt 0x0
 ; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v3, v3, 0, 8
 ; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v7, v7, 0, 8
-; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v8, v1, 0, 8
+; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v1, v1, 0, 8
 ; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v5, v5, 0, 8
 ; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v2, v2, 0, 8
 ; GFX12-GISEL-TRUE16-NEXT:    s_sext_i32_i8 s0, s0
-; GFX12-GISEL-TRUE16-NEXT:    v_min_i16 v1.l, v3.l, v7.l
+; GFX12-GISEL-TRUE16-NEXT:    v_min_i16 v0.h, v3.l, v7.l
 ; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v3, v6, 0, 8
-; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v6, v0, 0, 8
 ; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v4, v4, 0, 8
-; GFX12-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
-; GFX12-GISEL-TRUE16-NEXT:    v_min3_i16 v0.l, v8.l, v5.l, v1.l
-; GFX12-GISEL-TRUE16-NEXT:    v_min_i16 v0.h, v2.l, v3.l
+; GFX12-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_1) | instid1(VALU_DEP_4)
+; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v6, v0, 0, 8
+; GFX12-GISEL-TRUE16-NEXT:    v_min3_i16 v0.l, v1.l, v5.l, v0.h
+; GFX12-GISEL-TRUE16-NEXT:    v_min_i16 v1.l, v2.l, v3.l
 ; GFX12-GISEL-TRUE16-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; GFX12-GISEL-TRUE16-NEXT:    v_min3_i16 v1.l, v1.l, s0, s0
+; GFX12-GISEL-TRUE16-NEXT:    v_min3_i16 v3.l, v0.h, s0, s0
 ; GFX12-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
 ; GFX12-GISEL-TRUE16-NEXT:    v_min_i16 v2.l, v0.l, s0
-; GFX12-GISEL-TRUE16-NEXT:    v_min3_i16 v1.h, v6.l, v4.l, v0.h
-; GFX12-GISEL-TRUE16-NEXT:    v_min3_i16 v3.l, v0.h, s0, s0
+; GFX12-GISEL-TRUE16-NEXT:    v_min3_i16 v1.h, v6.l, v4.l, v1.l
+; GFX12-GISEL-TRUE16-NEXT:    v_min3_i16 v1.l, v1.l, s0, s0
 ; GFX12-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
 ; GFX12-GISEL-TRUE16-NEXT:    v_and_b32_e32 v2, 0xff, v2
 ; GFX12-GISEL-TRUE16-NEXT:    v_min_i16 v0.l, v1.h, v0.l
-; GFX12-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_1) | instid1(VALU_DEP_4)
-; GFX12-GISEL-TRUE16-NEXT:    v_and_b32_e32 v3, 0xff, v3
-; GFX12-GISEL-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 24, v1
+; GFX12-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX12-GISEL-TRUE16-NEXT:    v_and_b32_e32 v1, 0xff, v1
 ; GFX12-GISEL-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 8, v2
-; GFX12-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX12-GISEL-TRUE16-NEXT:    v_lshlrev_b32_e32 v3, 16, v3
+; GFX12-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX12-GISEL-TRUE16-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
 ; GFX12-GISEL-TRUE16-NEXT:    v_and_or_b32 v0, v0, 0xff, v2
+; GFX12-GISEL-TRUE16-NEXT:    v_lshlrev_b32_e32 v2, 24, v3
 ; GFX12-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX12-GISEL-TRUE16-NEXT:    v_or3_b32 v0, v0, v3, v1
+; GFX12-GISEL-TRUE16-NEXT:    v_or3_b32 v0, v0, v1, v2
 ; GFX12-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX12-GISEL-FAKE16-LABEL: test_vector_reduce_smin_v8i8:
@@ -1382,38 +1377,35 @@ define i8 @test_vector_reduce_smin_v16i8(<16 x i8> %v) {
 ; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v1, v1, 0, 8
 ; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v13, v13, 0, 8
 ; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v5, v5, 0, 8
-; GFX11-SDAG-TRUE16-NEXT:    v_mov_b16_e32 v16.l, v0.l
 ; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v11, v11, 0, 8
 ; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v15, v15, 0, 8
 ; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v7, v7, 0, 8
 ; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v3, v3, 0, 8
-; GFX11-SDAG-TRUE16-NEXT:    v_min_i16 v0.l, v1.l, v9.l
-; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v8, v8, 0, 8
-; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v9, v16, 0, 8
-; GFX11-SDAG-TRUE16-NEXT:    v_min_i16 v0.h, v7.l, v15.l
-; GFX11-SDAG-TRUE16-NEXT:    v_min_i16 v1.l, v3.l, v11.l
-; GFX11-SDAG-TRUE16-NEXT:    v_min3_i16 v0.l, v0.l, v5.l, v13.l
-; GFX11-SDAG-TRUE16-NEXT:    v_mov_b16_e32 v3.l, v14.l
-; GFX11-SDAG-TRUE16-NEXT:    v_mov_b16_e32 v5.l, v6.l
-; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v12, v12, 0, 8
-; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v4, v4, 0, 8
-; GFX11-SDAG-TRUE16-NEXT:    v_min3_i16 v0.l, v0.l, v1.l, v0.h
-; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v6, v10, 0, 8
-; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v1, v3, 0, 8
-; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v3, v5, 0, 8
+; GFX11-SDAG-TRUE16-NEXT:    v_min_i16 v0.h, v1.l, v9.l
+; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v9, v12, 0, 8
+; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v6, v6, 0, 8
+; GFX11-SDAG-TRUE16-NEXT:    v_min_i16 v1.l, v7.l, v15.l
+; GFX11-SDAG-TRUE16-NEXT:    v_min_i16 v1.h, v3.l, v11.l
+; GFX11-SDAG-TRUE16-NEXT:    v_min3_i16 v0.h, v0.h, v5.l, v13.l
+; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v3, v4, 0, 8
+; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v4, v8, 0, 8
+; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v7, v10, 0, 8
 ; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v2, v2, 0, 8
-; GFX11-SDAG-TRUE16-NEXT:    v_min_i16 v0.h, v9.l, v8.l
-; GFX11-SDAG-TRUE16-NEXT:    v_lshlrev_b16 v5.l, 8, v0.l
-; GFX11-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
-; GFX11-SDAG-TRUE16-NEXT:    v_min_i16 v0.l, v3.l, v1.l
-; GFX11-SDAG-TRUE16-NEXT:    v_min_i16 v1.l, v2.l, v6.l
-; GFX11-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
-; GFX11-SDAG-TRUE16-NEXT:    v_min3_i16 v0.h, v0.h, v4.l, v12.l
-; GFX11-SDAG-TRUE16-NEXT:    v_lshrrev_b32_e32 v2, 8, v5
-; GFX11-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v5, v0, 0, 8
+; GFX11-SDAG-TRUE16-NEXT:    v_min3_i16 v0.l, v0.h, v1.h, v1.l
+; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v1, v14, 0, 8
+; GFX11-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX11-SDAG-TRUE16-NEXT:    v_min_i16 v0.h, v5.l, v4.l
+; GFX11-SDAG-TRUE16-NEXT:    v_lshlrev_b16 v4.l, 8, v0.l
+; GFX11-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_1) | instid1(VALU_DEP_4)
+; GFX11-SDAG-TRUE16-NEXT:    v_min_i16 v0.l, v6.l, v1.l
+; GFX11-SDAG-TRUE16-NEXT:    v_min_i16 v1.l, v2.l, v7.l
+; GFX11-SDAG-TRUE16-NEXT:    v_min3_i16 v0.h, v0.h, v3.l, v9.l
+; GFX11-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX11-SDAG-TRUE16-NEXT:    v_lshrrev_b32_e32 v2, 8, v4
 ; GFX11-SDAG-TRUE16-NEXT:    v_min3_i16 v0.l, v0.h, v1.l, v0.l
+; GFX11-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-SDAG-TRUE16-NEXT:    v_bfe_i32 v1, v2, 0, 8
-; GFX11-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-SDAG-TRUE16-NEXT:    v_min_i16 v0.l, v0.l, v1.l
 ; GFX11-SDAG-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -1467,22 +1459,23 @@ define i8 @test_vector_reduce_smin_v16i8(<16 x i8> %v) {
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v9, v9, 0, 8
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v3, v3, 0, 8
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v11, v11, 0, 8
-; GFX11-GISEL-TRUE16-NEXT:    v_min_i16 v1.l, v1.l, v5.l
-; GFX11-GISEL-TRUE16-NEXT:    v_min_i16 v1.h, v7.l, v13.l
-; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v5, v0, 0, 8
+; GFX11-GISEL-TRUE16-NEXT:    v_min_i16 v0.h, v1.l, v5.l
+; GFX11-GISEL-TRUE16-NEXT:    v_min_i16 v1.l, v7.l, v13.l
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v6, v6, 0, 8
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v2, v2, 0, 8
-; GFX11-GISEL-TRUE16-NEXT:    v_min3_i16 v0.l, v16.l, v9.l, v1.l
-; GFX11-GISEL-TRUE16-NEXT:    v_min3_i16 v0.h, v3.l, v11.l, v1.h
+; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v4, v4, 0, 8
+; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v5, v0, 0, 8
+; GFX11-GISEL-TRUE16-NEXT:    v_min3_i16 v0.l, v16.l, v9.l, v0.h
+; GFX11-GISEL-TRUE16-NEXT:    v_min3_i16 v0.h, v3.l, v11.l, v1.l
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v1, v14, 0, 8
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v3, v10, 0, 8
-; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v4, v4, 0, 8
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v7, v12, 0, 8
+; GFX11-GISEL-TRUE16-NEXT:    s_sext_i32_i8 s0, s0
 ; GFX11-GISEL-TRUE16-NEXT:    v_min_i16 v0.l, v0.l, v0.h
 ; GFX11-GISEL-TRUE16-NEXT:    v_min_i16 v1.l, v6.l, v1.l
-; GFX11-GISEL-TRUE16-NEXT:    s_sext_i32_i8 s0, s0
 ; GFX11-GISEL-TRUE16-NEXT:    v_bfe_i32 v6, v8, 0, 8
 ; GFX11-GISEL-TRUE16-NEXT:    v_min_i16 v1.h, v4.l, v7.l
+; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
 ; GFX11-GISEL-TRUE16-NEXT:    v_min_i16 v4.l, v0.l, s0
 ; GFX11-GISEL-TRUE16-NEXT:    v_min3_i16 v1.l, v2.l, v3.l, v1.l
 ; GFX11-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
@@ -1561,38 +1554,35 @@ define i8 @test_vector_reduce_smin_v16i8(<16 x i8> %v) {
 ; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v1, v1, 0, 8
 ; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v13, v13, 0, 8
 ; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v5, v5, 0, 8
-; GFX12-SDAG-TRUE16-NEXT:    v_mov_b16_e32 v16.l, v0.l
 ; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v11, v11, 0, 8
 ; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v15, v15, 0, 8
 ; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v7, v7, 0, 8
 ; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v3, v3, 0, 8
-; GFX12-SDAG-TRUE16-NEXT:    v_min_i16 v0.l, v1.l, v9.l
-; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v8, v8, 0, 8
-; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v9, v16, 0, 8
-; GFX12-SDAG-TRUE16-NEXT:    v_min_i16 v0.h, v7.l, v15.l
-; GFX12-SDAG-TRUE16-NEXT:    v_min_i16 v1.l, v3.l, v11.l
-; GFX12-SDAG-TRUE16-NEXT:    v_min3_i16 v0.l, v0.l, v5.l, v13.l
-; GFX12-SDAG-TRUE16-NEXT:    v_mov_b16_e32 v3.l, v14.l
-; GFX12-SDAG-TRUE16-NEXT:    v_mov_b16_e32 v5.l, v6.l
-; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v12, v12, 0, 8
-; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v4, v4, 0, 8
-; GFX12-SDAG-TRUE16-NEXT:    v_min3_i16 v0.l, v0.l, v1.l, v0.h
-; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v6, v10, 0, 8
-; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v1, v3, 0, 8
-; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v3, v5, 0, 8
+; GFX12-SDAG-TRUE16-NEXT:    v_min_i16 v0.h, v1.l, v9.l
+; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v9, v12, 0, 8
+; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v6, v6, 0, 8
+; GFX12-SDAG-TRUE16-NEXT:    v_min_i16 v1.l, v7.l, v15.l
+; GFX12-SDAG-TRUE16-NEXT:    v_min_i16 v1.h, v3.l, v11.l
+; GFX12-SDAG-TRUE16-NEXT:    v_min3_i16 v0.h, v0.h, v5.l, v13.l
+; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v3, v4, 0, 8
+; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v4, v8, 0, 8
+; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v7, v10, 0, 8
 ; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v2, v2, 0, 8
-; GFX12-SDAG-TRUE16-NEXT:    v_min_i16 v0.h, v9.l, v8.l
-; GFX12-SDAG-TRUE16-NEXT:    v_lshlrev_b16 v5.l, 8, v0.l
-; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
-; GFX12-SDAG-TRUE16-NEXT:    v_min_i16 v0.l, v3.l, v1.l
-; GFX12-SDAG-TRUE16-NEXT:    v_min_i16 v1.l, v2.l, v6.l
-; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_4)
-; GFX12-SDAG-TRUE16-NEXT:    v_min3_i16 v0.h, v0.h, v4.l, v12.l
-; GFX12-SDAG-TRUE16-NEXT:    v_lshrrev_b32_e32 v2, 8, v5
-; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v5, v0, 0, 8
+; GFX12-SDAG-TRUE16-NEXT:    v_min3_i16 v0.l, v0.h, v1.h, v1.l
+; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v1, v14, 0, 8
+; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX12-SDAG-TRUE16-NEXT:    v_min_i16 v0.h, v5.l, v4.l
+; GFX12-SDAG-TRUE16-NEXT:    v_lshlrev_b16 v4.l, 8, v0.l
+; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_1) | instid1(VALU_DEP_4)
+; GFX12-SDAG-TRUE16-NEXT:    v_min_i16 v0.l, v6.l, v1.l
+; GFX12-SDAG-TRUE16-NEXT:    v_min_i16 v1.l, v2.l, v7.l
+; GFX12-SDAG-TRUE16-NEXT:    v_min3_i16 v0.h, v0.h, v3.l, v9.l
+; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX12-SDAG-TRUE16-NEXT:    v_lshrrev_b32_e32 v2, 8, v4
 ; GFX12-SDAG-TRUE16-NEXT:    v_min3_i16 v0.l, v0.h, v1.l, v0.l
+; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX12-SDAG-TRUE16-NEXT:    v_bfe_i32 v1, v2, 0, 8
-; GFX12-SDAG-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX12-SDAG-TRUE16-NEXT:    v_min_i16 v0.l, v0.l, v1.l
 ; GFX12-SDAG-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -1654,20 +1644,20 @@ define i8 @test_vector_reduce_smin_v16i8(<16 x i8> %v) {
 ; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v9, v9, 0, 8
 ; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v3, v3, 0, 8
 ; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v11, v11, 0, 8
-; GFX12-GISEL-TRUE16-NEXT:    v_min_i16 v1.l, v1.l, v5.l
-; GFX12-GISEL-TRUE16-NEXT:    v_min_i16 v1.h, v7.l, v13.l
-; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v5, v0, 0, 8
+; GFX12-GISEL-TRUE16-NEXT:    v_min_i16 v0.h, v1.l, v5.l
+; GFX12-GISEL-TRUE16-NEXT:    v_min_i16 v1.l, v7.l, v13.l
 ; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v6, v6, 0, 8
 ; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v2, v2, 0, 8
-; GFX12-GISEL-TRUE16-NEXT:    v_min3_i16 v0.l, v16.l, v9.l, v1.l
-; GFX12-GISEL-TRUE16-NEXT:    v_min3_i16 v0.h, v3.l, v11.l, v1.h
+; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v4, v4, 0, 8
+; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v5, v0, 0, 8
+; GFX12-GISEL-TRUE16-NEXT:    v_min3_i16 v0.l, v16.l, v9.l, v0.h
+; GFX12-GISEL-TRUE16-NEXT:    v_min3_i16 v0.h, v3.l, v11.l, v1.l
 ; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v1, v14, 0, 8
 ; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v3, v10, 0, 8
-; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v4, v4, 0, 8
 ; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v7, v12, 0, 8
+; GFX12-GISEL-TRUE16-NEXT:    s_sext_i32_i8 s0, s0
 ; GFX12-GISEL-TRUE16-NEXT:    v_min_i16 v0.l, v0.l, v0.h
 ; GFX12-GISEL-TRUE16-NEXT:    v_min_i16 v1.l, v6.l, v1.l
-; GFX12-GISEL-TRUE16-NEXT:    s_sext_i32_i8 s0, s0
 ; GFX12-GISEL-TRUE16-NEXT:    v_bfe_i32 v6, v8, 0, 8
 ; GFX12-GISEL-TRUE16-NEXT:    v_min_i16 v1.h, v4.l, v7.l
 ; GFX12-GISEL-TRUE16-NEXT:    s_wait_alu depctr_sa_sdst(0)
