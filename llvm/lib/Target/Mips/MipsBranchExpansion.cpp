@@ -82,6 +82,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
@@ -412,7 +413,13 @@ void MipsBranchExpansionImpl::expandToLongBranch(MBBInfo &I) {
   MachineBasicBlock *LongBrMBB = MFp->CreateMachineBasicBlock(BB);
 
   MFp->insert(FallThroughMBB, LongBrMBB);
-  MBB->replaceSuccessor(TgtMBB, LongBrMBB);
+
+  // An INLINEASM_BR in MBB that can go to TgtMBB itself still needs that
+  // edge, so only the branch's share of it moves to LongBrMBB.
+  if (MBB->hasInlineAsmBrTo(TgtMBB))
+    MBB->splitSuccessor(TgtMBB, LongBrMBB, /*NormalizeSuccProbs=*/true);
+  else
+    MBB->replaceSuccessor(TgtMBB, LongBrMBB);
 
   if (IsPIC) {
     MachineBasicBlock *BalTgtMBB = MFp->CreateMachineBasicBlock(BB);
@@ -1018,6 +1025,7 @@ bool MipsBranchExpansionLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 MipsBranchExpansionPass::run(MachineFunction &MF,
                              MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   MipsBranchExpansionImpl Impl;
   return Impl.runOnMachineFunction(MF)
              ? getMachineFunctionPassPreservedAnalyses()
