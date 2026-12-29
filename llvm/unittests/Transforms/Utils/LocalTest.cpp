@@ -1192,6 +1192,7 @@ TEST(Local, CanReplaceOperandWithVariable) {
 TEST(Local, ExpressionForConstant) {
   LLVMContext Context;
   Module M("test_module", Context);
+  M.setDataLayout("e-p:64:64-p1:32:32");
   DIBuilder DIB(M);
   DIExpression *Expr = nullptr;
 
@@ -1203,8 +1204,8 @@ TEST(Local, ExpressionForConstant) {
         Ty, false, GlobalValue::ExternalLinkage, C, "GV");
     EXPECT_NE(GV, nullptr);
 
-    DIExpression *Expr = getExpressionForConstant(DIB, *GV->getInitializer(),
-                                                  *GV->getValueType());
+    DIExpression *Expr =
+        getExpressionForConstant(DIB, *GV->getInitializer(), M.getDataLayout());
     if (Expr) {
       EXPECT_EQ(Expr->getNumElements(), 3u);
       EXPECT_EQ(Expr->getElement(0), dwarf::DW_OP_constu);
@@ -1294,6 +1295,17 @@ TEST(Local, ExpressionForConstant) {
   Expr = createExpression(ConstantExpr::getIntToPtr(K2, PtrTy), PtrTy);
   EXPECT_NE(Expr, nullptr);
   EXPECT_EQ(Expr->getElement(1), 5678U);
+
+  auto *MinusOne = ConstantInt::getSigned(Int32Ty, -1);
+  Expr = createExpression(ConstantExpr::getIntToPtr(MinusOne, PtrTy), PtrTy);
+  ASSERT_NE(Expr, nullptr);
+  EXPECT_EQ(Expr->getElement(1), 0xFFFFFFFFU);
+
+  auto *Ptr32Ty = PointerType::get(Context, 1);
+  auto *Wide = ConstantInt::get(Int64Ty, 0x100000001ULL);
+  Expr = createExpression(ConstantExpr::getIntToPtr(Wide, Ptr32Ty), Ptr32Ty);
+  ASSERT_NE(Expr, nullptr);
+  EXPECT_EQ(Expr->getElement(1), 1U);
 
   Type *FP128Ty = Type::getFP128Ty(Context);
   Expr = createExpression(ConstantFP::get(FP128Ty, 32), FP128Ty);
