@@ -1446,9 +1446,10 @@ define i8 @shl_add_ashr_use_shl(i8 %x) {
   ret i8 %r
 }
 
-; With a constant addend the add may have another use: the shift is replaced
-; by an add of the unshifted value. This is the shape seen for a pointer range
-; whose byte size is also needed (for example as a memcpy length).
+; With a constant addend and shift amount the add may have another use: the
+; shift is replaced by an add of the unshifted value. This is the shape seen
+; for a pointer range whose byte size is also needed (for example as a memcpy
+; length).
 
 define i64 @shl_add_ashr_const_use_add(i32 %x) {
 ; CHECK-LABEL: @shl_add_ashr_const_use_add(
