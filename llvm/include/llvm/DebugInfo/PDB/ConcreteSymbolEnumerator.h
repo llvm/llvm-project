@@ -13,7 +13,6 @@
 #include "llvm/DebugInfo/PDB/PDBSymbol.h"
 #include "llvm/DebugInfo/PDB/PDBTypes.h"
 #include "llvm/Support/Casting.h"
-#include <algorithm>
 #include <cstdint>
 #include <memory>
 

@@ -13,7 +13,6 @@
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Error.h"
 
-#include <cstddef>
 #include <cstdint>
 
 namespace llvm {

@@ -14,7 +14,7 @@
 #define LLVM_DEBUGINFO_CODEVIEW_CODEVIEW_H
 
 #include "llvm/Support/Compiler.h"
-#include <cinttypes>
+#include <cstdint>
 
 #include "llvm/ADT/STLForwardCompat.h"
 #include "llvm/Support/Endian.h"
