@@ -16,6 +16,7 @@ if (ORC_RT_LLVM_TOOLS_AVAILABLE)
 
   list(APPEND ORC_RT_TEST_DEPS
     ogre
+    orc-rt-spire
     orc-rt-log-check
     orc-rt-process-info-check
     orc-rt-smoke-check
