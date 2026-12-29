@@ -34,6 +34,7 @@ struct InstructionDescriptors {
   Subgroup2DBlockLoadInstruction loadNd;
   Subgroup2DBlockStoreInstruction storeNd;
   Subgroup2DBlockPrefetchInstruction prefetchNd;
+  Subgroup1DBlockLoadInstruction blockLoad1D;
   StoreScatterInstruction storeScatter;
   LoadGatherInstruction loadGather;
 };
@@ -106,9 +107,9 @@ static uArch makeUArch(llvm::IntelGPU::GPUKind kind, llvm::StringRef parserName,
   assert(parserName.starts_with("xe-") && "unexpected IntelGPU target name");
   const auto &desc = getDescriptors();
   Capabilities caps = getCapabilities(kind, family);
-  llvm::SmallVector<const Instruction *, 7> instructions{
-      &desc.loadNd, &desc.storeNd, &desc.prefetchNd, &desc.storeScatter,
-      &desc.loadGather};
+  llvm::SmallVector<const Instruction *, 8> instructions{
+      &desc.loadNd,      &desc.storeNd,      &desc.prefetchNd,
+      &desc.blockLoad1D, &desc.storeScatter, &desc.loadGather};
   if (caps.dpas)
     instructions.push_back(caps.dpas);
   if (caps.scaledMMA)
