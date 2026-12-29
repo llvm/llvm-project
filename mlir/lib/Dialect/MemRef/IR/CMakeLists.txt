@@ -1,6 +1,7 @@
 add_mlir_dialect_library(MLIRMemRefDialect
   MemRefDialect.cpp
-  MemRefMemorySlot.cpp
+  MemoryAccessOpInterfaces.cpp
+  MemorySlotInterfacesImpl.cpp
   MemRefOps.cpp
   ValueBoundsOpInterfaceImpl.cpp
 
@@ -9,8 +10,17 @@ add_mlir_dialect_library(MLIRMemRefDialect
 
   DEPENDS
   MLIRMemRefOpsIncGen
+  MLIRMemoryAccessOpInterfacesIncGen
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRBufferizationDialect>"
+  "$<COMPILE_ONLY:MLIRConvertToEmitC>"
+  "$<COMPILE_ONLY:MLIRConvertToLLVMInterface>"
+  "$<COMPILE_ONLY:MLIRRuntimeVerifiableOpInterface>"
+  PUBLIC
+  # MemRefOps.h.inc includes AlignmentAttrInterface.h.
+  "$<COMPILE_ONLY:MLIRAlignmentAttrInterface>"
   MLIRArithDialect
   MLIRArithUtils
   MLIRControlFlowInterfaces
@@ -25,6 +35,7 @@ add_mlir_dialect_library(MLIRMemRefDialect
   MLIRMemorySlotInterfaces
   MLIRShapedOpInterfaces
   MLIRSideEffectInterfaces
+  MLIRUBDialect
   MLIRValueBoundsOpInterface
   MLIRViewLikeInterface
 )

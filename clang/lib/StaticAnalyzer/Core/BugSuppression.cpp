@@ -8,7 +8,9 @@
 
 #include "clang/StaticAnalyzer/Core/BugReporter/BugSuppression.h"
 #include "clang/AST/DynamicRecursiveASTVisitor.h"
+#include "clang/Basic/SourceManager.h"
 #include "clang/StaticAnalyzer/Core/BugReporter/BugReporter.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/TimeProfiler.h"
 
@@ -17,24 +19,29 @@ using namespace ento;
 
 namespace {
 
-using Ranges = llvm::SmallVectorImpl<SourceRange>;
+using Suppressions = llvm::SmallVectorImpl<BugSuppression::Suppression>;
 
-inline bool hasSuppression(const Decl *D) {
-  // FIXME: Implement diagnostic identifier arguments
-  // (checker names, "hashtags").
-  if (const auto *Suppression = D->getAttr<SuppressAttr>())
-    return !Suppression->isGSL() &&
-           (Suppression->diagnosticIdentifiers().empty());
+// Accept only exact or package matches.
+// E.g.: accept 'core.NullDereference' for the 'core' checker name spec.
+bool checkerNameMatches(StringRef CheckerName, StringRef CheckerNameSpec) {
+  if (CheckerName.consume_front(CheckerNameSpec))
+    return CheckerName.empty() || CheckerName.starts_with('.');
   return false;
 }
-inline bool hasSuppression(const AttributedStmt *S) {
-  // FIXME: Implement diagnostic identifier arguments
-  // (checker names, "hashtags").
-  return llvm::any_of(S->getAttrs(), [](const Attr *A) {
-    const auto *Suppression = dyn_cast<SuppressAttr>(A);
-    return Suppression && !Suppression->isGSL() &&
-           (Suppression->diagnosticIdentifiers().empty());
-  });
+
+// A node may carry several [[clang::suppress]] attributes, and each of them
+// contributes its own checker name specs. These return lazy ranges over the
+// clang::suppress attributes of a node (gsl::suppress is ignored).
+auto getSuppressions(const Decl *D) {
+  return llvm::make_filter_range(
+      D->specific_attrs<SuppressAttr>(),
+      [](const SuppressAttr *A) { return !A->isGSL(); });
+}
+
+auto getSuppressions(const AttributedStmt *S) {
+  return llvm::make_filter_range(
+      llvm::make_isa_range<SuppressAttr>(S->getAttrs()),
+      [](const SuppressAttr *A) { return !A->isGSL(); });
 }
 
 template <class NodeType> inline SourceRange getRange(const NodeType *Node) {
@@ -80,7 +87,7 @@ inline bool fullyContains(SourceRange Larger, SourceRange Smaller,
 
 class CacheInitializer : public DynamicRecursiveASTVisitor {
 public:
-  static void initialize(const Decl *D, Ranges &ToInit) {
+  static void initialize(const Decl *D, Suppressions &ToInit) {
     CacheInitializer(ToInit).TraverseDecl(const_cast<Decl *>(D));
   }
 
@@ -101,24 +108,24 @@ public:
 
 private:
   template <class NodeType> bool VisitAttributedNode(NodeType *Node) {
-    if (hasSuppression(Node)) {
-      // TODO: In the future, when we come up with good stable IDs for checkers
-      //       we can return a list of kinds to ignore, or all if no arguments
-      //       were provided.
-      addRange(getRange(Node));
-    }
+    for (const SuppressAttr *Suppression : getSuppressions(Node))
+      addRange(getRange(Node), Suppression->diagnosticIdentifiers());
     // We should keep traversing AST.
     return true;
   }
 
-  void addRange(SourceRange R) {
-    if (R.isValid()) {
-      Result.push_back(R);
-    }
+  void addRange(SourceRange R, ArrayRef<StringRef> CheckerNameSpecs) {
+    if (R.isValid())
+      Result.emplace_back(R, CheckerNameSpecs);
   }
 
-  CacheInitializer(Ranges &R) : Result(R) {}
-  Ranges &Result;
+  CacheInitializer(Suppressions &R) : Result(R) {
+    ShouldVisitTemplateInstantiations = true;
+    ShouldWalkTypesOfTypeLocs = false;
+    ShouldVisitImplicitCode = false;
+    ShouldVisitLambdaBody = true;
+  }
+  Suppressions &Result;
 };
 
 std::string timeScopeName(const Decl *DeclWithIssue) {
@@ -146,23 +153,119 @@ llvm::TimeTraceMetadata getDeclTimeTraceMetadata(const Decl *DeclWithIssue) {
 
 } // end anonymous namespace
 
-// TODO: Introduce stable IDs for checkers and check for those here
-//       to be more specific.  Attribute without arguments should still
-//       be considered as "suppress all".
-//       It is already much finer granularity than what we have now
-//       (i.e. removing the whole function from the analysis).
 bool BugSuppression::isSuppressed(const BugReport &R) {
   PathDiagnosticLocation Location = R.getLocation();
   PathDiagnosticLocation UniqueingLocation = R.getUniqueingLocation();
   const Decl *DeclWithIssue = R.getDeclWithIssue();
+  StringRef CheckerName = R.getBugType().getCheckerName();
 
-  return isSuppressed(Location, DeclWithIssue, {}) ||
-         isSuppressed(UniqueingLocation, DeclWithIssue, {});
+  return isSuppressed(Location, DeclWithIssue, CheckerName) ||
+         isSuppressed(UniqueingLocation, DeclWithIssue, CheckerName);
+}
+
+static const ClassTemplateDecl *
+walkInstantiatedFromChain(const ClassTemplateDecl *Tmpl) {
+  // For nested member templates (e.g., S2 inside S1<T>), getInstantiatedFrom
+  // may return the member template as instantiated within an outer
+  // specialization (e.g., S2 as it appears in S1<int>).  That instantiated
+  // member template has no definition redeclaration itself; we need to walk
+  // up the member template chain to reach the primary template definition.
+  // \code
+  //   template <class> struct S1 {
+  //     template <class> struct S2 {
+  //       int i;
+  //       template <class T> int m(const S2<T>& s2) {
+  //         return s2.i;
+  //       }
+  //     };
+  //   }
+  // /code
+  const ClassTemplateDecl *MemberTmpl;
+  while ((MemberTmpl = Tmpl->getInstantiatedFromMemberTemplate())) {
+    if (Tmpl->isMemberSpecialization())
+      break;
+    Tmpl = MemberTmpl;
+  }
+  return Tmpl;
+}
+
+static const ClassTemplatePartialSpecializationDecl *walkInstantiatedFromChain(
+    const ClassTemplatePartialSpecializationDecl *PartialSpec) {
+  const ClassTemplatePartialSpecializationDecl *MemberPS;
+  while ((MemberPS = PartialSpec->getInstantiatedFromMember())) {
+    if (PartialSpec->isMemberSpecialization())
+      break;
+    PartialSpec = MemberPS;
+  }
+  return PartialSpec;
+}
+
+template <class T> static const T *chooseDefinitionRedecl(const T *Tmpl) {
+  static_assert(llvm::is_one_of<T, ClassTemplateDecl,
+                                ClassTemplatePartialSpecializationDecl>::value);
+  for (const auto *Redecl : Tmpl->redecls()) {
+    if (const T *D = cast<T>(Redecl); D->isThisDeclarationADefinition()) {
+      return D;
+    }
+  }
+  assert(false && "This template must have a redecl that is a definition");
+  return Tmpl;
+}
+
+// For template specializations, returns the primary template definition or
+// partial specialization that was used to instantiate the specialization.
+// This ensures suppression attributes on templates apply to their
+// specializations.
+//
+// For example, given:
+//   template <typename T> class [[clang::suppress]] Wrapper { ... };
+//   Wrapper<int> w; // instantiates ClassTemplateSpecializationDecl
+//
+// When analyzing code in Wrapper<int>, this function maps the specialization
+// back to the primary template definition, allowing us to find the suppression
+// attribute.
+//
+// The function handles specializations (and partial specializations) of
+// class and function templates.
+// For any other decl, it returns the input unchagned.
+static const Decl *
+preferTemplateDefinitionForTemplateSpecializations(const Decl *D) {
+  // For function template specializations (including instantiated friend
+  // function templates), map back to the primary template's FunctionDecl so
+  // that the lexical parent chain walk reaches the class where the template
+  // was defined inline.
+  //
+  // This handles the case where a friend function template is defined inline
+  // inside a [[clang::suppress]]-annotated class but was pre-declared at
+  // namespace scope.  In that case the instantiation's lexical DC is the
+  // namespace (from the pre-declaration), not the class.  Walking back to the
+  // primary template FunctionDecl — whose lexical DC IS the class — lets the
+  // existing parent-chain walk find the suppression attribute.
+  if (const auto *FD = dyn_cast<FunctionDecl>(D)) {
+    if (const FunctionDecl *Pattern = FD->getTemplateInstantiationPattern())
+      return Pattern->getDefinition();
+  }
+
+  const auto *SpecializationDecl = dyn_cast<ClassTemplateSpecializationDecl>(D);
+  if (!SpecializationDecl)
+    return D;
+
+  auto InstantiatedFrom = SpecializationDecl->getInstantiatedFrom();
+  if (!InstantiatedFrom)
+    return D;
+
+  if (const auto *Tmpl = dyn_cast<ClassTemplateDecl *>(InstantiatedFrom)) {
+    // Interestingly, the source template might be a forward declaration, so we
+    // need to find the definition redeclaration.
+    return chooseDefinitionRedecl(walkInstantiatedFromChain(Tmpl));
+  }
+  return chooseDefinitionRedecl(walkInstantiatedFromChain(
+      cast<ClassTemplatePartialSpecializationDecl *>(InstantiatedFrom)));
 }
 
 bool BugSuppression::isSuppressed(const PathDiagnosticLocation &Location,
                                   const Decl *DeclWithIssue,
-                                  DiagnosticIdentifierList Hashtags) {
+                                  StringRef CheckerName) {
   if (!Location.isValid())
     return false;
 
@@ -177,6 +280,17 @@ bool BugSuppression::isSuppressed(const PathDiagnosticLocation &Location,
     // declaration that isn't TranslationUnitDecl, because we should respect
     // attributes on the entire declaration chain.
     while (true) {
+
+      // Template specializations (e.g., Wrapper<int>) should inherit
+      // suppression attributes from their primary template or partial
+      // specialization. Transform specializations to their template definitions
+      // before checking for suppressions or walking up the lexical parent
+      // chain.
+      // Simply taking the lexical parent of template specializations might land
+      // us in a completely different namespace.
+      DeclWithIssue =
+          preferTemplateDefinitionForTemplateSpecializations(DeclWithIssue);
+
       // Use the "lexical" parent. Eg., if the attribute is on a class, suppress
       // warnings in inline methods but not in out-of-line methods.
       const Decl *Parent =
@@ -198,22 +312,28 @@ bool BugSuppression::isSuppressed(const PathDiagnosticLocation &Location,
   // Traversing AST of a function is not a heavy operation, but for
   // large functions with a lot of bugs it can make a dent in performance.
   // In order to avoid this scenario, we cache traversal results.
-  auto InsertionResult = CachedSuppressionLocations.insert(
-      std::make_pair(DeclWithIssue, CachedRanges{}));
-  Ranges &SuppressionRanges = InsertionResult.first->second;
-  if (InsertionResult.second) {
+  auto [It, Inserted] = CachedSuppressionLocations.try_emplace(DeclWithIssue);
+  CachedSuppressions &DeclSuppressions = It->second;
+  if (Inserted) {
     llvm::TimeTraceScope TimeScope(
         timeScopeName(DeclWithIssue),
         [DeclWithIssue]() { return getDeclTimeTraceMetadata(DeclWithIssue); });
     // We haven't checked this declaration for suppressions yet!
-    CacheInitializer::initialize(DeclWithIssue, SuppressionRanges);
+    CacheInitializer::initialize(DeclWithIssue, DeclSuppressions);
   }
 
   SourceRange BugRange = Location.asRange();
   const SourceManager &SM = Location.getManager();
 
-  return llvm::any_of(SuppressionRanges,
-                      [BugRange, &SM](SourceRange Suppression) {
-                        return fullyContains(Suppression, BugRange, SM);
-                      });
+  return llvm::any_of(DeclSuppressions, [&](const Suppression &S) {
+    if (!fullyContains(S.Range, BugRange, SM))
+      return false;
+    // No checker name means any checker.
+    if (S.CheckerNameSpecs.empty())
+      return true;
+    return llvm::any_of(
+        S.CheckerNameSpecs, [CheckerName](StringRef CheckerNameSpec) {
+          return checkerNameMatches(CheckerName, CheckerNameSpec);
+        });
+  });
 }

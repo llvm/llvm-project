@@ -329,8 +329,6 @@ define half @caller_half_32(<32 x half> %A) nounwind {
 ; ZHINX32-NEXT:    sh s4, 14(sp)
 ; ZHINX32-NEXT:    sh t0, 0(sp)
 ; ZHINX32-NEXT:    sh t1, 2(sp)
-; ZHINX32-NEXT:    sh t2, 4(sp)
-; ZHINX32-NEXT:    sh s0, 6(sp)
 ; ZHINX32-NEXT:    mv a1, a5
 ; ZHINX32-NEXT:    mv a2, a6
 ; ZHINX32-NEXT:    mv a3, a7
@@ -338,6 +336,8 @@ define half @caller_half_32(<32 x half> %A) nounwind {
 ; ZHINX32-NEXT:    lh a5, 54(sp) # 2-byte Folded Reload
 ; ZHINX32-NEXT:    lh a6, 56(sp) # 2-byte Folded Reload
 ; ZHINX32-NEXT:    lh a7, 58(sp) # 2-byte Folded Reload
+; ZHINX32-NEXT:    sh t2, 4(sp)
+; ZHINX32-NEXT:    sh s0, 6(sp)
 ; ZHINX32-NEXT:    call callee_half_32
 ; ZHINX32-NEXT:    lw ra, 108(sp) # 4-byte Folded Reload
 ; ZHINX32-NEXT:    lw s0, 104(sp) # 4-byte Folded Reload
@@ -420,8 +420,6 @@ define half @caller_half_32(<32 x half> %A) nounwind {
 ; ZHINX64-NEXT:    sh s4, 14(sp)
 ; ZHINX64-NEXT:    sh t0, 0(sp)
 ; ZHINX64-NEXT:    sh t1, 2(sp)
-; ZHINX64-NEXT:    sh t2, 4(sp)
-; ZHINX64-NEXT:    sh s0, 6(sp)
 ; ZHINX64-NEXT:    mv a1, a5
 ; ZHINX64-NEXT:    mv a2, a6
 ; ZHINX64-NEXT:    mv a3, a7
@@ -429,6 +427,8 @@ define half @caller_half_32(<32 x half> %A) nounwind {
 ; ZHINX64-NEXT:    lh a5, 50(sp) # 2-byte Folded Reload
 ; ZHINX64-NEXT:    lh a6, 52(sp) # 2-byte Folded Reload
 ; ZHINX64-NEXT:    lh a7, 54(sp) # 2-byte Folded Reload
+; ZHINX64-NEXT:    sh t2, 4(sp)
+; ZHINX64-NEXT:    sh s0, 6(sp)
 ; ZHINX64-NEXT:    call callee_half_32
 ; ZHINX64-NEXT:    ld ra, 152(sp) # 8-byte Folded Reload
 ; ZHINX64-NEXT:    ld s0, 144(sp) # 8-byte Folded Reload
@@ -462,51 +462,50 @@ define half @caller_half_32(<32 x half> %A) nounwind {
 ; ZFINX32-NEXT:    sw s9, 116(sp) # 4-byte Folded Spill
 ; ZFINX32-NEXT:    sw s10, 112(sp) # 4-byte Folded Spill
 ; ZFINX32-NEXT:    sw s11, 108(sp) # 4-byte Folded Spill
-; ZFINX32-NEXT:    mv t0, a0
-; ZFINX32-NEXT:    lw a0, 0(a0)
-; ZFINX32-NEXT:    sw a0, 104(sp) # 4-byte Folded Spill
-; ZFINX32-NEXT:    lw a0, 4(t0)
-; ZFINX32-NEXT:    sw a0, 100(sp) # 4-byte Folded Spill
-; ZFINX32-NEXT:    lw a0, 8(t0)
-; ZFINX32-NEXT:    sw a0, 96(sp) # 4-byte Folded Spill
-; ZFINX32-NEXT:    lw a0, 12(t0)
-; ZFINX32-NEXT:    sw a0, 92(sp) # 4-byte Folded Spill
-; ZFINX32-NEXT:    lw a4, 16(t0)
-; ZFINX32-NEXT:    lw a5, 20(t0)
-; ZFINX32-NEXT:    lw a6, 24(t0)
-; ZFINX32-NEXT:    lw a7, 28(t0)
-; ZFINX32-NEXT:    lw t3, 32(t0)
-; ZFINX32-NEXT:    lw t4, 36(t0)
-; ZFINX32-NEXT:    lw t5, 40(t0)
-; ZFINX32-NEXT:    lw t6, 44(t0)
-; ZFINX32-NEXT:    lw t1, 48(t0)
-; ZFINX32-NEXT:    lw t2, 52(t0)
-; ZFINX32-NEXT:    lw s0, 56(t0)
-; ZFINX32-NEXT:    lw s1, 60(t0)
-; ZFINX32-NEXT:    lw s2, 64(t0)
-; ZFINX32-NEXT:    lw s3, 68(t0)
-; ZFINX32-NEXT:    lw s4, 72(t0)
-; ZFINX32-NEXT:    lw s5, 76(t0)
-; ZFINX32-NEXT:    lw s6, 80(t0)
-; ZFINX32-NEXT:    lw s7, 84(t0)
-; ZFINX32-NEXT:    lw s8, 88(t0)
-; ZFINX32-NEXT:    lw s9, 92(t0)
-; ZFINX32-NEXT:    lw s10, 96(t0)
-; ZFINX32-NEXT:    lw s11, 100(t0)
-; ZFINX32-NEXT:    lw ra, 104(t0)
-; ZFINX32-NEXT:    lw a3, 108(t0)
-; ZFINX32-NEXT:    lw a0, 112(t0)
-; ZFINX32-NEXT:    lw a1, 116(t0)
-; ZFINX32-NEXT:    lw a2, 120(t0)
-; ZFINX32-NEXT:    lw t0, 124(t0)
-; ZFINX32-NEXT:    sw a0, 64(sp)
-; ZFINX32-NEXT:    sw a1, 68(sp)
-; ZFINX32-NEXT:    sw a2, 72(sp)
-; ZFINX32-NEXT:    sw t0, 76(sp)
+; ZFINX32-NEXT:    lw t0, 0(a0)
+; ZFINX32-NEXT:    lw a1, 4(a0)
+; ZFINX32-NEXT:    sw a1, 104(sp) # 4-byte Folded Spill
+; ZFINX32-NEXT:    lw a1, 8(a0)
+; ZFINX32-NEXT:    sw a1, 100(sp) # 4-byte Folded Spill
+; ZFINX32-NEXT:    lw a1, 12(a0)
+; ZFINX32-NEXT:    sw a1, 96(sp) # 4-byte Folded Spill
+; ZFINX32-NEXT:    lw a1, 16(a0)
+; ZFINX32-NEXT:    sw a1, 92(sp) # 4-byte Folded Spill
+; ZFINX32-NEXT:    lw a5, 20(a0)
+; ZFINX32-NEXT:    lw a6, 24(a0)
+; ZFINX32-NEXT:    lw a7, 28(a0)
+; ZFINX32-NEXT:    lw t3, 32(a0)
+; ZFINX32-NEXT:    lw t4, 36(a0)
+; ZFINX32-NEXT:    lw t5, 40(a0)
+; ZFINX32-NEXT:    lw t6, 44(a0)
+; ZFINX32-NEXT:    lw t1, 48(a0)
+; ZFINX32-NEXT:    lw t2, 52(a0)
+; ZFINX32-NEXT:    lw s0, 56(a0)
+; ZFINX32-NEXT:    lw s1, 60(a0)
+; ZFINX32-NEXT:    lw s2, 64(a0)
+; ZFINX32-NEXT:    lw s3, 68(a0)
+; ZFINX32-NEXT:    lw s4, 72(a0)
+; ZFINX32-NEXT:    lw s5, 76(a0)
+; ZFINX32-NEXT:    lw s6, 80(a0)
+; ZFINX32-NEXT:    lw s7, 84(a0)
+; ZFINX32-NEXT:    lw s8, 88(a0)
+; ZFINX32-NEXT:    lw s9, 92(a0)
+; ZFINX32-NEXT:    lw s10, 96(a0)
+; ZFINX32-NEXT:    lw s11, 100(a0)
+; ZFINX32-NEXT:    lw ra, 104(a0)
+; ZFINX32-NEXT:    lw a4, 108(a0)
+; ZFINX32-NEXT:    lw a1, 112(a0)
+; ZFINX32-NEXT:    lw a2, 116(a0)
+; ZFINX32-NEXT:    lw a3, 120(a0)
+; ZFINX32-NEXT:    lw a0, 124(a0)
+; ZFINX32-NEXT:    sw a1, 64(sp)
+; ZFINX32-NEXT:    sw a2, 68(sp)
+; ZFINX32-NEXT:    sw a3, 72(sp)
+; ZFINX32-NEXT:    sw a0, 76(sp)
 ; ZFINX32-NEXT:    sw s10, 48(sp)
 ; ZFINX32-NEXT:    sw s11, 52(sp)
 ; ZFINX32-NEXT:    sw ra, 56(sp)
-; ZFINX32-NEXT:    sw a3, 60(sp)
+; ZFINX32-NEXT:    sw a4, 60(sp)
 ; ZFINX32-NEXT:    sw s6, 32(sp)
 ; ZFINX32-NEXT:    sw s7, 36(sp)
 ; ZFINX32-NEXT:    sw s8, 40(sp)
@@ -517,12 +516,13 @@ define half @caller_half_32(<32 x half> %A) nounwind {
 ; ZFINX32-NEXT:    sw s5, 28(sp)
 ; ZFINX32-NEXT:    sw t1, 0(sp)
 ; ZFINX32-NEXT:    sw t2, 4(sp)
+; ZFINX32-NEXT:    mv a0, t0
+; ZFINX32-NEXT:    lw a1, 104(sp) # 4-byte Folded Reload
+; ZFINX32-NEXT:    lw a2, 100(sp) # 4-byte Folded Reload
+; ZFINX32-NEXT:    lw a3, 96(sp) # 4-byte Folded Reload
+; ZFINX32-NEXT:    lw a4, 92(sp) # 4-byte Folded Reload
 ; ZFINX32-NEXT:    sw s0, 8(sp)
 ; ZFINX32-NEXT:    sw s1, 12(sp)
-; ZFINX32-NEXT:    lw a0, 104(sp) # 4-byte Folded Reload
-; ZFINX32-NEXT:    lw a1, 100(sp) # 4-byte Folded Reload
-; ZFINX32-NEXT:    lw a2, 96(sp) # 4-byte Folded Reload
-; ZFINX32-NEXT:    lw a3, 92(sp) # 4-byte Folded Reload
 ; ZFINX32-NEXT:    call callee_half_32
 ; ZFINX32-NEXT:    # kill: def $x10_w killed $x10_w def $x10
 ; ZFINX32-NEXT:    lui a1, 1048560
@@ -560,51 +560,50 @@ define half @caller_half_32(<32 x half> %A) nounwind {
 ; ZFINX64-NEXT:    sd s9, 216(sp) # 8-byte Folded Spill
 ; ZFINX64-NEXT:    sd s10, 208(sp) # 8-byte Folded Spill
 ; ZFINX64-NEXT:    sd s11, 200(sp) # 8-byte Folded Spill
-; ZFINX64-NEXT:    mv t0, a0
-; ZFINX64-NEXT:    ld a0, 0(a0)
-; ZFINX64-NEXT:    sd a0, 192(sp) # 8-byte Folded Spill
-; ZFINX64-NEXT:    ld a0, 8(t0)
-; ZFINX64-NEXT:    sd a0, 184(sp) # 8-byte Folded Spill
-; ZFINX64-NEXT:    ld a0, 16(t0)
-; ZFINX64-NEXT:    sd a0, 176(sp) # 8-byte Folded Spill
-; ZFINX64-NEXT:    ld a0, 24(t0)
-; ZFINX64-NEXT:    sd a0, 168(sp) # 8-byte Folded Spill
-; ZFINX64-NEXT:    ld a4, 32(t0)
-; ZFINX64-NEXT:    ld a5, 40(t0)
-; ZFINX64-NEXT:    ld a6, 48(t0)
-; ZFINX64-NEXT:    ld a7, 56(t0)
-; ZFINX64-NEXT:    ld t3, 64(t0)
-; ZFINX64-NEXT:    ld t4, 72(t0)
-; ZFINX64-NEXT:    ld t5, 80(t0)
-; ZFINX64-NEXT:    ld t6, 88(t0)
-; ZFINX64-NEXT:    ld t1, 96(t0)
-; ZFINX64-NEXT:    ld t2, 104(t0)
-; ZFINX64-NEXT:    ld s0, 112(t0)
-; ZFINX64-NEXT:    ld s1, 120(t0)
-; ZFINX64-NEXT:    ld s2, 128(t0)
-; ZFINX64-NEXT:    ld s3, 136(t0)
-; ZFINX64-NEXT:    ld s4, 144(t0)
-; ZFINX64-NEXT:    ld s5, 152(t0)
-; ZFINX64-NEXT:    ld s6, 160(t0)
-; ZFINX64-NEXT:    ld s7, 168(t0)
-; ZFINX64-NEXT:    ld s8, 176(t0)
-; ZFINX64-NEXT:    ld s9, 184(t0)
-; ZFINX64-NEXT:    ld s10, 192(t0)
-; ZFINX64-NEXT:    ld s11, 200(t0)
-; ZFINX64-NEXT:    ld ra, 208(t0)
-; ZFINX64-NEXT:    ld a3, 216(t0)
-; ZFINX64-NEXT:    ld a0, 224(t0)
-; ZFINX64-NEXT:    ld a1, 232(t0)
-; ZFINX64-NEXT:    ld a2, 240(t0)
-; ZFINX64-NEXT:    ld t0, 248(t0)
-; ZFINX64-NEXT:    sd a0, 128(sp)
-; ZFINX64-NEXT:    sd a1, 136(sp)
-; ZFINX64-NEXT:    sd a2, 144(sp)
-; ZFINX64-NEXT:    sd t0, 152(sp)
+; ZFINX64-NEXT:    ld t0, 0(a0)
+; ZFINX64-NEXT:    ld a1, 8(a0)
+; ZFINX64-NEXT:    sd a1, 192(sp) # 8-byte Folded Spill
+; ZFINX64-NEXT:    ld a1, 16(a0)
+; ZFINX64-NEXT:    sd a1, 184(sp) # 8-byte Folded Spill
+; ZFINX64-NEXT:    ld a1, 24(a0)
+; ZFINX64-NEXT:    sd a1, 176(sp) # 8-byte Folded Spill
+; ZFINX64-NEXT:    ld a1, 32(a0)
+; ZFINX64-NEXT:    sd a1, 168(sp) # 8-byte Folded Spill
+; ZFINX64-NEXT:    ld a5, 40(a0)
+; ZFINX64-NEXT:    ld a6, 48(a0)
+; ZFINX64-NEXT:    ld a7, 56(a0)
+; ZFINX64-NEXT:    ld t3, 64(a0)
+; ZFINX64-NEXT:    ld t4, 72(a0)
+; ZFINX64-NEXT:    ld t5, 80(a0)
+; ZFINX64-NEXT:    ld t6, 88(a0)
+; ZFINX64-NEXT:    ld t1, 96(a0)
+; ZFINX64-NEXT:    ld t2, 104(a0)
+; ZFINX64-NEXT:    ld s0, 112(a0)
+; ZFINX64-NEXT:    ld s1, 120(a0)
+; ZFINX64-NEXT:    ld s2, 128(a0)
+; ZFINX64-NEXT:    ld s3, 136(a0)
+; ZFINX64-NEXT:    ld s4, 144(a0)
+; ZFINX64-NEXT:    ld s5, 152(a0)
+; ZFINX64-NEXT:    ld s6, 160(a0)
+; ZFINX64-NEXT:    ld s7, 168(a0)
+; ZFINX64-NEXT:    ld s8, 176(a0)
+; ZFINX64-NEXT:    ld s9, 184(a0)
+; ZFINX64-NEXT:    ld s10, 192(a0)
+; ZFINX64-NEXT:    ld s11, 200(a0)
+; ZFINX64-NEXT:    ld ra, 208(a0)
+; ZFINX64-NEXT:    ld a4, 216(a0)
+; ZFINX64-NEXT:    ld a1, 224(a0)
+; ZFINX64-NEXT:    ld a2, 232(a0)
+; ZFINX64-NEXT:    ld a3, 240(a0)
+; ZFINX64-NEXT:    ld a0, 248(a0)
+; ZFINX64-NEXT:    sd a1, 128(sp)
+; ZFINX64-NEXT:    sd a2, 136(sp)
+; ZFINX64-NEXT:    sd a3, 144(sp)
+; ZFINX64-NEXT:    sd a0, 152(sp)
 ; ZFINX64-NEXT:    sd s10, 96(sp)
 ; ZFINX64-NEXT:    sd s11, 104(sp)
 ; ZFINX64-NEXT:    sd ra, 112(sp)
-; ZFINX64-NEXT:    sd a3, 120(sp)
+; ZFINX64-NEXT:    sd a4, 120(sp)
 ; ZFINX64-NEXT:    sd s6, 64(sp)
 ; ZFINX64-NEXT:    sd s7, 72(sp)
 ; ZFINX64-NEXT:    sd s8, 80(sp)
@@ -615,12 +614,13 @@ define half @caller_half_32(<32 x half> %A) nounwind {
 ; ZFINX64-NEXT:    sd s5, 56(sp)
 ; ZFINX64-NEXT:    sd t1, 0(sp)
 ; ZFINX64-NEXT:    sd t2, 8(sp)
+; ZFINX64-NEXT:    mv a0, t0
+; ZFINX64-NEXT:    ld a1, 192(sp) # 8-byte Folded Reload
+; ZFINX64-NEXT:    ld a2, 184(sp) # 8-byte Folded Reload
+; ZFINX64-NEXT:    ld a3, 176(sp) # 8-byte Folded Reload
+; ZFINX64-NEXT:    ld a4, 168(sp) # 8-byte Folded Reload
 ; ZFINX64-NEXT:    sd s0, 16(sp)
 ; ZFINX64-NEXT:    sd s1, 24(sp)
-; ZFINX64-NEXT:    ld a0, 192(sp) # 8-byte Folded Reload
-; ZFINX64-NEXT:    ld a1, 184(sp) # 8-byte Folded Reload
-; ZFINX64-NEXT:    ld a2, 176(sp) # 8-byte Folded Reload
-; ZFINX64-NEXT:    ld a3, 168(sp) # 8-byte Folded Reload
 ; ZFINX64-NEXT:    call callee_half_32
 ; ZFINX64-NEXT:    # kill: def $x10_w killed $x10_w def $x10
 ; ZFINX64-NEXT:    lui a1, 1048560
@@ -658,51 +658,50 @@ define half @caller_half_32(<32 x half> %A) nounwind {
 ; ZDINX32-NEXT:    sw s9, 116(sp) # 4-byte Folded Spill
 ; ZDINX32-NEXT:    sw s10, 112(sp) # 4-byte Folded Spill
 ; ZDINX32-NEXT:    sw s11, 108(sp) # 4-byte Folded Spill
-; ZDINX32-NEXT:    mv t0, a0
-; ZDINX32-NEXT:    lw a0, 0(a0)
-; ZDINX32-NEXT:    sw a0, 104(sp) # 4-byte Folded Spill
-; ZDINX32-NEXT:    lw a0, 4(t0)
-; ZDINX32-NEXT:    sw a0, 100(sp) # 4-byte Folded Spill
-; ZDINX32-NEXT:    lw a0, 8(t0)
-; ZDINX32-NEXT:    sw a0, 96(sp) # 4-byte Folded Spill
-; ZDINX32-NEXT:    lw a0, 12(t0)
-; ZDINX32-NEXT:    sw a0, 92(sp) # 4-byte Folded Spill
-; ZDINX32-NEXT:    lw a4, 16(t0)
-; ZDINX32-NEXT:    lw a5, 20(t0)
-; ZDINX32-NEXT:    lw a6, 24(t0)
-; ZDINX32-NEXT:    lw a7, 28(t0)
-; ZDINX32-NEXT:    lw t3, 32(t0)
-; ZDINX32-NEXT:    lw t4, 36(t0)
-; ZDINX32-NEXT:    lw t5, 40(t0)
-; ZDINX32-NEXT:    lw t6, 44(t0)
-; ZDINX32-NEXT:    lw t1, 48(t0)
-; ZDINX32-NEXT:    lw t2, 52(t0)
-; ZDINX32-NEXT:    lw s0, 56(t0)
-; ZDINX32-NEXT:    lw s1, 60(t0)
-; ZDINX32-NEXT:    lw s2, 64(t0)
-; ZDINX32-NEXT:    lw s3, 68(t0)
-; ZDINX32-NEXT:    lw s4, 72(t0)
-; ZDINX32-NEXT:    lw s5, 76(t0)
-; ZDINX32-NEXT:    lw s6, 80(t0)
-; ZDINX32-NEXT:    lw s7, 84(t0)
-; ZDINX32-NEXT:    lw s8, 88(t0)
-; ZDINX32-NEXT:    lw s9, 92(t0)
-; ZDINX32-NEXT:    lw s10, 96(t0)
-; ZDINX32-NEXT:    lw s11, 100(t0)
-; ZDINX32-NEXT:    lw ra, 104(t0)
-; ZDINX32-NEXT:    lw a3, 108(t0)
-; ZDINX32-NEXT:    lw a0, 112(t0)
-; ZDINX32-NEXT:    lw a1, 116(t0)
-; ZDINX32-NEXT:    lw a2, 120(t0)
-; ZDINX32-NEXT:    lw t0, 124(t0)
-; ZDINX32-NEXT:    sw a0, 64(sp)
-; ZDINX32-NEXT:    sw a1, 68(sp)
-; ZDINX32-NEXT:    sw a2, 72(sp)
-; ZDINX32-NEXT:    sw t0, 76(sp)
+; ZDINX32-NEXT:    lw t0, 0(a0)
+; ZDINX32-NEXT:    lw a1, 4(a0)
+; ZDINX32-NEXT:    sw a1, 104(sp) # 4-byte Folded Spill
+; ZDINX32-NEXT:    lw a1, 8(a0)
+; ZDINX32-NEXT:    sw a1, 100(sp) # 4-byte Folded Spill
+; ZDINX32-NEXT:    lw a1, 12(a0)
+; ZDINX32-NEXT:    sw a1, 96(sp) # 4-byte Folded Spill
+; ZDINX32-NEXT:    lw a1, 16(a0)
+; ZDINX32-NEXT:    sw a1, 92(sp) # 4-byte Folded Spill
+; ZDINX32-NEXT:    lw a5, 20(a0)
+; ZDINX32-NEXT:    lw a6, 24(a0)
+; ZDINX32-NEXT:    lw a7, 28(a0)
+; ZDINX32-NEXT:    lw t3, 32(a0)
+; ZDINX32-NEXT:    lw t4, 36(a0)
+; ZDINX32-NEXT:    lw t5, 40(a0)
+; ZDINX32-NEXT:    lw t6, 44(a0)
+; ZDINX32-NEXT:    lw t1, 48(a0)
+; ZDINX32-NEXT:    lw t2, 52(a0)
+; ZDINX32-NEXT:    lw s0, 56(a0)
+; ZDINX32-NEXT:    lw s1, 60(a0)
+; ZDINX32-NEXT:    lw s2, 64(a0)
+; ZDINX32-NEXT:    lw s3, 68(a0)
+; ZDINX32-NEXT:    lw s4, 72(a0)
+; ZDINX32-NEXT:    lw s5, 76(a0)
+; ZDINX32-NEXT:    lw s6, 80(a0)
+; ZDINX32-NEXT:    lw s7, 84(a0)
+; ZDINX32-NEXT:    lw s8, 88(a0)
+; ZDINX32-NEXT:    lw s9, 92(a0)
+; ZDINX32-NEXT:    lw s10, 96(a0)
+; ZDINX32-NEXT:    lw s11, 100(a0)
+; ZDINX32-NEXT:    lw ra, 104(a0)
+; ZDINX32-NEXT:    lw a4, 108(a0)
+; ZDINX32-NEXT:    lw a1, 112(a0)
+; ZDINX32-NEXT:    lw a2, 116(a0)
+; ZDINX32-NEXT:    lw a3, 120(a0)
+; ZDINX32-NEXT:    lw a0, 124(a0)
+; ZDINX32-NEXT:    sw a1, 64(sp)
+; ZDINX32-NEXT:    sw a2, 68(sp)
+; ZDINX32-NEXT:    sw a3, 72(sp)
+; ZDINX32-NEXT:    sw a0, 76(sp)
 ; ZDINX32-NEXT:    sw s10, 48(sp)
 ; ZDINX32-NEXT:    sw s11, 52(sp)
 ; ZDINX32-NEXT:    sw ra, 56(sp)
-; ZDINX32-NEXT:    sw a3, 60(sp)
+; ZDINX32-NEXT:    sw a4, 60(sp)
 ; ZDINX32-NEXT:    sw s6, 32(sp)
 ; ZDINX32-NEXT:    sw s7, 36(sp)
 ; ZDINX32-NEXT:    sw s8, 40(sp)
@@ -713,12 +712,13 @@ define half @caller_half_32(<32 x half> %A) nounwind {
 ; ZDINX32-NEXT:    sw s5, 28(sp)
 ; ZDINX32-NEXT:    sw t1, 0(sp)
 ; ZDINX32-NEXT:    sw t2, 4(sp)
+; ZDINX32-NEXT:    mv a0, t0
+; ZDINX32-NEXT:    lw a1, 104(sp) # 4-byte Folded Reload
+; ZDINX32-NEXT:    lw a2, 100(sp) # 4-byte Folded Reload
+; ZDINX32-NEXT:    lw a3, 96(sp) # 4-byte Folded Reload
+; ZDINX32-NEXT:    lw a4, 92(sp) # 4-byte Folded Reload
 ; ZDINX32-NEXT:    sw s0, 8(sp)
 ; ZDINX32-NEXT:    sw s1, 12(sp)
-; ZDINX32-NEXT:    lw a0, 104(sp) # 4-byte Folded Reload
-; ZDINX32-NEXT:    lw a1, 100(sp) # 4-byte Folded Reload
-; ZDINX32-NEXT:    lw a2, 96(sp) # 4-byte Folded Reload
-; ZDINX32-NEXT:    lw a3, 92(sp) # 4-byte Folded Reload
 ; ZDINX32-NEXT:    call callee_half_32
 ; ZDINX32-NEXT:    # kill: def $x10_w killed $x10_w def $x10
 ; ZDINX32-NEXT:    lui a1, 1048560
@@ -756,51 +756,50 @@ define half @caller_half_32(<32 x half> %A) nounwind {
 ; ZDINX64-NEXT:    sd s9, 216(sp) # 8-byte Folded Spill
 ; ZDINX64-NEXT:    sd s10, 208(sp) # 8-byte Folded Spill
 ; ZDINX64-NEXT:    sd s11, 200(sp) # 8-byte Folded Spill
-; ZDINX64-NEXT:    mv t0, a0
-; ZDINX64-NEXT:    ld a0, 0(a0)
-; ZDINX64-NEXT:    sd a0, 192(sp) # 8-byte Folded Spill
-; ZDINX64-NEXT:    ld a0, 8(t0)
-; ZDINX64-NEXT:    sd a0, 184(sp) # 8-byte Folded Spill
-; ZDINX64-NEXT:    ld a0, 16(t0)
-; ZDINX64-NEXT:    sd a0, 176(sp) # 8-byte Folded Spill
-; ZDINX64-NEXT:    ld a0, 24(t0)
-; ZDINX64-NEXT:    sd a0, 168(sp) # 8-byte Folded Spill
-; ZDINX64-NEXT:    ld a4, 32(t0)
-; ZDINX64-NEXT:    ld a5, 40(t0)
-; ZDINX64-NEXT:    ld a6, 48(t0)
-; ZDINX64-NEXT:    ld a7, 56(t0)
-; ZDINX64-NEXT:    ld t3, 64(t0)
-; ZDINX64-NEXT:    ld t4, 72(t0)
-; ZDINX64-NEXT:    ld t5, 80(t0)
-; ZDINX64-NEXT:    ld t6, 88(t0)
-; ZDINX64-NEXT:    ld t1, 96(t0)
-; ZDINX64-NEXT:    ld t2, 104(t0)
-; ZDINX64-NEXT:    ld s0, 112(t0)
-; ZDINX64-NEXT:    ld s1, 120(t0)
-; ZDINX64-NEXT:    ld s2, 128(t0)
-; ZDINX64-NEXT:    ld s3, 136(t0)
-; ZDINX64-NEXT:    ld s4, 144(t0)
-; ZDINX64-NEXT:    ld s5, 152(t0)
-; ZDINX64-NEXT:    ld s6, 160(t0)
-; ZDINX64-NEXT:    ld s7, 168(t0)
-; ZDINX64-NEXT:    ld s8, 176(t0)
-; ZDINX64-NEXT:    ld s9, 184(t0)
-; ZDINX64-NEXT:    ld s10, 192(t0)
-; ZDINX64-NEXT:    ld s11, 200(t0)
-; ZDINX64-NEXT:    ld ra, 208(t0)
-; ZDINX64-NEXT:    ld a3, 216(t0)
-; ZDINX64-NEXT:    ld a0, 224(t0)
-; ZDINX64-NEXT:    ld a1, 232(t0)
-; ZDINX64-NEXT:    ld a2, 240(t0)
-; ZDINX64-NEXT:    ld t0, 248(t0)
-; ZDINX64-NEXT:    sd a0, 128(sp)
-; ZDINX64-NEXT:    sd a1, 136(sp)
-; ZDINX64-NEXT:    sd a2, 144(sp)
-; ZDINX64-NEXT:    sd t0, 152(sp)
+; ZDINX64-NEXT:    ld t0, 0(a0)
+; ZDINX64-NEXT:    ld a1, 8(a0)
+; ZDINX64-NEXT:    sd a1, 192(sp) # 8-byte Folded Spill
+; ZDINX64-NEXT:    ld a1, 16(a0)
+; ZDINX64-NEXT:    sd a1, 184(sp) # 8-byte Folded Spill
+; ZDINX64-NEXT:    ld a1, 24(a0)
+; ZDINX64-NEXT:    sd a1, 176(sp) # 8-byte Folded Spill
+; ZDINX64-NEXT:    ld a1, 32(a0)
+; ZDINX64-NEXT:    sd a1, 168(sp) # 8-byte Folded Spill
+; ZDINX64-NEXT:    ld a5, 40(a0)
+; ZDINX64-NEXT:    ld a6, 48(a0)
+; ZDINX64-NEXT:    ld a7, 56(a0)
+; ZDINX64-NEXT:    ld t3, 64(a0)
+; ZDINX64-NEXT:    ld t4, 72(a0)
+; ZDINX64-NEXT:    ld t5, 80(a0)
+; ZDINX64-NEXT:    ld t6, 88(a0)
+; ZDINX64-NEXT:    ld t1, 96(a0)
+; ZDINX64-NEXT:    ld t2, 104(a0)
+; ZDINX64-NEXT:    ld s0, 112(a0)
+; ZDINX64-NEXT:    ld s1, 120(a0)
+; ZDINX64-NEXT:    ld s2, 128(a0)
+; ZDINX64-NEXT:    ld s3, 136(a0)
+; ZDINX64-NEXT:    ld s4, 144(a0)
+; ZDINX64-NEXT:    ld s5, 152(a0)
+; ZDINX64-NEXT:    ld s6, 160(a0)
+; ZDINX64-NEXT:    ld s7, 168(a0)
+; ZDINX64-NEXT:    ld s8, 176(a0)
+; ZDINX64-NEXT:    ld s9, 184(a0)
+; ZDINX64-NEXT:    ld s10, 192(a0)
+; ZDINX64-NEXT:    ld s11, 200(a0)
+; ZDINX64-NEXT:    ld ra, 208(a0)
+; ZDINX64-NEXT:    ld a4, 216(a0)
+; ZDINX64-NEXT:    ld a1, 224(a0)
+; ZDINX64-NEXT:    ld a2, 232(a0)
+; ZDINX64-NEXT:    ld a3, 240(a0)
+; ZDINX64-NEXT:    ld a0, 248(a0)
+; ZDINX64-NEXT:    sd a1, 128(sp)
+; ZDINX64-NEXT:    sd a2, 136(sp)
+; ZDINX64-NEXT:    sd a3, 144(sp)
+; ZDINX64-NEXT:    sd a0, 152(sp)
 ; ZDINX64-NEXT:    sd s10, 96(sp)
 ; ZDINX64-NEXT:    sd s11, 104(sp)
 ; ZDINX64-NEXT:    sd ra, 112(sp)
-; ZDINX64-NEXT:    sd a3, 120(sp)
+; ZDINX64-NEXT:    sd a4, 120(sp)
 ; ZDINX64-NEXT:    sd s6, 64(sp)
 ; ZDINX64-NEXT:    sd s7, 72(sp)
 ; ZDINX64-NEXT:    sd s8, 80(sp)
@@ -811,12 +810,13 @@ define half @caller_half_32(<32 x half> %A) nounwind {
 ; ZDINX64-NEXT:    sd s5, 56(sp)
 ; ZDINX64-NEXT:    sd t1, 0(sp)
 ; ZDINX64-NEXT:    sd t2, 8(sp)
+; ZDINX64-NEXT:    mv a0, t0
+; ZDINX64-NEXT:    ld a1, 192(sp) # 8-byte Folded Reload
+; ZDINX64-NEXT:    ld a2, 184(sp) # 8-byte Folded Reload
+; ZDINX64-NEXT:    ld a3, 176(sp) # 8-byte Folded Reload
+; ZDINX64-NEXT:    ld a4, 168(sp) # 8-byte Folded Reload
 ; ZDINX64-NEXT:    sd s0, 16(sp)
 ; ZDINX64-NEXT:    sd s1, 24(sp)
-; ZDINX64-NEXT:    ld a0, 192(sp) # 8-byte Folded Reload
-; ZDINX64-NEXT:    ld a1, 184(sp) # 8-byte Folded Reload
-; ZDINX64-NEXT:    ld a2, 176(sp) # 8-byte Folded Reload
-; ZDINX64-NEXT:    ld a3, 168(sp) # 8-byte Folded Reload
 ; ZDINX64-NEXT:    call callee_half_32
 ; ZDINX64-NEXT:    # kill: def $x10_w killed $x10_w def $x10
 ; ZDINX64-NEXT:    lui a1, 1048560
@@ -935,8 +935,6 @@ define float @caller_float_32(<32 x float> %A) nounwind {
 ; ZHINX32-NEXT:    sw s4, 28(sp)
 ; ZHINX32-NEXT:    sw t0, 0(sp)
 ; ZHINX32-NEXT:    sw t1, 4(sp)
-; ZHINX32-NEXT:    sw t2, 8(sp)
-; ZHINX32-NEXT:    sw s0, 12(sp)
 ; ZHINX32-NEXT:    mv a1, a5
 ; ZHINX32-NEXT:    mv a2, a6
 ; ZHINX32-NEXT:    mv a3, a7
@@ -944,6 +942,8 @@ define float @caller_float_32(<32 x float> %A) nounwind {
 ; ZHINX32-NEXT:    lw a5, 96(sp) # 4-byte Folded Reload
 ; ZHINX32-NEXT:    lw a6, 100(sp) # 4-byte Folded Reload
 ; ZHINX32-NEXT:    lw a7, 104(sp) # 4-byte Folded Reload
+; ZHINX32-NEXT:    sw t2, 8(sp)
+; ZHINX32-NEXT:    sw s0, 12(sp)
 ; ZHINX32-NEXT:    call callee_float_32
 ; ZHINX32-NEXT:    lw ra, 156(sp) # 4-byte Folded Reload
 ; ZHINX32-NEXT:    lw s0, 152(sp) # 4-byte Folded Reload
@@ -1026,8 +1026,6 @@ define float @caller_float_32(<32 x float> %A) nounwind {
 ; ZHINX64-NEXT:    sw s4, 28(sp)
 ; ZHINX64-NEXT:    sw t0, 0(sp)
 ; ZHINX64-NEXT:    sw t1, 4(sp)
-; ZHINX64-NEXT:    sw t2, 8(sp)
-; ZHINX64-NEXT:    sw s0, 12(sp)
 ; ZHINX64-NEXT:    mv a1, a5
 ; ZHINX64-NEXT:    mv a2, a6
 ; ZHINX64-NEXT:    mv a3, a7
@@ -1035,6 +1033,8 @@ define float @caller_float_32(<32 x float> %A) nounwind {
 ; ZHINX64-NEXT:    lw a5, 92(sp) # 4-byte Folded Reload
 ; ZHINX64-NEXT:    lw a6, 96(sp) # 4-byte Folded Reload
 ; ZHINX64-NEXT:    lw a7, 100(sp) # 4-byte Folded Reload
+; ZHINX64-NEXT:    sw t2, 8(sp)
+; ZHINX64-NEXT:    sw s0, 12(sp)
 ; ZHINX64-NEXT:    call callee_float_32
 ; ZHINX64-NEXT:    ld ra, 200(sp) # 8-byte Folded Reload
 ; ZHINX64-NEXT:    ld s0, 192(sp) # 8-byte Folded Reload
@@ -1117,8 +1117,6 @@ define float @caller_float_32(<32 x float> %A) nounwind {
 ; ZFINX32-NEXT:    sw s4, 28(sp)
 ; ZFINX32-NEXT:    sw t0, 0(sp)
 ; ZFINX32-NEXT:    sw t1, 4(sp)
-; ZFINX32-NEXT:    sw t2, 8(sp)
-; ZFINX32-NEXT:    sw s0, 12(sp)
 ; ZFINX32-NEXT:    mv a1, a5
 ; ZFINX32-NEXT:    mv a2, a6
 ; ZFINX32-NEXT:    mv a3, a7
@@ -1126,6 +1124,8 @@ define float @caller_float_32(<32 x float> %A) nounwind {
 ; ZFINX32-NEXT:    lw a5, 96(sp) # 4-byte Folded Reload
 ; ZFINX32-NEXT:    lw a6, 100(sp) # 4-byte Folded Reload
 ; ZFINX32-NEXT:    lw a7, 104(sp) # 4-byte Folded Reload
+; ZFINX32-NEXT:    sw t2, 8(sp)
+; ZFINX32-NEXT:    sw s0, 12(sp)
 ; ZFINX32-NEXT:    call callee_float_32
 ; ZFINX32-NEXT:    lw ra, 156(sp) # 4-byte Folded Reload
 ; ZFINX32-NEXT:    lw s0, 152(sp) # 4-byte Folded Reload
@@ -1208,8 +1208,6 @@ define float @caller_float_32(<32 x float> %A) nounwind {
 ; ZFINX64-NEXT:    sw s4, 28(sp)
 ; ZFINX64-NEXT:    sw t0, 0(sp)
 ; ZFINX64-NEXT:    sw t1, 4(sp)
-; ZFINX64-NEXT:    sw t2, 8(sp)
-; ZFINX64-NEXT:    sw s0, 12(sp)
 ; ZFINX64-NEXT:    mv a1, a5
 ; ZFINX64-NEXT:    mv a2, a6
 ; ZFINX64-NEXT:    mv a3, a7
@@ -1217,6 +1215,8 @@ define float @caller_float_32(<32 x float> %A) nounwind {
 ; ZFINX64-NEXT:    lw a5, 92(sp) # 4-byte Folded Reload
 ; ZFINX64-NEXT:    lw a6, 96(sp) # 4-byte Folded Reload
 ; ZFINX64-NEXT:    lw a7, 100(sp) # 4-byte Folded Reload
+; ZFINX64-NEXT:    sw t2, 8(sp)
+; ZFINX64-NEXT:    sw s0, 12(sp)
 ; ZFINX64-NEXT:    call callee_float_32
 ; ZFINX64-NEXT:    ld ra, 200(sp) # 8-byte Folded Reload
 ; ZFINX64-NEXT:    ld s0, 192(sp) # 8-byte Folded Reload
@@ -1299,8 +1299,6 @@ define float @caller_float_32(<32 x float> %A) nounwind {
 ; ZDINX32-NEXT:    sw s4, 28(sp)
 ; ZDINX32-NEXT:    sw t0, 0(sp)
 ; ZDINX32-NEXT:    sw t1, 4(sp)
-; ZDINX32-NEXT:    sw t2, 8(sp)
-; ZDINX32-NEXT:    sw s0, 12(sp)
 ; ZDINX32-NEXT:    mv a1, a5
 ; ZDINX32-NEXT:    mv a2, a6
 ; ZDINX32-NEXT:    mv a3, a7
@@ -1308,6 +1306,8 @@ define float @caller_float_32(<32 x float> %A) nounwind {
 ; ZDINX32-NEXT:    lw a5, 96(sp) # 4-byte Folded Reload
 ; ZDINX32-NEXT:    lw a6, 100(sp) # 4-byte Folded Reload
 ; ZDINX32-NEXT:    lw a7, 104(sp) # 4-byte Folded Reload
+; ZDINX32-NEXT:    sw t2, 8(sp)
+; ZDINX32-NEXT:    sw s0, 12(sp)
 ; ZDINX32-NEXT:    call callee_float_32
 ; ZDINX32-NEXT:    lw ra, 156(sp) # 4-byte Folded Reload
 ; ZDINX32-NEXT:    lw s0, 152(sp) # 4-byte Folded Reload
@@ -1390,8 +1390,6 @@ define float @caller_float_32(<32 x float> %A) nounwind {
 ; ZDINX64-NEXT:    sw s4, 28(sp)
 ; ZDINX64-NEXT:    sw t0, 0(sp)
 ; ZDINX64-NEXT:    sw t1, 4(sp)
-; ZDINX64-NEXT:    sw t2, 8(sp)
-; ZDINX64-NEXT:    sw s0, 12(sp)
 ; ZDINX64-NEXT:    mv a1, a5
 ; ZDINX64-NEXT:    mv a2, a6
 ; ZDINX64-NEXT:    mv a3, a7
@@ -1399,6 +1397,8 @@ define float @caller_float_32(<32 x float> %A) nounwind {
 ; ZDINX64-NEXT:    lw a5, 92(sp) # 4-byte Folded Reload
 ; ZDINX64-NEXT:    lw a6, 96(sp) # 4-byte Folded Reload
 ; ZDINX64-NEXT:    lw a7, 100(sp) # 4-byte Folded Reload
+; ZDINX64-NEXT:    sw t2, 8(sp)
+; ZDINX64-NEXT:    sw s0, 12(sp)
 ; ZDINX64-NEXT:    call callee_float_32
 ; ZDINX64-NEXT:    ld ra, 200(sp) # 8-byte Folded Reload
 ; ZDINX64-NEXT:    ld s0, 192(sp) # 8-byte Folded Reload

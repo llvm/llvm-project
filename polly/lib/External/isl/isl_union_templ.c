@@ -22,21 +22,19 @@ isl_ctx *FN(UNION,get_ctx)(__isl_keep UNION *u)
 	return u ? u->space->ctx : NULL;
 }
 
-/* Return the space of "u".
- */
-static __isl_keep isl_space *FN(UNION,peek_space)(__isl_keep UNION *u)
-{
-	if (!u)
-		return NULL;
-	return u->space;
-}
+#undef TYPE
+#define TYPE	UNION
 
-/* Return a copy of the space of "u".
- */
-__isl_give isl_space *FN(UNION,get_space)(__isl_keep UNION *u)
-{
-	return isl_space_copy(FN(UNION,peek_space)(u));
-}
+#undef FIELD_TYPE
+#define FIELD_TYPE	isl_space
+#undef FIELD_NAME
+#define FIELD_NAME	space
+#undef PROPERTY
+#define PROPERTY	space
+
+static
+#include "isl_peek_templ.c"
+#include "isl_get_templ.c"
 
 /* Return the number of parameters of "u", where "type"
  * is required to be set to isl_dim_param.
@@ -1313,6 +1311,49 @@ __isl_give UNION *FN(UNION,drop_dims)( __isl_take UNION *u,
 	space = isl_space_drop_dims(space, type, first, n);
 	return FN(UNION,transform_space)(u, space, &control);
 }
+
+/* isl_union_*_every_* callback that checks whether "pw"
+ * does not involve the parameter at position "pos".
+ */
+static isl_bool FN(UNION,el_does_not_involve_param_at)(__isl_keep PW *pw,
+	void *user)
+{
+	unsigned *pos = user;
+
+	return isl_bool_not(FN(PW,involves_dims)(pw, isl_dim_param, *pos, 1));
+}
+
+/* This is a specialized version of isl_union_*_involves_dims for use
+ * by isl_union_*_drop_unused_params.
+ *
+ * In particular, this function is only called on individual parameters,
+ * so only this case needs to be supported.
+ */
+static isl_bool FN(UNION,involves_dims)(__isl_take UNION *u,
+	enum isl_dim_type type, unsigned first, unsigned n)
+{
+	isl_bool none;
+
+	if (type != isl_dim_param)
+		isl_die(FN(UNION,get_ctx)(u), isl_error_invalid,
+			"only parameters can be involved",
+			return isl_bool_error);
+	if (n != 1)
+		isl_die(FN(UNION,get_ctx)(u), isl_error_unsupported,
+			"only check for single parameter is supported",
+			return isl_bool_error);
+
+	none = FN(FN(UNION,every),BASE)(u,
+			&FN(UNION,el_does_not_involve_param_at), &first);
+
+	return isl_bool_not(none);
+}
+
+#undef TYPE
+#define TYPE	UNION
+static
+#include "isl_check_named_params_templ.c"
+#include "isl_drop_unused_params_templ.c"
 
 /* Internal data structure for isl_union_*_set_dim_name.
  * pos is the position of the parameter that needs to be renamed.

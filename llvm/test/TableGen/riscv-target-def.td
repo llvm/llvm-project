@@ -1,4 +1,8 @@
 // RUN: llvm-tblgen -gen-riscv-target-def -I %p/../../include %s | FileCheck %s
+// RUN: not llvm-tblgen -gen-riscv-target-def -DDUPLICATE -I %p/../../include %s 2>&1 | FileCheck %s --check-prefix=DUPLICATE
+// RUN: not llvm-tblgen -gen-riscv-target-def -DBAD_ALIAS -I %p/../../include %s 2>&1 | FileCheck %s --check-prefix=BAD-ALIAS
+// RUN: not llvm-tblgen -gen-riscv-target-def -DDUPLICATE_PROCESSOR -I %p/../../include %s 2>&1 | FileCheck %s --check-prefix=DUP-PROC
+// RUN: not llvm-tblgen -gen-riscv-target-def -DDUPLICATE_ALIAS -I %p/../../include %s 2>&1 | FileCheck %s --check-prefix=DUP-ALIAS
 
 include "llvm/Target/Target.td"
 
@@ -25,6 +29,21 @@ class RISCVExperimentalExtension<string name, int major, int minor, string desc,
                      fieldname, value> {
   let Experimental = true;
 }
+
+class RISCVTuneFeature<string name, string pos_directive, string neg_directive,
+                       string field_name, string value, string description,
+                       list<RISCVTuneFeature> implied_features = []>
+    : SubtargetFeature<name, field_name, value, description> {
+  let Implies = implied_features;
+
+  string PositiveDirectiveName = pos_directive;
+  string NegativeDirectiveName = neg_directive;
+}
+class RISCVSimpleTuneFeature<string name, string field_name, string value,
+                             string description,
+                             list<RISCVTuneFeature> implied_features = []>
+    : RISCVTuneFeature<name, name, "no-"#name, field_name, value, description,
+                       implied_features>;
 
 def FeatureStdExtI
     : RISCVExtension<"i", 2, 1,
@@ -84,13 +103,17 @@ class RISCVProcessorModel<string n,
   int MVendorID = 0;
   int MArchID = 0;
   int MImpID = 0;
+
+  list<RISCVTuneFeature> ConfigurableTuneFeatures = [];
 }
 
 class RISCVTuneProcessorModel<string n,
                               SchedMachineModel m,
                               list<SubtargetFeature> tunef = [],
                               list<SubtargetFeature> f = []>
-    : ProcessorModel<n, m, f,tunef>;
+    : ProcessorModel<n, m, f, tunef> {
+  list<RISCVTuneFeature> ConfigurableTuneFeatures = [];
+}
 
 def GENERIC_RV32 : RISCVProcessorModel<"generic-rv32",
                                        NoSchedModel,
@@ -122,18 +145,21 @@ def ROCKET_RV64 : RISCVProcessorModel<"rocket-rv64",
 def ROCKET : RISCVTuneProcessorModel<"rocket",
                                      NoSchedModel>;
 
+def : ProcessorAlias<"alias-of-rocket-rv64", "rocket-rv64">;
+def : ProcessorAlias<"alias-of-generic-rv32", "generic-rv32">;
+
 // CHECK:      #ifdef GET_SUPPORTED_EXTENSIONS
 // CHECK-NEXT: #undef GET_SUPPORTED_EXTENSIONS
 
 // CHECK:      static const RISCVSupportedExtension SupportedExtensions[] = {
-// CHECK-NEXT:     {"f", {2, 2}},
-// CHECK-NEXT:     {"i", {2, 1}},
-// CHECK-NEXT:     {"zicsr", {2, 0}},
-// CHECK-NEXT:     {"zifencei", {2, 0}},
+// CHECK-NEXT:     {{{[0-9]+}} /*f*/, {2, 2}},
+// CHECK-NEXT:     {{{[0-9]+}} /*i*/, {2, 1}},
+// CHECK-NEXT:     {{{[0-9]+}} /*zicsr*/, {2, 0}},
+// CHECK-NEXT:     {{{[0-9]+}} /*zifencei*/, {2, 0}},
 // CHECK-NEXT: };
 
 // CHECK:      static const RISCVSupportedExtension SupportedExperimentalExtensions[] = {
-// CHECK-NEXT:     {"zidummy", {0, 1}},
+// CHECK-NEXT:     {{{[0-9]+}} /*zidummy*/, {0, 1}},
 // CHECK-NEXT: };
 
 // CHECK:      #endif // GET_SUPPORTED_EXTENSIONS
@@ -142,10 +168,20 @@ def ROCKET : RISCVTuneProcessorModel<"rocket",
 // CHECK-NEXT: #undef GET_IMPLIED_EXTENSIONS
 
 // CHECK:      static constexpr ImpliedExtsEntry ImpliedExts[] = {
-// CHECK-NEXT:       { {"f"}, "zicsr"},
+// CHECK-NEXT:       {{{[0-9]+}} /*f*/, {{[0-9]+}} /*zicsr*/},
 // CHECK-NEXT: };
 
 // CHECK:      #endif // GET_IMPLIED_EXTENSIONS
+
+// CHECK: #ifdef GET_RISCVExtensionBitmaskTable_IMPL
+// CHECK-EMPTY:
+// CHECK-NEXT: static const RISCVExtensionBitmask ExtensionBitmask[]={
+// CHECK-NEXT:     {{{[0-9]+}} /*f*/, 0, 5ULL},
+// CHECK-NEXT:     {{{[0-9]+}} /*i*/, 0, 8ULL},
+// CHECK-NEXT: };
+// CHECK-EMPTY:
+// CHECK-NEXT: #undef GET_RISCVExtensionBitmaskTable_IMPL
+// CHECK-NEXT: #endif // GET_RISCVExtensionBitmaskTable_IMPL
 
 // CHECK:      #ifdef GET_SUPPORTED_PROFILES
 // CHECK-NEXT: #undef GET_SUPPORTED_PROFILES
@@ -182,9 +218,38 @@ def ROCKET : RISCVTuneProcessorModel<"rocket",
 
 // CHECK: #undef TUNE_PROC
 
-// CHECK: #ifdef GET_RISCVExtensionBitmaskTable_IMPL
-// CHECK-NEXT: static const RISCVExtensionBitmask ExtensionBitmask[]={
-// CHECK-NEXT:     {"f", 0, 5ULL},
-// CHECK-NEXT:     {"i", 0, 8ULL},
-// CHECK-NEXT: };
+// CHECK:      #ifndef CPU_ALIAS
+// CHECK-NEXT: #define CPU_ALIAS(NAME, ALIASED_NAME)
 // CHECK-NEXT: #endif
+// CHECK-EMPTY:
+// CHECK-NEXT: CPU_ALIAS("alias-of-generic-rv32", "generic-rv32")
+// CHECK-NEXT: CPU_ALIAS("alias-of-rocket-rv64", "rocket-rv64")
+// CHECK-EMPTY:
+// CHECK-NEXT: #undef CPU_ALIAS
+
+#ifdef DUPLICATE
+def TuneFeatureBar : RISCVTuneFeature<"bar", "abc", "def", "HasBar", "true", "TBA">;
+
+def TuneFeatureFoo : RISCVTuneFeature<"foo", "xyz", "abc", "HasFoo", "true", "TBA">;
+
+// DUPLICATE: error: RISC-V tune feature negative directive 'abc' was already defined
+// DUPLICATE-NEXT: def TuneFeatureFoo
+// DUPLICATE: note: Previously defined here
+// DUPLICATE-NEXT: def TuneFeatureBar
+#endif
+
+#ifdef BAD_ALIAS
+// BAD-ALIAS: error: Alias 'bad-alias' references a non-existent RISCVProcessorModel 'missing-cpu'
+def : ProcessorAlias<"bad-alias", "missing-cpu">;
+#endif
+
+#ifdef DUPLICATE_PROCESSOR
+// DUP-PROC: error: Alias 'rocket-rv32' duplicates an existing RISCVProcessorModel
+def : ProcessorAlias<"rocket-rv32", "generic-rv32">;
+#endif
+
+#ifdef DUPLICATE_ALIAS
+def DupAliasA : ProcessorAlias<"dup-alias", "generic-rv32">;
+// DUP-ALIAS: error: Alias 'dup-alias' duplicates an existing ProcessorAlias
+def DupAliasB : ProcessorAlias<"dup-alias", "rocket-rv32">;
+#endif

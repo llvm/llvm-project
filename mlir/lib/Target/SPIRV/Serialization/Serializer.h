@@ -15,6 +15,7 @@
 
 #include "mlir/Dialect/SPIRV/IR/SPIRVOps.h"
 #include "mlir/IR/Builders.h"
+#include "mlir/Target/SPIRV/SPIRVExtInstSets.h"
 #include "mlir/Target/SPIRV/Serialization.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
@@ -41,8 +42,8 @@ void encodeInstructionInto(SmallVectorImpl<uint32_t> &binary, spirv::Opcode op,
 /// the SPIR-V spec.
 class Serializer {
 public:
-  /// Creates a serializer for the given SPIR-V `module`.
-  explicit Serializer(spirv::ModuleOp module,
+  /// Creates a serializer for the given SPIR-V `moduleOp`.
+  explicit Serializer(spirv::ModuleOp moduleOp,
                       const SerializationOptions &options);
 
   /// Serializes the remembered SPIR-V module.
@@ -104,9 +105,22 @@ private:
 
   LogicalResult processExtension();
 
+  /// Encodes `op` + `operands` into `binary`, splitting via the
+  /// SPV_INTEL_long_composites continuation opcode when the total word count
+  /// would exceed kMaxWordCount. `op` must be a splittable composite/struct
+  /// opcode (see getContinuationOpcode). The capability and extension are
+  /// emitted lazily on first split.
+  void encodeInstructionWithContinuationInto(SmallVectorImpl<uint32_t> &binary,
+                                             spirv::Opcode op,
+                                             ArrayRef<uint32_t> operands);
+
+  void addLongCompositesCapability();
+
   void processMemoryModel();
 
   LogicalResult processConstantOp(spirv::ConstantOp op);
+
+  LogicalResult processCompositeConstructOp(spirv::CompositeConstructOp op);
 
   LogicalResult processConstantCompositeReplicateOp(
       spirv::EXTConstantCompositeReplicateOp op);
@@ -212,6 +226,11 @@ private:
     return constIDMap.lookup(value);
   }
 
+  uint32_t
+  getConstantCompositeID(std::pair<Attribute, Type> valueTypePair) const {
+    return constCompositeIDMap.lookup(valueTypePair);
+  }
+
   uint32_t getConstantCompositeReplicateID(
       std::pair<Attribute, Type> valueTypePair) const {
     return constCompositeReplicateIDMap.lookup(valueTypePair);
@@ -240,12 +259,21 @@ private:
                                         DenseElementsAttr valueAttr, int dim,
                                         MutableArrayRef<uint64_t> index);
 
-  /// Prepares scalar attribute serialization. This method emits corresponding
-  /// OpConstant* and returns the result <id> associated with it. Returns 0 if
-  /// the attribute is not for a scalar bool/integer/float value. If `isSpec` is
-  /// true, then the constant will be serialized as a specialization constant.
+  /// Prepares scalar attribute serialization using the attribute's type.
   uint32_t prepareConstantScalar(Location loc, Attribute valueAttr,
                                  bool isSpec = false);
+
+  /// Prepares scalar attribute serialization. `constType` may differ from the
+  /// attribute type for `mxi8`, whose encoded bits are stored in an i8
+  /// attribute. Returns the result <id>, or 0 if the attribute is invalid.
+  /// If `isSpec` is true, emits a specialization constant.
+  uint32_t prepareConstantScalar(Location loc, Type constType,
+                                 Attribute valueAttr, bool isSpec = false);
+
+  /// Serializes an `mxi8` constant whose raw bits are stored in an i8
+  /// attribute.
+  uint32_t prepareConstantMXI8(Location loc, Type constType,
+                               Attribute valueAttr, bool isSpec = false);
 
   uint32_t prepareConstantBool(Location loc, BoolAttr boolAttr,
                                bool isSpec = false);
@@ -304,6 +332,8 @@ private:
 
   LogicalResult processBranchOp(spirv::BranchOp branchOp);
 
+  LogicalResult processSwitchOp(spirv::SwitchOp switchOp);
+
   //===--------------------------------------------------------------------===//
   // Operations
   //===--------------------------------------------------------------------===//
@@ -312,6 +342,22 @@ private:
                                            StringRef extensionSetName,
                                            uint32_t opcode,
                                            ArrayRef<uint32_t> operands);
+
+  LogicalResult encodeExtensionInstruction(Operation *op,
+                                           StringRef extensionSetName,
+                                           uint32_t opcode,
+                                           ArrayRef<uint32_t> operands,
+                                           SmallVectorImpl<uint32_t> &binary);
+
+  uint32_t encodeDebugStringInst(StringRef str);
+
+  LogicalResult encodeDebugInfoGraphInst(spirv::GraphARMOp op,
+                                         uint32_t &debugGraphID);
+
+  LogicalResult encodeDebugInfoOperationInst(uint32_t debugGraphID,
+                                             const SetVector<Operation *> &ops);
+
+  LogicalResult encodeDebugInfoTensorInst(Value tensor);
 
   uint32_t getValueID(Value val) const { return valueIDMap.lookup(val); }
 
@@ -348,10 +394,18 @@ private:
   // Utilities
   //===--------------------------------------------------------------------===//
 
+  /// Updates tosaOpsMap after ensuring that the op is inside a graph.
+  void updateTosaOpsMap(Operation *op);
+
   /// Emits an OpDecorate instruction to decorate the given `target` with the
   /// given `decoration`.
   LogicalResult emitDecoration(uint32_t target, spirv::Decoration decoration,
                                ArrayRef<uint32_t> params = {});
+
+  /// Emits an OpDecorateId instruction to decorate the given `target` with the
+  /// given `decoration` whose extra operands are SPIR-V <id>s.
+  LogicalResult emitDecorationId(uint32_t target, spirv::Decoration decoration,
+                                 ArrayRef<uint32_t> operandIds);
 
   /// Emits an OpLine instruction with the given `loc` location information into
   /// the given `binary` vector.
@@ -359,7 +413,7 @@ private:
 
 private:
   /// The SPIR-V module to be serialized.
-  spirv::ModuleOp module;
+  spirv::ModuleOp moduleOp;
 
   /// An MLIR builder for getting MLIR constructs.
   mlir::Builder mlirBuilder;
@@ -377,8 +431,13 @@ private:
   /// use by other debug instructions.
   uint32_t fileID = 0;
 
+  /// Map from graph debug info string payloads to their OpString <id>s.
+  llvm::StringMap<uint32_t> debugStringIDMap;
+
   /// The next available result <id>.
   uint32_t nextID = 1;
+
+  bool longCompositesEmitted = false;
 
   // The following are for different SPIR-V instruction sections. They follow
   // the logical layout of a SPIR-V module.
@@ -395,6 +454,7 @@ private:
   SmallVector<uint32_t, 0> typesGlobalValues;
   SmallVector<uint32_t, 0> functions;
   SmallVector<uint32_t, 0> graphs;
+  SmallVector<uint32_t, 0> graphsDebugInfo;
 
   /// Recursive struct references are serialized as OpTypePointer instructions
   /// to the recursive struct type. However, the OpTypePointer instruction
@@ -433,8 +493,11 @@ private:
   /// Map from type used in SPIR-V module to their <id>s.
   DenseMap<Type, uint32_t> typeIDMap;
 
-  /// Map from constant values to their <id>s.
+  /// Map from scalar constant values to their <id>s.
   DenseMap<Attribute, uint32_t> constIDMap;
+
+  /// Map from a composite constant's value and type to their <id>s.
+  DenseMap<std::pair<Attribute, Type>, uint32_t> constCompositeIDMap;
 
   /// Map from a replicated composite constant's value and type to their <id>s.
   DenseMap<std::pair<Attribute, Type>, uint32_t> constCompositeReplicateIDMap;
@@ -457,11 +520,19 @@ private:
   /// Map from the Type to the <id> that represents undef value of that type.
   DenseMap<Type, uint32_t> undefValIDMap;
 
+  /// Map from function symbol to the <id> of its
+  /// OpConstantFunctionPointerINTEL.
+  llvm::StringMap<uint32_t> functionPointerIDMap;
+
   /// Map from results of normal operations to their <id>s.
   DenseMap<Value, uint32_t> valueIDMap;
 
   /// Map from extended instruction set name to <id>s.
   llvm::StringMap<uint32_t> extendedInstSetIDMap;
+
+  /// Map of graph <id> to map of locations in that graph to set of tosa ops in
+  /// that location
+  DenseMap<uint32_t, DenseMap<Location, SetVector<Operation *>>> tosaOpsMap;
 
   /// Map from values used in OpPhi instructions to their offset in the
   /// `functions` section.

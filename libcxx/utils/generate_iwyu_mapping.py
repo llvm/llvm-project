@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 
 import argparse
 import libcxx.header_information
@@ -7,6 +7,7 @@ import pathlib
 import re
 import sys
 import typing
+
 
 def IWYU_mapping(header: str) -> typing.Optional[typing.List[str]]:
     ignore = [
@@ -27,8 +28,6 @@ def IWYU_mapping(header: str) -> typing.Optional[typing.List[str]]:
         return ["version"]
     elif header == "__hash_table":
         return ["unordered_map", "unordered_set"]
-    elif header == "__locale":
-        return ["locale"]
     elif re.match("__locale_dir/.+", header):
         return ["locale"]
     elif re.match("__math/.+", header):
@@ -88,6 +87,7 @@ def main(argv: typing.List[str]):
             f'  {{ include: [ "<{header}>", "private", "<{public}>", "public" ] }},\n'
         )
     args.output.write("]\n")
+
 
 if __name__ == "__main__":
     main(sys.argv[1:])

@@ -16,6 +16,7 @@
 #include "llvm/Analysis/MemorySSAUpdater.h"
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/Analysis/ScalarEvolutionExpressions.h"
+#include "llvm/Analysis/ScalarEvolutionPatternMatch.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
@@ -42,6 +43,7 @@
 #include <optional>
 
 using namespace llvm;
+using namespace SCEVPatternMatch;
 
 #define DEBUG_TYPE "loop-term-fold"
 
@@ -67,8 +69,8 @@ canFoldTermCondOfLoop(Loop *L, ScalarEvolution &SE, DominatorTree &DT,
   }
 
   BasicBlock *LoopLatch = L->getLoopLatch();
-  BranchInst *BI = dyn_cast<BranchInst>(LoopLatch->getTerminator());
-  if (!BI || BI->isUnconditional())
+  CondBrInst *BI = dyn_cast<CondBrInst>(LoopLatch->getTerminator());
+  if (!BI)
     return std::nullopt;
   auto *TermCond = dyn_cast<ICmpInst>(BI->getCondition());
   if (!TermCond) {
@@ -118,8 +120,24 @@ canFoldTermCondOfLoop(Loop *L, ScalarEvolution &SE, DominatorTree &DT,
   }();
 
   const SCEV *BECount = SE.getBackedgeTakenCount(L);
-  const DataLayout &DL = L->getHeader()->getDataLayout();
-  SCEVExpander Expander(SE, DL, "lsr_fold_term_cond");
+  SCEVExpander Expander(SE, "lsr_fold_term_cond");
+
+  // LHS is the post-increment value of ToFold. If the loop exits once LHS
+  // equals RHS, ToFoldDist is the distance from the start value of ToFold to
+  // its post-increment value on the exiting iteration.
+  bool ExitIfTrue = !L->contains(BI->getSuccessor(0));
+  bool ExitsOnEq = TermCond->getPredicate() ==
+                   (ExitIfTrue ? ICmpInst::ICMP_EQ : ICmpInst::ICMP_NE);
+  const SCEV *ToFoldStartS = nullptr;
+  const SCEV *ToFoldStepS = nullptr;
+  const SCEV *ToFoldDist = nullptr;
+  if (ExitsOnEq &&
+      match(SE.getSCEV(ToFold),
+            m_scev_AffineAddRec(m_SCEV(ToFoldStartS), m_SCEV(ToFoldStepS),
+                                m_SpecificLoop(L))))
+    ToFoldDist = SE.getMinusSCEV(SE.getSCEV(RHS), ToFoldStartS);
+  const SCEV *NegToFoldStepS =
+      ToFoldDist ? SE.getNegativeSCEV(ToFoldStepS) : nullptr;
 
   PHINode *ToHelpFold = nullptr;
   const SCEV *TermValueS = nullptr;
@@ -157,8 +175,20 @@ canFoldTermCondOfLoop(Loop *L, ScalarEvolution &SE, DominatorTree &DT,
         !SE.isKnownNonZero(AddRec->getStepRecurrence(SE)))
       continue;
 
-    const SCEVAddRecExpr *PostInc = AddRec->getPostIncExpr(SE);
-    const SCEV *TermValueSLocal = PostInc->evaluateAtIteration(BECount, SE);
+    // The post-increment value of an IV with the same step as ToFold is the
+    // same distance from its start value, and that of an IV with the opposite
+    // step is that distance in the other direction. Unlike the backedge-taken
+    // count, the distance contains no division by the step.
+    const SCEV *Start = AddRec->getStart();
+    const SCEV *Step = AddRec->getStepRecurrence(SE);
+    const SCEV *TermValueSLocal;
+    if (ToFoldDist && Step == ToFoldStepS)
+      TermValueSLocal = SE.getAddExpr(Start, ToFoldDist);
+    else if (ToFoldDist && Step == NegToFoldStepS)
+      TermValueSLocal = SE.getMinusSCEV(Start, ToFoldDist);
+    else
+      TermValueSLocal =
+          AddRec->getPostIncExpr(SE)->evaluateAtIteration(BECount, SE);
     if (!Expander.isSafeToExpand(TermValueSLocal)) {
       LLVM_DEBUG(
           dbgs() << "Is not safe to expand terminating value for phi node" << PN
@@ -260,8 +290,7 @@ static bool RunTermFold(Loop *L, ScalarEvolution &SE, DominatorTree &DT,
     cast<Instruction>(LoopValue)->dropPoisonGeneratingFlags();
 
   // SCEVExpander for both use in preheader and latch
-  const DataLayout &DL = L->getHeader()->getDataLayout();
-  SCEVExpander Expander(SE, DL, "lsr_fold_term_cond");
+  SCEVExpander Expander(SE, "lsr_fold_term_cond");
 
   assert(Expander.isSafeToExpand(TermValueS) &&
          "Terminating value was checked safe in canFoldTerminatingCondition");
@@ -276,7 +305,7 @@ static bool RunTermFold(Loop *L, ScalarEvolution &SE, DominatorTree &DT,
                     << *TermValue << "\n");
 
   // Create new terminating condition at loop latch
-  BranchInst *BI = cast<BranchInst>(LoopLatch->getTerminator());
+  CondBrInst *BI = cast<CondBrInst>(LoopLatch->getTerminator());
   ICmpInst *OldTermCond = cast<ICmpInst>(BI->getCondition());
   IRBuilder<> LatchBuilder(LoopLatch->getTerminator());
   Value *NewTermCond =

@@ -2,7 +2,6 @@
 Test watchpoint list, enable, disable, and delete commands.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -10,6 +9,7 @@ from lldbsuite.test import lldbutil
 
 
 class WatchpointCommandsTestCase(TestBase):
+    SHARED_BUILD_TESTCASE = False
     NO_DEBUG_INFO_TESTCASE = True
 
     def setUp(self):

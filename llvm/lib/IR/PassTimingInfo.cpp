@@ -32,10 +32,10 @@ using namespace llvm;
 
 #define DEBUG_TYPE "time-passes"
 
-namespace llvm {
+using namespace llvm;
 
-bool TimePassesIsEnabled = false;
-bool TimePassesPerRun = false;
+bool llvm::TimePassesIsEnabled = false;
+bool llvm::TimePassesPerRun = false;
 
 static cl::opt<bool, true> EnableTiming(
     "time-passes", cl::location(TimePassesIsEnabled), cl::Hidden,
@@ -123,15 +123,21 @@ Timer *PassTimingInfo::getPassTimer(Pass *P, PassInstanceID Pass) {
 
   init();
   sys::SmartScopedLock<true> Lock(*TimingInfoMutex);
+  StringRef PassName = P->getPassName();
+  StringRef PassArgument;
+  if (const PassInfo *PI = Pass::lookupPassInfo(P->getPassID()))
+    PassArgument = PI->getPassArgument();
+  StringRef TimerName = PassArgument.empty() ? PassName : PassArgument;
+
   std::unique_ptr<Timer> &T = TimingData[Pass];
 
-  if (!T) {
-    StringRef PassName = P->getPassName();
-    StringRef PassArgument;
-    if (const PassInfo *PI = Pass::lookupPassInfo(P->getPassID()))
-      PassArgument = PI->getPassArgument();
-    T.reset(newPassTimer(PassArgument.empty() ? PassName : PassArgument, PassName));
-  }
+  // This map outlives the pass instances it is keyed on, so a new pass can be
+  // allocated at a destroyed one's address. Its timer carries the old name.
+  if (T && T->getName() != TimerName)
+    T.reset();
+
+  if (!T)
+    T.reset(newPassTimer(TimerName, PassName));
   return T.get();
 }
 
@@ -139,7 +145,7 @@ PassTimingInfo *PassTimingInfo::TheTimeInfo;
 } // namespace legacy
 } // namespace
 
-Timer *getPassTimer(Pass *P) {
+Timer *llvm::getPassTimer(Pass *P) {
   legacy::PassTimingInfo::init();
   if (legacy::PassTimingInfo::TheTimeInfo)
     return legacy::PassTimingInfo::TheTimeInfo->getPassTimer(P, P);
@@ -148,7 +154,7 @@ Timer *getPassTimer(Pass *P) {
 
 /// If timing is enabled, report the times collected up to now and then reset
 /// them.
-void reportAndResetTimings(raw_ostream *OutStream) {
+void llvm::reportAndResetTimings(raw_ostream *OutStream) {
   if (legacy::PassTimingInfo::TheTimeInfo)
     legacy::PassTimingInfo::TheTimeInfo->print(OutStream);
 }
@@ -173,9 +179,10 @@ Timer &TimePassesHandler::getPassTimer(StringRef PassID, bool IsPass) {
   TimerVector &Timers = TimingData[PassID];
   unsigned Count = Timers.size() + 1;
 
+  std::string FullName = formatv("{0}_{1}", PassID, Count).str();
   std::string FullDesc = formatv("{0} #{1}", PassID, Count).str();
 
-  Timer *T = new Timer(PassID, FullDesc, TG);
+  Timer *T = new Timer(FullName, FullDesc, TG);
   Timers.emplace_back(T);
   assert(Count == Timers.size() && "Timers vector not adjusted correctly.");
 
@@ -301,9 +308,9 @@ void TimePassesHandler::registerCallbacks(PassInstrumentationCallbacks &PIC) {
     return;
 
   PIC.registerBeforeNonSkippedPassCallback(
-      [this](StringRef P, Any) { this->startPassTimer(P); });
+      [this](StringRef P, IRUnitRef) { this->startPassTimer(P); });
   PIC.registerAfterPassCallback(
-      [this](StringRef P, Any, const PreservedAnalyses &) {
+      [this](StringRef P, IRUnitRef, const PreservedAnalyses &) {
         this->stopPassTimer(P);
       });
   PIC.registerAfterPassInvalidatedCallback(
@@ -311,9 +318,7 @@ void TimePassesHandler::registerCallbacks(PassInstrumentationCallbacks &PIC) {
         this->stopPassTimer(P);
       });
   PIC.registerBeforeAnalysisCallback(
-      [this](StringRef P, Any) { this->startAnalysisTimer(P); });
+      [this](StringRef P, IRUnitRef) { this->startAnalysisTimer(P); });
   PIC.registerAfterAnalysisCallback(
-      [this](StringRef P, Any) { this->stopAnalysisTimer(P); });
+      [this](StringRef P, IRUnitRef) { this->stopAnalysisTimer(P); });
 }
-
-} // namespace llvm

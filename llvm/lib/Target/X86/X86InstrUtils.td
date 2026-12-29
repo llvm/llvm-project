@@ -97,6 +97,7 @@ class DisassembleOnly {
 
 defvar unaryop_args = "$src1";
 defvar unaryop_ndd_args = "{$src1, $dst|$dst, $src1}";
+defvar unaryop_ndd_1_args = "{$$1, $src1, $dst|$dst, $src1, 1}";
 defvar binop_args = "{$src2, $src1|$src1, $src2}";
 defvar binop_ndd_args = "{$src2, $src1, $dst|$dst, $src1, $src2}";
 defvar binop_cl_args = "{%cl, $src1|$src1, cl}";
@@ -1039,13 +1040,13 @@ class BinOpRM_R<bits<8> o, string m, X86TypeInfo t, bit ndd = 0>
 class BinOpRM_RF<bits<8> o, string m, X86TypeInfo t, SDPatternOperator node, bit ndd = 0>
   : BinOpRM<o, m, !if(!eq(ndd, 0), binop_args, binop_ndd_args), t, (outs t.RegClass:$dst),
             [(set t.RegClass:$dst, EFLAGS, (node t.RegClass:$src1,
-             (t.LoadNode addr:$src2)))]>, DefEFLAGS, NDD<ndd>;
+             (t.LoadNode !if(ndd, ndd_addr, addr):$src2)))]>, DefEFLAGS, NDD<ndd>;
 // BinOpRMF_RF - Instructions that read "reg, [mem]", write "reg" and read/write
 // EFLAGS.
 class BinOpRMF_RF<bits<8> o, string m, X86TypeInfo t, SDPatternOperator node = null_frag, bit ndd = 0>
   : BinOpRM<o, m, !if(!eq(ndd, 0), binop_args, binop_ndd_args), t, (outs t.RegClass:$dst),
             [(set t.RegClass:$dst, EFLAGS,
-             (node t.RegClass:$src1, (t.LoadNode addr:$src2), EFLAGS))]>,
+             (node t.RegClass:$src1, (t.LoadNode !if(ndd, ndd_addr, addr):$src2), EFLAGS))]>,
     DefEFLAGS, UseEFLAGS, NDD<ndd> {
   let SchedRW = [WriteADC.Folded, WriteADC.ReadAfterFold,
                  // base, scale, index, offset, segment.
@@ -1084,7 +1085,7 @@ class BinOpRI_RF<bits<8> o, string m, X86TypeInfo t, SDPatternOperator node, For
              (node t.RegClass:$src1, t.ImmOperator:$src2))]>, DefEFLAGS, NDD<ndd>;
 // BinOpRIF_RF - Instructions that read "reg, imm", write "reg" and read/write
 // EFLAGS.
-class BinOpRIF_RF<bits<8> o, string m, X86TypeInfo t, SDNode node, Format f, bit ndd = 0>
+class BinOpRIF_RF<bits<8> o, string m, X86TypeInfo t, SDPatternOperator node, Format f, bit ndd = 0>
   : BinOpRI<o, m, !if(!eq(ndd, 0), binop_args, binop_ndd_args), t, f, (outs t.RegClass:$dst),
             [(set t.RegClass:$dst, EFLAGS,
              (node t.RegClass:$src1, t.ImmOperator:$src2,
@@ -1126,7 +1127,7 @@ class BinOpMR_R<bits<8> o, string m, X86TypeInfo t>
 // BinOpMR_RF - Instructions that read "[mem], reg", and write "reg", EFLAGS.
 class BinOpMR_RF<bits<8> o, string m, X86TypeInfo t, SDPatternOperator node>
   : BinOpMR<o, m, binop_ndd_args, t, (outs t.RegClass:$dst),
-            [(set t.RegClass:$dst, EFLAGS, (node (t.LoadNode addr:$src1),
+            [(set t.RegClass:$dst, EFLAGS, (node (t.LoadNode ndd_addr:$src1),
              t.RegClass:$src2))]>, DefEFLAGS, NDD<1>;
 // BinOpMR_F - Instructions that read "[mem], imm8" and write EFLAGS only.
 class BinOpMR_F<bits<8> o, string m, X86TypeInfo t, SDPatternOperator node>
@@ -1157,7 +1158,7 @@ class BinOpMR_MF<bits<8> o, string m, X86TypeInfo t, SDPatternOperator node>
 // read/write EFLAGS.
 class BinOpMRF_RF<bits<8> o, string m, X86TypeInfo t, SDPatternOperator node>
   : BinOpMR<o, m, binop_ndd_args, t, (outs t.RegClass:$dst),
-            [(set t.RegClass:$dst, EFLAGS, (node (load addr:$src1),
+            [(set t.RegClass:$dst, EFLAGS, (node (load ndd_addr:$src1),
              t.RegClass:$src2, EFLAGS))]>, DefEFLAGS, UseEFLAGS, NDD<1>,
     Sched<[WriteADC.Folded, WriteADC.ReadAfterFold]>;
 // BinOpMRF_MF - Instructions that read "[mem], reg", write "[mem]" and
@@ -1197,7 +1198,7 @@ class BinOpMI_R<bits<8> o, string m, X86TypeInfo t, Format f>
 class BinOpMI_RF<bits<8> o, string m, X86TypeInfo t, SDPatternOperator node,
                 Format f>
   : BinOpMI<o, m, binop_ndd_args, t, f, (outs t.RegClass:$dst),
-            [(set t.RegClass:$dst, EFLAGS, (node (t.LoadNode addr:$src1), t.ImmOperator:$src2))]>,
+            [(set t.RegClass:$dst, EFLAGS, (node (t.LoadNode ndd_addr:$src1), t.ImmOperator:$src2))]>,
     Sched<[WriteALU.Folded, WriteALU.ReadAfterFold]>, DefEFLAGS, NDD<1>;
 // BinOpMI_M - Instructions that read "[mem], imm" and write "[mem]".
 class BinOpMI_M<bits<8> o, string m, X86TypeInfo t, Format f>
@@ -1216,12 +1217,12 @@ class BinOpMI_MF<bits<8> o, string m, X86TypeInfo t, SDPatternOperator node, For
 // read/write EFLAGS.
 class BinOpMIF_RF<bits<8> o, string m, X86TypeInfo t, SDNode node, Format f>
   : BinOpMI<o, m, binop_ndd_args, t, f, (outs t.RegClass:$dst),
-            [(set t.RegClass:$dst, EFLAGS, (node (t.VT (load addr:$src1)),
+            [(set t.RegClass:$dst, EFLAGS, (node (t.VT (load ndd_addr:$src1)),
              t.ImmOperator:$src2, EFLAGS))]>,
     Sched<[WriteADC.Folded, WriteADC.ReadAfterFold]>, DefEFLAGS, UseEFLAGS, NDD<1>;
 // BinOpMIF_MF - Instructions that read "[mem], imm", write "[mem]" and
 // read/write EFLAGS.
-class BinOpMIF_MF<bits<8> o, string m, X86TypeInfo t, SDNode node, Format f>
+class BinOpMIF_MF<bits<8> o, string m, X86TypeInfo t, SDPatternOperator node, Format f>
   : BinOpMI<o, m, binop_args, t, f, (outs),
             [(store (node (t.VT (load addr:$src1)),
              t.ImmOperator:$src2, EFLAGS), addr:$src1)]>,
@@ -1251,7 +1252,7 @@ class BinOpMI8_R<string m, X86TypeInfo t, Format f>
 // BinOpMI8U_R - Instructions that read "[mem], u8imm" and write "reg".
 class BinOpMI8U_R<string m, Format f, X86TypeInfo t, SDPatternOperator node = null_frag>
   : BinOpMI8U<m, binop_ndd_args, t, f, (outs t.RegClass:$dst),
-              [(set t.RegClass:$dst, (node (t.LoadNode addr:$src1), (i8 imm:$src2)))]>, NDD<1>;
+              [(set t.RegClass:$dst, (node (t.LoadNode ndd_addr:$src1), (i8 imm:$src2)))]>, NDD<1>;
 // BinOpMI8_RF - Instructions that read "[mem], imm8" and write "reg"/EFLAGS.
 class BinOpMI8_RF<string m, X86TypeInfo t, Format f>
   : BinOpMI8<m, binop_ndd_args, t, f, (outs t.RegClass:$dst)>, Sched<[WriteALU.Folded, WriteALU.ReadAfterFold]>, DefEFLAGS, NDD<1>;
@@ -1325,7 +1326,7 @@ class BinOpMC_M<string m, Format f, X86TypeInfo t, SDPatternOperator node = null
 // BinOpMC_R - Instructions that read "[mem], cl" and write reg.
 class BinOpMC_R<string m, Format f, X86TypeInfo t, SDPatternOperator node = null_frag>
   : ITy<0xD3, f, t, (outs t.RegClass:$dst), (ins t.MemOperand:$src1), m, binop_cl_ndd_args,
-        [(set t.RegClass:$dst, (node (t.LoadNode addr:$src1), CL))]>, NDD<1> {
+        [(set t.RegClass:$dst, (node (t.LoadNode ndd_addr:$src1), CL))]>, NDD<1> {
   let Uses = [CL];
   let mayLoad = 1;
 }
@@ -1347,6 +1348,16 @@ class UnaryOpR_RF<bits<8> o, Format f, string m, X86TypeInfo t,
              (outs t.RegClass:$dst),
              [(set t.RegClass:$dst, (node t.RegClass:$src1))]>,
     DefEFLAGS, NDD<ndd>;
+// UnaryOpR_R_1 - NDD shift/rotate by 1 that reads "reg" and writes "reg", with
+// an explicit 1 in the asm string.
+class UnaryOpR_R_1<bits<8> o, Format f, string m, X86TypeInfo t>
+  : UnaryOpR<o, f, m, unaryop_ndd_1_args, t, (outs t.RegClass:$dst), []>,
+    NDD<1>;
+// UnaryOpR_RF_1 - NDD shift/rotate by 1 that reads "reg" and writes
+// "reg"/EFLAGS, with an explicit 1 in the asm string.
+class UnaryOpR_RF_1<bits<8> o, Format f, string m, X86TypeInfo t>
+  : UnaryOpR<o, f, m, unaryop_ndd_1_args, t, (outs t.RegClass:$dst), []>,
+    DefEFLAGS, NDD<1>;
 
 // UnaryOpM - Instructions that read "[mem]".
 class UnaryOpM<bits<8> o, Format f, string m, string args, X86TypeInfo t,
@@ -1358,13 +1369,23 @@ class UnaryOpM<bits<8> o, Format f, string m, string args, X86TypeInfo t,
 class UnaryOpM_R<bits<8> o, Format f, string m, X86TypeInfo t,
                   SDPatternOperator node = null_frag>
   : UnaryOpM<o, f, m, unaryop_ndd_args, t, (outs t.RegClass:$dst),
-             [(set t.RegClass:$dst, (node (t.LoadNode addr:$src1)))]>,
+             [(set t.RegClass:$dst, (node (t.LoadNode ndd_addr:$src1)))]>,
     Sched<[WriteALU.Folded, WriteALU.ReadAfterFold]>, NDD<1>;
 // UnaryOpM_RF - Instructions that read "[mem]" and writes "reg"/EFLAGS.
 class UnaryOpM_RF<bits<8> o, Format f, string m, X86TypeInfo t,
                   SDPatternOperator node = null_frag>
   : UnaryOpM<o, f, m, unaryop_ndd_args, t, (outs t.RegClass:$dst),
-             [(set t.RegClass:$dst, EFLAGS, (node (t.LoadNode addr:$src1)))]>,
+             [(set t.RegClass:$dst, EFLAGS, (node (t.LoadNode ndd_addr:$src1)))]>,
+    Sched<[WriteALU.Folded, WriteALU.ReadAfterFold]>, DefEFLAGS, NDD<1>;
+// UnaryOpM_R_1 - NDD shift/rotate by 1 that reads "[mem]" and writes "reg",
+// with an explicit 1 in the asm string.
+class UnaryOpM_R_1<bits<8> o, Format f, string m, X86TypeInfo t>
+  : UnaryOpM<o, f, m, unaryop_ndd_1_args, t, (outs t.RegClass:$dst), []>,
+    Sched<[WriteALU.Folded, WriteALU.ReadAfterFold]>, NDD<1>;
+// UnaryOpM_RF_1 - NDD shift/rotate by 1 that reads "[mem]" and writes
+// "reg"/EFLAGS, with an explicit 1 in the asm string.
+class UnaryOpM_RF_1<bits<8> o, Format f, string m, X86TypeInfo t>
+  : UnaryOpM<o, f, m, unaryop_ndd_1_args, t, (outs t.RegClass:$dst), []>,
     Sched<[WriteALU.Folded, WriteALU.ReadAfterFold]>, DefEFLAGS, NDD<1>;
 // UnaryOpM_M - Instructions that read "[mem]" and writes "[mem]".
 class UnaryOpM_M<bits<8> o, Format f, string m, X86TypeInfo t,

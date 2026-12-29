@@ -1,6 +1,5 @@
 """Test that lldb can create a skinny corefile, and load all available libraries correctly."""
 
-
 import os
 import re
 import subprocess
@@ -12,11 +11,13 @@ from lldbsuite.test import lldbutil
 
 
 class TestSkinnyCorefile(TestBase):
+    SHARED_BUILD_TESTCASE = False
+
     @skipIf(
         debug_info=no_match(["dsym"]),
         bugnumber="This test is looking explicitly for a dSYM",
     )
-    @skipUnlessDarwin
+    @requireDarwin
     @skipIfRemote
     def test_lc_note(self):
         self.build()
@@ -97,7 +98,7 @@ class TestSkinnyCorefile(TestBase):
         # Launch a live process with a.out, libto-be-removed.dylib,
         # libpresent.dylib all in their original locations, create
         # a corefile at the breakpoint.
-        (target, process, t, bp) = lldbutil.run_to_source_breakpoint(
+        target, process, t, bp = lldbutil.run_to_source_breakpoint(
             self, "break here", lldb.SBFileSpec("present.c")
         )
 

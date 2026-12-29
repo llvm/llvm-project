@@ -32,15 +32,16 @@ class TargetInfo {
 public:
   TargetInfo(Ctx &ctx) : ctx(ctx) {}
   virtual uint32_t calcEFlags() const { return 0; }
+  // Create target-specific synthetic sections, defined in Arch/ files.
+  virtual void initTargetSpecificSections() {}
   virtual RelExpr getRelExpr(RelType type, const Symbol &s,
                              const uint8_t *loc) const = 0;
   virtual RelType getDynRel(RelType type) const { return 0; }
   virtual void writeGotPltHeader(uint8_t *buf) const {}
   virtual void writeGotHeader(uint8_t *buf) const {}
-  virtual void writeGotPlt(uint8_t *buf, const Symbol &s) const {};
+  virtual void writeGotPlt(uint8_t *buf, const Symbol &s) const {}
   virtual void writeIgotPlt(uint8_t *buf, const Symbol &s) const {}
   virtual int64_t getImplicitAddend(const uint8_t *buf, RelType type) const;
-  virtual int getTlsGdRelaxSkip(RelType type) const { return 1; }
 
   // If lazy binding is supported, the first entry of the PLT has code
   // to call the dynamic linker to resolve PLT entries the first time
@@ -88,14 +89,17 @@ public:
   virtual bool inBranchRange(RelType type, uint64_t src,
                              uint64_t dst) const;
 
-  // Function for scanning relocation. Typically overridden by targets that
-  // require special type or addend adjustment.
-  virtual void scanSection(InputSectionBase &);
-  // Called by scanSection as a default implementation for specific ELF
-  // relocation types.
-  template <class ELFT> void scanSection1(InputSectionBase &);
-  template <class ELFT, class RelTy>
-  void scanSectionImpl(InputSectionBase &, Relocs<RelTy>);
+  // Scan the relocations of a section. `shard` selects the `relocsVec` shard
+  // that discovered dynamic relocations are appended to.
+  void scanSection(InputSection &, unsigned shard);
+  virtual void scanSectionImpl(InputSection &, ArrayRef<Elf_Rela>,
+                               unsigned shard) = 0;
+
+  // Called after parallel relocation scanning is complete but before
+  // postScanRelocations processes symbol flags. Targets may override this to
+  // perform single-threaded fixups that cannot run during parallel scanning
+  // (e.g. symbol table modifications).
+  virtual void finalizeRelocScan() {}
 
   virtual void relocate(uint8_t *loc, const Relocation &rel,
                         uint64_t val) const = 0;
@@ -107,6 +111,8 @@ public:
 
   // Do a linker relaxation pass and return true if we changed something.
   virtual bool relaxOnce(int pass) const { return false; }
+  // Relax CFI jump tables if implemented by target.
+  virtual void relaxCFIJumpTables() const {}
   virtual bool synthesizeAlign(uint64_t &dot, InputSection *sec) {
     return false;
   }
@@ -124,7 +130,7 @@ public:
   // jump consecutively, it tries to flip the conditional jump to convert the
   // direct jump into a fall thru and delete it.  Returns true if a jump
   // instruction can be deleted.
-  virtual bool deleteFallThruJmpInsn(InputSection &is, InputFile *file,
+  virtual bool deleteFallThruJmpInsn(InputSection &is,
                                      InputSection *nextIS) const {
     return false;
   }
@@ -145,6 +151,7 @@ public:
   RelType relativeRel = 0;
   RelType iRelativeRel = 0;
   RelType symbolicRel = 0;
+  RelType iRelSymbolicRel = 0;
   RelType tlsDescRel = 0;
   RelType tlsGotRel = 0;
   RelType tlsModuleIndexRel = 0;
@@ -160,6 +167,11 @@ public:
 
   // On PPC ELF V2 abi, the first entry in the .got is the .TOC.
   unsigned gotHeaderEntriesNum = 0;
+
+  // True if the dynamic linker resolves a PLT entry by writing the target
+  // address to a GotPltSection slot (named .plt on PPC). SPARC instead has it
+  // rewrite the PLT entry's instructions, so pltRel applies to .plt.
+  bool usesGotPlt = true;
 
   // On PPC ELF V2 abi, the dynamic section needs DT_PPC64_OPT (DT_LOPROC + 3)
   // to be set to 0x2 if there can be multiple TOC's. Although we do not emit
@@ -182,7 +194,6 @@ public:
   // non-split-stack callee this will return true. Otherwise returns false.
   bool needsMoreStackNonSplit = true;
 
-  virtual RelExpr adjustTlsExpr(RelType type, RelExpr expr) const;
   virtual RelExpr adjustGotPcExpr(RelType type, int64_t addend,
                                   const uint8_t *loc) const;
 
@@ -211,7 +222,7 @@ void setX86TargetInfo(Ctx &);
 void setX86_64TargetInfo(Ctx &);
 
 struct ErrorPlace {
-  InputSectionBase *isec;
+  InputSection *isec;
   std::string loc;
   std::string srcLoc;
 };
@@ -225,7 +236,7 @@ static inline std::string getErrorLoc(Ctx &ctx, const uint8_t *loc) {
 
 void processArmCmseSymbols(Ctx &);
 
-template <class ELFT> uint32_t calcMipsEFlags(Ctx &);
+uint32_t calcMipsEFlags(Ctx &);
 uint8_t getMipsFpAbiFlag(Ctx &, InputFile *file, uint8_t oldFlag,
                          uint8_t newFlag);
 uint64_t getMipsPageAddr(uint64_t addr);
@@ -270,7 +281,7 @@ void initSymbolAnchors(Ctx &);
 
 void setTarget(Ctx &);
 
-template <class ELFT> bool isMipsPIC(const Defined *sym);
+bool isMipsPIC(const Defined *sym);
 
 const ELFSyncStream &operator<<(const ELFSyncStream &, RelType);
 
@@ -337,6 +348,15 @@ inline void write64(Ctx &ctx, void *p, uint64_t v) {
   llvm::support::endian::write64(p, v, ctx.arg.endianness);
 }
 
+// Read the relocation addend, including implicit (in-place) addends for REL
+// relocations.
+inline int64_t getAddend(Ctx &ctx, const InputSection &sec,
+                         const Elf_Rela &rel) {
+  if (sec.implicitAddends)
+    return ctx.target->getImplicitAddend(sec.content().data() + rel.r_offset,
+                                         rel.getType(ctx.arg.isMips64EL));
+  return rel.r_addend;
+}
 } // namespace elf
 } // namespace lld
 

@@ -42,8 +42,17 @@ Error HugePage::runOnFunctions(BinaryContext &BC) {
       BC.getBinaryFunctionAtAddress(*BC.StartFunctionAddress);
   assert(Start && "Entry point function not found");
   const MCSymbol *StartSym = Start->getSymbol();
-  createSimpleFunction("__bolt_hugify_start_program",
-                       BC.MIB->createSymbolTrampoline(StartSym, BC.Ctx.get()));
+  InstructionListType Insts =
+      BC.MIB->createSymbolTrampoline(StartSym, BC.Ctx.get());
+  if (BC.usesBTI()) {
+    // The runtime library jumps to the trampoline with an indirect branch.
+    MCInst LandingPad;
+    BC.MIB->createBTI(LandingPad, BTIKind::C);
+    Insts.insert(Insts.begin(), LandingPad);
+  }
+  createSimpleFunction("__bolt_hugify_start_program", Insts);
+  if (BC.usesBTI())
+    BC.MIB->applyBTIFixupToSymbol(BC, StartSym, *(Insts.end() - 1));
   return Error::success();
 }
 } // namespace bolt

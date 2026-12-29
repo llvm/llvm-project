@@ -196,7 +196,8 @@ public:
 
   // Copy the cells in the intersection of
   // the rows between `fromRows` and `toRows` and
-  // the columns between `fromColumns` and `toColumns`, both inclusive.
+  // the columns between `fromColumns` and `toColumns`, inclusive on the left
+  // but exclusive on the right (same as canonical C++ ranges).
   Matrix<T> getSubMatrix(unsigned fromRow, unsigned toRow, unsigned fromColumn,
                          unsigned toColumn) const;
 
@@ -209,7 +210,9 @@ public:
 
   /// Print the matrix.
   void print(raw_ostream &os) const;
-  void dump() const;
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  LLVM_DUMP_METHOD void dump() const;
+#endif
 
   /// Return whether the Matrix is in a consistent state with all its
   /// invariants satisfied.
@@ -233,6 +236,9 @@ public:
   /// The left shift operation (i.e. dstPos < srcPos) works in a similar way.
   void moveColumns(unsigned srcPos, unsigned num, unsigned dstPos);
 
+  /// Returns the matrix right-multiplied with `other`.
+  Matrix<T> postMultiply(const Matrix<T> &other) const;
+
 protected:
   /// The current number of rows, columns, and reserved columns. The underlying
   /// data vector is viewed as an nRows x nReservedColumns matrix, of which the
@@ -251,6 +257,7 @@ extern template class Matrix<Fraction>;
 // An inherited class for integer matrices, with no new data attributes.
 // This is only used for the matrix-related methods which apply only
 // to integers (hermite normal form computation and row normalisation).
+class FracMatrix;
 class IntMatrix : public Matrix<DynamicAPInt> {
 public:
   IntMatrix(unsigned rows, unsigned columns, unsigned reservedRows = 0,
@@ -274,12 +281,45 @@ public:
   ///    pivot.
   std::pair<IntMatrix, IntMatrix> computeHermiteNormalForm() const;
 
+  /// Given the current matrix M, returns the matrices U, D, V such that
+  /// UMV = D, where D is called the Smith Normal Form (SNF).
+  /// The matrices have the following properties:
+  ///   - U, V are unimodular. In other words, det(U), det(V) are 1 or -1;
+  ///     their inverses also contain integer entries.
+  ///   - D is diagonal.
+  ///   - For all i, the diagonal element D_{i, i} divides D_{i + 1, i + 1}.
+  std::tuple<IntMatrix, IntMatrix, IntMatrix> computeSmithNormalForm() const;
+
   /// Divide the first `nCols` of the specified row by their GCD.
   /// Returns the GCD of the first `nCols` of the specified row.
   DynamicAPInt normalizeRow(unsigned row, unsigned nCols);
   /// Divide the columns of the specified row by their GCD.
   /// Returns the GCD of the columns of the specified row.
   DynamicAPInt normalizeRow(unsigned row);
+
+  /// Eliminates column `col` from `targetRow` using `pivot`, i.e., replaces
+  /// `targetRow` by `a * targetRow + b * pivot` where `a > 0` and `b` are the
+  /// smallest multipliers that make the entry at `col` zero. Since `a` is
+  /// positive, if `targetRow` and `pivot` are interpreted as constraints, this
+  /// preserves the meaning of `targetRow` (as an equality or inequality)
+  /// wherever `pivot` holds as an equality. Does nothing if the entry at `col`
+  /// is already zero. `pivot` must have a non-zero entry at `col` and must not
+  /// be a view of `targetRow` itself.
+  void eliminateColumnUsingRow(unsigned col, ArrayRef<DynamicAPInt> pivot,
+                               unsigned targetRow);
+
+  /// Perform Gauss-Jordan row reduction in place with respect to the columns
+  /// in `cols`, processed in order. For each column in `cols`, if there is an
+  /// unpivoted row with a non-zero entry in that column, the smallest magnitude
+  /// such pivot is swapped into the next pivot row position, normalized by GCD,
+  /// and used to eliminate that column from every other row in the matrix
+  /// (normalizing each modified row by GCD).
+  ///
+  /// Returns the pivot columns corresponding to rows `[0, result.size())`.
+  /// Afterwards, each pivot row `i` has a non-zero entry at `result[i]`, every
+  /// other row has zero at `result[i]`, and every remaining row
+  /// `[result.size(), getNumRows())` has zero in every column of `cols`.
+  SmallVector<unsigned, 8> rowReduce(ArrayRef<unsigned> cols);
 
   // Compute the determinant of the matrix (cubic time).
   // Stores the integer inverse of the matrix in the pointer
@@ -289,6 +329,9 @@ public:
   // M x M' = M'  M = det(M) x I.
   // Assert-fails if the matrix is not square.
   DynamicAPInt determinant(IntMatrix *inverse = nullptr) const;
+
+  // Converts the matrix into a FracMatrix as-is.
+  FracMatrix asFracMatrix() const;
 };
 
 // An inherited class for rational matrices, with no new data attributes.
@@ -297,9 +340,9 @@ class FracMatrix : public Matrix<Fraction> {
 public:
   FracMatrix(unsigned rows, unsigned columns, unsigned reservedRows = 0,
              unsigned reservedColumns = 0)
-      : Matrix<Fraction>(rows, columns, reservedRows, reservedColumns){};
+      : Matrix<Fraction>(rows, columns, reservedRows, reservedColumns) {};
 
-  FracMatrix(Matrix<Fraction> m) : Matrix<Fraction>(std::move(m)){};
+  FracMatrix(Matrix<Fraction> m) : Matrix<Fraction>(std::move(m)) {};
 
   explicit FracMatrix(IntMatrix m);
 
@@ -327,8 +370,11 @@ public:
   // Multiply each row of the matrix by the LCM of the denominators, thereby
   // converting it to an integer matrix.
   IntMatrix normalizeRows() const;
-};
 
+  // Converts the matrix to an IntMatrix as-is. If any value in the matrix
+  // is not an integer, the function triggers an assertion failure.
+  IntMatrix asIntMatrix() const;
+};
 } // namespace presburger
 } // namespace mlir
 

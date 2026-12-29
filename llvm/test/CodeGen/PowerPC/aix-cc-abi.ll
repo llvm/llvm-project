@@ -4,7 +4,7 @@
 ; RUN: FileCheck --check-prefixes=CHECKASM,ASM32PWR4 %s
 
 ; RUN: llc -verify-machineinstrs -mcpu=pwr4 -mattr=-altivec \
-; RUN:  -mtriple powerpc64-ibm-aix-xcoff < %s | \
+; RUN:  -mtriple powerpc64-ibm-aix-xcoff --code-model=small < %s | \
 ; RUN: FileCheck --check-prefixes=CHECKASM,ASM64PWR4 %s
 
 define void @call_test_chars() {
@@ -1012,22 +1012,18 @@ define void @call_test_stackarg_float() {
 ; ASM32PWR4-NEXT:    lwz 3, L..C8(2) # @f
 ; ASM32PWR4-NEXT:    stw 0, 88(1)
 ; ASM32PWR4-NEXT:    li 4, 2
+; ASM32PWR4-NEXT:    li 5, 3
 ; ASM32PWR4-NEXT:    li 6, 4
 ; ASM32PWR4-NEXT:    li 7, 5
-; ASM32PWR4-NEXT:    li 8, 6
 ; ASM32PWR4-NEXT:    lfs 1, 0(3)
 ; ASM32PWR4-NEXT:    lwz 3, L..C9(2) # @d
+; ASM32PWR4-NEXT:    li 8, 6
 ; ASM32PWR4-NEXT:    li 9, 7
-; ASM32PWR4-NEXT:    li 10, 8
 ; ASM32PWR4-NEXT:    lfd 2, 0(3)
 ; ASM32PWR4-NEXT:    li 3, 1
-; ASM32PWR4-NEXT:    stfd 2, 72(1)
-; ASM32PWR4-NEXT:    lwz 5, 76(1)
-; ASM32PWR4-NEXT:    lwz 11, 72(1)
-; ASM32PWR4-NEXT:    stw 5, 64(1)
-; ASM32PWR4-NEXT:    li 5, 3
+; ASM32PWR4-NEXT:    li 10, 8
+; ASM32PWR4-NEXT:    stfd 2, 60(1)
 ; ASM32PWR4-NEXT:    stfs 1, 56(1)
-; ASM32PWR4-NEXT:    stw 11, 60(1)
 ; ASM32PWR4-NEXT:    bl .test_stackarg_float[PR]
 ; ASM32PWR4-NEXT:    nop
 ; ASM32PWR4-NEXT:    addi 1, 1, 80
@@ -1130,24 +1126,20 @@ define void @call_test_stackarg_float3() {
 ; ASM32PWR4-NEXT:    stwu 1, -80(1)
 ; ASM32PWR4-NEXT:    lwz 3, L..C9(2) # @d
 ; ASM32PWR4-NEXT:    stw 0, 88(1)
+; ASM32PWR4-NEXT:    li 4, 2
 ; ASM32PWR4-NEXT:    li 5, 3
 ; ASM32PWR4-NEXT:    li 6, 4
 ; ASM32PWR4-NEXT:    li 7, 5
-; ASM32PWR4-NEXT:    li 8, 6
 ; ASM32PWR4-NEXT:    lfd 1, 0(3)
 ; ASM32PWR4-NEXT:    lwz 3, L..C8(2) # @f
+; ASM32PWR4-NEXT:    li 8, 6
 ; ASM32PWR4-NEXT:    li 9, 7
 ; ASM32PWR4-NEXT:    stfd 1, 72(1)
+; ASM32PWR4-NEXT:    lwz 10, 72(1)
 ; ASM32PWR4-NEXT:    lfs 2, 0(3)
 ; ASM32PWR4-NEXT:    li 3, 1
-; ASM32PWR4-NEXT:    stfd 1, 64(1)
-; ASM32PWR4-NEXT:    lwz 4, 68(1)
-; ASM32PWR4-NEXT:    lwz 10, 72(1)
-; ASM32PWR4-NEXT:    lwz 11, 64(1)
-; ASM32PWR4-NEXT:    stw 4, 56(1)
-; ASM32PWR4-NEXT:    li 4, 2
 ; ASM32PWR4-NEXT:    stfs 2, 60(1)
-; ASM32PWR4-NEXT:    stw 11, 52(1)
+; ASM32PWR4-NEXT:    stfd 1, 52(1)
 ; ASM32PWR4-NEXT:    bl .test_stackarg_float3[PR]
 ; ASM32PWR4-NEXT:    nop
 ; ASM32PWR4-NEXT:    addi 1, 1, 80
@@ -1246,30 +1238,30 @@ define i64 @test_ints_stack(i32 %i1, i32 %i2, i32 %i3, i32 %i4, i32 %i5, i32 %i6
 ; ASM64PWR4-LABEL: test_ints_stack:
 ; ASM64PWR4:       # %bb.0: # %entry
 ; ASM64PWR4-NEXT:    add 3, 3, 4
-; ASM64PWR4-NEXT:    std 31, -8(1) # 8-byte Folded Spill
+; ASM64PWR4-NEXT:    lha 0, 126(1)
 ; ASM64PWR4-NEXT:    add 3, 3, 5
 ; ASM64PWR4-NEXT:    add 3, 3, 6
 ; ASM64PWR4-NEXT:    add 3, 3, 7
-; ASM64PWR4-NEXT:    std 2, -16(1) # 8-byte Folded Spill
 ; ASM64PWR4-NEXT:    add 3, 3, 8
-; ASM64PWR4-NEXT:    add 3, 3, 9
 ; ASM64PWR4-NEXT:    ld 6, 112(1)
+; ASM64PWR4-NEXT:    add 3, 3, 9
 ; ASM64PWR4-NEXT:    add 3, 3, 10
 ; ASM64PWR4-NEXT:    extsw 3, 3
-; ASM64PWR4-NEXT:    lha 0, 126(1)
+; ASM64PWR4-NEXT:    lbz 5, 135(1)
 ; ASM64PWR4-NEXT:    add 3, 3, 6
 ; ASM64PWR4-NEXT:    add 3, 3, 0
-; ASM64PWR4-NEXT:    lbz 5, 135(1)
 ; ASM64PWR4-NEXT:    lwz 7, 140(1)
 ; ASM64PWR4-NEXT:    add 3, 3, 5
 ; ASM64PWR4-NEXT:    lwa 12, 148(1)
 ; ASM64PWR4-NEXT:    add 3, 3, 7
 ; ASM64PWR4-NEXT:    add 3, 3, 12
+; ASM64PWR4-NEXT:    std 31, -8(1) # 8-byte Folded Spill
 ; ASM64PWR4-NEXT:    ld 31, 152(1)
 ; ASM64PWR4-NEXT:    lbz 5, 167(1)
 ; ASM64PWR4-NEXT:    add 3, 3, 31
-; ASM64PWR4-NEXT:    lwa 11, 172(1)
+; ASM64PWR4-NEXT:    std 2, -16(1) # 8-byte Folded Spill
 ; ASM64PWR4-NEXT:    add 3, 3, 5
+; ASM64PWR4-NEXT:    lwa 11, 172(1)
 ; ASM64PWR4-NEXT:    add 3, 3, 11
 ; ASM64PWR4-NEXT:    lbz 2, 183(1)
 ; ASM64PWR4-NEXT:    lbz 6, 191(1)
@@ -1570,99 +1562,95 @@ define void @caller_fpr_stack() {
 ; ASM32PWR4-LABEL: caller_fpr_stack:
 ; ASM32PWR4:       # %bb.0: # %entry
 ; ASM32PWR4-NEXT:    mflr 0
-; ASM32PWR4-NEXT:    stwu 1, -160(1)
+; ASM32PWR4-NEXT:    stwu 1, -144(1)
 ; ASM32PWR4-NEXT:    lwz 3, L..C19(2) # @d15
-; ASM32PWR4-NEXT:    stw 0, 168(1)
-; ASM32PWR4-NEXT:    lwz 5, L..C20(2) # %const.1
-; ASM32PWR4-NEXT:    lwz 4, L..C21(2) # @f14
+; ASM32PWR4-NEXT:    lwz 4, L..C20(2) # @f14
+; ASM32PWR4-NEXT:    lwz 5, L..C21(2) # @f16
+; ASM32PWR4-NEXT:    stw 0, 152(1)
+; ASM32PWR4-NEXT:    lis 6, 16361
+; ASM32PWR4-NEXT:    ori 6, 6, 39321
 ; ASM32PWR4-NEXT:    lfd 0, 0(3)
-; ASM32PWR4-NEXT:    lwz 3, L..C22(2) # @f16
-; ASM32PWR4-NEXT:    lwz 3, 0(3)
-; ASM32PWR4-NEXT:    stw 3, 140(1)
-; ASM32PWR4-NEXT:    li 3, 0
-; ASM32PWR4-NEXT:    stw 3, 60(1)
-; ASM32PWR4-NEXT:    lis 3, 16352
-; ASM32PWR4-NEXT:    stw 3, 56(1)
-; ASM32PWR4-NEXT:    lis 3, 13107
-; ASM32PWR4-NEXT:    ori 3, 3, 13107
-; ASM32PWR4-NEXT:    stw 3, 68(1)
-; ASM32PWR4-NEXT:    lis 3, 16355
-; ASM32PWR4-NEXT:    ori 3, 3, 13107
-; ASM32PWR4-NEXT:    stw 3, 64(1)
-; ASM32PWR4-NEXT:    lis 3, 26214
-; ASM32PWR4-NEXT:    ori 3, 3, 26214
-; ASM32PWR4-NEXT:    stw 3, 76(1)
-; ASM32PWR4-NEXT:    lis 3, 16358
-; ASM32PWR4-NEXT:    ori 3, 3, 26214
-; ASM32PWR4-NEXT:    stw 3, 72(1)
-; ASM32PWR4-NEXT:    lis 3, -26215
-; ASM32PWR4-NEXT:    ori 3, 3, 39322
-; ASM32PWR4-NEXT:    stw 3, 84(1)
-; ASM32PWR4-NEXT:    stw 3, 100(1)
-; ASM32PWR4-NEXT:    lis 3, 16313
-; ASM32PWR4-NEXT:    ori 3, 3, 39321
-; ASM32PWR4-NEXT:    stw 3, 96(1)
-; ASM32PWR4-NEXT:    lis 3, -15729
-; ASM32PWR4-NEXT:    ori 3, 3, 23593
-; ASM32PWR4-NEXT:    stw 3, 108(1)
-; ASM32PWR4-NEXT:    lis 3, 16316
-; ASM32PWR4-NEXT:    ori 3, 3, 10485
-; ASM32PWR4-NEXT:    stw 3, 104(1)
-; ASM32PWR4-NEXT:    lis 3, -5243
-; ASM32PWR4-NEXT:    ori 3, 3, 7864
-; ASM32PWR4-NEXT:    stw 3, 116(1)
-; ASM32PWR4-NEXT:    lis 3, 16318
-; ASM32PWR4-NEXT:    ori 3, 3, 47185
-; ASM32PWR4-NEXT:    stw 3, 112(1)
-; ASM32PWR4-NEXT:    lis 3, 2621
-; ASM32PWR4-NEXT:    ori 3, 3, 28836
-; ASM32PWR4-NEXT:    stw 3, 124(1)
-; ASM32PWR4-NEXT:    lis 3, 16320
-; ASM32PWR4-NEXT:    ori 3, 3, 41943
-; ASM32PWR4-NEXT:    stw 3, 120(1)
-; ASM32PWR4-NEXT:    lwz 3, L..C23(2) # %const.0
-; ASM32PWR4-NEXT:    lfd 2, 0(3)
-; ASM32PWR4-NEXT:    lwz 3, L..C24(2) # %const.2
+; ASM32PWR4-NEXT:    lwz 3, 0(4)
+; ASM32PWR4-NEXT:    lwz 4, 0(5)
+; ASM32PWR4-NEXT:    li 5, 0
+; ASM32PWR4-NEXT:    stw 5, 60(1)
+; ASM32PWR4-NEXT:    lis 5, 16352
+; ASM32PWR4-NEXT:    stw 5, 56(1)
+; ASM32PWR4-NEXT:    lis 5, 13107
+; ASM32PWR4-NEXT:    ori 5, 5, 13107
+; ASM32PWR4-NEXT:    stw 5, 68(1)
+; ASM32PWR4-NEXT:    lis 5, 16355
+; ASM32PWR4-NEXT:    ori 5, 5, 13107
+; ASM32PWR4-NEXT:    stw 5, 64(1)
+; ASM32PWR4-NEXT:    lis 5, 26214
+; ASM32PWR4-NEXT:    ori 5, 5, 26214
+; ASM32PWR4-NEXT:    stw 5, 76(1)
+; ASM32PWR4-NEXT:    lis 5, 16358
+; ASM32PWR4-NEXT:    ori 5, 5, 26214
+; ASM32PWR4-NEXT:    stw 5, 72(1)
+; ASM32PWR4-NEXT:    lis 5, -26215
+; ASM32PWR4-NEXT:    ori 5, 5, 39322
+; ASM32PWR4-NEXT:    stw 5, 84(1)
+; ASM32PWR4-NEXT:    stw 5, 100(1)
+; ASM32PWR4-NEXT:    lis 5, 16313
+; ASM32PWR4-NEXT:    ori 5, 5, 39321
+; ASM32PWR4-NEXT:    stw 5, 96(1)
+; ASM32PWR4-NEXT:    lis 5, -15729
+; ASM32PWR4-NEXT:    ori 5, 5, 23593
+; ASM32PWR4-NEXT:    stw 5, 108(1)
+; ASM32PWR4-NEXT:    lis 5, 16316
+; ASM32PWR4-NEXT:    ori 5, 5, 10485
+; ASM32PWR4-NEXT:    stw 5, 104(1)
+; ASM32PWR4-NEXT:    lis 5, -5243
+; ASM32PWR4-NEXT:    ori 5, 5, 7864
+; ASM32PWR4-NEXT:    stw 5, 116(1)
+; ASM32PWR4-NEXT:    lis 5, 16318
+; ASM32PWR4-NEXT:    ori 5, 5, 47185
+; ASM32PWR4-NEXT:    stw 6, 80(1)
+; ASM32PWR4-NEXT:    lis 6, -13108
+; ASM32PWR4-NEXT:    ori 6, 6, 52429
+; ASM32PWR4-NEXT:    stw 5, 112(1)
+; ASM32PWR4-NEXT:    lis 5, 2621
+; ASM32PWR4-NEXT:    ori 5, 5, 28836
+; ASM32PWR4-NEXT:    stw 6, 92(1)
+; ASM32PWR4-NEXT:    lis 6, 16364
+; ASM32PWR4-NEXT:    ori 6, 6, 52428
+; ASM32PWR4-NEXT:    stw 5, 124(1)
+; ASM32PWR4-NEXT:    lis 5, 16320
+; ASM32PWR4-NEXT:    ori 5, 5, 41943
+; ASM32PWR4-NEXT:    stw 6, 88(1)
+; ASM32PWR4-NEXT:    lwz 6, L..C22(2) # %const.0
+; ASM32PWR4-NEXT:    stw 5, 120(1)
+; ASM32PWR4-NEXT:    lwz 5, L..C23(2) # %const.1
+; ASM32PWR4-NEXT:    lfd 2, 0(6)
+; ASM32PWR4-NEXT:    lwz 6, L..C24(2) # %const.2
 ; ASM32PWR4-NEXT:    lfd 3, 0(5)
 ; ASM32PWR4-NEXT:    lwz 5, L..C25(2) # %const.3
-; ASM32PWR4-NEXT:    lfd 4, 0(3)
-; ASM32PWR4-NEXT:    lwz 3, L..C26(2) # %const.4
+; ASM32PWR4-NEXT:    lfd 4, 0(6)
+; ASM32PWR4-NEXT:    lwz 6, L..C26(2) # %const.4
 ; ASM32PWR4-NEXT:    lfd 6, 0(5)
 ; ASM32PWR4-NEXT:    lwz 5, L..C27(2) # %const.5
-; ASM32PWR4-NEXT:    lwz 4, 0(4)
-; ASM32PWR4-NEXT:    lfd 7, 0(3)
-; ASM32PWR4-NEXT:    lwz 3, L..C28(2) # %const.6
+; ASM32PWR4-NEXT:    lfd 7, 0(6)
+; ASM32PWR4-NEXT:    lwz 6, L..C28(2) # %const.6
 ; ASM32PWR4-NEXT:    lfd 8, 0(5)
 ; ASM32PWR4-NEXT:    lwz 5, L..C29(2) # %const.7
-; ASM32PWR4-NEXT:    stw 4, 128(1)
-; ASM32PWR4-NEXT:    lis 4, 16361
-; ASM32PWR4-NEXT:    ori 4, 4, 39321
-; ASM32PWR4-NEXT:    lfd 9, 0(3)
-; ASM32PWR4-NEXT:    lwz 3, L..C30(2) # %const.8
+; ASM32PWR4-NEXT:    lfd 9, 0(6)
+; ASM32PWR4-NEXT:    lwz 6, L..C30(2) # %const.8
 ; ASM32PWR4-NEXT:    lfd 1, 0(5)
 ; ASM32PWR4-NEXT:    lwz 5, L..C31(2) # %const.9
-; ASM32PWR4-NEXT:    stw 4, 80(1)
-; ASM32PWR4-NEXT:    lis 4, -13108
+; ASM32PWR4-NEXT:    lfd 11, 0(6)
+; ASM32PWR4-NEXT:    lwz 6, L..C32(2) # %const.10
 ; ASM32PWR4-NEXT:    fmr 10, 1
-; ASM32PWR4-NEXT:    ori 4, 4, 52429
-; ASM32PWR4-NEXT:    lfd 11, 0(3)
-; ASM32PWR4-NEXT:    lwz 3, L..C32(2) # %const.10
 ; ASM32PWR4-NEXT:    lfd 12, 0(5)
 ; ASM32PWR4-NEXT:    lwz 5, L..C33(2) # %const.11
-; ASM32PWR4-NEXT:    stw 4, 92(1)
-; ASM32PWR4-NEXT:    lis 4, 16364
-; ASM32PWR4-NEXT:    ori 4, 4, 52428
-; ASM32PWR4-NEXT:    stfd 0, 152(1)
-; ASM32PWR4-NEXT:    stw 4, 88(1)
-; ASM32PWR4-NEXT:    lwz 4, 156(1)
-; ASM32PWR4-NEXT:    lfd 13, 0(3)
+; ASM32PWR4-NEXT:    lfd 13, 0(6)
 ; ASM32PWR4-NEXT:    lfs 5, 0(5)
-; ASM32PWR4-NEXT:    lwz 3, 152(1)
-; ASM32PWR4-NEXT:    stw 4, 136(1)
-; ASM32PWR4-NEXT:    stw 3, 132(1)
+; ASM32PWR4-NEXT:    stfd 0, 132(1)
+; ASM32PWR4-NEXT:    stw 4, 140(1)
+; ASM32PWR4-NEXT:    stw 3, 128(1)
 ; ASM32PWR4-NEXT:    bl .test_fpr_stack
 ; ASM32PWR4-NEXT:    nop
-; ASM32PWR4-NEXT:    addi 1, 1, 160
+; ASM32PWR4-NEXT:    addi 1, 1, 144
 ; ASM32PWR4-NEXT:    lwz 0, 8(1)
 ; ASM32PWR4-NEXT:    mtlr 0
 ; ASM32PWR4-NEXT:    blr
@@ -2110,113 +2098,113 @@ define void @caller_mix() {
 ; ASM64PWR4:       # %bb.0: # %entry
 ; ASM64PWR4-NEXT:    mflr 0
 ; ASM64PWR4-NEXT:    stdu 1, -240(1)
-; ASM64PWR4-NEXT:    li 3, 1023
-; ASM64PWR4-NEXT:    std 0, 256(1)
 ; ASM64PWR4-NEXT:    ld 4, L..C37(2) # %const.0
-; ASM64PWR4-NEXT:    ld 8, L..C38(2) # %const.6
+; ASM64PWR4-NEXT:    li 3, 1023
+; ASM64PWR4-NEXT:    ld 6, L..C38(2) # %const.3
+; ASM64PWR4-NEXT:    ld 8, L..C39(2) # %const.6
+; ASM64PWR4-NEXT:    std 0, 256(1)
 ; ASM64PWR4-NEXT:    lis 5, 16371
-; ASM64PWR4-NEXT:    ld 6, L..C39(2) # %const.3
 ; ASM64PWR4-NEXT:    ld 9, L..C40(2) # %const.9
 ; ASM64PWR4-NEXT:    ld 10, L..C41(2) # %const.11
 ; ASM64PWR4-NEXT:    rldic 3, 3, 52, 2
-; ASM64PWR4-NEXT:    lis 11, 4091
+; ASM64PWR4-NEXT:    lis 7, 16355
 ; ASM64PWR4-NEXT:    std 3, 184(1)
 ; ASM64PWR4-NEXT:    li 3, 511
-; ASM64PWR4-NEXT:    lis 12, 16361
-; ASM64PWR4-NEXT:    rldic 3, 3, 53, 2
+; ASM64PWR4-NEXT:    lis 11, 4091
 ; ASM64PWR4-NEXT:    lfd 1, 0(4)
 ; ASM64PWR4-NEXT:    ld 4, L..C42(2) # %const.2
+; ASM64PWR4-NEXT:    rldic 3, 3, 53, 2
+; ASM64PWR4-NEXT:    lis 12, 16361
 ; ASM64PWR4-NEXT:    lis 0, 16345
+; ASM64PWR4-NEXT:    lfd 4, 0(6)
+; ASM64PWR4-NEXT:    ld 6, L..C43(2) # %const.5
 ; ASM64PWR4-NEXT:    std 3, 144(1)
-; ASM64PWR4-NEXT:    ld 3, L..C43(2) # %const.1
-; ASM64PWR4-NEXT:    lfd 2, 0(3)
-; ASM64PWR4-NEXT:    lis 3, 16374
-; ASM64PWR4-NEXT:    ori 7, 3, 26214
-; ASM64PWR4-NEXT:    ori 3, 5, 13107
-; ASM64PWR4-NEXT:    ld 5, L..C44(2) # %const.5
+; ASM64PWR4-NEXT:    ld 3, L..C44(2) # %const.1
 ; ASM64PWR4-NEXT:    lfd 8, 0(8)
 ; ASM64PWR4-NEXT:    ld 8, L..C45(2) # %const.8
-; ASM64PWR4-NEXT:    rldimi 7, 7, 32, 0
-; ASM64PWR4-NEXT:    rlwimi 7, 7, 16, 0, 15
-; ASM64PWR4-NEXT:    rldimi 3, 3, 32, 0
 ; ASM64PWR4-NEXT:    lfd 3, 0(4)
-; ASM64PWR4-NEXT:    ld 4, L..C46(2) # %const.4
-; ASM64PWR4-NEXT:    rlwimi 3, 3, 16, 0, 15
-; ASM64PWR4-NEXT:    lfd 4, 0(6)
-; ASM64PWR4-NEXT:    lis 6, 16355
-; ASM64PWR4-NEXT:    lfd 7, 0(5)
-; ASM64PWR4-NEXT:    ori 5, 6, 13107
-; ASM64PWR4-NEXT:    ld 6, L..C47(2) # %const.7
-; ASM64PWR4-NEXT:    rldimi 5, 5, 32, 0
-; ASM64PWR4-NEXT:    rlwimi 5, 5, 16, 0, 15
+; ASM64PWR4-NEXT:    ori 4, 5, 13107
+; ASM64PWR4-NEXT:    ld 5, L..C46(2) # %const.4
+; ASM64PWR4-NEXT:    rldimi 4, 4, 32, 0
+; ASM64PWR4-NEXT:    rlwimi 4, 4, 16, 0, 15
+; ASM64PWR4-NEXT:    lfd 7, 0(6)
+; ASM64PWR4-NEXT:    ori 6, 7, 13107
+; ASM64PWR4-NEXT:    ld 7, L..C47(2) # %const.7
+; ASM64PWR4-NEXT:    rldimi 6, 6, 32, 0
+; ASM64PWR4-NEXT:    lfd 2, 0(3)
+; ASM64PWR4-NEXT:    lis 3, 16374
+; ASM64PWR4-NEXT:    ori 3, 3, 26214
+; ASM64PWR4-NEXT:    rldimi 3, 3, 32, 0
 ; ASM64PWR4-NEXT:    lfd 11, 0(8)
 ; ASM64PWR4-NEXT:    ld 8, L..C48(2) # %const.10
-; ASM64PWR4-NEXT:    lfd 6, 0(4)
-; ASM64PWR4-NEXT:    lis 4, 16358
-; ASM64PWR4-NEXT:    ori 4, 4, 26214
-; ASM64PWR4-NEXT:    rldimi 4, 4, 32, 0
-; ASM64PWR4-NEXT:    lfd 9, 0(6)
-; ASM64PWR4-NEXT:    lis 6, 16339
-; ASM64PWR4-NEXT:    rlwimi 4, 4, 16, 0, 15
-; ASM64PWR4-NEXT:    ori 6, 6, 13107
+; ASM64PWR4-NEXT:    rlwimi 3, 3, 16, 0, 15
+; ASM64PWR4-NEXT:    rlwimi 6, 6, 16, 0, 15
+; ASM64PWR4-NEXT:    lfd 6, 0(5)
+; ASM64PWR4-NEXT:    lis 5, 16358
+; ASM64PWR4-NEXT:    ori 5, 5, 26214
+; ASM64PWR4-NEXT:    lfd 9, 0(7)
+; ASM64PWR4-NEXT:    lis 7, 16339
+; ASM64PWR4-NEXT:    rldimi 5, 5, 32, 0
+; ASM64PWR4-NEXT:    ori 7, 7, 13107
 ; ASM64PWR4-NEXT:    lfd 12, 0(9)
 ; ASM64PWR4-NEXT:    lis 9, 4093
 ; ASM64PWR4-NEXT:    ori 9, 9, 13107
+; ASM64PWR4-NEXT:    rlwimi 5, 5, 16, 0, 15
 ; ASM64PWR4-NEXT:    lfd 13, 0(8)
 ; ASM64PWR4-NEXT:    lis 8, 16369
-; ASM64PWR4-NEXT:    ori 8, 8, 39321
-; ASM64PWR4-NEXT:    rldimi 6, 6, 32, 0
+; ASM64PWR4-NEXT:    rldimi 7, 7, 32, 0
 ; ASM64PWR4-NEXT:    std 31, 232(1) # 8-byte Folded Spill
 ; ASM64PWR4-NEXT:    ld 31, L..C49(2) # %const.12
+; ASM64PWR4-NEXT:    ori 8, 8, 39321
 ; ASM64PWR4-NEXT:    rldic 9, 9, 34, 2
-; ASM64PWR4-NEXT:    rlwimi 6, 6, 16, 0, 15
-; ASM64PWR4-NEXT:    oris 9, 9, 52428
+; ASM64PWR4-NEXT:    rlwimi 7, 7, 16, 0, 15
 ; ASM64PWR4-NEXT:    lfs 5, 0(10)
 ; ASM64PWR4-NEXT:    lis 10, 16329
 ; ASM64PWR4-NEXT:    ori 10, 10, 39321
-; ASM64PWR4-NEXT:    std 7, 216(1)
-; ASM64PWR4-NEXT:    ori 7, 11, 13107
+; ASM64PWR4-NEXT:    std 3, 216(1)
+; ASM64PWR4-NEXT:    ori 3, 11, 13107
 ; ASM64PWR4-NEXT:    ori 11, 12, 39321
 ; ASM64PWR4-NEXT:    ori 12, 0, 39321
-; ASM64PWR4-NEXT:    std 4, 160(1)
-; ASM64PWR4-NEXT:    rldic 4, 8, 32, 2
-; ASM64PWR4-NEXT:    rldic 7, 7, 34, 2
-; ASM64PWR4-NEXT:    oris 4, 4, 39321
 ; ASM64PWR4-NEXT:    std 30, 224(1) # 8-byte Folded Spill
 ; ASM64PWR4-NEXT:    lis 30, 16313
+; ASM64PWR4-NEXT:    rldic 3, 3, 34, 2
+; ASM64PWR4-NEXT:    oris 9, 9, 52428
+; ASM64PWR4-NEXT:    std 5, 160(1)
+; ASM64PWR4-NEXT:    rldic 5, 8, 32, 2
 ; ASM64PWR4-NEXT:    rldic 8, 11, 32, 2
 ; ASM64PWR4-NEXT:    rldic 11, 12, 32, 2
-; ASM64PWR4-NEXT:    std 3, 200(1)
-; ASM64PWR4-NEXT:    ori 3, 30, 39321
-; ASM64PWR4-NEXT:    ori 4, 4, 39322
-; ASM64PWR4-NEXT:    rldic 3, 3, 32, 2
-; ASM64PWR4-NEXT:    std 5, 152(1)
-; ASM64PWR4-NEXT:    rldic 5, 10, 32, 2
+; ASM64PWR4-NEXT:    std 4, 200(1)
+; ASM64PWR4-NEXT:    ori 4, 30, 39321
 ; ASM64PWR4-NEXT:    oris 5, 5, 39321
-; ASM64PWR4-NEXT:    oris 3, 3, 39321
-; ASM64PWR4-NEXT:    std 6, 128(1)
-; ASM64PWR4-NEXT:    oris 6, 7, 52428
+; ASM64PWR4-NEXT:    oris 3, 3, 52428
+; ASM64PWR4-NEXT:    std 6, 152(1)
+; ASM64PWR4-NEXT:    rldic 6, 10, 32, 2
+; ASM64PWR4-NEXT:    rldic 4, 4, 32, 2
+; ASM64PWR4-NEXT:    ori 5, 5, 39322
+; ASM64PWR4-NEXT:    std 7, 128(1)
 ; ASM64PWR4-NEXT:    ori 7, 9, 52429
-; ASM64PWR4-NEXT:    li 9, 7
+; ASM64PWR4-NEXT:    oris 6, 6, 39321
+; ASM64PWR4-NEXT:    ori 3, 3, 52429
 ; ASM64PWR4-NEXT:    lfs 10, 0(31)
+; ASM64PWR4-NEXT:    oris 4, 4, 39321
+; ASM64PWR4-NEXT:    li 9, 7
 ; ASM64PWR4-NEXT:    li 10, 8
 ; ASM64PWR4-NEXT:    std 7, 208(1)
 ; ASM64PWR4-NEXT:    oris 7, 8, 39321
 ; ASM64PWR4-NEXT:    oris 8, 11, 39321
-; ASM64PWR4-NEXT:    ori 11, 3, 39322
-; ASM64PWR4-NEXT:    li 3, 1
-; ASM64PWR4-NEXT:    std 4, 192(1)
-; ASM64PWR4-NEXT:    ori 4, 6, 52429
-; ASM64PWR4-NEXT:    ori 6, 8, 39322
-; ASM64PWR4-NEXT:    std 4, 176(1)
-; ASM64PWR4-NEXT:    ori 4, 7, 39322
-; ASM64PWR4-NEXT:    ori 7, 5, 39322
-; ASM64PWR4-NEXT:    li 5, 3
-; ASM64PWR4-NEXT:    li 8, 6
-; ASM64PWR4-NEXT:    std 4, 168(1)
+; ASM64PWR4-NEXT:    ori 11, 4, 39322
+; ASM64PWR4-NEXT:    std 5, 192(1)
+; ASM64PWR4-NEXT:    ori 5, 8, 39322
 ; ASM64PWR4-NEXT:    li 4, 2
-; ASM64PWR4-NEXT:    std 6, 136(1)
+; ASM64PWR4-NEXT:    li 8, 6
+; ASM64PWR4-NEXT:    std 3, 176(1)
+; ASM64PWR4-NEXT:    ori 3, 7, 39322
+; ASM64PWR4-NEXT:    ori 7, 6, 39322
 ; ASM64PWR4-NEXT:    li 6, 4
+; ASM64PWR4-NEXT:    std 3, 168(1)
+; ASM64PWR4-NEXT:    li 3, 1
+; ASM64PWR4-NEXT:    std 5, 136(1)
+; ASM64PWR4-NEXT:    li 5, 3
 ; ASM64PWR4-NEXT:    std 7, 120(1)
 ; ASM64PWR4-NEXT:    li 7, 5
 ; ASM64PWR4-NEXT:    std 11, 112(1)

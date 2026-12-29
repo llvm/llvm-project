@@ -8,15 +8,12 @@ add_flang_library(MIFDialect
   LINK_LIBS
   FIRDialect
   FIRDialectSupport
-  FIRSupport
+  HLFIRDialect
 
   LINK_COMPONENTS
   AsmParser
   AsmPrinter
   Remarks
-
-  MLIR_DEPS
-  MLIRIR
 
   MLIR_LIBS
   MLIRIR

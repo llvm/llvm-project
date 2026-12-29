@@ -2,7 +2,8 @@
 # Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 # See https://llvm.org/LICENSE.txt for license information.
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-""" This module is a collection of methods commonly used in this project. """
+"""This module is a collection of methods commonly used in this project."""
+
 import collections
 import functools
 import json
@@ -196,9 +197,8 @@ def compiler_wrapper(function):
         function(result, call)
     except:
         logging.exception("Compiler wrapper failed complete.")
-    finally:
-        # Always return the real compiler exit code.
-        return result
+    # Always return the real compiler exit code.
+    return result
 
 
 def wrapper_environment(args):

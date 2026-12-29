@@ -11,11 +11,26 @@
 //===----------------------------------------------------------------------===//
 
 #include "AVR.h"
+#include "clang/Basic/Builtins.h"
 #include "clang/Basic/MacroBuilder.h"
-#include "llvm/ADT/StringSwitch.h"
+#include "clang/Basic/TargetBuiltins.h"
+#include "llvm/TargetParser/AVRTargetParser.h"
 
 using namespace clang;
 using namespace clang::targets;
+
+static constexpr int NumBuiltins = AVR::LastTSBuiltin - Builtin::FirstTSBuiltin;
+
+#define GET_BUILTIN_STR_TABLE
+#include "clang/Basic/BuiltinsAVR.inc"
+#undef GET_BUILTIN_STR_TABLE
+
+static constexpr Builtin::Info BuiltinInfos[] = {
+#define GET_BUILTIN_INFOS
+#include "clang/Basic/BuiltinsAVR.inc"
+#undef GET_BUILTIN_INFOS
+};
+static_assert(std::size(BuiltinInfos) == NumBuiltins);
 
 namespace clang {
 namespace targets {
@@ -29,14 +44,14 @@ struct LLVM_LIBRARY_VISIBILITY MCUInfo {
 };
 
 // NOTE: This list has been synchronized with gcc-avr 5.4.0 and avr-libc 2.0.0.
-static MCUInfo AVRMcus[] = {
-    {"avr1", NULL, "1", 0},
+static const MCUInfo AVRMcus[] = {
+    {"avr1", nullptr, "1", 0},
     {"at90s1200", "__AVR_AT90S1200__", "1", 0},
     {"attiny11", "__AVR_ATtiny11__", "1", 0},
     {"attiny12", "__AVR_ATtiny12__", "1", 0},
     {"attiny15", "__AVR_ATtiny15__", "1", 0},
     {"attiny28", "__AVR_ATtiny28__", "1", 0},
-    {"avr2", NULL, "2", 1},
+    {"avr2", nullptr, "2", 1},
     {"at90s2313", "__AVR_AT90S2313__", "2", 1},
     {"at90s2323", "__AVR_AT90S2323__", "2", 1},
     {"at90s2333", "__AVR_AT90S2333__", "2", 1},
@@ -50,7 +65,7 @@ static MCUInfo AVRMcus[] = {
     {"at90s8515", "__AVR_AT90S8515__", "2", 1},
     {"at90c8534", "__AVR_AT90c8534__", "2", 1},
     {"at90s8535", "__AVR_AT90S8535__", "2", 1},
-    {"avr25", NULL, "25", 1},
+    {"avr25", nullptr, "25", 1},
     {"ata5272", "__AVR_ATA5272__", "25", 1},
     {"ata6616c", "__AVR_ATA6616c__", "25", 1},
     {"attiny13", "__AVR_ATtiny13__", "25", 1},
@@ -80,13 +95,13 @@ static MCUInfo AVRMcus[] = {
     {"attiny48", "__AVR_ATtiny48__", "25", 1},
     {"attiny88", "__AVR_ATtiny88__", "25", 1},
     {"attiny828", "__AVR_ATtiny828__", "25", 1},
-    {"avr3", NULL, "3", 1},
+    {"avr3", nullptr, "3", 1},
     {"at43usb355", "__AVR_AT43USB355__", "3", 1},
     {"at76c711", "__AVR_AT76C711__", "3", 1},
-    {"avr31", NULL, "31", 1},
+    {"avr31", nullptr, "31", 1},
     {"atmega103", "__AVR_ATmega103__", "31", 1},
     {"at43usb320", "__AVR_AT43USB320__", "31", 1},
-    {"avr35", NULL, "35", 1},
+    {"avr35", nullptr, "35", 1},
     {"attiny167", "__AVR_ATtiny167__", "35", 1},
     {"at90usb82", "__AVR_AT90USB82__", "35", 1},
     {"at90usb162", "__AVR_AT90USB162__", "35", 1},
@@ -97,7 +112,7 @@ static MCUInfo AVRMcus[] = {
     {"atmega16u2", "__AVR_ATmega16U2__", "35", 1},
     {"atmega32u2", "__AVR_ATmega32U2__", "35", 1},
     {"attiny1634", "__AVR_ATtiny1634__", "35", 1},
-    {"avr4", NULL, "4", 1},
+    {"avr4", nullptr, "4", 1},
     {"atmega8", "__AVR_ATmega8__", "4", 1},
     {"ata6289", "__AVR_ATA6289__", "4", 1},
     {"atmega8a", "__AVR_ATmega8A__", "4", 1},
@@ -123,7 +138,7 @@ static MCUInfo AVRMcus[] = {
     {"at90pwm3", "__AVR_AT90PWM3__", "4", 1},
     {"at90pwm3b", "__AVR_AT90PWM3B__", "4", 1},
     {"at90pwm81", "__AVR_AT90PWM81__", "4", 1},
-    {"avr5", NULL, "5", 1},
+    {"avr5", nullptr, "5", 1},
     {"ata5702m322", "__AVR_ATA5702M322__", "5", 1},
     {"ata5782", "__AVR_ATA5782__", "5", 1},
     {"ata5790", "__AVR_ATA5790__", "5", 1},
@@ -230,7 +245,7 @@ static MCUInfo AVRMcus[] = {
     {"at90scr100", "__AVR_AT90SCR100__", "5", 1},
     {"at94k", "__AVR_AT94K__", "5", 1},
     {"m3000", "__AVR_AT000__", "5", 1},
-    {"avr51", NULL, "51", 2},
+    {"avr51", nullptr, "51", 2},
     {"atmega128", "__AVR_ATmega128__", "51", 2},
     {"atmega128a", "__AVR_ATmega128A__", "51", 2},
     {"atmega1280", "__AVR_ATmega1280__", "51", 2},
@@ -243,12 +258,12 @@ static MCUInfo AVRMcus[] = {
     {"at90can128", "__AVR_AT90CAN128__", "51", 2},
     {"at90usb1286", "__AVR_AT90USB1286__", "51", 2},
     {"at90usb1287", "__AVR_AT90USB1287__", "51", 2},
-    {"avr6", NULL, "6", 4},
+    {"avr6", nullptr, "6", 4},
     {"atmega2560", "__AVR_ATmega2560__", "6", 4},
     {"atmega2561", "__AVR_ATmega2561__", "6", 4},
     {"atmega256rfr2", "__AVR_ATmega256RFR2__", "6", 4},
     {"atmega2564rfr2", "__AVR_ATmega2564RFR2__", "6", 4},
-    {"avrxmega2", NULL, "102", 1},
+    {"avrxmega2", nullptr, "102", 1},
     {"atxmega16a4", "__AVR_ATxmega16A4__", "102", 1},
     {"atxmega16a4u", "__AVR_ATxmega16A4U__", "102", 1},
     {"atxmega16c4", "__AVR_ATxmega16C4__", "102", 1},
@@ -262,7 +277,7 @@ static MCUInfo AVRMcus[] = {
     {"atxmega32e5", "__AVR_ATxmega32E5__", "102", 1},
     {"atxmega16e5", "__AVR_ATxmega16E5__", "102", 1},
     {"atxmega8e5", "__AVR_ATxmega8E5__", "102", 1},
-    {"avrxmega4", NULL, "104", 1},
+    {"avrxmega4", nullptr, "104", 1},
     {"atxmega64a3", "__AVR_ATxmega64A3__", "104", 1},
     {"atxmega64a3u", "__AVR_ATxmega64A3U__", "104", 1},
     {"atxmega64a4u", "__AVR_ATxmega64A4U__", "104", 1},
@@ -271,10 +286,10 @@ static MCUInfo AVRMcus[] = {
     {"atxmega64c3", "__AVR_ATxmega64C3__", "104", 1},
     {"atxmega64d3", "__AVR_ATxmega64D3__", "104", 1},
     {"atxmega64d4", "__AVR_ATxmega64D4__", "104", 1},
-    {"avrxmega5", NULL, "105", 1},
+    {"avrxmega5", nullptr, "105", 1},
     {"atxmega64a1", "__AVR_ATxmega64A1__", "105", 1},
     {"atxmega64a1u", "__AVR_ATxmega64A1U__", "105", 1},
-    {"avrxmega6", NULL, "106", 6},
+    {"avrxmega6", nullptr, "106", 6},
     {"atxmega128a3", "__AVR_ATxmega128A3__", "106", 2},
     {"atxmega128a3u", "__AVR_ATxmega128A3U__", "106", 2},
     {"atxmega128b1", "__AVR_ATxmega128B1__", "106", 2},
@@ -294,11 +309,11 @@ static MCUInfo AVRMcus[] = {
     {"atxmega256d3", "__AVR_ATxmega256D3__", "106", 4},
     {"atxmega384c3", "__AVR_ATxmega384C3__", "106", 6},
     {"atxmega384d3", "__AVR_ATxmega384D3__", "106", 6},
-    {"avrxmega7", NULL, "107", 2},
+    {"avrxmega7", nullptr, "107", 2},
     {"atxmega128a1", "__AVR_ATxmega128A1__", "107", 2},
     {"atxmega128a1u", "__AVR_ATxmega128A1U__", "107", 2},
     {"atxmega128a4u", "__AVR_ATxmega128A4U__", "107", 2},
-    {"avrtiny", NULL, "100", 0},
+    {"avrtiny", nullptr, "100", 0},
     {"attiny4", "__AVR_ATtiny4__", "100", 0},
     {"attiny5", "__AVR_ATtiny5__", "100", 0},
     {"attiny9", "__AVR_ATtiny9__", "100", 0},
@@ -307,7 +322,7 @@ static MCUInfo AVRMcus[] = {
     {"attiny40", "__AVR_ATtiny40__", "100", 0},
     {"attiny102", "__AVR_ATtiny102__", "100", 0},
     {"attiny104", "__AVR_ATtiny104__", "100", 0},
-    {"avrxmega3", NULL, "103", 1},
+    {"avrxmega3", nullptr, "103", 1},
     {"attiny202", "__AVR_ATtiny202__", "103", 1},
     {"attiny402", "__AVR_ATtiny402__", "103", 1},
     {"attiny204", "__AVR_ATtiny204__", "103", 1},
@@ -418,61 +433,14 @@ static MCUInfo AVRMcus[] = {
 } // namespace targets
 } // namespace clang
 
-static bool ArchHasELPM(StringRef Arch) {
-  return llvm::StringSwitch<bool>(Arch)
-      .Cases({"31", "51", "6"}, true)
-      .Cases({"102", "104", "105", "106", "107"}, true)
-      .Default(false);
-}
-
-static bool ArchHasELPMX(StringRef Arch) {
-  return llvm::StringSwitch<bool>(Arch)
-      .Cases({"51", "6"}, true)
-      .Cases({"102", "104", "105", "106", "107"}, true)
-      .Default(false);
-}
-
-static bool ArchHasMOVW(StringRef Arch) {
-  return llvm::StringSwitch<bool>(Arch)
-      .Cases({"25", "35", "4", "5", "51", "6"}, true)
-      .Cases({"102", "103", "104", "105", "106", "107"}, true)
-      .Default(false);
-}
-
-static bool ArchHasLPMX(StringRef Arch) {
-  return ArchHasMOVW(Arch); // same architectures
-}
-
-static bool ArchHasMUL(StringRef Arch) {
-  return llvm::StringSwitch<bool>(Arch)
-      .Cases({"4", "5", "51", "6"}, true)
-      .Cases({"102", "103", "104", "105", "106", "107"}, true)
-      .Default(false);
-}
-
-static bool ArchHasJMPCALL(StringRef Arch) {
-  return llvm::StringSwitch<bool>(Arch)
-      .Cases({"3", "31", "35", "5", "51", "6"}, true)
-      .Cases({"102", "103", "104", "105", "106", "107"}, true)
-      .Default(false);
-}
-
-static bool ArchHas3BytePC(StringRef Arch) {
-  // These devices have more than 128kB of program memory.
-  // Note:
-  //   - Not fully correct for arch 106: only about half the chips have more
-  //     than 128kB program memory and therefore a 3 byte PC.
-  //   - Doesn't match GCC entirely: avr-gcc thinks arch 107 goes beyond 128kB
-  //     but in fact it doesn't.
-  return llvm::StringSwitch<bool>(Arch)
-    .Case("6", true)
-    .Case("106", true)
-    .Default(false);
-}
-
 bool AVRTargetInfo::isValidCPUName(StringRef Name) const {
-  return llvm::any_of(
-      AVRMcus, [&](const MCUInfo &Info) { return Info.Name == Name; });
+  return llvm::any_of(AVRMcus,
+                      [&](const MCUInfo &Info) { return Info.Name == Name; });
+}
+
+llvm::SmallVector<Builtin::InfosShard>
+AVRTargetInfo::getTargetBuiltins() const {
+  return {{&BuiltinStrings, BuiltinInfos}};
 }
 
 void AVRTargetInfo::fillValidCPUList(SmallVectorImpl<StringRef> &Values) const {
@@ -480,7 +448,7 @@ void AVRTargetInfo::fillValidCPUList(SmallVectorImpl<StringRef> &Values) const {
     Values.push_back(Info.Name);
 }
 
-bool AVRTargetInfo::setCPU(const std::string &Name) {
+bool AVRTargetInfo::setCPU(StringRef Name) {
   // Set the ABI field based on the device or family name.
   auto It = llvm::find_if(
       AVRMcus, [&](const MCUInfo &Info) { return Info.Name == Name; });
@@ -497,16 +465,53 @@ bool AVRTargetInfo::setCPU(const std::string &Name) {
   return false;
 }
 
+bool AVRTargetInfo::initFeatureMap(
+    llvm::StringMap<bool> &Features, DiagnosticsEngine &Diags, StringRef CPU,
+    const std::vector<std::string> &FeaturesVec) const {
+  if (!CPU.empty()) {
+    std::optional<llvm::StringMap<bool>> CPUFeatures =
+        llvm::AVR::getCPUFeatures(CPU);
+    assert(CPUFeatures && "AVR device is missing from AVRDevices.td");
+    if (CPUFeatures)
+      Features = std::move(*CPUFeatures);
+  }
+  return TargetInfo::initFeatureMap(Features, Diags, CPU, FeaturesVec);
+}
+
+bool AVRTargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
+                                         DiagnosticsEngine &Diags) {
+  for (const std::string &Feature : Features) {
+    if (Feature.empty() || Feature[0] != '+')
+      continue;
+    StringRef Name = StringRef(Feature).drop_front();
+    if (Name == "elpm")
+      HasELPM = true;
+    else if (Name == "elpmx")
+      HasELPMX = true;
+    else if (Name == "movw")
+      HasMOVW = true;
+    else if (Name == "lpmx")
+      HasLPMX = true;
+    else if (Name == "mul")
+      HasMUL = true;
+    else if (Name == "jmpcall")
+      HasJMPCALL = true;
+    else if (Name == "eijmpcall")
+      HasEIJMPCALL = true;
+  }
+  return true;
+}
+
 std::optional<std::string>
 AVRTargetInfo::handleAsmEscapedChar(char EscChar) const {
   switch (EscChar) {
   // "%~" represents for 'r' depends on the device has long jump/call.
   case '~':
-    return ArchHasJMPCALL(Arch) ? std::string("") : std::string(1, 'r');
+    return HasJMPCALL ? std::string("") : std::string(1, 'r');
 
   // "%!" represents for 'e' depends on the PC register size.
   case '!':
-    return ArchHas3BytePC(Arch) ? std::string(1, 'e') : std::string("");
+    return HasEIJMPCALL ? std::string(1, 'e') : std::string("");
 
   // This is an invalid escape character for AVR.
   default:
@@ -524,28 +529,25 @@ void AVRTargetInfo::getTargetDefines(const LangOptions &Opts,
     Builder.defineMacro("__AVR_TINY__", "1");
 
   if (DefineName.size() != 0)
-      Builder.defineMacro(DefineName);
+    Builder.defineMacro(DefineName);
 
   Builder.defineMacro("__AVR_ARCH__", Arch);
 
-  // TODO: perhaps we should use the information from AVRDevices.td instead?
-  if (ArchHasELPM(Arch))
+  if (HasELPM)
     Builder.defineMacro("__AVR_HAVE_ELPM__");
-  if (ArchHasELPMX(Arch))
+  if (HasELPMX)
     Builder.defineMacro("__AVR_HAVE_ELPMX__");
-  if (ArchHasMOVW(Arch))
+  if (HasMOVW)
     Builder.defineMacro("__AVR_HAVE_MOVW__");
-  if (ArchHasLPMX(Arch))
+  if (HasLPMX)
     Builder.defineMacro("__AVR_HAVE_LPMX__");
-  if (ArchHasMUL(Arch))
+  if (HasMUL)
     Builder.defineMacro("__AVR_HAVE_MUL__");
-  if (ArchHasJMPCALL(Arch))
+  if (HasJMPCALL)
     Builder.defineMacro("__AVR_HAVE_JMP_CALL__");
-  if (ArchHas3BytePC(Arch)) {
-    // Note: some devices do support eijmp/eicall even though this macro isn't
-    // set. This is the case if they have less than 128kB flash and so
-    // eijmp/eicall isn't very useful anyway. (This matches gcc, although it's
-    // debatable whether we should be bug-compatible in this case).
+  // The devices with EIJMP and EICALL are the ones with a 22-bit PC, as in
+  // avr-gcc.
+  if (HasEIJMPCALL) {
     Builder.defineMacro("__AVR_HAVE_EIJMP_EICALL__");
     Builder.defineMacro("__AVR_3_BYTE_PC__");
   } else {
@@ -564,4 +566,12 @@ void AVRTargetInfo::getTargetDefines(const LangOptions &Opts,
     Builder.defineMacro("__flash4", "__attribute__((__address_space__(5)))");
   if (NumFlashBanks >= 6)
     Builder.defineMacro("__flash5", "__attribute__((__address_space__(6)))");
+
+  // Define macros for builtins
+  Builder.defineMacro("__BUILTIN_AVR_NOP", "1");
+  Builder.defineMacro("__BUILTIN_AVR_SEI", "1");
+  Builder.defineMacro("__BUILTIN_AVR_CLI", "1");
+  Builder.defineMacro("__BUILTIN_AVR_WDR", "1");
+  Builder.defineMacro("__BUILTIN_AVR_SLEEP", "1");
+  Builder.defineMacro("__BUILTIN_AVR_SWAP", "1");
 }

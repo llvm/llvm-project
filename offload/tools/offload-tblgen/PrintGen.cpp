@@ -69,14 +69,17 @@ inline void printTagged(llvm::raw_ostream &os, const void *ptr, {0} value, size_
   for (const auto &Val : Enum.getValues()) {
     auto Name = Enum.getEnumValNamePrefix() + "_" + Val.getName();
     auto Type = Val.getTaggedType();
+    // The generated declarations add their own const.
+    Type.consume_front("const ");
     OS << formatv(TAB_1 "case {0}: {{\n", Name);
     // Special case for strings
     if (Type == "char[]") {
       OS << formatv(TAB_2 "printPtr(os, (const char*) ptr);\n");
     } else {
-      if (Type == "void *")
-        OS << formatv(TAB_2 "void * const * const tptr = (void * "
-                            "const * const)ptr;\n");
+      if (Type.ends_with("*"))
+        OS << formatv(TAB_2 "const {0} const * tptr = (const {0} "
+                            "const *)ptr;\n",
+                      Type);
       else
         OS << formatv(
             TAB_2 "const {0} * const tptr = (const {0} * const)ptr;\n", Type);

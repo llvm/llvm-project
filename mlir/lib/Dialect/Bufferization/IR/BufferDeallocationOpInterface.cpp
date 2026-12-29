@@ -94,8 +94,12 @@ void Ownership::combine(Ownership other) { *this = getCombined(other); }
 //===----------------------------------------------------------------------===//
 
 DeallocationState::DeallocationState(Operation *op,
-                                     SymbolTableCollection &symbolTables)
-    : symbolTable(symbolTables), liveness(op) {}
+                                     SymbolTableCollection &symbolTables,
+                                     RegisteredOperationName allocationOp)
+    : symbolTable(symbolTables), allocationOp(allocationOp), liveness(op) {
+  assert(allocationOp.hasInterface<AllocationOpInterface>() &&
+         "expected an allocation operation implementing AllocationOpInterface");
+}
 
 void DeallocationState::updateOwnership(Value memref, Ownership ownership,
                                         Block *block) {
@@ -124,15 +128,26 @@ void DeallocationState::dropMemrefToDeallocate(Value memref, Block *block) {
   llvm::erase(memrefsToDeallocatePerBlock[block], memref);
 }
 
+void DeallocationState::mapValue(Value oldValue, Value newValue) {
+  valueMapping[oldValue] = newValue;
+}
+
 void DeallocationState::getLiveMemrefsIn(Block *block,
                                          SmallVectorImpl<Value> &memrefs) {
-  SmallVector<Value> liveMemrefs(
-      llvm::make_filter_range(liveness.getLiveIn(block), isMemref));
+  SmallVector<Value> liveMemrefs;
+  for (Value val : liveness.getLiveIn(block)) {
+    // Translate any value that was replaced (e.g., by appendOpResults) to its
+    // current equivalent before checking whether it is a MemRef.
+    if (Value mapped = valueMapping.lookup(val))
+      val = mapped;
+    if (isMemref(val))
+      liveMemrefs.push_back(val);
+  }
   llvm::sort(liveMemrefs, ValueComparator());
   memrefs.append(liveMemrefs);
 }
 
-std::pair<Value, Value>
+FailureOr<std::pair<Value, Value>>
 DeallocationState::getMemrefWithUniqueOwnership(OpBuilder &builder,
                                                 Value memref, Block *block) {
   auto iter = ownershipMap.find({memref, block});
@@ -141,7 +156,7 @@ DeallocationState::getMemrefWithUniqueOwnership(OpBuilder &builder,
 
   Ownership ownership = iter->second;
   if (ownership.isUnique())
-    return {memref, ownership.getIndicator()};
+    return std::make_pair(memref, ownership.getIndicator());
 
   // Instead of inserting a clone operation we could also insert a dealloc
   // operation earlier in the block and use the updated ownerships returned by
@@ -149,13 +164,28 @@ DeallocationState::getMemrefWithUniqueOwnership(OpBuilder &builder,
   // check aliasing at runtime and use this information to combine two unique
   // ownerships more intelligently to not end up with an 'Unknown' ownership in
   // the first place.
-  auto cloneOp =
-      bufferization::CloneOp::create(builder, memref.getLoc(), memref);
+  FailureOr<Value> clone = buildClone(builder, memref);
+  if (failed(clone))
+    return failure();
   Value condition = buildBoolValue(builder, memref.getLoc(), true);
-  Value newMemref = cloneOp.getResult();
+  Value newMemref = *clone;
   updateOwnership(newMemref, condition);
   memrefsToDeallocatePerBlock[newMemref.getParentBlock()].push_back(newMemref);
-  return {newMemref, condition};
+  return std::make_pair(newMemref, condition);
+}
+
+FailureOr<Value> DeallocationState::buildClone(OpBuilder &builder,
+                                               Value buffer) const {
+  std::optional<Value> clone =
+      allocationOp.getInterface<AllocationOpInterface>()->buildClone(builder,
+                                                                     buffer);
+  if (!clone)
+    return emitError(buffer.getLoc())
+           << "unable to build a clone for a buffer of type "
+           << buffer.getType();
+  assert(clone->getType() == buffer.getType() &&
+         "expected a clone of the type of the buffer");
+  return *clone;
 }
 
 void DeallocationState::getMemrefsToRetain(
@@ -167,13 +197,32 @@ void DeallocationState::getMemrefsToRetain(
     toRetain.push_back(operand);
   }
 
+  // Translate any value replaced during the transformation (e.g., when an op
+  // was cloned with extra results via appendOpResults) before checking whether
+  // it is a MemRef. The liveness analysis is computed once and may contain
+  // stale values after IR modifications.
+  auto translateValue = [&](Value val) -> Value {
+    if (Value mapped = valueMapping.lookup(val))
+      return mapped;
+    return val;
+  };
+
   SmallPtrSet<Value, 16> liveOut;
-  for (auto val : liveness.getLiveOut(fromBlock))
+  for (auto val : liveness.getLiveOut(fromBlock)) {
+    val = translateValue(val);
     if (isMemref(val))
       liveOut.insert(val);
+  }
 
-  if (toBlock)
-    llvm::set_intersect(liveOut, liveness.getLiveIn(toBlock));
+  if (toBlock) {
+    SmallPtrSet<Value, 16> liveIn;
+    for (auto val : liveness.getLiveIn(toBlock)) {
+      val = translateValue(val);
+      if (isMemref(val))
+        liveIn.insert(val);
+    }
+    llvm::set_intersect(liveOut, liveIn);
+  }
 
   // liveOut has non-deterministic order because it was constructed by iterating
   // over a hash-set.
@@ -248,7 +297,12 @@ bool ValueComparator::operator()(const Value &lhs, const Value &rhs) const {
     lhsRegion = lhs.getDefiningOp()->getParentRegion();
     rhsRegion = rhs.getDefiningOp()->getParentRegion();
     if (lhsRegion == rhsRegion) {
-      return lhs.getDefiningOp()->isBeforeInBlock(rhs.getDefiningOp());
+      Block *lhsBlock = lhs.getDefiningOp()->getBlock();
+      Block *rhsBlock = rhs.getDefiningOp()->getBlock();
+      if (lhsBlock == rhsBlock) {
+        return lhs.getDefiningOp()->isBeforeInBlock(rhs.getDefiningOp());
+      }
+      return lhsBlock->computeBlockNumber() < rhsBlock->computeBlockNumber();
     }
   }
 
@@ -262,8 +316,14 @@ bool ValueComparator::operator()(const Value &lhs, const Value &rhs) const {
       return lhsRegion->getRegionNumber() < rhsRegion->getRegionNumber();
     }
     if (lhsRegion->getParentRegion() == rhsRegion->getParentRegion()) {
-      return lhsRegion->getParentOp()->isBeforeInBlock(
-          rhsRegion->getParentOp());
+      Block *lhsParentOpBlock = lhsRegion->getParentOp()->getBlock();
+      Block *rhsParentOpBlock = rhsRegion->getParentOp()->getBlock();
+      if (lhsParentOpBlock == rhsParentOpBlock) {
+        return lhsRegion->getParentOp()->isBeforeInBlock(
+            rhsRegion->getParentOp());
+      }
+      return lhsParentOpBlock->computeBlockNumber() <
+             rhsParentOpBlock->computeBlockNumber();
     }
     lhsRegion = lhsRegion->getParentRegion();
     rhsRegion = rhsRegion->getParentRegion();

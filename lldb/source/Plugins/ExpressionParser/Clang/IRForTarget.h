@@ -43,7 +43,7 @@ class NamedDecl;
 
 namespace lldb_private {
 class ClangExpressionDeclMap;
-class IRExecutionUnit;
+class ExternalSymbolResolver;
 class IRMemoryMap;
 }
 
@@ -74,8 +74,11 @@ public:
   ///     variables) should be resolved.  If not, only external functions
   ///     are resolved.
   ///
-  /// \param[in] execution_unit
-  ///     The holder for raw data associated with the expression.
+  /// \param[in] symbol_resolver
+  ///     Finds the load addresses of runtime functions that the rewritten IR
+  ///     calls. The target of its primary context is the target the IR is
+  ///     being prepared for, and is used to compute the sizes and alignments
+  ///     of types. That target may be null.
   ///
   /// \param[in] error_stream
   ///     If non-NULL, a stream on which errors can be printed.
@@ -83,8 +86,9 @@ public:
   /// \param[in] func_name
   ///     The name of the function to prepare for execution in the target.
   IRForTarget(lldb_private::ClangExpressionDeclMap *decl_map, bool resolve_vars,
-              lldb_private::IRExecutionUnit &execution_unit,
+              lldb_private::ExternalSymbolResolver &symbol_resolver,
               lldb_private::Stream &error_stream,
+              lldb_private::ExecutionPolicy execution_policy,
               const char *func_name = "$__lldb_expr");
 
   /// Run this IR transformer on a single module
@@ -326,7 +330,7 @@ private:
   /// The name of the function to translate
   lldb_private::ConstString m_func_name;
   /// The name of the result variable ($0, $1, ...)
-  lldb_private::ConstString m_result_name;
+  std::string m_result_name;
   /// The type of the result variable.
   lldb_private::TypeFromParser m_result_type;
   /// The module being processed, or NULL if that has not been determined yet.
@@ -346,11 +350,13 @@ private:
   llvm::IntegerType *m_intptr_ty = nullptr;
   /// The stream on which errors should be printed.
   lldb_private::Stream &m_error_stream;
-  /// The execution unit containing the IR being created.
-  lldb_private::IRExecutionUnit &m_execution_unit;
+  /// Finds the load addresses of runtime functions that the rewritten IR calls.
+  lldb_private::ExternalSymbolResolver &m_symbol_resolver;
   /// True if the function's result in the AST is a pointer (see comments in
   /// ASTResultSynthesizer::SynthesizeBodyResult)
   bool m_result_is_pointer = false;
+
+  lldb_private::ExecutionPolicy m_policy;
 
   class FunctionValueCache {
   public:
@@ -379,14 +385,11 @@ private:
   /// expression and places them before FirstEntryInstruction.  These
   /// instructions replace the constant uses, so UnfoldConstant calls itself
   /// recursively for those.
-  ///
-  /// \return
-  ///     True on success; false otherwise
-  static bool UnfoldConstant(llvm::Constant *old_constant,
-                             llvm::Function *llvm_function,
-                             FunctionValueCache &value_maker,
-                             FunctionValueCache &entry_instruction_finder,
-                             lldb_private::Stream &error_stream);
+  static llvm::Error
+  UnfoldConstant(llvm::Constant *old_constant, llvm::Function *llvm_function,
+                 FunctionValueCache &value_maker,
+                 FunctionValueCache &entry_instruction_finder,
+                 lldb_private::Stream &error_stream);
 };
 
 #endif // LLDB_SOURCE_PLUGINS_EXPRESSIONPARSER_CLANG_IRFORTARGET_H

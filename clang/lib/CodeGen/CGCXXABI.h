@@ -486,8 +486,8 @@ public:
   /// Build a virtual function pointer in the ABI-specific way.
   virtual CGCallee getVirtualFunctionPointer(CodeGenFunction &CGF,
                                              GlobalDecl GD, Address This,
-                                             llvm::Type *Ty,
-                                             SourceLocation Loc) = 0;
+                                             llvm::Type *Ty, SourceLocation Loc,
+                                             const CallExpr *CE) = 0;
 
   using DeleteOrMemberCallExpr =
       llvm::PointerUnion<const CXXDeleteExpr *, const CXXMemberCallExpr *>;
@@ -582,6 +582,12 @@ public:
                                const CXXDeleteExpr *expr,
                                QualType ElementType, llvm::Value *&NumElements,
                                llvm::Value *&AllocPtr, CharUnits &CookieSize);
+
+  /// Reads the array cookie associated with the given pointer,
+  /// that should have one.
+  void ReadArrayCookie(CodeGenFunction &CGF, Address Ptr, QualType ElementType,
+                       llvm::Value *&NumElements, llvm::Value *&AllocPtr,
+                       CharUnits &CookieSize);
 
   /// Return whether the given global decl needs a VTT parameter.
   virtual bool NeedsVTTParameter(GlobalDecl GD);

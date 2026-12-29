@@ -1,7 +1,7 @@
 // REQUIRES: lld, python
 
 // Now test with DWARF5
-// RUN: %clang -target x86_64-pc-linux -gsplit-dwarf -gdwarf-5 -c %s -o %t.dwarf5.o
+// RUN: %clangxx -target x86_64-pc-linux -gsplit-dwarf -gdwarf-5 -c %s -o %t.dwarf5.o
 // RUN: ld.lld %t.dwarf5.o -o %t.dwarf5
 // RUN: llvm-dwp %t.dwarf5.dwo -o %t.dwarf5.dwp
 // RUN: rm %t.dwarf5.dwo
@@ -17,8 +17,9 @@
 // and it is always available.
 // RUN: rm -rf %t.lldb-index-cache
 // RUN: %lldb \
-// RUN:   -O 'settings set symbols.enable-lldb-index-cache true' \
-// RUN:   -O 'settings set symbols.lldb-index-cache-path %t.lldb-index-cache' \
+// RUN:   -O 'settings set symbols.lldb-index-cache.type.symtab true' \
+// RUN:   -O 'settings set symbols.lldb-index-cache.type.dwarf-index true' \
+// RUN:   -O 'settings set symbols.lldb-index-cache.path %t.lldb-index-cache' \
 // RUN:   -O 'settings set target.preload-symbols false' \
 // RUN:   -o "script lldb.target.modules[0].FindTypes('::A').GetTypeAtIndex(0)" \
 // RUN:   -o "statistics dump" \
@@ -31,8 +32,9 @@
 // have a backlink to the skeleton compile unit. This test verifies that we
 // don't crash and that we can find types when using .dwp files.
 // RUN: %lldb \
-// RUN:   -O 'settings set symbols.enable-lldb-index-cache true' \
-// RUN:   -O 'settings set symbols.lldb-index-cache-path %t.lldb-index-cache' \
+// RUN:   -O 'settings set symbols.lldb-index-cache.type.symtab true' \
+// RUN:   -O 'settings set symbols.lldb-index-cache.type.dwarf-index true' \
+// RUN:   -O 'settings set symbols.lldb-index-cache.path %t.lldb-index-cache' \
 // RUN:   -O 'settings set target.preload-symbols false' \
 // RUN:   -o "script lldb.target.modules[0].FindTypes('::A').GetTypeAtIndex(0)" \
 // RUN:   -o "statistics dump" \
@@ -64,7 +66,7 @@
 // RUN:   -b %t.dwarf5.debug 2>&1 | FileCheck %s -check-prefix=NODWP
 
 // Now test with DWARF4
-// RUN: %clang -target x86_64-pc-linux -gsplit-dwarf -gdwarf-4 -c %s -o %t.dwarf4.o
+// RUN: %clangxx -target x86_64-pc-linux -gsplit-dwarf -gdwarf-4 -c %s -o %t.dwarf4.o
 // RUN: ld.lld %t.dwarf4.o -o %t.dwarf4
 // RUN: llvm-dwp %t.dwarf4.dwo -o %t.dwarf4.dwp
 // RUN: rm %t.dwarf4.dwo
@@ -80,8 +82,9 @@
 // and it is always available.
 // RUN: rm -rf %t.lldb-index-cache
 // RUN: %lldb \
-// RUN:   -O 'settings set symbols.enable-lldb-index-cache true' \
-// RUN:   -O 'settings set symbols.lldb-index-cache-path %t.lldb-index-cache' \
+// RUN:   -O 'settings set symbols.lldb-index-cache.type.symtab true' \
+// RUN:   -O 'settings set symbols.lldb-index-cache.type.dwarf-index true' \
+// RUN:   -O 'settings set symbols.lldb-index-cache.path %t.lldb-index-cache' \
 // RUN:   -O 'settings set target.preload-symbols false' \
 // RUN:   -o "script lldb.target.modules[0].FindTypes('::A').GetTypeAtIndex(0)" \
 // RUN:   -o "statistics dump" \
@@ -94,8 +97,9 @@
 // have a backlink to the skeleton compile unit. This test verifies that we
 // don't crash and that we can find types when using .dwp files.
 // RUN: %lldb \
-// RUN:   -O 'settings set symbols.enable-lldb-index-cache true' \
-// RUN:   -O 'settings set symbols.lldb-index-cache-path %t.lldb-index-cache' \
+// RUN:   -O 'settings set symbols.lldb-index-cache.type.symtab true' \
+// RUN:   -O 'settings set symbols.lldb-index-cache.type.dwarf-index true' \
+// RUN:   -O 'settings set symbols.lldb-index-cache.path %t.lldb-index-cache' \
 // RUN:   -O 'settings set target.preload-symbols false' \
 // RUN:   -o "script lldb.target.modules[0].FindTypes('::A').GetTypeAtIndex(0)" \
 // RUN:   -o "statistics dump" \
@@ -128,7 +132,7 @@
 
 // Test if we have a GNU build ID in our main executable and in our debug file,
 // and we have a .dwp file that doesn't, that we can still load our .dwp file.
-// RUN: %clang -target x86_64-pc-linux -gsplit-dwarf -gdwarf-5 -c %s -o %t.o
+// RUN: %clangxx -target x86_64-pc-linux -gsplit-dwarf -gdwarf-5 -c %s -o %t.o
 // RUN: ld.lld %t.o --build-id=md5 -o %t
 // RUN: llvm-dwp %t.dwo -o %t.dwp
 // RUN: rm %t.dwo
@@ -177,7 +181,7 @@
 // NODWP: Searching for DWP using:
 // NODWP: Searching for DWP using:
 // NODWP: Unable to locate for DWP file for:
-// NODWP: unable to locate separate debug file (dwo, dwp). Debugging will be degraded.
+// NODWP: unable to locate separate debug file (dwo, dwp). Debugging will be degraded
 
 struct A {
   int x = 47;

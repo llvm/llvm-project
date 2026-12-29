@@ -61,7 +61,7 @@ class SetupConfigs(unittest.TestCase):
         self.litConfig = lit.LitConfig.LitConfig(
             progname="lit",
             path=[],
-            quiet=False,
+            diagnostic_level="note",
             useValgrind=False,
             valgrindLeakCheck=False,
             valgrindArgs=[],
@@ -140,6 +140,12 @@ class TestSourceBuilds(SetupConfigs):
         self.assertFalse(dsl.sourceBuilds(self.config, source))
 
 
+def line_breaks_conversion(origin):
+    if os.linesep == "\r\n":
+        return origin.replace("\r\n", "\n")
+    return origin
+
+
 class TestProgramOutput(SetupConfigs):
     """
     Tests for libcxx.test.dsl.programOutput
@@ -157,7 +163,10 @@ class TestProgramOutput(SetupConfigs):
         #include <cstdio>
         int main(int, char**) { std::printf("FOOBAR\\n"); return 0; }
         """
-        self.assertEqual(dsl.programOutput(self.config, source), "FOOBAR\n")
+        self.assertEqual(
+            line_breaks_conversion(dsl.programOutput(self.config, source)),
+            "FOOBAR\n",
+        )
 
     def test_valid_program_returns_no_output(self):
         source = """
@@ -220,14 +229,14 @@ class TestProgramOutput(SetupConfigs):
             "%{compile_flags}",
             compileFlags + " -DMACRO=1",
         )
-        output1 = dsl.programOutput(self.config, source)
+        output1 = line_breaks_conversion(dsl.programOutput(self.config, source))
         self.assertEqual(output1, "MACRO=1\n")
 
         self.config.substitutions[compileFlagsIndex] = (
             "%{compile_flags}",
             compileFlags + " -DMACRO=2",
         )
-        output2 = dsl.programOutput(self.config, source)
+        output2 = line_breaks_conversion(dsl.programOutput(self.config, source))
         self.assertEqual(output2, "MACRO=2\n")
 
     def test_program_stderr_is_not_conflated_with_stdout(self):
@@ -310,7 +319,7 @@ class TestCompilerMacros(SetupConfigs):
         macros = dsl.compilerMacros(self.config)
         self.assertIsInstance(macros, dict)
         self.assertGreater(len(macros), 0)
-        for (k, v) in macros.items():
+        for k, v in macros.items():
             self.assertIsInstance(k, str)
             self.assertIsInstance(v, str)
 
@@ -343,7 +352,7 @@ class TestFeatureTestMacros(SetupConfigs):
         macros = dsl.featureTestMacros(self.config)
         self.assertIsInstance(macros, dict)
         self.assertGreater(len(macros), 0)
-        for (k, v) in macros.items():
+        for k, v in macros.items():
             self.assertIsInstance(k, str)
             self.assertIsInstance(v, int)
 
@@ -565,9 +574,9 @@ class TestParameter(SetupConfigs):
             choices=[True, False],
             type=bool,
             help="",
-            actions=lambda exceptions: []
-            if exceptions
-            else [dsl.AddFeature("-fno-exceptions")],
+            actions=lambda exceptions: (
+                [] if exceptions else [dsl.AddFeature("-fno-exceptions")]
+            ),
         )
         for a in param.getActions(self.config, self.litConfig.params):
             a.applyTo(self.config)
@@ -580,9 +589,9 @@ class TestParameter(SetupConfigs):
             choices=[True, False],
             type=bool,
             help="",
-            actions=lambda exceptions: []
-            if exceptions
-            else [dsl.AddFeature("-fno-exceptions")],
+            actions=lambda exceptions: (
+                [] if exceptions else [dsl.AddFeature("-fno-exceptions")]
+            ),
         )
         for a in param.getActions(self.config, self.litConfig.params):
             a.applyTo(self.config)

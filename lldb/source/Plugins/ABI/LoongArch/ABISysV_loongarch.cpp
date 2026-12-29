@@ -26,8 +26,7 @@
 #include "lldb/Utility/RegisterValue.h"
 #include "lldb/ValueObject/ValueObjectConstResult.h"
 
-#define DEFINE_REG_NAME(reg_num) ConstString(#reg_num).GetCString()
-#define DEFINE_REG_NAME_STR(reg_name) ConstString(reg_name).GetCString()
+#define DEFINE_REG_NAME(reg_num) #reg_num
 
 // The ABI is not a source of such information as size, offset, encoding, etc.
 // of a register. Just provides correct dwarf and eh_frame numbers.
@@ -35,7 +34,7 @@
 #define DEFINE_GENERIC_REGISTER_STUB(dwarf_num, generic_num)                   \
   {                                                                            \
       DEFINE_REG_NAME(dwarf_num),                                              \
-      DEFINE_REG_NAME_STR(nullptr),                                            \
+      nullptr,                                                                 \
       0,                                                                       \
       0,                                                                       \
       eEncodingInvalid,                                                        \
@@ -167,7 +166,7 @@ static bool UpdateRegister(RegisterContext *reg_ctx,
 
   const RegisterInfo *reg_info = reg_ctx->GetRegisterInfo(reg_kind, reg_num);
 
-  LLDB_LOG(log, "Writing {0}: 0x{1:x}", reg_info->name,
+  LLDB_LOG(log, "Writing {0}: {1:x}", reg_info->name,
            static_cast<uint64_t>(value));
   if (!reg_ctx->WriteRegisterFromUnsigned(reg_info, value)) {
     LLDB_LOG(log, "Writing {0}: failed", reg_info->name);
@@ -378,9 +377,8 @@ static bool SetSizedFloat(Scalar &scalar, uint64_t raw_value,
 static ValueObjectSP GetValObjFromIntRegs(Thread &thread,
                                           const RegisterContextSP &reg_ctx,
                                           llvm::Triple::ArchType machine,
-                                          uint32_t type_flags,
+                                          Value &value, uint32_t type_flags,
                                           uint32_t byte_size) {
-  Value value;
   ValueObjectSP return_valobj_sp;
   auto *reg_info_a0 =
       reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1);
@@ -425,7 +423,7 @@ static ValueObjectSP GetValObjFromIntRegs(Thread &thread,
                                        byte_order, error)) {
         value.SetBytes(heap_data_up.release(), byte_size);
         return ValueObjectConstResult::Create(
-            thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+            thread.GetStackFrameAtIndex(0).get(), value, "");
       }
     }
     break;
@@ -446,14 +444,14 @@ static ValueObjectSP GetValObjFromIntRegs(Thread &thread,
 
   value.SetValueType(Value::ValueType::Scalar);
   return_valobj_sp = ValueObjectConstResult::Create(
-      thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+      thread.GetStackFrameAtIndex(0).get(), value, "");
   return return_valobj_sp;
 }
 
 static ValueObjectSP GetValObjFromFPRegs(Thread &thread,
                                          const RegisterContextSP &reg_ctx,
                                          llvm::Triple::ArchType machine,
-                                         uint32_t type_flags,
+                                         Value &value, uint32_t type_flags,
                                          uint32_t byte_size) {
   auto *reg_info_fa0 = reg_ctx->GetRegisterInfoByName("f0");
   bool use_fp_regs = false;
@@ -464,16 +462,16 @@ static ValueObjectSP GetValObjFromFPRegs(Thread &thread,
 
   if (use_fp_regs) {
     uint64_t raw_value;
-    Value value;
     raw_value = reg_ctx->ReadRegisterAsUnsigned(reg_info_fa0, 0);
     if (!SetSizedFloat(value.GetScalar(), raw_value, byte_size))
       return return_valobj_sp;
     value.SetValueType(Value::ValueType::Scalar);
     return ValueObjectConstResult::Create(thread.GetStackFrameAtIndex(0).get(),
-                                          value, ConstString(""));
+                                          value, "");
   }
   // we should never reach this, but if we do, use the integer registers
-  return GetValObjFromIntRegs(thread, reg_ctx, machine, type_flags, byte_size);
+  return GetValObjFromIntRegs(thread, reg_ctx, machine, value, type_flags,
+                              byte_size);
 }
 
 ValueObjectSP ABISysV_loongarch::GetReturnValueObjectSimple(
@@ -497,8 +495,8 @@ ValueObjectSP ABISysV_loongarch::GetReturnValueObjectSimple(
   const llvm::Triple::ArchType machine = arch.GetMachine();
 
   if (type_flags & eTypeIsInteger) {
-    return_valobj_sp =
-        GetValObjFromIntRegs(thread, reg_ctx, machine, type_flags, byte_size);
+    return_valobj_sp = GetValObjFromIntRegs(thread, reg_ctx, machine, value,
+                                            type_flags, byte_size);
     return return_valobj_sp;
   }
   if (type_flags & eTypeIsPointer) {
@@ -507,19 +505,14 @@ ValueObjectSP ABISysV_loongarch::GetReturnValueObjectSimple(
     value.GetScalar() = reg_ctx->ReadRegisterAsUnsigned(reg_info_a0, 0);
     value.SetValueType(Value::ValueType::Scalar);
     return ValueObjectConstResult::Create(thread.GetStackFrameAtIndex(0).get(),
-                                          value, ConstString(""));
+                                          value, "");
   }
-  if (type_flags & eTypeIsFloat) {
-    uint32_t float_count = 0;
-    bool is_complex = false;
+  if (compiler_type.IsRealFloatingPointType()) {
+    return_valobj_sp = GetValObjFromFPRegs(thread, reg_ctx, machine, value,
+                                           type_flags, byte_size);
+    return return_valobj_sp;
+  }
 
-    if (compiler_type.IsFloatingPointType(float_count, is_complex) &&
-        float_count == 1 && !is_complex) {
-      return_valobj_sp =
-          GetValObjFromFPRegs(thread, reg_ctx, machine, type_flags, byte_size);
-      return return_valobj_sp;
-    }
-  }
   return return_valobj_sp;
 }
 
@@ -571,6 +564,7 @@ UnwindPlanSP ABISysV_loongarch::CreateDefaultUnwindPlan() {
   // have been spilled to stack already.
   row.SetRegisterLocationToAtCFAPlusOffset(fp_reg_num, reg_size * -2, true);
   row.SetRegisterLocationToAtCFAPlusOffset(pc_reg_num, reg_size * -1, true);
+  row.SetUnspecifiedRegistersAreUndefined(true);
 
   auto plan_sp = std::make_shared<UnwindPlan>(eRegisterKindGeneric);
   plan_sp->AppendRow(std::move(row));
@@ -623,17 +617,17 @@ void ABISysV_loongarch::Terminate() {
 static uint32_t GetGenericNum(llvm::StringRef name) {
   return llvm::StringSwitch<uint32_t>(name)
       .Case("pc", LLDB_REGNUM_GENERIC_PC)
-      .Cases("ra", "r1", LLDB_REGNUM_GENERIC_RA)
-      .Cases("sp", "r3", LLDB_REGNUM_GENERIC_SP)
-      .Cases("fp", "r22", LLDB_REGNUM_GENERIC_FP)
-      .Cases("a0", "r4", LLDB_REGNUM_GENERIC_ARG1)
-      .Cases("a1", "r5", LLDB_REGNUM_GENERIC_ARG2)
-      .Cases("a2", "r6", LLDB_REGNUM_GENERIC_ARG3)
-      .Cases("a3", "r7", LLDB_REGNUM_GENERIC_ARG4)
-      .Cases("a4", "r8", LLDB_REGNUM_GENERIC_ARG5)
-      .Cases("a5", "r9", LLDB_REGNUM_GENERIC_ARG6)
-      .Cases("a6", "r10", LLDB_REGNUM_GENERIC_ARG7)
-      .Cases("a7", "r11", LLDB_REGNUM_GENERIC_ARG8)
+      .Cases({"ra", "r1"}, LLDB_REGNUM_GENERIC_RA)
+      .Cases({"sp", "r3"}, LLDB_REGNUM_GENERIC_SP)
+      .Cases({"fp", "r22"}, LLDB_REGNUM_GENERIC_FP)
+      .Cases({"a0", "r4"}, LLDB_REGNUM_GENERIC_ARG1)
+      .Cases({"a1", "r5"}, LLDB_REGNUM_GENERIC_ARG2)
+      .Cases({"a2", "r6"}, LLDB_REGNUM_GENERIC_ARG3)
+      .Cases({"a3", "r7"}, LLDB_REGNUM_GENERIC_ARG4)
+      .Cases({"a4", "r8"}, LLDB_REGNUM_GENERIC_ARG5)
+      .Cases({"a5", "r9"}, LLDB_REGNUM_GENERIC_ARG6)
+      .Cases({"a6", "r10"}, LLDB_REGNUM_GENERIC_ARG7)
+      .Cases({"a7", "r11"}, LLDB_REGNUM_GENERIC_ARG8)
       .Default(LLDB_INVALID_REGNUM);
 }
 
@@ -652,12 +646,12 @@ void ABISysV_loongarch::AugmentRegisterInfo(
       {"r29", "s6"},  {"r30", "s7"}, {"r31", "s8"}};
 
   for (auto it : llvm::enumerate(regs)) {
-    llvm::StringRef reg_name = it.value().name.GetStringRef();
+    llvm::StringRef reg_name = it.value().name;
 
     // Set alt name for certain registers for convenience
     llvm::StringRef alias_name = isa_to_abi_alias_map.lookup(reg_name);
     if (!alias_name.empty())
-      it.value().alt_name.SetString(alias_name);
+      it.value().alt_name = alias_name.str();
 
     // Set generic regnum so lldb knows what the PC, etc is
     it.value().regnum_generic = GetGenericNum(reg_name);

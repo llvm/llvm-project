@@ -21,7 +21,6 @@
 #include "llvm/TargetParser/SubtargetFeature.h"
 #include <cstddef>
 #include <cstdint>
-#include <memory>
 
 namespace llvm {
 
@@ -30,7 +29,6 @@ class MCInst;
 class MCInstrInfo;
 class MCOperand;
 class MCSubtargetInfo;
-class raw_ostream;
 
 class HexagonMCCodeEmitter : public MCCodeEmitter {
   MCContext &MCT;

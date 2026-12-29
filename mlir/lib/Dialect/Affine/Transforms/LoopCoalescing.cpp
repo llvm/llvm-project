@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "mlir/Dialect/Affine/Passes.h"
+#include "mlir/Dialect/Affine/Transforms/Passes.h"
 
 #include "mlir/Dialect/Affine/IR/AffineOps.h"
 #include "mlir/Dialect/Affine/LoopUtils.h"
@@ -14,12 +14,8 @@
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Dialect/SCF/Utils/Utils.h"
 
-namespace mlir {
-namespace affine {
 #define GEN_PASS_DEF_LOOPCOALESCING
-#include "mlir/Dialect/Affine/Passes.h.inc"
-} // namespace affine
-} // namespace mlir
+#include "mlir/Dialect/Affine/Transforms/Passes.h.inc"
 
 #define PASS_NAME "loop-coalescing"
 #define DEBUG_TYPE PASS_NAME

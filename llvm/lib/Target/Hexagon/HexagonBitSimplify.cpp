@@ -28,35 +28,31 @@
 #include "llvm/MC/MCInstrDesc.h"
 #include "llvm/Pass.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/DebugCounter.h"
 #include "llvm/Support/raw_ostream.h"
 
 #define DEBUG_TYPE "hexbit"
 
 using namespace llvm;
 
-static cl::opt<bool> PreserveTiedOps("hexbit-keep-tied", cl::Hidden,
-  cl::init(true), cl::desc("Preserve subregisters in tied operands"));
-static cl::opt<bool> GenExtract("hexbit-extract", cl::Hidden,
-  cl::init(true), cl::desc("Generate extract instructions"));
-static cl::opt<bool> GenBitSplit("hexbit-bitsplit", cl::Hidden,
-  cl::init(true), cl::desc("Generate bitsplit instructions"));
+DEBUG_COUNTER(ExtractCounter, "hexbit-extract",
+              "Controls which extract transformations are applied");
+DEBUG_COUNTER(BitSplitCounter, "hexbit-bitsplit",
+              "Controls which bitsplit transformations are applied");
 
-static cl::opt<unsigned> MaxExtract("hexbit-max-extract", cl::Hidden,
-  cl::init(std::numeric_limits<unsigned>::max()));
-static unsigned CountExtract = 0;
-static cl::opt<unsigned> MaxBitSplit("hexbit-max-bitsplit", cl::Hidden,
-  cl::init(std::numeric_limits<unsigned>::max()));
-static unsigned CountBitSplit = 0;
-
-static cl::opt<unsigned> RegisterSetLimit("hexbit-registerset-limit",
-  cl::Hidden, cl::init(1000));
+static unsigned getRegisterSetLimit(const MachineFunction &MF) {
+  return MF.getSubtarget<HexagonSubtarget>()
+      .getCLOpts()
+      .hexbit_registerset_limit;
+}
 
 namespace {
 
   // Set of virtual registers, based on BitVector.
   struct RegisterSet {
-    RegisterSet() = default;
-    explicit RegisterSet(unsigned s, bool t = false) : Bits(s, t) {}
+    explicit RegisterSet(unsigned Limit) : Limit(Limit) {}
+    RegisterSet(unsigned Limit, unsigned Size, bool Fill = false)
+        : Bits(Size, Fill), Limit(Limit) {}
     RegisterSet(const RegisterSet &RS) = default;
 
     void clear() {
@@ -89,7 +85,7 @@ namespace {
       Bits.set(Idx);
       if (!Exists) {
         LRU.push_back(Idx);
-        if (LRU.size() > RegisterSetLimit) {
+        if (LRU.size() > Limit) {
           unsigned T = LRU.front();
           Bits.reset(T);
           LRU.pop_front();
@@ -137,8 +133,7 @@ namespace {
       return !Bits.any();
     }
     bool includes(const RegisterSet &Rs) const {
-      // A.test(B)  <=>  A-B != {}
-      return !Rs.Bits.test(Bits);
+      return Rs.Bits.subsetOf(Bits);
     }
     bool intersects(const RegisterSet &Rs) const {
       return Bits.anyCommon(Rs.Bits);
@@ -147,6 +142,7 @@ namespace {
   private:
     BitVector Bits;
     std::deque<unsigned> LRU;
+    unsigned Limit;
 
     void ensure(unsigned Idx) {
       if (Bits.size() <= Idx)
@@ -274,7 +270,7 @@ bool HexagonBitSimplify::visitBlock(MachineBasicBlock &B, Transformation &T,
   if (T.TopDown)
     Changed = T.processBlock(B, AVs);
 
-  RegisterSet Defs;
+  RegisterSet Defs(getRegisterSetLimit(*B.getParent()));
   for (auto &I : B)
     getInstrDefs(I, Defs);
   RegisterSet NewAVs = AVs;
@@ -424,6 +420,7 @@ bool HexagonBitSimplify::getSubregMask(const BitTracker::RegisterRef &RR,
   switch (RC->getID()) {
     case Hexagon::DoubleRegsRegClassID:
     case Hexagon::HvxWRRegClassID:
+    case Hexagon::HlxLLRRegClassID:
       Width = MRI.getTargetRegisterInfo()->getRegSizeInBits(*RC) / 2;
       if (RR.Sub == Hexagon::isub_hi || RR.Sub == Hexagon::vsub_hi)
         Begin = Width;
@@ -694,43 +691,57 @@ bool HexagonBitSimplify::getUsedBits(unsigned Opc, unsigned OpN,
     case A2_subh_h16_sat_ll:
     case A2_subh_l16_ll:
     case A2_subh_l16_sat_ll:
-    case M2_mpy_acc_ll_s0:
-    case M2_mpy_acc_ll_s1:
-    case M2_mpy_acc_sat_ll_s0:
-    case M2_mpy_acc_sat_ll_s1:
+    // Multiply-halfword: non-accumulating forms have Rs/Rt at MI operand
+    // indices 1 and 2 (outs Rd, ins Rs, Rt).
     case M2_mpy_ll_s0:
     case M2_mpy_ll_s1:
-    case M2_mpy_nac_ll_s0:
-    case M2_mpy_nac_ll_s1:
-    case M2_mpy_nac_sat_ll_s0:
-    case M2_mpy_nac_sat_ll_s1:
     case M2_mpy_rnd_ll_s0:
     case M2_mpy_rnd_ll_s1:
     case M2_mpy_sat_ll_s0:
     case M2_mpy_sat_ll_s1:
     case M2_mpy_sat_rnd_ll_s0:
     case M2_mpy_sat_rnd_ll_s1:
-    case M2_mpyd_acc_ll_s0:
-    case M2_mpyd_acc_ll_s1:
     case M2_mpyd_ll_s0:
     case M2_mpyd_ll_s1:
-    case M2_mpyd_nac_ll_s0:
-    case M2_mpyd_nac_ll_s1:
     case M2_mpyd_rnd_ll_s0:
     case M2_mpyd_rnd_ll_s1:
-    case M2_mpyu_acc_ll_s0:
-    case M2_mpyu_acc_ll_s1:
     case M2_mpyu_ll_s0:
     case M2_mpyu_ll_s1:
+    case M2_mpyud_ll_s0:
+    case M2_mpyud_ll_s1:
+      if (OpN == 1 || OpN == 2) {
+        Bits.set(Begin, Begin + 16);
+        return true;
+      }
+      break;
+
+    // Accumulating multiply-halfword: MI operand 1 is the tied accumulator
+    // (Rx32in / Rxx32in) which uses ALL 32 bits; the mpy inputs Rs32/Rt32
+    // are at MI operand indices 2 and 3.  Reporting the accumulator as using
+    // only the low 16 bits would be unsound (its upper 16 bits are live in
+    // the add/sub) and would also miss the sxth-elimination opportunity on
+    // the second mpy input.
+    case M2_mpy_acc_ll_s0:
+    case M2_mpy_acc_ll_s1:
+    case M2_mpy_acc_sat_ll_s0:
+    case M2_mpy_acc_sat_ll_s1:
+    case M2_mpy_nac_ll_s0:
+    case M2_mpy_nac_ll_s1:
+    case M2_mpy_nac_sat_ll_s0:
+    case M2_mpy_nac_sat_ll_s1:
+    case M2_mpyd_acc_ll_s0:
+    case M2_mpyd_acc_ll_s1:
+    case M2_mpyd_nac_ll_s0:
+    case M2_mpyd_nac_ll_s1:
+    case M2_mpyu_acc_ll_s0:
+    case M2_mpyu_acc_ll_s1:
     case M2_mpyu_nac_ll_s0:
     case M2_mpyu_nac_ll_s1:
     case M2_mpyud_acc_ll_s0:
     case M2_mpyud_acc_ll_s1:
-    case M2_mpyud_ll_s0:
-    case M2_mpyud_ll_s1:
     case M2_mpyud_nac_ll_s0:
     case M2_mpyud_nac_ll_s1:
-      if (OpN == 1 || OpN == 2) {
+      if (OpN == 2 || OpN == 3) {
         Bits.set(Begin, Begin+16);
         return true;
       }
@@ -742,42 +753,23 @@ bool HexagonBitSimplify::getUsedBits(unsigned Opc, unsigned OpN,
     case A2_combine_lh:
     case A2_subh_h16_lh:
     case A2_subh_h16_sat_lh:
-    case M2_mpy_acc_lh_s0:
-    case M2_mpy_acc_lh_s1:
-    case M2_mpy_acc_sat_lh_s0:
-    case M2_mpy_acc_sat_lh_s1:
+    // Non-accumulating LH-mpy: Rs at op1, Rt at op2.
     case M2_mpy_lh_s0:
     case M2_mpy_lh_s1:
-    case M2_mpy_nac_lh_s0:
-    case M2_mpy_nac_lh_s1:
-    case M2_mpy_nac_sat_lh_s0:
-    case M2_mpy_nac_sat_lh_s1:
     case M2_mpy_rnd_lh_s0:
     case M2_mpy_rnd_lh_s1:
     case M2_mpy_sat_lh_s0:
     case M2_mpy_sat_lh_s1:
     case M2_mpy_sat_rnd_lh_s0:
     case M2_mpy_sat_rnd_lh_s1:
-    case M2_mpyd_acc_lh_s0:
-    case M2_mpyd_acc_lh_s1:
     case M2_mpyd_lh_s0:
     case M2_mpyd_lh_s1:
-    case M2_mpyd_nac_lh_s0:
-    case M2_mpyd_nac_lh_s1:
     case M2_mpyd_rnd_lh_s0:
     case M2_mpyd_rnd_lh_s1:
-    case M2_mpyu_acc_lh_s0:
-    case M2_mpyu_acc_lh_s1:
     case M2_mpyu_lh_s0:
     case M2_mpyu_lh_s1:
-    case M2_mpyu_nac_lh_s0:
-    case M2_mpyu_nac_lh_s1:
-    case M2_mpyud_acc_lh_s0:
-    case M2_mpyud_acc_lh_s1:
     case M2_mpyud_lh_s0:
     case M2_mpyud_lh_s1:
-    case M2_mpyud_nac_lh_s0:
-    case M2_mpyud_nac_lh_s1:
     // These four are actually LH.
     case A2_addh_l16_hl:
     case A2_addh_l16_sat_hl:
@@ -793,53 +785,98 @@ bool HexagonBitSimplify::getUsedBits(unsigned Opc, unsigned OpN,
       }
       break;
 
+    // Accumulating LH-mpy: op1 is the tied 32-bit accumulator; Rs at op2
+    // uses low 16, Rt at op3 uses high 16.
+    case M2_mpy_acc_lh_s0:
+    case M2_mpy_acc_lh_s1:
+    case M2_mpy_acc_sat_lh_s0:
+    case M2_mpy_acc_sat_lh_s1:
+    case M2_mpy_nac_lh_s0:
+    case M2_mpy_nac_lh_s1:
+    case M2_mpy_nac_sat_lh_s0:
+    case M2_mpy_nac_sat_lh_s1:
+    case M2_mpyd_acc_lh_s0:
+    case M2_mpyd_acc_lh_s1:
+    case M2_mpyd_nac_lh_s0:
+    case M2_mpyd_nac_lh_s1:
+    case M2_mpyu_acc_lh_s0:
+    case M2_mpyu_acc_lh_s1:
+    case M2_mpyu_nac_lh_s0:
+    case M2_mpyu_nac_lh_s1:
+    case M2_mpyud_acc_lh_s0:
+    case M2_mpyud_acc_lh_s1:
+    case M2_mpyud_nac_lh_s0:
+    case M2_mpyud_nac_lh_s1:
+      if (OpN == 2) {
+        Bits.set(Begin, Begin + 16);
+        return true;
+      }
+      if (OpN == 3) {
+        Bits.set(Begin + 16, Begin + 32);
+        return true;
+      }
+      break;
+
     // Two register sources, used bits: R1[16-31], R2[0-15].
     case A2_addh_h16_hl:
     case A2_addh_h16_sat_hl:
     case A2_combine_hl:
     case A2_subh_h16_hl:
     case A2_subh_h16_sat_hl:
-    case M2_mpy_acc_hl_s0:
-    case M2_mpy_acc_hl_s1:
-    case M2_mpy_acc_sat_hl_s0:
-    case M2_mpy_acc_sat_hl_s1:
+    // Non-accumulating HL-mpy: Rs at op1 (high 16), Rt at op2 (low 16).
     case M2_mpy_hl_s0:
     case M2_mpy_hl_s1:
-    case M2_mpy_nac_hl_s0:
-    case M2_mpy_nac_hl_s1:
-    case M2_mpy_nac_sat_hl_s0:
-    case M2_mpy_nac_sat_hl_s1:
     case M2_mpy_rnd_hl_s0:
     case M2_mpy_rnd_hl_s1:
     case M2_mpy_sat_hl_s0:
     case M2_mpy_sat_hl_s1:
     case M2_mpy_sat_rnd_hl_s0:
     case M2_mpy_sat_rnd_hl_s1:
-    case M2_mpyd_acc_hl_s0:
-    case M2_mpyd_acc_hl_s1:
     case M2_mpyd_hl_s0:
     case M2_mpyd_hl_s1:
-    case M2_mpyd_nac_hl_s0:
-    case M2_mpyd_nac_hl_s1:
     case M2_mpyd_rnd_hl_s0:
     case M2_mpyd_rnd_hl_s1:
-    case M2_mpyu_acc_hl_s0:
-    case M2_mpyu_acc_hl_s1:
     case M2_mpyu_hl_s0:
     case M2_mpyu_hl_s1:
+    case M2_mpyud_hl_s0:
+    case M2_mpyud_hl_s1:
+      if (OpN == 1) {
+        Bits.set(Begin + 16, Begin + 32);
+        return true;
+      }
+      if (OpN == 2) {
+        Bits.set(Begin, Begin + 16);
+        return true;
+      }
+      break;
+
+    // Accumulating HL-mpy: op1 is the tied 32-bit accumulator; Rs at op2
+    // uses high 16, Rt at op3 uses low 16.
+    case M2_mpy_acc_hl_s0:
+    case M2_mpy_acc_hl_s1:
+    case M2_mpy_acc_sat_hl_s0:
+    case M2_mpy_acc_sat_hl_s1:
+    case M2_mpy_nac_hl_s0:
+    case M2_mpy_nac_hl_s1:
+    case M2_mpy_nac_sat_hl_s0:
+    case M2_mpy_nac_sat_hl_s1:
+    case M2_mpyd_acc_hl_s0:
+    case M2_mpyd_acc_hl_s1:
+    case M2_mpyd_nac_hl_s0:
+    case M2_mpyd_nac_hl_s1:
+    case M2_mpyu_acc_hl_s0:
+    case M2_mpyu_acc_hl_s1:
     case M2_mpyu_nac_hl_s0:
     case M2_mpyu_nac_hl_s1:
     case M2_mpyud_acc_hl_s0:
     case M2_mpyud_acc_hl_s1:
-    case M2_mpyud_hl_s0:
-    case M2_mpyud_hl_s1:
     case M2_mpyud_nac_hl_s0:
     case M2_mpyud_nac_hl_s1:
-      if (OpN == 1) {
+      if (OpN == 2) {
         Bits.set(Begin+16, Begin+32);
         return true;
       }
-      if (OpN == 2) {
+      if (OpN == 3) {
         Bits.set(Begin, Begin+16);
         return true;
       }
@@ -851,43 +888,52 @@ bool HexagonBitSimplify::getUsedBits(unsigned Opc, unsigned OpN,
     case A2_combine_hh:
     case A2_subh_h16_hh:
     case A2_subh_h16_sat_hh:
-    case M2_mpy_acc_hh_s0:
-    case M2_mpy_acc_hh_s1:
-    case M2_mpy_acc_sat_hh_s0:
-    case M2_mpy_acc_sat_hh_s1:
+    // Non-accumulating HH-mpy: Rs at op1, Rt at op2, both use high 16.
     case M2_mpy_hh_s0:
     case M2_mpy_hh_s1:
-    case M2_mpy_nac_hh_s0:
-    case M2_mpy_nac_hh_s1:
-    case M2_mpy_nac_sat_hh_s0:
-    case M2_mpy_nac_sat_hh_s1:
     case M2_mpy_rnd_hh_s0:
     case M2_mpy_rnd_hh_s1:
     case M2_mpy_sat_hh_s0:
     case M2_mpy_sat_hh_s1:
     case M2_mpy_sat_rnd_hh_s0:
     case M2_mpy_sat_rnd_hh_s1:
-    case M2_mpyd_acc_hh_s0:
-    case M2_mpyd_acc_hh_s1:
     case M2_mpyd_hh_s0:
     case M2_mpyd_hh_s1:
-    case M2_mpyd_nac_hh_s0:
-    case M2_mpyd_nac_hh_s1:
     case M2_mpyd_rnd_hh_s0:
     case M2_mpyd_rnd_hh_s1:
-    case M2_mpyu_acc_hh_s0:
-    case M2_mpyu_acc_hh_s1:
     case M2_mpyu_hh_s0:
     case M2_mpyu_hh_s1:
+    case M2_mpyud_hh_s0:
+    case M2_mpyud_hh_s1:
+      if (OpN == 1 || OpN == 2) {
+        Bits.set(Begin + 16, Begin + 32);
+        return true;
+      }
+      break;
+
+    // Accumulating HH-mpy: op1 is the tied 32-bit accumulator; Rs/Rt at
+    // op 2/3 use the high 16 bits of their sources.
+    case M2_mpy_acc_hh_s0:
+    case M2_mpy_acc_hh_s1:
+    case M2_mpy_acc_sat_hh_s0:
+    case M2_mpy_acc_sat_hh_s1:
+    case M2_mpy_nac_hh_s0:
+    case M2_mpy_nac_hh_s1:
+    case M2_mpy_nac_sat_hh_s0:
+    case M2_mpy_nac_sat_hh_s1:
+    case M2_mpyd_acc_hh_s0:
+    case M2_mpyd_acc_hh_s1:
+    case M2_mpyd_nac_hh_s0:
+    case M2_mpyd_nac_hh_s1:
+    case M2_mpyu_acc_hh_s0:
+    case M2_mpyu_acc_hh_s1:
     case M2_mpyu_nac_hh_s0:
     case M2_mpyu_nac_hh_s1:
     case M2_mpyud_acc_hh_s0:
     case M2_mpyud_acc_hh_s1:
-    case M2_mpyud_hh_s0:
-    case M2_mpyud_hh_s1:
     case M2_mpyud_nac_hh_s0:
     case M2_mpyud_nac_hh_s1:
-      if (OpN == 1 || OpN == 2) {
+      if (OpN == 2 || OpN == 3) {
         Bits.set(Begin+16, Begin+32);
         return true;
       }
@@ -923,7 +969,10 @@ const TargetRegisterClass *HexagonBitSimplify::getFinalVRegClass(
     case Hexagon::HvxWRRegClassID:
       VerifySR(RC, RR.Sub);
       return &Hexagon::HvxVRRegClass;
-  }
+    case Hexagon::HlxLLRRegClassID:
+      VerifySR(RC, RR.Sub);
+      return &Hexagon::HlxLRRegClass;
+    }
   return nullptr;
 }
 
@@ -945,7 +994,10 @@ bool HexagonBitSimplify::isTransparentCopy(const BitTracker::RegisterRef &RD,
 
 bool HexagonBitSimplify::hasTiedUse(unsigned Reg, MachineRegisterInfo &MRI,
       unsigned NewSub) {
-  if (!PreserveTiedOps)
+  if (!MRI.getMF()
+           .getSubtarget<HexagonSubtarget>()
+           .getCLOpts()
+           .hexbit_keep_tied)
     return false;
   return llvm::any_of(MRI.use_operands(Reg),
                       [NewSub] (const MachineOperand &Op) -> bool {
@@ -958,8 +1010,7 @@ namespace {
   class DeadCodeElimination {
   public:
     DeadCodeElimination(MachineFunction &mf, MachineDominatorTree &mdt)
-      : MF(mf), HII(*MF.getSubtarget<HexagonSubtarget>().getInstrInfo()),
-        MDT(mdt), MRI(mf.getRegInfo()) {}
+        : MDT(mdt), MRI(mf.getRegInfo()) {}
 
     bool run() {
       return runOnNode(MDT.getRootNode());
@@ -969,8 +1020,6 @@ namespace {
     bool isDead(unsigned R) const;
     bool runOnNode(MachineDomTreeNode *N);
 
-    MachineFunction &MF;
-    const HexagonInstrInfo &HII;
     MachineDominatorTree &MDT;
     MachineRegisterInfo &MRI;
   };
@@ -978,13 +1027,12 @@ namespace {
 } // end anonymous namespace
 
 bool DeadCodeElimination::isDead(unsigned R) const {
-  for (const MachineOperand &MO : MRI.use_operands(R)) {
-    const MachineInstr *UseI = MO.getParent();
-    if (UseI->isDebugInstr())
+  for (const MachineInstr &UseI : MRI.use_instructions(R)) {
+    if (UseI.isDebugInstr())
       continue;
-    if (UseI->isPHI()) {
-      assert(!UseI->getOperand(0).getSubReg());
-      Register DR = UseI->getOperand(0).getReg();
+    if (UseI.isPHI()) {
+      assert(!UseI.getOperand(0).getSubReg());
+      Register DR = UseI.getOperand(0).getReg();
       if (DR == R)
         continue;
     }
@@ -1209,7 +1257,7 @@ bool RedundantInstrElimination::isLossyShiftRight(const MachineInstr &MI,
 // wise, it returns true and sets the corresponding bits in Bits.
 bool RedundantInstrElimination::computeUsedBits(unsigned Reg, BitVector &Bits) {
   BitVector Used(Bits.size());
-  RegisterSet Visited;
+  RegisterSet Visited(getRegisterSetLimit(MRI.getMF()));
   std::vector<unsigned> Pending;
   Pending.push_back(Reg);
 
@@ -1352,7 +1400,7 @@ bool RedundantInstrElimination::processBlock(MachineBasicBlock &B,
       Register NewR = MRI.createVirtualRegister(FRC);
       MachineInstr *CopyI =
           BuildMI(B, At, DL, HII.get(TargetOpcode::COPY), NewR)
-            .addReg(RS.Reg, 0, RS.Sub);
+              .addReg(RS.Reg, {}, RS.Sub);
       HBS::replaceSubWithSub(RD.Reg, RD.Sub, NewR, 0, MRI);
       // This pass can create copies between registers that don't have the
       // exact same values. Updating the tracker has to involve updating
@@ -1473,7 +1521,7 @@ bool ConstGeneration::processBlock(MachineBasicBlock &B, const RegisterSet&) {
   if (!BT.reached(&B))
     return false;
   bool Changed = false;
-  RegisterSet Defs;
+  RegisterSet Defs(getRegisterSetLimit(*B.getParent()));
 
   for (auto I = B.begin(), E = B.end(); I != E; ++I) {
     if (isTfrConst(*I))
@@ -1510,8 +1558,9 @@ namespace {
   class CopyGeneration : public Transformation {
   public:
     CopyGeneration(BitTracker &bt, const HexagonInstrInfo &hii,
-        const HexagonRegisterInfo &hri, MachineRegisterInfo &mri)
-      : Transformation(true), HII(hii), HRI(hri), MRI(mri), BT(bt) {}
+                   const HexagonRegisterInfo &hri, MachineRegisterInfo &mri)
+        : Transformation(true), HII(hii), HRI(hri), MRI(mri), BT(bt),
+          Forbidden(getRegisterSetLimit(mri.getMF())) {}
 
     bool processBlock(MachineBasicBlock &B, const RegisterSet &AVs) override;
 
@@ -1601,7 +1650,7 @@ bool CopyGeneration::processBlock(MachineBasicBlock &B,
     return false;
   RegisterSet AVB(AVs);
   bool Changed = false;
-  RegisterSet Defs;
+  RegisterSet Defs(getRegisterSetLimit(*B.getParent()));
 
   for (auto I = B.begin(), E = B.end(); I != E; ++I, AVB.insert(Defs)) {
     Defs.clear();
@@ -1622,7 +1671,7 @@ bool CopyGeneration::processBlock(MachineBasicBlock &B,
       if (findMatch(R, MR, AVB)) {
         Register NewR = MRI.createVirtualRegister(FRC);
         BuildMI(B, At, DL, HII.get(TargetOpcode::COPY), NewR)
-          .addReg(MR.Reg, 0, MR.Sub);
+            .addReg(MR.Reg, {}, MR.Sub);
         BT.put(BitTracker::RegisterRef(NewR), BT.get(MR));
         HBS::replaceReg(R, NewR, MRI);
         Forbidden.insert(R);
@@ -1641,10 +1690,10 @@ bool CopyGeneration::processBlock(MachineBasicBlock &B,
           auto *FRC = HBS::getFinalVRegClass(R, MRI);
           Register NewR = MRI.createVirtualRegister(FRC);
           BuildMI(B, At, DL, HII.get(TargetOpcode::REG_SEQUENCE), NewR)
-            .addReg(ML.Reg, 0, ML.Sub)
-            .addImm(SubLo)
-            .addReg(MH.Reg, 0, MH.Sub)
-            .addImm(SubHi);
+              .addReg(ML.Reg, {}, ML.Sub)
+              .addImm(SubLo)
+              .addReg(MH.Reg, {}, MH.Sub)
+              .addImm(SubHi);
           BT.put(BitTracker::RegisterRef(NewR), BT.get(R));
           HBS::replaceReg(R, NewR, MRI);
           Forbidden.insert(R);
@@ -1754,8 +1803,8 @@ namespace {
                       const HexagonInstrInfo &hii,
                       const HexagonRegisterInfo &hri, MachineRegisterInfo &mri,
                       MachineFunction &mf)
-        : Transformation(true), MDT(mdt), HII(hii), HRI(hri), MRI(mri), BT(bt) {
-    }
+        : Transformation(true), MDT(mdt), HII(hii), HRI(hri), MRI(mri), BT(bt),
+          CLOpts(mf.getSubtarget<HexagonSubtarget>().getCLOpts()) {}
 
     bool processBlock(MachineBasicBlock &B, const RegisterSet &AVs) override;
 
@@ -1796,9 +1845,10 @@ namespace {
 
     const MachineDominatorTree &MDT;
     const HexagonInstrInfo &HII;
-    const HexagonRegisterInfo &HRI;
+    [[maybe_unused]] const HexagonRegisterInfo &HRI;
     MachineRegisterInfo &MRI;
     BitTracker &BT;
+    const HexagonOptions &CLOpts;
   };
 
 } // end anonymous namespace
@@ -1886,7 +1936,7 @@ bool BitSimplification::matchHalf(unsigned SelfR,
 
 bool BitSimplification::validateReg(BitTracker::RegisterRef R, unsigned Opc,
       unsigned OpNum) {
-  auto *OpRC = HII.getRegClass(HII.get(Opc), OpNum, &HRI);
+  auto *OpRC = HII.getRegClass(HII.get(Opc), OpNum);
   auto *RRC = HBS::getFinalVRegClass(R, MRI);
   return OpRC->hasSubClassEq(RRC);
 }
@@ -2042,8 +2092,8 @@ bool BitSimplification::genPackhl(MachineInstr *MI,
   auto At = MI->isPHI() ? B.getFirstNonPHI()
                         : MachineBasicBlock::iterator(MI);
   BuildMI(B, At, DL, HII.get(Hexagon::S2_packhl), NewR)
-      .addReg(Rs.Reg, 0, Rs.Sub)
-      .addReg(Rt.Reg, 0, Rt.Sub);
+      .addReg(Rs.Reg, {}, Rs.Sub)
+      .addReg(Rt.Reg, {}, Rt.Sub);
   HBS::replaceSubWithSub(RD.Reg, RD.Sub, NewR, 0, MRI);
   BT.put(BitTracker::RegisterRef(NewR), RC);
   return true;
@@ -2071,13 +2121,13 @@ bool BitSimplification::genExtractHalf(MachineInstr *MI,
     if (validateReg(L, Hexagon::A2_zxth, 1)) {
       NewR = MRI.createVirtualRegister(&Hexagon::IntRegsRegClass);
       BuildMI(B, At, DL, HII.get(Hexagon::A2_zxth), NewR)
-          .addReg(L.Reg, 0, L.Sub);
+          .addReg(L.Reg, {}, L.Sub);
     }
   } else if (!L.Low && Opc != Hexagon::S2_lsr_i_r) {
     if (validateReg(L, Hexagon::S2_lsr_i_r, 1)) {
       NewR = MRI.createVirtualRegister(&Hexagon::IntRegsRegClass);
       BuildMI(B, MI, DL, HII.get(Hexagon::S2_lsr_i_r), NewR)
-          .addReg(L.Reg, 0, L.Sub)
+          .addReg(L.Reg, {}, L.Sub)
           .addImm(16);
     }
   }
@@ -2113,8 +2163,8 @@ bool BitSimplification::genCombineHalf(MachineInstr *MI,
   auto At = MI->isPHI() ? B.getFirstNonPHI()
                         : MachineBasicBlock::iterator(MI);
   BuildMI(B, At, DL, HII.get(COpc), NewR)
-      .addReg(H.Reg, 0, H.Sub)
-      .addReg(L.Reg, 0, L.Sub);
+      .addReg(H.Reg, {}, H.Sub)
+      .addReg(L.Reg, {}, L.Sub);
   HBS::replaceSubWithSub(RD.Reg, RD.Sub, NewR, 0, MRI);
   BT.put(BitTracker::RegisterRef(NewR), RC);
   return true;
@@ -2169,8 +2219,8 @@ bool BitSimplification::genExtractLow(MachineInstr *MI,
     Register NewR = MRI.createVirtualRegister(&Hexagon::IntRegsRegClass);
     auto At = MI->isPHI() ? B.getFirstNonPHI()
                           : MachineBasicBlock::iterator(MI);
-    auto MIB = BuildMI(B, At, DL, HII.get(NewOpc), NewR)
-                  .addReg(RS.Reg, 0, RS.Sub);
+    auto MIB =
+        BuildMI(B, At, DL, HII.get(NewOpc), NewR).addReg(RS.Reg, {}, RS.Sub);
     if (NewOpc == Hexagon::A2_andir)
       MIB.addImm((1 << W) - 1);
     else if (NewOpc == Hexagon::S2_extractu)
@@ -2185,13 +2235,8 @@ bool BitSimplification::genExtractLow(MachineInstr *MI,
 bool BitSimplification::genBitSplit(MachineInstr *MI,
       BitTracker::RegisterRef RD, const BitTracker::RegisterCell &RC,
       const RegisterSet &AVs) {
-  if (!GenBitSplit)
+  if (!CLOpts.hexbit_bitsplit)
     return false;
-  if (MaxBitSplit.getNumOccurrences()) {
-    if (CountBitSplit >= MaxBitSplit)
-      return false;
-  }
-
   unsigned Opc = MI->getOpcode();
   switch (Opc) {
     case Hexagon::A4_bitsplit:
@@ -2234,6 +2279,9 @@ bool BitSimplification::genBitSplit(MachineInstr *MI,
       return false;
   }
 
+  DebugCounters &DC =
+      MI->getMF()->getFunction().getContext().getDebugCounters();
+
   // Now, find the other bitfield among AVs.
   for (unsigned S = AVs.find_first(); S; S = AVs.find_next(S)) {
     // The number of leading zeros here should be the number of trailing
@@ -2273,8 +2321,8 @@ bool BitSimplification::genBitSplit(MachineInstr *MI,
       continue;
 
     // Generate bitsplit where S is defined.
-    if (MaxBitSplit.getNumOccurrences())
-      CountBitSplit++;
+    if (!DC.shouldExecute(BitSplitCounter))
+      return false;
     MachineInstr *DefS = MRI.getVRegDef(S);
     assert(DefS != nullptr);
     DebugLoc DL = DefS->getDebugLoc();
@@ -2312,8 +2360,8 @@ bool BitSimplification::genBitSplit(MachineInstr *MI,
     if (!NewR) {
       NewR = MRI.createVirtualRegister(&Hexagon::DoubleRegsRegClass);
       auto NewBS = BuildMI(B, At, DL, HII.get(Hexagon::A4_bitspliti), NewR)
-                      .addReg(SrcR, 0, SrcSR)
-                      .addImm(ImmOp);
+                       .addReg(SrcR, {}, SrcSR)
+                       .addImm(ImmOp);
       NewMIs.push_back(NewBS);
     }
     if (Pos <= P) {
@@ -2373,7 +2421,7 @@ bool BitSimplification::simplifyTstbit(MachineInstr *MI,
     if (P != std::numeric_limits<unsigned>::max()) {
       Register NewR = MRI.createVirtualRegister(&Hexagon::PredRegsRegClass);
       BuildMI(B, At, DL, HII.get(Hexagon::S2_tstbit_i), NewR)
-          .addReg(RR.Reg, 0, RR.Sub)
+          .addReg(RR.Reg, {}, RR.Sub)
           .addImm(P);
       HBS::replaceReg(RD.Reg, NewR, MRI);
       BT.put(NewR, RC);
@@ -2398,13 +2446,11 @@ bool BitSimplification::simplifyTstbit(MachineInstr *MI,
 bool BitSimplification::simplifyExtractLow(MachineInstr *MI,
       BitTracker::RegisterRef RD, const BitTracker::RegisterCell &RC,
       const RegisterSet &AVs) {
-  if (!GenExtract)
+  if (!CLOpts.hexbit_extract)
     return false;
-  if (MaxExtract.getNumOccurrences()) {
-    if (CountExtract >= MaxExtract)
-      return false;
-    CountExtract++;
-  }
+  if (!MI->getMF()->getFunction().getContext().getDebugCounters().shouldExecute(
+          ExtractCounter))
+    return false;
 
   unsigned W = RC.width();
   unsigned RW = W;
@@ -2556,8 +2602,7 @@ bool BitSimplification::simplifyExtractLow(MachineInstr *MI,
     Register NewR = MRI.createVirtualRegister(FRC);
     auto At = MI->isPHI() ? B.getFirstNonPHI()
                           : MachineBasicBlock::iterator(MI);
-    auto MIB = BuildMI(B, At, DL, HII.get(ExtOpc), NewR)
-                  .addReg(R, 0, SR);
+    auto MIB = BuildMI(B, At, DL, HII.get(ExtOpc), NewR).addReg(R, {}, SR);
     switch (ExtOpc) {
       case Hexagon::A2_sxtb:
       case Hexagon::A2_zxtb:
@@ -2714,7 +2759,7 @@ bool BitSimplification::processBlock(MachineBasicBlock &B,
     return false;
   bool Changed = false;
   RegisterSet AVB = AVs;
-  RegisterSet Defs;
+  RegisterSet Defs(getRegisterSetLimit(*B.getParent()));
 
   for (auto I = B.begin(), E = B.end(); I != E; ++I, AVB.insert(Defs)) {
     MachineInstr *MI = &*I;
@@ -2791,11 +2836,11 @@ bool HexagonBitSimplify::runOnMachineFunction(MachineFunction &MF) {
 
   MachineBasicBlock &Entry = MF.front();
 
-  RegisterSet AIG;  // Available registers for IG.
+  RegisterSet AIG(getRegisterSetLimit(MF)); // Available registers for IG.
   ConstGeneration ImmG(BT, HII, MRI);
   Changed |= visitBlock(Entry, ImmG, AIG);
 
-  RegisterSet ARE;  // Available registers for RIE.
+  RegisterSet ARE(getRegisterSetLimit(MF)); // Available registers for RIE.
   RedundantInstrElimination RIE(BT, HII, HRI, MRI);
   bool Ried = visitBlock(Entry, RIE, ARE);
   if (Ried) {
@@ -2803,18 +2848,18 @@ bool HexagonBitSimplify::runOnMachineFunction(MachineFunction &MF) {
     BT.run();
   }
 
-  RegisterSet ACG;  // Available registers for CG.
+  RegisterSet ACG(getRegisterSetLimit(MF)); // Available registers for CG.
   CopyGeneration CopyG(BT, HII, HRI, MRI);
   Changed |= visitBlock(Entry, CopyG, ACG);
 
-  RegisterSet ACP;  // Available registers for CP.
+  RegisterSet ACP(getRegisterSetLimit(MF)); // Available registers for CP.
   CopyPropagation CopyP(HRI, MRI);
   Changed |= visitBlock(Entry, CopyP, ACP);
 
   Changed = DeadCodeElimination(MF, *MDT).run() || Changed;
 
   BT.run();
-  RegisterSet ABS;  // Available registers for BS.
+  RegisterSet ABS(getRegisterSetLimit(MF)); // Available registers for BS.
   BitSimplification BitS(BT, *MDT, HII, HRI, MRI, MF);
   Changed |= visitBlock(Entry, BitS, ABS);
 
@@ -2962,7 +3007,7 @@ HexagonLoopRescheduling::PhiInfo::PhiInfo(MachineInstr &P,
 }
 
 unsigned HexagonLoopRescheduling::getDefReg(const MachineInstr *MI) {
-  RegisterSet Defs;
+  RegisterSet Defs(getRegisterSetLimit(*MI->getParent()->getParent()));
   HBS::getInstrDefs(*MI, Defs);
   if (Defs.count() != 1)
     return 0;
@@ -3097,7 +3142,7 @@ void HexagonLoopRescheduling::moveGroup(InstrGroup &G, MachineBasicBlock &LB,
       if (!Op.isUse())
         continue;
       unsigned UseR = RegMap[Op.getReg()];
-      MIB.addReg(UseR, 0, Op.getSubReg());
+      MIB.addReg(UseR, {}, Op.getSubReg());
     }
     RegMap.insert(std::make_pair(DR, NewDR));
   }
@@ -3116,13 +3161,12 @@ bool HexagonLoopRescheduling::processLoop(LoopCand &C) {
     if (isConst(PR))
       continue;
     bool BadUse = false, GoodUse = false;
-    for (const MachineOperand &MO : MRI->use_operands(PR)) {
-      const MachineInstr *UseI = MO.getParent();
-      if (UseI->getParent() != C.LB) {
+    for (const MachineInstr &UseI : MRI->use_instructions(PR)) {
+      if (UseI.getParent() != C.LB) {
         BadUse = true;
         break;
       }
-      if (isBitShuffle(UseI, PR) || isStoreInput(UseI, PR))
+      if (isBitShuffle(&UseI, PR) || isStoreInput(&UseI, PR))
         GoodUse = true;
     }
     if (BadUse || !GoodUse)
@@ -3158,7 +3202,7 @@ bool HexagonLoopRescheduling::processLoop(LoopCand &C) {
     if (MI.isPHI())
       break;
 
-    RegisterSet Defs;
+    RegisterSet Defs(getRegisterSetLimit(MRI->getMF()));
     HBS::getInstrDefs(MI, Defs);
     if (Defs.count() != 1)
       continue;
@@ -3217,14 +3261,14 @@ bool HexagonLoopRescheduling::processLoop(LoopCand &C) {
     InstrGroup G;
     G.Ins.push_back(SI);
     G.Out.Reg = getDefReg(SI);
-    RegisterSet Inputs;
+    RegisterSet Inputs(getRegisterSetLimit(MRI->getMF()));
     HBS::getInstrUses(*SI, Inputs);
 
     for (unsigned j = i+1; j < n; ++j) {
       MachineInstr *MI = ShufIns[j];
       if (MI == nullptr)
         continue;
-      RegisterSet Defs;
+      RegisterSet Defs(getRegisterSetLimit(MRI->getMF()));
       HBS::getInstrDefs(*MI, Defs);
       // If this instruction does not define any pending inputs, skip it.
       if (!Defs.intersects(Inputs))

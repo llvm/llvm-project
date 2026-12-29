@@ -1,6 +1,7 @@
-// RUN: %clang_cc1 -fsyntax-only -verify %s 
+// RUN: %clang_cc1 -fsyntax-only -verify %s
 // RUN: %clang_cc1 -fsyntax-only -verify -std=c++98 %s
 // RUN: %clang_cc1 -fsyntax-only -verify -std=c++11 %s
+// RUN: %clang_cc1 -fsyntax-only -verify -std=c++20 %s
 
 class X {
 public:
@@ -80,3 +81,37 @@ struct B : A {
   B(int);
 };
 B b = 0; // ok, calls B(int) then A(const A&) then B(A).
+
+
+namespace GH149443 {
+#if __cplusplus >= 202002
+template <class... T>
+concept C = [] {
+  static_assert(sizeof...(T) > 1);
+  return true;
+}();
+
+struct Deferred {
+  template <typename TO>
+  operator TO();
+};
+
+void foo(Deferred);
+
+void bar(Deferred d) {
+  foo(d);
+}
+
+#endif
+}
+
+#if __cplusplus >= 202002L
+namespace GH76415 {
+struct Any {
+  template <typename T>
+    requires __is_constructible(T, const T &)
+  operator T();
+};
+static_assert(__is_constructible(Any, const Any &), "");
+} // namespace GH76415
+#endif

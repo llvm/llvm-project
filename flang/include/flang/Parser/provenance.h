@@ -156,6 +156,11 @@ public:
       std::optional<std::string> &&prependPath = std::nullopt);
   const SourceFile *ReadStandardInput(llvm::raw_ostream &error);
 
+  // Returns the paths of every source file opened so far: the main file and any
+  // files pulled in by INCLUDE lines or #include directives. Paths are returned
+  // without duplicates, in the order they were first opened.
+  std::vector<std::string> GetIncludedFilePaths() const;
+
   ProvenanceRange AddIncludedFile(
       const SourceFile &, ProvenanceRange, bool isModule = false);
   ProvenanceRange AddMacroCall(
@@ -172,6 +177,10 @@ public:
   }
   void setShowColors(bool showColors) { showColors_ = showColors; }
   bool getShowColors() const { return showColors_; }
+  void setShowAbsolutePaths(bool showAbsolutePaths) {
+    showAbsolutePaths_ = showAbsolutePaths;
+  }
+  bool getShowAbsolutePaths() const { return showAbsolutePaths_; }
   std::optional<ProvenanceRange> GetInclusionInfo(
       const std::optional<ProvenanceRange> &) const;
   void EmitMessage(llvm::raw_ostream &, const std::optional<ProvenanceRange> &,
@@ -225,6 +234,7 @@ private:
   std::list<std::string> searchPath_;
   Encoding encoding_{Encoding::UTF_8};
   bool showColors_{false};
+  bool showAbsolutePaths_{false};
 };
 
 // Represents the result of preprocessing and prescanning a single source

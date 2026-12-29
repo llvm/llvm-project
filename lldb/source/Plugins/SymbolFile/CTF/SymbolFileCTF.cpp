@@ -29,6 +29,7 @@
 #include "lldb/Utility/StreamString.h"
 #include "lldb/Utility/Timer.h"
 #include "llvm/Config/llvm-config.h" // for LLVM_ENABLE_ZLIB
+#include "llvm/Support/ErrorExtras.h"
 #include "llvm/Support/MemoryBuffer.h"
 
 #include "Plugins/ExpressionParser/Clang/ClangASTMetadata.h"
@@ -175,8 +176,8 @@ bool SymbolFileCTF::ParseHeader() {
 
     if (zstr.total_out != decompressed_size) {
       LLDB_LOG(log,
-               "CTF parsing failed: decompressed size ({0}) doesn't match "
-               "expected size ([1})",
+               "CTF parsing failed: decompressed size ({}) doesn't match "
+               "expected size ({})",
                zstr.total_out, decompressed_size);
       return false;
     }
@@ -335,11 +336,10 @@ SymbolFileCTF::CreateInteger(const CTFInteger &ctf_integer) {
   lldb::BasicType basic_type =
       TypeSystemClang::GetBasicTypeEnumeration(ctf_integer.name);
   if (basic_type == eBasicTypeInvalid)
-    return llvm::make_error<llvm::StringError>(
-        llvm::formatv("unsupported integer type: no corresponding basic clang "
-                      "type for '{0}'",
-                      ctf_integer.name),
-        llvm::inconvertibleErrorCode());
+    return llvm::createStringErrorV(
+        "unsupported integer type: no corresponding basic clang "
+        "type for '{0}'",
+        ctf_integer.name);
 
   CompilerType compiler_type = m_ast->GetBasicType(basic_type);
 
@@ -347,27 +347,22 @@ SymbolFileCTF::CreateInteger(const CTFInteger &ctf_integer) {
     // Make sure the type we got is an integer type.
     bool compiler_type_is_signed = false;
     if (!compiler_type.IsIntegerType(compiler_type_is_signed))
-      return llvm::make_error<llvm::StringError>(
-          llvm::formatv(
-              "Found compiler type for '{0}' but it's not an integer type: {1}",
-              ctf_integer.name,
-              compiler_type.GetDisplayTypeName().GetStringRef()),
-          llvm::inconvertibleErrorCode());
+      return llvm::createStringErrorV(
+          "Found compiler type for '{0}' but it's not an integer type: {1}",
+          ctf_integer.name, compiler_type.GetDisplayTypeName());
 
     // Make sure the signing matches between the CTF and the compiler type.
     const bool type_is_signed = (ctf_integer.encoding & IntEncoding::eSigned);
     if (compiler_type_is_signed != type_is_signed)
-      return llvm::make_error<llvm::StringError>(
-          llvm::formatv("Found integer compiler type for {0} but compiler type "
-                        "is {1} and {0} is {2}",
-                        ctf_integer.name,
-                        compiler_type_is_signed ? "signed" : "unsigned",
-                        type_is_signed ? "signed" : "unsigned"),
-          llvm::inconvertibleErrorCode());
+      return llvm::createStringErrorV(
+          "Found integer compiler type for {0} but compiler type is {1} and "
+          "{0} is {2}",
+          ctf_integer.name, compiler_type_is_signed ? "signed" : "unsigned",
+          type_is_signed ? "signed" : "unsigned");
   }
 
   Declaration decl;
-  return MakeType(ctf_integer.uid, ConstString(ctf_integer.name),
+  return MakeType(ctf_integer.uid, ctf_integer.name.str(),
                   GetBytes(ctf_integer.bits), nullptr, LLDB_INVALID_UID,
                   lldb_private::Type::eEncodingIsUID, decl, compiler_type,
                   lldb_private::Type::ResolveState::Full);
@@ -377,9 +372,8 @@ llvm::Expected<lldb::TypeSP>
 SymbolFileCTF::CreateModifier(const CTFModifier &ctf_modifier) {
   Type *ref_type = ResolveTypeUID(ctf_modifier.type);
   if (!ref_type)
-    return llvm::make_error<llvm::StringError>(
-        llvm::formatv("Could not find modified type: {0}", ctf_modifier.type),
-        llvm::inconvertibleErrorCode());
+    return llvm::createStringErrorV("could not find modified type: {0}",
+                                    ctf_modifier.type);
 
   CompilerType compiler_type;
 
@@ -397,14 +391,12 @@ SymbolFileCTF::CreateModifier(const CTFModifier &ctf_modifier) {
     compiler_type = ref_type->GetFullCompilerType().AddRestrictModifier();
     break;
   default:
-    return llvm::make_error<llvm::StringError>(
-        llvm::formatv("ParseModifier called with unsupported kind: {0}",
-                      ctf_modifier.kind),
-        llvm::inconvertibleErrorCode());
+    return llvm::createStringErrorV(
+        "ParseModifier called with unsupported kind: {0}", ctf_modifier.kind);
   }
 
   Declaration decl;
-  return MakeType(ctf_modifier.uid, ConstString(), 0, nullptr, LLDB_INVALID_UID,
+  return MakeType(ctf_modifier.uid, {}, 0, nullptr, LLDB_INVALID_UID,
                   Type::eEncodingIsUID, decl, compiler_type,
                   lldb_private::Type::ResolveState::Full);
 }
@@ -413,10 +405,8 @@ llvm::Expected<lldb::TypeSP>
 SymbolFileCTF::CreateTypedef(const CTFTypedef &ctf_typedef) {
   Type *underlying_type = ResolveTypeUID(ctf_typedef.type);
   if (!underlying_type)
-    return llvm::make_error<llvm::StringError>(
-        llvm::formatv("Could not find typedef underlying type: {0}",
-                      ctf_typedef.type),
-        llvm::inconvertibleErrorCode());
+    return llvm::createStringErrorV(
+        "could not find typedef underlying type: {0}", ctf_typedef.type);
 
   CompilerType target_ast_type = underlying_type->GetFullCompilerType();
   clang::DeclContext *decl_ctx = m_ast->GetTranslationUnitDecl();
@@ -424,7 +414,7 @@ SymbolFileCTF::CreateTypedef(const CTFTypedef &ctf_typedef) {
       ctf_typedef.name.data(), m_ast->CreateDeclContext(decl_ctx), 0);
 
   Declaration decl;
-  return MakeType(ctf_typedef.uid, ConstString(ctf_typedef.name), 0, nullptr,
+  return MakeType(ctf_typedef.uid, ctf_typedef.name.str(), 0, nullptr,
                   LLDB_INVALID_UID, lldb_private::Type::eEncodingIsUID, decl,
                   ast_typedef, lldb_private::Type::ResolveState::Full);
 }
@@ -433,9 +423,8 @@ llvm::Expected<lldb::TypeSP>
 SymbolFileCTF::CreateArray(const CTFArray &ctf_array) {
   Type *element_type = ResolveTypeUID(ctf_array.type);
   if (!element_type)
-    return llvm::make_error<llvm::StringError>(
-        llvm::formatv("Could not find array element type: {0}", ctf_array.type),
-        llvm::inconvertibleErrorCode());
+    return llvm::createStringErrorV("could not find array element type: {0}",
+                                    ctf_array.type);
 
   auto element_size_or_err = element_type->GetByteSize(nullptr);
   if (!element_size_or_err)
@@ -448,7 +437,7 @@ SymbolFileCTF::CreateArray(const CTFArray &ctf_array) {
       /*is_gnu_vector*/ false);
 
   Declaration decl;
-  return MakeType(ctf_array.uid, ConstString(), size, nullptr, LLDB_INVALID_UID,
+  return MakeType(ctf_array.uid, {}, size, nullptr, LLDB_INVALID_UID,
                   Type::eEncodingIsUID, decl, compiler_type,
                   lldb_private::Type::ResolveState::Full);
 }
@@ -468,7 +457,7 @@ SymbolFileCTF::CreateEnum(const CTFEnum &ctf_enum) {
   }
   TypeSystemClang::CompleteTagDeclarationDefinition(enum_type);
 
-  return MakeType(ctf_enum.uid, ConstString(), 0, nullptr, LLDB_INVALID_UID,
+  return MakeType(ctf_enum.uid, {}, 0, nullptr, LLDB_INVALID_UID,
                   Type::eEncodingIsUID, decl, enum_type,
                   lldb_private::Type::ResolveState::Full);
 }
@@ -483,17 +472,15 @@ SymbolFileCTF::CreateFunction(const CTFFunction &ctf_function) {
 
   Type *ret_type = ResolveTypeUID(ctf_function.return_type);
   if (!ret_type)
-    return llvm::make_error<llvm::StringError>(
-        llvm::formatv("Could not find function return type: {0}",
-                      ctf_function.return_type),
-        llvm::inconvertibleErrorCode());
+    return llvm::createStringErrorV("could not find function return type: {0}",
+                                    ctf_function.return_type);
 
   CompilerType func_type = m_ast->CreateFunctionType(
       ret_type->GetFullCompilerType(), arg_types, ctf_function.variadic, 0,
       clang::CallingConv::CC_C);
 
   Declaration decl;
-  return MakeType(ctf_function.uid, ConstString(ctf_function.name), 0, nullptr,
+  return MakeType(ctf_function.uid, ctf_function.name.str(), 0, nullptr,
                   LLDB_INVALID_UID, Type::eEncodingIsUID, decl, func_type,
                   lldb_private::Type::ResolveState::Full);
 }
@@ -502,11 +489,11 @@ llvm::Expected<lldb::TypeSP>
 SymbolFileCTF::CreateRecord(const CTFRecord &ctf_record) {
   const clang::TagTypeKind tag_kind = TranslateRecordKind(ctf_record.kind);
   CompilerType record_type = m_ast->CreateRecordType(
-      nullptr, OptionalClangModuleID(), eAccessPublic, ctf_record.name.data(),
+      nullptr, OptionalClangModuleID(), ctf_record.name.data(),
       llvm::to_underlying(tag_kind), eLanguageTypeC);
   m_compiler_types[record_type.GetOpaqueQualType()] = &ctf_record;
   Declaration decl;
-  return MakeType(ctf_record.uid, ConstString(ctf_record.name), ctf_record.size,
+  return MakeType(ctf_record.uid, ctf_record.name.str(), ctf_record.size,
                   nullptr, LLDB_INVALID_UID, lldb_private::Type::eEncodingIsUID,
                   decl, record_type, lldb_private::Type::ResolveState::Forward);
 }
@@ -545,7 +532,7 @@ bool SymbolFileCTF::CompleteType(CompilerType &compiler_type) {
         llvm::expectedToOptional(field_type->GetByteSize(nullptr)).value_or(0);
     TypeSystemClang::AddFieldToRecordType(compiler_type, field.name,
                                           field_type->GetFullCompilerType(),
-                                          eAccessPublic, field_size);
+                                          field_size);
   }
   m_ast->CompleteTagDeclarationDefinition(compiler_type);
 
@@ -560,18 +547,17 @@ bool SymbolFileCTF::CompleteType(CompilerType &compiler_type) {
 llvm::Expected<lldb::TypeSP>
 SymbolFileCTF::CreateForward(const CTFForward &ctf_forward) {
   CompilerType forward_compiler_type = m_ast->CreateRecordType(
-      nullptr, OptionalClangModuleID(), eAccessPublic, ctf_forward.name,
+      nullptr, OptionalClangModuleID(), ctf_forward.name,
       llvm::to_underlying(clang::TagTypeKind::Struct), eLanguageTypeC);
   Declaration decl;
-  return MakeType(ctf_forward.uid, ConstString(ctf_forward.name), 0, nullptr,
+  return MakeType(ctf_forward.uid, ctf_forward.name.str(), 0, nullptr,
                   LLDB_INVALID_UID, Type::eEncodingIsUID, decl,
                   forward_compiler_type, Type::ResolveState::Forward);
 }
 
 llvm::Expected<TypeSP> SymbolFileCTF::CreateType(CTFType *ctf_type) {
   if (!ctf_type)
-    return llvm::make_error<llvm::StringError>(
-        "cannot create type for unparsed type", llvm::inconvertibleErrorCode());
+    return llvm::createStringError("cannot create type for unparsed type");
 
   switch (ctf_type->kind) {
   case CTFType::Kind::eInteger:
@@ -597,10 +583,9 @@ llvm::Expected<TypeSP> SymbolFileCTF::CreateType(CTFType *ctf_type) {
   case CTFType::Kind::eUnknown:
   case CTFType::Kind::eFloat:
   case CTFType::Kind::eSlice:
-    return llvm::make_error<llvm::StringError>(
-        llvm::formatv("unsupported type (uid = {0}, name = {1}, kind = {2})",
-                      ctf_type->uid, ctf_type->name, ctf_type->kind),
-        llvm::inconvertibleErrorCode());
+    return llvm::createStringErrorV(
+        "unsupported type (uid = {0}, name = {1}, kind = {2})", ctf_type->uid,
+        ctf_type->name, ctf_type->kind);
   }
   llvm_unreachable("Unexpected CTF type kind");
 }
@@ -700,10 +685,9 @@ SymbolFileCTF::ParseType(lldb::offset_t &offset, lldb::user_id_t uid) {
     break;
   }
 
-  return llvm::make_error<llvm::StringError>(
-      llvm::formatv("unsupported type (name = {0}, kind = {1}, vlength = {2})",
-                    name, kind, variable_length),
-      llvm::inconvertibleErrorCode());
+  return llvm::createStringErrorV(
+      "unsupported type (name = {0}, kind = {1}, vlength = {2})", name, kind,
+      variable_length);
 }
 
 size_t SymbolFileCTF::ParseTypes(CompileUnit &cu) {
@@ -793,7 +777,7 @@ size_t SymbolFileCTF::ParseFunctions(CompileUnit &cu) {
     const uint16_t kind = GetKind(info);
     const uint16_t variable_length = GetVLen(info);
 
-    Symbol *symbol = symtab->FindSymbolWithType(
+    const Symbol *symbol = symtab->FindSymbolWithType(
         eSymbolTypeCode, Symtab::eDebugYes, Symtab::eVisibilityAny, symbol_idx);
 
     // Skip padding.
@@ -837,7 +821,7 @@ size_t SymbolFileCTF::ParseFunctions(CompileUnit &cu) {
           arg_types, is_variadic, 0, clang::CallingConv::CC_C);
       lldb::user_id_t function_type_uid = m_types.size() + 1;
       TypeSP type_sp =
-          MakeType(function_type_uid, symbol->GetName(), 0, nullptr,
+          MakeType(function_type_uid, symbol->GetName().GetString(), 0, nullptr,
                    LLDB_INVALID_UID, Type::eEncodingIsUID, decl, func_type,
                    lldb_private::Type::ResolveState::Full);
       m_types[function_type_uid] = type_sp;
@@ -865,16 +849,14 @@ static DWARFExpression CreateDWARFExpression(ModuleSP module_sp,
   const ArchSpec &architecture = module_sp->GetArchitecture();
   ByteOrder byte_order = architecture.GetByteOrder();
   uint32_t address_size = architecture.GetAddressByteSize();
-  uint32_t byte_size = architecture.GetDataByteSize();
 
-  StreamBuffer<32> stream(Stream::eBinary, address_size, byte_order);
+  StreamBuffer<32> stream(Stream::eBinary, byte_order);
   stream.PutHex8(llvm::dwarf::DW_OP_addr);
   stream.PutMaxHex64(symbol.GetFileAddress(), address_size, byte_order);
 
   DataBufferSP buffer =
       std::make_shared<DataBufferHeap>(stream.GetData(), stream.GetSize());
-  lldb_private::DataExtractor extractor(buffer, byte_order, address_size,
-                                        byte_size);
+  lldb_private::DataExtractor extractor(buffer, byte_order, address_size);
   DWARFExpression result(extractor);
   result.SetRegisterKind(eRegisterKindDWARF);
 
@@ -907,7 +889,7 @@ size_t SymbolFileCTF::ParseObjects(CompileUnit &comp_unit) {
   while (object_offset < object_offset_end) {
     const uint32_t type_uid = m_data.GetU32(&object_offset);
 
-    if (Symbol *symbol =
+    if (const Symbol *symbol =
             symtab->FindSymbolWithType(eSymbolTypeData, Symtab::eDebugYes,
                                        Symtab::eVisibilityAny, symbol_idx)) {
       Variable::RangeList ranges;
@@ -920,8 +902,8 @@ size_t SymbolFileCTF::ParseObjects(CompileUnit &comp_unit) {
 
       lldb::user_id_t variable_type_uid = m_variables.size();
       m_variables.emplace_back(std::make_shared<Variable>(
-          variable_type_uid, symbol->GetName().AsCString(),
-          symbol->GetName().AsCString(), type_sp, eValueTypeVariableGlobal,
+          variable_type_uid, symbol->GetName().GetString(),
+          symbol->GetName().GetStringRef(), type_sp, eValueTypeVariableGlobal,
           m_comp_unit_sp.get(), ranges, &decl, location, symbol->IsExternal(),
           /*artificial=*/false,
           /*location_is_constant_data*/ false));
@@ -977,7 +959,8 @@ uint32_t SymbolFileCTF::ResolveSymbolContext(const Address &so_addr,
   // Resolve variables.
   if (resolve_scope & eSymbolContextVariable) {
     for (VariableSP variable_sp : m_variables) {
-      if (variable_sp->LocationIsValidForAddress(so_addr.GetFileAddress())) {
+      if (variable_sp->LocationIsValidForAddress(
+              Address(so_addr.GetFileAddress()))) {
         sc.variable = variable_sp.get();
         break;
       }
@@ -998,9 +981,10 @@ SymbolFileCTF::ParseVariablesForContext(const lldb_private::SymbolContext &sc) {
   return ParseObjects(*m_comp_unit_sp);
 }
 
-void SymbolFileCTF::AddSymbols(Symtab &symtab) {
+bool SymbolFileCTF::AddOrModifySymbols(Symtab &symtab) {
   // CTF does not encode symbols.
   // We rely on the existing symbol table to map symbols to type.
+  return false;
 }
 
 lldb_private::Type *SymbolFileCTF::ResolveTypeUID(lldb::user_id_t type_uid) {
@@ -1031,8 +1015,8 @@ lldb_private::Type *SymbolFileCTF::ResolveTypeUID(lldb::user_id_t type_uid) {
   if (log) {
     StreamString ss;
     type_sp->Dump(&ss, true);
-    LLDB_LOGV(log, "Adding type {0}: {1}", type_sp->GetID(),
-              llvm::StringRef(ss.GetString()).rtrim());
+    LLDB_LOG_VERBOSE(log, "Adding type {0}: {1}", type_sp->GetID(),
+                     llvm::StringRef(ss.GetString()).rtrim());
   }
 
   m_types[type_uid] = type_sp;
@@ -1046,7 +1030,7 @@ void SymbolFileCTF::FindTypes(const lldb_private::TypeQuery &match,
   if (results.AlreadySearched(this))
     return;
 
-  ConstString name = match.GetTypeBasename();
+  llvm::StringRef name = match.GetTypeBasename().GetStringRef();
   for (TypeSP type_sp : GetTypeList().Types()) {
     if (type_sp && type_sp->GetName() == name) {
       results.InsertUnique(type_sp);
@@ -1077,9 +1061,9 @@ void SymbolFileCTF::FindFunctions(
     bool include_inlines, lldb_private::SymbolContextList &sc_list) {
   ParseFunctions(*m_comp_unit_sp);
 
-  ConstString name = lookup_info.GetLookupName();
+  llvm::StringRef name = lookup_info.GetLookupName();
   for (FunctionSP function_sp : m_functions) {
-    if (function_sp && function_sp->GetName() == name) {
+    if (function_sp && function_sp->GetName().GetStringRef() == name) {
       lldb_private::SymbolContext sc;
       sc.comp_unit = m_comp_unit_sp.get();
       sc.function = function_sp.get();

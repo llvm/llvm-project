@@ -69,6 +69,12 @@ static const Intrinsic::ID FixedVlssegIntrIds[] = {
     Intrinsic::riscv_sseg6_load_mask, Intrinsic::riscv_sseg7_load_mask,
     Intrinsic::riscv_sseg8_load_mask};
 
+static const Intrinsic::ID ScalableVlssegIntrIds[] = {
+    Intrinsic::riscv_vlsseg2_mask, Intrinsic::riscv_vlsseg3_mask,
+    Intrinsic::riscv_vlsseg4_mask, Intrinsic::riscv_vlsseg5_mask,
+    Intrinsic::riscv_vlsseg6_mask, Intrinsic::riscv_vlsseg7_mask,
+    Intrinsic::riscv_vlsseg8_mask};
+
 static const Intrinsic::ID ScalableVlsegIntrIds[] = {
     Intrinsic::riscv_vlseg2_mask, Intrinsic::riscv_vlseg3_mask,
     Intrinsic::riscv_vlseg4_mask, Intrinsic::riscv_vlseg5_mask,
@@ -114,23 +120,26 @@ static bool isMultipleOfN(const Value *V, const DataLayout &DL, unsigned N) {
   return false;
 }
 
-/// Do the common operand retrieval and validition required by the
-/// routines below.
-static bool getMemOperands(unsigned Factor, VectorType *VTy, Type *XLenTy,
-                           Instruction *I, Value *&Ptr, Value *&Mask,
-                           Value *&VL, Align &Alignment) {
+/// Do the common operand retrieval and validation required by the
+/// routines below. When \p IsStridedIntrinsic is true, VL has type i32 and does
+/// not use an all-ones sentinel value.
+static bool getMemOperands(unsigned Factor, bool IsStridedIntrinsic,
+                           VectorType *VTy, Type *XLenTy, Instruction *I,
+                           Value *&Ptr, Value *&Mask, Value *&VL,
+                           Align &Alignment) {
 
   IRBuilder<> Builder(I);
-  const DataLayout &DL = I->getDataLayout();
   ElementCount EC = VTy->getElementCount();
+  Type *VLTy = IsStridedIntrinsic ? Builder.getInt32Ty() : XLenTy;
   if (auto *LI = dyn_cast<LoadInst>(I)) {
     assert(LI->isSimple());
     Ptr = LI->getPointerOperand();
     Alignment = LI->getAlign();
     assert(!Mask && "Unexpected mask on a load");
     Mask = Builder.getAllOnesMask(EC);
-    VL = isa<FixedVectorType>(VTy) ? Builder.CreateElementCount(XLenTy, EC)
-                                   : Constant::getAllOnesValue(XLenTy);
+    VL = isa<FixedVectorType>(VTy) || IsStridedIntrinsic
+             ? Builder.CreateElementCount(VLTy, EC)
+             : Constant::getAllOnesValue(VLTy);
     return true;
   }
   if (auto *SI = dyn_cast<StoreInst>(I)) {
@@ -152,8 +161,7 @@ static bool getMemOperands(unsigned Factor, VectorType *VTy, Type *XLenTy,
   case Intrinsic::vp_store: {
     auto *VPLdSt = cast<VPIntrinsic>(I);
     Ptr = VPLdSt->getMemoryPointerParam();
-    Alignment = VPLdSt->getPointerAlignment().value_or(
-        DL.getABITypeAlign(VTy->getElementType()));
+    Alignment = VPLdSt->getPointerAlignment().valueOrOne();
 
     assert(Mask && "vp.load and vp.store needs a mask!");
 
@@ -164,7 +172,7 @@ static bool getMemOperands(unsigned Factor, VectorType *VTy, Type *XLenTy,
       return false;
 
     auto *FactorC = ConstantInt::get(WideEVL->getType(), Factor);
-    VL = Builder.CreateZExt(Builder.CreateExactUDiv(WideEVL, FactorC), XLenTy);
+    VL = Builder.CreateZExt(Builder.CreateExactUDiv(WideEVL, FactorC), VLTy);
     return true;
   }
   case Intrinsic::masked_load: {
@@ -176,9 +184,9 @@ static bool getMemOperands(unsigned Factor, VectorType *VTy, Type *XLenTy,
 
     assert(Mask && "masked.load needs a mask!");
 
-    VL = isa<FixedVectorType>(VTy)
-             ? Builder.CreateElementCount(XLenTy, VTy->getElementCount())
-             : Constant::getAllOnesValue(XLenTy);
+    VL = isa<FixedVectorType>(VTy) || IsStridedIntrinsic
+             ? Builder.CreateElementCount(VLTy, EC)
+             : Constant::getAllOnesValue(VLTy);
     return true;
   }
   case Intrinsic::masked_store: {
@@ -193,6 +201,22 @@ static bool getMemOperands(unsigned Factor, VectorType *VTy, Type *XLenTy,
     return true;
   }
   }
+}
+
+/// Create a masked VP strided load for one field of an interleaved access.
+static Value *createStridedLoad(IRBuilder<> &Builder, VectorType *VTy,
+                                Type *XLenTy, Value *Ptr, Value *Mask,
+                                Value *VL, unsigned Factor, Align Alignment,
+                                const DataLayout &DL) {
+  unsigned ElementSizeInBytes = DL.getTypeStoreSize(VTy->getElementType());
+  Value *Stride = ConstantInt::get(XLenTy, Factor * ElementSizeInBytes);
+  auto *StridedLoad = Builder.CreateIntrinsicWithoutFolding(
+      Intrinsic::experimental_vp_strided_load,
+      {VTy, Ptr->getType(), Stride->getType()}, {Ptr, Stride, Mask, VL});
+  StridedLoad->addParamAttr(
+      /*ArgNo=*/0,
+      Attribute::getWithAlignment(StridedLoad->getContext(), Alignment));
+  return StridedLoad;
 }
 
 /// Lower an interleaved load into a vlsegN intrinsic.
@@ -214,29 +238,43 @@ bool RISCVTargetLowering::lowerInterleavedLoad(
   assert(GapMask.getBitWidth() == Factor);
 
   // We only support cases where the skipped fields are the trailing ones.
-  // TODO: Lower to strided load if there is only a single active field.
-  unsigned MaskFactor = GapMask.popcount();
-  if (MaskFactor < 2 || !GapMask.isMask())
+  if (!GapMask.isMask())
     return false;
   IRBuilder<> Builder(Load);
 
+  unsigned MaskFactor = GapMask.popcount();
+  const bool IsStridedIntrinsic = MaskFactor == 1;
   const DataLayout &DL = Load->getDataLayout();
   auto *VTy = cast<FixedVectorType>(Shuffles[0]->getType());
   auto *XLenTy = Builder.getIntNTy(Subtarget.getXLen());
 
   Value *Ptr, *VL;
   Align Alignment;
-  if (!getMemOperands(MaskFactor, VTy, XLenTy, Load, Ptr, Mask, VL, Alignment))
+  if (!getMemOperands(Factor, IsStridedIntrinsic, VTy, XLenTy, Load, Ptr, Mask,
+                      VL, Alignment))
     return false;
+
+  // Lower to strided load.
+  if (IsStridedIntrinsic) {
+    if (!isLegalStridedLoadStore(getValueType(DL, VTy), Alignment))
+      return false;
+
+    Value *StridedLoad = createStridedLoad(Builder, VTy, XLenTy, Ptr, Mask, VL,
+                                           Factor, Alignment, DL);
+    for (unsigned Index = 0; Index < Shuffles.size(); ++Index)
+      Shuffles[Index]->replaceAllUsesWith(
+          Indices[Index] == 0 ? StridedLoad : PoisonValue::get(VTy));
+    return true;
+  }
 
   Type *PtrTy = Ptr->getType();
   unsigned AS = PtrTy->getPointerAddressSpace();
   if (!isLegalInterleavedAccessType(VTy, MaskFactor, Alignment, AS, DL))
     return false;
 
-  CallInst *SegLoad = nullptr;
+  Value *SegLoad = nullptr;
+  // Lower to strided segmented load.
   if (MaskFactor < Factor) {
-    // Lower to strided segmented load.
     unsigned ScalarSizeInBytes = DL.getTypeStoreSize(VTy->getElementType());
     Value *Stride = ConstantInt::get(XLenTy, Factor * ScalarSizeInBytes);
     SegLoad = Builder.CreateIntrinsic(FixedVlssegIntrIds[MaskFactor - 2],
@@ -302,8 +340,8 @@ bool RISCVTargetLowering::lowerInterleavedStore(Instruction *Store,
 
   Value *Ptr, *VL;
   Align Alignment;
-  if (!getMemOperands(MaskFactor, VTy, XLenTy, Store, Ptr, LaneMask, VL,
-                      Alignment))
+  if (!getMemOperands(Factor, /*IsStridedIntrinsic=*/false, VTy, XLenTy, Store,
+                      Ptr, LaneMask, VL, Alignment))
     return false;
 
   Type *PtrTy = Ptr->getType();
@@ -350,44 +388,96 @@ bool RISCVTargetLowering::lowerInterleavedStore(Instruction *Store,
 }
 
 bool RISCVTargetLowering::lowerDeinterleaveIntrinsicToLoad(
-    Instruction *Load, Value *Mask, IntrinsicInst *DI) const {
+    Instruction *Load, Value *Mask, IntrinsicInst *DI,
+    const APInt &GapMask) const {
   const unsigned Factor = getDeinterleaveIntrinsicFactor(DI->getIntrinsicID());
+  assert(GapMask.getBitWidth() == Factor);
   if (Factor > 8)
     return false;
 
+  // We only support cases where the skipped fields are the trailing ones.
+  if (!GapMask.isMask())
+    return false;
   IRBuilder<> Builder(Load);
 
   VectorType *ResVTy = getDeinterleavedVectorType(DI);
 
+  unsigned MaskFactor = GapMask.getActiveBits();
+  const bool IsStridedIntrinsic = MaskFactor == 1;
+  bool UseStridedSeg = MaskFactor < Factor && MaskFactor > 1;
   const DataLayout &DL = Load->getDataLayout();
   auto *XLenTy = Builder.getIntNTy(Subtarget.getXLen());
 
   Value *Ptr, *VL;
   Align Alignment;
-  if (!getMemOperands(Factor, ResVTy, XLenTy, Load, Ptr, Mask, VL, Alignment))
+  if (!getMemOperands(Factor, IsStridedIntrinsic, ResVTy, XLenTy, Load, Ptr,
+                      Mask, VL, Alignment))
     return false;
+
+  if (IsStridedIntrinsic) {
+    if (!isLegalStridedLoadStore(getValueType(DL, ResVTy), Alignment))
+      return false;
+
+    Value *StridedLoad = createStridedLoad(Builder, ResVTy, XLenTy, Ptr, Mask,
+                                           VL, Factor, Alignment, DL);
+    Value *Return = Builder.CreateInsertValue(PoisonValue::get(DI->getType()),
+                                              StridedLoad, 0);
+    DI->replaceAllUsesWith(Return);
+    return true;
+  }
 
   Type *PtrTy = Ptr->getType();
   unsigned AS = PtrTy->getPointerAddressSpace();
-  if (!isLegalInterleavedAccessType(ResVTy, Factor, Alignment, AS, DL))
+  if (!isLegalInterleavedAccessType(ResVTy, MaskFactor, Alignment, AS, DL))
     return false;
 
+  unsigned ElementSizeInBytes = DL.getTypeStoreSize(ResVTy->getElementType());
   Value *Return;
   if (isa<FixedVectorType>(ResVTy)) {
-    Return = Builder.CreateIntrinsic(FixedVlsegIntrIds[Factor - 2],
-                                     {ResVTy, PtrTy, XLenTy}, {Ptr, Mask, VL});
+    Value *SegLoad;
+    if (UseStridedSeg) {
+      // Lower to strided segmented load.
+      Value *Stride = ConstantInt::get(XLenTy, Factor * ElementSizeInBytes);
+      SegLoad = Builder.CreateIntrinsic(FixedVlssegIntrIds[MaskFactor - 2],
+                                        {ResVTy, PtrTy, XLenTy, XLenTy},
+                                        {Ptr, Stride, Mask, VL});
+    } else {
+      SegLoad =
+          Builder.CreateIntrinsic(FixedVlsegIntrIds[Factor - 2],
+                                  {ResVTy, PtrTy, XLenTy}, {Ptr, Mask, VL});
+    }
+
+    if (MaskFactor != Factor) {
+      // Replace masked-off factors with poisons.
+      SmallVector<Type *, 8> AggrTypes{Factor, ResVTy};
+      Return = PoisonValue::get(StructType::get(Load->getContext(), AggrTypes));
+      for (unsigned I = 0; I < MaskFactor; ++I) {
+        Value *SubVec = Builder.CreateExtractValue(SegLoad, I);
+        Return = Builder.CreateInsertValue(Return, SubVec, I);
+      }
+    } else {
+      Return = SegLoad;
+    }
   } else {
     unsigned SEW = DL.getTypeSizeInBits(ResVTy->getElementType());
     unsigned NumElts = ResVTy->getElementCount().getKnownMinValue();
     Type *VecTupTy = TargetExtType::get(
         Load->getContext(), "riscv.vector.tuple",
         ScalableVectorType::get(Builder.getInt8Ty(), NumElts * SEW / 8),
-        Factor);
-    Function *VlsegNFunc = Intrinsic::getOrInsertDeclaration(
-        Load->getModule(), ScalableVlsegIntrIds[Factor - 2],
-        {VecTupTy, PtrTy, Mask->getType(), VL->getType()});
+        UseStridedSeg ? MaskFactor : Factor);
+    Function *SegLoadFunc;
+    if (UseStridedSeg) {
+      // Lower to strided segmented load.
+      SegLoadFunc = Intrinsic::getOrInsertDeclaration(
+          Load->getModule(), ScalableVlssegIntrIds[MaskFactor - 2],
+          {VecTupTy, PtrTy, XLenTy, Mask->getType()});
+    } else {
+      SegLoadFunc = Intrinsic::getOrInsertDeclaration(
+          Load->getModule(), ScalableVlsegIntrIds[Factor - 2],
+          {VecTupTy, PtrTy, Mask->getType(), VL->getType()});
+    }
 
-    Value *Operands[] = {
+    SmallVector<Value *, 8> Operands = {
         PoisonValue::get(VecTupTy),
         Ptr,
         Mask,
@@ -395,12 +485,16 @@ bool RISCVTargetLowering::lowerDeinterleaveIntrinsicToLoad(
         ConstantInt::get(XLenTy,
                          RISCVVType::TAIL_AGNOSTIC | RISCVVType::MASK_AGNOSTIC),
         ConstantInt::get(XLenTy, Log2_64(SEW))};
+    if (UseStridedSeg) {
+      Value *Stride = ConstantInt::get(XLenTy, Factor * ElementSizeInBytes);
+      Operands.insert(std::next(Operands.begin(), 2), Stride);
+    }
 
-    CallInst *Vlseg = Builder.CreateCall(VlsegNFunc, Operands);
+    CallInst *Vlseg = Builder.CreateCall(SegLoadFunc, Operands);
 
-    SmallVector<Type *, 2> AggrTypes{Factor, ResVTy};
+    SmallVector<Type *, 8> AggrTypes{Factor, ResVTy};
     Return = PoisonValue::get(StructType::get(Load->getContext(), AggrTypes));
-    for (unsigned i = 0; i < Factor; ++i) {
+    for (unsigned i = 0; i < MaskFactor; ++i) {
       Value *VecExtract = Builder.CreateIntrinsic(
           Intrinsic::riscv_tuple_extract, {ResVTy, VecTupTy},
           {Vlseg, Builder.getInt32(i)});
@@ -426,7 +520,8 @@ bool RISCVTargetLowering::lowerInterleaveIntrinsicToStore(
 
   Value *Ptr, *VL;
   Align Alignment;
-  if (!getMemOperands(Factor, InVTy, XLenTy, Store, Ptr, Mask, VL, Alignment))
+  if (!getMemOperands(Factor, /*IsStridedIntrinsic=*/false, InVTy, XLenTy,
+                      Store, Ptr, Mask, VL, Alignment))
     return false;
   Type *PtrTy = Ptr->getType();
   unsigned AS = Ptr->getType()->getPointerAddressSpace();

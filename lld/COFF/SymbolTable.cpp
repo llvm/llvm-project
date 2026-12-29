@@ -246,8 +246,7 @@ void SymbolTable::reportUndefinedSymbol(const UndefinedDiag &undefDiag) {
 
 void SymbolTable::loadMinGWSymbols() {
   std::vector<Symbol *> undefs;
-  for (auto &i : symMap) {
-    Symbol *sym = i.second;
+  for (Symbol *sym : symVector) {
     auto *undef = dyn_cast<Undefined>(sym);
     if (!undef)
       continue;
@@ -381,7 +380,7 @@ void SymbolTable::reportProblemSymbols(
     return;
 
   for (Symbol *b : ctx.config.gcroot) {
-    if (undefs.count(b))
+    if (undefs.contains(b))
       errorOrWarn(ctx) << "<root>: undefined symbol: " << printSymbol(b);
     if (localImports)
       if (Symbol *imp = localImports->lookup(b))
@@ -399,7 +398,7 @@ void SymbolTable::reportProblemSymbols(
       ++symIndex;
       if (!sym)
         continue;
-      if (undefs.count(sym)) {
+      if (undefs.contains(sym)) {
         auto [it, inserted] = firstDiag.try_emplace(sym, undefDiags.size());
         if (inserted)
           undefDiags.push_back({sym, {{file, symIndex}}});
@@ -427,8 +426,7 @@ void SymbolTable::reportProblemSymbols(
 
 void SymbolTable::reportUnresolvable() {
   SmallPtrSet<Symbol *, 8> undefs;
-  for (auto &i : symMap) {
-    Symbol *sym = i.second;
+  for (Symbol *sym : symVector) {
     auto *undef = dyn_cast<Undefined>(sym);
     if (!undef || sym->deferUndefined)
       continue;
@@ -457,8 +455,7 @@ void SymbolTable::resolveRemainingUndefines(std::vector<Undefined *> &aliases) {
   SmallPtrSet<Symbol *, 8> undefs;
   DenseMap<Symbol *, Symbol *> localImports;
 
-  for (auto &i : symMap) {
-    Symbol *sym = i.second;
+  for (Symbol *sym : symVector) {
     auto *undef = dyn_cast<Undefined>(sym);
     if (!undef)
       continue;
@@ -533,6 +530,7 @@ std::pair<Symbol *, bool> SymbolTable::insert(StringRef name) {
     sym->pendingArchiveLoad = false;
     sym->canInline = true;
     inserted = true;
+    symVector.push_back(sym);
 
     if (isEC() && name.starts_with("EXP+"))
       expSymbols.push_back(sym);
@@ -1002,12 +1000,12 @@ Symbol *SymbolTable::findUnderscore(StringRef name) const {
 // character of Prefix or the first character symbol.
 std::vector<Symbol *> SymbolTable::getSymsWithPrefix(StringRef prefix) {
   std::vector<Symbol *> syms;
-  for (auto pair : symMap) {
-    StringRef name = pair.first.val();
+  for (Symbol *sym : symVector) {
+    StringRef name = sym->getName();
     if (name.starts_with(prefix) || name.starts_with(prefix.drop_front()) ||
         name.drop_front().starts_with(prefix) ||
         name.drop_front().starts_with(prefix.drop_front())) {
-      syms.push_back(pair.second);
+      syms.push_back(sym);
     }
   }
   return syms;
@@ -1190,6 +1188,30 @@ static StringRef exportSourceName(ExportSource s) {
     return "/export";
   case ExportSource::ModuleDefinition:
     return "/def";
+  case ExportSource::ExportAll:
+    return "/export-all-symbols";
+  default:
+    llvm_unreachable("unknown ExportSource");
+  }
+}
+
+static int exportSourcePriority(ExportSource s) {
+  switch (s) {
+  case ExportSource::Directives:
+    return 1;
+  case ExportSource::ExportAll:
+    // Give directives (embedded in object files, from dllexport attributes)
+    // and linker generated exports (from /export-all-symbols) differing
+    // priority, to avoid warnings about conflicts between the two. In
+    // practice, there shouldn't be any conflicts between the two, as both
+    // should set the DATA flag consistently. Both have lower priority than
+    // def files and explicit export arguments.
+    return 2;
+  case ExportSource::Export:
+  case ExportSource::ModuleDefinition:
+    // Give the same priority to export arguments and def files; this produces
+    // warnings if they are duplicate and if they differ.
+    return 3;
   default:
     llvm_unreachable("unknown ExportSource");
   }
@@ -1262,11 +1284,23 @@ void SymbolTable::fixupExports() {
     // If the existing export comes from .OBJ directives, we are allowed to
     // overwrite it with /DEF: or /EXPORT without any warning, as MSVC link.exe
     // does.
-    if (existing->source == ExportSource::Directives) {
+    // Also silently override exports from /export-all-symbols with ones from
+    // def files and /EXPORT.
+    int existingPriority = exportSourcePriority(existing->source);
+    int newPriority = exportSourcePriority(e.source);
+    if (existingPriority < newPriority) {
+      // New definition with higher priority; don't warn, and replace the
+      // existing definition with this one.
       *existing = e;
       v[pair.first->second.second] = e;
       continue;
     }
+    if (existingPriority > newPriority) {
+      // New definition with lower priority; ignore the new one silently
+      // without warning.
+      continue;
+    }
+
     if (existing->source == e.source) {
       Warn(ctx) << "duplicate " << exportSourceName(existing->source)
                 << " option: " << e.name;
@@ -1437,18 +1471,47 @@ void SymbolTable::compileBitcodeFiles() {
   if (bitcodeFileInstances.empty())
     return;
 
+  // Collect the bitcode library functions that are not safe to call because
+  // they were not yet brought in the link. (Such symbols are lazy.)
+  llvm::BumpPtrAllocator alloc;
+  llvm::StringSaver saver(alloc);
+  SmallVector<StringRef> bitcodeLibFuncs;
+  // Triple must be captured before the bitcode is moved into the compiler.
+  // Note that the below assumes that the set of possible libfuncs is roughly
+  // equivalent for all bitcode translation units.
+  llvm::Triple tt =
+      llvm::Triple(bitcodeFileInstances.front()->obj->getTargetTriple());
+  for (StringRef libFunc : lto::LTO::getLibFuncSymbols(tt, saver)) {
+    if (Symbol *sym = find(libFunc)) {
+      if (auto *l = dyn_cast<LazyArchive>(sym)) {
+        if (isBitcode(l->getMemberBuffer()))
+          bitcodeLibFuncs.push_back(libFunc);
+      } else if (auto *o = dyn_cast<LazyObject>(sym)) {
+        if (isBitcode(o->file->mb))
+          bitcodeLibFuncs.push_back(libFunc);
+      }
+    }
+  }
+
   ScopedTimer t(ctx.ltoTimer);
   lto.reset(new BitcodeCompiler(ctx));
+  lto->setBitcodeLibFuncs(bitcodeLibFuncs);
   {
     llvm::TimeTraceScope addScope("Add bitcode file instances");
     for (BitcodeFile *f : bitcodeFileInstances)
       lto->add(*f);
   }
+
   for (InputFile *newObj : lto->compile()) {
     ObjFile *obj = cast<ObjFile>(newObj);
     obj->parse();
     ctx.objFileInstances.push_back(obj);
   }
+}
+
+void SymbolTable::waitForLTOCleanup() {
+  if (lto)
+    lto->waitForLTOCleanup();
 }
 
 } // namespace lld::coff

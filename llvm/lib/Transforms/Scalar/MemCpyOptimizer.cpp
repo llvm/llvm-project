@@ -29,9 +29,9 @@
 #include "llvm/Analysis/MemorySSA.h"
 #include "llvm/Analysis/MemorySSAUpdater.h"
 #include "llvm/Analysis/PostDominators.h"
-#include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/BasicBlock.h"
+#include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DerivedTypes.h"
@@ -47,6 +47,7 @@
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/PassManager.h"
+#include "llvm/IR/ProfDataUtils.h"
 #include "llvm/IR/Type.h"
 #include "llvm/IR/User.h"
 #include "llvm/IR/Value.h"
@@ -54,6 +55,7 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Utils/Local.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
@@ -62,10 +64,6 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "memcpyopt"
-
-static cl::opt<bool> EnableMemCpyOptWithoutLibcalls(
-    "enable-memcpyopt-without-libcalls", cl::Hidden,
-    cl::desc("Enable memcpyopt even when libcalls are disabled"));
 
 STATISTIC(NumMemCpyInstr, "Number of memcpy instructions deleted");
 STATISTIC(NumMemMoveInstr, "Number of memmove instructions deleted");
@@ -177,6 +175,8 @@ public:
   void addInst(int64_t OffsetFromFirst, Instruction *Inst) {
     if (auto *SI = dyn_cast<StoreInst>(Inst))
       addStore(OffsetFromFirst, SI);
+    else if (auto *MSP = dyn_cast<MemSetPatternInst>(Inst))
+      addMemSetPattern(OffsetFromFirst, MSP);
     else
       addMemSet(OffsetFromFirst, cast<MemSetInst>(Inst));
   }
@@ -191,6 +191,12 @@ public:
   void addMemSet(int64_t OffsetFromFirst, MemSetInst *MSI) {
     int64_t Size = cast<ConstantInt>(MSI->getLength())->getZExtValue();
     addRange(OffsetFromFirst, Size, MSI->getDest(), MSI->getDestAlign(), MSI);
+  }
+
+  void addMemSetPattern(int64_t OffsetFromFirst, MemSetPatternInst *MSP) {
+    int64_t Size = cast<ConstantInt>(MSP->getLength())->getZExtValue() *
+                   DL.getTypeAllocSize(MSP->getValue()->getType());
+    addRange(OffsetFromFirst, Size, MSP->getDest(), MSP->getDestAlign(), MSP);
   }
 
   void addRange(int64_t Start, int64_t Size, Value *Ptr, MaybeAlign Alignment,
@@ -344,14 +350,29 @@ static bool writtenBetween(MemorySSA *MSSA, BatchAAResults &AA,
   return !MSSA->dominates(Clobber, Start);
 }
 
+/// Create a memset.inline if \p IsForceInlined is true, or a memset otherwise.
+static CallInst *createMemSet(IRBuilder<> &Builder, Value *Ptr, Value *Val,
+                              Value *Size, MaybeAlign Align,
+                              bool IsForceInlined, const AAMDNodes &AATags) {
+  if (IsForceInlined)
+    return Builder.CreateMemSetInline(Ptr, Align, Val, Size,
+                                      /*IsVolatile=*/false, AATags);
+  return Builder.CreateMemSet(Ptr, Val, Size, Align, /*isVolatile=*/false,
+                              AATags);
+}
+
 /// When scanning forward over instructions, we look for some other patterns to
 /// fold away. In particular, this looks for stores to neighboring locations of
 /// memory. If it sees enough consecutive ones, it attempts to merge them
-/// together into a memcpy/memset.
+/// together into a memcpy/memset/memset.pattern.
 Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
                                                  Value *StartPtr,
-                                                 Value *ByteVal) {
+                                                 Value *ByteOrPattern) {
   const DataLayout &DL = StartInst->getDataLayout();
+  bool IsPattern = isa<MemSetPatternInst>(StartInst);
+  uint64_t PatternSize =
+      IsPattern ? DL.getTypeAllocSize(ByteOrPattern->getType()).getFixedValue()
+                : 1;
 
   // We can't track scalable types
   if (auto *SI = dyn_cast<StoreInst>(StartInst))
@@ -376,14 +397,19 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
     if (CurrentAcc)
       MemInsertPoint = CurrentAcc;
 
-    // Calls that only access inaccessible memory do not block merging
-    // accessible stores.
     if (auto *CB = dyn_cast<CallBase>(BI)) {
+      // Do not insert memsets after a musttail call, which must immediately
+      // precede a ret instruction.
+      if (CB->isMustTailCall() ||
+          !isGuaranteedToTransferExecutionToSuccessor(CB))
+        break;
+      // Calls that only access inaccessible memory do not block merging
+      // accessible stores.
       if (CB->onlyAccessesInaccessibleMemory())
         continue;
     }
 
-    if (!isa<StoreInst>(BI) && !isa<MemSetInst>(BI)) {
+    if (!isa<StoreInst, MemSetInst, MemSetPatternInst>(BI)) {
       // If the instruction is readnone, ignore it, otherwise bail out.  We
       // don't even allow readonly here because we don't want something like:
       // A[1] = 2; strlen(A); A[2] = 2; -> memcpy(A, ...); strlen(A).
@@ -392,7 +418,21 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
       continue;
     }
 
-    if (auto *NextStore = dyn_cast<StoreInst>(BI)) {
+    if (IsPattern) {
+      // Merge only memset.patterns of the same pattern. The copies must also
+      // be a whole number of patterns apart, so they agree where they overlap.
+      auto *MSP = dyn_cast<MemSetPatternInst>(BI);
+      if (!MSP || MSP->isVolatile() || ByteOrPattern != MSP->getValue() ||
+          !isa<ConstantInt>(MSP->getLength()))
+        break;
+
+      std::optional<int64_t> Offset =
+          MSP->getDest()->getPointerOffsetFrom(StartPtr, DL);
+      if (!Offset || *Offset % int64_t(PatternSize) != 0)
+        break;
+
+      Ranges.addMemSetPattern(*Offset, MSP);
+    } else if (auto *NextStore = dyn_cast<StoreInst>(BI)) {
       // If this is a store, see if we can merge it in.
       if (!NextStore->isSimple())
         break;
@@ -410,9 +450,11 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
 
       // Check to see if this stored value is of the same byte-splattable value.
       Value *StoredByte = isBytewiseValue(StoredVal, DL);
-      if (isa<UndefValue>(ByteVal) && StoredByte)
-        ByteVal = StoredByte;
-      if (ByteVal != StoredByte)
+      // We can blindly merge this store into `StartInst` if it's being filled
+      // with an undef value but we don't because:
+      // 1. `StartInst` can be removed since it's storing an `undef`.
+      // 2. The resulting memset will be much larger than it needs to be.
+      if (ByteOrPattern != StoredByte)
         break;
 
       // Check to see if this store is to a constant offset from the start ptr.
@@ -423,9 +465,9 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
 
       Ranges.addStore(*Offset, NextStore);
     } else {
-      auto *MSI = cast<MemSetInst>(BI);
+      auto *MSI = dyn_cast<MemSetInst>(BI);
 
-      if (MSI->isVolatile() || ByteVal != MSI->getValue() ||
+      if (!MSI || MSI->isVolatile() || ByteOrPattern != MSI->getValue() ||
           !isa<ConstantInt>(MSI->getLength()))
         break;
 
@@ -469,8 +511,34 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
     // Get the starting pointer of the block.
     StartPtr = Range.StartPtr;
 
-    AMemSet = Builder.CreateMemSet(StartPtr, ByteVal, Range.End - Range.Start,
-                                   Range.Alignment);
+    // Stores are always inline, so keep the inline guarantee if all memsets in
+    // the range are memset.inline. A regular memset may become a call anyway.
+    auto MemSets = make_filter_range(Range.TheStores, IsaPred<MemSetInst>);
+    bool IsForceInlined =
+        !MemSets.empty() && all_of(MemSets, [](Instruction *I) {
+          return cast<MemSetInst>(I)->isForceInlined();
+        });
+
+    AAMDNodes AATags = Range.TheStores[0]->getAAMetadata();
+    for (Instruction *SI : ArrayRef(Range.TheStores).drop_front())
+      AATags = AATags.merge(SI->getAAMetadata());
+    AATags = AATags.extendTo(Range.End - Range.Start);
+
+    if (IsPattern) {
+      AMemSet = Builder.CreateIntrinsicWithoutFolding(
+          Intrinsic::experimental_memset_pattern,
+          {StartPtr->getType(), ByteOrPattern->getType(), Builder.getInt64Ty()},
+          {StartPtr, ByteOrPattern,
+           Builder.getInt64((Range.End - Range.Start) / PatternSize),
+           Builder.getFalse()});
+      if (Range.Alignment)
+        cast<MemSetPatternInst>(AMemSet)->setDestAlignment(*Range.Alignment);
+      AMemSet->setAAMetadata(AATags);
+    } else {
+      AMemSet = createMemSet(Builder, StartPtr, ByteOrPattern,
+                             Builder.getInt64(Range.End - Range.Start),
+                             Range.Alignment, IsForceInlined, AATags);
+    }
     AMemSet->mergeDIAssignID(Range.TheStores);
 
     LLVM_DEBUG(dbgs() << "Replace stores:\n"; for (Instruction *SI
@@ -614,6 +682,7 @@ bool MemCpyOptPass::moveUp(StoreInst *SI, Instruction *P, const LoadInst *LI) {
   // We made it, we need to lift.
   for (auto *I : llvm::reverse(ToLift)) {
     LLVM_DEBUG(dbgs() << "Lifting " << *I << " before " << *P << "\n");
+    EEA->insertPotentialCapture(I);
     I->moveBefore(P->getIterator());
     assert(MemInsertPoint && "Must have found insert point");
     if (MemoryUseOrDef *MA = MSSA->getMemoryAccess(I)) {
@@ -633,13 +702,7 @@ bool MemCpyOptPass::processStoreOfLoad(StoreInst *SI, LoadInst *LI,
 
   BatchAAResults BAA(*AA, EEA);
   auto *T = LI->getType();
-  // Don't introduce calls to memcpy/memmove intrinsics out of thin air if
-  // the corresponding libcalls are not available.
-  // TODO: We should really distinguish between libcall availability and
-  // our ability to introduce intrinsics.
-  if (T->isAggregateType() &&
-      (EnableMemCpyOptWithoutLibcalls ||
-       (TLI->has(LibFunc_memcpy) && TLI->has(LibFunc_memmove)))) {
+  if (T->isAggregateType()) {
     MemoryLocation LoadLoc = MemoryLocation::get(LI);
 
     // We use alias analysis to check if an instruction may store to
@@ -671,14 +734,18 @@ bool MemCpyOptPass::processStoreOfLoad(StoreInst *SI, LoadInst *LI,
       IRBuilder<> Builder(P);
       Value *Size =
           Builder.CreateTypeSize(Builder.getInt64Ty(), DL.getTypeStoreSize(T));
+      // The memcpy accesses exactly the bytes of the load and store, so their
+      // metadata applies to it unchanged.
+      AAMDNodes AATags = LI->getAAMetadata().merge(SI->getAAMetadata());
       Instruction *M;
       if (UseMemMove)
         M = Builder.CreateMemMove(SI->getPointerOperand(), SI->getAlign(),
-                                  LI->getPointerOperand(), LI->getAlign(),
-                                  Size);
+                                  LI->getPointerOperand(), LI->getAlign(), Size,
+                                  /*isVolatile=*/false, AATags);
       else
         M = Builder.CreateMemCpy(SI->getPointerOperand(), SI->getAlign(),
-                                 LI->getPointerOperand(), LI->getAlign(), Size);
+                                 LI->getPointerOperand(), LI->getAlign(), Size,
+                                 /*isVolatile=*/false, AATags);
       M->copyMetadata(*SI, LLVMContext::MD_DIAssignID);
 
       LLVM_DEBUG(dbgs() << "Promoting " << *LI << " to " << *SI << " => " << *M
@@ -725,18 +792,15 @@ bool MemCpyOptPass::processStoreOfLoad(StoreInst *SI, LoadInst *LI,
   // If this is a load-store pair from a stack slot to a stack slot, we
   // might be able to perform the stack-move optimization just as we do for
   // memcpys from an alloca to an alloca.
-  if (auto *DestAlloca = dyn_cast<AllocaInst>(SI->getPointerOperand())) {
-    if (auto *SrcAlloca = dyn_cast<AllocaInst>(LI->getPointerOperand())) {
-      if (performStackMoveOptzn(LI, SI, DestAlloca, SrcAlloca,
-                                DL.getTypeStoreSize(T), BAA)) {
-        // Avoid invalidating the iterator.
-        BBI = SI->getNextNode()->getIterator();
-        eraseInstruction(SI);
-        eraseInstruction(LI);
-        ++NumMemCpyInstr;
-        return true;
-      }
-    }
+  if (performStackMoveOptzn(LI, SI, SI->getPointerOperand(),
+                            LI->getPointerOperand(), DL.getTypeStoreSize(T),
+                            BAA)) {
+    // Avoid invalidating the iterator.
+    BBI = SI->getNextNode()->getIterator();
+    eraseInstruction(SI);
+    eraseInstruction(LI);
+    ++NumMemCpyInstr;
+    return true;
   }
 
   return false;
@@ -768,13 +832,6 @@ bool MemCpyOptPass::processStore(StoreInst *SI, BasicBlock::iterator &BBI) {
   if (auto *LI = dyn_cast<LoadInst>(StoredVal))
     return processStoreOfLoad(SI, LI, DL, BBI);
 
-  // The following code creates memset intrinsics out of thin air. Don't do
-  // this if the corresponding libfunc is not available.
-  // TODO: We should really distinguish between libcall availability and
-  // our ability to introduce intrinsics.
-  if (!(TLI->has(LibFunc_memset) || EnableMemCpyOptWithoutLibcalls))
-    return false;
-
   // There are two cases that are interesting for this code to handle: memcpy
   // and memset.  Right now we only handle memset.
 
@@ -804,8 +861,11 @@ bool MemCpyOptPass::processStore(StoreInst *SI, BasicBlock::iterator &BBI) {
     return false;
 
   IRBuilder<> Builder(SI);
+  // The memset writes exactly the bytes of the store, so its metadata applies
+  // unchanged.
   auto *M = Builder.CreateMemSet(SI->getPointerOperand(), ByteVal, Size,
-                                 SI->getAlign());
+                                 SI->getAlign(), /*isVolatile=*/false,
+                                 SI->getAAMetadata());
   M->copyMetadata(*SI, LLVMContext::MD_DIAssignID);
 
   LLVM_DEBUG(dbgs() << "Promoting " << *SI << " to " << *M << "\n");
@@ -830,6 +890,19 @@ bool MemCpyOptPass::processMemSet(MemSetInst *MSI, BasicBlock::iterator &BBI) {
   if (isa<ConstantInt>(MSI->getLength()) && !MSI->isVolatile())
     if (Instruction *I =
             tryMergingIntoMemset(MSI, MSI->getDest(), MSI->getValue())) {
+      BBI = I->getIterator(); // Don't invalidate iterator.
+      return true;
+    }
+  return false;
+}
+
+bool MemCpyOptPass::processMemSetPattern(MemSetPatternInst *MSP,
+                                         BasicBlock::iterator &BBI) {
+  // See if there is another memset.pattern of the same pattern neighboring
+  // this one, which allows us to merge them into one.
+  if (isa<ConstantInt>(MSP->getLength()) && !MSP->isVolatile())
+    if (Instruction *I =
+            tryMergingIntoMemset(MSP, MSP->getDest(), MSP->getValue())) {
       BBI = I->getIterator(); // Don't invalidate iterator.
       return true;
     }
@@ -868,16 +941,12 @@ bool MemCpyOptPass::performCallSlotOptzn(Instruction *cpyLoad,
   if (!srcAlloca)
     return false;
 
-  ConstantInt *srcArraySize = dyn_cast<ConstantInt>(srcAlloca->getArraySize());
-  if (!srcArraySize)
-    return false;
-
   const DataLayout &DL = cpyLoad->getDataLayout();
-  TypeSize SrcAllocaSize = DL.getTypeAllocSize(srcAlloca->getAllocatedType());
-  // We can't optimize scalable types.
-  if (SrcAllocaSize.isScalable())
+  // We can't optimize scalable types or variable-length allocas.
+  std::optional<TypeSize> SrcAllocaSize = srcAlloca->getAllocationSize(DL);
+  if (!SrcAllocaSize || SrcAllocaSize->isScalable())
     return false;
-  uint64_t srcSize = SrcAllocaSize * srcArraySize->getZExtValue();
+  uint64_t srcSize = SrcAllocaSize->getFixedValue();
 
   if (cpySize < srcSize)
     return false;
@@ -926,10 +995,19 @@ bool MemCpyOptPass::performCallSlotOptzn(Instruction *cpyLoad,
   bool ExplicitlyDereferenceableOnly;
   if (!isWritableObject(getUnderlyingObject(cpyDest),
                         ExplicitlyDereferenceableOnly) ||
-      !isDereferenceableAndAlignedPointer(cpyDest, Align(1), APInt(64, cpySize),
-                                          DL, C, AC, DT)) {
-    LLVM_DEBUG(dbgs() << "Call Slot: Dest pointer not dereferenceable\n");
-    return false;
+      !isDereferenceablePointer(cpyDest, APInt(64, cpySize),
+                                SimplifyQuery(DL, DT, AC, C))) {
+    // If the call is guaranteed to return normally (willreturn + nounwind),
+    // and there are no instructions between the call and the store that might
+    // trap or throw, execution will reach the store. Since the store would
+    // trap anyway if the pointer was not dereferenceable, we can forward the
+    // pointer to the call. Perform optimization only for non-memcpy/memset
+    // calls, as those are special cased later.
+    if (!isGuaranteedToTransferExecutionToSuccessor(C->getIterator(),
+                                                    cpyStore->getIterator())) {
+      LLVM_DEBUG(dbgs() << "Call Slot: Dest pointer not dereferenceable\n");
+      return false;
+    }
   }
 
   // Make sure that nothing can observe cpyDest being written early. There are
@@ -1079,7 +1157,8 @@ bool MemCpyOptPass::performCallSlotOptzn(Instruction *cpyLoad,
   // If the destination wasn't sufficiently aligned then increase its alignment.
   if (!isDestSufficientlyAligned) {
     assert(isa<AllocaInst>(cpyDest) && "Can only increase alloca alignment!");
-    cast<AllocaInst>(cpyDest)->setAlignment(srcAlign);
+    AllocaInst *DestAlloca = cast<AllocaInst>(cpyDest);
+    DestAlloca->setAlignment(std::max(DestAlloca->getAlign(), srcAlign));
   }
 
   if (NeedMoveGEP) {
@@ -1120,7 +1199,7 @@ bool MemCpyOptPass::processMemCpyMemCpyDependence(MemCpyInst *M,
     return false;
 
   int64_t MForwardOffset = 0;
-  const DataLayout &DL = M->getModule()->getDataLayout();
+  const DataLayout &DL = M->getDataLayout();
   // We can only transforms memcpy's where the dest of one is the source of the
   // other, or they have an offset in a range.
   if (M->getSource() != MDep->getDest()) {
@@ -1159,7 +1238,7 @@ bool MemCpyOptPass::processMemCpyMemCpyDependence(MemCpyInst *M,
   IRBuilder<> Builder(M);
   auto *CopySource = MDep->getSource();
   Instruction *NewCopySource = nullptr;
-  auto CleanupOnRet = llvm::make_scope_exit([&] {
+  llvm::scope_exit CleanupOnRet([&] {
     if (NewCopySource && NewCopySource->use_empty())
       // Safety: It's safe here because we will only allocate more instructions
       // after finishing all BatchAA queries, but we have to be careful if we
@@ -1189,8 +1268,8 @@ bool MemCpyOptPass::processMemCpyMemCpyDependence(MemCpyInst *M,
     if (MDestOffset == MForwardOffset)
       CopySource = M->getDest();
     else {
-      CopySource = Builder.CreateInBoundsPtrAdd(
-          CopySource, Builder.getInt64(MForwardOffset));
+      CopySource = Builder.CreatePtrAddWithSignedOffset(
+          CopySource, MForwardOffset, "", GEPNoWrapFlags::inBounds());
       NewCopySource = dyn_cast<Instruction>(CopySource);
     }
     // We need to update `MCopyLoc` if an offset exists.
@@ -1242,20 +1321,26 @@ bool MemCpyOptPass::processMemCpyMemCpyDependence(MemCpyInst *M,
 
   // TODO: Is this worth it if we're creating a less aligned memcpy? For
   // example we could be moving from movaps -> movq on x86.
+  AAMDNodes AATags =
+      M->getAAMetadata().merge(MDep->getAAMetadata().shift(MForwardOffset));
+  AATags = AATags.extendTo(CopyLength, /*PrevSize=*/M->getLength());
+
   Instruction *NewM;
   if (UseMemMove)
     NewM = Builder.CreateMemMove(M->getDest(), M->getDestAlign(), CopySource,
-                                 CopySourceAlign, CopyLength, M->isVolatile());
+                                 CopySourceAlign, CopyLength, M->isVolatile(),
+                                 AATags);
   else if (M->isForceInlined())
     // llvm.memcpy may be promoted to llvm.memcpy.inline, but the converse is
     // never allowed since that would allow the latter to be lowered as a call
     // to an external function.
     NewM = Builder.CreateMemCpyInline(M->getDest(), M->getDestAlign(),
                                       CopySource, CopySourceAlign, CopyLength,
-                                      M->isVolatile());
+                                      M->isVolatile(), AATags);
   else
     NewM = Builder.CreateMemCpy(M->getDest(), M->getDestAlign(), CopySource,
-                                CopySourceAlign, CopyLength, M->isVolatile());
+                                CopySourceAlign, CopyLength, M->isVolatile(),
+                                AATags);
 
   NewM->copyMetadata(*M, LLVMContext::MD_DIAssignID);
 
@@ -1296,13 +1381,16 @@ bool MemCpyOptPass::processMemSetMemCpyDependence(MemCpyInst *MemCpy,
   if (!BAA.isMustAlias(MemSet->getDest(), MemCpy->getDest()))
     return false;
 
+  if (MemSet->isVolatile())
+    return false;
+
   // Don't perform the transform if src_size may be zero. In that case, the
   // transform is essentially a complex no-op and may lead to an infinite
   // loop if BasicAA is smart enough to understand that dst and dst + src_size
   // are still MustAlias after the transform.
   Value *SrcSize = MemCpy->getLength();
-  if (!isKnownNonZero(SrcSize,
-                      SimplifyQuery(MemCpy->getDataLayout(), DT, AC, MemCpy)))
+  SimplifyQuery SQ(MemCpy->getDataLayout(), DT, AC, MemCpy);
+  if (!isKnownNonZero(SrcSize, SQ))
     return false;
 
   // Check that src and dst of the memcpy aren't the same. While memcpy
@@ -1332,6 +1420,24 @@ bool MemCpyOptPass::processMemSetMemCpyDependence(MemCpyInst *MemCpy,
     return true;
   }
 
+  if (auto *SetLen = dyn_cast<ConstantInt>(DestSize);
+      SetLen && !MemSet->isForceInlined() && !isa<ConstantInt>(SrcSize)) {
+    APInt MinCopied =
+        computeConstantRangeIncludingKnownBits(SrcSize, /*ForSigned=*/false, SQ)
+            .getUnsignedMin();
+    if (MinCopied.isZero())
+      MinCopied = 1; // SrcSize is known nonzero.
+    unsigned Width = std::max(SetLen->getBitWidth(), MinCopied.getBitWidth());
+    if (MinCopied.zext(Width).uge(SetLen->getValue().zext(Width))) {
+      eraseInstruction(MemSet);
+      return true;
+    }
+
+    // A variable-length tail may turn a few fixed stores into branches or a
+    // library call.
+    return false;
+  }
+
   // By default, create an unaligned memset.
   Align Alignment = Align(1);
   // If Dest is aligned, and SrcSize is constant, use the minimum alignment
@@ -1353,22 +1459,26 @@ bool MemCpyOptPass::processMemSetMemCpyDependence(MemCpyInst *MemCpy,
          "Preserving debug location based on moving memset within BB.");
   Builder.SetCurrentDebugLocation(MemSet->getDebugLoc());
 
-  // If the sizes have different types, zext the smaller one.
-  if (DestSize->getType() != SrcSize->getType()) {
-    if (DestSize->getType()->getIntegerBitWidth() >
-        SrcSize->getType()->getIntegerBitWidth())
-      SrcSize = Builder.CreateZExt(SrcSize, DestSize->getType());
-    else
-      DestSize = Builder.CreateZExt(DestSize, SrcSize->getType());
-  }
+  // Convert both sizes to the index size.
+  Type *IdxTy = MemCpy->getDataLayout().getIndexType(Dest->getType());
+  SrcSize = Builder.CreateZExtOrTrunc(SrcSize, IdxTy);
+  DestSize = Builder.CreateZExtOrTrunc(DestSize, IdxTy);
 
   Value *Ule = Builder.CreateICmpULE(DestSize, SrcSize);
   Value *SizeDiff = Builder.CreateSub(DestSize, SrcSize);
   Value *MemsetLen = Builder.CreateSelect(
       Ule, ConstantInt::getNullValue(DestSize->getType()), SizeDiff);
-  Instruction *NewMemSet =
-      Builder.CreateMemSet(Builder.CreatePtrAdd(Dest, SrcSize),
-                           MemSet->getOperand(1), MemsetLen, Alignment);
+  // FIXME (#167968): we could explore estimating the branch_weights based on
+  // value profiling data about the 2 sizes.
+  if (auto *SI = dyn_cast<SelectInst>(MemsetLen))
+    setExplicitlyUnknownBranchWeightsIfProfiled(*SI, DEBUG_TYPE);
+  // The new memset covers exactly the part of the old memset not overwritten
+  // by the memcpy.
+  AAMDNodes AATags = MemSet->getAAMetadata().shift(SrcSize);
+  AATags = AATags.extendTo(MemsetLen, /*PrevSize=*/MemsetLen);
+  Instruction *NewMemSet = createMemSet(
+      Builder, Builder.CreatePtrAdd(Dest, SrcSize), MemSet->getOperand(1),
+      MemsetLen, Alignment, MemSet->isForceInlined(), AATags);
 
   assert(isa<MemoryDef>(MSSA->getMemoryAccess(MemCpy)) &&
          "MemCpy must be a MemoryDef");
@@ -1426,7 +1536,6 @@ static bool overreadUndefContents(MemorySSA *MSSA, MemCpyInst *MemCpy,
 ///   memset(dst1, c, dst1_size);
 ///   memset(dst2, c, dst2_size);
 /// \endcode
-/// When dst2_size <= dst1_size.
 bool MemCpyOptPass::performMemCpyToMemSetOptzn(MemCpyInst *MemCpy,
                                                MemSetInst *MemSet,
                                                BatchAAResults &BAA) {
@@ -1434,48 +1543,79 @@ bool MemCpyOptPass::performMemCpyToMemSetOptzn(MemCpyInst *MemCpy,
   Value *CopySize = MemCpy->getLength();
 
   int64_t MOffset = 0;
-  const DataLayout &DL = MemCpy->getModule()->getDataLayout();
+  const DataLayout &DL = MemCpy->getDataLayout();
   // We can only transforms memcpy's where the dest of one is the source of the
   // other, or they have a known offset.
   if (MemCpy->getSource() != MemSet->getDest()) {
     std::optional<int64_t> Offset =
         MemCpy->getSource()->getPointerOffsetFrom(MemSet->getDest(), DL);
-    if (!Offset || *Offset < 0)
+    if (!Offset)
       return false;
+    // On positive offsets, the memcpy source is at a offset into the memset'd
+    // region. On negative offsets, the copy starts at a offset prior to the
+    // previously memset'd area, namely, we memcpy from a partially initialized
+    // region.
     MOffset = *Offset;
   }
 
   if (MOffset != 0 || MemSetSize != CopySize) {
     // Make sure the memcpy doesn't read any more than what the memset wrote,
-    // other than undef. Don't worry about sizes larger than i64.
+    // other than undef. Likewise, the memcpy should not read from an area not
+    // covered by the memset unless undef bytes. Don't worry about sizes larger
+    // than i64.
     auto *CMemSetSize = dyn_cast<ConstantInt>(MemSetSize);
     auto *CCopySize = dyn_cast<ConstantInt>(CopySize);
-    if (!CMemSetSize || !CCopySize ||
+    if (!CMemSetSize || !CCopySize || MOffset < 0 ||
         CCopySize->getZExtValue() + MOffset > CMemSetSize->getZExtValue()) {
       if (!overreadUndefContents(MSSA, MemCpy, MemSet, BAA))
         return false;
 
       if (CMemSetSize && CCopySize) {
-        // If both have constant sizes and offsets, clip the memcpy to the
-        // bounds of the memset if applicable.
-        assert(CCopySize->getZExtValue() + MOffset >
-               CMemSetSize->getZExtValue());
-        if (MOffset == 0)
-          CopySize = MemSetSize;
-        else
-          CopySize =
-              ConstantInt::get(CopySize->getType(),
-                               CMemSetSize->getZExtValue() <= (uint64_t)MOffset
-                                   ? 0
-                                   : CMemSetSize->getZExtValue() - MOffset);
+        uint64_t MemSetSizeVal = CMemSetSize->getZExtValue();
+        uint64_t MemCpySizeVal = CCopySize->getZExtValue();
+        uint64_t NewSize;
+
+        if (MOffset < 0) {
+          // Offset from beginning of the initialized region.
+          uint64_t Offset = -MOffset;
+          NewSize = MemCpySizeVal <= Offset ? 0 : MemCpySizeVal - Offset;
+        } else if (MOffset == 0) {
+          NewSize = MemSetSizeVal;
+        } else {
+          NewSize =
+              MemSetSizeVal <= (uint64_t)MOffset ? 0 : MemSetSizeVal - MOffset;
+        }
+        CopySize = ConstantInt::get(CopySize->getType(), NewSize);
+      } else {
+        if (MOffset < 0)
+          return false;
       }
     }
   }
 
   IRBuilder<> Builder(MemCpy);
+  Value *DestPtr = MemCpy->getRawDest();
+  MaybeAlign Align = MemCpy->getDestAlign();
+  AAMDNodes AATags = MemCpy->getAAMetadata();
+  if (MOffset < 0) {
+    DestPtr = Builder.CreatePtrAddWithSignedOffset(DestPtr, -MOffset);
+    if (Align)
+      Align = commonAlignment(*Align, -MOffset);
+    AATags = AATags.shift(-MOffset);
+  }
+  // The memcpy's metadata describes MemCpy->getLength() bytes, minus whatever
+  // was shifted off the front. A negative offset implies constant sizes.
+  if (MOffset >= 0) {
+    AATags = AATags.extendTo(CopySize, /*PrevSize=*/MemCpy->getLength());
+  } else {
+    uint64_t OrigLen = cast<ConstantInt>(MemCpy->getLength())->getZExtValue();
+    uint64_t Shift = -MOffset;
+    AATags = AATags.extendTo(cast<ConstantInt>(CopySize)->getZExtValue(),
+                             /*PrevLen=*/OrigLen > Shift ? OrigLen - Shift : 0);
+  }
   Instruction *NewM =
-      Builder.CreateMemSet(MemCpy->getRawDest(), MemSet->getOperand(1),
-                           CopySize, MemCpy->getDestAlign());
+      createMemSet(Builder, DestPtr, MemSet->getOperand(1), CopySize, Align,
+                   MemCpy->isForceInlined(), AATags);
   auto *LastDef = cast<MemoryDef>(MSSA->getMemoryAccess(MemCpy));
   auto *NewAccess = MSSAU->createMemoryAccessAfter(NewM, nullptr, LastDef);
   MSSAU->insertDef(cast<MemoryDef>(NewAccess), /*RenameUses=*/true);
@@ -1496,11 +1636,24 @@ bool MemCpyOptPass::performMemCpyToMemSetOptzn(MemCpyInst *MemCpy,
 // transformation only because we restrict the scope of this optimization to
 // allocas that aren't captured.
 bool MemCpyOptPass::performStackMoveOptzn(Instruction *Load, Instruction *Store,
-                                          AllocaInst *DestAlloca,
-                                          AllocaInst *SrcAlloca, TypeSize Size,
-                                          BatchAAResults &BAA) {
+                                          Value *DestPtr, Value *SrcPtr,
+                                          TypeSize Size, BatchAAResults &BAA) {
   LLVM_DEBUG(dbgs() << "Stack Move: Attempting to optimize:\n"
                     << *Store << "\n");
+
+  AllocaInst *DestAlloca = dyn_cast<AllocaInst>(getUnderlyingObject(DestPtr));
+  if (!DestAlloca)
+    return false;
+
+  AllocaInst *SrcAlloca = dyn_cast<AllocaInst>(getUnderlyingObject(SrcPtr));
+  if (!SrcAlloca)
+    return false;
+
+  // Explicitly don't handle degenerate case of a partial copy within one
+  // alloca. It would always fail the dominator check later anyways, and
+  // possibly the modref checks also.
+  if (SrcAlloca == DestAlloca)
+    return false;
 
   // Make sure the two allocas are in the same address space.
   if (SrcAlloca->getAddressSpace() != DestAlloca->getAddressSpace()) {
@@ -1508,21 +1661,51 @@ bool MemCpyOptPass::performStackMoveOptzn(Instruction *Load, Instruction *Store,
     return false;
   }
 
+  if (!SrcAlloca->isStaticAlloca() || !DestAlloca->isStaticAlloca())
+    return false;
+
   // Check that copy is full with static size.
   const DataLayout &DL = DestAlloca->getDataLayout();
-  std::optional<TypeSize> SrcSize = SrcAlloca->getAllocationSize(DL);
-  if (!SrcSize || Size != *SrcSize) {
-    LLVM_DEBUG(dbgs() << "Stack Move: Source alloca size mismatch\n");
+
+  auto DestOffset = DestPtr->getPointerOffsetFrom(DestAlloca, DL);
+  if (!DestOffset)
     return false;
-  }
+
+  auto SrcOffset = SrcPtr->getPointerOffsetFrom(SrcAlloca, DL);
+  if (!SrcOffset || *SrcOffset < *DestOffset || *SrcOffset < 0)
+    return false;
+  // Offset difference must preserve dest alloca's alignment.
+  if ((*SrcOffset - *DestOffset) % DestAlloca->getAlign().value() != 0)
+    return false;
+  std::optional<TypeSize> SrcSize = SrcAlloca->getAllocationSize(DL);
   std::optional<TypeSize> DestSize = DestAlloca->getAllocationSize(DL);
-  if (!DestSize || Size != *DestSize) {
+  if (!SrcSize || !DestSize)
+    return false;
+  if (*SrcSize != *DestSize)
+    if (!SrcSize->isFixed() || !DestSize->isFixed())
+      return false;
+  // Check that copy covers entirety of dest alloca.
+  if (Size != *DestSize || *DestOffset != 0) {
     LLVM_DEBUG(dbgs() << "Stack Move: Destination alloca size mismatch\n");
     return false;
   }
 
-  if (!SrcAlloca->isStaticAlloca() || !DestAlloca->isStaticAlloca())
+  // Make sure that the copied offset is actually part of the alloca. There
+  // might be an out-of-bounds copy in dead code.
+  if (Size.isFixed()) {
+    if (*SrcOffset + Size > *SrcSize)
+      return false;
+  } else if (*SrcOffset != 0) {
+    // Cannot compute an in-bounds offset on scalable sizes.
     return false;
+  }
+
+  // Check if it will be legal to combine allocas without breaking dominator.
+  bool MoveSrc = !DT->dominates(SrcAlloca, DestAlloca);
+  if (MoveSrc) {
+    if (!DT->dominates(DestAlloca, SrcAlloca))
+      return false;
+  }
 
   // Check that src and dest are never captured, unescaped allocas. Also
   // find the nearest common dominator and postdominator for all users in
@@ -1531,11 +1714,10 @@ bool MemCpyOptPass::performStackMoveOptzn(Instruction *Load, Instruction *Store,
 
   SmallVector<Instruction *, 4> LifetimeMarkers;
   SmallPtrSet<Instruction *, 4> AAMetadataInstrs;
-  bool SrcNotDom = false;
 
   auto CaptureTrackingWithModRef =
-      [&](Instruction *AI,
-          function_ref<bool(Instruction *)> ModRefCallback) -> bool {
+      [&](Instruction *AI, function_ref<bool(Instruction *)> ModRefCallback,
+          bool &AddressCaptured) -> bool {
     SmallVector<Instruction *, 8> Worklist;
     Worklist.push_back(AI);
     unsigned MaxUsesToExplore = getDefaultMaxUsesToExploreForCaptureTracking();
@@ -1545,10 +1727,6 @@ bool MemCpyOptPass::performStackMoveOptzn(Instruction *Load, Instruction *Store,
       Instruction *I = Worklist.pop_back_val();
       for (const Use &U : I->uses()) {
         auto *UI = cast<Instruction>(U.getUser());
-        // If any use that isn't dominated by SrcAlloca exists, we move src
-        // alloca to the entry before the transformation.
-        if (!DT->dominates(SrcAlloca, UI))
-          SrcNotDom = true;
 
         if (Visited.size() >= MaxUsesToExplore) {
           LLVM_DEBUG(
@@ -1559,8 +1737,9 @@ bool MemCpyOptPass::performStackMoveOptzn(Instruction *Load, Instruction *Store,
         if (!Visited.insert(&U).second)
           continue;
         UseCaptureInfo CI = DetermineUseCaptureKind(U, AI);
-        if (capturesAnything(CI.UseCC))
+        if (capturesAnyProvenance(CI.UseCC))
           return false;
+        AddressCaptured |= capturesAddress(CI.UseCC);
 
         if (UI->mayReadOrWriteMemory()) {
           if (UI->isLifetimeStartOrEnd()) {
@@ -1587,10 +1766,10 @@ bool MemCpyOptPass::performStackMoveOptzn(Instruction *Load, Instruction *Store,
     return true;
   };
 
-  // Check that dest has no Mod/Ref, from the alloca to the Store. And collect
-  // modref inst for the reachability check.
+  // Check that dest alloca has no Mod/Ref, from the alloca to the Store. And
+  // collect modref inst for the reachability check.
   ModRefInfo DestModRef = ModRefInfo::NoModRef;
-  MemoryLocation DestLoc(DestAlloca, LocationSize::precise(Size));
+  MemoryLocation DestLoc(DestAlloca, LocationSize::precise(*DestSize));
   SmallVector<BasicBlock *, 8> ReachabilityWorklist;
   auto DestModRefCallback = [&](Instruction *UI) -> bool {
     // We don't care about the store itself.
@@ -1627,7 +1806,9 @@ bool MemCpyOptPass::performStackMoveOptzn(Instruction *Load, Instruction *Store,
     return true;
   };
 
-  if (!CaptureTrackingWithModRef(DestAlloca, DestModRefCallback))
+  bool DestAddressCaptured = false;
+  if (!CaptureTrackingWithModRef(DestAlloca, DestModRefCallback,
+                                 DestAddressCaptured))
     return false;
   // Bailout if Dest may have any ModRef before Store.
   if (!ReachabilityWorklist.empty() &&
@@ -1637,8 +1818,16 @@ bool MemCpyOptPass::performStackMoveOptzn(Instruction *Load, Instruction *Store,
 
   // Check that, from after the Load to the end of the BB,
   //   - if the dest has any Mod, src has no Ref, and
-  //   - if the dest has any Ref, src has no Mod except full-sized lifetimes.
-  MemoryLocation SrcLoc(SrcAlloca, LocationSize::precise(Size));
+  //   - if the dest has any Ref, src has no Mod except full-sized lifetimes
+  // Where:
+  //   - src is defined as the memory from max(SrcAlloca, SrcPtr minus
+  //     dest_offset) to min(dest_size, SrcSize minus SrcOffset)
+  //   - dest_offset and dest_size could be computed by DestModRefCallback
+  //     to be the bounds of the first and last mod region, and which is at
+  //     least as large as DestOffset to DestSize, and at most as large as
+  //     SrcAlloca to SrcSize.
+  //   - Currently DestOffset==0 and DestSize==Size, so this math is simplified.
+  MemoryLocation SrcLoc(SrcPtr, LocationSize::precise(Size));
 
   auto SrcModRefCallback = [&](Instruction *UI) -> bool {
     // Any ModRef post-dominated by Load doesn't matter, also Load and Store
@@ -1653,20 +1842,42 @@ bool MemCpyOptPass::performStackMoveOptzn(Instruction *Load, Instruction *Store,
     return true;
   };
 
-  if (!CaptureTrackingWithModRef(SrcAlloca, SrcModRefCallback))
+  bool SrcAddressCaptured = false;
+  if (!CaptureTrackingWithModRef(SrcAlloca, SrcModRefCallback,
+                                 SrcAddressCaptured))
     return false;
 
-  // We can do the transformation. First, move the SrcAlloca to the start of the
-  // BB.
-  if (SrcNotDom)
-    SrcAlloca->moveBefore(*SrcAlloca->getParent(),
-                          SrcAlloca->getParent()->getFirstInsertionPt());
+  // If both the source and destination address are captured, the fact that they
+  // are no longer two separate allocations may be observed.
+  if (DestAddressCaptured && SrcAddressCaptured)
+    return false;
+
+  // We can now do the transformation. First move the Src if it was after Dest.
+  if (MoveSrc)
+    SrcAlloca->moveBefore(DestAlloca->getIterator());
+
   // Align the allocas appropriately.
   SrcAlloca->setAlignment(
       std::max(SrcAlloca->getAlign(), DestAlloca->getAlign()));
 
+  // Size the allocas appropriately.
+  if (*SrcSize != *DestSize) {
+    // Only possible if both sizes are fixed (due to earlier check)
+    // Set Src to the type and array size of Dest if Dest was larger
+    if (DestSize->getFixedValue() > SrcSize->getFixedValue()) {
+      SrcAlloca->setAllocatedType(DestAlloca->getAllocatedType());
+      SrcAlloca->setOperand(0, DestAlloca->getArraySize());
+    }
+  }
+
   // Merge the two allocas.
-  DestAlloca->replaceAllUsesWith(SrcAlloca);
+  Value *NewDestPtr = SrcAlloca;
+  if (*SrcOffset != *DestOffset) {
+    IRBuilder<> Builder(DestAlloca);
+    NewDestPtr = Builder.CreatePtrAddWithSignedOffset(
+        SrcAlloca, *SrcOffset - *DestOffset, "", GEPNoWrapFlags::inBounds());
+  }
+  DestAlloca->replaceAllUsesWith(NewDestPtr);
   eraseInstruction(DestAlloca);
 
   // Drop metadata on the source alloca.
@@ -1692,7 +1903,7 @@ bool MemCpyOptPass::performStackMoveOptzn(Instruction *Load, Instruction *Store,
     I->setMetadata(LLVMContext::MD_tbaa_struct, nullptr);
   }
 
-  LLVM_DEBUG(dbgs() << "Stack Move: Performed staack-move optimization\n");
+  LLVM_DEBUG(dbgs() << "Stack Move: Performed stack-move optimization\n");
   NumStackMove++;
   return true;
 }
@@ -1731,22 +1942,24 @@ bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI) {
     return true;
   }
 
-  MemoryUseOrDef *MA = MSSA->getMemoryAccess(M);
-  if (!MA)
-    // Degenerate case: memcpy marked as not accessing memory.
+  // The remaining transformations require a MemoryDef.
+  auto *MemCpyDef = dyn_cast_if_present<MemoryDef>(MSSA->getMemoryAccess(M));
+  if (!MemCpyDef)
+    // Degenerate case: memcpy marked as not accessing memory or only reading
+    // memory.
     return false;
 
   // If copying from a constant, try to turn the memcpy into a memset.
-  if (auto *GV = dyn_cast<GlobalVariable>(M->getSource()))
+  if (auto *GV = dyn_cast<GlobalVariable>(getUnderlyingObject(M->getSource())))
     if (GV->isConstant() && GV->hasDefinitiveInitializer())
       if (Value *ByteVal = isBytewiseValue(GV->getInitializer(),
                                            M->getDataLayout())) {
         IRBuilder<> Builder(M);
-        Instruction *NewM = Builder.CreateMemSet(
-            M->getRawDest(), ByteVal, M->getLength(), M->getDestAlign(), false);
-        auto *LastDef = cast<MemoryDef>(MA);
+        Instruction *NewM = createMemSet(
+            Builder, M->getRawDest(), ByteVal, M->getLength(),
+            M->getDestAlign(), M->isForceInlined(), M->getAAMetadata());
         auto *NewAccess =
-            MSSAU->createMemoryAccessAfter(NewM, nullptr, LastDef);
+            MSSAU->createMemoryAccessAfter(NewM, nullptr, MemCpyDef);
         MSSAU->insertDef(cast<MemoryDef>(NewAccess), /*RenameUses=*/true);
 
         eraseInstruction(M);
@@ -1756,7 +1969,7 @@ bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI) {
 
   BatchAAResults BAA(*AA, EEA);
   // FIXME: Not using getClobberingMemoryAccess() here due to PR54682.
-  MemoryAccess *AnyClobber = MA->getDefiningAccess();
+  MemoryAccess *AnyClobber = MemCpyDef->getDefiningAccess();
   MemoryLocation DestLoc = MemoryLocation::getForDest(M);
   const MemoryAccess *DestClobber =
       MSSA->getWalker()->getClobberingMemoryAccess(AnyClobber, DestLoc, BAA);
@@ -1823,16 +2036,10 @@ bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI) {
   // If the transfer is from a stack slot to a stack slot, then we may be able
   // to perform the stack-move optimization. See the comments in
   // performStackMoveOptzn() for more details.
-  auto *DestAlloca = dyn_cast<AllocaInst>(M->getDest());
-  if (!DestAlloca)
-    return false;
-  auto *SrcAlloca = dyn_cast<AllocaInst>(M->getSource());
-  if (!SrcAlloca)
-    return false;
   ConstantInt *Len = dyn_cast<ConstantInt>(M->getLength());
   if (Len == nullptr)
     return false;
-  if (performStackMoveOptzn(M, M, DestAlloca, SrcAlloca,
+  if (performStackMoveOptzn(M, M, M->getDest(), M->getSource(),
                             TypeSize::getFixed(Len->getZExtValue()), BAA)) {
     // Avoid invalidating the iterator.
     BBI = M->getNextNode()->getIterator();
@@ -1887,7 +2094,8 @@ bool MemCpyOptPass::isMemMoveMemSetDependency(MemMoveInst *M) {
 
   // Memset length must be sufficiently large.
   auto *MemSetLength = dyn_cast<ConstantInt>(MS->getLength());
-  if (!MemSetLength || MemSetLength->getZExtValue() < MemMoveSize)
+  if (!MemSetLength ||
+      MemSetLength->getZExtValue() < Offset.getZExtValue() + MemMoveSize)
     return false;
 
   // The destination buffer must have been memset'd.
@@ -2015,6 +2223,9 @@ bool MemCpyOptPass::processByValArgument(CallBase &CB, unsigned ArgNo) {
 /// 4. The memcpy src is not modified during the call. (ModRef check shows no
 /// Mod.)
 bool MemCpyOptPass::processImmutArgument(CallBase &CB, unsigned ArgNo) {
+  if (CB.isInAllocaArgument(ArgNo))
+    return false;
+
   BatchAAResults BAA(*AA, EEA);
   Value *ImmutArg = CB.getArgOperand(ArgNo);
 
@@ -2127,15 +2338,20 @@ bool MemCpyOptPass::iterateOnFunction(Function &F) {
         MadeChange |= processStore(SI, BI);
       else if (auto *M = dyn_cast<MemSetInst>(I))
         RepeatInstruction = processMemSet(M, BI);
+      else if (auto *M = dyn_cast<MemSetPatternInst>(I))
+        RepeatInstruction = processMemSetPattern(M, BI);
       else if (auto *M = dyn_cast<MemCpyInst>(I))
         RepeatInstruction = processMemCpy(M, BI);
       else if (auto *M = dyn_cast<MemMoveInst>(I))
         RepeatInstruction = processMemMove(M, BI);
       else if (auto *CB = dyn_cast<CallBase>(I)) {
+        bool ArgMemIsReadOnly =
+            !isModSet(CB->getMemoryEffects().getModRef(IRMemLocation::ArgMem));
         for (unsigned i = 0, e = CB->arg_size(); i != e; ++i) {
           if (CB->isByValArgument(i))
             MadeChange |= processByValArgument(*CB, i);
-          else if (CB->onlyReadsMemory(i))
+          else if (CB->getArgOperand(i)->getType()->isPointerTy() &&
+                   (CB->onlyReadsMemory(i) || ArgMemIsReadOnly))
             MadeChange |= processImmutArgument(*CB, i);
         }
       }
@@ -2153,14 +2369,13 @@ bool MemCpyOptPass::iterateOnFunction(Function &F) {
 }
 
 PreservedAnalyses MemCpyOptPass::run(Function &F, FunctionAnalysisManager &AM) {
-  auto &TLI = AM.getResult<TargetLibraryAnalysis>(F);
   auto *AA = &AM.getResult<AAManager>(F);
   auto *AC = &AM.getResult<AssumptionAnalysis>(F);
   auto *DT = &AM.getResult<DominatorTreeAnalysis>(F);
   auto *PDT = &AM.getResult<PostDominatorTreeAnalysis>(F);
   auto *MSSA = &AM.getResult<MemorySSAAnalysis>(F);
 
-  bool MadeChange = runImpl(F, &TLI, AA, AC, DT, PDT, &MSSA->getMSSA());
+  bool MadeChange = runImpl(F, AA, AC, DT, PDT, &MSSA->getMSSA());
   if (!MadeChange)
     return PreservedAnalyses::all();
 
@@ -2170,12 +2385,10 @@ PreservedAnalyses MemCpyOptPass::run(Function &F, FunctionAnalysisManager &AM) {
   return PA;
 }
 
-bool MemCpyOptPass::runImpl(Function &F, TargetLibraryInfo *TLI_,
-                            AliasAnalysis *AA_, AssumptionCache *AC_,
-                            DominatorTree *DT_, PostDominatorTree *PDT_,
-                            MemorySSA *MSSA_) {
+bool MemCpyOptPass::runImpl(Function &F, AliasAnalysis *AA_,
+                            AssumptionCache *AC_, DominatorTree *DT_,
+                            PostDominatorTree *PDT_, MemorySSA *MSSA_) {
   bool MadeChange = false;
-  TLI = TLI_;
   AA = AA_;
   AC = AC_;
   DT = DT_;

@@ -63,8 +63,7 @@ void CIRGenCXXABI::buildThisParam(CIRGenFunction &cgf,
 cir::GlobalLinkageKind CIRGenCXXABI::getCXXDestructorLinkage(
     GVALinkage linkage, const CXXDestructorDecl *dtor, CXXDtorType dt) const {
   // Delegate back to cgm by default.
-  return cgm.getCIRLinkageForDeclarator(dtor, linkage,
-                                        /*isConstantVariable=*/false);
+  return cgm.getCIRLinkageForDeclarator(dtor, linkage);
 }
 
 mlir::Value CIRGenCXXABI::loadIncomingCXXThis(CIRGenFunction &cgf) {
@@ -88,6 +87,10 @@ CharUnits CIRGenCXXABI::getArrayCookieSize(const CXXNewExpr *e) {
   return getArrayCookieSizeImpl(e->getAllocatedType());
 }
 
+CharUnits CIRGenCXXABI::getArrayCookieElementAlign(QualType elementType) const {
+  return cgm.getASTContext().getPreferredTypeAlignInChars(elementType);
+}
+
 bool CIRGenCXXABI::requiresArrayCookie(const CXXNewExpr *e) {
   // If the class's usual deallocation function takes two arguments,
   // it needs a cookie.
@@ -95,4 +98,12 @@ bool CIRGenCXXABI::requiresArrayCookie(const CXXNewExpr *e) {
     return true;
 
   return e->getAllocatedType().isDestructedType();
+}
+
+void CIRGenCXXABI::emitReturnFromThunk(CIRGenFunction &cgf, RValue rv,
+                                       QualType resultType) {
+  assert(!cgf.hasAggregateEvaluationKind(resultType) &&
+         "cannot handle aggregates");
+  mlir::Location loc = cgf.getBuilder().getUnknownLoc();
+  cgf.emitReturnOfRValue(loc, rv, resultType);
 }

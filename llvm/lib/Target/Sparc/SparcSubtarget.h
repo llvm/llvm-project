@@ -21,15 +21,20 @@
 #include "llvm/IR/DataLayout.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/TargetParser/Triple.h"
-#include <string>
+
+#define OPTIONS_STRUCT_DECL
+#include "SparcOptions.inc"
 
 #define GET_SUBTARGETINFO_HEADER
 #include "SparcGenSubtargetInfo.inc"
 
 namespace llvm {
+class SparcTargetMachine;
 class StringRef;
 
 class SparcSubtarget : public SparcGenSubtargetInfo {
+  const SparcOptions &CLOpts;
+
   // ReserveRegister[i] - Register #i is not available as a general purpose
   // register.
   BitVector ReserveRegister;
@@ -47,9 +52,11 @@ class SparcSubtarget : public SparcGenSubtargetInfo {
 
 public:
   SparcSubtarget(const StringRef &CPU, const StringRef &TuneCPU,
-                 const StringRef &FS, const TargetMachine &TM);
+                 const StringRef &FS, const SparcTargetMachine &TM);
 
   ~SparcSubtarget() override;
+
+  const SparcOptions &getCLOpts() const { return CLOpts; }
 
   const SparcInstrInfo *getInstrInfo() const override { return &InstrInfo; }
   const TargetFrameLowering *getFrameLowering() const override {
@@ -64,7 +71,16 @@ public:
 
   const SelectionDAGTargetInfo *getSelectionDAGInfo() const override;
 
+  void initLibcallLoweringInfo(LibcallLoweringInfo &Info) const override;
+
   bool enableMachineScheduler() const override;
+
+  /// Whether a LEON errata workaround is enabled. The workarounds depend on
+  /// which instructions follow each other in the layout.
+  bool hasLeonErrataWorkaround() const {
+    return insertNOPLoad() || fixTN0009() || fixTN0010() || fixTN0011() ||
+           fixTN0012() || fixTN0013();
+  }
 
 #define GET_SUBTARGETINFO_MACRO(ATTRIBUTE, DEFAULT, GETTER)                    \
   bool GETTER() const { return ATTRIBUTE; }

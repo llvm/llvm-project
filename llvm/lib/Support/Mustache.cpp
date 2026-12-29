@@ -9,8 +9,6 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
-#include <cctype>
-#include <optional>
 #include <sstream>
 
 #define DEBUG_TYPE "mustache"
@@ -34,6 +32,31 @@ static bool isContextFalsey(const json::Value *V) {
   return isFalsey(*V);
 }
 
+static void splitAndTrim(StringRef Str, SmallVectorImpl<StringRef> &Tokens) {
+  size_t CurrentPos = 0;
+  while (CurrentPos < Str.size()) {
+    // Find the next delimiter.
+    size_t DelimiterPos = Str.find('.', CurrentPos);
+
+    // If no delimiter is found, process the rest of the string.
+    if (DelimiterPos == StringRef::npos)
+      DelimiterPos = Str.size();
+
+    // Get the current part, which may have whitespace.
+    StringRef Part = Str.slice(CurrentPos, DelimiterPos);
+
+    // Manually trim the part without creating a new string object.
+    size_t Start = Part.find_first_not_of(" \t\r\n");
+    if (Start != StringRef::npos) {
+      size_t End = Part.find_last_not_of(" \t\r\n");
+      Tokens.push_back(Part.slice(Start, End + 1));
+    }
+
+    // Move past the delimiter for the next iteration.
+    CurrentPos = DelimiterPos + 1;
+  }
+}
+
 static Accessor splitMustacheString(StringRef Str, MustacheContext &Ctx) {
   // We split the mustache string into an accessor.
   // For example:
@@ -46,18 +69,12 @@ static Accessor splitMustacheString(StringRef Str, MustacheContext &Ctx) {
     // It's a literal, so it doesn't need to be saved.
     Tokens.push_back(".");
   } else {
-    while (!Str.empty()) {
-      StringRef Part;
-      std::tie(Part, Str) = Str.split('.');
-      // Each part of the accessor needs to be saved to the arena
-      // to ensure it has a stable address.
-      Tokens.push_back(Ctx.Saver.save(Part.trim()));
-    }
+    splitAndTrim(Str, Tokens);
   }
   // Now, allocate memory for the array of StringRefs in the arena.
   StringRef *ArenaTokens = Ctx.Allocator.Allocate<StringRef>(Tokens.size());
   // Copy the StringRefs from the stack vector to the arena.
-  std::copy(Tokens.begin(), Tokens.end(), ArenaTokens);
+  llvm::copy(Tokens, ArenaTokens);
   // Return an ArrayRef pointing to the stable arena memory.
   return ArrayRef<StringRef>(ArenaTokens, Tokens.size());
 }
@@ -174,18 +191,14 @@ public:
     InvertSection,
   };
 
-  ASTNode(MustacheContext &Ctx)
-      : Ctx(Ctx), Ty(Type::Root), Parent(nullptr), ParentContext(nullptr) {}
+  ASTNode(MustacheContext &Ctx) : Ctx(Ctx), Ty(Type::Root) {}
 
-  ASTNode(MustacheContext &Ctx, StringRef Body, ASTNode *Parent)
-      : Ctx(Ctx), Ty(Type::Text), Body(Body), Parent(Parent),
-        ParentContext(nullptr) {}
+  ASTNode(MustacheContext &Ctx, StringRef Body)
+      : Ctx(Ctx), Ty(Type::Text), Body(Body) {}
 
   // Constructor for Section/InvertSection/Variable/UnescapeVariable Nodes
-  ASTNode(MustacheContext &Ctx, Type Ty, ArrayRef<StringRef> Accessor,
-          ASTNode *Parent)
-      : Ctx(Ctx), Ty(Ty), Parent(Parent), AccessorValue(Accessor),
-        ParentContext(nullptr) {}
+  ASTNode(MustacheContext &Ctx, Type Ty, ArrayRef<StringRef> Accessor)
+      : Ctx(Ctx), Ty(Ty), AccessorValue(Accessor) {}
 
   void addChild(AstPtr Child) { Children.push_back(Child); };
 
@@ -193,41 +206,48 @@ public:
 
   void setIndentation(size_t NewIndentation) { Indentation = NewIndentation; };
 
-  void render(const llvm::json::Value &Data, MustacheOutputStream &OS);
+  void render(const llvm::json::Value &Data, MustacheOutputStream &OS) const;
 
 private:
+  struct Context {
+    const llvm::json::Value *Data;
+    const Context *Parent = nullptr;
+  };
+
+  void render(const Context &CurrentCtx, MustacheOutputStream &OS) const;
+
   void renderLambdas(const llvm::json::Value &Contexts,
-                     MustacheOutputStream &OS, Lambda &L);
+                     MustacheOutputStream &OS, const Lambda &L) const;
 
   void renderSectionLambdas(const llvm::json::Value &Contexts,
-                            MustacheOutputStream &OS, SectionLambda &L);
+                            MustacheOutputStream &OS,
+                            const SectionLambda &L) const;
 
   void renderPartial(const llvm::json::Value &Contexts,
-                     MustacheOutputStream &OS, ASTNode *Partial);
+                     MustacheOutputStream &OS, const ASTNode *Partial) const;
 
-  void renderChild(const llvm::json::Value &Context, MustacheOutputStream &OS);
+  void renderChild(const Context &Contexts, MustacheOutputStream &OS) const;
 
-  const llvm::json::Value *findContext();
+  const llvm::json::Value *findContext(const Context &CurrentCtx) const;
 
-  void renderRoot(const json::Value &CurrentCtx, MustacheOutputStream &OS);
-  void renderText(MustacheOutputStream &OS);
-  void renderPartial(const json::Value &CurrentCtx, MustacheOutputStream &OS);
-  void renderVariable(const json::Value &CurrentCtx, MustacheOutputStream &OS);
-  void renderUnescapeVariable(const json::Value &CurrentCtx,
-                              MustacheOutputStream &OS);
-  void renderSection(const json::Value &CurrentCtx, MustacheOutputStream &OS);
-  void renderInvertSection(const json::Value &CurrentCtx,
-                           MustacheOutputStream &OS);
+  void renderRoot(const Context &CurrentCtx, MustacheOutputStream &OS) const;
+  void renderText(MustacheOutputStream &OS) const;
+  void renderPartial(const Context &CurrentCtx, MustacheOutputStream &OS) const;
+  void renderVariable(const Context &CurrentCtx,
+                      MustacheOutputStream &OS) const;
+  void renderUnescapeVariable(const Context &CurrentCtx,
+                              MustacheOutputStream &OS) const;
+  void renderSection(const Context &CurrentCtx, MustacheOutputStream &OS) const;
+  void renderInvertSection(const Context &CurrentCtx,
+                           MustacheOutputStream &OS) const;
 
   MustacheContext &Ctx;
   Type Ty;
   size_t Indentation = 0;
   StringRef RawBody;
   StringRef Body;
-  ASTNode *Parent;
   ASTNodeList Children;
   const ArrayRef<StringRef> AccessorValue;
-  const llvm::json::Value *ParentContext;
 };
 
 // A wrapper for arena allocator for ASTNodes
@@ -236,13 +256,12 @@ static AstPtr createRootNode(MustacheContext &Ctx) {
 }
 
 static AstPtr createNode(MustacheContext &Ctx, ASTNode::Type T,
-                         ArrayRef<StringRef> A, ASTNode *Parent) {
-  return new (Ctx.Allocator.Allocate<ASTNode>()) ASTNode(Ctx, T, A, Parent);
+                         ArrayRef<StringRef> A) {
+  return new (Ctx.Allocator.Allocate<ASTNode>()) ASTNode(Ctx, T, A);
 }
 
-static AstPtr createTextNode(MustacheContext &Ctx, StringRef Body,
-                             ASTNode *Parent) {
-  return new (Ctx.Allocator.Allocate<ASTNode>()) ASTNode(Ctx, Body, Parent);
+static AstPtr createTextNode(MustacheContext &Ctx, StringRef Body) {
+  return new (Ctx.Allocator.Allocate<ASTNode>()) ASTNode(Ctx, Body);
 }
 
 // Function to check if there is meaningful text behind.
@@ -368,141 +387,99 @@ struct Tag {
   llvm_unreachable("Unknown json::Value::Kind");
 }
 
-static Tag findNextTag(StringRef Template, size_t StartPos, StringRef Open,
-                       StringRef Close) {
-  const StringLiteral TripleOpen("{{{");
-  const StringLiteral TripleClose("}}}");
-
-  size_t NormalOpenPos = Template.find(Open, StartPos);
-  size_t TripleOpenPos = Template.find(TripleOpen, StartPos);
-
-  Tag Result;
-
-  // Determine which tag comes first.
-  if (TripleOpenPos != StringRef::npos &&
-      (NormalOpenPos == StringRef::npos || TripleOpenPos <= NormalOpenPos)) {
-    // Found a triple mustache tag.
-    size_t EndPos =
-        Template.find(TripleClose, TripleOpenPos + TripleOpen.size());
-    if (EndPos == StringRef::npos)
-      return Result; // No closing tag found.
-
-    Result.TagKind = Tag::Kind::Triple;
-    Result.StartPosition = TripleOpenPos;
-    size_t ContentStart = TripleOpenPos + TripleOpen.size();
-    Result.Content = Template.substr(ContentStart, EndPos - ContentStart);
-    Result.FullMatch = Template.substr(
-        TripleOpenPos, (EndPos + TripleClose.size()) - TripleOpenPos);
-  } else if (NormalOpenPos != StringRef::npos) {
-    // Found a normal mustache tag.
-    size_t EndPos = Template.find(Close, NormalOpenPos + Open.size());
-    if (EndPos == StringRef::npos)
-      return Result; // No closing tag found.
-
-    Result.TagKind = Tag::Kind::Normal;
-    Result.StartPosition = NormalOpenPos;
-    size_t ContentStart = NormalOpenPos + Open.size();
-    Result.Content = Template.substr(ContentStart, EndPos - ContentStart);
-    Result.FullMatch =
-        Template.substr(NormalOpenPos, (EndPos + Close.size()) - NormalOpenPos);
-  }
-
-  return Result;
-}
-
-static std::optional<std::pair<StringRef, StringRef>>
-processTag(const Tag &T, SmallVectorImpl<Token> &Tokens, MustacheContext &Ctx) {
-  LLVM_DEBUG(dbgs() << "[Tag] " << T.FullMatch << ", Content: " << T.Content
-                    << ", Kind: " << tagKindToString(T.TagKind) << "\n");
-  if (T.TagKind == Tag::Kind::Triple) {
-    Tokens.emplace_back(T.FullMatch, Ctx.Saver.save("&" + T.Content), '&', Ctx);
-    return std::nullopt;
-  }
-  StringRef Interpolated = T.Content;
-  if (!Interpolated.trim().starts_with("=")) {
-    char Front = Interpolated.empty() ? ' ' : Interpolated.trim().front();
-    Tokens.emplace_back(T.FullMatch, Interpolated, Front, Ctx);
-    return std::nullopt;
-  }
-  Tokens.emplace_back(T.FullMatch, Interpolated, '=', Ctx);
-  StringRef DelimSpec = Interpolated.trim();
-  DelimSpec = DelimSpec.drop_front(1);
-  DelimSpec = DelimSpec.take_until([](char C) { return C == '='; });
-  DelimSpec = DelimSpec.trim();
-
-  std::pair<StringRef, StringRef> Ret = DelimSpec.split(' ');
-  LLVM_DEBUG(dbgs() << "[Set Delimiter] NewOpen: " << Ret.first
-                    << ", NewClose: " << Ret.second << "\n");
-  return Ret;
-}
-
 // Simple tokenizer that splits the template into tokens.
-// The mustache spec allows {{{ }}} to unescape variables,
-// but we don't support that here. An unescape variable
-// is represented only by {{& variable}}.
 static SmallVector<Token> tokenize(StringRef Template, MustacheContext &Ctx) {
   LLVM_DEBUG(dbgs() << "[Tokenize Template] \"" << Template << "\"\n");
   SmallVector<Token> Tokens;
   SmallString<8> Open("{{");
   SmallString<8> Close("}}");
-  size_t Start = 0;
+  size_t Cursor = 0;
+  size_t TextStart = 0;
 
-  while (Start < Template.size()) {
-    LLVM_DEBUG(dbgs() << "[Tokenize Loop] Start:" << Start << ", Open:'" << Open
-                      << "', Close:'" << Close << "'\n");
-    Tag T = findNextTag(Template, Start, Open, Close);
+  const StringLiteral TripleOpen("{{{");
+  const StringLiteral TripleClose("}}}");
 
-    if (T.TagKind == Tag::Kind::None) {
-      // No more tags, the rest is text.
-      Tokens.emplace_back(Template.substr(Start));
+  while (Cursor < Template.size()) {
+    StringRef TemplateSuffix = Template.substr(Cursor);
+    StringRef TagOpen, TagClose;
+    Tag::Kind Kind;
+
+    // Determine which tag we've encountered.
+    if (TemplateSuffix.starts_with(TripleOpen)) {
+      Kind = Tag::Kind::Triple;
+      TagOpen = TripleOpen;
+      TagClose = TripleClose;
+    } else if (TemplateSuffix.starts_with(Open)) {
+      Kind = Tag::Kind::Normal;
+      TagOpen = Open;
+      TagClose = Close;
+    } else {
+      // Not at a tag, continue scanning.
+      ++Cursor;
+      continue;
+    }
+
+    // Found a tag, first add the preceding text.
+    if (Cursor > TextStart)
+      Tokens.emplace_back(Template.slice(TextStart, Cursor));
+
+    // Find the closing tag.
+    size_t EndPos = Template.find(TagClose, Cursor + TagOpen.size());
+    if (EndPos == StringRef::npos) {
+      // No closing tag, the rest is text.
+      Tokens.emplace_back(Template.substr(Cursor));
+      TextStart = Cursor = Template.size();
       break;
     }
 
-    // Add the text before the tag.
-    if (T.StartPosition > Start) {
-      StringRef Text = Template.substr(Start, T.StartPosition - Start);
-      Tokens.emplace_back(Text);
+    // Extract tag content and full match.
+    size_t ContentStart = Cursor + TagOpen.size();
+    StringRef Content = Template.substr(ContentStart, EndPos - ContentStart);
+    StringRef FullMatch =
+        Template.substr(Cursor, (EndPos + TagClose.size()) - Cursor);
+
+    // Process the tag (inlined logic from processTag).
+    LLVM_DEBUG(dbgs() << "[Tag] " << FullMatch << ", Content: " << Content
+                      << ", Kind: " << tagKindToString(Kind) << "\n");
+    if (Kind == Tag::Kind::Triple) {
+      Tokens.emplace_back(FullMatch, Ctx.Saver.save("&" + Content), '&', Ctx);
+    } else { // Normal Tag
+      StringRef Interpolated = Content;
+      if (!Interpolated.trim().starts_with("=")) {
+        char Front = Interpolated.empty() ? ' ' : Interpolated.trim().front();
+        Tokens.emplace_back(FullMatch, Interpolated, Front, Ctx);
+      } else { // Set Delimiter
+        Tokens.emplace_back(FullMatch, Interpolated, '=', Ctx);
+        StringRef DelimSpec = Interpolated.trim();
+        DelimSpec = DelimSpec.drop_front(1);
+        DelimSpec = DelimSpec.take_until([](char C) { return C == '='; });
+        DelimSpec = DelimSpec.trim();
+
+        auto [NewOpen, NewClose] = DelimSpec.split(' ');
+        LLVM_DEBUG(dbgs() << "[Set Delimiter] NewOpen: " << NewOpen
+                          << ", NewClose: " << NewClose << "\n");
+        Open = NewOpen;
+        Close = NewClose;
+      }
     }
 
-    if (auto NewDelims = processTag(T, Tokens, Ctx)) {
-      std::tie(Open, Close) = *NewDelims;
-    }
-
-    // Move past the tag.
-    Start = T.StartPosition + T.FullMatch.size();
+    // Move past the tag for the next iteration.
+    Cursor += FullMatch.size();
+    TextStart = Cursor;
   }
 
-  // Fix up white spaces for:
-  //   - open sections
-  //   - inverted sections
-  //   - close sections
-  //   - comments
-  //
-  // This loop attempts to find standalone tokens and tries to trim out
-  // the surrounding whitespace.
-  // For example:
-  // if you have the template string
-  //  {{#section}} \n Example \n{{/section}}
-  // The output should would be
-  // For example:
-  //  \n Example \n
+  // Add any remaining text after the last tag.
+  if (TextStart < Template.size())
+    Tokens.emplace_back(Template.substr(TextStart));
+
+  // Fix up white spaces for standalone tags.
   size_t LastIdx = Tokens.size() - 1;
   for (size_t Idx = 0, End = Tokens.size(); Idx < End; ++Idx) {
     Token &CurrentToken = Tokens[Idx];
     Token::Type CurrentType = CurrentToken.getType();
-    // Check if token type requires cleanup.
-    bool RequiresCleanUp = requiresCleanUp(CurrentType);
-
-    if (!RequiresCleanUp)
+    if (!requiresCleanUp(CurrentType))
       continue;
 
-    // We adjust the token body if there's no text behind or ahead.
-    // A token is considered to have no text ahead if the right of the previous
-    // token is a newline followed by spaces.
-    // A token is considered to have no text behind if the left of the next
-    // token is spaces followed by a newline.
-    // eg.
-    //  "Line 1\n {{#section}} \n Line 2 \n {{/section}} \n Line 3"
     bool HasTextBehind = hasTextBehind(Idx, Tokens);
     bool HasTextAhead = hasTextAhead(Idx, Tokens);
 
@@ -519,7 +496,7 @@ static SmallVector<Token> tokenize(StringRef Template, MustacheContext &Ctx) {
 class EscapeStringStream : public MustacheOutputStream {
 public:
   explicit EscapeStringStream(llvm::raw_ostream &WrappedStream,
-                              EscapeMap &Escape)
+                              const EscapeMap &Escape)
       : Escape(Escape), EscapeChars(Escape.keys().begin(), Escape.keys().end()),
         WrappedStream(WrappedStream) {
     SetUnbuffered();
@@ -544,7 +521,7 @@ protected:
         WrappedStream << Data.substr(Start, Next - Start);
 
       // Look up and write the escaped version of the character.
-      WrappedStream << Escape[Data[Next]];
+      WrappedStream << Escape.find(Data[Next])->second;
       Start = Next + 1;
     }
   }
@@ -552,7 +529,7 @@ protected:
   uint64_t current_pos() const override { return WrappedStream.tell(); }
 
 private:
-  EscapeMap &Escape;
+  const EscapeMap &Escape;
   SmallString<8> EscapeChars;
   llvm::raw_ostream &WrappedStream;
 };
@@ -618,13 +595,20 @@ private:
 
 void Parser::parseSection(ASTNode *Parent, ASTNode::Type Ty,
                           const Accessor &A) {
-  AstPtr CurrentNode = createNode(Ctx, Ty, A, Parent);
+  AstPtr CurrentNode = createNode(Ctx, Ty, A);
   size_t Start = CurrentPtr;
   parseMustache(CurrentNode);
   const size_t End = CurrentPtr - 1;
+
+  size_t RawBodySize = 0;
+  for (size_t I = Start; I < End; ++I)
+    RawBodySize += Tokens[I].RawBody.size();
+
   SmallString<128> RawBody;
-  for (std::size_t I = Start; I < End; I++)
+  RawBody.reserve(RawBodySize);
+  for (std::size_t I = Start; I < End; ++I)
     RawBody += Tokens[I].RawBody;
+
   CurrentNode->setRawBody(Ctx.Saver.save(StringRef(RawBody)));
   Parent->addChild(CurrentNode);
 }
@@ -647,22 +631,22 @@ void Parser::parseMustache(ASTNode *Parent) {
 
     switch (CurrentToken.getType()) {
     case Token::Type::Text: {
-      CurrentNode = createTextNode(Ctx, CurrentToken.TokenBody, Parent);
+      CurrentNode = createTextNode(Ctx, CurrentToken.TokenBody);
       Parent->addChild(CurrentNode);
       break;
     }
     case Token::Type::Variable: {
-      CurrentNode = createNode(Ctx, ASTNode::Variable, A, Parent);
+      CurrentNode = createNode(Ctx, ASTNode::Variable, A);
       Parent->addChild(CurrentNode);
       break;
     }
     case Token::Type::UnescapeVariable: {
-      CurrentNode = createNode(Ctx, ASTNode::UnescapeVariable, A, Parent);
+      CurrentNode = createNode(Ctx, ASTNode::UnescapeVariable, A);
       Parent->addChild(CurrentNode);
       break;
     }
     case Token::Type::Partial: {
-      CurrentNode = createNode(Ctx, ASTNode::Partial, A, Parent);
+      CurrentNode = createNode(Ctx, ASTNode::Partial, A);
       CurrentNode->setIndentation(CurrentToken.getIndentation());
       Parent->addChild(CurrentNode);
       break;
@@ -717,127 +701,130 @@ static void toMustacheString(const json::Value &Data, raw_ostream &OS) {
   }
 }
 
-void ASTNode::renderRoot(const json::Value &CurrentCtx,
-                         MustacheOutputStream &OS) {
+void ASTNode::renderRoot(const Context &CurrentCtx,
+                         MustacheOutputStream &OS) const {
   renderChild(CurrentCtx, OS);
 }
 
-void ASTNode::renderText(MustacheOutputStream &OS) { OS << Body; }
+void ASTNode::renderText(MustacheOutputStream &OS) const { OS << Body; }
 
-void ASTNode::renderPartial(const json::Value &CurrentCtx,
-                            MustacheOutputStream &OS) {
+void ASTNode::renderPartial(const Context &CurrentCtx,
+                            MustacheOutputStream &OS) const {
   LLVM_DEBUG(dbgs() << "[Render Partial] Accessor:" << AccessorValue[0]
                     << ", Indentation:" << Indentation << "\n");
   auto Partial = Ctx.Partials.find(AccessorValue[0]);
   if (Partial != Ctx.Partials.end())
-    renderPartial(CurrentCtx, OS, Partial->getValue());
+    renderPartial(*CurrentCtx.Data, OS, Partial->getValue());
 }
 
-void ASTNode::renderVariable(const json::Value &CurrentCtx,
-                             MustacheOutputStream &OS) {
+void ASTNode::renderVariable(const Context &CurrentCtx,
+                             MustacheOutputStream &OS) const {
   auto Lambda = Ctx.Lambdas.find(AccessorValue[0]);
   if (Lambda != Ctx.Lambdas.end()) {
-    renderLambdas(CurrentCtx, OS, Lambda->getValue());
-  } else if (const json::Value *ContextPtr = findContext()) {
+    renderLambdas(*CurrentCtx.Data, OS, Lambda->getValue());
+  } else if (const json::Value *ContextPtr = findContext(CurrentCtx)) {
     EscapeStringStream ES(OS, Ctx.Escapes);
     toMustacheString(*ContextPtr, ES);
   }
 }
 
-void ASTNode::renderUnescapeVariable(const json::Value &CurrentCtx,
-                                     MustacheOutputStream &OS) {
+void ASTNode::renderUnescapeVariable(const Context &CurrentCtx,
+                                     MustacheOutputStream &OS) const {
   LLVM_DEBUG(dbgs() << "[Render UnescapeVariable] Accessor:" << AccessorValue[0]
                     << "\n");
   auto Lambda = Ctx.Lambdas.find(AccessorValue[0]);
   if (Lambda != Ctx.Lambdas.end()) {
-    renderLambdas(CurrentCtx, OS, Lambda->getValue());
-  } else if (const json::Value *ContextPtr = findContext()) {
+    renderLambdas(*CurrentCtx.Data, OS, Lambda->getValue());
+  } else if (const json::Value *ContextPtr = findContext(CurrentCtx)) {
     OS.suspendIndentation();
     toMustacheString(*ContextPtr, OS);
     OS.resumeIndentation();
   }
 }
 
-void ASTNode::renderSection(const json::Value &CurrentCtx,
-                            MustacheOutputStream &OS) {
+void ASTNode::renderSection(const Context &CurrentCtx,
+                            MustacheOutputStream &OS) const {
   auto SectionLambda = Ctx.SectionLambdas.find(AccessorValue[0]);
   if (SectionLambda != Ctx.SectionLambdas.end()) {
-    renderSectionLambdas(CurrentCtx, OS, SectionLambda->getValue());
+    renderSectionLambdas(*CurrentCtx.Data, OS, SectionLambda->getValue());
     return;
   }
 
-  const json::Value *ContextPtr = findContext();
+  const json::Value *ContextPtr = findContext(CurrentCtx);
   if (isContextFalsey(ContextPtr))
     return;
 
   if (const json::Array *Arr = ContextPtr->getAsArray()) {
     for (const json::Value &V : *Arr)
-      renderChild(V, OS);
+      renderChild(Context{&V, &CurrentCtx}, OS);
     return;
   }
-  renderChild(*ContextPtr, OS);
+  renderChild(Context{ContextPtr, &CurrentCtx}, OS);
 }
 
-void ASTNode::renderInvertSection(const json::Value &CurrentCtx,
-                                  MustacheOutputStream &OS) {
+void ASTNode::renderInvertSection(const Context &CurrentCtx,
+                                  MustacheOutputStream &OS) const {
   bool IsLambda = Ctx.SectionLambdas.contains(AccessorValue[0]);
-  const json::Value *ContextPtr = findContext();
+  const json::Value *ContextPtr = findContext(CurrentCtx);
   if (isContextFalsey(ContextPtr) && !IsLambda) {
     renderChild(CurrentCtx, OS);
   }
 }
 
-void ASTNode::render(const llvm::json::Value &Data, MustacheOutputStream &OS) {
+void ASTNode::render(const llvm::json::Value &Data,
+                     MustacheOutputStream &OS) const {
+  render(Context{&Data, nullptr}, OS);
+}
+
+void ASTNode::render(const Context &CurrentCtx,
+                     MustacheOutputStream &OS) const {
   if (Ty != Root && Ty != Text && AccessorValue.empty())
     return;
-  // Set the parent context to the incoming context so that we
-  // can walk up the context tree correctly in findContext().
-  ParentContext = &Data;
 
   switch (Ty) {
   case Root:
-    renderRoot(Data, OS);
+    renderRoot(CurrentCtx, OS);
     return;
   case Text:
     renderText(OS);
     return;
   case Partial:
-    renderPartial(Data, OS);
+    renderPartial(CurrentCtx, OS);
     return;
   case Variable:
-    renderVariable(Data, OS);
+    renderVariable(CurrentCtx, OS);
     return;
   case UnescapeVariable:
-    renderUnescapeVariable(Data, OS);
+    renderUnescapeVariable(CurrentCtx, OS);
     return;
   case Section:
-    renderSection(Data, OS);
+    renderSection(CurrentCtx, OS);
     return;
   case InvertSection:
-    renderInvertSection(Data, OS);
+    renderInvertSection(CurrentCtx, OS);
     return;
   }
   llvm_unreachable("Invalid ASTNode type");
 }
 
-const json::Value *ASTNode::findContext() {
+const json::Value *ASTNode::findContext(const Context &CurrentCtx) const {
   // The mustache spec allows for dot notation to access nested values
   // a single dot refers to the current context.
   // We attempt to find the JSON context in the current node, if it is not
-  // found, then we traverse the parent nodes to find the context until we
-  // reach the root node or the context is found.
+  // found, then we traverse the parent contexts to find the context until we
+  // reach the root context or the context is found.
   if (AccessorValue.empty())
     return nullptr;
   if (AccessorValue[0] == ".")
-    return ParentContext;
+    return CurrentCtx.Data;
 
-  const json::Object *CurrentContext = ParentContext->getAsObject();
+  const json::Object *CurrentContext = CurrentCtx.Data->getAsObject();
   StringRef CurrentAccessor = AccessorValue[0];
-  ASTNode *CurrentParent = Parent;
+  const Context *CurrentParent = CurrentCtx.Parent;
 
   while (!CurrentContext || !CurrentContext->get(CurrentAccessor)) {
-    if (CurrentParent->Ty != Root) {
-      CurrentContext = CurrentParent->ParentContext->getAsObject();
+    if (CurrentParent) {
+      CurrentContext = CurrentParent->Data->getAsObject();
       CurrentParent = CurrentParent->Parent;
       continue;
     }
@@ -859,21 +846,22 @@ const json::Value *ASTNode::findContext() {
   return Context;
 }
 
-void ASTNode::renderChild(const json::Value &Contexts,
-                          MustacheOutputStream &OS) {
-  for (ASTNode &Child : Children)
+void ASTNode::renderChild(const Context &Contexts,
+                          MustacheOutputStream &OS) const {
+  for (const ASTNode &Child : Children)
     Child.render(Contexts, OS);
 }
 
 void ASTNode::renderPartial(const json::Value &Contexts,
-                            MustacheOutputStream &OS, ASTNode *Partial) {
+                            MustacheOutputStream &OS,
+                            const ASTNode *Partial) const {
   LLVM_DEBUG(dbgs() << "[Render Partial Indentation] Indentation: " << Indentation << "\n");
   AddIndentationStringStream IS(OS, Indentation);
   Partial->render(Contexts, IS);
 }
 
 void ASTNode::renderLambdas(const llvm::json::Value &Contexts,
-                            MustacheOutputStream &OS, Lambda &L) {
+                            MustacheOutputStream &OS, const Lambda &L) const {
   json::Value LambdaResult = L();
   std::string LambdaStr;
   raw_string_ostream Output(LambdaStr);
@@ -890,7 +878,8 @@ void ASTNode::renderLambdas(const llvm::json::Value &Contexts,
 }
 
 void ASTNode::renderSectionLambdas(const llvm::json::Value &Contexts,
-                                   MustacheOutputStream &OS, SectionLambda &L) {
+                                   MustacheOutputStream &OS,
+                                   const SectionLambda &L) const {
   json::Value Return = L(RawBody.str());
   if (isFalsey(Return))
     return;
@@ -902,7 +891,8 @@ void ASTNode::renderSectionLambdas(const llvm::json::Value &Contexts,
   LambdaNode->render(Contexts, OS);
 }
 
-void Template::render(const llvm::json::Value &Data, llvm::raw_ostream &OS) {
+void Template::render(const llvm::json::Value &Data,
+                      llvm::raw_ostream &OS) const {
   RawMustacheOutputStream MOS(OS);
   Tree->render(Data, MOS);
 }
@@ -915,11 +905,11 @@ void Template::registerPartial(std::string Name, std::string Partial) {
 }
 
 void Template::registerLambda(std::string Name, Lambda L) {
-  Ctx.Lambdas[Name] = L;
+  Ctx.Lambdas[Name] = std::move(L);
 }
 
 void Template::registerLambda(std::string Name, SectionLambda L) {
-  Ctx.SectionLambdas[Name] = L;
+  Ctx.SectionLambdas[Name] = std::move(L);
 }
 
 void Template::overrideEscapeCharacters(EscapeMap E) {

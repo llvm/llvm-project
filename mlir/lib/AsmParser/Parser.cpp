@@ -47,6 +47,7 @@
 #include "llvm/Support/Alignment.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Endian.h"
+#include "llvm/Support/Error.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/PrettyStackTrace.h"
@@ -198,6 +199,45 @@ InFlightDiagnostic Parser::emitError(const Twine &message) {
   return emitError(SMLoc::getFromPointer(loc.getPointer() - 1), message);
 }
 
+/// Find the start of a line comment (`//`) in the given string, ignoring
+/// occurrences inside string literals. Returns StringRef::npos if no comment
+/// is found.
+static size_t findCommentStart(StringRef line) {
+  // Fast path: no comment in line at all.
+  size_t slashPos = line.find("//");
+  if (slashPos == StringRef::npos)
+    return StringRef::npos;
+
+  // Fast path: comment at start of line, or no quote before the '//'.
+  if (slashPos == 0)
+    return 0;
+  size_t quotePos = line.find('"');
+  if (quotePos == StringRef::npos || quotePos > slashPos)
+    return slashPos;
+
+  // A quote appears before '//'. Parse carefully to handle string literals.
+  bool inString = false;
+  for (size_t i = 0, e = line.size(); i < e; ++i) {
+    char c = line[i];
+    if (inString) {
+      // Skip escaped characters inside strings.
+      if (c == '\\') {
+        ++i;
+        continue;
+      }
+      if (c == '"')
+        inString = false;
+    } else {
+      if (c == '"') {
+        inString = true;
+      } else if (c == '/' && i + 1 < e && line[i + 1] == '/') {
+        return i;
+      }
+    }
+  }
+  return StringRef::npos;
+}
+
 InFlightDiagnostic Parser::emitError(SMLoc loc, const Twine &message) {
   auto diag = mlir::emitError(getEncodedSourceLocation(loc), message);
 
@@ -247,16 +287,15 @@ InFlightDiagnostic Parser::emitWrongTokenError(const Twine &message) {
     // Drop the \n so we emit the diagnostic at the end of the line.
     startOfBuffer = startOfBuffer.drop_back();
 
-    // Check to see if the preceding line has a comment on it.  We assume that a
-    // `//` is the start of a comment, which is mostly correct.
-    // TODO: This will do the wrong thing for // in a string literal.
+    // Check to see if the preceding line has a comment on it.
     auto prevLine = startOfBuffer;
     size_t newLineIndex = prevLine.find_last_of("\n\r");
     if (newLineIndex != StringRef::npos)
       prevLine = prevLine.drop_front(newLineIndex);
 
-    // If we find a // in the current line, then emit the diagnostic before it.
-    size_t commentStart = prevLine.find("//");
+    // If we find a // in the current line (outside of string literals), then
+    // emit the diagnostic before it.
+    size_t commentStart = findCommentStart(prevLine);
     if (commentStart != StringRef::npos)
       startOfBuffer = startOfBuffer.drop_back(prevLine.size() - commentStart);
   }
@@ -363,13 +402,25 @@ ParseResult Parser::parseFloatFromLiteral(std::optional<APFloat> &result,
                                           const llvm::fltSemantics &semantics) {
   // Check for a floating point value.
   if (tok.is(Token::floatliteral)) {
-    auto val = tok.getFloatingPointValue();
-    if (!val)
-      return emitError(tok.getLoc()) << "floating point value too large";
+    // A type with no signed representation, such as f8E8M0FNU, has no encoding
+    // for this value at all; negating below would keep the sign bit and
+    // produce a value that asserts when it is printed.
+    if (isNegative && !APFloat::semanticsHasSignedRepr(semantics))
+      return emitError(tok.getLoc())
+             << "negative floating point literal for a type with no signed "
+                "representation";
 
-    result.emplace(isNegative ? -*val : *val);
-    bool unused;
-    result->convert(semantics, APFloat::rmNearestTiesToEven, &unused);
+    // Parse with the requested semantics directly. Going through a double
+    // first would lose range and precision for wider semantics, such as f80.
+    // The lexer only forms a float literal token for a spelling that APFloat
+    // can parse, so this cannot fail.
+    APFloat value(semantics);
+    llvm::cantFail(value.convertFromString(tok.getSpelling(),
+                                           APFloat::rmNearestTiesToEven));
+
+    if (isNegative)
+      value.changeSign();
+    result.emplace(std::move(value));
     return success();
   }
 
@@ -407,8 +458,8 @@ Parser::parseFloatFromIntegerLiteral(std::optional<APFloat> &result,
                      "hexadecimal float constant out of range for type");
   }
 
-  APInt truncatedValue(typeSizeInBits, intValue.getNumWords(),
-                       intValue.getRawData());
+  APInt truncatedValue(typeSizeInBits,
+                       ArrayRef(intValue.getRawData(), intValue.getNumWords()));
   result.emplace(semantics, truncatedValue);
   return success();
 }
@@ -753,6 +804,13 @@ private:
     /// The location that the Value was defined at.
     SMLoc loc;
   };
+  /// This class represents a forward reference to a Value.
+  struct ForwardRefInfo {
+    /// The id of the name scope the reference was made in.
+    unsigned scopeId;
+    /// The location of the first reference.
+    SMLoc loc;
+  };
 
   /// Returns the info for a block at the current scope for the given name.
   BlockDefinition &getBlockInfoByName(StringRef name) {
@@ -782,6 +840,11 @@ private:
     return forwardRefPlaceholders.count(value);
   }
 
+  /// Return the id of the current name scope.
+  unsigned getCurrentScopeId() const {
+    return isolatedNameScopes.back().scopeIds.back();
+  }
+
   /// This struct represents an isolated SSA name scope. This scope may contain
   /// other nested non-isolated scopes. These scopes are used for operations
   /// that are known to be isolated to allow for reusing names within their
@@ -793,10 +856,14 @@ private:
     }
 
     /// Push a nested name scope.
-    void pushSSANameScope() { definitionsPerScope.push_back({}); }
+    void pushSSANameScope(unsigned scopeId) {
+      scopeIds.push_back(scopeId);
+      definitionsPerScope.push_back({});
+    }
 
     /// Pop a nested name scope.
     void popSSANameScope() {
+      scopeIds.pop_back();
       for (auto &def : definitionsPerScope.pop_back_val())
         values.erase(def.getKey());
     }
@@ -807,10 +874,16 @@ private:
 
     /// This keeps track of all of the values defined by a specific name scope.
     SmallVector<llvm::StringSet<>, 2> definitionsPerScope;
+
+    /// The id of each nested name scope, parallel to definitionsPerScope.
+    SmallVector<unsigned, 2> scopeIds;
   };
 
   /// A list of isolated name scopes.
   SmallVector<IsolatedSSANameScope, 2> isolatedNameScopes;
+
+  /// Counter for assigning unique name scope ids.
+  unsigned nextScopeId = 0;
 
   /// This keeps track of the block names as well as the location of the first
   /// reference for each nested name scope. This is used to diagnose invalid
@@ -818,9 +891,10 @@ private:
   SmallVector<DenseMap<StringRef, BlockDefinition>, 2> blocksByName;
   SmallVector<DenseMap<Block *, SMLoc>, 2> forwardRef;
 
-  /// These are all of the placeholders we've made along with the location of
-  /// their first reference, to allow checking for use of undefined values.
-  DenseMap<Value, SMLoc> forwardRefPlaceholders;
+  /// These are all of the placeholders we've made along with the location and
+  /// scope of their first reference, to allow checking for use of undefined
+  /// values.
+  DenseMap<Value, ForwardRefInfo> forwardRefPlaceholders;
 
   /// Operations that define the placeholders. These are kept until the end of
   /// of the lifetime of the parser because some custom parsers may store
@@ -880,7 +954,7 @@ ParseResult OperationParser::finalize() {
     SmallVector<const char *, 4> errors;
     // Iteration over the map isn't deterministic, so sort by source location.
     for (auto entry : forwardRefPlaceholders)
-      errors.push_back(entry.second.getPointer());
+      errors.push_back(entry.second.loc.getPointer());
     llvm::array_pod_sort(errors.begin(), errors.end());
 
     for (const char *entry : errors) {
@@ -948,7 +1022,7 @@ void OperationParser::pushSSANameScope(bool isIsolated) {
   // Push back a new name definition scope.
   if (isIsolated)
     isolatedNameScopes.push_back({});
-  isolatedNameScopes.back().pushSSANameScope();
+  isolatedNameScopes.back().pushSSANameScope(nextScopeId++);
 }
 
 ParseResult OperationParser::popSSANameScope() {
@@ -1009,6 +1083,17 @@ ParseResult OperationParser::addDefinition(UnresolvedOperand useInfo,
                   useInfo.number, "' has type ", value.getType())
           .attachNote(getEncodedSourceLocation(entries[useInfo.number].loc))
           .append("previously used here with type ", existing.getType());
+    }
+
+    // The use must be in this scope or in a scope nested in it. Scope ids only
+    // grow, so a smaller id means the use is in an enclosing or sibling region.
+    unsigned refScopeId = forwardRefPlaceholders.lookup(existing).scopeId;
+    if (getCurrentScopeId() > refScopeId) {
+      return emitError(useInfo.location)
+          .append("SSA value '", useInfo.name,
+                  "' is used outside the region that defines it")
+          .attachNote(getEncodedSourceLocation(entries[useInfo.number].loc))
+          .append("used here");
     }
 
     // If it was a forward reference, update everything that used it to use
@@ -1198,9 +1283,9 @@ Value OperationParser::createForwardRefPlaceholder(SMLoc loc, Type type) {
   auto name = OperationName("builtin.unrealized_conversion_cast", getContext());
   auto *op = Operation::create(
       getEncodedSourceLocation(loc), name, type, /*operands=*/{},
-      /*attributes=*/NamedAttrList(), /*properties=*/nullptr,
+      /*attributes=*/NamedAttrList(), /*properties=*/PropertyRef(),
       /*successors=*/{}, /*numRegions=*/0);
-  forwardRefPlaceholders[op->getResult(0)] = loc;
+  forwardRefPlaceholders[op->getResult(0)] = {getCurrentScopeId(), loc};
   forwardRefOps.insert(op);
   return op->getResult(0);
 }
@@ -1774,19 +1859,21 @@ public:
     SmallVector<UnresolvedOperand, 2> dimOperands;
     SmallVector<UnresolvedOperand, 1> symOperands;
 
-    auto parseElement = [&](bool isSymbol) -> ParseResult {
+    auto parseElement = [&]() -> FailureOr<UnresolvedOperand> {
       UnresolvedOperand operand;
       if (parseOperand(operand))
-        return failure();
+        return {};
+      return operand;
+    };
+    auto addOperand = [&](bool isSymbol, UnresolvedOperand operand) {
       if (isSymbol)
         symOperands.push_back(operand);
       else
         dimOperands.push_back(operand);
-      return success();
     };
 
     AffineMap map;
-    if (parser.parseAffineMapOfSSAIds(map, parseElement, delimiter))
+    if (parser.parseAffineMapOfSSAIds(map, parseElement, addOperand, delimiter))
       return failure();
     // Add AffineMap attribute.
     if (map) {
@@ -1803,20 +1890,22 @@ public:
   /// Parse an AffineExpr of SSA ids.
   ParseResult
   parseAffineExprOfSSAIds(SmallVectorImpl<UnresolvedOperand> &dimOperands,
-                          SmallVectorImpl<UnresolvedOperand> &symbOperands,
+                          SmallVectorImpl<UnresolvedOperand> &symOperands,
                           AffineExpr &expr) override {
-    auto parseElement = [&](bool isSymbol) -> ParseResult {
+    auto parseElement = [&]() -> FailureOr<UnresolvedOperand> {
       UnresolvedOperand operand;
       if (parseOperand(operand))
-        return failure();
+        return {};
+      return operand;
+    };
+    auto addOperand = [&](bool isSymbol, UnresolvedOperand operand) {
       if (isSymbol)
-        symbOperands.push_back(operand);
+        symOperands.push_back(operand);
       else
         dimOperands.push_back(operand);
-      return success();
     };
 
-    return parser.parseAffineExprOfSSAIds(expr, parseElement);
+    return parser.parseAffineExprOfSSAIds(expr, parseElement, addOperand);
   }
 
   //===--------------------------------------------------------------------===//
@@ -2131,7 +2220,7 @@ OperationParser::parseCustomOperation(ArrayRef<ResultRecord> resultIDs) {
     parseAssemblyFn = *dialectHook;
   }
   getState().defaultDialectStack.push_back(defaultDialect);
-  auto restoreDefaultDialect = llvm::make_scope_exit(
+  llvm::scope_exit restoreDefaultDialect(
       [&]() { getState().defaultDialectStack.pop_back(); });
 
   // If the custom op parser crashes, produce some indication to help
@@ -2277,7 +2366,7 @@ ParseResult OperationParser::parseRegionBody(Region &region, SMLoc startLoc,
 
   // Parse the first block directly to allow for it to be unnamed.
   auto owningBlock = std::make_unique<Block>();
-  auto failureCleanup = llvm::make_scope_exit([&] {
+  llvm::scope_exit failureCleanup([&] {
     if (owningBlock) {
       // If parsing failed, as indicated by the fact that `owningBlock` still
       // owns the block, drop all forward references from preceding operations
@@ -2382,7 +2471,7 @@ ParseResult OperationParser::parseBlock(Block *&block) {
   // only in the case of a successful parse. This ensures that the Block
   // allocated is released if the parse fails and control returns early.
   std::unique_ptr<Block> inflightBlock;
-  auto cleanupOnFailure = llvm::make_scope_exit([&] {
+  llvm::scope_exit cleanupOnFailure([&] {
     if (inflightBlock)
       inflightBlock->dropAllDefinedValueUses();
   });
@@ -2517,10 +2606,15 @@ ParseResult OperationParser::parseOptionalBlockArgList(Block *owner) {
 
 ParseResult OperationParser::codeCompleteSSAUse() {
   for (IsolatedSSANameScope &scope : isolatedNameScopes) {
-    for (auto &it : scope.values) {
-      if (it.second.empty())
-        continue;
-      Value frontValue = it.second.front().value;
+    // Collect and sort SSA value names for deterministic completion ordering.
+    SmallVector<StringRef> sortedNames;
+    for (auto &it : scope.values)
+      if (!it.second.empty())
+        sortedNames.push_back(it.getKey());
+    llvm::sort(sortedNames);
+
+    for (StringRef name : sortedNames) {
+      Value frontValue = scope.values[name].front().value;
 
       std::string detailData;
       llvm::raw_string_ostream detailOS(detailData);
@@ -2541,11 +2635,11 @@ ParseResult OperationParser::codeCompleteSSAUse() {
       // FIXME: We should define a policy for packed values, e.g. with a limit
       // on the detail size, but it isn't clear what would be useful right now.
       // For now we just only emit the first type.
-      if (it.second.size() > 1)
+      if (scope.values[name].size() > 1)
         detailOS << ", ...";
 
       state.codeCompleteContext->appendSSAValueCompletion(
-          it.getKey(), std::move(detailData));
+          name, std::move(detailData));
     }
   }
 

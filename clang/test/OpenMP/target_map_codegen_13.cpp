@@ -38,12 +38,12 @@
 // CK14-LABEL: @.__omp_offloading_{{.*}}foo{{.*}}_l{{[0-9]+}}.region_id = weak constant i8 0
 
 
-// CK14-DAG: [[SIZES:@.+]] = {{.+}}constant [4 x i64] [i64 0, i64 4, i64 8, i64 4]
+// CK14-DAG: [[SIZES:@.+]] = {{.+}}constant [5 x i64] [i64 0, i64 4, i64 8, i64 4, i64 0]
 // Map types:
 // - OMP_MAP_TARGET_PARAM = 32
 // - OMP_MAP_TO + OMP_MAP_FROM | OMP_MAP_IMPLICIT | OMP_MAP_MEMBER_OF = 281474976711171
 // - OMP_MAP_PRIVATE_VAL + OMP_MAP_TARGET_PARAM | OMP_MAP_IMPLICIT = 800
-// CK14-DAG: [[TYPES:@.+]] = {{.+}}constant [4 x i64] [i64 32, i64 281474976711171, i64 281474976711171, i64 800]
+// CK14-DAG: [[TYPES:@.+]] = {{.+}}constant [5 x i64] [i64 32, i64 281474976711171, i64 281474976711171, i64 800, i64 288]
 
 class SSS {
 public:
@@ -67,45 +67,50 @@ void implicit_maps_class (int a){
 
   // CK14: define {{.*}}void @{{.+}}foo{{.+}}(ptr {{[^,]+}}, i32 {{[^,]+}})
   // CK14-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-  // CK14-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-  // CK14-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-  // CK14-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-  // CK14-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-  // CK14-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 4
-  // CK14-DAG: store ptr [[SIZES:%.+]], ptr [[SARG]]
-  // CK14-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-  // CK14-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-  // CK14-DAG: [[SIZES]] = getelementptr inbounds {{.+}}[[S:%[^,]+]], i32 0, i32 0
+  // CK14-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+  // CK14-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+  // CK14-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+  // CK14-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+  // CK14-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+  // CK14-64-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 24
+  // CK14-32-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 16
+  // CK14-DAG: store ptr [[S:%[^,]+]], ptr [[SARG]]
 
-  // CK14-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-  // CK14-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
-  // CK14-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i32 0, i32 0
+  // CK14-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+  // CK14-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
+  // CK14-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], {{i32|i64}} 0
   // CK14-DAG: store ptr [[DECL:%.+]], ptr [[BP0]]
   // CK14-DAG: store ptr [[A:%.+]], ptr [[P0]]
   // CK14-DAG: store i64 %{{.+}}, ptr [[S0]]
 
-  // CK14-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 1
-  // CK14-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 1
+  // CK14-64-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i64 8
+  // CK14-32-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 4
+  // CK14-64-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i64 8
+  // CK14-32-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 4
   // CK14-DAG: store ptr [[DECL]], ptr [[BP1]]
   // CK14-DAG: store ptr [[A]], ptr [[P1]]
 
-  // CK14-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 2
-  // CK14-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 2
+  // CK14-64-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i64 16
+  // CK14-32-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 8
+  // CK14-64-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[PS]], i64 16
+  // CK14-32-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 8
   // CK14-DAG: store ptr [[DECL]], ptr [[BP2]]
   // CK14-DAG: store ptr %{{.+}}, ptr [[P2]]
 
-  // CK14-DAG: [[BP3:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 3
-  // CK14-DAG: [[P3:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 3
+  // CK14-64-DAG: [[BP3:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i64 24
+  // CK14-32-DAG: [[BP3:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 12
+  // CK14-64-DAG: [[P3:%.+]] = getelementptr inbounds {{.+}}[[PS]], i64 24
+  // CK14-32-DAG: [[P3:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 12
   // CK14-DAG: store i[[sz:64|32]] [[VAL:%.+]], ptr [[BP3]]
   // CK14-DAG: store i[[sz]] [[VAL]], ptr [[P3]]
   // CK14-DAG: [[VAL]] = load i[[sz]], ptr [[ADDR:%.+]],
   // CK14-64-DAG: store i32 {{.+}}, ptr [[ADDR]],
 
-  // CK14: call void [[KERNEL:@.+]](ptr [[DECL]], i[[sz]] {{.+}})
+  // CK14: call void [[KERNEL:@.+]](ptr [[DECL]], i[[sz]] {{.+}}, ptr null)
   sss.foo(123);
 }
 
-// CK14: define internal void [[KERNEL]](ptr noundef [[THIS:%.+]], i[[sz]] noundef [[ARG:%.+]])
+// CK14: define internal void [[KERNEL]](ptr noundef [[THIS:%.+]], i[[sz]] noundef [[ARG:%.+]], ptr {{[^)]*}})
 // CK14: [[ADDR0:%.+]] = alloca ptr,
 // CK14: [[ADDR1:%.+]] = alloca i[[sz]],
 // CK14: store ptr [[THIS]], ptr [[ADDR0]],
@@ -113,7 +118,7 @@ void implicit_maps_class (int a){
 // CK14: [[REF0:%.+]] = load ptr, ptr [[ADDR0]],
 // CK14-64: {{.+}} = load i32,  ptr [[ADDR1]],
 // CK14-32: {{.+}} = load i32, ptr [[ADDR1]],
-// CK14: {{.+}} = getelementptr inbounds nuw [[ST]], ptr [[REF0]], i32 0, i32 0
+// CK14: {{.+}} = getelementptr inbounds nuw i8, ptr [[REF0]], {{i32|i64}} 0
 
 #endif // CK14
 #endif

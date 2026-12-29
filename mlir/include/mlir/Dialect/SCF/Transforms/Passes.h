@@ -15,18 +15,13 @@
 
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
-
 #define GEN_PASS_DECL
 #include "mlir/Dialect/SCF/Transforms/Passes.h.inc"
 
+namespace mlir {
 /// Creates a pass that specializes for loop for unrolling and
 /// vectorization.
 std::unique_ptr<Pass> createForLoopSpecializationPass();
-
-/// Creates a pass that peels for loops at their upper bounds for
-/// better vectorization.
-std::unique_ptr<Pass> createForLoopPeelingPass();
 
 /// Creates a pass that canonicalizes affine.min and affine.max operations
 /// inside of scf.for loops with known lower and upper bounds.
@@ -67,6 +62,7 @@ std::unique_ptr<Pass> createParallelForToNestedForsPass();
 
 // Creates a pass which lowers for loops into while loops.
 std::unique_ptr<Pass> createForToWhileLoopPass();
+} // namespace mlir
 
 //===----------------------------------------------------------------------===//
 // Registration
@@ -75,7 +71,5 @@ std::unique_ptr<Pass> createForToWhileLoopPass();
 /// Generate the code for registering passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/SCF/Transforms/Passes.h.inc"
-
-} // namespace mlir
 
 #endif // MLIR_DIALECT_SCF_TRANSFORMS_PASSES_H_

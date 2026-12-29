@@ -1451,7 +1451,7 @@ void run() {
   D<X::X1>(VectorType<X::X2>());
 }
 // CHECK-ELIDE-NOTREE: error: no matching function for call to 'D'
-// CHECK-ELIDE-NOTREE: note: candidate function template not viable: no known conversion from 'VectorType<X::X2>' to 'const VectorType<(X)0>' for 1st argument
+// CHECK-ELIDE-NOTREE: note: candidate function template not viable: no known conversion from 'VectorType<X::X2>' to 'const VectorType<TypeAlias::X::X1>' for 1st argument
 }
 
 namespace TypeAlias2 {
@@ -1508,6 +1508,24 @@ void Call() {
 // CHECK-NOELIDE-TREE: no viable conversion
 // CHECK-NOELIDE-TREE:   Array<
 // CHECK-NOELIDE-TREE:     [const != (no qualifiers)] S<
+// CHECK-NOELIDE-TREE:       int>>
+
+namespace SugaredQualifiedArg {
+template <class T> struct S1 { using type = T; };
+template <typename> struct S2;
+template <typename> struct S3 {};
+S3<S1<const S2<int>>::type> tmp;
+S3<S2<int>> Get() {
+  return tmp;
+}
+// CHECK-ELIDE-NOTREE: no viable conversion from returned value of type 'S3<const S2<...>>' to function return type 'S3<S2<...>>'
+// CHECK-NOELIDE-NOTREE: no viable conversion from returned value of type 'S3<const S2<int>>' to function return type 'S3<S2<int>>'
+// CHECK-ELIDE-TREE: no viable conversion
+// CHECK-ELIDE-TREE:   S3<
+// CHECK-ELIDE-TREE:     [const != (no qualifiers)] S2<...>>
+// CHECK-NOELIDE-TREE: no viable conversion
+// CHECK-NOELIDE-TREE:   S3<
+// CHECK-NOELIDE-TREE:     [const != (no qualifiers)] S2<
 // CHECK-NOELIDE-TREE:       int>>
 }
 

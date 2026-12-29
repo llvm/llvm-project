@@ -23,7 +23,7 @@ namespace {
 struct FakeClangExpressionDeclMap : public ClangExpressionDeclMap {
   FakeClangExpressionDeclMap(const std::shared_ptr<ClangASTImporter> &importer)
       : ClangExpressionDeclMap(false, nullptr, lldb::TargetSP(), importer,
-                               nullptr) {
+                               nullptr, /*ignore_context_qualifiers=*/false) {
     m_holder = std::make_unique<clang_utils::TypeSystemClangHolder>("ast");
     m_scratch_context = m_holder->GetAST();
   }
@@ -43,10 +43,10 @@ struct FakeClangExpressionDeclMap : public ClangExpressionDeclMap {
 protected:
   // ClangExpressionDeclMap hooks.
 
-  clang::NamedDecl *GetPersistentDecl(ConstString name) override {
+  clang::NamedDecl *GetPersistentDecl(llvm::StringRef name) override {
     // ClangExpressionDeclMap wants to know if there is a persistent decl
     // with the given name. Check the
-    return m_persistent_decls.lookup(name.GetStringRef());
+    return m_persistent_decls.lookup(name);
   }
 
 private:

@@ -5,11 +5,13 @@ from lldbsuite.test import lldbutil
 
 
 class TestOrderedSet(TestBase):
+    SHARED_BUILD_TESTCASE = False
+
     def test_ordered_set(self):
         self.build()
         self.run_tests()
 
-    @skipUnlessDarwin
+    @requireDarwin
     def test_ordered_set_no_const(self):
         disable_constant_classes = {
             "CFLAGS_EXTRAS": "-fno-constant-nsnumber-literals "
@@ -23,7 +25,7 @@ class TestOrderedSet(TestBase):
     def run_tests(self):
         src_file = "main.m"
         src_file_spec = lldb.SBFileSpec(src_file)
-        (target, process, thread, main_breakpoint) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, main_breakpoint = lldbutil.run_to_source_breakpoint(
             self, "break here", src_file_spec, exe_name="a.out"
         )
         frame = thread.GetSelectedFrame()

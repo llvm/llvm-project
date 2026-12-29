@@ -59,6 +59,9 @@ public:
 
     template <class T>
     void operator,(T const &) = delete;
+
+    template <class T>
+    friend void operator,(const T&, const cpp17_output_iterator&) = delete;
 };
 #if TEST_STD_VER > 14
 template <class It>
@@ -109,6 +112,9 @@ public:
 
     template <class T>
     void operator,(T const &) = delete;
+
+    template <class T>
+    friend void operator,(const T&, const cpp17_input_iterator&) = delete;
 };
 #if TEST_STD_VER > 14
 template <class It>
@@ -157,6 +163,9 @@ public:
 
     template <class T>
     void operator,(T const &) = delete;
+
+    template <class T>
+    friend void operator,(const T&, const forward_iterator&) = delete;
 };
 #if TEST_STD_VER > 14
 template <class It>
@@ -203,6 +212,9 @@ public:
 
     template <class T>
     void operator,(T const &) = delete;
+
+    template <class T>
+    friend void operator,(const T&, const bidirectional_iterator&) = delete;
 };
 #if TEST_STD_VER > 14
 template <class It>
@@ -261,10 +273,134 @@ public:
 
     template <class T>
     void operator,(T const &) = delete;
+
+    template <class T>
+    friend void operator,(const T&, const random_access_iterator&) = delete;
 };
 #if TEST_STD_VER > 14
 template <class It>
 random_access_iterator(It) -> random_access_iterator<It>;
+#endif
+
+// This type is intended to be used for verify changes in P2393R1 and LWG3717, which fix hard errors with iterators that
+// pedantically reject arithmetic with non-difference-type integer values.
+// Will be possibly replaced in favor of other test iterators if they are made "pedantic" in this way.
+// See https://llvm.org/PR234166.
+template <class It>
+class pedantic_random_access_iterator {
+  It it_;
+  support::double_move_tracker tracker_;
+
+  template <class U>
+  friend class pedantic_random_access_iterator;
+
+public:
+  typedef std::random_access_iterator_tag iterator_category;
+  typedef typename std::iterator_traits<It>::value_type value_type;
+  typedef typename std::iterator_traits<It>::difference_type difference_type;
+  typedef It pointer;
+  typedef typename std::iterator_traits<It>::reference reference;
+
+  TEST_CONSTEXPR pedantic_random_access_iterator() : it_() {}
+  TEST_CONSTEXPR explicit pedantic_random_access_iterator(It it) : it_(it) {}
+
+  template <class U>
+  TEST_CONSTEXPR pedantic_random_access_iterator(const pedantic_random_access_iterator<U>& u)
+      : it_(u.it_), tracker_(u.tracker_) {}
+
+  template <class U, class = typename std::enable_if<std::is_default_constructible<U>::value>::type>
+  TEST_CONSTEXPR_CXX14 pedantic_random_access_iterator(pedantic_random_access_iterator<U>&& u)
+      : it_(std::move(u.it_)), tracker_(std::move(u.tracker_)) {
+    u.it_ = U();
+  }
+
+  TEST_CONSTEXPR_CXX14 reference operator*() const { return *it_; }
+  template <class I, typename std::enable_if<std::is_same<I, difference_type>::value, int>::type = 0>
+  TEST_CONSTEXPR_CXX14 reference operator[](I n) const {
+    return it_[n];
+  }
+
+  TEST_CONSTEXPR_CXX14 pedantic_random_access_iterator& operator++() {
+    ++it_;
+    return *this;
+  }
+  TEST_CONSTEXPR_CXX14 pedantic_random_access_iterator& operator--() {
+    --it_;
+    return *this;
+  }
+  TEST_CONSTEXPR_CXX14 pedantic_random_access_iterator operator++(int) {
+    return pedantic_random_access_iterator(it_++);
+  }
+  TEST_CONSTEXPR_CXX14 pedantic_random_access_iterator operator--(int) {
+    return pedantic_random_access_iterator(it_--);
+  }
+
+  template <class I, typename std::enable_if<std::is_same<I, difference_type>::value, int>::type = 0>
+  TEST_CONSTEXPR_CXX14 pedantic_random_access_iterator& operator+=(I n) {
+    it_ += n;
+    return *this;
+  }
+  template <class I, typename std::enable_if<std::is_same<I, difference_type>::value, int>::type = 0>
+  TEST_CONSTEXPR_CXX14 pedantic_random_access_iterator& operator-=(I n) {
+    it_ -= n;
+    return *this;
+  }
+  template <class I, typename std::enable_if<std::is_same<I, difference_type>::value, int>::type = 0>
+  friend TEST_CONSTEXPR_CXX14 pedantic_random_access_iterator operator+(pedantic_random_access_iterator x, I n) {
+    x += n;
+    return x;
+  }
+  template <class I, typename std::enable_if<std::is_same<I, difference_type>::value, int>::type = 0>
+  friend TEST_CONSTEXPR_CXX14 pedantic_random_access_iterator operator+(I n, pedantic_random_access_iterator x) {
+    x += n;
+    return x;
+  }
+  template <class I, typename std::enable_if<std::is_same<I, difference_type>::value, int>::type = 0>
+  friend TEST_CONSTEXPR_CXX14 pedantic_random_access_iterator operator-(pedantic_random_access_iterator x, I n) {
+    x -= n;
+    return x;
+  }
+  friend TEST_CONSTEXPR difference_type
+  operator-(pedantic_random_access_iterator x, pedantic_random_access_iterator y) {
+    return x.it_ - y.it_;
+  }
+
+  friend TEST_CONSTEXPR bool
+  operator==(const pedantic_random_access_iterator& x, const pedantic_random_access_iterator& y) {
+    return x.it_ == y.it_;
+  }
+  friend TEST_CONSTEXPR bool
+  operator!=(const pedantic_random_access_iterator& x, const pedantic_random_access_iterator& y) {
+    return x.it_ != y.it_;
+  }
+  friend TEST_CONSTEXPR bool
+  operator<(const pedantic_random_access_iterator& x, const pedantic_random_access_iterator& y) {
+    return x.it_ < y.it_;
+  }
+  friend TEST_CONSTEXPR bool
+  operator<=(const pedantic_random_access_iterator& x, const pedantic_random_access_iterator& y) {
+    return x.it_ <= y.it_;
+  }
+  friend TEST_CONSTEXPR bool
+  operator>(const pedantic_random_access_iterator& x, const pedantic_random_access_iterator& y) {
+    return x.it_ > y.it_;
+  }
+  friend TEST_CONSTEXPR bool
+  operator>=(const pedantic_random_access_iterator& x, const pedantic_random_access_iterator& y) {
+    return x.it_ >= y.it_;
+  }
+
+  friend TEST_CONSTEXPR It base(const pedantic_random_access_iterator& i) { return i.it_; }
+
+  template <class T>
+  void operator,(T const&) = delete;
+
+  template <class T>
+  friend void operator,(const T&, const pedantic_random_access_iterator&) = delete;
+};
+#if TEST_STD_VER >= 17
+template <class It>
+pedantic_random_access_iterator(It) -> pedantic_random_access_iterator<It>;
 #endif
 
 // Since C++20, a container iterator type that is random access is also required to support three-way comparison.
@@ -390,6 +526,9 @@ public:
 
   template <class T>
   void operator,(T const&) = delete;
+
+  template <class T>
+  friend void operator,(const T&, const three_way_random_access_iterator&) = delete;
 };
 #if TEST_STD_VER > 14
 template <class It>
@@ -485,6 +624,9 @@ public:
 
   template <class T>
   void operator,(T const&) = delete;
+
+  template <class T>
+  friend void operator,(const T&, const cpp20_random_access_iterator&) = delete;
 };
 template <class It>
 cpp20_random_access_iterator(It) -> cpp20_random_access_iterator<It>;
@@ -578,6 +720,9 @@ public:
 
   template <class T>
   void operator,(T const&) = delete;
+
+  template <class T>
+  friend void operator,(const T&, const contiguous_iterator&) = delete;
 };
 template <class It>
 contiguous_iterator(It) -> contiguous_iterator<It>;
@@ -635,6 +780,9 @@ public:
 
     template <class T>
     void operator,(T const &) = delete;
+
+    template <class T>
+    friend void operator,(const T&, const three_way_contiguous_iterator&) = delete;
 };
 template <class It>
 three_way_contiguous_iterator(It) -> three_way_contiguous_iterator<It>;
@@ -746,7 +894,10 @@ struct ThrowingIterator {
     template <class T2>
     void operator,(T2 const &) = delete;
 
-private:
+    template <class T2>
+    friend void operator,(const T2&, const ThrowingIterator&) = delete;
+
+  private:
     const T* begin_;
     const T* end_;
     const T* current_;
@@ -817,7 +968,10 @@ struct NonThrowingIterator {
     template <class T2>
     void operator,(T2 const &) = delete;
 
-private:
+    template <class T2>
+    friend void operator,(const T2&, const NonThrowingIterator&) = delete;
+
+  private:
     const T *begin_;
     const T *end_;
     const T *current_;
@@ -847,6 +1001,9 @@ public:
 
     template <class T>
     void operator,(T const &) = delete;
+
+    template <class T>
+    friend void operator,(const T&, const cpp20_input_iterator&) = delete;
 };
 template <class It>
 cpp20_input_iterator(It) -> cpp20_input_iterator<It>;
@@ -884,6 +1041,9 @@ public:
 
   template <class T>
   void operator,(T const&) = delete;
+
+  template <class T>
+  friend void operator,(const T&, const cpp20_output_iterator&) = delete;
 };
 template <class It>
 cpp20_output_iterator(It) -> cpp20_output_iterator<It>;
@@ -1077,17 +1237,20 @@ public:
     template <class T>
     void operator,(T const &) = delete;
 
-private:
-  constexpr void moved_by(difference_type n) {
-    if (counts_ == nullptr)
-      return;
-    if (n > 0)
-      ++counts_->increments;
-    else if (n < 0)
-      ++counts_->decrements;
-    else
-      ++counts_->zero_moves;
-  }
+    template <class T>
+    friend void operator,(const T&, const operation_counting_iterator&) = delete;
+
+  private:
+    constexpr void moved_by(difference_type n) {
+      if (counts_ == nullptr)
+        return;
+      if (n > 0)
+        ++counts_->increments;
+      else if (n < 0)
+        ++counts_->decrements;
+      else
+        ++counts_->zero_moves;
+    }
 
     decltype(base(std::declval<It>())) base_;
     IteratorOpCounts* counts_ = nullptr;
@@ -1132,6 +1295,36 @@ private:
 };
 template <class It>
 sized_sentinel(It) -> sized_sentinel<It>;
+
+template <class Base = int*>
+struct forward_sized_iterator {
+  Base it_ = nullptr;
+
+  using iterator_category = std::forward_iterator_tag;
+  using value_type        = int;
+  using difference_type   = std::intptr_t;
+  using pointer           = Base;
+  using reference         = decltype(*Base{});
+
+  forward_sized_iterator() = default;
+  constexpr forward_sized_iterator(Base it) : it_(it) {}
+
+  constexpr reference operator*() const { return *it_; }
+
+  constexpr forward_sized_iterator& operator++() {
+    ++it_;
+    return *this;
+  }
+  constexpr forward_sized_iterator operator++(int) { return forward_sized_iterator(it_++); }
+
+  friend constexpr bool operator==(const forward_sized_iterator&, const forward_sized_iterator&) = default;
+
+  friend constexpr difference_type operator-(const forward_sized_iterator& x, const forward_sized_iterator& y) {
+    return x.it_ - y.it_;
+  }
+};
+static_assert(std::forward_iterator<forward_sized_iterator<>>);
+static_assert(std::sized_sentinel_for<forward_sized_iterator<>, forward_sized_iterator<>>);
 
 namespace adl {
 
@@ -1266,7 +1459,7 @@ public:
 
   constexpr rvalue_iterator operator+(difference_type n) const {
     auto tmp = *this;
-    tmp.it += n;
+    tmp.it_ += n;
     return tmp;
   }
 
@@ -1277,7 +1470,7 @@ public:
 
   constexpr rvalue_iterator operator-(difference_type n) const {
     auto tmp = *this;
-    tmp.it -= n;
+    tmp.it_ -= n;
     return tmp;
   }
 
@@ -1837,6 +2030,5 @@ using cpp20_input_iterator_list =
     concatenate_t<forward_iterator_list<Ptr>, type_list<cpp20_input_iterator<Ptr>, cpp17_input_iterator<Ptr>>>;
 #endif
 } // namespace types
-
 
 #endif // SUPPORT_TEST_ITERATORS_H

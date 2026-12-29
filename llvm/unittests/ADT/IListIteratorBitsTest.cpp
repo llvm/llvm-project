@@ -93,8 +93,8 @@ TEST(IListIteratorBitsTest, ConsAndAssignment) {
 class dummy {
   // Test that we get an ilist_iterator_w_bits out of the node given that the
   // options are enabled.
-  using node_options = typename ilist_detail::compute_node_options<
-      Node, ilist_iterator_bits<true>>::type;
+  using node_options =
+      ilist_detail::compute_node_options<Node, ilist_iterator_bits<true>>::type;
   static_assert(std::is_same<Node::self_iterator,
                              llvm::ilist_iterator_w_bits<node_options, false,
                                                          false>>::value);
@@ -102,7 +102,7 @@ class dummy {
   // Now test that a plain node, without the option, gets a plain
   // ilist_iterator.
   using plain_node_options =
-      typename ilist_detail::compute_node_options<PlainNode>::type;
+      ilist_detail::compute_node_options<PlainNode>::type;
   static_assert(std::is_same<
                 PlainNode::self_iterator,
                 llvm::ilist_iterator<plain_node_options, false, false>>::value);
@@ -142,6 +142,31 @@ TEST(IListIteratorBitsTest, GetParent) {
   EXPECT_EQ(&P, L.end().getNodeParent());
   EXPECT_EQ(&P, L.rbegin().getNodeParent());
   EXPECT_EQ(&P, L.rend().getNodeParent());
+}
+
+TEST(IListIteratorBitsTest, IteratorSize) {
+  static_assert(
+      sizeof(simple_ilist<Node, ilist_iterator_bits<true>>::iterator) ==
+          2 * sizeof(void *),
+      "ilist_iterator_w_bits should not have empty-base bloat");
+  static_assert(
+      sizeof(simple_ilist<Node, ilist_iterator_bits<true>>::const_iterator) ==
+          2 * sizeof(void *),
+      "const ilist_iterator_w_bits should not have empty-base bloat");
+  static_assert(
+      sizeof(simple_ilist<Node, ilist_iterator_bits<true>>::reverse_iterator) ==
+          2 * sizeof(void *),
+      "reverse ilist_iterator_w_bits should not have empty-base bloat");
+  static_assert(
+      sizeof(simple_ilist<Node,
+                          ilist_iterator_bits<true>>::const_reverse_iterator) ==
+          2 * sizeof(void *),
+      "const reverse ilist_iterator_w_bits should not have empty-base bloat");
+  static_assert(sizeof(simple_ilist<ParentNode, ilist_iterator_bits<true>,
+                                    ilist_parent<Parent>>::iterator) ==
+                    2 * sizeof(void *),
+                "ilist_iterator_w_bits with parent access should not have "
+                "empty-base bloat");
 }
 
 } // end namespace

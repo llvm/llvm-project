@@ -21,6 +21,7 @@
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/Support/CrashRecoveryContext.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/IOSandbox.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/PrettyStackTrace.h"
 #include "llvm/Support/Program.h"
@@ -115,8 +116,17 @@ void Command::writeResponseFile(raw_ostream &OS) const {
   }
 
   // In regular response files, we send all arguments to the response file.
-  // Wrapping all arguments in double quotes ensures that both Unix tools and
-  // Windows tools understand the response file.
+  // MSVC-style tools read a backslash as it is, so they get Windows quoting.
+  if (ResponseSupport.WindowsQuoting) {
+    for (const auto *Arg : Arguments) {
+      llvm::sys::printWindowsArg(OS, Arg);
+      OS << ' ';
+    }
+    return;
+  }
+
+  // Other tools get GNU quoting: all arguments in double quotes, with
+  // backslashes and double quotes escaped.
   for (const auto *Arg : Arguments) {
     OS << '"';
 
@@ -425,6 +435,10 @@ int CC1Command::Execute(ArrayRef<std::optional<StringRef>> Redirects,
   // applicable here.
   if (ExecutionFailed)
     *ExecutionFailed = false;
+
+  // Enabling the sandbox here allows us to restore its previous state even when
+  // this cc1 invocation crashes.
+  auto EnableSandbox = llvm::sys::sandbox::scopedEnable();
 
   llvm::CrashRecoveryContext CRC;
   CRC.DumpStackAndCleanupOnFailure = true;

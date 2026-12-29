@@ -51,6 +51,17 @@ using MemRefValue = TypedValue<MemRefType>;
 // Utils
 //===----------------------------------------------------------------------===//
 
+/// Returns true for element widths supported by aligned sub-byte conversions.
+/// This is intentionally width-only: both integer and float element types with
+/// these widths are handled by patterns that adhere to this restriction.
+///
+/// If you require support for other bit-widths, please use
+/// https://github.com/llvm/llvm-project/issues/131529 to discuss your
+/// needs and your use-case.
+static bool isSupportedSubByteElementWidth(unsigned bitWidth) {
+  return bitWidth == 2 || bitWidth == 4;
+}
+
 /// Returns a compressed mask for the emulated vector. For example, when
 /// emulating an eight-element `i8` vector with `i32` (i.e. when the source
 /// elements span two dest elements), this method compresses `vector<8xi1>`
@@ -89,20 +100,26 @@ static FailureOr<Operation *> getCompressedMaskOp(OpBuilder &rewriter,
       numSrcElemsPerDest;
 
   Operation *maskOp = mask.getDefiningOp();
-  SmallVector<vector::ExtractOp, 2> extractOps;
+  // Chain of `vector.extract` ops that lead to the op that created the mask.
   // TODO: add support to `vector.broadcast`.
-  // Finding the mask creation operation.
+  SmallVector<vector::ExtractOp, 2> extractOps;
+
+  // Trace the mask back to its creation op, looking through `vector.extract`
+  // ops. Any other defining op is unsupported.
   while (maskOp &&
          !isa<arith::ConstantOp, vector::CreateMaskOp, vector::ConstantMaskOp>(
              maskOp)) {
-    if (auto extractOp = dyn_cast<vector::ExtractOp>(maskOp)) {
-      maskOp = extractOp.getSource().getDefiningOp();
-      extractOps.push_back(extractOp);
-    }
+    auto extractOp = dyn_cast<vector::ExtractOp>(maskOp);
+    if (!extractOp)
+      return failure();
+    maskOp = extractOp.getSource().getDefiningOp();
+    extractOps.push_back(extractOp);
   }
 
-  if (!isa<arith::ConstantOp, vector::CreateMaskOp, vector::ConstantMaskOp>(
-          maskOp))
+  // `maskOp` is null when the mask is a block argument, which has no defining
+  // op.
+  if (!isa_and_present<arith::ConstantOp, vector::CreateMaskOp,
+                       vector::ConstantMaskOp>(maskOp))
     return failure();
 
   // Computing the "compressed" mask. All the emulation logic (i.e. computing
@@ -113,8 +130,9 @@ static FailureOr<Operation *> getCompressedMaskOp(OpBuilder &rewriter,
   auto newMaskType = VectorType::get(maskShape, rewriter.getI1Type());
   std::optional<Operation *> newMask =
       TypeSwitch<Operation *, std::optional<Operation *>>(maskOp)
-          .Case<vector::CreateMaskOp>(
-              [&](auto createMaskOp) -> std::optional<Operation *> {
+          .Case(
+              [&](vector::CreateMaskOp createMaskOp)
+                  -> std::optional<Operation *> {
                 OperandRange maskOperands = createMaskOp.getOperands();
                 // The `vector.create_mask` op creates a mask arrangement
                 // without any zeros at the front. Also, because
@@ -134,8 +152,8 @@ static FailureOr<Operation *> getCompressedMaskOp(OpBuilder &rewriter,
                 return vector::CreateMaskOp::create(rewriter, loc, newMaskType,
                                                     newMaskOperands);
               })
-          .Case<vector::ConstantMaskOp>([&](auto constantMaskOp)
-                                            -> std::optional<Operation *> {
+          .Case([&](vector::ConstantMaskOp constantMaskOp)
+                    -> std::optional<Operation *> {
             // Take the shape of mask, compress its trailing dimension:
             SmallVector<int64_t> maskDimSizes(constantMaskOp.getMaskDimSizes());
             int64_t &maskIndex = maskDimSizes.back();
@@ -144,8 +162,8 @@ static FailureOr<Operation *> getCompressedMaskOp(OpBuilder &rewriter,
             return vector::ConstantMaskOp::create(rewriter, loc, newMaskType,
                                                   maskDimSizes);
           })
-          .Case<arith::ConstantOp>([&](auto constantOp)
-                                       -> std::optional<Operation *> {
+          .Case([&](arith::ConstantOp constantOp)
+                    -> std::optional<Operation *> {
             // TODO: Support multiple dimensions.
             if (maskShape.size() != 1)
               return std::nullopt;
@@ -510,6 +528,13 @@ namespace {
 
 // Emulate `vector.store` using a multi-byte container type.
 //
+// When `assumeAligned` is true, store offsets are assumed to be aligned to
+// container element boundaries, so a store whose source vector fills whole
+// container elements (isDivisibleInSize) is emitted as a simple bitcast +
+// store without checking the offset. Stores that are not divisible in size
+// are rejected. This is useful for downstream users that have already
+// ensured alignment.
+//
 // The container type is obtained through Op adaptor and would normally be
 // generated via `NarrowTypeEmulationConverter`.
 //
@@ -550,9 +575,10 @@ namespace {
 struct ConvertVectorStore final : OpConversionPattern<vector::StoreOp> {
   using Base::Base;
 
-  ConvertVectorStore(MLIRContext *context, bool disableAtomicRMW)
+  ConvertVectorStore(MLIRContext *context, bool disableAtomicRMW,
+                     bool assumeAligned)
       : OpConversionPattern<vector::StoreOp>(context),
-        disableAtomicRMW(disableAtomicRMW) {}
+        disableAtomicRMW(disableAtomicRMW), assumeAligned(assumeAligned) {}
 
   LogicalResult
   matchAndRewrite(vector::StoreOp op, OpAdaptor adaptor,
@@ -595,19 +621,40 @@ struct ConvertVectorStore final : OpConversionPattern<vector::StoreOp> {
     auto origElements = valueToStore.getType().getNumElements();
     // Note, per-element-alignment was already verified above.
     bool isDivisibleInSize = origElements % emulatedPerContainerElem == 0;
-    // Do the trailing dim for source and destination match? If yes, then the
-    // corresponding index must be 0.
-    // FIXME: There's no way to tell for dynamic shapes, so we should bail out.
-    // However, that makes some tests fail, so we need to audit first.
-    auto trailingDim = op.getBase().getType().getShape().back();
-    bool trailingDimsMatch =
-        ShapedType::isDynamic(trailingDim) || trailingDim == origElements;
+
+    // In assume-aligned mode, isDivisibleInSize alone is sufficient — the
+    // caller guarantees that store offsets are aligned to container element
+    // boundaries.
+    if (assumeAligned) {
+      if (!isDivisibleInSize)
+        return rewriter.notifyMatchFailure(
+            op, "the source vector does not fill whole container elements "
+                "(not divisible in size)");
+
+      auto stridedMetadata =
+          memref::ExtractStridedMetadataOp::create(rewriter, loc, op.getBase());
+      OpFoldResult linearizedIndices;
+      std::tie(std::ignore, linearizedIndices) =
+          memref::getLinearizedMemRefOffsetAndSize(
+              rewriter, loc, emulatedBits, containerBits,
+              stridedMetadata.getConstifiedMixedOffset(),
+              stridedMetadata.getConstifiedMixedSizes(),
+              stridedMetadata.getConstifiedMixedStrides(),
+              getAsOpFoldResult(adaptor.getIndices()));
+      auto memrefBase = cast<MemRefValue>(adaptor.getBase());
+      int numElements = origElements / emulatedPerContainerElem;
+      auto bitCast = vector::BitCastOp::create(
+          rewriter, loc, VectorType::get(numElements, containerElemTy),
+          op.getValueToStore());
+      rewriter.replaceOpWithNewOp<vector::StoreOp>(
+          op, bitCast.getResult(), memrefBase,
+          getValueOrCreateConstantIndexOp(rewriter, loc, linearizedIndices));
+      return success();
+    }
 
     auto stridedMetadata =
         memref::ExtractStridedMetadataOp::create(rewriter, loc, op.getBase());
 
-    // FIXME: ATM, we do not test cases where offsets, sizes, or strides are
-    // non-zero. As such, this is not needed.
     OpFoldResult linearizedIndices;
     memref::LinearizedMemRefInfo linearizedInfo;
     std::tie(linearizedInfo, linearizedIndices) =
@@ -618,10 +665,12 @@ struct ConvertVectorStore final : OpConversionPattern<vector::StoreOp> {
             stridedMetadata.getConstifiedMixedStrides(),
             getAsOpFoldResult(adaptor.getIndices()));
 
+    // Use the exact intraDataOffset when it can be folded. Dynamic values are
+    // rejected in this path because a dynamic offset is not necessarily aligned
+    // to a container element boundary. Callers that can guarantee alignment
+    // should use assumeAligned.
     std::optional<int64_t> foldedNumFrontPadElems =
-        (isDivisibleInSize && trailingDimsMatch)
-            ? 0
-            : getConstantIntValue(linearizedInfo.intraDataOffset);
+        getConstantIntValue(linearizedInfo.intraDataOffset);
 
     if (!foldedNumFrontPadElems) {
       return rewriter.notifyMatchFailure(
@@ -812,6 +861,7 @@ struct ConvertVectorStore final : OpConversionPattern<vector::StoreOp> {
 
 private:
   const bool disableAtomicRMW;
+  const bool assumeAligned;
 };
 
 //===----------------------------------------------------------------------===//
@@ -1262,6 +1312,8 @@ struct ConvertVectorTransferRead final
   LogicalResult
   matchAndRewrite(vector::TransferReadOp op, OpAdaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
+    if (op.getMask() || op.isMasked())
+      return rewriter.notifyMatchFailure(op, "masked reads are not supported");
 
     // Prerequisites:  memref in the vector.transfer_read op is flattened into
     // 1-D.
@@ -1287,8 +1339,7 @@ struct ConvertVectorTransferRead final
     auto origElements = op.getVectorType().getNumElements();
 
     // Note, per-element-alignment was already verified above.
-    bool isDivisibleInSize =
-        fitsInMultiByteContainerTy(op.getVectorType(), containerElemTy);
+    bool isDivisibleInSize = origElements % emulatedPerContainerElem == 0;
 
     // Pad the padding value with 0s on the left. These bits are discarded and
     // thus their values don't matter.
@@ -1331,10 +1382,28 @@ struct ConvertVectorTransferRead final
         getValueOrCreateConstantIndexOp(rewriter, loc, linearizedIndices),
         newPadding);
 
+    Value readResult = newRead.getResult();
+    // With `origElements % emulatedPerContainerElem == 1`, even offset 0 needs
+    // all `numElements` container elements, so there is nothing to mask.
+    if (!foldedIntraVectorOffset &&
+        origElements % emulatedPerContainerElem != 1) {
+      // `numElements` covers the largest intra offset. Mask off the container
+      // elements that hold no original element, as they may be out of bounds.
+      AffineExpr s0;
+      bindSymbols(rewriter.getContext(), s0);
+      OpFoldResult numNeededElems = affine::makeComposedFoldedAffineApply(
+          rewriter, loc, (s0 + origElements).ceilDiv(emulatedPerContainerElem),
+          {linearizedInfo.intraDataOffset});
+      Value mask = vector::CreateMaskOp::create(
+          rewriter, loc, VectorType::get(numElements, rewriter.getI1Type()),
+          {numNeededElems});
+      readResult = vector::maskOperation(rewriter, newRead, mask)->getResult(0);
+    }
+
     auto bitCast = vector::BitCastOp::create(
         rewriter, loc,
         VectorType::get(numElements * emulatedPerContainerElem, emulatedElemTy),
-        newRead);
+        readResult);
 
     Value result = bitCast->getResult(0);
     if (!foldedIntraVectorOffset) {
@@ -1642,6 +1711,9 @@ static LogicalResult alignedConversionPrecondition(PatternRewriter &rewriter,
   // documented above. Replace with an assert.
   if (!subByteVecTy)
     return rewriter.notifyMatchFailure(op, "not a vector!");
+  // The alignment checks below read the trailing dimension.
+  if (subByteVecTy.getRank() == 0)
+    return rewriter.notifyMatchFailure(op, "0-D vectors are not supported");
 
   unsigned subByteBits = subByteVecTy.getElementTypeBitWidth();
   unsigned containerBits = containerTy.getIntOrFloatBitWidth();
@@ -1650,7 +1722,7 @@ static LogicalResult alignedConversionPrecondition(PatternRewriter &rewriter,
   assert(containerBits % 8 == 0 && "Not a multi-byte scalar type!");
 
   // TODO: Add support other widths (when/if needed)
-  if (subByteBits != 2 && subByteBits != 4)
+  if (!isSupportedSubByteElementWidth(subByteBits))
     return rewriter.notifyMatchFailure(
         op, "only 2-bit and 4-bit sub-byte type is supported at this moment");
 
@@ -1920,14 +1992,14 @@ static Value rewriteI8ToI4Trunc(PatternRewriter &rewriter, Location loc,
   Value zeroOutMask = arith::ConstantOp::create(
       rewriter, loc, DenseElementsAttr::get(deinterI8VecType, i8LowBitMask));
   Value zeroOutLow = arith::AndIOp::create(
-      rewriter, loc, deinterleaveOp.getRes1(), zeroOutMask);
+      rewriter, loc, deinterleaveOp.getResultEven(), zeroOutMask);
 
   // 3. Move high i4 values to upper side of the byte.
   constexpr int8_t bitsToShift = 4;
   auto shiftValues = arith::ConstantOp::create(
       rewriter, loc, DenseElementsAttr::get(deinterI8VecType, bitsToShift));
-  Value shlHigh = arith::ShLIOp::create(rewriter, loc, deinterleaveOp.getRes2(),
-                                        shiftValues);
+  Value shlHigh = arith::ShLIOp::create(
+      rewriter, loc, deinterleaveOp.getResultOdd(), shiftValues);
 
   // 4. Merge high and low i4 values.
   auto mergedHiLowOp = arith::OrIOp::create(rewriter, loc, zeroOutLow, shlHigh);
@@ -1935,6 +2007,61 @@ static Value rewriteI8ToI4Trunc(PatternRewriter &rewriter, Location loc,
   // 5. Generate a bitcast vector<Xxi8> -> vector<2Xxi4>.
   auto i4VecType = srcVecType.cloneWith(std::nullopt, rewriter.getI4Type());
   return vector::BitCastOp::create(rewriter, loc, i4VecType, mergedHiLowOp);
+}
+
+/// Rewrite the i8 -> i2 truncation into two levels of deinterleave and a
+/// series of bitwise ops to avoid leaving LLVM to scramble with peephole
+/// optimizations.
+static Value rewriteI8ToI2Trunc(PatternRewriter &rewriter, Location loc,
+                                Value srcValue) {
+  VectorType srcVecType = cast<VectorType>(srcValue.getType());
+  assert(srcVecType.getElementType().isSignlessInteger(8) &&
+         "Expected i8 type");
+
+  // 1. De-interleave twice to group the i8 elements by their position within
+  // the destination byte.
+  // in          = [0,1,2,3,4,5,6,7]
+  // evenOdd     = [0,2,4,6], [1,3,5,7]
+  // evenEvenOdd = [0,4], [2,6]
+  // oddEvenOdd  = [1,5], [3,7]
+  auto evenOdd = vector::DeinterleaveOp::create(rewriter, loc, srcValue);
+  auto evenEvenOdd =
+      vector::DeinterleaveOp::create(rewriter, loc, evenOdd.getResultEven());
+  auto oddEvenOdd =
+      vector::DeinterleaveOp::create(rewriter, loc, evenOdd.getResultOdd());
+
+  // 2. Zero out the upper side of each i8 element, then move the low i2 to
+  // its position in the byte. Position 3 needs no mask, the upper bits are
+  // shifted out.
+  VectorType deinterI8VecType = evenEvenOdd.getResultVectorType();
+  constexpr int8_t i8LowBitMask = 0x03;
+  Value zeroOutMask = arith::ConstantOp::create(
+      rewriter, loc, DenseElementsAttr::get(deinterI8VecType, i8LowBitMask));
+  auto shiftLeft = [&](Value value, int8_t bitsToShift) {
+    Value shiftValues = arith::ConstantOp::create(
+        rewriter, loc, DenseElementsAttr::get(deinterI8VecType, bitsToShift));
+    return arith::ShLIOp::create(rewriter, loc, value, shiftValues);
+  };
+  Value elem0 = arith::AndIOp::create(rewriter, loc,
+                                      evenEvenOdd.getResultEven(), zeroOutMask);
+  Value elem1 =
+      shiftLeft(arith::AndIOp::create(rewriter, loc, oddEvenOdd.getResultEven(),
+                                      zeroOutMask),
+                2);
+  Value elem2 =
+      shiftLeft(arith::AndIOp::create(rewriter, loc, evenEvenOdd.getResultOdd(),
+                                      zeroOutMask),
+                4);
+  Value elem3 = shiftLeft(oddEvenOdd.getResultOdd(), 6);
+
+  // 3. Merge the four i2 values.
+  Value merged = arith::OrIOp::create(rewriter, loc, elem0, elem1);
+  merged = arith::OrIOp::create(rewriter, loc, merged, elem2);
+  merged = arith::OrIOp::create(rewriter, loc, merged, elem3);
+
+  // 4. Generate a bitcast vector<Xxi8> -> vector<4Xxi2>.
+  auto i2VecType = srcVecType.cloneWith(std::nullopt, rewriter.getI2Type());
+  return vector::BitCastOp::create(rewriter, loc, i2VecType, merged);
 }
 
 namespace {
@@ -2122,16 +2249,21 @@ struct RewriteAlignedSubByteIntExt : OpRewritePattern<ConversionOpType> {
       return failure();
     }
 
-    // Finalize the rewrite.
-    rewriter.replaceOpWithNewOp<ConversionOpType>(
-        conversionOp, conversionOp.getType(), subByteExt);
+    // Finalize the rewrite. If subByteExt already has the destination type
+    // (e.g. extsi i4->i8 where the container is i8), replace directly without
+    // creating a new conversion op that would have identical src and dst types.
+    if (subByteExt.getType() == conversionOp.getType())
+      rewriter.replaceOp(conversionOp, subByteExt);
+    else
+      rewriter.replaceOpWithNewOp<ConversionOpType>(
+          conversionOp, conversionOp.getType(), subByteExt);
     return success();
   }
 };
 
-/// Rewrite the i8 -> i4 part of any truncation into a deinterleave and
-/// bitwise ops that take advantage of high-level information to avoid leaving
-/// LLVM to scramble with peephole optimizations.
+/// Rewrite the i8 -> i4 or i8 -> i2 part of any truncation into deinterleaves
+/// and bitwise ops that take advantage of high-level information to avoid
+/// leaving LLVM to scramble with peephole optimizations.
 ///
 /// For example:
 ///    arith.trunci %in : vector<8xi32> to vector<8xi4>
@@ -2140,11 +2272,36 @@ struct RewriteAlignedSubByteIntExt : OpRewritePattern<ConversionOpType> {
 ///
 ///   %cst = arith.constant dense<15> : vector<4xi8>
 ///   %cst_0 = arith.constant dense<4> : vector<4xi8>
-///   %0, %1 = vector.deinterleave %in : vector<8xi8>, vector<8xi8>
-///   %2 = arith.andi %0, %cst : vector<4xi8>
-///   %3 = arith.shli %1, %cst_0 : vector<4xi8>
-///   %4 = arith.ori %2, %3 : vector<4xi8>
-///   %5 = vector.bitcast %4 : vector<4xi8> to vector<8xi4>
+///   %0 = arith.trunci %in : vector<8xi32> to vector<8xi8>
+///   %1, %2 = vector.deinterleave %0 : vector<8xi8> -> vector<4xi8>
+///   %3 = arith.andi %1, %cst : vector<4xi8>
+///   %4 = arith.shli %2, %cst_0 : vector<4xi8>
+///   %5 = arith.ori %3, %4 : vector<4xi8>
+///   %6 = vector.bitcast %5 : vector<4xi8> to vector<8xi4>
+///
+/// and, with four elements per byte,
+///    arith.trunci %in : vector<4xi32> to vector<4xi2>
+///
+/// is rewritten as:
+///
+///   %cst = arith.constant dense<3> : vector<1xi8>
+///   %cst_0 = arith.constant dense<2> : vector<1xi8>
+///   %cst_1 = arith.constant dense<4> : vector<1xi8>
+///   %cst_2 = arith.constant dense<6> : vector<1xi8>
+///   %0 = arith.trunci %in : vector<4xi32> to vector<4xi8>
+///   %1, %2 = vector.deinterleave %0 : vector<4xi8> -> vector<2xi8>
+///   %3, %4 = vector.deinterleave %1 : vector<2xi8> -> vector<1xi8>
+///   %5, %6 = vector.deinterleave %2 : vector<2xi8> -> vector<1xi8>
+///   %7 = arith.andi %3, %cst : vector<1xi8>
+///   %8 = arith.andi %5, %cst : vector<1xi8>
+///   %9 = arith.shli %8, %cst_0 : vector<1xi8>
+///   %10 = arith.andi %4, %cst : vector<1xi8>
+///   %11 = arith.shli %10, %cst_1 : vector<1xi8>
+///   %12 = arith.shli %6, %cst_2 : vector<1xi8>
+///   %13 = arith.ori %7, %9 : vector<1xi8>
+///   %14 = arith.ori %13, %11 : vector<1xi8>
+///   %15 = arith.ori %14, %12 : vector<1xi8>
+///   %16 = vector.bitcast %15 : vector<1xi8> to vector<4xi2>
 ///
 struct RewriteAlignedSubByteIntTrunc : OpRewritePattern<arith::TruncIOp> {
   using Base::Base;
@@ -2161,10 +2318,6 @@ struct RewriteAlignedSubByteIntTrunc : OpRewritePattern<arith::TruncIOp> {
     if (failed(commonConversionPrecondition(rewriter, srcVecType, truncOp)))
       return failure();
 
-    // TODO: Add support for truncating to i2.
-    if (dstVecType.getElementType().getIntOrFloatBitWidth() == 2)
-      return failure();
-
     // Check general alignment preconditions. We invert the src/dst type order
     // to reuse the existing precondition logic.
     if (failed(alignedConversionPrecondition(
@@ -2172,14 +2325,19 @@ struct RewriteAlignedSubByteIntTrunc : OpRewritePattern<arith::TruncIOp> {
             /*containerTy=*/rewriter.getI8Type(), truncOp)))
       return failure();
 
-    // Create a new iX -> i8 truncation op.
+    // Create a new iX -> i8 truncation op, unless the source is already i8.
     Location loc = truncOp.getLoc();
     auto i8VecType = srcVecType.cloneWith(std::nullopt, rewriter.getI8Type());
     Value i8TruncVal =
-        arith::TruncIOp::create(rewriter, loc, i8VecType, srcValue);
+        srcVecType == i8VecType
+            ? srcValue
+            : arith::TruncIOp::create(rewriter, loc, i8VecType, srcValue);
 
-    // Rewrite the i8 -> i4 truncation part.
-    Value subByteTrunc = rewriteI8ToI4Trunc(rewriter, loc, i8TruncVal);
+    // Rewrite the i8 -> i4 / i8 -> i2 truncation part. The alignment
+    // precondition above only admits these two widths.
+    Value subByteTrunc = dstVecType.getElementTypeBitWidth() == 2
+                             ? rewriteI8ToI2Trunc(rewriter, loc, i8TruncVal)
+                             : rewriteI8ToI4Trunc(rewriter, loc, i8TruncVal);
 
     // Finalize the rewrite.
     rewriter.replaceOp(truncOp, subByteTrunc);
@@ -2244,7 +2402,7 @@ struct RewriteVectorTranspose : OpRewritePattern<vector::TransposeOp> {
 // The emulated type is inferred from the converted memref type.
 void vector::populateVectorNarrowTypeEmulationPatterns(
     const arith::NarrowTypeEmulationConverter &typeConverter,
-    RewritePatternSet &patterns, bool disableAtomicRMW) {
+    RewritePatternSet &patterns, bool disableAtomicRMW, bool assumeAligned) {
   // Populate `vector.*` conversion patterns.
   // TODO: #119553 support atomicity
   patterns.add<ConvertVectorLoad, ConvertVectorMaskedLoad,
@@ -2254,7 +2412,8 @@ void vector::populateVectorNarrowTypeEmulationPatterns(
   // Populate `vector.*` store conversion patterns. The caller can choose
   // to avoid emitting atomic operations and reduce it to read-modify-write
   // sequence for stores if it is known there are no thread contentions.
-  patterns.insert<ConvertVectorStore>(patterns.getContext(), disableAtomicRMW);
+  patterns.insert<ConvertVectorStore>(patterns.getContext(), disableAtomicRMW,
+                                      assumeAligned);
 }
 
 void vector::populateVectorNarrowTypeRewritePatterns(
@@ -2287,6 +2446,6 @@ void vector::populateVectorTransposeNarrowTypeRewritePatterns(
 void vector::populateMemRefFlattenAndVectorNarrowTypeEmulationPatterns(
     arith::NarrowTypeEmulationConverter &typeConverter,
     RewritePatternSet &patterns) {
-  memref::populateFlattenVectorOpsOnMemrefPatterns(patterns);
+  memref::populateFlattenMemrefsPatterns(patterns);
   vector::populateVectorNarrowTypeEmulationPatterns(typeConverter, patterns);
 }

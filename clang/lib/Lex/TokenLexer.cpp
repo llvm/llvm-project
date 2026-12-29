@@ -51,12 +51,14 @@ void TokenLexer::Init(Token &Tok, SourceLocation ELEnd, MacroInfo *MI,
   AtStartOfLine = Tok.isAtStartOfLine();
   HasLeadingSpace = Tok.hasLeadingSpace();
   NextTokGetsSpace = false;
-  Tokens = &*Macro->tokens_begin();
+  ArrayRef<Token> Replacement = Macro->tokens();
+  Tokens = Replacement.data();
+  NumTokens = Replacement.size();
   OwnsTokens = false;
   DisableMacroExpansion = false;
   IsReinject = false;
-  NumTokens = Macro->tokens_end()-Macro->tokens_begin();
   MacroExpansionStart = SourceLocation();
+  LexingCXXModuleDirective = false;
 
   SourceManager &SM = PP.getSourceManager();
   MacroStartSLocOffset = SM.getNextLocalOffset();
@@ -113,6 +115,7 @@ void TokenLexer::Init(const Token *TokArray, unsigned NumToks,
   HasLeadingSpace = false;
   NextTokGetsSpace = false;
   MacroExpansionStart = SourceLocation();
+  LexingCXXModuleDirective = false;
 
   // Set HasLeadingSpace/AtStartOfLine so that the first token will be
   // returned unmodified.
@@ -133,6 +136,10 @@ void TokenLexer::destroy() {
 
   // TokenLexer owns its formal arguments.
   if (ActualArgs) ActualArgs->destroy(PP);
+}
+
+static bool hasVaOptSupport(const LangOptions &LangOpts) {
+  return LangOpts.C23 || LangOpts.CPlusPlus20;
 }
 
 bool TokenLexer::MaybeRemoveCommaBeforeVaArgs(
@@ -162,8 +169,10 @@ bool TokenLexer::MaybeRemoveCommaBeforeVaArgs(
     return false;
 
   // Issue an extension diagnostic for the paste operator.
-  if (HasPasteOperator)
-    PP.Diag(ResultToks.back().getLocation(), diag::ext_paste_comma);
+  if (HasPasteOperator) {
+    PP.Diag(ResultToks.back().getLocation(), diag::ext_paste_comma)
+        << hasVaOptSupport(PP.getLangOpts());
+  }
 
   // Remove the comma.
   ResultToks.pop_back();
@@ -452,7 +461,7 @@ void TokenLexer::ExpandFunctionArguments() {
       // Only preexpand the argument if it could possibly need it.  This
       // avoids some work in common cases.
       const Token *ArgTok = ActualArgs->getUnexpArgument(ArgNo);
-      if (ActualArgs->ArgNeedsPreexpansion(ArgTok, PP))
+      if (MacroArgs::ArgNeedsPreexpansion(ArgTok))
         ResultArgToks = &ActualArgs->getPreExpArgument(ArgNo, PP)[0];
       else
         ResultArgToks = ArgTok;  // Use non-preexpanded tokens.
@@ -521,7 +530,16 @@ void TokenLexer::ExpandFunctionArguments() {
           Macro->isVariadic()) {
         VaArgsPseudoPaste = true;
         // Remove the paste operator, report use of the extension.
-        PP.Diag(ResultToks.pop_back_val().getLocation(), diag::ext_paste_comma);
+        bool VaOptSupport = hasVaOptSupport(PP.getLangOpts());
+        auto Diag = PP.Diag(ResultToks.pop_back_val().getLocation(),
+                            diag::ext_paste_comma)
+                    << VaOptSupport;
+        if (VaOptSupport) {
+          Diag << FixItHint::CreateReplacement(
+              SourceRange(ResultToks.back().getLocation(),
+                          CurTok.getLocation()),
+              " __VA_OPT__(,) __VA_ARGS__");
+        }
       }
 
       ResultToks.append(ArgToks, ArgToks+NumToks);
@@ -625,6 +643,18 @@ bool TokenLexer::Lex(Token &Tok) {
     // that it is no longer being expanded.
     if (Macro) Macro->EnableMacro();
 
+    // CWG2947: Allow the following code:
+    //
+    // export module m; int x;
+    // extern "C++" int *y = &x;
+    //
+    // The 'extern' token should has 'StartOfLine' flag when current TokenLexer
+    // exits and propagate line start/leading space info.
+    if (!Macro && isLexingCXXModuleDirective()) {
+      AtStartOfLine = true;
+      setLexingCXXModuleDirective(false);
+    }
+
     Tok.startToken();
     Tok.setFlagValue(Token::StartOfLine , AtStartOfLine);
     Tok.setFlagValue(Token::LeadingSpace, HasLeadingSpace || NextTokGetsSpace);
@@ -699,7 +729,9 @@ bool TokenLexer::Lex(Token &Tok) {
   HasLeadingSpace = false;
 
   // Handle recursive expansion!
-  if (!Tok.isAnnotation() && Tok.getIdentifierInfo() != nullptr) {
+  if (!Tok.isAnnotation() && Tok.getIdentifierInfo() != nullptr &&
+      (!PP.getLangOpts().CPlusPlusModules ||
+       !Tok.isModuleContextualKeyword())) {
     // Change the kind of this identifier to the appropriate token kind, e.g.
     // turning "for" into a keyword.
     IdentifierInfo *II = Tok.getIdentifierInfo();
@@ -807,11 +839,9 @@ bool TokenLexer::pasteTokens(Token &LHSTok, ArrayRef<Token> TokenStream,
       // Common paste case: identifier+identifier = identifier.  Avoid creating
       // a lexer and other overhead.
       PP.IncrementPasteCounter(true);
-      Result.startToken();
-      Result.setKind(tok::raw_identifier);
+      Result =
+          Token::create(tok::raw_identifier, ResultTokLoc, LHSLen + RHSLen);
       Result.setRawIdentifierData(ResultTokStrPtr);
-      Result.setLocation(ResultTokLoc);
-      Result.setLength(LHSLen+RHSLen);
     } else {
       PP.IncrementPasteCounter(false);
 
@@ -831,6 +861,7 @@ bool TokenLexer::pasteTokens(Token &LHSTok, ArrayRef<Token> TokenStream,
       Lexer TL(SourceMgr.getLocForStartOfFile(LocFileID),
                PP.getLangOpts(), ScratchBufStart,
                ResultTokStrPtr, ResultTokStrPtr+LHSLen+RHSLen);
+      TL.setAllowReservedUDSuffix(true);
 
       // Lex a token in raw mode.  This way it won't look up identifiers
       // automatically, lexing off the end will return an eof token, and
@@ -838,9 +869,10 @@ bool TokenLexer::pasteTokens(Token &LHSTok, ArrayRef<Token> TokenStream,
       // entire buffer.
       bool isInvalid = !TL.LexFromRawLexer(Result);
 
-      // If we got an EOF token, we didn't form even ONE token.  For example, we
-      // did "/ ## /" to get "//".
-      isInvalid |= Result.is(tok::eof);
+      // If we got an EOF or unknown token, we didn't form a valid token.  For
+      // example, we did "/ ## /" to get "//" or "\ ## u0000" to get an invalid
+      // UCN.
+      isInvalid |= Result.isOneOf(tok::eof, tok::unknown);
 
       // If pasting the two tokens didn't form a full new token, this is an
       // error.  This occurs with "x ## +"  and other stuff.  Return with LHSTok
@@ -945,6 +977,18 @@ std::optional<Token> TokenLexer::peekNextPPToken() const {
 /// preprocessor directive.
 bool TokenLexer::isParsingPreprocessorDirective() const {
   return Tokens[NumTokens-1].is(tok::eod) && !isAtEnd();
+}
+
+/// setLexingCXXModuleDirective - This is set to true if this TokenLexer is
+/// created when handling C++ module directive.
+void TokenLexer::setLexingCXXModuleDirective(bool Val) {
+  LexingCXXModuleDirective = Val;
+}
+
+/// isLexingCXXModuleDirective - Return true if we are lexing a C++ module or
+/// import directive.
+bool TokenLexer::isLexingCXXModuleDirective() const {
+  return LexingCXXModuleDirective;
 }
 
 /// HandleMicrosoftCommentPaste - In microsoft compatibility mode, /##/ pastes

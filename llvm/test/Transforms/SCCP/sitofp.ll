@@ -14,7 +14,7 @@ define float @sitofp_and(i8 %x) {
 
 define half @sitofp_const(i8 %x) {
 ; CHECK-LABEL: @sitofp_const(
-; CHECK-NEXT:    ret half 0xH5140
+; CHECK-NEXT:    ret half 4.200000e+01
 ;
   %r = sitofp i8 42 to half
   ret half %r
@@ -106,4 +106,15 @@ f:
 exit:
   %cond = phi float [ -42.0, %t ], [ %a, %f ]
   ret float %cond
+}
+
+define float @sitofp_keeps_fmf(i32 %a) {
+; CHECK-LABEL: @sitofp_keeps_fmf(
+; CHECK-NEXT:    [[M:%.*]] = and i32 [[A:%.*]], 2147483647
+; CHECK-NEXT:    [[F:%.*]] = uitofp nnan ninf nsz afn nneg i32 [[M]] to float
+; CHECK-NEXT:    ret float [[F]]
+;
+  %m = and i32 %a, 2147483647
+  %f = sitofp nnan ninf nsz afn i32 %m to float
+  ret float %f
 }

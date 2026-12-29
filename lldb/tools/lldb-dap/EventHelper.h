@@ -28,8 +28,6 @@ void SendProcessEvent(DAP &dap, LaunchMethod launch_method);
 
 llvm::Error SendThreadStoppedEvent(DAP &dap, bool on_entry = false);
 
-void SendTerminatedEvent(DAP &dap);
-
 void SendStdOutStdErr(DAP &dap, lldb::SBProcess &process);
 
 void SendContinuedEvent(DAP &dap);
@@ -41,6 +39,13 @@ void SendInvalidatedEvent(
     lldb::tid_t tid = LLDB_INVALID_THREAD_ID);
 
 void SendMemoryEvent(DAP &dap, lldb::SBValue variable);
+
+/// Event thread function that handles the events of a DAP session's debugger.
+/// This runs in its own thread until the session's broadcaster sends
+/// `eBroadcastBitStopEventThread` or the process exits.
+///
+/// \param dap The DAP session whose debugger events are handled.
+void EventThread(DAP &dap);
 
 } // namespace lldb_dap
 

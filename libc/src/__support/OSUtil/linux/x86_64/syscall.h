@@ -16,80 +16,89 @@
 
 namespace LIBC_NAMESPACE_DECL {
 
-LIBC_INLINE long syscall_impl(long __number) {
+// In order for SHSTK (CET ShadowStack) to work, we are required to force
+// inlining the syscall_impl, since we cannot return from an untracked call
+// after enabling support throught the system call.
+// For consistency, we do this consistently on all platforms, but can split it
+// into force-inlined and regular inlined functions in the future if necessary.
+[[gnu::always_inline]] LIBC_INLINE long syscall_impl(long __number) {
   long retcode;
-  LIBC_INLINE_ASM("syscall"
-                  : "=a"(retcode)
-                  : "a"(__number)
-                  : SYSCALL_CLOBBER_LIST);
+  asm volatile("syscall"
+               : "=a"(retcode)
+               : "a"(__number)
+               : SYSCALL_CLOBBER_LIST);
   return retcode;
 }
 
-LIBC_INLINE long syscall_impl(long __number, long __arg1) {
+[[gnu::always_inline]] LIBC_INLINE long syscall_impl(long __number,
+                                                     long __arg1) {
   long retcode;
-  LIBC_INLINE_ASM("syscall"
-                  : "=a"(retcode)
-                  : "a"(__number), "D"(__arg1)
-                  : SYSCALL_CLOBBER_LIST);
+  asm volatile("syscall"
+               : "=a"(retcode)
+               : "a"(__number), "D"(__arg1)
+               : SYSCALL_CLOBBER_LIST);
   return retcode;
 }
 
-LIBC_INLINE long syscall_impl(long __number, long __arg1, long __arg2) {
+[[gnu::always_inline]] LIBC_INLINE long syscall_impl(long __number, long __arg1,
+                                                     long __arg2) {
   long retcode;
-  LIBC_INLINE_ASM("syscall"
-                  : "=a"(retcode)
-                  : "a"(__number), "D"(__arg1), "S"(__arg2)
-                  : SYSCALL_CLOBBER_LIST);
+  asm volatile("syscall"
+               : "=a"(retcode)
+               : "a"(__number), "D"(__arg1), "S"(__arg2)
+               : SYSCALL_CLOBBER_LIST);
   return retcode;
 }
 
-LIBC_INLINE long syscall_impl(long __number, long __arg1, long __arg2,
-                              long __arg3) {
+[[gnu::always_inline]] LIBC_INLINE long syscall_impl(long __number, long __arg1,
+                                                     long __arg2, long __arg3) {
   long retcode;
-  LIBC_INLINE_ASM("syscall"
-                  : "=a"(retcode)
-                  : "a"(__number), "D"(__arg1), "S"(__arg2), "d"(__arg3)
-                  : SYSCALL_CLOBBER_LIST);
+  asm volatile("syscall"
+               : "=a"(retcode)
+               : "a"(__number), "D"(__arg1), "S"(__arg2), "d"(__arg3)
+               : SYSCALL_CLOBBER_LIST);
   return retcode;
 }
 
-LIBC_INLINE long syscall_impl(long __number, long __arg1, long __arg2,
-                              long __arg3, long __arg4) {
+[[gnu::always_inline]] LIBC_INLINE long syscall_impl(long __number, long __arg1,
+                                                     long __arg2, long __arg3,
+                                                     long __arg4) {
   long retcode;
-  register long r10 __asm__("r10") = __arg4;
-  LIBC_INLINE_ASM("syscall"
-                  : "=a"(retcode)
-                  : "a"(__number), "D"(__arg1), "S"(__arg2), "d"(__arg3),
-                    "r"(r10)
-                  : SYSCALL_CLOBBER_LIST);
+  register long r10 asm("r10") = __arg4;
+  asm volatile("syscall"
+               : "=a"(retcode)
+               : "a"(__number), "D"(__arg1), "S"(__arg2), "d"(__arg3), "r"(r10)
+               : SYSCALL_CLOBBER_LIST);
   return retcode;
 }
 
-LIBC_INLINE long syscall_impl(long __number, long __arg1, long __arg2,
-                              long __arg3, long __arg4, long __arg5) {
+[[gnu::always_inline]] LIBC_INLINE long syscall_impl(long __number, long __arg1,
+                                                     long __arg2, long __arg3,
+                                                     long __arg4, long __arg5) {
   long retcode;
-  register long r10 __asm__("r10") = __arg4;
-  register long r8 __asm__("r8") = __arg5;
-  LIBC_INLINE_ASM("syscall"
-                  : "=a"(retcode)
-                  : "a"(__number), "D"(__arg1), "S"(__arg2), "d"(__arg3),
-                    "r"(r10), "r"(r8)
-                  : SYSCALL_CLOBBER_LIST);
+  register long r10 asm("r10") = __arg4;
+  register long r8 asm("r8") = __arg5;
+  asm volatile("syscall"
+               : "=a"(retcode)
+               : "a"(__number), "D"(__arg1), "S"(__arg2), "d"(__arg3), "r"(r10),
+                 "r"(r8)
+               : SYSCALL_CLOBBER_LIST);
   return retcode;
 }
 
-LIBC_INLINE long syscall_impl(long __number, long __arg1, long __arg2,
-                              long __arg3, long __arg4, long __arg5,
-                              long __arg6) {
+[[gnu::always_inline]] LIBC_INLINE long syscall_impl(long __number, long __arg1,
+                                                     long __arg2, long __arg3,
+                                                     long __arg4, long __arg5,
+                                                     long __arg6) {
   long retcode;
-  register long r10 __asm__("r10") = __arg4;
-  register long r8 __asm__("r8") = __arg5;
-  register long r9 __asm__("r9") = __arg6;
-  LIBC_INLINE_ASM("syscall"
-                  : "=a"(retcode)
-                  : "a"(__number), "D"(__arg1), "S"(__arg2), "d"(__arg3),
-                    "r"(r10), "r"(r8), "r"(r9)
-                  : SYSCALL_CLOBBER_LIST);
+  register long r10 asm("r10") = __arg4;
+  register long r8 asm("r8") = __arg5;
+  register long r9 asm("r9") = __arg6;
+  asm volatile("syscall"
+               : "=a"(retcode)
+               : "a"(__number), "D"(__arg1), "S"(__arg2), "d"(__arg3), "r"(r10),
+                 "r"(r8), "r"(r9)
+               : SYSCALL_CLOBBER_LIST);
   return retcode;
 }
 

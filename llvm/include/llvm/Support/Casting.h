@@ -15,6 +15,7 @@
 #define LLVM_SUPPORT_CASTING_H
 
 #include "llvm/Support/Compiler.h"
+#include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/type_traits.h"
 #include <cassert>
 #include <memory>
@@ -641,25 +642,39 @@ template <typename T> inline decltype(auto) unwrapValue(T &t) {
 
 template <typename To, typename From>
 [[nodiscard]] inline decltype(auto) dyn_cast(const From &Val) {
-  assert(detail::isPresent(Val) && "dyn_cast on a non-existent value");
+  if (!detail::isPresent(Val)) {
+    // This check is expensive on LLVM_UNREACHABLE_OPTIMIZE=OFF builds, while
+    // providing limited bug-finding utility, so make it always unreachable.
+    assert(0 && "dyn_cast on a non-existent value");
+    LLVM_BUILTIN_UNREACHABLE;
+  }
   return CastInfo<To, const From>::doCastIfPossible(Val);
 }
 
 template <typename To, typename From>
 [[nodiscard]] inline decltype(auto) dyn_cast(From &Val) {
-  assert(detail::isPresent(Val) && "dyn_cast on a non-existent value");
+  if (!detail::isPresent(Val)) {
+    assert(0 && "dyn_cast on a non-existent value");
+    LLVM_BUILTIN_UNREACHABLE;
+  }
   return CastInfo<To, From>::doCastIfPossible(Val);
 }
 
 template <typename To, typename From>
 [[nodiscard]] inline decltype(auto) dyn_cast(From *Val) {
-  assert(detail::isPresent(Val) && "dyn_cast on a non-existent value");
+  if (!detail::isPresent(Val)) {
+    assert(0 && "dyn_cast on a non-existent value");
+    LLVM_BUILTIN_UNREACHABLE;
+  }
   return CastInfo<To, From *>::doCastIfPossible(Val);
 }
 
 template <typename To, typename From>
 [[nodiscard]] inline decltype(auto) dyn_cast(std::unique_ptr<From> &Val) {
-  assert(detail::isPresent(Val) && "dyn_cast on a non-existent value");
+  if (!detail::isPresent(Val)) {
+    assert(0 && "dyn_cast on a non-existent value");
+    LLVM_BUILTIN_UNREACHABLE;
+  }
   return CastInfo<To, std::unique_ptr<From>>::doCastIfPossible(Val);
 }
 
@@ -816,6 +831,42 @@ template <typename... Types> struct IsaAndPresentCheckPredicate {
     return isa_and_present<Types...>(Val);
   }
 };
+
+//===----------------------------------------------------------------------===//
+// Casting Function Objects
+//===----------------------------------------------------------------------===//
+
+/// Usable in generic algorithms like map_range
+template <typename U> struct StaticCastFunc {
+  template <typename T> decltype(auto) operator()(T &&Val) const {
+    return static_cast<U>(Val);
+  }
+};
+
+template <typename U> struct DynCastFunc {
+  template <typename T> decltype(auto) operator()(T &&Val) const {
+    return dyn_cast<U>(Val);
+  }
+};
+
+template <typename U> struct CastFunc {
+  template <typename T> decltype(auto) operator()(T &&Val) const {
+    return cast<U>(Val);
+  }
+};
+
+template <typename U> struct CastIfPresentFunc {
+  template <typename T> decltype(auto) operator()(T &&Val) const {
+    return cast_if_present<U>(Val);
+  }
+};
+
+template <typename U> struct DynCastIfPresentFunc {
+  template <typename T> decltype(auto) operator()(T &&Val) const {
+    return dyn_cast_if_present<U>(Val);
+  }
+};
+
 } // namespace detail
 
 /// Function object wrapper for the `llvm::isa` type check. The function call
@@ -840,6 +891,20 @@ inline constexpr detail::IsaCheckPredicate<Types...> IsaPred{};
 template <typename... Types>
 inline constexpr detail::IsaAndPresentCheckPredicate<Types...>
     IsaAndPresentPred{};
+
+/// Function objects corresponding to the Cast types defined above.
+template <typename To>
+inline constexpr detail::StaticCastFunc<To> StaticCastTo{};
+
+template <typename To> inline constexpr detail::CastFunc<To> CastTo{};
+
+template <typename To>
+inline constexpr detail::CastIfPresentFunc<To> CastIfPresentTo{};
+
+template <typename To>
+inline constexpr detail::DynCastIfPresentFunc<To> DynCastIfPresentTo{};
+
+template <typename To> inline constexpr detail::DynCastFunc<To> DynCastTo{};
 
 } // end namespace llvm
 

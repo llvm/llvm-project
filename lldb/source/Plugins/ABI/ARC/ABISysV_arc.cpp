@@ -28,29 +28,27 @@
 #include "lldb/Target/StackFrame.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Target/Thread.h"
-#include "lldb/Utility/ConstString.h"
 #include "lldb/Utility/RegisterValue.h"
 #include "lldb/Utility/Status.h"
 #include "lldb/ValueObject/ValueObjectConstResult.h"
 #include "lldb/ValueObject/ValueObjectMemory.h"
 #include "lldb/ValueObject/ValueObjectRegister.h"
 
-#define DEFINE_REG_NAME(reg_num)      ConstString(#reg_num).GetCString()
-#define DEFINE_REG_NAME_STR(reg_name) ConstString(reg_name).GetCString()
+#define DEFINE_REG_NAME(reg_num)      #reg_num
 
 // The ABI is not a source of such information as size, offset, encoding, etc.
 // of a register. Just provides correct dwarf and eh_frame numbers.
 
-#define DEFINE_GENERIC_REGISTER_STUB(dwarf_num, str_name, generic_num)        \
+#define DEFINE_GENERIC_REGISTER_STUB(dwarf_num, alt_name, generic_num)        \
   {                                                                           \
-    DEFINE_REG_NAME(dwarf_num), DEFINE_REG_NAME_STR(str_name),                \
+    DEFINE_REG_NAME(dwarf_num), alt_name,                                     \
     0, 0, eEncodingInvalid, eFormatDefault,                                   \
     { dwarf_num, dwarf_num, generic_num, LLDB_INVALID_REGNUM, dwarf_num },    \
     nullptr, nullptr, nullptr,                                                \
   }
 
-#define DEFINE_REGISTER_STUB(dwarf_num, str_name) \
-  DEFINE_GENERIC_REGISTER_STUB(dwarf_num, str_name, LLDB_INVALID_REGNUM)
+#define DEFINE_REGISTER_STUB(dwarf_num, alt_name) \
+  DEFINE_GENERIC_REGISTER_STUB(dwarf_num, alt_name, LLDB_INVALID_REGNUM)
 
 using namespace lldb;
 using namespace lldb_private;
@@ -479,27 +477,21 @@ ABISysV_arc::GetReturnValueObjectSimple(Thread &thread,
     value.SetValueType(Value::ValueType::Scalar);
   }
   // Floating point return type.
-  else if (type_flags & eTypeIsFloat) {
-    uint32_t float_count = 0;
-    bool is_complex = false;
+  else if (compiler_type.IsRealFloatingPointType()) {
+    const size_t byte_size =
+        llvm::expectedToOptional(compiler_type.GetByteSize(&thread))
+            .value_or(0);
+    auto raw_value = ReadRawValue(reg_ctx, byte_size);
 
-    if (compiler_type.IsFloatingPointType(float_count, is_complex) &&
-        1 == float_count && !is_complex) {
-      const size_t byte_size =
-          llvm::expectedToOptional(compiler_type.GetByteSize(&thread))
-              .value_or(0);
-      auto raw_value = ReadRawValue(reg_ctx, byte_size);
-
-      if (!SetSizedFloat(value.GetScalar(), raw_value, byte_size))
-        return ValueObjectSP();
-    }
+    if (!SetSizedFloat(value.GetScalar(), raw_value, byte_size))
+      return ValueObjectSP();
   }
   // Unsupported return type.
   else
     return ValueObjectSP();
 
   return ValueObjectConstResult::Create(thread.GetStackFrameAtIndex(0).get(),
-                                        value, ConstString(""));
+                                        value, "");
 }
 
 ValueObjectSP ABISysV_arc::GetReturnValueObjectImpl(
@@ -556,7 +548,7 @@ ValueObjectSP ABISysV_arc::GetReturnValueObjectImpl(Thread &thread,
     return ValueObjectSP();
 
   return ValueObjectConstResult::Create(thread.GetStackFrameAtIndex(0).get(),
-                                        value, ConstString(""));
+                                        value, "");
 }
 
 UnwindPlanSP ABISysV_arc::CreateFunctionEntryUnwindPlan() {

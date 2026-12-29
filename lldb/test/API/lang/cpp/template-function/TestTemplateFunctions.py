@@ -1,6 +1,7 @@
 """
 Test that we can call C++ template fucntions.
 """
+
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -8,6 +9,8 @@ from lldbsuite.test import lldbutil
 
 
 class TemplateFunctionsTestCase(TestBase):
+    SHARED_BUILD_TESTCASE = False
+
     def do_test_template_function(self, add_cast):
         self.build()
         lldbutil.run_to_source_breakpoint(
@@ -54,6 +57,7 @@ class TemplateFunctionsTestCase(TestBase):
             self.expect_expr("d1 == d2", result_type="bool", result_value="true")
 
     @skipIfWindows
+    @requireExpressionEvaluation
     def test_template_function_with_cast(self):
         self.do_test_template_function(True)
 

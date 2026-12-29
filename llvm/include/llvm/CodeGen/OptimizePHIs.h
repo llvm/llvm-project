@@ -9,14 +9,19 @@
 #ifndef LLVM_CODEGEN_OPTIMIZE_PHIS_H
 #define LLVM_CODEGEN_OPTIMIZE_PHIS_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
 
-class OptimizePHIsPass : public PassInfoMixin<OptimizePHIsPass> {
+class OptimizePHIsPass : public OptionalPassInfoMixin<OptimizePHIsPass> {
 public:
-  PreservedAnalyses run(MachineFunction &MF,
-                        MachineFunctionAnalysisManager &MFAM);
+  LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
+                                 MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 } // namespace llvm

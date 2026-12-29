@@ -24,6 +24,7 @@
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/CFG.h"
 #include "llvm/IR/Constants.h"
+#include "llvm/IR/CycleInfo.h"
 #include "llvm/IR/DebugInfo.h"
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/Dominators.h"
@@ -92,6 +93,15 @@ emptyAndDetachBlock(BasicBlock *BB,
          "applying corresponding DTU updates.");
 }
 
+bool llvm::HasLoopOrEntryConvergenceToken(const BasicBlock *BB) {
+  for (const Instruction &I : *BB) {
+    const ConvergenceControlInst *CCI = dyn_cast<ConvergenceControlInst>(&I);
+    if (CCI && (CCI->isLoop() || CCI->isEntry()))
+      return true;
+  }
+  return false;
+}
+
 void llvm::detachDeadBlocks(ArrayRef<BasicBlock *> BBs,
                             SmallVectorImpl<DominatorTree::UpdateType> *Updates,
                             bool KeepOneInputPHIs) {
@@ -109,8 +119,7 @@ void llvm::detachDeadBlocks(ArrayRef<BasicBlock *> BBs,
       if (isa<FuncletPadInst>(I)) {
         UniqueEHRetBlocksToDelete.clear();
 
-        for (User *User : I.users()) {
-          Instruction *ReturnInstr = dyn_cast<Instruction>(User);
+        for (Instruction *ReturnInstr : I.users()) {
           // If we have a cleanupret or catchret block, replace it with just an
           // unreachable. The other alternative, that may use a catchpad is a
           // catchswitch. That does not need special handling for now.
@@ -162,6 +171,25 @@ void llvm::DeleteDeadBlocks(ArrayRef <BasicBlock *> BBs, DomTreeUpdater *DTU,
       BB->eraseFromParent();
 }
 
+SmallVector<bool> llvm::computeReachableBlocks(const BasicBlock &Entry) {
+  SmallVector<bool> Reachable(Entry.getParent()->getMaxBlockNumber());
+  Reachable[Entry.getNumber()] = true;
+
+  SmallVector<const BasicBlock *, 16> Worklist = {&Entry};
+
+  while (!Worklist.empty()) {
+    const BasicBlock *BB = Worklist.pop_back_val();
+    for (const BasicBlock *Succ : successors(BB)) {
+      if (!Reachable[Succ->getNumber()]) {
+        Reachable[Succ->getNumber()] = true;
+        Worklist.push_back(Succ);
+      }
+    }
+  }
+
+  return Reachable;
+}
+
 bool llvm::EliminateUnreachableBlocks(Function &F, DomTreeUpdater *DTU,
                                       bool KeepOneInputPHIs) {
   df_iterator_default_set<BasicBlock*> Reachable;
@@ -202,16 +230,25 @@ bool llvm::FoldSingleEntryPHINodes(BasicBlock *BB,
 }
 
 bool llvm::DeleteDeadPHIs(BasicBlock *BB, const TargetLibraryInfo *TLI,
-                          MemorySSAUpdater *MSSAU) {
+                          MemorySSAUpdater *MSSAU,
+                          SmallPtrSetImpl<PHINode *> *KnownNonDeadPHIs) {
   // Recursively deleting a PHI may cause multiple PHIs to be deleted
   // or RAUW'd undef, so use an array of WeakTrackingVH for the PHIs to delete.
   SmallVector<WeakTrackingVH, 8> PHIs(llvm::make_pointer_range(BB->phis()));
 
-  bool Changed = false;
-  for (const auto &PHI : PHIs)
-    if (PHINode *PN = dyn_cast_or_null<PHINode>(PHI.operator Value *()))
-      Changed |= RecursivelyDeleteDeadPHINode(PN, TLI, MSSAU);
+  SmallPtrSet<PHINode *, 32> LocalKnownNonDeadPHIs;
+  if (!KnownNonDeadPHIs)
+    KnownNonDeadPHIs = &LocalKnownNonDeadPHIs;
 
+  bool Changed = false;
+  for (const auto &PHI : PHIs) {
+    if (PHINode *PN = dyn_cast_or_null<PHINode>(PHI.operator Value *())) {
+      bool PHIChanged = RecursivelyDeleteDeadPHINode(PN, TLI, MSSAU, KnownNonDeadPHIs);
+      Changed |= PHIChanged;
+      if (PHIChanged && KnownNonDeadPHIs)
+        KnownNonDeadPHIs->clear();
+    }
+  }
   return Changed;
 }
 
@@ -241,16 +278,16 @@ bool llvm::MergeBlockIntoPredecessor(BasicBlock *BB, DomTreeUpdater *DTU,
 
   // Currently only allow PredBB to have two predecessors, one being BB.
   // Update BI to branch to BB's only successor instead of BB.
-  BranchInst *PredBB_BI;
+  CondBrInst *PredBB_BI;
   BasicBlock *NewSucc = nullptr;
   unsigned FallThruPath;
   if (PredecessorWithTwoSuccessors) {
-    if (!(PredBB_BI = dyn_cast<BranchInst>(PTI)))
+    if (!(PredBB_BI = dyn_cast<CondBrInst>(PTI)))
       return false;
-    BranchInst *BB_JmpI = dyn_cast<BranchInst>(BB->getTerminator());
-    if (!BB_JmpI || !BB_JmpI->isUnconditional())
+    UncondBrInst *BB_JmpI = dyn_cast<UncondBrInst>(BB->getTerminator());
+    if (!BB_JmpI)
       return false;
-    NewSucc = BB_JmpI->getSuccessor(0);
+    NewSucc = BB_JmpI->getSuccessor();
     FallThruPath = PredBB_BI->getSuccessor(0) == BB ? 0 : 1;
   }
 
@@ -259,18 +296,19 @@ bool llvm::MergeBlockIntoPredecessor(BasicBlock *BB, DomTreeUpdater *DTU,
     if (llvm::is_contained(PN.incoming_values(), &PN))
       return false;
 
+  // Don't break if both the basic block and the predecessor contain loop or
+  // entry convergent intrinsics, since there may only be one convergence token
+  // per block.
+  if (HasLoopOrEntryConvergenceToken(BB) &&
+      HasLoopOrEntryConvergenceToken(PredBB))
+    return false;
+
   LLVM_DEBUG(dbgs() << "Merging: " << BB->getName() << " into "
                     << PredBB->getName() << "\n");
 
   // Begin by getting rid of unneeded PHIs.
-  SmallVector<AssertingVH<Value>, 4> IncomingValues;
-  if (isa<PHINode>(BB->front())) {
-    for (PHINode &PN : BB->phis())
-      if (!isa<PHINode>(PN.getIncomingValue(0)) ||
-          cast<PHINode>(PN.getIncomingValue(0))->getParent() != BB)
-        IncomingValues.push_back(PN.getIncomingValue(0));
+  if (isa<PHINode>(BB->front()))
     FoldSingleEntryPHINodes(BB, MemDep);
-  }
 
   if (DT) {
     assert(!DTU && "cannot use both DT and DTU for updates");
@@ -330,6 +368,8 @@ bool llvm::MergeBlockIntoPredecessor(BasicBlock *BB, DomTreeUpdater *DTU,
   if (PredecessorWithTwoSuccessors) {
     // Delete the unconditional branch from BB.
     BB->back().eraseFromParent();
+    // Add unreachable to now empty BB.
+    new UnreachableInst(BB->getContext(), BB);
 
     // Update branch in the predecessor.
     PredBB_BI->setSuccessor(FallThruPath, NewSucc);
@@ -339,6 +379,8 @@ bool llvm::MergeBlockIntoPredecessor(BasicBlock *BB, DomTreeUpdater *DTU,
 
     // Move terminator instruction.
     BB->back().moveBeforePreserving(*PredBB, PredBB->end());
+    // Add unreachable to now empty BB.
+    new UnreachableInst(BB->getContext(), BB);
 
     // Terminator may be a memory accessing instruction too.
     if (MSSAU)
@@ -346,8 +388,6 @@ bool llvm::MergeBlockIntoPredecessor(BasicBlock *BB, DomTreeUpdater *DTU,
               MSSAU->getMemorySSA()->getMemoryAccess(PredBB->getTerminator())))
         MSSAU->moveToPlace(MUD, PredBB, MemorySSA::End);
   }
-  // Add unreachable to now empty BB.
-  new UnreachableInst(BB->getContext(), BB);
 
   // Inherit predecessors name if it exists.
   if (!PredBB->hasName())
@@ -663,8 +703,8 @@ BasicBlock *llvm::SplitEdge(BasicBlock *BB, BasicBlock *Succ, DominatorTree *DT,
     // block.
     assert(SP == BB && "CFG broken");
     (void)SP;
-    return SplitBlock(Succ, &Succ->front(), DT, LI, MSSAU, BBName,
-                      /*Before=*/true);
+    DomTreeUpdater DTU(DT, DomTreeUpdater::UpdateStrategy::Lazy);
+    return splitBlockBefore(Succ, &Succ->front(), &DTU, LI, MSSAU, BBName);
   }
 
   // Otherwise, if BB has a single successor, split it at the bottom of the
@@ -672,6 +712,94 @@ BasicBlock *llvm::SplitEdge(BasicBlock *BB, BasicBlock *Succ, DominatorTree *DT,
   assert(BB->getTerminator()->getNumSuccessors() == 1 &&
          "Should have a single succ!");
   return SplitBlock(BB, BB->getTerminator(), DT, LI, MSSAU, BBName);
+}
+
+/// Helper function to update the cycle or loop information after inserting a
+/// new block between a callbr or switch instruction and one of its target
+/// blocks. Adds the new block to the innermost cycle or loop that the
+/// callbr/switch instruction and the original target block share.
+/// \p LCI            cycle or loop information to update
+/// \p MultiBrBlock   block containing the callbr/switch instruction
+/// \p BrTarget       new target block of the callbr/switch instruction
+/// \p Succ           original target block of the callbr/switch instruction
+template <typename TI, typename T>
+static void updateCycleLoopInfo(TI *LCI, BasicBlock *MultiBrBlock,
+                                BasicBlock *BrTarget, BasicBlock *Succ) {
+  static_assert(std::is_same_v<TI, CycleInfo> || std::is_same_v<TI, LoopInfo>,
+                "type must be CycleInfo or LoopInfo");
+  if (!LCI)
+    return;
+
+  if constexpr (std::is_same_v<TI, CycleInfo>) {
+    T LC = LCI->getSmallestCommonCycle(MultiBrBlock, Succ);
+    if (!LC)
+      return;
+    LCI->addBlockToCycle(BrTarget, LC);
+  } else {
+    T *LC = LCI->getSmallestCommonLoop(MultiBrBlock, Succ);
+    if (!LC)
+      return;
+    LC->addBasicBlockToLoop(BrTarget, *LCI);
+  }
+}
+
+BasicBlock *llvm::SplitMultiBrEdge(BasicBlock *MultiBrBlock, BasicBlock *Succ,
+                                   unsigned SuccIdx, BasicBlock *BrTarget,
+                                   DomTreeUpdater *DTU, CycleInfo *CI,
+                                   LoopInfo *LI) {
+  Instruction *Term = MultiBrBlock->getTerminator();
+  assert((isa_and_present<SwitchInst>(Term) ||
+          isa_and_present<CallBrInst>(Term)) &&
+         "expected callbr or switch terminator");
+  assert(SuccIdx < Term->getNumSuccessors() &&
+         Succ == Term->getSuccessor(SuccIdx) && "invalid successor index");
+
+  bool ReusesBrTarget = BrTarget;
+
+  // Create a new block between terminator and the specified successor.
+  // splitBlockBefore cannot be re-used here since it cannot split if the split
+  // point is a PHI node (because BasicBlock::splitBasicBlockBefore cannot
+  // handle that). But we don't need to rewire every part of a potential PHI
+  // node. We only care about the edge between MultiBrBlock and the original
+  // successor.
+  if (!ReusesBrTarget) {
+    BrTarget = BasicBlock::Create(MultiBrBlock->getContext(),
+                                  MultiBrBlock->getName() + ".target." +
+                                      Succ->getName(),
+                                  MultiBrBlock->getParent());
+    // Jump from the new target block to the original successor.
+    UncondBrInst::Create(Succ, BrTarget);
+    // Replace a single incoming value with the target block. We cannot
+    // use replacePhiUsesWith, as this would replace the value for every edge
+    // from the MultiBrBlock to the successor.
+    for (PHINode &PN : Succ->phis()) {
+      int BBIdx = PN.getBasicBlockIndex(MultiBrBlock);
+      assert(BBIdx != -1 && "expected incoming value from MultiBrBlock");
+      PN.setIncomingBlock(BBIdx, BrTarget);
+    }
+
+    updateCycleLoopInfo<LoopInfo, Loop>(LI, MultiBrBlock, BrTarget, Succ);
+    updateCycleLoopInfo<CycleInfo, CycleRef>(CI, MultiBrBlock, BrTarget, Succ);
+  } else {
+    for (PHINode &PN : Succ->phis())
+      PN.removeIncomingValue(MultiBrBlock, false);
+  }
+
+  // Rewire control flow from the MultiBrBlock to the new target block.
+  Term->setSuccessor(SuccIdx, BrTarget);
+
+  if (DTU) {
+    if (!ReusesBrTarget)
+      DTU->applyUpdates({{DominatorTree::Insert, MultiBrBlock, BrTarget}});
+    if (DTU->getDomTree().dominates(MultiBrBlock, Succ)) {
+      if (!is_contained(successors(MultiBrBlock), Succ))
+        DTU->applyUpdates({{DominatorTree::Delete, MultiBrBlock, Succ}});
+      if (!ReusesBrTarget)
+        DTU->applyUpdates({{DominatorTree::Insert, BrTarget, Succ}});
+    }
+  }
+
+  return BrTarget;
 }
 
 void llvm::setUnwindEdgeTo(Instruction *TI, BasicBlock *Succ) {
@@ -762,7 +890,7 @@ BasicBlock *llvm::ehAwareSplitEdge(BasicBlock *BB, BasicBlock *Succ,
 
   if (LandingPadReplacement) {
     auto *NewLP = OriginalPad->clone();
-    auto *Terminator = BranchInst::Create(Succ, NewBB);
+    auto *Terminator = UncondBrInst::Create(Succ, NewBB);
     NewLP->insertBefore(Terminator->getIterator());
     LandingPadReplacement->addIncoming(NewLP, NewBB);
   } else {
@@ -905,13 +1033,7 @@ llvm::SplitAllCriticalEdges(Function &F,
 static BasicBlock *SplitBlockImpl(BasicBlock *Old, BasicBlock::iterator SplitPt,
                                   DomTreeUpdater *DTU, DominatorTree *DT,
                                   LoopInfo *LI, MemorySSAUpdater *MSSAU,
-                                  const Twine &BBName, bool Before) {
-  if (Before) {
-    DomTreeUpdater LocalDTU(DT, DomTreeUpdater::UpdateStrategy::Lazy);
-    return splitBlockBefore(Old, SplitPt,
-                            DTU ? DTU : (DT ? &LocalDTU : nullptr), LI, MSSAU,
-                            BBName);
-  }
+                                  const Twine &BBName) {
   BasicBlock::iterator SplitIt = SplitPt;
   while (isa<PHINode>(SplitIt) || SplitIt->isEHPad()) {
     ++SplitIt;
@@ -960,62 +1082,22 @@ static BasicBlock *SplitBlockImpl(BasicBlock *Old, BasicBlock::iterator SplitPt,
 
 BasicBlock *llvm::SplitBlock(BasicBlock *Old, BasicBlock::iterator SplitPt,
                              DominatorTree *DT, LoopInfo *LI,
-                             MemorySSAUpdater *MSSAU, const Twine &BBName,
-                             bool Before) {
-  return SplitBlockImpl(Old, SplitPt, /*DTU=*/nullptr, DT, LI, MSSAU, BBName,
-                        Before);
+                             MemorySSAUpdater *MSSAU, const Twine &BBName) {
+  return SplitBlockImpl(Old, SplitPt, /*DTU=*/nullptr, DT, LI, MSSAU, BBName);
 }
 BasicBlock *llvm::SplitBlock(BasicBlock *Old, BasicBlock::iterator SplitPt,
                              DomTreeUpdater *DTU, LoopInfo *LI,
-                             MemorySSAUpdater *MSSAU, const Twine &BBName,
-                             bool Before) {
-  return SplitBlockImpl(Old, SplitPt, DTU, /*DT=*/nullptr, LI, MSSAU, BBName,
-                        Before);
+                             MemorySSAUpdater *MSSAU, const Twine &BBName) {
+  return SplitBlockImpl(Old, SplitPt, DTU, /*DT=*/nullptr, LI, MSSAU, BBName);
 }
 
-BasicBlock *llvm::splitBlockBefore(BasicBlock *Old, BasicBlock::iterator SplitPt,
-                                   DomTreeUpdater *DTU, LoopInfo *LI,
-                                   MemorySSAUpdater *MSSAU,
-                                   const Twine &BBName) {
+static bool hasReachableLoopEntryToHeader(const Loop &L,
+                                          const DominatorTree &DT) {
+  for (const BasicBlock *Pred : predecessors(L.getHeader()))
+    if (!L.contains(Pred) && DT.isReachableFromEntry(Pred))
+      return true;
 
-  BasicBlock::iterator SplitIt = SplitPt;
-  while (isa<PHINode>(SplitIt) || SplitIt->isEHPad())
-    ++SplitIt;
-  std::string Name = BBName.str();
-  BasicBlock *New = Old->splitBasicBlock(
-      SplitIt, Name.empty() ? Old->getName() + ".split" : Name,
-      /* Before=*/true);
-
-  // The new block lives in whichever loop the old one did. This preserves
-  // LCSSA as well, because we force the split point to be after any PHI nodes.
-  if (LI)
-    if (Loop *L = LI->getLoopFor(Old))
-      L->addBasicBlockToLoop(New, *LI);
-
-  if (DTU) {
-    SmallVector<DominatorTree::UpdateType, 8> DTUpdates;
-    // New dominates Old. The predecessor nodes of the Old node dominate
-    // New node.
-    SmallPtrSet<BasicBlock *, 8> UniquePredecessorsOfOld;
-    DTUpdates.push_back({DominatorTree::Insert, New, Old});
-    DTUpdates.reserve(DTUpdates.size() + 2 * pred_size(New));
-    for (BasicBlock *PredecessorOfOld : predecessors(New))
-      if (UniquePredecessorsOfOld.insert(PredecessorOfOld).second) {
-        DTUpdates.push_back({DominatorTree::Insert, PredecessorOfOld, New});
-        DTUpdates.push_back({DominatorTree::Delete, PredecessorOfOld, Old});
-      }
-
-    DTU->applyUpdates(DTUpdates);
-
-    // Move MemoryAccesses still tracked in Old, but part of New now.
-    // Update accesses in successor blocks accordingly.
-    if (MSSAU) {
-      MSSAU->applyUpdates(DTUpdates, DTU->getDomTree());
-      if (VerifyMemorySSA)
-        MSSAU->getMemorySSA()->verifyMemorySSA();
-    }
-  }
-  return New;
+  return false;
 }
 
 /// Update DominatorTree, LoopInfo, and LCCSA analysis information.
@@ -1127,15 +1209,41 @@ static void UpdateAnalysisInformation(BasicBlock *OldBB, BasicBlock *NewBB,
       InnermostPredLoop->addBasicBlockToLoop(NewBB, *LI);
   } else {
     L->addBasicBlockToLoop(NewBB, *LI);
-    if (SplitMakesNewLoopHeader)
-      L->moveToHeader(NewBB);
+    if (SplitMakesNewLoopHeader) {
+      // The old header might still have a loop entry. If so the loop becomes
+      // irreducible and must be erased. Otherwise the NewBB becomes the loop
+      // header.
+      if (hasReachableLoopEntryToHeader(*L, *DT))
+        LI->erase(L);
+      else
+        L->moveToHeader(NewBB);
+    }
   }
+}
+
+BasicBlock *llvm::splitBlockBefore(BasicBlock *Old,
+                                   BasicBlock::iterator SplitPt,
+                                   DomTreeUpdater *DTU, LoopInfo *LI,
+                                   MemorySSAUpdater *MSSAU,
+                                   const Twine &BBName) {
+  BasicBlock::iterator SplitIt = SplitPt;
+  while (isa<PHINode>(SplitIt) || SplitIt->isEHPad())
+    ++SplitIt;
+  SmallVector<BasicBlock *, 4> Preds(predecessors(Old));
+  BasicBlock *New = Old->splitBasicBlockBefore(
+      SplitIt, BBName.isTriviallyEmpty() ? Old->getName() + ".split" : BBName);
+
+  bool HasLoopExit = false;
+  UpdateAnalysisInformation(Old, New, Preds, DTU, nullptr, LI, MSSAU, false,
+                            HasLoopExit);
+
+  return New;
 }
 
 /// Update the PHI nodes in OrigBB to include the values coming from NewBB.
 /// This also updates AliasAnalysis, if available.
 static void UpdatePHINodes(BasicBlock *OrigBB, BasicBlock *NewBB,
-                           ArrayRef<BasicBlock *> Preds, BranchInst *BI,
+                           ArrayRef<BasicBlock *> Preds, Instruction *BI,
                            bool HasLoopExit) {
   // Otherwise, create a new PHI node in NewBB for each PHI node in OrigBB.
   SmallPtrSet<BasicBlock *, 16> PredSet(llvm::from_range, Preds);
@@ -1228,7 +1336,7 @@ SplitBlockPredecessorsImpl(BasicBlock *BB, ArrayRef<BasicBlock *> Preds,
       BB->getContext(), BB->getName() + Suffix, BB->getParent(), BB);
 
   // The new block unconditionally branches to the old block.
-  BranchInst *BI = BranchInst::Create(BB, NewBB);
+  UncondBrInst *BI = UncondBrInst::Create(BB, NewBB);
 
   Loop *L = nullptr;
   BasicBlock *OldLatch = nullptr;
@@ -1245,7 +1353,7 @@ SplitBlockPredecessorsImpl(BasicBlock *BB, ArrayRef<BasicBlock *> Preds,
     // to be applied to the new latch.
     OldLatch = L->getLoopLatch();
   } else
-    BI->setDebugLoc(BB->getFirstNonPHIOrDbg()->getDebugLoc());
+    BI->setDebugLoc(BB->getFirstNonPHIOrPseudoProbe()->getDebugLoc());
 
   // Move the edges from Preds to point to NewBB instead of BB.
   for (BasicBlock *Pred : Preds) {
@@ -1311,6 +1419,156 @@ BasicBlock *llvm::SplitBlockPredecessors(BasicBlock *BB,
                                     /*DT=*/nullptr, LI, MSSAU, PreserveLCSSA);
 }
 
+// OrigBB is split by moving its incoming edges to new blocks. Each of them has
+// a clone of the landingpad and branches to OrigBB. First, a block is created
+// for the predecessors in Preds, then one for the remaining predecessors, if
+// any. If LI is given, OrigBB is a loop header and Preds has only loop
+// predecessors or only backedges, the backedges which are not in Preds go to a
+// separate new block. At the end, the landingpad in OrigBB is replaced with the
+// clone, or with a PHI of the clones.
+//
+// The drawings below show the resulting CFG, where New1, New2 and BE are newly
+// inserted blocks.
+//
+// Case 1: OrigBB is not the header of a loop, or no LoopInfo is given.
+// The blocks are rearranged as below:
+//
+// 1a. If Preds has only some predecessors, e.g. {P1, P2}, then they're
+//     redirected to New1 and others - to New2.
+//
+//  P1    P2    Q1    Q2                P1    P2      Q1    Q2
+//   \     \    /     /                  \    /        \    /
+//    \     v  v     /                    v  v          v  v
+//     +-> OrigBB <-+       --->          New1          New2
+//           |                               \          /
+//           v                                v        v
+//         rest                                 OrigBB
+//                                                |
+//                                                v
+//                                              rest
+//
+// 1b. If Preds has all predecessors, there is no New2.
+//
+// Case 2: OrigBB is the header of a loop.
+// Then the blocks are rearranged as below:
+//
+// E1 and E2 are loop predecessors, B1 and B2 are the sources of the loop's
+// backedges, and body is the rest of the loop.
+//
+// Before the split:
+//
+//       E1   E2
+//       |    |
+//       v    v
+//   +-> OrigBB <--+
+//   |      |      |
+//   |      v      |
+//   |     body    |
+//   |    /    \   |
+//   +-- B1    B2 -+
+//
+// 2a. Preds has only some loop predecessors, e.g. {E1}. They branch to New1.
+//     The remaining loop predecessors go to New2, and the backedges go to BE.
+//     OrigBB stays the header.
+//
+//       E1     E2
+//       |      |
+//       v      v
+//      New1   New2
+//        \    /
+//         v  v
+//    +-> OrigBB
+//    |      |
+//    |      v
+//    |     body
+//    |    |    |
+//    |   B1    B2
+//    |    \    /
+//    |     v  v
+//    +----- BE
+//
+// 2b. Preds has all loop predecessors and no backedges, i.e. {E1, E2}. Almost
+//     same as above: {E1, E2} branch to New1, the backedges go to BE, and there
+//     is no New2. OrigBB stays the header.
+//
+// 2c. Preds has only some backedges, e.g. {B1}. They branch to New1. The loop
+//     predecessors go to New2, and the remaining backedges go to BE. OrigBB
+//     stays the header.
+//
+//       E1     E2
+//        \     /
+//         v   v
+//          New2
+//           |
+//           v
+//    +-> OrigBB <--+
+//    |      |      |
+//    |      v      |
+//    |     body    |
+//    |    /    \   |
+//    |   B1    B2  |
+//    |   |     |   |
+//    |   v     v   |
+//    +- New1   BE -+
+//
+// 2d. Preds has all backedges and no loop predecessors, i.e. {B1, B2}. Almost
+//     same as above: {B1, B2} branch to New1, the loop predecessors go to New2,
+//     and there is no BE. OrigBB stays the header.
+//
+// 2e. Preds has all predecessors of OrigBB. They branch to New1, which becomes
+//     the header.
+//
+//        E1  E2
+//         |  |
+//         v  v
+//    +--> New1 <--+
+//    |     |      |
+//    |     v      |
+//    |   OrigBB   |
+//    |     |      |
+//    |     v      |
+//    |    body    |
+//    |   /    \   |
+//    +- B1    B2 -+
+//
+// 2f. Preds mixes loop predecessors and backedges, and leaves out a loop
+//     predecessor, e.g. {E1, B1}. They branch to New1. The other loop
+//     predecessors and the remaining backedges, if any, go to New2. The loop
+//     becomes irreducible: it can be entered through New1 and through New2.
+//
+//        E1        E2
+//        |         |
+//        v         v
+//    +-> New1      New2 <-+
+//    |     \       /      |
+//    |      v     v       |
+//    |       OrigBB       |
+//    |         |          |
+//    |         v          |
+//    |        body        |
+//    |       /    \       |
+//    +---- B1     B2 -----+
+//
+// 2g. Preds mixes all loop predecessors with some backedges, e.g. {E1, E2, B1}.
+//     They branch to New1, and the remaining backedges go to New2. The loop
+//     becomes two nested loops: New1 is the header of the outer one, and OrigBB
+//     is the header of the inner one.
+//
+//        E1  E2
+//         |  |
+//         v  v
+//    +--> New1
+//    |     |
+//    |     v
+//    |   OrigBB <--+
+//    |     |       |
+//    |     v       |
+//    |    body     |
+//    |   /    \    |
+//    +- B1    B2   |
+//             |    |
+//             v    |
+//            New2 -+
 static void SplitLandingPadPredecessorsImpl(
     BasicBlock *OrigBB, ArrayRef<BasicBlock *> Preds, const char *Suffix1,
     const char *Suffix2, SmallVectorImpl<BasicBlock *> &NewBBs,
@@ -1318,99 +1576,88 @@ static void SplitLandingPadPredecessorsImpl(
     MemorySSAUpdater *MSSAU, bool PreserveLCSSA) {
   assert(OrigBB->isLandingPad() && "Trying to split a non-landing pad!");
 
-  // Create a new basic block for OrigBB's predecessors listed in Preds. Insert
-  // it right before the original block.
-  BasicBlock *NewBB1 = BasicBlock::Create(OrigBB->getContext(),
-                                          OrigBB->getName() + Suffix1,
-                                          OrigBB->getParent(), OrigBB);
-  NewBBs.push_back(NewBB1);
+  LandingPadInst *LPad = OrigBB->getLandingPadInst();
+  // The clones of LPad in the new blocks.
+  SmallVector<Instruction *, 3> Clones;
 
-  // The new block unconditionally branches to the old block.
-  BranchInst *BI1 = BranchInst::Create(OrigBB, NewBB1);
-  BI1->setDebugLoc(OrigBB->getFirstNonPHIIt()->getDebugLoc());
-
-  // Move the edges from Preds to point to NewBB1 instead of OrigBB.
-  for (BasicBlock *Pred : Preds) {
-    // This is slightly more strict than necessary; the minimum requirement
-    // is that there be no more than one indirectbr branching to BB. And
-    // all BlockAddress uses would need to be updated.
-    assert(!isa<IndirectBrInst>(Pred->getTerminator()) &&
-           "Cannot split an edge from an IndirectBrInst");
-    Pred->getTerminator()->replaceUsesOfWith(OrigBB, NewBB1);
-  }
-
-  bool HasLoopExit = false;
-  UpdateAnalysisInformation(OrigBB, NewBB1, Preds, DTU, DT, LI, MSSAU,
-                            PreserveLCSSA, HasLoopExit);
-
-  // Update the PHI nodes in OrigBB with the values coming from NewBB1.
-  UpdatePHINodes(OrigBB, NewBB1, Preds, BI1, HasLoopExit);
-
-  // Move the remaining edges from OrigBB to point to NewBB2.
-  SmallVector<BasicBlock*, 8> NewBB2Preds;
-  for (pred_iterator i = pred_begin(OrigBB), e = pred_end(OrigBB);
-       i != e; ) {
-    BasicBlock *Pred = *i++;
-    if (Pred == NewBB1) continue;
-    assert(!isa<IndirectBrInst>(Pred->getTerminator()) &&
-           "Cannot split an edge from an IndirectBrInst");
-    NewBB2Preds.push_back(Pred);
-    e = pred_end(OrigBB);
-  }
-
-  BasicBlock *NewBB2 = nullptr;
-  if (!NewBB2Preds.empty()) {
-    // Create another basic block for the rest of OrigBB's predecessors.
-    NewBB2 = BasicBlock::Create(OrigBB->getContext(),
-                                OrigBB->getName() + Suffix2,
-                                OrigBB->getParent(), OrigBB);
-    NewBBs.push_back(NewBB2);
+  // Create a new basic block for OrigBB's predecessors listed in BBPreds.
+  // Insert it right before OrigBB, redirect the edges from BBPreds to it and
+  // clone the landingpad instruction into it.
+  auto CreateBlockForPreds = [&](ArrayRef<BasicBlock *> BBPreds,
+                                 const Twine &Suffix) {
+    BasicBlock *NewBB =
+        BasicBlock::Create(OrigBB->getContext(), OrigBB->getName() + Suffix,
+                           OrigBB->getParent(), OrigBB);
+    NewBBs.push_back(NewBB);
 
     // The new block unconditionally branches to the old block.
-    BranchInst *BI2 = BranchInst::Create(OrigBB, NewBB2);
-    BI2->setDebugLoc(OrigBB->getFirstNonPHIIt()->getDebugLoc());
+    UncondBrInst *BI = UncondBrInst::Create(OrigBB, NewBB);
+    BI->setDebugLoc(OrigBB->getFirstNonPHIIt()->getDebugLoc());
 
-    // Move the remaining edges from OrigBB to point to NewBB2.
-    for (BasicBlock *NewBB2Pred : NewBB2Preds)
-      NewBB2Pred->getTerminator()->replaceUsesOfWith(OrigBB, NewBB2);
+    for (BasicBlock *Pred : BBPreds) {
+      // This is slightly more strict than necessary; the minimum requirement
+      // is that there be no more than one indirectbr branching to BB. And
+      // all BlockAddress uses would need to be updated.
+      assert(!isa<IndirectBrInst>(Pred->getTerminator()) &&
+             "Cannot split an edge from an IndirectBrInst");
+      Pred->getTerminator()->replaceUsesOfWith(OrigBB, NewBB);
+    }
 
-    // Update DominatorTree, LoopInfo, and LCCSA analysis information.
-    HasLoopExit = false;
-    UpdateAnalysisInformation(OrigBB, NewBB2, NewBB2Preds, DTU, DT, LI, MSSAU,
+    bool HasLoopExit = false;
+    UpdateAnalysisInformation(OrigBB, NewBB, BBPreds, DTU, DT, LI, MSSAU,
                               PreserveLCSSA, HasLoopExit);
 
-    // Update the PHI nodes in OrigBB with the values coming from NewBB2.
-    UpdatePHINodes(OrigBB, NewBB2, NewBB2Preds, BI2, HasLoopExit);
-  }
+    // Update the PHI nodes in OrigBB with the values coming from NewBB.
+    UpdatePHINodes(OrigBB, NewBB, BBPreds, BI, HasLoopExit);
 
-  LandingPadInst *LPad = OrigBB->getLandingPadInst();
-  Instruction *Clone1 = LPad->clone();
-  Clone1->setName(Twine("lpad") + Suffix1);
-  Clone1->insertInto(NewBB1, NewBB1->getFirstInsertionPt());
+    Instruction *Clone = LPad->clone();
+    Clone->setName(Twine("lpad") + Suffix);
+    Clone->insertInto(NewBB, NewBB->getFirstInsertionPt());
+    Clones.push_back(Clone);
+    return NewBB;
+  };
 
-  if (NewBB2) {
-    Instruction *Clone2 = LPad->clone();
-    Clone2->setName(Twine("lpad") + Suffix2);
-    Clone2->insertInto(NewBB2, NewBB2->getFirstInsertionPt());
+  BasicBlock *NewBB1 = CreateBlockForPreds(Preds, Suffix1);
 
-    // Create a PHI node for the two cloned landingpad instructions only
-    // if the original landingpad instruction has some uses.
-    if (!LPad->use_empty()) {
-      assert(!LPad->getType()->isTokenTy() &&
-             "Split cannot be applied if LPad is token type. Otherwise an "
-             "invalid PHINode of token type would be created.");
-      PHINode *PN = PHINode::Create(LPad->getType(), 2, "lpad.phi", LPad->getIterator());
-      PN->addIncoming(Clone1, NewBB1);
-      PN->addIncoming(Clone2, NewBB2);
-      LPad->replaceAllUsesWith(PN);
+  // If the landingpad is the header of a loop, separate backedges from the
+  // other predecessors to redirect them through different blocks. This helps
+  // keep the OrigBB the header of its loop.
+  // TODO: Support Preds that contain both loop predecessors and backedges.
+  Loop *L = LI ? LI->getLoopFor(OrigBB) : nullptr;
+  bool SplitBackedges = L && L->getHeader() == OrigBB;
+
+  // Create basic blocks for the rest of OrigBB's predecessors.
+  SmallVector<BasicBlock *, 8> NewBB2Preds, BackedgePreds;
+  for (BasicBlock *Pred : predecessors(OrigBB)) {
+    if (Pred == NewBB1)
+      continue;
+    if (SplitBackedges && L->contains(Pred)) {
+      BackedgePreds.push_back(Pred);
+      continue;
     }
-    LPad->eraseFromParent();
-  } else {
-    // There is no second clone. Just replace the landing pad with the first
-    // clone.
-    LPad->replaceAllUsesWith(Clone1);
-    LPad->eraseFromParent();
+    NewBB2Preds.push_back(Pred);
   }
+  if (!NewBB2Preds.empty())
+    CreateBlockForPreds(NewBB2Preds, Suffix2);
+  if (!BackedgePreds.empty())
+    CreateBlockForPreds(BackedgePreds, Twine(Suffix2) + ".backedge");
+
+  if (Clones.size() == 1) {
+    // There is only one clone. Just replace the landing pad with it.
+    LPad->replaceAllUsesWith(Clones.front());
+  } else if (!LPad->use_empty()) {
+    // Create a PHI node for the cloned landingpad instructions only if the
+    // original landingpad instruction has some uses.
+    assert(!LPad->getType()->isTokenTy() &&
+           "Split cannot be applied if LPad is token type. Otherwise an "
+           "invalid PHINode of token type would be created.");
+    PHINode *PN = PHINode::Create(LPad->getType(), Clones.size(), "lpad.phi",
+                                  LPad->getIterator());
+    for (Instruction *Clone : Clones)
+      PN->addIncoming(Clone, Clone->getParent());
+    LPad->replaceAllUsesWith(PN);
+  }
+  LPad->eraseFromParent();
 }
 
 void llvm::SplitLandingPadPredecessors(BasicBlock *OrigBB,
@@ -1562,7 +1809,7 @@ void llvm::SplitBlockAndInsertIfThenElse(
       if (Unreachable)
         (void)new UnreachableInst(C, BB);
       else {
-        (void)BranchInst::Create(Tail, BB);
+        (void)UncondBrInst::Create(Tail, BB);
         ToTailEdge = true;
       }
       BB->getTerminator()->setDebugLoc(SplitBefore->getDebugLoc());
@@ -1575,8 +1822,7 @@ void llvm::SplitBlockAndInsertIfThenElse(
   handleBlock(ElseBlock, UnreachableElse, FalseBlock, ElseToTailEdge);
 
   Instruction *HeadOldTerm = Head->getTerminator();
-  BranchInst *HeadNewTerm =
-      BranchInst::Create(/*ifTrue*/ TrueBlock, /*ifFalse*/ FalseBlock, Cond);
+  CondBrInst *HeadNewTerm = CondBrInst::Create(Cond, TrueBlock, FalseBlock);
   HeadNewTerm->setMetadata(LLVMContext::MD_prof, BranchWeights);
   ReplaceInstWithInst(HeadOldTerm, HeadNewTerm);
 
@@ -1634,34 +1880,10 @@ llvm::SplitBlockAndInsertSimpleForLoop(Value *End,
 }
 
 void llvm::SplitBlockAndInsertForEachLane(
-    ElementCount EC, Type *IndexTy, BasicBlock::iterator InsertBefore,
-    std::function<void(IRBuilderBase &, Value *)> Func) {
-
-  IRBuilder<> IRB(InsertBefore->getParent(), InsertBefore);
-
-  if (EC.isScalable()) {
-    Value *NumElements = IRB.CreateElementCount(IndexTy, EC);
-
-    auto [BodyIP, Index] =
-      SplitBlockAndInsertSimpleForLoop(NumElements, InsertBefore);
-
-    IRB.SetInsertPoint(BodyIP);
-    Func(IRB, Index);
-    return;
-  }
-
-  unsigned Num = EC.getFixedValue();
-  for (unsigned Idx = 0; Idx < Num; ++Idx) {
-    IRB.SetInsertPoint(InsertBefore);
-    Func(IRB, ConstantInt::get(IndexTy, Idx));
-  }
-}
-
-void llvm::SplitBlockAndInsertForEachLane(
     Value *EVL, BasicBlock::iterator InsertBefore,
     std::function<void(IRBuilderBase &, Value *)> Func) {
 
-  IRBuilder<> IRB(InsertBefore->getParent(), InsertBefore);
+  IRBuilder<> IRB(InsertBefore);
   Type *Ty = EVL->getType();
 
   if (!isa<ConstantInt>(EVL)) {
@@ -1678,7 +1900,7 @@ void llvm::SplitBlockAndInsertForEachLane(
   }
 }
 
-BranchInst *llvm::GetIfCondition(BasicBlock *BB, BasicBlock *&IfTrue,
+CondBrInst *llvm::GetIfCondition(BasicBlock *BB, BasicBlock *&IfTrue,
                                  BasicBlock *&IfFalse) {
   PHINode *SomePHI = dyn_cast<PHINode>(BB->begin());
   BasicBlock *Pred1 = nullptr;
@@ -1701,28 +1923,29 @@ BranchInst *llvm::GetIfCondition(BasicBlock *BB, BasicBlock *&IfTrue,
       return nullptr;
   }
 
-  // We can only handle branches.  Other control flow will be lowered to
-  // branches if possible anyway.
-  BranchInst *Pred1Br = dyn_cast<BranchInst>(Pred1->getTerminator());
-  BranchInst *Pred2Br = dyn_cast<BranchInst>(Pred2->getTerminator());
-  if (!Pred1Br || !Pred2Br)
-    return nullptr;
+  Instruction *Pred1Term = Pred1->getTerminator();
+  Instruction *Pred2Term = Pred2->getTerminator();
 
   // Eliminate code duplication by ensuring that Pred1Br is conditional if
   // either are.
-  if (Pred2Br->isConditional()) {
+  if (isa<CondBrInst>(Pred2Term)) {
     // If both branches are conditional, we don't have an "if statement".  In
     // reality, we could transform this case, but since the condition will be
     // required anyway, we stand no chance of eliminating it, so the xform is
     // probably not profitable.
-    if (Pred1Br->isConditional())
+    if (isa<CondBrInst>(Pred1Term))
       return nullptr;
 
     std::swap(Pred1, Pred2);
-    std::swap(Pred1Br, Pred2Br);
+    std::swap(Pred1Term, Pred2Term);
   }
 
-  if (Pred1Br->isConditional()) {
+  // We can only handle branches.  Other control flow will be lowered to
+  // branches if possible anyway.
+  if (!isa<UncondBrInst>(Pred2Term))
+    return nullptr;
+
+  if (auto *Pred1Br = dyn_cast<CondBrInst>(Pred1Term)) {
     // The only thing we have to watch out for here is to make sure that Pred2
     // doesn't have incoming edges from other blocks.  If it does, the condition
     // doesn't dominate BB.
@@ -1748,6 +1971,9 @@ BranchInst *llvm::GetIfCondition(BasicBlock *BB, BasicBlock *&IfTrue,
     return Pred1Br;
   }
 
+  if (!isa<UncondBrInst>(Pred1Term))
+    return nullptr;
+
   // Ok, if we got here, both predecessors end with an unconditional branch to
   // BB.  Don't panic!  If both blocks only have a single (identical)
   // predecessor, and THAT is a conditional branch, then we're all ok!
@@ -1756,10 +1982,9 @@ BranchInst *llvm::GetIfCondition(BasicBlock *BB, BasicBlock *&IfTrue,
     return nullptr;
 
   // Otherwise, if this is a conditional branch, then we can use it!
-  BranchInst *BI = dyn_cast<BranchInst>(CommonPred->getTerminator());
+  CondBrInst *BI = dyn_cast<CondBrInst>(CommonPred->getTerminator());
   if (!BI) return nullptr;
 
-  assert(BI->isConditional() && "Two successors but not conditional?");
   if (BI->getSuccessor(0) == Pred1) {
     IfTrue = Pred1;
     IfFalse = Pred2;
@@ -1770,7 +1995,7 @@ BranchInst *llvm::GetIfCondition(BasicBlock *BB, BasicBlock *&IfTrue,
   return BI;
 }
 
-void llvm::InvertBranch(BranchInst *PBI, IRBuilderBase &Builder) {
+void llvm::InvertBranch(CondBrInst *PBI, IRBuilderBase &Builder) {
   Value *NewCond = PBI->getCondition();
   // If this is a "cmp" instruction, only used for branching (and nowhere
   // else), then we can simply invert the predicate.
@@ -1782,16 +2007,6 @@ void llvm::InvertBranch(BranchInst *PBI, IRBuilderBase &Builder) {
 
   PBI->setCondition(NewCond);
   PBI->swapSuccessors();
-}
-
-bool llvm::hasOnlySimpleTerminator(const Function &F) {
-  for (auto &BB : F) {
-    auto *Term = BB.getTerminator();
-    if (!(isa<ReturnInst>(Term) || isa<UnreachableInst>(Term) ||
-          isa<BranchInst>(Term)))
-      return false;
-  }
-  return true;
 }
 
 Printable llvm::printBasicBlock(const BasicBlock *BB) {

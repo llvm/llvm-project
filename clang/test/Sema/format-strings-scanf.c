@@ -36,8 +36,9 @@ int vscanf(const char * restrict, va_list);
 int vfscanf(FILE * restrict, const char * restrict, va_list);
 int vsscanf(const char * restrict, const char * restrict, va_list);
 
-void test(const char *s, int *i) {
-  scanf(s, i); // expected-warning{{format string is not a string literal}}
+void test(const char *s, int *i) { // #test
+  scanf(s, i); // expected-warning{{diagnostic behavior may be improved by adding the 'format(scanf, 1, 2)' attribute to the declaration of 'test'}}
+  // expected-note@#test {{'test' declared here}}
   scanf("%0d", i); // expected-warning{{zero field width in scanf format string is unused}}
   scanf("%00d", i); // expected-warning{{zero field width in scanf format string is unused}}
   scanf("%d%[asdfasdfd", i, s); // expected-warning{{no closing ']' for '%[' in scanf format string}}
@@ -304,4 +305,23 @@ void test_promotion(void) {
   void *vp;
   scanf("%hhd", &c); // Pedantic warning?
   scanf("%hhd", vp); // expected-warning{{format specifies type 'char *' but the argument has type 'void *'}}
+}
+
+// GH227616: field width running to end-of-string must be diagnosed as
+// incomplete, not over-read past the literal.
+void test_incomplete_scanf_width(FILE *f, int *i, char *buf) {
+  fscanf(f, "%*2"); // expected-warning{{incomplete format specifier}}
+  fscanf(f, "%*12"); // expected-warning{{incomplete format specifier}}
+  fscanf(f, "a" "%*2", 0); // expected-warning{{incomplete format specifier}}
+  scanf("%*2"); // expected-warning{{incomplete format specifier}}
+  scanf("%2"); // expected-warning{{incomplete format specifier}}
+  scanf("%*"); // expected-warning{{incomplete format specifier}}
+  scanf("a" "%2"); // expected-warning{{incomplete format specifier}}
+
+  // Valid uses with a field width must not warn.
+  scanf("%2d", i); // no-warning
+  scanf("%*2d"); // no-warning
+  fscanf(f, "%*2d"); // no-warning
+  fscanf(f, "a" "%*2d"); // no-warning
+  sscanf(buf, "%*12d"); // no-warning
 }

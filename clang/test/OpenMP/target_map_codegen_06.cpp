@@ -38,25 +38,24 @@
 
 // CK7-LABEL: @.__omp_offloading_{{.*}}implicit_maps_double{{.*}}_l{{[0-9]+}}.region_id = weak constant i8 0
 
-// CK7-DAG: [[SIZES:@.+]] = {{.+}}constant [1 x i64] [i64 8]
+// CK7-DAG: [[SIZES:@.+]] = {{.+}}constant [2 x i64] [i64 8, i64 0]
 // Map types: OMP_MAP_PRIVATE_VAL | OMP_MAP_TARGET_PARAM | OMP_MAP_IMPLICIT = 800
-// CK7-64-DAG: [[TYPES:@.+]] = {{.+}}constant [1 x i64] [i64 800]
+// CK7-64-DAG: [[TYPES:@.+]] = {{.+}}constant [2 x i64] [i64 800, i64 288]
 // Map types: OMP_MAP_TO  | OMP_MAP_PRIVATE | OMP_MAP_TARGET_PARAM | OMP_MAP_IMPLICIT = 673
-// CK7-32-DAG: [[TYPES:@.+]] = {{.+}}constant [1 x i64] [i64 673]
+// CK7-32-DAG: [[TYPES:@.+]] = {{.+}}constant [2 x i64] [i64 673, i64 288]
 
 // CK7-LABEL: implicit_maps_double{{.*}}(
 void implicit_maps_double (int a){
   double d = (double)a;
 
 // CK7-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK7-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK7-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK7-DAG: [[PGEP:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK7-DAG: store ptr [[PGEP:%.+]], ptr [[BPARG]]
-// CK7-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK7-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK7-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK7-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK7-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK7-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK7-64-DAG: [[PGEP:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK7-32-DAG: [[PGEP:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK7-DAG: store ptr [[PS:%[^,]+]], ptr [[PGEP]]
+// CK7-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK7-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 
 // CK7-64-DAG: store i[[sz:64|32]] [[VAL:%[^,]+]], ptr [[BP1]]
 // CK7-64-DAG: store i[[sz]] [[VAL]], ptr [[P1]]
@@ -66,20 +65,20 @@ void implicit_maps_double (int a){
 // CK7-32-DAG: store ptr [[DECL:%[^,]+]], ptr [[BP1]]
 // CK7-32-DAG: store ptr [[DECL]], ptr [[P1]]
 
-// CK7-64: call void [[KERNEL:@.+]](i[[sz]] [[VAL]])
-// CK7-32: call void [[KERNEL:@.+]](ptr [[DECL]])
+// CK7-64: call void [[KERNEL:@.+]](i[[sz]] [[VAL]], ptr null)
+// CK7-32: call void [[KERNEL:@.+]](ptr [[DECL]], ptr null)
 #pragma omp target
   {
     d += 1.0;
   }
 }
 
-// CK7-64: define internal void [[KERNEL]](i[[sz]] noundef [[ARG:%.+]])
+// CK7-64: define internal void [[KERNEL]](i[[sz]] noundef [[ARG:%.+]], ptr {{[^)]*}})
 // CK7-64: [[ADDR:%.+]] = alloca i[[sz]],
 // CK7-64: store i[[sz]] [[ARG]], ptr [[ADDR]],
 // CK7-64: {{.+}} = load double, ptr [[ADDR]],
 
-// CK7-32: define internal void [[KERNEL]](ptr {{.+}}[[ARG:%.+]])
+// CK7-32: define internal void [[KERNEL]](ptr {{.+}}[[ARG:%.+]], ptr {{[^)]*}})
 // CK7-32: [[ADDR:%.+]] = alloca ptr,
 // CK7-32: store ptr [[ARG]], ptr [[ADDR]],
 // CK7-32: [[REF:%.+]] = load ptr, ptr [[ADDR]],

@@ -36,7 +36,7 @@ class TestCase(TestBase):
         self.expect(
             "thread select 0xffffffff",
             error=True,
-            startstr="error: Invalid thread index #0xffffffff.",
+            startstr="error: Invalid thread index #0xffffffff",
         )
         self.expect(
             "thread select -t 0xffffffff",
@@ -50,6 +50,8 @@ class TestCase(TestBase):
         lldbutil.run_to_source_breakpoint(
             self, "// break here", lldb.SBFileSpec("main.cpp")
         )
-        self.runCmd(
+        # The command result holds the status of the selected thread.
+        self.expect(
             "thread select -t %d" % self.thread().GetThreadID(),
+            substrs=["stop reason = breakpoint", "frame #0:"],
         )

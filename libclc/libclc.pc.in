@@ -1,6 +1,6 @@
-libexecdir=@CMAKE_INSTALL_PREFIX@/@CMAKE_INSTALL_DATADIR@/clc
+prefix=@LIBCLC_PKGCONFIG_PREFIX@
+libexecdir=@LIBCLC_PKGCONFIG_LIBEXECDIR@
 
 Name: libclc
 Description: Library requirements of the OpenCL C programming language
-Version: @PROJECT_VERSION@
-Libs: -L${libexecdir}
+Version: @LLVM_VERSION_MAJOR@.@LLVM_VERSION_MINOR@.@LLVM_VERSION_PATCH@@LLVM_VERSION_SUFFIX@

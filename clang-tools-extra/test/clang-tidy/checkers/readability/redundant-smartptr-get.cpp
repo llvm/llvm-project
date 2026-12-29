@@ -1,57 +1,8 @@
 // RUN: %check_clang_tidy %s readability-redundant-smartptr-get %t
+#include <vector>
+#include <memory>
 
-#define NULL __null
-
-namespace std {
-
-template <typename T>
-struct unique_ptr {
-  T& operator*() const;
-  T* operator->() const;
-  T* get() const;
-  explicit operator bool() const noexcept;
-};
-
-template <typename T>
-struct unique_ptr<T[]> {
-  T& operator[](unsigned) const;
-  T* get() const;
-  explicit operator bool() const noexcept;
-};
-
-template <typename T>
-struct shared_ptr {
-  T& operator*() const;
-  T* operator->() const;
-  T* get() const;
-  explicit operator bool() const noexcept;
-};
-
-template <typename T>
-struct shared_ptr<T[]> {
-  T& operator[](unsigned) const;
-  T* get() const;
-  explicit operator bool() const noexcept;
-};
-
-template <typename T>
-struct vector {
-  vector();
-  bool operator==(const vector<T>& other) const;
-  bool operator!=(const vector<T>& other) const;
-  unsigned long size() const;
-  bool empty() const;
-
-  using iterator = T*;
-
-  iterator begin();
-  iterator end();
-
-  T* data;
-  unsigned long sz;
-};
-
-}  // namespace std
+#include <cstddef>
 
 struct Bar {
   void Do();
@@ -274,6 +225,38 @@ void test_redundant_get() {
     f(*i->get());
     // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: redundant get() call
     // CHECK-FIXES: f(**i);
+  }
+}
+
+struct Item {
+  void Relinearize();
+};
+
+using ItemPtr = std::unique_ptr<Item>;
+
+void test(const std::vector<ItemPtr> &queue, ItemPtr &ptr) {
+  ptr.get()->Relinearize();
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant get() call
+  // CHECK-FIXES: ptr->Relinearize();
+  queue[0].get()->Relinearize();
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant get() call
+  // CHECK-FIXES: queue[0]->Relinearize();
+  queue.back().get()->Relinearize();
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant get() call
+  // CHECK-FIXES: queue.back()->Relinearize();
+
+  {
+    ItemPtr *pp{&ptr};
+    (*pp->get()).Relinearize();
+    // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant get() call
+    // CHECK-FIXES: (**pp).Relinearize();
+  }
+  {
+    using ItemPtrPtr = const ItemPtr *;
+    ItemPtrPtr pp{&ptr};
+    (*pp->get()).Relinearize();
+    // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant get() call
+    // CHECK-FIXES: (**pp).Relinearize();
   }
 }
 

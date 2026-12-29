@@ -17,13 +17,33 @@
 #error "This requires emscripten."
 #endif // __EMSCRIPTEN__
 
-#include "IncrementalExecutor.h"
+#include "clang/Interpreter/IncrementalExecutor.h"
+#include "llvm/ADT/SmallString.h"
+
+namespace llvm {
+class TargetMachine;
+} // namespace llvm
 
 namespace clang {
 
+class WasmIncrementalExecutorBuilder : public IncrementalExecutorBuilder {
+public:
+  llvm::Error configure(IncrementalCompilerBuilder &CB,
+                        const Options &Opts) override;
+  bool supportsJIT() const override { return false; }
+  llvm::Expected<llvm::Triple> getHostJITTriple() const override;
+
+private:
+  llvm::Expected<std::unique_ptr<IncrementalExecutor>>
+  createExecutor(llvm::orc::ThreadSafeContext &TSC,
+                 const clang::TargetInfo &TI) override;
+};
+
 class WasmIncrementalExecutor : public IncrementalExecutor {
 public:
-  WasmIncrementalExecutor(llvm::orc::ThreadSafeContext &TSC);
+  WasmIncrementalExecutor(llvm::Error &Err,
+                          std::unique_ptr<llvm::TargetMachine> TargetMachine);
+  ~WasmIncrementalExecutor() override;
 
   llvm::Error addModule(PartialTranslationUnit &PTU) override;
   llvm::Error removeModule(PartialTranslationUnit &PTU) override;
@@ -32,8 +52,11 @@ public:
   llvm::Expected<llvm::orc::ExecutorAddr>
   getSymbolAddress(llvm::StringRef Name,
                    SymbolNameKind NameKind) const override;
+  llvm::Error LoadDynamicLibrary(const char *name) override;
 
-  ~WasmIncrementalExecutor() override;
+private:
+  llvm::SmallString<256> TempDir;
+  std::unique_ptr<llvm::TargetMachine> TM;
 };
 
 } // namespace clang

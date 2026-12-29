@@ -3,7 +3,6 @@ Test source text regex breakpoint hydrates module debug info
 in symbol on-demand mode.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -11,7 +10,6 @@ from lldbsuite.test import lldbutil
 
 
 class TestSourceTextRegexBreakpoint(TestBase):
-    @skipIfWindows
     def test_with_run_command(self):
         self.build()
 
@@ -20,7 +18,9 @@ class TestSourceTextRegexBreakpoint(TestBase):
 
         self.runCmd("file " + self.getBuildArtifact("a.out"), CURRENT_EXECUTABLE_SET)
 
-        lldbutil.run_break_set_by_source_regexp(self, "Set break point at this line.")
+        lldbutil.run_break_set_by_source_regexp(
+            self, "Set break point at this line.", extra_options="-f main.cpp"
+        )
         self.runCmd("run", RUN_SUCCEEDED)
 
         # The stop reason of the thread should be breakpoint.

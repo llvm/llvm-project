@@ -9,6 +9,8 @@ unittest("BasicTests") {
     "//llvm/lib/Testing/Support",
   ]
   sources = [
+    "AtomicLineLoggerTest.cpp",
+    "BuiltinsTest.cpp",
     "CharInfoTest.cpp",
     "DarwinSDKInfoTest.cpp",
     "DiagnosticTest.cpp",

@@ -38,6 +38,7 @@ class IntegerRelation;
 class IntegerPolyhedron;
 class PresburgerSet;
 class PresburgerRelation;
+class Simplex;
 struct SymbolicLexOpt;
 
 /// The type of bound: equal, lower bound or upper bound.
@@ -162,7 +163,7 @@ public:
 
   /// Return the intersection of the two relations.
   /// If there are locals, they will be merged.
-  IntegerRelation intersect(IntegerRelation other) const;
+  [[nodiscard]] IntegerRelation intersect(IntegerRelation other) const;
 
   /// Return whether `this` and `other` are equal. This is integer-exact
   /// and somewhat expensive, since it uses the integer emptiness check
@@ -196,6 +197,7 @@ public:
   inline DynamicAPInt atIneq(unsigned i, unsigned j) const {
     return inequalities(i, j);
   }
+
   /// The same, but casts to int64_t. This is unsafe and will assert-fail if the
   /// value does not fit in an int64_t.
   inline int64_t atIneq64(unsigned i, unsigned j) const {
@@ -207,6 +209,19 @@ public:
 
   unsigned getNumConstraints() const {
     return getNumInequalities() + getNumEqualities();
+  }
+
+  /// Unified indexing into the constraints. Index into the inequalities
+  /// if i < getNumInequalities() and into the equalities otherwise.
+  inline int64_t atConstraint64(unsigned i, unsigned j) const {
+    assert(i < getNumConstraints());
+    unsigned numIneqs = getNumInequalities();
+    return i < numIneqs ? atIneq64(i, j) : atEq64(i - numIneqs, j);
+  }
+  inline DynamicAPInt &atConstraint(unsigned i, unsigned j) {
+    assert(i < getNumConstraints());
+    unsigned numIneqs = getNumInequalities();
+    return i < numIneqs ? atIneq(i, j) : atEq(i - numIneqs, j);
   }
 
   unsigned getNumDomainVars() const { return space.getNumDomainVars(); }
@@ -272,7 +287,7 @@ public:
   /// Return an interator over the variables of the specified kind
   /// starting at the relevant offset. The return type is auto in
   /// keeping with the convention for iterators.
-  auto iterVarKind(VarKind kind) {
+  auto iterVarKind(VarKind kind) const {
     return llvm::seq(getVarKindOffset(kind), getVarKindEnd(kind));
   }
 
@@ -351,6 +366,7 @@ public:
 
   void removeEquality(unsigned pos);
   void removeInequality(unsigned pos);
+  void removeConstraint(unsigned pos);
 
   /// Remove the (in)equalities at positions [start, end).
   void removeEqualityRange(unsigned start, unsigned end);
@@ -510,6 +526,34 @@ public:
   // mark exactness for example.
   void projectOut(unsigned pos, unsigned num);
   inline void projectOut(unsigned pos) { return projectOut(pos, 1); }
+
+  /// The function removes some constraints that do not impose any bound on the
+  /// specified variable.
+  ///
+  /// The set of constraints (equations/inequalities) can be modeled as an
+  /// undirected graph where:
+  /// 1. Variables are the nodes.
+  /// 2. Constraints are the edges connecting those nodes.
+  ///
+  /// Variables and constraints belonging to different connected components
+  /// are irrelevant to each other. This property allows for safe pruning of
+  /// constraints.
+  ///
+  /// For example, given the following constraints:
+  /// - Inequalities: (1) d0 + d1 > 0, (2) d1 >= 2, (3) d4 > 5
+  /// - Equalities:   (4) d3 + d4 = 1, (5) d0 - d2 = 3
+  ///
+  /// These form two connected components:
+  /// - Component 1: {d0, d1, d2} (related by constraints 1, 2, 5)
+  /// - Component 2: {d3, d4} (related by constraint 4)
+  ///
+  /// If we are querying the bound of variable `d0`, constraints related to
+  /// Component 2 (e.g., constraints 3 and 4) can be safely pruned as they
+  /// have no impact on the solution space of Component 1.
+  /// This function prunes irrelevant constraints by identifying all variables
+  /// and constraints that belong to the same connected component as the
+  /// target variable.
+  void pruneOrthogonalConstraints(unsigned pos);
 
   /// Tries to fold the specified variable to a constant using a trivial
   /// equality detection; if successful, the constant is substituted for the
@@ -684,10 +728,10 @@ public:
   }
 
   /// Return a set corresponding to all points in the domain of the relation.
-  IntegerPolyhedron getDomainSet() const;
+  [[nodiscard]] IntegerPolyhedron getDomainSet() const;
 
   /// Return a set corresponding to all points in the range of the relation.
-  IntegerPolyhedron getRangeSet() const;
+  [[nodiscard]] IntegerPolyhedron getRangeSet() const;
 
   /// Intersect the given `poly` with the domain in-place.
   ///
@@ -744,7 +788,7 @@ public:
   /// R1: (i, j) -> k : f(i, j, k) = 0
   /// R2: (i, j) -> l : g(i, j, l) = 0
   /// R1.rangeProduct(R2): (i, j) -> (k, l) : f(i, j, k) = 0 and g(i, j, l) = 0
-  IntegerRelation rangeProduct(const IntegerRelation &rel);
+  [[nodiscard]] IntegerRelation rangeProduct(const IntegerRelation &rel);
 
   /// Given a relation `other: (A -> B)`, this operation merges the symbol and
   /// local variables and then takes the composition of `other` on `this: (B ->
@@ -755,7 +799,7 @@ public:
   /// vars in all disjuncts have division representations. This representation
   /// may involve local vars that correspond to divisions, and may also be a
   /// union of convex disjuncts.
-  PresburgerRelation computeReprWithOnlyDivLocals() const;
+  [[nodiscard]] PresburgerRelation computeReprWithOnlyDivLocals() const;
 
   /// Compute the symbolic integer lexmin of the relation.
   ///
@@ -792,7 +836,8 @@ public:
 
   /// Return the set difference of this set and the given set, i.e.,
   /// return `this \ set`.
-  PresburgerRelation subtract(const PresburgerRelation &set) const;
+  [[nodiscard]] PresburgerRelation
+  subtract(const PresburgerRelation &set) const;
 
   // Remove equalities which have only zero coefficients.
   void removeTrivialEqualities();
@@ -806,7 +851,9 @@ public:
   bool isFullDim();
 
   void print(raw_ostream &os) const;
-  void dump() const;
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  LLVM_DUMP_METHOD void dump() const;
+#endif
 
 protected:
   /// Checks all rows of equality/inequality constraints for trivial
@@ -879,6 +926,25 @@ protected:
   /// Checks for identical inequalities and eliminates redundant inequalities.
   /// Returns whether the constraint system was modified.
   bool removeDuplicateConstraints();
+
+  /// Removes the constraints of `this` that have been marked redundant in
+  /// `simplex` (see `Simplex::detectRedundant`). The constraints of `this`
+  /// must be in the `simplex` starting at constraint index `offset`,
+  /// and in the same order as `SimplexBase::intersectIntegerRelation`.
+  /// That is, inequality `i` corresponds to simplex constraint `offset + i`,
+  /// and equality `j` corresponds to the pair of simplex constraints
+  /// `offset + numIneqs + 2 * j` , and `offset + numIneqs + 2 * j + 1`.
+  /// An equality is removed only if both constraints of its pair are marked
+  /// redundant.
+  void removeRedundantConstraintsFromSimplex(const Simplex &simplex,
+                                             unsigned offset);
+
+  /// Eliminates the variable at column `col` from every other equality and
+  /// every inequality of `this` using the equality at index `eqIdx` (see
+  /// IntMatrix::eliminateColumnUsingRow), leaving that equality itself
+  /// unchanged. Constraints are not normalized afterwards. The equality at
+  /// `eqIdx` must have a non-zero coefficient at `col`.
+  void eliminateVarUsingEquality(unsigned col, unsigned eqIdx);
 
   /// Returns false if the fields corresponding to various variable counts, or
   /// equality/inequality buffer sizes aren't consistent; true otherwise. This
@@ -1025,11 +1091,12 @@ public:
 
   /// Return the intersection of the two relations.
   /// If there are locals, they will be merged.
-  IntegerPolyhedron intersect(const IntegerPolyhedron &other) const;
+  [[nodiscard]] IntegerPolyhedron
+  intersect(const IntegerPolyhedron &other) const;
 
   /// Return the set difference of this set and the given set, i.e.,
   /// return `this \ set`.
-  PresburgerSet subtract(const PresburgerSet &other) const;
+  [[nodiscard]] PresburgerSet subtract(const PresburgerSet &other) const;
 };
 
 } // namespace presburger

@@ -46,6 +46,7 @@ enum isl_tab_undo_type {
 	isl_tab_undo_drop_sample,
 	isl_tab_undo_saved_samples,
 	isl_tab_undo_callback,
+	isl_tab_undo_ineq_to_eq,
 };
 
 struct isl_tab_callback {
@@ -106,7 +107,7 @@ struct isl_tab_undo {
  *
  * There are "n_var" variables in total.  The first "n_param" of these
  * are called parameters and the last "n_div" of these are called divs.
- * The basic tableau operations makes no distinction between different
+ * The basic tableau operations make no distinction between different
  * kinds of variables.  These special variables are only used while
  * solving PILP problems.
  *
@@ -200,7 +201,7 @@ __isl_give isl_basic_set *isl_basic_set_update_from_tab(
 	__isl_take isl_basic_set *bset, struct isl_tab *tab);
 int isl_tab_detect_implicit_equalities(struct isl_tab *tab) WARN_UNUSED;
 __isl_give isl_basic_map *isl_tab_make_equalities_explicit(struct isl_tab *tab,
-	__isl_take isl_basic_map *bmap);
+	__isl_take isl_basic_map *bmap, int *gauss_progress);
 int isl_tab_detect_redundant(struct isl_tab *tab) WARN_UNUSED;
 isl_stat isl_tab_restore_redundant(struct isl_tab *tab);
 #define ISL_TAB_SAVE_DUAL	(1 << 0)

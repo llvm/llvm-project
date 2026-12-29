@@ -52,22 +52,26 @@ class MyResponder(MockGDBServerResponder):
                 """<?xml version="1.0"?>
                 <library-list-svr4 version="1.0">
                   <library name="%s" lm="0xdeadbeef" l_addr="0xef0000" l_ld="0xdeadbeef"/>
-                </library-list-svr4>"""
-                % self._library_name,
+                </library-list-svr4>""" % self._library_name,
                 False,
             )
         else:
             return None, False
 
-    def qfThreadInfo(self):
-        return "m47"
-
     def qsThreadInfo(self):
         return "l"
 
+    # In the two following functions, we return a PID == PID_MAX_LIMIT so that we do not
+    # use a host program file. Note that the number is in hex.
+    PID_MAX_LIMIT = "400000"
+
+    def qfThreadInfo(self):
+        return f"m{self.PID_MAX_LIMIT}"
+
     def qProcessInfo(self):
-        return "pid:47;ptrsize:8;endian:little;triple:%s;" % hex_encode_bytes(
-            self._triple
+        return "pid:%s;ptrsize:8;endian:little;triple:%s;" % (
+            self.PID_MAX_LIMIT,
+            hex_encode_bytes(self._triple),
         )
 
     def setBreakpoint(self, packet):
@@ -96,7 +100,6 @@ class MyResponder(MockGDBServerResponder):
 
 
 class TestGdbClientModuleLoad(GDBRemoteTestBase):
-    @skipIfXmlSupportMissing
     def test_android_app_process(self):
         """
         This test simulates the scenario where the (android) dynamic linker
@@ -124,7 +127,6 @@ class TestGdbClientModuleLoad(GDBRemoteTestBase):
     # ANDROID: [  0] {{.*}} 0x0000000000ee0000 {{.*}}module_load
     # ANDROID: [  1] {{.*}} 0x0000000000ef0000 {{.*}}libmodule_load.so
 
-    @skipIfXmlSupportMissing
     def test_vdso(self):
         """
         This test checks vdso loading in the situation where the process does

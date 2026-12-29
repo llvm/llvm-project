@@ -2,7 +2,6 @@
 Test that SBProcess.LoadImageUsingPaths uses RTLD_LAZY
 """
 
-
 import os
 import shutil
 import lldb
@@ -11,6 +10,7 @@ from lldbsuite.test.lldbtest import *
 from lldbsuite.test import lldbutil
 
 
+@skipIfTargetDoesNotSupportSharedLibraries()
 class LoadUsingLazyBind(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
 
@@ -25,16 +25,8 @@ class LoadUsingLazyBind(TestBase):
         self.build()
         wd = os.path.realpath(self.getBuildDir())
 
-        def make_lib_name(name):
-            return (
-                self.platformContext.shlib_prefix
-                + name
-                + "."
-                + self.platformContext.shlib_extension
-            )
-
         def make_lib_path(name):
-            libpath = os.path.join(wd, make_lib_name(name))
+            libpath = os.path.join(wd, self.platformContext.getFullLibName(name))
             self.assertTrue(os.path.exists(libpath))
             return libpath
 
@@ -45,13 +37,13 @@ class LoadUsingLazyBind(TestBase):
         shutil.copy(libt2_1, libt2_0)
 
         # Launch a process and break
-        (target, process, thread, _) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, _ = lldbutil.run_to_source_breakpoint(
             self, "break here", lldb.SBFileSpec("main.cpp"), extra_images=["t1"]
         )
 
         # Load libt1; should fail unless we use RTLD_LAZY
         error = lldb.SBError()
-        lib_spec = lldb.SBFileSpec(make_lib_name("t1"))
+        lib_spec = lldb.SBFileSpec(self.platformContext.getFullLibName("t1"))
         paths = lldb.SBStringList()
         paths.AppendString(wd)
         out_spec = lldb.SBFileSpec()

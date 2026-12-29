@@ -6,6 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include <array>
+#include <cstdint>
 #include <string>
 
 #include "lldb/Breakpoint/Breakpoint.h"
@@ -25,6 +27,7 @@
 #include "lldb/Target/UnixSignals.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
+#include "lldb/Utility/Policy.h"
 #include "lldb/Utility/StreamString.h"
 #include "lldb/ValueObject/ValueObject.h"
 
@@ -82,6 +85,42 @@ bool StopInfo::HasTargetRunSinceMe() {
   return false;
 }
 
+void StopInfo::SkipOverTrapInstruction() {
+  Status error;
+  Log *log = GetLog(LLDBLog::Process);
+
+  // We don't expect to see byte sequences longer than four bytes long for
+  // any breakpoint instructions known to LLDB.
+  std::array<uint8_t, 4> bytes_at_pc = {0, 0, 0, 0};
+  auto reg_ctx_sp = GetThread()->GetRegisterContext();
+  auto process_sp = GetThread()->GetProcess();
+  ProcessAddress pc = reg_ctx_sp->GetPCProcessAddress();
+  if (!process_sp->ReadMemory(pc, bytes_at_pc.data(), bytes_at_pc.size(),
+                              error)) {
+    // If this fails, we simply don't handle the step-over-break logic.
+    LLDB_LOG(log, "failed to read program bytes at pc address {}, error {}", pc,
+             error);
+    return;
+  }
+
+  auto &target = process_sp->GetTarget();
+  auto platform_sp = target.GetPlatform();
+  size_t size_hint = platform_sp->GetTrapOpcodeSizeHint(
+      target, Address(pc.GetValue()), bytes_at_pc);
+  llvm::ArrayRef<uint8_t> platform_opcode =
+      platform_sp->SoftwareTrapOpcodeBytes(target.GetArchitecture(), size_hint);
+
+  Architecture *arch_plugin = target.GetArchitecturePlugin();
+  llvm::ArrayRef<uint8_t> inst_bytes(bytes_at_pc.data(), bytes_at_pc.size());
+  if (arch_plugin &&
+      arch_plugin->IsValidTrapInstruction(platform_opcode, inst_bytes)) {
+    LLDB_LOG(log, "stepping over breakpoint in inferior to new pc: {}",
+             pc + platform_opcode.size());
+    // A register holds a bare address.
+    reg_ctx_sp->SetPC((pc + platform_opcode.size()).GetValue());
+  }
+}
+
 // StopInfoBreakpoint
 
 namespace lldb_private {
@@ -135,7 +174,7 @@ public:
             }
           }
         }
-        m_address = bp_site_sp->GetLoadAddress();
+        m_address = bp_site_sp->GetProcessAddress();
       }
     }
   }
@@ -153,6 +192,10 @@ public:
   StopReason GetStopReason() const override { return eStopReasonBreakpoint; }
 
   bool ShouldStopSynchronous(Event *event_ptr) override {
+    // Breakpoint callbacks run on the PST during stop processing. Push
+    // private state context so callback code sees the private reality.
+    PolicyStack::Guard policy_guard = PolicyStack::Get().PushPrivateState();
+
     ThreadSP thread_sp(m_thread_wp.lock());
     if (thread_sp) {
       if (!m_should_stop_is_valid) {
@@ -208,7 +251,7 @@ public:
             }
           }
 
-          strm.Printf("breakpoint ");
+          strm.PutCString("breakpoint ");
           m_async_stopped_locs.GetDescription(&strm, eDescriptionLevelBrief);
           m_description = std::string(strm.GetString());
         } else {
@@ -234,14 +277,14 @@ public:
                 strm.Printf("breakpoint %d which has been deleted.",
                             m_break_id);
             }
-          } else if (m_address == LLDB_INVALID_ADDRESS)
+          } else if (m_address.GetValue() == LLDB_INVALID_ADDRESS)
             strm.Printf("breakpoint site %" PRIi64
                         " which has been deleted - unknown address",
                         m_value);
           else
             strm.Printf("breakpoint site %" PRIi64
                         " which has been deleted - was at 0x%" PRIx64,
-                        m_value, m_address);
+                        m_value, m_address.GetValue());
 
           m_description = std::string(strm.GetString());
         }
@@ -329,9 +372,7 @@ protected:
 
       if (!thread_sp->IsValid()) {
         // This shouldn't ever happen, but just in case, don't do more harm.
-        if (log) {
-          LLDB_LOGF(log, "PerformAction got called with an invalid thread.");
-        }
+        LLDB_LOGF(log, "PerformAction got called with an invalid thread.");
         m_should_stop = true;
         m_should_stop_is_valid = true;
         return;
@@ -395,7 +436,8 @@ protected:
 
           ExecutionContext exe_ctx(thread_sp->GetStackFrameAtIndex(0));
           Process *process = exe_ctx.GetProcessPtr();
-          if (process->GetModIDRef().IsRunningExpression()) {
+          Policy policy = PolicyStack::Get().Current();
+          if (!policy.capabilities.can_run_breakpoint_actions) {
             // If we are in the middle of evaluating an expression, don't run
             // asynchronous breakpoint commands or expressions.  That could
             // lead to infinite recursion if the command or condition re-calls
@@ -485,13 +527,11 @@ protected:
             // not all of them valid for this thread.  Skip the ones that
             // aren't:
             if (!bp_loc_sp->ValidForThisThread(*thread_sp)) {
-              if (log) {
-                LLDB_LOGF(log,
-                          "Breakpoint %s hit on thread 0x%llx but it was not "
-                          "for this thread, continuing.",
-                          loc_desc.GetData(),
-                          static_cast<unsigned long long>(thread_sp->GetID()));
-              }
+              LLDB_LOGF(log,
+                        "Breakpoint %s hit on thread 0x%llx but it was not "
+                        "for this thread, continuing.",
+                        loc_desc.GetData(),
+                        static_cast<unsigned long long>(thread_sp->GetID()));
               continue;
             }
 
@@ -697,8 +737,8 @@ private:
                                 // of the system even if we run functions
   // etc. behind the users backs, we need to make sure we only REALLY perform
   // the action once.
-  lldb::addr_t m_address; // We use this to capture the breakpoint site address
-                          // when we create the StopInfo,
+  ProcessAddress m_address; // We use this to capture the breakpoint site
+                            // address when we create the StopInfo,
   // in case somebody deletes it between the time the StopInfo is made and the
   // description is asked for.
   lldb::break_id_t m_break_id;
@@ -861,6 +901,10 @@ protected:
   };
 
   bool ShouldStopSynchronous(Event *event_ptr) override {
+    // Watchpoint callbacks run on the PST during stop processing. Push
+    // private state context so callback code sees the private reality.
+    PolicyStack::Guard policy_guard = PolicyStack::Get().PushPrivateState();
+
     // If we are running our step-over the watchpoint plan, stop if it's done
     // and continue if it's not:
     if (m_should_stop_is_valid)
@@ -969,6 +1013,17 @@ protected:
 
   void PerformAction(Event *event_ptr) override {
     Log *log = GetLog(LLDBLog::Watchpoints);
+
+    Policy policy = PolicyStack::Get().Current();
+    if (!policy.capabilities.can_run_breakpoint_actions) {
+      m_should_stop = false;
+      m_should_stop_is_valid = true;
+      LLDB_LOGF(log, "StopInfoWatchpoint::PerformAction - Hit a "
+                     "watchpoint while running an expression,"
+                     " not running commands to avoid recursion.");
+      return;
+    }
+
     // We're going to calculate if we should stop or not in some way during the
     // course of this code.  Also by default we're going to stop, so set that
     // here.
@@ -1157,6 +1212,12 @@ public:
     if (thread_sp)
       return thread_sp->GetProcess()->GetUnixSignals()->GetShouldStop(m_value);
     return false;
+  }
+
+  void PerformAction([[maybe_unused]] Event *event_ptr) override {
+    // A signal of SIGTRAP indicates that a trap instruction has been hit.
+    if (m_value == SIGTRAP)
+      SkipOverTrapInstruction();
   }
 
   bool ShouldStop(Event *event_ptr) override { return IsShouldStopSignal(); }
@@ -1394,14 +1455,34 @@ public:
   }
 };
 
+class StopInfoDyld : public StopInfo {
+public:
+  StopInfoDyld(Thread &thread, const char *description) : StopInfo(thread, 0) {
+    SetDescription(description && description[0] ? description
+                                                 : "dynamic loader");
+  }
+
+  ~StopInfoDyld() override = default;
+
+  StopReason GetStopReason() const override { return eStopReasonDynamicLoader; }
+
+  bool ShouldStopSynchronous(Event *event_ptr) override {
+    if (ThreadSP thread_sp = GetThread()) {
+      if (ProcessSP process_sp = thread_sp->GetProcess())
+        return process_sp->GetStopOnSharedLibraryEvents();
+    }
+    return false;
+  }
+};
+
 // StopInfoThreadPlan
 
 class StopInfoThreadPlan : public StopInfo {
 public:
-  StopInfoThreadPlan(ThreadPlanSP &plan_sp, ValueObjectSP &return_valobj_sp,
+  StopInfoThreadPlan(ThreadPlanSP &plan_sp, ThreadPlanReturnValue return_value,
                      ExpressionVariableSP &expression_variable_sp)
       : StopInfo(plan_sp->GetThread(), LLDB_INVALID_UID), m_plan_sp(plan_sp),
-        m_return_valobj_sp(return_valobj_sp),
+        m_return_value(std::move(return_value)),
         m_expression_variable_sp(expression_variable_sp) {}
 
   ~StopInfoThreadPlan() override = default;
@@ -1417,7 +1498,7 @@ public:
     return m_description.c_str();
   }
 
-  ValueObjectSP GetReturnValueObject() { return m_return_valobj_sp; }
+  ThreadPlanReturnValue GetReturnValue() { return m_return_value; }
 
   ExpressionVariableSP GetExpressionVariable() {
     return m_expression_variable_sp;
@@ -1433,7 +1514,7 @@ protected:
 
 private:
   ThreadPlanSP m_plan_sp;
-  ValueObjectSP m_return_valobj_sp;
+  ThreadPlanReturnValue m_return_value;
   ExpressionVariableSP m_expression_variable_sp;
 };
 
@@ -1470,6 +1551,7 @@ protected:
   bool m_performed_action = false;
 };
 
+
 // StopInfoFork
 
 class StopInfoFork : public StopInfo {
@@ -1480,7 +1562,24 @@ public:
 
   ~StopInfoFork() override = default;
 
-  bool ShouldStop(Event *event_ptr) override { return false; }
+  bool ShouldStop(Event *event_ptr) override {
+    // During expression evaluation, return true so that the fork event
+    // reaches RunThreadPlan as a real stop (not auto-restarted by
+    // DoOnRemoval). RunThreadPlan decides whether to stop or continue
+    // based on the stop-on-fork option.
+    //
+    // We check per-thread (not just process-wide IsRunningExpression)
+    // because other threads may fork concurrently after the
+    // try-all-threads timeout releases them.
+    ThreadSP thread_sp(m_thread_wp.lock());
+    if (thread_sp) {
+      ProcessSP process_sp = thread_sp->GetProcess();
+      if (process_sp && process_sp->GetModIDRef().IsRunningExpression() &&
+          thread_sp->IsRunningCallFunctionPlan())
+        return true;
+    }
+    return false;
+  }
 
   StopReason GetStopReason() const override { return eStopReasonFork; }
 
@@ -1501,8 +1600,13 @@ protected:
       return;
     m_performed_action = true;
     ThreadSP thread_sp(m_thread_wp.lock());
-    if (thread_sp)
-      thread_sp->GetProcess()->DidFork(m_child_pid, m_child_tid);
+    if (thread_sp) {
+      bool is_expression_fork =
+          thread_sp->GetProcess()->GetModIDRef().IsRunningExpression() &&
+          thread_sp->IsRunningCallFunctionPlan();
+      thread_sp->GetProcess()->DidFork(m_child_pid, m_child_tid,
+                                       is_expression_fork);
+    }
   }
 
   bool m_performed_action = false;
@@ -1522,7 +1626,16 @@ public:
 
   ~StopInfoVFork() override = default;
 
-  bool ShouldStop(Event *event_ptr) override { return false; }
+  bool ShouldStop(Event *event_ptr) override {
+    ThreadSP thread_sp(m_thread_wp.lock());
+    if (thread_sp) {
+      ProcessSP process_sp = thread_sp->GetProcess();
+      if (process_sp && process_sp->GetModIDRef().IsRunningExpression() &&
+          thread_sp->IsRunningCallFunctionPlan())
+        return true;
+    }
+    return false;
+  }
 
   StopReason GetStopReason() const override { return eStopReasonVFork; }
 
@@ -1542,8 +1655,13 @@ protected:
       return;
     m_performed_action = true;
     ThreadSP thread_sp(m_thread_wp.lock());
-    if (thread_sp)
-      thread_sp->GetProcess()->DidVFork(m_child_pid, m_child_tid);
+    if (thread_sp) {
+      bool is_expression_fork =
+          thread_sp->GetProcess()->GetModIDRef().IsRunningExpression() &&
+          thread_sp->IsRunningCallFunctionPlan();
+      thread_sp->GetProcess()->DidVFork(m_child_pid, m_child_tid,
+                                        is_expression_fork);
+    }
   }
 
   bool m_performed_action = false;
@@ -1561,7 +1679,16 @@ public:
 
   ~StopInfoVForkDone() override = default;
 
-  bool ShouldStop(Event *event_ptr) override { return false; }
+  bool ShouldStop(Event *event_ptr) override {
+    ThreadSP thread_sp(m_thread_wp.lock());
+    if (thread_sp) {
+      ProcessSP process_sp = thread_sp->GetProcess();
+      if (process_sp && process_sp->GetModIDRef().IsRunningExpression() &&
+          thread_sp->IsRunningCallFunctionPlan())
+        return true;
+    }
+    return false;
+  }
 
   StopReason GetStopReason() const override { return eStopReasonVForkDone; }
 
@@ -1622,9 +1749,9 @@ StopInfoSP StopInfo::CreateStopReasonToTrace(Thread &thread) {
 }
 
 StopInfoSP StopInfo::CreateStopReasonWithPlan(
-    ThreadPlanSP &plan_sp, ValueObjectSP return_valobj_sp,
+    ThreadPlanSP &plan_sp, ThreadPlanReturnValue return_value,
     ExpressionVariableSP expression_variable_sp) {
-  return std::make_shared<StopInfoThreadPlan>(plan_sp, return_valobj_sp,
+  return std::make_shared<StopInfoThreadPlan>(plan_sp, std::move(return_value),
                                               expression_variable_sp);
 }
 
@@ -1641,6 +1768,11 @@ StopInfoSP StopInfo::CreateStopReasonProcessorTrace(Thread &thread,
 StopInfoSP StopInfo::CreateStopReasonHistoryBoundary(Thread &thread,
                                                      const char *description) {
   return std::make_shared<StopInfoHistoryBoundary>(thread, description);
+}
+
+StopInfoSP StopInfo::CreateStopReasonDyld(Thread &thread,
+                                          const char *description) {
+  return std::make_shared<StopInfoDyld>(thread, description);
 }
 
 StopInfoSP StopInfo::CreateStopReasonWithExec(Thread &thread) {
@@ -1664,14 +1796,14 @@ StopInfoSP StopInfo::CreateStopReasonVForkDone(Thread &thread) {
   return std::make_shared<StopInfoVForkDone>(thread);
 }
 
-ValueObjectSP StopInfo::GetReturnValueObject(StopInfoSP &stop_info_sp) {
+ThreadPlanReturnValue StopInfo::GetReturnValue(StopInfoSP &stop_info_sp) {
   if (stop_info_sp &&
       stop_info_sp->GetStopReason() == eStopReasonPlanComplete) {
     StopInfoThreadPlan *plan_stop_info =
         static_cast<StopInfoThreadPlan *>(stop_info_sp.get());
-    return plan_stop_info->GetReturnValueObject();
+    return plan_stop_info->GetReturnValue();
   } else
-    return ValueObjectSP();
+    return {};
 }
 
 ExpressionVariableSP StopInfo::GetExpressionVariable(StopInfoSP &stop_info_sp) {

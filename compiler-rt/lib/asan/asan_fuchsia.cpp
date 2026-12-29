@@ -37,21 +37,27 @@ void InitializeShadowMemory() {
   // are used.
   InitShadowBounds();
 
+  CHECK_NE(__sanitizer::ShadowBounds.memory_limit, 0);
+
+  // `shadow_limit` is the end of the shadow reservation (`shadow_offset +
+  // (memory_limit >> ASAN_SHADOW_SCALE)`), whereas `shadow_base` is the start
+  // of the mapped shadow VMO above the unmapped shadow gap.
+  uptr full_shadow_size =
+      __sanitizer::ShadowBounds.memory_limit >> ASAN_SHADOW_SCALE;
+  CHECK_GE(__sanitizer::ShadowBounds.shadow_limit, full_shadow_size);
+  __asan_shadow_memory_dynamic_address =
+      __sanitizer::ShadowBounds.shadow_limit - full_shadow_size;
+
   if (Verbosity())
     PrintAddressSpaceLayout();
-
-  // Make sure SHADOW_OFFSET doesn't use __asan_shadow_memory_dynamic_address.
-  __asan_shadow_memory_dynamic_address = kDefaultShadowSentinel;
-  DCHECK(kLowShadowBeg != kDefaultShadowSentinel);
-  __asan_shadow_memory_dynamic_address = kLowShadowBeg;
 
   CHECK_EQ(kShadowGapEnd, kHighShadowBeg - 1);
   CHECK_EQ(kHighMemEnd, __sanitizer::ShadowBounds.memory_limit - 1);
   CHECK_EQ(kHighMemBeg, __sanitizer::ShadowBounds.shadow_limit);
   CHECK_EQ(kHighShadowBeg, __sanitizer::ShadowBounds.shadow_base);
   CHECK_EQ(kShadowGapEnd, __sanitizer::ShadowBounds.shadow_base - 1);
-  CHECK_EQ(kLowShadowEnd, 0);
-  CHECK_EQ(kLowShadowBeg, 0);
+  CHECK_EQ(kLowShadowEnd, MEM_TO_SHADOW(kLowMemEnd));
+  CHECK_EQ(kLowShadowBeg, __asan_shadow_memory_dynamic_address);
 }
 
 void AsanApplyToGlobals(globals_op_fptr op, const void *needle) {

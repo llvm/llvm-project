@@ -4,7 +4,6 @@ within same word boundary. We should be able to install individual watchpoints
 on any of the bytes, half-word, or word. This is only for ARM/AArch64 targets.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -12,6 +11,7 @@ from lldbsuite.test import lldbutil
 
 
 class WatchpointSlotsTestCase(TestBase):
+    SHARED_BUILD_TESTCASE = False
     NO_DEBUG_INFO_TESTCASE = True
 
     def setUp(self):

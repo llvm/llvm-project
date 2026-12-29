@@ -222,68 +222,22 @@ __isl_null PW *FN(PW,free)(__isl_take PW *pw)
 	return NULL;
 }
 
-/* Return the space of "pw".
- */
-__isl_keep isl_space *FN(PW,peek_space)(__isl_keep PW *pw)
-{
-	return pw ? pw->dim : NULL;
-}
+#undef TYPE
+#define TYPE	PW
 
-__isl_give isl_space *FN(PW,get_space)(__isl_keep PW *pw)
-{
-	return isl_space_copy(FN(PW,peek_space)(pw));
-}
+#undef FIELD_TYPE
+#define FIELD_TYPE	isl_space
+#undef FIELD_NAME
+#define FIELD_NAME	dim
+#undef PROPERTY
+#define PROPERTY	space
 
-/* Return the space of "pw".
- * This may be either a copy or the space itself
- * if there is only one reference to "pw".
- * This allows the space to be modified inplace
- * if both the piecewise expression and its space have only a single reference.
- * The caller is not allowed to modify "pw" between this call and
- * a subsequent call to isl_pw_*_restore_*.
- * The only exception is that isl_pw_*_free can be called instead.
- */
-static __isl_give isl_space *FN(PW,take_space)(__isl_keep PW *pw)
-{
-	isl_space *space;
-
-	if (!pw)
-		return NULL;
-	if (pw->ref != 1)
-		return FN(PW,get_space)(pw);
-	space = pw->dim;
-	pw->dim = NULL;
-	return space;
-}
-
-/* Set the space of "pw" to "space", where the space of "pw" may be missing
- * due to a preceding call to isl_pw_*_take_space.
- * However, in this case, "pw" only has a single reference and
- * then the call to isl_pw_*_cow has no effect.
- */
-static __isl_give PW *FN(PW,restore_space)(__isl_take PW *pw,
-	__isl_take isl_space *space)
-{
-	if (!pw || !space)
-		goto error;
-
-	if (pw->dim == space) {
-		isl_space_free(space);
-		return pw;
-	}
-
-	pw = FN(PW,cow)(pw);
-	if (!pw)
-		goto error;
-	isl_space_free(pw->dim);
-	pw->dim = space;
-
-	return pw;
-error:
-	FN(PW,free)(pw);
-	isl_space_free(space);
-	return NULL;
-}
+#include "isl_peek_templ.c"
+#include "isl_get_templ.c"
+static
+#include "isl_take_templ.c"
+static
+#include "isl_restore_templ.c"
 
 /* Check that "pos" is a valid position for a cell in "pw".
  */
@@ -1098,13 +1052,12 @@ static __isl_give PW *FN(PW,gist_last)(__isl_take PW *pw,
 static __isl_give PW *FN(PW,gist_fn)(__isl_take PW *pw,
 	__isl_take isl_set *context,
 	__isl_give isl_set *(*fn_dom)(__isl_take isl_set *set,
-				    __isl_take isl_basic_set *bset),
+				    __isl_take isl_set *context),
 	__isl_give isl_set *intersect_context(__isl_take isl_set *set,
 		__isl_take isl_set *context))
 {
 	int i;
 	int is_universe;
-	isl_basic_set *hull = NULL;
 
 	pw = FN(PW,sort_unique)(pw);
 	if (!pw || !context)
@@ -1140,7 +1093,6 @@ static __isl_give PW *FN(PW,gist_fn)(__isl_take PW *pw,
 	}
 
 	context = isl_set_compute_divs(context);
-	hull = isl_set_simple_hull(isl_set_copy(context));
 
 	for (i = pw->n - 1; i >= 0; --i) {
 		isl_set *set_i;
@@ -1152,10 +1104,8 @@ static __isl_give PW *FN(PW,gist_fn)(__isl_take PW *pw,
 			equal = isl_set_plain_is_equal(pw->p[i].set, context);
 			if (equal < 0)
 				goto error;
-			if (equal) {
-				isl_basic_set_free(hull);
+			if (equal)
 				return FN(PW,gist_last)(pw, context);
-			}
 		}
 		set_i = FN(PW,get_domain_at)(pw, i);
 		set_i = intersect_context(set_i, isl_set_copy(context));
@@ -1164,7 +1114,7 @@ static __isl_give PW *FN(PW,gist_fn)(__isl_take PW *pw,
 		el = FN(EL,gist)(el, set_i);
 		pw = FN(PW,restore_base_at)(pw, i, el);
 		set_i = FN(PW,take_domain_at)(pw, i);
-		set_i = fn_dom(set_i, isl_basic_set_copy(hull));
+		set_i = fn_dom(set_i, isl_set_copy(context));
 		pw = FN(PW,restore_domain_at)(pw, i, set_i);
 		if (empty < 0 || !pw)
 			goto error;
@@ -1177,27 +1127,25 @@ static __isl_give PW *FN(PW,gist_fn)(__isl_take PW *pw,
 		}
 	}
 
-	isl_basic_set_free(hull);
 	isl_set_free(context);
 
 	return pw;
 error:
 	FN(PW,free)(pw);
-	isl_basic_set_free(hull);
 	isl_set_free(context);
 	return NULL;
 }
 
 __isl_give PW *FN(PW,gist)(__isl_take PW *pw, __isl_take isl_set *context)
 {
-	return FN(PW,gist_fn)(pw, context, &isl_set_gist_basic_set,
+	return FN(PW,gist_fn)(pw, context, &isl_set_gist,
 					&isl_set_intersect);
 }
 
 __isl_give PW *FN(PW,gist_params)(__isl_take PW *pw,
 	__isl_take isl_set *context)
 {
-	return FN(PW,gist_fn)(pw, context, &isl_set_gist_params_basic_set,
+	return FN(PW,gist_fn)(pw, context, &isl_set_gist_params,
 					&isl_set_intersect_params);
 }
 
@@ -1363,31 +1311,9 @@ __isl_give PW *FN(PW,project_domain_on_params)(__isl_take PW *pw)
 	return pw;
 }
 
-/* Drop all parameters not referenced by "pw".
- */
-__isl_give PW *FN(PW,drop_unused_params)(__isl_take PW *pw)
-{
-	isl_size n;
-	int i;
-
-	if (FN(PW,check_named_params)(pw) < 0)
-		return FN(PW,free)(pw);
-
-	n = FN(PW,dim)(pw, isl_dim_param);
-	if (n < 0)
-		return FN(PW,free)(pw);
-	for (i = n - 1; i >= 0; i--) {
-		isl_bool involves;
-
-		involves = FN(PW,involves_dims)(pw, isl_dim_param, i, 1);
-		if (involves < 0)
-			return FN(PW,free)(pw);
-		if (!involves)
-			pw = FN(PW,drop_dims)(pw, isl_dim_param, i, 1);
-	}
-
-	return pw;
-}
+#undef TYPE
+#define TYPE	PW
+#include "isl_drop_unused_params_templ.c"
 
 isl_size FN(PW,dim)(__isl_keep PW *pw, enum isl_dim_type type)
 {

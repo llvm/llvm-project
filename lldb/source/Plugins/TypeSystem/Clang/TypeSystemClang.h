@@ -14,6 +14,7 @@
 #include <functional>
 #include <initializer_list>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <string>
@@ -41,9 +42,6 @@
 #include "lldb/Utility/Log.h"
 #include "lldb/lldb-enumerations.h"
 
-class DWARFASTParserClang;
-class PDBASTParser;
-
 namespace clang {
 class FileManager;
 class HeaderSearch;
@@ -69,13 +67,14 @@ public:
 
 /// The implementation of lldb::Type's m_payload field for TypeSystemClang.
 class TypePayloadClang {
-  /// The payload is used for typedefs and ptrauth types.
+  /// The payload is used for typedefs, ptrauth types, and pointer types.
   /// For typedefs, the Layout is as follows:
   /// \verbatim
   /// bit 0..30 ... Owning Module ID.
   /// bit 31 ...... IsCompleteObjCClass.
   /// \endverbatim
   /// For ptrauth types, we store the PointerAuthQualifier as an opaque value.
+  /// For pointer types, we store the target address space ID of the pointee.
   Type::Payload m_payload = 0;
 
 public:
@@ -98,6 +97,32 @@ public:
   /// \}
 };
 
+/// The lock guarding a TypeSystemClang.
+///
+/// Can be used like a std::recursive_mutex. If thread safety is disabled for
+/// TypeSystemClang, this mutex does nothing.
+class TypeSystemClangMutex {
+public:
+  /// \param mutex The mutex to lock, or null if locking should do nothing.
+  explicit TypeSystemClangMutex(std::recursive_mutex *mutex) : m_mutex(mutex) {}
+
+  void lock() {
+    if (m_mutex)
+      m_mutex->lock();
+  }
+  void unlock() {
+    if (m_mutex)
+      m_mutex->unlock();
+  }
+  bool try_lock() { return !m_mutex || m_mutex->try_lock(); }
+
+  TypeSystemClangMutex(const TypeSystemClangMutex &) = delete;
+  TypeSystemClangMutex &operator=(const TypeSystemClangMutex &) = delete;
+
+private:
+  std::recursive_mutex *const m_mutex;
+};
+
 /// A TypeSystem implementation based on Clang.
 ///
 /// This class uses a single clang::ASTContext as the backend for storing
@@ -108,6 +133,20 @@ public:
 /// itself or it can adopt an existing clang::ASTContext (for example, when
 /// it is necessary to provide a TypeSystem interface for an existing
 /// clang::ASTContext that was created by clang::CompilerInstance).
+///
+/// Thread safety:
+///
+/// A TypeSystemClang can be used from multiple threads at the same time (e.g.,
+/// Modules and their TypeSystemClang instances are shared between all Targets
+/// in a process). All accesses to the underlying clang::ASTContext and to the
+/// state of this class are therefore guarded by the mutex returned by
+/// GetMutex().
+///
+/// This is currently experimental and only enabled if the
+/// 'symbols.experimental.typesystem-clang-thread-safety' setting is enabled
+/// when the TypeSystemClang is created. Otherwise locking GetMutex() does
+/// nothing. The setting is only read on creation, as changing it while the
+/// mutex is locked would unbalance locking and unlocking.
 class TypeSystemClang : public TypeSystem {
   // LLVM RTTI support
   static char ID;
@@ -116,6 +155,12 @@ public:
   typedef void (*CompleteTagDeclCallback)(void *baton, clang::TagDecl *);
   typedef void (*CompleteObjCInterfaceDeclCallback)(void *baton,
                                                     clang::ObjCInterfaceDecl *);
+
+  /// Returns the lock that is used to guard all accesses to this TypeSystem.
+  /// This might lock the Module's mutex if this TypeSystemClang represents
+  /// Module contents, or do nothing if thread safety is disabled. See the
+  /// class documentation for details.
+  TypeSystemClangMutex &GetMutex() const { return m_lock; }
 
   // llvm casting support
   bool isA(const void *ClassID) const override { return ClassID == &ID; }
@@ -128,7 +173,15 @@ public:
   ///               certain characteristics of the ASTContext and its types
   ///               (e.g., whether certain primitive types exist or what their
   ///               signedness is).
-  explicit TypeSystemClang(llvm::StringRef name, llvm::Triple triple);
+  /// \param shared_mutex If not null, the mutex that should guard this
+  ///                     TypeSystemClang instead of its own mutex. The mutex
+  ///                     needs to outlive this TypeSystemClang. This should
+  ///                     only be set if this TypeSystemClang represents the
+  ///                     contents of a Module, in which case it should be the
+  ///                     Module's mutex. Unused if thread safety is
+  ///                     disabled.
+  explicit TypeSystemClang(llvm::StringRef name, llvm::Triple triple,
+                           std::recursive_mutex *shared_mutex = nullptr);
 
   /// Constructs a TypeSystemClang that uses an existing ASTContext internally.
   /// Useful when having an existing ASTContext created by Clang.
@@ -156,6 +209,8 @@ public:
   static void Initialize();
 
   static void Terminate();
+
+  static void DebuggerInitialize(Debugger &debugger);
 
   static TypeSystemClang *GetASTContext(clang::ASTContext *ast_ctx);
 
@@ -198,11 +253,6 @@ public:
   void SetMetadata(const clang::Type *object, ClangASTMetadata meta_data);
   std::optional<ClangASTMetadata> GetMetadata(const clang::Decl *object);
   std::optional<ClangASTMetadata> GetMetadata(const clang::Type *object);
-
-  void SetCXXRecordDeclAccess(const clang::CXXRecordDecl *object,
-                              clang::AccessSpecifier access);
-  clang::AccessSpecifier
-  GetCXXRecordDeclAccess(const clang::CXXRecordDecl *object);
 
   // Basic Types
   CompilerType GetBuiltinTypeForEncodingAndBitSize(lldb::Encoding encoding,
@@ -306,9 +356,6 @@ public:
   static clang::AccessSpecifier
   ConvertAccessTypeToAccessSpecifier(lldb::AccessType access);
 
-  static clang::AccessSpecifier
-  UnifyAccessSpecifiers(clang::AccessSpecifier lhs, clang::AccessSpecifier rhs);
-
   uint32_t GetNumBaseClasses(const clang::CXXRecordDecl *cxx_record_decl,
                              bool omit_empty_base_classes);
 
@@ -328,9 +375,8 @@ public:
 
   CompilerType
   CreateRecordType(clang::DeclContext *decl_ctx,
-                   OptionalClangModuleID owning_module,
-                   lldb::AccessType access_type, llvm::StringRef name, int kind,
-                   lldb::LanguageType language,
+                   OptionalClangModuleID owning_module, llvm::StringRef name,
+                   int kind, lldb::LanguageType language,
                    std::optional<ClangASTMetadata> metadata = std::nullopt,
                    bool exports_symbols = false);
 
@@ -426,10 +472,11 @@ public:
       clang::FunctionDecl *func_decl, clang::FunctionTemplateDecl *Template,
       const TemplateParameterInfos &infos);
 
-  clang::ClassTemplateDecl *CreateClassTemplateDecl(
-      clang::DeclContext *decl_ctx, OptionalClangModuleID owning_module,
-      lldb::AccessType access_type, llvm::StringRef class_name, int kind,
-      const TemplateParameterInfos &infos);
+  clang::ClassTemplateDecl *
+  CreateClassTemplateDecl(clang::DeclContext *decl_ctx,
+                          OptionalClangModuleID owning_module,
+                          llvm::StringRef class_name, int kind,
+                          const TemplateParameterInfos &infos);
 
   clang::TemplateTemplateParmDecl *
   CreateTemplateTemplateParmDecl(const char *template_name);
@@ -512,15 +559,14 @@ public:
 
   CompilerType GetPointerSizedIntType(bool is_signed);
 
+  CompilerType GetPointerDiffType(bool is_signed) override;
+
+  CompilerType GetSizeType() override;
+
   // Floating point functions
 
   static CompilerType GetFloatTypeFromBitSize(clang::ASTContext *ast,
                                               size_t bit_size);
-
-  // TypeSystem methods
-  plugin::dwarf::DWARFASTParser *GetDWARFParser() override;
-  PDBASTParser *GetPDBParser() override;
-  npdb::PdbAstBuilder *GetNativePDBParser() override;
 
   // TypeSystemClang callbacks for external source lookups.
   void CompleteTagDecl(clang::TagDecl *);
@@ -546,9 +592,9 @@ public:
   }
 
   // CompilerDecl override functions
-  ConstString DeclGetName(void *opaque_decl) override;
+  std::string DeclGetName(void *opaque_decl) override;
 
-  ConstString DeclGetMangledName(void *opaque_decl) override;
+  std::string DeclGetMangledName(void *opaque_decl) override;
 
   CompilerDeclContext DeclGetDeclContext(void *opaque_decl) override;
 
@@ -578,13 +624,27 @@ public:
   static void SetOwningModule(clang::Decl *decl,
                               OptionalClangModuleID owning_module);
 
-  std::vector<CompilerDecl>
-  DeclContextFindDeclByName(void *opaque_decl_ctx, ConstString name,
-                            const bool ignore_using_decls) override;
+  /// Find declarations with the given name that are visible from this
+  /// declaration context. The search stops at the first context
+  /// in which at least one matching declaration is found.
+  /// \param[in] name
+  ///     The unqualified name of the declaration to find.
+  /// \param[in] ignore_using_decls
+  ///     If false, it also searches the `using` declarations and directives
+  ///     of all scopes enclosing the current block, but regardless of exactly
+  ///     where in the scope they appear.
+  /// \param[in] kinds
+  ///     Only search for declarations that match the provided kinds.
+  /// \return
+  ///     All matching declarations found in the closest context that has any.
+  std::vector<CompilerDecl> DeclContextFindDeclByName(
+      void *opaque_decl_ctx, llvm::StringRef name,
+      const bool ignore_using_decls,
+      CompilerContextKind kinds = CompilerContextKind::Invalid) override;
 
-  ConstString DeclContextGetName(void *opaque_decl_ctx) override;
+  std::string DeclContextGetName(void *opaque_decl_ctx) override;
 
-  ConstString DeclContextGetScopeQualifiedName(void *opaque_decl_ctx) override;
+  std::string DeclContextGetScopeQualifiedName(void *opaque_decl_ctx) override;
 
   bool DeclContextIsClassMethod(void *opaque_decl_ctx) override;
 
@@ -651,8 +711,7 @@ public:
 
   bool IsDefined(lldb::opaque_compiler_type_t type) override;
 
-  bool IsFloatingPointType(lldb::opaque_compiler_type_t type, uint32_t &count,
-                           bool &is_complex) override;
+  bool IsFloatingPointType(lldb::opaque_compiler_type_t type) override;
 
   unsigned GetPtrAuthKey(lldb::opaque_compiler_type_t type) override;
   unsigned GetPtrAuthDiscriminator(lldb::opaque_compiler_type_t type) override;
@@ -672,6 +731,8 @@ public:
   bool IsFunctionPointerType(lldb::opaque_compiler_type_t type) override;
 
   bool IsMemberFunctionPointerType(lldb::opaque_compiler_type_t type) override;
+
+  bool IsMemberDataPointerType(lldb::opaque_compiler_type_t type) override;
 
   bool IsBlockPointerType(lldb::opaque_compiler_type_t type,
                           CompilerType *function_pointer_type_ptr) override;
@@ -718,6 +779,11 @@ public:
 
   bool IsVoidType(lldb::opaque_compiler_type_t type) override;
 
+  bool HasPointerAuthQualifier(lldb::opaque_compiler_type_t type) override;
+
+  std::optional<lldb::addr_space_t>
+  GetTargetAddressSpace(lldb::opaque_compiler_type_t type) const override;
+
   bool CanPassInRegisters(const CompilerType &type) override;
 
   bool SupportsLanguage(lldb::LanguageType language) override;
@@ -732,10 +798,10 @@ public:
 
   // Accessors
 
-  ConstString GetTypeName(lldb::opaque_compiler_type_t type,
+  std::string GetTypeName(lldb::opaque_compiler_type_t type,
                           bool base_only) override;
 
-  ConstString GetDisplayTypeName(lldb::opaque_compiler_type_t type) override;
+  std::string GetDisplayTypeName(lldb::opaque_compiler_type_t type) override;
 
   uint32_t GetTypeInfo(lldb::opaque_compiler_type_t type,
                        CompilerType *pointee_or_element_compiler_type) override;
@@ -798,6 +864,10 @@ public:
   CompilerType AddPtrAuthModifier(lldb::opaque_compiler_type_t type,
                                   uint32_t payload) override;
 
+  llvm::Expected<CompilerType>
+  AddAddressSpaceModifier(lldb::opaque_compiler_type_t type,
+                          lldb::addr_space_t address_space) override;
+
   CompilerType AddVolatileModifier(lldb::opaque_compiler_type_t type) override;
 
   CompilerType AddRestrictModifier(lldb::opaque_compiler_type_t type) override;
@@ -837,8 +907,10 @@ public:
   GetBitSize(lldb::opaque_compiler_type_t type,
              ExecutionContextScope *exe_scope) override;
 
-  lldb::Encoding GetEncoding(lldb::opaque_compiler_type_t type,
-                             uint64_t &count) override;
+  std::optional<uint64_t>
+  GetByteStride(lldb::opaque_compiler_type_t type) override;
+
+  lldb::Encoding GetEncoding(lldb::opaque_compiler_type_t type) override;
 
   lldb::Format GetFormat(lldb::opaque_compiler_type_t type) override;
 
@@ -851,15 +923,14 @@ public:
                  bool omit_empty_base_classes,
                  const ExecutionContext *exe_ctx) override;
 
-  CompilerType GetBuiltinTypeByName(ConstString name) override;
+  CompilerType GetBuiltinTypeByName(llvm::StringRef name) override;
 
   lldb::BasicType
   GetBasicTypeEnumeration(lldb::opaque_compiler_type_t type) override;
 
   void ForEachEnumerator(
       lldb::opaque_compiler_type_t type,
-      std::function<bool(const CompilerType &integer_type,
-                         ConstString name,
+      std::function<bool(const CompilerType &integer_type, llvm::StringRef name,
                          const llvm::APSInt &value)> const &callback) override;
 
   uint32_t GetNumFields(lldb::opaque_compiler_type_t type) override;
@@ -892,14 +963,11 @@ public:
                       uint32_t &deref_byte_size, int32_t &deref_byte_offset,
                       ValueObject *valobj, uint64_t &language_flags) override;
 
-  llvm::Expected<CompilerType> GetChildCompilerTypeAtIndex(
-      lldb::opaque_compiler_type_t type, ExecutionContext *exe_ctx, size_t idx,
-      bool transparent_pointers, bool omit_empty_base_classes,
-      bool ignore_array_bounds, std::string &child_name,
-      uint32_t &child_byte_size, int32_t &child_byte_offset,
-      uint32_t &child_bitfield_bit_size, uint32_t &child_bitfield_bit_offset,
-      bool &child_is_base_class, bool &child_is_deref_of_parent,
-      ValueObject *valobj, uint64_t &language_flags) override;
+  llvm::Expected<ChildTypeInfo>
+  GetChildAtIndex(lldb::opaque_compiler_type_t type, ExecutionContext *exe_ctx,
+                  size_t idx, bool transparent_pointers,
+                  bool omit_empty_base_classes, bool ignore_array_bounds,
+                  ValueObject *valobj) override;
 
   // Lookup a child given a name. This function will match base class names and
   // member member names in "clang_type" only, not descendants.
@@ -939,6 +1007,11 @@ public:
 
   CompilerType GetTypeForFormatters(void *type) override;
 
+  bool IsPromotableIntegerType(lldb::opaque_compiler_type_t type) override;
+
+  CompilerType
+  GetPromotedIntegerType(lldb::opaque_compiler_type_t type) override;
+
 #define LLDB_INVALID_DECL_LEVEL UINT32_MAX
   // LLDB_INVALID_DECL_LEVEL is returned by CountDeclLevels if child_decl_ctx
   // could not be found in decl_ctx.
@@ -951,7 +1024,6 @@ public:
   static clang::FieldDecl *AddFieldToRecordType(const CompilerType &type,
                                                 llvm::StringRef name,
                                                 const CompilerType &field_type,
-                                                lldb::AccessType access,
                                                 uint32_t bitfield_bit_size);
 
   static void BuildIndirectFields(const CompilerType &type);
@@ -960,8 +1032,7 @@ public:
 
   static clang::VarDecl *AddVariableToRecordType(const CompilerType &type,
                                                  llvm::StringRef name,
-                                                 const CompilerType &var_type,
-                                                 lldb::AccessType access);
+                                                 const CompilerType &var_type);
 
   /// Initializes a variable with an integer value.
   /// \param var The variable to initialize. Must not already have an
@@ -999,11 +1070,12 @@ public:
       clang::FunctionDecl *context, const clang::FunctionProtoType &prototype,
       const llvm::SmallVector<llvm::StringRef> &param_names);
 
-  clang::CXXMethodDecl *AddMethodToCXXRecordType(
-      lldb::opaque_compiler_type_t type, llvm::StringRef name,
-      llvm::StringRef asm_label, const CompilerType &method_type,
-      lldb::AccessType access, bool is_virtual, bool is_static, bool is_inline,
-      bool is_explicit, bool is_attr_used, bool is_artificial);
+  clang::CXXMethodDecl *
+  AddMethodToCXXRecordType(lldb::opaque_compiler_type_t type,
+                           llvm::StringRef name, llvm::StringRef asm_label,
+                           const CompilerType &method_type, bool is_virtual,
+                           bool is_static, bool is_inline, bool is_explicit,
+                           bool is_attr_used, bool is_artificial);
 
   void AddMethodOverridesForCXXRecordType(lldb::opaque_compiler_type_t type);
 
@@ -1117,7 +1189,7 @@ public:
 
   clang::ClassTemplateDecl *ParseClassTemplateDecl(
       clang::DeclContext *decl_ctx, OptionalClangModuleID owning_module,
-      lldb::AccessType access_type, const char *parent_name, int tag_decl_kind,
+      llvm::StringRef parent_name, int tag_decl_kind,
       const TypeSystemClang::TemplateParameterInfos &template_param_infos);
 
   clang::BlockDecl *CreateBlockDeclaration(clang::DeclContext *ctx,
@@ -1136,6 +1208,14 @@ public:
                                             OptionalClangModuleID owning_module,
                                             const char *name,
                                             clang::QualType type);
+
+  /// Returns true if the given ASTContext was fully initialized and can be
+  /// used to create arbitrary types and expressions.
+  static bool IsValidAST(const clang::ASTContext &ast) {
+    // ASTContext::InitBuiltinTypes initializes all builtin types at once, so
+    // checking any of them is enough.
+    return !ast.VoidPtrTy.isNull();
+  }
 
   static lldb::opaque_compiler_type_t
   GetOpaqueCompilerType(clang::ASTContext *ast, lldb::BasicType basic_type);
@@ -1198,6 +1278,10 @@ private:
 
   // Classes that inherit from TypeSystemClang can see and modify these
   std::string m_target_triple;
+  /// The mutex of this instance. Unused if a shared mutex was passed to the
+  /// constructor or if thread safety is disabled.
+  mutable std::recursive_mutex m_mutex;
+  mutable TypeSystemClangMutex m_lock;
   std::unique_ptr<clang::ASTContext> m_ast_up;
   std::unique_ptr<clang::LangOptions> m_language_options_up;
   std::unique_ptr<clang::FileManager> m_file_manager_up;
@@ -1213,9 +1297,6 @@ private:
   std::unique_ptr<clang::HeaderSearchOptions> m_header_search_opts_up;
   std::unique_ptr<clang::HeaderSearch> m_header_search_up;
   std::unique_ptr<clang::ModuleMap> m_module_map_up;
-  std::unique_ptr<DWARFASTParserClang> m_dwarf_ast_parser_up;
-  std::unique_ptr<PDBASTParser> m_pdb_ast_parser_up;
-  std::unique_ptr<npdb::PdbAstBuilder> m_native_pdb_ast_parser_up;
   std::unique_ptr<clang::MangleContext> m_mangle_ctx_up;
   uint32_t m_pointer_byte_size = 0;
   bool m_ast_owned = false;
@@ -1231,12 +1312,6 @@ private:
   typedef llvm::DenseMap<const clang::Type *, ClangASTMetadata> TypeMetadataMap;
   /// Maps Types to their associated ClangASTMetadata.
   TypeMetadataMap m_type_metadata;
-
-  typedef llvm::DenseMap<const clang::CXXRecordDecl *, clang::AccessSpecifier>
-      CXXRecordDeclAccessMap;
-  /// Maps CXXRecordDecl to their most recent added method/field's
-  /// AccessSpecifier.
-  CXXRecordDeclAccessMap m_cxx_record_decl_access;
 
   /// The sema associated that is currently used to build this ASTContext.
   /// May be null if we are already done parsing this ASTContext or the

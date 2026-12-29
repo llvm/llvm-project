@@ -30,10 +30,22 @@ tablegen("BPFGenMCPseudoLowering") {
   td_file = "BPF.td"
 }
 
+tablegen("BPFGenSDNodeInfo") {
+  visibility = [ ":LLVMBPFCodeGen" ]
+  args = [ "-gen-sd-node-info" ]
+  td_file = "BPF.td"
+}
+
 tablegen("BPFGenRegisterBank") {
   visibility = [ ":LLVMBPFCodeGen" ]
   args = [ "-gen-register-bank" ]
   td_file = "BPF.td"
+}
+
+tablegen("BPFOptions") {
+  visibility = [ ":LLVMBPFCodeGen" ]
+  args = [ "-gen-opt-parser-defs" ]
+  td_file = "BPFOptions.td"
 }
 
 static_library("LLVMBPFCodeGen") {
@@ -44,6 +56,8 @@ static_library("LLVMBPFCodeGen") {
     ":BPFGenGlobalISel",
     ":BPFGenMCPseudoLowering",
     ":BPFGenRegisterBank",
+    ":BPFGenSDNodeInfo",
+    ":BPFOptions",
     "MCTargetDesc",
     "TargetInfo",
     "//llvm/include/llvm/Config:llvm-config",
@@ -54,6 +68,7 @@ static_library("LLVMBPFCodeGen") {
     "//llvm/lib/CodeGen/SelectionDAG",
     "//llvm/lib/IR",
     "//llvm/lib/MC",
+    "//llvm/lib/Option",
     "//llvm/lib/Support",
     "//llvm/lib/Target",
     "//llvm/lib/TargetParser",
@@ -65,7 +80,9 @@ static_library("LLVMBPFCodeGen") {
     "BPFAdjustOpt.cpp",
     "BPFAsmPrinter.cpp",
     "BPFCheckAndAdjustIR.cpp",
+    "BPFCodeGenPassBuilder.cpp",
     "BPFFrameLowering.cpp",
+    "BPFFuncTable.cpp",
     "BPFIRPeephole.cpp",
     "BPFISelDAGToDAG.cpp",
     "BPFISelLowering.cpp",
@@ -81,6 +98,7 @@ static_library("LLVMBPFCodeGen") {
     "BPFSubtarget.cpp",
     "BPFTargetLoweringObjectFile.cpp",
     "BPFTargetMachine.cpp",
+    "BPFUnwind.cpp",
     "BTFDebug.cpp",
     "GISel/BPFCallLowering.cpp",
     "GISel/BPFInstructionSelector.cpp",

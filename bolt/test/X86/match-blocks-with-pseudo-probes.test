@@ -39,7 +39,7 @@ header:
   profile-version: 1
   binary-name:     'match-blocks-with-pseudo-probes.s.tmp.exe'
   binary-build-id: '<unknown>'
-  profile-flags:   [ lbr ]
+  profile-flags:   [ brstack ]
   profile-origin:  branch profile reader
   profile-events:  ''
   dfs-order:       false
@@ -55,7 +55,7 @@ functions:
         hash:            0xFFFFFFFFFFFFFFF1
         insns:           1
         succ:            [ { bid: 3, cnt: 1} ]
-        probes:          [ { blx: 1 } ]
+        probes:          [ { blk: [ 1 ] } ]
     inline_tree:         [ { g: 0 } ]
 pseudo_probe_desc:
   gs:              [ 0xDB956436E78DD5FA ]

@@ -2,7 +2,6 @@
 Test denied process attach.
 """
 
-
 import time
 import lldb
 from lldbsuite.test.decorators import *
@@ -12,13 +11,14 @@ from lldbsuite.test import lldbutil
 exe_name = "AttachDenied"  # Must match Makefile
 
 
+@requireSignals
 class AttachDeniedTestCase(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
 
-    @skipIfWindows
+    @requirePOSIX
     @skipIfiOSSimulator
     @skipIfDarwinEmbedded  # ptrace(ATTACH_REQUEST...) won't work on ios/tvos/etc
-    @skipIfAsan # Times out inconsistently under asan
+    @skipIfAsan  # Times out inconsistently under asan
     def test_attach_to_process_by_id_denied(self):
         """Test attach by process id denied"""
         self.build()

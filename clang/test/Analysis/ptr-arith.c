@@ -1,5 +1,5 @@
-// RUN: %clang_analyze_cc1 -analyzer-checker=alpha.core.FixedAddr,alpha.core.PointerArithm,debug.ExprInspection -Wno-pointer-to-int-cast -verify -triple x86_64-apple-darwin9 -Wno-tautological-pointer-compare -analyzer-config eagerly-assume=false %s
-// RUN: %clang_analyze_cc1 -analyzer-checker=alpha.core.FixedAddr,alpha.core.PointerArithm,debug.ExprInspection -Wno-pointer-to-int-cast -verify -triple i686-apple-darwin9 -Wno-tautological-pointer-compare -analyzer-config eagerly-assume=false %s
+// RUN: %clang_analyze_cc1 -analyzer-checker=alpha.core.PointerArithm,debug.ExprInspection -Wno-pointer-to-int-cast -verify -triple x86_64-apple-darwin9 -Wno-tautological-pointer-compare -analyzer-config eagerly-assume=false %s
+// RUN: %clang_analyze_cc1 -analyzer-checker=alpha.core.PointerArithm,debug.ExprInspection -Wno-pointer-to-int-cast -verify -triple i686-apple-darwin9 -Wno-tautological-pointer-compare -analyzer-config eagerly-assume=false %s
 
 #include "Inputs/system-header-simulator.h"
 
@@ -35,26 +35,6 @@ domain_port (const char *domain_b, const char *domain_e,
   for (p = colon + 1; p < domain_e ; p++)
     port = 10 * port + (*p - '0');
   return port;
-}
-
-#define FIXED_VALUE (int*) 0x1111
-
-void f4(void) {
-  int *p;
-  p = (int*) 0x10000; // expected-warning{{Using a fixed address is not portable because that address will probably not be valid in all environments or platforms}}
-
-  int *p1;
-  p1 = p; // no warning
-
-  long x = 0x10100;
-  x += 10;
-  p = (int*) x; // expected-warning{{Using a fixed address is not portable because that address will probably not be valid in all environments or platforms}}
-
-  struct sigaction sa;
-  sa.sa_handler = SIG_IGN; // no warning (exclude macros defined in system header)
-  sigaction(SIGINT, &sa, NULL);
-
-  p = FIXED_VALUE; // expected-warning{{Using a fixed address is not portable because that address will probably not be valid in all environments or platforms}}
 }
 
 void f5(void) {
@@ -166,7 +146,7 @@ void mixed_region_types(void) {
 void symbolic_region(int *p) {
   int a;
 
-  clang_analyzer_eval(&a != p); // expected-warning{{TRUE}}
+  clang_analyzer_eval(&a != p); // expected-warning{{UNKNOWN}}
   clang_analyzer_eval(&a > p); // expected-warning{{UNKNOWN}}
   clang_analyzer_eval(&a >= p); // expected-warning{{UNKNOWN}}
 }
@@ -376,4 +356,29 @@ void struct_pointer_canon_const(const struct s *ps) {
   clang_analyzer_eval((*ps).v == ps[0].v); // expected-warning{{TRUE}}
   clang_analyzer_eval((*ps).v == ps->v);   // expected-warning{{TRUE}}
   clang_analyzer_eval(ps[0].v == ps->v);   // expected-warning{{TRUE}}
+}
+
+struct trie;
+
+struct kwset {
+  unsigned char y[10];
+  struct trie* next[10];
+};
+
+// Previously the checkDeadSymbols callback was turned
+// off for the checker because it was eagerly cleaning
+// up MemRegions that were live at the point of the
+// analysis. Previously the checker thought that
+// `kws->next` is a dead region, so the stored region
+// was not available for the array.
+void live_region_info_is_keptGH245764(struct kwset *kws, char const *p) {
+  struct trie const *trie;
+  struct trie * const *next = kws->next;
+  unsigned char c;
+  char const *end = p;
+  int d = 1;
+  unsigned char const *y = kws->y;
+
+  d = y[c = (end+=d)[-1]]; // no-warning
+  trie = next[c]; // no-warning: 'kws->next' is still live at this point 
 }

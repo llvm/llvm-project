@@ -8,9 +8,9 @@
 
 #include "clang/StaticAnalyzer/Frontend/CheckerRegistry.h"
 #include "clang/Basic/Diagnostic.h"
+#include "clang/Basic/DiagnosticFrontend.h"
 #include "clang/Basic/LLVM.h"
 #include "clang/Driver/DriverDiagnostic.h"
-#include "clang/Frontend/FrontendDiagnostic.h"
 #include "clang/StaticAnalyzer/Checkers/BuiltinCheckerRegistration.h"
 #include "clang/StaticAnalyzer/Core/AnalyzerOptions.h"
 #include "clang/StaticAnalyzer/Core/CheckerManager.h"
@@ -171,7 +171,7 @@ CheckerRegistry::CheckerRegistry(
     CheckerInfoListRange CheckerForCmdLineArg =
         Data.getMutableCheckersForCmdLineArg(Opt.first);
 
-    if (CheckerForCmdLineArg.begin() == CheckerForCmdLineArg.end()) {
+    if (CheckerForCmdLineArg.empty()) {
       Diags.Report(diag::err_unknown_analyzer_checker_or_package) << Opt.first;
       Diags.Report(diag::note_suggest_disabling_all_checkers);
     }

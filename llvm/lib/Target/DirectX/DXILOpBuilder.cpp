@@ -35,6 +35,7 @@ enum OverloadKind : uint16_t {
   I64 = 1 << 8,
   UserDefineType = 1 << 9,
   ObjectType = 1 << 10,
+  VECTOR = 1 << 11,
 };
 struct Version {
   unsigned Major = 0;
@@ -75,6 +76,7 @@ static const char *getOverloadTypeName(OverloadKind Kind) {
     return "void";
   case OverloadKind::ObjectType:
   case OverloadKind::UserDefineType:
+  case OverloadKind::VECTOR:
     break;
   }
   llvm_unreachable("invalid overload type for name");
@@ -127,6 +129,10 @@ static OverloadKind getOverloadKind(Type *Ty) {
 }
 
 static std::string getTypeName(OverloadKind Kind, Type *Ty) {
+  if (auto *VecTy = dyn_cast_or_null<FixedVectorType>(Ty))
+    return ("v" + Twine(VecTy->getNumElements()) + getOverloadTypeName(Kind))
+        .str();
+
   if (Kind < OverloadKind::UserDefineType) {
     return getOverloadTypeName(Kind);
   } else if (Kind == OverloadKind::UserDefineType) {
@@ -261,10 +267,25 @@ static StructType *getBinaryWithCarryType(LLVMContext &Context) {
   return StructType::create({Int32Ty, Int1Ty}, "dx.types.i32c");
 }
 
-static StructType *getDimensionsType(LLVMContext &Ctx) {
-  Type *Int32Ty = Type::getInt32Ty(Ctx);
+static StructType *getDimensionsType(LLVMContext &Context) {
+  Type *Int32Ty = Type::getInt32Ty(Context);
   return getOrCreateStructType("dx.types.Dimensions",
-                               {Int32Ty, Int32Ty, Int32Ty, Int32Ty}, Ctx);
+                               {Int32Ty, Int32Ty, Int32Ty, Int32Ty}, Context);
+}
+
+static StructType *getFouri32sType(LLVMContext &Context) {
+  if (auto *ST = StructType::getTypeByName(Context, "dx.types.fouri32"))
+    return ST;
+  Type *Int32Ty = Type::getInt32Ty(Context);
+  return getOrCreateStructType("dx.types.fouri32",
+                               {Int32Ty, Int32Ty, Int32Ty, Int32Ty}, Context);
+}
+
+static StructType *getTwoI32Type(LLVMContext &Context) {
+  if (auto *ST = StructType::getTypeByName(Context, "dx.types.twoi32"))
+    return ST;
+  Type *Int32Ty = Type::getInt32Ty(Context);
+  return StructType::create({Int32Ty, Int32Ty}, "dx.types.twoi32");
 }
 
 static Type *getTypeFromOpParamType(OpParamType Kind, LLVMContext &Ctx,
@@ -290,6 +311,8 @@ static Type *getTypeFromOpParamType(OpParamType Kind, LLVMContext &Ctx,
     return Type::getInt64Ty(Ctx);
   case OpParamType::OverloadTy:
     return OverloadTy;
+  case OpParamType::VectorTy:
+    llvm_unreachable("VectorTy is only valid in overload lists");
   case OpParamType::ResRetHalfTy:
     return getResRetType(Type::getHalfTy(Ctx));
   case OpParamType::ResRetFloatTy:
@@ -326,7 +349,12 @@ static Type *getTypeFromOpParamType(OpParamType Kind, LLVMContext &Ctx,
     return getBinaryWithCarryType(Ctx);
   case OpParamType::DimensionsTy:
     return getDimensionsType(Ctx);
+  case OpParamType::Fouri32s:
+    return getFouri32sType(Ctx);
+  case OpParamType::TwoI32Ty:
+    return getTwoI32Type(Ctx);
   }
+
   llvm_unreachable("Invalid parameter kind");
   return nullptr;
 }
@@ -427,8 +455,7 @@ constexpr static uint64_t computeSwitchEnum(dxil::OpCode OpCode,
   return (OpCodePack << 32) | (VersionMajor << 16) | VersionMinor;
 }
 
-// Retreive all the set attributes for a DXIL OpCode given the targeted
-// DXILVersion
+/// Get the set of attributes for a given DXIL OpCode and the DXIL version.
 static dxil::Attributes getDXILAttributes(dxil::OpCode OpCode,
                                           VersionTuple DXILVersion) {
   // Instantiate all versions to iterate through
@@ -457,20 +484,25 @@ static dxil::Attributes getDXILAttributes(dxil::OpCode OpCode,
   return Attributes;
 }
 
-// Retreive the set of DXIL Attributes given the version and map them to an
-// llvm function attribute that is set onto the instruction
-static void setDXILAttributes(CallInst *CI, dxil::OpCode OpCode,
-                              VersionTuple DXILVersion) {
+/// Get the attributes to apply to the function for the DXIL operation with the
+/// given OpCode and DXIL version.
+static AttributeList getDXILFnAttributeList(LLVMContext &Ctx,
+                                            dxil::OpCode OpCode,
+                                            VersionTuple DXILVersion) {
   dxil::Attributes Attributes = getDXILAttributes(OpCode, DXILVersion);
+  AttrBuilder FnAttrs(Ctx);
+
   if (Attributes.ReadNone)
-    CI->setDoesNotAccessMemory();
+    FnAttrs.addMemoryAttr(MemoryEffects::none());
   if (Attributes.ReadOnly)
-    CI->setOnlyReadsMemory();
+    FnAttrs.addMemoryAttr(MemoryEffects::readOnly());
   if (Attributes.NoReturn)
-    CI->setDoesNotReturn();
+    FnAttrs.addAttribute(Attribute::NoReturn);
   if (Attributes.NoDuplicate)
-    CI->setCannotDuplicate();
-  return;
+    FnAttrs.addAttribute(Attribute::NoDuplicate);
+  FnAttrs.addAttribute(Attribute::NoUnwind);
+
+  return AttributeList::get(Ctx, AttributeList::FunctionIndex, FnAttrs);
 }
 
 namespace llvm {
@@ -480,7 +512,7 @@ namespace dxil {
 // Triple is well-formed or that the target is supported since these checks
 // would have been done at the time the module M is constructed in the earlier
 // stages of compilation.
-DXILOpBuilder::DXILOpBuilder(Module &M) : M(M), IRB(M.getContext()) {
+DXILOpBuilder::DXILOpBuilder(Module &M) : M(M), IRB(M) {
   const Triple &TT = M.getTargetTriple();
   DXILVersion = TT.getDXILVersion();
   ShaderStage = TT.getEnvironment();
@@ -527,8 +559,14 @@ Expected<CallInst *> DXILOpBuilder::tryCreateOp(dxil::OpCode OpCode,
                                    DXILVersion.getAsString());
 
   uint16_t ValidTyMask = Prop->Overloads[*OlIndexOrErr].ValidTys;
+  auto *VecTy = dyn_cast_or_null<FixedVectorType>(OverloadTy);
+  if (OverloadTy && OverloadTy->isVectorTy() &&
+      (!(ValidTyMask & OverloadKind::VECTOR) || !VecTy ||
+       VecTy->getNumElements() == 1))
+    return makeOpError(OpCode, "Invalid overload type");
 
-  OverloadKind Kind = getOverloadKind(OverloadTy);
+  OverloadKind Kind =
+      getOverloadKind(VecTy ? VecTy->getElementType() : OverloadTy);
 
   // Check if the operation supports overload types and OverloadTy is valid
   // per the specified types for the operation
@@ -544,7 +582,7 @@ Expected<CallInst *> DXILOpBuilder::tryCreateOp(dxil::OpCode OpCode,
     return makeOpError(OpCode, Twine("No valid stage for DXIL version ") +
                                    DXILVersion.getAsString());
 
-  uint16_t ValidShaderKindMask = Prop->Stages[*StIndexOrErr].ValidStages;
+  uint32_t ValidShaderKindMask = Prop->Stages[*StIndexOrErr].ValidStages;
 
   // Ensure valid shader stage properties are specified
   if (ValidShaderKindMask == ShaderKind::removed)
@@ -558,8 +596,11 @@ Expected<CallInst *> DXILOpBuilder::tryCreateOp(dxil::OpCode OpCode,
   if (!(ValidShaderKindMask & ModuleStagekind))
     return makeOpError(OpCode, "Invalid stage");
 
+  AttributeList DXILFnAttrs =
+      getDXILFnAttributeList(M.getContext(), OpCode, DXILVersion);
   std::string DXILFnName = constructOverloadName(Kind, OverloadTy, *Prop);
-  FunctionCallee DXILFn = M.getOrInsertFunction(DXILFnName, DXILOpFT);
+  FunctionCallee DXILFn =
+      M.getOrInsertFunction(DXILFnName, DXILOpFT, DXILFnAttrs);
 
   // We need to inject the opcode as the first argument.
   SmallVector<Value *> OpArgs;
@@ -568,9 +609,6 @@ Expected<CallInst *> DXILOpBuilder::tryCreateOp(dxil::OpCode OpCode,
 
   // Create the function call instruction
   CallInst *CI = IRB.CreateCall(DXILFn, OpArgs, Name);
-
-  // We then need to attach available function attributes
-  setDXILAttributes(CI, OpCode, DXILVersion);
 
   return CI;
 }

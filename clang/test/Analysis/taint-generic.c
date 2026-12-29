@@ -116,6 +116,7 @@ char *stpcpy(char *restrict s1, const char *restrict s2);
 char *strncpy( char * destination, const char * source, size_t num );
 char *strndup(const char *s, size_t n);
 char *strncat(char *restrict s1, const char *restrict s2, size_t n);
+char *strcat( char *dest, const char *src );
 
 void *malloc(size_t);
 void *calloc(size_t nmemb, size_t size);
@@ -383,7 +384,7 @@ void testStructArray(void) {
 
   __builtin_memset(&tainted, 0, sizeof(tainted));
   // If we taint element 1, we should not raise an alert on taint for element 0 or element 2
-  read(sock, &tainted[1], sizeof(tainted));
+  read(sock, &tainted[1], sizeof(tainted[1]));
   clang_analyzer_isTainted_int(tainted[0].length); // expected-warning {{NO}}
   clang_analyzer_isTainted_int(tainted[2].length); // expected-warning {{NO}}
 }
@@ -1396,3 +1397,13 @@ void testAcceptPropagates() {
   int acceptSocket = accept(listenSocket, 0, 0);
   clang_analyzer_isTainted_int(acceptSocket); // expected-warning {{YES}}
 }
+
+int main(int argc, char * argv[]) {
+   if (argc < 2)
+     return 1;
+   char cmd[2048] = "/bin/cat ";
+   clang_analyzer_isTainted_char(*argv[1]); // expected-warning{{YES}}
+   strncat(cmd, argv[1], sizeof(cmd) - strlen(cmd)-1);
+   system(cmd);// expected-warning {{Untrusted data is passed to a system call}}
+   return 0;
+ }

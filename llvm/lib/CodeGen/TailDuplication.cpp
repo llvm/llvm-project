@@ -16,15 +16,16 @@
 #include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/CodeGen/LazyMachineBlockFrequencyInfo.h"
 #include "llvm/CodeGen/MBFIWrapper.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBranchProbabilityInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachinePassManager.h"
+#include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/CodeGen/TailDuplicator.h"
 #include "llvm/IR/Analysis.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Pass.h"
-#include "llvm/PassRegistry.h"
 
 using namespace llvm;
 
@@ -46,6 +47,7 @@ public:
     AU.addRequired<MachineBranchProbabilityInfoWrapperPass>();
     AU.addRequired<LazyMachineBlockFrequencyInfoPass>();
     AU.addRequired<ProfileSummaryInfoWrapperPass>();
+    AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
   }
 };
@@ -53,20 +55,20 @@ public:
 class TailDuplicateLegacy : public TailDuplicateBaseLegacy {
 public:
   static char ID;
-  TailDuplicateLegacy() : TailDuplicateBaseLegacy(ID, false) {
-    initializeTailDuplicateLegacyPass(*PassRegistry::getPassRegistry());
-  }
+  TailDuplicateLegacy() : TailDuplicateBaseLegacy(ID, false) {}
 };
 
 class EarlyTailDuplicateLegacy : public TailDuplicateBaseLegacy {
 public:
   static char ID;
-  EarlyTailDuplicateLegacy() : TailDuplicateBaseLegacy(ID, true) {
-    initializeEarlyTailDuplicateLegacyPass(*PassRegistry::getPassRegistry());
-  }
+  EarlyTailDuplicateLegacy() : TailDuplicateBaseLegacy(ID, true) {}
 
   MachineFunctionProperties getClearedProperties() const override {
     return MachineFunctionProperties().setNoPHIs();
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 };
 
@@ -131,5 +133,7 @@ PreservedAnalyses TailDuplicatePassBase<DerivedT, PreRegAlloc>::run(
   return getMachineFunctionPassPreservedAnalyses();
 }
 
-template class llvm::TailDuplicatePassBase<TailDuplicatePass, false>;
-template class llvm::TailDuplicatePassBase<EarlyTailDuplicatePass, true>;
+template class LLVM_EXPORT_TEMPLATE
+    llvm::TailDuplicatePassBase<TailDuplicatePass, false>;
+template class LLVM_EXPORT_TEMPLATE
+    llvm::TailDuplicatePassBase<EarlyTailDuplicatePass, true>;

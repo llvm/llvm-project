@@ -12,6 +12,7 @@
 #include "flang/Optimizer/Dialect/FIROps.h"
 #include "flang/Optimizer/Dialect/FIRType.h"
 #include "flang/Optimizer/Dialect/Support/FIRContext.h"
+#include "flang/Optimizer/Support/LazySymbolTable.h"
 #include "flang/Optimizer/Transforms/Passes.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
@@ -21,10 +22,8 @@
 #include "mlir/Transforms/DialectConversion.h"
 #include "llvm/ADT/TypeSwitch.h"
 
-namespace fir {
 #define GEN_PASS_DEF_ABSTRACTRESULTOPT
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "flang-abstract-result-opt"
 
@@ -32,28 +31,6 @@ using namespace mlir;
 
 namespace fir {
 namespace {
-
-// Helper to only build the symbol table if needed because its build time is
-// linear on the number of symbols in the module.
-struct LazySymbolTable {
-  LazySymbolTable(mlir::Operation *op)
-      : module{op->getParentOfType<mlir::ModuleOp>()} {}
-  void build() {
-    if (table)
-      return;
-    table = std::make_unique<mlir::SymbolTable>(module);
-  }
-
-  template <typename T>
-  T lookup(llvm::StringRef name) {
-    build();
-    return table->lookup<T>(name);
-  }
-
-private:
-  std::unique_ptr<mlir::SymbolTable> table;
-  mlir::ModuleOp module;
-};
 
 bool hasScalarDerivedResult(mlir::FunctionType funTy) {
   // C_PTR/C_FUNPTR are results to void* in this pass, do not consider
@@ -177,6 +154,7 @@ public:
         newOp = fir::CallOp::create(rewriter, loc, mlir::SymbolRefAttr{},
                                     newResultTypes, newOperands);
       }
+      newOp->setDiscardableAttrs(op->getDiscardableAttrDictionary());
     }
 
     // fir::DispatchOp specific handling.
@@ -372,6 +350,9 @@ public:
         fir::hasBindcAttr(func.getOperation()))
       return;
     if (hasAbstractResult(funcTy)) {
+      mlir::DictionaryAttr resultArgAttrs = mlir::DictionaryAttr::get(
+          context, mlir::NamedAttribute(fir::getResultArgAttrName(),
+                                        mlir::UnitAttr::get(context)));
       if (fir::isa_builtin_cptr_type(funcTy.getResult(0))) {
         func.setType(getCPtrFunctionType(funcTy));
         patterns.insert<ReturnOpConversion>(context, mlir::Value{});
@@ -387,7 +368,8 @@ public:
         mlir::OpBuilder rewriter(context);
         auto resultType = funcTy.getResult(0);
         auto argTy = getResultArgumentType(resultType, shouldBoxResult);
-        llvm::LogicalResult res = func.insertArgument(0u, argTy, {}, loc);
+        llvm::LogicalResult res =
+            func.insertArgument(0u, argTy, resultArgAttrs, loc);
         (void)res;
         assert(llvm::succeeded(res) && "failed to insert function argument");
         res = func.eraseResult(0u);
@@ -410,8 +392,7 @@ public:
       } else {
         llvm::SmallVector<mlir::DictionaryAttr> allArgs;
         func.getAllArgAttrs(allArgs);
-        allArgs.insert(allArgs.begin(),
-                       mlir::DictionaryAttr::get(func->getContext()));
+        allArgs.insert(allArgs.begin(), resultArgAttrs);
         func.setType(getNewFunctionType(funcTy, shouldBoxResult));
         func.setAllArgAttrs(allArgs);
       }
@@ -485,7 +466,7 @@ public:
       return;
     }
 
-    LazySymbolTable symbolTable(op);
+    fir::LazySymbolTable symbolTable(op);
 
     mlir::RewritePatternSet patterns(context);
     mlir::ConversionTarget target = *context;

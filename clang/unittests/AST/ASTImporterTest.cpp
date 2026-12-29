@@ -15,6 +15,8 @@
 #include "clang/ASTMatchers/ASTMatchers.h"
 #include "clang/Testing/CommandLineArgs.h"
 #include "llvm/Support/SmallVectorMemoryBuffer.h"
+#include "llvm/TargetParser/Host.h"
+#include "llvm/TargetParser/Triple.h"
 
 #include "clang/AST/DeclContextInternals.h"
 #include "gtest/gtest.h"
@@ -527,11 +529,13 @@ TEST_P(ImportExpr, ImportInitListExpr) {
              "                        [0].x = 1.0 }; }",
              Lang_CXX03, "", Lang_CXX03, Verifier,
              functionDecl(hasDescendant(initListExpr(
+                 unless(isImplicit()),
                  has(cxxConstructExpr(requiresZeroInitialization())),
                  has(initListExpr(
-                     hasType(asString("point")), has(floatLiteral(equals(1.0))),
+                     isImplicit(), hasType(asString("point")),
+                     has(floatLiteral(equals(1.0))),
                      has(implicitValueInitExpr(hasType(asString("double")))))),
-                 has(initListExpr(hasType(asString("point")),
+                 has(initListExpr(isImplicit(), hasType(asString("point")),
                                   has(floatLiteral(equals(2.0))),
                                   has(floatLiteral(equals(1.0)))))))));
 }
@@ -692,6 +696,95 @@ TEST_P(ImportType, ImportUsingType) {
              Lang_CXX11, "", Lang_CXX11, Verifier,
              functionDecl(hasDescendant(
                  cxxNewExpr(hasType(pointerType(pointee(usingType())))))));
+}
+
+struct ImportReflection : ASTImporterOptionSpecificTestBase {
+  std::vector<std::string> getExtraArgs() const override {
+    return {"-Xclang", "-freflection"};
+  }
+};
+
+TEST_P(ImportReflection, ImportMetaInfoBuiltinType) {
+  Decl *FromTU = getTuDecl("using declToImport = decltype(^^int);", Lang_CXX26,
+                           "input.cc");
+  auto *FromTA = FirstDeclMatcher<TypeAliasDecl>().match(
+      FromTU, typeAliasDecl(hasName("declToImport")));
+  ASSERT_TRUE(FromTA);
+
+  const auto *FromBT =
+      FromTA->getUnderlyingType().getCanonicalType()->getAs<BuiltinType>();
+  ASSERT_TRUE(FromBT);
+  ASSERT_EQ(BuiltinType::MetaInfo, FromBT->getKind());
+
+  auto *ToTA = Import(FromTA, Lang_CXX26);
+  ASSERT_TRUE(ToTA);
+  const auto *ToBT =
+      ToTA->getUnderlyingType().getCanonicalType()->getAs<BuiltinType>();
+  ASSERT_TRUE(ToBT);
+  EXPECT_EQ(BuiltinType::MetaInfo, ToBT->getKind());
+}
+
+TEST_P(ImportReflection, ImportReflectionAPValueAsType) {
+  Decl *FromTU = getTuDecl(
+      R"(
+      template <auto R> struct S {};
+      using declToImport = S<^^int>;
+      )",
+      Lang_CXX26, "input.cc");
+  auto *FromTA = FirstDeclMatcher<TypeAliasDecl>().match(
+      FromTU, typeAliasDecl(hasName("declToImport")));
+  ASSERT_TRUE(FromTA);
+
+  auto *ToTA = Import(FromTA, Lang_CXX26);
+  ASSERT_TRUE(ToTA);
+
+  const auto *ToSpec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+      ToTA->getUnderlyingType()->getAsCXXRecordDecl());
+  ASSERT_TRUE(ToSpec);
+  const TemplateArgumentList &ToArgs = ToSpec->getTemplateArgs();
+  ASSERT_EQ(ToArgs.size(), 1u);
+  const TemplateArgument &ToArg = ToArgs.get(0);
+  ASSERT_EQ(TemplateArgument::StructuralValue, ToArg.getKind());
+
+  const APValue &ToVal = ToArg.getAsStructuralValue();
+  ASSERT_TRUE(ToVal.isReflection());
+  EXPECT_EQ(ReflectionKind::Type, ToVal.getReflectionOperandKind());
+
+  const auto *ToTSI =
+      static_cast<const TypeSourceInfo *>(ToVal.getReflectionOpaqueOperand());
+  ASSERT_TRUE(ToTSI);
+  EXPECT_EQ(ToTA->getASTContext().IntTy.getAsOpaquePtr(),
+            ToTSI->getType().getCanonicalType().getAsOpaquePtr());
+}
+
+TEST_P(ImportReflection, ImportReflectionAPValueAsNullReflection) {
+  Decl *FromTU = getTuDecl(
+      R"(
+      using info = decltype(^^int);
+      template <auto R> struct S {};
+      using declToImport = S<info{}>;
+      )",
+      Lang_CXX26, "input.cc");
+  auto *FromTA = FirstDeclMatcher<TypeAliasDecl>().match(
+      FromTU, typeAliasDecl(hasName("declToImport")));
+  ASSERT_TRUE(FromTA);
+
+  auto *ToTA = Import(FromTA, Lang_CXX26);
+  ASSERT_TRUE(ToTA);
+
+  const auto *ToSpec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+      ToTA->getUnderlyingType()->getAsCXXRecordDecl());
+  ASSERT_TRUE(ToSpec);
+  const TemplateArgumentList &ToArgs = ToSpec->getTemplateArgs();
+  ASSERT_EQ(ToArgs.size(), 1u);
+  const TemplateArgument &ToArg = ToArgs.get(0);
+  ASSERT_EQ(TemplateArgument::StructuralValue, ToArg.getKind());
+
+  const APValue &ToVal = ToArg.getAsStructuralValue();
+  ASSERT_TRUE(ToVal.isReflection());
+  EXPECT_EQ(ReflectionKind::Null, ToVal.getReflectionOperandKind());
+
+  EXPECT_EQ(ToVal.getReflectionOpaqueOperand(), nullptr);
 }
 
 TEST_P(ImportDecl, ImportFunctionTemplateDecl) {
@@ -903,6 +996,9 @@ TEST_P(ImportDecl, ImportRecordDeclInFunc) {
 }
 
 TEST_P(ImportDecl, ImportedVarDeclPreservesThreadLocalStorage) {
+  if (llvm::Triple(llvm::sys::getDefaultTargetTriple()).isOSzOS())
+    GTEST_SKIP() << "Target does not support thread-local storage";
+
   MatchVerifier<Decl> Verifier;
   testImport("thread_local int declToImport;", Lang_CXX11, "", Lang_CXX11,
              Verifier, varDecl(hasThreadStorageDuration()));
@@ -1129,6 +1225,16 @@ TEST_P(ImportExpr, DependentSizedExtVectorType) {
              Lang_CXX03, "", Lang_CXX03, Verifier,
              classTemplateDecl(has(cxxRecordDecl(
                  has(typedefDecl(hasType(dependentSizedExtVectorType())))))));
+}
+
+TEST_P(ASTImporterOptionSpecificTestBase, ImportFileScopeAsmDecl) {
+  Decl *FromTU = getTuDecl("__asm(\"nop\");", Lang_CXX03);
+  auto From =
+      FirstDeclMatcher<FileScopeAsmDecl>().match(FromTU, fileScopeAsmDecl());
+  ASSERT_TRUE(From);
+  FileScopeAsmDecl *To = Import(From, Lang_CXX03);
+  EXPECT_TRUE(To);
+  EXPECT_EQ(To->getAsmString(), "nop");
 }
 
 TEST_P(ASTImporterOptionSpecificTestBase, ImportUsingPackDecl) {
@@ -3204,6 +3310,57 @@ TEST_P(ImportExpr, UnresolvedMemberExpr) {
                  compoundStmt(has(callExpr(has(unresolvedMemberExpr())))))))));
 }
 
+TEST_P(ImportDecl, CycleInAutoTemplateSpec) {
+  MatchVerifier<Decl> Verifier;
+  const char *Code = R"(
+  template <class _CharT>
+  struct basic_string {
+    using value_type = _CharT;
+  };
+
+  template<typename T>
+  struct basic_string_view {
+    using value_type = T;
+  };
+
+  using string_view = basic_string_view<char>;
+  using string = basic_string<char>;
+
+  template<typename T>
+  struct span {
+  };
+
+  template <typename StringT>
+  auto StrCatT(span<const StringT> pieces) {
+    basic_string<typename StringT::value_type> result;
+    return result;
+  }
+
+  string StrCat(span<const string_view> pieces) {
+      return StrCatT(pieces);
+  }
+
+  string StrCat(span<const string> pieces) {
+      return StrCatT(pieces);
+  }
+
+  template <typename T>
+  auto declToImport(T pieces) {
+    return StrCat(pieces);
+  }
+
+  void test() {
+    span<const string> pieces;
+    auto result = declToImport(pieces);
+  }
+)";
+  // This test reproduces the StrCatT recursion pattern with concepts and span
+  // that may cause infinite recursion during AST import due to circular
+  // dependencies
+  testImport(Code, Lang_CXX20, "", Lang_CXX20, Verifier,
+             functionTemplateDecl(hasName("declToImport")));
+}
+
 TEST_P(ImportExpr, ConceptNoRequirement) {
   MatchVerifier<Decl> Verifier;
   const char *Code = R"(
@@ -3298,6 +3455,147 @@ TEST_P(ImportExpr, ConceptNestedNonInstantiationDependentRequirement) {
   )";
   testImport(Code, Lang_CXX20, "", Lang_CXX20, Verifier,
              conceptDecl(has(requiresExpr(has(requiresExprBodyDecl())))));
+}
+
+TEST_P(ASTImporterOptionSpecificTestBase,
+       ConceptDeferredSubstitutionDiagnostic) {
+  const char *Code = R"(
+    struct S {};
+    template <typename T>
+    concept ReqType = requires { typename T::nonexistent; };
+    template <typename T>
+    concept Atomic = sizeof(typename T::nonexistent) > 0;
+    template <typename T>
+    concept Nested = requires { requires sizeof(typename T::nonexistent) > 0; };
+    constexpr bool v_req = ReqType<S>;
+    constexpr bool v_atomic = Atomic<S>;
+    constexpr bool v_nested = Nested<S>;
+  )";
+  Decl *FromTU = getTuDecl(Code, Lang_CXX20);
+  auto ImportCSE = [&](StringRef Name) -> const ConceptSpecializationExpr * {
+    auto *FromVar =
+        FirstDeclMatcher<VarDecl>().match(FromTU, varDecl(hasName(Name)));
+    auto *ToVar = Import(FromVar, Lang_CXX20);
+    if (!ToVar || !ToVar->getInit())
+      return nullptr;
+    return dyn_cast<ConceptSpecializationExpr>(
+        ToVar->getInit()->IgnoreParenImpCasts());
+  };
+  auto FindSubstDiag = [](const ASTConstraintSatisfaction &Sat)
+      -> const ConstraintSubstitutionDiagnostic * {
+    for (const UnsatisfiedConstraintRecord &Rec : Sat)
+      if (const auto *D =
+              dyn_cast<const ConstraintSubstitutionDiagnostic *>(Rec))
+        return D;
+    return nullptr;
+  };
+  auto FindRequiresExpr =
+      [](const ASTConstraintSatisfaction &Sat) -> const RequiresExpr * {
+    for (const UnsatisfiedConstraintRecord &Rec : Sat)
+      if (const auto *E = dyn_cast<const Expr *>(Rec))
+        if (const auto *RE = dyn_cast<RequiresExpr>(E->IgnoreParenImpCasts()))
+          return RE;
+    return nullptr;
+  };
+
+  constexpr StringRef ExpectedMsg = "no type named 'nonexistent' in 'S'";
+
+  const auto *ToAtomic = ImportCSE("v_atomic");
+  ASSERT_TRUE(ToAtomic);
+  const auto *AtomicDiag = FindSubstDiag(ToAtomic->getSatisfaction());
+  ASSERT_TRUE(AtomicDiag);
+  EXPECT_EQ(AtomicDiag->second, ExpectedMsg);
+
+  const auto *ToReq = ImportCSE("v_req");
+  ASSERT_TRUE(ToReq);
+  const auto *ReqRE = FindRequiresExpr(ToReq->getSatisfaction());
+  ASSERT_TRUE(ReqRE);
+  ASSERT_EQ(ReqRE->getRequirements().size(), 1u);
+  const auto *TR =
+      dyn_cast<concepts::TypeRequirement>(ReqRE->getRequirements()[0]);
+  ASSERT_TRUE(TR && TR->isSubstitutionFailure());
+  const auto *ReqDiag = dyn_cast<const ConstraintSubstitutionDiagnostic *>(
+      TR->getSubstitutionDiagnostic()->Diag);
+  ASSERT_TRUE(ReqDiag);
+  EXPECT_EQ(ReqDiag->second, ExpectedMsg);
+
+  const auto *ToNested = ImportCSE("v_nested");
+  ASSERT_TRUE(ToNested);
+  const auto *NestedRE = FindRequiresExpr(ToNested->getSatisfaction());
+  ASSERT_TRUE(NestedRE);
+  ASSERT_EQ(NestedRE->getRequirements().size(), 1u);
+  const auto *NR =
+      dyn_cast<concepts::NestedRequirement>(NestedRE->getRequirements()[0]);
+  ASSERT_TRUE(NR && NR->hasInvalidConstraint());
+  const auto *NestedDiag = FindSubstDiag(NR->getConstraintSatisfaction());
+  ASSERT_TRUE(NestedDiag);
+  EXPECT_EQ(NestedDiag->second, ExpectedMsg);
+}
+
+TEST_P(ImportExpr, ImportSubstNonTypeTemplateParmPackExpr) {
+  MatchVerifier<Decl> Verifier;
+  const char *Code = R"(
+    template<auto ...> struct X {};
+    template<typename ...> struct Z {};
+
+    template<int ...N> struct E {
+      template<int ...M> using B = Z<X<N, M>...>;
+      template<int M1, int M2> E(B<M1, M2>);
+    };
+    using declToImport = E<1, 3>;
+  )";
+  testImport(Code, Lang_CXX20, "", Lang_CXX20, Verifier,
+             typedefNameDecl(hasName("declToImport")));
+}
+
+TEST_P(ImportExpr, ImportCXXParenListInitExpr) {
+  MatchVerifier<Decl> Verifier;
+  const char *Code = R"(
+    struct Node {
+      int val;
+      double d;
+    };
+    Node* declToImport() { return new Node(2, 3.14); }
+  )";
+  testImport(Code, Lang_CXX20, "", Lang_CXX20, Verifier,
+             functionDecl(hasName("declToImport")));
+}
+
+TEST_P(ImportExpr, ImportPseudoObjectExpr) {
+  MatchVerifier<Decl> Verifier;
+  const char *Code = R"(
+  namespace std {
+    struct strong_ordering {
+      int n;
+      constexpr operator int() const { return n; }
+      static const strong_ordering less, equal, greater;
+    };
+    constexpr strong_ordering strong_ordering::less{-1},
+        strong_ordering::equal{0}, strong_ordering::greater{1};
+  }
+
+  struct A {
+    std::strong_ordering operator<=>(const A&) const;
+  };
+  struct B {
+    bool operator==(const B&) const;
+    bool operator<(const B&) const;
+  };
+
+  template<typename T> struct Cmp : T {
+    std::strong_ordering operator<=>(const Cmp&) const = default;
+  };
+
+  void use(...);
+  void declToImport() {
+    use(
+      Cmp<A>() <=> Cmp<A>(),
+      Cmp<B>() <=> Cmp<B>()
+    );
+  }
+  )";
+  testImport(Code, Lang_CXX20, "", Lang_CXX20, Verifier,
+             functionDecl(hasName("declToImport")));
 }
 
 class ImportImplicitMethods : public ASTImporterOptionSpecificTestBase {
@@ -3980,6 +4278,40 @@ TEST_P(ASTImporterOptionSpecificTestBase,
   EXPECT_EQ(1u, DeclCounter<ClassTemplateSpecializationDecl>().match(
                     ToTU, classTemplateSpecializationDecl(
                               unless(classTemplatePartialSpecializationDecl()))));
+}
+
+TEST_P(ASTImporterOptionSpecificTestBase, ImportTemplateParamObjectDecl) {
+  const char *Code = R"(
+    struct A { int x, y; };
+    template<A> struct S1 {};
+    template<A, int> struct S2 {};
+    S1<A{1, 2}> s1;
+    S2<A{1, 2}, 3> s2;
+  )";
+  Decl *TU = getTuDecl(Code, Lang_CXX20, "input.cc");
+
+  auto *FromFirstSpec =
+      FirstDeclMatcher<ClassTemplateSpecializationDecl>().match(
+          TU, classTemplateSpecializationDecl());
+  auto *FromLastSpec = LastDeclMatcher<ClassTemplateSpecializationDecl>().match(
+      TU, classTemplateSpecializationDecl());
+  auto *FromFirstParamObject = dyn_cast<TemplateParamObjectDecl>(
+      FromFirstSpec->getTemplateArgs().get(0).getAsDecl());
+  auto *FromLastParamObject = dyn_cast<TemplateParamObjectDecl>(
+      FromLastSpec->getTemplateArgs().get(0).getAsDecl());
+  ASSERT_TRUE(FromFirstParamObject);
+  ASSERT_EQ(FromFirstParamObject, FromLastParamObject);
+
+  auto *ToFirstSpec = Import(FromFirstSpec, Lang_CXX20);
+  EXPECT_TRUE(ToFirstSpec);
+  auto *ToLastSpec = Import(FromLastSpec, Lang_CXX20);
+  EXPECT_TRUE(ToLastSpec);
+  auto *ToFirstParamObject = dyn_cast<TemplateParamObjectDecl>(
+      ToFirstSpec->getTemplateArgs().get(0).getAsDecl());
+  auto *ToLastParamObject = dyn_cast<TemplateParamObjectDecl>(
+      ToLastSpec->getTemplateArgs().get(0).getAsDecl());
+  EXPECT_NE(FromFirstParamObject, ToFirstParamObject);
+  EXPECT_EQ(ToFirstParamObject, ToLastParamObject);
 }
 
 TEST_P(ASTImporterOptionSpecificTestBase,
@@ -5136,11 +5468,11 @@ TEST_P(ASTImporterOptionSpecificTestBase, ImportTemplateParameterLists) {
   Decl *FromTU = getTuDecl(Code, Lang_CXX03);
   auto *FromD = FirstDeclMatcher<FunctionDecl>().match(FromTU,
       functionDecl(hasName("f"), isExplicitTemplateSpecialization()));
-  ASSERT_EQ(FromD->getNumTemplateParameterLists(), 1u);
+  ASSERT_EQ(FromD->getTemplateParameterLists().size(), 1u);
 
   auto *ToD = Import(FromD, Lang_CXX03);
   // The template parameter list should exist.
-  EXPECT_EQ(ToD->getNumTemplateParameterLists(), 1u);
+  EXPECT_EQ(ToD->getTemplateParameterLists().size(), 1u);
 }
 
 const internal::VariadicDynCastAllOfMatcher<Decl, VarTemplateDecl>
@@ -6443,6 +6775,42 @@ TEST_P(ErrorHandlingTest, ErrorIsPropagatedFromMemberToClass) {
   // Cannot import the other member.
   CXXMethodDecl *ImportedOK = Import(FromOK, Lang_CXX03);
   EXPECT_FALSE(ImportedOK);
+}
+
+// Check that the imported types, and not only the decls, are invalidated
+// (removed from ImportedTypes) upon an import failure. It can happen, for
+// instance with a member whose signature refers back to the enclosing class,
+// that the type is successfully imported and pointing to the decl being
+// imported, but that the decl import then fails further on.
+// The decl mapping is correctly invalidated, but if the connected type is not
+// invalidated as well, the half-built decl (which unavoidably remains
+// in the 'To' AST) could be accessed through the type during later operations,
+// like structural equivalence checks.
+TEST_P(ErrorHandlingTest, ImportedTypeMappingIsInvalidatedOnFailure) {
+  TranslationUnitDecl *FromTU = getTuDecl(std::string(R"(
+      class X {
+        void ok(const X &) {} // Succeeds; imports X's own type
+                              // as a side effect, before X's
+                              // own import is known to fail.
+        void bad() { )") + ErroneousStmt + R"(} // Fails to import.
+      };
+      )",
+                                          Lang_CXX03);
+  auto *FromX = FirstDeclMatcher<CXXRecordDecl>().match(
+      FromTU, cxxRecordDecl(hasName("X")));
+
+  CXXRecordDecl *ImportedX = Import(FromX, Lang_CXX03);
+  // Class X fails to import
+  EXPECT_FALSE(ImportedX);
+
+  ASTImporter *Importer = findFromTU(FromX)->Importer.get();
+  const Type *FromXTy =
+      FromTU->getASTContext().getCanonicalTagType(FromX)->getTypePtr();
+  ASSERT_TRUE(FromXTy);
+  Expected<const Type *> ToTyOrErr = Importer->Import(FromXTy);
+  // And its type should fail to import as well
+  EXPECT_TRUE(ToTyOrErr.errorIsA<clang::ASTImportError>());
+  llvm::consumeError(ToTyOrErr.takeError());
 }
 
 // Check that an error propagates to the dependent AST nodes.
@@ -8025,7 +8393,7 @@ TEST_P(ImportAttributes, ImportGuardedBy) {
       int test __attribute__((guarded_by(G)));
       )",
       FromAttr, ToAttr);
-  checkImported(FromAttr->getArg(), ToAttr->getArg());
+  checkImportVariadicArg(FromAttr->args(), ToAttr->args());
 }
 
 TEST_P(ImportAttributes, ImportPtGuardedBy) {
@@ -8036,7 +8404,7 @@ TEST_P(ImportAttributes, ImportPtGuardedBy) {
       int *test __attribute__((pt_guarded_by(G)));
       )",
       FromAttr, ToAttr);
-  checkImported(FromAttr->getArg(), ToAttr->getArg());
+  checkImportVariadicArg(FromAttr->args(), ToAttr->args());
 }
 
 TEST_P(ImportAttributes, ImportAcquiredAfter) {
@@ -10554,6 +10922,66 @@ TEST_P(ASTImporterOptionSpecificTestBase,
   EXPECT_EQ(ToFr1Imp, ToFr1);
 }
 
+const ast_matchers::internal::VariadicDynCastAllOfMatcher<
+    Decl, ExplicitInstantiationDecl>
+    explicitInstantiationDecl;
+
+struct ImportExplicitInstantiationDecl
+    : public ASTImporterOptionSpecificTestBase {
+protected:
+  void testImport(const char *FromCode) {
+    Decl *FromTU = getTuDecl(FromCode, Lang_CXX14);
+    Decl *ToTU = getToTuDecl("", Lang_CXX14);
+    auto *FromD = FirstDeclMatcher<ExplicitInstantiationDecl>().match(
+        FromTU, explicitInstantiationDecl());
+    ASSERT_TRUE(FromD);
+    ASSERT_EQ(FromD->getDeclContext(), cast<DeclContext>(FromTU));
+    auto *ToD = Import(FromD, Lang_CXX14);
+    EXPECT_TRUE(ToD);
+    EXPECT_EQ(ToD->getDeclContext(), cast<DeclContext>(ToTU));
+  }
+};
+
+TEST_P(ImportExplicitInstantiationDecl, FunctionTemplate) {
+  testImport(R"(
+    namespace ns {
+      template<typename T> void func(T) {}
+    }
+    template void ns::func<int>(int);
+    )");
+}
+
+TEST_P(ImportExplicitInstantiationDecl, ClassTemplate) {
+  testImport(R"(
+    namespace ns {
+      template<typename T> struct S {
+        void method(T) {};
+      };
+    }
+    extern template struct ns::S<int>;
+    )");
+}
+
+TEST_P(ImportExplicitInstantiationDecl, VariableTemplate) {
+  testImport(R"(
+    namespace ns {
+      template<typename T> T bar;
+    }
+    template int ns::bar<int>;
+    )");
+}
+
+TEST_P(ImportExplicitInstantiationDecl, MemberFunction) {
+  testImport(R"(
+    namespace ns {
+      template<typename T> struct S {
+        void method(T) {};
+      };
+    }
+    template void ns::S<int>::method(int);
+    )");
+}
+
 struct ImportAndMergeAnonymousNamespace
     : public ASTImporterOptionSpecificTestBase {
 protected:
@@ -10710,7 +11138,13 @@ INSTANTIATE_TEST_SUITE_P(ParameterizedTests, ImportInjectedClassNameType,
 INSTANTIATE_TEST_SUITE_P(ParameterizedTests, ImportMatrixType,
                          DefaultTestValuesForRunOptions);
 
+INSTANTIATE_TEST_SUITE_P(ParameterizedTests, ImportReflection,
+                         DefaultTestValuesForRunOptions);
+
 INSTANTIATE_TEST_SUITE_P(ParameterizedTests, ImportTemplateParmDeclDefaultValue,
+                         DefaultTestValuesForRunOptions);
+
+INSTANTIATE_TEST_SUITE_P(ParameterizedTests, ImportExplicitInstantiationDecl,
                          DefaultTestValuesForRunOptions);
 
 INSTANTIATE_TEST_SUITE_P(ParameterizedTests, ImportAndMergeAnonymousNamespace,

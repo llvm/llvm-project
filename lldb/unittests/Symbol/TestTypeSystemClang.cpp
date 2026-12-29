@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "Plugins/ExpressionParser/Clang/ClangUtil.h"
+#include "Plugins/Language/CPlusPlus/CPlusPlusLanguage.h"
 #include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
 #include "TestingSupport/SubsystemRAII.h"
 #include "TestingSupport/Symbol/ClangTestUtils.h"
@@ -18,6 +19,7 @@
 #include "clang/AST/DeclObjC.h"
 #include "clang/AST/ExprCXX.h"
 #include "llvm/IR/GlobalValue.h"
+#include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
 
 using namespace clang;
@@ -40,7 +42,6 @@ public:
   }
 
 protected:
-  
   TypeSystemClang *m_ast = nullptr;
   std::unique_ptr<clang_utils::TypeSystemClangHolder> m_holder;
 
@@ -51,6 +52,12 @@ protected:
   QualType GetBasicQualType(const char *name) const {
     return ClangUtil::GetQualType(
         m_ast->GetBuiltinTypeByName(ConstString(name)));
+  }
+
+  CompilerType GetBuiltinTypeForDWARFEncodingAndBitSize(
+      llvm::StringRef type_name, uint32_t encoding, uint32_t bit_size) const {
+    return m_ast->GetBuiltinTypeForDWARFEncodingAndBitSize(type_name, encoding,
+                                                           bit_size);
   }
 };
 
@@ -238,6 +245,91 @@ TEST_F(TestTypeSystemClang, TestBuiltinTypeForEncodingAndBitSize) {
   VerifyEncodingAndBitSize(*m_ast, eEncodingIEEE754, 64);
 }
 
+TEST_F(TestTypeSystemClang, TestGetBuiltinTypeForDWARFEncodingAndBitSize) {
+  EXPECT_FALSE(GetBuiltinTypeForDWARFEncodingAndBitSize(
+                   "_BitIn", llvm::dwarf::DW_ATE_signed, 2)
+                   .IsValid());
+  EXPECT_FALSE(GetBuiltinTypeForDWARFEncodingAndBitSize(
+                   "BitInt", llvm::dwarf::DW_ATE_signed, 2)
+                   .IsValid());
+  EXPECT_FALSE(GetBuiltinTypeForDWARFEncodingAndBitSize(
+                   "_BitInt(2)", llvm::dwarf::DW_ATE_signed_char, 2)
+                   .IsValid());
+  EXPECT_FALSE(GetBuiltinTypeForDWARFEncodingAndBitSize(
+                   "_BitInt", llvm::dwarf::DW_ATE_signed_char, 2)
+                   .IsValid());
+  EXPECT_FALSE(GetBuiltinTypeForDWARFEncodingAndBitSize(
+                   "_BitInt(2)", llvm::dwarf::DW_ATE_unsigned, 2)
+                   .IsValid());
+  EXPECT_FALSE(GetBuiltinTypeForDWARFEncodingAndBitSize(
+                   "_BitInt", llvm::dwarf::DW_ATE_unsigned, 2)
+                   .IsValid());
+
+  EXPECT_EQ(GetBuiltinTypeForDWARFEncodingAndBitSize(
+                "_BitInt(2)", llvm::dwarf::DW_ATE_signed, 2)
+                .GetTypeName(),
+            "_BitInt(2)");
+  EXPECT_EQ(GetBuiltinTypeForDWARFEncodingAndBitSize(
+                "_BitInt", llvm::dwarf::DW_ATE_signed, 2)
+                .GetTypeName(),
+            "_BitInt(2)");
+  EXPECT_EQ(GetBuiltinTypeForDWARFEncodingAndBitSize(
+                "_BitInt(129)", llvm::dwarf::DW_ATE_signed, 129)
+                .GetTypeName(),
+            "_BitInt(129)");
+  EXPECT_EQ(GetBuiltinTypeForDWARFEncodingAndBitSize(
+                "_BitInt", llvm::dwarf::DW_ATE_signed, 129)
+                .GetTypeName(),
+            "_BitInt(129)");
+
+  EXPECT_FALSE(GetBuiltinTypeForDWARFEncodingAndBitSize(
+                   "unsigned _BitIn", llvm::dwarf::DW_ATE_unsigned, 2)
+                   .IsValid());
+  EXPECT_FALSE(GetBuiltinTypeForDWARFEncodingAndBitSize(
+                   "unsigned BitInt", llvm::dwarf::DW_ATE_unsigned, 2)
+                   .IsValid());
+  EXPECT_FALSE(GetBuiltinTypeForDWARFEncodingAndBitSize(
+                   "unsigned _BitInt(2)", llvm::dwarf::DW_ATE_unsigned_char, 2)
+                   .IsValid());
+  EXPECT_FALSE(GetBuiltinTypeForDWARFEncodingAndBitSize(
+                   "unsigned _BitInt", llvm::dwarf::DW_ATE_unsigned_char, 2)
+                   .IsValid());
+  EXPECT_FALSE(GetBuiltinTypeForDWARFEncodingAndBitSize(
+                   "unsigned _BitInt(2)", llvm::dwarf::DW_ATE_signed, 2)
+                   .IsValid());
+  EXPECT_FALSE(GetBuiltinTypeForDWARFEncodingAndBitSize(
+                   "unsigned _BitInt", llvm::dwarf::DW_ATE_signed, 2)
+                   .IsValid());
+
+  EXPECT_EQ(GetBuiltinTypeForDWARFEncodingAndBitSize(
+                "unsigned _BitInt(2)", llvm::dwarf::DW_ATE_unsigned, 2)
+                .GetTypeName(),
+            "unsigned _BitInt(2)");
+  EXPECT_EQ(GetBuiltinTypeForDWARFEncodingAndBitSize(
+                "unsigned _BitInt", llvm::dwarf::DW_ATE_unsigned, 2)
+                .GetTypeName(),
+            "unsigned _BitInt(2)");
+  EXPECT_EQ(GetBuiltinTypeForDWARFEncodingAndBitSize(
+                "unsigned _BitInt(129)", llvm::dwarf::DW_ATE_unsigned, 129)
+                .GetTypeName(),
+            "unsigned _BitInt(129)");
+  EXPECT_EQ(GetBuiltinTypeForDWARFEncodingAndBitSize(
+                "unsigned _BitInt", llvm::dwarf::DW_ATE_unsigned, 129)
+                .GetTypeName(),
+            "unsigned _BitInt(129)");
+}
+
+TEST_F(TestTypeSystemClang, TestBitIntTypeInfo) {
+  EXPECT_EQ(GetBuiltinTypeForDWARFEncodingAndBitSize(
+                "_BitInt", llvm::dwarf::DW_ATE_signed, 2)
+                .GetTypeInfo(),
+            eTypeIsSigned | eTypeIsScalar | eTypeHasValue | eTypeIsInteger);
+  EXPECT_EQ(GetBuiltinTypeForDWARFEncodingAndBitSize(
+                "unsigned _BitInt", llvm::dwarf::DW_ATE_unsigned, 2)
+                .GetTypeInfo(),
+            eTypeIsScalar | eTypeHasValue | eTypeIsInteger);
+}
+
 TEST_F(TestTypeSystemClang, TestBuiltinTypeForEmptyTriple) {
   // Test that we can access type-info of builtin Clang AST
   // types without crashing even when the target triple is
@@ -247,7 +339,7 @@ TEST_F(TestTypeSystemClang, TestBuiltinTypeForEmptyTriple) {
 
   // This test only makes sense if the builtin ASTContext types were
   // not initialized.
-  ASSERT_TRUE(ast.getASTContext().VoidPtrTy.isNull());
+  ASSERT_FALSE(TypeSystemClang::IsValidAST(ast.getASTContext()));
 
   EXPECT_FALSE(ast.GetBuiltinTypeByName(ConstString("int")).IsValid());
   EXPECT_FALSE(ast.GetBuiltinTypeForDWARFEncodingAndBitSize(
@@ -257,16 +349,58 @@ TEST_F(TestTypeSystemClang, TestBuiltinTypeForEmptyTriple) {
                    .IsValid());
   EXPECT_FALSE(ast.GetPointerSizedIntType(/*is_signed=*/false));
   EXPECT_FALSE(ast.GetIntTypeFromBitSize(8, /*is_signed=*/false));
+  EXPECT_FALSE(ast.GetPointerDiffType(/*is_signed=*/true));
+  EXPECT_FALSE(ast.GetPointerDiffType(/*is_signed=*/false));
+  EXPECT_FALSE(ast.GetSizeType());
+  EXPECT_FALSE(ast.GetBasicType(lldb::eBasicTypeObjCID));
+  EXPECT_FALSE(ast.GetBasicType(lldb::eBasicTypeObjCClass));
+  EXPECT_FALSE(ast.GetBasicType(lldb::eBasicTypeObjCSel));
+  EXPECT_FALSE(ast.GetBasicType(lldb::eBasicTypeDoubleComplex));
+  EXPECT_FALSE(ast.GetCStringType(/*is_const=*/false));
+  EXPECT_FALSE(ast.CreateGenericFunctionPrototype());
+  EXPECT_EQ(&ast.GetFloatTypeSemantics(4, lldb::eFormatFloat),
+            &llvm::APFloatBase::Bogus());
 
-  CompilerType record_type = ast.CreateRecordType(
-      nullptr, OptionalClangModuleID(), lldb::eAccessPublic, "Record",
-      llvm::to_underlying(clang::TagTypeKind::Struct),
-      lldb::eLanguageTypeC_plus_plus, std::nullopt);
+  CompilerType record_type =
+      ast.CreateRecordType(nullptr, OptionalClangModuleID(), "Record",
+                           llvm::to_underlying(clang::TagTypeKind::Struct),
+                           lldb::eLanguageTypeC_plus_plus, std::nullopt);
   TypeSystemClang::StartTagDeclarationDefinition(record_type);
   EXPECT_EQ(ast.AddFieldToRecordType(record_type, "field", record_type,
-                                     eAccessPublic, /*bitfield_bit_size=*/8),
+                                     /*bitfield_bit_size=*/8),
             nullptr);
   TypeSystemClang::CompleteTagDeclarationDefinition(record_type);
+}
+
+TEST_F(TestTypeSystemClang, TestGetPointerDiffType) {
+  CompilerType ptrdiff_t = m_ast->GetPointerDiffType(/*is_signed=*/true);
+  EXPECT_EQ(ptrdiff_t.GetDisplayTypeName(), "__ptrdiff_t");
+  EXPECT_TRUE(ptrdiff_t.IsSigned());
+  EXPECT_EQ(
+      llvm::expectedToOptional(ptrdiff_t.GetByteSize(nullptr)).value_or(0),
+      m_ast->GetPointerByteSize());
+
+  CompilerType uptrdiff_t = m_ast->GetPointerDiffType(/*is_signed=*/false);
+  EXPECT_FALSE(uptrdiff_t.IsSigned());
+  EXPECT_EQ(
+      llvm::expectedToOptional(uptrdiff_t.GetByteSize(nullptr)).value_or(0),
+      m_ast->GetPointerByteSize());
+}
+
+TEST_F(TestTypeSystemClang, TestGetSizeType) {
+  CompilerType size_type = m_ast->GetSizeType();
+  EXPECT_EQ(size_type.GetDisplayTypeName(), "__size_t");
+  EXPECT_FALSE(size_type.IsSigned());
+}
+
+TEST_F(TestTypeSystemClang, TestGetBuiltinTypeByName_BitInt) {
+  auto holder =
+      std::make_unique<clang_utils::TypeSystemClangHolder>("bitint_ast");
+  auto &ast = *holder->GetAST();
+
+  EXPECT_TRUE(ast.GetBuiltinTypeByName(ConstString("_BitInt(26)")).IsSigned());
+  EXPECT_FALSE(
+      ast.GetBuiltinTypeByName(ConstString("unsigned _BitInt(26)")).IsSigned());
 }
 
 TEST_F(TestTypeSystemClang, TestDisplayName) {
@@ -329,6 +463,108 @@ TEST_F(TestTypeSystemClang, TestEnumerationValueSign) {
   EXPECT_TRUE(enum_decl->getInitVal().isSigned());
 }
 
+TEST_F(TestTypeSystemClang, TestIsEnumerationType) {
+  auto holder =
+      std::make_unique<clang_utils::TypeSystemClangHolder>("enum_ast");
+  auto &ast = *holder->GetAST();
+
+  // Scoped signed enum
+  {
+    CompilerType enum_type = ast.CreateEnumerationType(
+        "scoped_signed_enum", ast.GetTranslationUnitDecl(),
+        OptionalClangModuleID(), Declaration(),
+        ast.GetBasicType(eBasicTypeLong), /*is_scoped=*/true);
+    ASSERT_TRUE(enum_type);
+
+    bool is_signed;
+    EXPECT_TRUE(enum_type.IsEnumerationType(is_signed));
+    EXPECT_TRUE(is_signed);
+    EXPECT_FALSE(enum_type.IsIntegerType(is_signed));
+  }
+
+  // Scoped unsigned enum
+  {
+    CompilerType enum_type = ast.CreateEnumerationType(
+        "scoped_unsigned_enum", ast.GetTranslationUnitDecl(),
+        OptionalClangModuleID(), Declaration(),
+        ast.GetBasicType(eBasicTypeUnsignedInt), /*is_scoped=*/true);
+    ASSERT_TRUE(enum_type);
+
+    bool is_signed;
+    EXPECT_TRUE(enum_type.IsEnumerationType(is_signed));
+    EXPECT_FALSE(is_signed);
+    EXPECT_FALSE(enum_type.IsIntegerType(is_signed));
+  }
+
+  // Unscoped signed enum
+  {
+    CompilerType enum_type = ast.CreateEnumerationType(
+        "unscoped_signed_enum", ast.GetTranslationUnitDecl(),
+        OptionalClangModuleID(), Declaration(),
+        ast.GetBasicType(eBasicTypeLong), /*is_scoped=*/false);
+    ASSERT_TRUE(enum_type);
+
+    bool is_signed;
+    EXPECT_TRUE(enum_type.IsEnumerationType(is_signed));
+    EXPECT_TRUE(is_signed);
+    EXPECT_FALSE(enum_type.IsIntegerType(is_signed));
+  }
+
+  // Unscoped unsigned enum
+  {
+    CompilerType enum_type = ast.CreateEnumerationType(
+        "unscoped_unsigned_enum", ast.GetTranslationUnitDecl(),
+        OptionalClangModuleID(), Declaration(),
+        ast.GetBasicType(eBasicTypeUnsignedInt), /*is_scoped=*/false);
+    ASSERT_TRUE(enum_type);
+
+    bool is_signed;
+    EXPECT_TRUE(enum_type.IsEnumerationType(is_signed));
+    EXPECT_FALSE(is_signed);
+    EXPECT_FALSE(enum_type.IsIntegerType(is_signed));
+  }
+}
+
+TEST_F(TestTypeSystemClang, TestIsIntegerType_BitInt) {
+  auto holder =
+      std::make_unique<clang_utils::TypeSystemClangHolder>("bitint_ast");
+  auto &ast = *holder->GetAST();
+
+  // Signed _BitInt
+  {
+    CompilerType bitint_type = ast.GetType(
+        ast.getASTContext().getBitIntType(/*Unsigned=*/false, /*NumBits=*/37));
+    ASSERT_TRUE(bitint_type);
+
+    EXPECT_TRUE(bitint_type.IsInteger());
+    EXPECT_TRUE(bitint_type.IsSigned());
+
+    bool is_signed;
+    EXPECT_TRUE(bitint_type.IsIntegerType(is_signed));
+    EXPECT_TRUE(is_signed);
+
+    EXPECT_TRUE(bitint_type.IsIntegerOrEnumerationType(is_signed));
+    EXPECT_TRUE(is_signed);
+  }
+
+  // Unsigned _BitInt
+  {
+    CompilerType bitint_type = ast.GetType(
+        ast.getASTContext().getBitIntType(/*Unsigned=*/true, /*NumBits=*/122));
+    ASSERT_TRUE(bitint_type);
+
+    EXPECT_TRUE(bitint_type.IsInteger());
+    EXPECT_FALSE(bitint_type.IsSigned());
+
+    bool is_signed;
+    EXPECT_TRUE(bitint_type.IsIntegerType(is_signed));
+    EXPECT_FALSE(is_signed);
+
+    EXPECT_TRUE(bitint_type.IsIntegerOrEnumerationType(is_signed));
+    EXPECT_FALSE(is_signed);
+  }
+}
+
 TEST_F(TestTypeSystemClang, TestOwningModule) {
   auto holder =
       std::make_unique<clang_utils::TypeSystemClangHolder>("module_ast");
@@ -341,10 +577,10 @@ TEST_F(TestTypeSystemClang, TestOwningModule) {
   EXPECT_FALSE(!ed);
   EXPECT_EQ(ed->getOwningModuleID(), 100u);
 
-  CompilerType record_type = ast.CreateRecordType(
-      nullptr, OptionalClangModuleID(200), lldb::eAccessPublic, "FooRecord",
-      llvm::to_underlying(clang::TagTypeKind::Struct),
-      lldb::eLanguageTypeC_plus_plus, std::nullopt);
+  CompilerType record_type =
+      ast.CreateRecordType(nullptr, OptionalClangModuleID(200), "FooRecord",
+                           llvm::to_underlying(clang::TagTypeKind::Struct),
+                           lldb::eLanguageTypeC_plus_plus, std::nullopt);
   auto *rd = TypeSystemClang::GetAsRecordDecl(record_type);
   EXPECT_FALSE(!rd);
   EXPECT_EQ(rd->getOwningModuleID(), 200u);
@@ -362,10 +598,10 @@ TEST_F(TestTypeSystemClang, TestIsClangType) {
   lldb::opaque_compiler_type_t bool_ctype =
       TypeSystemClang::GetOpaqueCompilerType(&context, lldb::eBasicTypeBool);
   CompilerType bool_type(m_ast->weak_from_this(), bool_ctype);
-  CompilerType record_type = m_ast->CreateRecordType(
-      nullptr, OptionalClangModuleID(100), lldb::eAccessPublic, "FooRecord",
-      llvm::to_underlying(clang::TagTypeKind::Struct),
-      lldb::eLanguageTypeC_plus_plus, std::nullopt);
+  CompilerType record_type =
+      m_ast->CreateRecordType(nullptr, OptionalClangModuleID(100), "FooRecord",
+                              llvm::to_underlying(clang::TagTypeKind::Struct),
+                              lldb::eLanguageTypeC_plus_plus, std::nullopt);
   // Clang builtin type and record type should pass
   EXPECT_TRUE(ClangUtil::IsClangType(bool_type));
   EXPECT_TRUE(ClangUtil::IsClangType(record_type));
@@ -375,10 +611,10 @@ TEST_F(TestTypeSystemClang, TestIsClangType) {
 }
 
 TEST_F(TestTypeSystemClang, TestRemoveFastQualifiers) {
-  CompilerType record_type = m_ast->CreateRecordType(
-      nullptr, OptionalClangModuleID(), lldb::eAccessPublic, "FooRecord",
-      llvm::to_underlying(clang::TagTypeKind::Struct),
-      lldb::eLanguageTypeC_plus_plus, std::nullopt);
+  CompilerType record_type =
+      m_ast->CreateRecordType(nullptr, OptionalClangModuleID(), "FooRecord",
+                              llvm::to_underlying(clang::TagTypeKind::Struct),
+                              lldb::eLanguageTypeC_plus_plus, std::nullopt);
   QualType qt;
 
   qt = ClangUtil::GetQualType(record_type);
@@ -406,52 +642,14 @@ TEST_F(TestTypeSystemClang, TestConvertAccessTypeToAccessSpecifier) {
                               eAccessProtected));
 }
 
-TEST_F(TestTypeSystemClang, TestUnifyAccessSpecifiers) {
-  // Unifying two of the same type should return the same type
-  EXPECT_EQ(AS_public,
-            TypeSystemClang::UnifyAccessSpecifiers(AS_public, AS_public));
-  EXPECT_EQ(AS_private,
-            TypeSystemClang::UnifyAccessSpecifiers(AS_private, AS_private));
-  EXPECT_EQ(AS_protected,
-            TypeSystemClang::UnifyAccessSpecifiers(AS_protected, AS_protected));
-
-  // Otherwise the result should be the strictest of the two.
-  EXPECT_EQ(AS_private,
-            TypeSystemClang::UnifyAccessSpecifiers(AS_private, AS_public));
-  EXPECT_EQ(AS_private,
-            TypeSystemClang::UnifyAccessSpecifiers(AS_private, AS_protected));
-  EXPECT_EQ(AS_private,
-            TypeSystemClang::UnifyAccessSpecifiers(AS_public, AS_private));
-  EXPECT_EQ(AS_private,
-            TypeSystemClang::UnifyAccessSpecifiers(AS_protected, AS_private));
-  EXPECT_EQ(AS_protected,
-            TypeSystemClang::UnifyAccessSpecifiers(AS_protected, AS_public));
-  EXPECT_EQ(AS_protected,
-            TypeSystemClang::UnifyAccessSpecifiers(AS_public, AS_protected));
-
-  // None is stricter than everything (by convention)
-  EXPECT_EQ(AS_none,
-            TypeSystemClang::UnifyAccessSpecifiers(AS_none, AS_public));
-  EXPECT_EQ(AS_none,
-            TypeSystemClang::UnifyAccessSpecifiers(AS_none, AS_protected));
-  EXPECT_EQ(AS_none,
-            TypeSystemClang::UnifyAccessSpecifiers(AS_none, AS_private));
-  EXPECT_EQ(AS_none,
-            TypeSystemClang::UnifyAccessSpecifiers(AS_public, AS_none));
-  EXPECT_EQ(AS_none,
-            TypeSystemClang::UnifyAccessSpecifiers(AS_protected, AS_none));
-  EXPECT_EQ(AS_none,
-            TypeSystemClang::UnifyAccessSpecifiers(AS_private, AS_none));
-}
-
 TEST_F(TestTypeSystemClang, TestRecordHasFields) {
   CompilerType int_type = m_ast->GetBasicType(eBasicTypeInt);
 
   // Test that a record with no fields returns false
-  CompilerType empty_base = m_ast->CreateRecordType(
-      nullptr, OptionalClangModuleID(), lldb::eAccessPublic, "EmptyBase",
-      llvm::to_underlying(clang::TagTypeKind::Struct),
-      lldb::eLanguageTypeC_plus_plus, std::nullopt);
+  CompilerType empty_base =
+      m_ast->CreateRecordType(nullptr, OptionalClangModuleID(), "EmptyBase",
+                              llvm::to_underlying(clang::TagTypeKind::Struct),
+                              lldb::eLanguageTypeC_plus_plus, std::nullopt);
   TypeSystemClang::StartTagDeclarationDefinition(empty_base);
   TypeSystemClang::CompleteTagDeclarationDefinition(empty_base);
 
@@ -460,13 +658,13 @@ TEST_F(TestTypeSystemClang, TestRecordHasFields) {
   EXPECT_FALSE(m_ast->RecordHasFields(empty_base_decl));
 
   // Test that a record with direct fields returns true
-  CompilerType non_empty_base = m_ast->CreateRecordType(
-      nullptr, OptionalClangModuleID(), lldb::eAccessPublic, "NonEmptyBase",
-      llvm::to_underlying(clang::TagTypeKind::Struct),
-      lldb::eLanguageTypeC_plus_plus, std::nullopt);
+  CompilerType non_empty_base =
+      m_ast->CreateRecordType(nullptr, OptionalClangModuleID(), "NonEmptyBase",
+                              llvm::to_underlying(clang::TagTypeKind::Struct),
+                              lldb::eLanguageTypeC_plus_plus, std::nullopt);
   TypeSystemClang::StartTagDeclarationDefinition(non_empty_base);
-  FieldDecl *non_empty_base_field_decl = m_ast->AddFieldToRecordType(
-      non_empty_base, "MyField", int_type, eAccessPublic, 0);
+  FieldDecl *non_empty_base_field_decl =
+      m_ast->AddFieldToRecordType(non_empty_base, "MyField", int_type, 0);
   TypeSystemClang::CompleteTagDeclarationDefinition(non_empty_base);
   RecordDecl *non_empty_base_decl =
       TypeSystemClang::GetAsRecordDecl(non_empty_base);
@@ -477,10 +675,10 @@ TEST_F(TestTypeSystemClang, TestRecordHasFields) {
   std::vector<std::unique_ptr<clang::CXXBaseSpecifier>> bases;
 
   // Test that a record with no direct fields, but fields in a base returns true
-  CompilerType empty_derived = m_ast->CreateRecordType(
-      nullptr, OptionalClangModuleID(), lldb::eAccessPublic, "EmptyDerived",
-      llvm::to_underlying(clang::TagTypeKind::Struct),
-      lldb::eLanguageTypeC_plus_plus, std::nullopt);
+  CompilerType empty_derived =
+      m_ast->CreateRecordType(nullptr, OptionalClangModuleID(), "EmptyDerived",
+                              llvm::to_underlying(clang::TagTypeKind::Struct),
+                              lldb::eLanguageTypeC_plus_plus, std::nullopt);
   TypeSystemClang::StartTagDeclarationDefinition(empty_derived);
   std::unique_ptr<clang::CXXBaseSpecifier> non_empty_base_spec =
       m_ast->CreateBaseClassSpecifier(non_empty_base.GetOpaqueQualType(),
@@ -500,10 +698,10 @@ TEST_F(TestTypeSystemClang, TestRecordHasFields) {
 
   // Test that a record with no direct fields, but fields in a virtual base
   // returns true
-  CompilerType empty_derived2 = m_ast->CreateRecordType(
-      nullptr, OptionalClangModuleID(), lldb::eAccessPublic, "EmptyDerived2",
-      llvm::to_underlying(clang::TagTypeKind::Struct),
-      lldb::eLanguageTypeC_plus_plus, std::nullopt);
+  CompilerType empty_derived2 =
+      m_ast->CreateRecordType(nullptr, OptionalClangModuleID(), "EmptyDerived2",
+                              llvm::to_underlying(clang::TagTypeKind::Struct),
+                              lldb::eLanguageTypeC_plus_plus, std::nullopt);
   TypeSystemClang::StartTagDeclarationDefinition(empty_derived2);
   std::unique_ptr<CXXBaseSpecifier> non_empty_vbase_spec =
       m_ast->CreateBaseClassSpecifier(non_empty_base.GetOpaqueQualType(),
@@ -543,8 +741,8 @@ TEST_F(TestTypeSystemClang, TemplateArguments) {
 
   // template<typename T, int I, float F, double D> struct foo;
   ClassTemplateDecl *decl = m_ast->CreateClassTemplateDecl(
-      m_ast->GetTranslationUnitDecl(), OptionalClangModuleID(), eAccessPublic,
-      "foo", llvm::to_underlying(clang::TagTypeKind::Struct), infos);
+      m_ast->GetTranslationUnitDecl(), OptionalClangModuleID(), "foo",
+      llvm::to_underlying(clang::TagTypeKind::Struct), infos);
   ASSERT_NE(decl, nullptr);
 
   // foo<int, 47>
@@ -565,8 +763,9 @@ TEST_F(TestTypeSystemClang, TemplateArguments) {
   CompilerType auto_type(
       m_ast->weak_from_this(),
       m_ast->getASTContext()
-          .getAutoType(ClangUtil::GetCanonicalQualType(typedef_type),
-                       clang::AutoTypeKeyword::Auto, false)
+          .getAutoType(clang::DeducedKind::Deduced,
+                       ClangUtil::GetCanonicalQualType(typedef_type),
+                       clang::AutoTypeKeyword::Auto)
           .getAsOpaquePtr());
 
   CompilerType int_type(m_ast->weak_from_this(),
@@ -576,7 +775,7 @@ TEST_F(TestTypeSystemClang, TemplateArguments) {
   CompilerType double_type(m_ast->weak_from_this(),
                            m_ast->getASTContext().DoubleTy.getAsOpaquePtr());
   for (CompilerType t : {type, typedef_type, auto_type}) {
-    SCOPED_TRACE(t.GetTypeName().AsCString());
+    SCOPED_TRACE(t.GetTypeName());
 
     const bool expand_pack = false;
     EXPECT_EQ(
@@ -635,8 +834,8 @@ protected:
   ClassTemplateDecl *
   CreateClassTemplate(const TypeSystemClang::TemplateParameterInfos &infos) {
     ClassTemplateDecl *decl = m_ast->CreateClassTemplateDecl(
-        m_ast->GetTranslationUnitDecl(), OptionalClangModuleID(), eAccessPublic,
-        "foo", llvm::to_underlying(clang::TagTypeKind::Struct), infos);
+        m_ast->GetTranslationUnitDecl(), OptionalClangModuleID(), "foo",
+        llvm::to_underlying(clang::TagTypeKind::Struct), infos);
     return decl;
   }
 
@@ -885,7 +1084,7 @@ TEST_F(TestTypeSystemClang, TestFunctionTemplateConstruction) {
 
   EXPECT_EQ(TU, func_template->getDeclContext());
   EXPECT_EQ("foo", func_template->getName());
-  EXPECT_EQ(clang::AccessSpecifier::AS_none, func_template->getAccess());
+  EXPECT_EQ(clang::AccessSpecifier::AS_public, func_template->getAccess());
 }
 
 TEST_F(TestTypeSystemClang, TestFunctionTemplateInRecordConstruction) {
@@ -943,10 +1142,10 @@ TEST_F(TestTypeSystemClang, TestDeletingImplicitCopyCstrDueToMoveCStr) {
   bool is_explicit = true;
   bool is_attr_used = false;
   bool is_artificial = false;
-  m_ast->AddMethodToCXXRecordType(
-      t.GetOpaqueQualType(), class_name, /*asm_label=*/{}, function_type,
-      lldb::AccessType::eAccessPublic, is_virtual, is_static, is_inline,
-      is_explicit, is_attr_used, is_artificial);
+  m_ast->AddMethodToCXXRecordType(t.GetOpaqueQualType(), class_name,
+                                  /*asm_label=*/{}, function_type, is_virtual,
+                                  is_static, is_inline, is_explicit,
+                                  is_attr_used, is_artificial);
 
   // Complete the definition and check the created record.
   m_ast->CompleteTagDeclarationDefinition(t);
@@ -980,10 +1179,10 @@ TEST_F(TestTypeSystemClang, TestNotDeletingUserCopyCstrDueToMoveCStr) {
     std::array<CompilerType, 1> args{t.GetRValueReferenceType()};
     CompilerType function_type = m_ast->CreateFunctionType(
         return_type, args, /*variadic=*/false, /*quals*/ 0U);
-    m_ast->AddMethodToCXXRecordType(
-        t.GetOpaqueQualType(), class_name, /*asm_label=*/{}, function_type,
-        lldb::AccessType::eAccessPublic, is_virtual, is_static, is_inline,
-        is_explicit, is_attr_used, is_artificial);
+    m_ast->AddMethodToCXXRecordType(t.GetOpaqueQualType(), class_name,
+                                    /*asm_label=*/{}, function_type, is_virtual,
+                                    is_static, is_inline, is_explicit,
+                                    is_attr_used, is_artificial);
   }
   // Create a copy constructor.
   {
@@ -992,10 +1191,10 @@ TEST_F(TestTypeSystemClang, TestNotDeletingUserCopyCstrDueToMoveCStr) {
     CompilerType function_type =
         m_ast->CreateFunctionType(return_type, args,
                                   /*variadic=*/false, /*quals*/ 0U);
-    m_ast->AddMethodToCXXRecordType(
-        t.GetOpaqueQualType(), class_name, /*asm_label=*/{}, function_type,
-        lldb::AccessType::eAccessPublic, is_virtual, is_static, is_inline,
-        is_explicit, is_attr_used, is_artificial);
+    m_ast->AddMethodToCXXRecordType(t.GetOpaqueQualType(), class_name,
+                                    /*asm_label=*/{}, function_type, is_virtual,
+                                    is_static, is_inline, is_explicit,
+                                    is_attr_used, is_artificial);
   }
 
   // Complete the definition and check the created record.
@@ -1103,10 +1302,10 @@ TEST_F(TestTypeSystemClang, AddMethodToCXXRecordType_ParmVarDecls) {
   CompilerType function_type =
       m_ast->CreateFunctionType(return_type, param_types,
                                 /*variadic=*/false, /*quals*/ 0U);
-  m_ast->AddMethodToCXXRecordType(
-      t.GetOpaqueQualType(), "myFunc", /*asm_label=*/{}, function_type,
-      lldb::AccessType::eAccessPublic, is_virtual, is_static, is_inline,
-      is_explicit, is_attr_used, is_artificial);
+  m_ast->AddMethodToCXXRecordType(t.GetOpaqueQualType(), "myFunc",
+                                  /*asm_label=*/{}, function_type, is_virtual,
+                                  is_static, is_inline, is_explicit,
+                                  is_attr_used, is_artificial);
 
   // Complete the definition and check the created record.
   m_ast->CompleteTagDeclarationDefinition(t);
@@ -1121,6 +1320,95 @@ TEST_F(TestTypeSystemClang, AddMethodToCXXRecordType_ParmVarDecls) {
   // DeclContext of each parameter should be the CXXMethodDecl itself.
   EXPECT_EQ(method_it->getParamDecl(0)->getDeclContext(), *method_it);
   EXPECT_EQ(method_it->getParamDecl(1)->getDeclContext(), *method_it);
+}
+
+TEST_F(TestTypeSystemClang, TestGetTypeInfo) {
+  // Tests TypeSystemClang::GetTypeInfo
+
+  const ASTContext &ast = m_ast->getASTContext();
+
+  CompilerType complex_int = m_ast->GetType(ast.getComplexType(ast.IntTy));
+  EXPECT_EQ(complex_int.GetTypeInfo(),
+            (eTypeIsInteger | eTypeIsComplex | eTypeIsBuiltIn | eTypeHasValue));
+
+  CompilerType complex_float = m_ast->GetType(ast.getComplexType(ast.FloatTy));
+  EXPECT_EQ(complex_float.GetTypeInfo(),
+            (eTypeIsFloat | eTypeIsComplex | eTypeIsBuiltIn | eTypeHasValue));
+
+  CompilerType vector_of_int =
+      m_ast->GetType(ast.getVectorType(ast.IntTy, 1, VectorKind::Generic));
+  EXPECT_EQ(vector_of_int.GetTypeInfo(),
+            (eTypeIsInteger | eTypeIsVector | eTypeHasChildren));
+
+  CompilerType vector_of_float =
+      m_ast->GetType(ast.getVectorType(ast.FloatTy, 1, VectorKind::Generic));
+  EXPECT_EQ(vector_of_float.GetTypeInfo(),
+            (eTypeIsFloat | eTypeIsVector | eTypeHasChildren));
+}
+
+TEST_F(TestTypeSystemClang, TestIsRealFloatingPointType) {
+  // Tests CompilerType::IsRealFloatingPointType
+
+  const ASTContext &ast = m_ast->getASTContext();
+
+  EXPECT_FALSE(m_ast->GetType(ast.getComplexType(ast.FloatTy))
+                   .IsRealFloatingPointType());
+  EXPECT_FALSE(
+      m_ast->GetType(ast.getVectorType(ast.FloatTy, 1, VectorKind::Generic))
+          .IsRealFloatingPointType());
+  EXPECT_TRUE(m_ast->GetType(ast.HalfTy).IsRealFloatingPointType());
+  EXPECT_TRUE(m_ast->GetType(ast.FloatTy).IsRealFloatingPointType());
+  EXPECT_TRUE(m_ast->GetType(ast.DoubleTy).IsRealFloatingPointType());
+  EXPECT_TRUE(m_ast->GetType(ast.LongDoubleTy).IsRealFloatingPointType());
+  EXPECT_TRUE(m_ast->GetType(ast.Float128Ty).IsRealFloatingPointType());
+  EXPECT_TRUE(m_ast->GetType(ast.BFloat16Ty).IsRealFloatingPointType());
+  EXPECT_TRUE(m_ast->GetType(ast.Ibm128Ty).IsRealFloatingPointType());
+}
+
+TEST_F(TestTypeSystemClang, TestIsFloatingPointType) {
+  // Tests CompilerType::IsFloatingPointType
+
+  const ASTContext &ast = m_ast->getASTContext();
+
+  // Vectors of floats
+  EXPECT_FALSE(
+      m_ast->GetType(ast.getVectorType(ast.FloatTy, 1, VectorKind::Generic))
+          .IsFloatingPointType());
+  EXPECT_FALSE(
+      m_ast->GetType(ast.getVectorType(ast.DoubleTy, 1, VectorKind::Generic))
+          .IsFloatingPointType());
+
+  // Complex floats
+  EXPECT_TRUE(
+      m_ast->GetType(ast.getComplexType(ast.FloatTy)).IsFloatingPointType());
+  EXPECT_TRUE(
+      m_ast->GetType(ast.getComplexType(ast.DoubleTy)).IsFloatingPointType());
+  EXPECT_FALSE(
+      m_ast->GetType(ast.getComplexType(ast.IntTy)).IsFloatingPointType());
+
+  // Builtin floats
+  EXPECT_TRUE(m_ast->GetType(ast.HalfTy).IsFloatingPointType());
+  EXPECT_TRUE(m_ast->GetType(ast.FloatTy).IsFloatingPointType());
+  EXPECT_TRUE(m_ast->GetType(ast.DoubleTy).IsFloatingPointType());
+  EXPECT_TRUE(m_ast->GetType(ast.LongDoubleTy).IsFloatingPointType());
+  EXPECT_TRUE(m_ast->GetType(ast.Float128Ty).IsFloatingPointType());
+  EXPECT_TRUE(m_ast->GetType(ast.BFloat16Ty).IsFloatingPointType());
+  EXPECT_TRUE(m_ast->GetType(ast.Ibm128Ty).IsFloatingPointType());
+}
+
+TEST_F(TestTypeSystemClang, TestGetIsComplexType) {
+  // Tests CompilerType::IsComplexType
+
+  const ASTContext &ast = m_ast->getASTContext();
+
+  EXPECT_TRUE(m_ast->GetType(ast.getComplexType(ast.IntTy)).IsComplexType());
+  EXPECT_TRUE(m_ast->GetType(ast.getComplexType(ast.FloatTy)).IsComplexType());
+  EXPECT_TRUE(m_ast->GetType(ast.getComplexType(ast.VoidTy)).IsComplexType());
+  EXPECT_FALSE(m_ast
+                   ->GetType(ast.getIncompleteArrayType(
+                       ast.getComplexType(ast.FloatTy), /*ASM=*/{},
+                       /*IndexTypeQuals=*/{}))
+                   .IsComplexType());
 }
 
 TEST_F(TestTypeSystemClang, AsmLabel_CtorDtor) {
@@ -1143,24 +1431,22 @@ TEST_F(TestTypeSystemClang, AsmLabel_CtorDtor) {
       m_ast->CreateFunctionType(return_type, {},
                                 /*variadic=*/false, /*quals*/ 0U);
   auto *ctor_nolabel = m_ast->AddMethodToCXXRecordType(
-      t.GetOpaqueQualType(), "S", /*asm_label=*/{}, function_type,
-      lldb::AccessType::eAccessPublic, is_virtual, is_static, is_inline,
-      is_explicit, is_attr_used, is_artificial);
+      t.GetOpaqueQualType(), "S", /*asm_label=*/{}, function_type, is_virtual,
+      is_static, is_inline, is_explicit, is_attr_used, is_artificial);
 
   auto *dtor_nolabel = m_ast->AddMethodToCXXRecordType(
-      t.GetOpaqueQualType(), "~S", /*asm_label=*/{}, function_type,
-      lldb::AccessType::eAccessPublic, is_virtual, is_static, is_inline,
-      is_explicit, is_attr_used, is_artificial);
+      t.GetOpaqueQualType(), "~S", /*asm_label=*/{}, function_type, is_virtual,
+      is_static, is_inline, is_explicit, is_attr_used, is_artificial);
 
   auto *ctor = m_ast->AddMethodToCXXRecordType(
       t.GetOpaqueQualType(), "S", /*asm_label=*/"$__lldb_func::0x0:0x0:S",
-      function_type, lldb::AccessType::eAccessPublic, is_virtual, is_static,
-      is_inline, is_explicit, is_attr_used, is_artificial);
+      function_type, is_virtual, is_static, is_inline, is_explicit,
+      is_attr_used, is_artificial);
 
   auto *dtor = m_ast->AddMethodToCXXRecordType(
       t.GetOpaqueQualType(), "~S", /*asm_label=*/"$__lldb_func::0x0:0x0:~S",
-      function_type, lldb::AccessType::eAccessPublic, is_virtual, is_static,
-      is_inline, is_explicit, is_attr_used, is_artificial);
+      function_type, is_virtual, is_static, is_inline, is_explicit,
+      is_attr_used, is_artificial);
 
   m_ast->CompleteTagDeclarationDefinition(t);
 
@@ -1170,25 +1456,23 @@ TEST_F(TestTypeSystemClang, AsmLabel_CtorDtor) {
   ASSERT_TRUE(dtor);
 
 #ifdef _WIN32
-  EXPECT_STREQ(m_ast->DeclGetMangledName(ctor_nolabel).GetCString(),
+  EXPECT_STREQ(m_ast->DeclGetMangledName(ctor_nolabel).c_str(),
                "??0S@@QEAA@XZ");
-  EXPECT_STREQ(m_ast->DeclGetMangledName(dtor_nolabel).GetCString(),
+  EXPECT_STREQ(m_ast->DeclGetMangledName(dtor_nolabel).c_str(),
                "??_DS@@QEAAXXZ");
 #else
-  EXPECT_STREQ(m_ast->DeclGetMangledName(ctor_nolabel).GetCString(),
-               "_ZN1SC1Ev");
-  EXPECT_STREQ(m_ast->DeclGetMangledName(dtor_nolabel).GetCString(),
-               "_ZN1SD1Ev");
+  EXPECT_STREQ(m_ast->DeclGetMangledName(ctor_nolabel).c_str(), "_ZN1SC1Ev");
+  EXPECT_STREQ(m_ast->DeclGetMangledName(dtor_nolabel).c_str(), "_ZN1SD1Ev");
 #endif
 
-  EXPECT_STREQ(llvm::GlobalValue::dropLLVMManglingEscape(
-                   m_ast->DeclGetMangledName(ctor).GetStringRef())
-                   .data(),
-               "$__lldb_func:C0:0x0:0x0:S");
-  EXPECT_STREQ(llvm::GlobalValue::dropLLVMManglingEscape(
-                   m_ast->DeclGetMangledName(dtor).GetStringRef())
-                   .data(),
-               "$__lldb_func:D1:0x0:0x0:~S");
+  EXPECT_STREQ(
+      llvm::GlobalValue::dropLLVMManglingEscape(m_ast->DeclGetMangledName(ctor))
+          .data(),
+      "$__lldb_func:C0:0x0:0x0:S");
+  EXPECT_STREQ(
+      llvm::GlobalValue::dropLLVMManglingEscape(m_ast->DeclGetMangledName(dtor))
+          .data(),
+      "$__lldb_func:D1:0x0:0x0:~S");
 }
 
 struct AsmLabelTestCase {
@@ -1199,7 +1483,7 @@ struct AsmLabelTestCase {
 class TestTypeSystemClangAsmLabel
     : public testing::TestWithParam<AsmLabelTestCase> {
 public:
-  SubsystemRAII<FileSystem, HostInfo> subsystems;
+  SubsystemRAII<FileSystem, HostInfo, CPlusPlusLanguage> subsystems;
 
   void SetUp() override {
     m_holder =
@@ -1243,9 +1527,86 @@ TEST_P(TestTypeSystemClangAsmLabel, DeclGetMangledName) {
       false, /*asm_label=*/mangled);
 
   ASSERT_EQ(llvm::GlobalValue::dropLLVMManglingEscape(
-                m_ast->DeclGetMangledName(func).GetStringRef()),
+                m_ast->DeclGetMangledName(func)),
             expected);
 }
 
 INSTANTIATE_TEST_SUITE_P(AsmLabelTests, TestTypeSystemClangAsmLabel,
                          testing::ValuesIn(g_asm_label_test_cases));
+
+TEST_F(TestTypeSystemClang, TestIsMemberDataPointerType) {
+  // Create struct S { int x; void foo(); };
+  CompilerType int_type = m_ast->GetBasicType(lldb::eBasicTypeInt);
+  CompilerType record_type = clang_utils::createRecord(*m_ast, "S");
+
+  // int S::* — member data pointer
+  CompilerType member_data_ptr =
+      TypeSystemClang::CreateMemberPointerType(record_type, int_type);
+  EXPECT_TRUE(member_data_ptr.IsMemberDataPointerType());
+  EXPECT_FALSE(member_data_ptr.IsMemberFunctionPointerType());
+
+  // void (S::*)() — member function pointer
+  CompilerType void_type = m_ast->GetBasicType(lldb::eBasicTypeVoid);
+  CompilerType func_type = m_ast->CreateFunctionType(void_type, {}, false, 0U);
+  CompilerType member_func_ptr =
+      TypeSystemClang::CreateMemberPointerType(record_type, func_type);
+  EXPECT_FALSE(member_func_ptr.IsMemberDataPointerType());
+  EXPECT_TRUE(member_func_ptr.IsMemberFunctionPointerType());
+
+  // int* — regular pointer, neither member data nor member function
+  CompilerType regular_ptr = int_type.GetPointerType();
+  EXPECT_FALSE(regular_ptr.IsMemberDataPointerType());
+  EXPECT_FALSE(regular_ptr.IsMemberFunctionPointerType());
+
+  // int — not a pointer at all
+  EXPECT_FALSE(int_type.IsMemberDataPointerType());
+  EXPECT_FALSE(int_type.IsMemberFunctionPointerType());
+}
+
+TEST_F(TestTypeSystemClang, TestAddressSpaceModifier) {
+  CompilerType invalid_type;
+  EXPECT_EQ(invalid_type.GetTargetAddressSpace(), std::nullopt);
+  EXPECT_THAT_EXPECTED(invalid_type.AddAddressSpaceModifier(3), llvm::Failed());
+
+  CompilerType int_type = m_ast->GetBasicType(lldb::eBasicTypeInt);
+  ASSERT_TRUE(int_type.IsValid());
+  EXPECT_EQ(int_type.GetTargetAddressSpace(), std::nullopt);
+
+  // Address space 0 is the default address space (no qualifier added).
+  llvm::Expected<CompilerType> zero_as_type =
+      int_type.AddAddressSpaceModifier(0);
+  ASSERT_THAT_EXPECTED(zero_as_type, llvm::Succeeded());
+  EXPECT_EQ(zero_as_type->GetTargetAddressSpace(), std::nullopt);
+
+  // Qualifying with a non-zero target address space records it on the type.
+  llvm::Expected<CompilerType> as3_int = int_type.AddAddressSpaceModifier(3);
+  ASSERT_THAT_EXPECTED(as3_int, llvm::Succeeded());
+  ASSERT_TRUE(as3_int->IsValid());
+  EXPECT_EQ(as3_int->GetTargetAddressSpace(),
+            std::optional<lldb::addr_space_t>(3U));
+
+  // Re-qualifying an already address-space-qualified type replaces the
+  // existing address space, and qualifying with 0 strips it.
+  llvm::Expected<CompilerType> re_qualified =
+      as3_int->AddAddressSpaceModifier(5);
+  ASSERT_THAT_EXPECTED(re_qualified, llvm::Succeeded());
+  EXPECT_EQ(re_qualified->GetTargetAddressSpace(),
+            std::optional<lldb::addr_space_t>(5U));
+
+  llvm::Expected<CompilerType> stripped =
+      re_qualified->AddAddressSpaceModifier(LLDB_DEFAULT_ADDRESS_SPACE_ID);
+  ASSERT_THAT_EXPECTED(stripped, llvm::Succeeded());
+  EXPECT_EQ(stripped->GetTargetAddressSpace(), std::nullopt);
+
+  // An out-of-range target address space returns an error.
+  EXPECT_THAT_EXPECTED(int_type.AddAddressSpaceModifier(UINT64_MAX),
+                       llvm::Failed());
+
+  // A pointer to an address-space-qualified type carries the qualifier on
+  // the pointee, while the pointer itself lives in the default space.
+  CompilerType ptr_to_as3_int = as3_int->GetPointerType();
+  ASSERT_TRUE(ptr_to_as3_int.IsPointerType());
+  EXPECT_EQ(ptr_to_as3_int.GetTargetAddressSpace(), std::nullopt);
+  EXPECT_EQ(ptr_to_as3_int.GetPointeeType().GetTargetAddressSpace(),
+            std::optional<lldb::addr_space_t>(3U));
+}

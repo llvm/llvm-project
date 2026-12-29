@@ -11,15 +11,15 @@
 /// thing happening.
 ///
 /// To give a use case: Imagine you have a file, very large, and you
-/// are trying to understand the minimal transformation that breaks it. Bugpoint
-/// and bisection is often helpful here in narrowing it down to a specific pass,
-/// but it's still a very large file, and a very complicated pass to try to
-/// debug.  That is where debug counting steps in.  You can instrument the pass
-/// with a debug counter before it does a certain thing, and depending on the
-/// counts, it will either execute that thing or not.  The debug counter itself
-/// consists of a list of chunks (inclusive numeric ranges). `shouldExecute`
-/// returns true iff the list is empty or the current count is in one of the
-/// chunks.
+/// are trying to understand the minimal transformation that breaks it.
+/// llvm-reduce and bisection is often helpful here in narrowing it down to a
+/// specific pass, but it's still a very large file, and a very complicated pass
+/// to try to debug.  That is where debug counting steps in.  You can instrument
+/// the pass with a debug counter before it does a certain thing, and depending
+/// on the counts, it will either execute that thing or not.  The debug counter
+/// itself consists of a list of chunks (inclusive numeric intervals).
+/// `shouldExecute` returns true iff the list is empty or the current count is
+/// in one of the chunks.
 ///
 /// Note that a counter set to a negative number will always execute. For a
 /// concrete example, during predicateinfo creation, the renaming pass replaces
@@ -29,7 +29,7 @@
 /// variable name RenameCounter, and then instrument this renaming with a debug
 /// counter, like so:
 ///
-/// if (!DebugCounter::shouldExecute(RenameCounter)
+/// if (!Context.getDebugCounters().shouldExecute(RenameCounter))
 /// <continue or return or whatever not executing looks like>
 ///
 /// Now I can, from the command line, make it rename or not rename certain uses
@@ -45,158 +45,61 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/StringRef.h"
-#include "llvm/ADT/UniqueVector.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/IntegerInclusiveInterval.h"
 #include <string>
 
 namespace llvm {
 
+class Error;
 class raw_ostream;
 
-class DebugCounter {
+class DebugCounters {
+  struct Counter {
+    int64_t Count = 0;
+    uint64_t CurrChunkIdx = 0;
+    IntegerInclusiveIntervalUtils::IntervalList Chunks;
+  };
+
+  /// Whether shouldExecute should go through the slow path, either because some
+  /// counters are enabled or because all calls should be logged.
+  bool Active = false;
+
+  bool CountAll = false;
+  bool PrintCounterQueries = false;
+  bool BreakOnLast = false;
+  DenseMap<StringRef, Counter> Counters;
+
 public:
-  struct Chunk {
-    int64_t Begin;
-    int64_t End;
-    LLVM_ABI void print(llvm::raw_ostream &OS);
-    bool contains(int64_t Idx) const { return Idx >= Begin && Idx <= End; }
-  };
+  DebugCounters(bool CountAll = false, bool PrintCounterQueries = false,
+                bool BreakOnLast = false)
+      : Active(CountAll || PrintCounterQueries), CountAll(CountAll),
+        PrintCounterQueries(PrintCounterQueries), BreakOnLast(BreakOnLast) {}
 
-  LLVM_ABI static void printChunks(raw_ostream &OS, ArrayRef<Chunk>);
+  /// Register and enable a new counter of the form "name=spec".
+  LLVM_ABI Error addCounter(StringRef Spec);
 
-  /// Return true on parsing error and print the error message on the
-  /// llvm::errs()
-  LLVM_ABI static bool parseChunks(StringRef Str, SmallVector<Chunk> &Res);
+private:
+  bool handleCounterIncrement(Counter &Info);
 
-  /// Returns a reference to the singleton instance.
-  LLVM_ABI static DebugCounter &instance();
-
-  // Used by the command line option parser to push a new value it parsed.
-  LLVM_ABI void push_back(const std::string &);
-
-  // Register a counter with the specified name.
-  //
-  // FIXME: Currently, counter registration is required to happen before command
-  // line option parsing. The main reason to register counters is to produce a
-  // nice list of them on the command line, but i'm not sure this is worth it.
-  static unsigned registerCounter(StringRef Name, StringRef Desc) {
-    return instance().addCounter(std::string(Name), std::string(Desc));
-  }
-  LLVM_ABI static bool shouldExecuteImpl(unsigned CounterName);
-
-  inline static bool shouldExecute(unsigned CounterName) {
-    if (!isCountingEnabled())
+public:
+  LLVM_ABI bool shouldExecuteImpl(StringRef Name);
+  inline bool shouldExecute(StringRef Name) {
+    if (LLVM_LIKELY(!Active))
       return true;
-    return shouldExecuteImpl(CounterName);
-  }
-
-  // Return true if a given counter had values set (either programatically or on
-  // the command line).  This will return true even if those values are
-  // currently in a state where the counter will always execute.
-  static bool isCounterSet(unsigned ID) {
-    return instance().Counters[ID].IsSet;
-  }
-
-  struct CounterState {
-    int64_t Count;
-    uint64_t ChunkIdx;
-  };
-
-  // Return the state of a counter. This only works for set counters.
-  static CounterState getCounterState(unsigned ID) {
-    auto &Us = instance();
-    auto Result = Us.Counters.find(ID);
-    assert(Result != Us.Counters.end() && "Asking about a non-set counter");
-    return {Result->second.Count, Result->second.CurrChunkIdx};
-  }
-
-  // Set a registered counter to a given state.
-  static void setCounterState(unsigned ID, CounterState State) {
-    auto &Us = instance();
-    auto &Counter = Us.Counters[ID];
-    Counter.Count = State.Count;
-    Counter.CurrChunkIdx = State.ChunkIdx;
+    return shouldExecuteImpl(Name);
   }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
   // Dump or print the current counter set into llvm::dbgs().
   LLVM_DUMP_METHOD void dump() const;
 #endif
-
   LLVM_ABI void print(raw_ostream &OS) const;
-
-  // Get the counter ID for a given named counter, or return 0 if none is found.
-  unsigned getCounterId(const std::string &Name) const {
-    return RegisteredCounters.idFor(Name);
-  }
-
-  // Return the number of registered counters.
-  unsigned int getNumCounters() const { return RegisteredCounters.size(); }
-
-  // Return the name and description of the counter with the given ID.
-  std::pair<std::string, std::string> getCounterInfo(unsigned ID) const {
-    return {RegisteredCounters[ID], Counters.lookup(ID).Desc};
-  }
-
-  // Iterate through the registered counters
-  typedef UniqueVector<std::string> CounterVector;
-  CounterVector::const_iterator begin() const {
-    return RegisteredCounters.begin();
-  }
-  CounterVector::const_iterator end() const { return RegisteredCounters.end(); }
-
-  // Force-enables counting all DebugCounters.
-  //
-  // Since DebugCounters are incompatible with threading (not only do they not
-  // make sense, but we'll also see data races), this should only be used in
-  // contexts where we're certain we won't spawn threads.
-  static void enableAllCounters() { instance().Enabled = true; }
-
-  static bool isCountingEnabled() {
-// Compile to nothing when debugging is off
-#ifdef NDEBUG
-    return false;
-#else
-    return instance().Enabled || instance().ShouldPrintCounter;
-#endif
-  }
-
-protected:
-  unsigned addCounter(const std::string &Name, const std::string &Desc) {
-    unsigned Result = RegisteredCounters.insert(Name);
-    auto &C = Counters[Result];
-    C = {};
-    C.Desc = Desc;
-    return Result;
-  }
-  // Struct to store counter info.
-  struct CounterInfo {
-    int64_t Count = 0;
-    uint64_t CurrChunkIdx = 0;
-    bool IsSet = false;
-    std::string Desc;
-    SmallVector<Chunk> Chunks;
-  };
-  bool handleCounterIncrement(CounterInfo &Info);
-
-  DenseMap<unsigned, CounterInfo> Counters;
-  CounterVector RegisteredCounters;
-
-  // Whether we should do DebugCounting at all. DebugCounters aren't
-  // thread-safe, so this should always be false in multithreaded scenarios.
-  bool Enabled = false;
-
-  bool ShouldPrintCounter = false;
-
-  bool ShouldPrintCounterQueries = false;
-
-  bool BreakOnLast = false;
 };
 
 #define DEBUG_COUNTER(VARNAME, COUNTERNAME, DESC)                              \
-  static const unsigned VARNAME =                                              \
-      DebugCounter::registerCounter(COUNTERNAME, DESC)
+  static constexpr StringLiteral VARNAME = COUNTERNAME
 
 } // namespace llvm
 #endif

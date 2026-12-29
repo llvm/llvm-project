@@ -37,8 +37,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "lcg"
 
-template struct LLVM_EXPORT_TEMPLATE Any::TypeId<const LazyCallGraph::SCC *>;
-
 void LazyCallGraph::EdgeSequence::insertEdgeInternal(Node &TargetN,
                                                      Edge::Kind EK) {
   EdgeIndexMap.try_emplace(&TargetN, Edges.size());
@@ -68,6 +66,8 @@ static void addEdge(SmallVectorImpl<LazyCallGraph::Edge> &Edges,
   LLVM_DEBUG(dbgs() << "    Added callable function: " << N.getName() << "\n");
   Edges.emplace_back(LazyCallGraph::Edge(N, EK));
 }
+
+StringRef LazyCallGraph::Node::getName() const { return F->getName(); }
 
 LazyCallGraph::EdgeSequence &LazyCallGraph::Node::populateSlow() {
   assert(!Edges && "Must not have already populated the edges for this node!");
@@ -108,10 +108,9 @@ LazyCallGraph::EdgeSequence &LazyCallGraph::Node::populateSlow() {
                       LazyCallGraph::Edge::Call);
             }
 
-      for (Value *Op : I.operand_values())
-        if (Constant *C = dyn_cast<Constant>(Op))
-          if (Visited.insert(C).second)
-            Worklist.push_back(C);
+      for (auto *C : make_isa_range<Constant>(I.operand_values()))
+        if (Visited.insert(C).second)
+          Worklist.push_back(C);
     }
 
   // We've collected all the constant (and thus potentially function or
@@ -144,12 +143,10 @@ LLVM_DUMP_METHOD void LazyCallGraph::Node::dump() const {
 #endif
 
 static bool isKnownLibFunction(Function &F, TargetLibraryInfo &TLI) {
-  LibFunc LF;
-
   // Either this is a normal library function or a "vectorizable"
   // function.  Not using the VFDatabase here because this query
   // is related only to libraries handled via the TLI.
-  return TLI.getLibFunc(F, LF) ||
+  return TLI.getLibFunc(F) != NotLibFunc ||
          TLI.isKnownVectorFunctionInLibrary(F.getName());
 }
 
@@ -591,7 +588,7 @@ bool LazyCallGraph::RefSCC::switchInternalEdgeToCall(
 
 #ifdef EXPENSIVE_CHECKS
   verify();
-  auto VerifyOnExit = make_scope_exit([&]() { verify(); });
+  llvm::scope_exit VerifyOnExit([&]() { verify(); });
 #endif
 
   SCC &SourceSCC = *G->lookupSCC(SourceN);
@@ -736,7 +733,7 @@ void LazyCallGraph::RefSCC::switchTrivialInternalEdgeToRef(Node &SourceN,
 
 #ifdef EXPENSIVE_CHECKS
   verify();
-  auto VerifyOnExit = make_scope_exit([&]() { verify(); });
+  llvm::scope_exit VerifyOnExit([&]() { verify(); });
 #endif
 
   assert(G->lookupRefSCC(SourceN) == this && "Source must be in this RefSCC.");
@@ -754,7 +751,7 @@ LazyCallGraph::RefSCC::switchInternalEdgeToRef(Node &SourceN, Node &TargetN) {
 
 #ifdef EXPENSIVE_CHECKS
   verify();
-  auto VerifyOnExit = make_scope_exit([&]() { verify(); });
+  llvm::scope_exit VerifyOnExit([&]() { verify(); });
 #endif
 
   assert(G->lookupRefSCC(SourceN) == this && "Source must be in this RefSCC.");
@@ -1016,7 +1013,7 @@ LazyCallGraph::RefSCC::insertIncomingRefEdge(Node &SourceN, Node &TargetN) {
 
 #ifdef EXPENSIVE_CHECKS
   verify();
-  auto VerifyOnExit = make_scope_exit([&]() { verify(); });
+  llvm::scope_exit VerifyOnExit([&]() { verify(); });
 #endif
 
   int SourceIdx = G->RefSCCIndices[&SourceC];
@@ -1152,7 +1149,7 @@ void LazyCallGraph::RefSCC::removeOutgoingEdge(Node &SourceN, Node &TargetN) {
 
 #ifdef EXPENSIVE_CHECKS
   verify();
-  auto VerifyOnExit = make_scope_exit([&]() { verify(); });
+  llvm::scope_exit VerifyOnExit([&]() { verify(); });
 #endif
 
   // First remove it from the node.
@@ -1172,7 +1169,7 @@ LazyCallGraph::RefSCC::removeInternalRefEdges(
   // list of result RefSCCs and this RefSCC remains valid, or we return new
   // RefSCCs and this RefSCC is dead.
   verify();
-  auto VerifyOnExit = make_scope_exit([&]() {
+  llvm::scope_exit VerifyOnExit([&]() {
     // If we didn't replace our RefSCC with new ones, check that this one
     // remains valid.
     if (G)
@@ -1395,7 +1392,7 @@ LazyCallGraph::RefSCC::removeInternalRefEdges(
 void LazyCallGraph::RefSCC::insertTrivialCallEdge(Node &SourceN,
                                                   Node &TargetN) {
 #ifdef EXPENSIVE_CHECKS
-  auto ExitVerifier = make_scope_exit([this] { verify(); });
+  llvm::scope_exit ExitVerifier([this] { verify(); });
 
   // Check that we aren't breaking some invariants of the SCC graph. Note that
   // this is quadratic in the number of edges in the call graph!
@@ -1423,7 +1420,7 @@ void LazyCallGraph::RefSCC::insertTrivialCallEdge(Node &SourceN,
 
 void LazyCallGraph::RefSCC::insertTrivialRefEdge(Node &SourceN, Node &TargetN) {
 #ifdef EXPENSIVE_CHECKS
-  auto ExitVerifier = make_scope_exit([this] { verify(); });
+  llvm::scope_exit ExitVerifier([this] { verify(); });
 
   // Check that we aren't breaking some invariants of the RefSCC graph.
   RefSCC &SourceRC = *G->lookupRefSCC(SourceN);
@@ -1449,7 +1446,7 @@ void LazyCallGraph::RefSCC::replaceNodeFunction(Node &N, Function &NewF) {
   Function &OldF = N.getFunction();
 
 #ifdef EXPENSIVE_CHECKS
-  auto ExitVerifier = make_scope_exit([this] { verify(); });
+  llvm::scope_exit ExitVerifier([this] { verify(); });
 
   assert(G->lookupRefSCC(N) == this &&
          "Cannot replace the function of a node outside this RefSCC.");
@@ -1598,12 +1595,9 @@ static LazyCallGraph::Edge::Kind getEdgeKind(Function &OriginalFunction,
       }
     }
 #ifndef NDEBUG
-    for (Value *Op : I.operand_values()) {
-      if (Constant *C = dyn_cast<Constant>(Op)) {
-        if (Visited.insert(C).second)
-          Worklist.push_back(C);
-      }
-    }
+    for (auto *C : make_isa_range<Constant>(I.operand_values()))
+      if (Visited.insert(C).second)
+        Worklist.push_back(C);
 #endif
   }
 
@@ -1629,7 +1623,7 @@ void LazyCallGraph::addSplitFunction(Function &OriginalFunction,
 
 #ifdef EXPENSIVE_CHECKS
   OriginalRC->verify();
-  auto VerifyOnExit = make_scope_exit([&]() { OriginalRC->verify(); });
+  llvm::scope_exit VerifyOnExit([&]() { OriginalRC->verify(); });
 #endif
 
   assert(!lookup(NewFunction) &&
@@ -1708,7 +1702,7 @@ void LazyCallGraph::addSplitRefRecursiveFunctions(
 
 #ifdef EXPENSIVE_CHECKS
   OriginalRC->verify();
-  auto VerifyOnExit = make_scope_exit([&]() {
+  llvm::scope_exit VerifyOnExit([&]() {
     OriginalRC->verify();
     for (Function *NewFunction : NewFunctions)
       lookupRefSCC(get(*NewFunction))->verify();
@@ -1730,6 +1724,17 @@ void LazyCallGraph::addSplitRefRecursiveFunctions(
         break;
       }
     }
+  }
+
+  // The new functions need not reference each other directly (for example,
+  // the splitter may have already pruned unreachable code from them), but
+  // they are treated as mutually ref-recursive. Link them with a cycle of
+  // (possibly spurious) ref edges so that they form a valid RefSCC.
+  for (auto [I, NewFunction] : enumerate(NewFunctions)) {
+    Node &NewN = get(*NewFunction);
+    Node &NextN = get(*NewFunctions[(I + 1) % NewFunctions.size()]);
+    if (&NextN != &NewN && !NewN->lookup(NextN))
+      NewN->insertEdgeInternal(NextN, Edge::Kind::Ref);
   }
 
   RefSCC *NewRC;
@@ -1775,8 +1780,8 @@ void LazyCallGraph::addSplitRefRecursiveFunctions(
       if (F1 == F2)
         continue;
       Node &N2 = get(*F2);
-      assert(!N1->lookup(N2)->isCall() &&
-             "Edges between new functions must be ref edges");
+      if (Edge *E = N1->lookup(N2))
+        assert(!E->isCall() && "Edges between new functions must be ref edges");
     }
   }
 #endif
@@ -1994,6 +1999,15 @@ void LazyCallGraph::visitReferences(SmallVectorImpl<Constant *> &Worklist,
 }
 
 AnalysisKey LazyCallGraphAnalysis::Key;
+
+LazyCallGraph LazyCallGraphAnalysis::run(Module &M, ModuleAnalysisManager &AM) {
+  FunctionAnalysisManager &FAM =
+      AM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
+  auto GetTLI = [&FAM](Function &F) -> TargetLibraryInfo & {
+    return FAM.getResult<TargetLibraryAnalysis>(F);
+  };
+  return LazyCallGraph(M, GetTLI);
+}
 
 LazyCallGraphPrinterPass::LazyCallGraphPrinterPass(raw_ostream &OS) : OS(OS) {}
 

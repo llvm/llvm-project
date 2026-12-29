@@ -21,17 +21,18 @@ namespace {
 struct BPOrdererELF;
 }
 template <> struct lld::BPOrdererTraits<struct BPOrdererELF> {
-  using Section = elf::InputSectionBase;
+  using Section = elf::InputSection;
   using Defined = elf::Defined;
 };
 namespace {
 struct BPOrdererELF : lld::BPOrderer<BPOrdererELF> {
-  DenseMap<const InputSectionBase *, Defined *> secToSym;
+  DenseMap<const InputSection *, Defined *> secToSym;
 
   static uint64_t getSize(const Section &sec) { return sec.getSize(); }
   static bool isCodeSection(const Section &sec) {
     return sec.flags & ELF::SHF_EXECINSTR;
   }
+  static StringRef getSectionName(const Section &sec) { return sec.name(); }
   ArrayRef<Defined *> getSymbols(const Section &sec) {
     auto it = secToSym.find(&sec);
     if (it == secToSym.end())
@@ -62,12 +63,13 @@ struct BPOrdererELF : lld::BPOrderer<BPOrdererELF> {
 };
 } // namespace
 
-DenseMap<const InputSectionBase *, int> elf::runBalancedPartitioning(
-    Ctx &ctx, StringRef profilePath, bool forFunctionCompression,
-    bool forDataCompression, bool compressionSortStartupFunctions,
-    bool verbose) {
+DenseMap<const InputSection *, int> elf::runBalancedPartitioning(
+    Ctx &ctx, StringRef profilePath,
+    ArrayRef<BPCompressionSortSpec> compressionSortSpecs,
+    bool forFunctionCompression, bool forDataCompression,
+    bool compressionSortStartupFunctions, bool verbose) {
   // Collect candidate sections and associated symbols.
-  SmallVector<InputSectionBase *> sections;
+  SmallVector<InputSection *> sections;
   DenseMap<CachedHashStringRef, std::set<unsigned>> rootSymbolToSectionIdxs;
   BPOrdererELF orderer;
 
@@ -75,12 +77,12 @@ DenseMap<const InputSectionBase *, int> elf::runBalancedPartitioning(
     auto *d = dyn_cast<Defined>(&sym);
     if (!d)
       return;
-    auto *sec = dyn_cast_or_null<InputSection>(d->section);
+    InputSection *sec = d->section;
     // Skip section symbols. Skip empty, discarded, ICF folded sections, .bss.
-    // Skipping ICF folded sections reduces duplicate detection work in
-    // BPSectionOrderer.
-    if (sym.isSection() || !sec || sec->size == 0 || !sec->isLive() ||
-        sec->repl != sec || !sec->content().data() ||
+    // ICF folded sections are already dead (!isLive()), so no separate check
+    // is needed.
+    if (sym.isSection() || !sec || !sec->isDirectToOS() || sec->size == 0 ||
+        !sec->isLive() || !sec->content().data() ||
         !orderer.secToSym.try_emplace(sec, d).second)
       return;
     rootSymbolToSectionIdxs[CachedHashStringRef(
@@ -94,8 +96,8 @@ DenseMap<const InputSectionBase *, int> elf::runBalancedPartitioning(
   for (ELFFileBase *file : ctx.objectFiles)
     for (Symbol *sym : file->getLocalSymbols())
       addSection(*sym);
-  return orderer.computeOrder(profilePath, forFunctionCompression,
-                              forDataCompression,
+  return orderer.computeOrder(profilePath, compressionSortSpecs,
+                              forFunctionCompression, forDataCompression,
                               compressionSortStartupFunctions, verbose,
                               sections, rootSymbolToSectionIdxs);
 }

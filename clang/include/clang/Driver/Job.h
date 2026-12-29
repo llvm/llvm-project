@@ -10,6 +10,7 @@
 #define LLVM_CLANG_DRIVER_JOB_H
 
 #include "clang/Basic/LLVM.h"
+#include "clang/Basic/OffloadArch.h"
 #include "clang/Driver/InputInfo.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SmallVector.h"
@@ -73,6 +74,10 @@ struct ResponseFileSupport {
   /// file.
   const char *ResponseFlag;
 
+  /// Whether the tool reads response files with Windows quoting rules, as
+  /// link.exe and lld-link do. Otherwise it reads GNU quoting rules.
+  bool WindowsQuoting = false;
+
   /// Returns a ResponseFileSupport indicating that response files are not
   /// supported.
   static constexpr ResponseFileSupport None() {
@@ -93,11 +98,11 @@ struct ResponseFileSupport {
     return {RF_Full, llvm::sys::WEM_CurrentCodePage, "@"};
   }
 
-  /// Returns a ResponseFileSupport indicating that response files are
-  /// supported, using the @file syntax. On windows, the file is written in the
-  /// UTF-16 encoding. On other OSes, no re-encoding occurs.
-  static constexpr ResponseFileSupport AtFileUTF16() {
-    return {RF_Full, llvm::sys::WEM_UTF16, "@"};
+  /// Returns a ResponseFileSupport for MSVC-style tools such as link.exe,
+  /// using the @file syntax and Windows quoting. On Windows, the file is
+  /// written in the UTF-16 encoding.
+  static constexpr ResponseFileSupport AtFileMSVC() {
+    return {RF_Full, llvm::sys::WEM_UTF16, "@", /*WindowsQuoting=*/true};
   }
 };
 
@@ -150,6 +155,13 @@ class Command {
   /// Information on executable run provided by OS.
   mutable std::optional<llvm::sys::ProcessStatistics> ProcStat;
 
+  /// The bound architecture for this command (e.g. "arm64", "gfx90a").
+  std::string BoundArchStr;
+
+  /// Non-empty when this command may run in parallel with adjacent offload
+  /// device commands from the same group.
+  std::string OffloadDeviceParallelJobGroup;
+
   /// When a response file is needed, we try to put most arguments in an
   /// exclusive file, while others remains as regular command line arguments.
   /// This functions fills a vector with the regular command line arguments,
@@ -190,6 +202,17 @@ public:
   /// getCreator - Return the Tool which caused the creation of this job.
   const Tool &getCreator() const { return Creator; }
 
+  /// Return the bound architecture for this command, if any.
+  BoundArch getBoundArch() const { return BoundArch(BoundArchStr); }
+  void setBoundArch(BoundArch BA) { BoundArchStr = BA.ArchName.str(); }
+
+  StringRef getOffloadDeviceParallelJobGroup() const {
+    return OffloadDeviceParallelJobGroup;
+  }
+  void setOffloadDeviceParallelJobGroup(StringRef Group) {
+    OffloadDeviceParallelJobGroup = Group.str();
+  }
+
   /// Returns the kind of response file supported by the current invocation.
   const ResponseFileSupport &getResponseFileSupport() {
     return ResponseSupport;
@@ -218,6 +241,8 @@ public:
   }
 
   void replaceExecutable(const char *Exe) { Executable = Exe; }
+
+  void setWindowsQuoting(bool Value) { ResponseSupport.WindowsQuoting = Value; }
 
   const char *getExecutable() const { return Executable; }
 
@@ -278,6 +303,9 @@ public:
   void clear();
 
   const list_type &getJobs() const { return Jobs; }
+
+  // Returns and transfers ownership of all jobs, leaving this list empty.
+  list_type takeJobs() { return std::exchange(Jobs, {}); };
 
   bool empty() const { return Jobs.empty(); }
   size_type size() const { return Jobs.size(); }

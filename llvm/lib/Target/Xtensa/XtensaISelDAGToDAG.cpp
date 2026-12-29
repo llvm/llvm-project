@@ -12,6 +12,7 @@
 
 #include "MCTargetDesc/XtensaMCTargetDesc.h"
 #include "Xtensa.h"
+#include "XtensaSelectionDAGInfo.h"
 #include "XtensaTargetMachine.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
@@ -128,8 +129,8 @@ public:
 
 char XtensaDAGToDAGISelLegacy::ID = 0;
 
-FunctionPass *llvm::createXtensaISelDag(XtensaTargetMachine &TM,
-                                        CodeGenOptLevel OptLevel) {
+FunctionPass *llvm::createXtensaISelDagLegacyPass(XtensaTargetMachine &TM,
+                                                  CodeGenOptLevel OptLevel) {
   return new XtensaDAGToDAGISelLegacy(TM, OptLevel);
 }
 
@@ -240,4 +241,9 @@ bool XtensaDAGToDAGISel::SelectInlineAsmMemoryOperand(
   }
   }
   return false;
+}
+
+XtensaISelDAGToDAGPass::XtensaISelDAGToDAGPass(XtensaTargetMachine &TM,
+                                               CodeGenOptLevel OptLevel)
+    : SelectionDAGISelPass(std::make_unique<XtensaDAGToDAGISel>(TM, OptLevel)) {
 }

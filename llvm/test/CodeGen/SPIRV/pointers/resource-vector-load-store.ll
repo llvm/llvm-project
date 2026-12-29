@@ -4,18 +4,22 @@
 
 @.str = private unnamed_addr constant [7 x i8] c"buffer\00", align 1
 
+; The i64 values in the extracts will be turned
+; into immidiate values. There should be no 64-bit
+; integers in the module.
+; CHECK-NOT:  OpTypeInt 64 0
+
 define void @main() "hlsl.shader"="pixel"  {
-; CHECK:         %24 = OpFunction %2 None %3 ; -- Begin function main
-; CHECK-NEXT:     %1 = OpLabel
-; CHECK-NEXT:    %25 = OpVariable %13 Function %22
-; CHECK-NEXT:    %26 = OpLoad %7 %23
-; CHECK-NEXT:    %27 = OpImageRead %5 %26 %15
-; CHECK-NEXT:    %28 = OpCompositeExtract %4 %27 0
-; CHECK-NEXT:    %29 = OpCompositeExtract %4 %27 1
-; CHECK-NEXT:    %30 = OpFAdd %4 %29 %28
-; CHECK-NEXT:    %31 = OpCompositeInsert %5 %30 %27 0
-; CHECK-NEXT:    %32 = OpLoad %7 %23
-; CHECK-NEXT:          OpImageWrite %32 %15 %31
+; CHECK:         %[[#FUNC:]] = OpFunction %[[#VOID:]] None %[[#FNTYPE:]] ; -- Begin function main
+; CHECK-NEXT:     %[[#LABEL:]] = OpLabel
+; CHECK-NEXT:    %[[#LOAD1:]] = OpLoad %[[#IMG_TYPE:]] %[[#IMG_VAR:]]
+; CHECK-NEXT:    %[[#READ:]] = OpImageRead %[[#VEC4:]] %[[#LOAD1]] %[[#COORD:]]
+; CHECK-NEXT:    %[[#EXTRACT1:]] = OpCompositeExtract %[[#FLOAT:]] %[[#READ]] 0
+; CHECK-NEXT:    %[[#EXTRACT2:]] = OpCompositeExtract %[[#FLOAT]] %[[#READ]] 1
+; CHECK-NEXT:    %[[#ADD:]] = OpFAdd %[[#FLOAT]] %[[#EXTRACT2]] %[[#EXTRACT1]]
+; CHECK-NEXT:    %[[#INSERT:]] = OpCompositeInsert %[[#VEC4]] %[[#ADD]] %[[#READ]] 0
+; CHECK-NEXT:    %[[#LOAD2:]] = OpLoad %[[#IMG_TYPE]] %[[#IMG_VAR]]
+; CHECK-NEXT:          OpImageWrite %[[#LOAD2]] %[[#COORD]] %[[#INSERT]]
 ; CHECK-NEXT:          OpReturn
 ; CHECK-NEXT:          OpFunctionEnd
 entry:

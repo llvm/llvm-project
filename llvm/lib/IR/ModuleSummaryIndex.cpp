@@ -26,6 +26,13 @@ STATISTIC(ReadOnlyLiveGVars,
 STATISTIC(WriteOnlyLiveGVars,
           "Number of live global variables marked write only");
 
+namespace llvm {
+cl::opt<bool>
+    AlwaysRenamePromotedLocals("always-rename-promoted-locals", cl::init(true),
+                               cl::Hidden,
+                               cl::desc("Always rename promoted locals."));
+} // namespace llvm
+
 static cl::opt<bool> PropagateAttrs("propagate-attrs", cl::init(true),
                                     cl::Hidden,
                                     cl::desc("Propagate attributes in index"));
@@ -33,8 +40,6 @@ static cl::opt<bool> PropagateAttrs("propagate-attrs", cl::init(true),
 static cl::opt<bool> ImportConstantsWithRefs(
     "import-constants-with-refs", cl::init(true), cl::Hidden,
     cl::desc("Import constant global variables with references"));
-
-constexpr uint32_t FunctionSummary::ParamAccess::RangeWidth;
 
 FunctionSummary FunctionSummary::ExternalNode =
     FunctionSummary::makeDummyFunctionSummary(
@@ -88,8 +93,6 @@ std::pair<unsigned, unsigned> FunctionSummary::specialRefCounts() const {
   return {RORefCnt, WORefCnt};
 }
 
-constexpr uint64_t ModuleSummaryIndex::BitcodeSummaryVersion;
-
 uint64_t ModuleSummaryIndex::getFlags() const {
   uint64_t Flags = 0;
   // Flags & 0x4 is reserved. DO NOT REUSE.
@@ -113,11 +116,13 @@ uint64_t ModuleSummaryIndex::getFlags() const {
     Flags |= 0x200;
   if (withInternalizeAndPromote())
     Flags |= 0x400;
+  if (withSpeculativeDevirt())
+    Flags |= 0x800;
   return Flags;
 }
 
 void ModuleSummaryIndex::setFlags(uint64_t Flags) {
-  assert(Flags <= 0x7ff && "Unexpected bits in flag");
+  assert(Flags <= 0xfff && "Unexpected bits in flag");
   // 1 bit: WithGlobalValueDeadStripping flag.
   // Set on combined index only.
   if (Flags & 0x1)
@@ -160,6 +165,10 @@ void ModuleSummaryIndex::setFlags(uint64_t Flags) {
   // Set on combined index only.
   if (Flags & 0x400)
     setWithInternalizeAndPromote();
+  // 1 bit: WithSpeculativeDevirt flag.
+  // Set on combined index only.
+  if (Flags & 0x800)
+    setWithSpeculativeDevirt();
 }
 
 // Collect for the given module the list of function it defines
@@ -223,7 +232,8 @@ propagateAttributesToRefs(GlobalValueSummary *S,
         continue;
     } else if (MarkedNonReadWriteOnly.contains(VI))
       continue;
-    for (auto &Ref : VI.getSummaryList())
+    bool HasNonGVar = false;
+    for (auto &Ref : VI.getSummaryList()) {
       // If references to alias is not read/writeonly then aliasee
       // is not read/writeonly
       if (auto *GVS = dyn_cast<GlobalVarSummary>(Ref->getBaseObject())) {
@@ -231,7 +241,29 @@ propagateAttributesToRefs(GlobalValueSummary *S,
           GVS->setReadOnly(false);
         if (!VI.isWriteOnly())
           GVS->setWriteOnly(false);
+      } else {
+        // Note that this needs special processing.
+        HasNonGVar = true;
+        break;
       }
+    }
+    // In the case where we have a reference to a VI that is a function not a
+    // variable, conservatively mark all summaries as non-read or write only.
+    // In most cases that would have happened in the above loop. However,
+    // this will make a difference in a few rare cases where there are same
+    // named locals in modules without enough distinguishing path, which end up
+    // with the same GUID. If these are a mix of variables and functions we want
+    // to handle the variables conservatively.
+    if (HasNonGVar) {
+      for (auto &Ref : VI.getSummaryList()) {
+        auto *GVS = dyn_cast<GlobalVarSummary>(Ref->getBaseObject());
+        if (!GVS)
+          continue;
+        GVS->setReadOnly(false);
+        GVS->setWriteOnly(false);
+      }
+      MarkedNonReadWriteOnly.insert(VI);
+    }
   }
 }
 
@@ -255,7 +287,9 @@ propagateAttributesToRefs(GlobalValueSummary *S,
 //      reference is not readonly
 //   d. clear WO attribute from variable referenced by a function when
 //      reference is not writeonly
-//   e. clear IsDSOLocal flag in every summary if any of them is false.
+//   e. clear RO and WO attributes from variables with the same GUID as
+//      a non-variable.
+//   f. clear IsDSOLocal flag in every summary if any of them is false.
 //
 //   Because of (c, d) we don't internalize variables read by function A
 //   and modified by function B.
@@ -491,6 +525,7 @@ static std::string fflagsToString(FunctionSummary::FFlags F) {
                     FlagValue(F.MayThrow),
                     FlagValue(F.HasUnknownCall),
                     FlagValue(F.MustBeUnreachable),
+                    FlagValue(F.HasEscapingBlockAddress),
                     0};
 
   return FlagRep;
@@ -661,10 +696,16 @@ void ModuleSummaryIndex::exportToDot(
         A.addComment("dsoLocal");
       if (Flags.CanAutoHide)
         A.addComment("canAutoHide");
-      if (Flags.ImportType == GlobalValueSummary::ImportKind::Definition)
+      switch (SummaryIt.second->importType()) {
+      case GlobalValueSummary::ImportKind::Definition:
         A.addComment("definition");
-      else if (Flags.ImportType == GlobalValueSummary::ImportKind::Declaration)
+        break;
+      case GlobalValueSummary::ImportKind::Declaration:
         A.addComment("declaration");
+        break;
+      }
+      if (Flags.NoRenameOnPromotion)
+        A.addComment("noRenameOnPromotion");
       if (GUIDPreservedSymbols.count(SummaryIt.first))
         A.addComment("preserved");
 

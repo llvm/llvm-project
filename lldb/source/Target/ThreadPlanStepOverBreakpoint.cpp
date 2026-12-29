@@ -10,6 +10,7 @@
 
 #include "lldb/Target/Process.h"
 #include "lldb/Target/RegisterContext.h"
+#include "lldb/Target/ThreadList.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
 #include "lldb/Utility/Stream.h"
@@ -21,17 +22,17 @@ using namespace lldb_private;
 // the pc.
 
 ThreadPlanStepOverBreakpoint::ThreadPlanStepOverBreakpoint(Thread &thread)
-    : ThreadPlan(
-          ThreadPlan::eKindStepOverBreakpoint, "Step over breakpoint trap",
-          thread, eVoteNo,
-          eVoteNoOpinion), // We need to report the run since this happens
-                           // first in the thread plan stack when stepping over
-                           // a breakpoint
-      m_breakpoint_addr(LLDB_INVALID_ADDRESS),
-      m_auto_continue(false), m_reenabled_breakpoint_site(false)
+    : ThreadPlan(ThreadPlan::eKindStepOverBreakpoint,
+                 "Step over breakpoint trap", thread, eVoteNo,
+                 eVoteNoOpinion), // We need to report the run since this
+                                  // happens first in the thread plan stack when
+                                  // stepping over a breakpoint
+      m_breakpoint_addr(LLDB_INVALID_ADDRESS), m_auto_continue(false),
+      m_reenabled_breakpoint_site(false),
+      m_defer_reenable_breakpoint_site(false)
 
 {
-  m_breakpoint_addr = thread.GetRegisterContext()->GetPC();
+  m_breakpoint_addr = thread.GetRegisterContext()->GetPCProcessAddress();
   m_breakpoint_site_id =
       thread.GetProcess()->GetBreakpointSiteList().FindIDByAddress(
           m_breakpoint_addr);
@@ -42,7 +43,7 @@ ThreadPlanStepOverBreakpoint::~ThreadPlanStepOverBreakpoint() = default;
 void ThreadPlanStepOverBreakpoint::GetDescription(
     Stream *s, lldb::DescriptionLevel level) {
   s->Printf("Single stepping past breakpoint site %" PRIu64 " at 0x%" PRIx64,
-            m_breakpoint_site_id, (uint64_t)m_breakpoint_addr);
+            m_breakpoint_site_id, m_breakpoint_addr.GetValue());
 }
 
 bool ThreadPlanStepOverBreakpoint::ValidatePlan(Stream *error) { return true; }
@@ -77,13 +78,13 @@ bool ThreadPlanStepOverBreakpoint::DoPlanExplainsStop(Event *event_ptr) {
         // Be careful, however, as we may have "seen a breakpoint under the PC
         // because we stopped without changing the PC, in which case we do want
         // to re-claim this stop so we'll try again.
-        lldb::addr_t pc_addr = GetThread().GetRegisterContext()->GetPC();
+        ProcessAddress pc_addr =
+            GetThread().GetRegisterContext()->GetPCProcessAddress();
 
         if (pc_addr == m_breakpoint_addr) {
-          LLDB_LOGF(log,
-                    "Got breakpoint stop reason but pc: 0x%" PRIx64
-                    "hasn't changed.",
-                    pc_addr);
+          LLDB_LOG(log,
+                   "Got breakpoint stop reason but pc: {0} hasn't changed.",
+                   pc_addr);
           return true;
         }
 
@@ -119,8 +120,10 @@ bool ThreadPlanStepOverBreakpoint::DoWillResume(StateType resume_state,
   if (current_plan) {
     BreakpointSiteSP bp_site_sp(
         m_process.GetBreakpointSiteList().FindByAddress(m_breakpoint_addr));
-    if (bp_site_sp && bp_site_sp->IsEnabled()) {
-      m_process.DisableBreakpointSite(bp_site_sp.get());
+    if (bp_site_sp && m_process.IsBreakpointSiteEnabled(*bp_site_sp)) {
+      llvm::consumeError(m_process.ExecuteBreakpointSiteAction(
+          *bp_site_sp, Process::BreakpointAction::Disable,
+          /*forbid_delay=*/false));
       m_reenabled_breakpoint_site = false;
     }
   }
@@ -135,7 +138,8 @@ bool ThreadPlanStepOverBreakpoint::WillStop() {
 void ThreadPlanStepOverBreakpoint::DidPop() { ReenableBreakpointSite(); }
 
 bool ThreadPlanStepOverBreakpoint::MischiefManaged() {
-  lldb::addr_t pc_addr = GetThread().GetRegisterContext()->GetPC();
+  ProcessAddress pc_addr =
+      GetThread().GetRegisterContext()->GetPCProcessAddress();
 
   if (pc_addr == m_breakpoint_addr) {
     // If we are still at the PC of our breakpoint, then for some reason we
@@ -155,10 +159,20 @@ bool ThreadPlanStepOverBreakpoint::MischiefManaged() {
 void ThreadPlanStepOverBreakpoint::ReenableBreakpointSite() {
   if (!m_reenabled_breakpoint_site) {
     m_reenabled_breakpoint_site = true;
-    BreakpointSiteSP bp_site_sp(
-        m_process.GetBreakpointSiteList().FindByAddress(m_breakpoint_addr));
-    if (bp_site_sp) {
-      m_process.EnableBreakpointSite(bp_site_sp.get());
+
+    if (m_defer_reenable_breakpoint_site) {
+      // Let ThreadList track all threads stepping over this breakpoint.
+      // It will re-enable the breakpoint only when ALL threads have finished.
+      m_process.GetThreadList().ThreadFinishedSteppingOverBreakpoint(
+          m_breakpoint_addr, GetThread().GetID());
+    } else {
+      // Default behavior: re-enable the breakpoint directly.
+      if (BreakpointSiteSP bp_site_sp =
+              m_process.GetBreakpointSiteList().FindByAddress(
+                  m_breakpoint_addr))
+        llvm::consumeError(m_process.ExecuteBreakpointSiteAction(
+            *bp_site_sp, Process::BreakpointAction::Enable,
+            /*forbid_delay=*/false));
     }
   }
 }
@@ -175,5 +189,6 @@ bool ThreadPlanStepOverBreakpoint::ShouldAutoContinue(Event *event_ptr) {
 }
 
 bool ThreadPlanStepOverBreakpoint::IsPlanStale() {
-  return GetThread().GetRegisterContext()->GetPC() != m_breakpoint_addr;
+  return GetThread().GetRegisterContext()->GetPCProcessAddress() !=
+         m_breakpoint_addr;
 }

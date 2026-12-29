@@ -2,6 +2,7 @@
 // RUN: FileCheck -check-prefix=EVAL -input-file=%t.ll %s
 // RUN: FileCheck -check-prefix=EVAL-STATIC -input-file=%t.ll %s
 // RUN: FileCheck -check-prefix=EVAL-FN -input-file=%t.ll %s
+// RUN: FileCheck -check-prefix=EVAL-FN-NONEXPR -input-file=%t.ll %s
 //
 // RUN: %clang_cc1 -emit-llvm %s -Dconsteval="" -std=c++2a -triple x86_64-unknown-linux-gnu -o %t.ll
 // RUN: FileCheck -check-prefix=EXPR -input-file=%t.ll %s
@@ -125,9 +126,9 @@ consteval Agg retAgg() {
 // EVAL-FN-NEXT:  entry:
 // EVAL-FN-NEXT:    [[B:%.*]] = alloca i64, align 8
 // EVAL-FN-NEXT:    [[REF_TMP:%.*]] = alloca [[STRUCT_AGG:%.*]], align 8
-// EVAL-FN-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw [[STRUCT_AGG]], ptr [[REF_TMP]], i32 0, i32 0
+// EVAL-FN-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 0
 // EVAL-FN-NEXT:    store i32 13, ptr [[TMP0]], align 8
-// EVAL-FN-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw [[STRUCT_AGG]], ptr [[REF_TMP]], i32 0, i32 1
+// EVAL-FN-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 8
 // EVAL-FN-NEXT:    store i64 17, ptr [[TMP1]], align 8
 // EVAL-FN-NEXT:    store i64 17, ptr [[B]], align 8
 // EVAL-FN-NEXT:    [[TMP2:%.*]] = load i64, ptr [[B]], align 8
@@ -152,9 +153,9 @@ consteval const Agg &retRefAgg() {
 // EVAL-FN-NEXT:  entry:
 // EVAL-FN-NEXT:    [[B:%.*]] = alloca i64, align 8
 // EVAL-FN-NEXT:    [[REF_TMP:%.*]] = alloca [[STRUCT_AGG:%.*]], align 8
-// EVAL-FN-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw [[STRUCT_AGG]], ptr [[REF_TMP]], i32 0, i32 0
+// EVAL-FN-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 0
 // EVAL-FN-NEXT:    store i32 13, ptr [[TMP0]], align 8
-// EVAL-FN-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw [[STRUCT_AGG]], ptr [[REF_TMP]], i32 0, i32 1
+// EVAL-FN-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 8
 // EVAL-FN-NEXT:    store i64 17, ptr [[TMP1]], align 8
 // EVAL-FN-NEXT:    store i64 17, ptr [[B]], align 8
 // EVAL-FN-NEXT:    [[TMP2:%.*]] = load i64, ptr [[B]], align 8
@@ -175,9 +176,9 @@ consteval Agg is_const() {
 // EVAL-FN-NEXT:  entry:
 // EVAL-FN-NEXT:    [[B:%.*]] = alloca i64, align 8
 // EVAL-FN-NEXT:    [[REF_TMP:%.*]] = alloca [[STRUCT_AGG:%.*]], align 8
-// EVAL-FN-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw [[STRUCT_AGG]], ptr [[REF_TMP]], i32 0, i32 0
+// EVAL-FN-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 0
 // EVAL-FN-NEXT:    store i32 5, ptr [[TMP0]], align 8
-// EVAL-FN-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw [[STRUCT_AGG]], ptr [[REF_TMP]], i32 0, i32 1
+// EVAL-FN-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 8
 // EVAL-FN-NEXT:    store i64 19, ptr [[TMP1]], align 8
 // EVAL-FN-NEXT:    store i64 19, ptr [[B]], align 8
 // EVAL-FN-NEXT:    [[TMP2:%.*]] = load i64, ptr [[B]], align 8
@@ -201,14 +202,14 @@ struct AggCtor {
 // EVAL-FN-NEXT:    [[I:%.*]] = alloca i32, align 4
 // EVAL-FN-NEXT:    [[C:%.*]] = alloca [[STRUCT_AGGCTOR:%.*]], align 8
 // EVAL-FN-NEXT:    store i32 2, ptr [[I]], align 4
-// EVAL-FN-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw [[STRUCT_AGGCTOR]], ptr [[C]], i32 0, i32 0
+// EVAL-FN-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // EVAL-FN-NEXT:    store i32 4, ptr [[TMP0]], align 8
-// EVAL-FN-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw [[STRUCT_AGGCTOR]], ptr [[C]], i32 0, i32 1
+// EVAL-FN-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // EVAL-FN-NEXT:    store i64 10, ptr [[TMP1]], align 8
-// EVAL-FN-NEXT:    [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_AGGCTOR]], ptr [[C]], i32 0, i32 0
+// EVAL-FN-NEXT:    [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // EVAL-FN-NEXT:    [[TMP2:%.*]] = load i32, ptr [[A]], align 8
 // EVAL-FN-NEXT:    [[CONV:%.*]] = sext i32 [[TMP2]] to i64
-// EVAL-FN-NEXT:    [[B:%.*]] = getelementptr inbounds nuw [[STRUCT_AGGCTOR]], ptr [[C]], i32 0, i32 1
+// EVAL-FN-NEXT:    [[B:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // EVAL-FN-NEXT:    [[TMP3:%.*]] = load i64, ptr [[B]], align 8
 // EVAL-FN-NEXT:    [[ADD:%.*]] = add nsw i64 [[CONV]], [[TMP3]]
 // EVAL-FN-NEXT:    ret i64 [[ADD]]
@@ -258,6 +259,26 @@ consteval int test_UserConvOverload_helper_ceval(int a) { return a; }
 int test_UserConvOverload_ceval() {
   return test_UserConvOverload_helper_ceval(UserConv());
 }
+
+namespace virt {
+struct A { alignas(32) char a[32]; };
+struct B : virtual A {
+  long long x, y;
+};
+struct C { virtual void v(); };
+struct D : C, B {};
+
+extern D d;
+consteval B& c() { return d; }
+long long f() { return c().y; }
+
+// Make sure the non-virtual alignment is used.
+
+// EVAL-FN-NONEXPR-LABEL: define {{.*}} i64 @_ZN4virt1fEv()
+// EVAL-FN-NONEXPR-NEXT: entry:
+// EVAL-FN-NONEXPR-NEXT: load i64, ptr getelementptr inbounds nuw (i8, ptr @_ZN4virt1dE, i64 24), align 8
+// EVAL-FN-NONEXPR-NEXT: ret i64
+} // namespace virt
 
 consteval void void_test() {}
 void void_call() { // EVAL-FN-LABEL: define {{.*}} @_Z9void_call

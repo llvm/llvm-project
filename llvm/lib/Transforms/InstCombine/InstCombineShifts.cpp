@@ -14,11 +14,16 @@
 #include "llvm/Analysis/InstructionSimplify.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/PatternMatch.h"
+#include "llvm/IR/ProfDataUtils.h"
 #include "llvm/Transforms/InstCombine/InstCombiner.h"
 using namespace llvm;
 using namespace PatternMatch;
 
 #define DEBUG_TYPE "instcombine"
+
+namespace llvm {
+extern cl::opt<bool> ProfcheckDisableMetadataFixes;
+}
 
 bool canTryToConstantAddTwoShiftAmounts(Value *Sh0, Value *ShAmt0, Value *Sh1,
                                         Value *ShAmt1) {
@@ -207,6 +212,10 @@ dropRedundantMaskingOfLeftShiftInput(BinaryOperator *OuterShift,
   Type *WidestTy = Masked->getType();
   bool HadTrunc = WidestTy != NarrowestTy;
 
+  // Check if the type can be extended.
+  if ((WidestTy->getScalarSizeInBits() * 2) > IntegerType::MAX_INT_BITS)
+    return nullptr;
+
   // The mask must be computed in a type twice as wide to ensure
   // that no bits are lost if the sum-of-shifts is wider than the base type.
   Type *ExtendedTy = WidestTy->getExtendedType();
@@ -288,8 +297,9 @@ dropRedundantMaskingOfLeftShiftInput(BinaryOperator *OuterShift,
     // creating the subsequent shift op.
     unsigned WidestTyBitWidth = WidestTy->getScalarSizeInBits();
     ShAmtsDiff = Constant::replaceUndefsWith(
-        ShAmtsDiff, ConstantInt::get(ShAmtsDiff->getType()->getScalarType(),
-                                     -WidestTyBitWidth));
+        ShAmtsDiff,
+        ConstantInt::getSigned(ShAmtsDiff->getType()->getScalarType(),
+                               -(int)WidestTyBitWidth));
     auto *ExtendedNumHighBitsToClear = ConstantFoldCastOperand(
         Instruction::ZExt,
         ConstantExpr::getSub(ConstantInt::get(ShAmtsDiff->getType(),
@@ -455,42 +465,83 @@ Instruction *InstCombinerImpl::commonShiftTransforms(BinaryOperator &I) {
 
   unsigned BitWidth = Ty->getScalarSizeInBits();
 
-  const APInt *AC, *AddC;
-  // Try to pre-shift a constant shifted by a variable amount added with a
-  // negative number:
-  // C << (X - AddC) --> (C >> AddC) << X
-  // and
-  // C >> (X - AddC) --> (C << AddC) >> X
-  if (match(Op0, m_APInt(AC)) && match(Op1, m_Add(m_Value(A), m_APInt(AddC))) &&
-      AddC->isNegative() && (-*AddC).ult(BitWidth)) {
+  const APInt *AC;
+  if (match(Op0, m_APInt(AC))) {
     assert(!AC->isZero() && "Expected simplify of shifted zero");
-    unsigned PosOffset = (-*AddC).getZExtValue();
 
-    auto isSuitableForPreShift = [PosOffset, &I, AC]() {
-      switch (I.getOpcode()) {
-      default:
-        return false;
-      case Instruction::Shl:
-        return (I.hasNoSignedWrap() || I.hasNoUnsignedWrap()) &&
-               AC->eq(AC->lshr(PosOffset).shl(PosOffset));
-      case Instruction::LShr:
-        return I.isExact() && AC->eq(AC->shl(PosOffset).lshr(PosOffset));
-      case Instruction::AShr:
-        return I.isExact() && AC->eq(AC->shl(PosOffset).ashr(PosOffset));
-      }
+    // Try to pre-shift a constant shifted by a variable amount added with a
+    // negative number:
+    // AC << (A - AddC) --> (AC >> AddC) << A
+    // and
+    // AC >> (A - AddC) --> (AC << AddC) >> A
+    // The amount may also be zext nneg (A - AddC) of a narrower add. nneg
+    // implies A u>= AddC in the narrow type, so it equals (zext A) - AddC. The
+    // zext must be one-use, otherwise the fold would add an instruction.
+    auto m_OneUseNNegZExtOrSelf = [](auto P) {
+      return m_CombineOr(m_OneUse(m_NNegZExt(P)), P);
     };
-    if (isSuitableForPreShift()) {
-      Constant *NewC = ConstantInt::get(Ty, I.getOpcode() == Instruction::Shl
-                                                ? AC->lshr(PosOffset)
-                                                : AC->shl(PosOffset));
-      BinaryOperator *NewShiftOp =
-          BinaryOperator::Create(I.getOpcode(), NewC, A);
-      if (I.getOpcode() == Instruction::Shl) {
-        NewShiftOp->setHasNoUnsignedWrap(I.hasNoUnsignedWrap());
-      } else {
-        NewShiftOp->setIsExact();
+    const APInt *AddC;
+    if (match(Op1, m_OneUseNNegZExtOrSelf(m_Add(m_Value(A), m_APInt(AddC)))) &&
+        AddC->isNegative() && (-*AddC).ult(BitWidth)) {
+      unsigned PosOffset = (-*AddC).getZExtValue();
+
+      auto isSuitableForPreShift = [PosOffset, &I, AC]() {
+        switch (I.getOpcode()) {
+        default:
+          return false;
+        case Instruction::Shl:
+          return (I.hasNoSignedWrap() || I.hasNoUnsignedWrap()) &&
+                 AC->eq(AC->lshr(PosOffset).shl(PosOffset));
+        case Instruction::LShr:
+          return I.isExact() && AC->eq(AC->shl(PosOffset).lshr(PosOffset));
+        case Instruction::AShr:
+          return I.isExact() && AC->eq(AC->shl(PosOffset).ashr(PosOffset));
+        }
+      };
+      if (isSuitableForPreShift()) {
+        Constant *NewC = ConstantInt::get(Ty, I.getOpcode() == Instruction::Shl
+                                                  ? AC->lshr(PosOffset)
+                                                  : AC->shl(PosOffset));
+        BinaryOperator *NewShiftOp = BinaryOperator::Create(
+            I.getOpcode(), NewC, Builder.CreateZExt(A, Ty));
+        if (I.getOpcode() == Instruction::Shl) {
+          NewShiftOp->setHasNoUnsignedWrap(I.hasNoUnsignedWrap());
+        } else {
+          NewShiftOp->setIsExact();
+        }
+        return NewShiftOp;
       }
-      return NewShiftOp;
+    }
+
+    // C1 << (C2 - X) -> (C1 << C2) >> X
+    // C1 >> (C2 - X) -> (C1 >> C2) << X
+    // X must be u<= C2 (checked by NUWSub).
+    // Also match (X ^ C2) if equivalent to (C2 - X).
+    uint64_t C2;
+    Value *X;
+    if (match(Op1, m_NUWSub(m_ConstantInt(C2), m_Value(X))) ||
+        (match(Op1, m_Xor(m_Value(X), m_ConstantInt(C2))) &&
+         (C2 | computeKnownBits(X, &I).Zero).isAllOnes())) {
+      if (I.getOpcode() == Instruction::Shl) {
+        if (AC->countl_zero() >= C2)
+          return BinaryOperator::CreateExactLShr(
+              ConstantInt::get(Ty, AC->shl(C2)), X);
+        if (AC->countl_one() > C2)
+          return BinaryOperator::CreateExactAShr(
+              ConstantInt::get(Ty, AC->shl(C2)), X);
+      } else if (AC->countr_zero() >= C2) {
+        if (AC->isSignBitClear()) {
+          auto *Shl = BinaryOperator::CreateNUWShl(
+              ConstantInt::get(Ty, AC->lshr(C2)), X);
+          Shl->setHasNoSignedWrap();
+          return Shl;
+        }
+        if (I.getOpcode() == Instruction::LShr)
+          return BinaryOperator::CreateNUWShl(
+              ConstantInt::get(Ty, AC->lshr(C2)), X);
+        return BinaryOperator::CreateNSWShl(ConstantInt::get(Ty, AC->ashr(C2)),
+                                            X);
+      }
     }
   }
 
@@ -533,41 +584,43 @@ Instruction *InstCombinerImpl::commonShiftTransforms(BinaryOperator &I) {
 /// Return true if we can simplify two logical (either left or right) shifts
 /// that have constant shift amounts: OuterShift (InnerShift X, C1), C2.
 static bool canEvaluateShiftedShift(unsigned OuterShAmt, bool IsOuterShl,
+                                    ShiftSemantics Semantics,
                                     Instruction *InnerShift,
-                                    InstCombinerImpl &IC, Instruction *CxtI) {
+                                    InstCombinerImpl &IC, Instruction *CtxI) {
   assert(InnerShift->isLogicalShift() && "Unexpected instruction type");
 
   // We need constant scalar or constant splat shifts.
-  const APInt *InnerShiftConst;
-  if (!match(InnerShift->getOperand(1), m_APInt(InnerShiftConst)))
+  uint64_t InnerShAmt;
+  if (!match(InnerShift->getOperand(1), m_ShiftAmt(InnerShAmt)))
     return false;
 
   // Two logical shifts in the same direction:
   // shl (shl X, C1), C2 -->  shl X, C1 + C2
   // lshr (lshr X, C1), C2 --> lshr X, C1 + C2
   bool IsInnerShl = InnerShift->getOpcode() == Instruction::Shl;
+
+  if (!IsOuterShl && Semantics == ShiftSemantics::Signed)
+    return IsInnerShl && cast<BinaryOperator>(InnerShift)->hasNoSignedWrap() &&
+           InnerShAmt == OuterShAmt;
   if (IsInnerShl == IsOuterShl)
-    return true;
+    return Semantics == ShiftSemantics::Lossy;
 
   // Equal shift amounts in opposite directions become bitwise 'and':
   // lshr (shl X, C), C --> and X, C'
   // shl (lshr X, C), C --> and X, C'
-  if (*InnerShiftConst == OuterShAmt)
+  if (InnerShAmt == OuterShAmt)
     return true;
 
   // If the 2nd shift is bigger than the 1st, we can fold:
   // lshr (shl X, C1), C2 -->  and (shl X, C1 - C2), C3
   // shl (lshr X, C1), C2 --> and (lshr X, C1 - C2), C3
   // but it isn't profitable unless we know the and'd out bits are already zero.
-  // Also, check that the inner shift is valid (less than the type width) or
-  // we'll crash trying to produce the bit mask for the 'and'.
   unsigned TypeWidth = InnerShift->getType()->getScalarSizeInBits();
-  if (InnerShiftConst->ugt(OuterShAmt) && InnerShiftConst->ult(TypeWidth)) {
-    unsigned InnerShAmt = InnerShiftConst->getZExtValue();
+  if (InnerShAmt > OuterShAmt) {
     unsigned MaskShift =
         IsInnerShl ? TypeWidth - InnerShAmt : InnerShAmt - OuterShAmt;
     APInt Mask = APInt::getLowBitsSet(TypeWidth, OuterShAmt) << MaskShift;
-    if (IC.MaskedValueIsZero(InnerShift->getOperand(0), Mask, CxtI))
+    if (IC.MaskedValueIsZero(InnerShift->getOperand(0), Mask, CtxI))
       return true;
   }
 
@@ -575,20 +628,30 @@ static bool canEvaluateShiftedShift(unsigned OuterShAmt, bool IsOuterShl,
 }
 
 /// See if we can compute the specified value, but shifted logically to the left
-/// or right by some number of bits. This should return true if the expression
-/// can be computed for the same cost as the current expression tree. This is
-/// used to eliminate extraneous shifting from things like:
+/// or right by some number of bits. This should return true if the
+/// transformation is valid. If the Semantics is not lossy,
+/// we must get the same value when we shift this value and then shift back.
+/// This is used to eliminate extraneous shifting from things like:
 ///      %C = shl i128 %A, 64
 ///      %D = shl i128 %B, 96
 ///      %E = or i128 %C, %D
 ///      %F = lshr i128 %E, 64
 /// where the client will ask if E can be computed shifted right by 64-bits. If
 /// this succeeds, getShiftedValue() will be called to produce the value.
-static bool canEvaluateShifted(Value *V, unsigned NumBits, bool IsLeftShift,
-                               InstCombinerImpl &IC, Instruction *CxtI) {
-  // We can always evaluate immediate constants.
-  if (match(V, m_ImmConstant()))
-    return true;
+bool InstCombinerImpl::canEvaluateShifted(Value *V, unsigned NumBits,
+                                          bool IsLeftShift,
+                                          ShiftSemantics Semantics,
+                                          Instruction *CtxI) {
+  // We can always evaluate immediate constants shifted left. For right shifts,
+  // the constant must be a multiple of 2^NumBits to avoid losing information.
+  if (match(V, m_ImmConstant())) {
+    if (Semantics == ShiftSemantics::Lossy)
+      return true;
+    const APInt *C;
+    if (match(V, m_APIntAllowPoison(C)) && !IsLeftShift)
+      return C->countr_zero() >= NumBits;
+    return false;
+  }
 
   Instruction *I = dyn_cast<Instruction>(V);
   if (!I) return false;
@@ -603,19 +666,22 @@ static bool canEvaluateShifted(Value *V, unsigned NumBits, bool IsLeftShift,
   case Instruction::Or:
   case Instruction::Xor:
     // Bitwise operators can all arbitrarily be arbitrarily evaluated shifted.
-    return canEvaluateShifted(I->getOperand(0), NumBits, IsLeftShift, IC, I) &&
-           canEvaluateShifted(I->getOperand(1), NumBits, IsLeftShift, IC, I);
+    return canEvaluateShifted(I->getOperand(0), NumBits, IsLeftShift, Semantics,
+                              I) &&
+           canEvaluateShifted(I->getOperand(1), NumBits, IsLeftShift, Semantics,
+                              I);
 
   case Instruction::Shl:
   case Instruction::LShr:
-    return canEvaluateShiftedShift(NumBits, IsLeftShift, I, IC, CxtI);
+    return canEvaluateShiftedShift(NumBits, IsLeftShift, Semantics, I, *this,
+                                   CtxI);
 
   case Instruction::Select: {
     SelectInst *SI = cast<SelectInst>(I);
     Value *TrueVal = SI->getTrueValue();
     Value *FalseVal = SI->getFalseValue();
-    return canEvaluateShifted(TrueVal, NumBits, IsLeftShift, IC, SI) &&
-           canEvaluateShifted(FalseVal, NumBits, IsLeftShift, IC, SI);
+    return canEvaluateShifted(TrueVal, NumBits, IsLeftShift, Semantics, SI) &&
+           canEvaluateShifted(FalseVal, NumBits, IsLeftShift, Semantics, SI);
   }
   case Instruction::PHI: {
     // We can change a phi if we can change all operands.  Note that we never
@@ -623,15 +689,40 @@ static bool canEvaluateShifted(Value *V, unsigned NumBits, bool IsLeftShift,
     // instructions with a single use.
     PHINode *PN = cast<PHINode>(I);
     for (Value *IncValue : PN->incoming_values())
-      if (!canEvaluateShifted(IncValue, NumBits, IsLeftShift, IC, PN))
+      if (!canEvaluateShifted(IncValue, NumBits, IsLeftShift, Semantics, PN))
         return false;
     return true;
   }
   case Instruction::Mul: {
     const APInt *MulConst;
     // We can fold (shr (mul X, -(1 << C)), C) -> (and (neg X), C`)
-    return !IsLeftShift && match(I->getOperand(1), m_APInt(MulConst)) &&
+    return !IsLeftShift && Semantics == ShiftSemantics::Unsigned &&
+           match(I->getOperand(1), m_APInt(MulConst)) &&
            MulConst->isNegatedPowerOf2() && MulConst->countr_zero() == NumBits;
+  }
+  case Instruction::Add: {
+    auto *BinOp = cast<BinaryOperator>(I);
+    // Left shift case
+    if (IsLeftShift) {
+      if (Semantics == ShiftSemantics::Lossy)
+        return canEvaluateShifted(I->getOperand(0), NumBits, IsLeftShift,
+                                  Semantics, I) &&
+               canEvaluateShifted(I->getOperand(1), NumBits, IsLeftShift,
+                                  Semantics, I);
+
+      return false;
+    }
+
+    if (Semantics == ShiftSemantics::Lossy)
+      return false;
+    bool WrapRequired =
+        (Semantics == ShiftSemantics::Signed && BinOp->hasNoSignedWrap()) ||
+        (Semantics == ShiftSemantics::Unsigned && BinOp->hasNoUnsignedWrap());
+    return WrapRequired &&
+           canEvaluateShifted(I->getOperand(0), NumBits, IsLeftShift, Semantics,
+                              I) &&
+           canEvaluateShifted(I->getOperand(1), NumBits, IsLeftShift, Semantics,
+                              I);
   }
   }
 }
@@ -639,7 +730,7 @@ static bool canEvaluateShifted(Value *V, unsigned NumBits, bool IsLeftShift,
 /// Fold OuterShift (InnerShift X, C1), C2.
 /// See canEvaluateShiftedShift() for the constraints on these instructions.
 static Value *foldShiftedShift(BinaryOperator *InnerShift, unsigned OuterShAmt,
-                               bool IsOuterShl,
+                               bool IsOuterShl, ShiftSemantics Semantics,
                                InstCombiner::BuilderTy &Builder) {
   bool IsInnerShl = InnerShift->getOpcode() == Instruction::Shl;
   Type *ShType = InnerShift->getType();
@@ -677,6 +768,16 @@ static Value *foldShiftedShift(BinaryOperator *InnerShift, unsigned OuterShAmt,
   // lshr (shl X, C), C --> and X, C'
   // shl (lshr X, C), C --> and X, C'
   if (InnerShAmt == OuterShAmt) {
+    if (!IsOuterShl && Semantics == ShiftSemantics::Signed) {
+      assert(IsInnerShl && InnerShift->hasNoSignedWrap() &&
+             "Signed Semantics should have nsw and inner shl per "
+             "canEvaluateShiftedShift");
+      return InnerShift->getOperand(0);
+    }
+    if (!IsOuterShl && Semantics == ShiftSemantics::Unsigned && IsInnerShl &&
+        InnerShift->hasNoUnsignedWrap())
+      return InnerShift->getOperand(0);
+
     APInt Mask = IsInnerShl
                      ? APInt::getLowBitsSet(TypeWidth, TypeWidth - OuterShAmt)
                      : APInt::getHighBitsSet(TypeWidth, TypeWidth - OuterShAmt);
@@ -701,18 +802,21 @@ static Value *foldShiftedShift(BinaryOperator *InnerShift, unsigned OuterShAmt,
 
 /// When canEvaluateShifted() returns true for an expression, this function
 /// inserts the new computation that produces the shifted value.
-static Value *getShiftedValue(Value *V, unsigned NumBits, bool isLeftShift,
-                              InstCombinerImpl &IC, const DataLayout &DL) {
+Value *InstCombinerImpl::getShiftedValue(Value *V, unsigned NumBits,
+                                         bool IsLeftShift,
+                                         ShiftSemantics Semantics) {
   // We can always evaluate constants shifted.
   if (Constant *C = dyn_cast<Constant>(V)) {
-    if (isLeftShift)
-      return IC.Builder.CreateShl(C, NumBits);
-    else
-      return IC.Builder.CreateLShr(C, NumBits);
+    Instruction::BinaryOps ShiftOp =
+        IsLeftShift ? Instruction::Shl
+                    : (Semantics == ShiftSemantics::Signed ? Instruction::AShr
+                                                           : Instruction::LShr);
+    return Builder.CreateBinOp(ShiftOp, C,
+                               ConstantInt::get(C->getType(), NumBits));
   }
 
   Instruction *I = cast<Instruction>(V);
-  IC.addToWorklist(I);
+  addToWorklist(I);
 
   switch (I->getOpcode()) {
   default: llvm_unreachable("Inconsistency with CanEvaluateShifted");
@@ -721,21 +825,21 @@ static Value *getShiftedValue(Value *V, unsigned NumBits, bool isLeftShift,
   case Instruction::Xor:
     // Bitwise operators can all arbitrarily be arbitrarily evaluated shifted.
     I->setOperand(
-        0, getShiftedValue(I->getOperand(0), NumBits, isLeftShift, IC, DL));
+        0, getShiftedValue(I->getOperand(0), NumBits, IsLeftShift, Semantics));
     I->setOperand(
-        1, getShiftedValue(I->getOperand(1), NumBits, isLeftShift, IC, DL));
+        1, getShiftedValue(I->getOperand(1), NumBits, IsLeftShift, Semantics));
     return I;
 
   case Instruction::Shl:
   case Instruction::LShr:
-    return foldShiftedShift(cast<BinaryOperator>(I), NumBits, isLeftShift,
-                            IC.Builder);
+    return foldShiftedShift(cast<BinaryOperator>(I), NumBits, IsLeftShift,
+                            Semantics, Builder);
 
   case Instruction::Select:
     I->setOperand(
-        1, getShiftedValue(I->getOperand(1), NumBits, isLeftShift, IC, DL));
+        1, getShiftedValue(I->getOperand(1), NumBits, IsLeftShift, Semantics));
     I->setOperand(
-        2, getShiftedValue(I->getOperand(2), NumBits, isLeftShift, IC, DL));
+        2, getShiftedValue(I->getOperand(2), NumBits, IsLeftShift, Semantics));
     return I;
   case Instruction::PHI: {
     // We can change a phi if we can change all operands.  Note that we never
@@ -744,19 +848,28 @@ static Value *getShiftedValue(Value *V, unsigned NumBits, bool isLeftShift,
     PHINode *PN = cast<PHINode>(I);
     for (unsigned i = 0, e = PN->getNumIncomingValues(); i != e; ++i)
       PN->setIncomingValue(i, getShiftedValue(PN->getIncomingValue(i), NumBits,
-                                              isLeftShift, IC, DL));
+                                              IsLeftShift, Semantics));
     return PN;
   }
   case Instruction::Mul: {
-    assert(!isLeftShift && "Unexpected shift direction!");
+    assert(!IsLeftShift && "Unexpected shift direction!");
     auto *Neg = BinaryOperator::CreateNeg(I->getOperand(0));
-    IC.InsertNewInstWith(Neg, I->getIterator());
+    InsertNewInstWith(Neg, I->getIterator());
     unsigned TypeWidth = I->getType()->getScalarSizeInBits();
     APInt Mask = APInt::getLowBitsSet(TypeWidth, TypeWidth - NumBits);
     auto *And = BinaryOperator::CreateAnd(Neg,
                                           ConstantInt::get(I->getType(), Mask));
     And->takeName(I);
-    return IC.InsertNewInstWith(And, I->getIterator());
+    return InsertNewInstWith(And, I->getIterator());
+  }
+  case Instruction::Add: {
+    if (IsLeftShift)
+      I->dropPoisonGeneratingFlags();
+    I->setOperand(
+        0, getShiftedValue(I->getOperand(0), NumBits, IsLeftShift, Semantics));
+    I->setOperand(
+        1, getShiftedValue(I->getOperand(1), NumBits, IsLeftShift, Semantics));
+    return I;
   }
   }
 }
@@ -818,6 +931,34 @@ Instruction *InstCombinerImpl::FoldShiftByConstant(Value *Op0, Constant *C1,
     return CastInst::Create(ExtOpcode, Cmp, Ty);
   }
 
+  // (ext(A) * ext(B)) >> (Width / 2)  -->  ext([su]mulh(ext(A), ext(B)))
+  // A and B must use the same extension, and the wider of the two must be
+  // exactly half the multiply width. The narrower one is extended to that
+  // width first, so when the widths differ, one of the original extends must
+  // have no other uses to avoid increasing the instruction count.
+  // The result is sign/zero-extended for an arithmetic/logical shift.
+  Value *A, *B;
+  Instruction *ExtA, *ExtB;
+  if (!IsLeftShift && match(C1, m_SpecificIntAllowPoison(TypeBits / 2)) &&
+      match(Op0,
+            m_OneUse(m_Mul(m_Instruction(ExtA, m_ZExtOrSExt(m_Value(A))),
+                           m_Instruction(ExtB, m_ZExtOrSExt(m_Value(B)))))) &&
+      ExtA->getOpcode() == ExtB->getOpcode() &&
+      TypeBits == 2 * std::max(A->getType()->getScalarSizeInBits(),
+                               B->getType()->getScalarSizeInBits()) &&
+      (A->getType() == B->getType() || ExtA->hasOneUse() ||
+       ExtB->hasOneUse())) {
+    bool IsSigned = ExtA->getOpcode() == Instruction::SExt;
+    Type *HalfTy = Ty->getWithNewBitWidth(TypeBits / 2);
+    A = Builder.CreateIntCast(A, HalfTy, IsSigned);
+    B = Builder.CreateIntCast(B, HalfTy, IsSigned);
+    auto IID = IsSigned ? Intrinsic::smulh : Intrinsic::umulh;
+    Value *MulHigh = Builder.CreateBinaryIntrinsic(IID, A, B);
+    auto ExtOp = I.getOpcode() == Instruction::LShr ? Instruction::ZExt
+                                                    : Instruction::SExt;
+    return CastInst::Create(ExtOp, MulHigh, Ty);
+  }
+
   const APInt *Op1C;
   if (!match(C1, m_APInt(Op1C)))
     return nullptr;
@@ -827,15 +968,20 @@ Instruction *InstCombinerImpl::FoldShiftByConstant(Value *Op0, Constant *C1,
 
   // See if we can propagate this shift into the input, this covers the trivial
   // cast of lshr(shl(x,c1),c2) as well as other more complex cases.
-  if (I.getOpcode() != Instruction::AShr &&
-      canEvaluateShifted(Op0, Op1C->getZExtValue(), IsLeftShift, *this, &I)) {
-    LLVM_DEBUG(
-        dbgs() << "ICE: GetShiftedValue propagating shift through expression"
-                  " to eliminate shift:\n  IN: "
-               << *Op0 << "\n  SH: " << I << "\n");
+  if (I.getOpcode() != Instruction::AShr) {
+    bool IsLeftShift = I.getOpcode() == Instruction::Shl;
+    ShiftSemantics Semantics =
+        IsLeftShift ? ShiftSemantics::Lossy : ShiftSemantics::Unsigned;
+    if (canEvaluateShifted(Op0, Op1C->getZExtValue(), IsLeftShift, Semantics,
+                           &I)) {
+      LLVM_DEBUG(
+          dbgs() << "ICE: GetShiftedValue propagating shift through expression"
+                    " to eliminate shift:\n  IN: "
+                 << *Op0 << "\n  SH: " << I << "\n");
 
-    return replaceInstUsesWith(
-        I, getShiftedValue(Op0, Op1C->getZExtValue(), IsLeftShift, *this, DL));
+      return replaceInstUsesWith(I, getShiftedValue(Op0, Op1C->getZExtValue(),
+                                                    IsLeftShift, Semantics));
+    }
   }
 
   if (Instruction *FoldedShift = foldBinOpIntoSelectOrPhi(I))
@@ -884,7 +1030,9 @@ Instruction *InstCombinerImpl::FoldShiftByConstant(Value *Op0, Constant *C1,
 
       Value *NewShift = Builder.CreateBinOp(I.getOpcode(), FalseVal, C1);
       Value *NewOp = Builder.CreateBinOp(TBO->getOpcode(), NewShift, NewRHS);
-      return SelectInst::Create(Cond, NewOp, NewShift);
+      return SelectInst::Create(
+          Cond, NewOp, NewShift, "", nullptr,
+          ProfcheckDisableMetadataFixes ? nullptr : cast<SelectInst>(Op0));
     }
   }
 
@@ -901,7 +1049,9 @@ Instruction *InstCombinerImpl::FoldShiftByConstant(Value *Op0, Constant *C1,
 
       Value *NewShift = Builder.CreateBinOp(I.getOpcode(), TrueVal, C1);
       Value *NewOp = Builder.CreateBinOp(FBO->getOpcode(), NewShift, NewRHS);
-      return SelectInst::Create(Cond, NewShift, NewOp);
+      return SelectInst::Create(
+          Cond, NewShift, NewOp, "", nullptr,
+          ProfcheckDisableMetadataFixes ? nullptr : cast<SelectInst>(Op0));
     }
   }
 
@@ -995,8 +1145,8 @@ static bool setShiftFlags(BinaryOperator &I, const SimplifyQuery &Q) {
       return true;
     }
     // Infer 'exact' flag if shift amount is cttz(x) on the same operand.
-    if (match(I.getOperand(1), m_Intrinsic<Intrinsic::cttz>(
-                                   m_Specific(I.getOperand(0)), m_Value()))) {
+    if (match(I.getOperand(1),
+              m_Cttz(m_Specific(I.getOperand(0)), m_Value()))) {
       I.setIsExact();
       return true;
     }
@@ -1021,8 +1171,7 @@ static bool setShiftFlags(BinaryOperator &I, const SimplifyQuery &Q) {
     // If we have more sign bits than maximum shift cnt we have nsw.
     if (!I.hasNoSignedWrap()) {
       if (MaxCnt < KnownAmt.countMinSignBits() ||
-          MaxCnt <
-              ComputeNumSignBits(I.getOperand(0), Q.DL, Q.AC, Q.CxtI, Q.DT)) {
+          MaxCnt < computeNumSignBits(I.getOperand(0), Q)) {
         I.setHasNoSignedWrap();
         Changed = true;
       }
@@ -1078,10 +1227,8 @@ Instruction *InstCombinerImpl::visitShl(BinaryOperator &I) {
       return BinaryOperator::CreateAnd(X, ConstantInt::get(Ty, Mask));
     }
 
-    const APInt *C1;
-    if (match(Op0, m_Exact(m_Shr(m_Value(X), m_APInt(C1)))) &&
-        C1->ult(BitWidth)) {
-      unsigned ShrAmt = C1->getZExtValue();
+    uint64_t ShrAmt;
+    if (match(Op0, m_Exact(m_Shr(m_Value(X), m_ShiftAmt(ShrAmt))))) {
       if (ShrAmt < ShAmtC) {
         // If C1 < C: (X >>?,exact C1) << C --> X << (C - C1)
         Constant *ShiftDiff = ConstantInt::get(Ty, ShAmtC - ShrAmt);
@@ -1104,9 +1251,7 @@ Instruction *InstCombinerImpl::visitShl(BinaryOperator &I) {
       }
     }
 
-    if (match(Op0, m_OneUse(m_Shr(m_Value(X), m_APInt(C1)))) &&
-        C1->ult(BitWidth)) {
-      unsigned ShrAmt = C1->getZExtValue();
+    if (match(Op0, m_OneUse(m_Shr(m_Value(X), m_ShiftAmt(ShrAmt))))) {
       if (ShrAmt < ShAmtC) {
         // If C1 < C: (X >>? C1) << C --> (X << (C - C1)) & (-1 << C)
         Constant *ShiftDiff = ConstantInt::get(Ty, ShAmtC - ShrAmt);
@@ -1136,6 +1281,7 @@ Instruction *InstCombinerImpl::visitShl(BinaryOperator &I) {
 
     // Similar to above, but look through an intermediate trunc instruction.
     BinaryOperator *Shr;
+    const APInt *C1;
     if (match(Op0, m_OneUse(m_Trunc(m_OneUse(m_BinOp(Shr))))) &&
         match(Shr, m_Shr(m_Value(X), m_APInt(C1)))) {
       // The larger shift direction survives through the transform.
@@ -1266,11 +1412,21 @@ Instruction *InstCombinerImpl::visitShl(BinaryOperator &I) {
 
     // Canonicalize "extract lowest set bit" using cttz to and-with-negate:
     // 1 << (cttz X) --> -X & X
-    if (match(Op1,
-              m_OneUse(m_Intrinsic<Intrinsic::cttz>(m_Value(X), m_Value())))) {
+    if (match(Op1, m_OneUse(m_Cttz(m_Value(X), m_Value())))) {
       Value *NegX = Builder.CreateNeg(X, "neg");
       return BinaryOperator::CreateAnd(NegX, X);
     }
+  }
+
+  // LHS << (cttz RHS) --> (RHS & -RHS) * LHS
+  if (match(Op1, m_OneUse(m_Cttz(m_Value(X), m_Value())))) {
+    Value *NegX = Builder.CreateNeg(X, "neg");
+    Value *LowBit = Builder.CreateAnd(NegX, X);
+    auto *Mul = BinaryOperator::CreateMul(LowBit, Op0);
+    // Propagate nuw from shl if present
+    if (I.hasNoUnsignedWrap())
+      Mul->setHasNoUnsignedWrap();
+    return Mul;
   }
 
   return nullptr;
@@ -1292,6 +1448,10 @@ Instruction *InstCombinerImpl::visitLShr(BinaryOperator &I) {
   Value *X;
   const APInt *C;
   unsigned BitWidth = Ty->getScalarSizeInBits();
+
+  // lshr 1, X --> zext (X == 0)
+  if (match(Op0, m_One()))
+    return new ZExtInst(Builder.CreateIsNull(Op1), Ty);
 
   // (iN (~X) u>> (N - 1)) --> zext (X > -1)
   if (match(Op0, m_OneUse(m_Not(m_Value(X)))) &&
@@ -1363,6 +1523,13 @@ Instruction *InstCombinerImpl::visitLShr(BinaryOperator &I) {
     }
   }
 
+  // (X & (Y << Z)) >>u Z --> (X >>u Z) & Y
+  if (match(Op0, m_OneUse(m_c_And(m_Shl(m_Value(Y), m_Specific(Op1)),
+                                  m_Value(X))))) {
+    Value *NewLshr = Builder.CreateLShr(X, Op1);
+    return BinaryOperator::CreateAnd(NewLshr, Y);
+  }
+
   if (match(Op1, m_APInt(C))) {
     unsigned ShAmtC = C->getZExtValue();
     auto *II = dyn_cast<IntrinsicInst>(Op0);
@@ -1379,10 +1546,9 @@ Instruction *InstCombinerImpl::visitLShr(BinaryOperator &I) {
       return new ZExtInst(Cmp, Ty);
     }
 
-    const APInt *C1;
-    if (match(Op0, m_Shl(m_Value(X), m_APInt(C1))) && C1->ult(BitWidth)) {
-      if (C1->ult(ShAmtC)) {
-        unsigned ShlAmtC = C1->getZExtValue();
+    uint64_t ShlAmtC;
+    if (match(Op0, m_Shl(m_Value(X), m_ShiftAmt(ShlAmtC)))) {
+      if (ShlAmtC < ShAmtC) {
         Constant *ShiftDiff = ConstantInt::get(Ty, ShAmtC - ShlAmtC);
         if (cast<BinaryOperator>(Op0)->hasNoUnsignedWrap()) {
           // (X <<nuw C1) >>u C --> X >>u (C - C1)
@@ -1396,8 +1562,7 @@ Instruction *InstCombinerImpl::visitLShr(BinaryOperator &I) {
           APInt Mask(APInt::getLowBitsSet(BitWidth, BitWidth - ShAmtC));
           return BinaryOperator::CreateAnd(NewLShr, ConstantInt::get(Ty, Mask));
         }
-      } else if (C1->ugt(ShAmtC)) {
-        unsigned ShlAmtC = C1->getZExtValue();
+      } else if (ShlAmtC > ShAmtC) {
         Constant *ShiftDiff = ConstantInt::get(Ty, ShlAmtC - ShAmtC);
         if (cast<BinaryOperator>(Op0)->hasNoUnsignedWrap()) {
           // (X <<nuw C1) >>u C --> X <<nuw/nsw (C1 - C)
@@ -1413,7 +1578,7 @@ Instruction *InstCombinerImpl::visitLShr(BinaryOperator &I) {
           return BinaryOperator::CreateAnd(NewShl, ConstantInt::get(Ty, Mask));
         }
       } else {
-        assert(*C1 == ShAmtC);
+        assert(ShlAmtC == ShAmtC);
         // (X << C) >>u C --> X & (-1 >>u C)
         APInt Mask(APInt::getLowBitsSet(BitWidth, BitWidth - ShAmtC));
         return BinaryOperator::CreateAnd(X, ConstantInt::get(Ty, Mask));
@@ -1449,7 +1614,9 @@ Instruction *InstCombinerImpl::visitLShr(BinaryOperator &I) {
       if (SrcTyBitWidth == 1) {
         auto *NewC = ConstantInt::get(
             Ty, APInt::getLowBitsSet(BitWidth, BitWidth - ShAmtC));
-        return SelectInst::Create(X, NewC, ConstantInt::getNullValue(Ty));
+        auto *SI = SelectInst::Create(X, NewC, ConstantInt::getNullValue(Ty));
+        setExplicitlyUnknownBranchWeightsIfProfiled(*SI, DEBUG_TYPE, &F);
+        return SI;
       }
 
       if ((!Ty->isIntegerTy() || shouldChangeType(Ty, X->getType())) &&
@@ -1494,6 +1661,7 @@ Instruction *InstCombinerImpl::visitLShr(BinaryOperator &I) {
     }
 
     Instruction *TruncSrc;
+    const APInt *C1;
     if (match(Op0, m_OneUse(m_Trunc(m_Instruction(TruncSrc)))) &&
         match(TruncSrc, m_LShr(m_Value(X), m_APInt(C1)))) {
       unsigned SrcWidth = X->getType()->getScalarSizeInBits();
@@ -1519,7 +1687,7 @@ Instruction *InstCombinerImpl::visitLShr(BinaryOperator &I) {
     const APInt *MulC;
     if (match(Op0, m_NUWMul(m_Value(X), m_APInt(MulC)))) {
       if (BitWidth > 2 && (*MulC - 1).isPowerOf2() &&
-          MulC->logBase2() == ShAmtC) {
+          (*MulC - 1).logBase2() == ShAmtC) {
         // Look for a "splat" mul pattern - it replicates bits across each half
         // of a value, so a right shift simplifies back to just X:
         // lshr i[2N] (mul nuw X, (2^N)+1), N --> X
@@ -1558,7 +1726,7 @@ Instruction *InstCombinerImpl::visitLShr(BinaryOperator &I) {
     // lshr (mul nsw (X, 2^N + 1)), N -> add nsw (X, lshr(X, N))
     if (match(Op0, m_OneUse(m_NSWMul(m_Value(X), m_APInt(MulC))))) {
       if (BitWidth > 2 && (*MulC - 1).isPowerOf2() &&
-          MulC->logBase2() == ShAmtC) {
+          (*MulC - 1).logBase2() == ShAmtC) {
         return BinaryOperator::CreateNSWAdd(
             X, Builder.CreateLShr(X, ConstantInt::get(Ty, ShAmtC), "",
                                   I.isExact()));
@@ -1586,18 +1754,6 @@ Instruction *InstCombinerImpl::visitLShr(BinaryOperator &I) {
         }
       }
     }
-
-    // Reduce add-carry of bools to logic:
-    // ((zext BoolX) + (zext BoolY)) >> 1 --> zext (BoolX && BoolY)
-    Value *BoolX, *BoolY;
-    if (ShAmtC == 1 && match(Op0, m_Add(m_Value(X), m_Value(Y))) &&
-        match(X, m_ZExt(m_Value(BoolX))) && match(Y, m_ZExt(m_Value(BoolY))) &&
-        BoolX->getType()->isIntOrIntVectorTy(1) &&
-        BoolY->getType()->isIntOrIntVectorTy(1) &&
-        (X->hasOneUse() || Y->hasOneUse() || Op0->hasOneUse())) {
-      Value *And = Builder.CreateAnd(BoolX, BoolY);
-      return new ZExtInst(And, Ty);
-    }
   }
 
   const SimplifyQuery Q = SQ.getWithInstruction(&I);
@@ -1624,7 +1780,7 @@ Instruction *InstCombinerImpl::visitLShr(BinaryOperator &I) {
   Value *Shl0_Op0, *Shl0_Op1, *Shl1_Op1;
   BinaryOperator *Shl1;
   if (match(Op0, m_Shl(m_Value(Shl0_Op0), m_Value(Shl0_Op1))) &&
-      match(Op1, m_Intrinsic<Intrinsic::cttz>(m_BinOp(Shl1))) &&
+      match(Op1, m_Cttz(m_BinOp(Shl1), m_Value())) &&
       match(Shl1, m_Shl(m_Specific(Shl0_Op0), m_Value(Shl1_Op1))) &&
       isKnownToBeAPowerOfTwo(Shl0_Op0, /*OrZero=*/true, &I)) {
     auto *Shl0 = cast<BinaryOperator>(Op0);
@@ -1647,10 +1803,8 @@ InstCombinerImpl::foldVariableSignZeroExtensionOfVariableHighBitExtract(
 
   // Check that constant C is a splat of the element-wise bitwidth of V.
   auto BitWidthSplat = [](Constant *C, Value *V) {
-    return match(
-        C, m_SpecificInt_ICMP(ICmpInst::Predicate::ICMP_EQ,
-                              APInt(C->getType()->getScalarSizeInBits(),
-                                    V->getType()->getScalarSizeInBits())));
+    return match(C,
+                 m_SpecificIntAllowPoison(V->getType()->getScalarSizeInBits()));
   };
 
   // It should look like variable-length sign-extension on the outside:
@@ -1722,9 +1876,8 @@ Instruction *InstCombinerImpl::visitAShr(BinaryOperator &I) {
   Value *Op0 = I.getOperand(0), *Op1 = I.getOperand(1);
   Type *Ty = I.getType();
   unsigned BitWidth = Ty->getScalarSizeInBits();
-  const APInt *ShAmtAPInt;
-  if (match(Op1, m_APInt(ShAmtAPInt)) && ShAmtAPInt->ult(BitWidth)) {
-    unsigned ShAmt = ShAmtAPInt->getZExtValue();
+  uint64_t ShAmt;
+  if (match(Op1, m_ShiftAmt(ShAmt))) {
 
     // If the shift amount equals the difference in width of the destination
     // and source scalar types:
@@ -1736,10 +1889,8 @@ Instruction *InstCombinerImpl::visitAShr(BinaryOperator &I) {
 
     // We can't handle (X << C1) >>s C2. It shifts arbitrary bits in. However,
     // we can handle (X <<nsw C1) >>s C2 since it only shifts in sign bits.
-    const APInt *ShOp1;
-    if (match(Op0, m_NSWShl(m_Value(X), m_APInt(ShOp1))) &&
-        ShOp1->ult(BitWidth)) {
-      unsigned ShlAmt = ShOp1->getZExtValue();
+    uint64_t ShlAmt;
+    if (match(Op0, m_NSWShl(m_Value(X), m_ShiftAmt(ShlAmt)))) {
       if (ShlAmt < ShAmt) {
         // (X <<nsw C1) >>s C2 --> X >>s (C2 - C1)
         Constant *ShiftDiff = ConstantInt::get(Ty, ShAmt - ShlAmt);
@@ -1756,11 +1907,10 @@ Instruction *InstCombinerImpl::visitAShr(BinaryOperator &I) {
       }
     }
 
-    if (match(Op0, m_AShr(m_Value(X), m_APInt(ShOp1))) &&
-        ShOp1->ult(BitWidth)) {
-      unsigned AmtSum = ShAmt + ShOp1->getZExtValue();
+    uint64_t InnerShAmt;
+    if (match(Op0, m_AShr(m_Value(X), m_ShiftAmt(InnerShAmt)))) {
       // Oversized arithmetic shifts replicate the sign bit.
-      AmtSum = std::min(AmtSum, BitWidth - 1);
+      uint64_t AmtSum = std::min<uint64_t>(ShAmt + InnerShAmt, BitWidth - 1);
       // (X >>s C1) >>s C2 --> X >>s (C1 + C2)
       return BinaryOperator::CreateAShr(X, ConstantInt::get(Ty, AmtSum));
     }
@@ -1769,7 +1919,7 @@ Instruction *InstCombinerImpl::visitAShr(BinaryOperator &I) {
         (Ty->isVectorTy() || shouldChangeType(Ty, X->getType()))) {
       // ashr (sext X), C --> sext (ashr X, C')
       Type *SrcTy = X->getType();
-      ShAmt = std::min(ShAmt, SrcTy->getScalarSizeInBits() - 1);
+      ShAmt = std::min<uint64_t>(ShAmt, SrcTy->getScalarSizeInBits() - 1);
       Value *NewSh = Builder.CreateAShr(X, ConstantInt::get(SrcTy, ShAmt));
       return new SExtInst(NewSh, Ty);
     }
@@ -1793,7 +1943,7 @@ Instruction *InstCombinerImpl::visitAShr(BinaryOperator &I) {
     const APInt *MulC;
     if (match(Op0, m_OneUse(m_NSWMul(m_Value(X), m_APInt(MulC)))) &&
         (BitWidth > 2 && (*MulC - 1).isPowerOf2() &&
-         MulC->logBase2() == ShAmt &&
+         (*MulC - 1).logBase2() == ShAmt &&
          (ShAmt < BitWidth - 1))) /* Minus 1 for the sign bit */ {
 
       // ashr (mul nsw (X, 2^N + 1)), N -> add nsw (X, ashr(X, N))

@@ -1,9 +1,9 @@
 // REQUIRES: amdgpu-registered-target
-// RUN: %clang_cc1 -triple amdgcn-- -target-cpu tahiti -verify -S -o - %s
-// RUN: %clang_cc1 -triple amdgcn-- -target-cpu hawaii -verify -S -o - %s
-// RUN: %clang_cc1 -triple amdgcn-- -target-cpu fiji -verify -S -o - %s
-// RUN: %clang_cc1 -triple amdgcn-- -target-cpu gfx900 -verify -S -o - %s
-// RUN: %clang_cc1 -triple amdgcn-- -target-cpu gfx908 -verify -S -o - %s
+// RUN: %clang_cc1 -triple amdgpu6.00-- -verify -S -o - %s
+// RUN: %clang_cc1 -triple amdgpu7.01-- -verify -S -o - %s
+// RUN: %clang_cc1 -triple amdgpu8.03-- -verify -S -o - %s
+// RUN: %clang_cc1 -triple amdgpu9.00-- -verify -S -o - %s
+// RUN: %clang_cc1 -triple amdgpu9.08-- -verify -S -o - %s
 
 #pragma OPENCL EXTENSION cl_khr_fp16 : enable
 
@@ -18,6 +18,7 @@ void test(global uint* out, uint a, uint b, uint c, uint d) {
   *out = __builtin_amdgcn_permlane16(a, b, c, d, 1, 1); // expected-error {{'__builtin_amdgcn_permlane16' needs target feature gfx10-insts}}
   *out = __builtin_amdgcn_permlanex16(a, b, c, d, 1, 1);  // expected-error {{'__builtin_amdgcn_permlanex16' needs target feature gfx10-insts}}
   *out = __builtin_amdgcn_mov_dpp8(a, 1);  // expected-error {{'__builtin_amdgcn_mov_dpp8' needs target feature gfx10-insts}}
+  __builtin_amdgcn_s_wait_idle(); // expected-error {{'__builtin_amdgcn_s_wait_idle' needs target feature gfx10-insts}}
 }
 
 void test_mov_dpp8(global int* out, int src, int i, int2 i2, struct S s, float _Complex fc)

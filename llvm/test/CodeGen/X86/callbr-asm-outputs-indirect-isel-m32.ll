@@ -2,7 +2,7 @@
 ; FIXME(ndesaulniers): get this test to pass with -verify-machineinstrs
 ; enabled. https://github.com/llvm/llvm-project/issues/60827
 ; RUN: llc -mtriple=i386-linux-gnu %s -o - -stop-after=finalize-isel \
-; RUN:   -verify-machineinstrs=0 -start-before=x86-isel | FileCheck %s
+; RUN:   -verify-machineinstrs=0 -disable-mir-output-verify -start-before=x86-isel | FileCheck %s
 
 define i8 @emulator_cmpxchg_emulated() {
   ; CHECK-LABEL: name: emulator_cmpxchg_emulated
@@ -11,7 +11,7 @@ define i8 @emulator_cmpxchg_emulated() {
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[MOV32rm:%[0-9]+]]:gr32 = MOV32rm $noreg, 1, $noreg, 0, $noreg :: (load (s32) from `ptr null`, align 8)
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr32_norex2 = COPY [[MOV32rm]]
-  ; CHECK-NEXT:   INLINEASM_BR &"", 16 /* maystore attdialect */, 2359306 /* regdef:GR32 */, def %2, 2686986 /* regdef:GR32_NOREX2 */, def %3, 2147549193 /* reguse tiedto:$1 */, [[COPY]](tied-def 5), 13 /* imm */, %bb.2
+  ; CHECK-NEXT:   INLINEASM_BR &"", maystore attdialect, regdef:GR32, def %2, regdef:GR32_NOREX2, def %3, reguse tiedto:$1, [[COPY]](tied-def 5), imm, %bb.2
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gr32 = COPY $eflags
   ; CHECK-NEXT:   $eflags = COPY [[COPY1]]
   ; CHECK-NEXT:   [[SETCCr:%[0-9]+]]:gr8 = SETCCr 4, implicit $eflags
@@ -22,7 +22,7 @@ define i8 @emulator_cmpxchg_emulated() {
   ; CHECK-NEXT:   $al = COPY [[SETCCr]]
   ; CHECK-NEXT:   RET 0, $al
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.2.efaultu64.split (inlineasm-br-indirect-target):
+  ; CHECK-NEXT: bb.2.efaultu64.split (label-must-be-emitted, inlineasm-br-indirect-target):
   ; CHECK-NEXT:   [[SETCCr1:%[0-9]+]]:gr8 = SETCCr 4, implicit $eflags
   ; CHECK-NEXT:   $al = COPY [[SETCCr1]]
   ; CHECK-NEXT:   RET 0, $al
@@ -51,7 +51,7 @@ define i32 @emulator_cmpxchg_emulated2() {
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[MOV32rm:%[0-9]+]]:gr32 = MOV32rm $noreg, 1, $noreg, 0, $noreg :: (load (s32) from `ptr null`, align 8)
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr32_norex2 = COPY [[MOV32rm]]
-  ; CHECK-NEXT:   INLINEASM_BR &"", 16 /* maystore attdialect */, 2359306 /* regdef:GR32 */, def %2, 2686986 /* regdef:GR32_NOREX2 */, def %3, 2147549193 /* reguse tiedto:$1 */, [[COPY]](tied-def 5), 13 /* imm */, %bb.2
+  ; CHECK-NEXT:   INLINEASM_BR &"", maystore attdialect, regdef:GR32, def %2, regdef:GR32_NOREX2, def %3, reguse tiedto:$1, [[COPY]](tied-def 5), imm, %bb.2
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gr32 = COPY $eflags
   ; CHECK-NEXT:   $eflags = COPY [[COPY1]]
   ; CHECK-NEXT:   [[SETCCr:%[0-9]+]]:gr8 = SETCCr 4, implicit $eflags
@@ -62,7 +62,7 @@ define i32 @emulator_cmpxchg_emulated2() {
   ; CHECK-NEXT:   $eax = COPY [[COPY2]]
   ; CHECK-NEXT:   RET 0, $eax
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.2.efaultu64.split (inlineasm-br-indirect-target):
+  ; CHECK-NEXT: bb.2.efaultu64.split (label-must-be-emitted, inlineasm-br-indirect-target):
   ; CHECK-NEXT:   $eax = COPY %3
   ; CHECK-NEXT:   RET 0, $eax
 entry:
@@ -87,7 +87,7 @@ define i64 @multireg() {
   ; CHECK: bb.0.entry:
   ; CHECK-NEXT:   successors: %bb.1(0x80000000), %bb.2(0x00000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   INLINEASM_BR &"", 0 /* attdialect */, 18 /* regdef */, implicit-def $eax, implicit-def $edx, 13 /* imm */, %bb.2
+  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef ops:2, implicit-def $eax, implicit-def $edx, imm, %bb.2
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr32 = COPY $eax
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gr32 = COPY $edx
   ; CHECK-NEXT:   [[COPY2:%[0-9]+]]:gr32 = COPY [[COPY1]]
@@ -99,7 +99,7 @@ define i64 @multireg() {
   ; CHECK-NEXT:   $edx = COPY [[COPY2]]
   ; CHECK-NEXT:   RET 0, $eax, $edx
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT: bb.2.split (inlineasm-br-indirect-target):
+  ; CHECK-NEXT: bb.2.split (label-must-be-emitted, inlineasm-br-indirect-target):
   ; CHECK-NEXT:   liveins: $eax, $edx
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY4:%[0-9]+]]:gr32 = COPY $eax
@@ -115,5 +115,44 @@ split:
   %1 = call i64 @llvm.callbr.landingpad.i64(i64 %0)
   ret i64 %1
 }
+; A double in a pair of general-purpose registers, which the indirect target
+; reassembles.
+define double @double_in_gprs(i64 %x) {
+  ; CHECK-LABEL: name: double_in_gprs
+  ; CHECK: bb.0.entry:
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000), %bb.2(0x00000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   [[MOV32rm:%[0-9]+]]:gr32 = MOV32rm %fixed-stack.1, 1, $noreg, 0, $noreg :: (load (s32) from %fixed-stack.1, align 16)
+  ; CHECK-NEXT:   [[MOV32rm1:%[0-9]+]]:gr32 = MOV32rm %fixed-stack.0, 1, $noreg, 0, $noreg :: (load (s32) from %fixed-stack.0)
+  ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gr32_norex2 = COPY [[MOV32rm]]
+  ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gr32_norex2 = COPY [[MOV32rm1]]
+  ; CHECK-NEXT:   INLINEASM_BR &"", attdialect, regdef:GR32_NOREX2 ops:2, def %1, def %2, reguse tiedto:$0 ops:2, [[COPY]](tied-def 3), [[COPY1]](tied-def 4), imm, %bb.2
+  ; CHECK-NEXT:   MOV32mr %stack.0, 1, $noreg, 4, $noreg, %2 :: (store (s32) into %stack.0 + 4, basealign 8)
+  ; CHECK-NEXT:   MOV32mr %stack.0, 1, $noreg, 0, $noreg, %1 :: (store (s32) into %stack.0, align 8)
+  ; CHECK-NEXT:   [[LD_Fp64m:%[0-9]+]]:rfp64 = nofpexcept LD_Fp64m %stack.0, 1, $noreg, 0, $noreg, implicit-def dead $fpsw, implicit $fpcw :: (load (s64) from %stack.0)
+  ; CHECK-NEXT:   JMP_1 %bb.1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1.cleanup:
+  ; CHECK-NEXT:   [[LD_Fp064_:%[0-9]+]]:rfp64 = nofpexcept LD_Fp064 implicit-def dead $fpsw, implicit $fpcw
+  ; CHECK-NEXT:   RET 0, [[LD_Fp064_]]
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2.z.split (label-must-be-emitted, inlineasm-br-indirect-target):
+  ; CHECK-NEXT:   MOV32mr %stack.1, 1, $noreg, 0, $noreg, %1 :: (store (s32) into %stack.1, align 8)
+  ; CHECK-NEXT:   MOV32mr %stack.1, 1, $noreg, 4, $noreg, %2 :: (store (s32) into %stack.1 + 4, basealign 8)
+  ; CHECK-NEXT:   [[LD_Fp64m1:%[0-9]+]]:rfp64 = nofpexcept LD_Fp64m %stack.1, 1, $noreg, 0, $noreg, implicit-def dead $fpsw, implicit $fpcw :: (load (s64) from %stack.1)
+  ; CHECK-NEXT:   RET 0, [[LD_Fp64m1]]
+entry:
+  %direct = callbr double asm "", "=r,0,!i"(i64 %x)
+          to label %cleanup [label %z.split]
+
+cleanup:
+  ret double 0.000000e+00
+
+z.split:
+  %indirect = call double @llvm.callbr.landingpad.f64(double %direct)
+  ret double %indirect
+}
+
 declare i64 @llvm.callbr.landingpad.i64(i64)
+declare double @llvm.callbr.landingpad.f64(double)
 declare { i8, i32 } @llvm.callbr.landingpad.sl_i8i32s({ i8, i32 })

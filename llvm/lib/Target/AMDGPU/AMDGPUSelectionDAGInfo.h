@@ -11,13 +11,40 @@
 
 #include "llvm/CodeGen/SelectionDAGTargetInfo.h"
 
-namespace llvm {
+#define GET_SDNODE_ENUM
+#include "AMDGPUGenSDNodeInfo.inc"
 
-class AMDGPUSelectionDAGInfo : public SelectionDAGTargetInfo {
+namespace llvm {
+namespace AMDGPUISD {
+
+enum NodeType : unsigned {
+  // Convert a unswizzled wave uniform stack address to an address compatible
+  // with a vector offset for use in stack access.
+  WAVE_ADDRESS = GENERATED_OPCODE_END,
+
+  MAD_U64_U32,
+  MAD_I64_I32,
+};
+
+} // namespace AMDGPUISD
+
+class AMDGPUSelectionDAGInfo : public SelectionDAGGenTargetInfo {
 public:
+  AMDGPUSelectionDAGInfo();
+
   ~AMDGPUSelectionDAGInfo() override;
 
-  bool isTargetMemoryOpcode(unsigned Opcode) const override;
+  bool disableGenericCombines(CodeGenOptLevel OptLevel) const override {
+    // Disable generic DAG combines at -O0 to preserve debuggability.
+    // This prevents optimizations like constant reassociation that would
+    // eliminate intermediate instructions users want to step through.
+    return OptLevel == CodeGenOptLevel::None;
+  }
+
+  const char *getTargetNodeName(unsigned Opcode) const override;
+
+  void verifyTargetNode(const SelectionDAG &DAG,
+                        const SDNode *N) const override;
 };
 
 } // namespace llvm

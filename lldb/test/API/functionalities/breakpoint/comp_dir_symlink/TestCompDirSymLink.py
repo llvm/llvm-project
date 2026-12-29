@@ -2,13 +2,11 @@
 Test breakpoint command with AT_comp_dir set to symbolic link.
 """
 
-
 import os
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
 from lldbsuite.test import lldbutil
-
 
 _EXE_NAME = "CompDirSymLink"  # Must match Makefile
 _SRC_FILE = "relative.cpp"
@@ -16,6 +14,8 @@ _COMP_DIR_SYM_LINK_PROP = "symbols.debug-info-symlink-paths"
 
 
 class CompDirSymLinkTestCase(TestBase):
+    SHARED_BUILD_TESTCASE = False
+
     def setUp(self):
         # Call super's setUp().
         TestBase.setUp(self)

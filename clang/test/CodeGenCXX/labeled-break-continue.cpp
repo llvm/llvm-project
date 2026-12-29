@@ -1,4 +1,4 @@
-// RUN: %clang_cc1 -fnamed-loops -triple x86_64-unknown-linux -std=c++20 -emit-llvm -o - %s | FileCheck %s
+// RUN: %clang_cc1 -triple x86_64-unknown-linux -std=c++2d -emit-llvm -o - %s | FileCheck %s
 
 static int a[10]{};
 struct NonTrivialDestructor {
@@ -18,7 +18,7 @@ bool h();
 // CHECK: x:
 // CHECK:   store ptr @_ZL1a, ptr %__range1, align 8
 // CHECK:   store ptr @_ZL1a, ptr %__begin1, align 8
-// CHECK:   store ptr getelementptr inbounds (i32, ptr @_ZL1a, i64 10), ptr %__end1, align 8
+// CHECK:   store ptr getelementptr inbounds nuw (i8, ptr @_ZL1a, i64 40), ptr %__end1, align 8
 // CHECK:   br label %for.cond
 // CHECK: for.cond:
 // CHECK:   %0 = load ptr, ptr %__begin1, align 8
@@ -44,7 +44,7 @@ bool h();
 // CHECK:   br label %for.inc
 // CHECK: for.inc:
 // CHECK:   %6 = load ptr, ptr %__begin1, align 8
-// CHECK:   %incdec.ptr = getelementptr inbounds nuw i32, ptr %6, i32 1
+// CHECK:   %incdec.ptr = getelementptr inbounds nuw i8, ptr %6, i64 4
 // CHECK:   store ptr %incdec.ptr, ptr %__begin1, align 8
 // CHECK:   br label %for.cond
 // CHECK: for.end:
@@ -78,7 +78,7 @@ void f1() {
 // CHECK: l2:
 // CHECK:   store ptr @_ZL1a, ptr %__range2, align 8
 // CHECK:   store ptr @_ZL1a, ptr %__begin2, align 8
-// CHECK:   store ptr getelementptr inbounds (i32, ptr @_ZL1a, i64 10), ptr %__end2, align 8
+// CHECK:   store ptr getelementptr inbounds nuw (i8, ptr @_ZL1a, i64 40), ptr %__end2, align 8
 // CHECK:   br label %for.cond
 // CHECK: for.cond:
 // CHECK:   %0 = load ptr, ptr %__begin2, align 8
@@ -132,7 +132,7 @@ void f1() {
 // CHECK:   br label %for.inc
 // CHECK: for.inc:
 // CHECK:   %8 = load ptr, ptr %__begin2, align 8
-// CHECK:   %incdec.ptr = getelementptr inbounds nuw i32, ptr %8, i32 1
+// CHECK:   %incdec.ptr = getelementptr inbounds nuw i8, ptr %8, i64 4
 // CHECK:   store ptr %incdec.ptr, ptr %__begin2, align 8
 // CHECK:   br label %for.cond
 // CHECK: for.end:

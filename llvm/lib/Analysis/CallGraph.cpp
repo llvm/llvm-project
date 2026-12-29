@@ -10,6 +10,7 @@
 #include "llvm/ADT/SCCIterator.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/Config/llvm-config.h"
 #include "llvm/IR/AbstractCallSite.h"
 #include "llvm/IR/Function.h"
@@ -94,19 +95,17 @@ void CallGraph::populateCallGraphNode(CallGraphNode *Node) {
 
   // Look for calls by this function.
   for (BasicBlock &BB : *F)
-    for (Instruction &I : BB) {
-      if (auto *Call = dyn_cast<CallBase>(&I)) {
-        const Function *Callee = Call->getCalledFunction();
-        if (!Callee)
-          Node->addCalledFunction(Call, CallsExternalNode.get());
-        else
-          Node->addCalledFunction(Call, getOrInsertFunction(Callee));
+    for (auto &Call : make_isa_range<CallBase>(BB)) {
+      const Function *Callee = Call.getCalledFunction();
+      if (!Callee)
+        Node->addCalledFunction(&Call, CallsExternalNode.get());
+      else
+        Node->addCalledFunction(&Call, getOrInsertFunction(Callee));
 
-        // Add reference to callback functions.
-        forEachCallbackFunction(*Call, [=](Function *CB) {
-          Node->addCalledFunction(nullptr, getOrInsertFunction(CB));
-        });
-      }
+      // Add reference to callback functions.
+      forEachCallbackFunction(Call, [=](Function *CB) {
+        Node->addCalledFunction(nullptr, getOrInsertFunction(CB));
+      });
     }
 }
 
@@ -273,16 +272,11 @@ PreservedAnalyses CallGraphSCCsPrinterPass::run(Module &M,
        ++SCCI) {
     const std::vector<CallGraphNode *> &nextSCC = *SCCI;
     OS << "\nSCC #" << ++sccNum << ": ";
-    bool First = true;
-    for (CallGraphNode *CGN : nextSCC) {
-      if (First)
-        First = false;
-      else
-        OS << ", ";
-      OS << (CGN->getFunction() ? CGN->getFunction()->getName()
+    ListSeparator LS;
+    for (CallGraphNode *CGN : nextSCC)
+      OS << LS
+         << (CGN->getFunction() ? CGN->getFunction()->getName()
                                 : "external node");
-    }
-
     if (nextSCC.size() == 1 && SCCI.hasCycle())
       OS << " (Has self-loop).";
   }

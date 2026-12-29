@@ -61,6 +61,11 @@ void ReservedMemoryDefault::releaseImpl() {
   ::scudo::unmap(reinterpret_cast<void *>(Base), Capacity, UNMAP_ALL, &Data);
 }
 
+// Not supported by default
+s64 MemMapDefault::getResidentPagesImpl(UNUSED uptr From, UNUSED uptr Size) {
+  return -1;
+}
+
 bool ReservedMemoryDefault::createImpl(uptr Addr, uptr Size, const char *Name,
                                        uptr Flags) {
   void *Reserved = ::scudo::map(reinterpret_cast<void *>(Addr), Size, Name,
@@ -72,6 +77,15 @@ bool ReservedMemoryDefault::createImpl(uptr Addr, uptr Size, const char *Name,
   Capacity = Size;
 
   return true;
+}
+
+// Not supported by default
+bool ReservedMemoryDefault::createAlignedImpl(UNUSED uptr Addr,
+                                              UNUSED uptr Size,
+                                              UNUSED uptr Alignment,
+                                              UNUSED const char *Name,
+                                              UNUSED uptr Flags) {
+  return false;
 }
 
 ReservedMemoryDefault::MemMapT ReservedMemoryDefault::dispatchImpl(uptr Addr,

@@ -38,25 +38,24 @@
 
 // CK12-LABEL: @.__omp_offloading_{{.*}}implicit_maps_float_complex{{.*}}_l{{[0-9]+}}.region_id = weak constant i8 0
 
-// CK12-DAG: [[SIZES:@.+]] = {{.+}}constant [1 x i64] [i64 8]
+// CK12-DAG: [[SIZES:@.+]] = {{.+}}constant [2 x i64] [i64 8, i64 0]
 // Map types: OMP_MAP_PRIVATE_VAL + OMP_MAP_TARGET_PARAM | OMP_MAP_IMPLICIT = 800
-// CK12-64-DAG: [[TYPES:@.+]] = {{.+}}constant [1 x i64] [i64 800]
+// CK12-64-DAG: [[TYPES:@.+]] = {{.+}}constant [2 x i64] [i64 800, i64 288]
 // Map types: OMP_MAP_TO  | OMP_MAP_PRIVATE | OMP_MAP_TARGET_PARAM | OMP_MAP_IMPLICIT = 673
-// CK12-32-DAG: [[TYPES:@.+]] = {{.+}}constant [1 x i64] [i64 673]
+// CK12-32-DAG: [[TYPES:@.+]] = {{.+}}constant [2 x i64] [i64 673, i64 288]
 
 // CK12-LABEL: implicit_maps_float_complex{{.*}}(
 void implicit_maps_float_complex (int a){
   float _Complex fc = (float)a;
 
 // CK12-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK12-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK12-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK12-DAG: [[PGEP:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK12-DAG: store ptr [[PGEP:%.+]], ptr [[BPARG]]
-// CK12-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK12-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK12-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK12-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK12-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK12-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK12-64-DAG: [[PGEP:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK12-32-DAG: [[PGEP:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK12-DAG: store ptr [[PS:%[^,]+]], ptr [[PGEP]]
+// CK12-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK12-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 
 // CK12-64-DAG: store i[[sz:64|32]] [[VAL:%[^,]+]], ptr [[BP1]]
 // CK12-64-DAG: store i[[sz]] [[VAL]], ptr [[P1]]
@@ -66,23 +65,23 @@ void implicit_maps_float_complex (int a){
 // CK12-32-DAG: store ptr [[DECL:%[^,]+]], ptr [[BP1]]
 // CK12-32-DAG: store ptr [[DECL]], ptr [[P1]]
 
-// CK12-64: call void [[KERNEL:@.+]](i[[sz]] [[VAL]])
-// CK12-32: call void [[KERNEL:@.+]](ptr [[DECL]])
+// CK12-64: call void [[KERNEL:@.+]](i[[sz]] [[VAL]], ptr null)
+// CK12-32: call void [[KERNEL:@.+]](ptr [[DECL]], ptr null)
 #pragma omp target
   {
     fc *= fc;
   }
 }
 
-// CK12-64: define internal void [[KERNEL]](i[[sz]] noundef [[ARG:%.+]])
+// CK12-64: define internal void [[KERNEL]](i[[sz]] noundef [[ARG:%.+]], ptr {{[^)]*}})
 // CK12-64: [[ADDR:%.+]] = alloca i[[sz]],
 // CK12-64: store i[[sz]] [[ARG]], ptr [[ADDR]],
-// CK12-64: {{.+}} = getelementptr inbounds nuw { float, float }, ptr [[ADDR]], i32 0, i32 0
+// CK12-64: {{.+}} = getelementptr inbounds nuw i8, ptr [[ADDR]], i64 0
 
-// CK12-32: define internal void [[KERNEL]](ptr {{.+}}[[ARG:%.+]])
+// CK12-32: define internal void [[KERNEL]](ptr {{.+}}[[ARG:%.+]], ptr {{[^)]*}})
 // CK12-32: [[ADDR:%.+]] = alloca ptr,
 // CK12-32: store ptr [[ARG]], ptr [[ADDR]],
 // CK12-32: [[REF:%.+]] = load ptr, ptr [[ADDR]],
-// CK12-32: {{.+}} = getelementptr inbounds nuw { float, float }, ptr [[REF]], i32 0, i32 0
+// CK12-32: {{.+}} = getelementptr inbounds nuw i8, ptr [[REF]], i32 0
 #endif // CK12
 #endif

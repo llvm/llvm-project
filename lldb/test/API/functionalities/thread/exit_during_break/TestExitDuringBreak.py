@@ -2,13 +2,13 @@
 Test number of threads.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
 from lldbsuite.test import lldbutil
 
 
+@requireThreadSupport
 class ExitDuringBreakpointTestCase(TestBase):
     def setUp(self):
         # Call super's setUp().

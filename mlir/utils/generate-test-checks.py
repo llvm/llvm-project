@@ -45,23 +45,28 @@ ADVERT_END = """
 
 
 # Regex command to match an SSA identifier.
-SSA_RE_STR = "[0-9]+|[a-zA-Z$._-][a-zA-Z0-9$._-]*"
+SSA_RE_STR = "(?:[0-9]+|[a-zA-Z$._-][a-zA-Z0-9$._-]*)"
 SSA_RE = re.compile(SSA_RE_STR)
 
 # Regex matching `dialect.op_name` (e.g. `vector.transfer_read`).
 SSA_OP_NAME_RE = re.compile(r"\b(?:\s=\s[a-z_]+)[.]([a-z_]+)\b")
 
 # Regex matching the left-hand side of an assignment
-SSA_RESULTS_STR = r'\s*(%' + SSA_RE_STR + r')(\s*,\s*(%' + SSA_RE_STR + r'))*\s*='
+SSA_RESULTS_STR = r"\s*(%" + SSA_RE_STR + r")(\s*,\s*(%" + SSA_RE_STR + r"))*\s*="
 SSA_RESULTS_RE = re.compile(SSA_RESULTS_STR)
 
 # Regex matching attributes
-ATTR_RE_STR = r'(#[a-zA-Z._-][a-zA-Z0-9._-]*)'
+ATTR_RE_STR = r"(#[a-zA-Z._-][a-zA-Z0-9._-]*)"
 ATTR_RE = re.compile(ATTR_RE_STR)
 
 # Regex matching the left-hand side of an attribute definition
-ATTR_DEF_RE_STR = r'\s*' + ATTR_RE_STR + r'\s*='
+ATTR_DEF_RE_STR = r"\s*" + ATTR_RE_STR + r"\s*="
 ATTR_DEF_RE = re.compile(ATTR_DEF_RE_STR)
+
+# Regex matching a FileCheck attribute variable reference produced by this script,
+# e.g. #[[$ATTR_0]] or #[[$ATTR_0:.+]].  Used to detect references that cannot
+# appear in a CHECK-LABEL line (CHECK-LABEL does not support variable references).
+ATTR_REF_IN_LABEL_RE = re.compile(r"(#\[\[\$[^\]]*\]\])")
 
 
 # Class used to generate and manage string substitution blocks for SSA value
@@ -80,7 +85,7 @@ class VariableNamer:
         self.generate_in_parent_scope_left = 0
 
         # Parse variable names
-        self.variable_names = [name.upper() for name in variable_names.split(',')]
+        self.variable_names = [name.upper() for name in variable_names.split(",")]
         self.used_variable_names = set()
 
     # Generate the following 'n' variable names in the parent scope.
@@ -120,11 +125,11 @@ class VariableNamer:
         if self.generate_in_parent_scope_left > 0:
             self.generate_in_parent_scope_left -= 1
             scope = len(self.scopes) - 2
-        assert(scope >= 0)
+        assert scope >= 0
 
         # Save variable
         if variable_name in self.used_variable_names:
-            raise RuntimeError(variable_name + ': duplicate variable name')
+            raise RuntimeError(variable_name + ": duplicate variable name")
         self.scopes[scope][source_variable_name] = variable_name
         self.used_variable_names.add(variable_name)
 
@@ -148,11 +153,12 @@ class VariableNamer:
         self.used_variable_names = set()
         self.op_name_counter.clear()
 
+
 class AttributeNamer:
 
     def __init__(self, attribute_names):
         self.name_counter = 0
-        self.attribute_names = [name.upper() for name in attribute_names.split(',')]
+        self.attribute_names = [name.upper() for name in attribute_names.split(",")]
         self.map = {}
         self.used_attribute_names = set()
 
@@ -160,17 +166,19 @@ class AttributeNamer:
     def generate_name(self, source_attribute_name):
 
         # Compute FileCheck name
-        attribute_name = self.attribute_names.pop(0) if len(self.attribute_names) > 0 else ''
-        if attribute_name == '':
+        attribute_name = (
+            self.attribute_names.pop(0) if len(self.attribute_names) > 0 else ""
+        )
+        if attribute_name == "":
             attribute_name = "ATTR_" + str(self.name_counter)
             self.name_counter += 1
 
         # Prepend global symbol
-        attribute_name = '$' + attribute_name
+        attribute_name = "$" + attribute_name
 
         # Save attribute
         if attribute_name in self.used_attribute_names:
-            raise RuntimeError(attribute_name + ': duplicate attribute name')
+            raise RuntimeError(attribute_name + ": duplicate attribute name")
         self.map[source_attribute_name] = attribute_name
         self.used_attribute_names.add(attribute_name)
         return attribute_name
@@ -180,12 +188,13 @@ class AttributeNamer:
     def get_name(self, source_attribute_name):
         return self.map.get(source_attribute_name)
 
+
 # Return the number of SSA results in a line of type
 #   %0, %1, ... = ...
 # The function returns 0 if there are no results.
 def get_num_ssa_results(input_line):
     m = SSA_RESULTS_RE.match(input_line)
-    return m.group().count('%') if m else 0
+    return m.group().count("%") if m else 0
 
 
 # Process a line of input that has been split at each SSA identifier '%'.
@@ -230,14 +239,11 @@ def process_line(line_chunks, variable_namer, use_ssa_name=False, strict_name_re
 
 
 # Process the source file lines. The source file doesn't have to be .mlir.
-def process_source_lines(source_lines, note, args):
+def process_source_lines(source_lines, args):
     source_split_re = re.compile(args.source_delim_regex)
 
     source_segments = [[]]
     for line in source_lines:
-        # Remove previous note.
-        if line in note:
-            continue
         # Remove previous CHECK lines.
         if line.find(args.check_prefix) != -1:
             continue
@@ -264,9 +270,10 @@ def process_attribute_definition(line, attribute_namer):
         )
     return None
 
+
 def process_attribute_references(line, attribute_namer):
 
-    output_line = ''
+    output_line = ""
     components = ATTR_RE.split(line)
     for component in components:
         m = ATTR_RE.match(component)
@@ -276,6 +283,7 @@ def process_attribute_references(line, attribute_namer):
         else:
             output_line += component
     return output_line
+
 
 # Pre-process a line of input to remove any character sequences that will be
 # problematic with FileCheck.
@@ -312,7 +320,7 @@ def main():
     parser.add_argument(
         "--source",
         type=str,
-        help="Print each CHECK chunk before each delimeter line in the source"
+        help="Print each CHECK chunk before each delimiter line in the source"
         "file, respectively. The delimeter lines are identified by "
         "--source_delim_regex.",
     )
@@ -328,17 +336,19 @@ def main():
     parser.add_argument(
         "--variable_names",
         type=str,
-        default='',
+        default="",
         help="Names to be used in FileCheck regular expression to represent SSA "
         "variables in the order they are encountered. Separate names with commas, "
-        "and leave empty entries for default names (e.g.: 'DIM,,SUM,RESULT')")
+        "and leave empty entries for default names (e.g.: 'DIM,,SUM,RESULT')",
+    )
     parser.add_argument(
         "--attribute_names",
         type=str,
-        default='',
+        default="",
         help="Names to be used in FileCheck regular expression to represent "
         "attributes in the order they are defined. Separate names with commas,"
-        "commas, and leave empty entries for default names (e.g.: 'MAP0,,,MAP1')")
+        "commas, and leave empty entries for default names (e.g.: 'MAP0,,,MAP1')",
+    )
     parser.add_argument(
         "--strict_name_re",
         type=bool,
@@ -359,9 +369,10 @@ def main():
 
     source_segments = None
     if args.source:
-        source_segments = process_source_lines(
-            [l.rstrip() for l in open(args.source, "r")], autogenerated_note, args
-        )
+        with open(args.source, "r") as f:
+            raw_source = f.read().replace(autogenerated_note, "")
+            raw_source_lines = [l.rstrip() for l in raw_source.splitlines()]
+        source_segments = process_source_lines(raw_source_lines, args)
 
     if args.inplace:
         assert args.output is None
@@ -448,26 +459,52 @@ def main():
             output_line += process_line(ssa_split[1:], variable_namer)
 
         else:
-            # Emit any pending attribute definitions at the start of this scope
+            # Emit any pending attribute definitions at the start of this scope.
+            # This must happen *before* re-processing the label line's attribute
+            # references below, so that names are available for substitution.
             for attr in pending_attr_defs:
                 attr_line = process_attribute_definition(attr, attribute_namer)
                 if attr_line:
                     output_segments[-1].append(attr_line)
             pending_attr_defs.clear()
 
-            # Output the first line chunk that does not contain an SSA name for the
-            # label.
-            output_line = "// " + args.check_prefix + "-LABEL: " + ssa_split[0] + "\n"
+            # Re-apply attribute reference substitution now that names have been
+            # generated by the pending attribute definitions above.  The first call
+            # at line 431 may have run before the names were defined.
+            label_prefix = process_attribute_references(ssa_split[0], attribute_namer)
+            ssa_rest = [
+                process_attribute_references(arg, attribute_namer)
+                for arg in ssa_split[1:]
+            ]
+
+            # CHECK-LABEL does not support FileCheck variable references such as
+            # #[[$ATTR_0]].  If the label prefix contains attribute references, split
+            # at the first one: keep only the text before it in the CHECK-LABEL line
+            # and move the remainder to a following CHECK-SAME line.
+            label_attr_parts = ATTR_REF_IN_LABEL_RE.split(label_prefix)
+
+            output_line = (
+                "// "
+                + args.check_prefix
+                + "-LABEL: "
+                + label_attr_parts[0].rstrip()
+                + "\n"
+            )
+
+            # Pad continuation lines to align with the end of the label prefix
+            # (capped at 20 chars to avoid excessive indentation).
+            label_length = len(label_attr_parts[0])
+            pad_depth = label_length if label_length < 21 else 4
+
+            # Emit any attribute references from the label prefix as CHECK-SAME.
+            if len(label_attr_parts) > 1:
+                output_line += "// " + args.check_prefix + "-SAME:  "
+                output_line += " " * pad_depth
+                output_line += "".join(label_attr_parts[1:]).rstrip() + "\n"
 
             # Process the rest of the input line on separate check lines.
-            for argument in ssa_split[1:]:
+            for argument in ssa_rest:
                 output_line += "// " + args.check_prefix + "-SAME:  "
-
-                # Pad to align with the original position in the line (i.e. where the label ends),
-                # unless the label is more than 20 chars long, in which case pad with 4 spaces
-                # (this is to avoid deep indentation).
-                label_length = len(ssa_split[0])
-                pad_depth = label_length if label_length < 21 else 4
                 output_line += " " * pad_depth
 
                 # Process the rest of the line. Use the original SSA name to generate the LIT

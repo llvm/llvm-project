@@ -30,7 +30,6 @@ struct TT{
 };
 
 // TCHECK: [[TT:%.+]] = type { i64, i8 }
-// TCHECK: [[S1:%.+]] = type { double }
 
 int foo(int n) {
   int a = 0;
@@ -88,22 +87,16 @@ int foo(int n) {
   }
   // make sure that private variables are generated in all cases and that we use those instances for operations inside the
   // target region
-  // TCHECK:  define weak_odr protected void @__omp_offloading_{{.+}}(ptr {{[^,]+}}, i{{[0-9]+}} noundef [[VLA:%.+]], i{{[0-9]+}} noundef [[VLA1:%.+]], i{{[0-9]+}} noundef [[VLA3:%.+]])
+  // TCHECK:  define weak_odr protected void @__omp_offloading_{{.+}}(ptr noalias noundef %__context)
   // TCHECK:  [[DYN_PTR:%.+]] = alloca ptr
-  // TCHECK:  [[VLA_ADDR:%.+]] = alloca i{{[0-9]+}},
-  // TCHECK:  [[VLA_ADDR2:%.+]] = alloca i{{[0-9]+}},
-  // TCHECK:  [[VLA_ADDR4:%.+]] = alloca i{{[0-9]+}},
   // TCHECK:  [[A:%.+]] = alloca i{{[0-9]+}},
   // TCHECK:  [[B:%.+]] = alloca [10 x float],
   // TCHECK:  [[SSTACK:%.+]] = alloca ptr,
   // TCHECK:  [[C:%.+]] = alloca [5 x [10 x double]],
   // TCHECK:  [[D:%.+]] = alloca [[TT]],
-  // TCHECK:  store i{{[0-9]+}} [[VLA]], ptr [[VLA_ADDR]],
-  // TCHECK:  store i{{[0-9]+}} [[VLA1]], ptr [[VLA_ADDR2]],
-  // TCHECK:  store i{{[0-9]+}} [[VLA3]], ptr [[VLA_ADDR4]],
-  // TCHECK:  [[VLA_ADDR_REF:%.+]] = load i{{[0-9]+}}, ptr [[VLA_ADDR]],
-  // TCHECK:  [[VLA_ADDR_REF2:%.+]] = load i{{[0-9]+}}, ptr [[VLA_ADDR2]],
-  // TCHECK:  [[VLA_ADDR_REF4:%.+]] = load i{{[0-9]+}}, ptr [[VLA_ADDR4]],
+  // TCHECK:  [[VLA_ADDR_REF:%.+]] = load i{{[0-9]+}}, ptr {{%.+}},
+  // TCHECK:  [[VLA_ADDR_REF2:%.+]] = load i{{[0-9]+}}, ptr {{%.+}},
+  // TCHECK:  [[VLA_ADDR_REF4:%.+]] = load i{{[0-9]+}}, ptr {{%.+}},
   // TCHECK:  [[RET_STACK:%.+]] = call ptr @llvm.stacksave.p0()
   // TCHECK:  store ptr [[RET_STACK]], ptr [[SSTACK]],
   // TCHECK:  [[VLA5:%.+]] = alloca float, i{{[0-9]+}} [[VLA_ADDR_REF]],
@@ -114,22 +107,22 @@ int foo(int n) {
   // TCHECK:  store i{{[0-9]+}} 1, ptr [[A]],
 
   // b[2] = 1.0
-  // TCHECK:  [[B_GEP:%.+]] = getelementptr inbounds [10 x float], ptr [[B]], i{{[0-9]+}} 0, i{{[0-9]+}} 2
+  // TCHECK:  [[B_GEP:%.+]] = getelementptr inbounds i8, ptr [[B]], i{{[0-9]+}} 8
   // TCHECK:  store float 1.0{{.*}}, ptr [[B_GEP]],
 
   // bn[3] = 1.0
-  // TCHECK:  [[BN_GEP:%.+]] = getelementptr inbounds float, ptr [[VLA5]], i{{[0-9]+}} 3
+  // TCHECK:  [[BN_GEP:%.+]] = getelementptr inbounds i8, ptr [[VLA5]], i{{[0-9]+}} 12
   // TCHECK:  store float 1.0{{.*}}, ptr [[BN_GEP]],
 
   // c[1][2] = 1.0
-  // TCHECK:  [[C_GEP1:%.+]] = getelementptr inbounds [5 x [10 x double]], ptr [[C]], i{{[0-9]+}} 0, i{{[0-9]+}} 1
-  // TCHECK:  [[C_GEP2:%.+]] = getelementptr inbounds [10 x double], ptr [[C_GEP1]], i{{[0-9]+}} 0, i{{[0-9]+}} 2
+  // TCHECK:  [[C_GEP1:%.+]] = getelementptr inbounds i8, ptr [[C]], i{{[0-9]+}} 80
+  // TCHECK:  [[C_GEP2:%.+]] = getelementptr inbounds i8, ptr [[C_GEP1]], i{{[0-9]+}} 16
   // TCHECK:  store double 1.0{{.*}}, ptr [[C_GEP2]],
 
   // cn[1][3] = 1.0
   // TCHECK:  [[CN_IND:%.+]] = mul{{.+}} i{{[0-9]+}} 1, [[VLA_ADDR_REF4]]
-  // TCHECK:  [[CN_GEP_IND:%.+]] = getelementptr inbounds double, ptr [[VLA6]], i{{[0-9]+}} [[CN_IND]]
-  // TCHECK:  [[CN_GEP_3:%.+]] = getelementptr inbounds double, ptr [[CN_GEP_IND]], i{{[0-9]+}} 3
+  // TCHECK:  [[CN_GEP_IND:%.+]] = getelementptr inbounds [8 x i8], ptr [[VLA6]], i{{[0-9]+}} [[CN_IND]]
+  // TCHECK:  [[CN_GEP_3:%.+]] = getelementptr inbounds i8, ptr [[CN_GEP_IND]], i{{[0-9]+}} 24
   // TCHECK:  store double 1.0{{.*}}, ptr [[CN_GEP_3]],
 
   // d.X = 1
@@ -192,7 +185,7 @@ int fstatic(int n) {
 // TCHECK:  store i{{[0-9]+}} 1, ptr [[A]],
 // TCHECK:  store i{{[0-9]+}} 1, ptr [[A2]],
 // TCHECK:  store i{{[0-9]+}} 1, ptr [[A3]],
-// TCHECK:  [[B_GEP:%.+]] = getelementptr inbounds [10 x i{{[0-9]+}}], ptr [[B]], i{{[0-9]+}} 0, i{{[0-9]+}} 2
+// TCHECK:  [[B_GEP:%.+]] = getelementptr inbounds i8, ptr [[B]], i{{[0-9]+}} 8
 // TCHECK:  store i{{[0-9]+}} 1, ptr [[B_GEP]],
 // TCHECK:  ret void
 
@@ -212,19 +205,15 @@ struct S1 {
     return c[1][1] + (int)b;
   }
 
-  // TCHECK: define weak_odr protected void @__omp_offloading_{{.+}}(ptr {{[^,]+}}, ptr noundef [[TH:%.+]], i{{[0-9]+}} noundef [[VLA:%.+]], i{{[0-9]+}} noundef [[VLA1:%.+]])
+  // TCHECK: define weak_odr protected void @__omp_offloading_{{.+}}(ptr noalias noundef %__context)
   // TCHECK:  [[DYN_PTR:%.+]] = alloca ptr
-  // TCHECK: [[TH_ADDR:%.+]] = alloca ptr,
-  // TCHECK: [[VLA_ADDR:%.+]] = alloca i{{[0-9]+}},
-  // TCHECK: [[VLA_ADDR2:%.+]] = alloca i{{[0-9]+}},
   // TCHECK: [[B:%.+]] = alloca i{{[0-9]+}},
   // TCHECK: [[SSTACK:%.+]] = alloca ptr,
-  // TCHECK: store ptr [[TH]], ptr [[TH_ADDR]],
-  // TCHECK: store i{{[0-9]+}} [[VLA]], ptr [[VLA_ADDR]],
-  // TCHECK: store i{{[0-9]+}} [[VLA1]], ptr [[VLA_ADDR2]],
-  // TCHECK: [[TH_ADDR_REF:%.+]] = load ptr, ptr [[TH_ADDR]],
-  // TCHECK: [[VLA_ADDR_REF:%.+]] = load i{{[0-9]+}}, ptr [[VLA_ADDR]],
-  // TCHECK: [[VLA_ADDR_REF2:%.+]] = load i{{[0-9]+}}, ptr [[VLA_ADDR2]],
+  // TCHECK: [[TH_SLOT:%.+]] = getelementptr inbounds i8, ptr {{%.+}}, {{i32|i64}} 0
+  // TCHECK: [[TH_PTR:%.+]] = load ptr, ptr [[TH_SLOT]],
+  // TCHECK: [[TH_ADDR_REF:%.+]] = load ptr, ptr [[TH_PTR]],
+  // TCHECK: [[VLA_ADDR_REF:%.+]] = load i{{[0-9]+}}, ptr {{%.+}},
+  // TCHECK: [[VLA_ADDR_REF2:%.+]] = load i{{[0-9]+}}, ptr {{%.+}},
   // TCHECK: [[RET_STACK:%.+]] = call ptr @llvm.stacksave.p0()
   // TCHECK: store ptr [[RET_STACK:%.+]], ptr [[SSTACK]],
 
@@ -234,18 +223,18 @@ struct S1 {
   // TCHECK: [[B_VAL:%.+]] = load i{{[0-9]+}}, ptr [[B]],
   // TCHECK: [[B_CONV:%.+]] = sitofp i{{[0-9]+}} [[B_VAL]] to double
   // TCHECK: [[NEW_A_VAL:%.+]] = fadd double [[B_CONV]], 1.5{{.+}}+00
-  // TCHECK: [[A_FIELD:%.+]] = getelementptr inbounds nuw [[S1]], ptr [[TH_ADDR_REF]], i{{[0-9]+}} 0, i{{[0-9]+}} 0
+  // TCHECK: [[A_FIELD:%.+]] = getelementptr inbounds nuw i8, ptr [[TH_ADDR_REF]], i{{[0-9]+}} 0
   // TCHECK: store double [[NEW_A_VAL]], ptr [[A_FIELD]],
 
   // c[1][1] = ++a;
-  // TCHECK: [[A_FIELD4:%.+]] = getelementptr inbounds nuw [[S1]], ptr [[TH_ADDR_REF]], i{{[0-9]+}} 0, i{{[0-9]+}} 0
+  // TCHECK: [[A_FIELD4:%.+]] = getelementptr inbounds nuw i8, ptr [[TH_ADDR_REF]], i{{[0-9]+}} 0
   // TCHECK: [[A_FIELD4_VAL:%.+]] = load double, ptr [[A_FIELD4]],
   // TCHECK: [[A_FIELD_INC:%.+]] = fadd double [[A_FIELD4_VAL]], 1.0{{.+}}+00
   // TCHECK: store double [[A_FIELD_INC]], ptr [[A_FIELD4]],
   // TCHECK: [[A_FIELD_INC_CONV:%.+]] = fptosi double [[A_FIELD_INC]] to i{{[0-9]+}}
   // TCHECK: [[C_IND:%.+]] = mul{{.+}} i{{[0-9]+}} 1, [[VLA_ADDR_REF2]]
-  // TCHECK: [[C_1_REF:%.+]] = getelementptr inbounds i{{[0-9]+}}, ptr [[VLA3]], i{{[0-9]+}} [[C_IND]]
-  // TCHECK: [[C_1_1_REF:%.+]] = getelementptr inbounds i{{[0-9]+}}, ptr [[C_1_REF]], i{{[0-9]+}} 1
+  // TCHECK: [[C_1_REF:%.+]] = getelementptr inbounds [2 x i8], ptr [[VLA3]], i{{[0-9]+}} [[C_IND]]
+  // TCHECK: [[C_1_1_REF:%.+]] = getelementptr inbounds i{{[0-9]+}}, ptr [[C_1_REF]], i{{[0-9]+}} 2
   // TCHECK: store i{{[0-9]+}} [[A_FIELD_INC_CONV]], ptr [[C_1_1_REF]],
 
   // finish
@@ -274,7 +263,7 @@ int bar(int n){
 // TCHECK: [[B:%.+]] = alloca [10 x i{{[0-9]+}}],
 // TCHECK: store i{{[0-9]+}} 1, ptr [[A]],
 // TCHECK: store i{{[0-9]+}} 1, ptr [[A2]],
-// TCHECK: [[B_GEP:%.+]] = getelementptr inbounds [10 x i{{[0-9]+}}], ptr [[B]], i{{[0-9]+}} 0, i{{[0-9]+}} 2
+// TCHECK: [[B_GEP:%.+]] = getelementptr inbounds i8, ptr [[B]], i{{[0-9]+}} 8
 // TCHECK: store i{{[0-9]+}} 1, ptr [[B_GEP]],
 // TCHECK: ret void
 

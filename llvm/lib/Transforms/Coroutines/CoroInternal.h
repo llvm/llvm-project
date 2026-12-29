@@ -12,8 +12,8 @@
 #define LLVM_LIB_TRANSFORMS_COROUTINES_COROINTERNAL_H
 
 #include "llvm/Analysis/TargetTransformInfo.h"
+#include "llvm/IR/CoroInstr.h"
 #include "llvm/IR/IRBuilder.h"
-#include "llvm/Transforms/Coroutines/CoroInstr.h"
 #include "llvm/Transforms/Coroutines/CoroShape.h"
 
 namespace llvm::coro {
@@ -21,7 +21,7 @@ namespace llvm::coro {
 bool isSuspendBlock(BasicBlock *BB);
 bool declaresAnyIntrinsic(const Module &M);
 bool declaresIntrinsics(const Module &M, ArrayRef<Intrinsic::ID> List);
-void replaceCoroFree(CoroIdInst *CoroId, bool Elide);
+void elideCoroFree(Value *FramePtr);
 
 /// Replaces all @llvm.coro.alloc intrinsics calls associated with a given
 /// call @llvm.coro.id instruction with boolean value false.
@@ -43,9 +43,6 @@ void salvageDebugInfo(
 struct LowererBase {
   Module &TheModule;
   LLVMContext &Context;
-  PointerType *const Int8Ptr;
-  FunctionType *const ResumeFnType;
-  ConstantPointerNull *const NullPtr;
 
   LowererBase(Module &M);
   CallInst *makeSubFnCall(Value *Arg, int Index, Instruction *InsertPt);

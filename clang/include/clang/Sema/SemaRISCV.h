@@ -39,6 +39,13 @@ public:
   void checkRVVTypeSupport(QualType Ty, SourceLocation Loc, Decl *D,
                            const llvm::StringMap<bool> &FeatureMap);
 
+  /// Check for conflicting RISC-V architecture state attributes (e.g. XSfmm
+  /// matrix state) between a caller and callee.
+  void checkConflictingStateAttributes(
+      const FunctionDecl *CallerFD, const FunctionDecl *FD,
+      FunctionType::RISCVStateValue CallerState,
+      FunctionType::RISCVStateValue CalleeState, SourceLocation Loc);
+
   bool isValidRVVBitcast(QualType srcType, QualType destType);
 
   void handleInterruptAttr(Decl *D, const ParsedAttr &AL);
@@ -56,10 +63,12 @@ public:
 
   std::unique_ptr<sema::RISCVIntrinsicManager> IntrinsicManager;
 
-  bool checkTargetVersionAttr(const StringRef Param, const SourceLocation Loc);
-  bool checkTargetClonesAttr(SmallVectorImpl<StringRef> &Params,
-                             SmallVectorImpl<SourceLocation> &Locs,
-                             SmallVectorImpl<SmallString<64>> &NewParams);
+  bool checkTargetVersionAttr(const StringRef Param, const SourceLocation Loc,
+                              SmallString<64> &NewParam);
+  bool checkTargetClonesAttr(const SmallVectorImpl<StringRef> &Params,
+                             const SmallVectorImpl<SourceLocation> &Locs,
+                             SmallVectorImpl<SmallString<64>> &NewParams,
+                             SourceLocation AttrLoc);
 };
 
 std::unique_ptr<sema::RISCVIntrinsicManager>

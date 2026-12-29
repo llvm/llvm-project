@@ -10,12 +10,14 @@ from lldbsuite.test import lldbutil
 
 
 class TestSoftwareStep(TestBase):
+    SHARED_BUILD_TESTCASE = False
+
     def do_sequence_test(self, filename, bkpt_name):
         source_file = filename + ".c"
         exe_file = filename + ".x"
 
         self.build(dictionary={"C_SOURCES": source_file, "EXE": exe_file})
-        (target, process, cur_thread, bkpt) = lldbutil.run_to_name_breakpoint(
+        target, process, cur_thread, bkpt = lldbutil.run_to_name_breakpoint(
             self, bkpt_name, exe_name=exe_file
         )
         entry_pc = cur_thread.GetFrameAtIndex(0).GetPC()

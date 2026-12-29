@@ -1,0 +1,65 @@
+<head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>{{#Name}}{{Name}}{{/Name}}{{^Name}}{{#ProjectName}}{{ProjectName}}{{/ProjectName}}{{^ProjectName}}Documentation{{/ProjectName}}{{/Name}}</title>
+    <script data-cfasync="false">
+      (function() {
+        const root = document.documentElement;
+        const savedTheme = localStorage.getItem("theme");
+        const theme = savedTheme || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        root.setAttribute("color-scheme", theme);
+        window.__clangDocTheme = theme;
+      })();
+    </script>
+    <noscript>
+        <style>
+            #themeToggle, .mobile-header { display: none !important; }
+            @media (max-width: 768px) {
+                .layout { flex-direction: column; }
+                .sidebar { display: flex !important; position: static !important; width: 100% !important; max-height: none !important; border-right: none !important; border-bottom: 1px solid var(--border); }
+            }
+        </style>
+    </noscript>
+    {{#Stylesheets}}
+        <link rel="stylesheet" type="text/css" href="{{.}}"/>
+    {{/Stylesheets}}
+    {{#Scripts}}
+        <script src="{{.}}"></script>
+    {{/Scripts}}
+    {{! Highlight.js dependency for syntax highlighting }}
+    <link id="hljs-light-theme" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/default.min.css" />
+    <link id="hljs-dark-theme" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/dark.min.css" />
+    <script>
+      const root = document.documentElement;
+      const hlLight = document.getElementById("hljs-light-theme");
+      const hlDark = document.getElementById("hljs-dark-theme");
+
+      function changeHighlightJS(theme) {
+        if (!hlLight || !hlDark) return;
+        if (theme === "dark") {
+          hlDark.disabled = false;
+          hlLight.disabled = true;
+        } else {
+          hlDark.disabled = true;
+          hlLight.disabled = false;
+        }
+      }
+
+      changeHighlightJS(window.__clangDocTheme);
+      const themeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+      // Listen to system theme changes.
+      // If the user manually toggles the theme, the theme wont change according
+      // to system changes.
+      themeQuery.addEventListener("change", (event) => {
+        if (localStorage.getItem("theme") !== null) {
+          return;
+        }
+
+        const theme = event.matches ? "dark" : "light";
+        root.setAttribute("color-scheme", theme);
+        changeHighlightJS(theme);
+      });
+    </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/cpp.min.js"></script>
+</head>

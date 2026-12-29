@@ -9,6 +9,8 @@ from lldbsuite.test_event import build_exception
 
 
 class TestBuildMethod(Base):
+    SHARED_BUILD_TESTCASE = False
+
     def setUp(self):
         super().setUp()
         self._traces = []
@@ -25,6 +27,8 @@ class TestBuildMethod(Base):
             self.build(dictionary={"CXX_SOURCES": "nonexisting-file.cpp"})
         except build_exception.BuildError as e:
             self.assertIn("nonexisting-file.cpp", str(e))
+            self.assertNotEqual(e.returncode, 0)
+            self.assertIn("Build Command Exit Code: {}".format(e.returncode), str(e))
         else:
             self.fail("BuildError not raised!")
 

@@ -16,6 +16,7 @@
 #include "sanitizer_flags.h"
 #include "sanitizer_procmaps.h"
 #include "sanitizer_report_decorator.h"
+#include "sanitizer_report_receiver.h"
 #include "sanitizer_stacktrace.h"
 #include "sanitizer_stacktrace_printer.h"
 #include "sanitizer_symbolizer.h"
@@ -39,6 +40,12 @@ static bool FrameIsInternal(const SymbolizedStack *frame) {
                internal_strstr(file, "/include/c++/") ||
                internal_strstr(file, "/include/g++")))
     return true;
+  // Frames from the LLVM C++ runtime libraries themselves, e.g. libc++'s
+  // std::__new_at_least, which sits between the user and operator new when
+  // allocating through std::allocator.
+  if (file && (internal_strstr(file, "/libcxx/src/") ||
+               internal_strstr(file, "/libcxxabi/src/")))
+    return true;
   if (file && internal_strstr(file, "\\compiler-rt\\lib\\"))
     return true;
   if (module && (internal_strstr(module, "libclang_rt.")))
@@ -61,7 +68,7 @@ void ReportErrorSummary(const char *error_type, const AddressInfo &info,
   InternalScopedString buff;
   buff.AppendF("%s ", error_type);
   StackTracePrinter::GetOrInit()->RenderFrame(
-      &buff, "%L %F", 0, info.address, &info,
+      &buff, info.function ? "%L %F" : "%L", 0, info.address, &info,
       common_flags()->symbolize_vs_style, common_flags()->strip_path_prefix);
   ReportErrorSummary(buff.data(), alt_tool_name);
 }
@@ -184,7 +191,7 @@ static void MaybeReportNonExecRegion(uptr pc) {
   MemoryMappedSegment segment;
   while (proc_maps.Next(&segment)) {
     if (pc >= segment.start && pc < segment.end && !segment.IsExecutable())
-      Report("Hint: PC is at a non-executable region. Maybe a wild jump?\n");
+      Report("HINT: PC is at a non-executable region. Maybe a wild jump?\n");
   }
 #endif
 }
@@ -254,7 +261,7 @@ static void ReportDeadlySignalImpl(const SignalContext &sig, u32 tid,
            (void *)sig.bp, (void *)sig.sp, tid);
   Printf("%s", d.Default());
   if (sig.pc < GetPageSizeCached())
-    Report("Hint: pc points to the zero page.\n");
+    Report("HINT: pc points to the zero page.\n");
   if (sig.is_memory_access) {
     const char *access_type =
         sig.write_flag == SignalContext::Write
@@ -262,11 +269,12 @@ static void ReportDeadlySignalImpl(const SignalContext &sig, u32 tid,
             : (sig.write_flag == SignalContext::Read ? "READ" : "UNKNOWN");
     Report("The signal is caused by a %s memory access.\n", access_type);
     if (!sig.is_true_faulting_addr)
-      Report("Hint: this fault was caused by a dereference of a high value "
-             "address (see register values below).  Disassemble the provided "
-             "pc to learn which register was used.\n");
+      Report(
+          "HINT: this fault was caused by a dereference of a high value "
+          "address (see register values below).  Disassemble the provided "
+          "pc to learn which register was used.\n");
     else if (sig.addr < GetPageSizeCached())
-      Report("Hint: address points to the zero page.\n");
+      Report("HINT: address points to the zero page.\n");
   }
   MaybeReportNonExecRegion(sig.pc);
   InternalMmapVector<BufferedStackTrace> stack_buffer(1);
@@ -295,6 +303,13 @@ void HandleDeadlySignal(void *siginfo, void *context, u32 tid,
   StartReportDeadlySignal();
   ScopedErrorReportLock rl;
   SignalContext sig(siginfo, context);
+  {
+    ReportNotifier notifier(SanitizerToolName, sig.IsStackOverflow()
+                                                   ? "stack-overflow"
+                                                   : sig.Describe());
+    if (sig.is_memory_access && sig.is_true_faulting_addr)
+      notifier.NotifyAddress(sig.addr, 0, kReportAddressFault);
+  }
   ReportDeadlySignal(sig, tid, unwind, unwind_context);
   Report("ABORTING\n");
   Die();

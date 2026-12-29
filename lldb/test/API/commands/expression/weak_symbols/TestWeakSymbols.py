@@ -3,7 +3,6 @@ Test that we can compile expressions referring to
 absent weak symbols from a dylib.
 """
 
-
 import os
 import lldb
 from lldbsuite.test.decorators import *
@@ -12,10 +11,11 @@ from lldbsuite.test.lldbtest import *
 
 
 class TestWeakSymbolsInExpressions(TestBase):
+    SHARED_BUILD_TESTCASE = False
     NO_DEBUG_INFO_TESTCASE = True
 
-    @skipUnlessDarwin
-    @skipIf(compiler="clang", compiler_version=["<", "7.0"])
+    @requireDarwin
+    @skipIf(compiler="clang", compiler_version=["<", "19.0"])
     def test_weak_symbol_in_expr(self):
         """Tests that we can refer to weak symbols in expressions."""
         self.build()
@@ -55,7 +55,7 @@ class TestWeakSymbolsInExpressions(TestBase):
         launch_info.SetWorkingDirectory(self.getBuildDir())
         launch_info.SetLaunchFlags(lldb.eLaunchFlagInheritTCCFromParent)
 
-        (self.target, _, thread, _) = lldbutil.run_to_source_breakpoint(
+        self.target, _, thread, _ = lldbutil.run_to_source_breakpoint(
             self,
             "Set a breakpoint here",
             self.main_source_file,

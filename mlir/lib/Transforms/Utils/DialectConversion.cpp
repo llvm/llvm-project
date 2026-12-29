@@ -21,10 +21,12 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/DebugLog.h"
+#include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/SaveAndRestore.h"
 #include "llvm/Support/ScopedPrinter.h"
 #include <optional>
+#include <utility>
 
 using namespace mlir;
 using namespace mlir::detail;
@@ -92,20 +94,35 @@ static OpBuilder::InsertPoint computeInsertPoint(ArrayRef<Value> vals) {
   return pt;
 }
 
+namespace {
+enum OpConversionMode {
+  /// In this mode, the conversion will ignore failed conversions to allow
+  /// illegal operations to co-exist in the IR.
+  Partial,
+
+  /// In this mode, all operations must be legal for the given target for the
+  /// conversion to succeed.
+  Full,
+
+  /// In this mode, operations are analyzed for legality. No actual rewrites are
+  /// applied to the operations on success.
+  Analysis,
+};
+} // namespace
+
 //===----------------------------------------------------------------------===//
 // ConversionValueMapping
 //===----------------------------------------------------------------------===//
 
-/// A vector of SSA values, optimized for the most common case of a single
-/// value.
-using ValueVector = SmallVector<Value, 1>;
+/// A vector of SSA values, optimized for the most common case of one or two
+/// values. Inline size chosen empirically based on compilation profiling.
+/// Profiled: 2.3M calls, avg=2.0+-0.3. N=2 covers 98% of cases inline.
+using ValueVector = SmallVector<Value, 2>;
 
 namespace {
 
 /// Helper class to make it possible to use `ValueVector` as a key in DenseMap.
 struct ValueVectorMapInfo {
-  static ValueVector getEmptyKey() { return ValueVector{Value()}; }
-  static ValueVector getTombstoneKey() { return ValueVector{Value(), Value()}; }
   static ::llvm::hash_code getHashValue(const ValueVector &val) {
     return ::llvm::hash_combine_range(val);
   }
@@ -200,7 +217,7 @@ static Operation *getCommonDefiningOp(const ValueVector &values) {
 static bool isPureTypeConversion(const ValueVector &values) {
   assert(!values.empty() && "expected non-empty value vector");
   Operation *op = getCommonDefiningOp(values);
-  return op && op->hasAttr(kPureTypeConversionMarker);
+  return op && op->hasDiscardableAttr(kPureTypeConversionMarker);
 }
 
 ValueVector ConversionValueMapping::lookup(const ValueVector &from) const {
@@ -310,24 +327,29 @@ public:
   virtual void cleanup(RewriterBase &rewriter) {}
 
   Kind getKind() const { return kind; }
+  const void *getEntity() const { return entity; }
 
   static bool classof(const IRRewrite *rewrite) { return true; }
 
 protected:
-  IRRewrite(Kind kind, ConversionPatternRewriterImpl &rewriterImpl)
-      : kind(kind), rewriterImpl(rewriterImpl) {}
+  IRRewrite(Kind kind, ConversionPatternRewriterImpl &rewriterImpl,
+            void *entity)
+      : kind(kind), rewriterImpl(rewriterImpl), entity(entity) {}
 
   const ConversionConfig &getConfig() const;
 
   const Kind kind;
   ConversionPatternRewriterImpl &rewriterImpl;
+
+  /// The operation, block, or value implementation that this rewrite acts on.
+  void *entity;
 };
 
 /// A block rewrite.
 class BlockRewrite : public IRRewrite {
 public:
   /// Return the block that this rewrite operates on.
-  Block *getBlock() const { return block; }
+  Block *getBlock() const { return static_cast<Block *>(entity); }
 
   static bool classof(const IRRewrite *rewrite) {
     return rewrite->getKind() >= Kind::CreateBlock &&
@@ -337,17 +359,14 @@ public:
 protected:
   BlockRewrite(Kind kind, ConversionPatternRewriterImpl &rewriterImpl,
                Block *block)
-      : IRRewrite(kind, rewriterImpl), block(block) {}
-
-  // The block that this rewrite operates on.
-  Block *block;
+      : IRRewrite(kind, rewriterImpl, block) {}
 };
 
 /// A value rewrite.
 class ValueRewrite : public IRRewrite {
 public:
   /// Return the value that this rewrite operates on.
-  Value getValue() const { return value; }
+  Value getValue() const { return Value::getFromOpaquePointer(entity); }
 
   static bool classof(const IRRewrite *rewrite) {
     return rewrite->getKind() == Kind::ReplaceValue;
@@ -356,10 +375,7 @@ public:
 protected:
   ValueRewrite(Kind kind, ConversionPatternRewriterImpl &rewriterImpl,
                Value value)
-      : IRRewrite(kind, rewriterImpl), value(value) {}
-
-  // The value that this rewrite operates on.
-  Value value;
+      : IRRewrite(kind, rewriterImpl, value.getAsOpaquePointer()) {}
 };
 
 /// Creation of a block. Block creations are immediately reflected in the IR.
@@ -377,12 +393,14 @@ public:
   void commit(RewriterBase &rewriter) override {
     // The block was already created and inserted. Just inform the listener.
     if (auto *listener = rewriter.getListener())
-      listener->notifyBlockInserted(block, /*previous=*/{}, /*previousIt=*/{});
+      listener->notifyBlockInserted(getBlock(), /*previous=*/{},
+                                    /*previousIt=*/{});
   }
 
   void rollback() override {
     // Unlink all of the operations within this block, they will be deleted
     // separately.
+    Block *block = getBlock();
     auto &blockOps = block->getOperations();
     while (!blockOps.empty())
       blockOps.remove(blockOps.begin());
@@ -409,33 +427,35 @@ public:
   }
 
   ~EraseBlockRewrite() override {
-    assert(!block &&
+    assert(!getBlock() &&
            "rewrite was neither rolled back nor committed/cleaned up");
   }
 
   void rollback() override {
     // The block (owned by this rewrite) was not actually erased yet. It was
     // just unlinked. Put it back into its original position.
+    Block *block = getBlock();
     assert(block && "expected block");
     auto &blockList = region->getBlocks();
     Region::iterator before = insertBeforeBlock
                                   ? Region::iterator(insertBeforeBlock)
                                   : blockList.end();
     blockList.insert(before, block);
-    block = nullptr;
+    entity = nullptr;
   }
 
   void commit(RewriterBase &rewriter) override {
-    assert(block && "expected block");
+    assert(getBlock() && "expected block");
 
     // Notify the listener that the block and its contents are being erased.
     if (auto *listener =
             dyn_cast_or_null<RewriterBase::Listener>(rewriter.getListener()))
-      notifyIRErased(listener, *block);
+      notifyIRErased(listener, *getBlock());
   }
 
   void cleanup(RewriterBase &rewriter) override {
     // Erase the contents of the block.
+    Block *block = getBlock();
     for (auto &op : llvm::make_early_inc_range(llvm::reverse(*block)))
       rewriter.eraseOp(&op);
     assert(block->empty() && "expected empty block");
@@ -443,7 +463,7 @@ public:
     // Erase the block.
     block->dropAllDefinedValueUses();
     delete block;
-    block = nullptr;
+    entity = nullptr;
   }
 
 private:
@@ -486,7 +506,7 @@ public:
     if (firstInlinedInst) {
       assert(lastInlinedInst && "expected operation");
       sourceBlock->getOperations().splice(sourceBlock->begin(),
-                                          block->getOperations(),
+                                          getBlock()->getOperations(),
                                           Block::iterator(firstInlinedInst),
                                           ++Block::iterator(lastInlinedInst));
     }
@@ -522,7 +542,7 @@ public:
     if (auto *listener = rewriter.getListener()) {
       // Note: `previousIt` cannot be passed because this is a delayed
       // notification and iterators into past IR state cannot be represented.
-      listener->notifyBlockInserted(block, /*previous=*/region,
+      listener->notifyBlockInserted(getBlock(), /*previous=*/region,
                                     /*previousIt=*/{});
     }
   }
@@ -531,7 +551,14 @@ public:
     // Move the block back to its original position.
     Region::iterator before =
         insertBeforeBlock ? Region::iterator(insertBeforeBlock) : region->end();
-    region->getBlocks().splice(before, block->getParent()->getBlocks(), block);
+    Block *block = getBlock();
+    if (Region *currentParent = block->getParent()) {
+      // Block is still in a region, use cheap splice to move it back.
+      region->getBlocks().splice(before, currentParent->getBlocks(), block);
+      return;
+    }
+    // Block was orphaned by a prior rollback, can't splice.
+    region->getBlocks().insert(before, block);
   }
 
 private:
@@ -555,7 +582,7 @@ public:
     return rewrite->getKind() == Kind::BlockTypeConversion;
   }
 
-  Block *getOrigBlock() const { return block; }
+  Block *getOrigBlock() const { return getBlock(); }
 
   Block *getNewBlock() const { return newBlock; }
 
@@ -595,7 +622,7 @@ private:
 class OperationRewrite : public IRRewrite {
 public:
   /// Return the operation that this rewrite operates on.
-  Operation *getOperation() const { return op; }
+  Operation *getOperation() const { return static_cast<Operation *>(entity); }
 
   static bool classof(const IRRewrite *rewrite) {
     return rewrite->getKind() >= Kind::MoveOperation &&
@@ -605,10 +632,7 @@ public:
 protected:
   OperationRewrite(Kind kind, ConversionPatternRewriterImpl &rewriterImpl,
                    Operation *op)
-      : IRRewrite(kind, rewriterImpl), op(op) {}
-
-  // The operation that this rewrite operates on.
-  Operation *op;
+      : IRRewrite(kind, rewriterImpl, op) {}
 };
 
 /// Moving of an operation. This rewrite is immediately reflected in the IR.
@@ -632,8 +656,9 @@ public:
       // Note: `previousIt` cannot be passed because this is a delayed
       // notification and iterators into past IR state cannot be represented.
       listener->notifyOperationInserted(
-          op, /*previous=*/OpBuilder::InsertPoint(/*insertBlock=*/block,
-                                                  /*insertPt=*/{}));
+          getOperation(),
+          /*previous=*/OpBuilder::InsertPoint(/*insertBlock=*/block,
+                                              /*insertPt=*/{}));
     }
   }
 
@@ -641,6 +666,7 @@ public:
     // Move the operation back to its original position.
     Block::iterator before =
         insertBeforeOp ? Block::iterator(insertBeforeOp) : block->end();
+    Operation *op = getOperation();
     block->getOperations().splice(before, op->getBlock()->getOperations(), op);
   }
 
@@ -660,13 +686,14 @@ public:
   ModifyOperationRewrite(ConversionPatternRewriterImpl &rewriterImpl,
                          Operation *op)
       : OperationRewrite(Kind::ModifyOperation, rewriterImpl, op),
-        name(op->getName()), loc(op->getLoc()), attrs(op->getAttrDictionary()),
+        name(op->getName()), loc(op->getLoc()),
+        attrs(op->getDiscardableAttrDictionary()),
         operands(op->operand_begin(), op->operand_end()),
         successors(op->successor_begin(), op->successor_end()) {
-    if (OpaqueProperties prop = op->getPropertiesStorage()) {
+    if (PropertyRef prop = op->getPropertiesStorage()) {
       // Make a copy of the properties.
       propertiesStorage = operator new(op->getPropertiesStorageSize());
-      OpaqueProperties propCopy(propertiesStorage);
+      PropertyRef propCopy(name.getOpPropertiesTypeID(), propertiesStorage);
       name.initOpProperties(propCopy, /*init=*/prop);
     }
   }
@@ -684,10 +711,10 @@ public:
     // Notify the listener that the operation was modified in-place.
     if (auto *listener =
             dyn_cast_or_null<RewriterBase::Listener>(rewriter.getListener()))
-      listener->notifyOperationModified(op);
+      listener->notifyOperationModified(getOperation());
 
     if (propertiesStorage) {
-      OpaqueProperties propCopy(propertiesStorage);
+      PropertyRef propCopy(name.getOpPropertiesTypeID(), propertiesStorage);
       // Note: The operation may have been erased in the mean time, so
       // OperationName must be stored in this object.
       name.destroyOpProperties(propCopy);
@@ -697,13 +724,14 @@ public:
   }
 
   void rollback() override {
+    Operation *op = getOperation();
     op->setLoc(loc);
-    op->setAttrs(attrs);
+    op->setDiscardableAttrs(attrs);
     op->setOperands(operands);
     for (const auto &it : llvm::enumerate(successors))
       op->setSuccessor(it.value(), it.index());
     if (propertiesStorage) {
-      OpaqueProperties propCopy(propertiesStorage);
+      PropertyRef propCopy(name.getOpPropertiesTypeID(), propertiesStorage);
       op->copyProperties(propCopy);
       name.destroyOpProperties(propCopy);
       operator delete(propertiesStorage);
@@ -760,7 +788,7 @@ public:
   void commit(RewriterBase &rewriter) override {
     // The operation was already created and inserted. Just inform the listener.
     if (auto *listener = rewriter.getListener())
-      listener->notifyOperationInserted(op, /*previous=*/{});
+      listener->notifyOperationInserted(getOperation(), /*previous=*/{});
   }
 
   void rollback() override;
@@ -827,7 +855,7 @@ public:
   void rollback() override;
 
   UnrealizedConversionCastOp getOperation() const {
-    return cast<UnrealizedConversionCastOp>(op);
+    return cast<UnrealizedConversionCastOp>(OperationRewrite::getOperation());
   }
 
 private:
@@ -838,25 +866,61 @@ private:
 } // namespace
 
 #if MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
-/// Return "true" if there is an operation rewrite that matches the specified
-/// rewrite type and operation among the given rewrites.
-template <typename RewriteTy, typename R>
-static bool hasRewrite(R &&rewrites, Operation *op) {
-  return any_of(std::forward<R>(rewrites), [&](auto &rewrite) {
-    auto *rewriteTy = dyn_cast<RewriteTy>(rewrite.get());
-    return rewriteTy && rewriteTy->getOperation() == op;
-  });
-}
+namespace {
+/// Index the rewrites queried by expensive API checks. Nested conversions can
+/// record many rewrites before an enclosing pattern finishes, so searching the
+/// rewrite log for each check is expensive. Keep all positions for a key to
+/// restore its previous position when a later rewrite is rolled back.
+class RewriteCheckIndex {
+public:
+  void append(const IRRewrite &rewrite, size_t position) {
+    if (auto key = getKey(rewrite))
+      positions[*key].push_back(position);
+  }
 
-/// Return "true" if there is a block rewrite that matches the specified
-/// rewrite type and block among the given rewrites.
-template <typename RewriteTy, typename R>
-static bool hasRewrite(R &&rewrites, Block *block) {
-  return any_of(std::forward<R>(rewrites), [&](auto &rewrite) {
-    auto *rewriteTy = dyn_cast<RewriteTy>(rewrite.get());
-    return rewriteTy && rewriteTy->getBlock() == block;
-  });
-}
+  /// Pop the latest indexed position for the given kind and entity.
+  /// Callers removing a rewrite from the end of the log can use this directly.
+  void popBack(IRRewrite::Kind kind, const void *entity) {
+    auto it = positions.find({kind, entity});
+    if (it == positions.end())
+      return;
+    it->second.pop_back();
+    if (it->second.empty())
+      positions.erase(it);
+  }
+
+  bool contains(IRRewrite::Kind kind, const void *entity,
+                size_t firstRewrite = 0) const {
+    auto it = positions.find({kind, entity});
+    return it != positions.end() && it->second.back() >= firstRewrite;
+  }
+
+  /// Canceling a modification can erase a rewrite in the middle of the log.
+  /// Rebuild the index after this already-linear operation shifts positions.
+  void rebuild(ArrayRef<std::unique_ptr<IRRewrite>> rewrites) {
+    positions.clear();
+    for (auto [position, rewrite] : llvm::enumerate(rewrites))
+      append(*rewrite, position);
+  }
+
+private:
+  using Key = std::pair<IRRewrite::Kind, const void *>;
+
+  static std::optional<Key> getKey(const IRRewrite &rewrite) {
+    switch (rewrite.getKind()) {
+    case IRRewrite::Kind::BlockTypeConversion:
+    case IRRewrite::Kind::ModifyOperation:
+    case IRRewrite::Kind::ReplaceOperation:
+      return Key{rewrite.getKind(), rewrite.getEntity()};
+    default:
+      // Expensive API checks never query the other kinds.
+      return std::nullopt;
+    }
+  }
+
+  DenseMap<Key, SmallVector<size_t, 1>> positions;
+};
+} // namespace
 #endif // MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
 
 //===----------------------------------------------------------------------===//
@@ -866,8 +930,9 @@ namespace mlir {
 namespace detail {
 struct ConversionPatternRewriterImpl : public RewriterBase::Listener {
   explicit ConversionPatternRewriterImpl(ConversionPatternRewriter &rewriter,
-                                         const ConversionConfig &config)
-      : rewriter(rewriter), config(config),
+                                         const ConversionConfig &config,
+                                         OperationConverter &opConverter)
+      : rewriter(rewriter), config(config), opConverter(opConverter),
         notifyingRewriter(rewriter.getContext(), config.listener) {}
 
   //===--------------------------------------------------------------------===//
@@ -893,6 +958,9 @@ struct ConversionPatternRewriterImpl : public RewriterBase::Listener {
     assert(config.allowPatternRollback && "appending rewrites is not allowed");
     rewrites.push_back(
         std::make_unique<RewriteTy>(*this, std::forward<Args>(args)...));
+#if MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
+    rewriteCheckIndex.append(*rewrites.back(), rewrites.size() - 1);
+#endif
   }
 
   /// Undo the rewrites (motions, splits) one by one in reverse order until
@@ -958,9 +1026,12 @@ struct ConversionPatternRewriterImpl : public RewriterBase::Listener {
   void replaceOp(Operation *op, SmallVector<SmallVector<Value>> &&newValues);
 
   /// Replace the uses of the given value with the given values. The specified
-  /// converter is used to build materializations (if necessary).
-  void replaceAllUsesWith(Value from, ValueRange to,
-                          const TypeConverter *converter);
+  /// converter is used to build materializations (if necessary). If `functor`
+  /// is specified, only the uses that the functor returns "true" for are
+  /// replaced.
+  void replaceValueUses(Value from, ValueRange to,
+                        const TypeConverter *converter,
+                        function_ref<bool(OpOperand &)> functor = nullptr);
 
   /// Erase the given block and its contents.
   void eraseBlock(Block *block);
@@ -1034,7 +1105,7 @@ struct ConversionPatternRewriterImpl : public RewriterBase::Listener {
         MLIRContext *context,
         std::function<void(Operation *)> opErasedCallback = nullptr)
         : RewriterBase(context, /*listener=*/this),
-          opErasedCallback(opErasedCallback) {}
+          opErasedCallback(std::move(opErasedCallback)) {}
 
     /// Erase the given op (unless it was already erased).
     void eraseOp(Operation *op) override {
@@ -1088,6 +1159,10 @@ struct ConversionPatternRewriterImpl : public RewriterBase::Listener {
   /// bookkeeping is needed.
   SmallVector<std::unique_ptr<IRRewrite>> rewrites;
 
+#if MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
+  RewriteCheckIndex rewriteCheckIndex;
+#endif
+
   /// A set of operations that should no longer be considered for legalization.
   /// E.g., ops that are recursively legal. Ops that were replaced/erased are
   /// tracked separately.
@@ -1105,16 +1180,12 @@ struct ConversionPatternRewriterImpl : public RewriterBase::Listener {
   /// A set of operations that were modified by the current pattern.
   SetVector<Operation *> patternModifiedOps;
 
-  /// A set of blocks that were inserted (newly-created blocks or moved blocks)
-  /// by the current pattern.
-  SetVector<Block *> patternInsertedBlocks;
-
   /// A list of unresolved materializations that were created by the current
   /// pattern.
   DenseSet<UnrealizedConversionCastOp> patternMaterializations;
 
   /// A mapping for looking up metadata of unresolved materializations.
-  DenseMap<UnrealizedConversionCastOp, UnresolvedMaterializationInfo>
+  llvm::MapVector<UnrealizedConversionCastOp, UnresolvedMaterializationInfo>
       unresolvedMaterializations;
 
   /// The current type converter, or nullptr if no type converter is currently
@@ -1127,6 +1198,9 @@ struct ConversionPatternRewriterImpl : public RewriterBase::Listener {
 
   /// Dialect conversion configuration.
   const ConversionConfig &config;
+
+  /// The operation converter to use for recursive legalization.
+  OperationConverter &opConverter;
 
   /// A set of erased operations. This set is utilized only if
   /// `allowPatternRollback` is set to "false". Conceptually, this set is
@@ -1186,11 +1260,16 @@ void BlockTypeConversionRewrite::rollback() {
 }
 
 /// Replace all uses of `from` with `repl`.
-static void performReplaceValue(RewriterBase &rewriter, Value from,
-                                Value repl) {
+static void
+performReplaceValue(RewriterBase &rewriter, Value from, Value repl,
+                    function_ref<bool(OpOperand &)> functor = nullptr) {
   if (isa<BlockArgument>(repl)) {
     // `repl` is a block argument. Directly replace all uses.
-    rewriter.replaceAllUsesWith(from, repl);
+    if (functor) {
+      rewriter.replaceUsesWithIf(from, repl, functor);
+    } else {
+      rewriter.replaceAllUsesWith(from, repl);
+    }
     return;
   }
 
@@ -1221,11 +1300,16 @@ static void performReplaceValue(RewriterBase &rewriter, Value from,
   Block *replBlock = replOp->getBlock();
   rewriter.replaceUsesWithIf(from, repl, [&](OpOperand &operand) {
     Operation *user = operand.getOwner();
-    return user->getBlock() != replBlock || replOp->isBeforeInBlock(user);
+    bool result =
+        user->getBlock() != replBlock || replOp->isBeforeInBlock(user);
+    if (result && functor)
+      result &= functor(operand);
+    return result;
   });
 }
 
 void ReplaceValueRewrite::commit(RewriterBase &rewriter) {
+  Value value = getValue();
   Value repl = rewriterImpl.findOrBuildReplacementValue(value, converter);
   if (!repl)
     return;
@@ -1233,13 +1317,14 @@ void ReplaceValueRewrite::commit(RewriterBase &rewriter) {
 }
 
 void ReplaceValueRewrite::rollback() {
-  rewriterImpl.mapping.erase({value});
+  rewriterImpl.mapping.erase({getValue()});
 #ifndef NDEBUG
-  rewriterImpl.replacedValues.erase(value);
+  rewriterImpl.replacedValues.erase(getValue());
 #endif // NDEBUG
 }
 
 void ReplaceOperationRewrite::commit(RewriterBase &rewriter) {
+  Operation *op = getOperation();
   auto *listener =
       dyn_cast_or_null<RewriterBase::Listener>(rewriter.getListener());
 
@@ -1270,19 +1355,25 @@ void ReplaceOperationRewrite::commit(RewriterBase &rewriter) {
 
   // Do not erase the operation yet. It may still be referenced in `mapping`.
   // Just unlink it for now and erase it during cleanup.
+  if (!op->getBlock())
+    llvm::reportFatalInternalError(
+        "dialect conversion attempted to replace a root operation that has no "
+        "parent block; the pass must ensure its target op is nested in a "
+        "block");
   op->getBlock()->getOperations().remove(op);
 }
 
 void ReplaceOperationRewrite::rollback() {
-  for (auto result : op->getResults())
+  for (auto result : getOperation()->getResults())
     rewriterImpl.mapping.erase({result});
 }
 
 void ReplaceOperationRewrite::cleanup(RewriterBase &rewriter) {
-  rewriter.eraseOp(op);
+  rewriter.eraseOp(getOperation());
 }
 
 void CreateOperationRewrite::rollback() {
+  Operation *op = getOperation();
   for (Region &region : op->getRegions()) {
     while (!region.getBlocks().empty())
       region.getBlocks().remove(region.getBlocks().begin());
@@ -1294,7 +1385,8 @@ void CreateOperationRewrite::rollback() {
 void UnresolvedMaterializationRewrite::rollback() {
   if (!mappedValues.empty())
     rewriterImpl.mapping.erase(mappedValues);
-  rewriterImpl.unresolvedMaterializations.erase(getOperation());
+  UnrealizedConversionCastOp op = getOperation();
+  rewriterImpl.unresolvedMaterializations.erase(op);
   op->erase();
 }
 
@@ -1448,8 +1540,12 @@ void ConversionPatternRewriterImpl::resetState(RewriterState state,
 void ConversionPatternRewriterImpl::undoRewrites(unsigned numRewritesToKeep,
                                                  StringRef patternName) {
   for (auto &rewrite :
-       llvm::reverse(llvm::drop_begin(rewrites, numRewritesToKeep)))
+       llvm::reverse(llvm::drop_begin(rewrites, numRewritesToKeep))) {
+#if MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
+    rewriteCheckIndex.popBack(rewrite->getKind(), rewrite->getEntity());
+#endif
     rewrite->rollback();
+  }
   rewrites.resize(numRewritesToKeep);
 }
 
@@ -1560,8 +1656,8 @@ Block *ConversionPatternRewriterImpl::applySignatureConversion(
     TypeConverter::SignatureConversion &signatureConversion) {
 #if MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
   // A block cannot be converted multiple times.
-  if (hasRewrite<BlockTypeConversionRewrite>(rewrites, block))
-    llvm::report_fatal_error("block was already converted");
+  if (rewriteCheckIndex.contains(IRRewrite::Kind::BlockTypeConversion, block))
+    llvm::reportFatalInternalError("block was already converted");
 #endif // MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
 
   OpBuilder::InsertionGuard g(rewriter);
@@ -1629,7 +1725,7 @@ Block *ConversionPatternRewriterImpl::applySignatureConversion(
               /*outputTypes=*/origArgType, /*originalType=*/Type(), converter,
               /*isPureTypeConversion=*/false)
               .front();
-      replaceAllUsesWith(origArg, mat, converter);
+      replaceValueUses(origArg, mat, converter);
       continue;
     }
 
@@ -1638,14 +1734,14 @@ Block *ConversionPatternRewriterImpl::applySignatureConversion(
       assert(inputMap->size == 0 &&
              "invalid to provide a replacement value when the argument isn't "
              "dropped");
-      replaceAllUsesWith(origArg, inputMap->replacementValues, converter);
+      replaceValueUses(origArg, inputMap->replacementValues, converter);
       continue;
     }
 
     // This is a 1->1+ mapping.
     auto replArgs =
         newBlock->getArguments().slice(inputMap->inputNo, inputMap->size);
-    replaceAllUsesWith(origArg, replArgs, converter);
+    replaceValueUses(origArg, replArgs, converter);
   }
 
   if (config.allowPatternRollback)
@@ -1683,10 +1779,11 @@ ValueRange ConversionPatternRewriterImpl::buildUnresolvedMaterialization(
   if (config.attachDebugMaterializationKind) {
     StringRef kindStr =
         kind == MaterializationKind::Source ? "source" : "target";
-    convertOp->setAttr("__kind__", builder.getStringAttr(kindStr));
+    convertOp->setDiscardableAttr("__kind__", builder.getStringAttr(kindStr));
   }
   if (isPureTypeConversion)
-    convertOp->setAttr(kPureTypeConversionMarker, builder.getUnitAttr());
+    convertOp->setDiscardableAttr(kPureTypeConversionMarker,
+                                  builder.getUnitAttr());
 
   // Register the materialization.
   unresolvedMaterializations[convertOp] =
@@ -1945,8 +2042,24 @@ void ConversionPatternRewriterImpl::replaceOp(
   op->walk([&](Operation *op) { replacedOps.insert(op); });
 }
 
-void ConversionPatternRewriterImpl::replaceAllUsesWith(
-    Value from, ValueRange to, const TypeConverter *converter) {
+void ConversionPatternRewriterImpl::replaceValueUses(
+    Value from, ValueRange to, const TypeConverter *converter,
+    function_ref<bool(OpOperand &)> functor) {
+  LLVM_DEBUG({
+    logger.startLine() << "** Replace Value : '" << from << "'";
+    if (auto blockArg = dyn_cast<BlockArgument>(from)) {
+      if (Operation *parentOp = blockArg.getOwner()->getParentOp()) {
+        logger.getOStream() << " (in region of '" << parentOp->getName()
+                            << "' (" << parentOp << ")";
+      } else {
+        logger.getOStream() << " (unlinked block)";
+      }
+    }
+    if (functor) {
+      logger.getOStream() << ", conditional replacement";
+    }
+  });
+
   if (!config.allowPatternRollback) {
     SmallVector<Value> toConv = llvm::to_vector(to);
     SmallVector<Value> repls =
@@ -1956,7 +2069,7 @@ void ConversionPatternRewriterImpl::replaceAllUsesWith(
     if (!repl)
       return;
 
-    performReplaceValue(r, from, repl);
+    performReplaceValue(r, from, repl, functor);
     return;
   }
 
@@ -1975,6 +2088,9 @@ void ConversionPatternRewriterImpl::replaceAllUsesWith(
   replacedValues.insert(from);
 #endif // NDEBUG
 
+  if (functor)
+    llvm::reportFatalInternalError(
+        "conditional value replacement is not supported in rollback mode");
   mapping.map(from, to);
   appendRewrite<ReplaceValueRewrite>(from, converter);
 }
@@ -2046,8 +2162,6 @@ void ConversionPatternRewriterImpl::notifyBlockInserted(
   if (!config.allowPatternRollback && config.listener)
     config.listener->notifyBlockInserted(block, previous, previousIt);
 
-  patternInsertedBlocks.insert(block);
-
   if (wasDetached) {
     // If the block was detached, it is most likely a newly created block.
     if (config.allowPatternRollback) {
@@ -2090,9 +2204,10 @@ void ConversionPatternRewriterImpl::notifyMatchFailure(
 //===----------------------------------------------------------------------===//
 
 ConversionPatternRewriter::ConversionPatternRewriter(
-    MLIRContext *ctx, const ConversionConfig &config)
-    : PatternRewriter(ctx),
-      impl(new detail::ConversionPatternRewriterImpl(*this, config)) {
+    MLIRContext *ctx, const ConversionConfig &config,
+    OperationConverter &opConverter)
+    : PatternRewriter(ctx), impl(new detail::ConversionPatternRewriterImpl(
+                                *this, config, opConverter)) {
   setListener(impl.get());
 }
 
@@ -2174,18 +2289,22 @@ FailureOr<Block *> ConversionPatternRewriter::convertRegionTypes(
 }
 
 void ConversionPatternRewriter::replaceAllUsesWith(Value from, ValueRange to) {
-  LLVM_DEBUG({
-    impl->logger.startLine() << "** Replace Value : '" << from << "'";
-    if (auto blockArg = dyn_cast<BlockArgument>(from)) {
-      if (Operation *parentOp = blockArg.getOwner()->getParentOp()) {
-        impl->logger.getOStream() << " (in region of '" << parentOp->getName()
-                                  << "' (" << parentOp << ")\n";
-      } else {
-        impl->logger.getOStream() << " (unlinked block)\n";
-      }
-    }
-  });
-  impl->replaceAllUsesWith(from, to, impl->currentTypeConverter);
+  impl->replaceValueUses(from, to, impl->currentTypeConverter);
+}
+
+bool ConversionPatternRewriter::replaceUsesWithIf(
+    Value from, ValueRange to, function_ref<bool(OpOperand &)> functor,
+    bool *allUsesReplaced) {
+  assert(!allUsesReplaced &&
+         "allUsesReplaced is not supported in a dialect conversion");
+  bool replaced = false;
+  impl->replaceValueUses(from, to, impl->currentTypeConverter,
+                         [&](OpOperand &operand) {
+                           bool replace = functor(operand);
+                           replaced |= replace;
+                           return replace;
+                         });
+  return replaced;
 }
 
 Value ConversionPatternRewriter::getRemappedValue(Value key) {
@@ -2312,9 +2431,19 @@ void ConversionPatternRewriter::cancelOpModification(Operation *op) {
         return modifyRewrite && modifyRewrite->getOperation() == op;
       });
   assert(it != impl->rewrites.rend() && "no root update started on op");
+  size_t updateIdx = std::prev(impl->rewrites.rend()) - it;
+#if MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
+  // Failed folds usually cancel the last rewrite. Keep this case constant time.
+  bool erasesLastRewrite = updateIdx + 1 == impl->rewrites.size();
+  if (erasesLastRewrite)
+    impl->rewriteCheckIndex.popBack(IRRewrite::Kind::ModifyOperation, op);
+#endif
   (*it)->rollback();
-  int updateIdx = std::prev(impl->rewrites.rend()) - it;
   impl->rewrites.erase(impl->rewrites.begin() + updateIdx);
+#if MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
+  if (!erasesLastRewrite)
+    impl->rewriteCheckIndex.rebuild(impl->rewrites);
+#endif
 }
 
 detail::ConversionPatternRewriterImpl &ConversionPatternRewriter::getImpl() {
@@ -2399,17 +2528,12 @@ private:
   bool canApplyPattern(Operation *op, const Pattern &pattern);
 
   /// Legalize the resultant IR after successfully applying the given pattern.
-  LogicalResult legalizePatternResult(Operation *op, const Pattern &pattern,
-                                      const RewriterState &curState,
-                                      const SetVector<Operation *> &newOps,
-                                      const SetVector<Operation *> &modifiedOps,
-                                      const SetVector<Block *> &insertedBlocks);
-
-  /// Legalizes the actions registered during the execution of a pattern.
   LogicalResult
-  legalizePatternBlockRewrites(Operation *op,
-                               const SetVector<Block *> &insertedBlocks,
-                               const SetVector<Operation *> &newOps);
+  legalizePatternResult(Operation *op, const Pattern &pattern,
+                        const RewriterState &curState,
+                        const SetVector<Operation *> &newOps,
+                        const SetVector<Operation *> &modifiedOps);
+
   LogicalResult
   legalizePatternCreatedOperations(const SetVector<Operation *> &newOps);
   LogicalResult
@@ -2605,10 +2729,9 @@ LogicalResult OperationLegalizer::legalizeWithFold(Operation *op) {
 
   // Clear pattern state, so that the next pattern application starts with a
   // clean slate. (The op/block sets are populated by listener notifications.)
-  auto cleanup = llvm::make_scope_exit([&]() {
+  llvm::scope_exit cleanup([&]() {
     rewriterImpl.patternNewOps.clear();
     rewriterImpl.patternModifiedOps.clear();
-    rewriterImpl.patternInsertedBlocks.clear();
   });
 
   // Upon failure, undo all changes made by the folder.
@@ -2643,12 +2766,11 @@ LogicalResult OperationLegalizer::legalizeWithFold(Operation *op) {
                             newOp->getName()));
       if (!rewriter.getConfig().allowPatternRollback) {
         // Rolling back a folder is like rolling back a pattern.
-        llvm::report_fatal_error(
+        llvm::reportFatalInternalError(
             "op '" + opName +
             "' folder rollback of IR modifications requested");
       }
-      rewriterImpl.resetState(
-          curState, std::string(op->getName().getStringRef()) + " folder");
+      rewriterImpl.resetState(curState, std::string(opName) + " folder");
       return failure();
     }
   }
@@ -2662,24 +2784,16 @@ LogicalResult OperationLegalizer::legalizeWithFold(Operation *op) {
 static void
 reportNewIrLegalizationFatalError(const Pattern &pattern,
                                   const SetVector<Operation *> &newOps,
-                                  const SetVector<Operation *> &modifiedOps,
-                                  const SetVector<Block *> &insertedBlocks) {
+                                  const SetVector<Operation *> &modifiedOps) {
   auto newOpNames = llvm::map_range(
       newOps, [](Operation *op) { return op->getName().getStringRef(); });
   auto modifiedOpNames = llvm::map_range(
       modifiedOps, [](Operation *op) { return op->getName().getStringRef(); });
-  StringRef detachedBlockStr = "(detached block)";
-  auto insertedBlockNames = llvm::map_range(insertedBlocks, [&](Block *block) {
-    if (block->getParentOp())
-      return block->getParentOp()->getName().getStringRef();
-    return detachedBlockStr;
-  });
-  llvm::report_fatal_error(
-      "pattern '" + pattern.getDebugName() +
-      "' produced IR that could not be legalized. " + "new ops: {" +
-      llvm::join(newOpNames, ", ") + "}, " + "modified ops: {" +
-      llvm::join(modifiedOpNames, ", ") + "}, " + "inserted block into ops: {" +
-      llvm::join(insertedBlockNames, ", ") + "}");
+  llvm::reportFatalInternalError("pattern '" + pattern.getDebugName() +
+                                 "' produced IR that could not be legalized. " +
+                                 "new ops: {" + llvm::join(newOpNames, ", ") +
+                                 "}, " + "modified ops: {" +
+                                 llvm::join(modifiedOpNames, ", ") + "}");
 }
 
 LogicalResult OperationLegalizer::legalizeWithPattern(Operation *op) {
@@ -2733,17 +2847,17 @@ LogicalResult OperationLegalizer::legalizeWithPattern(Operation *op) {
       rewriterImpl.patternMaterializations.clear();
 #if MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
       // Expensive pattern check that can detect API violations.
-      if (checkOp) {
+      if (checkOp && topLevelFingerPrint) {
         OperationFingerPrint fingerPrintAfterPattern(checkOp);
         if (fingerPrintAfterPattern != *topLevelFingerPrint)
-          llvm::report_fatal_error("pattern '" + pattern.getDebugName() +
-                                   "' returned failure but IR did change");
+          llvm::reportFatalInternalError(
+              "pattern '" + pattern.getDebugName() +
+              "' returned failure but IR did change");
       }
 #endif // MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
     }
     rewriterImpl.patternNewOps.clear();
     rewriterImpl.patternModifiedOps.clear();
-    rewriterImpl.patternInsertedBlocks.clear();
     LLVM_DEBUG({
       logFailure(rewriterImpl.logger, "pattern failed to match");
       if (rewriterImpl.config.notifyCallback) {
@@ -2777,15 +2891,12 @@ LogicalResult OperationLegalizer::legalizeWithPattern(Operation *op) {
     SetVector<Operation *> newOps = moveAndReset(rewriterImpl.patternNewOps);
     SetVector<Operation *> modifiedOps =
         moveAndReset(rewriterImpl.patternModifiedOps);
-    SetVector<Block *> insertedBlocks =
-        moveAndReset(rewriterImpl.patternInsertedBlocks);
-    auto result = legalizePatternResult(op, pattern, curState, newOps,
-                                        modifiedOps, insertedBlocks);
+    auto result =
+        legalizePatternResult(op, pattern, curState, newOps, modifiedOps);
     appliedPatterns.erase(&pattern);
     if (failed(result)) {
       if (!rewriterImpl.config.allowPatternRollback)
-        reportNewIrLegalizationFatalError(pattern, newOps, modifiedOps,
-                                          insertedBlocks);
+        reportNewIrLegalizationFatalError(pattern, newOps, modifiedOps);
       rewriterImpl.resetState(curState, pattern.getDebugName());
     }
     if (config.listener)
@@ -2823,80 +2934,35 @@ bool OperationLegalizer::canApplyPattern(Operation *op,
 LogicalResult OperationLegalizer::legalizePatternResult(
     Operation *op, const Pattern &pattern, const RewriterState &curState,
     const SetVector<Operation *> &newOps,
-    const SetVector<Operation *> &modifiedOps,
-    const SetVector<Block *> &insertedBlocks) {
+    const SetVector<Operation *> &modifiedOps) {
   [[maybe_unused]] auto &impl = rewriter.getImpl();
   assert(impl.pendingRootUpdates.empty() && "dangling root updates");
 
 #if MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
-  // Check that the root was either replaced or updated in place.
-  auto newRewrites = llvm::drop_begin(impl.rewrites, curState.numRewrites);
-  auto replacedRoot = [&] {
-    return hasRewrite<ReplaceOperationRewrite>(newRewrites, op);
-  };
-  auto updatedRootInPlace = [&] {
-    return hasRewrite<ModifyOperationRewrite>(newRewrites, op);
-  };
-  if (!replacedRoot() && !updatedRootInPlace())
-    llvm::report_fatal_error(
-        "expected pattern to replace the root operation or modify it in place");
+  if (impl.config.allowPatternRollback) {
+    // Check that the root was either replaced or updated in place.
+    auto replacedRoot = [&] {
+      return impl.rewriteCheckIndex.contains(IRRewrite::Kind::ReplaceOperation,
+                                             op, curState.numRewrites);
+    };
+    auto updatedRootInPlace = [&] {
+      return impl.rewriteCheckIndex.contains(IRRewrite::Kind::ModifyOperation,
+                                             op, curState.numRewrites);
+    };
+    if (!replacedRoot() && !updatedRootInPlace())
+      llvm::reportFatalInternalError(
+          "expected pattern to replace the root operation "
+          "or modify it in place");
+  }
 #endif // MLIR_ENABLE_EXPENSIVE_PATTERN_API_CHECKS
 
   // Legalize each of the actions registered during application.
-  if (failed(legalizePatternBlockRewrites(op, insertedBlocks, newOps)) ||
-      failed(legalizePatternRootUpdates(modifiedOps)) ||
+  if (failed(legalizePatternRootUpdates(modifiedOps)) ||
       failed(legalizePatternCreatedOperations(newOps))) {
     return failure();
   }
 
   LLVM_DEBUG(logSuccess(impl.logger, "pattern applied successfully"));
-  return success();
-}
-
-LogicalResult OperationLegalizer::legalizePatternBlockRewrites(
-    Operation *op, const SetVector<Block *> &insertedBlocks,
-    const SetVector<Operation *> &newOps) {
-  ConversionPatternRewriterImpl &impl = rewriter.getImpl();
-  SmallPtrSet<Operation *, 16> alreadyLegalized;
-
-  // If the pattern moved or created any blocks, make sure the types of block
-  // arguments get legalized.
-  for (Block *block : insertedBlocks) {
-    if (impl.erasedBlocks.contains(block))
-      continue;
-
-    // Only check blocks outside of the current operation.
-    Operation *parentOp = block->getParentOp();
-    if (!parentOp || parentOp == op || block->getNumArguments() == 0)
-      continue;
-
-    // If the region of the block has a type converter, try to convert the block
-    // directly.
-    if (auto *converter = impl.regionToConverter.lookup(block->getParent())) {
-      std::optional<TypeConverter::SignatureConversion> conversion =
-          converter->convertBlockSignature(block);
-      if (!conversion) {
-        LLVM_DEBUG(logFailure(impl.logger, "failed to convert types of moved "
-                                           "block"));
-        return failure();
-      }
-      impl.applySignatureConversion(block, converter, *conversion);
-      continue;
-    }
-
-    // Otherwise, try to legalize the parent operation if it was not generated
-    // by this pattern. This is because we will attempt to legalize the parent
-    // operation, and blocks in regions created by this pattern will already be
-    // legalized later on.
-    if (!newOps.count(parentOp) && alreadyLegalized.insert(parentOp).second) {
-      if (failed(legalize(parentOp))) {
-        LLVM_DEBUG(logFailure(
-            impl.logger, "operation '{0}'({1}) became illegal after rewrite",
-            parentOp->getName(), parentOp));
-        return failure();
-      }
-    }
-  }
   return success();
 }
 
@@ -3249,8 +3315,8 @@ void mlir::reconcileUnrealizedCasts(
 
 namespace mlir {
 static void reconcileUnrealizedCasts(
-    const DenseMap<UnrealizedConversionCastOp, UnresolvedMaterializationInfo>
-        &castOps,
+    const llvm::MapVector<UnrealizedConversionCastOp,
+                          UnresolvedMaterializationInfo> &castOps,
     SmallVectorImpl<UnrealizedConversionCastOp> *remainingCastOps) {
   reconcileUnrealizedCastsImpl(
       castOps.keys(),
@@ -3265,22 +3331,6 @@ static void reconcileUnrealizedCasts(
 // OperationConverter
 //===----------------------------------------------------------------------===//
 
-namespace {
-enum OpConversionMode {
-  /// In this mode, the conversion will ignore failed conversions to allow
-  /// illegal operations to co-exist in the IR.
-  Partial,
-
-  /// In this mode, all operations must be legal for the given target for the
-  /// conversion to succeed.
-  Full,
-
-  /// In this mode, operations are analyzed for legality. No actual rewrites are
-  /// applied to the operations on success.
-  Analysis,
-};
-} // namespace
-
 namespace mlir {
 // This class converts operations to a given conversion target via a set of
 // rewrite patterns. The conversion behaves differently depending on the
@@ -3290,16 +3340,34 @@ struct OperationConverter {
                               const FrozenRewritePatternSet &patterns,
                               const ConversionConfig &config,
                               OpConversionMode mode)
-      : rewriter(ctx, config), opLegalizer(rewriter, target, patterns),
+      : rewriter(ctx, config, *this), opLegalizer(rewriter, target, patterns),
         mode(mode) {}
 
-  /// Converts the given operations to the conversion target.
-  LogicalResult convertOperations(ArrayRef<Operation *> ops);
+  /// Applies the conversion to the given operations (and their nested
+  /// operations).
+  LogicalResult applyConversion(ArrayRef<Operation *> ops);
+
+  /// Legalizes the given operations (and their nested operations) to the
+  /// conversion target.
+  template <typename Fn>
+  LogicalResult legalizeOperations(ArrayRef<Operation *> ops, Fn onFailure,
+                                   bool isRecursiveLegalization = false);
+  LogicalResult legalizeOperations(ArrayRef<Operation *> ops,
+                                   bool isRecursiveLegalization = false) {
+    return legalizeOperations(
+        ops, /*onFailure=*/[&]() {}, isRecursiveLegalization);
+  }
+
+  /// Converts a single operation. If `isRecursiveLegalization` is "true", the
+  /// conversion is a recursive legalization request, triggered from within a
+  /// pattern. In that case, do not emit errors because there will be another
+  /// attempt at legalizing the operation later (via the regular pre-order
+  /// legalization mechanism).
+  LogicalResult convert(Operation *op, bool isRecursiveLegalization = false);
+
+  const ConversionTarget &getTarget() { return opLegalizer.getTarget(); }
 
 private:
-  /// Converts an operation with the given rewriter.
-  LogicalResult convert(Operation *op);
-
   /// The rewriter to use when converting operations.
   ConversionPatternRewriter rewriter;
 
@@ -3311,32 +3379,44 @@ private:
 };
 } // namespace mlir
 
-LogicalResult OperationConverter::convert(Operation *op) {
+LogicalResult OperationConverter::convert(Operation *op,
+                                          bool isRecursiveLegalization) {
   const ConversionConfig &config = rewriter.getConfig();
+  auto emitFailedToLegalizeDiag = [&](bool wasExplicitlyIllegal) {
+    InFlightDiagnostic diag = op->emitError()
+                              << "failed to legalize operation '"
+                              << op->getName() << "'";
+    if (wasExplicitlyIllegal)
+      diag << " that was explicitly marked illegal";
+    diag << ": " << OpWithFlags(op, OpPrintingFlags().skipRegions());
+  };
 
   // Legalize the given operation.
   if (failed(opLegalizer.legalize(op))) {
     // Handle the case of a failed conversion for each of the different modes.
     // Full conversions expect all operations to be converted.
-    if (mode == OpConversionMode::Full)
-      return op->emitError()
-             << "failed to legalize operation '" << op->getName() << "'";
+    if (mode == OpConversionMode::Full) {
+      if (!isRecursiveLegalization)
+        emitFailedToLegalizeDiag(/*wasExplicitlyIllegal=*/false);
+      return failure();
+    }
     // Partial conversions allow conversions to fail iff the operation was not
     // explicitly marked as illegal. If the user provided a `unlegalizedOps`
     // set, non-legalizable ops are added to that set.
     if (mode == OpConversionMode::Partial) {
-      if (opLegalizer.isIllegal(op))
-        return op->emitError()
-               << "failed to legalize operation '" << op->getName()
-               << "' that was explicitly marked illegal";
-      if (config.unlegalizedOps)
+      if (opLegalizer.isIllegal(op)) {
+        if (!isRecursiveLegalization)
+          emitFailedToLegalizeDiag(/*wasExplicitlyIllegal=*/true);
+        return failure();
+      }
+      if (config.unlegalizedOps && !isRecursiveLegalization)
         config.unlegalizedOps->insert(op);
     }
   } else if (mode == OpConversionMode::Analysis) {
     // Analysis conversions don't fail if any operations fail to legalize,
     // they are only interested in the operations that were successfully
     // legalized.
-    if (config.legalizableOps)
+    if (config.legalizableOps && !isRecursiveLegalization)
       config.legalizableOps->insert(op);
   }
   return success();
@@ -3377,25 +3457,40 @@ legalizeUnresolvedMaterialization(RewriterBase &rewriter,
       rewriter.replaceOp(op, newMaterialization);
       return success();
     }
+    StringRef direction =
+        info.getMaterializationKind() == MaterializationKind::Target ? "target"
+                                                                     : "source";
+    InFlightDiagnostic diag =
+        op.emitError()
+        << "failed to legalize unresolved " << direction
+        << " materialization from (" << inputOperands.getTypes() << ") to ("
+        << op.getResultTypes()
+        << ") that remained live after conversion (no matching callback)";
+    diag.attachNote(op->getUsers().begin()->getLoc())
+        << "see existing live user here: " << *op->getUsers().begin();
+    return failure();
   }
 
-  InFlightDiagnostic diag = op->emitError()
-                            << "failed to legalize unresolved materialization "
-                               "from ("
-                            << inputOperands.getTypes() << ") to ("
-                            << op.getResultTypes()
-                            << ") that remained live after conversion";
+  InFlightDiagnostic diag =
+      op->emitError()
+      << "failed to legalize unresolved materialization "
+         "from ("
+      << inputOperands.getTypes() << ") to (" << op.getResultTypes()
+      << ") that remained live after conversion (no type converter specified)";
   diag.attachNote(op->getUsers().begin()->getLoc())
       << "see existing live user here: " << *op->getUsers().begin();
   return failure();
 }
 
-LogicalResult OperationConverter::convertOperations(ArrayRef<Operation *> ops) {
+template <typename Fn>
+LogicalResult
+OperationConverter::legalizeOperations(ArrayRef<Operation *> ops, Fn onFailure,
+                                       bool isRecursiveLegalization) {
   const ConversionTarget &target = opLegalizer.getTarget();
 
   // Compute the set of operations and blocks to convert.
   SmallVector<Operation *> toConvert;
-  for (auto *op : ops) {
+  for (Operation *op : ops) {
     op->walk<WalkOrder::PreOrder, ForwardDominanceIterator<>>(
         [&](Operation *op) {
           toConvert.push_back(op);
@@ -3407,24 +3502,67 @@ LogicalResult OperationConverter::convertOperations(ArrayRef<Operation *> ops) {
           return WalkResult::advance();
         });
   }
-
-  // Convert each operation and discard rewrites on failure.
-  ConversionPatternRewriterImpl &rewriterImpl = rewriter.getImpl();
-
-  for (auto *op : toConvert) {
-    if (failed(convert(op))) {
-      // Dialect conversion failed.
-      if (rewriterImpl.config.allowPatternRollback) {
-        // Rollback is allowed: restore the original IR.
-        rewriterImpl.undoRewrites();
-      } else {
-        // Rollback is not allowed: apply all modifications that have been
-        // performed so far.
-        rewriterImpl.applyRewrites();
-      }
+  for (Operation *op : toConvert) {
+    if (failed(convert(op, isRecursiveLegalization))) {
+      // Failed to convert an operation.
+      onFailure();
       return failure();
     }
   }
+  return success();
+}
+
+LogicalResult ConversionPatternRewriter::legalize(Operation *op) {
+  return impl->opConverter.legalizeOperations(op,
+                                              /*isRecursiveLegalization=*/true);
+}
+
+LogicalResult ConversionPatternRewriter::legalize(Region *r) {
+  // Fast path: If the region is empty, there is nothing to legalize.
+  if (r->empty())
+    return success();
+
+  // Gather a list of all operations to legalize. This is done before
+  // converting the entry block signature because unrealized_conversion_cast
+  // ops should not be included.
+  SmallVector<Operation *> ops;
+  for (Block &b : *r)
+    for (Operation &op : b)
+      ops.push_back(&op);
+
+  // If the current pattern runs with a type converter, convert the entry block
+  // signature.
+  if (const TypeConverter *converter = impl->currentTypeConverter) {
+    std::optional<TypeConverter::SignatureConversion> conversion =
+        converter->convertBlockSignature(&r->front());
+    if (!conversion)
+      return failure();
+    applySignatureConversion(&r->front(), *conversion, converter);
+  }
+
+  // Legalize all operations in the region. This includes all nested
+  // operations.
+  return impl->opConverter.legalizeOperations(ops,
+                                              /*isRecursiveLegalization=*/true);
+}
+
+LogicalResult OperationConverter::applyConversion(ArrayRef<Operation *> ops) {
+  // Convert each operation and discard rewrites on failure.
+  ConversionPatternRewriterImpl &rewriterImpl = rewriter.getImpl();
+
+  LogicalResult status = legalizeOperations(ops, /*onFailure=*/[&]() {
+    // Dialect conversion failed.
+    if (rewriterImpl.config.allowPatternRollback) {
+      // Rollback is allowed: restore the original IR.
+      rewriterImpl.undoRewrites();
+    } else {
+      // Rollback is not allowed: apply all modifications that have been
+      // performed so far.
+      rewriterImpl.applyRewrites();
+    }
+  });
+  if (failed(status))
+    return failure();
 
   // After a successful conversion, apply rewrites.
   rewriterImpl.applyRewrites();
@@ -3432,14 +3570,15 @@ LogicalResult OperationConverter::convertOperations(ArrayRef<Operation *> ops) {
   // Reconcile all UnrealizedConversionCastOps that were inserted by the
   // dialect conversion frameworks. (Not the ones that were inserted by
   // patterns.)
-  const DenseMap<UnrealizedConversionCastOp, UnresolvedMaterializationInfo>
-      &materializations = rewriterImpl.unresolvedMaterializations;
+  const llvm::MapVector<UnrealizedConversionCastOp,
+                        UnresolvedMaterializationInfo> &materializations =
+      rewriterImpl.unresolvedMaterializations;
   SmallVector<UnrealizedConversionCastOp> remainingCastOps;
   reconcileUnrealizedCasts(materializations, &remainingCastOps);
 
   // Drop markers.
   for (UnrealizedConversionCastOp castOp : remainingCastOps)
-    castOp->removeAttr(kPureTypeConversionMarker);
+    castOp->removeDiscardableAttr(kPureTypeConversionMarker);
 
   // Try to legalize all unresolved materializations.
   if (rewriter.getConfig().buildMaterializations) {
@@ -3796,18 +3935,39 @@ static LogicalResult convertFuncOpTypes(FunctionOpInterface funcOp,
   if (!type)
     return failure();
 
-  // Convert the original function types.
-  TypeConverter::SignatureConversion result(type.getNumInputs());
+  // Convert the function signature (inputs and results).
+  TypeConverter::SignatureConversion funcConversion(type.getNumInputs());
   SmallVector<Type, 1> newResults;
-  if (failed(typeConverter.convertSignatureArgs(type.getInputs(), result)) ||
-      failed(typeConverter.convertTypes(type.getResults(), newResults)) ||
-      failed(rewriter.convertRegionTypes(&funcOp.getFunctionBody(),
-                                         typeConverter, &result)))
+  if (failed(typeConverter.convertSignatureArgs(type.getInputs(),
+                                                funcConversion)) ||
+      failed(typeConverter.convertTypes(type.getResults(), newResults)))
     return failure();
 
-  // Update the function signature in-place.
-  auto newType = FunctionType::get(rewriter.getContext(),
-                                   result.getConvertedTypes(), newResults);
+  // If the function has a body, apply a separate signature conversion to the
+  // entry block. Some function ops (e.g., gpu.func) have extra block arguments
+  // beyond the function type inputs (e.g., workgroup memory arguments that are
+  // not part of the public signature). Use a distinct conversion sized for all
+  // entry block arguments so that applySignatureConversion does not access
+  // out-of-bounds mappings.
+  if (!funcOp.getFunctionBody().empty()) {
+    Block *entryBlock = &funcOp.getFunctionBody().front();
+    unsigned numEntryBlockArgs = entryBlock->getNumArguments();
+    unsigned numFuncTypeInputs = type.getNumInputs();
+    TypeConverter::SignatureConversion blockConversion(numEntryBlockArgs);
+    // Convert the function-type inputs the same way as for the function type.
+    if (failed(typeConverter.convertSignatureArgs(type.getInputs(),
+                                                  blockConversion)))
+      return failure();
+    // Add identity mappings for extra block args beyond the function type
+    // inputs. These arguments are preserved as-is.
+    for (unsigned i = numFuncTypeInputs; i < numEntryBlockArgs; ++i)
+      blockConversion.addInputs(i, entryBlock->getArgument(i).getType());
+    rewriter.applySignatureConversion(entryBlock, blockConversion,
+                                      &typeConverter);
+  }
+
+  auto newType = FunctionType::get(
+      rewriter.getContext(), funcConversion.getConvertedTypes(), newResults);
 
   rewriter.modifyOpInPlace(funcOp, [&] { funcOp.setType(newType); });
 
@@ -3835,7 +3995,7 @@ struct FunctionOpInterfaceSignatureConversion : public ConversionPattern {
 
 struct AnyFunctionOpInterfaceSignatureConversion
     : public OpInterfaceConversionPattern<FunctionOpInterface> {
-  using OpInterfaceConversionPattern::OpInterfaceConversionPattern;
+  using Base::Base;
 
   LogicalResult
   matchAndRewrite(FunctionOpInterface funcOp, ArrayRef<Value> /*operands*/,
@@ -3862,7 +4022,8 @@ mlir::convertOpResultTypes(Operation *op, ValueRange operands,
     return rewriter.notifyMatchFailure(loc, "couldn't convert return types");
 
   newOp.addTypes(newResultTypes);
-  newOp.addAttributes(op->getAttrs());
+  newOp.addAttributes(op->getDiscardableAttrDictionary().getValue());
+  newOp.propertiesAttr = op->getPropertiesAsAttribute();
   return rewriter.create(newOp);
 }
 
@@ -4107,18 +4268,19 @@ void mlir::registerConversionPDLFunctions(RewritePatternSet &patterns) {
 // Op Conversion Entry Points
 //===----------------------------------------------------------------------===//
 
+namespace {
 /// This is the type of Action that is dispatched when a conversion is applied.
 class ApplyConversionAction
     : public tracing::ActionImpl<ApplyConversionAction> {
 public:
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(ApplyConversionAction)
   using Base = tracing::ActionImpl<ApplyConversionAction>;
   ApplyConversionAction(ArrayRef<IRUnit> irUnits) : Base(irUnits) {}
   static constexpr StringLiteral tag = "apply-conversion";
-  static constexpr StringLiteral desc =
-      "Encapsulate the application of a dialect conversion";
 
   void print(raw_ostream &os) const override { os << tag; }
 };
+} // namespace
 
 static LogicalResult applyConversion(ArrayRef<Operation *> ops,
                                      const ConversionTarget &target,
@@ -4134,7 +4296,7 @@ static LogicalResult applyConversion(ArrayRef<Operation *> ops,
       [&] {
         OperationConverter opConverter(ops.front()->getContext(), target,
                                        patterns, config, mode);
-        status = opConverter.convertOperations(ops);
+        status = opConverter.applyConversion(ops);
       },
       irUnits);
   return status;

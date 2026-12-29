@@ -22,6 +22,7 @@ append_list_if(COMPILER_RT_HAS_LIBM m TSAN_DYNAMIC_LINK_LIBS)
 append_list_if(COMPILER_RT_HAS_LIBPTHREAD pthread TSAN_DYNAMIC_LINK_LIBS)
 
 set(TSAN_SOURCES
+  tsan_adaptive_delay.cpp
   tsan_debugging.cpp
   tsan_external.cpp
   tsan_fd.cpp
@@ -74,12 +75,6 @@ elseif(UNIX)
     )
 endif()
 
-if(COMPILER_RT_INTERCEPT_LIBDISPATCH)
-  list(APPEND TSAN_SOURCES
-    tsan_interceptors_libdispatch.cpp
-    )
-endif()
-
 set(TSAN_HEADERS
   tsan_defs.h
   tsan_dense_alloc.h
@@ -108,6 +103,15 @@ set(TSAN_HEADERS
   tsan_vector_clock.h
   )
 
+if(COMPILER_RT_INTERCEPT_LIBDISPATCH)
+  list(APPEND TSAN_SOURCES
+    tsan_interceptors_libdispatch.cpp
+    )
+  list(APPEND TSAN_HEADERS
+    tsan_interceptors_libdispatch.h
+    )
+endif()
+
 set(TSAN_RUNTIME_LIBRARIES)
 add_compiler_rt_component(tsan)
 
@@ -131,6 +135,7 @@ if(APPLE)
 
   set(TSAN_LINK_LIBS ${SANITIZER_COMMON_LINK_LIBS})
 
+  add_weak_symbols("tsan" WEAK_SYMBOL_LINK_FLAGS)
   add_weak_symbols("ubsan" WEAK_SYMBOL_LINK_FLAGS)
   add_weak_symbols("sanitizer_common" WEAK_SYMBOL_LINK_FLAGS)
 
@@ -167,7 +172,7 @@ if(APPLE)
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../go
     COMMENT "Checking TSan Go runtime..."
     VERBATIM)
-  set_target_properties(GotsanRuntimeCheck PROPERTIES FOLDER "Compiler-RT/Misc")
+  set_target_properties(GotsanRuntimeCheck PROPERTIES FOLDER "compiler-rt/Misc")
 else()
   foreach(arch ${TSAN_SUPPORTED_ARCH})
     if(arch STREQUAL "x86_64")
@@ -283,14 +288,14 @@ else()
       PARENT_TARGET tsan)
     add_sanitizer_rt_symbols(clang_rt.tsan
       ARCHS ${arch}
+      PARENT_TARGET tsan
       EXTRA tsan.syms.extra)
     add_sanitizer_rt_symbols(clang_rt.tsan_cxx
       ARCHS ${arch}
+      PARENT_TARGET tsan
       EXTRA tsan.syms.extra)
     add_dependencies(tsan clang_rt.tsan-${arch}
-                          clang_rt.tsan_cxx-${arch}
-                          clang_rt.tsan-${arch}-symbols
-                          clang_rt.tsan_cxx-${arch}-symbols)
+                          clang_rt.tsan_cxx-${arch})
   endforeach()
 endif()
 

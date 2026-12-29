@@ -12,7 +12,6 @@
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
-#include "llvm/ADT/StringSet.h"
 #include "llvm/Bitcode/BitcodeReader.h"
 #include "llvm/Config/llvm-config.h"
 #include "llvm/IR/Comdat.h"
@@ -22,7 +21,6 @@
 #include "llvm/IR/Mangler.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/IR/Module.h"
-#include "llvm/IR/RuntimeLibcalls.h"
 #include "llvm/MC/StringTableBuilder.h"
 #include "llvm/Object/ModuleSymbolTable.h"
 #include "llvm/Object/SymbolicFile.h"
@@ -49,19 +47,25 @@ static cl::opt<bool> DisableBitcodeVersionUpgrade(
 namespace {
 
 const char *getExpectedProducerName() {
-  static char DefaultName[] = LLVM_VERSION_STRING
+  static const char DefaultName[] = LLVM_VERSION_STRING
 #ifdef LLVM_REVISION
       " " LLVM_REVISION
 #endif
       ;
-  // Allows for testing of the irsymtab writer and upgrade mechanism. This
-  // environment variable should not be set by users.
-  if (char *OverrideName = getenv("LLVM_OVERRIDE_PRODUCER"))
-    return OverrideName;
-  return DefaultName;
-}
 
-const char *kExpectedProducerName = getExpectedProducerName();
+#ifndef NDEBUG
+  static const char *ExpectedProducerName = []() {
+    // Allows for testing of the irsymtab writer and upgrade mechanism. This
+    // environment variable should not be set by users.
+    if (const char *OverrideName = getenv("LLVM_OVERRIDE_PRODUCER"))
+      return OverrideName;
+    return DefaultName;
+  }();
+  return ExpectedProducerName;
+#else
+  return DefaultName;
+#endif
+}
 
 /// Stores the temporary state that is required to build an IR symbol table.
 struct Builder {
@@ -74,15 +78,11 @@ struct Builder {
   // so this provides somewhere to store any strings that we create.
   Builder(SmallVector<char, 0> &Symtab, StringTableBuilder &StrtabBuilder,
           BumpPtrAllocator &Alloc, const Triple &TT)
-      : Symtab(Symtab), StrtabBuilder(StrtabBuilder), Saver(Alloc), TT(TT),
-        Libcalls(TT) {}
+      : Symtab(Symtab), StrtabBuilder(StrtabBuilder), Saver(Alloc), TT(TT) {}
 
   DenseMap<const Comdat *, int> ComdatMap;
   Mangler Mang;
   const Triple &TT;
-
-  // FIXME: This shouldn't be here.
-  RTLIB::RuntimeLibcallsInfo Libcalls;
 
   std::vector<storage::Comdat> Comdats;
   std::vector<storage::Module> Mods;
@@ -93,10 +93,6 @@ struct Builder {
   raw_string_ostream COFFLinkerOptsOS{COFFLinkerOpts};
 
   std::vector<storage::Str> DependentLibraries;
-
-  bool isPreservedName(StringRef Name) {
-    return Libcalls.getSupportedLibcallImpl(Name) != RTLIB::Unsupported;
-  }
 
   void setStr(storage::Str &S, StringRef Value) {
     S.Offset = StrtabBuilder.add(Value);
@@ -255,6 +251,8 @@ Error Builder::addSymbol(const ModuleSymbolTable &Msymtab,
     Sym.Flags |= 1 << storage::Symbol::FB_format_specific;
   if (Flags & object::BasicSymbolRef::SF_Executable)
     Sym.Flags |= 1 << storage::Symbol::FB_executable;
+  if (Flags & object::BasicSymbolRef::SF_Private)
+    Sym.Flags |= 1 << storage::Symbol::FB_private;
 
   Sym.ComdatIndex = -1;
   auto *GV = dyn_cast_if_present<GlobalValue *>(Msym);
@@ -269,7 +267,7 @@ Error Builder::addSymbol(const ModuleSymbolTable &Msymtab,
   StringRef GVName = GV->getName();
   setStr(Sym.IRName, GVName);
 
-  if (Used.count(GV) || isPreservedName(GVName))
+  if (Used.count(GV))
     Sym.Flags |= 1 << storage::Symbol::FB_used;
   if (GV->isThreadLocal())
     Sym.Flags |= 1 << storage::Symbol::FB_tls;
@@ -284,8 +282,7 @@ Error Builder::addSymbol(const ModuleSymbolTable &Msymtab,
     if (!GVar)
       return make_error<StringError>("Only variables can have common linkage!",
                                      inconvertibleErrorCode());
-    Uncommon().CommonSize =
-        GV->getDataLayout().getTypeAllocSize(GV->getValueType());
+    Uncommon().CommonSize = GVar->getGlobalSize(GV->getDataLayout());
     Uncommon().CommonAlign = GVar->getAlign() ? GVar->getAlign()->value() : 0;
   }
 
@@ -317,7 +314,6 @@ Error Builder::addSymbol(const ModuleSymbolTable &Msymtab,
       std::string FallbackName;
       raw_string_ostream OS(FallbackName);
       Msymtab.printSymbolName(OS, Fallback);
-      OS.flush();
       setStr(Uncommon().COFFWeakExternFallbackName, Saver.save(FallbackName));
     }
   }
@@ -333,7 +329,7 @@ Error Builder::build(ArrayRef<Module *> IRMods) {
 
   assert(!IRMods.empty());
   Hdr.Version = storage::Header::kCurrentVersion;
-  setStr(Hdr.Producer, kExpectedProducerName);
+  setStr(Hdr.Producer, getExpectedProducerName());
   setStr(Hdr.TargetTriple, IRMods[0]->getTargetTriple().str());
   setStr(Hdr.SourceFileName, IRMods[0]->getSourceFileName());
 
@@ -341,7 +337,6 @@ Error Builder::build(ArrayRef<Module *> IRMods) {
     if (Error Err = addModule(M))
       return Err;
 
-  COFFLinkerOptsOS.flush();
   setStr(Hdr.COFFLinkerOpts, Saver.save(COFFLinkerOpts));
 
   // We are about to fill in the header's range fields, so reserve space for it
@@ -416,7 +411,7 @@ Expected<FileContents> irsymtab::readBitcode(const BitcodeFileContents &BFC) {
     unsigned Version = Hdr->Version;
     StringRef Producer = Hdr->Producer.get(BFC.StrtabForSymtab);
     if (Version != storage::Header::kCurrentVersion ||
-        Producer != kExpectedProducerName)
+        Producer != getExpectedProducerName())
       return upgrade(BFC.Mods);
   }
 

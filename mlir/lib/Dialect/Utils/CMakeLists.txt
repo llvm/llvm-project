@@ -3,11 +3,13 @@ add_mlir_library(MLIRDialectUtils
   ReshapeOpsUtils.cpp
   StructuredOpsUtils.cpp
   StaticValueUtils.cpp
+  VerificationUtils.cpp
 
   DEPENDS
   MLIRDialectUtilsIncGen
-  MLIRArithDialect
 
   LINK_LIBS PUBLIC
+  # ReshapeOpsUtils.h includes Arith.h.
+  "$<COMPILE_ONLY:MLIRArithDialect>"
   MLIRIR
 )

@@ -16,7 +16,7 @@
 // notified, allowing the symbol table to be updated.
 //
 // This generic class implements the traits class.  It must be generic so that
-// it can work for all uses it, which include lists of instructions, basic
+// it can work for all its uses, which include lists of instructions, basic
 // blocks, arguments, functions, global variables, etc...
 //
 //===----------------------------------------------------------------------===//
@@ -94,6 +94,13 @@ private:
   static ValueSymbolTable *getSymTab(ItemParentClass *Par) {
     return Par ? toPtr(Par->getValueSymbolTable()) : nullptr;
   }
+
+  // Called when V is inserted into this list.
+  void nodeInserted(ValueSubClass &V);
+  // Called when [First, Last) moves to this list from OldOwner's list, which
+  // may be this list.
+  void nodesTransferred(ItemParentClass *OldOwner, iterator First,
+                        iterator Last);
 
 public:
   void addNodeToList(ValueSubClass *V);

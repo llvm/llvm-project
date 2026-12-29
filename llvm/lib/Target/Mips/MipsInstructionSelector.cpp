@@ -19,6 +19,7 @@
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
 #include "llvm/CodeGen/MachineJumpTableInfo.h"
 #include "llvm/IR/IntrinsicsMips.h"
+#include "llvm/Support/MathExtras.h"
 
 #define DEBUG_TYPE "mips-isel"
 
@@ -50,10 +51,10 @@ private:
   unsigned selectLoadStoreOpCode(MachineInstr &I,
                                  MachineRegisterInfo &MRI) const;
   bool buildUnalignedStore(MachineInstr &I, unsigned Opc,
-                           MachineOperand &BaseAddr, unsigned Offset,
+                           MachineOperand &BaseAddr, int64_t Offset,
                            MachineMemOperand *MMO) const;
   bool buildUnalignedLoad(MachineInstr &I, unsigned Opc, Register Dest,
-                          MachineOperand &BaseAddr, unsigned Offset,
+                          MachineOperand &BaseAddr, int64_t Offset,
                           Register TiedDest, MachineMemOperand *MMO) const;
 
   const MipsTargetMachine &TM;
@@ -123,9 +124,13 @@ const TargetRegisterClass *MipsInstructionSelector::getRegClassForTypeOnBank(
   const unsigned TySize = Ty.getSizeInBits();
 
   if (isRegInGprb(Reg, MRI)) {
-    assert((Ty.isScalar() || Ty.isPointer()) && TySize == 32 &&
+    assert((Ty.isScalar() || Ty.isPointer()) &&
+           (TySize == 32 || TySize == 64) &&
            "Register class not available for LLT, register bank combination");
-    return &Mips::GPR32RegClass;
+    if (TySize == 32)
+      return &Mips::GPR32RegClass;
+    if (TySize == 64)
+      return &Mips::GPR64RegClass;
   }
 
   if (isRegInFprb(Reg, MRI)) {
@@ -147,22 +152,25 @@ bool MipsInstructionSelector::materialize32BitImm(Register DestReg, APInt Imm,
   // Ori zero extends immediate. Used for values with zeros in high 16 bits.
   if (Imm.getHiBits(16).isZero()) {
     MachineInstr *Inst =
-        B.buildInstr(Mips::ORi, {DestReg}, {Register(Mips::ZERO)})
+        B.buildInstr(Mips::ORi, {DestReg}, {Register(Mips::R0)})
             .addImm(Imm.getLoBits(16).getLimitedValue());
-    return constrainSelectedInstRegOperands(*Inst, TII, TRI, RBI);
+    constrainSelectedInstRegOperands(*Inst, TII, TRI, RBI);
+    return true;
   }
   // Lui places immediate in high 16 bits and sets low 16 bits to zero.
   if (Imm.getLoBits(16).isZero()) {
     MachineInstr *Inst = B.buildInstr(Mips::LUi, {DestReg}, {})
                              .addImm(Imm.getHiBits(16).getLimitedValue());
-    return constrainSelectedInstRegOperands(*Inst, TII, TRI, RBI);
+    constrainSelectedInstRegOperands(*Inst, TII, TRI, RBI);
+    return true;
   }
   // ADDiu sign extends immediate. Used for values with 1s in high 17 bits.
   if (Imm.isSignedIntN(16)) {
     MachineInstr *Inst =
-        B.buildInstr(Mips::ADDiu, {DestReg}, {Register(Mips::ZERO)})
+        B.buildInstr(Mips::ADDiu, {DestReg}, {Register(Mips::R0)})
             .addImm(Imm.getLoBits(16).getLimitedValue());
-    return constrainSelectedInstRegOperands(*Inst, TII, TRI, RBI);
+    constrainSelectedInstRegOperands(*Inst, TII, TRI, RBI);
+    return true;
   }
   // Values that cannot be materialized with single immediate instruction.
   Register LUiReg = B.getMRI()->createVirtualRegister(&Mips::GPR32RegClass);
@@ -170,11 +178,29 @@ bool MipsInstructionSelector::materialize32BitImm(Register DestReg, APInt Imm,
                           .addImm(Imm.getHiBits(16).getLimitedValue());
   MachineInstr *ORi = B.buildInstr(Mips::ORi, {DestReg}, {LUiReg})
                           .addImm(Imm.getLoBits(16).getLimitedValue());
-  if (!constrainSelectedInstRegOperands(*LUi, TII, TRI, RBI))
-    return false;
-  if (!constrainSelectedInstRegOperands(*ORi, TII, TRI, RBI))
-    return false;
+  constrainSelectedInstRegOperands(*LUi, TII, TRI, RBI);
+  constrainSelectedInstRegOperands(*ORi, TII, TRI, RBI);
   return true;
+}
+
+// MSA memory instructions encode a signed 10-bit offset scaled by element size.
+static bool isValidLoadStoreOffset(unsigned Opc, int64_t Offset) {
+  switch (Opc) {
+  case Mips::LD_B:
+  case Mips::ST_B:
+    return isInt<10>(Offset);
+  case Mips::LD_H:
+  case Mips::ST_H:
+    return isShiftedInt<10, 1>(Offset);
+  case Mips::LD_W:
+  case Mips::ST_W:
+    return isShiftedInt<10, 2>(Offset);
+  case Mips::LD_D:
+  case Mips::ST_D:
+    return isShiftedInt<10, 3>(Offset);
+  default:
+    return isInt<16>(Offset);
+  }
 }
 
 /// When I.getOpcode() is returned, we failed to select MIPS instruction opcode.
@@ -256,7 +282,7 @@ MipsInstructionSelector::selectLoadStoreOpCode(MachineInstr &I,
 }
 
 bool MipsInstructionSelector::buildUnalignedStore(
-    MachineInstr &I, unsigned Opc, MachineOperand &BaseAddr, unsigned Offset,
+    MachineInstr &I, unsigned Opc, MachineOperand &BaseAddr, int64_t Offset,
     MachineMemOperand *MMO) const {
   MachineInstr *NewInst =
       BuildMI(*I.getParent(), I, I.getDebugLoc(), TII.get(Opc))
@@ -264,14 +290,13 @@ bool MipsInstructionSelector::buildUnalignedStore(
           .add(BaseAddr)
           .addImm(Offset)
           .addMemOperand(MMO);
-  if (!constrainSelectedInstRegOperands(*NewInst, TII, TRI, RBI))
-    return false;
+  constrainSelectedInstRegOperands(*NewInst, TII, TRI, RBI);
   return true;
 }
 
 bool MipsInstructionSelector::buildUnalignedLoad(
     MachineInstr &I, unsigned Opc, Register Dest, MachineOperand &BaseAddr,
-    unsigned Offset, Register TiedDest, MachineMemOperand *MMO) const {
+    int64_t Offset, Register TiedDest, MachineMemOperand *MMO) const {
   MachineInstr *NewInst =
       BuildMI(*I.getParent(), I, I.getDebugLoc(), TII.get(Opc))
           .addDef(Dest)
@@ -279,8 +304,7 @@ bool MipsInstructionSelector::buildUnalignedLoad(
           .addImm(Offset)
           .addUse(TiedDest)
           .addMemOperand(*I.memoperands_begin());
-  if (!constrainSelectedInstRegOperands(*NewInst, TII, TRI, RBI))
-    return false;
+  constrainSelectedInstRegOperands(*NewInst, TII, TRI, RBI);
   return true;
 }
 
@@ -303,8 +327,7 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
                             .add(I.getOperand(0))
                             .add(I.getOperand(1))
                             .add(I.getOperand(2));
-    if (!constrainSelectedInstRegOperands(*Mul, TII, TRI, RBI))
-      return false;
+    constrainSelectedInstRegOperands(*Mul, TII, TRI, RBI);
     Mul->getOperand(3).setIsDead(true);
     Mul->getOperand(4).setIsDead(true);
 
@@ -327,14 +350,12 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
                       .addDef(PseudoMULTuReg)
                       .add(I.getOperand(1))
                       .add(I.getOperand(2));
-    if (!constrainSelectedInstRegOperands(*PseudoMULTu, TII, TRI, RBI))
-      return false;
+    constrainSelectedInstRegOperands(*PseudoMULTu, TII, TRI, RBI);
 
     PseudoMove = BuildMI(MBB, I, I.getDebugLoc(), TII.get(Mips::PseudoMFHI))
                      .addDef(I.getOperand(0).getReg())
                      .addUse(PseudoMULTuReg);
-    if (!constrainSelectedInstRegOperands(*PseudoMove, TII, TRI, RBI))
-      return false;
+    constrainSelectedInstRegOperands(*PseudoMove, TII, TRI, RBI);
 
     I.eraseFromParent();
     return true;
@@ -369,16 +390,14 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
                             .addDef(JTIndex)
                             .addUse(I.getOperand(2).getReg())
                             .addImm(Log2_32(EntrySize));
-    if (!constrainSelectedInstRegOperands(*SLL, TII, TRI, RBI))
-      return false;
+    constrainSelectedInstRegOperands(*SLL, TII, TRI, RBI);
 
     Register DestAddress = MRI.createVirtualRegister(&Mips::GPR32RegClass);
     MachineInstr *ADDu = BuildMI(MBB, I, I.getDebugLoc(), TII.get(Mips::ADDu))
                              .addDef(DestAddress)
                              .addUse(I.getOperand(0).getReg())
                              .addUse(JTIndex);
-    if (!constrainSelectedInstRegOperands(*ADDu, TII, TRI, RBI))
-      return false;
+    constrainSelectedInstRegOperands(*ADDu, TII, TRI, RBI);
 
     Register Dest = MRI.createVirtualRegister(&Mips::GPR32RegClass);
     MachineInstr *LW =
@@ -388,8 +407,7 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
             .addJumpTableIndex(I.getOperand(1).getIndex(), MipsII::MO_ABS_LO)
             .addMemOperand(MF.getMachineMemOperand(
                 MachinePointerInfo(), MachineMemOperand::MOLoad, 4, Align(4)));
-    if (!constrainSelectedInstRegOperands(*LW, TII, TRI, RBI))
-      return false;
+    constrainSelectedInstRegOperands(*LW, TII, TRI, RBI);
 
     if (MF.getTarget().isPositionIndependent()) {
       Register DestTmp = MRI.createVirtualRegister(&Mips::GPR32RegClass);
@@ -399,23 +417,16 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
                                .addUse(DestTmp)
                                .addUse(MF.getInfo<MipsFunctionInfo>()
                                            ->getGlobalBaseRegForGlobalISel(MF));
-      if (!constrainSelectedInstRegOperands(*ADDu, TII, TRI, RBI))
-        return false;
+      constrainSelectedInstRegOperands(*ADDu, TII, TRI, RBI);
     }
 
     MachineInstr *Branch =
         BuildMI(MBB, I, I.getDebugLoc(), TII.get(Mips::PseudoIndirectBranch))
             .addUse(Dest);
-    if (!constrainSelectedInstRegOperands(*Branch, TII, TRI, RBI))
-      return false;
+    constrainSelectedInstRegOperands(*Branch, TII, TRI, RBI);
 
     I.eraseFromParent();
     return true;
-  }
-  case G_BRINDIRECT: {
-    MI = BuildMI(MBB, I, I.getDebugLoc(), TII.get(Mips::PseudoIndirectBranch))
-             .add(I.getOperand(0));
-    break;
   }
   case G_PHI: {
     const Register DestReg = I.getOperand(0).getReg();
@@ -436,6 +447,9 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
     auto MMO = *I.memoperands_begin();
     MachineOperand BaseAddr = I.getOperand(1);
     int64_t SignedOffset = 0;
+    bool IsUnaligned = (!MMO->getSize().hasValue() ||
+                        MMO->getAlign() < MMO->getSize().getValue()) &&
+                       !STI.systemSupportsUnalignedAccess();
     // Try to fold load/store + G_PTR_ADD + G_CONSTANT
     // %SignedOffset:(s32) = G_CONSTANT i32 16_bit_signed_immediate
     // %Addr:(p0) = G_PTR_ADD %BaseAddr, %SignedOffset
@@ -448,7 +462,14 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
       MachineInstr *Offset = MRI.getVRegDef(Addr->getOperand(2).getReg());
       if (Offset->getOpcode() == G_CONSTANT) {
         APInt OffsetValue = Offset->getOperand(1).getCImm()->getValue();
-        if (OffsetValue.isSignedIntN(16)) {
+        // Unaligned word accesses use two instructions, one at offset + 3.
+        // The microMIPS left/right encodings use signed 12-bit offsets.
+        bool HasMicroMipsLeftRight =
+            STI.inMicroMipsMode() && !STI.hasMips32r6();
+        unsigned OffsetBits = IsUnaligned && HasMicroMipsLeftRight ? 12 : 16;
+        if (OffsetValue.isSignedIntN(OffsetBits) &&
+            (!IsUnaligned ||
+             isIntN(OffsetBits, OffsetValue.getSExtValue() + 3))) {
           BaseAddr = Addr->getOperand(1);
           SignedOffset = OffsetValue.getSExtValue();
         }
@@ -456,16 +477,16 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
     }
 
     // Unaligned memory access
-    if ((!MMO->getSize().hasValue() ||
-         MMO->getAlign() < MMO->getSize().getValue()) &&
-        !STI.systemSupportsUnalignedAccess()) {
+    if (IsUnaligned) {
       if (MMO->getSize() != 4 || !isRegInGprb(I.getOperand(0).getReg(), MRI))
         return false;
 
+      int64_t LeftOffset = SignedOffset + (STI.isLittle() ? 3 : 0);
+      int64_t RightOffset = SignedOffset + (STI.isLittle() ? 0 : 3);
       if (I.getOpcode() == G_STORE) {
-        if (!buildUnalignedStore(I, Mips::SWL, BaseAddr, SignedOffset + 3, MMO))
+        if (!buildUnalignedStore(I, Mips::SWL, BaseAddr, LeftOffset, MMO))
           return false;
-        if (!buildUnalignedStore(I, Mips::SWR, BaseAddr, SignedOffset, MMO))
+        if (!buildUnalignedStore(I, Mips::SWR, BaseAddr, RightOffset, MMO))
           return false;
         I.eraseFromParent();
         return true;
@@ -476,11 +497,11 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
         BuildMI(MBB, I, I.getDebugLoc(), TII.get(Mips::IMPLICIT_DEF))
             .addDef(ImplDef);
         Register Tmp = MRI.createVirtualRegister(&Mips::GPR32RegClass);
-        if (!buildUnalignedLoad(I, Mips::LWL, Tmp, BaseAddr, SignedOffset + 3,
+        if (!buildUnalignedLoad(I, Mips::LWL, Tmp, BaseAddr, LeftOffset,
                                 ImplDef, MMO))
           return false;
         if (!buildUnalignedLoad(I, Mips::LWR, I.getOperand(0).getReg(),
-                                BaseAddr, SignedOffset, Tmp, MMO))
+                                BaseAddr, RightOffset, Tmp, MMO))
           return false;
         I.eraseFromParent();
         return true;
@@ -492,6 +513,11 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
     const unsigned NewOpc = selectLoadStoreOpCode(I, MRI);
     if (NewOpc == I.getOpcode())
       return false;
+
+    if (!isValidLoadStoreOffset(NewOpc, SignedOffset)) {
+      BaseAddr = I.getOperand(1);
+      SignedOffset = 0;
+    }
 
     MI = BuildMI(MBB, I, I.getDebugLoc(), TII.get(NewOpc))
              .add(I.getOperand(0))
@@ -514,15 +540,13 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
                     .addDef(HILOReg)
                     .add(I.getOperand(1))
                     .add(I.getOperand(2));
-    if (!constrainSelectedInstRegOperands(*PseudoDIV, TII, TRI, RBI))
-      return false;
+    constrainSelectedInstRegOperands(*PseudoDIV, TII, TRI, RBI);
 
     PseudoMove = BuildMI(MBB, I, I.getDebugLoc(),
                          TII.get(IsDiv ? Mips::PseudoMFLO : Mips::PseudoMFHI))
                      .addDef(I.getOperand(0).getReg())
                      .addUse(HILOReg);
-    if (!constrainSelectedInstRegOperands(*PseudoMove, TII, TRI, RBI))
-      return false;
+    constrainSelectedInstRegOperands(*PseudoMove, TII, TRI, RBI);
 
     I.eraseFromParent();
     return true;
@@ -553,15 +577,13 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
                                   .addDef(Lo)
                                   .addUse(Src)
                                   .addImm(0);
-    if (!constrainSelectedInstRegOperands(*ExtractLo, TII, TRI, RBI))
-      return false;
+    constrainSelectedInstRegOperands(*ExtractLo, TII, TRI, RBI);
 
     MachineInstr *ExtractHi = BuildMI(MBB, I, I.getDebugLoc(), TII.get(Opcode))
                                   .addDef(Hi)
                                   .addUse(Src)
                                   .addImm(1);
-    if (!constrainSelectedInstRegOperands(*ExtractHi, TII, TRI, RBI))
-      return false;
+    constrainSelectedInstRegOperands(*ExtractHi, TII, TRI, RBI);
 
     I.eraseFromParent();
     return true;
@@ -597,8 +619,7 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
 
       MachineInstrBuilder MTC1 =
           B.buildInstr(Mips::MTC1, {I.getOperand(0).getReg()}, {GPRReg});
-      if (!MTC1.constrainAllUses(TII, TRI, RBI))
-        return false;
+      MTC1.constrainAllUses(TII, TRI, RBI);
     }
     if (Size == 64) {
       Register GPRRegHigh = MRI.createVirtualRegister(&Mips::GPR32RegClass);
@@ -612,8 +633,7 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
       MachineInstrBuilder PairF64 = B.buildInstr(
           STI.isFP64bit() ? Mips::BuildPairF64_64 : Mips::BuildPairF64,
           {I.getOperand(0).getReg()}, {GPRRegLow, GPRRegHigh});
-      if (!PairF64.constrainAllUses(TII, TRI, RBI))
-        return false;
+      PairF64.constrainAllUses(TII, TRI, RBI);
     }
 
     I.eraseFromParent();
@@ -646,14 +666,12 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
     MachineInstr *Trunc = BuildMI(MBB, I, I.getDebugLoc(), TII.get(Opcode))
                 .addDef(ResultInFPR)
                 .addUse(I.getOperand(1).getReg());
-    if (!constrainSelectedInstRegOperands(*Trunc, TII, TRI, RBI))
-      return false;
+    constrainSelectedInstRegOperands(*Trunc, TII, TRI, RBI);
 
     MachineInstr *Move = BuildMI(MBB, I, I.getDebugLoc(), TII.get(Mips::MFC1))
                              .addDef(I.getOperand(0).getReg())
                              .addUse(ResultInFPR);
-    if (!constrainSelectedInstRegOperands(*Move, TII, TRI, RBI))
-      return false;
+    constrainSelectedInstRegOperands(*Move, TII, TRI, RBI);
 
     I.eraseFromParent();
     return true;
@@ -677,8 +695,7 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
       LWGOT->addMemOperand(
           MF, MF.getMachineMemOperand(MachinePointerInfo::getGOT(MF),
                                       MachineMemOperand::MOLoad, 4, Align(4)));
-      if (!constrainSelectedInstRegOperands(*LWGOT, TII, TRI, RBI))
-        return false;
+      constrainSelectedInstRegOperands(*LWGOT, TII, TRI, RBI);
 
       if (GVal->hasLocalLinkage()) {
         Register LWGOTDef = MRI.createVirtualRegister(&Mips::GPR32RegClass);
@@ -690,8 +707,7 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
                 .addReg(LWGOTDef)
                 .addGlobalAddress(GVal);
         ADDiu->getOperand(2).setTargetFlags(MipsII::MO_ABS_LO);
-        if (!constrainSelectedInstRegOperands(*ADDiu, TII, TRI, RBI))
-          return false;
+        constrainSelectedInstRegOperands(*ADDiu, TII, TRI, RBI);
       }
     } else {
       Register LUiReg = MRI.createVirtualRegister(&Mips::GPR32RegClass);
@@ -700,8 +716,7 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
                               .addDef(LUiReg)
                               .addGlobalAddress(GVal);
       LUi->getOperand(1).setTargetFlags(MipsII::MO_ABS_HI);
-      if (!constrainSelectedInstRegOperands(*LUi, TII, TRI, RBI))
-        return false;
+      constrainSelectedInstRegOperands(*LUi, TII, TRI, RBI);
 
       MachineInstr *ADDiu =
           BuildMI(MBB, I, I.getDebugLoc(), TII.get(Mips::ADDiu))
@@ -709,8 +724,7 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
               .addUse(LUiReg)
               .addGlobalAddress(GVal);
       ADDiu->getOperand(2).setTargetFlags(MipsII::MO_ABS_LO);
-      if (!constrainSelectedInstRegOperands(*ADDiu, TII, TRI, RBI))
-        return false;
+      constrainSelectedInstRegOperands(*ADDiu, TII, TRI, RBI);
     }
     I.eraseFromParent();
     return true;
@@ -762,7 +776,7 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
       break;
     case CmpInst::ICMP_NE: // LHS != RHS -> 0 < (LHS ^ RHS)
       Instructions.emplace_back(Mips::XOR, Temp, LHS, RHS);
-      Instructions.emplace_back(Mips::SLTu, ICMPReg, Mips::ZERO, Temp);
+      Instructions.emplace_back(Mips::SLTu, ICMPReg, Mips::R0, Temp);
       break;
     case CmpInst::ICMP_UGT: // LHS >  RHS -> RHS < LHS
       Instructions.emplace_back(Mips::SLTu, ICMPReg, RHS, LHS);
@@ -806,8 +820,7 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
       else
         MIB.addUse(Instruction.RHS);
 
-      if (!MIB.constrainAllUses(TII, TRI, RBI))
-        return false;
+      MIB.constrainAllUses(TII, TRI, RBI);
     }
 
     I.eraseFromParent();
@@ -866,7 +879,7 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
     Register TrueInReg = MRI.createVirtualRegister(&Mips::GPR32RegClass);
     BuildMI(MBB, I, I.getDebugLoc(), TII.get(Mips::ADDiu))
         .addDef(TrueInReg)
-        .addUse(Mips::ZERO)
+        .addUse(Mips::R0)
         .addImm(1);
 
     unsigned Size = MRI.getType(I.getOperand(2).getReg()).getSizeInBits();
@@ -877,16 +890,14 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
                              .addUse(I.getOperand(2).getReg())
                              .addUse(I.getOperand(3).getReg())
                              .addImm(MipsFCMPCondCode);
-    if (!constrainSelectedInstRegOperands(*FCMP, TII, TRI, RBI))
-      return false;
+    constrainSelectedInstRegOperands(*FCMP, TII, TRI, RBI);
 
     MachineInstr *Move = BuildMI(MBB, I, I.getDebugLoc(), TII.get(MoveOpcode))
                              .addDef(I.getOperand(0).getReg())
-                             .addUse(Mips::ZERO)
+                             .addUse(Mips::R0)
                              .addUse(Mips::FCC0)
                              .addUse(TrueInReg);
-    if (!constrainSelectedInstRegOperands(*Move, TII, TRI, RBI))
-      return false;
+    constrainSelectedInstRegOperands(*Move, TII, TRI, RBI);
 
     I.eraseFromParent();
     return true;
@@ -905,15 +916,13 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
             .addDef(LeaReg)
             .addFrameIndex(FI)
             .addImm(0);
-    if (!constrainSelectedInstRegOperands(*LEA_ADDiu, TII, TRI, RBI))
-      return false;
+    constrainSelectedInstRegOperands(*LEA_ADDiu, TII, TRI, RBI);
 
     MachineInstr *Store = BuildMI(MBB, I, I.getDebugLoc(), TII.get(Mips::SW))
                               .addUse(LeaReg)
                               .addUse(I.getOperand(0).getReg())
                               .addImm(0);
-    if (!constrainSelectedInstRegOperands(*Store, TII, TRI, RBI))
-      return false;
+    constrainSelectedInstRegOperands(*Store, TII, TRI, RBI);
 
     I.eraseFromParent();
     return true;
@@ -923,7 +932,8 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
   }
 
   I.eraseFromParent();
-  return constrainSelectedInstRegOperands(*MI, TII, TRI, RBI);
+  constrainSelectedInstRegOperands(*MI, TII, TRI, RBI);
+  return true;
 }
 
 namespace llvm {

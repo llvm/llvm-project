@@ -12,14 +12,19 @@ unittest("SerializationTests") {
     "//clang/lib/Tooling",
     "//llvm/lib/Bitcode/Reader",
     "//llvm/lib/Support",
+    "//llvm/lib/Testing/Support",
   ]
   sources = [
+    "CommentsTest.cpp",
     "ForceCheckFileInputTest.cpp",
     "InMemoryModuleCacheTest.cpp",
     "LoadSpecLazilyTest.cpp",
     "ModuleCacheTest.cpp",
-    "NoCommentsTest.cpp",
+    "ModuleManagerVisitSubsetTest.cpp",
+    "NamespaceLookupTest.cpp",
     "PreambleInNamedModulesTest.cpp",
+    "ResolveImportedPathTest.cpp",
+    "SerializedKindErrorTest.cpp",
     "SourceLocationEncodingTest.cpp",
     "VarDeclConstantInitTest.cpp",
   ]

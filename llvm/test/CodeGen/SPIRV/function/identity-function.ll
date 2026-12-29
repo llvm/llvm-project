@@ -1,4 +1,5 @@
 ; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv32-unknown-unknown %s -o - | FileCheck %s
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv32-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
 ; CHECK-DAG: OpName %[[#VALUE:]] "value"
 ; CHECK-DAG: OpName %[[#IDENTITY:]] "identity"
@@ -8,7 +9,7 @@
 
 ; CHECK: %[[#IDENTITY]] = OpFunction %[[#INT]] None %[[#FN]]
 ; CHECK-NEXT: %[[#VALUE]] = OpFunctionParameter %[[#INT]]
-; CHECK-NEXT: {{%.+}} = OpLabel
+; CHECK-NEXT: %[[#]] = OpLabel
 ; CHECK-NEXT: OpReturnValue %[[#VALUE]]
 ; CHECK-NEXT: OpFunctionEnd
 

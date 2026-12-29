@@ -31,7 +31,7 @@ private:
   // # of pops we are allowed to perform (essentially size of the dest buffer)
   size_t num_to_write;
 
-  ErrorOr<size_t> pushFullCharacter() {
+  LIBC_INLINE ErrorOr<size_t> pushFullCharacter() {
     size_t num_pushed;
     for (num_pushed = 0; !cr.isFull() && src_idx + num_pushed < src_len;
          ++num_pushed) {
@@ -50,16 +50,17 @@ private:
   }
 
 public:
-  StringConverter(const T *s, mbstate *ps, size_t dstlen,
-                  size_t srclen = SIZE_MAX)
+  LIBC_INLINE StringConverter(const T *s, mbstate *ps, size_t dstlen,
+                              size_t srclen = SIZE_MAX)
       : cr(ps), src(s), src_len(srclen), src_idx(0), num_to_write(dstlen) {}
 
-  template <typename CharType> ErrorOr<CharType> pop() {
+  template <typename CharType> LIBC_INLINE ErrorOr<CharType> pop() {
     if (num_to_write == 0)
       return Error(-1);
 
+    ErrorOr<size_t> src_elements_read = 0;
     if (cr.isEmpty() || src_idx == 0) {
-      auto src_elements_read = pushFullCharacter();
+      src_elements_read = pushFullCharacter();
       if (!src_elements_read.has_value())
         return Error(src_elements_read.error());
 
@@ -67,21 +68,22 @@ public:
         cr.clear();
         return Error(-1);
       }
-
-      src_idx += src_elements_read.value();
     }
 
     ErrorOr<CharType> out = cr.pop<CharType>();
-    // if out isn't null terminator or an error
-    if (out.has_value() && out.value() == 0)
-      src_len = src_idx;
+    if (out.has_value()) {
+      src_idx += src_elements_read.value();
+      // if out is null terminator
+      if (out.value() == 0)
+        src_len = src_idx;
+    }
 
     num_to_write--;
 
     return out;
   }
 
-  size_t getSourceIndex() { return src_idx; }
+  LIBC_INLINE size_t getSourceIndex() { return src_idx; }
 };
 
 } // namespace internal

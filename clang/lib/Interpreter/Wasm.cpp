@@ -11,12 +11,18 @@
 //===----------------------------------------------------------------------===//
 
 #include "Wasm.h"
-#include "IncrementalExecutor.h"
 
+#include "clang/Basic/TargetInfo.h"
+#include "llvm/ExecutionEngine/Orc/ThreadSafeModule.h"
+#include "llvm/Support/FileSystem.h"
+#include "llvm/Support/Path.h"
+#include "llvm/TargetParser/Host.h"
+#include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/LegacyPassManager.h>
 #include <llvm/IR/Module.h>
 #include <llvm/MC/TargetRegistry.h>
 #include <llvm/Target/TargetMachine.h>
+#include <llvm/TargetParser/Triple.h>
 
 #include <clang/Interpreter/Interpreter.h>
 
@@ -47,6 +53,7 @@ struct Result {
 
 Result lldMain(llvm::ArrayRef<const char *> args, llvm::raw_ostream &stdoutOS,
                llvm::raw_ostream &stderrOS, llvm::ArrayRef<DriverDef> drivers);
+[[noreturn]] void exitLld(int val);
 
 namespace wasm {
 bool link(llvm::ArrayRef<const char *> args, llvm::raw_ostream &stdoutOS,
@@ -58,33 +65,94 @@ bool link(llvm::ArrayRef<const char *> args, llvm::raw_ostream &stdoutOS,
 
 namespace clang {
 
+std::unique_ptr<IncrementalExecutorBuilder>
+IncrementalExecutorBuilder::createDefault() {
+  return std::make_unique<WasmIncrementalExecutorBuilder>();
+}
+
+llvm::Error
+WasmIncrementalExecutorBuilder::configure(IncrementalCompilerBuilder &CB,
+                                          const Options &Opts) {
+  if (Opts.IsOutOfProcess)
+    return llvm::createStringError("Out-of-process execution is not supported "
+                                   "by the WebAssembly executor");
+  return llvm::Error::success();
+}
+
+llvm::Expected<llvm::Triple>
+WasmIncrementalExecutorBuilder::getHostJITTriple() const {
+  return llvm::Triple(llvm::sys::getProcessTriple());
+}
+
+llvm::Expected<std::unique_ptr<IncrementalExecutor>>
+WasmIncrementalExecutorBuilder::createExecutor(
+    llvm::orc::ThreadSafeContext &TSC, const clang::TargetInfo &TI) {
+  std::string ErrorString;
+  const llvm::Target *Target =
+      llvm::TargetRegistry::lookupTarget(TI.getTriple(), ErrorString);
+  if (!Target)
+    return llvm::createStringError("Failed to create Wasm Target: " +
+                                   ErrorString);
+
+  // Point the TargetMachine at the LLVMContext's -mllvm library options, as
+  // OrcIncrementalExecutorBuilder does for the JIT's.
+  llvm::TargetOptions TO;
+  TSC.withContextDo([&](llvm::LLVMContext *Ctx) {
+    TO.MCOptions.LibraryOptions = &Ctx->getLibraryOptions();
+  });
+  std::unique_ptr<llvm::TargetMachine> TM(Target->createTargetMachine(
+      TI.getTriple(), "", "", TO, llvm::Reloc::Model::PIC_));
+  if (!TM)
+    return llvm::createStringError("Failed to create Wasm TargetMachine");
+
+  llvm::Error Err = llvm::Error::success();
+  std::unique_ptr<IncrementalExecutor> Executor =
+      std::make_unique<WasmIncrementalExecutor>(Err, std::move(TM));
+  if (Err)
+    return std::move(Err);
+  return std::move(Executor);
+}
+
 WasmIncrementalExecutor::WasmIncrementalExecutor(
-    llvm::orc::ThreadSafeContext &TSC)
-    : IncrementalExecutor(TSC) {}
+    llvm::Error &Err, std::unique_ptr<llvm::TargetMachine> TargetMachine)
+    : TM(std::move(TargetMachine)) {
+  llvm::ErrorAsOutParameter EAO(&Err);
+
+  if (Err)
+    return;
+
+  if (auto EC =
+          llvm::sys::fs::createUniqueDirectory("clang-wasm-exec-", TempDir))
+    Err = llvm::make_error<llvm::StringError>(
+        "Failed to create temporary directory for Wasm executor: " +
+            EC.message(),
+        llvm::inconvertibleErrorCode());
+}
+
+WasmIncrementalExecutor::~WasmIncrementalExecutor() = default;
 
 llvm::Error WasmIncrementalExecutor::addModule(PartialTranslationUnit &PTU) {
-  std::string ErrorString;
+  // The TargetMachine reads the options of one LLVMContext, and its
+  // LastSubtargetCache must not see functions from another one.
+  assert(TM->Options.MCOptions.LibraryOptions ==
+             &PTU.TheModule->getContext().getLibraryOptions() &&
+         "module is not in the executor's LLVMContext");
 
-  const llvm::Target *Target = llvm::TargetRegistry::lookupTarget(
-      PTU.TheModule->getTargetTriple(), ErrorString);
-  if (!Target) {
-    return llvm::make_error<llvm::StringError>("Failed to create Wasm Target: ",
-                                               llvm::inconvertibleErrorCode());
-  }
+  llvm::SmallString<256> ObjectFileName(TempDir);
+  llvm::sys::path::append(ObjectFileName, PTU.TheModule->getName() + ".o");
 
-  llvm::TargetOptions TO = llvm::TargetOptions();
-  llvm::TargetMachine *TargetMachine = Target->createTargetMachine(
-      PTU.TheModule->getTargetTriple(), "", "", TO, llvm::Reloc::Model::PIC_);
-  PTU.TheModule->setDataLayout(TargetMachine->createDataLayout());
-  std::string ObjectFileName = PTU.TheModule->getName().str() + ".o";
-  std::string BinaryFileName = PTU.TheModule->getName().str() + ".wasm";
+  llvm::SmallString<256> BinaryFileName(TempDir);
+  llvm::sys::path::append(BinaryFileName, PTU.TheModule->getName() + ".wasm");
 
-  std::error_code Error;
-  llvm::raw_fd_ostream ObjectFileOutput(llvm::StringRef(ObjectFileName), Error);
+  std::error_code EC;
+  llvm::raw_fd_ostream ObjectFileOutput(ObjectFileName, EC);
+
+  if (EC)
+    return llvm::errorCodeToError(EC);
 
   llvm::legacy::PassManager PM;
-  if (TargetMachine->addPassesToEmitFile(PM, ObjectFileOutput, nullptr,
-                                         llvm::CodeGenFileType::ObjectFile)) {
+  if (TM->addPassesToEmitFile(PM, ObjectFileOutput, nullptr,
+                              llvm::CodeGenFileType::ObjectFile)) {
     return llvm::make_error<llvm::StringError>(
         "Wasm backend cannot produce object.", llvm::inconvertibleErrorCode());
   }
@@ -97,10 +165,13 @@ llvm::Error WasmIncrementalExecutor::addModule(PartialTranslationUnit &PTU) {
 
   ObjectFileOutput.close();
 
+  std::string Emulation = "-m";
+  Emulation +=
+      llvm::Triple(PTU.TheModule->getTargetTriple()).getArchName().str();
   std::vector<const char *> LinkerArgs = {"wasm-ld",
+                                          Emulation.c_str(),
                                           "-shared",
                                           "--import-memory",
-                                          "--experimental-pic",
                                           "--stack-first",
                                           "--allow-undefined",
                                           ObjectFileName.c_str(),
@@ -112,6 +183,11 @@ llvm::Error WasmIncrementalExecutor::addModule(PartialTranslationUnit &PTU) {
   WasmDriverArgs.push_back(WasmDriver);
   lld::Result Result =
       lld::lldMain(LinkerArgs, llvm::outs(), llvm::errs(), WasmDriverArgs);
+
+  // A fatal error may have recovered control flow without restoring LLD's
+  // process state. Do not allow another incremental link in that case.
+  if (!Result.canRunAgain)
+    lld::exitLld(Result.retCode);
 
   if (Result.retCode)
     return llvm::make_error<llvm::StringError>(
@@ -157,6 +233,13 @@ WasmIncrementalExecutor::getSymbolAddress(llvm::StringRef Name,
   return llvm::orc::ExecutorAddr::fromPtr(Sym);
 }
 
-WasmIncrementalExecutor::~WasmIncrementalExecutor() = default;
-
+llvm::Error WasmIncrementalExecutor::LoadDynamicLibrary(const char *name) {
+  void *handle = dlopen(name, RTLD_NOW | RTLD_GLOBAL);
+  if (!handle) {
+    llvm::errs() << dlerror() << '\n';
+    return llvm::make_error<llvm::StringError>("Failed to load dynamic library",
+                                               llvm::inconvertibleErrorCode());
+  }
+  return llvm::Error::success();
+}
 } // namespace clang

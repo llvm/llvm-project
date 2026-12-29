@@ -1,4 +1,5 @@
 // RUN: %clang_cc1 -std=c++2a -emit-llvm-only -Wno-unused-value -Wno-vla %s -verify
+// RUN: %clang_cc1 -std=c++2a -emit-llvm-only -Wno-unused-value -Wno-vla %s -verify -fexperimental-new-constant-interpreter
 
 typedef __SIZE_TYPE__ size_t;
 
@@ -250,13 +251,13 @@ auto l0 = [](int i) consteval {
   return f(i);
 };
 
-auto l1 = [](int i) constexpr { // expected-error{{cannot take address of immediate call operator}} \
-                                // expected-note {{declared here}}
+auto l1 = [](int i) constexpr { // expected-note {{declared here}}
   int t = f(i);
   return f(0);
 };
 
-int(*test)(int)  = l1;
+int(*test)(int)  = l1; // expected-error{{call to immediate function 'context::(lambda)::operator int (*)(int)' is not a constant expression}} \
+                       // expected-note {{pointer to a consteval declaration is not a constant expression}}
 
 }
 
@@ -1045,23 +1046,24 @@ int f() {
 
 namespace GH57682 {
 void test() {
-  constexpr auto l1 = []() consteval { // expected-error {{cannot take address of consteval call operator of '(lambda at}} \
-                                       // expected-note  2{{declared here}}
+  constexpr auto l1 = []() consteval { // expected-note  2{{declared here}}
         return 3;
   };
   constexpr int (*f1)(void) = l1; // expected-error {{constexpr variable 'f1' must be initialized by a constant expression}} \
-                                  // expected-note  {{pointer to a consteval declaration is not a constant expression}}
+                                  // expected-note  2{{pointer to a consteval declaration is not a constant expression}} \
+                                  // expected-error {{call to immediate function 'GH57682::test()::(lambda)::operator int (*)()' is not a constant expression}}
 
 
-  constexpr auto lstatic = []() static consteval { // expected-error {{cannot take address of consteval call operator of '(lambda at}} \
-                                       // expected-note  2{{declared here}} \
+  constexpr auto lstatic = []() static consteval { // expected-note  2{{declared here}} \
                                        // expected-warning {{extension}}
         return 3;
   };
   constexpr int (*f2)(void) = lstatic; // expected-error {{constexpr variable 'f2' must be initialized by a constant expression}} \
-                                       // expected-note  {{pointer to a consteval declaration is not a constant expression}}
+                                       // expected-note  2{{pointer to a consteval declaration is not a constant expression}} \
+                                       // expected-error {{call to immediate function 'GH57682::test()::(lambda)::operator int (*)()' is not a constant expression}}
 
-  int (*f3)(void) = []() consteval { return 3; };  // expected-error {{cannot take address of consteval call operator of '(lambda at}} \
+  int (*f3)(void) = []() consteval { return 3; };  // expected-error {{call to immediate function 'GH57682::test()::(lambda)::operator int (*)()' is not a constant expression}} \
+                                                   // expected-note {{pointer to a consteval declaration is not a constant expression}} \
                                                    // expected-note {{declared here}}
 }
 
@@ -1319,6 +1321,88 @@ namespace GH139160{
   B result = (B){10, get_value(make_struct())}; // expected-error {{initializer element is not a compile-time constant}} 
                                                 // expected-error@-1 {{call to consteval function 'GH139160::get_value' is not a constant expression}}
                                                 // expected-note@-2  {{non-constexpr function 'make_struct' cannot be used in a constant expression}}
+}  // namespace GH139160
+
+namespace GH118187 {
+
+template <typename T> int t() {
+  return []<typename U>() consteval {
+    return [](U v) { return v; }(123);
+  }.template operator()<int>();
+}
+
+int v = t<int>();
+}  // namespace GH118187
+
+namespace GH156579 {
+template <class>
+auto f{[] (auto...) {
+    if constexpr ([] (auto) { return true; }(0))
+        return 0;
+}};
+
+void g() {
+    f<int>();
+}
+}  // namespace GH156579
+
+namespace GH192846 {
+
+struct S {};
+
+consteval void F(S &out, const char *fmt, ...) {}
+
+template <class T>
+class C {
+  T value = {};
 };
 
+constexpr C<int> g_c{};
 
+void bar() {
+  S s;
+  __builtin_dump_struct(&g_c, F, s);
+}
+}  // namespace GH192846
+
+namespace GH157092 {
+struct Consteval1 {
+  consteval Consteval1() noexcept {}
+};
+
+struct Consteval2 {
+  consteval Consteval2() noexcept; // expected-note {{declared here}}
+};
+
+struct Caller {
+  Caller(Consteval1, Consteval2) noexcept {}
+};
+
+// Evaluated here, where Consteval2's constructor is not defined yet, not at the
+// end of the translation unit.
+struct Early {
+  inline static const Caller a{{}, {}}; // expected-error {{call to consteval function 'GH157092::Consteval2::Consteval2' is not a constant expression}} \
+                                        // expected-note {{undefined constructor 'Consteval2' cannot be used in a constant expression}}
+};
+
+consteval Consteval2::Consteval2() noexcept {}
+
+struct Late {
+  inline static const Caller a{{}, {}};
+  inline static const Caller b = {{}, {}};
+  static const Caller c;
+};
+const Caller Late::c{{}, {}};
+
+struct Id {
+  consteval Id(int) {}
+};
+struct Caller2 {
+  Caller2(Id) noexcept {}
+};
+int rt = 0; // expected-note {{declared here}}
+struct NotConstant {
+  inline static const Caller2 a{rt}; // expected-error {{call to consteval function 'GH157092::Id::Id' is not a constant expression}} \
+                                     // expected-note {{read of non-const variable 'rt' is not allowed in a constant expression}}
+};
+}  // namespace GH157092

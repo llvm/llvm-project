@@ -59,7 +59,6 @@ struct format_provider<mlir::tblgen::Pattern::IdentifierLine> {
 //===----------------------------------------------------------------------===//
 
 namespace {
-
 class StaticMatcherHelper;
 
 class PatternEmitter {
@@ -132,7 +131,7 @@ private:
 
   // Emits C++ for checking a match with a corresponding match failure
   // diagnostic.
-  void emitMatchCheck(StringRef opName, const FmtObjectBase &matchFmt,
+  void emitMatchCheck(StringRef opName, const std::string &matchFmt,
                       const llvm::formatv_object_base &failureFmt);
 
   // Emits C++ for checking a match with a corresponding match failure
@@ -349,7 +348,6 @@ private:
   // Static type/attribute verification function emitter.
   StaticVerifierFunctionEmitter staticVerifierEmitter;
 };
-
 } // namespace
 
 PatternEmitter::PatternEmitter(const Record *pat, RecordOperatorMap *mapper,
@@ -366,7 +364,8 @@ std::string PatternEmitter::handleConstantAttr(Attribute attr,
                              " does not have the 'constBuilderCall' field");
 
   // TODO: Verify the constants here
-  return std::string(tgfmt(attr.getConstBuilderTemplate(), &fmtCtx, value));
+  return tgfmtOrFatal(FmtOrigin::at(loc, "rewrite template"),
+                      attr.getConstBuilderTemplate(), fmtCtx, value);
 }
 
 void PatternEmitter::emitStaticMatcher(DagNode tree, std::string funcName) {
@@ -430,10 +429,8 @@ void PatternEmitter::emitStaticMatchCall(DagNode tree, StringRef opName) {
   SymbolInfoMap localSymbolMap(loc);
   pattern.collectBoundSymbols(tree, localSymbolMap, /*isSrcPattern=*/true);
 
-  for (const auto &info : localSymbolMap) {
-    auto name = info.first;
-    auto symboInfo = info.second;
-    auto ret = symbolInfoMap.findBoundSymbol(name, symboInfo);
+  for (const auto &[name, symbolInfo] : localSymbolMap) {
+    auto ret = symbolInfoMap.findBoundSymbol(name, symbolInfo);
     os << formatv(", {0}", ret->second.getVarName(name));
   }
 
@@ -523,9 +520,10 @@ void PatternEmitter::emitNativeCodeMatch(DagNode tree, StringRef opName,
     PrintFatalError(loc, "NativeCodeCall must have $_self as argument for "
                          "passing the defining Operation");
 
-  auto nativeCodeCall = std::string(
-      tgfmt(fmt, &fmtCtx.addSubst("_loc", locToUse).withSelf(opName.str()),
-            static_cast<ArrayRef<std::string>>(capture)));
+  auto nativeCodeCall =
+      tgfmtvOrFatal(FmtOrigin::at(loc, "rewrite template"), fmt,
+                    fmtCtx.addSubst("_loc", locToUse).withSelf(opName.str()),
+                    static_cast<ArrayRef<std::string>>(capture));
 
   emitMatchCheck(opName, formatv("!::mlir::failed({0})", nativeCodeCall),
                  formatv("\"{0} return ::mlir::failure\"", nativeCodeCall));
@@ -892,21 +890,17 @@ void PatternEmitter::emitAttributeMatch(DagNode tree, StringRef castedName,
   const auto &attr = namedAttr->attr;
 
   os << "{\n";
-  if (op.getDialect().usePropertiesForAttributes()) {
-    os.indent() << formatv(
-        "[[maybe_unused]] auto tblgen_attr = {0}.getProperties().{1}();\n",
-        castedName, op.getGetterName(namedAttr->name));
-  } else {
-    os.indent() << formatv("[[maybe_unused]] auto tblgen_attr = "
-                           "{0}->getAttrOfType<{1}>(\"{2}\");\n",
-                           castedName, attr.getStorageType(), namedAttr->name);
-  }
+  os.indent() << formatv(
+      "[[maybe_unused]] auto tblgen_attr = {0}.getProperties().{1}();\n",
+      castedName, op.getGetterName(namedAttr->name));
 
   // TODO: This should use getter method to avoid duplication.
   if (attr.hasDefaultValue()) {
     os << "if (!tblgen_attr) tblgen_attr = "
-       << std::string(tgfmt(attr.getConstBuilderTemplate(), &fmtCtx,
-                            tgfmt(attr.getDefaultValue(), &fmtCtx)))
+       << tgfmtOrFatal(FmtOrigin::at(loc, "rewrite template"),
+                       attr.getConstBuilderTemplate(), fmtCtx,
+                       tgfmtOrFatal(FmtOrigin::at(loc, "rewrite template"),
+                                    attr.getDefaultValue(), fmtCtx))
        << ";\n";
   } else if (attr.isOptional()) {
     // For a missing attribute that is optional according to definition, we
@@ -914,7 +908,9 @@ void PatternEmitter::emitAttributeMatch(DagNode tree, StringRef castedName,
     // That is precisely what getDiscardableAttr() returns on missing
     // attributes.
   } else {
-    emitMatchCheck(castedName, tgfmt("tblgen_attr", &fmtCtx),
+    emitMatchCheck(castedName,
+                   tgfmtOrFatal(FmtOrigin::at(loc, "rewrite template"),
+                                "tblgen_attr", fmtCtx),
                    formatv("\"expected op '{0}' to have attribute '{1}' "
                            "of type '{2}'\"",
                            op.getOperationName(), namedAttr->name,
@@ -1004,9 +1000,9 @@ void PatternEmitter::emitPropertyMatch(DagNode tree, StringRef castedName,
 }
 
 void PatternEmitter::emitMatchCheck(
-    StringRef opName, const FmtObjectBase &matchFmt,
+    StringRef opName, const std::string &matchFmt,
     const llvm::formatv_object_base &failureFmt) {
-  emitMatchCheck(opName, matchFmt.str(), failureFmt.str());
+  emitMatchCheck(opName, matchFmt, failureFmt.str());
 }
 
 void PatternEmitter::emitMatchCheck(StringRef opName,
@@ -1062,7 +1058,9 @@ void PatternEmitter::emitMatchLogic(DagNode tree, StringRef opName) {
       auto self = formatv("({0}.getType())",
                           symbolInfoMap.getValueAndRangeUse(entities.front()));
       emitMatchCheck(
-          opName, tgfmt(condition, &fmtCtx.withSelf(self.str())),
+          opName,
+          tgfmtOrFatal(FmtOrigin::at(loc, "rewrite template"), condition,
+                       fmtCtx.withSelf(self.str())),
           formatv("\"value entity '{0}' failed to satisfy constraint: '{1}'\"",
                   entities.front(), escapeString(constraint.getSummary())));
 
@@ -1085,8 +1083,9 @@ void PatternEmitter::emitMatchLogic(DagNode tree, StringRef opName) {
       for (; i < 4; ++i)
         names.push_back("<unused>");
       emitMatchCheck(opName,
-                     tgfmt(condition, &fmtCtx.withSelf(self), names[0],
-                           names[1], names[2], names[3]),
+                     tgfmtOrFatal(FmtOrigin::at(loc, "rewrite template"),
+                                  condition, fmtCtx.withSelf(self), names[0],
+                                  names[1], names[2], names[3]),
                      formatv("\"entities '{0}' failed to satisfy constraint: "
                              "'{1}'\"",
                              llvm::join(entities, ", "),
@@ -1129,7 +1128,7 @@ void PatternEmitter::emit(StringRef rewriteName) {
   LLVM_DEBUG(llvm::dbgs() << "done collecting ops used in result patterns\n");
 
   // Emit RewritePattern for Pattern.
-  auto locs = pattern.getLocation();
+  auto locs = pattern.getLocation(/*forSourceOutput=*/true);
   os << formatv("/* Generated from:\n    {0:$[ instantiating\n    ]}\n*/\n",
                 llvm::reverse(locs));
   os << formatv(R"(struct {0} : public ::mlir::RewritePattern {
@@ -1426,9 +1425,10 @@ std::string PatternEmitter::handleReturnTypeArg(DagNode returnType, int i,
   // String literal.
   auto dagLeaf = returnType.getArgAsLeaf(i);
   if (dagLeaf.isStringAttr())
-    return tgfmt(dagLeaf.getStringAttr(), &fmtCtx);
-  return tgfmt(
-      "$0.getType()", &fmtCtx,
+    return tgfmtOrFatal(FmtOrigin::at(loc, "rewrite template"),
+                        dagLeaf.getStringAttr(), fmtCtx);
+  return tgfmtOrFatal(
+      FmtOrigin::at(loc, "rewrite template"), "$0.getType()", fmtCtx,
       handleOpArgument(returnType.getArgAsLeaf(i), returnType.getArgName(i)));
 }
 
@@ -1461,7 +1461,9 @@ std::string PatternEmitter::handleOpArgument(DagLeaf leaf,
     return argName;
   }
   if (leaf.isNativeCodeCall()) {
-    auto repl = tgfmt(leaf.getNativeCodeTemplate(), &fmtCtx.withSelf(argName));
+    auto repl =
+        tgfmtOrFatal(FmtOrigin::at(loc, "rewrite template"),
+                     leaf.getNativeCodeTemplate(), fmtCtx.withSelf(argName));
     LLVM_DEBUG(llvm::dbgs() << "replace " << patArgName << " with '" << repl
                             << "' (via NativeCodeCall)\n");
     return std::string(repl);
@@ -1496,8 +1498,9 @@ std::string PatternEmitter::handleReplaceWithNativeCodeCall(DagNode tree,
                             << " replacement: " << attrs[i] << "\n");
   }
 
-  std::string symbol = tgfmt(fmt, &fmtCtx.addSubst("_loc", locToUse),
-                             static_cast<ArrayRef<std::string>>(attrs));
+  std::string symbol = tgfmtvOrFatal(FmtOrigin::at(loc, "rewrite template"),
+                                     fmt, fmtCtx.addSubst("_loc", locToUse),
+                                     static_cast<ArrayRef<std::string>>(attrs));
 
   // In general, NativeCodeCall without naming binding don't need this. To
   // ensure void helper function has been correctly labeled, i.e., use
@@ -1606,7 +1609,6 @@ std::string PatternEmitter::handleOpCreation(DagNode tree, int resultIndex,
   LLVM_DEBUG(llvm::dbgs() << '\n');
 
   Operator &resultOp = tree.getDialectOp(opMap);
-  bool useProperties = resultOp.getDialect().usePropertiesForAttributes();
   auto numOpArgs = resultOp.getNumArgs();
   auto numPatArgs = tree.getNumArgs();
 
@@ -1698,10 +1700,9 @@ std::string PatternEmitter::handleOpCreation(DagNode tree, int resultIndex,
     createAggregateLocalVarsForOpArgs(tree, childNodeNames, depth);
 
     // Then create the op.
-    os.scope("", "\n}\n").os
-        << formatv("{0} = {1}::create(rewriter, {2}, tblgen_values, {3});",
-                   valuePackName, resultOp.getQualCppClassName(), locToUse,
-                   useProperties ? "tblgen_props" : "tblgen_attrs");
+    os.scope("", "\n}\n").os << formatv(
+        "{0} = {1}::create(rewriter, {2}, tblgen_values, {3});", valuePackName,
+        resultOp.getQualCppClassName(), locToUse, "tblgen_props");
     return resultValue;
   }
 
@@ -1760,7 +1761,7 @@ std::string PatternEmitter::handleOpCreation(DagNode tree, int resultIndex,
   os << formatv("{0} = {1}::create(rewriter, {2}, tblgen_types, "
                 "tblgen_values, {3});\n",
                 valuePackName, resultOp.getQualCppClassName(), locToUse,
-                useProperties ? "tblgen_props" : "tblgen_attrs");
+                "tblgen_props");
   os.unindent() << "}\n";
   return resultValue;
 }
@@ -1808,8 +1809,9 @@ void PatternEmitter::createSeparateLocalVarsForOpArgs(
         auto symbol =
             symbolInfoMap.getValueAndRangeUse(node.getArgName(argIndex));
         if (leaf.isNativeCodeCall()) {
-          os << std::string(
-              tgfmt(leaf.getNativeCodeTemplate(), &fmtCtx.withSelf(symbol)));
+          os << tgfmtOrFatal(FmtOrigin::at(loc, "rewrite template"),
+                             leaf.getNativeCodeTemplate(),
+                             fmtCtx.withSelf(symbol));
         } else {
           os << symbol;
         }
@@ -1874,26 +1876,15 @@ void PatternEmitter::createAggregateLocalVarsForOpArgs(
     DagNode node, const ChildNodeIndexNameMap &childNodeNames, int depth) {
   Operator &resultOp = node.getDialectOp(opMap);
 
-  bool useProperties = resultOp.getDialect().usePropertiesForAttributes();
   auto scope = os.scope();
   os << formatv("::llvm::SmallVector<::mlir::Value, 4> "
                 "tblgen_values; (void)tblgen_values;\n");
-  if (useProperties) {
-    os << formatv("{0}::Properties tblgen_props; (void)tblgen_props;\n",
-                  resultOp.getQualCppClassName());
-  } else {
-    os << formatv("::llvm::SmallVector<::mlir::NamedAttribute, 4> "
-                  "tblgen_attrs; (void)tblgen_attrs;\n");
-  }
+  os << formatv("{0}::Properties tblgen_props; (void)tblgen_props;\n",
+                resultOp.getQualCppClassName());
 
-  const char *setPropCmd =
+  const char *setterCmd =
       "tblgen_props.{0} = "
       "::llvm::dyn_cast_if_present<decltype(tblgen_props.{0})>({1});\n";
-  const char *addAttrCmd =
-      "if (auto tmpAttr = {1}) {\n"
-      "  tblgen_attrs.emplace_back(rewriter.getStringAttr(\"{0}\"), "
-      "tmpAttr);\n}\n";
-  const char *setterCmd = (useProperties) ? setPropCmd : addAttrCmd;
   const char *propSetterCmd = "tblgen_props.{0}({1});\n";
 
   int numVariadic = 0;
@@ -1977,8 +1968,9 @@ void PatternEmitter::createAggregateLocalVarsForOpArgs(
         auto symbol =
             symbolInfoMap.getValueAndRangeUse(node.getArgName(argIndex));
         if (leaf.isNativeCodeCall()) {
-          os << std::string(
-              tgfmt(leaf.getNativeCodeTemplate(), &fmtCtx.withSelf(symbol)));
+          os << tgfmtOrFatal(FmtOrigin::at(loc, "rewrite template"),
+                             leaf.getNativeCodeTemplate(),
+                             fmtCtx.withSelf(symbol));
         } else {
           os << symbol;
         }
@@ -1992,18 +1984,10 @@ void PatternEmitter::createAggregateLocalVarsForOpArgs(
     const auto *sameVariadicSize =
         resultOp.getTrait("::mlir::OpTrait::SameVariadicOperandSize");
     if (!sameVariadicSize) {
-      if (useProperties) {
-        const char *setSizes = R"(
+      const char *setSizes = R"(
           tblgen_props.operandSegmentSizes = {{ {0} };
         )";
-        os.printReindented(formatv(setSizes, llvm::join(sizes, ", ")).str());
-      } else {
-        const char *setSizes = R"(
-          tblgen_attrs.emplace_back(rewriter.getStringAttr("operandSegmentSizes"),
-            rewriter.getDenseI32ArrayAttr({{ {0} }));
-            )";
-        os.printReindented(formatv(setSizes, llvm::join(sizes, ", ")).str());
-      }
+      os.printReindented(formatv(setSizes, llvm::join(sizes, ", ")).str());
     }
   }
 }

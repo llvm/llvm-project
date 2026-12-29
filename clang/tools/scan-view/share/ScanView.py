@@ -1,39 +1,18 @@
-from __future__ import print_function
-
-try:
-    from http.server import HTTPServer, SimpleHTTPRequestHandler
-except ImportError:
-    from BaseHTTPServer import HTTPServer
-    from SimpleHTTPServer import SimpleHTTPRequestHandler
+from http.server import HTTPServer, SimpleHTTPRequestHandler
 import os
 import sys
-
-try:
-    from urlparse import urlparse
-    from urllib import unquote
-except ImportError:
-    from urllib.parse import urlparse, unquote
-
+from urllib.parse import urlparse, unquote
 import posixpath
-
-if sys.version_info.major >= 3:
-    from io import StringIO, BytesIO
-else:
-    from io import BytesIO, BytesIO as StringIO
-
+from io import StringIO, BytesIO
 import re
 import shutil
 import threading
 import time
 import socket
 import itertools
+import configparser
 
 import Reporter
-
-try:
-    import configparser
-except ImportError:
-    import ConfigParser as configparser
 
 ###
 # Various patterns matched or replaced by server.
@@ -397,11 +376,8 @@ class ScanViewRequestHandler(SimpleHTTPRequestHandler):
         c = self.get_report_context(report)
         if c.reportSource is None:
             reportingFor = "Report Crashes > "
-            fileBug = (
-                """\
-<a href="/report_crashes">File Bug</a> > """
-                % locals()
-            )
+            fileBug = """\
+<a href="/report_crashes">File Bug</a> > """ % locals()
         else:
             reportingFor = '<a href="/%s">Report %s</a> > ' % (c.reportSource, report)
             fileBug = '<a href="/report/%s">File Bug</a> > ' % report
@@ -417,8 +393,7 @@ class ScanViewRequestHandler(SimpleHTTPRequestHandler):
             statusClass = "SubmitFail"
             statusName = "Failed"
 
-        result = (
-            """
+        result = """
 <head>
   <title>Bug Submission</title>
   <link rel="stylesheet" type="text/css" href="/scanview.css" />
@@ -456,9 +431,7 @@ Submit</h3>
 <hr>
 <a href="/">Return to Summary</a>
 </body>
-</html>"""
-            % locals()
-        )
+</html>""" % locals()
         return self.send_string(result)
 
     def send_open_report(self, report):
@@ -611,8 +584,7 @@ Line: %s
                 [o.getHTML(r, title, getConfigOption) for o in r.getParameters()]
             )
             display = ("none", "")[selected]
-            reporterOptions.append(
-                """\
+            reporterOptions.append("""\
 <tr id="%sReporterOptions" style="display:%s">
   <td class="form_label">%s Options</td>
   <td class="form_value">
@@ -621,9 +593,7 @@ Line: %s
     </table>
   </td>
 </tr>
-"""
-                % (r.getName(), display, r.getName(), options)
-            )
+""" % (r.getName(), display, r.getName(), options))
         reporterSelections = "\n".join(reporterSelections)
         reporterOptionsDivs = "\n".join(reporterOptions)
         reportersArray = "[%s]" % (
@@ -632,14 +602,8 @@ Line: %s
 
         if c.files:
             fieldSize = min(5, len(c.files))
-            attachFileOptions = "\n".join(
-                [
-                    """\
-<option value="%d" selected>%s</option>"""
-                    % (i, v)
-                    for i, v in enumerate(c.files)
-                ]
-            )
+            attachFileOptions = "\n".join(["""\
+<option value="%d" selected>%s</option>""" % (i, v) for i, v in enumerate(c.files)])
             attachFileRow = """\
 <tr>
   <td class="form_label">Attach:</td>
@@ -656,8 +620,7 @@ Line: %s
         else:
             attachFileRow = ""
 
-        result = (
-            """<html>
+        result = """<html>
 <head>
   <title>File Bug</title>
   <link rel="stylesheet" type="text/css" href="/scanview.css" />
@@ -728,9 +691,7 @@ File Bug</h3>
 %(extraIFrame)s
 
 </body>
-</html>"""
-            % locals()
-        )
+</html>""" % locals()
 
         return self.send_string(result)
 

@@ -36,37 +36,43 @@ AsanThreadIdAndName::AsanThreadIdAndName(u32 tid)
   asanThreadRegistry().CheckLocked();
 }
 
+// Prints this thread and, if flags()->print_full_thread_history, its ancestors
 void DescribeThread(AsanThreadContext *context) {
-  CHECK(context);
-  asanThreadRegistry().CheckLocked();
-  // No need to announce the main thread.
-  if (context->tid == kMainTid || context->announced) {
-    return;
-  }
-  context->announced = true;
+  while (true) {
+    CHECK(context);
+    asanThreadRegistry().CheckLocked();
+    // No need to announce the main thread.
+    if (context->tid == kMainTid || context->announced) {
+      return;
+    }
+    context->announced = true;
 
-  InternalScopedString str;
-  str.AppendF("Thread %s", AsanThreadIdAndName(context).c_str());
+    InternalScopedString str;
+    str.AppendF("Thread %s", AsanThreadIdAndName(context).c_str());
 
-  AsanThreadContext *parent_context =
-      context->parent_tid == kInvalidTid
-          ? nullptr
-          : GetThreadContextByTidLocked(context->parent_tid);
+    AsanThreadContext* parent_context =
+        context->parent_tid == kInvalidTid
+            ? nullptr
+            : GetThreadContextByTidLocked(context->parent_tid);
 
-  // `context->parent_tid` may point to reused slot. Check `unique_id` which
-  // is always smaller for the parent, always greater for a new user.
-  if (!parent_context || context->unique_id <= parent_context->unique_id) {
-    str.Append(" created by unknown thread\n");
+    // `context->parent_tid` may point to reused slot. Check `unique_id` which
+    // is always smaller for the parent, always greater for a new user.
+    if (!parent_context || context->unique_id <= parent_context->unique_id) {
+      str.Append(" created by unknown thread\n");
+      Printf("%s", str.data());
+      return;
+    }
+    str.AppendF(" created by %s here:\n",
+                AsanThreadIdAndName(context->parent_tid).c_str());
     Printf("%s", str.data());
-    return;
+    StackDepotGet(context->stack_id).Print();
+
+    // Describe parent thread if requested
+    if (flags()->print_full_thread_history)
+      context = parent_context;
+    else
+      return;
   }
-  str.AppendF(" created by %s here:\n",
-              AsanThreadIdAndName(context->parent_tid).c_str());
-  Printf("%s", str.data());
-  StackDepotGet(context->stack_id).Print();
-  // Recursively described parent thread if needed.
-  if (flags()->print_full_thread_history)
-    DescribeThread(parent_context);
 }
 
 // Shadow descriptions
@@ -111,8 +117,16 @@ static void GetAccessToHeapChunkInformation(ChunkAccess *descr,
   } else if (chunk.AddrIsAtRight(addr, access_size, &descr->offset)) {
     descr->access_type = kAccessTypeRight;
     if (descr->offset < 0) {
-      descr->bad_addr -= descr->offset;
-      descr->offset = 0;
+      // The access begins inside the chunk and ends past it.
+      if (chunk.IsAllocated()) {
+        // Normally the first bad byte is the one right after the chunk.
+        descr->bad_addr -= descr->offset;
+        descr->offset = 0;
+      } else {
+        // The chunk is freed, so the first byte of the access is bad already.
+        descr->access_type = kAccessTypeInside;
+        descr->offset = addr - chunk.Beg();
+      }
     }
   } else if (chunk.AddrIsInside(addr, access_size, &descr->offset)) {
     descr->access_type = kAccessTypeInside;

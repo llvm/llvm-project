@@ -78,8 +78,7 @@ ClangFunctionCaller::CompileFunction(lldb::ThreadSP thread_to_use_sp,
   // that case.
   unsigned num_errors = 0;
 
-  std::string return_type_str(
-      m_function_return_type.GetTypeName().AsCString(""));
+  std::string return_type_str = m_function_return_type.GetTypeName();
 
   // Cons up the function we're going to wrap our call in, then compile it...
   // We declare the function "extern "C"" because the compiler might be in C++
@@ -128,14 +127,13 @@ ClangFunctionCaller::CompileFunction(lldb::ThreadSP thread_to_use_sp,
     std::string type_name;
 
     if (trust_function) {
-      type_name = function_clang_type.GetFunctionArgumentTypeAtIndex(i)
-                      .GetTypeName()
-                      .AsCString("");
+      type_name =
+          function_clang_type.GetFunctionArgumentTypeAtIndex(i).GetTypeName();
     } else {
       CompilerType clang_qual_type =
           m_arg_values.GetValueAtIndex(i)->GetCompilerType();
       if (clang_qual_type) {
-        type_name = clang_qual_type.GetTypeName().AsCString("");
+        type_name = clang_qual_type.GetTypeName();
       } else {
         diagnostic_manager.Printf(
             lldb::eSeverityError,
@@ -188,9 +186,15 @@ ClangFunctionCaller::CompileFunction(lldb::ThreadSP thread_to_use_sp,
 
   lldb::ProcessSP jit_process_sp(m_jit_process_wp.lock());
   if (jit_process_sp) {
+    // We will be passing in unauthenticated function addresses to the
+    // FunctionCaller code, so we need to force disable pointer auth
+    // codegen for this one code snippet.
+    const bool force_disable_ptrauth_codegen = true;
     const bool generate_debug_info = true;
     auto *clang_parser = new ClangExpressionParser(
-        jit_process_sp.get(), *this, generate_debug_info, diagnostic_manager);
+        jit_process_sp.get(), *this, generate_debug_info, diagnostic_manager,
+        std::vector<std::string>(), "<clang expression>",
+        force_disable_ptrauth_codegen);
     num_errors = clang_parser->Parse(diagnostic_manager);
     m_parser.reset(clang_parser);
   } else {
@@ -208,6 +212,13 @@ ClangFunctionCaller::CompileFunction(lldb::ThreadSP thread_to_use_sp,
 }
 
 char ClangFunctionCaller::ClangFunctionCallerHelper::ID;
+
+ClangFunctionCaller::ClangFunctionCallerHelper::ClangFunctionCallerHelper(
+    ClangFunctionCaller &owner)
+    : m_owner(owner) {}
+
+ClangFunctionCaller::ClangFunctionCallerHelper::~ClangFunctionCallerHelper() =
+    default;
 
 clang::ASTConsumer *
 ClangFunctionCaller::ClangFunctionCallerHelper::ASTTransformer(

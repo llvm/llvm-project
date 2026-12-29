@@ -9,10 +9,11 @@
 #ifndef LLVM_LIB_TARGET_AMDGPU_GCNDPPCOMBINE_H
 #define LLVM_LIB_TARGET_AMDGPU_GCNDPPCOMBINE_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
-class GCNDPPCombinePass : public PassInfoMixin<GCNDPPCombinePass> {
+class GCNDPPCombinePass : public OptionalPassInfoMixin<GCNDPPCombinePass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MAM);

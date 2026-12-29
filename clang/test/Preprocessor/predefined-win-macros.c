@@ -3,7 +3,7 @@
 // RUN: %clang_cc1 %s -x c++ -E -dM -triple x86_64-pc-win32 -fms-extensions -fms-compatibility \
 // RUN:     -fms-compatibility-version=19.00 -std=c++14 -o - | FileCheck -match-full-lines %s --check-prefix=CHECK-MS64
 // RUN: %clang_cc1 %s -x c++ -E -dM -triple x86_64-pc-win32 -fms-extensions -fms-compatibility \
-// RUN:     -fms-compatibility-version=19.00 -std=c++14 -o - | grep GCC | count 7
+// RUN:   -fms-compatibility-version=19.00 -std=c++14 -o - | FileCheck --check-prefix=GCC %s
 // CHECK-MS64: #define _INTEGRAL_MAX_BITS 64
 // CHECK-MS64: #define _ISO_VOLATILE 1
 // CHECK-MS64: #define _MSC_EXTENSIONS 1
@@ -26,7 +26,7 @@
 // RUN: %clang_cc1 %s -x c++ -E -dM -triple i686-pc-win32 -fms-extensions -fms-compatibility \
 // RUN:     -fms-compatibility-version=19.00 -std=c++17 -o - | FileCheck -match-full-lines %s --check-prefix=CHECK-MS
 // RUN: %clang_cc1 %s -x c++ -E -dM -triple i686-pc-win32 -fms-extensions -fms-compatibility \
-// RUN:     -fms-compatibility-version=19.00 -std=c++17 -o - | grep GCC | count 7
+// RUN:   -fms-compatibility-version=19.00 -std=c++17 -o - | FileCheck --check-prefix=GCC %s
 // CHECK-MS: #define _INTEGRAL_MAX_BITS 64
 // CHECK-MS: #define _ISO_VOLATILE 1
 // CHECK-MS: #define _MSC_EXTENSIONS 1
@@ -62,6 +62,21 @@
 // RUN:     -fms-compatibility-version=19.00 -std=c++26 -o - | FileCheck -match-full-lines %s --check-prefix=CHECK-MS-CPP2C
 // CHECK-MS-CPP2C: #define _MSC_VER 1900
 // CHECK-MS-CPP2C: #define _MSVC_LANG 202400L
+
+// RUN: %clang_cc1 %s -E -dM -triple i686-pc-win32 -fms-extensions -fms-compatibility \
+// RUN:     -fms-compatibility-version=19.14 -o - | FileCheck -match-full-lines %s --check-prefix=CHECK-MSVC-1914
+// CHECK-MSVC-1914: #define _MSC_VER 1914
+// CHECK-MSVC-1914-NOT: #define _MSVC_TRADITIONAL 1
+
+// RUN: %clang_cc1 %s -E -dM -triple i686-pc-win32 -fms-extensions -fms-compatibility \
+// RUN:     -fms-compatibility-version=19.15 -o - | FileCheck -match-full-lines %s --check-prefix=CHECK-MSVC-1915
+// CHECK-MSVC-1915: #define _MSC_VER 1915
+// CHECK-MSVC-1915: #define _MSVC_TRADITIONAL 1
+
+// RUN: %clang_cc1 %s -E -dM -triple i686-pc-win32 -fms-extensions -fms-compatibility \
+// RUN:     -fms-compatibility-version=19.23 -o - | FileCheck -match-full-lines %s --check-prefix=CHECK-MSVC-1923
+// CHECK-MSVC-1923: #define _MSC_VER 1923
+// CHECK-MSVC-1923: #define _MSVC_TRADITIONAL 1
 
 // RUN: %clang_cc1 -triple i386-windows %s -E -dM -o - \
 // RUN:   | FileCheck -match-full-lines %s --check-prefix=CHECK-X86-WIN
@@ -183,6 +198,9 @@
 
 // RUN: %clang_cc1 -triple mipsel-windows-gnu %s -E -dM -o - \
 // RUN:   | FileCheck -match-full-lines %s --check-prefix=CHECK-MIPSEL-MINGW
+
+// GCC-COUNT-7: GCC
+// GCC-NOT: GCC
 
 // CHECK-MIPSEL-MINGW-NOT: #define _M_MRX000 4000
 // CHECK-MIPSEL-MINGW: #define _MIPS_ 1

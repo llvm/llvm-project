@@ -1,6 +1,5 @@
 """Test that a dSYM can be found when a binary is in a bundle hnd has dots in the filename."""
 
-
 import os.path
 from time import sleep
 
@@ -8,7 +7,6 @@ import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
 from lldbsuite.test import lldbutil
-
 
 exe_name = "find-bundle-with-dots-in-fn"  # must match Makefile
 
@@ -26,7 +24,7 @@ class BundleWithDotInFilenameTestCase(TestBase):
         TestBase.tearDown(self)
 
     @skipIfRemote
-    @skipUnlessDarwin
+    @requireDarwin
     # This test is explicitly a dSYM test, it doesn't need to run for any other config.
     @skipIf(debug_info=no_match(["dsym"]))
     def test_attach_and_check_dsyms(self):

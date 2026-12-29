@@ -61,6 +61,7 @@ public:
   void verify() const override {
     assert(isa<llvm::Constant>(Val) && "Expected Constant!");
   }
+  hash_code hash() const override { return User::hashHelper(); }
   void dumpOS(raw_ostream &OS) const override;
 #endif
 };
@@ -85,7 +86,7 @@ public:
 
   /// If Ty is a vector type, return a Constant with a splat of the given
   /// value. Otherwise return a ConstantInt for the given value.
-  LLVM_ABI static ConstantInt *get(Type *Ty, uint64_t V, bool IsSigned = false);
+  LLVM_ABI static Constant *get(Type *Ty, uint64_t V, bool IsSigned = false);
 
   /// Return a ConstantInt with the specified integer value for the specified
   /// type. If the type is wider than 64 bits, the value will be zero-extended
@@ -509,13 +510,13 @@ public:
   static bool isElementTypeCompatible(Type *Ty) {
     return llvm::ConstantDataSequential::isElementTypeCompatible(Ty->LLVMTy);
   }
-  /// If this is a sequential container of integers (of any size), return the
-  /// specified element in the low bits of a uint64_t.
+  /// Return the specified element in the low bits of a uint64_t.
+  /// Floating-point elements are returned as their bit pattern.
   uint64_t getElementAsInteger(unsigned ElmIdx) const {
     return cast<llvm::ConstantDataSequential>(Val)->getElementAsInteger(ElmIdx);
   }
-  /// If this is a sequential container of integers (of any size), return the
-  /// specified element as an APInt.
+  /// Return the specified element as an APInt.
+  /// Floating-point elements are returned as their bit pattern.
   APInt getElementAsAPInt(unsigned ElmIdx) const {
     return cast<llvm::ConstantDataSequential>(Val)->getElementAsAPInt(ElmIdx);
   }
@@ -773,7 +774,8 @@ class ConstantPointerNull final : public Constant {
 public:
   LLVM_ABI static ConstantPointerNull *get(PointerType *Ty);
 
-  LLVM_ABI PointerType *getType() const;
+  LLVM_ABI Type *getType() const;
+  LLVM_ABI PointerType *getPointerType() const;
 
   /// For isa/dyn_cast.
   static bool classof(const sandboxir::Value *From) {
@@ -1363,7 +1365,8 @@ class ConstantPtrAuth final : public Constant {
 public:
   /// Return a pointer signed with the specified parameters.
   LLVM_ABI static ConstantPtrAuth *get(Constant *Ptr, ConstantInt *Key,
-                                       ConstantInt *Disc, Constant *AddrDisc);
+                                       ConstantInt *Disc, Constant *AddrDisc,
+                                       Constant *DeactivationSymbol);
   /// The pointer that is signed in this ptrauth signed pointer.
   LLVM_ABI Constant *getPointer() const;
 
@@ -1377,6 +1380,8 @@ public:
   /// If present, this must be a value equivalent to the storage location of
   /// the only global-initializer user of the ptrauth signed pointer.
   LLVM_ABI Constant *getAddrDiscriminator() const;
+
+  LLVM_ABI Constant *getDeactivationSymbol() const;
 
   /// Whether there is any non-null address discriminator.
   bool hasAddressDiscriminator() const {
@@ -1417,6 +1422,10 @@ class ConstantExpr : public Constant {
   friend class Context; // For constructor.
 
 public:
+  LLVM_ABI static Constant *getPtrToInt(Constant *C, Type *Ty);
+  LLVM_ABI static Constant *getIntToPtr(Constant *C, Type *Ty);
+  LLVM_ABI static Constant *getBitCast(Constant *C, Type *Ty);
+
   /// For isa/dyn_cast.
   static bool classof(const sandboxir::Value *From) {
     return From->getSubclassID() == ClassID::ConstantExpr;

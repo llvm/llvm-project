@@ -76,21 +76,21 @@ define i1 @is_snan_f80(x86_fp80 %x) nounwind {
 ; X86:       # %bb.0: # %entry
 ; X86-NEXT:    pushl %ebx
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
-; X86-NEXT:    movzwl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    andl $32767, %eax # imm = 0x7FFF
-; X86-NEXT:    xorl %ecx, %ecx
-; X86-NEXT:    cmpl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movzwl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    andl $32767, %ecx # imm = 0x7FFF
+; X86-NEXT:    xorl %edx, %edx
+; X86-NEXT:    cmpl {{[0-9]+}}(%esp), %edx
 ; X86-NEXT:    movl $-2147483648, %esi # imm = 0x80000000
-; X86-NEXT:    sbbl %edx, %esi
-; X86-NEXT:    movl $32767, %esi # imm = 0x7FFF
 ; X86-NEXT:    sbbl %eax, %esi
+; X86-NEXT:    movl $32767, %esi # imm = 0x7FFF
+; X86-NEXT:    sbbl %ecx, %esi
 ; X86-NEXT:    movl $0, %esi
 ; X86-NEXT:    sbbl %esi, %esi
 ; X86-NEXT:    setl %bl
-; X86-NEXT:    cmpl $-1073741824, %edx # imm = 0xC0000000
-; X86-NEXT:    sbbl $32767, %eax # imm = 0x7FFF
-; X86-NEXT:    sbbl %ecx, %ecx
+; X86-NEXT:    cmpl $-1073741824, %eax # imm = 0xC0000000
+; X86-NEXT:    sbbl $32767, %ecx # imm = 0x7FFF
+; X86-NEXT:    sbbl %edx, %edx
 ; X86-NEXT:    setl %al
 ; X86-NEXT:    andb %bl, %al
 ; X86-NEXT:    popl %esi
@@ -440,19 +440,19 @@ define i1 @is_subnormal_f80(x86_fp80 %x) nounwind {
 ; X86-LABEL: is_subnormal_f80:
 ; X86:       # %bb.0: # %entry
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %esi
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    movzwl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    andl $32767, %eax # imm = 0x7FFF
-; X86-NEXT:    xorl %edx, %edx
-; X86-NEXT:    addl $-1, %esi
+; X86-NEXT:    movzwl {{[0-9]+}}(%esp), %edx
+; X86-NEXT:    andl $32767, %edx # imm = 0x7FFF
+; X86-NEXT:    xorl %esi, %esi
+; X86-NEXT:    addl $-1, %eax
 ; X86-NEXT:    adcl $-1, %ecx
-; X86-NEXT:    adcl $-1, %eax
 ; X86-NEXT:    adcl $-1, %edx
-; X86-NEXT:    cmpl $-1, %esi
+; X86-NEXT:    adcl $-1, %esi
+; X86-NEXT:    cmpl $-1, %eax
 ; X86-NEXT:    sbbl $2147483647, %ecx # imm = 0x7FFFFFFF
-; X86-NEXT:    sbbl $0, %eax
 ; X86-NEXT:    sbbl $0, %edx
+; X86-NEXT:    sbbl $0, %esi
 ; X86-NEXT:    setb %al
 ; X86-NEXT:    popl %esi
 ; X86-NEXT:    retl
@@ -516,22 +516,22 @@ define i1 @is_negsubnormal_f80(x86_fp80 %x) nounwind {
 ; X86:       # %bb.0: # %entry
 ; X86-NEXT:    pushl %edi
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %edi
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
-; X86-NEXT:    movzwl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    movl %eax, %ecx
-; X86-NEXT:    andl $32767, %ecx # imm = 0x7FFF
-; X86-NEXT:    xorl %esi, %esi
-; X86-NEXT:    addl $-1, %edi
-; X86-NEXT:    adcl $-1, %edx
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    movzwl {{[0-9]+}}(%esp), %edx
+; X86-NEXT:    movl %edx, %esi
+; X86-NEXT:    andl $32767, %esi # imm = 0x7FFF
+; X86-NEXT:    xorl %edi, %edi
+; X86-NEXT:    addl $-1, %eax
 ; X86-NEXT:    adcl $-1, %ecx
 ; X86-NEXT:    adcl $-1, %esi
-; X86-NEXT:    cmpl $-1, %edi
-; X86-NEXT:    sbbl $2147483647, %edx # imm = 0x7FFFFFFF
-; X86-NEXT:    sbbl $0, %ecx
+; X86-NEXT:    adcl $-1, %edi
+; X86-NEXT:    cmpl $-1, %eax
+; X86-NEXT:    sbbl $2147483647, %ecx # imm = 0x7FFFFFFF
 ; X86-NEXT:    sbbl $0, %esi
+; X86-NEXT:    sbbl $0, %edi
 ; X86-NEXT:    setb %cl
-; X86-NEXT:    testl $32768, %eax # imm = 0x8000
+; X86-NEXT:    testl $32768, %edx # imm = 0x8000
 ; X86-NEXT:    setne %al
 ; X86-NEXT:    andb %cl, %al
 ; X86-NEXT:    popl %esi
@@ -541,18 +541,18 @@ define i1 @is_negsubnormal_f80(x86_fp80 %x) nounwind {
 ; X64-LABEL: is_negsubnormal_f80:
 ; X64:       # %bb.0: # %entry
 ; X64-NEXT:    movzwl {{[0-9]+}}(%rsp), %eax
-; X64-NEXT:    movswq %ax, %rcx
-; X64-NEXT:    movq {{[0-9]+}}(%rsp), %rdx
-; X64-NEXT:    andl $32767, %eax # imm = 0x7FFF
-; X64-NEXT:    addq $-1, %rdx
-; X64-NEXT:    adcq $-1, %rax
+; X64-NEXT:    movq {{[0-9]+}}(%rsp), %rcx
+; X64-NEXT:    movl %eax, %edx
+; X64-NEXT:    andl $32767, %edx # imm = 0x7FFF
+; X64-NEXT:    addq $-1, %rcx
+; X64-NEXT:    adcq $-1, %rdx
 ; X64-NEXT:    movabsq $9223372036854775807, %rsi # imm = 0x7FFFFFFFFFFFFFFF
-; X64-NEXT:    cmpq %rsi, %rdx
-; X64-NEXT:    sbbq $0, %rax
-; X64-NEXT:    setb %dl
-; X64-NEXT:    testq %rcx, %rcx
-; X64-NEXT:    sets %al
-; X64-NEXT:    andb %dl, %al
+; X64-NEXT:    cmpq %rsi, %rcx
+; X64-NEXT:    sbbq $0, %rdx
+; X64-NEXT:    setb %cl
+; X64-NEXT:    testl $32768, %eax # imm = 0x8000
+; X64-NEXT:    setne %al
+; X64-NEXT:    andb %cl, %al
 ; X64-NEXT:    retq
 entry:
   %0 = tail call i1 @llvm.is.fpclass.f80(x86_fp80 %x, i32 16)  ; 0x10 = "-subnormal"

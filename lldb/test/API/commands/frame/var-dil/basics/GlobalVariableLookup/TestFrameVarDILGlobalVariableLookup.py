@@ -19,13 +19,21 @@ class TestFrameVarDILGlobalVariableLookup(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
 
     @skipIf(macos_version=["<", "15.0"], archs=["arm64", "arm64e"])
+    @skipIf(
+        dwarf_version=["<", "5"],
+        oslist=[lldbplatformutil.getDarwinOSTriples()],
+    )
+    @expectedFailureAll(
+        compiler="clang",
+        compiler_version=["<", "19.0"],
+        oslist=[lldbplatformutil.getDarwinOSTriples()],
+    )
     def test_frame_var(self):
         self.build()
         lldbutil.run_to_source_breakpoint(
             self, "Set a breakpoint here", lldb.SBFileSpec("main.cpp")
         )
 
-        self.runCmd("settings set target.experimental.use-DIL true")
         self.expect_var_path("globalVar", type="int", value="-559038737")  # 0xDEADBEEF
         self.expect_var_path("globalPtr", type="int *")
         self.expect_var_path("globalRef", type="int &")

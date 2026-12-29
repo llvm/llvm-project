@@ -16,8 +16,14 @@
 
 #include "test_macros.h"
 
+#ifdef TEST_COMPILER_MSVC
+constexpr unsigned int test_alignment = 64u;
+#else
+constexpr unsigned int test_alignment = 128u;
+#endif
+
 struct Pred {
-  alignas(128) bool a{};
+  alignas(test_alignment) bool a{};
 
   Pred() noexcept            = default;
   Pred(const Pred&) noexcept = default;
@@ -36,7 +42,7 @@ struct View : std::ranges::view_base {
 
 template <class View>
 struct S {
-  [[no_unique_address]] View view{};
+  TEST_NO_UNIQUE_ADDRESS View view{};
   char c = 42;
 };
 
@@ -56,6 +62,8 @@ constexpr bool test() {
   testOne<std::ranges::single_view<Pred>>();
 
 #if TEST_STD_VER >= 23
+  testOne<std::ranges::adjacent_view<View, 5>>();
+  testOne<std::ranges::adjacent_transform_view<View, Pred, 5>>();
   testOne<std::ranges::chunk_by_view<View, Pred>>();
   testOne<std::ranges::repeat_view<Pred>>();
   testOne<std::ranges::zip_transform_view<Pred, View>>();

@@ -1613,7 +1613,7 @@ ValueObjectSP ABIMacOSX_arm::GetReturnValueObjectImpl(
                                      process_sp->GetAddressByteSize());
 
                   return_valobj_sp = ValueObjectConstResult::Create(
-                      &thread, compiler_type, ConstString(""), data);
+                      &thread, compiler_type, "", data);
                   return return_valobj_sp;
                 }
               }
@@ -1674,7 +1674,7 @@ ValueObjectSP ABIMacOSX_arm::GetReturnValueObjectImpl(
   // If we get here, we have a valid Value, so make our ValueObject out of it:
 
   return_valobj_sp = ValueObjectConstResult::Create(
-      thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+      thread.GetStackFrameAtIndex(0).get(), value, "");
   return return_valobj_sp;
 }
 
@@ -1695,8 +1695,6 @@ Status ABIMacOSX_arm::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
   Thread *thread = frame_sp->GetThread().get();
 
   bool is_signed;
-  uint32_t count;
-  bool is_complex;
 
   RegisterContext *reg_ctx = thread->GetRegisterContext().get();
 
@@ -1767,13 +1765,6 @@ Status ABIMacOSX_arm::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
           "We don't support returning longer than 64 bit "
           "integer values at present.");
     }
-  } else if (compiler_type.IsFloatingPointType(count, is_complex)) {
-    if (is_complex)
-      error = Status::FromErrorString(
-          "We don't support returning complex values at present");
-    else
-      error = Status::FromErrorString(
-          "We don't support returning float values at present");
   }
 
   if (!set_it_simple)

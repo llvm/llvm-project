@@ -39,6 +39,28 @@ constexpr bool test() {
     assert(base(end) == buf + 8);
   }
 
+  // LWG3717: end() should be well-formed even when (IteratorType + SizeType) is ill-formed.
+  {
+    PedanticSizedRandomAccessView view{buf, buf + 8};
+    std::ranges::common_view<PedanticSizedRandomAccessView> common(view);
+    std::same_as<PedanticRandomAccessIter> auto end = common.end(); // Note this should NOT be the sentinel type.
+    assert(base(end) == buf + 8);
+  }
+
+  // const version for testing LWG3717
+  {
+    PedanticSizedRandomAccessView view{buf, buf + 8};
+    std::ranges::common_view<PedanticSizedRandomAccessView> const common(view);
+    std::same_as<PedanticRandomAccessIter> auto end = common.end(); // Note this should NOT be the sentinel type.
+    assert(base(end) == buf + 8);
+  }
+
+  {
+    NonSimpleNonCommonView view{buf, buf + 8};
+    std::ranges::common_view<NonSimpleNonCommonView> common(view);
+    static_assert(!std::is_same_v<decltype(common.end()), decltype(std::as_const(common).end())>);
+  }
+
   return true;
 }
 

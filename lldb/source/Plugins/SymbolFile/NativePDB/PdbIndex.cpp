@@ -9,6 +9,7 @@
 #include "PdbIndex.h"
 #include "PdbUtil.h"
 
+#include "llvm/DebugInfo/CodeView/LazyRandomTypeCollection.h"
 #include "llvm/DebugInfo/CodeView/SymbolDeserializer.h"
 #include "llvm/DebugInfo/PDB/Native/DbiStream.h"
 #include "llvm/DebugInfo/PDB/Native/GlobalsStream.h"
@@ -20,7 +21,8 @@
 #include "llvm/Object/COFF.h"
 #include "llvm/Support/Error.h"
 
-#include "lldb/Utility/LLDBAssert.h"
+#include "lldb/Utility/LLDBLog.h"
+#include "lldb/Utility/Log.h"
 #include "lldb/lldb-defines.h"
 #include <optional>
 
@@ -41,7 +43,7 @@ PdbIndex::PdbIndex() : m_cus(*this), m_va_to_modi(m_allocator) {}
 
 llvm::Expected<std::unique_ptr<PdbIndex>>
 PdbIndex::create(llvm::pdb::PDBFile *file) {
-  lldbassert(file);
+  assert(file);
 
   std::unique_ptr<PdbIndex> result(new PdbIndex());
   ASSIGN_PTR_OR_RETURN(result->m_dbi, file->getPDBDbiStream());
@@ -114,8 +116,7 @@ void PdbIndex::ParseSectionContribs() {
 }
 
 void PdbIndex::BuildAddrToSymbolMap(CompilandIndexItem &cci) {
-  lldbassert(cci.m_symbols_by_va.empty() &&
-             "Addr to symbol map is already built!");
+  assert(cci.m_symbols_by_va.empty() && "Addr to symbol map is already built!");
   uint16_t modi = cci.m_id.modi;
   const CVSymbolArray &syms = cci.m_debug_stream.getSymbolArray();
   for (auto iter = syms.begin(); iter != syms.end(); ++iter) {
@@ -187,10 +188,46 @@ std::vector<SymbolAndUid> PdbIndex::FindSymbolsByVa(lldb::addr_t va) {
 CVSymbol PdbIndex::ReadSymbolRecord(PdbCompilandSymId cu_sym) const {
   const CompilandIndexItem *cci = compilands().GetCompiland(cu_sym.modi);
   auto iter = cci->m_debug_stream.getSymbolArray().at(cu_sym.offset);
-  lldbassert(iter != cci->m_debug_stream.getSymbolArray().end());
+  if (iter == cci->m_debug_stream.getSymbolArray().end()) {
+    assert(false && "missing symbol");
+    return {};
+  }
   return *iter;
 }
 
 CVSymbol PdbIndex::ReadSymbolRecord(PdbGlobalSymId global) const {
   return symrecords().readRecord(global.offset);
+}
+
+TypeIndex PdbIndex::FindFullDeclForForwardRef(TypeIndex ti, const CVType &cvt) {
+  assert(IsTagRecord(cvt) && IsForwardRefUdt(cvt));
+
+  CVTagRecord tag = CVTagRecord::create(cvt);
+  if (!tag.asTag().isScoped() || tag.asTag().hasUniqueName()) {
+    llvm::Expected<TypeIndex> full = tpi().findFullDeclForForwardRef(ti);
+    if (!full) {
+      LLDB_LOG_ERROR(GetLog(LLDBLog::Symbols), full.takeError(),
+                     "Failed to find full decl for forward ref: {0}");
+      return ti;
+    }
+    return *full;
+  }
+
+  if (!m_scoped_definitions) {
+    m_scoped_definitions.emplace();
+    LazyRandomTypeCollection &types = tpi().typeCollection();
+    for (auto cur = types.getFirst(); cur; cur = types.getNext(*cur)) {
+      CVType cur_cvt = types.getType(*cur);
+      if (!IsTagRecord(cur_cvt) || IsForwardRefUdt(cur_cvt))
+        continue;
+      CVTagRecord cur_tag = CVTagRecord::create(cur_cvt);
+      if (cur_tag.asTag().isScoped() && !cur_tag.asTag().hasUniqueName())
+        m_scoped_definitions->try_emplace(
+            {uint16_t(cur_cvt.kind()), cur_tag.name().str()}, *cur);
+    }
+  }
+
+  auto it =
+      m_scoped_definitions->find({uint16_t(cvt.kind()), tag.name().str()});
+  return it == m_scoped_definitions->end() ? ti : it->second;
 }

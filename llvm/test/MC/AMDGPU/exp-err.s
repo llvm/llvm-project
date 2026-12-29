@@ -1,6 +1,6 @@
-// RUN: not llvm-mc -triple=amdgcn %s 2>&1 | FileCheck -check-prefixes=GCN,GFX68 --implicit-check-not=error: %s
-// RUN: not llvm-mc -triple=amdgcn -mcpu=tonga %s 2>&1 | FileCheck -check-prefixes=GCN,GFX68 --implicit-check-not=error: %s
-// RUN: not llvm-mc -triple=amdgcn -mcpu=gfx1100 %s 2>&1 | FileCheck -check-prefixes=GCN,GFX11 --implicit-check-not=error: %s
+// RUN: not llvm-mc -triple=amdgpu6.00 %s -filetype=null 2>&1 | FileCheck -check-prefixes=GCN,GFX68 --implicit-check-not=error: %s
+// RUN: not llvm-mc -triple=amdgpu8.02 %s -filetype=null 2>&1 | FileCheck -check-prefixes=GCN,GFX68 --implicit-check-not=error: %s
+// RUN: not llvm-mc -triple=amdgpu11.00 %s -filetype=null 2>&1 | FileCheck -check-prefixes=GCN,GFX11 --implicit-check-not=error: %s
 
 exp mrt8 v3, v2, v1, v0
 // GCN: :[[@LINE-1]]:5: error: invalid exp target
@@ -133,3 +133,26 @@ exp mrt0 v4, v3, v2, v1 vm
 
 exp mrtz, v3, v3, off, off compr
 // GFX11: :[[@LINE-1]]:{{[0-9]+}}: error: invalid operand for instruction
+
+// The done bit can only be specified once.
+exp mrt0 v0, v0, v0, v0 nodone done
+// GCN: :[[@LINE-1]]:32: error: invalid operand for instruction
+
+exp mrt0 v0, v0, v0, v0 done nodone
+// GCN: :[[@LINE-1]]:30: error: invalid operand for instruction
+
+exp mrt0 v0, v0, v0, v0 nodone nodone
+// GCN: :[[@LINE-1]]:32: error: invalid operand for instruction
+
+// The row_en bit can only be specified once.
+exp mrt0 v0, v0, v0, v0 norow_en row_en
+// GFX68: :[[@LINE-1]]:25: error: invalid operand for instruction
+// GFX11: :[[@LINE-2]]:34: error: invalid operand for instruction
+
+exp mrt0 v0, v0, v0, v0 row_en norow_en
+// GFX68: :[[@LINE-1]]:25: error: invalid operand for instruction
+// GFX11: :[[@LINE-2]]:32: error: invalid operand for instruction
+
+exp mrt0 v0, v0, v0, v0 norow_en norow_en
+// GFX68: :[[@LINE-1]]:25: error: invalid operand for instruction
+// GFX11: :[[@LINE-2]]:34: error: invalid operand for instruction

@@ -13,7 +13,6 @@
 // Android's fchmodat seems broken on various OS versions -- see D140183. This
 // test probably passes on new-enough phones (not the emulator).
 // XFAIL: LIBCXX-ANDROID-FIXME && target={{i686|x86_64}}-{{.+}}-android{{.*}}
-// XFAIL: LIBCXX-ANDROID-FIXME && android-device-api={{21|22}}
 
 // <filesystem>
 
@@ -165,7 +164,7 @@ static void test_no_resolve_symlink_on_symlink()
     };
     for (auto const& TC : cases) {
 #if defined(__APPLE__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(_AIX)
-        // On OS X symlink permissions are supported. We should get an empty
+        // On macOS symlink permissions are supported. We should get an empty
         // error code and the expected permissions.
         const auto expected_link_perms = TC.expected;
         std::error_code expected_ec;

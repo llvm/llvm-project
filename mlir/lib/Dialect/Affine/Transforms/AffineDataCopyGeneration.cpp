@@ -19,7 +19,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "mlir/Dialect/Affine/Passes.h"
+#include "mlir/Dialect/Affine/Transforms/Passes.h"
 
 #include "mlir/Dialect/Affine/Analysis/Utils.h"
 #include "mlir/Dialect/Affine/IR/AffineOps.h"
@@ -32,12 +32,8 @@
 #include <algorithm>
 #include <optional>
 
-namespace mlir {
-namespace affine {
 #define GEN_PASS_DEF_AFFINEDATACOPYGENERATION
-#include "mlir/Dialect/Affine/Passes.h.inc"
-} // namespace affine
-} // namespace mlir
+#include "mlir/Dialect/Affine/Transforms/Passes.h.inc"
 
 #define DEBUG_TYPE "affine-data-copy-generate"
 
@@ -207,9 +203,6 @@ void AffineDataCopyGeneration::runOnOperation() {
   // Nests that are copy-in's or copy-out's; the root AffineForOps of those
   // nests are stored herein.
   DenseSet<Operation *> copyNests;
-
-  // Clear recorded copy nests.
-  copyNests.clear();
 
   for (auto &block : f)
     runOnBlock(&block, copyNests);

@@ -25,13 +25,8 @@
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/LLVMContext.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Target/TargetMachine.h"
-
-namespace llvm {
-extern cl::opt<bool> ReuseFrameIndexVals;
-}
 
 using namespace llvm;
 
@@ -49,13 +44,6 @@ ThumbRegisterInfo::getLargestLegalSuperClass(const TargetRegisterClass *RC,
   return ARMBaseRegisterInfo::getLargestLegalSuperClass(RC, MF);
 }
 
-const TargetRegisterClass *
-ThumbRegisterInfo::getPointerRegClass(unsigned Kind) const {
-  if (!IsThumb1Only)
-    return ARMBaseRegisterInfo::getPointerRegClass(Kind);
-  return &ARM::tGPRRegClass;
-}
-
 static void emitThumb1LoadConstPool(MachineBasicBlock &MBB,
                                     MachineBasicBlock::iterator &MBBI,
                                     const DebugLoc &dl, unsigned DestReg,
@@ -66,8 +54,8 @@ static void emitThumb1LoadConstPool(MachineBasicBlock &MBB,
   const ARMSubtarget &STI = MF.getSubtarget<ARMSubtarget>();
   const TargetInstrInfo &TII = *STI.getInstrInfo();
   MachineConstantPool *ConstantPool = MF.getConstantPool();
-  const Constant *C = ConstantInt::get(
-          Type::getInt32Ty(MBB.getParent()->getFunction().getContext()), Val);
+  const Constant *C = ConstantInt::getSigned(
+      Type::getInt32Ty(MBB.getParent()->getFunction().getContext()), Val);
   unsigned Idx = ConstantPool->getConstantPoolIndex(C, Align(4));
 
   BuildMI(MBB, MBBI, dl, TII.get(ARM::tLDRpci))
@@ -85,8 +73,8 @@ static void emitThumb2LoadConstPool(MachineBasicBlock &MBB,
   MachineFunction &MF = *MBB.getParent();
   const TargetInstrInfo &TII = *MF.getSubtarget().getInstrInfo();
   MachineConstantPool *ConstantPool = MF.getConstantPool();
-  const Constant *C = ConstantInt::get(
-           Type::getInt32Ty(MBB.getParent()->getFunction().getContext()), Val);
+  const Constant *C = ConstantInt::getSigned(
+      Type::getInt32Ty(MBB.getParent()->getFunction().getContext()), Val);
   unsigned Idx = ConstantPool->getConstantPoolIndex(C, Align(4));
 
   BuildMI(MBB, MBBI, dl, TII.get(ARM::t2LDRpci))
@@ -332,9 +320,14 @@ void llvm::emitThumbRegPlusImmediate(MachineBasicBlock &MBB,
          "Unaligned offset, but all instructions require alignment");
 
   unsigned CopyRange = ((1 << CopyBits) - 1) * CopyScale;
-  // If we would emit the copy with an immediate of 0, just use tMOVr.
+  // If we would emit the copy with an immediate of 0, just use a move.
+  // tMOVr between two low registers is only valid on ARMv6+ on pre-v6
+  // Thumb, use tMOVSr (flag-setting move) instead.
   if (CopyOpc && Bytes < CopyScale) {
-    CopyOpc = ARM::tMOVr;
+    bool CanUseTMOVr =
+        MBB.getParent()->getSubtarget<ARMSubtarget>().hasV6Ops() ||
+        !isARMLowRegister(DestReg) || !isARMLowRegister(BaseReg);
+    CopyOpc = CanUseTMOVr ? ARM::tMOVr : ARM::tMOVSr;
     CopyScale = 1;
     CopyNeedsCC = false;
     CopyRange = 0;
@@ -376,10 +369,13 @@ void llvm::emitThumbRegPlusImmediate(MachineBasicBlock &MBB,
     if (CopyNeedsCC)
       MIB = MIB.add(t1CondCodeOp());
     MIB.addReg(BaseReg, RegState::Kill);
-    if (CopyOpc != ARM::tMOVr) {
+    if (CopyOpc != ARM::tMOVr && CopyOpc != ARM::tMOVSr) {
       MIB.addImm(CopyImm);
     }
-    MIB.setMIFlags(MIFlags).add(predOps(ARMCC::AL));
+    if (CopyOpc != ARM::tMOVSr)
+      MIB.setMIFlags(MIFlags).add(predOps(ARMCC::AL));
+    else
+      MIB.setMIFlags(MIFlags);
 
     BaseReg = DestReg;
   }
@@ -465,7 +461,8 @@ bool ThumbRegisterInfo::rewriteFrameIndex(MachineBasicBlock::iterator II,
 
       // In case FrameReg is a high register, move it to a low reg to ensure it
       // can be used as an operand.
-      if (ARM::hGPRRegClass.contains(FrameReg) && FrameReg != ARM::SP) {
+      if (FrameReg.isPhysical() && ARM::hGPRRegClass.contains(FrameReg) &&
+          FrameReg != ARM::SP) {
         DestReg = MF.getRegInfo().createVirtualRegister(&ARM::tGPRRegClass);
         BuildMI(MBB, II, dl, TII.get(ARM::tMOVr), DestReg)
             .addReg(FrameReg)

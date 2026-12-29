@@ -11,22 +11,40 @@
 
 include "mlir/Pass/PassBase.td"
 
-def ExpandOpsPass : Pass<"memref-expand"> {
+class MemRefPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::memref";
+}
+
+def ElideReinterpretCastPass : MemRefPass<"memref-elide-reinterpret-cast"> {
+  let summary = "Replace ops depending on redundant reinterpret_cast(s) to be "
+                "convertible to EmitC.";
+  let description = [{
+    Replace data-movement ops that depend on redundant memref.reinterpret_cast
+    operations to obtain compatible shapes with equivalent ops that operate on
+    compatible shapes directly. This simplifies conversion to EmitC.
+}];
+  let dependentDialects = [
+      "arith::ArithDialect", "scf::SCFDialect"
+  ];
+}
+
+def ExpandOpsPass : MemRefPass<"memref-expand"> {
   let summary = "Legalize memref operations to be convertible to LLVM.";
 }
 
-def FoldMemRefAliasOpsPass : Pass<"fold-memref-alias-ops"> {
+def FoldMemRefAliasOpsPass : MemRefPass<"fold-memref-alias-ops"> {
   let summary = "Fold memref alias ops into consumer load/store ops";
   let description = [{
     The pass folds loading/storing from/to memref aliasing ops to loading/storing
     from/to the original memref.
   }];
   let dependentDialects = [
-      "affine::AffineDialect", "memref::MemRefDialect", "vector::VectorDialect"
+      "vector::VectorDialect"
   ];
 }
 
-def MemRefEmulateWideInt : Pass<"memref-emulate-wide-int"> {
+def MemRefEmulateWideInt : MemRefPass<"memref-emulate-wide-int"> {
   let summary = "Emulate 2*N-bit integer operations using N-bit operations";
   let description = [{
     Emulate memref integer operations that use too wide integer types with
@@ -42,7 +60,7 @@ def MemRefEmulateWideInt : Pass<"memref-emulate-wide-int"> {
   let dependentDialects = ["vector::VectorDialect"];
 }
 
-def NormalizeMemRefsPass : Pass<"normalize-memrefs", "ModuleOp"> {
+def NormalizeMemRefsPass : MemRefPass<"normalize-memrefs", "ModuleOp"> {
   let summary = "Normalize memrefs";
   let description = [{
     This pass transforms memref types with a non-trivial
@@ -157,19 +175,24 @@ def NormalizeMemRefsPass : Pass<"normalize-memrefs", "ModuleOp"> {
 }
 
 def ResolveRankedShapeTypeResultDimsPass
-    : Pass<"resolve-ranked-shaped-type-result-dims"> {
+    : MemRefPass<"resolve-ranked-shaped-type-result-dims"> {
   let summary = "Resolve memref.dim of result values of ranked shape type";
   let description = [{
     The pass resolves memref.dim of result of operations that
     implement the `ReifyRankedShapedTypeOpInterface` in terms of
     shapes of its operands.
   }];
+  let options = [
+    Option<"errorOnPatternIterationLimit", "error-on-pattern-iteration-limit", "bool",
+           /*default=*/"true",
+           "Throw an error when pattern rewriter hits iteration limit">,
+  ];
   let dependentDialects = [
-    "memref::MemRefDialect", "tensor::TensorDialect"
+    "tensor::TensorDialect"
   ];
 }
 
-def ResolveShapedTypeResultDimsPass : Pass<"resolve-shaped-type-result-dims"> {
+def ResolveShapedTypeResultDimsPass : MemRefPass<"resolve-shaped-type-result-dims"> {
   let summary = "Resolve memref.dim of result values";
   let description = [{
     The pass resolves memref.dim of result of operations that
@@ -177,17 +200,22 @@ def ResolveShapedTypeResultDimsPass : Pass<"resolve-shaped-type-result-dims"> {
     `ReifyRankedShapedTypeOpInterface` in terms of shapes of its
     operands.
   }];
+  let options = [
+    Option<"errorOnPatternIterationLimit", "error-on-pattern-iteration-limit", "bool",
+           /*default=*/"true",
+           "Throw an error when pattern rewriter hits iteration limit">,
+  ];
   let dependentDialects = [
-    "affine::AffineDialect", "memref::MemRefDialect", "tensor::TensorDialect"
+    "affine::AffineDialect", "tensor::TensorDialect"
   ];
 }
 
-def ReifyResultShapesPass : Pass<"reify-result-shapes"> {
+def ReifyResultShapesPass : MemRefPass<"reify-result-shapes"> {
   let summary ="Reifies the results of `tensor::PadOp` and `tensor::ConcatOp`.";
   let description = [{
     This pass reifies the shapes of a subset of `ReifyRankedShapedTypeOpInterface`
     ops with `tensor` results.
-    
+
     The pass currently only supports result shape type reification for:
       - tensor::PadOp
       - tensor::ConcatOp
@@ -240,11 +268,11 @@ def ReifyResultShapesPass : Pass<"reify-result-shapes"> {
     ```
   }];
   let dependentDialects = [
-    "affine::AffineDialect", "memref::MemRefDialect", "tensor::TensorDialect"
+    "affine::AffineDialect", "tensor::TensorDialect"
   ];
 }
 
-def ExpandStridedMetadataPass : Pass<"expand-strided-metadata"> {
+def ExpandStridedMetadataPass : MemRefPass<"expand-strided-metadata"> {
   let summary = "Expand memref operations into easier to analyze constructs";
   let description = [{
     The pass expands memref operations that modify the metadata of a memref
@@ -262,11 +290,11 @@ def ExpandStridedMetadataPass : Pass<"expand-strided-metadata"> {
     - `memref.subview`
   }];
   let dependentDialects = [
-      "affine::AffineDialect", "memref::MemRefDialect"
+      "affine::AffineDialect"
   ];
 }
 
-def ExpandReallocPass : Pass<"expand-realloc"> {
+def ExpandReallocPass : MemRefPass<"expand-realloc"> {
   let summary = "Expand memref.realloc operations into its components";
   let description = [{
     The `memref.realloc` operation performs a conditional allocation and copy to
@@ -303,19 +331,18 @@ def ExpandReallocPass : Pass<"expand-realloc"> {
                         "Emit deallocation operations for the original MemRef">,
   ];
   let dependentDialects = [
-      "arith::ArithDialect", "scf::SCFDialect", "memref::MemRefDialect"
+      "arith::ArithDialect", "scf::SCFDialect"
   ];
 }
 
-def FlattenMemrefsPass : Pass<"flatten-memref"> {
+def FlattenMemrefsPass : MemRefPass<"flatten-memref"> {
   let summary = "Flatten a multiple dimensional memref to 1-dimensional";
   let description = [{
 
   }];
   let dependentDialects = [
-      "affine::AffineDialect", "memref::MemRefDialect", "vector::VectorDialect"
+      "affine::AffineDialect", "arith::ArithDialect"
   ];
 }
 
 #endif // MLIR_DIALECT_MEMREF_TRANSFORMS_PASSES
-

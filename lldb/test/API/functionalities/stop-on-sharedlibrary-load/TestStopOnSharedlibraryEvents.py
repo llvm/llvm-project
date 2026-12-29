@@ -1,10 +1,12 @@
-""" Test that stop-on-sharedlibrary-events works and cooperates with breakpoints. """
+"""Test that stop-on-sharedlibrary-events works and cooperates with breakpoints."""
+
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
 from lldbsuite.test import lldbutil
 
 
+@skipIfTargetDoesNotSupportSharedLibraries()
 class TestStopOnSharedlibraryEvents(TestBase):
     @skipIfRemote
     @skipIfWindows

@@ -48,7 +48,9 @@ static void *getFuncAddr(const char *name, uintptr_t wrapper_addr) {
 }
 
 static int FuzzerInited = 0;
+#ifndef NDEBUG
 static bool FuzzerInitIsRunning;
+#endif
 
 static void fuzzerInit();
 
@@ -148,7 +150,7 @@ DEFINE_REAL(char *, strstr, const char *, const char *)
 DEFINE_REAL(char *, strcasestr, const char *, const char *)
 DEFINE_REAL(void *, memmem, const void *, size_t, const void *, size_t)
 
-ATTRIBUTE_INTERFACE int bcmp(const char *s1, const char *s2, size_t n) {
+ATTRIBUTE_INTERFACE int bcmp(const void *s1, const void *s2, size_t n) {
   if (!FuzzerInited)
     return internal_memcmp(s1, s2, n);
   int result = REAL(bcmp)(s1, s2, n);
@@ -226,7 +228,9 @@ static void fuzzerInit() {
   assert(!FuzzerInitIsRunning);
   if (FuzzerInited)
     return;
+#ifndef NDEBUG
   FuzzerInitIsRunning = true;
+#endif
 
   REAL(bcmp) = reinterpret_cast<memcmp_type>(
       getFuncAddr("bcmp", reinterpret_cast<uintptr_t>(&bcmp)));
@@ -247,7 +251,9 @@ static void fuzzerInit() {
   REAL(memmem) = reinterpret_cast<memmem_type>(
       getFuncAddr("memmem", reinterpret_cast<uintptr_t>(&memmem)));
 
+#ifndef NDEBUG
   FuzzerInitIsRunning = false;
+#endif
   FuzzerInited = 1;
 }
 

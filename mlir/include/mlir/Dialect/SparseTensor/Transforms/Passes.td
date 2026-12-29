@@ -11,7 +11,12 @@
 
 include "mlir/Pass/PassBase.td"
 
-def SparseAssembler : Pass<"sparse-assembler", "ModuleOp"> {
+class SparseTensorPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir";
+}
+
+def SparseAssembler : SparseTensorPass<"sparse-assembler", "ModuleOp"> {
   let summary = "Add [dis]assemble operations on external sparse tensors";
   let description = [{
     Unlike dense tensors, MLIR does **not** provide a direct `_mlir_ciface_`
@@ -52,7 +57,7 @@ def SparseAssembler : Pass<"sparse-assembler", "ModuleOp"> {
   ];
 }
 
-def SparseReinterpretMap : Pass<"sparse-reinterpret-map", "ModuleOp"> {
+def SparseReinterpretMap : SparseTensorPass<"sparse-reinterpret-map", "ModuleOp"> {
   let summary = "Reinterprets sparse tensor type mappings";
   let description = [{
     A pass that reinterprets the mappings in all sparse tensor types in a
@@ -67,7 +72,6 @@ def SparseReinterpretMap : Pass<"sparse-reinterpret-map", "ModuleOp"> {
   let dependentDialects = [
     "affine::AffineDialect",
     "linalg::LinalgDialect",
-    "sparse_tensor::SparseTensorDialect",
   ];
   let options = [
     Option<"scope", "scope", "mlir::ReinterpretMapScope",
@@ -85,11 +89,19 @@ def SparseReinterpretMap : Pass<"sparse-reinterpret-map", "ModuleOp"> {
        "mlir::sparse_tensor::LoopOrderingStrategy::kDefault",
        "Set the loop ordering strategy for sparse code generation", [{llvm::cl::values(
          clEnumValN(mlir::sparse_tensor::LoopOrderingStrategy::kDefault, "default",
-                    "Default strategy (eagerly selects last loop in topological sort)"))}]>,
+                    "Default strategy (eagerly selects last loop in topological sort)"),
+         clEnumValN(mlir::sparse_tensor::LoopOrderingStrategy::kDenseOuter, "dense-outer",
+                    "Prefer dense, then compressed, then singleton dimensions outermost"),
+         clEnumValN(mlir::sparse_tensor::LoopOrderingStrategy::kSparseOuter, "sparse-outer",
+                    "Prefer singleton, then compressed, then dense dimensions outermost"),
+         clEnumValN(mlir::sparse_tensor::LoopOrderingStrategy::kLoopUseOuter, "loop-use-outer",
+                    "Prefer loops used by more input accesses outermost"),
+         clEnumValN(mlir::sparse_tensor::LoopOrderingStrategy::kLoopUseInner, "loop-use-inner",
+                    "Prefer loops used by more input accesses innermost"))}]>,
   ];
 }
 
-def PreSparsificationRewrite : Pass<"pre-sparsification-rewrite", "ModuleOp"> {
+def PreSparsificationRewrite : SparseTensorPass<"pre-sparsification-rewrite", "ModuleOp"> {
   let summary = "Applies sparse tensor rewriting rules prior to sparsification";
   let description = [{
     A pass that applies rewriting rules to sparse tensor operations prior
@@ -102,11 +114,11 @@ def PreSparsificationRewrite : Pass<"pre-sparsification-rewrite", "ModuleOp"> {
     "linalg::LinalgDialect",
     "memref::MemRefDialect",
     "scf::SCFDialect",
-    "sparse_tensor::SparseTensorDialect",
+    "vector::VectorDialect",
   ];
 }
 
-def SparsificationPass : Pass<"sparsification", "ModuleOp"> {
+def SparsificationPass : SparseTensorPass<"sparsification", "ModuleOp"> {
   let summary = "Automatically generate sparse tensor code from sparse tensor types";
   let description = [{
     A pass that implements the core functionality of a **sparsifier**.
@@ -190,7 +202,7 @@ def SparsificationPass : Pass<"sparsification", "ModuleOp"> {
   ];
 }
 
-def StageSparseOperations : Pass<"stage-sparse-ops", "func::FuncOp"> {
+def StageSparseOperations : SparseTensorPass<"stage-sparse-ops", "func::FuncOp"> {
   let summary = "Decompose a complex sparse operation into multiple stages";
   let description = [{
     A pass that decomposes a complex sparse operation into multiple stages.
@@ -198,11 +210,12 @@ def StageSparseOperations : Pass<"stage-sparse-ops", "func::FuncOp"> {
   }];
   let constructor = "mlir::createStageSparseOperationsPass()";
   let dependentDialects = [
+    "bufferization::BufferizationDialect",
     "sparse_tensor::SparseTensorDialect",
   ];
 }
 
-def LowerSparseOpsToForeach : Pass<"lower-sparse-ops-to-foreach", "ModuleOp"> {
+def LowerSparseOpsToForeach : SparseTensorPass<"lower-sparse-ops-to-foreach", "ModuleOp"> {
   let summary = "Applies sparse tensor rewriting rules after sparsification";
   let description = [{
     A pass that lowers high-level sparse operations to sparse_tensor.foreach.
@@ -215,7 +228,6 @@ def LowerSparseOpsToForeach : Pass<"lower-sparse-ops-to-foreach", "ModuleOp"> {
     "linalg::LinalgDialect",
     "memref::MemRefDialect",
     "scf::SCFDialect",
-    "sparse_tensor::SparseTensorDialect",
   ];
   let options = [
     Option<"enableRuntimeLibrary", "enable-runtime-library", "bool",
@@ -225,20 +237,21 @@ def LowerSparseOpsToForeach : Pass<"lower-sparse-ops-to-foreach", "ModuleOp"> {
   ];
 }
 
-def LowerForeachToSCF : Pass<"lower-sparse-foreach-to-scf", "func::FuncOp"> {
+def LowerForeachToSCF : SparseTensorPass<"lower-sparse-foreach-to-scf", "func::FuncOp"> {
   let summary = "Decompose a complex sparse operation into multiple stages";
   let description = [{
     A pass that lowers sparse_tensor.foreach operation to scf dialect.
   }];
   let constructor = "mlir::createLowerForeachToSCFPass()";
   let dependentDialects = [
+    "bufferization::BufferizationDialect",
     "memref::MemRefDialect",
     "scf::SCFDialect",
     "sparse_tensor::SparseTensorDialect",
   ];
 }
 
-def SparseTensorConversionPass : Pass<"sparse-tensor-conversion", "ModuleOp"> {
+def SparseTensorConversionPass : SparseTensorPass<"sparse-tensor-conversion", "ModuleOp"> {
   let summary = "Convert sparse tensors and primitives to library calls";
   let description = [{
     A pass that converts sparse tensor primitives into calls into a runtime
@@ -255,7 +268,7 @@ def SparseTensorConversionPass : Pass<"sparse-tensor-conversion", "ModuleOp"> {
     ```mlir
       Before:
         func.func @foo(%arg0: tensor<8x8xf32, #CSR>) -> memref<?xindex> {
-          %0 = sparse_tensor.pointers %arg0 {dimension = 1 : index}
+          %0 = sparse_tensor.positions %arg0 {level = 1 : index}
              : tensor<8x8xf32, #CSR> to memref<?xindex>
           return %0 : memref<?xindex>
         }
@@ -263,7 +276,7 @@ def SparseTensorConversionPass : Pass<"sparse-tensor-conversion", "ModuleOp"> {
       After:
         func.func @foo(%arg0: !llvm.ptr) -> memref<?xindex> {
           %c1 = arith.constant 1 : index
-          %0 = call @sparsePointers0(%arg0, %c1)
+          %0 = call @sparsePositions0(%arg0, %c1)
              : (!llvm.ptr, index) -> memref<?xindex>
           return %0 : memref<?xindex>
         }
@@ -281,7 +294,7 @@ def SparseTensorConversionPass : Pass<"sparse-tensor-conversion", "ModuleOp"> {
   ];
 }
 
-def SparseTensorCodegen : Pass<"sparse-tensor-codegen", "ModuleOp"> {
+def SparseTensorCodegen : SparseTensorPass<"sparse-tensor-codegen", "ModuleOp"> {
   let summary = "Convert sparse tensors and primitives to actual code";
   let description = [{
     A pass that converts sparse tensor types and primitives to actual
@@ -298,18 +311,21 @@ def SparseTensorCodegen : Pass<"sparse-tensor-codegen", "ModuleOp"> {
     ```mlir
       Before:
         func.func @foo(%arg0: tensor<8x8xf32, #CSR>) -> memref<?xindex> {
-          %0 = sparse_tensor.pointers %arg0 {dimension = 1 : index}
+          %0 = sparse_tensor.positions %arg0 {level = 1 : index}
              : tensor<8x8xf32, #CSR> to memref<?xindex>
           return %0 : memref<?xindex>
         }
 
       After:
-        func.func @foo(%arg0: memref<2xindex>,
-                       %arg1: memref<3xindex>,
-                       %arg2: memref<?xindex>,
-                       %arg3: memref<?xindex>,
-                       %arg4: memref<?xf32>) -> memref<?xindex> {
-          return %arg2 : memref<?xindex>
+        func.func @foo(%arg0: memref<?xindex>,
+                       %arg1: memref<?xindex>,
+                       %arg2: memref<?xf32>,
+                       %arg3: !sparse_tensor.storage_specifier<#sparse>) -> memref<?xindex> {
+          %0 = sparse_tensor.storage_specifier.get %arg3 pos_mem_sz at 1
+             : !sparse_tensor.storage_specifier<#sparse>
+          %subview = memref.subview %arg0[0] [%0] [1]
+                   : memref<?xindex> to memref<?xindex>
+          return %subview : memref<?xindex>
         }
     ```
   }];
@@ -334,7 +350,7 @@ def SparseTensorCodegen : Pass<"sparse-tensor-codegen", "ModuleOp"> {
   ];
 }
 
-def SparseBufferRewrite : Pass<"sparse-buffer-rewrite", "ModuleOp"> {
+def SparseBufferRewrite : SparseTensorPass<"sparse-buffer-rewrite", "ModuleOp"> {
   let summary = "Rewrite sparse primitives on buffers to actual code";
   let description = [{
     A pass that rewrites sparse primitives on buffers to the MLIR implementation
@@ -355,7 +371,7 @@ def SparseBufferRewrite : Pass<"sparse-buffer-rewrite", "ModuleOp"> {
   ];
 }
 
-def SparseVectorization : Pass<"sparse-vectorization", "ModuleOp"> {
+def SparseVectorization : SparseTensorPass<"sparse-vectorization", "ModuleOp"> {
   let summary = "Vectorizes loops after sparsification";
   let description = [{
     A pass that converts loops after sparsification into vector loops.
@@ -415,7 +431,7 @@ def SparseVectorization : Pass<"sparse-vectorization", "ModuleOp"> {
   ];
 }
 
-def SparseGPUCodegen : Pass<"sparse-gpu-codegen", "ModuleOp"> {
+def SparseGPUCodegen : SparseTensorPass<"sparse-gpu-codegen", "ModuleOp"> {
   let summary = "Generates GPU code during sparsification";
   let description = [{
     Enables the sparsifier to use GPU acceleration. When the number of GPU
@@ -439,7 +455,7 @@ def SparseGPUCodegen : Pass<"sparse-gpu-codegen", "ModuleOp"> {
   ];
 }
 
-def StorageSpecifierToLLVM : Pass<"sparse-storage-specifier-to-llvm", "ModuleOp"> {
+def StorageSpecifierToLLVM : SparseTensorPass<"sparse-storage-specifier-to-llvm", "ModuleOp"> {
   let summary = "Lower sparse storage specifer to llvm structure";
   let description = [{
      This pass rewrites sparse tensor storage specifier-related operations into
@@ -463,7 +479,7 @@ def StorageSpecifierToLLVM : Pass<"sparse-storage-specifier-to-llvm", "ModuleOp"
   ];
 }
 
-def SparsificationAndBufferization : Pass<"sparsification-and-bufferization", "ModuleOp"> {
+def SparsificationAndBufferization : SparseTensorPass<"sparsification-and-bufferization", "ModuleOp"> {
   let summary = "Mini-pipeline that combines bufferization and sparsifiation";
   let description = [{
      This pass forms a mini-pipeline that combines bufferization and sparsifiation.
@@ -492,6 +508,9 @@ def SparsificationAndBufferization : Pass<"sparsification-and-bufferization", "M
            "Enable i32 indexing into vectors (for efficient gather/scatter)">,
     Option<"enableGPULibgen", "enable-gpu-libgen", "bool", "false",
            "Enable GPU acceleration by means of direct library calls">,
+    //
+    // The options below are SparsificationPass' options copied over.
+    //
     Option<"sparseEmitStrategy", "sparse-emit-strategy", "mlir::SparseEmitStrategy",
            "mlir::SparseEmitStrategy::kFunctional",
            "Emit functional code or interfaces (to debug) for sparse loops", [{llvm::cl::values(
@@ -518,6 +537,8 @@ def SparsificationAndBufferization : Pass<"sparsification-and-bufferization", "M
              clEnumValN(mlir::SparseParallelizationStrategy::kAnyStorageAnyLoop,
                         "any-storage-any-loop",
                         "Enable sparse parallelization for any storage and loop."))}]>,
+    Option<"enableRuntimeLibrary", "enable-runtime-library", "bool",
+           "false", "Enable runtime library for manipulating sparse tensors">,
   ];
 }
 
@@ -525,7 +546,7 @@ def SparsificationAndBufferization : Pass<"sparsification-and-bufferization", "M
 // Sparse Iteration Transform Passes
 //===----------------------------------------------------------------------===//
 
-def SparseSpaceCollapse : Pass<"sparse-space-collapse", "func::FuncOp"> {
+def SparseSpaceCollapse : SparseTensorPass<"sparse-space-collapse", "func::FuncOp"> {
   let summary = "sparse space collapsing pass";
   let description = [{
      This pass collapses consecutive sparse spaces (extracted from the same tensor)
@@ -537,7 +558,7 @@ def SparseSpaceCollapse : Pass<"sparse-space-collapse", "func::FuncOp"> {
   ];
 }
 
-def LowerSparseIterationToSCF : Pass<"lower-sparse-iteration-to-scf", "func::FuncOp"> {
+def LowerSparseIterationToSCF : SparseTensorPass<"lower-sparse-iteration-to-scf", "func::FuncOp"> {
   let summary = "lower sparse_tensor.iterate/coiterate into scf loops";
   let description = [{
      This pass lowers `sparse_tensor.iterate` operations into `scf.for/while` operations.
@@ -550,6 +571,5 @@ def LowerSparseIterationToSCF : Pass<"lower-sparse-iteration-to-scf", "func::Fun
     "sparse_tensor::SparseTensorDialect",
   ];
 }
-
 
 #endif // MLIR_DIALECT_SPARSETENSOR_TRANSFORMS_PASSES

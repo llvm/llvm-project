@@ -10,15 +10,17 @@
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/Type.h"
 #include "llvm/Support/Error.h"
+#include "llvm/Support/FileSystem.h"
 #include "llvm/Support/JSON.h"
+#include "llvm/Support/raw_ostream.h"
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
-#include <map>
 #include <vector>
 
 using namespace llvm;
@@ -204,6 +206,36 @@ TEST(EmbeddingTest, ApproximatelyEqual) {
   EXPECT_TRUE(E1.approximatelyEquals(E5));
 }
 
+TEST(EmbeddingTest, IsZero) {
+  // Empty embedding is zero
+  Embedding Empty;
+  EXPECT_TRUE(Empty.isZero());
+
+  // All zeros
+  Embedding AllZeros = {0.0, 0.0, 0.0};
+  EXPECT_TRUE(AllZeros.isZero());
+
+  // Size constructor with default value (0.0)
+  Embedding SizeZeros(5);
+  EXPECT_TRUE(SizeZeros.isZero());
+
+  // Size constructor with explicit 0.0
+  Embedding ExplicitZeros(3, 0.0);
+  EXPECT_TRUE(ExplicitZeros.isZero());
+
+  // Non-zero embedding
+  Embedding NonZero = {1.0, 2.0, 3.0};
+  EXPECT_FALSE(NonZero.isZero());
+
+  // Single non-zero element
+  Embedding OneNonZero = {0.0, 0.0, 1.0};
+  EXPECT_FALSE(OneNonZero.isZero());
+
+  // Very small non-zero value
+  Embedding SmallNonZero = {0.0, 0.0, 1e-10};
+  EXPECT_FALSE(SmallNonZero.isZero());
+}
+
 #if GTEST_HAS_DEATH_TEST
 #ifndef NDEBUG
 TEST(EmbeddingTest, AccessOutOfBounds) {
@@ -332,8 +364,8 @@ TEST_F(IR2VecTestFixture, GetInstVec_Symbolic) {
   EXPECT_EQ(AddEmb.size(), 2u);
   EXPECT_EQ(RetEmb.size(), 2u);
 
-  EXPECT_TRUE(AddEmb.approximatelyEquals(Embedding(2, 25.5)));
-  EXPECT_TRUE(RetEmb.approximatelyEquals(Embedding(2, 15.5)));
+  EXPECT_TRUE(AddEmb.approximatelyEquals(Embedding(2, 26.7)));
+  EXPECT_TRUE(RetEmb.approximatelyEquals(Embedding(2, 16.2)));
 }
 
 TEST_F(IR2VecTestFixture, GetInstVec_FlowAware) {
@@ -345,8 +377,21 @@ TEST_F(IR2VecTestFixture, GetInstVec_FlowAware) {
   EXPECT_EQ(AddEmb.size(), 2u);
   EXPECT_EQ(RetEmb.size(), 2u);
 
-  EXPECT_TRUE(AddEmb.approximatelyEquals(Embedding(2, 25.5)));
-  EXPECT_TRUE(RetEmb.approximatelyEquals(Embedding(2, 32.6)));
+  EXPECT_TRUE(AddEmb.approximatelyEquals(Embedding(2, 26.7)));
+  EXPECT_TRUE(RetEmb.approximatelyEquals(Embedding(2, 34.1)));
+}
+
+TEST_F(IR2VecTestFixture, GetInstVec_FlowAware_ArgWeight) {
+  Vocabulary WV(Vocabulary::createDummyVocabForTest(2), /*ArgWeight=*/0.5f);
+  auto Emb = Embedder::create(IR2VecKind::FlowAware, *F, WV);
+  ASSERT_TRUE(static_cast<bool>(Emb));
+
+  const auto &AddEmb = Emb->getInstVector(*AddInst);
+  const auto &RetEmb = Emb->getInstVector(*RetInst);
+
+  // Ret: {7.4, 7.4} + 0.5 * AddEmb
+  EXPECT_TRUE(AddEmb.approximatelyEquals(Embedding(2, 26.7)));
+  EXPECT_TRUE(RetEmb.approximatelyEquals(Embedding(2, 20.75)));
 }
 
 TEST_F(IR2VecTestFixture, GetBBVector_Symbolic) {
@@ -356,9 +401,9 @@ TEST_F(IR2VecTestFixture, GetBBVector_Symbolic) {
   const auto &BBVec = Emb->getBBVector(*BB);
 
   EXPECT_EQ(BBVec.size(), 2u);
-  // BB vector should be sum of add and ret: {25.5, 25.5} + {15.5, 15.5} =
-  // {41.0, 41.0}
-  EXPECT_TRUE(BBVec.approximatelyEquals(Embedding(2, 41.0)));
+  // BB vector should be sum of add and ret: {26.7, 26.7} + {16.2, 16.2} =
+  // {42.9, 42.9}
+  EXPECT_TRUE(BBVec.approximatelyEquals(Embedding(2, 42.9)));
 }
 
 TEST_F(IR2VecTestFixture, GetBBVector_FlowAware) {
@@ -368,9 +413,9 @@ TEST_F(IR2VecTestFixture, GetBBVector_FlowAware) {
   const auto &BBVec = Emb->getBBVector(*BB);
 
   EXPECT_EQ(BBVec.size(), 2u);
-  // BB vector should be sum of add and ret: {25.5, 25.5} + {32.6, 32.6} =
-  // {58.1, 58.1}
-  EXPECT_TRUE(BBVec.approximatelyEquals(Embedding(2, 58.1)));
+  // BB vector should be sum of add and ret: {26.7, 26.7} + {34.1, 34.1} =
+  // {60.8, 60.8}
+  EXPECT_TRUE(BBVec.approximatelyEquals(Embedding(2, 60.8)));
 }
 
 TEST_F(IR2VecTestFixture, GetFunctionVector_Symbolic) {
@@ -381,8 +426,8 @@ TEST_F(IR2VecTestFixture, GetFunctionVector_Symbolic) {
 
   EXPECT_EQ(FuncVec.size(), 2u);
 
-  // Function vector should match BB vector (only one BB): {41.0, 41.0}
-  EXPECT_TRUE(FuncVec.approximatelyEquals(Embedding(2, 41.0)));
+  // Function vector should match BB vector (only one BB): {42.9, 42.9}
+  EXPECT_TRUE(FuncVec.approximatelyEquals(Embedding(2, 42.9)));
 }
 
 TEST_F(IR2VecTestFixture, GetFunctionVector_FlowAware) {
@@ -392,8 +437,8 @@ TEST_F(IR2VecTestFixture, GetFunctionVector_FlowAware) {
   const auto &FuncVec = Emb->getFunctionVector();
 
   EXPECT_EQ(FuncVec.size(), 2u);
-  // Function vector should match BB vector (only one BB): {58.1, 58.1}
-  EXPECT_TRUE(FuncVec.approximatelyEquals(Embedding(2, 58.1)));
+  // Function vector should match BB vector (only one BB): {60.8, 60.8}
+  EXPECT_TRUE(FuncVec.approximatelyEquals(Embedding(2, 60.8)));
 }
 
 TEST_F(IR2VecTestFixture, MultipleComputeEmbeddingsConsistency_Symbolic) {
@@ -449,6 +494,7 @@ static constexpr unsigned MaxPredicateKinds = Vocabulary::MaxPredicateKinds;
 // names and their canonical string keys.
 #define IR2VEC_HANDLE_TYPE_BIMAP(X)                                            \
   X(VoidTyID, VoidTy, "VoidTy")                                                \
+  X(ByteTyID, ByteTy, "ByteTy")                                                \
   X(IntegerTyID, IntegerTy, "IntegerTy")                                       \
   X(FloatTyID, FloatTy, "FloatTy")                                             \
   X(PointerTyID, PointerTy, "PointerTy")                                       \
@@ -539,7 +585,19 @@ TEST(IR2VecVocabularyTest, SlotIdxMapping) {
   Argument *Arg = F->getArg(0);
   EXPECT_EQ(Vocabulary::getIndex(*Arg),
             EXPECTED_VOCAB_OPERAND_SLOT(Vocabulary::OperandKind::VariableID));
+
+  // Test Label operand (basic block)
+  EXPECT_EQ(Vocabulary::getIndex(*BB),
+            EXPECTED_VOCAB_OPERAND_SLOT(Vocabulary::OperandKind::LabelID));
 #undef EXPECTED_VOCAB_OPERAND_SLOT
+
+  Function *Smax = Intrinsic::getOrInsertDeclaration(&M, Intrinsic::smax,
+                                                     {Type::getInt32Ty(Ctx)});
+  unsigned SmaxIdx = Vocabulary::getCanonicalSize() + Intrinsic::smax - 1;
+  EXPECT_EQ(Vocabulary::getIndex(*Smax), SmaxIdx);
+  EXPECT_EQ(Vocabulary::getStringKey(SmaxIdx), "llvm.smax");
+  EXPECT_EQ(Vocabulary::getNumEntities(),
+            Vocabulary::getCanonicalSize() + Intrinsic::num_intrinsics - 1);
 
   // Test getIndex for predicates
 #define EXPECTED_VOCAB_PREDICATE_SLOT(X)                                       \
@@ -572,15 +630,13 @@ TEST(IR2VecVocabularyTest, NumericIDMapInvalidInputs) {
   // Test invalid type IDs
   EXPECT_DEATH(Vocabulary::getIndex(static_cast<Type::TypeID>(MaxTypeIDs)),
                "Invalid type ID");
-  EXPECT_DEATH(Vocabulary::getIndex(static_cast<Type::TypeID>(MaxTypeIDs + 10)),
-               "Invalid type ID");
 }
 #endif // NDEBUG
 #endif // GTEST_HAS_DEATH_TEST
 
 TEST(IR2VecVocabularyTest, StringKeyGeneration) {
   EXPECT_EQ(Vocabulary::getStringKey(0), "Ret");
-  EXPECT_EQ(Vocabulary::getStringKey(12), "Add");
+  EXPECT_EQ(Vocabulary::getStringKey(13), "Add");
 
 #define EXPECT_OPCODE(NUM, OPCODE, CLASS)                                      \
   EXPECT_EQ(Vocabulary::getStringKey(Vocabulary::getIndex(NUM)),               \
@@ -606,7 +662,8 @@ TEST(IR2VecVocabularyTest, StringKeyGeneration) {
   X(FunctionID, "Function")                                                    \
   X(PointerID, "Pointer")                                                      \
   X(ConstantID, "Constant")                                                    \
-  X(VariableID, "Variable")
+  X(VariableID, "Variable")                                                    \
+  X(LabelID, "Label")
 
 #define EXPECT_OPERAND_KIND(EnumName, Str)                                     \
   EXPECT_EQ(Vocabulary::getStringKey(                                          \
@@ -978,6 +1035,316 @@ TEST(VocabStorageTest, IteratorComparison) {
   EXPECT_EQ(it1, end);
   EXPECT_EQ(it2, end);
   EXPECT_EQ(it1, it2);
+}
+
+TEST(VocabStorageTest, SparseSections) {
+  std::vector<std::vector<Embedding>> SectionData;
+  std::vector<Embedding> Section0;
+  Section0.emplace_back(std::vector<double>{1.0});
+  SectionData.push_back(std::move(Section0));
+
+  std::vector<VocabStorage::SparseSection> SparseData(2);
+  SparseData[0].try_emplace(7, std::vector<double>{3.0});
+  SparseData[0].try_emplace(2, std::vector<double>{2.0});
+
+  VocabStorage Storage(std::move(SectionData), std::move(SparseData));
+
+  EXPECT_EQ(Storage.getNumSections(), 3u);
+  EXPECT_EQ(Storage.size(), 3u);
+  EXPECT_EQ(Storage.getSectionSize(0), 1u);
+  EXPECT_EQ(Storage.getSectionSize(1), 2u);
+  EXPECT_EQ(Storage.getSectionSize(2), 0u);
+  ASSERT_NE(Storage.find(0, 0), nullptr);
+  EXPECT_THAT(Storage.find(0, 0)->getData(), ElementsAre(1.0));
+  EXPECT_EQ(Storage.find(0, 1), nullptr);
+  ASSERT_NE(Storage.find(1, 7), nullptr);
+  EXPECT_THAT(Storage.find(1, 7)->getData(), ElementsAre(3.0));
+  EXPECT_EQ(Storage.find(1, 3), nullptr);
+  EXPECT_EQ(Storage.find(2, 0), nullptr);
+
+  std::vector<std::pair<unsigned, unsigned>> Keys;
+  std::vector<double> Values;
+  for (auto It = Storage.begin(), End = Storage.end(); It != End; ++It) {
+    Keys.emplace_back(It.getSectionId(), It.getLocalIndex());
+    Values.push_back((*It)[0]);
+  }
+  EXPECT_THAT(Keys, ElementsAre(std::pair(0u, 0u), std::pair(1u, 2u),
+                                std::pair(1u, 7u)));
+  EXPECT_THAT(Values, ElementsAre(1.0, 2.0, 3.0));
+
+#if GTEST_HAS_DEATH_TEST
+#ifndef NDEBUG
+  EXPECT_DEATH(Storage[1], "sparse section");
+#endif // NDEBUG
+#endif // GTEST_HAS_DEATH_TEST
+}
+
+// Helper class for creating temporary vocabulary files for testing
+class VocabFileTest : public ::testing::Test {
+protected:
+  SmallString<128> TempFilePath;
+  int TempFD = -1;
+
+  void SetUp() override { TempFilePath.clear(); }
+
+  void TearDown() override {
+    if (!TempFilePath.empty())
+      sys::fs::remove(TempFilePath);
+  }
+
+  // Create a temporary file with the given content
+  bool createTempFile(StringRef Content) {
+    if (auto EC = sys::fs::createTemporaryFile("vocab", "json", TempFD,
+                                               TempFilePath)) {
+      return false;
+    }
+    raw_fd_ostream OS(TempFD, /*shouldClose=*/true);
+    OS << Content;
+    return true;
+  }
+
+  // Generate a minimal valid vocabulary JSON with given dimension
+  static std::string generateMinimalVocabJSON(unsigned Dim) {
+    std::string JSON = "{\n  \"Opcodes\": {\n";
+
+    // Add all required opcodes
+    const char *Opcodes[] = {"Ret",
+                             "UncondBr",
+                             "CondBr",
+                             "Switch",
+                             "IndirectBr",
+                             "Invoke",
+                             "Resume",
+                             "Unreachable",
+                             "CleanupRet",
+                             "CatchRet",
+                             "CatchSwitch",
+                             "CallBr",
+                             "FNeg",
+                             "Add",
+                             "FAdd",
+                             "Sub",
+                             "FSub",
+                             "Mul",
+                             "FMul",
+                             "UDiv",
+                             "SDiv",
+                             "FDiv",
+                             "URem",
+                             "SRem",
+                             "FRem",
+                             "Shl",
+                             "LShr",
+                             "AShr",
+                             "And",
+                             "Or",
+                             "Xor",
+                             "Alloca",
+                             "Load",
+                             "Store",
+                             "GetElementPtr",
+                             "Fence",
+                             "AtomicCmpXchg",
+                             "AtomicRMW",
+                             "Trunc",
+                             "ZExt",
+                             "SExt",
+                             "FPToUI",
+                             "FPToSI",
+                             "UIToFP",
+                             "SIToFP",
+                             "FPTrunc",
+                             "FPExt",
+                             "PtrToInt",
+                             "IntToPtr",
+                             "BitCast",
+                             "AddrSpaceCast",
+                             "ICmp",
+                             "FCmp",
+                             "PHI",
+                             "Call",
+                             "Select",
+                             "UserOp1",
+                             "UserOp2",
+                             "VAArg",
+                             "ExtractElement",
+                             "InsertElement",
+                             "ShuffleVector",
+                             "ExtractValue",
+                             "InsertValue",
+                             "LandingPad",
+                             "Freeze",
+                             "PtrToAddr",
+                             "AddrToPtr",
+                             "CleanupPad",
+                             "CatchPad"};
+
+    bool First = true;
+    for (const char *Op : Opcodes) {
+      if (!First)
+        JSON += ",\n";
+      First = false;
+      JSON += "    \"";
+      JSON += Op;
+      JSON += "\": [";
+      for (unsigned I = 0; I < Dim; ++I) {
+        if (I > 0)
+          JSON += ", ";
+        JSON += "1.0";
+      }
+      JSON += "]";
+    }
+
+    JSON += "\n  },\n  \"Types\": {\n";
+
+    // Add all required types
+    const char *Types[] = {"VoidTy",    "FloatTy",  "LabelTy",   "MetadataTy",
+                           "VectorTy",  "TokenTy",  "IntegerTy", "FunctionTy",
+                           "PointerTy", "StructTy", "ArrayTy",   "UnknownTy"};
+
+    First = true;
+    for (const char *Ty : Types) {
+      if (!First)
+        JSON += ",\n";
+      First = false;
+      JSON += "    \"";
+      JSON += Ty;
+      JSON += "\": [";
+      for (unsigned I = 0; I < Dim; ++I) {
+        if (I > 0)
+          JSON += ", ";
+        JSON += "0.5";
+      }
+      JSON += "]";
+    }
+
+    JSON += "\n  },\n  \"Arguments\": {\n";
+
+    // Add all required argument types
+    const char *Args[] = {"Function", "Pointer", "Constant", "Variable",
+                          "Label"};
+
+    First = true;
+    for (const char *Arg : Args) {
+      if (!First)
+        JSON += ",\n";
+      First = false;
+      JSON += "    \"";
+      JSON += Arg;
+      JSON += "\": [";
+      for (unsigned I = 0; I < Dim; ++I) {
+        if (I > 0)
+          JSON += ", ";
+        JSON += "0.2";
+      }
+      JSON += "]";
+    }
+
+    JSON += "\n  }\n}\n";
+    return JSON;
+  }
+};
+
+TEST_F(VocabFileTest, FromFileSuccess) {
+  std::string VocabJSON = generateMinimalVocabJSON(3);
+  ASSERT_TRUE(createTempFile(VocabJSON));
+
+  auto VocabOrErr = Vocabulary::fromFile(TempFilePath);
+  ASSERT_TRUE(static_cast<bool>(VocabOrErr))
+      << "Failed to load vocabulary: " << toString(VocabOrErr.takeError());
+
+  Vocabulary &V = *VocabOrErr;
+  EXPECT_TRUE(V.isValid());
+  EXPECT_EQ(V.getDimension(), 3u);
+}
+
+TEST_F(VocabFileTest, FromFileNonExistent) {
+  auto VocabOrErr = Vocabulary::fromFile("/nonexistent/path/vocab.json");
+  EXPECT_FALSE(static_cast<bool>(VocabOrErr));
+
+  // Consume the error
+  std::string ErrMsg = toString(VocabOrErr.takeError());
+  EXPECT_FALSE(ErrMsg.empty());
+}
+
+TEST_F(VocabFileTest, FromFileInvalidJSON) {
+  ASSERT_TRUE(createTempFile("{ invalid json }"));
+
+  auto VocabOrErr = Vocabulary::fromFile(TempFilePath);
+  EXPECT_FALSE(static_cast<bool>(VocabOrErr));
+
+  std::string ErrMsg = toString(VocabOrErr.takeError());
+  EXPECT_FALSE(ErrMsg.empty());
+}
+
+TEST_F(VocabFileTest, FromFileMissingSections) {
+  // JSON with only Opcodes section, missing Types and Arguments
+  ASSERT_TRUE(createTempFile(R"({
+    "Opcodes": { "Ret": [1.0, 2.0] }
+  })"));
+
+  auto VocabOrErr = Vocabulary::fromFile(TempFilePath);
+  EXPECT_FALSE(static_cast<bool>(VocabOrErr));
+
+  std::string ErrMsg = toString(VocabOrErr.takeError());
+  EXPECT_FALSE(ErrMsg.empty());
+}
+
+TEST_F(VocabFileTest, FromFileWithWeights) {
+  std::string VocabJSON = generateMinimalVocabJSON(2);
+  ASSERT_TRUE(createTempFile(VocabJSON));
+
+  // Load with custom weights
+  float OpcWeight = 2.0f;
+  float TypeWeight = 1.0f;
+  float ArgWeight = 0.5f;
+
+  auto VocabOrErr =
+      Vocabulary::fromFile(TempFilePath, OpcWeight, TypeWeight, ArgWeight);
+  ASSERT_TRUE(static_cast<bool>(VocabOrErr))
+      << "Failed to load vocabulary: " << toString(VocabOrErr.takeError());
+
+  Vocabulary &V = *VocabOrErr;
+  EXPECT_TRUE(V.isValid());
+  EXPECT_EQ(V.getDimension(), 2u);
+
+  // Verify that weights are applied by checking embedding values
+  // Original opcode values are [1.0, 1.0], with weight 2.0 -> [2.0, 2.0]
+  const Embedding &RetEmb = V[Instruction::Ret];
+  EXPECT_TRUE(RetEmb.approximatelyEquals(Embedding(2, 2.0)));
+
+  // Original type values are [0.5, 0.5], with weight 1.0 -> [0.5, 0.5]
+  const Embedding &IntTyEmb = V[Type::IntegerTyID];
+  EXPECT_TRUE(IntTyEmb.approximatelyEquals(Embedding(2, 0.5)));
+}
+
+TEST_F(VocabFileTest, FromFileDefaultWeights) {
+  std::string VocabJSON = generateMinimalVocabJSON(2);
+  ASSERT_TRUE(createTempFile(VocabJSON));
+
+  // Load with default weights (1.0, 0.5, 0.2)
+  auto VocabOrErr = Vocabulary::fromFile(TempFilePath);
+  ASSERT_TRUE(static_cast<bool>(VocabOrErr))
+      << "Failed to load vocabulary: " << toString(VocabOrErr.takeError());
+
+  Vocabulary &V = *VocabOrErr;
+  EXPECT_TRUE(V.isValid());
+
+  // Original opcode values are [1.0, 1.0], with default weight 1.0 ->
+  // [1.0, 1.0]
+  const Embedding &RetEmb = V[Instruction::Ret];
+  EXPECT_TRUE(RetEmb.approximatelyEquals(Embedding(2, 1.0)));
+
+  // Original type values are [0.5, 0.5], with default weight 0.5 -> [0.25,
+  // 0.25]
+  const Embedding &IntTyEmb = V[Type::IntegerTyID];
+  EXPECT_TRUE(IntTyEmb.approximatelyEquals(Embedding(2, 0.25)));
+
+  // Original arg values are [0.2, 0.2], with default weight 0.2 -> [0.04, 0.04]
+  LLVMContext Ctx;
+  Constant *C = ConstantInt::get(Type::getInt32Ty(Ctx), 42);
+  const Embedding &ConstEmb = V[*C];
+  EXPECT_TRUE(ConstEmb.approximatelyEquals(Embedding(2, 0.04)));
 }
 
 } // end anonymous namespace

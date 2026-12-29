@@ -52,12 +52,13 @@
 #include "polly/MatmulOptimizer.h"
 #include "polly/Options.h"
 #include "polly/ScheduleTreeTransform.h"
+#include "polly/ScopInfo.h"
 #include "polly/Support/ISLOStream.h"
 #include "polly/Support/ISLTools.h"
+#include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/Sequence.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
-#include "llvm/InitializePasses.h"
 #include "llvm/Support/CommandLine.h"
 #include "isl/options.h"
 
@@ -101,8 +102,7 @@ static cl::opt<int>
     ScheduleComputeOut("polly-schedule-computeout",
                        cl::desc("Bound the scheduler by maximal amount"
                                 "of computational steps. "),
-                       cl::Hidden, cl::init(300000), cl::ZeroOrMore,
-                       cl::cat(PollyCategory));
+                       cl::Hidden, cl::init(300000), cl::cat(PollyCategory));
 
 static cl::opt<bool>
     GreedyFusion("polly-loopfusion-greedy",
@@ -159,6 +159,12 @@ static cl::opt<bool> RegisterTiling("polly-register-tiling",
                                     cl::desc("Enable register tiling"),
                                     cl::cat(PollyCategory));
 
+static cl::opt<bool> DistributePointLoops(
+    "polly-distribute-point-loops",
+    cl::desc("Distribute the innermost point loop of a tile over its "
+             "statements if this makes the loop of every statement parallel"),
+    cl::init(true), cl::cat(PollyCategory));
+
 static cl::opt<int> RegisterDefaultTileSize(
     "polly-register-tiling-default-tile-size",
     cl::desc("The default register tile size (if not enough were provided by"
@@ -170,6 +176,33 @@ static cl::list<int>
                       cl::desc("A tile size for each loop dimension, filled "
                                "with --polly-register-tile-size"),
                       cl::Hidden, cl::CommaSeparated, cl::cat(PollyCategory));
+
+static cl::opt<bool> IsolateCompleteTiles(
+    "polly-isolate-complete-tiles",
+    cl::desc("Separate the complete tiles of a tiled band from the partial "
+             "ones, so that the point loops of the complete tiles have "
+             "constant bounds"),
+    cl::Hidden, cl::init(false), cl::cat(PollyCategory));
+
+static cl::opt<int> IsolateCompleteTileDims(
+    "polly-isolate-complete-tile-dims",
+    cl::desc("Number of innermost tile dimensions that have to be complete for "
+             "a tile to be isolated (0: all of them). Requiring fewer of them "
+             "generates less code, but also gives fewer point loops a constant "
+             "bound"),
+    cl::Hidden, cl::init(0), cl::cat(PollyCategory));
+
+static cl::opt<bool> IsolateCompleteTiles2ndLevel(
+    "polly-isolate-complete-tiles-2nd-level",
+    cl::desc("Separate the complete tiles of the second level of tiling from "
+             "the partial ones"),
+    cl::Hidden, cl::init(false), cl::cat(PollyCategory));
+
+static cl::opt<bool> IsolateCompleteRegisterTiles(
+    "polly-isolate-complete-register-tiles",
+    cl::desc("Separate the complete register tiles from the partial ones, so "
+             "that their unrolled point loops need no guards"),
+    cl::Hidden, cl::init(false), cl::cat(PollyCategory));
 
 static cl::opt<bool> PragmaBasedOpts(
     "polly-pragma-based-opts",
@@ -198,6 +231,10 @@ static cl::opt<bool> OptimizedScops(
              "transformations is applied on the schedule tree"),
     cl::cat(PollyCategory));
 
+static cl::opt<bool> PollyPrintOptIsl("polly-print-opt-isl",
+                                      cl::desc("A polly pass"),
+                                      cl::cat(PollyCategory));
+
 STATISTIC(ScopsProcessed, "Number of scops processed");
 STATISTIC(ScopsRescheduled, "Number of scops rescheduled");
 STATISTIC(ScopsOptimized, "Number of scops optimized");
@@ -222,6 +259,8 @@ STATISTIC(FirstLevelTileOpts, "Number of first level tiling applied");
 STATISTIC(SecondLevelTileOpts, "Number of second level tiling applied");
 STATISTIC(RegisterTileOpts, "Number of register tiling applied");
 STATISTIC(PrevectOpts, "Number of strip-mining for prevectorization applied");
+STATISTIC(PointLoopDistributions,
+          "Number of innermost point loops distributed over statements");
 STATISTIC(MatMulOpts,
           "Number of matrix multiplication patterns detected and optimized");
 
@@ -233,10 +272,12 @@ namespace {
 struct OptimizerAdditionalInfoTy {
   const llvm::TargetTransformInfo *TTI;
   const Dependences *D;
+  const Scop &S;
   bool PatternOpts;
   bool Postopts;
   bool Prevect;
   bool &DepsChanged;
+  IslMaxOperationsGuard &MaxOpGuard;
 };
 
 class ScheduleTreeOptimizer final {
@@ -372,6 +413,27 @@ private:
   /// @param Node The schedule node to (possibly) optimize.
   static isl::schedule_node applyTileBandOpt(isl::schedule_node Node);
 
+  /// Distribute the innermost loop of a band over its statements.
+  ///
+  /// Time tiling of a stencil shifts the statements of a time step against
+  /// each other and fuses them in the innermost point loop. The loop then runs
+  /// each statement under a condition and carries the dependences between
+  /// them, which keeps it from being vectorized. Run the innermost loop once
+  /// for each group of statements instead, where statements that depend on
+  /// each other form a group, if the groups can be ordered and none of them
+  /// carries a dependence in the innermost loop. A loop that is parallel
+  /// already is only distributed over statements that do not exchange any
+  /// data within it.
+  ///
+  /// @param Node The innermost band to distribute, typically the point band of
+  ///             a tiling.
+  /// @param S    The SCoP.
+  /// @param D    The dependences of the SCoP.
+  /// @return The node at the position of @p Node.
+  static isl::schedule_node distributeInnermostLoop(isl::schedule_node Node,
+                                                    const Scop &S,
+                                                    const Dependences *D);
+
   /// Apply prevectorization on the bands in the schedule tree.
   ///
   /// @param Node The schedule node to (possibly) prevectorize.
@@ -381,6 +443,8 @@ private:
 isl::schedule_node
 ScheduleTreeOptimizer::isolateFullPartialTiles(isl::schedule_node Node,
                                                int VectorWidth) {
+  if (Node.is_null())
+    return {};
   assert(isl_schedule_node_get_type(Node.get()) == isl_schedule_node_band);
   Node = Node.child(0).child(0);
   isl::union_map SchedRelUMap = Node.get_prefix_schedule_relation();
@@ -391,9 +455,63 @@ ScheduleTreeOptimizer::isolateFullPartialTiles(isl::schedule_node Node,
   isl::union_set IsolateOption = getIsolateOptions(IsolateDomain, 1);
   Node = Node.parent().parent();
   isl::union_set Options = IsolateOption.unite(AtomicOption);
+  if (Node.is_null())
+    return {};
   isl::schedule_node_band Result =
       Node.as<isl::schedule_node_band>().set_ast_build_options(Options);
   return Result;
+}
+
+/// Separate the complete tiles of a tiled band from the partial ones.
+///
+/// The point loops of a complete tile run over the whole tile, so isolating
+/// those tiles gives them constant loop bounds instead of the min() expressions
+/// that a tiling of an iteration space which is not a multiple of the tile size
+/// produces. The partial tiles are left to a single atomic copy of the loop
+/// nest to keep the code growth bounded.
+///
+/// @param Node      The point band of the tiling, as returned by tileNode.
+/// @param TileSizes The tile size of each tiled dimension.
+/// @return          The point band of the modified tree.
+static isl::schedule_node isolateCompleteTiles(isl::schedule_node Node,
+                                               ArrayRef<int> TileSizes) {
+  assert(isl_schedule_node_get_type(Node.get()) == isl_schedule_node_band &&
+         "Expecting the point band that tileNode returned");
+
+  // Below the point band, the prefix schedule covers the outer dimensions
+  // followed by the tile and the point dimensions of this tiling.
+  isl::union_set ScheduleRangeUSet =
+      Node.child(0).get_prefix_schedule_relation().range();
+  isl::set ScheduleRange{ScheduleRangeUSet};
+  if (ScheduleRange.is_null())
+    return Node;
+
+  unsigned NumCompleteDims = TileSizes.size();
+  if (IsolateCompleteTileDims > 0)
+    NumCompleteDims =
+        std::min<unsigned>(IsolateCompleteTileDims, TileSizes.size());
+
+  isl::set CompleteTilePrefixes =
+      getCompleteTilePrefixes(ScheduleRange, TileSizes, NumCompleteDims);
+  if (CompleteTilePrefixes.is_null())
+    return Node;
+
+  isl::union_set Options =
+      getIsolateOptions(CompleteTilePrefixes, TileSizes.size())
+          .unite(getDimOptions(Node.ctx(), "atomic"));
+
+  // The option describes the tile dimensions, so it belongs to the tile band,
+  // which sits above the marker separating it from the point band.
+  isl::schedule_node TileBand = Node.parent().parent();
+  if (!TileBand.isa<isl::schedule_node_band>())
+    return Node;
+
+  TileBand =
+      TileBand.as<isl::schedule_node_band>().set_ast_build_options(Options);
+  if (TileBand.is_null())
+    return Node;
+
+  return TileBand.child(0).child(0);
 }
 
 struct InsertSimdMarkers final : ScheduleNodeRewriter<InsertSimdMarkers> {
@@ -411,9 +529,13 @@ struct InsertSimdMarkers final : ScheduleNodeRewriter<InsertSimdMarkers> {
 
 isl::schedule_node ScheduleTreeOptimizer::prevectSchedBand(
     isl::schedule_node Node, unsigned DimToVectorize, int VectorWidth) {
+  if (Node.is_null())
+    return {};
   assert(isl_schedule_node_get_type(Node.get()) == isl_schedule_node_band);
 
   auto Space = isl::manage(isl_schedule_node_band_get_space(Node.get()));
+  if (Space.is_null())
+    return {};
   unsigned ScheduleDimensions = unsignedFromIslSize(Space.dim(isl::dim::set));
   assert(DimToVectorize < ScheduleDimensions);
 
@@ -439,12 +561,15 @@ isl::schedule_node ScheduleTreeOptimizer::prevectSchedBand(
   // Sink the inner loop into the smallest possible statements to make them
   // represent a single vector instruction if possible.
   Node = isl::manage(isl_schedule_node_band_sink(Node.release()));
+  if (Node.is_null())
+    return {};
 
   // Add SIMD markers to those vector statements.
   InsertSimdMarkers SimdMarkerInserter;
   Node = SimdMarkerInserter.visit(Node);
 
-  PrevectOpts++;
+  if (!Node.is_null())
+    PrevectOpts++;
   return Node.parent();
 }
 
@@ -509,32 +634,214 @@ bool ScheduleTreeOptimizer::isPMOptimizableBandNode(isl::schedule_node Node) {
   return Node.child(0).isa<isl::schedule_node_leaf>();
 }
 
+/// Resolve the tile size of every dimension of the band @p Node.
+static SmallVector<int, 4> resolveTileSizes(isl::schedule_node Node,
+                                            ArrayRef<int> TileSizes,
+                                            int DefaultTileSize) {
+  SmallVector<int, 4> Sizes;
+  isl::space Space = isl::manage(isl_schedule_node_band_get_space(Node.get()));
+  for (unsigned i : rangeIslSize(0, Space.dim(isl::dim::set)))
+    Sizes.push_back(i < TileSizes.size() ? TileSizes[i] : DefaultTileSize);
+  return Sizes;
+}
+
 __isl_give isl::schedule_node
 ScheduleTreeOptimizer::applyTileBandOpt(isl::schedule_node Node) {
   if (FirstLevelTiling) {
+    // Resolve the tile size of every dimension before tiling splits the band.
+    SmallVector<int, 4> Sizes;
+    if (IsolateCompleteTiles)
+      Sizes = resolveTileSizes(Node, FirstLevelTileSizes,
+                               FirstLevelDefaultTileSize);
+
     Node = tileNode(Node, "1st level tiling", FirstLevelTileSizes,
                     FirstLevelDefaultTileSize);
     FirstLevelTileOpts++;
+
+    if (IsolateCompleteTiles)
+      Node = isolateCompleteTiles(Node, Sizes);
   }
 
   if (SecondLevelTiling) {
+    SmallVector<int, 4> Sizes;
+    if (IsolateCompleteTiles2ndLevel)
+      Sizes = resolveTileSizes(Node, SecondLevelTileSizes,
+                               SecondLevelDefaultTileSize);
     Node = tileNode(Node, "2nd level tiling", SecondLevelTileSizes,
                     SecondLevelDefaultTileSize);
     SecondLevelTileOpts++;
+    if (IsolateCompleteTiles2ndLevel)
+      Node = isolateCompleteTiles(Node, Sizes);
   }
 
   if (RegisterTiling) {
+    SmallVector<int, 4> Sizes;
+    if (IsolateCompleteRegisterTiles)
+      Sizes =
+          resolveTileSizes(Node, RegisterTileSizes, RegisterDefaultTileSize);
     Node =
         applyRegisterTiling(Node, RegisterTileSizes, RegisterDefaultTileSize);
     RegisterTileOpts++;
+    if (IsolateCompleteRegisterTiles)
+      Node = isolateCompleteTiles(Node, Sizes);
   }
 
   return Node;
 }
 
+isl::schedule_node ScheduleTreeOptimizer::distributeInnermostLoop(
+    isl::schedule_node Node, const Scop &S, const Dependences *D) {
+  // This runs within a quota of isl operations. A failed isl operation returns
+  // a null object, which the following isl operations propagate; it is checked
+  // where a result is used in a condition, iterated over or dereferenced, and
+  // the band is left as it is then.
+  if (Node.is_null() || !isSimpleInnermostBand(Node))
+    return Node;
+
+  isl::union_set Domain = Node.get_domain();
+  isl::set_list DomainList = Domain.get_set_list();
+  if (DomainList.is_null())
+    return Node;
+  DenseMap<const ScopStmt *, isl::set> StmtDomains;
+  for (isl::set Set : DomainList) {
+    auto *Stmt = static_cast<const ScopStmt *>(Set.get_tuple_id().get_user());
+    if (!Stmt)
+      return Node;
+    StmtDomains[Stmt] = Set;
+  }
+  if (StmtDomains.size() < 2)
+    return Node;
+
+  // Number the statements of the band in the order of Scop::Stmts, so that the
+  // result does not depend on the order in which isl lists them.
+  SmallVector<isl::set, 8> Stmts;
+  DenseMap<const ScopStmt *, unsigned> StmtIndex;
+  for (const ScopStmt &Stmt : S) {
+    auto It = StmtDomains.find(&Stmt);
+    if (It == StmtDomains.end())
+      continue;
+    StmtIndex[&Stmt] = Stmts.size();
+    Stmts.push_back(It->second);
+  }
+  unsigned NumStmts = Stmts.size();
+  if (NumStmts != StmtDomains.size())
+    return Node;
+
+  isl::schedule_node_band Band = Node.as<isl::schedule_node_band>();
+  isl::size NumMembers = Band.n_member();
+  if (NumMembers.is_error())
+    return Node;
+  isl::schedule_node_band Inner = Band;
+  if (unsigned(NumMembers) > 1)
+    Inner = Band.split(unsigned(NumMembers) - 1)
+                .child(0)
+                .as<isl::schedule_node_band>();
+
+  // The dependences between the instances that share the iterations of all
+  // loops around the innermost one, split into those that the innermost loop
+  // carries and those within one of its iterations.
+  isl::union_map Deps = D->getDependences(
+      Dependences::TYPE_RAW | Dependences::TYPE_WAR | Dependences::TYPE_WAW);
+  Deps = Deps.intersect_domain(Domain).intersect_range(Domain);
+  Deps = Deps.eq_at(Inner.get_prefix_schedule_multi_union_pw_aff());
+  isl::union_map SameIteration = Deps.eq_at(Inner.get_partial_schedule());
+  isl::union_map Carried = Deps.subtract(SameIteration);
+
+  // The pairs of the indices of the source and target statements of the
+  // dependences in UMap; false if an isl operation failed.
+  using EdgeList = SmallVector<std::pair<unsigned, unsigned>, 16>;
+  auto collectEdges = [&](const isl::union_map &UMap, EdgeList &Edges) {
+    isl::map_list List = UMap.get_map_list();
+    if (List.is_null())
+      return false;
+    for (isl::map Dep : List) {
+      isl::boolean IsEmpty = Dep.is_empty();
+      if (IsEmpty.is_error())
+        return false;
+      if (IsEmpty.is_true())
+        continue;
+      auto SrcIt = StmtIndex.find(static_cast<const ScopStmt *>(
+          Dep.get_tuple_id(isl::dim::in).get_user()));
+      auto DstIt = StmtIndex.find(static_cast<const ScopStmt *>(
+          Dep.get_tuple_id(isl::dim::out).get_user()));
+      if (SrcIt == StmtIndex.end() || DstIt == StmtIndex.end())
+        return false;
+      Edges.push_back({SrcIt->second, DstIt->second});
+    }
+    return true;
+  };
+  EdgeList DepEdges, CarriedEdges;
+  if (!collectEdges(Deps, DepEdges) || !collectEdges(Carried, CarriedEdges))
+    return Node;
+
+  // If the fused loop is parallel already, only separate statements that do
+  // not exchange any data within it, to keep the reuse between the others.
+  if (CarriedEdges.empty() &&
+      any_of(DepEdges, [](auto Edge) { return Edge.first != Edge.second; }))
+    return Node;
+
+  // Reaches[I][J] is set if statement J depends on statement I, possibly
+  // through other statements. Statements that depend on each other form a
+  // group.
+  SmallVector<BitVector, 8> Reaches(NumStmts, BitVector(NumStmts));
+  for (auto [Src, Dst] : DepEdges)
+    Reaches[Src].set(Dst);
+  for (unsigned K : seq(NumStmts))
+    for (unsigned I : seq(NumStmts))
+      if (Reaches[I][K])
+        Reaches[I] |= Reaches[K];
+
+  // The loop of every group must be parallel.
+  for (auto [Src, Dst] : CarriedEdges)
+    if (Reaches[Dst][Src])
+      return Node;
+
+  SmallVector<unsigned, 8> GroupOf(NumStmts);
+  unsigned NumGroups = 0;
+  for (unsigned I : seq(NumStmts)) {
+    auto Earlier = find_if(
+        seq(I), [&](unsigned J) { return Reaches[I][J] && Reaches[J][I]; });
+    GroupOf[I] = Earlier != seq(I).end() ? GroupOf[*Earlier] : NumGroups++;
+  }
+  if (NumGroups < 2)
+    return Node;
+
+  // A group depends on more statements than every group it depends on, so
+  // ordering by this number respects the dependences.
+  SmallVector<unsigned, 8> Leader(NumGroups);
+  for (unsigned Stmt : reverse(seq(NumStmts)))
+    Leader[GroupOf[Stmt]] = Stmt;
+  auto NumPredecessors = [&](unsigned Group) {
+    return count_if(seq(NumStmts), [&](unsigned Pred) {
+      return GroupOf[Pred] != Group && Reaches[Pred][Leader[Group]];
+    });
+  };
+  SmallVector<unsigned, 8> Order = to_vector<8>(seq(NumGroups));
+  stable_sort(Order, [&](unsigned A, unsigned B) {
+    return NumPredecessors(A) < NumPredecessors(B);
+  });
+
+  isl::union_set_list Filters(Node.ctx(), NumGroups);
+  for (unsigned Group : Order) {
+    isl::union_set Filter = isl::union_set::empty(Node.ctx());
+    for (unsigned Stmt : seq(NumStmts))
+      if (GroupOf[Stmt] == Group)
+        Filter = Filter.unite(Stmts[Stmt]);
+    Filters = Filters.add(Filter);
+  }
+
+  isl::schedule_node Sequence = Inner.insert_sequence(Filters);
+  if (Sequence.is_null())
+    return Node;
+  PointLoopDistributions++;
+  return unsigned(NumMembers) > 1 ? Sequence.parent() : Sequence;
+}
+
 isl::schedule_node
 ScheduleTreeOptimizer::applyPrevectBandOpt(isl::schedule_node Node) {
   auto Space = isl::manage(isl_schedule_node_band_get_space(Node.get()));
+  if (Space.is_null())
+    return {};
   int Dims = unsignedFromIslSize(Space.dim(isl::dim::set));
 
   for (int i = Dims - 1; i >= 0; i--)
@@ -571,10 +878,35 @@ ScheduleTreeOptimizer::optimizeBand(__isl_take isl_schedule_node *NodeArg,
   if (OAI->Postopts)
     Node = applyTileBandOpt(Node);
 
+  // Prevectorization strip-mines a parallel point loop and register tiling
+  // unrolls the point loops, leave those to them.
+  if (OAI->Postopts && DistributePointLoops && !OAI->Prevect &&
+      !RegisterTiling) {
+    isl::schedule_node Distributed;
+    {
+      IslQuotaScope MaxScope = OAI->MaxOpGuard.enter();
+      Distributed = distributeInnermostLoop(Node, OAI->S, OAI->D);
+      // Leave the band as it is if the analysis exceeds the quota. Also reset
+      // the error: if no other quota scope follows, runIslScheduleOptimizer
+      // would otherwise see it and discard all optimizations of the SCoP.
+      if (OAI->MaxOpGuard.hasQuotaExceeded()) {
+        Distributed = {};
+        isl_ctx_reset_error(Node.ctx().get());
+      }
+    }
+    if (!Distributed.is_null())
+      Node = Distributed;
+  }
+
   if (OAI->Prevect) {
+    IslQuotaScope MaxScope = OAI->MaxOpGuard.enter();
+
     // FIXME: Prevectorization requirements are different from those checked by
     // isTileableBandNode.
     Node = applyPrevectBandOpt(Node);
+
+    if (OAI->MaxOpGuard.hasQuotaExceeded() || Node.is_null())
+      return (isl::schedule_node()).release();
   }
 
   return Node.release();
@@ -619,34 +951,6 @@ bool ScheduleTreeOptimizer::isProfitableSchedule(Scop &S,
   return changed;
 }
 
-class IslScheduleOptimizerWrapperPass final : public ScopPass {
-public:
-  static char ID;
-
-  explicit IslScheduleOptimizerWrapperPass() : ScopPass(ID) {}
-
-  /// Optimize the schedule of the SCoP @p S.
-  bool runOnScop(Scop &S) override;
-
-  /// Print the new schedule for the SCoP @p S.
-  void printScop(raw_ostream &OS, Scop &S) const override;
-
-  /// Register all analyses and transformation required.
-  void getAnalysisUsage(AnalysisUsage &AU) const override;
-
-  /// Release the internal memory.
-  void releaseMemory() override {
-    LastSchedule = {};
-    IslCtx.reset();
-  }
-
-private:
-  std::shared_ptr<isl_ctx> IslCtx;
-  isl::schedule LastSchedule;
-};
-
-char IslScheduleOptimizerWrapperPass::ID = 0;
-
 #ifndef NDEBUG
 static void printSchedule(llvm::raw_ostream &OS, const isl::schedule &Schedule,
                           StringRef Desc) {
@@ -660,6 +964,48 @@ static void printSchedule(llvm::raw_ostream &OS, const isl::schedule &Schedule,
   isl_printer_free(P);
 }
 #endif
+
+/// Return whether the dependence distances of @p Map, which relates instances
+/// of the same statement, are bounded.
+static bool hasBoundedDistances(const isl::map &Map) {
+  isl::set Deltas = Map.deltas();
+  return !Deltas.is_null() && Deltas.is_bounded().is_true();
+}
+
+/// Undo the simplification of the proximity dependences of a statement on
+/// itself where it made their distances unbounded.
+///
+/// The scheduler looks for schedule rows that bound the distance of every
+/// proximity dependence. If the simplification drops the constraints of the
+/// domain that bound the distance of a dependence, such as a value that is
+/// read by all later iterations of a loop, then every row that advances along
+/// that loop has an unbounded distance, and the scheduler falls back to
+/// carrying dependences one row at a time instead of forming a permutable
+/// band.
+///
+/// @param Simplified The simplified proximity dependences.
+/// @param Exact      The proximity dependences before simplification.
+static isl::union_map keepBoundedDistances(const isl::union_map &Simplified,
+                                           const isl::union_map &Exact) {
+  isl::union_map Result = isl::union_map::empty(Simplified.ctx());
+  for (isl::map Map : Simplified.get_map_list()) {
+    isl::space Space = Map.get_space();
+    if (Space.domain().is_equal(Space.range()) && !hasBoundedDistances(Map)) {
+      // Only add the constraints that bound the distances before the
+      // simplification rather than restoring all constraints of the exact
+      // dependence: preferably the hull of the exact distances, which is a
+      // single convex set, otherwise the exact distances themselves.
+      isl::set ExactDeltas = Exact.extract_map(Space).deltas();
+      isl::map Bounded = Map.intersect(ExactDeltas.simple_hull().translation());
+      if (!hasBoundedDistances(Bounded))
+        Bounded = Map.intersect(ExactDeltas.translation());
+      if (hasBoundedDistances(Bounded))
+        Map = Bounded;
+    }
+    Result = Result.unite(isl::union_map(Map));
+  }
+  return Result;
+}
 
 /// Collect statistics for the schedule tree.
 ///
@@ -714,7 +1060,7 @@ static void walkScheduleTreeForStatistics(isl::schedule Schedule, int Version) {
       &Version);
 }
 
-static void runIslScheduleOptimizer(
+static void runIslScheduleOptimizerImpl(
     Scop &S,
     function_ref<const Dependences &(Dependences::AnalysisLevel)> GetDeps,
     TargetTransformInfo *TTI, OptimizationRemarkEmitter *ORE,
@@ -771,6 +1117,10 @@ static void runIslScheduleOptimizer(
     return;
   }
 
+  isl_ctx *Ctx = S.getIslCtx().get();
+  IslMaxOperationsGuard MaxOpGuard(Ctx, ScheduleComputeOut,
+                                   /*AutoEnter=*/false);
+
   // Apply ISL's algorithm only if not overridden by the user. Note that
   // post-rescheduling optimizations (tiling, pattern-based, prevectorization)
   // rely on the coincidence/permutable annotations on schedule tree bands that
@@ -815,10 +1165,12 @@ static void runIslScheduleOptimizer(
     // interesting anyway. In some cases this option may stop the scheduler to
     // find any schedule.
     if (SimplifyDeps == "yes") {
+      isl::union_map ExactProximity = Proximity;
       Validity = Validity.gist_domain(Domain);
       Validity = Validity.gist_range(Domain);
       Proximity = Proximity.gist_domain(Domain);
       Proximity = Proximity.gist_range(Domain);
+      Proximity = keepBoundedDistances(Proximity, ExactProximity);
     } else if (SimplifyDeps != "no") {
       errs()
           << "warning: Option -polly-opt-simplify-deps should either be 'yes' "
@@ -853,8 +1205,6 @@ static void runIslScheduleOptimizer(
       IslOuterCoincidence = 0;
     }
 
-    isl_ctx *Ctx = S.getIslCtx().get();
-
     isl_options_set_schedule_outer_coincidence(Ctx, IslOuterCoincidence);
     isl_options_set_schedule_maximize_band_depth(Ctx, IslMaximizeBands);
     isl_options_set_schedule_max_constant_term(Ctx, MaxConstantTerm);
@@ -870,28 +1220,20 @@ static void runIslScheduleOptimizer(
     SC = SC.set_coincidence(Validity);
 
     {
-      IslMaxOperationsGuard MaxOpGuard(Ctx, ScheduleComputeOut);
+      IslQuotaScope MaxOpScope = MaxOpGuard.enter();
       Schedule = SC.compute_schedule();
-
-      if (MaxOpGuard.hasQuotaExceeded())
-        POLLY_DEBUG(
-            dbgs() << "Schedule optimizer calculation exceeds ISL quota\n");
     }
 
     isl_options_set_on_error(Ctx, OnErrorStatus);
 
-    ScopsRescheduled++;
+    if (!Schedule.is_null())
+      ScopsRescheduled++;
     POLLY_DEBUG(printSchedule(dbgs(), Schedule, "After rescheduling"));
   }
 
   walkScheduleTreeForStatistics(Schedule, 1);
 
-  // In cases the scheduler is not able to optimize the code, we just do not
-  // touch the schedule.
-  if (Schedule.is_null())
-    return;
-
-  if (GreedyFusion) {
+  if (GreedyFusion && !Schedule.is_null()) {
     isl::union_map Validity = D.getDependences(
         Dependences::TYPE_RAW | Dependences::TYPE_WAR | Dependences::TYPE_WAW);
     Schedule = applyGreedyFusion(Schedule, Validity);
@@ -902,15 +1244,38 @@ static void runIslScheduleOptimizer(
   const OptimizerAdditionalInfoTy OAI = {
       TTI,
       const_cast<Dependences *>(&D),
+      S,
       /*PatternOpts=*/!HasUserTransformation && PMBasedOpts,
       /*Postopts=*/!HasUserTransformation && EnablePostopts,
       /*Prevect=*/PollyVectorizerChoice != VECTORIZER_NONE,
-      DepsChanged};
-  if (OAI.PatternOpts || OAI.Postopts || OAI.Prevect) {
+      DepsChanged,
+      MaxOpGuard};
+  if (!Schedule.is_null() && (OAI.PatternOpts || OAI.Postopts || OAI.Prevect)) {
     Schedule = ScheduleTreeOptimizer::optimizeSchedule(Schedule, &OAI);
     Schedule = hoistExtensionNodes(Schedule);
     POLLY_DEBUG(printSchedule(dbgs(), Schedule, "After post-optimizations"));
     walkScheduleTreeForStatistics(Schedule, 2);
+  }
+
+  // Check for why any computation could have failed
+  if (MaxOpGuard.hasQuotaExceeded()) {
+    POLLY_DEBUG(dbgs() << "Schedule optimizer calculation exceeds ISL quota\n");
+    return;
+  } else if (isl_ctx_last_error(Ctx) != isl_error_none) {
+    POLLY_DEBUG({
+      const char *File = isl_ctx_last_error_file(Ctx);
+      int Line = isl_ctx_last_error_line(Ctx);
+      const char *Msg = isl_ctx_last_error_msg(Ctx);
+      dbgs() << "ISL reported an error during the computation of a new "
+                "schedule at "
+             << File << ":" << Line << ": " << Msg;
+    });
+    isl_ctx_reset_error(Ctx);
+    return;
+  } else if (Schedule.is_null()) {
+    POLLY_DEBUG(dbgs() << "Schedule optimizer did not compute a new schedule "
+                          "for unknown reasons\n");
+    return;
   }
 
   // Skip profitability check if user transformation(s) have been applied.
@@ -929,30 +1294,6 @@ static void runIslScheduleOptimizer(
 
   if (OptimizedScops)
     errs() << S;
-}
-
-bool IslScheduleOptimizerWrapperPass::runOnScop(Scop &S) {
-  releaseMemory();
-
-  Function &F = S.getFunction();
-  IslCtx = S.getSharedIslCtx();
-
-  auto getDependences =
-      [this](Dependences::AnalysisLevel) -> const Dependences & {
-    return getAnalysis<DependenceInfo>().getDependences(
-        Dependences::AL_Statement);
-  };
-  OptimizationRemarkEmitter &ORE =
-      getAnalysis<OptimizationRemarkEmitterWrapperPass>().getORE();
-  TargetTransformInfo *TTI =
-      &getAnalysis<TargetTransformInfoWrapperPass>().getTTI(F);
-
-  bool DepsChanged = false;
-  runIslScheduleOptimizer(S, getDependences, TTI, &ORE, LastSchedule,
-                          DepsChanged);
-  if (DepsChanged)
-    getAnalysis<DependenceInfo>().abandonDependences();
-  return false;
 }
 
 static void runScheduleOptimizerPrinter(raw_ostream &OS,
@@ -978,120 +1319,25 @@ static void runScheduleOptimizerPrinter(raw_ostream &OS,
   free(ScheduleStr);
 }
 
-void IslScheduleOptimizerWrapperPass::printScop(raw_ostream &OS, Scop &) const {
-  runScheduleOptimizerPrinter(OS, LastSchedule);
-}
-
-void IslScheduleOptimizerWrapperPass::getAnalysisUsage(
-    AnalysisUsage &AU) const {
-  ScopPass::getAnalysisUsage(AU);
-  AU.addRequired<DependenceInfo>();
-  AU.addRequired<TargetTransformInfoWrapperPass>();
-  AU.addRequired<OptimizationRemarkEmitterWrapperPass>();
-
-  AU.addPreserved<DependenceInfo>();
-  AU.addPreserved<OptimizationRemarkEmitterWrapperPass>();
-}
-
 } // namespace
 
-Pass *polly::createIslScheduleOptimizerWrapperPass() {
-  return new IslScheduleOptimizerWrapperPass();
-}
-
-INITIALIZE_PASS_BEGIN(IslScheduleOptimizerWrapperPass, "polly-opt-isl",
-                      "Polly - Optimize schedule of SCoP", false, false);
-INITIALIZE_PASS_DEPENDENCY(DependenceInfo);
-INITIALIZE_PASS_DEPENDENCY(ScopInfoRegionPass);
-INITIALIZE_PASS_DEPENDENCY(TargetTransformInfoWrapperPass);
-INITIALIZE_PASS_DEPENDENCY(OptimizationRemarkEmitterWrapperPass);
-INITIALIZE_PASS_END(IslScheduleOptimizerWrapperPass, "polly-opt-isl",
-                    "Polly - Optimize schedule of SCoP", false, false)
-
-static llvm::PreservedAnalyses
-runIslScheduleOptimizerUsingNPM(Scop &S, ScopAnalysisManager &SAM,
-                                ScopStandardAnalysisResults &SAR, SPMUpdater &U,
-                                raw_ostream *OS) {
-  DependenceAnalysis::Result &Deps = SAM.getResult<DependenceAnalysis>(S, SAR);
+void polly::runIslScheduleOptimizer(Scop &S, TargetTransformInfo *TTI,
+                                    DependenceAnalysis::Result &Deps) {
   auto GetDeps = [&Deps](Dependences::AnalysisLevel) -> const Dependences & {
     return Deps.getDependences(Dependences::AL_Statement);
   };
   OptimizationRemarkEmitter ORE(&S.getFunction());
-  TargetTransformInfo *TTI = &SAR.TTI;
   isl::schedule LastSchedule;
   bool DepsChanged = false;
-  runIslScheduleOptimizer(S, GetDeps, TTI, &ORE, LastSchedule, DepsChanged);
+  runIslScheduleOptimizerImpl(S, GetDeps, TTI, &ORE, LastSchedule, DepsChanged);
   if (DepsChanged)
     Deps.abandonDependences();
 
-  if (OS) {
-    *OS << "Printing analysis 'Polly - Optimize schedule of SCoP' for region: '"
+  if (PollyPrintOptIsl) {
+    outs()
+        << "Printing analysis 'Polly - Optimize schedule of SCoP' for region: '"
         << S.getName() << "' in function '" << S.getFunction().getName()
         << "':\n";
-    runScheduleOptimizerPrinter(*OS, LastSchedule);
+    runScheduleOptimizerPrinter(outs(), LastSchedule);
   }
-  return PreservedAnalyses::all();
 }
-
-llvm::PreservedAnalyses
-IslScheduleOptimizerPass::run(Scop &S, ScopAnalysisManager &SAM,
-                              ScopStandardAnalysisResults &SAR, SPMUpdater &U) {
-  return runIslScheduleOptimizerUsingNPM(S, SAM, SAR, U, nullptr);
-}
-
-llvm::PreservedAnalyses
-IslScheduleOptimizerPrinterPass::run(Scop &S, ScopAnalysisManager &SAM,
-                                     ScopStandardAnalysisResults &SAR,
-                                     SPMUpdater &U) {
-  return runIslScheduleOptimizerUsingNPM(S, SAM, SAR, U, &OS);
-}
-
-//===----------------------------------------------------------------------===//
-
-namespace {
-/// Print result from IslScheduleOptimizerWrapperPass.
-class IslScheduleOptimizerPrinterLegacyPass final : public ScopPass {
-public:
-  static char ID;
-
-  IslScheduleOptimizerPrinterLegacyPass()
-      : IslScheduleOptimizerPrinterLegacyPass(outs()) {}
-  explicit IslScheduleOptimizerPrinterLegacyPass(llvm::raw_ostream &OS)
-      : ScopPass(ID), OS(OS) {}
-
-  bool runOnScop(Scop &S) override {
-    IslScheduleOptimizerWrapperPass &P =
-        getAnalysis<IslScheduleOptimizerWrapperPass>();
-
-    OS << "Printing analysis '" << P.getPassName() << "' for region: '"
-       << S.getRegion().getNameStr() << "' in function '"
-       << S.getFunction().getName() << "':\n";
-    P.printScop(OS, S);
-
-    return false;
-  }
-
-  void getAnalysisUsage(AnalysisUsage &AU) const override {
-    ScopPass::getAnalysisUsage(AU);
-    AU.addRequired<IslScheduleOptimizerWrapperPass>();
-    AU.setPreservesAll();
-  }
-
-private:
-  llvm::raw_ostream &OS;
-};
-
-char IslScheduleOptimizerPrinterLegacyPass::ID = 0;
-} // namespace
-
-Pass *polly::createIslScheduleOptimizerPrinterLegacyPass(raw_ostream &OS) {
-  return new IslScheduleOptimizerPrinterLegacyPass(OS);
-}
-
-INITIALIZE_PASS_BEGIN(IslScheduleOptimizerPrinterLegacyPass,
-                      "polly-print-opt-isl",
-                      "Polly - Print optimizer schedule of SCoP", false, false);
-INITIALIZE_PASS_DEPENDENCY(IslScheduleOptimizerWrapperPass)
-INITIALIZE_PASS_END(IslScheduleOptimizerPrinterLegacyPass,
-                    "polly-print-opt-isl",
-                    "Polly - Print optimizer schedule of SCoP", false, false)

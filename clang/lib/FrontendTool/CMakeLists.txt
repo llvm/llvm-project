@@ -4,33 +4,31 @@ set(LLVM_LINK_COMPONENTS
   )
 
 set(link_libs
+  clangScalableStaticAnalysisAnalyses
+  clangScalableStaticAnalysisCore
+  clangScalableStaticAnalysisFrontend
+  clangScalableStaticAnalysisSourceTransformation
   clangBasic
   clangCodeGen
   clangDriver
+  clangOptions
   clangExtractAPI
   clangFrontend
   clangRewriteFrontend
   )
 
-set(deps)
-
+set(cir_link_libs)
 if(CLANG_ENABLE_CIR)
-  list(APPEND deps
-    MLIRBuiltinOpsIncGen
-  )
-  list(APPEND link_libs
+  set(cir_link_libs
     clangCIRFrontendAction
+    clangCIRLoweringDirectToLLVM
     MLIRCIRTransforms
     MLIRIR
     MLIRPass
     )
-  list(APPEND deps
-    MLIRBuiltinLocationAttributesIncGen
-    MLIRBuiltinTypeInterfacesIncGen
-    )
 
   include_directories(${LLVM_MAIN_SRC_DIR}/../mlir/include)
-  include_directories(${CMAKE_BINARY_DIR}/tools/mlir/include)
+  include_directories(${LLVM_BINARY_DIR}/tools/mlir/include)
 endif()
 
 if(CLANG_ENABLE_STATIC_ANALYZER)
@@ -44,13 +42,14 @@ add_clang_library(clangFrontendTool
 
   DEPENDS
   ClangDriverOptions
-  ${deps}
 
   LINK_LIBS
   ${link_libs}
   )
 
 if(CLANG_ENABLE_CIR)
+  # Linked here so that LINK_LIBS keeps one visibility for LLVM components.
+  target_link_libraries(clangFrontendTool PRIVATE ${cir_link_libs})
   target_include_directories(clangFrontendTool PRIVATE ${LLVM_MAIN_SRC_DIR}/../mlir/include)
-  target_include_directories(clangFrontendTool PRIVATE ${CMAKE_BINARY_DIR}/tools/mlir/include)
+  target_include_directories(clangFrontendTool PRIVATE ${LLVM_BINARY_DIR}/tools/mlir/include)
 endif()

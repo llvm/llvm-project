@@ -12,6 +12,7 @@ import sys
 from enum import IntEnum
 from pathlib import PurePath, Path
 from collections import defaultdict, namedtuple
+from typing import List
 
 from dex.command.CommandBase import StepExpectInfo
 from dex.debugger.DebuggerBase import DebuggerBase, watch_is_active
@@ -20,6 +21,7 @@ from dex.dextIR import StackFrame, SourceLocation, ProgramState
 from dex.utils.Exceptions import Error, LoadDebuggerException
 from dex.utils.Imports import load_module
 from dex.utils.ReturnCode import ReturnCode
+
 
 def _load_com_module():
     try:
@@ -57,6 +59,7 @@ class DbgEvent(IntEnum):
 
     first = dbgEventReasonNone
     last = dbgEventReasonContextSwitch
+
 
 class VisualStudio(
     DebuggerBase, metaclass=abc.ABCMeta
@@ -391,6 +394,14 @@ class VisualStudio(
             stop_reason=stop_reason,
             program_state=program_state,
         )
+
+    def get_stack_frames(self, step_index: int) -> StepIR:
+        raise NotImplementedError("--use-heuristic required for visual studio.")
+
+    def collect_watches(
+        self, step: StepIR, frame_idx: int, watches: List[str], scope_watches: List[str]
+    ):
+        raise NotImplementedError("--use-heuristic required for visual studio.")
 
     @property
     def is_running(self):

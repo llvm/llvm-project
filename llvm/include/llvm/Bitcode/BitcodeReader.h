@@ -37,6 +37,11 @@ class Metadata;
 class ModuleSummaryIndex;
 class Type;
 class Value;
+struct ValueInfo;
+
+namespace vfs {
+class FileSystem;
+} // namespace vfs
 
 // Callback to override the data layout string of an imported bitcode module.
 // The first argument is the target triple, the second argument the data layout
@@ -83,6 +88,14 @@ struct ParserCallbacks {
   std::optional<ValueTypeCallbackTy> ValueType;
   /// The MDType callback is called for every value in metadata.
   std::optional<MDTypeCallbackTy> MDType;
+
+  /// If true, do not auto-upgrade debug intrinsic calls (llvm.dbg.*) to
+  /// non-instruction debug records during bitcode read. This flag allows
+  /// direct manipulation of the old intrinsic-form debug info; beware that
+  /// LLVM does not support using these intrinsics any more. The caller is
+  /// responsible for performing the upgrade manually (e.g. via
+  /// Module::convertToNewDbgValues()).
+  bool SkipDebugIntrinsicUpgrade = false;
 
   ParserCallbacks() = default;
   explicit ParserCallbacks(DataLayoutCallbackFuncTy DataLayout)
@@ -137,6 +150,11 @@ struct ParserCallbacks {
 
     StringRef getModuleIdentifier() const { return ModuleIdentifier; }
 
+    // Assign a new module identifier to this bitcode module.
+    void setModuleIdentifier(llvm::StringRef ModuleId) {
+      ModuleIdentifier = ModuleId;
+    }
+
     /// Read the bitcode module and prepare for lazy deserialization of function
     /// bodies. If ShouldLazyLoadMetadata is true, lazily load metadata as well.
     /// If IsImporting is true, this module is being parsed for ThinLTO
@@ -160,7 +178,8 @@ struct ParserCallbacks {
     /// into CombinedIndex.
     LLVM_ABI Error
     readSummary(ModuleSummaryIndex &CombinedIndex, StringRef ModulePath,
-                std::function<bool(GlobalValue::GUID)> IsPrevailing = nullptr);
+                std::function<bool(StringRef)> IsPrevailing = nullptr,
+                std::function<void(ValueInfo)> OnValueInfo = nullptr);
   };
 
   struct BitcodeFileContents {
@@ -234,10 +253,12 @@ struct ParserCallbacks {
   /// Parse the module summary index out of an IR file and return the module
   /// summary index object if found, or an empty summary if not. If Path refers
   /// to an empty file and IgnoreEmptyThinLTOIndexFile is true, then
-  /// this function will return nullptr.
+  /// this function will return nullptr. If FS is not nullptr, the file is read
+  /// through it instead of the real file system.
   LLVM_ABI Expected<std::unique_ptr<ModuleSummaryIndex>>
   getModuleSummaryIndexForFile(StringRef Path,
-                               bool IgnoreEmptyThinLTOIndexFile = false);
+                               bool IgnoreEmptyThinLTOIndexFile = false,
+                               vfs::FileSystem *FS = nullptr);
 
   /// isBitcodeWrapper - Return true if the given bytes are the magic bytes
   /// for an LLVM IR bitcode wrapper.

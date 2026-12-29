@@ -1,4 +1,5 @@
 ; RUN: llc -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
 ;; The set of valid inputs for get_num_groups depends on the runtime NDRange,
 ;; but inputs outside of [0, 2] always return 1.
@@ -35,6 +36,7 @@ define i64 @foo(i32 %dim) {
 ; CHECK-DAG: %[[#FN:]] = OpTypeFunction %[[#I64]] %[[#I32]]
 ; CHECK-DAG: %[[#GET_NUM_GROUPS]] = OpVariable %[[#PTR]] Input
 ; CHECK-DAG: %[[#ONE:]] = OpConstant %[[#I64]] 1
+; CHECK-DAG: %[[#TWO:]] = OpConstant %[[#I32]] 2
 ; CHECK-DAG: %[[#THREE:]] = OpConstant %[[#I32]] 3
 
 ;; Functions:
@@ -50,6 +52,7 @@ define i64 @foo(i32 %dim) {
 
 ;; get_num_groups(dim): Implementation using OpSelect.
 ; CHECK-DAG: %[[#TMP2:]] = OpLoad %[[#VEC]] %[[#GET_NUM_GROUPS]]
-; CHECK-DAG: %[[#TMP3:]] = OpVectorExtractDynamic %[[#I64]] %[[#TMP2]] %[[#DIM]]
+; CHECK-DAG: %[[#IDX:]] = OpExtInst %[[#I32]] %[[#]] u_min %[[#DIM]] %[[#TWO]]
+; CHECK-DAG: %[[#TMP3:]] = OpVectorExtractDynamic %[[#I64]] %[[#TMP2]] %[[#IDX]]
 ; CHECK-DAG: %[[#COND:]] = OpULessThan %[[#BOOL]] %[[#DIM]] %[[#THREE]]
 ; CHECK:     %[[#UNKNOWN:]] = OpSelect %[[#I64]] %[[#COND]] %[[#TMP3]] %[[#ONE]]

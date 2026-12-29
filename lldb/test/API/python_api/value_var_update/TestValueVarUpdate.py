@@ -1,6 +1,5 @@
 """Test SBValue::GetValueDidChange"""
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -8,6 +7,8 @@ from lldbsuite.test import lldbutil
 
 
 class ValueVarUpdateTestCase(TestBase):
+    SHARED_BUILD_TESTCASE = False
+
     def test_with_process_launch_api(self):
         """Test SBValue::GetValueDidChange"""
         # Get the full path to our executable to be attached/debugged.

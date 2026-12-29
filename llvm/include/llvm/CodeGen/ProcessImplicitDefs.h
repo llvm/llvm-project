@@ -9,14 +9,16 @@
 #ifndef LLVM_CODEGEN_PROCESSIMPLICITDEFS_H
 #define LLVM_CODEGEN_PROCESSIMPLICITDEFS_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
 
-class ProcessImplicitDefsPass : public PassInfoMixin<ProcessImplicitDefsPass> {
+class ProcessImplicitDefsPass
+    : public RequiredPassInfoMixin<ProcessImplicitDefsPass> {
 public:
-  PreservedAnalyses run(MachineFunction &MF,
-                        MachineFunctionAnalysisManager &MFAM);
+  LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
+                                 MachineFunctionAnalysisManager &MFAM);
   MachineFunctionProperties getRequiredProperties() const {
     return MachineFunctionProperties().setIsSSA();
   }

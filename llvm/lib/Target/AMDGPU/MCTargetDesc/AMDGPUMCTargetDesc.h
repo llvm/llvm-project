@@ -43,8 +43,7 @@ MCAsmBackend *createAMDGPUAsmBackend(const Target &T,
                                      const MCTargetOptions &Options);
 
 std::unique_ptr<MCObjectTargetWriter>
-createAMDGPUELFObjectWriter(bool Is64Bit, uint8_t OSABI,
-                            bool HasRelocationAddend);
+createAMDGPUELFObjectWriter(uint8_t OSABI, bool HasRelocationAddend);
 
 namespace AMDGPU {
 class AMDGPUMCInstrAnalysis : public MCInstrAnalysis {
@@ -60,10 +59,13 @@ public:
 
   void resetState() override { VgprMSBs = 0; }
 
-  void updateState(const MCInst &Inst, uint64_t Addr) override;
+  void updateState(const MCInst &Inst, const MCSubtargetInfo *STI,
+                   uint64_t Addr) override;
 
   unsigned getVgprMSBs() const { return VgprMSBs; }
 };
+
+unsigned getMaxInstLength(const MCSubtargetInfo &STI);
 
 } // namespace AMDGPU
 

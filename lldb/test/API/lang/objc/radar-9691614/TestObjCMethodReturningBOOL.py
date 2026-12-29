@@ -2,7 +2,6 @@
 Test that objective-c method returning BOOL works correctly.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -10,6 +9,8 @@ from lldbsuite.test import lldbutil
 
 
 class MethodReturningBOOLTestCase(TestBase):
+    SHARED_BUILD_TESTCASE = False
+
     def setUp(self):
         # Call super's setUp().
         TestBase.setUp(self)

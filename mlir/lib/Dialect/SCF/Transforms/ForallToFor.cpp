@@ -16,12 +16,9 @@
 #include "mlir/Dialect/SCF/Transforms/Transforms.h"
 #include "mlir/IR/PatternMatch.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_SCFFORALLTOFORLOOP
 #include "mlir/Dialect/SCF/Transforms/Passes.h.inc"
-} // namespace mlir
 
-using namespace llvm;
 using namespace mlir;
 using scf::LoopNest;
 
@@ -30,6 +27,12 @@ mlir::scf::forallToForLoop(RewriterBase &rewriter, scf::ForallOp forallOp,
                            SmallVectorImpl<Operation *> *results) {
   OpBuilder::InsertionGuard guard(rewriter);
   rewriter.setInsertionPoint(forallOp);
+
+  if (!forallOp.getOutputs().empty()) {
+    forallOp.emitWarning()
+        << "skipping scf.forall with outputs, currently not supported";
+    return success();
+  }
 
   Location loc = forallOp.getLoc();
   SmallVector<Value> lbs = forallOp.getLowerBound(rewriter);

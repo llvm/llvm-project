@@ -16,10 +16,8 @@
 #include "mlir/IR/PatternMatch.h"
 #include "llvm/Support/Debug.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_SCFPARALLELFORTONESTEDFORS
 #include "mlir/Dialect/SCF/Transforms/Passes.h.inc"
-} // namespace mlir
 
 #define DEBUG_TYPE "parallel-for-to-nested-fors"
 using namespace mlir;
@@ -44,9 +42,10 @@ mlir::scf::parallelForToNestedFors(RewriterBase &rewriter,
          lowerBounds.size() == steps.size() &&
          "Mismatched parallel loop bounds");
 
-  SmallVector<Value> ivs;
   scf::LoopNest loopNest =
       scf::buildLoopNest(rewriter, loc, lowerBounds, upperBounds, steps);
+  for (scf::ForOp forOp : loopNest.loops)
+    forOp.setUnsignedCmp(parallelOp.getUnsignedCmp());
 
   SmallVector<Value> newInductionVars = llvm::map_to_vector(
       loopNest.loops, [](scf::ForOp forOp) { return forOp.getInductionVar(); });

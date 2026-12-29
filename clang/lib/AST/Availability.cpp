@@ -14,6 +14,7 @@
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/Attr.h"
 #include "clang/AST/Decl.h"
+#include "clang/AST/DeclObjC.h"
 #include "clang/Basic/TargetInfo.h"
 
 namespace {
@@ -48,9 +49,11 @@ static void createInfoForDecl(const clang::Decl *Decl,
   // Collect availability attributes from all redeclarations.
   for (const auto *RD : Decl->redecls()) {
     for (const auto *A : RD->specific_attrs<clang::AvailabilityAttr>()) {
+      const auto *Eff = A->getEffectiveAttr();
       Availabilities.insert(clang::AvailabilityInfo(
-          A->getPlatform()->getName(), A->getIntroduced(), A->getDeprecated(),
-          A->getObsoleted(), A->getUnavailable(), false, false));
+          Eff->getPlatform()->getName(), Eff->getIntroduced(),
+          Eff->getDeprecated(), Eff->getObsoleted(), Eff->getUnavailable(),
+          false, false));
     }
 
     if (const auto *A = RD->getAttr<clang::UnavailableAttr>())
@@ -98,9 +101,16 @@ AvailabilityInfo AvailabilityInfo::createFromDecl(const Decl *D) {
   AvailabilitySet Availabilities;
   // Walk DeclContexts upwards starting from D to find the combined availability
   // of the symbol.
-  for (const auto *Ctx = D; Ctx;
-       Ctx = llvm::cast_or_null<Decl>(Ctx->getDeclContext()))
+  for (const auto *Ctx = D; Ctx;) {
     createInfoForDecl(Ctx, Availabilities);
+
+    // A category implicitly has the availability of its interface
+    if (const auto *Cat = llvm::dyn_cast<ObjCCategoryDecl>(Ctx);
+        Cat && Cat->getClassInterface())
+      Ctx = Cat->getClassInterface();
+    else
+      Ctx = llvm::cast_or_null<Decl>(Ctx->getDeclContext());
+  }
 
   if (auto *Avail = Availabilities.getForPlatform(
           D->getASTContext().getTargetInfo().getPlatformName())) {

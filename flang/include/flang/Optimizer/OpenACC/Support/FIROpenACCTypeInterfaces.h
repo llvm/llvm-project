@@ -43,6 +43,28 @@ struct OpenACCPointerLikeModel
                mlir::TypedValue<mlir::acc::PointerLikeType> destination,
                mlir::TypedValue<mlir::acc::PointerLikeType> source,
                mlir::Type varType) const;
+
+  mlir::Value genLoad(mlir::Type pointer, mlir::OpBuilder &builder,
+                      mlir::Location loc,
+                      mlir::TypedValue<mlir::acc::PointerLikeType> srcPtr,
+                      mlir::Type valueType) const;
+
+  bool genStore(mlir::Type pointer, mlir::OpBuilder &builder,
+                mlir::Location loc, mlir::Value valueToStore,
+                mlir::TypedValue<mlir::acc::PointerLikeType> destPtr) const;
+
+  mlir::Value genCast(mlir::Type pointer, mlir::OpBuilder &builder,
+                      mlir::Location loc, mlir::Value value,
+                      mlir::Type resultType) const;
+
+  mlir::MemRefType getAsMemRefType(mlir::Type pointer,
+                                   mlir::ModuleOp module) const;
+
+  bool isDeviceAccessible(mlir::Type pointer, mlir::Value var,
+                          mlir::SymbolTableCollection *symbolTables) const;
+
+  bool isInDeviceMemory(mlir::Type pointer, mlir::Value var,
+                        mlir::SymbolTableCollection *symbolTables) const;
 };
 
 template <typename T>
@@ -60,6 +82,8 @@ struct OpenACCMappableModel
   getOffsetInBytes(mlir::Type type, mlir::Value var, mlir::ValueRange accBounds,
                    const mlir::DataLayout &dataLayout) const;
 
+  bool hasUnknownDimensions(mlir::Type type) const;
+
   llvm::SmallVector<mlir::Value>
   generateAccBounds(mlir::Type type, mlir::Value var,
                     mlir::OpBuilder &builder) const;
@@ -67,15 +91,80 @@ struct OpenACCMappableModel
   mlir::acc::VariableTypeCategory getTypeCategory(mlir::Type type,
                                                   mlir::Value var) const;
 
-  mlir::Value generatePrivateInit(mlir::Type type, mlir::OpBuilder &builder,
-                                  mlir::Location loc,
-                                  mlir::TypedValue<mlir::acc::MappableType> var,
-                                  llvm::StringRef varName,
-                                  mlir::ValueRange extents, mlir::Value initVal,
-                                  bool &needsDestroy) const;
+  mlir::acc::VariableInfoAttr
+  genPrivateVariableInfo(mlir::Type type,
+                         mlir::TypedValue<mlir::acc::MappableType> var) const;
+
+  mlir::Value generatePrivateInit(
+      mlir::Type type, mlir::OpBuilder &builder, mlir::Location loc,
+      mlir::TypedValue<mlir::acc::MappableType> var, llvm::StringRef varName,
+      mlir::ValueRange extents, mlir::Value initVal,
+      mlir::acc::VariableInfoAttr varInfo, bool &needsDestroy,
+      llvm::SmallVectorImpl<mlir::Value> &destroyValues) const;
 
   bool generatePrivateDestroy(mlir::Type type, mlir::OpBuilder &builder,
-                              mlir::Location loc, mlir::Value privatized) const;
+                              mlir::Location loc, mlir::Value privatized,
+                              mlir::ValueRange destroyValues,
+                              mlir::ValueRange bounds,
+                              mlir::acc::VariableInfoAttr varInfo) const;
+
+  bool generateCopy(mlir::Type type, mlir::OpBuilder &mlirBuilder,
+                    mlir::Location loc,
+                    mlir::TypedValue<mlir::acc::MappableType> source,
+                    mlir::TypedValue<mlir::acc::MappableType> dest,
+                    mlir::ValueRange bounds,
+                    mlir::acc::VariableInfoAttr varInfo) const;
+
+  bool generateCombiner(mlir::Type type, mlir::OpBuilder &mlirBuilder,
+                        mlir::Location loc,
+                        mlir::TypedValue<mlir::acc::MappableType> dest,
+                        mlir::TypedValue<mlir::acc::MappableType> source,
+                        mlir::ValueRange bounds,
+                        mlir::acc::ReductionOperator op,
+                        mlir::Attribute fastmathFlags) const;
+
+  bool isDeviceAccessible(mlir::Type type, mlir::Value var,
+                          mlir::SymbolTableCollection *symbolTables) const;
+
+  bool isInDeviceMemory(mlir::Type type, mlir::Value var,
+                        mlir::SymbolTableCollection *symbolTables) const;
+};
+
+struct OpenACCReducibleLogicalModel
+    : public mlir::acc::ReducibleType::ExternalModel<
+          OpenACCReducibleLogicalModel, fir::LogicalType> {
+  std::optional<mlir::arith::AtomicRMWKind>
+  getAtomicRMWKind(mlir::Type type, mlir::acc::ReductionOperator redOp) const;
+
+  /// Return the OpenACC reduction operator that corresponds to the FIR logical
+  /// operation \p op (fir.logical_and -> AccLand, fir.logical_or -> AccLor,
+  /// fir.eqv -> AccEqv, fir.neqv -> AccNeqv). Return std::nullopt if \p op is
+  /// not one of these.
+  std::optional<mlir::acc::ReductionOperator>
+  getReductionOperator(mlir::Type type, mlir::Operation *op) const;
+
+  mlir::Value createIdentityValue(mlir::Type type, mlir::OpBuilder &builder,
+                                  mlir::Location loc,
+                                  mlir::acc::ReductionOperator redOp) const;
+
+  mlir::Value createReductionCombiner(mlir::Type type, mlir::OpBuilder &builder,
+                                      mlir::Location loc, mlir::Value lhs,
+                                      mlir::Value rhs,
+                                      mlir::acc::ReductionOperator redOp) const;
+
+  mlir::Value
+  convertToReductionType(mlir::Type type, mlir::OpBuilder &builder,
+                         mlir::Location loc, mlir::Value val,
+                         mlir::acc::ReductionOperator redOp,
+                         mlir::arith::AtomicRMWKind &loweredKind) const;
+
+  mlir::Value
+  convertFromReductionType(mlir::Type type, mlir::OpBuilder &builder,
+                           mlir::Location loc, mlir::Value val,
+                           mlir::acc::ReductionOperator redOp) const;
+
+  bool supportsReductionOperator(mlir::Type type,
+                                 mlir::acc::ReductionOperator redOp) const;
 };
 
 } // namespace fir::acc

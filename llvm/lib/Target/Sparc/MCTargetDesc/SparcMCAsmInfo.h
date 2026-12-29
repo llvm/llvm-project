@@ -17,28 +17,23 @@
 
 namespace llvm {
 
+class MCExpr;
 class Triple;
 
 class SparcELFMCAsmInfo : public MCAsmInfoELF {
-  void anchor() override;
-
 public:
-  explicit SparcELFMCAsmInfo(const Triple &TheTriple);
-
-  const MCExpr*
-  getExprForPersonalitySymbol(const MCSymbol *Sym, unsigned Encoding,
-                              MCStreamer &Streamer) const override;
-  const MCExpr* getExprForFDESymbol(const MCSymbol *Sym,
-                                    unsigned Encoding,
-                                    MCStreamer &Streamer) const override;
-
-  void printSpecifierExpr(raw_ostream &OS,
-                          const MCSpecifierExpr &Expr) const override;
+  explicit SparcELFMCAsmInfo(const Triple &TheTriple,
+                             const MCTargetOptions &Options);
 };
 
 namespace Sparc {
 uint16_t parseSpecifier(StringRef name);
+uint16_t parseDataSpecifier(StringRef name);
 StringRef getSpecifierName(uint16_t S);
+// R_SPARC_OLO10 is %lo(expr)+N, with the constant N held in the upper 24 bits
+// of the relocation type. These return expr and N of such an expression.
+const MCExpr *getOLO10Operand(const MCExpr *E);
+int64_t getOLO10Addend(const MCExpr *E);
 } // namespace Sparc
 
 } // end namespace llvm

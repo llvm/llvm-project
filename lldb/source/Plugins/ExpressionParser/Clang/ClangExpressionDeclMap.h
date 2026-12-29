@@ -78,11 +78,18 @@ public:
   /// \param[in] ctx_obj
   ///     If not empty, then expression is evaluated in context of this object.
   ///     See the comment to `UserExpression::Evaluate` for details.
+  ///
+  /// \param[in] ignore_context_qualifiers
+  ///     If \c true, evaluates the expression without taking into account the
+  ///     CV-qualifiers of the scope. E.g., this would permit calling a
+  ///     non-const C++ method when stopped in a const-method (which would be
+  ///     disallowed by C++ language rules).
   ClangExpressionDeclMap(
       bool keep_result_in_memory,
       Materializer::PersistentVariableDelegate *result_delegate,
       const lldb::TargetSP &target,
-      const std::shared_ptr<ClangASTImporter> &importer, ValueObject *ctx_obj);
+      const std::shared_ptr<ClangASTImporter> &importer, ValueObject *ctx_obj,
+      bool ignore_context_qualifiers);
 
   /// Destructor
   ~ClangExpressionDeclMap() override;
@@ -123,9 +130,9 @@ public:
   ///
   /// \return
   ///     True on success; false otherwise.
-  bool AddPersistentVariable(const clang::NamedDecl *decl,
-                             ConstString name, TypeFromParser type,
-                             bool is_result, bool is_lvalue);
+  bool AddPersistentVariable(const clang::NamedDecl *decl, std::string name,
+                             TypeFromParser type, bool is_result,
+                             bool is_lvalue);
 
   /// [Used by IRForTarget] Add a variable to the struct that needs to
   ///     be materialized each time the expression runs.
@@ -205,7 +212,7 @@ public:
   /// \return
   ///     True if the information could be retrieved; false otherwise.
   bool GetStructElement(const clang::NamedDecl *&decl, llvm::Value *&value,
-                        lldb::offset_t &offset, ConstString &name,
+                        lldb::offset_t &offset, std::string &name,
                         uint32_t index);
 
   /// [Used by IRForTarget] Get information about a function given its Decl.
@@ -240,7 +247,8 @@ public:
   ///     The module to limit the search to. This can be NULL
   ///
   /// \return
-  ///     Valid load address for the symbol
+  ///     The load address of the symbol if it was resolved,
+  ///     LLDB_INVALID_ADDRESS otherwise.
   lldb::addr_t GetSymbolAddress(Target &target, Process *process,
                                 ConstString name, lldb::SymbolType symbol_type,
                                 Module *module = nullptr);
@@ -288,7 +296,7 @@ protected:
   ///
   /// \return
   ///     A persistent decl with the given name or a nullptr.
-  virtual clang::NamedDecl *GetPersistentDecl(ConstString name);
+  virtual clang::NamedDecl *GetPersistentDecl(llvm::StringRef name);
 
 private:
   ExpressionVariableList
@@ -305,6 +313,12 @@ private:
                           ///evaluated in context of this object.
                           ///For details see the comment to
                           ///`UserExpression::Evaluate`.
+
+  /// If \c true, evaluates the expression without taking into account the
+  /// CV-qualifiers of the scope. E.g., this would permit calling a
+  /// non-const C++ method when stopped in a const-method (which would be
+  /// disallowed by C++ language rules).
+  bool m_ignore_context_qualifiers = false;
 
   /// The following values should not live beyond parsing
   class ParserVars {
@@ -363,8 +377,6 @@ private:
         false; ///< True if the struct has been laid out and the
                /// layout is valid (that is, no new fields have been
                /// added since).
-    ConstString
-        m_result_name; ///< The name of the result variable ($1, for example)
   };
 
   std::unique_ptr<StructVars> m_struct_vars;
@@ -398,7 +410,7 @@ private:
   ///
   /// \param[in] name
   ///     The name of the entities that need to be found.
-  void SearchPersistenDecls(NameSearchContext &context, const ConstString name);
+  void SearchPersistenDecls(NameSearchContext &context, llvm::StringRef name);
 
   /// Handles looking up $__lldb_class which requires special treatment.
   ///
@@ -608,7 +620,8 @@ private:
   /// \param[in] sym
   ///     The Symbol that corresponds to a function that needs to be
   ///     created with generic type (unitptr_t foo(...)).
-  void AddOneFunction(NameSearchContext &context, Function *fun, Symbol *sym);
+  void AddOneFunction(NameSearchContext &context, Function *fun,
+                      const Symbol *sym);
 
   /// Use the NameSearchContext to generate a Decl for the given register.
   ///

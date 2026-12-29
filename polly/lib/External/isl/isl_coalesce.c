@@ -507,6 +507,11 @@ static int number_of_constraints_increases(int i, int j,
  * Eliminate those that do not appear with any other coefficient
  * in other constraints, to ensure they get eliminated completely,
  * improving the chances of further coalescing.
+ *
+ * Factor out any (hidden) common factor from the constraint
+ * coefficients of the fused basic map
+ * to improve the detection of adjacent constraints
+ * with respect to other basic maps.
  */
 static enum isl_change fuse(int i, int j, struct isl_coalesce_info *info,
 	__isl_keep isl_mat *extra, int detect_equalities, int check_number)
@@ -567,6 +572,7 @@ static enum isl_change fuse(int i, int j, struct isl_coalesce_info *info,
 		fused = isl_basic_map_eliminate_pure_unit_divs(fused);
 	}
 	fused = isl_basic_map_finalize(fused);
+	fused = isl_basic_map_reduce_coefficients(fused);
 
 	fused_tab = isl_tab_from_basic_map(fused, 0);
 	if (isl_tab_detect_redundant(fused_tab) < 0)
@@ -1283,12 +1289,13 @@ static int allow_wrap(struct isl_wraps *wraps, int row)
 /* Wrap "ineq" (or its opposite if "negate" is set) around "bound"
  * to include "set" and add the result in position "w" of "wraps".
  * "len" is the total number of coefficients in "bound" and "ineq".
- * Return 1 on success, 0 on failure and -1 on error.
+ * Return isl_bool_true on success, isl_bool_false on failure and
+ * isl_bool_error on error.
  * Wrapping can fail if the result of wrapping is equal to "bound"
  * or if we want to bound the sizes of the coefficients and
  * the wrapped constraint does not satisfy this bound.
  */
-static int add_wrap(struct isl_wraps *wraps, int w, isl_int *bound,
+static isl_bool add_wrap(struct isl_wraps *wraps, int w, isl_int *bound,
 	isl_int *ineq, unsigned len, __isl_keep isl_set *set, int negate)
 {
 	isl_seq_cpy(wraps->mat->row[w], bound, len);
@@ -1297,12 +1304,12 @@ static int add_wrap(struct isl_wraps *wraps, int w, isl_int *bound,
 		ineq = wraps->mat->row[w + 1];
 	}
 	if (!isl_set_wrap_facet(set, wraps->mat->row[w], ineq))
-		return -1;
+		return isl_bool_error;
 	if (isl_seq_eq(wraps->mat->row[w], bound, len))
-		return 0;
+		return isl_bool_false;
 	if (!allow_wrap(wraps, w))
-		return 0;
-	return 1;
+		return isl_bool_false;
+	return isl_bool_true;
 }
 
 /* This function has two modes of operations.
@@ -1344,7 +1351,7 @@ static isl_stat add_selected_wraps(struct isl_wraps *wraps,
 {
 	int l, m;
 	int w;
-	int added;
+	isl_bool added;
 	isl_basic_map *bmap = info->bmap;
 	isl_size total = isl_basic_map_dim(bmap, isl_dim_all);
 	unsigned len = 1 + total;
@@ -1454,7 +1461,7 @@ static isl_stat check_wraps(struct isl_wraps *wraps, int first,
 }
 
 /* Return a set that corresponds to the non-redundant constraints
- * (as recorded in tab) of bmap.
+ * (as recorded in info->tab) of info->bmap.
  *
  * It's important to remove the redundant constraints as some
  * of the other constraints may have been modified after the
@@ -1469,15 +1476,15 @@ static isl_stat check_wraps(struct isl_wraps *wraps, int first,
  * Otherwise the integer divisions could get dropped if the tab
  * turns out to be empty.
  */
-static __isl_give isl_set *set_from_updated_bmap(__isl_keep isl_basic_map *bmap,
-	struct isl_tab *tab)
+static __isl_give isl_set *set_from_updated_bmap(struct isl_coalesce_info *info)
 {
+	isl_basic_map *bmap;
 	isl_basic_set *bset;
 
-	bmap = isl_basic_map_copy(bmap);
+	bmap = isl_basic_map_copy(info->bmap);
 	bset = isl_basic_map_underlying_set(bmap);
 	bset = isl_basic_set_cow(bset);
-	bset = isl_basic_set_update_from_tab(bset, tab);
+	bset = isl_basic_set_update_from_tab(bset, info->tab);
 	return isl_set_from_basic_set(bset);
 }
 
@@ -1650,7 +1657,7 @@ static enum isl_change is_adj_ineq_extension(int i, int j,
 	if (total < 0 || n_eq_i < 0 || n_ineq_i < 0)
 		return isl_change_error;
 
-	set_j = set_from_updated_bmap(info[j].bmap, info[j].tab);
+	set_j = set_from_updated_bmap(&info[j]);
 	ctx = isl_basic_map_get_ctx(info[i].bmap);
 	bound = isl_vec_alloc(ctx, 1 + total);
 	mat = isl_mat_alloc(ctx, 2 * n_eq_i + n_ineq_i, 1 + total);
@@ -1769,8 +1776,8 @@ static enum isl_change can_wrap_in_facet(int i, int j, int k,
 
 	if (total < 0)
 		return isl_change_error;
-	set_i = set_from_updated_bmap(info[i].bmap, info[i].tab);
-	set_j = set_from_updated_bmap(info[j].bmap, info[j].tab);
+	set_i = set_from_updated_bmap(&info[i]);
+	set_j = set_from_updated_bmap(&info[j]);
 	ctx = isl_basic_map_get_ctx(info[i].bmap);
 	mat = isl_mat_alloc(ctx, 2 * (info[i].bmap->n_eq + info[j].bmap->n_eq) +
 				    info[i].bmap->n_ineq + info[j].bmap->n_ineq,
@@ -1958,7 +1965,7 @@ static enum isl_change wrap_in_facets(int i, int j, int n,
 	max_wrap = 1 + 2 * info[j].bmap->n_eq + info[j].bmap->n_ineq;
 	max_wrap *= n;
 
-	set_i = set_from_updated_bmap(info[i].bmap, info[i].tab);
+	set_i = set_from_updated_bmap(&info[i]);
 	ctx = isl_basic_map_get_ctx(info[i].bmap);
 	mat = isl_mat_alloc(ctx, max_wrap, 1 + total);
 	if (wraps_init(&wraps, mat, info, i, j) < 0)
@@ -2314,8 +2321,8 @@ static enum isl_change check_eq_adj_eq(int i, int j,
 
 	k = find_eq(&info[i], STATUS_ADJ_EQ);
 
-	set_i = set_from_updated_bmap(info[i].bmap, info[i].tab);
-	set_j = set_from_updated_bmap(info[j].bmap, info[j].tab);
+	set_i = set_from_updated_bmap(&info[i]);
+	set_j = set_from_updated_bmap(&info[j]);
 	ctx = isl_basic_map_get_ctx(info[i].bmap);
 	mat = isl_mat_alloc(ctx, 2 * (info[i].bmap->n_eq + info[j].bmap->n_eq) +
 				    info[i].bmap->n_ineq + info[j].bmap->n_ineq,
@@ -3051,6 +3058,9 @@ struct isl_expanded {
  * The facet corresponding to one of these two constraints is selected
  * in the tableau to ensure that the pair of inequality constraints
  * is treated as an equality constraint.
+ * Such implicit equality constraints need to be turned
+ * into explicit equality constraints to ensure both sides
+ * of the equality constraints are taken into account.
  *
  * The information in info->ineq is thrown away because it was
  * computed in terms of div constraints, while some of those
@@ -3097,6 +3107,9 @@ static isl_stat fix_constant_divs(struct isl_coalesce_info *info,
 
 	clear_status(info);
 	init_status(info);
+
+	info->bmap = isl_tab_make_equalities_explicit(info->tab, info->bmap,
+								NULL);
 
 	return i < n ? isl_stat_error : isl_stat_ok;
 }
@@ -3588,7 +3601,6 @@ static enum isl_change coalesce_divs(int i, int j,
  */
 static isl_bool has_nested_div(__isl_keep isl_basic_map *bmap)
 {
-	int i;
 	isl_size total;
 	isl_size n_div;
 
@@ -3598,12 +3610,7 @@ static isl_bool has_nested_div(__isl_keep isl_basic_map *bmap)
 		return isl_bool_error;
 	total -= n_div;
 
-	for (i = 0; i < n_div; ++i)
-		if (isl_seq_first_non_zero(bmap->div[i] + 2 + total,
-					    n_div) != -1)
-			return isl_bool_true;
-
-	return isl_bool_false;
+	return isl_basic_map_any_div_involves_vars(bmap, total, n_div);
 }
 
 /* Return a list of affine expressions, one for each integer division
@@ -4114,13 +4121,16 @@ static int coalesce(isl_ctx *ctx, int n, struct isl_coalesce_info *info)
 	return 0;
 }
 
-/* Update the basic maps in "map" based on the information in "info".
- * In particular, remove the basic maps that have been marked removed and
- * update the others based on the information in the corresponding tableau.
+/* Recollect the basic maps in "map" based on the information in "info".
+ * In particular, move back the basic maps, which have been moved from "map"
+ * into "info", after updating them based on the information
+ * in the corresponding tableau, skipping those that have been marked removed.
  * Since we detected implicit equalities without calling
  * isl_basic_map_gauss, we need to do it now.
  * Also call isl_basic_map_simplify if we may have lost the definition
- * of one or more integer divisions.
+ * of one or more integer divisions, or if isl_basic_map_gauss resulted
+ * in any changes to the internal representation, since this may result
+ * in duplicate integer divisions.
  * If a basic map is still equal to the one from which the corresponding "info"
  * entry was created, then redundant constraint and
  * implicit equality constraint detection have been performed
@@ -4135,8 +4145,9 @@ static __isl_give isl_map *update_basic_maps(__isl_take isl_map *map,
 		return NULL;
 
 	for (i = n - 1; i >= 0; --i) {
+		int progress = 0;
+
 		if (info[i].removed) {
-			isl_basic_map_free(map->p[i]);
 			if (i != map->n - 1)
 				map->p[i] = map->p[map->n - 1];
 			map->n--;
@@ -4145,8 +4156,8 @@ static __isl_give isl_map *update_basic_maps(__isl_take isl_map *map,
 
 		info[i].bmap = isl_basic_map_update_from_tab(info[i].bmap,
 							info[i].tab);
-		info[i].bmap = isl_basic_map_gauss(info[i].bmap, NULL);
-		if (info[i].simplify)
+		info[i].bmap = isl_basic_map_gauss(info[i].bmap, &progress);
+		if (progress || info[i].simplify)
 			info[i].bmap = isl_basic_map_simplify(info[i].bmap);
 		info[i].bmap = isl_basic_map_finalize(info[i].bmap);
 		if (!info[i].bmap)
@@ -4155,12 +4166,23 @@ static __isl_give isl_map *update_basic_maps(__isl_take isl_map *map,
 			ISL_F_SET(info[i].bmap, ISL_BASIC_MAP_NO_IMPLICIT);
 			ISL_F_SET(info[i].bmap, ISL_BASIC_MAP_NO_REDUNDANT);
 		}
-		isl_basic_map_free(map->p[i]);
 		map->p[i] = info[i].bmap;
 		info[i].bmap = NULL;
 	}
 
 	return map;
+}
+
+/* Call isl_basic_map_simplify on "bmap".
+ */
+static isl_stat simplify(__isl_take isl_basic_map *bmap, void *user)
+{
+	bmap = isl_basic_map_simplify(bmap);
+	if (!bmap)
+		return isl_stat_error;
+
+	isl_basic_map_free(bmap);
+	return isl_stat_ok;
 }
 
 /* For each pair of basic maps in the map, check if the union of the two
@@ -4173,8 +4195,8 @@ static __isl_give isl_map *update_basic_maps(__isl_take isl_map *map,
  * but it does make sure that only a single copy of the basic map
  * is affected.  This means that isl_basic_map_gauss may have
  * to be called at the end of the computation (in update_basic_maps)
- * on this single copy to ensure that
- * the basic maps are not left in an unexpected state.
+ * on this single copy (as well as a possible further simplification)
+ * to ensure that the basic maps are not left in an unexpected state.
  *
  * Since we are constructing the tableaus of the basic maps anyway,
  * we exploit them to detect implicit equalities and redundant constraints.
@@ -4185,6 +4207,10 @@ static __isl_give isl_map *update_basic_maps(__isl_take isl_map *map,
  * isl_basic_map_reduce_coefficients), then isl_basic_map_gauss
  * does not get called on the result.  The call to
  * isl_basic_map_gauss in update_basic_maps resolves this as well.
+ * If isl_basic_map_gauss does get called on the basic map (i.e., it has
+ * more than one reference), then it still needs to be simplified,
+ * but this needs to be postponed until after the main computation.
+ *
  * For each basic map, we also compute the hash of the apparent affine hull
  * for use in coalesce.
  */
@@ -4194,8 +4220,10 @@ __isl_give isl_map *isl_map_coalesce(__isl_take isl_map *map)
 	unsigned n;
 	isl_ctx *ctx;
 	struct isl_coalesce_info *info = NULL;
+	isl_basic_map_list *list;
 
 	map = isl_map_remove_empty_parts(map);
+	map = isl_map_remove_obvious_duplicates(map);
 	if (!map)
 		return NULL;
 
@@ -4211,15 +4239,18 @@ __isl_give isl_map *isl_map_coalesce(__isl_take isl_map *map)
 
 	n = map->n;
 
+	list = isl_basic_map_list_alloc(ctx, n);
 	info = isl_calloc_array(map->ctx, struct isl_coalesce_info, n);
 	if (!info)
 		goto error;
 
 	for (i = 0; i < map->n; ++i) {
-		map->p[i] = isl_basic_map_reduce_coefficients(map->p[i]);
-		if (!map->p[i])
-			goto error;
-		info[i].bmap = isl_basic_map_copy(map->p[i]);
+		int add = 0;
+
+		info[i].bmap = map->p[i];
+		map->p[i] = NULL;
+
+		info[i].bmap = isl_basic_map_reduce_coefficients(info[i].bmap);
 		info[i].tab = isl_tab_from_basic_map(info[i].bmap, 0);
 		if (!info[i].tab)
 			goto error;
@@ -4227,7 +4258,10 @@ __isl_give isl_map *isl_map_coalesce(__isl_take isl_map *map)
 			if (isl_tab_detect_implicit_equalities(info[i].tab) < 0)
 				goto error;
 		info[i].bmap = isl_tab_make_equalities_explicit(info[i].tab,
-								info[i].bmap);
+					info[i].bmap, &add);
+		if (add)
+			list = isl_basic_map_list_add(list,
+					isl_basic_map_copy(info[i].bmap));
 		if (!info[i].bmap)
 			goto error;
 		if (!ISL_F_ISSET(info[i].bmap, ISL_BASIC_MAP_NO_REDUNDANT))
@@ -4247,9 +4281,14 @@ __isl_give isl_map *isl_map_coalesce(__isl_take isl_map *map)
 
 	clear_coalesce_info(n, info);
 
+	if (isl_basic_map_list_foreach(list, &simplify, NULL) < 0)
+		map = isl_map_free(map);
+
+	isl_basic_map_list_free(list);
 	return map;
 error:
 	clear_coalesce_info(n, info);
+	isl_basic_map_list_free(list);
 	isl_map_free(map);
 	return NULL;
 }

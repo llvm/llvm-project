@@ -63,7 +63,7 @@ def main():
     from clang.cindex import Index
     from pprint import pprint
 
-    from optparse import OptionParser, OptionGroup
+    from optparse import OptionParser
 
     global opts
 
@@ -86,7 +86,7 @@ def main():
         default=None,
     )
     parser.disable_interspersed_args()
-    (opts, args) = parser.parse_args()
+    opts, args = parser.parse_args()
 
     if len(args) == 0:
         parser.error("invalid number arguments")

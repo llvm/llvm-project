@@ -69,7 +69,7 @@ private:
 struct AuxSymbol {
   AuxSymbol(ArrayRef<uint8_t> In) {
     assert(In.size() == sizeof(Opaque));
-    std::copy(In.begin(), In.end(), Opaque);
+    llvm::copy(In, Opaque);
   }
 
   ArrayRef<uint8_t> getRef() const {
@@ -119,8 +119,8 @@ struct Object {
   void addSymbols(ArrayRef<Symbol> NewSymbols);
   Error removeSymbols(function_ref<Expected<bool>(const Symbol &)> ToRemove);
 
-  // Set the Referenced field on all Symbols, based on relocations in
-  // all sections.
+  // Set the Referenced field on all Symbols based on relocations and other
+  // section data containing semantic symbol references, such as .sxdata.
   Error markSymbols();
 
   ArrayRef<Section> getSections() const { return Sections; }

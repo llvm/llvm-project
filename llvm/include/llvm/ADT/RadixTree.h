@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <iterator>
 #include <list>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -92,7 +93,7 @@ private:
     /// If this node does not have a value (i.e., it's an internal node that
     /// only serves as a path to other values), this iterator will be equal
     /// to default constructed `ContainerType::iterator()`.
-    typename ContainerType::iterator Value;
+    std::optional<typename ContainerType::iterator> Value;
 
     /// The first character of the Key. Used for fast child lookup.
     KeyValueType KeyFront;
@@ -161,39 +162,17 @@ private:
   /// Finds or creates a new tail or leaf node corresponding to the `Key`.
   Node &findOrCreate(KeyConstIteratorRangeType Key) {
     Node *Curr = &Root;
-    if (Key.empty())
-      return *Curr;
-
-    for (;;) {
-      auto [I1, I2] = llvm::mismatch(Key, Curr->Key);
+    while (Node *Child = Curr->findChild(Key)) {
+      auto [I1, I2] = llvm::mismatch(Key, Child->Key);
       Key = make_range(I1, Key.end());
-
-      if (I2 != Curr->Key.end()) {
-        // Match is partial. Either query is too short, or there is mismatching
-        // character. Split either way, and put new node in between of the
-        // current and its children.
-        Curr->split(I2);
-
-        // Split was caused by mismatch, so `findChild` would fail.
+      Curr = Child;
+      if (I2 != Child->Key.end()) {
+        Child->split(I2);
         break;
       }
-
-      Node *Child = Curr->findChild(Key);
-      if (!Child)
-        break;
-
-      // Move to child with the same first character.
-      Curr = Child;
     }
-
-    if (Key.empty()) {
-      // The current node completely matches the key, return it.
+    if (Key.empty())
       return *Curr;
-    }
-
-    // `Key` is a suffix of original `Key` unmatched by path from the `Root` to
-    // the `Curr`, and we have no candidate in the children to match more.
-    // Create a new one.
     return Curr->Children.emplace_back(Key);
   }
 
@@ -215,28 +194,18 @@ private:
                                     KeyConstIteratorType{}};
 
     void findNextValid() {
-      while (Curr && Curr->Value == typename ContainerType::iterator())
+      while (Curr && !Curr->Value.has_value())
         advance();
     }
 
     void advance() {
       assert(Curr);
-      if (Query.empty()) {
-        Curr = nullptr;
-        return;
-      }
-
       Curr = Curr->findChild(Query);
-      if (!Curr) {
-        Curr = nullptr;
+      if (!Curr)
         return;
-      }
-
       auto [I1, I2] = llvm::mismatch(Query, Curr->Key);
-      if (I2 != Curr->Key.end()) {
+      if (I2 != Curr->Key.end())
         Curr = nullptr;
-        return;
-      }
       Query = make_range(I1, Query.end());
     }
 
@@ -249,7 +218,7 @@ private:
   public:
     IteratorImpl() = default;
 
-    MappedType &operator*() const { return *Curr->Value; }
+    MappedType &operator*() const { return **Curr->Value; }
 
     IteratorImpl &operator++() {
       advance();
@@ -315,12 +284,12 @@ public:
     const value_type &NewValue = KeyValuePairs.emplace_front(
         std::move(Key), T(std::forward<Ts>(Args)...));
     Node &Node = findOrCreate(NewValue.first);
-    bool HasValue = Node.Value != typename ContainerType::iterator();
+    bool HasValue = Node.Value.has_value();
     if (!HasValue)
       Node.Value = KeyValuePairs.begin();
     else
       KeyValuePairs.pop_front();
-    return {Node.Value, !HasValue};
+    return {*Node.Value, !HasValue};
   }
 
   ///

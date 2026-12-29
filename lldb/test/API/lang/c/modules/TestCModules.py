@@ -1,6 +1,5 @@
 """Test that importing modules in C works as expected."""
 
-
 import os
 
 import lldb
@@ -9,6 +8,7 @@ from lldbsuite.test.lldbtest import *
 from lldbsuite.test import lldbutil
 
 
+@requireExpressionEvaluation
 class CModulesTestCase(TestBase):
     @expectedFailureAll(
         oslist=["freebsd", "linux"],

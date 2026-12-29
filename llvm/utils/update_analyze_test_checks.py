@@ -51,28 +51,19 @@ def update_test(opt_basename: str, ti: common.TestInfo):
 
     prefix_list = []
     for l in ti.run_lines:
-        if "|" not in l:
-            common.warn("Skipping unparsable RUN line: " + l)
+        run = common.parse_run_line(l)
+        if run is None:
             continue
-
-        (tool_cmd, filecheck_cmd) = tuple([cmd.strip() for cmd in l.split("|", 1)])
-        common.verify_filecheck_prefixes(filecheck_cmd)
-
-        if not tool_cmd.startswith(opt_basename + " "):
-            common.warn("WSkipping non-%s RUN line: %s" % (opt_basename, l))
-            continue
-
-        if not filecheck_cmd.startswith("FileCheck "):
+        if run.filecheck is None:
             common.warn("Skipping non-FileChecked RUN line: " + l)
             continue
-
-        tool_cmd_args = tool_cmd[len(opt_basename) :].strip()
-        tool_cmd_args = tool_cmd_args.replace("< %s", "").replace("%s", "").strip()
-        check_prefixes = common.get_check_prefixes(filecheck_cmd)
+        if run.tool.args[0] != opt_basename:
+            common.warn("Skipping non-%s RUN line: %s" % (opt_basename, l))
+            continue
 
         # FIXME: We should use multiple check prefixes to common check lines. For
         # now, we just ignore all but the last.
-        prefix_list.append((check_prefixes, tool_cmd_args))
+        prefix_list.append((run.check_prefixes, run))
 
     ginfo = common.make_analyze_generalizer(version=1)
     builder = common.FunctionTestBuilder(
@@ -93,41 +84,44 @@ def update_test(opt_basename: str, ti: common.TestInfo):
         ginfo=ginfo,
     )
 
-    for prefixes, opt_args in prefix_list:
-        common.debug("Extracted opt cmd:", opt_basename, opt_args, file=sys.stderr)
+    for prefixes, run in prefix_list:
+        common.debug("Extracted opt cmd:", run.tool.to_shell(), file=sys.stderr)
         common.debug("Extracted FileCheck prefixes:", str(prefixes), file=sys.stderr)
 
-        raw_tool_outputs = common.invoke_tool(ti.args.opt_binary, opt_args, ti.path)
+        raw_tool_outputs = common.run_tool(
+            ti.args.opt_binary, run, ti, verbose=ti.args.verbose
+        )
 
-        if re.search(r"Printing analysis ", raw_tool_outputs) is not None:
-            # Split analysis outputs by "Printing analysis " declarations.
-            for raw_tool_output in re.split(r"Printing analysis ", raw_tool_outputs):
+        regex_map = {
+            r"Printing analysis ": common.ANALYZE_FUNCTION_RE,
+            r"(LV|LDist|HashRecognize): Checking a loop in ": common.LOOP_PASS_DEBUG_RE,
+            r"VPlan for loop in ": common.VPLAN_RE,
+        }
+
+        for split_by, regex in regex_map.items():
+            if re.search(split_by, raw_tool_outputs) is None:
+                continue
+            for raw_tool_output in re.split(split_by, raw_tool_outputs):
+                # For VPlan mode, don't scrub whitespace - preserve exact alignment
+                scrubber = (
+                    (lambda body: body)
+                    if regex == common.VPLAN_RE
+                    else common.scrub_body
+                )
                 builder.process_run_line(
-                    common.ANALYZE_FUNCTION_RE,
-                    common.scrub_body,
+                    regex,
+                    scrubber,
                     raw_tool_output,
                     prefixes,
                 )
-        elif (
-            re.search(
-                r"(LV|LDist|HashRecognize): Checking a loop in ", raw_tool_outputs
-            )
-            is not None
-        ):
-            for raw_tool_output in re.split(
-                r"(LV|LDist|HashRecognize): Checking a loop in ", raw_tool_outputs
-            ):
-                builder.process_run_line(
-                    common.LOOP_PASS_DEBUG_RE,
-                    common.scrub_body,
-                    raw_tool_output,
-                    prefixes,
-                )
+            break
         else:
             common.warn("Don't know how to deal with this output")
             continue
 
         builder.processed_prefixes(prefixes)
+
+    check_label_prefix = "VPlan for loop in " if regex == common.VPLAN_RE else ""
 
     func_dict = builder.finish_and_get_func_dict()
     is_in_function = False
@@ -159,6 +153,7 @@ def update_test(opt_basename: str, ti: common.TestInfo):
                     func_name,
                     ginfo,
                     is_filtered=builder.is_filtered(),
+                    check_label_prefix=check_label_prefix,
                 )
             )
             is_in_function_start = False

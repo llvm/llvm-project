@@ -1,14 +1,21 @@
+from __future__ import annotations
+
 import os
 import sys
+from collections.abc import Callable, Iterable, Mapping
+
+import lit.formats
+import lit.LitConfig
+import lit.Test
 
 
-class TestingConfig(object):
+class TestingConfig:
     """
     TestingConfig - Information on the tests inside a suite.
     """
 
     @staticmethod
-    def fromdefaults(litConfig):
+    def fromdefaults(litConfig: lit.LitConfig.LitConfig) -> TestingConfig:
         """
         fromdefaults(litConfig) -> TestingConfig
 
@@ -57,7 +64,7 @@ class TestingConfig(object):
             "AVRLIT_PORT",
             "FILECHECK_OPTS",
             "VCINSTALLDIR",
-            "VCToolsinstallDir",
+            "VCToolsInstallDir",
             "VSINSTALLDIR",
             "WindowsSdkDir",
             "WindowsSDKLibVersion",
@@ -68,6 +75,23 @@ class TestingConfig(object):
             "QEMU_CPU",
             "HOME",
         ]
+
+        # In nix closures glibc is patched to use the locale archive at the
+        # path named by "LOCALE_ARCHIVE_<version>" or "LOCALE_ARCHIVE" before
+        # trying fixed paths (https://nixos.org/manual/nixpkgs/stable/#locales).
+        #
+        # The test environment essentially "passes through" the global paths by
+        # virtue of linking glibc already, so this just does the same for nix
+        # closures.
+        pass_vars += [
+            k
+            for k in os.environ.keys()
+            if k == "LOCALE_ARCHIVE" or k.startswith("LOCALE_ARCHIVE_")
+        ]
+
+        # Pass through any additional environment variables requested via the
+        # --pass-env command line option.
+        pass_vars += litConfig.pass_env
 
         if sys.platform.startswith("aix"):
             pass_vars += ["LIBPATH"]
@@ -89,6 +113,14 @@ class TestingConfig(object):
             # the current user.
             environment["__COMPAT_LAYER"] = "RunAsInvoker"
 
+        if sys.platform == "zos":
+            pass_vars.append("_BPXK_AUTOCVT")
+            pass_vars.append("_CEE_RUNOPTS")
+            pass_vars.append("_TAG_REDIR_ERR")
+            pass_vars.append("_TAG_REDIR_IN")
+            pass_vars.append("_TAG_REDIR_OUT")
+            pass_vars.append("LIBPATH")
+
         for var in pass_vars:
             val = os.environ.get(var, "")
             # Check for empty string as some variables such as LD_PRELOAD cannot be empty
@@ -97,7 +129,7 @@ class TestingConfig(object):
                 environment[var] = val
 
         # Set the default available features based on the LitConfig.
-        available_features = []
+        available_features: list[str] = []
         if litConfig.useValgrind:
             available_features.append("valgrind")
             if litConfig.valgrindLeakCheck:
@@ -117,9 +149,10 @@ class TestingConfig(object):
             available_features=available_features,
             pipefail=True,
             standalone_tests=False,
+            maxIndividualTestTime=litConfig.maxIndividualTestTime,
         )
 
-    def load_from_path(self, path, litConfig):
+    def load_from_path(self, path: str, litConfig: lit.LitConfig.LitConfig) -> None:
         """
         load_from_path(path, litConfig)
 
@@ -129,12 +162,11 @@ class TestingConfig(object):
 
         # Load the config script data.
         data = None
-        f = open(path)
         try:
-            data = f.read()
-        except:
+            with open(path) as f:
+                data = f.read()
+        except OSError:
             litConfig.fatal("unable to load config file: %r" % (path,))
-        f.close()
 
         # Execute the config script to initialize the object.
         cfg_globals = dict(globals())
@@ -143,8 +175,7 @@ class TestingConfig(object):
         cfg_globals["__file__"] = path
         try:
             exec(compile(data, path, "exec"), cfg_globals, None)
-            if litConfig.debug:
-                litConfig.note("... loaded config %r" % path)
+            litConfig.dbg("... loaded config %r" % path)
         except SystemExit:
             e = sys.exc_info()[1]
             # We allow normal system exit inside a config file to just
@@ -162,23 +193,24 @@ class TestingConfig(object):
 
     def __init__(
         self,
-        parent,
-        name,
-        suffixes,
-        test_format,
-        environment,
-        substitutions,
-        unsupported,
-        test_exec_root,
-        test_source_root,
-        excludes,
-        available_features,
-        pipefail,
-        limit_to_features=[],
-        is_early=False,
-        parallelism_group=None,
-        standalone_tests=False,
-    ):
+        parent: TestingConfig | None,
+        name: str,
+        suffixes: Iterable[str],
+        test_format: lit.formats.TestFormat | None,
+        environment: Mapping[str, str],
+        substitutions: Iterable[tuple[str, str | SubstituteCaptures]],
+        unsupported: bool,
+        test_exec_root: str | None,
+        test_source_root: str | None,
+        excludes: Iterable[str],
+        available_features: Iterable[str],
+        pipefail: bool,
+        limit_to_features: Iterable[str] = [],
+        is_early: bool = False,
+        parallelism_group: str | Callable[[lit.Test.Test], str] | None = None,
+        standalone_tests: bool = False,
+        maxIndividualTestTime: int = 0,
+    ) -> None:
         self.parent = parent
         self.name = str(name)
         self.suffixes = set(suffixes)
@@ -192,19 +224,20 @@ class TestingConfig(object):
         self.available_features = set(available_features)
         self.pipefail = pipefail
         self.standalone_tests = standalone_tests
+        self.maxIndividualTestTime = maxIndividualTestTime or 0
         # This list is used by TestRunner.py to restrict running only tests that
         # require one of the features in this list if this list is non-empty.
         # Configurations can set this list to restrict the set of tests to run.
         self.limit_to_features = set(limit_to_features)
         self.parallelism_group = parallelism_group
-        self._recursiveExpansionLimit = None
+        self._recursiveExpansionLimit: int | None = None
 
     @property
-    def recursiveExpansionLimit(self):
+    def recursiveExpansionLimit(self) -> int | None:
         return self._recursiveExpansionLimit
 
     @recursiveExpansionLimit.setter
-    def recursiveExpansionLimit(self, value):
+    def recursiveExpansionLimit(self, value: int | None) -> None:
         if value is not None and not isinstance(value, int):
             raise ValueError(
                 "recursiveExpansionLimit must be either None or an integer (got <{}>)".format(
@@ -219,7 +252,7 @@ class TestingConfig(object):
             )
         self._recursiveExpansionLimit = value
 
-    def finish(self, litConfig):
+    def finish(self, litConfig: lit.LitConfig.LitConfig) -> None:
         """finish() - Finish this config object, after loading is complete."""
 
         self.name = str(self.name)
@@ -240,9 +273,22 @@ class TestingConfig(object):
             and getattr(self, "test_retry_attempts", None) is None
         ):
             self.test_retry_attempts = litConfig.maxRetriesPerTest
+        # Global config is from LIT_OPTS and must override site-specific settings.
+        if litConfig.maxIndividualTestTime is not None:
+            suite_timeout = self.maxIndividualTestTime
+            if suite_timeout > 0 and suite_timeout != litConfig.maxIndividualTestTime:
+                litConfig.note(
+                    (
+                        "The test suite {0!r} configuration requested an individual"
+                        " test timeout of {1} seconds but a timeout of {2} seconds was"
+                        " requested on the command line. Forcing timeout to be {2}"
+                        " seconds."
+                    ).format(self.name, suite_timeout, litConfig.maxIndividualTestTime)
+                )
+            self.maxIndividualTestTime = litConfig.maxIndividualTestTime
 
     @property
-    def root(self):
+    def root(self) -> TestingConfig:
         """root attribute - The root configuration for the test suite."""
         if self.parent is None:
             return self
@@ -261,17 +307,17 @@ class SubstituteCaptures:
 
     """
 
-    def __init__(self, substitution):
+    def __init__(self, substitution: str) -> None:
         self.substitution = substitution
 
-    def replace(self, pattern, replacement):
+    def replace(self, pattern: str, replacement: str) -> str:
         return self.substitution
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.substitution
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.substitution)
 
-    def __getitem__(self, item):
+    def __getitem__(self, item: int | slice) -> str:
         return self.substitution.__getitem__(item)

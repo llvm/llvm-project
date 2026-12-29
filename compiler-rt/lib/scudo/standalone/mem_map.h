@@ -44,6 +44,7 @@ public:
   void releaseAndZeroPagesToOSImpl(uptr From, uptr Size);
   uptr getBaseImpl() { return Base; }
   uptr getCapacityImpl() { return Capacity; }
+  s64 getResidentPagesImpl(uptr From, uptr Size);
 
   void setMapPlatformData(MapPlatformData &NewData) { Data = NewData; }
 
@@ -62,6 +63,8 @@ public:
   constexpr ReservedMemoryDefault() = default;
 
   bool createImpl(uptr Addr, uptr Size, const char *Name, uptr Flags);
+  bool createAlignedImpl(uptr Addr, uptr Size, uptr Alignment, const char *Name,
+                         uptr Flags);
   void releaseImpl();
   MemMapT dispatchImpl(uptr Addr, uptr Size);
   uptr getBaseImpl() { return Base; }

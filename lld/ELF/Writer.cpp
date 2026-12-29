@@ -24,11 +24,14 @@
 #include "lld/Common/Arrays.h"
 #include "lld/Common/CommonLinkerContext.h"
 #include "lld/Common/Filesystem.h"
+#include "lld/Common/Parallel.h"
 #include "lld/Common/Strings.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/Support/BLAKE3.h"
 #include "llvm/Support/Parallel.h"
+#include "llvm/Support/Path.h"
 #include "llvm/Support/RandomNumberGenerator.h"
 #include "llvm/Support/TimeProfiler.h"
 #include "llvm/Support/xxhash.h"
@@ -46,9 +49,8 @@ using namespace lld::elf;
 
 namespace {
 // The writer writes a SymbolTable result to a file.
-template <class ELFT> class Writer {
+class Writer {
 public:
-  LLVM_ELF_IMPORT_TYPES_ELFT(ELFT)
 
   Writer(Ctx &ctx) : ctx(ctx), buffer(ctx.e.outputBuffer), tc(ctx) {}
 
@@ -67,19 +69,18 @@ private:
   void checkExecuteOnlyReport();
   void setReservedSymbolSections();
 
-  SmallVector<std::unique_ptr<PhdrEntry>, 0> createPhdrs(Partition &part);
-  void addPhdrForSection(Partition &part, unsigned shType, unsigned pType,
-                         unsigned pFlags);
+  SmallVector<std::unique_ptr<PhdrEntry>, 0> createPhdrs();
+  void addPhdrForSection(unsigned shType, unsigned pType, unsigned pFlags);
   void assignFileOffsets();
   void assignFileOffsetsBinary();
-  void setPhdrs(Partition &part);
+  void setPhdrs();
   void checkSections();
   void fixSectionAlignments();
   void openFile();
   void writeTrapInstr();
-  void writeHeader();
-  void writeSections();
-  void writeSectionsBinary();
+  template <class ELFT> void writeHeader();
+  template <class ELFT> void writeSections();
+  template <class ELFT> void writeSectionsBinary();
   void writeBuildId();
 
   Ctx &ctx;
@@ -96,9 +97,7 @@ private:
 };
 } // anonymous namespace
 
-template <class ELFT> void elf::writeResult(Ctx &ctx) {
-  Writer<ELFT>(ctx).run();
-}
+void elf::writeResult(Ctx &ctx) { Writer(ctx).run(); }
 
 static void
 removeEmptyPTLoad(Ctx &ctx, SmallVector<std::unique_ptr<PhdrEntry>, 0> &phdrs) {
@@ -117,44 +116,21 @@ removeEmptyPTLoad(Ctx &ctx, SmallVector<std::unique_ptr<PhdrEntry>, 0> &phdrs) {
   for (auto it2 = it; it2 != phdrs.end(); ++it2)
     removed.insert(it2->get());
   for (OutputSection *sec : ctx.outputSections)
-    if (removed.count(sec->ptLoad))
+    if (removed.contains(sec->ptLoad))
       sec->ptLoad = nullptr;
   phdrs.erase(it, phdrs.end());
 }
 
-void elf::copySectionsIntoPartitions(Ctx &ctx) {
-  SmallVector<InputSectionBase *, 0> newSections;
-  const size_t ehSize = ctx.ehInputSections.size();
-  for (unsigned part = 2; part != ctx.partitions.size() + 1; ++part) {
-    for (InputSectionBase *s : ctx.inputSections) {
-      if (!(s->flags & SHF_ALLOC) || !s->isLive() || s->type != SHT_NOTE)
-        continue;
-      auto *copy = make<InputSection>(cast<InputSection>(*s));
-      copy->partition = part;
-      newSections.push_back(copy);
-    }
-    for (size_t i = 0; i != ehSize; ++i) {
-      assert(ctx.ehInputSections[i]->isLive());
-      auto *copy = make<EhInputSection>(*ctx.ehInputSections[i]);
-      copy->partition = part;
-      ctx.ehInputSections.push_back(copy);
-    }
-  }
-
-  ctx.inputSections.insert(ctx.inputSections.end(), newSections.begin(),
-                           newSections.end());
-}
-
-static Defined *addOptionalRegular(Ctx &ctx, StringRef name, SectionBase *sec,
+static Defined *addOptionalRegular(Ctx &ctx, StringRef name, OutputSection *sec,
                                    uint64_t val, uint8_t stOther = STV_HIDDEN) {
   Symbol *s = ctx.symtab->find(name);
   if (!s || s->isDefined() || s->isCommon())
     return nullptr;
 
   ctx.synthesizedSymbols.push_back(s);
-  s->resolve(ctx, Defined{ctx, ctx.internalFile, StringRef(), STB_GLOBAL,
-                          stOther, STT_NOTYPE, val,
-                          /*size=*/0, sec});
+  s->resolve(ctx, Defined{ctx.internalFile, StringRef(), STB_GLOBAL, stOther,
+                          STT_NOTYPE, val,
+                          /*size=*/0, sec ? &sec->anchor : nullptr});
   s->isUsedInRegularObj = true;
   return cast<Defined>(s);
 }
@@ -165,7 +141,7 @@ void elf::addReservedSymbols(Ctx &ctx) {
   if (ctx.arg.emachine == EM_MIPS) {
     auto addAbsolute = [&](StringRef name) {
       Symbol *sym =
-          ctx.symtab->addSymbol(Defined{ctx, ctx.internalFile, name, STB_GLOBAL,
+          ctx.symtab->addSymbol(Defined{ctx.internalFile, name, STB_GLOBAL,
                                         STV_HIDDEN, STT_NOTYPE, 0, 0, nullptr});
       sym->isUsedInRegularObj = true;
       return cast<Defined>(sym);
@@ -218,9 +194,9 @@ void elf::addReservedSymbols(Ctx &ctx) {
     if (ctx.arg.emachine == EM_PPC64)
       gotOff = 0x8000;
 
-    s->resolve(ctx, Defined{ctx, ctx.internalFile, StringRef(), STB_GLOBAL,
+    s->resolve(ctx, Defined{ctx.internalFile, StringRef(), STB_GLOBAL,
                             STV_HIDDEN, STT_NOTYPE, gotOff, /*size=*/0,
-                            ctx.out.elfHeader.get()});
+                            &ctx.out.elfHeader->anchor});
     ctx.sym.globalOffsetTable = cast<Defined>(s);
   }
 
@@ -260,7 +236,7 @@ void elf::addReservedSymbols(Ctx &ctx) {
   ctx.sym.edata2 = add("_edata", -1);
 }
 
-static void demoteDefined(Defined &sym, DenseMap<SectionBase *, size_t> &map) {
+static void demoteDefined(Defined &sym, DenseMap<InputSection *, size_t> &map) {
   if (map.empty())
     for (auto [i, sec] : llvm::enumerate(sym.file->getSections()))
       map.try_emplace(sec, i);
@@ -284,38 +260,43 @@ static void demoteDefined(Defined &sym, DenseMap<SectionBase *, size_t> &map) {
 // references to /DISCARD/ discarded symbols will lead to errors.
 static void demoteSymbolsAndComputeIsPreemptible(Ctx &ctx) {
   llvm::TimeTraceScope timeScope("Demote symbols");
-  DenseMap<InputFile *, DenseMap<SectionBase *, size_t>> sectionIndexMap;
-  for (Symbol *sym : ctx.symtab->getSymbols()) {
-    if (auto *d = dyn_cast<Defined>(sym)) {
-      if (d->section && !d->section->isLive())
-        demoteDefined(*d, sectionIndexMap[d->file]);
-    } else {
-      auto *s = dyn_cast<SharedSymbol>(sym);
-      if (sym->isLazy() || (s && !cast<SharedFile>(s->file)->isNeeded)) {
-        uint8_t binding = sym->isLazy() ? sym->binding : uint8_t(STB_WEAK);
-        Undefined(ctx.internalFile, sym->getName(), binding, sym->stOther,
-                  sym->type)
-            .overwrite(*sym);
-        sym->versionId = VER_NDX_GLOBAL;
+  ArrayRef<Symbol *> syms = ctx.symtab->getSymbols();
+  constexpr size_t chunkSize = 4096;
+  parallelFor(0, (syms.size() + chunkSize - 1) / chunkSize, [&](size_t c) {
+    DenseMap<InputFile *, DenseMap<InputSection *, size_t>> sectionIndexMap;
+    size_t begin = c * chunkSize;
+    for (Symbol *sym :
+         syms.slice(begin, std::min(chunkSize, syms.size() - begin))) {
+      if (auto *d = dyn_cast<Defined>(sym)) {
+        if (d->section && !d->section->isLive())
+          demoteDefined(*d, sectionIndexMap[d->file]);
+      } else {
+        auto *s = dyn_cast<SharedSymbol>(sym);
+        if (sym->isLazy() || (s && !cast<SharedFile>(s->file)->isNeeded)) {
+          uint8_t binding = sym->isLazy() ? sym->binding : uint8_t(STB_WEAK);
+          Undefined(ctx.internalFile, sym->getName(), binding, sym->stOther,
+                    sym->type)
+              .overwrite(*sym);
+          sym->versionId = VER_NDX_GLOBAL;
+        }
       }
-    }
 
-    sym->isPreemptible = (sym->isUndefined() || sym->isExported) &&
-                         computeIsPreemptible(ctx, *sym);
-  }
+      sym->isPreemptible = (sym->isUndefined() || sym->isExported) &&
+                           computeIsPreemptible(ctx, *sym);
+    }
+  });
 }
 
-static OutputSection *findSection(Ctx &ctx, StringRef name,
-                                  unsigned partition = 1) {
+static OutputSection *findSection(Ctx &ctx, StringRef name) {
   for (SectionCommand *cmd : ctx.script->sectionCommands)
     if (auto *osd = dyn_cast<OutputDesc>(cmd))
-      if (osd->osec.name == name && osd->osec.partition == partition)
+      if (osd->osec.name == name)
         return &osd->osec;
   return nullptr;
 }
 
 // The main function of the writer.
-template <class ELFT> void Writer<ELFT>::run() {
+void Writer::run() {
   // Now that we have a complete set of output sections. This function
   // completes section contents. For example, we need to add strings
   // to the string table, and add entries to .got and .plt.
@@ -327,24 +308,22 @@ template <class ELFT> void Writer<ELFT>::run() {
   // If --compressed-debug-sections is specified, compress .debug_* sections.
   // Do it right now because it changes the size of output sections.
   for (OutputSection *sec : ctx.outputSections)
-    sec->maybeCompress<ELFT>(ctx);
+    invokeELFT(sec->maybeCompress, ctx);
 
   if (ctx.script->hasSectionsCommand)
-    ctx.script->allocateHeaders(ctx.mainPart->phdrs);
+    ctx.script->allocateHeaders(ctx.phdrs);
 
   // Remove empty PT_LOAD to avoid causing the dynamic linker to try to mmap a
   // 0 sized region. This has to be done late since only after assignAddresses
   // we know the size of the sections.
-  for (Partition &part : ctx.partitions)
-    removeEmptyPTLoad(ctx, part.phdrs);
+  removeEmptyPTLoad(ctx, ctx.phdrs);
 
   if (!ctx.arg.oFormatBinary)
     assignFileOffsets();
   else
     assignFileOffsetsBinary();
 
-  for (Partition &part : ctx.partitions)
-    setPhdrs(part);
+  setPhdrs();
 
   // Handle --print-map(-M)/--Map and --cref. Dump them before checkSections()
   // because the files may be useful in case checkSections() or openFile()
@@ -372,10 +351,10 @@ template <class ELFT> void Writer<ELFT>::run() {
     if (!ctx.arg.oFormatBinary) {
       if (ctx.arg.zSeparate != SeparateSegmentKind::None)
         writeTrapInstr();
-      writeHeader();
-      writeSections();
+      invokeELFT(writeHeader, );
+      invokeELFT(writeSections, );
     } else {
-      writeSectionsBinary();
+      invokeELFT(writeSectionsBinary, );
     }
 
     // Backfill .note.gnu.build-id section content. This is done at last
@@ -384,55 +363,32 @@ template <class ELFT> void Writer<ELFT>::run() {
     if (errCount(ctx))
       return;
 
-    if (!ctx.e.disableOutput) {
+    // Capture output for the embedded unoptimized dynamic debugging relocatable
+    // link.
+    // Otherwise, with -o -, write to lld::outs() (the stdoutOS argument of
+    // link()) instead of committing the buffer, which would write to the
+    // process's stdout.
+    if (ctx.inDynDbgLink)
+      ctx.dynDbgOutput = std::move(buffer);
+    else if (ctx.arg.outputFile == "-") {
+      ctx.e.outs() << StringRef(
+          reinterpret_cast<const char *>(buffer->getBufferStart()),
+          buffer->getBufferSize());
+    } else if (!ctx.e.disableOutput) {
       if (auto e = buffer->commit())
         Err(ctx) << "failed to write output '" << buffer->getPath()
                  << "': " << std::move(e);
     }
 
     if (!ctx.arg.cmseOutputLib.empty())
-      writeARMCmseImportLib<ELFT>(ctx);
+      invokeELFT(writeARMCmseImportLib, ctx);
   }
 }
 
-template <class ELFT, class RelTy>
-static void markUsedLocalSymbolsImpl(ObjFile<ELFT> *file,
-                                     llvm::ArrayRef<RelTy> rels) {
-  for (const RelTy &rel : rels) {
-    Symbol &sym = file->getRelocTargetSym(rel);
-    if (sym.isLocal())
-      sym.used = true;
-  }
-}
-
-// The function ensures that the "used" field of local symbols reflects the fact
-// that the symbol is used in a relocation from a live section.
-template <class ELFT> static void markUsedLocalSymbols(Ctx &ctx) {
-  // With --gc-sections, the field is already filled.
-  // See MarkLive<ELFT>::resolveReloc().
-  if (ctx.arg.gcSections)
-    return;
-  for (ELFFileBase *file : ctx.objectFiles) {
-    ObjFile<ELFT> *f = cast<ObjFile<ELFT>>(file);
-    for (InputSectionBase *s : f->getSections()) {
-      InputSection *isec = dyn_cast_or_null<InputSection>(s);
-      if (!isec)
-        continue;
-      if (isec->type == SHT_REL) {
-        markUsedLocalSymbolsImpl(f, isec->getDataAs<typename ELFT::Rel>());
-      } else if (isec->type == SHT_RELA) {
-        markUsedLocalSymbolsImpl(f, isec->getDataAs<typename ELFT::Rela>());
-      } else if (isec->type == SHT_CREL) {
-        // The is64=true variant also works with ELF32 since only the r_symidx
-        // member is used.
-        for (Elf_Crel_Impl<true> r : RelocsCrel<true>(isec->content_)) {
-          Symbol &sym = file->getSymbol(r.r_symidx);
-          if (sym.isLocal())
-            sym.used = true;
-        }
-      }
-    }
-  }
+static bool retainKeepsInSymtab(Ctx &ctx, const Symbol &sym) {
+  if (sym.hasFlag(USED) && ctx.arg.copyRelocs)
+    return true;
+  return ctx.arg.retainSymbols->contains(sym.getName());
 }
 
 static bool shouldKeepInSymtab(Ctx &ctx, const Defined &sym) {
@@ -441,7 +397,7 @@ static bool shouldKeepInSymtab(Ctx &ctx, const Defined &sym) {
 
   // If --emit-reloc or -r is given, preserve symbols referenced by relocations
   // from live sections.
-  if (sym.used && ctx.arg.copyRelocs)
+  if (sym.hasFlag(USED) && ctx.arg.copyRelocs)
     return true;
 
   // Exclude local symbols pointing to .ARM.exidx sections.
@@ -467,22 +423,26 @@ static bool shouldKeepInSymtab(Ctx &ctx, const Defined &sym) {
       (ctx.arg.discard == DiscardPolicy::Locals ||
        (sym.section && (sym.section->flags & SHF_MERGE))))
     return false;
+  // If --retain-symbols-file= is specified, keep in .symtab only listed symbols
+  // plus those referenced by emitted relocations.
+  if (LLVM_UNLIKELY(ctx.arg.retainSymbols))
+    return retainKeepsInSymtab(ctx, sym);
   return true;
 }
 
 bool elf::includeInSymtab(Ctx &ctx, const Symbol &b) {
   if (auto *d = dyn_cast<Defined>(&b)) {
     // Always include absolute symbols.
-    SectionBase *sec = d->section;
+    InputSection *sec = d->section;
     if (!sec)
       return true;
     assert(sec->isLive());
 
     if (auto *s = dyn_cast<MergeInputSection>(sec))
-      return s->getSectionPiece(d->value).live;
+      return d->isSection() || s->getSectionPiece(d->value).live;
     return true;
   }
-  return b.used || !ctx.arg.gcSections;
+  return b.hasFlag(USED) || !ctx.arg.gcSections;
 }
 
 // Scan local symbols to:
@@ -492,9 +452,11 @@ bool elf::includeInSymtab(Ctx &ctx, const Symbol &b) {
 // - copy eligible symbols to .symTab
 static void demoteAndCopyLocalSymbols(Ctx &ctx) {
   llvm::TimeTraceScope timeScope("Add local symbols");
-  for (ELFFileBase *file : ctx.objectFiles) {
-    DenseMap<SectionBase *, size_t> sectionIndexMap;
-    for (Symbol *b : file->getLocalSymbols()) {
+  auto symsVec =
+      std::make_unique<SmallVector<Symbol *, 0>[]>(ctx.objectFiles.size());
+  parallelForFineGrained(ctx.objectFiles.size(), [&](size_t i) {
+    DenseMap<InputSection *, size_t> sectionIndexMap;
+    for (Symbol *b : ctx.objectFiles[i]->getLocalSymbols()) {
       assert(b->isLocal() && "should have been caught in initializeSymbols()");
       auto *dr = dyn_cast<Defined>(b);
       if (!dr)
@@ -504,8 +466,26 @@ static void demoteAndCopyLocalSymbols(Ctx &ctx) {
         demoteDefined(*dr, sectionIndexMap);
       else if (ctx.in.symTab && includeInSymtab(ctx, *b) &&
                shouldKeepInSymtab(ctx, *dr))
-        ctx.in.symTab->addSymbol(b);
+        symsVec[i].push_back(b);
     }
+  });
+  for (size_t i = 0, e = ctx.objectFiles.size(); i != e; ++i) {
+    // For -r, synthesize an STT_FILE named after the input file for an input
+    // that contributes local symbols but no STT_FILE, so that its symbols are
+    // not attributed to another file's STT_FILE (matching GNU ld).
+    // --discard-all discards STT_FILE symbols.
+    auto &syms = symsVec[i];
+    if (ctx.arg.relocatable && ctx.arg.discard != DiscardPolicy::All &&
+        !syms.empty() &&
+        llvm::none_of(syms, [](Symbol *s) { return s->isFile(); })) {
+      InputFile *file = ctx.objectFiles[i];
+      ctx.in.symTab->addSymbol(
+          makeDefined(file, sys::path::filename(file->getName()), STB_LOCAL,
+                      /*stOther=*/0, STT_FILE, /*value=*/0,
+                      /*size=*/0, nullptr));
+    }
+    for (Symbol *sym : syms)
+      ctx.in.symTab->addSymbol(sym);
   }
 }
 
@@ -513,20 +493,20 @@ static void demoteAndCopyLocalSymbols(Ctx &ctx) {
 // relocations that point to the section. If we know that no relocation is
 // referring to a section (that happens if the section is a synthetic one), we
 // don't create a section symbol for that section.
-template <class ELFT> void Writer<ELFT>::addSectionSymbols() {
+void Writer::addSectionSymbols() {
   for (SectionCommand *cmd : ctx.script->sectionCommands) {
     auto *osd = dyn_cast<OutputDesc>(cmd);
     if (!osd)
       continue;
     OutputSection &osec = osd->osec;
-    InputSectionBase *isec = nullptr;
+    InputSection *isec = nullptr;
     // Iterate over all input sections and add a STT_SECTION symbol if any input
     // section may be a relocation target.
     for (SectionCommand *cmd : osec.commands) {
       auto *isd = dyn_cast<InputSectionDescription>(cmd);
       if (!isd)
         continue;
-      for (InputSectionBase *s : isd->sections) {
+      for (InputSection *s : isd->sections) {
         // Relocations are not using REL[A] section symbols.
         if (isStaticRelSecType(s->type))
           continue;
@@ -547,9 +527,10 @@ template <class ELFT> void Writer<ELFT>::addSectionSymbols() {
     // Set the symbol to be relative to the output section so that its st_value
     // equals the output section address. Note, there may be a gap between the
     // start of the output section and isec.
-    ctx.in.symTab->addSymbol(makeDefined(ctx, isec->file, "", STB_LOCAL,
+    ctx.in.symTab->addSymbol(makeDefined(isec->file, "", STB_LOCAL,
                                          /*stOther=*/0, STT_SECTION,
-                                         /*value=*/0, /*size=*/0, &osec));
+                                         /*value=*/0, /*size=*/0,
+                                         &osec.anchor));
   }
 }
 
@@ -663,7 +644,6 @@ static bool isRelroSection(Ctx &ctx, const OutputSection *sec) {
 enum RankFlags {
   RF_NOT_ADDR_SET = 1 << 27,
   RF_NOT_ALLOC = 1 << 26,
-  RF_PARTITION = 1 << 18, // Partition number (8 bits)
   RF_LARGE_EXEC_WRITE = 1 << 16,
   RF_LARGE_ALT = 1 << 15,
   RF_WRITE = 1 << 14,
@@ -678,11 +658,11 @@ enum RankFlags {
 };
 
 unsigned elf::getSectionRank(Ctx &ctx, OutputSection &osec) {
-  unsigned rank = osec.partition * RF_PARTITION;
+  unsigned rank = 0;
 
   // We want to put section specified by -T option first, so we
   // can start assigning VA starting from them later.
-  if (ctx.arg.sectionStartMap.count(osec.name))
+  if (ctx.arg.sectionStartMap.contains(osec.name))
     return rank;
   rank |= RF_NOT_ADDR_SET;
 
@@ -707,32 +687,28 @@ unsigned elf::getSectionRank(Ctx &ctx, OutputSection &osec) {
   bool isLarge = osec.flags & SHF_X86_64_LARGE && ctx.arg.emachine == EM_X86_64;
 
   if (!isWrite && !isExec) {
-    // Among PROGBITS sections, place .lrodata further from .text.
-    // For -z lrodata-after-bss, place .lrodata after .lbss like GNU ld. This
-    // layout has one extra PT_LOAD, but alleviates relocation overflow
-    // pressure for absolute relocations referencing small data from -fno-pic
-    // relocatable files.
+    // By default, place large sections after .bss in the order
+    // .ltext/.lrodata/.ldata/.lbss, away from small sections and the ELF
+    // header. .ltext is first as small code may reference it with 32-bit
+    // relocations. -z nolrodata-after-bss places .ltext/.lrodata before .rodata
+    // instead.
     if (isLarge)
       rank |= ctx.arg.zLrodataAfterBss ? RF_LARGE_ALT : 0;
     else
       rank |= ctx.arg.zLrodataAfterBss ? 0 : RF_LARGE;
 
-    if (osec.type == SHT_LLVM_PART_EHDR)
-      ;
-    else if (osec.type == SHT_LLVM_PART_PHDR)
+    if (osec.name == ".interp")
       rank |= 1;
-    else if (osec.name == ".interp")
-      rank |= 2;
     // Put .note sections at the beginning so that they are likely to be
     // included in a truncate core file. In particular, .note.gnu.build-id, if
     // available, can identify the object file.
     else if (osec.type == SHT_NOTE)
-      rank |= 3;
+      rank |= 2;
     // Make PROGBITS sections (e.g .rodata .eh_frame) closer to .text to
     // alleviate relocation overflow pressure. Large special sections such as
     // .dynstr and .dynsym can be away from .text.
     else if (osec.type != SHT_PROGBITS)
-      rank |= 4;
+      rank |= 3;
     else
       rank |= RF_RODATA;
   } else if (isExec) {
@@ -740,6 +716,8 @@ unsigned elf::getSectionRank(Ctx &ctx, OutputSection &osec) {
     // keep writable and readonly segments separate.
     if (isLarge) {
       rank |= isWrite ? RF_LARGE_EXEC_WRITE : RF_LARGE_EXEC;
+      if (ctx.arg.zLrodataAfterBss)
+        rank |= RF_LARGE_ALT;
     } else {
       rank |= isWrite ? RF_EXEC_WRITE : RF_EXEC;
     }
@@ -755,13 +733,8 @@ unsigned elf::getSectionRank(Ctx &ctx, OutputSection &osec) {
       rank |= RF_NOT_RELRO;
     // Place .ldata and .lbss after .bss. Making .bss closer to .text
     // alleviates relocation overflow pressure.
-    // For -z lrodata-after-bss, place .lbss/.lrodata/.ldata after .bss.
-    // .bss/.lbss being adjacent reuses the NOBITS size optimization.
-    if (isLarge) {
-      rank |= ctx.arg.zLrodataAfterBss
-                  ? (osec.type == SHT_NOBITS ? 1 : RF_LARGE_ALT)
-                  : RF_LARGE;
-    }
+    if (isLarge)
+      rank |= ctx.arg.zLrodataAfterBss ? RF_LARGE_ALT : RF_LARGE;
   }
 
   // Within TLS sections, or within other RelRo sections, or within non-RelRo
@@ -831,7 +804,7 @@ void PhdrEntry::add(OutputSection *sec) {
 // __rel[a]_iplt_{start,end} will be defined for .rel[a].dyn, to be
 // processed by the libc runtime. Other executables or DSOs use dynamic tags
 // instead.
-template <class ELFT> void Writer<ELFT>::addRelIpltSymbols() {
+void Writer::addRelIpltSymbols() {
   if (ctx.arg.isPic)
     return;
 
@@ -846,64 +819,72 @@ template <class ELFT> void Writer<ELFT>::addRelIpltSymbols() {
       addOptionalRegular(ctx, name, ctx.out.elfHeader.get(), 0, STV_HIDDEN);
 }
 
+static bool updateRelIpltSymbols(Ctx &ctx) {
+  if (ctx.sym.relaIpltStart) {
+    auto &dyn = getIRelativeSection(ctx);
+    if (dyn.isNeeded()) {
+      InputSection *oldSec = ctx.sym.relaIpltEnd->section;
+      uint64_t oldVal = ctx.sym.relaIpltEnd->value;
+      ctx.sym.relaIpltStart->section = &dyn;
+      ctx.sym.relaIpltEnd->section = &dyn;
+      ctx.sym.relaIpltEnd->value = dyn.getSize();
+      return (oldSec != ctx.sym.relaIpltEnd->section ||
+              oldVal != ctx.sym.relaIpltEnd->value);
+    }
+  }
+  return false;
+}
+
 // This function generates assignments for predefined symbols (e.g. _end or
 // _etext) and inserts them into the commands sequence to be processed at the
 // appropriate time. This ensures that the value is going to be correct by the
 // time any references to these symbols are processed and is equivalent to
 // defining these symbols explicitly in the linker script.
-template <class ELFT> void Writer<ELFT>::setReservedSymbolSections() {
+void Writer::setReservedSymbolSections() {
   if (ctx.sym.globalOffsetTable) {
     // The _GLOBAL_OFFSET_TABLE_ symbol is defined by target convention usually
     // to the start of the .got or .got.plt section.
     InputSection *sec = ctx.in.gotPlt.get();
-    if (!ctx.target->gotBaseSymInGotPlt)
-      sec = ctx.in.mipsGot ? cast<InputSection>(ctx.in.mipsGot.get())
-                           : cast<InputSection>(ctx.in.got.get());
+    if (!ctx.target->gotBaseSymInGotPlt) {
+      sec = ctx.in.mipsGot.get();
+      if (!sec)
+        sec = ctx.in.got.get();
+    }
     ctx.sym.globalOffsetTable->section = sec;
   }
 
   // .rela_iplt_{start,end} mark the start and the end of the section containing
   // IRELATIVE relocations.
-  if (ctx.sym.relaIpltStart) {
-    auto &dyn = getIRelativeSection(ctx);
-    if (dyn.isNeeded()) {
-      ctx.sym.relaIpltStart->section = &dyn;
-      ctx.sym.relaIpltEnd->section = &dyn;
-      ctx.sym.relaIpltEnd->value = dyn.getSize();
-    }
-  }
+  (void)updateRelIpltSymbols(ctx);
 
   PhdrEntry *last = nullptr;
   OutputSection *lastRO = nullptr;
   auto isLarge = [&ctx = ctx](OutputSection *osec) {
     return ctx.arg.emachine == EM_X86_64 && osec->flags & SHF_X86_64_LARGE;
   };
-  for (Partition &part : ctx.partitions) {
-    for (auto &p : part.phdrs) {
-      if (p->p_type != PT_LOAD)
-        continue;
+  for (auto &p : ctx.phdrs)
+    if (p->p_type == PT_LOAD)
       last = p.get();
-      if (!(p->p_flags & PF_W) && p->lastSec && !isLarge(p->lastSec))
-        lastRO = p->lastSec;
-    }
-  }
+  for (OutputSection *os : ctx.outputSections)
+    if (os->ptLoad && !(os->ptLoad->p_flags & PF_W) && !isLarge(os))
+      lastRO = os;
 
   if (lastRO) {
-    // _etext is the first location after the last read-only loadable segment
-    // that does not contain large sections.
+    // _etext is the first location after the last non-large section in a
+    // read-only loadable segment. .text and .ltext may share a segment.
     if (ctx.sym.etext1)
-      ctx.sym.etext1->section = lastRO;
+      ctx.sym.etext1->section = &lastRO->anchor;
     if (ctx.sym.etext2)
-      ctx.sym.etext2->section = lastRO;
+      ctx.sym.etext2->section = &lastRO->anchor;
   }
 
   if (last) {
     // _edata points to the end of the last non-large mapped initialized
     // section.
-    OutputSection *edata = nullptr;
+    InputSection *edata = nullptr;
     for (OutputSection *os : ctx.outputSections) {
       if (os->type != SHT_NOBITS && !isLarge(os))
-        edata = os;
+        edata = &os->anchor;
       if (os == last->lastSec)
         break;
     }
@@ -915,16 +896,17 @@ template <class ELFT> void Writer<ELFT>::setReservedSymbolSections() {
 
     // _end is the first location after the uninitialized data region.
     if (ctx.sym.end1)
-      ctx.sym.end1->section = last->lastSec;
+      ctx.sym.end1->section = &last->lastSec->anchor;
     if (ctx.sym.end2)
-      ctx.sym.end2->section = last->lastSec;
+      ctx.sym.end2->section = &last->lastSec->anchor;
   }
 
   if (ctx.sym.bss) {
     // On RISC-V, set __bss_start to the start of .sbss if present.
     OutputSection *sbss =
         ctx.arg.emachine == EM_RISCV ? findSection(ctx, ".sbss") : nullptr;
-    ctx.sym.bss->section = sbss ? sbss : findSection(ctx, ".bss");
+    OutputSection *bss = sbss ? sbss : findSection(ctx, ".bss");
+    ctx.sym.bss->section = bss ? &bss->anchor : nullptr;
   }
 
   // Setup MIPS _gp_disp/__gnu_local_gp symbols which should
@@ -934,7 +916,7 @@ template <class ELFT> void Writer<ELFT>::setReservedSymbolSections() {
     // and use this address to calculate default _gp value.
     for (OutputSection *os : ctx.outputSections) {
       if (os->flags & SHF_MIPS_GPREL) {
-        ctx.sym.mipsGp->section = os;
+        ctx.sym.mipsGp->section = &os->anchor;
         ctx.sym.mipsGp->value = 0x7ff0;
         break;
       }
@@ -945,10 +927,11 @@ template <class ELFT> void Writer<ELFT>::setReservedSymbolSections() {
 // We want to find how similar two ranks are.
 // The more branches in getSectionRank that match, the more similar they are.
 // Since each branch corresponds to a bit flag, we can just use
-// countLeadingZeros.
+// countLeadingZeros. A section in an OVERLAY is not an anchor, so that orphan
+// sections are not placed inside the OVERLAY.
 static int getRankProximity(OutputSection *a, SectionCommand *b) {
   auto *osd = dyn_cast<OutputDesc>(b);
-  return (osd && osd->osec.hasInputSections)
+  return (osd && osd->osec.hasInputSections && !osd->osec.inOverlay)
              ? llvm::countl_zero(a->sortRank ^ osd->osec.sortRank)
              : -1;
 }
@@ -1043,6 +1026,12 @@ findOrphanPos(Ctx &ctx, SmallVectorImpl<SectionCommand *>::iterator b,
     for (; i != b; --i)
       if (isOutputSecWithInputSections(i[-1]))
         break;
+    // Move past the rest of an OVERLAY, including its trailing dot assignment.
+    for (; i != b; ++i) {
+      auto *osd = dyn_cast<OutputDesc>(i[-1]);
+      if (!osd || !osd->osec.inOverlay)
+        break;
+    }
   }
 
   // As a special case, if the orphan section is the last section, put
@@ -1059,17 +1048,16 @@ findOrphanPos(Ctx &ctx, SmallVectorImpl<SectionCommand *>::iterator b,
 }
 
 // Adds random priorities to sections not already in the map.
-static void maybeShuffle(Ctx &ctx,
-                         DenseMap<const InputSectionBase *, int> &order) {
+static void maybeShuffle(Ctx &ctx, DenseMap<const InputSection *, int> &order) {
   if (ctx.arg.shuffleSections.empty())
     return;
 
-  SmallVector<InputSectionBase *, 0> matched, sections = ctx.inputSections;
+  SmallVector<InputSection *, 0> matched, sections = ctx.inputSections;
   matched.reserve(sections.size());
   for (const auto &patAndSeed : ctx.arg.shuffleSections) {
     matched.clear();
-    for (InputSectionBase *sec : sections)
-      if (patAndSeed.first.match(sec->name))
+    for (InputSection *sec : sections)
+      if (patAndSeed.first.match(sec->name()))
         matched.push_back(sec);
     const uint32_t seed = patAndSeed.second;
     if (seed == UINT32_MAX) {
@@ -1083,15 +1071,15 @@ static void maybeShuffle(Ctx &ctx,
       llvm::shuffle(matched.begin(), matched.end(), g);
     }
     size_t i = 0;
-    for (InputSectionBase *&sec : sections)
-      if (patAndSeed.first.match(sec->name))
+    for (InputSection *&sec : sections)
+      if (patAndSeed.first.match(sec->name()))
         sec = matched[i++];
   }
 
   // Existing priorities are < 0, so use priorities >= 0 for the missing
   // sections.
   int prio = 0;
-  for (InputSectionBase *sec : sections) {
+  for (InputSection *sec : sections) {
     if (order.try_emplace(sec, prio).second)
       ++prio;
   }
@@ -1101,14 +1089,15 @@ static void maybeShuffle(Ctx &ctx,
 // If both --symbol-ordering-file and call graph profile are present, the order
 // file takes precedence, but the call graph profile is still used for symbols
 // that don't appear in the order file.
-static DenseMap<const InputSectionBase *, int> buildSectionOrder(Ctx &ctx) {
-  DenseMap<const InputSectionBase *, int> sectionOrder;
+static DenseMap<const InputSection *, int> buildSectionOrder(Ctx &ctx) {
+  DenseMap<const InputSection *, int> sectionOrder;
   if (ctx.arg.bpStartupFunctionSort || ctx.arg.bpFunctionOrderForCompression ||
-      ctx.arg.bpDataOrderForCompression) {
+      ctx.arg.bpDataOrderForCompression ||
+      !ctx.arg.bpCompressionSortSpecs.empty()) {
     TimeTraceScope timeScope("Balanced Partitioning Section Orderer");
     sectionOrder = runBalancedPartitioning(
         ctx, ctx.arg.bpStartupFunctionSort ? ctx.arg.irpgoProfilePath : "",
-        ctx.arg.bpFunctionOrderForCompression,
+        ctx.arg.bpCompressionSortSpecs, ctx.arg.bpFunctionOrderForCompression,
         ctx.arg.bpDataOrderForCompression,
         ctx.arg.bpCompressionSortStartupFunctions,
         ctx.arg.bpVerboseSectionOrderer);
@@ -1132,32 +1121,45 @@ static DenseMap<const InputSectionBase *, int> buildSectionOrder(Ctx &ctx) {
   for (StringRef s : ctx.arg.symbolOrderingFile)
     symbolOrder.insert({CachedHashStringRef(s), {priority++, false}});
 
-  // Build a map from sections to their priorities.
-  auto addSym = [&](Symbol &sym) {
-    auto it = symbolOrder.find(CachedHashStringRef(sym.getName()));
-    if (it == symbolOrder.end())
-      return;
-    SymbolOrderEntry &ent = it->second;
-    ent.present = true;
+  // We want both global and local symbols. We get the global ones from the
+  // symbol table (in chunks) and iterate the object files for the local ones.
+  // Looking up every symbol in symbolOrder is expensive, so do lookups in
+  // parallel and then process the matches serially.
+  using Matches = SmallVector<std::pair<Symbol *, SymbolOrderEntry *>, 0>;
+  std::vector<std::pair<ArrayRef<Symbol *>, Matches>> work;
+  const size_t chunkSize = 4096;
+  for (ArrayRef<Symbol *> syms = ctx.symtab->getSymbols(); !syms.empty();
+       syms = syms.drop_front(std::min(chunkSize, syms.size())))
+    work.emplace_back(syms.take_front(chunkSize), Matches());
+  for (ELFFileBase *file : ctx.objectFiles)
+    work.emplace_back(file->getLocalSymbols(), Matches());
 
-    maybeWarnUnorderableSymbol(ctx, &sym);
+  // The symbol table chunks from the getSymbols() loop above contain most of
+  // the work in the first few items. Use parallelForEachFineGrained() to
+  // split them over more than one or two threads.
+  parallelForEachFineGrained(work, [&](auto &pair) {
+    auto &[syms, matches] = pair;
+    for (Symbol *sym : syms) {
+      auto it = symbolOrder.find(CachedHashStringRef(sym->getName()));
+      if (it != symbolOrder.end())
+        matches.emplace_back(sym, &it->second);
+    }
+  });
 
-    if (auto *d = dyn_cast<Defined>(&sym)) {
-      if (auto *sec = dyn_cast_or_null<InputSectionBase>(d->section)) {
-        int &priority = sectionOrder[cast<InputSectionBase>(sec)];
-        priority = std::min(priority, ent.priority);
+  for (const auto &[syms, matches] : work) {
+    for (auto [sym, ent] : matches) {
+      ent->present = true;
+
+      maybeWarnUnorderableSymbol(ctx, sym);
+
+      if (auto *d = dyn_cast<Defined>(sym)) {
+        if (auto *sec = d->section) {
+          int &priority = sectionOrder[sec];
+          priority = std::min(priority, ent->priority);
+        }
       }
     }
-  };
-
-  // We want both global and local symbols. We get the global ones from the
-  // symbol table and iterate the object files for the local ones.
-  for (Symbol *sym : ctx.symtab->getSymbols())
-    addSym(*sym);
-
-  for (ELFFileBase *file : ctx.objectFiles)
-    for (Symbol *sym : file->getLocalSymbols())
-      addSym(*sym);
+  }
 
   if (ctx.arg.warnSymbolOrdering)
     for (auto orderEntry : symbolOrder)
@@ -1171,7 +1173,7 @@ static DenseMap<const InputSectionBase *, int> buildSectionOrder(Ctx &ctx) {
 // Sorts the sections in ISD according to the provided section order.
 static void
 sortISDBySectionOrder(Ctx &ctx, InputSectionDescription *isd,
-                      const DenseMap<const InputSectionBase *, int> &order,
+                      const DenseMap<const InputSection *, int> &order,
                       bool executableOutputSection) {
   SmallVector<InputSection *, 0> unorderedSections;
   SmallVector<std::pair<InputSection *, int>, 0> orderedSections;
@@ -1245,7 +1247,7 @@ sortISDBySectionOrder(Ctx &ctx, InputSectionDescription *isd,
 }
 
 static void sortSection(Ctx &ctx, OutputSection &osec,
-                        const DenseMap<const InputSectionBase *, int> &order) {
+                        const DenseMap<const InputSection *, int> &order) {
   StringRef name = osec.name;
 
   // Never sort these.
@@ -1285,9 +1287,9 @@ static void sortSection(Ctx &ctx, OutputSection &osec,
 }
 
 // Sort sections within each InputSectionDescription.
-template <class ELFT> void Writer<ELFT>::sortInputSections() {
+void Writer::sortInputSections() {
   // Assign negative priorities.
-  DenseMap<const InputSectionBase *, int> order = buildSectionOrder(ctx);
+  DenseMap<const InputSection *, int> order = buildSectionOrder(ctx);
   // Assign non-negative priorities due to --shuffle-sections.
   maybeShuffle(ctx, order);
   for (SectionCommand *cmd : ctx.script->sectionCommands)
@@ -1295,7 +1297,7 @@ template <class ELFT> void Writer<ELFT>::sortInputSections() {
       sortSection(ctx, osd->osec, order);
 }
 
-template <class ELFT> void Writer<ELFT>::sortSections() {
+void Writer::sortSections() {
   llvm::TimeTraceScope timeScope("Sort sections");
 
   // Don't sort if using -r. It is not necessary and we want to preserve the
@@ -1332,7 +1334,7 @@ template <class ELFT> void Writer<ELFT>::sortSections() {
   ctx.script->adjustSectionsAfterSorting();
 }
 
-template <class ELFT> void Writer<ELFT>::sortOrphanSections() {
+void Writer::sortOrphanSections() {
   // Orphan sections are sections present in the input files which are
   // not explicitly placed into the output file by the linker script.
   //
@@ -1428,7 +1430,7 @@ static bool compareByFilePosition(InputSection *a, InputSection *b) {
   return aOut->addr < bOut->addr;
 }
 
-template <class ELFT> void Writer<ELFT>::resolveShfLinkOrder() {
+void Writer::resolveShfLinkOrder() {
   llvm::TimeTraceScope timeScope("Resolve SHF_LINK_ORDER");
   for (OutputSection *sec : ctx.outputSections) {
     if (!(sec->flags & SHF_LINK_ORDER))
@@ -1473,7 +1475,7 @@ template <class ELFT> void Writer<ELFT>::resolveShfLinkOrder() {
 
 static void finalizeSynthetic(Ctx &ctx, SyntheticSection *sec) {
   if (sec && sec->isNeeded() && sec->getParent()) {
-    llvm::TimeTraceScope timeScope("Finalize synthetic sections", sec->name);
+    llvm::TimeTraceScope timeScope("Finalize synthetic sections", sec->name());
     sec->finalizeContents();
   }
 }
@@ -1495,15 +1497,14 @@ static void randomizeSectionPadding(Ctx &ctx) {
       if (auto *isd = dyn_cast<InputSectionDescription>(bc)) {
         SmallVector<InputSection *, 0> tmp;
         if (os->ptLoad != curPtLoad) {
-          tmp.push_back(make<RandomizePaddingSection>(
-              ctx, g() % ctx.arg.maxPageSize, os));
+          tmp.push_back(
+              make<PaddingSection>(ctx, g() % ctx.arg.maxPageSize, os));
           curPtLoad = os->ptLoad;
         }
         for (InputSection *isec : isd->sections) {
           // Probability of inserting padding is 1 in 16.
           if (g() % 16 == 0)
-            tmp.push_back(
-                make<RandomizePaddingSection>(ctx, isec->addralign, os));
+            tmp.push_back(make<PaddingSection>(ctx, isec->addralign(), os));
           tmp.push_back(isec);
         }
         isd->sections = std::move(tmp);
@@ -1515,11 +1516,18 @@ static void randomizeSectionPadding(Ctx &ctx) {
 // We need to generate and finalize the content that depends on the address of
 // InputSections. As the generation of the content may also alter InputSection
 // addresses we must converge to a fixed point. We do that here. See the comment
-// in Writer<ELFT>::finalizeSections().
-template <class ELFT> void Writer<ELFT>::finalizeAddressDependentContent() {
+// in Writer::finalizeSections().
+void Writer::finalizeAddressDependentContent() {
   llvm::TimeTraceScope timeScope("Finalize address dependent content");
   AArch64Err843419Patcher a64p(ctx);
   ARMErr657417Patcher a32p(ctx);
+
+  // Transforms that move input sections without reading addresses go here.
+  // After the first assignAddresses, only the loop below may change layout.
+  if (ctx.arg.randomizeSectionPadding)
+    randomizeSectionPadding(ctx);
+  if (ctx.arg.branchToBranch)
+    ctx.target->relaxCFIJumpTables();
   ctx.script->assignAddresses();
 
   // .ARM.exidx and SHF_LINK_ORDER do not require precise addresses, but they
@@ -1528,18 +1536,10 @@ template <class ELFT> void Writer<ELFT>::finalizeAddressDependentContent() {
   // increasing. Anything here must be repeatable, since spilling may change
   // section order.
   const auto finalizeOrderDependentContent = [this] {
-    for (Partition &part : ctx.partitions)
-      finalizeSynthetic(ctx, part.armExidx.get());
+    finalizeSynthetic(ctx, ctx.in.armExidx.get());
     resolveShfLinkOrder();
   };
   finalizeOrderDependentContent();
-
-  // Converts call x@GDPLT to call __tls_get_addr
-  if (ctx.arg.emachine == EM_HEXAGON)
-    hexagonTLSSymbolUpdate(ctx);
-
-  if (ctx.arg.randomizeSectionPadding)
-    randomizeSectionPadding(ctx);
 
   // Iterate until a fixed point is reached, skipping relocatable links since
   // the final addresses are unavailable.
@@ -1574,36 +1574,49 @@ template <class ELFT> void Writer<ELFT>::finalizeAddressDependentContent() {
     if (ctx.in.mipsGot)
       ctx.in.mipsGot->updateAllocSize(ctx);
 
-    for (Partition &part : ctx.partitions) {
-      // The R_AARCH64_AUTH_RELATIVE has a smaller addend field as bits [63:32]
-      // encode the signing schema. We've put relocations in .relr.auth.dyn
-      // during RelocationScanner::processAux, but the target VA for some of
-      // them might be wider than 32 bits. We can only know the final VA at this
-      // point, so move relocations with large values from .relr.auth.dyn to
-      // .rela.dyn. See also AArch64::relocate.
-      if (part.relrAuthDyn) {
-        auto it = llvm::remove_if(
-            part.relrAuthDyn->relocs, [this, &part](const RelativeReloc &elem) {
-              const Relocation &reloc = elem.inputSec->relocs()[elem.relocIdx];
-              if (isInt<32>(reloc.sym->getVA(ctx, reloc.addend)))
-                return false;
-              part.relaDyn->addReloc({R_AARCH64_AUTH_RELATIVE, elem.inputSec,
+    // The R_AARCH64_AUTH_RELATIVE has a smaller addend field as bits [63:32]
+    // encode the signing schema. We've put relocations in .relr.auth.dyn
+    // during RelocationScanner::processAux, but the target VA for some of
+    // them might be wider than 32 bits. We can only know the final VA at this
+    // point, so move relocations with large values from .relr.auth.dyn to
+    // .rela.dyn. See also AArch64::relocate.
+    if (ctx.in.relrAuthDyn) {
+      auto it = llvm::remove_if(
+          ctx.in.relrAuthDyn->relocs, [this](const RelativeReloc &elem) {
+            Relocation &reloc = elem.inputSec->relocs()[elem.relocIdx];
+            if (isInt<32>(reloc.sym->getVA(ctx, reloc.addend)))
+              return false;
+            reloc.expr = R_NONE;
+            ctx.in.relaDyn->addReloc({R_AARCH64_AUTH_RELATIVE, elem.inputSec,
                                       reloc.offset, false, *reloc.sym,
                                       reloc.addend, R_ABS});
-              return true;
-            });
-        changed |= (it != part.relrAuthDyn->relocs.end());
-        part.relrAuthDyn->relocs.erase(it, part.relrAuthDyn->relocs.end());
-      }
-      if (part.relaDyn)
-        changed |= part.relaDyn->updateAllocSize(ctx);
-      if (part.relrDyn)
-        changed |= part.relrDyn->updateAllocSize(ctx);
-      if (part.relrAuthDyn)
-        changed |= part.relrAuthDyn->updateAllocSize(ctx);
-      if (part.memtagGlobalDescriptors)
-        changed |= part.memtagGlobalDescriptors->updateAllocSize(ctx);
+            return true;
+          });
+      changed |= (it != ctx.in.relrAuthDyn->relocs.end());
+      ctx.in.relrAuthDyn->relocs.erase(it, ctx.in.relrAuthDyn->relocs.end());
     }
+    if (ctx.in.relaDyn)
+      changed |= ctx.in.relaDyn->updateAllocSize(ctx);
+    if (ctx.in.relrDyn)
+      changed |= ctx.in.relrDyn->updateAllocSize(ctx);
+    if (ctx.in.relrAuthDyn)
+      changed |= ctx.in.relrAuthDyn->updateAllocSize(ctx);
+    if (ctx.in.dynamic && ctx.in.dynamic->getParent()) {
+      size_t oldSize = ctx.in.dynamic->getSize();
+      finalizeSynthetic(ctx, ctx.in.dynamic.get());
+      changed |= (oldSize != ctx.in.dynamic->getSize());
+    }
+
+    // .rela_iplt_{start,end} mark the start and the end of the section
+    // containing IRELATIVE relocations. Update them on each iteration because
+    // they might be affected by the above move of relocations from
+    // .relr.auth.dyn to .rela.dyn.
+    changed |= updateRelIpltSymbols(ctx);
+
+    if (ctx.in.memtagGlobalDescriptors)
+      changed |= ctx.in.memtagGlobalDescriptors->updateAllocSize(ctx);
+    if (ctx.in.ehFrameHdr && ctx.in.ehFrameHdr->isNeeded())
+      changed |= ctx.in.ehFrameHdr->updateAllocSize(ctx);
 
     std::pair<const OutputSection *, const Defined *> changes =
         ctx.script->assignAddresses();
@@ -1627,6 +1640,9 @@ template <class ELFT> void Writer<ELFT>::finalizeAddressDependentContent() {
       // Spilling can change relative section order.
       finalizeOrderDependentContent();
     }
+    // Break to avoid duplicate diagnostics from the loop.
+    if (errCount(ctx))
+      break;
   }
   if (!ctx.arg.relocatable)
     ctx.target->finalizeRelax(pass);
@@ -1678,33 +1694,29 @@ static void fixSymbolsAfterShrinking(Ctx &ctx) {
       if (!def)
         return;
 
-      const SectionBase *sec = def->section;
-      if (!sec)
+      // deleteFallThruJmpInsn sets nopFiller after dropping a 5-byte jmp.
+      const InputSection *inputSec = def->section;
+      if (!inputSec || !inputSec->nopFiller)
         return;
 
-      const InputSectionBase *inputSec = dyn_cast<InputSectionBase>(sec);
-      if (!inputSec || !inputSec->bytesDropped)
-        return;
-
-      const size_t OldSize = inputSec->content().size();
-      const size_t NewSize = OldSize - inputSec->bytesDropped;
+      const size_t bytesDropped = 5;
+      const size_t NewSize = inputSec->size;
+      const size_t OldSize = NewSize + bytesDropped;
 
       if (def->value > NewSize && def->value <= OldSize) {
-        LLVM_DEBUG(llvm::dbgs()
-                   << "Moving symbol " << Sym->getName() << " from "
-                   << def->value << " to "
-                   << def->value - inputSec->bytesDropped << " bytes\n");
-        def->value -= inputSec->bytesDropped;
+        LLVM_DEBUG(llvm::dbgs() << "Moving symbol " << Sym->getName()
+                                << " from " << def->value << " to "
+                                << def->value - bytesDropped << " bytes\n");
+        def->value -= bytesDropped;
         return;
       }
 
       if (def->value + def->size > NewSize && def->value <= OldSize &&
           def->value + def->size <= OldSize) {
-        LLVM_DEBUG(llvm::dbgs()
-                   << "Shrinking symbol " << Sym->getName() << " from "
-                   << def->size << " to " << def->size - inputSec->bytesDropped
-                   << " bytes\n");
-        def->size -= inputSec->bytesDropped;
+        LLVM_DEBUG(llvm::dbgs() << "Shrinking symbol " << Sym->getName()
+                                << " from " << def->size << " to "
+                                << def->size - bytesDropped << " bytes\n");
+        def->size -= bytesDropped;
       }
     });
   }
@@ -1714,7 +1726,7 @@ static void fixSymbolsAfterShrinking(Ctx &ctx) {
 // jumps and shrink jump instructions after basic block reordering.  This
 // relaxation pass does that.  It is only enabled when --optimize-bb-jumps
 // option is used.
-template <class ELFT> void Writer<ELFT>::optimizeBasicBlockJumps() {
+void Writer::optimizeBasicBlockJumps() {
   assert(ctx.arg.optimizeBBJumps);
   SmallVector<InputSection *, 0> storage;
 
@@ -1736,7 +1748,7 @@ template <class ELFT> void Writer<ELFT>::optimizeBasicBlockJumps() {
     for (size_t i = 0, e = sections.size(); i != e; ++i) {
       InputSection *next = i + 1 < sections.size() ? sections[i + 1] : nullptr;
       InputSection &sec = *sections[i];
-      numDeleted += ctx.target->deleteFallThruJmpInsn(sec, sec.file, next);
+      numDeleted += ctx.target->deleteFallThruJmpInsn(sec, next);
     }
     if (numDeleted > 0) {
       ctx.script->assignAddresses();
@@ -1746,10 +1758,23 @@ template <class ELFT> void Writer<ELFT>::optimizeBasicBlockJumps() {
   }
 
   fixSymbolsAfterShrinking(ctx);
+}
 
-  for (OutputSection *osec : ctx.outputSections)
-    for (InputSection *is : getInputSections(*osec, storage))
-      is->trim();
+// Sections that finalizeAddressDependentContent may add to.
+static bool mayGrowLate(Ctx &ctx, SyntheticSection *sec) {
+  // relaxOnce may add GOT entries that need relative relocations.
+  if (ctx.arg.isPic && ctx.in.got && ctx.in.got->hasDeferredEntries &&
+      sec == (ctx.in.relrDyn
+                  ? static_cast<SyntheticSection *>(ctx.in.relrDyn.get())
+                  : ctx.in.relaDyn.get()))
+    return true;
+  if (sec != ctx.in.relaDyn.get())
+    return false;
+  // Relocations may move here from .relr.auth.dyn.
+  if (ctx.in.relrAuthDyn && ctx.in.relrAuthDyn->isNeeded())
+    return true;
+  // PPC64PILongBranchThunk adds a relative relocation for its .branch_lt entry.
+  return ctx.in.ppc64LongBranchTarget && ctx.arg.picThunk;
 }
 
 // In order to allow users to manipulate linker-synthesized sections,
@@ -1763,31 +1788,29 @@ template <class ELFT> void Writer<ELFT>::optimizeBasicBlockJumps() {
 //
 // To deal with the above problem, this function is called after
 // scanRelocations is called to remove synthetic sections that turn
-// out to be empty.
+// out to be empty. It runs before finalizeAddressDependentContent, which may
+// add to a section mayGrowLate reports.
 static void removeUnusedSyntheticSections(Ctx &ctx) {
   // All input synthetic sections that can be empty are placed after
   // all regular ones. Reverse iterate to find the first synthetic section
   // after a non-synthetic one which will be our starting point.
   auto start =
-      llvm::find_if(llvm::reverse(ctx.inputSections), [](InputSectionBase *s) {
+      llvm::find_if(llvm::reverse(ctx.inputSections), [](InputSection *s) {
         return !isa<SyntheticSection>(s);
       }).base();
 
   // Remove unused synthetic sections from ctx.inputSections;
-  DenseSet<InputSectionBase *> unused;
+  DenseSet<InputSection *> unused;
   auto end =
-      std::remove_if(start, ctx.inputSections.end(), [&](InputSectionBase *s) {
+      std::remove_if(start, ctx.inputSections.end(), [&](InputSection *s) {
         auto *sec = cast<SyntheticSection>(s);
-        if (sec->getParent() && sec->isNeeded())
-          return false;
-        // .relr.auth.dyn relocations may be moved to .rela.dyn in
-        // finalizeAddressDependentContent, making .rela.dyn no longer empty.
-        // Conservatively keep .rela.dyn. .relr.auth.dyn can be made empty, but
-        // we would fail to remove it here.
-        if (ctx.arg.emachine == EM_AARCH64 && ctx.arg.relrPackDynRelocs &&
-            sec == ctx.mainPart->relaDyn.get())
+        if ((sec->getParent() && sec->isNeeded()) || mayGrowLate(ctx, sec))
           return false;
         unused.insert(sec);
+        // LinkerScript::discard clears the parent. Losing later additions to
+        // such a section is intended.
+        if (sec->getParent())
+          ctx.removedSyntheticSections.push_back(sec);
         return true;
       });
   ctx.inputSections.erase(end, ctx.inputSections.end());
@@ -1799,15 +1822,14 @@ static void removeUnusedSyntheticSections(Ctx &ctx) {
       for (SectionCommand *cmd : osec->commands)
         if (auto *isd = dyn_cast<InputSectionDescription>(cmd))
           llvm::erase_if(isd->sections, [&](InputSection *isec) {
-            return unused.count(isec);
+            return unused.contains(isec);
           });
-  llvm::erase_if(ctx.script->orphanSections, [&](const InputSectionBase *sec) {
-    return unused.count(sec);
-  });
+  llvm::erase_if(ctx.script->orphanSections,
+                 [&](const InputSection *sec) { return unused.contains(sec); });
 }
 
 // Create output section objects and add them to OutputSections.
-template <class ELFT> void Writer<ELFT>::finalizeSections() {
+void Writer::finalizeSections() {
   if (!ctx.arg.relocatable) {
     ctx.out.preinitArray = findSection(ctx, ".preinit_array");
     ctx.out.initArray = findSection(ctx, ".init_array");
@@ -1825,10 +1847,10 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
     // It should be okay as no one seems to care about the type.
     // Even the author of gold doesn't remember why gold behaves that way.
     // https://sourceware.org/ml/binutils/2002-03/msg00360.html
-    if (ctx.mainPart->dynamic->parent) {
+    if (ctx.in.dynamic->parent) {
       Symbol *s = ctx.symtab->addSymbol(Defined{
-          ctx, ctx.internalFile, "_DYNAMIC", STB_WEAK, STV_HIDDEN, STT_NOTYPE,
-          /*value=*/0, /*size=*/0, ctx.mainPart->dynamic.get()});
+          ctx.internalFile, "_DYNAMIC", STB_WEAK, STV_HIDDEN, STT_NOTYPE,
+          /*value=*/0, /*size=*/0, ctx.in.dynamic.get()});
       s->isUsedInRegularObj = true;
     }
 
@@ -1869,7 +1891,7 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
       // define _TLS_MODULE_BASE_ relative to the first TLS section.
       Symbol *s = ctx.symtab->find("_TLS_MODULE_BASE_");
       if (s && s->isUndefined()) {
-        s->resolve(ctx, Defined{ctx, ctx.internalFile, StringRef(), STB_GLOBAL,
+        s->resolve(ctx, Defined{ctx.internalFile, StringRef(), STB_GLOBAL,
                                 STV_HIDDEN, STT_TLS, /*value=*/0, 0,
                                 /*section=*/nullptr});
         ctx.sym.tlsModuleBase = cast<Defined>(s);
@@ -1881,8 +1903,7 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
     // earlier.
     {
       llvm::TimeTraceScope timeScope("Finalize .eh_frame");
-      for (Partition &part : ctx.partitions)
-        finalizeSynthetic(ctx, part.ehFrame.get());
+      finalizeSynthetic(ctx, ctx.in.ehFrame.get());
     }
   }
 
@@ -1895,8 +1916,6 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
 
   demoteSymbolsAndComputeIsPreemptible(ctx);
 
-  if (ctx.arg.copyRelocs && ctx.arg.discard != DiscardPolicy::None)
-    markUsedLocalSymbols<ELFT>(ctx);
   demoteAndCopyLocalSymbols(ctx);
 
   if (ctx.arg.copyRelocs)
@@ -1912,7 +1931,39 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
     // that we can correctly decide if a dynamic relocation is needed. This is
     // called after processSymbolAssignments() because it needs to know whether
     // a linker-script-defined symbol is absolute.
-    scanRelocations<ELFT>(ctx);
+    scanRelocations(ctx);
+
+    // Process symbols referenced by the embedded unoptimized part of dynamic
+    // debugging. Report references to undefined symbols and ensure that
+    // references to shared symbols have PLT/GOT entries as appropriate.
+    if (ctx.hasDynDbg) {
+      InputSection *unknownSec = make<InputSection>(
+          ctx.internalFile, dynDbgSecName, 0, 0, 0, 0, ArrayRef<uint8_t>());
+      for (Symbol *sym : ctx.symtab->getSymbols()) {
+        if (!sym->isDynDbgRef)
+          continue;
+
+        if (sym->isUndefined()) {
+          // Report against the referencing dynamic debugging section when the
+          // symbol's file has one.
+          auto *dbgObj = dyn_cast<ObjFile>(sym->file);
+          InputSection *isec = dbgObj && dbgObj->dynDbgSec
+                                   ? dbgObj->dynDbgSec.get()
+                                   : unknownSec;
+          maybeReportUndefined(ctx, cast<Undefined>(*sym), *isec, 0);
+          continue;
+        }
+
+        // Ensure there are PLT/GOT entries for references to shared symbols.
+        if (sym->isShared() && sym->isUsedInRegularObj && sym->dsoDefined) {
+          if (sym->isFunc())
+            sym->setFlags(NEEDS_PLT);
+          else if (sym->isObject())
+            sym->setFlags(NEEDS_GOT);
+        }
+      }
+    }
+
     reportUndefinedSymbols(ctx);
     postScanRelocations(ctx);
 
@@ -1943,7 +1994,7 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
       for (SharedFile *file : ctx.sharedFiles) {
         bool allNeededIsKnown =
             llvm::all_of(file->dtNeeded, [&](StringRef needed) {
-              return ctx.symtab->soNames.count(CachedHashStringRef(needed));
+              return ctx.symtab->soNames.contains(CachedHashStringRef(needed));
             });
         if (!allNeededIsKnown)
           continue;
@@ -1967,6 +2018,8 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
 
   {
     llvm::TimeTraceScope timeScope("Add symbols to symtabs");
+    if (ctx.in.symTab)
+      ctx.in.symTab->markGlobalPart();
     // Now that we have defined all possible global symbols including linker-
     // synthesized ones. Visit all symbols to give the finishing touches.
     for (Symbol *sym : ctx.symtab->getSymbols()) {
@@ -1974,31 +2027,21 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
         continue;
       if (!ctx.arg.relocatable)
         sym->binding = sym->computeBinding(ctx);
-      if (ctx.in.symTab)
+      if (ctx.in.symTab &&
+          (!ctx.arg.retainSymbols || retainKeepsInSymtab(ctx, *sym)))
         ctx.in.symTab->addSymbol(sym);
 
       // computeBinding might localize a symbol that was considered exported
       // but then synthesized as hidden (e.g. _DYNAMIC).
       if ((sym->isExported || sym->isPreemptible) && !sym->isLocal()) {
-        ctx.partitions[sym->partition - 1].dynSymTab->addSymbol(sym);
+        ctx.in.dynSymTab->addSymbol(sym);
         if (auto *file = dyn_cast<SharedFile>(sym->file))
           if (file->isNeeded && !sym->isUndefined())
             addVerneed(ctx, *sym);
       }
     }
-
-    // We also need to scan the dynamic relocation tables of the other
-    // partitions and add any referenced symbols to the partition's dynsym.
-    for (Partition &part :
-         MutableArrayRef<Partition>(ctx.partitions).slice(1)) {
-      DenseSet<Symbol *> syms;
-      for (const SymbolTableEntry &e : part.dynSymTab->getSymbols())
-        syms.insert(e.sym);
-      for (DynamicReloc &reloc : part.relaDyn->relocs)
-        if (reloc.sym && reloc.needsDynSymIndex() &&
-            syms.insert(reloc.sym).second)
-          part.dynSymTab->addSymbol(reloc.sym);
-    }
+    if (ctx.in.symTab && !ctx.arg.relocatable)
+      ctx.in.symTab->maybeAddSttFile();
   }
 
   if (ctx.in.mipsGot)
@@ -2031,52 +2074,38 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
       sec->addrExpr = [=] { return i->second; };
   }
 
-  // With the ctx.outputSections available check for GDPLT relocations
-  // and add __tls_get_addr symbol if needed.
-  if (ctx.arg.emachine == EM_HEXAGON &&
-      hexagonNeedsTLSSymbol(ctx.outputSections)) {
-    Symbol *sym =
-        ctx.symtab->addSymbol(Undefined{ctx.internalFile, "__tls_get_addr",
-                                        STB_GLOBAL, STV_DEFAULT, STT_NOTYPE});
-    sym->isPreemptible = true;
-    ctx.partitions[0].dynSymTab->addSymbol(sym);
-  }
-
   // This is a bit of a hack. A value of 0 means undef, so we set it
   // to 1 to make __ehdr_start defined. The section number is not
   // particularly relevant.
   ctx.out.elfHeader->sectionIndex = 1;
-  ctx.out.elfHeader->size = sizeof(typename ELFT::Ehdr);
+  ctx.out.elfHeader->size =
+      ctx.arg.is64 ? sizeof(ELF64LE::Ehdr) : sizeof(ELF32LE::Ehdr);
 
   // Binary and relocatable output does not have PHDRS.
   // The headers have to be created before finalize as that can influence the
   // image base and the dynamic section on mips includes the image base.
   if (!ctx.arg.relocatable && !ctx.arg.oFormatBinary) {
-    for (Partition &part : ctx.partitions) {
-      part.phdrs = ctx.script->hasPhdrsCommands() ? ctx.script->createPhdrs()
-                                                  : createPhdrs(part);
-      if (ctx.arg.emachine == EM_ARM) {
-        // PT_ARM_EXIDX is the ARM EHABI equivalent of PT_GNU_EH_FRAME
-        addPhdrForSection(part, SHT_ARM_EXIDX, PT_ARM_EXIDX, PF_R);
-      }
-      if (ctx.arg.emachine == EM_MIPS) {
-        // Add separate segments for MIPS-specific sections.
-        addPhdrForSection(part, SHT_MIPS_REGINFO, PT_MIPS_REGINFO, PF_R);
-        addPhdrForSection(part, SHT_MIPS_OPTIONS, PT_MIPS_OPTIONS, PF_R);
-        addPhdrForSection(part, SHT_MIPS_ABIFLAGS, PT_MIPS_ABIFLAGS, PF_R);
-      }
-      if (ctx.arg.emachine == EM_RISCV)
-        addPhdrForSection(part, SHT_RISCV_ATTRIBUTES, PT_RISCV_ATTRIBUTES,
-                          PF_R);
+    ctx.phdrs = ctx.script->hasPhdrsCommands() ? ctx.script->createPhdrs()
+                                               : createPhdrs();
+    if (ctx.arg.emachine == EM_ARM) {
+      // PT_ARM_EXIDX is the ARM EHABI equivalent of PT_GNU_EH_FRAME
+      addPhdrForSection(SHT_ARM_EXIDX, PT_ARM_EXIDX, PF_R);
     }
+    if (ctx.arg.emachine == EM_MIPS) {
+      // Add separate segments for MIPS-specific sections.
+      addPhdrForSection(SHT_MIPS_REGINFO, PT_MIPS_REGINFO, PF_R);
+      addPhdrForSection(SHT_MIPS_OPTIONS, PT_MIPS_OPTIONS, PF_R);
+      addPhdrForSection(SHT_MIPS_ABIFLAGS, PT_MIPS_ABIFLAGS, PF_R);
+    }
+    if (ctx.arg.emachine == EM_RISCV)
+      addPhdrForSection(SHT_RISCV_ATTRIBUTES, PT_RISCV_ATTRIBUTES, PF_R);
     ctx.out.programHeaders->size =
-        sizeof(Elf_Phdr) * ctx.mainPart->phdrs.size();
+        (ctx.arg.is64 ? sizeof(ELF64LE::Phdr) : sizeof(ELF32LE::Phdr)) *
+        ctx.phdrs.size();
 
     // Find the TLS segment. This happens before the section layout loop so that
-    // Android relocation packing can look up TLS symbol addresses. We only need
-    // to care about the main partition here because all TLS symbols were moved
-    // to the main partition (see MarkLive.cpp).
-    for (auto &p : ctx.mainPart->phdrs)
+    // Android relocation packing can look up TLS symbol addresses.
+    for (auto &p : ctx.phdrs)
       if (p->p_type == PT_TLS)
         ctx.tlsPhdr = p.get();
   }
@@ -2087,7 +2116,7 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
 
   if (ctx.script->noCrossRefs.size()) {
     llvm::TimeTraceScope timeScope("Check NOCROSSREFS");
-    checkNoCrossRefs<ELFT>(ctx);
+    checkNoCrossRefs(ctx);
   }
 
   {
@@ -2095,7 +2124,11 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
 
     finalizeSynthetic(ctx, ctx.in.bss.get());
     finalizeSynthetic(ctx, ctx.in.bssRelRo.get());
-    finalizeSynthetic(ctx, ctx.in.symTabShndx.get());
+    // adjustOutputSections may have dropped enough empty output sections for
+    // isNeeded() to turn false after this section was kept by
+    // removeUnusedSyntheticSections. Still set sh_link.
+    if (auto shndx = ctx.in.symTabShndx.get(); shndx && shndx->getParent())
+      shndx->finalizeContents();
     finalizeSynthetic(ctx, ctx.in.shStrTab.get());
     finalizeSynthetic(ctx, ctx.in.strTab.get());
     finalizeSynthetic(ctx, ctx.in.got.get());
@@ -2106,35 +2139,21 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
     finalizeSynthetic(ctx, ctx.in.plt.get());
     finalizeSynthetic(ctx, ctx.in.iplt.get());
     finalizeSynthetic(ctx, ctx.in.ppc32Got2.get());
-    finalizeSynthetic(ctx, ctx.in.partIndex.get());
 
     // Dynamic section must be the last one in this list and dynamic
     // symbol table section (dynSymTab) must be the first one.
-    for (Partition &part : ctx.partitions) {
-      if (part.relaDyn) {
-        part.relaDyn->mergeRels();
-        // Compute DT_RELACOUNT to be used by part.dynamic.
-        part.relaDyn->partitionRels();
-        finalizeSynthetic(ctx, part.relaDyn.get());
-      }
-      if (part.relrDyn) {
-        part.relrDyn->mergeRels();
-        finalizeSynthetic(ctx, part.relrDyn.get());
-      }
-      if (part.relrAuthDyn) {
-        part.relrAuthDyn->mergeRels();
-        finalizeSynthetic(ctx, part.relrAuthDyn.get());
-      }
+    finalizeSynthetic(ctx, ctx.in.relaDyn.get());
+    finalizeSynthetic(ctx, ctx.in.relrDyn.get());
+    finalizeSynthetic(ctx, ctx.in.relrAuthDyn.get());
 
-      finalizeSynthetic(ctx, part.dynSymTab.get());
-      finalizeSynthetic(ctx, part.gnuHashTab.get());
-      finalizeSynthetic(ctx, part.hashTab.get());
-      finalizeSynthetic(ctx, part.verDef.get());
-      finalizeSynthetic(ctx, part.ehFrameHdr.get());
-      finalizeSynthetic(ctx, part.verSym.get());
-      finalizeSynthetic(ctx, part.verNeed.get());
-      finalizeSynthetic(ctx, part.dynamic.get());
-    }
+    finalizeSynthetic(ctx, ctx.in.dynSymTab.get());
+    finalizeSynthetic(ctx, ctx.in.gnuHashTab.get());
+    finalizeSynthetic(ctx, ctx.in.hashTab.get());
+    finalizeSynthetic(ctx, ctx.in.verDef.get());
+    finalizeSynthetic(ctx, ctx.in.ehFrameHdr.get());
+    finalizeSynthetic(ctx, ctx.in.verSym.get());
+    finalizeSynthetic(ctx, ctx.in.verNeed.get());
+    finalizeSynthetic(ctx, ctx.in.dynamic.get());
   }
 
   if (!ctx.script->hasSectionsCommand && !ctx.arg.relocatable)
@@ -2162,6 +2181,10 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
   //    sometimes using forward symbol declarations. We want to set the correct
   //    values. They also might change after adding the thunks.
   finalizeAddressDependentContent();
+
+  // A section dropped as unneeded must have stayed unneeded.
+  assert(llvm::none_of(ctx.removedSyntheticSections,
+                       [](SyntheticSection *sec) { return sec->isNeeded(); }));
 
   // All information needed for OutputSection part of Map file is available.
   if (errCount(ctx))
@@ -2200,7 +2223,7 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
 // Ensure data sections are not mixed with executable sections when
 // --execute-only is used. --execute-only make pages executable but not
 // readable.
-template <class ELFT> void Writer<ELFT>::checkExecuteOnly() {
+void Writer::checkExecuteOnly() {
   if (!ctx.arg.executeOnly)
     return;
 
@@ -2216,7 +2239,7 @@ template <class ELFT> void Writer<ELFT>::checkExecuteOnly() {
 
 // Check which input sections of RX output sections don't have the
 // SHF_AARCH64_PURECODE or SHF_ARM_PURECODE flag set.
-template <class ELFT> void Writer<ELFT>::checkExecuteOnlyReport() {
+void Writer::checkExecuteOnlyReport() {
   if (ctx.arg.zExecuteOnlyReport == ReportPolicy::None)
     return;
 
@@ -2247,7 +2270,7 @@ template <class ELFT> void Writer<ELFT>::checkExecuteOnlyReport() {
 
 // The linker is expected to define SECNAME_start and SECNAME_end
 // symbols for a few sections. This function defines them.
-template <class ELFT> void Writer<ELFT>::addStartEndSymbols() {
+void Writer::addStartEndSymbols() {
   // If the associated output section does not exist, there is ambiguity as to
   // how we define _start and _end symbols for an init/fini section. Users
   // expect no "undefined symbol" linker errors and loaders expect equal
@@ -2281,8 +2304,7 @@ template <class ELFT> void Writer<ELFT>::addStartEndSymbols() {
 // __stop_<secname> symbols. They are at beginning and end of the section,
 // respectively. This is not requested by the ELF standard, but GNU ld and
 // gold provide the feature, and used by many programs.
-template <class ELFT>
-void Writer<ELFT>::addStartStopSymbols(OutputSection &osec) {
+void Writer::addStartStopSymbols(OutputSection &osec) {
   StringRef s = osec.name;
   if (!isValidCIdentifier(s))
     return;
@@ -2318,17 +2340,12 @@ static uint64_t computeFlags(Ctx &ctx, uint64_t flags) {
 
 // Decide which program headers to create and which sections to include in each
 // one.
-template <class ELFT>
-SmallVector<std::unique_ptr<PhdrEntry>, 0>
-Writer<ELFT>::createPhdrs(Partition &part) {
+SmallVector<std::unique_ptr<PhdrEntry>, 0> Writer::createPhdrs() {
   SmallVector<std::unique_ptr<PhdrEntry>, 0> ret;
   auto addHdr = [&, &ctx = ctx](unsigned type, unsigned flags) -> PhdrEntry * {
     ret.push_back(std::make_unique<PhdrEntry>(ctx, type, flags));
     return ret.back().get();
   };
-
-  unsigned partNo = part.getNumber(ctx);
-  bool isMain = partNo == 1;
 
   // Add the first PT_LOAD segment for regular output sections.
   uint64_t flags = computeFlags(ctx, PF_R);
@@ -2339,64 +2356,43 @@ Writer<ELFT>::createPhdrs(Partition &part) {
   if (!ctx.arg.nmagic && !ctx.arg.omagic) {
     // The first phdr entry is PT_PHDR which describes the program header
     // itself.
-    if (isMain)
-      addHdr(PT_PHDR, PF_R)->add(ctx.out.programHeaders.get());
-    else
-      addHdr(PT_PHDR, PF_R)->add(part.programHeaders->getParent());
+    addHdr(PT_PHDR, PF_R)->add(ctx.out.programHeaders.get());
 
     // PT_INTERP must be the second entry if exists.
-    if (OutputSection *cmd = findSection(ctx, ".interp", partNo))
+    if (OutputSection *cmd = findSection(ctx, ".interp"))
       addHdr(PT_INTERP, cmd->getPhdrFlags())->add(cmd);
 
     // Add the headers. We will remove them if they don't fit.
-    // In the other partitions the headers are ordinary sections, so they don't
-    // need to be added here.
-    if (isMain) {
-      load = addHdr(PT_LOAD, flags);
-      load->add(ctx.out.elfHeader.get());
-      load->add(ctx.out.programHeaders.get());
-    }
+    load = addHdr(PT_LOAD, flags);
+    load->add(ctx.out.elfHeader.get());
+    load->add(ctx.out.programHeaders.get());
   }
 
-  // PT_GNU_RELRO includes all sections that should be marked as
-  // read-only by dynamic linker after processing relocations.
-  // Current dynamic loaders only support one PT_GNU_RELRO PHDR, give
-  // an error message if more than one PT_GNU_RELRO PHDR is required.
-  auto relRo = std::make_unique<PhdrEntry>(ctx, PT_GNU_RELRO, PF_R);
-  bool inRelroPhdr = false;
-  OutputSection *relroEnd = nullptr;
+  // PT_GNU_RELRO includes all sections that should be marked as read-only by
+  // dynamic linker after processing relocations. Create one PT_GNU_RELRO for
+  // each run of contiguous relro sections. No diagnostics even if some loaders
+  // only honor one PT_GNU_RELRO.
+  SmallVector<std::unique_ptr<PhdrEntry>, 0> relRos;
+  SmallPtrSet<OutputSection *, 1> relroEnds;
+  PhdrEntry *activeRelRo = nullptr;
   for (OutputSection *sec : ctx.outputSections) {
-    if (sec->partition != partNo || !needsPtLoad(sec))
+    if (!needsPtLoad(sec))
       continue;
     if (isRelroSection(ctx, sec)) {
-      inRelroPhdr = true;
-      if (!relroEnd)
-        relRo->add(sec);
-      else
-        ErrAlways(ctx) << "section: " << sec->name
-                       << " is not contiguous with other relro" << " sections";
-    } else if (inRelroPhdr) {
-      inRelroPhdr = false;
-      relroEnd = sec;
+      if (!activeRelRo) {
+        relRos.push_back(std::make_unique<PhdrEntry>(ctx, PT_GNU_RELRO, PF_R));
+        activeRelRo = relRos.back().get();
+      }
+      activeRelRo->add(sec);
+    } else if (activeRelRo) {
+      activeRelRo = nullptr;
+      relroEnds.insert(sec);
     }
   }
-  relRo->p_align = 1;
 
   for (OutputSection *sec : ctx.outputSections) {
     if (!needsPtLoad(sec))
       continue;
-
-    // Normally, sections in partitions other than the current partition are
-    // ignored. But partition number 255 is a special case: it contains the
-    // partition end marker (.part.end). It needs to be added to the main
-    // partition so that a segment is created for it in the main partition,
-    // which will cause the dynamic loader to reserve space for the other
-    // partitions.
-    if (sec->partition != partNo) {
-      if (isMain && sec->partition == 255)
-        addHdr(PT_LOAD, computeFlags(ctx, sec->getPhdrFlags()))->add(sec);
-      continue;
-    }
 
     // Segments are contiguous memory regions that has the same attributes
     // (e.g. executable or writable). There is one phdr for each segment.
@@ -2430,7 +2426,7 @@ Writer<ELFT>::createPhdrs(Partition &part) {
 
     bool sameLMARegion =
         load && !sec->lmaExpr && sec->lmaRegion == load->firstSec->lmaRegion;
-    if (load && sec != relroEnd &&
+    if (load && !relroEnds.contains(sec) &&
         sec->memRegion == load->firstSec->memRegion &&
         (sameLMARegion || load->lastSec == ctx.out.programHeaders.get()) &&
         (ctx.script->hasSectionsCommand || sec->type == SHT_NOBITS ||
@@ -2447,38 +2443,40 @@ Writer<ELFT>::createPhdrs(Partition &part) {
   // Add a TLS segment if any.
   auto tlsHdr = std::make_unique<PhdrEntry>(ctx, PT_TLS, PF_R);
   for (OutputSection *sec : ctx.outputSections)
-    if (sec->partition == partNo && sec->flags & SHF_TLS)
+    if (sec->flags & SHF_TLS)
       tlsHdr->add(sec);
   if (tlsHdr->firstSec)
     ret.push_back(std::move(tlsHdr));
 
   // Add an entry for .dynamic.
-  if (OutputSection *sec = part.dynamic->getParent())
-    addHdr(PT_DYNAMIC, sec->getPhdrFlags())->add(sec);
+  if (ctx.in.dynamic)
+    if (OutputSection *sec = ctx.in.dynamic->getParent())
+      addHdr(PT_DYNAMIC, sec->getPhdrFlags())->add(sec);
 
-  if (relRo->firstSec)
-    ret.push_back(std::move(relRo));
+  for (std::unique_ptr<PhdrEntry> &phdr : relRos) {
+    phdr->p_align = 1;
+    ret.push_back(std::move(phdr));
+  }
 
   // PT_GNU_EH_FRAME is a special section pointing on .eh_frame_hdr.
-  if (part.ehFrame->isNeeded() && part.ehFrameHdr &&
-      part.ehFrame->getParent() && part.ehFrameHdr->getParent())
-    addHdr(PT_GNU_EH_FRAME, part.ehFrameHdr->getParent()->getPhdrFlags())
-        ->add(part.ehFrameHdr->getParent());
+  if (ctx.in.ehFrameHdr && ctx.in.ehFrameHdr->isNeeded())
+    addHdr(PT_GNU_EH_FRAME, ctx.in.ehFrameHdr->getParent()->getPhdrFlags())
+        ->add(ctx.in.ehFrameHdr->getParent());
 
   if (ctx.arg.osabi == ELFOSABI_OPENBSD) {
     // PT_OPENBSD_MUTABLE makes the dynamic linker fill the segment with
     // zero data, like bss, but it can be treated differently.
-    if (OutputSection *cmd = findSection(ctx, ".openbsd.mutable", partNo))
+    if (OutputSection *cmd = findSection(ctx, ".openbsd.mutable"))
       addHdr(PT_OPENBSD_MUTABLE, cmd->getPhdrFlags())->add(cmd);
 
     // PT_OPENBSD_RANDOMIZE makes the dynamic linker fill the segment
     // with random data.
-    if (OutputSection *cmd = findSection(ctx, ".openbsd.randomdata", partNo))
+    if (OutputSection *cmd = findSection(ctx, ".openbsd.randomdata"))
       addHdr(PT_OPENBSD_RANDOMIZE, cmd->getPhdrFlags())->add(cmd);
 
     // PT_OPENBSD_SYSCALLS makes the kernel and dynamic linker register
     // system call sites.
-    if (OutputSection *cmd = findSection(ctx, ".openbsd.syscalls", partNo))
+    if (OutputSection *cmd = findSection(ctx, ".openbsd.syscalls"))
       addHdr(PT_OPENBSD_SYSCALLS, cmd->getPhdrFlags())->add(cmd);
   }
 
@@ -2505,15 +2503,13 @@ Writer<ELFT>::createPhdrs(Partition &part) {
   if (ctx.arg.zWxneeded)
     addHdr(PT_OPENBSD_WXNEEDED, PF_X);
 
-  if (OutputSection *cmd = findSection(ctx, ".note.gnu.property", partNo))
+  if (OutputSection *cmd = findSection(ctx, ".note.gnu.property"))
     addHdr(PT_GNU_PROPERTY, PF_R)->add(cmd);
 
   // Create one PT_NOTE per a group of contiguous SHT_NOTE sections with the
   // same alignment.
   PhdrEntry *note = nullptr;
   for (OutputSection *sec : ctx.outputSections) {
-    if (sec->partition != partNo)
-      continue;
     if (sec->type == SHT_NOTE && (sec->flags & SHF_ALLOC)) {
       if (!note || sec->lmaExpr || note->lastSec->addralign != sec->addralign)
         note = addHdr(PT_NOTE, PF_R);
@@ -2525,25 +2521,23 @@ Writer<ELFT>::createPhdrs(Partition &part) {
   return ret;
 }
 
-template <class ELFT>
-void Writer<ELFT>::addPhdrForSection(Partition &part, unsigned shType,
-                                     unsigned pType, unsigned pFlags) {
-  unsigned partNo = part.getNumber(ctx);
+void Writer::addPhdrForSection(unsigned shType, unsigned pType,
+                               unsigned pFlags) {
   auto i = llvm::find_if(ctx.outputSections, [=](OutputSection *cmd) {
-    return cmd->partition == partNo && cmd->type == shType;
+    return cmd->type == shType;
   });
   if (i == ctx.outputSections.end())
     return;
 
   auto entry = std::make_unique<PhdrEntry>(ctx, pType, pFlags);
   entry->add(*i);
-  part.phdrs.push_back(std::move(entry));
+  ctx.phdrs.push_back(std::move(entry));
 }
 
 // Place the first section of each PT_LOAD to a different page (of maxPageSize).
 // This is achieved by assigning an alignment expression to addrExpr of each
 // such section.
-template <class ELFT> void Writer<ELFT>::fixSectionAlignments() {
+void Writer::fixSectionAlignments() {
   const PhdrEntry *prev;
   auto pageAlign = [&, &ctx = this->ctx](const PhdrEntry *p) {
     OutputSection *cmd = p->firstSec;
@@ -2558,16 +2552,9 @@ template <class ELFT> void Writer<ELFT>::fixSectionAlignments() {
       // between an executable segment and a non-executable segment. We align to
       // the next maximum page size boundary on transitions between executable
       // and non-executable segments.
-      //
-      // SHT_LLVM_PART_EHDR marks the start of a partition. The partition
-      // sections will be extracted to a separate file. Align to the next
-      // maximum page size boundary so that we can find the ELF header at the
-      // start. We cannot benefit from overlapping p_offset ranges with the
-      // previous segment anyway.
       if (ctx.arg.zSeparate == SeparateSegmentKind::Loadable ||
           (ctx.arg.zSeparate == SeparateSegmentKind::Code && prev &&
-           (prev->p_flags & PF_X) != (p->p_flags & PF_X)) ||
-          cmd->type == SHT_LLVM_PART_EHDR)
+           (prev->p_flags & PF_X) != (p->p_flags & PF_X)))
         cmd->addrExpr = [&ctx = this->ctx] {
           return alignToPowerOf2(ctx.script->getDot(), ctx.arg.maxPageSize);
         };
@@ -2598,20 +2585,19 @@ template <class ELFT> void Writer<ELFT>::fixSectionAlignments() {
     }
   };
 
-  for (Partition &part : ctx.partitions) {
-    prev = nullptr;
-    for (auto &p : part.phdrs)
-      if (p->p_type == PT_LOAD && p->firstSec) {
-        pageAlign(p.get());
-        prev = p.get();
-      }
-  }
+  prev = nullptr;
+  for (auto &ph : ctx.phdrs)
+    if (ph->p_type == PT_LOAD && ph->firstSec) {
+      pageAlign(ph.get());
+      prev = ph.get();
+    }
 }
 
 // Compute an in-file position for a given section. The file offset must be the
 // same with its virtual address modulo the page size, so that the loader can
 // load executables without any address adjustment.
-static uint64_t computeFileOffset(Ctx &ctx, OutputSection *os, uint64_t off) {
+static uint64_t computeFileOffset(Ctx &ctx, OutputSection *os, uint64_t off,
+                                  PhdrEntry *nobitsLoad) {
   // The first section in a PT_LOAD has to have congruent offset and address
   // modulo the maximum page size.
   if (os->ptLoad && os->ptLoad->firstSec == os)
@@ -2627,13 +2613,19 @@ static uint64_t computeFileOffset(Ctx &ctx, OutputSection *os, uint64_t off) {
   if (!os->ptLoad)
      return alignToPowerOf2(off, os->addralign);
 
+  // An empty section after a NOBITS section in the same PT_LOAD has no file
+  // contents either. Skip the formula below, which would reserve file bytes
+  // for the NOBITS section and inflate p_filesz.
+  if (os->size == 0 && os->ptLoad == nobitsLoad)
+    return off;
+
   // If two sections share the same PT_LOAD the file offset is calculated
   // using this formula: Off2 = Off1 + (VA2 - VA1).
   OutputSection *first = os->ptLoad->firstSec;
   return first->offset + os->addr - first->addr;
 }
 
-template <class ELFT> void Writer<ELFT>::assignFileOffsetsBinary() {
+void Writer::assignFileOffsetsBinary() {
   // Compute the minimum LMA of all non-empty non-NOBITS sections as minAddr.
   auto needsOffset = [](OutputSection &sec) {
     return sec.type != SHT_NOBITS && (sec.flags & SHF_ALLOC) && sec.size > 0;
@@ -2659,25 +2651,27 @@ static std::string rangeToString(uint64_t addr, uint64_t len) {
 }
 
 // Assign file offsets to output sections.
-template <class ELFT> void Writer<ELFT>::assignFileOffsets() {
+void Writer::assignFileOffsets() {
   ctx.out.programHeaders->offset = ctx.out.elfHeader->size;
   uint64_t off = ctx.out.elfHeader->size + ctx.out.programHeaders->size;
 
   PhdrEntry *lastRX = nullptr;
-  for (Partition &part : ctx.partitions)
-    for (auto &p : part.phdrs)
-      if (p->p_type == PT_LOAD && (p->p_flags & PF_X))
-        lastRX = p.get();
+  for (auto &p : ctx.phdrs)
+    if (p->p_type == PT_LOAD && (p->p_flags & PF_X))
+      lastRX = p.get();
 
   // Layout SHF_ALLOC sections before non-SHF_ALLOC sections. A non-SHF_ALLOC
   // will not occupy file offsets contained by a PT_LOAD.
+  PhdrEntry *nobitsLoad = nullptr;
   for (OutputSection *sec : ctx.outputSections) {
     if (!(sec->flags & SHF_ALLOC))
       continue;
-    off = computeFileOffset(ctx, sec, off);
+    off = computeFileOffset(ctx, sec, off, nobitsLoad);
     sec->offset = off;
     if (sec->type != SHT_NOBITS)
       off += sec->size;
+    else if (sec->ptLoad)
+      nobitsLoad = sec->ptLoad;
 
     // If this is a last section of the last executable segment and that
     // segment is the last loadable segment, align the offset of the
@@ -2694,8 +2688,9 @@ template <class ELFT> void Writer<ELFT>::assignFileOffsets() {
   }
 
   sectionHeaderOff = alignToPowerOf2(off, ctx.arg.wordsize);
-  fileSize =
-      sectionHeaderOff + (ctx.outputSections.size() + 1) * sizeof(Elf_Shdr);
+  fileSize = sectionHeaderOff +
+             (ctx.outputSections.size() + 1) *
+                 (ctx.arg.is64 ? sizeof(ELF64LE::Shdr) : sizeof(ELF32LE::Shdr));
 
   // Our logic assumes that sections have rising VA within the same segment.
   // With use of linker scripts it is possible to violate this rule and get file
@@ -2719,25 +2714,22 @@ template <class ELFT> void Writer<ELFT>::assignFileOffsets() {
 
 // Finalize the program headers. We call this function after we assign
 // file offsets and VAs to all sections.
-template <class ELFT> void Writer<ELFT>::setPhdrs(Partition &part) {
-  for (std::unique_ptr<PhdrEntry> &p : part.phdrs) {
+void Writer::setPhdrs() {
+  for (std::unique_ptr<PhdrEntry> &p : ctx.phdrs) {
     OutputSection *first = p->firstSec;
     OutputSection *last = p->lastSec;
 
     // .ARM.exidx sections may not be within a single .ARM.exidx
     // output section. We always want to describe just the
     // SyntheticSection.
-    if (part.armExidx && p->p_type == PT_ARM_EXIDX) {
-      p->p_filesz = part.armExidx->getSize();
+    if (ctx.in.armExidx && p->p_type == PT_ARM_EXIDX) {
+      p->p_filesz = ctx.in.armExidx->getSize();
       p->p_memsz = p->p_filesz;
-      p->p_offset = first->offset + part.armExidx->outSecOff;
-      p->p_vaddr = first->addr + part.armExidx->outSecOff;
-      p->p_align = part.armExidx->addralign;
-      if (part.elfHeader)
-        p->p_offset -= part.elfHeader->getParent()->offset;
-
+      p->p_offset = first->offset + ctx.in.armExidx->outSecOff;
+      p->p_vaddr = first->addr + ctx.in.armExidx->outSecOff;
+      p->p_align = ctx.in.armExidx->addralign();
       if (!p->hasLMA)
-        p->p_paddr = first->getLMA() + part.armExidx->outSecOff;
+        p->p_paddr = first->getLMA() + ctx.in.armExidx->outSecOff;
       return;
     }
 
@@ -2749,11 +2741,6 @@ template <class ELFT> void Writer<ELFT>::setPhdrs(Partition &part) {
       p->p_memsz = last->addr + last->size - first->addr;
       p->p_offset = first->offset;
       p->p_vaddr = first->addr;
-
-      // File offsets in partitions other than the main partition are relative
-      // to the offset of the ELF headers. Perform that adjustment now.
-      if (part.elfHeader)
-        p->p_offset -= part.elfHeader->getParent()->offset;
 
       if (!p->hasLMA)
         p->p_paddr = first->getLMA();
@@ -2804,11 +2791,11 @@ static void checkOverlap(Ctx &ctx, StringRef name,
 // In this function we check that none of the output sections have overlapping
 // file offsets. For SHF_ALLOC sections we also check that the load address
 // ranges and the virtual address ranges don't overlap
-template <class ELFT> void Writer<ELFT>::checkSections() {
+void Writer::checkSections() {
   // First, check that section's VAs fit in available address space for target.
   for (OutputSection *os : ctx.outputSections)
     if ((os->addr + os->size < os->addr) ||
-        (!ELFT::Is64Bits && os->addr + os->size > uint64_t(UINT32_MAX) + 1))
+        (!ctx.arg.is64 && os->addr + os->size > uint64_t(UINT32_MAX) + 1))
       Err(ctx) << "section " << os->name << " at 0x"
                << utohexstr(os->addr, true) << " of size 0x"
                << utohexstr(os->size, true)
@@ -2843,12 +2830,18 @@ template <class ELFT> void Writer<ELFT>::checkSections() {
       vmas.push_back({sec, sec->addr});
   checkOverlap(ctx, "virtual address", vmas, true);
 
-  // Finally, check that the load addresses don't overlap. This will usually be
-  // the same as the virtual addresses but can be different when using a linker
-  // script with AT().
+  // Finally, check that the load addresses don't overlap. This will
+  // usually be the same as the virtual addresses but can be different
+  // when using a linker script with AT(). SHT_NOBITS sections consume
+  // no space in the file so their load address is normally unimportant.
+  // Following GNU ld we permit the load address of a SHT_PROGBITS section
+  // to overlap the load address of a SHT_NOBITS section. This is used
+  // by embedded systems that copy the SHT_PROGBITS sections to a
+  // non-overlapping VMA before the SHT_NOBITS section is zero-initialized.
   std::vector<SectionOffset> lmas;
   for (OutputSection *sec : ctx.outputSections)
-    if (sec->size > 0 && (sec->flags & SHF_ALLOC) && !(sec->flags & SHF_TLS))
+    if (sec->size > 0 && (sec->type != SHT_NOBITS) &&
+        (sec->flags & SHF_ALLOC) && !(sec->flags & SHF_TLS))
       lmas.push_back({sec, sec->getLMA()});
   checkOverlap(ctx, "load address", lmas, false);
 }
@@ -2885,9 +2878,11 @@ static uint16_t getELFType(Ctx &ctx) {
   return ET_EXEC;
 }
 
-template <class ELFT> void Writer<ELFT>::writeHeader() {
-  writeEhdr<ELFT>(ctx, ctx.bufferStart, *ctx.mainPart);
-  writePhdrs<ELFT>(ctx.bufferStart + sizeof(Elf_Ehdr), *ctx.mainPart);
+template <class ELFT> void Writer::writeHeader() {
+  using Elf_Ehdr = typename ELFT::Ehdr;
+  using Elf_Shdr = typename ELFT::Shdr;
+  writeEhdr<ELFT>(ctx, ctx.bufferStart);
+  writePhdrs<ELFT>(ctx, ctx.bufferStart + sizeof(Elf_Ehdr));
 
   auto *eHdr = reinterpret_cast<Elf_Ehdr *>(ctx.bufferStart);
   eHdr->e_type = getELFType(ctx);
@@ -2927,7 +2922,7 @@ template <class ELFT> void Writer<ELFT>::writeHeader() {
 }
 
 // Open a result file.
-template <class ELFT> void Writer<ELFT>::openFile() {
+void Writer::openFile() {
   uint64_t maxSize = ctx.arg.is64 ? INT64_MAX : UINT32_MAX;
   if (fileSize != size_t(fileSize) || maxSize < fileSize) {
     std::string msg;
@@ -2944,8 +2939,8 @@ template <class ELFT> void Writer<ELFT>::openFile() {
   unsigned flags = 0;
   if (!ctx.arg.relocatable)
     flags |= FileOutputBuffer::F_executable;
-  if (ctx.arg.mmapOutputFile)
-    flags |= FileOutputBuffer::F_mmap;
+  if (!ctx.arg.mmapOutputFile)
+    flags |= FileOutputBuffer::F_in_memory;
   Expected<std::unique_ptr<FileOutputBuffer>> bufferOrErr =
       FileOutputBuffer::create(ctx.arg.outputFile, fileSize, flags);
 
@@ -2958,7 +2953,7 @@ template <class ELFT> void Writer<ELFT>::openFile() {
   ctx.bufferStart = buffer->getBufferStart();
 }
 
-template <class ELFT> void Writer<ELFT>::writeSectionsBinary() {
+template <class ELFT> void Writer::writeSectionsBinary() {
   parallel::TaskGroup tg;
   for (OutputSection *sec : ctx.outputSections)
     if (sec->flags & SHF_ALLOC)
@@ -2971,42 +2966,51 @@ static void fillTrap(std::array<uint8_t, 4> trapInstr, uint8_t *i,
     memcpy(i, trapInstr.data(), 4);
 }
 
-// Fill the last page of executable segments with trap instructions
-// instead of leaving them as zero. Even though it is not required by any
-// standard, it is in general a good thing to do for security reasons.
-//
-// We'll leave other pages in segments as-is because the rest will be
-// overwritten by output sections.
-template <class ELFT> void Writer<ELFT>::writeTrapInstr() {
-  for (Partition &part : ctx.partitions) {
-    // Fill the last page.
-    for (std::unique_ptr<PhdrEntry> &p : part.phdrs)
-      if (p->p_type == PT_LOAD && (p->p_flags & PF_X))
-        fillTrap(
-            ctx.target->trapInstr,
-            ctx.bufferStart + alignDown(p->firstSec->offset + p->p_filesz, 4),
-            ctx.bufferStart + alignToPowerOf2(p->firstSec->offset + p->p_filesz,
-                                              ctx.arg.maxPageSize));
+// Fill executable segments with trap instructions. This includes both the
+// gaps between sections (due to alignment) and the tail padding to the page
+// boundary. Even though it is not required by any standard, it is in general
+// a good thing to do for security reasons.
+void Writer::writeTrapInstr() {
+  // Fill gaps between consecutive sections in the same executable segment.
+  OutputSection *prev = nullptr;
+  for (OutputSection *sec : ctx.outputSections) {
+    PhdrEntry *p = sec->ptLoad;
+    if (!p || !(p->p_flags & PF_X))
+      continue;
+    if (prev && prev->ptLoad == p)
+      fillTrap(ctx.target->trapInstr,
+               ctx.bufferStart + alignDown(prev->offset + prev->size, 4),
+               ctx.bufferStart + sec->offset);
+    prev = sec;
+  }
 
-    // Round up the file size of the last segment to the page boundary iff it is
-    // an executable segment to ensure that other tools don't accidentally
-    // trim the instruction padding (e.g. when stripping the file).
-    PhdrEntry *last = nullptr;
-    for (std::unique_ptr<PhdrEntry> &p : part.phdrs)
-      if (p->p_type == PT_LOAD)
-        last = p.get();
+  // Fill the last page.
+  for (std::unique_ptr<PhdrEntry> &p : ctx.phdrs)
+    if (p->p_type == PT_LOAD && (p->p_flags & PF_X))
+      fillTrap(
+          ctx.target->trapInstr,
+          ctx.bufferStart + alignDown(p->firstSec->offset + p->p_filesz, 4),
+          ctx.bufferStart + alignToPowerOf2(p->firstSec->offset + p->p_filesz,
+                                            ctx.arg.maxPageSize));
 
-    if (last && (last->p_flags & PF_X)) {
-      last->p_filesz = alignToPowerOf2(last->p_filesz, ctx.arg.maxPageSize);
-      // p_memsz might be larger than the aligned p_filesz due to trailing BSS
-      // sections. Don't decrease it.
-      last->p_memsz = std::max(last->p_memsz, last->p_filesz);
-    }
+  // Round up the file size of the last segment to the page boundary iff it is
+  // an executable segment to ensure that other tools don't accidentally
+  // trim the instruction padding (e.g. when stripping the file).
+  PhdrEntry *last = nullptr;
+  for (std::unique_ptr<PhdrEntry> &p : ctx.phdrs)
+    if (p->p_type == PT_LOAD)
+      last = p.get();
+
+  if (last && (last->p_flags & PF_X)) {
+    last->p_filesz = alignToPowerOf2(last->p_filesz, ctx.arg.maxPageSize);
+    // p_memsz might be larger than the aligned p_filesz due to trailing BSS
+    // sections. Don't decrease it.
+    last->p_memsz = std::max(last->p_memsz, last->p_filesz);
   }
 }
 
 // Write section contents to a mmap'ed file.
-template <class ELFT> void Writer<ELFT>::writeSections() {
+template <class ELFT> void Writer::writeSections() {
   llvm::TimeTraceScope timeScope("Write sections");
 
   {
@@ -3054,18 +3058,17 @@ computeHash(llvm::MutableArrayRef<uint8_t> hashBuf,
   hashFn(hashBuf.data(), ArrayRef(hashes.get(), hashesSize));
 }
 
-template <class ELFT> void Writer<ELFT>::writeBuildId() {
-  if (!ctx.mainPart->buildId || !ctx.mainPart->buildId->getParent())
+void Writer::writeBuildId() {
+  if (!ctx.in.buildId || !ctx.in.buildId->getParent())
     return;
 
   if (ctx.arg.buildId == BuildIdKind::Hexstring) {
-    for (Partition &part : ctx.partitions)
-      part.buildId->writeBuildId(ctx.arg.buildIdVector);
+    ctx.in.buildId->writeBuildId(ctx.arg.buildIdVector);
     return;
   }
 
   // Compute a hash of all sections of the output file.
-  size_t hashSize = ctx.mainPart->buildId->hashSize;
+  size_t hashSize = ctx.in.buildId->hashSize;
   std::unique_ptr<uint8_t[]> buildId(new uint8_t[hashSize]);
   MutableArrayRef<uint8_t> output(buildId.get(), hashSize);
   llvm::ArrayRef<uint8_t> input{ctx.bufferStart, size_t(fileSize)};
@@ -3099,11 +3102,5 @@ template <class ELFT> void Writer<ELFT>::writeBuildId() {
   default:
     llvm_unreachable("unknown BuildIdKind");
   }
-  for (Partition &part : ctx.partitions)
-    part.buildId->writeBuildId(output);
+  ctx.in.buildId->writeBuildId(output);
 }
-
-template void elf::writeResult<ELF32LE>(Ctx &);
-template void elf::writeResult<ELF32BE>(Ctx &);
-template void elf::writeResult<ELF64LE>(Ctx &);
-template void elf::writeResult<ELF64BE>(Ctx &);

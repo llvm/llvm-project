@@ -18,13 +18,14 @@
 
 namespace mlir {
 class Pass;
+} // namespace mlir
 
-#define GEN_PASS_DECL_VIEWOPGRAPH
+#define GEN_PASS_DECL_VIEWOPGRAPHPASS
 #include "mlir/Transforms/Passes.h.inc"
 
-/// Creates a pass to print op graphs.
-std::unique_ptr<Pass> createPrintOpGraphPass(raw_ostream &os = llvm::errs());
-
+namespace mlir {
+/// Creates a pass to print op graphs with the specified output stream.
+std::unique_ptr<Pass> createViewOpGraphPass(raw_ostream &os);
 } // namespace mlir
 
 #endif // MLIR_TRANSFORMS_VIEWOPGRAPH_H_

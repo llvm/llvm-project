@@ -1,6 +1,5 @@
 """Test that we properly vend children for a single entry NSDictionary"""
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -8,13 +7,15 @@ from lldbsuite.test import lldbutil
 
 
 class ObjCSingleEntryDictionaryTestCase(TestBase):
+    SHARED_BUILD_TESTCASE = False
+
     def setUp(self):
         # Call super's setUp().
         TestBase.setUp(self)
         # Find the line number to break inside main().
         self.line = line_number("main.m", "// break here")
 
-    @skipUnlessDarwin
+    @requireDarwin
     @expectedFailureAll(
         oslist=["watchos"], bugnumber="rdar://problem/34642736"
     )  # bug in NSDictionary formatting on watchos
@@ -22,7 +23,7 @@ class ObjCSingleEntryDictionaryTestCase(TestBase):
         self.build()
         self.run_tests()
 
-    @skipUnlessDarwin
+    @requireDarwin
     @expectedFailureAll(
         oslist=["watchos"], bugnumber="rdar://problem/34642736"
     )  # bug in NSDictionary formatting on watchos

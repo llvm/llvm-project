@@ -108,7 +108,7 @@ LogicalResult transform::smt::ConstrainParamsOp::verify() {
   }
 
   for (auto &op : getBody().getOps()) {
-    if (!isa<mlir::smt::SMTDialect>(op.getDialect()))
+    if (!isa_and_present<mlir::smt::SMTDialect>(op.getDialect()))
       return emitOpError(
           "ops contained in region should belong to SMT-dialect");
   }
@@ -121,9 +121,8 @@ LogicalResult transform::smt::ConstrainParamsOp::verify() {
   for (auto [idx, termOperandType, resultType] : llvm::enumerate(
            yieldTerminator->getOperands().getType(), getResultTypes())) {
     InFlightDiagnostic typeCheckResult =
-        checkTypes(idx, termOperandType, "terminator operand",
-                   cast<transform::ParamType>(resultType), "result",
-                   /*atOp=*/&yieldTerminator);
+        checkTypes(idx, termOperandType, "terminator operand", resultType,
+                   "result", /*atOp=*/&yieldTerminator);
     if (LogicalResult(typeCheckResult).failed())
       return typeCheckResult;
   }

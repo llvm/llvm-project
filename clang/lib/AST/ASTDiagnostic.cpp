@@ -17,6 +17,7 @@
 #include "clang/AST/DeclObjC.h"
 #include "clang/AST/DeclTemplate.h"
 #include "clang/AST/ExprCXX.h"
+#include "clang/AST/PrettyPrinter.h"
 #include "clang/AST/TemplateBase.h"
 #include "clang/AST/Type.h"
 #include "llvm/ADT/StringExtras.h"
@@ -344,6 +345,40 @@ ConvertTypeToDiagnosticString(ASTContext &Context, QualType Ty,
   return S;
 }
 
+namespace {
+// A PrinterHelper that prints more helpful diagnostics for some sub-expressions
+// within failing boolean expressions, such as substituting template parameters
+// for actual types.
+class FailedBooleanConditionPrinterHelper : public PrinterHelper {
+public:
+  explicit FailedBooleanConditionPrinterHelper(const PrintingPolicy &P)
+      : Policy(P) {}
+
+  bool handledStmt(Stmt *E, raw_ostream &OS) override {
+    const auto *DR = dyn_cast<DeclRefExpr>(E);
+    if (DR && DR->getQualifier()) {
+      // If this is a qualified name, expand the template arguments in nested
+      // qualifiers.
+      DR->getQualifier().print(OS, Policy, true);
+      // Then print the decl itself.
+      const ValueDecl *VD = DR->getDecl();
+      OS << *VD;
+      if (const auto *IV = dyn_cast<VarTemplateSpecializationDecl>(VD)) {
+        // This is a template variable, print the expanded template arguments.
+        printTemplateArgumentList(
+            OS, IV->getTemplateArgs().asArray(), Policy,
+            IV->getSpecializedTemplate()->getTemplateParameters());
+      }
+      return true;
+    }
+    return false;
+  }
+
+private:
+  const PrintingPolicy &Policy;
+};
+} // namespace
+
 static bool FormatTemplateTypeDiff(ASTContext &Context, QualType FromType,
                                    QualType ToType, bool PrintTree,
                                    bool PrintFromType, bool ElideType,
@@ -515,7 +550,17 @@ void clang::FormatASTNodeDiagnosticArgument(
     case DiagnosticsEngine::ak_expr: {
       const Expr *E = reinterpret_cast<Expr *>(Val);
       assert(E && "Received null Expr!");
-      E->printPretty(OS, /*Helper=*/nullptr, Context.getPrintingPolicy());
+      // `%q` prints a failed boolean requirement expression with canonicalized
+      // and expanded template arguments.
+      if (Modifier == "q" && Argument.empty()) {
+        PrintingPolicy Policy = Context.getPrintingPolicy();
+        Policy.PrintAsCanonical = true;
+        Policy.EntireContentsOfLargeArray = false;
+        FailedBooleanConditionPrinterHelper Helper(Policy);
+        E->printPretty(OS, &Helper, Policy);
+      } else {
+        E->printPretty(OS, /*Helper=*/nullptr, Context.getPrintingPolicy());
+      }
       break;
     }
     case DiagnosticsEngine::ak_attr_info: {
@@ -1158,7 +1203,7 @@ class TemplateDiff {
         ElaboratedTypeKeyword::None,
         TemplateName(CTSD->getSpecializedTemplate()),
         CTSD->getTemplateArgs().asArray(), /*CanonicalArgs=*/{},
-        Ty.getLocalUnqualifiedType().getCanonicalType());
+        Ty->getCanonicalTypeUnqualified());
 
     return Ty->getAs<TemplateSpecializationType>();
   }
@@ -2114,21 +2159,15 @@ class TemplateDiff {
   }
 
 public:
-
   TemplateDiff(raw_ostream &OS, ASTContext &Context, QualType FromType,
                QualType ToType, bool PrintTree, bool PrintFromType,
                bool ElideType, bool ShowColor)
-    : Context(Context),
-      Policy(Context.getLangOpts()),
-      ElideType(ElideType),
-      PrintTree(PrintTree),
-      ShowColor(ShowColor),
-      // When printing a single type, the FromType is the one printed.
-      FromTemplateType(PrintFromType ? FromType : ToType),
-      ToTemplateType(PrintFromType ? ToType : FromType),
-      OS(OS),
-      IsBold(false) {
-  }
+      : Context(Context), Policy(Context.getPrintingPolicy()),
+        ElideType(ElideType), PrintTree(PrintTree), ShowColor(ShowColor),
+        // When printing a single type, the FromType is the one printed.
+        FromTemplateType(PrintFromType ? FromType : ToType),
+        ToTemplateType(PrintFromType ? ToType : FromType), OS(OS),
+        IsBold(false) {}
 
   /// DiffTemplate - Start the template type diffing.
   void DiffTemplate() {
@@ -2212,10 +2251,6 @@ std::string clang::FormatUTFCodeUnitAsCodepoint(unsigned Value, QualType T) {
     return std::string(Str.begin(), Str.end());
   }
 
-  char Buffer[UNI_MAX_UTF8_BYTES_PER_CODE_POINT];
-  char *Ptr = Buffer;
-  [[maybe_unused]] bool Converted = llvm::ConvertCodePointToUTF8(Value, Ptr);
-  assert(Converted && "trying to encode invalid code unit");
-  EscapeStringForDiagnostic(StringRef(Buffer, Ptr - Buffer), Str);
-  return std::string(Str.begin(), Str.end());
+  llvm::SmallString<16> Escaped = EscapeSingleCodepointForDiagnostic(Value);
+  return std::string(Escaped.begin(), Escaped.end());
 }

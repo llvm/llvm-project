@@ -3,7 +3,6 @@ Test that objective-c constant strings are generated correctly by the expression
 parser.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -11,6 +10,7 @@ from lldbsuite.test import lldbutil
 
 
 class ConstStringTestCase(TestBase):
+    SHARED_BUILD_TESTCASE = False
     d = {"OBJC_SOURCES": "const-strings.m"}
 
     def setUp(self):

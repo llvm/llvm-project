@@ -11,12 +11,15 @@
 #include "llvm-c/OrcEE.h"
 #include "llvm-c/TargetMachine.h"
 
+#include "llvm/ExecutionEngine/JITLink/JITLinkMemoryManager.h"
 #include "llvm/ExecutionEngine/Orc/AbsoluteSymbols.h"
 #include "llvm/ExecutionEngine/Orc/JITTargetMachineBuilder.h"
 #include "llvm/ExecutionEngine/Orc/LLJIT.h"
+#include "llvm/ExecutionEngine/Orc/ObjectLinkingLayer.h"
 #include "llvm/ExecutionEngine/Orc/ObjectTransformLayer.h"
 #include "llvm/ExecutionEngine/Orc/RTDyldObjectLinkingLayer.h"
 #include "llvm/ExecutionEngine/SectionMemoryManager.h"
+#include "llvm/Support/CommandLine.h"
 
 using namespace llvm;
 using namespace llvm::orc;
@@ -726,7 +729,7 @@ LLVMErrorRef LLVMOrcCreateStaticLibrarySearchGeneratorForPath(
 }
 
 LLVMOrcThreadSafeContextRef LLVMOrcCreateNewThreadSafeContext(void) {
-  return wrap(new ThreadSafeContext(std::make_unique<LLVMContext>()));
+  return LLVMOrcCreateNewThreadSafeContextFromLLVMContext(LLVMContextCreate());
 }
 
 LLVMOrcThreadSafeContextRef
@@ -736,6 +739,14 @@ LLVMOrcCreateNewThreadSafeContextFromLLVMContext(LLVMContextRef Ctx) {
 
 void LLVMOrcDisposeThreadSafeContext(LLVMOrcThreadSafeContextRef TSCtx) {
   delete unwrap(TSCtx);
+}
+
+LLVMErrorRef
+LLVMOrcThreadSafeContextWithContextDo(LLVMOrcThreadSafeContextRef TSCtx,
+                                      LLVMOrcGenericContextOperationFunction F,
+                                      void *Ctx) {
+  return wrap(unwrap(TSCtx)->withContextDo(
+      [&](LLVMContext *C) { return unwrap(F(Ctx, wrap(C))); }));
 }
 
 LLVMErrorRef
@@ -757,11 +768,20 @@ void LLVMOrcDisposeThreadSafeModule(LLVMOrcThreadSafeModuleRef TSM) {
   delete unwrap(TSM);
 }
 
+// Like JITTargetMachineBuilder::detectHost, but the target machines read the
+// options that LLVMParseCommandLineOptions sets.
+static Expected<JITTargetMachineBuilder> detectHostForCAPI() {
+  auto JTMB = JITTargetMachineBuilder::detectHost();
+  if (JTMB)
+    JTMB->getOptions().MCOptions.LibraryOptions = &cl::getCAPILibraryOptions();
+  return JTMB;
+}
+
 LLVMErrorRef LLVMOrcJITTargetMachineBuilderDetectHost(
     LLVMOrcJITTargetMachineBuilderRef *Result) {
   assert(Result && "Result can not be null");
 
-  auto JTMB = JITTargetMachineBuilder::detectHost();
+  auto JTMB = detectHostForCAPI();
   if (!JTMB) {
     Result = nullptr;
     return wrap(JTMB.takeError());
@@ -911,11 +931,13 @@ void LLVMOrcLLJITBuilderSetJITTargetMachineBuilder(
 void LLVMOrcLLJITBuilderSetObjectLinkingLayerCreator(
     LLVMOrcLLJITBuilderRef Builder,
     LLVMOrcLLJITBuilderObjectLinkingLayerCreatorFunction F, void *Ctx) {
-  unwrap(Builder)->setObjectLinkingLayerCreator([=](ExecutionSession &ES) {
-    auto TTStr = ES.getTargetTriple().str();
-    return std::unique_ptr<ObjectLayer>(
-        unwrap(F(Ctx, wrap(&ES), TTStr.c_str())));
-  });
+  unwrap(Builder)->setObjectLinkingLayerCreator(
+      [=](ExecutionSession &ES,
+          jitlink::JITLinkMemoryManager &MemMgr /* <- Currently ignored */) {
+        auto TTStr = ES.getTargetTriple().str();
+        return std::unique_ptr<ObjectLayer>(
+            unwrap(F(Ctx, wrap(&ES), TTStr.c_str())));
+      });
 }
 
 LLVMErrorRef LLVMOrcCreateLLJIT(LLVMOrcLLJITRef *Result,
@@ -924,6 +946,17 @@ LLVMErrorRef LLVMOrcCreateLLJIT(LLVMOrcLLJITRef *Result,
 
   if (!Builder)
     Builder = LLVMOrcCreateLLJITBuilder();
+
+  // Detect the host here, as LLJITBuilder would without a
+  // JITTargetMachineBuilder.
+  if (!unwrap(Builder)->getJITTargetMachineBuilder()) {
+    auto JTMB = detectHostForCAPI();
+    if (!JTMB) {
+      LLVMOrcDisposeLLJITBuilder(Builder);
+      return wrap(JTMB.takeError());
+    }
+    unwrap(Builder)->setJITTargetMachineBuilder(std::move(*JTMB));
+  }
 
   auto J = unwrap(Builder)->create();
   LLVMOrcDisposeLLJITBuilder(Builder);
@@ -1017,6 +1050,17 @@ LLVMOrcLLJITGetObjTransformLayer(LLVMOrcLLJITRef J) {
   return wrap(&unwrap(J)->getObjTransformLayer());
 }
 
+LLVMErrorRef LLVMOrcCreateObjectLinkingLayerWithInProcessMemoryManager(
+    LLVMOrcObjectLayerRef *Result, LLVMOrcExecutionSessionRef ES) {
+  assert(Result && "Result must not be null");
+  assert(ES && "ES must not be null");
+  auto MM = jitlink::InProcessMemoryManager::Create();
+  if (!MM)
+    return wrap(MM.takeError());
+  *Result = wrap(new ObjectLinkingLayer(*unwrap(ES), std::move(*MM)));
+  return LLVMErrorSuccess;
+}
+
 LLVMOrcObjectLayerRef
 LLVMOrcCreateRTDyldObjectLinkingLayerWithSectionMemoryManager(
     LLVMOrcExecutionSessionRef ES) {
@@ -1024,6 +1068,16 @@ LLVMOrcCreateRTDyldObjectLinkingLayerWithSectionMemoryManager(
   return wrap(
       new RTDyldObjectLinkingLayer(*unwrap(ES), [](const MemoryBuffer &) {
         return std::make_unique<SectionMemoryManager>();
+      }));
+}
+
+LLVMOrcObjectLayerRef
+LLVMOrcCreateRTDyldObjectLinkingLayerWithSectionMemoryManagerReserveAlloc(
+    LLVMOrcExecutionSessionRef ES, LLVMBool ReserveAlloc) {
+  assert(ES && "ES must not be null");
+  return wrap(new RTDyldObjectLinkingLayer(
+      *unwrap(ES), [ReserveAlloc](const MemoryBuffer &) {
+        return std::make_unique<SectionMemoryManager>(nullptr, ReserveAlloc);
       }));
 }
 

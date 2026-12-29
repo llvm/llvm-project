@@ -14,8 +14,10 @@
 
 #include "SPIRVConvergenceRegionAnalysis.h"
 #include "SPIRV.h"
+#include "llvm/ADT/PostOrderIterator.h"
+#include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/Analysis/LoopInfo.h"
-#include "llvm/IR/Dominators.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Transforms/Utils/LoopSimplify.h"
@@ -31,7 +33,6 @@ INITIALIZE_PASS_BEGIN(SPIRVConvergenceRegionAnalysisWrapperPass,
                       "convergence-region",
                       "SPIRV convergence regions analysis", true, true)
 INITIALIZE_PASS_DEPENDENCY(LoopSimplify)
-INITIALIZE_PASS_DEPENDENCY(DominatorTreeWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(LoopInfoWrapperPass)
 INITIALIZE_PASS_END(SPIRVConvergenceRegionAnalysisWrapperPass,
                     "convergence-region", "SPIRV convergence regions analysis",
@@ -109,9 +110,7 @@ llvm::SPIRV::getConvergenceToken(const BasicBlock *BB) {
   return getConvergenceTokenInternal<const BasicBlock, const IntrinsicInst>(BB);
 }
 
-ConvergenceRegion::ConvergenceRegion(DominatorTree &DT, LoopInfo &LI,
-                                     Function &F)
-    : DT(DT), LI(LI), Parent(nullptr) {
+ConvergenceRegion::ConvergenceRegion(Function &F) : Parent(nullptr) {
   Entry = &F.getEntryBlock();
   ConvergenceToken = getConvergenceToken(Entry);
   for (auto &B : F) {
@@ -122,11 +121,10 @@ ConvergenceRegion::ConvergenceRegion(DominatorTree &DT, LoopInfo &LI,
 }
 
 ConvergenceRegion::ConvergenceRegion(
-    DominatorTree &DT, LoopInfo &LI,
     std::optional<IntrinsicInst *> ConvergenceToken, BasicBlock *Entry,
     SmallPtrSet<BasicBlock *, 8> &&Blocks, SmallPtrSet<BasicBlock *, 2> &&Exits)
-    : DT(DT), LI(LI), ConvergenceToken(ConvergenceToken), Entry(Entry),
-      Exits(std::move(Exits)), Blocks(std::move(Blocks)) {
+    : ConvergenceToken(ConvergenceToken), Entry(Entry), Exits(std::move(Exits)),
+      Blocks(std::move(Blocks)) {
   for ([[maybe_unused]] auto *BB : this->Exits)
     assert(this->Blocks.count(BB) != 0);
   assert(this->Blocks.count(this->Entry) != 0);
@@ -187,8 +185,7 @@ void ConvergenceRegion::dump(const unsigned IndentSize) const {
 namespace {
 class ConvergenceRegionAnalyzer {
 public:
-  ConvergenceRegionAnalyzer(Function &F, DominatorTree &DT, LoopInfo &LI)
-      : DT(DT), LI(LI), F(F) {}
+  ConvergenceRegionAnalyzer(Function &F, LoopInfo &LI) : LI(LI), F(F) {}
 
 private:
   bool isBackEdge(const BasicBlock *From, const BasicBlock *To) const {
@@ -209,32 +206,52 @@ private:
     return false;
   }
 
-  std::unordered_set<BasicBlock *>
+  class ForwardPostOrderTraversal
+      : public PostOrderTraversalBase<ForwardPostOrderTraversal,
+                                      GraphTraits<BasicBlock *>> {
+    const ConvergenceRegionAnalyzer &Analyzer;
+
+  public:
+    ForwardPostOrderTraversal(const ConvergenceRegionAnalyzer &Analyzer,
+                              BasicBlock *From)
+        : Analyzer(Analyzer) {
+      init(From);
+    }
+
+    bool insertEdge(std::optional<BasicBlock *> From, BasicBlock *To) {
+      return !(From && Analyzer.isBackEdge(*From, To)) &&
+             Visited.insert(To).second;
+    }
+
+  private:
+    SmallPtrSet<BasicBlock *, 16> Visited;
+  };
+
+  SmallPtrSet<BasicBlock *, 0>
   findPathsToMatch(LoopInfo &LI, BasicBlock *From,
                    std::function<bool(const BasicBlock *)> isMatch) const {
-    std::unordered_set<BasicBlock *> Output;
+    ForwardPostOrderTraversal Traversal(*this, From);
 
-    if (isMatch(From))
-      Output.insert(From);
+    // Postorder visits successors before predecessors, so reachability to a
+    // match propagates in one linear scan instead of per-path recursion.
+    SmallPtrSet<BasicBlock *, 0> Output;
+    for (auto *BB : Traversal) {
+      bool ReachesMatch = false;
+      auto *Terminator = BB->getTerminator();
+      for (unsigned i = 0; i < Terminator->getNumSuccessors(); ++i) {
+        auto *To = Terminator->getSuccessor(i);
+        if (!isBackEdge(BB, To) && Output.contains(To))
+          ReachesMatch = true;
+      }
 
-    auto *Terminator = From->getTerminator();
-    for (unsigned i = 0; i < Terminator->getNumSuccessors(); ++i) {
-      auto *To = Terminator->getSuccessor(i);
-      // Ignore back edges.
-      if (isBackEdge(From, To))
-        continue;
+      if (isMatch(BB) || ReachesMatch)
+        Output.insert(BB);
 
-      auto ChildSet = findPathsToMatch(LI, To, isMatch);
-      if (ChildSet.size() == 0)
-        continue;
-
-      Output.insert(ChildSet.begin(), ChildSet.end());
-      Output.insert(From);
-      if (LI.isLoopHeader(From)) {
-        auto *L = LI.getLoopFor(From);
-        for (auto *BB : L->getBlocks()) {
-          Output.insert(BB);
-        }
+      // A qualifying path through a loop header brings in the whole loop.
+      if (ReachesMatch && LI.isLoopHeader(BB)) {
+        auto *L = LI.getLoopFor(BB);
+        for (auto *LoopBB : L->getBlocks())
+          Output.insert(LoopBB);
       }
     }
 
@@ -259,7 +276,7 @@ private:
 
 public:
   ConvergenceRegionInfo analyze() {
-    ConvergenceRegion *TopLevelRegion = new ConvergenceRegion(DT, LI, F);
+    ConvergenceRegion *TopLevelRegion = new ConvergenceRegion(F);
     std::queue<Loop *> ToProcess;
     for (auto *L : LI.getLoopsInPreorder())
       ToProcess.push(L);
@@ -286,8 +303,7 @@ public:
 
       auto RegionExits = findExitNodes(RegionBlocks);
       ConvergenceRegion *Region = new ConvergenceRegion(
-          DT, LI, CT, L->getHeader(), std::move(RegionBlocks),
-          std::move(RegionExits));
+          CT, L->getHeader(), std::move(RegionBlocks), std::move(RegionExits));
       Region->Parent = findParentRegion(TopLevelRegion, Region->Entry);
       assert(Region->Parent != nullptr && "This is impossible.");
       Region->Parent->Children.push_back(Region);
@@ -297,16 +313,14 @@ public:
   }
 
 private:
-  DominatorTree &DT;
   LoopInfo &LI;
   Function &F;
 };
 } // anonymous namespace
 
 ConvergenceRegionInfo llvm::SPIRV::getConvergenceRegions(Function &F,
-                                                         DominatorTree &DT,
                                                          LoopInfo &LI) {
-  ConvergenceRegionAnalyzer Analyzer(F, DT, LI);
+  ConvergenceRegionAnalyzer Analyzer(F, LI);
   return Analyzer.analyze();
 }
 
@@ -317,10 +331,9 @@ SPIRVConvergenceRegionAnalysisWrapperPass::
     : FunctionPass(ID) {}
 
 bool SPIRVConvergenceRegionAnalysisWrapperPass::runOnFunction(Function &F) {
-  DominatorTree &DT = getAnalysis<DominatorTreeWrapperPass>().getDomTree();
   LoopInfo &LI = getAnalysis<LoopInfoWrapperPass>().getLoopInfo();
 
-  CRI = SPIRV::getConvergenceRegions(F, DT, LI);
+  CRI = SPIRV::getConvergenceRegions(F, LI);
   // Nothing was modified.
   return false;
 }
@@ -328,9 +341,8 @@ bool SPIRVConvergenceRegionAnalysisWrapperPass::runOnFunction(Function &F) {
 SPIRVConvergenceRegionAnalysis::Result
 SPIRVConvergenceRegionAnalysis::run(Function &F, FunctionAnalysisManager &AM) {
   Result CRI;
-  auto &DT = AM.getResult<DominatorTreeAnalysis>(F);
   auto &LI = AM.getResult<LoopAnalysis>(F);
-  CRI = SPIRV::getConvergenceRegions(F, DT, LI);
+  CRI = SPIRV::getConvergenceRegions(F, LI);
   return CRI;
 }
 

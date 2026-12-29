@@ -1,4 +1,5 @@
 add_clang_library(MLIRCIRInterfaces
+  ASTAttrInterfaces.cpp
   CIROpInterfaces.cpp
   CIRLoopOpInterface.cpp
   CIRTypeInterfaces.cpp
@@ -8,12 +9,15 @@ add_clang_library(MLIRCIRInterfaces
 
   DEPENDS
   MLIRCIREnumsGen
-  MLIRCIRTypeInterfacesIncGen
-  MLIRCIRLoopOpInterfaceIncGen
+  MLIRCIRASTAttrInterfacesIncGen
   MLIRCIROpInterfacesIncGen
+  MLIRCIRLoopOpInterfaceIncGen
+  MLIRCIRTypeInterfacesIncGen
 
   LINK_LIBS
-  ${dialect_libs}
+  MLIRControlFlowInterfaces
   MLIRIR
+  MLIRLoopLikeInterface
+  MLIRPtrMemorySpaceInterfaces
   MLIRSupport
  )

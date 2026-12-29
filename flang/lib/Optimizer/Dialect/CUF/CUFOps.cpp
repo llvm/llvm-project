@@ -12,11 +12,10 @@
 
 #include "flang/Optimizer/Dialect/CUF/CUFOps.h"
 #include "flang/Optimizer/Dialect/CUF/Attributes/CUFAttr.h"
-#include "flang/Optimizer/Dialect/CUF/CUFDialect.h"
 #include "flang/Optimizer/Dialect/FIRAttr.h"
 #include "flang/Optimizer/Dialect/FIRType.h"
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
 #include "mlir/IR/Attributes.h"
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/BuiltinOps.h"
@@ -24,6 +23,7 @@
 #include "mlir/IR/Matchers.h"
 #include "mlir/IR/OpDefinition.h"
 #include "mlir/IR/PatternMatch.h"
+#include "mlir/IR/SymbolTable.h"
 #include "llvm/ADT/SmallVector.h"
 
 //===----------------------------------------------------------------------===//
@@ -130,6 +130,25 @@ llvm::LogicalResult cuf::DataTransferOp::verify() {
          << "expect src and dst to be references or descriptors or src to "
             "be a constant: "
          << srcTy << " - " << dstTy;
+}
+
+void cuf::DataTransferOp::getStoredValues(
+    llvm::SmallVectorImpl<fir::StoredValue> &stored) {
+  mlir::OpOperand &dst = getDstMutable();
+  stored.push_back(
+      {fir::getDataSource(getSrcMutable()), {fir::StoreLocation{&dst}}});
+  // A transfer to an unallocated descriptor allocates its data, and a
+  // transfer of a derived type may allocate its allocatable components. The
+  // descriptor of a destination value is in memory that no operand
+  // identifies, e.g. the memory that the value is loaded from.
+  mlir::Type dstTy = getDst().getType();
+  if (mlir::isa<fir::BaseBoxType>(dstTy))
+    stored.push_back({{fir::StoredSourceKind::Unknown, nullptr, {}},
+                      {fir::StoreLocation{}}});
+  else if (fir::isBoxAddress(dstTy) ||
+           mlir::isa<fir::RecordType>(fir::unwrapAllRefAndSeqType(dstTy)))
+    stored.push_back({{fir::StoredSourceKind::Unknown, nullptr, {}},
+                      {fir::StoreLocation{&dst}}});
 }
 
 //===----------------------------------------------------------------------===//
@@ -274,6 +293,36 @@ llvm::LogicalResult cuf::KernelOp::verify() {
   return checkStreamType(*this);
 }
 
+bool cuf::KernelOp::canMoveFromDescendant(mlir::Operation *descendant,
+                                          mlir::Operation *candidate) {
+  // Moving operations out of loops inside cuf.kernel is always legal.
+  return true;
+}
+
+bool cuf::KernelOp::canMoveOutOf(mlir::Operation *candidate) {
+  // In general, some movement of operations out of cuf.kernel is allowed.
+  if (!candidate)
+    return true;
+
+  // Operations that have !fir.ref operands cannot be moved
+  // out of cuf.kernel, because this may break implicit data mapping
+  // passes that may run after LICM.
+  if (llvm::any_of(candidate->getOperands(), [&](mlir::Value operand) {
+        return fir::isa_ref_type(operand.getType());
+      }))
+    return false;
+
+  // Same is true for symbol operands (this has to be revisited,
+  // because this may indicate an issue in ordering between
+  // CUFDeviceGlobal and OffloadLiveInValueCanonicalization passes).
+  bool hasSymbolRefAttr = false;
+  candidate->getName().walkInherentAttrs(
+      candidate, [&](llvm::StringRef, mlir::Attribute &attr) {
+        hasSymbolRefAttr |= mlir::isa_and_present<mlir::SymbolRefAttr>(attr);
+      });
+  return !hasSymbolRefAttr;
+}
+
 //===----------------------------------------------------------------------===//
 // RegisterKernelOp
 //===----------------------------------------------------------------------===//
@@ -290,31 +339,39 @@ mlir::LogicalResult cuf::RegisterKernelOp::verify() {
   if (getKernelName() == getKernelModuleName())
     return emitOpError("expect a module and a kernel name");
 
-  auto mod = getOperation()->getParentOfType<mlir::ModuleOp>();
-  if (!mod)
+  if (!getOperation()->getParentOfType<mlir::ModuleOp>())
     return emitOpError("expect to be in a module");
 
-  mlir::SymbolTable symTab(mod);
-  auto gpuMod = symTab.lookup<mlir::gpu::GPUModuleOp>(getKernelModuleName());
-  if (!gpuMod) {
-    // If already a gpu.binary then stop the check here.
-    if (symTab.lookup<mlir::gpu::BinaryOp>(getKernelModuleName()))
+  return mlir::success();
+}
+
+mlir::LogicalResult cuf::RegisterKernelOp::verifySymbolUses(
+    mlir::SymbolTableCollection &symbolTables) {
+  auto module = getOperation()->getParentOfType<mlir::ModuleOp>();
+  auto gpuModule = symbolTables.lookupSymbolIn<mlir::gpu::GPUModuleOp>(
+      module, getKernelModuleName());
+  if (!gpuModule) {
+    if (symbolTables.lookupSymbolIn<mlir::gpu::BinaryOp>(module,
+                                                         getKernelModuleName()))
       return mlir::success();
     return emitOpError("gpu module not found");
   }
 
-  mlir::SymbolTable gpuSymTab(gpuMod);
-  if (auto func = gpuSymTab.lookup<mlir::gpu::GPUFuncOp>(getKernelName())) {
-    if (!func.isKernel())
+  if (auto function = symbolTables.lookupSymbolIn<mlir::gpu::GPUFuncOp>(
+          gpuModule, getKernelName())) {
+    if (!function.isKernel())
       return emitOpError("only kernel gpu.func can be registered");
     return mlir::success();
-  } else if (auto func =
-                 gpuSymTab.lookup<mlir::LLVM::LLVMFuncOp>(getKernelName())) {
-    if (!func->getAttrOfType<mlir::UnitAttr>(
+  }
+
+  if (auto function = symbolTables.lookupSymbolIn<mlir::LLVM::LLVMFuncOp>(
+          gpuModule, getKernelName())) {
+    if (!function->getAttrOfType<mlir::UnitAttr>(
             mlir::gpu::GPUDialect::getKernelFuncAttrName()))
       return emitOpError("only gpu.kernel llvm.func can be registered");
     return mlir::success();
   }
+
   return emitOpError("device function not found");
 }
 
@@ -333,7 +390,8 @@ void cuf::SharedMemoryOp::build(
       bindcName.empty() ? mlir::StringAttr{} : builder.getStringAttr(bindcName);
   build(builder, result, wrapAllocaResultType(inType),
         mlir::TypeAttr::get(inType), nameAttr, bindcAttr, typeparams, shape,
-        /*offset=*/mlir::Value{});
+        /*offset=*/mlir::Value{}, /*alignment=*/mlir::IntegerAttr{},
+        /*isStatic=*/nullptr);
   result.addAttributes(attributes);
 }
 

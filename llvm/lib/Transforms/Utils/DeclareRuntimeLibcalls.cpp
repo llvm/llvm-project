@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/Utils/DeclareRuntimeLibcalls.h"
+#include "llvm/Analysis/RuntimeLibcallInfo.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/RuntimeLibcalls.h"
 
@@ -18,21 +19,22 @@ using namespace llvm;
 
 PreservedAnalyses DeclareRuntimeLibcallsPass::run(Module &M,
                                                   ModuleAnalysisManager &MAM) {
-  RTLIB::RuntimeLibcallsInfo RTLCI(M.getTargetTriple());
-  LLVMContext &Ctx = M.getContext();
+  const RTLIB::RuntimeLibcallsInfo &RTLCI =
+      MAM.getResult<RuntimeLibraryAnalysis>(M);
 
-  for (RTLIB::LibcallImpl Impl : RTLCI.getLibcallImpls()) {
-    if (Impl == RTLIB::Unsupported)
-      continue;
-
-    // TODO: Declare with correct type, calling convention, and attributes.
-
-    FunctionType *FuncTy =
-        FunctionType::get(Type::getVoidTy(Ctx), {}, /*IsVarArgs=*/true);
-
-    StringRef FuncName = RTLCI.getLibcallImplName(Impl);
-    M.getOrInsertFunction(FuncName, FuncTy);
+  unsigned End = DeclareAll ? RTLIB::NumRuntimeSymbols : RTLIB::NumLibcallImpls;
+  for (RTLIB::RuntimeSymbol Sym : RTLIB::runtime_symbols(1, End)) {
+    if (RTLCI.isAvailable(Sym))
+      RTLCI.getOrInsertSymbolDecl(M, Sym);
   }
 
   return PreservedAnalyses::none();
+}
+
+void DeclareRuntimeLibcallsPass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<DeclareRuntimeLibcallsPass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  if (DeclareAll)
+    OS << "<all>";
 }

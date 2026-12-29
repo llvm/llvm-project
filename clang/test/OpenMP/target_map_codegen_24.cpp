@@ -37,12 +37,12 @@
 // CK25: [[CA01:%.+]] = type { ptr }
 
 // CK25-LABEL: @.__omp_offloading_{{.*}}foo{{.*}}_l{{[0-9]+}}.region_id = weak constant i8 0
-// CK25: [[SIZE00:@.+]] = private {{.*}}constant [1 x i64] [i64 4]
-// CK25: [[MTYPE00:@.+]] = private {{.*}}constant [1 x i64] [i64 33]
+// CK25: [[SIZE00:@.+]] = private {{.*}}constant [2 x i64] [i64 4, i64 0]
+// CK25: [[MTYPE00:@.+]] = private {{.*}}constant [2 x i64] [i64 33, i64 288]
 
 // CK25-LABEL: @.__omp_offloading_{{.*}}foo{{.*}}_l{{[0-9]+}}.region_id = weak constant i8 0
-// CK25: [[SIZE01:@.+]] = private {{.*}}constant [1 x i64] [i64 4]
-// CK25: [[MTYPE01:@.+]] = private {{.*}}constant [1 x i64] [i64 33]
+// CK25: [[SIZE01:@.+]] = private {{.*}}constant [2 x i64] [i64 4, i64 0]
+// CK25: [[MTYPE01:@.+]] = private {{.*}}constant [2 x i64] [i64 33, i64 288]
 
 // CK25-LABEL: explicit_maps_with_inner_lambda{{.*}}(
 
@@ -54,20 +54,19 @@ struct CC {
   int foo(T arg) {
 // Region 00
 // CK25-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK25-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK25-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK25-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK25-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK25-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK25-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK25-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK25-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK25-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK25-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK25-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK25-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK25-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK25-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK25-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK25-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK25-DAG: store ptr [[SEC0:%.+]], ptr [[P0]]
-// CK25-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0:%.+]], i{{.+}} 0, i{{.+}} 0
+// CK25-DAG: [[SEC0]] = getelementptr {{.*}}ptr [[VAR0:%.+]], i{{.+}} 0
 
-// CK25: call void [[CALL00:@.+]](ptr {{[^,]+}})
+// CK25: call void [[CALL00:@.+]](ptr {{[^,]+}}, ptr null)
 #pragma omp target map(to \
                        : A)
     {
@@ -78,19 +77,18 @@ struct CC {
 
 // Region 01
 // CK25-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK25-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK25-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK25-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK25-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK25-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK25-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK25-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK25-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK25-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK25-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK25-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK25-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK25-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK25-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK25-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK25-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK25-DAG: store ptr [[VAR0]], ptr [[P0]]
 
-// CK25: call void [[CALL01:@.+]](ptr {{[^,]+}})
+// CK25: call void [[CALL01:@.+]](ptr {{[^,]+}}, ptr null)
 #pragma omp target map(to \
                        : arg)
     {
@@ -108,19 +106,19 @@ int explicit_maps_with_inner_lambda(int a){
   return c.foo(a);
 }
 
-// CK25: define {{.+}}[[CALL00]](ptr noundef [[VAL:%.+]])
+// CK25: define {{.+}}[[CALL00]](ptr noundef [[VAL:%.+]], ptr {{[^)]*}})
 // CK25: store ptr [[VAL]], ptr [[VALADDR:%[^,]+]],
 // CK25: [[VAL1:%.+]] = load ptr, ptr [[VALADDR]],
-// CK25: [[VALADDR1:%.+]] = getelementptr inbounds nuw [[CA00]], ptr [[CA:%[^,]+]], i32 0, i32 0
+// CK25: [[VALADDR1:%.+]] = getelementptr inbounds nuw i8, ptr [[CA:%[^,]+]], {{i32|i64}} 0
 // CK25: store ptr [[VAL1]], ptr [[VALADDR1]],
 // CK25: call void {{.*}}[[LAMBDA:@.+]]{{.*}}(ptr {{[^,]*}} [[CA]])
 
 // CK25: define {{.+}}[[LAMBDA]]
 
-// CK25: define {{.+}}[[CALL01]](ptr {{.*}}[[VAL:%.+]])
+// CK25: define {{.+}}[[CALL01]](ptr {{[^,]*}} [[VAL:%.+]], ptr {{[^)]*}})
 // CK25: store ptr [[VAL]], ptr [[VALADDR:%[^,]+]],
 // CK25: [[VAL1:%.+]] = load ptr, ptr [[VALADDR]],
-// CK25: [[VALADDR1:%.+]] = getelementptr inbounds nuw [[CA01]], ptr [[CA:%[^,]+]], i32 0, i32 0
+// CK25: [[VALADDR1:%.+]] = getelementptr inbounds nuw i8, ptr [[CA:%[^,]+]], {{i32|i64}} 0
 // CK25: store ptr [[VAL1]], ptr [[VALADDR1]],
 // CK25: call void {{.*}}[[LAMBDA2:@.+]]{{.*}}(ptr {{[^,]*}} [[CA]])
 

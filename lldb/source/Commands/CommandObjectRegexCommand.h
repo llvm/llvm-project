@@ -6,8 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef LLDB_INTERPRETER_COMMANDOBJECTREGEXCOMMAND_H
-#define LLDB_INTERPRETER_COMMANDOBJECTREGEXCOMMAND_H
+#ifndef LLDB_SOURCE_COMMANDS_COMMANDOBJECTREGEXCOMMAND_H
+#define LLDB_SOURCE_COMMANDS_COMMANDOBJECTREGEXCOMMAND_H
 
 #include <list>
 
@@ -39,6 +39,8 @@ public:
 protected:
   void DoExecute(llvm::StringRef command, CommandReturnObject &result) override;
 
+  bool ExpandsToCommand() const override { return true; }
+
   /// Substitute variables of the format %\d+ in the input string.
   static llvm::Expected<std::string> SubstituteVariables(
       llvm::StringRef input,
@@ -62,4 +64,4 @@ private:
 
 } // namespace lldb_private
 
-#endif // LLDB_INTERPRETER_COMMANDOBJECTREGEXCOMMAND_H
+#endif // LLDB_SOURCE_COMMANDS_COMMANDOBJECTREGEXCOMMAND_H

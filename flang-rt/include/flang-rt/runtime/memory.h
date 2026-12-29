@@ -27,8 +27,8 @@ template <typename A>
 [[nodiscard]] RT_API_ATTRS A &AllocateOrCrash(const Terminator &t) {
   return *reinterpret_cast<A *>(AllocateMemoryOrCrash(t, sizeof(A)));
 }
-RT_API_ATTRS void *ReallocateMemoryOrCrash(
-    const Terminator &, void *ptr, std::size_t newByteSize);
+RT_API_ATTRS void *ReallocateMemoryOrCrash(const Terminator &, void *ptr,
+    std::size_t oldByteSize, std::size_t newByteSize);
 RT_API_ATTRS void FreeMemory(void *);
 template <typename A> RT_API_ATTRS void FreeMemory(A *p) {
   FreeMemory(reinterpret_cast<void *>(p));
@@ -109,7 +109,10 @@ public:
   RT_API_ATTRS pointer_type operator->() const { return get(); }
 
 private:
-  RT_API_ATTRS void delete_ptr(pointer_type p) { FreeMemory(p); }
+  RT_API_ATTRS void delete_ptr(pointer_type p) {
+    p->~A();
+    FreeMemory(p);
+  }
   pointer_type ptr_{};
 };
 

@@ -9,9 +9,8 @@
 #include "XCoreMCAsmInfo.h"
 using namespace llvm;
 
-void XCoreMCAsmInfo::anchor() { }
-
-XCoreMCAsmInfo::XCoreMCAsmInfo(const Triple &TT) {
+XCoreMCAsmInfo::XCoreMCAsmInfo(const Triple &TT, const MCTargetOptions &Options)
+    : MCAsmInfoELF(TT, Options) {
   SupportsDebugInformation = true;
   Data16bitsDirective = "\t.short\t";
   Data32bitsDirective = "\t.long\t";
@@ -26,9 +25,10 @@ XCoreMCAsmInfo::XCoreMCAsmInfo(const Triple &TT) {
   ProtectedVisibilityAttr = MCSA_Invalid;
 
   // Debug
-  ExceptionsType = ExceptionHandling::DwarfCFI;
   DwarfRegNumForCFI = true;
 
   UseIntegratedAssembler = false;
-}
 
+  // .bss is supported without .section.
+  SectionDirectives.insert(".bss");
+}

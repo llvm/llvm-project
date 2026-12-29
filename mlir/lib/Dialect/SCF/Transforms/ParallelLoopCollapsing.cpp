@@ -14,10 +14,8 @@
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/Support/Debug.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_TESTSCFPARALLELLOOPCOLLAPSING
 #include "mlir/Dialect/SCF/Transforms/Passes.h.inc"
-} // namespace mlir
 
 #define DEBUG_TYPE "parallel-loop-collapsing"
 
@@ -96,6 +94,10 @@ struct TestSCFParallelLoopCollapsing
             << " iter args while this limited functionality testing pass was "
                "configured only for loops with exactly "
             << flattenedCombinedLoops.size() << " iter args.";
+        return;
+      }
+      if (op.getUnsignedCmp()) {
+        op.emitOpError("with unsigned bounds is not supported");
         return;
       }
       collapseParallelLoops(rewriter, op, combinedLoops);

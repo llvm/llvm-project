@@ -11,22 +11,61 @@
 
 #include <memory>
 #include <mutex>
-#include <shared_mutex>
 #include <vector>
 
 #include "lldb/Target/StackFrame.h"
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/SmallVector.h"
+#include "llvm/Support/RWMutex.h"
 
 namespace lldb_private {
 
 class ScriptedThread;
 
-class StackFrameList {
+/// A sequence of stack frames, some possibly null, that finds a frame by
+/// StackID without a linear search.
+class StackFrameCollection {
+public:
+  using const_iterator = std::vector<lldb::StackFrameSP>::const_iterator;
+
+  size_t size() const { return m_frames.size(); }
+  bool empty() const { return m_frames.empty(); }
+  const lldb::StackFrameSP &operator[](size_t idx) const {
+    return m_frames[idx];
+  }
+  const lldb::StackFrameSP &front() const { return m_frames.front(); }
+  const lldb::StackFrameSP &back() const { return m_frames.back(); }
+  const_iterator begin() const { return m_frames.begin(); }
+  const_iterator end() const { return m_frames.end(); }
+
+  void push_back(lldb::StackFrameSP frame_sp);
+  void resize(size_t size);
+  void clear();
+  void Replace(uint32_t idx, lldb::StackFrameSP frame_sp);
+
+  /// Returns the frame with the lowest index whose StackID is \p stack_id, or
+  /// nullptr.
+  lldb::StackFrameSP Find(const StackID &stack_id) const;
+
+private:
+  void AddToIndex(uint32_t idx);
+  void RemoveFromIndex(uint32_t idx);
+
+  std::vector<lldb::StackFrameSP> m_frames;
+
+  /// Maps the call frame address of each non-null frame to the indices of the
+  /// frames with that address, in increasing order.
+  llvm::DenseMap<lldb::addr_t, llvm::SmallVector<uint32_t, 2>> m_indices_by_cfa;
+};
+
+class StackFrameList : public std::enable_shared_from_this<StackFrameList> {
 public:
   // Constructors and Destructors
   StackFrameList(Thread &thread, const lldb::StackFrameListSP &prev_frames_sp,
-                 bool show_inline_frames);
+                 bool show_inline_frames,
+                 lldb::frame_list_id_t provider_id = 0);
 
-  ~StackFrameList();
+  virtual ~StackFrameList();
 
   /// Get the number of visible frames. Frames may be created if \p can_create
   /// is true. Synthetic (inline) frames expanded from the concrete frame #0
@@ -36,8 +75,9 @@ public:
   /// Get the frame at index \p idx. Invisible frames cannot be indexed.
   lldb::StackFrameSP GetFrameAtIndex(uint32_t idx);
 
-  /// Get the first concrete frame with index greater than or equal to \p idx.
-  /// Unlike \ref GetFrameAtIndex, this cannot return a synthetic frame.
+  /// Get the first visible frame whose concrete frame index is \p unwind_idx,
+  /// or nullptr if there is none. Unlike \ref GetFrameAtIndex, this cannot
+  /// return the artificial frame of a tail call.
   lldb::StackFrameSP GetFrameWithConcreteFrameIndex(uint32_t unwind_idx);
 
   /// Retrieve the stack frame with the given ID \p stack_id.
@@ -48,6 +88,23 @@ public:
 
   /// Resets the selected frame index of this object.
   void ClearSelectedFrameIndex();
+
+  /// Returns \p true if the next frame is hidden.
+  bool IsNextFrameHidden(lldb_private::StackFrame &frame);
+
+  /// Returns \p true if the previous frame is hidden.
+  bool IsPreviousFrameHidden(lldb_private::StackFrame &frame);
+
+  /// Returns the stack frame marker depending on if \p frame_sp:
+  /// @li is selected: *
+  /// @li is the first non hidden frame: ﹍
+  /// @li is the last non hidden frame: ﹉
+  ///
+  /// If the terminal does not support Unicode rendering, the hidden frame
+  /// markers are replaced with whitespaces.
+  std::string GetFrameMarker(lldb::StackFrameSP frame_sp,
+                             lldb::StackFrameSP selected_frame_sp,
+                             bool show_hidden_marker);
 
   /// Get the currently selected frame index.
   /// We should only call SelectMostRelevantFrame if (a) the user hasn't already
@@ -96,13 +153,21 @@ public:
   size_t GetStatus(Stream &strm, uint32_t first_frame, uint32_t num_frames,
                    bool show_frame_info, uint32_t num_frames_with_source,
                    bool show_unique = false, bool show_hidden = false,
-                   const char *frame_marker = nullptr);
+                   bool show_hidden_marker = true,
+                   bool show_selected_frame = false);
 
   /// Returns whether we have currently fetched all the frames of a stack.
   bool WereAllFramesFetched() const;
 
+  /// Get the thread associated with this frame list.
+  Thread &GetThread() const { return m_thread; }
+
+  /// Get the unique identifier for this frame list.
+  lldb::frame_list_id_t GetIdentifier() const { return m_identifier; }
+
 protected:
   friend class Thread;
+  friend class ScriptedFrameProvider;
   friend class ScriptedThread;
 
   /// Use this API to build a stack frame list (used for scripted threads, for
@@ -143,9 +208,7 @@ protected:
   /// hold the StackFrameList mutex.
   void SelectMostRelevantFrame();
 
-  typedef std::vector<lldb::StackFrameSP> collection;
-  typedef collection::iterator iterator;
-  typedef collection::const_iterator const_iterator;
+  using const_iterator = StackFrameCollection::const_iterator;
 
   /// The thread this frame list describes.
   Thread &m_thread;
@@ -161,7 +224,7 @@ protected:
   /// unique lock is Clear.  All other clients take the shared lock, though
   /// if we need more frames we may swap shared for unique to fulfill that
   /// requirement.
-  mutable std::shared_mutex m_list_mutex;
+  mutable llvm::sys::RWMutex m_list_mutex;
 
   // Setting the inlined depth should be protected against other attempts to
   // change it, but since it doesn't mutate the list itself, we can limit the
@@ -170,7 +233,7 @@ protected:
 
   /// A cache of frames. This may need to be updated when the program counter
   /// changes.
-  collection m_frames;
+  StackFrameCollection m_frames;
 
   /// The currently selected frame. An optional is used to record whether anyone
   /// has set the selected frame on this stack yet. We only let recognizers
@@ -208,24 +271,62 @@ protected:
   /// Whether or not to show synthetic (inline) frames. Immutable.
   const bool m_show_inlined_frames;
 
+  /// Unique identifier for this frame list instance.
+  lldb::frame_list_id_t m_identifier = 0;
+
+  /// Returns true if fetching frames was interrupted, false otherwise.
+  virtual bool FetchFramesUpTo(uint32_t end_idx,
+                               InterruptionControl allow_interrupt);
+
 private:
   uint32_t SetSelectedFrameNoLock(lldb_private::StackFrame *frame);
-  lldb::StackFrameSP
-  GetFrameAtIndexNoLock(uint32_t idx,
-                        std::shared_lock<std::shared_mutex> &guard);
+  lldb::StackFrameSP GetFrameAtIndexNoLock(uint32_t idx,
+                                           llvm::sys::ScopedReader &guard);
 
+  /// @{
   /// These two Fetch frames APIs and SynthesizeTailCallFrames are called in
   /// GetFramesUpTo, they are the ones that actually add frames.  They must be
   /// called with the writer end of the list mutex held.
-
-  /// Returns true if fetching frames was interrupted, false otherwise.
-  bool FetchFramesUpTo(uint32_t end_idx, InterruptionControl allow_interrupt);
+  ///
   /// Not currently interruptible so returns void.
+  /// }@
   void FetchOnlyConcreteFramesUpTo(uint32_t end_idx);
   void SynthesizeTailCallFrames(StackFrame &next_frame);
 
+  /// Synthesize inline frames for \p frame_sp by walking the inlined
+  /// scope chain via GetParentOfInlinedScope and appending frames to the
+  /// list. Returns the number of inline frames created.
+  uint32_t SynthesizeInlineFrames(lldb::StackFrameSP frame_sp,
+                                  lldb::addr_t cfa);
+
   StackFrameList(const StackFrameList &) = delete;
   const StackFrameList &operator=(const StackFrameList &) = delete;
+};
+
+/// A StackFrameList that wraps another StackFrameList and uses a
+/// SyntheticFrameProvider to lazily provide frames from either the provider
+/// or the underlying real stack frame list.
+class SyntheticStackFrameList : public StackFrameList {
+public:
+  SyntheticStackFrameList(Thread &thread, lldb::StackFrameListSP input_frames,
+                          const lldb::StackFrameListSP &prev_frames_sp,
+                          bool show_inline_frames,
+                          lldb::SyntheticFrameProviderSP provider_sp,
+                          uint64_t provider_id);
+
+protected:
+  /// Override FetchFramesUpTo to lazily return frames from the provider
+  /// or from the actual stack frame list.
+  bool FetchFramesUpTo(uint32_t end_idx,
+                       InterruptionControl allow_interrupt) override;
+
+private:
+  /// The input stack frame list that the provider transforms.
+  /// This could be a real StackFrameList or another SyntheticStackFrameList.
+  lldb::StackFrameListSP m_input_frames;
+
+  /// The provider that transforms the input frames.
+  lldb::SyntheticFrameProviderSP m_provider;
 };
 
 } // namespace lldb_private

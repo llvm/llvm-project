@@ -27,61 +27,10 @@ import collections
 import glob
 import os
 import re
-import subprocess
 import sys
 
 from UpdateTestChecks import common
-
-VREG_RE = re.compile(r"(%[0-9]+)(?:\.[a-z0-9_]+)?(?::[a-z0-9_]+)?(?:\([<>a-z0-9 ]+\))?")
-MI_FLAGS_STR = (
-    r"(frame-setup |frame-destroy |nnan |ninf |nsz |arcp |contract |afn "
-    r"|reassoc |nuw |nsw |exact |nofpexcept |nomerge |unpredictable "
-    r"|noconvergent |nneg |disjoint |nusw |samesign |inbounds )*"
-)
-VREG_DEF_FLAGS_STR = r"(?:dead |undef )*"
-
-# Pattern to match the defined vregs and the opcode of an instruction that
-# defines vregs. Opcodes starting with a lower-case 't' are allowed to match
-# ARM's thumb instructions, like tADDi8 and t2ADDri.
-VREG_DEF_RE = re.compile(
-    r"^ *(?P<vregs>{2}{0}(?:, {2}{0})*) = "
-    r"{1}(?P<opcode>[A-Zt][A-Za-z0-9_]+)".format(
-        VREG_RE.pattern, MI_FLAGS_STR, VREG_DEF_FLAGS_STR
-    )
-)
-
-MIR_FUNC_RE = re.compile(
-    r"^---$"
-    r"\n"
-    r"^ *name: *(?P<func>[A-Za-z0-9_.-]+)$"
-    r".*?"
-    r"(?:^ *fixedStack: *(\[\])? *\n"
-    r"(?P<fixedStack>.*?)\n?"
-    r"^ *stack:"
-    r".*?)?"
-    r"^ *body: *\|\n"
-    r"(?P<body>.*?)\n"
-    r"^\.\.\.$",
-    flags=(re.M | re.S),
-)
-
-
-class LLC:
-    def __init__(self, bin):
-        self.bin = bin
-
-    def __call__(self, args, ir):
-        if ir.endswith(".mir"):
-            args = "{} -x mir".format(args)
-        with open(ir) as ir_file:
-            stdout = subprocess.check_output(
-                "{} {}".format(self.bin, args), shell=True, stdin=ir_file
-            )
-            if sys.version_info[0] > 2:
-                stdout = stdout.decode()
-            # Fix line endings to unix CR style.
-            stdout = stdout.replace("\r\n", "\n")
-        return stdout
+from UpdateTestChecks import mir
 
 
 def log(msg, verbose=True):
@@ -101,24 +50,19 @@ def build_run_list(test, run_lines, verbose=False):
     run_list = []
     all_prefixes = []
     for l in run_lines:
-        if "|" not in l:
-            common.warn("Skipping unparsable RUN line: " + l)
+        run = common.parse_run_line(l)
+        if run is None:
             continue
-
-        commands = [cmd.strip() for cmd in l.split("|", 1)]
-        llc_cmd = commands[0]
-        filecheck_cmd = commands[1] if len(commands) > 1 else ""
-        common.verify_filecheck_prefixes(filecheck_cmd)
-
-        if not llc_cmd.startswith("llc "):
-            common.warn("Skipping non-llc RUN line: {}".format(l), test_file=test)
-            continue
-        if not filecheck_cmd.startswith("FileCheck "):
+        if run.filecheck is None:
             common.warn(
                 "Skipping non-FileChecked RUN line: {}".format(l), test_file=test
             )
             continue
+        if run.tool.args[0] != "llc":
+            common.warn("Skipping non-llc RUN line: {}".format(l), test_file=test)
+            continue
 
+        llc_cmd = run.tool.to_shell()
         triple = None
         m = common.TRIPLE_ARG_RE.search(llc_cmd)
         if m:
@@ -128,12 +72,8 @@ def build_run_list(test, run_lines, verbose=False):
         if m and not triple:
             triple = "{}--".format(m.group(1))
 
-        cmd_args = llc_cmd[len("llc") :].strip()
-        cmd_args = cmd_args.replace("< %s", "").replace("%s", "").strip()
-        check_prefixes = common.get_check_prefixes(filecheck_cmd)
-        all_prefixes += check_prefixes
-
-        run_list.append((check_prefixes, cmd_args, triple))
+        all_prefixes += run.check_prefixes
+        run_list.append((run.check_prefixes, run, triple))
 
     # Sort prefixes that are shared between run lines before unshared prefixes.
     # This causes us to prefer printing shared prefixes.
@@ -143,90 +83,8 @@ def build_run_list(test, run_lines, verbose=False):
     return run_list
 
 
-def build_function_info_dictionary(
-    test, raw_tool_output, triple, prefixes, func_dict, verbose
-):
-    for m in MIR_FUNC_RE.finditer(raw_tool_output):
-        func = m.group("func")
-        fixedStack = m.group("fixedStack")
-        body = m.group("body")
-        if verbose:
-            log("Processing function: {}".format(func))
-            for l in body.splitlines():
-                log("  {}".format(l))
-
-        # Vreg mangling
-        mangled = []
-        vreg_map = {}
-        for func_line in body.splitlines(keepends=True):
-            m = VREG_DEF_RE.match(func_line)
-            if m:
-                for vreg in VREG_RE.finditer(m.group("vregs")):
-                    if vreg.group(1) in vreg_map:
-                        name = vreg_map[vreg.group(1)]
-                    else:
-                        name = mangle_vreg(m.group("opcode"), vreg_map.values())
-                        vreg_map[vreg.group(1)] = name
-                    func_line = func_line.replace(
-                        vreg.group(1), "[[{}:%[0-9]+]]".format(name), 1
-                    )
-            for number, name in vreg_map.items():
-                func_line = re.sub(
-                    r"{}\b".format(number), "[[{}]]".format(name), func_line
-                )
-            mangled.append(func_line)
-        body = "".join(mangled)
-
-        for prefix in prefixes:
-            info = common.function_body(
-                body, fixedStack, None, None, None, None, ginfo=None
-            )
-            if func in func_dict[prefix]:
-                if (
-                    not func_dict[prefix][func]
-                    or func_dict[prefix][func].scrub != info.scrub
-                    or func_dict[prefix][func].extrascrub != info.extrascrub
-                ):
-                    func_dict[prefix][func] = None
-            else:
-                func_dict[prefix][func] = info
-
-
-def mangle_vreg(opcode, current_names):
-    base = opcode
-    # Simplify some common prefixes and suffixes
-    if opcode.startswith("G_"):
-        base = base[len("G_") :]
-    if opcode.endswith("_PSEUDO"):
-        base = base[: len("_PSEUDO")]
-    # Shorten some common opcodes with long-ish names
-    base = dict(
-        IMPLICIT_DEF="DEF",
-        GLOBAL_VALUE="GV",
-        CONSTANT="C",
-        FCONSTANT="C",
-        MERGE_VALUES="MV",
-        UNMERGE_VALUES="UV",
-        INTRINSIC="INT",
-        INTRINSIC_W_SIDE_EFFECTS="INT",
-        INSERT_VECTOR_ELT="IVEC",
-        EXTRACT_VECTOR_ELT="EVEC",
-        SHUFFLE_VECTOR="SHUF",
-    ).get(base, base)
-    # Avoid ambiguity when opcodes end in numbers
-    if len(base.rstrip("0123456789")) < len(base):
-        base += "_"
-
-    i = 0
-    for name in current_names:
-        if name.rstrip("0123456789") == base:
-            i += 1
-    if i:
-        return "{}{}".format(base, i)
-    return base
-
-
-def update_test_file(args, test, autogenerated_note):
+def update_test_file(ti):
+    args, test, autogenerated_note = ti.args, ti.path, ti.test_autogenerated_note
     with open(test) as fd:
         input_lines = [l.rstrip() for l in fd]
 
@@ -238,28 +96,34 @@ def update_test_file(args, test, autogenerated_note):
     for run in run_list:
         for prefix in run[0]:
             func_dict.update({prefix: dict()})
-    for prefixes, llc_args, triple_in_cmd in run_list:
-        log("Extracted LLC cmd: llc {}".format(llc_args), args.verbose)
+    for prefixes, run, triple_in_cmd in run_list:
+        log("Extracted LLC cmd: {}".format(run.tool.to_shell()), args.verbose)
         log("Extracted FileCheck prefixes: {}".format(prefixes), args.verbose)
 
-        raw_tool_output = args.llc_binary(llc_args, test)
+        raw_tool_output = common.run_tool(
+            args.llc_binary,
+            run,
+            ti,
+            verbose=args.verbose,
+        )
         if not triple_in_cmd and not triple_in_ir:
             common.warn("No triple found: skipping file", test_file=test)
             return
 
-        build_function_info_dictionary(
+        mir.build_function_info_dictionary(
             test,
             raw_tool_output,
             triple_in_cmd or triple_in_ir,
             prefixes,
             func_dict,
             args.verbose,
+            filters=args.filters,
         )
 
     prefix_set = set([prefix for run in run_list for prefix in run[0]])
     log("Rewriting FileCheck prefixes: {}".format(prefix_set), args.verbose)
 
-    output_lines = common.add_mir_checks(
+    output_lines = mir.add_mir_checks(
         input_lines,
         prefix_set,
         autogenerated_note,
@@ -284,7 +148,6 @@ def main():
     parser.add_argument(
         "--llc-binary",
         default="llc",
-        type=LLC,
         help='The "llc" binary to generate the test case with',
     )
     parser.add_argument(
@@ -299,7 +162,7 @@ def main():
     returncode = 0
     for ti in common.itertests(args.tests, parser, script_name="utils/" + script_name):
         try:
-            update_test_file(ti.args, ti.path, ti.test_autogenerated_note)
+            update_test_file(ti)
         except Exception as e:
             stderr.write(f"Error: Failed to update test {ti.path}\n")
             print_exc()

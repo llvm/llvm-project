@@ -16,6 +16,7 @@
 #include "llvm/ADT/SetVector.h"
 #include "llvm/Analysis/ConstantFolding.h"
 #include "llvm/Analysis/InstructionSimplify.h"
+#include "llvm/Analysis/Loads.h"
 #include "llvm/Analysis/ValueLattice.h"
 #include "llvm/Analysis/ValueLatticeUtils.h"
 #include "llvm/Analysis/ValueTracking.h"
@@ -25,6 +26,7 @@
 #include "llvm/IR/InstVisitor.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/NoFolder.h"
+#include "llvm/IR/Operator.h"
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Debug.h"
@@ -57,12 +59,17 @@ bool SCCPSolver::isConstant(const ValueLatticeElement &LV) {
          (LV.isConstantRange() && LV.getConstantRange().isSingleElement());
 }
 
+bool SCCPSolver::isReplaceableConstant(const ValueLatticeElement &LV) {
+  return isConstant(LV) && !LV.mayHaveDifferentProvenance();
+}
+
 bool SCCPSolver::isOverdefined(const ValueLatticeElement &LV) {
   return !LV.isUnknownOrUndef() && !SCCPSolver::isConstant(LV);
 }
 
 bool SCCPSolver::tryToReplaceWithConstant(Value *V) {
-  Constant *Const = getConstantOrNull(V);
+  bool MayHaveDifferentProvenance = false;
+  Constant *Const = getConstantOrNull(V, &MayHaveDifferentProvenance);
   if (!Const)
     return false;
   // Replacing `musttail` instructions with constant breaks `musttail` invariant
@@ -83,11 +90,51 @@ bool SCCPSolver::tryToReplaceWithConstant(Value *V) {
     return false;
   }
 
+  // For pointer constants derived from PredicateInfo, the constant may have
+  // different provenance. Take this into account during constant pointer
+  // propagation. Conservatively do not replace aggregates containing such a
+  // pointer constant.
+  if (MayHaveDifferentProvenance) {
+    if (!V->getType()->isPointerTy())
+      return false;
+
+    const DataLayout &DL = getDataLayout();
+    bool Changed = V->replaceUsesWithIf(Const, [&](Use &U) {
+      bool CanReplace = canReplacePointersInUseIfEqual(U, Const, DL);
+      if (CanReplace)
+        LLVM_DEBUG(dbgs() << "  Constant pointer: " << *Const << " = " << *V
+                          << '\n');
+      return CanReplace;
+    });
+    return Changed;
+  }
+
   LLVM_DEBUG(dbgs() << "  Constant: " << *Const << " = " << *V << '\n');
 
   // Replaces all of the uses of a variable with uses of the constant.
   V->replaceAllUsesWith(Const);
   return true;
+}
+
+/// Helper for propagting !implicit.ref metadata from callee to caller before
+/// erasing a call instruction. This ensures that references to global objects
+/// (e.g., copyright strings) are preserved even when calls are optimized away.
+static void propagateImplicitRefFromCall(CallBase *CB) {
+  Function *Callee = CB->getCalledFunction();
+  if (!Callee)
+    return;
+
+  if (!Callee->hasMetadata(LLVMContext::MD_implicit_ref))
+    return;
+
+  Function *Caller = CB->getParent()->getParent();
+  if (!Caller)
+    return;
+
+  SmallVector<MDNode *> MDs;
+  Callee->getMetadata(LLVMContext::MD_implicit_ref, MDs);
+  for (MDNode *MD : MDs)
+    Caller->addMetadata(LLVMContext::MD_implicit_ref, *MD);
 }
 
 /// Helper for getting ranges from \p Solver. Instructions inserted during
@@ -199,6 +246,8 @@ static bool replaceSignedInst(SCCPSolver &Solver,
                                    : Instruction::UIToFP,
                                Op0, Inst.getType(), "", Inst.getIterator());
     NewInst->setNonNeg();
+    if (isa<SIToFPInst>(Inst))
+      NewInst->copyFastMathFlags(&Inst);
     break;
   }
   case Instruction::AShr: {
@@ -356,11 +405,15 @@ bool SCCPSolver::simplifyInstsInBlock(BasicBlock &BB,
     if (Inst.getType()->isVoidTy())
       continue;
     if (tryToReplaceWithConstant(&Inst)) {
-      if (wouldInstructionBeTriviallyDead(&Inst))
-        Inst.eraseFromParent();
+      if (isInstructionTriviallyDead(&Inst)) {
+        // Propagate !implicit.ref before erasing the call.
+        if (auto *CB = dyn_cast<CallBase>(&Inst))
+          propagateImplicitRefFromCall(CB);
 
+        Inst.eraseFromParent();
+        ++InstRemovedStat;
+      }
       MadeChanges = true;
-      ++InstRemovedStat;
     } else if (replaceSignedInst(*this, InsertedValues, Inst)) {
       MadeChanges = true;
       ++InstReplacedStat;
@@ -393,8 +446,7 @@ bool SCCPSolver::removeNonFeasibleEdges(BasicBlock *BB, DomTreeUpdater &DTU,
 
   // SCCP can only determine non-feasible edges for br, switch and indirectbr.
   Instruction *TI = BB->getTerminator();
-  assert((isa<BranchInst>(TI) || isa<SwitchInst>(TI) ||
-          isa<IndirectBrInst>(TI)) &&
+  assert((isa<UncondBrInst, CondBrInst, SwitchInst, IndirectBrInst>(TI)) &&
          "Terminator must be a br, switch or indirectbr");
 
   if (FeasibleSuccessors.size() == 0) {
@@ -426,7 +478,7 @@ bool SCCPSolver::removeNonFeasibleEdges(BasicBlock *BB, DomTreeUpdater &DTU,
       Updates.push_back({DominatorTree::Delete, BB, Succ});
     }
 
-    Instruction *BI = BranchInst::Create(OnlyFeasibleSuccessor, BB);
+    Instruction *BI = UncondBrInst::Create(OnlyFeasibleSuccessor, BB);
     BI->setDebugLoc(TI->getDebugLoc());
     TI->eraseFromParent();
     DTU.applyUpdatesPermissive(Updates);
@@ -492,7 +544,7 @@ static void inferAttribute(Function *F, unsigned AttrIndex,
   }
   // Infer nonnull attribute.
   if (Val.isNotConstant() && Val.getNotConstant()->getType()->isPointerTy() &&
-      Val.getNotConstant()->isNullValue() &&
+      isa<ConstantPointerNull>(Val.getNotConstant()) &&
       !F->hasAttributeAtIndex(AttrIndex, Attribute::NonNull)) {
     F->addAttributeAtIndex(AttrIndex,
                            Attribute::get(F->getContext(), Attribute::NonNull));
@@ -583,8 +635,6 @@ class SCCPInstVisitor : public InstVisitor<SCCPInstVisitor> {
   DenseMap<Function *, std::unique_ptr<PredicateInfo>> FnPredicateInfo;
 
   DenseMap<Value *, SmallSetVector<User *, 2>> AdditionalUsers;
-
-  LLVMContext &Ctx;
 
   BumpPtrAllocator PredicateInfoAllocator;
 
@@ -686,6 +736,19 @@ private:
     return LV;
   }
 
+  template <typename FnTy> void forEachLatticeElement(Value *V, FnTy Fn) {
+    if (auto *STy = dyn_cast<StructType>(V->getType())) {
+      for (unsigned i = 0, e = STy->getNumElements(); i != e; ++i)
+        Fn([this, i](Value *Op) -> ValueLatticeElement & {
+          return getStructValueState(Op, i);
+        });
+    } else {
+      Fn([this](Value *Op) -> ValueLatticeElement & {
+        return getValueState(Op);
+      });
+    }
+  }
+
   /// Traverse the use-def chain of \p Call, marking itself and its users as
   /// "unknown" on the way.
   void invalidate(CallBase *Call) {
@@ -706,14 +769,24 @@ private:
       // Anything else has its lattice in the value map.
       if (auto *RetInst = dyn_cast<ReturnInst>(Inst)) {
         Function *F = RetInst->getParent()->getParent();
+        bool Reset = false;
         if (auto It = TrackedRetVals.find(F); It != TrackedRetVals.end()) {
           It->second = ValueLatticeElement();
-          V = F;
+          Reset = true;
         } else if (MRVFunctionsTracked.count(F)) {
           auto *STy = cast<StructType>(F->getReturnType());
           for (unsigned I = 0, E = STy->getNumElements(); I != E; ++I)
             TrackedMultipleRetVals[{F, I}] = ValueLatticeElement();
-          V = F;
+          Reset = true;
+        }
+        if (Reset) {
+          LLVM_DEBUG(dbgs() << "Invalidated lattice for function "
+                            << F->getName() << "\n");
+
+          for (User *U : F->users())
+            if (auto *CB = dyn_cast<CallBase>(U))
+              if (CB->getCalledFunction() == F)
+                ToInvalidate.push_back(CB);
         }
       } else if (auto *STy = dyn_cast<StructType>(Inst->getType())) {
         for (unsigned I = 0, E = STy->getNumElements(); I != E; ++I) {
@@ -818,6 +891,8 @@ private:
   void visitInstruction(Instruction &I);
 
 public:
+  const DataLayout &getDataLayout() const { return DL; }
+
   void addPredicateInfo(Function &F, DominatorTree &DT, AssumptionCache &AC) {
     FnPredicateInfo.insert({&F, std::make_unique<PredicateInfo>(
                                     F, DT, AC, PredicateInfoAllocator)});
@@ -855,9 +930,8 @@ public:
   }
 
   SCCPInstVisitor(const DataLayout &DL,
-                  std::function<const TargetLibraryInfo &(Function &)> GetTLI,
-                  LLVMContext &Ctx)
-      : DL(DL), GetTLI(GetTLI), Ctx(Ctx) {}
+                  std::function<const TargetLibraryInfo &(Function &)> GetTLI)
+      : DL(DL), GetTLI(GetTLI) {}
 
   void trackValueOfGlobalVariable(GlobalVariable *GV) {
     // We only track the contents of scalar globals.
@@ -939,8 +1013,7 @@ public:
   const ValueLatticeElement &getLatticeValueFor(Value *V) const {
     assert(!V->getType()->isStructTy() &&
            "Should use getStructLatticeValueFor");
-    DenseMap<Value *, ValueLatticeElement>::const_iterator I =
-        ValueState.find(V);
+    auto I = ValueState.find(V);
     assert(I != ValueState.end() &&
            "V not found in ValueState nor Paramstate map!");
     return I->second;
@@ -988,7 +1061,8 @@ public:
 
   Constant *getConstant(const ValueLatticeElement &LV, Type *Ty) const;
 
-  Constant *getConstantOrNull(Value *V) const;
+  Constant *getConstantOrNull(Value *V,
+                              bool *MayHaveDifferentProvenance = nullptr) const;
 
   void setLatticeValueForSpecializationArguments(Function *F,
                                        const SmallVectorImpl<ArgInfo> &Args);
@@ -1046,7 +1120,7 @@ void SCCPInstVisitor::pushToWorkList(Instruction *I) {
   // same blocks that are after the current one, as they will be visited
   // anyway. We do have to push updates to earlier instructions (e.g. phi
   // nodes or loads of tracked globals).
-  if (CurI && I->getParent() == CurI->getParent() && !I->comesBefore(CurI))
+  if (CurI && I->getParent() == CurI->getParent() && CurI->comesBefore(I))
     return;
   // Only push instructions in already visited blocks. Otherwise we'll handle
   // it when we visit the block for the first time.
@@ -1122,7 +1196,7 @@ bool SCCPInstVisitor::isStructLatticeConstant(Function *F, StructType *STy) {
   for (unsigned i = 0, e = STy->getNumElements(); i != e; ++i) {
     const auto &It = TrackedMultipleRetVals.find(std::make_pair(F, i));
     assert(It != TrackedMultipleRetVals.end());
-    if (!SCCPSolver::isConstant(It->second))
+    if (!SCCPSolver::isReplaceableConstant(It->second))
       return false;
   }
   return true;
@@ -1144,8 +1218,11 @@ Constant *SCCPInstVisitor::getConstant(const ValueLatticeElement &LV,
   return nullptr;
 }
 
-Constant *SCCPInstVisitor::getConstantOrNull(Value *V) const {
+Constant *
+SCCPInstVisitor::getConstantOrNull(Value *V,
+                                   bool *MayHaveDifferentProvenance) const {
   Constant *Const = nullptr;
+  bool MaybeDifferentProvenance = false;
   if (V->getType()->isStructTy()) {
     std::vector<ValueLatticeElement> LVs = getStructLatticeValueFor(V);
     if (any_of(LVs, SCCPSolver::isOverdefined))
@@ -1154,6 +1231,7 @@ Constant *SCCPInstVisitor::getConstantOrNull(Value *V) const {
     auto *ST = cast<StructType>(V->getType());
     for (unsigned I = 0, E = ST->getNumElements(); I != E; ++I) {
       const ValueLatticeElement &LV = LVs[I];
+      MaybeDifferentProvenance |= LV.mayHaveDifferentProvenance();
       ConstVals.push_back(SCCPSolver::isConstant(LV)
                               ? getConstant(LV, ST->getElementType(I))
                               : UndefValue::get(ST->getElementType(I)));
@@ -1163,9 +1241,13 @@ Constant *SCCPInstVisitor::getConstantOrNull(Value *V) const {
     const ValueLatticeElement &LV = getLatticeValueFor(V);
     if (SCCPSolver::isOverdefined(LV))
       return nullptr;
+    MaybeDifferentProvenance = LV.mayHaveDifferentProvenance();
     Const = SCCPSolver::isConstant(LV) ? getConstant(LV, V->getType())
                                        : UndefValue::get(V->getType());
   }
+  if (MayHaveDifferentProvenance)
+    *MayHaveDifferentProvenance = MaybeDifferentProvenance;
+
   assert(Const && "Constant is nullptr here!");
   return Const;
 }
@@ -1251,12 +1333,12 @@ bool SCCPInstVisitor::markEdgeExecutable(BasicBlock *Source, BasicBlock *Dest) {
 void SCCPInstVisitor::getFeasibleSuccessors(Instruction &TI,
                                             SmallVectorImpl<bool> &Succs) {
   Succs.resize(TI.getNumSuccessors());
-  if (auto *BI = dyn_cast<BranchInst>(&TI)) {
-    if (BI->isUnconditional()) {
-      Succs[0] = true;
-      return;
-    }
+  if (isa<UncondBrInst>(TI)) {
+    Succs[0] = true;
+    return;
+  }
 
+  if (auto *BI = dyn_cast<CondBrInst>(&TI)) {
     const ValueLatticeElement &BCValue = getValueState(BI->getCondition());
     ConstantInt *CI = getConstantInt(BCValue, BI->getCondition()->getType());
     if (!CI) {
@@ -1395,31 +1477,12 @@ void SCCPInstVisitor::visitPHINode(PHINode &PN) {
   // constant, and they agree with each other, the PHI becomes the identical
   // constant.  If they are constant and don't agree, the PHI is a constant
   // range. If there are no executable operands, the PHI remains unknown.
-  if (StructType *STy = dyn_cast<StructType>(PN.getType())) {
-    for (unsigned i = 0, e = STy->getNumElements(); i != e; ++i) {
-      ValueLatticeElement PhiState = getStructValueState(&PN, i);
-      if (PhiState.isOverdefined())
-        continue;
-      for (unsigned j : FeasibleIncomingIndices) {
-        const ValueLatticeElement &IV =
-            getStructValueState(PN.getIncomingValue(j), i);
-        PhiState.mergeIn(IV);
-        if (PhiState.isOverdefined())
-          break;
-      }
-      ValueLatticeElement &PhiStateRef = getStructValueState(&PN, i);
-      mergeInValue(PhiStateRef, &PN, PhiState,
-                   ValueLatticeElement::MergeOptions().setMaxWidenSteps(
-                       FeasibleIncomingIndices.size() + 1));
-      PhiStateRef.setNumRangeExtensions(
-          std::max((unsigned)FeasibleIncomingIndices.size(),
-                   PhiStateRef.getNumRangeExtensions()));
-    }
-  } else {
-    ValueLatticeElement PhiState = getValueState(&PN);
+  forEachLatticeElement(&PN, [&](auto GetValueState) {
+    ValueLatticeElement PhiState = GetValueState(&PN);
+    if (PhiState.isOverdefined())
+      return;
     for (unsigned i : FeasibleIncomingIndices) {
-      const ValueLatticeElement &IV = getValueState(PN.getIncomingValue(i));
-      PhiState.mergeIn(IV);
+      PhiState.mergeIn(GetValueState(PN.getIncomingValue(i)));
       if (PhiState.isOverdefined())
         break;
     }
@@ -1428,14 +1491,14 @@ void SCCPInstVisitor::visitPHINode(PHINode &PN) {
     // extensions to match the number of active incoming values. This helps to
     // limit multiple extensions caused by the same incoming value, if other
     // incoming values are equal.
-    ValueLatticeElement &PhiStateRef = ValueState[&PN];
+    ValueLatticeElement &PhiStateRef = GetValueState(&PN);
     mergeInValue(PhiStateRef, &PN, PhiState,
                  ValueLatticeElement::MergeOptions().setMaxWidenSteps(
                      FeasibleIncomingIndices.size() + 1));
     PhiStateRef.setNumRangeExtensions(
         std::max((unsigned)FeasibleIncomingIndices.size(),
                  PhiStateRef.getNumRangeExtensions()));
-  }
+  });
 }
 
 void SCCPInstVisitor::visitReturnInst(ReturnInst &I) {
@@ -1495,11 +1558,19 @@ void SCCPInstVisitor::visitCastInst(CastInst &I) {
   if (OpSt.isUnknownOrUndef())
     return;
 
+  bool OpMayHaveDifferentProvenance = OpSt.mayHaveDifferentProvenance();
   if (Constant *OpC = getConstant(OpSt, I.getOperand(0)->getType())) {
     // Fold the constant as we build.
     if (Constant *C =
-            ConstantFoldCastOperand(I.getOpcode(), OpC, I.getType(), DL))
-      return (void)markConstant(&I, C);
+            ConstantFoldCastOperand(I.getOpcode(), OpC, I.getType(), DL)) {
+      // The operand of the cast may differ in provenance from its pointer
+      // constant, and so may the result of the cast.
+      ValueLatticeElement Res = ValueLatticeElement::get(C);
+      if (OpMayHaveDifferentProvenance && I.getType()->isPtrOrPtrVectorTy())
+        Res.setMayHaveDifferentProvenance(true);
+      mergeInValue(ValueState[&I], &I, Res);
+      return;
+    }
   }
 
   // Ignore bitcasts, as they may change the number of vector elements.
@@ -1621,14 +1692,9 @@ void SCCPInstVisitor::visitInsertValueInst(InsertValueInst &IVI) {
 }
 
 void SCCPInstVisitor::visitSelectInst(SelectInst &I) {
-  // If this select returns a struct, just mark the result overdefined.
-  // TODO: We could do a lot better than this if code actually uses this.
-  if (I.getType()->isStructTy())
-    return (void)markOverdefined(&I);
-
   // resolvedUndefsIn might mark I as overdefined. Bail out, even if we would
   // discover a concrete value later.
-  if (ValueState[&I].isOverdefined())
+  if (isInstFullyOverDefined(I))
     return (void)markOverdefined(&I);
 
   const ValueLatticeElement &CondValue = getValueState(I.getCondition());
@@ -1638,25 +1704,26 @@ void SCCPInstVisitor::visitSelectInst(SelectInst &I) {
   if (ConstantInt *CondCB =
           getConstantInt(CondValue, I.getCondition()->getType())) {
     Value *OpVal = CondCB->isZero() ? I.getFalseValue() : I.getTrueValue();
-    const ValueLatticeElement &OpValState = getValueState(OpVal);
-    // Safety: ValueState[&I] doesn't invalidate OpValState since it is already
-    // in the map.
-    assert(ValueState.contains(&I) && "&I is not in ValueState map.");
-    mergeInValue(ValueState[&I], &I, OpValState);
+    forEachLatticeElement(&I, [&](auto GetValueState) {
+      ValueLatticeElement OpValState = GetValueState(OpVal);
+      mergeInValue(GetValueState(&I), &I, OpValState);
+    });
     return;
   }
 
   // Otherwise, the condition is overdefined or a constant we can't evaluate.
   // See if we can produce something better than overdefined based on the T/F
   // value.
-  ValueLatticeElement TVal = getValueState(I.getTrueValue());
-  ValueLatticeElement FVal = getValueState(I.getFalseValue());
+  forEachLatticeElement(&I, [&](auto GetValueState) {
+    ValueLatticeElement TVal = GetValueState(I.getTrueValue());
+    ValueLatticeElement FVal = GetValueState(I.getFalseValue());
 
-  ValueLatticeElement &State = ValueState[&I];
-  bool Changed = State.mergeIn(TVal);
-  Changed |= State.mergeIn(FVal);
-  if (Changed)
-    pushUsersToWorkListMsg(State, &I);
+    ValueLatticeElement &State = GetValueState(&I);
+    bool Changed = State.mergeIn(TVal);
+    Changed |= State.mergeIn(FVal);
+    if (Changed)
+      pushUsersToWorkListMsg(State, &I);
+  });
 }
 
 // Handle Unary Operators.
@@ -1698,9 +1765,16 @@ void SCCPInstVisitor::visitFreezeInst(FreezeInst &I) {
   if (V0State.isUnknownOrUndef())
     return;
 
-  if (SCCPSolver::isConstant(V0State) &&
-      isGuaranteedNotToBeUndefOrPoison(getConstant(V0State, I.getType())))
-    return (void)markConstant(IV, &I, getConstant(V0State, I.getType()));
+  if (SCCPSolver::isConstant(V0State)) {
+    Constant *C = getConstant(V0State, I.getType());
+    if (isGuaranteedNotToBeUndefOrPoison(C)) {
+      ValueLatticeElement Res = ValueLatticeElement::get(C);
+      // A frozen pointer derives its provenance from its operand, and the
+      // constant being propagated may differ in provenance from the operand.
+      Res.setMayHaveDifferentProvenance(V0State.mayHaveDifferentProvenance());
+      return (void)mergeInValue(IV, &I, Res);
+    }
+  }
 
   markOverdefined(&I);
 }
@@ -1730,7 +1804,12 @@ void SCCPInstVisitor::visitBinaryOperator(Instruction &I) {
     Value *V2 = SCCPSolver::isConstant(V2State)
                     ? getConstant(V2State, I.getOperand(1)->getType())
                     : I.getOperand(1);
-    Value *R = simplifyBinOp(I.getOpcode(), V1, V2, SimplifyQuery(DL, &I));
+    Value *R;
+    if (auto *FPOp = dyn_cast<FPMathOperator>(&I))
+      R = simplifyBinOp(I.getOpcode(), V1, V2, FPOp->getFastMathFlags(),
+                        SimplifyQuery(DL, &I));
+    else
+      R = simplifyBinOp(I.getOpcode(), V1, V2, SimplifyQuery(DL, &I));
     auto *C = dyn_cast_or_null<Constant>(R);
     if (C) {
       // Conservatively assume that the result may be based on operands that may
@@ -1755,16 +1834,8 @@ void SCCPInstVisitor::visitBinaryOperator(Instruction &I) {
       V2State.asConstantRange(I.getType(), /*UndefAllowed=*/false);
 
   auto *BO = cast<BinaryOperator>(&I);
-  ConstantRange R = ConstantRange::getEmpty(I.getType()->getScalarSizeInBits());
-  if (auto *OBO = dyn_cast<OverflowingBinaryOperator>(BO))
-    R = A.overflowingBinaryOp(BO->getOpcode(), B, OBO->getNoWrapKind());
-  else
-    R = A.binaryOp(BO->getOpcode(), B);
+  ConstantRange R = A.binaryOp(*BO, B);
   mergeInValue(ValueState[&I], &I, ValueLatticeElement::getRange(R));
-
-  // TODO: Currently we do not exploit special values that produce something
-  // better than overdefined with an overdefined operand for vector or floating
-  // point types, like and <4 x i32> overdefined, zeroinitializer.
 }
 
 // Handle ICmpInst instruction.
@@ -1809,7 +1880,8 @@ void SCCPInstVisitor::visitGetElementPtrInst(GetElementPtrInst &I) {
     return;
 
   // gep inbounds/nuw of non-null is non-null.
-  if (PtrState.isNotConstant() && PtrState.getNotConstant()->isNullValue()) {
+  if (PtrState.isNotConstant() &&
+      isa<ConstantPointerNull>(PtrState.getNotConstant())) {
     if (I.hasNoUnsignedWrap() ||
         (I.isInBounds() &&
          !NullPointerIsDefined(I.getFunction(), I.getAddressSpace())))
@@ -1819,6 +1891,7 @@ void SCCPInstVisitor::visitGetElementPtrInst(GetElementPtrInst &I) {
 
   SmallVector<Constant *, 8> Operands;
   Operands.reserve(I.getNumOperands());
+  bool PtrMayHaveDifferentProvenance = PtrState.mayHaveDifferentProvenance();
 
   for (unsigned i = 0, e = I.getNumOperands(); i != e; ++i) {
     const ValueLatticeElement &State = getValueState(I.getOperand(i));
@@ -1833,9 +1906,14 @@ void SCCPInstVisitor::visitGetElementPtrInst(GetElementPtrInst &I) {
     return (void)markOverdefined(&I);
   }
 
-  if (Constant *C = ConstantFoldInstOperands(&I, Operands, DL))
-    markConstant(&I, C);
-  else
+  if (Constant *C = ConstantFoldInstOperands(&I, Operands, DL)) {
+    mergeInValue(ValueState[&I], &I, ValueLatticeElement::get(C));
+    // The pointer operand's lattice has found to be a constant, however, the
+    // returned pointer of the GEP may not be freely substituted, as it may have
+    // been derived from a pointer with potentially different provenance.
+    if (PtrMayHaveDifferentProvenance)
+      ValueState[&I].setMayHaveDifferentProvenance(true);
+  } else
     markOverdefined(&I);
 }
 
@@ -1953,9 +2031,13 @@ void SCCPInstVisitor::handleCallOverdefined(CallBase &CB) {
   if (CB.getType()->isStructTy())
     return (void)markOverdefined(&CB);
 
+  if (!F || !F->isDeclaration())
+    return (void)mergeInValue(ValueState[&CB], &CB, getValueFromMetadata(&CB));
+
   // Otherwise, if we have a single return value case, and if the function is
   // a declaration, maybe we can constant fold it.
-  if (F && F->isDeclaration() && canConstantFoldCallTo(&CB, F)) {
+  const TargetLibraryInfo *TLI = &GetTLI(*F);
+  if (canConstantFoldCallTo(&CB, F, TLI)) {
     SmallVector<Constant *, 8> Operands;
     for (const Use &A : CB.args()) {
       if (A.get()->getType()->isStructTy())
@@ -1977,8 +2059,10 @@ void SCCPInstVisitor::handleCallOverdefined(CallBase &CB) {
 
     // If we can constant fold this, mark the result of the call as a
     // constant.
-    if (Constant *C = ConstantFoldCall(&CB, F, Operands, &GetTLI(*F)))
-      return (void)markConstant(&CB, C);
+    if (Constant *C = ConstantFoldCall(&CB, F, Operands, TLI)) {
+      mergeInValue(ValueState[&CB], &CB, ValueLatticeElement::get(C));
+      return;
+    }
   }
 
   // Fall back to metadata.
@@ -1997,9 +2081,9 @@ void SCCPInstVisitor::handleCallArguments(CallBase &CB) {
     auto CAI = CB.arg_begin();
     for (Function::arg_iterator AI = F->arg_begin(), E = F->arg_end(); AI != E;
          ++AI, ++CAI) {
-      // If this argument is byval, and if the function is not readonly, there
-      // will be an implicit copy formed of the input aggregate.
-      if (AI->hasByValAttr() && !F->onlyReadsMemory()) {
+      // If this argument is byval, there will be an implicit copy formed of the
+      // input aggregate, so the callee's pointer is distinct from the caller's.
+      if (AI->hasByValAttr()) {
         markOverdefined(&*AI);
         continue;
       }
@@ -2022,6 +2106,21 @@ void SCCPInstVisitor::handleCallArguments(CallBase &CB) {
 void SCCPInstVisitor::handlePredicate(Instruction *I, Value *CopyOf,
                                       const PredicateBase *PI) {
   ValueLatticeElement CopyOfVal = getValueState(CopyOf);
+
+  if (const auto *PRA = dyn_cast<PredicateBundleAssume>(PI);
+      PRA && PRA->AttrKind == BundleAttr::Range) {
+    auto Range = getAssumeRangeInfo(PRA->OBU).Range;
+    auto CR =
+        CopyOfVal.isUnknown()
+            ? Range
+            : CopyOfVal
+                  .asConstantRange(CopyOf->getType(), /*UndefAllowed=*/true)
+                  .intersectWith(Range);
+    mergeInValue(ValueState[I], I,
+                 ValueLatticeElement::getRange(std::move(CR)));
+    return;
+  }
+
   const std::optional<PredicateConstraint> &Constraint = PI->getConstraint();
   if (!Constraint) {
     mergeInValue(ValueState[I], I, CopyOfVal);
@@ -2060,7 +2159,7 @@ void SCCPInstVisitor::handlePredicate(Instruction *I, Value *CopyOf,
     // a chained predicate, as the != x information is more likely to be
     // helpful in practice.
     if (!CopyOfCR.contains(NewCR) && CopyOfCR.getSingleMissingElement())
-      NewCR = CopyOfCR;
+      NewCR = std::move(CopyOfCR);
 
     // The new range is based on a branch condition. That guarantees that
     // neither of the compare operands can be undef in the branch targets,
@@ -2076,10 +2175,15 @@ void SCCPInstVisitor::handlePredicate(Instruction *I, Value *CopyOf,
     // For non-integer values or integer constant expressions, only
     // propagate equal constants or not-constants.
     addAdditionalUser(OtherOp, I);
+    if (CopyOf->getType()->isPointerTy())
+      CondVal.setMayHaveDifferentProvenance(true);
     mergeInValue(IV, I, CondVal);
     return;
-  } else if (Pred == CmpInst::ICMP_NE && CondVal.isConstant()) {
-    // Propagate inequalities.
+  } else if (Pred == CmpInst::ICMP_NE && CondVal.isConstant() &&
+             !CopyOfVal.isUnknown() && !CopyOfVal.isConstant()) {
+    // Propagate inequalities, except for constant inputs, as keeping the
+    // constant is more precise than inequality. Same for unresolved inputs, as
+    // they could become constant later.
     addAdditionalUser(OtherOp, I);
     mergeInValue(IV, I, ValueLatticeElement::getNot(CondVal.getConstant()));
     return;
@@ -2095,6 +2199,39 @@ void SCCPInstVisitor::handleCallResult(CallBase &CB) {
     if (II->getIntrinsicID() == Intrinsic::vscale) {
       unsigned BitWidth = CB.getType()->getScalarSizeInBits();
       const ConstantRange Result = getVScaleRange(II->getFunction(), BitWidth);
+      return (void)mergeInValue(ValueState[II], II,
+                                ValueLatticeElement::getRange(Result));
+    }
+    if (II->getIntrinsicID() == Intrinsic::experimental_get_vector_length) {
+      Value *CountArg = II->getArgOperand(0);
+      Value *VF = II->getArgOperand(1);
+      bool Scalable = cast<ConstantInt>(II->getArgOperand(2))->isOne();
+
+      // Computation happens in the larger type.
+      unsigned BitWidth = std::max(CountArg->getType()->getScalarSizeInBits(),
+                                   VF->getType()->getScalarSizeInBits());
+
+      ConstantRange Count = getValueState(CountArg)
+                                .asConstantRange(CountArg->getType(), false)
+                                .zeroExtend(BitWidth);
+      ConstantRange MaxLanes = getValueState(VF)
+                                   .asConstantRange(VF->getType(), false)
+                                   .zeroExtend(BitWidth);
+      if (Scalable)
+        MaxLanes =
+            MaxLanes.multiply(getVScaleRange(II->getFunction(), BitWidth));
+
+      // The result is always less than both Count and MaxLanes.
+      ConstantRange Result = ConstantRange::getNonEmpty(
+          APInt::getZero(BitWidth),
+          APIntOps::umin(Count.getUnsignedMax(), MaxLanes.getUnsignedMax()) +
+              1);
+
+      // If Count <= MaxLanes, getvectorlength(Count, MaxLanes) = Count
+      if (Count.icmp(CmpInst::ICMP_ULE, MaxLanes))
+        Result = std::move(Count);
+
+      Result = Result.truncate(II->getType()->getScalarSizeInBits());
       return (void)mergeInValue(ValueState[II], II,
                                 ValueLatticeElement::getRange(Result));
     }
@@ -2281,9 +2418,13 @@ SCCPSolver::SCCPSolver(
     const DataLayout &DL,
     std::function<const TargetLibraryInfo &(Function &)> GetTLI,
     LLVMContext &Ctx)
-    : Visitor(new SCCPInstVisitor(DL, std::move(GetTLI), Ctx)) {}
+    : Visitor(new SCCPInstVisitor(DL, std::move(GetTLI))) {}
 
 SCCPSolver::~SCCPSolver() = default;
+
+const DataLayout &SCCPSolver::getDataLayout() const {
+  return Visitor->getDataLayout();
+}
 
 void SCCPSolver::addPredicateInfo(Function &F, DominatorTree &DT,
                                   AssumptionCache &AC) {
@@ -2404,8 +2545,10 @@ Constant *SCCPSolver::getConstant(const ValueLatticeElement &LV,
   return Visitor->getConstant(LV, Ty);
 }
 
-Constant *SCCPSolver::getConstantOrNull(Value *V) const {
-  return Visitor->getConstantOrNull(V);
+Constant *
+SCCPSolver::getConstantOrNull(Value *V,
+                              bool *MayHaveDifferentProvenance) const {
+  return Visitor->getConstantOrNull(V, MayHaveDifferentProvenance);
 }
 
 void SCCPSolver::setLatticeValueForSpecializationArguments(Function *F,

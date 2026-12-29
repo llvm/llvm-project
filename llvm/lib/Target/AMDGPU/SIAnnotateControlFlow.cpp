@@ -43,14 +43,10 @@ private:
   Function *F;
   UniformityInfo *UA;
 
-  Type *Boolean;
-  Type *Void;
   Type *IntMask;
-  Type *ReturnStruct;
 
   ConstantInt *BoolTrue;
   ConstantInt *BoolFalse;
-  PoisonValue *BoolPoison;
   Constant *IntMaskZero;
 
   Function *If = nullptr;
@@ -66,7 +62,9 @@ private:
 
   void initialize(const GCNSubtarget &ST);
 
-  bool isUniform(BranchInst *T);
+  [[noreturn]] void reportUnstructured();
+
+  bool isUniform(CondBrInst *T);
 
   bool isTopOfStack(BasicBlock *BB);
 
@@ -80,15 +78,14 @@ private:
 
   bool eraseIfUnused(PHINode *Phi);
 
-  bool openIf(BranchInst *Term);
+  bool openIf(CondBrInst *Term);
 
-  bool insertElse(BranchInst *Term);
+  bool insertElse(CondBrInst *Term);
 
-  Value *
-  handleLoopCondition(Value *Cond, PHINode *Broken, llvm::Loop *L,
-                      BranchInst *Term);
+  Value *handleLoopCondition(Value *Cond, PHINode *Broken, llvm::Loop *L,
+                             CondBrInst *Term);
 
-  bool handleLoop(BranchInst *Term);
+  bool handleLoop(CondBrInst *Term);
 
   bool closeControlFlow(BasicBlock *BB);
 
@@ -114,22 +111,25 @@ public:
 void SIAnnotateControlFlow::initialize(const GCNSubtarget &ST) {
   LLVMContext &Context = F->getContext();
 
-  Void = Type::getVoidTy(Context);
-  Boolean = Type::getInt1Ty(Context);
-  IntMask = ST.isWave32() ? Type::getInt32Ty(Context)
-                           : Type::getInt64Ty(Context);
-  ReturnStruct = StructType::get(Boolean, IntMask);
+  IntMask =
+      ST.isWave32() ? Type::getInt32Ty(Context) : Type::getInt64Ty(Context);
 
   BoolTrue = ConstantInt::getTrue(Context);
   BoolFalse = ConstantInt::getFalse(Context);
-  BoolPoison = PoisonValue::get(Boolean);
   IntMaskZero = ConstantInt::get(IntMask, 0);
+}
+
+/// Report that the divergent control flow in the function has not been
+/// structurized, which this pass relies on.
+void SIAnnotateControlFlow::reportUnstructured() {
+  reportFatalUsageError("cannot annotate unstructured control flow in '" +
+                        F->getName() + "'");
 }
 
 /// Is the branch condition uniform or did the StructurizeCFG pass
 /// consider it as such?
-bool SIAnnotateControlFlow::isUniform(BranchInst *T) {
-  return UA->isUniform(T) || T->hasMetadata("structurizecfg.uniform");
+bool SIAnnotateControlFlow::isUniform(CondBrInst *T) {
+  return UA->isUniformTerminator(T) || T->hasMetadata("structurizecfg.uniform");
 }
 
 /// Is BB the last block saved on the stack ?
@@ -184,7 +184,7 @@ bool SIAnnotateControlFlow::eraseIfUnused(PHINode *Phi) {
 }
 
 /// Open a new "If" block
-bool SIAnnotateControlFlow::openIf(BranchInst *Term) {
+bool SIAnnotateControlFlow::openIf(CondBrInst *Term) {
   if (isUniform(Term))
     return false;
 
@@ -199,7 +199,7 @@ bool SIAnnotateControlFlow::openIf(BranchInst *Term) {
 }
 
 /// Close the last "If" block and open a new "Else" block
-bool SIAnnotateControlFlow::insertElse(BranchInst *Term) {
+bool SIAnnotateControlFlow::insertElse(CondBrInst *Term) {
   if (isUniform(Term)) {
     return false;
   }
@@ -215,8 +215,9 @@ bool SIAnnotateControlFlow::insertElse(BranchInst *Term) {
 }
 
 /// Recursively handle the condition leading to a loop
-Value *SIAnnotateControlFlow::handleLoopCondition(
-    Value *Cond, PHINode *Broken, llvm::Loop *L, BranchInst *Term) {
+Value *SIAnnotateControlFlow::handleLoopCondition(Value *Cond, PHINode *Broken,
+                                                  llvm::Loop *L,
+                                                  CondBrInst *Term) {
 
   auto CreateBreak = [this, Cond, Broken](Instruction *I) -> CallInst * {
     return IRBuilder<>(I).CreateCall(
@@ -234,7 +235,7 @@ Value *SIAnnotateControlFlow::handleLoopCondition(
     } else if (L->contains(Inst)) {
       Insert = Term;
     } else {
-      Insert = &*L->getHeader()->getFirstNonPHIOrDbgOrLifetime();
+      Insert = &*L->getHeader()->getFirstNonPHIOrLifetime();
     }
 
     return CreateBreak(Insert);
@@ -249,7 +250,7 @@ Value *SIAnnotateControlFlow::handleLoopCondition(
   }
 
   if (isa<Argument>(Cond)) {
-    Instruction *Insert = &*L->getHeader()->getFirstNonPHIOrDbgOrLifetime();
+    Instruction *Insert = &*L->getHeader()->getFirstNonPHIOrLifetime();
     return CreateBreak(Insert);
   }
 
@@ -257,16 +258,18 @@ Value *SIAnnotateControlFlow::handleLoopCondition(
 }
 
 /// Handle a back edge (loop)
-bool SIAnnotateControlFlow::handleLoop(BranchInst *Term) {
+bool SIAnnotateControlFlow::handleLoop(CondBrInst *Term) {
   if (isUniform(Term))
     return false;
 
+  // In structurized control flow a divergent branch to a block that has
+  // already been visited is the latch of a loop, whose header dominates it.
   BasicBlock *BB = Term->getParent();
-  llvm::Loop *L = LI->getLoopFor(BB);
-  if (!L)
-    return false;
-
   BasicBlock *Target = Term->getSuccessor(1);
+  llvm::Loop *L = LI->getLoopFor(BB);
+  if (!L || !DT->dominates(Target, BB))
+    reportUnstructured();
+
   PHINode *Broken = PHINode::Create(IntMask, 0, "phi.broken");
   Broken->insertBefore(Target->begin());
 
@@ -321,13 +324,12 @@ bool SIAnnotateControlFlow::closeControlFlow(BasicBlock *BB) {
   Value *Exec = popSaved();
   BasicBlock::iterator FirstInsertionPt = BB->getFirstInsertionPt();
   if (!isa<UndefValue>(Exec) && !isa<UnreachableInst>(FirstInsertionPt)) {
-    Instruction *ExecDef = cast<Instruction>(Exec);
-    BasicBlock *DefBB = ExecDef->getParent();
-    if (!DT->dominates(DefBB, BB)) {
-      // Split edge to make Def dominate Use
-      FirstInsertionPt = SplitEdge(DefBB, BB, DT, LI)->getFirstInsertionPt();
-    }
-    IRBuilder<> IRB(FirstInsertionPt->getParent(), FirstInsertionPt);
+    // In structurized control flow the block that opened the control flow
+    // dominates the block that closes it.
+    if (!DT->dominates(cast<Instruction>(Exec)->getParent(), BB))
+      reportUnstructured();
+
+    IRBuilder<> IRB(FirstInsertionPt);
     // TODO: StructurizeCFG 'Flow' blocks have debug locations from the
     // condition, for now just avoid copying these DebugLocs so that stepping
     // out of the then/else block in a debugger doesn't step to the condition.
@@ -347,9 +349,9 @@ bool SIAnnotateControlFlow::run() {
                                  E = df_end(&F->getEntryBlock());
        I != E; ++I) {
     BasicBlock *BB = *I;
-    BranchInst *Term = dyn_cast<BranchInst>(BB->getTerminator());
+    CondBrInst *Term = dyn_cast<CondBrInst>(BB->getTerminator());
 
-    if (!Term || Term->isUnconditional()) {
+    if (!Term) {
       if (isTopOfStack(BB))
         Changed |= closeControlFlow(BB);
 
@@ -360,8 +362,7 @@ bool SIAnnotateControlFlow::run() {
       if (isTopOfStack(BB))
         Changed |= closeControlFlow(BB);
 
-      if (DT->dominates(Term->getSuccessor(1), BB))
-        Changed |= handleLoop(Term);
+      Changed |= handleLoop(Term);
       continue;
     }
 
@@ -379,10 +380,10 @@ bool SIAnnotateControlFlow::run() {
     Changed |= openIf(Term);
   }
 
-  if (!Stack.empty()) {
-    // CFG was probably not structured.
-    report_fatal_error("failed to annotate CFG");
-  }
+  // In structurized control flow all divergent control flow has been closed
+  // by now.
+  if (!Stack.empty())
+    reportUnstructured();
 
   return Changed;
 }

@@ -26,6 +26,7 @@
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/LiveRegUnits.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachinePassManager.h"
@@ -47,10 +48,7 @@ class RemoveLoadsIntoFakeUsesLegacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  RemoveLoadsIntoFakeUsesLegacy() : MachineFunctionPass(ID) {
-    initializeRemoveLoadsIntoFakeUsesLegacyPass(
-        *PassRegistry::getPassRegistry());
-  }
+  RemoveLoadsIntoFakeUsesLegacy() : MachineFunctionPass(ID) {}
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
@@ -190,7 +188,8 @@ bool RemoveLoadsIntoFakeUses::run(MachineFunction &MF) {
               RegFakeUses.erase(&FakeUse);
         }
       }
-      LivePhysRegs.stepBackward(MI);
+      if (!MI.isDebugInstr())
+        LivePhysRegs.stepBackward(MI);
     }
   }
 

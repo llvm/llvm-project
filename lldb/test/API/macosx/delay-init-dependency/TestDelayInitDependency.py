@@ -10,8 +10,9 @@ from lldbsuite.test import lldbutil
 class TestDelayInitDependencies(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
 
-    @skipUnlessDarwin
+    @requireDarwin
     @skipIf(macos_version=["<", "15.0"])
+    @skipIfRemote
     def test_delay_init_dependency(self):
         TestBase.setUp(self)
         out = subprocess.run(
@@ -39,7 +40,7 @@ class TestDelayInitDependencies(TestBase):
         # This run without arguments will not load libfoo.dylib
         li = lldb.SBLaunchInfo([])
         li.SetWorkingDirectory(self.getBuildDir())
-        (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "// break here", lldb.SBFileSpec("main.c"), li
         )
         for m in target.modules:
@@ -52,7 +53,7 @@ class TestDelayInitDependencies(TestBase):
         li = lldb.SBLaunchInfo([])
         li.SetWorkingDirectory(self.getBuildDir())
         li.SetArguments(["one-argument"], True)
-        (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "// break here", lldb.SBFileSpec("main.c"), li
         )
 

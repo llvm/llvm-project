@@ -83,8 +83,7 @@ class FuseIntoContainingOp(FuseIntoContainingOp):
         *,
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     @overload
     def __init__(
@@ -94,8 +93,7 @@ class FuseIntoContainingOp(FuseIntoContainingOp):
         *,
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     def __init__(
         self,
@@ -150,8 +148,7 @@ class FuseOp(FuseOp):
         use_forall: bool = False,
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     @overload
     def __init__(
@@ -164,8 +161,7 @@ class FuseOp(FuseOp):
         use_forall: bool = False,
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     def __init__(
         self,
@@ -183,15 +179,19 @@ class FuseOp(FuseOp):
         tile_interchange = tile_interchange if tile_interchange else []
         (
             dynamic_tile_sizes,
+            packed_tile_sizes,
             static_tile_sizes,
-            _,
-        ) = _dispatch_dynamic_index_list(tile_sizes)
+        ) = _dispatch_mixed_values(tile_sizes)
         (
             dynamic_tile_interchange,
             static_tile_interchange,
             _,
         ) = _dispatch_dynamic_index_list(tile_interchange)
-        num_loops = 1 if use_forall else sum(1 for v in static_tile_sizes if v != 0)
+        num_loops = (
+            1
+            if use_forall or packed_tile_sizes is not None
+            else sum(1 for v in static_tile_sizes if v != 0)
+        )
 
         if isinstance(loop_types_or_target, (Operation, Value, OpView)):
             loop_types = [transform.AnyOpType.get()] * num_loops
@@ -210,6 +210,7 @@ class FuseOp(FuseOp):
             target,
             tile_sizes=dynamic_tile_sizes,
             tile_interchange=dynamic_tile_interchange,
+            packed_tile_sizes=packed_tile_sizes,
             static_tile_sizes=static_tile_sizes,
             static_tile_interchange=static_tile_interchange,
             apply_cleanup=apply_cleanup,
@@ -265,8 +266,7 @@ class MapCopyToThreadsOp(MapCopyToThreadsOp):
         desired_bit_alignment: Union[int, IntegerAttr],
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     @overload
     def __init__(
@@ -277,8 +277,7 @@ class MapCopyToThreadsOp(MapCopyToThreadsOp):
         desired_bit_alignment: Union[int, IntegerAttr],
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     def __init__(
         self,
@@ -370,8 +369,7 @@ class MatchOp(MatchOp):
         *,
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     @overload
     @classmethod
@@ -383,8 +381,7 @@ class MatchOp(MatchOp):
         *,
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     @classmethod
     def match_op_names(
@@ -544,42 +541,87 @@ class TileUsingForOp(TileUsingForOp):
         loop_types: Union[Type, List[Type]],
         target: Union[Operation, Value],
         *,
-        sizes: Optional[Union[DynamicIndexList, ArrayAttr]] = None,
-        interchange: OptionalIntList = None,
+        sizes: MixedValues | DynamicIndexList | None = None,
+        interchange: MixedValues | None = None,
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     @overload
     def __init__(
         self,
         target: Union[Operation, Value, OpView],
         *,
-        sizes: Optional[Union[DynamicIndexList, ArrayAttr]] = None,
-        interchange: OptionalIntList = None,
+        sizes: MixedValues | DynamicIndexList | None = None,
+        interchange: MixedValues | None = None,
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     def __init__(
         self,
         loop_types_or_target: Union[Type, List[Type], Operation, Value],
         target_or_none: Optional[Union[Operation, Value, OpView]] = None,
         *,
-        sizes: Optional[Union[DynamicIndexList, ArrayAttr]] = None,
-        interchange: OptionalIntList = None,
+        sizes: MixedValues | DynamicIndexList | None = None,
+        interchange: MixedValues | None = None,
         loc=None,
         ip=None,
     ):
-        (
-            dynamic_sizes,
-            static_sizes,
-            scalable_sizes,
-        ) = _dispatch_dynamic_index_list(sizes)
-
-        num_loops = sum(v if v == 0 else 1 for v in static_sizes)
+        packed_tile_sizes = None
+        if isinstance(sizes, (Operation, Value, OpView)):
+            dynamic_sizes, packed_tile_sizes, static_sizes = _dispatch_mixed_values(
+                sizes
+            )
+            scalable_sizes = []
+        else:
+            has_scalable_sizes = any(
+                isinstance(v, Sequence) and not isinstance(v, (str, bytes, ArrayAttr))
+                for v in (sizes or [])
+            )
+            if has_scalable_sizes:
+                (
+                    dynamic_sizes,
+                    static_sizes,
+                    scalable_sizes,
+                ) = _dispatch_dynamic_index_list(sizes)
+            else:
+                (
+                    dynamic_sizes,
+                    packed_tile_sizes,
+                    static_sizes,
+                ) = _dispatch_mixed_values(sizes)
+                if packed_tile_sizes is None:
+                    _, _, scalable_sizes = _dispatch_dynamic_index_list(sizes)
+                else:
+                    scalable_sizes = []
+        num_loops = (
+            1
+            if packed_tile_sizes is not None
+            else sum(v if v == 0 else 1 for v in static_sizes)
+        )
+        dynamic_interchange = []
+        packed_interchange = None
+        static_interchange = []
+        if isinstance(interchange, (Operation, Value, OpView)):
+            (
+                dynamic_interchange,
+                packed_interchange,
+                static_interchange,
+            ) = _dispatch_mixed_values(interchange)
+        elif (
+            isinstance(interchange, Sequence)
+            and not isinstance(interchange, (str, bytes))
+        ) or isinstance(interchange, (ArrayAttr, DenseI64ArrayAttr)):
+            (
+                dynamic_interchange,
+                static_interchange,
+                _,
+            ) = _dispatch_dynamic_index_list(interchange)
+        elif interchange is not None:
+            raise ValueError(
+                f"expected {interchange=} to be an MLIR object or sequence of mixed values"
+            )
 
         if isinstance(loop_types_or_target, (Operation, Value, OpView)):
             loop_types = [transform.AnyOpType.get()] * num_loops
@@ -600,8 +642,11 @@ class TileUsingForOp(TileUsingForOp):
             loop_types,
             target,
             dynamic_sizes=dynamic_sizes,
+            packed_tile_sizes=packed_tile_sizes,
             static_sizes=static_sizes,
-            interchange=interchange,
+            interchange=dynamic_interchange,
+            packed_interchange=packed_interchange,
+            static_interchange=static_interchange,
             scalable_sizes=scalable_sizes,
             loc=loc,
             ip=ip,
@@ -620,12 +665,11 @@ class TileUsingForallOp(TileUsingForallOp):
         target: Union[Operation, Value, OpView],
         *,
         num_threads: Optional[MixedValues] = None,
-        tile_sizes: MixedValues = None,
+        tile_sizes: Optional[Union[MixedValues, DynamicIndexList]] = None,
         mapping=None,
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     @overload
     def __init__(
@@ -633,12 +677,11 @@ class TileUsingForallOp(TileUsingForallOp):
         target: Union[Operation, Value, OpView],
         *,
         num_threads: Optional[MixedValues] = None,
-        tile_sizes: MixedValues = None,
+        tile_sizes: Optional[Union[MixedValues, DynamicIndexList]] = None,
         mapping=None,
         loc=None,
         ip=None,
-    ):
-        ...
+    ): ...
 
     def __init__(
         self,
@@ -649,7 +692,7 @@ class TileUsingForallOp(TileUsingForallOp):
         target_or_none: Optional[Union[Operation, Value, OpView]] = None,
         *,
         num_threads: MixedValues = None,
-        tile_sizes: MixedValues = None,
+        tile_sizes: Optional[Union[MixedValues, DynamicIndexList]] = None,
         mapping=None,
         loc=None,
         ip=None,
@@ -679,11 +722,23 @@ class TileUsingForallOp(TileUsingForallOp):
         ) = _dispatch_mixed_values(num_threads)
 
         # Unpack mixed tile_sizes.
-        (
-            dynamic_tile_sizes,
-            packed_tile_sizes,
-            tile_sizes_attr,
-        ) = _dispatch_mixed_values(tile_sizes)
+        packed_tile_sizes = None
+        if not isinstance(tile_sizes, (Operation, Value, OpView)) and any(
+            isinstance(v, Sequence) and not isinstance(v, (str, bytes, ArrayAttr))
+            for v in (tile_sizes or [])
+        ):
+            (
+                dynamic_tile_sizes,
+                tile_sizes_attr,
+                scalable_sizes,
+            ) = _dispatch_dynamic_index_list(tile_sizes)
+        else:
+            (
+                dynamic_tile_sizes,
+                packed_tile_sizes,
+                tile_sizes_attr,
+            ) = _dispatch_mixed_values(tile_sizes)
+            scalable_sizes = []
 
         super().__init__(
             loops_type,
@@ -692,6 +747,7 @@ class TileUsingForallOp(TileUsingForallOp):
             tile_sizes=dynamic_tile_sizes,
             packed_tile_sizes=packed_tile_sizes,
             static_tile_sizes=tile_sizes_attr,
+            scalable_sizes=scalable_sizes,
             num_threads=dynamic_num_threads,
             packed_num_threads=packed_num_threads,
             static_num_threads=num_threads_attr,
@@ -713,6 +769,8 @@ class VectorizeChildrenAndApplyPatternsOp(VectorizeChildrenAndApplyPatternsOp):
         disable_transfer_permutation_map_lowering_patterns: bool = False,
         vectorize_nd_extract: bool = False,
         vectorize_padding: bool = False,
+        flatten_1d_depthwise_conv: bool = False,
+        fold_type_extensions_into_contract: bool = False,
         loc=None,
         ip=None,
     ):
@@ -722,8 +780,10 @@ class VectorizeChildrenAndApplyPatternsOp(VectorizeChildrenAndApplyPatternsOp):
             target,
             disable_multi_reduction_to_contract_patterns=disable_multi_reduction_to_contract_patterns,
             disable_transfer_permutation_map_lowering_patterns=disable_transfer_permutation_map_lowering_patterns,
+            flatten_1d_depthwise_conv=flatten_1d_depthwise_conv,
             vectorize_nd_extract=vectorize_nd_extract,
             vectorize_padding=vectorize_padding,
+            fold_type_extensions_into_contract=fold_type_extensions_into_contract,
             loc=loc,
             ip=ip,
         )

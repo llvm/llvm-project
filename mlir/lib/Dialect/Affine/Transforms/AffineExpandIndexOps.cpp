@@ -11,18 +11,21 @@
 //===----------------------------------------------------------------------===//
 
 #include "mlir/Dialect/Affine/LoopUtils.h"
-#include "mlir/Dialect/Affine/Passes.h"
+#include "mlir/Dialect/Affine/Transforms/Passes.h"
 
+#include "mlir/Analysis/DataFlow/IntegerRangeAnalysis.h"
+#include "mlir/Analysis/DataFlow/Utils.h"
+#include "mlir/Analysis/DataFlowFramework.h"
+#include "mlir/Analysis/DataLayoutAnalysis.h"
 #include "mlir/Dialect/Affine/IR/AffineOps.h"
 #include "mlir/Dialect/Affine/Transforms/Transforms.h"
+#include "mlir/Dialect/Arith/IR/Arith.h"
+#include "mlir/Dialect/Vector/IR/VectorOps.h"
+#include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace mlir {
-namespace affine {
 #define GEN_PASS_DEF_AFFINEEXPANDINDEXOPS
-#include "mlir/Dialect/Affine/Passes.h.inc"
-} // namespace affine
-} // namespace mlir
+#include "mlir/Dialect/Affine/Transforms/Passes.h.inc"
 
 using namespace mlir;
 using namespace mlir::affine;
@@ -83,9 +86,43 @@ static SmallVector<Value> computeStrides(Location loc, RewriterBase &rewriter,
   return result;
 }
 
-LogicalResult
-affine::lowerAffineDelinearizeIndexOp(RewriterBase &rewriter,
-                                      AffineDelinearizeIndexOp op) {
+/// Broadcast a scalar value to match the given type. If the type is already
+/// scalar, returns the value as-is. For vector types, uses vector.broadcast.
+static Value broadcastToMatchType(RewriterBase &rewriter, Location loc,
+                                  Value value, Type targetType) {
+  if (value.getType() == targetType)
+    return value;
+  return vector::BroadcastOp::create(rewriter, loc, targetType, value);
+}
+
+/// Returns true when `v` is a scalar `index`-typed value provably non-negative
+/// at the target index bitwidth, which lets delinearization drop the signed
+/// floor correction and emit unsigned division and remainder operations.
+static bool isKnownNonNegative(Operation *op, Value v, DataFlowSolver *solver,
+                               const DataLayoutAnalysis *dlAnalysis) {
+  if (!solver || !v.getType().isIndex())
+    return false;
+
+  // `IntegerRangeAnalysis` models `index` using 64-bit internal storage width.
+  // Restrict unsigned lowering to targets where the `index` bitwidth matches
+  // that modeling width so narrower targets cannot observe wraparound
+  // mismatches.
+  uint64_t indexBitwidth =
+      (dlAnalysis ? dlAnalysis->getAtOrAbove(op) : DataLayout::closest(op))
+          .getTypeSizeInBits(v.getType())
+          .getFixedValue();
+  if (indexBitwidth != IndexType::kInternalStorageBitWidth)
+    return false;
+
+  auto *state = solver->lookupState<dataflow::IntegerValueRangeLattice>(v);
+  if (!state || state->getValue().isUninitialized())
+    return false;
+  return state->getValue().getValue().smin().isNonNegative();
+}
+
+LogicalResult affine::lowerAffineDelinearizeIndexOp(
+    RewriterBase &rewriter, AffineDelinearizeIndexOp op, DataFlowSolver *solver,
+    const DataLayoutAnalysis *dlAnalysis) {
   Location loc = op.getLoc();
   Value linearIdx = op.getLinearIndex();
   unsigned numResults = op.getNumResults();
@@ -104,13 +141,36 @@ affine::lowerAffineDelinearizeIndexOp(RewriterBase &rewriter,
       computeStrides(loc, rewriter, op.getDynamicBasis(), staticBasis,
                      /*knownNonNegative=*/true);
 
-  Value zero = rewriter.createOrFold<arith::ConstantIndexOp>(loc, 0);
+  // Broadcast strides and zero to match the linear index type (needed for
+  // vector types where the strides are scalar but the index is a vector).
+  Type indexType = linearIdx.getType();
+  for (Value &stride : strides)
+    stride = broadcastToMatchType(rewriter, loc, stride, indexType);
+
+  // A provably non-negative linear index makes the signed floor correction dead
+  // and lets the delinearization emit unsigned division/remainder directly.
+  // Because `affine.delinearize_index` requires all basis elements and stride
+  // products to be strictly positive without signed overflow, both operands are
+  // non-negative in the signed sense even for dynamic bases.
+  bool nonNegative = isKnownNonNegative(op, linearIdx, solver, dlAnalysis);
 
   Value initialPart =
-      arith::FloorDivSIOp::create(rewriter, loc, linearIdx, strides.front());
+      nonNegative
+          ? arith::DivUIOp::create(rewriter, loc, linearIdx, strides.front())
+                .getResult()
+          : arith::FloorDivSIOp::create(rewriter, loc, linearIdx,
+                                        strides.front())
+                .getResult();
   results.push_back(initialPart);
 
+  Value zero = nonNegative
+                   ? Value()
+                   : arith::ConstantOp::create(rewriter, loc,
+                                               rewriter.getZeroAttr(indexType));
+
   auto emitModTerm = [&](Value stride) -> Value {
+    if (nonNegative)
+      return arith::RemUIOp::create(rewriter, loc, linearIdx, stride);
     Value remainder = arith::RemSIOp::create(rewriter, loc, linearIdx, stride);
     Value remainderNegative = arith::CmpIOp::create(
         rewriter, loc, arith::CmpIPredicate::slt, remainder, zero);
@@ -130,9 +190,13 @@ affine::lowerAffineDelinearizeIndexOp(RewriterBase &rewriter,
     Value nextStride = strides[i + 1];
     Value modulus = emitModTerm(thisStride);
     // We know both inputs are positive, so floorDiv == div.
-    // This could potentially be a divui, but it's not clear if that would
-    // cause issues.
-    Value divided = arith::DivSIOp::create(rewriter, loc, modulus, nextStride);
+    // In the signed path this could potentially be a divui, but it's not clear
+    // if that would cause issues.
+    Value divided =
+        nonNegative ? arith::DivUIOp::create(rewriter, loc, modulus, nextStride)
+                          .getResult()
+                    : arith::DivSIOp::create(rewriter, loc, modulus, nextStride)
+                          .getResult();
     results.push_back(divided);
   }
 
@@ -146,12 +210,14 @@ LogicalResult affine::lowerAffineLinearizeIndexOp(RewriterBase &rewriter,
                                                   AffineLinearizeIndexOp op) {
   // Should be folded away, included here for safety.
   if (op.getMultiIndex().empty()) {
-    rewriter.replaceOpWithNewOp<arith::ConstantIndexOp>(op, 0);
+    rewriter.replaceOpWithNewOp<arith::ConstantOp>(
+        op, rewriter.getZeroAttr(op.getLinearIndex().getType()));
     return success();
   }
 
   Location loc = op.getLoc();
   ValueRange multiIndex = op.getMultiIndex();
+  Type indexType = op.getLinearIndex().getType();
   size_t numIndexes = multiIndex.size();
   ArrayRef<int64_t> staticBasis = op.getStaticBasis();
   if (numIndexes == staticBasis.size())
@@ -160,6 +226,11 @@ LogicalResult affine::lowerAffineLinearizeIndexOp(RewriterBase &rewriter,
   SmallVector<Value> strides =
       computeStrides(loc, rewriter, op.getDynamicBasis(), staticBasis,
                      /*knownNonNegative=*/op.getDisjoint());
+
+  // Broadcast strides to match the index type (needed for vector types).
+  for (Value &stride : strides)
+    stride = broadcastToMatchType(rewriter, loc, stride, indexType);
+
   SmallVector<std::pair<Value, int64_t>> scaledValues;
   scaledValues.reserve(numIndexes);
 
@@ -193,17 +264,40 @@ LogicalResult affine::lowerAffineLinearizeIndexOp(RewriterBase &rewriter,
 }
 
 namespace {
+class DataFlowListener : public RewriterBase::Listener {
+public:
+  explicit DataFlowListener(DataFlowSolver &s) : s(s) {}
+
+protected:
+  void notifyOperationErased(Operation *op) override {
+    s.eraseState(s.getProgramPointAfter(op));
+    for (Value res : op->getResults())
+      s.eraseState(res);
+  }
+
+  DataFlowSolver &s;
+};
+
 struct LowerDelinearizeIndexOps
     : public OpRewritePattern<AffineDelinearizeIndexOp> {
-  using OpRewritePattern<AffineDelinearizeIndexOp>::OpRewritePattern;
+  LowerDelinearizeIndexOps(MLIRContext *context, DataFlowSolver *solver,
+                           const DataLayoutAnalysis *dlAnalysis)
+      : OpRewritePattern<AffineDelinearizeIndexOp>(context), solver(solver),
+        dlAnalysis(dlAnalysis) {}
+
   LogicalResult matchAndRewrite(AffineDelinearizeIndexOp op,
                                 PatternRewriter &rewriter) const override {
-    return affine::lowerAffineDelinearizeIndexOp(rewriter, op);
+    return affine::lowerAffineDelinearizeIndexOp(rewriter, op, solver,
+                                                 dlAnalysis);
   }
+
+private:
+  DataFlowSolver *solver;
+  const DataLayoutAnalysis *dlAnalysis;
 };
 
 struct LowerLinearizeIndexOps final : OpRewritePattern<AffineLinearizeIndexOp> {
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
   LogicalResult matchAndRewrite(AffineLinearizeIndexOp op,
                                 PatternRewriter &rewriter) const override {
     return affine::lowerAffineLinearizeIndexOp(rewriter, op);
@@ -213,13 +307,48 @@ struct LowerLinearizeIndexOps final : OpRewritePattern<AffineLinearizeIndexOp> {
 class ExpandAffineIndexOpsPass
     : public affine::impl::AffineExpandIndexOpsBase<ExpandAffineIndexOpsPass> {
 public:
-  ExpandAffineIndexOpsPass() = default;
+  using Base::Base;
 
   void runOnOperation() override {
+    Operation *op = getOperation();
     MLIRContext *context = &getContext();
+
+    std::unique_ptr<DataFlowSolver> solver;
+    std::unique_ptr<DataFlowListener> listener;
+    const DataLayoutAnalysis *dlAnalysis = nullptr;
+    GreedyRewriteConfig config;
+
+    if (useIntRangeAnalysis) {
+      bool hasScalarDelinearize = false;
+      op->walk([&](AffineDelinearizeIndexOp delinearizeOp) {
+        if (delinearizeOp.getLinearIndex().getType().isIndex()) {
+          hasScalarDelinearize = true;
+          return WalkResult::interrupt();
+        }
+        return WalkResult::advance();
+      });
+
+      if (hasScalarDelinearize) {
+        solver = std::make_unique<DataFlowSolver>();
+        dataflow::loadBaselineAnalyses(*solver);
+        solver->load<dataflow::IntegerRangeAnalysis>();
+        if (failed(solver->initializeAndRun(op)))
+          return signalPassFailure();
+        dlAnalysis = &getAnalysis<DataLayoutAnalysis>();
+        listener = std::make_unique<DataFlowListener>(*solver);
+        // Disable folding and region simplification while `solver` is live:
+        // both can erase block arguments without notifying the listener,
+        // allowing subsequent allocations to reuse freed addresses with stale
+        // ranges.
+        config.enableFolding(false)
+            .setRegionSimplificationLevel(GreedySimplifyRegionLevel::Disabled)
+            .setListener(listener.get());
+      }
+    }
+
     RewritePatternSet patterns(context);
-    populateAffineExpandIndexOpsPatterns(patterns);
-    if (failed(applyPatternsGreedily(getOperation(), std::move(patterns))))
+    populateAffineExpandIndexOpsPatterns(patterns, solver.get(), dlAnalysis);
+    if (failed(applyPatternsGreedily(op, std::move(patterns), config)))
       return signalPassFailure();
   }
 };
@@ -227,11 +356,18 @@ public:
 } // namespace
 
 void mlir::affine::populateAffineExpandIndexOpsPatterns(
-    RewritePatternSet &patterns) {
-  patterns.insert<LowerDelinearizeIndexOps, LowerLinearizeIndexOps>(
-      patterns.getContext());
+    RewritePatternSet &patterns, DataFlowSolver *solver,
+    const DataLayoutAnalysis *dlAnalysis) {
+  patterns.add<LowerDelinearizeIndexOps>(patterns.getContext(), solver,
+                                         dlAnalysis);
+  patterns.add<LowerLinearizeIndexOps>(patterns.getContext());
 }
 
 std::unique_ptr<Pass> mlir::affine::createAffineExpandIndexOpsPass() {
   return std::make_unique<ExpandAffineIndexOpsPass>();
+}
+
+std::unique_ptr<Pass> mlir::affine::createAffineExpandIndexOpsPass(
+    const AffineExpandIndexOpsOptions &options) {
+  return std::make_unique<ExpandAffineIndexOpsPass>(options);
 }

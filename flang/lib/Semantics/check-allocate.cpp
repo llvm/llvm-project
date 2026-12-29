@@ -12,6 +12,7 @@
 #include "flang/Evaluate/fold.h"
 #include "flang/Evaluate/shape.h"
 #include "flang/Evaluate/type.h"
+#include "flang/Parser/characters.h"
 #include "flang/Parser/parse-tree.h"
 #include "flang/Parser/tools.h"
 #include "flang/Semantics/attr.h"
@@ -26,6 +27,10 @@ struct AllocateCheckerInfo {
   std::optional<evaluate::DynamicType> sourceExprType;
   std::optional<parser::CharBlock> sourceExprLoc;
   std::optional<parser::CharBlock> typeSpecLoc;
+  std::optional<parser::CharBlock> statSource;
+  std::optional<parser::CharBlock> msgSource;
+  const SomeExpr *statVar{nullptr};
+  const SomeExpr *msgVar{nullptr};
   int sourceExprRank{0}; // only valid if gotMold || gotSource
   bool gotStat{false};
   bool gotMsg{false};
@@ -43,19 +48,36 @@ public:
       const parser::Allocation &alloc, AllocateCheckerInfo &info)
       : allocateInfo_{info}, allocation_{alloc},
         allocateObject_{std::get<parser::AllocateObject>(alloc.t)},
+        allocateShapeSpecList_{ShapeSpecList(alloc)},
+        hasAllocateShapeBoundsSpec_{HasShapeBoundsSpec(alloc)},
         allocateShapeSpecRank_{ShapeSpecRank(alloc)},
         allocateCoarraySpecRank_{CoarraySpecRank(alloc)} {}
 
   bool RunChecks(SemanticsContext &context);
 
 private:
-  bool hasAllocateShapeSpecList() const { return allocateShapeSpecRank_ != 0; }
+  // True when any shape specification appears, whether as an
+  // allocate-shape-spec-list or as an allocate-shape-bounds-spec.
+  bool hasAllocateShapeSpecList() const {
+    return hasAllocateShapeBoundsSpec_ || allocateShapeSpecRank_ != 0;
+  }
   bool hasAllocateCoarraySpec() const { return allocateCoarraySpecRank_ != 0; }
   bool RunCoarrayRelatedChecks(SemanticsContext &) const;
 
+  static const std::list<parser::AllocateShapeSpec> *ShapeSpecList(
+      const parser::Allocation &allocation) {
+    return std::get_if<std::list<parser::AllocateShapeSpec>>(
+        &std::get<parser::AllocateShapeSpecListOrBounds>(allocation.t).u);
+  }
+
+  static bool HasShapeBoundsSpec(const parser::Allocation &allocation) {
+    return std::holds_alternative<parser::AllocateShapeBoundsSpec>(
+        std::get<parser::AllocateShapeSpecListOrBounds>(allocation.t).u);
+  }
+
   static int ShapeSpecRank(const parser::Allocation &allocation) {
-    return static_cast<int>(
-        std::get<std::list<parser::AllocateShapeSpec>>(allocation.t).size());
+    const auto *shapeSpecs{ShapeSpecList(allocation)};
+    return shapeSpecs ? static_cast<int>(shapeSpecs->size()) : 0;
   }
 
   static int CoarraySpecRank(const parser::Allocation &allocation) {
@@ -87,6 +109,9 @@ private:
   AllocateCheckerInfo &allocateInfo_;
   const parser::Allocation &allocation_;
   const parser::AllocateObject &allocateObject_;
+  // Null when the shape is given by an allocate-shape-bounds-spec.
+  const std::list<parser::AllocateShapeSpec> *allocateShapeSpecList_{nullptr};
+  const bool hasAllocateShapeBoundsSpec_{false};
   const int allocateShapeSpecRank_{0};
   const int allocateCoarraySpecRank_{0};
   const parser::Name &name_{parser::GetLastName(allocateObject_)};
@@ -141,12 +166,23 @@ static std::optional<AllocateCheckerInfo> CheckAllocateOptions(
             [&](const parser::StatOrErrmsg &statOrErr) {
               common::visit(
                   common::visitors{
-                      [&](const parser::StatVariable &) {
+                      [&](const parser::StatVariable &var) {
                         if (info.gotStat) { // C943
                           context.Say(
                               "STAT may not be duplicated in a ALLOCATE statement"_err_en_US);
                         }
+                        if (const auto *expr{GetExpr(context, var)}) {
+                          if (auto type{expr->GetType()}; type &&
+                              type->category() == TypeCategory::Integer &&
+                              type->kind() < 2) { // F2023 9.7.4 p1
+                            context.Warn(common::UsageWarning::StatKind,
+                                "The stat-variable should have a decimal exponent range of at least four"_warn_en_US);
+                          }
+                        }
                         info.gotStat = true;
+                        info.statVar = GetExpr(context, var);
+                        info.statSource =
+                            parser::Unwrap<parser::Variable>(var)->GetSource();
                       },
                       [&](const parser::MsgVariable &var) {
                         WarnOnDeferredLengthCharacterScalar(context,
@@ -159,6 +195,9 @@ static std::optional<AllocateCheckerInfo> CheckAllocateOptions(
                               "ERRMSG may not be duplicated in a ALLOCATE statement"_err_en_US);
                         }
                         info.gotMsg = true;
+                        info.msgVar = GetExpr(context, var);
+                        info.msgSource =
+                            parser::Unwrap<parser::Variable>(var)->GetSource();
                       },
                   },
                   statOrErr.u);
@@ -228,6 +267,12 @@ static std::optional<AllocateCheckerInfo> CheckAllocateOptions(
       info.sourceExprLoc = parserSourceExpr->source;
       if (const DerivedTypeSpec *
           derived{evaluate::GetDerivedTypeSpec(info.sourceExprType)}) {
+        if (derived->IsVectorType()) {
+          context.Say(at,
+              "SOURCE or MOLD expression must not be a vector type '%s'"_err_en_US,
+              info.sourceExprType.value().AsFortran());
+          return std::nullopt;
+        }
         // C949
         if (auto it{FindCoarrayUltimateComponent(*derived)}) {
           context
@@ -460,6 +505,16 @@ static bool HaveCompatibleLengths(
   }
 }
 
+bool AreSameAllocation(const SomeExpr *root, const SomeExpr *path) {
+  if (root && path) {
+    // For now we just use equality of expressions. If we implement a more
+    // sophisticated alias analysis we should use it here.
+    return *root == *path;
+  } else {
+    return false;
+  }
+}
+
 bool AllocationCheckerHelper::RunChecks(SemanticsContext &context) {
   if (!ultimate_) {
     CHECK(context.AnyFatalError());
@@ -546,7 +601,6 @@ bool AllocationCheckerHelper::RunChecks(SemanticsContext &context) {
             *type_, allocateInfo_.sourceExprType.value())) { // F'2023 C950
       context.Warn(common::LanguageFeature::AllocateToOtherLength, name_.source,
           "Character length of allocatable object in ALLOCATE should be the same as the SOURCE or MOLD"_port_en_US);
-      return false;
     }
   }
   // Shape related checks
@@ -580,6 +634,12 @@ bool AllocationCheckerHelper::RunChecks(SemanticsContext &context) {
         }
       }
     } else {
+      if (hasAllocateShapeBoundsSpec_) {
+        // F2023 allocate-shape-bounds-spec
+        context.Say(
+            name_.source, "rank-1 integer array bounds in ALLOCATE"_todo_en_US);
+        return false;
+      }
       // explicit shape-spec-list
       if (allocateShapeSpecRank_ != rank_) {
         context
@@ -592,8 +652,7 @@ bool AllocationCheckerHelper::RunChecks(SemanticsContext &context) {
           allocateInfo_.sourceExprShape->size() ==
               static_cast<std::size_t>(allocateShapeSpecRank_)) {
         std::size_t j{0};
-        for (const auto &shapeSpec :
-            std::get<std::list<parser::AllocateShapeSpec>>(allocation_.t)) {
+        for (const auto &shapeSpec : *allocateShapeSpecList_) {
           if (j >= allocateInfo_.sourceExprShape->size()) {
             break;
           }
@@ -688,6 +747,47 @@ bool AllocationCheckerHelper::RunChecks(SemanticsContext &context) {
     if (!cudaAttr || *cudaAttr != common::CUDADataAttr::Device) {
       context.Say(name_.source,
           "Object in ALLOCATE must have DEVICE attribute when STREAM option is specified"_err_en_US);
+    }
+  }
+  if (const auto *component{
+          std::get_if<parser::StructureComponent>(&allocateObject_.u)}) {
+    // The descriptors of a DEVICE object live in device global memory, so a
+    // component of one can only be allocated where they are addressable.
+    const auto *details{ultimate_->detailsIf<ObjectEntityDetails>()};
+    std::optional<common::CUDADataAttr> attr{
+        details ? details->cudaDataAttr() : std::nullopt};
+    const parser::Name &base{parser::GetFirstName(*component)};
+    // An attribute the compiler applied implicitly is not a user requirement,
+    // so there is no conflict to report: the memory space the user did ask
+    // for takes precedence over it.
+    const bool attrIsImplicit{details && details->cudaDataAttrIsImplicit()};
+    if (attr && !attrIsImplicit && base.symbol && IsCUDADevice(*base.symbol)) {
+      if (*attr == common::CUDADataAttr::Pinned ||
+          *attr == common::CUDADataAttr::Managed ||
+          *attr == common::CUDADataAttr::Unified) {
+        // These allocatables are placed in host-accessible memory, so their
+        // descriptors have to be host accessible too.
+        context.Say(name_.source,
+            "%s allocatable component '%s' must not be allocated in DEVICE object '%s'"_err_en_US,
+            parser::ToUpperCaseLetters(common::EnumToString(*attr)),
+            name_.source, base.source);
+      } else if (*attr == common::CUDADataAttr::Device &&
+          !FindCUDADeviceContext(&context.FindScope(name_.source))) {
+        context.Say(name_.source,
+            "DEVICE allocatable component '%s' of DEVICE object '%s' may only be allocated in a device subprogram"_err_en_US,
+            name_.source, base.source);
+      }
+    }
+  }
+
+  if (const SomeExpr *allocObj{GetExpr(context, allocateObject_)}) {
+    if (AreSameAllocation(allocObj, allocateInfo_.statVar)) {
+      context.Say(allocateInfo_.statSource.value_or(name_.source),
+          "STAT variable in ALLOCATE must not be the variable being allocated"_err_en_US);
+    }
+    if (AreSameAllocation(allocObj, allocateInfo_.msgVar)) {
+      context.Say(allocateInfo_.msgSource.value_or(name_.source),
+          "ERRMSG variable in ALLOCATE must not be the variable being allocated"_err_en_US);
     }
   }
   return RunCoarrayRelatedChecks(context);

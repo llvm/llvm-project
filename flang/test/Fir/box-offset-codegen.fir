@@ -8,7 +8,7 @@ func.func @scalar_addr(%scalar : !fir.ref<!fir.box<!fir.type<t>>>) -> !fir.llvm_
 }
 // CHECK-LABEL: define ptr @scalar_addr(
 // CHECK-SAME: ptr {{[^%]*}}%[[BOX:.*]]){{.*}}{
-// CHECK:    %[[VAL_0:.*]] = getelementptr { ptr, i64, i32, i8, i8, i8, i8, ptr, [1 x i64] }, ptr %[[BOX]], i32 0, i32 0
+// CHECK:    %[[VAL_0:.*]] = getelementptr i8, ptr %[[BOX]], i64 0
 // CHECK:    ret ptr %[[VAL_0]]
 
 func.func @scalar_tdesc(%scalar : !fir.ref<!fir.box<!fir.type<t>>>) -> !fir.llvm_ptr<!fir.tdesc<!fir.type<t>>> {
@@ -17,7 +17,7 @@ func.func @scalar_tdesc(%scalar : !fir.ref<!fir.box<!fir.type<t>>>) -> !fir.llvm
 }
 // CHECK-LABEL: define ptr @scalar_tdesc(
 // CHECK-SAME: ptr {{[^%]*}}%[[BOX:.*]]){{.*}}{
-// CHECK:    %[[VAL_0:.*]] = getelementptr { ptr, i64, i32, i8, i8, i8, i8, ptr, [1 x i64] }, ptr %[[BOX]], i32 0, i32 7
+// CHECK:    %[[VAL_0:.*]] = getelementptr i8, ptr %[[BOX]], i64 24
 // CHECK:    ret ptr %[[VAL_0]]
 
 func.func @array_addr(%array : !fir.ref<!fir.class<!fir.ptr<!fir.array<?x!fir.type<t>>>>>) -> !fir.llvm_ptr<!fir.ptr<!fir.array<?x!fir.type<t>>>> {
@@ -26,7 +26,7 @@ func.func @array_addr(%array : !fir.ref<!fir.class<!fir.ptr<!fir.array<?x!fir.ty
 }
 // CHECK-LABEL: define ptr @array_addr(
 // CHECK-SAME: ptr {{[^%]*}}%[[BOX:.*]]){{.*}}{
-// CHECK:    %[[VAL_0:.*]] = getelementptr { ptr, i64, i32, i8, i8, i8, i8, [1 x [3 x i64]], ptr, [1 x i64] }, ptr %[[BOX]], i32 0, i32 0
+// CHECK:    %[[VAL_0:.*]] = getelementptr i8, ptr %[[BOX]], i64 0
 // CHECK:    ret ptr %[[VAL_0]]
 
 func.func @array_tdesc(%array : !fir.ref<!fir.class<!fir.ptr<!fir.array<?x!fir.type<t>>>>>) -> !fir.llvm_ptr<!fir.tdesc<!fir.type<t>>> {
@@ -35,7 +35,7 @@ func.func @array_tdesc(%array : !fir.ref<!fir.class<!fir.ptr<!fir.array<?x!fir.t
 }
 // CHECK-LABEL: define ptr @array_tdesc(
 // CHECK-SAME: ptr {{[^%]*}}%[[BOX:.*]]){{.*}}{
-// CHECK:    %[[VAL_0:.*]] = getelementptr { ptr, i64, i32, i8, i8, i8, i8, [1 x [3 x i64]], ptr, [1 x i64] }, ptr %[[BOX]], i32 0, i32 8
+// CHECK:    %[[VAL_0:.*]] = getelementptr i8, ptr %[[BOX]], i64 48
 // CHECK:    ret ptr %[[VAL_0]]
 
 func.func @boxchar_addr(%boxchar : !fir.ref<!fir.boxchar<1>>) -> !fir.llvm_ptr<!fir.ref<!fir.char<1,?>>> {
@@ -45,5 +45,5 @@ func.func @boxchar_addr(%boxchar : !fir.ref<!fir.boxchar<1>>) -> !fir.llvm_ptr<!
 
 // CHECK-LABEL: define ptr @boxchar_addr(
 // CHECK-SAME: ptr {{.*}}%[[BOXCHAR:.*]]){{.*}} {
-// CHECK: %[[VAL_0:.*]] = getelementptr { ptr, i64 }, ptr %[[BOXCHAR]], i32 0, i32 0
+// CHECK: %[[VAL_0:.*]] = getelementptr i8, ptr %[[BOXCHAR]], i64 0
 // CHECK: ret ptr %[[VAL_0]]

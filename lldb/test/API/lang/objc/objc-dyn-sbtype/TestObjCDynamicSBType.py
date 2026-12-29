@@ -2,7 +2,6 @@
 Test that we are able to properly report a usable dynamic type
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -10,6 +9,8 @@ from lldbsuite.test import lldbutil
 
 
 class ObjCDynamicSBTypeTestCase(TestBase):
+    SHARED_BUILD_TESTCASE = False
+
     def setUp(self):
         # Call super's setUp().
         TestBase.setUp(self)

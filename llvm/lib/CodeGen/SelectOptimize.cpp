@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CodeGen/SelectOptimize.h"
+#include "CodeGenOptions.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
@@ -60,45 +61,14 @@ STATISTIC(NumSelectConvertedLoop,
           "Number of select groups converted due to loop-level analysis");
 STATISTIC(NumSelectsConverted, "Number of selects converted");
 
-static cl::opt<unsigned> ColdOperandThreshold(
-    "cold-operand-threshold",
-    cl::desc("Maximum frequency of path for an operand to be considered cold."),
-    cl::init(20), cl::Hidden);
-
-static cl::opt<unsigned> ColdOperandMaxCostMultiplier(
-    "cold-operand-max-cost-multiplier",
-    cl::desc("Maximum cost multiplier of TCC_expensive for the dependence "
-             "slice of a cold operand to be considered inexpensive."),
-    cl::init(1), cl::Hidden);
-
-static cl::opt<unsigned>
-    GainGradientThreshold("select-opti-loop-gradient-gain-threshold",
-                          cl::desc("Gradient gain threshold (%)."),
-                          cl::init(25), cl::Hidden);
-
-static cl::opt<unsigned>
-    GainCycleThreshold("select-opti-loop-cycle-gain-threshold",
-                       cl::desc("Minimum gain per loop (in cycles) threshold."),
-                       cl::init(4), cl::Hidden);
-
-static cl::opt<unsigned> GainRelativeThreshold(
-    "select-opti-loop-relative-gain-threshold",
-    cl::desc(
-        "Minimum relative gain per loop threshold (1/X). Defaults to 12.5%"),
-    cl::init(8), cl::Hidden);
-
-static cl::opt<unsigned> MispredictDefaultRate(
-    "mispredict-default-rate", cl::Hidden, cl::init(25),
-    cl::desc("Default mispredict rate (initialized to 25%)."));
-
-static cl::opt<bool>
-    DisableLoopLevelHeuristics("disable-loop-level-heuristics", cl::Hidden,
-                               cl::init(false),
-                               cl::desc("Disable loop-level heuristics."));
+namespace llvm {
+extern cl::opt<bool> ProfcheckDisableMetadataFixes;
+}
 
 namespace {
 
 class SelectOptimizeImpl {
+  const CodeGenOptions *Opts = nullptr;
   const TargetMachine *TM = nullptr;
   const TargetSubtargetInfo *TSI = nullptr;
   const TargetLowering *TLI = nullptr;
@@ -159,8 +129,8 @@ public:
       if (auto *Sel = dyn_cast<SelectInst>(I))
         return Sel->getTrueValue();
       // Or(zext) case - The true value is Or(X), so return nullptr as the value
-      // does not yet exist.
-      if (isa<BinaryOperator>(I))
+      // does not yet exist. Same for GEP(X, zext).
+      if (isa<BinaryOperator, GetElementPtrInst>(I))
         return nullptr;
 
       llvm_unreachable("Unhandled case in getTrueValue");
@@ -177,8 +147,8 @@ public:
       // We are on the branch where the condition is zero, which means BinOp
       // does not perform any computation, and we can simply return the operand
       // that is not related to the condition
-      if (auto *BO = dyn_cast<BinaryOperator>(I))
-        return BO->getOperand(1 - CondIdx);
+      if (isa<BinaryOperator, GetElementPtrInst>(I))
+        return I->getOperand(1 - CondIdx);
 
       llvm_unreachable("Unhandled case in getFalseValue");
     }
@@ -201,9 +171,16 @@ public:
       // If getTrue(False)Value() return nullptr, it means we are dealing with
       // select-like instructions on the branch where the actual computation is
       // happening. In that case the cost is equal to the cost of computation +
-      // cost of non-dependant on condition operand
+      // cost of non-dependant on condition operand. A GEP feeding the PHI
+      // can't be folded into an addressing mode, so cost it as an add.
+      unsigned Opcode = getI()->getOpcode();
+      Type *Ty = I->getType();
+      if (isa<GetElementPtrInst>(I)) {
+        Opcode = Instruction::Add;
+        Ty = I->getDataLayout().getIndexType(Ty);
+      }
       InstructionCost Cost = TTI->getArithmeticInstrCost(
-          getI()->getOpcode(), I->getType(), TargetTransformInfo::TCK_Latency,
+          Opcode, Ty, TargetTransformInfo::TCK_Latency,
           {TargetTransformInfo::OK_AnyValue, TargetTransformInfo::OP_None},
           {TTI::OK_UniformConstantValue, TTI::OP_PowerOf2});
       auto TotalCost = Scaled64::get(Cost.getValue());
@@ -223,6 +200,12 @@ private:
   struct SelectGroup {
     Value *Condition;
     SmallVector<SelectLike, 2> Selects;
+
+    bool isUnpredictable() const {
+      return any_of(Selects, [](const SelectLike &SI) {
+        return SI.getI()->getMetadata(LLVMContext::MD_unpredictable);
+      });
+    }
   };
   using SelectGroups = SmallVector<SelectGroup, 2>;
 
@@ -262,9 +245,11 @@ private:
 
   // For a given source instruction, collect its backwards dependence slice
   // consisting of instructions exclusively computed for producing the operands
-  // of the source instruction.
+  // of the source instruction. When sinking, the slice stops at members of
+  // \p Group.
   void getExclBackwardsSlice(Instruction *I, std::stack<Instruction *> &Slice,
-                             Instruction *SI, bool ForSinking = false);
+                             Instruction *SI, bool ForSinking = false,
+                             const SelectGroup *Group = nullptr);
 
   // Returns true if the condition of the select is highly predictable.
   bool isSelectHighlyPredictable(const SelectLike SI);
@@ -308,11 +293,12 @@ class SelectOptimize : public FunctionPass {
 public:
   static char ID;
 
-  SelectOptimize() : FunctionPass(ID) {
-    initializeSelectOptimizePass(*PassRegistry::getPassRegistry());
-  }
+  SelectOptimize() : FunctionPass(ID) {}
 
   bool runOnFunction(Function &F) override {
+    if (skipFunction(F))
+      return false;
+
     return Impl.runOnFunction(F, *this);
   }
 
@@ -368,7 +354,9 @@ PreservedAnalyses SelectOptimizeImpl::run(Function &F,
 
   PSI = FAM.getResult<ModuleAnalysisManagerFunctionProxy>(F)
             .getCachedResult<ProfileSummaryAnalysis>(*F.getParent());
-  assert(PSI && "This pass requires module analysis pass `profile-summary`!");
+  if (!PSI)
+    reportFatalUsageError("this pass requires the profile-summary module "
+                          "analysis to be available");
   BFI = &FAM.getResult<BlockFrequencyAnalysis>(F);
 
   // When optimizing for size, selects are preferable over branches.
@@ -415,6 +403,7 @@ bool SelectOptimizeImpl::runOnFunction(Function &F, Pass &P) {
 }
 
 bool SelectOptimizeImpl::optimizeSelects(Function &F) {
+  Opts = &getCodeGenOptions(F);
   // Determine for which select groups it is profitable converting to branches.
   SelectGroups ProfSIGroups;
   // Base heuristics apply only to non-loops and outer loops.
@@ -488,21 +477,23 @@ static Value *getTrueOrFalseValue(
     return V;
   }
 
-  auto *BO = cast<BinaryOperator>(SI.getI());
+  auto *BO = SI.getI();
   assert((BO->getOpcode() == Instruction::Add ||
           BO->getOpcode() == Instruction::Or ||
-          BO->getOpcode() == Instruction::Sub) &&
-         "Only currently handling Add, Or and Sub binary operators.");
+          BO->getOpcode() == Instruction::Sub ||
+          BO->getOpcode() == Instruction::GetElementPtr) &&
+         "Only currently handling Add, Or, Sub and GEP.");
 
   auto *CBO = BO->clone();
   auto CondIdx = SI.getConditionOpIndex();
   auto *AuxI = cast<Instruction>(CBO->getOperand(CondIdx));
+  Type *CondOpTy = AuxI->getType();
   if (isa<ZExtInst>(AuxI) || isa<LShrOperator>(AuxI)) {
-    CBO->setOperand(CondIdx, ConstantInt::get(CBO->getType(), 1));
+    CBO->setOperand(CondIdx, ConstantInt::get(CondOpTy, 1));
   } else {
     assert((isa<AShrOperator>(AuxI) || isa<SExtInst>(AuxI)) &&
            "Unexpected opcode");
-    CBO->setOperand(CondIdx, ConstantInt::get(CBO->getType(), -1));
+    CBO->setOperand(CondIdx, ConstantInt::getAllOnesValue(CondOpTy));
   }
 
   unsigned OtherIdx = 1 - CondIdx;
@@ -557,6 +548,8 @@ void SelectOptimizeImpl::convertProfitableSIGroups(SelectGroups &ProfSIGroups) {
     SmallVector<std::stack<Instruction *>, 2> TrueSlices, FalseSlices;
     typedef std::stack<Instruction *>::size_type StackSizeType;
     StackSizeType maxTrueSliceLen = 0, maxFalseSliceLen = 0;
+    Instruction *SelectWithProfile = nullptr;
+    bool SelectWithProfileIsInverted = false;
     for (SelectLike &SI : ASI.Selects) {
       if (!isa<SelectInst>(SI.getI()))
         continue;
@@ -564,17 +557,27 @@ void SelectOptimizeImpl::convertProfitableSIGroups(SelectGroups &ProfSIGroups) {
       // false operands.
       if (auto *TI = dyn_cast_or_null<Instruction>(SI.getTrueValue())) {
         std::stack<Instruction *> TrueSlice;
-        getExclBackwardsSlice(TI, TrueSlice, SI.getI(), true);
+        getExclBackwardsSlice(TI, TrueSlice, SI.getI(), true, &ASI);
         maxTrueSliceLen = std::max(maxTrueSliceLen, TrueSlice.size());
         TrueSlices.push_back(TrueSlice);
       }
       if (auto *FI = dyn_cast_or_null<Instruction>(SI.getFalseValue())) {
         if (isa<SelectInst>(SI.getI()) || !FI->hasOneUse()) {
           std::stack<Instruction *> FalseSlice;
-          getExclBackwardsSlice(FI, FalseSlice, SI.getI(), true);
+          getExclBackwardsSlice(FI, FalseSlice, SI.getI(), true, &ASI);
           maxFalseSliceLen = std::max(maxFalseSliceLen, FalseSlice.size());
           FalseSlices.push_back(FalseSlice);
         }
+      }
+      // Also see if the select has profile data that we can propagate later
+      // to the conditional branch.
+      Value *SelectCondition = cast<SelectInst>(SI.getI())->getCondition();
+      if (hasProfMD(*SI.getI()) && ASI.Condition == SelectCondition) {
+        SelectWithProfile = SI.getI();
+      } else if (hasProfMD(*SI.getI()) &&
+                 match(SelectCondition, m_Not(m_Value(ASI.Condition)))) {
+        SelectWithProfile = SI.getI();
+        SelectWithProfileIsInverted = true;
       }
     }
     // In the case of multiple select instructions in the same group, the order
@@ -621,21 +624,20 @@ void SelectOptimizeImpl::convertProfitableSIGroups(SelectGroups &ProfSIGroups) {
     // Delete the unconditional branch that was just created by the split.
     StartBlock->getTerminator()->eraseFromParent();
 
-    // Move any debug/pseudo and auxiliary instructions that were in-between the
-    // select group to the newly-created end block.
-    SmallVector<Instruction *, 2> SinkInstrs;
+    // Hoist any pseudo and auxiliary instructions that were in-between the
+    // select group before the group, since the true/false values may use them.
+    SmallVector<Instruction *, 2> HoistInstrs;
     auto DIt = SI.getI()->getIterator();
     auto NIt = ASI.Selects.begin();
     while (&*DIt != LastSI.getI()) {
       if (NIt != ASI.Selects.end() && &*DIt == NIt->getI())
         ++NIt;
       else
-        SinkInstrs.push_back(&*DIt);
+        HoistInstrs.push_back(&*DIt);
       DIt++;
     }
-    auto InsertionPoint = EndBlock->getFirstInsertionPt();
-    for (auto *DI : SinkInstrs)
-      DI->moveBeforePreserving(InsertionPoint);
+    for (auto *HI : HoistInstrs)
+      HI->moveBefore(SI.getI()->getIterator());
 
     // Duplicate implementation for DbgRecords, the non-instruction debug-info
     // format. Helper lambda for moving DbgRecords to the end block.
@@ -658,7 +660,7 @@ void SelectOptimizeImpl::convertProfitableSIGroups(SelectGroups &ProfSIGroups) {
     // These are the new basic blocks for the conditional branch.
     // At least one will become an actual new basic block.
     BasicBlock *TrueBlock = nullptr, *FalseBlock = nullptr;
-    BranchInst *TrueBranch = nullptr, *FalseBranch = nullptr;
+    UncondBrInst *TrueBranch = nullptr, *FalseBranch = nullptr;
     // Checks if select-like instruction would materialise on the given branch
     auto HasSelectLike = [](SelectGroup &SG, bool IsTrue) {
       for (auto &SL : SG.Selects) {
@@ -670,7 +672,7 @@ void SelectOptimizeImpl::convertProfitableSIGroups(SelectGroups &ProfSIGroups) {
     if (!TrueSlicesInterleaved.empty() || HasSelectLike(ASI, true)) {
       TrueBlock = BasicBlock::Create(EndBlock->getContext(), "select.true.sink",
                                      EndBlock->getParent(), EndBlock);
-      TrueBranch = BranchInst::Create(EndBlock, TrueBlock);
+      TrueBranch = UncondBrInst::Create(EndBlock, TrueBlock);
       TrueBranch->setDebugLoc(LastSI.getI()->getDebugLoc());
       for (Instruction *TrueInst : TrueSlicesInterleaved)
         TrueInst->moveBefore(TrueBranch->getIterator());
@@ -679,7 +681,7 @@ void SelectOptimizeImpl::convertProfitableSIGroups(SelectGroups &ProfSIGroups) {
       FalseBlock =
           BasicBlock::Create(EndBlock->getContext(), "select.false.sink",
                              EndBlock->getParent(), EndBlock);
-      FalseBranch = BranchInst::Create(EndBlock, FalseBlock);
+      FalseBranch = UncondBrInst::Create(EndBlock, FalseBlock);
       FalseBranch->setDebugLoc(LastSI.getI()->getDebugLoc());
       for (Instruction *FalseInst : FalseSlicesInterleaved)
         FalseInst->moveBefore(FalseBranch->getIterator());
@@ -692,7 +694,7 @@ void SelectOptimizeImpl::convertProfitableSIGroups(SelectGroups &ProfSIGroups) {
 
       FalseBlock = BasicBlock::Create(StartBlock->getContext(), "select.false",
                                       EndBlock->getParent(), EndBlock);
-      auto *FalseBranch = BranchInst::Create(EndBlock, FalseBlock);
+      auto *FalseBranch = UncondBrInst::Create(EndBlock, FalseBlock);
       FalseBranch->setDebugLoc(SI.getI()->getDebugLoc());
     }
 
@@ -723,7 +725,7 @@ void SelectOptimizeImpl::convertProfitableSIGroups(SelectGroups &ProfSIGroups) {
     // Use reverse iterator because later select may use the value of the
     // earlier select, and we need to propagate value through earlier select
     // to get the PHI operand.
-    InsertionPoint = EndBlock->begin();
+    auto InsertionPoint = EndBlock->begin();
     for (SelectLike &SI : ASI.Selects) {
       // The select itself is replaced with a PHI Node.
       PHINode *PN = PHINode::Create(SI.getType(), 2, "");
@@ -746,7 +748,14 @@ void SelectOptimizeImpl::convertProfitableSIGroups(SelectGroups &ProfSIGroups) {
       PN->setDebugLoc(SI.getI()->getDebugLoc());
       ++NumSelectsConverted;
     }
-    IB.CreateCondBr(CondFr, TT, FT, SI.getI());
+    Instruction *CondBr = IB.CreateCondBr(CondFr, TT, FT, SI.getI());
+    if (!ProfcheckDisableMetadataFixes && SelectWithProfile) {
+      CondBr->copyMetadata(*SelectWithProfile, {llvm::LLVMContext::MD_prof});
+      if (SelectWithProfileIsInverted)
+        CondBr->swapProfMetadata();
+    } else {
+      setExplicitlyUnknownBranchWeightsIfProfiled(*CondBr, DEBUG_TYPE);
+    }
 
     // Remove the old select instructions, now that they are not longer used.
     for (SelectLike &SI : ASI.Selects)
@@ -805,25 +814,42 @@ void SelectOptimizeImpl::collectSelectGroups(BasicBlock &BB,
     Value *Val;
     ConstantInt *Shift;
     if (match(I, m_Shr(m_Value(Val), m_ConstantInt(Shift))) &&
-        I->getType()->getIntegerBitWidth() == Shift->getZExtValue() + 1) {
+        Shift->equalsInt(I->getType()->getIntegerBitWidth() - 1)) {
       for (auto *CmpI : SeenCmp) {
         auto Pred = CmpI->getPredicate();
         if (Val != CmpI->getOperand(0))
           continue;
         if ((Pred == CmpInst::ICMP_SGT &&
-             match(CmpI->getOperand(1), m_ConstantInt<-1>())) ||
+             match(CmpI->getOperand(1), m_AllOnes())) ||
             (Pred == CmpInst::ICMP_SGE &&
              match(CmpI->getOperand(1), m_Zero())) ||
             (Pred == CmpInst::ICMP_SLT &&
              match(CmpI->getOperand(1), m_Zero())) ||
             (Pred == CmpInst::ICMP_SLE &&
-             match(CmpI->getOperand(1), m_ConstantInt<-1>()))) {
+             match(CmpI->getOperand(1), m_AllOnes()))) {
           bool Inverted =
               Pred == CmpInst::ICMP_SGT || Pred == CmpInst::ICMP_SGE;
           return SelectInfo.insert({I, {CmpI, true, Inverted, 0}}).first;
         }
       }
       return SelectInfo.end();
+    }
+
+    // A GEP(Y, Aux(C)) with a single index, where Aux(C) is ZExt/SExt of an i1
+    // condition C or a sign-bit shift, can also be treated like a select, with
+    // condition C and values GEP(Y, 1) (GEP(Y, -1) for SExt/AShr) and Y.
+    if (auto *GEP = dyn_cast<GetElementPtrInst>(I)) {
+      if (GEP->getNumIndices() != 1)
+        return SelectInfo.end();
+      Value *Idx = GEP->getOperand(1);
+      auto It = SelectInfo.find(Idx);
+      if (It == SelectInfo.end() || !It->second.IsAuxiliary ||
+          !Idx->hasOneUse() ||
+          !isa<ZExtInst, SExtInst, LShrOperator, AShrOperator>(Idx))
+        return SelectInfo.end();
+      return SelectInfo
+          .insert({I, {It->second.Cond, false, It->second.IsInverted, 1}})
+          .first;
     }
 
     // An BinOp(Aux(X), Y) can also be treated like a select, with condition X
@@ -840,13 +866,18 @@ void SelectOptimizeImpl::collectSelectGroups(BasicBlock &BB,
     // SelectInfo map.
     if ((match(I, MatchZExtOrSExtPattern) && X->getType()->isIntegerTy(1)) ||
         (match(I, MatchShiftPattern) &&
-         X->getType()->getIntegerBitWidth() == Shift->getZExtValue() + 1)) {
+         Shift->equalsInt(X->getType()->getIntegerBitWidth() - 1))) {
       if (I->getOpcode() != Instruction::Add &&
           I->getOpcode() != Instruction::Sub &&
           I->getOpcode() != Instruction::Or)
         return SelectInfo.end();
 
-      if (I->getOpcode() == Instruction::Or && I->getType()->isIntegerTy(1))
+      // The BinOp(Aux(X), Y) form models a select whose `Aux` widens i1 X to
+      // the BinOp's type. An i1-typed BinOp can't have such an `Aux`: ZExt/SExt
+      // must widen, and the only i1 auxiliaries (`Not`, and the identity
+      // `lshr/ashr i1 %x, 0`) are not ones `getTrueOrFalseValue()` can
+      // materialize. Bail out rather than form a group that would assert.
+      if (I->getType()->isIntegerTy(1))
         return SelectInfo.end();
 
       // Iterate through operands and find dependant on recognised sign
@@ -872,7 +903,7 @@ void SelectOptimizeImpl::collectSelectGroups(BasicBlock &BB,
   DenseMap<Value *, SelectLikeInfo>::iterator It;
   while (BBIt != BB.end()) {
     Instruction *I = &*BBIt++;
-    if (I->isDebugOrPseudoInst())
+    if (isa<PseudoProbeInst>(I))
       continue;
 
     if (!AlreadyProcessed)
@@ -902,9 +933,9 @@ void SelectOptimizeImpl::collectSelectGroups(BasicBlock &BB,
 
     while (BBIt != BB.end()) {
       Instruction *NI = &*BBIt;
-      // Debug/pseudo instructions should be skipped and not prevent the
+      // Pseudo instructions should be skipped and not prevent the
       // formation of a select group.
-      if (NI->isDebugOrPseudoInst()) {
+      if (isa<PseudoProbeInst>(NI)) {
         ++BBIt;
         continue;
       }
@@ -918,6 +949,12 @@ void SelectOptimizeImpl::collectSelectGroups(BasicBlock &BB,
       // Auxiliary with same condition
       auto [CurrCond, IsAux, IsRev, CondIdx] = It->second;
       if (Cond != CurrCond) {
+        AlreadyProcessed = true;
+        break;
+      }
+
+      if (!IsAux &&
+          !TTI->shouldTreatInstructionLikeSelect(NI, /*IsLeader=*/false)) {
         AlreadyProcessed = true;
         break;
       }
@@ -963,6 +1000,18 @@ void SelectOptimizeImpl::findProfitableSIGroupsInnerLoops(
   //     to its predicated version. The cost is in terms of latency and the cost
   //     of a select group is the cost of its most expensive select instruction
   //     (assuming infinite resources and thus fully leveraging available ILP).
+
+  // Unpredictable selects should never be converted to branches.
+  erase_if(SIGroups, [&](const SelectGroup &ASI) {
+    if (!ASI.isUnpredictable())
+      return false;
+    ++NumSelectUnPred;
+    OptimizationRemarkMissed ORmiss(DEBUG_TYPE, "SelectOpti",
+                                    ASI.Selects.front().getI());
+    ORmiss << "Not converted to branch because of unpredictable branch. ";
+    EmitAndPrintRemark(ORE, ORmiss);
+    return true;
+  });
 
   DenseMap<const Instruction *, CostInfo> InstCostMap;
   CostInfo LoopCost[2] = {{Scaled64::getZero(), Scaled64::getZero()},
@@ -1018,7 +1067,7 @@ bool SelectOptimizeImpl::isConvertToBranchProfitableBase(
   }
 
   // If unpredictable, branch form is less profitable.
-  if (SI.getI()->getMetadata(LLVMContext::MD_unpredictable)) {
+  if (ASI.isUnpredictable()) {
     ++NumSelectUnPred;
     ORmiss << "Not converted to branch because of unpredictable branch. ";
     EmitAndPrintRemark(ORE, ORmiss);
@@ -1079,7 +1128,7 @@ bool SelectOptimizeImpl::hasExpensiveColdOperand(const SelectGroup &ASI) {
     uint64_t MinWeight = std::min(TrueWeight, FalseWeight);
     TotalWeight = TrueWeight + FalseWeight;
     // Is there a path with frequency <ColdOperandThreshold% (default:20%) ?
-    ColdOperand = TotalWeight * ColdOperandThreshold > 100 * MinWeight;
+    ColdOperand = TotalWeight * Opts->cold_operand_threshold > 100 * MinWeight;
   } else if (PSI->hasProfileSummary()) {
     OptimizationRemarkMissed ORmiss(DEBUG_TYPE, "SelectOpti",
                                     ASI.Selects.front().getI());
@@ -1116,8 +1165,8 @@ bool SelectOptimizeImpl::hasExpensiveColdOperand(const SelectGroup &ASI) {
       // Get nearest integer cost adjusted for coldness.
       InstructionCost AdjSliceCost =
           divideNearest(SliceCost * HotWeight, TotalWeight);
-      if (AdjSliceCost >=
-          ColdOperandMaxCostMultiplier * TargetTransformInfo::TCC_Expensive)
+      if (AdjSliceCost >= Opts->cold_operand_max_cost_multiplier *
+                              TargetTransformInfo::TCC_Expensive)
         return true;
     }
   }
@@ -1148,8 +1197,8 @@ static bool isSafeToSinkLoad(Instruction *LoadI, Instruction *SI) {
 // form an one-use chain that leads to the source instruction.
 void SelectOptimizeImpl::getExclBackwardsSlice(Instruction *I,
                                                std::stack<Instruction *> &Slice,
-                                               Instruction *SI,
-                                               bool ForSinking) {
+                                               Instruction *SI, bool ForSinking,
+                                               const SelectGroup *Group) {
   SmallPtrSet<Instruction *, 2> Visited;
   std::queue<Instruction *> Worklist;
   Worklist.push(I);
@@ -1169,6 +1218,12 @@ void SelectOptimizeImpl::getExclBackwardsSlice(Instruction *I,
     // Avoid sinking other select instructions (should be handled separetely).
     if (ForSinking && (II->isTerminator() || II->mayHaveSideEffects() ||
                        isa<SelectInst>(II) || isa<PHINode>(II)))
+      continue;
+
+    // Select-like members of the group are replaced separately, and their
+    // operands may still be needed on the other branch.
+    if (ForSinking && Group &&
+        llvm::any_of(Group->Selects, [&](auto &S) { return S.getI() == II; }))
       continue;
 
     // Avoid sinking loads in order not to skip state-modifying instructions,
@@ -1212,7 +1267,7 @@ bool SelectOptimizeImpl::checkLoopHeuristics(const Loop *L,
   // Loop-level checks to determine if a non-predicated version (with branches)
   // of the loop is more profitable than its predicated version.
 
-  if (DisableLoopLevelHeuristics)
+  if (!Opts->select_opti_loop_level_heuristics)
     return true;
 
   OptimizationRemarkMissed ORmissL(DEBUG_TYPE, "SelectOpti",
@@ -1232,8 +1287,9 @@ bool SelectOptimizeImpl::checkLoopHeuristics(const Loop *L,
   // Profitably converting to branches need to reduce the loop's critical path
   // by at least some threshold (absolute gain of GainCycleThreshold cycles and
   // relative gain of 12.5%).
-  if (Gain[1] < Scaled64::get(GainCycleThreshold) ||
-      Gain[1] * Scaled64::get(GainRelativeThreshold) < LoopCost[1].PredCost) {
+  if (Gain[1] < Scaled64::get(Opts->select_opti_loop_cycle_gain_threshold) ||
+      Gain[1] * Scaled64::get(Opts->select_opti_loop_relative_gain_threshold) <
+          LoopCost[1].PredCost) {
     Scaled64 RelativeGain = Scaled64::get(100) * Gain[1] / LoopCost[1].PredCost;
     ORmissL << "No select conversion in the loop due to small reduction of "
                "loop's critical path. Gain="
@@ -1251,7 +1307,8 @@ bool SelectOptimizeImpl::checkLoopHeuristics(const Loop *L,
   if (Gain[1] > Gain[0]) {
     Scaled64 GradientGain = Scaled64::get(100) * (Gain[1] - Gain[0]) /
                             (LoopCost[1].PredCost - LoopCost[0].PredCost);
-    if (GradientGain < Scaled64::get(GainGradientThreshold)) {
+    if (GradientGain <
+        Scaled64::get(Opts->select_opti_loop_gradient_gain_threshold)) {
       ORmissL << "No select conversion in the loop due to small gradient gain. "
                  "GradientGain="
               << GradientGain.toString() << "%. ";
@@ -1291,7 +1348,7 @@ bool SelectOptimizeImpl::computeLoopCosts(
     CostInfo &MaxCost = LoopCost[Iter];
     for (BasicBlock *BB : L->getBlocks()) {
       for (const Instruction &I : *BB) {
-        if (I.isDebugOrPseudoInst())
+        if (isa<PseudoProbeInst>(I))
           continue;
         // Compute the predicated and non-predicated cost of the instruction.
         Scaled64 IPredCost = Scaled64::getZero(),
@@ -1388,11 +1445,11 @@ SelectOptimizeImpl::computeInstCost(const Instruction *I) {
 ScaledNumber<uint64_t>
 SelectOptimizeImpl::getMispredictionCost(const SelectLike SI,
                                          const Scaled64 CondCost) {
-  uint64_t MispredictPenalty = TSchedModel.getMCSchedModel()->MispredictPenalty;
+  uint64_t MispredictPenalty = TSI->getMispredictionPenalty();
 
   // Account for the default misprediction rate when using a branch
   // (conservatively set to 25% by default).
-  uint64_t MispredictRate = MispredictDefaultRate;
+  uint64_t MispredictRate = Opts->mispredict_default_rate;
   // If the select condition is obviously predictable, then the misprediction
   // rate is zero.
   if (isSelectHighlyPredictable(SI))
