@@ -1815,9 +1815,7 @@ bool Attributor::checkForAllUses(
 
   const Function *ScopeFn = IRP.getAnchorScope();
   const auto *LivenessAA =
-      ScopeFn ? getAAFor<AAIsDead>(QueryingAA, IRPosition::function(*ScopeFn),
-                                   DepClassTy::NONE)
-              : nullptr;
+      ScopeFn ? getFunctionLiveness(*ScopeFn, nullptr, &QueryingAA) : nullptr;
 
   while (!Worklist.empty()) {
     const Use *U = Worklist.pop_back_val();
@@ -2071,8 +2069,7 @@ bool Attributor::checkForAllInstructions(function_ref<bool(Instruction &)> Pred,
   if (!IncludeAssumedDead && Configuration.UseLiveness) {
     const IRPosition::CallBaseContext *CBCtx =
         QueryingAA ? QueryingAA->getCallBaseContext() : nullptr;
-    LivenessAA = getOrCreateAAFor<AAIsDead>(IRPosition::function(*Fn, CBCtx),
-                                            QueryingAA, DepClassTy::NONE);
+    LivenessAA = getFunctionLiveness(*Fn, CBCtx, QueryingAA);
   }
 
   auto &OpcodeInstMap = InfoCache.getOpcodeInstMapForFunction(*Fn);
@@ -2107,9 +2104,8 @@ bool Attributor::checkForAllReadWriteInstructions(
   if (!AssociatedFunction)
     return false;
 
-  const IRPosition &QueryIRP = IRPosition::function(*AssociatedFunction);
   const auto *LivenessAA =
-      getAAFor<AAIsDead>(QueryingAA, QueryIRP, DepClassTy::NONE);
+      getFunctionLiveness(*AssociatedFunction, nullptr, &QueryingAA);
 
   for (Instruction *I :
        InfoCache.getReadOrWriteInstsForFunction(*AssociatedFunction)) {
