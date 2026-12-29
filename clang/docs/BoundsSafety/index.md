@@ -1,8 +1,8 @@
 # `-fbounds-safety`
 
 :::{warning}
-Upstreaming of `-fbounds-safety` is still in progress, and the feature is not
-yet available for users.
+Upstreaming of `-fbounds-safety` is still in progress, and the flag is not yet available for users.
+A subset of annotations are already available, see [Upstream Status](#bounds-safety-upstream-status)
 :::
 
 `-fbounds-safety` is a C extension to enforce bounds safety to prevent
