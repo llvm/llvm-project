@@ -13,6 +13,7 @@
 #include "RelocationMap.h"
 #include "dsymutil.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringSet.h"
@@ -23,6 +24,7 @@
 #include "llvm/Support/Path.h"
 #include "llvm/Support/raw_ostream.h"
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -67,6 +69,9 @@ private:
   BinaryHolder &BinHolder;
   /// Map of the binary symbol addresses.
   StringMap<uint64_t> MainBinarySymbolAddresses;
+  /// The entries of MainBinarySymbolAddresses sorted by address, to find all
+  /// the names of an address.
+  std::vector<std::pair<uint64_t, StringRef>> MainBinarySymbolNames;
   StringRef MainBinaryStrings;
   /// The constructed DebugMap.
   std::unique_ptr<DebugMap> Result;
@@ -1050,15 +1055,17 @@ uint64_t MachODebugMapParser::getMainBinarySymbolAddress(StringRef Name) {
 std::vector<StringRef>
 MachODebugMapParser::getMainBinarySymbolNames(uint64_t Value) {
   std::vector<StringRef> Names;
-  for (const auto &Entry : MainBinarySymbolAddresses) {
-    if (Entry.second == Value)
-      Names.push_back(Entry.first());
-  }
+  for (auto It = llvm::lower_bound(MainBinarySymbolNames, Value,
+                                   [](const auto &Entry, uint64_t Address) {
+                                     return Entry.first < Address;
+                                   });
+       It != MainBinarySymbolNames.end() && It->first == Value; ++It)
+    Names.push_back(It->second);
   return Names;
 }
 
 /// Load the interesting main binary symbols' addresses into
-/// MainBinarySymbolAddresses.
+/// MainBinarySymbolAddresses and index their names by address.
 void MachODebugMapParser::loadMainBinarySymbols(
     const MachOObjectFile &MainBinary) {
   section_iterator Section = MainBinary.section_end();
@@ -1112,6 +1119,14 @@ void MachODebugMapParser::loadMainBinarySymbols(
     else
       MainBinarySymbolAddresses.try_emplace(Name, Addr);
   }
+
+  // Symbols with the same address keep their order in
+  // MainBinarySymbolAddresses.
+  MainBinarySymbolNames.clear();
+  MainBinarySymbolNames.reserve(MainBinarySymbolAddresses.size());
+  for (const auto &Entry : MainBinarySymbolAddresses)
+    MainBinarySymbolNames.emplace_back(Entry.second, Entry.first());
+  llvm::stable_sort(MainBinarySymbolNames, llvm::less_first());
 }
 
 namespace llvm {
