@@ -840,7 +840,7 @@ bool PHIEliminationImpl::SplitPHIEdges(MachineFunction &MF,
       // would be left in it. splitInlineAsmBrEdges() has already split each
       // edge that carries an output, so the value comes from before the asm,
       // and the copy can go in front of it as for any other terminator.
-      if (PreMBB->hasInlineAsmBrLabel(&MBB))
+      if (PreMBB->hasInlineAsmBrTo(&MBB))
         continue;
 
       // Avoid splitting backedges of loops. It would introduce small
