@@ -30,9 +30,10 @@
 /// Convert a Fortran::evaluate real value to an APFloat value.
 /// Convert NaNs from their raw bit patterns to preserve sign, quiet/signaling
 /// bit and payload.
-/// Note: x87 unnormals (e.g., 3FFF0000000000000001, exponent neither zero nor
-///       all ones, integer bit clear) are classified as NaN so APFloat
-///       replaces the exponent.
+/// Both Evaluate and APFloat treat x87 unnormals (nonzero, nonmaximal
+/// exponent and clear integer bit) as NaNs. APFloat preserves their sign
+/// and significand but emits an all-ones exponent, e.g.
+/// 3FFF0000000000000001 becomes 7FFF0000000000000001.
 static llvm::APFloat
 consAPFloat(const llvm::fltSemantics &fsem,
             const Fortran::evaluate::value::RealValue &value) {
