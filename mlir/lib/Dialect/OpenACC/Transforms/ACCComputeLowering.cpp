@@ -484,13 +484,13 @@ public:
 private:
   FlatSymbolRefAttr getKernelName(ComputeConstructT computeOp) const {
     auto fileLoc =
-        computeOp->getLoc()->template findInstanceOf<FileLineColLoc>();
+        getFileLineColLoc(computeOp->getLoc(), /*errorOnInvalidLocation=*/false);
     auto func = computeOp->template getParentOfType<FunctionOpInterface>();
     if (!fileLoc || !func)
       return {};
     return FlatSymbolRefAttr::get(
         computeOp.getContext(),
-        (func.getName() + "_" + Twine(fileLoc.getLine())).str());
+        (func.getName() + "_" + Twine(fileLoc->getLine())).str());
   }
 
   const ACCToGPUMappingPolicy &policy;
