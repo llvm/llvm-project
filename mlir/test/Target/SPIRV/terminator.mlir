@@ -30,6 +30,12 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
     spirv.Unreachable
   }
 
+  // CHECK-LABEL: @unreachable_entry_block
+  spirv.func @unreachable_entry_block() "None" {
+    // CHECK: spirv.Unreachable
+    spirv.Unreachable
+  }
+
   // CHECK-LABEL: @kill
   spirv.func @kill() -> () "None" {
     // CHECK: spirv.Kill
