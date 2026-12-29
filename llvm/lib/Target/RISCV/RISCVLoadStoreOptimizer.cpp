@@ -29,6 +29,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/AliasAnalysis.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/Passes.h"
@@ -965,6 +966,7 @@ bool RISCVLoadStoreOptLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 RISCVLoadStoreOptPass::run(MachineFunction &MF,
                            MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   RISCVLoadStoreOptImpl Impl;
   bool Changed = Impl.runOnMachineFunction(MF, [&]() {
     return &MFAM.getResult<FunctionAnalysisManagerMachineFunctionProxy>(MF)
