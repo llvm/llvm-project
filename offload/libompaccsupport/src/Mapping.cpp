@@ -53,7 +53,6 @@ void dumpTargetPointerMappings(const ident_t *Loc, DeviceTy &Device,
 int MappingInfoTy::associatePtr(void *HstPtrBegin, void *TgtPtrBegin,
                                 int64_t Size) {
   HDTTMapAccessorTy HDTTMap = HostDataToTargetMap.getExclusiveAccessor();
-
   // Check if entry exists
   auto It = HDTTMap->find(HstPtrBegin);
   if (It != HDTTMap->end()) {
@@ -72,7 +71,24 @@ int MappingInfoTy::associatePtr(void *HstPtrBegin, void *TgtPtrBegin,
              << "with the same host ptr";
     return OFFLOAD_FAIL;
   }
+  return insertAssociation(HDTTMap, HstPtrBegin, TgtPtrBegin, Size);
+}
 
+int MappingInfoTy::associateNonOverlappingPtr(void *HstPtrBegin,
+                                              void *TgtPtrBegin, int64_t Size) {
+  HDTTMapAccessorTy HDTTMap = HostDataToTargetMap.getExclusiveAccessor();
+  LookupResult LR = lookupMapping(HDTTMap, HstPtrBegin, Size);
+  if (LR.Flags.IsContained || LR.Flags.ExtendsBefore || LR.Flags.ExtendsAfter) {
+    REPORT() << "The host data at " << HstPtrBegin << " (" << Size
+             << " bytes) is already present";
+    return OFFLOAD_FAIL;
+  }
+  return insertAssociation(HDTTMap, HstPtrBegin, TgtPtrBegin, Size);
+}
+
+int MappingInfoTy::insertAssociation(HDTTMapAccessorTy &HDTTMap,
+                                     void *HstPtrBegin, void *TgtPtrBegin,
+                                     int64_t Size) {
   // Mapping does not exist, allocate it with refCount=INF
   const HostDataToTargetTy &NewEntry =
       *HDTTMap

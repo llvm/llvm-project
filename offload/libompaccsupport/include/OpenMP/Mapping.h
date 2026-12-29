@@ -724,8 +724,15 @@ struct MappingInfoTy {
   /// return \c OFFLOAD_FAIL otherwise.
   [[nodiscard]] int deallocTgtPtrAndEntry(HostDataToTargetTy *Entry,
                                           int64_t Size);
-
+  /// Associate the data range described by \p HstPtrBegin and \p Size.
+  /// Associating an existing equivalent data range is a no-op, while
+  /// associating an existing \p HstPtrBegin with a different \p TgtPtrBegin or
+  /// \p Size fails.
   int associatePtr(void *HstPtrBegin, void *TgtPtrBegin, int64_t Size);
+  /// Associate the data range described by \p HstPtrBegin and \p Size if
+  /// it does not overlap with an existing mapping, otherwise, fail.
+  int associateNonOverlappingPtr(void *HstPtrBegin, void *TgtPtrBegin,
+                                 int64_t Size);
   int disassociatePtr(void *HstPtrBegin);
 
   /// Print information about the transfer from \p HstPtr to \p TgtPtr (or vice
@@ -737,6 +744,9 @@ struct MappingInfoTy {
                      const ident_t *Loc = nullptr, const char *Name = nullptr);
 
 private:
+  int insertAssociation(HDTTMapAccessorTy &HDTTMap, void *HstPtrBegin,
+                        void *TgtPtrBegin, int64_t Size);
+
   DeviceTy &Device;
 };
 
