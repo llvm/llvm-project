@@ -2129,9 +2129,16 @@ RegionStoreManager::getConstantValFromInitializer(const FieldRegion *R,
   if (!VR)
     return std::nullopt;
 
+  // A parameter's default argument says nothing about the passed value.
   const VarDecl *VD = VR->getDecl();
+  if (isa<ParmVarDecl>(VD))
+    return std::nullopt;
+
   QualType LeafTy = R->getDecl()->getType();
 
+  // FIXME: In C, inside main(), non-const globals are trusted even after
+  // an invalidation, because the initializer is consulted before the default
+  // binding that the invalidation left behind.
   bool TrustInit =
       (VD->getType().isConstQualified() || LeafTy.isConstQualified() ||
        (IsMainAnalysis && VD->hasGlobalStorage()));
@@ -2176,7 +2183,20 @@ RegionStoreManager::getConstantValFromInitializer(const FieldRegion *R,
       auto CI = ER->getIndex().getAs<nonloc::ConcreteInt>();
       if (!CI)
         return std::nullopt;
-      uint64_t Idx = CI->getValue()->getZExtValue();
+      // Only trust the initializer if the element region indexes a real array
+      // of that element type within bounds; reject casts and type punning.
+      const auto *SuperR = cast<TypedValueRegion>(ER->getSuperRegion());
+      const auto *CAT = Ctx.getAsConstantArrayType(SuperR->getValueType());
+      if (!CAT || !Ctx.hasSameUnqualifiedType(CAT->getElementType(),
+                                              ER->getElementType())) {
+        return std::nullopt;
+      }
+      const llvm::APSInt &SIdx = *CI->getValue();
+      // Indices are normally `long long`, but check both bounds so that this
+      // holds for any width and signedness.
+      if (SIdx.isNegative() || SIdx.uge(CAT->getZExtSize()))
+        return std::nullopt;
+      uint64_t Idx = SIdx.getZExtValue();
       if (Idx < ILE->getNumInits())
         E = ILE->getInit(Idx);
       else if (const Expr *Filler = ILE->getArrayFiller())
