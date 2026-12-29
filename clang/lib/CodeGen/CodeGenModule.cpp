@@ -1236,6 +1236,7 @@ CodeGenModule::StackProtectorAttribute(const Decl *D) const {
 }
 
 void CodeGenModule::Release() {
+  ASTContext::LinkageComputerRAII LC(Context);
   Module *Primary = getContext().getCurrentNamedModule();
   if (CXX20ModuleInits && Primary && !Primary->isHeaderLikeModule())
     EmitModuleInitializers(Primary);
@@ -3273,6 +3274,7 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
     else if (CodeGenOpts.getInlining() == CodeGenOptions::OnlyAlwaysInlining)
       B.addAttribute(llvm::Attribute::NoInline);
 
+    addOptimizeForSizeAttrs(B);
     F->addFnAttrs(B);
     return;
   }
@@ -3328,10 +3330,6 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
     // much of their semantics.
     if (D->hasAttr<NakedAttr>())
       B.addAttribute(llvm::Attribute::Naked);
-
-    // OptimizeNone wins over OptimizeForSize and MinSize.
-    F->removeFnAttr(llvm::Attribute::OptimizeForSize);
-    F->removeFnAttr(llvm::Attribute::MinSize);
   } else if (D->hasAttr<NakedAttr>()) {
     // Naked implies noinline: we should not be inlining such functions.
     B.addAttribute(llvm::Attribute::Naked);
@@ -3373,6 +3371,10 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
       }
     }
   }
+
+  // OptimizeNone wins over OptimizeForSize and MinSize.
+  if (!B.contains(llvm::Attribute::OptimizeNone))
+    addOptimizeForSizeAttrs(B);
 
   // Add other optimization related attributes if we are optimizing this
   // function.
@@ -3761,13 +3763,11 @@ void CodeGenModule::SetInternalFunctionAttributes(GlobalDecl GD,
 }
 
 static void setLinkageForGV(llvm::GlobalValue *GV, const NamedDecl *ND) {
-  // Set linkage and visibility in case we never see a definition.
-  LinkageInfo LV = ND->getLinkageAndVisibility();
   // Don't set internal linkage on declarations.
   // "extern_weak" is overloaded in LLVM; we probably should have
   // separate linkage types for this.
-  if (isExternallyVisible(LV.getLinkage()) &&
-      (ND->hasAttr<WeakAttr>() || ND->isWeakImported()))
+  if ((ND->hasAttr<WeakAttr>() || ND->isWeakImported()) &&
+      ND->isExternallyVisible())
     GV->setLinkage(llvm::GlobalValue::ExternalWeakLinkage);
 }
 

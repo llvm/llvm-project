@@ -1000,9 +1000,13 @@ bool AArch64PreLegalizerCombinerImpl::tryCombineAll(MachineInstr &MI) const {
 bool runCombiner(MachineFunction &MF, GISelCSEInfo *CSEInfo,
                  GISelValueTracking *VT, MachineDominatorTree *MDT,
                  const LibcallLoweringInfo &Libcalls,
-                 const AArch64PreLegalizerCombinerImplRuleConfig &RuleConfig,
                  bool EnableOpt) {
   const AArch64Subtarget &ST = MF.getSubtarget<AArch64Subtarget>();
+  AArch64PreLegalizerCombinerImplRuleConfig RuleConfig;
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().aarch64prelegalizercombiner_only_enable_rule))
+    reportFatalUsageError("invalid rule identifier");
+
   const auto *LI = ST.getLegalizerInfo();
 
   const Function &F = MF.getFunction();
@@ -1037,9 +1041,6 @@ public:
   bool runOnMachineFunction(MachineFunction &MF) override;
 
   void getAnalysisUsage(AnalysisUsage &AU) const override;
-
-private:
-  AArch64PreLegalizerCombinerImplRuleConfig RuleConfig;
 };
 } // end anonymous namespace
 
@@ -1057,10 +1058,7 @@ void AArch64PreLegalizerCombinerLegacy::getAnalysisUsage(
 }
 
 AArch64PreLegalizerCombinerLegacy::AArch64PreLegalizerCombinerLegacy()
-    : MachineFunctionPass(ID) {
-  if (!RuleConfig.parseCommandLineOption())
-    report_fatal_error("Invalid rule identifier");
-}
+    : MachineFunctionPass(ID) {}
 
 bool AArch64PreLegalizerCombinerLegacy::runOnMachineFunction(
     MachineFunction &MF) {
@@ -1083,7 +1081,7 @@ bool AArch64PreLegalizerCombinerLegacy::runOnMachineFunction(
       &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
   bool EnableOpt = MF.getTarget().getOptLevel() != CodeGenOptLevel::None &&
                    !skipFunction(MF.getFunction());
-  return runCombiner(MF, CSEInfo, VT, MDT, Libcalls, RuleConfig, EnableOpt);
+  return runCombiner(MF, CSEInfo, VT, MDT, Libcalls, EnableOpt);
 }
 
 char AArch64PreLegalizerCombinerLegacy::ID = 0;
@@ -1096,18 +1094,6 @@ INITIALIZE_PASS_DEPENDENCY(LibcallLoweringInfoWrapper)
 INITIALIZE_PASS_END(AArch64PreLegalizerCombinerLegacy, DEBUG_TYPE,
                     "Combine AArch64 machine instrs before legalization", false,
                     false)
-
-AArch64PreLegalizerCombinerPass::AArch64PreLegalizerCombinerPass()
-    : RuleConfig(
-          std::make_unique<AArch64PreLegalizerCombinerImplRuleConfig>()) {
-  if (!RuleConfig->parseCommandLineOption())
-    reportFatalUsageError("invalid rule identifier");
-}
-
-AArch64PreLegalizerCombinerPass::AArch64PreLegalizerCombinerPass(
-    AArch64PreLegalizerCombinerPass &&) = default;
-
-AArch64PreLegalizerCombinerPass::~AArch64PreLegalizerCombinerPass() = default;
 
 PreservedAnalyses
 AArch64PreLegalizerCombinerPass::run(MachineFunction &MF,
@@ -1132,7 +1118,7 @@ AArch64PreLegalizerCombinerPass::run(MachineFunction &MF,
 
   bool EnableOpt = MF.getTarget().getOptLevel() != CodeGenOptLevel::None;
 
-  if (!runCombiner(MF, CSEInfo, &VT, &MDT, Libcalls, *RuleConfig, EnableOpt))
+  if (!runCombiner(MF, CSEInfo, &VT, &MDT, Libcalls, EnableOpt))
     return PreservedAnalyses::all();
 
   PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();

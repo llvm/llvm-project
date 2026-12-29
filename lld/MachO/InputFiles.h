@@ -141,10 +141,6 @@ public:
   std::vector<NameEntry *> refs;
   std::vector<NameEntry *> defs;
 
-  // Earliest index in the current BFS level that referenced a symbol owned by
-  // this lazy file, used to keep -why_load output deterministic.
-  std::atomic<uint32_t> discoveredBy{UINT32_MAX};
-
 protected:
   InputFile(Kind kind, MemoryBufferRef mb, bool lazy = false)
       : mb(mb), id(idCount++), lazy(lazy), fileKind(kind),
