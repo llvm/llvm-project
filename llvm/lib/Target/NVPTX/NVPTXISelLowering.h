@@ -57,11 +57,17 @@ public:
                              Instruction *I = nullptr) const override;
 
   bool isTruncateFree(Type *SrcTy, Type *DstTy) const override {
-    // Truncating 64-bit to 32-bit is free in SASS.
-    if (!SrcTy->isIntegerTy() || !DstTy->isIntegerTy())
-      return false;
-    return SrcTy->getPrimitiveSizeInBits() == 64 &&
-           DstTy->getPrimitiveSizeInBits() == 32;
+    return SrcTy->isIntegerTy(64) && DstTy->isIntegerTy(32);
+  }
+
+  bool isTruncateFree(EVT SrcVT, EVT DstVT) const override {
+    // Truncating to the low half of a register pair is free in SASS.
+    return SrcVT == MVT::i64 && DstVT == MVT::i32;
+  }
+
+  bool isNarrowingProfitable(SDNode *N, EVT SrcVT, EVT DstVT) const override {
+    // An i64 occupies two registers and generally takes more instructions.
+    return SrcVT == MVT::i64 && DstVT == MVT::i32;
   }
 
   EVT getSetCCResultType(const DataLayout &DL, LLVMContext &Ctx,
