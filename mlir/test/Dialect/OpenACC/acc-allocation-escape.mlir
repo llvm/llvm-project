@@ -122,8 +122,8 @@ func.func @copyin_copyout() {
 
 // -----
 
-// A compute construct's operand does not publish the address. Nothing in
-// the region touches the memory, so no access is recorded.
+// The address reaches acc.parallel through acc.create. The clause forwards
+// it and the construct consumes it. Neither reads or writes the memory.
 
 // CHECK: candidate: memref.alloca
 // CHECK-NEXT: tracked: yes
@@ -131,7 +131,8 @@ func.func @copyin_copyout() {
 
 func.func @parallel_operand() {
   %a = memref.alloca() {test.candidate} : memref<f32>
-  acc.parallel dataOperands(%a : memref<f32>) {
+  %dev = acc.create varPtr(%a : memref<f32>) -> memref<f32>
+  acc.parallel dataOperands(%dev : memref<f32>) {
   }
   return
 }
