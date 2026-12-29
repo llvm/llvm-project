@@ -1200,3 +1200,76 @@ define void @stores_odd_widths(i32 %arg) {
   store <2 x i96> poison, ptr addrspace(5) poison, align 16
   ret void
 }
+
+define void @stores_lds_underaligned_dword(ptr addrspace(3) %p) {
+; GFX8-LABEL: 'stores_lds_underaligned_dword'
+; GFX8-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: store i16 0, ptr addrspace(3) %p, align 2
+; GFX8-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: store i32 0, ptr addrspace(3) %p, align 4
+; GFX8-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: store i32 0, ptr addrspace(3) %p, align 2
+; GFX8-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: store i32 0, ptr addrspace(3) %p, align 1
+; GFX8-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: store <2 x half> zeroinitializer, ptr addrspace(3) %p, align 4
+; GFX8-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: store <2 x half> zeroinitializer, ptr addrspace(3) %p, align 2
+; GFX8-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: store <2 x i16> zeroinitializer, ptr addrspace(3) %p, align 2
+; GFX8-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: store <4 x half> zeroinitializer, ptr addrspace(3) %p, align 2
+; GFX8-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: store i32 0, ptr addrspace(1) poison, align 2
+; GFX8-NEXT:  Cost Model: Found an estimated cost of 10 for instruction: ret void
+;
+; GFX90A-UNALIGNED-LABEL: 'stores_lds_underaligned_dword'
+; GFX90A-UNALIGNED-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: store i16 0, ptr addrspace(3) %p, align 2
+; GFX90A-UNALIGNED-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: store i32 0, ptr addrspace(3) %p, align 4
+; GFX90A-UNALIGNED-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: store i32 0, ptr addrspace(3) %p, align 2
+; GFX90A-UNALIGNED-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: store i32 0, ptr addrspace(3) %p, align 1
+; GFX90A-UNALIGNED-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: store <2 x half> zeroinitializer, ptr addrspace(3) %p, align 4
+; GFX90A-UNALIGNED-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: store <2 x half> zeroinitializer, ptr addrspace(3) %p, align 2
+; GFX90A-UNALIGNED-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: store <2 x i16> zeroinitializer, ptr addrspace(3) %p, align 2
+; GFX90A-UNALIGNED-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: store <4 x half> zeroinitializer, ptr addrspace(3) %p, align 2
+; GFX90A-UNALIGNED-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: store i32 0, ptr addrspace(1) poison, align 2
+; GFX90A-UNALIGNED-NEXT:  Cost Model: Found an estimated cost of 10 for instruction: ret void
+;
+; GFX90A-NOUNALIGNED-LABEL: 'stores_lds_underaligned_dword'
+; GFX90A-NOUNALIGNED-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: store i16 0, ptr addrspace(3) %p, align 2
+; GFX90A-NOUNALIGNED-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: store i32 0, ptr addrspace(3) %p, align 4
+; GFX90A-NOUNALIGNED-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: store i32 0, ptr addrspace(3) %p, align 2
+; GFX90A-NOUNALIGNED-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: store i32 0, ptr addrspace(3) %p, align 1
+; GFX90A-NOUNALIGNED-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: store <2 x half> zeroinitializer, ptr addrspace(3) %p, align 4
+; GFX90A-NOUNALIGNED-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: store <2 x half> zeroinitializer, ptr addrspace(3) %p, align 2
+; GFX90A-NOUNALIGNED-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: store <2 x i16> zeroinitializer, ptr addrspace(3) %p, align 2
+; GFX90A-NOUNALIGNED-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: store <4 x half> zeroinitializer, ptr addrspace(3) %p, align 2
+; GFX90A-NOUNALIGNED-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: store i32 0, ptr addrspace(1) poison, align 2
+; GFX90A-NOUNALIGNED-NEXT:  Cost Model: Found an estimated cost of 10 for instruction: ret void
+;
+; GFX10-LABEL: 'stores_lds_underaligned_dword'
+; GFX10-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: store i16 0, ptr addrspace(3) %p, align 2
+; GFX10-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: store i32 0, ptr addrspace(3) %p, align 4
+; GFX10-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: store i32 0, ptr addrspace(3) %p, align 2
+; GFX10-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: store i32 0, ptr addrspace(3) %p, align 1
+; GFX10-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: store <2 x half> zeroinitializer, ptr addrspace(3) %p, align 4
+; GFX10-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: store <2 x half> zeroinitializer, ptr addrspace(3) %p, align 2
+; GFX10-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: store <2 x i16> zeroinitializer, ptr addrspace(3) %p, align 2
+; GFX10-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: store <4 x half> zeroinitializer, ptr addrspace(3) %p, align 2
+; GFX10-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: store i32 0, ptr addrspace(1) poison, align 2
+; GFX10-NEXT:  Cost Model: Found an estimated cost of 10 for instruction: ret void
+;
+; GFX12-LABEL: 'stores_lds_underaligned_dword'
+; GFX12-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: store i16 0, ptr addrspace(3) %p, align 2
+; GFX12-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: store i32 0, ptr addrspace(3) %p, align 4
+; GFX12-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: store i32 0, ptr addrspace(3) %p, align 2
+; GFX12-NEXT:  Cost Model: Found an estimated cost of 4 for instruction: store i32 0, ptr addrspace(3) %p, align 1
+; GFX12-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: store <2 x half> zeroinitializer, ptr addrspace(3) %p, align 4
+; GFX12-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: store <2 x half> zeroinitializer, ptr addrspace(3) %p, align 2
+; GFX12-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: store <2 x i16> zeroinitializer, ptr addrspace(3) %p, align 2
+; GFX12-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: store <4 x half> zeroinitializer, ptr addrspace(3) %p, align 2
+; GFX12-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: store i32 0, ptr addrspace(1) poison, align 2
+; GFX12-NEXT:  Cost Model: Found an estimated cost of 10 for instruction: ret void
+;
+  store i16 0, ptr addrspace(3) %p, align 2
+  store i32 0, ptr addrspace(3) %p, align 4
+  store i32 0, ptr addrspace(3) %p, align 2
+  store i32 0, ptr addrspace(3) %p, align 1
+  store <2 x half> zeroinitializer, ptr addrspace(3) %p, align 4
+  store <2 x half> zeroinitializer, ptr addrspace(3) %p, align 2
+  store <2 x i16> zeroinitializer, ptr addrspace(3) %p, align 2
+  store <4 x half> zeroinitializer, ptr addrspace(3) %p, align 2
+  store i32 0, ptr addrspace(1) poison, align 2
+  ret void
+}

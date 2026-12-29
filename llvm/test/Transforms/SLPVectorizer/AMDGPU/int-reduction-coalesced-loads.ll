@@ -270,10 +270,20 @@ define i32 @sum4_zext_i8_lds_a1(ptr addrspace(3) %a) {
 ; CHECK-SAME: ptr addrspace(3) [[A:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[A]], i32 0
-; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr addrspace(3) [[PA0]], align 1
-; CHECK-NEXT:    [[TMP1:%.*]] = zext <4 x i8> [[TMP0]] to <4 x i16>
-; CHECK-NEXT:    [[TMP2:%.*]] = call i16 @llvm.vector.reduce.add.v4i16(<4 x i16> [[TMP1]])
-; CHECK-NEXT:    [[TMP3:%.*]] = zext i16 [[TMP2]] to i32
+; CHECK-NEXT:    [[LA0:%.*]] = load i8, ptr addrspace(3) [[PA0]], align 1
+; CHECK-NEXT:    [[XA0:%.*]] = zext i8 [[LA0]] to i32
+; CHECK-NEXT:    [[PA1:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[A]], i32 1
+; CHECK-NEXT:    [[LA1:%.*]] = load i8, ptr addrspace(3) [[PA1]], align 1
+; CHECK-NEXT:    [[XA1:%.*]] = zext i8 [[LA1]] to i32
+; CHECK-NEXT:    [[R1:%.*]] = add nsw i32 [[XA0]], [[XA1]]
+; CHECK-NEXT:    [[PA2:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[A]], i32 2
+; CHECK-NEXT:    [[LA2:%.*]] = load i8, ptr addrspace(3) [[PA2]], align 1
+; CHECK-NEXT:    [[XA2:%.*]] = zext i8 [[LA2]] to i32
+; CHECK-NEXT:    [[R2:%.*]] = add nsw i32 [[R1]], [[XA2]]
+; CHECK-NEXT:    [[PA3:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[A]], i32 3
+; CHECK-NEXT:    [[LA3:%.*]] = load i8, ptr addrspace(3) [[PA3]], align 1
+; CHECK-NEXT:    [[XA3:%.*]] = zext i8 [[LA3]] to i32
+; CHECK-NEXT:    [[TMP3:%.*]] = add nsw i32 [[R2]], [[XA3]]
 ; CHECK-NEXT:    ret i32 [[TMP3]]
 ;
 entry:
