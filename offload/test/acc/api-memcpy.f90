@@ -10,6 +10,8 @@
 ! RUN:   | %fcheck-generic --check-prefix=COPYNULL
 ! RUN: %not --crash %libacctarget-run-generic d2dnum 2>&1 \
 ! RUN:   | %fcheck-generic --check-prefix=D2DNUM
+! RUN: %not --crash %libacctarget-run-generic d2dabsent 2>&1 \
+! RUN:   | %fcheck-generic --check-prefix=D2DABSENT
 ! RUN: %not --crash %libacctarget-run-generic badasync 2>&1 \
 ! RUN:   | %fcheck-generic --check-prefix=BADASYNC
 ! REQUIRES: flang, libacctarget
@@ -36,6 +38,11 @@
 ! D2DNUM: invalid device number
 ! D2DNUM-NOT: FAIL
 
+! The data is reported not present only if it is not in shared memory.
+! D2DABSENT: EXPECT: [[MSG:.*]]
+! D2DABSENT: [[MSG]]
+! D2DABSENT-NOT: FAIL
+
 ! BADASYNC: Invalid async argument
 ! BADASYNC-NOT: FAIL
 
@@ -43,6 +50,7 @@ program t
   use openacc
   use libacctarget_test
   use iso_c_binding
+  use iso_fortran_env, only: output_unit
   implicit none
   integer, parameter :: n = 8, nbytes = 4 * n
   integer(acc_handle_kind), parameter :: q = 3
@@ -67,6 +75,18 @@ program t
   else if (mode == 'd2dnum') then
     call acc_memcpy_d2d(b, a, nbytes, ndev, num)
     print '(A)', 'FAIL: an invalid device number is copied to'
+  else if (mode == 'd2dabsent') then
+    ! Data in shared memory aborts too, after no error.
+    if (shared) then
+      print '(A)', 'EXPECT: no error in shared memory'
+    else
+      print '(A)', 'EXPECT: is not present on device'
+    end if
+    flush(output_unit)
+    call acc_memcpy_d2d(b, a, nbytes, num, num)
+    print '(A)', 'no error in shared memory'
+    flush(output_unit)
+    call abort()
   else if (mode == 'badasync') then
     call acc_memcpy_to_device_async(acc_malloc(nbytes), a, nbytes, &
                                     -100_acc_handle_kind)
