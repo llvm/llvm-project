@@ -3493,3 +3493,86 @@ define i64 @neg2(i64 %rs1, i1 zeroext %rc) {
   ret i64 %sel
 }
 
+define signext i32 @neg1_sext_i32(i32 signext %rs1, i1 zeroext %rc) {
+; RV32I-LABEL: neg1_sext_i32:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    bnez a1, .LBB68_2
+; RV32I-NEXT:  # %bb.1:
+; RV32I-NEXT:    neg a0, a0
+; RV32I-NEXT:  .LBB68_2:
+; RV32I-NEXT:    ret
+;
+; RV64I-LABEL: neg1_sext_i32:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    bnez a1, .LBB68_2
+; RV64I-NEXT:  # %bb.1:
+; RV64I-NEXT:    negw a0, a0
+; RV64I-NEXT:  .LBB68_2:
+; RV64I-NEXT:    ret
+;
+; RV64XTHEADCONDMOV-LABEL: neg1_sext_i32:
+; RV64XTHEADCONDMOV:       # %bb.0:
+; RV64XTHEADCONDMOV-NEXT:    negw a2, a0
+; RV64XTHEADCONDMOV-NEXT:    th.mveqz a0, a2, a1
+; RV64XTHEADCONDMOV-NEXT:    ret
+;
+; RV32ZICOND-LABEL: neg1_sext_i32:
+; RV32ZICOND:       # %bb.0:
+; RV32ZICOND-NEXT:    czero.nez a2, a0, a1
+; RV32ZICOND-NEXT:    czero.eqz a0, a0, a1
+; RV32ZICOND-NEXT:    sub a0, a0, a2
+; RV32ZICOND-NEXT:    ret
+;
+; RV64ZICOND-LABEL: neg1_sext_i32:
+; RV64ZICOND:       # %bb.0:
+; RV64ZICOND-NEXT:    negw a2, a0
+; RV64ZICOND-NEXT:    czero.eqz a0, a0, a1
+; RV64ZICOND-NEXT:    czero.nez a1, a2, a1
+; RV64ZICOND-NEXT:    or a0, a0, a1
+; RV64ZICOND-NEXT:    ret
+  %neg = sub i32 0, %rs1
+  %sel = select i1 %rc, i32 %rs1, i32 %neg
+  ret i32 %sel
+}
+
+define signext i32 @neg2_sext_i32(i32 signext %rs1, i1 zeroext %rc) {
+; RV32I-LABEL: neg2_sext_i32:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    beqz a1, .LBB69_2
+; RV32I-NEXT:  # %bb.1:
+; RV32I-NEXT:    neg a0, a0
+; RV32I-NEXT:  .LBB69_2:
+; RV32I-NEXT:    ret
+;
+; RV64I-LABEL: neg2_sext_i32:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    beqz a1, .LBB69_2
+; RV64I-NEXT:  # %bb.1:
+; RV64I-NEXT:    negw a0, a0
+; RV64I-NEXT:  .LBB69_2:
+; RV64I-NEXT:    ret
+;
+; RV64XTHEADCONDMOV-LABEL: neg2_sext_i32:
+; RV64XTHEADCONDMOV:       # %bb.0:
+; RV64XTHEADCONDMOV-NEXT:    negw a2, a0
+; RV64XTHEADCONDMOV-NEXT:    th.mvnez a0, a2, a1
+; RV64XTHEADCONDMOV-NEXT:    ret
+;
+; RV32ZICOND-LABEL: neg2_sext_i32:
+; RV32ZICOND:       # %bb.0:
+; RV32ZICOND-NEXT:    czero.eqz a2, a0, a1
+; RV32ZICOND-NEXT:    czero.nez a0, a0, a1
+; RV32ZICOND-NEXT:    sub a0, a0, a2
+; RV32ZICOND-NEXT:    ret
+;
+; RV64ZICOND-LABEL: neg2_sext_i32:
+; RV64ZICOND:       # %bb.0:
+; RV64ZICOND-NEXT:    negw a2, a0
+; RV64ZICOND-NEXT:    czero.nez a0, a0, a1
+; RV64ZICOND-NEXT:    czero.eqz a1, a2, a1
+; RV64ZICOND-NEXT:    or a0, a1, a0
+; RV64ZICOND-NEXT:    ret
+  %neg = sub i32 0, %rs1
+  %sel = select i1 %rc, i32 %neg, i32 %rs1
+  ret i32 %sel
+}
