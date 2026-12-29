@@ -2451,7 +2451,6 @@ bool CombineRuleBuilder::emitCodeGenInstructionMatchPattern(
 /// associated function/data structures.
 class GICombinerEmitter final : public GlobalISelMatchTableExecutorEmitter {
   const RecordKeeper &Records;
-  StringRef Name;
   const CodeGenTarget &Target;
   const Record *Combiner;
   unsigned NextRuleID = 0;
@@ -2503,7 +2502,7 @@ class GICombinerEmitter final : public GlobalISelMatchTableExecutorEmitter {
 
 public:
   explicit GICombinerEmitter(const RecordKeeper &RK,
-                             const CodeGenTarget &Target, StringRef Name,
+                             const CodeGenTarget &Target,
                              const Record *Combiner);
   ~GICombinerEmitter() override = default;
 
@@ -2515,7 +2514,7 @@ void GICombinerEmitter::emitRuleConfigImpl(raw_ostream &OS) {
   OS << "struct " << getRuleConfigClassName() << " {\n"
      << "  SparseBitVector<> DisabledRules;\n\n"
      << "  bool isRuleEnabled(unsigned RuleID) const;\n"
-     << "  bool parseCommandLineOption();\n"
+     << "  bool parseCommandLineOption(std::optional<StringRef>);\n"
      << "  bool setRuleEnabled(StringRef RuleIdentifier);\n"
      << "  bool setRuleDisabled(StringRef RuleIdentifier);\n"
      << "};\n\n";
@@ -2577,29 +2576,18 @@ void GICombinerEmitter::emitRuleConfigImpl(raw_ostream &OS) {
        << "}\n\n";
   }
 
-  OS << "static std::vector<std::string> " << Name << "Option;\n"
-     << "static cl::list<std::string> " << Name << "OnlyEnableOption(\n"
-     << "    \"" << Name.lower() << "-only-enable-rule\",\n"
-     << "    cl::desc(\"Disable all rules in the " << Name
-     << " pass then re-enable the specified ones\"),\n"
-     << "    cl::Hidden,\n"
-     << "    cl::cat(GICombinerOptionCategory),\n"
-     << "    cl::callback([](const std::string &CommaSeparatedArg) {\n"
-     << "      StringRef Str = CommaSeparatedArg;\n"
-     << "      " << Name << "Option.push_back(\"!*\");\n"
-     << "      while (!Str.empty()) {\n"
-     << "        auto X = Str.split(\",\");\n"
-     << "        " << Name << "Option.push_back(X.first.str());\n"
-     << "        Str = X.second;\n"
-     << "      }\n"
-     << "    }));\n"
-     << "\n\n"
-     << "bool " << getRuleConfigClassName()
+  OS << "bool " << getRuleConfigClassName()
      << "::isRuleEnabled(unsigned RuleID) const {\n"
      << "    return  !DisabledRules.test(RuleID);\n"
      << "}\n"
-     << "bool " << getRuleConfigClassName() << "::parseCommandLineOption() {\n"
-     << "  for (StringRef Identifier : " << Name << "Option) {\n"
+     << "bool " << getRuleConfigClassName() << "::parseCommandLineOption(\n"
+     << "    std::optional<StringRef> EnableRules) {\n"
+     << "  if (!EnableRules)\n"
+     << "    return true;\n"
+     << "  setRuleDisabled(\"*\");\n"
+     << "  if (EnableRules->empty())\n"
+     << "    return true;\n"
+     << "  for (StringRef Identifier : llvm::split(*EnableRules, ',')) {\n"
      << "    bool Disabled = Identifier.consume_front(\"!\");\n"
      << "    if (!Disabled && !setRuleEnabled(Identifier))\n"
      << "      return false;\n"
@@ -2758,8 +2746,8 @@ void GICombinerEmitter::emitRunCustomAction(raw_ostream &OS) {
 
 GICombinerEmitter::GICombinerEmitter(const RecordKeeper &RK,
                                      const CodeGenTarget &Target,
-                                     StringRef Name, const Record *Combiner)
-    : Records(RK), Name(Name), Target(Target), Combiner(Combiner) {}
+                                     const Record *Combiner)
+    : Records(RK), Target(Target), Combiner(Combiner) {}
 
 MatchTable
 GICombinerEmitter::buildMatchTable(MutableArrayRef<RuleMatcher> Rules) {
@@ -2855,8 +2843,6 @@ void GICombinerEmitter::run(raw_ostream &OS) {
   {
     IfDefGuardEmitter If(OS, "GET_GICOMBINER_DEPS");
     OS << "#include \"llvm/ADT/SparseBitVector.h\"\n";
-    NamespaceEmitter LlvmNS(OS, "llvm");
-    OS << "extern cl::OptionCategory GICombinerOptionCategory;\n";
   }
 
   // GET_GICOMBINER_TYPES, which needs to be included before the declaration of
@@ -2895,7 +2881,7 @@ static void EmitGICombiner(const RecordKeeper &RK, raw_ostream &OS) {
     const Record *CombinerDef = RK.getDef(Combiner);
     if (!CombinerDef)
       PrintFatalError("Could not find " + Combiner);
-    GICombinerEmitter(RK, Target, Combiner, CombinerDef).run(OS);
+    GICombinerEmitter(RK, Target, CombinerDef).run(OS);
   }
 }
 
