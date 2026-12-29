@@ -37,6 +37,7 @@ void regularImplicitConversionIntegerToBoolIsNotIgnored() {
   // CHECK-FIXES: functionTaking<bool>(integer != 0);
 }
 
+namespace WithTheRespectiveOption {
 void implicitConversionIntOrPtrToBoolInConditionalsIsAllowed() {
   Struct s = {};
 
@@ -103,6 +104,7 @@ void implicitConversionIntOrPtrToBoolInConditionalsIsAllowed() {
   int *p1 = functionReturningPointer() ?: &value3;
   // CHECK-MESSAGES-INT: :[[@LINE-1]]:13: warning: implicit conversion 'int *' -> 'bool'
 }
+} // namespace WithTheRespectiveOption
 
 void implicitConversionIntOrPtrToBoolInOtherPartsOfConditionalsIsNotIgnored() {
   // The structure here is that the undesired conversions happen within language
@@ -195,6 +197,7 @@ void regularImplicitConversionPointerToBoolIsNotIgnored() {
   // CHECK-FIXES: functionTaking<bool>(memberPointer != nullptr);
 }
 
+namespace WithAllowPointerConditions {
 void implicitConversionPointerToBoolInConditionalsIsAllowed() {
   if (functionReturningPointer()) {}
   // CHECK-MESSAGES-INT: :[[@LINE-1]]:7: warning: implicit conversion 'int *' -> 'bool'
@@ -221,3 +224,4 @@ void implicitConversionPointerToBoolInConditionalsIsAllowed() {
   if (functionReturningPointerWithStringArg("input")) {}
   // CHECK-MESSAGES-INT: :[[@LINE-1]]:7: warning: implicit conversion 'void *' -> 'bool'
 }
+} // namespace WithAllowPointerConditions
