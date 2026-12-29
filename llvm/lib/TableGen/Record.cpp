@@ -3228,7 +3228,7 @@ ArrayRef<const Record *>
 RecordKeeper::getAllDerivedDefinitions(StringRef ClassName) const {
   // We cache the record vectors for single classes. Many backends request
   // the same vectors multiple times.
-  auto [Iter, Inserted] = Cache.try_emplace(ClassName.str());
+  auto [Iter, Inserted] = DerivedDefs.try_emplace(getClass(ClassName));
   if (Inserted)
     Iter->second = getAllDerivedDefinitions(ArrayRef(ClassName));
   return Iter->second;
@@ -3334,7 +3334,7 @@ ArrayRef<const Record *>
 RecordKeeper::getAllDerivedDefinitionsIfDefined(StringRef ClassName) const {
   if (getClass(ClassName))
     return getAllDerivedDefinitions(ClassName);
-  return Cache[""];
+  return {};
 }
 
 void RecordKeeper::dumpAllocationStats(raw_ostream &OS) const {
