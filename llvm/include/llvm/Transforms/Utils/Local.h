@@ -230,11 +230,26 @@ LLVM_ABI Align tryEnforceAlignment(Value *V, Align PrefAlign,
 /// so if alignment is important, a more reliable approach is to simply align
 /// all global variables and allocation instructions to their preferred
 /// alignment from the beginning.
+///
+/// If \p LookThroughOffsets is set and \p V is computed by GEPs from an alloca
+/// or global variable, the alignment of that object is raised, up to the
+/// alignment the known trailing zeros of the offset guarantee.
 LLVM_ABI Align getOrEnforceKnownAlignment(Value *V, MaybeAlign PrefAlign,
                                           const DataLayout &DL,
                                           const Instruction *CtxI = nullptr,
                                           AssumptionCache *AC = nullptr,
-                                          const DominatorTree *DT = nullptr);
+                                          const DominatorTree *DT = nullptr,
+                                          bool LookThroughOffsets = false);
+
+/// Returns the alignment \p V would have after
+/// getOrEnforceKnownAlignment(V, PrefAlign, ..., /*LookThroughOffsets=*/true),
+/// without changing the IR, so that a caller can check that raising the
+/// alignment is worthwhile before doing it.
+LLVM_ABI Align getAchievableAlignment(Value *V, Align PrefAlign,
+                                      const DataLayout &DL,
+                                      const Instruction *CtxI = nullptr,
+                                      AssumptionCache *AC = nullptr,
+                                      const DominatorTree *DT = nullptr);
 
 /// Try to infer an alignment for the specified pointer.
 inline Align getKnownAlignment(Value *V, const DataLayout &DL,
