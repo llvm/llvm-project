@@ -1010,6 +1010,8 @@ void EmitAssemblyHelper::RunOptimizationPipeline(
                      Intrinsic::hlsl_evaluate_attribute_centroid &&
                  !F.use_empty();
         })) {
+      // Inline and run SROA to expose shader inputs.
+      // Resolve input locations before optimization can hide their origin.
       MPM.addPass(AlwaysInlinerPass());
       MPM.addPass(createModuleToFunctionPassAdaptor(
           SROAPass(SROAOptions::PreserveCFG)));

@@ -381,7 +381,8 @@ static Error parseSignature(Metadata *MD,
 }
 
 static Error analyzeAccess(const IntrinsicInst &I, EntrySignature &Sig) {
-  bool Input = I.getIntrinsicID() != Intrinsic::dx_store_output;
+  bool Input = I.getIntrinsicID() == Intrinsic::dx_load_input ||
+               I.getIntrinsicID() == Intrinsic::dx_eval_centroid;
   auto &Elements = Input ? Sig.Inputs : Sig.Outputs;
   auto *ID = dyn_cast<ConstantInt>(I.getArgOperand(0));
   auto *Col = dyn_cast<ConstantInt>(I.getArgOperand(2));

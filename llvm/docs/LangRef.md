@@ -28172,35 +28172,6 @@ program execution, but is unknown at compile time.
 If the result value does not fit in the result type, then the result is
 a {ref}`poison value <poisonvalues>`.
 
-#### '`llvm.hlsl.evaluate.attribute.centroid`' Intrinsic
-
-##### Syntax:
-
-```
-declare float @llvm.hlsl.evaluate.attribute.centroid.f32(float %input)
-declare half @llvm.hlsl.evaluate.attribute.centroid.f16(half %input)
-```
-
-##### Overview:
-
-This overloaded intrinsic evaluates a pixel shader input at the pixel centroid.
-The argument and result have the same type. The type can be `half`, `float`, or a
-fixed vector of these types. HLSL matrices use their flattened vector type.
-
-##### Semantics:
-
-The argument identifies an unmodified shader input. It does not supply the
-numeric value to interpolate. The input must use linear interpolation and must
-not have the Position semantic. Vector components can refer to different input
-components.
-
-The `lower-hlsl-attribute-evaluation` pass resolves the input after inlining and
-SROA, but before general optimization. For DXIL, the pass emits
-`llvm.dx.eval.centroid` calls with the input signature ID, row, and column. For
-SPIR-V, the pass emits `llvm.spv.eval.centroid` calls with pointers to input
-components. General optimization must not change the argument before this pass
-resolves the input.
-
 (llvm_fake_use)=
 
 #### '`llvm.fake.use`' Intrinsic
