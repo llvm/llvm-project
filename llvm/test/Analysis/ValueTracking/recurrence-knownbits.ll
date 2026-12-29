@@ -316,3 +316,73 @@ exit:
   %res = and i64 %iv.shl, 7
   ret i64 %res
 }
+
+; TODO: The icmp should fold to false.
+define i1 @test_shl_nsw_nonneg(i1 %c, i64 %x) {
+; CHECK-LABEL: @test_shl_nsw_nonneg(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[IV_NEXT]] = shl nsw i64 [[IV]], [[X:%.*]]
+; CHECK-NEXT:    br i1 [[C:%.*]], label [[EXIT:%.*]], label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[RES:%.*]] = icmp slt i64 [[IV]], 0
+; CHECK-NEXT:    ret i1 [[RES]]
+;
+entry:
+  br label %loop
+loop:
+  %iv = phi i64 [1, %entry], [%iv.next, %loop]
+  %iv.next = shl nsw i64 %iv, %x
+  br i1 %c, label %exit, label %loop
+exit:
+  %res = icmp slt i64 %iv, 0
+  ret i1 %res
+}
+
+define i1 @test_shl_nonneg_no_nsw(i1 %c) {
+; CHECK-LABEL: @test_shl_nonneg_no_nsw(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[IV_NEXT]] = shl i64 [[IV]], 1
+; CHECK-NEXT:    br i1 [[C:%.*]], label [[EXIT:%.*]], label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[RES:%.*]] = icmp slt i64 [[IV]], 0
+; CHECK-NEXT:    ret i1 [[RES]]
+;
+entry:
+  br label %loop
+loop:
+  %iv = phi i64 [1, %entry], [%iv.next, %loop]
+  %iv.next = shl i64 %iv, 1
+  br i1 %c, label %exit, label %loop
+exit:
+  %res = icmp slt i64 %iv, 0
+  ret i1 %res
+}
+
+define i1 @test_shl_nsw_unknown_start(i1 %c, i64 %start) {
+; CHECK-LABEL: @test_shl_nsw_unknown_start(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[START:%.*]], [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[IV_NEXT]] = shl nsw i64 [[IV]], 1
+; CHECK-NEXT:    br i1 [[C:%.*]], label [[EXIT:%.*]], label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[RES:%.*]] = icmp slt i64 [[IV]], 0
+; CHECK-NEXT:    ret i1 [[RES]]
+;
+entry:
+  br label %loop
+loop:
+  %iv = phi i64 [%start, %entry], [%iv.next, %loop]
+  %iv.next = shl nsw i64 %iv, 1
+  br i1 %c, label %exit, label %loop
+exit:
+  %res = icmp slt i64 %iv, 0
+  ret i1 %res
+}
