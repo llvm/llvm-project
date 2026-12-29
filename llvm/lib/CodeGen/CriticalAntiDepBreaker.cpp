@@ -62,19 +62,17 @@ void CriticalAntiDepBreaker::StartBlock(MachineBasicBlock *BB) {
   KeepRegs.reset();
 
   bool IsReturnBlock = BB->isReturnBlock();
-  auto MarkLiveOut = [&](MCRegister Reg) {
-    for (MCPhysReg SubReg : TRI->subregs_inclusive(Reg)) {
-      Classes[SubReg] = reinterpret_cast<TargetRegisterClass *>(-1);
-      KillIndices[SubReg] = BBSize;
-      DefIndices[SubReg] = ~0u;
-    }
-  };
 
   // Examine the live-in regs of all successors.
-  for (const MachineBasicBlock *Succ : BB->successors())
-    for (const auto &LI : Succ->liveins())
-      MarkLiveOut(LI.PhysReg);
-
+  for (const MachineBasicBlock *Succ : BB->successors()) {
+    for (const auto &LI : Succ->liveins()) {
+      for (MCPhysReg SubReg : TRI->subregs_inclusive(LI.PhysReg)) {
+        Classes[SubReg] = reinterpret_cast<TargetRegisterClass *>(-1);
+        KillIndices[SubReg] = BBSize;
+        DefIndices[SubReg] = ~0u;
+      }
+    }
+  }
   // Mark live-out callee-saved registers. In a return block this is
   // all callee-saved registers. In non-return this is any
   // callee-saved register that is not saved in the prolog.
@@ -84,7 +82,11 @@ void CriticalAntiDepBreaker::StartBlock(MachineBasicBlock *BB) {
     unsigned Reg = *I;
     if (!IsReturnBlock && !Pristine.test(Reg))
       continue;
-    MarkLiveOut(*I);
+    for (MCPhysReg SubReg : TRI->subregs_inclusive(*I)) {
+      Classes[SubReg] = reinterpret_cast<TargetRegisterClass *>(-1);
+      KillIndices[SubReg] = BBSize;
+      DefIndices[SubReg] = ~0u;
+    }
   }
 }
 
