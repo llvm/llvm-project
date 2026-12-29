@@ -2407,7 +2407,7 @@ Instruction *InstCombinerImpl::visitFPTrunc(FPTruncInst &FPT) {
         // in whichever source type is larger, then convert to the
         // destination type. The larger source type
         // (by significand width) must still be able to represent both
-        // operands exactly, which isn't guranteed (e.g. bfloat vs. half).
+        // operands exactly, which isn't guaranteed (e.g. bfloat vs. half).
         if (SrcWidth == OpWidth)
           break;
 

@@ -303,6 +303,19 @@ define float @frem_fpext_bf16_f32_to_f32(bfloat %x, float %y) {
   ret float %t
 }
 
+define float @frem_fpext_bf16_const_to_f32(bfloat %x) {
+; CHECK-LABEL: @frem_fpext_bf16_const_to_f32(
+; CHECK-NEXT:    [[XE:%.*]] = fpext bfloat [[X:%.*]] to double
+; CHECK-NEXT:    [[R:%.*]] = frem double [[XE]], 3.000000e+00
+; CHECK-NEXT:    [[T:%.*]] = fptrunc double [[R]] to float
+; CHECK-NEXT:    ret float [[T]]
+;
+  %xe = fpext bfloat %x to double
+  %r = frem double %xe, 3.0
+  %t = fptrunc double %r to float
+  ret float %t
+}
+
 ; Convert from integer is exact, so convert directly to double.
 
 define double @ItoFtoF_s25_f32_f64(i25 %i) {
