@@ -1956,7 +1956,7 @@ Instruction *InstCombinerImpl::visitAShr(BinaryOperator &I) {
   // The low bits of a left-shifted value are zero, so they do not carry into
   // the bits that survive the right shift:
   // ((X << nsw Z) add nsw Y) >>s Z --> X add nsw (Y >>s Z)
-  // With a constant Y the new shift is folded away, so this does not add an
+  // With constant Y and Z the new shift is folded away, so this does not add an
   // instruction even if the old add stays around for another user.
   Value *X, *Y;
   if (match(Op0,
