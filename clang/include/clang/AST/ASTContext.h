@@ -2897,8 +2897,11 @@ public:
   uint64_t getTypeSize(const Type *T) const { return getTypeInfo(T).Width; }
 
   /// Return the size of the character type, in bits.
+  mutable uint64_t CharWidth = 0;
   uint64_t getCharWidth() const {
-    return getTypeSize(CharTy);
+    if (LLVM_UNLIKELY(CharWidth == 0))
+      CharWidth = getTypeSize(CharTy);
+    return CharWidth;
   }
 
   /// Convert a size in bits to a size in characters.
