@@ -3509,7 +3509,8 @@ private:
 
     Load->copyMetadata(LI, {LLVMContext::MD_mem_parallel_loop_access,
                             LLVMContext::MD_access_group});
-    // If the new load reads the same bits as LI, all load metadata still applies.
+    // If the new load reads the same bits as LI, all load metadata still
+    // applies.
     if (NewBeginOffset == NewAllocaBeginOffset &&
         NewEndOffset == NewAllocaEndOffset)
       copyMetadataForLoad(*Load, LI);
@@ -3528,7 +3529,8 @@ private:
       IntegerType *ExtractTy = Type::getIntNTy(LI.getContext(), SliceSize * 8);
       V = extractInteger(DL, IRB, V, ExtractTy, Offset, "extract");
     } else {
-      // The new load reads the same bits as LI, so all load metadata still applies.
+      // The new load reads the same bits as LI, so all load metadata still
+      // applies.
       assert(SliceSize == DL.getTypeStoreSize(NewAllocaTy).getFixedValue() &&
              "New load must cover exactly the slice");
       copyMetadataForLoad(*Load, LI);
