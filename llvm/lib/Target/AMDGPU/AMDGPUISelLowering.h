@@ -55,6 +55,21 @@ public:
                                             bool SelfMultiply);
 
 protected:
+  // Packed FP8/BF8 conversions (llvm.amdgcn.cvt.pk.{fp8,bf8}.f32 and
+  // llvm.amdgcn.cvt.pk.fp8.f32.e5m3) write one 16-bit half of their result and
+  // keep the other half from their tied destination input (vdst_in, the
+  // intrinsic's old operand).
+  // DAG operands: intrinsic ID, src0, src1, vdst_in, word_sel. MIR operands
+  // start with the result, so their indices are one higher.
+  static constexpr unsigned CvtPkF8VDstInIdx = 3;
+  static constexpr unsigned CvtPkF8WordSelIdx = 4;
+  static constexpr unsigned CvtPkF8VDstInMIIdx = CvtPkF8VDstInIdx + 1;
+  static constexpr unsigned CvtPkF8WordSelMIIdx = CvtPkF8WordSelIdx + 1;
+
+  /// Return the result bits that a packed FP8/BF8 conversion keeps from
+  /// vdst_in, given its word_sel operand.
+  static APInt getCvtPkF8VDstInBits(bool WordSel);
+
   SDValue LowerEXTRACT_SUBVECTOR(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerCONCAT_VECTORS(SDValue Op, SelectionDAG &DAG) const;
   /// Split a vector store into multiple scalar stores.
@@ -294,6 +309,12 @@ public:
                                          KnownBits &Known,
                                          TargetLoweringOpt &TLO,
                                          unsigned Depth) const override;
+
+  bool simplifyDemandedBitsForTargetInstr(const CombinerHelper &Helper,
+                                          MachineInstr &MI,
+                                          const APInt &DemandedBits,
+                                          KnownBits &Known, unsigned Depth,
+                                          bool DoRewrite) const override;
 
   void ReplaceNodeResults(SDNode * N,
                           SmallVectorImpl<SDValue> &Results,

@@ -16,6 +16,7 @@ set(ORC_RT_HEADERS
     orc-rt-c/support/RTTI.h
     orc-rt-c/support/WrapperFunction.h
     orc-rt/bedrock/BootstrapInfo.h
+    orc-rt/bedrock/CallAsyncAndBlockCurrentThread.h
     orc-rt/bedrock/ExecutorProcessInfo.h
     orc-rt/bedrock/InProcessControllerAccess.h
     orc-rt/bedrock/NativeDylibManager.h

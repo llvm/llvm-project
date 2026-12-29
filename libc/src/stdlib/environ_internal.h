@@ -47,46 +47,32 @@ struct EnvStringOwnership {
 // management, including memory management and tracking of string ownership.
 //
 // The manager provides iterator support, allowing callers to iterate over
-// the current environment entries using standard begin()/end() semantics.
+// the active environment entries using standard begin()/end() semantics.
 class EnvironmentManager {
-  // Our allocated environ array (nullptr if using startup environ)
+  // Our allocated environ array (nullptr if none has been allocated yet).
+  // Has room for `capacity` entries plus a trailing null terminator.
   char **storage = nullptr;
 
   // Parallel array tracking ownership of each environ string.
   // Allocated with the same capacity as storage.
   EnvStringOwnership *ownership = nullptr;
 
-  // Allocated capacity of storage
+  // Maximum number of variable entries `storage` can hold (excluding the
+  // trailing null terminator).
   size_t capacity = 0;
 
-  // Current number of variables in environ
-  size_t count = 0;
-
-  // True if we have initialized from the startup environment
-  bool initialized = false;
-
-  // True if we allocated storage (and are responsible for freeing it)
-  bool is_ours = false;
-
-  EnvironmentManager() = default;
+  constexpr EnvironmentManager() = default;
   ~EnvironmentManager() = default;
 
-  // Lazily initialize from the startup environment.
-  // Called internally by get_instance(); idempotent.
-  void init_once();
-
-  // Get a pointer to the current environ array.
-  // This may be app.env_ptr (startup environ) or storage (our copy).
-  char **get_array();
-
-  // Search for a variable by name in the current environ array.
+  // Search for a variable by name in the active environ array.
   // Returns the index if found, or nullopt if not found.
-  cpp::optional<size_t> find_var(cpp::string_view name);
+  cpp::optional<size_t> find_var(cpp::string_view name) const;
 
-  // Ensure environ has capacity for at least `needed` entries (plus null
-  // terminator). May allocate or reallocate storage. Returns true on
-  // success, false on allocation failure.
-  bool ensure_capacity(size_t needed);
+  // Ensure managed storage has capacity for at least `needed` entries (plus the
+  // trailing null terminator), copying `count` entries from the active array
+  // when transitioning from an external array or growing `storage`. Returns
+  // true on success, false on allocation failure.
+  bool ensure_capacity(size_t count, size_t needed);
 
 public:
   // Get the singleton instance of the environment manager.
@@ -98,15 +84,15 @@ public:
   EnvironmentManager(EnvironmentManager &&) = delete;
   EnvironmentManager &operator=(EnvironmentManager &&) = delete;
 
-  // Iterator support for traversing environment entries.
+  // Iterator support for traversing active environment entries.
   using iterator = char **;
-  iterator begin();
-  iterator end();
+  iterator begin() const;
+  iterator end() const;
   size_t size() const;
 
-  // Look up a variable by name. Returns a pointer to the value string
-  // (after the '='), or nullptr if not found.
-  char *get(cpp::string_view name);
+  // Look up a variable by name without modifying manager state. Returns a
+  // pointer to the value string (after the '='), or nullptr if not found.
+  char *get(cpp::string_view name) const;
 
   // Set or update an environment variable. Builds a "name=value" string,
   // manages ownership, and updates the environ array. If `overwrite` is
@@ -128,7 +114,7 @@ public:
 
   // Clear all environment variables and set environ to NULL.
   // Frees the pointer array, leaving string buffers intact so that
-  // existing getenv pointers remain valid.  Returns 0 on success.
+  // existing getenv pointers remain valid. Returns 0 on success.
   int clear();
 };
 

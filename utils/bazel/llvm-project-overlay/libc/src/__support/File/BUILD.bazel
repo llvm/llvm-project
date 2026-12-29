@@ -64,7 +64,6 @@ libc_support_library(
         "//libc/hdr:stdint_proxy",
         "//libc/hdr:stdio_macros",
         "//libc/hdr:wchar_macros",
-        "//libc/hdr/func:realloc",
         "//libc/hdr/types:char32_t",
         "//libc/hdr/types:char8_t",
         "//libc/hdr/types:off_t",

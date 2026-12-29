@@ -162,7 +162,6 @@ void L0DeviceTy::reportDeviceInfo() const {
 
 Error L0DeviceTy::initImpl(GenericPluginTy &Plugin,
                            GenericProfilerTy *ProfilerPtr) {
-  const auto &Options = getPlugin().getOptions();
 
   uint32_t Count = 1;
   const auto zeDevice = getZeDevice();
@@ -208,8 +207,7 @@ Error L0DeviceTy::initImpl(GenericPluginTy &Plugin,
     return QueueGroupInfoOrErr.takeError();
   QueueConfig = *QueueGroupInfoOrErr;
 
-  if (auto Err =
-          MemAllocator.initDevicePools(*this, Options, L0Driver.getZeContext()))
+  if (auto Err = MemAllocator.initDevicePools(*this, L0Driver.getZeContext()))
     return Err;
   getHostMemAllocator().updateMaxAllocSize(*this);
   reportDeviceInfo();
@@ -701,12 +699,11 @@ Error L0DeviceTy::dataPrefetchImpl(size_t Count, const void **Mems,
 
 Expected<void *> L0DeviceTy::dataAlloc(size_t Size, size_t Align, int32_t Kind,
                                        intptr_t Offset, bool UserAlloc,
-                                       bool DevMalloc, uint32_t MemAdvice,
-                                       AllocOptionTy AllocOpt) {
+                                       bool DevMalloc, AllocOptionTy AllocOpt) {
 
   auto &Allocator = getMemAllocator(Kind);
   return Allocator.alloc(Size, Align, Kind, Offset, UserAlloc, DevMalloc,
-                         MemAdvice, AllocOpt);
+                         AllocOpt);
 }
 
 Error L0DeviceTy::dataDelete(void *Ptr) {

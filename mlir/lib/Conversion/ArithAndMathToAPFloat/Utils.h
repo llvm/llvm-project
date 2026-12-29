@@ -17,8 +17,17 @@ class Value;
 class OpBuilder;
 class Location;
 class FloatType;
+class IntegerType;
 
 Value getAPFloatSemanticsValue(OpBuilder &b, Location loc, FloatType floatTy);
+
+/// Zero-extend an integer value of at most 64 bits to i64. The value is
+/// returned as is if it already is an i64.
+Value zextToI64(OpBuilder &b, Location loc, Value value);
+
+/// Truncate an i64 value to the given integer type. The value is returned as
+/// is if the given type is i64.
+Value truncFromI64(OpBuilder &b, Location loc, IntegerType type, Value value);
 
 /// Given two operands of vector type and vector result type (with the same
 /// shape), call the given function for each pair of scalar operands and

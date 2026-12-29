@@ -1053,42 +1053,41 @@ SmallBitVector buildUseMask(int VF, ArrayRef<int> Mask, UseMask MaskArg) {
 
 template <bool IsPoisonOnly>
 SmallBitVector isUndefVector(const Value *V, const SmallBitVector &UseMask) {
-  SmallBitVector Res(UseMask.empty() ? 1 : UseMask.size(), true);
   using T = std::conditional_t<IsPoisonOnly, PoisonValue, UndefValue>;
   if (isa<T>(V))
-    return Res;
-  auto *VecTy = dyn_cast<FixedVectorType>(V->getType());
-  if (!VecTy)
-    return Res.reset();
-  auto *C = dyn_cast<Constant>(V);
-  if (!C) {
-    if (!UseMask.empty()) {
-      const Value *Base = V;
-      while (auto *II = dyn_cast<InsertElementInst>(Base)) {
-        Base = II->getOperand(0);
-        if (isa<T>(II->getOperand(1)))
-          continue;
-        std::optional<unsigned> Idx = getElementIndex(II);
-        if (!Idx)
-          return UseMask;
-        if (*Idx < UseMask.size() && !UseMask.test(*Idx))
-          Res.reset(*Idx);
-      }
-      // TODO: Add analysis for shuffles here too.
-      if (V == Base)
-        return UseMask;
-      Res &= isUndefVector<IsPoisonOnly>(Base, UseMask);
-    } else {
-      Res.reset();
-    }
+    return SmallBitVector(UseMask.empty() ? 1 : UseMask.size(), true);
+  if (UseMask.empty()) {
+    auto *CV = dyn_cast<ConstantVector>(V);
+    return SmallBitVector(1, CV && all_of(CV->operands(), IsaPred<T>));
+  }
+  if (!isa<FixedVectorType>(V->getType()))
+    return SmallBitVector(UseMask.size(), false);
+  if (UseMask.all())
+    return UseMask;
+  if (auto *CV = dyn_cast<ConstantVector>(V)) {
+    SmallBitVector Res = UseMask;
+    for (unsigned I : seq<unsigned>(
+             std::min<unsigned>(CV->getNumOperands(), UseMask.size())))
+      if (!Res.test(I) && isa<T>(CV->getOperand(I)))
+        Res.set(I);
     return Res;
   }
-  for (unsigned I = 0, E = VecTy->getNumElements(); I != E; ++I) {
-    if (Constant *Elem = C->getAggregateElement(I))
-      if (!isa<T>(Elem) &&
-          (UseMask.empty() || (I < UseMask.size() && !UseMask.test(I))))
-        Res.reset(I);
+  // TODO: Add analysis for shuffles here too.
+  if (!isa<InsertElementInst>(V))
+    return UseMask;
+  SmallBitVector Res(UseMask.size(), true);
+  const Value *Base = V;
+  while (auto *II = dyn_cast<InsertElementInst>(Base)) {
+    Base = II->getOperand(0);
+    if (isa<T>(II->getOperand(1)))
+      continue;
+    std::optional<unsigned> Idx = getElementIndex(II);
+    if (!Idx)
+      return UseMask;
+    if (*Idx < UseMask.size() && !UseMask.test(*Idx))
+      Res.reset(*Idx);
   }
+  Res &= isUndefVector<IsPoisonOnly>(Base, UseMask);
   return Res;
 }
 

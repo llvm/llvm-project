@@ -1093,6 +1093,7 @@ static bool checkSimpleDecomposition(
     E = GetInit(Loc, E.get(), I++);
     if (E.isInvalid())
       return true;
+    E = S.MaybeCreateExprWithCleanups(E.get());
     B->setBinding(ElemType, E.get());
   }
 
@@ -1674,6 +1675,7 @@ static bool checkMemberDecomposition(Sema &S, ArrayRef<BindingDecl*> Bindings,
     Qualifiers Q = DecompType.getQualifiers();
     if (FD->isMutable())
       Q.removeConst();
+    E = S.MaybeCreateExprWithCleanups(E.get());
     B->setBinding(S.BuildQualifiedType(FD->getType(), Loc, Q), E.get());
   }
 

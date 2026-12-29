@@ -47,7 +47,7 @@ using namespace mlir::spirv::AttrNames;
 // Common utility functions
 //===----------------------------------------------------------------------===//
 
-LogicalResult spirv::extractValueFromConstOp(Operation *op, int32_t &value) {
+LogicalResult spirv::extractValueFromConstOp(Operation *op, int64_t &value) {
   auto constOp = dyn_cast_or_null<spirv::ConstantOp>(op);
   if (!constOp) {
     return failure();
@@ -58,11 +58,7 @@ LogicalResult spirv::extractValueFromConstOp(Operation *op, int32_t &value) {
     return failure();
   }
 
-  if (integerValueAttr.getType().isSignlessInteger())
-    value = integerValueAttr.getInt();
-  else
-    value = integerValueAttr.getSInt();
-
+  value = integerValueAttr.getValue().getSExtValue();
   return success();
 }
 

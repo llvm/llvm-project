@@ -1916,6 +1916,11 @@ bool RISCVLegalizerInfo::legalizeFCmp(MachineInstr &MI,
                                       MachineIRBuilder &MIB) const {
   auto &Cmp = cast<GFCmp>(MI);
   CmpInst::Predicate Pred = Cmp.getCond();
+  Register Dst = Cmp.getReg(0);
+  Register LHS = Cmp.getLHSReg();
+  Register RHS = Cmp.getRHSReg();
+  LLT MaskTy = MIB.getMRI()->getType(Dst);
+  uint32_t Flags = MI.getFlags();
 
   switch (Pred) {
   case CmpInst::FCMP_OEQ:
@@ -1927,13 +1932,46 @@ bool RISCVLegalizerInfo::legalizeFCmp(MachineInstr &MI,
   case CmpInst::FCMP_OGT:
   case CmpInst::FCMP_OGE:
     // Swap the operands to use vmflt and vmfle.
-    MIB.buildFCmp(CmpInst::getSwappedPredicate(Pred), Cmp.getReg(0),
-                  Cmp.getRHSReg(), Cmp.getLHSReg(), MI.getFlags());
-    MI.eraseFromParent();
-    return true;
+    MIB.buildFCmp(CmpInst::getSwappedPredicate(Pred), Dst, RHS, LHS, Flags);
+    break;
+  case CmpInst::FCMP_ONE: {
+    // (a < b) | (b < a)
+    auto Lt = MIB.buildFCmp(CmpInst::FCMP_OLT, MaskTy, LHS, RHS, Flags);
+    auto Gt = MIB.buildFCmp(CmpInst::FCMP_OLT, MaskTy, RHS, LHS, Flags);
+    MIB.buildOr(Dst, Gt, Lt);
+    break;
+  }
+  case CmpInst::FCMP_ORD: {
+    // (a == a) & (b == b)
+    auto R = MIB.buildFCmp(CmpInst::FCMP_OEQ, MaskTy, RHS, RHS, Flags);
+    auto L = MIB.buildFCmp(CmpInst::FCMP_OEQ, MaskTy, LHS, LHS, Flags);
+    MIB.buildAnd(Dst, L, R);
+    break;
+  }
+  case CmpInst::FCMP_UNO: {
+    // (a != a) | (b != b)
+    auto R = MIB.buildFCmp(CmpInst::FCMP_UNE, MaskTy, RHS, RHS, Flags);
+    auto L = MIB.buildFCmp(CmpInst::FCMP_UNE, MaskTy, LHS, LHS, Flags);
+    MIB.buildOr(Dst, L, R);
+    break;
+  }
+  case CmpInst::FCMP_UEQ:
+  case CmpInst::FCMP_UGT:
+  case CmpInst::FCMP_UGE:
+  case CmpInst::FCMP_ULT:
+  case CmpInst::FCMP_ULE: {
+    // Invert the inverse ordered compare, which is legalized again.
+    auto Inv = MIB.buildFCmp(CmpInst::getInversePredicate(Pred), MaskTy, LHS,
+                             RHS, Flags);
+    MIB.buildNot(Dst, Inv);
+    break;
+  }
   default:
     return false;
   }
+
+  MI.eraseFromParent();
+  return true;
 }
 
 bool RISCVLegalizerInfo::legalizeInsertSubvector(MachineInstr &MI,
