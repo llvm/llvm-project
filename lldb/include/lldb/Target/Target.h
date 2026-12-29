@@ -1186,7 +1186,9 @@ public:
   ///
   /// Warning: if preloading is active and this is called in parallel with
   /// Target::GetOrCreateModule, this may result in a ABBA deadlock situation.
-  void ModulesDidLoad(ModuleList &module_list);
+  void ModulesDidLoad(
+      ModuleList &module_list,
+      const llvm::DenseSet<const BreakpointLocation *> &updated_locations = {});
 
   void ModulesDidUnload(ModuleList &module_list, bool delete_locations);
 

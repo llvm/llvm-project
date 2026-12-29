@@ -163,11 +163,13 @@ BreakpointSP BreakpointList::GetBreakpointAtIndex(size_t i) const {
   return {};
 }
 
-void BreakpointList::UpdateBreakpoints(ModuleList &module_list, bool added,
-                                       bool delete_locations) {
+void BreakpointList::UpdateBreakpoints(
+    ModuleList &module_list, bool added, bool delete_locations,
+    const llvm::DenseSet<const BreakpointLocation *> &updated_locations) {
   std::lock_guard<std::recursive_mutex> guard(m_mutex);
   for (const auto &bp_sp : m_breakpoints)
-    bp_sp->ModulesChanged(module_list, added, delete_locations);
+    bp_sp->ModulesChanged(module_list, added, delete_locations,
+                          updated_locations);
 }
 
 void BreakpointList::UpdateBreakpointsWhenModuleIsReplaced(

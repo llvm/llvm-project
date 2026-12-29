@@ -2502,6 +2502,60 @@ TEST_F(MemoryTest, TestBreakpointSiteInAddressSpace) {
       /*internal=*/true, /*hardware=*/false));
 }
 
+TEST_F(MemoryTest, IndirectResolverMovesOutOfDefaultAddressSpace) {
+  AddressSpaceTestTarget test;
+  ASSERT_TRUE(test.process_sp);
+  Target &target = *test.target_sp;
+  const addr_t resolver = 0x1000;
+  ASSERT_TRUE(target.SetSectionLoadAddress(test.section_sp, resolver));
+  BreakpointSP bp_sp =
+      target.CreateBreakpoint(resolver, /*internal=*/true, /*hardware=*/false);
+  ASSERT_TRUE(bp_sp);
+  BreakpointLocationSP loc_sp = bp_sp->GetLocationAtIndex(0);
+  ASSERT_TRUE(loc_sp);
+  // Model a resolver that returns its own address.
+  loc_sp->RecordIndirectTarget(resolver, loc_sp->GetAddress(), resolver);
+
+  ASSERT_TRUE(target.SetSectionLoadAddress(test.section_sp, test.load_addr));
+  std::vector<Breakpoint::SiteUpdate> updates;
+  bp_sp->ClearSitesForSection(*test.section_sp, updates);
+  ASSERT_EQ(updates.size(), 1u);
+  EXPECT_FALSE(updates.front().resolve);
+}
+
+TEST_F(MemoryTest, SkipSiteUpdateAfterRemoval) {
+  AddressSpaceTestTarget test;
+  ASSERT_TRUE(test.process_sp);
+  Target &target = *test.target_sp;
+  BreakpointSP bp_sp = target.CreateBreakpoint(
+      test.load_addr, /*internal=*/false, /*hardware=*/false);
+  BreakpointSP internal_sp = target.CreateBreakpoint(
+      test.load_addr + 0x10, /*internal=*/true, /*hardware=*/false);
+  ASSERT_TRUE(bp_sp);
+  ASSERT_TRUE(internal_sp);
+
+  const ProcessAddress new_addr = test.load_addr + 0x2000;
+  ASSERT_TRUE(target.SetSectionLoadAddress(test.section_sp, new_addr));
+  std::vector<Breakpoint::SiteUpdate> updates;
+  bp_sp->ClearSitesForSection(*test.section_sp, updates);
+  internal_sp->ClearSitesForSection(*test.section_sp, updates);
+  ASSERT_EQ(updates.size(), 2u);
+
+  // An earlier update can remove a breakpoint or just its location.
+  target.RemoveAllBreakpoints(/*internal_also=*/false);
+  ModuleList modules;
+  modules.Append(test.module_sp);
+  internal_sp->ModulesChanged(modules, /*load_event=*/false,
+                              /*delete_locations=*/true);
+  ASSERT_EQ(internal_sp->GetNumLocations(), 0u);
+  for (const auto &update : updates)
+    update.Apply();
+
+  auto &sites = test.process_sp->GetBreakpointSiteList();
+  EXPECT_FALSE(sites.FindByAddress(new_addr));
+  EXPECT_FALSE(sites.FindByAddress(new_addr + 0x10));
+}
+
 // Test that threads stepping over breakpoints at the same address in two
 // address spaces are tracked apart.
 TEST_F(MemoryTest, TestStepOverBreakpointInAddressSpace) {

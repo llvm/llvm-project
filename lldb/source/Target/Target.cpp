@@ -9,6 +9,7 @@
 #include "lldb/Target/Target.h"
 #include "lldb/Breakpoint/Breakpoint.h"
 #include "lldb/Breakpoint/BreakpointIDList.h"
+#include "lldb/Breakpoint/BreakpointLocation.h"
 #include "lldb/Breakpoint/BreakpointPrecondition.h"
 #include "lldb/Breakpoint/BreakpointResolver.h"
 #include "lldb/Breakpoint/BreakpointResolverAddress.h"
@@ -79,6 +80,7 @@
 #include "llvm/Support/ErrorExtras.h"
 #include "llvm/Support/ThreadPool.h"
 
+#include <algorithm>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -2013,7 +2015,9 @@ bool Target::RecordScriptingResources(Module &module) {
   return true;
 }
 
-void Target::ModulesDidLoad(ModuleList &module_list) {
+void Target::ModulesDidLoad(
+    ModuleList &module_list,
+    const llvm::DenseSet<const BreakpointLocation *> &updated_locations) {
   if (GetPreloadSymbols())
     module_list.PreloadSymbols(GetParallelModuleLoad());
 
@@ -2035,8 +2039,10 @@ void Target::ModulesDidLoad(ModuleList &module_list) {
     if (m_process_sp) {
       m_process_sp->ModulesDidLoad(module_list);
     }
-    m_breakpoint_list.UpdateBreakpoints(module_list, true, false);
-    m_internal_breakpoint_list.UpdateBreakpoints(module_list, true, false);
+    m_breakpoint_list.UpdateBreakpoints(module_list, true, false,
+                                        updated_locations);
+    m_internal_breakpoint_list.UpdateBreakpoints(module_list, true, false,
+                                                 updated_locations);
     m_scratch_type_system_map.ForEach([&](lldb::TypeSystemSP type_system) {
       type_system->ModulesDidLoad(module_list);
       return true;
@@ -2068,22 +2074,32 @@ void Target::SectionLoadAddressChanged(const Section &section, bool loaded) {
 
   ModuleList modules;
   modules.Append(module_sp);
-  if (!loaded && !module_sp->IsLoadedInTarget(this)) {
+  // A module unload clears locations defined in this module. Still check
+  // for IFUNCs defined elsewhere whose implementation was in this section.
+  if (!loaded && !module_sp->IsLoadedInTarget(this))
     ModulesDidUnload(modules, /*delete_locations=*/false);
-    return;
-  }
 
   // Release shared hardware slots before installing any replacements.
-  // Resolving an indirect function can run the process and create internal
-  // breakpoints, so do it outside both breakpoint list locks.
   std::vector<Breakpoint::SiteUpdate> updates;
   m_breakpoint_list.ClearSitesForSection(section, updates);
   m_internal_breakpoint_list.ClearSitesForSection(section, updates);
-  for (const auto &update : updates)
+
+  // An IFUNC resolver can run the process and create internal breakpoints.
+  // Restore ordinary sites first and run resolvers outside both list locks.
+  std::stable_partition(updates.begin(), updates.end(), [](const auto &update) {
+    return !update.resolve ||
+           !update.location_sp->ShouldResolveIndirectFunctions();
+  });
+
+  llvm::DenseSet<const BreakpointLocation *> updated_locations;
+  for (const auto &update : updates) {
     update.Apply();
+    if (loaded && !update.location_sp->IsResolved())
+      updated_locations.insert(update.location_sp.get());
+  }
 
   if (loaded)
-    ModulesDidLoad(modules);
+    ModulesDidLoad(modules, updated_locations);
 }
 
 void Target::ModulesDidUnload(ModuleList &module_list, bool delete_locations) {

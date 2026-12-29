@@ -149,6 +149,31 @@ class TestGDBRemoteLoad(GDBRemoteTestBase):
         after = [p for p in packets.get_received() if p.startswith(("Z0,", "z0,"))]
         self.assertEqual(before, after)
 
+    def test_failed_breakpoint_move(self):
+        """A failed move should send only one request for the new site."""
+
+        class RejectMoveResponder(self.BreakpointResponder):
+            def setBreakpoint(self, packet):
+                return "E01" if packet.startswith("Z0,30000,") else "OK"
+
+        self.server.responder = RejectMoveResponder()
+        target = self.createTarget("a.yaml")
+        self.connect(target)
+        text = target.GetModuleAtIndex(0).FindSection(".text")
+        self.assertSuccess(target.SetSectionLoadAddress(text, 0x10000))
+        bp = target.BreakpointCreateBySBAddress(lldb.SBAddress(text, 0))
+        self.assertEqual(bp.GetNumResolvedLocations(), 1)
+
+        self.assertSuccess(target.SetSectionLoadAddress(text.GetParent(), 0x30000))
+        self.assertEqual(bp.GetNumResolvedLocations(), 0)
+        packets = self.server.responder.packetLog.get_received()
+        self.assertEqual(packets.count("Z0,30000,1"), 1)
+
+        # A later mapping change can still resolve the location.
+        self.assertSuccess(target.SetSectionLoadAddress(text.GetParent(), 0x40000))
+        self.assertEqual(bp.GetNumResolvedLocations(), 1)
+        self.assertPacketLogReceived(["Z0,40000,1"])
+
     def test_clear_parent_shared_hardware_breakpoint(self):
         """Shared hardware sites are cleared before replacement sites are set."""
 

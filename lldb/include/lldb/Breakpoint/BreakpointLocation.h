@@ -202,6 +202,10 @@ public:
 
   lldb::BreakpointSiteSP GetBreakpointSite() const;
 
+  /// Check the current mappings of both the resolver and implementation
+  /// for an indirect function, or the opcode address for a regular site.
+  bool IsBreakpointSiteUpToDate();
+
   // The next section are generic report functions.
 
   /// Print a description of this breakpoint location to the stream \a s.
@@ -464,7 +468,7 @@ private:
   }
 
   enum class SiteChange { Keep, Remove, Move };
-  SiteChange GetSiteChange(const Section &section);
+  SiteChange GetSiteChange(const Section *section);
 
   void SendBreakpointLocationChangedEvent(lldb::BreakpointEventType eventKind);
 

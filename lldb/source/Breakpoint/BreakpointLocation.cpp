@@ -644,14 +644,20 @@ void BreakpointLocation::RecordIndirectTarget(addr_t resolver_addr,
       IndirectTarget{resolver_addr, implementation});
 }
 
+bool BreakpointLocation::IsBreakpointSiteUpToDate() {
+  return m_bp_site_sp && GetSiteChange(nullptr) == SiteChange::Keep;
+}
+
 BreakpointLocation::SiteChange
-BreakpointLocation::GetSiteChange(const Section &section) {
+BreakpointLocation::GetSiteChange(const Section *section) {
   if (!m_bp_site_sp)
     return SiteChange::Keep;
 
-  auto affected = [&section](const Address &address) {
+  auto affected = [section](const Address &address) {
+    if (!section)
+      return true;
     SectionSP addr_section = address.GetSection();
-    return addr_section && addr_section->IsDescendant(&section);
+    return addr_section && addr_section->IsDescendant(section);
   };
 
   // A child can inherit its parent's mapping or fall back to its own.
@@ -664,13 +670,17 @@ BreakpointLocation::GetSiteChange(const Section &section) {
     const ProcessAddress old_addr =
         IsIndirect() ? ProcessAddress(m_indirect_target->resolver_addr)
                      : m_bp_site_sp->GetProcessAddress();
-    if (addr != old_addr)
-      return addr.GetValue() == LLDB_INVALID_ADDRESS ? SiteChange::Remove
-                                                     : SiteChange::Move;
+    if (addr != old_addr) {
+      if (addr.GetValue() == LLDB_INVALID_ADDRESS ||
+          (IsIndirect() && !addr.IsInDefaultAddressSpace()))
+        return SiteChange::Remove;
+      return SiteChange::Move;
+    }
   }
 
   // Re-running an unchanged resolver would reuse its cached implementation.
-  if (IsIndirect() && affected(m_indirect_target->implementation) &&
+  if (IsIndirect() && m_indirect_target->implementation.IsSectionOffset() &&
+      affected(m_indirect_target->implementation) &&
       m_indirect_target->implementation.GetOpcodeProcessAddress(&GetTarget()) !=
           m_bp_site_sp->GetProcessAddress())
     return SiteChange::Remove;

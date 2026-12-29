@@ -52,6 +52,69 @@ class TestIFuncSectionUnload(TestBase):
         )
 
     @no_debug_info_test
+    def test_move_ordinary_site_before_ifunc(self):
+        """Restore ordinary sites before running a moved IFUNC resolver."""
+        self.build()
+        target, _, _, _ = lldbutil.run_to_name_breakpoint(
+            self, "main", extra_images=["choice"]
+        )
+        module = target.FindModule(lldb.SBFileSpec("libchoice.so"))
+        first = module.FindSymbol("chosen").GetStartAddress()
+        second = module.FindSymbol("split_chosen").GetStartAddress()
+        self.assertEqual(first.GetSection(), second.GetSection())
+        segment = first.GetSection().GetParent()
+
+        # Create the IFUNC first so that processing in list order would
+        # execute its resolver while the ordinary site is still missing.
+        indirect = target.BreakpointCreateByName("chosen", "libchoice.so")
+        ordinary = target.BreakpointCreateBySBAddress(
+            module.FindSymbol("implementation").GetStartAddress()
+        )
+        self.assertEqual(indirect.GetNumResolvedLocations(), 1)
+        self.assertEqual(ordinary.GetNumResolvedLocations(), 1)
+
+        listener = lldb.SBListener("breakpoint changes")
+        mask = lldb.SBTarget.eBroadcastBitBreakpointChanged
+        self.assertEqual(target.GetBroadcaster().AddListener(listener, mask), mask)
+
+        # Slide the first IFUNC to the address of the second resolver.
+        slide = second.GetFileAddress() - first.GetFileAddress()
+        base = segment.GetLoadAddress(target)
+        self.assertSuccess(target.SetSectionLoadAddress(segment, base + slide))
+        event = lldb.SBEvent()
+        for bp in (ordinary, indirect):
+            self.assertTrue(listener.GetNextEvent(event))
+            self.assertEqual(
+                lldb.SBBreakpoint.GetBreakpointEventTypeFromEvent(event),
+                lldb.eBreakpointEventTypeLocationsResolved,
+            )
+            changed = lldb.SBBreakpoint.GetBreakpointFromEvent(event)
+            self.assertEqual(changed.GetID(), bp.GetID())
+        self.assertFalse(listener.GetNextEvent(event))
+        target.GetBroadcaster().RemoveListener(listener, mask)
+
+    @no_debug_info_test
+    def test_clear_last_section_in_other_module(self):
+        """The resolver stays loaded when its implementation's module unloads."""
+        self.build()
+        target, _, _, _ = lldbutil.run_to_name_breakpoint(
+            self, "main", extra_images=["choice"]
+        )
+        exe = target.GetModuleAtIndex(0)
+        text = exe.FindSection(".text")
+        base = text.GetLoadAddress(target)
+        self.assertNotEqual(base, lldb.LLDB_INVALID_ADDRESS)
+        self.assertSuccess(target.ClearModuleLoadAddress(exe))
+        self.assertSuccess(target.SetSectionLoadAddress(text, base))
+        bp = target.BreakpointCreateByName("external_chosen", "libchoice.so")
+        self.assertEqual(bp.GetNumResolvedLocations(), 1)
+
+        self.assertSuccess(target.ClearSectionLoadAddress(text))
+        self.assertFalse(target.IsLoaded(exe))
+        self.assertEqual(bp.GetNumLocations(), 1)
+        self.assertEqual(bp.GetNumResolvedLocations(), 0)
+
+    @no_debug_info_test
     def test_clear_indirect_target_section(self):
         """Clear the implementation's own mapping while the resolver stays loaded."""
         self._check_indirect_target_unload(clear_parent=False)
@@ -61,7 +124,12 @@ class TestIFuncSectionUnload(TestBase):
         """Only the resolver has a fallback when the parent is unloaded."""
         self._check_indirect_target_unload(clear_parent=True)
 
-    def _check_indirect_target_unload(self, clear_parent):
+    @no_debug_info_test
+    def test_move_indirect_target_section(self):
+        """Moving the implementation must not reinstall its cached address."""
+        self._check_indirect_target_unload(clear_parent=False, move_impl=True)
+
+    def _check_indirect_target_unload(self, clear_parent, move_impl=False):
         self.build()
         target, _, _, _ = lldbutil.run_to_name_breakpoint(
             self, "main", extra_images=["choice"]
@@ -94,12 +162,17 @@ class TestIFuncSectionUnload(TestBase):
         mask = lldb.SBTarget.eBroadcastBitBreakpointChanged
         self.assertEqual(target.GetBroadcaster().AddListener(listener, mask), mask)
 
-        self.assertSuccess(
-            target.ClearSectionLoadAddress(segment if clear_parent else impl)
-        )
+        if move_impl:
+            new_base = impl_base + 0x100000
+            self.assertSuccess(target.SetSectionLoadAddress(impl, new_base))
+            self.assertEqual(impl.GetLoadAddress(target), new_base)
+        else:
+            self.assertSuccess(
+                target.ClearSectionLoadAddress(segment if clear_parent else impl)
+            )
+            self.assertEqual(impl.GetLoadAddress(target), lldb.LLDB_INVALID_ADDRESS)
         self.assertTrue(target.IsLoaded(module))
         self.assertEqual(text.GetLoadAddress(target), text_base)
-        self.assertEqual(impl.GetLoadAddress(target), lldb.LLDB_INVALID_ADDRESS)
         self.assertEqual(bp.GetNumResolvedLocations(), 0)
         events = self._collect_bp_events(listener, bp.GetID())
         target.GetBroadcaster().RemoveListener(listener, mask)
