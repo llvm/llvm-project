@@ -4,10 +4,7 @@
 define i8 @udiv_and_lshr(i8 %x) {
 ; CHECK-LABEL: define i8 @udiv_and_lshr(
 ; CHECK-SAME: i8 [[X:%.*]]) {
-; CHECK-NEXT:    [[MASKED:%.*]] = and i8 [[X]], -8
-; CHECK-NEXT:    [[SHIFTED:%.*]] = lshr i8 [[X]], 3
-; CHECK-NEXT:    [[DIV:%.*]] = udiv i8 [[MASKED]], [[SHIFTED]]
-; CHECK-NEXT:    ret i8 [[DIV]]
+; CHECK-NEXT:    ret i8 8
 ;
   %masked = and i8 %x, -8
   %shifted = lshr i8 %x, 3
@@ -18,10 +15,7 @@ define i8 @udiv_and_lshr(i8 %x) {
 define i8 @urem_and_lshr(i8 %x) {
 ; CHECK-LABEL: define i8 @urem_and_lshr(
 ; CHECK-SAME: i8 [[X:%.*]]) {
-; CHECK-NEXT:    [[MASKED:%.*]] = and i8 [[X]], -8
-; CHECK-NEXT:    [[SHIFTED:%.*]] = lshr i8 [[X]], 3
-; CHECK-NEXT:    [[REM:%.*]] = urem i8 [[MASKED]], [[SHIFTED]]
-; CHECK-NEXT:    ret i8 [[REM]]
+; CHECK-NEXT:    ret i8 0
 ;
   %masked = and i8 %x, -8
   %shifted = lshr i8 %x, 3
@@ -32,10 +26,7 @@ define i8 @urem_and_lshr(i8 %x) {
 define i8 @udiv_exact_and_lshr(i8 %x) {
 ; CHECK-LABEL: define i8 @udiv_exact_and_lshr(
 ; CHECK-SAME: i8 [[X:%.*]]) {
-; CHECK-NEXT:    [[MASKED:%.*]] = and i8 [[X]], -8
-; CHECK-NEXT:    [[SHIFTED:%.*]] = lshr i8 [[X]], 3
-; CHECK-NEXT:    [[DIV:%.*]] = udiv exact i8 [[MASKED]], [[SHIFTED]]
-; CHECK-NEXT:    ret i8 [[DIV]]
+; CHECK-NEXT:    ret i8 8
 ;
   %masked = and i8 %x, -8
   %shifted = lshr i8 %x, 3
@@ -46,10 +37,7 @@ define i8 @udiv_exact_and_lshr(i8 %x) {
 define i8 @urem_and_lshr_exact(i8 %x) {
 ; CHECK-LABEL: define i8 @urem_and_lshr_exact(
 ; CHECK-SAME: i8 [[X:%.*]]) {
-; CHECK-NEXT:    [[MASKED:%.*]] = and i8 [[X]], -8
-; CHECK-NEXT:    [[SHIFTED:%.*]] = lshr exact i8 [[X]], 3
-; CHECK-NEXT:    [[REM:%.*]] = urem i8 [[MASKED]], [[SHIFTED]]
-; CHECK-NEXT:    ret i8 [[REM]]
+; CHECK-NEXT:    ret i8 0
 ;
   %masked = and i8 %x, -8
   %shifted = lshr exact i8 %x, 3
@@ -60,8 +48,7 @@ define i8 @urem_and_lshr_exact(i8 %x) {
 define i8 @udiv_and_lshr_high_bit(i8 %x) {
 ; CHECK-LABEL: define i8 @udiv_and_lshr_high_bit(
 ; CHECK-SAME: i8 [[X:%.*]]) {
-; CHECK-NEXT:    [[MASKED:%.*]] = and i8 [[X]], -128
-; CHECK-NEXT:    ret i8 [[MASKED]]
+; CHECK-NEXT:    ret i8 -128
 ;
   %masked = and i8 %x, -128
   %shifted = lshr i8 %x, 7
@@ -72,10 +59,7 @@ define i8 @udiv_and_lshr_high_bit(i8 %x) {
 define <2 x i13> @udiv_and_lshr_splat(<2 x i13> %x) {
 ; CHECK-LABEL: define <2 x i13> @udiv_and_lshr_splat(
 ; CHECK-SAME: <2 x i13> [[X:%.*]]) {
-; CHECK-NEXT:    [[MASKED:%.*]] = and <2 x i13> [[X]], splat (i13 -4)
-; CHECK-NEXT:    [[SHIFTED:%.*]] = lshr <2 x i13> [[X]], splat (i13 2)
-; CHECK-NEXT:    [[DIV:%.*]] = udiv <2 x i13> [[MASKED]], [[SHIFTED]]
-; CHECK-NEXT:    ret <2 x i13> [[DIV]]
+; CHECK-NEXT:    ret <2 x i13> splat (i13 4)
 ;
   %masked = and <2 x i13> %x, splat (i13 -4)
   %shifted = lshr <2 x i13> %x, splat (i13 2)
