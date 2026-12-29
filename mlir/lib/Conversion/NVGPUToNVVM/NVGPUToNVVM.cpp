@@ -1949,6 +1949,9 @@ enum class FPTruncConvOp {
   BF16x2_TO_F8x2,
   BF16x2_TO_F6x2,
   BF16x2_TO_F4x2,
+  F32x4_TO_F8x4_RS,
+  F32x4_TO_F6x4_RS,
+  F32x4_TO_F4x4_RS,
 };
 
 struct FPTruncTableEntry {
@@ -2008,6 +2011,22 @@ static std::pair<Value, Value> extractF32Pair(ImplicitLocOpBuilder &b,
   Value elem1 = extractElement(b, srcI32Vec, baseIdx + 1);
   return {b.create<LLVM::BitcastOp>(f32Ty, elem0),
           b.create<LLVM::BitcastOp>(f32Ty, elem1)};
+}
+
+/// Extract four f32 values from an i32 vector at the given base index into a
+/// vector<4xf32>.
+static Value extractF32Quad(ImplicitLocOpBuilder &b, Value srcI32Vec,
+                            int baseIdx) {
+  auto i32x4Ty = VectorType::get(4, b.getI32Type());
+  auto f32x4Ty = VectorType::get(4, b.getF32Type());
+  IntegerType i64Ty = b.getI64Type();
+  Value vec = b.create<LLVM::UndefOp>(i32x4Ty);
+  for (int i = 0; i < 4; ++i) {
+    Value elem = extractElement(b, srcI32Vec, baseIdx + i);
+    vec = b.create<LLVM::InsertElementOp>(
+        vec, elem, b.create<LLVM::ConstantOp>(i64Ty, b.getI64IntegerAttr(i)));
+  }
+  return b.create<LLVM::BitcastOp>(f32x4Ty, vec);
 }
 
 /// Extract a vector of elements of size i32 from an i32 vector and bitcast to
@@ -2100,6 +2119,23 @@ static Value createTruncConversion(
     return convertFromPacked<NVVM::ConvertBF16x2ToF4x2Op>(
         b, srcI32Vec, srcBaseIdx, b.getBF16Type(), i8Ty, reluAttr,
         actualDstTyAttr);
+  case FPTruncConvOp::F32x4_TO_F8x4_RS: {
+    Value src = extractF32Quad(b, srcI32Vec, srcBaseIdx);
+    Value r = b.create<NVVM::ConvertF32x4ToF8x4Op>(
+        VectorType::get(4, i8Ty), src, randomBits, reluAttr, dstTyAttr);
+    return b.create<LLVM::BitcastOp>(i32Ty, r);
+  }
+  case FPTruncConvOp::F32x4_TO_F6x4_RS: {
+    Value src = extractF32Quad(b, srcI32Vec, srcBaseIdx);
+    Value r = b.create<NVVM::ConvertF32x4ToF6x4Op>(
+        VectorType::get(4, i8Ty), src, randomBits, reluAttr, dstTyAttr);
+    return b.create<LLVM::BitcastOp>(i32Ty, r);
+  }
+  case FPTruncConvOp::F32x4_TO_F4x4_RS: {
+    Value src = extractF32Quad(b, srcI32Vec, srcBaseIdx);
+    return b.create<NVVM::ConvertF32x4ToF4x4Op>(
+        i16Ty, src, randomBits, reluAttr, dstTyAttr);
+  }
   }
   llvm_unreachable("unhandled FPTruncConvOp");
 }
@@ -2169,16 +2205,29 @@ static LogicalResult lowerTruncf(nvgpu::TruncfOp op,
         op, "unsupported type combination for truncation");
   FPTruncConvOp convOp = convEntry->convOp;
 
+  // RS (stochastic rounding) for f32 -> f8/f6/f4 uses x4 NVVM intrinsics that
+  // consume 4 elements at a time instead of 2.
+  int elemsPerConv = 2;
+  if (rndModeAttr.getValue() == NVVM::FPRoundingMode::RS) {
+    if (convOp == FPTruncConvOp::F32x2_TO_F8x2) {
+      convOp = FPTruncConvOp::F32x4_TO_F8x4_RS;
+      elemsPerConv = 4;
+    } else if (convOp == FPTruncConvOp::F32x2_TO_F6x2) {
+      convOp = FPTruncConvOp::F32x4_TO_F6x4_RS;
+      elemsPerConv = 4;
+    } else if (convOp == FPTruncConvOp::F32x2_TO_F4x2) {
+      convOp = FPTruncConvOp::F32x4_TO_F4x4_RS;
+      elemsPerConv = 4;
+    }
+  }
+
   // Number of source-side i32 register slots consumed by each NVVM convert Op.
-  auto getNumSrcI32PerConvert = [](FPKind src) {
-    return src == FPKind::F32 ? 2 : 1;
-  };
-  int numSrcI32PerConv = getNumSrcI32PerConvert(convEntry->src);
+  int numSrcI32PerConv = elemsPerConv * srcBW / regBits;
 
   // STEP 3: pack conversion results into destination i32 vector.
   const int srcStep = srcBW / effectiveDstBW;
   const int resultBW =
-      effectiveDstBW * 2; // each conversion produces 2 (packed) elements
+      effectiveDstBW * elemsPerConv; // each conversion produces 2 or 4 elements
   const int numConvsPerI32 = regBits / resultBW;
 
   for (int srcIdx = 0, dstIdx = 0; dstIdx < dstI32Elems;
@@ -2188,12 +2237,13 @@ static LogicalResult lowerTruncf(nvgpu::TruncfOp op,
     Value dstValue;
 
     if (numConvsPerI32 == 1) {
-      // f16/bf16 destinations
+      // Conversions that fill a full 32-bit register (f16/bf16, or RS f8/f6).
       dstValue = createTruncConversion(
           b, ctx, convOp, srcI32Vec, srcIdx, rndModeAttr, satModeAttr,
           reluBoolAttr, dstElemType, actualDstFloatType, randomBits);
     } else {
-      // f8/f6/f4 destinations: pack sub-results via vector insert + bitcast.
+      // Sub-32-bit conversion results (x2 f8/f6/f4, or RS x4 f4): pack
+      // sub-results via vector insert + bitcast.
       auto subResultType = IntegerType::get(ctx, resultBW);
       auto subVecTy = VectorType::get(numConvsPerI32, subResultType);
       Value subVec = b.create<LLVM::UndefOp>(subVecTy);
@@ -2205,7 +2255,7 @@ static LogicalResult lowerTruncf(nvgpu::TruncfOp op,
         Value subResult = createTruncConversion(
             b, ctx, convOp, srcI32Vec, srcIdx + curStep, rndModeAttr,
             satModeAttr, reluBoolAttr, dstElemType, actualDstFloatType,
-            /*randomBits=*/Value());
+            randomBits);
         subVec = b.create<LLVM::InsertElementOp>(
             subVec, subResult,
             b.create<LLVM::ConstantOp>(i64Ty, b.getI64IntegerAttr(insertIdx)));
