@@ -546,7 +546,8 @@ std::array<Value *, 2> Negator::getSortedOperandsOfBinOp(Instruction *I) {
                     << "\n");
 
   if (!IC.CLOpts.negator_enabled ||
-      !DebugCounter::shouldExecute(NegatorCounter))
+      !IC.getModule().getContext().getDebugCounters().shouldExecute(
+          NegatorCounter))
     return nullptr;
 
   Negator N(IC.getModule(), IC.getDominatorTree(), LHSIsZero,
