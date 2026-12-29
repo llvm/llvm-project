@@ -74,6 +74,19 @@ spirv.module Logical GLSL450 attributes {
 
 // -----
 
+// A second memory access mask of spirv.CopyMemory requires v1.4.
+// CHECK: requires #spirv.vce<v1.4, [Addresses, Kernel], []>
+spirv.module Physical64 OpenCL attributes {
+  spirv.target_env = #spirv.target_env<#spirv.vce<v1.4, [Kernel, Addresses], []>, #spirv.resource_limits<>>
+} {
+  spirv.func @copy(%ptr: !spirv.ptr<i32, CrossWorkgroup>) "None" {
+    spirv.CopyMemory "CrossWorkgroup" %ptr, "CrossWorkgroup" %ptr ["None"], ["Volatile"] : i32
+    spirv.Return
+  }
+}
+
+// -----
+
 //===----------------------------------------------------------------------===//
 // Capability
 //===----------------------------------------------------------------------===//

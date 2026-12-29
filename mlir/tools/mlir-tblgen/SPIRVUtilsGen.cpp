@@ -1367,6 +1367,8 @@ static void emitAvailabilityImpl(const Operator &srcOp, raw_ostream &os) {
   for (const Availability &avail : opAvailabilities)
     availClasses.try_emplace(avail.getClass(), avail);
   for (const NamedAttribute &namedAttr : srcOp.getAttributes()) {
+    for (const Availability &avail : getAvailabilities(namedAttr.attr.getDef()))
+      availClasses.try_emplace(avail.getClass(), avail);
     Attribute attr = namedAttr.attr.isOptional() ? namedAttr.attr.getBaseAttr()
                                                  : namedAttr.attr;
     if (!attr.isSubClassOf("SPIRV_BitEnumAttr") &&
@@ -1393,12 +1395,12 @@ static void emitAvailabilityImpl(const Operator &srcOp, raw_ostream &os) {
     os << formatv("  {0} tblgen_overall = {1};\n", avail.getQueryFnRetType(),
                   avail.getMergeInitializer());
 
-    // Update with the op's specific availability spec.
-    for (const Availability &avail : opAvailabilities)
+    auto emitMerge = [&](const Availability &avail, StringRef condition) {
       if (avail.getClass() == availClassName &&
           (!avail.getMergeInstancePreparation().empty() ||
            !avail.getMergeActionCode().empty())) {
-        os << "  {\n    "
+        os << "  " << condition
+           << "{\n    "
            // Prepare this instance.
            << avail.getMergeInstancePreparation()
            << "\n    "
@@ -1409,6 +1411,19 @@ static void emitAvailabilityImpl(const Operator &srcOp, raw_ostream &os) {
                   fctx.addSubst("instance", avail.getMergeInstance()))
            << ";\n  }\n";
       }
+    };
+
+    // Update with the op's specific availability spec.
+    for (const Availability &avail : opAvailabilities)
+      emitMerge(avail, /*condition=*/"");
+
+    // Update with the availability spec of each optional attribute present.
+    for (const NamedAttribute &namedAttr : srcOp.getAttributes())
+      for (const Availability &avail :
+           getAvailabilities(namedAttr.attr.getDef()))
+        emitMerge(avail, formatv("if (this->{0}()) ",
+                                 srcOp.getGetterName(namedAttr.name))
+                             .str());
 
     // Update with enum attributes' specific availability spec.
     for (const NamedAttribute &namedAttr : srcOp.getAttributes()) {
