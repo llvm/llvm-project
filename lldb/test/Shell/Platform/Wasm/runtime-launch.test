@@ -1,0 +1,65 @@
+# UNSUPPORTED: system-windows
+
+# `process launch` runs the runtime on the target's module: runtime-args, then
+# the port, then the launch environment through env-arg, then the module and
+# its arguments. The runtime itself runs with the host environment. A runtime
+# that exits without serving fails the launch with its exit status.
+
+# RUN: rm -rf %t && split-file %s %t
+# RUN: yaml2obj %t/module.yaml -o %t/module.wasm
+# RUN: chmod +x %t/runtime.sh
+# RUN: env RECORD=%t/record.txt not %lldb -b -o 'platform select wasm' \
+# RUN:   -o 'settings set platform.plugin.wasm.runtime-path %t/runtime.sh' \
+# RUN:   -o 'settings set -- platform.plugin.wasm.runtime-args run --quiet' \
+# RUN:   -o 'settings set -- platform.plugin.wasm.port-arg --port=' \
+# RUN:   -o 'settings set -- platform.plugin.wasm.env-arg --env=' \
+# RUN:   -o 'target create %t/module.wasm' \
+# RUN:   -o 'process launch -E FROM_TARGET=1 -- a1 a2' 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=LAUNCH
+# LAUNCH: error: {{.*}}exited with status 3
+# RUN: FileCheck %s --check-prefix=RECORD --input-file=%t/record.txt
+# RECORD:      arg: {{.*}}runtime.sh
+# RECORD-NEXT: arg: run
+# RECORD-NEXT: arg: --quiet
+# RECORD-NEXT: arg: --port={{[0-9]+}}
+# RECORD-NEXT: arg: --env=FROM_TARGET=1
+# RECORD-NEXT: arg: {{.*}}module.wasm
+# RECORD-NEXT: arg: a1
+# RECORD-NEXT: arg: a2
+# RECORD-NEXT: env: FROM_TARGET=unset
+
+# RUN: not %lldb -b -o 'platform select wasm' \
+# RUN:   -o 'settings set platform.plugin.wasm.runtime-path %t/missing' \
+# RUN:   -o 'target create %t/module.wasm' -o 'process launch' 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=MISSING
+# MISSING: WebAssembly runtime does not exist: {{.*}}missing
+
+#--- runtime.sh
+#!/bin/sh
+for arg in "$0" "$@"; do echo "arg: $arg"; done > "$RECORD"
+echo "env: FROM_TARGET=${FROM_TARGET-unset}" >> "$RECORD"
+exit 3
+
+#--- module.yaml
+--- !WASM
+FileHeader:
+  Version: 0x1
+Sections:
+  - Type: TYPE
+    Signatures:
+      - Index: 0
+        ParamTypes: []
+        ReturnTypes: []
+  - Type: FUNCTION
+    FunctionTypes: [ 0 ]
+  - Type: EXPORT
+    Exports:
+      - Name: _start
+        Kind: FUNCTION
+        Index: 0
+  - Type: CODE
+    Functions:
+      - Index: 0
+        Locals: []
+        Body: 0B
+...
