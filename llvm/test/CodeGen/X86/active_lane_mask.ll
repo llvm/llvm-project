@@ -231,75 +231,75 @@ define <16 x i1> @lane_mask_v16i1_i32(i32 %index, i32 %TC) {
 ; SSE2-NEXT:    movdqa %xmm3, %xmm2
 ; SSE2-NEXT:    pcmpgtd %xmm5, %xmm2
 ; SSE2-NEXT:    por %xmm4, %xmm2
-; SSE2-NEXT:    movdqa {{.*#+}} xmm5 = [4,5,6,7]
-; SSE2-NEXT:    paddd %xmm0, %xmm5
-; SSE2-NEXT:    movdqa %xmm5, %xmm6
-; SSE2-NEXT:    pxor %xmm1, %xmm6
-; SSE2-NEXT:    movdqa %xmm3, %xmm4
-; SSE2-NEXT:    pcmpgtd %xmm6, %xmm4
-; SSE2-NEXT:    por %xmm5, %xmm4
-; SSE2-NEXT:    movdqa {{.*#+}} xmm5 = [8,9,10,11]
-; SSE2-NEXT:    paddd %xmm0, %xmm5
-; SSE2-NEXT:    movdqa %xmm5, %xmm6
-; SSE2-NEXT:    pxor %xmm1, %xmm6
-; SSE2-NEXT:    movdqa %xmm3, %xmm7
-; SSE2-NEXT:    pcmpgtd %xmm6, %xmm7
-; SSE2-NEXT:    por %xmm5, %xmm7
-; SSE2-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [12,13,14,15]
-; SSE2-NEXT:    movdqa %xmm0, %xmm5
+; SSE2-NEXT:    movdqa {{.*#+}} xmm4 = [4,5,6,7]
+; SSE2-NEXT:    paddd %xmm0, %xmm4
+; SSE2-NEXT:    movdqa %xmm4, %xmm5
 ; SSE2-NEXT:    pxor %xmm1, %xmm5
-; SSE2-NEXT:    pcmpgtd %xmm5, %xmm3
+; SSE2-NEXT:    movdqa %xmm3, %xmm6
+; SSE2-NEXT:    pcmpgtd %xmm5, %xmm6
+; SSE2-NEXT:    por %xmm4, %xmm6
+; SSE2-NEXT:    movdqa {{.*#+}} xmm4 = [8,9,10,11]
+; SSE2-NEXT:    paddd %xmm0, %xmm4
+; SSE2-NEXT:    movdqa %xmm4, %xmm5
+; SSE2-NEXT:    pxor %xmm1, %xmm5
+; SSE2-NEXT:    movdqa %xmm3, %xmm7
+; SSE2-NEXT:    pcmpgtd %xmm5, %xmm7
+; SSE2-NEXT:    por %xmm4, %xmm7
+; SSE2-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [12,13,14,15]
+; SSE2-NEXT:    movdqa %xmm0, %xmm4
+; SSE2-NEXT:    pxor %xmm1, %xmm4
+; SSE2-NEXT:    pcmpgtd %xmm4, %xmm3
 ; SSE2-NEXT:    por %xmm0, %xmm3
 ; SSE2-NEXT:    movd %esi, %xmm0
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[0,0,0,0]
 ; SSE2-NEXT:    pxor %xmm1, %xmm3
 ; SSE2-NEXT:    pxor %xmm1, %xmm0
-; SSE2-NEXT:    movdqa %xmm0, %xmm5
-; SSE2-NEXT:    pcmpgtd %xmm3, %xmm5
+; SSE2-NEXT:    movdqa %xmm0, %xmm4
+; SSE2-NEXT:    pcmpgtd %xmm3, %xmm4
 ; SSE2-NEXT:    pxor %xmm1, %xmm7
 ; SSE2-NEXT:    movdqa %xmm0, %xmm3
 ; SSE2-NEXT:    pcmpgtd %xmm7, %xmm3
-; SSE2-NEXT:    packssdw %xmm5, %xmm3
-; SSE2-NEXT:    pxor %xmm1, %xmm4
-; SSE2-NEXT:    movdqa %xmm0, %xmm5
-; SSE2-NEXT:    pcmpgtd %xmm4, %xmm5
+; SSE2-NEXT:    packssdw %xmm4, %xmm3
+; SSE2-NEXT:    pxor %xmm1, %xmm6
+; SSE2-NEXT:    movdqa %xmm0, %xmm4
+; SSE2-NEXT:    pcmpgtd %xmm6, %xmm4
 ; SSE2-NEXT:    pxor %xmm1, %xmm2
 ; SSE2-NEXT:    pcmpgtd %xmm2, %xmm0
-; SSE2-NEXT:    packssdw %xmm5, %xmm0
+; SSE2-NEXT:    packssdw %xmm4, %xmm0
 ; SSE2-NEXT:    packsswb %xmm3, %xmm0
 ; SSE2-NEXT:    retq
 ;
 ; SSE42-LABEL: lane_mask_v16i1_i32:
 ; SSE42:       # %bb.0:
 ; SSE42-NEXT:    movd %edi, %xmm0
-; SSE42-NEXT:    pshufd {{.*#+}} xmm2 = xmm0[0,0,0,0]
-; SSE42-NEXT:    movdqa {{.*#+}} xmm0 = [4294967295,4294967294,4294967293,4294967292]
-; SSE42-NEXT:    pminud %xmm2, %xmm0
-; SSE42-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [0,1,2,3]
-; SSE42-NEXT:    movdqa {{.*#+}} xmm1 = [4294967291,4294967290,4294967289,4294967288]
-; SSE42-NEXT:    pminud %xmm2, %xmm1
-; SSE42-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1 # [4,5,6,7]
+; SSE42-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[0,0,0,0]
+; SSE42-NEXT:    movdqa {{.*#+}} xmm1 = [4294967295,4294967294,4294967293,4294967292]
+; SSE42-NEXT:    pminud %xmm0, %xmm1
+; SSE42-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1 # [0,1,2,3]
+; SSE42-NEXT:    movdqa {{.*#+}} xmm2 = [4294967291,4294967290,4294967289,4294967288]
+; SSE42-NEXT:    pminud %xmm0, %xmm2
+; SSE42-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2 # [4,5,6,7]
 ; SSE42-NEXT:    movdqa {{.*#+}} xmm3 = [4294967287,4294967286,4294967285,4294967284]
-; SSE42-NEXT:    pminud %xmm2, %xmm3
+; SSE42-NEXT:    pminud %xmm0, %xmm3
 ; SSE42-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm3 # [8,9,10,11]
 ; SSE42-NEXT:    movd %esi, %xmm4
-; SSE42-NEXT:    pminud {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2
+; SSE42-NEXT:    pminud {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; SSE42-NEXT:    pshufd {{.*#+}} xmm4 = xmm4[0,0,0,0]
-; SSE42-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2 # [12,13,14,15]
-; SSE42-NEXT:    movdqa %xmm2, %xmm5
+; SSE42-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [12,13,14,15]
+; SSE42-NEXT:    movdqa %xmm0, %xmm5
 ; SSE42-NEXT:    pmaxud %xmm4, %xmm5
-; SSE42-NEXT:    pcmpeqd %xmm2, %xmm5
-; SSE42-NEXT:    movdqa %xmm3, %xmm2
-; SSE42-NEXT:    pmaxud %xmm4, %xmm2
-; SSE42-NEXT:    pcmpeqd %xmm3, %xmm2
-; SSE42-NEXT:    packssdw %xmm5, %xmm2
-; SSE42-NEXT:    movdqa %xmm1, %xmm3
+; SSE42-NEXT:    pcmpeqd %xmm0, %xmm5
+; SSE42-NEXT:    movdqa %xmm3, %xmm0
+; SSE42-NEXT:    pmaxud %xmm4, %xmm0
+; SSE42-NEXT:    pcmpeqd %xmm3, %xmm0
+; SSE42-NEXT:    packssdw %xmm5, %xmm0
+; SSE42-NEXT:    movdqa %xmm2, %xmm3
 ; SSE42-NEXT:    pmaxud %xmm4, %xmm3
-; SSE42-NEXT:    pcmpeqd %xmm1, %xmm3
-; SSE42-NEXT:    pmaxud %xmm0, %xmm4
-; SSE42-NEXT:    pcmpeqd %xmm0, %xmm4
+; SSE42-NEXT:    pcmpeqd %xmm2, %xmm3
+; SSE42-NEXT:    pmaxud %xmm1, %xmm4
+; SSE42-NEXT:    pcmpeqd %xmm1, %xmm4
 ; SSE42-NEXT:    packssdw %xmm3, %xmm4
-; SSE42-NEXT:    packsswb %xmm2, %xmm4
+; SSE42-NEXT:    packsswb %xmm0, %xmm4
 ; SSE42-NEXT:    pcmpeqd %xmm0, %xmm0
 ; SSE42-NEXT:    pxor %xmm4, %xmm0
 ; SSE42-NEXT:    retq
@@ -331,7 +331,7 @@ define <16 x i1> @lane_mask_v16i1_i32(i32 %index, i32 %TC) {
 ; AVX512:       # %bb.0:
 ; AVX512-NEXT:    xorl %eax, %eax
 ; AVX512-NEXT:    subl %edi, %esi
-; AVX512-NEXT:    cmovbel %eax, %esi
+; AVX512-NEXT:    cmovbl %eax, %esi
 ; AVX512-NEXT:    cmpl $16, %esi
 ; AVX512-NEXT:    movl $16, %eax
 ; AVX512-NEXT:    cmovbl %esi, %eax
@@ -349,97 +349,97 @@ define <32 x i1> @lane_mask_v32i1_i32(i32 %index, i32 %TC) {
 ; SSE2:       # %bb.0:
 ; SSE2-NEXT:    movq %rdi, %rax
 ; SSE2-NEXT:    movd %esi, %xmm0
-; SSE2-NEXT:    pshufd {{.*#+}} xmm2 = xmm0[0,0,0,0]
-; SSE2-NEXT:    movdqa {{.*#+}} xmm1 = [2147483648,2147483648,2147483648,2147483648]
-; SSE2-NEXT:    movdqa %xmm2, %xmm0
-; SSE2-NEXT:    pxor %xmm1, %xmm0
+; SSE2-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[0,0,0,0]
+; SSE2-NEXT:    movdqa {{.*#+}} xmm0 = [2147483648,2147483648,2147483648,2147483648]
+; SSE2-NEXT:    movdqa %xmm1, %xmm2
+; SSE2-NEXT:    pxor %xmm0, %xmm2
 ; SSE2-NEXT:    movdqa {{.*#+}} xmm3 = [12,13,14,15]
-; SSE2-NEXT:    paddd %xmm2, %xmm3
+; SSE2-NEXT:    paddd %xmm1, %xmm3
 ; SSE2-NEXT:    movdqa %xmm3, %xmm4
-; SSE2-NEXT:    pxor %xmm1, %xmm4
-; SSE2-NEXT:    movdqa %xmm0, %xmm5
+; SSE2-NEXT:    pxor %xmm0, %xmm4
+; SSE2-NEXT:    movdqa %xmm2, %xmm5
 ; SSE2-NEXT:    pcmpgtd %xmm4, %xmm5
 ; SSE2-NEXT:    por %xmm3, %xmm5
-; SSE2-NEXT:    pxor %xmm1, %xmm5
+; SSE2-NEXT:    pxor %xmm0, %xmm5
 ; SSE2-NEXT:    movd %edx, %xmm3
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm3 = xmm3[0,0,0,0]
-; SSE2-NEXT:    pxor %xmm1, %xmm3
-; SSE2-NEXT:    movdqa %xmm3, %xmm6
-; SSE2-NEXT:    pcmpgtd %xmm5, %xmm6
-; SSE2-NEXT:    movdqa {{.*#+}} xmm4 = [8,9,10,11]
-; SSE2-NEXT:    paddd %xmm2, %xmm4
-; SSE2-NEXT:    movdqa %xmm4, %xmm5
-; SSE2-NEXT:    pxor %xmm1, %xmm5
-; SSE2-NEXT:    movdqa %xmm0, %xmm7
-; SSE2-NEXT:    pcmpgtd %xmm5, %xmm7
-; SSE2-NEXT:    por %xmm4, %xmm7
-; SSE2-NEXT:    pxor %xmm1, %xmm7
+; SSE2-NEXT:    pxor %xmm0, %xmm3
 ; SSE2-NEXT:    movdqa %xmm3, %xmm4
-; SSE2-NEXT:    pcmpgtd %xmm7, %xmm4
-; SSE2-NEXT:    packssdw %xmm6, %xmm4
-; SSE2-NEXT:    movdqa {{.*#+}} xmm5 = [4,5,6,7]
-; SSE2-NEXT:    paddd %xmm2, %xmm5
+; SSE2-NEXT:    pcmpgtd %xmm5, %xmm4
+; SSE2-NEXT:    movdqa {{.*#+}} xmm5 = [8,9,10,11]
+; SSE2-NEXT:    paddd %xmm1, %xmm5
 ; SSE2-NEXT:    movdqa %xmm5, %xmm6
-; SSE2-NEXT:    pxor %xmm1, %xmm6
-; SSE2-NEXT:    movdqa %xmm0, %xmm7
+; SSE2-NEXT:    pxor %xmm0, %xmm6
+; SSE2-NEXT:    movdqa %xmm2, %xmm7
 ; SSE2-NEXT:    pcmpgtd %xmm6, %xmm7
 ; SSE2-NEXT:    por %xmm5, %xmm7
-; SSE2-NEXT:    pxor %xmm1, %xmm7
+; SSE2-NEXT:    pxor %xmm0, %xmm7
 ; SSE2-NEXT:    movdqa %xmm3, %xmm5
 ; SSE2-NEXT:    pcmpgtd %xmm7, %xmm5
+; SSE2-NEXT:    packssdw %xmm4, %xmm5
+; SSE2-NEXT:    movdqa {{.*#+}} xmm4 = [4,5,6,7]
+; SSE2-NEXT:    paddd %xmm1, %xmm4
+; SSE2-NEXT:    movdqa %xmm4, %xmm6
+; SSE2-NEXT:    pxor %xmm0, %xmm6
+; SSE2-NEXT:    movdqa %xmm2, %xmm7
+; SSE2-NEXT:    pcmpgtd %xmm6, %xmm7
+; SSE2-NEXT:    por %xmm4, %xmm7
+; SSE2-NEXT:    pxor %xmm0, %xmm7
+; SSE2-NEXT:    movdqa %xmm3, %xmm4
+; SSE2-NEXT:    pcmpgtd %xmm7, %xmm4
 ; SSE2-NEXT:    movdqa {{.*#+}} xmm6 = [0,1,2,3]
-; SSE2-NEXT:    paddd %xmm2, %xmm6
+; SSE2-NEXT:    paddd %xmm1, %xmm6
 ; SSE2-NEXT:    movdqa %xmm6, %xmm7
-; SSE2-NEXT:    pxor %xmm1, %xmm7
-; SSE2-NEXT:    movdqa %xmm0, %xmm8
+; SSE2-NEXT:    pxor %xmm0, %xmm7
+; SSE2-NEXT:    movdqa %xmm2, %xmm8
 ; SSE2-NEXT:    pcmpgtd %xmm7, %xmm8
 ; SSE2-NEXT:    por %xmm6, %xmm8
-; SSE2-NEXT:    pxor %xmm1, %xmm8
+; SSE2-NEXT:    pxor %xmm0, %xmm8
 ; SSE2-NEXT:    movdqa %xmm3, %xmm6
 ; SSE2-NEXT:    pcmpgtd %xmm8, %xmm6
-; SSE2-NEXT:    packssdw %xmm5, %xmm6
-; SSE2-NEXT:    packsswb %xmm4, %xmm6
+; SSE2-NEXT:    packssdw %xmm4, %xmm6
+; SSE2-NEXT:    packsswb %xmm5, %xmm6
 ; SSE2-NEXT:    pmovmskb %xmm6, %ecx
 ; SSE2-NEXT:    movdqa {{.*#+}} xmm4 = [28,29,30,31]
-; SSE2-NEXT:    paddd %xmm2, %xmm4
+; SSE2-NEXT:    paddd %xmm1, %xmm4
 ; SSE2-NEXT:    movdqa %xmm4, %xmm5
-; SSE2-NEXT:    pxor %xmm1, %xmm5
-; SSE2-NEXT:    movdqa %xmm0, %xmm6
+; SSE2-NEXT:    pxor %xmm0, %xmm5
+; SSE2-NEXT:    movdqa %xmm2, %xmm6
 ; SSE2-NEXT:    pcmpgtd %xmm5, %xmm6
 ; SSE2-NEXT:    por %xmm4, %xmm6
-; SSE2-NEXT:    pxor %xmm1, %xmm6
-; SSE2-NEXT:    movdqa %xmm3, %xmm5
-; SSE2-NEXT:    pcmpgtd %xmm6, %xmm5
-; SSE2-NEXT:    movdqa {{.*#+}} xmm4 = [24,25,26,27]
-; SSE2-NEXT:    paddd %xmm2, %xmm4
-; SSE2-NEXT:    movdqa %xmm4, %xmm6
-; SSE2-NEXT:    pxor %xmm1, %xmm6
-; SSE2-NEXT:    movdqa %xmm0, %xmm7
-; SSE2-NEXT:    pcmpgtd %xmm6, %xmm7
-; SSE2-NEXT:    por %xmm4, %xmm7
-; SSE2-NEXT:    pxor %xmm1, %xmm7
+; SSE2-NEXT:    pxor %xmm0, %xmm6
 ; SSE2-NEXT:    movdqa %xmm3, %xmm4
-; SSE2-NEXT:    pcmpgtd %xmm7, %xmm4
-; SSE2-NEXT:    packssdw %xmm5, %xmm4
-; SSE2-NEXT:    movdqa {{.*#+}} xmm5 = [20,21,22,23]
-; SSE2-NEXT:    paddd %xmm2, %xmm5
+; SSE2-NEXT:    pcmpgtd %xmm6, %xmm4
+; SSE2-NEXT:    movdqa {{.*#+}} xmm5 = [24,25,26,27]
+; SSE2-NEXT:    paddd %xmm1, %xmm5
 ; SSE2-NEXT:    movdqa %xmm5, %xmm6
-; SSE2-NEXT:    pxor %xmm1, %xmm6
-; SSE2-NEXT:    movdqa %xmm0, %xmm7
+; SSE2-NEXT:    pxor %xmm0, %xmm6
+; SSE2-NEXT:    movdqa %xmm2, %xmm7
 ; SSE2-NEXT:    pcmpgtd %xmm6, %xmm7
 ; SSE2-NEXT:    por %xmm5, %xmm7
-; SSE2-NEXT:    pxor %xmm1, %xmm7
+; SSE2-NEXT:    pxor %xmm0, %xmm7
 ; SSE2-NEXT:    movdqa %xmm3, %xmm5
 ; SSE2-NEXT:    pcmpgtd %xmm7, %xmm5
-; SSE2-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2 # [16,17,18,19]
-; SSE2-NEXT:    movdqa %xmm2, %xmm6
-; SSE2-NEXT:    pxor %xmm1, %xmm6
-; SSE2-NEXT:    pcmpgtd %xmm6, %xmm0
-; SSE2-NEXT:    por %xmm2, %xmm0
-; SSE2-NEXT:    pxor %xmm1, %xmm0
-; SSE2-NEXT:    pcmpgtd %xmm0, %xmm3
-; SSE2-NEXT:    packssdw %xmm5, %xmm3
-; SSE2-NEXT:    packsswb %xmm4, %xmm3
+; SSE2-NEXT:    packssdw %xmm4, %xmm5
+; SSE2-NEXT:    movdqa {{.*#+}} xmm4 = [20,21,22,23]
+; SSE2-NEXT:    paddd %xmm1, %xmm4
+; SSE2-NEXT:    movdqa %xmm4, %xmm6
+; SSE2-NEXT:    pxor %xmm0, %xmm6
+; SSE2-NEXT:    movdqa %xmm2, %xmm7
+; SSE2-NEXT:    pcmpgtd %xmm6, %xmm7
+; SSE2-NEXT:    por %xmm4, %xmm7
+; SSE2-NEXT:    pxor %xmm0, %xmm7
+; SSE2-NEXT:    movdqa %xmm3, %xmm4
+; SSE2-NEXT:    pcmpgtd %xmm7, %xmm4
+; SSE2-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1 # [16,17,18,19]
+; SSE2-NEXT:    movdqa %xmm1, %xmm6
+; SSE2-NEXT:    pxor %xmm0, %xmm6
+; SSE2-NEXT:    pcmpgtd %xmm6, %xmm2
+; SSE2-NEXT:    por %xmm1, %xmm2
+; SSE2-NEXT:    pxor %xmm0, %xmm2
+; SSE2-NEXT:    pcmpgtd %xmm2, %xmm3
+; SSE2-NEXT:    packssdw %xmm4, %xmm3
+; SSE2-NEXT:    packsswb %xmm5, %xmm3
 ; SSE2-NEXT:    pmovmskb %xmm3, %edx
 ; SSE2-NEXT:    shll $16, %edx
 ; SSE2-NEXT:    orl %ecx, %edx
@@ -459,28 +459,28 @@ define <32 x i1> @lane_mask_v32i1_i32(i32 %index, i32 %TC) {
 ; SSE42-NEXT:    movdqa %xmm2, %xmm3
 ; SSE42-NEXT:    pmaxud %xmm0, %xmm3
 ; SSE42-NEXT:    pcmpeqd %xmm2, %xmm3
-; SSE42-NEXT:    movdqa {{.*#+}} xmm4 = [4294967287,4294967286,4294967285,4294967284]
-; SSE42-NEXT:    pminud %xmm1, %xmm4
-; SSE42-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm4 # [8,9,10,11]
-; SSE42-NEXT:    movdqa %xmm4, %xmm2
-; SSE42-NEXT:    pmaxud %xmm0, %xmm2
-; SSE42-NEXT:    pcmpeqd %xmm4, %xmm2
-; SSE42-NEXT:    packssdw %xmm3, %xmm2
-; SSE42-NEXT:    movdqa {{.*#+}} xmm3 = [4294967291,4294967290,4294967289,4294967288]
-; SSE42-NEXT:    pminud %xmm1, %xmm3
-; SSE42-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm3 # [4,5,6,7]
-; SSE42-NEXT:    movdqa %xmm3, %xmm4
+; SSE42-NEXT:    movdqa {{.*#+}} xmm2 = [4294967287,4294967286,4294967285,4294967284]
+; SSE42-NEXT:    pminud %xmm1, %xmm2
+; SSE42-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2 # [8,9,10,11]
+; SSE42-NEXT:    movdqa %xmm2, %xmm4
 ; SSE42-NEXT:    pmaxud %xmm0, %xmm4
+; SSE42-NEXT:    pcmpeqd %xmm2, %xmm4
+; SSE42-NEXT:    packssdw %xmm3, %xmm4
+; SSE42-NEXT:    movdqa {{.*#+}} xmm2 = [4294967291,4294967290,4294967289,4294967288]
+; SSE42-NEXT:    pminud %xmm1, %xmm2
+; SSE42-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2 # [4,5,6,7]
+; SSE42-NEXT:    movdqa %xmm2, %xmm3
+; SSE42-NEXT:    pmaxud %xmm0, %xmm3
 ; SSE42-NEXT:    movdqa {{.*#+}} xmm5 = [4294967295,4294967294,4294967293,4294967292]
 ; SSE42-NEXT:    pminud %xmm1, %xmm5
 ; SSE42-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm5 # [0,1,2,3]
-; SSE42-NEXT:    pcmpeqd %xmm3, %xmm4
-; SSE42-NEXT:    movdqa %xmm5, %xmm3
-; SSE42-NEXT:    pmaxud %xmm0, %xmm3
-; SSE42-NEXT:    pcmpeqd %xmm5, %xmm3
-; SSE42-NEXT:    packssdw %xmm4, %xmm3
-; SSE42-NEXT:    packsswb %xmm2, %xmm3
-; SSE42-NEXT:    pmovmskb %xmm3, %ecx
+; SSE42-NEXT:    pcmpeqd %xmm2, %xmm3
+; SSE42-NEXT:    movdqa %xmm5, %xmm2
+; SSE42-NEXT:    pmaxud %xmm0, %xmm2
+; SSE42-NEXT:    pcmpeqd %xmm5, %xmm2
+; SSE42-NEXT:    packssdw %xmm3, %xmm2
+; SSE42-NEXT:    packsswb %xmm4, %xmm2
+; SSE42-NEXT:    pmovmskb %xmm2, %ecx
 ; SSE42-NEXT:    xorl $65535, %ecx # imm = 0xFFFF
 ; SSE42-NEXT:    movdqa {{.*#+}} xmm2 = [4294967267,4294967266,4294967265,4294967264]
 ; SSE42-NEXT:    pminud %xmm1, %xmm2
@@ -551,7 +551,7 @@ define <32 x i1> @lane_mask_v32i1_i32(i32 %index, i32 %TC) {
 ; AVX512:       # %bb.0:
 ; AVX512-NEXT:    xorl %eax, %eax
 ; AVX512-NEXT:    subl %edi, %esi
-; AVX512-NEXT:    cmovbel %eax, %esi
+; AVX512-NEXT:    cmovbl %eax, %esi
 ; AVX512-NEXT:    cmpl $32, %esi
 ; AVX512-NEXT:    movl $32, %eax
 ; AVX512-NEXT:    cmovbl %esi, %eax
@@ -569,7 +569,7 @@ define <64 x i1> @lane_mask_v64i1_i32(i32 %index, i32 %TC) {
 ; SSE:       # %bb.0:
 ; SSE-NEXT:    xorl %eax, %eax
 ; SSE-NEXT:    subl %esi, %edx
-; SSE-NEXT:    cmoval %edx, %eax
+; SSE-NEXT:    cmovael %edx, %eax
 ; SSE-NEXT:    cmpl $64, %eax
 ; SSE-NEXT:    movl $64, %ecx
 ; SSE-NEXT:    cmovbl %eax, %ecx
@@ -585,7 +585,7 @@ define <64 x i1> @lane_mask_v64i1_i32(i32 %index, i32 %TC) {
 ; AVX2:       # %bb.0:
 ; AVX2-NEXT:    xorl %eax, %eax
 ; AVX2-NEXT:    subl %esi, %edx
-; AVX2-NEXT:    cmovbel %eax, %edx
+; AVX2-NEXT:    cmovbl %eax, %edx
 ; AVX2-NEXT:    cmpl $64, %edx
 ; AVX2-NEXT:    movl $64, %ecx
 ; AVX2-NEXT:    cmovbl %edx, %ecx
@@ -599,7 +599,7 @@ define <64 x i1> @lane_mask_v64i1_i32(i32 %index, i32 %TC) {
 ; AVX512:       # %bb.0:
 ; AVX512-NEXT:    xorl %eax, %eax
 ; AVX512-NEXT:    subl %edi, %esi
-; AVX512-NEXT:    cmovbel %eax, %esi
+; AVX512-NEXT:    cmovbl %eax, %esi
 ; AVX512-NEXT:    cmpl $64, %esi
 ; AVX512-NEXT:    movl $64, %eax
 ; AVX512-NEXT:    cmovbl %esi, %eax
@@ -1087,52 +1087,52 @@ define <4 x i1> @lane_mask_v4i1_i64(i64 %index, i64 %TC) {
 ; SSE2-LABEL: lane_mask_v4i1_i64:
 ; SSE2:       # %bb.0:
 ; SSE2-NEXT:    movq %rdi, %xmm0
-; SSE2-NEXT:    pshufd {{.*#+}} xmm2 = xmm0[0,1,0,1]
+; SSE2-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[0,1,0,1]
 ; SSE2-NEXT:    movdqa {{.*#+}} xmm0 = [9223372039002259456,9223372039002259456]
-; SSE2-NEXT:    movdqa %xmm2, %xmm3
-; SSE2-NEXT:    pxor %xmm0, %xmm3
-; SSE2-NEXT:    movdqa {{.*#+}} xmm4 = [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0]
-; SSE2-NEXT:    paddq %xmm2, %xmm4
-; SSE2-NEXT:    movdqa %xmm4, %xmm1
-; SSE2-NEXT:    pxor %xmm0, %xmm1
-; SSE2-NEXT:    movdqa %xmm3, %xmm5
-; SSE2-NEXT:    pcmpgtd %xmm1, %xmm5
-; SSE2-NEXT:    pshufd {{.*#+}} xmm6 = xmm5[0,0,2,2]
-; SSE2-NEXT:    pcmpeqd %xmm3, %xmm1
-; SSE2-NEXT:    pshufd {{.*#+}} xmm7 = xmm1[1,1,3,3]
-; SSE2-NEXT:    pand %xmm6, %xmm7
-; SSE2-NEXT:    pshufd {{.*#+}} xmm1 = xmm5[1,1,3,3]
-; SSE2-NEXT:    por %xmm4, %xmm1
-; SSE2-NEXT:    por %xmm7, %xmm1
-; SSE2-NEXT:    paddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2 # [2,3]
-; SSE2-NEXT:    movdqa %xmm2, %xmm4
+; SSE2-NEXT:    movdqa %xmm1, %xmm2
+; SSE2-NEXT:    pxor %xmm0, %xmm2
+; SSE2-NEXT:    movdqa {{.*#+}} xmm3 = [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0]
+; SSE2-NEXT:    paddq %xmm1, %xmm3
+; SSE2-NEXT:    movdqa %xmm3, %xmm4
 ; SSE2-NEXT:    pxor %xmm0, %xmm4
-; SSE2-NEXT:    movdqa %xmm3, %xmm5
+; SSE2-NEXT:    movdqa %xmm2, %xmm5
 ; SSE2-NEXT:    pcmpgtd %xmm4, %xmm5
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm6 = xmm5[0,0,2,2]
-; SSE2-NEXT:    pcmpeqd %xmm3, %xmm4
-; SSE2-NEXT:    pshufd {{.*#+}} xmm3 = xmm4[1,1,3,3]
-; SSE2-NEXT:    pand %xmm6, %xmm3
-; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm5[1,1,3,3]
-; SSE2-NEXT:    por %xmm2, %xmm4
-; SSE2-NEXT:    por %xmm3, %xmm4
-; SSE2-NEXT:    movq %rsi, %xmm2
-; SSE2-NEXT:    pshufd {{.*#+}} xmm2 = xmm2[0,1,0,1]
-; SSE2-NEXT:    pxor %xmm0, %xmm4
-; SSE2-NEXT:    pxor %xmm0, %xmm2
-; SSE2-NEXT:    movdqa %xmm2, %xmm3
-; SSE2-NEXT:    pcmpgtd %xmm4, %xmm3
-; SSE2-NEXT:    pxor %xmm0, %xmm1
-; SSE2-NEXT:    movdqa %xmm2, %xmm0
-; SSE2-NEXT:    pcmpgtd %xmm1, %xmm0
-; SSE2-NEXT:    movdqa %xmm0, %xmm5
-; SSE2-NEXT:    shufps {{.*#+}} xmm5 = xmm5[0,2],xmm3[0,2]
 ; SSE2-NEXT:    pcmpeqd %xmm2, %xmm4
-; SSE2-NEXT:    pcmpeqd %xmm2, %xmm1
-; SSE2-NEXT:    shufps {{.*#+}} xmm1 = xmm1[1,3],xmm4[1,3]
-; SSE2-NEXT:    andps %xmm5, %xmm1
-; SSE2-NEXT:    shufps {{.*#+}} xmm0 = xmm0[1,3],xmm3[1,3]
-; SSE2-NEXT:    orps %xmm1, %xmm0
+; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm4[1,1,3,3]
+; SSE2-NEXT:    pand %xmm6, %xmm4
+; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm5[1,1,3,3]
+; SSE2-NEXT:    por %xmm3, %xmm5
+; SSE2-NEXT:    por %xmm4, %xmm5
+; SSE2-NEXT:    paddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1 # [2,3]
+; SSE2-NEXT:    movdqa %xmm1, %xmm3
+; SSE2-NEXT:    pxor %xmm0, %xmm3
+; SSE2-NEXT:    movdqa %xmm2, %xmm4
+; SSE2-NEXT:    pcmpgtd %xmm3, %xmm4
+; SSE2-NEXT:    pshufd {{.*#+}} xmm6 = xmm4[0,0,2,2]
+; SSE2-NEXT:    pcmpeqd %xmm2, %xmm3
+; SSE2-NEXT:    pshufd {{.*#+}} xmm2 = xmm3[1,1,3,3]
+; SSE2-NEXT:    pand %xmm6, %xmm2
+; SSE2-NEXT:    pshufd {{.*#+}} xmm3 = xmm4[1,1,3,3]
+; SSE2-NEXT:    por %xmm1, %xmm3
+; SSE2-NEXT:    por %xmm2, %xmm3
+; SSE2-NEXT:    movq %rsi, %xmm1
+; SSE2-NEXT:    pshufd {{.*#+}} xmm1 = xmm1[0,1,0,1]
+; SSE2-NEXT:    pxor %xmm0, %xmm3
+; SSE2-NEXT:    pxor %xmm0, %xmm1
+; SSE2-NEXT:    movdqa %xmm1, %xmm2
+; SSE2-NEXT:    pcmpgtd %xmm3, %xmm2
+; SSE2-NEXT:    pxor %xmm0, %xmm5
+; SSE2-NEXT:    movdqa %xmm1, %xmm0
+; SSE2-NEXT:    pcmpgtd %xmm5, %xmm0
+; SSE2-NEXT:    movdqa %xmm0, %xmm4
+; SSE2-NEXT:    shufps {{.*#+}} xmm4 = xmm4[0,2],xmm2[0,2]
+; SSE2-NEXT:    pcmpeqd %xmm1, %xmm3
+; SSE2-NEXT:    pcmpeqd %xmm1, %xmm5
+; SSE2-NEXT:    shufps {{.*#+}} xmm5 = xmm5[1,3],xmm3[1,3]
+; SSE2-NEXT:    andps %xmm4, %xmm5
+; SSE2-NEXT:    shufps {{.*#+}} xmm0 = xmm0[1,3],xmm2[1,3]
+; SSE2-NEXT:    orps %xmm5, %xmm0
 ; SSE2-NEXT:    retq
 ;
 ; SSE42-LABEL: lane_mask_v4i1_i64:
@@ -1233,44 +1233,35 @@ define <8 x i1> @lane_mask_v8i1_i64(i64 %index, i64 %TC) {
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm2 = xmm6[1,1,3,3]
 ; SSE2-NEXT:    por %xmm5, %xmm2
 ; SSE2-NEXT:    por %xmm8, %xmm2
-; SSE2-NEXT:    movdqa {{.*#+}} xmm6 = [4,5]
-; SSE2-NEXT:    paddq %xmm3, %xmm6
-; SSE2-NEXT:    movdqa %xmm6, %xmm5
-; SSE2-NEXT:    pxor %xmm0, %xmm5
-; SSE2-NEXT:    movdqa %xmm4, %xmm7
-; SSE2-NEXT:    pcmpgtd %xmm5, %xmm7
-; SSE2-NEXT:    pshufd {{.*#+}} xmm8 = xmm7[0,0,2,2]
-; SSE2-NEXT:    pcmpeqd %xmm4, %xmm5
-; SSE2-NEXT:    pshufd {{.*#+}} xmm9 = xmm5[1,1,3,3]
-; SSE2-NEXT:    pand %xmm8, %xmm9
-; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm7[1,1,3,3]
-; SSE2-NEXT:    por %xmm6, %xmm5
-; SSE2-NEXT:    por %xmm9, %xmm5
-; SSE2-NEXT:    paddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm3 # [6,7]
-; SSE2-NEXT:    movdqa %xmm3, %xmm6
+; SSE2-NEXT:    movdqa {{.*#+}} xmm5 = [4,5]
+; SSE2-NEXT:    paddq %xmm3, %xmm5
+; SSE2-NEXT:    movdqa %xmm5, %xmm6
 ; SSE2-NEXT:    pxor %xmm0, %xmm6
 ; SSE2-NEXT:    movdqa %xmm4, %xmm7
 ; SSE2-NEXT:    pcmpgtd %xmm6, %xmm7
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm8 = xmm7[0,0,2,2]
 ; SSE2-NEXT:    pcmpeqd %xmm4, %xmm6
-; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm6[1,1,3,3]
+; SSE2-NEXT:    pshufd {{.*#+}} xmm6 = xmm6[1,1,3,3]
+; SSE2-NEXT:    pand %xmm8, %xmm6
+; SSE2-NEXT:    pshufd {{.*#+}} xmm7 = xmm7[1,1,3,3]
+; SSE2-NEXT:    por %xmm5, %xmm7
+; SSE2-NEXT:    por %xmm6, %xmm7
+; SSE2-NEXT:    paddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm3 # [6,7]
+; SSE2-NEXT:    movdqa %xmm3, %xmm5
+; SSE2-NEXT:    pxor %xmm0, %xmm5
+; SSE2-NEXT:    movdqa %xmm4, %xmm6
+; SSE2-NEXT:    pcmpgtd %xmm5, %xmm6
+; SSE2-NEXT:    pshufd {{.*#+}} xmm8 = xmm6[0,0,2,2]
+; SSE2-NEXT:    pcmpeqd %xmm4, %xmm5
+; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm5[1,1,3,3]
 ; SSE2-NEXT:    pand %xmm8, %xmm4
-; SSE2-NEXT:    pshufd {{.*#+}} xmm6 = xmm7[1,1,3,3]
-; SSE2-NEXT:    por %xmm3, %xmm6
-; SSE2-NEXT:    por %xmm4, %xmm6
+; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm6[1,1,3,3]
+; SSE2-NEXT:    por %xmm3, %xmm5
+; SSE2-NEXT:    por %xmm4, %xmm5
 ; SSE2-NEXT:    movq %rsi, %xmm3
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm3 = xmm3[0,1,0,1]
-; SSE2-NEXT:    pxor %xmm0, %xmm6
-; SSE2-NEXT:    pxor %xmm0, %xmm3
-; SSE2-NEXT:    movdqa %xmm3, %xmm4
-; SSE2-NEXT:    pcmpgtd %xmm6, %xmm4
-; SSE2-NEXT:    pshufd {{.*#+}} xmm7 = xmm4[0,0,2,2]
-; SSE2-NEXT:    pcmpeqd %xmm3, %xmm6
-; SSE2-NEXT:    pshufd {{.*#+}} xmm6 = xmm6[1,1,3,3]
-; SSE2-NEXT:    pand %xmm7, %xmm6
-; SSE2-NEXT:    pshufd {{.*#+}} xmm7 = xmm4[1,1,3,3]
-; SSE2-NEXT:    por %xmm6, %xmm7
 ; SSE2-NEXT:    pxor %xmm0, %xmm5
+; SSE2-NEXT:    pxor %xmm0, %xmm3
 ; SSE2-NEXT:    movdqa %xmm3, %xmm4
 ; SSE2-NEXT:    pcmpgtd %xmm5, %xmm4
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm6 = xmm4[0,0,2,2]
@@ -1279,16 +1270,25 @@ define <8 x i1> @lane_mask_v8i1_i64(i64 %index, i64 %TC) {
 ; SSE2-NEXT:    pand %xmm6, %xmm5
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm4[1,1,3,3]
 ; SSE2-NEXT:    por %xmm5, %xmm4
-; SSE2-NEXT:    packssdw %xmm7, %xmm4
-; SSE2-NEXT:    pxor %xmm0, %xmm2
+; SSE2-NEXT:    pxor %xmm0, %xmm7
 ; SSE2-NEXT:    movdqa %xmm3, %xmm5
-; SSE2-NEXT:    pcmpgtd %xmm2, %xmm5
+; SSE2-NEXT:    pcmpgtd %xmm7, %xmm5
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm6 = xmm5[0,0,2,2]
+; SSE2-NEXT:    pcmpeqd %xmm3, %xmm7
+; SSE2-NEXT:    pshufd {{.*#+}} xmm7 = xmm7[1,1,3,3]
+; SSE2-NEXT:    pand %xmm6, %xmm7
+; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm5[1,1,3,3]
+; SSE2-NEXT:    por %xmm7, %xmm5
+; SSE2-NEXT:    packssdw %xmm4, %xmm5
+; SSE2-NEXT:    pxor %xmm0, %xmm2
+; SSE2-NEXT:    movdqa %xmm3, %xmm4
+; SSE2-NEXT:    pcmpgtd %xmm2, %xmm4
+; SSE2-NEXT:    pshufd {{.*#+}} xmm6 = xmm4[0,0,2,2]
 ; SSE2-NEXT:    pcmpeqd %xmm3, %xmm2
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm2 = xmm2[1,1,3,3]
 ; SSE2-NEXT:    pand %xmm6, %xmm2
-; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm5[1,1,3,3]
-; SSE2-NEXT:    por %xmm2, %xmm5
+; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm4[1,1,3,3]
+; SSE2-NEXT:    por %xmm2, %xmm4
 ; SSE2-NEXT:    pxor %xmm0, %xmm1
 ; SSE2-NEXT:    movdqa %xmm3, %xmm0
 ; SSE2-NEXT:    pcmpgtd %xmm1, %xmm0
@@ -1298,8 +1298,8 @@ define <8 x i1> @lane_mask_v8i1_i64(i64 %index, i64 %TC) {
 ; SSE2-NEXT:    pand %xmm2, %xmm1
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[1,1,3,3]
 ; SSE2-NEXT:    por %xmm1, %xmm0
-; SSE2-NEXT:    packssdw %xmm5, %xmm0
 ; SSE2-NEXT:    packssdw %xmm4, %xmm0
+; SSE2-NEXT:    packssdw %xmm5, %xmm0
 ; SSE2-NEXT:    retq
 ;
 ; SSE42-LABEL: lane_mask_v8i1_i64:
@@ -1316,41 +1316,41 @@ define <8 x i1> @lane_mask_v8i1_i64(i64 %index, i64 %TC) {
 ; SSE42-NEXT:    movdqa %xmm3, %xmm2
 ; SSE42-NEXT:    pcmpgtq %xmm5, %xmm2
 ; SSE42-NEXT:    por %xmm4, %xmm2
-; SSE42-NEXT:    movdqa {{.*#+}} xmm5 = [2,3]
-; SSE42-NEXT:    paddq %xmm0, %xmm5
-; SSE42-NEXT:    movdqa %xmm5, %xmm6
-; SSE42-NEXT:    pxor %xmm1, %xmm6
-; SSE42-NEXT:    movdqa %xmm3, %xmm4
-; SSE42-NEXT:    pcmpgtq %xmm6, %xmm4
-; SSE42-NEXT:    por %xmm5, %xmm4
-; SSE42-NEXT:    movdqa {{.*#+}} xmm5 = [4,5]
-; SSE42-NEXT:    paddq %xmm0, %xmm5
-; SSE42-NEXT:    movdqa %xmm5, %xmm6
-; SSE42-NEXT:    pxor %xmm1, %xmm6
-; SSE42-NEXT:    movdqa %xmm3, %xmm7
-; SSE42-NEXT:    pcmpgtq %xmm6, %xmm7
-; SSE42-NEXT:    por %xmm5, %xmm7
-; SSE42-NEXT:    paddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [6,7]
-; SSE42-NEXT:    movdqa %xmm0, %xmm5
+; SSE42-NEXT:    movdqa {{.*#+}} xmm4 = [2,3]
+; SSE42-NEXT:    paddq %xmm0, %xmm4
+; SSE42-NEXT:    movdqa %xmm4, %xmm5
 ; SSE42-NEXT:    pxor %xmm1, %xmm5
-; SSE42-NEXT:    pcmpgtq %xmm5, %xmm3
+; SSE42-NEXT:    movdqa %xmm3, %xmm6
+; SSE42-NEXT:    pcmpgtq %xmm5, %xmm6
+; SSE42-NEXT:    por %xmm4, %xmm6
+; SSE42-NEXT:    movdqa {{.*#+}} xmm4 = [4,5]
+; SSE42-NEXT:    paddq %xmm0, %xmm4
+; SSE42-NEXT:    movdqa %xmm4, %xmm5
+; SSE42-NEXT:    pxor %xmm1, %xmm5
+; SSE42-NEXT:    movdqa %xmm3, %xmm7
+; SSE42-NEXT:    pcmpgtq %xmm5, %xmm7
+; SSE42-NEXT:    por %xmm4, %xmm7
+; SSE42-NEXT:    paddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [6,7]
+; SSE42-NEXT:    movdqa %xmm0, %xmm4
+; SSE42-NEXT:    pxor %xmm1, %xmm4
+; SSE42-NEXT:    pcmpgtq %xmm4, %xmm3
 ; SSE42-NEXT:    por %xmm0, %xmm3
 ; SSE42-NEXT:    movq %rsi, %xmm0
 ; SSE42-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[0,1,0,1]
 ; SSE42-NEXT:    pxor %xmm1, %xmm3
 ; SSE42-NEXT:    pxor %xmm1, %xmm0
-; SSE42-NEXT:    movdqa %xmm0, %xmm5
-; SSE42-NEXT:    pcmpgtq %xmm3, %xmm5
+; SSE42-NEXT:    movdqa %xmm0, %xmm4
+; SSE42-NEXT:    pcmpgtq %xmm3, %xmm4
 ; SSE42-NEXT:    pxor %xmm1, %xmm7
 ; SSE42-NEXT:    movdqa %xmm0, %xmm3
 ; SSE42-NEXT:    pcmpgtq %xmm7, %xmm3
-; SSE42-NEXT:    packssdw %xmm5, %xmm3
-; SSE42-NEXT:    pxor %xmm1, %xmm4
-; SSE42-NEXT:    movdqa %xmm0, %xmm5
-; SSE42-NEXT:    pcmpgtq %xmm4, %xmm5
+; SSE42-NEXT:    packssdw %xmm4, %xmm3
+; SSE42-NEXT:    pxor %xmm1, %xmm6
+; SSE42-NEXT:    movdqa %xmm0, %xmm4
+; SSE42-NEXT:    pcmpgtq %xmm6, %xmm4
 ; SSE42-NEXT:    pxor %xmm1, %xmm2
 ; SSE42-NEXT:    pcmpgtq %xmm2, %xmm0
-; SSE42-NEXT:    packssdw %xmm5, %xmm0
+; SSE42-NEXT:    packssdw %xmm4, %xmm0
 ; SSE42-NEXT:    packssdw %xmm3, %xmm0
 ; SSE42-NEXT:    retq
 ;
@@ -1402,18 +1402,18 @@ define <16 x i1> @lane_mask_v16i1_i64(i64 %index, i64 %TC) {
 ; SSE2-NEXT:    movq %rdi, %xmm0
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm0[0,1,0,1]
 ; SSE2-NEXT:    movdqa {{.*#+}} xmm0 = [9223372039002259456,9223372039002259456]
-; SSE2-NEXT:    movdqa %xmm4, %xmm5
-; SSE2-NEXT:    pxor %xmm0, %xmm5
+; SSE2-NEXT:    movdqa %xmm4, %xmm6
+; SSE2-NEXT:    pxor %xmm0, %xmm6
 ; SSE2-NEXT:    movdqa {{.*#+}} xmm2 = [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0]
 ; SSE2-NEXT:    paddq %xmm4, %xmm2
 ; SSE2-NEXT:    movdqa %xmm2, %xmm1
 ; SSE2-NEXT:    pxor %xmm0, %xmm1
-; SSE2-NEXT:    movdqa %xmm5, %xmm3
+; SSE2-NEXT:    movdqa %xmm6, %xmm3
 ; SSE2-NEXT:    pcmpgtd %xmm1, %xmm3
-; SSE2-NEXT:    pshufd {{.*#+}} xmm6 = xmm3[0,0,2,2]
-; SSE2-NEXT:    pcmpeqd %xmm5, %xmm1
+; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm3[0,0,2,2]
+; SSE2-NEXT:    pcmpeqd %xmm6, %xmm1
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm7 = xmm1[1,1,3,3]
-; SSE2-NEXT:    pand %xmm6, %xmm7
+; SSE2-NEXT:    pand %xmm5, %xmm7
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm1 = xmm3[1,1,3,3]
 ; SSE2-NEXT:    por %xmm2, %xmm1
 ; SSE2-NEXT:    por %xmm7, %xmm1
@@ -1421,49 +1421,49 @@ define <16 x i1> @lane_mask_v16i1_i64(i64 %index, i64 %TC) {
 ; SSE2-NEXT:    paddq %xmm4, %xmm3
 ; SSE2-NEXT:    movdqa %xmm3, %xmm2
 ; SSE2-NEXT:    pxor %xmm0, %xmm2
-; SSE2-NEXT:    movdqa %xmm5, %xmm6
-; SSE2-NEXT:    pcmpgtd %xmm2, %xmm6
-; SSE2-NEXT:    pshufd {{.*#+}} xmm7 = xmm6[0,0,2,2]
-; SSE2-NEXT:    pcmpeqd %xmm5, %xmm2
+; SSE2-NEXT:    movdqa %xmm6, %xmm5
+; SSE2-NEXT:    pcmpgtd %xmm2, %xmm5
+; SSE2-NEXT:    pshufd {{.*#+}} xmm7 = xmm5[0,0,2,2]
+; SSE2-NEXT:    pcmpeqd %xmm6, %xmm2
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm8 = xmm2[1,1,3,3]
 ; SSE2-NEXT:    pand %xmm7, %xmm8
-; SSE2-NEXT:    pshufd {{.*#+}} xmm2 = xmm6[1,1,3,3]
+; SSE2-NEXT:    pshufd {{.*#+}} xmm2 = xmm5[1,1,3,3]
 ; SSE2-NEXT:    por %xmm3, %xmm2
 ; SSE2-NEXT:    por %xmm8, %xmm2
-; SSE2-NEXT:    movdqa {{.*#+}} xmm6 = [4,5]
-; SSE2-NEXT:    paddq %xmm4, %xmm6
-; SSE2-NEXT:    movdqa %xmm6, %xmm3
+; SSE2-NEXT:    movdqa {{.*#+}} xmm5 = [4,5]
+; SSE2-NEXT:    paddq %xmm4, %xmm5
+; SSE2-NEXT:    movdqa %xmm5, %xmm3
 ; SSE2-NEXT:    pxor %xmm0, %xmm3
-; SSE2-NEXT:    movdqa %xmm5, %xmm7
+; SSE2-NEXT:    movdqa %xmm6, %xmm7
 ; SSE2-NEXT:    pcmpgtd %xmm3, %xmm7
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm8 = xmm7[0,0,2,2]
-; SSE2-NEXT:    pcmpeqd %xmm5, %xmm3
+; SSE2-NEXT:    pcmpeqd %xmm6, %xmm3
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm9 = xmm3[1,1,3,3]
 ; SSE2-NEXT:    pand %xmm8, %xmm9
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm3 = xmm7[1,1,3,3]
-; SSE2-NEXT:    por %xmm6, %xmm3
+; SSE2-NEXT:    por %xmm5, %xmm3
 ; SSE2-NEXT:    por %xmm9, %xmm3
 ; SSE2-NEXT:    movdqa {{.*#+}} xmm7 = [6,7]
 ; SSE2-NEXT:    paddq %xmm4, %xmm7
-; SSE2-NEXT:    movdqa %xmm7, %xmm6
-; SSE2-NEXT:    pxor %xmm0, %xmm6
-; SSE2-NEXT:    movdqa %xmm5, %xmm8
-; SSE2-NEXT:    pcmpgtd %xmm6, %xmm8
+; SSE2-NEXT:    movdqa %xmm7, %xmm5
+; SSE2-NEXT:    pxor %xmm0, %xmm5
+; SSE2-NEXT:    movdqa %xmm6, %xmm8
+; SSE2-NEXT:    pcmpgtd %xmm5, %xmm8
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm9 = xmm8[0,0,2,2]
-; SSE2-NEXT:    pcmpeqd %xmm5, %xmm6
-; SSE2-NEXT:    pshufd {{.*#+}} xmm10 = xmm6[1,1,3,3]
+; SSE2-NEXT:    pcmpeqd %xmm6, %xmm5
+; SSE2-NEXT:    pshufd {{.*#+}} xmm10 = xmm5[1,1,3,3]
 ; SSE2-NEXT:    pand %xmm9, %xmm10
-; SSE2-NEXT:    pshufd {{.*#+}} xmm6 = xmm8[1,1,3,3]
-; SSE2-NEXT:    por %xmm7, %xmm6
-; SSE2-NEXT:    por %xmm10, %xmm6
+; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm8[1,1,3,3]
+; SSE2-NEXT:    por %xmm7, %xmm5
+; SSE2-NEXT:    por %xmm10, %xmm5
 ; SSE2-NEXT:    movdqa {{.*#+}} xmm8 = [8,9]
 ; SSE2-NEXT:    paddq %xmm4, %xmm8
 ; SSE2-NEXT:    movdqa %xmm8, %xmm7
 ; SSE2-NEXT:    pxor %xmm0, %xmm7
-; SSE2-NEXT:    movdqa %xmm5, %xmm9
+; SSE2-NEXT:    movdqa %xmm6, %xmm9
 ; SSE2-NEXT:    pcmpgtd %xmm7, %xmm9
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm10 = xmm9[0,0,2,2]
-; SSE2-NEXT:    pcmpeqd %xmm5, %xmm7
+; SSE2-NEXT:    pcmpeqd %xmm6, %xmm7
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm11 = xmm7[1,1,3,3]
 ; SSE2-NEXT:    pand %xmm10, %xmm11
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm7 = xmm9[1,1,3,3]
@@ -1473,110 +1473,110 @@ define <16 x i1> @lane_mask_v16i1_i64(i64 %index, i64 %TC) {
 ; SSE2-NEXT:    paddq %xmm4, %xmm9
 ; SSE2-NEXT:    movdqa %xmm9, %xmm8
 ; SSE2-NEXT:    pxor %xmm0, %xmm8
-; SSE2-NEXT:    movdqa %xmm5, %xmm10
+; SSE2-NEXT:    movdqa %xmm6, %xmm10
 ; SSE2-NEXT:    pcmpgtd %xmm8, %xmm10
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm11 = xmm10[0,0,2,2]
-; SSE2-NEXT:    pcmpeqd %xmm5, %xmm8
+; SSE2-NEXT:    pcmpeqd %xmm6, %xmm8
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm12 = xmm8[1,1,3,3]
 ; SSE2-NEXT:    pand %xmm11, %xmm12
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm8 = xmm10[1,1,3,3]
 ; SSE2-NEXT:    por %xmm9, %xmm8
 ; SSE2-NEXT:    por %xmm12, %xmm8
-; SSE2-NEXT:    movdqa {{.*#+}} xmm10 = [12,13]
-; SSE2-NEXT:    paddq %xmm4, %xmm10
-; SSE2-NEXT:    movdqa %xmm10, %xmm9
-; SSE2-NEXT:    pxor %xmm0, %xmm9
-; SSE2-NEXT:    movdqa %xmm5, %xmm11
-; SSE2-NEXT:    pcmpgtd %xmm9, %xmm11
-; SSE2-NEXT:    pshufd {{.*#+}} xmm12 = xmm11[0,0,2,2]
-; SSE2-NEXT:    pcmpeqd %xmm5, %xmm9
-; SSE2-NEXT:    pshufd {{.*#+}} xmm13 = xmm9[1,1,3,3]
-; SSE2-NEXT:    pand %xmm12, %xmm13
-; SSE2-NEXT:    pshufd {{.*#+}} xmm9 = xmm11[1,1,3,3]
-; SSE2-NEXT:    por %xmm10, %xmm9
-; SSE2-NEXT:    por %xmm13, %xmm9
-; SSE2-NEXT:    paddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm4 # [14,15]
-; SSE2-NEXT:    movdqa %xmm4, %xmm10
+; SSE2-NEXT:    movdqa {{.*#+}} xmm9 = [12,13]
+; SSE2-NEXT:    paddq %xmm4, %xmm9
+; SSE2-NEXT:    movdqa %xmm9, %xmm10
 ; SSE2-NEXT:    pxor %xmm0, %xmm10
-; SSE2-NEXT:    movdqa %xmm5, %xmm11
+; SSE2-NEXT:    movdqa %xmm6, %xmm11
 ; SSE2-NEXT:    pcmpgtd %xmm10, %xmm11
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm12 = xmm11[0,0,2,2]
-; SSE2-NEXT:    pcmpeqd %xmm5, %xmm10
-; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm10[1,1,3,3]
-; SSE2-NEXT:    pand %xmm12, %xmm5
-; SSE2-NEXT:    pshufd {{.*#+}} xmm10 = xmm11[1,1,3,3]
-; SSE2-NEXT:    por %xmm4, %xmm10
-; SSE2-NEXT:    por %xmm5, %xmm10
+; SSE2-NEXT:    pcmpeqd %xmm6, %xmm10
+; SSE2-NEXT:    pshufd {{.*#+}} xmm10 = xmm10[1,1,3,3]
+; SSE2-NEXT:    pand %xmm12, %xmm10
+; SSE2-NEXT:    pshufd {{.*#+}} xmm11 = xmm11[1,1,3,3]
+; SSE2-NEXT:    por %xmm9, %xmm11
+; SSE2-NEXT:    por %xmm10, %xmm11
+; SSE2-NEXT:    paddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm4 # [14,15]
+; SSE2-NEXT:    movdqa %xmm4, %xmm9
+; SSE2-NEXT:    pxor %xmm0, %xmm9
+; SSE2-NEXT:    movdqa %xmm6, %xmm10
+; SSE2-NEXT:    pcmpgtd %xmm9, %xmm10
+; SSE2-NEXT:    pshufd {{.*#+}} xmm12 = xmm10[0,0,2,2]
+; SSE2-NEXT:    pcmpeqd %xmm6, %xmm9
+; SSE2-NEXT:    pshufd {{.*#+}} xmm6 = xmm9[1,1,3,3]
+; SSE2-NEXT:    pand %xmm12, %xmm6
+; SSE2-NEXT:    pshufd {{.*#+}} xmm9 = xmm10[1,1,3,3]
+; SSE2-NEXT:    por %xmm4, %xmm9
+; SSE2-NEXT:    por %xmm6, %xmm9
 ; SSE2-NEXT:    movq %rsi, %xmm4
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm4[0,1,0,1]
-; SSE2-NEXT:    pxor %xmm0, %xmm10
-; SSE2-NEXT:    pxor %xmm0, %xmm4
-; SSE2-NEXT:    movdqa %xmm4, %xmm5
-; SSE2-NEXT:    pcmpgtd %xmm10, %xmm5
-; SSE2-NEXT:    pshufd {{.*#+}} xmm11 = xmm5[0,0,2,2]
-; SSE2-NEXT:    pcmpeqd %xmm4, %xmm10
-; SSE2-NEXT:    pshufd {{.*#+}} xmm10 = xmm10[1,1,3,3]
-; SSE2-NEXT:    pand %xmm11, %xmm10
-; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm5[1,1,3,3]
-; SSE2-NEXT:    por %xmm10, %xmm5
 ; SSE2-NEXT:    pxor %xmm0, %xmm9
-; SSE2-NEXT:    movdqa %xmm4, %xmm10
-; SSE2-NEXT:    pcmpgtd %xmm9, %xmm10
-; SSE2-NEXT:    pshufd {{.*#+}} xmm11 = xmm10[0,0,2,2]
+; SSE2-NEXT:    pxor %xmm0, %xmm4
+; SSE2-NEXT:    movdqa %xmm4, %xmm6
+; SSE2-NEXT:    pcmpgtd %xmm9, %xmm6
+; SSE2-NEXT:    pshufd {{.*#+}} xmm10 = xmm6[0,0,2,2]
 ; SSE2-NEXT:    pcmpeqd %xmm4, %xmm9
-; SSE2-NEXT:    pshufd {{.*#+}} xmm12 = xmm9[1,1,3,3]
-; SSE2-NEXT:    pand %xmm11, %xmm12
-; SSE2-NEXT:    pshufd {{.*#+}} xmm9 = xmm10[1,1,3,3]
-; SSE2-NEXT:    por %xmm12, %xmm9
-; SSE2-NEXT:    packssdw %xmm5, %xmm9
+; SSE2-NEXT:    pshufd {{.*#+}} xmm9 = xmm9[1,1,3,3]
+; SSE2-NEXT:    pand %xmm10, %xmm9
+; SSE2-NEXT:    pshufd {{.*#+}} xmm6 = xmm6[1,1,3,3]
+; SSE2-NEXT:    por %xmm9, %xmm6
+; SSE2-NEXT:    pxor %xmm0, %xmm11
+; SSE2-NEXT:    movdqa %xmm4, %xmm9
+; SSE2-NEXT:    pcmpgtd %xmm11, %xmm9
+; SSE2-NEXT:    pshufd {{.*#+}} xmm10 = xmm9[0,0,2,2]
+; SSE2-NEXT:    pcmpeqd %xmm4, %xmm11
+; SSE2-NEXT:    pshufd {{.*#+}} xmm11 = xmm11[1,1,3,3]
+; SSE2-NEXT:    pand %xmm10, %xmm11
+; SSE2-NEXT:    pshufd {{.*#+}} xmm9 = xmm9[1,1,3,3]
+; SSE2-NEXT:    por %xmm11, %xmm9
+; SSE2-NEXT:    packssdw %xmm6, %xmm9
 ; SSE2-NEXT:    pxor %xmm0, %xmm8
-; SSE2-NEXT:    movdqa %xmm4, %xmm5
-; SSE2-NEXT:    pcmpgtd %xmm8, %xmm5
-; SSE2-NEXT:    pshufd {{.*#+}} xmm10 = xmm5[0,0,2,2]
+; SSE2-NEXT:    movdqa %xmm4, %xmm6
+; SSE2-NEXT:    pcmpgtd %xmm8, %xmm6
+; SSE2-NEXT:    pshufd {{.*#+}} xmm10 = xmm6[0,0,2,2]
 ; SSE2-NEXT:    pcmpeqd %xmm4, %xmm8
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm8 = xmm8[1,1,3,3]
 ; SSE2-NEXT:    pand %xmm10, %xmm8
-; SSE2-NEXT:    pshufd {{.*#+}} xmm10 = xmm5[1,1,3,3]
+; SSE2-NEXT:    pshufd {{.*#+}} xmm10 = xmm6[1,1,3,3]
 ; SSE2-NEXT:    por %xmm8, %xmm10
 ; SSE2-NEXT:    pxor %xmm0, %xmm7
-; SSE2-NEXT:    movdqa %xmm4, %xmm5
-; SSE2-NEXT:    pcmpgtd %xmm7, %xmm5
-; SSE2-NEXT:    pshufd {{.*#+}} xmm8 = xmm5[0,0,2,2]
+; SSE2-NEXT:    movdqa %xmm4, %xmm6
+; SSE2-NEXT:    pcmpgtd %xmm7, %xmm6
+; SSE2-NEXT:    pshufd {{.*#+}} xmm8 = xmm6[0,0,2,2]
 ; SSE2-NEXT:    pcmpeqd %xmm4, %xmm7
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm7 = xmm7[1,1,3,3]
 ; SSE2-NEXT:    pand %xmm8, %xmm7
-; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm5[1,1,3,3]
-; SSE2-NEXT:    por %xmm7, %xmm5
-; SSE2-NEXT:    packssdw %xmm10, %xmm5
-; SSE2-NEXT:    packssdw %xmm9, %xmm5
-; SSE2-NEXT:    pxor %xmm0, %xmm6
-; SSE2-NEXT:    movdqa %xmm4, %xmm7
-; SSE2-NEXT:    pcmpgtd %xmm6, %xmm7
-; SSE2-NEXT:    pshufd {{.*#+}} xmm8 = xmm7[0,0,2,2]
-; SSE2-NEXT:    pcmpeqd %xmm4, %xmm6
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm6 = xmm6[1,1,3,3]
-; SSE2-NEXT:    pand %xmm8, %xmm6
+; SSE2-NEXT:    por %xmm7, %xmm6
+; SSE2-NEXT:    packssdw %xmm10, %xmm6
+; SSE2-NEXT:    packssdw %xmm9, %xmm6
+; SSE2-NEXT:    pxor %xmm0, %xmm5
+; SSE2-NEXT:    movdqa %xmm4, %xmm7
+; SSE2-NEXT:    pcmpgtd %xmm5, %xmm7
+; SSE2-NEXT:    pshufd {{.*#+}} xmm8 = xmm7[0,0,2,2]
+; SSE2-NEXT:    pcmpeqd %xmm4, %xmm5
+; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm5[1,1,3,3]
+; SSE2-NEXT:    pand %xmm8, %xmm5
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm7 = xmm7[1,1,3,3]
-; SSE2-NEXT:    por %xmm6, %xmm7
+; SSE2-NEXT:    por %xmm5, %xmm7
 ; SSE2-NEXT:    pxor %xmm0, %xmm3
-; SSE2-NEXT:    movdqa %xmm4, %xmm6
-; SSE2-NEXT:    pcmpgtd %xmm3, %xmm6
-; SSE2-NEXT:    pshufd {{.*#+}} xmm8 = xmm6[0,0,2,2]
+; SSE2-NEXT:    movdqa %xmm4, %xmm5
+; SSE2-NEXT:    pcmpgtd %xmm3, %xmm5
+; SSE2-NEXT:    pshufd {{.*#+}} xmm8 = xmm5[0,0,2,2]
 ; SSE2-NEXT:    pcmpeqd %xmm4, %xmm3
-; SSE2-NEXT:    pshufd {{.*#+}} xmm9 = xmm3[1,1,3,3]
-; SSE2-NEXT:    pand %xmm8, %xmm9
-; SSE2-NEXT:    pshufd {{.*#+}} xmm3 = xmm6[1,1,3,3]
-; SSE2-NEXT:    por %xmm9, %xmm3
-; SSE2-NEXT:    packssdw %xmm7, %xmm3
+; SSE2-NEXT:    pshufd {{.*#+}} xmm3 = xmm3[1,1,3,3]
+; SSE2-NEXT:    pand %xmm8, %xmm3
+; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm5[1,1,3,3]
+; SSE2-NEXT:    por %xmm3, %xmm5
+; SSE2-NEXT:    packssdw %xmm7, %xmm5
 ; SSE2-NEXT:    pxor %xmm0, %xmm2
-; SSE2-NEXT:    movdqa %xmm4, %xmm6
-; SSE2-NEXT:    pcmpgtd %xmm2, %xmm6
-; SSE2-NEXT:    pshufd {{.*#+}} xmm7 = xmm6[0,0,2,2]
+; SSE2-NEXT:    movdqa %xmm4, %xmm3
+; SSE2-NEXT:    pcmpgtd %xmm2, %xmm3
+; SSE2-NEXT:    pshufd {{.*#+}} xmm7 = xmm3[0,0,2,2]
 ; SSE2-NEXT:    pcmpeqd %xmm4, %xmm2
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm2 = xmm2[1,1,3,3]
 ; SSE2-NEXT:    pand %xmm7, %xmm2
-; SSE2-NEXT:    pshufd {{.*#+}} xmm6 = xmm6[1,1,3,3]
-; SSE2-NEXT:    por %xmm2, %xmm6
+; SSE2-NEXT:    pshufd {{.*#+}} xmm3 = xmm3[1,1,3,3]
+; SSE2-NEXT:    por %xmm2, %xmm3
 ; SSE2-NEXT:    pxor %xmm0, %xmm1
 ; SSE2-NEXT:    movdqa %xmm4, %xmm0
 ; SSE2-NEXT:    pcmpgtd %xmm1, %xmm0
@@ -1586,9 +1586,9 @@ define <16 x i1> @lane_mask_v16i1_i64(i64 %index, i64 %TC) {
 ; SSE2-NEXT:    pand %xmm2, %xmm1
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[1,1,3,3]
 ; SSE2-NEXT:    por %xmm1, %xmm0
-; SSE2-NEXT:    packssdw %xmm6, %xmm0
 ; SSE2-NEXT:    packssdw %xmm3, %xmm0
-; SSE2-NEXT:    packsswb %xmm5, %xmm0
+; SSE2-NEXT:    packssdw %xmm5, %xmm0
+; SSE2-NEXT:    packsswb %xmm6, %xmm0
 ; SSE2-NEXT:    retq
 ;
 ; SSE42-LABEL: lane_mask_v16i1_i64:
@@ -1633,43 +1633,43 @@ define <16 x i1> @lane_mask_v16i1_i64(i64 %index, i64 %TC) {
 ; SSE42-NEXT:    movdqa %xmm4, %xmm7
 ; SSE42-NEXT:    pcmpgtq %xmm9, %xmm7
 ; SSE42-NEXT:    por %xmm8, %xmm7
-; SSE42-NEXT:    movdqa {{.*#+}} xmm9 = [10,11]
-; SSE42-NEXT:    paddq %xmm0, %xmm9
-; SSE42-NEXT:    movdqa %xmm9, %xmm10
-; SSE42-NEXT:    pxor %xmm1, %xmm10
-; SSE42-NEXT:    movdqa %xmm4, %xmm8
-; SSE42-NEXT:    pcmpgtq %xmm10, %xmm8
-; SSE42-NEXT:    por %xmm9, %xmm8
-; SSE42-NEXT:    movdqa {{.*#+}} xmm9 = [12,13]
-; SSE42-NEXT:    paddq %xmm0, %xmm9
-; SSE42-NEXT:    movdqa %xmm9, %xmm10
-; SSE42-NEXT:    pxor %xmm1, %xmm10
-; SSE42-NEXT:    movdqa %xmm4, %xmm11
-; SSE42-NEXT:    pcmpgtq %xmm10, %xmm11
-; SSE42-NEXT:    por %xmm9, %xmm11
-; SSE42-NEXT:    paddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [14,15]
-; SSE42-NEXT:    movdqa %xmm0, %xmm9
+; SSE42-NEXT:    movdqa {{.*#+}} xmm8 = [10,11]
+; SSE42-NEXT:    paddq %xmm0, %xmm8
+; SSE42-NEXT:    movdqa %xmm8, %xmm9
 ; SSE42-NEXT:    pxor %xmm1, %xmm9
-; SSE42-NEXT:    pcmpgtq %xmm9, %xmm4
+; SSE42-NEXT:    movdqa %xmm4, %xmm10
+; SSE42-NEXT:    pcmpgtq %xmm9, %xmm10
+; SSE42-NEXT:    por %xmm8, %xmm10
+; SSE42-NEXT:    movdqa {{.*#+}} xmm8 = [12,13]
+; SSE42-NEXT:    paddq %xmm0, %xmm8
+; SSE42-NEXT:    movdqa %xmm8, %xmm9
+; SSE42-NEXT:    pxor %xmm1, %xmm9
+; SSE42-NEXT:    movdqa %xmm4, %xmm11
+; SSE42-NEXT:    pcmpgtq %xmm9, %xmm11
+; SSE42-NEXT:    por %xmm8, %xmm11
+; SSE42-NEXT:    paddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [14,15]
+; SSE42-NEXT:    movdqa %xmm0, %xmm8
+; SSE42-NEXT:    pxor %xmm1, %xmm8
+; SSE42-NEXT:    pcmpgtq %xmm8, %xmm4
 ; SSE42-NEXT:    por %xmm0, %xmm4
 ; SSE42-NEXT:    movq %rsi, %xmm0
 ; SSE42-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[0,1,0,1]
 ; SSE42-NEXT:    pxor %xmm1, %xmm4
 ; SSE42-NEXT:    pxor %xmm1, %xmm0
-; SSE42-NEXT:    movdqa %xmm0, %xmm9
-; SSE42-NEXT:    pcmpgtq %xmm4, %xmm9
+; SSE42-NEXT:    movdqa %xmm0, %xmm8
+; SSE42-NEXT:    pcmpgtq %xmm4, %xmm8
 ; SSE42-NEXT:    pxor %xmm1, %xmm11
 ; SSE42-NEXT:    movdqa %xmm0, %xmm4
 ; SSE42-NEXT:    pcmpgtq %xmm11, %xmm4
-; SSE42-NEXT:    packssdw %xmm9, %xmm4
-; SSE42-NEXT:    pxor %xmm1, %xmm8
-; SSE42-NEXT:    movdqa %xmm0, %xmm9
-; SSE42-NEXT:    pcmpgtq %xmm8, %xmm9
-; SSE42-NEXT:    pxor %xmm1, %xmm7
+; SSE42-NEXT:    packssdw %xmm8, %xmm4
+; SSE42-NEXT:    pxor %xmm1, %xmm10
 ; SSE42-NEXT:    movdqa %xmm0, %xmm8
-; SSE42-NEXT:    pcmpgtq %xmm7, %xmm8
-; SSE42-NEXT:    packssdw %xmm9, %xmm8
-; SSE42-NEXT:    packssdw %xmm4, %xmm8
+; SSE42-NEXT:    pcmpgtq %xmm10, %xmm8
+; SSE42-NEXT:    pxor %xmm1, %xmm7
+; SSE42-NEXT:    movdqa %xmm0, %xmm9
+; SSE42-NEXT:    pcmpgtq %xmm7, %xmm9
+; SSE42-NEXT:    packssdw %xmm8, %xmm9
+; SSE42-NEXT:    packssdw %xmm4, %xmm9
 ; SSE42-NEXT:    pxor %xmm1, %xmm6
 ; SSE42-NEXT:    movdqa %xmm0, %xmm4
 ; SSE42-NEXT:    pcmpgtq %xmm6, %xmm4
@@ -1684,7 +1684,7 @@ define <16 x i1> @lane_mask_v16i1_i64(i64 %index, i64 %TC) {
 ; SSE42-NEXT:    pcmpgtq %xmm2, %xmm0
 ; SSE42-NEXT:    packssdw %xmm4, %xmm0
 ; SSE42-NEXT:    packssdw %xmm6, %xmm0
-; SSE42-NEXT:    packsswb %xmm8, %xmm0
+; SSE42-NEXT:    packsswb %xmm9, %xmm0
 ; SSE42-NEXT:    retq
 ;
 ; AVX2-LABEL: lane_mask_v16i1_i64:
@@ -1735,7 +1735,7 @@ define <16 x i1> @lane_mask_v16i1_i64(i64 %index, i64 %TC) {
 ; AVX512:       # %bb.0:
 ; AVX512-NEXT:    xorl %eax, %eax
 ; AVX512-NEXT:    subq %rdi, %rsi
-; AVX512-NEXT:    cmovaq %rsi, %rax
+; AVX512-NEXT:    cmovaeq %rsi, %rax
 ; AVX512-NEXT:    cmpq $16, %rax
 ; AVX512-NEXT:    movl $16, %ecx
 ; AVX512-NEXT:    cmovbq %rax, %rcx
@@ -2136,184 +2136,184 @@ define <32 x i1> @lane_mask_v32i1_i64(i64 %index, i64 %TC) {
 ; SSE42:       # %bb.0:
 ; SSE42-NEXT:    movq %rdi, %rax
 ; SSE42-NEXT:    movq %rsi, %xmm0
-; SSE42-NEXT:    pshufd {{.*#+}} xmm2 = xmm0[0,1,0,1]
-; SSE42-NEXT:    movdqa {{.*#+}} xmm1 = [9223372036854775808,9223372036854775808]
-; SSE42-NEXT:    movdqa %xmm2, %xmm0
-; SSE42-NEXT:    pxor %xmm1, %xmm0
+; SSE42-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[0,1,0,1]
+; SSE42-NEXT:    movdqa {{.*#+}} xmm0 = [9223372036854775808,9223372036854775808]
+; SSE42-NEXT:    movdqa %xmm1, %xmm2
+; SSE42-NEXT:    pxor %xmm0, %xmm2
 ; SSE42-NEXT:    movdqa {{.*#+}} xmm3 = [14,15]
-; SSE42-NEXT:    paddq %xmm2, %xmm3
+; SSE42-NEXT:    paddq %xmm1, %xmm3
 ; SSE42-NEXT:    movdqa %xmm3, %xmm4
-; SSE42-NEXT:    pxor %xmm1, %xmm4
-; SSE42-NEXT:    movdqa %xmm0, %xmm5
+; SSE42-NEXT:    pxor %xmm0, %xmm4
+; SSE42-NEXT:    movdqa %xmm2, %xmm5
 ; SSE42-NEXT:    pcmpgtq %xmm4, %xmm5
 ; SSE42-NEXT:    por %xmm3, %xmm5
-; SSE42-NEXT:    pxor %xmm1, %xmm5
+; SSE42-NEXT:    pxor %xmm0, %xmm5
 ; SSE42-NEXT:    movq %rdx, %xmm3
 ; SSE42-NEXT:    pshufd {{.*#+}} xmm3 = xmm3[0,1,0,1]
-; SSE42-NEXT:    pxor %xmm1, %xmm3
+; SSE42-NEXT:    pxor %xmm0, %xmm3
 ; SSE42-NEXT:    movdqa %xmm3, %xmm4
 ; SSE42-NEXT:    pcmpgtq %xmm5, %xmm4
 ; SSE42-NEXT:    movdqa {{.*#+}} xmm5 = [12,13]
-; SSE42-NEXT:    paddq %xmm2, %xmm5
+; SSE42-NEXT:    paddq %xmm1, %xmm5
 ; SSE42-NEXT:    movdqa %xmm5, %xmm6
-; SSE42-NEXT:    pxor %xmm1, %xmm6
-; SSE42-NEXT:    movdqa %xmm0, %xmm7
+; SSE42-NEXT:    pxor %xmm0, %xmm6
+; SSE42-NEXT:    movdqa %xmm2, %xmm7
 ; SSE42-NEXT:    pcmpgtq %xmm6, %xmm7
 ; SSE42-NEXT:    por %xmm5, %xmm7
-; SSE42-NEXT:    pxor %xmm1, %xmm7
+; SSE42-NEXT:    pxor %xmm0, %xmm7
 ; SSE42-NEXT:    movdqa %xmm3, %xmm5
 ; SSE42-NEXT:    pcmpgtq %xmm7, %xmm5
 ; SSE42-NEXT:    packssdw %xmm4, %xmm5
 ; SSE42-NEXT:    movdqa {{.*#+}} xmm4 = [10,11]
-; SSE42-NEXT:    paddq %xmm2, %xmm4
+; SSE42-NEXT:    paddq %xmm1, %xmm4
 ; SSE42-NEXT:    movdqa %xmm4, %xmm6
-; SSE42-NEXT:    pxor %xmm1, %xmm6
-; SSE42-NEXT:    movdqa %xmm0, %xmm7
+; SSE42-NEXT:    pxor %xmm0, %xmm6
+; SSE42-NEXT:    movdqa %xmm2, %xmm7
 ; SSE42-NEXT:    pcmpgtq %xmm6, %xmm7
 ; SSE42-NEXT:    por %xmm4, %xmm7
-; SSE42-NEXT:    pxor %xmm1, %xmm7
+; SSE42-NEXT:    pxor %xmm0, %xmm7
 ; SSE42-NEXT:    movdqa %xmm3, %xmm6
 ; SSE42-NEXT:    pcmpgtq %xmm7, %xmm6
 ; SSE42-NEXT:    movdqa {{.*#+}} xmm4 = [8,9]
-; SSE42-NEXT:    paddq %xmm2, %xmm4
+; SSE42-NEXT:    paddq %xmm1, %xmm4
 ; SSE42-NEXT:    movdqa %xmm4, %xmm7
-; SSE42-NEXT:    pxor %xmm1, %xmm7
-; SSE42-NEXT:    movdqa %xmm0, %xmm8
+; SSE42-NEXT:    pxor %xmm0, %xmm7
+; SSE42-NEXT:    movdqa %xmm2, %xmm8
 ; SSE42-NEXT:    pcmpgtq %xmm7, %xmm8
 ; SSE42-NEXT:    por %xmm4, %xmm8
-; SSE42-NEXT:    pxor %xmm1, %xmm8
+; SSE42-NEXT:    pxor %xmm0, %xmm8
 ; SSE42-NEXT:    movdqa %xmm3, %xmm4
 ; SSE42-NEXT:    pcmpgtq %xmm8, %xmm4
 ; SSE42-NEXT:    packssdw %xmm6, %xmm4
 ; SSE42-NEXT:    packssdw %xmm5, %xmm4
 ; SSE42-NEXT:    movdqa {{.*#+}} xmm5 = [6,7]
-; SSE42-NEXT:    paddq %xmm2, %xmm5
+; SSE42-NEXT:    paddq %xmm1, %xmm5
 ; SSE42-NEXT:    movdqa %xmm5, %xmm6
-; SSE42-NEXT:    pxor %xmm1, %xmm6
-; SSE42-NEXT:    movdqa %xmm0, %xmm7
+; SSE42-NEXT:    pxor %xmm0, %xmm6
+; SSE42-NEXT:    movdqa %xmm2, %xmm7
 ; SSE42-NEXT:    pcmpgtq %xmm6, %xmm7
 ; SSE42-NEXT:    por %xmm5, %xmm7
-; SSE42-NEXT:    pxor %xmm1, %xmm7
-; SSE42-NEXT:    movdqa %xmm3, %xmm6
-; SSE42-NEXT:    pcmpgtq %xmm7, %xmm6
-; SSE42-NEXT:    movdqa {{.*#+}} xmm5 = [4,5]
-; SSE42-NEXT:    paddq %xmm2, %xmm5
-; SSE42-NEXT:    movdqa %xmm5, %xmm7
-; SSE42-NEXT:    pxor %xmm1, %xmm7
-; SSE42-NEXT:    movdqa %xmm0, %xmm8
-; SSE42-NEXT:    pcmpgtq %xmm7, %xmm8
-; SSE42-NEXT:    por %xmm5, %xmm8
-; SSE42-NEXT:    pxor %xmm1, %xmm8
+; SSE42-NEXT:    pxor %xmm0, %xmm7
 ; SSE42-NEXT:    movdqa %xmm3, %xmm5
-; SSE42-NEXT:    pcmpgtq %xmm8, %xmm5
-; SSE42-NEXT:    packssdw %xmm6, %xmm5
-; SSE42-NEXT:    movdqa {{.*#+}} xmm6 = [2,3]
-; SSE42-NEXT:    paddq %xmm2, %xmm6
+; SSE42-NEXT:    pcmpgtq %xmm7, %xmm5
+; SSE42-NEXT:    movdqa {{.*#+}} xmm6 = [4,5]
+; SSE42-NEXT:    paddq %xmm1, %xmm6
 ; SSE42-NEXT:    movdqa %xmm6, %xmm7
-; SSE42-NEXT:    pxor %xmm1, %xmm7
-; SSE42-NEXT:    movdqa %xmm0, %xmm8
+; SSE42-NEXT:    pxor %xmm0, %xmm7
+; SSE42-NEXT:    movdqa %xmm2, %xmm8
 ; SSE42-NEXT:    pcmpgtq %xmm7, %xmm8
 ; SSE42-NEXT:    por %xmm6, %xmm8
-; SSE42-NEXT:    pxor %xmm1, %xmm8
+; SSE42-NEXT:    pxor %xmm0, %xmm8
 ; SSE42-NEXT:    movdqa %xmm3, %xmm6
 ; SSE42-NEXT:    pcmpgtq %xmm8, %xmm6
+; SSE42-NEXT:    packssdw %xmm5, %xmm6
+; SSE42-NEXT:    movdqa {{.*#+}} xmm5 = [2,3]
+; SSE42-NEXT:    paddq %xmm1, %xmm5
+; SSE42-NEXT:    movdqa %xmm5, %xmm7
+; SSE42-NEXT:    pxor %xmm0, %xmm7
+; SSE42-NEXT:    movdqa %xmm2, %xmm8
+; SSE42-NEXT:    pcmpgtq %xmm7, %xmm8
+; SSE42-NEXT:    por %xmm5, %xmm8
+; SSE42-NEXT:    pxor %xmm0, %xmm8
+; SSE42-NEXT:    movdqa %xmm3, %xmm5
+; SSE42-NEXT:    pcmpgtq %xmm8, %xmm5
 ; SSE42-NEXT:    movdqa {{.*#+}} xmm7 = [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0]
-; SSE42-NEXT:    paddq %xmm2, %xmm7
+; SSE42-NEXT:    paddq %xmm1, %xmm7
 ; SSE42-NEXT:    movdqa %xmm7, %xmm8
-; SSE42-NEXT:    pxor %xmm1, %xmm8
-; SSE42-NEXT:    movdqa %xmm0, %xmm9
+; SSE42-NEXT:    pxor %xmm0, %xmm8
+; SSE42-NEXT:    movdqa %xmm2, %xmm9
 ; SSE42-NEXT:    pcmpgtq %xmm8, %xmm9
 ; SSE42-NEXT:    por %xmm7, %xmm9
-; SSE42-NEXT:    pxor %xmm1, %xmm9
+; SSE42-NEXT:    pxor %xmm0, %xmm9
 ; SSE42-NEXT:    movdqa %xmm3, %xmm7
 ; SSE42-NEXT:    pcmpgtq %xmm9, %xmm7
-; SSE42-NEXT:    packssdw %xmm6, %xmm7
 ; SSE42-NEXT:    packssdw %xmm5, %xmm7
+; SSE42-NEXT:    packssdw %xmm6, %xmm7
 ; SSE42-NEXT:    packsswb %xmm4, %xmm7
 ; SSE42-NEXT:    pmovmskb %xmm7, %ecx
 ; SSE42-NEXT:    movdqa {{.*#+}} xmm4 = [30,31]
-; SSE42-NEXT:    paddq %xmm2, %xmm4
+; SSE42-NEXT:    paddq %xmm1, %xmm4
 ; SSE42-NEXT:    movdqa %xmm4, %xmm5
-; SSE42-NEXT:    pxor %xmm1, %xmm5
-; SSE42-NEXT:    movdqa %xmm0, %xmm6
+; SSE42-NEXT:    pxor %xmm0, %xmm5
+; SSE42-NEXT:    movdqa %xmm2, %xmm6
 ; SSE42-NEXT:    pcmpgtq %xmm5, %xmm6
 ; SSE42-NEXT:    por %xmm4, %xmm6
-; SSE42-NEXT:    pxor %xmm1, %xmm6
+; SSE42-NEXT:    pxor %xmm0, %xmm6
 ; SSE42-NEXT:    movdqa %xmm3, %xmm4
 ; SSE42-NEXT:    pcmpgtq %xmm6, %xmm4
 ; SSE42-NEXT:    movdqa {{.*#+}} xmm5 = [28,29]
-; SSE42-NEXT:    paddq %xmm2, %xmm5
+; SSE42-NEXT:    paddq %xmm1, %xmm5
 ; SSE42-NEXT:    movdqa %xmm5, %xmm6
-; SSE42-NEXT:    pxor %xmm1, %xmm6
-; SSE42-NEXT:    movdqa %xmm0, %xmm7
+; SSE42-NEXT:    pxor %xmm0, %xmm6
+; SSE42-NEXT:    movdqa %xmm2, %xmm7
 ; SSE42-NEXT:    pcmpgtq %xmm6, %xmm7
 ; SSE42-NEXT:    por %xmm5, %xmm7
-; SSE42-NEXT:    pxor %xmm1, %xmm7
+; SSE42-NEXT:    pxor %xmm0, %xmm7
 ; SSE42-NEXT:    movdqa %xmm3, %xmm5
 ; SSE42-NEXT:    pcmpgtq %xmm7, %xmm5
 ; SSE42-NEXT:    packssdw %xmm4, %xmm5
 ; SSE42-NEXT:    movdqa {{.*#+}} xmm4 = [26,27]
-; SSE42-NEXT:    paddq %xmm2, %xmm4
+; SSE42-NEXT:    paddq %xmm1, %xmm4
 ; SSE42-NEXT:    movdqa %xmm4, %xmm6
-; SSE42-NEXT:    pxor %xmm1, %xmm6
-; SSE42-NEXT:    movdqa %xmm0, %xmm7
+; SSE42-NEXT:    pxor %xmm0, %xmm6
+; SSE42-NEXT:    movdqa %xmm2, %xmm7
 ; SSE42-NEXT:    pcmpgtq %xmm6, %xmm7
 ; SSE42-NEXT:    por %xmm4, %xmm7
-; SSE42-NEXT:    pxor %xmm1, %xmm7
+; SSE42-NEXT:    pxor %xmm0, %xmm7
 ; SSE42-NEXT:    movdqa %xmm3, %xmm6
 ; SSE42-NEXT:    pcmpgtq %xmm7, %xmm6
 ; SSE42-NEXT:    movdqa {{.*#+}} xmm4 = [24,25]
-; SSE42-NEXT:    paddq %xmm2, %xmm4
+; SSE42-NEXT:    paddq %xmm1, %xmm4
 ; SSE42-NEXT:    movdqa %xmm4, %xmm7
-; SSE42-NEXT:    pxor %xmm1, %xmm7
-; SSE42-NEXT:    movdqa %xmm0, %xmm8
+; SSE42-NEXT:    pxor %xmm0, %xmm7
+; SSE42-NEXT:    movdqa %xmm2, %xmm8
 ; SSE42-NEXT:    pcmpgtq %xmm7, %xmm8
 ; SSE42-NEXT:    por %xmm4, %xmm8
-; SSE42-NEXT:    pxor %xmm1, %xmm8
+; SSE42-NEXT:    pxor %xmm0, %xmm8
 ; SSE42-NEXT:    movdqa %xmm3, %xmm4
 ; SSE42-NEXT:    pcmpgtq %xmm8, %xmm4
 ; SSE42-NEXT:    packssdw %xmm6, %xmm4
 ; SSE42-NEXT:    packssdw %xmm5, %xmm4
 ; SSE42-NEXT:    movdqa {{.*#+}} xmm5 = [22,23]
-; SSE42-NEXT:    paddq %xmm2, %xmm5
+; SSE42-NEXT:    paddq %xmm1, %xmm5
 ; SSE42-NEXT:    movdqa %xmm5, %xmm6
-; SSE42-NEXT:    pxor %xmm1, %xmm6
-; SSE42-NEXT:    movdqa %xmm0, %xmm7
+; SSE42-NEXT:    pxor %xmm0, %xmm6
+; SSE42-NEXT:    movdqa %xmm2, %xmm7
 ; SSE42-NEXT:    pcmpgtq %xmm6, %xmm7
 ; SSE42-NEXT:    por %xmm5, %xmm7
-; SSE42-NEXT:    pxor %xmm1, %xmm7
-; SSE42-NEXT:    movdqa %xmm3, %xmm6
-; SSE42-NEXT:    pcmpgtq %xmm7, %xmm6
-; SSE42-NEXT:    movdqa {{.*#+}} xmm5 = [20,21]
-; SSE42-NEXT:    paddq %xmm2, %xmm5
-; SSE42-NEXT:    movdqa %xmm5, %xmm7
-; SSE42-NEXT:    pxor %xmm1, %xmm7
-; SSE42-NEXT:    movdqa %xmm0, %xmm8
-; SSE42-NEXT:    pcmpgtq %xmm7, %xmm8
-; SSE42-NEXT:    por %xmm5, %xmm8
-; SSE42-NEXT:    pxor %xmm1, %xmm8
+; SSE42-NEXT:    pxor %xmm0, %xmm7
 ; SSE42-NEXT:    movdqa %xmm3, %xmm5
-; SSE42-NEXT:    pcmpgtq %xmm8, %xmm5
-; SSE42-NEXT:    packssdw %xmm6, %xmm5
-; SSE42-NEXT:    movdqa {{.*#+}} xmm6 = [18,19]
-; SSE42-NEXT:    paddq %xmm2, %xmm6
+; SSE42-NEXT:    pcmpgtq %xmm7, %xmm5
+; SSE42-NEXT:    movdqa {{.*#+}} xmm6 = [20,21]
+; SSE42-NEXT:    paddq %xmm1, %xmm6
 ; SSE42-NEXT:    movdqa %xmm6, %xmm7
-; SSE42-NEXT:    pxor %xmm1, %xmm7
-; SSE42-NEXT:    movdqa %xmm0, %xmm8
+; SSE42-NEXT:    pxor %xmm0, %xmm7
+; SSE42-NEXT:    movdqa %xmm2, %xmm8
 ; SSE42-NEXT:    pcmpgtq %xmm7, %xmm8
 ; SSE42-NEXT:    por %xmm6, %xmm8
-; SSE42-NEXT:    pxor %xmm1, %xmm8
+; SSE42-NEXT:    pxor %xmm0, %xmm8
 ; SSE42-NEXT:    movdqa %xmm3, %xmm6
 ; SSE42-NEXT:    pcmpgtq %xmm8, %xmm6
-; SSE42-NEXT:    paddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2 # [16,17]
-; SSE42-NEXT:    movdqa %xmm2, %xmm7
-; SSE42-NEXT:    pxor %xmm1, %xmm7
-; SSE42-NEXT:    pcmpgtq %xmm7, %xmm0
-; SSE42-NEXT:    por %xmm2, %xmm0
-; SSE42-NEXT:    pxor %xmm1, %xmm0
-; SSE42-NEXT:    pcmpgtq %xmm0, %xmm3
-; SSE42-NEXT:    packssdw %xmm6, %xmm3
+; SSE42-NEXT:    packssdw %xmm5, %xmm6
+; SSE42-NEXT:    movdqa {{.*#+}} xmm5 = [18,19]
+; SSE42-NEXT:    paddq %xmm1, %xmm5
+; SSE42-NEXT:    movdqa %xmm5, %xmm7
+; SSE42-NEXT:    pxor %xmm0, %xmm7
+; SSE42-NEXT:    movdqa %xmm2, %xmm8
+; SSE42-NEXT:    pcmpgtq %xmm7, %xmm8
+; SSE42-NEXT:    por %xmm5, %xmm8
+; SSE42-NEXT:    pxor %xmm0, %xmm8
+; SSE42-NEXT:    movdqa %xmm3, %xmm5
+; SSE42-NEXT:    pcmpgtq %xmm8, %xmm5
+; SSE42-NEXT:    paddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1 # [16,17]
+; SSE42-NEXT:    movdqa %xmm1, %xmm7
+; SSE42-NEXT:    pxor %xmm0, %xmm7
+; SSE42-NEXT:    pcmpgtq %xmm7, %xmm2
+; SSE42-NEXT:    por %xmm1, %xmm2
+; SSE42-NEXT:    pxor %xmm0, %xmm2
+; SSE42-NEXT:    pcmpgtq %xmm2, %xmm3
 ; SSE42-NEXT:    packssdw %xmm5, %xmm3
+; SSE42-NEXT:    packssdw %xmm6, %xmm3
 ; SSE42-NEXT:    packsswb %xmm4, %xmm3
 ; SSE42-NEXT:    pmovmskb %xmm3, %edx
 ; SSE42-NEXT:    shll $16, %edx
@@ -2324,63 +2324,63 @@ define <32 x i1> @lane_mask_v32i1_i64(i64 %index, i64 %TC) {
 ; AVX2-LABEL: lane_mask_v32i1_i64:
 ; AVX2:       # %bb.0:
 ; AVX2-NEXT:    vmovq %rdi, %xmm0
-; AVX2-NEXT:    vpbroadcastq %xmm0, %ymm4
+; AVX2-NEXT:    vpbroadcastq %xmm0, %ymm5
 ; AVX2-NEXT:    vpbroadcastq {{.*#+}} ymm0 = [9223372036854775808,9223372036854775808,9223372036854775808,9223372036854775808]
-; AVX2-NEXT:    vpaddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm4, %ymm1 # [0,1,2,3]
-; AVX2-NEXT:    vpxor %ymm0, %ymm4, %ymm6
+; AVX2-NEXT:    vpaddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm5, %ymm1 # [0,1,2,3]
+; AVX2-NEXT:    vpxor %ymm0, %ymm5, %ymm6
 ; AVX2-NEXT:    vpxor %ymm0, %ymm1, %ymm2
 ; AVX2-NEXT:    vpcmpgtq %ymm2, %ymm6, %ymm2
 ; AVX2-NEXT:    vpor %ymm2, %ymm1, %ymm1
-; AVX2-NEXT:    vpaddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm4, %ymm2 # [4,5,6,7]
+; AVX2-NEXT:    vpaddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm5, %ymm2 # [4,5,6,7]
 ; AVX2-NEXT:    vpxor %ymm0, %ymm2, %ymm3
 ; AVX2-NEXT:    vpcmpgtq %ymm3, %ymm6, %ymm3
 ; AVX2-NEXT:    vpor %ymm3, %ymm2, %ymm2
-; AVX2-NEXT:    vpaddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm4, %ymm3 # [8,9,10,11]
-; AVX2-NEXT:    vpxor %ymm0, %ymm3, %ymm5
-; AVX2-NEXT:    vpcmpgtq %ymm5, %ymm6, %ymm5
-; AVX2-NEXT:    vpor %ymm5, %ymm3, %ymm3
-; AVX2-NEXT:    vpaddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm4, %ymm5 # [12,13,14,15]
-; AVX2-NEXT:    vpxor %ymm0, %ymm5, %ymm7
+; AVX2-NEXT:    vpaddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm5, %ymm3 # [8,9,10,11]
+; AVX2-NEXT:    vpxor %ymm0, %ymm3, %ymm4
+; AVX2-NEXT:    vpcmpgtq %ymm4, %ymm6, %ymm4
+; AVX2-NEXT:    vpor %ymm4, %ymm3, %ymm3
+; AVX2-NEXT:    vpaddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm5, %ymm4 # [12,13,14,15]
+; AVX2-NEXT:    vpxor %ymm0, %ymm4, %ymm7
 ; AVX2-NEXT:    vpcmpgtq %ymm7, %ymm6, %ymm7
-; AVX2-NEXT:    vpaddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm4, %ymm8 # [16,17,18,19]
-; AVX2-NEXT:    vpor %ymm7, %ymm5, %ymm5
+; AVX2-NEXT:    vpaddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm5, %ymm8 # [16,17,18,19]
+; AVX2-NEXT:    vpor %ymm7, %ymm4, %ymm4
 ; AVX2-NEXT:    vpxor %ymm0, %ymm8, %ymm7
 ; AVX2-NEXT:    vpcmpgtq %ymm7, %ymm6, %ymm7
 ; AVX2-NEXT:    vpor %ymm7, %ymm8, %ymm7
-; AVX2-NEXT:    vpaddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm4, %ymm8 # [20,21,22,23]
+; AVX2-NEXT:    vpaddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm5, %ymm8 # [20,21,22,23]
 ; AVX2-NEXT:    vpxor %ymm0, %ymm8, %ymm9
 ; AVX2-NEXT:    vpcmpgtq %ymm9, %ymm6, %ymm9
 ; AVX2-NEXT:    vpor %ymm9, %ymm8, %ymm8
-; AVX2-NEXT:    vpaddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm4, %ymm9 # [24,25,26,27]
+; AVX2-NEXT:    vpaddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm5, %ymm9 # [24,25,26,27]
 ; AVX2-NEXT:    vpxor %ymm0, %ymm9, %ymm10
 ; AVX2-NEXT:    vpcmpgtq %ymm10, %ymm6, %ymm10
 ; AVX2-NEXT:    vpor %ymm10, %ymm9, %ymm9
-; AVX2-NEXT:    vpaddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm4, %ymm4 # [28,29,30,31]
-; AVX2-NEXT:    vpxor %ymm0, %ymm4, %ymm10
+; AVX2-NEXT:    vpaddq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm5, %ymm5 # [28,29,30,31]
+; AVX2-NEXT:    vpxor %ymm0, %ymm5, %ymm10
 ; AVX2-NEXT:    vpcmpgtq %ymm10, %ymm6, %ymm6
-; AVX2-NEXT:    vpor %ymm6, %ymm4, %ymm4
+; AVX2-NEXT:    vpor %ymm6, %ymm5, %ymm5
 ; AVX2-NEXT:    vmovq %rsi, %xmm6
 ; AVX2-NEXT:    vpbroadcastq %xmm6, %ymm6
-; AVX2-NEXT:    vpxor %ymm0, %ymm4, %ymm4
+; AVX2-NEXT:    vpxor %ymm0, %ymm5, %ymm5
 ; AVX2-NEXT:    vpxor %ymm0, %ymm6, %ymm6
-; AVX2-NEXT:    vpcmpgtq %ymm4, %ymm6, %ymm4
+; AVX2-NEXT:    vpcmpgtq %ymm5, %ymm6, %ymm5
 ; AVX2-NEXT:    vpxor %ymm0, %ymm9, %ymm9
 ; AVX2-NEXT:    vpcmpgtq %ymm9, %ymm6, %ymm9
-; AVX2-NEXT:    vpackssdw %ymm4, %ymm9, %ymm4
-; AVX2-NEXT:    vpermq {{.*#+}} ymm4 = ymm4[0,2,1,3]
+; AVX2-NEXT:    vpackssdw %ymm5, %ymm9, %ymm5
+; AVX2-NEXT:    vpermq {{.*#+}} ymm5 = ymm5[0,2,1,3]
 ; AVX2-NEXT:    vpxor %ymm0, %ymm8, %ymm8
 ; AVX2-NEXT:    vpcmpgtq %ymm8, %ymm6, %ymm8
 ; AVX2-NEXT:    vpxor %ymm0, %ymm7, %ymm7
 ; AVX2-NEXT:    vpcmpgtq %ymm7, %ymm6, %ymm7
 ; AVX2-NEXT:    vpackssdw %ymm8, %ymm7, %ymm7
 ; AVX2-NEXT:    vpermq {{.*#+}} ymm7 = ymm7[0,2,1,3]
-; AVX2-NEXT:    vpackssdw %ymm4, %ymm7, %ymm4
-; AVX2-NEXT:    vpermq {{.*#+}} ymm4 = ymm4[0,2,1,3]
-; AVX2-NEXT:    vpxor %ymm0, %ymm5, %ymm5
-; AVX2-NEXT:    vpcmpgtq %ymm5, %ymm6, %ymm5
+; AVX2-NEXT:    vpackssdw %ymm5, %ymm7, %ymm5
+; AVX2-NEXT:    vpermq {{.*#+}} ymm5 = ymm5[0,2,1,3]
+; AVX2-NEXT:    vpxor %ymm0, %ymm4, %ymm4
+; AVX2-NEXT:    vpcmpgtq %ymm4, %ymm6, %ymm4
 ; AVX2-NEXT:    vpxor %ymm0, %ymm3, %ymm3
 ; AVX2-NEXT:    vpcmpgtq %ymm3, %ymm6, %ymm3
-; AVX2-NEXT:    vpackssdw %ymm5, %ymm3, %ymm3
+; AVX2-NEXT:    vpackssdw %ymm4, %ymm3, %ymm3
 ; AVX2-NEXT:    vpermq {{.*#+}} ymm3 = ymm3[0,2,1,3]
 ; AVX2-NEXT:    vpxor %ymm0, %ymm2, %ymm2
 ; AVX2-NEXT:    vpcmpgtq %ymm2, %ymm6, %ymm2
@@ -2390,7 +2390,7 @@ define <32 x i1> @lane_mask_v32i1_i64(i64 %index, i64 %TC) {
 ; AVX2-NEXT:    vpermq {{.*#+}} ymm0 = ymm0[0,2,1,3]
 ; AVX2-NEXT:    vpackssdw %ymm3, %ymm0, %ymm0
 ; AVX2-NEXT:    vpermq {{.*#+}} ymm0 = ymm0[0,2,1,3]
-; AVX2-NEXT:    vpacksswb %ymm4, %ymm0, %ymm0
+; AVX2-NEXT:    vpacksswb %ymm5, %ymm0, %ymm0
 ; AVX2-NEXT:    vpermq {{.*#+}} ymm0 = ymm0[0,2,1,3]
 ; AVX2-NEXT:    retq
 ;
@@ -2398,7 +2398,7 @@ define <32 x i1> @lane_mask_v32i1_i64(i64 %index, i64 %TC) {
 ; AVX512:       # %bb.0:
 ; AVX512-NEXT:    xorl %eax, %eax
 ; AVX512-NEXT:    subq %rdi, %rsi
-; AVX512-NEXT:    cmovaq %rsi, %rax
+; AVX512-NEXT:    cmovaeq %rsi, %rax
 ; AVX512-NEXT:    cmpq $32, %rax
 ; AVX512-NEXT:    movl $32, %ecx
 ; AVX512-NEXT:    cmovbq %rax, %rcx
@@ -2416,7 +2416,7 @@ define <64 x i1> @lane_mask_v64i1_i64(i64 %index, i64 %TC) {
 ; SSE:       # %bb.0:
 ; SSE-NEXT:    xorl %eax, %eax
 ; SSE-NEXT:    subq %rsi, %rdx
-; SSE-NEXT:    cmovaq %rdx, %rax
+; SSE-NEXT:    cmovaeq %rdx, %rax
 ; SSE-NEXT:    cmpq $64, %rax
 ; SSE-NEXT:    movl $64, %ecx
 ; SSE-NEXT:    cmovbq %rax, %rcx
@@ -2432,7 +2432,7 @@ define <64 x i1> @lane_mask_v64i1_i64(i64 %index, i64 %TC) {
 ; AVX2:       # %bb.0:
 ; AVX2-NEXT:    xorl %eax, %eax
 ; AVX2-NEXT:    subq %rsi, %rdx
-; AVX2-NEXT:    cmovaq %rdx, %rax
+; AVX2-NEXT:    cmovaeq %rdx, %rax
 ; AVX2-NEXT:    cmpq $64, %rax
 ; AVX2-NEXT:    movl $64, %ecx
 ; AVX2-NEXT:    cmovbq %rax, %rcx
@@ -2446,7 +2446,7 @@ define <64 x i1> @lane_mask_v64i1_i64(i64 %index, i64 %TC) {
 ; AVX512:       # %bb.0:
 ; AVX512-NEXT:    xorl %eax, %eax
 ; AVX512-NEXT:    subq %rdi, %rsi
-; AVX512-NEXT:    cmovaq %rsi, %rax
+; AVX512-NEXT:    cmovaeq %rsi, %rax
 ; AVX512-NEXT:    cmpq $64, %rax
 ; AVX512-NEXT:    movl $64, %ecx
 ; AVX512-NEXT:    cmovbq %rax, %rcx
@@ -2661,43 +2661,43 @@ define <16 x i1> @lane_mask_v16i1_i64_zero(i64 %TC) {
 ; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm2[0,0,2,2]
 ; SSE2-NEXT:    pand %xmm1, %xmm4
-; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm2[1,1,3,3]
-; SSE2-NEXT:    por %xmm4, %xmm5
-; SSE2-NEXT:    movdqa %xmm0, %xmm2
-; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2
-; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm2[0,0,2,2]
-; SSE2-NEXT:    pand %xmm1, %xmm4
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm2 = xmm2[1,1,3,3]
 ; SSE2-NEXT:    por %xmm4, %xmm2
-; SSE2-NEXT:    packssdw %xmm5, %xmm2
-; SSE2-NEXT:    packssdw %xmm3, %xmm2
-; SSE2-NEXT:    movdqa %xmm0, %xmm3
-; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm3
-; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm3[0,0,2,2]
-; SSE2-NEXT:    pand %xmm1, %xmm4
-; SSE2-NEXT:    pshufd {{.*#+}} xmm3 = xmm3[1,1,3,3]
-; SSE2-NEXT:    por %xmm4, %xmm3
 ; SSE2-NEXT:    movdqa %xmm0, %xmm4
 ; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm4
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm4[0,0,2,2]
 ; SSE2-NEXT:    pand %xmm1, %xmm5
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm4[1,1,3,3]
 ; SSE2-NEXT:    por %xmm5, %xmm4
+; SSE2-NEXT:    packssdw %xmm2, %xmm4
 ; SSE2-NEXT:    packssdw %xmm3, %xmm4
+; SSE2-NEXT:    movdqa %xmm0, %xmm2
+; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2
+; SSE2-NEXT:    pshufd {{.*#+}} xmm3 = xmm2[0,0,2,2]
+; SSE2-NEXT:    pand %xmm1, %xmm3
+; SSE2-NEXT:    pshufd {{.*#+}} xmm2 = xmm2[1,1,3,3]
+; SSE2-NEXT:    por %xmm3, %xmm2
 ; SSE2-NEXT:    movdqa %xmm0, %xmm3
 ; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm3
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm3[0,0,2,2]
 ; SSE2-NEXT:    pand %xmm1, %xmm5
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm3 = xmm3[1,1,3,3]
 ; SSE2-NEXT:    por %xmm5, %xmm3
+; SSE2-NEXT:    packssdw %xmm2, %xmm3
+; SSE2-NEXT:    movdqa %xmm0, %xmm2
+; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2
+; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm2[0,0,2,2]
+; SSE2-NEXT:    pand %xmm1, %xmm5
+; SSE2-NEXT:    pshufd {{.*#+}} xmm2 = xmm2[1,1,3,3]
+; SSE2-NEXT:    por %xmm5, %xmm2
 ; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm0[0,0,2,2]
 ; SSE2-NEXT:    pand %xmm1, %xmm5
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[1,1,3,3]
 ; SSE2-NEXT:    por %xmm5, %xmm0
+; SSE2-NEXT:    packssdw %xmm2, %xmm0
 ; SSE2-NEXT:    packssdw %xmm3, %xmm0
-; SSE2-NEXT:    packssdw %xmm4, %xmm0
-; SSE2-NEXT:    packsswb %xmm2, %xmm0
+; SSE2-NEXT:    packsswb %xmm4, %xmm0
 ; SSE2-NEXT:    retq
 ;
 ; SSE42-LABEL: lane_mask_v16i1_i64_zero:
@@ -2790,44 +2790,44 @@ define <32 x i1> @lane_mask_v32i1_i64_zero(i64 %TC) {
 ; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm2[0,0,2,2]
 ; SSE2-NEXT:    pand %xmm1, %xmm4
-; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm2[1,1,3,3]
-; SSE2-NEXT:    por %xmm4, %xmm5
-; SSE2-NEXT:    movdqa %xmm0, %xmm2
-; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2
-; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm2[0,0,2,2]
-; SSE2-NEXT:    pand %xmm1, %xmm4
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm2 = xmm2[1,1,3,3]
 ; SSE2-NEXT:    por %xmm4, %xmm2
-; SSE2-NEXT:    packssdw %xmm5, %xmm2
-; SSE2-NEXT:    packssdw %xmm3, %xmm2
-; SSE2-NEXT:    movdqa %xmm0, %xmm3
-; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm3
-; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm3[0,0,2,2]
-; SSE2-NEXT:    pand %xmm1, %xmm4
-; SSE2-NEXT:    pshufd {{.*#+}} xmm3 = xmm3[1,1,3,3]
-; SSE2-NEXT:    por %xmm4, %xmm3
 ; SSE2-NEXT:    movdqa %xmm0, %xmm4
 ; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm4
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm4[0,0,2,2]
 ; SSE2-NEXT:    pand %xmm1, %xmm5
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm4[1,1,3,3]
 ; SSE2-NEXT:    por %xmm5, %xmm4
+; SSE2-NEXT:    packssdw %xmm2, %xmm4
 ; SSE2-NEXT:    packssdw %xmm3, %xmm4
+; SSE2-NEXT:    movdqa %xmm0, %xmm2
+; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2
+; SSE2-NEXT:    pshufd {{.*#+}} xmm3 = xmm2[0,0,2,2]
+; SSE2-NEXT:    pand %xmm1, %xmm3
+; SSE2-NEXT:    pshufd {{.*#+}} xmm2 = xmm2[1,1,3,3]
+; SSE2-NEXT:    por %xmm3, %xmm2
 ; SSE2-NEXT:    movdqa %xmm0, %xmm3
 ; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm3
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm3[0,0,2,2]
 ; SSE2-NEXT:    pand %xmm1, %xmm5
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm3 = xmm3[1,1,3,3]
+; SSE2-NEXT:    por %xmm5, %xmm3
+; SSE2-NEXT:    packssdw %xmm2, %xmm3
+; SSE2-NEXT:    movdqa %xmm0, %xmm2
+; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2
+; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm2[0,0,2,2]
+; SSE2-NEXT:    pand %xmm1, %xmm5
+; SSE2-NEXT:    pshufd {{.*#+}} xmm2 = xmm2[1,1,3,3]
 ; SSE2-NEXT:    movdqa %xmm0, %xmm6
 ; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm6
-; SSE2-NEXT:    por %xmm5, %xmm3
+; SSE2-NEXT:    por %xmm5, %xmm2
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm6[0,0,2,2]
 ; SSE2-NEXT:    pand %xmm1, %xmm5
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm6 = xmm6[1,1,3,3]
 ; SSE2-NEXT:    por %xmm5, %xmm6
+; SSE2-NEXT:    packssdw %xmm2, %xmm6
 ; SSE2-NEXT:    packssdw %xmm3, %xmm6
-; SSE2-NEXT:    packssdw %xmm4, %xmm6
-; SSE2-NEXT:    packsswb %xmm2, %xmm6
+; SSE2-NEXT:    packsswb %xmm4, %xmm6
 ; SSE2-NEXT:    pmovmskb %xmm6, %ecx
 ; SSE2-NEXT:    movdqa %xmm0, %xmm2
 ; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2
@@ -2846,43 +2846,43 @@ define <32 x i1> @lane_mask_v32i1_i64_zero(i64 %TC) {
 ; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm2[0,0,2,2]
 ; SSE2-NEXT:    pand %xmm1, %xmm4
-; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm2[1,1,3,3]
-; SSE2-NEXT:    por %xmm4, %xmm5
-; SSE2-NEXT:    movdqa %xmm0, %xmm2
-; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2
-; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm2[0,0,2,2]
-; SSE2-NEXT:    pand %xmm1, %xmm4
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm2 = xmm2[1,1,3,3]
 ; SSE2-NEXT:    por %xmm4, %xmm2
-; SSE2-NEXT:    packssdw %xmm5, %xmm2
-; SSE2-NEXT:    packssdw %xmm3, %xmm2
-; SSE2-NEXT:    movdqa %xmm0, %xmm3
-; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm3
-; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm3[0,0,2,2]
-; SSE2-NEXT:    pand %xmm1, %xmm4
-; SSE2-NEXT:    pshufd {{.*#+}} xmm3 = xmm3[1,1,3,3]
-; SSE2-NEXT:    por %xmm4, %xmm3
 ; SSE2-NEXT:    movdqa %xmm0, %xmm4
 ; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm4
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm4[0,0,2,2]
 ; SSE2-NEXT:    pand %xmm1, %xmm5
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm4[1,1,3,3]
 ; SSE2-NEXT:    por %xmm5, %xmm4
+; SSE2-NEXT:    packssdw %xmm2, %xmm4
 ; SSE2-NEXT:    packssdw %xmm3, %xmm4
+; SSE2-NEXT:    movdqa %xmm0, %xmm2
+; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2
+; SSE2-NEXT:    pshufd {{.*#+}} xmm3 = xmm2[0,0,2,2]
+; SSE2-NEXT:    pand %xmm1, %xmm3
+; SSE2-NEXT:    pshufd {{.*#+}} xmm2 = xmm2[1,1,3,3]
+; SSE2-NEXT:    por %xmm3, %xmm2
 ; SSE2-NEXT:    movdqa %xmm0, %xmm3
 ; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm3
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm3[0,0,2,2]
 ; SSE2-NEXT:    pand %xmm1, %xmm5
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm3 = xmm3[1,1,3,3]
 ; SSE2-NEXT:    por %xmm5, %xmm3
+; SSE2-NEXT:    packssdw %xmm2, %xmm3
+; SSE2-NEXT:    movdqa %xmm0, %xmm2
+; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2
+; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm2[0,0,2,2]
+; SSE2-NEXT:    pand %xmm1, %xmm5
+; SSE2-NEXT:    pshufd {{.*#+}} xmm2 = xmm2[1,1,3,3]
+; SSE2-NEXT:    por %xmm5, %xmm2
 ; SSE2-NEXT:    pcmpgtd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm5 = xmm0[0,0,2,2]
 ; SSE2-NEXT:    pand %xmm1, %xmm5
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[1,1,3,3]
 ; SSE2-NEXT:    por %xmm5, %xmm0
+; SSE2-NEXT:    packssdw %xmm2, %xmm0
 ; SSE2-NEXT:    packssdw %xmm3, %xmm0
-; SSE2-NEXT:    packssdw %xmm4, %xmm0
-; SSE2-NEXT:    packsswb %xmm2, %xmm0
+; SSE2-NEXT:    packsswb %xmm4, %xmm0
 ; SSE2-NEXT:    pmovmskb %xmm0, %edx
 ; SSE2-NEXT:    shll $16, %edx
 ; SSE2-NEXT:    orl %ecx, %edx
