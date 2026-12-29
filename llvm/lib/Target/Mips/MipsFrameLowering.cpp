@@ -66,7 +66,7 @@ using namespace llvm;
 // stack references (ObjectOffset) created to reference the function
 // arguments, are positive numbers relative to the stack pointer at the
 // calling point. Later, during eliminateFrameIndex, the stack size is
-// added to the offsets, making them the final location relative to the
+// added to the offsets, making them the final locations relative to the
 // stack pointer after stack allocation.
 //
 //===----------------------------------------------------------------------===//
