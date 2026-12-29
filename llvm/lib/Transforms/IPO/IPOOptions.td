@@ -29,7 +29,8 @@ let Condition = AssertsOnly in
 defm : ListField<"attributor-function-seed-allow-list", "StringRef",
   "Comma separated list of function names that are allowed to be seeded">;
 defm : ValueField<"attributor-max-initialization-chain-length", "unsigned", "1024",
-  "Maximal number of chained initializations (to avoid stack overflows)">;
+  "Maximum depth of chained initializations and nested initial updates, "
+  "each measured separately (to avoid stack overflows)">;
 // TODO: Determine a good default value.
 //
 // In the LLVM-TS and SPEC2006, 32 seems to not induce compile time overheads
