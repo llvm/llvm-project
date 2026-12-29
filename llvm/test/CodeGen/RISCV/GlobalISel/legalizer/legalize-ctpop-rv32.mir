@@ -33,10 +33,7 @@ body:             |
     ; RV32I-NEXT: [[ADD1:%[0-9]+]]:_(i32) = G_ADD [[LSHR2]], [[ADD]]
     ; RV32I-NEXT: [[C6:%[0-9]+]]:_(i32) = G_CONSTANT i32 15
     ; RV32I-NEXT: [[AND5:%[0-9]+]]:_(i32) = G_AND [[ADD1]], [[C6]]
-    ; RV32I-NEXT: [[C7:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
-    ; RV32I-NEXT: [[MUL:%[0-9]+]]:_(i32) = G_MUL [[AND5]], [[C]]
-    ; RV32I-NEXT: [[LSHR3:%[0-9]+]]:_(i32) = G_LSHR [[MUL]], [[C7]](i32)
-    ; RV32I-NEXT: $x10 = COPY [[LSHR3]](i32)
+    ; RV32I-NEXT: $x10 = COPY [[AND5]](i32)
     ; RV32I-NEXT: PseudoRET implicit $x10
     ;
     ; RV32ZBB-LABEL: name: ctpop_i8
