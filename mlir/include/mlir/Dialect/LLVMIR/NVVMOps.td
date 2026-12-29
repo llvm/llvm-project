@@ -4400,9 +4400,9 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOverrideAddrOp :
     Optional<I16>:$upperStride,
     Optional<AnyTypeOf<[I16, I32]>>:$multicastMask,
     Optional<I64>:$l2CacheHint,
+    DefaultValuedAttr<TMALoadModeAttr, "TMALoadMode::TILE">:$mode,
     OptionalAttr<CTAGroupKindAttr>:$group,
-    DefaultValuedAttr<ValidatePatternAttr, "ValidatePattern::NONE">:$validatePattern,
-    DefaultValuedAttr<TMALoadModeAttr, "TMALoadMode::TILE">:$mode);
+    DefaultValuedAttr<ValidatePatternAttr, "ValidatePattern::NONE">:$validatePattern);
 
   let summary = "Async bulk tensor copy from global to shared::cluster or "
                 "shared::cta memory with tensor-map field overrides";
@@ -4414,30 +4414,9 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOverrideAddrOp :
     `.override::*`. The destination is selected by the address space of
     `dstMem` (7 for shared::cluster, 3 for shared::cta).
 
-    The override variant is selected by which optional operands are provided:
-
-    - `override.addr` (`.override::global_address`): only `overrideAddr` is
-      given; the global base address from the tensor-map is replaced.
-      Supported in all the load modes.
-    - `override.addr.dim` (1D, `tile` only): `overrideAddr` plus `tensorSize`
-      (one element); also overrides the tensor global dimension.
-    - `override.addr.dim.stride` (2D-5D, `tile` only): `overrideAddr` plus
-      `tensorSize`, `lowerStride`, and `upperStride`; also overrides the
-      global dimensions and strides.
-
-    Each `tensorSize` element holds an 8-bit value in its low byte.
-    `lowerStride` holds one `i32` value per stride, and `upperStride` packs
-    one 4-bit value per stride, starting with the first stride in the least
-    significant nibble. The unused bits of `upperStride` must be zero. The
-    effective global stride is
-    `global_stride[i] = (lowerStride[i] + (upper[i] << 32)) << 4`, where
-    `upper[i]` is the i-th 4-bit value in `upperStride`.
-
-    `overrideAddr` must be 16-byte aligned, otherwise, a runtime error is
-    raised. The behavior is undefined unless the memory range
-    `[overrideAddr, overrideAddr + CU_DEVICE_ATTRIBUTE_TENSOR_MAP_LARGE_ALLOC_MIN_SIZE)`
-    is allocated and accessible during execution, and, with the
-    `override.addr.dim*` variants, all the `coordinates` are zero.
+    The `mode` attribute selects the load mode. The override variant is
+    similar to the `nvvm.cp.async.bulk.tensor.global.shared.cta.override` op,
+    except that `override.addr` is supported in all the load modes.
 
     The optional `multicastMask` (`i16` or `i32`) and `group` are supported
     only with shared::cluster; the `override.addr.dim*` variants require an
@@ -4446,8 +4425,7 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOverrideAddrOp :
     `nvvm.cp.async.bulk.tensor.shared.cluster.global`.
 
     The `validatePattern` attribute selects data-validity reporting for the
-    copy (`none` disables it); see `#nvvm.validate_pattern` for the supported
-    patterns and their requirements.
+    copy (`none` disables it).
 
     Examples:
     ```mlir
@@ -4477,9 +4455,9 @@ def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOverrideAddrOp :
       | `upper_stride` `[` $upperStride `]`
       | `multicast_mask` `=` $multicastMask
       | `l2_cache_hint` `=` $l2CacheHint
-      | `validate_pattern` `=` enum($validatePattern)
       | `mode` `=` enum($mode)
       | `group` `=` custom<CTAGroup>($group)
+      | `validate_pattern` `=` enum($validatePattern)
     )
     attr-dict `:` type($dstMem) `,` type($tmaDescriptor) `,` type($overrideAddr)
     (`,` type($multicastMask)^)?
