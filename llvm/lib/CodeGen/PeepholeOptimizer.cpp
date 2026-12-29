@@ -2143,8 +2143,8 @@ ValueTrackerResult ValueTracker::getNextSourceFromExtractSubreg() {
   if (!TII->getExtractSubregInputs(*Def, DefIdx, ExtractSubregInputReg))
     return ValueTrackerResult();
 
-  // The value is available in v0.sub0. If v0.subreg != 0, compose v0.subreg
-  // with sub0.
+  // The value is available in v0.sub0. If v0 has a subregister index, compose
+  // it with sub0.
   unsigned SubIdx = ExtractSubregInputReg.SubIdx;
   if (ExtractSubregInputReg.SubReg) {
     SubIdx = MRI.getTargetRegisterInfo()->composeSubRegIndices(
