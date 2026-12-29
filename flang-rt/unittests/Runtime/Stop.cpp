@@ -15,11 +15,13 @@
 #include "flang-rt/runtime/environment.h"
 #include "flang-rt/runtime/terminator.h"
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <gtest/gtest.h>
 #include <limits>
+#include <thread>
 #if defined(__unix__) || defined(__APPLE__)
 #include <pthread.h>
 #include <unistd.h>
@@ -148,7 +150,7 @@ TEST_F(TestProgramEnd, FatalSignalDoesNotBlockOnStderrLock) {
         pthread_t thread;
         pthread_create(&thread, nullptr, HoldStderrLockForever, nullptr);
         while (!stderrLockedByOtherThread)
-          usleep(1000);
+          std::this_thread::sleep_for(std::chrono::milliseconds(1));
         std::raise(SIGSEGV);
       },
       testing::KilledBySignal(SIGSEGV), "");

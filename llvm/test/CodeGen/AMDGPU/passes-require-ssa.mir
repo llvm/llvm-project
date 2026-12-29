@@ -1,0 +1,23 @@
+# REQUIRES: asserts
+# RUN: not llc -mtriple=amdgpu9.00 -passes=amdgpu-global-isel-divergence-lowering -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=si-fix-sgpr-copies -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=amdgpu9.00 -passes=si-fix-sgpr-copies -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=si-i1-copies -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=amdgpu9.00 -passes=si-i1-copies -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=si-peephole-sdwa -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=amdgpu9.00 -passes=si-peephole-sdwa -filetype=null %s 2>&1 | FileCheck %s
+
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function not_ssa.
+# CHECK-NEXT: Required properties: IsSSA
+# CHECK-NEXT: Current properties: NoPHIs, TracksLiveness{{$}}
+---
+name:            not_ssa
+body:             |
+  bb.0:
+    liveins: $vgpr0
+    %0:vgpr_32 = COPY $vgpr0
+    %0:vgpr_32 = COPY $vgpr0
+...
