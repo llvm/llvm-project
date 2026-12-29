@@ -5041,10 +5041,12 @@ OpFoldResult cir::VecCmpOp::fold(FoldAdaptor adaptor) {
 
   mlir::Type inputElemTy =
       mlir::cast<cir::VectorType>(lhsVecAttr.getType()).getElementType();
-  auto IntTy = mlir::dyn_cast<cir::IntType>(inputElemTy);
+  auto intTy = mlir::dyn_cast<cir::IntType>(inputElemTy);
   // FIXME: Fold vectors of bool too?
-  if (!IntTy)
+  if (!intTy)
     return {};
+
+  cir::VectorType resultTy = mlir::cast<cir::VectorType>(getType());
 
   cir::CmpOpKind opKind = adaptor.getKind();
   mlir::ArrayAttr lhsVecElhs = lhsVecAttr.getElts();
@@ -5052,7 +5054,7 @@ OpFoldResult cir::VecCmpOp::fold(FoldAdaptor adaptor) {
   uint64_t vecSize = lhsVecElhs.size();
 
   SmallVector<mlir::Attribute, 16> elements(vecSize);
-  bool isUnsignedInt = IntTy.isUnsigned();
+  bool isUnsignedInt = intTy.isUnsigned();
   for (uint64_t i = 0; i < vecSize; i++) {
     mlir::Attribute lhsAttr = lhsVecElhs[i];
     mlir::Attribute rhsAttr = rhsVecElhs[i];
@@ -5112,12 +5114,48 @@ OpFoldResult cir::VecCmpOp::fold(FoldAdaptor adaptor) {
     // result is all bits clear. For a 1-bit element type these are the same
     // bit pattern as 1 and 0, respectively.
     elements[i] =
-        cir::IntAttr::get(getType().getElementType(), cmpResult ? -1LL : 0LL);
+        cir::IntAttr::get(resultTy.getElementType(), cmpResult ? -1LL : 0LL);
   }
 
   return cir::ConstVectorAttr::get(
-      getType(), mlir::ArrayAttr::get(getContext(), elements));
+      resultTy, mlir::ArrayAttr::get(getContext(), elements));
 }
+
+template <typename VecCmp>
+static mlir::LogicalResult verifyVecCmpOp(VecCmp op) {
+  mlir::Type operandTy = op.getLhs().getType();
+  mlir::Type resultTy = op.getResult().getType();
+  if (auto operandVecTy = dyn_cast<cir::VectorType>(operandTy)) {
+    auto resultVecTy = dyn_cast<cir::VectorType>(resultTy);
+    if (!resultVecTy)
+      return op->emitOpError()
+             << "expects result of vector type but got " << resultTy;
+
+    if (operandVecTy.getSize() != resultVecTy.getSize())
+      return op->emitOpError()
+             << "expects operand and result vector types to have the same size";
+
+    return success();
+  }
+
+  if (auto operandMatTy = dyn_cast<cir::MatrixType>(operandTy)) {
+    auto resultMatTy = dyn_cast<cir::MatrixType>(resultTy);
+    if (!resultMatTy)
+      return op->emitOpError()
+             << "expects result of matrix type but got " << resultTy;
+
+    if ((operandMatTy.getNumRows() != resultMatTy.getNumRows()) ||
+        operandMatTy.getNumColumns() != resultMatTy.getNumColumns())
+      return op.emitOpError()
+             << "expects operand and result matrix types to have the same size";
+
+    return success();
+  }
+
+  llvm_unreachable("unexpected operand type");
+}
+
+LogicalResult cir::VecCmpOp::verify() { return verifyVecCmpOp(*this); }
 
 //===----------------------------------------------------------------------===//
 // VecFCmpOp
@@ -5133,14 +5171,18 @@ OpFoldResult cir::VecFCmpOp::fold(FoldAdaptor adaptor) {
   if (cir::FenvAttr fenv = getFenvAttr(); fenv && !fenv.canIgnoreExceptions())
     return {};
 
+  if (!mlir::isa<cir::VectorType>(getType()))
+    return {};
+
+  cir::VectorType resultTy = mlir::cast<cir::VectorType>(getType());
   cir::FCmpOpKind kind = getKind();
   if (kind == cir::FCmpOpKind::_true || kind == cir::FCmpOpKind::_false) {
     mlir::Attribute elt =
-        cir::IntAttr::get(getType().getElementType(),
+        cir::IntAttr::get(resultTy.getElementType(),
                           (kind == cir::FCmpOpKind::_true) ? -1LL : 0LL);
-    SmallVector<mlir::Attribute, 16> elements(getType().getFixedSize(), elt);
+    SmallVector<mlir::Attribute, 16> elements(resultTy.getFixedSize(), elt);
     return cir::ConstVectorAttr::get(
-        getType(), mlir::ArrayAttr::get(getContext(), elements));
+        resultTy, mlir::ArrayAttr::get(getContext(), elements));
   }
 
   auto lhsVecAttr =
@@ -5217,12 +5259,14 @@ OpFoldResult cir::VecFCmpOp::fold(FoldAdaptor adaptor) {
     // result is all bits clear. For a 1-bit element type these are the same
     // bit pattern as 1 and 0, respectively.
     elements.push_back(
-        cir::IntAttr::get(getType().getElementType(), cmpResult ? -1LL : 0LL));
+        cir::IntAttr::get(resultTy.getElementType(), cmpResult ? -1LL : 0LL));
   }
 
   return cir::ConstVectorAttr::get(
-      getType(), mlir::ArrayAttr::get(getContext(), elements));
+      resultTy, mlir::ArrayAttr::get(getContext(), elements));
 }
+
+LogicalResult cir::VecFCmpOp::verify() { return verifyVecCmpOp(*this); }
 
 //===----------------------------------------------------------------------===//
 // VecShuffleOp

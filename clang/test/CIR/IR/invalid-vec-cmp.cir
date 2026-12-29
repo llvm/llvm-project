@@ -1,0 +1,66 @@
+// RUN: cir-opt %s -verify-diagnostics -split-input-file
+
+!s32i = !cir.int<s, 32>
+
+module {
+  cir.func @vec_fcmp_on_int(%a: !cir.vector<4 x !s32i>,
+                            %b: !cir.vector<4 x !s32i>) {
+    // expected-error@+1 {{'cir.vec.fcmp' op operand #0 must be vector/matrix of floating point type, but got '!cir.vector<4 x !cir.int<s, 32>>'}}
+    %0 = cir.vec.fcmp(oeq, %a, %b) : !cir.vector<4 x !s32i>,
+                                    !cir.vector<4 x !s32i>
+    cir.return
+  }
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+
+module {
+  cir.func @vec_cmp_with_matrix_result_ty(
+    %a: !cir.vector<4 x !s32i>, %b: !cir.vector<4 x !s32i>) {
+    // expected-error@+1 {{'cir.vec.cmp' op expects result of vector type but got '!cir.matrix<4 x 4 x !cir.int<s, 32>>'}}
+    %0 = cir.vec.cmp(eq, %a, %b) : !cir.vector<4 x !s32i>,
+                                    !cir.matrix<4 x 4 x !s32i>
+    cir.return
+  }
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+
+module {
+  cir.func @vec_cmp_with_different_size_result_type(
+      %a: !cir.vector<4 x !s32i>, %b: !cir.vector<4 x !s32i>) {
+    // expected-error@+1 {{'cir.vec.cmp' op expects operand and result vector types to have the same size}}
+    %0 = cir.vec.cmp(eq, %a, %b) : !cir.vector<4 x !s32i>, !cir.vector<2 x !s32i>
+    cir.return
+  }
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+
+module {
+  cir.func @matrix_cmp_with_different_size_result_type(
+    %a: !cir.matrix<4 x 4 x !s32i>, %b: !cir.matrix<4 x 4 x !s32i>) {
+    // expected-error@+1 {{'cir.vec.cmp' op expects operand and result matrix types to have the same size}}
+    %0 = cir.vec.cmp(eq, %a, %b) : !cir.matrix<4 x 4 x !s32i>, !cir.matrix<2 x 2 x !s32i>
+    cir.return
+  }
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+
+module {
+  cir.func @matrix_cmp_with_vec_result_ty(
+    %a: !cir.matrix<4 x 4 x !s32i>, %b: !cir.matrix<4 x 4 x !s32i>) {
+    // expected-error@+1 {{'cir.vec.cmp' op expects result of matrix type but got '!cir.vector<2 x !cir.int<s, 32>>'}}
+    %0 = cir.vec.cmp(eq, %a, %b) : !cir.matrix<4 x 4 x !s32i>, !cir.vector<2 x !s32i>
+    cir.return
+  }
+}
