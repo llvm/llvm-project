@@ -785,10 +785,16 @@ void SPIRVModuleAnalysisImpl::processOtherInstrs(const Module &M) {
                     .Case("amdgpu.no.remote.memory", AMDMD::NoRemoteMemory)
                     .Case("atomic.ignore.denormal.mode",
                           AMDMD::IgnoreDenormalMode)
+                    .Case("noalias.addrspace", AMDMD::NoAliasAddrSpace)
                     .Default(std::nullopt);
-            if (MaybeKind)
+            if (MaybeKind) {
+              SmallVector<uint32_t, 2> Ops;
+              for (const MachineOperand &MO :
+                   drop_begin(MI.operands(), 2 + Str.size() / 4 + 1))
+                Ops.push_back(MO.getImm());
               MAI.InstrAuxDataRecords.push_back(
-                  {MF, MI.getOperand(0).getReg(), *MaybeKind});
+                  {MF, MI.getOperand(0).getReg(), *MaybeKind, std::move(Ops)});
+            }
             continue;
           }
           collectOtherInstr(MI, MAI, SPIRV::MB_Annotations, IS);

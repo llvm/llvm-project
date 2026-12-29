@@ -566,6 +566,20 @@ void SPIRVTargetCodeGenInfo::setTargetAtomicMetadata(
     return;
 
   auto *RMW = dyn_cast<llvm::AtomicRMWInst>(&AtomicInst);
+  auto *CmpX = dyn_cast<llvm::AtomicCmpXchgInst>(&AtomicInst);
+
+  const ASTContext &Ctx = CGF.getContext();
+  unsigned GenericAS = Ctx.getTargetAddressSpace(LangAS::opencl_generic);
+  if (((RMW && RMW->getPointerAddressSpace() == GenericAS) ||
+       (CmpX && CmpX->getPointerAddressSpace() == GenericAS)) &&
+      AE && AE->threadPrivateMemoryAtomicsAreUndefined()) {
+    unsigned PrivateAS = Ctx.getTargetAddressSpace(LangAS::opencl_private);
+    llvm::MDBuilder MDHelper(CGF.getLLVMContext());
+    llvm::MDNode *ASRange = MDHelper.createRange(
+        llvm::APInt(32, PrivateAS), llvm::APInt(32, PrivateAS + 1));
+    AtomicInst.setMetadata(llvm::LLVMContext::MD_noalias_addrspace, ASRange);
+  }
+
   if (!RMW)
     return;
 
