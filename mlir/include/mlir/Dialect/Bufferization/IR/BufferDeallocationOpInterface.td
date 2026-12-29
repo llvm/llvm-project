@@ -43,11 +43,11 @@ def BufferDeallocationOpInterface :
       InterfaceMethod<
         /*desc=*/[{
           This method allows the implementing operation to specify custom logic
-          to materialize an ownership indicator value for the given MemRef typed
-          value it defines (including block arguments of nested regions). Since
+          to materialize an ownership indicator value for the given supported
+          buffer it defines (including block arguments of nested regions). Since
           the operation itself has more information about its semantics the
           materialized IR can be more efficient compared to the default
-          implementation and avoid cloning MemRefs and/or doing alias checking
+          implementation and avoid cloning buffers and/or doing alias checking
           at runtime.
           Note that the same logic could also be implemented in the 'process'
           method above, however, the IR is always materialized then. If
@@ -58,15 +58,15 @@ def BufferDeallocationOpInterface :
           Fails if a clone is needed and cannot be built.
         }],
         /*retType=*/"FailureOr<std::pair<Value, Value>>",
-        /*methodName=*/"materializeUniqueOwnershipForMemref",
+        /*methodName=*/"materializeUniqueOwnershipForBuffer",
         /*args=*/(ins "DeallocationState &":$state,
                       "const DeallocationOptions &":$options,
                       "OpBuilder &":$builder,
-                      "Value":$memref),
+                      "Value":$buffer),
         /*methodBody=*/[{}],
         /*defaultImplementation=*/[{
-          return state.getMemrefWithUniqueOwnership(
-            builder, memref, memref.getParentBlock());
+          return state.getBufferWithUniqueOwnership(
+            builder, buffer, buffer.getParentBlock());
         }]>,
   ];
 }

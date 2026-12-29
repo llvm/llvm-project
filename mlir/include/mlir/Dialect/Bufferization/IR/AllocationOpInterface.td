@@ -34,8 +34,10 @@ def AllocationOpInterface : OpInterface<"AllocationOpInterface"> {
         Builds a deallocation operation using the provided builder and the
         buffer to deallocate. The buffer need not be a result of an operation
         implementing this interface: it may be, e.g., a function argument or
-        the base buffer of a view. If there is no compatible deallocation
-        operation, this method can return ::std::nullopt.
+        the base buffer of a view. A buffer that is not a builtin memref may
+        itself be a view of the allocation to deallocate. If there is no
+        compatible deallocation operation, this method can return
+        ::std::nullopt.
       }],
       "::std::optional<::mlir::Operation*>", "buildDealloc",
       (ins "::mlir::OpBuilder&":$builder, "::mlir::Value":$alloc), [{}],
@@ -70,6 +72,13 @@ def AllocationOpInterface : OpInterface<"AllocationOpInterface"> {
       "::std::optional<::mlir::Operation*>", "buildPromotedAlloc",
       (ins "::mlir::OpBuilder&":$builder, "::mlir::Value":$alloc), [{}],
       /*defaultImplementation=*/[{ return std::nullopt; }]
+    >,
+    StaticInterfaceMethod<[{
+        Returns true if a value of the given type is to be treated as a buffer
+        that this operation allocates or as a view of such a buffer. An
+        implementation returns true only for a `BufferLikeType`.
+      }],
+      "bool", "supportsBufferType", (ins "::mlir::Type":$type)
     >
   ];
 }

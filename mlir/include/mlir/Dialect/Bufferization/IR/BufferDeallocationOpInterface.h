@@ -92,14 +92,15 @@ private:
 /// Options for BufferDeallocationOpInterface-based buffer deallocation.
 struct DeallocationOptions {
   // A pass option indicating whether private functions should be modified to
-  // pass the ownership of MemRef values instead of adhering to the function
+  // pass the ownership of buffer values instead of adhering to the function
   // boundary ABI.
   bool privateFuncDynamicOwnership = false;
 
   // The name of the allocation operation whose results are owned, which must
   // implement `AllocationOpInterface`; its `buildClone` builds the clones of
   // buffers. The result of any other operation that allocates is not owned and
-  // thus not deallocated.
+  // thus not deallocated. A value is a supported buffer if the operation's
+  // `supportsBufferType` returns true for its type.
   std::string allocationOp = "memref.alloc";
 };
 
@@ -123,36 +124,36 @@ public:
   /// default, it will be performed for the block where 'owned' is defined. If
   /// the ownership of the given value should be updated for another block, the
   /// 'block' argument can be explicitly passed.
-  void updateOwnership(Value memref, Ownership ownership,
+  void updateOwnership(Value buffer, Ownership ownership,
                        Block *block = nullptr);
 
   /// Removes ownerships associated with all values in the passed range for
   /// 'block'.
-  void resetOwnerships(ValueRange memrefs, Block *block);
+  void resetOwnerships(ValueRange buffers, Block *block);
 
-  /// Returns the ownership of 'memref' for the given basic block.
-  Ownership getOwnership(Value memref, Block *block) const;
+  /// Returns the ownership of 'buffer' for the given basic block.
+  Ownership getOwnership(Value buffer, Block *block) const;
 
-  /// Remember the given 'memref' to deallocate it at the end of the 'block'.
-  void addMemrefToDeallocate(Value memref, Block *block);
+  /// Remember the given 'buffer' to deallocate it at the end of the 'block'.
+  void addBufferToDeallocate(Value buffer, Block *block);
 
-  /// Forget about a MemRef that we originally wanted to deallocate at the end
+  /// Forget about a buffer that we originally wanted to deallocate at the end
   /// of 'block', possibly because it already gets deallocated before the end of
   /// the block.
-  void dropMemrefToDeallocate(Value memref, Block *block);
+  void dropBufferToDeallocate(Value buffer, Block *block);
 
-  /// Return a sorted list of MemRef values which are live at the start of the
+  /// Return a sorted list of buffer values which are live at the start of the
   /// given block.
-  void getLiveMemrefsIn(Block *block, SmallVectorImpl<Value> &memrefs);
+  void getLiveBuffersIn(Block *block, SmallVectorImpl<Value> &buffers);
 
-  /// Given an SSA value of MemRef type, this function queries the ownership and
+  /// Given a supported buffer, this function queries the ownership and
   /// if it is not already in the 'Unique' state, potentially inserts IR to get
   /// a new SSA value, returned as the first element of the pair, which has
   /// 'Unique' ownership and can be used instead of the passed Value with the
   /// the ownership indicator returned as the second element of the pair.
   /// Fails if a clone is needed and cannot be built.
   FailureOr<std::pair<Value, Value>>
-  getMemrefWithUniqueOwnership(OpBuilder &builder, Value memref, Block *block);
+  getBufferWithUniqueOwnership(OpBuilder &builder, Value buffer, Block *block);
 
   /// Returns the allocation operation whose results are owned.
   RegisteredOperationName getAllocationOp() const { return allocationOp; }
@@ -162,24 +163,24 @@ public:
   FailureOr<Value> buildClone(OpBuilder &builder, Value buffer) const;
 
   /// Given two basic blocks and the values passed via block arguments to the
-  /// destination block, compute the list of MemRefs that have to be retained in
+  /// destination block, compute the list of buffers that have to be retained in
   /// the 'fromBlock' to not run into a use-after-free situation.
-  /// This list consists of the MemRefs in the successor operand list of the
-  /// terminator and the MemRefs in the 'out' set of the liveness analysis
+  /// This list consists of the buffers in the successor operand list of the
+  /// terminator and the buffers in the 'out' set of the liveness analysis
   /// intersected with the 'in' set of the destination block.
   ///
   /// toRetain = filter(successorOperands + (liveOut(fromBlock) insersect
-  ///   liveIn(toBlock)), isMemRef)
-  void getMemrefsToRetain(Block *fromBlock, Block *toBlock,
+  ///   liveIn(toBlock)), isSupportedBuffer)
+  void getBuffersToRetain(Block *fromBlock, Block *toBlock,
                           ValueRange destOperands,
                           SmallVectorImpl<Value> &toRetain) const;
 
-  /// For a given block, computes the list of MemRefs that potentially need to
+  /// For a given block, computes the list of buffers that potentially need to
   /// be deallocated at the end of that block. This list also contains values
   /// that have to be retained (and are thus part of the list returned by
-  /// `getMemrefsToRetain`) and is computed by taking the MemRefs in the 'in'
-  /// set of the liveness analysis of 'block'  appended by the set of MemRefs
-  /// allocated in 'block' itself and subtracted by the set of MemRefs
+  /// `getBuffersToRetain`) and is computed by taking the buffers in the 'in'
+  /// set of the liveness analysis of 'block'  appended by the set of buffers
+  /// allocated in 'block' itself and subtracted by the set of buffers
   /// deallocated in 'block'.
   /// Note that we don't have to take the intersection of the liveness 'in' set
   /// with the 'out' set of the predecessor block because a value that is in the
@@ -187,16 +188,22 @@ public:
   /// predecessors and thus the 'in' set of this block is a subset of the 'out'
   /// sets of each predecessor.
   ///
-  /// memrefs = filter((liveIn(block) U
-  ///   allocated(block) U arguments(block)) \ deallocated(block), isMemRef)
+  /// buffers = filter((liveIn(block) U
+  ///   allocated(block) U arguments(block)) \ deallocated(block),
+  ///   isSupportedBuffer)
   ///
   /// The list of conditions is then populated by querying the internal
-  /// datastructures for the ownership value of that MemRef.
+  /// datastructures for the ownership value of that buffer.
   LogicalResult
-  getMemrefsAndConditionsToDeallocate(OpBuilder &builder, Location loc,
+  getBuffersAndConditionsToDeallocate(OpBuilder &builder, Location loc,
                                       Block *block,
-                                      SmallVectorImpl<Value> &memrefs,
+                                      SmallVectorImpl<Value> &buffers,
                                       SmallVectorImpl<Value> &conditions) const;
+
+  /// Returns true if `value` is a supported buffer, i.e., the
+  /// `supportsBufferType` of the allocation operation returns true for its
+  /// type.
+  bool isSupportedBuffer(Value value) const;
 
   /// Returns the symbol cache to lookup functions from call operations to check
   /// attributes on the function operation.
@@ -206,7 +213,7 @@ public:
   /// liveness analysis is consulted after an op has been replaced (e.g., via
   /// appendOpResults), the cached liveness may still refer to the old value.
   /// This mapping is used to translate stale values to their replacements
-  /// before checking whether a value is a MemRef.
+  /// before checking whether a value is a supported buffer.
   void mapValue(Value oldValue, Value newValue);
 
 private:
@@ -217,14 +224,14 @@ private:
   // The allocation operation whose results are owned.
   RegisteredOperationName allocationOp;
 
-  // Mapping from each SSA value with MemRef type to the associated ownership in
+  // Mapping from each supported buffer to the associated ownership in
   // each block.
   DenseMap<std::pair<Value, Block *>, Ownership> ownershipMap;
 
-  // Collects the list of MemRef values that potentially need to be deallocated
-  // per block. It is also fine (albeit not efficient) to add MemRef values that
+  // Collects the list of buffer values that potentially need to be deallocated
+  // per block. It is also fine (albeit not efficient) to add buffer values that
   // don't have to be deallocated, but only when the ownership is not 'Unknown'.
-  DenseMap<Block *, SmallVector<Value>> memrefsToDeallocatePerBlock;
+  DenseMap<Block *, SmallVector<Value>> buffersToDeallocatePerBlock;
 
   // The underlying liveness analysis to compute fine grained information about
   // alloc and dealloc positions.
@@ -240,13 +247,13 @@ private:
 namespace deallocation_impl {
 /// Insert a `bufferization.dealloc` operation right before `op` which has to be
 /// a terminator without any successors. Note that it is not required to have
-/// the ReturnLike trait attached. The MemRef values in the `operands` argument
+/// the ReturnLike trait attached. The buffer values in the `operands` argument
 /// will be added to the list of retained values and their updated ownership
 /// values will be appended to the `updatedOperandOwnerships` list. `op` is not
-/// modified in any way. Returns failure if at least one of the MemRefs to
+/// modified in any way. Returns failure if at least one of the buffers to
 /// deallocate does not have 'Unique' ownership (likely as a result of an
 /// incorrect implementation of the `process` or
-/// `materializeUniqueOwnershipForMemref` interface method) or the original
+/// `materializeUniqueOwnershipForBuffer` interface method) or the original
 /// `op`.
 FailureOr<Operation *>
 insertDeallocOpForReturnLike(DeallocationState &state, Operation *op,

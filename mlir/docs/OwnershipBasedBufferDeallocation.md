@@ -41,7 +41,7 @@ as `-buffer-deallocation-pipeline`.
 The ownership-based buffer deallocation pass processes operations implementing
 `FunctionOpInterface` one-by-one without analysing the call-graph.
 This means that there have to be [some rules](#function-boundary-abi) on how
-MemRefs are handled when being passed from one function to another. The rest of
+buffers are handled when being passed from one function to another. The rest of
 the pass revolves heavily around the `bufferization.dealloc` operation which is
 inserted at the end of each basic block with appropriate operands and should be
 optimized using the Buffer Deallocation Simplification pass
@@ -55,15 +55,15 @@ recommended as it will lead to very inefficient code (the runtime-cost of
 ## Function boundary ABI
 
 The Buffer Deallocation pass operates on the level of operations implementing
-the `FunctionOpInterface`. Such operations can take MemRefs as arguments, but
+the `FunctionOpInterface`. Such operations can take buffers as arguments, but
 also return them. To ensure compatibility among all functions (including
 external ones), some rules have to be enforced:
-*   When a MemRef is passed as a function argument, ownership is never acquired.
-    It is always the caller's responsibility to deallocate such MemRefs.
-*   Returning a MemRef from a function always passes ownership to the caller,
-    i.e., it is also the caller's responsibility to deallocate memrefs returned
+*   When a buffer is passed as a function argument, ownership is never acquired.
+    It is always the caller's responsibility to deallocate such buffers.
+*   Returning a buffer from a function always passes ownership to the caller,
+    i.e., it is also the caller's responsibility to deallocate buffers returned
     from a called function.
-*   A function must not return a MemRef with the same allocated base buffer as
+*   A function must not return a buffer that belongs to the same allocation as
     one of its arguments (in this case a copy has to be created). Note that in
     this context two subviews of the same buffer that don't overlap are also
     considered to alias.
@@ -87,9 +87,9 @@ there is no aliasing buffer in the retain list.
 `bufferization.dealloc` operations are unconditionally inserted at the end of
 each basic block (just before the terminator). The majority of the pass is about
 finding the correct operands for this operation. There are three variadic
-operand lists to be populated, the first contains all MemRef values that may
+operand lists to be populated, the first contains all buffer values that may
 need to be deallocated, the second list contains their associated ownership
-values (of `i1` type), and the third list contains MemRef values that are still
+values (of `i1` type), and the third list contains buffer values that are still
 needed at a later point and should thus not be deallocated (e.g., yielded or
 returned buffers).
 
@@ -100,9 +100,9 @@ or the entire op may fold away.
 
 **Ownerships**
 
-To do so, we use a concept of ownership indicators of memrefs which materialize
-as an `i1` value for any SSA value of `memref` type, indicating whether the
-basic block in which it was materialized has ownership of this MemRef. Ideally,
+To do so, we use a concept of ownership indicators of buffers which materialize
+as an `i1` value for any supported buffer, indicating whether the
+basic block in which it was materialized has ownership of this buffer. Ideally,
 this is a constant `true` or `false`, but might also be a non-constant SSA
 value. To keep track of those ownership values without immediately materializing
 them (which might require insertion of clones, built by the allocation
@@ -119,7 +119,8 @@ forall X, Y in SSA values.
 Intuitively, the states have the following meaning:
 *   Uninitialized: the ownership is not initialized yet, this is the default
     state; once an operation is finished processing the ownership of all
-    operation results with MemRef type should not be uninitialized anymore.
+    operation results that are supported buffers should not be uninitialized
+    anymore.
 *   Unique: there is a specific SSA value that can be queried to check ownership
     without materializing any additional IR
 *   Unknown: no specific SSA value is available without materializing additional
@@ -143,18 +144,18 @@ following way:
 | unknown       | uninitialized | unknown            |
 | <td colspan=3> + symmetric cases                   |
 
-**Collecting the list of MemRefs that potentially need to be deallocated**
+**Collecting the list of buffers that potentially need to be deallocated**
 
-For a given block, the list of MemRefs that potentially need to be deallocated
+For a given block, the list of buffers that potentially need to be deallocated
 at the end of that block is computed by keeping track of all values for which
-the block potentially takes over ownership. This includes MemRefs provided as
+the block potentially takes over ownership. This includes buffers provided as
 basic block arguments, interface handlers for operations like `memref.alloc` and
 `func.call`, but also liveness information in regions with multiple basic
-blocks.  More concretely, it is computed by taking the MemRefs in the 'in' set
-of the liveness analysis of the current basic block B, appended by the MemRef
-block arguments and by the set of MemRefs allocated in B itself (determined by
+blocks.  More concretely, it is computed by taking the buffers in the 'in' set
+of the liveness analysis of the current basic block B, appended by the buffer
+block arguments and by the set of buffers allocated in B itself (determined by
 the interface handlers), then subtracted (also determined by the interface
-handlers) by the set of MemRefs deallocated in B.
+handlers) by the set of buffers deallocated in B.
 
 Note that we don't have to take the intersection of the liveness 'in' set with
 the 'out' set of the predecessor block because a value that is in the 'in' set
@@ -163,22 +164,22 @@ thus the 'in' set of this block is a subset of the 'out' sets of each
 predecessor.
 
 ```
-memrefs = filter((liveIn(block) U
-  allocated(block) U arguments(block)) \ deallocated(block), isMemRef)
+buffers = filter((liveIn(block) U
+  allocated(block) U arguments(block)) \ deallocated(block), isSupportedBuffer)
 ```
 
 The list of conditions for the second variadic operands list of
 `bufferization.dealloc` is computed by querying the stored ownership value for
-each of the MemRefs collected as described above. The ownership state is updated
+each of the buffers collected as described above. The ownership state is updated
 by the interface handlers while processing the basic block.
 
-**Collecting the list of MemRefs to retain**
+**Collecting the list of buffers to retain**
 
-Given a basic block B, the list of MemRefs that have to be retained can be
+Given a basic block B, the list of buffers that have to be retained can be
 different for each successor block S.  For the two basic blocks B and S and the
 values passed via block arguments to the destination block S, we compute the
-list of MemRefs that have to be retained in B by taking the MemRefs in the
-successor operand list of the terminator and the MemRefs in the 'out' set of the
+list of buffers that have to be retained in B by taking the buffers in the
+successor operand list of the terminator and the buffers in the 'out' set of the
 liveness analysis for B intersected with the 'in' set of the destination block
 S.
 
@@ -187,7 +188,7 @@ situations even if no aliasing information is present at compile-time.
 
 ```
 toRetain = filter(successorOperands + (liveOut(fromBlock) insersect
-  liveIn(toBlock)), isMemRef)
+  liveIn(toBlock)), isSupportedBuffer)
 ```
 
 ## Supported interfaces
@@ -239,14 +240,14 @@ The following example contains a few interesting cases:
     corresponding result of the dealloc operation.
 *   The `cf.cond_br` operation has more than one successor and thus has to
     insert two `bufferization.dealloc` operations (one for each successor).
-    While they have the same list of MemRefs to deallocate (because they perform
+    While they have the same list of buffers to deallocate (because they perform
     the deallocations for the same block), it must be taken into account that
-    some MemRefs remain *live* for one branch but not the other (thus set
+    some buffers remain *live* for one branch but not the other (thus set
     intersection is performed on the *live-out* of the current block and the
     *live-in* of the target block). Also, `cf.cond_br` supports separate
-    forwarding operands for each successor. To make sure that no MemRef is
+    forwarding operands for each successor. To make sure that no buffer is
     deallocated twice (because there are two `bufferization.dealloc` operations
-    with the same MemRefs to deallocate), the condition operands are adjusted to
+    with the same buffers to deallocate), the condition operands are adjusted to
     take the branch condition into account. While a generic lowering for such
     terminator operations could be implemented, a specialized implementation can
     take all the semantics of this particular operation into account and thus
@@ -306,7 +307,7 @@ func.func @example(%memref: memref<?xi8>, %select_cond: i1, %br_cond: i1) {
   %not_br_cond = arith.xori %true, %br_cond : i1
 
   // There are two dealloc operations inserted in this basic block, one per
-  // successor. Both have the same list of MemRefs to deallocate and the
+  // successor. Both have the same list of buffers to deallocate and the
   // conditions only differ by the branch condition conjunct.
   // Note, however, that the retained list differs. Here, both contain the
   // %select value because it is used in both successors (since it's the same
@@ -330,12 +331,12 @@ func.func @example(%memref: memref<?xi8>, %select_cond: i1, %br_cond: i1) {
   %new_ownership = arith.select %br_cond, %10#1, %11#1 : i1
 
   // The terminator is modified to pass along the ownership indicator values
-  // with each MemRef value.
+  // with each buffer value.
   cf.cond_br %br_cond, ^bb1(%alloc, %10#0 : memref<?xi8>, i1),
                        ^bb1(%memref, %11#0 : memref<?xi8>, i1)
 
 // All non-entry basic blocks are modified to have an additional i1 argument for
-// each MemRef value in the argument list.
+// each buffer value in the argument list.
 ^bb1(%13: memref<?xi8>, %14: i1):  // 2 preds: ^bb0, ^bb0
   test.copy(%13, %select) : (memref<?xi8>, memref<?xi8>)
 
@@ -393,10 +394,12 @@ operation implementing `AllocationOpInterface`, by default `memref.alloc`. A
 buffer that operation allocates is owned, a buffer any other operation
 allocates is not owned and thus not deallocated, each clone that the ownership
 pass inserts is built by the named operation's `buildClone`, and each
-deallocation is built by the named operation's `buildDealloc`. The allocation
-ids the lowering compares are built by the `getAllocationIdentity` of each
-buffer's type. Applying the ownership pass to the same function more than once,
-e.g., once for each of several allocation operations, is not supported. Each
+deallocation is built by the named operation's `buildDealloc`. The ownership
+pass considers a value only if it is a supported buffer, i.e., the named
+operation's `supportsBufferType` returns true for its type. The allocation ids
+the lowering compares are built by the `getAllocationIdentity` of each buffer's
+type. Applying the ownership pass to the same function more than once, e.g.,
+once for each of several allocation operations, is not supported. Each
 application assumes that it owns the buffers that calls return.
 
 TODO: Revisit the function boundary ABI to support mixed deallocation

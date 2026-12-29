@@ -17,8 +17,6 @@
 using namespace mlir;
 using namespace mlir::bufferization;
 
-static bool isMemref(Value v) { return isa<BaseMemRefType>(v.getType()); }
-
 namespace {
 /// While CondBranchOp also implement the BranchOpInterface, we add a
 /// special-case implementation here because the BranchOpInterface does not
@@ -31,7 +29,7 @@ namespace {
 /// can lead to less efficient code.
 /// This function inserts two dealloc operations (one for each successor) and
 /// adjusts the dealloc conditions according to the branch condition, then the
-/// ownerships of the retained MemRefs are updated by combining the result
+/// ownerships of the retained buffers are updated by combining the result
 /// values of the two dealloc operations.
 ///
 /// Example:
@@ -42,9 +40,9 @@ namespace {
 /// ```
 /// becomes
 /// ```
-/// // let (m, c) = getMemrefsAndConditionsToDeallocate(bb1)
-/// // let r0 = getMemrefsToRetain(bb1, bb2, <forward-to-bb2>)
-/// // let r1 = getMemrefsToRetain(bb1, bb3, <forward-to-bb3>)
+/// // let (m, c) = getBuffersAndConditionsToDeallocate(bb1)
+/// // let r0 = getBuffersToRetain(bb1, bb2, <forward-to-bb2>)
+/// // let r1 = getBuffersToRetain(bb1, bb3, <forward-to-bb3>)
 /// ^bb1:
 ///   <more ops...>
 ///   let thenCond = map(c, (c) -> arith.andi cond, c)
@@ -69,11 +67,11 @@ struct CondBranchOpInterface
     OpBuilder builder(op);
     auto condBr = cast<cf::CondBranchOp>(op);
 
-    // The list of memrefs to deallocate in this block is independent of which
+    // The list of buffers to deallocate in this block is independent of which
     // branch is taken.
-    SmallVector<Value> memrefs, conditions;
-    if (failed(state.getMemrefsAndConditionsToDeallocate(
-            builder, condBr.getLoc(), condBr->getBlock(), memrefs, conditions)))
+    SmallVector<Value> buffers, conditions;
+    if (failed(state.getBuffersAndConditionsToDeallocate(
+            builder, condBr.getLoc(), condBr->getBlock(), buffers, conditions)))
       return failure();
 
     // Helper lambda to factor out common logic for inserting the dealloc
@@ -83,12 +81,12 @@ struct CondBranchOpInterface
             const std::function<Value(Value)> &conditionModifier,
             DenseMap<Value, Value> &mapping) -> DeallocOp {
       SmallVector<Value> toRetain;
-      state.getMemrefsToRetain(condBr->getBlock(), target,
+      state.getBuffersToRetain(condBr->getBlock(), target,
                                destOperands.getAsOperandRange(), toRetain);
       SmallVector<Value> adaptedConditions(
           llvm::map_range(conditions, conditionModifier));
       auto deallocOp = bufferization::DeallocOp::create(
-          builder, condBr.getLoc(), memrefs, adaptedConditions, toRetain);
+          builder, condBr.getLoc(), buffers, adaptedConditions, toRetain);
       state.resetOwnerships(deallocOp.getRetained(), condBr->getBlock());
       for (auto [retained, ownership] : llvm::zip(
                deallocOp.getRetained(), deallocOp.getUpdatedConditions())) {
@@ -98,7 +96,7 @@ struct CondBranchOpInterface
       SmallVector<Value> replacements, ownerships;
       for (OpOperand &operand : destOperands) {
         replacements.push_back(operand.get());
-        if (isMemref(operand.get())) {
+        if (state.isSupportedBuffer(operand.get())) {
           assert(mapping.contains(operand.get()) &&
                  "Should be contained at this point");
           ownerships.push_back(mapping[operand.get()]);

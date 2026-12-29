@@ -68,7 +68,7 @@ func.func @do_loop_alloc(
 
 func.func @free_effect() {
   %alloc = memref.alloc() : memref<2xi32>
-  // expected-error @below {{memory free side-effect on MemRef value not supported!}}
+  // expected-error @below {{memory free side-effect on buffer not supported!}}
   %new_alloc = memref.realloc %alloc : memref<2xi32> to memref<4xi32>
   return
 }
@@ -77,7 +77,7 @@ func.func @free_effect() {
 
 func.func @free_effect() {
   %alloc = memref.alloc() : memref<2xi32>
-  // expected-error @below {{memory free side-effect on MemRef value not supported!}}
+  // expected-error @below {{memory free side-effect on buffer not supported!}}
   memref.dealloc %alloc : memref<2xi32>
   return
 }

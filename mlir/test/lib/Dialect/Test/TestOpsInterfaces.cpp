@@ -8,6 +8,7 @@
 
 #include "TestOpsInterfaces.h"
 #include "TestFormatUtils.h"
+#include "TestTypesCore.h"
 
 using namespace mlir;
 using namespace test;
