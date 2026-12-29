@@ -4043,70 +4043,69 @@ bool Compiler<Emitter>::emitCatchHandlers(const CXXTryStmt *S,
     if (!this->emitSetLocal(PT_Ptr, ExceptionPtrOffset, Handler))
       return false;
 
-    if (ExceptionDecl) {
-      if (OptPrimType T = classify(CatchType)) {
-        unsigned LocalOffset = allocateLocalPrimitive(
-            ExceptionDecl, *T, CatchType.isConstQualified());
-        QualType PointeeTy = CatchType->getPointeeType();
-        bool BindsConvertedPointer =
-            CatchType->isReferenceType() &&
-            (PointeeTy->isPointerType() || PointeeTy->isMemberPointerType());
+    if (!ExceptionDecl) {
+      // This is a catch-all handler.
+    } else if (OptPrimType T = classify(CatchType)) {
+      unsigned LocalOffset = allocateLocalPrimitive(
+          ExceptionDecl, *T, CatchType.isConstQualified());
+      QualType PointeeTy = CatchType->getPointeeType();
+      bool BindsConvertedPointer =
+          CatchType->isReferenceType() &&
+          (PointeeTy->isPointerType() || PointeeTy->isMemberPointerType());
 
-        if (BindsConvertedPointer) {
-          // A T& handler, T a pointer, binds to the converted pointer, not to
-          // the exception object ([except.handle]p3). Like GCC and Clang, also
-          // for non-const T; see canCatch():
-          //   throw &d;
-          //   catch (B *&bp)  // bp refers to a B* copy of the D*.
-          PrimType PointeeT = classifyPrim(PointeeTy);
-          unsigned TmpOffset = allocateLocalPrimitive(
-              /*Source=*/nullptr, PointeeT, /*IsConst=*/true,
-              /*IsVolatile=*/false, ScopeKind::Block, PointeeTy.getTypePtr());
-          if (!this->emitGetExceptionValue(PointeeT, S))
-            return false;
-          if (!this->emitSetLocal(PointeeT, TmpOffset, S))
-            return false;
-          if (!this->emitGetPtrLocal(TmpOffset, S))
-            return false;
-        } else if (CatchType->isReferenceType()) {
-          if (!this->emitGetPtrExceptionValue(S))
-            return false;
-        } else {
-          if (!this->emitGetExceptionValue(*T, S))
-            return false;
-        }
-        if (!this->emitSetLocal(*T, LocalOffset, S))
+      if (BindsConvertedPointer) {
+        // A T& handler, T a pointer, binds to the converted pointer, not to
+        // the exception object ([except.handle]p3). Like GCC and Clang, also
+        // for non-const T; see canCatch():
+        //   throw &d;
+        //   catch (B *&bp)  // bp refers to a B* copy of the D*.
+        PrimType PointeeT = classifyPrim(PointeeTy);
+        unsigned TmpOffset = allocateLocalPrimitive(
+            /*Source=*/nullptr, PointeeT, /*IsConst=*/true,
+            /*IsVolatile=*/false, ScopeKind::Block, PointeeTy.getTypePtr());
+        if (!this->emitGetExceptionValue(PointeeT, S))
+          return false;
+        if (!this->emitSetLocal(PointeeT, TmpOffset, S))
+          return false;
+        if (!this->emitGetPtrLocal(TmpOffset, S))
+          return false;
+      } else if (CatchType->isReferenceType()) {
+        if (!this->emitGetPtrExceptionValue(S))
           return false;
       } else {
-        UnsignedOrNone LocalOffset = allocateLocal(ExceptionDecl, CatchType);
-        if (!LocalOffset)
+        if (!this->emitGetExceptionValue(*T, S))
           return false;
-        if (!this->emitGetPtrLocal(*LocalOffset, Handler))
-          return false;
-
-        // Copy the exception object to the local variable, either via copy ctor
-        // or memcpy.
-        if (const Expr *Init = ExceptionDecl->getInit()) {
-          assert(OpaqueValueExpr::findInCopyConstruct(Init));
-          OpaqueExprs.insert(
-              {OpaqueValueExpr::findInCopyConstruct(Init), ExceptionPtrOffset});
-
-          // The handler isn't active yet: an exception escaping the copy
-          // terminates ([except.terminate]p1).
-          TerminateScope<Emitter> TS(this);
-          if (!this->visitInitializerPop(Init))
-            return false;
-        } else {
-          if (!this->emitGetPtrExceptionValue(Handler))
-            return false;
-          if (!this->emitMemcpy(Handler))
-            return false;
-          if (!this->emitPopPtr(Handler))
-            return false;
-        }
       }
+      if (!this->emitSetLocal(*T, LocalOffset, S))
+        return false;
     } else {
-      // This is a catch-all handler.
+      assert(!canClassify(CatchType));
+      UnsignedOrNone LocalOffset = allocateLocal(ExceptionDecl, CatchType);
+      if (!LocalOffset)
+        return false;
+      if (!this->emitGetPtrLocal(*LocalOffset, Handler))
+        return false;
+
+      // Copy the exception object to the local variable, either via copy ctor
+      // or memcpy.
+      if (const Expr *Init = ExceptionDecl->getInit()) {
+        assert(OpaqueValueExpr::findInCopyConstruct(Init));
+        OpaqueExprs.insert(
+            {OpaqueValueExpr::findInCopyConstruct(Init), ExceptionPtrOffset});
+
+        // The handler isn't active yet: an exception escaping the copy
+        // terminates ([except.terminate]p1).
+        TerminateScope<Emitter> TS(this);
+        if (!this->visitInitializerPop(Init))
+          return false;
+      } else {
+        if (!this->emitGetPtrExceptionValue(Handler))
+          return false;
+        if (!this->emitMemcpy(Handler))
+          return false;
+        if (!this->emitPopPtr(Handler))
+          return false;
+      }
     }
 
     if (!this->emitBeginCatch(Handler))
