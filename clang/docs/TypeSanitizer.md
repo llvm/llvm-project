@@ -127,18 +127,16 @@ runtime performance. `-fno-sanitize-type-outline-instrumentation` (default: `fal
 code instrumentation to be inlined. This will increase the size of the generated code and compiler
 overhead, but may improve the runtime performance of the resulting code.
 
-### `__has_feature(type_sanitizer)`
+### Conditional Compilation with `__SANITIZE_TYPE__`
 
 In some cases one may need to execute different code depending on whether
-TypeSanitizer is enabled.
-{ref}`__has_feature <langext-__has_feature-__has_extension>` can be used for
-this purpose.
+TypeSanitizer is enabled. The predefined macro `__SANITIZE_TYPE__` can be used
+for this purpose (the older `__has_feature(type_sanitizer)` check is deprecated
+and kept for backward compatibility).
 
 ```c
-#if defined(__has_feature)
-#  if __has_feature(type_sanitizer)
+#if defined(__SANITIZE_TYPE__)
 // code that builds only under TypeSanitizer
-#  endif
 #endif
 ```
 
@@ -148,7 +146,7 @@ Some code you may not want to be instrumented by TypeSanitizer. One may use the
 function attribute `no_sanitize("type")` to disable instrumenting type aliasing.
 It is possible, depending on what happens in non-instrumented code, that instrumented code
 emits false-positives/ false-negatives. This attribute may not be supported by other
-compilers, so we suggest to use it together with `__has_feature(type_sanitizer)`.
+compilers, so we suggest to use it together with `defined(__SANITIZE_TYPE__)`.
 
 ### `__attribute__((disable_sanitizer_instrumentation))`
 

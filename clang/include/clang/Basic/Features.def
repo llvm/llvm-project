@@ -37,6 +37,9 @@
 #endif
 
 FEATURE(speculative_load_hardening, LangOpts.SpeculativeLoadHardening)
+// NOTE: __has_feature checks for sanitizers are deprecated and kept only for
+// backward compatibility. Do not add new sanitizer entries here; define
+// __SANITIZE_<NAME>__ macros in InitPreprocessor.cpp instead.
 FEATURE(address_sanitizer,
         LangOpts.Sanitize.hasOneOf(SanitizerKind::Address |
                                    SanitizerKind::KernelAddress))
@@ -140,6 +143,8 @@ FEATURE(nullability, true)
 FEATURE(nullability_on_arrays, true)
 FEATURE(nullability_on_classes, true)
 FEATURE(nullability_nullable_result, true)
+// NOTE: __has_feature checks for sanitizers are deprecated; do not add new
+// entries here. Define __SANITIZE_<NAME>__ macros in InitPreprocessor.cpp.
 FEATURE(numerical_stability_sanitizer, LangOpts.Sanitize.has(SanitizerKind::NumericalStability))
 FEATURE(memory_sanitizer,
         LangOpts.Sanitize.hasOneOf(SanitizerKind::Memory |
@@ -309,6 +314,8 @@ FEATURE(is_trivially_assignable, LangOpts.CPlusPlus)
 FEATURE(is_trivially_constructible, LangOpts.CPlusPlus)
 FEATURE(is_trivially_copyable, LangOpts.CPlusPlus)
 FEATURE(is_union, LangOpts.CPlusPlus)
+// NOTE: __has_feature checks for sanitizers are deprecated; do not add new
+// entries here. Define __SANITIZE_<NAME>__ macros in InitPreprocessor.cpp.
 FEATURE(cfi_sanitizer, LangOpts.Sanitize.hasOneOf(SanitizerKind::CFI))
 FEATURE(cfi_cast_strict_sanitizer, LangOpts.Sanitize.has(SanitizerKind::CFICastStrict))
 FEATURE(cfi_derived_cast_sanitizer, LangOpts.Sanitize.has(SanitizerKind::CFIDerivedCast))
