@@ -85,6 +85,7 @@ enum class Operation : int {
   BeginBinaryOperationsSingleOutput,
   Add,
   Atan2,
+  Atan2pi,
   Div,
   Fmod,
   Hypot,

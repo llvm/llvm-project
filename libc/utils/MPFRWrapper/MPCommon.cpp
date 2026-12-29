@@ -135,6 +135,21 @@ MPFRNumber MPFRNumber::atan2(const MPFRNumber &b) {
   return result;
 }
 
+MPFRNumber MPFRNumber::atan2pi(const MPFRNumber &b) {
+  MPFRNumber result(*this);
+#if MPFR_VERSION >= MPFR_VERSION_NUM(4, 2, 0)
+  mpfr_atan2pi(result.value, value, b.value, mpfr_rounding);
+  return result;
+#else
+  MPFRNumber value_atan2(0.0, mpfr_precision * 3);
+  mpfr_atan2(value_atan2.value, value, b.value, MPFR_RNDN);
+  MPFRNumber value_pi(0.0, mpfr_precision * 3);
+  mpfr_const_pi(value_pi.value, MPFR_RNDN);
+  mpfr_div(result.value, value_atan2.value, value_pi.value, mpfr_rounding);
+  return result;
+#endif
+}
+
 MPFRNumber MPFRNumber::atanh() const {
   MPFRNumber result(*this);
   mpfr_atanh(result.value, value, mpfr_rounding);
