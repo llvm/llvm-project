@@ -39,6 +39,7 @@ class BasicBlock;
 class BinaryOperator;
 class Function;
 class Instruction;
+class TargetTransformInfo;
 class IRBuilderBase;
 class Value;
 struct OverflowTracking;
@@ -97,12 +98,14 @@ protected:
 
   bool MadeChange;
   UniformityInfo *UA = nullptr;
+  bool PreferNoWrap = false;
   bool UseCSELocal = false;
 
 public:
   LLVM_ABI PreservedAnalyses run(Function &F, FunctionAnalysisManager &AM);
 
-  LLVM_ABI PreservedAnalyses runImpl(Function &F, UniformityInfo &UI);
+  LLVM_ABI PreservedAnalyses runImpl(Function &F, UniformityInfo &UI,
+                                     TargetTransformInfo &TTI);
 
 private:
   void BuildRankMap(Function &F, ReversePostOrderTraversal<Function *> &RPOT);

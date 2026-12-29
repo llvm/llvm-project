@@ -1082,6 +1082,8 @@ public:
 
   LLVM_ABI bool useAA() const;
 
+  LLVM_ABI bool preferNoWrapOverReassociation() const;
+
   /// Return true if this type is legal.
   LLVM_ABI bool isTypeLegal(Type *Ty) const;
 

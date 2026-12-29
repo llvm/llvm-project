@@ -2653,8 +2653,8 @@ static bool hoistMulAddAssociation(const ScalarOptions &Opts, Instruction &I,
 /// where op is an associative BinOp, LV is a loop variant, and C1 and C2 are
 /// loop invariants that we want to hoist, noting that associativity implies
 /// commutativity.
-static bool hoistBOAssociation(Instruction &I, Loop &L,
-                               const LICMDependencies &Deps) {
+static bool hoistBOAssociation(const ScalarOptions &Opts, Instruction &I,
+                               Loop &L, const LICMDependencies &Deps) {
   auto *BO = dyn_cast<BinaryOperator>(&I);
   if (!BO || !BO->isAssociative())
     return false;
@@ -2709,12 +2709,21 @@ static bool hoistBOAssociation(Instruction &I, Loop &L,
     // If C1 + C2 is representable too, both reassociated adds keep nsw.
     SimplifyQuery SQ(L.getHeader()->getDataLayout(), &Deps.DT, &Deps.AC,
                      Preheader->getTerminator());
-    if (Opcode == Instruction::Add && Flags.HasNSW && !Flags.HasNUW &&
-        computeOverflowForSignedAdd(C1, C2, SQ) ==
-            OverflowResult::NeverOverflows) {
-      if (InvI)
-        InvI->setHasNoSignedWrap();
-      NewBO->setHasNoSignedWrap();
+    if (Opcode == Instruction::Add && Flags.HasNSW && !Flags.HasNUW) {
+      bool NoWrapProven = computeOverflowForSignedAdd(C1, C2, SQ) ==
+            OverflowResult::NeverOverflows;
+      if (NoWrapProven) {
+        if (InvI)
+          InvI->setHasNoSignedWrap();
+        NewBO->setHasNoSignedWrap();
+      } else if (valueOr(Opts.prefer_nowrap_over_reassociation,
+                         Deps.TTI.preferNoWrapOverReassociation())) {
+        NewBO->eraseFromParent();
+        if (InvI)
+          InvI->eraseFromParent();
+        return false;
+      }
+
     }
   }
 
@@ -2850,7 +2859,7 @@ static bool hoistArithmetics(const ScalarOptions &Opts, Instruction &I, Loop &L,
     return true;
   }
 
-  if (hoistBOAssociation(I, L, Deps)) {
+  if (hoistBOAssociation(Opts, I, L, Deps)) {
     ++NumHoisted;
     ++NumBOAssociationsHoisted;
     return true;
