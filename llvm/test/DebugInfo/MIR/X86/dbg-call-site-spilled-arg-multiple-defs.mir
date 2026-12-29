@@ -6,7 +6,7 @@
 # RUN:  | llvm-dwarfdump - | FileCheck %s --implicit-check-not=DW_TAG_GNU_call_site_parameter
 #
 # Command: clang -g -O2 -Xclang -femit-debug-entry-values test.c
-#          -mllvm -stop-before=machineverifier -o test.mir -c
+#          -mllvm -stop-before=x86-asm-printer -o test.mir -c
 # extern void callee(int);
 # extern int y;
 #

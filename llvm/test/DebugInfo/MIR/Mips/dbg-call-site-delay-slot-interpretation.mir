@@ -10,7 +10,7 @@
 ##   *adr = val + sum(val, val);
 ## }
 ## Using command:
-## clang -g -O2 -target mips-linux-gnu m.c -c -mllvm -stop-before=machineverifier
+## clang -g -O2 -target mips-linux-gnu m.c -c -mllvm -stop-before=mips-asm-printer
 ## Check that call site interpretation analysis can interpret calls with delay slot and
 ## parameters set outside and inside of the call delay slot.
 
