@@ -4860,8 +4860,8 @@ public:
   std::pair<llvm::Value *, CGPointerAuthInfo>
   EmitOrigPointerRValue(const Expr *E);
 
-  llvm::Value *authPointerToPointerCast(llvm::Value *ResultPtr,
-                                        QualType SourceType, QualType DestType);
+  llvm::Value *authPointerToPointerCast(llvm::Value *ResultPtr, const Expr *Src,
+                                        QualType DestType);
   Address authPointerToPointerCast(Address Ptr, QualType SourceType,
                                    QualType DestType);
 
