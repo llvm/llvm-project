@@ -1637,9 +1637,12 @@ public:
         LLVM::getVectorType(idxType, dstType.getShape()[0],
                             /*isScalable=*/true));
     Value maskBound = adaptor.getOperands()[0];
-    // Clamp to [0, INT32_MAX] before casting to i32 to prevent wraparound. The
-    // upper bound is INT32_MAX, not `dim`, as the vector size (vscale * dim) is
-    // unknown at compile time.
+    // When using 32-bit indices, clamp the bound to [0, INT32_MAX] before
+    // casting. For scalable vectors the runtime size (vscale * dim) is
+    // unknown at compile time, so we can't clamp to `dim` as in the fixed-size
+    // path. Clamping to INT32_MAX is safe because any realistic scalable vector
+    // size fits well below this limit, so a bound >= vscale*dim still produces
+    // an all-true mask after the comparison.
     if (force32BitVectorIndices) {
       Value maxBound =
           arith::ConstantIndexOp::create(rewriter, loc, (1LL << 31) - 1);

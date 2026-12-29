@@ -1423,6 +1423,9 @@ static Value buildVectorComparison(PatternRewriter &rewriter, Operation *op,
   // Construct the vector comparison.
   // When using 32-bit indices, clamp `b` to [0, INT32_MAX] before casting so
   // that it cannot wrap in i32 (e.g., 2^51 to 0, or -2^32 + 9 to 9).
+  // Note: for fixed-size vectors, `dim` is a tighter bound (since any b >= dim
+  // already implies all-true), but we use INT32_MAX for uniformity with the
+  // scalable-vector path.
   if (force32BitVectorIndices) {
     Value maxBound =
         arith::ConstantIndexOp::create(rewriter, loc, (1LL << 31) - 1);
