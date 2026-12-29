@@ -113,9 +113,9 @@ static bool canRemat(const MachineInstr &MI) {
     return true;
 
   if (SIInstrInfo::isSMRD(MI)) {
-    return !MI.memoperands_empty() && !MI.hasOrderedMemoryRef() &&
+    return !MI.memoperands_empty() &&
            llvm::all_of(MI.memoperands(), [](const MachineMemOperand *MMO) {
-             return MMO->isLoad() && MMO->isInvariant();
+             return MMO->isLoad() && MMO->isInvariant() && MMO->isUnordered();
            });
   }
 

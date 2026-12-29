@@ -152,3 +152,74 @@ exit:
   %reuse = load i32, ptr %a, align 4
   ret i32 %reuse
 }
+
+define i32 @test_nonlocal_align4_queried_first(i1 %c, ptr %a, ptr %b) {
+; CHECK-LABEL: define i32 @test_nonlocal_align4_queried_first(
+; CHECK-SAME: i1 [[C:%.*]], ptr [[A:%.*]], ptr [[B:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr [[A]], align 1
+; CHECK-NEXT:    store i32 [[VAL]], ptr [[B]], align 4
+; CHECK-NEXT:    br i1 [[C]], label [[BB1:%.*]], label [[BB2:%.*]]
+; CHECK:       bb1:
+; CHECK-NEXT:    [[LOAD_ALIGN1:%.*]] = load i32, ptr [[A]], align 1
+; CHECK-NEXT:    ret i32 [[LOAD_ALIGN1]]
+; CHECK:       bb2:
+; CHECK-NEXT:    [[LOAD_ALIGN4:%.*]] = load i32, ptr [[A]], align 4
+; CHECK-NEXT:    ret i32 [[LOAD_ALIGN4]]
+;
+entry:
+  %val = load i32, ptr %a, align 1
+  store i32 %val, ptr %b, align 4
+  br i1 %c, label %bb1, label %bb2
+
+bb1:
+  %load.align1 = load i32, ptr %a, align 1
+  ret i32 %load.align1
+
+bb2:
+  %load.align4 = load i32, ptr %a, align 4
+  ret i32 %load.align4
+}
+
+define i32 @test_nonlocal_align1_queried_first(i1 %c, ptr %a, ptr %b) {
+; CHECK-LABEL: define i32 @test_nonlocal_align1_queried_first(
+; CHECK-SAME: i1 [[C:%.*]], ptr [[A:%.*]], ptr [[B:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr [[A]], align 1
+; CHECK-NEXT:    store i32 [[VAL]], ptr [[B]], align 4
+; CHECK-NEXT:    br i1 [[C]], label [[BB1:%.*]], label [[BB2:%.*]]
+; CHECK:       bb1:
+; CHECK-NEXT:    [[LOAD_ALIGN4:%.*]] = load i32, ptr [[A]], align 4
+; CHECK-NEXT:    ret i32 [[LOAD_ALIGN4]]
+; CHECK:       bb2:
+; CHECK-NEXT:    [[LOAD_ALIGN1:%.*]] = load i32, ptr [[A]], align 1
+; CHECK-NEXT:    ret i32 [[LOAD_ALIGN1]]
+;
+entry:
+  %val = load i32, ptr %a, align 1
+  store i32 %val, ptr %b, align 4
+  br i1 %c, label %bb1, label %bb2
+
+bb1:
+  %load.align4 = load i32, ptr %a, align 4
+  ret i32 %load.align4
+
+bb2:
+  %load.align1 = load i32, ptr %a, align 1
+  ret i32 %load.align1
+}
+
+define i32 @test_aligned_load_then_unaligned_load(ptr %a, ptr %b) {
+; CHECK-LABEL: define i32 @test_aligned_load_then_unaligned_load(
+; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr [[A]], align 4
+; CHECK-NEXT:    store i32 [[VAL]], ptr [[B]], align 4
+; CHECK-NEXT:    ret i32 [[VAL]]
+;
+entry:
+  %val = load i32, ptr %a, align 4
+  store i32 %val, ptr %b, align 4
+  %load.align1 = load i32, ptr %a, align 1
+  ret i32 %load.align1
+}
