@@ -18,6 +18,10 @@
 #include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
 #include <optional>
+#ifdef LLVM_ON_UNIX
+#include <signal.h>
+#include <sys/resource.h>
+#endif
 
 using namespace llvm;
 
@@ -686,6 +690,48 @@ TEST(raw_ostreamTest, writeToNUL) {
       Succeeded());
 
   ASSERT_FALSE(sys::fs::set_current_path(SavedCWD));
+}
+#endif
+
+#ifdef LLVM_ON_UNIX
+TEST(raw_ostreamTest, writeToOutputKeepsOldFileOnWriteError) {
+  llvm::unittest::TempDir RootTestDirectory("writeToOutput", /*Unique=*/true);
+  SmallString<128> Path(RootTestDirectory.path());
+  sys::path::append(Path, "test.txt");
+  ASSERT_THAT_ERROR(writeToOutput(Path,
+                                  [](raw_ostream &Out) -> Error {
+                                    Out << "old";
+                                    return Error::success();
+                                  }),
+                    Succeeded());
+
+  // Let writes beyond the first 4096 bytes of a file fail.
+  struct rlimit OldLimit;
+  ASSERT_EQ(getrlimit(RLIMIT_FSIZE, &OldLimit), 0);
+  struct rlimit NewLimit = OldLimit;
+  NewLimit.rlim_cur = 4096;
+  auto OldHandler = signal(SIGXFSZ, SIG_IGN);
+  ASSERT_EQ(setrlimit(RLIMIT_FSIZE, &NewLimit), 0);
+  Error Err = writeToOutput(Path, [](raw_ostream &Out) -> Error {
+    Out << std::string(1 << 20, 'x');
+    return Error::success();
+  });
+  ASSERT_EQ(setrlimit(RLIMIT_FSIZE, &OldLimit), 0);
+  signal(SIGXFSZ, OldHandler);
+
+  EXPECT_THAT_ERROR(std::move(Err), Failed());
+  auto Buffer = MemoryBuffer::getFile(Path);
+  ASSERT_TRUE(!!Buffer);
+  EXPECT_EQ((*Buffer)->getBuffer(), "old");
+
+  // The temporary file is gone.
+  std::error_code EC;
+  size_t Entries = 0;
+  for (sys::fs::directory_iterator I(RootTestDirectory.path(), EC), E;
+       I != E && !EC; I.increment(EC))
+    ++Entries;
+  EXPECT_FALSE(EC);
+  EXPECT_EQ(Entries, 1u);
 }
 #endif
 
