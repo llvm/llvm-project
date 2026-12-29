@@ -1,7 +1,6 @@
 // RUN: %libomptarget-compilexx-run-and-check-generic
 //
 // REQUIRES: gpu
-// XFAIL: intelgpu
 
 #include <cassert>
 #include <cmath>
@@ -18,6 +17,10 @@ unsigned get_warp_size() { return __builtin_amdgcn_wavefrontsize(); }
 
 #pragma omp begin declare variant match(device = {arch(nvptx64)})
 unsigned get_warp_size() { return __nvvm_read_ptx_sreg_warpsize(); }
+#pragma omp end declare variant
+
+#pragma omp begin declare variant match(device = {arch(spirv64)})
+unsigned get_warp_size() { return __gpu_num_lanes(); }
 #pragma omp end declare variant
 
 #pragma omp begin declare variant match(device = {kind(cpu)})
