@@ -6009,8 +6009,9 @@ SDValue TargetLowering::SimplifySetCC(EVT VT, SDValue N0, SDValue N1,
                                              : (IsFabs ? fcInf : fcPosInf);
         if (Cond == ISD::SETUEQ)
           Flag |= fcNan;
-        return DAG.getNode(ISD::IS_FPCLASS, dl, VT, Op,
-                           DAG.getTargetConstant(Flag, dl, MVT::i32));
+        if (!shouldExpandIsFPClass(Op, Flag, DAG))
+          return DAG.getNode(ISD::IS_FPCLASS, dl, VT, Op,
+                             DAG.getTargetConstant(Flag, dl, MVT::i32));
       }
     }
 
