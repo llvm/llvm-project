@@ -166,6 +166,8 @@ public:
   // Moves are allowed.
   Region(Region &&) = default;
 
+  std::string getName() const;
+
   Context &getContext() const { return Ctx; }
   /// Returns true if I is in the Region.
   bool contains(Instruction *I) const { return Insts.contains(I); }
