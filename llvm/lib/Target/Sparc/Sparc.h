@@ -80,6 +80,10 @@ class SparcErrataWorkaroundPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 void initializeSparcAsmPrinterPass(PassRegistry &);
