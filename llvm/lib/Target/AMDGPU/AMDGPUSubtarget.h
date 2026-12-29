@@ -60,10 +60,6 @@ class AMDGPUSubtarget {
 public:
   enum Generation {
     INVALID = 0,
-    R600 = 1,
-    R700 = 2,
-    EVERGREEN = 3,
-    NORTHERN_ISLANDS = 4,
     SOUTHERN_ISLANDS = 5,
     SEA_ISLANDS = 6,
     VOLCANIC_ISLANDS = 7,
@@ -79,13 +75,11 @@ private:
   const Triple &TargetTriple;
 
 protected:
-  bool HasMulI24 = true;
-  bool HasMulU24 = true;
   bool HasSMulHi = false;
   bool HasFminFmaxLegacy = true;
 
   unsigned NumWorkGroupSIMDs = 4;
-  // Set from TableGen subtarget features; R600Subtarget sets it directly.
+  // Set from TableGen subtarget features.
   unsigned MaxWavesPerEU = 0;
   unsigned LocalMemorySize = 0;
   unsigned AddressableLocalMemorySize = 0;
@@ -216,8 +210,6 @@ public:
     return isAmdHsaOS() || isMesaKernel(F);
   }
 
-  bool isGCN() const { return TargetTriple.isAMDGCN(); }
-
   //==---------------------------------------------------------------------===//
   // TableGen-generated feature getters.
   //==---------------------------------------------------------------------===//
@@ -234,14 +226,6 @@ public:
   // supported and the support for fake True16 instructions is removed.
   bool useRealTrue16Insts() const {
     return hasTrue16BitInsts() && enableRealTrue16Insts();
-  }
-
-  bool hasMulI24() const {
-    return HasMulI24;
-  }
-
-  bool hasMulU24() const {
-    return HasMulU24;
   }
 
   bool hasSMulHi() const {

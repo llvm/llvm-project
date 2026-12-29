@@ -7906,7 +7906,7 @@ define hidden void @four_floats_same_op(ptr noundef readonly captures(none) %a, 
 ; CHECK-NEXT:    br_if 0
 ; CHECK-NEXT:    block
 ; CHECK-NEXT:    local.get 3
-; CHECK-NEXT:    i32.const 8
+; CHECK-NEXT:    i32.const 5
 ; CHECK-NEXT:    i32.lt_u
 ; CHECK-NEXT:    br_if 0
 ; CHECK-NEXT:    local.get 2
