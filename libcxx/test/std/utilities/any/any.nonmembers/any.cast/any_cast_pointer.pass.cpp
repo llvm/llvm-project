@@ -166,6 +166,38 @@ void test_cast_function_pointer() {
   assert(fn_ptr == test_fn);
 }
 
+// ValueType* is ill-formed for a reference ValueType, so the pointer overloads
+// don't participate. any_cast(any&&) is called instead, on a temporary any that
+// holds the pointer.
+void test_cast_reference_type() {
+  std::any a(42);
+  const std::any& ca = a;
+
+  assert(std::any_cast<std::any*&&>(&a) == &a);
+  assert(std::any_cast<std::any* const&>(&a) == &a);
+  assert(std::any_cast<const std::any*&&>(&ca) == &ca);
+
+#if !defined(TEST_HAS_NO_EXCEPTIONS)
+  try {
+    TEST_IGNORE_NODISCARD std::any_cast<int const&>(&a);
+    assert(false);
+  } catch (const std::bad_any_cast&) {
+  }
+
+  try {
+    TEST_IGNORE_NODISCARD std::any_cast<int&&>(&a);
+    assert(false);
+  } catch (const std::bad_any_cast&) {
+  }
+
+  try {
+    TEST_IGNORE_NODISCARD std::any_cast<int const&&>(&ca);
+    assert(false);
+  } catch (const std::bad_any_cast&) {
+  }
+#endif
+}
+
 int main(int, char**) {
   test_cast_is_noexcept();
   test_cast_return_type();
@@ -176,6 +208,7 @@ int main(int, char**) {
   test_cast_non_copyable_type();
   test_cast_array();
   test_cast_function_pointer();
+  test_cast_reference_type();
 
   return 0;
 }
