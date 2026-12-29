@@ -1,4 +1,5 @@
 import os
+import tempfile
 
 
 def _get_test_times_path(suite):
@@ -54,11 +55,27 @@ def record_test_times(tests, lit_config):
         times_by_suite[t.suite.exec_root]["/".join(t.path_in_suite)] = time
 
     for s, value in times_by_suite.items():
+        path = os.path.join(s, ".lit_test_times.txt")
+        tmp_path = None
         try:
-            path = os.path.join(s, ".lit_test_times.txt")
-            with open(path, "w") as time_file:
+            # Write to a temp file in the same directory so os.replace is atomic.
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                dir=s,
+                prefix=".lit_test_times.",
+                suffix=".tmp",
+                delete=False,
+            ) as time_file:
+                tmp_path = time_file.name
                 for name, time in value.items():
                     time_file.write(("%e" % time) + " " + name + "\n")
-        except:
+            os.replace(tmp_path, path)
+            tmp_path = None
+        except Exception:
+            if tmp_path is not None:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
             lit_config.warning("Could not save test time: " + path)
             continue
