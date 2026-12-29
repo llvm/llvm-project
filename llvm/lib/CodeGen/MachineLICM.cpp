@@ -135,15 +135,18 @@ namespace {
     // Track 'estimated' register pressure.
     SmallDenseSet<Register> RegSeen;
     SmallVector<unsigned, 8> RegPressure;
-    // Maximum estimate in the current block's scanned prefix.
-    SmallVector<unsigned, 8> PeakPressure;
 
     // Register pressure "limit" per register pressure set. If the pressure
     // is higher than the limit, then it's considered high.
     SmallVector<unsigned, 8> RegLimit;
 
-    // Peak register pressure estimates saved from enclosing scopes.
+    // Register pressure on path leading from loop preheader to current BB. Each
+    // entry starts as the estimate at the entry of its block.
     SmallVector<SmallVector<unsigned, 8>, 16> BackTrace;
+
+    // If true, raise the BackTrace entry of the current block to the maximum
+    // estimate in the scanned prefix of the block.
+    bool TrackPeakPressure = false;
 
     // For each opcode per preheader, keep a list of potential CSE instructions.
     DenseMap<MachineBasicBlock *,
@@ -170,7 +173,6 @@ namespace {
     void releaseMemory() {
       RegSeen.clear();
       RegPressure.clear();
-      PeakPressure.clear();
       RegLimit.clear();
       BackTrace.clear();
       CSEMap.clear();
@@ -374,11 +376,12 @@ bool MachineLICMImpl::run(MachineFunction &MF) {
     // Estimate register pressure during pre-regalloc pass.
     unsigned NumRPS = TRI->getNumRegPressureSets();
     RegPressure.resize(NumRPS);
-    PeakPressure.resize(NumRPS);
     llvm::fill(RegPressure, 0);
     RegLimit.resize(NumRPS);
     for (unsigned i = 0, e = NumRPS; i != e; ++i)
       RegLimit[i] = RegClassInfo->getRegPressureSetLimit(i);
+    TrackPeakPressure = valueOr(Opts.machine_licm_track_peak_pressure,
+                                ST.enableMachineLICMPeakPressureTracking());
   }
 
   if (Opts.machine_licm_hoist_const_loads)
@@ -754,14 +757,13 @@ bool MachineLICMImpl::IsGuaranteedToExecute(MachineBasicBlock *BB,
 void MachineLICMImpl::EnterScope(MachineBasicBlock *MBB) {
   LLVM_DEBUG(dbgs() << "Entering " << printMBBReference(*MBB) << '\n');
 
-  // Save the previous scope's peak, then start this block's prefix peak.
-  BackTrace.push_back(PeakPressure);
-  PeakPressure = RegPressure;
+  // Remember livein register pressure.
+  BackTrace.push_back(RegPressure);
 }
 
 void MachineLICMImpl::ExitScope(MachineBasicBlock *MBB) {
   LLVM_DEBUG(dbgs() << "Exiting " << printMBBReference(*MBB) << '\n');
-  PeakPressure = BackTrace.pop_back_val();
+  BackTrace.pop_back();
 }
 
 /// Destroy scope for the MBB that corresponds to the given dominator tree node
@@ -906,10 +908,6 @@ void MachineLICMImpl::InitRegPressure(MachineBasicBlock *BB) {
 
   for (const MachineInstr &MI : *BB)
     UpdateRegPressure(&MI, /*ConsiderUnseenAsDef=*/true);
-
-  // Seed the loop-entry peak. Hoists inserted before the preheader terminators
-  // do not extend live ranges across earlier preheader instructions.
-  PeakPressure = RegPressure;
 }
 
 /// Add \p Weight to \p Pressure, clamping the result at zero.
@@ -926,7 +924,13 @@ void MachineLICMImpl::UpdateRegPressure(const MachineInstr *MI,
   auto Cost = calcRegisterCost(MI, /*ConsiderSeen=*/true, ConsiderUnseenAsDef);
   for (const auto &[Class, Weight] : Cost) {
     adjustRegPressure(RegPressure[Class], Weight);
-    PeakPressure[Class] = std::max(PeakPressure[Class], RegPressure[Class]);
+    // BackTrace is empty during the preheader scan. A hoisted instruction goes
+    // in front of the preheader terminators and crosses none of the scanned
+    // instructions, so the preheader needs no peak.
+    if (TrackPeakPressure && !BackTrace.empty()) {
+      unsigned &Peak = BackTrace.back()[Class];
+      Peak = std::max(Peak, RegPressure[Class]);
+    }
   }
 }
 
@@ -1217,9 +1221,6 @@ bool MachineLICMImpl::CanCauseHighRegPressure(
     if (CheapInstr && !Opts.machine_licm_hoist_cheap_insts)
       return true;
 
-    if (static_cast<int>(PeakPressure[Class]) + Weight >= Limit)
-      return true;
-
     for (const SmallVector<unsigned, 8> &RP : BackTrace) {
       if (static_cast<int>(RP[Class]) + Weight >= Limit)
         return true;
@@ -1240,9 +1241,14 @@ void MachineLICMImpl::UpdateBackTraceRegPressure(const MachineInstr *MI) {
 
   // Update register pressure of blocks from loop header to current block.
   for (const auto &[Class, Weight] : Cost) {
-    adjustRegPressure(PeakPressure[Class], Weight);
-    for (SmallVector<unsigned, 8> &RP : BackTrace)
-      adjustRegPressure(RP[Class], Weight);
+    for (SmallVector<unsigned, 8> &RP : BackTrace) {
+      // A peak is an unsigned maximum, so it must not wrap below zero. An
+      // entry estimate is read only as a signed value and may go below zero.
+      if (TrackPeakPressure)
+        adjustRegPressure(RP[Class], Weight);
+      else
+        RP[Class] += Weight;
+    }
   }
 }
 

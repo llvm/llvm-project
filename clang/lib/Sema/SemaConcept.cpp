@@ -1555,29 +1555,6 @@ bool Sema::FriendConstraintsDependOnEnclosingTemplate(const FunctionDecl *FD) {
   return false;
 }
 
-bool Sema::EnsureTemplateArgumentListConstraints(
-    TemplateDecl *TD, const MultiLevelTemplateArgumentList &TemplateArgsLists,
-    SourceRange TemplateIDRange) {
-  ConstraintSatisfaction Satisfaction;
-  llvm::SmallVector<AssociatedConstraint, 3> AssociatedConstraints;
-  TD->getAssociatedConstraints(AssociatedConstraints);
-  if (CheckConstraintSatisfaction(TD, AssociatedConstraints, TemplateArgsLists,
-                                  TemplateIDRange, Satisfaction) ||
-      !Satisfaction.IsSatisfied) {
-    Diag(TemplateIDRange.getBegin(),
-         diag::err_template_arg_list_constraints_not_satisfied)
-        << (int)getTemplateNameKindForDiagnostics(TemplateName(TD)) << TD
-        << getTemplateArgumentBindingsText(
-               TD->getTemplateParameters(),
-               TemplateArgsLists.getInnermost().data(),
-               TemplateArgsLists.getInnermost().size())
-        << TemplateIDRange;
-    DiagnoseUnsatisfiedConstraint(Satisfaction);
-    return true;
-  }
-  return false;
-}
-
 static bool CheckFunctionConstraintsWithoutInstantiation(
     Sema &SemaRef, SourceLocation PointOfInstantiation,
     FunctionTemplateDecl *Template, ArrayRef<TemplateArgument> TemplateArgs,
@@ -2556,7 +2533,7 @@ bool Sema::IsAtLeastAsConstrained(const NamedDecl *D1,
 bool Sema::MaybeEmitAmbiguousAtomicConstraintsDiagnostic(
     const NamedDecl *D1, ArrayRef<AssociatedConstraint> AC1,
     const NamedDecl *D2, ArrayRef<AssociatedConstraint> AC2) {
-  if (isSFINAEContext())
+  if (areSFINAENotesDiscarded(*this))
     // No need to work here because our notes would be discarded.
     return false;
 

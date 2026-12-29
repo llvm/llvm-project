@@ -435,8 +435,8 @@ Value VectorizationState::getOrCreateMaskFor(
 
   // Compute permuted projection of the iteration space to be masked and the
   // corresponding mask shape. If the resulting iteration space dimensions are
-  // static and identical to the mask shape, masking is not needed for this
-  // operation.
+  // static and identical to a fixed-width mask shape, masking is not needed for
+  // this operation.
   // TODO: Improve this check. Only projected permutation indexing maps are
   // supported.
   SmallVector<int64_t> permutedStaticSizes =
@@ -446,7 +446,7 @@ Value VectorizationState::getOrCreateMaskFor(
 
   LDBG() << "Mask shape: " << llvm::interleaved(maskShape);
 
-  if (permutedStaticSizes == maskShape) {
+  if (!maskType.isScalable() && permutedStaticSizes == maskShape) {
     LDBG() << "Masking is not needed for masking map: " << maskingMap;
     activeMaskCache[maskingMap] = Value();
     return Value();
@@ -456,11 +456,12 @@ Value VectorizationState::getOrCreateMaskFor(
     // While for _dynamic_ dim sizes we can _assume_ that the corresponding
     // vector sizes match, we still need to check the _static_ dim sizes. Only
     // then we can be 100% sure that masking is not required.
-    if (llvm::all_of(llvm::zip(permutedStaticSizes, maskType.getShape()),
+    if (llvm::all_of(llvm::zip_equal(permutedStaticSizes, maskShape,
+                                     maskType.getScalableDims()),
                      [](auto it) {
-                       return std::get<0>(it) == ShapedType::kDynamic
-                                  ? true
-                                  : std::get<0>(it) == std::get<1>(it);
+                       auto [staticSize, maskSize, isScalable] = it;
+                       return ShapedType::isDynamic(staticSize) ||
+                              (!isScalable && staticSize == maskSize);
                      })) {
       LDBG()
           << "Dynamic + static dimensions match vector sizes, masking is not "
@@ -720,25 +721,19 @@ static Value buildVectorWrite(RewriterBase &rewriter, Value value,
                              arith::ConstantIndexOp::create(rewriter, loc, 0));
 
   Operation *write;
+  AffineMap writeMap;
   if (vectorType.getRank() > 0) {
-    AffineMap writeMap = inversePermutation(reindexIndexingMap(opOperandMap));
+    writeMap = inversePermutation(reindexIndexingMap(opOperandMap));
     value = broadcastIfNeeded(rewriter, value, vectorType);
-    assert(value.getType() == vectorType && "Incorrect type");
-    // TODO: Either mask or in_bounds = true, see
-    // https://github.com/llvm/llvm-project/issues/227821
-    write = vector::TransferWriteOp::create(
-        rewriter, loc, value, outputOperand->get(), indices, writeMap);
   } else {
     // 0-d case is still special: do not invert the reindexing writeMap.
     if (!isa<VectorType>(value.getType()))
       value = vector::BroadcastOp::create(rewriter, loc, vectorType, value);
-    assert(value.getType() == vectorType && "Incorrect type");
-    // TODO: Either mask or in_bounds = true, see
-    // https://github.com/llvm/llvm-project/issues/227821
-    write = vector::TransferWriteOp::create(rewriter, loc, value,
-                                            outputOperand->get(), indices);
   }
+  assert(value.getType() == vectorType && "Incorrect type");
 
+  write = vector::TransferWriteOp::create(
+      rewriter, loc, value, outputOperand->get(), indices, writeMap);
   write = state.maskOperation(rewriter, write, linalgOp, opOperandMap);
 
   // If masked, set in-bounds to true. Masking guarantees that the access will
@@ -1308,22 +1303,25 @@ vectorizeTensorExtract(RewriterBase &rewriter, VectorizationState &state,
   return VectorizationHookResult{VectorizationHookStatus::NewOp, maskedReadOp};
 }
 
-/// Emit reduction operations if the shapes of the value to reduce is different
-/// that the result shape.
+/// Emit reduction operations if the op has reduction loops.
 // Note: this is a true builder that notifies the OpBuilder listener.
 // TODO: Consider moving as a static helper on the ReduceOp.
-static Operation *reduceIfNeeded(OpBuilder &b, LinalgOp linalgOp, Operation *op,
+static Operation *reduceIfNeeded(OpBuilder &b, const VectorizationState &state,
+                                 LinalgOp linalgOp, Operation *op,
                                  Value reduceValue, Value initialValue,
                                  const IRMapping &bvm) {
+  // Without reduction loops, the combiner is a plain elementwise op.
+  if (linalgOp.getNumReductionLoops() == 0)
+    return nullptr;
   Value reduceVec = bvm.lookup(reduceValue);
   Value outputVec = bvm.lookup(initialValue);
-  auto reduceType = dyn_cast<VectorType>(reduceVec.getType());
-  auto outputType = dyn_cast<VectorType>(outputVec.getType());
-  // Reduce only if needed as the value may already have been reduce for
-  // contraction vectorization.
-  if (!reduceType ||
-      (outputType && reduceType.getShape() == outputType.getShape()))
-    return nullptr;
+  // A scalar value to reduce (e.g. a constant or a value defined above the op)
+  // is invariant across the iteration space, but it is still combined into the
+  // accumulator once per iteration. Broadcast it to the iteration space so that
+  // the reduction accounts for every iteration.
+  if (!isa<VectorType>(reduceVec.getType()))
+    reduceVec = broadcastIfNeeded(
+        b, reduceVec, state.getCanonicalVecType(reduceVec.getType()));
   SmallVector<bool> dimsToMask = getDimsToReduce(linalgOp);
   return buildMultiDimReduce(b, op, reduceVec, outputVec, dimsToMask);
 }
@@ -1390,9 +1388,9 @@ vectorizeOneOp(RewriterBase &rewriter, VectorizationState &state,
   }
   if (!reductionOperands.empty()) {
     assert(reductionOperands.size() == 1);
-    Operation *reduceOp =
-        reduceIfNeeded(rewriter, linalgOp, op, reductionOperands[0].first,
-                       reductionOperands[0].second, bvm);
+    Operation *reduceOp = reduceIfNeeded(rewriter, state, linalgOp, op,
+                                         reductionOperands[0].first,
+                                         reductionOperands[0].second, bvm);
     if (reduceOp)
       return VectorizationHookResult{VectorizationHookStatus::NewOp, reduceOp};
   }
@@ -2697,11 +2695,9 @@ LogicalResult mlir::linalg::vectorizeCopy(RewriterBase &rewriter,
   Value zero = arith::ConstantIndexOp::create(rewriter, loc, 0);
   SmallVector<Value> indices(srcType.getRank(), zero);
 
-  // TODO: Either mask or in_bounds = true, see
-  // https://github.com/llvm/llvm-project/issues/227821
-  Value readValue = vector::TransferReadOp::create(
-      rewriter, loc, readType, copyOp.getSource(), indices,
-      /*padding=*/std::nullopt,
+  Value readValue = vector::createReadOrMaskedRead(
+      rewriter, loc, copyOp.getSource(), readType, /*padValue=*/std::nullopt,
+      /*useInBoundsInsteadOfMasking=*/false, /*indices=*/{},
       rewriter.getMultiDimIdentityMap(srcType.getRank()));
   if (cast<VectorType>(readValue.getType()).getRank() == 0) {
     readValue = vector::ExtractOp::create(rewriter, loc, readValue,
@@ -2709,10 +2705,9 @@ LogicalResult mlir::linalg::vectorizeCopy(RewriterBase &rewriter,
     readValue =
         vector::BroadcastOp::create(rewriter, loc, writeType, readValue);
   }
-  // TODO: Either mask or in_bounds = true, see
-  // https://github.com/llvm/llvm-project/issues/227821
-  Operation *writeValue = vector::TransferWriteOp::create(
+  Operation *writeValue = vector::createWriteOrMaskedWrite(
       rewriter, loc, readValue, copyOp.getTarget(), indices,
+      /*useInBoundsInsteadOfMasking=*/false,
       rewriter.getMultiDimIdentityMap(srcType.getRank()));
   rewriter.replaceOp(copyOp, writeValue->getResults());
   return success();
@@ -3321,13 +3316,10 @@ LogicalResult LinalgCopyVTRForwardingPattern::matchAndRewrite(
   // When forwarding to vector.transfer_read, the attribute must be reset
   // conservatively.
   auto vectorType = xferOp.getVectorType();
-  // TODO: Either mask or in_bounds = true, see
-  // https://github.com/llvm/llvm-project/issues/227821
-  Value res = vector::TransferReadOp::create(
-      rewriter, xferOp.getLoc(), vectorType, in, xferOp.getIndices(),
-      xferOp.getPermutationMapAttr(), xferOp.getPadding(), xferOp.getMask(),
-      rewriter.getBoolArrayAttr(
-          SmallVector<bool>(vectorType.getRank(), false)));
+  Value res = vector::createReadOrMaskedRead(
+      rewriter, xferOp.getLoc(), in, vectorType, xferOp.getPadding(),
+      /*useInBoundsInsteadOfMasking=*/false,
+      SmallVector<Value>(xferOp.getIndices()), xferOp.getPermutationMap());
 
   if (maybeFillOp)
     rewriter.eraseOp(maybeFillOp);

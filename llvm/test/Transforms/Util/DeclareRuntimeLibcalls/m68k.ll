@@ -90,10 +90,6 @@
 ; M68K-NEXT: declare i32 @__eqdf2(double, double) [[NOMEM_ATTRS]]
 ; M68K-NEXT: declare i32 @__eqsf2(float, float) [[NOMEM_ATTRS]]
 ; M68K-NEXT: declare i32 @__eqtf2(fp128, fp128) [[NOMEM_ATTRS]]
-; M68K-NEXT: declare double @__exp2_finite(double) [[ERRNO_ATTRS:#[0-9]+]]
-; M68K-NEXT: declare float @__exp2f_finite(float) [[ERRNO_ATTRS]]
-; M68K-NEXT: declare double @__exp_finite(double) [[ERRNO_ATTRS]]
-; M68K-NEXT: declare float @__expf_finite(float) [[ERRNO_ATTRS]]
 ; M68K-NEXT: declare float @__extendbfsf2(bfloat) [[NOMEM_ATTRS]]
 ; M68K-NEXT: declare fp128 @__extenddftf2(double) [[NOMEM_ATTRS]]
 ; M68K-NEXT: declare double @__extendhfdf2(half) [[NOMEM_ATTRS]]
@@ -176,12 +172,6 @@
 ; M68K-NEXT: declare void @__llvm_memset_element_unordered_atomic_2(ptr writeonly, i32, i32) [[ARGMEM_WRITE_ATTRS]]
 ; M68K-NEXT: declare void @__llvm_memset_element_unordered_atomic_4(ptr writeonly, i32, i32) [[ARGMEM_WRITE_ATTRS]]
 ; M68K-NEXT: declare void @__llvm_memset_element_unordered_atomic_8(ptr writeonly, i32, i32) [[ARGMEM_WRITE_ATTRS]]
-; M68K-NEXT: declare double @__log10_finite(double) [[ERRNO_ATTRS]]
-; M68K-NEXT: declare float @__log10f_finite(float) [[ERRNO_ATTRS]]
-; M68K-NEXT: declare double @__log2_finite(double) [[ERRNO_ATTRS]]
-; M68K-NEXT: declare float @__log2f_finite(float) [[ERRNO_ATTRS]]
-; M68K-NEXT: declare double @__log_finite(double) [[ERRNO_ATTRS]]
-; M68K-NEXT: declare float @__logf_finite(float) [[ERRNO_ATTRS]]
 ; M68K-NEXT: declare i64 @__lshrdi3(i64, i32) [[NOMEM_ATTRS]]
 ; M68K-NEXT: declare signext i16 @__lshrhi3(i16 signext, i32) [[NOMEM_ATTRS]]
 ; M68K-NEXT: declare i32 @__lshrsi3(i32, i32) [[NOMEM_ATTRS]]
@@ -212,8 +202,6 @@
 ; M68K-NEXT: declare i32 @__popcountdi2(i64) [[NOMEM_ATTRS]]
 ; M68K-NEXT: declare i32 @__popcountsi2(i32) [[NOMEM_ATTRS]]
 ; M68K-NEXT: declare i32 @__popcountti2(i128) [[NOMEM_ATTRS]]
-; M68K-NEXT: declare double @__pow_finite(double, double) [[ERRNO_ATTRS]]
-; M68K-NEXT: declare float @__powf_finite(float, float) [[ERRNO_ATTRS]]
 ; M68K-NEXT: declare double @__powidf2(double, i32) [[NOMEM_ATTRS]]
 ; M68K-NEXT: declare float @__powisf2(float, i32) [[NOMEM_ATTRS]]
 ; M68K-NEXT: declare fp128 @__powitf2(fp128, i32) [[NOMEM_ATTRS]]
@@ -279,7 +267,7 @@
 ; M68K-NEXT: declare i32 @__unorddf2(double, double) [[NOMEM_ATTRS]]
 ; M68K-NEXT: declare i32 @__unordsf2(float, float) [[NOMEM_ATTRS]]
 ; M68K-NEXT: declare i32 @__unordtf2(fp128, fp128) [[NOMEM_ATTRS]]
-; M68K-NEXT: declare double @acos(double) [[ERRNO_ATTRS]]
+; M68K-NEXT: declare double @acos(double) [[ERRNO_ATTRS:#[0-9]+]]
 ; M68K-NEXT: declare float @acosf(float) [[ERRNO_ATTRS]]
 ; M68K-NEXT: declare double @asin(double) [[ERRNO_ATTRS]]
 ; M68K-NEXT: declare float @asinf(float) [[ERRNO_ATTRS]]
@@ -394,12 +382,12 @@
 ; M68K-NEXT: attributes [[NORETURN_ONLY_ATTRS]] = { noreturn }
 ; M68K-NEXT: attributes [[NOMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(none) }
 ; M68K-NEXT: attributes [[ATOMIC_ATTRS]] = { nocallback nofree nounwind willreturn }
-; M68K-NEXT: attributes [[ERRNO_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(errnomem: write) }
 ; M68K-NEXT: attributes [[ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
 ; M68K-NEXT: attributes [[ARGMEM_WRITE_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: write) }
 ; M68K-NEXT: attributes [[CHK_ARGMEM_ATTRS]] = { nocallback nofree nosync nounwind memory(argmem: readwrite) }
 ; M68K-NEXT: attributes [[CHK_ARGMEM_WRITE_ATTRS]] = { nocallback nofree nosync nounwind memory(argmem: write) }
 ; M68K-NEXT: attributes [[NORETURN_ATTRS]] = { nofree noreturn nounwind }
+; M68K-NEXT: attributes [[ERRNO_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(errnomem: write) }
 ; M68K-NEXT: attributes [[CALLOC_ATTRS]] = { nofree nounwind willreturn allockind("alloc,zeroed") allocsize(0,1) memory(inaccessiblemem: readwrite, errnomem: write) "alloc-family"="malloc" }
 ; M68K-NEXT: attributes [[FEGETENV_ATTRS]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite, inaccessiblemem: readwrite) }
 ; M68K-NEXT: attributes [[FREE_ATTRS]] = { nounwind willreturn allockind("free") memory(argmem: readwrite, inaccessiblemem: readwrite) "alloc-family"="malloc" }

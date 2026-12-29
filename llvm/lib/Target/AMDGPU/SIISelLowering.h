@@ -277,6 +277,9 @@ private:
   SDValue performPtrAddCombine(SDNode *N, DAGCombinerInfo &DCI) const;
   SDValue performSubCombine(SDNode *N, DAGCombinerInfo &DCI) const;
   SDValue splitPackedMathWithFAbsSource(SDNode *N, DAGCombinerInfo &DCI) const;
+  SDValue fuseFMulLegacyToFMALegacy(SDNode *N, SDValue Mul, SDValue Add,
+                                    DAGCombinerInfo &DCI, bool NegMul,
+                                    bool NegAcc) const;
   SDValue performFAddCombine(SDNode *N, DAGCombinerInfo &DCI) const;
   SDValue performFSubCombine(SDNode *N, DAGCombinerInfo &DCI) const;
   SDValue performFDivCombine(SDNode *N, DAGCombinerInfo &DCI) const;
@@ -293,10 +296,6 @@ private:
   unsigned isCFIntrinsic(const SDNode *Intr) const;
 
 public:
-  /// \returns True if fixup needs to be emitted for given global value \p GV,
-  /// false otherwise.
-  bool shouldEmitFixup(const GlobalValue *GV) const;
-
   /// \returns True if GOT relocation needs to be emitted for given global value
   /// \p GV, false otherwise.
   bool shouldEmitGOTReloc(const GlobalValue *GV) const;
@@ -661,7 +660,7 @@ public:
   bool requiresUniformRegister(MachineFunction &MF,
                                const Value *V) const override;
   Align
-  getPrefLoopAlignment(MachineLoop *ML,
+  getPrefLoopAlignment(const MachineFunction &MF, MachineLoop *ML,
                        const MachineBasicBlock *BlockToAlign) const override;
   unsigned
   getMaxPermittedBytesForAlignment(MachineBasicBlock *MBB) const override;

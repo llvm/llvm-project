@@ -9085,6 +9085,14 @@ static void mapParam(CodeGenFunction &CGF, const DeclRefExpr *Helper,
 
 void CodeGenFunction::EmitOMPTaskLoopBasedDirective(const OMPLoopDirective &S) {
   assert(isOpenMPTaskLoopDirective(S.getDirectiveKind()));
+  // The argument of 'nogroup' is not supported yet. Ignoring it would make
+  // 'nogroup(false)' act as 'nogroup'.
+  if (const auto *C = S.getSingleClause<OMPNogroupClause>();
+      C && C->getCondition()) {
+    CGM.ErrorUnsupported(C->getCondition(),
+                         "OpenMP 'nogroup' clause with an argument");
+    return;
+  }
   // Emit outlined function for task construct.
   const CapturedStmt *CS = S.getCapturedStmt(OMPD_taskloop);
   Address CapturedStruct = Address::invalid();

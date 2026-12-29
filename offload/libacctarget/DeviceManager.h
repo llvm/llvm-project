@@ -141,6 +141,7 @@ public:
   /// Like getDevice, but report a fatal error if there is no such device.
   DeviceTy &getDeviceOrAbort(acc_device_t DeviceType, int DeviceNum);
   DeviceTy &getDeviceOrAbort(acc_device_t DeviceType = acc_device_current);
+  DeviceTy &getDeviceOrAbort(int DeviceNum);
 };
 
 extern DeviceManagerTy *DM;

@@ -30,8 +30,7 @@ def AMDGPUInstrInfo : InstrInfo {
 }
 
 def AMDGPUAsmParser : AsmParser {
-  // Some of the R600 registers have the same name, so this crashes.
-  // For example T0_XYZW and T0_XY both have the asm name T0.
+  // Registers are parsed by AMDGPUAsmParser itself.
   let ShouldEmitMatchRegisterName = 0;
 }
 
@@ -101,7 +100,6 @@ def AMDGPU : Target {
 }
 
 // Dummy Instruction itineraries for pseudo instructions
-def ALU_NULL : FuncUnit;
 def NullALU : InstrItinClass;
 
 //===----------------------------------------------------------------------===//
@@ -249,10 +247,6 @@ def isGFX908orGFX90A :
 def isGFX940Plus :
   Predicate<"Subtarget->hasGFX940Insts()">,
   AssemblerPredicate<(all_of FeatureGFX940Insts)>;
-
-def isNotGFX940Plus :
-  Predicate<"!Subtarget->hasGFX940Insts()">,
-  AssemblerPredicate<(none_of FeatureGFX940Insts)>;
 
 def isGFX8GFX9NotGFX940 :
   Predicate<"!Subtarget->hasGFX940Insts() &&"

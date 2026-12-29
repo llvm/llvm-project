@@ -23,6 +23,7 @@
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
 #include "llvm/IR/Module.h"
 #include "llvm/MC/TargetRegistry.h"
+#include "llvm/PassRegistry.h"
 #include <optional>
 
 using namespace llvm;
@@ -31,7 +32,7 @@ extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializeCSKYTarget() {
   RegisterTargetMachine<CSKYTargetMachine> X(getTheCSKYTarget());
 
   PassRegistry *Registry = PassRegistry::getPassRegistry();
-  initializeCSKYConstantIslandsPass(*Registry);
+  initializeCSKYConstantIslandLegacyPass(*Registry);
   initializeCSKYDAGToDAGISelLegacyPass(*Registry);
 }
 
@@ -126,5 +127,5 @@ bool CSKYPassConfig::addInstSelector() {
 }
 
 void CSKYPassConfig::addPreEmitPass() {
-  addPass(createCSKYConstantIslandPass());
+  addPass(createCSKYConstantIslandLegacyPass());
 }

@@ -208,9 +208,6 @@ class AMDGPUTargetELFStreamer final : public AMDGPUTargetStreamer {
 
   unsigned getEFlags();
 
-  unsigned getEFlagsR600();
-  unsigned getEFlagsAMDGCN();
-
   unsigned getEFlagsUnknownOS();
   unsigned getEFlagsAMDHSA();
   unsigned getEFlagsAMDPAL();

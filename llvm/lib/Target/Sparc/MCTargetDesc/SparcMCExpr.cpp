@@ -13,6 +13,7 @@
 
 #include "MCTargetDesc/SparcMCAsmInfo.h"
 #include "llvm/BinaryFormat/ELF.h"
+#include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCObjectStreamer.h"
 
 using namespace llvm;
@@ -24,6 +25,7 @@ StringRef Sparc::getSpecifierName(uint16_t S) {
   switch (uint16_t(S)) {
   case 0:                          return {};
   case ELF::R_SPARC_LO10:          return "lo";
+  case ELF::R_SPARC_OLO10:         return "lo";
   case ELF::R_SPARC_HI22:          return "hi";
   case ELF::R_SPARC_H34:           return "h34";
   case ELF::R_SPARC_H44:           return "h44";
@@ -133,4 +135,15 @@ uint16_t Sparc::parseDataSpecifier(StringRef name) {
       .Case("r_tls_dtpoff32", ELF::R_SPARC_TLS_DTPOFF32)
       .Case("r_tls_dtpoff64", ELF::R_SPARC_TLS_DTPOFF64)
       .Default(0);
+}
+
+// The subexpression of an R_SPARC_OLO10 specifier is the operand of %lo() plus
+// the secondary addend.
+const MCExpr *Sparc::getOLO10Operand(const MCExpr *E) {
+  return cast<MCBinaryExpr>(cast<MCSpecifierExpr>(E)->getSubExpr())->getLHS();
+}
+
+int64_t Sparc::getOLO10Addend(const MCExpr *E) {
+  const auto *BE = cast<MCBinaryExpr>(cast<MCSpecifierExpr>(E)->getSubExpr());
+  return cast<MCConstantExpr>(BE->getRHS())->getValue();
 }

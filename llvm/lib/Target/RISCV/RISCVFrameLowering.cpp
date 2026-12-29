@@ -1318,10 +1318,8 @@ void RISCVFrameLowering::emitPrologue(MachineFunction &MF,
   }
 
   // Allocate space on the stack if necessary.
-  auto &Subtarget = MF.getSubtarget<RISCVSubtarget>();
-  const RISCVTargetLowering *TLI = Subtarget.getTargetLowering();
-  bool NeedProbe = TLI->hasInlineStackProbe(MF);
-  uint64_t ProbeSize = TLI->getStackProbeSize(MF, getStackAlign());
+  bool NeedProbe = RVFI->hasStackProbing();
+  uint64_t ProbeSize = RVFI->getStackProbeSize();
   // With inline stack probing, at most StackProbeMaxUnprobedStack bytes above
   // SP may be left unprobed at a call, and a probing loop starts from a probed
   // SP. Each allocation is given what may follow it before the next probe;
@@ -1542,6 +1540,10 @@ void RISCVFrameLowering::emitPrologue(MachineFunction &MF,
       // another base register BP to record SP after re-alignment. SP will
       // track the current stack after allocating variable sized objects.
       if (hasBP(MF)) {
+        if (STI.isRegisterReservedByUser(BPReg))
+          MF.getFunction().getContext().diagnose(DiagnosticInfoUnsupported{
+              MF.getFunction(),
+              "Base pointer required, but has been reserved."});
         // move BP, SP
         BuildMI(MBB, MBBI, DL, TII->get(RISCV::ADDI), BPReg)
             .addReg(SPReg)
@@ -1884,24 +1886,78 @@ void RISCVFrameLowering::emitZeroCallUsedRegs(BitVector RegsToZero,
       }
     }
 
-    if (TemporaryReg == RISCV::NoRegister) {
+    bool SaveTemporaryReg = false;
+    if (!TemporaryReg) {
+      // Step RS to MBBI to skip terminators like PseudoTAIL, whose RegMask
+      // marks caller-saved GPRs clobbered.
+      assert(RS && "RegScavenger is required to zero vector registers");
       RS->enterBasicBlockEnd(MBB);
-      TemporaryReg = RS->scavengeRegisterBackwards(RISCV::GPRRegClass, MBBI,
-                                                   /*RestoreAfter=*/false,
-                                                   /*SPAdj=*/0);
+      RS->backward(MBBI);
+      TemporaryReg = RS->FindUnusedReg(&RISCV::GPRRegClass);
+
+      if (!TemporaryReg) {
+        // No free GPR at MBBI; save and restore one on the stack around
+        // VSETVLI.
+        const MachineRegisterInfo &MRI = MF.getRegInfo();
+        for (MCPhysReg Reg : RISCV::GPRRegClass) {
+          if (Reg != RISCV::X0 && Reg != SPReg && !MRI.isReserved(Reg)) {
+            TemporaryReg = Reg;
+            SaveTemporaryReg = true;
+            break;
+          }
+        }
+        if (!TemporaryReg)
+          report_fatal_error(
+              "No non-reserved GPR available to zero vector registers");
+      }
     }
 
-    if (MBB.getParent()
-            ->getFunction()
-            .getFnAttribute("zero-call-used-regs")
-            .getValueAsString() == "used")
-      FinalRegsToZero.set(TemporaryReg.id());
+    auto EmitVSetVLI = [&]() {
+      BuildMI(MBB, MBBI, DL, TII.get(RISCV::VSETVLI), TemporaryReg)
+          .addReg(RISCV::X0)
+          .addImm(VTypeImm)
+          .addReg(RISCV::VL, RegState::ImplicitDefine)
+          .addReg(RISCV::VTYPE, RegState::ImplicitDefine);
+    };
 
-    BuildMI(MBB, MBBI, DL, TII.get(RISCV::VSETVLI), TemporaryReg)
-        .addReg(RISCV::X0)
-        .addImm(VTypeImm)
-        .addReg(RISCV::VL, RegState::ImplicitDefine)
-        .addReg(RISCV::VTYPE, RegState::ImplicitDefine);
+    if (SaveTemporaryReg) {
+      int64_t SlotSize = alignTo(TRI.getSpillSize(RISCV::GPRRegClass),
+                                 getStackAlign().value());
+      int64_t BaseCFAOffset =
+          MF.getInfo<RISCVMachineFunctionInfo>()->getQCIInterruptStackSize();
+      unsigned StoreOpc = STI.is64Bit() ? RISCV::SD : RISCV::SW;
+      unsigned LoadOpc = STI.is64Bit() ? RISCV::LD : RISCV::LW;
+
+      TRI.adjustReg(MBB, MBBI, DL, SPReg, SPReg,
+                    StackOffset::getFixed(-SlotSize), MachineInstr::NoFlags,
+                    getStackAlign());
+      if (needsDwarfCFI(MF))
+        CFIInstBuilder(MBB, MBBI, MachineInstr::NoFlags)
+            .buildDefCFAOffset(SlotSize + BaseCFAOffset);
+      BuildMI(MBB, MBBI, DL, TII.get(StoreOpc))
+          .addReg(TemporaryReg)
+          .addReg(SPReg)
+          .addImm(0);
+      EmitVSetVLI();
+      BuildMI(MBB, MBBI, DL, TII.get(LoadOpc), TemporaryReg)
+          .addReg(SPReg)
+          .addImm(0);
+      TRI.adjustReg(MBB, MBBI, DL, SPReg, SPReg,
+                    StackOffset::getFixed(SlotSize), MachineInstr::NoFlags,
+                    getStackAlign());
+      if (needsDwarfCFI(MF))
+        CFIInstBuilder(MBB, MBBI, MachineInstr::NoFlags)
+            .buildDefCFAOffset(BaseCFAOffset);
+    } else {
+      StringRef ZeroCallUsedRegsKind =
+          MF.getFunction()
+              .getFnAttribute("zero-call-used-regs")
+              .getValueAsString();
+      if (ZeroCallUsedRegsKind == "used" || ZeroCallUsedRegsKind == "all")
+        FinalRegsToZero.set(TemporaryReg.id());
+
+      EmitVSetVLI();
+    }
   }
 
   for (MCRegister Reg : FinalRegsToZero.set_bits())
@@ -2777,7 +2833,7 @@ MachineBasicBlock::iterator RISCVFrameLowering::eliminateCallFramePseudoInstr(
 
       const RISCVTargetLowering *TLI =
           MF.getSubtarget<RISCVSubtarget>().getTargetLowering();
-      int64_t ProbeSize = TLI->getStackProbeSize(MF, getStackAlign());
+      int64_t ProbeSize = TLI->getStackProbeSize(MF);
       if (TLI->hasInlineStackProbe(MF) &&
           -Amount > StackProbeMaxUnprobedStack) {
         // When stack probing is enabled, the decrement of SP may need to be
@@ -3390,9 +3446,8 @@ static void emitStackProbeInline(MachineBasicBlock::iterator MBBI, DebugLoc DL,
   auto &Subtarget = MF.getSubtarget<RISCVSubtarget>();
   const RISCVInstrInfo *TII = Subtarget.getInstrInfo();
   bool IsRV64 = Subtarget.is64Bit();
-  Align StackAlign = Subtarget.getFrameLowering()->getStackAlign();
   const RISCVTargetLowering *TLI = Subtarget.getTargetLowering();
-  uint64_t ProbeSize = TLI->getStackProbeSize(MF, StackAlign);
+  uint64_t ProbeSize = TLI->getStackProbeSize(MF);
 
   MachineFunction::iterator MBBInsertPoint = std::next(MBB.getIterator());
   MachineBasicBlock *LoopTestMBB =

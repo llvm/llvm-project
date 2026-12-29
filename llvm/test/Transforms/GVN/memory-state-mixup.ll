@@ -49,12 +49,12 @@ define i32 @test(i1 %cond, ptr noalias %p, ptr noalias %q) {
 ; CHECK-MSSA-NEXT:    [[MB:%.*]] = mul i32 [[B]], 3
 ; CHECK-MSSA-NEXT:    br label %[[JOIN]]
 ; CHECK-MSSA:       [[JOIN]]:
-; CHECK-MSSA-NEXT:    [[NOW_PRE_PHI:%.*]] = phi i32 [ [[MB]], %[[RIGHT]] ], [ [[MA]], %[[LEFT]] ]
 ; CHECK-MSSA-NEXT:    [[ARG:%.*]] = phi i32 [ 0, %[[LEFT]] ], [ 1, %[[RIGHT]] ]
 ; CHECK-MSSA-NEXT:    [[OLD:%.*]] = phi i32 [ [[MA]], %[[LEFT]] ], [ [[MB]], %[[RIGHT]] ]
 ; CHECK-MSSA-NEXT:    store i32 2, ptr [[Q]], align 4
 ; CHECK-MSSA-NEXT:    store i32 0, ptr [[P]], align 4, !invariant.group [[META0]]
 ; CHECK-MSSA-NEXT:    [[C:%.*]] = call i32 @read(ptr [[P]], ptr [[Q]], i32 [[ARG]])
+; CHECK-MSSA-NEXT:    [[NOW_PRE_PHI:%.*]] = mul i32 [[C]], 3
 ; CHECK-MSSA-NEXT:    [[DIFF:%.*]] = sub i32 [[NOW_PRE_PHI]], [[OLD]]
 ; CHECK-MSSA-NEXT:    ret i32 [[DIFF]]
 ;
