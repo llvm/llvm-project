@@ -8,7 +8,7 @@ define i32 @reuse_gs_store(<4 x i32> %v, i64 %i, ptr addrspace(256) %p) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    andl $3, %edi
 ; CHECK-NEXT:    movaps %xmm0, %gs:(%rsi)
-; CHECK-NEXT:    movl (%rsi,%rdi,4), %eax
+; CHECK-NEXT:    movl %gs:(%rsi,%rdi,4), %eax
 ; CHECK-NEXT:    retq
   store <4 x i32> %v, ptr addrspace(256) %p, align 16
   %e = extractelement <4 x i32> %v, i64 %i
