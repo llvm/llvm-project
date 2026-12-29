@@ -576,7 +576,7 @@ define void @example14(ptr nocapture %in, ptr nocapture %coeff, ptr nocapture %o
 
 ;CHECK-LABEL: @example21(
 ;CHECK: load <4 x i32>
-;CHECK: shufflevector {{.*}} <i32 3, i32 2, i32 1, i32 0>
+;CHECK-NOT: shufflevector
 ;CHECK: ret i32
 define i32 @example21(ptr nocapture %b, i32 %n) readonly {
   %1 = icmp sgt i32 %n, 0
