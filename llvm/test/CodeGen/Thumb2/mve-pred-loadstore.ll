@@ -253,12 +253,13 @@ define arm_aapcs_vfpcc void @store_v8i1(ptr %dst, <8 x i16> %a) {
 ; CHECK-LE-NEXT:    rsbs r2, r2, #0
 ; CHECK-LE-NEXT:    bfi r3, r2, #5, #1
 ; CHECK-LE-NEXT:    ubfx r2, r1, #12, #1
-; CHECK-LE-NEXT:    ubfx r1, r1, #14, #1
 ; CHECK-LE-NEXT:    rsbs r2, r2, #0
+; CHECK-LE-NEXT:    ubfx r1, r1, #14, #1
 ; CHECK-LE-NEXT:    bfi r3, r2, #6, #1
 ; CHECK-LE-NEXT:    rsbs r1, r1, #0
-; CHECK-LE-NEXT:    bfi r3, r1, #7, #1
-; CHECK-LE-NEXT:    strb r3, [r0]
+; CHECK-LE-NEXT:    uxth r2, r3
+; CHECK-LE-NEXT:    bfi r2, r1, #7, #1
+; CHECK-LE-NEXT:    strb r2, [r0]
 ; CHECK-LE-NEXT:    bx lr
 ;
 ; CHECK-BE-LABEL: store_v8i1:
@@ -286,12 +287,13 @@ define arm_aapcs_vfpcc void @store_v8i1(ptr %dst, <8 x i16> %a) {
 ; CHECK-BE-NEXT:    rsbs r2, r2, #0
 ; CHECK-BE-NEXT:    bfi r3, r2, #5, #1
 ; CHECK-BE-NEXT:    ubfx r2, r1, #2, #1
-; CHECK-BE-NEXT:    and r1, r1, #1
 ; CHECK-BE-NEXT:    rsbs r2, r2, #0
+; CHECK-BE-NEXT:    and r1, r1, #1
 ; CHECK-BE-NEXT:    bfi r3, r2, #6, #1
 ; CHECK-BE-NEXT:    rsbs r1, r1, #0
-; CHECK-BE-NEXT:    bfi r3, r1, #7, #1
-; CHECK-BE-NEXT:    strb r3, [r0]
+; CHECK-BE-NEXT:    uxth r2, r3
+; CHECK-BE-NEXT:    bfi r2, r1, #7, #1
+; CHECK-BE-NEXT:    strb r2, [r0]
 ; CHECK-BE-NEXT:    bx lr
 entry:
   %c = icmp eq <8 x i16> %a, zeroinitializer

@@ -174,23 +174,24 @@ define arm_aapcs_vfpcc <2 x i64> @vqmovni64_smaxmin(<2 x i64> %s0) {
 ; CHECK-NEXT:    bfi r3, r0, #0, #8
 ; CHECK-NEXT:    vmov r0, r2, d1
 ; CHECK-NEXT:    subs.w r0, r0, r12
+; CHECK-NEXT:    mov.w r12, #-1
 ; CHECK-NEXT:    sbcs r0, r2, #0
 ; CHECK-NEXT:    csetm r0, lt
 ; CHECK-NEXT:    bfi r3, r0, #8, #8
 ; CHECK-NEXT:    adr r0, .LCPI12_0
 ; CHECK-NEXT:    vldrw.u32 q1, [r0]
 ; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    mov.w r3, #-1
 ; CHECK-NEXT:    vpsel q0, q0, q1
-; CHECK-NEXT:    vmov r0, r2, d0
-; CHECK-NEXT:    rsbs.w r0, r0, #-2147483648
-; CHECK-NEXT:    sbcs.w r0, r3, r2
-; CHECK-NEXT:    csetm r0, lt
-; CHECK-NEXT:    bfi r1, r0, #0, #8
 ; CHECK-NEXT:    vmov r0, r2, d1
 ; CHECK-NEXT:    rsbs.w r0, r0, #-2147483648
-; CHECK-NEXT:    sbcs.w r0, r3, r2
+; CHECK-NEXT:    sbcs.w r0, r12, r2
+; CHECK-NEXT:    vmov r2, r3, d0
 ; CHECK-NEXT:    csetm r0, lt
+; CHECK-NEXT:    rsbs.w r2, r2, #-2147483648
+; CHECK-NEXT:    sbcs.w r2, r12, r3
+; CHECK-NEXT:    csetm r2, lt
+; CHECK-NEXT:    bfi r1, r2, #0, #8
+; CHECK-NEXT:    uxth r1, r1
 ; CHECK-NEXT:    bfi r1, r0, #8, #8
 ; CHECK-NEXT:    adr r0, .LCPI12_1
 ; CHECK-NEXT:    vldrw.u32 q1, [r0]
@@ -231,22 +232,23 @@ define arm_aapcs_vfpcc <2 x i64> @vqmovni64_sminmax(<2 x i64> %s0) {
 ; CHECK-NEXT:    vmov r0, r2, d1
 ; CHECK-NEXT:    rsbs.w r0, r0, #-2147483648
 ; CHECK-NEXT:    sbcs.w r0, r12, r2
+; CHECK-NEXT:    mvn r12, #-2147483648
 ; CHECK-NEXT:    csetm r0, lt
 ; CHECK-NEXT:    bfi r3, r0, #8, #8
 ; CHECK-NEXT:    adr r0, .LCPI13_0
 ; CHECK-NEXT:    vldrw.u32 q1, [r0]
 ; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    mvn r3, #-2147483648
 ; CHECK-NEXT:    vpsel q0, q0, q1
-; CHECK-NEXT:    vmov r0, r2, d0
-; CHECK-NEXT:    subs r0, r0, r3
-; CHECK-NEXT:    sbcs r0, r2, #0
-; CHECK-NEXT:    csetm r0, lt
-; CHECK-NEXT:    bfi r1, r0, #0, #8
 ; CHECK-NEXT:    vmov r0, r2, d1
-; CHECK-NEXT:    subs r0, r0, r3
+; CHECK-NEXT:    subs.w r0, r0, r12
 ; CHECK-NEXT:    sbcs r0, r2, #0
+; CHECK-NEXT:    vmov r2, r3, d0
 ; CHECK-NEXT:    csetm r0, lt
+; CHECK-NEXT:    subs.w r2, r2, r12
+; CHECK-NEXT:    sbcs r2, r3, #0
+; CHECK-NEXT:    csetm r2, lt
+; CHECK-NEXT:    bfi r1, r2, #0, #8
+; CHECK-NEXT:    uxth r1, r1
 ; CHECK-NEXT:    bfi r1, r0, #8, #8
 ; CHECK-NEXT:    adr r0, .LCPI13_1
 ; CHECK-NEXT:    vldrw.u32 q1, [r0]

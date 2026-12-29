@@ -15686,9 +15686,16 @@ PerformPREDICATE_CASTCombine(SDNode *N, TargetLowering::DAGCombinerInfo &DCI) {
 
   // PREDICATE_CAST(PREDICATE_CAST(x)) == PREDICATE_CAST(x)
   if (Op->getOpcode() == ARMISD::PREDICATE_CAST) {
-    // If the valuetypes are the same, we can remove the cast entirely.
-    if (Op->getOperand(0).getValueType() == VT)
+    // If the valuetypes are the same, we can remove the cast.
+    // v2i(i2v(x)) == x & 0xffff, see #235607
+    if (Op->getOperand(0).getValueType() == VT) {
+      if (VT == MVT::i32) {
+        return DCI.DAG.getNode(ISD::AND, dl, VT, Op->getOperand(0),
+                               DCI.DAG.getConstant(65535, dl, MVT::i32));
+      }
+
       return Op->getOperand(0);
+    }
     return DCI.DAG.getNode(ARMISD::PREDICATE_CAST, dl, VT, Op->getOperand(0));
   }
 
