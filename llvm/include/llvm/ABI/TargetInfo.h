@@ -143,8 +143,7 @@ protected:
   /// A record with one field per element of \p Elems, each at offset 0.
   /// \p Packed selects a packed record, which has no alignment padding
   /// between fields.
-  const Type *getStructOfTypes(ArrayRef<const Type *> Elems,
-                               bool Packed) const;
+  const Type *getStructOfTypes(ArrayRef<const Type *> Elems, bool Packed) const;
 
   bool isAggregateTypeForABI(const Type *Ty) const;
 

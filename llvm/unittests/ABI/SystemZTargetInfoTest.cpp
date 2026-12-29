@@ -49,8 +49,7 @@ protected:
   const ABIType *Void;
 
   SystemZTargetInfoTest()
-      : TB(Alloc),
-        S1(TB.getIntegerType(1, llvm::Align(1), /*Signed=*/true)),
+      : TB(Alloc), S1(TB.getIntegerType(1, llvm::Align(1), /*Signed=*/true)),
         U1(TB.getIntegerType(1, llvm::Align(1), /*Signed=*/false)),
         S8(TB.getIntegerType(8, llvm::Align(1), /*Signed=*/true)),
         U8(TB.getIntegerType(8, llvm::Align(1), /*Signed=*/false)),
@@ -82,8 +81,7 @@ protected:
 
   ArgInfo classifyArg(const ABIType *Ty) {
     auto TI = makeTargetInfo();
-    auto FI =
-        FunctionInfo::create(llvm::CallingConv::C, Void, {Ty});
+    auto FI = FunctionInfo::create(llvm::CallingConv::C, Void, {Ty});
     TI->computeInfo(*FI);
     return FI->getArgInfo(0).Info;
   }
