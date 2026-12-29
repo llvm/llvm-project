@@ -1146,7 +1146,6 @@ public:
   matchSimplifyDemandedBitsForTargetInstr(MachineInstr &MI,
                                           BuildFnTy &MatchInfo) const;
 
-protected:
   /// Return an existing value that agrees with \p R on \p DemandedBits.
   LLVM_ABI Register simplifyMultipleUseDemandedBits(Register R,
                                                     const APInt &DemandedBits,
