@@ -591,6 +591,13 @@ public:
             continue;
         }
         QualType CapturedVarQualType = CapturedVar->getType();
+        // Capturing a view, even by copy, copies its references, so an
+        // escaping lambda can outlive what the view was vouched for.
+        if (auto *ViewMember = unsafeViewReference(CapturedVarQualType)) {
+          reportStackOnlyViewCapture(C, CapturedVar, CapturedVarQualType,
+                                     ViewMember, L);
+          continue;
+        }
         auto IsUncountedPtr = isUnsafePtr(CapturedVarQualType);
         if (C.getCaptureKind() == LCK_ByCopy &&
             CapturedVarQualType->isReferenceType())
@@ -606,12 +613,60 @@ public:
             continue;
         }
         reportBug(C, CapturedVar, CapturedVarQualType, L, Origin);
+      } else if (auto *ViewMember = C.capturesThis() && !ignoreParamVarDecl
+                                        ? unsafeViewReference(T)
+                                        : nullptr) {
+        reportStackOnlyViewCapture(C, nullptr, T, ViewMember, L);
       } else if (C.capturesThis() && shouldCheckThis) {
         if (ignoreParamVarDecl)
           continue;
         reportBugOnThisPtr(C, T);
       }
     }
+  }
+
+  // \returns the reference held by the stack-only view of type \p T (a value,
+  // reference or pointer) that this checker would report, if any.
+  const FieldDecl *unsafeViewReference(QualType T) const {
+    if (T.isNull() || Model->checksForInteriorDestruction())
+      return nullptr;
+    return findStackOnlyViewReference(getStackOnlyClass(T), [&](QualType RefT) {
+      return isUnsafePtr(RefT).value_or(false);
+    });
+  }
+
+  void reportStackOnlyViewCapture(const LambdaCapture &Capture,
+                                  const ValueDecl *CapturedVar, QualType T,
+                                  const FieldDecl *ViewMember,
+                                  const LambdaExpr *L) const {
+    auto Location = Capture.getLocation();
+    if (!Location.isValid())
+      Location = L->getBeginLoc();
+
+    SmallString<100> Buf;
+    llvm::raw_svector_ostream Os(Buf);
+    Os << (Capture.isExplicit() ? "Captured " : "Implicitly captured ");
+    if (CapturedVar) {
+      Os << "variable ";
+      printQuotedQualifiedName(Os, CapturedVar);
+    } else
+      Os << (Capture.getCaptureKind() == LCK_StarThis ? "'*this'" : "'this'");
+    bool Points = T.getNonReferenceType()->isPointerType() &&
+                  Capture.getCaptureKind() != LCK_StarThis;
+    Os << (Points ? " points to stack-only " : " is a stack-only ");
+    printQuotedQualifiedName(Os, getStackOnlyClass(T));
+    Os << " whose member ";
+    printQuotedName(Os, ViewMember);
+    Os << " is a reference to " << Model->typeName();
+    if (auto *Pointee =
+            ViewMember->getType().getNonReferenceType()->getAsCXXRecordDecl()) {
+      Os << " ";
+      printQuotedQualifiedName(Os, Pointee);
+    }
+
+    PathDiagnosticLocation BSLoc(Location, BR->getSourceManager());
+    auto Report = std::make_unique<BasicBugReport>(Bug, Os.str(), BSLoc);
+    BR->emitReport(std::move(Report));
   }
 
   bool isCaptureOriginSafeToEscape(const Expr *CaptureInit, const Expr *&Origin,
