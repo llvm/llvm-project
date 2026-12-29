@@ -4352,7 +4352,7 @@ define i64 @bzhi64_constant_mask64(i64 %val) nounwind {
 ;
 ; X64-BMI2NOTBM-LABEL: bzhi64_constant_mask64:
 ; X64-BMI2NOTBM:       # %bb.0:
-; X64-BMI2NOTBM-NEXT:    movb $62, %al
+; X64-BMI2NOTBM-NEXT:    movl $62, %eax
 ; X64-BMI2NOTBM-NEXT:    bzhiq %rax, %rdi, %rax
 ; X64-BMI2NOTBM-NEXT:    retq
   %masked = and i64 %val, 4611686018427387903
@@ -4392,7 +4392,7 @@ define i64 @bzhi64_constant_mask64_load(ptr %val) nounwind {
 ;
 ; X64-BMI2NOTBM-LABEL: bzhi64_constant_mask64_load:
 ; X64-BMI2NOTBM:       # %bb.0:
-; X64-BMI2NOTBM-NEXT:    movb $62, %al
+; X64-BMI2NOTBM-NEXT:    movl $62, %eax
 ; X64-BMI2NOTBM-NEXT:    bzhiq %rax, (%rdi), %rax
 ; X64-BMI2NOTBM-NEXT:    retq
   %val1 = load i64, ptr %val
@@ -4587,12 +4587,13 @@ define void @PR111323(ptr nocapture noundef writeonly %use, i64 noundef %x, i64 
 ;
 ; X64-BMI2NOTBM-LABEL: PR111323:
 ; X64-BMI2NOTBM:       # %bb.0: # %entry
-; X64-BMI2NOTBM-NEXT:    movb $48, %al
-; X64-BMI2NOTBM-NEXT:    bzhiq %rax, %rsi, %rcx
-; X64-BMI2NOTBM-NEXT:    movq %rcx, (%rdi)
+; X64-BMI2NOTBM-NEXT:    movl $48, %eax
+; X64-BMI2NOTBM-NEXT:    bzhiq %rax, %rsi, %rax
+; X64-BMI2NOTBM-NEXT:    movq %rax, (%rdi)
 ; X64-BMI2NOTBM-NEXT:    testq %rdx, %rdx
 ; X64-BMI2NOTBM-NEXT:    je .LBB68_2
 ; X64-BMI2NOTBM-NEXT:  # %bb.1: # %if.end
+; X64-BMI2NOTBM-NEXT:    movl $48, %eax
 ; X64-BMI2NOTBM-NEXT:    bzhiq %rax, %rdx, %rax
 ; X64-BMI2NOTBM-NEXT:    movq %rax, 8(%rdi)
 ; X64-BMI2NOTBM-NEXT:  .LBB68_2: # %return

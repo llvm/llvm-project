@@ -266,7 +266,7 @@ define i8 @ucmp_narrow_op(i62 %x, i62 %y) nounwind {
 ;
 ; AVX-LABEL: ucmp_narrow_op:
 ; AVX:       # %bb.0:
-; AVX-NEXT:    movb $62, %al
+; AVX-NEXT:    movl $62, %eax
 ; AVX-NEXT:    bzhiq %rax, %rsi, %rcx
 ; AVX-NEXT:    bzhiq %rax, %rdi, %rax
 ; AVX-NEXT:    cmpq %rcx, %rax
@@ -348,7 +348,7 @@ define i8 @ucmp_wide_op(i109 %x, i109 %y) nounwind {
 ;
 ; AVX-LABEL: ucmp_wide_op:
 ; AVX:       # %bb.0:
-; AVX-NEXT:    movb $45, %al
+; AVX-NEXT:    movl $45, %eax
 ; AVX-NEXT:    bzhiq %rax, %rsi, %rsi
 ; AVX-NEXT:    bzhiq %rax, %rcx, %rcx
 ; AVX-NEXT:    cmpq %rdi, %rdx

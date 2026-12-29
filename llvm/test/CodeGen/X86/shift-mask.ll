@@ -573,7 +573,7 @@ define i64 @test_i64_lshr_lshr_0(i64 %a0) {
 ;
 ; X64-BMI2-LABEL: test_i64_lshr_lshr_0:
 ; X64-BMI2:       # %bb.0:
-; X64-BMI2-NEXT:    movb $61, %al
+; X64-BMI2-NEXT:    movl $61, %eax
 ; X64-BMI2-NEXT:    bzhiq %rax, %rdi, %rax
 ; X64-BMI2-NEXT:    retq
   %1 = shl i64 %a0, 3
