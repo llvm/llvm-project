@@ -5703,6 +5703,52 @@ void X86DAGToDAGISel::Select(SDNode *Node) {
 
   switch (Opcode) {
   default: break;
+  case ISD::INTRINSIC_WO_CHAIN: {
+    if (Node->getConstantOperandVal(0) != Intrinsic::x86_udivrem_narrow_i64)
+      break;
+    // {Q, R} = DIV64 RDX:RAX, Divisor
+    SDValue Hi = Node->getOperand(1);
+    SDValue Lo = Node->getOperand(2);
+    SDValue Divisor = Node->getOperand(3);
+
+    SDValue Tmp0, Tmp1, Tmp2, Tmp3, Tmp4;
+    bool FoldedLoad = tryFoldLoad(Node, Divisor, Tmp0, Tmp1, Tmp2, Tmp3, Tmp4);
+
+    SDValue InGlue =
+        CurDAG
+            ->getCopyToReg(CurDAG->getEntryNode(), dl, X86::RAX, Lo, SDValue())
+            .getValue(1);
+    InGlue =
+        CurDAG->getCopyToReg(CurDAG->getEntryNode(), dl, X86::RDX, Hi, InGlue)
+            .getValue(1);
+    if (FoldedLoad) {
+      SDValue Ops[] = {Tmp0,  Tmp1, Tmp2, Tmp3, Tmp4, Divisor.getOperand(0),
+                       InGlue};
+      MachineSDNode *CNode =
+          CurDAG->getMachineNode(X86::DIV64m, dl, MVT::Other, MVT::Glue, Ops);
+      InGlue = SDValue(CNode, 1);
+      ReplaceUses(Divisor.getValue(1), SDValue(CNode, 0));
+      CurDAG->setNodeMemRefs(CNode,
+                             {cast<LoadSDNode>(Divisor)->getMemOperand()});
+    } else {
+      InGlue = SDValue(
+          CurDAG->getMachineNode(X86::DIV64r, dl, MVT::Glue, Divisor, InGlue),
+          0);
+    }
+    if (!SDValue(Node, 0).use_empty()) {
+      SDValue Result = CurDAG->getCopyFromReg(CurDAG->getEntryNode(), dl,
+                                              X86::RAX, MVT::i64, InGlue);
+      InGlue = Result.getValue(2);
+      ReplaceUses(SDValue(Node, 0), Result);
+    }
+    if (!SDValue(Node, 1).use_empty()) {
+      SDValue Result = CurDAG->getCopyFromReg(CurDAG->getEntryNode(), dl,
+                                              X86::RDX, MVT::i64, InGlue);
+      ReplaceUses(SDValue(Node, 1), Result);
+    }
+    CurDAG->RemoveDeadNode(Node);
+    return;
+  }
   case ISD::INTRINSIC_W_CHAIN: {
     unsigned IntNo = Node->getConstantOperandVal(1);
     recordACEProgModel(CurDAG, IntNo);
