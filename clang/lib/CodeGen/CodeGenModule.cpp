@@ -4320,6 +4320,21 @@ void CodeGenModule::EmitDeferred() {
   std::vector<GlobalDecl> CurDeclsToEmit;
   CurDeclsToEmit.swap(DeferredDeclsToEmit);
 
+  // A deferred decl may already have a definition because it was queued more
+  // than once, was defined in an unusual way (e.g. an extern inline function
+  // acquiring a strong redefinition), or was emitted by GetAddrOfGlobal. An
+  // available_externally global made only to expose a constant's initializer
+  // is not its definition.
+  auto HasDefinitionBeenEmitted = [&](const llvm::GlobalValue *GV,
+                                      GlobalDecl GD) {
+    if (GV->isDeclaration())
+      return false;
+    const auto *VD = dyn_cast<VarDecl>(GD.getDecl());
+    if (!VD || !GV->hasAvailableExternallyLinkage())
+      return true;
+    return getContext().GetGVALinkageForVariable(VD) == GVA_AvailableExternally;
+  };
+
   for (GlobalDecl &D : CurDeclsToEmit) {
     // Functions declared with the sycl_kernel_entry_point attribute are
     // emitted normally during host compilation. During device compilation,
@@ -4342,16 +4357,11 @@ void CodeGenModule::EmitDeferred() {
       }
     }
 
-    // Check to see if we've already emitted this. This is necessary for a
-    // couple of reasons: first, decls can end up in the deferred-decls queue
-    // multiple times, and second, decls can end up with definitions in unusual
-    // ways (e.g. by an extern inline function acquiring a strong function
-    // redefinition). Just ignore these cases. Do this before requesting a
-    // correctly typed value for the definition, since that operation may
-    // replace an existing global whose LLVM type differs.
+    // Check before requesting a correctly typed value for the definition, since
+    // that operation may replace an existing global whose LLVM type differs.
     StringRef MangledName = getMangledName(D);
     llvm::GlobalValue *GV = GetGlobalValue(MangledName);
-    if (GV && !GV->isDeclaration()) {
+    if (GV && HasDefinitionBeenEmitted(GV, D)) {
       GlobalDecl ExistingGD;
       if (lookupRepresentativeDecl(MangledName, ExistingGD) &&
           D.getCanonicalDecl().getDecl() ==
@@ -4374,8 +4384,7 @@ void CodeGenModule::EmitDeferred() {
     // Make sure GetGlobalValue returned non-null.
     assert(GV);
 
-    // GetAddrOfGlobal may itself cause the declaration to be emitted.
-    if (!GV->isDeclaration())
+    if (HasDefinitionBeenEmitted(GV, D))
       continue;
 
     // If this is OpenMP, check if it is legal to emit this global normally.

@@ -143,6 +143,27 @@ namespace test_24 {
   void h(X<int> x) { g(x); } // no warning for use of 'g' despite the declaration having been instantiated from a template
 }
 
+namespace test_26 {
+  template <typename T> struct X {
+    static const int init = 1;
+    static const int noinit; // expected-note{{forward declaration of template entity is here}}
+  };
+  template <typename T> extern const int v; // expected-note{{forward declaration of template entity is here}}
+
+  // No warning for a member initialized in its class.
+  int value() { return X<int>::init; }
+  const int *address() { return &X<int>::init; }
+
+  int noinit() {
+    return X<int>::noinit; // expected-warning{{instantiation of variable 'test_26::X<int>::noinit' required here, but no definition is available}}
+                           // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'test_26::X<int>::noinit' is explicitly instantiated in another translation unit}}
+  }
+  int variable() {
+    return v<int>; // expected-warning{{instantiation of variable 'test_26::v<int>' required here, but no definition is available}}
+                   // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'test_26::v<int>' is explicitly instantiated in another translation unit}}
+  }
+}
+
 #define INCLUDE
 #include "undefined-template.cpp"
 void func_25(SystemHeader<char> *x) {

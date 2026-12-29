@@ -6816,7 +6816,8 @@ void Sema::InstantiateVariableDefinition(SourceLocation PointOfInstantiation,
       PendingInstantiations.emplace_back(Var, PointOfInstantiation);
     } else if (TSK == TSK_ImplicitInstantiation) {
       // Warn about missing definition at the end of translation unit.
-      if (AtEndOfTU && !getDiagnostics().hasErrorOccurred() &&
+      if (AtEndOfTU && !Var->hasInit() &&
+          !getDiagnostics().hasErrorOccurred() &&
           !getSourceManager().isInSystemHeader(PatternDecl->getBeginLoc())) {
         Diag(PointOfInstantiation, diag::warn_var_template_missing)
           << Var;
@@ -7638,6 +7639,9 @@ NamedDecl *Sema::FindInstantiatedDecl(SourceLocation Loc, NamedDecl *D,
 
 void Sema::PerformPendingInstantiations(bool LocalOnly, bool AtEndOfTU) {
   std::deque<PendingImplicitInstantiation> DelayedImplicitInstantiations;
+  auto ShouldKeepPendingInstantiation = [&](bool LocalInstantiation) {
+    return !AtEndOfTU && !LocalInstantiation;
+  };
   while (!PendingLocalImplicitInstantiations.empty() ||
          (!LocalOnly && !PendingInstantiations.empty())) {
     PendingImplicitInstantiation Inst;
@@ -7671,12 +7675,8 @@ void Sema::PerformPendingInstantiations(bool LocalOnly, bool AtEndOfTU) {
         if (Function->isDefined())
           Function->setInstantiationIsPending(false);
       }
-      // Definition of a PCH-ed template declaration may be available only in the TU.
-      if (!LocalOnly && LangOpts.PCHInstantiateTemplates &&
-          TUKind == TU_Prefix && Function->instantiationIsPending())
-        DelayedImplicitInstantiations.push_back(Inst);
-      else if (!AtEndOfTU && Function->instantiationIsPending() &&
-               !LocalInstantiation)
+      if (Function->instantiationIsPending() &&
+          ShouldKeepPendingInstantiation(LocalInstantiation))
         DelayedImplicitInstantiations.push_back(Inst);
       continue;
     }
@@ -7722,6 +7722,9 @@ void Sema::PerformPendingInstantiations(bool LocalOnly, bool AtEndOfTU) {
     // specializations.
     InstantiateVariableDefinition(/*FIXME:*/ Inst.second, Var, true,
                                   DefinitionRequired, AtEndOfTU);
+    if (!Var->getDefinition() &&
+        ShouldKeepPendingInstantiation(LocalInstantiation))
+      DelayedImplicitInstantiations.push_back(Inst);
   }
 
   if (!DelayedImplicitInstantiations.empty())

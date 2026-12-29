@@ -1338,7 +1338,12 @@ void Sema::ActOnEndOfTranslationUnit() {
 
     if (LangOpts.PCHInstantiateTemplates) {
       llvm::TimeTraceScope TimeScope("PerformPendingInstantiations");
-      PerformPendingInstantiations();
+      assert(PendingLocalImplicitInstantiations.empty() &&
+             "local instantiations are performed before the end of the prefix");
+      // This is a TU prefix, so even though this method is named
+      // `ActOnEndOfTranslationUnit`, the rest of the combined TU follows and
+      // might provide the missing definitions.
+      PerformPendingInstantiations(/*LocalOnly=*/false, /*AtEndOfTU=*/false);
     }
   }
 

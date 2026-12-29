@@ -19915,6 +19915,16 @@ void Sema::MarkFunctionReferenced(SourceLocation Loc, FunctionDecl *Func,
   }
 }
 
+static bool
+shouldInstantiateTemplateVarWhenReferenced(const VarDecl *Var,
+                                           const ASTContext &Context) {
+  // Do not defer instantiations of variables that could be used in a
+  // constant expression.
+  // The type deduction also needs a complete initializer.
+  return Var->mightBeUsableInConstantExpressions(Context) ||
+         Var->getType()->isUndeducedType();
+}
+
 /// Directly mark a variable odr-used. Given a choice, prefer to use
 /// MarkVariableReferenced since it does additional checks and then
 /// calls MarkVarDeclODRUsed.
@@ -19996,6 +20006,17 @@ MarkVarDeclODRUsed(ValueDecl *V, SourceLocation Loc, Sema &SemaRef,
         SemaRef.getASTContext().CUDAExternalDeviceDeclODRUsedByHost.insert(Var);
     }
   }
+
+  // DoMarkVarDeclReferenced instantiates these decls immediately without
+  // queueing them. But if the template definition follows this reference, the
+  // decl will not have been instantiated yet.
+  bool IsImplicitInstantiation =
+      Var->getTemplateSpecializationKindForInstantiation() ==
+      TSK_ImplicitInstantiation;
+  if (IsImplicitInstantiation && !Var->isUsed(/*CheckUsedAttr=*/false) &&
+      shouldInstantiateTemplateVarWhenReferenced(Var, SemaRef.Context) &&
+      !Var->getDefinition())
+    SemaRef.PendingInstantiations.emplace_back(Var, Loc);
 
   V->markUsed(SemaRef.Context);
 }
@@ -21435,10 +21456,7 @@ static void DoMarkVarDeclReferenced(
           Var->setTemplateSpecializationKind(TSK, PointOfInstantiation);
       }
 
-      if (UsableInConstantExpr || Var->getType()->isUndeducedType()) {
-        // Do not defer instantiations of variables that could be used in a
-        // constant expression.
-        // The type deduction also needs a complete initializer.
+      if (shouldInstantiateTemplateVarWhenReferenced(Var, SemaRef.Context)) {
         SemaRef.runWithSufficientStackSpace(PointOfInstantiation, [&] {
           SemaRef.InstantiateVariableDefinition(PointOfInstantiation, Var);
         });
