@@ -224,13 +224,8 @@ private:
 
 class PyTypeConverter {
 public:
-  PyTypeConverter() : typeConverter(mlirTypeConverterCreate()), owner(true) {}
-  PyTypeConverter(MlirTypeConverter typeConverter)
-      : typeConverter(typeConverter), owner(false) {}
-  ~PyTypeConverter() {
-    if (owner)
-      mlirTypeConverterDestroy(typeConverter);
-  }
+  PyTypeConverter() : typeConverter(mlirTypeConverterCreate()) {}
+  ~PyTypeConverter() { mlirTypeConverterDestroy(typeConverter); }
 
   void addConversion(const nb::callable &convert) {
     mlirTypeConverterAddConversion(
@@ -262,19 +257,6 @@ public:
 
 private:
   MlirTypeConverter typeConverter;
-  bool owner;
-};
-
-class PyConversionPattern {
-public:
-  PyConversionPattern(MlirConversionPattern pattern) : pattern(pattern) {}
-
-  PyTypeConverter getTypeConverter() {
-    return PyTypeConverter(mlirConversionPatternGetTypeConverter(pattern));
-  }
-
-private:
-  MlirConversionPattern pattern;
 };
 
 void PyRewritePatternSet::addConversion(nb::handle root,
@@ -292,11 +274,12 @@ void PyRewritePatternSet::addConversion(nb::handle root,
     nb::handle(static_cast<PyObject *>(userData)).inc_ref();
   };
   callbacks.destruct = releaseCallback;
-  callbacks.matchAndRewrite =
-      [](MlirConversionPattern pattern, MlirOperation op, intptr_t nOperands,
-         MlirValue *operands, MlirConversionPatternRewriter rewriter,
-         void *userData) -> MlirLogicalResult {
-    nb::handle f(static_cast<PyObject *>(userData));
+  callbacks.matchAndRewrite = [](MlirConversionPattern, MlirOperation op,
+                                 intptr_t nOperands, MlirValue *operands,
+                                 MlirConversionPatternRewriter rewriter,
+                                 void *userData) -> MlirLogicalResult {
+    nb::handle state(static_cast<PyObject *>(userData));
+    nb::handle f = state[0];
 
     PyMlirContextRef ctx =
         PyMlirContext::forContext(mlirOperationGetContext(op));
@@ -312,13 +295,17 @@ void PyRewritePatternSet::addConversion(nb::handle root,
             .value_or(nb::borrow(nb::type<PyOpAdaptor>()));
 
     nb::object res = f(opView, adaptorCls(operandsVec, opView),
-                       PyConversionPattern(pattern).getTypeConverter(),
-                       PyConversionPatternRewriter(rewriter));
+                       // The converter itself, not a borrowed wrapper, so that
+                       // the callback can extend or reuse it.
+                       state[1], PyConversionPatternRewriter(rewriter));
     return logicalResultFromObject(res);
   };
+  // The pattern owns its userData, which also keeps the type converter alive:
+  // the native pattern refers to it, and can outlive this pattern set.
+  nb::tuple state = nb::make_tuple(matchAndRewrite, nb::find(typeConverter));
   MlirConversionPattern pattern = mlirOpConversionPatternCreate(
       rootName, benefit, mlirRewritePatternSetGetContext(set),
-      typeConverter.get(), callbacks, matchAndRewrite.ptr(),
+      typeConverter.get(), callbacks, state.ptr(),
       /* nGeneratedNames */ 0,
       /* generatedNames */ nullptr);
   mlirRewritePatternSetAdd(set, mlirConversionPatternAsRewritePattern(pattern));
@@ -717,7 +704,7 @@ void populateRewriteSubmodule(nb::module_ &m) {
   nb::class_<PyTypeConverter>(m, "TypeConverter")
       .def(nb::init<>(), "Create a new TypeConverter.")
       .def("add_conversion", &PyTypeConverter::addConversion, "convert"_a,
-           nb::keep_alive<0, 1>(), "Register a type conversion function.")
+           nb::keep_alive<1, 2>(), "Register a type conversion function.")
       .def("convert_type", &PyTypeConverter::convertType, "type"_a,
            "Convert the given type. Returns None if conversion fails.");
 
