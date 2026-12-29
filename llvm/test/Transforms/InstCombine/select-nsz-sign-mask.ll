@@ -2,8 +2,8 @@
 ; RUN: opt < %s -passes=instcombine -S | FileCheck %s
 
 ; Selecting between -0.0 and +0.0 is used to create a conditional sign mask for
-; bitwise operations. Folding the select to a single zero is permitted under
-; nsz.
+; bitwise operations. Folding the select or phi to a single zero is permitted
+; under nsz.
 
 define i32 @bitcast_select_nsz(i1 %cond) {
 ; CHECK-LABEL: define i32 @bitcast_select_nsz(
@@ -56,6 +56,44 @@ define <4 x float> @cond_fabs_scalar_select(i1 %cond, <4 x float> %x) {
   %not = xor <4 x i32> %mask, splat (i32 -1)
   %x.int = bitcast <4 x float> %x to <4 x i32>
   %and = and <4 x i32> %x.int, %not
+  %ret = bitcast <4 x i32> %and to <4 x float>
+  ret <4 x float> %ret
+}
+
+; Clang emits a phi with fast-math flags for this conditional fabs:
+;   __m128 mask = cond ? _mm_set1_ps(-0.0f) : _mm_setzero_ps();
+;   return _mm_andnot_ps(mask, x);
+define <4 x float> @cond_fabs_phi(i1 %cond, <4 x float> %x) {
+; CHECK-LABEL: define <4 x float> @cond_fabs_phi(
+; CHECK-SAME: i1 [[COND:%.*]], <4 x float> [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br i1 [[COND]], label %[[COND_TRUE:.*]], label %[[COND_FALSE:.*]]
+; CHECK:       [[COND_TRUE]]:
+; CHECK-NEXT:    br label %[[COND_END:.*]]
+; CHECK:       [[COND_FALSE]]:
+; CHECK-NEXT:    br label %[[COND_END]]
+; CHECK:       [[COND_END]]:
+; CHECK-NEXT:    [[NOT:%.*]] = phi <4 x i32> [ splat (i32 2147483647), %[[COND_TRUE]] ], [ splat (i32 -1), %[[COND_FALSE]] ]
+; CHECK-NEXT:    [[X_INT:%.*]] = bitcast <4 x float> [[X]] to <4 x i32>
+; CHECK-NEXT:    [[AND:%.*]] = and <4 x i32> [[NOT]], [[X_INT]]
+; CHECK-NEXT:    [[RET:%.*]] = bitcast <4 x i32> [[AND]] to <4 x float>
+; CHECK-NEXT:    ret <4 x float> [[RET]]
+;
+entry:
+  br i1 %cond, label %cond.true, label %cond.false
+
+cond.true:
+  br label %cond.end
+
+cond.false:
+  br label %cond.end
+
+cond.end:
+  %phi = phi fast <4 x float> [ splat (float -0.0), %cond.true ], [ zeroinitializer, %cond.false ]
+  %mask = bitcast <4 x float> %phi to <4 x i32>
+  %not = xor <4 x i32> %mask, splat (i32 -1)
+  %x.int = bitcast <4 x float> %x to <4 x i32>
+  %and = and <4 x i32> %not, %x.int
   %ret = bitcast <4 x i32> %and to <4 x float>
   ret <4 x float> %ret
 }
