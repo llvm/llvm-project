@@ -24,6 +24,9 @@
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DataLayout.h"
+#include "llvm/IR/DebugInfo.h"
+#include "llvm/IR/DebugInfoMetadata.h"
+#include "llvm/IR/DebugProgramInstruction.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/Function.h"
@@ -312,6 +315,7 @@ private:
   void replaceUses(Instruction *Op, Value *CV);
   bool canTransferMetadata(unsigned Kind);
   void transferMetadataAndIRFlags(Instruction *Op, const ValueVector &CV);
+  void splitDbgValues(Instruction *Op, const ValueVector &CV);
   std::optional<VectorSplit> getVectorSplit(Type *Ty);
   std::optional<VectorLayout> getVectorLayout(Type *Ty, Align Alignment,
                                               const DataLayout &DL);
@@ -570,6 +574,67 @@ void ScalarizerVisitor::transferMetadataAndIRFlags(Instruction *Op,
       if (Op->getDebugLoc() && !New->getDebugLoc())
         New->setDebugLoc(Op->getDebugLoc());
     }
+  }
+}
+
+// When Op is scalarized into the components in CV, we need to rewrite
+// each dbg_value that refers to Op into one dbg_value per component of the
+// vector, so that the debug description of the corresponding fragment of the
+// variable is kept.
+void ScalarizerVisitor::splitDbgValues(Instruction *Op, const ValueVector &CV) {
+  SmallVector<DbgVariableRecord *, 4> DVRs;
+  findDbgValues(Op, DVRs);
+  if (DVRs.empty())
+    return;
+
+  std::optional<VectorSplit> OpVecSP = getVectorSplit(Op->getType());
+  if (!OpVecSP || OpVecSP->NumFragments < 2 ||
+      OpVecSP->NumFragments != CV.size())
+    return;
+
+  // Fragment offsets are derived from the element size, which is only the
+  // element stride if the elements are byte-sized.
+  const DataLayout &DL = Op->getDataLayout();
+  Type *ElemTy = OpVecSP->VecTy->getElementType();
+  if (!DL.typeSizeEqualsStoreSize(ElemTy))
+    return;
+  uint64_t ElemBits = DL.getTypeSizeInBits(ElemTy).getFixedValue();
+  uint64_t VecBits = DL.getTypeSizeInBits(OpVecSP->VecTy).getFixedValue();
+
+  for (DbgVariableRecord *DVR : DVRs) {
+    if (!DVR->isDbgValue() || DVR->hasArgList() ||
+        DVR->getVariableLocationOp(0) != Op)
+      continue;
+
+    // Only split if the vector describes exactly the variable, or the
+    // fragment of it, that the record covers. Otherwise part of the variable
+    // would be left with a stale location.
+    std::optional<uint64_t> Bits = DVR->getFragmentSizeInBits();
+    if (!Bits || *Bits != VecBits)
+      continue;
+
+    SmallVector<DIExpression *, 8> Exprs;
+    for (unsigned I = 0; I < OpVecSP->NumFragments; ++I) {
+      uint64_t Offset = I * OpVecSP->NumPacked * ElemBits;
+      uint64_t Size =
+          DL.getTypeSizeInBits(OpVecSP->getFragmentType(I)).getFixedValue();
+      std::optional<DIExpression *> Expr =
+          DIExpression::createFragmentExpression(DVR->getExpression(), Offset,
+                                                 Size);
+      if (!Expr)
+        break;
+      Exprs.push_back(*Expr);
+    }
+    if (Exprs.size() != OpVecSP->NumFragments)
+      continue;
+
+    for (unsigned I = 0; I < OpVecSP->NumFragments; ++I) {
+      DbgVariableRecord *New = DVR->clone();
+      New->replaceVariableLocationOp(0u, CV[I]);
+      New->setExpression(Exprs[I]);
+      New->insertBefore(DVR);
+    }
+    DVR->eraseFromParent();
   }
 }
 
@@ -1321,6 +1386,11 @@ bool ScalarizerVisitor::finish() {
   for (const auto &GMI : Gathered) {
     Instruction *Op = GMI.first;
     ValueVector &CV = *GMI.second;
+    // Point debug records at the scattered components rather than at Op. Op
+    // often still has users here that are themselves about to be deleted, so
+    // a gathered form may be created below only to be deleted again, and a
+    // debug record that refers to it would then become poison.
+    splitDbgValues(Op, CV);
     if (!Op->use_empty()) {
       // The value is still needed, so recreate it using a series of
       // insertelements and/or shufflevectors.
