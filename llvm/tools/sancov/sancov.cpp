@@ -842,8 +842,16 @@ static void getObjectCoveragePoints(const object::ObjectFile &O,
   const Target *TheTarget = TargetRegistry::lookupTarget(TheTriple, Error);
   failIfNotEmpty(Error);
 
+  Expected<SubtargetFeatures> Features = O.getFeatures();
+  failIfError(Features);
+  // These disable the standard MIPS decoder, but a file that has MIPS16 or
+  // microMIPS code can have standard code too.
+  if (TheTriple.isMIPS()) {
+    Features->AddFeature("mips16", false);
+    Features->AddFeature("micromips", false);
+  }
   std::unique_ptr<const MCSubtargetInfo> STI(
-      TheTarget->createMCSubtargetInfo(TheTriple, "", ""));
+      TheTarget->createMCSubtargetInfo(TheTriple, "", Features->getString()));
   failIfEmpty(STI, "no subtarget info for target " + TripleName);
 
   std::unique_ptr<const MCRegisterInfo> MRI(
