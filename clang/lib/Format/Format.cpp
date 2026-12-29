@@ -2573,11 +2573,11 @@ std::error_code parseConfiguration(llvm::MemoryBufferRef Config,
 
   // An inherited or inheriting configuration may have changed the language of
   // the file, e.g. from C to C++. Prefer the style for the original language.
-  if (llvm::any_of(Styles, [FileLanguage](const auto &S) {
-        return S.Language != FormatStyle::LK_None && S.Language == FileLanguage;
-      })) {
+  const auto IsForFileLanguage = [FileLanguage](const auto &S) {
+    return S.Language != FormatStyle::LK_None && S.Language == FileLanguage;
+  };
+  if (llvm::any_of(Styles, IsForFileLanguage))
     Language = FileLanguage;
-  }
 
   int LanguagePos = -1; // Position of the style for Language.
   int CppPos = -1;      // Position of the style for C++.
