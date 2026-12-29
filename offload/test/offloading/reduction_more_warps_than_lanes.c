@@ -3,8 +3,6 @@
 // RUN: %libomptarget-compileopt-generic
 // RUN: env IGC_ForceOCLSIMDWidth=16 %libomptarget-run-generic | %fcheck-generic
 
-// REQUIRES: gpu
-
 // A team with more warps than a warp has lanes, so that the values of the warps
 // do not fit in one warp. IGC_ForceOCLSIMDWidth sets the warp size on Intel
 // GPUs: 272 to 1024 threads are 17 to 64 warps. Other GPUs ignore it.
