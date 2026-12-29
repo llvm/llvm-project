@@ -398,19 +398,20 @@ LIBC_INLINE Float128 sqrtf128(Float128 x) {
       Int128 sgn1 = t1 >> 127;
       if (LIBC_UNLIKELY(sgn == sgn1)) {
         t0 = t1;
-        v -= sgn << 15;
+        v -= static_cast<UInt128>(sgn) << 15;
         t1 -= m_xor_sgn;
         t1 += Int128(1) + sgn;
       }
 
       if (t1 == 0) {
         // 1 ulp offset brings again an exact root
-        v = (m - static_cast<UInt128>((sgn << 1) + 1)) << 15;
+        v = (m - ((static_cast<UInt128>(sgn) << 1) + 1)) << 15;
       } else {
         t1 += t0;
         Int128 side = t1 >> 127; // select what is closer m or m+-1
         v &= ~UInt128(0) << 15;  // wipe the fractional bits
-        v -= ((sgn & side) | (~sgn & 1)) << (15 + static_cast<int>(side));
+        v -= static_cast<UInt128>((sgn & side) | (~sgn & 1))
+             << (15 + static_cast<int>(side));
         v |= 1; // add sticky bit since we cannot have an exact mid-point
                 // situation
       }
