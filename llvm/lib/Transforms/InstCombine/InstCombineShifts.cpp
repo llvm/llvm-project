@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "InstCombineInternal.h"
+#include "llvm/Analysis/ConstantFolding.h"
 #include "llvm/Analysis/InstructionSimplify.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/PatternMatch.h"
@@ -931,32 +932,58 @@ Instruction *InstCombinerImpl::FoldShiftByConstant(Value *Op0, Constant *C1,
     return CastInst::Create(ExtOpcode, Cmp, Ty);
   }
 
-  // (ext(A) * ext(B)) >> (Width / 2)  -->  ext([su]mulh(ext(A), ext(B)))
-  // A and B must use the same extension, and the wider of the two must be
-  // exactly half the multiply width. The narrower one is extended to that
-  // width first, so when the widths differ, one of the original extends must
-  // have no other uses to avoid increasing the instruction count.
+  // (ext(A) * ext(B)) >> (Width / 2)         -->  ext([su]mulh(A', B'))
+  // (ext(A) * C) >> (Width / 2)              -->  ext([su]mulh(A', trunc(C)))
+  // (ext(A) * splat(ext(s))) >> (Width / 2)  -->  ext([su]mulh(A', splat(s')))
+  // X' is X extended to half the multiply width. The extends must be of the
+  // same kind and the wider source must be exactly half the width. C must be
+  // unchanged by truncating it to that width and extending it back. If a
+  // source is narrower, one of the original extends must have no other uses.
   // The result is sign/zero-extended for an arithmetic/logical shift.
-  Value *A, *B;
+  Value *A, *B, *MulRHS;
   Instruction *ExtA, *ExtB;
-  if (!IsLeftShift && match(C1, m_SpecificIntAllowPoison(TypeBits / 2)) &&
-      match(Op0,
-            m_OneUse(m_Mul(m_Instruction(ExtA, m_ZExtOrSExt(m_Value(A))),
-                           m_Instruction(ExtB, m_ZExtOrSExt(m_Value(B)))))) &&
-      ExtA->getOpcode() == ExtB->getOpcode() &&
-      TypeBits == 2 * std::max(A->getType()->getScalarSizeInBits(),
-                               B->getType()->getScalarSizeInBits()) &&
-      (A->getType() == B->getType() || ExtA->hasOneUse() ||
-       ExtB->hasOneUse())) {
-    bool IsSigned = ExtA->getOpcode() == Instruction::SExt;
-    Type *HalfTy = Ty->getWithNewBitWidth(TypeBits / 2);
-    A = Builder.CreateIntCast(A, HalfTy, IsSigned);
-    B = Builder.CreateIntCast(B, HalfTy, IsSigned);
-    auto IID = IsSigned ? Intrinsic::smulh : Intrinsic::umulh;
-    Value *MulHigh = Builder.CreateBinaryIntrinsic(IID, A, B);
-    auto ExtOp = I.getOpcode() == Instruction::LShr ? Instruction::ZExt
-                                                    : Instruction::SExt;
-    return CastInst::Create(ExtOp, MulHigh, Ty);
+  unsigned HalfBits = TypeBits / 2;
+  if (!IsLeftShift && TypeBits % 2 == 0 &&
+      match(C1, m_SpecificIntAllowPoison(HalfBits)) &&
+      match(Op0, m_OneUse(m_c_Mul(m_Instruction(ExtA, m_ZExtOrSExt(m_Value(A))),
+                                  m_Value(MulRHS)))) &&
+      A->getType()->getScalarSizeInBits() <= HalfBits) {
+    unsigned ExtOpc = ExtA->getOpcode();
+    bool IsSigned = ExtOpc == Instruction::SExt;
+    Type *HalfTy = Ty->getWithNewBitWidth(HalfBits);
+    unsigned ABits = A->getType()->getScalarSizeInBits();
+    // Whether the other operand is an equal extend of a source X.
+    auto IsPairedExt = [&](Value *X, Instruction *ExtX) {
+      unsigned XBits = X->getType()->getScalarSizeInBits();
+      return ExtX->getOpcode() == ExtOpc && XBits <= HalfBits &&
+             std::max(ABits, XBits) == HalfBits &&
+             (ABits == XBits || ExtA->hasOneUse() || ExtX->hasOneUse());
+    };
+    Constant *C;
+    B = nullptr;
+    if (match(MulRHS, m_Instruction(ExtB, m_ZExtOrSExt(m_Value(B))))) {
+      B = IsPairedExt(B, ExtB) ? Builder.CreateIntCast(B, HalfTy, IsSigned)
+                               : nullptr;
+    } else if (match(MulRHS, m_ImmConstant(C))) {
+      if (ABits == HalfBits || ExtA->hasOneUse())
+        B = getLosslessInvCast(C, HalfTy, ExtOpc, DL);
+    } else if (match(MulRHS,
+                     m_Splat(m_Instruction(ExtB, m_ZExtOrSExt(m_Value(B))))) &&
+               IsPairedExt(B, ExtB)) {
+      B = Builder.CreateVectorSplat(
+          cast<VectorType>(Ty)->getElementCount(),
+          Builder.CreateIntCast(B, HalfTy->getScalarType(), IsSigned));
+    } else {
+      B = nullptr;
+    }
+    if (B) {
+      A = Builder.CreateIntCast(A, HalfTy, IsSigned);
+      auto IID = IsSigned ? Intrinsic::smulh : Intrinsic::umulh;
+      Value *MulHigh = Builder.CreateBinaryIntrinsic(IID, A, B);
+      auto ExtOp = I.getOpcode() == Instruction::LShr ? Instruction::ZExt
+                                                      : Instruction::SExt;
+      return CastInst::Create(ExtOp, MulHigh, Ty);
+    }
   }
 
   const APInt *Op1C;
