@@ -420,6 +420,9 @@ private:
   /// \param MBB A \p MachineBasicBlock in an outlined function.
   void fixupPostOutline(MachineBasicBlock &MBB) const;
 
+  /// Return whether MI can be outlined when saving LR on the stack.
+  bool canFixupStackAccess(MachineInstr &MI) const;
+
   /// Returns true if the machine instruction offset can handle the stack fixup
   /// and updates it if requested.
   bool checkAndUpdateStackOffset(MachineInstr *MI, int64_t Fixup,
