@@ -4,6 +4,7 @@
 typedef int v8i __attribute__((ext_vector_type(8)));
 typedef _Bool v8b __attribute__((ext_vector_type(8)));
 typedef int gv8i [[gnu::vector_size(sizeof(int) * 8)]];
+typedef short v8s __attribute__((ext_vector_type(8)));
 
 // CHECK-LABEL: define dso_local <8 x i32> @test_load(
 // CHECK-SAME: i8 noundef [[M_COERCE:%.*]], ptr noundef [[P:%.*]]) #[[ATTR0:[0-9]+]] {
@@ -495,4 +496,35 @@ void test_scatter_as(v8b mask, v8i val, v8i idx, int __attribute__((address_spac
 //
 void gtest_scatter_as(v8b mask, gv8i val, gv8i idx, int __attribute__((address_space(42))) *ptr) {
   __builtin_masked_scatter(mask, val, idx, ptr);
+}
+
+// CHECK-LABEL: define dso_local void @test_scatter_short(
+// CHECK-SAME: i8 noundef [[MASK_COERCE:%.*]], ptr noundef byval(<8 x i32>) align 32 [[TMP0:%.*]], <8 x i16> noundef [[VAL:%.*]], ptr noundef [[PTR:%.*]]) #[[ATTR6:[0-9]+]] {
+// CHECK-NEXT:  [[ENTRY:.*:]]
+// CHECK-NEXT:    [[MASK:%.*]] = alloca i8, align 1
+// CHECK-NEXT:    [[MASK_ADDR:%.*]] = alloca i8, align 1
+// CHECK-NEXT:    [[IDX_ADDR:%.*]] = alloca <8 x i32>, align 32
+// CHECK-NEXT:    [[VAL_ADDR:%.*]] = alloca <8 x i16>, align 16
+// CHECK-NEXT:    [[PTR_ADDR:%.*]] = alloca ptr, align 8
+// CHECK-NEXT:    store i8 [[MASK_COERCE]], ptr [[MASK]], align 1
+// CHECK-NEXT:    [[LOAD_BITS:%.*]] = load i8, ptr [[MASK]], align 1
+// CHECK-NEXT:    [[MASK1:%.*]] = bitcast i8 [[LOAD_BITS]] to <8 x i1>
+// CHECK-NEXT:    [[IDX:%.*]] = load <8 x i32>, ptr [[TMP0]], align 32
+// CHECK-NEXT:    [[TMP1:%.*]] = bitcast <8 x i1> [[MASK1]] to i8
+// CHECK-NEXT:    store i8 [[TMP1]], ptr [[MASK_ADDR]], align 1
+// CHECK-NEXT:    store <8 x i32> [[IDX]], ptr [[IDX_ADDR]], align 32
+// CHECK-NEXT:    store <8 x i16> [[VAL]], ptr [[VAL_ADDR]], align 16
+// CHECK-NEXT:    store ptr [[PTR]], ptr [[PTR_ADDR]], align 8
+// CHECK-NEXT:    [[LOAD_BITS2:%.*]] = load i8, ptr [[MASK_ADDR]], align 1
+// CHECK-NEXT:    [[TMP2:%.*]] = bitcast i8 [[LOAD_BITS2]] to <8 x i1>
+// CHECK-NEXT:    [[TMP3:%.*]] = load <8 x i32>, ptr [[IDX_ADDR]], align 32
+// CHECK-NEXT:    [[TMP4:%.*]] = load <8 x i16>, ptr [[VAL_ADDR]], align 16
+// CHECK-NEXT:    [[TMP5:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8
+// CHECK-NEXT:    [[TMP6:%.*]] = sext <8 x i32> [[TMP3]] to <8 x i64>
+// CHECK-NEXT:    [[TMP7:%.*]] = getelementptr [2 x i8], ptr [[TMP5]], <8 x i64> [[TMP6]]
+// CHECK-NEXT:    call void @llvm.masked.scatter.v8i16.v8p0(<8 x i16> [[TMP4]], <8 x ptr> align 2 [[TMP7]], <8 x i1> [[TMP2]])
+// CHECK-NEXT:    ret void
+//
+void test_scatter_short(v8b mask, v8i idx, v8s val, short *ptr) {
+  __builtin_masked_scatter(mask, idx, val, ptr);
 }
