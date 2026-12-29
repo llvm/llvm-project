@@ -6936,6 +6936,10 @@ SDValue AArch64TargetLowering::LowerINTRINSIC_WO_CHAIN(SDValue Op,
     return DAG.getNode(AArch64ISD::ADDHN, DL, Op.getValueType(),
                        Op.getOperand(1), Op.getOperand(2));
   }
+  case Intrinsic::aarch64_neon_subhn: {
+    return DAG.getNode(AArch64ISD::SUBHN, DL, Op.getValueType(),
+                       Op.getOperand(1), Op.getOperand(2));
+  }
   case Intrinsic::aarch64_neon_pmull64: {
     SDValue LHS = Op.getOperand(1);
     SDValue RHS = Op.getOperand(2);
@@ -24520,6 +24524,30 @@ static SDValue performTruncateCombine(SDNode *N, SelectionDAG &DAG,
         DAG.ComputeNumSignBits(N0.getOperand(1)) == EltSize) {
       return DAG.getNode(AArch64ISD::ADDHN, DL, VT, N0.getOperand(0),
                          N0.getOperand(1));
+    }
+  }
+
+  if (DCI.isAfterLegalizeDAG() && N0.getOpcode() == ISD::XOR &&
+      N0.hasOneUse()) {
+    using namespace llvm::SDPatternMatch;
+    EVT SrcVT = N0.getValueType();
+    const unsigned EltSize = SrcVT.getScalarSizeInBits();
+    SDValue X;
+
+    // not(seteq(x, 0)) is already selected as a single CMTST.
+    auto IsCmpEqZero = [](SDValue V) {
+      return V.getOpcode() == ISD::SETCC &&
+             cast<CondCodeSDNode>(V.getOperand(2))->get() == ISD::SETEQ &&
+             ISD::isConstantSplatVectorAllZeros(V.getOperand(1));
+    };
+
+    if (((VT == MVT::v8i8 && SrcVT == MVT::v8i16) ||
+         (VT == MVT::v4i16 && SrcVT == MVT::v4i32) ||
+         (VT == MVT::v2i32 && SrcVT == MVT::v2i64)) &&
+        sd_match(N0, m_Not(m_Value(X))) && !IsCmpEqZero(X) &&
+        DAG.ComputeNumSignBits(X) == EltSize) {
+      SDValue AllOnes = DAG.getAllOnesConstant(DL, SrcVT);
+      return DAG.getNode(AArch64ISD::SUBHN, DL, VT, AllOnes, X);
     }
   }
 

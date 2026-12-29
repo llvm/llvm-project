@@ -1208,8 +1208,8 @@ define i6 @no_combine_illegal_num_elements(<6 x i32> %vec) {
 ; CHECK-SD-NEXT:    mov v0.s[3], w3
 ; CHECK-SD-NEXT:    cmeq v0.4s, v0.4s, #0
 ; CHECK-SD-NEXT:    uzp1 v0.8h, v0.8h, v1.8h
-; CHECK-SD-NEXT:    mvn v0.16b, v0.16b
-; CHECK-SD-NEXT:    xtn v0.8b, v0.8h
+; CHECK-SD-NEXT:    movi v1.2d, #0xffffffffffffffff
+; CHECK-SD-NEXT:    subhn v0.8b, v1.8h, v0.8h
 ; CHECK-SD-NEXT:    umov w8, v0.b[0]
 ; CHECK-SD-NEXT:    umov w9, v0.b[1]
 ; CHECK-SD-NEXT:    umov w10, v0.b[2]
@@ -1239,8 +1239,8 @@ define i6 @no_combine_illegal_num_elements(<6 x i32> %vec) {
 ; CHECK-BE-NEXT:    mov v0.s[3], w3
 ; CHECK-BE-NEXT:    cmeq v0.4s, v0.4s, #0
 ; CHECK-BE-NEXT:    uzp1 v0.8h, v0.8h, v1.8h
-; CHECK-BE-NEXT:    mvn v0.16b, v0.16b
-; CHECK-BE-NEXT:    xtn v0.8b, v0.8h
+; CHECK-BE-NEXT:    movi v1.2d, #0xffffffffffffffff
+; CHECK-BE-NEXT:    subhn v0.8b, v1.8h, v0.8h
 ; CHECK-BE-NEXT:    umov w8, v0.b[1]
 ; CHECK-BE-NEXT:    umov w9, v0.b[0]
 ; CHECK-BE-NEXT:    ubfiz w0, w8, #4, #1
@@ -2015,24 +2015,24 @@ define i16 @bitmask_v16i32(<16 x i32> %v) {
 define i16 @bitmask_v16i64(<16 x i64> %v) {
 ; CHECK-SD-LABEL: bitmask_v16i64:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    cmeq v7.2d, v7.2d, #0
-; CHECK-SD-NEXT:    cmeq v6.2d, v6.2d, #0
-; CHECK-SD-NEXT:    adrp x8, .LCPI27_0
-; CHECK-SD-NEXT:    cmeq v5.2d, v5.2d, #0
-; CHECK-SD-NEXT:    cmeq v4.2d, v4.2d, #0
 ; CHECK-SD-NEXT:    cmeq v3.2d, v3.2d, #0
 ; CHECK-SD-NEXT:    cmeq v2.2d, v2.2d, #0
+; CHECK-SD-NEXT:    adrp x8, .LCPI27_0
 ; CHECK-SD-NEXT:    cmeq v1.2d, v1.2d, #0
 ; CHECK-SD-NEXT:    cmeq v0.2d, v0.2d, #0
-; CHECK-SD-NEXT:    uzp1 v6.4s, v6.4s, v7.4s
-; CHECK-SD-NEXT:    uzp1 v4.4s, v4.4s, v5.4s
+; CHECK-SD-NEXT:    cmeq v7.2d, v7.2d, #0
+; CHECK-SD-NEXT:    cmeq v6.2d, v6.2d, #0
 ; CHECK-SD-NEXT:    uzp1 v2.4s, v2.4s, v3.4s
+; CHECK-SD-NEXT:    cmeq v3.2d, v4.2d, #0
 ; CHECK-SD-NEXT:    uzp1 v0.4s, v0.4s, v1.4s
-; CHECK-SD-NEXT:    uzp1 v1.8h, v4.8h, v6.8h
+; CHECK-SD-NEXT:    cmeq v1.2d, v5.2d, #0
+; CHECK-SD-NEXT:    uzp1 v4.4s, v6.4s, v7.4s
+; CHECK-SD-NEXT:    uzp1 v1.4s, v3.4s, v1.4s
 ; CHECK-SD-NEXT:    uzp1 v0.8h, v0.8h, v2.8h
-; CHECK-SD-NEXT:    mvn v1.16b, v1.16b
-; CHECK-SD-NEXT:    mvn v0.16b, v0.16b
-; CHECK-SD-NEXT:    uzp1 v0.16b, v0.16b, v1.16b
+; CHECK-SD-NEXT:    movi v2.2d, #0xffffffffffffffff
+; CHECK-SD-NEXT:    uzp1 v1.8h, v1.8h, v4.8h
+; CHECK-SD-NEXT:    subhn v0.8b, v2.8h, v0.8h
+; CHECK-SD-NEXT:    subhn2 v0.16b, v2.8h, v1.8h
 ; CHECK-SD-NEXT:    ldr q1, [x8, :lo12:.LCPI27_0]
 ; CHECK-SD-NEXT:    shl v0.16b, v0.16b, #7
 ; CHECK-SD-NEXT:    cmlt v0.16b, v0.16b, #0
@@ -2045,33 +2045,33 @@ define i16 @bitmask_v16i64(<16 x i64> %v) {
 ;
 ; CHECK-BE-LABEL: bitmask_v16i64:
 ; CHECK-BE:       // %bb.0:
-; CHECK-BE-NEXT:    ext v6.16b, v6.16b, v6.16b, #8
-; CHECK-BE-NEXT:    ext v7.16b, v7.16b, v7.16b, #8
+; CHECK-BE-NEXT:    ext v3.16b, v3.16b, v3.16b, #8
+; CHECK-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; CHECK-BE-NEXT:    adrp x8, .LCPI27_0
 ; CHECK-BE-NEXT:    add x8, x8, :lo12:.LCPI27_0
-; CHECK-BE-NEXT:    ext v3.16b, v3.16b, v3.16b, #8
-; CHECK-BE-NEXT:    ext v4.16b, v4.16b, v4.16b, #8
-; CHECK-BE-NEXT:    ext v5.16b, v5.16b, v5.16b, #8
-; CHECK-BE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; CHECK-BE-NEXT:    ext v1.16b, v1.16b, v1.16b, #8
 ; CHECK-BE-NEXT:    ext v2.16b, v2.16b, v2.16b, #8
-; CHECK-BE-NEXT:    cmeq v7.2d, v7.2d, #0
-; CHECK-BE-NEXT:    cmeq v6.2d, v6.2d, #0
-; CHECK-BE-NEXT:    cmeq v4.2d, v4.2d, #0
+; CHECK-BE-NEXT:    ext v4.16b, v4.16b, v4.16b, #8
+; CHECK-BE-NEXT:    ext v5.16b, v5.16b, v5.16b, #8
+; CHECK-BE-NEXT:    ext v6.16b, v6.16b, v6.16b, #8
+; CHECK-BE-NEXT:    ext v7.16b, v7.16b, v7.16b, #8
 ; CHECK-BE-NEXT:    cmeq v3.2d, v3.2d, #0
-; CHECK-BE-NEXT:    cmeq v5.2d, v5.2d, #0
-; CHECK-BE-NEXT:    cmeq v1.2d, v1.2d, #0
 ; CHECK-BE-NEXT:    cmeq v0.2d, v0.2d, #0
 ; CHECK-BE-NEXT:    cmeq v2.2d, v2.2d, #0
-; CHECK-BE-NEXT:    uzp1 v6.4s, v6.4s, v7.4s
-; CHECK-BE-NEXT:    uzp1 v4.4s, v4.4s, v5.4s
-; CHECK-BE-NEXT:    uzp1 v0.4s, v0.4s, v1.4s
+; CHECK-BE-NEXT:    cmeq v1.2d, v1.2d, #0
+; CHECK-BE-NEXT:    cmeq v4.2d, v4.2d, #0
+; CHECK-BE-NEXT:    cmeq v7.2d, v7.2d, #0
 ; CHECK-BE-NEXT:    uzp1 v2.4s, v2.4s, v3.4s
-; CHECK-BE-NEXT:    uzp1 v1.8h, v4.8h, v6.8h
+; CHECK-BE-NEXT:    uzp1 v0.4s, v0.4s, v1.4s
+; CHECK-BE-NEXT:    cmeq v1.2d, v6.2d, #0
+; CHECK-BE-NEXT:    cmeq v3.2d, v5.2d, #0
+; CHECK-BE-NEXT:    movi v5.2d, #0xffffffffffffffff
+; CHECK-BE-NEXT:    uzp1 v1.4s, v1.4s, v7.4s
+; CHECK-BE-NEXT:    uzp1 v3.4s, v4.4s, v3.4s
 ; CHECK-BE-NEXT:    uzp1 v0.8h, v0.8h, v2.8h
-; CHECK-BE-NEXT:    mvn v1.16b, v1.16b
-; CHECK-BE-NEXT:    mvn v0.16b, v0.16b
-; CHECK-BE-NEXT:    uzp1 v0.16b, v0.16b, v1.16b
+; CHECK-BE-NEXT:    uzp1 v1.8h, v3.8h, v1.8h
+; CHECK-BE-NEXT:    subhn v0.8b, v5.8h, v0.8h
+; CHECK-BE-NEXT:    subhn2 v0.16b, v5.8h, v1.8h
 ; CHECK-BE-NEXT:    ld1 { v1.16b }, [x8]
 ; CHECK-BE-NEXT:    shl v0.16b, v0.16b, #7
 ; CHECK-BE-NEXT:    cmlt v0.16b, v0.16b, #0

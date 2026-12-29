@@ -2997,31 +2997,31 @@ define void @load_factor2_fp128(ptr %ptr) {
 define <4 x i1> @load_large_vector(ptr %p) {
 ; NEON-IAENABLED-LABEL: load_large_vector:
 ; NEON-IAENABLED:       // %bb.0:
-; NEON-IAENABLED-NEXT:    ld3 { v0.2d, v1.2d, v2.2d }, [x0], #48
-; NEON-IAENABLED-NEXT:    ld3 { v3.2d, v4.2d, v5.2d }, [x0]
-; NEON-IAENABLED-NEXT:    cmeq v0.2d, v0.2d, v1.2d
-; NEON-IAENABLED-NEXT:    cmeq v1.2d, v3.2d, v4.2d
-; NEON-IAENABLED-NEXT:    uzp1 v0.4s, v0.4s, v1.4s
-; NEON-IAENABLED-NEXT:    mvn v0.16b, v0.16b
-; NEON-IAENABLED-NEXT:    xtn v0.4h, v0.4s
+; NEON-IAENABLED-NEXT:    ld3 { v1.2d, v2.2d, v3.2d }, [x0], #48
+; NEON-IAENABLED-NEXT:    movi v0.2d, #0xffffffffffffffff
+; NEON-IAENABLED-NEXT:    ld3 { v4.2d, v5.2d, v6.2d }, [x0]
+; NEON-IAENABLED-NEXT:    cmeq v1.2d, v1.2d, v2.2d
+; NEON-IAENABLED-NEXT:    cmeq v2.2d, v4.2d, v5.2d
+; NEON-IAENABLED-NEXT:    uzp1 v1.4s, v1.4s, v2.4s
+; NEON-IAENABLED-NEXT:    subhn v0.4h, v0.4s, v1.4s
 ; NEON-IAENABLED-NEXT:    ret
 ;
 ; NEON-IADISABLED-LABEL: load_large_vector:
 ; NEON-IADISABLED:       // %bb.0:
-; NEON-IADISABLED-NEXT:    ldp q1, q2, [x0, #32]
+; NEON-IADISABLED-NEXT:    ldp q2, q3, [x0, #32]
 ; NEON-IADISABLED-NEXT:    add x8, x0, #24
-; NEON-IADISABLED-NEXT:    ldr q0, [x0, #80]
-; NEON-IADISABLED-NEXT:    ldr q3, [x0]
+; NEON-IADISABLED-NEXT:    ldr q1, [x0, #80]
+; NEON-IADISABLED-NEXT:    ldr q4, [x0]
 ; NEON-IADISABLED-NEXT:    add x9, x0, #72
+; NEON-IADISABLED-NEXT:    movi v0.2d, #0xffffffffffffffff
+; NEON-IADISABLED-NEXT:    ext v2.16b, v4.16b, v2.16b, #8
 ; NEON-IADISABLED-NEXT:    ext v1.16b, v3.16b, v1.16b, #8
-; NEON-IADISABLED-NEXT:    ext v0.16b, v2.16b, v0.16b, #8
-; NEON-IADISABLED-NEXT:    ld1 { v3.d }[1], [x8]
-; NEON-IADISABLED-NEXT:    ld1 { v2.d }[1], [x9]
-; NEON-IADISABLED-NEXT:    cmeq v0.2d, v2.2d, v0.2d
+; NEON-IADISABLED-NEXT:    ld1 { v4.d }[1], [x8]
+; NEON-IADISABLED-NEXT:    ld1 { v3.d }[1], [x9]
 ; NEON-IADISABLED-NEXT:    cmeq v1.2d, v3.2d, v1.2d
-; NEON-IADISABLED-NEXT:    uzp1 v0.4s, v1.4s, v0.4s
-; NEON-IADISABLED-NEXT:    mvn v0.16b, v0.16b
-; NEON-IADISABLED-NEXT:    xtn v0.4h, v0.4s
+; NEON-IADISABLED-NEXT:    cmeq v2.2d, v4.2d, v2.2d
+; NEON-IADISABLED-NEXT:    uzp1 v1.4s, v2.4s, v1.4s
+; NEON-IADISABLED-NEXT:    subhn v0.4h, v0.4s, v1.4s
 ; NEON-IADISABLED-NEXT:    ret
 ;
 ; NO_NEON-LABEL: load_large_vector:
@@ -3062,13 +3062,13 @@ define <4 x i1> @load_large_vector(ptr %p) {
 define <4 x i1> @load_large_vector_intrinsic(ptr %p) {
 ; NEON-LABEL: load_large_vector_intrinsic:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    ld3 { v0.2d, v1.2d, v2.2d }, [x0], #48
-; NEON-NEXT:    ld3 { v3.2d, v4.2d, v5.2d }, [x0]
-; NEON-NEXT:    cmeq v0.2d, v0.2d, v1.2d
-; NEON-NEXT:    cmeq v1.2d, v3.2d, v4.2d
-; NEON-NEXT:    uzp1 v0.4s, v0.4s, v1.4s
-; NEON-NEXT:    mvn v0.16b, v0.16b
-; NEON-NEXT:    xtn v0.4h, v0.4s
+; NEON-NEXT:    ld3 { v1.2d, v2.2d, v3.2d }, [x0], #48
+; NEON-NEXT:    movi v0.2d, #0xffffffffffffffff
+; NEON-NEXT:    ld3 { v4.2d, v5.2d, v6.2d }, [x0]
+; NEON-NEXT:    cmeq v1.2d, v1.2d, v2.2d
+; NEON-NEXT:    cmeq v2.2d, v4.2d, v5.2d
+; NEON-NEXT:    uzp1 v1.4s, v1.4s, v2.4s
+; NEON-NEXT:    subhn v0.4h, v0.4s, v1.4s
 ; NEON-NEXT:    ret
 ;
 ; NO_NEON-LABEL: load_large_vector_intrinsic:
@@ -3089,13 +3089,13 @@ define <4 x i1> @load_large_vector_intrinsic(ptr %p) {
 ;
 ; CHECK-GI-LABEL: load_large_vector_intrinsic:
 ; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    ld3 { v0.2d, v1.2d, v2.2d }, [x0], #48
-; CHECK-GI-NEXT:    ld3 { v3.2d, v4.2d, v5.2d }, [x0]
-; CHECK-GI-NEXT:    cmeq v0.2d, v0.2d, v1.2d
-; CHECK-GI-NEXT:    cmeq v1.2d, v3.2d, v4.2d
-; CHECK-GI-NEXT:    uzp1 v0.4s, v0.4s, v1.4s
-; CHECK-GI-NEXT:    mvn v0.16b, v0.16b
-; CHECK-GI-NEXT:    xtn v0.4h, v0.4s
+; CHECK-GI-NEXT:    ld3 { v1.2d, v2.2d, v3.2d }, [x0], #48
+; CHECK-GI-NEXT:    movi v0.2d, #0xffffffffffffffff
+; CHECK-GI-NEXT:    ld3 { v4.2d, v5.2d, v6.2d }, [x0]
+; CHECK-GI-NEXT:    cmeq v1.2d, v1.2d, v2.2d
+; CHECK-GI-NEXT:    cmeq v2.2d, v4.2d, v5.2d
+; CHECK-GI-NEXT:    uzp1 v1.4s, v1.4s, v2.4s
+; CHECK-GI-NEXT:    subhn v0.4h, v0.4s, v1.4s
 ; CHECK-GI-NEXT:    ret
   %intrinsic.load.0 = load <6 x i64>, ptr %p, align 1
   %ldN = call { <2 x i64>, <2 x i64>, <2 x i64> } @llvm.vector.deinterleave3.v6i64(<6 x i64> %intrinsic.load.0)
