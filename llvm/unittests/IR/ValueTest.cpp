@@ -64,6 +64,34 @@ TEST(ValueTest, UsedInBasicBlock) {
   EXPECT_TRUE(F->arg_begin()->isUsedInBasicBlock(&F->front()));
 }
 
+TEST(ValueTest, FilterUsers) {
+  LLVMContext C;
+
+  const char *ModuleString = "define void @f(ptr %p, ptr %q) {\n"
+                             "  %v = load i32, ptr %p\n"
+                             "  %a = add i32 %v, 1\n"
+                             "  store i32 %v, ptr %q\n"
+                             "  ret void\n"
+                             "}\n";
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M = parseAssemblyString(ModuleString, Err, C);
+
+  Instruction &V = M->getFunction("f")->front().front();
+  BinaryOperator *Add = cast<BinaryOperator>(V.getNextNode());
+  StoreInst *Store = cast<StoreInst>(Add->getNextNode());
+
+  static_assert(
+      std::is_same_v<std::iterator_traits<Value::user_iterator>::reference,
+                     User *>);
+  SmallVector<StoreInst *> Stores(make_isa_range<StoreInst>(V.users()));
+  EXPECT_EQ(Stores, SmallVector<StoreInst *>({Store}));
+
+  const Instruction &CV = V;
+  SmallVector<const Instruction *> BinOps(make_filter_range(
+      CV.users(), [](const Instruction *I) { return isa<BinaryOperator>(I); }));
+  EXPECT_EQ(BinOps, SmallVector<const Instruction *>({Add}));
+}
+
 TEST(GlobalTest, CreateAddressSpace) {
   LLVMContext Ctx;
   std::unique_ptr<Module> M(new Module("TestModule", Ctx));
