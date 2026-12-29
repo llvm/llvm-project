@@ -195,6 +195,8 @@ defm : ValueField<"jump-threading-phi-threshold", "unsigned", "76",
   "Max PHIs in BB to duplicate for jump threading">;
 defm : OptionalValueField<"jump-threading-threshold", "unsigned",
   "Max block size to duplicate for jump threading">;
+defm : BoolField<"jump-threading-through-two-bbs", "true",
+  "Allow JumpThreading to thread through two basic blocks">;
 
 // LICM.cpp
 // Memory promotion is enabled by default.
