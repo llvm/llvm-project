@@ -31,6 +31,7 @@
 #include "AArch64InstrInfo.h"
 #include "AArch64Subtarget.h"
 #include "llvm/ADT/EquivalenceClasses.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
@@ -327,6 +328,7 @@ bool AArch64A57FPLoadBalancingLegacy::runOnMachineFunction(
 PreservedAnalyses
 AArch64A57FPLoadBalancingPass::run(MachineFunction &MF,
                                    MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   RegisterClassInfo *RCI = &MFAM.getResult<MachineRegisterClassAnalysis>(MF);
   if (AArch64A57FPLoadBalancingImpl(RCI).run(MF)) {
     PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();

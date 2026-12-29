@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "ARC.h"
+#include "ARCAsmPrinter.h"
 #include "ARCTargetMachine.h"
 #include "llvm/CodeGen/AtomicExpand.h"
 #include "llvm/Passes/CodeGenPassBuilder.h"
@@ -51,23 +52,23 @@ Error ARCCodeGenPassBuilder::addInstSelector(PassManagerWrapper &PMW) {
 
 void ARCCodeGenPassBuilder::addPreRegAlloc(PassManagerWrapper &PMW) {
   addMachineFunctionPass(ARCExpandPseudosPass(), PMW);
-  // TODO(XFabian): Add ARCOptAddrModePass
+  addMachineFunctionPass(ARCOptAddrModePass(), PMW);
 }
 
 void ARCCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
-  // TODO(XFabian): Add ARCBranchFinalizePass
+  addMachineFunctionPass(ARCBranchFinalizePass(), PMW);
 }
 
 void ARCCodeGenPassBuilder::addAsmPrinterBegin(PassManagerWrapper &PMW) {
-  // TODO(XFabian): Add ARCAsmPrinterBeginPass
+  addModulePass(ARCAsmPrinterBeginPass(), PMW, /*Force=*/true);
 }
 
 void ARCCodeGenPassBuilder::addAsmPrinter(PassManagerWrapper &PMW) {
-  // TODO(XFabian): Add ARCAsmPrinterPass
+  addMachineFunctionPass(ARCAsmPrinterPass(), PMW);
 }
 
 void ARCCodeGenPassBuilder::addAsmPrinterEnd(PassManagerWrapper &PMW) {
-  // TODO(XFabian): Add ARCAsmPrinterEndPass
+  addModulePass(ARCAsmPrinterEndPass(), PMW, /*Force=*/true);
 }
 
 } // namespace
