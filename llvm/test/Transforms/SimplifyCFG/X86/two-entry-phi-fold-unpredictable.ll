@@ -63,7 +63,7 @@ define { <2 x float>, <2 x float> } @foo(float %arg, <2 x float> %arg1, <2 x flo
 ; CHECK-FOLD-NEXT:    ret { <2 x float>, <2 x float> } [[I24]]
 ;
 bb:
-  %i = fcmp fast ogt float %arg, 0x3F747AE140000000
+  %i = fcmp fast ogt float %arg, f0x3BA3D70A
   br i1 %i, label %bb3, label %bb20, !unpredictable !0
 
 bb3:                                              ; preds = %bb
@@ -76,7 +76,7 @@ bb3:                                              ; preds = %bb
   %i10 = fmul fast float %i9, %i9
   %i11 = fadd fast float %i8, %i10
   %i12 = tail call fast noundef float @llvm.sqrt.f32(float %i11)
-  %i13 = fdiv fast float 0x3FEFD70A40000000, %i12
+  %i13 = fdiv fast float f0x3F7EB852, %i12
   %i14 = fmul fast float %i13, %i4
   %i15 = insertelement <2 x float> poison, float %i14, i64 0
   %i16 = fmul fast float %i13, %i6

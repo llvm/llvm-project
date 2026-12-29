@@ -138,7 +138,7 @@ sw.default: br label %sw.epilog
 
 sw.epilog:
   %a.0 = phi i8 [ 7, %sw.default ], [ 5, %sw.bb3 ], [ 88, %sw.bb2 ], [ 9, %sw.bb1 ], [ 42, %entry ]
-  %b.0 = phi float [ 0x4023FAE140000000, %sw.default ], [ 0x4001AE1480000000, %sw.bb3 ], [ 0x4012449BA0000000, %sw.bb2 ], [ 0x3FF3BE76C0000000, %sw.bb1 ], [ 0x40091EB860000000, %entry ]
+  %b.0 = phi float [ f0x411FD70A, %sw.default ], [ f0x400D70A4, %sw.bb3 ], [ f0x409224DD, %sw.bb2 ], [ f0x3F9DF3B6, %sw.bb1 ], [ f0x4048F5C3, %entry ]
   call void @dummy(i8 signext %a.0, float %b.0)
   ret void
 

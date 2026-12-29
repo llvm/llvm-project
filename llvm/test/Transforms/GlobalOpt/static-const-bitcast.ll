@@ -21,7 +21,7 @@ entry:
 
 define internal void @__cxx_global_var_init() #1 section ".text.startup" {
 entry:
-  call void @Wrapper(ptr @kA, float 0x3FB99999A0000000)
+  call void @Wrapper(ptr @kA, float f0x3DCCCCCD)
   %0 = call ptr @llvm.invariant.start.p0(i64 4, ptr @kA)
   ret void
 }

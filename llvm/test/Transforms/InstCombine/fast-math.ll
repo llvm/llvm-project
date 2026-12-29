@@ -8,8 +8,8 @@ define float @fold(float %a) {
 ; CHECK-NEXT:    [[MUL1:%.*]] = fmul fast float [[A:%.*]], 2.760000e+00
 ; CHECK-NEXT:    ret float [[MUL1]]
 ;
-  %mul = fmul fast float %a, 0x3FF3333340000000
-  %mul1 = fmul fast float %mul, 0x4002666660000000
+  %mul = fmul fast float %a, f0x3F99999A
+  %mul1 = fmul fast float %mul, f0x40133333
   ret float %mul1
 }
 
@@ -21,8 +21,8 @@ define float @notfold(float %a) {
 ; CHECK-NEXT:    [[MUL1:%.*]] = fmul nnan float [[MUL]], 2.300000e+00
 ; CHECK-NEXT:    ret float [[MUL1]]
 ;
-  %mul = fmul fast float %a, 0x3FF3333340000000
-  %mul1 = fmul float %mul, 0x4002666660000000
+  %mul = fmul fast float %a, f0x3F99999A
+  %mul1 = fmul float %mul, f0x40133333
   ret float %mul1
 }
 
@@ -31,8 +31,8 @@ define float @fold2(float %a) {
 ; CHECK-NEXT:    [[MUL1:%.*]] = fmul fast float [[A:%.*]], 2.760000e+00
 ; CHECK-NEXT:    ret float [[MUL1]]
 ;
-  %mul = fmul float %a, 0x3FF3333340000000
-  %mul1 = fmul fast float %mul, 0x4002666660000000
+  %mul = fmul float %a, f0x3F99999A
+  %mul1 = fmul fast float %mul, f0x40133333
   ret float %mul1
 }
 
@@ -562,12 +562,12 @@ define float @fdiv1(float %x) {
 ; CHECK-NEXT:    [[DIV1:%.*]] = fmul fast float [[X:%.*]], f0x3EB981DB
 ; CHECK-NEXT:    ret float [[DIV1]]
 ;
-  %div = fdiv fast float %x, 0x3FF3333340000000
-  %div1 = fdiv fast float %div, 0x4002666660000000
+  %div = fdiv fast float %x, f0x3F99999A
+  %div1 = fdiv fast float %div, f0x40133333
   ret float %div1
-; 0x3FF3333340000000 = 1.2f
-; 0x4002666660000000 = 2.3f
-; 0x3FD7303B60000000 = 0.36231884057971014492
+; f0x3F99999A = 1.2f
+; f0x40133333 = 2.3f
+; f0x3EB981DB = 0.36231884057971014492
 }
 
 ; X*C1 / C2 => X * (C1/C2)
@@ -576,13 +576,13 @@ define float @fdiv2(float %x) {
 ; CHECK-NEXT:    [[DIV1:%.*]] = fmul fast float [[X:%.*]], f0x3F0590B3
 ; CHECK-NEXT:    ret float [[DIV1]]
 ;
-  %mul = fmul float %x, 0x3FF3333340000000
-  %div1 = fdiv fast float %mul, 0x4002666660000000
+  %mul = fmul float %x, f0x3F99999A
+  %div1 = fdiv fast float %mul, f0x40133333
   ret float %div1
 
-; 0x3FF3333340000000 = 1.2f
-; 0x4002666660000000 = 2.3f
-; 0x3FE0B21660000000 = 0.52173918485641479492
+; f0x3F99999A = 1.2f
+; f0x40133333 = 2.3f
+; f0x3F0590B3 = 0.52173918485641479492
 }
 
 define <2 x float> @fdiv2_vec(<2 x float> %x) {
@@ -604,7 +604,7 @@ define float @fdiv3(float %x) {
 ; CHECK-NEXT:    ret float [[DIV1]]
 ;
   %div = fdiv fast float %x, f0x7F7FFFFF
-  %div1 = fdiv fast float %div, 0x4002666660000000
+  %div1 = fdiv fast float %div, f0x40133333
   ret float %div1
 }
 
@@ -616,7 +616,7 @@ define float @fdiv4(float %x) {
 ; CHECK-NEXT:    ret float [[DIV]]
 ;
   %mul = fmul float %x, f0x7F7FFFFF
-  %div = fdiv float %mul, 0x3FC99999A0000000
+  %div = fdiv float %mul, f0x3E4CCCCD
   ret float %div
 }
 

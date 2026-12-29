@@ -65,9 +65,9 @@ define float @test(float %arg) {
 ; CHECK-NEXT:    ret float [[TMP34]]
 ;
 entry:
-  %tmp = fmul fast float %arg, 0xBFE99999A0000000
+  %tmp = fmul fast float %arg, f0xBF4CCCCD
   %tmp1 = fadd fast float %tmp, 1.000000e+00
-  %tmp2 = fmul fast float %arg, 0xBFE99999A0000000
+  %tmp2 = fmul fast float %arg, f0xBF4CCCCD
   %tmp3 = fadd fast float %tmp2, 1.000000e+00
   %reass.mul156 = fmul fast float %arg, %tmp1
   %reass.mul160 = fmul fast float %arg, %tmp1
@@ -98,8 +98,8 @@ entry:
   %tmp27 = fadd fast float %tmp26, %arg
   %tmp28 = fmul fast float %arg, %tmp27
   %tmp29 = fmul fast float %tmp28, %arg
-  %tmp31 = fmul fast float %tmp29, 0x3FED1745C0000000
-  %tmp33 = fmul fast float %tmp31, 0x3FECCCCCC0000000
+  %tmp31 = fmul fast float %tmp29, f0x3F68BA2E
+  %tmp33 = fmul fast float %tmp31, f0x3F666666
   %tmp34 = fadd fast float %arg, %tmp33
   ret float %tmp34
 }

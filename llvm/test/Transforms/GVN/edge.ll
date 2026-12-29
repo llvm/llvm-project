@@ -240,7 +240,7 @@ define float @fcmp_oeq_denormal(float %x, float %y) {
 ; CHECK-NEXT:    ret float [[RETVAL]]
 ;
 entry:
-  %cmp = fcmp oeq float %y, 0x3800000000000000
+  %cmp = fcmp oeq float %y, f0x00400000
   br i1 %cmp, label %if, label %return
 
 if:

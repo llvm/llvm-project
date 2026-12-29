@@ -38,7 +38,7 @@ define float @exact_inverse_but_denorm(float %x) {
 ; CHECK-NEXT:    [[DIV:%.*]] = fdiv float [[X:%.*]], f0x7F000000
 ; CHECK-NEXT:    ret float [[DIV]]
 ;
-  %div = fdiv float %x, 0x47E0000000000000
+  %div = fdiv float %x, f0x7F000000
   ret float %div
 }
 
@@ -72,7 +72,7 @@ define float @not_exact_but_allow_recip_but_denorm(float %x) {
 ; CHECK-NEXT:    [[DIV:%.*]] = fdiv arcp float [[X:%.*]], f0x7F000008
 ; CHECK-NEXT:    ret float [[DIV]]
 ;
-  %div = fdiv arcp float %x, 0x47E0000100000000
+  %div = fdiv arcp float %x, f0x7F000008
   ret float %div
 }
 

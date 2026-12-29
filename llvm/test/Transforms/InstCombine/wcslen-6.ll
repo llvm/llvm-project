@@ -11,7 +11,7 @@
 
 declare i64 @wcslen(ptr)
 
-@af = constant [2 x float] [float 0x3FF3B2FEC0000000, float 0.0]
+@af = constant [2 x float] [float f0x3F9D97F6, float 0.0]
 
 ; TODO: Fold wcslen(af) to a constant.
 

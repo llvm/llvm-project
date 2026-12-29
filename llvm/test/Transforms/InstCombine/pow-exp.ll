@@ -280,7 +280,7 @@ define float @powf_ok_base(float %e) {
 ; CHECK-NEXT:    [[EXP2F:%.*]] = tail call nnan ninf afn float @exp2f(float [[MUL]])
 ; CHECK-NEXT:    ret float [[EXP2F]]
 ;
-  %call = tail call afn nnan ninf float @powf(float 0x3FE6666660000000, float %e)
+  %call = tail call afn nnan ninf float @powf(float f0x3F333333, float %e)
   ret float %call
 }
 
@@ -290,7 +290,7 @@ define float @powf_ok_base2(float %e) {
 ; CHECK-NEXT:    [[EXP2F:%.*]] = tail call nnan ninf afn float @exp2f(float [[MUL]])
 ; CHECK-NEXT:    ret float [[EXP2F]]
 ;
-  %call = tail call afn nnan ninf float @powf(float 0x4031B33340000000, float %e)
+  %call = tail call afn nnan ninf float @powf(float f0x418D999A, float %e)
   ret float %call
 }
 
@@ -300,7 +300,7 @@ define float @powf_ok_base3(float %e) {
 ; CHECK-NEXT:    [[EXP2F:%.*]] = tail call nnan ninf afn float @exp2f(float [[MUL]])
 ; CHECK-NEXT:    ret float [[EXP2F]]
 ;
-  %call = tail call afn nnan ninf float @powf(float 0x4024333340000000, float %e)
+  %call = tail call afn nnan ninf float @powf(float f0x4121999A, float %e)
   ret float %call
 }
 
@@ -320,7 +320,7 @@ define float @powf_ok_denorm_base(float %e) {
 ; CHECK-NEXT:    [[EXP2F:%.*]] = tail call nnan ninf afn float @exp2f(float [[MUL]])
 ; CHECK-NEXT:    ret float [[EXP2F]]
 ;
-  %call = tail call afn nnan ninf float @powf(float 0x3780000000000000, float %e)
+  %call = tail call afn nnan ninf float @powf(float f0x00004000, float %e)
   ret float %call
 }
 
@@ -473,7 +473,7 @@ define float @powf_ok_base_no_afn(float %e) {
 ; CHECK-NEXT:    [[CALL:%.*]] = tail call float @powf(float f0x3F333333, float [[E:%.*]])
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
-  %call = tail call float @powf(float 0x3FE6666660000000, float %e)
+  %call = tail call float @powf(float f0x3F333333, float %e)
   ret float %call
 }
 
