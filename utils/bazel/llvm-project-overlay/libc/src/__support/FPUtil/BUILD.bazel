@@ -441,7 +441,6 @@ libc_support_library(
         ":fp_bitwise",
         ":multiply_add",
         "//libc/src/__support:number_pair",
-        "//libc/src/__support/CPP:bit",
         "//libc/src/__support/CPP:type_traits",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
