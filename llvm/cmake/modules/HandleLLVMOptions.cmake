@@ -164,7 +164,8 @@ if( LLVM_ENABLE_ASSERTIONS )
   int main() { return 0; }
   " SUPPORTS_LIBCXX_HARDENING_MODE)
   if(SUPPORTS_LIBCXX_HARDENING_MODE)
-    add_compile_definitions(_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE)
+    set(LLVM_LIBCXX_HARDENING_DEFINITION "_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE")
+    add_compile_definitions($<$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>:${LLVM_LIBCXX_HARDENING_DEFINITION}>)
   endif()
 endif()
 
@@ -1672,6 +1673,12 @@ endif()
 
 function(get_compile_definitions)
   get_directory_property(top_dir_definitions DIRECTORY ${CMAKE_SOURCE_DIR} COMPILE_DEFINITIONS)
+  # COMPILE_DEFINITIONS supports generator expressions, so strip them
+  string(GENEX_STRIP "${top_dir_definitions}" top_dir_definitions)
+  # Add _LIBCPP_HARDENING_MODE if needed because we know it uses generator expressions
+  if(LLVM_LIBCXX_HARDENING_DEFINITION)
+    list(APPEND top_dir_definitions "${LLVM_LIBCXX_HARDENING_DEFINITION}")
+  endif()
   foreach(definition ${top_dir_definitions})
     if(DEFINED result)
       string(APPEND result " -D${definition}")
