@@ -53,6 +53,7 @@
 #include "CodeGenOptions.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/Statistic.h"
@@ -83,7 +84,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/Transforms/Utils/ModuleUtils.h"
-#include <tuple>
+#include <utility>
 #include <vector>
 
 #define DEBUG_TYPE "machine-outliner"
@@ -127,6 +128,23 @@ STATISTIC(NumPGOOptimisticOutlined,
 
 namespace {
 
+/// Cache the instruction hash so growing the table doesn't rehash operands.
+/// Keep the number alongside the hash to avoid padding a separate map key.
+struct NumberedInstr {
+  const MachineInstr *MI;
+  unsigned Number;
+  unsigned Hash = MachineInstrExpressionTrait::getHashValue(MI);
+};
+
+struct NumberedInstrInfo {
+  static unsigned getHashValue(const NumberedInstr &I) { return I.Hash; }
+
+  static bool isEqual(const NumberedInstr &LHS, const NumberedInstr &RHS) {
+    return LHS.Hash == RHS.Hash &&
+           MachineInstrExpressionTrait::isEqual(LHS.MI, RHS.MI);
+  }
+};
+
 /// Maps \p MachineInstrs to unsigned integers and stores the mappings.
 struct InstructionMapper {
   /// The next available integer to assign to a \p MachineInstr that
@@ -135,13 +153,8 @@ struct InstructionMapper {
   /// Set to -3 for compatability with \p DenseMapInfo<unsigned>.
   unsigned IllegalInstrNumber = -3;
 
-  /// The next available integer to assign to a \p MachineInstr that can
-  /// be outlined.
-  unsigned LegalInstrNumber = 0;
-
   /// Correspondence from \p MachineInstrs to unsigned integers.
-  DenseMap<MachineInstr *, unsigned, MachineInstrExpressionTrait>
-      InstructionIntegerMap;
+  DenseSet<NumberedInstr, NumberedInstrInfo> NumberedInstrs;
 
   /// Correspondence between \p MachineBasicBlocks and target-defined flags.
   DenseMap<MachineBasicBlock *, unsigned> MBBFlagsMap;
@@ -162,7 +175,7 @@ struct InstructionMapper {
   /// Maps \p *It to a legal integer.
   ///
   /// Updates \p CanOutlineWithPrevInstr, \p HaveLegalRange, \p InstrListForMBB,
-  /// \p UnsignedVecForMBB, \p InstructionIntegerMap, and \p LegalInstrNumber.
+  /// \p UnsignedVecForMBB, and \p NumberedInstrs.
   ///
   /// \returns The integer that \p *It was mapped to.
   unsigned mapToLegalUnsigned(
@@ -183,25 +196,15 @@ struct InstructionMapper {
     // Keep track of the number of legal instructions we insert.
     NumLegalInBlock++;
 
-    // Get the integer for this instruction or give it the current
-    // LegalInstrNumber.
     InstrListForMBB.push_back(It);
-    MachineInstr &MI = *It;
-    bool WasInserted;
-    DenseMap<MachineInstr *, unsigned, MachineInstrExpressionTrait>::iterator
-        ResultIt;
-    std::tie(ResultIt, WasInserted) =
-        InstructionIntegerMap.insert(std::make_pair(&MI, LegalInstrNumber));
-    unsigned MINumber = ResultIt->second;
 
-    // There was an insertion.
-    if (WasInserted)
-      LegalInstrNumber++;
-
+    // Number distinct instructions in order of first occurrence.
+    auto Result = NumberedInstrs.insert({&*It, NumberedInstrs.size()});
+    unsigned MINumber = Result.first->Number;
     UnsignedVecForMBB.push_back(MINumber);
 
-    // Make sure we don't overflow or use any integers reserved by the DenseMap.
-    if (LegalInstrNumber >= IllegalInstrNumber)
+    // Legal and illegal instruction numbers must not overlap.
+    if (NumberedInstrs.size() >= IllegalInstrNumber)
       report_fatal_error("Instruction mapping overflow!");
 
     // Statistics.
@@ -236,7 +239,7 @@ struct InstructionMapper {
     // Statistics.
     ++NumIllegalInUnsignedVec;
 
-    assert(LegalInstrNumber < IllegalInstrNumber &&
+    assert(NumberedInstrs.size() < IllegalInstrNumber &&
            "Instruction mapping overflow!");
 
     return MINumber;
@@ -680,7 +683,7 @@ getMatchedEntries(InstructionMapper &Mapper, const OutlinedHashTree &HashTree) {
   auto RootCursor = HashTree.getRootCursor();
 
   auto getValidInstr = [&](unsigned Index) -> const MachineInstr * {
-    if (UnsignedVec[Index] >= Mapper.LegalInstrNumber)
+    if (UnsignedVec[Index] >= Mapper.NumberedInstrs.size())
       return nullptr;
     return &(*InstrList[Index]);
   };
@@ -917,7 +920,7 @@ void MachineOutlinerImpl::findCandidates(
     }
   };
   forEachRepeatedSubstring(Mapper.UnsignedVec,
-                           /*BoundaryStart=*/Mapper.LegalInstrNumber,
+                           /*BoundaryStart=*/Mapper.NumberedInstrs.size(),
                            Opts->outliner_leaf_descendants, Visit);
 }
 
