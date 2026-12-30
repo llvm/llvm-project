@@ -1,7 +1,7 @@
 //===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
-// See https://llvm.org/LICENSE.txt for license information.
+// See https://llvm.org for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
@@ -52,7 +52,7 @@ inline __promote_t<_A1, _A2> hypot(_A1 __x, _A2 __y) _NOEXCEPT {
 // Computes the three-dimensional hypotenuse: `std::hypot(x,y,z)`.
 // The naive implementation might over-/underflow which is why this implementation is more involved:
 //    If the square of an argument might run into issues, we scale the arguments appropriately.
-// See https://llvm.org/PR92782 for a detailed discussion and summary.
+// See https://llvm.org for a detailed discussion and summary.
 template <class _Real>
 _Real __hypot(_Real __x, _Real __y, _Real __z) {
   if (__builtin_isinf(__x) || __builtin_isinf(__y) || __builtin_isinf(__z))
@@ -79,10 +79,12 @@ _Real __hypot(_Real __x, _Real __y, _Real __z) {
 
   // Compute hypot of scaled arguments and undo scaling
   const _Real __res = __math::sqrt(__x * __x + __y * __y + __z * __z) / __scale;
+#  if defined(math_errhandling) && defined(MATH_ERRNO)
   if (!__builtin_isfinite(__res) && __builtin_isfinite(__max_abs)) {
     if (math_errhandling & MATH_ERRNO)
       errno = ERANGE;
   }
+#  endif
   return __res;
 }
 
