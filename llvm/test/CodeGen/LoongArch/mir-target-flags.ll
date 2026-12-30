@@ -11,8 +11,10 @@
 ; RUN:     --relocation-model=pic --code-model=medium %s -o %t.med.mir
 ; RUN: llc --mtriple=loongarch64 -mattr=+d,-relax --run-pass loongarch-pre-ra-expand-pseudo \
 ; RUN:     --code-model=medium %t.med.mir -o - | FileCheck %s
+; RUN: llc --mtriple=loongarch64 -mattr=+d,-relax --stop-before loongarch-expand-pseudo \
+; RUN:     --relocation-model=pic --code-model=medium %s -o %t.postra.mir
 ; RUN: llc --mtriple=loongarch64 -mattr=+d,-relax --run-pass loongarch-expand-pseudo \
-; RUN:     --code-model=medium %t.med.mir -o - | FileCheck %s --check-prefixes=CALL36
+; RUN:     --code-model=medium %t.postra.mir -o - | FileCheck %s --check-prefixes=CALL36
 
 ;; This tests the LoongArch-specific serialization and deserialization of
 ;; `target-flags(...)`

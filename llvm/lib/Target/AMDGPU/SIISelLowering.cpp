@@ -595,6 +595,8 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
   setOperationAction({ISD::FSIN, ISD::FCOS, ISD::FDIV}, MVT::f32, Custom);
   setOperationAction(ISD::FDIV, MVT::f64, Custom);
 
+  setOperationAction({ISD::FSIN, ISD::FCOS, ISD::FPOW}, MVT::f64, Expand);
+
   setOperationAction(ISD::BF16_TO_FP, {MVT::i16, MVT::f32, MVT::f64}, Expand);
   setOperationAction(ISD::FP_TO_BF16, {MVT::i16, MVT::f32, MVT::f64}, Expand);
 
@@ -1018,6 +1020,10 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
                       MVT::v16i16, MVT::v16f16, MVT::v16bf16, MVT::v32i16,
                       MVT::v32f16, MVT::v32bf16},
                      Custom);
+
+  for (MVT VT : {MVT::v2i16, MVT::v2f16, MVT::v2bf16, MVT::v2i32, MVT::v2f32,
+                 MVT::v4i16, MVT::v4f16, MVT::v4bf16})
+    setOperationAction(ISD::ATOMIC_SWAP, VT, Legal);
 
   setOperationAction({ISD::SMULO, ISD::UMULO}, MVT::i64, Custom);
 
@@ -7465,7 +7471,11 @@ SITargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
     MI.setDesc(TII->get(AMDGPU::COPY));
     return BB;
   case AMDGPU::ENDPGM_TRAP: {
-    if (BB->succ_empty() && std::next(MI.getIterator()) == BB->end()) {
+    if (BB->succ_empty() &&
+        next_nodbg(MachineBasicBlock::iterator(MI), BB->end(),
+                   /*SkipPseudoOp=*/false) == BB->end()) {
+      // S_ENDPGM is a terminator; keep trailing debug instructions before it.
+      BB->splice(BB->end(), BB, MI.getIterator());
       MI.setDesc(TII->get(AMDGPU::S_ENDPGM));
       MI.addOperand(MachineOperand::CreateImm(0));
       return BB;
@@ -8707,13 +8717,6 @@ unsigned SITargetLowering::isCFIntrinsic(const SDNode *Intr) const {
   return 0;
 }
 
-bool SITargetLowering::shouldEmitFixup(const GlobalValue *GV) const {
-  const Triple &TT = GV->getParent()->getTargetTriple();
-  return (GV->getAddressSpace() == AMDGPUAS::CONSTANT_ADDRESS ||
-          GV->getAddressSpace() == AMDGPUAS::CONSTANT_ADDRESS_32BIT) &&
-         AMDGPU::shouldEmitConstantsToTextSection(TT);
-}
-
 bool SITargetLowering::shouldEmitGOTReloc(const GlobalValue *GV) const {
   if (Subtarget->isAmdPalOS() || Subtarget->isMesa3DOS())
     return false;
@@ -8722,11 +8725,11 @@ bool SITargetLowering::shouldEmitGOTReloc(const GlobalValue *GV) const {
   // address space for functions to avoid the explicit check.
   return (GV->getValueType()->isFunctionTy() ||
           !isNonGlobalAddrSpace(GV->getAddressSpace())) &&
-         !shouldEmitFixup(GV) && !getTargetMachine().shouldAssumeDSOLocal(GV);
+         !getTargetMachine().shouldAssumeDSOLocal(GV);
 }
 
 bool SITargetLowering::shouldEmitPCReloc(const GlobalValue *GV) const {
-  return !shouldEmitFixup(GV) && !shouldEmitGOTReloc(GV);
+  return !shouldEmitGOTReloc(GV);
 }
 
 bool SITargetLowering::shouldUseLDSConstAddress(const GlobalValue *GV) const {
@@ -10332,9 +10335,6 @@ SDValue SITargetLowering::LowerGlobalAddress(AMDGPUMachineFunctionInfo *MFI,
 
     return DAG.getNode(ISD::BUILD_PAIR, DL, MVT::i64, AddrLo, AddrHi);
   }
-
-  if (shouldEmitFixup(GV))
-    return buildPCRelGlobalAddress(DAG, GV, DL, GSD->getOffset(), PtrVT);
 
   if (shouldEmitPCReloc(GV))
     return buildPCRelGlobalAddress(DAG, GV, DL, GSD->getOffset(), PtrVT,
@@ -13624,6 +13624,14 @@ SDValue SITargetLowering::LowerLOAD(SDValue Op, SelectionDAG &DAG) const {
   EVT MemVT = Load->getMemoryVT();
   MachineMemOperand *MMO = Load->getMemOperand();
 
+  if (!allowsMemoryAccessForAlignment(*DAG.getContext(), DAG.getDataLayout(),
+                                      MemVT, *MMO)) {
+    if (MemVT.isVector())
+      return SplitVectorLoad(Op, DAG);
+    auto [Value, Chain] = expandUnalignedLoad(Load, DAG);
+    return DAG.getMergeValues({Value, Chain}, DL);
+  }
+
   if (MemVT.getSizeInBits() < 32) {
     // Legalize uniform 16-bit loads to i16 = trunc (zextload i16->i32)
     // to match subword load patterns.
@@ -13770,12 +13778,6 @@ SDValue SITargetLowering::LowerLOAD(SDValue Op, SelectionDAG &DAG) const {
       return SDValue();
 
     return SplitVectorLoad(Op, DAG);
-  }
-
-  if (!allowsMemoryAccessForAlignment(*DAG.getContext(), DAG.getDataLayout(),
-                                      MemVT, *Load->getMemOperand())) {
-    auto [Op0, Op1] = expandUnalignedLoad(Load, DAG);
-    return DAG.getMergeValues({Op0, Op1}, DL);
   }
 
   return SDValue();
@@ -14328,6 +14330,10 @@ SDValue SITargetLowering::LowerSTORE(SDValue Op, SelectionDAG &DAG) const {
   assert(VT.isVector() &&
          Store->getValue().getValueType().getScalarType() == MVT::i32);
 
+  if (!allowsMemoryAccessForAlignment(*DAG.getContext(), DAG.getDataLayout(),
+                                      VT, *Store->getMemOperand()))
+    return SplitVectorStore(Op, DAG);
+
   unsigned AS = Store->getAddressSpace();
   if (Subtarget->hasLDSMisalignedBugInWGPMode() &&
       AS == AMDGPUAS::FLAT_ADDRESS &&
@@ -14353,10 +14359,6 @@ SDValue SITargetLowering::LowerSTORE(SDValue Op, SelectionDAG &DAG) const {
     // v3 stores not supported on SI.
     if (NumElements == 3 && !Subtarget->hasDwordx3LoadStores())
       return SplitVectorStore(Op, DAG);
-
-    if (!allowsMemoryAccessForAlignment(*DAG.getContext(), DAG.getDataLayout(),
-                                        VT, *Store->getMemOperand()))
-      return expandUnalignedStore(Store, DAG);
 
     return SDValue();
   }
@@ -16445,6 +16447,7 @@ bool SITargetLowering::isCanonicalized(SelectionDAG &DAG, SDValue Op,
   case AMDGPUISD::DIV_SCALE:
   case AMDGPUISD::DIV_FMAS:
   case AMDGPUISD::DIV_FIXUP:
+  case AMDGPUISD::FDOT2:
   case AMDGPUISD::FRACT:
   case AMDGPUISD::CVT_PKRTZ_F16_F32:
   case AMDGPUISD::CVT_F32_UBYTE0:
@@ -21133,8 +21136,23 @@ void SITargetLowering::computeKnownBitsForTargetInstr(
                               Depth + 1);
       break;
     }
+    case Intrinsic::amdgcn_cvt_pk_fp8_f32:
+    case Intrinsic::amdgcn_cvt_pk_bf8_f32:
+    case Intrinsic::amdgcn_cvt_pk_fp8_f32_e5m3: {
+      // Only the half preserved from vdst_in contributes known bits.
+      KnownBits KnownVDstIn;
+      VT.computeKnownBitsImpl(MI->getOperand(CvtPkF8VDstInMIIdx).getReg(),
+                              KnownVDstIn, DemandedElts, Depth + 1);
+      APInt VDstInBits =
+          getCvtPkF8VDstInBits(MI->getOperand(CvtPkF8WordSelMIIdx).getImm());
+      Known.Zero = KnownVDstIn.Zero & VDstInBits;
+      Known.One = KnownVDstIn.One & VDstInBits;
+      break;
+    }
     case Intrinsic::amdgcn_mul_u24:
-    case Intrinsic::amdgcn_mul_i24: {
+    case Intrinsic::amdgcn_mul_i24:
+    case Intrinsic::amdgcn_mulhi_u24:
+    case Intrinsic::amdgcn_mulhi_i24: {
       Register LHS = MI->getOperand(2).getReg();
       Register RHS = MI->getOperand(3).getReg();
 
@@ -21154,8 +21172,16 @@ void SITargetLowering::computeKnownBitsForTargetInstr(
       if (SelfMultiply)
         SelfMultiply &= isGuaranteedNotToBeUndef(LHS, MRI, Depth + 1);
 
-      Known = computeKnownBitsForMul24(LHSKnown, RHSKnown, Known.getBitWidth(),
-                                       IID == Intrinsic::amdgcn_mul_i24,
+      bool IsSigned = IID == Intrinsic::amdgcn_mul_i24 ||
+                      IID == Intrinsic::amdgcn_mulhi_i24;
+      unsigned BitWidth = Known.getBitWidth();
+      if (IID == Intrinsic::amdgcn_mulhi_i24 ||
+          IID == Intrinsic::amdgcn_mulhi_u24) {
+        Known = computeKnownBitsForMulHi24(LHSKnown, RHSKnown, BitWidth,
+                                           IsSigned, SelfMultiply);
+        break;
+      }
+      Known = computeKnownBitsForMul24(LHSKnown, RHSKnown, BitWidth, IsSigned,
                                        SelfMultiply);
       break;
     }
@@ -21175,28 +21201,46 @@ void SITargetLowering::computeKnownBitsForTargetInstr(
     // producing exactly 0 or 1.
     Known.Zero.setHighBits(Known.getBitWidth() - 1);
     break;
+  case AMDGPU::G_AMDGPU_SMIN3:
+  case AMDGPU::G_AMDGPU_SMAX3:
   case AMDGPU::G_AMDGPU_SMED3:
+  case AMDGPU::G_AMDGPU_UMIN3:
+  case AMDGPU::G_AMDGPU_UMAX3:
   case AMDGPU::G_AMDGPU_UMED3: {
     auto [Dst, Src0, Src1, Src2] = MI->getFirst4Regs();
 
-    KnownBits Known2;
-    VT.computeKnownBitsImpl(Src2, Known2, DemandedElts, Depth + 1);
-    if (Known2.isUnknown())
-      break;
-
-    KnownBits Known1;
-    VT.computeKnownBitsImpl(Src1, Known1, DemandedElts, Depth + 1);
-    if (Known1.isUnknown())
-      break;
-
-    KnownBits Known0;
+    KnownBits Known0, Known1, Known2;
     VT.computeKnownBitsImpl(Src0, Known0, DemandedElts, Depth + 1);
-    if (Known0.isUnknown())
-      break;
+    VT.computeKnownBitsImpl(Src1, Known1, DemandedElts, Depth + 1);
+    VT.computeKnownBitsImpl(Src2, Known2, DemandedElts, Depth + 1);
 
-    // TODO: Handle LeadZero/LeadOne from UMIN/UMAX handling.
-    Known.Zero = Known0.Zero & Known1.Zero & Known2.Zero;
-    Known.One = Known0.One & Known1.One & Known2.One;
+    switch (MI->getOpcode()) {
+    case AMDGPU::G_AMDGPU_SMIN3:
+      Known = KnownBits::smin(KnownBits::smin(Known0, Known1), Known2);
+      break;
+    case AMDGPU::G_AMDGPU_SMAX3:
+      Known = KnownBits::smax(KnownBits::smax(Known0, Known1), Known2);
+      break;
+    case AMDGPU::G_AMDGPU_UMIN3:
+      Known = KnownBits::umin(KnownBits::umin(Known0, Known1), Known2);
+      break;
+    case AMDGPU::G_AMDGPU_UMAX3:
+      Known = KnownBits::umax(KnownBits::umax(Known0, Known1), Known2);
+      break;
+    // med3(a, b, c) = max(min(a, b), min(max(a, b), c))
+    case AMDGPU::G_AMDGPU_SMED3:
+      Known = KnownBits::smax(
+          KnownBits::smin(Known0, Known1),
+          KnownBits::smin(KnownBits::smax(Known0, Known1), Known2));
+      break;
+    case AMDGPU::G_AMDGPU_UMED3:
+      Known = KnownBits::umax(
+          KnownBits::umin(Known0, Known1),
+          KnownBits::umin(KnownBits::umax(Known0, Known1), Known2));
+      break;
+    default:
+      llvm_unreachable("unexpected opcode");
+    }
     break;
   }
   }
@@ -21220,8 +21264,9 @@ Align SITargetLowering::computeKnownAlignForTargetInstr(
 }
 
 Align SITargetLowering::getPrefLoopAlignment(
-    MachineLoop *ML, const MachineBasicBlock *BlockToAlign) const {
-  Align PrefAlign = TargetLowering::getPrefLoopAlignment(ML);
+    const MachineFunction &MF, MachineLoop *ML,
+    const MachineBasicBlock *BlockToAlign) const {
+  Align PrefAlign = TargetLowering::getPrefLoopAlignment(MF, ML);
   if (ML) {
     // Loop rotation can make the backedge destination a block other than the
     // LoopInfo header, so prefer the block the caller is actually aligning.
@@ -21315,7 +21360,8 @@ unsigned SITargetLowering::getMaxPermittedBytesForAlignment(
   // GFX950: Limit padding to 4 bytes (one s_nop) for blocks where an 8-byte
   // instruction could be split by the 32-byte fetch window boundary.
   // See getPrefLoopAlignment() for context.
-  if (needsFetchWindowAlignment(*MBB, TargetLowering::getPrefLoopAlignment()))
+  if (needsFetchWindowAlignment(
+          *MBB, TargetLowering::getPrefLoopAlignment(*MBB->getParent())))
     return 4;
   return TargetLowering::getMaxPermittedBytesForAlignment(MBB);
 }
@@ -21348,6 +21394,15 @@ static bool isCopyFromRegOfInlineAsm(const SDNode *N) {
   return false;
 }
 
+/// Return true if \p Reg is a callbr output that the INLINEASM_BR in the
+/// callbr's block defines. The callbr's indirect destinations read the output
+/// from it at their tops, where the read isn't glued to the asm.
+[[maybe_unused]]
+static bool isCallBrOutputRead(Register Reg, const MachineRegisterInfo &MRI) {
+  const MachineInstr *Def = MRI.getVRegDef(Reg);
+  return Def && Def->getOpcode() == TargetOpcode::INLINEASM_BR;
+}
+
 bool SITargetLowering::isSDNodeSourceOfDivergence(const SDNode *N,
                                                   FunctionLoweringInfo *FLI,
                                                   UniformityInfo *UA) const {
@@ -21365,7 +21420,8 @@ bool SITargetLowering::isSDNodeSourceOfDivergence(const SDNode *N,
     if (const Value *V = FLI->getValueFromVirtualReg(R->getReg()))
       return UA->isDivergentAtDef(V);
 
-    assert(Reg == FLI->DemoteRegister || isCopyFromRegOfInlineAsm(N));
+    assert(Reg == FLI->DemoteRegister || isCopyFromRegOfInlineAsm(N) ||
+           isCallBrOutputRead(Reg, MRI));
     return !TRI->isSGPRReg(MRI, Reg);
   }
   case ISD::LOAD: {
@@ -21572,13 +21628,14 @@ static bool isAtomicRMWLegalIntTy(Type *Ty) {
 }
 
 /// \return true if this atomicrmw xchg type can be selected.
-static bool isAtomicRMWLegalXChgTy(const AtomicRMWInst *RMW) {
+static bool isAtomicRMWLegalXChgTy(const TargetLowering &TLI,
+                                   const AtomicRMWInst *RMW) {
   Type *Ty = RMW->getType();
   if (isAtomicRMWLegalIntTy(Ty))
     return true;
 
+  const DataLayout &DL = RMW->getFunction()->getDataLayout();
   if (PointerType *PT = dyn_cast<PointerType>(Ty)) {
-    const DataLayout &DL = RMW->getFunction()->getDataLayout();
     unsigned BW = DL.getPointerSizeInBits(PT->getAddressSpace());
     return BW == 32 || BW == 64;
   }
@@ -21586,9 +21643,12 @@ static bool isAtomicRMWLegalXChgTy(const AtomicRMWInst *RMW) {
   if (Ty->isFloatTy() || Ty->isDoubleTy())
     return true;
 
-  if (FixedVectorType *VT = dyn_cast<FixedVectorType>(Ty)) {
-    return VT->getNumElements() == 2 &&
-           VT->getElementType()->getPrimitiveSizeInBits() == 16;
+  // TODO: Handle vectors in buffer atomic lowering.
+  if (isa<FixedVectorType>(Ty) &&
+      RMW->getPointerAddressSpace() != AMDGPUAS::BUFFER_FAT_POINTER) {
+    EVT VT = TLI.getValueType(DL, Ty);
+    return TLI.isTypeLegal(VT) &&
+           (VT.getSizeInBits() == 32 || VT.getSizeInBits() == 64);
   }
 
   return false;
@@ -21685,7 +21745,7 @@ SITargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const {
   switch (Op) {
   case AtomicRMWInst::Xchg:
     // PCIe supports add and xchg for system atomics.
-    return isAtomicRMWLegalXChgTy(RMW)
+    return isAtomicRMWLegalXChgTy(*this, RMW)
                ? TargetLowering::AtomicExpansionKind::None
                : TargetLowering::AtomicExpansionKind::CmpXChg;
   case AtomicRMWInst::Add:

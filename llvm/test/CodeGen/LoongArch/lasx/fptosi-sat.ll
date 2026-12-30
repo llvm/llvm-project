@@ -7,7 +7,9 @@ declare <4 x double> @llvm.floor.v4f64(<4 x double>)
 declare <8 x float> @llvm.ceil.v8f32(<8 x float>)
 declare <4 x double> @llvm.ceil.v4f64(<4 x double>)
 declare <8 x float> @llvm.roundeven.v8f32(<8 x float>)
+declare <8 x float> @llvm.rint.v8f32(<8 x float>)
 declare <4 x double> @llvm.roundeven.v4f64(<4 x double>)
+declare <4 x double> @llvm.rint.v4f64(<4 x double>)
 declare <8 x float> @llvm.trunc.v8f32(<8 x float>)
 declare <4 x double> @llvm.trunc.v4f64(<4 x double>)
 
@@ -206,6 +208,34 @@ define void @fptosi_sat_trunc_v4f64_to_v4i64(ptr %res, ptr %in) {
 ; CHECK-NEXT:    ret
   %v0 = load <4 x double>, ptr %in
   %v1 = call <4 x double> @llvm.trunc.v4f64(<4 x double> %v0)
+  %v2 = call <4 x i64> @llvm.fptosi.sat.v4i64.v4f64(<4 x double> %v1)
+  store <4 x i64> %v2, ptr %res
+  ret void
+}
+
+define void @fptosi_sat_rint_v8f32_to_v8i32(ptr %res, ptr %in) {
+; CHECK-LABEL: fptosi_sat_rint_v8f32_to_v8i32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvld $xr0, $a1, 0
+; CHECK-NEXT:    xvftint.w.s $xr0, $xr0
+; CHECK-NEXT:    xvst $xr0, $a0, 0
+; CHECK-NEXT:    ret
+  %v0 = load <8 x float>, ptr %in
+  %v1 = call <8 x float> @llvm.rint.v8f32(<8 x float> %v0)
+  %v2 = call <8 x i32> @llvm.fptosi.sat.v8i32.v8f32(<8 x float> %v1)
+  store <8 x i32> %v2, ptr %res
+  ret void
+}
+
+define void @fptosi_sat_rint_v4f64_to_v4i64(ptr %res, ptr %in) {
+; CHECK-LABEL: fptosi_sat_rint_v4f64_to_v4i64:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    xvld $xr0, $a1, 0
+; CHECK-NEXT:    xvftint.l.d $xr0, $xr0
+; CHECK-NEXT:    xvst $xr0, $a0, 0
+; CHECK-NEXT:    ret
+  %v0 = load <4 x double>, ptr %in
+  %v1 = call <4 x double> @llvm.rint.v4f64(<4 x double> %v0)
   %v2 = call <4 x i64> @llvm.fptosi.sat.v4i64.v4f64(<4 x double> %v1)
   store <4 x i64> %v2, ptr %res
   ret void

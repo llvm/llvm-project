@@ -14,3 +14,4 @@ FileHeader:
   Machine:     EM_X86_64
 Symbols:
   - StName: 255
+    Type:   STT_FILE

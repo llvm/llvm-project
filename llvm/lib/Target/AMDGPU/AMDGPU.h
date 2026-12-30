@@ -34,6 +34,10 @@ class AMDGPUPreLegalizerCombinerPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 void initializeAMDGPUPostLegalizerCombinerLegacyPass(PassRegistry &);
@@ -44,6 +48,10 @@ class AMDGPUPostLegalizerCombinerPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA().setLegalized();
+  }
 };
 
 FunctionPass *createAMDGPURegBankCombinerLegacy(bool IsOptLevelNone);
@@ -58,6 +66,13 @@ public:
 
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties()
+        .setIsSSA()
+        .setLegalized()
+        .setRegBankSelected();
+  }
 };
 FunctionPass *createAMDGPUGlobalISelDivergenceLoweringPass();
 
@@ -66,6 +81,10 @@ class AMDGPUGlobalISelDivergenceLoweringPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 FunctionPass *createAMDGPURegBankSelectLegacyPass();
 
@@ -149,6 +168,10 @@ public:
   SILowerI1CopiesPass() = default;
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 void initializeAMDGPUDAGToDAGISelLegacyPass(PassRegistry &);
@@ -315,7 +338,6 @@ extern char &AMDGPUPreloadKernelArgumentsLegacyID;
 void initializeSIPostRA16BitMovFoldingLegacyPass(PassRegistry &);
 extern char &SIPostRA16BitMovFoldingLegacyID;
 
-// Passes common to R600 and SI
 FunctionPass *createAMDGPUPromoteAlloca();
 void initializeAMDGPUPromoteAllocaPass(PassRegistry&);
 extern char &AMDGPUPromoteAllocaID;
