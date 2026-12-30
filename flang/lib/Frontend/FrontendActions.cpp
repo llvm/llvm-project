@@ -890,7 +890,12 @@ void CodeGenAction::generateLLVMIR() {
   // Apply default symbol visibility (-fvisibility=) to defined non-local
   // globals and functions. Local-linkage symbols must retain default
   // visibility in LLVM IR, and the C entry point `main` stays default.
-  if (opts.getDefaultVisibility() != llvm::GlobalValue::DefaultVisibility) {
+  // Skip OpenMP target device compilations so device kernels and declare-target
+  // variables remain visible to the host runtime, and leave OpenMP critical
+  // lock globals (.gomp_critical_user_*) at default visibility so they are
+  // shared across shared library boundaries.
+  if (opts.getDefaultVisibility() != llvm::GlobalValue::DefaultVisibility &&
+      !ci.getInvocation().getLangOpts().OpenMPIsTargetDevice) {
     llvm::GlobalValue::VisibilityTypes vis = opts.getDefaultVisibility();
     for (llvm::Function &fn : llvmModule->functions()) {
       if (!fn.isDeclaration() && !fn.hasLocalLinkage() &&
@@ -898,7 +903,8 @@ void CodeGenAction::generateLLVMIR() {
         fn.setVisibility(vis);
     }
     for (llvm::GlobalVariable &gv : llvmModule->globals()) {
-      if (!gv.isDeclaration() && !gv.hasLocalLinkage())
+      if (!gv.isDeclaration() && !gv.hasLocalLinkage() &&
+          !gv.getName().starts_with(".gomp_critical_user_"))
         gv.setVisibility(vis);
     }
   }

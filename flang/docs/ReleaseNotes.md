@@ -222,10 +222,12 @@ page](https://llvm.org/releases/).
 - Added `-b <arg>` on AIX, which passes `-b <arg>` to the linker.
 
 - Added `-fvisibility=<default|hidden|internal|protected>`, the clang-compatible
-  flag that sets the default ELF symbol visibility of global definitions.
-  `hidden` keeps module procedures, module variables, external procedures, and
-  common blocks out of a shared library's dynamic symbol table. `internal` is
-  treated as `hidden`, since Fortran globals have no `static` equivalent.
+  flag that sets the default symbol visibility of global definitions. `hidden`
+  keeps module procedures, module variables, external procedures, and common
+  blocks out of a shared library's dynamic symbol table. `internal` is treated
+  as `hidden`, as in clang. Note that with `hidden` or `protected`, type
+  recognition for polymorphic objects can fail across a shared library boundary,
+  and a `COMMON` block may no longer be shared across it.
 
 - Added `-fcompensated-sum` to enable compensated summation for the
   `SUM` intrinsic on `REAL` and `COMPLEX` arrays. This can reduce the rounding
