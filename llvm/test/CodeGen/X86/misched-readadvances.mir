@@ -1,0 +1,39 @@
+# RUN: llc -mtriple=x86_64 -mcpu=znver4 -run-pass=machine-scheduler \
+# RUN:   -debug-only=machine-scheduler -o /dev/null %s 2>&1 | FileCheck %s
+# REQUIRES: asserts
+
+# Check that the machine scheduler finds the ReadAdvance of a read that comes
+# after immediate operands. The X86 models count every explicit use, immediates
+# included, then the implicit uses, like llvm-mca.
+
+# MUL32m reads $eax implicitly after the five memory operands.
+# CHECK-LABEL: implicit_use_after_memory:%bb.0
+# CHECK:       SU(1): MUL32m
+# CHECK:       Predecessors:
+# CHECK:         SU(0): Data Latency=1 Reg=$eax
+---
+name: implicit_use_after_memory
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $eax, $ecx, $rdi
+    $eax = ADD32rr $eax, $ecx, implicit-def dead $eflags
+    MUL32m $rdi, 1, $noreg, 0, $noreg, implicit-def $eax, implicit-def dead $edx, implicit-def dead $eflags, implicit $eax :: (load (s32))
+    RET 0, $eax
+...
+
+# A 3-operand LEA reads the index after the scale immediate.
+# CHECK-LABEL: explicit_use_after_immediate:%bb.0
+# CHECK:       SU(1): $rcx = LEA64r $rdi, 1, $rcx, 2, $noreg
+# CHECK:       Predecessors:
+# CHECK:         SU(0): Data Latency=2 Reg=$rcx
+---
+name: explicit_use_after_immediate
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $rcx, $rdi
+    $rcx = LEA64r $rcx, 1, $rdi, 2, $noreg
+    $rcx = LEA64r $rdi, 1, $rcx, 2, $noreg
+    RET 0, $rcx
+...
