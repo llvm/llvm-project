@@ -2190,6 +2190,114 @@ else:
   ret i1 false
 }
 
+; Likewise, icmp ugt Op0, (C - K) must not become icmp uge Op0, C when the
+; offset is on the right-hand side.
+; FIXME: These two are miscompiled. In the if block %a is 0 and %b is a multiple
+; of 256, so the first compare is false and the second one is true.
+define i1 @icmp_ugt_op1_neg_offset_or_disjoint(i8 %a, i32 %b) {
+; CHECK-LABEL: define i1 @icmp_ugt_op1_neg_offset_or_disjoint(
+; CHECK-SAME: i8 [[A:%.*]], i32 [[B:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[CONV:%.*]] = zext i8 [[A]] to i32
+; CHECK-NEXT:    [[OR:%.*]] = or disjoint i32 [[CONV]], -256
+; CHECK-NEXT:    call void @use_i32(i32 [[OR]])
+; CHECK-NEXT:    [[A_ZERO:%.*]] = icmp eq i8 [[A]], 0
+; CHECK-NEXT:    [[REM:%.*]] = and i32 [[B]], 255
+; CHECK-NEXT:    [[B_MULT:%.*]] = icmp eq i32 [[REM]], 0
+; CHECK-NEXT:    [[BOTH:%.*]] = and i1 [[A_ZERO]], [[B_MULT]]
+; CHECK-NEXT:    br i1 [[BOTH]], label %[[IF:.*]], label %[[ELSE:.*]]
+; CHECK:       [[IF]]:
+; CHECK-NEXT:    [[CMP:%.*]] = icmp uge i32 [[B]], [[CONV]]
+; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK:       [[ELSE]]:
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %conv = zext i8 %a to i32
+  %or = or disjoint i32 %conv, -256
+  call void @use_i32(i32 %or)
+  %a.zero = icmp eq i8 %a, 0
+  %rem = and i32 %b, 255
+  %b.mult = icmp eq i32 %rem, 0
+  %both = and i1 %a.zero, %b.mult
+  br i1 %both, label %if, label %else
+
+if:
+  %cmp = icmp ugt i32 %b, %or
+  ret i1 %cmp
+
+else:
+  ret i1 false
+}
+
+define i1 @icmp_ule_op1_neg_offset_or_disjoint(i8 %a, i32 %b) {
+; CHECK-LABEL: define i1 @icmp_ule_op1_neg_offset_or_disjoint(
+; CHECK-SAME: i8 [[A:%.*]], i32 [[B:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[CONV:%.*]] = zext i8 [[A]] to i32
+; CHECK-NEXT:    [[OR:%.*]] = or disjoint i32 [[CONV]], -256
+; CHECK-NEXT:    call void @use_i32(i32 [[OR]])
+; CHECK-NEXT:    [[A_ZERO:%.*]] = icmp eq i8 [[A]], 0
+; CHECK-NEXT:    [[REM:%.*]] = and i32 [[B]], 255
+; CHECK-NEXT:    [[B_MULT:%.*]] = icmp eq i32 [[REM]], 0
+; CHECK-NEXT:    [[BOTH:%.*]] = and i1 [[A_ZERO]], [[B_MULT]]
+; CHECK-NEXT:    br i1 [[BOTH]], label %[[IF:.*]], label %[[ELSE:.*]]
+; CHECK:       [[IF]]:
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[B]], [[CONV]]
+; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK:       [[ELSE]]:
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %conv = zext i8 %a to i32
+  %or = or disjoint i32 %conv, -256
+  call void @use_i32(i32 %or)
+  %a.zero = icmp eq i8 %a, 0
+  %rem = and i32 %b, 255
+  %b.mult = icmp eq i32 %rem, 0
+  %both = and i1 %a.zero, %b.mult
+  br i1 %both, label %if, label %else
+
+if:
+  %cmp = icmp ule i32 %b, %or
+  ret i1 %cmp
+
+else:
+  ret i1 false
+}
+
+; A signed comparison with a negative offset and an unsigned one with a positive
+; offset can still be folded.
+define i1 @icmp_sgt_op1_neg_offset_with_common_divisor(i32 %x, i32 %y) {
+; CHECK-LABEL: define i1 @icmp_sgt_op1_neg_offset_with_common_divisor(
+; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; CHECK-NEXT:    [[SHLX:%.*]] = shl i32 [[X]], 8
+; CHECK-NEXT:    [[SHLY:%.*]] = shl i32 [[Y]], 8
+; CHECK-NEXT:    [[CMP:%.*]] = icmp sge i32 [[SHLX]], [[SHLY]]
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %shlx = shl i32 %x, 8
+  %shly = shl i32 %y, 8
+  %shly_offset = add nsw i32 %shly, -256
+  %cmp = icmp sgt i32 %shlx, %shly_offset
+  ret i1 %cmp
+}
+
+define i1 @icmp_uge_op1_offset_with_common_divisor(i32 %x, i32 %y) {
+; CHECK-LABEL: define i1 @icmp_uge_op1_offset_with_common_divisor(
+; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; CHECK-NEXT:    [[SHLX:%.*]] = shl i32 [[X]], 8
+; CHECK-NEXT:    [[SHLY:%.*]] = shl i32 [[Y]], 8
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ugt i32 [[SHLX]], [[SHLY]]
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %shlx = shl i32 %x, 8
+  %shly = shl i32 %y, 8
+  %shly_offset = add nuw i32 %shly, 256
+  %cmp = icmp uge i32 %shlx, %shly_offset
+  ret i1 %cmp
+}
+
 ; TODO: Handle non-power-of-2 divisors
 define i1 @icmp_ule_offset_with_common_non_pow2_divisor(i64 %x, i64 %y) {
 ; CHECK-LABEL: define i1 @icmp_ule_offset_with_common_non_pow2_divisor(
