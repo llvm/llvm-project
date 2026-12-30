@@ -75,7 +75,7 @@ int get_version() {
 template <typename T>
 class Exported {
 public:
-  // expected-error@+1 {{ClangIR code gen Not Yet Implemented: getOrCreateCIRGlobal: MS static data member inline definition}}
+  // expected-error@+1 {{ClangIR code gen Not Yet Implemented: DLL storage class on MS static data member inline definition}}
   __declspec(dllexport) static const int n = 42;
   static const int skipped = 7;
 };
