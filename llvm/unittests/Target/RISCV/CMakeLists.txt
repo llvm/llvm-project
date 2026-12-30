@@ -21,5 +21,6 @@ add_llvm_target_unittest(RISCVTests
   MCInstrAnalysisTest.cpp
   RISCVBaseInfoTest.cpp
   RISCVInstrInfoTest.cpp
+  RISCVRegPressureTest.cpp
   RISCVSelectionDAGTest.cpp
   )
