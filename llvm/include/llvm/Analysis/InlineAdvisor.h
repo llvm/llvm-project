@@ -193,8 +193,9 @@ public:
   virtual void onPassExit(LazyCallGraph::SCC *SCC = nullptr) {}
 
   /// This must be called after the Inliner changes \p Caller other than by
-  /// inlining a call site. The CFG must be unchanged and no InlineAdvice for
-  /// \p Caller may be pending.
+  /// inlining a call site, e.g. after it replaces a load passed to a call with
+  /// the constant that a previously inlined callee stored. The CFG must be
+  /// unchanged and no InlineAdvice for \p Caller may be pending.
   virtual void onCallerChanged(Function &Caller) {}
 
   /// Support for printer pass
