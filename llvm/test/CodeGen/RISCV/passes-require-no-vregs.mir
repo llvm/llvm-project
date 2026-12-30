@@ -1,0 +1,14 @@
+# REQUIRES: asserts
+# RUN: not llc -mtriple=riscv32 -run-pass=riscv-load-store-opt -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=riscv32 -passes=riscv-load-store-opt -filetype=null %s 2>&1 | FileCheck %s
+
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function has_vregs.
+# CHECK-NEXT: Required properties: NoVRegs
+# CHECK-NEXT: Current properties: IsSSA, NoPHIs, TracksLiveness{{$}}
+---
+name:            has_vregs
+body:             |
+  bb.0:
+    liveins: $x10
+    %0:gpr = COPY $x10
+...

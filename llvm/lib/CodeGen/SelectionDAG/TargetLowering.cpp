@@ -7385,8 +7385,8 @@ SDValue TargetLowering::BuildUDIV(SDNode *N, SelectionDAG &DAG,
       VT.isScalarInteger() &&
       isOperationLegalOrCustom(ISD::MULHU, WideSVT, IsAfterLegalization);
   const bool HasWideUMUL_LOHI =
-      VT.isScalarInteger() &&
-      isOperationLegalOrCustom(ISD::UMUL_LOHI, WideSVT, IsAfterLegalization);
+      VT.isScalarInteger() && isOperationLegalOrCustomOrPromote(
+                                  ISD::UMUL_LOHI, WideSVT, IsAfterLegalization);
   const bool AllowWiden = (HasWideMULHU || HasWideUMUL_LOHI);
 
   // For even divisors with a 33-bit magic number, the widened high-multiply
@@ -14169,16 +14169,20 @@ SDValue TargetLowering::expandRoundInexactToOdd(EVT ResultVT, SDValue Op,
   return DAG.getNode(ISD::BITCAST, dl, ResultVT, Op);
 }
 
-SDValue TargetLowering::expandXRINT(SDNode *Node, SelectionDAG &DAG) const {
+SDValue TargetLowering::expandXRINT_XROUND(SDNode *Node,
+                                           SelectionDAG &DAG) const {
   SDValue Arg = Node->getOperand(0);
   EVT ArgVT = Arg.getValueType();
   EVT ResVT = Node->getValueType(0);
-  if (ResVT.isVector() && (!isOperationLegalOrCustom(ISD::FRINT, ArgVT) ||
+  unsigned Opc = Node->getOpcode();
+  unsigned RoundOpc =
+      Opc == ISD::LRINT || Opc == ISD::LLRINT ? ISD::FRINT : ISD::FROUND;
+  if (ResVT.isVector() && (!isOperationLegalOrCustom(RoundOpc, ArgVT) ||
                            !isOperationLegalOrCustom(ISD::FP_TO_SINT, ResVT)))
     return SDValue();
 
   SDLoc DL(Node);
-  SDValue RoundNode = DAG.getNode(ISD::FRINT, DL, ArgVT, Arg);
+  SDValue RoundNode = DAG.getNode(RoundOpc, DL, ArgVT, Arg);
   SDValue ConvertNode = DAG.getNode(ISD::FP_TO_SINT, DL, ResVT, RoundNode);
   // Non-deterministic results are equivalent to freeze poison.
   return DAG.getFreeze(ConvertNode);

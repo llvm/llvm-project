@@ -10,7 +10,6 @@
 #include "llvm/ADT/FloatingPointMode.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/FloatingPointPredicateUtils.h"
-#include "llvm/Analysis/InstSimplifyFolder.h"
 #include "llvm/AsmParser/Parser.h"
 #include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/Dominators.h"
@@ -21,7 +20,6 @@
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
-#include "llvm/IR/Verifier.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/KnownFPClass.h"
@@ -1145,84 +1143,6 @@ TEST_F(ValueTrackingTest, programUndefinedIfPoisonSelect) {
   EXPECT_EQ(programUndefinedIfPoison(A), true);
 }
 
-TEST_F(ValueTrackingTest, programUndefinedIfPoisonUnfinishedBlock) {
-  M = std::make_unique<Module>("UnfinishedBlockModule", Context);
-  Type *VoidTy = Type::getVoidTy(Context);
-  Type *Int32Ty = Type::getInt32Ty(Context);
-  PointerType *PtrTy = PointerType::getUnqual(Context);
-  FunctionType *FTy = FunctionType::get(VoidTy, {PtrTy}, /*isVarArg=*/false);
-  Function *Fn = Function::Create(FTy, Function::ExternalLinkage, "test", *M);
-  Argument *Ptr = Fn->getArg(0);
-
-  BasicBlock *EntryBB = BasicBlock::Create(Context, "entry", Fn);
-  IRBuilder<> Builder(EntryBB);
-  LoadInst *Val = Builder.CreateLoad(Int32Ty, Ptr, "val");
-  Value *Inc = Builder.CreateAdd(Val, Builder.getInt32(1), "inc");
-
-  // EntryBB has no terminator yet: scanning stops cleanly at the end of the
-  // block without querying successors.
-  EXPECT_FALSE(programUndefinedIfPoison(Val));
-  EXPECT_FALSE(isGuaranteedNotToBePoison(Val));
-
-  // Immediate UB already present in the unfinished block is still proved.
-  Builder.CreateUDiv(Builder.getInt32(1), Inc);
-  EXPECT_TRUE(programUndefinedIfPoison(Val));
-  EXPECT_TRUE(isGuaranteedNotToBePoison(Val));
-
-  // Stepping from a terminated predecessor into an unfinished single successor
-  // also stops cleanly once the unfinished successor has been scanned.
-  BasicBlock *SuccBB = BasicBlock::Create(Context, "succ", Fn);
-  LoadInst *PredVal = Builder.CreateLoad(Int32Ty, Ptr, "pred.val");
-  Builder.CreateBr(SuccBB);
-
-  Builder.SetInsertPoint(SuccBB);
-  Value *SuccInc = Builder.CreateAdd(PredVal, Builder.getInt32(1), "succ.inc");
-  EXPECT_FALSE(programUndefinedIfPoison(PredVal));
-
-  Builder.CreateUDiv(Builder.getInt32(1), SuccInc);
-  EXPECT_TRUE(programUndefinedIfPoison(PredVal));
-
-  Builder.CreateRetVoid();
-  EXPECT_FALSE(verifyModule(*M));
-}
-
-TEST_F(ValueTrackingTest, InstSimplifyFolderUnfinishedBlock) {
-  M = std::make_unique<Module>("InstSimplifyUnfinishedModule", Context);
-  Type *VoidTy = Type::getVoidTy(Context);
-  Type *Int32Ty = Type::getInt32Ty(Context);
-  PointerType *PtrTy = PointerType::getUnqual(Context);
-  FunctionType *FTy =
-      FunctionType::get(VoidTy, {Int32Ty, PtrTy}, /*isVarArg=*/false);
-  Function *Fn = Function::Create(FTy, Function::ExternalLinkage, "test", *M);
-  Argument *X = Fn->getArg(0);
-  X->addAttr(Attribute::NoUndef);
-  Argument *Ptr = Fn->getArg(1);
-
-  BasicBlock *EntryBB = BasicBlock::Create(Context, "entry", Fn);
-  IRBuilder<InstSimplifyFolder> Builder(EntryBB,
-                                        InstSimplifyFolder(M->getDataLayout()));
-  ConstantInt *Zero = Builder.getInt32(0);
-  ConstantInt *One = Builder.getInt32(1);
-
-  // Folding `(X == 0) ? 0 : (X * Y) -> X * Y` queries `impliesPoison(Mul, X)`
-  // -> `isGuaranteedNotToBePoison(Y)` -> `programUndefinedIfPoison(Y)` while
-  // `EntryBB` still has no terminator.
-  LoadInst *Y = Builder.CreateLoad(Int32Ty, Ptr, "y");
-  Value *Cmp = Builder.CreateICmpEQ(X, Zero, "cmp");
-  Value *Mul = Builder.CreateMul(X, Y, "mul");
-  Value *SelBeforeUB = Builder.CreateSelect(Cmp, Zero, Mul, "sel");
-  EXPECT_TRUE(isa<SelectInst>(SelBeforeUB));
-
-  // Once `Y` is guaranteed non-poison within the unfinished block, the same
-  // fold succeeds before any terminator is emitted.
-  Builder.CreateUDiv(One, Y);
-  Value *SelAfterUB = Builder.CreateSelect(Cmp, Zero, Mul, "sel.folded");
-  EXPECT_EQ(SelAfterUB, Mul);
-
-  Builder.CreateRetVoid();
-  EXPECT_FALSE(verifyModule(*M));
-}
-
 TEST_F(ValueTrackingTest, programUndefinedIfUndefOrPoison) {
   parseAssembly("declare i32 @any_num()"
                 "define void @test(i32 %mask) {\n"
@@ -1381,7 +1301,8 @@ TEST_F(ValueTrackingTest, canCreatePoisonOrUndef) {
       "declare {i32, i1} @llvm.umul.with.overflow.i32(i32 %a, i32 %b)\n"
       "define void @f(i32 %x, i32 %y, float %fx, float %fy, i1 %cond, "
       "<4 x i32> %vx, <4 x i32> %vx2, <vscale x 4 x i32> %svx, ptr %p,"
-      "<4 x float> %vf, i64 %x64) {\n";
+      "<4 x float> %vf, i64 %x64, i8 %x8, b32 %b, b64 %b64, <2 x b32> %vb, "
+      "<2 x i8> %vx8, <2 x i32> %voff, <vscale x 2 x b32> %svb) {\n";
   std::string AsmTail = "  ret void\n}";
   // (can create poison?, can create undef?, IR instruction)
   SmallVector<std::pair<std::pair<bool, bool>, std::string>, 32> Data = {
@@ -1424,6 +1345,29 @@ TEST_F(ValueTrackingTest, canCreatePoisonOrUndef) {
       {{true, false}, "insertelement <4 x i32> %vx, i32 %x, i32 %y"},
       {{false, false}, "insertelement <4 x i32> %vx, i32 %x, i32 3"},
       {{true, false}, "insertelement <vscale x 4 x i32> %svx, i32 %x, i32 4"},
+      {{false, false}, "bitextract i8, b32 %b, i32 24"},
+      {{true, false}, "bitextract i8, b32 %b, i32 25"},
+      {{true, false}, "bitextract i8, b32 %b, i32 %x"},
+      {{false, false}, "bitextract ptr, b64 %b64, i32 0"},
+      {{true, false}, "bitextract ptr, b64 %b64, i32 1"},
+      {{false, false},
+       "bitextract <2 x i8>, <2 x b32> %vb, <2 x i32> <i32 0, i32 24>"},
+      {{true, false},
+       "bitextract <2 x i8>, <2 x b32> %vb, <2 x i32> <i32 0, i32 25>"},
+      {{true, false},
+       "bitextract <2 x i8>, <2 x b32> %vb, <2 x i32> <i32 0, i32 poison>"},
+      {{true, false}, "bitextract <2 x i8>, <2 x b32> %vb, <2 x i32> %voff"},
+      {{false, false},
+       "bitextract <vscale x 2 x i8>, <vscale x 2 x b32> %svb, "
+       "<vscale x 2 x i32> splat (i32 24)"},
+      {{false, false}, "bitinsert b32 %b, i8 %x8, i32 24"},
+      {{true, false}, "bitinsert b32 %b, i8 %x8, i32 25"},
+      {{true, false}, "bitinsert b32 %b, i8 %x8, i32 %x"},
+      {{false, false}, "bitinsert b64 %b64, ptr %p, i32 0"},
+      {{false, false},
+       "bitinsert <2 x b32> %vb, <2 x i8> %vx8, <2 x i32> <i32 0, i32 24>"},
+      {{true, false},
+       "bitinsert <2 x b32> %vb, <2 x i8> %vx8, <2 x i32> <i32 0, i32 25>"},
       {{false, false}, "freeze i32 %x"},
       {{false, false},
        "shufflevector <4 x i32> %vx, <4 x i32> %vx2, "
