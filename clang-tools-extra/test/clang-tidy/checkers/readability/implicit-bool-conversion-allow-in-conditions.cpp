@@ -128,6 +128,15 @@ void implicitConversionIntOrPtrToBoolInOtherPartsOfConditionalsIsNotIgnored() {
   {
     int i = 0;
 
+    // GNU ternary: only the last CHECK line is interesting for the purpose of
+    // this test case. Sema applies C-style promotion unless both operands are
+    // lvalues of the same type.
+    static_cast<void>(b ?: !i);
+    // CHECK-MESSAGES: :[[@LINE-1]]:23: warning: implicit conversion 'bool' -> 'int'
+    // CHECK-MESSAGES-PTR: :[[@LINE-2]]:23: warning: implicit conversion 'int' -> 'bool'
+    // CHECK-MESSAGES: :[[@LINE-3]]:28: warning: implicit conversion 'bool' -> 'int'
+    // CHECK-MESSAGES-PTR: :[[@LINE-4]]:29: warning: implicit conversion 'int' -> 'bool'
+
     static_cast<void>(b ? !i : false);
     // CHECK-MESSAGES-PTR: :[[@LINE-1]]:28: warning: implicit conversion 'int' -> 'bool'
 
@@ -161,6 +170,13 @@ void implicitConversionIntOrPtrToBoolInOtherPartsOfConditionalsIsNotIgnored() {
 
   {
     Struct *ps1 = &s, *ps2 = nullptr;
+
+    // GNU ternary: only the last CHECK line is interesting (see 'int' branch above).
+    static_cast<void>(b ?: !ps1);
+    // CHECK-MESSAGES: :[[@LINE-1]]:23: warning: implicit conversion 'bool' -> 'int'
+    // CHECK-MESSAGES-PTR: :[[@LINE-2]]:23: warning: implicit conversion 'int' -> 'bool'
+    // CHECK-MESSAGES: :[[@LINE-3]]:28: warning: implicit conversion 'bool' -> 'int'
+    // CHECK-MESSAGES-INT: :[[@LINE-4]]:29: warning: implicit conversion 'Struct *' -> 'bool'
 
     static_cast<void>(b ? !ps1 : false);
     // CHECK-MESSAGES-INT: :[[@LINE-1]]:28: warning: implicit conversion 'Struct *' -> 'bool'
