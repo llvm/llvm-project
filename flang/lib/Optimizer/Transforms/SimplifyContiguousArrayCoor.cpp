@@ -73,6 +73,13 @@ static void rewriteArrayCoor(fir::ArrayCoorOp coor, fir::FirOpBuilder &builder,
   mlir::Type eleTy = seqTy.getEleTy();
   if (!isSupportedElementType(eleTy))
     return;
+  // Codegen accepts the length operand of an access through a reference
+  // only if the result has a dynamic length.
+  auto charTy = mlir::dyn_cast<fir::CharacterType>(eleTy);
+  bool hasDynamicLen = charTy && charTy.hasDynamicLen();
+  if (hasDynamicLen &&
+      !fir::characterWithDynamicLen(fir::dyn_cast_ptrEleTy(coor.getType())))
+    return;
 
   // Codegen takes the lower bounds of a box-based access from
   // the shift operand, and uses 1 without it.
@@ -88,9 +95,17 @@ static void rewriteArrayCoor(fir::ArrayCoorOp coor, fir::FirOpBuilder &builder,
       return;
   }
 
+  // Until issue #256277 is fixed, an OPTIONAL dummy argument with the
+  // CONTIGUOUS attribute may be discontiguous: flang does not copy
+  // a discontiguous array that C passes to a CONTIGUOUS dummy argument of
+  // a BIND(C) procedure, and the procedure may pass the array on to other
+  // procedures. Lowering accesses the elements of OPTIONAL dummy arguments
+  // with the strides from their boxes, and this pass leaves the accesses
+  // through boxes that may be absent as they are.
   auto [it, inserted] = contiguity.try_emplace(box, false);
   if (inserted)
-    it->second = hlfir::isSimplyContiguous(box, /*checkWhole=*/true);
+    it->second = hlfir::isSimplyContiguous(box, /*checkWhole=*/true) &&
+                 !fir::mayBeAbsentBox(box);
   if (!it->second)
     return;
 
@@ -114,8 +129,7 @@ static void rewriteArrayCoor(fir::ArrayCoorOp coor, fir::FirOpBuilder &builder,
                              ? builder.genShape(loc, extents)
                              : builder.genShape(loc, lbounds, extents);
   llvm::SmallVector<mlir::Value> typeParams;
-  auto charTy = mlir::dyn_cast<fir::CharacterType>(eleTy);
-  if (charTy && charTy.hasDynamicLen())
+  if (hasDynamicLen)
     typeParams.push_back(
         fir::factory::CharacterExprHelper{builder, loc}.readLengthFromBox(
             box, charTy));
