@@ -1,10 +1,14 @@
 // RUN: %clang_cc1 -fsyntax-only -verify -Wthread-safety -Wthread-safety-beta -Wthread-safety-pointer -Wthread-safety-negative -Wno-objc-root-class %s
 
 #define CAPABILITY(x) __attribute__((capability(x)))
+#define REQUIRES(...) __attribute__((requires_capability(__VA_ARGS__)))
+#define REQUIRES_SHARED(...) __attribute__((requires_shared_capability(__VA_ARGS__)))
 #define ACQUIRE(...) __attribute__((acquire_capability(__VA_ARGS__)))
 #define ACQUIRE_SHARED(...) __attribute__((acquire_shared_capability(__VA_ARGS__)))
 #define RELEASE(...) __attribute__((release_capability(__VA_ARGS__)))
 #define RELEASE_SHARED(...) __attribute__((release_shared_capability(__VA_ARGS__)))
+#define RETURN_CAP(x) __attribute__((lock_returned(x)))
+#define NO_THREAD_SAFETY_ANALYSIS __attribute__((no_thread_safety_analysis))
 #define GUARDED_BY(...) __attribute__((guarded_by(__VA_ARGS__)))
 #define GUARDED_VAR __attribute__((guarded_var))
 #define PT_GUARDED_BY(...) __attribute__((pt_guarded_by(__VA_ARGS__)))
@@ -35,9 +39,18 @@ int Foo_fun1(int i) __attribute__((requires_capability(mu1))) {
   int _anyVar GUARDED_VAR;
   int *_anyPtr PT_GUARDED_VAR;
 }
+@property (nonatomic, readonly) struct Mutex *lockProp;
+
 - (instancetype)initWithLock;
 - (void)dealloc;
 - (int *)returnGuardedPtr;
+- (void)increment REQUIRES(_mu);
+- (int)readShared REQUIRES_SHARED(self->_mu);
+- (struct Mutex *)lockMethod RETURN_CAP(&_mu);
+- (void)useReturnedLock REQUIRES([self lockMethod]);
+- (void)usePropLock REQUIRES(self.lockProp);
+- (void)negRequired REQUIRES(!&_mu);
+- (void)noAnalysis NO_THREAD_SAFETY_ANALYSIS;
 - (void)testIvars:(Widget *)other;
 - (void)testUnmatchedUnlockOnExit;
 @end
@@ -70,6 +83,40 @@ int Foo_fun1(int i) __attribute__((requires_capability(mu1))) {
 
 - (int *)returnGuardedPtr {
   return &_count; // expected-warning{{returning pointer to variable '_count' requires holding mutex 'self->_mu'}}
+}
+
+- (struct Mutex *)lockProp RETURN_CAP(&_mu) {
+  return &_mu;
+}
+
+- (void)increment {
+  _count += 1;
+}
+
+- (int)readShared {
+  return _count;
+}
+
+- (struct Mutex *)lockMethod {
+  return &_mu;
+}
+
+- (void)useReturnedLock {
+  _count += 1;
+}
+
+- (void)usePropLock {
+  _count += 1;
+}
+
+- (void)negRequired {
+  mtx_lock(&_mu);
+  _count = 1;
+  mtx_unlock(&_mu);
+}
+
+- (void)noAnalysis {
+  _count = 42;
 }
 
 - (void)testIvars:(Widget *)other {
@@ -107,6 +154,8 @@ int Foo_fun1(int i) __attribute__((requires_capability(mu1))) {
 
 @interface SubWidget : Widget
 - (void)accessSuperIvar;
+- (struct Mutex *)lockMethod RETURN_CAP(&_mu);
+- (void)useSuperReturnedLock REQUIRES([super lockMethod]);
 @end
 
 @implementation SubWidget
@@ -115,6 +164,12 @@ int Foo_fun1(int i) __attribute__((requires_capability(mu1))) {
   mtx_lock(&_mu); // expected-warning{{acquiring mutex 'self->_mu' requires negative capability '!self->_mu'}}
   _count = 2;
   mtx_unlock(&_mu);
+}
+- (struct Mutex *)lockMethod {
+  return &_mu;
+}
+- (void)useSuperReturnedLock {
+  _count += 1;
 }
 @end
 
@@ -291,3 +346,155 @@ void testCFunctionIvarAccess(IvarEdgeCases *obj) {
   *obj->_ip = 2;
   mtx_unlock(&obj->_mu);
 }
+
+// Chained message sends and ivar accesses through lock_returned("") must not crash.
+@interface EmptyLockReturned {
+@public
+  struct Mutex _mu;
+}
+- (EmptyLockReturned *)getEmpty RETURN_CAP("");
+- (struct Mutex *)realLock;
+- (void)useChainedEmpty REQUIRES([[self getEmpty] realLock]);
+- (void)useEmptyIvar REQUIRES([self getEmpty]->_mu);
+@end
+
+@implementation EmptyLockReturned
+- (EmptyLockReturned *)getEmpty { return self; }
+- (struct Mutex *)realLock { return &_mu; }
+- (void)useChainedEmpty {
+  mtx_lock([[self getEmpty] realLock]);
+  mtx_lock(&[self getEmpty]->_mu);
+}
+- (void)useEmptyIvar {}
+@end
+
+// Cyclic lock_returned attributes must terminate without stack overflow.
+@interface CyclicLockReturned {
+  struct Mutex _mu;
+}
+- (struct Mutex *)lockA RETURN_CAP([self lockB]);
+- (struct Mutex *)lockB RETURN_CAP([self lockA]);
+- (void)useCyclic REQUIRES([self lockA]); // expected-note{{mutex acquired here}}
+@end
+
+@implementation CyclicLockReturned
+- (struct Mutex *)lockA { return &_mu; }
+- (struct Mutex *)lockB { return &_mu; }
+- (void)useCyclic {
+  mtx_lock([self lockA]); // expected-warning{{acquiring mutex 'self->lockA()' that is already held}}
+}
+@end
+
+// Attributes placed in a private class extension on a public @interface method
+// must take effect in @implementation and lock_returned translation.
+@interface PrivateExtService
+- (void)updateState;
+- (void)updateWithParam:(struct Mutex *)m;
+- (void)skipAnalysis;
+- (struct Mutex *)serviceLock;
+- (void)useServiceLock REQUIRES([self serviceLock]);
+@end
+
+@interface PrivateExtService () {
+  struct Mutex _privateMu;
+  int _state GUARDED_BY(_privateMu);
+}
+- (void)updateState REQUIRES(_privateMu);
+- (void)updateWithParam:(struct Mutex *)m REQUIRES(m);
+- (void)skipAnalysis NO_THREAD_SAFETY_ANALYSIS;
+- (struct Mutex *)serviceLock RETURN_CAP(&_privateMu);
+@end
+
+@implementation PrivateExtService
+- (void)updateState {
+  _state = 1;
+}
+- (void)updateWithParam:(struct Mutex *)m {
+  mtx_unlock(m);
+  mtx_lock(m);
+}
+- (void)skipAnalysis {
+  _state = 2;
+}
+- (struct Mutex *)serviceLock {
+  return &_privateMu;
+}
+- (void)useServiceLock {
+  _state = 3;
+}
+@end
+
+// Class and SuperClass message translation keeps distinct subclasses separate
+// and resolves [super ...] to the superclass method.
+@interface ClsLockBase
++ (struct Mutex *)sharedLock;
+@end
+
+@interface ClsLockSubA : ClsLockBase
++ (struct Mutex *)sharedLock;
++ (void)testSuperClassLock;
+@end
+
+@interface ClsLockSubB : ClsLockBase
++ (struct Mutex *)sharedLock;
+@end
+
+@implementation ClsLockSubA
++ (struct Mutex *)sharedLock { return &mu1; }
++ (void)testSuperClassLock {
+  mtx_lock([super sharedLock]);
+  mtx_unlock([ClsLockBase sharedLock]); // expected-note{{mutex released here}}
+
+  mtx_lock([ClsLockSubA sharedLock]);
+  mtx_unlock([super sharedLock]); // expected-warning{{releasing mutex 'ClsLockBase.sharedLock()' that was not held}}
+  mtx_unlock([ClsLockSubA sharedLock]);
+}
+@end
+
+void testDistinctClassLocks(void) {
+  mtx_lock([ClsLockSubA sharedLock]);
+  mtx_unlock([ClsLockSubB sharedLock]); // expected-warning{{releasing mutex 'ClsLockSubB.sharedLock()' that was not held}}
+  mtx_unlock([ClsLockSubA sharedLock]);
+}
+
+// Unannotated message sends, multi-part selectors, overridden methods,
+// and OpaqueValueExpr (?:).
+@interface MsgTranslationTest {
+@public
+  struct Mutex _mu;
+}
+@property (nonatomic, readonly) struct Mutex *m1;
+@property (nonatomic, readonly) struct Mutex *m2;
+- (struct Mutex *)plainLock;
+- (struct Mutex *)lockForKey:(int)k mode:(int)m;
+- (void)testMsgTranslation REQUIRES([self plainLock]);
+@end
+
+@implementation MsgTranslationTest
+- (struct Mutex *)plainLock { return &_mu; }
+- (struct Mutex *)lockForKey:(int)k mode:(int)m { return &_mu; }
+- (void)testMsgTranslation {
+  mtx_unlock([self plainLock]);
+  mtx_lock([self plainLock]);
+
+  mtx_lock([self lockForKey:1 mode:2]);
+  mtx_unlock([self lockForKey:1 mode:2]);
+
+  mtx_lock(self.m1 ?: self.m2);
+  mtx_unlock(self.m1 ?: self.m2);
+}
+@end
+
+@interface SubMsgTranslationTest : MsgTranslationTest
+- (struct Mutex *)plainLock;
+- (void)testOverriddenPlainLock REQUIRES([super plainLock]);
+@end
+
+@implementation SubMsgTranslationTest
+- (struct Mutex *)plainLock { return &_mu; }
+- (void)testOverriddenPlainLock {
+  // Overridden method canonicalizes to base method for matching.
+  mtx_unlock([self plainLock]);
+  mtx_lock([super plainLock]);
+}
+@end

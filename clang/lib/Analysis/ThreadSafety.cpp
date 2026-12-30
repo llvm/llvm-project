@@ -1464,7 +1464,7 @@ bool ThreadSafetyAnalyzer::inCurrentScope(const CapabilityExpr &CapE) {
   assert(SExp && "Null expressions should be ignored");
 
   if (const auto *LP = dyn_cast<til::LiteralPtr>(SExp)) {
-    const ValueDecl *VD = LP->clangDecl();
+    const auto *VD = dyn_cast_or_null<ValueDecl>(LP->clangDecl());
     // Variables defined in a function are always inaccessible.
     if (!VD || !VD->isDefinedOutsideFunctionOrMethod())
       return false;
@@ -1490,8 +1490,8 @@ bool ThreadSafetyAnalyzer::inCurrentScope(const CapabilityExpr &CapE) {
     }
     if (!isa_and_nonnull<CXXMethodDecl>(CurrentFunction))
       return false;
-    const ValueDecl *VD = P->clangDecl();
-    return VD->getDeclContext() == CurrentFunction->getDeclContext();
+    const auto *VD = dyn_cast_or_null<ValueDecl>(P->clangDecl());
+    return VD && VD->getDeclContext() == CurrentFunction->getDeclContext();
   }
 
   return false;
@@ -2892,7 +2892,16 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
   SxBuilder.setCurrentSelfDecl(CurrentMethod ? CurrentMethod->getSelfDecl()
                                              : nullptr);
 
-  if (D->hasAttr<NoThreadSafetyAnalysisAttr>())
+  SmallVector<const ObjCMethodDecl *, 4> MethodDecls;
+  if (CurrentMethod)
+    threadSafety::getObjCMethodAttrDecls(CurrentMethod, MethodDecls);
+
+  if (CurrentMethod
+          ? llvm::any_of(MethodDecls,
+                         [](const ObjCMethodDecl *MD) {
+                           return MD->hasAttr<NoThreadSafetyAnalysisAttr>();
+                         })
+          : D->hasAttr<NoThreadSafetyAnalysisAttr>())
     return;
 
   // FIXME: Do something a bit more intelligent inside constructor and
@@ -2947,60 +2956,80 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
     CapExprSet SharedLocksToAdd;
 
     SourceLocation Loc = D->getLocation();
-    for (const auto *Attr : D->attrs()) {
-      Loc = Attr->getLocation();
-      if (const auto *A = dyn_cast<RequiresCapabilityAttr>(Attr)) {
-        getMutexIDs(A->isShared() ? SharedLocksToAdd : ExclusiveLocksToAdd, A,
-                    nullptr, D);
-      } else if (const auto *A = dyn_cast<ReleaseCapabilityAttr>(Attr)) {
-        // UNLOCK_FUNCTION() is used to hide the underlying lock implementation.
-        // We must ignore such methods.
-        if (A->args_size() == 0)
-          return;
-        getMutexIDs(A->isShared() ? SharedLocksToAdd : ExclusiveLocksToAdd, A,
-                    nullptr, D);
-        getMutexIDs(LocksReleased, A, nullptr, D);
-      } else if (const auto *A = dyn_cast<AcquireCapabilityAttr>(Attr)) {
-        if (A->args_size() == 0)
-          return;
-        getMutexIDs(A->isShared() ? SharedLocksAcquired
-                                  : ExclusiveLocksAcquired,
-                    A, nullptr, D);
-      } else if (isa<TryAcquireCapabilityAttr>(Attr)) {
-        // Don't try to check trylock functions for now.
-        return;
+    auto ProcessEntryAttrs = [&](const NamedDecl *AttrD) -> bool {
+      for (const auto *Attr : AttrD->attrs()) {
+        Loc = Attr->getLocation();
+        if (const auto *A = dyn_cast<RequiresCapabilityAttr>(Attr)) {
+          getMutexIDs(A->isShared() ? SharedLocksToAdd : ExclusiveLocksToAdd, A,
+                      nullptr, AttrD);
+        } else if (const auto *A = dyn_cast<ReleaseCapabilityAttr>(Attr)) {
+          // UNLOCK_FUNCTION() is used to hide the underlying lock
+          // implementation. We must ignore such methods.
+          if (A->args_size() == 0)
+            return true;
+          getMutexIDs(A->isShared() ? SharedLocksToAdd : ExclusiveLocksToAdd, A,
+                      nullptr, AttrD);
+          getMutexIDs(LocksReleased, A, nullptr, AttrD);
+        } else if (const auto *A = dyn_cast<AcquireCapabilityAttr>(Attr)) {
+          if (A->args_size() == 0)
+            return true;
+          getMutexIDs(A->isShared() ? SharedLocksAcquired
+                                    : ExclusiveLocksAcquired,
+                      A, nullptr, AttrD);
+        } else if (isa<TryAcquireCapabilityAttr>(Attr)) {
+          // Don't try to check trylock functions for now.
+          return true;
+        }
       }
+      return false;
+    };
+    if (CurrentMethod) {
+      for (const ObjCMethodDecl *AttrMD : MethodDecls)
+        if (ProcessEntryAttrs(AttrMD))
+          return;
+    } else if (ProcessEntryAttrs(D)) {
+      return;
     }
     ArrayRef<ParmVarDecl *> Params;
     if (CurrentFunction)
       Params = CurrentFunction->getCanonicalDecl()->parameters();
-    else if (auto CurrentMethod = dyn_cast<ObjCMethodDecl>(D))
+    else if (CurrentMethod)
       Params = CurrentMethod->getCanonicalDecl()->parameters();
     else
       llvm_unreachable("Unknown function kind");
-    for (const ParmVarDecl *Param : Params) {
+    for (unsigned I = 0, E = Params.size(); I != E; ++I) {
+      const ParmVarDecl *Param = Params[I];
       if (isCallbackParam(Param))
         continue;
       CapExprSet UnderlyingLocks;
-      for (const auto *Attr : Param->attrs()) {
-        Loc = Attr->getLocation();
-        if (const auto *A = dyn_cast<ReleaseCapabilityAttr>(Attr)) {
-          getMutexIDs(A->isShared() ? SharedLocksToAdd : ExclusiveLocksToAdd, A,
-                      nullptr, Param);
-          getMutexIDs(LocksReleased, A, nullptr, Param);
-          getMutexIDs(UnderlyingLocks, A, nullptr, Param);
-        } else if (const auto *A = dyn_cast<RequiresCapabilityAttr>(Attr)) {
-          getMutexIDs(A->isShared() ? SharedLocksToAdd : ExclusiveLocksToAdd, A,
-                      nullptr, Param);
-          getMutexIDs(UnderlyingLocks, A, nullptr, Param);
-        } else if (const auto *A = dyn_cast<AcquireCapabilityAttr>(Attr)) {
-          getMutexIDs(A->isShared() ? SharedLocksAcquired
-                                    : ExclusiveLocksAcquired,
-                      A, nullptr, Param);
-          getMutexIDs(UnderlyingLocks, A, nullptr, Param);
-        } else if (const auto *A = dyn_cast<LocksExcludedAttr>(Attr)) {
-          getMutexIDs(UnderlyingLocks, A, nullptr, Param);
+      auto ProcessParamAttrs = [&](const ParmVarDecl *AttrParam) {
+        for (const auto *Attr : AttrParam->attrs()) {
+          Loc = Attr->getLocation();
+          if (const auto *A = dyn_cast<ReleaseCapabilityAttr>(Attr)) {
+            getMutexIDs(A->isShared() ? SharedLocksToAdd : ExclusiveLocksToAdd,
+                        A, nullptr, AttrParam);
+            getMutexIDs(LocksReleased, A, nullptr, AttrParam);
+            getMutexIDs(UnderlyingLocks, A, nullptr, AttrParam);
+          } else if (const auto *A = dyn_cast<RequiresCapabilityAttr>(Attr)) {
+            getMutexIDs(A->isShared() ? SharedLocksToAdd : ExclusiveLocksToAdd,
+                        A, nullptr, AttrParam);
+            getMutexIDs(UnderlyingLocks, A, nullptr, AttrParam);
+          } else if (const auto *A = dyn_cast<AcquireCapabilityAttr>(Attr)) {
+            getMutexIDs(A->isShared() ? SharedLocksAcquired
+                                      : ExclusiveLocksAcquired,
+                        A, nullptr, AttrParam);
+            getMutexIDs(UnderlyingLocks, A, nullptr, AttrParam);
+          } else if (const auto *A = dyn_cast<LocksExcludedAttr>(Attr)) {
+            getMutexIDs(UnderlyingLocks, A, nullptr, AttrParam);
+          }
         }
+      };
+      if (CurrentMethod) {
+        for (const ObjCMethodDecl *AttrMD : MethodDecls)
+          if (I < AttrMD->param_size())
+            ProcessParamAttrs(AttrMD->getParamDecl(I));
+      } else {
+        ProcessParamAttrs(Param);
       }
       if (UnderlyingLocks.empty())
         continue;

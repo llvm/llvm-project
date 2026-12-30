@@ -28,6 +28,7 @@
 #include "clang/Basic/OperatorKinds.h"
 #include "clang/Basic/Specifiers.h"
 #include "llvm/ADT/ScopeExit.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include <algorithm>
@@ -162,6 +163,8 @@ CapabilityExpr SExprBuilder::translateAttrExpr(const Expr *AttrExp,
     Ctx.SelfArg = CE->getImplicitObjectArgument();
     Ctx.NumArgs = CE->getNumArgs();
     Ctx.FunArgs = CE->getArgs();
+  } else if (const auto *ME = dyn_cast<ObjCMessageExpr>(DeclExp)) {
+    populateObjCMessageCallingContext(ME, Ctx, /*OuterCtx=*/nullptr);
   } else if (const auto *CE = dyn_cast<CallExpr>(DeclExp)) {
     // Calls to operators that are members need to be treated like member calls.
     if (isa<CXXOperatorCallExpr>(CE) && isa<CXXMethodDecl>(D)) {
@@ -190,18 +193,23 @@ CapabilityExpr SExprBuilder::translateAttrExpr(const Expr *AttrExp,
 
   if (Self) {
     assert(!Ctx.SelfArg && "Ambiguous self argument");
-    assert(isa<FunctionDecl>(D) && "Self argument requires function");
-    if (isa<CXXMethodDecl>(D))
+    assert((isa<FunctionDecl>(D) || isa<ObjCMethodDecl>(D)) &&
+           "Self argument requires function or Objective-C method");
+    if (isa<CXXMethodDecl>(D) || isa<ObjCMethodDecl>(D))
       Ctx.SelfArg = Self;
     else
       Ctx.FunArgs = Self;
 
     // If the attribute has no arguments, then assume the argument is "this".
-    if (!AttrExp)
-      return CapabilityExpr(
-          Self, cast<CXXMethodDecl>(D)->getFunctionObjectParameterType(),
-          false);
-    else  // For most attributes.
+    if (!AttrExp) {
+      QualType SelfTy;
+      if (const auto *CMD = dyn_cast<CXXMethodDecl>(D))
+        SelfTy = CMD->getFunctionObjectParameterType();
+      else if (const auto *OMD = dyn_cast<ObjCMethodDecl>(D))
+        if (const ImplicitParamDecl *SelfDecl = OMD->getSelfDecl())
+          SelfTy = SelfDecl->getType();
+      return CapabilityExpr(Self, SelfTy, false);
+    } else // For most attributes.
       return translateAttrExpr(AttrExp, &Ctx);
   }
 
@@ -210,7 +218,9 @@ CapabilityExpr SExprBuilder::translateAttrExpr(const Expr *AttrExp,
   if (!AttrExp) {
     if (!Ctx.SelfArg)
       return CapabilityExpr();
-    return translateAttrExpr(cast<const Expr *>(Ctx.SelfArg), nullptr);
+    if (const auto *SelfE = dyn_cast<const Expr *>(Ctx.SelfArg))
+      return translateAttrExpr(SelfE, nullptr);
+    return CapabilityExpr();
   }
 
   // For most attributes.
@@ -326,6 +336,12 @@ til::SExpr *SExprBuilder::translate(const Stmt *S, CallingContext *Ctx) {
     return translateMemberExpr(cast<MemberExpr>(S), Ctx);
   case Stmt::ObjCIvarRefExprClass:
     return translateObjCIVarRefExpr(cast<ObjCIvarRefExpr>(S), Ctx);
+  case Stmt::ObjCMessageExprClass:
+    return translateObjCMessageExpr(cast<ObjCMessageExpr>(S), Ctx);
+  case Stmt::PseudoObjectExprClass:
+    return translate(cast<PseudoObjectExpr>(S)->getResultExpr(), Ctx);
+  case Stmt::OpaqueValueExprClass:
+    return translate(cast<OpaqueValueExpr>(S)->getSourceExpr(), Ctx);
   case Stmt::CallExprClass:
     return translateCallExpr(cast<CallExpr>(S), Ctx);
   case Stmt::CXXMemberCallExprClass:
@@ -368,6 +384,8 @@ til::SExpr *SExprBuilder::translate(const Stmt *S, CallingContext *Ctx) {
     return new (Arena) til::LiteralT(nullptr);
   case Stmt::CXXBoolLiteralExprClass:
     return new (Arena) til::LiteralT(cast<CXXBoolLiteralExpr>(S)->getValue());
+  case Stmt::ObjCBoolLiteralExprClass:
+    return new (Arena) til::LiteralT(cast<ObjCBoolLiteralExpr>(S)->getValue());
   case Stmt::IntegerLiteralClass: {
     const auto *IL = cast<IntegerLiteral>(S);
     const auto *BT = cast<BuiltinType>(IL->getType());
@@ -401,11 +419,127 @@ til::SExpr *SExprBuilder::translate(const Stmt *S, CallingContext *Ctx) {
 /// Helper to extract the canonical parameter declaration from a function or
 /// function pointer. This unwraps pointer and reference types to reach the
 /// underlying function prototype.
-static const ParmVarDecl *getCanonicalParamDecl(const Decl *D, unsigned I) {
+static const ObjCMethodDecl *
+getFirstOverriddenObjCMethod(const ObjCMethodDecl *MD) {
+  llvm::SmallPtrSet<const ObjCMethodDecl *, 4> Visited;
+  while (MD) {
+    MD = MD->getCanonicalDecl();
+    if (!Visited.insert(MD).second)
+      return MD;
+    SmallVector<const ObjCMethodDecl *, 4> Overridden;
+    MD->getOverriddenMethods(Overridden);
+    if (Overridden.empty())
+      return MD;
+    const ObjCMethodDecl *Next = Overridden.front();
+    for (const ObjCMethodDecl *O : Overridden) {
+      if (isa<ObjCInterfaceDecl>(O->getDeclContext())) {
+        Next = O;
+        break;
+      }
+    }
+    MD = Next;
+  }
+  return nullptr;
+}
+
+static bool
+protocolInheritsFrom(const ObjCProtocolDecl *P, const ObjCProtocolDecl *Target,
+                     llvm::SmallPtrSetImpl<const ObjCProtocolDecl *> &Visited) {
+  if (!P)
+    return false;
+  P = P->getCanonicalDecl();
+  if (!Visited.insert(P).second)
+    return false;
+  if (declaresSameEntity(P, Target))
+    return true;
+  if (const ObjCProtocolDecl *Def = P->getDefinition())
+    for (const ObjCProtocolDecl *Base : Def->protocols())
+      if (protocolInheritsFrom(Base, Target, Visited))
+        return true;
+  return false;
+}
+
+static bool classImplementsProtocol(const ObjCInterfaceDecl *ID,
+                                    const ObjCProtocolDecl *Target) {
+  llvm::SmallPtrSet<const ObjCProtocolDecl *, 8> Visited;
+  for (const ObjCInterfaceDecl *Cur = ID; Cur; Cur = Cur->getSuperClass()) {
+    if (!Cur->hasDefinition())
+      continue;
+    for (const ObjCProtocolDecl *P : Cur->all_referenced_protocols())
+      if (protocolInheritsFrom(P, Target, Visited))
+        return true;
+    for (const ObjCCategoryDecl *Cat : Cur->known_categories())
+      for (const ObjCProtocolDecl *P : Cat->protocols())
+        if (protocolInheritsFrom(P, Target, Visited))
+          return true;
+  }
+  return false;
+}
+
+// Check whether ParamMD refers to the same Objective-C method as AttrMD across
+// @interface, class extensions, @implementation, superclass overrides, or
+// adopted protocols, since ObjCMethodDecl::getCanonicalDecl() does not unify
+// class extensions with @interface or overrides with base/protocol decls.
+static bool isRelatedObjCMethod(const ObjCMethodDecl *ParamMD,
+                                const ObjCMethodDecl *AttrMD) {
+  if (ParamMD->getSelector() != AttrMD->getSelector() ||
+      ParamMD->isInstanceMethod() != AttrMD->isInstanceMethod())
+    return false;
+  if (ParamMD->getCanonicalDecl() == AttrMD->getCanonicalDecl())
+    return true;
+  if (const ObjCInterfaceDecl *AttrID = AttrMD->getClassInterface()) {
+    if (const ObjCInterfaceDecl *ParamID = ParamMD->getClassInterface()) {
+      for (const ObjCInterfaceDecl *Cur = AttrID; Cur;
+           Cur = Cur->getSuperClass())
+        if (declaresSameEntity(Cur, ParamID))
+          return true;
+      return false;
+    }
+    if (const auto *Proto =
+            dyn_cast<ObjCProtocolDecl>(ParamMD->getDeclContext()))
+      return classImplementsProtocol(AttrID, Proto);
+  }
+  return getFirstOverriddenObjCMethod(AttrMD) ==
+         getFirstOverriddenObjCMethod(ParamMD);
+}
+
+static const ObjCMethodDecl *
+getCanonicalObjCMethodForParams(const ObjCMethodDecl *MD) {
+  MD = MD->getCanonicalDecl();
+  if (const auto *Cat = dyn_cast<ObjCCategoryDecl>(MD->getDeclContext());
+      Cat && Cat->IsClassExtension()) {
+    if (const ObjCInterfaceDecl *ID = Cat->getClassInterface()) {
+      Selector Sel = MD->getSelector();
+      bool IsInstance = MD->isInstanceMethod();
+      if (const ObjCMethodDecl *IFD = ID->getMethod(Sel, IsInstance))
+        return IFD->getCanonicalDecl();
+      for (const ObjCCategoryDecl *Ext : ID->known_extensions())
+        if (const ObjCMethodDecl *ExtMD = Ext->getMethod(Sel, IsInstance))
+          return ExtMD->getCanonicalDecl();
+    }
+  }
+  return MD;
+}
+
+static const ParmVarDecl *
+getCanonicalParamDecl(const Decl *D, unsigned I,
+                      const ImplicitParamDecl *CurrentSelfDecl = nullptr) {
   if (const auto *FD = dyn_cast<FunctionDecl>(D))
     return FD->getCanonicalDecl()->getParamDecl(I);
-  if (const auto *MD = dyn_cast<ObjCMethodDecl>(D))
-    return MD->getCanonicalDecl()->getParamDecl(I);
+  if (const auto *MD = dyn_cast<ObjCMethodDecl>(D)) {
+    if (CurrentSelfDecl) {
+      if (const auto *CurMD =
+              dyn_cast<ObjCMethodDecl>(CurrentSelfDecl->getDeclContext());
+          CurMD && isRelatedObjCMethod(MD, CurMD) && I < CurMD->param_size()) {
+        const ObjCMethodDecl *CanonCur = CurMD->getCanonicalDecl();
+        if (I < CanonCur->param_size())
+          return CanonCur->getParamDecl(I);
+      }
+    }
+    const ObjCMethodDecl *CanonMD = getCanonicalObjCMethodForParams(MD);
+    if (I < CanonMD->param_size())
+      return CanonMD->getParamDecl(I);
+  }
   return nullptr;
 }
 
@@ -415,9 +549,9 @@ static const ValueDecl *getValueDeclFromSExpr(const til::SExpr *E) {
   if (const auto *Ph = dyn_cast<til::Phi>(E))
     return Ph->clangDecl();
   if (const auto *P = dyn_cast<til::Project>(E))
-    return P->clangDecl();
+    return dyn_cast_or_null<ValueDecl>(P->clangDecl());
   if (const auto *L = dyn_cast<til::LiteralPtr>(E))
-    return L->clangDecl();
+    return dyn_cast_or_null<ValueDecl>(L->clangDecl());
   return nullptr;
 }
 
@@ -438,7 +572,7 @@ static QualType getSExprType(const til::SExpr *E) {
     return T->getPointeeType();
   }
   if (const auto *C = dyn_cast<til::Call>(E))
-    if (const CallExpr *CE = C->clangCallExpr())
+    if (const Expr *CE = C->clangCallExpr())
       return CE->getType();
   return QualType();
 }
@@ -447,6 +581,8 @@ static QualType getSExprType(const til::SExpr *E) {
 // that its member is spelled `p->mu`, not `p.mu`. Since `&` and `*` are no-ops
 // in the TIL, this is decided by the translated base, not by the source.
 static bool hasAnyPointerType(const til::SExpr *E) {
+  if (!E)
+    return false;
   if (const auto *C = dyn_cast<til::Cast>(E))
     return C->castOpcode() == til::CAST_objToPtr;
   // A member reached through arithmetic is reached through a pointer; an
@@ -485,6 +621,10 @@ til::SExpr *SExprBuilder::translateDeclRefExpr(const DeclRefExpr *DRE,
         Match = (FD->getCanonicalDecl() == Canonical);
       } else if (const auto *MD = dyn_cast<ObjCMethodDecl>(D)) {
         Match = (MD->getCanonicalDecl() == Canonical);
+        if (!Match) {
+          if (const auto *AttrMD = dyn_cast<ObjCMethodDecl>(Ctx->AttrDecl))
+            Match = isRelatedObjCMethod(MD, AttrMD) && I < Ctx->NumArgs;
+        }
       } else if (D->isTranslationUnit()) {
         // Sema temporarily creates every parameter in the translation unit
         // itself and moves it to its function once there is one. Thus, the
@@ -515,7 +655,8 @@ til::SExpr *SExprBuilder::translateDeclRefExpr(const DeclRefExpr *DRE,
     }
     // Map the param back to the param of the original function declaration
     // for consistent comparisons.
-    if (const auto *PVD = getCanonicalParamDecl(cast<Decl>(D), I))
+    if (const auto *PVD =
+            getCanonicalParamDecl(cast<Decl>(D), I, CurrentSelfDecl))
       VD = PVD;
   }
 
@@ -683,7 +824,7 @@ til::SExpr *SExprBuilder::translateObjCIvarOwner(const ObjCInterfaceDecl *Owner,
 }
 
 til::Project *SExprBuilder::translateProject(til::SExpr *BE,
-                                             const ValueDecl *D) {
+                                             const NamedDecl *D) {
   til::SExpr *E = new (Arena) til::SApply(BE);
   til::Project *P = new (Arena) til::Project(E, D);
   if (hasAnyPointerType(BE))
@@ -720,6 +861,8 @@ static const CXXMethodDecl *getFirstVirtualDecl(const CXXMethodDecl *D) {
 til::SExpr *SExprBuilder::translateMemberExpr(const MemberExpr *ME,
                                               CallingContext *Ctx) {
   til::SExpr *BE = translate(ME->getBase(), Ctx);
+  if (!BE)
+    return nullptr;
 
   const auto *D = cast<ValueDecl>(ME->getMemberDecl()->getCanonicalDecl());
   if (const auto *VD = dyn_cast<CXXMethodDecl>(D))
@@ -731,8 +874,160 @@ til::SExpr *SExprBuilder::translateMemberExpr(const MemberExpr *ME,
 til::SExpr *SExprBuilder::translateObjCIVarRefExpr(const ObjCIvarRefExpr *IVRE,
                                                    CallingContext *Ctx) {
   til::SExpr *BE = translate(IVRE->getBase(), Ctx);
+  if (!BE)
+    return nullptr;
   const auto *D = cast<ObjCIvarDecl>(IVRE->getDecl()->getCanonicalDecl());
   return translateProject(BE, D);
+}
+
+void threadSafety::getObjCMethodAttrDecls(
+    const ObjCMethodDecl *MD, SmallVectorImpl<const ObjCMethodDecl *> &Decls) {
+  if (!MD)
+    return;
+
+  auto Add = [&](const ObjCMethodDecl *M) {
+    if (M && !llvm::is_contained(Decls, M))
+      Decls.push_back(M);
+  };
+
+  Selector Sel = MD->getSelector();
+  bool IsInstance = MD->isInstanceMethod();
+
+  // Named categories and their implementations are matched as a pair.
+  if (const auto *CatImpl =
+          dyn_cast<ObjCCategoryImplDecl>(MD->getDeclContext())) {
+    Add(MD);
+    if (const ObjCCategoryDecl *Cat = CatImpl->getCategoryDecl())
+      Add(Cat->getMethod(Sel, IsInstance));
+    return;
+  }
+  if (const auto *Cat = dyn_cast<ObjCCategoryDecl>(MD->getDeclContext());
+      Cat && !Cat->IsClassExtension()) {
+    if (const ObjCCategoryImplDecl *CatImpl = Cat->getImplementation())
+      Add(CatImpl->getMethod(Sel, IsInstance));
+    Add(MD);
+    return;
+  }
+
+  // Primary @interface, class extensions (@interface Foo ()), and
+  // @implementation do not get fully merged onto a single ObjCMethodDecl by
+  // Clang's OverrideSearch, so collect all matching declarations in the class.
+  if (const ObjCInterfaceDecl *ID = MD->getClassInterface()) {
+    if (const ObjCImplementationDecl *Impl = ID->getImplementation())
+      Add(Impl->getMethod(Sel, IsInstance));
+    for (const ObjCCategoryDecl *Ext : ID->known_extensions())
+      Add(Ext->getMethod(Sel, IsInstance));
+    Add(ID->getMethod(Sel, IsInstance));
+  }
+  Add(MD);
+}
+
+til::SExpr *SExprBuilder::translateObjCSuperReceiver(CallingContext *Ctx) {
+  if (Ctx && Ctx->SelfArg) {
+    if (const auto *SelfArg = dyn_cast<const Expr *>(Ctx->SelfArg))
+      return translate(SelfArg, Ctx->Prev);
+    return cast<til::SExpr *>(Ctx->SelfArg);
+  }
+  if (CurrentSelfDecl)
+    return new (Arena) til::LiteralPtr(CurrentSelfDecl);
+  return nullptr;
+}
+
+void SExprBuilder::populateObjCMessageCallingContext(const ObjCMessageExpr *ME,
+                                                     CallingContext &CallCtx,
+                                                     CallingContext *OuterCtx) {
+  if (const Expr *Recv = ME->getInstanceReceiver()) {
+    CallCtx.SelfArg = Recv;
+  } else if (ME->getReceiverKind() == ObjCMessageExpr::SuperInstance) {
+    if (til::SExpr *SuperSelf = translateObjCSuperReceiver(OuterCtx))
+      CallCtx.SelfArg = SuperSelf;
+  } else if (ME->getReceiverKind() == ObjCMessageExpr::Class) {
+    if (const ObjCInterfaceDecl *ID = ME->getReceiverInterface())
+      CallCtx.SelfArg = new (Arena) til::LiteralPtr(ID->getCanonicalDecl());
+  } else if (ME->getReceiverKind() == ObjCMessageExpr::SuperClass) {
+    if (til::SExpr *SuperSelf = translateObjCSuperReceiver(OuterCtx))
+      CallCtx.SelfArg = SuperSelf;
+    else if (const auto *OIT = ME->getSuperType()->getAs<ObjCInterfaceType>())
+      CallCtx.SelfArg =
+          new (Arena) til::LiteralPtr(OIT->getDecl()->getCanonicalDecl());
+  }
+  CallCtx.NumArgs = ME->getNumArgs();
+  CallCtx.FunArgs = ME->getArgs();
+}
+
+til::SExpr *SExprBuilder::translateObjCMessageExpr(const ObjCMessageExpr *ME,
+                                                   CallingContext *Ctx) {
+  const ObjCMethodDecl *MD = ME->getMethodDecl();
+  if (CapabilityExprMode && MD) {
+    SmallVector<const ObjCMethodDecl *, 4> AttrDecls;
+    getObjCMethodAttrDecls(MD, AttrDecls);
+    for (const ObjCMethodDecl *AttrMD : AttrDecls) {
+      const auto *At = AttrMD->getAttr<LockReturnedAttr>();
+      if (!At)
+        continue;
+      bool InCycle = false;
+      for (const CallingContext *Cur = Ctx; Cur; Cur = Cur->Prev) {
+        if (Cur->AttrDecl &&
+            (Cur->AttrDecl == AttrMD ||
+             Cur->AttrDecl->getCanonicalDecl() == AttrMD->getCanonicalDecl())) {
+          InCycle = true;
+          break;
+        }
+      }
+      if (InCycle)
+        break;
+      CallingContext LRCallCtx(Ctx);
+      LRCallCtx.AttrDecl = AttrMD;
+      populateObjCMessageCallingContext(ME, LRCallCtx, Ctx);
+      return const_cast<til::SExpr *>(
+          translateAttrExpr(At->getArg(), &LRCallCtx).sexpr());
+    }
+  }
+
+  if (!MD)
+    return new (Arena) til::Undefined(ME);
+
+  const ObjCMethodDecl *RootMD = getFirstOverriddenObjCMethod(MD);
+  til::SExpr *E = nullptr;
+  switch (ME->getReceiverKind()) {
+  case ObjCMessageExpr::Instance: {
+    til::SExpr *BE = translate(ME->getInstanceReceiver(), Ctx);
+    if (!BE)
+      return nullptr;
+    E = translateProject(BE, RootMD);
+    break;
+  }
+  case ObjCMessageExpr::SuperInstance: {
+    til::SExpr *SelfE = translateObjCSuperReceiver(Ctx);
+    if (!SelfE)
+      return new (Arena) til::Undefined(ME);
+    E = translateProject(SelfE, RootMD);
+    break;
+  }
+  case ObjCMessageExpr::Class:
+    if (const ObjCInterfaceDecl *ID = ME->getReceiverInterface())
+      E = translateProject(new (Arena) til::LiteralPtr(ID->getCanonicalDecl()),
+                           RootMD);
+    else
+      E = new (Arena) til::LiteralPtr(RootMD);
+    break;
+  case ObjCMessageExpr::SuperClass:
+    if (const auto *OIT = ME->getSuperType()->getAs<ObjCInterfaceType>())
+      E = translateProject(
+          new (Arena) til::LiteralPtr(OIT->getDecl()->getCanonicalDecl()),
+          RootMD);
+    else
+      E = new (Arena) til::LiteralPtr(RootMD);
+    break;
+  }
+
+  for (const auto *Arg : ME->arguments()) {
+    til::SExpr *A = translate(Arg, Ctx);
+    if (!A)
+      return nullptr;
+    E = new (Arena) til::Apply(E, A);
+  }
+  return new (Arena) til::Call(E, ME);
 }
 
 til::SExpr *SExprBuilder::translateCallExpr(const CallExpr *CE,
@@ -760,8 +1055,8 @@ til::SExpr *SExprBuilder::translateCallExpr(const CallExpr *CE,
   }
 
   til::SExpr *E = translate(CE->getCallee(), Ctx);
-  // Explicitly propagate Undefined, when the callee couldn't be analyzed.
-  if (isa<til::Undefined>(E))
+  // Explicitly propagate null/Undefined when the callee couldn't be analyzed.
+  if (!E || isa<til::Undefined>(E))
     return E;
   for (const auto *Arg : CE->arguments()) {
     til::SExpr *A = translate(Arg, Ctx);

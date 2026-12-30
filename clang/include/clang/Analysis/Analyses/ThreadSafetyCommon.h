@@ -58,6 +58,8 @@ class Expr;
 class MemberExpr;
 class ObjCInterfaceDecl;
 class ObjCIvarRefExpr;
+class ObjCMessageExpr;
+class ObjCMethodDecl;
 class Stmt;
 class UnaryOperator;
 
@@ -328,9 +330,9 @@ public:
     if (negative() || sexpr() == nullptr)
       return nullptr;
     if (const auto *P = dyn_cast<til::Project>(sexpr()))
-      return P->clangDecl();
+      return dyn_cast_or_null<ValueDecl>(P->clangDecl());
     if (const auto *P = dyn_cast<til::LiteralPtr>(sexpr()))
-      return P->clangDecl();
+      return dyn_cast_or_null<ValueDecl>(P->clangDecl());
     return nullptr;
   }
 
@@ -435,9 +437,15 @@ private:
                                   bool &Found);
   til::SExpr *translateObjCIvarOwner(const ObjCInterfaceDecl *Owner,
                                      CallingContext *Ctx, bool &Found);
-  til::Project *translateProject(til::SExpr *BE, const ValueDecl *D);
+  til::Project *translateProject(til::SExpr *BE, const NamedDecl *D);
   til::SExpr *translateMemberExpr(const MemberExpr *ME, CallingContext *Ctx);
   til::SExpr *translateObjCIVarRefExpr(const ObjCIvarRefExpr *IVRE,
+                                       CallingContext *Ctx);
+  til::SExpr *translateObjCSuperReceiver(CallingContext *Ctx);
+  void populateObjCMessageCallingContext(const ObjCMessageExpr *ME,
+                                         CallingContext &CallCtx,
+                                         CallingContext *OuterCtx);
+  til::SExpr *translateObjCMessageExpr(const ObjCMessageExpr *ME,
                                        CallingContext *Ctx);
   til::SExpr *translateCallExpr(const CallExpr *CE, CallingContext *Ctx,
                                 const Expr *SelfE = nullptr);
@@ -567,6 +575,12 @@ private:
 // Dump an SCFG to llvm::errs().
 void printSCFG(CFGWalker &Walker);
 #endif // NDEBUG
+
+/// Collect all Objective-C method declarations in the TU that may carry
+/// thread-safety attributes for \p MD (implementation, class extensions, and
+/// interface, or category implementation and category interface).
+void getObjCMethodAttrDecls(const ObjCMethodDecl *MD,
+                            SmallVectorImpl<const ObjCMethodDecl *> &Decls);
 
 } // namespace threadSafety
 } // namespace clang

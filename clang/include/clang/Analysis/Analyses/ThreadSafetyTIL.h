@@ -65,7 +65,6 @@
 
 namespace clang {
 
-class CallExpr;
 class Expr;
 class Stmt;
 
@@ -550,14 +549,14 @@ typename C::CType Literal::compare(const Literal *E, C &Cmp) const {
 /// At compile time, pointer literals are represented by symbolic names.
 class LiteralPtr : public SExpr {
 public:
-  LiteralPtr(const ValueDecl *D) : SExpr(COP_LiteralPtr), Cvdecl(D) {}
+  LiteralPtr(const NamedDecl *D) : SExpr(COP_LiteralPtr), Cvdecl(D) {}
   LiteralPtr(const LiteralPtr &) = default;
 
   static bool classof(const SExpr *E) { return E->opcode() == COP_LiteralPtr; }
 
   // The clang declaration for the value that this pointer points to.
-  const ValueDecl *clangDecl() const { return Cvdecl; }
-  void setClangDecl(const ValueDecl *VD) { Cvdecl = VD; }
+  const NamedDecl *clangDecl() const { return Cvdecl; }
+  void setClangDecl(const NamedDecl *VD) { Cvdecl = VD; }
 
   template <class V>
   typename V::R_SExpr traverse(V &Vs, typename V::R_Ctx Ctx) {
@@ -572,7 +571,7 @@ public:
   }
 
 private:
-  const ValueDecl *Cvdecl;
+  const NamedDecl *Cvdecl;
 };
 
 /// A function -- a.k.a. lambda abstraction.
@@ -828,9 +827,9 @@ private:
 /// Project a named slot from a C++ struct or class.
 class Project : public SExpr {
 public:
-  Project(SExpr *R, const ValueDecl *Cvd)
+  Project(SExpr *R, const NamedDecl *Cvd)
       : SExpr(COP_Project), Rec(R), Cvdecl(Cvd) {
-    assert(Cvd && "ValueDecl must not be null");
+    assert(Cvd && "NamedDecl must not be null");
   }
 
   static bool classof(const SExpr *E) { return E->opcode() == COP_Project; }
@@ -838,7 +837,7 @@ public:
   SExpr *record() { return Rec; }
   const SExpr *record() const { return Rec; }
 
-  const ValueDecl *clangDecl() const { return Cvdecl; }
+  const NamedDecl *clangDecl() const { return Cvdecl; }
 
   bool isArrow() const { return (Flags & 0x01) != 0; }
 
@@ -887,13 +886,13 @@ public:
 private:
   SExpr* Rec;
   mutable std::optional<std::string> SlotName;
-  const ValueDecl *Cvdecl;
+  const NamedDecl *Cvdecl;
 };
 
 /// Call a function (after all arguments have been applied).
 class Call : public SExpr {
 public:
-  Call(SExpr *T, const CallExpr *Ce = nullptr)
+  Call(SExpr *T, const Expr *Ce = nullptr)
       : SExpr(COP_Call), Target(T), Cexpr(Ce) {}
   Call(const Call &C, SExpr *T) : SExpr(C), Target(T), Cexpr(C.Cexpr) {}
 
@@ -902,7 +901,7 @@ public:
   SExpr *target() { return Target; }
   const SExpr *target() const { return Target; }
 
-  const CallExpr *clangCallExpr() const { return Cexpr; }
+  const Expr *clangCallExpr() const { return Cexpr; }
 
   template <class V>
   typename V::R_SExpr traverse(V &Vs, typename V::R_Ctx Ctx) {
@@ -917,7 +916,7 @@ public:
 
 private:
   SExpr* Target;
-  const CallExpr *Cexpr;
+  const Expr *Cexpr;
 };
 
 /// Allocate memory for a new value on the heap or stack.
