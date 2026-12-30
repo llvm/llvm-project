@@ -183,9 +183,11 @@ public:
     LLVM_ABI SmallVector<std::pair<StringRef, StringRef>> getAsStrings() const;
 
     bool operator==(const GlobalAsmProperties &Other) const {
-      return TargetFeatures == Other.TargetFeatures &&
-             TargetCPU == Other.TargetCPU &&
-             IncludePaths == Other.IncludePaths;
+      if (TargetFeatures != Other.TargetFeatures)
+        return false;
+      if (TargetCPU != Other.TargetCPU)
+        return false;
+      return IncludePaths == Other.IncludePaths;
     }
 
     bool operator!=(const GlobalAsmProperties &Other) const {
