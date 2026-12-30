@@ -12,8 +12,6 @@
 #include "lldb/Utility/Endian.h"
 #include "lldb/lldb-enumerations.h"
 
-#include "llvm/ADT/bit.h"
-
 #include <cassert>
 #include <cstdint>
 #include <cstring>
@@ -109,8 +107,7 @@ public:
     case Opcode::eType8:
       return m_data.inst8;
     case Opcode::eType16:
-      return GetEndianSwap() ? llvm::byteswap<uint16_t>(m_data.inst16)
-                             : m_data.inst16;
+      return m_data.inst16;
     case Opcode::eType16_2:
       break;
     case Opcode::eType16_32Tuples:
@@ -132,14 +129,12 @@ public:
     case Opcode::eType8:
       return m_data.inst8;
     case Opcode::eType16:
-      return GetEndianSwap() ? llvm::byteswap<uint16_t>(m_data.inst16)
-                             : m_data.inst16;
+      return m_data.inst16;
     case Opcode::eType16_32Tuples:
       break;
     case Opcode::eType16_2: // passthrough
     case Opcode::eType32:
-      return GetEndianSwap() ? llvm::byteswap<uint32_t>(m_data.inst32)
-                             : m_data.inst32;
+      return m_data.inst32;
     case Opcode::eType64:
       break;
     case Opcode::eTypeBytes:
@@ -155,17 +150,14 @@ public:
     case Opcode::eType8:
       return m_data.inst8;
     case Opcode::eType16:
-      return GetEndianSwap() ? llvm::byteswap<uint16_t>(m_data.inst16)
-                             : m_data.inst16;
+      return m_data.inst16;
     case Opcode::eType16_32Tuples:
       break;
     case Opcode::eType16_2: // passthrough
     case Opcode::eType32:
-      return GetEndianSwap() ? llvm::byteswap<uint32_t>(m_data.inst32)
-                             : m_data.inst32;
+      return m_data.inst32;
     case Opcode::eType64:
-      return GetEndianSwap() ? llvm::byteswap<uint64_t>(m_data.inst64)
-                             : m_data.inst64;
+      return m_data.inst64;
     case Opcode::eTypeBytes:
       break;
     }
