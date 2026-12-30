@@ -12,6 +12,9 @@ if(LIBC_TARGET_ARCHITECTURE_IS_RISCV32)
     # after 36-byte ipc64_perm, whereas userspace struct semid_ds uses 8-byte
     # aligned 64-bit time_t, requiring userspace struct translation.
     libc.src.sys.sem.semctl
+    # syscall_checked can return a valid tick count in the errno range
+    # on 32-bit systems, falsely making an error.
+    libc.src.sys.times.times
     libc.src.time.clock_settime
   )
 endif()
