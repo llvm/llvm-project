@@ -1,4 +1,3 @@
-
 // -*- C++ -*-
 //===----------------------------------------------------------------------===//
 //
@@ -11,10 +10,10 @@
 #ifndef _LIBCPP___ALGORITHM_NEXT_PRIME_H
 #define _LIBCPP___ALGORITHM_NEXT_PRIME_H
 
+#include <__algorithm/lower_bound.h>
 #include <__config>
-
-// todo: use narrower headers
-#include <algorithm>
+#include <__cstddef/size_t.h>
+#include <cstdint>
 #include <stdexcept>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
@@ -30,21 +29,18 @@ _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
 _LIBCPP_EXPORTED_FROM_ABI size_t __next_prime(size_t __n);
 _LIBCPP_END_EXPLICIT_ABI_ANNOTATIONS
 
-inline void __check_for_overflow(size_t N) {
-  //   if constexpr (sizeof(size_t) == 4) {
+inline void __check_for_next_prime_overflow(size_t __n) {
 #if __SIZE_WIDTH__ == 32
-  if (N > 0xFFFFFFFB)
+  if (__n > 0xFFFFFFFB)
     std::__throw_overflow_error("__next_prime overflow");
-//   } else {
 #else
-  if (N > 0xFFFFFFFFFFFFFFC5ull)
+  if (__n > 0xFFFFFFFFFFFFFFC5ull)
     std::__throw_overflow_error("__next_prime overflow");
-//   }
 #endif
 }
 
-// Returns:  If n == 0, returns 0.  Else returns the lowest prime number that
-// is greater than or equal to n.
+// Returns:  If __n == 0, returns 0.  Else returns the lowest prime number that
+// is greater than or equal to __n.
 //
 // The algorithm creates a list of small primes, plus an open-ended list of
 // potential primes.  All prime numbers are potential prime numbers.  However
@@ -62,86 +58,90 @@ inline void __check_for_overflow(size_t N) {
 // are fewer potential primes to search, and fewer potential primes to divide
 // against.
 
-_LIBCPP_CONSTEXPR_SINCE_CXX26 inline size_t __next_prime_impl(size_t n) {
-  // the contents from existing libcxx/src/hash.cpp
-  // note that we should __uglify names and transform goto into something other
-
+_LIBCPP_CONSTEXPR_SINCE_CXX26 inline size_t __next_prime_impl(size_t __n) {
   // handle all next_prime(i) for i in [1, 210), special case 0
-  const unsigned small_primes[] = {
+  static _LIBCPP_CONSTEXPR const unsigned __small_primes[] = {
       0,   2,   3,   5,   7,   11,  13,  17,  19,  23,  29,  31,  37,  41,  43,  47,
       53,  59,  61,  67,  71,  73,  79,  83,  89,  97,  101, 103, 107, 109, 113, 127,
       131, 137, 139, 149, 151, 157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211};
 
-  // potential primes = 210*k + indices[i], k >= 1
+  // potential primes = 210*k + __indices[i], k >= 1
   //   these numbers are not divisible by 2, 3, 5 or 7
   //   (or any integer 2 <= j <= 10 for that matter).
-  const unsigned indices[] = {
+  static _LIBCPP_CONSTEXPR const unsigned __indices[] = {
       1,   11,  13,  17,  19,  23,  29,  31,  37,  41,  43,  47,  53,  59,  61,  67,
       71,  73,  79,  83,  89,  97,  101, 103, 107, 109, 113, 121, 127, 131, 137, 139,
       143, 149, 151, 157, 163, 167, 169, 173, 179, 181, 187, 191, 193, 197, 199, 209};
 
   // These are the amount we increment by when checking for potential
   // primes in the  loop in __next_prime.
-  const uint8_t increments[] = {
+  static _LIBCPP_CONSTEXPR const uint8_t __increments[] = {
       0, 10, 2, 4, 2, 4, 6, 2, 6, 4, 2, 4, 6, 6, 2, 6, 4, 2, 6, 4, 6, 8, 4, 2,
       4, 2,  4, 8, 6, 4, 6, 2, 4, 6, 2, 6, 6, 4, 2, 4, 6, 2, 6, 4, 2, 4, 2, 10,
   };
 
-  const size_t L = 210;
-  const size_t N = sizeof(small_primes) / sizeof(small_primes[0]);
-  // If n is small enough, search in small_primes
-  if (n <= small_primes[N - 1])
-    return *std::lower_bound(small_primes, small_primes + N, n);
-  // Else n > largest small_primes
+  const size_t __small_bound        = 210;
+  const size_t __small_primes_count = sizeof(__small_primes) / sizeof(__small_primes[0]);
+  // If __n is small enough, search in __small_primes
+  if (__n <= __small_primes[__small_primes_count - 1])
+    return *std::lower_bound(__small_primes, __small_primes + __small_primes_count, __n);
+  // Else __n > largest __small_primes
   // Check for overflow
-  __check_for_overflow(n);
-  // Start searching list of potential primes: L * k0 + indices[in]
-  const size_t M = sizeof(indices) / sizeof(indices[0]);
-  // Select first potential prime >= n
-  //   Known a-priori n >= L
-  size_t k0 = n / L;
-  size_t in = static_cast<size_t>(std::lower_bound(indices, indices + M, n - k0 * L) - indices);
-  n         = L * k0 + indices[in];
+  std::__check_for_next_prime_overflow(__n);
+  // Start searching list of potential primes: __small_bound * __k0 + __indices[in]
+  const size_t __indices_count = sizeof(__indices) / sizeof(__indices[0]);
+  // Select first potential prime >= __n
+  //   Known a-priori __n >= __small_bound
+  size_t __k0 = __n / __small_bound;
+  auto __ind  = static_cast<size_t>(
+      std::lower_bound(__indices, __indices + __indices_count, __n - __k0 * __small_bound) - __indices);
+  __n = __small_bound * __k0 + __indices[__ind];
   while (true) {
-    // Divide n by all primes or potential primes (i) until:
+    // Divide __n by all primes or potential primes (i) until:
     //    1.  The division is even, so try next potential prime.
-    //    2.  The i > sqrt(n), in which case n is prime.
-    // It is known a-priori that n is not divisible by 2, 3, 5 or 7,
+    //    2.  The i > sqrt(__n), in which case __n is prime.
+    // It is known a-priori that __n is not divisible by 2, 3, 5 or 7,
     //    so don't test those (j == 5 ->  divide by 11 first).  And the
     //    potential primes start with 211, so don't test against the last
     //    small prime.
-    for (size_t j = 5; j < N - 1; ++j) {
-      const std::size_t p = small_primes[j];
-      const std::size_t q = n / p;
-      if (q < p)
-        return n;
-      if (n == q * p)
-        goto next;
-    }
-    // n wasn't divisible by small primes, try potential primes
-    {
-      size_t i = 211;
-      while (true) {
-        for (auto inc : increments) {
-          i += inc;
-          std::size_t q = n / i;
-          if (q < i)
-            return n;
-          if (n == q * i)
-            goto next;
-        }
-
-        // This will loop i to the next "plane" of potential primes
-        i += 2;
+    bool __goto_next = false;
+    for (size_t __j = 5; __j < __small_primes_count - 1; ++__j) {
+      const size_t __p = __small_primes[__j];
+      const size_t __q = __n / __p;
+      if (__q < __p)
+        return __n;
+      if (__n == __q * __p) {
+        __goto_next = true;
+        break;
       }
     }
-  next:
-    // n is not prime.  Increment n to next potential prime.
-    if (++in == M) {
-      ++k0;
-      in = 0;
+    // __n wasn't divisible by small primes, try potential primes
+    if (!__goto_next) {
+      size_t __i = 211;
+      while (true) {
+        for (auto __inc : __increments) {
+          __i += __inc;
+          size_t __q = __n / __i;
+          if (__q < __i)
+            return __n;
+          if (__n == __q * __i) {
+            __goto_next = true;
+            break;
+          }
+        }
+
+        // This will loop __i to the next "plane" of potential primes
+        if (!__goto_next)
+          __i += 2;
+      }
     }
-    n = L * k0 + indices[in];
+
+    // __n is not prime.  Increment __n to next potential prime.
+    if (++__ind == __indices_count) {
+      ++__k0;
+      __ind = 0;
+    }
+    __n = __small_bound * __k0 + __indices[__ind];
   }
 }
 
