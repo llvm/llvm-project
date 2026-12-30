@@ -156,40 +156,40 @@ typedef struct __attribute__((packed)) {
 
 // CHECK-LABEL: define{{.*}} <{ <vscale x 16 x i1>, <vscale x 4 x i32>, <vscale x 4 x i32>, <vscale x 16 x i1> }> @ret_packed_gap()
 // CHECK128: getelementptr inbounds nuw i8, ptr %retval, i64 0
-// CHECK128: getelementptr inbounds nuw i8, ptr %retval, i64 16
+// CHECK128: getelementptr inbounds nuw i8, ptr %retval, i64 2
+// CHECK128: getelementptr inbounds nuw i8, ptr %retval, i64 32
 // CHECK128: getelementptr inbounds nuw i8, ptr %retval, i64 48
-// CHECK128: getelementptr inbounds nuw i8, ptr %retval, i64 64
 // CHECK256: getelementptr inbounds nuw i8, ptr %retval, i64 0
-// CHECK256: getelementptr inbounds nuw i8, ptr %retval, i64 32
-// CHECK256: getelementptr inbounds nuw i8, ptr %retval, i64 96
-// CHECK256: getelementptr inbounds nuw i8, ptr %retval, i64 128
+// CHECK256: getelementptr inbounds nuw i8, ptr %retval, i64 4
+// CHECK256: getelementptr inbounds nuw i8, ptr %retval, i64 48
+// CHECK256: getelementptr inbounds nuw i8, ptr %retval, i64 80
 // CHECK512: getelementptr inbounds nuw i8, ptr %retval, i64 0
-// CHECK512: getelementptr inbounds nuw i8, ptr %retval, i64 64
-// CHECK512: getelementptr inbounds nuw i8, ptr %retval, i64 192
-// CHECK512: getelementptr inbounds nuw i8, ptr %retval, i64 256
+// CHECK512: getelementptr inbounds nuw i8, ptr %retval, i64 8
+// CHECK512: getelementptr inbounds nuw i8, ptr %retval, i64 80
+// CHECK512: getelementptr inbounds nuw i8, ptr %retval, i64 144
 PackedGap ret_packed_gap(void) { PackedGap s = {}; return s; }
 
 // CHECK-LABEL: define{{.*}} void @arg_packed_gap(<vscale x 16 x i1> %{{.*}}, <vscale x 4 x i32> %{{.*}}, <vscale x 4 x i32> %{{.*}}, <vscale x 16 x i1> %{{.*}})
 // CHECK128: getelementptr inbounds nuw i8, ptr %s, i64 0
-// CHECK128: getelementptr inbounds nuw i8, ptr %s, i64 16
+// CHECK128: getelementptr inbounds nuw i8, ptr %s, i64 2
+// CHECK128: getelementptr inbounds nuw i8, ptr %s, i64 32
 // CHECK128: getelementptr inbounds nuw i8, ptr %s, i64 48
-// CHECK128: getelementptr inbounds nuw i8, ptr %s, i64 64
 // CHECK256: getelementptr inbounds nuw i8, ptr %s, i64 0
-// CHECK256: getelementptr inbounds nuw i8, ptr %s, i64 32
-// CHECK256: getelementptr inbounds nuw i8, ptr %s, i64 96
-// CHECK256: getelementptr inbounds nuw i8, ptr %s, i64 128
+// CHECK256: getelementptr inbounds nuw i8, ptr %s, i64 4
+// CHECK256: getelementptr inbounds nuw i8, ptr %s, i64 48
+// CHECK256: getelementptr inbounds nuw i8, ptr %s, i64 80
 // CHECK512: getelementptr inbounds nuw i8, ptr %s, i64 0
-// CHECK512: getelementptr inbounds nuw i8, ptr %s, i64 64
-// CHECK512: getelementptr inbounds nuw i8, ptr %s, i64 192
-// CHECK512: getelementptr inbounds nuw i8, ptr %s, i64 256
+// CHECK512: getelementptr inbounds nuw i8, ptr %s, i64 8
+// CHECK512: getelementptr inbounds nuw i8, ptr %s, i64 80
+// CHECK512: getelementptr inbounds nuw i8, ptr %s, i64 144
 void arg_packed_gap(PackedGap s) {}
 
 // CHECK-LABEL: define{{.*}} <vscale x 4 x i32> @ret_pred_vector(
 // CHECK128: [[STOREPTR:%.*]] = getelementptr inbounds nuw i8, ptr %s, i64 16
 // CHECK128: [[LOADPTR:%.*]] = getelementptr inbounds nuw i8, ptr %s, i64 16
-// CHECK256: [[STOREPTR:%.*]] = getelementptr inbounds nuw i8, ptr %s, i64 32
+// CHECK256: [[STOREPTR:%.*]] = getelementptr inbounds nuw i8, ptr %s, i64 16
 // CHECK256: [[LOADPTR:%.*]] = getelementptr inbounds nuw i8, ptr %s, i64 16
-// CHECK512: [[STOREPTR:%.*]] = getelementptr inbounds nuw i8, ptr %s, i64 64
+// CHECK512: [[STOREPTR:%.*]] = getelementptr inbounds nuw i8, ptr %s, i64 16
 // CHECK512: [[LOADPTR:%.*]] = getelementptr inbounds nuw i8, ptr %s, i64 16
 fixed_int32_t ret_pred_vector(PredAndData s) { return s.v; }
 

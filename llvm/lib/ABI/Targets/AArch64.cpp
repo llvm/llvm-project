@@ -531,9 +531,12 @@ ArgInfo AArch64TargetInfo::coerceAndExpandPureScalableAggregate(
           : getStructOfTypes(UnpaddedCoerceToSeq, /*Packed=*/true);
 
   SmallVector<const Type *, 8> CoerceToSeq;
-  flattenType(convertTypeForMem(Ty), CoerceToSeq);
-  return ArgInfo::getCoerceAndExpand(
-      getStructOfTypes(CoerceToSeq, /*Packed=*/false), UnpaddedCoerceToType);
+  const Type *MemTy = convertTypeForMem(Ty);
+  flattenType(MemTy, CoerceToSeq);
+  const auto *RT = dyn_cast<RecordType>(MemTy);
+  bool Packed = RT && RT->getPacking() == StructPacking::Packed;
+  return ArgInfo::getCoerceAndExpand(getStructOfTypes(CoerceToSeq, Packed),
+                                     UnpaddedCoerceToType);
 }
 
 // A Pure Scalable Type (AAPCS64) is passed in Z and P registers. On success
