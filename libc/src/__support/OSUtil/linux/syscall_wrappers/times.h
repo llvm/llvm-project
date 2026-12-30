@@ -11,8 +11,8 @@
 ///
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_LIBC_SRC__SUPPORT_OSUTIL_SYSCALL_WRAPPERS_TIMES_H
-#define LLVM_LIBC_SRC__SUPPORT_OSUTIL_SYSCALL_WRAPPERS_TIMES_H
+#ifndef LLVM_LIBC_SRC___SUPPORT_OSUTIL_SYSCALL_WRAPPERS_TIMES_H
+#define LLVM_LIBC_SRC___SUPPORT_OSUTIL_SYSCALL_WRAPPERS_TIMES_H
 
 #include "hdr/types/clock_t.h"
 #include "hdr/types/struct_tms.h"
@@ -26,9 +26,15 @@ namespace LIBC_NAMESPACE_DECL {
 namespace linux_syscalls {
 
 LIBC_INLINE ErrorOr<clock_t> times(tms *info) {
-  static_assert(sizeof(clock_t) >= 8,
-              "syscall_checked can return a valid tick number "
-              "in the errno range, on 32-bit systems.");
+  // In Linux, long is 4 bytes on 32-bit systems and 8 bytes on 64-bit systems.
+  // For 32-bit long, the tick count can periodically reach errno range and be
+  // read as an error mistakenly, so it is disabled on 32 bit.
+  // 64-bit is ok because it takes a few billion years.
+  // TODO: Detect valid tick counts in errno range so we can run it on 32-bit
+  // systems.
+  static_assert(sizeof(long) >= 8,
+                "syscall_checked can return a valid tick number "
+                "in the errno range, on 32-bit systems.");
 
   LIBC_SANITIZER_SYSCALL_PRE(times, info);
   auto syscall_ret = syscall_checked<clock_t>(SYS_times, info);
@@ -39,4 +45,4 @@ LIBC_INLINE ErrorOr<clock_t> times(tms *info) {
 } // namespace linux_syscalls
 } // namespace LIBC_NAMESPACE_DECL
 
-#endif // LLVM_LIBC_SRC__SUPPORT_OSUTIL_SYSCALL_WRAPPERS_TIMES_H
+#endif // LLVM_LIBC_SRC___SUPPORT_OSUTIL_SYSCALL_WRAPPERS_TIMES_H
