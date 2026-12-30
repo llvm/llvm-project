@@ -782,8 +782,6 @@ public:
   /// values.
   bool hasSignedScratchOffsets() const { return getGeneration() >= GFX12; }
 
-  bool hasINVWBL2WaitCntRequirement() const { return HasGFX1250Insts; }
-
   bool hasVOPD3() const { return HasGFX1250Insts; }
 
   // \returns ture if target has S_GET_SHADER_CYCLES_U64 instruction.
