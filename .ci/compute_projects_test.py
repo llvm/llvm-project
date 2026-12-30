@@ -9,6 +9,151 @@ import compute_projects
 
 
 class TestComputeProjects(unittest.TestCase):
+    def test_project_tests_only(self):
+        cases = {
+            "mlir": ("clang;llvm;mlir", "check-clang-cir check-mlir", ""),
+            "clang": ("clang;llvm", "check-clang check-clang-python", ""),
+            "lld": ("lld;llvm", "check-lld", ""),
+            "clang-tools-extra": (
+                "clang;clang-tools-extra;llvm",
+                "check-clang-tools",
+                "",
+            ),
+            "flang": ("clang;flang;lld;llvm", "check-flang", "openmp"),
+            "lldb": (
+                "clang;lld;lldb;llvm",
+                "check-lldb",
+                "compiler-rt;libcxx;libcxxabi;libunwind",
+            ),
+        }
+        for project, (build, checks, runtimes) in cases.items():
+            for directory in ("test", "unittests"):
+                with self.subTest(project=project, directory=directory):
+                    self.assertEqual(
+                        compute_projects.get_env_variables(
+                            [
+                                f"{project}/{directory}/CMakeLists.txt",
+                                f"{project}/docs/index.rst",
+                            ],
+                            "Linux",
+                        ),
+                        {
+                            "projects_to_build": build,
+                            "project_check_targets": checks,
+                            "runtimes_to_build": runtimes,
+                            "runtimes_check_targets": "",
+                            "runtimes_check_targets_needs_reconfig": "",
+                        },
+                    )
+
+    def test_project_tests_platform_exclusions(self):
+        cases = [
+            ("Windows", "mlir", "clang;llvm;mlir", "check-clang-cir check-mlir", ""),
+            ("Windows", "flang", "clang;flang;llvm", "check-flang", ""),
+            ("Windows", "lldb", "clang;lld;lldb;llvm", "check-lldb", "compiler-rt"),
+            ("Darwin", "mlir", "", "", ""),
+            ("Darwin", "flang", "", "", ""),
+            ("Darwin", "lldb", "clang;lld;lldb;llvm", "", "compiler-rt"),
+        ]
+        for platform, project, build, checks, runtimes in cases:
+            with self.subTest(platform=platform, project=project):
+                self.assertEqual(
+                    compute_projects.get_env_variables(
+                        [f"{project}/test/CMakeLists.txt"], platform
+                    ),
+                    {
+                        "projects_to_build": build,
+                        "project_check_targets": checks,
+                        "runtimes_to_build": runtimes,
+                        "runtimes_check_targets": "",
+                        "runtimes_check_targets_needs_reconfig": "",
+                    },
+                )
+
+    def test_project_tests_with_source_changes(self):
+        for project in ("mlir", "clang", "lld", "clang-tools-extra", "flang", "lldb"):
+            for platform in ("Linux", "Windows", "Darwin"):
+                for source_file in (
+                    f"{project}/CMakeLists.txt",
+                    ".ci/compute_projects.py",
+                ):
+                    with self.subTest(
+                        project=project, platform=platform, source=source_file
+                    ):
+                        self.assertEqual(
+                            compute_projects.get_env_variables(
+                                [f"{project}/test/CMakeLists.txt", source_file],
+                                platform,
+                            ),
+                            compute_projects.get_env_variables(
+                                [f"{project}/CMakeLists.txt", source_file], platform
+                            ),
+                        )
+
+    def test_runtime_tests_unchanged(self):
+        for runtime in compute_projects.RUNTIMES:
+            for platform in ("Linux", "Windows", "Darwin"):
+                with self.subTest(runtime=runtime, platform=platform):
+                    self.assertEqual(
+                        compute_projects.get_env_variables(
+                            [f"{runtime}/test/CMakeLists.txt"], platform
+                        ),
+                        compute_projects.get_env_variables(
+                            [f"{runtime}/CMakeLists.txt"], platform
+                        ),
+                    )
+
+    def test_llvm_tests_only(self):
+        for platform in ("Linux", "Windows", "Darwin"):
+            for test_file in (
+                "llvm/test/Transforms/InstCombine/add.ll",
+                "llvm/test/CMakeLists.txt",
+                "llvm/unittests/ADT/SmallVectorTest.cpp",
+                "llvm/unittests/CMakeLists.txt",
+            ):
+                for docs in ([], ["llvm/docs/TestingGuide.rst"]):
+                    files = [test_file] + docs
+                    with self.subTest(platform=platform, files=files):
+                        self.assertEqual(
+                            compute_projects.get_env_variables(files, platform),
+                            {
+                                "projects_to_build": "llvm",
+                                "project_check_targets": "check-llvm",
+                                "runtimes_to_build": "",
+                                "runtimes_check_targets": "",
+                                "runtimes_check_targets_needs_reconfig": "",
+                            },
+                        )
+
+    def test_llvm_tests_with_other_changes(self):
+        for platform in ("Linux", "Windows", "Darwin"):
+            for other_file in (
+                "llvm/lib/IR/Verifier.cpp",
+                "llvm/include/llvm/IR/Verifier.h",
+                "llvm/CMakeLists.txt",
+                "llvm/utils/lit/lit/main.py",
+                "clang/lib/AST/ASTContext.cpp",
+                ".ci/compute_projects.py",
+            ):
+                with self.subTest(platform=platform, other_file=other_file):
+                    expected = compute_projects.get_env_variables(
+                        [other_file], platform
+                    )
+                    check_targets = set(expected["project_check_targets"].split())
+                    check_targets.add("check-llvm")
+                    expected["project_check_targets"] = " ".join(sorted(check_targets))
+                    self.assertEqual(
+                        compute_projects.get_env_variables(
+                            [
+                                "llvm/test/Assembler/basic.ll",
+                                "llvm/unittests/ADT/SmallVectorTest.cpp",
+                                other_file,
+                            ],
+                            platform,
+                        ),
+                        expected,
+                    )
+
     def test_llvm(self):
         env_variables = compute_projects.get_env_variables(
             ["llvm/CMakeLists.txt"], "Linux"
@@ -327,14 +472,15 @@ class TestComputeProjects(unittest.TestCase):
         self.assertEqual(env_variables["runtimes_check_targets_needs_reconfig"], "")
 
     def test_exclude_docs(self):
-        env_variables = compute_projects.get_env_variables(
-            ["llvm/docs/CIBestPractices.rst"], "Linux"
-        )
-        self.assertEqual(env_variables["projects_to_build"], "")
-        self.assertEqual(env_variables["project_check_targets"], "")
-        self.assertEqual(env_variables["runtimes_to_build"], "")
-        self.assertEqual(env_variables["runtimes_check_targets"], "")
-        self.assertEqual(env_variables["runtimes_check_targets_needs_reconfig"], "")
+        for project in compute_projects.PROJECT_CHECK_TARGETS:
+            for platform in ("Linux", "Windows", "Darwin"):
+                with self.subTest(project=project, platform=platform):
+                    env_variables = compute_projects.get_env_variables(
+                        [f"{project}/docs/index.rst"], platform
+                    )
+                    self.assertTrue(
+                        all(value == "" for value in env_variables.values())
+                    )
 
     def test_exclude_gn(self):
         env_variables = compute_projects.get_env_variables(
