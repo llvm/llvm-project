@@ -30,6 +30,7 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineConstantPool.h"
 #include "llvm/CodeGen/MachineDominators.h"
@@ -117,6 +118,10 @@ public:
   StringRef getPassName() const override { return "X86 EFLAGS copy lowering"; }
   bool runOnMachineFunction(MachineFunction &MF) override;
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 
   /// Pass identification, replacement for typeid.
   static char ID;
@@ -941,6 +946,7 @@ bool X86FlagsCopyLoweringLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86FlagsCopyLoweringPass::run(MachineFunction &MF,
                               MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   MachineDominatorTree *MDT =
       MFAM.getCachedResult<MachineDominatorTreeAnalysis>(MF);
   bool Changed = X86FlagsCopyLoweringImpl(MDT).runOnMachineFunction(MF);

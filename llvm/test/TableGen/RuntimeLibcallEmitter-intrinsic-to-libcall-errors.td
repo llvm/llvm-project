@@ -1,6 +1,6 @@
-// RUN: not llvm-tblgen -gen-runtime-libcalls -I %p/../../include -DERR_DUP_INTRINSIC %s 2>&1 | FileCheck -check-prefix=ERR-DUP %s
-// RUN: not llvm-tblgen -gen-runtime-libcalls -I %p/../../include -DERR_NO_LIBCALL %s 2>&1 | FileCheck -check-prefix=ERR-NO-LIBCALL %s
-// RUN: not llvm-tblgen -gen-runtime-libcalls -I %p/../../include -DERR_NO_LIBCALL_NO_INTRINSIC %s 2>&1 | FileCheck -check-prefix=ERR-NO-LIBCALL-NO-INTRIN %s
+// RUN: not llvm-tblgen -gen-runtime-libcalls -I %llvm_include -DERR_DUP_INTRINSIC %s 2>&1 | FileCheck -check-prefix=ERR-DUP %s
+// RUN: not llvm-tblgen -gen-runtime-libcalls -I %llvm_include -DERR_NO_LIBCALL %s 2>&1 | FileCheck -check-prefix=ERR-NO-LIBCALL %s
+// RUN: not llvm-tblgen -gen-runtime-libcalls -I %llvm_include -DERR_NO_LIBCALL_NO_INTRINSIC %s 2>&1 | FileCheck -check-prefix=ERR-NO-LIBCALL-NO-INTRIN %s
 
 include "llvm/IR/RuntimeLibcallsImpl.td"
 

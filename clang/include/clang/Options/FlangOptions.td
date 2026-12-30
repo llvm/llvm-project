@@ -27,7 +27,6 @@ def finit_integer_EQ : Joined<["-"], "finit-integer=">, Group<gfortran_Group>;
 def finit_logical_EQ : Joined<["-"], "finit-logical=">, Group<gfortran_Group>;
 def finit_real_EQ : Joined<["-"], "finit-real=">, Group<gfortran_Group>;
 def fmax_array_constructor_EQ : Joined<["-"], "fmax-array-constructor=">, Group<gfortran_Group>;
-def fmax_errors_EQ : Joined<["-"], "fmax-errors=">, Group<gfortran_Group>;
 def fmax_stack_var_size_EQ : Joined<["-"], "fmax-stack-var-size=">, Group<gfortran_Group>;
 def fmax_subrecord_length_EQ : Joined<["-"], "fmax-subrecord-length=">, Group<gfortran_Group>;
 def frecord_marker_EQ : Joined<["-"], "frecord-marker=">, Group<gfortran_Group>;
@@ -452,6 +451,12 @@ def fcoarray : Flag<["-"], "fcoarray">,
                HelpText<"Enable Coarray features">;
 
 } // let Visibility = [FC1Option, FlangOption]
+
+def fmax_errors_EQ : Joined<["-"], "fmax-errors=">, Group<f_Group>,
+  Visibility<[ClangOption, FlangOption, FC1Option]>,
+  MetaVarName<"<N>">,
+  HelpTextForVariants<[FlangOption, FC1Option],
+    "Stop after reporting <N> errors (0 means no limit)">;
 
 //===----------------------------------------------------------------------===//
 // FC1 Options

@@ -894,7 +894,7 @@ multiclass HalfPrecisionUnary<Vec vec, SDPatternOperator node, string name,
 defm NOT : SIMD_I<(outs V128:$dst), (ins V128:$v), (outs), (ins), [],
                   "v128.not\t$dst, $v", "v128.not", 77>;
 foreach vec = IntVecs in
-def : Pat<(vnot (vec.vt V128:$v)), (NOT $v)>;
+def : Pat<(not (vec.vt V128:$v)), (NOT $v)>;
 
 // Bitwise logic: v128.and / v128.or / v128.xor
 defm AND : SIMDBitwise<and, "and", 78, true>;
@@ -902,7 +902,7 @@ defm OR : SIMDBitwise<or, "or", 80, true>;
 defm XOR : SIMDBitwise<xor, "xor", 81, true>;
 
 // Bitwise logic: v128.andnot
-def andnot : PatFrag<(ops node:$left, node:$right), (and $left, (vnot $right))>;
+def andnot : PatFrag<(ops node:$left, node:$right), (and $left, (not $right))>;
 defm ANDNOT : SIMDBitwise<andnot, "andnot", 79>;
 
 // Bitwise select: v128.bitselect
@@ -918,7 +918,7 @@ def : Pat<(vec.vt (int_wasm_bitselect
 // Bitselect is equivalent to (c & v1) | (~c & v2)
 foreach vec = IntVecs in
 def : Pat<(vec.vt (or (and (vec.vt V128:$c), (vec.vt V128:$v1)),
-            (and (vnot V128:$c), (vec.vt V128:$v2)))),
+            (and (not V128:$c), (vec.vt V128:$v2)))),
           (BITSELECT $v1, $v2, $c)>;
 
 // Bitselect is also equivalent to ((v1 ^ v2) & c) ^ v2
@@ -931,17 +931,17 @@ def : Pat<(vec.vt (xor (and (xor (vec.vt V128:$v1), (vec.vt V128:$v2)),
 // Same pattern with `c` negated so `a` and `b` get swapped.
 foreach vec = IntVecs in
 def : Pat<(vec.vt (xor (and (xor (vec.vt V128:$v1), (vec.vt V128:$v2)),
-                            (vnot (vec.vt V128:$c))),
+                            (not (vec.vt V128:$c))),
                        (vec.vt V128:$v2))),
           (BITSELECT $v2, $v1, $c)>;
 
-// vselect(cond, vnot(X), zero) => andnot(cond, X)
-// DAGCombiner converts and(vnot(X), sext(cmp)) into vselect(cmp, vnot(X), zero)
+// vselect(cond, not(X), zero) => andnot(cond, X)
+// DAGCombiner converts and(not(X), sext(cmp)) into vselect(cmp, not(X), zero)
 // which the generic vselect pattern below lowers to v128.not + v128.bitselect.
 // Match it first and emit a single v128.andnot instead.
 foreach vec = IntVecs in
 def : Pat<(vec.vt (vselect
-            (vec.int_vt V128:$c), (vnot (vec.vt V128:$x)), immAllZerosV)),
+            (vec.int_vt V128:$c), (not (vec.vt V128:$x)), immAllZerosV)),
           (ANDNOT $c, $x)>;
 
 // Also implement vselect in terms of bitselect

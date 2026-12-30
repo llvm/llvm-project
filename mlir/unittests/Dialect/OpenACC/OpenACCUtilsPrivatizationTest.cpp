@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "mlir/Dialect/OpenACC/OpenACCUtilsPrivatization.h"
+#include "mlir/Analysis/AliasAnalysis.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
@@ -276,4 +277,65 @@ TEST_F(OpenACCUtilsPrivatizationTest, otherAddressOfsIgnoreNestedSameName) {
   EXPECT_TRUE(
       collectOtherAddressOfs(addrOfIface, symTab, &symbolUsers, others));
   EXPECT_TRUE(others.empty());
+}
+
+//===----------------------------------------------------------------------===//
+// getCanonicalBase Tests
+//===----------------------------------------------------------------------===//
+
+TEST_F(OpenACCUtilsPrivatizationTest, canonicalBaseThroughViewAndDataClause) {
+  createFunc(*module, "f");
+  Value alloca = memref::AllocaOp::create(b, loc, memTy);
+  Value cast = memref::CastOp::create(
+      b, loc, MemRefType::get({ShapedType::kDynamic}, b.getF32Type()), alloca);
+  auto copyin = CopyinOp::create(b, loc, cast, /*structured=*/true,
+                                 /*implicit=*/false);
+
+  EXPECT_EQ(getCanonicalBase(alloca, /*followCompleteView=*/false), alloca);
+  EXPECT_EQ(getCanonicalBase(cast, /*followCompleteView=*/false), alloca);
+  EXPECT_EQ(getCanonicalBase(copyin.getAccVar(), /*followCompleteView=*/false),
+            alloca);
+}
+
+TEST_F(OpenACCUtilsPrivatizationTest, canonicalBaseOfBlockArgument) {
+  b.setInsertionPointToEnd(module->getBody());
+  auto funcOp = func::FuncOp::create(b, loc, "f",
+                                     FunctionType::get(&context, {memTy}, {}));
+  Value arg = funcOp.addEntryBlock()->getArgument(0);
+
+  EXPECT_EQ(getCanonicalBase(arg, /*followCompleteView=*/true), arg);
+}
+
+//===----------------------------------------------------------------------===//
+// getNonRecursiveModRef Tests
+//===----------------------------------------------------------------------===//
+
+TEST_F(OpenACCUtilsPrivatizationTest, nonRecursiveModRefLoadAndStore) {
+  createFunc(*module, "f");
+  auto scalarTy = MemRefType::get({}, b.getF32Type());
+  Value a = memref::AllocaOp::create(b, loc, scalarTy);
+  Value other = memref::AllocaOp::create(b, loc, scalarTy);
+  auto load = memref::LoadOp::create(b, loc, a, ValueRange{});
+  auto store = memref::StoreOp::create(b, loc, load, a, ValueRange{});
+
+  AliasAnalysis aa(module->getOperation());
+  EXPECT_EQ(getNonRecursiveModRef(aa, load, a), ModRefResult::getRef());
+  EXPECT_EQ(getNonRecursiveModRef(aa, store, a), ModRefResult::getMod());
+  EXPECT_EQ(getNonRecursiveModRef(aa, load, other),
+            ModRefResult::getNoModRef());
+  EXPECT_EQ(getNonRecursiveModRef(aa, store, other),
+            ModRefResult::getNoModRef());
+}
+
+TEST_F(OpenACCUtilsPrivatizationTest, nonRecursiveModRefUnknownOp) {
+  context.allowUnregisteredDialects();
+  createFunc(*module, "f");
+  Value a = memref::AllocaOp::create(b, loc, memTy);
+  OperationState state(loc, "test.unknown");
+  state.addOperands(a);
+  Operation *unknown = b.create(state);
+
+  AliasAnalysis aa(module->getOperation());
+  EXPECT_EQ(getNonRecursiveModRef(aa, unknown, a),
+            ModRefResult::getModAndRef());
 }
