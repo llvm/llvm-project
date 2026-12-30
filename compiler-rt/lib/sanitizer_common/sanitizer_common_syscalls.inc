@@ -914,7 +914,7 @@ PRE_SYSCALL(stat)(const void *filename, void *statbuf) {
 POST_SYSCALL(stat)(long res, const void *filename, void *statbuf) {
   if (res >= 0) {
     if (statbuf)
-      POST_WRITE(statbuf, struct___old_kernel_stat_sz);
+      POST_WRITE(statbuf, struct_kernel_stat_sz);
   }
 }
 
@@ -973,7 +973,7 @@ PRE_SYSCALL(lstat)(const void *filename, void *statbuf) {
 POST_SYSCALL(lstat)(long res, const void *filename, void *statbuf) {
   if (res >= 0) {
     if (statbuf)
-      POST_WRITE(statbuf, struct___old_kernel_stat_sz);
+      POST_WRITE(statbuf, struct_kernel_stat_sz);
   }
 }
 
@@ -982,7 +982,7 @@ PRE_SYSCALL(fstat)(long fd, void *statbuf) {}
 POST_SYSCALL(fstat)(long res, long fd, void *statbuf) {
   if (res >= 0) {
     if (statbuf)
-      POST_WRITE(statbuf, struct___old_kernel_stat_sz);
+      POST_WRITE(statbuf, struct_kernel_stat_sz);
   }
 }
 
