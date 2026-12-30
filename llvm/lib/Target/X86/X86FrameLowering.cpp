@@ -4940,13 +4940,19 @@ void X86FrameLowering::spillFPBP(MachineFunction &MF) const {
       // there's no one place after it to restore FP or BP. GCC rejects an asm
       // that clobbers the frame pointer, too. Check before the
       // llvm.frameaddress case below, since reading FP before the asm doesn't
-      // make the asm's clobber of it harmless.
+      // make the asm's clobber of it harmless. FP needs a restore if the asm
+      // clobbers it, or if the range overwrites it for an input of the asm,
+      // but not if the asm only reads it, and BP needs one whenever the range
+      // accesses it, so name only those in the error.
       if (KillMI->getOpcode() == TargetOpcode::INLINEASM_BR) {
-        if (!FPLive || SpillBP || (FP && KillMI->modifiesRegister(FP, TRI))) {
-          StringRef Regs = SpillFP && SpillBP ? "frame and base pointers"
-                           : SpillFP          ? "frame pointer"
-                                              : "base pointer";
-          KillMI->emitInlineAsmError("asm goto cannot clobber the " + Regs);
+        bool RestoreFP =
+            SpillFP && (!FPLive || KillMI->modifiesRegister(FP, TRI));
+        if (RestoreFP || SpillBP) {
+          StringRef Regs = RestoreFP && SpillBP ? "frame and base pointers"
+                           : RestoreFP          ? "frame pointer"
+                                                : "base pointer";
+          KillMI->emitInlineAsmError("asm goto cannot use or clobber the " +
+                                     Regs);
         }
         continue;
       }
