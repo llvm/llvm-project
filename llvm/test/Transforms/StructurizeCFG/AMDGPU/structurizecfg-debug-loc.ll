@@ -1,4 +1,4 @@
-; RUN: opt -S -o - -structurizecfg %s | FileCheck %s
+; RUN: opt -mtriple=amdgpu-- -S -o - -structurizecfg %s | FileCheck %s
 
 define void @if_then_else(ptr addrspace(1) %out, i1 %arg) !dbg !7 {
 ; CHECK: @if_then_else(

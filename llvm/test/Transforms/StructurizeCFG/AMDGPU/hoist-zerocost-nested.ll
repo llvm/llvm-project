@@ -32,7 +32,7 @@ target triple = "amdgpu7.00-amd-amdhsa"
 ;
 ; The values_vec (<4 x i32>) tracks the value indices associated with the keys.
 ; A shufflevector <0,2,1,3> swaps the middle two elements (the values for the two keys being compared).
-define amdgpu_kernel void @sort_two_iters(
+define void @sort_two_iters(
     i1 %do_iter1, i1 %do_iter2,
     <2 x float> %key_a, <2 x float> %key_b, <2 x float> %key_c,
     <4 x i32> %values_vec,

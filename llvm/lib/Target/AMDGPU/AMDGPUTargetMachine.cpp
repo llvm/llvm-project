@@ -1516,7 +1516,7 @@ bool GCNPassConfig::addPreISel() {
   addPass(&AMDGPUUnifyDivergentExitNodesID);
   addPass(createFixIrreduciblePass());
   addPass(createUnifyLoopExitsPass());
-  addPass(createStructurizeCFGPass(/*SkipUniformRegions=*/true));
+  addPass(createStructurizeCFGPass());
   if (getOptLevel() != CodeGenOptLevel::None)
     addPass(createHoistZeroCostConditionalValuesPass());
 
@@ -2303,7 +2303,7 @@ void AMDGPUCodeGenPassBuilder::addPreISel(PassManagerWrapper &PMW) {
   addFunctionPass(AMDGPUUnifyDivergentExitNodesPass(), PMW);
   addFunctionPass(FixIrreduciblePass(), PMW);
   addFunctionPass(UnifyLoopExitsPass(), PMW);
-  addFunctionPass(StructurizeCFGPass(/*SkipUniformRegions=*/true), PMW);
+  addFunctionPass(StructurizeCFGPass(), PMW);
   if (getOptLevel() != CodeGenOptLevel::None)
     addFunctionPass(HoistZeroCostConditionalValuesPass(), PMW);
 

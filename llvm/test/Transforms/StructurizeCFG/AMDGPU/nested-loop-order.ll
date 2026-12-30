@@ -1,7 +1,7 @@
-; RUN: opt -S -structurizecfg %s -o - | FileCheck %s
-; RUN: opt -S -passes=structurizecfg %s -o - | FileCheck %s
+; RUN: opt -mtriple=amdgpu-- -S -structurizecfg %s -o - | FileCheck %s
+; RUN: opt -mtriple=amdgpu-- -S -passes=structurizecfg %s -o - | FileCheck %s
 
-define void @main(ptr addrspace(1) %out) {
+define void @main(ptr addrspace(1) %out, i32 %start) {
 
 ; CHECK: main_body:
 ; CHECK: br label %LOOP.outer
@@ -12,7 +12,7 @@ main_body:
 ; CHECK: br label %LOOP
 LOOP.outer:                                       ; preds = %ENDIF28, %main_body
   %temp8.0.ph = phi float [ 0.000000e+00, %main_body ], [ %tmp35, %ENDIF28 ]
-  %temp4.0.ph = phi i32 [ 0, %main_body ], [ %tmp20, %ENDIF28 ]
+  %temp4.0.ph = phi i32 [ %start, %main_body ], [ %tmp20, %ENDIF28 ]
   br label %LOOP
 
 ; CHECK: LOOP:
