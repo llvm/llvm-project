@@ -167,10 +167,10 @@ private:
     const uint32_t Mask = 1UL << (NumBits - 1);
 
     // Most fields are a single chunk.
-    if (NumBits <= BitsInWord - 7 && BitNo < WordLoadEnd) {
+    if (LLVM_LIKELY(NumBits <= BitsInWord - 7 && BitNo < WordLoadEnd)) {
       word_t Piece = loadWordAtBit();
       BitNo += NumBits;
-      if ((Piece & Mask) == 0)
+      if (LLVM_LIKELY((Piece & Mask) == 0))
         return T(Piece & (Mask - 1));
       return readVBRSlow<T>(NumBits, T(Piece & (Mask - 1)), NumBits - 1);
     }
