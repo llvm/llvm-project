@@ -10,7 +10,7 @@
 # CHECK-LABEL: implicit_use_after_memory:%bb.0
 # CHECK:       SU(1): MUL32m
 # CHECK:       Predecessors:
-# CHECK:         SU(0): Data Latency=1 Reg=$eax
+# CHECK:         SU(0): Data Latency=0 Reg=$eax
 ---
 name: implicit_use_after_memory
 tracksRegLiveness: true
@@ -26,7 +26,7 @@ body: |
 # CHECK-LABEL: explicit_use_after_immediate:%bb.0
 # CHECK:       SU(1): $rcx = LEA64r $rdi, 1, $rcx, 2, $noreg
 # CHECK:       Predecessors:
-# CHECK:         SU(0): Data Latency=2 Reg=$rcx
+# CHECK:         SU(0): Data Latency=1 Reg=$rcx
 ---
 name: explicit_use_after_immediate
 tracksRegLiveness: true

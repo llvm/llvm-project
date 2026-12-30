@@ -22,9 +22,11 @@
 #include "llvm/MC/MCSchedule.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/ErrorHandling.h"
+#include "llvm/Support/FileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
 #include <cassert>
+#include <cstdlib>
 
 using namespace llvm;
 
@@ -151,17 +153,86 @@ static unsigned findDefIdx(const MachineInstr *MI, unsigned DefOperIdx) {
 /// Find the use index of this operand. This is independent of the instruction's
 /// def operands.
 ///
-/// Note that uses are not determined by the operand's isUse property, which
-/// is simply the inverse of isDef. Here we consider any readsReg operand to be
-/// a "use". The machine model allows an operand to be both a Def and Use.
+/// This function should mimic InstrBuilder::populateReads, which is used by
+/// llvm-mca. Return the index used by ReadAdvance. The model describes what the
+/// hardware reads, so the index does not depend on the operands' flags.
+/// Explicit uses first, immediates included, then implicit uses, then variadic.
 static unsigned findUseIdx(const MachineInstr *MI, unsigned UseOperIdx) {
+  const MCInstrDesc &MCDesc = MI->getDesc();
+  const unsigned NumExplicitOperands = MCDesc.getNumOperands();
+  const unsigned NumImplicitUses = MCDesc.implicit_uses().size();
+  const unsigned NumExplicitAndVariadicOperands = MI->getNumExplicitOperands();
+  unsigned NumExplicitUses = NumExplicitOperands - MCDesc.getNumDefs();
+  if (MCDesc.hasOptionalDef())
+    --NumExplicitUses;
+
+  unsigned NumExplicitBefore = 0;
+  unsigned NumVariadicBefore = 0;
+  unsigned NumImplicitBefore = 0;
+  for (unsigned I = 0; I != UseOperIdx; ++I) {
+    const MachineOperand &MO = MI->getOperand(I);
+    if (MO.isReg() && MO.isDef())
+      continue;
+    if (I < NumExplicitOperands) {
+      ++NumExplicitBefore;
+      continue;
+    }
+    if (I < NumExplicitAndVariadicOperands) {
+      ++NumVariadicBefore;
+      continue;
+    }
+    if (MO.isReg())
+      ++NumImplicitBefore;
+  }
+
+  if (UseOperIdx < NumExplicitOperands)
+    return NumExplicitBefore;
+  if (UseOperIdx < NumExplicitAndVariadicOperands)
+    return NumExplicitUses + NumImplicitUses + NumVariadicBefore;
+  return NumExplicitUses + NumImplicitBefore;
+}
+
+/// The use index as computed before this change: only register operands that
+/// read a value, so immediates and undef operands are skipped.
+static unsigned findUseIdxRegReadsOnly(const MachineInstr *MI,
+                                       unsigned UseOperIdx) {
   unsigned UseIdx = 0;
-  for (unsigned i = 0; i != UseOperIdx; ++i) {
-    const MachineOperand &MO = MI->getOperand(i);
+  for (unsigned I = 0; I != UseOperIdx; ++I) {
+    const MachineOperand &MO = MI->getOperand(I);
     if (MO.isReg() && MO.readsReg() && !MO.isDef())
       ++UseIdx;
   }
   return UseIdx;
+}
+
+/// Review aid: if LLVM_USEIDX_LOG names a file, append one line for every
+/// latency query where the old and the new use index give a different
+/// ReadAdvance.
+static void logUseIdxChange(const TargetSubtargetInfo *STI,
+                            const TargetInstrInfo *TII,
+                            const MCSchedClassDesc *UseDesc,
+                            const MachineInstr *DefMI,
+                            const MachineInstr *UseMI, unsigned UseOperIdx,
+                            unsigned UseIdx, unsigned WriteID) {
+  const char *Path = std::getenv("LLVM_USEIDX_LOG");
+  if (!Path)
+    return;
+  unsigned OldIdx = findUseIdxRegReadsOnly(UseMI, UseOperIdx);
+  if (OldIdx == UseIdx)
+    return;
+  int OldAdvance = STI->getReadAdvanceCycles(UseDesc, OldIdx, WriteID);
+  int NewAdvance = STI->getReadAdvanceCycles(UseDesc, UseIdx, WriteID);
+  if (OldAdvance == NewAdvance)
+    return;
+  std::error_code EC;
+  raw_fd_ostream OS(Path, EC, sys::fs::OF_Append);
+  if (EC)
+    return;
+  OS << STI->getTargetTriple().str() << ' ' << STI->getCPU() << ' '
+     << TII->getName(UseMI->getOpcode()) << " operand=" << UseOperIdx
+     << " index=" << OldIdx << "->" << UseIdx << " advance=" << OldAdvance
+     << "->" << NewAdvance << " def=" << TII->getName(DefMI->getOpcode())
+     << '\n';
 }
 
 // Top-level API for clients that know the operand indices. This doesn't need to
@@ -211,6 +282,8 @@ unsigned TargetSchedModel::computeOperandLatency(
     if (UseDesc->NumReadAdvanceEntries == 0)
       return Latency;
     unsigned UseIdx = findUseIdx(UseMI, UseOperIdx);
+    logUseIdxChange(STI, TII, UseDesc, DefMI, UseMI, UseOperIdx, UseIdx,
+                    WriteID);
     int Advance = STI->getReadAdvanceCycles(UseDesc, UseIdx, WriteID);
     if (Advance > 0 && (unsigned)Advance > Latency) // unsigned wrap
       return 0;
