@@ -20,12 +20,11 @@
 #include "src/string/memory_utils/inline_memcpy.h"
 
 namespace LIBC_NAMESPACE_DECL {
-static char IDBUF[L_ctermid];
 LLVM_LIBC_FUNCTION(char *, ctermid, (char *s)) {
-  if (s == nullptr) {
-    s = IDBUF;
-  }
   constexpr cpp::string_view LOCATION = "/dev/tty";
+  if (s == nullptr) {
+    return const_cast<char *>(LOCATION.data());
+  }
   // Add 1 to LOCATION.size() to copy the \0 character at the end too.
   static_assert(LOCATION.size() + 1 <= L_ctermid, "L_ctermid too small");
   inline_memcpy(s, LOCATION.data(), LOCATION.size() + 1);
