@@ -1623,7 +1623,7 @@ runPreLegalizerCombiner(MachineFunction &MF, function_ref<bool()> ShouldSkip,
     return false;
 
   PISAPreLegalizerCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
+  if (!RuleConfig.parseCommandLineOption(std::nullopt))
     reportFatalUsageError("invalid rule identifier");
 
   const Function &F = MF.getFunction();

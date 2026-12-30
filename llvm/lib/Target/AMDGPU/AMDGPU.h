@@ -66,6 +66,10 @@ class AMDGPUGlobalISelDivergenceLoweringPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 FunctionPass *createAMDGPURegBankSelectLegacyPass();
 
@@ -149,6 +153,10 @@ public:
   SILowerI1CopiesPass() = default;
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 void initializeAMDGPUDAGToDAGISelLegacyPass(PassRegistry &);
