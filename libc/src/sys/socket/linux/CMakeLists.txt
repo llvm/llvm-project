@@ -132,7 +132,6 @@ add_entrypoint_object(
     ../socketpair.h
   DEPENDS
     libc.include.sys_socket
-    libc.src.__support.macros.sanitizer
     libc.src.__support.common
     libc.src.__support.OSUtil.linux.syscall_wrappers.socketpair
     libc.src.errno.errno
@@ -214,7 +213,6 @@ add_entrypoint_object(
   HDRS
     ../recv.h
   DEPENDS
-    libc.src.__support.macros.sanitizer
     libc.hdr.types.size_t
     libc.hdr.types.ssize_t
     libc.src.__support.common

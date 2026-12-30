@@ -27,14 +27,10 @@ LLVM_LIBC_FUNCTION(ssize_t, recvmsg, (int sockfd, msghdr *msg, int flags)) {
     return -1;
   }
 
-  // Unpoison the msghdr, as well as all its components.
+  // The sanitizer recvmsg syscall hook unpoisons msg_iov and msg_control, but
+  // not msg itself or msg_name.
   LIBC_MSAN_UNPOISON(msg, sizeof(msghdr));
   LIBC_MSAN_UNPOISON(msg->msg_name, msg->msg_namelen);
-
-  for (size_t i = 0; i < msg->msg_iovlen; ++i) {
-    LIBC_MSAN_UNPOISON(msg->msg_iov[i].iov_base, msg->msg_iov[i].iov_len);
-  }
-  LIBC_MSAN_UNPOISON(msg->msg_control, msg->msg_controllen);
 
   return result.value();
 }

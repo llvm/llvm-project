@@ -15,7 +15,6 @@
 #include "src/__support/common.h"
 #include "src/__support/libc_errno.h"
 #include "src/__support/macros/config.h"
-#include "src/__support/macros/sanitizer.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
@@ -28,8 +27,6 @@ LLVM_LIBC_FUNCTION(int, epoll_pwait2,
     libc_errno = result.error();
     return -1;
   }
-
-  LIBC_MSAN_UNPOISON(events, result.value() * sizeof(struct epoll_event));
 
   return result.value();
 }

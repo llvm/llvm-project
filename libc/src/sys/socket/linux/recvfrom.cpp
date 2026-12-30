@@ -41,16 +41,15 @@ LLVM_LIBC_FUNCTION(ssize_t, recvfrom,
     return -1;
   }
 
-  ssize_t ret = result.value();
-  LIBC_MSAN_UNPOISON(buf, ret);
-
+  // The sanitizer recvfrom syscall hook only unpoisons sizeof(struct sockaddr)
+  // bytes of src_addr; unpoison the full written address length here.
   if (src_addr) {
     size_t min_src_addr_size = (*addrlen < srcaddr_sz) ? *addrlen : srcaddr_sz;
     (void)min_src_addr_size; // prevent "set but not used" warning
 
     LIBC_MSAN_UNPOISON(src_addr, min_src_addr_size);
   }
-  return ret;
+  return result.value();
 }
 
 } // namespace LIBC_NAMESPACE_DECL
