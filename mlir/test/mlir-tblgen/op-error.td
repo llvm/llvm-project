@@ -86,7 +86,7 @@ def InlineAttrOp : Op<Test_Dialect, "inline_attr", [
 #endif
 
 #ifdef ERROR1
-// ERROR1: error: expected 'ins'
+// ERROR1: error: assertion failed: expected 'ins' in builders
 def OpInsMissing : Op<Test_Dialect, "ins_missing"> {
   let builders = [
     OpBuilder<(outs)>

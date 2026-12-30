@@ -55,10 +55,6 @@ std::optional<StringRef> Builder::Parameter::getDefaultValue() const {
 Builder::Builder(const Record *record, ArrayRef<SMLoc> loc) : def(record) {
   // Initialize the parameters of the builder.
   const DagInit *dag = def->getValueAsDag("dagParams");
-  auto *defInit = dyn_cast<DefInit>(dag->getOperator());
-  if (!defInit || defInit->getDef()->getName() != "ins")
-    PrintFatalError(def->getLoc(), "expected 'ins' in builders");
-
   bool seenDefaultValue = false;
   for (unsigned i = 0, e = dag->getNumArgs(); i < e; ++i) {
     const StringInit *paramName = dag->getArgName(i);
