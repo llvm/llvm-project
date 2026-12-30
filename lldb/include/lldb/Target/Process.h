@@ -780,6 +780,10 @@ public:
   ///     LLDB_INVALID_PROCESS_ID if attaching fails.
   virtual Status Attach(ProcessAttachInfo &attach_info);
 
+  /// Attach to an existing process and waits for it to stop. If attach_info.GetAsync()
+  /// is set to True the function returns instantly.
+  Status AttachAndWaitForProcessToStop(ProcessAttachInfo &attach_info);
+
   /// Attach to a remote system via a URL
   ///
   /// \param[in] remote_url

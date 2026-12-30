@@ -681,9 +681,7 @@ lldb::ProcessSP PlatformWindows::Attach(ProcessAttachInfo &attach_info,
                             attach_info.GetProcessPluginName(), nullptr, false);
 
   if (process_sp) {
-    process_sp->HijackProcessEvents(attach_info.GetHijackListener());
-    process_sp->SetShadowListener(attach_info.GetShadowListener());
-    error = process_sp->Attach(attach_info);
+    error = process_sp->AttachAndWaitForProcessToStop(attach_info);
   }
 
   return process_sp;
