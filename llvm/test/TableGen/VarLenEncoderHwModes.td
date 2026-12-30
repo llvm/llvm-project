@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-emitter -I %p/../../include %s | FileCheck %s
+// RUN: llvm-tblgen -gen-emitter -I %llvm_include %s | FileCheck %s
 
 // Verify VarLenCodeEmitterGen using EncodingInfos with different HwModes.
 
