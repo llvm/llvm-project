@@ -224,7 +224,10 @@ void UnwindInfoSectionImpl::prepare() {
         // GOT entries. However, we still need to canonicalize the personality
         // pointers (like prepareRelocations() does for CU entries) in order
         // to avoid overflowing the 3-personality limit.
-        FDE &fde = cast<ObjFile>(d->getFile())->fdes[d->unwindEntry()];
+        // The FDE belongs to the file that holds the entry; for a symbol that
+        // LTO defined, d->getFile() is the bitcode file.
+        FDE &fde =
+            cast<ObjFile>(d->unwindEntry()->getFile())->fdes[d->unwindEntry()];
         fde.personality = canonicalizePersonality(fde.personality);
         // If ICF folded the LSDA, point at the surviving copy.
         if (fde.lsda)
@@ -400,7 +403,8 @@ void UnwindInfoSectionImpl::relocateCompactUnwind(
               ? d->unwindEntry()->outSecOff
               : 0;
       cu.encoding = target->modeDwarfEncoding | dwarfOffsetHint;
-      const FDE &fde = cast<ObjFile>(d->getFile())->fdes[d->unwindEntry()];
+      const FDE &fde =
+          cast<ObjFile>(d->unwindEntry()->getFile())->fdes[d->unwindEntry()];
       cu.functionLength = fde.funcLength;
       // Omit the DWARF personality from compact-unwind entry so that we
       // don't need to encode it.
