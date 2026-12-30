@@ -1055,6 +1055,27 @@ LogicalResult PredicateRegionOp::verify() {
     return emitOpError("region cannot have any arguments");
   if (!getOperation()->getParentOfType<ComputeRegionOp>())
     return emitOpError("must be nested within an acc.compute_region operation");
+
+  auto yieldOp = dyn_cast<YieldOp>(getRegion().front().getTerminator());
+  if (!yieldOp)
+    return emitOpError("expected acc.yield terminator");
+  if (yieldOp.getNumOperands() != getNumResults())
+    return emitOpError("yielded operand count (")
+           << yieldOp.getNumOperands() << ") must match result count ("
+           << getNumResults() << ")";
+  for (auto [idx, pair] :
+       llvm::enumerate(llvm::zip(yieldOp.getOperands(), getResultTypes()))) {
+    Value yielded = std::get<0>(pair);
+    Type resTy = std::get<1>(pair);
+    if (yielded.getType() != resTy)
+      return emitOpError("yielded operand #")
+             << idx << " type (" << yielded.getType()
+             << ") must match result type (" << resTy << ")";
+    Operation *defOp = yielded.getDefiningOp();
+    if (!defOp || !getRegion().isAncestor(defOp->getParentRegion()))
+      return emitOpError("yielded operand #")
+             << idx << " must be defined within the predicate region";
+  }
   return success();
 }
 

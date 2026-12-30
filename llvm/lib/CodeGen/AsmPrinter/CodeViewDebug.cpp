@@ -1429,6 +1429,7 @@ void CodeViewDebug::collectVariableInfoFromMFTable(
   const TargetSubtargetInfo &TSI = MF.getSubtarget();
   const TargetFrameLowering *TFI = TSI.getFrameLowering();
   const TargetRegisterInfo *TRI = TSI.getRegisterInfo();
+  DenseSet<InlinedEntity> Recorded;
 
   for (const MachineFunction::VariableDbgInfo &VI :
        MF.getInStackSlotVariableDbgInfo()) {
@@ -1475,6 +1476,11 @@ void CodeViewDebug::collectVariableInfoFromMFTable(
       continue;
     }
     if (DerefOffset < INT32_MIN || DerefOffset > INT32_MAX)
+      continue;
+
+    // Unrolling, etc. can cause multiple entries for a single variable. Only
+    // the first valid entry is needed for the variable's scope.
+    if (!Recorded.insert(InlinedEntity(VI.Var, VI.Loc->getInlinedAt())).second)
       continue;
 
     // Calculate the label ranges.
