@@ -58,6 +58,7 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/KnownFPClass.h"
+#include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/IPO.h"
 #include "llvm/Transforms/Utils/Local.h"
@@ -808,8 +809,12 @@ ArgumentUsesSummary collectArgumentUsesPerBlock(Argument &A, Function &F) {
       std::optional<int64_t> NewOffset = std::nullopt;
       if (ArgUse.Offset) {
         APInt Offset(PointerSize, 0);
-        if (GEP->accumulateConstantOffset(DL, Offset))
-          NewOffset = *ArgUse.Offset + Offset.getSExtValue();
+        // Bail if the offset does not fit in a signed 64-bit int.
+        int64_t Sum;
+        if (GEP->accumulateConstantOffset(DL, Offset) &&
+            Offset.isSignedIntN(64) &&
+            !AddOverflow(*ArgUse.Offset, Offset.getSExtValue(), Sum))
+          NewOffset = Sum;
       }
       for (Use &U : GEP->uses())
         Worklist.push_back({&U, NewOffset});
