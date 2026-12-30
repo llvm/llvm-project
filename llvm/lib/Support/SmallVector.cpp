@@ -127,12 +127,10 @@ static void *replaceAllocation(void *NewElts, size_t TSize, size_t NewCapacity,
   return NewEltsReplace;
 }
 
-// Note: Moving this function into the header may cause performance regression.
 template <class Size_T>
-void *SmallVectorBase<Size_T>::mallocForGrow(void *FirstEl, size_t MinSize,
-                                             size_t TSize,
-                                             size_t &NewCapacity) {
-  NewCapacity = getNewCapacity<Size_T>(MinSize, TSize, this->capacity());
+void *SmallVectorBase<Size_T>::mallocForCapacity(void *FirstEl,
+                                                 size_t NewCapacity,
+                                                 size_t TSize) {
   // Even if capacity is not 0 now, if the vector was originally created with
   // capacity 0, it's possible for the malloc to return FirstEl.
   void *NewElts = llvm::safe_malloc(NewCapacity * TSize);
@@ -143,14 +141,21 @@ void *SmallVectorBase<Size_T>::mallocForGrow(void *FirstEl, size_t MinSize,
 
 // Note: Moving this function into the header may cause performance regression.
 template <class Size_T>
+void *SmallVectorBase<Size_T>::mallocForGrow(void *FirstEl, size_t MinSize,
+                                             size_t TSize,
+                                             size_t &NewCapacity) {
+  NewCapacity = getNewCapacity<Size_T>(MinSize, TSize, this->capacity());
+  return mallocForCapacity(FirstEl, NewCapacity, TSize);
+}
+
+// Note: Moving this function into the header may cause performance regression.
+template <class Size_T>
 void SmallVectorBase<Size_T>::grow_pod(void *FirstEl, size_t MinSize,
                                        size_t TSize) {
   size_t NewCapacity = getNewCapacity<Size_T>(MinSize, TSize, this->capacity());
   void *NewElts;
   if (BeginX == FirstEl) {
-    NewElts = llvm::safe_malloc(NewCapacity * TSize);
-    if (NewElts == FirstEl)
-      NewElts = replaceAllocation(NewElts, TSize, NewCapacity);
+    NewElts = mallocForCapacity(FirstEl, NewCapacity, TSize);
 
     // Copy the elements over.  No need to run dtors on PODs.
     memcpy(NewElts, this->BeginX, size() * TSize);
