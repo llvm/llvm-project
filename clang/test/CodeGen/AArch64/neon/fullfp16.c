@@ -1,8 +1,8 @@
 // REQUIRES: aarch64-registered-target
 
-// RUN:                   %clang_cc1_cg_arm64_neon -target-feature +fullfp16           -emit-llvm  %s -disable-O0-optnone | opt -S -passes=mem2reg             | FileCheck %s --check-prefixes=ALL,LLVM
-// RUN: %if cir-enabled %{%clang_cc1_cg_arm64_neon -target-feature +fullfp16 -fclangir -emit-llvm  %s -disable-O0-optnone | opt -S -passes=mem2reg,simplifycfg | FileCheck %s --check-prefixes=ALL,LLVM %}
-// RUN: %if cir-enabled %{%clang_cc1_cg_arm64_neon -target-feature +fullfp16 -fclangir -emit-cir   %s -disable-O0-optnone |                                      FileCheck %s --check-prefixes=ALL,CIR %}
+// RUN:                   %clang_cc1_cg_arm64_neon -target-feature +fullfp16           -emit-llvm  %s -disable-O0-optnone | opt -S -passes=mem2reg,sroa             | FileCheck %s --check-prefixes=ALL,LLVM
+// RUN: %if cir-enabled %{%clang_cc1_cg_arm64_neon -target-feature +fullfp16 -fclangir -emit-llvm  %s -disable-O0-optnone | opt -S -passes=mem2reg,sroa,simplifycfg | FileCheck %s --check-prefixes=ALL,LLVM %}
+// RUN: %if cir-enabled %{%clang_cc1_cg_arm64_neon -target-feature +fullfp16 -fclangir -emit-cir   %s -disable-O0-optnone |                                           FileCheck %s --check-prefixes=ALL,CIR %}
 
 //=============================================================================
 // NOTES
@@ -24,6 +24,11 @@
 // The default lowering path never generates those redundant LLVM IR branches,
 // hence for CIR we use `opt -passes=simplifycfg` to reduce the control flow
 // and to make LLVM IR match for all paths.
+//
+// The vector intrinsics in arm_neon.h pass their arguments through
+// `__builtin_bit_cast`, which stores and reloads them with different types.
+// `opt -passes=sroa` replaces those temporaries with bitcasts so that the
+// checks can follow each function argument to the intrinsic call.
 //
 // ACLE section headings based on v2025Q2 of the ACLE specification:
 //  * https://arm-software.github.io/acle/neon_intrinsics/advsimd.html#bitwise-equal-to-zero
@@ -265,7 +270,10 @@ float16x4_t test_vrecpe_f16(float16x4_t a) {
 // CIR: cir.call_llvm_intrinsic "aarch64.neon.frecpe" %{{.*}} : (!cir.vector<4 x !cir.f16>) -> !cir.vector<4 x !cir.f16>
 
 // LLVM-SAME: <4 x half>{{.*}} [[A:%.*]])
-// LLVM:  [[RES:%.*]] = call <4 x half> @llvm.aarch64.neon.frecpe.v4f16(<4 x half> {{%.*}})
+// LLVM:  [[A_I16:%.*]] = bitcast <4 x half> [[A]] to <4 x i16>
+// LLVM:  [[A_I8:%.*]] = bitcast <4 x i16> [[A_I16]] to <8 x i8>
+// LLVM:  [[A_F16:%.*]] = bitcast <8 x i8> [[A_I8]] to <4 x half>
+// LLVM:  [[RES:%.*]] = call <4 x half> @llvm.aarch64.neon.frecpe.v4f16(<4 x half> [[A_F16]])
 // LLVM:  ret <4 x half> [[RES]]
   return vrecpe_f16(a);
 }
@@ -276,7 +284,10 @@ float16x8_t test_vrecpeq_f16(float16x8_t a) {
 // CIR: cir.call_llvm_intrinsic "aarch64.neon.frecpe" %{{.*}} : (!cir.vector<8 x !cir.f16>) -> !cir.vector<8 x !cir.f16>
 
 // LLVM-SAME: <8 x half>{{.*}} [[A:%.*]])
-// LLVM:  [[RES:%.*]] = call <8 x half> @llvm.aarch64.neon.frecpe.v8f16(<8 x half> {{%.*}})
+// LLVM:  [[A_I16:%.*]] = bitcast <8 x half> [[A]] to <8 x i16>
+// LLVM:  [[A_I8:%.*]] = bitcast <8 x i16> [[A_I16]] to <16 x i8>
+// LLVM:  [[A_F16:%.*]] = bitcast <16 x i8> [[A_I8]] to <8 x half>
+// LLVM:  [[RES:%.*]] = call <8 x half> @llvm.aarch64.neon.frecpe.v8f16(<8 x half> [[A_F16]])
 // LLVM:  ret <8 x half> [[RES]]
   return vrecpeq_f16(a);
 }
@@ -310,7 +321,10 @@ float16x4_t test_vrsqrte_f16(float16x4_t a) {
 // CIR: cir.call_llvm_intrinsic "aarch64.neon.frsqrte" %{{.*}} : (!cir.vector<4 x !cir.f16>) -> !cir.vector<4 x !cir.f16>
 
 // LLVM-SAME: <4 x half>{{.*}} [[A:%.*]])
-// LLVM:  [[RES:%.*]] = call <4 x half> @llvm.aarch64.neon.frsqrte.v4f16(<4 x half> {{%.*}})
+// LLVM:  [[A_I16:%.*]] = bitcast <4 x half> [[A]] to <4 x i16>
+// LLVM:  [[A_I8:%.*]] = bitcast <4 x i16> [[A_I16]] to <8 x i8>
+// LLVM:  [[A_F16:%.*]] = bitcast <8 x i8> [[A_I8]] to <4 x half>
+// LLVM:  [[RES:%.*]] = call <4 x half> @llvm.aarch64.neon.frsqrte.v4f16(<4 x half> [[A_F16]])
 // LLVM:  ret <4 x half> [[RES]]
   return vrsqrte_f16(a);
 }
@@ -321,7 +335,10 @@ float16x8_t test_vrsqrteq_f16(float16x8_t a) {
 // CIR: cir.call_llvm_intrinsic "aarch64.neon.frsqrte" %{{.*}} : (!cir.vector<8 x !cir.f16>) -> !cir.vector<8 x !cir.f16>
 
 // LLVM-SAME: <8 x half>{{.*}} [[A:%.*]])
-// LLVM:  [[RES:%.*]] = call <8 x half> @llvm.aarch64.neon.frsqrte.v8f16(<8 x half> {{%.*}})
+// LLVM:  [[A_I16:%.*]] = bitcast <8 x half> [[A]] to <8 x i16>
+// LLVM:  [[A_I8:%.*]] = bitcast <8 x i16> [[A_I16]] to <16 x i8>
+// LLVM:  [[A_F16:%.*]] = bitcast <16 x i8> [[A_I8]] to <8 x half>
+// LLVM:  [[RES:%.*]] = call <8 x half> @llvm.aarch64.neon.frsqrte.v8f16(<8 x half> [[A_F16]])
 // LLVM:  ret <8 x half> [[RES]]
   return vrsqrteq_f16(a);
 }
@@ -332,8 +349,17 @@ float16x4_t test_vrsqrts_f16(float16x4_t a, float16x4_t b) {
 // CIR: cir.call_llvm_intrinsic "aarch64.neon.frsqrts" %{{.*}}, %{{.*}} : (!cir.vector<4 x !cir.f16>, !cir.vector<4 x !cir.f16>) -> !cir.vector<4 x !cir.f16>
 
 // LLVM-SAME: <4 x half>{{.*}} [[A:%.*]], <4 x half>{{.*}} [[B:%.*]])
-// LLVM: [[RES:%.*]] = call <4 x half> @llvm.aarch64.neon.frsqrts.v4f16(<4 x half> {{%.*}}, <4 x half> {{%.*}})
-// LLVM: ret <4 x half> {{%.*}}
+// LLVM: [[A_I16:%.*]] = bitcast <4 x half> [[A]] to <4 x i16>
+// LLVM: [[B_I16:%.*]] = bitcast <4 x half> [[B]] to <4 x i16>
+// LLVM: [[A_I8:%.*]] = bitcast <4 x i16> [[A_I16]] to <8 x i8>
+// LLVM: [[B_I8:%.*]] = bitcast <4 x i16> [[B_I16]] to <8 x i8>
+// LLVM: [[A_F16:%.*]] = bitcast <8 x i8> [[A_I8]] to <4 x half>
+// LLVM: [[B_F16:%.*]] = bitcast <8 x i8> [[B_I8]] to <4 x half>
+// LLVM: [[RES:%.*]] = call <4 x half> @llvm.aarch64.neon.frsqrts.v4f16(<4 x half> [[A_F16]], <4 x half> [[B_F16]])
+// LLVM: [[RES_I8:%.*]] = bitcast <4 x half> [[RES]] to <8 x i8>
+// LLVM: [[RES_I16:%.*]] = bitcast <8 x i8> [[RES_I8]] to <4 x i16>
+// LLVM: [[RES_F16:%.*]] = bitcast <4 x i16> [[RES_I16]] to <4 x half>
+// LLVM: ret <4 x half> [[RES_F16]]
   return vrsqrts_f16(a, b);
 }
 
@@ -343,8 +369,17 @@ float16x8_t test_vrsqrtsq_f16(float16x8_t a, float16x8_t b) {
 // CIR: cir.call_llvm_intrinsic "aarch64.neon.frsqrts" %{{.*}}, %{{.*}} : (!cir.vector<8 x !cir.f16>, !cir.vector<8 x !cir.f16>) -> !cir.vector<8 x !cir.f16>
 
 // LLVM-SAME: <8 x half>{{.*}} [[A:%.*]], <8 x half>{{.*}} [[B:%.*]])
-// LLVM: [[RES:%.*]] = call <8 x half> @llvm.aarch64.neon.frsqrts.v8f16(<8 x half> {{%.*}}, <8 x half> {{%.*}})
-// LLVM: ret <8 x half> {{%.*}}
+// LLVM: [[A_I16:%.*]] = bitcast <8 x half> [[A]] to <8 x i16>
+// LLVM: [[B_I16:%.*]] = bitcast <8 x half> [[B]] to <8 x i16>
+// LLVM: [[A_I8:%.*]] = bitcast <8 x i16> [[A_I16]] to <16 x i8>
+// LLVM: [[B_I8:%.*]] = bitcast <8 x i16> [[B_I16]] to <16 x i8>
+// LLVM: [[A_F16:%.*]] = bitcast <16 x i8> [[A_I8]] to <8 x half>
+// LLVM: [[B_F16:%.*]] = bitcast <16 x i8> [[B_I8]] to <8 x half>
+// LLVM: [[RES:%.*]] = call <8 x half> @llvm.aarch64.neon.frsqrts.v8f16(<8 x half> [[A_F16]], <8 x half> [[B_F16]])
+// LLVM: [[RES_I8:%.*]] = bitcast <8 x half> [[RES]] to <16 x i8>
+// LLVM: [[RES_I16:%.*]] = bitcast <16 x i8> [[RES_I8]] to <8 x i16>
+// LLVM: [[RES_F16:%.*]] = bitcast <8 x i16> [[RES_I16]] to <8 x half>
+// LLVM: ret <8 x half> [[RES_F16]]
   return vrsqrtsq_f16(a, b);
 }
 
@@ -367,8 +402,17 @@ float16x4_t test_vrecps_f16(float16x4_t a, float16x4_t b) {
 // CIR: cir.call_llvm_intrinsic "aarch64.neon.frecps" %{{.*}}, %{{.*}} : (!cir.vector<4 x !cir.f16>, !cir.vector<4 x !cir.f16>) -> !cir.vector<4 x !cir.f16>
 
 // LLVM-SAME: <4 x half>{{.*}} [[A:%.*]], <4 x half>{{.*}} [[B:%.*]])
-// LLVM: [[RES:%.*]] = call <4 x half> @llvm.aarch64.neon.frecps.v4f16(<4 x half> {{%.*}}, <4 x half> {{%.*}})
-// LLVM: ret <4 x half> {{%.*}}
+// LLVM: [[A_I16:%.*]] = bitcast <4 x half> [[A]] to <4 x i16>
+// LLVM: [[B_I16:%.*]] = bitcast <4 x half> [[B]] to <4 x i16>
+// LLVM: [[A_I8:%.*]] = bitcast <4 x i16> [[A_I16]] to <8 x i8>
+// LLVM: [[B_I8:%.*]] = bitcast <4 x i16> [[B_I16]] to <8 x i8>
+// LLVM: [[A_F16:%.*]] = bitcast <8 x i8> [[A_I8]] to <4 x half>
+// LLVM: [[B_F16:%.*]] = bitcast <8 x i8> [[B_I8]] to <4 x half>
+// LLVM: [[RES:%.*]] = call <4 x half> @llvm.aarch64.neon.frecps.v4f16(<4 x half> [[A_F16]], <4 x half> [[B_F16]])
+// LLVM: [[RES_I8:%.*]] = bitcast <4 x half> [[RES]] to <8 x i8>
+// LLVM: [[RES_I16:%.*]] = bitcast <8 x i8> [[RES_I8]] to <4 x i16>
+// LLVM: [[RES_F16:%.*]] = bitcast <4 x i16> [[RES_I16]] to <4 x half>
+// LLVM: ret <4 x half> [[RES_F16]]
   return vrecps_f16(a, b);
 }
 
@@ -378,8 +422,17 @@ float16x8_t test_vrecpsq_f16(float16x8_t a, float16x8_t b) {
 // CIR: cir.call_llvm_intrinsic "aarch64.neon.frecps" %{{.*}}, %{{.*}} : (!cir.vector<8 x !cir.f16>, !cir.vector<8 x !cir.f16>) -> !cir.vector<8 x !cir.f16>
 
 // LLVM-SAME: <8 x half>{{.*}} [[A:%.*]], <8 x half>{{.*}} [[B:%.*]])
-// LLVM: [[RES:%.*]] = call <8 x half> @llvm.aarch64.neon.frecps.v8f16(<8 x half> {{%.*}}, <8 x half> {{%.*}})
-// LLVM: ret <8 x half> {{%.*}}
+// LLVM: [[A_I16:%.*]] = bitcast <8 x half> [[A]] to <8 x i16>
+// LLVM: [[B_I16:%.*]] = bitcast <8 x half> [[B]] to <8 x i16>
+// LLVM: [[A_I8:%.*]] = bitcast <8 x i16> [[A_I16]] to <16 x i8>
+// LLVM: [[B_I8:%.*]] = bitcast <8 x i16> [[B_I16]] to <16 x i8>
+// LLVM: [[A_F16:%.*]] = bitcast <16 x i8> [[A_I8]] to <8 x half>
+// LLVM: [[B_F16:%.*]] = bitcast <16 x i8> [[B_I8]] to <8 x half>
+// LLVM: [[RES:%.*]] = call <8 x half> @llvm.aarch64.neon.frecps.v8f16(<8 x half> [[A_F16]], <8 x half> [[B_F16]])
+// LLVM: [[RES_I8:%.*]] = bitcast <8 x half> [[RES]] to <16 x i8>
+// LLVM: [[RES_I16:%.*]] = bitcast <16 x i8> [[RES_I8]] to <8 x i16>
+// LLVM: [[RES_F16:%.*]] = bitcast <8 x i16> [[RES_I16]] to <8 x half>
+// LLVM: ret <8 x half> [[RES_F16]]
   return vrecpsq_f16(a, b);
 }
 
@@ -528,7 +581,10 @@ float16x4_t test_vabs_f16(float16x4_t a) {
 // CIR: {{%.*}} = cir.fabs {{%.*}} : !cir.vector<4 x !cir.f16>
 
 // LLVM-SAME: <4 x half>{{.*}} [[A:%.*]])
-// LLVM:  [[ABS:%.*]] = call <4 x half> @llvm.fabs.v4f16(<4 x half> {{%.*}})
+// LLVM:  [[A_I16:%.*]] = bitcast <4 x half> [[A]] to <4 x i16>
+// LLVM:  [[A_I8:%.*]] = bitcast <4 x i16> [[A_I16]] to <8 x i8>
+// LLVM:  [[A_F16:%.*]] = bitcast <8 x i8> [[A_I8]] to <4 x half>
+// LLVM:  [[ABS:%.*]] = call <4 x half> @llvm.fabs.v4f16(<4 x half> [[A_F16]])
 // LLVM:  ret <4 x half> [[ABS]]
   return vabs_f16(a);
 }
@@ -538,7 +594,10 @@ float16x8_t test_vabsq_f16(float16x8_t a) {
 // CIR: {{%.*}} = cir.fabs {{%.*}} : !cir.vector<8 x !cir.f16>
 
 // LLVM-SAME: <8 x half>{{.*}} [[A:%.*]])
-// LLVM:  [[ABS:%.*]] = call <8 x half> @llvm.fabs.v8f16(<8 x half> {{%.*}})
+// LLVM:  [[A_I16:%.*]] = bitcast <8 x half> [[A]] to <8 x i16>
+// LLVM:  [[A_I8:%.*]] = bitcast <8 x i16> [[A_I16]] to <16 x i8>
+// LLVM:  [[A_F16:%.*]] = bitcast <16 x i8> [[A_I8]] to <8 x half>
+// LLVM:  [[ABS:%.*]] = call <8 x half> @llvm.fabs.v8f16(<8 x half> [[A_F16]])
 // LLVM:  ret <8 x half> [[ABS]]
   return vabsq_f16(a);
 }
@@ -553,8 +612,17 @@ float16x4_t test_vpadd_f16(float16x4_t a, float16x4_t b) {
 // CIR: cir.call_llvm_intrinsic "aarch64.neon.faddp" %{{.*}}, %{{.*}} : (!cir.vector<4 x !cir.f16>, !cir.vector<4 x !cir.f16>) -> !cir.vector<4 x !cir.f16>
 
 // LLVM-SAME: <4 x half>{{.*}} [[A:%.*]], <4 x half>{{.*}} [[B:%.*]])
-// LLVM: [[RES:%.*]] = call <4 x half> @llvm.aarch64.neon.faddp.v4f16(<4 x half> {{%.*}}, <4 x half> {{%.*}})
-// LLVM: ret <4 x half> {{%.*}}
+// LLVM: [[A_I16:%.*]] = bitcast <4 x half> [[A]] to <4 x i16>
+// LLVM: [[B_I16:%.*]] = bitcast <4 x half> [[B]] to <4 x i16>
+// LLVM: [[A_I8:%.*]] = bitcast <4 x i16> [[A_I16]] to <8 x i8>
+// LLVM: [[B_I8:%.*]] = bitcast <4 x i16> [[B_I16]] to <8 x i8>
+// LLVM: [[A_F16:%.*]] = bitcast <8 x i8> [[A_I8]] to <4 x half>
+// LLVM: [[B_F16:%.*]] = bitcast <8 x i8> [[B_I8]] to <4 x half>
+// LLVM: [[RES:%.*]] = call <4 x half> @llvm.aarch64.neon.faddp.v4f16(<4 x half> [[A_F16]], <4 x half> [[B_F16]])
+// LLVM: [[RES_I8:%.*]] = bitcast <4 x half> [[RES]] to <8 x i8>
+// LLVM: [[RES_I16:%.*]] = bitcast <8 x i8> [[RES_I8]] to <4 x i16>
+// LLVM: [[RES_F16:%.*]] = bitcast <4 x i16> [[RES_I16]] to <4 x half>
+// LLVM: ret <4 x half> [[RES_F16]]
   return vpadd_f16(a, b);
 }
 
@@ -564,7 +632,16 @@ float16x8_t test_vpaddq_f16(float16x8_t a, float16x8_t b) {
 // CIR: cir.call_llvm_intrinsic "aarch64.neon.faddp" %{{.*}}, %{{.*}} : (!cir.vector<8 x !cir.f16>, !cir.vector<8 x !cir.f16>) -> !cir.vector<8 x !cir.f16>
 
 // LLVM-SAME: <8 x half>{{.*}} [[A:%.*]], <8 x half>{{.*}} [[B:%.*]])
-// LLVM: [[RES:%.*]] = call <8 x half> @llvm.aarch64.neon.faddp.v8f16(<8 x half> {{%.*}}, <8 x half> {{%.*}})
-// LLVM: ret <8 x half> {{%.*}}
+// LLVM: [[A_I16:%.*]] = bitcast <8 x half> [[A]] to <8 x i16>
+// LLVM: [[B_I16:%.*]] = bitcast <8 x half> [[B]] to <8 x i16>
+// LLVM: [[A_I8:%.*]] = bitcast <8 x i16> [[A_I16]] to <16 x i8>
+// LLVM: [[B_I8:%.*]] = bitcast <8 x i16> [[B_I16]] to <16 x i8>
+// LLVM: [[A_F16:%.*]] = bitcast <16 x i8> [[A_I8]] to <8 x half>
+// LLVM: [[B_F16:%.*]] = bitcast <16 x i8> [[B_I8]] to <8 x half>
+// LLVM: [[RES:%.*]] = call <8 x half> @llvm.aarch64.neon.faddp.v8f16(<8 x half> [[A_F16]], <8 x half> [[B_F16]])
+// LLVM: [[RES_I8:%.*]] = bitcast <8 x half> [[RES]] to <16 x i8>
+// LLVM: [[RES_I16:%.*]] = bitcast <16 x i8> [[RES_I8]] to <8 x i16>
+// LLVM: [[RES_F16:%.*]] = bitcast <8 x i16> [[RES_I16]] to <8 x half>
+// LLVM: ret <8 x half> [[RES_F16]]
   return vpaddq_f16(a, b);
 }
