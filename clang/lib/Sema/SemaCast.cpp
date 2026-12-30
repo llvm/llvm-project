@@ -3296,13 +3296,6 @@ void CastOperation::CheckCStyleCast() {
     return;
   }
 
-  if (DestType->getAs<CooperativeMatrixType>() ||
-      SrcType->getAs<CooperativeMatrixType>()) {
-    if (Self.CheckCoopMatrixCast(OpRange, DestType, SrcType, Kind))
-      SrcExpr = ExprError();
-    return;
-  }
-
   if (const VectorType *DestVecTy = DestType->getAs<VectorType>()) {
     if (Self.CheckAltivecInitFromScalar(OpRange, DestType, SrcType)) {
       SrcExpr = ExprError();

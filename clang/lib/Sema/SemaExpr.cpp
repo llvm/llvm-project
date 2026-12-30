@@ -8379,27 +8379,6 @@ bool Sema::CheckMatrixCast(SourceRange R, QualType DestTy, QualType SrcTy,
   return false;
 }
 
-bool Sema::CheckCoopMatrixCast(SourceRange R, QualType DestTy, QualType SrcTy,
-                               CastKind &Kind) {
-  if (SrcTy->isCooperativeMatrixType() && DestTy->isCooperativeMatrixType()) {
-    if (!areCoopMatrixTypesCompatible(SrcTy, DestTy)) {
-      return Diag(R.getBegin(), diag::err_invalid_conversion_between_matrixes)
-             << DestTy << SrcTy << R;
-    }
-  } else if (SrcTy->isCooperativeMatrixType()) {
-    return Diag(R.getBegin(),
-                diag::err_invalid_conversion_between_matrix_and_type)
-           << SrcTy << DestTy << R;
-  } else if (DestTy->isCooperativeMatrixType()) {
-    return Diag(R.getBegin(),
-                diag::err_invalid_conversion_between_matrix_and_type)
-           << DestTy << SrcTy << R;
-  }
-
-  Kind = CK_CoopMatrixCast;
-  return false;
-}
-
 bool Sema::CheckVectorCast(SourceRange R, QualType VectorTy, QualType Ty,
                            CastKind &Kind) {
   assert(VectorTy->isVectorType() && "Not a vector type!");
