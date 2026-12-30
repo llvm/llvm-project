@@ -174,3 +174,44 @@ for.body:
   %exitcond.not = icmp eq i64 %indvars.iv.next, 100
   br i1 %exitcond.not, label %for.cond.cleanup, label %for.body
 }
+
+define void @forked_ptrs_header_phi_varying_latch_value(ptr %Base, ptr %Dest) {
+; CHECK-LABEL: @forked_ptrs_header_phi_varying_latch_value(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[OFF:%.*]] = phi i64 [ 0, [[ENTRY]] ], [ [[OFF_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[OFF_NEXT]] = sub nsw i64 16, [[IV]]
+; CHECK-NEXT:    [[IDX:%.*]] = add nsw i64 [[IV]], [[OFF]]
+; CHECK-NEXT:    [[GEP_BASE:%.*]] = getelementptr inbounds float, ptr [[BASE:%.*]], i64 [[IDX]]
+; CHECK-NEXT:    [[L:%.*]] = load float, ptr [[GEP_BASE]], align 4
+; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[L]], 1.000000e+00
+; CHECK-NEXT:    [[GEP_DEST:%.*]] = getelementptr inbounds float, ptr [[DEST:%.*]], i64 [[IV]]
+; CHECK-NEXT:    store float [[ADD]], ptr [[GEP_DEST]], align 4
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 16
+; CHECK-NEXT:    br i1 [[EC]], label [[EXIT:%.*]], label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %off = phi i64 [ 0, %entry ], [ %off.next, %loop ]
+  %off.next = sub nsw i64 16, %iv
+  %idx = add nsw i64 %iv, %off
+  %gep.Base = getelementptr inbounds float, ptr %Base, i64 %idx
+  %l = load float, ptr %gep.Base, align 4
+  %add = fadd float %l, 1.0
+  %gep.Dest = getelementptr inbounds float, ptr %Dest, i64 %iv
+  store float %add, ptr %gep.Dest, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 16
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}

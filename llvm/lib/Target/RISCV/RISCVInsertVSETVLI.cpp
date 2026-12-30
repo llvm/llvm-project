@@ -700,6 +700,18 @@ void RISCVInsertVSETVLIImpl::doPRE(MachineBasicBlock &MBB) {
   if (UnavailablePred->succ_size() != 1)
     return;
 
+  // The vsetvli goes in front of UnavailablePred's terminators, so the state it
+  // sets is UnavailablePred's exit state only if they leave it alone, which a
+  // terminator such as an INLINEASM_BR may not.
+  VSETVLIInfo TermInfo = AvailableInfo;
+  for (const MachineInstr &Term : UnavailablePred->terminators()) {
+    transferBefore(TermInfo, Term);
+    transferAfter(TermInfo, Term);
+  }
+
+  if (TermInfo != AvailableInfo)
+    return;
+
   // If the AVL value is a register (other than our VLMAX sentinel),
   // we need to prove the value is available at the point we're going
   // to insert the vsetvli at.
@@ -759,8 +771,9 @@ void RISCVInsertVSETVLIImpl::doPRE(MachineBasicBlock &MBB) {
   BlockInfo[UnavailablePred->getNumber()].Exit = AvailableInfo;
   BlockInfo[MBB.getNumber()].Pred = AvailableInfo;
 
-  // Note there's an implicit assumption here that terminators never use
-  // or modify VL or VTYPE.  Also, fallthrough will return end().
+  // Note there's an implicit assumption here that terminators never use VL or
+  // VTYPE; that they don't modify them is checked above.  Also, fallthrough
+  // will return end().
   // Use an unknown current state so the VSETVLI is emitted with an explicit
   // AVL. In the ratio-only case the predecessor's exit has the same AVL and
   // VLMAX, which would otherwise select the VL-preserving form that phase 3
