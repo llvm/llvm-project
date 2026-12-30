@@ -1211,11 +1211,10 @@ static bool DiagnoseUninitializedUse(Sema &S, const VarDecl *VD,
 }
 
 namespace {
-class FallthroughMapper : public DynamicRecursiveASTVisitor {
+class FallthroughMapper {
 public:
-  FallthroughMapper(Sema &S) : FoundSwitchStatements(false), S(S) {
-    ShouldWalkTypesOfTypeLocs = false;
-  }
+  FallthroughMapper(Sema &S, const ParentMap &PM)
+      : FoundSwitchStatements(false), S(S), PM(PM) {}
 
   bool foundSwitchStatements() const { return FoundSwitchStatements; }
 
@@ -1228,6 +1227,33 @@ public:
   typedef llvm::SmallPtrSet<const AttributedStmt *, 8> AttrStmts;
 
   const AttrStmts &getFallthroughStmts() const { return FallthroughStmts; }
+
+  /// Collect switch statements and ``[[fallthrough]]`` annotations from the
+  /// CFG. Walking the CFG sees the same statements that the diagnostic later
+  /// inspects, including constructs the AST visitor can miss such as GNU
+  /// statement expressions used as variable initializers.
+  void collectFromCFG(CFG *Cfg) {
+    auto Consider = [&](const Stmt *S) {
+      if (!S)
+        return;
+      if (isa<SwitchStmt>(S))
+        FoundSwitchStatements = true;
+      if (const AttributedStmt *AS = asFallThroughAttr(S))
+        FallthroughStmts.insert(AS);
+    };
+
+    for (const CFGBlock *B : *Cfg) {
+      if (isa_and_nonnull<SwitchCase>(B->getLabel()))
+        FoundSwitchStatements = true;
+      Consider(B->getLabel());
+      Consider(B->getTerminatorStmt());
+      for (const CFGElement &Elem : *B) {
+        if (std::optional<CFGStmt> CS = Elem.getAs<CFGStmt>())
+          Consider(CS->getStmt());
+      }
+      Consider(getLastStmt(*B));
+    }
+  }
 
   void fillReachableBlocks(CFG *Cfg) {
     assert(ReachableBlocks.empty() && "ReachableBlocks already filled");
@@ -1310,101 +1336,91 @@ public:
             // Don't care about other unreachable statements.
           }
         }
-          // If there are no unreachable statements, this may be a special
-          // case in CFG:
-          // case X: {
-          //    A a;  // A has a destructor.
-          //    break;
-          // }
-          // // <<<< This place is represented by a 'hanging' CFG block.
-          // case Y:
-          continue;
+        // If there are no unreachable statements, this may be a special
+        // case in CFG:
+        // case X: {
+        //    A a;  // A has a destructor.
+        //    break;
+        // }
+        // // <<<< This place is represented by a 'hanging' CFG block.
+        // case Y:
+        continue;
       }
 
-        const Stmt *LastStmt = getLastStmt(*P);
-        if (const AttributedStmt *AS = asFallThroughAttr(LastStmt)) {
+      const Stmt *LastStmt = getLastStmt(*P);
+      if (const AttributedStmt *AS = asFallThroughAttr(LastStmt)) {
+        // A nested switch can end with [[fallthrough]] and then fall through
+        // into a label of the enclosing switch. That annotation belongs to
+        // the inner switch, so it does not silence the outer fallthrough.
+        if (sameEnclosingSwitch(AS, B.getLabel())) {
           markFallthroughVisited(AS);
           ++AnnotatedCnt;
           continue; // Fallthrough annotation, good.
         }
+      }
 
-        if (!LastStmt) { // This block contains no executable statements.
-          // Traverse its predecessors.
-          std::copy(P->pred_begin(), P->pred_end(),
-                    std::back_inserter(BlockQueue));
-          continue;
-        }
+      if (!LastStmt) { // This block contains no executable statements.
+        // Traverse its predecessors.
+        std::copy(P->pred_begin(), P->pred_end(),
+                  std::back_inserter(BlockQueue));
+        continue;
+      }
 
-        ++UnannotatedCnt;
+      ++UnannotatedCnt;
     }
     return !!UnannotatedCnt;
   }
 
-  bool VisitAttributedStmt(AttributedStmt *S) override {
-    if (asFallThroughAttr(S))
-      FallthroughStmts.insert(S);
-    return true;
+private:
+  static const Stmt *stripAttributedStmt(const Stmt *S) {
+    if (const auto *AS = dyn_cast_or_null<AttributedStmt>(S)) {
+      assert(!isa<AttributedStmt>(AS->getSubStmt()));
+      return AS->getSubStmt();
+    }
+    return S;
   }
 
-  bool VisitSwitchStmt(SwitchStmt *S) override {
-    FoundSwitchStatements = true;
-    return true;
+  static const AttributedStmt *asFallThroughAttr(const Stmt *S) {
+    if (const AttributedStmt *AS = dyn_cast_or_null<AttributedStmt>(S)) {
+      if (hasSpecificAttr<FallThroughAttr>(AS->getAttrs()))
+        return AS;
+    }
+    return nullptr;
   }
 
-  // Skip local functions, tags, and blocks; they are analyzed separately.
-  // Still walk other decls (notably VarDecl initializers) so fallthrough
-  // attributes inside statement expressions used as initializers are seen.
-  bool TraverseDecl(Decl *D) override {
-    if (!D || isa<FunctionDecl, TagDecl, BlockDecl>(D))
-      return true;
-    return DynamicRecursiveASTVisitor::TraverseDecl(D);
+  static const Stmt *getLastStmt(const CFGBlock &B) {
+    if (const Stmt *Term = B.getTerminatorStmt())
+      return Term;
+    for (const CFGElement &Elem : llvm::reverse(B))
+      if (std::optional<CFGStmt> CS = Elem.getAs<CFGStmt>())
+        return CS->getStmt();
+    // Workaround to detect a statement thrown out by CFGBuilder:
+    //   case X: {} case Y:
+    //   case X: ; case Y:
+    if (const SwitchCase *SW = dyn_cast_or_null<SwitchCase>(B.getLabel()))
+      if (!isa<SwitchCase>(SW->getSubStmt()))
+        return SW->getSubStmt();
+
+    return nullptr;
   }
 
-    // We analyze lambda bodies separately. Skip them here.
-    bool TraverseLambdaExpr(LambdaExpr *LE) override {
-      // Traverse the captures, but not the body.
-      for (const auto C : zip(LE->captures(), LE->capture_inits()))
-        TraverseLambdaCapture(LE, &std::get<0>(C), std::get<1>(C));
-      return true;
-    }
+  const SwitchStmt *getEnclosingSwitch(const Stmt *S) const {
+    for (const Stmt *P = S; P; P = PM.getParent(P))
+      if (const auto *SS = dyn_cast<SwitchStmt>(P))
+        return SS;
+    return nullptr;
+  }
 
-  private:
-    static const Stmt *stripAttributedStmt(const Stmt *S) {
-      if (const auto *AS = dyn_cast_or_null<AttributedStmt>(S)) {
-        assert(!isa<AttributedStmt>(AS->getSubStmt()));
-        return AS->getSubStmt();
-      }
-      return S;
-    }
+  bool sameEnclosingSwitch(const Stmt *A, const Stmt *B) const {
+    const SwitchStmt *SA = getEnclosingSwitch(A);
+    return SA && SA == getEnclosingSwitch(B);
+  }
 
-    static const AttributedStmt *asFallThroughAttr(const Stmt *S) {
-      if (const AttributedStmt *AS = dyn_cast_or_null<AttributedStmt>(S)) {
-        if (hasSpecificAttr<FallThroughAttr>(AS->getAttrs()))
-          return AS;
-      }
-      return nullptr;
-    }
-
-    static const Stmt *getLastStmt(const CFGBlock &B) {
-      if (const Stmt *Term = B.getTerminatorStmt())
-        return Term;
-      for (const CFGElement &Elem : llvm::reverse(B))
-        if (std::optional<CFGStmt> CS = Elem.getAs<CFGStmt>())
-          return CS->getStmt();
-      // Workaround to detect a statement thrown out by CFGBuilder:
-      //   case X: {} case Y:
-      //   case X: ; case Y:
-      if (const SwitchCase *SW = dyn_cast_or_null<SwitchCase>(B.getLabel()))
-        if (!isa<SwitchCase>(SW->getSubStmt()))
-          return SW->getSubStmt();
-
-      return nullptr;
-    }
-
-    bool FoundSwitchStatements;
-    AttrStmts FallthroughStmts;
-    Sema &S;
-    llvm::SmallPtrSet<const CFGBlock *, 16> ReachableBlocks;
+  bool FoundSwitchStatements;
+  AttrStmts FallthroughStmts;
+  Sema &S;
+  const ParentMap &PM;
+  llvm::SmallPtrSet<const CFGBlock *, 16> ReachableBlocks;
 };
 } // anonymous namespace
 
@@ -1443,19 +1459,41 @@ static StringRef getFallthroughAttrSpelling(Preprocessor &PP,
 }
 
 static void DiagnoseSwitchLabelsFallthrough(Sema &S, AnalysisDeclContext &AC,
-                                            bool PerFunction) {
-  FallthroughMapper FM(S);
-  FM.TraverseStmt(AC.getBody());
+                                            bool PerFunction,
+                                            bool HasFallthroughStmt) {
+  // Per-function diagnostics and placement checks only matter when the function
+  // actually contains a fallthrough annotation. Sema already records that.
+  if (PerFunction && !HasFallthroughStmt)
+    return;
+
+  // Avoid building a CFG for functions that cannot produce these diagnostics.
+  if (!HasFallthroughStmt) {
+    class SwitchFinder : public DynamicRecursiveASTVisitor {
+    public:
+      bool Found = false;
+      SwitchFinder() { ShouldWalkTypesOfTypeLocs = false; }
+      bool VisitSwitchStmt(SwitchStmt *) override {
+        Found = true;
+        return false;
+      }
+    } Finder;
+    Finder.TraverseStmt(AC.getBody());
+    if (!Finder.Found)
+      return;
+  }
+
+  CFG *Cfg = AC.getCFG();
+
+  if (!Cfg)
+    return;
+
+  FallthroughMapper FM(S, AC.getParentMap());
+  FM.collectFromCFG(Cfg);
 
   if (!FM.foundSwitchStatements())
     return;
 
   if (PerFunction && FM.getFallthroughStmts().empty())
-    return;
-
-  CFG *Cfg = AC.getCFG();
-
-  if (!Cfg)
     return;
 
   FM.fillReachableBlocks(Cfg);
@@ -3377,7 +3415,8 @@ void clang::sema::AnalysisBasedWarnings::IssueWarnings(
       diag::warn_unannotated_fallthrough_per_function, D->getBeginLoc());
   if (FallThroughDiagFull || FallThroughDiagPerFunction ||
       fscope->HasFallthroughStmt) {
-    DiagnoseSwitchLabelsFallthrough(S, AC, !FallThroughDiagFull);
+    DiagnoseSwitchLabelsFallthrough(S, AC, !FallThroughDiagFull,
+                                    fscope->HasFallthroughStmt);
   }
 
   if (S.getLangOpts().ObjCWeak &&

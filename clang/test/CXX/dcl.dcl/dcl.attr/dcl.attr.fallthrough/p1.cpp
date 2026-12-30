@@ -27,9 +27,7 @@ void f(int n) {
   case 7:
     switch (n) {
     case 0:
-      // FIXME: This should be an error, even though the next thing we do is to
-      // fall through in an outer switch statement.
-      [[fallthrough]];
+      [[fallthrough]]; // expected-error {{does not directly precede switch label}}
     }
   case 8:
     [[fallthrough]]; // expected-error {{does not directly precede switch label}}

@@ -1472,6 +1472,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed an assertion when ``[[fallthrough]]`` appeared inside a GNU statement
   expression used as a variable initializer, if another fallthrough annotation
   appeared later in the same function. (#GH248006)
+- Fixed a missed ``-Wimplicit-fallthrough`` warning when a nested ``switch``
+  ended with ``[[fallthrough]]`` and the enclosing ``switch`` then fell through
+  to the next label.
 
 ### OpenACC Specific Changes
 

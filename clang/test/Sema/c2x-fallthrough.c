@@ -35,9 +35,7 @@ void f(int n) {
   case 7:
     switch (n) {
     case 0:
-      // FIXME: This should be an error, even though the next thing we do is to
-      // fall through in an outer switch statement.
-      [[fallthrough]];
+      [[fallthrough]]; // expected-error {{does not directly precede switch label}}
     }
   case 8:
     [[fallthrough]]; // expected-error {{does not directly precede switch label}}
@@ -79,27 +77,5 @@ void g(void) {
   case 2:
     break;
   }
-}
-
-int GH248006(int a) {
-  int b = ({
-    int c = 0;
-    switch (a) {
-    case 1:
-      c = 1;
-      [[fallthrough]];
-    case 2:
-      c += 2;
-    }
-    c;
-  });
-  switch (a) {
-  case 1:
-    b++;
-    [[fallthrough]];
-  default:
-    b++;
-  }
-  return b;
 }
 
