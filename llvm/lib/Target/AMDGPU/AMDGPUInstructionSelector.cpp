@@ -6312,7 +6312,8 @@ AMDGPUInstructionSelector::selectGlobalSAddr(MachineOperand &Root,
       Addr = PtrBase;
       ImmOffset = ConstOffset;
     } else {
-      auto PtrBaseDef = getDefSrcRegIgnoringCopies(PtrBase, *MRI);
+      auto PtrBaseDef =
+          AMDGPU::getDefSrcRegIgnoringCopiesNoTempDiv(PtrBase, *MRI);
       if (isSGPR(PtrBaseDef->Reg)) {
         // Offset is too large.
         //
@@ -6370,11 +6371,11 @@ AMDGPUInstructionSelector::selectGlobalSAddr(MachineOperand &Root,
   }
 
   // Match the variable offset.
-  auto AddrDef = getDefSrcRegIgnoringCopies(Addr, *MRI);
+  auto AddrDef = AMDGPU::getDefSrcRegIgnoringCopiesNoTempDiv(Addr, *MRI);
   if (AddrDef->MI->getOpcode() == AMDGPU::G_PTR_ADD) {
     // Look through the SGPR->VGPR copy.
-    Register SAddr =
-        getSrcRegIgnoringCopies(AddrDef->MI->getOperand(1).getReg(), *MRI);
+    Register SAddr = AMDGPU::getSrcRegIgnoringCopiesNoTempDiv(
+        AddrDef->MI->getOperand(1).getReg(), *MRI);
 
     if (isSGPR(SAddr)) {
       Register PtrBaseOffset = AddrDef->MI->getOperand(2).getReg();

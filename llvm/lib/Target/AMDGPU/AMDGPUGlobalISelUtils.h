@@ -10,6 +10,7 @@
 #define LLVM_LIB_TARGET_AMDGPU_AMDGPUGLOBALISELUTILS_H
 
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/CodeGen/GlobalISel/Utils.h"
 #include "llvm/CodeGen/Register.h"
 #include <utility>
 
@@ -33,6 +34,23 @@ std::pair<Register, unsigned>
 getBaseWithConstantOffset(MachineRegisterInfo &MRI, Register Reg,
                           GISelValueTracking *ValueTracking = nullptr,
                           bool CheckNUW = false);
+
+// Temporal divergence copy: COPY to vgpr with implicit use of $exec inside of
+// the cycle
+// Note: uniformity analysis does not consider that registers with vgpr def
+// are divergent (you can have uniform value in vgpr).
+// - TODO: implicit use of $exec could be implemented as indicator that
+//   instruction is divergent
+bool isTemporalDivergenceCopy(const MachineInstr &MI);
+
+/// llvm::getDefSrcRegIgnoringCopies that stops at temporal divergence copy.
+std::optional<DefinitionAndSourceRegister>
+getDefSrcRegIgnoringCopiesNoTempDiv(Register Reg,
+                                    const MachineRegisterInfo &MRI);
+
+/// llvm::getSrcRegIgnoringCopies that stops at temporal divergence copy.
+Register getSrcRegIgnoringCopiesNoTempDiv(Register Reg,
+                                          const MachineRegisterInfo &MRI);
 
 // Currently finds S32/S64 lane masks that can be declared as divergent by
 // uniformity analysis (all are phis at the moment).
