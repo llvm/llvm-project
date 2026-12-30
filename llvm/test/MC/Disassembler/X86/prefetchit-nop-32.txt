@@ -1,0 +1,5 @@
+# RUN: llvm-mc --disassemble %s -triple=i386 --output-asm-variant=1 | FileCheck %s
+
+## There is no RIP-relative addressing in 32-bit mode.
+# CHECK: nop dword ptr [0]
+0x0f,0x18,0x3d,0x00,0x00,0x00,0x00

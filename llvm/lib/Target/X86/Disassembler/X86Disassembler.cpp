@@ -1277,6 +1277,17 @@ static int getInstructionID(struct InternalInstruction *insn,
     attrMask &= ~ATTR_ADSIZE;
   }
 
+  // PREFETCHIT0/1 (0F 18 /7, /6) require RIP-relative addressing. Other memory
+  // forms are hint NOPs, so decode them as 0F 1F.
+  if (insn->opcodeType == TWOBYTE && insn->opcode == 0x18) {
+    if (readModRM(insn))
+      return -1;
+    bool IsRIPRel = insn->mode == MODE_64BIT && (insn->modRM & 0xc7) == 0x05;
+    if (modFromModRM(insn->modRM) != 3 && regFromModRM(insn->modRM) >= 6 &&
+        !IsRIPRel)
+      insn->opcode = 0x1F;
+  }
+
   // Absolute jump and pushp/popp need special handling
   if (insn->rex2ExtensionPrefix[0] == 0xd5 && insn->opcodeType == ONEBYTE &&
       (insn->opcode == 0xA1 || (insn->opcode & 0xf0) == 0x50))
