@@ -2343,6 +2343,16 @@ AliasAnalysis::getSourceImpl(mlir::Value v, bool getLastInstantiationPoint,
             breakFromLoop = true;
             return;
           }
+          // Not private-like: classify using the corresponding host variable's
+          // source.
+          //
+          // Caveat: with discrete device memory, host and device copies do not
+          // alias even when this path makes them look related. Alias analysis
+          // here is usually about two values *inside* a compute region, not
+          // host-vs-device pointer queries, so using the host source remains a
+          // reasonable tradeoff for disambiguating in-region uses. Finer
+          // modeling would require extending AliasAnalysis::Source (with
+          // address space) and teaching AA to use it.
           v = mlir::acc::getVar(op.getOperation());
           defOp = v ? v.getDefiningOp() : nullptr;
         })
