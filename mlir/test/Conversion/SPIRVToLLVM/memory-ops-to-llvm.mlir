@@ -164,6 +164,13 @@ spirv.module Logical GLSL450 {
   }
 }
 
+spirv.module Physical64 OpenCL {
+  // CHECK: llvm.mlir.global external @aligned() {addr_space = 0 : i32, alignment = 16 : i64} : !llvm.array<64 x i8>
+  spirv.GlobalVariable @aligned {alignment = 16 : i32} : !spirv.ptr<!spirv.array<64 x i8>, CrossWorkgroup>
+  // CHECK: llvm.mlir.global external constant @constant() {addr_space = 0 : i32} : i32
+  spirv.GlobalVariable @constant {constant} : !spirv.ptr<i32, CrossWorkgroup>
+}
+
 //===----------------------------------------------------------------------===//
 // spirv.Load
 //===----------------------------------------------------------------------===//
@@ -329,6 +336,28 @@ spirv.func @variable_array_with_initialization() "None" {
   // CHECK: llvm.store %[[VALUE]], %[[ALLOCATED]] : !llvm.array<2 x i32>, !llvm.ptr
   %c = spirv.Constant [1 : i32, 2 : i32] : !spirv.array<2 x i32>
   %0 = spirv.Variable init(%c) : !spirv.ptr<!spirv.array<2 x i32>, Function>
+  spirv.Return
+}
+
+// CHECK-LABEL: @variable_alignment
+spirv.func @variable_alignment() "None" {
+  %c = spirv.Constant 0 : i32
+  // CHECK: llvm.alloca %{{.*}} x !llvm.array<64 x i8> {alignment = 16 : i64} : (i32) -> !llvm.ptr
+  %0 = spirv.Variable {alignment = 16 : i32} : !spirv.ptr<!spirv.array<64 x i8>, Function>
+  // CHECK: llvm.alloca %{{.*}} x i32 {alignment = 4 : i64} : (i32) -> !llvm.ptr
+  %1 = spirv.Variable init(%c) {alignment = 4 : i32} : !spirv.ptr<i32, Function>
+  // CHECK: llvm.alloca %{{.*}} x i8 {alignment = 2147483648 : i64} : (i32) -> !llvm.ptr
+  %2 = spirv.Variable {alignment = 2147483648 : i32} : !spirv.ptr<i8, Function>
+  // CHECK: llvm.alloca %{{.*}} x i8 {alignment = 4 : i64} : (i32) -> !llvm.ptr
+  %3 = spirv.Variable {alignment = 12 : i32} : !spirv.ptr<i8, Function>
+  // CHECK: llvm.alloca %{{.*}} x i8 : (i32) -> !llvm.ptr
+  %4 = spirv.Variable {alignment = 0 : i32} : !spirv.ptr<i8, Function>
+  // CHECK: llvm.alloca %{{.*}} x i64 : (i32) -> !llvm.ptr
+  %5 = spirv.Variable {alignment = 4 : i32} : !spirv.ptr<i64, Function>
+  // CHECK: llvm.alloca %{{.*}} x !llvm.array<2 x struct<(i64)>> : (i32) -> !llvm.ptr
+  %6 = spirv.Variable {alignment = 4 : i32} : !spirv.ptr<!spirv.array<2 x !spirv.struct<(i64)>>, Function>
+  // CHECK: llvm.alloca %{{.*}} x !llvm.struct<packed (vector<4xi64>)> {alignment = 16 : i64} : (i32) -> !llvm.ptr
+  %7 = spirv.Variable {alignment = 16 : i32} : !spirv.ptr<!spirv.struct<(vector<4xi64>), CPacked>, Function>
   spirv.Return
 }
 

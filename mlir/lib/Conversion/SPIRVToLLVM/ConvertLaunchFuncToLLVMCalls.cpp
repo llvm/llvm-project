@@ -232,7 +232,7 @@ class GPULaunchLowering : public ConvertOpToLLVMPattern<gpu::LaunchFuncOp> {
         dstGlobal = LLVM::GlobalOp::create(
             rewriter, loc, dstGlobalType,
             /*isConstant=*/false, LLVM::Linkage::Linkonce, name, Attribute(),
-            /*alignment=*/0);
+            getVariableAlignment(spirvGlobal, dstGlobalType));
         rewriter.setInsertionPoint(launchOp);
       }
 

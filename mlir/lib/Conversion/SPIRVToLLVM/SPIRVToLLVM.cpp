@@ -224,6 +224,31 @@ static LogicalResult replaceWithLoadOrStore(Operation *op, ValueRange operands,
   return success();
 }
 
+/// Avoids ABI alignment, which the final data layout may raise.
+static uint64_t getNaturalAlignment(const DataLayout &layout, Type type) {
+  if (auto arrayType = dyn_cast<LLVM::LLVMArrayType>(type))
+    return getNaturalAlignment(layout, arrayType.getElementType());
+  auto structType = dyn_cast<LLVM::LLVMStructType>(type);
+  if (structType && structType.isPacked())
+    return 1;
+  uint64_t alignment = layout.getTypePreferredAlignment(type);
+  if (structType)
+    for (Type element : structType.getBody())
+      alignment = std::max(alignment, getNaturalAlignment(layout, element));
+  return alignment;
+}
+
+uint64_t mlir::getVariableAlignment(Operation *op, Type type) {
+  auto attr = op->getDiscardableAttrOfType<IntegerAttr>(
+      spirv::getDecorationString(spirv::Decoration::Alignment));
+  if (!attr || attr.getValue().isZero())
+    return 0;
+  // LLVM requires a power of two.
+  uint64_t alignment = uint64_t(1) << attr.getValue().countr_zero();
+  uint64_t natural = getNaturalAlignment(DataLayout::closest(op), type);
+  return alignment >= natural ? alignment : 0;
+}
+
 //===----------------------------------------------------------------------===//
 // Type conversion
 //===----------------------------------------------------------------------===//
@@ -1290,7 +1315,9 @@ public:
     // not allowed.". This corresponds to SPIR-V 'Input' and 'UniformConstant'
     // storage class that is read-only.
     bool isConstant = (storageClass == spirv::StorageClass::Input) ||
-                      (storageClass == spirv::StorageClass::UniformConstant);
+                      (storageClass == spirv::StorageClass::UniformConstant) ||
+                      op->hasDiscardableAttr(spirv::getDecorationString(
+                          spirv::Decoration::Constant));
     // SPIR-V spec: "By default, functions and global variables are private to a
     // module and cannot be accessed by other modules. However, a module may be
     // written to export or import functions and global (module scope)
@@ -1304,7 +1331,8 @@ public:
     IntegerAttr locationAttr = op.getLocationAttr();
     auto newGlobalOp = rewriter.replaceOpWithNewOp<LLVM::GlobalOp>(
         op, dstType, isConstant, linkage, op.getSymName(), Attribute(),
-        /*alignment=*/0, storageClassToAddressSpace(clientAPI, storageClass));
+        getVariableAlignment(op, dstType),
+        storageClassToAddressSpace(clientAPI, storageClass));
 
     // Attach location attribute if applicable
     if (locationAttr)
@@ -2840,15 +2868,17 @@ public:
       auto elementType = getTypeConverter()->convertType(pointerTo);
       if (!elementType)
         return rewriter.notifyMatchFailure(varOp, "type conversion failed");
-      rewriter.replaceOpWithNewOp<LLVM::AllocaOp>(varOp, dstType, elementType,
-                                                  size);
+      rewriter.replaceOpWithNewOp<LLVM::AllocaOp>(
+          varOp, dstType, elementType, size,
+          getVariableAlignment(varOp, elementType));
       return success();
     }
     auto elementType = getTypeConverter()->convertType(pointerTo);
     if (!elementType)
       return rewriter.notifyMatchFailure(varOp, "type conversion failed");
     Value allocated =
-        LLVM::AllocaOp::create(rewriter, loc, dstType, elementType, size);
+        LLVM::AllocaOp::create(rewriter, loc, dstType, elementType, size,
+                               getVariableAlignment(varOp, elementType));
     LLVM::StoreOp::create(rewriter, loc, adaptor.getInitializer(), allocated);
     rewriter.replaceOp(varOp, allocated);
     return success();
