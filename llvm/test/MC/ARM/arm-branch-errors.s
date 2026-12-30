@@ -20,3 +20,17 @@
 @ CHECK:        beq #2
 @ CHECK: note: invalid operand for instruction
 @ CHECK: note: instruction requires: thumb
+
+@------------------------------------------------------------------------------
+@ BLX (immediate) is unconditional in ARM mode.
+@------------------------------------------------------------------------------
+
+        blxeq #2
+        blxne target
+
+@ CHECK: error: operand must be a register in range [r0, r15]
+@ CHECK-NEXT:   blxeq #2
+@ CHECK: error: invalid instruction, any one of the following would fix this:
+@ CHECK-NEXT:   blxne target
+@ CHECK: note: instruction requires: thumb
+@ CHECK: note: operand must be a register in range [r0, r15]
