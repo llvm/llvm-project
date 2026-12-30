@@ -239,6 +239,20 @@
 # CHECK-NEXT: [0xe4 0xe9 0x02 0x46]
 
 #------------------------------------------------------------------------------
+# VTBL and VTBX register lists extending past D31
+#------------------------------------------------------------------------------
+
+# VTBL with four registers starting at D29
+[0xbd 0xff 0x81 0x0b]
+# CHECK: invalid instruction encoding
+# CHECK-NEXT: [0xbd 0xff 0x81 0x0b]
+
+# VTBX with three registers starting at D30
+[0xbe 0xff 0xc1 0x0a]
+# CHECK: invalid instruction encoding
+# CHECK-NEXT: [0xbe 0xff 0xc1 0x0a]
+
+#------------------------------------------------------------------------------
 # Undefined encodings for NEON vld instructions
 #------------------------------------------------------------------------------
 

@@ -439,6 +439,20 @@
 
 
 #------------------------------------------------------------------------------
+# VTBL and VTBX register lists extending past D31
+#------------------------------------------------------------------------------
+
+# VTBL with three registers starting at D30
+[0x81 0x0a 0xbe 0xf3]
+# CHECK: invalid instruction encoding
+# CHECK-NEXT: [0x81 0x0a 0xbe 0xf3]
+
+# VTBX with four registers starting at D29
+[0xc1 0x0b 0xbd 0xf3]
+# CHECK: invalid instruction encoding
+# CHECK-NEXT: [0xc1 0x0b 0xbd 0xf3]
+
+#------------------------------------------------------------------------------
 # Undefined encodings for NEON vld/vst
 #------------------------------------------------------------------------------
 
