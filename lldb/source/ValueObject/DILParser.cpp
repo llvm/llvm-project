@@ -825,11 +825,17 @@ std::string DILParser::ParseNestedNameSpecifier() {
 //    ["::"] [nested_name_specifier] type_name // not handled for now!
 //    builtin_typename
 //
+// Note: For user types, this checks that they are followed by `r_paren`
+// before attempting to resolve them. This can be done because in the current
+// grammar, `type_id` can appear only enclosed in parentheses, as in a cast
+// or `sizeof`. If this changes, the parsing will need to be adjusted.
 std::optional<CompilerType> DILParser::ParseTypeId() {
   CompilerType type;
+  std::vector<Token> ptr_operators;
   auto maybe_builtin_type = ParseBuiltinType();
   if (maybe_builtin_type) {
     type = *maybe_builtin_type;
+    ptr_operators = ParseTypeDeclarators();
   } else {
     // Check to see if we have a user-defined type here.
     // First build  up the user-defined type name.
@@ -837,9 +843,15 @@ std::optional<CompilerType> DILParser::ParseTypeId() {
     auto len = CurToken().GetSpelling().length();
     std::string type_name;
     ParseTypeSpecifierSeq(type_name);
-
     if (type_name.empty())
       return {};
+
+    ptr_operators = ParseTypeDeclarators();
+    // If the parsed user type is not followed by the closing parenthesis,
+    // do not proceed to resolve it.
+    if (CurToken().IsNot(Token::r_paren))
+      return {};
+
     llvm::Expected<CompilerType> type_or_err =
         ResolveTypeByName(type_name, m_exe_ctx);
     if (!type_or_err) {
@@ -861,18 +873,7 @@ std::optional<CompilerType> DILParser::ParseTypeId() {
       return {};
   }
 
-  //
-  //  abstract_declarator:
-  //    ptr_operator [abstract_declarator]
-  //
-  std::vector<Token> ptr_operators;
-  while (CurToken().IsOneOf({Token::star, Token::amp})) {
-    Token tok = CurToken();
-    ptr_operators.push_back(std::move(tok));
-    m_dil_lexer.Advance();
-  }
   type = ResolveTypeDeclarators(type, ptr_operators);
-
   return type;
 }
 
@@ -997,6 +998,20 @@ std::optional<std::string> DILParser::ParseTypeName() {
   m_dil_lexer.Advance();
 
   return identifier;
+}
+
+//
+//  abstract_declarator:
+//    ptr_operator [abstract_declarator]
+//
+std::vector<Token> DILParser::ParseTypeDeclarators() {
+  std::vector<Token> ptr_operators;
+  while (CurToken().IsOneOf({Token::star, Token::amp})) {
+    Token tok = CurToken();
+    ptr_operators.push_back(std::move(tok));
+    m_dil_lexer.Advance();
+  }
+  return ptr_operators;
 }
 
 // Parse an id_expression.

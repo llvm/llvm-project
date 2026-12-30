@@ -68,10 +68,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "hexagon-load-store-widening"
 
-static cl::opt<unsigned> MaxMBBSizeForLoadStoreWidening(
-    "max-bb-size-for-load-store-widening", cl::Hidden, cl::init(1000),
-    cl::desc("Limit block size to analyze in load/store widening pass"));
-
 namespace {
 
 struct HexagonLoadStoreWidening {
@@ -952,7 +948,9 @@ bool HexagonLoadStoreWidening::processBasicBlock(MachineBasicBlock &MBB) {
   bool Changed = false;
 
   // To prevent long compile time check for max BB size.
-  if (MBB.sizeWithoutDebugLargerThan(MaxMBBSizeForLoadStoreWidening))
+  if (MBB.sizeWithoutDebugLargerThan(MF->getSubtarget<HexagonSubtarget>()
+                                         .getCLOpts()
+                                         .max_bb_size_for_load_store_widening))
     return false;
 
   createGroups(MBB, SGs);

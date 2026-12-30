@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-dag-isel -I %p/../../include %s -o - | FileCheck %s
+// RUN: llvm-tblgen -gen-dag-isel -I %llvm_include %s -o - | FileCheck %s
 
 // Create an intrinsic that uses cPTR to overload on capability pointer types,
 // and verify that we can match it correct in SelectionDAG.

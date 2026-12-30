@@ -1916,6 +1916,106 @@ define double @fdiv_pow_shl_cnt_knownbits(i64 %cnt) nounwind {
   ret double %mul
 }
 
+; [FIXME] Negative: don't peek through (non-nuw) truncate to shl(1,cnt) (PR233686)
+define double @fdiv_pow_trunc_shl_cnt_knownbits(i64 %cnt) nounwind {
+; CHECK-SSE-LABEL: fdiv_pow_trunc_shl_cnt_knownbits:
+; CHECK-SSE:       # %bb.0:
+; CHECK-SSE-NEXT:    movzbl %dil, %eax
+; CHECK-SSE-NEXT:    shlq $52, %rax
+; CHECK-SSE-NEXT:    movabsq $4621256167635550208, %rcx # imm = 0x4022000000000000
+; CHECK-SSE-NEXT:    addq %rax, %rcx
+; CHECK-SSE-NEXT:    movq %rcx, %xmm0
+; CHECK-SSE-NEXT:    retq
+;
+; CHECK-AVX-LABEL: fdiv_pow_trunc_shl_cnt_knownbits:
+; CHECK-AVX:       # %bb.0:
+; CHECK-AVX-NEXT:    movzbl %dil, %eax
+; CHECK-AVX-NEXT:    shlq $52, %rax
+; CHECK-AVX-NEXT:    movabsq $4621256167635550208, %rcx # imm = 0x4022000000000000
+; CHECK-AVX-NEXT:    addq %rax, %rcx
+; CHECK-AVX-NEXT:    vmovq %rcx, %xmm0
+; CHECK-AVX-NEXT:    retq
+  %wide = shl nuw i64 1, %cnt
+  %narrow = trunc i64 %wide to i8
+  %u = uitofp i8 %narrow to double
+  %r = fmul double 9.000000e+00, %u
+  ret double %r
+}
+
+; [FIXME] Negative: the masked shl(1,cnt) can be zero (PR254794)
+define <2 x double> @fdiv_pow_shl_cnt_vec_mask32(<2 x i64> %cnt) nounwind {
+; CHECK-SSE-LABEL: fdiv_pow_shl_cnt_vec_mask32:
+; CHECK-SSE:       # %bb.0:
+; CHECK-SSE-NEXT:    psllq $52, %xmm0
+; CHECK-SSE-NEXT:    movdqa {{.*#+}} xmm1 = [4607182418800017408,4607182418800017408]
+; CHECK-SSE-NEXT:    psubq %xmm0, %xmm1
+; CHECK-SSE-NEXT:    movdqa %xmm1, %xmm0
+; CHECK-SSE-NEXT:    retq
+;
+; CHECK-AVX2-LABEL: fdiv_pow_shl_cnt_vec_mask32:
+; CHECK-AVX2:       # %bb.0:
+; CHECK-AVX2-NEXT:    vpsllq $52, %xmm0, %xmm0
+; CHECK-AVX2-NEXT:    vpbroadcastq {{.*#+}} xmm1 = [4607182418800017408,4607182418800017408]
+; CHECK-AVX2-NEXT:    vpsubq %xmm0, %xmm1, %xmm0
+; CHECK-AVX2-NEXT:    retq
+;
+; CHECK-ONLY-AVX512F-LABEL: fdiv_pow_shl_cnt_vec_mask32:
+; CHECK-ONLY-AVX512F:       # %bb.0:
+; CHECK-ONLY-AVX512F-NEXT:    vpsllq $52, %xmm0, %xmm0
+; CHECK-ONLY-AVX512F-NEXT:    vpbroadcastq {{.*#+}} xmm1 = [4607182418800017408,4607182418800017408]
+; CHECK-ONLY-AVX512F-NEXT:    vpsubq %xmm0, %xmm1, %xmm0
+; CHECK-ONLY-AVX512F-NEXT:    retq
+;
+; CHECK-SKX-LABEL: fdiv_pow_shl_cnt_vec_mask32:
+; CHECK-SKX:       # %bb.0:
+; CHECK-SKX-NEXT:    vpbroadcastq {{.*#+}} xmm1 = [1,1]
+; CHECK-SKX-NEXT:    vpsllvq %xmm0, %xmm1, %xmm0
+; CHECK-SKX-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; CHECK-SKX-NEXT:    vpblendd {{.*#+}} xmm0 = xmm0[0],xmm1[1],xmm0[2],xmm1[3]
+; CHECK-SKX-NEXT:    vcvtqq2pd %xmm0, %xmm0
+; CHECK-SKX-NEXT:    vmovddup {{.*#+}} xmm1 = [1.0E+0,1.0E+0]
+; CHECK-SKX-NEXT:    # xmm1 = mem[0,0]
+; CHECK-SKX-NEXT:    vdivpd %xmm0, %xmm1, %xmm0
+; CHECK-SKX-NEXT:    retq
+  %shl = shl nuw <2 x i64> splat (i64 1), %cnt
+  %and = and <2 x i64> %shl, splat (i64 4294967295)
+  %conv = uitofp <2 x i64> %and to <2 x double>
+  %div = fdiv <2 x double> splat (double 1.0), %conv
+  ret <2 x double> %div
+}
+
+; [FIXME] Negative: the masked shl(1,48) is zero, so the result is +inf (PR254794)
+define i64 @fdiv_pow_shl_cnt_vec_mask32_const() nounwind {
+; CHECK-SSE-LABEL: fdiv_pow_shl_cnt_vec_mask32_const:
+; CHECK-SSE:       # %bb.0:
+; CHECK-SSE-NEXT:    movabsq $4391009636686233600, %rax # imm = 0x3CF0000000000000
+; CHECK-SSE-NEXT:    retq
+;
+; CHECK-AVX2-LABEL: fdiv_pow_shl_cnt_vec_mask32_const:
+; CHECK-AVX2:       # %bb.0:
+; CHECK-AVX2-NEXT:    movabsq $4391009636686233600, %rax # imm = 0x3CF0000000000000
+; CHECK-AVX2-NEXT:    retq
+;
+; CHECK-ONLY-AVX512F-LABEL: fdiv_pow_shl_cnt_vec_mask32_const:
+; CHECK-ONLY-AVX512F:       # %bb.0:
+; CHECK-ONLY-AVX512F-NEXT:    movabsq $4391009636686233600, %rax # imm = 0x3CF0000000000000
+; CHECK-ONLY-AVX512F-NEXT:    retq
+;
+; CHECK-SKX-LABEL: fdiv_pow_shl_cnt_vec_mask32_const:
+; CHECK-SKX:       # %bb.0:
+; CHECK-SKX-NEXT:    movabsq $9218868437227405312, %rax # imm = 0x7FF0000000000000
+; CHECK-SKX-NEXT:    retq
+  %ext = sext i32 48 to i64
+  %cnt = insertelement <2 x i64> zeroinitializer, i64 %ext, i64 1
+  %shl = shl nuw <2 x i64> splat (i64 1), %cnt
+  %and = and <2 x i64> %shl, splat (i64 4294967295)
+  %conv = uitofp <2 x i64> %and to <2 x double>
+  %div = fdiv <2 x double> splat (double 1.0), %conv
+  %cast = bitcast <2 x double> %div to <2 x i64>
+  %elt = extractelement <2 x i64> %cast, i64 1
+  ret i64 %elt
+}
+
 ; Negative: 1010+16=1026 >= 1023
 define double @fmul_pow_shl_cnt_fail_knownbits_bad_exp(i64 %cnt) nounwind {
 ; CHECK-SSE-LABEL: fmul_pow_shl_cnt_fail_knownbits_bad_exp:
