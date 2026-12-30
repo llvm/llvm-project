@@ -99,7 +99,6 @@ class SPIRVNonSemanticDebugHandler : public DebugHandlerBase {
     SPIRV::NonSemanticExtInst::NonSemanticExtInst Opcode{};
     SmallVector<MCRegister, 8> Operands;
 
-    PreparedScope() = default;
     PreparedScope(SPIRV::NonSemanticExtInst::NonSemanticExtInst Op,
                   ArrayRef<MCRegister> Ops)
         : Opcode(Op), Operands(Ops.begin(), Ops.end()) {}
