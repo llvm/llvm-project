@@ -44,6 +44,11 @@ Include each reproducer in the list, or link to it. Add issue and pull request
 links when available, and keep the status up to date. Findings that are not
 ready to file do not need full reports.
 
+Unconfirmed findings and duplicates belong in the list too. Link each
+duplicate to the finding or existing issue it duplicates, and do not file
+new issues for them. You can group reproducers that share a root cause
+under one finding.
+
 ## Campaign-specific criteria
 
 Before filing a batch, agree in the campaign thread on which findings are worth
