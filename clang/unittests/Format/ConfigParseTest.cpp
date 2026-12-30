@@ -1008,6 +1008,8 @@ TEST(ConfigParseTest, ParsesConfiguration) {
               FormatStyle::NI_Inner);
   CHECK_PARSE("NamespaceIndentation: All", NamespaceIndentation,
               FormatStyle::NI_All);
+  CHECK_PARSE("NamespaceIndentation: NonAnonymous", NamespaceIndentation,
+              FormatStyle::NI_NonAnonymous);
 
   Style.AllowShortIfStatementsOnASingleLine = FormatStyle::SIS_OnlyFirstIf;
   CHECK_PARSE("AllowShortIfStatementsOnASingleLine: Never",
@@ -1167,6 +1169,15 @@ TEST(ConfigParseTest, ParsesConfiguration) {
   CHECK_PARSE("WhitespaceSensitiveMacros: ['STRINGIZE', 'ASSERT']",
               WhitespaceSensitiveMacros,
               std::vector<std::string>({"STRINGIZE", "ASSERT"}));
+
+  CHECK_PARSE("IncludeBlocks: Merge", IncludeStyle.IncludeBlocks,
+              tooling::IncludeStyle::IBS_Merge);
+  CHECK_PARSE("IncludeBlocks: Regroup", IncludeStyle.IncludeBlocks,
+              tooling::IncludeStyle::IBS_Regroup);
+  CHECK_PARSE("IncludeBlocks: Preserve", IncludeStyle.IncludeBlocks,
+              tooling::IncludeStyle::IBS_Preserve);
+  CHECK_PARSE("IncludeBlocks: RegroupByDirectory", IncludeStyle.IncludeBlocks,
+              tooling::IncludeStyle::IBS_RegroupByDirectory);
 
   Style.IncludeStyle.IncludeCategories.clear();
   std::vector<tooling::IncludeStyle::IncludeCategory> ExpectedCategories = {

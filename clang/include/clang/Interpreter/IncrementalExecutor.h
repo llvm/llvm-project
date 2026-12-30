@@ -17,7 +17,6 @@
 
 #include <memory>
 #include <string>
-#include <vector>
 
 namespace llvm {
 class Triple;
@@ -39,6 +38,7 @@ public:
   struct Options {
     bool IsOutOfProcess = false;
     std::string ExecutorPath;
+    std::string ExecutorConnect;
     std::string RuntimePath;
     unsigned SlabAllocateSize = 0;
     bool UseSharedMemory = false;
@@ -46,8 +46,6 @@ public:
 
   /// An optional external IncrementalExecutor.
   std::unique_ptr<IncrementalExecutor> IE;
-  /// Frontend -mllvm arguments for backends that need to restore LLVM options.
-  std::vector<std::string> LLVMArgs;
 
   virtual ~IncrementalExecutorBuilder();
 

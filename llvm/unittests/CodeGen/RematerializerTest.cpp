@@ -111,25 +111,14 @@ public:
 
   static void doNothing(MachineFunction &MF, LiveIntervals &LIS) {};
 
-  void rematerializerTest(StringRef MIRBody, RematerializerTestFn Test,
-                          ProcessMIRFn PreRemat = doNothing) {
-    SmallString<512> S;
-    StringRef MIRString = (Twine(R"MIR(
----
-name: func
-tracksRegLiveness: true
-machineFunctionInfo:
-  isEntryFunction: true
-body:             |
-)MIR") + Twine(MIRBody) + Twine("...\n"))
-                              .toNullTerminatedStringRef(S);
-    ASSERT_TRUE(parseMIR(MIRString));
-    MachineFunction &MF = getMF("func");
-    LiveIntervals &LIS = MFAM.getResult<LiveIntervalsAnalysis>(MF);
+  using BuildRegionsFn = std::function<void(
+      MachineFunction &, SmallVectorImpl<Rematerializer::RegionBoundaries> &)>;
 
-    PreRemat(MF, LIS);
-
-    SmallVector<Rematerializer::RegionBoundaries> Regions;
+  /// Default region builder: splits each block into regions separated by
+  /// terminators. A terminator is not part of any region.
+  static void buildRegionsByTerminator(
+      MachineFunction &MF,
+      SmallVectorImpl<Rematerializer::RegionBoundaries> &Regions) {
     MachineInstr *FirstMI = nullptr;
     for (MachineBasicBlock &MBB : MF) {
       for (MachineInstr &MI : MBB) {
@@ -146,11 +135,37 @@ body:             |
         FirstMI = nullptr;
       }
     }
+  }
+
+  /// Builds the region vector via \p BuildRegions, which is called after \p
+  /// PreRemat.
+  void
+  rematerializerTest(StringRef MIRBody, RematerializerTestFn Test,
+                     ProcessMIRFn PreRemat = doNothing,
+                     BuildRegionsFn BuildRegions = buildRegionsByTerminator) {
+    SmallString<512> S;
+    StringRef MIRString = (Twine(R"MIR(
+---
+name: func
+machineFunctionInfo:
+  isEntryFunction: true
+body:             |
+)MIR") + Twine(MIRBody) + Twine("...\n"))
+                              .toNullTerminatedStringRef(S);
+    ASSERT_TRUE(parseMIR(MIRString));
+    MachineFunction &MF = getMF("func");
+    LiveIntervals &LIS = MFAM.getResult<LiveIntervalsAnalysis>(MF);
+
+    PreRemat(MF, LIS);
+
+    SmallVector<Rematerializer::RegionBoundaries> Regions;
+    BuildRegions(MF, Regions);
 
     RematerializerWrapper RW(MF, Regions, LIS);
     Test(RW);
 
-    EXPECT_TRUE(MF.verify());
+    EXPECT_TRUE(MF.verify(&LIS, LIS.getSlotIndexes(), nullptr, &dbgs(),
+                          /*AbortOnError=*/false));
   }
 
   /// Replicates the scheduler's effect on \p LIS on an intra-block move of \p
@@ -158,17 +173,22 @@ body:             |
   void moveMIAndAdjustLiveness(MachineBasicBlock::iterator MoveBefore,
                                MachineInstr &MI, LiveIntervals &LIS) {
     MachineBasicBlock &MBB = *MI.getParent();
-    const MachineFunction &MF = *MBB.getParent();
-    const MachineRegisterInfo &MRI = MF.getRegInfo();
-    const TargetRegisterInfo &TRI = *MF.getSubtarget().getRegisterInfo();
-
     MBB.splice(MoveBefore, &MBB, MI.getIterator());
     LIS.handleMove(MI);
+    adjustLaneLiveness(MI, LIS);
+  };
+
+  /// Replicates the scheduler's adjustment of liveness flags on \p MI's
+  /// operands, which happens for every scheduled MI.
+  void adjustLaneLiveness(MachineInstr &MI, LiveIntervals &LIS) {
+    const MachineFunction &MF = *MI.getMF();
+    const MachineRegisterInfo &MRI = MF.getRegInfo();
+    const TargetRegisterInfo &TRI = *MF.getSubtarget().getRegisterInfo();
 
     RegisterOperands RegOpers;
     RegOpers.collect(MI, TRI, MRI, true, /*IgnoreDead=*/false);
     RegOpers.adjustLaneLiveness(LIS, MRI, MI);
-  };
+  }
 };
 } // namespace
 
@@ -491,17 +511,17 @@ TEST_F(RematerializerTest, SubRegRematSupport) {
     undef %2.sub0:vreg_64_align2 = nofpexcept V_CVT_I32_F64_e32 2, implicit $exec, implicit $mode
 
     undef %34.sub0:vreg_64_align2 = nofpexcept V_CVT_I32_F64_e32 3, implicit $exec, implicit $mode
-    
+
     undef %56.sub0:sreg_64 = S_MOV_B32 5
-    %56.sub1:sreg_64 = S_MOV_B32 6, implicit-def $m0    
-    
+    %56.sub1:sreg_64 = S_MOV_B32 6, implicit-def $m0
+
     undef %78.sub0:sreg_64 = S_MOV_B32 7
     S_NOP 0, implicit %78.sub0
     %78.sub1:sreg_64 = S_MOV_B32 8
-    
+
     undef %99.sub0:sreg_64 = S_MOV_B32 9
     %99.sub1:sreg_64 = S_MOV_B32 %99.sub0
-    
+
   bb.1:
     %34.sub1:vreg_64_align2 = nofpexcept V_CVT_I32_F64_e32 4, implicit $exec, implicit $mode
 
@@ -545,13 +565,13 @@ TEST_F(RematerializerTest, SubRegUserTransfer) {
   StringRef MIRBody = R"MIR(
   bb.0:
     undef %01.sub0:sreg_64 = S_MOV_B32 0
-    %01.sub1:sreg_64 = S_MOV_B32 1    
-    
+    %01.sub1:sreg_64 = S_MOV_B32 1
+
   bb.1:
     undef %23.sub0:sreg_64 = S_MOV_B32 %01.sub0
     %23.sub1:sreg_64 = S_MOV_B32 %01.sub1
     S_NOP 0, implicit %23
-  
+
     S_ENDPGM 0
 )MIR";
   rematerializerTest(MIRBody, [](RematerializerWrapper &RW) {
@@ -606,9 +626,9 @@ TEST_F(RematerializerTest, SubRegRollback) {
   bb.0:
     undef %01.sub0:sreg_64 = S_MOV_B32 0
     %unremat0:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode, implicit-def $m0
-    %01.sub1:sreg_64 = S_MOV_B32 1    
+    %01.sub1:sreg_64 = S_MOV_B32 1
     %unremat1:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 1, implicit $exec, implicit $mode, implicit-def $m0
-  
+
   bb.1:
     undef %23.sub0:sreg_64 = S_MOV_B32 2
     %23.sub1:sreg_64 = S_MOV_B32 3
@@ -621,7 +641,7 @@ TEST_F(RematerializerTest, SubRegRollback) {
 
   bb.3:
     S_NOP 0, implicit %01, implicit %23, implicit %45, implicit %67
-    S_NOP 0, implicit %unremat0, implicit %unremat1 
+    S_NOP 0, implicit %unremat0, implicit %unremat1
     S_ENDPGM 0
 )MIR";
   rematerializerTest(MIRBody, [](RematerializerWrapper &RW) {
@@ -772,53 +792,59 @@ TEST_F(RematerializerTest, ExtendToNewUsersFullMaskCreatesSubRanges) {
   });
 }
 
-/// The rematerializer had a bug where re-creating the interval of a
-/// super-register defined over multiple MIs, some of which defining entirely
-/// dead subregisters, could cause a crash when changing the order of
-/// sub-definitions (for example during scheduling) because the re-created
-/// interval could end up with multiple connected components, which is illegal.
-/// The solution is to elimimate dead definitions in such cases.
-TEST_F(RematerializerTest, SplitSubRegDeadDef) {
+/// Changing the order of sub-definitions of a register defined over multiple
+/// MIs (for example during scheduling) can leave a definition whose value is
+/// never read but that the main range still considers live. Shrinking the
+/// interval after a rematerialization would reveal it as dead. The
+/// rematerializer moves such definitions to fresh registers during analysis.
+TEST_F(RematerializerTest, UnreadSubRegDef) {
   StringRef MIRBody = R"MIR(
   bb.0:
     undef %0.sub0:vreg_64 = IMPLICIT_DEF
     %0.sub1:vreg_64 = IMPLICIT_DEF
     %1:vgpr_32 = V_ADD_U32_e32 %0.sub0, %0.sub0, implicit $exec
-    
+
   bb.1:
     S_NOP 0, implicit %1
     S_ENDPGM 0
 )MIR";
-  ProcessMIRFn PreRemat = [this](MachineFunction &MF, LiveIntervals &LIS) {
+  MachineInstr *Sub1Def = nullptr, *Sub0Def = nullptr;
+  ProcessMIRFn PreRemat = [&](MachineFunction &MF, LiveIntervals &LIS) {
     MachineBasicBlock &MBB0 = *MF.getBlockNumbered(0);
-    MachineInstr &Sub0Def = *MBB0.begin();
-    MachineInstr &Sub1Def = *std::next(Sub0Def.getIterator());
+    Sub0Def = &*MBB0.begin();
+    Sub1Def = &*std::next(Sub0Def->getIterator());
 
     // Flip %0's subdefinition order. After the move, the definitions look
     // like:
     // undef %0.sub1:vreg_64 = IMPLICIT_DEF
     // undef %0.sub0:vreg_64 = IMPLICIT_DEF
-    moveMIAndAdjustLiveness(Sub0Def.getIterator(), Sub1Def, LIS);
+    // The sub1 definition is never read, but %0's main range still considers
+    // its value live until the sub0 definition.
+    moveMIAndAdjustLiveness(Sub0Def->getIterator(), *Sub1Def, LIS);
   };
 
   rematerializerTest(
       MIRBody,
-      [](RematerializerWrapper &RW) {
+      [&](RematerializerWrapper &RW) {
         // Only %1 should be rematerializable.
         ASSERT_EQ(RW->getNumRegs(), 1U);
 
-        // Rematerialize %1 to bb.1. This triggers a live-interval update of %0,
-        // during which the sub1 def is identified as dead and sub-sequently
-        // removed.
+        // The never read sub1 definition was moved to a fresh register, where
+        // it is a dead definition.
+        const Register Reg0 = Sub0Def->getOperand(0).getReg();
+        const MachineOperand &Sub1DefMO = Sub1Def->getOperand(0);
+        EXPECT_NE(Sub1DefMO.getReg(), Reg0);
+        EXPECT_TRUE(Sub1DefMO.isUndef());
+        EXPECT_TRUE(Sub1DefMO.isDead());
+        EXPECT_EQ(RW.LIS.getInterval(Reg0).getNumValNums(), 1U);
+
+        // Rematerialize %1 to bb.1. Shrinking %0's interval does not reveal
+        // any dead definition.
         Rematerializer::DependencyReuseInfo DRI;
         const unsigned MBB0 = 0, MBB1 = 1;
         const RegisterIdx Add = 0;
         RW->rematerializeToRegion(Add, MBB1, DRI);
-
-        // The add is moved to another region.
         RW.moveMIs(MBB0, MBB1, 1);
-        // The sub1 def is dead and deleted.
-        RW.removeMIs(MBB0, 1);
         ASSERT_REGION_SIZES();
       },
       PreRemat);
@@ -827,109 +853,231 @@ TEST_F(RematerializerTest, SplitSubRegDeadDef) {
 /// Uses of undefined lanes may create empty sub-ranges during live-interval
 /// refinement. Empty sub-ranges are illegal and are only allowed to exist
 /// temporarily. The rematerializer now automatically deletes these empty
-/// sub-ranges.
+/// sub-ranges. The use must still read at least one defined lane, otherwise the
+/// MIR is invalid.
 TEST_F(RematerializerTest, RemoveEmptySubRanges) {
   StringRef MIRBody = R"MIR(
   bb.0:
-    undef %fullUndefUse.sub0:vreg_64 = IMPLICIT_DEF
     undef %partialUndefUse.sub0_sub1_sub2:vreg_128 = IMPLICIT_DEF
-    
+
   bb.1:
-    S_NOP 0, implicit %fullUndefUse.sub1
     S_NOP 0, implicit %partialUndefUse.sub2_sub3
     S_ENDPGM 0
 )MIR";
   rematerializerTest(MIRBody, [](RematerializerWrapper &RW) {
-    // Both registers in bb.0 should be rematerializable.
-    ASSERT_EQ(RW->getNumRegs(), 2U);
+    // The register in bb.0 should be rematerializable.
+    ASSERT_EQ(RW->getNumRegs(), 1U);
 
-    // Rematerialize both registers to bb.1. When the new registers intervals
-    // are created and extended to their users in bb.1, an empty sub-range will
-    // be temporarily created then removed immediately.
+    // Rematerialize the register to bb.1. When the new register's interval is
+    // created and extended to its user in bb.1, an empty sub-range will be
+    // temporarily created then removed immediately.
     Rematerializer::DependencyReuseInfo DRI;
     const unsigned MBB1 = 1;
-    const RegisterIdx FullUndefUse = 0, PartialUndefUse = 1;
-    RW->rematerializeToRegion(FullUndefUse, MBB1, DRI);
-    RW->rematerializeToRegion(PartialUndefUse, MBB1, DRI.clear());
+    const RegisterIdx PartialUndefUse = 0;
+    RW->rematerializeToRegion(PartialUndefUse, MBB1, DRI);
   });
 }
 
-/// Checks that dead-def elimination successfully deletes all unrematerializable
-/// MIs and rematerializable registers that become dead after shrinking the
-/// interval of an unrematerializable register reveals a dead definition.
-TEST_F(RematerializerTest, DeadDefCascadeDeletion) {
+/// Checks that only never read definitions of unrematerializable dependencies
+/// are moved to fresh registers, that rematerializations then never delete
+/// unrematerializable MIs, and that rollback restores the original state.
+TEST_F(RematerializerTest, UnreadDefSanitization) {
   StringRef MIRBody = R"MIR(
   bb.0:
-    %cst0Die:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode
-    %cst1Die:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 1, implicit $exec, implicit $mode
-    %addDie:vgpr_32 = V_ADD_U32_e32 %cst0Die, %cst1Die, implicit $exec
+    %cst0:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode
+    %cst1:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 1, implicit $exec, implicit $mode
+    %add0:vgpr_32 = V_ADD_U32_e32 %cst0, %cst1, implicit $exec
 
-    undef %multidefDontDie.sub0:vreg_64 = IMPLICIT_DEF
-    %multidefDontDie.sub1:vreg_64 = IMPLICIT_DEF
-    
+    undef %multidefIndep.sub0:vreg_64 = IMPLICIT_DEF
+    %multidefIndep.sub1:vreg_64 = IMPLICIT_DEF
+
   bb.1:
     %cst2:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 2, implicit $exec, implicit $mode
     undef %multidef.sub0:vreg_64 = IMPLICIT_DEF
-    %multidef.sub1:vreg_64 = V_ADD_U32_e32 %addDie, %multidefDontDie.sub1, implicit $exec
-    %add:vgpr_32 = V_ADD_U32_e32 %multidef.sub0, %multidefDontDie.sub0, implicit $exec
-    
+    %multidef.sub1:vreg_64 = V_ADD_U32_e32 %add0, %multidefIndep.sub1, implicit $exec
+    %add1:vgpr_32 = V_ADD_U32_e32 %multidef.sub0, %multidefIndep.sub0, implicit $exec
+
   bb.2:
-    S_NOP 0, implicit %cst2, implicit %add
+    S_NOP 0, implicit %cst2, implicit %add1
     S_ENDPGM 0
 )MIR";
-  ProcessMIRFn PreRemat = [this](MachineFunction &MF, LiveIntervals &LIS) {
-    MachineBasicBlock &MBB0 = *MF.getBlockNumbered(1);
-    MachineInstr &Sub0Def = *std::next(MBB0.begin());
-    MachineInstr &Sub1Def = *std::next(Sub0Def.getIterator());
+  MachineInstr *Sub0Def = nullptr, *Sub1Def = nullptr;
+  ProcessMIRFn PreRemat = [&](MachineFunction &MF, LiveIntervals &LIS) {
+    MachineBasicBlock &MBB1 = *MF.getBlockNumbered(1);
+    Sub0Def = &*std::next(MBB1.begin());
+    Sub1Def = &*std::next(Sub0Def->getIterator());
 
     // Flip %multidef's subdefinition order. After the move, the definitions
     // look like:
     // undef %multidef.sub1:vreg_64 = ...
     // undef %multidef.sub0:vreg_64 = ...
-    moveMIAndAdjustLiveness(Sub0Def.getIterator(), Sub1Def, LIS);
+    moveMIAndAdjustLiveness(Sub0Def->getIterator(), *Sub1Def, LIS);
   };
 
   rematerializerTest(
       MIRBody,
-      [](RematerializerWrapper &RW) {
+      [&](RematerializerWrapper &RW) {
         Rollbacker Rollback;
         RW->addListener(&Rollback);
 
         Rematerializer::DependencyReuseInfo DRI;
         const unsigned MBB0 = 0, MBB1 = 1, MBB2 = 2;
-        const RegisterIdx Cst1Die = 1, AddDie = 2, MultidefDontDie = 3,
-                          Cst2 = 4, Add = 5;
+        const RegisterIdx Cst1 = 1, Add0 = 2, MultidefIndep = 3, Cst2 = 4,
+                          Add1 = 5;
         ASSERT_EQ(RW->getNumRegs(), 6U);
 
-        // Rematerialize %addDie along with %cst0Die right after %cst2.
-        RW->rematerializeToRegion(AddDie, MBB1, DRI.reuse(Cst1Die));
+        // The never read sub1 definition of %multidef was moved to a fresh
+        // register. Independent sub-registers of %multidefIndep, whose values
+        // are all read, are left untouched.
+        const Register MultidefReg = Sub0Def->getOperand(0).getReg();
+        EXPECT_NE(Sub1Def->getOperand(0).getReg(), MultidefReg);
+        EXPECT_TRUE(Sub1Def->getOperand(0).isDead());
+        const Register MultidefIndepReg = RW->getReg(MultidefIndep).getDefReg();
+        for (const MachineInstr *DefMI : RW->getReg(MultidefIndep).Defs)
+          EXPECT_EQ(DefMI->getOperand(0).getReg(), MultidefIndepReg);
+
+        // Rematerialize %add0 along with %cst0 right after %cst2.
+        RW->rematerializeToRegion(Add0, MBB1, DRI.reuse(Cst1));
         RW.moveMIs(MBB0, MBB1, 2);
 
-        // %cst2 and %add are moved to their using region.
+        // %cst2 and %add1 are moved to their using region. No MI is deleted
+        // in the process.
         RW->rematerializeToRegion(Cst2, MBB2, DRI.clear());
-        RW->rematerializeToRegion(Add, MBB2,
-                                  DRI.clear().reuse(MultidefDontDie));
+        RW->rematerializeToRegion(Add1, MBB2, DRI.clear().reuse(MultidefIndep));
         RW.moveMIs(MBB1, MBB2, 2);
-
-        // The rematerialization of %add makes %multidef.sub1 become a dead def.
-        // It is deleted along with %addDie, %cst1Die, and %cst0Die, which in
-        // turn no longer have any uses. These are rematerializable registers
-        // that become "permanently dead" in the rematerializer's nomenclature.
-        RW.removeMIs(MBB1, 3);
-        RW.removeMIs(MBB0, 1);
         ASSERT_REGION_SIZES();
 
-        // We are mostly interested in %cst2 being re-created correctly. When
-        // it was rematerialized it was followed by rematerializations that have
-        // now been permanently deleted (which cannot therefore be rolled back),
-        // and by an unrematerializable MI that has also been permanently
-        // deleted. It should be re-created at the beginning of its block, as it
-        // was initially.
+        // Roll everything back.
         Rollback.rollback(*RW);
         EXPECT_EQ(RW->getReg(Cst2).getFirstDef(),
                   &*RW.MF.getBlockNumbered(1)->begin());
-        RW.moveMIs(MBB2, MBB1, 2);
+        RW.moveMIs(MBB2, MBB1, 2).moveMIs(MBB1, MBB0, 2);
         ASSERT_REGION_SIZES();
+      },
+      PreRemat);
+}
+
+/// A never read definition of an unrematerializable register cannot be moved
+/// to a fresh register when it is tied to a use of the register, since the use
+/// reads the register's previous value. Registers depending on it are not
+/// rematerializable.
+TEST_F(RematerializerTest, UnreadTiedDef) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    %src:vgpr_32 = IMPLICIT_DEF
+    undef %0.sub0:vreg_64 = IMPLICIT_DEF
+    %0.sub1:vreg_64 = V_MOV_B32_e32 0, implicit $exec
+    %0.sub1:vreg_64 = nofpexcept V_FMAC_F32_e32 %src, %src, %0.sub1, implicit $mode, implicit $exec
+    %1:vgpr_32 = V_ADD_U32_e32 %0.sub0, %0.sub0, implicit $exec
+
+  bb.1:
+    S_NOP 0, implicit %src, implicit %1
+    S_ENDPGM 0
+)MIR";
+  MachineInstr *Sub0Def = nullptr, *TiedDef = nullptr;
+  ProcessMIRFn PreRemat = [&](MachineFunction &MF, LiveIntervals &LIS) {
+    MachineBasicBlock &MBB0 = *MF.getBlockNumbered(0);
+    Sub0Def = &*std::next(MBB0.begin());
+    MachineInstr &MovDef = *std::next(Sub0Def->getIterator());
+    TiedDef = &*std::next(MovDef.getIterator());
+    MachineInstr &Add = *std::next(TiedDef->getIterator());
+
+    // Move the sub0 definition right before the add. The sub1 move definition
+    // no longer reads any lane, which the scheduler reflects by marking it
+    // undef. After the move, the definitions look like:
+    // undef %0.sub1:vreg_64 = V_MOV_B32_e32 ...
+    // %0.sub1:vreg_64 = V_FMAC_F32_e32 ..., %0.sub1(tied-def 0), ...
+    // undef %0.sub0:vreg_64 = IMPLICIT_DEF
+    moveMIAndAdjustLiveness(Add.getIterator(), *Sub0Def, LIS);
+    adjustLaneLiveness(MovDef, LIS);
+    ASSERT_TRUE(MovDef.getOperand(0).isUndef());
+
+    // The tied sub1 definition is never read, but %0's main range still
+    // considers its value live until the sub0 definition.
+    const LiveInterval &LI = LIS.getInterval(Sub0Def->getOperand(0).getReg());
+    SlotIndex TiedDefDead = LIS.getInstructionIndex(*TiedDef).getDeadSlot();
+    ASSERT_TRUE(LI.liveAt(TiedDefDead));
+    ASSERT_TRUE(none_of(LI.subranges(), [&](const LiveInterval::SubRange &SR) {
+      return SR.liveAt(TiedDefDead);
+    }));
+  };
+
+  rematerializerTest(
+      MIRBody,
+      [&](RematerializerWrapper &RW) {
+        // Only %src should be rematerializable. %1 depends on %0, which cannot
+        // be sanitized.
+        ASSERT_EQ(RW->getNumRegs(), 1U);
+        EXPECT_EQ(RW->getReg(0).getDefReg(), TiedDef->getOperand(1).getReg());
+
+        // The MIR is left untouched.
+        const Register Reg0 = Sub0Def->getOperand(0).getReg();
+        EXPECT_EQ(TiedDef->getOperand(0).getReg(), Reg0);
+        EXPECT_FALSE(TiedDef->getOperand(0).isDead());
+      },
+      PreRemat);
+}
+
+/// Marking a sub-register definition undef at the start of a join block can
+/// leave a PHI value in the main range that no instruction reads. The values it
+/// joins may only be connected through it, so removing it could split the
+/// interval. Registers depending on it are not rematerializable.
+TEST_F(RematerializerTest, UnreadPHIDef) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    successors: %bb.1, %bb.2
+    undef %0.sub1:vreg_64 = IMPLICIT_DEF
+    S_NOP 0, implicit %0.sub1
+    S_CBRANCH_SCC0 %bb.2, implicit undef $scc
+
+  bb.1:
+    successors: %bb.2
+    undef %0.sub1:vreg_64 = IMPLICIT_DEF
+    S_NOP 0, implicit %0.sub1
+
+  bb.2:
+    successors: %bb.3
+    %0.sub0:vreg_64 = IMPLICIT_DEF
+    %1:vgpr_32 = V_ADD_U32_e32 %0.sub0, %0.sub0, implicit $exec
+    S_BRANCH %bb.3
+
+  bb.3:
+    S_NOP 0, implicit %1
+    S_ENDPGM 0
+)MIR";
+  MachineInstr *Sub0Def = nullptr;
+  ProcessMIRFn PreRemat = [&](MachineFunction &MF, LiveIntervals &LIS) {
+    MachineBasicBlock &MBB2 = *MF.getBlockNumbered(2);
+    Sub0Def = &*MBB2.begin();
+
+    // The sub0 definition reads the register's previous value in the main
+    // range, so the latter has a PHI value at the start of bb.2. No lane is
+    // live into bb.2 though, which the scheduler reflects by marking the sub0
+    // definition undef. The PHI value is then never read.
+    adjustLaneLiveness(*Sub0Def, LIS);
+    ASSERT_TRUE(Sub0Def->getOperand(0).isUndef());
+
+    const LiveInterval &LI = LIS.getInterval(Sub0Def->getOperand(0).getReg());
+    SlotIndex MBB2Start = LIS.getMBBStartIdx(&MBB2);
+    const VNInfo *PHIVNI = LI.getVNInfoAt(MBB2Start);
+    ASSERT_TRUE(PHIVNI && PHIVNI->isPHIDef());
+    ASSERT_TRUE(none_of(LI.subranges(), [&](const LiveInterval::SubRange &SR) {
+      return SR.liveAt(MBB2Start);
+    }));
+  };
+
+  rematerializerTest(
+      MIRBody,
+      [&](RematerializerWrapper &RW) {
+        // %1 depends on %0, whose unread PHI value cannot be removed.
+        ASSERT_EQ(RW->getNumRegs(), 0U);
+
+        // %0's interval is left untouched.
+        const LiveInterval &LI =
+            RW.LIS.getInterval(Sub0Def->getOperand(0).getReg());
+        const VNInfo *PHIVNI =
+            LI.getVNInfoAt(RW.LIS.getMBBStartIdx(Sub0Def->getParent()));
+        EXPECT_TRUE(PHIVNI && PHIVNI->isPHIDef());
       },
       PreRemat);
 }
@@ -1002,9 +1150,10 @@ TEST_F(RematerializerTest, Rollback) {
   });
 }
 
-/// Checks that rollback re-creates MIs at correct positions when the order of
-/// register deletions forces the re-creation logic to iterate through multiple
-/// deleted registers' respective insert position to find a valid one.
+/// Checks that rollback re-creates MIs at correct positions for every order in
+/// which adjacent registers can be deleted, including when a register's
+/// re-creation position is the definition of another register deleted after
+/// it.
 TEST_F(RematerializerTest, RollbackInvalidInsertPos) {
   StringRef MIRBody = R"MIR(
   bb.0:
@@ -1095,7 +1244,7 @@ TEST_F(RematerializerTest, RollbackNextPosIsRemat) {
   bb.0:
     %0:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode
     %1:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 1, implicit $exec, implicit $mode
-    
+
   bb.1:
     %2:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 2, implicit $exec, implicit $mode
     S_NOP 0, implicit %0
@@ -1161,5 +1310,505 @@ TEST_F(RematerializerTest, RollbackNextPosIsRemat) {
     // The rematerialization of %1 was recorded so is rolled back, %3 is
     // re-created before the S_NOP in its region.
     ExpectSeq(RW->getReg(Cst3).getFirstDef(), Nop2);
+  });
+}
+
+/// The rollbacker used to re-create a register at a correct IR position but an
+/// incorrect rematerialization region in a situation where two successive
+/// regions with no gap in-between them would see the last instruction of the
+/// first region be rematerialized at the beginning of the second region. Here,
+/// %cst initially in the top region would end up in the bottom region after
+/// rematerialization before S_NOP and rollback, failing the last assert.
+TEST_F(RematerializerTest, RollbackZeroGapRegion) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    %cst:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode
+    S_NOP 0, implicit %cst
+    S_ENDPGM 0
+)MIR";
+  // The two regions are directly adjacent (zero gap): the first ends on the
+  // S_NOP where the second (containing %cst's only user) begins.
+  BuildRegionsFn BuildRegions =
+      [](MachineFunction &MF,
+         SmallVectorImpl<Rematerializer::RegionBoundaries> &Regions) {
+        MachineBasicBlock &MBB0 = *MF.getBlockNumbered(0);
+        MachineInstr *Nop = &*std::next(MBB0.begin());
+        MachineInstr *EndPgm = &*std::prev(MBB0.end());
+        Regions.push_back({MBB0.begin(), Nop->getIterator()});
+        Regions.push_back({Nop->getIterator(), EndPgm->getIterator()});
+      };
+
+  rematerializerTest(
+      MIRBody,
+      [&](RematerializerWrapper &RW) {
+        Rematerializer::DependencyReuseInfo DRI;
+        Rollbacker Rollback;
+        RW->addListener(&Rollback);
+
+        const unsigned MBB0Top = 0, MBB0Bot = 1;
+        const RegisterIdx Cst = 0;
+
+        ASSERT_EQ(RW->getRegion(MBB0Top).second, RW->getRegion(MBB0Bot).first);
+        ASSERT_REGION_SIZES();
+
+        RegisterIdx R1 = RW->rematerializeToRegion(Cst, MBB0Bot, DRI);
+        RW.removeMIs(MBB0Top, 1).addMIs(MBB0Bot, 1);
+        ASSERT_REGION_SIZES();
+
+        // Rematerialize the rematerialization in the same region. This deletes
+        // %cst's re-creation position (the first rematerialization), which the
+        // rollbacker re-creates before re-creating %cst.
+        RW->rematerializeToRegion(R1, MBB0Bot, DRI.clear());
+        ASSERT_REGION_SIZES();
+
+        // Rolling back must leave region sizes and boundaries identical to the
+        // beginning.
+        Rollback.rollback(*RW);
+        RW.addMIs(MBB0Top, 1).removeMIs(MBB0Bot, 1);
+        ASSERT_REGION_SIZES();
+        ASSERT_EQ(RW->getRegion(MBB0Top).second, RW->getRegion(MBB0Bot).first);
+      },
+      doNothing, BuildRegions);
+}
+
+/// Same as RollbackZeroGapRegion, but with two registers of different origins.
+/// %0 is rematerialized to the bottom region first, then %1, then both are
+/// rolled back.
+TEST_F(RematerializerTest, RollbackZeroGapRegionTwoOrigins) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    %0:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode
+    %1:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 1, implicit $exec, implicit $mode
+    S_NOP 0, implicit %0, implicit %1
+    S_ENDPGM 0
+)MIR";
+  BuildRegionsFn BuildRegions =
+      [](MachineFunction &MF,
+         SmallVectorImpl<Rematerializer::RegionBoundaries> &Regions) {
+        MachineBasicBlock &MBB0 = *MF.getBlockNumbered(0);
+        MachineInstr *Nop = &*std::next(MBB0.begin(), 2);
+        MachineInstr *EndPgm = &*std::prev(MBB0.end());
+        Regions.push_back({MBB0.begin(), Nop->getIterator()});
+        Regions.push_back({Nop->getIterator(), EndPgm->getIterator()});
+      };
+
+  rematerializerTest(
+      MIRBody,
+      [&](RematerializerWrapper &RW) {
+        Rematerializer::DependencyReuseInfo DRI;
+        Rollbacker Rollback;
+        RW->addListener(&Rollback);
+
+        const unsigned MBB0Top = 0, MBB0Bot = 1;
+        const RegisterIdx Cst0 = 0, Cst1 = 1;
+        ASSERT_REGION_SIZES();
+
+        // Rematerialize both %0 and %1 to the bottom region.
+        RW->rematerializeToRegion(Cst0, MBB0Bot, DRI);
+        RW.removeMIs(MBB0Top, 1).addMIs(MBB0Bot, 1);
+        ASSERT_REGION_SIZES();
+        RW->rematerializeToRegion(Cst1, MBB0Bot, DRI.clear());
+        RW.removeMIs(MBB0Top, 1).addMIs(MBB0Bot, 1);
+        ASSERT_REGION_SIZES();
+
+        // Rolling back must leave region sizes and boundaries identical to the
+        // beginning.
+        Rollback.rollback(*RW);
+        RW.addMIs(MBB0Top, 2).removeMIs(MBB0Bot, 2);
+        ASSERT_REGION_SIZES();
+        ASSERT_EQ(RW->getRegion(MBB0Top).second, RW->getRegion(MBB0Bot).first);
+      },
+      doNothing, BuildRegions);
+}
+
+/// %1 depends on %0. %1 is rematerialized to the bottom region with %0 reused,
+/// then %0 is rematerialized to the bottom region. Rollback must re-create
+/// both registers in the top region.
+TEST_F(RematerializerTest, RollbackZeroGapRegionDependentOrigins) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    %0:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode
+    %1:vgpr_32 = V_ADD_U32_e32 %0, %0, implicit $exec
+    S_NOP 0, implicit %1
+    S_ENDPGM 0
+)MIR";
+  BuildRegionsFn BuildRegions =
+      [](MachineFunction &MF,
+         SmallVectorImpl<Rematerializer::RegionBoundaries> &Regions) {
+        MachineBasicBlock &MBB0 = *MF.getBlockNumbered(0);
+        MachineInstr *Nop = &*std::next(MBB0.begin(), 2);
+        MachineInstr *EndPgm = &*std::prev(MBB0.end());
+        Regions.push_back({MBB0.begin(), Nop->getIterator()});
+        Regions.push_back({Nop->getIterator(), EndPgm->getIterator()});
+      };
+
+  rematerializerTest(
+      MIRBody,
+      [&](RematerializerWrapper &RW) {
+        Rematerializer::DependencyReuseInfo DRI;
+        Rollbacker Rollback;
+        RW->addListener(&Rollback);
+
+        const unsigned MBB0Top = 0, MBB0Bot = 1;
+        const RegisterIdx Cst0 = 0, Add1 = 1;
+        ASSERT_REGION_SIZES();
+
+        RW->rematerializeToRegion(Add1, MBB0Bot, DRI.reuse(Cst0));
+        RW.removeMIs(MBB0Top, 1).addMIs(MBB0Bot, 1);
+        ASSERT_REGION_SIZES();
+        RW->rematerializeToRegion(Cst0, MBB0Bot, DRI.clear());
+        RW.removeMIs(MBB0Top, 1).addMIs(MBB0Bot, 1);
+        ASSERT_REGION_SIZES();
+
+        Rollback.rollback(*RW);
+        RW.addMIs(MBB0Top, 2).removeMIs(MBB0Bot, 2);
+        ASSERT_REGION_SIZES();
+        ASSERT_EQ(RW->getRegion(MBB0Top).second, RW->getRegion(MBB0Bot).first);
+      },
+      doNothing, BuildRegions);
+}
+
+/// Rematerializes a rematerialization of a register with a dependency. %1 is
+/// first moved to bb.1, then from bb.1 to bb.2. The dependency is
+/// rematerialized along with the register both times in the first round, and is
+/// only rematerialized the first time in the second round. Rollback must
+/// restore the original MIR in both cases.
+TEST_F(RematerializerTest, RollbackRematOfRematWithDependency) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    %0:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode
+    %1:vgpr_32 = V_ADD_U32_e32 %0, %0, implicit $exec
+    S_NOP 0
+
+  bb.1:
+    S_NOP 0
+
+  bb.2:
+    S_NOP 0, implicit %1
+    S_ENDPGM 0
+)MIR";
+  rematerializerTest(MIRBody, [](RematerializerWrapper &RW) {
+    Rematerializer::DependencyReuseInfo DRI;
+    Rollbacker Rollback;
+    RW->addListener(&Rollback);
+
+    const unsigned MBB1 = 1, MBB2 = 2;
+    const RegisterIdx Cst0 = 0, Add1 = 1;
+    MachineInstr &NopMBB1 = *RW.MF.getBlockNumbered(MBB1)->begin();
+    MachineInstr &NopMBB2 = *RW.MF.getBlockNumbered(MBB2)->begin();
+
+    auto CheckRollbackRestoresOriginalState = [&]() {
+      Rollback.rollback(*RW);
+      // Region sizes were never updated so this checks that all regions have
+      // the same number of instructions as in the beginning.
+      ASSERT_REGION_SIZES();
+      EXPECT_TRUE(RW->getReg(Cst0).isAlive());
+      EXPECT_TRUE(RW->getReg(Add1).isAlive());
+      EXPECT_EQ(RW->getReg(Add1).Dependencies[0], Cst0);
+    };
+
+    // Rematerialize %1 to MBB1 then to MBB2 along with its dependency both
+    // times.
+    RegisterIdx RematAdd1 =
+        RW->rematerializeToPos(Add1, MBB1, NopMBB1.getIterator(), DRI.clear());
+    RW->transferUser(Add1, RematAdd1, MBB2, NopMBB2);
+
+    RegisterIdx RematCst0 = RW->getReg(RematAdd1).Dependencies[0];
+    RW->rematerializeToRegion(RematAdd1, MBB2, DRI.clear());
+    CheckRollbackRestoresOriginalState();
+
+    // Rematerialize %1 to MBB1 along with its dependency then to MBB2 without
+    // its dependency, which stays in MBB1.
+    RematAdd1 =
+        RW->rematerializeToPos(Add1, MBB1, NopMBB1.getIterator(), DRI.clear());
+    RW->transferUser(Add1, RematAdd1, MBB2, NopMBB2);
+    RematCst0 = RW->getReg(RematAdd1).Dependencies[0];
+    RW->rematerializeToRegion(RematAdd1, MBB2, DRI.clear().reuse(RematCst0));
+    CheckRollbackRestoresOriginalState();
+  });
+}
+
+/// Rematerializing %0 to bb.1 makes original register %1 depend on a
+/// rematerialization of %0, and deletes %0. %1 is then rematerialized to bb.2,
+/// reusing its dependency in the first round and rematerializing it in the
+/// second round (which deletes the first rematerialization of %0). Rollback
+/// must make %1 depend on %0 again in both cases.
+TEST_F(RematerializerTest, RollbackOrigDependsOnRemat) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    %0:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode
+    S_NOP 0
+
+  bb.1:
+    %1:vgpr_32 = V_ADD_U32_e32 %0, %0, implicit $exec
+    S_NOP 0
+
+  bb.2:
+    S_NOP 0, implicit %1
+    S_ENDPGM 0
+)MIR";
+  rematerializerTest(MIRBody, [](RematerializerWrapper &RW) {
+    Rematerializer::DependencyReuseInfo DRI;
+    Rollbacker Rollback;
+    RW->addListener(&Rollback);
+
+    const unsigned MBB1 = 1, MBB2 = 2;
+    const RegisterIdx Cst0 = 0, Add1 = 1;
+
+    auto CheckRollbackRestoresOriginalState = [&]() {
+      Rollback.rollback(*RW);
+      // Region sizes were never updated so this checks that all regions have
+      // the same number of instructions as in the beginning.
+      ASSERT_REGION_SIZES();
+      EXPECT_TRUE(RW->getReg(Cst0).isAlive());
+      EXPECT_TRUE(RW->getReg(Add1).isAlive());
+      EXPECT_EQ(RW->getReg(Add1).Dependencies[0], Cst0);
+    };
+
+    // Rematerialize %0 to MBB1, then %1 to MBB2 re-using the rematerialization
+    // of %0.
+    RegisterIdx RematCst0 = RW->rematerializeToRegion(Cst0, MBB1, DRI.clear());
+    RW->rematerializeToRegion(Add1, MBB2, DRI.clear().reuse(RematCst0));
+    CheckRollbackRestoresOriginalState();
+
+    // Rematerialize %0 to MBB1, then %1 to MBB2 along with the
+    // rematerialization of %0.
+    RematCst0 = RW->rematerializeToRegion(Cst0, MBB1, DRI.clear());
+    RW->rematerializeToRegion(Add1, MBB2, DRI.clear());
+    CheckRollbackRestoresOriginalState();
+  });
+}
+
+/// %0 is a dependency of both %1 and %2. %1 is rematerialized to bb.1 along
+/// with %0, then %2 is rematerialized to bb.1 using the rematerialization of %0
+/// created for %1, deleting %0. Rollback must make both %1 and %2 depend on %0
+/// again.
+TEST_F(RematerializerTest, RollbackSharedDependency) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    %0:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode
+    %1:vgpr_32 = V_ADD_U32_e32 %0, %0, implicit $exec
+    %2:vgpr_32 = V_ADD_U32_e32 %0, %0, implicit $exec
+    S_NOP 0
+
+  bb.1:
+    S_NOP 0, implicit %1, implicit %2
+    S_ENDPGM 0
+)MIR";
+  rematerializerTest(MIRBody, [](RematerializerWrapper &RW) {
+    Rematerializer::DependencyReuseInfo DRI;
+    Rollbacker Rollback;
+    RW->addListener(&Rollback);
+
+    const unsigned MBB1 = 1;
+    const RegisterIdx Cst0 = 0, Add1 = 1, Add2 = 2;
+
+    // Rematerialize %0 and %1 to MBB1. %0 is still used by %2 so it is not
+    // deleted.
+    RegisterIdx RematAdd1 = RW->rematerializeToRegion(Add1, MBB1, DRI.clear());
+    RegisterIdx RematCst0 = RW->getReg(RematAdd1).Dependencies[0];
+    // Rematerialize %2 to MBB1. %2's rematerialization uses the existing
+    // rematerialization of %0, so %0 loses its last user and is deleted.
+    RW->rematerializeToRegion(Add2, MBB1,
+                              DRI.clear().useRemat(Cst0, RematCst0));
+
+    Rollback.rollback(*RW);
+    ASSERT_REGION_SIZES();
+    EXPECT_TRUE(RW->getReg(Cst0).isAlive());
+    EXPECT_TRUE(RW->getReg(Add1).isAlive());
+    EXPECT_TRUE(RW->getReg(Add2).isAlive());
+    EXPECT_EQ(RW->getReg(Add1).Dependencies[0], Cst0);
+    EXPECT_EQ(RW->getReg(Add2).Dependencies[0], Cst0);
+  });
+}
+
+/// Region upper bounds are exclusive and may be non-terminator MIs. The
+/// rematerializer used to consider them part of the region they bound, making
+/// registers they define rematerializable. Rematerializing such a register
+/// would delete the region's upper bound, which was never updated.
+TEST_F(RematerializerTest, RegionEndNotRematerializable) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    %0:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode
+    %split:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 1, implicit $exec, implicit $mode
+    %1:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 2, implicit $exec, implicit $mode
+
+  bb.1:
+    S_NOP 0, implicit %0, implicit %1, implicit %split
+    S_ENDPGM 0
+)MIR";
+
+  // %split's defining MI splits bb.0 into two regions.
+  BuildRegionsFn BuildRegions =
+      [&](MachineFunction &MF,
+          SmallVectorImpl<Rematerializer::RegionBoundaries> &Regions) {
+        MachineBasicBlock::iterator MBB0Start = MF.getBlockNumbered(0)->begin();
+        MachineBasicBlock::iterator MBB1Start = MF.getBlockNumbered(1)->begin();
+        MachineBasicBlock::iterator SplitDef = std::next(MBB0Start);
+        Regions.push_back({MBB0Start, SplitDef});
+        Regions.push_back({std::next(SplitDef), MF.getBlockNumbered(0)->end()});
+        Regions.push_back({MBB1Start, std::next(MBB1Start)});
+      };
+
+  rematerializerTest(
+      MIRBody,
+      [&](RematerializerWrapper &RW) {
+        Rematerializer::DependencyReuseInfo DRI;
+        const unsigned MBB0Top = 0, MBB0Bot = 1, MBB1 = 2;
+        const RegisterIdx Cst0 = 0, Cst1 = 1;
+
+        MachineBasicBlock::iterator SplitDef =
+            std::next(RW.MF.getBlockNumbered(0)->begin());
+
+        // %split is defined at the upper bound of the first region, so it is
+        // not part of any region and must not be rematerializable.
+        ASSERT_EQ(RW->getNumRegs(), 2U);
+        ASSERT_EQ(RW->getRegion(MBB0Top).second, SplitDef);
+        ASSERT_REGION_SIZES();
+
+        // Rematerializing the other registers empties both regions in bb.0.
+        // The first region must still be bounded by %split's defining MI.
+        RW->rematerializeToRegion(Cst0, MBB1, DRI);
+        RW->rematerializeToRegion(Cst1, MBB1, DRI.clear());
+        RW.moveMIs(MBB0Top, MBB1, 1).moveMIs(MBB0Bot, MBB1, 1);
+        ASSERT_EQ(RW->getRegion(MBB0Top).second, SplitDef);
+        ASSERT_REGION_SIZES();
+      },
+      /*PreRemat=*/doNothing, BuildRegions);
+}
+
+/// Checks that never read definitions which are excluded from regions are
+/// sanitized as well, without affecting region boundaries.
+TEST_F(RematerializerTest, UnreadDefOutsideRegions) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    %cst:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode
+    undef %multidef.sub0:vreg_64 = IMPLICIT_DEF
+    %multidef.sub1:vreg_64 = IMPLICIT_DEF
+    %add:vgpr_32 = V_ADD_U32_e32 %multidef.sub0, %multidef.sub0, implicit $exec
+
+  bb.1:
+    S_NOP 0, implicit %cst, implicit %add
+    S_ENDPGM 0
+)MIR";
+  MachineInstr *Sub1Def = nullptr, *Sub0Def = nullptr;
+  ProcessMIRFn PreRemat = [&](MachineFunction &MF, LiveIntervals &LIS) {
+    MachineBasicBlock &MBB0 = *MF.getBlockNumbered(0);
+    Sub0Def = &*std::next(MBB0.begin());
+    Sub1Def = &*std::next(Sub0Def->getIterator());
+
+    // Flip %multidef's subdefinition order (see UnreadSubRegDef), making the
+    // sub1 definition never read.
+    moveMIAndAdjustLiveness(Sub0Def->getIterator(), *Sub1Def, LIS);
+  };
+  // The never read sub1 definition of %multidef splits bb.0 into two regions
+  // and is excluded from both.
+  BuildRegionsFn BuildRegions =
+      [&](MachineFunction &MF,
+          SmallVectorImpl<Rematerializer::RegionBoundaries> &Regions) {
+        MachineBasicBlock &MBB0 = *MF.getBlockNumbered(0);
+        MachineBasicBlock &MBB1 = *MF.getBlockNumbered(1);
+        Regions.push_back({MBB0.begin(), Sub1Def->getIterator()});
+        Regions.push_back({std::next(Sub1Def->getIterator()), MBB0.end()});
+        Regions.push_back({MBB1.begin(), std::prev(MBB1.end())});
+      };
+
+  rematerializerTest(
+      MIRBody,
+      [&](RematerializerWrapper &RW) {
+        Rematerializer::DependencyReuseInfo DRI;
+        const unsigned MBB0Top = 0, MBB0Bot = 1, MBB1 = 2;
+        const RegisterIdx Add = 1;
+
+        // Only %cst and %add are rematerializable.
+        ASSERT_EQ(RW->getNumRegs(), 2U);
+        EXPECT_NE(Sub1Def->getOperand(0).getReg(),
+                  Sub0Def->getOperand(0).getReg());
+        EXPECT_TRUE(Sub1Def->getOperand(0).isDead());
+
+        // Rematerializing %add to bb.1 leaves the sub1 definition in place.
+        RW->rematerializeToRegion(Add, MBB1, DRI);
+        RW.moveMIs(MBB0Bot, MBB1, 1);
+        EXPECT_EQ(RW->getRegion(MBB0Top).second, Sub1Def->getIterator());
+        EXPECT_EQ(RW->getRegion(MBB0Bot).first, Sub0Def->getIterator());
+        ASSERT_REGION_SIZES();
+      },
+      PreRemat, BuildRegions);
+}
+
+/// Rematerializing a register to a position before the current start of a
+/// region must also recede the directly adjacent, preceding region's upper
+/// bound to the exact same new position, not one instruction further back.
+TEST_F(RematerializerTest, ZeroGapRegionRematRecedesBound) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    %cst:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode
+    %keep:vgpr_32 = V_ADD_U32_e32 %cst, %cst, implicit $exec
+    S_NOP 0, implicit %keep
+    S_ENDPGM 0
+)MIR";
+  // The two regions are directly adjacent: the first ends exactly where the
+  // second (containing %keep's definition) begins.
+  BuildRegionsFn BuildRegions =
+      [](MachineFunction &MF,
+         SmallVectorImpl<Rematerializer::RegionBoundaries> &Regions) {
+        MachineBasicBlock &MBB0 = *MF.getBlockNumbered(0);
+        MachineInstr *Keep = &*std::next(MBB0.begin());
+        MachineInstr *EndPgm = &*std::prev(MBB0.end());
+        Regions.push_back({MBB0.begin(), Keep->getIterator()});
+        Regions.push_back({Keep->getIterator(), EndPgm->getIterator()});
+      };
+
+  rematerializerTest(
+      MIRBody,
+      [&](RematerializerWrapper &RW) {
+        Rematerializer::DependencyReuseInfo DRI;
+        const unsigned MBB0Top = 0, MBB0Bot = 1;
+        const RegisterIdx Cst = 0;
+
+        ASSERT_EQ(RW->getRegion(MBB0Top).second, RW->getRegion(MBB0Bot).first);
+        ASSERT_REGION_SIZES();
+
+        // Rematerializing %cst to the second region inserts the new copy
+        // right before %keep, i.e. exactly at the shared boundary. The first
+        // region loses its only (now dead) instruction, and the second
+        // region's lower bound recedes to the new copy. The first region's
+        // upper bound must recede to the exact same position, not any
+        // further back, or it will wrongly exclude its own remaining content.
+        RW->rematerializeToRegion(Cst, MBB0Bot, DRI);
+        RW.removeMIs(MBB0Top, 1).addMIs(MBB0Bot, 1);
+        ASSERT_EQ(RW->getRegion(MBB0Top).second, RW->getRegion(MBB0Bot).first);
+        ASSERT_REGION_SIZES();
+      },
+      doNothing, BuildRegions);
+}
+
+/// The rematerializer used to not recede the beginning of a region that starts
+/// with a debug instruction when rematerializing right before it. Consequently,
+/// the rematerialized definition of %0 would not be part of the MBB1 region and
+/// last assert would fail.
+TEST_F(RematerializerTest, RecedeRegionBeginBeforeDebug) {
+  StringRef MIRBody = R"MIR(
+  bb.0:
+    %0:vgpr_32 = nofpexcept V_CVT_I32_F64_e32 0, implicit $exec, implicit $mode
+
+  bb.1:
+    DBG_PHI $vgpr0, 1
+    S_NOP 0, implicit %0
+    S_ENDPGM 0
+)MIR";
+  rematerializerTest(MIRBody, [](RematerializerWrapper &RW) {
+    Rematerializer::DependencyReuseInfo DRI;
+
+    const unsigned MBB1 = 1;
+    const RegisterIdx Cst0 = 0;
+    ASSERT_EQ(RW->getNumRegs(), 1U);
+    ASSERT_REGION_SIZES();
+
+    MachineBasicBlock::iterator StartMBB1 = RW->getRegion(MBB1).first;
+    EXPECT_TRUE(StartMBB1->isDebugInstr());
+    RW->rematerializeToPos(Cst0, MBB1, StartMBB1, DRI);
+    RW.addMIs(MBB1, 1);
+    ASSERT_REGION_SIZES();
   });
 }

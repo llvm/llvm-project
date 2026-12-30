@@ -72,3 +72,122 @@ func.func @dim_unranked(%t: tensor<*xi32>) -> index {
   %1 = test.reflect_bounds %0 : index
   return %1 : index
 }
+
+// -----
+
+// CHECK-LABEL: @extract_from_elements
+// CHECK: %[[op:.+]] = tensor.extract
+// CHECK: %[[ret:.+]] = test.reflect_bounds <umin = 2 : index, umax = 7 : index, smin = 2 : index, smax = 7 : index> %[[op]]
+// CHECK: return %[[ret]]
+func.func @extract_from_elements(%i: index) -> index {
+  %0 = test.with_bounds <umin = 2 : index, umax = 3 : index, smin = 2 : index, smax = 3 : index> : index
+  %1 = test.with_bounds <umin = 5 : index, umax = 7 : index, smin = 5 : index, smax = 7 : index> : index
+  %2 = tensor.from_elements %0, %1 : tensor<2xindex>
+  %3 = tensor.extract %2[%i] : tensor<2xindex>
+  %4 = test.reflect_bounds %3 : index
+  return %4 : index
+}
+
+// -----
+
+// Ranges propagate through elementwise arith ops on rank-0 tensors.
+
+// CHECK-LABEL: @extract_rank0_arith
+// CHECK: %[[op:.+]] = tensor.extract
+// CHECK: %[[ret:.+]] = test.reflect_bounds <umin = 3 : index, umax = 4 : index, smin = 3 : index, smax = 4 : index> %[[op]]
+// CHECK: return %[[ret]]
+func.func @extract_rank0_arith() -> index {
+  %c1 = arith.constant dense<1> : tensor<index>
+  %0 = test.with_bounds <umin = 2 : index, umax = 3 : index, smin = 2 : index, smax = 3 : index> : index
+  %1 = tensor.from_elements %0 : tensor<index>
+  %2 = arith.addi %1, %c1 : tensor<index>
+  %3 = tensor.extract %2[] : tensor<index>
+  %4 = test.reflect_bounds %3 : index
+  return %4 : index
+}
+
+// -----
+
+// CHECK-LABEL: @extract_insert_splat
+// CHECK: %[[op:.+]] = tensor.extract
+// CHECK: %[[ret:.+]] = test.reflect_bounds <umin = 1 : index, umax = 12 : index, smin = 1 : index, smax = 12 : index> %[[op]]
+// CHECK: return %[[ret]]
+func.func @extract_insert_splat(%i: index, %j: index, %n: index) -> index {
+  %0 = test.with_bounds <umin = 1 : index, umax = 2 : index, smin = 1 : index, smax = 2 : index> : index
+  %1 = test.with_bounds <umin = 10 : index, umax = 12 : index, smin = 10 : index, smax = 12 : index> : index
+  %2 = tensor.splat %0[%n] : tensor<?xindex>
+  %3 = tensor.insert %1 into %2[%i] : tensor<?xindex>
+  %4 = tensor.extract %3[%j] : tensor<?xindex>
+  %5 = test.reflect_bounds %4 : index
+  return %5 : index
+}
+
+// -----
+
+// Materialize constant ranges as dense constants only for statically shaped
+// tensors.
+
+// CHECK-LABEL: @splat_constant
+// CHECK-DAG: %[[static:.+]] = arith.constant dense<3> : tensor<4xi32>
+// CHECK-DAG: %[[dynamic:.+]] = tensor.splat
+// CHECK: return %[[static]], %[[dynamic]]
+func.func @splat_constant(%n: index) -> (tensor<4xi32>, tensor<?xi32>) {
+  %c3 = arith.constant 3 : i32
+  %0 = tensor.splat %c3 : tensor<4xi32>
+  %1 = tensor.splat %c3[%n] : tensor<?xi32>
+  return %0, %1 : tensor<4xi32>, tensor<?xi32>
+}
+
+// -----
+
+// CHECK-LABEL: @from_elements_empty
+// CHECK: %[[op:.+]] = tensor.extract
+// CHECK: %[[ret:.+]] = test.reflect_bounds <umin = 0 : ui8, umax = 255 : ui8, smin = -128 : si8, smax = 127 : si8> %[[op]]
+// CHECK: return %[[ret]]
+func.func @from_elements_empty(%i: index) -> i8 {
+  %0 = tensor.from_elements : tensor<0xi8>
+  %1 = tensor.extract %0[%i] : tensor<0xi8>
+  %2 = test.reflect_bounds %1 : i8
+  return %2 : i8
+}
+
+// -----
+
+// Tensors with non-integer/index elements (e.g., vectors) fall back to the
+// maximal range instead of forwarding ranges of mismatched bitwidth.
+
+// CHECK-LABEL: @tensor_of_vector
+// CHECK: %[[e0:.+]] = tensor.extract
+// CHECK: %[[e1:.+]] = tensor.extract
+// CHECK: %[[e2:.+]] = tensor.extract
+// CHECK: %[[sum0:.+]] = arith.addi %[[e0]], %[[e1]] : vector<2xi32>
+// CHECK: %[[sum1:.+]] = arith.addi %[[sum0]], %[[e2]] : vector<2xi32>
+// CHECK: return %[[sum1]]
+func.func @tensor_of_vector(%t: tensor<4xvector<2xi32>>, %i: index) -> vector<2xi32> {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant dense<1> : vector<2xi32>
+  %0 = tensor.splat %c1 : tensor<4xvector<2xi32>>
+  %1 = tensor.insert %c1 into %t[%i] : tensor<4xvector<2xi32>>
+  %2 = tensor.from_elements %c1 : tensor<1xvector<2xi32>>
+  %e0 = tensor.extract %0[%i] : tensor<4xvector<2xi32>>
+  %e1 = tensor.extract %1[%i] : tensor<4xvector<2xi32>>
+  %e2 = tensor.extract %2[%c0] : tensor<1xvector<2xi32>>
+  %sum0 = arith.addi %e0, %e1 : vector<2xi32>
+  %sum1 = arith.addi %sum0, %e2 : vector<2xi32>
+  return %sum1 : vector<2xi32>
+}
+
+// -----
+
+// Non-signless integer tensors cannot materialize as arith.constant, so the
+// pass leaves them unchanged and converges.
+
+// CHECK-LABEL: @splat_unsigned
+// CHECK: %[[c:.+]] = "test.constant"() <{value = 3 : ui32}> : () -> ui32
+// CHECK: %[[s:.+]] = tensor.splat %[[c]] : tensor<4xui32>
+// CHECK: return %[[s]]
+func.func @splat_unsigned() -> tensor<4xui32> {
+  %0 = test.with_bounds <umin = 3 : ui32, umax = 3 : ui32, smin = 3 : si32, smax = 3 : si32> : ui32
+  %1 = tensor.splat %0 : tensor<4xui32>
+  return %1 : tensor<4xui32>
+}

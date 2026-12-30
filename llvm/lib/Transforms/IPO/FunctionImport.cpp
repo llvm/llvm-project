@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/IPO/FunctionImport.h"
+#include "IPOOptions.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
@@ -18,6 +19,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Analysis/CtxProfAnalysis.h"
 #include "llvm/Bitcode/BitcodeReader.h"
 #include "llvm/IR/AutoUpgrade.h"
 #include "llvm/IR/Constants.h"
@@ -85,120 +87,7 @@ STATISTIC(NumLiveSymbols, "Number of live symbols in index");
 namespace llvm {
 extern cl::opt<bool> AlwaysRenamePromotedLocals;
 
-cl::opt<bool>
-    ForceImportAll("force-import-all", cl::init(false), cl::Hidden,
-                   cl::desc("Import functions with noinline attribute"));
-
-/// Limit on instruction count of imported functions.
-static cl::opt<unsigned> ImportInstrLimit(
-    "import-instr-limit", cl::init(100), cl::Hidden, cl::value_desc("N"),
-    cl::desc("Only import functions with less than N instructions"));
-
-static cl::opt<int> ImportCutoff(
-    "import-cutoff", cl::init(-1), cl::Hidden, cl::value_desc("N"),
-    cl::desc("Only import first N functions if N>=0 (default -1)"));
-
-static cl::opt<float>
-    ImportInstrFactor("import-instr-evolution-factor", cl::init(0.7),
-                      cl::Hidden, cl::value_desc("x"),
-                      cl::desc("As we import functions, multiply the "
-                               "`import-instr-limit` threshold by this factor "
-                               "before processing newly imported functions"));
-
-static cl::opt<float> ImportHotInstrFactor(
-    "import-hot-evolution-factor", cl::init(1.0), cl::Hidden,
-    cl::value_desc("x"),
-    cl::desc("As we import functions called from hot callsite, multiply the "
-             "`import-instr-limit` threshold by this factor "
-             "before processing newly imported functions"));
-
-static cl::opt<float> ImportHotMultiplier(
-    "import-hot-multiplier", cl::init(10.0), cl::Hidden, cl::value_desc("x"),
-    cl::desc("Multiply the `import-instr-limit` threshold for hot callsites"));
-
-static cl::opt<float> ImportCriticalMultiplier(
-    "import-critical-multiplier", cl::init(100.0), cl::Hidden,
-    cl::value_desc("x"),
-    cl::desc(
-        "Multiply the `import-instr-limit` threshold for critical callsites"));
-
-// FIXME: This multiplier was not really tuned up.
-static cl::opt<float> ImportColdMultiplier(
-    "import-cold-multiplier", cl::init(0), cl::Hidden, cl::value_desc("N"),
-    cl::desc("Multiply the `import-instr-limit` threshold for cold callsites"));
-
-static cl::opt<bool> PrintImports("print-imports", cl::init(false), cl::Hidden,
-                                  cl::desc("Print imported functions"));
-
-static cl::opt<bool> PrintImportFailures(
-    "print-import-failures", cl::init(false), cl::Hidden,
-    cl::desc("Print information for functions rejected for importing"));
-
-static cl::opt<bool> ComputeDead("compute-dead", cl::init(true), cl::Hidden,
-                                 cl::desc("Compute dead symbols"));
-
-static cl::opt<bool> EnableImportMetadata(
-    "enable-import-metadata", cl::init(false), cl::Hidden,
-    cl::desc("Enable import metadata like 'thinlto_src_module' and "
-             "'thinlto_src_file'"));
-
-/// Summary file to use for function importing when using -function-import from
-/// the command line.
-static cl::opt<std::string>
-    SummaryFile("summary-file",
-                cl::desc("The summary file to use for function importing."));
-
-/// Used when testing importing from distributed indexes via opt
-// -function-import.
-static cl::opt<bool>
-    ImportAllIndex("import-all-index",
-                   cl::desc("Import all external functions in index."));
-
-/// This is a test-only option.
-/// If this option is enabled, the ThinLTO indexing step will import each
-/// function declaration as a fallback. In a real build this may increase ram
-/// usage of the indexing step unnecessarily.
-/// TODO: Implement selective import (based on combined summary analysis) to
-/// ensure the imported function has a use case in the postlink pipeline.
-static cl::opt<bool> ImportDeclaration(
-    "import-declaration", cl::init(false), cl::Hidden,
-    cl::desc("If true, import function declaration as fallback if the function "
-             "definition is not imported."));
-
-/// Pass a workload description file - an example of workload would be the
-/// functions executed to satisfy a RPC request. A workload is defined by a root
-/// function and the list of functions that are (frequently) needed to satisfy
-/// it. The module that defines the root will have all those functions imported.
-/// The file contains a JSON dictionary. The keys are root functions, the values
-/// are lists of functions to import in the module defining the root. It is
-/// assumed -funique-internal-linkage-names was used, thus ensuring function
-/// names are unique even for local linkage ones.
-static cl::opt<std::string> WorkloadDefinitions(
-    "thinlto-workload-def",
-    cl::desc("Pass a workload definition. This is a file containing a JSON "
-             "dictionary. The keys are root functions, the values are lists of "
-             "functions to import in the module defining the root. It is "
-             "assumed -funique-internal-linkage-names was used, to ensure "
-             "local linkage functions have unique names. For example: \n"
-             "{\n"
-             "  \"rootFunction_1\": [\"function_to_import_1\", "
-             "\"function_to_import_2\"], \n"
-             "  \"rootFunction_2\": [\"function_to_import_3\", "
-             "\"function_to_import_4\"] \n"
-             "}"),
-    cl::Hidden);
-
-extern cl::opt<std::string> UseCtxProfile;
-
-static cl::opt<bool> CtxprofMoveRootsToOwnModule(
-    "thinlto-move-ctxprof-trees",
-    cl::desc("Move contextual profiling roots and the graphs under them in "
-             "their own module."),
-    cl::Hidden, cl::init(false));
-
 extern cl::list<GlobalValue::GUID> MoveSymbolGUID;
-
-extern cl::opt<bool> EnableMemProfContextDisambiguation;
 } // end namespace llvm
 
 // Load lazily a module from \p FileName in \p Context.
@@ -295,13 +184,19 @@ static auto qualifyCalleeCandidates(
       });
 }
 
+static StringRef getOutputSectionName(const ModuleSummaryIndex &Index,
+                                      GlobalValue::GUID GUID) {
+  auto It = Index.sectionInfos().find(GUID);
+  return It == Index.sectionInfos().end() ? StringRef()
+                                          : It->second.OutputSectionName;
+}
+
 /// Given a list of possible callee implementation for a call site, select one
 /// that fits the \p Threshold for function definition import. If none are
 /// found, the Reason will give the last reason for the failure (last, in the
-/// order of CalleeSummaryList entries). While looking for a callee definition,
-/// sets \p TooLargeOrNoInlineSummary to the last seen too-large or noinline
-/// candidate; other modules may want to know the function summary or
-/// declaration even if a definition is not needed.
+/// order of CalleeSummaryList entries). If no definition can be imported,
+/// sets \p SummaryForDeclImport to the last legal candidate whose declaration
+/// may still be needed. \p AllowNoInline accepts noinline candidates.
 ///
 /// FIXME: select "best" instead of first that fits. But what is "best"?
 /// - The smallest: more likely to be inlined.
@@ -311,13 +206,15 @@ static auto qualifyCalleeCandidates(
 /// - One that has PGO data attached.
 /// - [insert you fancy metric here]
 static const GlobalValueSummary *
-selectCallee(const ModuleSummaryIndex &Index,
+selectCallee(const IPOOptions &Opts, const ModuleSummaryIndex &Index,
              ArrayRef<std::unique_ptr<GlobalValueSummary>> CalleeSummaryList,
              unsigned Threshold, StringRef CallerModulePath,
-             const GlobalValueSummary *&TooLargeOrNoInlineSummary,
-             FunctionImporter::ImportFailureReason &Reason) {
-  // Records the last summary with reason noinline or too-large.
-  TooLargeOrNoInlineSummary = nullptr;
+             StringRef CallerOutputSection, GlobalValue::GUID CalleeGUID,
+             const GlobalValueSummary *&SummaryForDeclImport,
+             FunctionImporter::ImportFailureReason &Reason, bool AllowNoInline,
+             bool &RejectedDueToDifferentOutputSections) {
+  // Records the last summary that is eligible for a declaration import.
+  SummaryForDeclImport = nullptr;
   auto QualifiedCandidates =
       qualifyCalleeCandidates(Index, CalleeSummaryList, CallerModulePath);
   for (auto QualifiedValue : QualifiedCandidates) {
@@ -331,17 +228,35 @@ selectCallee(const ModuleSummaryIndex &Index,
     // Don't bother importing the definition if the chance of inlining it is
     // not high enough (except under `--force-import-all`).
     if ((Summary->instCount() > Threshold) && !Summary->fflags().AlwaysInline &&
-        !ForceImportAll) {
-      TooLargeOrNoInlineSummary = Summary;
+        !Opts.force_import_all) {
+      SummaryForDeclImport = Summary;
       Reason = FunctionImporter::ImportFailureReason::TooLarge;
       continue;
     }
 
-    // Don't bother importing the definition if we can't inline it anyway.
-    if (Summary->fflags().NoInline && !ForceImportAll) {
-      TooLargeOrNoInlineSummary = Summary;
+    // Don't bother importing the definition if we can't inline it anyway,
+    // unless the caller requested it for another reason.
+    if (Summary->fflags().NoInline && !Opts.force_import_all &&
+        !AllowNoInline) {
+      SummaryForDeclImport = Summary;
       Reason = FunctionImporter::ImportFailureReason::NoInline;
       continue;
+    }
+
+    // Unless forced, the inliner rejects calls across linker output sections,
+    // except for always-inline functions. Don't import a definition that
+    // cannot be inlined into this caller.
+    if (!Index.sectionInfos().empty()) {
+      GlobalValue::GUID CandidateGUID = CalleeGUID;
+      if (auto *AS = dyn_cast<AliasSummary>(QualifiedValue.second))
+        CandidateGUID = AS->getAliaseeGUID();
+      if (!Opts.force_import_all && !Summary->fflags().AlwaysInline &&
+          CallerOutputSection != getOutputSectionName(Index, CandidateGUID)) {
+        SummaryForDeclImport = Summary;
+        Reason = FunctionImporter::ImportFailureReason::DifferentOutputSections;
+        RejectedDueToDifferentOutputSections = true;
+        continue;
+      }
     }
 
     return Summary;
@@ -351,7 +266,8 @@ selectCallee(const ModuleSummaryIndex &Index,
 
 namespace {
 
-using EdgeInfo = std::tuple<const FunctionSummary *, unsigned /* Threshold */>;
+using EdgeInfo =
+    std::tuple<const FunctionSummary *, ValueInfo, unsigned /* Threshold */>;
 
 } // anonymous namespace
 
@@ -404,6 +320,7 @@ FunctionImporter::ImportMapTy::getImportType(StringRef FromModule,
 /// Import globals referenced by a function or other globals that are being
 /// imported, if importing such global is possible.
 class GlobalsImporter final {
+  const IPOOptions &Opts;
   const ModuleSummaryIndex &Index;
   const GVSummaryMapTy &DefinedGVSummaries;
   function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
@@ -473,7 +390,7 @@ class GlobalsImporter final {
                                            Summary.modulePath()) ||
             !Index.canImportGlobalVar(GVS, /* AnalyzeRefs */ true,
                                       CanImportDecl)) {
-          if (ImportDeclaration && CanImportDecl)
+          if (Opts.import_declaration && CanImportDecl)
             ImportList.maybeAddDeclaration(RefSummary->modulePath(),
                                            VI.getGUID());
 
@@ -506,12 +423,13 @@ class GlobalsImporter final {
 
 public:
   GlobalsImporter(
-      const ModuleSummaryIndex &Index, const GVSummaryMapTy &DefinedGVSummaries,
+      const IPOOptions &Opts, const ModuleSummaryIndex &Index,
+      const GVSummaryMapTy &DefinedGVSummaries,
       function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
           IsPrevailing,
       FunctionImporter::ImportMapTy &ImportList,
       DenseMap<StringRef, FunctionImporter::ExportSetTy> *ExportLists)
-      : Index(Index), DefinedGVSummaries(DefinedGVSummaries),
+      : Opts(Opts), Index(Index), DefinedGVSummaries(DefinedGVSummaries),
         IsPrevailing(IsPrevailing), ImportList(ImportList),
         ExportLists(ExportLists) {}
 
@@ -528,13 +446,14 @@ static const char *getFailureName(FunctionImporter::ImportFailureReason Reason);
 /// Determine the list of imports and exports for each module.
 class ModuleImportsManager {
   void computeImportForFunction(
-      const FunctionSummary &Summary, unsigned Threshold,
-      const GVSummaryMapTy &DefinedGVSummaries,
+      const FunctionSummary &Summary, StringRef CallerOutputSection,
+      unsigned Threshold, const GVSummaryMapTy &DefinedGVSummaries,
       SmallVectorImpl<EdgeInfo> &Worklist, GlobalsImporter &GVImporter,
       FunctionImporter::ImportMapTy &ImportList,
       FunctionImporter::ImportThresholdsTy &ImportThresholds);
 
 protected:
+  const IPOOptions &Opts;
   function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
       IsPrevailing;
   const ModuleSummaryIndex &Index;
@@ -547,11 +466,13 @@ protected:
   DenseMap<StringRef, FunctionImporter::ExportSetTy> RequiredDeclExports;
 
   ModuleImportsManager(
+      const IPOOptions &Opts,
       function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
           IsPrevailing,
       const ModuleSummaryIndex &Index,
       DenseMap<StringRef, FunctionImporter::ExportSetTy> *ExportLists = nullptr)
-      : IsPrevailing(IsPrevailing), Index(Index), ExportLists(ExportLists) {}
+      : Opts(Opts), IsPrevailing(IsPrevailing), Index(Index),
+        ExportLists(ExportLists) {}
   virtual bool canImport(ValueInfo VI) { return true; }
 
   /// Import a declaration of the callee \p VI of a call edge requiring a
@@ -594,7 +515,8 @@ public:
                          FunctionImporter::ImportMapTy &ImportList);
 
   static std::unique_ptr<ModuleImportsManager>
-  create(function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
+  create(const IPOOptions &Opts, StringRef CtxProfile,
+         function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
              IsPrevailing,
          const ModuleSummaryIndex &Index,
          DenseMap<StringRef, FunctionImporter::ExportSetTy> *ExportLists =
@@ -620,7 +542,7 @@ class WorkloadImportsManager : public ModuleImportsManager {
                          StringRef ModName,
                          FunctionImporter::ImportMapTy &ImportList) override {
     StringRef Filename = ModName;
-    if (CtxprofMoveRootsToOwnModule) {
+    if (Opts.thinlto_move_ctxprof_trees) {
       Filename = sys::path::filename(ModName);
       // Drop the file extension.
       Filename = Filename.substr(0, Filename.find_last_of('.'));
@@ -636,8 +558,8 @@ class WorkloadImportsManager : public ModuleImportsManager {
     LLVM_DEBUG(dbgs() << "[Workload] " << ModName
                       << " contains the root(s) of context(s).\n");
 
-    GlobalsImporter GVI(Index, DefinedGVSummaries, IsPrevailing, ImportList,
-                        ExportLists);
+    GlobalsImporter GVI(Opts, Index, DefinedGVSummaries, IsPrevailing,
+                        ImportList, ExportLists);
     auto &ValueInfos = SetIter->second;
     for (auto &VI : llvm::make_early_inc_range(ValueInfos)) {
       auto It = DefinedGVSummaries.find(VI.getGUID());
@@ -734,7 +656,7 @@ class WorkloadImportsManager : public ModuleImportsManager {
     // Since the workload def uses names, we need a quick lookup
     // name->ValueInfo.
     StringMap<ValueInfo> NameToValueInfo;
-    StringSet<> AmbiguousNames;
+    [[maybe_unused]] StringSet<> AmbiguousNames;
     for (auto &I : Index) {
       ValueInfo VI = Index.getValueInfo(I);
       if (!NameToValueInfo.insert(std::make_pair(VI.name(), VI)).second)
@@ -748,7 +670,7 @@ class WorkloadImportsManager : public ModuleImportsManager {
       });
     };
     std::error_code EC;
-    auto BufferOrErr = MemoryBuffer::getFileOrSTDIN(WorkloadDefinitions);
+    auto BufferOrErr = MemoryBuffer::getFileOrSTDIN(Opts.thinlto_workload_def);
     if (std::error_code EC = BufferOrErr.getError()) {
       report_fatal_error("Failed to open context file");
       return;
@@ -803,9 +725,9 @@ class WorkloadImportsManager : public ModuleImportsManager {
     }
   }
 
-  void loadFromCtxProf() {
+  void loadFromCtxProf(StringRef CtxProfile) {
     std::error_code EC;
-    auto BufferOrErr = MemoryBuffer::getFileOrSTDIN(UseCtxProfile);
+    auto BufferOrErr = MemoryBuffer::getFileOrSTDIN(CtxProfile);
     if (std::error_code EC = BufferOrErr.getError()) {
       report_fatal_error("Failed to open contextual profile file");
       return;
@@ -839,7 +761,7 @@ class WorkloadImportsManager : public ModuleImportsManager {
       }
       std::string RootDefiningModule =
           RootVI.getSummaryList().front()->modulePath().str();
-      if (CtxprofMoveRootsToOwnModule) {
+      if (Opts.thinlto_move_ctxprof_trees) {
         RootDefiningModule = std::to_string(RootGuid);
         LLVM_DEBUG(
             dbgs() << "[Workload] Moving " << RootGuid
@@ -862,18 +784,19 @@ class WorkloadImportsManager : public ModuleImportsManager {
 
 public:
   WorkloadImportsManager(
+      const IPOOptions &Opts, StringRef CtxProfile,
       function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
           IsPrevailing,
       const ModuleSummaryIndex &Index,
       DenseMap<StringRef, FunctionImporter::ExportSetTy> *ExportLists)
-      : ModuleImportsManager(IsPrevailing, Index, ExportLists) {
-    if (UseCtxProfile.empty() == WorkloadDefinitions.empty()) {
+      : ModuleImportsManager(Opts, IsPrevailing, Index, ExportLists) {
+    if (CtxProfile.empty() == Opts.thinlto_workload_def.empty()) {
       report_fatal_error(
           "Pass only one of: -thinlto-pgo-ctx-prof or -thinlto-workload-def");
       return;
     }
-    if (!UseCtxProfile.empty())
-      loadFromCtxProf();
+    if (!CtxProfile.empty())
+      loadFromCtxProf(CtxProfile);
     else
       loadFromJson();
     LLVM_DEBUG({
@@ -890,18 +813,19 @@ public:
 };
 
 std::unique_ptr<ModuleImportsManager> ModuleImportsManager::create(
+    const IPOOptions &Opts, StringRef CtxProfile,
     function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
         IsPrevailing,
     const ModuleSummaryIndex &Index,
     DenseMap<StringRef, FunctionImporter::ExportSetTy> *ExportLists) {
-  if (WorkloadDefinitions.empty() && UseCtxProfile.empty()) {
+  if (Opts.thinlto_workload_def.empty() && CtxProfile.empty()) {
     LLVM_DEBUG(dbgs() << "[Workload] Using the regular imports manager.\n");
     return std::unique_ptr<ModuleImportsManager>(
-        new ModuleImportsManager(IsPrevailing, Index, ExportLists));
+        new ModuleImportsManager(Opts, IsPrevailing, Index, ExportLists));
   }
   LLVM_DEBUG(dbgs() << "[Workload] Using the contextual imports manager.\n");
-  return std::make_unique<WorkloadImportsManager>(IsPrevailing, Index,
-                                                  ExportLists);
+  return std::make_unique<WorkloadImportsManager>(
+      Opts, CtxProfile, IsPrevailing, Index, ExportLists);
 }
 
 static const char *
@@ -923,6 +847,8 @@ getFailureName(FunctionImporter::ImportFailureReason Reason) {
     return "NotEligible";
   case FunctionImporter::ImportFailureReason::NoInline:
     return "NoInline";
+  case FunctionImporter::ImportFailureReason::DifferentOutputSections:
+    return "DifferentOutputSections";
   }
   llvm_unreachable("invalid reason");
 }
@@ -931,8 +857,8 @@ getFailureName(FunctionImporter::ImportFailureReason Reason) {
 /// imported functions and the symbols they reference in their source module as
 /// exported from their source module.
 void ModuleImportsManager::computeImportForFunction(
-    const FunctionSummary &Summary, const unsigned Threshold,
-    const GVSummaryMapTy &DefinedGVSummaries,
+    const FunctionSummary &Summary, StringRef CallerOutputSection,
+    const unsigned Threshold, const GVSummaryMapTy &DefinedGVSummaries,
     SmallVectorImpl<EdgeInfo> &Worklist, GlobalsImporter &GVImporter,
     FunctionImporter::ImportMapTy &ImportList,
     FunctionImporter::ImportThresholdsTy &ImportThresholds) {
@@ -947,21 +873,27 @@ void ModuleImportsManager::computeImportForFunction(
     // callee exported from its defining module) if its definition is not
     // imported. This is the case when the edge was marked as requiring a
     // declaration import (e.g. for MemProf ICP), or when declaration imports
-    // are enabled via -import-declaration for an indirect call edge, since the
-    // backend may then promote the indirect call to the imported declaration
-    // (e.g. regular ICP under -icp-allow-decls), which requires that the
-    // callee not be internalized. Callees of direct calls don't need to be
-    // exported here, since they are either referenced directly from the
-    // destination module, in which case they are already treated as visible
-    // outside their defining module, or from an imported definition, in which
-    // case they are marked exported in ComputeCrossModuleImport.
+    // are enabled for an indirect call edge (via -import-declaration, or via
+    // -import-declaration-for-indirect-calls for edges at least as hot as
+    // -import-declaration-for-indirect-calls-min-hotness), since the backend
+    // may then promote the indirect call to the imported declaration (e.g.
+    // regular ICP under -icp-allow-decls), which requires that the callee not
+    // be internalized. Callees of direct calls don't need to be exported here,
+    // since they are either referenced directly from the destination module,
+    // in which case they are already treated as visible outside their
+    // defining module, or from an imported definition, in which case they are
+    // marked exported in ComputeCrossModuleImport.
     const bool RequiresDeclImport =
         Edge.second.requiresDeclImport() ||
-        (ImportDeclaration && Edge.second.hasIndirectCall());
+        (Edge.second.hasIndirectCall() &&
+         (Opts.import_declaration ||
+          (Opts.import_declaration_for_indirect_calls &&
+           Edge.second.getHotness() >=
+               Opts.import_declaration_for_indirect_calls_min_hotness)));
 
-    if (ImportCutoff >= 0 && ImportCount >= ImportCutoff) {
-      LLVM_DEBUG(dbgs() << "ignored! import-cutoff value of " << ImportCutoff
-                        << " reached.\n");
+    if (Opts.import_cutoff >= 0 && ImportCount >= Opts.import_cutoff) {
+      LLVM_DEBUG(dbgs() << "ignored! import-cutoff value of "
+                        << Opts.import_cutoff << " reached.\n");
       // Still import a declaration if one is required, as that doesn't
       // affect the import cutoff count.
       if (RequiresDeclImport && !DefinedGVSummaries.count(VI.getGUID()))
@@ -986,13 +918,13 @@ void ModuleImportsManager::computeImportForFunction(
       continue;
     }
 
-    auto GetBonusMultiplier = [](CalleeInfo::HotnessType Hotness) -> float {
+    auto GetBonusMultiplier = [&](CalleeInfo::HotnessType Hotness) -> float {
       if (Hotness == CalleeInfo::HotnessType::Hot)
-        return ImportHotMultiplier;
+        return Opts.import_hot_multiplier;
       if (Hotness == CalleeInfo::HotnessType::Cold)
-        return ImportColdMultiplier;
+        return Opts.import_cold_multiplier;
       if (Hotness == CalleeInfo::HotnessType::Critical)
-        return ImportCriticalMultiplier;
+        return Opts.import_critical_multiplier;
       return 1.0;
     };
 
@@ -1010,6 +942,9 @@ void ModuleImportsManager::computeImportForFunction(
         Edge.second.getHotness() == CalleeInfo::HotnessType::Hot;
     bool IsCriticalCallsite =
         Edge.second.getHotness() == CalleeInfo::HotnessType::Critical;
+    // A critical edge requests the import explicitly, so it may import a
+    // noinline callee that a non-critical edge rejected at a higher threshold.
+    bool AllowNoInline = IsCriticalCallsite && Opts.import_critical_noinline;
 
     const FunctionSummary *ResolvedCalleeSummary = nullptr;
     if (CalleeSummary) {
@@ -1030,11 +965,12 @@ void ModuleImportsManager::computeImportForFunction(
     } else {
       // If we already rejected importing a callee at the same or higher
       // threshold, don't waste time calling selectCallee.
-      if (PreviouslyVisited && NewThreshold <= ProcessedThreshold) {
+      if (PreviouslyVisited && NewThreshold <= ProcessedThreshold &&
+          !AllowNoInline) {
         LLVM_DEBUG(
             dbgs() << "ignored! Target was already rejected with Threshold "
             << ProcessedThreshold << "\n");
-        if (PrintImportFailures) {
+        if (Opts.print_import_failures) {
           assert(FailureInfo &&
                  "Expected FailureInfo for previously rejected candidate");
           FailureInfo->Attempts++;
@@ -1049,11 +985,14 @@ void ModuleImportsManager::computeImportForFunction(
 
       FunctionImporter::ImportFailureReason Reason{};
 
-      // `SummaryForDeclImport` is an summary eligible for declaration import.
+      // `SummaryForDeclImport` is a summary of an importable declaration, used
+      // if the definition cannot be imported.
       const GlobalValueSummary *SummaryForDeclImport = nullptr;
-      CalleeSummary =
-          selectCallee(Index, VI.getSummaryList(), NewThreshold,
-                       Summary.modulePath(), SummaryForDeclImport, Reason);
+      bool RejectedDueToDifferentOutputSections = false;
+      CalleeSummary = selectCallee(
+          Opts, Index, VI.getSummaryList(), NewThreshold, Summary.modulePath(),
+          CallerOutputSection, VI.getGUID(), SummaryForDeclImport, Reason,
+          AllowNoInline, RejectedDueToDifferentOutputSections);
       if (!CalleeSummary) {
         // There isn't a callee for definition import but one for declaration
         // import.
@@ -1061,7 +1000,7 @@ void ModuleImportsManager::computeImportForFunction(
           if (RequiresDeclImport)
             // This also marks the callee exported.
             addRequiredDeclaration(VI, SummaryForDeclImport, ImportList);
-          else if (ImportDeclaration)
+          else if (Opts.import_declaration)
             // Not exported, see the comments where RequiresDeclImport is set.
             ImportList.maybeAddDeclaration(SummaryForDeclImport->modulePath(),
                                            VI.getGUID());
@@ -1070,8 +1009,9 @@ void ModuleImportsManager::computeImportForFunction(
         // we would have already inserted with NewThreshold above). Also
         // update failure info if requested.
         if (PreviouslyVisited) {
-          ProcessedThreshold = NewThreshold;
-          if (PrintImportFailures) {
+          ProcessedThreshold =
+              std::max<float>(ProcessedThreshold, NewThreshold);
+          if (Opts.print_import_failures) {
             assert(FailureInfo &&
                    "Expected FailureInfo for previously rejected candidate");
             FailureInfo->Reason = Reason;
@@ -1079,13 +1019,17 @@ void ModuleImportsManager::computeImportForFunction(
             FailureInfo->MaxHotness =
                 std::max(FailureInfo->MaxHotness, Edge.second.getHotness());
           }
-        } else if (PrintImportFailures) {
+        } else if (Opts.print_import_failures) {
           assert(!FailureInfo &&
                  "Expected no FailureInfo for newly rejected candidate");
           FailureInfo = std::make_unique<FunctionImporter::ImportFailureInfo>(
               VI, Edge.second.getHotness(), Reason, 1);
         }
-        if (ForceImportAll) {
+        // A section mismatch depends on the caller, so don't cache this
+        // rejection for other callers of the same callee.
+        if (RejectedDueToDifferentOutputSections)
+          ImportThresholds.erase(IT.first);
+        if (Opts.force_import_all) {
           std::string Msg = std::string("Failed to import function ") +
                             VI.name().str() + " due to " +
                             getFailureName(Reason);
@@ -1101,11 +1045,14 @@ void ModuleImportsManager::computeImportForFunction(
         }
       }
 
+      ProcessedThreshold = std::max<float>(ProcessedThreshold, NewThreshold);
+
       // "Resolve" the summary
       CalleeSummary = CalleeSummary->getBaseObject();
       ResolvedCalleeSummary = cast<FunctionSummary>(CalleeSummary);
 
-      assert((ResolvedCalleeSummary->fflags().AlwaysInline || ForceImportAll ||
+      assert((ResolvedCalleeSummary->fflags().AlwaysInline ||
+              Opts.force_import_all ||
               (ResolvedCalleeSummary->instCount() <= NewThreshold)) &&
              "selectCallee() didn't honor the threshold");
 
@@ -1129,13 +1076,13 @@ void ModuleImportsManager::computeImportForFunction(
         (*ExportLists)[ExportModulePath].insert(VI);
     }
 
-    auto GetAdjustedThreshold = [](unsigned Threshold, bool IsHotCallsite) {
+    auto GetAdjustedThreshold = [&](unsigned Threshold, bool IsHotCallsite) {
       // Adjust the threshold for next level of imported functions.
       // The threshold is different for hot callsites because we can then
       // inline chains of hot calls.
       if (IsHotCallsite)
-        return Threshold * ImportHotInstrFactor;
-      return Threshold * ImportInstrFactor;
+        return Threshold * Opts.import_hot_evolution_factor;
+      return Threshold * Opts.import_instr_evolution_factor;
     };
 
     const auto AdjThreshold = GetAdjustedThreshold(Threshold, IsHotCallsite);
@@ -1143,7 +1090,7 @@ void ModuleImportsManager::computeImportForFunction(
     ImportCount++;
 
     // Insert the newly imported function to the worklist.
-    Worklist.emplace_back(ResolvedCalleeSummary, AdjThreshold);
+    Worklist.emplace_back(ResolvedCalleeSummary, VI, AdjThreshold);
   }
 }
 
@@ -1153,7 +1100,7 @@ void ModuleImportsManager::computeImportForModule(
   // Worklist contains the list of function imported in this module, for which
   // we will analyse the callees and may import further down the callgraph.
   SmallVector<EdgeInfo, 128> Worklist;
-  GlobalsImporter GVI(Index, DefinedGVSummaries, IsPrevailing, ImportList,
+  GlobalsImporter GVI(Opts, Index, DefinedGVSummaries, IsPrevailing, ImportList,
                       ExportLists);
   FunctionImporter::ImportThresholdsTy ImportThresholds;
 
@@ -1175,7 +1122,9 @@ void ModuleImportsManager::computeImportForModule(
       // Skip import for global variables
       continue;
     LLVM_DEBUG(dbgs() << "Initialize import for " << VI << "\n");
-    computeImportForFunction(*FuncSummary, ImportInstrLimit, DefinedGVSummaries,
+    computeImportForFunction(*FuncSummary,
+                             getOutputSectionName(Index, GVSummary.first),
+                             Opts.import_instr_limit, DefinedGVSummaries,
                              Worklist, GVI, ImportList, ImportThresholds);
   }
 
@@ -1183,15 +1132,18 @@ void ModuleImportsManager::computeImportForModule(
   while (!Worklist.empty()) {
     auto GVInfo = Worklist.pop_back_val();
     auto *Summary = std::get<0>(GVInfo);
-    auto Threshold = std::get<1>(GVInfo);
+    auto CallerOutputSection =
+        getOutputSectionName(Index, std::get<1>(GVInfo).getGUID());
+    auto Threshold = std::get<2>(GVInfo);
 
-    computeImportForFunction(*Summary, Threshold, DefinedGVSummaries, Worklist,
-                             GVI, ImportList, ImportThresholds);
+    computeImportForFunction(*Summary, CallerOutputSection, Threshold,
+                             DefinedGVSummaries, Worklist, GVI, ImportList,
+                             ImportThresholds);
   }
 
   // Print stats about functions considered but rejected for importing
   // when requested.
-  if (PrintImportFailures) {
+  if (Opts.print_import_failures) {
     dbgs() << "Missed imports into module " << ModName << "\n";
     for (auto &I : ImportThresholds) {
       auto &ProcessedThreshold = std::get<0>(I.second);
@@ -1346,13 +1298,17 @@ static bool checkVariableImport(
 
 /// Compute all the import and export for every module using the Index.
 void llvm::ComputeCrossModuleImport(
+    const cl::LibraryOptionsContext &LibraryOptions,
     const ModuleSummaryIndex &Index,
     const DenseMap<StringRef, GVSummaryMapTy> &ModuleToDefinedGVSummaries,
     function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
         isPrevailing,
     FunctionImporter::ImportListsTy &ImportLists,
     DenseMap<StringRef, FunctionImporter::ExportSetTy> &ExportLists) {
-  auto MIS = ModuleImportsManager::create(isPrevailing, Index, &ExportLists);
+  auto MIS = ModuleImportsManager::create(
+      LibraryOptions.get<IPOOptions>(),
+      CtxProfAnalysis::getUseCtxProfile(LibraryOptions), isPrevailing, Index,
+      &ExportLists);
   // For each module that has function defined, compute the import/export lists.
   for (const auto &DefinedGVSummaries : ModuleToDefinedGVSummaries) {
     auto &ImportList = ImportLists[DefinedGVSummaries.first];
@@ -1470,7 +1426,7 @@ static void dumpImportListForModule(const ModuleSummaryIndex &Index,
 /// \p ImportList will be populated with a map that can be passed to
 /// FunctionImporter::importFunctions() above (see description there).
 static void ComputeCrossModuleImportForModuleForTest(
-    StringRef ModulePath,
+    const IPOOptions &Opts, StringRef CtxProfile, StringRef ModulePath,
     function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
         isPrevailing,
     const ModuleSummaryIndex &Index,
@@ -1482,7 +1438,8 @@ static void ComputeCrossModuleImportForModuleForTest(
 
   // Compute the import list for this module.
   LLVM_DEBUG(dbgs() << "Computing import for Module '" << ModulePath << "'\n");
-  auto MIS = ModuleImportsManager::create(isPrevailing, Index);
+  auto MIS =
+      ModuleImportsManager::create(Opts, CtxProfile, isPrevailing, Index);
   MIS->computeImportForModule(FunctionSummaryMap, ModulePath, ImportList);
 
 #ifndef NDEBUG
@@ -1584,11 +1541,11 @@ void llvm::updateIndirectCalls(ModuleSummaryIndex &Index) {
 }
 
 void llvm::computeDeadSymbolsAndUpdateIndirectCalls(
-    ModuleSummaryIndex &Index,
+    const cl::LibraryOptionsContext &LibraryOptions, ModuleSummaryIndex &Index,
     const DenseSet<GlobalValue::GUID> &GUIDPreservedSymbols,
     function_ref<PrevailingType(GlobalValue::GUID)> isPrevailing) {
   assert(!Index.withGlobalValueDeadStripping());
-  if (!ComputeDead ||
+  if (!LibraryOptions.get<IPOOptions>().compute_dead ||
       // Don't do anything when nothing is live, this is friendly with tests.
       GUIDPreservedSymbols.empty()) {
     // Still need to update indirect calls.
@@ -1700,13 +1657,13 @@ void llvm::computeDeadSymbolsAndUpdateIndirectCalls(
 
 // Compute dead symbols and propagate constants in combined index.
 void llvm::computeDeadSymbolsWithConstProp(
-    ModuleSummaryIndex &Index,
+    const cl::LibraryOptionsContext &LibraryOptions, ModuleSummaryIndex &Index,
     const DenseSet<GlobalValue::GUID> &GUIDPreservedSymbols,
     function_ref<PrevailingType(GlobalValue::GUID)> isPrevailing,
     bool ImportEnabled) {
   llvm::TimeTraceScope timeScope("Drop dead symbols and propagate attributes");
-  computeDeadSymbolsAndUpdateIndirectCalls(Index, GUIDPreservedSymbols,
-                                           isPrevailing);
+  computeDeadSymbolsAndUpdateIndirectCalls(LibraryOptions, Index,
+                                           GUIDPreservedSymbols, isPrevailing);
   if (ImportEnabled)
     Index.propagateAttributes(GUIDPreservedSymbols);
 }
@@ -1857,6 +1814,9 @@ void llvm::thinLTOFinalizeInModule(Module &TheModule,
                                    bool PropagateAttrs) {
   llvm::TimeTraceScope timeScope("ThinLTO finalize in module");
   DenseSet<Comdat *> NonPrevailingComdats;
+  SmallPtrSet<const GlobalValue *, 4> IFuncResolvers;
+  for (const GlobalIFunc &I : TheModule.ifuncs())
+    IFuncResolvers.insert(I.getResolverFunction());
   auto FinalizeInModule = [&](GlobalValue &GV, bool Propagate = false) {
     // See if the global summary analysis computed a new resolved linkage.
     const auto &GS = DefinedGlobals.find(GV.getGUIDOrFallback());
@@ -1899,6 +1859,12 @@ void llvm::thinLTOFinalizeInModule(Module &TheModule,
       GV.setVisibility(GS->second->getVisibility());
 
     if (NewLinkage == GV.getLinkage())
+      return;
+
+    // An ifunc resolver must remain a definition for the linker, even when
+    // its copy is not prevailing.
+    if (GlobalValue::isAvailableExternallyLinkage(NewLinkage) &&
+        IFuncResolvers.contains(&GV))
       return;
 
     // Check for a non-prevailing def that has interposable linkage
@@ -1949,7 +1915,6 @@ void llvm::thinLTOFinalizeInModule(Module &TheModule,
   for (auto &GV : TheModule.aliases())
     FinalizeInModule(GV);
 
-  // For a non-prevailing comdat, all its members must be available_externally.
   // FinalizeInModule has handled non-local-linkage GlobalValues. Here we handle
   // local linkage GlobalValues.
   if (NonPrevailingComdats.empty())
@@ -1957,7 +1922,9 @@ void llvm::thinLTOFinalizeInModule(Module &TheModule,
   for (auto &GO : TheModule.global_objects()) {
     if (auto *C = GO.getComdat(); C && NonPrevailingComdats.count(C)) {
       GO.setComdat(nullptr);
-      GO.setLinkage(GlobalValue::AvailableExternallyLinkage);
+      // Avoid collateral demotion of ifunc resolvers.
+      if (!IFuncResolvers.contains(&GO))
+        GO.setLinkage(GlobalValue::AvailableExternallyLinkage);
     }
   }
   bool Changed;
@@ -2084,10 +2051,15 @@ static void protectImplicitRefGlobals(Module &M) {
     appendToCompilerUsed(M, ToProtect);
 }
 
+bool FunctionImporter::forceImportAll(const cl::LibraryOptionsContext &C) {
+  return C.get<IPOOptions>().force_import_all;
+}
+
 // Automatically import functions in Module \p DestModule based on the summaries
 // index.
 Expected<bool> FunctionImporter::importFunctions(
     Module &DestModule, const FunctionImporter::ImportMapTy &ImportList) {
+  const IPOOptions &Opts = getIPOOptions(DestModule);
   LLVM_DEBUG(dbgs() << "Starting import for Module "
                     << DestModule.getModuleIdentifier() << "\n");
   unsigned ImportedCount = 0, ImportedGVCount = 0;
@@ -2103,8 +2075,18 @@ Expected<bool> FunctionImporter::importFunctions(
 
   IRMover Mover(DestModule);
 
+  // Import from the source modules in module hash order. The IRMover appends
+  // imported globals and named metadata (e.g. llvm.linker.options) in import
+  // order, so this must not depend on the module paths, which the ThinLTO
+  // cache key (see computeLTOCacheKey) leaves out. Modules with the same hash
+  // keep the alphabetical order.
+  SmallVector<std::pair<ModuleHash, StringRef>, 0> SourceModules;
+  for (StringRef ModName : ImportList.getSourceModules())
+    SourceModules.emplace_back(Index.getModuleHash(ModName), ModName);
+  llvm::sort(SourceModules);
+
   // Do the actual import of functions now, one Module at a time
-  for (const auto &ModName : ImportList.getSourceModules()) {
+  for (const auto &[ModHash, ModName] : SourceModules) {
     llvm::TimeTraceScope timeScope("Import", ModName);
     // Get the module for the import
     Expected<std::unique_ptr<Module>> SrcModuleOrErr = ModuleLoader(ModName);
@@ -2146,7 +2128,8 @@ Expected<bool> FunctionImporter::importFunctions(
             return std::move(Err);
           // MemProf should match function's definition and summary,
           // 'thinlto_src_module' is needed.
-          if (EnableImportMetadata || EnableMemProfContextDisambiguation) {
+          if (Opts.enable_import_metadata ||
+              Opts.memprof_context_disambiguation) {
             // Add 'thinlto_src_module' and 'thinlto_src_file' metadata for
             // statistics and debugging.
             F.setMetadata(
@@ -2222,19 +2205,24 @@ Expected<bool> FunctionImporter::importFunctions(
                      << "Is importing aliasee fn " << GO->getGUIDOrFallback()
                      << " " << GO->getName() << " from "
                      << SrcModule->getSourceFileName() << "\n");
-          if (EnableImportMetadata || EnableMemProfContextDisambiguation) {
-            // Add 'thinlto_src_module' and 'thinlto_src_file' metadata for
-            // statistics and debugging.
+          if (Opts.enable_import_metadata ||
+              Opts.memprof_context_disambiguation) {
+            // Add 'thinlto_src_module', 'thinlto_src_file', and
+            // 'thinlto_alias_guid' metadata for statistics, debugging, and
+            // summary lookup (since Fn retains the aliasee's !guid metadata).
+            LLVMContext &Ctx = DestModule.getContext();
             Fn->setMetadata(
                 "thinlto_src_module",
-                MDNode::get(DestModule.getContext(),
-                            {MDString::get(DestModule.getContext(),
-                                           SrcModule->getModuleIdentifier())}));
+                MDNode::get(Ctx, {MDString::get(
+                                     Ctx, SrcModule->getModuleIdentifier())}));
             Fn->setMetadata(
                 "thinlto_src_file",
-                MDNode::get(DestModule.getContext(),
-                            {MDString::get(DestModule.getContext(),
-                                           SrcModule->getSourceFileName())}));
+                MDNode::get(
+                    Ctx, {MDString::get(Ctx, SrcModule->getSourceFileName())}));
+            Fn->setMetadata(
+                "thinlto_alias_guid",
+                MDNode::get(Ctx, {ConstantAsMetadata::get(ConstantInt::get(
+                                     Type::getInt64Ty(Ctx), GUID))}));
           }
           GlobalsToImport.insert(Fn);
         } else if (MaybeImportType) {
@@ -2271,6 +2259,10 @@ Expected<bool> FunctionImporter::importFunctions(
       GlobalValue::VisibilityTypes Visibility;
       bool DSOLocal;
       GlobalValue::GUID GUID;
+      // The function's !kcfi_type, if any. The bitcode writer stores it as a
+      // module-level attachment, so it is available without materializing the
+      // function.
+      MDNode *KCFIType;
     };
     SmallVector<DeclInfo> DeclInfos;
     for (auto [GV, GUID] : DeclsToImport) {
@@ -2282,13 +2274,13 @@ Expected<bool> FunctionImporter::importFunctions(
             cast<GlobalAlias>(GV)->getAliaseeObject());
       if (!F)
         continue;
-      DeclInfos.push_back({GV->getName().str(), F->getFunctionType(),
-                           F->getAddressSpace(), F->getCallingConv(),
-                           F->getAttributes(), GV->getVisibility(),
-                           GV->isDSOLocal(), GUID});
+      DeclInfos.push_back(
+          {GV->getName().str(), F->getFunctionType(), F->getAddressSpace(),
+           F->getCallingConv(), F->getAttributes(), GV->getVisibility(),
+           GV->isDSOLocal(), GUID, F->getMetadata(LLVMContext::MD_kcfi_type)});
     }
 
-    if (PrintImports) {
+    if (Opts.print_imports) {
       for (const auto *GV : GlobalsToImport)
         dbgs() << DestModule.getSourceFileName() << ": Import " << GV->getName()
                << " from " << SrcModule->getSourceFileName() << "\n";
@@ -2317,8 +2309,37 @@ Expected<bool> FunctionImporter::importFunctions(
     // from linked IR, it creates attribute-less declarations for aliases, and
     // it does not copy metadata from source definitions.
     for (auto &DI : DeclInfos) {
-      if (DestModule.getNamedValue(DI.Name))
+      // Record the GUID of the original value, which may differ from the GUID
+      // computed from the current name if it was a promoted local. This allows
+      // the declaration to be located via the GUID, e.g. by MemProf ICP.
+      auto SetGUID = [&](Function *F) {
+        F->setMetadata(
+            LLVMContext::MD_guid,
+            MDNode::get(
+                DestModule.getContext(),
+                {ConstantAsMetadata::get(ConstantInt::get(
+                    Type::getInt64Ty(DestModule.getContext()), DI.GUID))}));
+      };
+      if (GlobalValue *Existing = DestModule.getNamedValue(DI.Name)) {
+        // A declaration created by the IRMover as a side effect of importing a
+        // definition that references it (e.g. a vtable initializer) does not
+        // carry the original GUID, so attach it here.
+        // TODO: Consider having IRMover propagate !guid metadata onto
+        // declarations it creates for referenced values (including functions
+        // and global variables not in DeclInfos), especially if we move toward
+        // attaching !guid uniformly to all declarations.
+        if (auto *ExistingF = dyn_cast<Function>(Existing);
+            ExistingF && ExistingF->isDeclaration() &&
+            !ExistingF->getMetadata(LLVMContext::MD_guid))
+          SetGUID(ExistingF);
+        // Likewise for !kcfi_type, which indirect call promotion checks
+        // against the call site's kcfi operand bundle.
+        if (auto *ExistingF = dyn_cast<Function>(Existing);
+            ExistingF && ExistingF->isDeclaration() && DI.KCFIType &&
+            !ExistingF->hasMetadata(LLVMContext::MD_kcfi_type))
+          ExistingF->setMetadata(LLVMContext::MD_kcfi_type, DI.KCFIType);
         continue;
+      }
       Function *F = Function::Create(DI.Ty, GlobalValue::ExternalLinkage,
                                      DI.AddrSpace, DI.Name, &DestModule);
       F->setCallingConv(DI.CC);
@@ -2327,14 +2348,9 @@ Expected<bool> FunctionImporter::importFunctions(
       // setDSOLocal(false) is not allowed on an implicitly dso_local value.
       F->setVisibility(DI.Visibility);
       F->setDSOLocal(DI.DSOLocal);
-      // Record the GUID of the original value, which may differ from the GUID
-      // computed from the current name if it was a promoted local. This allows
-      // the declaration to be located via the GUID, e.g. by MemProf ICP.
-      F->setMetadata(LLVMContext::MD_guid,
-                     MDNode::get(DestModule.getContext(),
-                                 {ConstantAsMetadata::get(ConstantInt::get(
-                                     Type::getInt64Ty(DestModule.getContext()),
-                                     DI.GUID))}));
+      SetGUID(F);
+      if (DI.KCFIType)
+        F->setMetadata(LLVMContext::MD_kcfi_type, DI.KCFIType);
       NumImportedFunctionDecls++;
     }
   }
@@ -2362,13 +2378,14 @@ Expected<bool> FunctionImporter::importFunctions(
 static bool doImportingForModuleForTest(
     Module &M, function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
                    isPrevailing) {
-  if (SummaryFile.empty())
+  const IPOOptions &Opts = getIPOOptions(M);
+  if (Opts.summary_file.empty())
     report_fatal_error("error: -function-import requires -summary-file\n");
   Expected<std::unique_ptr<ModuleSummaryIndex>> IndexPtrOrErr =
-      getModuleSummaryIndexForFile(SummaryFile);
+      getModuleSummaryIndexForFile(Opts.summary_file);
   if (!IndexPtrOrErr) {
     logAllUnhandledErrors(IndexPtrOrErr.takeError(), errs(),
-                          "Error loading file '" + SummaryFile + "': ");
+                          "Error loading file '" + Opts.summary_file + "': ");
     return false;
   }
   std::unique_ptr<ModuleSummaryIndex> Index = std::move(*IndexPtrOrErr);
@@ -2379,12 +2396,14 @@ static bool doImportingForModuleForTest(
   // If requested, simply import all functions in the index. This is used
   // when testing distributed backend handling via the opt tool, when
   // we have distributed indexes containing exactly the summaries to import.
-  if (ImportAllIndex)
+  if (Opts.import_all_index)
     ComputeCrossModuleImportForModuleFromIndexForTest(M.getModuleIdentifier(),
                                                       *Index, ImportList);
   else
-    ComputeCrossModuleImportForModuleForTest(M.getModuleIdentifier(),
-                                             isPrevailing, *Index, ImportList);
+    ComputeCrossModuleImportForModuleForTest(
+        Opts,
+        CtxProfAnalysis::getUseCtxProfile(M.getContext().getLibraryOptions()),
+        M.getModuleIdentifier(), isPrevailing, *Index, ImportList);
 
   // Conservatively mark all internal values as promoted. This interface is
   // only used when doing importing via the function importing pass. The pass

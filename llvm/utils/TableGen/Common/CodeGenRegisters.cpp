@@ -236,12 +236,20 @@ CodeGenRegister::computeSubRegs(CodeGenRegBank &RegBank) {
 
   // Clone inherited subregs and place duplicate entries in Orphans.
   // Here the order is important - earlier subregs take precedence.
-  for (CodeGenRegister *ESR : ExplicitSubRegs) {
+  for (auto [ESR, Idx] : zip_equal(ExplicitSubRegs, ExplicitSubRegIndices)) {
     const SubRegMap &Map = ESR->computeSubRegs(RegBank);
     HasDisjunctSubRegs |= ESR->HasDisjunctSubRegs;
 
+    // An inherited subreg can only keep its index if it is at the same offset
+    // in this register as it is in the explicit subreg that it is inherited
+    // from. That is not the case if the explicit subreg is at a known non-zero
+    // offset, so the inherited subregs are orphans.
+    bool KnownNonZeroOffset = any_of(Idx->Range, [](const auto &ModeAndRange) {
+      return static_cast<int32_t>(ModeAndRange.second.Offset) > 0;
+    });
+
     for (const auto &SR : Map) {
-      if (!SubRegs.insert(SR).second)
+      if (KnownNonZeroOffset || !SubRegs.insert(SR).second)
         Orphans.insert(SR.second);
     }
   }
@@ -696,7 +704,8 @@ struct TupleExpander : SetTheory::Expander {
         NewReg->addDirectSuperClass(Super, Loc);
 
       // Copy Proto fields.
-      for (RecordVal RV : Proto->getValues()) {
+      for (const RecordVal *ProtoRV : Proto->getAllValues()) {
+        RecordVal RV(*ProtoRV);
         // Skip existing fields, like NAME.
         if (NewReg->getValue(RV.getNameInit()))
           continue;
@@ -1374,6 +1383,21 @@ CodeGenRegBank::CodeGenRegBank(const RecordKeeper &Records,
     RC.EnumValue = Idx;
   CodeGenRegisterClass::computeSubClasses(*this);
 
+  for (const CodeGenRegisterClass &RC : RegClasses) {
+    if (!RC.Allocatable || RC.getMembers().empty())
+      continue;
+    for (unsigned I = 0, E = RC.getNumOrders(); I != E; ++I) {
+      if (!RC.getOrder(I).empty())
+        continue;
+      const Record *Def = RC.getDef();
+      PrintError(Def ? Def->getLoc() : ArrayRef<SMLoc>(),
+                 "allocatable register class '" + RC.getName() +
+                     "' has an empty allocation order" +
+                     (I == 0 ? Twine() : " for AltOrder " + Twine(I - 1)) +
+                     (Def ? "" : "; define the inferred class explicitly"));
+    }
+  }
+
   // Read in the register category definitions.
   for (const Record *R : Records.getAllDerivedDefinitions("RegisterCategory"))
     RegCategories.emplace_back(*this, R);
@@ -1442,8 +1466,20 @@ void CodeGenRegBank::addToMaps(CodeGenRegisterClass *RC) {
 
   // Duplicate classes are rejected by insert().
   // That's OK, we only care about the properties handled by CGRC::Key.
-  CodeGenRegisterClass::Key K(*RC, /*IgnoreArtificialMembers=*/true);
-  Key2RC.try_emplace(K, RC);
+  Key2RC.try_emplace(
+      RCKey{getNonArtificialEnumValues(RC->getMembers()), RC->RSI}, RC);
+}
+
+std::vector<unsigned> CodeGenRegBank::getNonArtificialEnumValues(
+    const CodeGenRegister::Vec &Members) {
+  std::vector<unsigned> Regs;
+  Regs.reserve(Members.size());
+  for (const CodeGenRegister *Reg : Members) {
+    if (!Reg->Artificial)
+      Regs.push_back(Reg->EnumValue);
+  }
+
+  return Regs;
 }
 
 // Create a synthetic sub-class if it is missing.
@@ -1452,13 +1488,14 @@ CodeGenRegBank::getOrCreateSubClass(const CodeGenRegisterClass *RC,
                                     const CodeGenRegister::Vec *Members,
                                     StringRef Name) {
   // Synthetic sub-class has the same size and alignment as RC.
-  CodeGenRegisterClass::Key K(Members, RC->RSI,
-                              /*IgnoreArtificialMembers=*/true);
-  RCKeyMap::const_iterator FoundI = Key2RC.find(K);
+  std::vector<unsigned> Regs = getNonArtificialEnumValues(*Members);
+  RCKeyMap::const_iterator FoundI = Key2RC.find(RCKeyRef{Regs, &RC->RSI});
   if (FoundI != Key2RC.end())
     return {FoundI->second, false};
 
   // Sub-class doesn't exist, create a new one.
+  CodeGenRegisterClass::Key K(Members, RC->RSI,
+                              /*IgnoreArtificialMembers=*/true);
   RegClasses.emplace_back(*this, Name, K);
   setCreationIndex(RegClasses.back());
   RegClassNames.insert(Name);
@@ -2618,6 +2655,22 @@ void CodeGenRegBank::inferMatchingSuperRegClass(
   std::vector<const CodeGenRegister *> SubRegs;
   BitVector TopoSigs(getNumTopoSigs());
 
+  // Members with the same TopoSig have sub-registers with the same TopoSigs,
+  // so only look at one member per TopoSig. For each, record the TopoSigs of
+  // its sub-registers, indexed by sub-register index EnumValue.
+  SmallVector<std::vector<unsigned>, 2> RepSubTopoSigs;
+  {
+    SmallDenseSet<unsigned, 2> SeenTopoSigs;
+    for (const CodeGenRegister *Super : RC->getMembers()) {
+      if (Super->Artificial || !SeenTopoSigs.insert(Super->getTopoSig()).second)
+        continue;
+      std::vector<unsigned> &Sigs =
+          RepSubTopoSigs.emplace_back(SubRegIndices.size() + 1, ~0u);
+      for (auto [Idx, Sub] : Super->getSubRegs())
+        Sigs[Idx->EnumValue] = Sub->getTopoSig();
+    }
+  }
+
   // Iterate subregister indices in topological order to visit larger indices
   // first. This allows us to skip the smaller indices in many cases because
   // their inferred super-register classes are implied.
@@ -2631,19 +2684,13 @@ void CodeGenRegBank::inferMatchingSuperRegClass(
     if (ImpliedSubRegIndices.contains(SubIdx))
       continue;
 
-    // Build list of (Sub, Super) pairs for this SubIdx, sorted by Sub. Note
-    // that the list may contain entries with the same Sub but different Supers.
-    SubRegs.clear();
     TopoSigs.reset();
-    unsigned Hint = 0;
-    for (const CodeGenRegister *Super : RC->getMembers()) {
-      if (Super->Artificial)
-        continue;
-      const CodeGenRegister *Sub = Super->getSubReg(SubIdx, Hint);
-      assert(Sub && "Missing sub-register");
-      SubRegs.push_back(Sub);
-      TopoSigs.set(Sub->getTopoSig());
+    for (const std::vector<unsigned> &Sigs : RepSubTopoSigs) {
+      assert(Sigs[SubIdx->EnumValue] != ~0u && "Missing sub-register");
+      TopoSigs.set(Sigs[SubIdx->EnumValue]);
     }
+
+    SubRegs.clear();
 
     // Iterate over sub-register class candidates.  Ignore classes created by
     // this loop. They will never be useful.
@@ -2658,6 +2705,21 @@ void CodeGenRegBank::inferMatchingSuperRegClass(
       // Topological shortcut: SubRC members have the wrong shape.
       if (!TopoSigs.anyCommon(SubRC.getRegsWithSuperRegsTopoSigs()))
         continue;
+      // Build list of (Sub, Super) pairs for this SubIdx, sorted by Sub. Note
+      // that the list may contain entries with the same Sub but different
+      // Supers. Only build it once there is a candidate, since most indices
+      // have none.
+      if (SubRegs.empty()) {
+        unsigned Hint = 0;
+        for (const CodeGenRegister *Super : RC->getMembers()) {
+          if (Super->Artificial)
+            continue;
+          const CodeGenRegister *Sub = Super->getSubReg(SubIdx, Hint);
+          assert(Sub && "Missing sub-register");
+          SubRegs.push_back(Sub);
+        }
+      }
+
       // Compute the subset of RC that maps into SubRC.
       CodeGenRegister::Vec SubSetVec;
       auto IsNotArtificial = [](const CodeGenRegister *R) {

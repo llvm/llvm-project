@@ -30,6 +30,7 @@
 #include "mlir/Interfaces/DestinationStyleOpInterface.h"
 #include "mlir/Interfaces/InferIntRangeInterface.h"
 #include "mlir/Interfaces/LoopLikeInterface.h"
+#include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "mlir/Interfaces/Utils/InferIntRangeCommon.h"
 #include "mlir/Interfaces/ViewLikeInterface.h"
 #include "mlir/Support/LLVM.h"
@@ -164,7 +165,7 @@ bool tensor::isSameTypeWithoutEncoding(Type tp1, Type tp2) {
 static llvm::SmallBitVector getDroppedDims(ArrayRef<int64_t> reducedShape,
                                            ArrayRef<OpFoldResult> mixedSizes) {
   llvm::SmallBitVector droppedDims(mixedSizes.size());
-  int64_t shapePos = reducedShape.size() - 1;
+  int64_t shapePos = static_cast<int64_t>(reducedShape.size()) - 1;
 
   for (const auto &size : enumerate(llvm::reverse(mixedSizes))) {
     size_t idx = mixedSizes.size() - size.index() - 1;
@@ -1375,14 +1376,14 @@ struct ExtractFromCollapseShape : public OpRewritePattern<tensor::ExtractOp> {
 /// %extracted_element = tensor.extract %tensor[%c0] : tensor<?xi32>
 ///
 /// to just <computation> with %arg0 replaced by %c0. We only do this if the
-/// tensor.generate operation has no side-effects.
+/// tensor.generate operation has no memory effects.
 struct ExtractFromTensorGenerate : public OpRewritePattern<tensor::ExtractOp> {
   using OpRewritePattern<tensor::ExtractOp>::OpRewritePattern;
 
   LogicalResult matchAndRewrite(tensor::ExtractOp extract,
                                 PatternRewriter &rewriter) const final {
     auto tensorFromElements = extract.getTensor().getDefiningOp<GenerateOp>();
-    if (!tensorFromElements || !wouldOpBeTriviallyDead(tensorFromElements))
+    if (!tensorFromElements || !isMemoryEffectFree(tensorFromElements))
       return failure();
 
     IRMapping mapping;
@@ -1403,6 +1404,16 @@ struct ExtractFromTensorGenerate : public OpRewritePattern<tensor::ExtractOp> {
 void ExtractOp::getAsmResultNames(
     function_ref<void(Value, StringRef)> setNameFn) {
   setNameFn(getResult(), "extracted");
+}
+
+void ExtractOp::inferResultRanges(ArrayRef<ConstantIntRanges> argRanges,
+                                  SetIntRangeFn setResultRanges) {
+  if (!getResult().getType().isIntOrIndex()) {
+    setResultRanges(getResult(),
+                    IntegerValueRange::getMaxRange(getResult()).getValue());
+    return;
+  }
+  setResultRanges(getResult(), argRanges.front());
 }
 
 LogicalResult ExtractOp::verify() {
@@ -1500,6 +1511,21 @@ void mlir::tensor::populateFoldCollapseExtractPatterns(
 void FromElementsOp::getAsmResultNames(
     function_ref<void(Value, StringRef)> setNameFn) {
   setNameFn(getResult(), "from_elements");
+}
+
+void FromElementsOp::inferResultRanges(ArrayRef<ConstantIntRanges> argRanges,
+                                       SetIntRangeFn setResultRanges) {
+  // Empty tensors have no element ranges to union, and non-integer/index
+  // elements (e.g., vectors) may differ in storage bitwidth from the tensor.
+  if (argRanges.empty() || !getType().getElementType().isIntOrIndex()) {
+    setResultRanges(getResult(),
+                    IntegerValueRange::getMaxRange(getResult()).getValue());
+    return;
+  }
+  ConstantIntRanges result = argRanges.front();
+  for (const ConstantIntRanges &range : argRanges.drop_front())
+    result = result.rangeUnion(range);
+  setResultRanges(getResult(), result);
 }
 
 void FromElementsOp::build(OpBuilder &builder, OperationState &result,
@@ -1679,6 +1705,16 @@ OpFoldResult GatherOp::fold(FoldAdaptor adaptor) {
 void InsertOp::getAsmResultNames(
     function_ref<void(Value, StringRef)> setNameFn) {
   setNameFn(getResult(), "inserted");
+}
+
+void InsertOp::inferResultRanges(ArrayRef<ConstantIntRanges> argRanges,
+                                 SetIntRangeFn setResultRanges) {
+  if (!getType().getElementType().isIntOrIndex()) {
+    setResultRanges(getResult(),
+                    IntegerValueRange::getMaxRange(getResult()).getValue());
+    return;
+  }
+  setResultRanges(getResult(), argRanges[0].rangeUnion(argRanges[1]));
 }
 
 LogicalResult InsertOp::verify() {
@@ -2997,7 +3033,9 @@ LogicalResult InsertSliceOp::reifyResultShapes(
 }
 
 namespace {
-/// Pattern to rewrite a insert_slice op with constant arguments.
+/// Pattern to rewrite an insert_slice op with constant arguments. If the
+/// folded sizes make the source type more static, the source is cast to the
+/// new type first.
 ///
 /// This pattern works with both InsertSliceOp and ParallelInsertSliceOp.
 template <typename InsertOpTy>
@@ -3149,78 +3187,6 @@ struct InsertSliceOpCastFolder final : public OpRewritePattern<InsertOpTy> {
     return success();
   }
 };
-
-/// If additional static type information can be deduced from a insert_slice's
-/// size operands, insert an explicit cast of the op's source operand. This
-/// enables other canonicalization patterns that are matching for tensor_cast
-/// ops such as `ForOpTensorCastFolder` in SCF.
-///
-/// Example:
-///
-/// ```mlir
-///   %r = tensor.insert_slice %0 into %1[...] [64, 64] [1, 1]
-///       : tensor<?x?xf32> into ...
-/// ```
-///
-/// folds into:
-///
-/// ```mlir
-///   %tmp = tensor.cast %0 : tensor<?x?xf32> to tensor<64x64xf32>
-///   %r = tensor.insert_slice %tmp into %1[...] [64, 64] [1, 1]
-///       : tensor<64x64xf32> into ...
-/// ```
-///
-/// This patterns works with both InsertSliceOp and ParallelInsertSliceOp.
-template <typename InsertOpTy>
-struct InsertSliceOpSourceCastInserter final
-    : public OpRewritePattern<InsertOpTy> {
-  using OpRewritePattern<InsertOpTy>::OpRewritePattern;
-
-  LogicalResult matchAndRewrite(InsertOpTy insertSliceOp,
-                                PatternRewriter &rewriter) const override {
-    RankedTensorType srcType = insertSliceOp.getSourceType();
-    if (srcType.getRank() != insertSliceOp.getDestType().getRank())
-      return failure();
-    SmallVector<int64_t> newSrcShape(srcType.getShape());
-    for (int64_t i = 0; i < srcType.getRank(); ++i) {
-      if (std::optional<int64_t> constInt =
-              getConstantIntValue(insertSliceOp.getMixedSizes()[i])) {
-        // Bail on invalid IR.
-        if (*constInt < 0)
-          return failure();
-        newSrcShape[i] = *constInt;
-      }
-    }
-    if (!hasValidSizesOffsets(newSrcShape))
-      return failure();
-
-    RankedTensorType newSrcType = RankedTensorType::get(
-        newSrcShape, srcType.getElementType(), srcType.getEncoding());
-    if (srcType == newSrcType ||
-        !preservesStaticInformation(srcType, newSrcType) ||
-        !tensor::CastOp::areCastCompatible(srcType, newSrcType))
-      return failure();
-
-    // newSrcType is:
-    //   1) Different from srcType.
-    //   2) "More static" than srcType.
-    //   3) Cast-compatible with srcType.
-    // Insert the cast.
-    OpBuilder::InsertionGuard g(rewriter);
-    // The only difference between InsertSliceOp and ParallelInsertSliceOp is
-    // that the insertion point is just before the InParallelOp in the
-    // parallel case.
-    if (isa<ParallelCombiningOpInterface>(insertSliceOp->getParentOp()))
-      rewriter.setInsertionPoint(insertSliceOp->getParentOp());
-    Value cast = tensor::CastOp::create(rewriter, insertSliceOp.getLoc(),
-                                        newSrcType, insertSliceOp.getSource());
-    rewriter.replaceOpWithNewOp<InsertOpTy>(
-        insertSliceOp, cast, insertSliceOp.getDest(),
-        insertSliceOp.getMixedOffsets(), insertSliceOp.getMixedSizes(),
-        insertSliceOp.getMixedStrides());
-    return success();
-  }
-};
 } // namespace
 
 llvm::SmallBitVector InsertSliceOp::getDroppedDims() {
@@ -3230,8 +3196,7 @@ llvm::SmallBitVector InsertSliceOp::getDroppedDims() {
 void InsertSliceOp::getCanonicalizationPatterns(RewritePatternSet &results,
                                                 MLIRContext *context) {
   results.add<InsertSliceOpConstantArgumentFolder<InsertSliceOp>,
-              InsertSliceOpCastFolder<InsertSliceOp>,
-              InsertSliceOpSourceCastInserter<InsertSliceOp>>(context);
+              InsertSliceOpCastFolder<InsertSliceOp>>(context);
 }
 
 Value mlir::tensor::createCanonicalRankReducingInsertSliceOp(OpBuilder &b,
@@ -3815,6 +3780,23 @@ struct FoldConsecutiveConstantPadding : public OpRewritePattern<tensor::PadOp> {
           "cannot fold PadOps with different or non-constant padding values");
     }
 
+    // Constant paddings are added up and folded into the attribute, which
+    // must be non-negative. A negative constant padding is only valid as an
+    // SSA operand, so do not merge such ops.
+    auto hasNegativeConstant = [](ArrayRef<OpFoldResult> paddings) {
+      return llvm::any_of(paddings, [](OpFoldResult padding) {
+        std::optional<int64_t> cst = getConstantIntValue(padding);
+        return cst && *cst < 0;
+      });
+    };
+    for (tensor::PadOp pad : {padOp, producerPad}) {
+      if (hasNegativeConstant(pad.getMixedLowPad()) ||
+          hasNegativeConstant(pad.getMixedHighPad())) {
+        return rewriter.notifyMatchFailure(
+            padOp, "cannot fold PadOps with negative constant padding");
+      }
+    }
+
     Location loc = padOp.getLoc();
     AffineExpr d0, d1;
     bindDims(rewriter.getContext(), d0, d1);
@@ -4007,8 +3989,7 @@ LogicalResult ParallelInsertSliceOp::verify() {
 void ParallelInsertSliceOp::getCanonicalizationPatterns(
     RewritePatternSet &results, MLIRContext *context) {
   results.add<InsertSliceOpConstantArgumentFolder<ParallelInsertSliceOp>,
-              InsertSliceOpCastFolder<ParallelInsertSliceOp>,
-              InsertSliceOpSourceCastInserter<ParallelInsertSliceOp>>(context);
+              InsertSliceOpCastFolder<ParallelInsertSliceOp>>(context);
 }
 
 llvm::SmallBitVector ParallelInsertSliceOp::getDroppedDims() {
@@ -4098,6 +4079,16 @@ void SplatOp::getAsmResultNames(
   setNameFn(getResult(), "splat");
 }
 
+void SplatOp::inferResultRanges(ArrayRef<ConstantIntRanges> argRanges,
+                                SetIntRangeFn setResultRanges) {
+  if (!getType().getElementType().isIntOrIndex()) {
+    setResultRanges(getResult(),
+                    IntegerValueRange::getMaxRange(getResult()).getValue());
+    return;
+  }
+  setResultRanges(getResult(), argRanges.front());
+}
+
 LogicalResult SplatOp::verify() {
   return verifyDynamicDimensionCount(getOperation(), getType(),
                                      getDynamicSizes());
@@ -4130,6 +4121,44 @@ OpFoldResult SplatOp::fold(FoldAdaptor adaptor) {
   // SplatElementsAttr::get treats single value for second arg as being a
   // splat.
   return SplatElementsAttr::get(getType(), {constOperand});
+}
+
+namespace {
+/// Change the type of the result of a `tensor.splat` by making the result
+/// type statically sized along dimensions that in the original operation were
+/// defined as dynamic, but the size was defined using a `constant` op. For
+/// example
+///
+///  %c4 = arith.constant 4 : index
+///  %0 = tensor.splat %arg0[%c4] : tensor<?xf32>
+///
+///  to
+///
+///  %0 = tensor.splat %arg0 : tensor<4xf32>
+struct ReplaceSplatStaticShapeDims : OpRewritePattern<SplatOp> {
+  using OpRewritePattern<SplatOp>::OpRewritePattern;
+
+  LogicalResult matchAndRewrite(SplatOp op,
+                                PatternRewriter &rewriter) const override {
+    SmallVector<Value> foldedDynamicSizes;
+    RankedTensorType foldedTensorType = foldDynamicToStaticDimSizes(
+        op.getType(), op.getDynamicSizes(), foldedDynamicSizes);
+
+    // Stop here if no dynamic size was promoted to static.
+    if (foldedTensorType == op.getType())
+      return failure();
+
+    auto newOp = SplatOp::create(rewriter, op.getLoc(), op.getInput(),
+                                 foldedTensorType, foldedDynamicSizes);
+    rewriter.replaceOpWithNewOp<tensor::CastOp>(op, op.getType(), newOp);
+    return success();
+  }
+};
+} // namespace
+
+void SplatOp::getCanonicalizationPatterns(RewritePatternSet &results,
+                                          MLIRContext *context) {
+  results.add<ReplaceSplatStaticShapeDims>(context);
 }
 
 //===----------------------------------------------------------------------===//

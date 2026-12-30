@@ -106,6 +106,7 @@ std::string getQualification(ASTContext &Context,
                              const DeclContext *DestContext,
                              const DeclContext *SourceContext,
                              llvm::function_ref<bool(const Decl *)> IsVisible) {
+  assert(Context.getLangOpts().CPlusPlus);
   std::vector<const Decl *> Parents;
   [[maybe_unused]] bool ReachedNS = false;
   for (const DeclContext *CurContext = SourceContext; CurContext;
@@ -700,6 +701,8 @@ std::string getQualification(ASTContext &Context,
                              const DeclContext *DestContext,
                              SourceLocation InsertionPoint,
                              const NamedDecl *ND) {
+  if (!Context.getLangOpts().CPlusPlus)
+    return "";
   auto VisibleNamespaceDecls =
       getUsingNamespaceDirectives(DestContext, InsertionPoint);
   return getQualification(
@@ -711,25 +714,6 @@ std::string getQualification(ASTContext &Context,
                             [NS](const NamespaceDecl *NSD) {
                               return NSD->getCanonicalDecl() == NS;
                             });
-      });
-}
-
-std::string getQualification(ASTContext &Context,
-                             const DeclContext *DestContext,
-                             const NamedDecl *ND,
-                             llvm::ArrayRef<std::string> VisibleNamespaces) {
-  for (llvm::StringRef NS : VisibleNamespaces) {
-    assert(NS.ends_with("::"));
-    (void)NS;
-  }
-  return getQualification(
-      Context, DestContext, ND->getDeclContext(), [&](const Decl *D) {
-        return llvm::any_of(VisibleNamespaces, [&](llvm::StringRef Namespace) {
-          std::string NS;
-          llvm::raw_string_ostream OS(NS);
-          D->print(OS, Context.getPrintingPolicy());
-          return OS.str() == Namespace;
-        });
       });
 }
 

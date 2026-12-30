@@ -30,6 +30,7 @@
 #include "RISCVSubtarget.h"
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/RegisterClassInfo.h"
@@ -120,6 +121,10 @@ public:
     AU.addRequired<MachineDominatorTreeWrapperPass>();
     AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 
   StringRef getPassName() const override { return PASS_NAME; }
@@ -1119,6 +1124,7 @@ getMinimumVLForVSLIDEDOWN_VX(const MachineInstr &MI, unsigned OpIdx,
     return std::nullopt;
   MachineInstr *SlideAmtDef = MRI->getVRegDef(SlideAmt.getReg());
   if (!SlideAmtDef || SlideAmtDef->getOpcode() != RISCV::ADDI ||
+      !SlideAmtDef->getOperand(1).isReg() ||
       SlideAmtDef->getOperand(2).getImm() != -AVL.getImm() ||
       !SlideAmtDef->getOperand(1).getReg().isVirtual())
     return std::nullopt;
@@ -1243,7 +1249,7 @@ bool RISCVVLOptimizerImpl::checkUsers(const MachineInstr &MI) const {
 
   SmallSetVector<MachineOperand *, 8> OpWorklist;
   SmallPtrSet<const MachineInstr *, 4> PHISeen;
-  for (auto &UserOp : MRI->use_operands(MI.getOperand(0).getReg()))
+  for (auto &UserOp : MRI->use_nodbg_operands(MI.getOperand(0).getReg()))
     OpWorklist.insert(&UserOp);
 
   while (!OpWorklist.empty()) {
@@ -1254,14 +1260,14 @@ bool RISCVVLOptimizerImpl::checkUsers(const MachineInstr &MI) const {
     if (UserMI.isFullCopy() && UserMI.getOperand(0).getReg().isVirtual()) {
       LLVM_DEBUG(dbgs() << "    Peeking through uses of COPY\n");
       OpWorklist.insert_range(llvm::make_pointer_range(
-          MRI->use_operands(UserMI.getOperand(0).getReg())));
+          MRI->use_nodbg_operands(UserMI.getOperand(0).getReg())));
       continue;
     }
 
     if (isTupleInsertInstr(UserMI)) {
       LLVM_DEBUG(dbgs().indent(4) << "Peeking through uses of INSERT_SUBREG\n");
       for (MachineOperand &UseOp :
-           MRI->use_operands(UserMI.getOperand(0).getReg())) {
+           MRI->use_nodbg_operands(UserMI.getOperand(0).getReg())) {
         const MachineInstr &CandidateMI = *UseOp.getParent();
         // We should not propagate the VL if the user is not a segmented store
         // or another INSERT_SUBREG, since VL just works differently
@@ -1281,7 +1287,7 @@ bool RISCVVLOptimizerImpl::checkUsers(const MachineInstr &MI) const {
         continue;
       LLVM_DEBUG(dbgs() << "    Peeking through uses of PHI\n");
       OpWorklist.insert_range(llvm::make_pointer_range(
-          MRI->use_operands(UserMI.getOperand(0).getReg())));
+          MRI->use_nodbg_operands(UserMI.getOperand(0).getReg())));
       continue;
     }
 
@@ -1363,7 +1369,7 @@ bool RISCVVLOptimizerImpl::tryReduceVL(MachineInstr &MI,
   };
   if (!VLDominates(MI)) {
     assert(MI.getNumExplicitDefs() == 1);
-    auto Uses = MRI->use_instructions(MI.getOperand(0).getReg());
+    auto Uses = MRI->use_nodbg_instructions(MI.getOperand(0).getReg());
     auto UsesSameBB = make_filter_range(Uses, [&MI](const MachineInstr &Use) {
       return Use.getParent() == MI.getParent();
     });
@@ -1463,6 +1469,7 @@ bool RISCVVLOptimizerLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 RISCVVLOptimizerPass::run(MachineFunction &MF,
                           MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   auto GetMDT = [&]() -> const MachineDominatorTree & {
     return MFAM.getResult<MachineDominatorTreeAnalysis>(MF);
   };

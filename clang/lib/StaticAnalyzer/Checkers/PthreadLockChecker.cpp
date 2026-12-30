@@ -107,9 +107,9 @@ public:
   bool WarnOnLockOrderReversal = false;
 
 private:
-  typedef void (PthreadLockChecker::*FnCheck)(const CallEvent &Call,
-                                              CheckerContext &C,
-                                              CheckerKind CheckKind) const;
+  using FnCheck = void (PthreadLockChecker::*)(const CallEvent &Call,
+                                               CheckerContext &C,
+                                               CheckerKind CheckKind) const;
   CallDescriptionMap<FnCheck> PThreadCallbacks = {
       // Init.
       {{CDM::CLibrary, {"pthread_mutex_init"}, 2},
@@ -432,7 +432,7 @@ void PthreadLockChecker::TryPthreadLock(const CallEvent &Call,
 void PthreadLockChecker::TryXNULock(const CallEvent &Call, CheckerContext &C,
                                     CheckerKind CheckKind) const {
   AcquireLockAux(Call, C, Call.getArgExpr(0), Call.getArgSVal(0), true,
-                 PthreadSemantics, CheckKind);
+                 XNUSemantics, CheckKind);
 }
 
 void PthreadLockChecker::TryFuchsiaLock(const CallEvent &Call,
@@ -561,7 +561,7 @@ void PthreadLockChecker::ReleaseLockAux(const CallEvent &Call,
   if (!LS.isEmpty()) {
     if (WarnOnLockOrderReversal && LS.getHead() != lockR) {
       reportBug(C, BT_lor, MtxExpr, lockR, CheckKind,
-                "This was not the most recently acquired lock. Possible lock "
+                "This was not the most recently acquired lock; possible lock "
                 "order reversal",
                 LS.getHead());
       return;

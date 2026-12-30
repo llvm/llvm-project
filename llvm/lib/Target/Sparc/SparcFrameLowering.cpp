@@ -37,8 +37,8 @@ void SparcFrameLowering::emitSPAdjustment(MachineFunction &MF,
                                           MachineBasicBlock &MBB,
                                           MachineBasicBlock::iterator MBBI,
                                           const DebugLoc &dl, int NumBytes,
-                                          unsigned ADDrr,
-                                          unsigned ADDri) const {
+                                          unsigned ADDrr, unsigned ADDri,
+                                          Register ScratchReg) const {
 
   const SparcInstrInfo &TII =
       *static_cast<const SparcInstrInfo *>(MF.getSubtarget().getInstrInfo());
@@ -49,32 +49,42 @@ void SparcFrameLowering::emitSPAdjustment(MachineFunction &MF,
     return;
   }
 
-  // Emit this the hard way.  This clobbers G1 which we always know is
-  // available here.
+  if (!ScratchReg) {
+    const SparcRegisterInfo &TRI =
+        *MF.getSubtarget<SparcSubtarget>().getRegisterInfo();
+    ScratchReg =
+        MF.getRegInfo().createVirtualRegister(TRI.getScratchRegClass(MF));
+  }
+
+  // Emit this the hard way.
   if (NumBytes >= 0) {
     // Emit nonnegative numbers with sethi + or.
-    // sethi %hi(NumBytes), %g1
-    // or %g1, %lo(NumBytes), %g1
-    // add %sp, %g1, %sp
-    BuildMI(MBB, MBBI, dl, TII.get(SP::SETHIi), SP::G1)
-      .addImm(HI22(NumBytes));
-    BuildMI(MBB, MBBI, dl, TII.get(SP::ORri), SP::G1)
-      .addReg(SP::G1).addImm(LO10(NumBytes));
+    // sethi %hi(NumBytes), %scratch
+    // or %scratch, %lo(NumBytes), %scratch
+    // add %sp, %scratch, %sp
+    BuildMI(MBB, MBBI, dl, TII.get(SP::SETHIi), ScratchReg)
+        .addImm(HI22(NumBytes));
+    BuildMI(MBB, MBBI, dl, TII.get(SP::ORri), ScratchReg)
+        .addReg(ScratchReg)
+        .addImm(LO10(NumBytes));
     BuildMI(MBB, MBBI, dl, TII.get(ADDrr), SP::O6)
-      .addReg(SP::O6).addReg(SP::G1);
+        .addReg(SP::O6)
+        .addReg(ScratchReg);
     return ;
   }
 
   // Emit negative numbers with sethi + xor.
-  // sethi %hix(NumBytes), %g1
-  // xor %g1, %lox(NumBytes), %g1
-  // add %sp, %g1, %sp
-  BuildMI(MBB, MBBI, dl, TII.get(SP::SETHIi), SP::G1)
-    .addImm(HIX22(NumBytes));
-  BuildMI(MBB, MBBI, dl, TII.get(SP::XORri), SP::G1)
-    .addReg(SP::G1).addImm(LOX10(NumBytes));
+  // sethi %hix(NumBytes), %scratch
+  // xor %scratch, %lox(NumBytes), %scratch
+  // add %sp, %scratch, %sp
+  BuildMI(MBB, MBBI, dl, TII.get(SP::SETHIi), ScratchReg)
+      .addImm(HIX22(NumBytes));
+  BuildMI(MBB, MBBI, dl, TII.get(SP::XORri), ScratchReg)
+      .addReg(ScratchReg)
+      .addImm(LOX10(NumBytes));
   BuildMI(MBB, MBBI, dl, TII.get(ADDrr), SP::O6)
-    .addReg(SP::O6).addReg(SP::G1);
+      .addReg(SP::O6)
+      .addReg(ScratchReg);
 }
 
 void SparcFrameLowering::emitPrologue(MachineFunction &MF,
@@ -128,7 +138,9 @@ void SparcFrameLowering::emitPrologue(MachineFunction &MF,
   // Update stack size with corrected value.
   MFI.setStackSize(NumBytes);
 
-  emitSPAdjustment(MF, MBB, MBBI, DebugLoc(), -NumBytes, SAVErr, SAVEri);
+  // The incoming arguments are still in the %o registers, so use %g1.
+  emitSPAdjustment(MF, MBB, MBBI, DebugLoc(), -NumBytes, SAVErr, SAVEri,
+                   SP::G1);
 
   if (MF.needsFrameMoves()) {
     CFIInstBuilder CFIBuilder(MBB, MBBI, MachineInstr::NoFlags);
@@ -169,15 +181,18 @@ void SparcFrameLowering::emitEpilogue(MachineFunction &MF,
           MBBI->getOpcode() == SP::TAIL_CALLri) &&
          "Can only put epilog before 'retl' or 'tail_call' instruction!");
   if (!FuncInfo->isLeafProc()) {
-    BuildMI(MBB, MBBI, dl, TII.get(SP::RESTORErr), SP::G0).addReg(SP::G0)
-      .addReg(SP::G0);
+    BuildMI(MBB, MBBI, dl, TII.get(SP::RESTORErr), SP::G0)
+        .addReg(SP::G0)
+        .addReg(SP::G0)
+        .setMIFlag(MachineInstr::FrameDestroy);
     return;
   }
   MachineFrameInfo &MFI = MF.getFrameInfo();
 
   int NumBytes = (int) MFI.getStackSize();
+  // The emergency spill slot cannot be used once %sp has moved.
   if (NumBytes != 0)
-    emitSPAdjustment(MF, MBB, MBBI, dl, NumBytes, SP::ADDrr, SP::ADDri);
+    emitSPAdjustment(MF, MBB, MBBI, dl, NumBytes, SP::ADDrr, SP::ADDri, SP::G1);
 
   // Preserve return address in %o7
   if (MBBI->getOpcode() == SP::TAIL_CALL) {
@@ -187,13 +202,22 @@ void SparcFrameLowering::emitEpilogue(MachineFunction &MF,
         .addReg(SP::O7);
     BuildMI(MBB, MBBI, dl, TII.get(SP::ORrr), SP::O7)
         .addReg(SP::G0)
-        .addReg(SP::G1);
+        .addReg(SP::G1)
+        .setMIFlag(MachineInstr::FrameDestroy);
   }
 }
 
 bool SparcFrameLowering::hasReservedCallFrame(const MachineFunction &MF) const {
   // Reserve call frame if there are no variable sized objects on the stack.
   return !MF.getFrameInfo().hasVarSizedObjects();
+}
+
+bool SparcFrameLowering::allocateScavengingFrameIndexesNearIncomingSP(
+    const MachineFunction &MF) const {
+  // Keep the emergency spill slots in immediate range of %fp, or of %sp in
+  // leaf procedures and with stack realignment.
+  return !MF.getInfo<SparcMachineFunctionInfo>()->isLeafProc() &&
+         !MF.getSubtarget().getRegisterInfo()->hasStackRealignment(MF);
 }
 
 // hasFPImpl - Return true if the specified function should have a dedicated
@@ -265,12 +289,36 @@ bool SparcFrameLowering::isLeafProc(MachineFunction &MF) const
   MachineFrameInfo    &MFI = MF.getFrameInfo();
   SparcMachineFunctionInfo *SMFI = MF.getInfo<SparcMachineFunctionInfo>();
 
-  return !(MFI.hasCalls()               // has calls
-           || MRI.isPhysRegUsed(SP::L0) // Too many registers needed
-           || MRI.isPhysRegUsed(SP::O6) // %sp is used
-           || hasFP(MF)                 // need %fp
-           || MF.hasInlineAsm()         // has inline assembly
-           || SMFI->isLargeProc());     // is a large procedure
+  if (MFI.hasCalls()               // has calls
+      || MRI.isPhysRegUsed(SP::O6) // %sp is used
+      || hasFP(MF)                 // need %fp
+      || MF.hasInlineAsm()         // has inline assembly
+      || SMFI->isLargeProc())      // is a large procedure
+    return false;
+
+  // A leaf procedure runs in its caller's register window, so it cannot use
+  // any of the %l registers. Check all of them, not just %l0: when %l0 is
+  // reserved (-ffixed-l0), %l1-%l7 are still allocated.
+  for (unsigned N = 0; N != 8; ++N)
+    if (MRI.isPhysRegUsed(SP::L0 + N))
+      return false;
+
+  // %o registers are normally only allocated once all the %i, %g and %l
+  // registers are used, but they can be used earlier when all of the %l
+  // registers are reserved, or by IntRegsV8Plus, which is restricted to %g/%o
+  // registers. Remapping %i to %o would then merge two different registers.
+  // A tail call's register mask clobbers the %o registers, but that is not a
+  // value that could clash with an %i register.
+  bool AllLReserved = true;
+  for (unsigned N = 0; N != 8; ++N)
+    AllLReserved &= MRI.isReserved(SP::L0 + N);
+  if (AllLReserved || SMFI->usesV8PlusRegs())
+    for (unsigned N = 0; N != 8; ++N)
+      if (MRI.isPhysRegUsed(SP::I0 + N) &&
+          MRI.isPhysRegUsed(SP::O0 + N, /*SkipRegMaskTest=*/true))
+        return false;
+
+  return true;
 }
 
 void SparcFrameLowering::remapRegsForLeafProc(MachineFunction &MF) const {
@@ -356,6 +404,45 @@ void SparcFrameLowering::determineCalleeSaves(MachineFunction &MF,
   }
 }
 
+// Returns true if MF may have frame offsets that do not fit an immediate.
+static bool mayHaveLargeFrameOffsets(const MachineFunction &MF,
+                                     const SparcSubtarget &STI) {
+  const MachineFrameInfo &MFI = MF.getFrameInfo();
+  const TargetFrameLowering &TFI = *STI.getFrameLowering();
+
+  int64_t EstimatedSize = STI.getAdjustedFrameSize(MFI.estimateStackSize(MF));
+  EstimatedSize = alignTo(EstimatedSize, MFI.getMaxAlign());
+  if (!isInt<12>(EstimatedSize))
+    return true;
+
+  // Without a reserved call frame, %sp is adjusted around each call.
+  if (!TFI.hasReservedCallFrame(MF) && !isInt<13>(MFI.getMaxCallFrameSize()))
+    return true;
+
+  // Incoming arguments are above %fp and not part of the estimate. Leaf
+  // procedures address them from %sp.
+  int64_t FixedBase = STI.getStackPointerBias();
+  if (MF.getInfo<SparcMachineFunctionInfo>()->isLeafProc())
+    FixedBase += EstimatedSize;
+  for (int FI = MFI.getObjectIndexBegin(); FI != 0; ++FI)
+    if (!isInt<13>(MFI.getObjectOffset(FI) + MFI.getObjectSize(FI) + FixedBase))
+      return true;
+
+  return false;
+}
+
+// Inline assembly may need a scratch register for each frame index operand.
+static unsigned getMaxFrameIndexOperands(const MachineFunction &MF) {
+  unsigned Max = 1;
+  for (const MachineBasicBlock &MBB : MF)
+    for (const MachineInstr &MI : MBB)
+      if (!MI.isDebugInstr())
+        Max = std::max<unsigned>(
+            Max, count_if(MI.operands(),
+                          [](const MachineOperand &MO) { return MO.isFI(); }));
+  return Max;
+}
+
 void SparcFrameLowering::processFunctionBeforeFrameFinalized(
     MachineFunction &MF, RegScavenger *RS) const {
   const SparcRegisterInfo *RI = STI.getRegisterInfo();
@@ -365,14 +452,38 @@ void SparcFrameLowering::processFunctionBeforeFrameFinalized(
   SparcMachineFunctionInfo *SMFI = MF.getInfo<SparcMachineFunctionInfo>();
 
   // Far branches beyond 23-bit offset require a spill slot for scratch
-  // register.
-  if (SMFI->isLargeProc()) {
-    int FI =
-        MFI.CreateSpillStackObject(RI->getSpillSize(RC), RI->getSpillAlign(RC));
-    RS->addScavengingFrameIndex(FI);
-    if (SMFI->getBranchRelaxationSpillFrameIndex() == -1)
-      SMFI->setBranchRelaxationSpillFrameIndex(FI);
-    LLVM_DEBUG(dbgs() << "Allocated FI(" << FI
-                      << ") as the emergency spill slot.\n");
+  // register. So do large frame offsets, which can share the slot.
+  if (SMFI->isLargeProc() || mayHaveLargeFrameOffsets(MF, STI)) {
+    assert(RS && "SPARC requires a register scavenger");
+    unsigned NumSlots = getMaxFrameIndexOperands(MF);
+    for (unsigned I = 0; I != NumSlots; ++I) {
+      int FI = MFI.CreateSpillStackObject(RI->getSpillSize(RC),
+                                          RI->getSpillAlign(RC));
+      RS->addScavengingFrameIndex(FI);
+      if (SMFI->isLargeProc() &&
+          SMFI->getBranchRelaxationSpillFrameIndex() == -1)
+        SMFI->setBranchRelaxationSpillFrameIndex(FI);
+      LLVM_DEBUG(dbgs() << "Allocated FI(" << FI
+                        << ") as an emergency spill slot.\n");
+    }
   }
+}
+
+void SparcFrameLowering::processFunctionBeforeFrameIndicesReplaced(
+    MachineFunction &MF, RegScavenger *RS) const {
+  if (!MF.getInfo<SparcMachineFunctionInfo>()->isLeafProc())
+    return;
+
+  // PEI takes the entry block's parameter DBG_VALUEs out of the function
+  // while determineCalleeSaves runs, so remapRegsForLeafProc missed them.
+  MachineRegisterInfo &MRI = MF.getRegInfo();
+  auto Remap = [&MRI](unsigned Reg, unsigned MappedReg) {
+    for (MachineOperand &MO : make_early_inc_range(MRI.reg_operands(Reg)))
+      if (MO.isDebug())
+        MO.setReg(MappedReg);
+  };
+  for (unsigned Reg = SP::I0; Reg <= SP::I7; ++Reg)
+    Remap(Reg, Reg - SP::I0 + SP::O0);
+  for (unsigned Reg = SP::I0_I1; Reg <= SP::I6_I7; ++Reg)
+    Remap(Reg, Reg - SP::I0_I1 + SP::O0_O1);
 }

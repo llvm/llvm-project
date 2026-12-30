@@ -24,8 +24,8 @@ int wmemcmp_test(const wchar_t *s1, const wchar_t *s2, size_t n) {
   // CHECK: br i1 [[CMPLT]], label %[[EXIT]], label %[[NEXT:.*]]
 
   // CHECK: [[NEXT]]:
-  // CHECK: [[S1N]] = getelementptr inbounds i16, ptr [[S1P]], i32 1
-  // CHECK: [[S2N]] = getelementptr inbounds i16, ptr [[S2P]], i32 1
+  // CHECK: [[S1N]] = getelementptr inbounds i8, ptr [[S1P]], i64 2
+  // CHECK: [[S2N]] = getelementptr inbounds i8, ptr [[S2P]], i64 2
   // CHECK: [[NN]] = sub i64 [[NP]], 1
   // CHECK: [[NN0:%.*]] = icmp eq i64 [[NN]], 0
   // CHECK: br i1 [[NN0]], label %[[EXIT]], label %[[GT]]

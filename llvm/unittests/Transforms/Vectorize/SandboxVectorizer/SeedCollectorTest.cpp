@@ -100,6 +100,9 @@ bb:
   SBO.setUsed(I0);
   // allUsed
   EXPECT_TRUE(SBO.allUsed());
+  // Check setUsed(I0) again, and allUsed() after that.
+  SBO.setUsed(I0);
+  EXPECT_TRUE(SBO.allUsed());
   // isUsed
   EXPECT_TRUE(SBO.isUsed(0));
   // getNumUnusedBits after setUsed
@@ -225,12 +228,12 @@ bb:
 
 TEST_F(SeedBundleTest, TryInsert) {
   parseIR(C, R"IR(
-define void @foo(float %val, ptr %ptr, i32 %arg, ptr %ptrY) {
+define void @foo(float %val, ptr %ptr, i64 %arg, ptr %ptrY) {
 bb:
-  %gep0 = getelementptr float, ptr %ptr, i32 0
-  %gep1 = getelementptr float, ptr %ptr, i32 1
-  %gep2 = getelementptr float, ptr %ptr, i32 2
-  %gepX = getelementptr float, ptr %ptr, i32 %arg
+  %gep0 = getelementptr float, ptr %ptr, i64 0
+  %gep1 = getelementptr float, ptr %ptr, i64 1
+  %gep2 = getelementptr float, ptr %ptr, i64 2
+  %gepX = getelementptr float, ptr %ptr, i64 %arg
 
   store float %val, ptr %gep0
   store float %val, ptr %gep1
@@ -284,13 +287,13 @@ bb:
 
 TEST_F(SeedBundleTest, Container) {
   parseIR(C, R"IR(
-define void @foo(ptr %ptrA, float %val, ptr %ptrB, i32 %x) {
+define void @foo(ptr %ptrA, float %val, ptr %ptrB, i64 %x) {
 bb:
-  %gepA0 = getelementptr float, ptr %ptrA, i32 0
-  %gepA1 = getelementptr float, ptr %ptrA, i32 1
-  %gepAX = getelementptr float, ptr %ptrA, i32 %x
-  %gepB0 = getelementptr float, ptr %ptrB, i32 0
-  %gepB1 = getelementptr float, ptr %ptrB, i32 1
+  %gepA0 = getelementptr float, ptr %ptrA, i64 0
+  %gepA1 = getelementptr float, ptr %ptrA, i64 1
+  %gepAX = getelementptr float, ptr %ptrA, i64 %x
+  %gepB0 = getelementptr float, ptr %ptrB, i64 0
+  %gepB1 = getelementptr float, ptr %ptrB, i64 1
   store float %val, ptr %gepA0
   store float %val, ptr %gepA1
   store float %val, ptr %gepAX

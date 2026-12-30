@@ -14,6 +14,7 @@
 #ifndef LLVM_ANALYSIS_LOOPACCESSANALYSIS_H
 #define LLVM_ANALYSIS_LOOPACCESSANALYSIS_H
 
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/EquivalenceClasses.h"
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/IR/DiagnosticInfo.h"
@@ -63,6 +64,10 @@ struct VectorizerParams {
 /// Maps a pointer to its symbolic (non-constant) stride. Strides are loop
 /// invariant, which collectStridedAccess checks before inserting.
 using SymbolicStrideMap = DenseMap<Value *, const SCEVUnknown *>;
+
+/// Maps a compressed pointer to an over-approximation that assumes that the
+/// corresponding conditional induction increments on each loop iteration.
+using CompressedPtrMap = DenseMap<Value *, const SCEVAddRecExpr *>;
 
 /// Checks memory dependences among accesses to the same underlying
 /// object to determine whether there vectorization is legal or not (and at
@@ -329,6 +334,9 @@ public:
     return {};
   }
 
+  /// Return the access location with program order index \p Idx.
+  MemAccessInfo getAccess(unsigned Idx) const { return AccessLocs[Idx]; }
+
   const Loop *getInnermostLoop() const { return InnermostLoop; }
 
   PredicatedScalarEvolution &getPSE() const { return PSE; }
@@ -373,6 +381,9 @@ private:
 
   /// Memory access instructions in program order.
   SmallVector<Instruction *, 16> InstMap;
+
+  /// Access locations in program order.
+  SmallVector<MemAccessInfo> AccessLocs;
 
   /// The program order index to be used for the next instruction.
   unsigned AccessIdx = 0;
@@ -574,14 +585,18 @@ public:
     bool NeedsFreeze;
     /// True if this entry represents one arm of a forked pointer.
     bool IsForked;
+    /// True if this entry represents a compressed pointer (as defined by
+    /// llvm::collectCompressedPtrs).
+    bool IsCompressed;
 
     PointerInfo(Value *PointerValue, const SCEV *Start, const SCEV *End,
                 bool IsWritePtr, unsigned DependencySetId, unsigned AliasSetId,
-                const SCEV *Expr, bool NeedsFreeze, bool IsForked)
+                const SCEV *Expr, bool NeedsFreeze, bool IsForked,
+                bool IsCompressed)
         : PointerValue(PointerValue), Start(Start), End(End),
           IsWritePtr(IsWritePtr), DependencySetId(DependencySetId),
           AliasSetId(AliasSetId), Expr(Expr), NeedsFreeze(NeedsFreeze),
-          IsForked(IsForked) {}
+          IsForked(IsForked), IsCompressed(IsCompressed) {}
   };
 
   LLVM_ABI RuntimePointerChecking(MemoryDepChecker &DC, ScalarEvolution *SE,
@@ -595,6 +610,8 @@ public:
     Checks.clear();
     DiffChecks.clear();
     CheckingGroups.clear();
+    UnknownDepPtrPairs.clear();
+    UnknownDepCands = {};
   }
 
   /// Insert a pointer and calculate the start and end SCEVs.
@@ -606,7 +623,7 @@ public:
   LLVM_ABI bool insert(Loop *Lp, Value *Ptr, const SCEV *PtrExpr,
                        Type *AccessTy, bool WritePtr, unsigned DepSetId,
                        unsigned ASId, PredicatedScalarEvolution &PSE,
-                       bool NeedsFreeze, bool IsForked);
+                       bool NeedsFreeze, bool IsForked, bool IsCompressed);
 
   /// Generate the checks and store it.  This also performs the grouping
   /// of pointers to reduce the number of memchecks necessary.
@@ -652,6 +669,13 @@ public:
   /// Information about the pointers that may require checking.
   SmallVector<PointerInfo, 2> Pointers;
 
+  /// DepCands classes erased on retry due to unknown dependences. Pointers in
+  /// the same class only need checking if they are in UnknownDepPtrPairs.
+  MemoryDepChecker::DepCandidates UnknownDepCands;
+
+  /// Pointer pairs with unknown dependences, in both orders.
+  DenseSet<std::pair<const Value *, const Value *>> UnknownDepPtrPairs;
+
   /// Holds a partitioning of pointers into "check groups".
   SmallVector<RuntimeCheckingPtrGroup, 2> CheckingGroups;
 
@@ -673,6 +697,14 @@ public:
   }
 
   ScalarEvolution *getSE() const { return SE; }
+
+  /// Returns true if the runtime checks contain compressed ptrs. If this is the
+  /// case we need to conservatively freeze SCEV predicates, which could be
+  /// poison/undef if they include a compressed ptr value.
+  bool hasCompressedPtrs() const {
+    return any_of(Pointers,
+                  [](const PointerInfo &P) { return P.IsCompressed; });
+  }
 
 private:
   /// Groups pointers such that a single memcheck is required
@@ -836,7 +868,8 @@ private:
   /// Analyze the loop. Returns true if all memory access in the loop can be
   /// vectorized.
   bool analyzeLoop(AAResults *AA, const LoopInfo *LI,
-                   const TargetLibraryInfo *TLI, DominatorTree *DT);
+                   const TargetTransformInfo *TTI, const TargetLibraryInfo *TLI,
+                   DominatorTree *DT);
 
   /// Check if the structure of the loop allows it to be analyzed by this
   /// pass.
@@ -855,6 +888,10 @@ private:
   /// Looks for accesses like "a[i * StrideA]" where "StrideA" is loop
   /// invariant.
   void collectStridedAccess(Value *LoadOrStoreInst);
+
+  /// If \p PN is a conditional induction, collect compressed memory accesses
+  /// that are derived from it into the CompressedPtrMap.
+  void collectCompressedAccesses(PHINode *PN);
 
   // Emits the first unsafe memory dependence in a loop.
   // Emits nothing if there are no unsafe dependences
@@ -909,6 +946,11 @@ private:
   /// If an access has a symbolic strides, this maps the pointer value to
   /// the stride symbol.
   SymbolicStrideMap SymbolicStrides;
+
+  /// If an access is compressed, this maps the pointer value to an
+  /// over-approximation that assumes the corresponding conditional induction
+  /// always increments.
+  CompressedPtrMap CompressedPtrs;
 };
 
 /// Return the SCEV corresponding to a pointer with the symbolic stride
@@ -929,8 +971,8 @@ LLVM_ABI const SCEV *replaceSymbolicStrideSCEV(
 
 /// If \p AR is an affine AddRec for \p Lp with a constant step, return the
 /// step in units of \p AccessTy's allocation size. Returns std::nullopt if the
-/// step is not constant, does not divide the access size, or \p AccessTy is a
-/// scalable vector. \p Ptr is only used for debug output and may be null.
+/// step is not constant, does not divide the access size, or \p AccessTy has a
+/// scalable size. \p Ptr is only used for debug output and may be null.
 LLVM_ABI std::optional<int64_t>
 getStrideFromAddRec(const SCEVAddRecExpr *AR, const Loop *Lp, Type *AccessTy,
                     Value *Ptr, PredicatedScalarEvolution &PSE);

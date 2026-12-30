@@ -308,7 +308,7 @@ static Instruction *convertNvvmIntrinsicToLlvm(InstCombiner &IC,
     // FIXME: Broken for f64
     DenormalMode Mode = II->getFunction()->getDenormalMode(
         Action.IsHalfTy ? APFloat::IEEEhalf() : APFloat::IEEEsingle());
-    bool FtzEnabled = Mode.Output == DenormalMode::PreserveSign;
+    bool FtzEnabled = Mode.Input == DenormalMode::PreserveSign;
 
     if (FtzEnabled != (Action.FtzRequirement == FTZ_MustBeOn))
       return nullptr;
@@ -512,7 +512,8 @@ NVPTXTTIImpl::getInstructionCost(const User *U,
 InstructionCost NVPTXTTIImpl::getArithmeticInstrCost(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
     TTI::OperandValueInfo Op1Info, TTI::OperandValueInfo Op2Info,
-    ArrayRef<const Value *> Args, const Instruction *CtxI) const {
+    ArrayRef<const Value *> Args, const Instruction *CtxI,
+    const TargetLibraryInfo *TLibInfo, ArrayRef<const Value *> Scalars) const {
   // Legalize the type.
   std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(Ty);
 
@@ -741,23 +742,44 @@ unsigned NVPTXTTIImpl::getLoadStoreVecRegBitWidth(unsigned AddrSpace) const {
   return 128;
 }
 
+// Returns true if V is a value that the host passed to a kernel at launch,
+// e.g., kernel arguments or loads from the parameter space.
+static bool isKernelLaunchValue(const Value *V) {
+  if (const auto *Arg = dyn_cast<Argument>(V))
+    return isKernelFunction(*Arg->getParent()) && !Arg->hasByValAttr();
+  if (const auto *LI = dyn_cast<LoadInst>(V)) {
+    unsigned UnderlyingPtrAS = getUnderlyingObject(LI->getPointerOperand())
+                                   ->getType()
+                                   ->getPointerAddressSpace();
+    return UnderlyingPtrAS == ADDRESS_SPACE_ENTRY_PARAM;
+  }
+  return false;
+}
+
 unsigned NVPTXTTIImpl::getAssumedAddrSpace(const Value *V) const {
   if (isa<AllocaInst>(V))
     return ADDRESS_SPACE_LOCAL;
 
-  if (const Argument *Arg = dyn_cast<Argument>(V)) {
-    if (isKernelFunction(*Arg->getParent())) {
-      const NVPTXTargetMachine &TM =
-          static_cast<const NVPTXTargetMachine &>(getTLI()->getTargetMachine());
-      if (TM.getDrvInterface() == NVPTX::CUDA && !Arg->hasByValAttr())
-        return ADDRESS_SPACE_GLOBAL;
-    } else {
-      // We assume that all device parameters that are passed byval will be
-      // placed in the local AS. Very simple cases will be updated after ISel to
-      // use the device param space where possible.
-      if (Arg->hasByValAttr())
-        return ADDRESS_SPACE_LOCAL;
-    }
+  // We assume that all device parameters that are passed byval will be
+  // placed in the local AS. Very simple cases will be updated after ISel to
+  // use the device param space where possible.
+  if (const auto *Arg = dyn_cast<Argument>(V))
+    if (Arg->hasByValAttr() && !isKernelFunction(*Arg->getParent()))
+      return ADDRESS_SPACE_LOCAL;
+
+  const NVPTXTargetMachine &TM =
+      static_cast<const NVPTXTargetMachine &>(getTLI()->getTargetMachine());
+  if (TM.getDrvInterface() != NVPTX::CUDA)
+    return -1;
+
+  // The host may only pass global pointers to a CUDA kernel, either as such or
+  // as integers that the kernel merely converts to pointers.
+  if (isKernelLaunchValue(V))
+    return ADDRESS_SPACE_GLOBAL;
+  if (const auto *IntToPtr = dyn_cast<IntToPtrInst>(V)) {
+    const Value *Src = IntToPtr->getOperand(0);
+    if (isKernelLaunchValue(Src) && all_of(Src->users(), IsaPred<IntToPtrInst>))
+      return ADDRESS_SPACE_GLOBAL;
   }
 
   return -1;

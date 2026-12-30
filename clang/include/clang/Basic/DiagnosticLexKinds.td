@@ -271,13 +271,15 @@ def err_hex_constant_requires : Error<
 def ext_hex_constant_invalid : Extension<
   "hexadecimal floating constants are a C99 feature">, InGroup<C99>;
 def ext_octal_literal : Extension<
-  "octal integer literals are a C2y extension">, InGroup<C2y>, SuppressInSystemMacro;
-def ext_cpp_octal_literal : Extension<
-  "octal integer literals are a Clang extension">,
-  InGroup<DiagGroup<"octal-prefix-extension">>, SuppressInSystemMacro;
+  "octal integer literals with a '0o' or '0O' prefix are a C2y extension">,
+  InGroup<C2y>, SuppressInSystemMacro;
 def warn_c2y_compat_octal_literal : Warning<
-  "octal integer literals are incompatible with standards before C2y">,
+  "octal integer literals with a '0o' or '0O' prefix are incompatible with "
+  "standards before C2y">,
   InGroup<CPre2yCompat>, DefaultIgnore, SuppressInSystemMacro;
+defm octal_literal : CXX29Compat<
+  "octal integer literals with a '0o' or '0O' prefix are", /*ext_warn=*/false>,
+  SuppressInSystemMacro;
 def warn_unprefixed_octal_deprecated : Warning<
   "octal literals without a '0o' prefix are deprecated">,
   InGroup<DeprecatedOctalLiterals>, SuppressInSystemMacro;
@@ -301,7 +303,8 @@ def ext_string_too_long : Extension<"string literal of length %0 exceeds "
 def err_character_too_large : Error<
   "character too large for enclosing character literal type">;
 def err_exec_charset_conversion_failed
-    : Error<"conversion to literal encoding failed: '%0'">;
+    : Error<"conversion %select{to literal encoding|to asm string encoding|"
+            "from literal encoding to UTF-8}1 failed: '%0'">;
 def warn_c99_compat_unicode_literal : Warning<
   "unicode literals are incompatible with C99">,
   InGroup<C99Compat>, DefaultIgnore;
@@ -610,6 +613,8 @@ def err_pp_duplicate_name_in_arg_list : Error<
   "duplicate macro parameter name %0">;
 def err_pp_stringize_not_parameter : Error<
   "'%select{#|#@}0' is not followed by a macro parameter">;
+def note_pp_macro_continuation : Note<
+  "macro definition continues here">;
 def err_pp_malformed_ident : Error<"invalid #ident directive">;
 def err_pp_unterminated_conditional : Error<
   "unterminated conditional directive">;

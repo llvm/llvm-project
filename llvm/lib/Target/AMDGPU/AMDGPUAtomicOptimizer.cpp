@@ -22,13 +22,16 @@
 //===----------------------------------------------------------------------===//
 
 #include "AMDGPU.h"
+#include "AMDGPUInstrInfo.h"
 #include "GCNSubtarget.h"
 #include "llvm/Analysis/DomTreeUpdater.h"
 #include "llvm/Analysis/UniformityAnalysis.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/IRBuilder.h"
+#include "llvm/IR/InstIterator.h"
 #include "llvm/IR/InstVisitor.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
+#include "llvm/IR/PatternMatch.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
@@ -37,6 +40,7 @@
 
 using namespace llvm;
 using namespace llvm::AMDGPU;
+using namespace llvm::PatternMatch;
 
 namespace {
 
@@ -160,6 +164,11 @@ bool AMDGPUAtomicOptimizerImpl::run() {
   if (ToReplace.empty())
     return false;
 
+  // The new cross-lane operations are convergent and carry no convergence
+  // control token, so they must not be added to a function that uses tokens.
+  if (any_of(instructions(F), IsaPred<ConvergenceControlInst>))
+    return false;
+
   for (auto &[I, Op, ValIdx, ValDivergent, IsLDS] : ToReplace)
     optimizeAtomic(*I, Op, ValIdx, ValDivergent, IsLDS);
   ToReplace.clear();
@@ -252,6 +261,14 @@ void AMDGPUAtomicOptimizerImpl::visitAtomicRMWInst(AtomicRMWInst &I) {
           TargetLowering::AtomicExpansionKind::None)
     return;
 
+  // Use sub 1 to skip the multiply. Global sub may expand to a cmpxchg loop.
+  if (IsLDS && Op == AtomicRMWInst::Add &&
+      match(I.getOperand(ValIdx), m_AllOnes())) {
+    Op = AtomicRMWInst::Sub;
+    I.setOperation(Op);
+    I.setOperand(ValIdx, ConstantInt::get(I.getType(), 1));
+  }
+
   // If we get here, we can optimize the atomic using a single wavefront-wide
   // atomic operation to do the calculation for the entire wavefront, so
   // remember the instruction so we can come back to it.
@@ -323,11 +340,13 @@ void AMDGPUAtomicOptimizerImpl::visitIntrinsicInst(IntrinsicInst &I) {
     break;
   }
 
-  auto *Aux = cast<ConstantInt>(I.getArgOperand(I.arg_size() - 1));
+  const AMDGPU::BufferIntrinsicInfo &BufInfo =
+      *AMDGPU::lookupBufferIntrinsic(I.getIntrinsicID());
+  auto *Aux = cast<ConstantInt>(I.getArgOperand(*BufInfo.getAuxArg()));
   if (Aux->getZExtValue() & AMDGPU::CPol::VOLATILE)
     return;
 
-  const unsigned ValIdx = 0;
+  const unsigned ValIdx = *BufInfo.getVDataArg();
 
   const bool ValDivergent = UA.isDivergentAtUse(I.getOperandUse(ValIdx));
 

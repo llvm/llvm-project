@@ -9,7 +9,7 @@
 
 ; CHECK: %[[#IDENTITY]] = OpFunction %[[#INT]] None %[[#FN]]
 ; CHECK-NEXT: %[[#VALUE]] = OpFunctionParameter %[[#INT]]
-; CHECK-NEXT: {{%.+}} = OpLabel
+; CHECK-NEXT: %[[#]] = OpLabel
 ; CHECK-NEXT: OpReturnValue %[[#VALUE]]
 ; CHECK-NEXT: OpFunctionEnd
 

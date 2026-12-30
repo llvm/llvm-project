@@ -64,7 +64,7 @@ static_library("Vectorize") {
     "VPlanUtils.cpp",
     "VPlanVerifier.cpp",
     "VectorCombine.cpp",
-    "VectorizeOptions.cpp",
     "Vectorize.cpp",
+    "VectorizeOptions.cpp",
   ]
 }

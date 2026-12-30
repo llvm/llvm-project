@@ -27,27 +27,6 @@ using namespace llvm;
 #define DEBUG_TYPE "hexagon-isel"
 #define PASS_NAME "Hexagon DAG->DAG Pattern Instruction Selection"
 
-static
-cl::opt<bool>
-EnableAddressRebalancing("isel-rebalance-addr", cl::Hidden, cl::init(true),
-  cl::desc("Rebalance address calculation trees to improve "
-          "instruction selection"));
-
-// Rebalance only if this allows e.g. combining a GA with an offset or
-// factoring out a shift.
-static
-cl::opt<bool>
-RebalanceOnlyForOptimizations("rebalance-only-opt", cl::Hidden, cl::init(false),
-  cl::desc("Rebalance address tree only if this allows optimizations"));
-
-static
-cl::opt<bool>
-RebalanceOnlyImbalancedTrees("rebalance-only-imbal", cl::Hidden,
-  cl::init(false), cl::desc("Rebalance address tree only if it is imbalanced"));
-
-static cl::opt<bool> CheckSingleUse("hexagon-isel-su", cl::Hidden,
-  cl::init(true), cl::desc("Enable checking of SDNode's single-use status"));
-
 //===----------------------------------------------------------------------===//
 // Instruction Selector Implementation
 //===----------------------------------------------------------------------===//
@@ -109,6 +88,7 @@ void HexagonDAGToDAGISel::SelectIndexedLoad(LoadSDNode *LD, const SDLoc &dl) {
     break;
   case MVT::i64:
   case MVT::f64:
+  case MVT::v2f32:
   case MVT::v2i32:
   case MVT::v4i16:
   case MVT::v8i8:
@@ -516,6 +496,7 @@ void HexagonDAGToDAGISel::SelectIndexedStore(StoreSDNode *ST, const SDLoc &dl) {
     break;
   case MVT::i64:
   case MVT::f64:
+  case MVT::v2f32:
   case MVT::v2i32:
   case MVT::v4i16:
   case MVT::v8i8:
@@ -1343,6 +1324,9 @@ void HexagonDAGToDAGISel::ppHoistZextI1(std::vector<SDNode*> &&Nodes) {
       // Do not generate select for all i1 vector type.
       if (UVT.isVectorOf(MVT::i1))
         continue;
+      // SELECT on HLX vectors needs custom lowering, which has already run.
+      if (HST->isHLXVectorType(UVT))
+        continue;
       if (isMemOPCandidate(N, U))
         continue;
 
@@ -1434,7 +1418,7 @@ void HexagonDAGToDAGISel::PreprocessISelDAG() {
     CurDAG->dump();
   });
 
-  if (EnableAddressRebalancing) {
+  if (HST->getCLOpts().isel_rebalance_addr) {
     rebalanceAddressTrees();
 
     DEBUG_WITH_TYPE("isel", {
@@ -1675,6 +1659,230 @@ bool HexagonDAGToDAGISel::DetectUseSxtw(SDValue &N, SDValue &R) {
   return true;
 }
 
+bool HexagonDAGToDAGISel::DetectUseSxth(SDValue &N, SDValue &R) {
+  // This (complex pattern) function is meant to detect a sign-extension
+  // i16->i32 or i16->vXi32 on a per-operand basis. This would allow writing
+  // single patterns that would cover a number of combinations of different ways
+  // a sign-extension could be written. For example:
+  //   (sra x (DetectUseSxth y)) -> (LX_shr_w_w x y)
+  // could match either one of these:
+  //   (sra x (sext_inreg y))
+  //   (sra x (sext_inreg y))
+  //   (sra x (sext y))
+  // etc.
+  //
+  // The returned value will have type i32 and will contain the value
+  // being extended. The high bits are not specified.
+  // The returned type is i32 because the original type of N was i32.
+
+  EVT RetTy = N.getValueType();
+  if (RetTy != MVT::i32 &&
+      (!RetTy.isVector() || RetTy.getVectorElementType() != MVT::i32))
+    return false;
+  unsigned Opc = N.getOpcode();
+  switch (Opc) {
+  case ISD::SIGN_EXTEND:
+  case ISD::SIGN_EXTEND_INREG: {
+    // sext_inreg has the source type as a separate operand.
+    EVT T = Opc == ISD::SIGN_EXTEND ? N.getOperand(0).getValueType()
+                                    : cast<VTSDNode>(N.getOperand(1))->getVT();
+    if (T.isVector())
+      T = T.getVectorElementType();
+    unsigned SW = T.getSizeInBits();
+    if (SW > 16)
+      return false;
+    // Only an exactly-16-bit sign_extend_inreg may be unwrapped to its i32
+    // operand.  Consumers of the returned value (e.g. mpy(Rs.l/.h, ..)) read
+    // just the low 16 bits and rely on those bits already holding the fully
+    // sign-extended value, which is true only when the inreg width is 16.
+    // For SW < 16 the high bits of operand 0 are not sign-filled -- e.g.
+    // (sext_inreg X, i8) with X = 0x00000080 is -128, but bits [15:0] of
+    // operand 0 are 0x0080 = +128 -- so the extension must be kept and the
+    // node itself returned.  AssertSext below gates on == 16 for the same
+    // reason.  SIGN_EXTEND always returns the node: its operand is a
+    // narrower type (e.g. i16) that would fail the i32 result-type check.
+    R = (Opc == ISD::SIGN_EXTEND_INREG && SW == 16) ? N.getOperand(0) : N;
+    break;
+  }
+  case ISD::LOAD: {
+    LoadSDNode *L = cast<LoadSDNode>(N);
+    if (L->getExtensionType() != ISD::SEXTLOAD)
+      return false;
+    // All extending loads extend to i32, so even if the value in
+    // memory is shorter than 16 bits, it will be i32 after the load.
+    if (L->getMemoryVT().getSizeInBits() > 16)
+      return false;
+    R = N;
+    break;
+  }
+  case ISD::AssertSext: {
+    EVT T = cast<VTSDNode>(N.getOperand(1))->getVT();
+    if (T.isVector())
+      T = T.getVectorElementType();
+    if (T.getSizeInBits() == 16)
+      R = N.getOperand(0);
+    else
+      return false;
+    break;
+  }
+  default:
+    return false;
+  }
+  EVT RT = R.getValueType();
+  if (RT == MVT::i32 ||
+      (RT.isVector() && RT.getVectorElementType() == MVT::i32))
+    return true;
+  return false;
+}
+
+/// Return the constant value of a node if it is a ConstantSDNode, or if it
+/// is a SPLAT_VECTOR / BUILD_VECTOR whose all elements are the same constant.
+/// Returns true and sets Val on success.
+static bool getConstantSplatValue(SDValue N, uint64_t &Val) {
+  if (auto *C = dyn_cast<ConstantSDNode>(N)) {
+    Val = C->getZExtValue();
+    return true;
+  }
+  if (N.getOpcode() == ISD::SPLAT_VECTOR) {
+    if (auto *C = dyn_cast<ConstantSDNode>(N.getOperand(0))) {
+      Val = C->getZExtValue();
+      return true;
+    }
+    return false;
+  }
+  if (N.getOpcode() == ISD::BUILD_VECTOR) {
+    auto *C0 = dyn_cast<ConstantSDNode>(N.getOperand(0));
+    if (!C0)
+      return false;
+    Val = C0->getZExtValue();
+    for (unsigned I = 1, E = N.getNumOperands(); I != E; ++I) {
+      auto *CI = dyn_cast<ConstantSDNode>(N.getOperand(I));
+      if (!CI || CI->getZExtValue() != Val)
+        return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+bool HexagonDAGToDAGISel::DetectUseZxth(SDValue &N, SDValue &R) {
+  // This (complex pattern) function is meant to detect a zero-extension
+  // i16->i32 or i16->vXi32 on a per-operand basis. This would allow writing
+  // single patterns that would cover a number of combinations of different ways
+  // a zero-extension could be written. For example:
+  //   (srl x (DetectUseZxth y)) -> (LX_shr_uw_uw x y)
+  // could match either one of these:
+  //   (srl x (and y, 0xFFFF))
+  //   (srl x (zext y))
+  //   (srl x (AssertZext y))
+  // etc.
+  //
+  // The returned value will have type i32 and will contain the value
+  // being extended. The high bits are not specified.
+  // The returned type is i32 because the original type of N was i32.
+
+  EVT RetTy = N.getValueType();
+  if (RetTy != MVT::i32 &&
+      (!RetTy.isVector() || RetTy.getVectorElementType() != MVT::i32))
+    return false;
+  unsigned Opc = N.getOpcode();
+  switch (Opc) {
+  case ISD::ZERO_EXTEND: {
+    EVT T = N.getOperand(0).getValueType();
+    if (T.isVector())
+      T = T.getVectorElementType();
+    unsigned SW = T.getSizeInBits();
+    if (SW <= 16)
+      R = N;
+    else
+      return false;
+    break;
+  }
+  case ISD::LOAD: {
+    LoadSDNode *L = cast<LoadSDNode>(N);
+    if (L->getExtensionType() != ISD::ZEXTLOAD)
+      return false;
+    // All extending loads extend to i32, so even if the value in
+    // memory is shorter than 16 bits, it will be i32 after the load.
+    if (L->getMemoryVT().getSizeInBits() > 16)
+      return false;
+    R = N;
+    break;
+  }
+  case ISD::AssertZext: {
+    EVT T = cast<VTSDNode>(N.getOperand(1))->getVT();
+    if (T.isVector())
+      T = T.getVectorElementType();
+    if (T.getSizeInBits() == 16)
+      R = N.getOperand(0);
+    else
+      return false;
+    break;
+  }
+  case ISD::SPLAT_VECTOR:
+  case ISD::BUILD_VECTOR: {
+    // Detect a splat/broadcast of a value that fits in 16 bits.
+    // Case 1: constant splat with value <= 0xFFFF.
+    uint64_t Val = 0;
+    if (getConstantSplatValue(N, Val) && Val <= 0xFFFF) {
+      R = N;
+      break;
+    }
+    // Case 2: splat of a scalar that is itself a 16-bit zero-extension
+    // (e.g. splat_vector(zext i16 x) or splat_vector(AssertZext x, i16)).
+    // Only applies to SPLAT_VECTOR (single scalar operand).
+    if (N.getOpcode() == ISD::SPLAT_VECTOR) {
+      SDValue ScalarOp = N.getOperand(0);
+      unsigned ScalarOpc = ScalarOp.getOpcode();
+      if (ScalarOpc == ISD::ZERO_EXTEND) {
+        EVT T = ScalarOp.getOperand(0).getValueType();
+        if (T.isInteger() && T.getSizeInBits() <= 16) {
+          R = N;
+          break;
+        }
+      } else if (ScalarOpc == ISD::AssertZext) {
+        EVT T = cast<VTSDNode>(ScalarOp.getOperand(1))->getVT();
+        if (T.isInteger() && T.getSizeInBits() <= 16) {
+          R = N;
+          break;
+        }
+      }
+    }
+    return false;
+  }
+  case ISD::AND: {
+    // Detect (and x, 0xFFFF) pattern — works for both scalar and vector
+    // (splat_vector / BUILD_VECTOR of 0xFFFF).
+    uint64_t Mask = 0;
+    if (getConstantSplatValue(N.getOperand(1), Mask) && Mask == 0xFFFF) {
+      R = N.getOperand(0);
+      break;
+    }
+    return false;
+  }
+  case ISD::SRL: {
+    // Detect (srl x, C) where C >= 16: the result fits in 16 bits because
+    // shifting a 32-bit value right by at least 16 positions leaves at most
+    // 16 significant bits.  This covers patterns like (lshr x, splat(16))
+    // that appear in fixed-point polynomial approximations.
+    uint64_t ShiftVal = 0;
+    if (getConstantSplatValue(N.getOperand(1), ShiftVal) && ShiftVal >= 16) {
+      R = N;
+      break;
+    }
+    return false;
+  }
+  default:
+    return false;
+  }
+  EVT RT = R.getValueType();
+  if (RT == MVT::i32 ||
+      (RT.isVector() && RT.getVectorElementType() == MVT::i32)) {
+    return true;
+  }
+  return false;
+}
+
 bool HexagonDAGToDAGISel::keepsLowBits(const SDValue &Val, unsigned NumBits,
       SDValue &Src) {
   unsigned Opc = Val.getOpcode();
@@ -1774,7 +1982,7 @@ bool HexagonDAGToDAGISel::isPositiveHalfWord(const SDNode *N) const {
 }
 
 bool HexagonDAGToDAGISel::hasOneUse(const SDNode *N) const {
-  return !CheckSingleUse || N->hasOneUse();
+  return !HST->getCLOpts().isel_su || N->hasOneUse();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -2323,8 +2531,8 @@ SDValue HexagonDAGToDAGISel::balanceSubTree(SDNode *N, bool TopLevel) {
     }
   }
 
-  if ((RebalanceOnlyForOptimizations && !CanFactorize && !CombinedGA) ||
-      (RebalanceOnlyImbalancedTrees && !Imbalanced)) {
+  if ((HST->getCLOpts().rebalance_only_opt && !CanFactorize && !CombinedGA) ||
+      (HST->getCLOpts().rebalance_only_imbal && !Imbalanced)) {
     RootWeights[N] = CurrentWeight;
     RootHeights[N] = NodeHeights[SDValue(N, 0)];
 
