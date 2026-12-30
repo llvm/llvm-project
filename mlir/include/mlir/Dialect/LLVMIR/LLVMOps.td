@@ -172,12 +172,16 @@ def LLVM_URemOp : LLVM_IntArithmeticOp<
 def LLVM_SRemOp : LLVM_IntArithmeticOp<
     "srem", "SRem",
     [DeclareOpInterfaceMethods<ConditionallySpeculatable>]>;
-def LLVM_AndOp : LLVM_IntArithmeticOp<"and", "And", [Commutative, Pure]>;
+def LLVM_AndOp : LLVM_IntArithmeticOp<"and", "And", [Commutative, Pure]> {
+  let hasFolder = 1;
+}
 def LLVM_OrOp : LLVM_IntArithmeticOpWithDisjointFlag<"or", "Or",
     [Commutative, Pure]> {
   let hasFolder = 1;
 }
-def LLVM_XOrOp : LLVM_IntArithmeticOp<"xor", "Xor", [Commutative, Pure]>;
+def LLVM_XOrOp : LLVM_IntArithmeticOp<"xor", "Xor", [Commutative, Pure]> {
+  let hasFolder = 1;
+}
 def LLVM_ShlOp : LLVM_IntArithmeticOpWithOverflowFlag<"shl", "Shl", [Pure]> {
   let hasFolder = 1;
 }
