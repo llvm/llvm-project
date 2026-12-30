@@ -253,7 +253,7 @@ static void *HwasanThreadStartFunc(void *arg) {
   {
     // Ignore allocations made while registering the thread, such as the
     // cpuset glibc's pthread_getattr_np allocates: a leak check in another
-    // thread cannot find this thread's stack until it is registered.
+    // thread cannot find this thread's stack until its stack bounds are set.
 #    if CAN_SANITIZE_LEAKS
     __lsan::ScopedInterceptorDisabler lsan_disabler;
 #    endif
