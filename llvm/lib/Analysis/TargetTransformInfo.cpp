@@ -463,6 +463,10 @@ bool TargetTransformInfo::isProfitableLSRChainElement(Instruction *I) const {
   return TTIImpl->isProfitableLSRChainElement(I);
 }
 
+unsigned TargetTransformInfo::getMaxLSRChainOffsets() const {
+  return TTIImpl->getMaxLSRChainOffsets();
+}
+
 bool TargetTransformInfo::canMacroFuseCmp() const {
   return TTIImpl->canMacroFuseCmp();
 }

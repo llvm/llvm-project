@@ -909,6 +909,13 @@ public:
   /// \returns true if LSR should not optimize a chain that includes \p I.
   LLVM_ABI bool isProfitableLSRChainElement(Instruction *I) const;
 
+  /// \returns the maximum number of addresses in an IV chain that LSR computes
+  /// from the same base with different loop-invariant offsets. The last of them
+  /// is the next base. The addresses do not depend on each other, but each
+  /// offset needs a register. This applies only to address uses with a variable
+  /// increment. With 1, LSR does not use such offsets.
+  LLVM_ABI unsigned getMaxLSRChainOffsets() const;
+
   /// Return true if the target can fuse a compare and branch.
   /// Loop-strength-reduction (LSR) uses that knowledge to adjust its cost
   /// calculation for the instructions in a loop.
