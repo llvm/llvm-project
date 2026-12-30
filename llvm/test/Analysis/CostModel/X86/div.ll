@@ -6,6 +6,7 @@
 ; RUN: opt < %s -mtriple=x86_64-apple-macosx10.8.0 -passes="print<cost-model>" -disable-output -cost-kind=all -mattr=+avx2 2>&1 | FileCheck %s --check-prefixes=CHECK,AVX2
 ; RUN: opt < %s -mtriple=x86_64-apple-macosx10.8.0 -passes="print<cost-model>" -disable-output -cost-kind=all -mattr=+avx512f 2>&1 | FileCheck %s --check-prefixes=CHECK,AVX512F
 ; RUN: opt < %s -mtriple=x86_64-apple-macosx10.8.0 -passes="print<cost-model>" -disable-output -cost-kind=all -mattr=+avx512f,+avx512bw 2>&1 | FileCheck %s --check-prefixes=CHECK,AVX512BW
+; RUN: opt < %s -mtriple=x86_64-apple-macosx10.8.0 -passes="print<cost-model>" -disable-output -cost-kind=all -mcpu=znver5 2>&1 | FileCheck %s --check-prefix=AVX512VBMI
 ; RUN: opt < %s -mtriple=x86_64-apple-macosx10.8.0 -passes="print<cost-model>" -disable-output -cost-kind=all -mattr=+avx512f,+avx512dq 2>&1 | FileCheck %s --check-prefixes=CHECK,AVX512DQ
 ;
 ; RUN: opt < %s -mtriple=x86_64-apple-macosx10.8.0 -passes="print<cost-model>" -disable-output -cost-kind=all -mcpu=slm 2>&1 | FileCheck %s --check-prefixes=CHECK,SSE,SLM
@@ -13,6 +14,11 @@
 ; RUN: opt < %s -mtriple=x86_64-apple-macosx10.8.0 -passes="print<cost-model>" -disable-output -cost-kind=all -mcpu=btver2 2>&1 | FileCheck %s --check-prefixes=CHECK,AVX1
 
 define i32 @sdiv() {
+; AVX512VBMI-LABEL: 'sdiv'
+; AVX512VBMI:       Cost Model: Found costs of RThru:7 CodeSize:20 Lat:28 SizeLat:25 for: %V16i8 = sdiv <16 x i8> undef, undef
+; AVX512VBMI-NEXT:  Cost Model: Found costs of RThru:10 CodeSize:20 Lat:37 SizeLat:28 for: %V32i8 = sdiv <32 x i8> undef, undef
+; AVX512VBMI-NEXT:  Cost Model: Found costs of RThru:10 CodeSize:22 Lat:33 SizeLat:27 for: %V64i8 = sdiv <64 x i8> undef, undef
+;
 ; SSE-LABEL: 'sdiv'
 ; SSE-NEXT:  Cost Model: Found costs of RThru:41 CodeSize:2 Lat:24 SizeLat:4 for: %I64 = sdiv i64 undef, undef
 ; SSE-NEXT:  Cost Model: Found costs of RThru:1640 CodeSize:4 Lat:4 SizeLat:4 for: %V2i64 = sdiv <2 x i64> undef, undef
@@ -151,6 +157,11 @@ define i32 @sdiv() {
 }
 
 define i32 @udiv() {
+; AVX512VBMI-LABEL: 'udiv'
+; AVX512VBMI:       Cost Model: Found costs of RThru:9 CodeSize:19 Lat:39 SizeLat:27 for: %V16i8 = udiv <16 x i8> undef, undef
+; AVX512VBMI-NEXT:  Cost Model: Found costs of RThru:12 CodeSize:19 Lat:43 SizeLat:31 for: %V32i8 = udiv <32 x i8> undef, undef
+; AVX512VBMI-NEXT:  Cost Model: Found costs of RThru:12 CodeSize:22 Lat:39 SizeLat:31 for: %V64i8 = udiv <64 x i8> undef, undef
+;
 ; SSE-LABEL: 'udiv'
 ; SSE-NEXT:  Cost Model: Found costs of RThru:41 CodeSize:2 Lat:24 SizeLat:4 for: %I64 = udiv i64 undef, undef
 ; SSE-NEXT:  Cost Model: Found costs of RThru:1640 CodeSize:4 Lat:4 SizeLat:4 for: %V2i64 = udiv <2 x i64> undef, undef
@@ -2339,5 +2350,56 @@ define i32 @udiv_uniformconstnegpow2() {
 
   ret i32 undef
 }
+
+define void @promoted_byte_divrem(<16 x i8> %x16, <16 x i8> %y16,
+                                  <32 x i8> %x32, <32 x i8> %y32,
+                                  <64 x i8> %x64, <64 x i8> %y64,
+                                  <16 x i16> %wide) {
+; AVX512BW-LABEL: 'promoted_byte_divrem'
+; AVX512BW:  Cost Model: Found costs of RThru:10 CodeSize:4 Lat:4 SizeLat:4 for: %q16 = sdiv <16 x i16> %sx16, %sy16
+; AVX512BW:  Cost Model: Found costs of RThru:10 CodeSize:4 Lat:4 SizeLat:4 for: %r16 = srem <16 x i16> %sy16, %sx16
+; AVX512BW:  Cost Model: Found costs of RThru:20 CodeSize:4 Lat:4 SizeLat:4 for: %q32 = sdiv <32 x i16> %sx32, %sy32
+; AVX512BW:  Cost Model: Found costs of RThru:20 CodeSize:4 Lat:4 SizeLat:4 for: %r32 = srem <32 x i16> %sy32, %sx32
+; AVX512BW:  Cost Model: Found costs of RThru:40 CodeSize:4 Lat:4 SizeLat:4 for: %q64 = sdiv <64 x i16> %sx64, %sy64
+; AVX512BW:  Cost Model: Found costs of RThru:40 CodeSize:4 Lat:4 SizeLat:4 for: %r64 = srem <64 x i16> %sy64, %sx64
+; AVX512BW:  Cost Model: Found costs of RThru:2 CodeSize:3 Lat:6 SizeLat:6 for: %bytes = trunc <64 x i16> %q64 to <64 x i8>
+; AVX512BW:  Cost Model: Found costs of RThru:10 CodeSize:4 Lat:4 SizeLat:4 for: %unsigned.r = srem <16 x i16> %zx, %zy
+; AVX512BW:  Cost Model: Found costs of RThru:10 CodeSize:4 Lat:4 SizeLat:4 for: %wide.q = sdiv <16 x i16> %sx16, %wide
+;
+; AVX512VBMI-LABEL: 'promoted_byte_divrem'
+; AVX512VBMI:  Cost Model: Found costs of RThru:9 CodeSize:22 Lat:30 SizeLat:27 for: %q16 = sdiv <16 x i16> %sx16, %sy16
+; AVX512VBMI:  Cost Model: Found costs of RThru:10 CodeSize:23 Lat:35 SizeLat:28 for: %r16 = srem <16 x i16> %sy16, %sx16
+; AVX512VBMI:  Cost Model: Found costs of RThru:12 CodeSize:22 Lat:39 SizeLat:30 for: %q32 = sdiv <32 x i16> %sx32, %sy32
+; AVX512VBMI:  Cost Model: Found costs of RThru:13 CodeSize:23 Lat:44 SizeLat:31 for: %r32 = srem <32 x i16> %sy32, %sx32
+; AVX512VBMI:  Cost Model: Found costs of RThru:16 CodeSize:24 Lat:35 SizeLat:29 for: %q64 = sdiv <64 x i16> %sx64, %sy64
+; AVX512VBMI:  Cost Model: Found costs of RThru:18 CodeSize:27 Lat:40 SizeLat:32 for: %r64 = srem <64 x i16> %sy64, %sx64
+; AVX512VBMI:  Cost Model: Found costs of RThru:2 CodeSize:3 Lat:6 SizeLat:6 for: %bytes = trunc <64 x i16> %q64 to <64 x i8>
+; AVX512VBMI:  Cost Model: Found costs of RThru:13 CodeSize:22 Lat:45 SizeLat:31 for: %unsigned.r = srem <16 x i16> %zx, %zy
+; AVX512VBMI:  Cost Model: Found costs of RThru:10 CodeSize:4 Lat:4 SizeLat:4 for: %wide.q = sdiv <16 x i16> %sx16, %wide
+;
+  %sx16 = sext <16 x i8> %x16 to <16 x i16>
+  %sy16 = sext <16 x i8> %y16 to <16 x i16>
+  %q16 = sdiv <16 x i16> %sx16, %sy16
+  %r16 = srem <16 x i16> %sy16, %sx16
+
+  %sx32 = sext <32 x i8> %x32 to <32 x i16>
+  %sy32 = sext <32 x i8> %y32 to <32 x i16>
+  %q32 = sdiv <32 x i16> %sx32, %sy32
+  %r32 = srem <32 x i16> %sy32, %sx32
+
+  %sx64 = sext <64 x i8> %x64 to <64 x i16>
+  %sy64 = sext <64 x i8> %y64 to <64 x i16>
+  %q64 = sdiv <64 x i16> %sx64, %sy64
+  %r64 = srem <64 x i16> %sy64, %sx64
+  %bytes = trunc <64 x i16> %q64 to <64 x i8>
+
+  %zx = and <16 x i16> %wide, splat (i16 255)
+  %zy = zext <16 x i8> %y16 to <16 x i16>
+  %unsigned.r = srem <16 x i16> %zx, %zy
+  %wide.q = sdiv <16 x i16> %sx16, %wide
+  ret void
+}
+
 ;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
 ; CHECK: {{.*}}
+; SSE: {{.*}}
