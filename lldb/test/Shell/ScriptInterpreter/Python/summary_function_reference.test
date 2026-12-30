@@ -1,0 +1,16 @@
+# The cache of a summary function holds one reference to it, and notices when
+# the function is deleted.
+
+# RUN: %lldb -b \
+# RUN:   -o 'script def summary(valobj, internal_dict): return "from the function"' \
+# RUN:   -o 'script import sys; before = sys.getrefcount(summary)' \
+# RUN:   -o 'type summary add -F summary int' \
+# RUN:   -o 'expr -- (int)1' \
+# RUN:   -o 'script print("references:", sys.getrefcount(summary) - before)' \
+# RUN:   -o 'script del summary' \
+# RUN:   -o 'expr -- (int)2' 2>&1 | FileCheck %s
+
+# CHECK: = 1 from the function
+# CHECK: references: 1
+# CHECK: = 2
+# CHECK-NOT: from the function
