@@ -2099,10 +2099,10 @@ static void findForkedSCEVs(
   }
   case Instruction::PHI: {
     SmallVector<PointerIntPair<const SCEV *, 1, bool>, 2> ChildScevs;
-    // A phi means we've found a forked pointer, but we currently only
-    // support a single phi per pointer so if there's another behind this
+    // A non-header phi means we've found a forked pointer, but we currently
+    // only support a single phi per pointer so if there's another behind this
     // then we just bail out and return the generic SCEV.
-    if (I->getNumOperands() == 2) {
+    if (I->getNumOperands() == 2 && I->getParent() != L->getHeader()) {
       findForkedSCEVs(SE, L, I->getOperand(0), ChildScevs, Depth);
       findForkedSCEVs(SE, L, I->getOperand(1), ChildScevs, Depth);
     }

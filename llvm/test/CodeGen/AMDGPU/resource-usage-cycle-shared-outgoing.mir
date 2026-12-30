@@ -1,5 +1,5 @@
 # RUN: llc -mtriple=amdgpu9.00-amd-amdhsa \
-# RUN:   -start-before=amdgpu-resource-usage %s -o - | FileCheck %s
+# RUN:   -start-before=amdgpu-asm-printer %s -o - | FileCheck %s
 
 # Both cycle members also call c. When a closes the cycle, c is still
 # undefined and is reached both directly and through b. Normalize the whole

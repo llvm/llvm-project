@@ -896,6 +896,7 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
       .Any({{UniS1, UniS32}, {{None}, {None}}}) // should be combined away
       .Any({{UniS1, UniS64}, {{None}, {None}}}) // should be combined away
       .Any({{UniS16, S32}, {{Sgpr16}, {Sgpr32}}})
+      .Any({{UniS16, S64}, {{Sgpr16}, {Sgpr64}}})
       .Any({{UniBRC, UniBRC}, {{SgprBRC}, {SgprBRC}}})
       .Any({{DivBRC, DivBRC}, {{VgprBRC}, {VgprBRC}}})
       .Any({{UniV2S16, V2S32}, {{SgprV2S16}, {SgprV2S32}}})
@@ -1421,6 +1422,8 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
   // FIXME: Update llvm/test/CodeGen/AMDGPU/ptrmask.ll to use GlobalISel.
   // Currently crashes on P8 (buffer resource) tests due to legalizer issue.
   addRulesForGOpcs({G_PTRMASK})
+      .Any({{UniP0}, {{SgprP0}, {SgprP0, Sgpr64}}})
+      .Any({{DivP0}, {{VgprP0}, {VgprP0, Vgpr64}}})
       .Any({{UniP1}, {{SgprP1}, {SgprP1, Sgpr64}}})
       .Any({{DivP1}, {{VgprP1}, {VgprP1, Vgpr64}}})
       .Any({{UniP3}, {{SgprP3}, {SgprP3, Sgpr32}}})

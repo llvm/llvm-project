@@ -170,6 +170,8 @@ CodeGenPassBuilder::CodeGenPassBuilder(TargetMachine &TM,
     // If not explicitly specified, use target default.
     TM.Options.EnableIPRA |= TM.useIPRA();
   }
+  if (TM.Options.EnableIPRA)
+    Opt.RequiresCodeGenSCCOrder = true;
 
   if (Opt.EnableGlobalISelAbort)
     TM.Options.GlobalISelAbort = *Opt.EnableGlobalISelAbort;
@@ -473,8 +475,10 @@ void CodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   // For MachO, lower @llvm.global_dtors into @llvm.global_ctors with
   // __cxa_atexit() calls to avoid emitting the deprecated __mod_term_func.
   if (TM.getTargetTriple().isOSBinFormatMachO() &&
-      !Opt.DisableAtExitBasedGlobalDtorLowering)
+      !Opt.DisableAtExitBasedGlobalDtorLowering) {
+    flushFPMsToMPM(PMW);
     addModulePass(LowerGlobalDtorsPass(), PMW);
+  }
 
   // Make sure that no unreachable blocks are instruction selected.
   addFunctionPass(UnreachableBlockElimPass(), PMW);
@@ -575,8 +579,10 @@ void CodeGenPassBuilder::addCodeGenPrepare(PassManagerWrapper &PMW) {
 void CodeGenPassBuilder::addISelPrepare(PassManagerWrapper &PMW) {
   addPreISel(PMW);
 
-  if (Opt.RequiresCodeGenSCCOrder && !AddInCGSCCOrder)
+  if (Opt.RequiresCodeGenSCCOrder && !AddInCGSCCOrder) {
+    flushFPMsToMPM(PMW);
     requireCGSCCOrder(PMW);
+  }
 
   addFunctionPass(InlineAsmPreparePass(), PMW);
   // Add both the safe stack and the stack protection passes: each of them will
