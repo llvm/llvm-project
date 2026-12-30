@@ -14,6 +14,7 @@
 #include <cmath>
 #include <array>
 #include <cassert>
+#include <cerrno>
 #include <limits>
 #include <type_traits>
 #include <utility>

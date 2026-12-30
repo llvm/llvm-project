@@ -11,8 +11,11 @@
 
 #include <__config>
 #include <__type_traits/is_arithmetic.h>
+#include <__type_traits/is_constant_evaluated.h>
 #include <__type_traits/is_same.h>
 #include <__type_traits/promote.h>
+#include <cerrno>
+#include <math.h>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
 #  pragma GCC system_header
@@ -23,17 +26,56 @@
 _LIBCPP_BEGIN_NAMESPACE_STD
 
 template <typename _Fp>
-constexpr _Fp __lerp(_Fp __a, _Fp __b, _Fp __t) noexcept {
-  if ((__a <= 0 && __b >= 0) || (__a >= 0 && __b <= 0))
-    return __t * __b + (1 - __t) * __a;
-
-  if (__t == 1)
+_LIBCPP_HIDE_FROM_ABI constexpr _Fp __lerp(_Fp __a, _Fp __b, _Fp __t) noexcept {
+  if (__builtin_isnan(__a))
+    return __a;
+  if (__builtin_isnan(__b))
     return __b;
-  const _Fp __x = __a + __t * (__b - __a);
-  if ((__t > 1) == (__b > __a))
-    return __b < __x ? __x : __b;
-  else
-    return __x < __b ? __x : __b;
+  if (__builtin_isnan(__t))
+    return __t;
+
+  if (__a == __b && __builtin_isfinite(__t))
+    return __a;
+
+  // Domain errors (C23 7.12.1 / LWG4601):
+  // - infinite t (0 * inf or a + inf * (b - a))
+  // - oppositely signed infinities (+inf and -inf)
+  // - 0 * inf at endpoints (t == 0 with infinite b, or t == 1 with infinite a)
+  if (__builtin_isinf(__t) || (__builtin_isinf(__a) && __builtin_isinf(__b) && __a != __b) ||
+      (__t == 0 && __builtin_isinf(__b)) || (__t == 1 && __builtin_isinf(__a))) {
+    if (!__libcpp_is_constant_evaluated()) {
+      if (math_errhandling & MATH_ERRNO)
+        errno = EDOM;
+    }
+    return _Fp(0) * static_cast<_Fp>(__builtin_inf());
+  }
+
+  if (__builtin_isinf(__a))
+    return (1 - __t) * __a;
+  if (__builtin_isinf(__b))
+    return __t * __b;
+
+  _Fp __x = _Fp(0);
+  if ((__a <= 0 && __b >= 0) || (__a >= 0 && __b <= 0)) {
+    __x = __t * __b + (1 - __t) * __a;
+  } else if (__t == 1) {
+    return __b;
+  } else {
+    const _Fp __cand = __a + __t * (__b - __a);
+    if ((__t > 1) == (__b > __a))
+      __x = __b < __cand ? __cand : __b;
+    else
+      __x = __cand < __b ? __cand : __b;
+  }
+
+  // Overflow range error from finite inputs (C23 7.12.1 / LWG4601)
+  if (!__builtin_isfinite(__x)) {
+    if (!__libcpp_is_constant_evaluated()) {
+      if (math_errhandling & MATH_ERRNO)
+        errno = ERANGE;
+    }
+  }
+  return __x;
 }
 
 inline constexpr float lerp(float __a, float __b, float __t) noexcept { return __lerp(__a, __b, __t); }

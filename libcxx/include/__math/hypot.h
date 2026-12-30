@@ -18,7 +18,9 @@
 #include <__type_traits/is_arithmetic.h>
 #include <__type_traits/is_same.h>
 #include <__type_traits/promote.h>
+#include <cerrno>
 #include <limits>
+#include <math.h>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
 #  pragma GCC system_header
@@ -54,6 +56,9 @@ inline __promote_t<_A1, _A2> hypot(_A1 __x, _A2 __y) _NOEXCEPT {
 // See https://llvm.org/PR92782 for a detailed discussion and summary.
 template <class _Real>
 _Real __hypot(_Real __x, _Real __y, _Real __z) {
+  if (__builtin_isinf(__x) || __builtin_isinf(__y) || __builtin_isinf(__z))
+    return static_cast<_Real>(__builtin_inf());
+
   // Factors needed to determine if over-/underflow might happen
   constexpr int __exp              = std::numeric_limits<_Real>::max_exponent / 2;
   const _Real __overflow_threshold = __math::ldexp(_Real(1), __exp);
@@ -74,7 +79,12 @@ _Real __hypot(_Real __x, _Real __y, _Real __z) {
   __z *= __scale;
 
   // Compute hypot of scaled arguments and undo scaling
-  return __math::sqrt(__x * __x + __y * __y + __z * __z) / __scale;
+  const _Real __res = __math::sqrt(__x * __x + __y * __y + __z * __z) / __scale;
+  if (!__builtin_isfinite(__res) && __builtin_isfinite(__max_abs)) {
+    if (math_errhandling & MATH_ERRNO)
+      errno = ERANGE;
+  }
+  return __res;
 }
 
 inline float hypot(float __x, float __y, float __z) { return __math::__hypot(__x, __y, __z); }
