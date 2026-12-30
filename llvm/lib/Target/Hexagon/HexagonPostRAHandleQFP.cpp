@@ -1122,37 +1122,42 @@ void HexagonPostRAHandleQFP::collectQFPStackSpill(
     return;
 
   // Iterate over the operands of the store instruction to get their reaching
-  // defs
-  NodeId QFPDefNode = 0;
+  // defs. An operand can reach the spill through a phi, such as a
+  // loop-carried value spilled in the loop header; each real qf def behind
+  // the phi needs the conversion, or the refill reads qf bits as IEEE.
   for (NodeAddr<UseNode *> UA : StNode->Addr->members_if(DFG->IsUse, *DFG)) {
-    QFPDefNode = UA.Addr->getReachingDef();
-
-    // Get the defining instruction node(s)
-    NodeAddr<DefNode *> RegDef = DFG->addr<DefNode *>(QFPDefNode);
-    assert(QFPDefNode != 0 && "Reaching def computation error");
-    NodeAddr<StmtNode *> RegStmt = RegDef.Addr->getOwner(*DFG);
-    MachineInstr *ReachDefInstr = RegStmt.Addr->getCode();
-    if (ReachDefInstr == nullptr)
+    NodeSet Visited, Defs;
+    const auto &P =
+        LV->getAllReachingDefsRec(UA.Addr->getRegRef(*DFG), UA, Visited, Defs);
+    if (!P.second) {
+      LLVM_DEBUG(dbgs() << "*** Unable to collect all reaching defs for spill "
+                           "***\n"
+                        << PrintNode<UseNode *>(UA, *DFG) << '\n');
       continue;
-    LLVM_DEBUG(dbgs() << "[Stack Spill]:\tReaching Def of operand:";
-               ReachDefInstr->dump());
-    // Reaching Def cannot be a phi instruction.
-    if (RegDef.Addr->getFlags() & NodeAttrs::PhiRef)
-      continue;
+    }
 
-    if (!HII->isQFPInstr(ReachDefInstr))
-      continue;
+    for (NodeId RD : P.first) {
+      NodeAddr<DefNode *> RegDef = DFG->addr<DefNode *>(RD);
+      if (RegDef.Addr->getFlags() & NodeAttrs::PhiRef)
+        continue;
+      NodeAddr<StmtNode *> RegStmt = RegDef.Addr->getOwner(*DFG);
+      MachineInstr *ReachDefInstr = RegStmt.Addr->getCode();
+      LLVM_DEBUG(dbgs() << "[Stack Spill]:\tReaching Def of operand:";
+                 ReachDefInstr->dump());
 
-    auto RR = RegDef.Addr->getRegRef(*DFG).Id;
-    if (HRI->isFakeReg(RR))
-      continue;
+      if (!HII->isQFPInstr(ReachDefInstr))
+        continue;
 
-    LLVM_DEBUG(dbgs() << "Found a QFPStackSpill via \n"; MI->dump();
-               dbgs() << "The corresponding XQF instruction is:\n";
-               ReachDefInstr->dump());
+      auto RR = RegDef.Addr->getRegRef(*DFG).Id;
+      if (HRI->isFakeReg(RR))
+        continue;
 
-    // Collect the spills.
-    SpillMIs.push_back(std::make_pair(MI, RegDef));
+      LLVM_DEBUG(dbgs() << "Found a QFPStackSpill via \n"; MI->dump();
+                 dbgs() << "The corresponding XQF instruction is:\n";
+                 ReachDefInstr->dump());
+
+      SpillMIs.push_back(std::make_pair(MI, RegDef));
+    }
   }
 }
 
