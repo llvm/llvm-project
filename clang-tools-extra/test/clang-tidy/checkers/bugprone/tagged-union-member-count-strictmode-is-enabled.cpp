@@ -39,3 +39,11 @@ struct DependentEnumWithDuplicateValues { // No warnings expected
     T A;
   } Data;
 };
+
+// CHECK-MESSAGES: :[[@LINE+2]]:8: warning: tagged union has fewer data members (2) than tags (3)
+template <typename T>
+struct InstantiatedEnumWithTooManyTags {
+  enum { A, B, C } Kind;
+  union { int I; T Other; } Data;
+};
+InstantiatedEnumWithTooManyTags<int> InstantiatedTooManyTags;

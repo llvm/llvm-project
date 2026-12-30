@@ -196,7 +196,8 @@ void TaggedUnionMemberCountCheck::check(
 
   const std::size_t UnionMemberCount = llvm::range_size(UnionDef->fields());
   auto [TagCount, CountingEnumConstantDecl] = getNumberOfEnumValues(EnumDef);
-
+  // Strict mode skips enums in templates, because counting names can give too
+  // many tags. Instantiations are still checked.
   if (UnionMemberCount > TagCount) {
     diag(Root->getLocation(),
          "tagged union has more data members (%0) than tags (%1)!")
