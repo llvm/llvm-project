@@ -234,6 +234,8 @@ FailureOr<SmallString<0>> ModuleToObject::translateModuleToISA(
       return emitError() << "Target machine cannot emit assembly";
 
     codegenPasses.run(llvmModule);
+    if (llvmModule.getContext().getDiagHandlerPtr()->HasErrors)
+      return failure();
   }
   return targetISA;
 }
