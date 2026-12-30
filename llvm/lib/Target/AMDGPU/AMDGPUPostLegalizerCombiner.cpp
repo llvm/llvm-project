@@ -437,11 +437,15 @@ void AMDGPUPostLegalizerCombinerImpl::applyCombineNarrowShlTo32(
 static bool
 runCombiner(MachineFunction &MF, GISelValueTracking *VT, GISelCSEInfo *CSEInfo,
             MachineDominatorTree *MDT,
-            const AMDGPUPostLegalizerCombinerImplRuleConfig &RuleConfig,
             bool EnableOpt) {
   const Function &F = MF.getFunction();
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
   const LegalizerInfo *LI = ST.getLegalizerInfo();
+
+  AMDGPUPostLegalizerCombinerImplRuleConfig RuleConfig;
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().amdgpupostlegalizercombiner_only_enable_rule))
+    reportFatalUsageError("Invalid rule identifier");
 
   CombinerInfo CInfo(/*AllowIllegalOps=*/false,
                      /*ShouldLegalizeIllegal=*/true, LI, EnableOpt,
@@ -472,7 +476,6 @@ public:
 
 private:
   bool IsOptNone;
-  AMDGPUPostLegalizerCombinerImplRuleConfig RuleConfig;
 };
 } // end anonymous namespace
 
@@ -492,10 +495,7 @@ void AMDGPUPostLegalizerCombinerLegacy::getAnalysisUsage(
 
 AMDGPUPostLegalizerCombinerLegacy::AMDGPUPostLegalizerCombinerLegacy(
     bool IsOptNone)
-    : MachineFunctionPass(ID), IsOptNone(IsOptNone) {
-  if (!RuleConfig.parseCommandLineOption())
-    report_fatal_error("Invalid rule identifier");
-}
+    : MachineFunctionPass(ID), IsOptNone(IsOptNone) {}
 
 bool AMDGPUPostLegalizerCombinerLegacy::runOnMachineFunction(
     MachineFunction &MF) {
@@ -515,7 +515,7 @@ bool AMDGPUPostLegalizerCombinerLegacy::runOnMachineFunction(
       IsOptNone ? nullptr
                 : &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
 
-  return runCombiner(MF, VT, CSEInfo, MDT, RuleConfig, EnableOpt);
+  return runCombiner(MF, VT, CSEInfo, MDT, EnableOpt);
 }
 
 char AMDGPUPostLegalizerCombinerLegacy::ID = 0;
@@ -538,10 +538,6 @@ AMDGPUPostLegalizerCombinerPass::run(MachineFunction &MF,
   if (MF.getProperties().hasFailedISel())
     return PreservedAnalyses::all();
 
-  AMDGPUPostLegalizerCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
-    report_fatal_error("Invalid rule identifier");
-
   bool IsOptNone = MF.getTarget().getOptLevel() == CodeGenOptLevel::None ||
                    shouldSkipOptimizationForOptBisect(MF.getFunction());
 
@@ -550,7 +546,7 @@ AMDGPUPostLegalizerCombinerPass::run(MachineFunction &MF,
   MachineDominatorTree *MDT =
       IsOptNone ? nullptr : &MFAM.getResult<MachineDominatorTreeAnalysis>(MF);
 
-  if (!runCombiner(MF, &VT, CSEInfo, MDT, RuleConfig,
+  if (!runCombiner(MF, &VT, CSEInfo, MDT,
                    /*EnableOpt=*/!IsOptNone))
     return PreservedAnalyses::all();
 

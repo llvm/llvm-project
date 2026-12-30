@@ -1089,6 +1089,9 @@ namespace CallingConv {
 // TODO: Need similar function for support of argument in position. General
 // version on FunctionType + Attributes + CallingConv::ID?
 LLVM_ABI LLVM_READNONE bool supportsNonVoidReturnType(CallingConv::ID CC);
+
+/// \return true if a function with the calling convention can be variadic.
+LLVM_ABI LLVM_READNONE bool supportsVarArgs(CallingConv::ID CC);
 } // namespace CallingConv
 
 /// Check whether null pointer dereferencing is considered undefined behavior

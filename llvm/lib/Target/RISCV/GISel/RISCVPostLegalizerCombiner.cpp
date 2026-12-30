@@ -232,11 +232,12 @@ runCombinerOnMachineFunction(MachineFunction &MF,
   bool EnableOpt =
       MF.getTarget().getOptLevel() != CodeGenOptLevel::None && !ShouldSkip();
 
+  const RISCVSubtarget &ST = MF.getSubtarget<RISCVSubtarget>();
   RISCVPostLegalizerCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().riscvpostlegalizercombiner_only_enable_rule))
     reportFatalUsageError("Invalid rule identifier");
 
-  const RISCVSubtarget &ST = MF.getSubtarget<RISCVSubtarget>();
   const auto *LI = ST.getLegalizerInfo();
 
   GISelValueTracking *VT = GetVT();
