@@ -26,6 +26,7 @@ llvm-diff
 llvm-dis
 llvm-dwarfdump
 llvm-dwarfutil
+llvm-dwp
 llvm-exegesis
 llvm-extract
 llvm-extract-bundle-entry
@@ -113,6 +114,7 @@ interested in.
 * {doc}`llvm-addr2line`
 * {doc}`llvm-ar`
 * {doc}`llvm-cxxfilt`
+* {doc}`llvm-dwp`
 * {doc}`llvm-install-name-tool`
 * {doc}`llvm-nm`
 * {doc}`llvm-objcopy`
