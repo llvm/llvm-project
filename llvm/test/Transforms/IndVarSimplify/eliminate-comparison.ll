@@ -1148,4 +1148,224 @@ exit:
   ret i32 %iv
 }
 
+declare void @consume(i64)
+declare i64 @prefetch(i32)
+
+; Simplify backedge select when predicate is known true on the backedge.
+define void @select_backedge_true(i32 %start, i32 %end, i64 %initial) {
+; CHECK-LABEL: @select_backedge_true(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[ENTER:%.*]] = icmp slt i32 [[START:%.*]], [[END:%.*]]
+; CHECK-NEXT:    br i1 [[ENTER]], label [[LOOP_PREHEADER:%.*]], label [[EXIT:%.*]]
+; CHECK:       loop.preheader:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IDX:%.*]] = phi i32 [ [[NEXT:%.*]], [[LOOP]] ], [ [[START]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[TILE:%.*]] = phi i64 [ [[PREFETCHED:%.*]], [[LOOP]] ], [ [[INITIAL:%.*]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[NEXT]] = add nsw i32 [[IDX]], 1
+; CHECK-NEXT:    [[PREFETCHED]] = call i64 @prefetch(i32 [[NEXT]])
+; CHECK-NEXT:    call void @consume(i64 [[TILE]])
+; CHECK-NEXT:    [[EXITCOND:%.*]] = icmp ne i32 [[NEXT]], [[END]]
+; CHECK-NEXT:    br i1 [[EXITCOND]], label [[LOOP]], label [[EXIT_LOOPEXIT:%.*]]
+; CHECK:       exit.loopexit:
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %enter = icmp slt i32 %start, %end
+  br i1 %enter, label %loop, label %exit
+loop:
+  %idx = phi i32 [ %start, %entry ], [ %next, %loop ]
+  %tile = phi i64 [ %initial, %entry ], [ %carry, %loop ]
+  %next = add nsw i32 %idx, 1
+  %prefetched = call i64 @prefetch(i32 %next)
+  call void @consume(i64 %tile)
+  %hasnext = icmp slt i32 %next, %end
+  %carry = select i1 %hasnext, i64 %prefetched, i64 %tile
+  %continue = icmp slt i32 %next, %end
+  br i1 %continue, label %loop, label %exit
+exit:
+  ret void
+}
+
+; Simplify select with inverse predicate on backedge and opposite arm on exit.
+define void @select_backedge_inverse_and_exit(i32 %start, i32 %end, i64 %initial) {
+; CHECK-LABEL: @select_backedge_inverse_and_exit(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[ENTER:%.*]] = icmp slt i32 [[START:%.*]], [[END:%.*]]
+; CHECK-NEXT:    br i1 [[ENTER]], label [[LOOP_PREHEADER:%.*]], label [[EXIT:%.*]]
+; CHECK:       loop.preheader:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IDX:%.*]] = phi i32 [ [[NEXT:%.*]], [[LOOP]] ], [ [[START]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[TILE:%.*]] = phi i64 [ [[PREFETCHED:%.*]], [[LOOP]] ], [ [[INITIAL:%.*]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[NEXT]] = add nsw i32 [[IDX]], 1
+; CHECK-NEXT:    [[PREFETCHED]] = call i64 @prefetch(i32 [[NEXT]])
+; CHECK-NEXT:    call void @consume(i64 [[TILE]])
+; CHECK-NEXT:    [[EXITCOND:%.*]] = icmp ne i32 [[NEXT]], [[END]]
+; CHECK-NEXT:    br i1 [[EXITCOND]], label [[LOOP]], label [[EXIT_LOOPEXIT:%.*]]
+; CHECK:       exit.loopexit:
+; CHECK-NEXT:    [[CARRY_LCSSA:%.*]] = phi i64 [ [[TILE]], [[LOOP]] ]
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[OUT:%.*]] = phi i64 [ [[INITIAL]], [[ENTRY:%.*]] ], [ [[CARRY_LCSSA]], [[EXIT_LOOPEXIT]] ]
+; CHECK-NEXT:    call void @consume(i64 [[OUT]])
+; CHECK-NEXT:    ret void
+;
+entry:
+  %enter = icmp slt i32 %start, %end
+  br i1 %enter, label %loop, label %exit
+loop:
+  %idx = phi i32 [ %start, %entry ], [ %next, %loop ]
+  %tile = phi i64 [ %initial, %entry ], [ %carry, %loop ]
+  %next = add nsw i32 %idx, 1
+  %prefetched = call i64 @prefetch(i32 %next)
+  call void @consume(i64 %tile)
+  %done = icmp sle i32 %end, %next
+  %carry = select i1 %done, i64 %tile, i64 %prefetched
+  %continue = icmp slt i32 %next, %end
+  br i1 %continue, label %loop, label %exit
+exit:
+  %out = phi i64 [ %initial, %entry ], [ %carry, %loop ]
+  call void @consume(i64 %out)
+  ret void
+}
+
+; Simplify backedge select when latch tests a different IV (beyond CVP).
+define void @select_backedge_different_iv(i32 %n, i64 %initial) {
+; CHECK-LABEL: @select_backedge_different_iv(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[ENTER:%.*]] = icmp ugt i32 [[N:%.*]], 0
+; CHECK-NEXT:    br i1 [[ENTER]], label [[LOOP_PREHEADER:%.*]], label [[EXIT:%.*]]
+; CHECK:       loop.preheader:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IDX:%.*]] = phi i32 [ [[NEXT:%.*]], [[LOOP]] ], [ 0, [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[DEC:%.*]] = phi i32 [ [[DEC_NEXT:%.*]], [[LOOP]] ], [ [[N]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[TILE:%.*]] = phi i64 [ [[PREFETCHED:%.*]], [[LOOP]] ], [ [[INITIAL:%.*]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[NEXT]] = add nuw i32 [[IDX]], 1
+; CHECK-NEXT:    [[DEC_NEXT]] = add i32 [[DEC]], -1
+; CHECK-NEXT:    [[PREFETCHED]] = call i64 @prefetch(i32 [[NEXT]])
+; CHECK-NEXT:    call void @consume(i64 [[TILE]])
+; CHECK-NEXT:    [[CONTINUE:%.*]] = icmp ne i32 [[DEC_NEXT]], 0
+; CHECK-NEXT:    br i1 [[CONTINUE]], label [[LOOP]], label [[EXIT_LOOPEXIT:%.*]]
+; CHECK:       exit.loopexit:
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %enter = icmp ugt i32 %n, 0
+  br i1 %enter, label %loop, label %exit
+loop:
+  %idx = phi i32 [ 0, %entry ], [ %next, %loop ]
+  %dec = phi i32 [ %n, %entry ], [ %dec.next, %loop ]
+  %tile = phi i64 [ %initial, %entry ], [ %carry, %loop ]
+  %next = add nuw i32 %idx, 1
+  %dec.next = add i32 %dec, -1
+  %prefetched = call i64 @prefetch(i32 %next)
+  call void @consume(i64 %tile)
+  %hasnext = icmp ult i32 %next, %n
+  %carry = select i1 %hasnext, i64 %prefetched, i64 %tile
+  %continue = icmp ne i32 %dec.next, 0
+  br i1 %continue, label %loop, label %exit
+exit:
+  ret void
+}
+
+; Simplify the select's use in a guarded block and its incoming value from that
+; block in a merge PHI, but not the unguarded use.
+define void @select_non_phi_guarded_use(i32 %n, i64 %a, i64 %b) {
+; CHECK-LABEL: @select_non_phi_guarded_use(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[ENTER:%.*]] = icmp sgt i32 [[N:%.*]], 0
+; CHECK-NEXT:    br i1 [[ENTER]], label [[LOOP_PREHEADER:%.*]], label [[EXIT:%.*]]
+; CHECK:       loop.preheader:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IDX:%.*]] = phi i32 [ [[NEXT:%.*]], [[LATCH:%.*]] ], [ 0, [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[NEXT]] = add nuw nsw i32 [[IDX]], 1
+; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i32 [[NEXT]], [[N]]
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], i64 [[A:%.*]], i64 [[B:%.*]]
+; CHECK-NEXT:    call void @consume(i64 [[SEL]])
+; CHECK-NEXT:    [[GUARD:%.*]] = icmp slt i32 [[NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[GUARD]], label [[THEN:%.*]], label [[LATCH]]
+; CHECK:       then:
+; CHECK-NEXT:    call void @consume(i64 [[A]])
+; CHECK-NEXT:    br label [[LATCH]]
+; CHECK:       latch:
+; CHECK-NEXT:    [[MERGE:%.*]] = phi i64 [ [[A]], [[THEN]] ], [ 0, [[LOOP]] ]
+; CHECK-NEXT:    call void @consume(i64 [[MERGE]])
+; CHECK-NEXT:    [[EXITCOND:%.*]] = icmp ne i32 [[NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[EXITCOND]], label [[LOOP]], label [[EXIT_LOOPEXIT:%.*]]
+; CHECK:       exit.loopexit:
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %enter = icmp sgt i32 %n, 0
+  br i1 %enter, label %loop, label %exit
+loop:
+  %idx = phi i32 [ 0, %entry ], [ %next, %latch ]
+  %next = add nuw nsw i32 %idx, 1
+  %cmp = icmp slt i32 %next, %n
+  %sel = select i1 %cmp, i64 %a, i64 %b
+  call void @consume(i64 %sel)
+  %guard = icmp slt i32 %next, %n
+  br i1 %guard, label %then, label %latch
+then:
+  call void @consume(i64 %sel)
+  br label %latch
+latch:
+  %merge = phi i64 [ %sel, %then ], [ 0, %loop ]
+  call void @consume(i64 %merge)
+  %continue = icmp slt i32 %next, %n
+  br i1 %continue, label %loop, label %exit
+exit:
+  ret void
+}
+
+; Negative test: latch allows %next == %end on the backedge, so %next < %end is
+; not implied on the backedge.
+define void @select_backedge_sle_no_simplify(i32 %start, i32 %end, i64 %initial) {
+; CHECK-LABEL: @select_backedge_sle_no_simplify(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[ENTER:%.*]] = icmp slt i32 [[START:%.*]], [[END:%.*]]
+; CHECK-NEXT:    br i1 [[ENTER]], label [[LOOP_PREHEADER:%.*]], label [[EXIT:%.*]]
+; CHECK:       loop.preheader:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IDX:%.*]] = phi i32 [ [[NEXT:%.*]], [[LOOP]] ], [ [[START]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[TILE:%.*]] = phi i64 [ [[CARRY:%.*]], [[LOOP]] ], [ [[INITIAL:%.*]], [[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[NEXT]] = add nsw i32 [[IDX]], 1
+; CHECK-NEXT:    [[PREFETCHED:%.*]] = call i64 @prefetch(i32 [[NEXT]])
+; CHECK-NEXT:    call void @consume(i64 [[TILE]])
+; CHECK-NEXT:    [[HASNEXT:%.*]] = icmp slt i32 [[NEXT]], [[END]]
+; CHECK-NEXT:    [[CARRY]] = select i1 [[HASNEXT]], i64 [[PREFETCHED]], i64 [[TILE]]
+; CHECK-NEXT:    [[CONTINUE:%.*]] = icmp sle i32 [[NEXT]], [[END]]
+; CHECK-NEXT:    br i1 [[CONTINUE]], label [[LOOP]], label [[EXIT_LOOPEXIT:%.*]]
+; CHECK:       exit.loopexit:
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %enter = icmp slt i32 %start, %end
+  br i1 %enter, label %loop, label %exit
+loop:
+  %idx = phi i32 [ %start, %entry ], [ %next, %loop ]
+  %tile = phi i64 [ %initial, %entry ], [ %carry, %loop ]
+  %next = add nsw i32 %idx, 1
+  %prefetched = call i64 @prefetch(i32 %next)
+  call void @consume(i64 %tile)
+  %hasnext = icmp slt i32 %next, %end
+  %carry = select i1 %hasnext, i64 %prefetched, i64 %tile
+  %continue = icmp sle i32 %next, %end
+  br i1 %continue, label %loop, label %exit
+exit:
+  ret void
+}
+
 !0 = !{i32 0, i32 2147483647}
