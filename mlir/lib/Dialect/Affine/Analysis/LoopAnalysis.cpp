@@ -15,7 +15,6 @@
 #include "mlir/Analysis/SliceAnalysis.h"
 #include "mlir/Dialect/Affine/Analysis/AffineAnalysis.h"
 #include "mlir/Dialect/Affine/Analysis/AffineStructures.h"
-#include "mlir/Dialect/Affine/Analysis/NestedMatcher.h"
 #include "mlir/Dialect/Affine/Analysis/Utils.h"
 #include "mlir/Dialect/Affine/IR/AffineValueMap.h"
 #include "llvm/Support/MathExtras.h"
@@ -281,16 +280,6 @@ template bool mlir::affine::isInvariantAccess(AffineWriteOpInterface,
 template bool mlir::affine::isInvariantAccess(AffineLoadOp, AffineForOp);
 template bool mlir::affine::isInvariantAccess(AffineStoreOp, AffineForOp);
 
-DenseSet<Value> mlir::affine::getInvariantAccesses(Value iv,
-                                                   ArrayRef<Value> indices) {
-  DenseSet<Value> res;
-  for (Value index : indices) {
-    if (isAccessIndexInvariant(iv, index))
-      res.insert(index);
-  }
-  return res;
-}
-
 // TODO: check access stride.
 template <typename LoadOrStoreOp>
 bool mlir::affine::isContiguousAccess(Value iv, LoadOrStoreOp memoryOp,
@@ -343,113 +332,6 @@ template bool mlir::affine::isContiguousAccess(Value iv,
 template bool mlir::affine::isContiguousAccess(Value iv,
                                                AffineWriteOpInterface loadOp,
                                                int *memRefDim);
-
-template <typename LoadOrStoreOp>
-static bool isVectorElement(LoadOrStoreOp memoryOp) {
-  auto memRefType = memoryOp.getMemRefType();
-  return isa<VectorType>(memRefType.getElementType());
-}
-
-using VectorizableOpFun = std::function<bool(AffineForOp, Operation &)>;
-
-static bool
-isVectorizableLoopBodyWithOpCond(AffineForOp loop,
-                                 const VectorizableOpFun &isVectorizableOp,
-                                 NestedPattern &vectorTransferMatcher) {
-  auto *forOp = loop.getOperation();
-
-  // No vectorization across conditionals for now.
-  auto conditionals = matcher::If();
-  SmallVector<NestedMatch, 8> conditionalsMatched;
-  conditionals.match(forOp, &conditionalsMatched);
-  if (!conditionalsMatched.empty()) {
-    return false;
-  }
-
-  // No vectorization for ops with operand or result types that are not
-  // vectorizable.
-  auto types = matcher::Op([](Operation &op) -> bool {
-    if (llvm::any_of(op.getOperandTypes(), [](Type type) {
-          if (MemRefType t = dyn_cast<MemRefType>(type))
-            return !VectorType::isValidElementType(t.getElementType());
-          return !VectorType::isValidElementType(type);
-        }))
-      return true;
-    return !llvm::all_of(op.getResultTypes(), VectorType::isValidElementType);
-  });
-  SmallVector<NestedMatch, 8> opsMatched;
-  types.match(forOp, &opsMatched);
-  if (!opsMatched.empty()) {
-    return false;
-  }
-
-  // No vectorization across unknown regions.
-  auto regions = matcher::Op([](Operation &op) -> bool {
-    return op.getNumRegions() != 0 && !isa<AffineIfOp, AffineForOp>(op);
-  });
-  SmallVector<NestedMatch, 8> regionsMatched;
-  regions.match(forOp, &regionsMatched);
-  if (!regionsMatched.empty()) {
-    return false;
-  }
-
-  SmallVector<NestedMatch, 8> vectorTransfersMatched;
-  vectorTransferMatcher.match(forOp, &vectorTransfersMatched);
-  if (!vectorTransfersMatched.empty()) {
-    return false;
-  }
-
-  auto loadAndStores = matcher::Op(matcher::isLoadOrStore);
-  SmallVector<NestedMatch, 8> loadAndStoresMatched;
-  loadAndStores.match(forOp, &loadAndStoresMatched);
-  for (auto ls : loadAndStoresMatched) {
-    auto *op = ls.getMatchedOperation();
-    auto load = dyn_cast<AffineLoadOp>(op);
-    auto store = dyn_cast<AffineStoreOp>(op);
-    // Only scalar types are considered vectorizable, all load/store must be
-    // vectorizable for a loop to qualify as vectorizable.
-    // TODO: ponder whether we want to be more general here.
-    bool vector = load ? isVectorElement(load) : isVectorElement(store);
-    if (vector) {
-      return false;
-    }
-    if (isVectorizableOp && !isVectorizableOp(loop, *op)) {
-      return false;
-    }
-  }
-  return true;
-}
-
-bool mlir::affine::isVectorizableLoopBody(
-    AffineForOp loop, int *memRefDim, NestedPattern &vectorTransferMatcher) {
-  *memRefDim = -1;
-  VectorizableOpFun fun([memRefDim](AffineForOp loop, Operation &op) {
-    auto load = dyn_cast<AffineLoadOp>(op);
-    auto store = dyn_cast<AffineStoreOp>(op);
-    int thisOpMemRefDim = -1;
-    bool isContiguous =
-        load ? isContiguousAccess(loop.getInductionVar(),
-                                  cast<AffineReadOpInterface>(*load),
-                                  &thisOpMemRefDim)
-             : isContiguousAccess(loop.getInductionVar(),
-                                  cast<AffineWriteOpInterface>(*store),
-                                  &thisOpMemRefDim);
-    if (thisOpMemRefDim != -1) {
-      // If memory accesses vary across different dimensions then the loop is
-      // not vectorizable.
-      if (*memRefDim != -1 && *memRefDim != thisOpMemRefDim)
-        return false;
-      *memRefDim = thisOpMemRefDim;
-    }
-    return isContiguous;
-  });
-  return isVectorizableLoopBodyWithOpCond(loop, fun, vectorTransferMatcher);
-}
-
-bool mlir::affine::isVectorizableLoopBody(
-    AffineForOp loop, NestedPattern &vectorTransferMatcher) {
-  return isVectorizableLoopBodyWithOpCond(loop, nullptr, vectorTransferMatcher);
-}
 
 /// Checks whether SSA dominance would be violated if a for op's body
 /// operations are shifted by the specified shifts. This method checks if a

@@ -14,7 +14,5 @@ add_mlir_dialect_library(MLIRAffineTransformOps
   MLIRIR
   MLIRAffineDialect
   MLIRAffineTransforms
-  MLIRAffineUtils
   MLIRTransformDialect
-  MLIRVectorDialect
 )

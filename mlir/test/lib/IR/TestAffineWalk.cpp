@@ -7,9 +7,13 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "mlir/Pass/Pass.h"
-
+#include "mlir/IR/AffineMap.h"
+#include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/BuiltinOps.h"
+#include "mlir/IR/Diagnostics.h"
+#include "mlir/Interfaces/FunctionInterfaces.h"
+#include "mlir/Pass/Pass.h"
+#include "llvm/Support/raw_ostream.h"
 
 using namespace mlir;
 
@@ -22,6 +26,45 @@ struct TestAffineWalk
   void runOnOperation() override;
   StringRef getArgument() const final { return "test-affine-walk"; }
   StringRef getDescription() const final { return "Test affine walk method."; }
+};
+
+/// A test pass for verifying AffineMap composition and simplification.
+struct TestComposeAffineMaps
+    : public PassWrapper<TestComposeAffineMaps,
+                         InterfacePass<FunctionOpInterface>> {
+  MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(TestComposeAffineMaps)
+
+  StringRef getArgument() const final { return "test-compose-affine-maps"; }
+  StringRef getDescription() const final {
+    return "Test AffineMap composition and simplification.";
+  }
+
+  void runOnOperation() override {
+    FunctionOpInterface func = getOperation();
+    if (!llvm::hasSingleElement(func.getFunctionBody()))
+      return;
+
+    SmallVector<AffineMap> maps;
+    func.walk([&](Operation *op) {
+      if (op->getName().getStringRef() == "test_affine_map") {
+        AffineMap map =
+            cast<AffineMapAttr>(op->getDiscardableAttr("affine_map"))
+                .getValue();
+        maps.push_back(map);
+      }
+    });
+    if (maps.empty())
+      return;
+
+    AffineMap res;
+    for (AffineMap map : llvm::reverse(maps))
+      res = res ? res.compose(map) : map;
+
+    std::string str;
+    llvm::raw_string_ostream outs(str);
+    simplifyAffineMap(res).print(outs << "\nComposed map: ");
+    emitRemark(UnknownLoc::get(&getContext()), outs.str());
+  }
 };
 } // namespace
 
@@ -53,5 +96,8 @@ void TestAffineWalk::runOnOperation() {
 }
 
 namespace mlir {
-void registerTestAffineWalk() { PassRegistration<TestAffineWalk>(); }
+void registerTestAffineWalk() {
+  PassRegistration<TestAffineWalk>();
+  PassRegistration<TestComposeAffineMaps>();
+}
 } // namespace mlir

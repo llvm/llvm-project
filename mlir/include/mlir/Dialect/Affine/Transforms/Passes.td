@@ -353,30 +353,6 @@ def AffineScalarReplacement : AffinePass<"affine-scalrep", "func::FuncOp"> {
   let constructor = "mlir::affine::createAffineScalarReplacementPass()";
 }
 
-def AffineVectorize : AffinePass<"affine-super-vectorize", "func::FuncOp"> {
-  let summary = "Vectorize to a target independent n-D vector abstraction";
-  let dependentDialects = ["memref::MemRefDialect", "vector::VectorDialect"];
-  let options = [
-    ListOption<"vectorSizes", "virtual-vector-size", "int64_t",
-               "Specify an n-D virtual vector size for vectorization. "
-               "This must be greater than zero.">,
-    // Optionally, the fixed mapping from loop to fastest varying MemRef
-    // dimension for all the MemRefs within a loop pattern:
-    //   the index represents the loop depth, the value represents the k^th
-    //   fastest varying memory dimension.
-    // This is voluntarily restrictive and is meant to precisely target a
-    // particular loop/op pair, for testing purposes.
-    ListOption<"fastestVaryingPattern", "test-fastest-varying", "int64_t",
-               "Specify a 1-D, 2-D or 3-D pattern of fastest varying memory "
-               "dimensions to match. See defaultPatterns in Vectorize.cpp for "
-               "a description and examples. This is used for testing purposes">,
-    Option<"vectorizeReductions", "vectorize-reductions", "bool",
-           /*default=*/"false",
-           "Vectorize known reductions expressed via iter_args. "
-           "Switched off by default.">
-  ];
-}
-
 def AffineParallelize : AffinePass<"affine-parallelize", "func::FuncOp"> {
   let summary = "Convert affine.for ops into 1-D affine.parallel";
   let options = [

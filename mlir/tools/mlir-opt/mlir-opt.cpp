@@ -65,7 +65,6 @@ void registerTestSpirvEntryPointABIPass();
 void registerTestSpirvModuleCombinerPass();
 void registerTestTraitsPass();
 void registerTosaTestQuantUtilAPIPass();
-void registerVectorizerTestPass();
 
 namespace test {
 void registerCommutativityUtils();
@@ -216,7 +215,6 @@ static void registerTestPasses() {
   registerTestSpirvModuleCombinerPass();
   registerTestTraitsPass();
   registerTosaTestQuantUtilAPIPass();
-  registerVectorizerTestPass();
 
   mlir::test::registerCommutativityUtils();
   mlir::test::registerConvertCallOpPass();

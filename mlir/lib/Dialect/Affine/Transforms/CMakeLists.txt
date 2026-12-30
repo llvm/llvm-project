@@ -16,7 +16,6 @@ add_mlir_dialect_library(MLIRAffineTransforms
   PipelineDataTransfer.cpp
   RaiseMemrefDialect.cpp
   ReifyValueBounds.cpp
-  SuperVectorize.cpp
   SimplifyAffineWithBounds.cpp
   SimplifyAffineStructures.cpp
   SimplifyAffineMinMax.cpp
@@ -45,6 +44,5 @@ add_mlir_dialect_library(MLIRAffineTransforms
   MLIRTransformUtils
   MLIRValueBoundsOpInterface
   MLIRVectorDialect
-  MLIRVectorUtils
   )
 

@@ -5,11 +5,8 @@ add_mlir_dialect_library(MLIRVectorUtils
   ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/Vector/Utils
 
   LINK_LIBS PUBLIC
-  MLIRAffineDialect
-  MLIRAffineAnalysis
   MLIRArithDialect
   MLIRDialectUtils
-  MLIRFuncDialect
   MLIRIR
   MLIRMemRefDialect
   MLIRTensorDialect
