@@ -156,7 +156,7 @@ static bool matchSelectWithOptionalNotCond(Value *V, Value *&Cond, Value *&A,
 
   // Look through a 'not' of the condition operand by swapping A/B.
   Value *CondNot;
-  if (match(Cond, m_Not(m_Value(CondNot)))) {
+  if (match(Cond, m_NotForbidPoison(m_Value(CondNot)))) {
     Cond = CondNot;
     std::swap(A, B);
   }
