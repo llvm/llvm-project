@@ -1488,6 +1488,19 @@ bool AMDGPUCallLowering::lowerTailCall(
   handleImplicitCallArguments(MIRBuilder, MIB, ST, *FuncInfo, CalleeCC,
                               ImplicitArgRegs);
 
+  // Chain callees take over the whole stack, so they expect the stack base
+  // rather than the current SP. This is 0, unless we reserve scratch for CWSR,
+  // in which case the FP already holds it.
+  if (IsChainCall && FuncInfo->isBottomOfStack()) {
+    const LLT I32 = LLT::integer(32);
+    Register StackBase =
+        ST.getFrameLowering()->mayReserveScratchForCWSR(MF)
+            ? MIRBuilder.buildCopy(I32, FuncInfo->getFrameOffsetReg()).getReg(0)
+            : MIRBuilder.buildConstant(I32, 0).getReg(0);
+    MIRBuilder.buildCopy(Register(AMDGPU::SGPR32), StackBase);
+    MIB.addReg(AMDGPU::SGPR32, RegState::Implicit);
+  }
+
   // If we have -tailcallopt, we need to adjust the stack. We'll do the call
   // sequence start and end here.
   if (!IsSibCall) {
