@@ -1740,6 +1740,9 @@ public:
   // LLVMContext destructor, call the destuctors of everything in the vector.
   std::vector<ConstantRangeListAttributeImpl *> ConstantRangeListAttributes;
 
+  // TODO (add a comment similar to ConstantRangeListAttributes)
+  std::vector<ConstantRangeMapAttributeImpl *> ConstantRangeMapAttributes;
+
   DenseMap<Type *, std::unique_ptr<ConstantAggregateZero>> CAZConstants;
 
   using ArrayConstantsTy = ConstantUniqueMap<ConstantArray>;
