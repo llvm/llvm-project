@@ -736,4 +736,24 @@ def ACCCGToGPU : OpenACCInterfacePass<"acc-cg-to-gpu", "mlir::FunctionOpInterfac
   ];
 }
 
+def ACCOffloadRegistration
+    : OpenACCPass<"acc-offload-registration", "mlir::ModuleOp"> {
+  let summary = "Register OpenACC GPU kernels with the offload runtime";
+  let description = [{
+    Prepares the GPU modules whose kernels are launched from an
+    `acc.kernel_environment` for registration with the OpenACC offload
+    runtime:
+
+    - The GPU module gets the `#acc.offload_packager` offloading handler, so
+      that the LLVM IR translation embeds its binary in the host object.
+    - Each kernel of the module gets a host function of the same name with
+      the `acc.offload_entry` attribute. The kernel launch passes the address
+      of that function to the runtime, and the LLVM IR translation registers
+      it as the offloading entry of the kernel.
+
+    A GPU module that already has an offloading handler keeps it.
+  }];
+  let dependentDialects = ["mlir::LLVM::LLVMDialect"];
+}
+
 #endif // MLIR_DIALECT_OPENACC_TRANSFORMS_PASSES
