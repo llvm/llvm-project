@@ -143,6 +143,7 @@ def v2i64extmultomull : GICombineRule<
 
 def AArch64PreLegalizerCombiner: GICombiner<
   "AArch64PreLegalizerCombinerImpl", [all_combines,
+                                      fold_carry_into_add,
                                       combine_build_unmerge_to_shuffle,
                                       select_zero_true,
                                       combine_shuffle_vector,
