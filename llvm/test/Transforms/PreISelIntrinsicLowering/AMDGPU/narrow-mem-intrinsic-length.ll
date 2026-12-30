@@ -1,4 +1,4 @@
-; RUN: opt -mtriple=amdgpu-amd-amdhsa -passes=pre-isel-intrinsic-lowering \
+; RUN: opt -mtriple=amdgpu12.00-amd-amdhsa -passes=pre-isel-intrinsic-lowering \
 ; RUN:   -mem-intrinsic-expand-size=0 -amdgpu-memcpy-loop-unroll=1 -S %s | FileCheck %s
 
 ; llvm.memcpy of 145 bytes is expanded into a main loop of 16-byte copies, followed by a
