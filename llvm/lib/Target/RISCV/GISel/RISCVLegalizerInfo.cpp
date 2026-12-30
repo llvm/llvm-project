@@ -899,6 +899,15 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
     return FPSize > 2 * IntSize;
   };
 
+  // FP elements less than half the integer width are converted to f32 first
+  // and then rounded with vfncvt.f.f.w. The double rounding is innocuous,
+  // because f32 has at least twice the precision of f16 plus two bits.
+  LegalityPredicate IToFPNarrowVecPred = [=](const LegalityQuery &Query) {
+    unsigned FPSize = Query.Types[0].getScalarSizeInBits();
+    unsigned IntSize = Query.Types[1].getScalarSizeInBits();
+    return 2 * FPSize < IntSize;
+  };
+
   getActionDefinitionsBuilder({G_SITOFP, G_UITOFP})
       .legalFor(ST.hasStdExtF(), {{f32, sXLen}})
       .legalFor(ST.hasStdExtD(), {{f64, sXLen}})
@@ -912,6 +921,10 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
             LLT IntTy = LLT::integer(Query.Types[0].getScalarSizeInBits() / 2);
             return std::make_pair(1u, Query.Types[1].changeElementType(IntTy));
           })
+      .widenScalarIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                         typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
+                         IToFPNarrowVecPred),
+                     changeElementTo(0, f32))
       .widenScalarToNextPow2(1)
       // Promote to XLen if the operation is legal.
       .widenScalarIf(
