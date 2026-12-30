@@ -247,7 +247,7 @@ void PreferMemberInitializerCheck::check(
     // Check both reads and writes of fields a call may have modified.
     // If the assignment stays in the body, later reads must stay there too.
     if (!ImmovableFields.empty()) {
-      auto Member = memberExpr(refersToImmovableField(&ImmovableFields));
+      const auto Member = memberExpr(refersToImmovableField(&ImmovableFields));
       if (!match(stmt(hasDescendant(Member)), *S, *Result.Context).empty()) {
         ImmovableFields.insert(Field);
         continue;
