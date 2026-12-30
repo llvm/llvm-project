@@ -79,15 +79,10 @@ _Real __hypot(_Real __x, _Real __y, _Real __z) {
 
   // Compute hypot of scaled arguments and undo scaling
   const _Real __res = __math::sqrt(__x * __x + __y * __y + __z * __z) / __scale;
-#  if _LIBCPP_STD_VER >= 20
+#  ifdef MATH_ERRNO
   if (!__builtin_isfinite(__res) && __builtin_isfinite(__max_abs)) {
-    if constexpr (requires {
-                    math_errhandling;
-                    MATH_ERRNO;
-                  }) {
-      if (math_errhandling & MATH_ERRNO)
-        errno = ERANGE;
-    }
+    if (math_errhandling & MATH_ERRNO)
+      errno = ERANGE;
   }
 #  endif
   return __res;
