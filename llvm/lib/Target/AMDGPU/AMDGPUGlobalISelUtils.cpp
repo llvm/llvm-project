@@ -8,6 +8,7 @@
 
 #include "AMDGPUGlobalISelUtils.h"
 #include "AMDGPURegisterBankInfo.h"
+#include "GCNSubtarget.h"
 #include "MCTargetDesc/AMDGPUMCTargetDesc.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
@@ -22,6 +23,15 @@
 using namespace llvm;
 using namespace AMDGPU;
 using namespace MIPatternMatch;
+
+bool AMDGPU::isTemporalDivergenceCopy(const MachineInstr &MI) {
+  if (!MI.isCopy() || MI.getNumImplicitOperands() != 1)
+    return false;
+
+  const SIRegisterInfo *TRI =
+      MI.getMF()->getSubtarget<GCNSubtarget>().getRegisterInfo();
+  return MI.implicit_operands().begin()->getReg() == TRI->getExec();
+}
 
 bool AMDGPU::isUnscaledIEEEDivFmas(const MachineInstr &MI,
                                    const MachineRegisterInfo &MRI) {

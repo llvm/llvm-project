@@ -832,23 +832,22 @@ define <8 x half> @v_fmul_v8f16_fneg_lhs_fneg_rhs(<8 x half> %a, <8 x half> %b) 
 define amdgpu_ps void @v_fmul_v2f16_temporal_divergent(<2 x half> inreg %a, i32 %n, <2 x half> %b, ptr addrspace(1) %out) {
 ; GFX9-LABEL: v_fmul_v2f16_temporal_divergent:
 ; GFX9:       ; %bb.0: ; %entry
-; GFX9-NEXT:    s_mov_b32 s5, 0
+; GFX9-NEXT:    s_mov_b32 s4, 0
 ; GFX9-NEXT:    s_mov_b32 s1, 0
 ; GFX9-NEXT:    s_mov_b64 s[2:3], 0
 ; GFX9-NEXT:  .LBB23_1: ; %loop
 ; GFX9-NEXT:    ; =>This Inner Loop Header: Depth=1
-; GFX9-NEXT:    v_mov_b32_e32 v4, s5
+; GFX9-NEXT:    v_mov_b32_e32 v4, s4
 ; GFX9-NEXT:    s_add_i32 s1, s1, 1
-; GFX9-NEXT:    v_pk_mul_f16 v4, v4, s0
+; GFX9-NEXT:    v_pk_mul_f16 v5, v4, s0
 ; GFX9-NEXT:    v_cmp_ge_u32_e32 vcc, s1, v0
-; GFX9-NEXT:    s_mov_b32 s4, s5
 ; GFX9-NEXT:    s_or_b64 s[2:3], vcc, s[2:3]
-; GFX9-NEXT:    v_readfirstlane_b32 s5, v4
+; GFX9-NEXT:    v_readfirstlane_b32 s4, v5
 ; GFX9-NEXT:    s_andn2_b64 exec, exec, s[2:3]
 ; GFX9-NEXT:    s_cbranch_execnz .LBB23_1
 ; GFX9-NEXT:  ; %bb.2: ; %exit
 ; GFX9-NEXT:    s_or_b64 exec, exec, s[2:3]
-; GFX9-NEXT:    v_pk_mul_f16 v0, s4, v1
+; GFX9-NEXT:    v_pk_mul_f16 v0, v4, v1
 ; GFX9-NEXT:    global_store_dword v[2:3], v0, off
 ; GFX9-NEXT:    s_endpgm
 ;
