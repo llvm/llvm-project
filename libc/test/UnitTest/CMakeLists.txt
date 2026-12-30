@@ -324,6 +324,8 @@ add_header_library(
   DEPENDS
     libc.src.__support.common
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.fpbits_str
+    libc.src.__support.integer_to_string
     libc.src.__support.libc_errno
     libc.src.__support.StringUtil.error_to_string
 )
