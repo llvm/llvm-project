@@ -1,0 +1,22 @@
+; RUN: llc -mtriple=x86_64 -mcpu=novalake -verify-machineinstrs < %s | FileCheck %s --check-prefix=VECTOR
+; RUN: llc -mtriple=x86_64 -mcpu=novalake -mattr=-avx512vpopcntdq -verify-machineinstrs < %s | FileCheck %s --check-prefix=SCALAR
+
+; VECTOR-LABEL: histogram:
+; VECTOR-DAG:   vpgatherqq
+; VECTOR-DAG:   vpconflictq
+; VECTOR-DAG:   vpopcntq
+; VECTOR:       vpscatterqq
+; SCALAR-LABEL: histogram:
+; SCALAR-NOT:   vpscatterqq
+; SCALAR:       addq {{.*}}(
+; SCALAR-NOT:   vpscatterqq
+; SCALAR:       retq
+define void @histogram(ptr %base, <8 x i64> %indices, i64 %inc, <8 x i1> %mask) {
+  %ptrs = getelementptr inbounds i64, ptr %base, <8 x i64> %indices
+  call void @llvm.experimental.vector.histogram.add.v8p0.i64(
+      <8 x ptr> %ptrs, i64 %inc, <8 x i1> %mask)
+  ret void
+}
+
+declare void @llvm.experimental.vector.histogram.add.v8p0.i64(
+    <8 x ptr>, i64, <8 x i1>)

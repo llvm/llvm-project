@@ -7837,6 +7837,32 @@ bool X86TTIImpl::isLegalMaskedScatter(Type *DataType, Align Alignment) const {
   return isLegalMaskedGatherScatter(DataType, Alignment);
 }
 
+bool X86TTIImpl::isLegalMaskedVectorHistogram(const IntrinsicInst &II) const {
+  // Only SelectionDAG implements this lowering.
+  if (TLI->getTargetMachine().Options.EnableGlobalISel ||
+      !ST->supportsV8I64Histogram() ||
+      II.getIntrinsicID() != Intrinsic::experimental_vector_histogram_add ||
+      !II.getArgOperand(1)->getType()->isIntegerTy(64))
+    return false;
+
+  // Match the common-base form recognized by SelectionDAGBuilder. An inbounds
+  // GEP with an eight-byte stride makes distinct active indices refer to
+  // disjoint i64 buckets.
+  const auto *GEP = dyn_cast<GetElementPtrInst>(II.getArgOperand(0));
+  if (!GEP || !GEP->isInBounds() || GEP->getNumOperands() != 2 ||
+      GEP->getParent() != II.getParent())
+    return false;
+
+  const auto *BaseTy = dyn_cast<PointerType>(GEP->getPointerOperandType());
+  const auto *IndexTy =
+      dyn_cast<FixedVectorType>(GEP->getOperand(1)->getType());
+  return BaseTy && BaseTy->getAddressSpace() == 0 && IndexTy &&
+         IndexTy->getNumElements() == 8 &&
+         IndexTy->getElementType()->isIntegerTy(64) &&
+         II.getDataLayout().getTypeAllocSize(GEP->getResultElementType()) ==
+             TypeSize::getFixed(8);
+}
+
 bool X86TTIImpl::hasDivRemOp(Type *DataType, bool IsSigned) const {
   EVT VT = TLI->getValueType(DL, DataType);
   return TLI->isOperationLegal(IsSigned ? ISD::SDIVREM : ISD::UDIVREM, VT);
