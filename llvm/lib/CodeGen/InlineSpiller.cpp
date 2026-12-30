@@ -192,9 +192,6 @@ class InlineSpiller : public Spiller {
   // Values that failed to remat at some point.
   SmallPtrSet<VNInfo*, 8> UsedValues;
 
-  // Tied defs moved into rematerialized registers, still to be spilled.
-  SmallVector<std::pair<MachineInstr *, Register>, 4> TiedRematSpills;
-
   // Dead defs generated during spilling.
   SmallVector<MachineInstr*, 8> DeadDefs;
 
@@ -242,6 +239,7 @@ private:
                             const LiveRangeEdit::Remat &RM,
                             ArrayRef<std::pair<MachineInstr *, unsigned>> Ops);
   void reMaterializeAll();
+  void assignStackSlot();
 
   bool coalesceStackAccess(MachineInstr *MI, Register Reg);
   bool foldMemoryOperand(ArrayRef<std::pair<MachineInstr *, unsigned>>,
@@ -1076,7 +1074,8 @@ bool InlineSpiller::reMaterializeTiedFor(
     MI.addRegisterDead(NewVReg, &TRI);
     VirtReg.removeValNo(DefVNI);
   } else {
-    TiedRematSpills.emplace_back(&MI, NewVReg);
+    assignStackSlot();
+    insertSpill(NewVReg, &MI);
   }
   LLVM_DEBUG(dbgs() << "\t        " << DefIdx << '\t' << MI << '\n');
 
@@ -1088,7 +1087,6 @@ bool InlineSpiller::reMaterializeTiedFor(
 /// and trim the live ranges after.
 void InlineSpiller::reMaterializeAll() {
   UsedValues.clear();
-  TiedRematSpills.clear();
 
   // Try to remat before all uses of snippets.
   bool anyRemat = false;
@@ -1651,15 +1649,21 @@ void InlineSpiller::spillAroundUses(Register Reg) {
   }
 }
 
-/// spillAll - Spill all registers remaining after rematerialization.
-void InlineSpiller::spillAll() {
-  // Update LiveStacks now that we are committed to spilling.
+/// Update LiveStacks now that we are committed to spilling.
+void InlineSpiller::assignStackSlot() {
+  if (StackInt)
+    return;
   if (StackSlot == VirtRegMap::NO_STACK_SLOT) {
     StackSlot = VRM.assignVirt2StackSlot(Original);
     StackInt = &LSS.getOrCreateInterval(StackSlot, MRI.getRegClass(Original));
     StackInt->getNextValue(SlotIndex(), LSS.getVNInfoAllocator());
   } else
     StackInt = &LSS.getInterval(StackSlot);
+}
+
+/// spillAll - Spill all registers remaining after rematerialization.
+void InlineSpiller::spillAll() {
+  assignStackSlot();
 
   if (Original != Edit->getReg())
     VRM.assignVirt2StackSlot(Edit->getReg(), StackSlot);
@@ -1669,11 +1673,6 @@ void InlineSpiller::spillAll() {
     StackInt->MergeSegmentsInAsValue(LIS.getInterval(Reg),
                                      StackInt->getValNumInfo(0));
   LLVM_DEBUG(dbgs() << "Merged spilled regs: " << *StackInt << '\n');
-
-  for (auto [MI, Reg] : TiedRematSpills) {
-    assert(!LIS.hasInterval(Reg) && "Interval computed before its spill");
-    insertSpill(Reg, MI);
-  }
 
   // Spill around uses of all RegsToSpill.
   for (Register Reg : RegsToSpill) {
@@ -1726,8 +1725,8 @@ void InlineSpiller::spill(LiveRangeEdit &edit, AllocationOrder *order) {
 
   collectRegsToSpill();
   reMaterializeAll();
-  assert((!RegsToSpill.empty() || TiedRematSpills.empty()) &&
-         "Rematerialized tied def left without a spill");
+  assert((!StackInt || !RegsToSpill.empty()) &&
+         "Spilled a tied def without spilling its register");
 
   // Remat may handle everything.
   if (!RegsToSpill.empty())
