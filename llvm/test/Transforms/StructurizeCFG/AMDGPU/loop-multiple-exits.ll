@@ -1,4 +1,4 @@
-; RUN: opt -S -structurizecfg %s -o - | FileCheck %s
+; RUN: opt -mtriple=amdgpu-- -S -structurizecfg %s -o - | FileCheck %s
 ;
 ; void loop(int *out, int cond_a, int cond_b) {
 ;

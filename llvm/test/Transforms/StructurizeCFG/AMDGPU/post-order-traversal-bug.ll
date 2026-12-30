@@ -1,4 +1,4 @@
-; RUN: opt -S -structurizecfg %s -o - | FileCheck %s
+; RUN: opt -mtriple=amdgpu-- -S -structurizecfg %s -o - | FileCheck %s
 
 ; The structurize cfg pass used to do a post-order traversal to generate a list
 ; of ; basic blocks and then operate on the list in reverse.  This led to bugs,

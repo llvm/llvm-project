@@ -1,4 +1,4 @@
-; RUN: opt -S -structurizecfg %s | FileCheck %s
+; RUN: opt -mtriple=amdgpu-- -S -structurizecfg %s | FileCheck %s
 
 ; r321751 introduced a bug where control flow branching from if to exit was
 ; not handled properly and instead ended up in an infinite loop.

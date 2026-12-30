@@ -240,6 +240,12 @@ Makes programs 10x faster by doing Special New Thing.
   only to allow incremental migration of LLVM IR tests, and will be removed in
   the near future.
 
+* The `StructurizeCFG` pass now always leaves regions that only contain uniform
+  branches unstructurized, so it has no effect on targets without branch
+  divergence. The `SkipUniformRegions` argument of `createStructurizeCFGPass()`
+  and `StructurizeCFGPass`, the `skip-uniform-regions` pass parameter and the
+  `-structurizecfg-skip-uniform-regions` option are removed.
+
 ### Changes to building LLVM
 
 * The minimum required CMake version to build LLVM has been raised from 3.20.0
