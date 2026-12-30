@@ -29,8 +29,7 @@ class SPIRVSubtarget;
 class MachineFunction;
 
 using InstrSignature = SmallVector<size_t>;
-using InstrTraces = std::set<InstrSignature>;
-using InstrGRegsMap = std::map<SmallVector<size_t>, MCRegister>;
+using InstrGRegsMap = std::map<InstrSignature, MCRegister>;
 
 namespace SPIRV {
 // The enum contains logical module sections for the instruction collection.

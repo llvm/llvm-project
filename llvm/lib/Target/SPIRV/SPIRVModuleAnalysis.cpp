@@ -37,6 +37,8 @@
 
 using namespace llvm;
 
+using InstrTraces = std::set<InstrSignature>;
+
 #define DEBUG_TYPE "spirv-module-analysis"
 
 char llvm::SPIRVModuleAnalysisWrapperPass::ID = 0;
