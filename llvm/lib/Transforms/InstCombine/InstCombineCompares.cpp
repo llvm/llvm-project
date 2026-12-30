@@ -5709,9 +5709,10 @@ Instruction *InstCombinerImpl::foldICmpBinOp(ICmpInst &I,
     // icmp slt Op0, (C + 1) -> icmp sle Op0, C
     // icmp uge Op0, (C + 1) -> icmp ugt Op0, C
     // icmp ult Op0, (C + 1) -> icmp ule Op0, C
-    if (C && NoOp1WrapProblem &&
-        ShareCommonDivisor(Op0, C, D,
-                           ICmpInst::isGT(Pred) || ICmpInst::isLE(Pred)))
+    IsNegative = ICmpInst::isGT(Pred) || ICmpInst::isLE(Pred);
+    IsAddOrSignedPred = !IsNegative || ICmpInst::isSigned(Pred);
+    if (C && NoOp1WrapProblem && IsAddOrSignedPred &&
+        ShareCommonDivisor(Op0, C, D, IsNegative))
       return new ICmpInst(ICmpInst::getFlippedStrictnessPredicate(Pred), Op0,
                           C);
   }

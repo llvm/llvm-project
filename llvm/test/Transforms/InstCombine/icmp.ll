@@ -2192,8 +2192,6 @@ else:
 
 ; Likewise, icmp ugt Op0, (C - K) must not become icmp uge Op0, C when the
 ; offset is on the right-hand side.
-; FIXME: These two are miscompiled. In the if block %a is 0 and %b is a multiple
-; of 256, so the first compare is false and the second one is true.
 define i1 @icmp_ugt_op1_neg_offset_or_disjoint(i8 %a, i32 %b) {
 ; CHECK-LABEL: define i1 @icmp_ugt_op1_neg_offset_or_disjoint(
 ; CHECK-SAME: i8 [[A:%.*]], i32 [[B:%.*]]) {
@@ -2207,7 +2205,7 @@ define i1 @icmp_ugt_op1_neg_offset_or_disjoint(i8 %a, i32 %b) {
 ; CHECK-NEXT:    [[BOTH:%.*]] = and i1 [[A_ZERO]], [[B_MULT]]
 ; CHECK-NEXT:    br i1 [[BOTH]], label %[[IF:.*]], label %[[ELSE:.*]]
 ; CHECK:       [[IF]]:
-; CHECK-NEXT:    [[CMP:%.*]] = icmp uge i32 [[B]], [[CONV]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ugt i32 [[B]], [[OR]]
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ; CHECK:       [[ELSE]]:
 ; CHECK-NEXT:    ret i1 false
@@ -2243,7 +2241,7 @@ define i1 @icmp_ule_op1_neg_offset_or_disjoint(i8 %a, i32 %b) {
 ; CHECK-NEXT:    [[BOTH:%.*]] = and i1 [[A_ZERO]], [[B_MULT]]
 ; CHECK-NEXT:    br i1 [[BOTH]], label %[[IF:.*]], label %[[ELSE:.*]]
 ; CHECK:       [[IF]]:
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[B]], [[CONV]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ule i32 [[B]], [[OR]]
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ; CHECK:       [[ELSE]]:
 ; CHECK-NEXT:    ret i1 false
