@@ -1563,9 +1563,14 @@ multiclass anyext_byte_unary_op<SDPatternOperator op, int imm, string inst,
 foreach suffix = ["", "_ND"] in {
   defvar PredNDD = !if(!eq(suffix, ""), NoNDD, HasNDD);
   let Predicates = [PredNDD] in {
+    defm : anyext_byte_op<add_su, "ADD", suffix>;
     defm : anyext_byte_op<or_su, "OR", suffix>;
     defm : anyext_byte_op<xor_su, "XOR", suffix>;
     defm : anyext_byte_unary_op<xor_su, -1, "NOT", suffix>;
+  }
+  let Predicates = [UseIncDec, PredNDD] in {
+    defm : anyext_byte_unary_op<add_su, 1, "INC", suffix>;
+    defm : anyext_byte_unary_op<add_su, -1, "DEC", suffix>;
   }
 }
 

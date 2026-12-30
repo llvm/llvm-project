@@ -92,8 +92,7 @@ define dso_local x86_regcallcc i8 @test_argReti8(i8 %a)  {
 define dso_local x86_regcallcc i8 @test_CallargReti8(i8 %a)  {
 ; X32-LABEL: test_CallargReti8:
 ; X32:       # %bb.0:
-; X32-NEXT:    incb %al
-; X32-NEXT:    movzbl %al, %eax
+; X32-NEXT:    incl %eax
 ; X32-NEXT:    calll _test_argReti8
 ; X32-NEXT:    incb %al
 ; X32-NEXT:    retl
@@ -103,8 +102,7 @@ define dso_local x86_regcallcc i8 @test_CallargReti8(i8 %a)  {
 ; WIN64-NEXT:    pushq %rax
 ; WIN64-NEXT:    .seh_stackalloc 8
 ; WIN64-NEXT:    .seh_endprologue
-; WIN64-NEXT:    incb %al
-; WIN64-NEXT:    movzbl %al, %eax
+; WIN64-NEXT:    incl %eax
 ; WIN64-NEXT:    callq test_argReti8
 ; WIN64-NEXT:    incb %al
 ; WIN64-NEXT:    .seh_startepilogue
@@ -117,8 +115,7 @@ define dso_local x86_regcallcc i8 @test_CallargReti8(i8 %a)  {
 ; LINUXOSX64:       # %bb.0:
 ; LINUXOSX64-NEXT:    pushq %rax
 ; LINUXOSX64-NEXT:    .cfi_def_cfa_offset 16
-; LINUXOSX64-NEXT:    incb %al
-; LINUXOSX64-NEXT:    movzbl %al, %eax
+; LINUXOSX64-NEXT:    incl %eax
 ; LINUXOSX64-NEXT:    callq test_argReti8
 ; LINUXOSX64-NEXT:    incb %al
 ; LINUXOSX64-NEXT:    popq %rcx
