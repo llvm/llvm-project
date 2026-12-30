@@ -1,6 +1,5 @@
 ; REQUIRES: asserts
-; RUN: llc < %s -mtriple=i686-unknown-linux -relocation-model=static -stats 2>&1 | \
-; RUN:   grep asm-printer | grep 14
+; RUN: llc < %s -mtriple=i686-unknown-linux -relocation-model=static -stats 2>&1 | FileCheck %s
 ;
 ; It's possible to schedule this in 14 instructions by avoiding
 ; callee-save registers, but the scheduler isn't currently that
@@ -8,6 +7,8 @@
 @size20 = external dso_local global i32		; <ptr> [#uses=1]
 @in5 = external dso_local global ptr		; <ptr> [#uses=1]
 
+; CHECK-LABEL: compare:
+; CHECK: 14{{.*}}asm-printer
 define i32 @compare(ptr %a, ptr %b) nounwind {
 	%tmp.upgrd.1 = load i32, ptr @size20		; <i32> [#uses=1]
 	%tmp.upgrd.2 = load ptr, ptr @in5		; <ptr> [#uses=2]

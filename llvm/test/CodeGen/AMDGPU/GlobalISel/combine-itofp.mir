@@ -4,6 +4,7 @@
 
 ---
 name: uitofp_char_to_f32
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -25,6 +26,7 @@ body:             |
 
 ---
 name: uitofp_too_many_bits_to_f32
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -46,6 +48,7 @@ body:             |
 
 ---
 name: sitofp_char_to_f32
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -67,6 +70,7 @@ body:             |
 
 ---
 name: sitofp_bits127_to_f32
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -88,6 +92,7 @@ body:             |
 
 ---
 name: sitofp_bits128_to_f32
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -108,6 +113,7 @@ body:             |
 ...
 ---
 name: sitofp_too_many_bits_to_f32
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -129,6 +135,7 @@ body:             |
 
 ---
 name: uitofp_char_to_f16
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -153,6 +160,7 @@ body:             |
 
 ---
 name: sitofp_char_to_f16
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -177,6 +185,7 @@ body:             |
 
 ---
 name: uitofp_s64_char_to_f32
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0_vgpr1
@@ -199,6 +208,7 @@ body:             |
 
 ---
 name: sitofp_s64_char_to_f32
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0_vgpr1
@@ -221,6 +231,7 @@ body:             |
 
 ---
 name: uitofp_s16_char_to_f32
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -245,6 +256,7 @@ body:             |
 
 ---
 name: sitofp_s16_char_to_f32
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0

@@ -1,3 +1,12 @@
+version: 0.28.1
+date: Sat Dec 26 01:58:27 PM CET 2026
+changes:
+	- fix bug in isl_set_min_val
+	- fix nested modulo detection
+	- fix stride detection
+	- fix invalid memory access in tableau code
+	- remove duplicate integer divisions
+---
 version: 0.28
 date: Sat Jun 27 06:55:22 PM CEST 2026
 changes:

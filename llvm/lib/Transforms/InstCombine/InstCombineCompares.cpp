@@ -8957,7 +8957,7 @@ static Instruction *foldFabsWithFcmpZero(FCmpInst &I, InstCombinerImpl &IC) {
     return nullptr;
 
   if (!C->isPosZero()) {
-    if (!C->isSmallestNormalized())
+    if (C->isNegative() || !C->isSmallestNormalized())
       return nullptr;
 
     const Function *F = I.getFunction();
@@ -9226,7 +9226,10 @@ static Instruction *foldFCmpFAbsFSubIntToFP(FCmpInst &I, InstCombinerImpl &IC) {
     return nullptr;
 
   const APFloat *C;
-  if (!match(I.getOperand(1), PatternMatch::m_FiniteNonZero(C)))
+  // The threshold must be positive: fabs(..) is never below a negative C, so
+  // e.g. 'fcmp oge fabs(..), -1.0' is always true, not 'a != b'.
+  if (!match(I.getOperand(1), PatternMatch::m_FiniteNonZero(C)) ||
+      C->isNegative())
     return nullptr;
 
   FCmpInst::Predicate Pred = I.getPredicate();
@@ -9379,6 +9382,22 @@ static bool isMinMaxCmpSelectEliminable(SelectPatternFlavor Flavor, Value *A,
   APFloat::opStatus Status =
       APF->convertToInteger(ConvertedInt, APFloat::rmTowardZero, &IsExact);
   return Status == APFloat::opOK && IsExact && ConvertedInt == IntBoundary;
+}
+
+static bool canNarrowFCmpConstant(const APFloat &C, const APFloat &TruncC,
+                                  bool TruncLosesInfo) {
+  if (TruncLosesInfo || TruncC.isDenormal())
+    return false;
+
+  // Converting from ppc_fp128 only considers the high double. Check that
+  // extending the candidate also recovers the low double.
+  if (&C.getSemantics() != &APFloat::PPCDoubleDouble())
+    return true;
+
+  APFloat ExtC = TruncC;
+  bool ExtLosesInfo;
+  ExtC.convert(C.getSemantics(), APFloat::rmNearestTiesToEven, &ExtLosesInfo);
+  return !ExtLosesInfo && ExtC == C;
 }
 
 Instruction *InstCombinerImpl::visitFCmpInst(FCmpInst &I) {
@@ -9628,7 +9647,12 @@ Instruction *InstCombinerImpl::visitFCmpInst(FCmpInst &I) {
       X->getType() == Y->getType())
     return new FCmpInst(Pred, X, Y, "", &I);
 
-  if (match(Op0, m_FPExt(m_Value(X)))) {
+  // Removing an fpext requires it to preserve the values being compared.
+  // For example, extending x86_fp80 to ppc_fp128 can overflow to infinity.
+  if (match(Op0, m_FPExt(m_Value(X))) &&
+      APFloat::isLosslesslyConvertibleTo(
+          X->getType()->getScalarType()->getFltSemantics(),
+          OpType->getScalarType()->getFltSemantics(), /*IgnoreNaNs=*/true)) {
     // fcmp (fpext X), (fpext Y) -> fcmp X, Y
     if (match(Op1, m_FPExt(m_Value(Y))) && X->getType() == Y->getType())
       return new FCmpInst(Pred, X, Y, "", &I);
@@ -9666,12 +9690,7 @@ Instruction *InstCombinerImpl::visitFCmpInst(FCmpInst &I) {
       }
 
       // fcmp (fpext X), C -> fcmp X, (fptrunc C) if fptrunc is lossless
-      // Avoid lossy conversions and denormals.
-      // Zero is a special case that's OK to convert.
-      APFloat Fabs = TruncC;
-      Fabs.clearSign();
-      if (!Lossy &&
-          (Fabs.isZero() || !(Fabs < APFloat::getSmallestNormalized(FPSem)))) {
+      if (canNarrowFCmpConstant(*C, TruncC, Lossy)) {
         Constant *NewC = ConstantFP::get(X->getType(), TruncC);
         return new FCmpInst(Pred, X, NewC, "", &I);
       }
