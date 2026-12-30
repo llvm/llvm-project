@@ -2581,6 +2581,62 @@ SDValue MipsTargetLowering::lowerBlockAddress(SDValue Op,
   return getAddrLocal(N, SDLoc(N), Ty, DAG, ABI.IsN32() || ABI.IsN64());
 }
 
+SDValue MipsTargetLowering::lowerGlobalTLSAddressWindows(
+    SDValue Op, SelectionDAG &DAG) const {
+  assert(Subtarget.isTargetWindows() && "Windows specific TLS lowering");
+
+  SDValue Chain = DAG.getEntryNode();
+  EVT PtrVT = getPointerTy(DAG.getDataLayout());
+  SDLoc DL(Op);
+
+  // On 32-bit Windows for MIPS, the user-mode shared PCR is mapped at
+  // 0x7FFFF000, with PCR->Teb located at offset 0x30 (0x7FFFF030).
+  // Inside TEB, ThreadLocalStoragePointer is at offset 0x2C.
+  SDValue PcrTebAddr = DAG.getConstant(0x7FFFF030, DL, PtrVT);
+  SDValue TEB =
+      DAG.getLoad(PtrVT, DL, Chain, PcrTebAddr, MachinePointerInfo());
+  Chain = TEB.getValue(1);
+
+  SDValue TLSArrayAddr =
+      DAG.getNode(ISD::ADD, DL, PtrVT, TEB, DAG.getIntPtrConstant(0x2c, DL));
+  SDValue TLSArray =
+      DAG.getLoad(PtrVT, DL, Chain, TLSArrayAddr, MachinePointerInfo());
+  Chain = TLSArray.getValue(1);
+
+  // Load _tls_index.
+  SDValue TLSIndexHi =
+      DAG.getTargetExternalSymbol("_tls_index", PtrVT, MipsII::MO_ABS_HI);
+  SDValue TLSIndexLo =
+      DAG.getTargetExternalSymbol("_tls_index", PtrVT, MipsII::MO_ABS_LO);
+  SDValue Hi =
+      SDValue(DAG.getMachineNode(Mips::LUi, DL, PtrVT, TLSIndexHi), 0);
+  SDValue TLSIndexAddr =
+      SDValue(DAG.getMachineNode(Mips::ADDiu, DL, PtrVT, Hi, TLSIndexLo), 0);
+  SDValue TLSIndex =
+      DAG.getLoad(MVT::i32, DL, Chain, TLSIndexAddr, MachinePointerInfo());
+  Chain = TLSIndex.getValue(1);
+
+  // Module TLS base = TLSArray[_tls_index].
+  SDValue Slot = DAG.getNode(ISD::SHL, DL, PtrVT, TLSIndex,
+                             DAG.getConstant(2, DL, MVT::i32));
+  SDValue TLS = DAG.getLoad(PtrVT, DL, Chain,
+                            DAG.getNode(ISD::ADD, DL, PtrVT, TLSArray, Slot),
+                            MachinePointerInfo());
+
+  // Add section-relative offset inside .tls.
+  const GlobalAddressSDNode *GA = cast<GlobalAddressSDNode>(Op);
+  SDValue TGAHi = DAG.getTargetGlobalAddress(
+      GA->getGlobal(), DL, PtrVT, GA->getOffset(), MipsII::MO_SECREL_HI);
+  SDValue TGALo = DAG.getTargetGlobalAddress(
+      GA->getGlobal(), DL, PtrVT, GA->getOffset(), MipsII::MO_SECREL_LO);
+  SDValue OffsetHi =
+      SDValue(DAG.getMachineNode(Mips::LUi, DL, PtrVT, TGAHi), 0);
+  SDValue SecRelOffset =
+      SDValue(DAG.getMachineNode(Mips::ADDiu, DL, PtrVT, OffsetHi, TGALo), 0);
+
+  return DAG.getNode(ISD::ADD, DL, PtrVT, TLS, SecRelOffset);
+}
+
 SDValue MipsTargetLowering::
 lowerGlobalTLSAddress(SDValue Op, SelectionDAG &DAG) const
 {
@@ -2591,6 +2647,9 @@ lowerGlobalTLSAddress(SDValue Op, SelectionDAG &DAG) const
   GlobalAddressSDNode *GA = cast<GlobalAddressSDNode>(Op);
   if (DAG.getTarget().useEmulatedTLS())
     return LowerToTLSEmulatedModel(GA, DAG);
+
+  if (Subtarget.isTargetWindows())
+    return lowerGlobalTLSAddressWindows(Op, DAG);
 
   SDLoc DL(GA);
   const GlobalValue *GV = GA->getGlobal();

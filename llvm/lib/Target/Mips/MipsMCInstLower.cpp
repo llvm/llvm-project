@@ -88,6 +88,12 @@ MCOperand MipsMCInstLower::LowerSymbolOperand(const MachineOperand &MO,
   case MipsII::MO_TPREL_LO:
     TargetKind = Mips::S_TPREL_LO;
     break;
+  case MipsII::MO_SECREL_HI:
+    TargetKind = Mips::S_SECREL_HI;
+    break;
+  case MipsII::MO_SECREL_LO:
+    TargetKind = Mips::S_SECREL_LO;
+    break;
   case MipsII::MO_GPOFF_HI:
     TargetKind = Mips::S_HI;
     IsGpOff = true;

@@ -154,6 +154,10 @@ enum Fixups {
   // resulting in - R_MIPS_PCLO16
   fixup_MIPS_PCLO16,
 
+  // Windows COFF Section-Relative fixups for TLS
+  fixup_Mips_SECREL_HI,
+  fixup_Mips_SECREL_LO,
+
   // resulting in - R_MICROMIPS_26_S1
   fixup_MICROMIPS_26_S1,
 

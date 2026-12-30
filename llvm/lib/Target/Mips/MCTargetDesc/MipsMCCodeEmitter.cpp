@@ -804,6 +804,12 @@ getExprOpValue(const MCExpr *Expr, SmallVectorImpl<MCFixup> &Fixups,
       FixupKind = isMicroMips(STI) ? Mips::fixup_MICROMIPS_TLS_TPREL_LO16
                                    : Mips::fixup_Mips_TPREL_LO;
       break;
+    case Mips::S_SECREL_HI:
+      FixupKind = Mips::fixup_Mips_SECREL_HI;
+      break;
+    case Mips::S_SECREL_LO:
+      FixupKind = Mips::fixup_Mips_SECREL_LO;
+      break;
     case Mips::S_NEG:
       FixupKind =
           isMicroMips(STI) ? Mips::fixup_MICROMIPS_SUB : Mips::fixup_Mips_SUB;

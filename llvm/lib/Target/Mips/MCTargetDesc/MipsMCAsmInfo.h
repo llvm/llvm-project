@@ -60,6 +60,8 @@ enum {
   S_TLSLDM,
   S_TPREL_HI,
   S_TPREL_LO,
+  S_SECREL_HI,
+  S_SECREL_LO,
   S_Special,
 };
 
