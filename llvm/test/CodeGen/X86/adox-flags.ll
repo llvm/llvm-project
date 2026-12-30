@@ -138,26 +138,26 @@ define i16 @adox_test_flags_i16(i16 %a, i16 %b, i8 %c, i8 %d) {
 define i64 @adox_flags_copy(i128 %a, i128 %b) {
 ; NDD-LABEL: adox_flags_copy:
 ; NDD:       # %bb.0:
+; NDD-NEXT:    xorl %eax, %eax
 ; NDD-NEXT:    addq %rdi, %rdx
 ; NDD-NEXT:    adcq %rsi, %rcx
-; NDD-NEXT:    seto %al
+; NDD-NEXT:    seto %cl
 ; NDD-NEXT:    cmovoq %rdi, %rdx
-; NDD-NEXT:    imulq $29791, %rdx, %rcx # imm = 0x745F
-; NDD-NEXT:    xorl %edx, %edx
-; NDD-NEXT:    addb $127, %al
-; NDD-NEXT:    adoxq %rdx, %rcx, %rax
+; NDD-NEXT:    imulq $29791, %rdx, %rdx # imm = 0x745F
+; NDD-NEXT:    addb $127, %cl
+; NDD-NEXT:    adoxq %rax, %rdx, %rax
 ; NDD-NEXT:    retq
 ;
 ; ADX-LABEL: adox_flags_copy:
 ; ADX:       # %bb.0:
+; ADX-NEXT:    xorl %r8d, %r8d
 ; ADX-NEXT:    addq %rdi, %rdx
 ; ADX-NEXT:    adcq %rcx, %rsi
 ; ADX-NEXT:    seto %cl
 ; ADX-NEXT:    cmovoq %rdi, %rdx
 ; ADX-NEXT:    imulq $29791, %rdx, %rax # imm = 0x745F
-; ADX-NEXT:    xorl %edx, %edx
 ; ADX-NEXT:    addb $127, %cl
-; ADX-NEXT:    adoxq %rdx, %rax
+; ADX-NEXT:    adoxq %r8, %rax
 ; ADX-NEXT:    retq
 ;
 ; NOADX-LABEL: adox_flags_copy:

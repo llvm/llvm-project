@@ -18,6 +18,7 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/SparseSet.h"
@@ -55,6 +56,7 @@
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -197,6 +199,10 @@ private:
   // Hack to keep track of the inverse of FindCallSeqStart without more crazy
   // DAG crawling.
   SmallDenseMap<SUnit *, SUnit *, 16> CallSeqEndForStart;
+
+  /// Call nodes in the current scheduling unit, pre-collected once per block
+  /// to guard against hoisting physical-register interferences across calls.
+  SmallVector<SUnit *, 4> CallSUs;
 
 public:
   ScheduleDAGRRList(MachineFunction &mf, bool needlatency,
@@ -407,11 +413,16 @@ void ScheduleDAGRRList::Schedule() {
       DisableSchedCycles ? 0 : std::numeric_limits<unsigned>::max();
   LiveRegs.clear();
   CallSeqEndForStart.clear();
+  CallSUs.clear();
   assert(Interferences.empty() && LRegsMap.empty() && "stale Interferences");
   assert(PendingQueue.empty() && "stale PendingQueue");
 
   // Build the scheduling graph.
   BuildSchedGraph();
+
+  for (SUnit &SU : SUnits)
+    if (SU.isCall)
+      CallSUs.push_back(&SU);
 
   LLVM_DEBUG(dump());
   Topo.MarkDirty();
@@ -985,7 +996,7 @@ void ScheduleDAGRRList::BacktrackBottomUp(SUnit *SU, SUnit *BtSU) {
     OldSU = Sequence.back();
   }
 
-  assert(!SU->isSucc(OldSU) && "Something is wrong!");
+  assert((!SU || !SU->isSucc(OldSU)) && "Something is wrong!");
 
   RestoreHazardCheckerBottomUp();
 
@@ -1485,59 +1496,264 @@ SUnit *ScheduleDAGRRList::PickNodeToScheduleBottomUp() {
   // All candidates are delayed due to live physical reg dependencies.
   // Try backtracking, code duplication, or inserting cross class copies
   // to resolve it.
-  for (SUnit *TrySU : Interferences) {
-    SmallVectorImpl<unsigned> &LRegs = LRegsMap[TrySU];
-
-    // Try unscheduling up to the point where it's safe to schedule
-    // this node.
-    SUnit *BtSU = nullptr;
-    unsigned LiveCycle = std::numeric_limits<unsigned>::max();
-    for (unsigned Reg : LRegs) {
-      SUnit *Gen = getLiveRegGen(Reg);
-      if (Gen->getHeight() < LiveCycle) {
-        BtSU = Gen;
-        LiveCycle = BtSU->getHeight();
+  unsigned CallResource = TRI->getNumRegs();
+  // Mark a node unavailable regardless of which queue currently holds it.
+  // Besides the available queue a node can be pending in LRegsMap (as an
+  // entry in Interferences) or in PendingQueue.
+  auto MakeUnavailable = [&](SUnit *PredSU) {
+    if (!PredSU->isAvailable)
+      return;
+    PredSU->isAvailable = false;
+    if (PredSU->NodeQueueId) {
+      AvailableQueue->remove(PredSU);
+    } else if (PredSU->isPending) {
+      if (auto LIt = LRegsMap.find(PredSU); LIt != LRegsMap.end()) {
+        PredSU->isPending = false;
+        LRegsMap.erase(LIt);
+        llvm::erase(Interferences, PredSU);
+      } else {
+        PredSU->isPending = false;
+        llvm::erase(PendingQueue, PredSU);
       }
     }
-    if (!WillCreateCycle(TrySU, BtSU))  {
-      // BacktrackBottomUp mutates Interferences!
-      BacktrackBottomUp(TrySU, BtSU);
-
-      // Force the current node to be scheduled before the node that
-      // requires the physical reg dep.
-      if (BtSU->isAvailable) {
-        BtSU->isAvailable = false;
-        if (!BtSU->isPending)
-          AvailableQueue->remove(BtSU);
+  };
+  // Return true if SuccSU already has an artificial dependence on PredSU.
+  // Re-adding the same artificial edge must be avoided, otherwise the node
+  // would be delayed on a dependence that gives no new ordering information.
+  auto HasOverlappingArtPred = [](const SUnit *SuccSU,
+                                  const SUnit *PredSU) -> bool {
+    SDep Art(const_cast<SUnit *>(PredSU), SDep::Artificial);
+    for (const SDep &P : SuccSU->Preds)
+      if (P.overlaps(Art))
+        return true;
+    return false;
+  };
+  // Return the Gen of LRegs that appears earliest in Sequence (the bottom-up
+  // scheduling order) rather than comparing getHeight(), ensuring a single
+  // BacktrackBottomUp unschedules every conflicting live register's Gen.
+  auto FindEarliestBtSU = [&](ArrayRef<unsigned> LRegs) -> SUnit * {
+    SmallPtrSet<SUnit *, 8> Targets;
+    for (unsigned Reg : LRegs)
+      if (SUnit *Gen = getLiveRegGen(Reg))
+        Targets.insert(Gen);
+    for (SUnit *SeqSU : Sequence)
+      if (Targets.count(SeqSU))
+        return SeqSU;
+    return nullptr;
+  };
+  // Collect the consumers of Reg which form the live interval that TrySU
+  // must not be placed inside: the current Gen, and the assigned-register
+  // successors of the live Def that are still scheduled at or after BtSU.
+  auto CollectIntervalConsumers = [&](unsigned Reg, SUnit *TrySU, SUnit *BtSU,
+                                      SmallVectorImpl<SUnit *> &Out) {
+    if (SUnit *Gen = getLiveRegGen(Reg))
+      if (Gen != TrySU && !is_contained(Out, Gen))
+        Out.push_back(Gen);
+    if (Reg == CallResource)
+      return;
+    SUnit *Def = getLiveRegDef(Reg);
+    if (!Def)
+      return;
+    size_t BtIdx = Sequence.size();
+    for (size_t I = 0, E = Sequence.size(); I != E; ++I) {
+      if (Sequence[I] == BtSU) {
+        BtIdx = I;
+        break;
       }
+    }
+    for (const SDep &Succ : Def->Succs) {
+      if (!Succ.isAssignedRegDep() || Succ.getReg() != Reg)
+        continue;
+      SUnit *U = Succ.getSUnit();
+      if (U == TrySU || is_contained(Out, U))
+        continue;
+      if (U->isScheduled) {
+        bool AtOrAfterBt = false;
+        for (size_t I = BtIdx, E = Sequence.size(); I != E; ++I) {
+          if (Sequence[I] == U) {
+            AtOrAfterBt = true;
+            break;
+          }
+        }
+        if (!AtOrAfterBt)
+          continue;
+      }
+      Out.push_back(U);
+    }
+  };
+  // Unschedule back to BtSU, add the artificial BtSU -> TrySU dependence
+  // (unless it is already present), select the next node, and re-run the
+  // interference filter on it.
+  auto BacktrackAfter = [&](SUnit *TrySU, SUnit *BtSU) {
+    BacktrackBottomUp(TrySU, BtSU);
+    if (!HasOverlappingArtPred(TrySU, BtSU)) {
+      MakeUnavailable(BtSU);
       LLVM_DEBUG(dbgs() << "ARTIFICIAL edge from " << *BtSU << " to " << *TrySU
                         << "\n");
       AddPredQueued(TrySU, SDep(BtSU, SDep::Artificial));
+    }
+    if (!TrySU->isAvailable || !TrySU->NodeQueueId) {
+      LLVM_DEBUG(dbgs() << "TrySU not available; choosing node from queue\n");
+      CurSU = AvailableQueue->empty() ? nullptr : AvailableQueue->pop();
+    } else {
+      LLVM_DEBUG(dbgs() << "TrySU available\n");
+      AvailableQueue->remove(TrySU);
+      CurSU = TrySU;
+    }
+    FindAvailableNode();
+  };
 
-      // If one or more successors has been unscheduled, then the current
-      // node is no longer available.
-      if (!TrySU->isAvailable || !TrySU->NodeQueueId) {
-        LLVM_DEBUG(dbgs() << "TrySU not available; choosing node from queue\n");
-        CurSU = AvailableQueue->pop();
-      } else {
-        LLVM_DEBUG(dbgs() << "TrySU available\n");
-        // Available and in AvailableQueue
-        AvailableQueue->remove(TrySU);
-        CurSU = TrySU;
+  // Retry while backtracking makes progress; a BacktrackBottomUp call only
+  // removes nodes from Sequence, so Sequence.size() strictly decreases on
+  // each iteration and the loop terminates.  For each interference, try the
+  // following placements in order:
+  while (!CurSU && !Interferences.empty()) {
+    bool DidBacktrack = false;
+
+    // 1. Prefer placing TrySU cleanly after the entire live interval [Def, U].
+    for (SUnit *TrySU : Interferences) {
+      SmallVectorImpl<unsigned> &LRegs = LRegsMap[TrySU];
+      SUnit *BtSU = FindEarliestBtSU(LRegs);
+      if (!BtSU || WillCreateCycle(TrySU, BtSU))
+        continue;
+      bool CleanAfter = true;
+      for (unsigned Reg : LRegs) {
+        SmallVector<SUnit *, 8> Consumers;
+        CollectIntervalConsumers(Reg, TrySU, BtSU, Consumers);
+        for (SUnit *U : Consumers) {
+          if (WillCreateCycle(TrySU, U)) {
+            CleanAfter = false;
+            break;
+          }
+        }
+        if (!CleanAfter)
+          break;
       }
-      FindAvailableNode();
-      // Interferences has been mutated. We must break.
+      if (!CleanAfter)
+        continue;
+
+      BacktrackAfter(TrySU, BtSU);
+      DidBacktrack = true;
       break;
     }
+
+    // 2. Otherwise try placing TrySU cleanly before Def (TrySU -> Def),
+    // avoiding interleaving inside a call sequence or hoisting across an
+    // unscheduled call.
+    if (!DidBacktrack && !findLiveReg(CallResource)) {
+      for (SUnit *TrySU : Interferences) {
+        SmallVectorImpl<unsigned> &LRegs = LRegsMap[TrySU];
+        SUnit *BtSU = FindEarliestBtSU(LRegs);
+        if (!BtSU)
+          continue;
+        SmallVector<SUnit *, 4> Defs;
+        bool CleanBefore = true;
+        bool HasNewEdge = false;
+        for (unsigned Reg : LRegs) {
+          assert(Reg != CallResource &&
+                 "CallResource cannot be live while entering clean-before");
+          SUnit *Def = getLiveRegDef(Reg);
+          if (!Def || Def == TrySU || Def->isScheduled ||
+              WillCreateCycle(Def, TrySU)) {
+            CleanBefore = false;
+            break;
+          }
+          // Do not place TrySU ahead of a Def that must be scheduled before
+          // an unscheduled call: that would hoist the live range over the
+          // call, whose register mask clobbers the register anyway (forcing
+          // a duplicate later).  Such edges would only drag instructions
+          // into the call sequence.
+          for (SUnit *CallSU : CallSUs) {
+            if (!CallSU->isScheduled && IsReachable(CallSU, Def)) {
+              CleanBefore = false;
+              break;
+            }
+          }
+          if (!CleanBefore)
+            break;
+          if (!HasOverlappingArtPred(Def, TrySU))
+            HasNewEdge = true;
+          if (!is_contained(Defs, Def))
+            Defs.push_back(Def);
+        }
+        if (!CleanBefore || !HasNewEdge || Defs.empty())
+          continue;
+
+        BacktrackBottomUp(nullptr, BtSU);
+        for (SUnit *Def : Defs) {
+          if (Def->isScheduled || Def == TrySU)
+            continue;
+          if (!WillCreateCycle(Def, TrySU) &&
+              !HasOverlappingArtPred(Def, TrySU)) {
+            MakeUnavailable(TrySU);
+            LLVM_DEBUG(dbgs() << "ARTIFICIAL edge from " << *TrySU << " to "
+                              << *Def << "\n");
+            AddPredQueued(Def, SDep(TrySU, SDep::Artificial));
+          }
+        }
+        CurSU = AvailableQueue->empty() ? nullptr : AvailableQueue->pop();
+        FindAvailableNode();
+        DidBacktrack = true;
+        break;
+      }
+    }
+
+    // 3. Fall back to partial-after backtracking against the earliest Gen.
+    if (!DidBacktrack) {
+      for (SUnit *TrySU : Interferences) {
+        SmallVectorImpl<unsigned> &LRegs = LRegsMap[TrySU];
+        SUnit *BtSU = FindEarliestBtSU(LRegs);
+        if (BtSU && !WillCreateCycle(TrySU, BtSU)) {
+          BacktrackAfter(TrySU, BtSU);
+          DidBacktrack = true;
+          break;
+        }
+      }
+    }
+
+    if (!DidBacktrack)
+      break;
+  }
+
+  while (!CurSU && Interferences.empty() && !PendingQueue.empty()) {
+    AdvanceToCycle(std::max(CurCycle + 1, MinAvailableCycle));
+    CurSU = AvailableQueue->empty() ? nullptr : AvailableQueue->pop();
+    FindAvailableNode();
   }
 
   if (!CurSU) {
+    assert(!Interferences.empty() &&
+           "No available or interfering nodes to schedule!");
     // Can't backtrack. If it's too expensive to copy the value, then try
     // duplicate the nodes that produces these "too expensive to copy"
     // values to break the dependency. In case even that doesn't work,
     // insert cross class copies.
     // If it's not too expensive, i.e. cost != -1, issue copies.
     SUnit *TrySU = Interferences[0];
+    if (Interferences.size() > 1) {
+      auto RankFallback =
+          [&](SUnit *Cand) -> std::tuple<unsigned, unsigned, unsigned> {
+        auto &LR = LRegsMap[Cand];
+        unsigned Multi = LR.size() == 1 ? 0u : 1u;
+        unsigned IsCall =
+            (LR.empty() || is_contained(LR, CallResource)) ? 1u : 0u;
+        unsigned CopyTier = 2u;
+        if (!IsCall) {
+          const TargetRegisterClass *RC = TRI->getMinimalPhysRegClass(LR[0]);
+          const TargetRegisterClass *DestRC = TRI->getCrossCopyRegClass(RC);
+          CopyTier = (DestRC == RC) ? 0u : (DestRC ? 1u : 2u);
+        }
+        return {IsCall, Multi, CopyTier};
+      };
+      auto BestRank = RankFallback(TrySU);
+      for (unsigned I = 1, E = Interferences.size(); I != E; ++I) {
+        auto R = RankFallback(Interferences[I]);
+        if (R < BestRank) {
+          BestRank = R;
+          TrySU = Interferences[I];
+        }
+      }
+    }
     SmallVectorImpl<unsigned> &LRegs = LRegsMap[TrySU];
     assert(LRegs.size() == 1 && "Can't handle this yet!");
     unsigned Reg = LRegs[0];
