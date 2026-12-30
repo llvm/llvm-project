@@ -752,9 +752,11 @@ def ACCOffloadRegistration
       of that function to the runtime, and the LLVM IR translation registers
       it as the offloading entry of the kernel.
 
-    The offload runtime is initialized from an embedded device image. If no
-    GPU module has the `#acc.offload_packager` handler, the default OpenACC GPU
-    module gets it, and is created empty if it does not exist.
+    The offload runtime is initialized when the linker sees an embedded OpenACC
+    device image and emits a global constructor to register it. A module with
+    no OpenACC kernels still needs the runtime initialized. If no GPU module
+    has the `#acc.offload_packager` handler, the default OpenACC GPU module
+    gets it, and is created empty if it does not exist.
   }];
   let dependentDialects = [
     "mlir::acc::OpenACCDialect",
