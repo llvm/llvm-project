@@ -135,7 +135,7 @@ typedef struct Foo TypedefedFoo;
 // TYPEDEF-NEXT:     "spelling": ";"
 // TYPEDEF-NEXT:   }
 // TYPEDEF-NEXT: ],
-// TYPEDEF: "displayName": "Type Alias",
+// TYPEDEF: "displayName": "Type alias",
 // TYPEDEF: "title": "TypedefedFoo"
 // TYPEDEF: "type": "c:@S@Foo"
 

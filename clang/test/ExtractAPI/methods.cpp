@@ -36,7 +36,7 @@ class Foo {
   // GETCOUNT-NEXT:     }
   // GETCOUNT-NEXT:   ]
   // GETCOUNT-NEXT: },
-  // GETCOUNT: "displayName": "Instance Method",
+  // GETCOUNT: "displayName": "Instance method",
   // GETCOUNT-NEXT: "identifier": "c++.method"
   // GETCOUNT: "title": "getCount"
   // GETCOUNT: "pathComponents": [
@@ -174,7 +174,7 @@ public:
   // GETFOO-NEXT:   ]
   // GETFOO-NEXT: },
   // GETFOO:      "kind": {
-  // GETFOO-NEXT:   "displayName": "Static Method",
+  // GETFOO-NEXT:   "displayName": "Static method",
   // GETFOO-NEXT:   "identifier": "c++.type.method"
   // GETFOO-NEXT: },
 

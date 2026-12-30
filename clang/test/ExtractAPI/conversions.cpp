@@ -145,7 +145,7 @@ class Foo {
         "precise": "c:@S@Foo@F@operator int#"
       },
       "kind": {
-        "displayName": "Instance Method",
+        "displayName": "Instance method",
         "identifier": "c++.method"
       },
       "location": {
@@ -217,7 +217,7 @@ class Foo {
         "precise": "c:@S@Foo@F@operator double#"
       },
       "kind": {
-        "displayName": "Instance Method",
+        "displayName": "Instance method",
         "identifier": "c++.method"
       },
       "location": {

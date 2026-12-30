@@ -33,7 +33,7 @@ using MyAlias = int;
 //MYALIAS-NEXT:      "spelling": ";"
 //MYALIAS-NEXT:    }
 //MYALIAS:       "kind": {
-//MYALIAS-NEXT:      "displayName": "Type Alias",
+//MYALIAS-NEXT:      "displayName": "Type alias",
 //MYALIAS-NEXT:      "identifier": "c++.typealias"
 //MYALIAS:       names": {
 //MYALIAS-NEXT:    "navigator": [

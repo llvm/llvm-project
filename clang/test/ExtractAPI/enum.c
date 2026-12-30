@@ -211,7 +211,7 @@ enum {
         "precise": "c:@E@Vehicle@Bicycle"
       },
       "kind": {
-        "displayName": "Enumeration Case",
+        "displayName": "Enumeration case",
         "identifier": "c.enum.case"
       },
       "location": {
@@ -254,7 +254,7 @@ enum {
         "precise": "c:@E@Vehicle@Car"
       },
       "kind": {
-        "displayName": "Enumeration Case",
+        "displayName": "Enumeration case",
         "identifier": "c.enum.case"
       },
       "location": {
@@ -314,7 +314,7 @@ enum {
         "precise": "c:@E@Vehicle@Train"
       },
       "kind": {
-        "displayName": "Enumeration Case",
+        "displayName": "Enumeration case",
         "identifier": "c.enum.case"
       },
       "location": {
@@ -357,7 +357,7 @@ enum {
         "precise": "c:@E@Vehicle@Ship"
       },
       "kind": {
-        "displayName": "Enumeration Case",
+        "displayName": "Enumeration case",
         "identifier": "c.enum.case"
       },
       "location": {
@@ -400,7 +400,7 @@ enum {
         "precise": "c:@E@Vehicle@Airplane"
       },
       "kind": {
-        "displayName": "Enumeration Case",
+        "displayName": "Enumeration case",
         "identifier": "c.enum.case"
       },
       "location": {
@@ -506,7 +506,7 @@ enum {
         "precise": "c:@E@Direction@North"
       },
       "kind": {
-        "displayName": "Enumeration Case",
+        "displayName": "Enumeration case",
         "identifier": "c.enum.case"
       },
       "location": {
@@ -549,7 +549,7 @@ enum {
         "precise": "c:@E@Direction@East"
       },
       "kind": {
-        "displayName": "Enumeration Case",
+        "displayName": "Enumeration case",
         "identifier": "c.enum.case"
       },
       "location": {
@@ -592,7 +592,7 @@ enum {
         "precise": "c:@E@Direction@South"
       },
       "kind": {
-        "displayName": "Enumeration Case",
+        "displayName": "Enumeration case",
         "identifier": "c.enum.case"
       },
       "location": {
@@ -635,7 +635,7 @@ enum {
         "precise": "c:@E@Direction@West"
       },
       "kind": {
-        "displayName": "Enumeration Case",
+        "displayName": "Enumeration case",
         "identifier": "c.enum.case"
       },
       "location": {
@@ -678,7 +678,7 @@ enum {
         "precise": "c:@Ea@Constant@Constant"
       },
       "kind": {
-        "displayName": "Enumeration Case",
+        "displayName": "Enumeration case",
         "identifier": "c.enum.case"
       },
       "location": {
@@ -720,7 +720,7 @@ enum {
         "precise": "c:@Ea@OtherConstant@OtherConstant"
       },
       "kind": {
-        "displayName": "Enumeration Case",
+        "displayName": "Enumeration case",
         "identifier": "c.enum.case"
       },
       "location": {

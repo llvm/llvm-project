@@ -79,7 +79,7 @@ typedef MyIntInt MyIntIntInt;
         "precise": "c:input.h@T@MyInt"
       },
       "kind": {
-        "displayName": "Type Alias",
+        "displayName": "Type alias",
         "identifier": "objective-c.typealias"
       },
       "location": {
@@ -143,7 +143,7 @@ typedef MyIntInt MyIntIntInt;
         "precise": "c:input.h@T@MyIntInt"
       },
       "kind": {
-        "displayName": "Type Alias",
+        "displayName": "Type alias",
         "identifier": "objective-c.typealias"
       },
       "location": {
@@ -207,7 +207,7 @@ typedef MyIntInt MyIntIntInt;
         "precise": "c:input.h@T@MyIntIntInt"
       },
       "kind": {
-        "displayName": "Type Alias",
+        "displayName": "Type alias",
         "identifier": "objective-c.typealias"
       },
       "location": {

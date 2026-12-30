@@ -163,7 +163,7 @@ class Foo {
         "precise": "c:@S@Foo@Bar"
       },
       "kind": {
-        "displayName": "Template Property",
+        "displayName": "Template property",
         "identifier": "c++.property"
       },
       "location": {

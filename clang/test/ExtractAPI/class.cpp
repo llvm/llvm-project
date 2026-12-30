@@ -156,7 +156,7 @@ public:
         "precise": "c:@S@Foo@FI@a"
       },
       "kind": {
-        "displayName": "Instance Property",
+        "displayName": "Instance property",
         "identifier": "c++.property"
       },
       "location": {
@@ -220,7 +220,7 @@ public:
         "precise": "c:@S@Foo@FI@b"
       },
       "kind": {
-        "displayName": "Instance Property",
+        "displayName": "Instance property",
         "identifier": "c++.property"
       },
       "location": {
@@ -276,7 +276,7 @@ public:
         "precise": "c:@S@Foo@FI@c"
       },
       "kind": {
-        "displayName": "Instance Property",
+        "displayName": "Instance property",
         "identifier": "c++.property"
       },
       "location": {
@@ -332,7 +332,7 @@ public:
         "precise": "c:@S@Foo@FI@d"
       },
       "kind": {
-        "displayName": "Instance Property",
+        "displayName": "Instance property",
         "identifier": "c++.property"
       },
       "location": {

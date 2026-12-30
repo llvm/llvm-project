@@ -69,7 +69,7 @@ bool IsFoo(bool Bar);
         "precise": "c:@Foo"
       },
       "kind": {
-        "displayName": "Global Variable",
+        "displayName": "Global variable",
         "identifier": "c++.var"
       },
       "location": {

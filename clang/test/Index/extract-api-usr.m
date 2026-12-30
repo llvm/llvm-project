@@ -42,7 +42,7 @@ struct Foo {
 // CHECK-BAR-SAME: "relatedSymbols":[]
 // CHECK-BAR-SAME: "relationships":[{"kind":"memberOf","source":"c:@S@Foo@FI@bar","target":"c:@S@Foo"
 // CHECK-BAR-SAME: "text":"Bar docs"
-// CHECK-BAR-SAME: "kind":{"displayName":"Instance Property","identifier":"objective-c.property"}
+// CHECK-BAR-SAME: "kind":{"displayName":"Instance property","identifier":"objective-c.property"}
 // CHECK-BAR-SAME: "title":"bar"
 
 // Checking for Base
@@ -62,7 +62,7 @@ struct Foo {
 // CHECK-BASEPROP-SAME: "usr":"c:@S@Foo"}]
 // CHECK-BASEPROP-SAME: "relationships":[{"kind":"memberOf","source":"c:objc(cs)Base(py)baseProperty","target":"c:objc(cs)Base"
 // CHECK-BASEPROP-SAME: "text":"Base property docs"
-// CHECK-BASEPROP-SAME: "kind":{"displayName":"Instance Property","identifier":"objective-c.property"}
+// CHECK-BASEPROP-SAME: "kind":{"displayName":"Instance property","identifier":"objective-c.property"}
 // CHECK-BASEPROP-SAME: "title":"baseProperty"
 
 // Checking for baseMethodWithArg
@@ -71,7 +71,7 @@ struct Foo {
 // CHECK-BASEMETHOD-SAME:"relatedSymbols":[]
 // CHECK-BASEMETHOD-SAME: "relationships":[{"kind":"memberOf","source":"c:objc(cs)Base(im)baseMethodWithArg:","target":"c:objc(cs)Base"
 // CHECK-BASEMETHOD-SAME: "text":"Base method docs"
-// CHECK-BASEMETHOD-SAME: "kind":{"displayName":"Instance Method","identifier":"objective-c.method"}
+// CHECK-BASEMETHOD-SAME: "kind":{"displayName":"Instance method","identifier":"objective-c.method"}
 // CHECK-BASEMETHOD-SAME: "title":"baseMethodWithArg:"
 
 // Checking for Protocol
@@ -91,7 +91,7 @@ struct Foo {
 // CHECK-PROTPROP-SAME: "usr":"c:@S@Foo"}]
 // CHECK-PROTPROP-SAME: "relationships":[{"kind":"memberOf","source":"c:objc(pl)Protocol(py)protocolProperty","target":"c:objc(pl)Protocol"
 // CHECK-PROTPROP-SAME: "text":"Protocol property docs"
-// CHECK-PROTPROP-SAME: "kind":{"displayName":"Instance Property","identifier":"objective-c.property"}
+// CHECK-PROTPROP-SAME: "kind":{"displayName":"Instance property","identifier":"objective-c.property"}
 // CHECK-PROTPROP-SAME: "title":"protocolProperty"
 
 // Checking for Derived
@@ -111,5 +111,5 @@ struct Foo {
 // CHECK-DERIVEDMETHOD-SAME:"relatedSymbols":[]
 // CHECK-DERIVEDMETHOD-SAME: "relationships":[{"kind":"memberOf","source":"c:objc(cs)Derived(im)derivedMethodWithValue:","target":"c:objc(cs)Derived"
 // CHECK-DERIVEDMETHOD-SAME: "text":"Derived method docs"
-// CHECK-DERIVEDMETHOD-SAME: "kind":{"displayName":"Instance Method","identifier":"objective-c.method"}
+// CHECK-DERIVEDMETHOD-SAME: "kind":{"displayName":"Instance method","identifier":"objective-c.method"}
 // CHECK-DERIVEDMETHOD-SAME: "title":"derivedMethodWithValue:"

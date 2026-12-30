@@ -391,31 +391,31 @@ Object serializeSymbolKind(APIRecord::RecordKind RK, Language Lang) {
     break;
   case APIRecord::RK_GlobalFunctionTemplate:
     Kind["identifier"] = AddLangPrefix("func");
-    Kind["displayName"] = "Function Template";
+    Kind["displayName"] = "Function template";
     break;
   case APIRecord::RK_GlobalFunctionTemplateSpecialization:
     Kind["identifier"] = AddLangPrefix("func");
-    Kind["displayName"] = "Function Template Specialization";
+    Kind["displayName"] = "Function template specialization";
     break;
   case APIRecord::RK_GlobalVariableTemplate:
     Kind["identifier"] = AddLangPrefix("var");
-    Kind["displayName"] = "Global Variable Template";
+    Kind["displayName"] = "Global variable template";
     break;
   case APIRecord::RK_GlobalVariableTemplateSpecialization:
     Kind["identifier"] = AddLangPrefix("var");
-    Kind["displayName"] = "Global Variable Template Specialization";
+    Kind["displayName"] = "Global variable template specialization";
     break;
   case APIRecord::RK_GlobalVariableTemplatePartialSpecialization:
     Kind["identifier"] = AddLangPrefix("var");
-    Kind["displayName"] = "Global Variable Template Partial Specialization";
+    Kind["displayName"] = "Global variable template partial specialization";
     break;
   case APIRecord::RK_GlobalVariable:
     Kind["identifier"] = AddLangPrefix("var");
-    Kind["displayName"] = "Global Variable";
+    Kind["displayName"] = "Global variable";
     break;
   case APIRecord::RK_EnumConstant:
     Kind["identifier"] = AddLangPrefix("enum.case");
-    Kind["displayName"] = "Enumeration Case";
+    Kind["displayName"] = "Enumeration case";
     break;
   case APIRecord::RK_Enum:
     Kind["identifier"] = AddLangPrefix("enum");
@@ -423,7 +423,7 @@ Object serializeSymbolKind(APIRecord::RecordKind RK, Language Lang) {
     break;
   case APIRecord::RK_StructField:
     Kind["identifier"] = AddLangPrefix("property");
-    Kind["displayName"] = "Instance Property";
+    Kind["displayName"] = "Instance property";
     break;
   case APIRecord::RK_Struct:
     Kind["identifier"] = AddLangPrefix("struct");
@@ -431,7 +431,7 @@ Object serializeSymbolKind(APIRecord::RecordKind RK, Language Lang) {
     break;
   case APIRecord::RK_UnionField:
     Kind["identifier"] = AddLangPrefix("property");
-    Kind["displayName"] = "Instance Property";
+    Kind["displayName"] = "Instance property";
     break;
   case APIRecord::RK_Union:
     Kind["identifier"] = AddLangPrefix("union");
@@ -439,11 +439,11 @@ Object serializeSymbolKind(APIRecord::RecordKind RK, Language Lang) {
     break;
   case APIRecord::RK_CXXField:
     Kind["identifier"] = AddLangPrefix("property");
-    Kind["displayName"] = "Instance Property";
+    Kind["displayName"] = "Instance property";
     break;
   case APIRecord::RK_StaticField:
     Kind["identifier"] = AddLangPrefix("type.property");
-    Kind["displayName"] = "Type Property";
+    Kind["displayName"] = "Type property";
     break;
   case APIRecord::RK_ClassTemplate:
   case APIRecord::RK_ClassTemplateSpecialization:
@@ -454,15 +454,15 @@ Object serializeSymbolKind(APIRecord::RecordKind RK, Language Lang) {
     break;
   case APIRecord::RK_CXXMethodTemplate:
     Kind["identifier"] = AddLangPrefix("method");
-    Kind["displayName"] = "Method Template";
+    Kind["displayName"] = "Method template";
     break;
   case APIRecord::RK_CXXMethodTemplateSpecialization:
     Kind["identifier"] = AddLangPrefix("method");
-    Kind["displayName"] = "Method Template Specialization";
+    Kind["displayName"] = "Method template specialization";
     break;
   case APIRecord::RK_CXXFieldTemplate:
     Kind["identifier"] = AddLangPrefix("property");
-    Kind["displayName"] = "Template Property";
+    Kind["displayName"] = "Template property";
     break;
   case APIRecord::RK_Concept:
     Kind["identifier"] = AddLangPrefix("concept");
@@ -470,11 +470,11 @@ Object serializeSymbolKind(APIRecord::RecordKind RK, Language Lang) {
     break;
   case APIRecord::RK_CXXStaticMethod:
     Kind["identifier"] = AddLangPrefix("type.method");
-    Kind["displayName"] = "Static Method";
+    Kind["displayName"] = "Static method";
     break;
   case APIRecord::RK_CXXInstanceMethod:
     Kind["identifier"] = AddLangPrefix("method");
-    Kind["displayName"] = "Instance Method";
+    Kind["displayName"] = "Instance method";
     break;
   case APIRecord::RK_CXXConstructorMethod:
     Kind["identifier"] = AddLangPrefix("method");
@@ -486,23 +486,23 @@ Object serializeSymbolKind(APIRecord::RecordKind RK, Language Lang) {
     break;
   case APIRecord::RK_ObjCIvar:
     Kind["identifier"] = AddLangPrefix("ivar");
-    Kind["displayName"] = "Instance Variable";
+    Kind["displayName"] = "Instance variable";
     break;
   case APIRecord::RK_ObjCInstanceMethod:
     Kind["identifier"] = AddLangPrefix("method");
-    Kind["displayName"] = "Instance Method";
+    Kind["displayName"] = "Instance method";
     break;
   case APIRecord::RK_ObjCClassMethod:
     Kind["identifier"] = AddLangPrefix("type.method");
-    Kind["displayName"] = "Type Method";
+    Kind["displayName"] = "Type method";
     break;
   case APIRecord::RK_ObjCInstanceProperty:
     Kind["identifier"] = AddLangPrefix("property");
-    Kind["displayName"] = "Instance Property";
+    Kind["displayName"] = "Instance property";
     break;
   case APIRecord::RK_ObjCClassProperty:
     Kind["identifier"] = AddLangPrefix("type.property");
-    Kind["displayName"] = "Type Property";
+    Kind["displayName"] = "Type property";
     break;
   case APIRecord::RK_ObjCInterface:
     Kind["identifier"] = AddLangPrefix("class");
@@ -510,7 +510,7 @@ Object serializeSymbolKind(APIRecord::RecordKind RK, Language Lang) {
     break;
   case APIRecord::RK_ObjCCategory:
     Kind["identifier"] = AddLangPrefix("class.extension");
-    Kind["displayName"] = "Class Extension";
+    Kind["displayName"] = "Class extension";
     break;
   case APIRecord::RK_ObjCProtocol:
     Kind["identifier"] = AddLangPrefix("protocol");
@@ -522,7 +522,7 @@ Object serializeSymbolKind(APIRecord::RecordKind RK, Language Lang) {
     break;
   case APIRecord::RK_Typedef:
     Kind["identifier"] = AddLangPrefix("typealias");
-    Kind["displayName"] = "Type Alias";
+    Kind["displayName"] = "Type alias";
     break;
   default:
     llvm_unreachable("API Record with uninstantiable kind");

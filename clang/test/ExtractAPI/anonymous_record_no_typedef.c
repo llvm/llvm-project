@@ -36,7 +36,7 @@ struct { char *prefix; char *content; } global;
 // GLOBAL-NEXT: ],
 // GLOBAL: "text": "A global variable with an anonymous struct type."
 // GLOBAL:     "kind": {
-// GLOBAL-NEXT:  "displayName": "Global Variable",
+// GLOBAL-NEXT:  "displayName": "Global variable",
 // GLOBAL-NEXT:  "identifier": "c{{(\+\+)?}}.var"
 // GLOBAL:       "title": "global"
 // GLOBAL:     "pathComponents": [

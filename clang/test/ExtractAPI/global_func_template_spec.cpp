@@ -139,7 +139,7 @@ template<> void Foo<int>(int Bar);
         "precise": "c:@FT@>1#TFoo#t0.0#v#"
       },
       "kind": {
-        "displayName": "Function Template",
+        "displayName": "Function template",
         "identifier": "c++.func"
       },
       "location": {
@@ -266,7 +266,7 @@ template<> void Foo<int>(int Bar);
         "precise": "c:@F@Foo<#I>#I#"
       },
       "kind": {
-        "displayName": "Function Template Specialization",
+        "displayName": "Function template specialization",
         "identifier": "c++.func"
       },
       "location": {

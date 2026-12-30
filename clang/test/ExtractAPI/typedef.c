@@ -34,7 +34,7 @@ typedef int MyInt;
 // MYINT-NEXT:   }
 // MYINT-NEXT: ],
 // MYINT:      "kind": {
-// MYINT-NEXT:   "displayName": "Type Alias",
+// MYINT-NEXT:   "displayName": "Type alias",
 // MYINT-NEXT:   "identifier": "objective-c.typealias"
 // MYINT-NEXT: },
 // MYINT: "title": "MyInt"

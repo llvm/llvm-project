@@ -174,7 +174,7 @@ union Union {
         "precise": "c:@U@Union@FI@a"
       },
       "kind": {
-        "displayName": "Instance Property",
+        "displayName": "Instance property",
         "identifier": "c.property"
       },
       "location": {
@@ -247,7 +247,7 @@ union Union {
         "precise": "c:@U@Union@FI@b"
       },
       "kind": {
-        "displayName": "Instance Property",
+        "displayName": "Instance property",
         "identifier": "c.property"
       },
       "location": {
