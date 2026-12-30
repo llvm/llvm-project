@@ -338,11 +338,6 @@ def fpround_fmul : PatFrag<(ops node:$a, node:$b),
 def fmul_mix_f16 : PatFrags<(ops node:$a, node:$b),
   [(fpround_fmul_contract node:$a, node:$b),
    (AMDGPUfmul_mix_f16 node:$a, node:$b)]>;
-// AMDGPUfadd_mix_f16 rounds once, exactly like both v_fma_mix{lo,hi}_f16 and
-// v_mad_mix{lo,hi}_f16.
-def fadd_mix_f16 : PatFrags<(ops node:$a, node:$b),
-  [(fpround_fadd_contract node:$a, node:$b),
-   (AMDGPUfadd_mix_f16 node:$a, node:$b)]>;
 
 multiclass MadFmaMixFP16Pats<SDPatternOperator round_fma,
                              SDPatternOperator round_fmul,
@@ -357,8 +352,8 @@ multiclass MadFmaMixFP16Pats<SDPatternOperator round_fma,
   defvar OneImm = !if (!eq(VT, bf16), CONST.BF16_ONE, CONST.FP16_ONE);
   defvar ImmMods = !if (!eq(VT, bf16), !or(SRCMODS.OP_SEL_0, SRCMODS.OP_SEL_1), SRCMODS.OP_SEL_1);
   // Prefer v_fma_mixhi to v_fma_mixlo + v_pack_b32_f16 (PackB32Pat). Matching
-  // fpround (fmul/fadd ...) is complex enough for that, but matching the
-  // smaller AMDGPUfmul_mix_f16/AMDGPUfadd_mix_f16 is not.
+  // fpround (fmul ...) is complex enough for that, but matching the smaller
+  // AMDGPUfmul_mix_f16 is not.
   defvar MixHiComplexity = 4;
   def : GCNPat <
     (AMDGPUclamp (build_vector
@@ -411,7 +406,6 @@ multiclass MadFmaMixFP16Pats<SDPatternOperator round_fma,
                 (i32 (IMPLICIT_DEF)))
   >;
 
-  let AddedComplexity = MixHiComplexity in
   def : GCNPat <
     (build_vector VT:$elt0, (VT (round_fadd (f32 (VOP3PMadMixModsPat f32:$src0, i32:$src0_modifiers)),
                                             (f32 (VOP3PMadMixModsPat f32:$src1, i32:$src1_modifiers))))),
@@ -631,8 +625,8 @@ defm V_MAD_MIXHI_F16 : VOP3_VOP3PInst<"v_mad_mixhi_f16", VOP3P_Mix_Profile<VOP_F
 defm : MadFmaMixFP32Pats<fmad, V_MAD_MIX_F32>;
 
 let OtherPredicates = [NoFP32Denormals, NoFP16Denormals] in
-defm : MadFmaMixFP16Pats<fpround_fmad_contract, fpround_fmul, fadd_mix_f16,
-                         fpround_fsub_contract,
+defm : MadFmaMixFP16Pats<fpround_fmad_contract, fpround_fmul,
+                         fpround_fadd_contract, fpround_fsub_contract,
                          V_MAD_MIXLO_F16, V_MAD_MIXHI_F16>;
 } // OtherPredicates = [NoFP32Denormals]
 } // End SubtargetPredicate = HasMadMixInsts
@@ -665,11 +659,11 @@ defm : MadFmaMixFP32Pats<fma, V_FMA_MIX_F32>;
 
 let True16Predicate = NotUseRealTrue16Insts in
 defm : MadFmaMixFP16Pats<fpround_fma_contract, fmul_mix_f16,
-                         fadd_mix_f16, fpround_fsub_contract,
+                         fpround_fadd_contract, fpround_fsub_contract,
                          V_FMA_MIXLO_F16, V_FMA_MIXHI_F16>;
 let True16Predicate = UseRealTrue16Insts in
 defm : MadFmaMixFP16Pats_t16<fpround_fma_contract, fmul_mix_f16,
-                             fadd_mix_f16, fpround_fsub_contract,
+                             fpround_fadd_contract, fpround_fsub_contract,
                              V_FMA_MIX_F16_t16>;
 }
 

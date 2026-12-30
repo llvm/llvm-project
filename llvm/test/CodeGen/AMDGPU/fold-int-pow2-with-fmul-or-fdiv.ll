@@ -1496,13 +1496,9 @@ define half @fdiv_pow_shl_cnt_fail_out_of_bounds(i32 %cnt) nounwind {
 ; VI-NEXT:    v_cvt_f32_f16_e32 v1, v0
 ; VI-NEXT:    v_rcp_f32_e32 v2, v1
 ; VI-NEXT:    v_mul_f32_e32 v3, 0x46000000, v2
-; VI-NEXT:    v_mad_f32 v4, -v1, v3, s4
-; VI-NEXT:    v_mac_f32_e32 v3, v4, v2
-; VI-NEXT:    v_mad_f32 v1, -v1, v3, s4
-; VI-NEXT:    v_mul_f32_e32 v1, v1, v2
-; VI-NEXT:    v_and_b32_e32 v1, 0xff800000, v1
-; VI-NEXT:    v_add_f32_e32 v1, v1, v3
-; VI-NEXT:    v_cvt_f16_f32_e32 v1, v1
+; VI-NEXT:    v_fma_f32 v1, -v1, v3, s4
+; VI-NEXT:    v_mac_f32_e32 v3, v1, v2
+; VI-NEXT:    v_cvt_f16_f32_e32 v1, v3
 ; VI-NEXT:    s_movk_i32 s4, 0x7000
 ; VI-NEXT:    v_div_fixup_f16 v0, v1, v0, s4
 ; VI-NEXT:    s_setpc_b64 s[30:31]
@@ -1511,17 +1507,15 @@ define half @fdiv_pow_shl_cnt_fail_out_of_bounds(i32 %cnt) nounwind {
 ; GFX10:       ; %bb.0:
 ; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX10-NEXT:    v_lshlrev_b32_e64 v0, v0, 1
+; GFX10-NEXT:    s_mov_b32 s4, 0x46000000
 ; GFX10-NEXT:    v_cvt_f32_u32_e32 v0, v0
 ; GFX10-NEXT:    v_cvt_f16_f32_e32 v0, v0
 ; GFX10-NEXT:    v_cvt_f32_f16_e32 v1, v0
-; GFX10-NEXT:    v_rcp_f32_e32 v2, v1
-; GFX10-NEXT:    v_mul_f32_e32 v3, 0x46000000, v2
-; GFX10-NEXT:    v_mad_f32 v4, -v1, v3, 0x46000000
-; GFX10-NEXT:    v_mac_f32_e32 v3, v4, v2
-; GFX10-NEXT:    v_mad_f32 v1, -v1, v3, 0x46000000
-; GFX10-NEXT:    v_mul_f32_e32 v1, v1, v2
-; GFX10-NEXT:    v_and_b32_e32 v1, 0xff800000, v1
-; GFX10-NEXT:    v_fma_mixlo_f16 v1, v1, 1.0, v3 op_sel_hi:[0,1,0]
+; GFX10-NEXT:    v_rcp_f32_e32 v1, v1
+; GFX10-NEXT:    v_mul_f32_e32 v2, 0x46000000, v1
+; GFX10-NEXT:    v_fma_mix_f32 v3, -v0, v2, s4 op_sel_hi:[1,0,0]
+; GFX10-NEXT:    v_mac_f32_e32 v2, v3, v1
+; GFX10-NEXT:    v_cvt_f16_f32_e32 v1, v2
 ; GFX10-NEXT:    v_div_fixup_f16 v0, v1, v0, 0x7000
 ; GFX10-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -1542,12 +1536,7 @@ define half @fdiv_pow_shl_cnt_fail_out_of_bounds(i32 %cnt) nounwind {
 ; GFX11-TRUE16-NEXT:    v_fma_mix_f32 v3, -v1, v2, s0 op_sel_hi:[1,0,0]
 ; GFX11-TRUE16-NEXT:    v_fmac_f32_e32 v2, v3, v0
 ; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-TRUE16-NEXT:    v_fma_mix_f32 v3, -v1, v2, s0 op_sel_hi:[1,0,0]
-; GFX11-TRUE16-NEXT:    v_mul_f32_e32 v0, v3, v0
-; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-TRUE16-NEXT:    v_and_b32_e32 v0, 0xff800000, v0
-; GFX11-TRUE16-NEXT:    v_fma_mixlo_f16 v0, v0, 1.0, v2 op_sel_hi:[0,1,0]
-; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-TRUE16-NEXT:    v_cvt_f16_f32_e32 v0.l, v2
 ; GFX11-TRUE16-NEXT:    v_div_fixup_f16 v0.l, v0.l, v1.l, 0x7000
 ; GFX11-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -1568,12 +1557,7 @@ define half @fdiv_pow_shl_cnt_fail_out_of_bounds(i32 %cnt) nounwind {
 ; GFX11-FAKE16-NEXT:    v_fma_mix_f32 v3, -v0, v2, s0 op_sel_hi:[1,0,0]
 ; GFX11-FAKE16-NEXT:    v_fmac_f32_e32 v2, v3, v1
 ; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-FAKE16-NEXT:    v_fma_mix_f32 v3, -v0, v2, s0 op_sel_hi:[1,0,0]
-; GFX11-FAKE16-NEXT:    v_mul_f32_e32 v1, v3, v1
-; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-FAKE16-NEXT:    v_and_b32_e32 v1, 0xff800000, v1
-; GFX11-FAKE16-NEXT:    v_fma_mixlo_f16 v1, v1, 1.0, v2 op_sel_hi:[0,1,0]
-; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-FAKE16-NEXT:    v_cvt_f16_f32_e32 v1, v2
 ; GFX11-FAKE16-NEXT:    v_div_fixup_f16 v0, v1, v0, 0x7000
 ; GFX11-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %shl = shl nuw i32 1, %cnt
@@ -1663,13 +1647,9 @@ define half @fdiv_pow_shl_cnt_fail_out_of_bound2(i16 %cnt) nounwind {
 ; VI-NEXT:    v_cvt_f32_f16_e32 v1, v0
 ; VI-NEXT:    v_rcp_f32_e32 v2, v1
 ; VI-NEXT:    v_add_f32_e32 v3, v2, v2
-; VI-NEXT:    v_mad_f32 v4, -v1, v3, 2.0
-; VI-NEXT:    v_mac_f32_e32 v3, v4, v2
-; VI-NEXT:    v_mad_f32 v1, -v1, v3, 2.0
-; VI-NEXT:    v_mul_f32_e32 v1, v1, v2
-; VI-NEXT:    v_and_b32_e32 v1, 0xff800000, v1
-; VI-NEXT:    v_add_f32_e32 v1, v1, v3
-; VI-NEXT:    v_cvt_f16_f32_e32 v1, v1
+; VI-NEXT:    v_fma_f32 v1, -v1, v3, 2.0
+; VI-NEXT:    v_mac_f32_e32 v3, v1, v2
+; VI-NEXT:    v_cvt_f16_f32_e32 v1, v3
 ; VI-NEXT:    v_div_fixup_f16 v0, v1, v0, 2.0
 ; VI-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -1677,16 +1657,14 @@ define half @fdiv_pow_shl_cnt_fail_out_of_bound2(i16 %cnt) nounwind {
 ; GFX10:       ; %bb.0:
 ; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX10-NEXT:    v_lshlrev_b16 v0, v0, 1
+; GFX10-NEXT:    s_mov_b32 s4, 2.0
 ; GFX10-NEXT:    v_cvt_f16_u16_e32 v0, v0
 ; GFX10-NEXT:    v_cvt_f32_f16_e32 v1, v0
-; GFX10-NEXT:    v_rcp_f32_e32 v2, v1
-; GFX10-NEXT:    v_add_f32_e32 v3, v2, v2
-; GFX10-NEXT:    v_mad_f32 v4, -v1, v3, 2.0
-; GFX10-NEXT:    v_mac_f32_e32 v3, v4, v2
-; GFX10-NEXT:    v_mad_f32 v1, -v1, v3, 2.0
-; GFX10-NEXT:    v_mul_f32_e32 v1, v1, v2
-; GFX10-NEXT:    v_and_b32_e32 v1, 0xff800000, v1
-; GFX10-NEXT:    v_fma_mixlo_f16 v1, v1, 1.0, v3 op_sel_hi:[0,1,0]
+; GFX10-NEXT:    v_rcp_f32_e32 v1, v1
+; GFX10-NEXT:    v_add_f32_e32 v2, v1, v1
+; GFX10-NEXT:    v_fma_mix_f32 v3, -v0, v2, s4 op_sel_hi:[1,0,0]
+; GFX10-NEXT:    v_mac_f32_e32 v2, v3, v1
+; GFX10-NEXT:    v_cvt_f16_f32_e32 v1, v2
 ; GFX10-NEXT:    v_div_fixup_f16 v0, v1, v0, 2.0
 ; GFX10-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -1705,12 +1683,8 @@ define half @fdiv_pow_shl_cnt_fail_out_of_bound2(i16 %cnt) nounwind {
 ; GFX11-TRUE16-NEXT:    v_fma_mix_f32 v3, -v1, v2, s0 op_sel_hi:[1,0,0]
 ; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-TRUE16-NEXT:    v_fmac_f32_e32 v2, v3, v0
-; GFX11-TRUE16-NEXT:    v_fma_mix_f32 v3, -v1, v2, s0 op_sel_hi:[1,0,0]
-; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-TRUE16-NEXT:    v_mul_f32_e32 v0, v3, v0
-; GFX11-TRUE16-NEXT:    v_and_b32_e32 v0, 0xff800000, v0
-; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-TRUE16-NEXT:    v_fma_mixlo_f16 v0, v0, 1.0, v2 op_sel_hi:[0,1,0]
+; GFX11-TRUE16-NEXT:    v_cvt_f16_f32_e32 v0.l, v2
+; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-TRUE16-NEXT:    v_div_fixup_f16 v0.l, v0.l, v1.l, 2.0
 ; GFX11-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -1729,12 +1703,8 @@ define half @fdiv_pow_shl_cnt_fail_out_of_bound2(i16 %cnt) nounwind {
 ; GFX11-FAKE16-NEXT:    v_fma_mix_f32 v3, -v0, v2, s0 op_sel_hi:[1,0,0]
 ; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-FAKE16-NEXT:    v_fmac_f32_e32 v2, v3, v1
-; GFX11-FAKE16-NEXT:    v_fma_mix_f32 v3, -v0, v2, s0 op_sel_hi:[1,0,0]
-; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-FAKE16-NEXT:    v_mul_f32_e32 v1, v3, v1
-; GFX11-FAKE16-NEXT:    v_and_b32_e32 v1, 0xff800000, v1
-; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX11-FAKE16-NEXT:    v_fma_mixlo_f16 v1, v1, 1.0, v2 op_sel_hi:[0,1,0]
+; GFX11-FAKE16-NEXT:    v_cvt_f16_f32_e32 v1, v2
+; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-FAKE16-NEXT:    v_div_fixup_f16 v0, v1, v0, 2.0
 ; GFX11-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %shl = shl nuw i16 1, %cnt

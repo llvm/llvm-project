@@ -6041,20 +6041,23 @@ bool AMDGPULegalizerInfo::legalizeFDIV16(MachineInstr &MI,
 
   uint16_t Flags = MI.getFlags();
 
-  LLT I32 = LLT::integer(32);
-
   // a32.u = opx(V_CVT_F32_F16, a.u); // CVT to F32
   // b32.u = opx(V_CVT_F32_F16, b.u); // CVT to F32
   // r32.u = opx(V_RCP_F32, b32.u); // rcp = 1 / d
   // q32.u = opx(V_MUL_F32, a32.u, r32.u); // q = n * rcp
-  // e32.u = opx(V_MAD_F32, (b32.u^_neg32), q32.u, a32.u); // err = -d * q + n
-  // q32.u = opx(V_MAD_F32, e32.u, r32.u, q32.u); // q = n * rcp
-  // e32.u = opx(V_MAD_F32, (b32.u^_neg32), q32.u, a32.u); // err = -d * q + n
-  // tmp.u = opx(V_MUL_F32, e32.u, r32.u);
-  // tmp.u = opx(V_AND_B32, tmp.u, 0xff800000)
-  // q32.u = opx(V_ADD_F32, tmp.u, q32.u);
+  // e32.u = opx(V_FMA_F32, (b32.u^_neg32), q32.u, a32.u); // err = -d * q + n
+  // q32.u = opx(V_MAD_F32, e32.u, r32.u, q32.u); // q = err * rcp + q
   // q16.u = opx(V_CVT_F16_F32, q32.u);
   // q16.u = opx(V_DIV_FIXUP_F16, q16.u, b.u, a.u); // q = touchup(q, d, n)
+  //
+  // The result is correctly rounded for all operands. This was checked
+  // exhaustively, allowing for an error of up to 3 ulp in V_RCP_F32. It relies
+  // on two things:
+  // - The error term must be computed with a fused multiply-add. Rounding the
+  //   product first, like V_MAD_F32 does, gives some incorrect results.
+  // - The quotient must be rounded to f32 before it is rounded to f16. Rounding
+  //   it only once, like V_FMA_MIXLO_F16 does, gives some incorrect results.
+  // No intermediate value is ever an f32 denormal.
 
   auto LHSExt = B.buildFPExt(F32, LHS, Flags);
   auto RHSExt = B.buildFPExt(F32, RHS, Flags);
@@ -6063,34 +6066,16 @@ bool AMDGPULegalizerInfo::legalizeFDIV16(MachineInstr &MI,
                  .addUse(RHSExt.getReg(0))
                  .setMIFlags(Flags);
   auto Quot = B.buildFMul(F32, LHSExt, Rcp, Flags);
-  MachineInstrBuilder Err;
-  if (ST.hasMadMacF32Insts()) {
-    Err = B.buildFMAD(F32, NegRHSExt, Quot, LHSExt, Flags);
+  auto Err = B.buildFMA(F32, NegRHSExt, Quot, LHSExt, Flags);
+  // Either kind of multiply-add gives a correctly rounded result here.
+  if (ST.hasMadMacF32Insts())
     Quot = B.buildFMAD(F32, Err, Rcp, Quot, Flags);
-    Err = B.buildFMAD(F32, NegRHSExt, Quot, LHSExt, Flags);
-  } else {
-    Err = B.buildFMA(F32, NegRHSExt, Quot, LHSExt, Flags);
+  else
     Quot = B.buildFMA(F32, Err, Rcp, Quot, Flags);
-    Err = B.buildFMA(F32, NegRHSExt, Quot, LHSExt, Flags);
-  }
-  auto Tmp = B.buildFMul(F32, Err, Rcp, Flags);
-  auto TmpInt = B.buildBitcast(I32, Tmp);
-  auto MaskedInt = B.buildAnd(I32, TmpInt, B.buildConstant(I32, 0xff800000));
-  auto Masked = B.buildBitcast(F32, MaskedInt);
-  // The final result is correctly rounded whether or not the addition is
-  // rounded to f32 before rounding to f16, so use a single rounding if that is
-  // cheaper.
-  Register RDst;
-  if (ST.getTargetLowering()->hasFAddMixF16(B.getMF())) {
-    RDst = B.buildInstr(AMDGPU::G_AMDGPU_FADD_MIX_F16, {F16}, {Masked, Quot},
-                        Flags)
-               .getReg(0);
-  } else {
-    Quot = B.buildFAdd(F32, Masked, Quot, Flags);
-    RDst = B.buildFPTrunc(F16, Quot, Flags).getReg(0);
-  }
+  // Do not let the G_FPTRUNC be contracted into the multiply-add.
+  auto RDst = B.buildFPTrunc(F16, Quot, Flags & ~MachineInstr::FmContract);
   B.buildIntrinsic(Intrinsic::amdgcn_div_fixup, Res)
-      .addUse(RDst)
+      .addUse(RDst.getReg(0))
       .addUse(RHS)
       .addUse(LHS)
       .setMIFlags(Flags);
