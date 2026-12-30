@@ -214,6 +214,17 @@ __isl_give isl_val *isl_val_rat_from_isl_int(isl_ctx *ctx,
 	return v;
 }
 
+/* Return a new reference to "v".
+ */
+__isl_give isl_val *isl_val_copy(__isl_keep isl_val *v)
+{
+	if (!v)
+		return NULL;
+
+	v->ref++;
+	return v;
+}
+
 /* Return a fresh copy of "val".
  */
 __isl_give isl_val *isl_val_dup(__isl_keep isl_val *val)
@@ -233,10 +244,19 @@ __isl_give isl_val *isl_val_dup(__isl_keep isl_val *val)
 	return dup;
 }
 
-#undef TYPE
-#define TYPE	isl_val
-#include "isl_ref_cow_templ.c"
-#include "isl_ref_copy_templ.c"
+/* Return an isl_val that is equal to "val" and that has only
+ * a single reference.
+ */
+__isl_give isl_val *isl_val_cow(__isl_take isl_val *val)
+{
+	if (!val)
+		return NULL;
+
+	if (val->ref == 1)
+		return val;
+	val->ref--;
+	return isl_val_dup(val);
+}
 
 /* Free "v" and return NULL.
  */

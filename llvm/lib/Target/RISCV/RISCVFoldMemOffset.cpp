@@ -17,6 +17,7 @@
 
 #include "RISCV.h"
 #include "RISCVSubtarget.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/RegisterClassInfo.h"
 #include <queue>
@@ -50,6 +51,10 @@ public:
     AU.setPreservesCFG();
     AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 
   StringRef getPassName() const override { return RISCV_FOLD_MEM_OFFSET_NAME; }
@@ -298,6 +303,7 @@ bool RISCVFoldMemOffsetLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 RISCVFoldMemOffsetPass::run(MachineFunction &MF,
                             MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   bool Changed = RISCVFoldMemOffsetImpl().run(MF);
   if (!Changed)
     return PreservedAnalyses::all();

@@ -1,4 +1,4 @@
-# RUN: llc -start-after=machineverifier -O0 %s -filetype=obj -o - | llvm-dwarfdump - | FileCheck %s
+# RUN: llc -start-before=aarch64-asm-printer -O0 %s -filetype=obj -o - | llvm-dwarfdump - | FileCheck %s
 
 # CHECK:      DW_TAG_variable
 # CHECK-NEXT:   DW_AT_location        (DW_OP_GNU_entry_value(DW_OP_reg22 W22))

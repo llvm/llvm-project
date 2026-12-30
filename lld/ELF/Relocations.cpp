@@ -384,7 +384,8 @@ private:
 } // namespace
 
 // Custom error message if Sym is defined in a discarded section.
-static void maybeReportDiscarded(Ctx &ctx, ELFSyncStream &msg, Undefined &sym) {
+static void maybeReportDiscarded(Ctx &ctx, ELFSyncStream &msg, Undefined &sym,
+                                 bool findOwner) {
   auto *file = dyn_cast<ObjFile>(sym.file);
   if (!file || !sym.discardedSecIdx)
     return;
@@ -405,12 +406,14 @@ static void maybeReportDiscarded(Ctx &ctx, ELFSyncStream &msg, Undefined &sym) {
   if (elfSec.sh_type != SHT_GROUP)
     return;
 
-  // If the discarded section is a COMDAT.
-  StringRef signature = file->getShtGroupSignature(objSections, elfSec);
+  // If the discarded section is in a section group.
+  msg << "\n>>> section group signature: "
+      << file->getShtGroupSignature(objSections, elfSec);
+  if (!findOwner)
+    return;
   if (const InputFile *prevailing =
-          ctx.symtab->comdatGroups.lookup(CachedHashStringRef(signature))) {
-    msg << "\n>>> section group signature: " << signature
-        << "\n>>> prevailing definition is in " << prevailing;
+          file->findComdatOwner(sym.discardedSecIdx - 1)) {
+    msg << "\n>>> prevailing definition is in " << prevailing;
     if (sym.nonPrevailing) {
       msg << "\n>>> or the symbol in the prevailing group had STB_WEAK "
              "binding and the symbol in a non-prevailing group had STB_GLOBAL "
@@ -553,7 +556,7 @@ static const Symbol *getAlternativeSpelling(Ctx &ctx, const Undefined &sym,
 }
 
 static void reportUndefinedSymbol(Ctx &ctx, const UndefinedDiag &undef,
-                                  bool correctSpelling) {
+                                  bool slowHints) {
   Undefined &sym = *undef.sym;
   ELFSyncStream msg(ctx, DiagLevel::None);
 
@@ -570,7 +573,7 @@ static void reportUndefinedSymbol(Ctx &ctx, const UndefinedDiag &undef,
     }
   };
 
-  maybeReportDiscarded(ctx, msg, sym);
+  maybeReportDiscarded(ctx, msg, sym, slowHints);
   if (msg.str().empty())
     msg << "undefined " << visibility() << "symbol: " << &sym;
 
@@ -597,7 +600,7 @@ static void reportUndefinedSymbol(Ctx &ctx, const UndefinedDiag &undef,
     msg << "\n>>> referenced " << (undef.locs.size() - maxUndefReferences)
         << " more times";
 
-  if (correctSpelling) {
+  if (slowHints) {
     std::string pre_hint = ": ", post_hint;
     if (const Symbol *corrected =
             getAlternativeSpelling(ctx, sym, pre_hint, post_hint)) {
@@ -636,10 +639,12 @@ void elf::reportUndefinedSymbols(Ctx &ctx) {
       firstRef[undef.sym] = &undef;
   }
 
-  // Enable spell corrector for the first 2 diagnostics.
-  for (auto [i, undef] : llvm::enumerate(ctx.undefErrs))
+  // Enable the spell corrector and the COMDAT owner search, which are slow, for
+  // the first 2 diagnostics.
+  size_t numReported = 0;
+  for (const UndefinedDiag &undef : ctx.undefErrs)
     if (!undef.locs.empty())
-      reportUndefinedSymbol(ctx, undef, i < 2);
+      reportUndefinedSymbol(ctx, undef, numReported++ < 2);
 }
 
 // Report an undefined symbol if necessary.
@@ -1147,26 +1152,26 @@ void elf::scanRelocations(Ctx &ctx) {
   // MIPS modifies MipsGotSection during relocation scanning, which is not
   // suitable for parallelism.
   size_t numWorkers = ctx.arg.emachine == EM_MIPS ? 1 : ctx.arg.threadCount;
-  // Item 0 scans special sections (claimed first since .eh_frame is large)
-  // while item i scans ctx.objectFiles[i - 1].
+  // Item i scans ctx.objectFiles[i] while item 0 also scans .ARM.exidx.
   parallelForSharded(
-      numWorkers, ctx.objectFiles.size() + 1, [&](size_t shard, size_t i) {
-        if (i != 0) {
-          for (InputSection *s : ctx.objectFiles[i - 1]->getSections())
-            if (s && s->kind() == InputSection::Regular && s->isLive() &&
-                (s->flags & SHF_ALLOC) &&
-                !(s->type == SHT_ARM_EXIDX && ctx.arg.emachine == EM_ARM))
-              ctx.target->scanSection(*s, shard);
-          return;
+      numWorkers, ctx.objectFiles.size(), [&](size_t shard, size_t i) {
+        for (InputSection *s : ctx.objectFiles[i]->getSections()) {
+          if (!s || !s->isLive())
+            continue;
+          if (auto *eh = dyn_cast<EhInputSection>(s))
+            RelocScan(ctx, eh, shard).scanEhSection(*eh);
+          else if (s->kind() == InputSection::Regular &&
+                   (s->flags & SHF_ALLOC) &&
+                   !(s->type == SHT_ARM_EXIDX && ctx.arg.emachine == EM_ARM))
+            ctx.target->scanSection(*s, shard);
         }
-        RelocScan scanner(ctx, nullptr, shard);
-        for (EhInputSection *sec : ctx.in.ehFrame->sections)
-          scanner.scanEhSection(*sec);
-        ARMExidxSyntheticSection *armExidx = ctx.in.armExidx.get();
-        if (armExidx && armExidx->isLive())
-          for (InputSection *sec : armExidx->exidxSections)
-            if (sec->isLive())
-              ctx.target->scanSection(*sec, shard);
+        if (i == 0) {
+          ARMExidxSyntheticSection *armExidx = ctx.in.armExidx.get();
+          if (armExidx && armExidx->isLive())
+            for (InputSection *sec : armExidx->exidxSections)
+              if (sec->isLive())
+                ctx.target->scanSection(*sec, shard);
+        }
       });
 }
 

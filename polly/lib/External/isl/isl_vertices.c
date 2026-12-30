@@ -26,9 +26,14 @@
 static __isl_give isl_vertices *compute_chambers(__isl_take isl_basic_set *bset,
 	__isl_take isl_vertices *vertices);
 
-#undef TYPE
-#define TYPE	isl_vertices
-#include "isl_ref_copy_templ.c"
+__isl_give isl_vertices *isl_vertices_copy(__isl_keep isl_vertices *vertices)
+{
+	if (!vertices)
+		return NULL;
+
+	vertices->ref++;
+	return vertices;
+}
 
 __isl_null isl_vertices *isl_vertices_free(__isl_take isl_vertices *vertices)
 {
@@ -265,14 +270,11 @@ static isl_bool can_select(__isl_keep isl_basic_set *bset, int level,
 	int *selection)
 {
 	int i;
-	isl_bool red, indep;
+	isl_bool indep;
 	isl_size ovar;
 	struct isl_tab_undo *snap;
 
-	red = isl_tab_ineq_is_redundant(tab, level);
-	if (red < 0)
-		return isl_bool_error;
-	if (red)
+	if (isl_tab_is_redundant(tab, level))
 		return isl_bool_false;
 
 	ovar = isl_space_offset(bset->dim, isl_dim_set);
@@ -294,19 +296,14 @@ static isl_bool can_select(__isl_keep isl_basic_set *bset, int level,
 	}
 
 	for (i = 0; i < level; ++i) {
-		isl_bool is_eq, red;
 		int sgn;
 
 		if (selection[i] != DESELECTED)
 			continue;
 
-		is_eq = isl_tab_ineq_is_equality(tab, i);
-		red = isl_tab_ineq_is_redundant(tab, i);
-		if (is_eq < 0 || red < 0)
-			return isl_bool_error;
-		if (is_eq)
+		if (isl_tab_is_equality(tab, i))
 			sgn = 0;
-		else if (red)
+		else if (isl_tab_is_redundant(tab, i))
 			sgn = 1;
 		else
 			sgn = isl_tab_sign_of_max(tab, i);

@@ -868,14 +868,11 @@ member_methods {
 	{ "mod",		bin_val },
 	{ "on_domain",		from_domain },
 	{ "neg",		fn_un_op },
-	{ "neg_set",		fn_domain },
-	{ "nonpos_set",		fn_domain },
 	{ "offset",		fn_un_op },
 	{ "param_on_domain",	anonymous_from_domain_bin_anon },
 	{ "params",		{ set_params, map_params } },
 	{ "plain_multi_val_if_fixed",
 				{ un_set } },
-	{ "pos_set",		fn_domain },
 	{ "preimage",		{ set_backward } },
 	{ "preimage_domain",	{ domain_backward } },
 	{ "preimage_domain_wrapped_domain",
@@ -923,7 +920,6 @@ member_methods {
 	{ "wrapped_reverse",	{ set_reverse } },
 	{ "zero",		fn_un_op },
 	{ "zero_on_domain",	{ anonymous_map_from_domain } },
-	{ "zero_set",		fn_domain },
 };
 
 /* Signatures for constructors of multi-expressions

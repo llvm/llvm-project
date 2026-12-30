@@ -25,7 +25,7 @@
 namespace llvm {
 
 //===----------------------------------------------------------------------===//
-// AMDGPU Target Machine (R600+)
+// AMDGPU Target Machine
 //===----------------------------------------------------------------------===//
 
 namespace AMDGPU {
@@ -38,7 +38,6 @@ protected:
   std::unique_ptr<TargetLoweringObjectFile> TLOF;
 
 public:
-  static bool EnableFunctionCalls;
   static bool EnableObjectLinking;
   static bool EnableLowerModuleLDS;
 

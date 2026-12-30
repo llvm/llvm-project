@@ -1485,10 +1485,6 @@ defm WaitXcnt : AMDGPUSubtargetFeature<"wait-xcnt",
   "Has s_wait_xcnt instruction"
 >;
 
-defm SetPrioIncWgInst : AMDGPUSubtargetFeature<"setprio-inc-wg-inst",
-  "Has s_setprio_inc_wg instruction."
->;
-
 defm SWakeupBarrier : AMDGPUSubtargetFeature<"s-wakeup-barrier-inst",
   "Has s_wakeup_barrier instruction."
 >;
@@ -2689,7 +2685,6 @@ def FeatureISAVersion12_50_Common : FeatureSet<
    FeaturePkMinMax3Insts,
    FeatureLdsBarrierArriveAtomic,
    FeatureLdsAtomicAddF64,
-   FeatureSetPrioIncWgInst,
    FeatureSWakeupBarrier,
    Feature45BitNumRecordsBufferResource,
    FeatureClusters,
@@ -3003,7 +2998,7 @@ def AMDGPUFrontendVisibleFeatures {
   FeaturePermlane32Swap, FeaturePkAddMinMaxInsts, FeaturePrngInst,
   FeatureQsadInsts, FeatureSMemRealTime, FeatureSMemTimeInst,
   FeatureSWMMACGfx1200Insts, FeatureSWMMACGfx1250Insts, FeatureSWakeupBarrier,
-  FeatureSadInsts, FeatureSetPrioIncWgInst, FeatureSmemPrefetchInsts,
+  FeatureSadInsts, FeatureSmemPrefetchInsts,
   FeatureTDMInsts, FeatureTanhInsts, FeatureTensorCvtLutInsts,
   FeatureTransposeLoadF4F6Insts, FeatureVMEMPrefetch512B, FeatureVMemToLDSLoad,
   FeatureVmemPrefInsts,

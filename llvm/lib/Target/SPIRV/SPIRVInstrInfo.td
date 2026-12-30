@@ -31,7 +31,7 @@ class BinOp<string name, bits<16> opCode, list<dag> pattern=[]>
                 : Op<opCode, (outs ID:$dst), (ins TYPE:$src_ty, ID:$src, ID:$src2),
                   "$dst = "#name#" $src_ty $src $src2", pattern>;
 
-class BinOpTyped<string name, bits<16> opCode, RegisterClass CID, SDNode node>
+class BinOpTyped<string name, bits<16> opCode, RegisterClass CID, SDPatternOperator node>
                 : Op<opCode, (outs CID:$dst), (ins TYPE:$src_ty, CID:$src, CID:$src2),
                   "$dst = "#name#" $src_ty $src $src2",
                   [(set CID:$dst, (assigntype (node CID:$src, CID:$src2), TYPE:$src_ty))]>;
@@ -41,7 +41,7 @@ class TernOpTyped<string name, bits<16> opCode, RegisterClass CCond, RegisterCla
                   "$dst = "#name#" $src_ty $cond $src1 $src2",
                   [(set CID:$dst, (assigntype (node CCond:$cond, CID:$src1, CID:$src2), TYPE:$src_ty))]>;
 
-multiclass BinOpTypedGen<string name, bits<16> opCode, SDNode node, bit genF = 0, bit genV = 0> {
+multiclass BinOpTypedGen<string name, bits<16> opCode, SDPatternOperator node, bit genF = 0, bit genV = 0> {
   if genF then
     def S: BinOpTyped<name, opCode, fID, node>;
   else
@@ -549,8 +549,10 @@ def OpMatrixTimesMatrix: BinOp<"OpMatrixTimesMatrix", 146>;
 def OpOuterProduct: BinOp<"OpOuterProduct", 147>;
 def OpDot: BinOp<"OpDot", 148>;
 
-defm OpIAddCarry: BinOpTypedGen<"OpIAddCarry", 149, addc, 0, 1>;
-defm OpISubBorrow: BinOpTypedGen<"OpISubBorrow", 150, subc, 0, 1>;
+let hasSideEffects = 0 in {
+defm OpIAddCarry: BinOpTypedGen<"OpIAddCarry", 149, null_frag, 0, 1>;
+defm OpISubBorrow: BinOpTypedGen<"OpISubBorrow", 150, null_frag, 0, 1>;
+}
 def OpUMulExtended: BinOp<"OpUMulExtended", 151>;
 def OpSMulExtended: BinOp<"OpSMulExtended", 152>;
 

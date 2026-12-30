@@ -520,33 +520,6 @@ static void test_box_hull(isl::ctx ctx)
 	});
 }
 
-/* Perform basic locus tests.
- */
-static void test_locus(isl::ctx ctx)
-{
-	C(&isl::pw_aff::eq_set, {
-	{ "[n] -> { [n] : n >= 0 }", "[m] -> { [m - 1] }",
-	  "[n, m] -> { : n = m - 1 and n >= 0 }" },
-	});
-
-	C(&isl::pw_aff::ge_set, {
-	{ "[n] -> { [n] : n >= 0 }", "[m] -> { [m - 1] }",
-	  "[n, m] -> { : n >= m - 1 and n >= 0 }" },
-	});
-
-	C(&isl::pw_aff::gt_set, {
-	{ "[n] -> { [n] : n >= 0 }", "[m] -> { [m - 1] }",
-	  "[n, m] -> { : n > m - 1 and n >= 0 }" },
-	{ "[n] -> { [n/2] : n >= 0 }", "[m] -> { [m - 1] }",
-	  "[n, m] -> { : n > 2m - 2 and n >= 0 }" },
-	});
-
-	C(&isl::pw_aff::ne_set, {
-	{ "[n] -> { [n] : n >= 0 }", "[m] -> { [m - 1] }",
-	  "[n, m] -> { : n != m - 1 and n >= 0 }" },
-	});
-}
-
 /* Perform coalescing test involving multiple copies of same basic set.
  */
 static void test_coalesce_1(isl::ctx ctx)
@@ -1122,7 +1095,6 @@ static std::vector<std::pair<const char *, void (*)(isl::ctx)>> tests =
 	{ "preimage", &test_preimage },
 	{ "fixed power", &test_fixed_power },
 	{ "box hull", &test_box_hull },
-	{ "locus", &test_locus },
 	{ "coalesce", &test_coalesce },
 	{ "intersect", &test_intersect },
 	{ "lexmin", &test_lexmin },

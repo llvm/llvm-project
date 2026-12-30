@@ -82,6 +82,11 @@ class RISCVAsmParser : public MCTargetAsmParser {
   SMLoc getLoc() const { return getParser().getTok().getLoc(); }
   bool isRV64() const { return getSTI().hasFeature(RISCV::Feature64Bit); }
   bool isRVE() const { return getSTI().hasFeature(RISCV::FeatureStdExtE); }
+  // Returns true when pointers use YGPR (capability pointer mode).
+  bool hasStdExtYCapMode() const {
+    return getSTI().hasFeature(RISCV::FeatureStdExtY);
+  }
+
   bool enableExperimentalExtension() const {
     return getSTI().hasFeature(RISCV::Experimental);
   }
@@ -510,6 +515,15 @@ public:
   bool isGPR() const {
     return Kind == KindTy::Register &&
            getRISCVMCRegisterClass(RISCV::GPRRegClassID).contains(Reg);
+  }
+
+  bool isYGPRNoX0() const {
+    return Kind == KindTy::Register &&
+           getRISCVMCRegisterClass(RISCV::YGPRNoX0RegClassID).contains(Reg);
+  }
+
+  bool isBasePtrReg(const MCSubtargetInfo &STI) const {
+    return STI.hasFeature(RISCV::FeatureStdExtY) ? isYGPRNoX0() : isGPR();
   }
 
   bool isGPRForFP(const MCSubtargetInfo &STI) const {
@@ -1591,6 +1605,9 @@ std::string RISCVAsmParser::getCustomOperandDiag(unsigned MatchError) {
     return "immediate must be an integer in the range "
            "[1, 255], a multiple of 8 in the range [256, 504], "
            "or a multiple of 16 in the range [512, 4096]";
+  case Match_InvalidZeroOffsetMemOpOperand:
+    return hasStdExtYCapMode() ? "register must be a GPR excluding zero (x0)"
+                               : "register must be a GPR";
   }
 }
 
@@ -2740,6 +2757,12 @@ ParseStatus RISCVAsmParser::parseZeroOffsetMemOp(OperandVector &Operands) {
   if (!parseRegister(Operands).isSuccess())
     return Error(getLoc(), "expected register");
 
+  if (hasStdExtYCapMode()) {
+    RISCVOperand &Op = static_cast<RISCVOperand &>(*Operands.back());
+    if (Op.isGPR())
+      Op.Reg = convertToYGPR(Op.Reg);
+  }
+
   if (parseToken(AsmToken::RParen, "expected ')'"))
     return ParseStatus::Failure;
 
@@ -3598,6 +3621,10 @@ bool RISCVAsmParser::emitLoadLocalAddress(MCInst &Inst, SMLoc IDLoc,
   // expands to
   //   TmpLabel: AUIPC rdest, %pcrel_hi(symbol)
   //             ADDI rdest, rdest, %pcrel_lo(TmpLabel)
+  if (hasStdExtYCapMode())
+    return Error(
+        IDLoc,
+        "address-generation pseudos are not supported in capability mode yet");
   MCRegister DestReg = Inst.getOperand(0).getReg();
   const MCExpr *Symbol = Inst.getOperand(1).getExpr();
   if (STI->hasFeature(RISCV::Feature32Bit) &&
@@ -3619,6 +3646,10 @@ bool RISCVAsmParser::emitLoadGlobalAddress(MCInst &Inst, SMLoc IDLoc,
   // expands to
   //   TmpLabel: AUIPC rdest, %got_pcrel_hi(symbol)
   //             Lx rdest, %pcrel_lo(TmpLabel)(rdest)
+  if (hasStdExtYCapMode())
+    return Error(
+        IDLoc,
+        "address-generation pseudos are not supported in capability mode yet");
   MCRegister DestReg = Inst.getOperand(0).getReg();
   const MCExpr *Symbol = Inst.getOperand(1).getExpr();
   unsigned SecondOpcode = isRV64() ? RISCV::LD : RISCV::LW;
@@ -3648,6 +3679,8 @@ bool RISCVAsmParser::emitLoadTLSIEAddress(MCInst &Inst, SMLoc IDLoc,
   // expands to
   //   TmpLabel: AUIPC rdest, %tls_ie_pcrel_hi(symbol)
   //             Lx rdest, %pcrel_lo(TmpLabel)(rdest)
+  if (hasStdExtYCapMode())
+    return Error(IDLoc, "TLS pseudos are not supported in capability mode yet");
   MCRegister DestReg = Inst.getOperand(0).getReg();
   const MCExpr *Symbol = Inst.getOperand(1).getExpr();
   unsigned SecondOpcode = isRV64() ? RISCV::LD : RISCV::LW;
@@ -3663,6 +3696,8 @@ bool RISCVAsmParser::emitLoadTLSGDAddress(MCInst &Inst, SMLoc IDLoc,
   // expands to
   //   TmpLabel: AUIPC rdest, %tls_gd_pcrel_hi(symbol)
   //             ADDI rdest, rdest, %pcrel_lo(TmpLabel)
+  if (hasStdExtYCapMode())
+    return Error(IDLoc, "TLS pseudos are not supported in capability mode yet");
   MCRegister DestReg = Inst.getOperand(0).getReg();
   const MCExpr *Symbol = Inst.getOperand(1).getExpr();
   return emitAuipcInstPair(DestReg, DestReg, Symbol, ELF::R_RISCV_TLS_GD_HI20,
@@ -3685,10 +3720,18 @@ bool RISCVAsmParser::emitLoadStoreSymbol(MCInst &Inst, unsigned Opcode,
   MCRegister TmpReg = Inst.getOperand(0).getReg();
 
   // If TmpReg is a GPR pair, get the even register.
+  const MCRegisterInfo *RI = getContext().getRegisterInfo();
   if (getRISCVMCRegisterClass(RISCV::GPRPairRegClassID).contains(TmpReg)) {
-    const MCRegisterInfo *RI = getContext().getRegisterInfo();
     TmpReg = RI->getSubReg(TmpReg, RISCV::sub_gpr_even);
   }
+  // The temporary register must be in the pointer register class which
+  // depends on capability mode
+  if (hasStdExtYCapMode() &&
+      getRISCVMCRegisterClass(RISCV::GPRRegClassID).contains(TmpReg))
+    TmpReg = convertToYGPR(TmpReg);
+  else if (!hasStdExtYCapMode() &&
+           getRISCVMCRegisterClass(RISCV::YGPRRegClassID).contains(TmpReg))
+    TmpReg = RI->getSubReg(TmpReg, RISCV::sub_cap_addr);
 
   const MCExpr *Symbol = Inst.getOperand(SymbolOpIdx).getExpr();
   return emitAuipcInstPair(DestReg, TmpReg, Symbol, RISCV::S_PCREL_HI, Opcode,
@@ -3705,6 +3748,10 @@ bool RISCVAsmParser::emitQCELILoadStoreSymbol(MCInst &Inst, unsigned Opcode,
   // For stores (HasTmpReg=true): operands are [rt, rs, symbol]
   //   qc.e.li rt, symbol
   //   sx rs, 0(rt), %qc.access(symbol)   [possibly compressed]
+  if (hasStdExtYCapMode())
+    return Error(
+        IDLoc,
+        "qc.e.* load/store pseudos are not supported in capability mode");
   MCRegister AddrReg = Inst.getOperand(0).getReg();
   unsigned SymbolOpIdx = HasTmpReg ? 2 : 1;
   const MCExpr *Symbol = Inst.getOperand(SymbolOpIdx).getExpr();
@@ -3917,7 +3964,8 @@ bool RISCVAsmParser::checkPseudoTLSDESCCall(MCInst &Inst,
                                             OperandVector &Operands) {
   assert(Inst.getOpcode() == RISCV::PseudoTLSDESCCall && "Invalid instruction");
   assert(Inst.getOperand(0).isReg() && "Unexpected operand kind");
-  if (Inst.getOperand(0).getReg() != RISCV::X5) {
+  MCRegister ExpectedReg = hasStdExtYCapMode() ? RISCV::X5_Y : RISCV::X5;
+  if (Inst.getOperand(0).getReg() != ExpectedReg) {
     SMLoc ErrorLoc = ((RISCVOperand &)*Operands[3]).getStartLoc();
     return Error(ErrorLoc, "the output operand must be t0/x5 when using "
                            "%tlsdesc_call specifier");
@@ -4344,6 +4392,10 @@ bool RISCVAsmParser::processInstruction(MCInst &Inst, SMLoc IDLoc,
   }
   case RISCV::PseudoLLAImm:
   case RISCV::PseudoLAImm:
+    if (hasStdExtYCapMode())
+      return Error(IDLoc, "address-generation pseudos are not supported in "
+                          "capability mode yet");
+    [[fallthrough]];
   case RISCV::PseudoLI: {
     MCRegister Reg = Inst.getOperand(0).getReg();
     const MCOperand &Op1 = Inst.getOperand(1);
@@ -4398,6 +4450,9 @@ bool RISCVAsmParser::processInstruction(MCInst &Inst, SMLoc IDLoc,
   case RISCV::PseudoLD_RV32:
     return emitLoadStoreSymbol(Inst, RISCV::LD_RV32, IDLoc, Out,
                                /*HasTmpReg=*/false);
+  case RISCV::PseudoLY:
+    return emitLoadStoreSymbol(Inst, RISCV::LY, IDLoc, Out,
+                               /*HasTmpReg=*/false);
   case RISCV::PseudoFLH:
     return emitLoadStoreSymbol(Inst, RISCV::FLH, IDLoc, Out,
                                /*HasTmpReg=*/true);
@@ -4418,6 +4473,8 @@ bool RISCVAsmParser::processInstruction(MCInst &Inst, SMLoc IDLoc,
     return emitLoadStoreSymbol(Inst, RISCV::SW, IDLoc, Out, /*HasTmpReg=*/true);
   case RISCV::PseudoSD:
     return emitLoadStoreSymbol(Inst, RISCV::SD, IDLoc, Out, /*HasTmpReg=*/true);
+  case RISCV::PseudoSY:
+    return emitLoadStoreSymbol(Inst, RISCV::SY, IDLoc, Out, /*HasTmpReg=*/true);
   case RISCV::PseudoSD_RV32:
     return emitLoadStoreSymbol(Inst, RISCV::SD_RV32, IDLoc, Out,
                                /*HasTmpReg=*/true);
