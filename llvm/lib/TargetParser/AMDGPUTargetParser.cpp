@@ -14,6 +14,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringTable.h"
 #include "llvm/ADT/Twine.h"
+#include "llvm/Support/Format.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Triple.h"
 #include <algorithm>
@@ -270,6 +271,59 @@ StringRef llvm::AMDGPU::getSubArchName(Triple::SubArchType SubArch) {
          "expected an AMDGPU subarch or NoSubArch");
   return AMDGPUNameStrTab
       [AMDGPUSubArchTripleNameOffsets[SubArch - Triple::FirstAMDGPUSubArch]];
+}
+
+void llvm::AMDGPU::printSupportedSubArches(raw_ostream &OS,
+                                           Triple::SubArchType Filter) {
+  struct Row {
+    StringRef Name;
+    StringRef Features;
+    StringRef Major;
+    StringRef Processor = "-";
+  };
+
+  SmallVector<Row, NumAMDGPUSubArches> Rows;
+  size_t NameWidth = 0;
+  size_t FeaturesWidth = 0;
+  size_t MajorWidth = 0;
+  for (unsigned I = 0; I != NumAMDGPUSubArches; ++I) {
+    Triple::SubArchType SubArch =
+        static_cast<Triple::SubArchType>(Triple::FirstAMDGPUSubArch + I);
+    if (Filter != Triple::NoSubArch && SubArch != Filter &&
+        AMDGPUMajorFamilies[I] != Filter)
+      continue;
+
+    Row R;
+    R.Name = getSubArchName(SubArch);
+    GPUKind Kind = parseArchAMDGCN(getArchNameFromSubArch(SubArch));
+    const AMDGPUFeatureBitset &GPUFeatures = getFeatureBitset(Kind);
+
+    if (Kind == GK_NONE)
+      R.Features = "-";
+    else if (GPUFeatures.test(FEAT_WAVEFRONTSIZE32))
+      R.Features = "wavefrontsize32";
+    else if (GPUFeatures.test(FEAT_WAVEFRONTSIZE64))
+      R.Features = "wavefrontsize64";
+    else
+      R.Features = "wavefrontsize32,wavefrontsize64";
+
+    R.Major = getSubArchName(AMDGPUMajorFamilies[I]);
+
+    GPUKind ProcessorKind = getGPUKindFromSubArch(SubArch);
+    if (ProcessorKind != GK_NONE)
+      R.Processor = getArchNameAMDGCN(ProcessorKind);
+
+    NameWidth = std::max(NameWidth, R.Name.size());
+    FeaturesWidth = std::max(FeaturesWidth, R.Features.size());
+    MajorWidth = std::max(MajorWidth, R.Major.size());
+    Rows.push_back(R);
+  }
+
+  for (const Row &R : Rows) {
+    OS << left_justify(R.Name, NameWidth + 2)
+       << left_justify(R.Features, FeaturesWidth + 2)
+       << left_justify(R.Major, MajorWidth + 2) << R.Processor << '\n';
+  }
 }
 
 AMDGPU::GPUKind llvm::AMDGPU::parseArchAMDGCN(StringRef CPU) {

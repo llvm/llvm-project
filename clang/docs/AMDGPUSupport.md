@@ -22,6 +22,62 @@ Clang supports OpenCL, HIP and OpenMP on AMD GPU targets.
 
 Please note that the specific architecture and feature names will vary depending on the GPU. Also, some macros are deprecated and may be removed in future releases.
 
+## Listing Subarchitectures
+
+`--print-supported-subarches` lists the subarchitectures valid in an
+AMDGPU target triple, without compiling anything. Build systems can
+use it instead of hardcoding the list.
+
+```console
+$ clang --target=amdgpu-amd-amdhsa --print-supported-subarches
+amdgpu6       wavefrontsize64                  amdgpu6       -
+amdgpu6.00    wavefrontsize64                  amdgpu6       gfx600
+...
+amdgpu9       wavefrontsize64                  amdgpu9       gfx9-generic
+amdgpu9.00    wavefrontsize64                  amdgpu9       gfx900
+amdgpu9.02    wavefrontsize64                  amdgpu9       gfx902
+...
+amdgpu9.0a    wavefrontsize64                  amdgpu9.0a    gfx90a
+...
+amdgpu11      wavefrontsize32,wavefrontsize64  amdgpu11      gfx11-generic
+amdgpu11.00   wavefrontsize32,wavefrontsize64  amdgpu11      gfx1100
+...
+```
+
+Each line has four fields separated by one or more spaces:
+
+1. The subarchitecture name, as used in the triple.
+
+2. A comma-separated list of features a build may need a separate
+   library for. Only the supported wavefront sizes are listed today,
+   default first.
+
+3. The [major
+   subarchitecture](https://llvm.org/docs/AMDGPUUsage.html#amdgpu-subarch-compatibility)
+   covering this one. A major subarchitecture lists itself. Code
+   compiled for a major subarchitecture with a generic processor is
+   compatible with the subarchitectures it covers.
+
+4. The processor name, as used with `-mcpu`, or `-` for a major
+   subarchitecture that has [no generic
+   processor](https://llvm.org/docs/AMDGPUUsage.html#amdgpu-major-subarch-table).
+   The subarchitecture in the triple already selects the processor, so
+   `-mcpu` is not needed with it. This field is for legacy systems that
+   still map between processor names and subarchitectures.
+
+If the triple names a subarchitecture, only it and the
+subarchitectures it covers are listed:
+
+```console
+$ clang --target=amdgpu9.4-amd-amdhsa --print-supported-subarches
+amdgpu9.4   wavefrontsize64  amdgpu9.4  gfx9-4-generic
+amdgpu9.42  wavefrontsize64  amdgpu9.4  gfx942
+amdgpu9.50  wavefrontsize64  amdgpu9.4  gfx950
+```
+
+The option is an error for other targets, and for a subarchitecture
+the compiler does not know.
+
 ## Target-Specific Builtins
 
 Clang exposes AMDGPU hardware intrinsics as target-specific builtins with the
