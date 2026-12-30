@@ -1,7 +1,7 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -std=c23 -ffixed-point -fclangir -emit-cir %s -o %t.cir
 // RUN: FileCheck --check-prefix=CIR --input-file=%t.cir %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -std=c23 -ffixed-point -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --check-prefix=LLVM --input-file=%t-cir.ll %s
+// RUN: FileCheck --check-prefix=LLVM,CIRLLVM --input-file=%t-cir.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -std=c23 -ffixed-point -emit-llvm %s -o %t.ll
 // RUN: FileCheck --check-prefix=LLVM --input-file=%t.ll %s
 
@@ -95,3 +95,116 @@ enum E r(_Accum x) { return (enum E)x; }
 // CIR:         cir.cast int_to_bool %{{.*}} : !s32i -> !cir.bool
 // LLVM-LABEL: define {{.*}} @r(
 // LLVM:         icmp ne i32
+
+// Decrement of a bool-like value toggles it: 0 - 1 converts to true.
+
+enum E dec(enum E e) { return --e; }
+// CIR-LABEL: cir.func {{.*}} @dec(
+// CIR:         cir.not
+// CIRLLVM-LABEL: define {{.*}} @dec(
+// CIRLLVM:         xor i1
+
+enum E pdec(enum E e) { return e--; }
+// CIR-LABEL: cir.func {{.*}} @pdec(
+// CIR:         cir.not
+
+_Bool bdec(_Bool b) { return b--; }
+// CIR-LABEL: cir.func {{.*}} @bdec(
+// CIR:         cir.not
+
+void adec(_Atomic(enum E) *p) { --*p; }
+// CIR-LABEL: cir.func {{.*}} @adec(
+// CIR:         cir.atomic.fetch xor
+// CIRLLVM-LABEL: define {{.*}} @adec(
+// CIRLLVM:         atomicrmw xor
+
+enum E adecuse(_Atomic(enum E) *p) { return --*p; }
+// CIR-LABEL: cir.func {{.*}} @adecuse(
+// CIR:         %[[PTR:.*]] = cir.load deref align(8) {{.*}} : !cir.ptr<!cir.ptr<!cir.bool>>, !cir.ptr<!cir.bool>
+// CIR:         %[[ONE:.*]] = cir.const #cir.int<1> : !u8i
+// CIR:         %[[INT_PTR:.*]] = cir.cast bitcast %[[PTR]] : !cir.ptr<!cir.bool> -> !cir.ptr<!u8i>
+// CIR:         %[[FETCH:.*]] = cir.atomic.fetch xor seq_cst syncscope(system) fetch_first %[[INT_PTR]], %[[ONE]] align(1) : (!cir.ptr<!u8i>, !u8i) -> !u8i
+// CIR:         %[[OLD:.*]] = cir.cast int_to_bool %[[FETCH]] : !u8i -> !cir.bool
+// CIR:         %[[NEW:.*]] = cir.not %[[OLD]] : !cir.bool
+// CIR:         cir.store %[[NEW]], %[[SLOT:.*]] : !cir.bool, !cir.ptr<!cir.bool>
+// CIR:         %[[RET:.*]] = cir.load %[[SLOT]] : !cir.ptr<!cir.bool>, !cir.bool
+// CIR:         cir.return %[[RET]] : !cir.bool
+// CIRLLVM-LABEL: define {{.*}} @adecuse(
+// CIRLLVM:         %[[PTR:.*]] = load ptr, ptr {{.*}}, align 8
+// CIRLLVM:         %[[FETCH:.*]] = atomicrmw xor ptr %[[PTR]], i8 1 seq_cst, align 1
+// CIRLLVM:         %[[OLD:.*]] = icmp ne i8 %[[FETCH]], 0
+// CIRLLVM:         %[[NEW:.*]] = xor i1 %[[OLD]], true
+// CIRLLVM:         ret i1 %[[NEW]]
+
+enum E adecpost(_Atomic(enum E) *p) { return (*p)--; }
+// CIR-LABEL: cir.func {{.*}} @adecpost(
+// CIR:         %[[PTR:.*]] = cir.load deref align(8) {{.*}} : !cir.ptr<!cir.ptr<!cir.bool>>, !cir.ptr<!cir.bool>
+// CIR:         %[[ONE:.*]] = cir.const #cir.int<1> : !u8i
+// CIR:         %[[INT_PTR:.*]] = cir.cast bitcast %[[PTR]] : !cir.ptr<!cir.bool> -> !cir.ptr<!u8i>
+// CIR:         %[[FETCH:.*]] = cir.atomic.fetch xor seq_cst syncscope(system) fetch_first %[[INT_PTR]], %[[ONE]] align(1) : (!cir.ptr<!u8i>, !u8i) -> !u8i
+// CIR:         %[[OLD:.*]] = cir.cast int_to_bool %[[FETCH]] : !u8i -> !cir.bool
+// CIR:         cir.store %[[OLD]], %[[SLOT:.*]] : !cir.bool, !cir.ptr<!cir.bool>
+// CIR:         %[[RET:.*]] = cir.load %[[SLOT]] : !cir.ptr<!cir.bool>, !cir.bool
+// CIR:         cir.return %[[RET]] : !cir.bool
+// CIRLLVM-LABEL: define {{.*}} @adecpost(
+// CIRLLVM:         %[[PTR:.*]] = load ptr, ptr {{.*}}, align 8
+// CIRLLVM:         %[[FETCH:.*]] = atomicrmw xor ptr %[[PTR]], i8 1 seq_cst, align 1
+// CIRLLVM:         %[[OLD:.*]] = icmp ne i8 %[[FETCH]], 0
+// CIRLLVM:         ret i1 %[[OLD]]
+
+_Bool bpost(_Atomic(_Bool) *p) { return (*p)--; }
+// CIR-LABEL: cir.func {{.*}} @bpost(
+// CIR:         %[[PTR:.*]] = cir.load deref align(8) {{.*}} : !cir.ptr<!cir.ptr<!cir.bool>>, !cir.ptr<!cir.bool>
+// CIR:         %[[ONE:.*]] = cir.const #cir.int<1> : !u8i
+// CIR:         %[[INT_PTR:.*]] = cir.cast bitcast %[[PTR]] : !cir.ptr<!cir.bool> -> !cir.ptr<!u8i>
+// CIR:         %[[FETCH:.*]] = cir.atomic.fetch xor seq_cst syncscope(system) fetch_first %[[INT_PTR]], %[[ONE]] align(1) : (!cir.ptr<!u8i>, !u8i) -> !u8i
+// CIR:         %[[OLD:.*]] = cir.cast int_to_bool %[[FETCH]] : !u8i -> !cir.bool
+// CIR:         cir.store %[[OLD]], %[[SLOT:.*]] : !cir.bool, !cir.ptr<!cir.bool>
+// CIR:         %[[RET:.*]] = cir.load %[[SLOT]] : !cir.ptr<!cir.bool>, !cir.bool
+// CIR:         cir.return %[[RET]] : !cir.bool
+// CIRLLVM-LABEL: define {{.*}} @bpost(
+// CIRLLVM:         %[[PTR:.*]] = load ptr, ptr {{.*}}, align 8
+// CIRLLVM:         %[[FETCH:.*]] = atomicrmw xor ptr %[[PTR]], i8 1 seq_cst, align 1
+// CIRLLVM:         %[[OLD:.*]] = icmp ne i8 %[[FETCH]], 0
+// CIRLLVM:         ret i1 %[[OLD]]
+
+_Bool bpre(_Atomic(_Bool) *p) { return --*p; }
+// CIR-LABEL: cir.func {{.*}} @bpre(
+// CIR:         %[[PTR:.*]] = cir.load deref align(8) {{.*}} : !cir.ptr<!cir.ptr<!cir.bool>>, !cir.ptr<!cir.bool>
+// CIR:         %[[ONE:.*]] = cir.const #cir.int<1> : !u8i
+// CIR:         %[[INT_PTR:.*]] = cir.cast bitcast %[[PTR]] : !cir.ptr<!cir.bool> -> !cir.ptr<!u8i>
+// CIR:         %[[FETCH:.*]] = cir.atomic.fetch xor seq_cst syncscope(system) fetch_first %[[INT_PTR]], %[[ONE]] align(1) : (!cir.ptr<!u8i>, !u8i) -> !u8i
+// CIR:         %[[OLD:.*]] = cir.cast int_to_bool %[[FETCH]] : !u8i -> !cir.bool
+// CIR:         %[[NEW:.*]] = cir.not %[[OLD]] : !cir.bool
+// CIR:         cir.store %[[NEW]], %[[SLOT:.*]] : !cir.bool, !cir.ptr<!cir.bool>
+// CIR:         %[[RET:.*]] = cir.load %[[SLOT]] : !cir.ptr<!cir.bool>, !cir.bool
+// CIR:         cir.return %[[RET]] : !cir.bool
+// CIRLLVM-LABEL: define {{.*}} @bpre(
+// CIRLLVM:         %[[PTR:.*]] = load ptr, ptr {{.*}}, align 8
+// CIRLLVM:         %[[FETCH:.*]] = atomicrmw xor ptr %[[PTR]], i8 1 seq_cst, align 1
+// CIRLLVM:         %[[OLD:.*]] = icmp ne i8 %[[FETCH]], 0
+// CIRLLVM:         %[[NEW:.*]] = xor i1 %[[OLD]], true
+// CIRLLVM:         ret i1 %[[NEW]]
+
+// Compound assignment from a complex value compares both components.
+
+void cadd(enum E e) { e += 0.0 + 1.0i; }
+// CIR-LABEL: cir.func {{.*}} @cadd(
+// CIR-COUNT-2: cir.cast float_to_bool
+// CIR:         cir.select
+// CIRLLVM-LABEL: define {{.*}} @cadd(
+// CIRLLVM-COUNT-2: fcmp une double
+// CIRLLVM:         or i1
+
+// A bool-like LHS is promoted to the integer complex element type.
+
+enum E ci(enum E e, int _Complex x) { e += x; return e; }
+// CIR-LABEL: cir.func {{.*}} @ci(
+// CIR:         cir.cast bool_to_int
+
+// A non-bool scalar LHS is converted to the complex element type before the
+// scalar-to-complex cast, which the cast kinds require.
+
+void intlhs(int i) { i += 1.0 + 2.0i; }
+// CIR-LABEL: cir.func {{.*}} @intlhs(
+// CIR:         cir.cast int_to_float
