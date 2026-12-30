@@ -13,12 +13,8 @@ define i64 @two_carries(i64 %a, i64 %b, i64 %c, i64 %x, i64 %y, i64 %m, i64 %n) 
 ; CHECK-LABEL: two_carries:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    adds x8, x0, x1
-; CHECK-NEXT:    cset w9, hs
-; CHECK-NEXT:    cmn x8, x2
-; CHECK-NEXT:    cset w8, hs
-; CHECK-NEXT:    cmp w9, #1
 ; CHECK-NEXT:    adc x9, x3, x4
-; CHECK-NEXT:    cmp w8, #1
+; CHECK-NEXT:    cmn x8, x2
 ; CHECK-NEXT:    adc x8, x9, xzr
 ; CHECK-NEXT:    madd x0, x5, x6, x8
 ; CHECK-NEXT:    ret
@@ -252,12 +248,8 @@ define i64 @commuted_fallback(i64 %a, i64 %b, i64 %c, i64 %x, i64 %y) {
 ; CHECK-LABEL: commuted_fallback:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    adds x8, x0, x1
-; CHECK-NEXT:    cset w9, hs
-; CHECK-NEXT:    cmn x8, x2
-; CHECK-NEXT:    cset w8, hs
-; CHECK-NEXT:    cmp w9, #1
 ; CHECK-NEXT:    adc x9, x3, x4
-; CHECK-NEXT:    cmp w8, #1
+; CHECK-NEXT:    cmn x8, x2
 ; CHECK-NEXT:    adc x0, x9, xzr
 ; CHECK-NEXT:    ret
 ; MIR-LABEL: name: commuted_fallback
@@ -293,12 +285,10 @@ define i64 @fallback_shared_extension(i64 %a, i64 %b, i64 %c, i64 %x, i64 %y, pt
 ; CHECK-LABEL: fallback_shared_extension:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    adds x8, x0, x1
-; CHECK-NEXT:    cset w9, hs
+; CHECK-NEXT:    adc x9, x3, x4
 ; CHECK-NEXT:    cmn x8, x2
 ; CHECK-NEXT:    cset w8, hs
-; CHECK-NEXT:    cmp w9, #1
 ; CHECK-NEXT:    and x8, x8, #0x1
-; CHECK-NEXT:    adc x9, x3, x4
 ; CHECK-NEXT:    add x0, x9, x8
 ; CHECK-NEXT:    str x8, [x5]
 ; CHECK-NEXT:    ret
@@ -338,14 +328,12 @@ define i64 @fallback_shared_carry(i64 %a, i64 %b, i64 %c, i64 %x, i64 %y, ptr %o
 ; CHECK-LABEL: fallback_shared_carry:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    adds x8, x0, x1
-; CHECK-NEXT:    cset w9, hs
+; CHECK-NEXT:    adc x9, x3, x4
 ; CHECK-NEXT:    cmn x8, x2
 ; CHECK-NEXT:    cset w8, hs
-; CHECK-NEXT:    cmp w9, #1
-; CHECK-NEXT:    and x9, x8, #0x1
-; CHECK-NEXT:    adc x10, x3, x4
+; CHECK-NEXT:    and x10, x8, #0x1
 ; CHECK-NEXT:    strb w8, [x5]
-; CHECK-NEXT:    add x0, x9, x10
+; CHECK-NEXT:    add x0, x10, x9
 ; CHECK-NEXT:    ret
 ; MIR-LABEL: name: fallback_shared_carry
 ; MIR: bb.1 (%ir-block.0):
@@ -484,12 +472,10 @@ define i16 @narrow_result(i64 %a, i64 %b, i16 %x, i16 %y) {
 define i65 @irregular_width(i65 %a, i65 %b, i65 %x, i65 %y) {
 ; CHECK-LABEL: irregular_width:
 ; CHECK:       // %bb.0:
+; CHECK-NEXT:    and w8, w1, #0x1
+; CHECK-NEXT:    and w9, w3, #0x1
 ; CHECK-NEXT:    cmn x0, x2
-; CHECK-NEXT:    and w9, w1, #0x1
-; CHECK-NEXT:    and w10, w3, #0x1
-; CHECK-NEXT:    cset w8, hs
-; CHECK-NEXT:    cmp w8, #1
-; CHECK-NEXT:    adc w8, w9, w10
+; CHECK-NEXT:    adc w8, w8, w9
 ; CHECK-NEXT:    and w9, w8, #0x1
 ; CHECK-NEXT:    cmp w8, w9
 ; CHECK-NEXT:    cset w8, ne
@@ -577,11 +563,9 @@ define i128 @wide_i128(i128 %a, i128 %b, i128 %x, i128 %y) {
 define i32 @fallback_narrow_producer(i32 %a, i32 %b, i16 %c, i16 %d, i32 %x, i32 %y) {
 ; CHECK-LABEL: fallback_narrow_producer:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    cmn w0, w1
 ; CHECK-NEXT:    and w8, w3, #0xffff
-; CHECK-NEXT:    cset w9, hs
+; CHECK-NEXT:    cmn w0, w1
 ; CHECK-NEXT:    add w8, w8, w2, uxth
-; CHECK-NEXT:    cmp w9, #1
 ; CHECK-NEXT:    adc w9, w4, w5
 ; CHECK-NEXT:    cmp w8, w8, uxth
 ; CHECK-NEXT:    cinc w0, w9, ne
