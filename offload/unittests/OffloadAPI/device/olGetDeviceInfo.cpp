@@ -164,6 +164,8 @@ TEST_P(olGetDeviceInfoNativeHandleTest, SuccessNativePlatformHandle) {
   ASSERT_NE(Handle, nullptr);
 }
 
+// TODO: Move OL_DEVICE_INFO_FREE_MEM_SIZE into PropUint64 in
+// common/Properties.hpp and remove this test once all plugins implement it.
 using olGetDeviceInfoFreeMemSizeTest = OffloadDeviceTest;
 OFFLOAD_TESTS_INSTANTIATE_DEVICE_FIXTURE(olGetDeviceInfoFreeMemSizeTest);
 
