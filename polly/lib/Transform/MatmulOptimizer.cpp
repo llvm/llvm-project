@@ -27,6 +27,7 @@
 #include "llvm/IR/Module.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/MathExtras.h"
 #include "llvm/Support/TypeSize.h"
 #include "llvm/Support/raw_ostream.h"
 #include "isl/ctx.h"
@@ -871,8 +872,8 @@ static isl::schedule_node optimizePackedA(isl::schedule_node Node, ScopStmt *,
   isl::set Domain = Stmt->getDomain();
   isl::id DomainId = Domain.get_tuple_id();
 
-  // Create the packed array.
-  unsigned FirstDimSize = MacroParams.Mc / MicroParams.Mr;
+  // Include the last, partial micro-tile when Mc is not a multiple of Mr.
+  unsigned FirstDimSize = divideCeil(MacroParams.Mc, MicroParams.Mr);
   unsigned SecondDimSize = MacroParams.Kc;
   unsigned ThirdDimSize = MicroParams.Mr;
   ScopArrayInfo *PackedA = Stmt->getParent()->createScopArrayInfo(
@@ -939,13 +940,12 @@ static isl::schedule_node optimizePackedA(isl::schedule_node Node, ScopStmt *,
 /// the form S[i,j, k] -> [floor((j mod Nc) / Nr), floor((i mod Mc) / Mr),
 /// k mod Kc, j mod Nr, i mod Mr].
 ///
-/// To ensure that elements of the array A are read in-stride access, we add
-/// a new array Packed_A[Mc/Mr][Kc][Mr] to the SCoP, using
-/// Scop::createScopArrayInfo, change the access relation
-/// S[i, j, k] -> A[i, k] to
-/// S[i, j, k] -> Packed_A[floor((i mod Mc) / Mr), k mod Kc, i mod Mr], using
-/// MemoryAccess::setNewAccessRelation, and copy the data to the array, using
-/// the copy statement created by Scop::addScopStmt.
+/// Packed_A[ceil(Mc/Mr)][Kc][Mr] includes space for a partial microtile
+/// when Mc is not a multiple of Mr.
+/// The copy statement stores consecutive rows of a column next to each
+/// other so that the multiplication can read them with unit stride.
+/// The packed access relation is
+/// S[i, j, k] -> Packed_A[floor((i mod Mc) / Mr), k mod Kc, i mod Mr].
 ///
 /// @param Node The schedule node to be optimized.
 /// @param MapOldIndVar The relation, which maps original induction variables
