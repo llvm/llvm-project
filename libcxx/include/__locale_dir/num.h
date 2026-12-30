@@ -192,9 +192,6 @@ struct __num_get : protected __num_get_base {
   template <class _Tp>
   _LIBCPP_HIDE_FROM_ABI static ptrdiff_t __atoms_offset_vectorized(const _Tp* __atoms, _Tp __val) {
     if constexpr (std::__altivec_has_element_wise_compare) {
-      // TODO(LLVM 24): This can be removed, since -Wpsabi doesn't warn on [[gnu::always_inline]] functions anymore.
-      _LIBCPP_DIAGNOSTIC_PUSH
-      _LIBCPP_CLANG_DIAGNOSTIC_IGNORED("-Wpsabi")
       using __vec   = __simd_vector<_Tp, 32>;
       __vec __cmp   = std::__partial_load<__vec, __int_chr_cnt>(__atoms);
       auto __res    = std::__simd_compare_eq(__vec(__val), __cmp);

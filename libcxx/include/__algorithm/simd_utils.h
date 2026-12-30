@@ -132,14 +132,18 @@ template <class _VecT, size_t _Np, class _Iter>
 
 // The return type uses decltype because under Altivec the comparison result
 // element type differs from the operand type (e.g. char16_t -> short mask).
+#if defined(__ALTIVEC__)
 _LIBCPP_DIAGNOSTIC_PUSH
 _LIBCPP_CLANG_DIAGNOSTIC_IGNORED("-Wdeprecated-altivec-src-compat")
+#endif
 template <class _Tp, size_t _Np>
 [[__nodiscard__]] _LIBCPP_ALWAYS_INLINE _LIBCPP_HIDE_FROM_ABI auto
 __simd_compare_eq(__simd_vector<_Tp, _Np> __lhs, __simd_vector<_Tp, _Np> __rhs) noexcept -> decltype(__lhs == __rhs) {
   return __lhs == __rhs;
 }
+#if defined(__ALTIVEC__)
 _LIBCPP_DIAGNOSTIC_POP
+#endif
 
 // On non-Altivec targets this is always true. On Altivec targets it is false
 // when -faltivec-src-compat=xl is active (== returns scalar bool, not a mask).
