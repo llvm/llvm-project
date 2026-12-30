@@ -9,6 +9,11 @@ the readability of the code but also positively affects its performance.
 Class-member assignments inside a control statement or following the first
 control statement are ignored.
 
+For standalone function calls in the constructor body, the check treats a
+data member as potentially modified if the call passes it by non-`const`
+reference or invokes a non-`const` member function on it. The check skips
+later assignments that read or write that member.
+
 This check implements [C.49](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines#c49-prefer-initialization-to-assignment-in-constructors)
 from the C++ Core Guidelines.
 
@@ -74,3 +79,28 @@ C(int nn, int mm) : n(nn) {
   m = mm;
 }
 ```
+
+## Example 3
+
+```c++
+void increment(int &n) { ++n; }
+
+struct Snapshot {
+  int value = 0;
+  int saved;
+  int copy;
+  int direct;
+
+  Snapshot(int x) {
+    increment(value);
+    saved = value;
+    copy = saved;
+    direct = x;
+  }
+};
+```
+
+Initializing `saved` in the initializer list would read `value` before
+`increment` changes it from `0` to `1`. The assignment to `copy` also stays
+in the constructor body because it depends on `saved`. The check suggests
+only `direct(x)` for the initializer list.
