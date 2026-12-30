@@ -202,7 +202,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
   return true;
 }
 int main(int, char**) {
-#if _LIBCPP_STD_VER >= 26
+#if TEST_STD_VER >= 26
   static_assert(test<support::constexpr_hash>());
 #endif
   test();
