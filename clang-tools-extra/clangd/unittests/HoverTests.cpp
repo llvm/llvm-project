@@ -14,6 +14,7 @@
 #include "TestFS.h"
 #include "TestIndex.h"
 #include "TestTU.h"
+#include "index/FileIndex.h"
 #include "index/MemIndex.h"
 #include "clang/AST/Attr.h"
 #include "clang/Format/Format.h"
@@ -5524,7 +5525,7 @@ TEST(Hover, DoxygenParamUnincludedHeaderFromIndex) {
     /// @param B DescriptionB.
     void f(int A, int B);
   )c";
-  auto Index = HeaderTU.index();
+  auto HeaderAST = HeaderTU.build();
 
   Annotations T("void f(int ^B, int ^A) {}\n");
   TestTU TU;
@@ -5532,13 +5533,17 @@ TEST(Hover, DoxygenParamUnincludedHeaderFromIndex) {
   TU.Code = T.code().str();
   auto AST = TU.build();
 
+  FileIndex Index(/*SupportContainedRefs=*/true);
+  Index.updateMain(testPath("hdr.h"), HeaderAST);
+  Index.updateMain(testPath("src.c"), AST);
+
   Config Cfg;
   Cfg.Documentation.CommentFormat = Config::CommentFormatPolicy::Doxygen;
   WithContextValue WithCfg(Config::Key, std::move(Cfg));
 
   ASSERT_EQ(T.points().size(), 2u);
   for (const auto &P : T.points()) {
-    auto H = getHover(AST, P, format::getLLVMStyle(), Index.get());
+    auto H = getHover(AST, P, format::getLLVMStyle(), &Index);
     ASSERT_TRUE(H);
     EXPECT_EQ(H->Documentation, "");
   }

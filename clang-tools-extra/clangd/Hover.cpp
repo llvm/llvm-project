@@ -367,7 +367,11 @@ const NamedDecl *findDeclForSymbolLocation(const NamedDecl &ND,
     if (!Redecl)
       return false;
     SourceLocation SL = nameLocation(*Redecl, SM);
-    if (SL.isInvalid() || sourceLocToPosition(SM, SL) != TargetPos)
+    // Only declarations from the preamble PCH have their comments stripped;
+    // a non-loaded declaration matched here cannot be the source of an index
+    // comment that was absent from the AST.
+    if (SL.isInvalid() || !SM.isLoadedSourceLocation(SL) ||
+        sourceLocToPosition(SM, SL) != TargetPos)
       return false;
     auto FE = SM.getFileEntryRefForID(SM.getFileID(SL));
     if (!FE)
