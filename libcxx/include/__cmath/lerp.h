@@ -42,11 +42,9 @@ _LIBCPP_HIDE_FROM_ABI constexpr _Fp __lerp(_Fp __a, _Fp __b, _Fp __t) noexcept {
   // - 0 * inf at endpoints (t == 0 with infinite b, or t == 1 with infinite a)
   if (__builtin_isinf(__t) || (__builtin_isinf(__a) && __builtin_isinf(__b) && __a != __b) ||
       (__t == 0 && __builtin_isinf(__b)) || (__t == 1 && __builtin_isinf(__a))) {
-#  ifdef MATH_ERRNO
-    if (!__libcpp_is_constant_evaluated()) {
-      if (math_errhandling & MATH_ERRNO)
-        errno = EDOM;
-    }
+#  ifdef EDOM
+    if (!__libcpp_is_constant_evaluated())
+      errno = EDOM;
 #  endif
     return _Fp(0) * static_cast<_Fp>(__builtin_inf());
   }

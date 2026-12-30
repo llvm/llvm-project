@@ -79,11 +79,9 @@ _Real __hypot(_Real __x, _Real __y, _Real __z) {
 
   // Compute hypot of scaled arguments and undo scaling
   const _Real __res = __math::sqrt(__x * __x + __y * __y + __z * __z) / __scale;
-#  ifdef MATH_ERRNO
-  if (!__builtin_isfinite(__res) && __builtin_isfinite(__max_abs)) {
-    if (math_errhandling & MATH_ERRNO)
-      errno = ERANGE;
-  }
+#  ifdef ERANGE
+  if (!__builtin_isfinite(__res) && __builtin_isfinite(__max_abs))
+    errno = ERANGE;
 #  endif
   return __res;
 }
