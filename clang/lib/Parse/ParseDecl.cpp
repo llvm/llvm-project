@@ -110,7 +110,7 @@ static bool IsAttributeLateParsedStandard(const IdentifierInfo &II) {
 
 /// Such attributes need their arguments parsed inside a function prototype
 /// scope so the arguments can reference the function's parameters.
-static bool IsAttributeArgsParsedInFunctionScope(const IdentifierInfo &II) {
+bool Parser::isAttributeArgsParsedInFunctionScope(const IdentifierInfo &II) {
 #define CLANG_ATTR_PARSE_ARGS_IN_FUNCTION_SCOPE_LIST
   return llvm::StringSwitch<bool>(normalizeAttrName(II.getName()))
 #include "clang/Parse/AttrParserStringSwitches.inc"
@@ -201,7 +201,7 @@ bool Parser::ParseSingleGNUAttribute(ParsedAttributes &Attrs,
   // a call through a function pointer (unlike guarded_by, which describes the
   // pointer itself). A function keeps its own parameters in scope, so skip it;
   // a parameter of function type is adjusted to a pointer, so keep it.
-  if (D && IsAttributeArgsParsedInFunctionScope(*AttrName) &&
+  if (D && isAttributeArgsParsedInFunctionScope(*AttrName) &&
       (!D->isFunctionDeclarator() || D->isPrototypeContext())) {
     for (unsigned I = 0, E = D->getNumTypeObjects(); I != E; ++I) {
       const DeclaratorChunk &Chunk = D->getTypeObject(I);
@@ -706,7 +706,7 @@ void Parser::ParseGNUAttributeArgs(
   // These may refer to the function arguments, but need to be parsed early to
   // participate in determining whether it's a redeclaration.
   std::optional<ParseScope> PrototypeScope;
-  if (D && IsAttributeArgsParsedInFunctionScope(*AttrName)) {
+  if (D && isAttributeArgsParsedInFunctionScope(*AttrName)) {
     // Find the innermost function chunk to make its parameters available for
     // attribute argument parsing. This is necessary for attributes like thread
     // safety annotations on function pointers which reference their parameters.

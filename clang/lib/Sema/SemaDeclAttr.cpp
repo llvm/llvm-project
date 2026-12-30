@@ -37,6 +37,7 @@
 #include "clang/Sema/Attr.h"
 #include "clang/Sema/DeclSpec.h"
 #include "clang/Sema/DelayedDiagnostic.h"
+#include "clang/Sema/EnterExpressionEvaluationContext.h"
 #include "clang/Sema/Initialization.h"
 #include "clang/Sema/Lookup.h"
 #include "clang/Sema/ParsedAttr.h"
@@ -383,6 +384,21 @@ static void checkAttrArgsAreCapabilityObjs(Sema &S, Decl *D,
   for (unsigned Idx = Sidx; Idx < AL.getNumArgs(); ++Idx) {
     Expr *ArgExp = AL.getArgAsExpr(Idx);
 
+    if (ArgExp->hasPlaceholderType(BuiltinType::PseudoObject)) {
+      EnterExpressionEvaluationContext Unevaluated(
+          S, Sema::ExpressionEvaluationContext::Unevaluated);
+      std::optional<Sema::ContextRAII> MethodCtx;
+      if (auto *MD = dyn_cast<ObjCMethodDecl>(D))
+        MethodCtx.emplace(S, MD);
+      else if (auto *PVD = dyn_cast<ParmVarDecl>(D))
+        if (auto *MD = dyn_cast<ObjCMethodDecl>(PVD->getDeclContext()))
+          MethodCtx.emplace(S, MD);
+      ExprResult Res = S.CheckPlaceholderExpr(ArgExp);
+      if (Res.isInvalid())
+        continue;
+      ArgExp = Res.get();
+    }
+
     if (ArgExp->isTypeDependent()) {
       // FIXME -- need to check this again on template instantiation
       Args.push_back(ArgExp);
@@ -421,9 +437,10 @@ static void checkAttrArgsAreCapabilityObjs(Sema &S, Decl *D,
     // Now check if we index into a record type function param.
     if (!RD && ParamIdxOk) {
       const auto *FD = dyn_cast<FunctionDecl>(D);
+      const auto *MD = dyn_cast<ObjCMethodDecl>(D);
       const auto *IL = dyn_cast<IntegerLiteral>(ArgExp);
-      if(FD && IL) {
-        unsigned int NumParams = FD->getNumParams();
+      if ((FD || MD) && IL) {
+        unsigned int NumParams = FD ? FD->getNumParams() : MD->param_size();
         llvm::APInt ArgValue = IL->getValue();
         uint64_t ParamIdxFromOne = ArgValue.getZExtValue();
         uint64_t ParamIdxFromZero = ParamIdxFromOne - 1;
@@ -433,7 +450,9 @@ static void checkAttrArgsAreCapabilityObjs(Sema &S, Decl *D,
               << AL << Idx + 1 << NumParams;
           continue;
         }
-        ArgTy = FD->getParamDecl(ParamIdxFromZero)->getType();
+        ArgTy = (FD ? FD->getParamDecl(ParamIdxFromZero)
+                    : MD->getParamDecl(ParamIdxFromZero))
+                    ->getType();
       }
     }
 

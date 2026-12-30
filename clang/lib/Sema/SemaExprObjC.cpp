@@ -4972,8 +4972,9 @@ DeclResult SemaObjC::LookupIvarInObjCMethod(LookupResult &Lookup, Scope *S,
   else if (IsClassMethod)
     LookForIvars = false;
   else
-    LookForIvars = (Lookup.isSingleResult() &&
-                    Lookup.getFoundDecl()->isDefinedOutsideFunctionOrMethod());
+    LookForIvars =
+        (Lookup.isSingleResult() && !isa<ParmVarDecl>(Lookup.getFoundDecl()) &&
+         Lookup.getFoundDecl()->isDefinedOutsideFunctionOrMethod());
   ObjCInterfaceDecl *IFace = nullptr;
   if (LookForIvars) {
     IFace = CurMethod->getClassInterface();
