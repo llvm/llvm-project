@@ -477,6 +477,10 @@ geek4civic@gmail.com (email), [chapuni](https://github.com/chapuni) (GitHub)
 Lang Hames \
 lhames@gmail.com (email), [lhames](https://github.com/lhames) (GitHub)
 
+#### Runtimes Support Library
+Robert Imschweiler \
+robert.imschweiler@amd.com (email), [ro-i](https://github.com/ro-i) (GitHub)
+
 #### SandboxIR
 
 Vasileios Porpodas \

@@ -24,6 +24,8 @@
 #include "kmp_traits.h"
 #include "kmp_i18n.h"
 
+#include <cctype>
+
 using namespace kmp_traits;
 
 // OpenMP trait grammar (in EBNF), currently used for parsing the
@@ -196,7 +198,8 @@ static bool word_is_number(const token &tok) {
 static kmp_str_ref consume_uid_value(kmp_lexer &lex, const char *dbg_name) {
   const token &tok = lex.peek();
   if (tok.kind != token_kind::WORD)
-    KMP_FATAL(TraitParserInvalidTraitValue, dbg_name, "uid", tok.text.copy());
+    KMP_FATAL(TraitParserInvalidTraitValue, dbg_name, "uid",
+              __kmp_str_ndup(tok.text.data(), tok.text.size()));
   kmp_str_ref uid = tok.text;
   lex.next(); // consume the uid_value
   return uid;
@@ -400,7 +403,8 @@ static void consume_list(kmp_trait_context &context, kmp_lexer &lex,
     kmp_trait_clause *clause = new kmp_trait_clause();
     if (!consume_clause(*clause, lex, dbg_name)) {
       delete clause;
-      KMP_FATAL(TraitParserFailed, dbg_name, lex_pos.copy());
+      KMP_FATAL(TraitParserFailed, dbg_name,
+                __kmp_str_ndup(lex_pos.data(), lex_pos.size()));
     }
     context.add_clause(clause);
 
@@ -408,7 +412,8 @@ static void consume_list(kmp_trait_context &context, kmp_lexer &lex,
     if (lex.peek().kind == token_kind::COMMA)
       lex.next();
     else if (lex.peek().kind != token_kind::END)
-      KMP_FATAL(TraitParserFailed, dbg_name, lex_pos.copy());
+      KMP_FATAL(TraitParserFailed, dbg_name,
+                __kmp_str_ndup(lex_pos.data(), lex_pos.size()));
   }
 }
 
@@ -431,10 +436,12 @@ int kmp_trait_context::parse_single_device(kmp_str_ref spec, int device_num_min,
   spec.skip_space();
   if (!spec.consume_integer(device_num, /*allow_zero=*/true,
                             /*allow_negative=*/true))
-    KMP_FATAL(TraitParserLegacyFailed, dbg_name, orig_spec.copy());
+    KMP_FATAL(TraitParserLegacyFailed, dbg_name,
+              __kmp_str_ndup(orig_spec.data(), orig_spec.size()));
   spec.skip_space();
   if (!spec.empty())
-    KMP_FATAL(TraitParserLegacyFailed, dbg_name, orig_spec.copy());
+    KMP_FATAL(TraitParserLegacyFailed, dbg_name,
+              __kmp_str_ndup(orig_spec.data(), orig_spec.size()));
 
   if (device_num < device_num_min) {
     KMP_WARNING(TraitParserValueTooSmall, dbg_name, device_num, device_num_min);
