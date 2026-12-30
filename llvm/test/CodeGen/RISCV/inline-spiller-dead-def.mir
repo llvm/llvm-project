@@ -1,0 +1,15 @@
+# RUN: llc -mtriple=riscv64 -run-pass=greedy -verify-machineinstrs %s -o - | FileCheck %s
+
+# The call forces %0 to spill. The folded reload must keep the COPY's dead flag.
+---
+name: dead_copy_fold
+body: |
+  bb.0:
+    liveins: $x10
+    ; CHECK-LABEL: name: dead_copy_fold
+    ; CHECK: dead %{{[0-9]+}}:gpr = LD %stack.
+    %0:gpr = COPY $x10
+    PseudoCALL target-flags(riscv-call) &foo, csr_noregs, implicit-def dead $x1, implicit-def $x2
+    dead %1:gpr = COPY %0
+    PseudoRET
+...
