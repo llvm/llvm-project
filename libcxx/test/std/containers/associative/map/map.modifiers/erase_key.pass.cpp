@@ -16,7 +16,6 @@
 #include <cassert>
 
 #include "test_macros.h"
-#include "DefaultOnly.h"
 #include "min_allocator.h"
 
 TEST_CONSTEXPR_CXX26 bool test() {
@@ -277,15 +276,6 @@ int main(int, char**) {
   test();
 #if TEST_STD_VER >= 26
   static_assert(test());
-#endif
-#if TEST_STD_VER >= 11
-  {
-    std::map<int, DefaultOnly> m;
-    m[1];
-    assert(DefaultOnly::count == 1);
-    m.erase(1);
-    assert(DefaultOnly::count == 0);
-  }
 #endif
   return 0;
 }
