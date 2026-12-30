@@ -18,7 +18,7 @@
 #include <__type_traits/is_arithmetic.h>
 #include <__type_traits/is_same.h>
 #include <__type_traits/promote.h>
-#include <cerrno>
+#include <errno.h>
 #include <limits>
 #include <math.h>
 
