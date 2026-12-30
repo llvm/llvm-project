@@ -1689,38 +1689,49 @@ void AccStructureChecker::Enter(const parser::AccClause::Reduction &reduction) {
         "The minus '-' reduction operator is non-standard and is treated as '+'"_warn_en_US);
   }
 
+  auto checkIntrinsicType = [&](const Fortran::semantics::DeclTypeSpec &type) {
+    if (type.IsNumeric(TypeCategory::Integer) &&
+        !reductionIntegerSet.test(op.v)) {
+      context_.Say(GetContext().clauseSource,
+          "reduction operator not supported for integer type"_err_en_US);
+    } else if (type.IsNumeric(TypeCategory::Real) &&
+        !reductionRealSet.test(op.v)) {
+      context_.Say(GetContext().clauseSource,
+          "reduction operator not supported for real type"_err_en_US);
+    } else if (type.IsNumeric(TypeCategory::Complex) &&
+        !reductionComplexSet.test(op.v)) {
+      context_.Say(GetContext().clauseSource,
+          "reduction operator not supported for complex type"_err_en_US);
+    } else if (type.category() ==
+            Fortran::semantics::DeclTypeSpec::Category::Logical &&
+        !reductionLogicalSet.test(op.v)) {
+      context_.Say(GetContext().clauseSource,
+          "reduction operator not supported for logical type"_err_en_US);
+    }
+  };
+
   for (const auto &object : objects.v) {
     common::visit(
-        common::visitors{
-            [&](const parser::Designator &designator) {
-              if (const auto *name =
-                      parser::GetDesignatorNameIfDataRef(designator)) {
-                if (name->symbol) {
-                  if (const auto *type{name->symbol->GetType()}) {
-                    if (type->IsNumeric(TypeCategory::Integer) &&
-                        !reductionIntegerSet.test(op.v)) {
-                      context_.Say(GetContext().clauseSource,
-                          "reduction operator not supported for integer type"_err_en_US);
-                    } else if (type->IsNumeric(TypeCategory::Real) &&
-                        !reductionRealSet.test(op.v)) {
-                      context_.Say(GetContext().clauseSource,
-                          "reduction operator not supported for real type"_err_en_US);
-                    } else if (type->IsNumeric(TypeCategory::Complex) &&
-                        !reductionComplexSet.test(op.v)) {
-                      context_.Say(GetContext().clauseSource,
-                          "reduction operator not supported for complex type"_err_en_US);
-                    } else if (type->category() ==
-                            Fortran::semantics::DeclTypeSpec::Category::
-                                Logical &&
-                        !reductionLogicalSet.test(op.v)) {
-                      context_.Say(GetContext().clauseSource,
-                          "reduction operator not supported for logical type"_err_en_US);
-                    }
-                  }
-                  // TODO: check composite type.
-                }
-              }
-            },
+        common::visitors{[&](const parser::Designator &designator) {
+                           if (const auto *name =
+                                   parser::GetDesignatorNameIfDataRef(
+                                       designator)) {
+                             if (name->symbol) {
+                               if (const auto *type{name->symbol->GetType()}) {
+                                 if (const auto *derived{type->AsDerived()}) {
+                                   for (const Symbol &comp :
+                                       UltimateComponentIterator{*derived}) {
+                                     if (const auto *compType{comp.GetType()}) {
+                                       checkIntrinsicType(*compType);
+                                     }
+                                   }
+                                 } else {
+                                   checkIntrinsicType(*type);
+                                 }
+                               }
+                             }
+                           }
+                         },
             [&](const Fortran::parser::Name &name) {
               // TODO: check common block
             }},
