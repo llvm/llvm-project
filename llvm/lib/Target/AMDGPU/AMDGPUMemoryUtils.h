@@ -20,7 +20,6 @@
 #include "llvm/IR/Metadata.h"
 #include "llvm/IR/Module.h"
 #include "llvm/Support/AMDGPUAddrSpace.h"
-#include "llvm/Support/AtomicOrdering.h"
 
 namespace llvm {
 

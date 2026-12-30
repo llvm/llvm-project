@@ -663,7 +663,7 @@ unsigned applyAtomicCachePolicy(unsigned CPol, const GCNSubtarget &ST,
       ScopeBits = CPol::SCOPE_SE;
       break;
     case SIAtomicScope::WORKGROUP:
-      // In workgroup mode, SCOPE_SE is needed as waves can executes on
+      // In workgroup mode, SCOPE_SE is needed as waves can execute on
       // different CUs that access different L0s.
       if (ST.isCuModeEnabled())
         return CPol;

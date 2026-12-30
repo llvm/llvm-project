@@ -235,12 +235,6 @@ private:
   void reportUnsupported(const MachineBasicBlock::iterator &MI,
                          const char *Msg) const;
 
-  /// Inspects the target synchronization scope \p SSID and determines
-  /// the SI atomic scope it corresponds to and whether the memory ordering
-  /// applies between address spaces.
-  std::optional<std::tuple<SIAtomicScope, bool>>
-  toSIAtomicScope(SyncScope::ID SSID) const;
-
   /// \returns Info constructed from \p MI, which has at least machine memory
   /// operand.
   std::optional<SIMemOpInfo>
@@ -639,11 +633,6 @@ void SIMemOpAccess::reportUnsupported(const MachineBasicBlock::iterator &MI,
       DiagnosticInfoUnsupported(Func, Msg, MI->getDebugLoc()));
 }
 
-std::optional<std::tuple<SIAtomicScope, bool>>
-SIMemOpAccess::toSIAtomicScope(SyncScope::ID SSID) const {
-  return getSIAtomicScope(Ctx, SSID);
-}
-
 // TODO: Consider moving single-wave workgroup->wavefront scope relaxation to an
 // IR pass (and extending it to other scoped operations), so middle-end
 // optimizations see wavefront scope earlier.
@@ -709,7 +698,7 @@ std::optional<SIMemOpInfo> SIMemOpAccess::constructFromMIWithMMO(
   SIAtomicAddrSpace OrderingAddrSpace = SIAtomicAddrSpace::NONE;
   bool IsCrossAddressSpaceOrdering = false;
   if (Ordering != AtomicOrdering::NotAtomic) {
-    auto ScopeOrNone = toSIAtomicScope(SSID);
+    auto ScopeOrNone = getSIAtomicScope(Ctx, SSID);
     if (!ScopeOrNone) {
       reportUnsupported(MI, "unsupported atomic synchronization scope");
       return std::nullopt;
@@ -765,7 +754,7 @@ SIMemOpAccess::getAtomicFenceInfo(const MachineBasicBlock::iterator &MI) const {
     static_cast<AtomicOrdering>(MI->getOperand(0).getImm());
 
   SyncScope::ID SSID = static_cast<SyncScope::ID>(MI->getOperand(1).getImm());
-  auto ScopeOrNone = toSIAtomicScope(SSID);
+  auto ScopeOrNone = getSIAtomicScope(Ctx, SSID);
   if (!ScopeOrNone) {
     reportUnsupported(MI, "unsupported atomic synchronization scope");
     return std::nullopt;
