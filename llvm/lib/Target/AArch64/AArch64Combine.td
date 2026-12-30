@@ -617,7 +617,7 @@ def AArch64PostLegalizerCombiner
                         combine_concat_vector, hoist_bitcast_from_concat,
                         combine_build_vector_of_bitcast,
                         commute_constant_to_rhs, extract_vec_elt_combines,
-                        push_freeze_to_prevent_poison_from_propagating,
+                        freeze_combines,
                         combine_mul_cmlt, combine_use_vector_truncate,
                         extmultomull, subaddmulreassoc, truncsat_combines,
                         lshr_of_trunc_of_lshr,
