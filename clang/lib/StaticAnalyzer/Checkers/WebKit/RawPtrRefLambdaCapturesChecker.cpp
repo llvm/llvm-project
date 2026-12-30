@@ -268,7 +268,7 @@ public:
       bool shouldTreatAllArgAsNoEscape(FunctionDecl *FDecl) {
         std::string PreviousName = safeGetName(FDecl);
         for (auto *Decl = FDecl->getParent(); Decl; Decl = Decl->getParent()) {
-          if (!isa<NamespaceDecl>(Decl) && !isa<CXXRecordDecl>(Decl))
+          if (!isa<NamespaceDecl, CXXRecordDecl>(Decl))
             return false;
           if (auto *NS = dyn_cast<NamespaceDecl>(Decl); NS && NS->isInline())
             continue;
@@ -379,14 +379,15 @@ public:
       LambdaExpr *findLambdaInArg(Expr *E) {
         if (auto *Lambda = dyn_cast_or_null<LambdaExpr>(E))
           return Lambda;
-        auto *TempExpr = dyn_cast_or_null<CXXBindTemporaryExpr>(E);
-        if (!TempExpr)
-          return nullptr;
-        E = TempExpr->getSubExpr()->IgnoreParenCasts();
-        if (!E)
-          return nullptr;
-        if (auto *Lambda = dyn_cast<LambdaExpr>(E))
-          return Lambda;
+        // A temporary of a type with a trivial destructor, such as
+        // WTF::ScopedLambda, isn't wrapped in a CXXBindTemporaryExpr.
+        if (auto *TempExpr = dyn_cast_or_null<CXXBindTemporaryExpr>(E)) {
+          E = TempExpr->getSubExpr()->IgnoreParenCasts();
+          if (!E)
+            return nullptr;
+          if (auto *Lambda = dyn_cast<LambdaExpr>(E))
+            return Lambda;
+        }
         auto *CE = dyn_cast_or_null<CXXConstructExpr>(E);
         if (!CE || !CE->getNumArgs())
           return nullptr;
@@ -731,7 +732,7 @@ public:
       }
     }
     T = T->getUnqualifiedDesugaredType();
-    bool IsPtr = isa<PointerType>(T) || isa<ObjCObjectPointerType>(T);
+    bool IsPtr = isa<PointerType, ObjCObjectPointerType>(T);
     Os << (IsPtr ? "raw pointer" : "raw reference") << " to ";
     Os << Model->typeName();
 

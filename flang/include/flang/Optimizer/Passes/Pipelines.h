@@ -82,6 +82,7 @@ void addPassToGPUModuleOperations(mlir::PassManager &pm, F ctor) {
   mlir::OpPassManager &nestPM = pm.nest<mlir::gpu::GPUModuleOp>();
   nestPM.addNestedPass<mlir::func::FuncOp>(ctor());
   nestPM.addNestedPass<mlir::gpu::GPUFuncOp>(ctor());
+  nestPM.addNestedPass<fir::GlobalOp>(ctor());
 }
 
 /// Add MLIR Canonicalizer pass with region simplification disabled.

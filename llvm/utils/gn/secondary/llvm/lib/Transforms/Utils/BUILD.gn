@@ -76,6 +76,7 @@ static_library("Utils") {
     "MemoryOpRemark.cpp",
     "MemoryTaggingSupport.cpp",
     "MetaRenamer.cpp",
+    "MetadataUtils.cpp",
     "MisExpect.cpp",
     "ModuleUtils.cpp",
     "MoveAutoInit.cpp",

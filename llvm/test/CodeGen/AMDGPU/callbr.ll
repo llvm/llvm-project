@@ -53,3 +53,79 @@ callbr:
 ret:
   ret void
 }
+
+; A callbr's indirect destinations read its outputs at their tops, from the
+; registers that the INLINEASM_BR defines, rather than from copies glued to
+; the asm. As after an INLINEASM, the register's class says whether such a read
+; is divergent: a VGPR output is divergent, and an SGPR output is uniform.
+
+; The VGPR output is read in both destinations.
+define void @test_v_output_indirect_dest(ptr addrspace(1) %out) {
+; CHECK-LABEL: test_v_output_indirect_dest:
+; CHECK:       ; %bb.0: ; %entry
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    ;;#ASMSTART
+; CHECK-NEXT:    v_mov_b32_e32 v2, 1
+; CHECK-NEXT:    s_branch .LBB2_2
+; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:  ; %bb.1: ; %UnifiedReturnBlock
+; CHECK-NEXT:    global_store_dword v[0:1], v2, off
+; CHECK-NEXT:    s_waitcnt vmcnt(0)
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+; CHECK-NEXT:  .LBB2_2: ; Inline asm indirect target
+; CHECK-NEXT:    ; %ind
+; CHECK-NEXT:    ; Label of block must be emitted
+; CHECK-NEXT:    v_add_u32_e32 v2, 1, v2
+; CHECK-NEXT:    global_store_dword v[0:1], v2, off
+; CHECK-NEXT:    s_waitcnt vmcnt(0)
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+entry:
+  %v = callbr i32 asm "v_mov_b32 $0, 1\0As_branch ${1:l}", "=v,!i"()
+          to label %use [label %ind]
+
+use:
+  store i32 %v, ptr addrspace(1) %out
+  ret void
+
+ind:
+  %w = add i32 %v, 1
+  store i32 %w, ptr addrspace(1) %out
+  ret void
+}
+
+; The branch on the SGPR output in the indirect destination is a scalar one.
+define void @test_s_output_indirect_dest(ptr addrspace(1) %out) {
+; CHECK-LABEL: test_s_output_indirect_dest:
+; CHECK:       ; %bb.0: ; %entry
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    ;;#ASMSTART
+; CHECK-NEXT:    s_mov_b32 s4, 1
+; CHECK-NEXT:    s_branch .LBB3_2
+; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:  .LBB3_1: ; %exit
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+; CHECK-NEXT:  .LBB3_2: ; Inline asm indirect target
+; CHECK-NEXT:    ; %ind
+; CHECK-NEXT:    ; Label of block must be emitted
+; CHECK-NEXT:    s_cmp_lg_u32 s4, 0
+; CHECK-NEXT:    s_cbranch_scc1 .LBB3_1
+; CHECK-NEXT:  ; %bb.3: ; %zero
+; CHECK-NEXT:    v_mov_b32_e32 v2, 0
+; CHECK-NEXT:    global_store_dword v[0:1], v2, off
+; CHECK-NEXT:    s_waitcnt vmcnt(0)
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+entry:
+  %s = callbr i32 asm "s_mov_b32 $0, 1\0As_branch ${1:l}", "=s,!i"()
+          to label %exit [label %ind]
+
+ind:
+  %c = icmp eq i32 %s, 0
+  br i1 %c, label %zero, label %exit
+
+zero:
+  store i32 0, ptr addrspace(1) %out
+  br label %exit
+
+exit:
+  ret void
+}

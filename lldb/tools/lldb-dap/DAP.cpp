@@ -47,6 +47,7 @@
 #include "llvm/ADT/Twine.h"
 #include "llvm/Support/Chrono.h"
 #include "llvm/Support/Error.h"
+#include "llvm/Support/ErrorExtras.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/raw_ostream.h"
@@ -117,13 +118,11 @@ static std::string capitalize(llvm::StringRef str) {
 
 llvm::StringRef DAP::debug_adapter_path = "";
 
-DAP::DAP(Log &log, const ReplMode default_repl_mode,
-         const std::vector<String> &pre_init_commands, bool no_lldbinit,
-         llvm::StringRef client_name, DAPTransport &transport, MainLoop &loop)
-    : log(log), transport(transport), reference_storage(log, configuration),
-      broadcaster("lldb-dap"), repl_mode(default_repl_mode),
-      no_lldbinit(no_lldbinit), m_client_name(client_name), m_loop(loop) {
-  configuration.preInitCommands = pre_init_commands;
+DAP::DAP(llvm::StringRef client_name, SessionOptions session_options, Log &log,
+         DAPTransport &transport, MainLoop &loop)
+    : log(log), transport(transport), options(std::move(session_options)),
+      reference_storage(log, configuration), broadcaster("lldb-dap"),
+      m_client_name(client_name), m_loop(loop) {
   RegisterRequests();
 }
 
@@ -246,12 +245,11 @@ llvm::Error DAP::ConfigureIO(std::FILE *overrideOut, std::FILE *overrideErr) {
 }
 
 void DAP::StopEventHandlers() {
-  event_thread_sp.reset();
+  if (event_thread.joinable()) {
+    broadcaster.BroadcastEventByType(eBroadcastBitStopEventThread);
+    event_thread.join();
+  }
 
-  // Clean up expired event threads from the session manager.
-  DAPSessionManager::GetInstance().ReleaseExpiredEventThreads();
-
-  // Still handle the progress thread normally since it's per-DAP instance.
   if (progress_event_thread.joinable()) {
     broadcaster.BroadcastEventByType(eBroadcastBitStopProgressThread);
     progress_event_thread.join();
@@ -273,9 +271,6 @@ void DAP::SendJSON(const llvm::json::Value &json) {
 }
 
 Id DAP::Send(const Message &message) {
-  // WARN: Don't call the SBAPI while holding the call mutex.
-  // SBAPI calls can log to the console,
-  // and the main loop needs this lock to forward that output.
   std::lock_guard<std::mutex> guard(call_mutex);
   Message msg = std::visit(
       [this](auto &&msg) -> Message {
@@ -301,7 +296,21 @@ Id DAP::Send(const Message &message) {
   }
 
   if (const Response *resp = std::get_if<Response>(&msg)) {
-    if (llvm::Error err = transport.Send(*resp))
+    // FIXME: After all the requests have migrated from LegacyRequestHandler >
+    // RequestHandler<> this should be handled in RequestHandler<>::operator().
+    // If the debugger was interrupted, convert this response into a
+    // 'cancelled' response because we might have a partial result.
+    llvm::Error err = (debugger.InterruptRequested())
+                          ? transport.Send({
+                                /*request_seq=*/resp->request_seq,
+                                /*command=*/resp->command,
+                                /*success=*/false,
+                                /*message=*/eResponseMessageCancelled,
+                                /*body=*/std::nullopt,
+                                /*seq=*/resp->seq,
+                            })
+                          : transport.Send(*resp);
+    if (err)
       DAP_LOG_ERROR(log, std::move(err), "sending response failed: {0}");
     return resp->seq;
   }
@@ -478,8 +487,8 @@ ReplMode DAP::DetectReplMode(lldb::SBFrame &frame, std::string &expression,
     return ReplMode::Command;
   }
 
-  if (repl_mode != ReplMode::Auto)
-    return repl_mode;
+  if (options.repl_mode != ReplMode::Auto)
+    return options.repl_mode;
 
   // To determine if the expression is a command or not, check if the first
   // term is a variable or command. If it's a variable in scope we will prefer
@@ -591,74 +600,109 @@ DAP::ResolveAssemblySource(lldb::SBAddress address) {
   return source;
 }
 
-bool DAP::RunLLDBCommands(llvm::StringRef prefix,
-                          llvm::ArrayRef<String> commands) {
-  bool required_command_failed = false;
-  std::string output = ::RunLLDBCommands(
-      debugger, GetAPIMutex(), prefix, commands, required_command_failed,
-      /*parse_command_directives*/ true, /*echo_commands*/ true);
-  SendOutput(OutputType::Console, output);
-  return !required_command_failed;
+llvm::Error DAP::RunLLDBCommands(llvm::StringRef name,
+                                 llvm::ArrayRef<String> commands,
+                                 const lldb::SBExecutionContext &context,
+                                 bool stop_on_error) {
+  // TODO(da-viper): I intend to add an lldb-dap option (quiet) to silence
+  // most of the commands similar to the lldb CLI option 'source-quietly'.
+  const bool quiet = false;
+
+  std::string output;
+  llvm::raw_string_ostream strm(output);
+
+  llvm::Error error = [&] {
+    lldb::SBMutex mutex = GetAPIMutex();
+    std::lock_guard<lldb::SBMutex> guard(mutex);
+    return ::RunLLDBCommands(debugger, commands, context, stop_on_error, quiet,
+                             strm);
+  }();
+
+  if (!output.empty()) {
+    if (!quiet)
+      SendOutput(OutputType::Console, formatv("Running {0}:\n", name).str());
+    SendOutput(OutputType::Console, output);
+  }
+
+  if (error)
+    return llvm::createStringErrorV("{0}: {1}", name,
+                                    llvm::toString(std::move(error)));
+  return llvm::Error::success();
 }
 
-static llvm::Error createRunLLDBCommandsErrorMessage(llvm::StringRef category) {
-  return llvm::createStringError(
-      llvm::inconvertibleErrorCode(),
-      llvm::formatv(
-          "Failed to run {0} commands. See the Debug Console for more details.",
-          category)
-          .str()
-          .c_str());
+/// The context for commands that run in \p target, or the debugger's selected
+/// context if there's no target yet.
+static lldb::SBExecutionContext GetTargetContext(const lldb::SBTarget &target) {
+  return target.IsValid() ? lldb::SBExecutionContext(target)
+                          : lldb::SBExecutionContext();
 }
 
 llvm::Error DAP::RunAttachCommands(llvm::ArrayRef<String> attach_commands) {
-  if (!RunLLDBCommands("Running attachCommands:", attach_commands))
-    return createRunLLDBCommandsErrorMessage("attach");
-  return llvm::Error::success();
+  return RunLLDBCommands("attachCommands", attach_commands,
+                         lldb::SBExecutionContext(),
+                         /*stop_on_error=*/true);
 }
 
 llvm::Error DAP::RunLaunchCommands(llvm::ArrayRef<String> launch_commands) {
-  if (!RunLLDBCommands("Running launchCommands:", launch_commands))
-    return createRunLLDBCommandsErrorMessage("launch");
-  return llvm::Error::success();
+  return RunLLDBCommands("launchCommands", launch_commands,
+                         lldb::SBExecutionContext(),
+                         /*stop_on_error=*/true);
 }
 
 llvm::Error DAP::RunInitCommands() {
-  if (!RunLLDBCommands("Running initCommands:", configuration.initCommands))
-    return createRunLLDBCommandsErrorMessage("initCommands");
-  return llvm::Error::success();
+  return RunLLDBCommands("initCommands", configuration.initCommands,
+                         lldb::SBExecutionContext(),
+                         /*stop_on_error=*/true);
 }
 
 llvm::Error DAP::RunPreInitCommands() {
-  if (!RunLLDBCommands("Running preInitCommands:",
-                       configuration.preInitCommands))
-    return createRunLLDBCommandsErrorMessage("preInitCommands");
-  return llvm::Error::success();
+  return RunLLDBCommands("preInitCommands", options.pre_init_commands,
+                         lldb::SBExecutionContext(),
+                         /*stop_on_error=*/true);
 }
 
 llvm::Error DAP::RunPreRunCommands() {
-  if (!RunLLDBCommands("Running preRunCommands:", configuration.preRunCommands))
-    return createRunLLDBCommandsErrorMessage("preRunCommands");
-  return llvm::Error::success();
+  return RunLLDBCommands("preRunCommands", configuration.preRunCommands,
+                         GetTargetContext(target),
+                         /*stop_on_error=*/true);
 }
 
 void DAP::RunPostRunCommands() {
-  RunLLDBCommands("Running postRunCommands:", configuration.postRunCommands);
+  lldb::SBProcess process = target.GetProcess();
+  lldb::SBExecutionContext context =
+      process ? lldb::SBExecutionContext(process) : GetTargetContext(target);
+
+  if (auto error =
+          RunLLDBCommands("postRunCommands", configuration.postRunCommands,
+                          context, /*stop_on_error=*/false)) {
+    std::string message = llvm::toString(std::move(error));
+    SendOutput(OutputType::Important, message);
+  }
 }
-void DAP::RunStopCommands() {
-  RunLLDBCommands("Running stopCommands:", configuration.stopCommands);
+
+void DAP::RunStopCommands(lldb::SBThread &thread) {
+  lldb::SBFrame frame = thread.GetSelectedFrame();
+  lldb::SBExecutionContext context = frame ? lldb::SBExecutionContext(frame)
+                                           : lldb::SBExecutionContext(thread);
+  llvm::consumeError(RunLLDBCommands("stopCommands", configuration.stopCommands,
+                                     context,
+                                     /*stop_on_error=*/false));
 }
 
 void DAP::RunExitCommands() {
-  RunLLDBCommands("Running exitCommands:", configuration.exitCommands);
+  llvm::consumeError(RunLLDBCommands("exitCommands", configuration.exitCommands,
+                                     GetTargetContext(target),
+                                     /*stop_on_error=*/false));
 }
 
 void DAP::RunTerminateCommands() {
-  RunLLDBCommands("Running terminateCommands:",
-                  configuration.terminateCommands);
+  llvm::consumeError(RunLLDBCommands("terminateCommands",
+                                     configuration.terminateCommands,
+                                     GetTargetContext(target),
+                                     /*stop_on_error=*/false));
 }
 
-lldb::SBTarget DAP::CreateTarget(lldb::SBError &error) {
+lldb::SBTarget DAP::CreateTarget(const String &program, lldb::SBError &error) {
   // the given program as an argument. Executable file can be a source of target
   // architecture and platform, if they differ from the host. Setting exe path
   // in launch info is useless because Target.Launch() will not change
@@ -669,7 +713,7 @@ lldb::SBTarget DAP::CreateTarget(lldb::SBError &error) {
   // omitted at all), so it is good to leave the user an opportunity to specify
   // those. Any of those three can be left empty.
   auto target = this->debugger.CreateTarget(
-      /*filename=*/configuration.program.c_str(),
+      /*filename=*/program.c_str(),
       /*target_triple=*/configuration.targetTriple.c_str(),
       /*platform_name=*/configuration.platformName.c_str(),
       /*add_dependent_modules=*/true, // Add dependent modules.
@@ -776,8 +820,8 @@ void DAP::SendTerminatedEvent() {
 llvm::Error DAP::Disconnect() { return Disconnect(!is_attach); }
 
 llvm::Error DAP::Disconnect(bool terminateDebuggee) {
-  // Serializes with the request handlers, and with a call from
-  // `DAPSessionManager::DisconnectAllSessions()` on another thread.
+  // Serializes with the request handlers, and with a call from the server's
+  // shutdown on another thread.
   lldb::SBMutex api_mutex = GetAPIMutex();
   std::lock_guard<lldb::SBMutex> api_guard(api_mutex);
   {
@@ -1094,7 +1138,7 @@ void DAP::ConfigureSourceMaps() {
 
   std::string sourceMapCommand;
   llvm::raw_string_ostream strm(sourceMapCommand);
-  strm << "settings set target.source-map ";
+  strm << "settings append target.source-map ";
 
   if (!configuration.sourceMap.empty()) {
     for (const auto &kv : configuration.sourceMap) {
@@ -1104,7 +1148,9 @@ void DAP::ConfigureSourceMaps() {
     strm << "\".\" \"" << configuration.sourcePath << "\"";
   }
 
-  RunLLDBCommands("Setting source map:", {sourceMapCommand});
+  llvm::consumeError(RunLLDBCommands("sourceMap", {sourceMapCommand},
+                                     GetTargetContext(target),
+                                     /*stop_on_error=*/false));
 }
 
 void DAP::SetConfiguration(const protocol::Configuration &config,
@@ -1232,9 +1278,28 @@ protocol::Capabilities DAP::GetCustomCapabilities() {
 }
 
 void DAP::StartEventThread() {
-  // Get event thread for this debugger (creates it if it doesn't exist).
-  event_thread_sp = DAPSessionManager::GetInstance().GetEventThreadForDebugger(
-      debugger, this);
+  // Add the listener for the 'StopEventThread' event before starting the
+  // event thread to prevent a race condition. Under heavy load, a stop event
+  // could be sent immediately after the thread starts. If the listener isn't
+  // registered first, the event is missed, leading to a deadlock.
+  lldb::SBListener listener = debugger.GetListener();
+  broadcaster.AddListener(listener, eBroadcastBitStopEventThread);
+  debugger.GetBroadcaster().AddListener(
+      listener, lldb::eBroadcastBitError | lldb::eBroadcastBitWarning);
+  // listen for thread events.
+  listener.StartListeningForEventClass(
+      debugger, lldb::SBThread::GetBroadcasterClassName(),
+      lldb::SBThread::eBroadcastBitStackChanged);
+  // Listen for target events.
+  listener.StartListeningForEventClass(
+      debugger, lldb::SBTarget::GetBroadcasterClassName(),
+      lldb::SBTarget::eBroadcastBitBreakpointChanged |
+          lldb::SBTarget::eBroadcastBitModulesLoaded |
+          lldb::SBTarget::eBroadcastBitModulesUnloaded |
+          lldb::SBTarget::eBroadcastBitSymbolsLoaded |
+          lldb::SBTarget::eBroadcastBitSymbolsChanged);
+
+  event_thread = std::thread(EventThread, std::ref(*this));
 }
 
 void DAP::StartProgressEventThread() {
@@ -1259,36 +1324,11 @@ void DAP::StartEventThreads() {
   StartEventThread();
 }
 
-llvm::Error DAP::InitializeDebugger(const DAPSession &session) {
-  // Find the existing debugger by ID
-  lldb::SBDebugger found_debugger =
-      lldb::SBDebugger::FindDebuggerWithID(session.debuggerId);
-  if (!found_debugger.IsValid()) {
-    return llvm::createStringError(
-        "Unable to find existing debugger for debugger ID");
-  }
-
-  // Find the target within the debugger by its globally unique ID
-  lldb::SBTarget target =
-      found_debugger.FindTargetByGloballyUniqueID(session.targetId);
-  if (!target.IsValid()) {
-    return llvm::createStringError(
-        "Unable to find existing target for target ID");
-  }
-
-  // Set the target and debugger for this DAP session.
-  debugger = found_debugger;
-  SetTarget(target);
-  StartEventThreads();
-  return llvm::Error::success();
-}
-
 llvm::Error DAP::InitializeDebugger() {
   debugger = lldb::SBDebugger::Create(/*argument_name=*/false);
 
   // Configure input/output/error file descriptors.
   debugger.SetInputFile(in);
-  target = debugger.GetDummyTarget();
 
   llvm::Expected<int> out_fd = out.GetWriteFileDescriptor();
   if (!out_fd)
@@ -1311,11 +1351,15 @@ llvm::Error DAP::InitializeDebugger() {
   debugger.SetOutputFile(lldb::SBFile(*out_fd, "w", false));
   debugger.SetErrorFile(lldb::SBFile(*err_fd, "w", false));
 
+  // Run the pre-init commands first, so the init files can override them.
+  if (llvm::Error err = RunPreInitCommands())
+    return err;
+
   // The sourceInitFile option is not part of the DAP specification. It is an
   // extension used by the test suite to prevent sourcing `.lldbinit` and
   // changing its behavior. The CLI flag --no-lldbinit takes precedence over
   // the DAP parameter.
-  bool should_source_init_files = !no_lldbinit && sourceInitFile;
+  bool should_source_init_files = options.load_lldbinit && sourceInitFile;
   if (should_source_init_files) {
     debugger.SkipLLDBInitFiles(false);
     debugger.SkipAppInitFiles(false);
@@ -1324,10 +1368,6 @@ llvm::Error DAP::InitializeDebugger() {
     interp.SourceInitFileInGlobalDirectory(init);
     interp.SourceInitFileInHomeDirectory(init);
   }
-
-  // Run initialization commands.
-  if (llvm::Error err = RunPreInitCommands())
-    return err;
 
   auto cmd = debugger.GetCommandInterpreter().AddMultiwordCommand(
       "lldb-dap", "Commands for managing lldb-dap.");

@@ -79,6 +79,19 @@ interface CompileUnit {
    * The path of the compile unit.
    */
   compileUnitPath: string;
+
+  /**
+   * The language of the compile unit, with its version where known, for
+   * example `c11` or `c++17`. Omitted if the language is unknown.
+   */
+  language?: string;
+
+  /**
+   * True if the compile unit was compiled with optimization, false if it
+   * was unoptimized or unknown. Optional so a debugger can omit it when
+   * unknown, in which case clients should treat it as unknown.
+   */
+  isOptimized?: boolean;
 }
 ```
 
@@ -241,7 +254,51 @@ interface ExceptionInfoResponse extends Response {
 }
 ```
 
+## Events with Additional Properties
+
+### Stopped Event
+
+```typescript
+interface StoppedEvent extends Event {
+  body: {
+    /**
+     * The id of the stack frame to focus. It may not be the top frame,
+     * for reasons such as:
+     * - The frame that called `assert`, after an assertion fails.
+     * - The frame of the program rather than of the runtime, after a sanitizer
+     *   report.
+     * - The frame a frame recognizer selects, such as one created by a script.
+     * @format uint64
+     * @since LLDB 24
+     */
+    $__lldb_focusedStackFrameId?: number;
+  };
+}
+```
+
 ## Types with Additional Properties
+
+### FunctionBreakpoint
+
+```typescript
+interface FunctionBreakpoint {
+  /**
+   * The names of the modules to restrict the function lookup to. The lookup is
+   * restricted to all of them.
+   *
+   * A name is a file name or a path. A module that is loaded later and matches
+   * a name is picked up. If no module matches any of the names, the breakpoint
+   * is left unverified.
+   * @since LLDB 24
+   */
+  $__lldb_modules?: string[];
+}
+```
+
+If there are no modules, the lookup is not restricted. The modules cannot be
+updated: a function breakpoint is identified by its function name and its set of
+modules, in any order and ignoring duplicates. A request with a different set of
+modules refers to a different breakpoint.
 
 ### Module
 
@@ -266,6 +323,20 @@ interface StackFrame {
    * @format uint32
    * @since LLDB 24
    */
-  compileUnitId?: number;
+  $__lldb_compileUnitId?: number;
+
+  /**
+   * Language specific data about the frame, as returned by
+   * `SBFrame::GetLanguageSpecificData`, for example `Objective-C runtime
+   * version`. Each language runtime defines its keys and clients must ignore
+   * keys they do not know. Omitted if the runtime reports nothing.
+   */
+  $__lldb_languageSpecificData?: any;
+
+  /**
+   * True if the stack frame is optimized.
+   * @since LLDB 24
+   */
+  $__lldb_isOptimized?: boolean;
 }
 ```

@@ -18,8 +18,10 @@
 #include "LoopAnnotationTranslation.h"
 #include "mlir/Analysis/TopologicalSortUtils.h"
 #include "mlir/Dialect/DLTI/DLTI.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMCallOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMInterfaces.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMTerminatorOps.h"
 #include "mlir/Dialect/LLVMIR/Transforms/DIExpressionLegalization.h"
 #include "mlir/Dialect/LLVMIR/Transforms/LegalizeForExport.h"
 #include "mlir/IR/AttrTypeSubElements.h"
@@ -36,7 +38,6 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Analysis/TargetFolder.h"
-#include "llvm/Frontend/OpenMP/OMPIRBuilder.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/CFG.h"
 #include "llvm/IR/Constants.h"
@@ -174,7 +175,6 @@ InstructionCapturingInserter::CollectionScope::~CollectionScope() {
 }
 
 /// Translates the given data layout spec attribute to the LLVM IR data layout.
-/// Only integer, float, pointer and endianness entries are currently supported.
 static FailureOr<llvm::DataLayout>
 translateDataLayout(DataLayoutSpecInterface attribute,
                     const DataLayout &dataLayout,
@@ -291,6 +291,19 @@ translateDataLayout(DataLayoutSpecInterface attribute,
                 layoutStream << ":" << preferred;
               return success();
             })
+            .Case([&](LLVMStructType type) {
+              // A packed struct always has byte ABI alignment. Query the
+              // unpacked empty struct for the aggregate layout instead.
+              auto aggregate =
+                  LLVMStructType::getLiteral(type.getContext(), {});
+              uint64_t abi = dataLayout.getTypeABIAlignment(aggregate) * 8u;
+              uint64_t preferred =
+                  dataLayout.getTypePreferredAlignment(aggregate) * 8u;
+              layoutStream << "a:" << abi;
+              if (abi != preferred)
+                layoutStream << ":" << preferred;
+              return success();
+            })
             .Case([&](LLVMPointerType type) {
               layoutStream << "p" << type.getAddressSpace() << ":";
               uint64_t size = dataLayout.getTypeSizeInBits(type);
@@ -312,7 +325,10 @@ translateDataLayout(DataLayoutSpecInterface attribute,
   StringRef layoutSpec(llvmDataLayout);
   layoutSpec.consume_front("-");
 
-  return llvm::DataLayout(layoutSpec);
+  auto layout = llvm::DataLayout::parse(layoutSpec);
+  if (!layout)
+    return emitError(*loc) << llvm::toString(layout.takeError());
+  return std::move(*layout);
 }
 
 /// Builds a constant of a sequential LLVM type `type`, potentially containing
@@ -803,9 +819,11 @@ ModuleTranslation::ModuleTranslation(Operation *module,
 }
 
 ModuleTranslation::~ModuleTranslation() {
-  if (ompBuilder && !ompBuilder->isFinalized())
-    ompBuilder->finalize();
+  // Destroy extensions while the rest of the translation state is still alive.
+  extensions.clear();
 }
+
+ModuleTranslation::Extension::~Extension() = default;
 
 void ModuleTranslation::forgetMapping(Region &region) {
   SmallVector<Region *> toProcess;
@@ -1265,7 +1283,12 @@ LogicalResult ModuleTranslation::convertGlobalsAndAliases() {
     if (alignment.has_value())
       var->setAlignment(llvm::MaybeAlign(alignment.value()));
 
+    if (op.getPartition().has_value())
+      var->setPartition(*op.getPartition());
+
     var->setVisibility(convertVisibilityToLLVM(op.getVisibility_()));
+    var->setDLLStorageClass(
+        convertDLLStorageClassToLLVM(op.getDllStorageClass()));
 
     globalsMapping.try_emplace(op, var);
     globalsByNameMapping.try_emplace(op.getSymName(), var);
@@ -1378,6 +1401,9 @@ LogicalResult ModuleTranslation::convertGlobalsAndAliases() {
       var->setUnnamedAddr(convertUnnamedAddrToLLVM(*op.getUnnamedAddr()));
 
     var->setVisibility(convertVisibilityToLLVM(op.getVisibility_()));
+    var->setDLLStorageClass(
+        convertDLLStorageClassToLLVM(op.getDllStorageClass()));
+    addRuntimePreemptionSpecifier(op.getDsoLocal(), var);
 
     aliasesMapping.try_emplace(op, var);
   }
@@ -1571,10 +1597,11 @@ static llvm::MDNode *convertVecTypeHintToMDNode(llvm::LLVMContext &context,
 static llvm::MDNode *convertIntegerArrayToMDNode(llvm::LLVMContext &context,
                                                  ArrayRef<int32_t> values) {
   SmallVector<llvm::Metadata *> mdValues;
-  llvm::transform(
-      values, std::back_inserter(mdValues), [&context](int32_t value) {
-        return convertIntegerToMetadata(context, llvm::APInt(32, value));
-      });
+  llvm::transform(values, std::back_inserter(mdValues),
+                  [&context](int32_t value) {
+                    return convertIntegerToMetadata(
+                        context, llvm::APInt(32, value, /*isSigned=*/true));
+                  });
   return llvm::MDNode::get(context, mdValues);
 }
 
@@ -1890,6 +1917,8 @@ static void convertFunctionAttributes(ModuleTranslation &mod, LLVMFuncOp func,
     llvmFunc->addFnAttr(llvm::Attribute::NoUnwind);
   if (func.getWillReturnAttr())
     llvmFunc->addFnAttr(llvm::Attribute::WillReturn);
+  if (func.getStrictfp())
+    llvmFunc->addFnAttr(llvm::Attribute::StrictFP);
   if (func.getNoreturnAttr())
     llvmFunc->addFnAttr(llvm::Attribute::NoReturn);
   if (func.getOptsizeAttr())
@@ -1992,7 +2021,14 @@ static LogicalResult convertParameterAttr(llvm::AttrBuilder &attrBuilder,
         return success();
       })
       .Case([&](UnitAttr) {
-        attrBuilder.addAttribute(llvmKind);
+        if (llvmKind == llvm::Attribute::Captures)
+          attrBuilder.addCapturesAttr(llvm::CaptureInfo::none());
+        else
+          attrBuilder.addAttribute(llvmKind);
+        return success();
+      })
+      .Case([&](LLVM::CapturesAttr captures) {
+        attrBuilder.addCapturesAttr(captures.getCaptureInfo());
         return success();
       })
       .Case([&](LLVM::ConstantRangeAttr rangeAttr) {
@@ -2176,6 +2212,8 @@ LogicalResult ModuleTranslation::convertFunctionSignatures() {
 
     // Convert visibility attribute.
     llvmFunc->setVisibility(convertVisibilityToLLVM(function.getVisibility_()));
+    llvmFunc->setDLLStorageClass(
+        convertDLLStorageClassToLLVM(function.getDllStorageClass()));
 
     // Convert the comdat attribute.
     if (std::optional<mlir::SymbolRefAttr> comdat = function.getComdat()) {
@@ -2192,6 +2230,9 @@ LogicalResult ModuleTranslation::convertFunctionSignatures() {
 
     if (auto alignment = function.getAlignment())
       llvmFunc->setAlignment(llvm::MaybeAlign(*alignment));
+
+    if (std::optional<StringRef> partition = function.getPartition())
+      llvmFunc->setPartition(*partition);
 
     // Translate the debug information for this function.
     debugTranslation->translate(function, *llvmFunc);
@@ -2334,8 +2375,8 @@ ModuleTranslation::getOrCreateAliasScope(AliasScopeAttr aliasScopeAttr) {
     llvm::SmallVector<llvm::Metadata *, 3> operands;
     // Placeholder for potential self-reference.
     operands.push_back(dummy.get());
-    operands.push_back(
-        llvm::ConstantAsMetadata::get(llvm::ConstantInt::getFalse(ctx)));
+    operands.push_back(llvm::ConstantAsMetadata::get(llvm::ConstantInt::getBool(
+        ctx, aliasScopeAttr.getDomain().getDisjointScopes())));
     if (StringAttr description = aliasScopeAttr.getDomain().getDescription())
       operands.push_back(llvm::MDString::get(ctx, description));
     domainIt->second = llvm::MDNode::get(ctx, operands);
@@ -2414,6 +2455,25 @@ void ModuleTranslation::setTBAAMetadata(AliasAnalysisOpInterface op,
 
   llvm::MDNode *node = getTBAANode(cast<TBAATagAttr>(tagRefs[0]));
   inst->setMetadata(llvm::LLVMContext::MD_tbaa, node);
+}
+
+void ModuleTranslation::setTBAAStructMetadata(ArrayAttr fields,
+                                              llvm::Instruction *inst) {
+  if (!fields || fields.empty())
+    return;
+
+  // The node is a flat list of (offset, size, tag) triples, not a list of
+  // per-field nodes.
+  SmallVector<llvm::MDBuilder::TBAAStructField> structFields;
+  structFields.reserve(fields.size());
+  for (Attribute field : fields) {
+    auto fieldAttr = cast<TBAAStructFieldAttr>(field);
+    structFields.emplace_back(fieldAttr.getOffset(), fieldAttr.getSize(),
+                              getTBAANode(fieldAttr.getTag()));
+  }
+  inst->setMetadata(
+      llvm::LLVMContext::MD_tbaa_struct,
+      llvm::MDBuilder(getLLVMContext()).createTBAAStructNode(structFields));
 }
 
 void ModuleTranslation::setDereferenceableMetadata(
@@ -2502,6 +2562,16 @@ LogicalResult ModuleTranslation::createTBAAMetadata() {
   mlirModule->walk([&](AliasAnalysisOpInterface analysisOpInterface) {
     if (auto attr = analysisOpInterface.getTBAATagsOrNull())
       walker.walk(attr);
+  });
+
+  // The tags inside a `tbaa_struct` are reachable from nowhere else, so without
+  // this walk they never get an MDNode and the exported node has null tags.
+  auto walkStructFields = [&](ArrayAttr fields) {
+    if (fields)
+      walker.walk(fields);
+  };
+  mlirModule->walk([&](TBAAStructOpInterface tbaaStructOp) {
+    walkStructFields(tbaaStructOp.getTBAAStructOrNull());
   });
 
   return success();
@@ -2593,32 +2663,6 @@ void ModuleTranslation::remapAllValuesWith(llvm::Value *oldValue,
   for (auto &entry : valueMapping)
     if (entry.second == oldValue)
       entry.second = newValue;
-}
-
-llvm::OpenMPIRBuilder *ModuleTranslation::getOpenMPBuilder() {
-  if (!ompBuilder) {
-    ompBuilder = std::make_unique<llvm::OpenMPIRBuilder>(*llvmModule);
-
-    // Flags represented as top-level OpenMP dialect attributes are set in
-    // `OpenMPDialectLLVMIRTranslationInterface::amendOperation()`. Here we set
-    // the default configuration.
-    llvm::OpenMPIRBuilderConfig config(
-        /* IsTargetDevice = */ false, /* IsGPU = */ false,
-        /* OpenMPOffloadMandatory = */ false,
-        /* HasRequiresReverseOffload = */ false,
-        /* HasRequiresUnifiedAddress = */ false,
-        /* HasRequiresUnifiedSharedMemory = */ false,
-        /* HasRequiresDynamicAllocators = */ false);
-    unsigned int defaultAS =
-        llvmModule->getDataLayout().getProgramAddressSpace();
-    config.setDefaultTargetAS(defaultAS);
-    config.setRuntimeCC(llvmModule->getTargetTriple().isSPIRV()
-                            ? llvm::CallingConv::SPIR_FUNC
-                            : llvm::CallingConv::C);
-    ompBuilder->setConfig(std::move(config));
-    ompBuilder->initialize();
-  }
-  return ompBuilder.get();
 }
 
 llvm::vfs::FileSystem &ModuleTranslation::getFileSystem() {
@@ -2714,10 +2758,10 @@ prepareLLVMModule(Operation *m, llvm::LLVMContext &llvmContext,
   return llvmModule;
 }
 
-std::unique_ptr<llvm::Module>
-mlir::translateModuleToLLVMIR(Operation *module, llvm::LLVMContext &llvmContext,
-                              StringRef name, bool disableVerification,
-                              llvm::vfs::FileSystem *fs) {
+std::unique_ptr<llvm::Module> mlir::translateModuleToLLVMIR(
+    Operation *module, llvm::LLVMContext &llvmContext, StringRef name,
+    bool disableVerification, llvm::vfs::FileSystem *fs,
+    const llvm::DataLayout *dataLayout, const llvm::Triple *targetTriple) {
   if (!satisfiesLLVMModule(module)) {
     module->emitOpError("can not be translated to an LLVMIR module");
     return nullptr;
@@ -2727,6 +2771,13 @@ mlir::translateModuleToLLVMIR(Operation *module, llvm::LLVMContext &llvmContext,
       prepareLLVMModule(module, llvmContext, name);
   if (!llvmModule)
     return nullptr;
+
+  // The translation computes sizes and offsets from the data layout, so the
+  // final one must be set before any operation is translated.
+  if (dataLayout)
+    llvmModule->setDataLayout(*dataLayout);
+  if (targetTriple)
+    llvmModule->setTargetTriple(*targetTriple);
 
   LLVM::ensureDistinctSuccessors(module);
   LLVM::legalizeDIExpressionsRecursively(module);
@@ -2790,9 +2841,12 @@ mlir::translateModuleToLLVMIR(Operation *module, llvm::LLVMContext &llvmContext,
   // beforehand.
   translator.debugTranslation->addModuleFlagsIfNotPresent();
 
-  // Call the OpenMP IR Builder callbacks prior to verifying the module
-  if (auto *ompBuilder = translator.getOpenMPBuilder())
-    ompBuilder->finalize();
+  // Let dialect translations complete their pending work (e.g. OpenMP region
+  // outlining) prior to verifying the module. Index-based iteration tolerates
+  // extensions created during finalization.
+  for (size_t i = 0; i < translator.extensions.size(); ++i)
+    if (failed(translator.extensions.begin()[i].second->finalize()))
+      return nullptr;
 
   if (!disableVerification &&
       llvm::verifyModule(*translator.llvmModule, &llvm::errs()))

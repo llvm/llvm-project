@@ -36,7 +36,6 @@
 #include "llvm/IR/DebugInfo.h"
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/DiagnosticPrinter.h"
-#include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/ModuleSummaryIndex.h"
@@ -192,8 +191,7 @@ int main(int argc, char **argv) {
   for (const auto &InputFilename : InputFilenames) {
     // Use a fresh context for each input to avoid state
     // cross-contamination across inputs (e.g. type name collisions).
-    LLVMContext Context;
-    Context.getLibraryOptions().assign(LibraryOptions);
+    LLVMContext Context(&LibraryOptions);
     Context.setDiagnosticHandler(
         std::make_unique<LLVMDisDiagnosticHandler>(argv[0]));
 

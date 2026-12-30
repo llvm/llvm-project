@@ -66,12 +66,8 @@
 
 #define DEBUG_TYPE "acc-implicit-routine"
 
-namespace mlir {
-namespace acc {
 #define GEN_PASS_DEF_ACCIMPLICITROUTINE
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-} // namespace acc
-} // namespace mlir
 
 namespace {
 using namespace mlir;

@@ -1,6 +1,7 @@
 add_lldb_unittest(SymbolFileDWARFTests
   DWARFASTParserClangTests.cpp
   DWARFASTParserFortranTests.cpp
+  DWARFASTParserTests.cpp
   DWARFDebugNamesIndexTest.cpp
   DWARFDIETest.cpp
   DWARFIndexCachingTest.cpp
@@ -18,7 +19,6 @@ add_lldb_unittest(SymbolFileDWARFTests
     lldbSymbol
     lldbPluginObjectFilePECOFF
     lldbPluginSymbolFileDWARF
-    lldbPluginSymbolFilePDB
     lldbPluginTypeSystemClang
     lldbPluginTypeSystemFortran
     lldbPluginPlatformMacOSX

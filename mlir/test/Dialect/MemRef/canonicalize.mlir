@@ -44,6 +44,22 @@ func.func @subview_of_size_memcast(%arg : memref<4x6x16x32xi8>) ->
 
 // -----
 
+// Do not fold the cast into the subview if the subview would be statically
+// out-of-bounds on the cast source: the folded op would not verify.
+
+// CHECK-LABEL: func @negative_subview_of_memcast_out_of_bounds
+//  CHECK-SAME:   %[[ARG0:.[a-z0-9A-Z_]+]]: memref<4xf32>
+//       CHECK:   %[[C:.+]] = memref.cast %[[ARG0]] : memref<4xf32> to memref<?xf32>
+//       CHECK:   %[[S:.+]] = memref.subview %[[C]][4] [1] [1] : memref<?xf32> to memref<1xf32, strided<[1], offset: 4>>
+//       CHECK:   return %[[S]]
+func.func @negative_subview_of_memcast_out_of_bounds(%arg : memref<4xf32>) -> memref<1xf32, strided<[1], offset: 4>> {
+  %0 = memref.cast %arg : memref<4xf32> to memref<?xf32>
+  %1 = memref.subview %0[4] [1] [1] : memref<?xf32> to memref<1xf32, strided<[1], offset: 4>>
+  return %1 : memref<1xf32, strided<[1], offset: 4>>
+}
+
+// -----
+
 //       CHECK: func @subview_of_strides_memcast
 //  CHECK-SAME:   %[[ARG0:.[a-z0-9A-Z_]+]]: memref<1x1x?xf32, strided{{.*}}>
 //       CHECK:   %[[S:.+]] = memref.subview %[[ARG0]][0, 0, 0] [1, 1, 4]
@@ -1162,6 +1178,38 @@ func.func @reinterpret_noop(%arg : memref<2x3x4xf32>) -> memref<2x3x4xf32> {
 
 // -----
 
+// CHECK-LABEL: func @reinterpret_noop_nonzero_offset
+//  CHECK-SAME: (%[[ARG:.*]]: memref<2x3x4xf32, strided<[12, 4, 1], offset: 5>>)
+//  CHECK-NEXT: return %[[ARG]]
+func.func @reinterpret_noop_nonzero_offset(%arg : memref<2x3x4xf32, strided<[12, 4, 1], offset: 5>>) -> memref<2x3x4xf32, strided<[12, 4, 1], offset: 5>> {
+  %0 = memref.reinterpret_cast %arg to offset: [5], sizes: [2, 3, 4], strides: [12, 4, 1] : memref<2x3x4xf32, strided<[12, 4, 1], offset: 5>> to memref<2x3x4xf32, strided<[12, 4, 1], offset: 5>>
+  return %0 : memref<2x3x4xf32, strided<[12, 4, 1], offset: 5>>
+}
+
+// -----
+
+// CHECK-LABEL: func @reinterpret_dynamic_stride_no_fold
+//  CHECK-SAME: (%[[ARG:.*]]: memref<4x64xf32, strided<[?, 1]>>, %[[STRIDE:.*]]: index)
+//  CHECK-NEXT: %[[RES:.*]] = memref.reinterpret_cast %[[ARG]] to offset: [0], sizes: [4, 64], strides: [%[[STRIDE]], 1]
+//  CHECK-NEXT: return %[[RES]]
+func.func @reinterpret_dynamic_stride_no_fold(%arg : memref<4x64xf32, strided<[?, 1]>>, %stride : index) -> memref<4x64xf32, strided<[?, 1]>> {
+  %0 = memref.reinterpret_cast %arg to offset: [0], sizes: [4, 64], strides: [%stride, 1] : memref<4x64xf32, strided<[?, 1]>> to memref<4x64xf32, strided<[?, 1]>>
+  return %0 : memref<4x64xf32, strided<[?, 1]>>
+}
+
+// -----
+
+// CHECK-LABEL: func @reinterpret_dynamic_offset_no_fold
+//  CHECK-SAME: (%[[ARG:.*]]: memref<4x64xf32, strided<[64, 1], offset: ?>>, %[[OFFSET:.*]]: index)
+//  CHECK-NEXT: %[[RES:.*]] = memref.reinterpret_cast %[[ARG]] to offset: [%[[OFFSET]]], sizes: [4, 64], strides: [64, 1]
+//  CHECK-NEXT: return %[[RES]]
+func.func @reinterpret_dynamic_offset_no_fold(%arg : memref<4x64xf32, strided<[64, 1], offset: ?>>, %offset : index) -> memref<4x64xf32, strided<[64, 1], offset: ?>> {
+  %0 = memref.reinterpret_cast %arg to offset: [%offset], sizes: [4, 64], strides: [64, 1] : memref<4x64xf32, strided<[64, 1], offset: ?>> to memref<4x64xf32, strided<[64, 1], offset: ?>>
+  return %0 : memref<4x64xf32, strided<[64, 1], offset: ?>>
+}
+
+// -----
+
 // CHECK-LABEL: func @reinterpret_constant_fold
 //  CHECK-SAME: (%[[ARG:.*]]: memref<f32>)
 //       CHECK: %[[RES:.*]] = memref.reinterpret_cast %[[ARG]] to offset: [0], sizes: [100, 100], strides: [100, 1]
@@ -1373,6 +1421,28 @@ func.func @reinterpret_cast_fold_negative_stride(%arg0: memref<2x3xf32>) -> memr
   %neg = arith.constant -1 : index
   %output = memref.reinterpret_cast %arg0 to
             offset: [%c0], sizes: [%c1, %c2], strides: [%neg, %c1]
+            : memref<2x3xf32> to memref<?x?xf32, strided<[?, ?], offset: ?>>
+  return %output : memref<?x?xf32, strided<[?, ?], offset: ?>>
+}
+
+// -----
+
+// Check that a constant stride equal to INT64_MIN is NOT folded. INT64_MIN is
+// ShapedType::kDynamic, the value the static stride list uses to mean "this
+// stride is an SSA operand". Folding it would remove the operand while the
+// static list still expects one, and canonicalize would crash.
+// CHECK-LABEL: func @reinterpret_cast_no_fold_kdynamic_stride
+//  CHECK-SAME: (%[[ARG:.*]]: memref<2x3xf32>)
+//       CHECK: %[[MIN:.*]] = arith.constant -9223372036854775808
+//       CHECK: %[[RC:.*]] = memref.reinterpret_cast %[[ARG]] to offset: [0], sizes: [1, 2], strides: [%[[MIN]], 1] : memref<2x3xf32> to memref<1x2xf32, strided<[?, 1]>>
+//       CHECK: memref.cast %[[RC]]
+func.func @reinterpret_cast_no_fold_kdynamic_stride(%arg0: memref<2x3xf32>) -> memref<?x?xf32, strided<[?, ?], offset: ?>> {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %c2 = arith.constant 2 : index
+  %min = arith.constant -9223372036854775808 : index
+  %output = memref.reinterpret_cast %arg0 to
+            offset: [%c0], sizes: [%c1, %c2], strides: [%min, %c1]
             : memref<2x3xf32> to memref<?x?xf32, strided<[?, ?], offset: ?>>
   return %output : memref<?x?xf32, strided<[?, ?], offset: ?>>
 }

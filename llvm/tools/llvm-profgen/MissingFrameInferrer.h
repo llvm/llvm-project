@@ -29,7 +29,7 @@ public:
   // Defininig a frame transition from a caller function to the callee function.
   using CallerCalleePair = std::pair<BinaryFunction *, BinaryFunction *>;
 
-  void initialize(const ContextSampleCounterMap *SampleCounters);
+  void initialize(const ContextSampleCounterMap &SampleCounters);
 
   // Given an input `Context`, output `NewContext` with inferred missing tail
   // call frames.
@@ -37,8 +37,6 @@ public:
                           SmallVectorImpl<uint64_t> &NewContext);
 
 private:
-  friend class ProfiledBinary;
-
   // Compute a unique tail call path for a pair of source frame address and
   // target frame address. Append the unique path prefix (not including `To`) to
   // `UniquePath` if exists. Return the whether this's a unqiue tail call
@@ -61,17 +59,17 @@ private:
   uint64_t computeUniqueTailCallPath(BinaryFunction *From, BinaryFunction *To,
                                      SmallVectorImpl<uint64_t> &UniquePath);
 
+  // Compute a unique tail call path from the source function to the target
+  // function as above, with no functions visited before, and cache the result.
+  // A single path found is checked to be the only one.
+  uint64_t searchUniqueTailCallPath(BinaryFunction *From, BinaryFunction *To,
+                                    SmallVectorImpl<uint64_t> &UniquePath);
+
+  // Return whether there is a tail call path to the target function other than
+  // the one through the tail calls in `Path`, from the function of its first.
+  bool hasOtherTailCallPath(ArrayRef<uint64_t> Path, BinaryFunction *To);
+
   ProfiledBinary *Binary;
-
-  // A map of call instructions to their target addresses. This is first
-  // populated with static call edges but then trimmed down to dynamic call
-  // edges based on LBR samples.
-  DenseMap<uint64_t, DenseSet<uint64_t>> CallEdges;
-
-  // A map of tail call instructions to their target addresses. This is first
-  // populated with static call edges but then trimmed down to dynamic call
-  // edges based on LBR samples.
-  DenseMap<uint64_t, DenseSet<uint64_t>> TailCallEdges;
 
   // Dynamic call targets in terms of BinaryFunction for any calls.
   DenseMap<uint64_t, SmallPtrSet<BinaryFunction *, 0>> CallEdgesF;
@@ -92,7 +90,9 @@ private:
 
   DenseSet<BinaryFunction *> Visiting;
 
-  uint32_t CurSearchingDepth = 0;
+  // Number of tail call paths to the target found by the current search, which
+  // stops once it finds more than one.
+  uint64_t NumFoundPaths = 0;
 
 #if LLVM_ENABLE_STATS
   DenseSet<std::pair<uint64_t, uint64_t>> ReachableViaUniquePaths;

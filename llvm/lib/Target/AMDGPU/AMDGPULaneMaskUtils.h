@@ -24,6 +24,7 @@ public:
   const Register VccReg;
   const unsigned AndOpc;
   const unsigned AndTermOpc;
+  const unsigned AndN1SaveExecOpc; // GFX9+ only
   const unsigned AndN2Opc;
   const unsigned AndN2SaveExecOpc;
   const unsigned AndN2TermOpc;
@@ -36,6 +37,7 @@ public:
   const unsigned CSelectOpc;
   const unsigned MovOpc;
   const unsigned MovTermOpc;
+  const unsigned NotOpc;
   const unsigned OrOpc;
   const unsigned OrN2Opc;
   const unsigned OrTermOpc;
@@ -49,6 +51,8 @@ public:
         VccReg(IsWave32 ? AMDGPU::VCC_LO : AMDGPU::VCC),
         AndOpc(IsWave32 ? AMDGPU::S_AND_B32 : AMDGPU::S_AND_B64),
         AndTermOpc(IsWave32 ? AMDGPU::S_AND_B32_term : AMDGPU::S_AND_B64_term),
+        AndN1SaveExecOpc(IsWave32 ? AMDGPU::S_ANDN1_SAVEEXEC_B32
+                                  : AMDGPU::S_ANDN1_SAVEEXEC_B64),
         AndN2Opc(IsWave32 ? AMDGPU::S_ANDN2_B32 : AMDGPU::S_ANDN2_B64),
         AndN2SaveExecOpc(IsWave32 ? AMDGPU::S_ANDN2_SAVEEXEC_B32
                                   : AMDGPU::S_ANDN2_SAVEEXEC_B64),
@@ -66,6 +70,7 @@ public:
         CSelectOpc(IsWave32 ? AMDGPU::S_CSELECT_B32 : AMDGPU::S_CSELECT_B64),
         MovOpc(IsWave32 ? AMDGPU::S_MOV_B32 : AMDGPU::S_MOV_B64),
         MovTermOpc(IsWave32 ? AMDGPU::S_MOV_B32_term : AMDGPU::S_MOV_B64_term),
+        NotOpc(IsWave32 ? AMDGPU::S_NOT_B32 : AMDGPU::S_NOT_B64),
         OrOpc(IsWave32 ? AMDGPU::S_OR_B32 : AMDGPU::S_OR_B64),
         OrN2Opc(IsWave32 ? AMDGPU::S_ORN2_B32 : AMDGPU::S_ORN2_B64),
         OrTermOpc(IsWave32 ? AMDGPU::S_OR_B32_term : AMDGPU::S_OR_B64_term),

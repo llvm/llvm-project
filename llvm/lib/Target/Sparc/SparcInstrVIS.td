@@ -199,6 +199,7 @@ def CMASK32  : VISInstFormat<0b000011111, (outs), (ins I64Regs:$rs2),
 
 def FCHKSM16 : VISInst<0b001000100, "fchksm16">;
 
+let Uses = [FSR], mayRaiseFPException = 1 in {
 def FHADDS   : F3_3<0b10, 0b110100, 0b001100001,
                     (outs FPRegs:$rd), (ins FPRegs:$rs1, FPRegs:$rs2),
                     "fhadds $rs1, $rs2, $rd", []>;
@@ -211,6 +212,8 @@ def FHSUBS   : F3_3<0b10, 0b110100, 0b001100101,
 def FHSUBD   : F3_3<0b10, 0b110100, 0b001100110,
                     (outs DFPRegs:$rd), (ins DFPRegs:$rs1, DFPRegs:$rs2),
                     "fhsubd $rs1, $rs2, $rd", []>;
+} // Uses = [FSR], mayRaiseFPException = 1
+
 def FLCMPS   : VISInstFormat<0b101010001, (outs FCCRegs:$rd),
                      (ins FPRegs:$rs1, FPRegs:$rs2),
                      "flcmps $rd, $rs1, $rs2">;
@@ -220,6 +223,7 @@ def FLCMPD   : VISInstFormat<0b101010010, (outs FCCRegs:$rd),
 
 def FMEAN16  : VISInst<0b001000000, "fmean16">;
 
+let Uses = [FSR], mayRaiseFPException = 1 in {
 def FNADDS   : F3_3<0b10, 0b110100, 0b001010001,
                     (outs FPRegs:$rd), (ins FPRegs:$rs1, FPRegs:$rs2),
                     "fnadds $rs1, $rs2, $rd", []>;
@@ -242,8 +246,24 @@ def FNMULD   : F3_3<0b10, 0b110100, 0b001011010,
 def FNSMULD  : F3_3<0b10, 0b110100, 0b001111001,
                     (outs DFPRegs:$rd), (ins FPRegs:$rs1, FPRegs:$rs2),
                     "fnsmuld $rs1, $rs2, $rd", []>;
+} // Uses = [FSR], mayRaiseFPException = 1
 
 def FPADD64   : VISInst<0b001000010, "fpadd64">;
+def FPSUB64   : VISInst<0b001000110, "fpsub64">;
+
+def FPADDS16  : VISInst<0b001011000, "fpadds16">;
+def FPADDS16S : VISInst<0b001011001, "fpadds16s", FPRegs>;
+def FPADDS32  : VISInst<0b001011010, "fpadds32">;
+def FPADDS32S : VISInst<0b001011011, "fpadds32s", FPRegs>;
+def FPSUBS16  : VISInst<0b001011100, "fpsubs16">;
+def FPSUBS16S : VISInst<0b001011101, "fpsubs16s", FPRegs>;
+def FPSUBS32  : VISInst<0b001011110, "fpsubs32">;
+def FPSUBS32S : VISInst<0b001011111, "fpsubs32s", FPRegs>;
+
+def FPCMPULE8 : VISInstID<0b100100000, "fpcmpule8">;
+def FPCMPUNE8 : VISInstID<0b100100010, "fpcmpune8">;
+def FPCMPUGT8 : VISInstID<0b100101000, "fpcmpugt8">;
+def FPCMPUEQ8 : VISInstID<0b100101010, "fpcmpueq8">;
 
 def FSLL16    : VISInst<0b000100001, "fsll16">;
 def FSRL16    : VISInst<0b000100011, "fsrl16">;

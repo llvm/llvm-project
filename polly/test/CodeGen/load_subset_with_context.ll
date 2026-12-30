@@ -52,5 +52,5 @@ for.inc.3:                                        ; preds = %if.then.3, %if.else
 
 
 ; CHECK:      polly.stmt.if.else.3:
-; CHECK-NEXT:   %polly.access.ath1 = getelementptr float, ptr %ath, i64 %polly.indvar
+; CHECK-NEXT:   %polly.access.ath1 = getelementptr [4 x i8], ptr %ath, i64 %polly.indvar
 ; CHECK-NEXT:   %polly.access.ath1.reload = load float, ptr %polly.access.ath1

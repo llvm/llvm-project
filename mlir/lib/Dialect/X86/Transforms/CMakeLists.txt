@@ -1,9 +1,10 @@
 add_mlir_dialect_library(MLIRX86Transforms
   AVXTranspose.cpp
   LegalizeForLLVMExport.cpp
+  MathRsqrtApproximation.cpp
   VectorContractToFMA.cpp
   VectorContractToPackedTypeDotProduct.cpp
-  VectorContractBF16ToFMA.cpp
+  VectorContract16BitFPToFMA.cpp
   SinkVectorProducerOps.cpp
   ShuffleVectorFMAOps.cpp
   VectorContractToAMXDotProduct.cpp
@@ -11,7 +12,10 @@ add_mlir_dialect_library(MLIRX86Transforms
   VectorContractMultiLevelUnroll.cpp
   PrepareVectorContractLoops.cpp
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRConvertToLLVMInterface>"
+  PUBLIC
   MLIRAffineDialect
   MLIRArithDialect
   MLIRDialectUtils
@@ -19,6 +23,7 @@ add_mlir_dialect_library(MLIRX86Transforms
   MLIRLinalgDialect
   MLIRLLVMCommonConversion
   MLIRLLVMDialect
+  MLIRMathDialect
   MLIRMemRefDialect
   MLIRSCFDialect
   MLIRUBDialect

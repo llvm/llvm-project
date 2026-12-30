@@ -34,9 +34,11 @@
 ; CHECK-NEXT:   safe-stack
 ; CHECK-NEXT:   stack-protector
 ; CHECK-NEXT:   verify
+; CHECK-NEXT: avr-asm-printer-begin
 ; CHECK-NEXT: function
 ; CHECK-NEXT:   machine-function
 ; CHECK-NEXT:     avr-isel
+; CHECK-NEXT:     avr-frame-analyzer
 ; CHECK-NEXT:     finalize-isel
 ; CHECK-NEXT:     early-tailduplication
 ; CHECK-NEXT:     opt-phis
@@ -61,6 +63,7 @@
 ; CHECK-NEXT:     machine-scheduler
 ; CHECK-NEXT:     greedy<all>
 ; CHECK-NEXT:     virt-reg-rewriter
+; CHECK-NEXT:     regalloc-scoring
 ; CHECK-NEXT:     stack-slot-coloring
 ; CHECK-NEXT:     machine-cp
 ; CHECK-NEXT:     machinelicm
@@ -74,6 +77,7 @@
 ; CHECK-NEXT:     tailduplication
 ; CHECK-NEXT:     machine-cp
 ; CHECK-NEXT:     post-ra-pseudos
+; CHECK-NEXT:     avr-expand-pseudo
 ; CHECK-NEXT:     post-RA-sched
 ; CHECK-NEXT:     block-placement
 ; CHECK-NEXT:     fentry-insert
@@ -82,9 +86,11 @@
 ; CHECK-NEXT:     branch-relaxation
 ; CHECK-NEXT:     funclet-layout
 ; CHECK-NEXT:     remove-loads-into-fake-uses
-; CHECK-NEXT:     StackMapLivenessPass
+; CHECK-NEXT:     stackmap-liveness
 ; CHECK-NEXT:     live-debug-values
 ; CHECK-NEXT:     machine-sanmd
 ; CHECK-NEXT:     stack-frame-layout
 ; CHECK-NEXT:     verify
+; CHECK-NEXT:     avr-asm-printer
 ; CHECK-NEXT:   free-machine-function
+; CHECK-NEXT: avr-asm-printer-end

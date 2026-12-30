@@ -11,6 +11,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "RISCV.h"
 #include "RISCVSubtarget.h"
 #include "llvm/CodeGen/GlobalISel/CSEInfo.h"
 #include "llvm/CodeGen/GlobalISel/Combiner.h"
@@ -19,10 +20,15 @@
 #include "llvm/CodeGen/GlobalISel/GIMatchTableExecutorImpl.h"
 #include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunction.h"
+#include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
+#include "llvm/IR/Analysis.h"
+#include "llvm/Support/ErrorHandling.h"
 
 #define GET_GICOMBINER_DEPS
 #include "RISCVGenPreLegalizeGICombiner.inc"
@@ -84,11 +90,11 @@ RISCVPreLegalizerCombinerImpl::RISCVPreLegalizerCombinerImpl(
 // Pass boilerplate
 // ================
 
-class RISCVPreLegalizerCombiner : public MachineFunctionPass {
+class RISCVPreLegalizerCombinerLegacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  RISCVPreLegalizerCombiner();
+  RISCVPreLegalizerCombinerLegacy();
 
   StringRef getPassName() const override { return "RISCVPreLegalizerCombiner"; }
 
@@ -96,12 +102,14 @@ public:
 
   void getAnalysisUsage(AnalysisUsage &AU) const override;
 
-private:
-  RISCVPreLegalizerCombinerImplRuleConfig RuleConfig;
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 } // end anonymous namespace
 
-void RISCVPreLegalizerCombiner::getAnalysisUsage(AnalysisUsage &AU) const {
+void RISCVPreLegalizerCombinerLegacy::getAnalysisUsage(
+    AnalysisUsage &AU) const {
   AU.addRequired<TargetPassConfig>();
   AU.setPreservesCFG();
   getSelectionDAGFallbackAnalysisUsage(AU);
@@ -113,32 +121,32 @@ void RISCVPreLegalizerCombiner::getAnalysisUsage(AnalysisUsage &AU) const {
   MachineFunctionPass::getAnalysisUsage(AU);
 }
 
-RISCVPreLegalizerCombiner::RISCVPreLegalizerCombiner()
-    : MachineFunctionPass(ID) {
-  if (!RuleConfig.parseCommandLineOption())
-    report_fatal_error("Invalid rule identifier");
-}
+RISCVPreLegalizerCombinerLegacy::RISCVPreLegalizerCombinerLegacy()
+    : MachineFunctionPass(ID) {}
 
-bool RISCVPreLegalizerCombiner::runOnMachineFunction(MachineFunction &MF) {
+static bool
+runVPreLegalizerCombiner(MachineFunction &MF, function_ref<bool()> ShouldSkip,
+                         function_ref<GISelCSEInfo *()> GetCSEInfo,
+                         function_ref<GISelValueTracking *()> GetVT,
+                         function_ref<MachineDominatorTree *()> GetMDT) {
   if (MF.getProperties().hasFailedISel())
     return false;
-  auto &TPC = getAnalysis<TargetPassConfig>();
-
-  // Enable CSE.
-  GISelCSEAnalysisWrapper &Wrapper =
-      getAnalysis<GISelCSEAnalysisWrapperPass>().getCSEWrapper();
-  auto *CSEInfo = &Wrapper.get(TPC.getCSEConfig());
 
   const RISCVSubtarget &ST = MF.getSubtarget<RISCVSubtarget>();
+  RISCVPreLegalizerCombinerImplRuleConfig RuleConfig;
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().riscvprelegalizercombiner_only_enable_rule))
+    reportFatalUsageError("Invalid rule identifier");
+
+  GISelCSEInfo *CSEInfo = GetCSEInfo();
+
   const auto *LI = ST.getLegalizerInfo();
 
   const Function &F = MF.getFunction();
   bool EnableOpt =
-      MF.getTarget().getOptLevel() != CodeGenOptLevel::None && !skipFunction(F);
-  GISelValueTracking *VT =
-      &getAnalysis<GISelValueTrackingAnalysisLegacy>().get(MF);
-  MachineDominatorTree *MDT =
-      &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
+      MF.getTarget().getOptLevel() != CodeGenOptLevel::None && !ShouldSkip();
+  GISelValueTracking *VT = GetVT();
+  MachineDominatorTree *MDT = GetMDT();
   CombinerInfo CInfo(/*AllowIllegalOps*/ true, /*ShouldLegalizeIllegal*/ false,
                      /*LegalizerInfo*/ nullptr, EnableOpt, F.hasOptSize(),
                      F.hasMinSize());
@@ -153,17 +161,56 @@ bool RISCVPreLegalizerCombiner::runOnMachineFunction(MachineFunction &MF) {
   return Impl.combineMachineInstrs();
 }
 
-char RISCVPreLegalizerCombiner::ID = 0;
-INITIALIZE_PASS_BEGIN(RISCVPreLegalizerCombiner, DEBUG_TYPE,
-                      "Combine RISC-V machine instrs before legalization", false,
-                      false)
+char RISCVPreLegalizerCombinerLegacy::ID = 0;
+INITIALIZE_PASS_BEGIN(RISCVPreLegalizerCombinerLegacy, DEBUG_TYPE,
+                      "Combine RISC-V machine instrs before legalization",
+                      false, false)
 INITIALIZE_PASS_DEPENDENCY(TargetPassConfig)
 INITIALIZE_PASS_DEPENDENCY(GISelValueTrackingAnalysisLegacy)
 INITIALIZE_PASS_DEPENDENCY(GISelCSEAnalysisWrapperPass)
-INITIALIZE_PASS_END(RISCVPreLegalizerCombiner, DEBUG_TYPE,
+INITIALIZE_PASS_END(RISCVPreLegalizerCombinerLegacy, DEBUG_TYPE,
                     "Combine RISC-V machine instrs before legalization", false,
                     false)
 
-FunctionPass *llvm::createRISCVPreLegalizerCombiner() {
-  return new RISCVPreLegalizerCombiner();
+FunctionPass *llvm::createRISCVPreLegalizerCombinerLegacyPass() {
+  return new RISCVPreLegalizerCombinerLegacy();
+}
+
+bool RISCVPreLegalizerCombinerLegacy::runOnMachineFunction(
+    MachineFunction &MF) {
+  return runVPreLegalizerCombiner(
+      MF, [&]() { return skipFunction(MF.getFunction()); },
+      [&]() {
+        TargetPassConfig &TPC = getAnalysis<TargetPassConfig>();
+        GISelCSEAnalysisWrapper &Wrapper =
+            getAnalysis<GISelCSEAnalysisWrapperPass>().getCSEWrapper();
+        return &Wrapper.get(TPC.getCSEConfig());
+      },
+      [&]() {
+        return &getAnalysis<GISelValueTrackingAnalysisLegacy>().get(MF);
+      },
+      [&]() {
+        return &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
+      });
+}
+
+PreservedAnalyses
+RISCVPreLegalizerCombinerPass::run(MachineFunction &MF,
+                                   MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+  bool Changed = runVPreLegalizerCombiner(
+      MF,
+      [&]() {
+        return MF.getFunction().hasOptNone() ||
+               shouldSkipOptimizationForOptBisect(MF.getFunction());
+      },
+      [&]() { return MFAM.getResult<GISelCSEAnalysis>(MF).get(); },
+      [&]() { return &MFAM.getResult<GISelValueTrackingAnalysis>(MF); },
+      [&]() { return &MFAM.getResult<MachineDominatorTreeAnalysis>(MF); });
+  if (!Changed)
+    return PreservedAnalyses::all();
+  return getMachineFunctionPassPreservedAnalyses()
+      .preserveSet<CFGAnalyses>()
+      .preserve<GISelCSEAnalysis>()
+      .preserve<GISelValueTrackingAnalysis>();
 }

@@ -71,6 +71,21 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  daddf128_test
+  NEED_MPFR_F128
+  SUITE
+    libc-math-tests
+  SRCS
+    daddf128_test.cpp
+  HDRS
+    AddTest.h
+  DEPENDS
+    libc.src.math.daddf128
+    libc.src.__support.FPUtil.float128
+    libc.src.__support.FPUtil.fp_bits
+)
+
+add_fp_unittest(
   daddl_test
   NEED_MPFR
   SUITE
@@ -81,6 +96,19 @@ add_fp_unittest(
     AddTest.h
   DEPENDS
     libc.src.math.daddl
+)
+
+add_fp_unittest(
+  sinbf16_test
+  NEED_MPFR
+  SUITE
+    libc-math-tests
+  SRCS
+    sinbf16_test.cpp
+  DEPENDS
+    libc.src.math.sinbf16
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.bfloat16
 )
 
 add_fp_unittest(
@@ -151,6 +179,7 @@ add_fp_unittest(
   DEPENDS
     libc.src.math.sin
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.optimization
 )
 
 add_fp_unittest(
@@ -179,6 +208,7 @@ add_fp_unittest(
   DEPENDS
     libc.src.math.sincos
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.optimization
 )
 
 add_fp_unittest(
@@ -311,8 +341,9 @@ add_fp_unittest(
   HDRS
     FAbsTest.h
   DEPENDS
-    libc.src.math.fabsf16
+    libc.src.__support.FPUtil.float16
     libc.src.__support.FPUtil.fp_bits
+    libc.src.math.fabsf16
 )
 
 add_fp_unittest(
@@ -825,7 +856,6 @@ add_fp_unittest(
     RoundToIntegerTest.h
   DEPENDS
     libc.hdr.fenv_macros
-    libc.src.errno.errno
     libc.src.math.lround
     libc.src.__support.CPP.algorithm
     libc.src.__support.FPUtil.fenv_impl
@@ -843,7 +873,6 @@ add_fp_unittest(
     RoundToIntegerTest.h
   DEPENDS
     libc.hdr.fenv_macros
-    libc.src.errno.errno
     libc.src.math.lroundf
     libc.src.__support.CPP.algorithm
     libc.src.__support.FPUtil.fenv_impl
@@ -861,7 +890,6 @@ add_fp_unittest(
     RoundToIntegerTest.h
   DEPENDS
     libc.hdr.fenv_macros
-    libc.src.errno.errno
     libc.src.math.lroundl
     libc.src.__support.CPP.algorithm
     libc.src.__support.FPUtil.fenv_impl
@@ -879,7 +907,6 @@ add_fp_unittest(
     RoundToIntegerTest.h
   DEPENDS
     libc.hdr.fenv_macros
-    libc.src.errno.errno
     libc.src.math.lroundf16
     libc.src.__support.CPP.algorithm
     libc.src.__support.FPUtil.fenv_impl
@@ -897,7 +924,6 @@ add_fp_unittest(
     RoundToIntegerTest.h
   DEPENDS
     libc.hdr.fenv_macros
-    libc.src.errno.errno
     libc.src.math.lroundbf16
     libc.src.__support.CPP.algorithm
     libc.src.__support.FPUtil.bfloat16
@@ -916,7 +942,6 @@ add_fp_unittest(
     RoundToIntegerTest.h
   DEPENDS
     libc.hdr.fenv_macros
-    libc.src.errno.errno
     libc.src.math.llround
     libc.src.__support.CPP.algorithm
     libc.src.__support.FPUtil.fenv_impl
@@ -934,7 +959,6 @@ add_fp_unittest(
     RoundToIntegerTest.h
   DEPENDS
     libc.hdr.fenv_macros
-    libc.src.errno.errno
     libc.src.math.llroundf
     libc.src.__support.CPP.algorithm
     libc.src.__support.FPUtil.fenv_impl
@@ -952,7 +976,6 @@ add_fp_unittest(
     RoundToIntegerTest.h
   DEPENDS
     libc.hdr.fenv_macros
-    libc.src.errno.errno
     libc.src.math.llroundl
     libc.src.__support.CPP.algorithm
     libc.src.__support.FPUtil.fenv_impl
@@ -970,7 +993,6 @@ add_fp_unittest(
     RoundToIntegerTest.h
   DEPENDS
     libc.hdr.fenv_macros
-    libc.src.errno.errno
     libc.src.math.llroundf16
     libc.src.__support.CPP.algorithm
     libc.src.__support.FPUtil.fenv_impl
@@ -988,7 +1010,6 @@ add_fp_unittest(
     RoundToIntegerTest.h
   DEPENDS
     libc.hdr.fenv_macros
-    libc.src.errno.errno
     libc.src.math.llroundbf16
     libc.src.__support.CPP.algorithm
     libc.src.__support.FPUtil.bfloat16
@@ -1346,12 +1367,17 @@ add_fp_unittest(
   DEPENDS
     libc.hdr.errno_macros
     libc.hdr.fenv_macros
-    libc.src.errno.errno
+    libc.hdr.math_macros
+    libc.hdr.stdint_proxy
     libc.src.math.expf
     libc.src.__support.math.expf_double_eval
     libc.src.__support.math.expf_float_eval
     libc.src.__support.math.expf_integer_eval
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.rounding_mode
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.optimization
+    libc.src.__support.macros.properties.cpu_features
 )
 
 add_fp_unittest(
@@ -1403,12 +1429,16 @@ add_fp_unittest(
   DEPENDS
     libc.hdr.errno_macros
     libc.hdr.fenv_macros
-    libc.src.errno.errno
+    libc.hdr.math_macros
+    libc.hdr.stdint_proxy
     libc.src.math.exp2f
     libc.src.__support.math.exp2f_double_eval
     libc.src.__support.math.exp2f_float_eval
     libc.src.__support.math.exp2f_integer_eval
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.rounding_mode
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.optimization
 )
 
 add_fp_unittest(
@@ -1442,7 +1472,6 @@ add_fp_unittest(
   SRCS
     exp2m1f_test.cpp
   DEPENDS
-    libc.src.errno.errno
     libc.src.math.exp2m1f
     libc.src.__support.CPP.array
     libc.src.__support.FPUtil.fp_bits
@@ -1467,8 +1496,13 @@ add_fp_unittest(
   SRCS
     exp10_test.cpp
   DEPENDS
+    libc.hdr.fenv_macros
+    libc.hdr.stdint_proxy
     libc.src.math.exp10
+    libc.src.__support.math.exp10_double_eval
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.optimization
 )
 
 add_fp_unittest(
@@ -1481,11 +1515,16 @@ add_fp_unittest(
   DEPENDS
     libc.hdr.errno_macros
     libc.hdr.fenv_macros
-    libc.src.errno.errno
+    libc.hdr.math_macros
+    libc.hdr.stdint_proxy
     libc.src.math.exp10f
     libc.src.__support.math.exp10f_double_eval
     libc.src.__support.math.exp10f_float_eval
+    libc.src.__support.math.exp10f_integer_eval
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.rounding_mode
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.optimization
 )
 
 add_fp_unittest(
@@ -1519,7 +1558,6 @@ add_fp_unittest(
     exp10m1f_test.cpp
   DEPENDS
     libc.hdr.math_macros
-    libc.src.errno.errno
     libc.src.math.exp10m1f
     libc.src.__support.CPP.array
     libc.src.__support.FPUtil.fp_bits
@@ -1757,6 +1795,22 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  ldexpf128_test
+  NEED_MPFR_F128
+  SUITE
+    libc-math-tests
+  SRCS
+    ldexpf128_test.cpp
+  HDRS
+    LdExpTest.h
+  DEPENDS
+    libc.src.math.ldexpf128
+    libc.src.__support.FPUtil.float128
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.normal_float
+)
+
+add_fp_unittest(
   logb_test
   SUITE
     libc-math-tests
@@ -1844,6 +1898,21 @@ add_fp_unittest(
   DEPENDS
     libc.src.math.modfl
     libc.src.__support.FPUtil.basic_operations
+    libc.src.__support.FPUtil.nearest_integer_operations
+)
+
+add_fp_unittest(
+  modff128_test
+  SUITE
+    libc-math-tests
+  SRCS
+    modff128_test.cpp
+  HDRS
+    ModfTest.h
+  DEPENDS
+    libc.src.math.modff128
+    libc.src.__support.FPUtil.basic_operations
+    libc.src.__support.FPUtil.float128
     libc.src.__support.FPUtil.nearest_integer_operations
 )
 
@@ -2029,6 +2098,18 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  rsqrtbf16_test
+  NEED_MPFR
+  SUITE
+    libc-math-tests
+  SRCS
+    rsqrtbf16_test.cpp
+  DEPENDS
+    libc.src.math.rsqrtbf16
+    libc.src.__support.FPUtil.bfloat16
+)
+
+add_fp_unittest(
   sqrtf16_test
   NEED_MPFR
   SUITE
@@ -2190,15 +2271,37 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  remquof128_test
+  NEED_MPFR_F128
+  SUITE
+    libc-math-tests
+  SRCS
+    remquof128_test.cpp
+  HDRS
+    RemQuoTest.h
+  DEPENDS
+    libc.src.math.remquof128
+    libc.src.__support.CPP.algorithm
+    libc.src.__support.FPUtil.basic_operations
+    libc.src.__support.FPUtil.float128
+    libc.src.__support.FPUtil.fp_bits
+)
+
+add_fp_unittest(
   hypotf_test
   NEED_MPFR
   SUITE
     libc-math-tests
   SRCS
     hypotf_test.cpp
+  HDRS
+    HypotTest.h
+    hypotf_hard_to_round.h
   DEPENDS
     libc.src.math.hypotf
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.math.hypotf_double_eval
+    libc.src.__support.math.hypotf_integer_eval
 )
 
 add_fp_unittest(
@@ -2208,9 +2311,13 @@ add_fp_unittest(
     libc-math-tests
   SRCS
     hypot_test.cpp
+  HDRS
+    HypotTest.h
   DEPENDS
     libc.src.math.hypot
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.math.hypot_double_eval
+    libc.src.__support.math.hypot_integer_eval
 )
 
 add_fp_unittest(
@@ -2365,6 +2472,7 @@ add_fp_unittest(
   DEPENDS
     libc.src.math.tan
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.optimization
 )
 
 add_fp_unittest(
@@ -2387,7 +2495,6 @@ add_fp_unittest(
   SRCS
     expm1f_test.cpp
   DEPENDS
-    libc.src.errno.errno
     libc.src.math.expm1f
     libc.src.__support.FPUtil.fp_bits
 )
@@ -2423,8 +2530,10 @@ add_fp_unittest(
   SRCS
     logf_test.cpp
   DEPENDS
+    libc.hdr.fenv_macros
     libc.src.math.logf
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.math.logf_double_eval
 )
 
 add_fp_unittest(
@@ -2436,6 +2545,19 @@ add_fp_unittest(
     logf16_test.cpp
   DEPENDS
     libc.src.math.logf16
+)
+
+add_fp_unittest(
+  log10p1bf16_test
+  NEED_MPFR
+  SUITE
+    libc-math-tests
+  SRCS
+    log10p1bf16_test.cpp
+  DEPENDS
+    libc.src.math.log10p1bf16
+    libc.src.__support.FPUtil.bfloat16
+    libc.src.__support.FPUtil.fp_bits
 )
 
 add_fp_unittest(
@@ -2470,9 +2592,10 @@ add_fp_unittest(
   SRCS
     log2f_test.cpp
   DEPENDS
-    libc.src.errno.errno
+    libc.hdr.fenv_macros
     libc.src.math.log2f
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.math.log2f_double_eval
 )
 
 add_fp_unittest(
@@ -2506,8 +2629,10 @@ add_fp_unittest(
   SRCS
     log10f_test.cpp
   DEPENDS
+    libc.hdr.fenv_macros
     libc.src.math.log10f
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.math.log10f_double_eval
 )
 
 add_fp_unittest(
@@ -2563,8 +2688,10 @@ add_fp_unittest(
   SRCS
     log1pf_test.cpp
   DEPENDS
+    libc.hdr.fenv_macros
     libc.src.math.log1pf
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.math.log1pf_double_eval
 )
 
 add_fp_unittest(
@@ -2579,6 +2706,7 @@ add_fp_unittest(
     libc.hdr.errno_macros
     libc.src.math.fmodf
     libc.src.__support.FPUtil.basic_operations
+    libc.src.__support.FPUtil.cast
     libc.src.__support.FPUtil.nearest_integer_operations
 )
 
@@ -2594,6 +2722,7 @@ add_fp_unittest(
     libc.hdr.errno_macros
     libc.src.math.fmod
     libc.src.__support.FPUtil.basic_operations
+    libc.src.__support.FPUtil.cast
     libc.src.__support.FPUtil.nearest_integer_operations
 )
 
@@ -2646,6 +2775,18 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  coshbf16_test
+  NEED_MPFR
+  SUITE
+    libc-math-tests
+  SRCS
+    coshbf16_test.cpp
+  DEPENDS
+    libc.src.math.coshbf16
+    libc.src.__support.FPUtil.bfloat16
+)
+
+add_fp_unittest(
   coshf16_test
   NEED_MPFR
   SUITE
@@ -2686,6 +2827,19 @@ add_fp_unittest(
     libc.src.math.sinhf
     libc.src.__support.CPP.array
     libc.src.__support.FPUtil.fp_bits
+)
+
+add_fp_unittest(
+  sinhbf16_test
+  NEED_MPFR
+  SUITE
+    libc-math-tests
+  SRCS
+    sinhbf16_test.cpp
+  DEPENDS
+    libc.src.math.sinhbf16
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.bfloat16
 )
 
 add_fp_unittest(
@@ -2837,6 +2991,19 @@ add_fp_unittest(
     libc.hdr.errno_macros
     libc.src.math.acoshf
     libc.src.__support.FPUtil.fp_bits
+)
+
+add_fp_unittest(
+  acoshbf16_test
+  NEED_MPFR
+  SUITE
+    libc-math-tests
+  SRCS
+    acoshbf16_test.cpp
+  DEPENDS
+    libc.src.math.acoshbf16
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.bfloat16
 )
 
 add_fp_unittest(
@@ -3023,6 +3190,7 @@ add_fp_unittest(
   DEPENDS
     libc.src.math.atan
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.optimization
 )
 
 add_fp_unittest(
@@ -3105,6 +3273,23 @@ add_fp_unittest(
     ScalbnTest.h
   DEPENDS
     libc.src.math.scalbnf128
+    libc.src.__support.FPUtil.float128
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.normal_float
+)
+
+add_fp_unittest(
+  scalblnf128_test
+  NEED_MPFR_F128
+  SUITE
+    libc-math-tests
+  SRCS
+    scalblnf128_test.cpp
+  HDRS
+    ScalbnTest.h
+  DEPENDS
+    libc.src.math.scalblnf128
+    libc.src.__support.FPUtil.float128
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.normal_float
 )
@@ -3153,7 +3338,13 @@ add_fp_unittest(
   SRCS
     pow_test.cpp
   DEPENDS
+    libc.hdr.stdint_proxy
     libc.src.math.pow
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.optimization
+    libc.src.__support.math.pow_double_eval
+    libc.src.__support.math.pow_double_eval_fast
 )
 
 add_fp_unittest(
@@ -3191,6 +3382,7 @@ add_fp_unittest(
     atan2f16_test.cpp
   DEPENDS
     libc.src.math.atan2f16
+    libc.src.__support.FPUtil.cast
     libc.src.__support.FPUtil.fp_bits
 )
 
@@ -3549,6 +3741,22 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  dmulf128_test
+  NEED_MPFR_F128
+  SUITE
+    libc-math-tests
+  SRCS
+    dmulf128_test.cpp
+  HDRS
+    MulTest.h
+  DEPENDS
+    libc.src.math.dmulf128
+    libc.src.__support.FPUtil.float128
+    libc.src.stdlib.rand
+    libc.src.stdlib.srand
+)
+
+add_fp_unittest(
   f16mul_test
   NEED_MPFR
   SUITE
@@ -3607,6 +3815,21 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  ddivf128_test
+  NEED_MPFR_F128
+  SUITE
+    libc-math-tests
+  SRCS
+    ddivf128_test.cpp
+  HDRS
+    DivTest.h
+  DEPENDS
+    libc.src.math.ddivf128
+    libc.src.__support.FPUtil.float128
+    libc.src.__support.FPUtil.fp_bits
+)
+
+add_fp_unittest(
   dfmal_test
   NEED_MPFR
   SUITE
@@ -3619,6 +3842,21 @@ add_fp_unittest(
     libc.src.math.dfmal
     libc.src.stdlib.rand
     libc.src.stdlib.srand
+)
+
+add_fp_unittest(
+  dsubf128_test
+  NEED_MPFR_F128
+  SUITE
+    libc-math-tests
+  SRCS
+    dsubf128_test.cpp
+  HDRS
+    SubTest.h
+  DEPENDS
+    libc.src.math.dsubf128
+    libc.src.__support.FPUtil.float128
+    libc.src.__support.FPUtil.fp_bits
 )
 
 add_fp_unittest(

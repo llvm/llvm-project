@@ -127,6 +127,7 @@ struct MLIRToLLVMPassPipelineConfig : public FlangEPCallBacks {
     DebugInfo = opts.getDebugInfo();
     AliasAnalysis = opts.AliasAnalysis;
     FramePointerKind = opts.getFramePointer();
+    UnwindTables = llvm::UWTableKind(opts.UnwindTables);
     // The logic for setting these attributes is intended to match the logic
     // used in Clang.
     NoInfsFPMath = mathOpts.getNoHonorInfs();
@@ -149,11 +150,14 @@ struct MLIRToLLVMPassPipelineConfig : public FlangEPCallBacks {
     DwarfVersion = opts.DwarfVersion;
     SplitDwarfFile = opts.SplitDwarfFile;
     DwarfDebugFlags = opts.DwarfDebugFlags;
+    DebugNameTable = opts.getDebugNameTable();
+    CompensatedSum = opts.CompensatedSum;
   }
 
   llvm::OptimizationLevel OptLevel; ///< optimisation level
   /// Enable HLFIR optimizations; expensive ones still require O3.
   bool optimizeArrayExpression;
+  bool CompensatedSum = false; ///< Preserve compensated real/complex SUM.
   bool StackArrays = false; ///< convert memory allocations to alloca.
   bool EnableSafeTrampoline{false}; ///< Use runtime trampoline pool (W^X).
   bool Underscoring = true; ///< add underscores to function names.
@@ -164,6 +168,8 @@ struct MLIRToLLVMPassPipelineConfig : public FlangEPCallBacks {
       llvm::codegenoptions::NoDebugInfo; ///< Debug info generation.
   llvm::FramePointerKind FramePointerKind =
       llvm::FramePointerKind::None; ///< Add frame pointer to functions.
+  llvm::UWTableKind UnwindTables =
+      llvm::UWTableKind::None; ///< Add unwind tables to functions.
   unsigned VScaleMin = 0; ///< SVE vector range minimum.
   unsigned VScaleMax = 0; ///< SVE vector range maximum.
   bool NoInfsFPMath = false; ///< Set ninf flag for instructions.
@@ -198,6 +204,9 @@ struct MLIRToLLVMPassPipelineConfig : public FlangEPCallBacks {
   int32_t DwarfVersion = 0; ///< Version of DWARF debug info to generate
   std::string SplitDwarfFile = ""; ///< File name for the split debug info
   std::string DwarfDebugFlags = ""; ///< Debug flags to append to DWARF producer
+  Fortran::frontend::CodeGenOptions::DebugNameTableKind DebugNameTable =
+      Fortran::frontend::CodeGenOptions::DebugNameTableKind::
+          None; ///< Name table to emit in the debug info
   Fortran::common::FPMaxminBehavior fpMaxminBehavior =
       Fortran::common::FPMaxminBehavior::Legacy;
 };

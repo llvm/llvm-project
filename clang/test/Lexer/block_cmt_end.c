@@ -1,9 +1,10 @@
 /*
-  RUN: %clang_cc1 -E -ftrigraphs %s | grep bar
-  RUN: %clang_cc1 -E -ftrigraphs %s | grep foo
-  RUN: %clang_cc1 -E -ftrigraphs %s | not grep qux
-  RUN: %clang_cc1 -E -ftrigraphs %s | not grep xyz
+  RUN: %clang_cc1 -E -ftrigraphs %s | FileCheck --implicit-check-not=qux --implicit-check-not=xyz %s
   RUN: %clang_cc1 -fsyntax-only -ftrigraphs -verify %s  
+
+CHECK: bar
+CHECK: foo
+
 */
 
 // This is a simple comment, /*/ does not end a comment, the trailing */ does.
