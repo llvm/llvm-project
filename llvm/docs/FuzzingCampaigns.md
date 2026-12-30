@@ -118,28 +118,27 @@ make the list complete.
 
 ## Campaign thread template
 
-You can use the following outline for the initial post:
+You can use the following outline for the initial post. Use the first line as
+the thread title and the rest as the post body:
 
-```text
-[fuzzing-campaign] <short name> — <goal>
+```markdown
+[fuzzing-campaign] `<short name>` — `<goal>`
 
-Reporter / contact:
-Goals and scope:
-Components covered:
-Input constraints and exclusions:
-Testing method and oracle:
-llvm-project commit:
-AI involvement:
-Findings list:
-
-Proposed criteria:
-(a) ...
-(b) ...
-(c) ...
-
-Proposed initial batch and filing pace:
-Known false-positive classes or other notes:
-Related campaigns and prior reports:
+- **Reporter / contact:**
+- **Goals and scope:**
+- **Components covered:**
+- **Input constraints and exclusions:**
+- **Testing method and oracle:**
+- **`llvm-project` commit:**
+- **AI involvement:**
+- **Findings list:**
+- **Proposed criteria:**
+  - (a) ...
+  - (b) ...
+  - (c) ...
+- **Proposed initial batch and filing pace:**
+- **Known false-positive classes or other notes:**
+- **Related campaigns and prior reports:**
 ```
 
 ## See also
