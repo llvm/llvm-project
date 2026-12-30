@@ -35,10 +35,10 @@ define i64 @test_R_output(ptr %p) {
 ; CHECK-NEXT:    # %ind
 ; CHECK-NEXT:    # Label of block must be emitted
 ; CHECK-NEXT:    .cfi_restore_state
-; CHECK-NEXT:    lw a2, 0(sp) # 4-byte Folded Reload
-; CHECK-NEXT:    lw a3, 4(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    sw a0, 0(sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    sw a1, 4(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lw a2, 0(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    lw a3, 4(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    mv a1, a3
 ; CHECK-NEXT:    mv a0, a2
 ; CHECK-NEXT:    xori a0, a0, 1
@@ -99,10 +99,10 @@ define void @test_R_output_to_call(i64 %x, i32 %a, i32 %b) {
 ; CHECK-NEXT:    # %ind
 ; CHECK-NEXT:    # Label of block must be emitted
 ; CHECK-NEXT:    .cfi_restore_state
-; CHECK-NEXT:    lw a4, 12(sp) # 4-byte Folded Reload
-; CHECK-NEXT:    lw a5, 16(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    sw a0, 12(sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    sw a1, 16(sp) # 4-byte Folded Spill
+; CHECK-NEXT:    lw a4, 12(sp) # 4-byte Folded Reload
+; CHECK-NEXT:    lw a5, 16(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    lw a1, 8(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    lw a0, 4(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    mv a2, a4
