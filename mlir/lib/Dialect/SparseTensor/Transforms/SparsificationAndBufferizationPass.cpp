@@ -42,6 +42,14 @@ static bool containsSparseTensor(TypeRange types) {
   return false;
 }
 
+static bool containsNonMemRefElement(TypeRange types) {
+  for (Type t : types)
+    if (auto tensorType = dyn_cast<TensorType>(t))
+      if (!BaseMemRefType::isValidElementType(tensorType.getElementType()))
+        return true;
+  return false;
+}
+
 /// A pass that lowers tensor ops to memref ops, regardless of whether they are
 /// dense or sparse.
 ///
@@ -123,6 +131,27 @@ public:
   }
 
   void runOnOperation() override {
+    WalkResult preflight = getOperation()->walk([&](Operation *op) {
+      if (containsNonMemRefElement(TypeRange(op->getResults())) ||
+          containsNonMemRefElement(TypeRange(op->getOperands()))) {
+        op->emitError(
+            "cannot bufferize tensor with invalid memref element type");
+        return WalkResult::interrupt();
+      }
+      if (auto funcOp = dyn_cast<func::FuncOp>(op)) {
+        FunctionType funcType = funcOp.getFunctionType();
+        if (containsNonMemRefElement(funcType.getInputs()) ||
+            containsNonMemRefElement(funcType.getResults())) {
+          op->emitError(
+            "cannot bufferize tensor with invalid memref element type");
+          return WalkResult::interrupt();
+        }
+      }
+      return WalkResult::advance();
+    });
+    if (preflight.wasInterrupted())
+      return signalPassFailure();
+
     // Overrides the default emit strategy using user-provided value.
     this->sparsificationOptions.sparseEmitStrategy = sparseEmitStrategy;
 
@@ -225,9 +254,12 @@ mlir::getBufferizationOptionsForSparsification(bool analysisOnly) {
   options.unknownTypeConverterFn = [](TensorLikeType tensorType,
                                       Attribute memorySpace,
                                       const BufferizationOptions &options) {
+    auto concreteTensorType = cast<TensorType>(tensorType);
+    if (!BaseMemRefType::isValidElementType(
+            concreteTensorType.getElementType()))
+      return bufferization::BufferLikeType();
     return cast<bufferization::BufferLikeType>(
-        getMemRefTypeWithStaticIdentityLayout(cast<TensorType>(tensorType),
-                                              memorySpace));
+        getMemRefTypeWithStaticIdentityLayout(concreteTensorType, memorySpace));
   };
   if (analysisOnly) {
     options.testAnalysisOnly = true;
