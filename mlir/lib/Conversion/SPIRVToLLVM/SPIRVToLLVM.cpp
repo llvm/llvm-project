@@ -247,6 +247,8 @@ static std::optional<Type> convertArrayType(spirv::ArrayType type,
     return std::nullopt;
 
   uint64_t numElements = type.getNumElements();
+  if (numElements == std::numeric_limits<uint64_t>::max())
+    numElements = 0;
   return LLVM::LLVMArrayType::get(llvmElementType, numElements);
 }
 
