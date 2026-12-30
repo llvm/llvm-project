@@ -642,14 +642,22 @@ def ACCComputeLowering
        `acc.compute_region`.
 
     Each compute construct with a file location also gets the kernel name
-    `<function symbol>_<line>` in `kernel_func_name` of its
-    `acc.compute_region`.
+    `<function symbol><line><suffix>` in `kernel_func_name` of its
+    `acc.compute_region`. The suffix is set by `kernel-name-suffix`. For code
+    that was inlined into the function, the line is the one of the outermost
+    call site.
   }];
   let dependentDialects = [
     "mlir::arith::ArithDialect",
     "mlir::scf::SCFDialect"
   ];
-  let options = [ AccDeviceTypeOption ];
+  let options = [
+    AccDeviceTypeOption,
+    Option<"kernelNameSuffix", "kernel-name-suffix", "std::string",
+           /*default=*/"\"_gpu\"",
+           "Suffix added to the kernel names, which are made of the function "
+           "symbol and the line of the compute construct">
+  ];
 }
 
 def ACCRoutineLowering : OpenACCPass<"acc-routine-lowering", "mlir::ModuleOp"> {

@@ -271,7 +271,6 @@ emitWaitClause(OpTy op, DeviceType deviceType, Value asyncQueue,
   return emitWaitCall(op.getLoc(), waitValues, asyncQueue, rewriter,
                       globalSymbolRegion, symbolTable, config);
 }
-
 } // namespace acc
 } // namespace mlir
 

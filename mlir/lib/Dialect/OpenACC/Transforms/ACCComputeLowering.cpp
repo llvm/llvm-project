@@ -450,9 +450,11 @@ template <typename ComputeConstructT>
 class ComputeOpConversion : public OpRewritePattern<ComputeConstructT> {
 public:
   ComputeOpConversion(MLIRContext *ctx, const ACCToGPUMappingPolicy &policy,
-                      DeviceType deviceType, const SizedLevelMap &sizedLevelMap)
+                      DeviceType deviceType, const SizedLevelMap &sizedLevelMap,
+                      StringRef kernelNameSuffix)
       : OpRewritePattern<ComputeConstructT>(ctx), policy(policy),
-        deviceType(deviceType), sizedLevelMap(sizedLevelMap) {}
+        deviceType(deviceType), sizedLevelMap(sizedLevelMap),
+        kernelNameSuffix(kernelNameSuffix) {}
 
   LogicalResult matchAndRewrite(ComputeConstructT computeOp,
                                 PatternRewriter &rewriter) const override {
@@ -495,12 +497,13 @@ private:
       return {};
     return FlatSymbolRefAttr::get(
         computeOp.getContext(),
-        (func.getName() + Twine(fileLoc->getLine())).str());
+        (func.getName() + Twine(fileLoc->getLine()) + kernelNameSuffix).str());
   }
 
   const ACCToGPUMappingPolicy &policy;
   DeviceType deviceType;
   const SizedLevelMap &sizedLevelMap;
+  StringRef kernelNameSuffix;
 };
 
 //===----------------------------------------------------------------------===//
@@ -542,7 +545,7 @@ public:
     computePatterns
         .insert<ComputeOpConversion<ParallelOp>, ComputeOpConversion<KernelsOp>,
                 ComputeOpConversion<SerialOp>>(context, policy, deviceType,
-                                               sizedLevelMap);
+                                               sizedLevelMap, kernelNameSuffix);
     if (failed(applyPatternsGreedily(op, std::move(computePatterns))))
       return signalPassFailure();
   }
