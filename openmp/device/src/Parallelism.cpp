@@ -288,7 +288,8 @@ __kmpc_parallel_60(IdentTy *ident, int32_t, int32_t if_expr,
 
   // Set to true for workers participating in the parallel region.
   uint32_t TId = mapping::getThreadIdInBlock();
-  bool ThreadIsActive = TId < state::getEffectivePTeamSize();
+  bool ThreadIsActive =
+      TId < static_cast<uint32_t>(state::getEffectivePTeamSize());
   return ThreadIsActive;
 }
 

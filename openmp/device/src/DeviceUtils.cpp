@@ -31,16 +31,18 @@ int32_t utils::shuffle(uint64_t Mask, int32_t Var, int32_t SrcLane,
 }
 
 int32_t utils::shuffleDown(uint64_t Mask, int32_t Var, uint32_t Delta,
-                           int32_t Width) {
-  int32_t Self = mapping::getThreadIdInWarp();
-  int32_t Index = (Delta + (Self & (Width - 1))) >= Width ? Self : Self + Delta;
+                           uint32_t Width) {
+  uint32_t Self = mapping::getThreadIdInWarp();
+  uint32_t Index =
+      (Delta + (Self & (Width - 1))) >= Width ? Self : Self + Delta;
   return __gpu_shuffle_idx_u64(Mask, Index, Var, Width);
 }
 
 int64_t utils::shuffleDown(uint64_t Mask, int64_t Var, uint32_t Delta,
-                           int32_t Width) {
-  int32_t Self = mapping::getThreadIdInWarp();
-  int32_t Index = (Delta + (Self & (Width - 1))) >= Width ? Self : Self + Delta;
+                           uint32_t Width) {
+  uint32_t Self = mapping::getThreadIdInWarp();
+  uint32_t Index =
+      (Delta + (Self & (Width - 1))) >= Width ? Self : Self + Delta;
   return __gpu_shuffle_idx_u64(Mask, Index, Var, Width);
 }
 
