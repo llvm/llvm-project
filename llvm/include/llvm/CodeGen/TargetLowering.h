@@ -1697,8 +1697,10 @@ public:
     return (Action == Legal || Action == Custom);
   }
 
-  virtual bool canCombineTruncStore(EVT ValVT, EVT MemVT, Align Alignment,
-                                    unsigned AddrSpace, bool LegalOnly) const {
+  /// Return true if the specified store with truncation is legal on this
+  /// target, or, if \p LegalOnly is false, legal or custom.
+  bool canCombineTruncStore(EVT ValVT, EVT MemVT, Align Alignment,
+                            unsigned AddrSpace, bool LegalOnly) const {
     if (LegalOnly)
       return isTruncStoreLegal(ValVT, MemVT, Alignment, AddrSpace);
 
