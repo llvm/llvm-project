@@ -368,17 +368,24 @@ public:
 /// RAII wrapper for Mutex
 class Lock {
   Mutex &M;
+  bool Locked = false;
   uint64_t SignalMask[1] = {};
 
 public:
-  Lock(Mutex &M) : M(M) {
+  /// Spin until \p M is acquired. If \p IsAbandoned is given, ask it once in a
+  /// while, as it may be slow. When it returns true, stop trying and leave \p M
+  /// as it is.
+  Lock(Mutex &M, bool (*IsAbandoned)() = nullptr) : M(M) {
     __sigprocmask(SIG_BLOCK, MaskAllSignals, SignalMask);
-    while (!M.acquire()) {
+    for (uint32_t Tries = 1; !(Locked = M.acquire()); ++Tries) {
+      if (IsAbandoned && Tries % 65536 == 0 && IsAbandoned())
+        break;
     }
   }
 
   ~Lock() {
-    M.release();
+    if (Locked)
+      M.release();
     __sigprocmask(SIG_SETMASK, SignalMask, nullptr);
   }
 };
