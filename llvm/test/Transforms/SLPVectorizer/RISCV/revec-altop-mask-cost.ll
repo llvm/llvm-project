@@ -9,7 +9,7 @@
 ; REMARK-NEXT: Function: altop_add_sub_v2i16
 ; REMARK-NEXT: Args:
 ; REMARK-NEXT:   - String: 'Stores SLP vectorized with cost '
-; REMARK-NEXT:   - Cost: '-14'
+; REMARK-NEXT:   - Cost: '-18'
 
 define void @altop_add_sub_v2i16(ptr %a, ptr %b, ptr %r) {
 ; CHECK-LABEL: define void @altop_add_sub_v2i16(

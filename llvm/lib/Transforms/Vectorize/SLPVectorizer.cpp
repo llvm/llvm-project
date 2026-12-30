@@ -19628,6 +19628,11 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
                                           *TLI);
           },
           Mask);
+      // With REVEC the mask is built per scalar (vector) slot; expand it to
+      // per-element indices to match FinalVecTy, as done when emitting the
+      // shuffle.
+      if (isa<FixedVectorType>(ScalarTy))
+        transformScalarShuffleIndiciesToVector(getNumElements(ScalarTy), Mask);
       VecCost += getShuffleCost(TTIRef, TargetTransformInfo::SK_PermuteTwoSrc,
                                 cast<VectorType>(FinalVecTy), CostKind, Mask);
       // Patterns like [fadd,fsub] can be combined into a single instruction
