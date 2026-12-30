@@ -3046,7 +3046,6 @@ void RewriteInstance::adjustCommandLineOptions() {
     opts::SimplifyRODataLoads = false;
     BC->outs() << "BOLT-INFO: simplify rodata loads pass is disabled\n";
   }
-
 }
 
 void RewriteInstance::updateGnuStackShift() {
