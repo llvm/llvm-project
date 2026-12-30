@@ -244,6 +244,16 @@ static FailureOr<LinalgOp> specializeLinalgElementwise(RewriterBase &rewriter,
 
   // Table driven
   if (std::optional<ElementwiseKind> kind = getElementwiseKind(op)) {
+    // The linalg.elementwise region builder only accepts scalar int, float and
+    // complex operands, and maps i1 arithmetic to other ops (or aborts on it).
+    // Bail out instead of building an op that crashes or changes semantics.
+    bool isSelect = *kind == ElementwiseKind::select;
+    if (!llvm::all_of(op->getResultTypes(), [&](Type t) {
+          return isa<FloatType, ComplexType>(t) ||
+                 (isa<IntegerType>(t) && (isSelect || !t.isInteger(1)));
+        }))
+      return rewriter.notifyMatchFailure(
+          genericOp, "unsupported element type for elementwise kind");
     auto arityGroupAndKind = linalg::getArityGroupAndKind(*kind);
     // A hoisted scalar operand adds one input to the elementwise op.
     unsigned numInputs = arity + (hasScalarOperand ? 1 : 0);
