@@ -1529,6 +1529,10 @@ public:
   LLVM_ABI ~SSAMachineSchedulerPass();
   LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
                                  MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 class PostMachineSchedulerPass

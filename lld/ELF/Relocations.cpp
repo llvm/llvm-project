@@ -1152,26 +1152,26 @@ void elf::scanRelocations(Ctx &ctx) {
   // MIPS modifies MipsGotSection during relocation scanning, which is not
   // suitable for parallelism.
   size_t numWorkers = ctx.arg.emachine == EM_MIPS ? 1 : ctx.arg.threadCount;
-  // Item 0 scans special sections (claimed first since .eh_frame is large)
-  // while item i scans ctx.objectFiles[i - 1].
+  // Item i scans ctx.objectFiles[i] while item 0 also scans .ARM.exidx.
   parallelForSharded(
-      numWorkers, ctx.objectFiles.size() + 1, [&](size_t shard, size_t i) {
-        if (i != 0) {
-          for (InputSection *s : ctx.objectFiles[i - 1]->getSections())
-            if (s && s->kind() == InputSection::Regular && s->isLive() &&
-                (s->flags & SHF_ALLOC) &&
-                !(s->type == SHT_ARM_EXIDX && ctx.arg.emachine == EM_ARM))
-              ctx.target->scanSection(*s, shard);
-          return;
+      numWorkers, ctx.objectFiles.size(), [&](size_t shard, size_t i) {
+        for (InputSection *s : ctx.objectFiles[i]->getSections()) {
+          if (!s || !s->isLive())
+            continue;
+          if (auto *eh = dyn_cast<EhInputSection>(s))
+            RelocScan(ctx, eh, shard).scanEhSection(*eh);
+          else if (s->kind() == InputSection::Regular &&
+                   (s->flags & SHF_ALLOC) &&
+                   !(s->type == SHT_ARM_EXIDX && ctx.arg.emachine == EM_ARM))
+            ctx.target->scanSection(*s, shard);
         }
-        RelocScan scanner(ctx, nullptr, shard);
-        for (EhInputSection *sec : ctx.in.ehFrame->sections)
-          scanner.scanEhSection(*sec);
-        ARMExidxSyntheticSection *armExidx = ctx.in.armExidx.get();
-        if (armExidx && armExidx->isLive())
-          for (InputSection *sec : armExidx->exidxSections)
-            if (sec->isLive())
-              ctx.target->scanSection(*sec, shard);
+        if (i == 0) {
+          ARMExidxSyntheticSection *armExidx = ctx.in.armExidx.get();
+          if (armExidx && armExidx->isLive())
+            for (InputSection *sec : armExidx->exidxSections)
+              if (sec->isLive())
+                ctx.target->scanSection(*sec, shard);
+        }
       });
 }
 

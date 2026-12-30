@@ -16,9 +16,8 @@
 
 ; RUN: llc -global-isel=0 -mtriple=amdgpu11.00-mesa-mesa3d -mattr=+real-true16 -amdgpu-enable-delay-alu=0 < %s | FileCheck -check-prefixes=GFX11,GFX11-SDAG,GFX11-SDAG-TRUE16 %s
 ; RUN: llc -global-isel=0 -mtriple=amdgpu11.00-mesa-mesa3d -mattr=-real-true16 -amdgpu-enable-delay-alu=0 < %s | FileCheck -check-prefixes=GFX11,GFX11-SDAG,GFX11-SDAG-FAKE16 %s
-; FIXME-TRUE16 enable gisel
-; XUN: llc -global-isel=1 -mtriple=amdgpu11.00-mesa-mesa3d -mattr=+real-true16 -amdgpu-enable-delay-alu=0 < %s | FileCheck -check-prefixes=GFX11,GFX11-GISEL,GFX11-GISEL-TRUE16 %s
-; RUN: llc -global-isel=1 -mtriple=amdgpu11.00-mesa-mesa3d -mattr=-real-true16 -amdgpu-enable-delay-alu=0 < %s | FileCheck -check-prefixes=GFX11,GFX11-GISEL %s
+; RUN: llc -global-isel=1 -mtriple=amdgpu11.00-mesa-mesa3d -mattr=+real-true16 -amdgpu-enable-delay-alu=0 < %s | FileCheck -check-prefixes=GFX11,GFX11-GISEL,GFX11-GISEL-TRUE16 %s
+; RUN: llc -global-isel=1 -mtriple=amdgpu11.00-mesa-mesa3d -mattr=-real-true16 -amdgpu-enable-delay-alu=0 < %s | FileCheck -check-prefixes=GFX11,GFX11-GISEL,GFX11-GISEL-FAKE16 %s
 
 ;FIXME: add regbankcombine for
 ;     %val = ...
@@ -6447,13 +6446,21 @@ define void @freeze_i16(ptr addrspace(1) %ptra, ptr addrspace(1) %ptrb) {
 ; GFX11-SDAG-FAKE16-NEXT:    global_store_b16 v[2:3], v0, off
 ; GFX11-SDAG-FAKE16-NEXT:    s_setpc_b64 s[30:31]
 ;
-; GFX11-GISEL-LABEL: freeze_i16:
-; GFX11-GISEL:       ; %bb.0:
-; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-GISEL-NEXT:    global_load_u16 v0, v[0:1], off
-; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-GISEL-NEXT:    global_store_b16 v[2:3], v0, off
-; GFX11-GISEL-NEXT:    s_setpc_b64 s[30:31]
+; GFX11-GISEL-TRUE16-LABEL: freeze_i16:
+; GFX11-GISEL-TRUE16:       ; %bb.0:
+; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-TRUE16-NEXT:    global_load_d16_b16 v0, v[0:1], off
+; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-GISEL-TRUE16-NEXT:    global_store_b16 v[2:3], v0, off
+; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-GISEL-FAKE16-LABEL: freeze_i16:
+; GFX11-GISEL-FAKE16:       ; %bb.0:
+; GFX11-GISEL-FAKE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-FAKE16-NEXT:    global_load_u16 v0, v[0:1], off
+; GFX11-GISEL-FAKE16-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-GISEL-FAKE16-NEXT:    global_store_b16 v[2:3], v0, off
+; GFX11-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %a = load i16, ptr addrspace(1) %ptra
   %freeze = freeze i16 %a
   store i16 %freeze, ptr addrspace(1) %ptrb
@@ -7152,13 +7159,21 @@ define void @freeze_f16(ptr addrspace(1) %ptra, ptr addrspace(1) %ptrb) {
 ; GFX11-SDAG-FAKE16-NEXT:    global_store_b16 v[2:3], v0, off
 ; GFX11-SDAG-FAKE16-NEXT:    s_setpc_b64 s[30:31]
 ;
-; GFX11-GISEL-LABEL: freeze_f16:
-; GFX11-GISEL:       ; %bb.0:
-; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-GISEL-NEXT:    global_load_u16 v0, v[0:1], off
-; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-GISEL-NEXT:    global_store_b16 v[2:3], v0, off
-; GFX11-GISEL-NEXT:    s_setpc_b64 s[30:31]
+; GFX11-GISEL-TRUE16-LABEL: freeze_f16:
+; GFX11-GISEL-TRUE16:       ; %bb.0:
+; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-TRUE16-NEXT:    global_load_d16_b16 v0, v[0:1], off
+; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-GISEL-TRUE16-NEXT:    global_store_b16 v[2:3], v0, off
+; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-GISEL-FAKE16-LABEL: freeze_f16:
+; GFX11-GISEL-FAKE16:       ; %bb.0:
+; GFX11-GISEL-FAKE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-FAKE16-NEXT:    global_load_u16 v0, v[0:1], off
+; GFX11-GISEL-FAKE16-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-GISEL-FAKE16-NEXT:    global_store_b16 v[2:3], v0, off
+; GFX11-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %a = load half, ptr addrspace(1) %ptra
   %freeze = freeze half %a
   store half %freeze, ptr addrspace(1) %ptrb
@@ -7877,13 +7892,21 @@ define void @freeze_bf16(ptr addrspace(1) %ptra, ptr addrspace(1) %ptrb) {
 ; GFX11-SDAG-FAKE16-NEXT:    global_store_b16 v[2:3], v0, off
 ; GFX11-SDAG-FAKE16-NEXT:    s_setpc_b64 s[30:31]
 ;
-; GFX11-GISEL-LABEL: freeze_bf16:
-; GFX11-GISEL:       ; %bb.0:
-; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-GISEL-NEXT:    global_load_u16 v0, v[0:1], off
-; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-GISEL-NEXT:    global_store_b16 v[2:3], v0, off
-; GFX11-GISEL-NEXT:    s_setpc_b64 s[30:31]
+; GFX11-GISEL-TRUE16-LABEL: freeze_bf16:
+; GFX11-GISEL-TRUE16:       ; %bb.0:
+; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-TRUE16-NEXT:    global_load_d16_b16 v0, v[0:1], off
+; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-GISEL-TRUE16-NEXT:    global_store_b16 v[2:3], v0, off
+; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-GISEL-FAKE16-LABEL: freeze_bf16:
+; GFX11-GISEL-FAKE16:       ; %bb.0:
+; GFX11-GISEL-FAKE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-FAKE16-NEXT:    global_load_u16 v0, v[0:1], off
+; GFX11-GISEL-FAKE16-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-GISEL-FAKE16-NEXT:    global_store_b16 v[2:3], v0, off
+; GFX11-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %a = load bfloat, ptr addrspace(1) %ptra
   %freeze = freeze bfloat %a
   store bfloat %freeze, ptr addrspace(1) %ptrb
@@ -14011,17 +14034,29 @@ define void @freeze_v2i8(ptr addrspace(1) %ptra, ptr addrspace(1) %ptrb) {
 ; GFX11-SDAG-FAKE16-NEXT:    global_store_b16 v[2:3], v0, off
 ; GFX11-SDAG-FAKE16-NEXT:    s_setpc_b64 s[30:31]
 ;
-; GFX11-GISEL-LABEL: freeze_v2i8:
-; GFX11-GISEL:       ; %bb.0:
-; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-GISEL-NEXT:    global_load_u16 v0, v[0:1], off
-; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-GISEL-NEXT:    v_lshrrev_b32_e32 v1, 8, v0
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v0, 0xff, v0
-; GFX11-GISEL-NEXT:    v_lshlrev_b16 v1, 8, v1
-; GFX11-GISEL-NEXT:    v_or_b32_e32 v0, v0, v1
-; GFX11-GISEL-NEXT:    global_store_b16 v[2:3], v0, off
-; GFX11-GISEL-NEXT:    s_setpc_b64 s[30:31]
+; GFX11-GISEL-TRUE16-LABEL: freeze_v2i8:
+; GFX11-GISEL-TRUE16:       ; %bb.0:
+; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-TRUE16-NEXT:    global_load_u16 v1, v[0:1], off
+; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-GISEL-TRUE16-NEXT:    v_lshrrev_b16 v0.l, 8, v1.l
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b16 v0.h, v1.l, 0xff
+; GFX11-GISEL-TRUE16-NEXT:    v_lshlrev_b16 v0.l, 8, v0.l
+; GFX11-GISEL-TRUE16-NEXT:    v_or_b16 v0.l, v0.h, v0.l
+; GFX11-GISEL-TRUE16-NEXT:    global_store_b16 v[2:3], v0, off
+; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-GISEL-FAKE16-LABEL: freeze_v2i8:
+; GFX11-GISEL-FAKE16:       ; %bb.0:
+; GFX11-GISEL-FAKE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-FAKE16-NEXT:    global_load_u16 v0, v[0:1], off
+; GFX11-GISEL-FAKE16-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-GISEL-FAKE16-NEXT:    v_lshrrev_b32_e32 v1, 8, v0
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v0, 0xff, v0
+; GFX11-GISEL-FAKE16-NEXT:    v_lshlrev_b16 v1, 8, v1
+; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v0, v0, v1
+; GFX11-GISEL-FAKE16-NEXT:    global_store_b16 v[2:3], v0, off
+; GFX11-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %a = load <2 x i8>, ptr addrspace(1) %ptra
   %freeze = freeze <2 x i8> %a
   store <2 x i8> %freeze, ptr addrspace(1) %ptrb
@@ -14199,23 +14234,39 @@ define void @freeze_v3i8(ptr addrspace(1) %ptra, ptr addrspace(1) %ptrb) {
 ; GFX11-SDAG-NEXT:    global_store_b16 v[2:3], v0, off
 ; GFX11-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
-; GFX11-GISEL-LABEL: freeze_v3i8:
-; GFX11-GISEL:       ; %bb.0:
-; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-GISEL-NEXT:    global_load_b32 v0, v[0:1], off
-; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-GISEL-NEXT:    v_lshrrev_b32_e32 v1, 8, v0
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v4, 0xff, v0
-; GFX11-GISEL-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
-; GFX11-GISEL-NEXT:    v_lshlrev_b16 v1, 8, v1
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v0, 0xff, v0
-; GFX11-GISEL-NEXT:    v_or_b32_e32 v1, v4, v1
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v1, 0xffff, v1
-; GFX11-GISEL-NEXT:    v_lshl_or_b32 v0, v0, 16, v1
-; GFX11-GISEL-NEXT:    s_clause 0x1
-; GFX11-GISEL-NEXT:    global_store_b16 v[2:3], v0, off
-; GFX11-GISEL-NEXT:    global_store_d16_hi_b8 v[2:3], v0, off offset:2
-; GFX11-GISEL-NEXT:    s_setpc_b64 s[30:31]
+; GFX11-GISEL-TRUE16-LABEL: freeze_v3i8:
+; GFX11-GISEL-TRUE16:       ; %bb.0:
+; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-TRUE16-NEXT:    global_load_b32 v0, v[0:1], off
+; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-GISEL-TRUE16-NEXT:    v_lshrrev_b32_e32 v1, 8, v0
+; GFX11-GISEL-TRUE16-NEXT:    v_lshrrev_b32_e32 v4, 16, v0
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b16 v0.l, v0.l, 0xff
+; GFX11-GISEL-TRUE16-NEXT:    v_lshlrev_b16 v0.h, 8, v1.l
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b16 v1.h, v4.l, 0xff
+; GFX11-GISEL-TRUE16-NEXT:    v_or_b16 v1.l, v0.l, v0.h
+; GFX11-GISEL-TRUE16-NEXT:    s_clause 0x1
+; GFX11-GISEL-TRUE16-NEXT:    global_store_b16 v[2:3], v1, off
+; GFX11-GISEL-TRUE16-NEXT:    global_store_d16_hi_b8 v[2:3], v1, off offset:2
+; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-GISEL-FAKE16-LABEL: freeze_v3i8:
+; GFX11-GISEL-FAKE16:       ; %bb.0:
+; GFX11-GISEL-FAKE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-FAKE16-NEXT:    global_load_b32 v0, v[0:1], off
+; GFX11-GISEL-FAKE16-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-GISEL-FAKE16-NEXT:    v_lshrrev_b32_e32 v1, 8, v0
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v4, 0xff, v0
+; GFX11-GISEL-FAKE16-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
+; GFX11-GISEL-FAKE16-NEXT:    v_lshlrev_b16 v1, 8, v1
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v0, 0xff, v0
+; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v1, v4, v1
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v1, 0xffff, v1
+; GFX11-GISEL-FAKE16-NEXT:    v_lshl_or_b32 v0, v0, 16, v1
+; GFX11-GISEL-FAKE16-NEXT:    s_clause 0x1
+; GFX11-GISEL-FAKE16-NEXT:    global_store_b16 v[2:3], v0, off
+; GFX11-GISEL-FAKE16-NEXT:    global_store_d16_hi_b8 v[2:3], v0, off offset:2
+; GFX11-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %a = load <3 x i8>, ptr addrspace(1) %ptra
   %freeze = freeze <3 x i8> %a
   store <3 x i8> %freeze, ptr addrspace(1) %ptrb
@@ -15308,19 +15359,33 @@ define void @freeze_v2i1(ptr addrspace(1) %ptra, ptr addrspace(1) %ptrb) {
 ; GFX11-SDAG-FAKE16-NEXT:    global_store_b8 v[2:3], v0, off
 ; GFX11-SDAG-FAKE16-NEXT:    s_setpc_b64 s[30:31]
 ;
-; GFX11-GISEL-LABEL: freeze_v2i1:
-; GFX11-GISEL:       ; %bb.0:
-; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-GISEL-NEXT:    global_load_u8 v0, v[0:1], off
-; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-GISEL-NEXT:    v_lshrrev_b32_e32 v1, 1, v0
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v0, 1, v0
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v1, 1, v1
-; GFX11-GISEL-NEXT:    v_lshlrev_b16 v1, 1, v1
-; GFX11-GISEL-NEXT:    v_or_b32_e32 v0, v0, v1
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v0, 3, v0
-; GFX11-GISEL-NEXT:    global_store_b8 v[2:3], v0, off
-; GFX11-GISEL-NEXT:    s_setpc_b64 s[30:31]
+; GFX11-GISEL-TRUE16-LABEL: freeze_v2i1:
+; GFX11-GISEL-TRUE16:       ; %bb.0:
+; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-TRUE16-NEXT:    global_load_u8 v1, v[0:1], off
+; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-GISEL-TRUE16-NEXT:    v_lshrrev_b32_e32 v0, 1, v1
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b16 v0.h, v1.l, 1
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b16 v0.l, v0.l, 1
+; GFX11-GISEL-TRUE16-NEXT:    v_lshlrev_b16 v0.l, 1, v0.l
+; GFX11-GISEL-TRUE16-NEXT:    v_or_b16 v0.l, v0.h, v0.l
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b32_e32 v0, 3, v0
+; GFX11-GISEL-TRUE16-NEXT:    global_store_b8 v[2:3], v0, off
+; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-GISEL-FAKE16-LABEL: freeze_v2i1:
+; GFX11-GISEL-FAKE16:       ; %bb.0:
+; GFX11-GISEL-FAKE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-FAKE16-NEXT:    global_load_u8 v0, v[0:1], off
+; GFX11-GISEL-FAKE16-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-GISEL-FAKE16-NEXT:    v_lshrrev_b32_e32 v1, 1, v0
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v0, 1, v0
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v1, 1, v1
+; GFX11-GISEL-FAKE16-NEXT:    v_lshlrev_b16 v1, 1, v1
+; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v0, v0, v1
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v0, 3, v0
+; GFX11-GISEL-FAKE16-NEXT:    global_store_b8 v[2:3], v0, off
+; GFX11-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %a = load <2 x i1>, ptr addrspace(1) %ptra
   %freeze = freeze <2 x i1> %a
   store <2 x i1> %freeze, ptr addrspace(1) %ptrb
@@ -15503,23 +15568,41 @@ define void @freeze_v3i1(ptr addrspace(1) %ptra, ptr addrspace(1) %ptrb) {
 ; GFX11-SDAG-FAKE16-NEXT:    global_store_b8 v[2:3], v0, off
 ; GFX11-SDAG-FAKE16-NEXT:    s_setpc_b64 s[30:31]
 ;
-; GFX11-GISEL-LABEL: freeze_v3i1:
-; GFX11-GISEL:       ; %bb.0:
-; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-GISEL-NEXT:    global_load_u8 v0, v[0:1], off
-; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-GISEL-NEXT:    v_lshrrev_b32_e32 v1, 1, v0
-; GFX11-GISEL-NEXT:    v_lshrrev_b32_e32 v4, 2, v0
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v0, 1, v0
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v1, 1, v1
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v4, 1, v4
-; GFX11-GISEL-NEXT:    v_lshlrev_b16 v1, 1, v1
-; GFX11-GISEL-NEXT:    v_or_b32_e32 v0, v0, v1
-; GFX11-GISEL-NEXT:    v_lshlrev_b16 v1, 2, v4
-; GFX11-GISEL-NEXT:    v_or_b32_e32 v0, v0, v1
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v0, 7, v0
-; GFX11-GISEL-NEXT:    global_store_b8 v[2:3], v0, off
-; GFX11-GISEL-NEXT:    s_setpc_b64 s[30:31]
+; GFX11-GISEL-TRUE16-LABEL: freeze_v3i1:
+; GFX11-GISEL-TRUE16:       ; %bb.0:
+; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-TRUE16-NEXT:    global_load_u8 v1, v[0:1], off
+; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-GISEL-TRUE16-NEXT:    v_lshrrev_b32_e32 v0, 1, v1
+; GFX11-GISEL-TRUE16-NEXT:    v_lshrrev_b32_e32 v4, 2, v1
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b16 v0.h, v1.l, 1
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b16 v0.l, v0.l, 1
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b16 v1.l, v4.l, 1
+; GFX11-GISEL-TRUE16-NEXT:    v_lshlrev_b16 v0.l, 1, v0.l
+; GFX11-GISEL-TRUE16-NEXT:    v_or_b16 v0.l, v0.h, v0.l
+; GFX11-GISEL-TRUE16-NEXT:    v_lshlrev_b16 v0.h, 2, v1.l
+; GFX11-GISEL-TRUE16-NEXT:    v_or_b16 v0.l, v0.l, v0.h
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b32_e32 v0, 7, v0
+; GFX11-GISEL-TRUE16-NEXT:    global_store_b8 v[2:3], v0, off
+; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-GISEL-FAKE16-LABEL: freeze_v3i1:
+; GFX11-GISEL-FAKE16:       ; %bb.0:
+; GFX11-GISEL-FAKE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-FAKE16-NEXT:    global_load_u8 v0, v[0:1], off
+; GFX11-GISEL-FAKE16-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-GISEL-FAKE16-NEXT:    v_lshrrev_b32_e32 v1, 1, v0
+; GFX11-GISEL-FAKE16-NEXT:    v_lshrrev_b32_e32 v4, 2, v0
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v0, 1, v0
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v1, 1, v1
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v4, 1, v4
+; GFX11-GISEL-FAKE16-NEXT:    v_lshlrev_b16 v1, 1, v1
+; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v0, v0, v1
+; GFX11-GISEL-FAKE16-NEXT:    v_lshlrev_b16 v1, 2, v4
+; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v0, v0, v1
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v0, 7, v0
+; GFX11-GISEL-FAKE16-NEXT:    global_store_b8 v[2:3], v0, off
+; GFX11-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %a = load <3 x i1>, ptr addrspace(1) %ptra
   %freeze = freeze <3 x i1> %a
   store <3 x i1> %freeze, ptr addrspace(1) %ptrb
@@ -16000,22 +16083,39 @@ define void @freeze_v2i1_vcc(ptr addrspace(1) %ptra, ptr addrspace(1) %ptrb) {
 ; GFX11-SDAG-FAKE16-NEXT:    global_store_b8 v[2:3], v0, off
 ; GFX11-SDAG-FAKE16-NEXT:    s_setpc_b64 s[30:31]
 ;
-; GFX11-GISEL-LABEL: freeze_v2i1_vcc:
-; GFX11-GISEL:       ; %bb.0:
-; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-GISEL-NEXT:    global_load_b64 v[0:1], v[0:1], off
-; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v1
-; GFX11-GISEL-NEXT:    v_cndmask_b32_e64 v1, 0, 1, vcc_lo
-; GFX11-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v0
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v1, 1, v1
-; GFX11-GISEL-NEXT:    v_cndmask_b32_e64 v0, 0, 1, vcc_lo
-; GFX11-GISEL-NEXT:    v_lshlrev_b16 v1, 1, v1
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v0, 1, v0
-; GFX11-GISEL-NEXT:    v_or_b32_e32 v0, v0, v1
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v0, 3, v0
-; GFX11-GISEL-NEXT:    global_store_b8 v[2:3], v0, off
-; GFX11-GISEL-NEXT:    s_setpc_b64 s[30:31]
+; GFX11-GISEL-TRUE16-LABEL: freeze_v2i1_vcc:
+; GFX11-GISEL-TRUE16:       ; %bb.0:
+; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-TRUE16-NEXT:    global_load_b64 v[0:1], v[0:1], off
+; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-GISEL-TRUE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v1
+; GFX11-GISEL-TRUE16-NEXT:    v_cndmask_b32_e64 v1, 0, 1, vcc_lo
+; GFX11-GISEL-TRUE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v0
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b16 v0.l, v1.l, 1
+; GFX11-GISEL-TRUE16-NEXT:    v_cndmask_b32_e64 v4, 0, 1, vcc_lo
+; GFX11-GISEL-TRUE16-NEXT:    v_lshlrev_b16 v0.l, 1, v0.l
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b16 v0.h, v4.l, 1
+; GFX11-GISEL-TRUE16-NEXT:    v_or_b16 v0.l, v0.h, v0.l
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b32_e32 v0, 3, v0
+; GFX11-GISEL-TRUE16-NEXT:    global_store_b8 v[2:3], v0, off
+; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-GISEL-FAKE16-LABEL: freeze_v2i1_vcc:
+; GFX11-GISEL-FAKE16:       ; %bb.0:
+; GFX11-GISEL-FAKE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-FAKE16-NEXT:    global_load_b64 v[0:1], v[0:1], off
+; GFX11-GISEL-FAKE16-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-GISEL-FAKE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v1
+; GFX11-GISEL-FAKE16-NEXT:    v_cndmask_b32_e64 v1, 0, 1, vcc_lo
+; GFX11-GISEL-FAKE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v0
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v1, 1, v1
+; GFX11-GISEL-FAKE16-NEXT:    v_cndmask_b32_e64 v0, 0, 1, vcc_lo
+; GFX11-GISEL-FAKE16-NEXT:    v_lshlrev_b16 v1, 1, v1
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v0, 1, v0
+; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v0, v0, v1
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v0, 3, v0
+; GFX11-GISEL-FAKE16-NEXT:    global_store_b8 v[2:3], v0, off
+; GFX11-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %a = load <2 x i32>, ptr addrspace(1) %ptra
   %cmp = icmp eq <2 x i32> %a, zeroinitializer
   %freeze = freeze <2 x i1> %cmp
@@ -16289,27 +16389,49 @@ define void @freeze_v3i1_vcc(ptr addrspace(1) %ptra, ptr addrspace(1) %ptrb) {
 ; GFX11-SDAG-FAKE16-NEXT:    global_store_b8 v[2:3], v0, off
 ; GFX11-SDAG-FAKE16-NEXT:    s_setpc_b64 s[30:31]
 ;
-; GFX11-GISEL-LABEL: freeze_v3i1_vcc:
-; GFX11-GISEL:       ; %bb.0:
-; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-GISEL-NEXT:    global_load_b96 v[4:6], v[0:1], off
-; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v5
-; GFX11-GISEL-NEXT:    v_cndmask_b32_e64 v0, 0, 1, vcc_lo
-; GFX11-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v4
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v0, 1, v0
-; GFX11-GISEL-NEXT:    v_cndmask_b32_e64 v1, 0, 1, vcc_lo
-; GFX11-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v6
-; GFX11-GISEL-NEXT:    v_lshlrev_b16 v0, 1, v0
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v1, 1, v1
-; GFX11-GISEL-NEXT:    v_cndmask_b32_e64 v4, 0, 1, vcc_lo
-; GFX11-GISEL-NEXT:    v_or_b32_e32 v0, v1, v0
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v4, 1, v4
-; GFX11-GISEL-NEXT:    v_lshlrev_b16 v1, 2, v4
-; GFX11-GISEL-NEXT:    v_or_b32_e32 v0, v0, v1
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v0, 7, v0
-; GFX11-GISEL-NEXT:    global_store_b8 v[2:3], v0, off
-; GFX11-GISEL-NEXT:    s_setpc_b64 s[30:31]
+; GFX11-GISEL-TRUE16-LABEL: freeze_v3i1_vcc:
+; GFX11-GISEL-TRUE16:       ; %bb.0:
+; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-TRUE16-NEXT:    global_load_b96 v[4:6], v[0:1], off
+; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-GISEL-TRUE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v5
+; GFX11-GISEL-TRUE16-NEXT:    v_cndmask_b32_e64 v0, 0, 1, vcc_lo
+; GFX11-GISEL-TRUE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v4
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b16 v0.l, v0.l, 1
+; GFX11-GISEL-TRUE16-NEXT:    v_cndmask_b32_e64 v1, 0, 1, vcc_lo
+; GFX11-GISEL-TRUE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v6
+; GFX11-GISEL-TRUE16-NEXT:    v_lshlrev_b16 v0.l, 1, v0.l
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b16 v0.h, v1.l, 1
+; GFX11-GISEL-TRUE16-NEXT:    v_cndmask_b32_e64 v4, 0, 1, vcc_lo
+; GFX11-GISEL-TRUE16-NEXT:    v_or_b16 v0.l, v0.h, v0.l
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b16 v1.l, v4.l, 1
+; GFX11-GISEL-TRUE16-NEXT:    v_lshlrev_b16 v0.h, 2, v1.l
+; GFX11-GISEL-TRUE16-NEXT:    v_or_b16 v0.l, v0.l, v0.h
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b32_e32 v0, 7, v0
+; GFX11-GISEL-TRUE16-NEXT:    global_store_b8 v[2:3], v0, off
+; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-GISEL-FAKE16-LABEL: freeze_v3i1_vcc:
+; GFX11-GISEL-FAKE16:       ; %bb.0:
+; GFX11-GISEL-FAKE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-FAKE16-NEXT:    global_load_b96 v[4:6], v[0:1], off
+; GFX11-GISEL-FAKE16-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-GISEL-FAKE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v5
+; GFX11-GISEL-FAKE16-NEXT:    v_cndmask_b32_e64 v0, 0, 1, vcc_lo
+; GFX11-GISEL-FAKE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v4
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v0, 1, v0
+; GFX11-GISEL-FAKE16-NEXT:    v_cndmask_b32_e64 v1, 0, 1, vcc_lo
+; GFX11-GISEL-FAKE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v6
+; GFX11-GISEL-FAKE16-NEXT:    v_lshlrev_b16 v0, 1, v0
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v1, 1, v1
+; GFX11-GISEL-FAKE16-NEXT:    v_cndmask_b32_e64 v4, 0, 1, vcc_lo
+; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v0, v1, v0
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v4, 1, v4
+; GFX11-GISEL-FAKE16-NEXT:    v_lshlrev_b16 v1, 2, v4
+; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v0, v0, v1
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v0, 7, v0
+; GFX11-GISEL-FAKE16-NEXT:    global_store_b8 v[2:3], v0, off
+; GFX11-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %a = load <3 x i32>, ptr addrspace(1) %ptra
   %cmp = icmp eq <3 x i32> %a, zeroinitializer
   %freeze = freeze <3 x i1> %cmp
@@ -16636,32 +16758,59 @@ define void @freeze_v4i1_vcc(ptr addrspace(1) %ptra, ptr addrspace(1) %ptrb) {
 ; GFX11-SDAG-FAKE16-NEXT:    global_store_b8 v[2:3], v0, off
 ; GFX11-SDAG-FAKE16-NEXT:    s_setpc_b64 s[30:31]
 ;
-; GFX11-GISEL-LABEL: freeze_v4i1_vcc:
-; GFX11-GISEL:       ; %bb.0:
-; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-GISEL-NEXT:    global_load_b128 v[4:7], v[0:1], off
-; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v5
-; GFX11-GISEL-NEXT:    v_cndmask_b32_e64 v0, 0, 1, vcc_lo
-; GFX11-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v4
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v0, 1, v0
-; GFX11-GISEL-NEXT:    v_cndmask_b32_e64 v1, 0, 1, vcc_lo
-; GFX11-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v6
-; GFX11-GISEL-NEXT:    v_lshlrev_b16 v0, 1, v0
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v1, 1, v1
-; GFX11-GISEL-NEXT:    v_cndmask_b32_e64 v4, 0, 1, vcc_lo
-; GFX11-GISEL-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v7
-; GFX11-GISEL-NEXT:    v_or_b32_e32 v0, v1, v0
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v4, 1, v4
-; GFX11-GISEL-NEXT:    v_cndmask_b32_e64 v5, 0, 1, vcc_lo
-; GFX11-GISEL-NEXT:    v_lshlrev_b16 v4, 2, v4
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v1, 1, v5
-; GFX11-GISEL-NEXT:    v_or_b32_e32 v0, v0, v4
-; GFX11-GISEL-NEXT:    v_lshlrev_b16 v1, 3, v1
-; GFX11-GISEL-NEXT:    v_or_b32_e32 v0, v0, v1
-; GFX11-GISEL-NEXT:    v_and_b32_e32 v0, 15, v0
-; GFX11-GISEL-NEXT:    global_store_b8 v[2:3], v0, off
-; GFX11-GISEL-NEXT:    s_setpc_b64 s[30:31]
+; GFX11-GISEL-TRUE16-LABEL: freeze_v4i1_vcc:
+; GFX11-GISEL-TRUE16:       ; %bb.0:
+; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-TRUE16-NEXT:    global_load_b128 v[4:7], v[0:1], off
+; GFX11-GISEL-TRUE16-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-GISEL-TRUE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v5
+; GFX11-GISEL-TRUE16-NEXT:    v_cndmask_b32_e64 v0, 0, 1, vcc_lo
+; GFX11-GISEL-TRUE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v4
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b16 v0.l, v0.l, 1
+; GFX11-GISEL-TRUE16-NEXT:    v_cndmask_b32_e64 v1, 0, 1, vcc_lo
+; GFX11-GISEL-TRUE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v6
+; GFX11-GISEL-TRUE16-NEXT:    v_lshlrev_b16 v0.l, 1, v0.l
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b16 v0.h, v1.l, 1
+; GFX11-GISEL-TRUE16-NEXT:    v_cndmask_b32_e64 v4, 0, 1, vcc_lo
+; GFX11-GISEL-TRUE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v7
+; GFX11-GISEL-TRUE16-NEXT:    v_or_b16 v0.l, v0.h, v0.l
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b16 v1.l, v4.l, 1
+; GFX11-GISEL-TRUE16-NEXT:    v_cndmask_b32_e64 v4, 0, 1, vcc_lo
+; GFX11-GISEL-TRUE16-NEXT:    v_lshlrev_b16 v1.l, 2, v1.l
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b16 v0.h, v4.l, 1
+; GFX11-GISEL-TRUE16-NEXT:    v_or_b16 v0.l, v0.l, v1.l
+; GFX11-GISEL-TRUE16-NEXT:    v_lshlrev_b16 v0.h, 3, v0.h
+; GFX11-GISEL-TRUE16-NEXT:    v_or_b16 v0.l, v0.l, v0.h
+; GFX11-GISEL-TRUE16-NEXT:    v_and_b32_e32 v0, 15, v0
+; GFX11-GISEL-TRUE16-NEXT:    global_store_b8 v[2:3], v0, off
+; GFX11-GISEL-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-GISEL-FAKE16-LABEL: freeze_v4i1_vcc:
+; GFX11-GISEL-FAKE16:       ; %bb.0:
+; GFX11-GISEL-FAKE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-FAKE16-NEXT:    global_load_b128 v[4:7], v[0:1], off
+; GFX11-GISEL-FAKE16-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-GISEL-FAKE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v5
+; GFX11-GISEL-FAKE16-NEXT:    v_cndmask_b32_e64 v0, 0, 1, vcc_lo
+; GFX11-GISEL-FAKE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v4
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v0, 1, v0
+; GFX11-GISEL-FAKE16-NEXT:    v_cndmask_b32_e64 v1, 0, 1, vcc_lo
+; GFX11-GISEL-FAKE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v6
+; GFX11-GISEL-FAKE16-NEXT:    v_lshlrev_b16 v0, 1, v0
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v1, 1, v1
+; GFX11-GISEL-FAKE16-NEXT:    v_cndmask_b32_e64 v4, 0, 1, vcc_lo
+; GFX11-GISEL-FAKE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v7
+; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v0, v1, v0
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v4, 1, v4
+; GFX11-GISEL-FAKE16-NEXT:    v_cndmask_b32_e64 v5, 0, 1, vcc_lo
+; GFX11-GISEL-FAKE16-NEXT:    v_lshlrev_b16 v4, 2, v4
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v1, 1, v5
+; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v0, v0, v4
+; GFX11-GISEL-FAKE16-NEXT:    v_lshlrev_b16 v1, 3, v1
+; GFX11-GISEL-FAKE16-NEXT:    v_or_b32_e32 v0, v0, v1
+; GFX11-GISEL-FAKE16-NEXT:    v_and_b32_e32 v0, 15, v0
+; GFX11-GISEL-FAKE16-NEXT:    global_store_b8 v[2:3], v0, off
+; GFX11-GISEL-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %a = load <4 x i32>, ptr addrspace(1) %ptra
   %cmp = icmp eq <4 x i32> %a, zeroinitializer
   %freeze = freeze <4 x i1> %cmp

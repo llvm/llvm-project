@@ -14,7 +14,11 @@ libc_test(
     name = "double_double_test",
     srcs = ["double_double_test.cpp"],
     deps = [
+        "//libc/src/__support:number_pair",
+        "//libc/src/__support:sign",
         "//libc/src/__support/FPUtil:double_double",
+        "//libc/src/__support/FPUtil:dyadic_float",
+        "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/macros:optimization",
         "//libc/src/__support/macros/properties:cpu_features",
         "//libc/test/UnitTest:fp_test_helpers",

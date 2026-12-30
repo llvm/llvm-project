@@ -7713,1063 +7713,1063 @@ define i96 @clmul_i96(i96 %x, i96 %y) {
 ; RV32I-NEXT:    .cfi_offset s10, -48
 ; RV32I-NEXT:    .cfi_offset s11, -52
 ; RV32I-NEXT:    mv a4, a1
-; RV32I-NEXT:    sw a0, 300(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    lw ra, 4(a1)
-; RV32I-NEXT:    lw a0, 8(a1)
+; RV32I-NEXT:    sw a0, 304(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    lw a5, 0(a2)
-; RV32I-NEXT:    lw t4, 4(a2)
+; RV32I-NEXT:    lw a1, 4(a1)
+; RV32I-NEXT:    lw a0, 8(a4)
+; RV32I-NEXT:    lw t5, 4(a2)
 ; RV32I-NEXT:    lw a3, 8(a2)
-; RV32I-NEXT:    srli a2, ra, 31
-; RV32I-NEXT:    slli a6, a0, 1
-; RV32I-NEXT:    slli a7, a5, 30
-; RV32I-NEXT:    slli t0, a5, 31
-; RV32I-NEXT:    or a2, a6, a2
-; RV32I-NEXT:    srai a1, a7, 31
-; RV32I-NEXT:    sw a1, 364(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    srai a6, t0, 31
-; RV32I-NEXT:    sw a6, 360(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a2, a1, a2
-; RV32I-NEXT:    and a6, a6, a0
-; RV32I-NEXT:    xor a2, a6, a2
-; RV32I-NEXT:    srli a6, ra, 30
-; RV32I-NEXT:    slli a7, a0, 2
-; RV32I-NEXT:    or a6, a7, a6
-; RV32I-NEXT:    slli a7, a5, 29
-; RV32I-NEXT:    srai a1, a7, 31
-; RV32I-NEXT:    sw a1, 356(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    srli a7, ra, 29
-; RV32I-NEXT:    slli t0, a0, 3
-; RV32I-NEXT:    slli t1, a5, 28
-; RV32I-NEXT:    or a7, t0, a7
+; RV32I-NEXT:    slli a6, a5, 31
+; RV32I-NEXT:    srli a7, a1, 31
+; RV32I-NEXT:    slli t0, a0, 1
+; RV32I-NEXT:    slli t1, a5, 30
+; RV32I-NEXT:    srai a2, a6, 31
+; RV32I-NEXT:    sw a2, 364(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    or a6, t0, a7
 ; RV32I-NEXT:    srai t0, t1, 31
-; RV32I-NEXT:    sw t0, 352(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a6, a1, a6
-; RV32I-NEXT:    and a7, t0, a7
-; RV32I-NEXT:    xor a6, a6, a7
-; RV32I-NEXT:    srli a7, ra, 28
-; RV32I-NEXT:    slli t0, a0, 4
-; RV32I-NEXT:    slli t1, a5, 27
+; RV32I-NEXT:    sw t0, 360(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a7, a2, a0
+; RV32I-NEXT:    and a6, t0, a6
+; RV32I-NEXT:    xor a6, a7, a6
+; RV32I-NEXT:    srli a7, a1, 30
+; RV32I-NEXT:    slli t0, a0, 2
 ; RV32I-NEXT:    or a7, t0, a7
-; RV32I-NEXT:    srai a1, t1, 31
-; RV32I-NEXT:    sw a1, 348(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a7, a1, a7
-; RV32I-NEXT:    srli t0, ra, 27
-; RV32I-NEXT:    slli t1, a0, 5
-; RV32I-NEXT:    slli t2, a5, 26
+; RV32I-NEXT:    slli t0, a5, 29
+; RV32I-NEXT:    srai a2, t0, 31
+; RV32I-NEXT:    sw a2, 356(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    srli t0, a1, 29
+; RV32I-NEXT:    slli t1, a0, 3
+; RV32I-NEXT:    slli t2, a5, 28
 ; RV32I-NEXT:    or t0, t1, t0
-; RV32I-NEXT:    srai a1, t2, 31
-; RV32I-NEXT:    sw a1, 344(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and t0, a1, t0
-; RV32I-NEXT:    srli t1, ra, 26
-; RV32I-NEXT:    slli t2, a0, 6
-; RV32I-NEXT:    slli t3, a5, 25
-; RV32I-NEXT:    or t1, t2, t1
-; RV32I-NEXT:    srai a1, t3, 31
-; RV32I-NEXT:    sw a1, 340(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    xor a7, a7, t0
-; RV32I-NEXT:    and t0, a1, t1
-; RV32I-NEXT:    xor a2, a2, a6
-; RV32I-NEXT:    xor a6, a7, t0
-; RV32I-NEXT:    xor a2, a2, a6
-; RV32I-NEXT:    srli a6, ra, 25
-; RV32I-NEXT:    slli a7, a0, 7
-; RV32I-NEXT:    or a6, a7, a6
-; RV32I-NEXT:    slli a7, a5, 24
-; RV32I-NEXT:    srai a1, a7, 31
-; RV32I-NEXT:    sw a1, 336(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    srli a7, ra, 24
-; RV32I-NEXT:    slli t0, a0, 8
-; RV32I-NEXT:    slli t1, a5, 23
-; RV32I-NEXT:    or a7, t0, a7
-; RV32I-NEXT:    srai t0, t1, 31
-; RV32I-NEXT:    sw t0, 332(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a6, a1, a6
-; RV32I-NEXT:    and a7, t0, a7
-; RV32I-NEXT:    xor a6, a6, a7
-; RV32I-NEXT:    srli a7, ra, 23
-; RV32I-NEXT:    slli t0, a0, 9
-; RV32I-NEXT:    slli t1, a5, 22
-; RV32I-NEXT:    or a7, t0, a7
-; RV32I-NEXT:    srai a1, t1, 31
-; RV32I-NEXT:    sw a1, 328(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a7, a1, a7
-; RV32I-NEXT:    srli t0, ra, 22
-; RV32I-NEXT:    slli t1, a0, 10
-; RV32I-NEXT:    slli t2, a5, 21
-; RV32I-NEXT:    or t0, t1, t0
-; RV32I-NEXT:    srai a1, t2, 31
-; RV32I-NEXT:    sw a1, 324(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    xor a6, a6, a7
-; RV32I-NEXT:    and a7, a1, t0
-; RV32I-NEXT:    xor a6, a6, a7
-; RV32I-NEXT:    srli a7, ra, 21
-; RV32I-NEXT:    slli t0, a0, 11
-; RV32I-NEXT:    slli t1, a5, 20
-; RV32I-NEXT:    or a7, t0, a7
-; RV32I-NEXT:    srai a1, t1, 31
-; RV32I-NEXT:    sw a1, 320(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a7, a1, a7
-; RV32I-NEXT:    srli t0, ra, 20
-; RV32I-NEXT:    slli t1, a0, 12
-; RV32I-NEXT:    slli t2, a5, 19
-; RV32I-NEXT:    or t0, t1, t0
-; RV32I-NEXT:    srai a1, t2, 31
-; RV32I-NEXT:    sw a1, 316(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and t0, a1, t0
-; RV32I-NEXT:    srli t1, ra, 19
-; RV32I-NEXT:    slli t2, a0, 13
-; RV32I-NEXT:    slli t3, a5, 18
-; RV32I-NEXT:    or t1, t2, t1
-; RV32I-NEXT:    srai a1, t3, 31
-; RV32I-NEXT:    sw a1, 400(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    xor a7, a7, t0
-; RV32I-NEXT:    and t0, a1, t1
-; RV32I-NEXT:    xor a7, a7, t0
-; RV32I-NEXT:    srli t0, ra, 18
-; RV32I-NEXT:    slli t1, a0, 14
-; RV32I-NEXT:    slli t2, a5, 17
-; RV32I-NEXT:    or t0, t1, t0
-; RV32I-NEXT:    srai a1, t2, 31
-; RV32I-NEXT:    sw a1, 396(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and t0, a1, t0
-; RV32I-NEXT:    srli t1, ra, 17
-; RV32I-NEXT:    slli t2, a0, 15
-; RV32I-NEXT:    slli t3, a5, 16
-; RV32I-NEXT:    or t1, t2, t1
-; RV32I-NEXT:    srai a1, t3, 31
-; RV32I-NEXT:    sw a1, 392(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    xor a7, a7, t0
-; RV32I-NEXT:    and t0, a1, t1
-; RV32I-NEXT:    xor a2, a2, a6
-; RV32I-NEXT:    xor a6, a7, t0
-; RV32I-NEXT:    xor a2, a2, a6
-; RV32I-NEXT:    srli a6, ra, 16
-; RV32I-NEXT:    slli a7, a0, 16
-; RV32I-NEXT:    or a6, a7, a6
-; RV32I-NEXT:    slli a7, a5, 15
-; RV32I-NEXT:    srai a1, a7, 31
-; RV32I-NEXT:    sw a1, 388(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    srli a7, ra, 15
-; RV32I-NEXT:    slli t0, a0, 17
-; RV32I-NEXT:    slli t1, a5, 14
-; RV32I-NEXT:    or a7, t0, a7
-; RV32I-NEXT:    srai t0, t1, 31
-; RV32I-NEXT:    sw t0, 384(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a6, a1, a6
-; RV32I-NEXT:    and a7, t0, a7
-; RV32I-NEXT:    srli t0, ra, 14
-; RV32I-NEXT:    slli t1, a0, 18
-; RV32I-NEXT:    xor a6, a6, a7
-; RV32I-NEXT:    or a7, t1, t0
-; RV32I-NEXT:    srli t0, ra, 13
-; RV32I-NEXT:    slli t1, a0, 19
-; RV32I-NEXT:    or t0, t1, t0
-; RV32I-NEXT:    slli t1, a5, 13
-; RV32I-NEXT:    srai a1, t1, 31
-; RV32I-NEXT:    sw a1, 380(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli t1, a5, 12
-; RV32I-NEXT:    and a7, a1, a7
-; RV32I-NEXT:    srai a1, t1, 31
-; RV32I-NEXT:    sw a1, 376(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    xor a6, a6, a7
-; RV32I-NEXT:    and a7, a1, t0
-; RV32I-NEXT:    srli t0, ra, 12
-; RV32I-NEXT:    slli t1, a0, 20
-; RV32I-NEXT:    xor a6, a6, a7
-; RV32I-NEXT:    or a7, t1, t0
-; RV32I-NEXT:    srli t0, ra, 11
-; RV32I-NEXT:    slli t1, a0, 21
-; RV32I-NEXT:    or t0, t1, t0
-; RV32I-NEXT:    slli t1, a5, 11
-; RV32I-NEXT:    srai a1, t1, 31
-; RV32I-NEXT:    sw a1, 372(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli t1, a5, 10
-; RV32I-NEXT:    and a7, a1, a7
-; RV32I-NEXT:    srai a1, t1, 31
-; RV32I-NEXT:    sw a1, 368(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    xor a6, a6, a7
-; RV32I-NEXT:    and a7, a1, t0
-; RV32I-NEXT:    srli t0, ra, 10
-; RV32I-NEXT:    slli t1, a0, 22
-; RV32I-NEXT:    xor a6, a6, a7
-; RV32I-NEXT:    or a7, t1, t0
-; RV32I-NEXT:    srli t0, ra, 9
-; RV32I-NEXT:    slli t1, a0, 23
-; RV32I-NEXT:    or t0, t1, t0
-; RV32I-NEXT:    slli t1, a5, 9
-; RV32I-NEXT:    srli t2, ra, 8
-; RV32I-NEXT:    slli t3, a0, 24
-; RV32I-NEXT:    or t2, t3, t2
-; RV32I-NEXT:    srai a1, t1, 31
-; RV32I-NEXT:    sw a1, 440(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a7, a1, a7
-; RV32I-NEXT:    slli t1, a5, 8
-; RV32I-NEXT:    srai a1, t1, 31
-; RV32I-NEXT:    sw a1, 436(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli t1, a5, 7
-; RV32I-NEXT:    and t0, a1, t0
-; RV32I-NEXT:    srai a1, t1, 31
-; RV32I-NEXT:    sw a1, 432(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    xor a7, a7, t0
-; RV32I-NEXT:    and t0, a1, t2
-; RV32I-NEXT:    srli t1, ra, 7
-; RV32I-NEXT:    slli t2, a0, 25
-; RV32I-NEXT:    xor a7, a7, t0
-; RV32I-NEXT:    or t0, t2, t1
-; RV32I-NEXT:    srli t1, ra, 6
-; RV32I-NEXT:    slli t2, a0, 26
-; RV32I-NEXT:    or t1, t2, t1
-; RV32I-NEXT:    slli t2, a5, 6
-; RV32I-NEXT:    srai a1, t2, 31
-; RV32I-NEXT:    sw a1, 428(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli t2, a5, 5
-; RV32I-NEXT:    and t0, a1, t0
-; RV32I-NEXT:    srai a1, t2, 31
-; RV32I-NEXT:    sw a1, 424(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    xor a7, a7, t0
-; RV32I-NEXT:    and t0, a1, t1
-; RV32I-NEXT:    srli t1, ra, 5
-; RV32I-NEXT:    slli t2, a0, 27
-; RV32I-NEXT:    xor a7, a7, t0
-; RV32I-NEXT:    or t0, t2, t1
-; RV32I-NEXT:    srli t1, ra, 4
-; RV32I-NEXT:    slli t2, a0, 28
-; RV32I-NEXT:    or t1, t2, t1
-; RV32I-NEXT:    slli t2, a5, 4
-; RV32I-NEXT:    srai a1, t2, 31
-; RV32I-NEXT:    sw a1, 420(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli t2, a5, 3
-; RV32I-NEXT:    and t0, a1, t0
-; RV32I-NEXT:    srai a1, t2, 31
-; RV32I-NEXT:    sw a1, 416(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    xor a7, a7, t0
-; RV32I-NEXT:    and t0, a1, t1
-; RV32I-NEXT:    xor a2, a2, a6
-; RV32I-NEXT:    xor a6, a7, t0
-; RV32I-NEXT:    srli a7, ra, 3
-; RV32I-NEXT:    slli t0, a0, 29
-; RV32I-NEXT:    srli t1, ra, 2
-; RV32I-NEXT:    slli t2, a0, 30
-; RV32I-NEXT:    or a7, t0, a7
-; RV32I-NEXT:    or t0, t2, t1
-; RV32I-NEXT:    slli t1, a5, 2
-; RV32I-NEXT:    slli t2, a5, 1
-; RV32I-NEXT:    srai a1, t1, 31
-; RV32I-NEXT:    sw a1, 412(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    srai t1, t2, 31
-; RV32I-NEXT:    sw t1, 408(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a7, a1, a7
+; RV32I-NEXT:    sw t1, 352(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a7, a2, a7
 ; RV32I-NEXT:    and t0, t1, t0
-; RV32I-NEXT:    xor a2, a2, a6
-; RV32I-NEXT:    xor a6, a7, t0
+; RV32I-NEXT:    xor a7, a7, t0
+; RV32I-NEXT:    srli t0, a1, 28
+; RV32I-NEXT:    slli t1, a0, 4
+; RV32I-NEXT:    slli t2, a5, 27
+; RV32I-NEXT:    or t0, t1, t0
+; RV32I-NEXT:    srai a2, t2, 31
+; RV32I-NEXT:    sw a2, 348(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and t0, a2, t0
+; RV32I-NEXT:    srli t1, a1, 27
+; RV32I-NEXT:    slli t2, a0, 5
+; RV32I-NEXT:    slli t3, a5, 26
+; RV32I-NEXT:    or t1, t2, t1
+; RV32I-NEXT:    srai a2, t3, 31
+; RV32I-NEXT:    sw a2, 344(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and t1, a2, t1
+; RV32I-NEXT:    srli t2, a1, 26
+; RV32I-NEXT:    slli t3, a0, 6
+; RV32I-NEXT:    slli t4, a5, 25
+; RV32I-NEXT:    or t2, t3, t2
+; RV32I-NEXT:    srai a2, t4, 31
+; RV32I-NEXT:    sw a2, 340(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    xor t0, t0, t1
+; RV32I-NEXT:    and t1, a2, t2
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    xor a7, t0, t1
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    srli a7, a1, 25
+; RV32I-NEXT:    slli t0, a0, 7
+; RV32I-NEXT:    or a7, t0, a7
+; RV32I-NEXT:    slli t0, a5, 24
+; RV32I-NEXT:    srai a2, t0, 31
+; RV32I-NEXT:    sw a2, 336(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    srli t0, a1, 24
+; RV32I-NEXT:    slli t1, a0, 8
+; RV32I-NEXT:    slli t2, a5, 23
+; RV32I-NEXT:    or t0, t1, t0
+; RV32I-NEXT:    srai t1, t2, 31
+; RV32I-NEXT:    sw t1, 332(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a7, a2, a7
+; RV32I-NEXT:    and t0, t1, t0
+; RV32I-NEXT:    xor a7, a7, t0
+; RV32I-NEXT:    srli t0, a1, 23
+; RV32I-NEXT:    slli t1, a0, 9
+; RV32I-NEXT:    slli t2, a5, 22
+; RV32I-NEXT:    or t0, t1, t0
+; RV32I-NEXT:    srai a2, t2, 31
+; RV32I-NEXT:    sw a2, 328(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and t0, a2, t0
+; RV32I-NEXT:    srli t1, a1, 22
+; RV32I-NEXT:    slli t2, a0, 10
+; RV32I-NEXT:    slli t3, a5, 21
+; RV32I-NEXT:    or t1, t2, t1
+; RV32I-NEXT:    srai a2, t3, 31
+; RV32I-NEXT:    sw a2, 324(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    xor a7, a7, t0
+; RV32I-NEXT:    and t0, a2, t1
+; RV32I-NEXT:    xor a7, a7, t0
+; RV32I-NEXT:    srli t0, a1, 21
+; RV32I-NEXT:    slli t1, a0, 11
+; RV32I-NEXT:    slli t2, a5, 20
+; RV32I-NEXT:    or t0, t1, t0
+; RV32I-NEXT:    srai a2, t2, 31
+; RV32I-NEXT:    sw a2, 320(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and t0, a2, t0
+; RV32I-NEXT:    srli t1, a1, 20
+; RV32I-NEXT:    slli t2, a0, 12
+; RV32I-NEXT:    slli t3, a5, 19
+; RV32I-NEXT:    or t1, t2, t1
+; RV32I-NEXT:    srai a2, t3, 31
+; RV32I-NEXT:    sw a2, 316(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and t1, a2, t1
+; RV32I-NEXT:    srli t2, a1, 19
+; RV32I-NEXT:    slli t3, a0, 13
+; RV32I-NEXT:    slli t4, a5, 18
+; RV32I-NEXT:    or t2, t3, t2
+; RV32I-NEXT:    srai a2, t4, 31
+; RV32I-NEXT:    sw a2, 400(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    xor t0, t0, t1
+; RV32I-NEXT:    and t1, a2, t2
+; RV32I-NEXT:    xor t0, t0, t1
+; RV32I-NEXT:    srli t1, a1, 18
+; RV32I-NEXT:    slli t2, a0, 14
+; RV32I-NEXT:    slli t3, a5, 17
+; RV32I-NEXT:    or t1, t2, t1
+; RV32I-NEXT:    srai a2, t3, 31
+; RV32I-NEXT:    sw a2, 396(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and t1, a2, t1
+; RV32I-NEXT:    srli t2, a1, 17
+; RV32I-NEXT:    slli t3, a0, 15
+; RV32I-NEXT:    slli t4, a5, 16
+; RV32I-NEXT:    or t2, t3, t2
+; RV32I-NEXT:    srai a2, t4, 31
+; RV32I-NEXT:    sw a2, 392(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    xor t0, t0, t1
+; RV32I-NEXT:    and t1, a2, t2
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    xor a7, t0, t1
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    srli a7, a1, 16
+; RV32I-NEXT:    slli t0, a0, 16
+; RV32I-NEXT:    or a7, t0, a7
+; RV32I-NEXT:    slli t0, a5, 15
+; RV32I-NEXT:    srai a2, t0, 31
+; RV32I-NEXT:    sw a2, 388(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    srli t0, a1, 15
+; RV32I-NEXT:    slli t1, a0, 17
+; RV32I-NEXT:    slli t2, a5, 14
+; RV32I-NEXT:    or t0, t1, t0
+; RV32I-NEXT:    srai t1, t2, 31
+; RV32I-NEXT:    sw t1, 384(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a7, a2, a7
+; RV32I-NEXT:    and t0, t1, t0
+; RV32I-NEXT:    srli t1, a1, 14
+; RV32I-NEXT:    slli t2, a0, 18
+; RV32I-NEXT:    xor a7, a7, t0
+; RV32I-NEXT:    or t0, t2, t1
+; RV32I-NEXT:    srli t1, a1, 13
+; RV32I-NEXT:    slli t2, a0, 19
+; RV32I-NEXT:    or t1, t2, t1
+; RV32I-NEXT:    slli t2, a5, 13
+; RV32I-NEXT:    srai a2, t2, 31
+; RV32I-NEXT:    sw a2, 380(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli t2, a5, 12
+; RV32I-NEXT:    and t0, a2, t0
+; RV32I-NEXT:    srai a2, t2, 31
+; RV32I-NEXT:    sw a2, 376(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    xor a7, a7, t0
+; RV32I-NEXT:    and t0, a2, t1
+; RV32I-NEXT:    srli t1, a1, 12
+; RV32I-NEXT:    slli t2, a0, 20
+; RV32I-NEXT:    xor a7, a7, t0
+; RV32I-NEXT:    or t0, t2, t1
+; RV32I-NEXT:    srli t1, a1, 11
+; RV32I-NEXT:    slli t2, a0, 21
+; RV32I-NEXT:    or t1, t2, t1
+; RV32I-NEXT:    slli t2, a5, 11
+; RV32I-NEXT:    srai a2, t2, 31
+; RV32I-NEXT:    sw a2, 372(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli t2, a5, 10
+; RV32I-NEXT:    and t0, a2, t0
+; RV32I-NEXT:    srai a2, t2, 31
+; RV32I-NEXT:    sw a2, 368(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    xor a7, a7, t0
+; RV32I-NEXT:    and t0, a2, t1
+; RV32I-NEXT:    srli t1, a1, 10
+; RV32I-NEXT:    slli t2, a0, 22
+; RV32I-NEXT:    xor a7, a7, t0
+; RV32I-NEXT:    or t0, t2, t1
+; RV32I-NEXT:    srli t1, a1, 9
+; RV32I-NEXT:    slli t2, a0, 23
+; RV32I-NEXT:    or t1, t2, t1
+; RV32I-NEXT:    slli t2, a5, 9
+; RV32I-NEXT:    srli t3, a1, 8
+; RV32I-NEXT:    slli t4, a0, 24
+; RV32I-NEXT:    or t3, t4, t3
+; RV32I-NEXT:    srai a2, t2, 31
+; RV32I-NEXT:    sw a2, 440(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and t0, a2, t0
+; RV32I-NEXT:    slli t2, a5, 8
+; RV32I-NEXT:    srai a2, t2, 31
+; RV32I-NEXT:    sw a2, 436(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli t2, a5, 7
+; RV32I-NEXT:    and t1, a2, t1
+; RV32I-NEXT:    srai a2, t2, 31
+; RV32I-NEXT:    sw a2, 432(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    xor t0, t0, t1
+; RV32I-NEXT:    and t1, a2, t3
+; RV32I-NEXT:    srli t2, a1, 7
+; RV32I-NEXT:    slli t3, a0, 25
+; RV32I-NEXT:    xor t0, t0, t1
+; RV32I-NEXT:    or t1, t3, t2
+; RV32I-NEXT:    srli t2, a1, 6
+; RV32I-NEXT:    slli t3, a0, 26
+; RV32I-NEXT:    or t2, t3, t2
+; RV32I-NEXT:    slli t3, a5, 6
+; RV32I-NEXT:    srai a2, t3, 31
+; RV32I-NEXT:    sw a2, 428(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli t3, a5, 5
+; RV32I-NEXT:    and t1, a2, t1
+; RV32I-NEXT:    srai a2, t3, 31
+; RV32I-NEXT:    sw a2, 424(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    xor t0, t0, t1
+; RV32I-NEXT:    and t1, a2, t2
+; RV32I-NEXT:    srli t2, a1, 5
+; RV32I-NEXT:    slli t3, a0, 27
+; RV32I-NEXT:    xor t0, t0, t1
+; RV32I-NEXT:    or t1, t3, t2
+; RV32I-NEXT:    srli t2, a1, 4
+; RV32I-NEXT:    slli t3, a0, 28
+; RV32I-NEXT:    or t2, t3, t2
+; RV32I-NEXT:    slli t3, a5, 4
+; RV32I-NEXT:    srai a2, t3, 31
+; RV32I-NEXT:    sw a2, 420(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli t3, a5, 3
+; RV32I-NEXT:    and t1, a2, t1
+; RV32I-NEXT:    srai a2, t3, 31
+; RV32I-NEXT:    sw a2, 416(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    xor t0, t0, t1
+; RV32I-NEXT:    and t1, a2, t2
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    xor a7, t0, t1
+; RV32I-NEXT:    srli t0, a1, 3
+; RV32I-NEXT:    slli t1, a0, 29
+; RV32I-NEXT:    srli t2, a1, 2
+; RV32I-NEXT:    slli t3, a0, 30
+; RV32I-NEXT:    or t0, t1, t0
+; RV32I-NEXT:    or t1, t3, t2
+; RV32I-NEXT:    slli t2, a5, 2
+; RV32I-NEXT:    slli t3, a5, 1
+; RV32I-NEXT:    srai a2, t2, 31
+; RV32I-NEXT:    sw a2, 412(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    srai t2, t3, 31
+; RV32I-NEXT:    sw t2, 408(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and t0, a2, t0
+; RV32I-NEXT:    and t1, t2, t1
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    xor a7, t0, t1
 ; RV32I-NEXT:    slli a0, a0, 31
-; RV32I-NEXT:    srli a7, ra, 1
-; RV32I-NEXT:    or a7, a0, a7
+; RV32I-NEXT:    srli t0, a1, 1
+; RV32I-NEXT:    or t0, a0, t0
 ; RV32I-NEXT:    lw a0, 0(a4)
 ; RV32I-NEXT:    srai a5, a5, 31
 ; RV32I-NEXT:    sw a5, 404(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a4, t4, 31
-; RV32I-NEXT:    and a5, a5, a7
-; RV32I-NEXT:    srai a1, a4, 31
-; RV32I-NEXT:    sw a1, 296(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    xor a4, a6, a5
-; RV32I-NEXT:    and a5, a1, ra
-; RV32I-NEXT:    slli a6, ra, 1
-; RV32I-NEXT:    srli a7, a0, 31
+; RV32I-NEXT:    slli a4, t5, 31
+; RV32I-NEXT:    and a5, a5, t0
+; RV32I-NEXT:    srai a2, a4, 31
+; RV32I-NEXT:    sw a2, 300(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    xor a4, a7, a5
+; RV32I-NEXT:    and a5, a2, a1
+; RV32I-NEXT:    slli a7, a1, 1
+; RV32I-NEXT:    srli t0, a0, 31
 ; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    or s5, a7, a6
-; RV32I-NEXT:    slli a5, ra, 2
-; RV32I-NEXT:    srli a6, a0, 30
-; RV32I-NEXT:    or s6, a6, a5
-; RV32I-NEXT:    slli a5, t4, 30
-; RV32I-NEXT:    srai a1, a5, 31
-; RV32I-NEXT:    sw a1, 292(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a5, t4, 29
-; RV32I-NEXT:    srai a6, a5, 31
-; RV32I-NEXT:    sw a6, 288(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a5, a1, s5
+; RV32I-NEXT:    or s6, t0, a7
+; RV32I-NEXT:    slli a5, a1, 2
+; RV32I-NEXT:    srli a7, a0, 30
+; RV32I-NEXT:    or s8, a7, a5
+; RV32I-NEXT:    slli a5, t5, 30
+; RV32I-NEXT:    srai a2, a5, 31
+; RV32I-NEXT:    sw a2, 296(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a5, t5, 29
+; RV32I-NEXT:    srai a7, a5, 31
+; RV32I-NEXT:    sw a7, 292(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a5, a2, s6
 ; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    and a5, a6, s6
-; RV32I-NEXT:    slli a6, ra, 3
-; RV32I-NEXT:    srli a7, a0, 29
+; RV32I-NEXT:    and a5, a7, s8
+; RV32I-NEXT:    slli a7, a1, 3
+; RV32I-NEXT:    srli t0, a0, 29
 ; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    or t3, a7, a6
+; RV32I-NEXT:    or s7, t0, a7
 ; RV32I-NEXT:    srli a5, a0, 28
-; RV32I-NEXT:    slli a6, ra, 4
-; RV32I-NEXT:    or a7, a6, a5
-; RV32I-NEXT:    sw a7, 172(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a5, t4, 28
-; RV32I-NEXT:    srai a1, a5, 31
-; RV32I-NEXT:    sw a1, 284(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a5, t4, 27
-; RV32I-NEXT:    srai a6, a5, 31
-; RV32I-NEXT:    sw a6, 280(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a5, a1, t3
+; RV32I-NEXT:    slli a7, a1, 4
+; RV32I-NEXT:    or t0, a7, a5
+; RV32I-NEXT:    sw t0, 176(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a5, t5, 28
+; RV32I-NEXT:    srai a2, a5, 31
+; RV32I-NEXT:    sw a2, 288(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a5, t5, 27
+; RV32I-NEXT:    srai a7, a5, 31
+; RV32I-NEXT:    sw a7, 284(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a5, a2, s7
 ; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    and a5, a6, a7
-; RV32I-NEXT:    slli a6, ra, 5
-; RV32I-NEXT:    srli a7, a0, 27
+; RV32I-NEXT:    and a5, a7, t0
+; RV32I-NEXT:    slli a7, a1, 5
+; RV32I-NEXT:    srli t0, a0, 27
 ; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    or t5, a7, a6
-; RV32I-NEXT:    sw t5, 152(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a5, ra, 6
-; RV32I-NEXT:    srli a6, a0, 26
-; RV32I-NEXT:    or t6, a6, a5
-; RV32I-NEXT:    sw t6, 164(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a5, t4, 26
-; RV32I-NEXT:    slli a6, ra, 7
-; RV32I-NEXT:    srli a7, a0, 25
-; RV32I-NEXT:    or s0, a7, a6
+; RV32I-NEXT:    or s4, t0, a7
+; RV32I-NEXT:    slli a5, a1, 6
+; RV32I-NEXT:    srli a7, a0, 26
+; RV32I-NEXT:    or s0, a7, a5
 ; RV32I-NEXT:    sw s0, 168(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    srai a1, a5, 31
-; RV32I-NEXT:    sw a1, 276(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a5, t4, 25
-; RV32I-NEXT:    slli a6, t4, 24
-; RV32I-NEXT:    srai t0, a5, 31
-; RV32I-NEXT:    sw t0, 268(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    srai a7, a6, 31
-; RV32I-NEXT:    sw a7, 272(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a5, a1, t5
-; RV32I-NEXT:    and a6, t0, t6
-; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    and a6, a7, s0
-; RV32I-NEXT:    srli a7, a0, 24
-; RV32I-NEXT:    slli t0, ra, 8
-; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    or s2, t0, a7
-; RV32I-NEXT:    slli a6, ra, 9
-; RV32I-NEXT:    srli a7, a0, 23
-; RV32I-NEXT:    or t0, a7, a6
-; RV32I-NEXT:    sw t0, 100(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a6, t4, 23
-; RV32I-NEXT:    srai a1, a6, 31
-; RV32I-NEXT:    sw a1, 264(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a6, t4, 22
-; RV32I-NEXT:    srai a7, a6, 31
-; RV32I-NEXT:    sw a7, 260(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a6, a1, s2
-; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    and a6, a7, t0
-; RV32I-NEXT:    slli a7, ra, 10
-; RV32I-NEXT:    srli t0, a0, 22
+; RV32I-NEXT:    slli a5, t5, 26
+; RV32I-NEXT:    slli a7, a1, 7
+; RV32I-NEXT:    srli t0, a0, 25
+; RV32I-NEXT:    or s1, t0, a7
+; RV32I-NEXT:    sw s1, 172(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    srai a2, a5, 31
+; RV32I-NEXT:    sw a2, 280(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a5, t5, 25
+; RV32I-NEXT:    slli a7, t5, 24
+; RV32I-NEXT:    srai t1, a5, 31
+; RV32I-NEXT:    sw t1, 272(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    srai t0, a7, 31
+; RV32I-NEXT:    sw t0, 276(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a5, a2, s4
+; RV32I-NEXT:    and a7, t1, s0
+; RV32I-NEXT:    xor a5, a5, a7
+; RV32I-NEXT:    and a7, t0, s1
+; RV32I-NEXT:    srli t0, a0, 24
+; RV32I-NEXT:    slli t1, a1, 8
+; RV32I-NEXT:    xor a5, a5, a7
+; RV32I-NEXT:    or s2, t1, t0
+; RV32I-NEXT:    slli a7, a1, 9
+; RV32I-NEXT:    srli t0, a0, 23
+; RV32I-NEXT:    or s0, t0, a7
+; RV32I-NEXT:    slli a7, t5, 23
+; RV32I-NEXT:    srai a2, a7, 31
+; RV32I-NEXT:    sw a2, 268(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a7, t5, 22
+; RV32I-NEXT:    srai t0, a7, 31
+; RV32I-NEXT:    sw t0, 264(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a7, a2, s2
+; RV32I-NEXT:    xor a5, a5, a7
+; RV32I-NEXT:    and a7, t0, s0
+; RV32I-NEXT:    slli t0, a1, 10
+; RV32I-NEXT:    srli t1, a0, 22
+; RV32I-NEXT:    xor a5, a5, a7
+; RV32I-NEXT:    or t1, t1, t0
+; RV32I-NEXT:    sw t1, 156(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a7, a1, 11
+; RV32I-NEXT:    srli t0, a0, 21
+; RV32I-NEXT:    or t6, t0, a7
+; RV32I-NEXT:    sw t6, 148(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a7, t5, 21
+; RV32I-NEXT:    srai a2, a7, 31
+; RV32I-NEXT:    sw a2, 260(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a7, t5, 20
+; RV32I-NEXT:    srai t0, a7, 31
+; RV32I-NEXT:    sw t0, 256(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a7, a2, t1
+; RV32I-NEXT:    xor a5, a5, a7
+; RV32I-NEXT:    and a7, t0, t6
+; RV32I-NEXT:    slli t0, a1, 12
+; RV32I-NEXT:    srli t1, a0, 20
+; RV32I-NEXT:    xor a5, a5, a7
+; RV32I-NEXT:    or t1, t1, t0
+; RV32I-NEXT:    sw t1, 140(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a7, a1, 13
+; RV32I-NEXT:    srli t0, a0, 19
+; RV32I-NEXT:    or t2, t0, a7
+; RV32I-NEXT:    sw t2, 124(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a7, t5, 19
+; RV32I-NEXT:    srai a2, a7, 31
+; RV32I-NEXT:    sw a2, 252(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a7, t5, 18
+; RV32I-NEXT:    srai t0, a7, 31
+; RV32I-NEXT:    sw t0, 248(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a7, a2, t1
+; RV32I-NEXT:    xor a5, a5, a7
+; RV32I-NEXT:    and a7, t0, t2
+; RV32I-NEXT:    xor a4, a6, a4
+; RV32I-NEXT:    xor a5, a5, a7
+; RV32I-NEXT:    xor a4, a4, a5
+; RV32I-NEXT:    slli a5, a1, 14
+; RV32I-NEXT:    srli a6, a0, 18
+; RV32I-NEXT:    slli a7, a1, 15
+; RV32I-NEXT:    srli t0, a0, 17
+; RV32I-NEXT:    or t1, a6, a5
+; RV32I-NEXT:    sw t1, 116(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    or a7, t0, a7
+; RV32I-NEXT:    sw a7, 152(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a5, t5, 17
+; RV32I-NEXT:    slli a6, t5, 16
+; RV32I-NEXT:    srai a5, a5, 31
+; RV32I-NEXT:    sw a5, 244(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    srai a2, a6, 31
+; RV32I-NEXT:    sw a2, 240(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a5, a5, t1
+; RV32I-NEXT:    and a6, a2, a7
+; RV32I-NEXT:    srli a7, a0, 16
+; RV32I-NEXT:    slli t0, a1, 16
 ; RV32I-NEXT:    xor a5, a5, a6
 ; RV32I-NEXT:    or t0, t0, a7
-; RV32I-NEXT:    sw t0, 148(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a6, ra, 11
-; RV32I-NEXT:    srli a7, a0, 21
-; RV32I-NEXT:    or t5, a7, a6
-; RV32I-NEXT:    sw t5, 140(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a6, t4, 21
-; RV32I-NEXT:    srai a1, a6, 31
-; RV32I-NEXT:    sw a1, 256(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a6, t4, 20
+; RV32I-NEXT:    sw t0, 144(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    srli a6, a0, 15
+; RV32I-NEXT:    slli a7, a1, 17
+; RV32I-NEXT:    or t1, a7, a6
+; RV32I-NEXT:    sw t1, 136(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a6, t5, 15
+; RV32I-NEXT:    srai a2, a6, 31
+; RV32I-NEXT:    sw a2, 236(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a6, t5, 14
 ; RV32I-NEXT:    srai a7, a6, 31
-; RV32I-NEXT:    sw a7, 252(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a6, a1, t0
+; RV32I-NEXT:    sw a7, 232(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a6, a2, t0
 ; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    and a6, a7, t5
-; RV32I-NEXT:    slli a7, ra, 12
-; RV32I-NEXT:    srli t0, a0, 20
+; RV32I-NEXT:    and a6, a7, t1
+; RV32I-NEXT:    srli a7, a0, 14
+; RV32I-NEXT:    slli t0, a1, 18
+; RV32I-NEXT:    xor a5, a5, a6
+; RV32I-NEXT:    or t0, t0, a7
+; RV32I-NEXT:    sw t0, 120(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    srli a6, a0, 13
+; RV32I-NEXT:    slli a7, a1, 19
+; RV32I-NEXT:    or t1, a7, a6
+; RV32I-NEXT:    sw t1, 112(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a6, t5, 13
+; RV32I-NEXT:    srai a2, a6, 31
+; RV32I-NEXT:    sw a2, 228(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a6, t5, 12
+; RV32I-NEXT:    srai a7, a6, 31
+; RV32I-NEXT:    sw a7, 224(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a6, a2, t0
+; RV32I-NEXT:    xor a5, a5, a6
+; RV32I-NEXT:    and a6, a7, t1
+; RV32I-NEXT:    srli a7, a0, 12
+; RV32I-NEXT:    slli t0, a1, 20
+; RV32I-NEXT:    xor a5, a5, a6
+; RV32I-NEXT:    or t0, t0, a7
+; RV32I-NEXT:    sw t0, 164(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    srli a6, a0, 11
+; RV32I-NEXT:    slli a7, a1, 21
+; RV32I-NEXT:    or t1, a7, a6
+; RV32I-NEXT:    sw t1, 160(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a6, t5, 11
+; RV32I-NEXT:    srai a2, a6, 31
+; RV32I-NEXT:    sw a2, 220(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a6, t5, 10
+; RV32I-NEXT:    srai a7, a6, 31
+; RV32I-NEXT:    sw a7, 216(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a6, a2, t0
+; RV32I-NEXT:    xor a5, a5, a6
+; RV32I-NEXT:    and a6, a7, t1
+; RV32I-NEXT:    srli a7, a0, 10
+; RV32I-NEXT:    slli t0, a1, 22
 ; RV32I-NEXT:    xor a5, a5, a6
 ; RV32I-NEXT:    or t0, t0, a7
 ; RV32I-NEXT:    sw t0, 132(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a6, ra, 13
-; RV32I-NEXT:    srli a7, a0, 19
+; RV32I-NEXT:    srli a6, a0, 9
+; RV32I-NEXT:    slli a7, a1, 23
 ; RV32I-NEXT:    or t1, a7, a6
-; RV32I-NEXT:    sw t1, 116(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a6, t4, 19
-; RV32I-NEXT:    srai a1, a6, 31
-; RV32I-NEXT:    sw a1, 248(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a6, t4, 18
+; RV32I-NEXT:    sw t1, 128(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a6, t5, 9
+; RV32I-NEXT:    srai a2, a6, 31
+; RV32I-NEXT:    sw a2, 208(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a6, t5, 8
 ; RV32I-NEXT:    srai a7, a6, 31
-; RV32I-NEXT:    sw a7, 244(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a6, a1, t0
+; RV32I-NEXT:    sw a7, 204(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a6, a2, t0
 ; RV32I-NEXT:    xor a5, a5, a6
 ; RV32I-NEXT:    and a6, a7, t1
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    xor a4, a5, a6
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    slli a4, ra, 14
-; RV32I-NEXT:    srli a5, a0, 18
-; RV32I-NEXT:    slli a6, ra, 15
-; RV32I-NEXT:    srli a7, a0, 17
-; RV32I-NEXT:    or t0, a5, a4
-; RV32I-NEXT:    sw t0, 108(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    or a1, a7, a6
-; RV32I-NEXT:    sw a1, 144(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a4, t4, 17
-; RV32I-NEXT:    slli a5, t4, 16
-; RV32I-NEXT:    srai a4, a4, 31
-; RV32I-NEXT:    sw a4, 240(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    srai a5, a5, 31
-; RV32I-NEXT:    sw a5, 236(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a4, a4, t0
-; RV32I-NEXT:    and a5, a5, a1
-; RV32I-NEXT:    srli a6, a0, 16
-; RV32I-NEXT:    slli a7, ra, 16
-; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    or a7, a7, a6
-; RV32I-NEXT:    sw a7, 136(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    srli a5, a0, 15
-; RV32I-NEXT:    slli a6, ra, 17
-; RV32I-NEXT:    or t0, a6, a5
-; RV32I-NEXT:    sw t0, 128(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a5, t4, 15
-; RV32I-NEXT:    srai a1, a5, 31
-; RV32I-NEXT:    sw a1, 232(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a5, t4, 14
-; RV32I-NEXT:    srai a6, a5, 31
-; RV32I-NEXT:    sw a6, 228(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a5, a1, a7
-; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    and a5, a6, t0
-; RV32I-NEXT:    srli a6, a0, 14
-; RV32I-NEXT:    slli a7, ra, 18
-; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    or a7, a7, a6
-; RV32I-NEXT:    sw a7, 112(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    srli a5, a0, 13
-; RV32I-NEXT:    slli a6, ra, 19
-; RV32I-NEXT:    or t0, a6, a5
-; RV32I-NEXT:    sw t0, 104(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a5, t4, 13
-; RV32I-NEXT:    srai a1, a5, 31
-; RV32I-NEXT:    sw a1, 224(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a5, t4, 12
-; RV32I-NEXT:    srai a6, a5, 31
-; RV32I-NEXT:    sw a6, 220(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a5, a1, a7
-; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    and a5, a6, t0
-; RV32I-NEXT:    srli a6, a0, 12
-; RV32I-NEXT:    slli a7, ra, 20
-; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    or a7, a7, a6
-; RV32I-NEXT:    sw a7, 160(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    srli a5, a0, 11
-; RV32I-NEXT:    slli a6, ra, 21
-; RV32I-NEXT:    or t0, a6, a5
-; RV32I-NEXT:    sw t0, 156(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a5, t4, 11
-; RV32I-NEXT:    srai a1, a5, 31
-; RV32I-NEXT:    sw a1, 216(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a5, t4, 10
-; RV32I-NEXT:    srai a6, a5, 31
-; RV32I-NEXT:    sw a6, 212(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a5, a1, a7
-; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    and a5, a6, t0
-; RV32I-NEXT:    srli a6, a0, 10
-; RV32I-NEXT:    slli a7, ra, 22
-; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    or a7, a7, a6
-; RV32I-NEXT:    sw a7, 124(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    srli a5, a0, 9
-; RV32I-NEXT:    slli a6, ra, 23
-; RV32I-NEXT:    or t0, a6, a5
-; RV32I-NEXT:    sw t0, 120(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a5, t4, 9
-; RV32I-NEXT:    srai a1, a5, 31
-; RV32I-NEXT:    sw a1, 204(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a5, t4, 8
-; RV32I-NEXT:    srai a6, a5, 31
-; RV32I-NEXT:    sw a6, 200(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a5, a1, a7
-; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    and a5, a6, t0
-; RV32I-NEXT:    slli a6, ra, 24
-; RV32I-NEXT:    srli a7, a0, 8
-; RV32I-NEXT:    xor a4, a4, a5
+; RV32I-NEXT:    slli a7, a1, 24
+; RV32I-NEXT:    srli t0, a0, 8
+; RV32I-NEXT:    xor a5, a5, a6
+; RV32I-NEXT:    or t3, t0, a7
+; RV32I-NEXT:    srli a6, a0, 7
+; RV32I-NEXT:    slli a7, a1, 25
 ; RV32I-NEXT:    or t2, a7, a6
-; RV32I-NEXT:    srli a5, a0, 7
-; RV32I-NEXT:    slli a6, ra, 25
-; RV32I-NEXT:    or t1, a6, a5
-; RV32I-NEXT:    slli a5, t4, 7
-; RV32I-NEXT:    srli a6, a0, 6
-; RV32I-NEXT:    slli a7, ra, 26
-; RV32I-NEXT:    or t5, a7, a6
-; RV32I-NEXT:    srai a7, a5, 31
-; RV32I-NEXT:    sw a7, 184(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a5, t4, 6
-; RV32I-NEXT:    slli a6, t4, 5
-; RV32I-NEXT:    srai t0, a5, 31
+; RV32I-NEXT:    sw t2, 108(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a6, t5, 7
+; RV32I-NEXT:    srli a7, a0, 6
+; RV32I-NEXT:    slli t0, a1, 26
+; RV32I-NEXT:    or t6, t0, a7
+; RV32I-NEXT:    srai t0, a6, 31
+; RV32I-NEXT:    sw t0, 188(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a6, t5, 6
+; RV32I-NEXT:    slli a7, t5, 5
+; RV32I-NEXT:    srai t1, a6, 31
+; RV32I-NEXT:    sw t1, 184(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    srai a2, a7, 31
+; RV32I-NEXT:    sw a2, 192(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a6, t0, t3
+; RV32I-NEXT:    and a7, t1, t2
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    and a7, a2, t6
+; RV32I-NEXT:    srli t0, a0, 5
+; RV32I-NEXT:    slli t1, a1, 27
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    or s1, t1, t0
+; RV32I-NEXT:    slli a7, a1, 28
+; RV32I-NEXT:    srli t0, a0, 4
+; RV32I-NEXT:    or t4, t0, a7
+; RV32I-NEXT:    slli a7, t5, 4
+; RV32I-NEXT:    srai t0, a7, 31
 ; RV32I-NEXT:    sw t0, 180(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    srai a1, a6, 31
-; RV32I-NEXT:    sw a1, 188(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a5, a7, t2
-; RV32I-NEXT:    and a6, t0, t1
-; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    and a6, a1, t5
-; RV32I-NEXT:    srli a7, a0, 5
-; RV32I-NEXT:    slli t0, ra, 27
-; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    or s0, t0, a7
-; RV32I-NEXT:    slli a6, ra, 28
-; RV32I-NEXT:    srli a7, a0, 4
-; RV32I-NEXT:    or t6, a7, a6
-; RV32I-NEXT:    slli a6, t4, 4
-; RV32I-NEXT:    srai a7, a6, 31
-; RV32I-NEXT:    sw a7, 176(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a6, t4, 3
-; RV32I-NEXT:    srai a1, a6, 31
-; RV32I-NEXT:    sw a1, 196(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a6, a7, s0
-; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    and a6, a1, t6
-; RV32I-NEXT:    srli a7, a0, 3
-; RV32I-NEXT:    slli t0, ra, 29
-; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    or s1, t0, a7
-; RV32I-NEXT:    srli a6, a0, 2
-; RV32I-NEXT:    slli a7, ra, 30
-; RV32I-NEXT:    or s3, a7, a6
-; RV32I-NEXT:    slli a6, t4, 2
-; RV32I-NEXT:    srai a7, a6, 31
-; RV32I-NEXT:    sw a7, 192(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    slli a6, t4, 1
-; RV32I-NEXT:    srai a1, a6, 31
-; RV32I-NEXT:    sw a1, 208(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a6, a7, s1
-; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    and a6, a1, s3
-; RV32I-NEXT:    srli a7, a0, 1
-; RV32I-NEXT:    slli t0, ra, 31
-; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    or t0, t0, a7
-; RV32I-NEXT:    srai a6, t4, 31
-; RV32I-NEXT:    slli a7, a3, 31
-; RV32I-NEXT:    and a6, a6, t0
+; RV32I-NEXT:    slli a7, t5, 3
+; RV32I-NEXT:    srai a2, a7, 31
+; RV32I-NEXT:    sw a2, 200(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a7, t0, s1
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    and a7, a2, t4
+; RV32I-NEXT:    srli t0, a0, 3
+; RV32I-NEXT:    slli t1, a1, 29
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    or s3, t1, t0
+; RV32I-NEXT:    srli a7, a0, 2
+; RV32I-NEXT:    slli t0, a1, 30
+; RV32I-NEXT:    or t2, t0, a7
+; RV32I-NEXT:    slli a7, t5, 2
+; RV32I-NEXT:    srai t0, a7, 31
+; RV32I-NEXT:    sw t0, 196(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a7, t5, 1
+; RV32I-NEXT:    srai a2, a7, 31
+; RV32I-NEXT:    sw a2, 212(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a7, t0, s3
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    and a7, a2, t2
+; RV32I-NEXT:    srli t0, a0, 1
+; RV32I-NEXT:    slli t1, a1, 31
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    or t1, t1, t0
+; RV32I-NEXT:    srai a7, t5, 31
+; RV32I-NEXT:    slli t0, a3, 31
+; RV32I-NEXT:    and a7, a7, t1
+; RV32I-NEXT:    srai t0, t0, 31
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    and a7, t0, a0
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    slli a7, a3, 30
 ; RV32I-NEXT:    srai a7, a7, 31
-; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    and a6, a7, a0
-; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    slli a6, a3, 30
+; RV32I-NEXT:    slli s9, a0, 1
+; RV32I-NEXT:    and a7, a7, s9
+; RV32I-NEXT:    slli t0, a3, 29
+; RV32I-NEXT:    srai t0, t0, 31
+; RV32I-NEXT:    slli s10, a0, 2
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    and a7, t0, s10
+; RV32I-NEXT:    xor a4, a4, a5
+; RV32I-NEXT:    xor a5, a6, a7
+; RV32I-NEXT:    xor a4, a4, a5
+; RV32I-NEXT:    slli a5, a3, 28
+; RV32I-NEXT:    slli a6, a3, 27
+; RV32I-NEXT:    srai a5, a5, 31
 ; RV32I-NEXT:    srai a6, a6, 31
-; RV32I-NEXT:    slli s7, a0, 1
-; RV32I-NEXT:    and a6, a6, s7
-; RV32I-NEXT:    slli a7, a3, 29
+; RV32I-NEXT:    slli a7, a0, 3
+; RV32I-NEXT:    sw a7, 104(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli s11, a0, 4
+; RV32I-NEXT:    and a5, a5, a7
+; RV32I-NEXT:    and a6, a6, s11
+; RV32I-NEXT:    xor a5, a5, a6
+; RV32I-NEXT:    slli a6, a3, 26
+; RV32I-NEXT:    srai a6, a6, 31
+; RV32I-NEXT:    slli a2, a0, 5
+; RV32I-NEXT:    sw a2, 100(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a6, a6, a2
+; RV32I-NEXT:    slli a7, a3, 25
 ; RV32I-NEXT:    srai a7, a7, 31
-; RV32I-NEXT:    slli s8, a0, 2
+; RV32I-NEXT:    slli a2, a0, 6
+; RV32I-NEXT:    sw a2, 96(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    and a6, a7, s8
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    xor a4, a5, a6
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    slli a4, a3, 28
-; RV32I-NEXT:    slli a5, a3, 27
-; RV32I-NEXT:    srai a4, a4, 31
-; RV32I-NEXT:    srai a5, a5, 31
-; RV32I-NEXT:    slli s10, a0, 3
-; RV32I-NEXT:    slli s9, a0, 4
-; RV32I-NEXT:    and a4, a4, s10
-; RV32I-NEXT:    and a5, a5, s9
-; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    slli a5, a3, 26
-; RV32I-NEXT:    srai a5, a5, 31
-; RV32I-NEXT:    slli a1, a0, 5
-; RV32I-NEXT:    sw a1, 96(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a5, a5, a1
-; RV32I-NEXT:    slli a6, a3, 25
+; RV32I-NEXT:    and a6, a7, a2
+; RV32I-NEXT:    xor a5, a5, a6
+; RV32I-NEXT:    slli a6, a3, 24
 ; RV32I-NEXT:    srai a6, a6, 31
-; RV32I-NEXT:    slli a1, a0, 6
-; RV32I-NEXT:    sw a1, 92(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    and a5, a6, a1
-; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    slli a5, a3, 24
-; RV32I-NEXT:    srai a5, a5, 31
-; RV32I-NEXT:    slli a1, a0, 7
-; RV32I-NEXT:    sw a1, 88(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a5, a5, a1
-; RV32I-NEXT:    slli a6, a3, 23
-; RV32I-NEXT:    srai a6, a6, 31
-; RV32I-NEXT:    slli a1, a0, 8
-; RV32I-NEXT:    sw a1, 84(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    and a5, a6, a1
-; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    slli a5, a3, 22
-; RV32I-NEXT:    srai a5, a5, 31
-; RV32I-NEXT:    slli a1, a0, 9
-; RV32I-NEXT:    sw a1, 80(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a5, a5, a1
-; RV32I-NEXT:    slli a6, a3, 21
-; RV32I-NEXT:    srai a6, a6, 31
-; RV32I-NEXT:    slli a1, a0, 10
-; RV32I-NEXT:    sw a1, 72(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    and a5, a6, a1
-; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    slli a5, a3, 20
-; RV32I-NEXT:    srai a5, a5, 31
-; RV32I-NEXT:    slli a1, a0, 11
-; RV32I-NEXT:    sw a1, 68(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a5, a5, a1
-; RV32I-NEXT:    slli a6, a3, 19
-; RV32I-NEXT:    srai a6, a6, 31
-; RV32I-NEXT:    slli a1, a0, 12
-; RV32I-NEXT:    sw a1, 64(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    and a5, a6, a1
-; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    slli a5, a3, 18
-; RV32I-NEXT:    srai a5, a5, 31
-; RV32I-NEXT:    slli a1, a0, 13
-; RV32I-NEXT:    sw a1, 60(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a5, a5, a1
-; RV32I-NEXT:    slli a6, a3, 17
-; RV32I-NEXT:    srai a6, a6, 31
-; RV32I-NEXT:    slli a1, a0, 14
-; RV32I-NEXT:    sw a1, 56(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    and a5, a6, a1
-; RV32I-NEXT:    xor a4, a4, a5
-; RV32I-NEXT:    slli a5, a3, 16
-; RV32I-NEXT:    srai a5, a5, 31
-; RV32I-NEXT:    slli s4, a0, 15
-; RV32I-NEXT:    and a5, a5, s4
-; RV32I-NEXT:    slli a6, a3, 15
-; RV32I-NEXT:    srai a6, a6, 31
-; RV32I-NEXT:    slli a1, a0, 16
-; RV32I-NEXT:    sw a1, 304(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a6, a6, a1
-; RV32I-NEXT:    slli a7, a3, 14
+; RV32I-NEXT:    slli a2, a0, 7
+; RV32I-NEXT:    sw a2, 92(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a6, a6, a2
+; RV32I-NEXT:    slli a7, a3, 23
 ; RV32I-NEXT:    srai a7, a7, 31
-; RV32I-NEXT:    slli a1, a0, 17
-; RV32I-NEXT:    sw a1, 48(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a2, a0, 8
+; RV32I-NEXT:    sw a2, 88(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    and a6, a7, a1
+; RV32I-NEXT:    and a6, a7, a2
 ; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    slli a6, a3, 13
+; RV32I-NEXT:    slli a6, a3, 22
 ; RV32I-NEXT:    srai a6, a6, 31
-; RV32I-NEXT:    slli a1, a0, 18
-; RV32I-NEXT:    sw a1, 44(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a6, a6, a1
-; RV32I-NEXT:    slli a7, a3, 12
+; RV32I-NEXT:    slli a2, a0, 9
+; RV32I-NEXT:    sw a2, 84(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a6, a6, a2
+; RV32I-NEXT:    slli a7, a3, 21
 ; RV32I-NEXT:    srai a7, a7, 31
-; RV32I-NEXT:    slli a1, a0, 19
-; RV32I-NEXT:    sw a1, 40(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a2, a0, 10
+; RV32I-NEXT:    sw a2, 76(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    and a6, a7, a1
+; RV32I-NEXT:    and a6, a7, a2
 ; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    slli a6, a3, 11
+; RV32I-NEXT:    slli a6, a3, 20
 ; RV32I-NEXT:    srai a6, a6, 31
-; RV32I-NEXT:    slli a1, a0, 20
-; RV32I-NEXT:    sw a1, 32(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a6, a6, a1
-; RV32I-NEXT:    slli a7, a3, 10
+; RV32I-NEXT:    slli a2, a0, 11
+; RV32I-NEXT:    sw a2, 72(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a6, a6, a2
+; RV32I-NEXT:    slli a7, a3, 19
 ; RV32I-NEXT:    srai a7, a7, 31
-; RV32I-NEXT:    slli a1, a0, 21
-; RV32I-NEXT:    sw a1, 28(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a2, a0, 12
+; RV32I-NEXT:    sw a2, 68(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    and a6, a7, a1
+; RV32I-NEXT:    and a6, a7, a2
 ; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    slli a6, a3, 9
+; RV32I-NEXT:    slli a6, a3, 18
 ; RV32I-NEXT:    srai a6, a6, 31
-; RV32I-NEXT:    slli a1, a0, 22
-; RV32I-NEXT:    sw a1, 308(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a6, a6, a1
-; RV32I-NEXT:    slli a7, a3, 8
+; RV32I-NEXT:    slli a2, a0, 13
+; RV32I-NEXT:    sw a2, 64(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a6, a6, a2
+; RV32I-NEXT:    slli a7, a3, 17
 ; RV32I-NEXT:    srai a7, a7, 31
-; RV32I-NEXT:    slli a1, a0, 23
-; RV32I-NEXT:    sw a1, 312(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a2, a0, 14
+; RV32I-NEXT:    sw a2, 60(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    and a6, a7, a1
+; RV32I-NEXT:    and a6, a7, a2
 ; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    slli a6, a3, 7
+; RV32I-NEXT:    slli a6, a3, 16
 ; RV32I-NEXT:    srai a6, a6, 31
-; RV32I-NEXT:    slli a1, a0, 24
-; RV32I-NEXT:    sw a1, 20(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a6, a6, a1
-; RV32I-NEXT:    slli a7, a3, 6
+; RV32I-NEXT:    slli s5, a0, 15
+; RV32I-NEXT:    and a6, a6, s5
+; RV32I-NEXT:    slli a7, a3, 15
 ; RV32I-NEXT:    srai a7, a7, 31
-; RV32I-NEXT:    slli a1, a0, 25
-; RV32I-NEXT:    sw a1, 8(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    and a6, a7, a1
-; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    slli a6, a3, 5
-; RV32I-NEXT:    srai a6, a6, 31
-; RV32I-NEXT:    slli a1, a0, 26
-; RV32I-NEXT:    sw a1, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a6, a6, a1
-; RV32I-NEXT:    slli a7, a3, 4
-; RV32I-NEXT:    srai s11, a7, 31
-; RV32I-NEXT:    slli a1, a0, 27
-; RV32I-NEXT:    sw a1, 16(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    xor a5, a5, a6
-; RV32I-NEXT:    and a6, s11, a1
-; RV32I-NEXT:    xor s11, a2, a4
-; RV32I-NEXT:    xor a2, a5, a6
+; RV32I-NEXT:    slli a2, a0, 16
+; RV32I-NEXT:    sw a2, 52(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a7, a7, a2
+; RV32I-NEXT:    slli t0, a3, 14
+; RV32I-NEXT:    srai t0, t0, 31
+; RV32I-NEXT:    slli a2, a0, 17
+; RV32I-NEXT:    sw a2, 48(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    and a7, t0, a2
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    slli a7, a3, 13
+; RV32I-NEXT:    srai a7, a7, 31
+; RV32I-NEXT:    slli a2, a0, 18
+; RV32I-NEXT:    sw a2, 44(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a7, a7, a2
+; RV32I-NEXT:    slli t0, a3, 12
+; RV32I-NEXT:    srai t0, t0, 31
+; RV32I-NEXT:    slli a2, a0, 19
+; RV32I-NEXT:    sw a2, 36(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    and a7, t0, a2
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    slli a7, a3, 11
+; RV32I-NEXT:    srai a7, a7, 31
+; RV32I-NEXT:    slli a2, a0, 20
+; RV32I-NEXT:    sw a2, 32(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a7, a7, a2
+; RV32I-NEXT:    slli t0, a3, 10
+; RV32I-NEXT:    srai t0, t0, 31
+; RV32I-NEXT:    slli a2, a0, 21
+; RV32I-NEXT:    sw a2, 28(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    and a7, t0, a2
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    slli a7, a3, 9
+; RV32I-NEXT:    srai a7, a7, 31
+; RV32I-NEXT:    slli a2, a0, 22
+; RV32I-NEXT:    sw a2, 308(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a7, a7, a2
+; RV32I-NEXT:    slli t0, a3, 8
+; RV32I-NEXT:    srai t0, t0, 31
+; RV32I-NEXT:    slli a2, a0, 23
+; RV32I-NEXT:    sw a2, 312(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    and a7, t0, a2
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    slli a7, a3, 7
+; RV32I-NEXT:    srai a7, a7, 31
+; RV32I-NEXT:    slli a2, a0, 24
+; RV32I-NEXT:    sw a2, 20(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a7, a7, a2
+; RV32I-NEXT:    slli t0, a3, 6
+; RV32I-NEXT:    srai t0, t0, 31
+; RV32I-NEXT:    slli a2, a0, 25
+; RV32I-NEXT:    sw a2, 8(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    and a7, t0, a2
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    slli a7, a3, 5
+; RV32I-NEXT:    srai a7, a7, 31
+; RV32I-NEXT:    slli a2, a0, 26
+; RV32I-NEXT:    sw a2, 12(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a7, a7, a2
+; RV32I-NEXT:    slli t0, a3, 4
+; RV32I-NEXT:    srai ra, t0, 31
+; RV32I-NEXT:    slli a2, a0, 27
+; RV32I-NEXT:    sw a2, 16(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    xor a6, a6, a7
+; RV32I-NEXT:    and a7, ra, a2
+; RV32I-NEXT:    xor ra, a4, a5
+; RV32I-NEXT:    xor a7, a6, a7
 ; RV32I-NEXT:    slli a4, a3, 3
 ; RV32I-NEXT:    slli a5, a3, 2
 ; RV32I-NEXT:    srai a4, a4, 31
 ; RV32I-NEXT:    srai a5, a5, 31
-; RV32I-NEXT:    slli a1, a0, 28
-; RV32I-NEXT:    sw a1, 24(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    slli a2, a0, 28
+; RV32I-NEXT:    sw a2, 24(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    slli a6, a0, 29
-; RV32I-NEXT:    sw a6, 36(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a4, a4, a1
+; RV32I-NEXT:    sw a6, 40(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a4, a4, a2
 ; RV32I-NEXT:    and a5, a5, a6
 ; RV32I-NEXT:    xor a4, a4, a5
 ; RV32I-NEXT:    slli a5, a3, 1
 ; RV32I-NEXT:    srai a6, a5, 31
-; RV32I-NEXT:    slli a1, a0, 30
-; RV32I-NEXT:    sw a1, 52(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    and a1, a6, a1
+; RV32I-NEXT:    slli a2, a0, 30
+; RV32I-NEXT:    sw a2, 56(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    and a2, a6, a2
 ; RV32I-NEXT:    slli a5, a0, 31
-; RV32I-NEXT:    sw a5, 76(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    xor a1, a4, a1
+; RV32I-NEXT:    sw a5, 80(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    xor a2, a4, a2
 ; RV32I-NEXT:    and a3, a3, a5
-; RV32I-NEXT:    xor a2, s11, a2
-; RV32I-NEXT:    sw a2, 4(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    xor a1, a1, a3
-; RV32I-NEXT:    sw a1, 0(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    lw a1, 364(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a2, a1, s5
-; RV32I-NEXT:    lw a1, 360(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a3, a1, ra
-; RV32I-NEXT:    lw a1, 356(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, s6
-; RV32I-NEXT:    lw a1, 352(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, a1, t3
-; RV32I-NEXT:    xor a2, a3, a2
-; RV32I-NEXT:    xor a3, a4, ra
-; RV32I-NEXT:    lw a4, 172(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a1, 348(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, a4
-; RV32I-NEXT:    lw a5, 152(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a1, 344(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, a1, a5
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw t3, 164(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a1, 340(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, a1, t3
+; RV32I-NEXT:    xor a4, ra, a7
+; RV32I-NEXT:    sw a4, 4(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    xor a2, a2, a3
-; RV32I-NEXT:    xor a3, a4, ra
-; RV32I-NEXT:    lw a4, 168(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a1, 336(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, a4
-; RV32I-NEXT:    lw a1, 332(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, a1, s2
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw a1, 328(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a5, 100(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, a1, a5
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw a5, 148(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a1, 324(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, a1, a5
-; RV32I-NEXT:    xor a2, a2, a3
-; RV32I-NEXT:    xor a3, a4, ra
-; RV32I-NEXT:    lw a1, 140(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a4, 320(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a4, a1
-; RV32I-NEXT:    lw a1, 132(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a5, 316(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, a5, a1
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw a1, 116(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a5, 400(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, a5, a1
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw a1, 108(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a5, 396(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, a5, a1
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw a5, 144(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a1, 392(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, a1, a5
-; RV32I-NEXT:    xor a2, a2, a3
-; RV32I-NEXT:    xor a3, a4, ra
-; RV32I-NEXT:    lw a4, 388(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a1, 136(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a4, a1
-; RV32I-NEXT:    lw a1, 384(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a5, 128(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, a1, a5
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw a1, 380(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a5, 112(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, a1, a5
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw a1, 376(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a5, 104(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, a1, a5
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw s11, 160(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a1, 372(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, a1, s11
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 156(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a1, 368(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, a1, ra
-; RV32I-NEXT:    xor a2, a2, a3
-; RV32I-NEXT:    xor a3, a4, ra
-; RV32I-NEXT:    lw a4, 440(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a1, 124(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a4, a1
-; RV32I-NEXT:    lw ra, 436(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a1, 120(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, a1
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 432(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, t2
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 428(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, t1
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 424(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, t5
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 420(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, s0
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 416(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, t6
-; RV32I-NEXT:    xor a2, a2, a3
-; RV32I-NEXT:    xor a3, a4, ra
-; RV32I-NEXT:    lw a4, 412(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a4, s1
-; RV32I-NEXT:    lw ra, 408(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, s3
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 404(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, t0
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 296(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, a0
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 292(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    mv a1, s7
-; RV32I-NEXT:    and ra, ra, s7
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 288(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    mv a6, s8
-; RV32I-NEXT:    and ra, ra, s8
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 284(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    mv a5, s10
-; RV32I-NEXT:    and ra, ra, s10
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 280(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    mv t1, s9
-; RV32I-NEXT:    and ra, ra, s9
-; RV32I-NEXT:    xor a2, a2, a3
-; RV32I-NEXT:    xor a3, a4, ra
-; RV32I-NEXT:    lw a4, 276(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a7, 96(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a4, a7
-; RV32I-NEXT:    lw ra, 268(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw t0, 92(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, t0
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 272(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw s1, 88(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, s1
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 264(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw t2, 84(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, t2
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 260(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw t3, 80(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, t3
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 256(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw t5, 72(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, t5
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 252(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw s10, 68(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, s10
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 248(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw s7, 64(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, s7
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 244(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw s8, 60(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, s8
-; RV32I-NEXT:    xor a2, a2, a3
-; RV32I-NEXT:    xor a3, a4, ra
-; RV32I-NEXT:    lw a4, 240(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw s2, 56(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a4, s2
-; RV32I-NEXT:    lw ra, 236(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, s4
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 232(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw t6, 304(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, t6
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 228(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw s9, 48(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, s9
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 224(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw t6, 44(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, t6
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 220(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw s0, 40(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, s0
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 216(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw s3, 32(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, s3
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 212(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw s6, 28(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, s6
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 204(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw s11, 308(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, s11
-; RV32I-NEXT:    xor a4, a4, ra
-; RV32I-NEXT:    lw ra, 200(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw s11, 312(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and ra, ra, s11
-; RV32I-NEXT:    xor a2, a2, a3
-; RV32I-NEXT:    xor a3, a4, ra
-; RV32I-NEXT:    lw a4, 4(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw s5, 0(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    xor a4, a4, s5
-; RV32I-NEXT:    sw a4, 296(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    xor ra, a2, a3
+; RV32I-NEXT:    sw a2, 0(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    lw a2, 364(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a2, a2, a1
-; RV32I-NEXT:    lw a1, 360(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a0, a1, a0
-; RV32I-NEXT:    lw a1, 184(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw s11, 20(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a3, a1, s11
-; RV32I-NEXT:    lw a1, 180(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw s5, 8(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, s5
+; RV32I-NEXT:    and a1, a2, a1
+; RV32I-NEXT:    lw a2, 360(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a3, a2, s6
+; RV32I-NEXT:    lw a2, 356(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a4, a2, s8
+; RV32I-NEXT:    lw a2, 352(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, s7
+; RV32I-NEXT:    xor a1, a1, a3
+; RV32I-NEXT:    xor a3, a4, a7
+; RV32I-NEXT:    lw a4, 176(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a2, 348(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a4, a2, a4
+; RV32I-NEXT:    lw a2, 344(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, s4
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 168(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a2, 340(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, a7
+; RV32I-NEXT:    xor a1, a1, a3
+; RV32I-NEXT:    xor a3, a4, a7
+; RV32I-NEXT:    lw a4, 172(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a2, 336(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a4, a2, a4
+; RV32I-NEXT:    lw a2, 332(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, s2
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a2, 328(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, s0
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a5, 156(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a2, 324(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, a5
+; RV32I-NEXT:    xor a1, a1, a3
+; RV32I-NEXT:    xor a3, a4, a7
+; RV32I-NEXT:    lw a2, 148(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a4, 320(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a4, a4, a2
+; RV32I-NEXT:    lw a2, 140(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a5, 316(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a5, a2
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a2, 124(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a5, 400(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a5, a2
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a2, 116(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a5, 396(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a5, a2
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a5, 152(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a2, 392(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, a5
+; RV32I-NEXT:    xor a1, a1, a3
+; RV32I-NEXT:    xor a3, a4, a7
+; RV32I-NEXT:    lw a4, 388(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a2, 144(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a4, a4, a2
+; RV32I-NEXT:    lw a2, 384(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a5, 136(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, a5
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a2, 380(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a5, 120(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, a5
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a2, 376(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a5, 112(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, a5
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 164(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a2, 372(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, a7
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 160(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a2, 368(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, a7
+; RV32I-NEXT:    xor a1, a1, a3
+; RV32I-NEXT:    xor a3, a4, a7
+; RV32I-NEXT:    lw a4, 440(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a2, 132(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a4, a4, a2
+; RV32I-NEXT:    lw a7, 436(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a2, 128(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, a2
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 432(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, t3
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 428(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a2, 108(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, a2
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 424(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, t6
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 420(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, s1
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 416(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, t4
+; RV32I-NEXT:    xor a1, a1, a3
+; RV32I-NEXT:    xor a3, a4, a7
+; RV32I-NEXT:    lw a4, 412(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a4, a4, s3
+; RV32I-NEXT:    lw a7, 408(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, t2
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 404(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, t1
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 300(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, a0
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 296(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    mv a2, s9
+; RV32I-NEXT:    and a7, a7, s9
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 292(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    mv a6, s10
+; RV32I-NEXT:    and a7, a7, s10
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 288(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a5, 104(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, a5
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 284(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    mv t2, s11
+; RV32I-NEXT:    and a7, a7, s11
+; RV32I-NEXT:    xor a1, a1, a3
+; RV32I-NEXT:    xor a3, a4, a7
+; RV32I-NEXT:    lw a4, 280(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw t0, 100(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a4, a4, t0
+; RV32I-NEXT:    lw a7, 272(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw t1, 96(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, t1
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 276(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw s1, 92(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, s1
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 268(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw t3, 88(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, t3
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 264(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw t4, 84(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, t4
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 260(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw t6, 76(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, t6
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 256(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw s4, 72(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, s4
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 252(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw s0, 68(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, s0
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 248(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw s3, 64(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, s3
+; RV32I-NEXT:    xor a1, a1, a3
+; RV32I-NEXT:    xor a3, a4, a7
+; RV32I-NEXT:    lw a4, 244(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw s2, 60(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a4, a4, s2
+; RV32I-NEXT:    lw a7, 240(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, s5
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 236(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw s11, 52(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, s11
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 232(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw s6, 48(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, s6
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 228(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw s7, 44(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, s7
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 224(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw s8, 36(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, s8
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 220(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw s9, 32(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, s9
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 216(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw s10, 28(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, s10
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 208(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw ra, 308(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, ra
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a7, 204(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw ra, 312(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a7, ra
+; RV32I-NEXT:    xor a3, a1, a3
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    lw a1, 4(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a7, 0(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    xor a1, a1, a7
+; RV32I-NEXT:    sw a1, 300(sp) # 4-byte Folded Spill
 ; RV32I-NEXT:    xor a3, a3, a4
-; RV32I-NEXT:    xor a0, a0, a2
-; RV32I-NEXT:    lw a1, 356(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a2, a1, a6
-; RV32I-NEXT:    lw a4, 352(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a4, a5
+; RV32I-NEXT:    sw a3, 296(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    lw a3, 360(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a3, a3, a2
+; RV32I-NEXT:    lw a2, 364(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a0, a2, a0
+; RV32I-NEXT:    lw a2, 188(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw ra, 20(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a4, a2, ra
+; RV32I-NEXT:    lw a2, 184(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a1, 8(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, a1
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    xor a0, a0, a3
+; RV32I-NEXT:    lw a2, 356(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a3, a2, a6
+; RV32I-NEXT:    lw a2, 352(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, a5
+; RV32I-NEXT:    xor a3, a3, a7
+; RV32I-NEXT:    lw a2, 192(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a6, 12(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, a6
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    xor a0, a0, a3
+; RV32I-NEXT:    lw a2, 348(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a3, a2, t2
+; RV32I-NEXT:    lw a2, 344(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, t0
+; RV32I-NEXT:    xor a3, a3, a7
+; RV32I-NEXT:    lw a2, 340(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, t1
+; RV32I-NEXT:    xor a3, a3, a7
+; RV32I-NEXT:    lw a2, 180(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw t0, 16(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, t0
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    xor a0, a0, a3
+; RV32I-NEXT:    lw a3, 336(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a3, a3, s1
+; RV32I-NEXT:    lw a2, 332(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, t3
+; RV32I-NEXT:    xor a3, a3, a7
+; RV32I-NEXT:    lw a2, 328(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, t4
+; RV32I-NEXT:    xor a3, a3, a7
+; RV32I-NEXT:    lw a2, 324(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, t6
+; RV32I-NEXT:    xor a3, a3, a7
+; RV32I-NEXT:    lw a2, 200(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw t1, 24(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, t1
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    xor a0, a0, a3
+; RV32I-NEXT:    lw a3, 320(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a3, a3, s4
+; RV32I-NEXT:    lw a2, 316(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, s0
+; RV32I-NEXT:    xor a3, a3, a7
+; RV32I-NEXT:    lw a2, 400(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, s3
+; RV32I-NEXT:    xor a3, a3, a7
+; RV32I-NEXT:    lw a2, 396(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, s2
+; RV32I-NEXT:    xor a3, a3, a7
+; RV32I-NEXT:    lw a2, 392(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, s5
+; RV32I-NEXT:    xor a3, a3, a7
+; RV32I-NEXT:    lw a2, 196(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw t2, 40(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, t2
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    xor a0, a0, a3
+; RV32I-NEXT:    lw a2, 388(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a3, a2, s11
+; RV32I-NEXT:    lw a2, 384(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, s6
+; RV32I-NEXT:    xor a3, a3, a7
+; RV32I-NEXT:    lw a2, 380(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, s7
+; RV32I-NEXT:    xor a3, a3, a7
+; RV32I-NEXT:    lw a2, 376(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, s8
+; RV32I-NEXT:    xor a3, a3, a7
+; RV32I-NEXT:    lw a2, 372(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, s9
+; RV32I-NEXT:    xor a3, a3, a7
+; RV32I-NEXT:    lw a2, 368(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, s10
+; RV32I-NEXT:    xor a3, a3, a7
+; RV32I-NEXT:    lw a2, 212(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw t3, 56(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, t3
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    xor a0, a0, a3
+; RV32I-NEXT:    lw a2, 440(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a3, 308(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a3, a2, a3
+; RV32I-NEXT:    lw a2, 436(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a5, 312(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, a5
+; RV32I-NEXT:    xor a3, a3, a7
+; RV32I-NEXT:    lw a2, 432(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, ra
+; RV32I-NEXT:    xor a3, a3, a7
+; RV32I-NEXT:    lw a2, 428(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, a1
+; RV32I-NEXT:    xor a3, a3, a7
+; RV32I-NEXT:    lw a2, 424(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, a6
+; RV32I-NEXT:    xor a3, a3, a7
+; RV32I-NEXT:    lw a2, 420(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, t0
+; RV32I-NEXT:    xor a3, a3, a7
+; RV32I-NEXT:    lw a2, 416(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, a2, t1
+; RV32I-NEXT:    lw a2, 412(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and t0, a2, t2
+; RV32I-NEXT:    lw a2, 408(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a5, a2, t3
+; RV32I-NEXT:    xor a3, a3, a7
+; RV32I-NEXT:    xor a5, t0, a5
+; RV32I-NEXT:    lw a1, 80(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a7, t5, a1
+; RV32I-NEXT:    lw a2, 404(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    and a6, a2, a1
+; RV32I-NEXT:    xor a0, a0, a3
+; RV32I-NEXT:    xor a3, a5, a6
+; RV32I-NEXT:    xor a4, a4, a7
+; RV32I-NEXT:    xor a0, a0, a3
+; RV32I-NEXT:    lw a2, 296(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    lw a1, 188(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a5, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, a5
-; RV32I-NEXT:    xor a3, a3, a4
-; RV32I-NEXT:    xor a0, a0, a2
-; RV32I-NEXT:    lw a1, 348(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a2, a1, t1
-; RV32I-NEXT:    lw a1, 344(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, a7
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    lw a1, 340(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, t0
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    lw a1, 176(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a6, 16(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, a6
-; RV32I-NEXT:    xor a3, a3, a4
-; RV32I-NEXT:    xor a0, a0, a2
-; RV32I-NEXT:    lw a1, 336(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a2, a1, s1
-; RV32I-NEXT:    lw a1, 332(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, t2
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    lw a1, 328(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, t3
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    lw a1, 324(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, t5
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    lw a1, 196(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a7, 24(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, a7
-; RV32I-NEXT:    xor a3, a3, a4
-; RV32I-NEXT:    xor a0, a0, a2
-; RV32I-NEXT:    lw a1, 320(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a2, a1, s10
-; RV32I-NEXT:    lw a1, 316(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, s7
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    lw a1, 400(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, s8
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    lw a1, 396(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, s2
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    lw a1, 392(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, s4
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    lw a1, 192(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw t0, 36(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, t0
-; RV32I-NEXT:    xor a3, a3, a4
-; RV32I-NEXT:    xor a0, a0, a2
-; RV32I-NEXT:    lw a1, 388(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a2, 304(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a2, a1, a2
-; RV32I-NEXT:    lw a1, 384(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, s9
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    lw a1, 380(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, t6
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    lw a1, 376(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, s0
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    lw a1, 372(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, s3
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    lw a1, 368(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, s6
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    lw a1, 208(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw t1, 52(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, t1
-; RV32I-NEXT:    xor a3, a3, a4
-; RV32I-NEXT:    xor a0, a0, a2
-; RV32I-NEXT:    lw a1, 440(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a2, 308(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a2, a1, a2
-; RV32I-NEXT:    lw a1, 436(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    lw a4, 312(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, a4
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    lw a1, 432(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, s11
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    lw a1, 428(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, s5
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    lw a1, 424(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, a5
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    lw a1, 420(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, a6
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    lw a1, 416(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a4, a1, a7
-; RV32I-NEXT:    lw a1, 412(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a7, a1, t0
-; RV32I-NEXT:    lw a1, 408(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a5, a1, t1
-; RV32I-NEXT:    xor a2, a2, a4
-; RV32I-NEXT:    xor a4, a7, a5
-; RV32I-NEXT:    lw a6, 76(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a5, t4, a6
-; RV32I-NEXT:    lw a1, 404(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    and a6, a1, a6
-; RV32I-NEXT:    xor a0, a0, a2
-; RV32I-NEXT:    xor a2, a4, a6
-; RV32I-NEXT:    xor a3, a3, a5
-; RV32I-NEXT:    xor a0, a0, a2
-; RV32I-NEXT:    xor a2, ra, a3
-; RV32I-NEXT:    lw a3, 300(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a3, 304(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    sw a0, 0(a3)
 ; RV32I-NEXT:    sw a2, 4(a3)
-; RV32I-NEXT:    lw a0, 296(sp) # 4-byte Folded Reload
+; RV32I-NEXT:    lw a0, 300(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    sw a0, 8(a3)
 ; RV32I-NEXT:    lw ra, 492(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    lw s0, 488(sp) # 4-byte Folded Reload
@@ -9800,1063 +9800,1063 @@ define i96 @clmul_i96(i96 %x, i96 %y) {
 ; RV32IM-NEXT:    .cfi_offset s10, -48
 ; RV32IM-NEXT:    .cfi_offset s11, -52
 ; RV32IM-NEXT:    mv a4, a1
-; RV32IM-NEXT:    sw a0, 300(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    lw ra, 4(a1)
-; RV32IM-NEXT:    lw a0, 8(a1)
+; RV32IM-NEXT:    sw a0, 304(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    lw a5, 0(a2)
-; RV32IM-NEXT:    lw t4, 4(a2)
+; RV32IM-NEXT:    lw a1, 4(a1)
+; RV32IM-NEXT:    lw a0, 8(a4)
+; RV32IM-NEXT:    lw t5, 4(a2)
 ; RV32IM-NEXT:    lw a3, 8(a2)
-; RV32IM-NEXT:    srli a2, ra, 31
-; RV32IM-NEXT:    slli a6, a0, 1
-; RV32IM-NEXT:    slli a7, a5, 30
-; RV32IM-NEXT:    slli t0, a5, 31
-; RV32IM-NEXT:    or a2, a6, a2
-; RV32IM-NEXT:    srai a1, a7, 31
-; RV32IM-NEXT:    sw a1, 364(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    srai a6, t0, 31
-; RV32IM-NEXT:    sw a6, 360(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a2, a1, a2
-; RV32IM-NEXT:    and a6, a6, a0
-; RV32IM-NEXT:    xor a2, a6, a2
-; RV32IM-NEXT:    srli a6, ra, 30
-; RV32IM-NEXT:    slli a7, a0, 2
-; RV32IM-NEXT:    or a6, a7, a6
-; RV32IM-NEXT:    slli a7, a5, 29
-; RV32IM-NEXT:    srai a1, a7, 31
-; RV32IM-NEXT:    sw a1, 356(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    srli a7, ra, 29
-; RV32IM-NEXT:    slli t0, a0, 3
-; RV32IM-NEXT:    slli t1, a5, 28
-; RV32IM-NEXT:    or a7, t0, a7
+; RV32IM-NEXT:    slli a6, a5, 31
+; RV32IM-NEXT:    srli a7, a1, 31
+; RV32IM-NEXT:    slli t0, a0, 1
+; RV32IM-NEXT:    slli t1, a5, 30
+; RV32IM-NEXT:    srai a2, a6, 31
+; RV32IM-NEXT:    sw a2, 364(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    or a6, t0, a7
 ; RV32IM-NEXT:    srai t0, t1, 31
-; RV32IM-NEXT:    sw t0, 352(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a6, a1, a6
-; RV32IM-NEXT:    and a7, t0, a7
-; RV32IM-NEXT:    xor a6, a6, a7
-; RV32IM-NEXT:    srli a7, ra, 28
-; RV32IM-NEXT:    slli t0, a0, 4
-; RV32IM-NEXT:    slli t1, a5, 27
+; RV32IM-NEXT:    sw t0, 360(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a7, a2, a0
+; RV32IM-NEXT:    and a6, t0, a6
+; RV32IM-NEXT:    xor a6, a7, a6
+; RV32IM-NEXT:    srli a7, a1, 30
+; RV32IM-NEXT:    slli t0, a0, 2
 ; RV32IM-NEXT:    or a7, t0, a7
-; RV32IM-NEXT:    srai a1, t1, 31
-; RV32IM-NEXT:    sw a1, 348(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a7, a1, a7
-; RV32IM-NEXT:    srli t0, ra, 27
-; RV32IM-NEXT:    slli t1, a0, 5
-; RV32IM-NEXT:    slli t2, a5, 26
+; RV32IM-NEXT:    slli t0, a5, 29
+; RV32IM-NEXT:    srai a2, t0, 31
+; RV32IM-NEXT:    sw a2, 356(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    srli t0, a1, 29
+; RV32IM-NEXT:    slli t1, a0, 3
+; RV32IM-NEXT:    slli t2, a5, 28
 ; RV32IM-NEXT:    or t0, t1, t0
-; RV32IM-NEXT:    srai a1, t2, 31
-; RV32IM-NEXT:    sw a1, 344(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and t0, a1, t0
-; RV32IM-NEXT:    srli t1, ra, 26
-; RV32IM-NEXT:    slli t2, a0, 6
-; RV32IM-NEXT:    slli t3, a5, 25
-; RV32IM-NEXT:    or t1, t2, t1
-; RV32IM-NEXT:    srai a1, t3, 31
-; RV32IM-NEXT:    sw a1, 340(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    xor a7, a7, t0
-; RV32IM-NEXT:    and t0, a1, t1
-; RV32IM-NEXT:    xor a2, a2, a6
-; RV32IM-NEXT:    xor a6, a7, t0
-; RV32IM-NEXT:    xor a2, a2, a6
-; RV32IM-NEXT:    srli a6, ra, 25
-; RV32IM-NEXT:    slli a7, a0, 7
-; RV32IM-NEXT:    or a6, a7, a6
-; RV32IM-NEXT:    slli a7, a5, 24
-; RV32IM-NEXT:    srai a1, a7, 31
-; RV32IM-NEXT:    sw a1, 336(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    srli a7, ra, 24
-; RV32IM-NEXT:    slli t0, a0, 8
-; RV32IM-NEXT:    slli t1, a5, 23
-; RV32IM-NEXT:    or a7, t0, a7
-; RV32IM-NEXT:    srai t0, t1, 31
-; RV32IM-NEXT:    sw t0, 332(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a6, a1, a6
-; RV32IM-NEXT:    and a7, t0, a7
-; RV32IM-NEXT:    xor a6, a6, a7
-; RV32IM-NEXT:    srli a7, ra, 23
-; RV32IM-NEXT:    slli t0, a0, 9
-; RV32IM-NEXT:    slli t1, a5, 22
-; RV32IM-NEXT:    or a7, t0, a7
-; RV32IM-NEXT:    srai a1, t1, 31
-; RV32IM-NEXT:    sw a1, 328(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a7, a1, a7
-; RV32IM-NEXT:    srli t0, ra, 22
-; RV32IM-NEXT:    slli t1, a0, 10
-; RV32IM-NEXT:    slli t2, a5, 21
-; RV32IM-NEXT:    or t0, t1, t0
-; RV32IM-NEXT:    srai a1, t2, 31
-; RV32IM-NEXT:    sw a1, 324(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    xor a6, a6, a7
-; RV32IM-NEXT:    and a7, a1, t0
-; RV32IM-NEXT:    xor a6, a6, a7
-; RV32IM-NEXT:    srli a7, ra, 21
-; RV32IM-NEXT:    slli t0, a0, 11
-; RV32IM-NEXT:    slli t1, a5, 20
-; RV32IM-NEXT:    or a7, t0, a7
-; RV32IM-NEXT:    srai a1, t1, 31
-; RV32IM-NEXT:    sw a1, 320(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a7, a1, a7
-; RV32IM-NEXT:    srli t0, ra, 20
-; RV32IM-NEXT:    slli t1, a0, 12
-; RV32IM-NEXT:    slli t2, a5, 19
-; RV32IM-NEXT:    or t0, t1, t0
-; RV32IM-NEXT:    srai a1, t2, 31
-; RV32IM-NEXT:    sw a1, 316(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and t0, a1, t0
-; RV32IM-NEXT:    srli t1, ra, 19
-; RV32IM-NEXT:    slli t2, a0, 13
-; RV32IM-NEXT:    slli t3, a5, 18
-; RV32IM-NEXT:    or t1, t2, t1
-; RV32IM-NEXT:    srai a1, t3, 31
-; RV32IM-NEXT:    sw a1, 400(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    xor a7, a7, t0
-; RV32IM-NEXT:    and t0, a1, t1
-; RV32IM-NEXT:    xor a7, a7, t0
-; RV32IM-NEXT:    srli t0, ra, 18
-; RV32IM-NEXT:    slli t1, a0, 14
-; RV32IM-NEXT:    slli t2, a5, 17
-; RV32IM-NEXT:    or t0, t1, t0
-; RV32IM-NEXT:    srai a1, t2, 31
-; RV32IM-NEXT:    sw a1, 396(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and t0, a1, t0
-; RV32IM-NEXT:    srli t1, ra, 17
-; RV32IM-NEXT:    slli t2, a0, 15
-; RV32IM-NEXT:    slli t3, a5, 16
-; RV32IM-NEXT:    or t1, t2, t1
-; RV32IM-NEXT:    srai a1, t3, 31
-; RV32IM-NEXT:    sw a1, 392(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    xor a7, a7, t0
-; RV32IM-NEXT:    and t0, a1, t1
-; RV32IM-NEXT:    xor a2, a2, a6
-; RV32IM-NEXT:    xor a6, a7, t0
-; RV32IM-NEXT:    xor a2, a2, a6
-; RV32IM-NEXT:    srli a6, ra, 16
-; RV32IM-NEXT:    slli a7, a0, 16
-; RV32IM-NEXT:    or a6, a7, a6
-; RV32IM-NEXT:    slli a7, a5, 15
-; RV32IM-NEXT:    srai a1, a7, 31
-; RV32IM-NEXT:    sw a1, 388(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    srli a7, ra, 15
-; RV32IM-NEXT:    slli t0, a0, 17
-; RV32IM-NEXT:    slli t1, a5, 14
-; RV32IM-NEXT:    or a7, t0, a7
-; RV32IM-NEXT:    srai t0, t1, 31
-; RV32IM-NEXT:    sw t0, 384(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a6, a1, a6
-; RV32IM-NEXT:    and a7, t0, a7
-; RV32IM-NEXT:    srli t0, ra, 14
-; RV32IM-NEXT:    slli t1, a0, 18
-; RV32IM-NEXT:    xor a6, a6, a7
-; RV32IM-NEXT:    or a7, t1, t0
-; RV32IM-NEXT:    srli t0, ra, 13
-; RV32IM-NEXT:    slli t1, a0, 19
-; RV32IM-NEXT:    or t0, t1, t0
-; RV32IM-NEXT:    slli t1, a5, 13
-; RV32IM-NEXT:    srai a1, t1, 31
-; RV32IM-NEXT:    sw a1, 380(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli t1, a5, 12
-; RV32IM-NEXT:    and a7, a1, a7
-; RV32IM-NEXT:    srai a1, t1, 31
-; RV32IM-NEXT:    sw a1, 376(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    xor a6, a6, a7
-; RV32IM-NEXT:    and a7, a1, t0
-; RV32IM-NEXT:    srli t0, ra, 12
-; RV32IM-NEXT:    slli t1, a0, 20
-; RV32IM-NEXT:    xor a6, a6, a7
-; RV32IM-NEXT:    or a7, t1, t0
-; RV32IM-NEXT:    srli t0, ra, 11
-; RV32IM-NEXT:    slli t1, a0, 21
-; RV32IM-NEXT:    or t0, t1, t0
-; RV32IM-NEXT:    slli t1, a5, 11
-; RV32IM-NEXT:    srai a1, t1, 31
-; RV32IM-NEXT:    sw a1, 372(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli t1, a5, 10
-; RV32IM-NEXT:    and a7, a1, a7
-; RV32IM-NEXT:    srai a1, t1, 31
-; RV32IM-NEXT:    sw a1, 368(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    xor a6, a6, a7
-; RV32IM-NEXT:    and a7, a1, t0
-; RV32IM-NEXT:    srli t0, ra, 10
-; RV32IM-NEXT:    slli t1, a0, 22
-; RV32IM-NEXT:    xor a6, a6, a7
-; RV32IM-NEXT:    or a7, t1, t0
-; RV32IM-NEXT:    srli t0, ra, 9
-; RV32IM-NEXT:    slli t1, a0, 23
-; RV32IM-NEXT:    or t0, t1, t0
-; RV32IM-NEXT:    slli t1, a5, 9
-; RV32IM-NEXT:    srli t2, ra, 8
-; RV32IM-NEXT:    slli t3, a0, 24
-; RV32IM-NEXT:    or t2, t3, t2
-; RV32IM-NEXT:    srai a1, t1, 31
-; RV32IM-NEXT:    sw a1, 440(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a7, a1, a7
-; RV32IM-NEXT:    slli t1, a5, 8
-; RV32IM-NEXT:    srai a1, t1, 31
-; RV32IM-NEXT:    sw a1, 436(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli t1, a5, 7
-; RV32IM-NEXT:    and t0, a1, t0
-; RV32IM-NEXT:    srai a1, t1, 31
-; RV32IM-NEXT:    sw a1, 432(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    xor a7, a7, t0
-; RV32IM-NEXT:    and t0, a1, t2
-; RV32IM-NEXT:    srli t1, ra, 7
-; RV32IM-NEXT:    slli t2, a0, 25
-; RV32IM-NEXT:    xor a7, a7, t0
-; RV32IM-NEXT:    or t0, t2, t1
-; RV32IM-NEXT:    srli t1, ra, 6
-; RV32IM-NEXT:    slli t2, a0, 26
-; RV32IM-NEXT:    or t1, t2, t1
-; RV32IM-NEXT:    slli t2, a5, 6
-; RV32IM-NEXT:    srai a1, t2, 31
-; RV32IM-NEXT:    sw a1, 428(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli t2, a5, 5
-; RV32IM-NEXT:    and t0, a1, t0
-; RV32IM-NEXT:    srai a1, t2, 31
-; RV32IM-NEXT:    sw a1, 424(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    xor a7, a7, t0
-; RV32IM-NEXT:    and t0, a1, t1
-; RV32IM-NEXT:    srli t1, ra, 5
-; RV32IM-NEXT:    slli t2, a0, 27
-; RV32IM-NEXT:    xor a7, a7, t0
-; RV32IM-NEXT:    or t0, t2, t1
-; RV32IM-NEXT:    srli t1, ra, 4
-; RV32IM-NEXT:    slli t2, a0, 28
-; RV32IM-NEXT:    or t1, t2, t1
-; RV32IM-NEXT:    slli t2, a5, 4
-; RV32IM-NEXT:    srai a1, t2, 31
-; RV32IM-NEXT:    sw a1, 420(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli t2, a5, 3
-; RV32IM-NEXT:    and t0, a1, t0
-; RV32IM-NEXT:    srai a1, t2, 31
-; RV32IM-NEXT:    sw a1, 416(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    xor a7, a7, t0
-; RV32IM-NEXT:    and t0, a1, t1
-; RV32IM-NEXT:    xor a2, a2, a6
-; RV32IM-NEXT:    xor a6, a7, t0
-; RV32IM-NEXT:    srli a7, ra, 3
-; RV32IM-NEXT:    slli t0, a0, 29
-; RV32IM-NEXT:    srli t1, ra, 2
-; RV32IM-NEXT:    slli t2, a0, 30
-; RV32IM-NEXT:    or a7, t0, a7
-; RV32IM-NEXT:    or t0, t2, t1
-; RV32IM-NEXT:    slli t1, a5, 2
-; RV32IM-NEXT:    slli t2, a5, 1
-; RV32IM-NEXT:    srai a1, t1, 31
-; RV32IM-NEXT:    sw a1, 412(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    srai t1, t2, 31
-; RV32IM-NEXT:    sw t1, 408(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a7, a1, a7
+; RV32IM-NEXT:    sw t1, 352(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a7, a2, a7
 ; RV32IM-NEXT:    and t0, t1, t0
-; RV32IM-NEXT:    xor a2, a2, a6
-; RV32IM-NEXT:    xor a6, a7, t0
+; RV32IM-NEXT:    xor a7, a7, t0
+; RV32IM-NEXT:    srli t0, a1, 28
+; RV32IM-NEXT:    slli t1, a0, 4
+; RV32IM-NEXT:    slli t2, a5, 27
+; RV32IM-NEXT:    or t0, t1, t0
+; RV32IM-NEXT:    srai a2, t2, 31
+; RV32IM-NEXT:    sw a2, 348(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and t0, a2, t0
+; RV32IM-NEXT:    srli t1, a1, 27
+; RV32IM-NEXT:    slli t2, a0, 5
+; RV32IM-NEXT:    slli t3, a5, 26
+; RV32IM-NEXT:    or t1, t2, t1
+; RV32IM-NEXT:    srai a2, t3, 31
+; RV32IM-NEXT:    sw a2, 344(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and t1, a2, t1
+; RV32IM-NEXT:    srli t2, a1, 26
+; RV32IM-NEXT:    slli t3, a0, 6
+; RV32IM-NEXT:    slli t4, a5, 25
+; RV32IM-NEXT:    or t2, t3, t2
+; RV32IM-NEXT:    srai a2, t4, 31
+; RV32IM-NEXT:    sw a2, 340(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    xor t0, t0, t1
+; RV32IM-NEXT:    and t1, a2, t2
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    xor a7, t0, t1
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    srli a7, a1, 25
+; RV32IM-NEXT:    slli t0, a0, 7
+; RV32IM-NEXT:    or a7, t0, a7
+; RV32IM-NEXT:    slli t0, a5, 24
+; RV32IM-NEXT:    srai a2, t0, 31
+; RV32IM-NEXT:    sw a2, 336(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    srli t0, a1, 24
+; RV32IM-NEXT:    slli t1, a0, 8
+; RV32IM-NEXT:    slli t2, a5, 23
+; RV32IM-NEXT:    or t0, t1, t0
+; RV32IM-NEXT:    srai t1, t2, 31
+; RV32IM-NEXT:    sw t1, 332(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a7, a2, a7
+; RV32IM-NEXT:    and t0, t1, t0
+; RV32IM-NEXT:    xor a7, a7, t0
+; RV32IM-NEXT:    srli t0, a1, 23
+; RV32IM-NEXT:    slli t1, a0, 9
+; RV32IM-NEXT:    slli t2, a5, 22
+; RV32IM-NEXT:    or t0, t1, t0
+; RV32IM-NEXT:    srai a2, t2, 31
+; RV32IM-NEXT:    sw a2, 328(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and t0, a2, t0
+; RV32IM-NEXT:    srli t1, a1, 22
+; RV32IM-NEXT:    slli t2, a0, 10
+; RV32IM-NEXT:    slli t3, a5, 21
+; RV32IM-NEXT:    or t1, t2, t1
+; RV32IM-NEXT:    srai a2, t3, 31
+; RV32IM-NEXT:    sw a2, 324(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    xor a7, a7, t0
+; RV32IM-NEXT:    and t0, a2, t1
+; RV32IM-NEXT:    xor a7, a7, t0
+; RV32IM-NEXT:    srli t0, a1, 21
+; RV32IM-NEXT:    slli t1, a0, 11
+; RV32IM-NEXT:    slli t2, a5, 20
+; RV32IM-NEXT:    or t0, t1, t0
+; RV32IM-NEXT:    srai a2, t2, 31
+; RV32IM-NEXT:    sw a2, 320(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and t0, a2, t0
+; RV32IM-NEXT:    srli t1, a1, 20
+; RV32IM-NEXT:    slli t2, a0, 12
+; RV32IM-NEXT:    slli t3, a5, 19
+; RV32IM-NEXT:    or t1, t2, t1
+; RV32IM-NEXT:    srai a2, t3, 31
+; RV32IM-NEXT:    sw a2, 316(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and t1, a2, t1
+; RV32IM-NEXT:    srli t2, a1, 19
+; RV32IM-NEXT:    slli t3, a0, 13
+; RV32IM-NEXT:    slli t4, a5, 18
+; RV32IM-NEXT:    or t2, t3, t2
+; RV32IM-NEXT:    srai a2, t4, 31
+; RV32IM-NEXT:    sw a2, 400(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    xor t0, t0, t1
+; RV32IM-NEXT:    and t1, a2, t2
+; RV32IM-NEXT:    xor t0, t0, t1
+; RV32IM-NEXT:    srli t1, a1, 18
+; RV32IM-NEXT:    slli t2, a0, 14
+; RV32IM-NEXT:    slli t3, a5, 17
+; RV32IM-NEXT:    or t1, t2, t1
+; RV32IM-NEXT:    srai a2, t3, 31
+; RV32IM-NEXT:    sw a2, 396(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and t1, a2, t1
+; RV32IM-NEXT:    srli t2, a1, 17
+; RV32IM-NEXT:    slli t3, a0, 15
+; RV32IM-NEXT:    slli t4, a5, 16
+; RV32IM-NEXT:    or t2, t3, t2
+; RV32IM-NEXT:    srai a2, t4, 31
+; RV32IM-NEXT:    sw a2, 392(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    xor t0, t0, t1
+; RV32IM-NEXT:    and t1, a2, t2
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    xor a7, t0, t1
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    srli a7, a1, 16
+; RV32IM-NEXT:    slli t0, a0, 16
+; RV32IM-NEXT:    or a7, t0, a7
+; RV32IM-NEXT:    slli t0, a5, 15
+; RV32IM-NEXT:    srai a2, t0, 31
+; RV32IM-NEXT:    sw a2, 388(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    srli t0, a1, 15
+; RV32IM-NEXT:    slli t1, a0, 17
+; RV32IM-NEXT:    slli t2, a5, 14
+; RV32IM-NEXT:    or t0, t1, t0
+; RV32IM-NEXT:    srai t1, t2, 31
+; RV32IM-NEXT:    sw t1, 384(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a7, a2, a7
+; RV32IM-NEXT:    and t0, t1, t0
+; RV32IM-NEXT:    srli t1, a1, 14
+; RV32IM-NEXT:    slli t2, a0, 18
+; RV32IM-NEXT:    xor a7, a7, t0
+; RV32IM-NEXT:    or t0, t2, t1
+; RV32IM-NEXT:    srli t1, a1, 13
+; RV32IM-NEXT:    slli t2, a0, 19
+; RV32IM-NEXT:    or t1, t2, t1
+; RV32IM-NEXT:    slli t2, a5, 13
+; RV32IM-NEXT:    srai a2, t2, 31
+; RV32IM-NEXT:    sw a2, 380(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli t2, a5, 12
+; RV32IM-NEXT:    and t0, a2, t0
+; RV32IM-NEXT:    srai a2, t2, 31
+; RV32IM-NEXT:    sw a2, 376(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    xor a7, a7, t0
+; RV32IM-NEXT:    and t0, a2, t1
+; RV32IM-NEXT:    srli t1, a1, 12
+; RV32IM-NEXT:    slli t2, a0, 20
+; RV32IM-NEXT:    xor a7, a7, t0
+; RV32IM-NEXT:    or t0, t2, t1
+; RV32IM-NEXT:    srli t1, a1, 11
+; RV32IM-NEXT:    slli t2, a0, 21
+; RV32IM-NEXT:    or t1, t2, t1
+; RV32IM-NEXT:    slli t2, a5, 11
+; RV32IM-NEXT:    srai a2, t2, 31
+; RV32IM-NEXT:    sw a2, 372(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli t2, a5, 10
+; RV32IM-NEXT:    and t0, a2, t0
+; RV32IM-NEXT:    srai a2, t2, 31
+; RV32IM-NEXT:    sw a2, 368(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    xor a7, a7, t0
+; RV32IM-NEXT:    and t0, a2, t1
+; RV32IM-NEXT:    srli t1, a1, 10
+; RV32IM-NEXT:    slli t2, a0, 22
+; RV32IM-NEXT:    xor a7, a7, t0
+; RV32IM-NEXT:    or t0, t2, t1
+; RV32IM-NEXT:    srli t1, a1, 9
+; RV32IM-NEXT:    slli t2, a0, 23
+; RV32IM-NEXT:    or t1, t2, t1
+; RV32IM-NEXT:    slli t2, a5, 9
+; RV32IM-NEXT:    srli t3, a1, 8
+; RV32IM-NEXT:    slli t4, a0, 24
+; RV32IM-NEXT:    or t3, t4, t3
+; RV32IM-NEXT:    srai a2, t2, 31
+; RV32IM-NEXT:    sw a2, 440(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and t0, a2, t0
+; RV32IM-NEXT:    slli t2, a5, 8
+; RV32IM-NEXT:    srai a2, t2, 31
+; RV32IM-NEXT:    sw a2, 436(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli t2, a5, 7
+; RV32IM-NEXT:    and t1, a2, t1
+; RV32IM-NEXT:    srai a2, t2, 31
+; RV32IM-NEXT:    sw a2, 432(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    xor t0, t0, t1
+; RV32IM-NEXT:    and t1, a2, t3
+; RV32IM-NEXT:    srli t2, a1, 7
+; RV32IM-NEXT:    slli t3, a0, 25
+; RV32IM-NEXT:    xor t0, t0, t1
+; RV32IM-NEXT:    or t1, t3, t2
+; RV32IM-NEXT:    srli t2, a1, 6
+; RV32IM-NEXT:    slli t3, a0, 26
+; RV32IM-NEXT:    or t2, t3, t2
+; RV32IM-NEXT:    slli t3, a5, 6
+; RV32IM-NEXT:    srai a2, t3, 31
+; RV32IM-NEXT:    sw a2, 428(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli t3, a5, 5
+; RV32IM-NEXT:    and t1, a2, t1
+; RV32IM-NEXT:    srai a2, t3, 31
+; RV32IM-NEXT:    sw a2, 424(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    xor t0, t0, t1
+; RV32IM-NEXT:    and t1, a2, t2
+; RV32IM-NEXT:    srli t2, a1, 5
+; RV32IM-NEXT:    slli t3, a0, 27
+; RV32IM-NEXT:    xor t0, t0, t1
+; RV32IM-NEXT:    or t1, t3, t2
+; RV32IM-NEXT:    srli t2, a1, 4
+; RV32IM-NEXT:    slli t3, a0, 28
+; RV32IM-NEXT:    or t2, t3, t2
+; RV32IM-NEXT:    slli t3, a5, 4
+; RV32IM-NEXT:    srai a2, t3, 31
+; RV32IM-NEXT:    sw a2, 420(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli t3, a5, 3
+; RV32IM-NEXT:    and t1, a2, t1
+; RV32IM-NEXT:    srai a2, t3, 31
+; RV32IM-NEXT:    sw a2, 416(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    xor t0, t0, t1
+; RV32IM-NEXT:    and t1, a2, t2
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    xor a7, t0, t1
+; RV32IM-NEXT:    srli t0, a1, 3
+; RV32IM-NEXT:    slli t1, a0, 29
+; RV32IM-NEXT:    srli t2, a1, 2
+; RV32IM-NEXT:    slli t3, a0, 30
+; RV32IM-NEXT:    or t0, t1, t0
+; RV32IM-NEXT:    or t1, t3, t2
+; RV32IM-NEXT:    slli t2, a5, 2
+; RV32IM-NEXT:    slli t3, a5, 1
+; RV32IM-NEXT:    srai a2, t2, 31
+; RV32IM-NEXT:    sw a2, 412(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    srai t2, t3, 31
+; RV32IM-NEXT:    sw t2, 408(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and t0, a2, t0
+; RV32IM-NEXT:    and t1, t2, t1
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    xor a7, t0, t1
 ; RV32IM-NEXT:    slli a0, a0, 31
-; RV32IM-NEXT:    srli a7, ra, 1
-; RV32IM-NEXT:    or a7, a0, a7
+; RV32IM-NEXT:    srli t0, a1, 1
+; RV32IM-NEXT:    or t0, a0, t0
 ; RV32IM-NEXT:    lw a0, 0(a4)
 ; RV32IM-NEXT:    srai a5, a5, 31
 ; RV32IM-NEXT:    sw a5, 404(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a4, t4, 31
-; RV32IM-NEXT:    and a5, a5, a7
-; RV32IM-NEXT:    srai a1, a4, 31
-; RV32IM-NEXT:    sw a1, 296(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    xor a4, a6, a5
-; RV32IM-NEXT:    and a5, a1, ra
-; RV32IM-NEXT:    slli a6, ra, 1
-; RV32IM-NEXT:    srli a7, a0, 31
+; RV32IM-NEXT:    slli a4, t5, 31
+; RV32IM-NEXT:    and a5, a5, t0
+; RV32IM-NEXT:    srai a2, a4, 31
+; RV32IM-NEXT:    sw a2, 300(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    xor a4, a7, a5
+; RV32IM-NEXT:    and a5, a2, a1
+; RV32IM-NEXT:    slli a7, a1, 1
+; RV32IM-NEXT:    srli t0, a0, 31
 ; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    or s5, a7, a6
-; RV32IM-NEXT:    slli a5, ra, 2
-; RV32IM-NEXT:    srli a6, a0, 30
-; RV32IM-NEXT:    or s6, a6, a5
-; RV32IM-NEXT:    slli a5, t4, 30
-; RV32IM-NEXT:    srai a1, a5, 31
-; RV32IM-NEXT:    sw a1, 292(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a5, t4, 29
-; RV32IM-NEXT:    srai a6, a5, 31
-; RV32IM-NEXT:    sw a6, 288(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a5, a1, s5
+; RV32IM-NEXT:    or s6, t0, a7
+; RV32IM-NEXT:    slli a5, a1, 2
+; RV32IM-NEXT:    srli a7, a0, 30
+; RV32IM-NEXT:    or s8, a7, a5
+; RV32IM-NEXT:    slli a5, t5, 30
+; RV32IM-NEXT:    srai a2, a5, 31
+; RV32IM-NEXT:    sw a2, 296(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a5, t5, 29
+; RV32IM-NEXT:    srai a7, a5, 31
+; RV32IM-NEXT:    sw a7, 292(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a5, a2, s6
 ; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    and a5, a6, s6
-; RV32IM-NEXT:    slli a6, ra, 3
-; RV32IM-NEXT:    srli a7, a0, 29
+; RV32IM-NEXT:    and a5, a7, s8
+; RV32IM-NEXT:    slli a7, a1, 3
+; RV32IM-NEXT:    srli t0, a0, 29
 ; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    or t3, a7, a6
+; RV32IM-NEXT:    or s7, t0, a7
 ; RV32IM-NEXT:    srli a5, a0, 28
-; RV32IM-NEXT:    slli a6, ra, 4
-; RV32IM-NEXT:    or a7, a6, a5
-; RV32IM-NEXT:    sw a7, 172(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a5, t4, 28
-; RV32IM-NEXT:    srai a1, a5, 31
-; RV32IM-NEXT:    sw a1, 284(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a5, t4, 27
-; RV32IM-NEXT:    srai a6, a5, 31
-; RV32IM-NEXT:    sw a6, 280(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a5, a1, t3
+; RV32IM-NEXT:    slli a7, a1, 4
+; RV32IM-NEXT:    or t0, a7, a5
+; RV32IM-NEXT:    sw t0, 176(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a5, t5, 28
+; RV32IM-NEXT:    srai a2, a5, 31
+; RV32IM-NEXT:    sw a2, 288(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a5, t5, 27
+; RV32IM-NEXT:    srai a7, a5, 31
+; RV32IM-NEXT:    sw a7, 284(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a5, a2, s7
 ; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    and a5, a6, a7
-; RV32IM-NEXT:    slli a6, ra, 5
-; RV32IM-NEXT:    srli a7, a0, 27
+; RV32IM-NEXT:    and a5, a7, t0
+; RV32IM-NEXT:    slli a7, a1, 5
+; RV32IM-NEXT:    srli t0, a0, 27
 ; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    or t5, a7, a6
-; RV32IM-NEXT:    sw t5, 152(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a5, ra, 6
-; RV32IM-NEXT:    srli a6, a0, 26
-; RV32IM-NEXT:    or t6, a6, a5
-; RV32IM-NEXT:    sw t6, 164(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a5, t4, 26
-; RV32IM-NEXT:    slli a6, ra, 7
-; RV32IM-NEXT:    srli a7, a0, 25
-; RV32IM-NEXT:    or s0, a7, a6
+; RV32IM-NEXT:    or s4, t0, a7
+; RV32IM-NEXT:    slli a5, a1, 6
+; RV32IM-NEXT:    srli a7, a0, 26
+; RV32IM-NEXT:    or s0, a7, a5
 ; RV32IM-NEXT:    sw s0, 168(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    srai a1, a5, 31
-; RV32IM-NEXT:    sw a1, 276(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a5, t4, 25
-; RV32IM-NEXT:    slli a6, t4, 24
-; RV32IM-NEXT:    srai t0, a5, 31
-; RV32IM-NEXT:    sw t0, 268(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    srai a7, a6, 31
-; RV32IM-NEXT:    sw a7, 272(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a5, a1, t5
-; RV32IM-NEXT:    and a6, t0, t6
-; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    and a6, a7, s0
-; RV32IM-NEXT:    srli a7, a0, 24
-; RV32IM-NEXT:    slli t0, ra, 8
-; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    or s2, t0, a7
-; RV32IM-NEXT:    slli a6, ra, 9
-; RV32IM-NEXT:    srli a7, a0, 23
-; RV32IM-NEXT:    or t0, a7, a6
-; RV32IM-NEXT:    sw t0, 100(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a6, t4, 23
-; RV32IM-NEXT:    srai a1, a6, 31
-; RV32IM-NEXT:    sw a1, 264(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a6, t4, 22
-; RV32IM-NEXT:    srai a7, a6, 31
-; RV32IM-NEXT:    sw a7, 260(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a6, a1, s2
-; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    and a6, a7, t0
-; RV32IM-NEXT:    slli a7, ra, 10
-; RV32IM-NEXT:    srli t0, a0, 22
+; RV32IM-NEXT:    slli a5, t5, 26
+; RV32IM-NEXT:    slli a7, a1, 7
+; RV32IM-NEXT:    srli t0, a0, 25
+; RV32IM-NEXT:    or s1, t0, a7
+; RV32IM-NEXT:    sw s1, 172(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    srai a2, a5, 31
+; RV32IM-NEXT:    sw a2, 280(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a5, t5, 25
+; RV32IM-NEXT:    slli a7, t5, 24
+; RV32IM-NEXT:    srai t1, a5, 31
+; RV32IM-NEXT:    sw t1, 272(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    srai t0, a7, 31
+; RV32IM-NEXT:    sw t0, 276(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a5, a2, s4
+; RV32IM-NEXT:    and a7, t1, s0
+; RV32IM-NEXT:    xor a5, a5, a7
+; RV32IM-NEXT:    and a7, t0, s1
+; RV32IM-NEXT:    srli t0, a0, 24
+; RV32IM-NEXT:    slli t1, a1, 8
+; RV32IM-NEXT:    xor a5, a5, a7
+; RV32IM-NEXT:    or s2, t1, t0
+; RV32IM-NEXT:    slli a7, a1, 9
+; RV32IM-NEXT:    srli t0, a0, 23
+; RV32IM-NEXT:    or s0, t0, a7
+; RV32IM-NEXT:    slli a7, t5, 23
+; RV32IM-NEXT:    srai a2, a7, 31
+; RV32IM-NEXT:    sw a2, 268(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a7, t5, 22
+; RV32IM-NEXT:    srai t0, a7, 31
+; RV32IM-NEXT:    sw t0, 264(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a7, a2, s2
+; RV32IM-NEXT:    xor a5, a5, a7
+; RV32IM-NEXT:    and a7, t0, s0
+; RV32IM-NEXT:    slli t0, a1, 10
+; RV32IM-NEXT:    srli t1, a0, 22
+; RV32IM-NEXT:    xor a5, a5, a7
+; RV32IM-NEXT:    or t1, t1, t0
+; RV32IM-NEXT:    sw t1, 156(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a7, a1, 11
+; RV32IM-NEXT:    srli t0, a0, 21
+; RV32IM-NEXT:    or t6, t0, a7
+; RV32IM-NEXT:    sw t6, 148(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a7, t5, 21
+; RV32IM-NEXT:    srai a2, a7, 31
+; RV32IM-NEXT:    sw a2, 260(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a7, t5, 20
+; RV32IM-NEXT:    srai t0, a7, 31
+; RV32IM-NEXT:    sw t0, 256(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a7, a2, t1
+; RV32IM-NEXT:    xor a5, a5, a7
+; RV32IM-NEXT:    and a7, t0, t6
+; RV32IM-NEXT:    slli t0, a1, 12
+; RV32IM-NEXT:    srli t1, a0, 20
+; RV32IM-NEXT:    xor a5, a5, a7
+; RV32IM-NEXT:    or t1, t1, t0
+; RV32IM-NEXT:    sw t1, 140(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a7, a1, 13
+; RV32IM-NEXT:    srli t0, a0, 19
+; RV32IM-NEXT:    or t2, t0, a7
+; RV32IM-NEXT:    sw t2, 124(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a7, t5, 19
+; RV32IM-NEXT:    srai a2, a7, 31
+; RV32IM-NEXT:    sw a2, 252(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a7, t5, 18
+; RV32IM-NEXT:    srai t0, a7, 31
+; RV32IM-NEXT:    sw t0, 248(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a7, a2, t1
+; RV32IM-NEXT:    xor a5, a5, a7
+; RV32IM-NEXT:    and a7, t0, t2
+; RV32IM-NEXT:    xor a4, a6, a4
+; RV32IM-NEXT:    xor a5, a5, a7
+; RV32IM-NEXT:    xor a4, a4, a5
+; RV32IM-NEXT:    slli a5, a1, 14
+; RV32IM-NEXT:    srli a6, a0, 18
+; RV32IM-NEXT:    slli a7, a1, 15
+; RV32IM-NEXT:    srli t0, a0, 17
+; RV32IM-NEXT:    or t1, a6, a5
+; RV32IM-NEXT:    sw t1, 116(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    or a7, t0, a7
+; RV32IM-NEXT:    sw a7, 152(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a5, t5, 17
+; RV32IM-NEXT:    slli a6, t5, 16
+; RV32IM-NEXT:    srai a5, a5, 31
+; RV32IM-NEXT:    sw a5, 244(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    srai a2, a6, 31
+; RV32IM-NEXT:    sw a2, 240(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a5, a5, t1
+; RV32IM-NEXT:    and a6, a2, a7
+; RV32IM-NEXT:    srli a7, a0, 16
+; RV32IM-NEXT:    slli t0, a1, 16
 ; RV32IM-NEXT:    xor a5, a5, a6
 ; RV32IM-NEXT:    or t0, t0, a7
-; RV32IM-NEXT:    sw t0, 148(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a6, ra, 11
-; RV32IM-NEXT:    srli a7, a0, 21
-; RV32IM-NEXT:    or t5, a7, a6
-; RV32IM-NEXT:    sw t5, 140(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a6, t4, 21
-; RV32IM-NEXT:    srai a1, a6, 31
-; RV32IM-NEXT:    sw a1, 256(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a6, t4, 20
+; RV32IM-NEXT:    sw t0, 144(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    srli a6, a0, 15
+; RV32IM-NEXT:    slli a7, a1, 17
+; RV32IM-NEXT:    or t1, a7, a6
+; RV32IM-NEXT:    sw t1, 136(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a6, t5, 15
+; RV32IM-NEXT:    srai a2, a6, 31
+; RV32IM-NEXT:    sw a2, 236(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a6, t5, 14
 ; RV32IM-NEXT:    srai a7, a6, 31
-; RV32IM-NEXT:    sw a7, 252(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a6, a1, t0
+; RV32IM-NEXT:    sw a7, 232(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a6, a2, t0
 ; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    and a6, a7, t5
-; RV32IM-NEXT:    slli a7, ra, 12
-; RV32IM-NEXT:    srli t0, a0, 20
+; RV32IM-NEXT:    and a6, a7, t1
+; RV32IM-NEXT:    srli a7, a0, 14
+; RV32IM-NEXT:    slli t0, a1, 18
+; RV32IM-NEXT:    xor a5, a5, a6
+; RV32IM-NEXT:    or t0, t0, a7
+; RV32IM-NEXT:    sw t0, 120(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    srli a6, a0, 13
+; RV32IM-NEXT:    slli a7, a1, 19
+; RV32IM-NEXT:    or t1, a7, a6
+; RV32IM-NEXT:    sw t1, 112(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a6, t5, 13
+; RV32IM-NEXT:    srai a2, a6, 31
+; RV32IM-NEXT:    sw a2, 228(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a6, t5, 12
+; RV32IM-NEXT:    srai a7, a6, 31
+; RV32IM-NEXT:    sw a7, 224(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a6, a2, t0
+; RV32IM-NEXT:    xor a5, a5, a6
+; RV32IM-NEXT:    and a6, a7, t1
+; RV32IM-NEXT:    srli a7, a0, 12
+; RV32IM-NEXT:    slli t0, a1, 20
+; RV32IM-NEXT:    xor a5, a5, a6
+; RV32IM-NEXT:    or t0, t0, a7
+; RV32IM-NEXT:    sw t0, 164(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    srli a6, a0, 11
+; RV32IM-NEXT:    slli a7, a1, 21
+; RV32IM-NEXT:    or t1, a7, a6
+; RV32IM-NEXT:    sw t1, 160(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a6, t5, 11
+; RV32IM-NEXT:    srai a2, a6, 31
+; RV32IM-NEXT:    sw a2, 220(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a6, t5, 10
+; RV32IM-NEXT:    srai a7, a6, 31
+; RV32IM-NEXT:    sw a7, 216(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a6, a2, t0
+; RV32IM-NEXT:    xor a5, a5, a6
+; RV32IM-NEXT:    and a6, a7, t1
+; RV32IM-NEXT:    srli a7, a0, 10
+; RV32IM-NEXT:    slli t0, a1, 22
 ; RV32IM-NEXT:    xor a5, a5, a6
 ; RV32IM-NEXT:    or t0, t0, a7
 ; RV32IM-NEXT:    sw t0, 132(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a6, ra, 13
-; RV32IM-NEXT:    srli a7, a0, 19
+; RV32IM-NEXT:    srli a6, a0, 9
+; RV32IM-NEXT:    slli a7, a1, 23
 ; RV32IM-NEXT:    or t1, a7, a6
-; RV32IM-NEXT:    sw t1, 116(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a6, t4, 19
-; RV32IM-NEXT:    srai a1, a6, 31
-; RV32IM-NEXT:    sw a1, 248(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a6, t4, 18
+; RV32IM-NEXT:    sw t1, 128(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a6, t5, 9
+; RV32IM-NEXT:    srai a2, a6, 31
+; RV32IM-NEXT:    sw a2, 208(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a6, t5, 8
 ; RV32IM-NEXT:    srai a7, a6, 31
-; RV32IM-NEXT:    sw a7, 244(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a6, a1, t0
+; RV32IM-NEXT:    sw a7, 204(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a6, a2, t0
 ; RV32IM-NEXT:    xor a5, a5, a6
 ; RV32IM-NEXT:    and a6, a7, t1
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    xor a4, a5, a6
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    slli a4, ra, 14
-; RV32IM-NEXT:    srli a5, a0, 18
-; RV32IM-NEXT:    slli a6, ra, 15
-; RV32IM-NEXT:    srli a7, a0, 17
-; RV32IM-NEXT:    or t0, a5, a4
-; RV32IM-NEXT:    sw t0, 108(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    or a1, a7, a6
-; RV32IM-NEXT:    sw a1, 144(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a4, t4, 17
-; RV32IM-NEXT:    slli a5, t4, 16
-; RV32IM-NEXT:    srai a4, a4, 31
-; RV32IM-NEXT:    sw a4, 240(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    srai a5, a5, 31
-; RV32IM-NEXT:    sw a5, 236(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a4, a4, t0
-; RV32IM-NEXT:    and a5, a5, a1
-; RV32IM-NEXT:    srli a6, a0, 16
-; RV32IM-NEXT:    slli a7, ra, 16
-; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    or a7, a7, a6
-; RV32IM-NEXT:    sw a7, 136(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    srli a5, a0, 15
-; RV32IM-NEXT:    slli a6, ra, 17
-; RV32IM-NEXT:    or t0, a6, a5
-; RV32IM-NEXT:    sw t0, 128(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a5, t4, 15
-; RV32IM-NEXT:    srai a1, a5, 31
-; RV32IM-NEXT:    sw a1, 232(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a5, t4, 14
-; RV32IM-NEXT:    srai a6, a5, 31
-; RV32IM-NEXT:    sw a6, 228(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a5, a1, a7
-; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    and a5, a6, t0
-; RV32IM-NEXT:    srli a6, a0, 14
-; RV32IM-NEXT:    slli a7, ra, 18
-; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    or a7, a7, a6
-; RV32IM-NEXT:    sw a7, 112(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    srli a5, a0, 13
-; RV32IM-NEXT:    slli a6, ra, 19
-; RV32IM-NEXT:    or t0, a6, a5
-; RV32IM-NEXT:    sw t0, 104(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a5, t4, 13
-; RV32IM-NEXT:    srai a1, a5, 31
-; RV32IM-NEXT:    sw a1, 224(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a5, t4, 12
-; RV32IM-NEXT:    srai a6, a5, 31
-; RV32IM-NEXT:    sw a6, 220(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a5, a1, a7
-; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    and a5, a6, t0
-; RV32IM-NEXT:    srli a6, a0, 12
-; RV32IM-NEXT:    slli a7, ra, 20
-; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    or a7, a7, a6
-; RV32IM-NEXT:    sw a7, 160(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    srli a5, a0, 11
-; RV32IM-NEXT:    slli a6, ra, 21
-; RV32IM-NEXT:    or t0, a6, a5
-; RV32IM-NEXT:    sw t0, 156(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a5, t4, 11
-; RV32IM-NEXT:    srai a1, a5, 31
-; RV32IM-NEXT:    sw a1, 216(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a5, t4, 10
-; RV32IM-NEXT:    srai a6, a5, 31
-; RV32IM-NEXT:    sw a6, 212(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a5, a1, a7
-; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    and a5, a6, t0
-; RV32IM-NEXT:    srli a6, a0, 10
-; RV32IM-NEXT:    slli a7, ra, 22
-; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    or a7, a7, a6
-; RV32IM-NEXT:    sw a7, 124(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    srli a5, a0, 9
-; RV32IM-NEXT:    slli a6, ra, 23
-; RV32IM-NEXT:    or t0, a6, a5
-; RV32IM-NEXT:    sw t0, 120(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a5, t4, 9
-; RV32IM-NEXT:    srai a1, a5, 31
-; RV32IM-NEXT:    sw a1, 204(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a5, t4, 8
-; RV32IM-NEXT:    srai a6, a5, 31
-; RV32IM-NEXT:    sw a6, 200(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a5, a1, a7
-; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    and a5, a6, t0
-; RV32IM-NEXT:    slli a6, ra, 24
-; RV32IM-NEXT:    srli a7, a0, 8
-; RV32IM-NEXT:    xor a4, a4, a5
+; RV32IM-NEXT:    slli a7, a1, 24
+; RV32IM-NEXT:    srli t0, a0, 8
+; RV32IM-NEXT:    xor a5, a5, a6
+; RV32IM-NEXT:    or t3, t0, a7
+; RV32IM-NEXT:    srli a6, a0, 7
+; RV32IM-NEXT:    slli a7, a1, 25
 ; RV32IM-NEXT:    or t2, a7, a6
-; RV32IM-NEXT:    srli a5, a0, 7
-; RV32IM-NEXT:    slli a6, ra, 25
-; RV32IM-NEXT:    or t1, a6, a5
-; RV32IM-NEXT:    slli a5, t4, 7
-; RV32IM-NEXT:    srli a6, a0, 6
-; RV32IM-NEXT:    slli a7, ra, 26
-; RV32IM-NEXT:    or t5, a7, a6
-; RV32IM-NEXT:    srai a7, a5, 31
-; RV32IM-NEXT:    sw a7, 184(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a5, t4, 6
-; RV32IM-NEXT:    slli a6, t4, 5
-; RV32IM-NEXT:    srai t0, a5, 31
+; RV32IM-NEXT:    sw t2, 108(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a6, t5, 7
+; RV32IM-NEXT:    srli a7, a0, 6
+; RV32IM-NEXT:    slli t0, a1, 26
+; RV32IM-NEXT:    or t6, t0, a7
+; RV32IM-NEXT:    srai t0, a6, 31
+; RV32IM-NEXT:    sw t0, 188(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a6, t5, 6
+; RV32IM-NEXT:    slli a7, t5, 5
+; RV32IM-NEXT:    srai t1, a6, 31
+; RV32IM-NEXT:    sw t1, 184(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    srai a2, a7, 31
+; RV32IM-NEXT:    sw a2, 192(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a6, t0, t3
+; RV32IM-NEXT:    and a7, t1, t2
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    and a7, a2, t6
+; RV32IM-NEXT:    srli t0, a0, 5
+; RV32IM-NEXT:    slli t1, a1, 27
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    or s1, t1, t0
+; RV32IM-NEXT:    slli a7, a1, 28
+; RV32IM-NEXT:    srli t0, a0, 4
+; RV32IM-NEXT:    or t4, t0, a7
+; RV32IM-NEXT:    slli a7, t5, 4
+; RV32IM-NEXT:    srai t0, a7, 31
 ; RV32IM-NEXT:    sw t0, 180(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    srai a1, a6, 31
-; RV32IM-NEXT:    sw a1, 188(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a5, a7, t2
-; RV32IM-NEXT:    and a6, t0, t1
-; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    and a6, a1, t5
-; RV32IM-NEXT:    srli a7, a0, 5
-; RV32IM-NEXT:    slli t0, ra, 27
-; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    or s0, t0, a7
-; RV32IM-NEXT:    slli a6, ra, 28
-; RV32IM-NEXT:    srli a7, a0, 4
-; RV32IM-NEXT:    or t6, a7, a6
-; RV32IM-NEXT:    slli a6, t4, 4
-; RV32IM-NEXT:    srai a7, a6, 31
-; RV32IM-NEXT:    sw a7, 176(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a6, t4, 3
-; RV32IM-NEXT:    srai a1, a6, 31
-; RV32IM-NEXT:    sw a1, 196(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a6, a7, s0
-; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    and a6, a1, t6
-; RV32IM-NEXT:    srli a7, a0, 3
-; RV32IM-NEXT:    slli t0, ra, 29
-; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    or s1, t0, a7
-; RV32IM-NEXT:    srli a6, a0, 2
-; RV32IM-NEXT:    slli a7, ra, 30
-; RV32IM-NEXT:    or s3, a7, a6
-; RV32IM-NEXT:    slli a6, t4, 2
-; RV32IM-NEXT:    srai a7, a6, 31
-; RV32IM-NEXT:    sw a7, 192(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    slli a6, t4, 1
-; RV32IM-NEXT:    srai a1, a6, 31
-; RV32IM-NEXT:    sw a1, 208(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a6, a7, s1
-; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    and a6, a1, s3
-; RV32IM-NEXT:    srli a7, a0, 1
-; RV32IM-NEXT:    slli t0, ra, 31
-; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    or t0, t0, a7
-; RV32IM-NEXT:    srai a6, t4, 31
-; RV32IM-NEXT:    slli a7, a3, 31
-; RV32IM-NEXT:    and a6, a6, t0
+; RV32IM-NEXT:    slli a7, t5, 3
+; RV32IM-NEXT:    srai a2, a7, 31
+; RV32IM-NEXT:    sw a2, 200(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a7, t0, s1
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    and a7, a2, t4
+; RV32IM-NEXT:    srli t0, a0, 3
+; RV32IM-NEXT:    slli t1, a1, 29
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    or s3, t1, t0
+; RV32IM-NEXT:    srli a7, a0, 2
+; RV32IM-NEXT:    slli t0, a1, 30
+; RV32IM-NEXT:    or t2, t0, a7
+; RV32IM-NEXT:    slli a7, t5, 2
+; RV32IM-NEXT:    srai t0, a7, 31
+; RV32IM-NEXT:    sw t0, 196(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a7, t5, 1
+; RV32IM-NEXT:    srai a2, a7, 31
+; RV32IM-NEXT:    sw a2, 212(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a7, t0, s3
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    and a7, a2, t2
+; RV32IM-NEXT:    srli t0, a0, 1
+; RV32IM-NEXT:    slli t1, a1, 31
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    or t1, t1, t0
+; RV32IM-NEXT:    srai a7, t5, 31
+; RV32IM-NEXT:    slli t0, a3, 31
+; RV32IM-NEXT:    and a7, a7, t1
+; RV32IM-NEXT:    srai t0, t0, 31
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    and a7, t0, a0
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    slli a7, a3, 30
 ; RV32IM-NEXT:    srai a7, a7, 31
-; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    and a6, a7, a0
-; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    slli a6, a3, 30
+; RV32IM-NEXT:    slli s9, a0, 1
+; RV32IM-NEXT:    and a7, a7, s9
+; RV32IM-NEXT:    slli t0, a3, 29
+; RV32IM-NEXT:    srai t0, t0, 31
+; RV32IM-NEXT:    slli s10, a0, 2
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    and a7, t0, s10
+; RV32IM-NEXT:    xor a4, a4, a5
+; RV32IM-NEXT:    xor a5, a6, a7
+; RV32IM-NEXT:    xor a4, a4, a5
+; RV32IM-NEXT:    slli a5, a3, 28
+; RV32IM-NEXT:    slli a6, a3, 27
+; RV32IM-NEXT:    srai a5, a5, 31
 ; RV32IM-NEXT:    srai a6, a6, 31
-; RV32IM-NEXT:    slli s7, a0, 1
-; RV32IM-NEXT:    and a6, a6, s7
-; RV32IM-NEXT:    slli a7, a3, 29
+; RV32IM-NEXT:    slli a7, a0, 3
+; RV32IM-NEXT:    sw a7, 104(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli s11, a0, 4
+; RV32IM-NEXT:    and a5, a5, a7
+; RV32IM-NEXT:    and a6, a6, s11
+; RV32IM-NEXT:    xor a5, a5, a6
+; RV32IM-NEXT:    slli a6, a3, 26
+; RV32IM-NEXT:    srai a6, a6, 31
+; RV32IM-NEXT:    slli a2, a0, 5
+; RV32IM-NEXT:    sw a2, 100(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a6, a6, a2
+; RV32IM-NEXT:    slli a7, a3, 25
 ; RV32IM-NEXT:    srai a7, a7, 31
-; RV32IM-NEXT:    slli s8, a0, 2
+; RV32IM-NEXT:    slli a2, a0, 6
+; RV32IM-NEXT:    sw a2, 96(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    and a6, a7, s8
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    xor a4, a5, a6
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    slli a4, a3, 28
-; RV32IM-NEXT:    slli a5, a3, 27
-; RV32IM-NEXT:    srai a4, a4, 31
-; RV32IM-NEXT:    srai a5, a5, 31
-; RV32IM-NEXT:    slli s10, a0, 3
-; RV32IM-NEXT:    slli s9, a0, 4
-; RV32IM-NEXT:    and a4, a4, s10
-; RV32IM-NEXT:    and a5, a5, s9
-; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    slli a5, a3, 26
-; RV32IM-NEXT:    srai a5, a5, 31
-; RV32IM-NEXT:    slli a1, a0, 5
-; RV32IM-NEXT:    sw a1, 96(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a5, a5, a1
-; RV32IM-NEXT:    slli a6, a3, 25
+; RV32IM-NEXT:    and a6, a7, a2
+; RV32IM-NEXT:    xor a5, a5, a6
+; RV32IM-NEXT:    slli a6, a3, 24
 ; RV32IM-NEXT:    srai a6, a6, 31
-; RV32IM-NEXT:    slli a1, a0, 6
-; RV32IM-NEXT:    sw a1, 92(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    and a5, a6, a1
-; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    slli a5, a3, 24
-; RV32IM-NEXT:    srai a5, a5, 31
-; RV32IM-NEXT:    slli a1, a0, 7
-; RV32IM-NEXT:    sw a1, 88(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a5, a5, a1
-; RV32IM-NEXT:    slli a6, a3, 23
-; RV32IM-NEXT:    srai a6, a6, 31
-; RV32IM-NEXT:    slli a1, a0, 8
-; RV32IM-NEXT:    sw a1, 84(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    and a5, a6, a1
-; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    slli a5, a3, 22
-; RV32IM-NEXT:    srai a5, a5, 31
-; RV32IM-NEXT:    slli a1, a0, 9
-; RV32IM-NEXT:    sw a1, 80(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a5, a5, a1
-; RV32IM-NEXT:    slli a6, a3, 21
-; RV32IM-NEXT:    srai a6, a6, 31
-; RV32IM-NEXT:    slli a1, a0, 10
-; RV32IM-NEXT:    sw a1, 72(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    and a5, a6, a1
-; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    slli a5, a3, 20
-; RV32IM-NEXT:    srai a5, a5, 31
-; RV32IM-NEXT:    slli a1, a0, 11
-; RV32IM-NEXT:    sw a1, 68(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a5, a5, a1
-; RV32IM-NEXT:    slli a6, a3, 19
-; RV32IM-NEXT:    srai a6, a6, 31
-; RV32IM-NEXT:    slli a1, a0, 12
-; RV32IM-NEXT:    sw a1, 64(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    and a5, a6, a1
-; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    slli a5, a3, 18
-; RV32IM-NEXT:    srai a5, a5, 31
-; RV32IM-NEXT:    slli a1, a0, 13
-; RV32IM-NEXT:    sw a1, 60(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a5, a5, a1
-; RV32IM-NEXT:    slli a6, a3, 17
-; RV32IM-NEXT:    srai a6, a6, 31
-; RV32IM-NEXT:    slli a1, a0, 14
-; RV32IM-NEXT:    sw a1, 56(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    and a5, a6, a1
-; RV32IM-NEXT:    xor a4, a4, a5
-; RV32IM-NEXT:    slli a5, a3, 16
-; RV32IM-NEXT:    srai a5, a5, 31
-; RV32IM-NEXT:    slli s4, a0, 15
-; RV32IM-NEXT:    and a5, a5, s4
-; RV32IM-NEXT:    slli a6, a3, 15
-; RV32IM-NEXT:    srai a6, a6, 31
-; RV32IM-NEXT:    slli a1, a0, 16
-; RV32IM-NEXT:    sw a1, 304(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a6, a6, a1
-; RV32IM-NEXT:    slli a7, a3, 14
+; RV32IM-NEXT:    slli a2, a0, 7
+; RV32IM-NEXT:    sw a2, 92(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a6, a6, a2
+; RV32IM-NEXT:    slli a7, a3, 23
 ; RV32IM-NEXT:    srai a7, a7, 31
-; RV32IM-NEXT:    slli a1, a0, 17
-; RV32IM-NEXT:    sw a1, 48(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a2, a0, 8
+; RV32IM-NEXT:    sw a2, 88(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    and a6, a7, a1
+; RV32IM-NEXT:    and a6, a7, a2
 ; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    slli a6, a3, 13
+; RV32IM-NEXT:    slli a6, a3, 22
 ; RV32IM-NEXT:    srai a6, a6, 31
-; RV32IM-NEXT:    slli a1, a0, 18
-; RV32IM-NEXT:    sw a1, 44(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a6, a6, a1
-; RV32IM-NEXT:    slli a7, a3, 12
+; RV32IM-NEXT:    slli a2, a0, 9
+; RV32IM-NEXT:    sw a2, 84(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a6, a6, a2
+; RV32IM-NEXT:    slli a7, a3, 21
 ; RV32IM-NEXT:    srai a7, a7, 31
-; RV32IM-NEXT:    slli a1, a0, 19
-; RV32IM-NEXT:    sw a1, 40(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a2, a0, 10
+; RV32IM-NEXT:    sw a2, 76(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    and a6, a7, a1
+; RV32IM-NEXT:    and a6, a7, a2
 ; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    slli a6, a3, 11
+; RV32IM-NEXT:    slli a6, a3, 20
 ; RV32IM-NEXT:    srai a6, a6, 31
-; RV32IM-NEXT:    slli a1, a0, 20
-; RV32IM-NEXT:    sw a1, 32(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a6, a6, a1
-; RV32IM-NEXT:    slli a7, a3, 10
+; RV32IM-NEXT:    slli a2, a0, 11
+; RV32IM-NEXT:    sw a2, 72(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a6, a6, a2
+; RV32IM-NEXT:    slli a7, a3, 19
 ; RV32IM-NEXT:    srai a7, a7, 31
-; RV32IM-NEXT:    slli a1, a0, 21
-; RV32IM-NEXT:    sw a1, 28(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a2, a0, 12
+; RV32IM-NEXT:    sw a2, 68(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    and a6, a7, a1
+; RV32IM-NEXT:    and a6, a7, a2
 ; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    slli a6, a3, 9
+; RV32IM-NEXT:    slli a6, a3, 18
 ; RV32IM-NEXT:    srai a6, a6, 31
-; RV32IM-NEXT:    slli a1, a0, 22
-; RV32IM-NEXT:    sw a1, 308(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a6, a6, a1
-; RV32IM-NEXT:    slli a7, a3, 8
+; RV32IM-NEXT:    slli a2, a0, 13
+; RV32IM-NEXT:    sw a2, 64(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a6, a6, a2
+; RV32IM-NEXT:    slli a7, a3, 17
 ; RV32IM-NEXT:    srai a7, a7, 31
-; RV32IM-NEXT:    slli a1, a0, 23
-; RV32IM-NEXT:    sw a1, 312(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a2, a0, 14
+; RV32IM-NEXT:    sw a2, 60(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    and a6, a7, a1
+; RV32IM-NEXT:    and a6, a7, a2
 ; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    slli a6, a3, 7
+; RV32IM-NEXT:    slli a6, a3, 16
 ; RV32IM-NEXT:    srai a6, a6, 31
-; RV32IM-NEXT:    slli a1, a0, 24
-; RV32IM-NEXT:    sw a1, 20(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a6, a6, a1
-; RV32IM-NEXT:    slli a7, a3, 6
+; RV32IM-NEXT:    slli s5, a0, 15
+; RV32IM-NEXT:    and a6, a6, s5
+; RV32IM-NEXT:    slli a7, a3, 15
 ; RV32IM-NEXT:    srai a7, a7, 31
-; RV32IM-NEXT:    slli a1, a0, 25
-; RV32IM-NEXT:    sw a1, 8(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    and a6, a7, a1
-; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    slli a6, a3, 5
-; RV32IM-NEXT:    srai a6, a6, 31
-; RV32IM-NEXT:    slli a1, a0, 26
-; RV32IM-NEXT:    sw a1, 12(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a6, a6, a1
-; RV32IM-NEXT:    slli a7, a3, 4
-; RV32IM-NEXT:    srai s11, a7, 31
-; RV32IM-NEXT:    slli a1, a0, 27
-; RV32IM-NEXT:    sw a1, 16(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    xor a5, a5, a6
-; RV32IM-NEXT:    and a6, s11, a1
-; RV32IM-NEXT:    xor s11, a2, a4
-; RV32IM-NEXT:    xor a2, a5, a6
+; RV32IM-NEXT:    slli a2, a0, 16
+; RV32IM-NEXT:    sw a2, 52(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a7, a7, a2
+; RV32IM-NEXT:    slli t0, a3, 14
+; RV32IM-NEXT:    srai t0, t0, 31
+; RV32IM-NEXT:    slli a2, a0, 17
+; RV32IM-NEXT:    sw a2, 48(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    and a7, t0, a2
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    slli a7, a3, 13
+; RV32IM-NEXT:    srai a7, a7, 31
+; RV32IM-NEXT:    slli a2, a0, 18
+; RV32IM-NEXT:    sw a2, 44(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a7, a7, a2
+; RV32IM-NEXT:    slli t0, a3, 12
+; RV32IM-NEXT:    srai t0, t0, 31
+; RV32IM-NEXT:    slli a2, a0, 19
+; RV32IM-NEXT:    sw a2, 36(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    and a7, t0, a2
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    slli a7, a3, 11
+; RV32IM-NEXT:    srai a7, a7, 31
+; RV32IM-NEXT:    slli a2, a0, 20
+; RV32IM-NEXT:    sw a2, 32(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a7, a7, a2
+; RV32IM-NEXT:    slli t0, a3, 10
+; RV32IM-NEXT:    srai t0, t0, 31
+; RV32IM-NEXT:    slli a2, a0, 21
+; RV32IM-NEXT:    sw a2, 28(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    and a7, t0, a2
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    slli a7, a3, 9
+; RV32IM-NEXT:    srai a7, a7, 31
+; RV32IM-NEXT:    slli a2, a0, 22
+; RV32IM-NEXT:    sw a2, 308(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a7, a7, a2
+; RV32IM-NEXT:    slli t0, a3, 8
+; RV32IM-NEXT:    srai t0, t0, 31
+; RV32IM-NEXT:    slli a2, a0, 23
+; RV32IM-NEXT:    sw a2, 312(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    and a7, t0, a2
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    slli a7, a3, 7
+; RV32IM-NEXT:    srai a7, a7, 31
+; RV32IM-NEXT:    slli a2, a0, 24
+; RV32IM-NEXT:    sw a2, 20(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a7, a7, a2
+; RV32IM-NEXT:    slli t0, a3, 6
+; RV32IM-NEXT:    srai t0, t0, 31
+; RV32IM-NEXT:    slli a2, a0, 25
+; RV32IM-NEXT:    sw a2, 8(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    and a7, t0, a2
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    slli a7, a3, 5
+; RV32IM-NEXT:    srai a7, a7, 31
+; RV32IM-NEXT:    slli a2, a0, 26
+; RV32IM-NEXT:    sw a2, 12(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a7, a7, a2
+; RV32IM-NEXT:    slli t0, a3, 4
+; RV32IM-NEXT:    srai ra, t0, 31
+; RV32IM-NEXT:    slli a2, a0, 27
+; RV32IM-NEXT:    sw a2, 16(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    xor a6, a6, a7
+; RV32IM-NEXT:    and a7, ra, a2
+; RV32IM-NEXT:    xor ra, a4, a5
+; RV32IM-NEXT:    xor a7, a6, a7
 ; RV32IM-NEXT:    slli a4, a3, 3
 ; RV32IM-NEXT:    slli a5, a3, 2
 ; RV32IM-NEXT:    srai a4, a4, 31
 ; RV32IM-NEXT:    srai a5, a5, 31
-; RV32IM-NEXT:    slli a1, a0, 28
-; RV32IM-NEXT:    sw a1, 24(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    slli a2, a0, 28
+; RV32IM-NEXT:    sw a2, 24(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    slli a6, a0, 29
-; RV32IM-NEXT:    sw a6, 36(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a4, a4, a1
+; RV32IM-NEXT:    sw a6, 40(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a4, a4, a2
 ; RV32IM-NEXT:    and a5, a5, a6
 ; RV32IM-NEXT:    xor a4, a4, a5
 ; RV32IM-NEXT:    slli a5, a3, 1
 ; RV32IM-NEXT:    srai a6, a5, 31
-; RV32IM-NEXT:    slli a1, a0, 30
-; RV32IM-NEXT:    sw a1, 52(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    and a1, a6, a1
+; RV32IM-NEXT:    slli a2, a0, 30
+; RV32IM-NEXT:    sw a2, 56(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    and a2, a6, a2
 ; RV32IM-NEXT:    slli a5, a0, 31
-; RV32IM-NEXT:    sw a5, 76(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    xor a1, a4, a1
+; RV32IM-NEXT:    sw a5, 80(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    xor a2, a4, a2
 ; RV32IM-NEXT:    and a3, a3, a5
-; RV32IM-NEXT:    xor a2, s11, a2
-; RV32IM-NEXT:    sw a2, 4(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    xor a1, a1, a3
-; RV32IM-NEXT:    sw a1, 0(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    lw a1, 364(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a2, a1, s5
-; RV32IM-NEXT:    lw a1, 360(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a3, a1, ra
-; RV32IM-NEXT:    lw a1, 356(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, s6
-; RV32IM-NEXT:    lw a1, 352(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, a1, t3
-; RV32IM-NEXT:    xor a2, a3, a2
-; RV32IM-NEXT:    xor a3, a4, ra
-; RV32IM-NEXT:    lw a4, 172(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a1, 348(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, a4
-; RV32IM-NEXT:    lw a5, 152(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a1, 344(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, a1, a5
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw t3, 164(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a1, 340(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, a1, t3
+; RV32IM-NEXT:    xor a4, ra, a7
+; RV32IM-NEXT:    sw a4, 4(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    xor a2, a2, a3
-; RV32IM-NEXT:    xor a3, a4, ra
-; RV32IM-NEXT:    lw a4, 168(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a1, 336(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, a4
-; RV32IM-NEXT:    lw a1, 332(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, a1, s2
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw a1, 328(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a5, 100(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, a1, a5
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw a5, 148(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a1, 324(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, a1, a5
-; RV32IM-NEXT:    xor a2, a2, a3
-; RV32IM-NEXT:    xor a3, a4, ra
-; RV32IM-NEXT:    lw a1, 140(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a4, 320(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a4, a1
-; RV32IM-NEXT:    lw a1, 132(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a5, 316(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, a5, a1
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw a1, 116(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a5, 400(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, a5, a1
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw a1, 108(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a5, 396(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, a5, a1
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw a5, 144(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a1, 392(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, a1, a5
-; RV32IM-NEXT:    xor a2, a2, a3
-; RV32IM-NEXT:    xor a3, a4, ra
-; RV32IM-NEXT:    lw a4, 388(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a1, 136(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a4, a1
-; RV32IM-NEXT:    lw a1, 384(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a5, 128(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, a1, a5
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw a1, 380(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a5, 112(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, a1, a5
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw a1, 376(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a5, 104(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, a1, a5
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw s11, 160(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a1, 372(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, a1, s11
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 156(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a1, 368(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, a1, ra
-; RV32IM-NEXT:    xor a2, a2, a3
-; RV32IM-NEXT:    xor a3, a4, ra
-; RV32IM-NEXT:    lw a4, 440(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a1, 124(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a4, a1
-; RV32IM-NEXT:    lw ra, 436(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a1, 120(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, a1
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 432(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, t2
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 428(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, t1
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 424(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, t5
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 420(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, s0
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 416(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, t6
-; RV32IM-NEXT:    xor a2, a2, a3
-; RV32IM-NEXT:    xor a3, a4, ra
-; RV32IM-NEXT:    lw a4, 412(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a4, s1
-; RV32IM-NEXT:    lw ra, 408(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, s3
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 404(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, t0
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 296(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, a0
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 292(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    mv a1, s7
-; RV32IM-NEXT:    and ra, ra, s7
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 288(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    mv a6, s8
-; RV32IM-NEXT:    and ra, ra, s8
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 284(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    mv a5, s10
-; RV32IM-NEXT:    and ra, ra, s10
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 280(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    mv t1, s9
-; RV32IM-NEXT:    and ra, ra, s9
-; RV32IM-NEXT:    xor a2, a2, a3
-; RV32IM-NEXT:    xor a3, a4, ra
-; RV32IM-NEXT:    lw a4, 276(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a7, 96(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a4, a7
-; RV32IM-NEXT:    lw ra, 268(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw t0, 92(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, t0
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 272(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw s1, 88(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, s1
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 264(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw t2, 84(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, t2
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 260(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw t3, 80(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, t3
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 256(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw t5, 72(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, t5
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 252(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw s10, 68(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, s10
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 248(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw s7, 64(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, s7
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 244(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw s8, 60(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, s8
-; RV32IM-NEXT:    xor a2, a2, a3
-; RV32IM-NEXT:    xor a3, a4, ra
-; RV32IM-NEXT:    lw a4, 240(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw s2, 56(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a4, s2
-; RV32IM-NEXT:    lw ra, 236(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, s4
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 232(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw t6, 304(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, t6
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 228(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw s9, 48(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, s9
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 224(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw t6, 44(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, t6
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 220(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw s0, 40(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, s0
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 216(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw s3, 32(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, s3
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 212(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw s6, 28(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, s6
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 204(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw s11, 308(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, s11
-; RV32IM-NEXT:    xor a4, a4, ra
-; RV32IM-NEXT:    lw ra, 200(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw s11, 312(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and ra, ra, s11
-; RV32IM-NEXT:    xor a2, a2, a3
-; RV32IM-NEXT:    xor a3, a4, ra
-; RV32IM-NEXT:    lw a4, 4(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw s5, 0(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    xor a4, a4, s5
-; RV32IM-NEXT:    sw a4, 296(sp) # 4-byte Folded Spill
-; RV32IM-NEXT:    xor ra, a2, a3
+; RV32IM-NEXT:    sw a2, 0(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    lw a2, 364(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a2, a2, a1
-; RV32IM-NEXT:    lw a1, 360(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a0, a1, a0
-; RV32IM-NEXT:    lw a1, 184(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw s11, 20(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a3, a1, s11
-; RV32IM-NEXT:    lw a1, 180(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw s5, 8(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, s5
+; RV32IM-NEXT:    and a1, a2, a1
+; RV32IM-NEXT:    lw a2, 360(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a3, a2, s6
+; RV32IM-NEXT:    lw a2, 356(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a4, a2, s8
+; RV32IM-NEXT:    lw a2, 352(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, s7
+; RV32IM-NEXT:    xor a1, a1, a3
+; RV32IM-NEXT:    xor a3, a4, a7
+; RV32IM-NEXT:    lw a4, 176(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a2, 348(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a4, a2, a4
+; RV32IM-NEXT:    lw a2, 344(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, s4
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 168(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a2, 340(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, a7
+; RV32IM-NEXT:    xor a1, a1, a3
+; RV32IM-NEXT:    xor a3, a4, a7
+; RV32IM-NEXT:    lw a4, 172(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a2, 336(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a4, a2, a4
+; RV32IM-NEXT:    lw a2, 332(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, s2
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a2, 328(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, s0
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a5, 156(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a2, 324(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, a5
+; RV32IM-NEXT:    xor a1, a1, a3
+; RV32IM-NEXT:    xor a3, a4, a7
+; RV32IM-NEXT:    lw a2, 148(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a4, 320(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a4, a4, a2
+; RV32IM-NEXT:    lw a2, 140(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a5, 316(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a5, a2
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a2, 124(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a5, 400(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a5, a2
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a2, 116(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a5, 396(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a5, a2
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a5, 152(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a2, 392(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, a5
+; RV32IM-NEXT:    xor a1, a1, a3
+; RV32IM-NEXT:    xor a3, a4, a7
+; RV32IM-NEXT:    lw a4, 388(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a2, 144(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a4, a4, a2
+; RV32IM-NEXT:    lw a2, 384(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a5, 136(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, a5
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a2, 380(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a5, 120(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, a5
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a2, 376(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a5, 112(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, a5
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 164(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a2, 372(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, a7
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 160(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a2, 368(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, a7
+; RV32IM-NEXT:    xor a1, a1, a3
+; RV32IM-NEXT:    xor a3, a4, a7
+; RV32IM-NEXT:    lw a4, 440(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a2, 132(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a4, a4, a2
+; RV32IM-NEXT:    lw a7, 436(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a2, 128(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, a2
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 432(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, t3
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 428(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a2, 108(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, a2
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 424(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, t6
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 420(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, s1
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 416(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, t4
+; RV32IM-NEXT:    xor a1, a1, a3
+; RV32IM-NEXT:    xor a3, a4, a7
+; RV32IM-NEXT:    lw a4, 412(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a4, a4, s3
+; RV32IM-NEXT:    lw a7, 408(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, t2
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 404(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, t1
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 300(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, a0
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 296(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    mv a2, s9
+; RV32IM-NEXT:    and a7, a7, s9
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 292(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    mv a6, s10
+; RV32IM-NEXT:    and a7, a7, s10
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 288(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a5, 104(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, a5
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 284(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    mv t2, s11
+; RV32IM-NEXT:    and a7, a7, s11
+; RV32IM-NEXT:    xor a1, a1, a3
+; RV32IM-NEXT:    xor a3, a4, a7
+; RV32IM-NEXT:    lw a4, 280(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw t0, 100(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a4, a4, t0
+; RV32IM-NEXT:    lw a7, 272(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw t1, 96(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, t1
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 276(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw s1, 92(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, s1
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 268(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw t3, 88(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, t3
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 264(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw t4, 84(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, t4
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 260(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw t6, 76(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, t6
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 256(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw s4, 72(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, s4
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 252(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw s0, 68(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, s0
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 248(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw s3, 64(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, s3
+; RV32IM-NEXT:    xor a1, a1, a3
+; RV32IM-NEXT:    xor a3, a4, a7
+; RV32IM-NEXT:    lw a4, 244(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw s2, 60(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a4, a4, s2
+; RV32IM-NEXT:    lw a7, 240(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, s5
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 236(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw s11, 52(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, s11
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 232(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw s6, 48(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, s6
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 228(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw s7, 44(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, s7
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 224(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw s8, 36(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, s8
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 220(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw s9, 32(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, s9
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 216(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw s10, 28(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, s10
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 208(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw ra, 308(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, ra
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a7, 204(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw ra, 312(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a7, ra
+; RV32IM-NEXT:    xor a3, a1, a3
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    lw a1, 4(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a7, 0(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    xor a1, a1, a7
+; RV32IM-NEXT:    sw a1, 300(sp) # 4-byte Folded Spill
 ; RV32IM-NEXT:    xor a3, a3, a4
-; RV32IM-NEXT:    xor a0, a0, a2
-; RV32IM-NEXT:    lw a1, 356(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a2, a1, a6
-; RV32IM-NEXT:    lw a4, 352(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a4, a5
+; RV32IM-NEXT:    sw a3, 296(sp) # 4-byte Folded Spill
+; RV32IM-NEXT:    lw a3, 360(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a3, a3, a2
+; RV32IM-NEXT:    lw a2, 364(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a0, a2, a0
+; RV32IM-NEXT:    lw a2, 188(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw ra, 20(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a4, a2, ra
+; RV32IM-NEXT:    lw a2, 184(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a1, 8(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, a1
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    xor a0, a0, a3
+; RV32IM-NEXT:    lw a2, 356(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a3, a2, a6
+; RV32IM-NEXT:    lw a2, 352(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, a5
+; RV32IM-NEXT:    xor a3, a3, a7
+; RV32IM-NEXT:    lw a2, 192(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a6, 12(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, a6
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    xor a0, a0, a3
+; RV32IM-NEXT:    lw a2, 348(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a3, a2, t2
+; RV32IM-NEXT:    lw a2, 344(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, t0
+; RV32IM-NEXT:    xor a3, a3, a7
+; RV32IM-NEXT:    lw a2, 340(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, t1
+; RV32IM-NEXT:    xor a3, a3, a7
+; RV32IM-NEXT:    lw a2, 180(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw t0, 16(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, t0
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    xor a0, a0, a3
+; RV32IM-NEXT:    lw a3, 336(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a3, a3, s1
+; RV32IM-NEXT:    lw a2, 332(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, t3
+; RV32IM-NEXT:    xor a3, a3, a7
+; RV32IM-NEXT:    lw a2, 328(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, t4
+; RV32IM-NEXT:    xor a3, a3, a7
+; RV32IM-NEXT:    lw a2, 324(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, t6
+; RV32IM-NEXT:    xor a3, a3, a7
+; RV32IM-NEXT:    lw a2, 200(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw t1, 24(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, t1
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    xor a0, a0, a3
+; RV32IM-NEXT:    lw a3, 320(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a3, a3, s4
+; RV32IM-NEXT:    lw a2, 316(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, s0
+; RV32IM-NEXT:    xor a3, a3, a7
+; RV32IM-NEXT:    lw a2, 400(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, s3
+; RV32IM-NEXT:    xor a3, a3, a7
+; RV32IM-NEXT:    lw a2, 396(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, s2
+; RV32IM-NEXT:    xor a3, a3, a7
+; RV32IM-NEXT:    lw a2, 392(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, s5
+; RV32IM-NEXT:    xor a3, a3, a7
+; RV32IM-NEXT:    lw a2, 196(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw t2, 40(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, t2
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    xor a0, a0, a3
+; RV32IM-NEXT:    lw a2, 388(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a3, a2, s11
+; RV32IM-NEXT:    lw a2, 384(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, s6
+; RV32IM-NEXT:    xor a3, a3, a7
+; RV32IM-NEXT:    lw a2, 380(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, s7
+; RV32IM-NEXT:    xor a3, a3, a7
+; RV32IM-NEXT:    lw a2, 376(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, s8
+; RV32IM-NEXT:    xor a3, a3, a7
+; RV32IM-NEXT:    lw a2, 372(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, s9
+; RV32IM-NEXT:    xor a3, a3, a7
+; RV32IM-NEXT:    lw a2, 368(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, s10
+; RV32IM-NEXT:    xor a3, a3, a7
+; RV32IM-NEXT:    lw a2, 212(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw t3, 56(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, t3
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    xor a0, a0, a3
+; RV32IM-NEXT:    lw a2, 440(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a3, 308(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a3, a2, a3
+; RV32IM-NEXT:    lw a2, 436(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a5, 312(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, a5
+; RV32IM-NEXT:    xor a3, a3, a7
+; RV32IM-NEXT:    lw a2, 432(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, ra
+; RV32IM-NEXT:    xor a3, a3, a7
+; RV32IM-NEXT:    lw a2, 428(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, a1
+; RV32IM-NEXT:    xor a3, a3, a7
+; RV32IM-NEXT:    lw a2, 424(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, a6
+; RV32IM-NEXT:    xor a3, a3, a7
+; RV32IM-NEXT:    lw a2, 420(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, t0
+; RV32IM-NEXT:    xor a3, a3, a7
+; RV32IM-NEXT:    lw a2, 416(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, a2, t1
+; RV32IM-NEXT:    lw a2, 412(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and t0, a2, t2
+; RV32IM-NEXT:    lw a2, 408(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a5, a2, t3
+; RV32IM-NEXT:    xor a3, a3, a7
+; RV32IM-NEXT:    xor a5, t0, a5
+; RV32IM-NEXT:    lw a1, 80(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a7, t5, a1
+; RV32IM-NEXT:    lw a2, 404(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    and a6, a2, a1
+; RV32IM-NEXT:    xor a0, a0, a3
+; RV32IM-NEXT:    xor a3, a5, a6
+; RV32IM-NEXT:    xor a4, a4, a7
+; RV32IM-NEXT:    xor a0, a0, a3
+; RV32IM-NEXT:    lw a2, 296(sp) # 4-byte Folded Reload
 ; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    lw a1, 188(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a5, 12(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, a5
-; RV32IM-NEXT:    xor a3, a3, a4
-; RV32IM-NEXT:    xor a0, a0, a2
-; RV32IM-NEXT:    lw a1, 348(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a2, a1, t1
-; RV32IM-NEXT:    lw a1, 344(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, a7
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    lw a1, 340(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, t0
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    lw a1, 176(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a6, 16(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, a6
-; RV32IM-NEXT:    xor a3, a3, a4
-; RV32IM-NEXT:    xor a0, a0, a2
-; RV32IM-NEXT:    lw a1, 336(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a2, a1, s1
-; RV32IM-NEXT:    lw a1, 332(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, t2
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    lw a1, 328(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, t3
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    lw a1, 324(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, t5
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    lw a1, 196(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a7, 24(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, a7
-; RV32IM-NEXT:    xor a3, a3, a4
-; RV32IM-NEXT:    xor a0, a0, a2
-; RV32IM-NEXT:    lw a1, 320(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a2, a1, s10
-; RV32IM-NEXT:    lw a1, 316(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, s7
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    lw a1, 400(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, s8
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    lw a1, 396(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, s2
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    lw a1, 392(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, s4
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    lw a1, 192(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw t0, 36(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, t0
-; RV32IM-NEXT:    xor a3, a3, a4
-; RV32IM-NEXT:    xor a0, a0, a2
-; RV32IM-NEXT:    lw a1, 388(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a2, 304(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a2, a1, a2
-; RV32IM-NEXT:    lw a1, 384(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, s9
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    lw a1, 380(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, t6
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    lw a1, 376(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, s0
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    lw a1, 372(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, s3
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    lw a1, 368(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, s6
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    lw a1, 208(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw t1, 52(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, t1
-; RV32IM-NEXT:    xor a3, a3, a4
-; RV32IM-NEXT:    xor a0, a0, a2
-; RV32IM-NEXT:    lw a1, 440(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a2, 308(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a2, a1, a2
-; RV32IM-NEXT:    lw a1, 436(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    lw a4, 312(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, a4
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    lw a1, 432(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, s11
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    lw a1, 428(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, s5
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    lw a1, 424(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, a5
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    lw a1, 420(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, a6
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    lw a1, 416(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a4, a1, a7
-; RV32IM-NEXT:    lw a1, 412(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a7, a1, t0
-; RV32IM-NEXT:    lw a1, 408(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a5, a1, t1
-; RV32IM-NEXT:    xor a2, a2, a4
-; RV32IM-NEXT:    xor a4, a7, a5
-; RV32IM-NEXT:    lw a6, 76(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a5, t4, a6
-; RV32IM-NEXT:    lw a1, 404(sp) # 4-byte Folded Reload
-; RV32IM-NEXT:    and a6, a1, a6
-; RV32IM-NEXT:    xor a0, a0, a2
-; RV32IM-NEXT:    xor a2, a4, a6
-; RV32IM-NEXT:    xor a3, a3, a5
-; RV32IM-NEXT:    xor a0, a0, a2
-; RV32IM-NEXT:    xor a2, ra, a3
-; RV32IM-NEXT:    lw a3, 300(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a3, 304(sp) # 4-byte Folded Reload
 ; RV32IM-NEXT:    sw a0, 0(a3)
 ; RV32IM-NEXT:    sw a2, 4(a3)
-; RV32IM-NEXT:    lw a0, 296(sp) # 4-byte Folded Reload
+; RV32IM-NEXT:    lw a0, 300(sp) # 4-byte Folded Reload
 ; RV32IM-NEXT:    sw a0, 8(a3)
 ; RV32IM-NEXT:    lw ra, 492(sp) # 4-byte Folded Reload
 ; RV32IM-NEXT:    lw s0, 488(sp) # 4-byte Folded Reload
@@ -11887,1063 +11887,1063 @@ define i96 @clmul_i96(i96 %x, i96 %y) {
 ; RV32IMZBS-NEXT:    .cfi_offset s10, -48
 ; RV32IMZBS-NEXT:    .cfi_offset s11, -52
 ; RV32IMZBS-NEXT:    mv a4, a1
-; RV32IMZBS-NEXT:    sw a0, 300(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    lw ra, 4(a1)
-; RV32IMZBS-NEXT:    lw a0, 8(a1)
+; RV32IMZBS-NEXT:    sw a0, 304(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    lw a5, 0(a2)
-; RV32IMZBS-NEXT:    lw t4, 4(a2)
+; RV32IMZBS-NEXT:    lw a1, 4(a1)
+; RV32IMZBS-NEXT:    lw a0, 8(a4)
+; RV32IMZBS-NEXT:    lw t5, 4(a2)
 ; RV32IMZBS-NEXT:    lw a3, 8(a2)
-; RV32IMZBS-NEXT:    srli a2, ra, 31
-; RV32IMZBS-NEXT:    slli a6, a0, 1
-; RV32IMZBS-NEXT:    slli a7, a5, 30
-; RV32IMZBS-NEXT:    slli t0, a5, 31
-; RV32IMZBS-NEXT:    or a2, a6, a2
-; RV32IMZBS-NEXT:    srai a1, a7, 31
-; RV32IMZBS-NEXT:    sw a1, 364(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    srai a6, t0, 31
-; RV32IMZBS-NEXT:    sw a6, 360(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a2, a1, a2
-; RV32IMZBS-NEXT:    and a6, a6, a0
-; RV32IMZBS-NEXT:    xor a2, a6, a2
-; RV32IMZBS-NEXT:    srli a6, ra, 30
-; RV32IMZBS-NEXT:    slli a7, a0, 2
-; RV32IMZBS-NEXT:    or a6, a7, a6
-; RV32IMZBS-NEXT:    slli a7, a5, 29
-; RV32IMZBS-NEXT:    srai a1, a7, 31
-; RV32IMZBS-NEXT:    sw a1, 356(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    srli a7, ra, 29
-; RV32IMZBS-NEXT:    slli t0, a0, 3
-; RV32IMZBS-NEXT:    slli t1, a5, 28
-; RV32IMZBS-NEXT:    or a7, t0, a7
+; RV32IMZBS-NEXT:    slli a6, a5, 31
+; RV32IMZBS-NEXT:    srli a7, a1, 31
+; RV32IMZBS-NEXT:    slli t0, a0, 1
+; RV32IMZBS-NEXT:    slli t1, a5, 30
+; RV32IMZBS-NEXT:    srai a2, a6, 31
+; RV32IMZBS-NEXT:    sw a2, 364(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    or a6, t0, a7
 ; RV32IMZBS-NEXT:    srai t0, t1, 31
-; RV32IMZBS-NEXT:    sw t0, 352(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a6, a1, a6
-; RV32IMZBS-NEXT:    and a7, t0, a7
-; RV32IMZBS-NEXT:    xor a6, a6, a7
-; RV32IMZBS-NEXT:    srli a7, ra, 28
-; RV32IMZBS-NEXT:    slli t0, a0, 4
-; RV32IMZBS-NEXT:    slli t1, a5, 27
+; RV32IMZBS-NEXT:    sw t0, 360(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a7, a2, a0
+; RV32IMZBS-NEXT:    and a6, t0, a6
+; RV32IMZBS-NEXT:    xor a6, a7, a6
+; RV32IMZBS-NEXT:    srli a7, a1, 30
+; RV32IMZBS-NEXT:    slli t0, a0, 2
 ; RV32IMZBS-NEXT:    or a7, t0, a7
-; RV32IMZBS-NEXT:    srai a1, t1, 31
-; RV32IMZBS-NEXT:    sw a1, 348(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a7, a1, a7
-; RV32IMZBS-NEXT:    srli t0, ra, 27
-; RV32IMZBS-NEXT:    slli t1, a0, 5
-; RV32IMZBS-NEXT:    slli t2, a5, 26
+; RV32IMZBS-NEXT:    slli t0, a5, 29
+; RV32IMZBS-NEXT:    srai a2, t0, 31
+; RV32IMZBS-NEXT:    sw a2, 356(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    srli t0, a1, 29
+; RV32IMZBS-NEXT:    slli t1, a0, 3
+; RV32IMZBS-NEXT:    slli t2, a5, 28
 ; RV32IMZBS-NEXT:    or t0, t1, t0
-; RV32IMZBS-NEXT:    srai a1, t2, 31
-; RV32IMZBS-NEXT:    sw a1, 344(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and t0, a1, t0
-; RV32IMZBS-NEXT:    srli t1, ra, 26
-; RV32IMZBS-NEXT:    slli t2, a0, 6
-; RV32IMZBS-NEXT:    slli t3, a5, 25
-; RV32IMZBS-NEXT:    or t1, t2, t1
-; RV32IMZBS-NEXT:    srai a1, t3, 31
-; RV32IMZBS-NEXT:    sw a1, 340(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    xor a7, a7, t0
-; RV32IMZBS-NEXT:    and t0, a1, t1
-; RV32IMZBS-NEXT:    xor a2, a2, a6
-; RV32IMZBS-NEXT:    xor a6, a7, t0
-; RV32IMZBS-NEXT:    xor a2, a2, a6
-; RV32IMZBS-NEXT:    srli a6, ra, 25
-; RV32IMZBS-NEXT:    slli a7, a0, 7
-; RV32IMZBS-NEXT:    or a6, a7, a6
-; RV32IMZBS-NEXT:    slli a7, a5, 24
-; RV32IMZBS-NEXT:    srai a1, a7, 31
-; RV32IMZBS-NEXT:    sw a1, 336(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    srli a7, ra, 24
-; RV32IMZBS-NEXT:    slli t0, a0, 8
-; RV32IMZBS-NEXT:    slli t1, a5, 23
-; RV32IMZBS-NEXT:    or a7, t0, a7
-; RV32IMZBS-NEXT:    srai t0, t1, 31
-; RV32IMZBS-NEXT:    sw t0, 332(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a6, a1, a6
-; RV32IMZBS-NEXT:    and a7, t0, a7
-; RV32IMZBS-NEXT:    xor a6, a6, a7
-; RV32IMZBS-NEXT:    srli a7, ra, 23
-; RV32IMZBS-NEXT:    slli t0, a0, 9
-; RV32IMZBS-NEXT:    slli t1, a5, 22
-; RV32IMZBS-NEXT:    or a7, t0, a7
-; RV32IMZBS-NEXT:    srai a1, t1, 31
-; RV32IMZBS-NEXT:    sw a1, 328(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a7, a1, a7
-; RV32IMZBS-NEXT:    srli t0, ra, 22
-; RV32IMZBS-NEXT:    slli t1, a0, 10
-; RV32IMZBS-NEXT:    slli t2, a5, 21
-; RV32IMZBS-NEXT:    or t0, t1, t0
-; RV32IMZBS-NEXT:    srai a1, t2, 31
-; RV32IMZBS-NEXT:    sw a1, 324(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    xor a6, a6, a7
-; RV32IMZBS-NEXT:    and a7, a1, t0
-; RV32IMZBS-NEXT:    xor a6, a6, a7
-; RV32IMZBS-NEXT:    srli a7, ra, 21
-; RV32IMZBS-NEXT:    slli t0, a0, 11
-; RV32IMZBS-NEXT:    slli t1, a5, 20
-; RV32IMZBS-NEXT:    or a7, t0, a7
-; RV32IMZBS-NEXT:    srai a1, t1, 31
-; RV32IMZBS-NEXT:    sw a1, 320(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a7, a1, a7
-; RV32IMZBS-NEXT:    srli t0, ra, 20
-; RV32IMZBS-NEXT:    slli t1, a0, 12
-; RV32IMZBS-NEXT:    slli t2, a5, 19
-; RV32IMZBS-NEXT:    or t0, t1, t0
-; RV32IMZBS-NEXT:    srai a1, t2, 31
-; RV32IMZBS-NEXT:    sw a1, 316(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and t0, a1, t0
-; RV32IMZBS-NEXT:    srli t1, ra, 19
-; RV32IMZBS-NEXT:    slli t2, a0, 13
-; RV32IMZBS-NEXT:    slli t3, a5, 18
-; RV32IMZBS-NEXT:    or t1, t2, t1
-; RV32IMZBS-NEXT:    srai a1, t3, 31
-; RV32IMZBS-NEXT:    sw a1, 400(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    xor a7, a7, t0
-; RV32IMZBS-NEXT:    and t0, a1, t1
-; RV32IMZBS-NEXT:    xor a7, a7, t0
-; RV32IMZBS-NEXT:    srli t0, ra, 18
-; RV32IMZBS-NEXT:    slli t1, a0, 14
-; RV32IMZBS-NEXT:    slli t2, a5, 17
-; RV32IMZBS-NEXT:    or t0, t1, t0
-; RV32IMZBS-NEXT:    srai a1, t2, 31
-; RV32IMZBS-NEXT:    sw a1, 396(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and t0, a1, t0
-; RV32IMZBS-NEXT:    srli t1, ra, 17
-; RV32IMZBS-NEXT:    slli t2, a0, 15
-; RV32IMZBS-NEXT:    slli t3, a5, 16
-; RV32IMZBS-NEXT:    or t1, t2, t1
-; RV32IMZBS-NEXT:    srai a1, t3, 31
-; RV32IMZBS-NEXT:    sw a1, 392(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    xor a7, a7, t0
-; RV32IMZBS-NEXT:    and t0, a1, t1
-; RV32IMZBS-NEXT:    xor a2, a2, a6
-; RV32IMZBS-NEXT:    xor a6, a7, t0
-; RV32IMZBS-NEXT:    xor a2, a2, a6
-; RV32IMZBS-NEXT:    srli a6, ra, 16
-; RV32IMZBS-NEXT:    slli a7, a0, 16
-; RV32IMZBS-NEXT:    or a6, a7, a6
-; RV32IMZBS-NEXT:    slli a7, a5, 15
-; RV32IMZBS-NEXT:    srai a1, a7, 31
-; RV32IMZBS-NEXT:    sw a1, 388(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    srli a7, ra, 15
-; RV32IMZBS-NEXT:    slli t0, a0, 17
-; RV32IMZBS-NEXT:    slli t1, a5, 14
-; RV32IMZBS-NEXT:    or a7, t0, a7
-; RV32IMZBS-NEXT:    srai t0, t1, 31
-; RV32IMZBS-NEXT:    sw t0, 384(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a6, a1, a6
-; RV32IMZBS-NEXT:    and a7, t0, a7
-; RV32IMZBS-NEXT:    srli t0, ra, 14
-; RV32IMZBS-NEXT:    slli t1, a0, 18
-; RV32IMZBS-NEXT:    xor a6, a6, a7
-; RV32IMZBS-NEXT:    or a7, t1, t0
-; RV32IMZBS-NEXT:    srli t0, ra, 13
-; RV32IMZBS-NEXT:    slli t1, a0, 19
-; RV32IMZBS-NEXT:    or t0, t1, t0
-; RV32IMZBS-NEXT:    slli t1, a5, 13
-; RV32IMZBS-NEXT:    srai a1, t1, 31
-; RV32IMZBS-NEXT:    sw a1, 380(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli t1, a5, 12
-; RV32IMZBS-NEXT:    and a7, a1, a7
-; RV32IMZBS-NEXT:    srai a1, t1, 31
-; RV32IMZBS-NEXT:    sw a1, 376(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    xor a6, a6, a7
-; RV32IMZBS-NEXT:    and a7, a1, t0
-; RV32IMZBS-NEXT:    srli t0, ra, 12
-; RV32IMZBS-NEXT:    slli t1, a0, 20
-; RV32IMZBS-NEXT:    xor a6, a6, a7
-; RV32IMZBS-NEXT:    or a7, t1, t0
-; RV32IMZBS-NEXT:    srli t0, ra, 11
-; RV32IMZBS-NEXT:    slli t1, a0, 21
-; RV32IMZBS-NEXT:    or t0, t1, t0
-; RV32IMZBS-NEXT:    slli t1, a5, 11
-; RV32IMZBS-NEXT:    srai a1, t1, 31
-; RV32IMZBS-NEXT:    sw a1, 372(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli t1, a5, 10
-; RV32IMZBS-NEXT:    and a7, a1, a7
-; RV32IMZBS-NEXT:    srai a1, t1, 31
-; RV32IMZBS-NEXT:    sw a1, 368(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    xor a6, a6, a7
-; RV32IMZBS-NEXT:    and a7, a1, t0
-; RV32IMZBS-NEXT:    srli t0, ra, 10
-; RV32IMZBS-NEXT:    slli t1, a0, 22
-; RV32IMZBS-NEXT:    xor a6, a6, a7
-; RV32IMZBS-NEXT:    or a7, t1, t0
-; RV32IMZBS-NEXT:    srli t0, ra, 9
-; RV32IMZBS-NEXT:    slli t1, a0, 23
-; RV32IMZBS-NEXT:    or t0, t1, t0
-; RV32IMZBS-NEXT:    slli t1, a5, 9
-; RV32IMZBS-NEXT:    srli t2, ra, 8
-; RV32IMZBS-NEXT:    slli t3, a0, 24
-; RV32IMZBS-NEXT:    or t2, t3, t2
-; RV32IMZBS-NEXT:    srai a1, t1, 31
-; RV32IMZBS-NEXT:    sw a1, 440(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a7, a1, a7
-; RV32IMZBS-NEXT:    slli t1, a5, 8
-; RV32IMZBS-NEXT:    srai a1, t1, 31
-; RV32IMZBS-NEXT:    sw a1, 436(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli t1, a5, 7
-; RV32IMZBS-NEXT:    and t0, a1, t0
-; RV32IMZBS-NEXT:    srai a1, t1, 31
-; RV32IMZBS-NEXT:    sw a1, 432(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    xor a7, a7, t0
-; RV32IMZBS-NEXT:    and t0, a1, t2
-; RV32IMZBS-NEXT:    srli t1, ra, 7
-; RV32IMZBS-NEXT:    slli t2, a0, 25
-; RV32IMZBS-NEXT:    xor a7, a7, t0
-; RV32IMZBS-NEXT:    or t0, t2, t1
-; RV32IMZBS-NEXT:    srli t1, ra, 6
-; RV32IMZBS-NEXT:    slli t2, a0, 26
-; RV32IMZBS-NEXT:    or t1, t2, t1
-; RV32IMZBS-NEXT:    slli t2, a5, 6
-; RV32IMZBS-NEXT:    srai a1, t2, 31
-; RV32IMZBS-NEXT:    sw a1, 428(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli t2, a5, 5
-; RV32IMZBS-NEXT:    and t0, a1, t0
-; RV32IMZBS-NEXT:    srai a1, t2, 31
-; RV32IMZBS-NEXT:    sw a1, 424(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    xor a7, a7, t0
-; RV32IMZBS-NEXT:    and t0, a1, t1
-; RV32IMZBS-NEXT:    srli t1, ra, 5
-; RV32IMZBS-NEXT:    slli t2, a0, 27
-; RV32IMZBS-NEXT:    xor a7, a7, t0
-; RV32IMZBS-NEXT:    or t0, t2, t1
-; RV32IMZBS-NEXT:    srli t1, ra, 4
-; RV32IMZBS-NEXT:    slli t2, a0, 28
-; RV32IMZBS-NEXT:    or t1, t2, t1
-; RV32IMZBS-NEXT:    slli t2, a5, 4
-; RV32IMZBS-NEXT:    srai a1, t2, 31
-; RV32IMZBS-NEXT:    sw a1, 420(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli t2, a5, 3
-; RV32IMZBS-NEXT:    and t0, a1, t0
-; RV32IMZBS-NEXT:    srai a1, t2, 31
-; RV32IMZBS-NEXT:    sw a1, 416(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    xor a7, a7, t0
-; RV32IMZBS-NEXT:    and t0, a1, t1
-; RV32IMZBS-NEXT:    xor a2, a2, a6
-; RV32IMZBS-NEXT:    xor a6, a7, t0
-; RV32IMZBS-NEXT:    srli a7, ra, 3
-; RV32IMZBS-NEXT:    slli t0, a0, 29
-; RV32IMZBS-NEXT:    srli t1, ra, 2
-; RV32IMZBS-NEXT:    slli t2, a0, 30
-; RV32IMZBS-NEXT:    or a7, t0, a7
-; RV32IMZBS-NEXT:    or t0, t2, t1
-; RV32IMZBS-NEXT:    slli t1, a5, 2
-; RV32IMZBS-NEXT:    slli t2, a5, 1
-; RV32IMZBS-NEXT:    srai a1, t1, 31
-; RV32IMZBS-NEXT:    sw a1, 412(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    srai t1, t2, 31
-; RV32IMZBS-NEXT:    sw t1, 408(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a7, a1, a7
+; RV32IMZBS-NEXT:    sw t1, 352(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a7, a2, a7
 ; RV32IMZBS-NEXT:    and t0, t1, t0
-; RV32IMZBS-NEXT:    xor a2, a2, a6
-; RV32IMZBS-NEXT:    xor a6, a7, t0
+; RV32IMZBS-NEXT:    xor a7, a7, t0
+; RV32IMZBS-NEXT:    srli t0, a1, 28
+; RV32IMZBS-NEXT:    slli t1, a0, 4
+; RV32IMZBS-NEXT:    slli t2, a5, 27
+; RV32IMZBS-NEXT:    or t0, t1, t0
+; RV32IMZBS-NEXT:    srai a2, t2, 31
+; RV32IMZBS-NEXT:    sw a2, 348(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and t0, a2, t0
+; RV32IMZBS-NEXT:    srli t1, a1, 27
+; RV32IMZBS-NEXT:    slli t2, a0, 5
+; RV32IMZBS-NEXT:    slli t3, a5, 26
+; RV32IMZBS-NEXT:    or t1, t2, t1
+; RV32IMZBS-NEXT:    srai a2, t3, 31
+; RV32IMZBS-NEXT:    sw a2, 344(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and t1, a2, t1
+; RV32IMZBS-NEXT:    srli t2, a1, 26
+; RV32IMZBS-NEXT:    slli t3, a0, 6
+; RV32IMZBS-NEXT:    slli t4, a5, 25
+; RV32IMZBS-NEXT:    or t2, t3, t2
+; RV32IMZBS-NEXT:    srai a2, t4, 31
+; RV32IMZBS-NEXT:    sw a2, 340(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    xor t0, t0, t1
+; RV32IMZBS-NEXT:    and t1, a2, t2
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    xor a7, t0, t1
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    srli a7, a1, 25
+; RV32IMZBS-NEXT:    slli t0, a0, 7
+; RV32IMZBS-NEXT:    or a7, t0, a7
+; RV32IMZBS-NEXT:    slli t0, a5, 24
+; RV32IMZBS-NEXT:    srai a2, t0, 31
+; RV32IMZBS-NEXT:    sw a2, 336(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    srli t0, a1, 24
+; RV32IMZBS-NEXT:    slli t1, a0, 8
+; RV32IMZBS-NEXT:    slli t2, a5, 23
+; RV32IMZBS-NEXT:    or t0, t1, t0
+; RV32IMZBS-NEXT:    srai t1, t2, 31
+; RV32IMZBS-NEXT:    sw t1, 332(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a7, a2, a7
+; RV32IMZBS-NEXT:    and t0, t1, t0
+; RV32IMZBS-NEXT:    xor a7, a7, t0
+; RV32IMZBS-NEXT:    srli t0, a1, 23
+; RV32IMZBS-NEXT:    slli t1, a0, 9
+; RV32IMZBS-NEXT:    slli t2, a5, 22
+; RV32IMZBS-NEXT:    or t0, t1, t0
+; RV32IMZBS-NEXT:    srai a2, t2, 31
+; RV32IMZBS-NEXT:    sw a2, 328(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and t0, a2, t0
+; RV32IMZBS-NEXT:    srli t1, a1, 22
+; RV32IMZBS-NEXT:    slli t2, a0, 10
+; RV32IMZBS-NEXT:    slli t3, a5, 21
+; RV32IMZBS-NEXT:    or t1, t2, t1
+; RV32IMZBS-NEXT:    srai a2, t3, 31
+; RV32IMZBS-NEXT:    sw a2, 324(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    xor a7, a7, t0
+; RV32IMZBS-NEXT:    and t0, a2, t1
+; RV32IMZBS-NEXT:    xor a7, a7, t0
+; RV32IMZBS-NEXT:    srli t0, a1, 21
+; RV32IMZBS-NEXT:    slli t1, a0, 11
+; RV32IMZBS-NEXT:    slli t2, a5, 20
+; RV32IMZBS-NEXT:    or t0, t1, t0
+; RV32IMZBS-NEXT:    srai a2, t2, 31
+; RV32IMZBS-NEXT:    sw a2, 320(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and t0, a2, t0
+; RV32IMZBS-NEXT:    srli t1, a1, 20
+; RV32IMZBS-NEXT:    slli t2, a0, 12
+; RV32IMZBS-NEXT:    slli t3, a5, 19
+; RV32IMZBS-NEXT:    or t1, t2, t1
+; RV32IMZBS-NEXT:    srai a2, t3, 31
+; RV32IMZBS-NEXT:    sw a2, 316(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and t1, a2, t1
+; RV32IMZBS-NEXT:    srli t2, a1, 19
+; RV32IMZBS-NEXT:    slli t3, a0, 13
+; RV32IMZBS-NEXT:    slli t4, a5, 18
+; RV32IMZBS-NEXT:    or t2, t3, t2
+; RV32IMZBS-NEXT:    srai a2, t4, 31
+; RV32IMZBS-NEXT:    sw a2, 400(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    xor t0, t0, t1
+; RV32IMZBS-NEXT:    and t1, a2, t2
+; RV32IMZBS-NEXT:    xor t0, t0, t1
+; RV32IMZBS-NEXT:    srli t1, a1, 18
+; RV32IMZBS-NEXT:    slli t2, a0, 14
+; RV32IMZBS-NEXT:    slli t3, a5, 17
+; RV32IMZBS-NEXT:    or t1, t2, t1
+; RV32IMZBS-NEXT:    srai a2, t3, 31
+; RV32IMZBS-NEXT:    sw a2, 396(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and t1, a2, t1
+; RV32IMZBS-NEXT:    srli t2, a1, 17
+; RV32IMZBS-NEXT:    slli t3, a0, 15
+; RV32IMZBS-NEXT:    slli t4, a5, 16
+; RV32IMZBS-NEXT:    or t2, t3, t2
+; RV32IMZBS-NEXT:    srai a2, t4, 31
+; RV32IMZBS-NEXT:    sw a2, 392(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    xor t0, t0, t1
+; RV32IMZBS-NEXT:    and t1, a2, t2
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    xor a7, t0, t1
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    srli a7, a1, 16
+; RV32IMZBS-NEXT:    slli t0, a0, 16
+; RV32IMZBS-NEXT:    or a7, t0, a7
+; RV32IMZBS-NEXT:    slli t0, a5, 15
+; RV32IMZBS-NEXT:    srai a2, t0, 31
+; RV32IMZBS-NEXT:    sw a2, 388(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    srli t0, a1, 15
+; RV32IMZBS-NEXT:    slli t1, a0, 17
+; RV32IMZBS-NEXT:    slli t2, a5, 14
+; RV32IMZBS-NEXT:    or t0, t1, t0
+; RV32IMZBS-NEXT:    srai t1, t2, 31
+; RV32IMZBS-NEXT:    sw t1, 384(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a7, a2, a7
+; RV32IMZBS-NEXT:    and t0, t1, t0
+; RV32IMZBS-NEXT:    srli t1, a1, 14
+; RV32IMZBS-NEXT:    slli t2, a0, 18
+; RV32IMZBS-NEXT:    xor a7, a7, t0
+; RV32IMZBS-NEXT:    or t0, t2, t1
+; RV32IMZBS-NEXT:    srli t1, a1, 13
+; RV32IMZBS-NEXT:    slli t2, a0, 19
+; RV32IMZBS-NEXT:    or t1, t2, t1
+; RV32IMZBS-NEXT:    slli t2, a5, 13
+; RV32IMZBS-NEXT:    srai a2, t2, 31
+; RV32IMZBS-NEXT:    sw a2, 380(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli t2, a5, 12
+; RV32IMZBS-NEXT:    and t0, a2, t0
+; RV32IMZBS-NEXT:    srai a2, t2, 31
+; RV32IMZBS-NEXT:    sw a2, 376(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    xor a7, a7, t0
+; RV32IMZBS-NEXT:    and t0, a2, t1
+; RV32IMZBS-NEXT:    srli t1, a1, 12
+; RV32IMZBS-NEXT:    slli t2, a0, 20
+; RV32IMZBS-NEXT:    xor a7, a7, t0
+; RV32IMZBS-NEXT:    or t0, t2, t1
+; RV32IMZBS-NEXT:    srli t1, a1, 11
+; RV32IMZBS-NEXT:    slli t2, a0, 21
+; RV32IMZBS-NEXT:    or t1, t2, t1
+; RV32IMZBS-NEXT:    slli t2, a5, 11
+; RV32IMZBS-NEXT:    srai a2, t2, 31
+; RV32IMZBS-NEXT:    sw a2, 372(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli t2, a5, 10
+; RV32IMZBS-NEXT:    and t0, a2, t0
+; RV32IMZBS-NEXT:    srai a2, t2, 31
+; RV32IMZBS-NEXT:    sw a2, 368(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    xor a7, a7, t0
+; RV32IMZBS-NEXT:    and t0, a2, t1
+; RV32IMZBS-NEXT:    srli t1, a1, 10
+; RV32IMZBS-NEXT:    slli t2, a0, 22
+; RV32IMZBS-NEXT:    xor a7, a7, t0
+; RV32IMZBS-NEXT:    or t0, t2, t1
+; RV32IMZBS-NEXT:    srli t1, a1, 9
+; RV32IMZBS-NEXT:    slli t2, a0, 23
+; RV32IMZBS-NEXT:    or t1, t2, t1
+; RV32IMZBS-NEXT:    slli t2, a5, 9
+; RV32IMZBS-NEXT:    srli t3, a1, 8
+; RV32IMZBS-NEXT:    slli t4, a0, 24
+; RV32IMZBS-NEXT:    or t3, t4, t3
+; RV32IMZBS-NEXT:    srai a2, t2, 31
+; RV32IMZBS-NEXT:    sw a2, 440(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and t0, a2, t0
+; RV32IMZBS-NEXT:    slli t2, a5, 8
+; RV32IMZBS-NEXT:    srai a2, t2, 31
+; RV32IMZBS-NEXT:    sw a2, 436(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli t2, a5, 7
+; RV32IMZBS-NEXT:    and t1, a2, t1
+; RV32IMZBS-NEXT:    srai a2, t2, 31
+; RV32IMZBS-NEXT:    sw a2, 432(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    xor t0, t0, t1
+; RV32IMZBS-NEXT:    and t1, a2, t3
+; RV32IMZBS-NEXT:    srli t2, a1, 7
+; RV32IMZBS-NEXT:    slli t3, a0, 25
+; RV32IMZBS-NEXT:    xor t0, t0, t1
+; RV32IMZBS-NEXT:    or t1, t3, t2
+; RV32IMZBS-NEXT:    srli t2, a1, 6
+; RV32IMZBS-NEXT:    slli t3, a0, 26
+; RV32IMZBS-NEXT:    or t2, t3, t2
+; RV32IMZBS-NEXT:    slli t3, a5, 6
+; RV32IMZBS-NEXT:    srai a2, t3, 31
+; RV32IMZBS-NEXT:    sw a2, 428(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli t3, a5, 5
+; RV32IMZBS-NEXT:    and t1, a2, t1
+; RV32IMZBS-NEXT:    srai a2, t3, 31
+; RV32IMZBS-NEXT:    sw a2, 424(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    xor t0, t0, t1
+; RV32IMZBS-NEXT:    and t1, a2, t2
+; RV32IMZBS-NEXT:    srli t2, a1, 5
+; RV32IMZBS-NEXT:    slli t3, a0, 27
+; RV32IMZBS-NEXT:    xor t0, t0, t1
+; RV32IMZBS-NEXT:    or t1, t3, t2
+; RV32IMZBS-NEXT:    srli t2, a1, 4
+; RV32IMZBS-NEXT:    slli t3, a0, 28
+; RV32IMZBS-NEXT:    or t2, t3, t2
+; RV32IMZBS-NEXT:    slli t3, a5, 4
+; RV32IMZBS-NEXT:    srai a2, t3, 31
+; RV32IMZBS-NEXT:    sw a2, 420(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli t3, a5, 3
+; RV32IMZBS-NEXT:    and t1, a2, t1
+; RV32IMZBS-NEXT:    srai a2, t3, 31
+; RV32IMZBS-NEXT:    sw a2, 416(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    xor t0, t0, t1
+; RV32IMZBS-NEXT:    and t1, a2, t2
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    xor a7, t0, t1
+; RV32IMZBS-NEXT:    srli t0, a1, 3
+; RV32IMZBS-NEXT:    slli t1, a0, 29
+; RV32IMZBS-NEXT:    srli t2, a1, 2
+; RV32IMZBS-NEXT:    slli t3, a0, 30
+; RV32IMZBS-NEXT:    or t0, t1, t0
+; RV32IMZBS-NEXT:    or t1, t3, t2
+; RV32IMZBS-NEXT:    slli t2, a5, 2
+; RV32IMZBS-NEXT:    slli t3, a5, 1
+; RV32IMZBS-NEXT:    srai a2, t2, 31
+; RV32IMZBS-NEXT:    sw a2, 412(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    srai t2, t3, 31
+; RV32IMZBS-NEXT:    sw t2, 408(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and t0, a2, t0
+; RV32IMZBS-NEXT:    and t1, t2, t1
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    xor a7, t0, t1
 ; RV32IMZBS-NEXT:    slli a0, a0, 31
-; RV32IMZBS-NEXT:    srli a7, ra, 1
-; RV32IMZBS-NEXT:    or a7, a0, a7
+; RV32IMZBS-NEXT:    srli t0, a1, 1
+; RV32IMZBS-NEXT:    or t0, a0, t0
 ; RV32IMZBS-NEXT:    lw a0, 0(a4)
 ; RV32IMZBS-NEXT:    srai a5, a5, 31
 ; RV32IMZBS-NEXT:    sw a5, 404(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a4, t4, 31
-; RV32IMZBS-NEXT:    and a5, a5, a7
-; RV32IMZBS-NEXT:    srai a1, a4, 31
-; RV32IMZBS-NEXT:    sw a1, 296(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    xor a4, a6, a5
-; RV32IMZBS-NEXT:    and a5, a1, ra
-; RV32IMZBS-NEXT:    slli a6, ra, 1
-; RV32IMZBS-NEXT:    srli a7, a0, 31
+; RV32IMZBS-NEXT:    slli a4, t5, 31
+; RV32IMZBS-NEXT:    and a5, a5, t0
+; RV32IMZBS-NEXT:    srai a2, a4, 31
+; RV32IMZBS-NEXT:    sw a2, 300(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    xor a4, a7, a5
+; RV32IMZBS-NEXT:    and a5, a2, a1
+; RV32IMZBS-NEXT:    slli a7, a1, 1
+; RV32IMZBS-NEXT:    srli t0, a0, 31
 ; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    or s5, a7, a6
-; RV32IMZBS-NEXT:    slli a5, ra, 2
-; RV32IMZBS-NEXT:    srli a6, a0, 30
-; RV32IMZBS-NEXT:    or s6, a6, a5
-; RV32IMZBS-NEXT:    slli a5, t4, 30
-; RV32IMZBS-NEXT:    srai a1, a5, 31
-; RV32IMZBS-NEXT:    sw a1, 292(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a5, t4, 29
-; RV32IMZBS-NEXT:    srai a6, a5, 31
-; RV32IMZBS-NEXT:    sw a6, 288(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a5, a1, s5
+; RV32IMZBS-NEXT:    or s6, t0, a7
+; RV32IMZBS-NEXT:    slli a5, a1, 2
+; RV32IMZBS-NEXT:    srli a7, a0, 30
+; RV32IMZBS-NEXT:    or s8, a7, a5
+; RV32IMZBS-NEXT:    slli a5, t5, 30
+; RV32IMZBS-NEXT:    srai a2, a5, 31
+; RV32IMZBS-NEXT:    sw a2, 296(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a5, t5, 29
+; RV32IMZBS-NEXT:    srai a7, a5, 31
+; RV32IMZBS-NEXT:    sw a7, 292(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a5, a2, s6
 ; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    and a5, a6, s6
-; RV32IMZBS-NEXT:    slli a6, ra, 3
-; RV32IMZBS-NEXT:    srli a7, a0, 29
+; RV32IMZBS-NEXT:    and a5, a7, s8
+; RV32IMZBS-NEXT:    slli a7, a1, 3
+; RV32IMZBS-NEXT:    srli t0, a0, 29
 ; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    or t3, a7, a6
+; RV32IMZBS-NEXT:    or s7, t0, a7
 ; RV32IMZBS-NEXT:    srli a5, a0, 28
-; RV32IMZBS-NEXT:    slli a6, ra, 4
-; RV32IMZBS-NEXT:    or a7, a6, a5
-; RV32IMZBS-NEXT:    sw a7, 172(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a5, t4, 28
-; RV32IMZBS-NEXT:    srai a1, a5, 31
-; RV32IMZBS-NEXT:    sw a1, 284(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a5, t4, 27
-; RV32IMZBS-NEXT:    srai a6, a5, 31
-; RV32IMZBS-NEXT:    sw a6, 280(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a5, a1, t3
+; RV32IMZBS-NEXT:    slli a7, a1, 4
+; RV32IMZBS-NEXT:    or t0, a7, a5
+; RV32IMZBS-NEXT:    sw t0, 176(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a5, t5, 28
+; RV32IMZBS-NEXT:    srai a2, a5, 31
+; RV32IMZBS-NEXT:    sw a2, 288(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a5, t5, 27
+; RV32IMZBS-NEXT:    srai a7, a5, 31
+; RV32IMZBS-NEXT:    sw a7, 284(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a5, a2, s7
 ; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    and a5, a6, a7
-; RV32IMZBS-NEXT:    slli a6, ra, 5
-; RV32IMZBS-NEXT:    srli a7, a0, 27
+; RV32IMZBS-NEXT:    and a5, a7, t0
+; RV32IMZBS-NEXT:    slli a7, a1, 5
+; RV32IMZBS-NEXT:    srli t0, a0, 27
 ; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    or t5, a7, a6
-; RV32IMZBS-NEXT:    sw t5, 152(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a5, ra, 6
-; RV32IMZBS-NEXT:    srli a6, a0, 26
-; RV32IMZBS-NEXT:    or t6, a6, a5
-; RV32IMZBS-NEXT:    sw t6, 164(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a5, t4, 26
-; RV32IMZBS-NEXT:    slli a6, ra, 7
-; RV32IMZBS-NEXT:    srli a7, a0, 25
-; RV32IMZBS-NEXT:    or s0, a7, a6
+; RV32IMZBS-NEXT:    or s4, t0, a7
+; RV32IMZBS-NEXT:    slli a5, a1, 6
+; RV32IMZBS-NEXT:    srli a7, a0, 26
+; RV32IMZBS-NEXT:    or s0, a7, a5
 ; RV32IMZBS-NEXT:    sw s0, 168(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    srai a1, a5, 31
-; RV32IMZBS-NEXT:    sw a1, 276(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a5, t4, 25
-; RV32IMZBS-NEXT:    slli a6, t4, 24
-; RV32IMZBS-NEXT:    srai t0, a5, 31
-; RV32IMZBS-NEXT:    sw t0, 268(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    srai a7, a6, 31
-; RV32IMZBS-NEXT:    sw a7, 272(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a5, a1, t5
-; RV32IMZBS-NEXT:    and a6, t0, t6
-; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    and a6, a7, s0
-; RV32IMZBS-NEXT:    srli a7, a0, 24
-; RV32IMZBS-NEXT:    slli t0, ra, 8
-; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    or s2, t0, a7
-; RV32IMZBS-NEXT:    slli a6, ra, 9
-; RV32IMZBS-NEXT:    srli a7, a0, 23
-; RV32IMZBS-NEXT:    or t0, a7, a6
-; RV32IMZBS-NEXT:    sw t0, 100(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a6, t4, 23
-; RV32IMZBS-NEXT:    srai a1, a6, 31
-; RV32IMZBS-NEXT:    sw a1, 264(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a6, t4, 22
-; RV32IMZBS-NEXT:    srai a7, a6, 31
-; RV32IMZBS-NEXT:    sw a7, 260(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a6, a1, s2
-; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    and a6, a7, t0
-; RV32IMZBS-NEXT:    slli a7, ra, 10
-; RV32IMZBS-NEXT:    srli t0, a0, 22
+; RV32IMZBS-NEXT:    slli a5, t5, 26
+; RV32IMZBS-NEXT:    slli a7, a1, 7
+; RV32IMZBS-NEXT:    srli t0, a0, 25
+; RV32IMZBS-NEXT:    or s1, t0, a7
+; RV32IMZBS-NEXT:    sw s1, 172(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    srai a2, a5, 31
+; RV32IMZBS-NEXT:    sw a2, 280(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a5, t5, 25
+; RV32IMZBS-NEXT:    slli a7, t5, 24
+; RV32IMZBS-NEXT:    srai t1, a5, 31
+; RV32IMZBS-NEXT:    sw t1, 272(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    srai t0, a7, 31
+; RV32IMZBS-NEXT:    sw t0, 276(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a5, a2, s4
+; RV32IMZBS-NEXT:    and a7, t1, s0
+; RV32IMZBS-NEXT:    xor a5, a5, a7
+; RV32IMZBS-NEXT:    and a7, t0, s1
+; RV32IMZBS-NEXT:    srli t0, a0, 24
+; RV32IMZBS-NEXT:    slli t1, a1, 8
+; RV32IMZBS-NEXT:    xor a5, a5, a7
+; RV32IMZBS-NEXT:    or s2, t1, t0
+; RV32IMZBS-NEXT:    slli a7, a1, 9
+; RV32IMZBS-NEXT:    srli t0, a0, 23
+; RV32IMZBS-NEXT:    or s0, t0, a7
+; RV32IMZBS-NEXT:    slli a7, t5, 23
+; RV32IMZBS-NEXT:    srai a2, a7, 31
+; RV32IMZBS-NEXT:    sw a2, 268(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a7, t5, 22
+; RV32IMZBS-NEXT:    srai t0, a7, 31
+; RV32IMZBS-NEXT:    sw t0, 264(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a7, a2, s2
+; RV32IMZBS-NEXT:    xor a5, a5, a7
+; RV32IMZBS-NEXT:    and a7, t0, s0
+; RV32IMZBS-NEXT:    slli t0, a1, 10
+; RV32IMZBS-NEXT:    srli t1, a0, 22
+; RV32IMZBS-NEXT:    xor a5, a5, a7
+; RV32IMZBS-NEXT:    or t1, t1, t0
+; RV32IMZBS-NEXT:    sw t1, 156(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a7, a1, 11
+; RV32IMZBS-NEXT:    srli t0, a0, 21
+; RV32IMZBS-NEXT:    or t6, t0, a7
+; RV32IMZBS-NEXT:    sw t6, 148(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a7, t5, 21
+; RV32IMZBS-NEXT:    srai a2, a7, 31
+; RV32IMZBS-NEXT:    sw a2, 260(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a7, t5, 20
+; RV32IMZBS-NEXT:    srai t0, a7, 31
+; RV32IMZBS-NEXT:    sw t0, 256(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a7, a2, t1
+; RV32IMZBS-NEXT:    xor a5, a5, a7
+; RV32IMZBS-NEXT:    and a7, t0, t6
+; RV32IMZBS-NEXT:    slli t0, a1, 12
+; RV32IMZBS-NEXT:    srli t1, a0, 20
+; RV32IMZBS-NEXT:    xor a5, a5, a7
+; RV32IMZBS-NEXT:    or t1, t1, t0
+; RV32IMZBS-NEXT:    sw t1, 140(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a7, a1, 13
+; RV32IMZBS-NEXT:    srli t0, a0, 19
+; RV32IMZBS-NEXT:    or t2, t0, a7
+; RV32IMZBS-NEXT:    sw t2, 124(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a7, t5, 19
+; RV32IMZBS-NEXT:    srai a2, a7, 31
+; RV32IMZBS-NEXT:    sw a2, 252(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a7, t5, 18
+; RV32IMZBS-NEXT:    srai t0, a7, 31
+; RV32IMZBS-NEXT:    sw t0, 248(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a7, a2, t1
+; RV32IMZBS-NEXT:    xor a5, a5, a7
+; RV32IMZBS-NEXT:    and a7, t0, t2
+; RV32IMZBS-NEXT:    xor a4, a6, a4
+; RV32IMZBS-NEXT:    xor a5, a5, a7
+; RV32IMZBS-NEXT:    xor a4, a4, a5
+; RV32IMZBS-NEXT:    slli a5, a1, 14
+; RV32IMZBS-NEXT:    srli a6, a0, 18
+; RV32IMZBS-NEXT:    slli a7, a1, 15
+; RV32IMZBS-NEXT:    srli t0, a0, 17
+; RV32IMZBS-NEXT:    or t1, a6, a5
+; RV32IMZBS-NEXT:    sw t1, 116(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    or a7, t0, a7
+; RV32IMZBS-NEXT:    sw a7, 152(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a5, t5, 17
+; RV32IMZBS-NEXT:    slli a6, t5, 16
+; RV32IMZBS-NEXT:    srai a5, a5, 31
+; RV32IMZBS-NEXT:    sw a5, 244(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    srai a2, a6, 31
+; RV32IMZBS-NEXT:    sw a2, 240(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a5, a5, t1
+; RV32IMZBS-NEXT:    and a6, a2, a7
+; RV32IMZBS-NEXT:    srli a7, a0, 16
+; RV32IMZBS-NEXT:    slli t0, a1, 16
 ; RV32IMZBS-NEXT:    xor a5, a5, a6
 ; RV32IMZBS-NEXT:    or t0, t0, a7
-; RV32IMZBS-NEXT:    sw t0, 148(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a6, ra, 11
-; RV32IMZBS-NEXT:    srli a7, a0, 21
-; RV32IMZBS-NEXT:    or t5, a7, a6
-; RV32IMZBS-NEXT:    sw t5, 140(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a6, t4, 21
-; RV32IMZBS-NEXT:    srai a1, a6, 31
-; RV32IMZBS-NEXT:    sw a1, 256(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a6, t4, 20
+; RV32IMZBS-NEXT:    sw t0, 144(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    srli a6, a0, 15
+; RV32IMZBS-NEXT:    slli a7, a1, 17
+; RV32IMZBS-NEXT:    or t1, a7, a6
+; RV32IMZBS-NEXT:    sw t1, 136(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a6, t5, 15
+; RV32IMZBS-NEXT:    srai a2, a6, 31
+; RV32IMZBS-NEXT:    sw a2, 236(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a6, t5, 14
 ; RV32IMZBS-NEXT:    srai a7, a6, 31
-; RV32IMZBS-NEXT:    sw a7, 252(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a6, a1, t0
+; RV32IMZBS-NEXT:    sw a7, 232(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a6, a2, t0
 ; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    and a6, a7, t5
-; RV32IMZBS-NEXT:    slli a7, ra, 12
-; RV32IMZBS-NEXT:    srli t0, a0, 20
+; RV32IMZBS-NEXT:    and a6, a7, t1
+; RV32IMZBS-NEXT:    srli a7, a0, 14
+; RV32IMZBS-NEXT:    slli t0, a1, 18
+; RV32IMZBS-NEXT:    xor a5, a5, a6
+; RV32IMZBS-NEXT:    or t0, t0, a7
+; RV32IMZBS-NEXT:    sw t0, 120(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    srli a6, a0, 13
+; RV32IMZBS-NEXT:    slli a7, a1, 19
+; RV32IMZBS-NEXT:    or t1, a7, a6
+; RV32IMZBS-NEXT:    sw t1, 112(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a6, t5, 13
+; RV32IMZBS-NEXT:    srai a2, a6, 31
+; RV32IMZBS-NEXT:    sw a2, 228(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a6, t5, 12
+; RV32IMZBS-NEXT:    srai a7, a6, 31
+; RV32IMZBS-NEXT:    sw a7, 224(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a6, a2, t0
+; RV32IMZBS-NEXT:    xor a5, a5, a6
+; RV32IMZBS-NEXT:    and a6, a7, t1
+; RV32IMZBS-NEXT:    srli a7, a0, 12
+; RV32IMZBS-NEXT:    slli t0, a1, 20
+; RV32IMZBS-NEXT:    xor a5, a5, a6
+; RV32IMZBS-NEXT:    or t0, t0, a7
+; RV32IMZBS-NEXT:    sw t0, 164(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    srli a6, a0, 11
+; RV32IMZBS-NEXT:    slli a7, a1, 21
+; RV32IMZBS-NEXT:    or t1, a7, a6
+; RV32IMZBS-NEXT:    sw t1, 160(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a6, t5, 11
+; RV32IMZBS-NEXT:    srai a2, a6, 31
+; RV32IMZBS-NEXT:    sw a2, 220(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a6, t5, 10
+; RV32IMZBS-NEXT:    srai a7, a6, 31
+; RV32IMZBS-NEXT:    sw a7, 216(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a6, a2, t0
+; RV32IMZBS-NEXT:    xor a5, a5, a6
+; RV32IMZBS-NEXT:    and a6, a7, t1
+; RV32IMZBS-NEXT:    srli a7, a0, 10
+; RV32IMZBS-NEXT:    slli t0, a1, 22
 ; RV32IMZBS-NEXT:    xor a5, a5, a6
 ; RV32IMZBS-NEXT:    or t0, t0, a7
 ; RV32IMZBS-NEXT:    sw t0, 132(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a6, ra, 13
-; RV32IMZBS-NEXT:    srli a7, a0, 19
+; RV32IMZBS-NEXT:    srli a6, a0, 9
+; RV32IMZBS-NEXT:    slli a7, a1, 23
 ; RV32IMZBS-NEXT:    or t1, a7, a6
-; RV32IMZBS-NEXT:    sw t1, 116(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a6, t4, 19
-; RV32IMZBS-NEXT:    srai a1, a6, 31
-; RV32IMZBS-NEXT:    sw a1, 248(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a6, t4, 18
+; RV32IMZBS-NEXT:    sw t1, 128(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a6, t5, 9
+; RV32IMZBS-NEXT:    srai a2, a6, 31
+; RV32IMZBS-NEXT:    sw a2, 208(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a6, t5, 8
 ; RV32IMZBS-NEXT:    srai a7, a6, 31
-; RV32IMZBS-NEXT:    sw a7, 244(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a6, a1, t0
+; RV32IMZBS-NEXT:    sw a7, 204(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a6, a2, t0
 ; RV32IMZBS-NEXT:    xor a5, a5, a6
 ; RV32IMZBS-NEXT:    and a6, a7, t1
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    xor a4, a5, a6
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    slli a4, ra, 14
-; RV32IMZBS-NEXT:    srli a5, a0, 18
-; RV32IMZBS-NEXT:    slli a6, ra, 15
-; RV32IMZBS-NEXT:    srli a7, a0, 17
-; RV32IMZBS-NEXT:    or t0, a5, a4
-; RV32IMZBS-NEXT:    sw t0, 108(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    or a1, a7, a6
-; RV32IMZBS-NEXT:    sw a1, 144(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a4, t4, 17
-; RV32IMZBS-NEXT:    slli a5, t4, 16
-; RV32IMZBS-NEXT:    srai a4, a4, 31
-; RV32IMZBS-NEXT:    sw a4, 240(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    srai a5, a5, 31
-; RV32IMZBS-NEXT:    sw a5, 236(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a4, a4, t0
-; RV32IMZBS-NEXT:    and a5, a5, a1
-; RV32IMZBS-NEXT:    srli a6, a0, 16
-; RV32IMZBS-NEXT:    slli a7, ra, 16
-; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    or a7, a7, a6
-; RV32IMZBS-NEXT:    sw a7, 136(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    srli a5, a0, 15
-; RV32IMZBS-NEXT:    slli a6, ra, 17
-; RV32IMZBS-NEXT:    or t0, a6, a5
-; RV32IMZBS-NEXT:    sw t0, 128(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a5, t4, 15
-; RV32IMZBS-NEXT:    srai a1, a5, 31
-; RV32IMZBS-NEXT:    sw a1, 232(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a5, t4, 14
-; RV32IMZBS-NEXT:    srai a6, a5, 31
-; RV32IMZBS-NEXT:    sw a6, 228(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a5, a1, a7
-; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    and a5, a6, t0
-; RV32IMZBS-NEXT:    srli a6, a0, 14
-; RV32IMZBS-NEXT:    slli a7, ra, 18
-; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    or a7, a7, a6
-; RV32IMZBS-NEXT:    sw a7, 112(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    srli a5, a0, 13
-; RV32IMZBS-NEXT:    slli a6, ra, 19
-; RV32IMZBS-NEXT:    or t0, a6, a5
-; RV32IMZBS-NEXT:    sw t0, 104(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a5, t4, 13
-; RV32IMZBS-NEXT:    srai a1, a5, 31
-; RV32IMZBS-NEXT:    sw a1, 224(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a5, t4, 12
-; RV32IMZBS-NEXT:    srai a6, a5, 31
-; RV32IMZBS-NEXT:    sw a6, 220(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a5, a1, a7
-; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    and a5, a6, t0
-; RV32IMZBS-NEXT:    srli a6, a0, 12
-; RV32IMZBS-NEXT:    slli a7, ra, 20
-; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    or a7, a7, a6
-; RV32IMZBS-NEXT:    sw a7, 160(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    srli a5, a0, 11
-; RV32IMZBS-NEXT:    slli a6, ra, 21
-; RV32IMZBS-NEXT:    or t0, a6, a5
-; RV32IMZBS-NEXT:    sw t0, 156(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a5, t4, 11
-; RV32IMZBS-NEXT:    srai a1, a5, 31
-; RV32IMZBS-NEXT:    sw a1, 216(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a5, t4, 10
-; RV32IMZBS-NEXT:    srai a6, a5, 31
-; RV32IMZBS-NEXT:    sw a6, 212(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a5, a1, a7
-; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    and a5, a6, t0
-; RV32IMZBS-NEXT:    srli a6, a0, 10
-; RV32IMZBS-NEXT:    slli a7, ra, 22
-; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    or a7, a7, a6
-; RV32IMZBS-NEXT:    sw a7, 124(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    srli a5, a0, 9
-; RV32IMZBS-NEXT:    slli a6, ra, 23
-; RV32IMZBS-NEXT:    or t0, a6, a5
-; RV32IMZBS-NEXT:    sw t0, 120(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a5, t4, 9
-; RV32IMZBS-NEXT:    srai a1, a5, 31
-; RV32IMZBS-NEXT:    sw a1, 204(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a5, t4, 8
-; RV32IMZBS-NEXT:    srai a6, a5, 31
-; RV32IMZBS-NEXT:    sw a6, 200(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a5, a1, a7
-; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    and a5, a6, t0
-; RV32IMZBS-NEXT:    slli a6, ra, 24
-; RV32IMZBS-NEXT:    srli a7, a0, 8
-; RV32IMZBS-NEXT:    xor a4, a4, a5
+; RV32IMZBS-NEXT:    slli a7, a1, 24
+; RV32IMZBS-NEXT:    srli t0, a0, 8
+; RV32IMZBS-NEXT:    xor a5, a5, a6
+; RV32IMZBS-NEXT:    or t3, t0, a7
+; RV32IMZBS-NEXT:    srli a6, a0, 7
+; RV32IMZBS-NEXT:    slli a7, a1, 25
 ; RV32IMZBS-NEXT:    or t2, a7, a6
-; RV32IMZBS-NEXT:    srli a5, a0, 7
-; RV32IMZBS-NEXT:    slli a6, ra, 25
-; RV32IMZBS-NEXT:    or t1, a6, a5
-; RV32IMZBS-NEXT:    slli a5, t4, 7
-; RV32IMZBS-NEXT:    srli a6, a0, 6
-; RV32IMZBS-NEXT:    slli a7, ra, 26
-; RV32IMZBS-NEXT:    or t5, a7, a6
-; RV32IMZBS-NEXT:    srai a7, a5, 31
-; RV32IMZBS-NEXT:    sw a7, 184(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a5, t4, 6
-; RV32IMZBS-NEXT:    slli a6, t4, 5
-; RV32IMZBS-NEXT:    srai t0, a5, 31
+; RV32IMZBS-NEXT:    sw t2, 108(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a6, t5, 7
+; RV32IMZBS-NEXT:    srli a7, a0, 6
+; RV32IMZBS-NEXT:    slli t0, a1, 26
+; RV32IMZBS-NEXT:    or t6, t0, a7
+; RV32IMZBS-NEXT:    srai t0, a6, 31
+; RV32IMZBS-NEXT:    sw t0, 188(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a6, t5, 6
+; RV32IMZBS-NEXT:    slli a7, t5, 5
+; RV32IMZBS-NEXT:    srai t1, a6, 31
+; RV32IMZBS-NEXT:    sw t1, 184(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    srai a2, a7, 31
+; RV32IMZBS-NEXT:    sw a2, 192(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a6, t0, t3
+; RV32IMZBS-NEXT:    and a7, t1, t2
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    and a7, a2, t6
+; RV32IMZBS-NEXT:    srli t0, a0, 5
+; RV32IMZBS-NEXT:    slli t1, a1, 27
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    or s1, t1, t0
+; RV32IMZBS-NEXT:    slli a7, a1, 28
+; RV32IMZBS-NEXT:    srli t0, a0, 4
+; RV32IMZBS-NEXT:    or t4, t0, a7
+; RV32IMZBS-NEXT:    slli a7, t5, 4
+; RV32IMZBS-NEXT:    srai t0, a7, 31
 ; RV32IMZBS-NEXT:    sw t0, 180(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    srai a1, a6, 31
-; RV32IMZBS-NEXT:    sw a1, 188(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a5, a7, t2
-; RV32IMZBS-NEXT:    and a6, t0, t1
-; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    and a6, a1, t5
-; RV32IMZBS-NEXT:    srli a7, a0, 5
-; RV32IMZBS-NEXT:    slli t0, ra, 27
-; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    or s0, t0, a7
-; RV32IMZBS-NEXT:    slli a6, ra, 28
-; RV32IMZBS-NEXT:    srli a7, a0, 4
-; RV32IMZBS-NEXT:    or t6, a7, a6
-; RV32IMZBS-NEXT:    slli a6, t4, 4
-; RV32IMZBS-NEXT:    srai a7, a6, 31
-; RV32IMZBS-NEXT:    sw a7, 176(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a6, t4, 3
-; RV32IMZBS-NEXT:    srai a1, a6, 31
-; RV32IMZBS-NEXT:    sw a1, 196(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a6, a7, s0
-; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    and a6, a1, t6
-; RV32IMZBS-NEXT:    srli a7, a0, 3
-; RV32IMZBS-NEXT:    slli t0, ra, 29
-; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    or s1, t0, a7
-; RV32IMZBS-NEXT:    srli a6, a0, 2
-; RV32IMZBS-NEXT:    slli a7, ra, 30
-; RV32IMZBS-NEXT:    or s3, a7, a6
-; RV32IMZBS-NEXT:    slli a6, t4, 2
-; RV32IMZBS-NEXT:    srai a7, a6, 31
-; RV32IMZBS-NEXT:    sw a7, 192(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    slli a6, t4, 1
-; RV32IMZBS-NEXT:    srai a1, a6, 31
-; RV32IMZBS-NEXT:    sw a1, 208(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a6, a7, s1
-; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    and a6, a1, s3
-; RV32IMZBS-NEXT:    srli a7, a0, 1
-; RV32IMZBS-NEXT:    slli t0, ra, 31
-; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    or t0, t0, a7
-; RV32IMZBS-NEXT:    srai a6, t4, 31
-; RV32IMZBS-NEXT:    slli a7, a3, 31
-; RV32IMZBS-NEXT:    and a6, a6, t0
+; RV32IMZBS-NEXT:    slli a7, t5, 3
+; RV32IMZBS-NEXT:    srai a2, a7, 31
+; RV32IMZBS-NEXT:    sw a2, 200(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a7, t0, s1
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    and a7, a2, t4
+; RV32IMZBS-NEXT:    srli t0, a0, 3
+; RV32IMZBS-NEXT:    slli t1, a1, 29
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    or s3, t1, t0
+; RV32IMZBS-NEXT:    srli a7, a0, 2
+; RV32IMZBS-NEXT:    slli t0, a1, 30
+; RV32IMZBS-NEXT:    or t2, t0, a7
+; RV32IMZBS-NEXT:    slli a7, t5, 2
+; RV32IMZBS-NEXT:    srai t0, a7, 31
+; RV32IMZBS-NEXT:    sw t0, 196(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a7, t5, 1
+; RV32IMZBS-NEXT:    srai a2, a7, 31
+; RV32IMZBS-NEXT:    sw a2, 212(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a7, t0, s3
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    and a7, a2, t2
+; RV32IMZBS-NEXT:    srli t0, a0, 1
+; RV32IMZBS-NEXT:    slli t1, a1, 31
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    or t1, t1, t0
+; RV32IMZBS-NEXT:    srai a7, t5, 31
+; RV32IMZBS-NEXT:    slli t0, a3, 31
+; RV32IMZBS-NEXT:    and a7, a7, t1
+; RV32IMZBS-NEXT:    srai t0, t0, 31
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    and a7, t0, a0
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    slli a7, a3, 30
 ; RV32IMZBS-NEXT:    srai a7, a7, 31
-; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    and a6, a7, a0
-; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    slli a6, a3, 30
+; RV32IMZBS-NEXT:    slli s9, a0, 1
+; RV32IMZBS-NEXT:    and a7, a7, s9
+; RV32IMZBS-NEXT:    slli t0, a3, 29
+; RV32IMZBS-NEXT:    srai t0, t0, 31
+; RV32IMZBS-NEXT:    slli s10, a0, 2
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    and a7, t0, s10
+; RV32IMZBS-NEXT:    xor a4, a4, a5
+; RV32IMZBS-NEXT:    xor a5, a6, a7
+; RV32IMZBS-NEXT:    xor a4, a4, a5
+; RV32IMZBS-NEXT:    slli a5, a3, 28
+; RV32IMZBS-NEXT:    slli a6, a3, 27
+; RV32IMZBS-NEXT:    srai a5, a5, 31
 ; RV32IMZBS-NEXT:    srai a6, a6, 31
-; RV32IMZBS-NEXT:    slli s7, a0, 1
-; RV32IMZBS-NEXT:    and a6, a6, s7
-; RV32IMZBS-NEXT:    slli a7, a3, 29
+; RV32IMZBS-NEXT:    slli a7, a0, 3
+; RV32IMZBS-NEXT:    sw a7, 104(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli s11, a0, 4
+; RV32IMZBS-NEXT:    and a5, a5, a7
+; RV32IMZBS-NEXT:    and a6, a6, s11
+; RV32IMZBS-NEXT:    xor a5, a5, a6
+; RV32IMZBS-NEXT:    slli a6, a3, 26
+; RV32IMZBS-NEXT:    srai a6, a6, 31
+; RV32IMZBS-NEXT:    slli a2, a0, 5
+; RV32IMZBS-NEXT:    sw a2, 100(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a6, a6, a2
+; RV32IMZBS-NEXT:    slli a7, a3, 25
 ; RV32IMZBS-NEXT:    srai a7, a7, 31
-; RV32IMZBS-NEXT:    slli s8, a0, 2
+; RV32IMZBS-NEXT:    slli a2, a0, 6
+; RV32IMZBS-NEXT:    sw a2, 96(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    and a6, a7, s8
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    xor a4, a5, a6
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    slli a4, a3, 28
-; RV32IMZBS-NEXT:    slli a5, a3, 27
-; RV32IMZBS-NEXT:    srai a4, a4, 31
-; RV32IMZBS-NEXT:    srai a5, a5, 31
-; RV32IMZBS-NEXT:    slli s10, a0, 3
-; RV32IMZBS-NEXT:    slli s9, a0, 4
-; RV32IMZBS-NEXT:    and a4, a4, s10
-; RV32IMZBS-NEXT:    and a5, a5, s9
-; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    slli a5, a3, 26
-; RV32IMZBS-NEXT:    srai a5, a5, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 5
-; RV32IMZBS-NEXT:    sw a1, 96(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a5, a5, a1
-; RV32IMZBS-NEXT:    slli a6, a3, 25
+; RV32IMZBS-NEXT:    and a6, a7, a2
+; RV32IMZBS-NEXT:    xor a5, a5, a6
+; RV32IMZBS-NEXT:    slli a6, a3, 24
 ; RV32IMZBS-NEXT:    srai a6, a6, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 6
-; RV32IMZBS-NEXT:    sw a1, 92(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    and a5, a6, a1
-; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    slli a5, a3, 24
-; RV32IMZBS-NEXT:    srai a5, a5, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 7
-; RV32IMZBS-NEXT:    sw a1, 88(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a5, a5, a1
-; RV32IMZBS-NEXT:    slli a6, a3, 23
-; RV32IMZBS-NEXT:    srai a6, a6, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 8
-; RV32IMZBS-NEXT:    sw a1, 84(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    and a5, a6, a1
-; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    slli a5, a3, 22
-; RV32IMZBS-NEXT:    srai a5, a5, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 9
-; RV32IMZBS-NEXT:    sw a1, 80(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a5, a5, a1
-; RV32IMZBS-NEXT:    slli a6, a3, 21
-; RV32IMZBS-NEXT:    srai a6, a6, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 10
-; RV32IMZBS-NEXT:    sw a1, 72(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    and a5, a6, a1
-; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    slli a5, a3, 20
-; RV32IMZBS-NEXT:    srai a5, a5, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 11
-; RV32IMZBS-NEXT:    sw a1, 68(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a5, a5, a1
-; RV32IMZBS-NEXT:    slli a6, a3, 19
-; RV32IMZBS-NEXT:    srai a6, a6, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 12
-; RV32IMZBS-NEXT:    sw a1, 64(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    and a5, a6, a1
-; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    slli a5, a3, 18
-; RV32IMZBS-NEXT:    srai a5, a5, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 13
-; RV32IMZBS-NEXT:    sw a1, 60(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a5, a5, a1
-; RV32IMZBS-NEXT:    slli a6, a3, 17
-; RV32IMZBS-NEXT:    srai a6, a6, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 14
-; RV32IMZBS-NEXT:    sw a1, 56(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    and a5, a6, a1
-; RV32IMZBS-NEXT:    xor a4, a4, a5
-; RV32IMZBS-NEXT:    slli a5, a3, 16
-; RV32IMZBS-NEXT:    srai a5, a5, 31
-; RV32IMZBS-NEXT:    slli s4, a0, 15
-; RV32IMZBS-NEXT:    and a5, a5, s4
-; RV32IMZBS-NEXT:    slli a6, a3, 15
-; RV32IMZBS-NEXT:    srai a6, a6, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 16
-; RV32IMZBS-NEXT:    sw a1, 304(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a6, a6, a1
-; RV32IMZBS-NEXT:    slli a7, a3, 14
+; RV32IMZBS-NEXT:    slli a2, a0, 7
+; RV32IMZBS-NEXT:    sw a2, 92(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a6, a6, a2
+; RV32IMZBS-NEXT:    slli a7, a3, 23
 ; RV32IMZBS-NEXT:    srai a7, a7, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 17
-; RV32IMZBS-NEXT:    sw a1, 48(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a2, a0, 8
+; RV32IMZBS-NEXT:    sw a2, 88(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    and a6, a7, a1
+; RV32IMZBS-NEXT:    and a6, a7, a2
 ; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    slli a6, a3, 13
+; RV32IMZBS-NEXT:    slli a6, a3, 22
 ; RV32IMZBS-NEXT:    srai a6, a6, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 18
-; RV32IMZBS-NEXT:    sw a1, 44(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a6, a6, a1
-; RV32IMZBS-NEXT:    slli a7, a3, 12
+; RV32IMZBS-NEXT:    slli a2, a0, 9
+; RV32IMZBS-NEXT:    sw a2, 84(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a6, a6, a2
+; RV32IMZBS-NEXT:    slli a7, a3, 21
 ; RV32IMZBS-NEXT:    srai a7, a7, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 19
-; RV32IMZBS-NEXT:    sw a1, 40(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a2, a0, 10
+; RV32IMZBS-NEXT:    sw a2, 76(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    and a6, a7, a1
+; RV32IMZBS-NEXT:    and a6, a7, a2
 ; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    slli a6, a3, 11
+; RV32IMZBS-NEXT:    slli a6, a3, 20
 ; RV32IMZBS-NEXT:    srai a6, a6, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 20
-; RV32IMZBS-NEXT:    sw a1, 32(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a6, a6, a1
-; RV32IMZBS-NEXT:    slli a7, a3, 10
+; RV32IMZBS-NEXT:    slli a2, a0, 11
+; RV32IMZBS-NEXT:    sw a2, 72(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a6, a6, a2
+; RV32IMZBS-NEXT:    slli a7, a3, 19
 ; RV32IMZBS-NEXT:    srai a7, a7, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 21
-; RV32IMZBS-NEXT:    sw a1, 28(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a2, a0, 12
+; RV32IMZBS-NEXT:    sw a2, 68(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    and a6, a7, a1
+; RV32IMZBS-NEXT:    and a6, a7, a2
 ; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    slli a6, a3, 9
+; RV32IMZBS-NEXT:    slli a6, a3, 18
 ; RV32IMZBS-NEXT:    srai a6, a6, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 22
-; RV32IMZBS-NEXT:    sw a1, 308(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a6, a6, a1
-; RV32IMZBS-NEXT:    slli a7, a3, 8
+; RV32IMZBS-NEXT:    slli a2, a0, 13
+; RV32IMZBS-NEXT:    sw a2, 64(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a6, a6, a2
+; RV32IMZBS-NEXT:    slli a7, a3, 17
 ; RV32IMZBS-NEXT:    srai a7, a7, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 23
-; RV32IMZBS-NEXT:    sw a1, 312(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a2, a0, 14
+; RV32IMZBS-NEXT:    sw a2, 60(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    and a6, a7, a1
+; RV32IMZBS-NEXT:    and a6, a7, a2
 ; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    slli a6, a3, 7
+; RV32IMZBS-NEXT:    slli a6, a3, 16
 ; RV32IMZBS-NEXT:    srai a6, a6, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 24
-; RV32IMZBS-NEXT:    sw a1, 20(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a6, a6, a1
-; RV32IMZBS-NEXT:    slli a7, a3, 6
+; RV32IMZBS-NEXT:    slli s5, a0, 15
+; RV32IMZBS-NEXT:    and a6, a6, s5
+; RV32IMZBS-NEXT:    slli a7, a3, 15
 ; RV32IMZBS-NEXT:    srai a7, a7, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 25
-; RV32IMZBS-NEXT:    sw a1, 8(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    and a6, a7, a1
-; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    slli a6, a3, 5
-; RV32IMZBS-NEXT:    srai a6, a6, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 26
-; RV32IMZBS-NEXT:    sw a1, 12(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a6, a6, a1
-; RV32IMZBS-NEXT:    slli a7, a3, 4
-; RV32IMZBS-NEXT:    srai s11, a7, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 27
-; RV32IMZBS-NEXT:    sw a1, 16(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    xor a5, a5, a6
-; RV32IMZBS-NEXT:    and a6, s11, a1
-; RV32IMZBS-NEXT:    xor s11, a2, a4
-; RV32IMZBS-NEXT:    xor a2, a5, a6
+; RV32IMZBS-NEXT:    slli a2, a0, 16
+; RV32IMZBS-NEXT:    sw a2, 52(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a7, a7, a2
+; RV32IMZBS-NEXT:    slli t0, a3, 14
+; RV32IMZBS-NEXT:    srai t0, t0, 31
+; RV32IMZBS-NEXT:    slli a2, a0, 17
+; RV32IMZBS-NEXT:    sw a2, 48(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    and a7, t0, a2
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    slli a7, a3, 13
+; RV32IMZBS-NEXT:    srai a7, a7, 31
+; RV32IMZBS-NEXT:    slli a2, a0, 18
+; RV32IMZBS-NEXT:    sw a2, 44(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a7, a7, a2
+; RV32IMZBS-NEXT:    slli t0, a3, 12
+; RV32IMZBS-NEXT:    srai t0, t0, 31
+; RV32IMZBS-NEXT:    slli a2, a0, 19
+; RV32IMZBS-NEXT:    sw a2, 36(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    and a7, t0, a2
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    slli a7, a3, 11
+; RV32IMZBS-NEXT:    srai a7, a7, 31
+; RV32IMZBS-NEXT:    slli a2, a0, 20
+; RV32IMZBS-NEXT:    sw a2, 32(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a7, a7, a2
+; RV32IMZBS-NEXT:    slli t0, a3, 10
+; RV32IMZBS-NEXT:    srai t0, t0, 31
+; RV32IMZBS-NEXT:    slli a2, a0, 21
+; RV32IMZBS-NEXT:    sw a2, 28(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    and a7, t0, a2
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    slli a7, a3, 9
+; RV32IMZBS-NEXT:    srai a7, a7, 31
+; RV32IMZBS-NEXT:    slli a2, a0, 22
+; RV32IMZBS-NEXT:    sw a2, 308(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a7, a7, a2
+; RV32IMZBS-NEXT:    slli t0, a3, 8
+; RV32IMZBS-NEXT:    srai t0, t0, 31
+; RV32IMZBS-NEXT:    slli a2, a0, 23
+; RV32IMZBS-NEXT:    sw a2, 312(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    and a7, t0, a2
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    slli a7, a3, 7
+; RV32IMZBS-NEXT:    srai a7, a7, 31
+; RV32IMZBS-NEXT:    slli a2, a0, 24
+; RV32IMZBS-NEXT:    sw a2, 20(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a7, a7, a2
+; RV32IMZBS-NEXT:    slli t0, a3, 6
+; RV32IMZBS-NEXT:    srai t0, t0, 31
+; RV32IMZBS-NEXT:    slli a2, a0, 25
+; RV32IMZBS-NEXT:    sw a2, 8(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    and a7, t0, a2
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    slli a7, a3, 5
+; RV32IMZBS-NEXT:    srai a7, a7, 31
+; RV32IMZBS-NEXT:    slli a2, a0, 26
+; RV32IMZBS-NEXT:    sw a2, 12(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a7, a7, a2
+; RV32IMZBS-NEXT:    slli t0, a3, 4
+; RV32IMZBS-NEXT:    srai ra, t0, 31
+; RV32IMZBS-NEXT:    slli a2, a0, 27
+; RV32IMZBS-NEXT:    sw a2, 16(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    xor a6, a6, a7
+; RV32IMZBS-NEXT:    and a7, ra, a2
+; RV32IMZBS-NEXT:    xor ra, a4, a5
+; RV32IMZBS-NEXT:    xor a7, a6, a7
 ; RV32IMZBS-NEXT:    slli a4, a3, 3
 ; RV32IMZBS-NEXT:    slli a5, a3, 2
 ; RV32IMZBS-NEXT:    srai a4, a4, 31
 ; RV32IMZBS-NEXT:    srai a5, a5, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 28
-; RV32IMZBS-NEXT:    sw a1, 24(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    slli a2, a0, 28
+; RV32IMZBS-NEXT:    sw a2, 24(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    slli a6, a0, 29
-; RV32IMZBS-NEXT:    sw a6, 36(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a4, a4, a1
+; RV32IMZBS-NEXT:    sw a6, 40(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a4, a4, a2
 ; RV32IMZBS-NEXT:    and a5, a5, a6
 ; RV32IMZBS-NEXT:    xor a4, a4, a5
 ; RV32IMZBS-NEXT:    slli a5, a3, 1
 ; RV32IMZBS-NEXT:    srai a6, a5, 31
-; RV32IMZBS-NEXT:    slli a1, a0, 30
-; RV32IMZBS-NEXT:    sw a1, 52(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    and a1, a6, a1
+; RV32IMZBS-NEXT:    slli a2, a0, 30
+; RV32IMZBS-NEXT:    sw a2, 56(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    and a2, a6, a2
 ; RV32IMZBS-NEXT:    slli a5, a0, 31
-; RV32IMZBS-NEXT:    sw a5, 76(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    xor a1, a4, a1
+; RV32IMZBS-NEXT:    sw a5, 80(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    xor a2, a4, a2
 ; RV32IMZBS-NEXT:    and a3, a3, a5
-; RV32IMZBS-NEXT:    xor a2, s11, a2
-; RV32IMZBS-NEXT:    sw a2, 4(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    xor a1, a1, a3
-; RV32IMZBS-NEXT:    sw a1, 0(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    lw a1, 364(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a2, a1, s5
-; RV32IMZBS-NEXT:    lw a1, 360(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a3, a1, ra
-; RV32IMZBS-NEXT:    lw a1, 356(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, s6
-; RV32IMZBS-NEXT:    lw a1, 352(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, a1, t3
-; RV32IMZBS-NEXT:    xor a2, a3, a2
-; RV32IMZBS-NEXT:    xor a3, a4, ra
-; RV32IMZBS-NEXT:    lw a4, 172(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a1, 348(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, a4
-; RV32IMZBS-NEXT:    lw a5, 152(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a1, 344(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, a1, a5
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw t3, 164(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a1, 340(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, a1, t3
+; RV32IMZBS-NEXT:    xor a4, ra, a7
+; RV32IMZBS-NEXT:    sw a4, 4(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    xor a2, a2, a3
-; RV32IMZBS-NEXT:    xor a3, a4, ra
-; RV32IMZBS-NEXT:    lw a4, 168(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a1, 336(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, a4
-; RV32IMZBS-NEXT:    lw a1, 332(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, a1, s2
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw a1, 328(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a5, 100(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, a1, a5
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw a5, 148(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a1, 324(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, a1, a5
-; RV32IMZBS-NEXT:    xor a2, a2, a3
-; RV32IMZBS-NEXT:    xor a3, a4, ra
-; RV32IMZBS-NEXT:    lw a1, 140(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a4, 320(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a4, a1
-; RV32IMZBS-NEXT:    lw a1, 132(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a5, 316(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, a5, a1
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw a1, 116(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a5, 400(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, a5, a1
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw a1, 108(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a5, 396(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, a5, a1
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw a5, 144(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a1, 392(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, a1, a5
-; RV32IMZBS-NEXT:    xor a2, a2, a3
-; RV32IMZBS-NEXT:    xor a3, a4, ra
-; RV32IMZBS-NEXT:    lw a4, 388(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a1, 136(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a4, a1
-; RV32IMZBS-NEXT:    lw a1, 384(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a5, 128(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, a1, a5
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw a1, 380(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a5, 112(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, a1, a5
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw a1, 376(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a5, 104(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, a1, a5
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw s11, 160(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a1, 372(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, a1, s11
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 156(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a1, 368(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, a1, ra
-; RV32IMZBS-NEXT:    xor a2, a2, a3
-; RV32IMZBS-NEXT:    xor a3, a4, ra
-; RV32IMZBS-NEXT:    lw a4, 440(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a1, 124(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a4, a1
-; RV32IMZBS-NEXT:    lw ra, 436(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a1, 120(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, a1
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 432(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, t2
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 428(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, t1
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 424(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, t5
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 420(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, s0
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 416(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, t6
-; RV32IMZBS-NEXT:    xor a2, a2, a3
-; RV32IMZBS-NEXT:    xor a3, a4, ra
-; RV32IMZBS-NEXT:    lw a4, 412(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a4, s1
-; RV32IMZBS-NEXT:    lw ra, 408(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, s3
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 404(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, t0
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 296(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, a0
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 292(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    mv a1, s7
-; RV32IMZBS-NEXT:    and ra, ra, s7
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 288(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    mv a6, s8
-; RV32IMZBS-NEXT:    and ra, ra, s8
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 284(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    mv a5, s10
-; RV32IMZBS-NEXT:    and ra, ra, s10
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 280(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    mv t1, s9
-; RV32IMZBS-NEXT:    and ra, ra, s9
-; RV32IMZBS-NEXT:    xor a2, a2, a3
-; RV32IMZBS-NEXT:    xor a3, a4, ra
-; RV32IMZBS-NEXT:    lw a4, 276(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a7, 96(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a4, a7
-; RV32IMZBS-NEXT:    lw ra, 268(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw t0, 92(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, t0
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 272(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw s1, 88(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, s1
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 264(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw t2, 84(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, t2
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 260(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw t3, 80(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, t3
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 256(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw t5, 72(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, t5
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 252(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw s10, 68(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, s10
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 248(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw s7, 64(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, s7
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 244(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw s8, 60(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, s8
-; RV32IMZBS-NEXT:    xor a2, a2, a3
-; RV32IMZBS-NEXT:    xor a3, a4, ra
-; RV32IMZBS-NEXT:    lw a4, 240(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw s2, 56(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a4, s2
-; RV32IMZBS-NEXT:    lw ra, 236(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, s4
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 232(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw t6, 304(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, t6
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 228(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw s9, 48(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, s9
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 224(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw t6, 44(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, t6
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 220(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw s0, 40(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, s0
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 216(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw s3, 32(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, s3
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 212(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw s6, 28(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, s6
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 204(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw s11, 308(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, s11
-; RV32IMZBS-NEXT:    xor a4, a4, ra
-; RV32IMZBS-NEXT:    lw ra, 200(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw s11, 312(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and ra, ra, s11
-; RV32IMZBS-NEXT:    xor a2, a2, a3
-; RV32IMZBS-NEXT:    xor a3, a4, ra
-; RV32IMZBS-NEXT:    lw a4, 4(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw s5, 0(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    xor a4, a4, s5
-; RV32IMZBS-NEXT:    sw a4, 296(sp) # 4-byte Folded Spill
-; RV32IMZBS-NEXT:    xor ra, a2, a3
+; RV32IMZBS-NEXT:    sw a2, 0(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    lw a2, 364(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a2, a2, a1
-; RV32IMZBS-NEXT:    lw a1, 360(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a0, a1, a0
-; RV32IMZBS-NEXT:    lw a1, 184(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw s11, 20(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a3, a1, s11
-; RV32IMZBS-NEXT:    lw a1, 180(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw s5, 8(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, s5
+; RV32IMZBS-NEXT:    and a1, a2, a1
+; RV32IMZBS-NEXT:    lw a2, 360(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a3, a2, s6
+; RV32IMZBS-NEXT:    lw a2, 356(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a4, a2, s8
+; RV32IMZBS-NEXT:    lw a2, 352(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, s7
+; RV32IMZBS-NEXT:    xor a1, a1, a3
+; RV32IMZBS-NEXT:    xor a3, a4, a7
+; RV32IMZBS-NEXT:    lw a4, 176(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a2, 348(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a4, a2, a4
+; RV32IMZBS-NEXT:    lw a2, 344(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, s4
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 168(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a2, 340(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, a7
+; RV32IMZBS-NEXT:    xor a1, a1, a3
+; RV32IMZBS-NEXT:    xor a3, a4, a7
+; RV32IMZBS-NEXT:    lw a4, 172(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a2, 336(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a4, a2, a4
+; RV32IMZBS-NEXT:    lw a2, 332(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, s2
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a2, 328(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, s0
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a5, 156(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a2, 324(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, a5
+; RV32IMZBS-NEXT:    xor a1, a1, a3
+; RV32IMZBS-NEXT:    xor a3, a4, a7
+; RV32IMZBS-NEXT:    lw a2, 148(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a4, 320(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a4, a4, a2
+; RV32IMZBS-NEXT:    lw a2, 140(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a5, 316(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a5, a2
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a2, 124(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a5, 400(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a5, a2
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a2, 116(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a5, 396(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a5, a2
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a5, 152(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a2, 392(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, a5
+; RV32IMZBS-NEXT:    xor a1, a1, a3
+; RV32IMZBS-NEXT:    xor a3, a4, a7
+; RV32IMZBS-NEXT:    lw a4, 388(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a2, 144(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a4, a4, a2
+; RV32IMZBS-NEXT:    lw a2, 384(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a5, 136(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, a5
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a2, 380(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a5, 120(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, a5
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a2, 376(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a5, 112(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, a5
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 164(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a2, 372(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, a7
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 160(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a2, 368(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, a7
+; RV32IMZBS-NEXT:    xor a1, a1, a3
+; RV32IMZBS-NEXT:    xor a3, a4, a7
+; RV32IMZBS-NEXT:    lw a4, 440(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a2, 132(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a4, a4, a2
+; RV32IMZBS-NEXT:    lw a7, 436(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a2, 128(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, a2
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 432(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, t3
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 428(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a2, 108(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, a2
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 424(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, t6
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 420(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, s1
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 416(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, t4
+; RV32IMZBS-NEXT:    xor a1, a1, a3
+; RV32IMZBS-NEXT:    xor a3, a4, a7
+; RV32IMZBS-NEXT:    lw a4, 412(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a4, a4, s3
+; RV32IMZBS-NEXT:    lw a7, 408(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, t2
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 404(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, t1
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 300(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, a0
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 296(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    mv a2, s9
+; RV32IMZBS-NEXT:    and a7, a7, s9
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 292(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    mv a6, s10
+; RV32IMZBS-NEXT:    and a7, a7, s10
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 288(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a5, 104(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, a5
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 284(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    mv t2, s11
+; RV32IMZBS-NEXT:    and a7, a7, s11
+; RV32IMZBS-NEXT:    xor a1, a1, a3
+; RV32IMZBS-NEXT:    xor a3, a4, a7
+; RV32IMZBS-NEXT:    lw a4, 280(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw t0, 100(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a4, a4, t0
+; RV32IMZBS-NEXT:    lw a7, 272(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw t1, 96(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, t1
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 276(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw s1, 92(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, s1
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 268(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw t3, 88(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, t3
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 264(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw t4, 84(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, t4
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 260(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw t6, 76(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, t6
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 256(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw s4, 72(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, s4
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 252(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw s0, 68(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, s0
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 248(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw s3, 64(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, s3
+; RV32IMZBS-NEXT:    xor a1, a1, a3
+; RV32IMZBS-NEXT:    xor a3, a4, a7
+; RV32IMZBS-NEXT:    lw a4, 244(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw s2, 60(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a4, a4, s2
+; RV32IMZBS-NEXT:    lw a7, 240(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, s5
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 236(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw s11, 52(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, s11
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 232(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw s6, 48(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, s6
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 228(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw s7, 44(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, s7
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 224(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw s8, 36(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, s8
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 220(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw s9, 32(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, s9
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 216(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw s10, 28(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, s10
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 208(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw ra, 308(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, ra
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a7, 204(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw ra, 312(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a7, ra
+; RV32IMZBS-NEXT:    xor a3, a1, a3
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    lw a1, 4(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a7, 0(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    xor a1, a1, a7
+; RV32IMZBS-NEXT:    sw a1, 300(sp) # 4-byte Folded Spill
 ; RV32IMZBS-NEXT:    xor a3, a3, a4
-; RV32IMZBS-NEXT:    xor a0, a0, a2
-; RV32IMZBS-NEXT:    lw a1, 356(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a2, a1, a6
-; RV32IMZBS-NEXT:    lw a4, 352(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a4, a5
+; RV32IMZBS-NEXT:    sw a3, 296(sp) # 4-byte Folded Spill
+; RV32IMZBS-NEXT:    lw a3, 360(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a3, a3, a2
+; RV32IMZBS-NEXT:    lw a2, 364(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a0, a2, a0
+; RV32IMZBS-NEXT:    lw a2, 188(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw ra, 20(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a4, a2, ra
+; RV32IMZBS-NEXT:    lw a2, 184(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a1, 8(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, a1
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    xor a0, a0, a3
+; RV32IMZBS-NEXT:    lw a2, 356(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a3, a2, a6
+; RV32IMZBS-NEXT:    lw a2, 352(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, a5
+; RV32IMZBS-NEXT:    xor a3, a3, a7
+; RV32IMZBS-NEXT:    lw a2, 192(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a6, 12(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, a6
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    xor a0, a0, a3
+; RV32IMZBS-NEXT:    lw a2, 348(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a3, a2, t2
+; RV32IMZBS-NEXT:    lw a2, 344(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, t0
+; RV32IMZBS-NEXT:    xor a3, a3, a7
+; RV32IMZBS-NEXT:    lw a2, 340(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, t1
+; RV32IMZBS-NEXT:    xor a3, a3, a7
+; RV32IMZBS-NEXT:    lw a2, 180(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw t0, 16(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, t0
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    xor a0, a0, a3
+; RV32IMZBS-NEXT:    lw a3, 336(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a3, a3, s1
+; RV32IMZBS-NEXT:    lw a2, 332(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, t3
+; RV32IMZBS-NEXT:    xor a3, a3, a7
+; RV32IMZBS-NEXT:    lw a2, 328(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, t4
+; RV32IMZBS-NEXT:    xor a3, a3, a7
+; RV32IMZBS-NEXT:    lw a2, 324(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, t6
+; RV32IMZBS-NEXT:    xor a3, a3, a7
+; RV32IMZBS-NEXT:    lw a2, 200(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw t1, 24(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, t1
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    xor a0, a0, a3
+; RV32IMZBS-NEXT:    lw a3, 320(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a3, a3, s4
+; RV32IMZBS-NEXT:    lw a2, 316(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, s0
+; RV32IMZBS-NEXT:    xor a3, a3, a7
+; RV32IMZBS-NEXT:    lw a2, 400(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, s3
+; RV32IMZBS-NEXT:    xor a3, a3, a7
+; RV32IMZBS-NEXT:    lw a2, 396(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, s2
+; RV32IMZBS-NEXT:    xor a3, a3, a7
+; RV32IMZBS-NEXT:    lw a2, 392(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, s5
+; RV32IMZBS-NEXT:    xor a3, a3, a7
+; RV32IMZBS-NEXT:    lw a2, 196(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw t2, 40(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, t2
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    xor a0, a0, a3
+; RV32IMZBS-NEXT:    lw a2, 388(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a3, a2, s11
+; RV32IMZBS-NEXT:    lw a2, 384(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, s6
+; RV32IMZBS-NEXT:    xor a3, a3, a7
+; RV32IMZBS-NEXT:    lw a2, 380(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, s7
+; RV32IMZBS-NEXT:    xor a3, a3, a7
+; RV32IMZBS-NEXT:    lw a2, 376(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, s8
+; RV32IMZBS-NEXT:    xor a3, a3, a7
+; RV32IMZBS-NEXT:    lw a2, 372(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, s9
+; RV32IMZBS-NEXT:    xor a3, a3, a7
+; RV32IMZBS-NEXT:    lw a2, 368(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, s10
+; RV32IMZBS-NEXT:    xor a3, a3, a7
+; RV32IMZBS-NEXT:    lw a2, 212(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw t3, 56(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, t3
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    xor a0, a0, a3
+; RV32IMZBS-NEXT:    lw a2, 440(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a3, 308(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a3, a2, a3
+; RV32IMZBS-NEXT:    lw a2, 436(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a5, 312(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, a5
+; RV32IMZBS-NEXT:    xor a3, a3, a7
+; RV32IMZBS-NEXT:    lw a2, 432(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, ra
+; RV32IMZBS-NEXT:    xor a3, a3, a7
+; RV32IMZBS-NEXT:    lw a2, 428(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, a1
+; RV32IMZBS-NEXT:    xor a3, a3, a7
+; RV32IMZBS-NEXT:    lw a2, 424(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, a6
+; RV32IMZBS-NEXT:    xor a3, a3, a7
+; RV32IMZBS-NEXT:    lw a2, 420(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, t0
+; RV32IMZBS-NEXT:    xor a3, a3, a7
+; RV32IMZBS-NEXT:    lw a2, 416(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, a2, t1
+; RV32IMZBS-NEXT:    lw a2, 412(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and t0, a2, t2
+; RV32IMZBS-NEXT:    lw a2, 408(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a5, a2, t3
+; RV32IMZBS-NEXT:    xor a3, a3, a7
+; RV32IMZBS-NEXT:    xor a5, t0, a5
+; RV32IMZBS-NEXT:    lw a1, 80(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a7, t5, a1
+; RV32IMZBS-NEXT:    lw a2, 404(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    and a6, a2, a1
+; RV32IMZBS-NEXT:    xor a0, a0, a3
+; RV32IMZBS-NEXT:    xor a3, a5, a6
+; RV32IMZBS-NEXT:    xor a4, a4, a7
+; RV32IMZBS-NEXT:    xor a0, a0, a3
+; RV32IMZBS-NEXT:    lw a2, 296(sp) # 4-byte Folded Reload
 ; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    lw a1, 188(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a5, 12(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, a5
-; RV32IMZBS-NEXT:    xor a3, a3, a4
-; RV32IMZBS-NEXT:    xor a0, a0, a2
-; RV32IMZBS-NEXT:    lw a1, 348(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a2, a1, t1
-; RV32IMZBS-NEXT:    lw a1, 344(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, a7
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    lw a1, 340(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, t0
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    lw a1, 176(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a6, 16(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, a6
-; RV32IMZBS-NEXT:    xor a3, a3, a4
-; RV32IMZBS-NEXT:    xor a0, a0, a2
-; RV32IMZBS-NEXT:    lw a1, 336(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a2, a1, s1
-; RV32IMZBS-NEXT:    lw a1, 332(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, t2
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    lw a1, 328(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, t3
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    lw a1, 324(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, t5
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    lw a1, 196(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a7, 24(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, a7
-; RV32IMZBS-NEXT:    xor a3, a3, a4
-; RV32IMZBS-NEXT:    xor a0, a0, a2
-; RV32IMZBS-NEXT:    lw a1, 320(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a2, a1, s10
-; RV32IMZBS-NEXT:    lw a1, 316(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, s7
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    lw a1, 400(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, s8
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    lw a1, 396(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, s2
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    lw a1, 392(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, s4
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    lw a1, 192(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw t0, 36(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, t0
-; RV32IMZBS-NEXT:    xor a3, a3, a4
-; RV32IMZBS-NEXT:    xor a0, a0, a2
-; RV32IMZBS-NEXT:    lw a1, 388(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a2, 304(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a2, a1, a2
-; RV32IMZBS-NEXT:    lw a1, 384(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, s9
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    lw a1, 380(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, t6
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    lw a1, 376(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, s0
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    lw a1, 372(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, s3
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    lw a1, 368(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, s6
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    lw a1, 208(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw t1, 52(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, t1
-; RV32IMZBS-NEXT:    xor a3, a3, a4
-; RV32IMZBS-NEXT:    xor a0, a0, a2
-; RV32IMZBS-NEXT:    lw a1, 440(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a2, 308(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a2, a1, a2
-; RV32IMZBS-NEXT:    lw a1, 436(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    lw a4, 312(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, a4
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    lw a1, 432(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, s11
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    lw a1, 428(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, s5
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    lw a1, 424(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, a5
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    lw a1, 420(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, a6
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    lw a1, 416(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a4, a1, a7
-; RV32IMZBS-NEXT:    lw a1, 412(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a7, a1, t0
-; RV32IMZBS-NEXT:    lw a1, 408(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a5, a1, t1
-; RV32IMZBS-NEXT:    xor a2, a2, a4
-; RV32IMZBS-NEXT:    xor a4, a7, a5
-; RV32IMZBS-NEXT:    lw a6, 76(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a5, t4, a6
-; RV32IMZBS-NEXT:    lw a1, 404(sp) # 4-byte Folded Reload
-; RV32IMZBS-NEXT:    and a6, a1, a6
-; RV32IMZBS-NEXT:    xor a0, a0, a2
-; RV32IMZBS-NEXT:    xor a2, a4, a6
-; RV32IMZBS-NEXT:    xor a3, a3, a5
-; RV32IMZBS-NEXT:    xor a0, a0, a2
-; RV32IMZBS-NEXT:    xor a2, ra, a3
-; RV32IMZBS-NEXT:    lw a3, 300(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a3, 304(sp) # 4-byte Folded Reload
 ; RV32IMZBS-NEXT:    sw a0, 0(a3)
 ; RV32IMZBS-NEXT:    sw a2, 4(a3)
-; RV32IMZBS-NEXT:    lw a0, 296(sp) # 4-byte Folded Reload
+; RV32IMZBS-NEXT:    lw a0, 300(sp) # 4-byte Folded Reload
 ; RV32IMZBS-NEXT:    sw a0, 8(a3)
 ; RV32IMZBS-NEXT:    lw ra, 492(sp) # 4-byte Folded Reload
 ; RV32IMZBS-NEXT:    lw s0, 488(sp) # 4-byte Folded Reload
@@ -14161,1063 +14161,1063 @@ define i96 @clmul_i96(i96 %x, i96 %y) {
 ; RV32IMZVBC-NEXT:    .cfi_offset s10, -48
 ; RV32IMZVBC-NEXT:    .cfi_offset s11, -52
 ; RV32IMZVBC-NEXT:    mv a4, a1
-; RV32IMZVBC-NEXT:    sw a0, 300(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    lw ra, 4(a1)
-; RV32IMZVBC-NEXT:    lw a0, 8(a1)
+; RV32IMZVBC-NEXT:    sw a0, 304(sp) # 4-byte Folded Spill
 ; RV32IMZVBC-NEXT:    lw a5, 0(a2)
-; RV32IMZVBC-NEXT:    lw t4, 4(a2)
+; RV32IMZVBC-NEXT:    lw a1, 4(a1)
+; RV32IMZVBC-NEXT:    lw a0, 8(a4)
+; RV32IMZVBC-NEXT:    lw t5, 4(a2)
 ; RV32IMZVBC-NEXT:    lw a3, 8(a2)
-; RV32IMZVBC-NEXT:    srli a2, ra, 31
-; RV32IMZVBC-NEXT:    slli a6, a0, 1
-; RV32IMZVBC-NEXT:    slli a7, a5, 30
-; RV32IMZVBC-NEXT:    slli t0, a5, 31
-; RV32IMZVBC-NEXT:    or a2, a6, a2
-; RV32IMZVBC-NEXT:    srai a1, a7, 31
-; RV32IMZVBC-NEXT:    sw a1, 364(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    srai a6, t0, 31
-; RV32IMZVBC-NEXT:    sw a6, 360(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a2, a1, a2
-; RV32IMZVBC-NEXT:    and a6, a6, a0
-; RV32IMZVBC-NEXT:    xor a2, a6, a2
-; RV32IMZVBC-NEXT:    srli a6, ra, 30
-; RV32IMZVBC-NEXT:    slli a7, a0, 2
-; RV32IMZVBC-NEXT:    or a6, a7, a6
-; RV32IMZVBC-NEXT:    slli a7, a5, 29
-; RV32IMZVBC-NEXT:    srai a1, a7, 31
-; RV32IMZVBC-NEXT:    sw a1, 356(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    srli a7, ra, 29
-; RV32IMZVBC-NEXT:    slli t0, a0, 3
-; RV32IMZVBC-NEXT:    slli t1, a5, 28
-; RV32IMZVBC-NEXT:    or a7, t0, a7
+; RV32IMZVBC-NEXT:    slli a6, a5, 31
+; RV32IMZVBC-NEXT:    srli a7, a1, 31
+; RV32IMZVBC-NEXT:    slli t0, a0, 1
+; RV32IMZVBC-NEXT:    slli t1, a5, 30
+; RV32IMZVBC-NEXT:    srai a2, a6, 31
+; RV32IMZVBC-NEXT:    sw a2, 364(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    or a6, t0, a7
 ; RV32IMZVBC-NEXT:    srai t0, t1, 31
-; RV32IMZVBC-NEXT:    sw t0, 352(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a6, a1, a6
-; RV32IMZVBC-NEXT:    and a7, t0, a7
-; RV32IMZVBC-NEXT:    xor a6, a6, a7
-; RV32IMZVBC-NEXT:    srli a7, ra, 28
-; RV32IMZVBC-NEXT:    slli t0, a0, 4
-; RV32IMZVBC-NEXT:    slli t1, a5, 27
+; RV32IMZVBC-NEXT:    sw t0, 360(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a7, a2, a0
+; RV32IMZVBC-NEXT:    and a6, t0, a6
+; RV32IMZVBC-NEXT:    xor a6, a7, a6
+; RV32IMZVBC-NEXT:    srli a7, a1, 30
+; RV32IMZVBC-NEXT:    slli t0, a0, 2
 ; RV32IMZVBC-NEXT:    or a7, t0, a7
-; RV32IMZVBC-NEXT:    srai a1, t1, 31
-; RV32IMZVBC-NEXT:    sw a1, 348(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a7, a1, a7
-; RV32IMZVBC-NEXT:    srli t0, ra, 27
-; RV32IMZVBC-NEXT:    slli t1, a0, 5
-; RV32IMZVBC-NEXT:    slli t2, a5, 26
+; RV32IMZVBC-NEXT:    slli t0, a5, 29
+; RV32IMZVBC-NEXT:    srai a2, t0, 31
+; RV32IMZVBC-NEXT:    sw a2, 356(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    srli t0, a1, 29
+; RV32IMZVBC-NEXT:    slli t1, a0, 3
+; RV32IMZVBC-NEXT:    slli t2, a5, 28
 ; RV32IMZVBC-NEXT:    or t0, t1, t0
-; RV32IMZVBC-NEXT:    srai a1, t2, 31
-; RV32IMZVBC-NEXT:    sw a1, 344(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and t0, a1, t0
-; RV32IMZVBC-NEXT:    srli t1, ra, 26
-; RV32IMZVBC-NEXT:    slli t2, a0, 6
-; RV32IMZVBC-NEXT:    slli t3, a5, 25
-; RV32IMZVBC-NEXT:    or t1, t2, t1
-; RV32IMZVBC-NEXT:    srai a1, t3, 31
-; RV32IMZVBC-NEXT:    sw a1, 340(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    xor a7, a7, t0
-; RV32IMZVBC-NEXT:    and t0, a1, t1
-; RV32IMZVBC-NEXT:    xor a2, a2, a6
-; RV32IMZVBC-NEXT:    xor a6, a7, t0
-; RV32IMZVBC-NEXT:    xor a2, a2, a6
-; RV32IMZVBC-NEXT:    srli a6, ra, 25
-; RV32IMZVBC-NEXT:    slli a7, a0, 7
-; RV32IMZVBC-NEXT:    or a6, a7, a6
-; RV32IMZVBC-NEXT:    slli a7, a5, 24
-; RV32IMZVBC-NEXT:    srai a1, a7, 31
-; RV32IMZVBC-NEXT:    sw a1, 336(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    srli a7, ra, 24
-; RV32IMZVBC-NEXT:    slli t0, a0, 8
-; RV32IMZVBC-NEXT:    slli t1, a5, 23
-; RV32IMZVBC-NEXT:    or a7, t0, a7
-; RV32IMZVBC-NEXT:    srai t0, t1, 31
-; RV32IMZVBC-NEXT:    sw t0, 332(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a6, a1, a6
-; RV32IMZVBC-NEXT:    and a7, t0, a7
-; RV32IMZVBC-NEXT:    xor a6, a6, a7
-; RV32IMZVBC-NEXT:    srli a7, ra, 23
-; RV32IMZVBC-NEXT:    slli t0, a0, 9
-; RV32IMZVBC-NEXT:    slli t1, a5, 22
-; RV32IMZVBC-NEXT:    or a7, t0, a7
-; RV32IMZVBC-NEXT:    srai a1, t1, 31
-; RV32IMZVBC-NEXT:    sw a1, 328(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a7, a1, a7
-; RV32IMZVBC-NEXT:    srli t0, ra, 22
-; RV32IMZVBC-NEXT:    slli t1, a0, 10
-; RV32IMZVBC-NEXT:    slli t2, a5, 21
-; RV32IMZVBC-NEXT:    or t0, t1, t0
-; RV32IMZVBC-NEXT:    srai a1, t2, 31
-; RV32IMZVBC-NEXT:    sw a1, 324(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    xor a6, a6, a7
-; RV32IMZVBC-NEXT:    and a7, a1, t0
-; RV32IMZVBC-NEXT:    xor a6, a6, a7
-; RV32IMZVBC-NEXT:    srli a7, ra, 21
-; RV32IMZVBC-NEXT:    slli t0, a0, 11
-; RV32IMZVBC-NEXT:    slli t1, a5, 20
-; RV32IMZVBC-NEXT:    or a7, t0, a7
-; RV32IMZVBC-NEXT:    srai a1, t1, 31
-; RV32IMZVBC-NEXT:    sw a1, 320(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a7, a1, a7
-; RV32IMZVBC-NEXT:    srli t0, ra, 20
-; RV32IMZVBC-NEXT:    slli t1, a0, 12
-; RV32IMZVBC-NEXT:    slli t2, a5, 19
-; RV32IMZVBC-NEXT:    or t0, t1, t0
-; RV32IMZVBC-NEXT:    srai a1, t2, 31
-; RV32IMZVBC-NEXT:    sw a1, 316(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and t0, a1, t0
-; RV32IMZVBC-NEXT:    srli t1, ra, 19
-; RV32IMZVBC-NEXT:    slli t2, a0, 13
-; RV32IMZVBC-NEXT:    slli t3, a5, 18
-; RV32IMZVBC-NEXT:    or t1, t2, t1
-; RV32IMZVBC-NEXT:    srai a1, t3, 31
-; RV32IMZVBC-NEXT:    sw a1, 400(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    xor a7, a7, t0
-; RV32IMZVBC-NEXT:    and t0, a1, t1
-; RV32IMZVBC-NEXT:    xor a7, a7, t0
-; RV32IMZVBC-NEXT:    srli t0, ra, 18
-; RV32IMZVBC-NEXT:    slli t1, a0, 14
-; RV32IMZVBC-NEXT:    slli t2, a5, 17
-; RV32IMZVBC-NEXT:    or t0, t1, t0
-; RV32IMZVBC-NEXT:    srai a1, t2, 31
-; RV32IMZVBC-NEXT:    sw a1, 396(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and t0, a1, t0
-; RV32IMZVBC-NEXT:    srli t1, ra, 17
-; RV32IMZVBC-NEXT:    slli t2, a0, 15
-; RV32IMZVBC-NEXT:    slli t3, a5, 16
-; RV32IMZVBC-NEXT:    or t1, t2, t1
-; RV32IMZVBC-NEXT:    srai a1, t3, 31
-; RV32IMZVBC-NEXT:    sw a1, 392(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    xor a7, a7, t0
-; RV32IMZVBC-NEXT:    and t0, a1, t1
-; RV32IMZVBC-NEXT:    xor a2, a2, a6
-; RV32IMZVBC-NEXT:    xor a6, a7, t0
-; RV32IMZVBC-NEXT:    xor a2, a2, a6
-; RV32IMZVBC-NEXT:    srli a6, ra, 16
-; RV32IMZVBC-NEXT:    slli a7, a0, 16
-; RV32IMZVBC-NEXT:    or a6, a7, a6
-; RV32IMZVBC-NEXT:    slli a7, a5, 15
-; RV32IMZVBC-NEXT:    srai a1, a7, 31
-; RV32IMZVBC-NEXT:    sw a1, 388(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    srli a7, ra, 15
-; RV32IMZVBC-NEXT:    slli t0, a0, 17
-; RV32IMZVBC-NEXT:    slli t1, a5, 14
-; RV32IMZVBC-NEXT:    or a7, t0, a7
-; RV32IMZVBC-NEXT:    srai t0, t1, 31
-; RV32IMZVBC-NEXT:    sw t0, 384(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a6, a1, a6
-; RV32IMZVBC-NEXT:    and a7, t0, a7
-; RV32IMZVBC-NEXT:    srli t0, ra, 14
-; RV32IMZVBC-NEXT:    slli t1, a0, 18
-; RV32IMZVBC-NEXT:    xor a6, a6, a7
-; RV32IMZVBC-NEXT:    or a7, t1, t0
-; RV32IMZVBC-NEXT:    srli t0, ra, 13
-; RV32IMZVBC-NEXT:    slli t1, a0, 19
-; RV32IMZVBC-NEXT:    or t0, t1, t0
-; RV32IMZVBC-NEXT:    slli t1, a5, 13
-; RV32IMZVBC-NEXT:    srai a1, t1, 31
-; RV32IMZVBC-NEXT:    sw a1, 380(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli t1, a5, 12
-; RV32IMZVBC-NEXT:    and a7, a1, a7
-; RV32IMZVBC-NEXT:    srai a1, t1, 31
-; RV32IMZVBC-NEXT:    sw a1, 376(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    xor a6, a6, a7
-; RV32IMZVBC-NEXT:    and a7, a1, t0
-; RV32IMZVBC-NEXT:    srli t0, ra, 12
-; RV32IMZVBC-NEXT:    slli t1, a0, 20
-; RV32IMZVBC-NEXT:    xor a6, a6, a7
-; RV32IMZVBC-NEXT:    or a7, t1, t0
-; RV32IMZVBC-NEXT:    srli t0, ra, 11
-; RV32IMZVBC-NEXT:    slli t1, a0, 21
-; RV32IMZVBC-NEXT:    or t0, t1, t0
-; RV32IMZVBC-NEXT:    slli t1, a5, 11
-; RV32IMZVBC-NEXT:    srai a1, t1, 31
-; RV32IMZVBC-NEXT:    sw a1, 372(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli t1, a5, 10
-; RV32IMZVBC-NEXT:    and a7, a1, a7
-; RV32IMZVBC-NEXT:    srai a1, t1, 31
-; RV32IMZVBC-NEXT:    sw a1, 368(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    xor a6, a6, a7
-; RV32IMZVBC-NEXT:    and a7, a1, t0
-; RV32IMZVBC-NEXT:    srli t0, ra, 10
-; RV32IMZVBC-NEXT:    slli t1, a0, 22
-; RV32IMZVBC-NEXT:    xor a6, a6, a7
-; RV32IMZVBC-NEXT:    or a7, t1, t0
-; RV32IMZVBC-NEXT:    srli t0, ra, 9
-; RV32IMZVBC-NEXT:    slli t1, a0, 23
-; RV32IMZVBC-NEXT:    or t0, t1, t0
-; RV32IMZVBC-NEXT:    slli t1, a5, 9
-; RV32IMZVBC-NEXT:    srli t2, ra, 8
-; RV32IMZVBC-NEXT:    slli t3, a0, 24
-; RV32IMZVBC-NEXT:    or t2, t3, t2
-; RV32IMZVBC-NEXT:    srai a1, t1, 31
-; RV32IMZVBC-NEXT:    sw a1, 440(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a7, a1, a7
-; RV32IMZVBC-NEXT:    slli t1, a5, 8
-; RV32IMZVBC-NEXT:    srai a1, t1, 31
-; RV32IMZVBC-NEXT:    sw a1, 436(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli t1, a5, 7
-; RV32IMZVBC-NEXT:    and t0, a1, t0
-; RV32IMZVBC-NEXT:    srai a1, t1, 31
-; RV32IMZVBC-NEXT:    sw a1, 432(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    xor a7, a7, t0
-; RV32IMZVBC-NEXT:    and t0, a1, t2
-; RV32IMZVBC-NEXT:    srli t1, ra, 7
-; RV32IMZVBC-NEXT:    slli t2, a0, 25
-; RV32IMZVBC-NEXT:    xor a7, a7, t0
-; RV32IMZVBC-NEXT:    or t0, t2, t1
-; RV32IMZVBC-NEXT:    srli t1, ra, 6
-; RV32IMZVBC-NEXT:    slli t2, a0, 26
-; RV32IMZVBC-NEXT:    or t1, t2, t1
-; RV32IMZVBC-NEXT:    slli t2, a5, 6
-; RV32IMZVBC-NEXT:    srai a1, t2, 31
-; RV32IMZVBC-NEXT:    sw a1, 428(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli t2, a5, 5
-; RV32IMZVBC-NEXT:    and t0, a1, t0
-; RV32IMZVBC-NEXT:    srai a1, t2, 31
-; RV32IMZVBC-NEXT:    sw a1, 424(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    xor a7, a7, t0
-; RV32IMZVBC-NEXT:    and t0, a1, t1
-; RV32IMZVBC-NEXT:    srli t1, ra, 5
-; RV32IMZVBC-NEXT:    slli t2, a0, 27
-; RV32IMZVBC-NEXT:    xor a7, a7, t0
-; RV32IMZVBC-NEXT:    or t0, t2, t1
-; RV32IMZVBC-NEXT:    srli t1, ra, 4
-; RV32IMZVBC-NEXT:    slli t2, a0, 28
-; RV32IMZVBC-NEXT:    or t1, t2, t1
-; RV32IMZVBC-NEXT:    slli t2, a5, 4
-; RV32IMZVBC-NEXT:    srai a1, t2, 31
-; RV32IMZVBC-NEXT:    sw a1, 420(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli t2, a5, 3
-; RV32IMZVBC-NEXT:    and t0, a1, t0
-; RV32IMZVBC-NEXT:    srai a1, t2, 31
-; RV32IMZVBC-NEXT:    sw a1, 416(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    xor a7, a7, t0
-; RV32IMZVBC-NEXT:    and t0, a1, t1
-; RV32IMZVBC-NEXT:    xor a2, a2, a6
-; RV32IMZVBC-NEXT:    xor a6, a7, t0
-; RV32IMZVBC-NEXT:    srli a7, ra, 3
-; RV32IMZVBC-NEXT:    slli t0, a0, 29
-; RV32IMZVBC-NEXT:    srli t1, ra, 2
-; RV32IMZVBC-NEXT:    slli t2, a0, 30
-; RV32IMZVBC-NEXT:    or a7, t0, a7
-; RV32IMZVBC-NEXT:    or t0, t2, t1
-; RV32IMZVBC-NEXT:    slli t1, a5, 2
-; RV32IMZVBC-NEXT:    slli t2, a5, 1
-; RV32IMZVBC-NEXT:    srai a1, t1, 31
-; RV32IMZVBC-NEXT:    sw a1, 412(sp) # 4-byte Folded Spill
 ; RV32IMZVBC-NEXT:    srai t1, t2, 31
-; RV32IMZVBC-NEXT:    sw t1, 408(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a7, a1, a7
+; RV32IMZVBC-NEXT:    sw t1, 352(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a7, a2, a7
 ; RV32IMZVBC-NEXT:    and t0, t1, t0
-; RV32IMZVBC-NEXT:    xor a2, a2, a6
-; RV32IMZVBC-NEXT:    xor a6, a7, t0
+; RV32IMZVBC-NEXT:    xor a7, a7, t0
+; RV32IMZVBC-NEXT:    srli t0, a1, 28
+; RV32IMZVBC-NEXT:    slli t1, a0, 4
+; RV32IMZVBC-NEXT:    slli t2, a5, 27
+; RV32IMZVBC-NEXT:    or t0, t1, t0
+; RV32IMZVBC-NEXT:    srai a2, t2, 31
+; RV32IMZVBC-NEXT:    sw a2, 348(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and t0, a2, t0
+; RV32IMZVBC-NEXT:    srli t1, a1, 27
+; RV32IMZVBC-NEXT:    slli t2, a0, 5
+; RV32IMZVBC-NEXT:    slli t3, a5, 26
+; RV32IMZVBC-NEXT:    or t1, t2, t1
+; RV32IMZVBC-NEXT:    srai a2, t3, 31
+; RV32IMZVBC-NEXT:    sw a2, 344(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and t1, a2, t1
+; RV32IMZVBC-NEXT:    srli t2, a1, 26
+; RV32IMZVBC-NEXT:    slli t3, a0, 6
+; RV32IMZVBC-NEXT:    slli t4, a5, 25
+; RV32IMZVBC-NEXT:    or t2, t3, t2
+; RV32IMZVBC-NEXT:    srai a2, t4, 31
+; RV32IMZVBC-NEXT:    sw a2, 340(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    xor t0, t0, t1
+; RV32IMZVBC-NEXT:    and t1, a2, t2
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    xor a7, t0, t1
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    srli a7, a1, 25
+; RV32IMZVBC-NEXT:    slli t0, a0, 7
+; RV32IMZVBC-NEXT:    or a7, t0, a7
+; RV32IMZVBC-NEXT:    slli t0, a5, 24
+; RV32IMZVBC-NEXT:    srai a2, t0, 31
+; RV32IMZVBC-NEXT:    sw a2, 336(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    srli t0, a1, 24
+; RV32IMZVBC-NEXT:    slli t1, a0, 8
+; RV32IMZVBC-NEXT:    slli t2, a5, 23
+; RV32IMZVBC-NEXT:    or t0, t1, t0
+; RV32IMZVBC-NEXT:    srai t1, t2, 31
+; RV32IMZVBC-NEXT:    sw t1, 332(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a7, a2, a7
+; RV32IMZVBC-NEXT:    and t0, t1, t0
+; RV32IMZVBC-NEXT:    xor a7, a7, t0
+; RV32IMZVBC-NEXT:    srli t0, a1, 23
+; RV32IMZVBC-NEXT:    slli t1, a0, 9
+; RV32IMZVBC-NEXT:    slli t2, a5, 22
+; RV32IMZVBC-NEXT:    or t0, t1, t0
+; RV32IMZVBC-NEXT:    srai a2, t2, 31
+; RV32IMZVBC-NEXT:    sw a2, 328(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and t0, a2, t0
+; RV32IMZVBC-NEXT:    srli t1, a1, 22
+; RV32IMZVBC-NEXT:    slli t2, a0, 10
+; RV32IMZVBC-NEXT:    slli t3, a5, 21
+; RV32IMZVBC-NEXT:    or t1, t2, t1
+; RV32IMZVBC-NEXT:    srai a2, t3, 31
+; RV32IMZVBC-NEXT:    sw a2, 324(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    xor a7, a7, t0
+; RV32IMZVBC-NEXT:    and t0, a2, t1
+; RV32IMZVBC-NEXT:    xor a7, a7, t0
+; RV32IMZVBC-NEXT:    srli t0, a1, 21
+; RV32IMZVBC-NEXT:    slli t1, a0, 11
+; RV32IMZVBC-NEXT:    slli t2, a5, 20
+; RV32IMZVBC-NEXT:    or t0, t1, t0
+; RV32IMZVBC-NEXT:    srai a2, t2, 31
+; RV32IMZVBC-NEXT:    sw a2, 320(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and t0, a2, t0
+; RV32IMZVBC-NEXT:    srli t1, a1, 20
+; RV32IMZVBC-NEXT:    slli t2, a0, 12
+; RV32IMZVBC-NEXT:    slli t3, a5, 19
+; RV32IMZVBC-NEXT:    or t1, t2, t1
+; RV32IMZVBC-NEXT:    srai a2, t3, 31
+; RV32IMZVBC-NEXT:    sw a2, 316(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and t1, a2, t1
+; RV32IMZVBC-NEXT:    srli t2, a1, 19
+; RV32IMZVBC-NEXT:    slli t3, a0, 13
+; RV32IMZVBC-NEXT:    slli t4, a5, 18
+; RV32IMZVBC-NEXT:    or t2, t3, t2
+; RV32IMZVBC-NEXT:    srai a2, t4, 31
+; RV32IMZVBC-NEXT:    sw a2, 400(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    xor t0, t0, t1
+; RV32IMZVBC-NEXT:    and t1, a2, t2
+; RV32IMZVBC-NEXT:    xor t0, t0, t1
+; RV32IMZVBC-NEXT:    srli t1, a1, 18
+; RV32IMZVBC-NEXT:    slli t2, a0, 14
+; RV32IMZVBC-NEXT:    slli t3, a5, 17
+; RV32IMZVBC-NEXT:    or t1, t2, t1
+; RV32IMZVBC-NEXT:    srai a2, t3, 31
+; RV32IMZVBC-NEXT:    sw a2, 396(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and t1, a2, t1
+; RV32IMZVBC-NEXT:    srli t2, a1, 17
+; RV32IMZVBC-NEXT:    slli t3, a0, 15
+; RV32IMZVBC-NEXT:    slli t4, a5, 16
+; RV32IMZVBC-NEXT:    or t2, t3, t2
+; RV32IMZVBC-NEXT:    srai a2, t4, 31
+; RV32IMZVBC-NEXT:    sw a2, 392(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    xor t0, t0, t1
+; RV32IMZVBC-NEXT:    and t1, a2, t2
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    xor a7, t0, t1
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    srli a7, a1, 16
+; RV32IMZVBC-NEXT:    slli t0, a0, 16
+; RV32IMZVBC-NEXT:    or a7, t0, a7
+; RV32IMZVBC-NEXT:    slli t0, a5, 15
+; RV32IMZVBC-NEXT:    srai a2, t0, 31
+; RV32IMZVBC-NEXT:    sw a2, 388(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    srli t0, a1, 15
+; RV32IMZVBC-NEXT:    slli t1, a0, 17
+; RV32IMZVBC-NEXT:    slli t2, a5, 14
+; RV32IMZVBC-NEXT:    or t0, t1, t0
+; RV32IMZVBC-NEXT:    srai t1, t2, 31
+; RV32IMZVBC-NEXT:    sw t1, 384(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a7, a2, a7
+; RV32IMZVBC-NEXT:    and t0, t1, t0
+; RV32IMZVBC-NEXT:    srli t1, a1, 14
+; RV32IMZVBC-NEXT:    slli t2, a0, 18
+; RV32IMZVBC-NEXT:    xor a7, a7, t0
+; RV32IMZVBC-NEXT:    or t0, t2, t1
+; RV32IMZVBC-NEXT:    srli t1, a1, 13
+; RV32IMZVBC-NEXT:    slli t2, a0, 19
+; RV32IMZVBC-NEXT:    or t1, t2, t1
+; RV32IMZVBC-NEXT:    slli t2, a5, 13
+; RV32IMZVBC-NEXT:    srai a2, t2, 31
+; RV32IMZVBC-NEXT:    sw a2, 380(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli t2, a5, 12
+; RV32IMZVBC-NEXT:    and t0, a2, t0
+; RV32IMZVBC-NEXT:    srai a2, t2, 31
+; RV32IMZVBC-NEXT:    sw a2, 376(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    xor a7, a7, t0
+; RV32IMZVBC-NEXT:    and t0, a2, t1
+; RV32IMZVBC-NEXT:    srli t1, a1, 12
+; RV32IMZVBC-NEXT:    slli t2, a0, 20
+; RV32IMZVBC-NEXT:    xor a7, a7, t0
+; RV32IMZVBC-NEXT:    or t0, t2, t1
+; RV32IMZVBC-NEXT:    srli t1, a1, 11
+; RV32IMZVBC-NEXT:    slli t2, a0, 21
+; RV32IMZVBC-NEXT:    or t1, t2, t1
+; RV32IMZVBC-NEXT:    slli t2, a5, 11
+; RV32IMZVBC-NEXT:    srai a2, t2, 31
+; RV32IMZVBC-NEXT:    sw a2, 372(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli t2, a5, 10
+; RV32IMZVBC-NEXT:    and t0, a2, t0
+; RV32IMZVBC-NEXT:    srai a2, t2, 31
+; RV32IMZVBC-NEXT:    sw a2, 368(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    xor a7, a7, t0
+; RV32IMZVBC-NEXT:    and t0, a2, t1
+; RV32IMZVBC-NEXT:    srli t1, a1, 10
+; RV32IMZVBC-NEXT:    slli t2, a0, 22
+; RV32IMZVBC-NEXT:    xor a7, a7, t0
+; RV32IMZVBC-NEXT:    or t0, t2, t1
+; RV32IMZVBC-NEXT:    srli t1, a1, 9
+; RV32IMZVBC-NEXT:    slli t2, a0, 23
+; RV32IMZVBC-NEXT:    or t1, t2, t1
+; RV32IMZVBC-NEXT:    slli t2, a5, 9
+; RV32IMZVBC-NEXT:    srli t3, a1, 8
+; RV32IMZVBC-NEXT:    slli t4, a0, 24
+; RV32IMZVBC-NEXT:    or t3, t4, t3
+; RV32IMZVBC-NEXT:    srai a2, t2, 31
+; RV32IMZVBC-NEXT:    sw a2, 440(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and t0, a2, t0
+; RV32IMZVBC-NEXT:    slli t2, a5, 8
+; RV32IMZVBC-NEXT:    srai a2, t2, 31
+; RV32IMZVBC-NEXT:    sw a2, 436(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli t2, a5, 7
+; RV32IMZVBC-NEXT:    and t1, a2, t1
+; RV32IMZVBC-NEXT:    srai a2, t2, 31
+; RV32IMZVBC-NEXT:    sw a2, 432(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    xor t0, t0, t1
+; RV32IMZVBC-NEXT:    and t1, a2, t3
+; RV32IMZVBC-NEXT:    srli t2, a1, 7
+; RV32IMZVBC-NEXT:    slli t3, a0, 25
+; RV32IMZVBC-NEXT:    xor t0, t0, t1
+; RV32IMZVBC-NEXT:    or t1, t3, t2
+; RV32IMZVBC-NEXT:    srli t2, a1, 6
+; RV32IMZVBC-NEXT:    slli t3, a0, 26
+; RV32IMZVBC-NEXT:    or t2, t3, t2
+; RV32IMZVBC-NEXT:    slli t3, a5, 6
+; RV32IMZVBC-NEXT:    srai a2, t3, 31
+; RV32IMZVBC-NEXT:    sw a2, 428(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli t3, a5, 5
+; RV32IMZVBC-NEXT:    and t1, a2, t1
+; RV32IMZVBC-NEXT:    srai a2, t3, 31
+; RV32IMZVBC-NEXT:    sw a2, 424(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    xor t0, t0, t1
+; RV32IMZVBC-NEXT:    and t1, a2, t2
+; RV32IMZVBC-NEXT:    srli t2, a1, 5
+; RV32IMZVBC-NEXT:    slli t3, a0, 27
+; RV32IMZVBC-NEXT:    xor t0, t0, t1
+; RV32IMZVBC-NEXT:    or t1, t3, t2
+; RV32IMZVBC-NEXT:    srli t2, a1, 4
+; RV32IMZVBC-NEXT:    slli t3, a0, 28
+; RV32IMZVBC-NEXT:    or t2, t3, t2
+; RV32IMZVBC-NEXT:    slli t3, a5, 4
+; RV32IMZVBC-NEXT:    srai a2, t3, 31
+; RV32IMZVBC-NEXT:    sw a2, 420(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli t3, a5, 3
+; RV32IMZVBC-NEXT:    and t1, a2, t1
+; RV32IMZVBC-NEXT:    srai a2, t3, 31
+; RV32IMZVBC-NEXT:    sw a2, 416(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    xor t0, t0, t1
+; RV32IMZVBC-NEXT:    and t1, a2, t2
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    xor a7, t0, t1
+; RV32IMZVBC-NEXT:    srli t0, a1, 3
+; RV32IMZVBC-NEXT:    slli t1, a0, 29
+; RV32IMZVBC-NEXT:    srli t2, a1, 2
+; RV32IMZVBC-NEXT:    slli t3, a0, 30
+; RV32IMZVBC-NEXT:    or t0, t1, t0
+; RV32IMZVBC-NEXT:    or t1, t3, t2
+; RV32IMZVBC-NEXT:    slli t2, a5, 2
+; RV32IMZVBC-NEXT:    slli t3, a5, 1
+; RV32IMZVBC-NEXT:    srai a2, t2, 31
+; RV32IMZVBC-NEXT:    sw a2, 412(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    srai t2, t3, 31
+; RV32IMZVBC-NEXT:    sw t2, 408(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and t0, a2, t0
+; RV32IMZVBC-NEXT:    and t1, t2, t1
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    xor a7, t0, t1
 ; RV32IMZVBC-NEXT:    slli a0, a0, 31
-; RV32IMZVBC-NEXT:    srli a7, ra, 1
-; RV32IMZVBC-NEXT:    or a7, a0, a7
+; RV32IMZVBC-NEXT:    srli t0, a1, 1
+; RV32IMZVBC-NEXT:    or t0, a0, t0
 ; RV32IMZVBC-NEXT:    lw a0, 0(a4)
 ; RV32IMZVBC-NEXT:    srai a5, a5, 31
 ; RV32IMZVBC-NEXT:    sw a5, 404(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a4, t4, 31
-; RV32IMZVBC-NEXT:    and a5, a5, a7
-; RV32IMZVBC-NEXT:    srai a1, a4, 31
-; RV32IMZVBC-NEXT:    sw a1, 296(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    xor a4, a6, a5
-; RV32IMZVBC-NEXT:    and a5, a1, ra
-; RV32IMZVBC-NEXT:    slli a6, ra, 1
-; RV32IMZVBC-NEXT:    srli a7, a0, 31
+; RV32IMZVBC-NEXT:    slli a4, t5, 31
+; RV32IMZVBC-NEXT:    and a5, a5, t0
+; RV32IMZVBC-NEXT:    srai a2, a4, 31
+; RV32IMZVBC-NEXT:    sw a2, 300(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    xor a4, a7, a5
+; RV32IMZVBC-NEXT:    and a5, a2, a1
+; RV32IMZVBC-NEXT:    slli a7, a1, 1
+; RV32IMZVBC-NEXT:    srli t0, a0, 31
 ; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    or s5, a7, a6
-; RV32IMZVBC-NEXT:    slli a5, ra, 2
-; RV32IMZVBC-NEXT:    srli a6, a0, 30
-; RV32IMZVBC-NEXT:    or s6, a6, a5
-; RV32IMZVBC-NEXT:    slli a5, t4, 30
-; RV32IMZVBC-NEXT:    srai a1, a5, 31
-; RV32IMZVBC-NEXT:    sw a1, 292(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a5, t4, 29
-; RV32IMZVBC-NEXT:    srai a6, a5, 31
-; RV32IMZVBC-NEXT:    sw a6, 288(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a5, a1, s5
+; RV32IMZVBC-NEXT:    or s6, t0, a7
+; RV32IMZVBC-NEXT:    slli a5, a1, 2
+; RV32IMZVBC-NEXT:    srli a7, a0, 30
+; RV32IMZVBC-NEXT:    or s8, a7, a5
+; RV32IMZVBC-NEXT:    slli a5, t5, 30
+; RV32IMZVBC-NEXT:    srai a2, a5, 31
+; RV32IMZVBC-NEXT:    sw a2, 296(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a5, t5, 29
+; RV32IMZVBC-NEXT:    srai a7, a5, 31
+; RV32IMZVBC-NEXT:    sw a7, 292(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a5, a2, s6
 ; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    and a5, a6, s6
-; RV32IMZVBC-NEXT:    slli a6, ra, 3
-; RV32IMZVBC-NEXT:    srli a7, a0, 29
+; RV32IMZVBC-NEXT:    and a5, a7, s8
+; RV32IMZVBC-NEXT:    slli a7, a1, 3
+; RV32IMZVBC-NEXT:    srli t0, a0, 29
 ; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    or t3, a7, a6
+; RV32IMZVBC-NEXT:    or s7, t0, a7
 ; RV32IMZVBC-NEXT:    srli a5, a0, 28
-; RV32IMZVBC-NEXT:    slli a6, ra, 4
-; RV32IMZVBC-NEXT:    or a7, a6, a5
-; RV32IMZVBC-NEXT:    sw a7, 172(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a5, t4, 28
-; RV32IMZVBC-NEXT:    srai a1, a5, 31
-; RV32IMZVBC-NEXT:    sw a1, 284(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a5, t4, 27
-; RV32IMZVBC-NEXT:    srai a6, a5, 31
-; RV32IMZVBC-NEXT:    sw a6, 280(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a5, a1, t3
+; RV32IMZVBC-NEXT:    slli a7, a1, 4
+; RV32IMZVBC-NEXT:    or t0, a7, a5
+; RV32IMZVBC-NEXT:    sw t0, 176(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a5, t5, 28
+; RV32IMZVBC-NEXT:    srai a2, a5, 31
+; RV32IMZVBC-NEXT:    sw a2, 288(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a5, t5, 27
+; RV32IMZVBC-NEXT:    srai a7, a5, 31
+; RV32IMZVBC-NEXT:    sw a7, 284(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a5, a2, s7
 ; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    and a5, a6, a7
-; RV32IMZVBC-NEXT:    slli a6, ra, 5
-; RV32IMZVBC-NEXT:    srli a7, a0, 27
+; RV32IMZVBC-NEXT:    and a5, a7, t0
+; RV32IMZVBC-NEXT:    slli a7, a1, 5
+; RV32IMZVBC-NEXT:    srli t0, a0, 27
 ; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    or t5, a7, a6
-; RV32IMZVBC-NEXT:    sw t5, 152(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a5, ra, 6
-; RV32IMZVBC-NEXT:    srli a6, a0, 26
-; RV32IMZVBC-NEXT:    or t6, a6, a5
-; RV32IMZVBC-NEXT:    sw t6, 164(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a5, t4, 26
-; RV32IMZVBC-NEXT:    slli a6, ra, 7
-; RV32IMZVBC-NEXT:    srli a7, a0, 25
-; RV32IMZVBC-NEXT:    or s0, a7, a6
+; RV32IMZVBC-NEXT:    or s4, t0, a7
+; RV32IMZVBC-NEXT:    slli a5, a1, 6
+; RV32IMZVBC-NEXT:    srli a7, a0, 26
+; RV32IMZVBC-NEXT:    or s0, a7, a5
 ; RV32IMZVBC-NEXT:    sw s0, 168(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    srai a1, a5, 31
-; RV32IMZVBC-NEXT:    sw a1, 276(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a5, t4, 25
-; RV32IMZVBC-NEXT:    slli a6, t4, 24
-; RV32IMZVBC-NEXT:    srai t0, a5, 31
-; RV32IMZVBC-NEXT:    sw t0, 268(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    srai a7, a6, 31
-; RV32IMZVBC-NEXT:    sw a7, 272(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a5, a1, t5
-; RV32IMZVBC-NEXT:    and a6, t0, t6
-; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    and a6, a7, s0
-; RV32IMZVBC-NEXT:    srli a7, a0, 24
-; RV32IMZVBC-NEXT:    slli t0, ra, 8
-; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    or s2, t0, a7
-; RV32IMZVBC-NEXT:    slli a6, ra, 9
-; RV32IMZVBC-NEXT:    srli a7, a0, 23
-; RV32IMZVBC-NEXT:    or t0, a7, a6
-; RV32IMZVBC-NEXT:    sw t0, 100(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a6, t4, 23
-; RV32IMZVBC-NEXT:    srai a1, a6, 31
-; RV32IMZVBC-NEXT:    sw a1, 264(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a6, t4, 22
-; RV32IMZVBC-NEXT:    srai a7, a6, 31
-; RV32IMZVBC-NEXT:    sw a7, 260(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a6, a1, s2
-; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    and a6, a7, t0
-; RV32IMZVBC-NEXT:    slli a7, ra, 10
-; RV32IMZVBC-NEXT:    srli t0, a0, 22
+; RV32IMZVBC-NEXT:    slli a5, t5, 26
+; RV32IMZVBC-NEXT:    slli a7, a1, 7
+; RV32IMZVBC-NEXT:    srli t0, a0, 25
+; RV32IMZVBC-NEXT:    or s1, t0, a7
+; RV32IMZVBC-NEXT:    sw s1, 172(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    srai a2, a5, 31
+; RV32IMZVBC-NEXT:    sw a2, 280(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a5, t5, 25
+; RV32IMZVBC-NEXT:    slli a7, t5, 24
+; RV32IMZVBC-NEXT:    srai t1, a5, 31
+; RV32IMZVBC-NEXT:    sw t1, 272(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    srai t0, a7, 31
+; RV32IMZVBC-NEXT:    sw t0, 276(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a5, a2, s4
+; RV32IMZVBC-NEXT:    and a7, t1, s0
+; RV32IMZVBC-NEXT:    xor a5, a5, a7
+; RV32IMZVBC-NEXT:    and a7, t0, s1
+; RV32IMZVBC-NEXT:    srli t0, a0, 24
+; RV32IMZVBC-NEXT:    slli t1, a1, 8
+; RV32IMZVBC-NEXT:    xor a5, a5, a7
+; RV32IMZVBC-NEXT:    or s2, t1, t0
+; RV32IMZVBC-NEXT:    slli a7, a1, 9
+; RV32IMZVBC-NEXT:    srli t0, a0, 23
+; RV32IMZVBC-NEXT:    or s0, t0, a7
+; RV32IMZVBC-NEXT:    slli a7, t5, 23
+; RV32IMZVBC-NEXT:    srai a2, a7, 31
+; RV32IMZVBC-NEXT:    sw a2, 268(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a7, t5, 22
+; RV32IMZVBC-NEXT:    srai t0, a7, 31
+; RV32IMZVBC-NEXT:    sw t0, 264(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a7, a2, s2
+; RV32IMZVBC-NEXT:    xor a5, a5, a7
+; RV32IMZVBC-NEXT:    and a7, t0, s0
+; RV32IMZVBC-NEXT:    slli t0, a1, 10
+; RV32IMZVBC-NEXT:    srli t1, a0, 22
+; RV32IMZVBC-NEXT:    xor a5, a5, a7
+; RV32IMZVBC-NEXT:    or t1, t1, t0
+; RV32IMZVBC-NEXT:    sw t1, 156(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a7, a1, 11
+; RV32IMZVBC-NEXT:    srli t0, a0, 21
+; RV32IMZVBC-NEXT:    or t6, t0, a7
+; RV32IMZVBC-NEXT:    sw t6, 148(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a7, t5, 21
+; RV32IMZVBC-NEXT:    srai a2, a7, 31
+; RV32IMZVBC-NEXT:    sw a2, 260(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a7, t5, 20
+; RV32IMZVBC-NEXT:    srai t0, a7, 31
+; RV32IMZVBC-NEXT:    sw t0, 256(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a7, a2, t1
+; RV32IMZVBC-NEXT:    xor a5, a5, a7
+; RV32IMZVBC-NEXT:    and a7, t0, t6
+; RV32IMZVBC-NEXT:    slli t0, a1, 12
+; RV32IMZVBC-NEXT:    srli t1, a0, 20
+; RV32IMZVBC-NEXT:    xor a5, a5, a7
+; RV32IMZVBC-NEXT:    or t1, t1, t0
+; RV32IMZVBC-NEXT:    sw t1, 140(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a7, a1, 13
+; RV32IMZVBC-NEXT:    srli t0, a0, 19
+; RV32IMZVBC-NEXT:    or t2, t0, a7
+; RV32IMZVBC-NEXT:    sw t2, 124(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a7, t5, 19
+; RV32IMZVBC-NEXT:    srai a2, a7, 31
+; RV32IMZVBC-NEXT:    sw a2, 252(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a7, t5, 18
+; RV32IMZVBC-NEXT:    srai t0, a7, 31
+; RV32IMZVBC-NEXT:    sw t0, 248(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a7, a2, t1
+; RV32IMZVBC-NEXT:    xor a5, a5, a7
+; RV32IMZVBC-NEXT:    and a7, t0, t2
+; RV32IMZVBC-NEXT:    xor a4, a6, a4
+; RV32IMZVBC-NEXT:    xor a5, a5, a7
+; RV32IMZVBC-NEXT:    xor a4, a4, a5
+; RV32IMZVBC-NEXT:    slli a5, a1, 14
+; RV32IMZVBC-NEXT:    srli a6, a0, 18
+; RV32IMZVBC-NEXT:    slli a7, a1, 15
+; RV32IMZVBC-NEXT:    srli t0, a0, 17
+; RV32IMZVBC-NEXT:    or t1, a6, a5
+; RV32IMZVBC-NEXT:    sw t1, 116(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    or a7, t0, a7
+; RV32IMZVBC-NEXT:    sw a7, 152(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a5, t5, 17
+; RV32IMZVBC-NEXT:    slli a6, t5, 16
+; RV32IMZVBC-NEXT:    srai a5, a5, 31
+; RV32IMZVBC-NEXT:    sw a5, 244(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    srai a2, a6, 31
+; RV32IMZVBC-NEXT:    sw a2, 240(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a5, a5, t1
+; RV32IMZVBC-NEXT:    and a6, a2, a7
+; RV32IMZVBC-NEXT:    srli a7, a0, 16
+; RV32IMZVBC-NEXT:    slli t0, a1, 16
 ; RV32IMZVBC-NEXT:    xor a5, a5, a6
 ; RV32IMZVBC-NEXT:    or t0, t0, a7
-; RV32IMZVBC-NEXT:    sw t0, 148(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a6, ra, 11
-; RV32IMZVBC-NEXT:    srli a7, a0, 21
-; RV32IMZVBC-NEXT:    or t5, a7, a6
-; RV32IMZVBC-NEXT:    sw t5, 140(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a6, t4, 21
-; RV32IMZVBC-NEXT:    srai a1, a6, 31
-; RV32IMZVBC-NEXT:    sw a1, 256(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a6, t4, 20
+; RV32IMZVBC-NEXT:    sw t0, 144(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    srli a6, a0, 15
+; RV32IMZVBC-NEXT:    slli a7, a1, 17
+; RV32IMZVBC-NEXT:    or t1, a7, a6
+; RV32IMZVBC-NEXT:    sw t1, 136(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a6, t5, 15
+; RV32IMZVBC-NEXT:    srai a2, a6, 31
+; RV32IMZVBC-NEXT:    sw a2, 236(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a6, t5, 14
 ; RV32IMZVBC-NEXT:    srai a7, a6, 31
-; RV32IMZVBC-NEXT:    sw a7, 252(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a6, a1, t0
+; RV32IMZVBC-NEXT:    sw a7, 232(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a6, a2, t0
 ; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    and a6, a7, t5
-; RV32IMZVBC-NEXT:    slli a7, ra, 12
-; RV32IMZVBC-NEXT:    srli t0, a0, 20
+; RV32IMZVBC-NEXT:    and a6, a7, t1
+; RV32IMZVBC-NEXT:    srli a7, a0, 14
+; RV32IMZVBC-NEXT:    slli t0, a1, 18
+; RV32IMZVBC-NEXT:    xor a5, a5, a6
+; RV32IMZVBC-NEXT:    or t0, t0, a7
+; RV32IMZVBC-NEXT:    sw t0, 120(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    srli a6, a0, 13
+; RV32IMZVBC-NEXT:    slli a7, a1, 19
+; RV32IMZVBC-NEXT:    or t1, a7, a6
+; RV32IMZVBC-NEXT:    sw t1, 112(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a6, t5, 13
+; RV32IMZVBC-NEXT:    srai a2, a6, 31
+; RV32IMZVBC-NEXT:    sw a2, 228(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a6, t5, 12
+; RV32IMZVBC-NEXT:    srai a7, a6, 31
+; RV32IMZVBC-NEXT:    sw a7, 224(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a6, a2, t0
+; RV32IMZVBC-NEXT:    xor a5, a5, a6
+; RV32IMZVBC-NEXT:    and a6, a7, t1
+; RV32IMZVBC-NEXT:    srli a7, a0, 12
+; RV32IMZVBC-NEXT:    slli t0, a1, 20
+; RV32IMZVBC-NEXT:    xor a5, a5, a6
+; RV32IMZVBC-NEXT:    or t0, t0, a7
+; RV32IMZVBC-NEXT:    sw t0, 164(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    srli a6, a0, 11
+; RV32IMZVBC-NEXT:    slli a7, a1, 21
+; RV32IMZVBC-NEXT:    or t1, a7, a6
+; RV32IMZVBC-NEXT:    sw t1, 160(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a6, t5, 11
+; RV32IMZVBC-NEXT:    srai a2, a6, 31
+; RV32IMZVBC-NEXT:    sw a2, 220(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a6, t5, 10
+; RV32IMZVBC-NEXT:    srai a7, a6, 31
+; RV32IMZVBC-NEXT:    sw a7, 216(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a6, a2, t0
+; RV32IMZVBC-NEXT:    xor a5, a5, a6
+; RV32IMZVBC-NEXT:    and a6, a7, t1
+; RV32IMZVBC-NEXT:    srli a7, a0, 10
+; RV32IMZVBC-NEXT:    slli t0, a1, 22
 ; RV32IMZVBC-NEXT:    xor a5, a5, a6
 ; RV32IMZVBC-NEXT:    or t0, t0, a7
 ; RV32IMZVBC-NEXT:    sw t0, 132(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a6, ra, 13
-; RV32IMZVBC-NEXT:    srli a7, a0, 19
+; RV32IMZVBC-NEXT:    srli a6, a0, 9
+; RV32IMZVBC-NEXT:    slli a7, a1, 23
 ; RV32IMZVBC-NEXT:    or t1, a7, a6
-; RV32IMZVBC-NEXT:    sw t1, 116(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a6, t4, 19
-; RV32IMZVBC-NEXT:    srai a1, a6, 31
-; RV32IMZVBC-NEXT:    sw a1, 248(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a6, t4, 18
+; RV32IMZVBC-NEXT:    sw t1, 128(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a6, t5, 9
+; RV32IMZVBC-NEXT:    srai a2, a6, 31
+; RV32IMZVBC-NEXT:    sw a2, 208(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a6, t5, 8
 ; RV32IMZVBC-NEXT:    srai a7, a6, 31
-; RV32IMZVBC-NEXT:    sw a7, 244(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a6, a1, t0
+; RV32IMZVBC-NEXT:    sw a7, 204(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a6, a2, t0
 ; RV32IMZVBC-NEXT:    xor a5, a5, a6
 ; RV32IMZVBC-NEXT:    and a6, a7, t1
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    xor a4, a5, a6
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    slli a4, ra, 14
-; RV32IMZVBC-NEXT:    srli a5, a0, 18
-; RV32IMZVBC-NEXT:    slli a6, ra, 15
-; RV32IMZVBC-NEXT:    srli a7, a0, 17
-; RV32IMZVBC-NEXT:    or t0, a5, a4
-; RV32IMZVBC-NEXT:    sw t0, 108(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    or a1, a7, a6
-; RV32IMZVBC-NEXT:    sw a1, 144(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a4, t4, 17
-; RV32IMZVBC-NEXT:    slli a5, t4, 16
-; RV32IMZVBC-NEXT:    srai a4, a4, 31
-; RV32IMZVBC-NEXT:    sw a4, 240(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    srai a5, a5, 31
-; RV32IMZVBC-NEXT:    sw a5, 236(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a4, a4, t0
-; RV32IMZVBC-NEXT:    and a5, a5, a1
-; RV32IMZVBC-NEXT:    srli a6, a0, 16
-; RV32IMZVBC-NEXT:    slli a7, ra, 16
-; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    or a7, a7, a6
-; RV32IMZVBC-NEXT:    sw a7, 136(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    srli a5, a0, 15
-; RV32IMZVBC-NEXT:    slli a6, ra, 17
-; RV32IMZVBC-NEXT:    or t0, a6, a5
-; RV32IMZVBC-NEXT:    sw t0, 128(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a5, t4, 15
-; RV32IMZVBC-NEXT:    srai a1, a5, 31
-; RV32IMZVBC-NEXT:    sw a1, 232(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a5, t4, 14
-; RV32IMZVBC-NEXT:    srai a6, a5, 31
-; RV32IMZVBC-NEXT:    sw a6, 228(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a5, a1, a7
-; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    and a5, a6, t0
-; RV32IMZVBC-NEXT:    srli a6, a0, 14
-; RV32IMZVBC-NEXT:    slli a7, ra, 18
-; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    or a7, a7, a6
-; RV32IMZVBC-NEXT:    sw a7, 112(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    srli a5, a0, 13
-; RV32IMZVBC-NEXT:    slli a6, ra, 19
-; RV32IMZVBC-NEXT:    or t0, a6, a5
-; RV32IMZVBC-NEXT:    sw t0, 104(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a5, t4, 13
-; RV32IMZVBC-NEXT:    srai a1, a5, 31
-; RV32IMZVBC-NEXT:    sw a1, 224(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a5, t4, 12
-; RV32IMZVBC-NEXT:    srai a6, a5, 31
-; RV32IMZVBC-NEXT:    sw a6, 220(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a5, a1, a7
-; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    and a5, a6, t0
-; RV32IMZVBC-NEXT:    srli a6, a0, 12
-; RV32IMZVBC-NEXT:    slli a7, ra, 20
-; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    or a7, a7, a6
-; RV32IMZVBC-NEXT:    sw a7, 160(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    srli a5, a0, 11
-; RV32IMZVBC-NEXT:    slli a6, ra, 21
-; RV32IMZVBC-NEXT:    or t0, a6, a5
-; RV32IMZVBC-NEXT:    sw t0, 156(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a5, t4, 11
-; RV32IMZVBC-NEXT:    srai a1, a5, 31
-; RV32IMZVBC-NEXT:    sw a1, 216(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a5, t4, 10
-; RV32IMZVBC-NEXT:    srai a6, a5, 31
-; RV32IMZVBC-NEXT:    sw a6, 212(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a5, a1, a7
-; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    and a5, a6, t0
-; RV32IMZVBC-NEXT:    srli a6, a0, 10
-; RV32IMZVBC-NEXT:    slli a7, ra, 22
-; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    or a7, a7, a6
-; RV32IMZVBC-NEXT:    sw a7, 124(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    srli a5, a0, 9
-; RV32IMZVBC-NEXT:    slli a6, ra, 23
-; RV32IMZVBC-NEXT:    or t0, a6, a5
-; RV32IMZVBC-NEXT:    sw t0, 120(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a5, t4, 9
-; RV32IMZVBC-NEXT:    srai a1, a5, 31
-; RV32IMZVBC-NEXT:    sw a1, 204(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a5, t4, 8
-; RV32IMZVBC-NEXT:    srai a6, a5, 31
-; RV32IMZVBC-NEXT:    sw a6, 200(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a5, a1, a7
-; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    and a5, a6, t0
-; RV32IMZVBC-NEXT:    slli a6, ra, 24
-; RV32IMZVBC-NEXT:    srli a7, a0, 8
-; RV32IMZVBC-NEXT:    xor a4, a4, a5
+; RV32IMZVBC-NEXT:    slli a7, a1, 24
+; RV32IMZVBC-NEXT:    srli t0, a0, 8
+; RV32IMZVBC-NEXT:    xor a5, a5, a6
+; RV32IMZVBC-NEXT:    or t3, t0, a7
+; RV32IMZVBC-NEXT:    srli a6, a0, 7
+; RV32IMZVBC-NEXT:    slli a7, a1, 25
 ; RV32IMZVBC-NEXT:    or t2, a7, a6
-; RV32IMZVBC-NEXT:    srli a5, a0, 7
-; RV32IMZVBC-NEXT:    slli a6, ra, 25
-; RV32IMZVBC-NEXT:    or t1, a6, a5
-; RV32IMZVBC-NEXT:    slli a5, t4, 7
-; RV32IMZVBC-NEXT:    srli a6, a0, 6
-; RV32IMZVBC-NEXT:    slli a7, ra, 26
-; RV32IMZVBC-NEXT:    or t5, a7, a6
-; RV32IMZVBC-NEXT:    srai a7, a5, 31
-; RV32IMZVBC-NEXT:    sw a7, 184(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a5, t4, 6
-; RV32IMZVBC-NEXT:    slli a6, t4, 5
-; RV32IMZVBC-NEXT:    srai t0, a5, 31
+; RV32IMZVBC-NEXT:    sw t2, 108(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a6, t5, 7
+; RV32IMZVBC-NEXT:    srli a7, a0, 6
+; RV32IMZVBC-NEXT:    slli t0, a1, 26
+; RV32IMZVBC-NEXT:    or t6, t0, a7
+; RV32IMZVBC-NEXT:    srai t0, a6, 31
+; RV32IMZVBC-NEXT:    sw t0, 188(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a6, t5, 6
+; RV32IMZVBC-NEXT:    slli a7, t5, 5
+; RV32IMZVBC-NEXT:    srai t1, a6, 31
+; RV32IMZVBC-NEXT:    sw t1, 184(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    srai a2, a7, 31
+; RV32IMZVBC-NEXT:    sw a2, 192(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a6, t0, t3
+; RV32IMZVBC-NEXT:    and a7, t1, t2
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    and a7, a2, t6
+; RV32IMZVBC-NEXT:    srli t0, a0, 5
+; RV32IMZVBC-NEXT:    slli t1, a1, 27
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    or s1, t1, t0
+; RV32IMZVBC-NEXT:    slli a7, a1, 28
+; RV32IMZVBC-NEXT:    srli t0, a0, 4
+; RV32IMZVBC-NEXT:    or t4, t0, a7
+; RV32IMZVBC-NEXT:    slli a7, t5, 4
+; RV32IMZVBC-NEXT:    srai t0, a7, 31
 ; RV32IMZVBC-NEXT:    sw t0, 180(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    srai a1, a6, 31
-; RV32IMZVBC-NEXT:    sw a1, 188(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a5, a7, t2
-; RV32IMZVBC-NEXT:    and a6, t0, t1
-; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    and a6, a1, t5
-; RV32IMZVBC-NEXT:    srli a7, a0, 5
-; RV32IMZVBC-NEXT:    slli t0, ra, 27
-; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    or s0, t0, a7
-; RV32IMZVBC-NEXT:    slli a6, ra, 28
-; RV32IMZVBC-NEXT:    srli a7, a0, 4
-; RV32IMZVBC-NEXT:    or t6, a7, a6
-; RV32IMZVBC-NEXT:    slli a6, t4, 4
-; RV32IMZVBC-NEXT:    srai a7, a6, 31
-; RV32IMZVBC-NEXT:    sw a7, 176(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a6, t4, 3
-; RV32IMZVBC-NEXT:    srai a1, a6, 31
-; RV32IMZVBC-NEXT:    sw a1, 196(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a6, a7, s0
-; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    and a6, a1, t6
-; RV32IMZVBC-NEXT:    srli a7, a0, 3
-; RV32IMZVBC-NEXT:    slli t0, ra, 29
-; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    or s1, t0, a7
-; RV32IMZVBC-NEXT:    srli a6, a0, 2
-; RV32IMZVBC-NEXT:    slli a7, ra, 30
-; RV32IMZVBC-NEXT:    or s3, a7, a6
-; RV32IMZVBC-NEXT:    slli a6, t4, 2
-; RV32IMZVBC-NEXT:    srai a7, a6, 31
-; RV32IMZVBC-NEXT:    sw a7, 192(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    slli a6, t4, 1
-; RV32IMZVBC-NEXT:    srai a1, a6, 31
-; RV32IMZVBC-NEXT:    sw a1, 208(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a6, a7, s1
-; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    and a6, a1, s3
-; RV32IMZVBC-NEXT:    srli a7, a0, 1
-; RV32IMZVBC-NEXT:    slli t0, ra, 31
-; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    or t0, t0, a7
-; RV32IMZVBC-NEXT:    srai a6, t4, 31
-; RV32IMZVBC-NEXT:    slli a7, a3, 31
-; RV32IMZVBC-NEXT:    and a6, a6, t0
+; RV32IMZVBC-NEXT:    slli a7, t5, 3
+; RV32IMZVBC-NEXT:    srai a2, a7, 31
+; RV32IMZVBC-NEXT:    sw a2, 200(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a7, t0, s1
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    and a7, a2, t4
+; RV32IMZVBC-NEXT:    srli t0, a0, 3
+; RV32IMZVBC-NEXT:    slli t1, a1, 29
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    or s3, t1, t0
+; RV32IMZVBC-NEXT:    srli a7, a0, 2
+; RV32IMZVBC-NEXT:    slli t0, a1, 30
+; RV32IMZVBC-NEXT:    or t2, t0, a7
+; RV32IMZVBC-NEXT:    slli a7, t5, 2
+; RV32IMZVBC-NEXT:    srai t0, a7, 31
+; RV32IMZVBC-NEXT:    sw t0, 196(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a7, t5, 1
+; RV32IMZVBC-NEXT:    srai a2, a7, 31
+; RV32IMZVBC-NEXT:    sw a2, 212(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a7, t0, s3
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    and a7, a2, t2
+; RV32IMZVBC-NEXT:    srli t0, a0, 1
+; RV32IMZVBC-NEXT:    slli t1, a1, 31
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    or t1, t1, t0
+; RV32IMZVBC-NEXT:    srai a7, t5, 31
+; RV32IMZVBC-NEXT:    slli t0, a3, 31
+; RV32IMZVBC-NEXT:    and a7, a7, t1
+; RV32IMZVBC-NEXT:    srai t0, t0, 31
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    and a7, t0, a0
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    slli a7, a3, 30
 ; RV32IMZVBC-NEXT:    srai a7, a7, 31
-; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    and a6, a7, a0
-; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    slli a6, a3, 30
+; RV32IMZVBC-NEXT:    slli s9, a0, 1
+; RV32IMZVBC-NEXT:    and a7, a7, s9
+; RV32IMZVBC-NEXT:    slli t0, a3, 29
+; RV32IMZVBC-NEXT:    srai t0, t0, 31
+; RV32IMZVBC-NEXT:    slli s10, a0, 2
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    and a7, t0, s10
+; RV32IMZVBC-NEXT:    xor a4, a4, a5
+; RV32IMZVBC-NEXT:    xor a5, a6, a7
+; RV32IMZVBC-NEXT:    xor a4, a4, a5
+; RV32IMZVBC-NEXT:    slli a5, a3, 28
+; RV32IMZVBC-NEXT:    slli a6, a3, 27
+; RV32IMZVBC-NEXT:    srai a5, a5, 31
 ; RV32IMZVBC-NEXT:    srai a6, a6, 31
-; RV32IMZVBC-NEXT:    slli s7, a0, 1
-; RV32IMZVBC-NEXT:    and a6, a6, s7
-; RV32IMZVBC-NEXT:    slli a7, a3, 29
+; RV32IMZVBC-NEXT:    slli a7, a0, 3
+; RV32IMZVBC-NEXT:    sw a7, 104(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli s11, a0, 4
+; RV32IMZVBC-NEXT:    and a5, a5, a7
+; RV32IMZVBC-NEXT:    and a6, a6, s11
+; RV32IMZVBC-NEXT:    xor a5, a5, a6
+; RV32IMZVBC-NEXT:    slli a6, a3, 26
+; RV32IMZVBC-NEXT:    srai a6, a6, 31
+; RV32IMZVBC-NEXT:    slli a2, a0, 5
+; RV32IMZVBC-NEXT:    sw a2, 100(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a6, a6, a2
+; RV32IMZVBC-NEXT:    slli a7, a3, 25
 ; RV32IMZVBC-NEXT:    srai a7, a7, 31
-; RV32IMZVBC-NEXT:    slli s8, a0, 2
+; RV32IMZVBC-NEXT:    slli a2, a0, 6
+; RV32IMZVBC-NEXT:    sw a2, 96(sp) # 4-byte Folded Spill
 ; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    and a6, a7, s8
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    xor a4, a5, a6
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    slli a4, a3, 28
-; RV32IMZVBC-NEXT:    slli a5, a3, 27
-; RV32IMZVBC-NEXT:    srai a4, a4, 31
-; RV32IMZVBC-NEXT:    srai a5, a5, 31
-; RV32IMZVBC-NEXT:    slli s10, a0, 3
-; RV32IMZVBC-NEXT:    slli s9, a0, 4
-; RV32IMZVBC-NEXT:    and a4, a4, s10
-; RV32IMZVBC-NEXT:    and a5, a5, s9
-; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    slli a5, a3, 26
-; RV32IMZVBC-NEXT:    srai a5, a5, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 5
-; RV32IMZVBC-NEXT:    sw a1, 96(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a5, a5, a1
-; RV32IMZVBC-NEXT:    slli a6, a3, 25
+; RV32IMZVBC-NEXT:    and a6, a7, a2
+; RV32IMZVBC-NEXT:    xor a5, a5, a6
+; RV32IMZVBC-NEXT:    slli a6, a3, 24
 ; RV32IMZVBC-NEXT:    srai a6, a6, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 6
-; RV32IMZVBC-NEXT:    sw a1, 92(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    and a5, a6, a1
-; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    slli a5, a3, 24
-; RV32IMZVBC-NEXT:    srai a5, a5, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 7
-; RV32IMZVBC-NEXT:    sw a1, 88(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a5, a5, a1
-; RV32IMZVBC-NEXT:    slli a6, a3, 23
-; RV32IMZVBC-NEXT:    srai a6, a6, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 8
-; RV32IMZVBC-NEXT:    sw a1, 84(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    and a5, a6, a1
-; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    slli a5, a3, 22
-; RV32IMZVBC-NEXT:    srai a5, a5, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 9
-; RV32IMZVBC-NEXT:    sw a1, 80(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a5, a5, a1
-; RV32IMZVBC-NEXT:    slli a6, a3, 21
-; RV32IMZVBC-NEXT:    srai a6, a6, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 10
-; RV32IMZVBC-NEXT:    sw a1, 72(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    and a5, a6, a1
-; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    slli a5, a3, 20
-; RV32IMZVBC-NEXT:    srai a5, a5, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 11
-; RV32IMZVBC-NEXT:    sw a1, 68(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a5, a5, a1
-; RV32IMZVBC-NEXT:    slli a6, a3, 19
-; RV32IMZVBC-NEXT:    srai a6, a6, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 12
-; RV32IMZVBC-NEXT:    sw a1, 64(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    and a5, a6, a1
-; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    slli a5, a3, 18
-; RV32IMZVBC-NEXT:    srai a5, a5, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 13
-; RV32IMZVBC-NEXT:    sw a1, 60(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a5, a5, a1
-; RV32IMZVBC-NEXT:    slli a6, a3, 17
-; RV32IMZVBC-NEXT:    srai a6, a6, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 14
-; RV32IMZVBC-NEXT:    sw a1, 56(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    and a5, a6, a1
-; RV32IMZVBC-NEXT:    xor a4, a4, a5
-; RV32IMZVBC-NEXT:    slli a5, a3, 16
-; RV32IMZVBC-NEXT:    srai a5, a5, 31
-; RV32IMZVBC-NEXT:    slli s4, a0, 15
-; RV32IMZVBC-NEXT:    and a5, a5, s4
-; RV32IMZVBC-NEXT:    slli a6, a3, 15
-; RV32IMZVBC-NEXT:    srai a6, a6, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 16
-; RV32IMZVBC-NEXT:    sw a1, 304(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a6, a6, a1
-; RV32IMZVBC-NEXT:    slli a7, a3, 14
+; RV32IMZVBC-NEXT:    slli a2, a0, 7
+; RV32IMZVBC-NEXT:    sw a2, 92(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a6, a6, a2
+; RV32IMZVBC-NEXT:    slli a7, a3, 23
 ; RV32IMZVBC-NEXT:    srai a7, a7, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 17
-; RV32IMZVBC-NEXT:    sw a1, 48(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a2, a0, 8
+; RV32IMZVBC-NEXT:    sw a2, 88(sp) # 4-byte Folded Spill
 ; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    and a6, a7, a1
+; RV32IMZVBC-NEXT:    and a6, a7, a2
 ; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    slli a6, a3, 13
+; RV32IMZVBC-NEXT:    slli a6, a3, 22
 ; RV32IMZVBC-NEXT:    srai a6, a6, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 18
-; RV32IMZVBC-NEXT:    sw a1, 44(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a6, a6, a1
-; RV32IMZVBC-NEXT:    slli a7, a3, 12
+; RV32IMZVBC-NEXT:    slli a2, a0, 9
+; RV32IMZVBC-NEXT:    sw a2, 84(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a6, a6, a2
+; RV32IMZVBC-NEXT:    slli a7, a3, 21
 ; RV32IMZVBC-NEXT:    srai a7, a7, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 19
-; RV32IMZVBC-NEXT:    sw a1, 40(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a2, a0, 10
+; RV32IMZVBC-NEXT:    sw a2, 76(sp) # 4-byte Folded Spill
 ; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    and a6, a7, a1
+; RV32IMZVBC-NEXT:    and a6, a7, a2
 ; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    slli a6, a3, 11
+; RV32IMZVBC-NEXT:    slli a6, a3, 20
 ; RV32IMZVBC-NEXT:    srai a6, a6, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 20
-; RV32IMZVBC-NEXT:    sw a1, 32(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a6, a6, a1
-; RV32IMZVBC-NEXT:    slli a7, a3, 10
+; RV32IMZVBC-NEXT:    slli a2, a0, 11
+; RV32IMZVBC-NEXT:    sw a2, 72(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a6, a6, a2
+; RV32IMZVBC-NEXT:    slli a7, a3, 19
 ; RV32IMZVBC-NEXT:    srai a7, a7, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 21
-; RV32IMZVBC-NEXT:    sw a1, 28(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a2, a0, 12
+; RV32IMZVBC-NEXT:    sw a2, 68(sp) # 4-byte Folded Spill
 ; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    and a6, a7, a1
+; RV32IMZVBC-NEXT:    and a6, a7, a2
 ; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    slli a6, a3, 9
+; RV32IMZVBC-NEXT:    slli a6, a3, 18
 ; RV32IMZVBC-NEXT:    srai a6, a6, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 22
-; RV32IMZVBC-NEXT:    sw a1, 308(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a6, a6, a1
-; RV32IMZVBC-NEXT:    slli a7, a3, 8
+; RV32IMZVBC-NEXT:    slli a2, a0, 13
+; RV32IMZVBC-NEXT:    sw a2, 64(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a6, a6, a2
+; RV32IMZVBC-NEXT:    slli a7, a3, 17
 ; RV32IMZVBC-NEXT:    srai a7, a7, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 23
-; RV32IMZVBC-NEXT:    sw a1, 312(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a2, a0, 14
+; RV32IMZVBC-NEXT:    sw a2, 60(sp) # 4-byte Folded Spill
 ; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    and a6, a7, a1
+; RV32IMZVBC-NEXT:    and a6, a7, a2
 ; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    slli a6, a3, 7
+; RV32IMZVBC-NEXT:    slli a6, a3, 16
 ; RV32IMZVBC-NEXT:    srai a6, a6, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 24
-; RV32IMZVBC-NEXT:    sw a1, 20(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a6, a6, a1
-; RV32IMZVBC-NEXT:    slli a7, a3, 6
+; RV32IMZVBC-NEXT:    slli s5, a0, 15
+; RV32IMZVBC-NEXT:    and a6, a6, s5
+; RV32IMZVBC-NEXT:    slli a7, a3, 15
 ; RV32IMZVBC-NEXT:    srai a7, a7, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 25
-; RV32IMZVBC-NEXT:    sw a1, 8(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    and a6, a7, a1
-; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    slli a6, a3, 5
-; RV32IMZVBC-NEXT:    srai a6, a6, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 26
-; RV32IMZVBC-NEXT:    sw a1, 12(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a6, a6, a1
-; RV32IMZVBC-NEXT:    slli a7, a3, 4
-; RV32IMZVBC-NEXT:    srai s11, a7, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 27
-; RV32IMZVBC-NEXT:    sw a1, 16(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    xor a5, a5, a6
-; RV32IMZVBC-NEXT:    and a6, s11, a1
-; RV32IMZVBC-NEXT:    xor s11, a2, a4
-; RV32IMZVBC-NEXT:    xor a2, a5, a6
+; RV32IMZVBC-NEXT:    slli a2, a0, 16
+; RV32IMZVBC-NEXT:    sw a2, 52(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a7, a7, a2
+; RV32IMZVBC-NEXT:    slli t0, a3, 14
+; RV32IMZVBC-NEXT:    srai t0, t0, 31
+; RV32IMZVBC-NEXT:    slli a2, a0, 17
+; RV32IMZVBC-NEXT:    sw a2, 48(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    and a7, t0, a2
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    slli a7, a3, 13
+; RV32IMZVBC-NEXT:    srai a7, a7, 31
+; RV32IMZVBC-NEXT:    slli a2, a0, 18
+; RV32IMZVBC-NEXT:    sw a2, 44(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a7, a7, a2
+; RV32IMZVBC-NEXT:    slli t0, a3, 12
+; RV32IMZVBC-NEXT:    srai t0, t0, 31
+; RV32IMZVBC-NEXT:    slli a2, a0, 19
+; RV32IMZVBC-NEXT:    sw a2, 36(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    and a7, t0, a2
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    slli a7, a3, 11
+; RV32IMZVBC-NEXT:    srai a7, a7, 31
+; RV32IMZVBC-NEXT:    slli a2, a0, 20
+; RV32IMZVBC-NEXT:    sw a2, 32(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a7, a7, a2
+; RV32IMZVBC-NEXT:    slli t0, a3, 10
+; RV32IMZVBC-NEXT:    srai t0, t0, 31
+; RV32IMZVBC-NEXT:    slli a2, a0, 21
+; RV32IMZVBC-NEXT:    sw a2, 28(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    and a7, t0, a2
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    slli a7, a3, 9
+; RV32IMZVBC-NEXT:    srai a7, a7, 31
+; RV32IMZVBC-NEXT:    slli a2, a0, 22
+; RV32IMZVBC-NEXT:    sw a2, 308(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a7, a7, a2
+; RV32IMZVBC-NEXT:    slli t0, a3, 8
+; RV32IMZVBC-NEXT:    srai t0, t0, 31
+; RV32IMZVBC-NEXT:    slli a2, a0, 23
+; RV32IMZVBC-NEXT:    sw a2, 312(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    and a7, t0, a2
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    slli a7, a3, 7
+; RV32IMZVBC-NEXT:    srai a7, a7, 31
+; RV32IMZVBC-NEXT:    slli a2, a0, 24
+; RV32IMZVBC-NEXT:    sw a2, 20(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a7, a7, a2
+; RV32IMZVBC-NEXT:    slli t0, a3, 6
+; RV32IMZVBC-NEXT:    srai t0, t0, 31
+; RV32IMZVBC-NEXT:    slli a2, a0, 25
+; RV32IMZVBC-NEXT:    sw a2, 8(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    and a7, t0, a2
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    slli a7, a3, 5
+; RV32IMZVBC-NEXT:    srai a7, a7, 31
+; RV32IMZVBC-NEXT:    slli a2, a0, 26
+; RV32IMZVBC-NEXT:    sw a2, 12(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a7, a7, a2
+; RV32IMZVBC-NEXT:    slli t0, a3, 4
+; RV32IMZVBC-NEXT:    srai ra, t0, 31
+; RV32IMZVBC-NEXT:    slli a2, a0, 27
+; RV32IMZVBC-NEXT:    sw a2, 16(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    xor a6, a6, a7
+; RV32IMZVBC-NEXT:    and a7, ra, a2
+; RV32IMZVBC-NEXT:    xor ra, a4, a5
+; RV32IMZVBC-NEXT:    xor a7, a6, a7
 ; RV32IMZVBC-NEXT:    slli a4, a3, 3
 ; RV32IMZVBC-NEXT:    slli a5, a3, 2
 ; RV32IMZVBC-NEXT:    srai a4, a4, 31
 ; RV32IMZVBC-NEXT:    srai a5, a5, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 28
-; RV32IMZVBC-NEXT:    sw a1, 24(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    slli a2, a0, 28
+; RV32IMZVBC-NEXT:    sw a2, 24(sp) # 4-byte Folded Spill
 ; RV32IMZVBC-NEXT:    slli a6, a0, 29
-; RV32IMZVBC-NEXT:    sw a6, 36(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a4, a4, a1
+; RV32IMZVBC-NEXT:    sw a6, 40(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a4, a4, a2
 ; RV32IMZVBC-NEXT:    and a5, a5, a6
 ; RV32IMZVBC-NEXT:    xor a4, a4, a5
 ; RV32IMZVBC-NEXT:    slli a5, a3, 1
 ; RV32IMZVBC-NEXT:    srai a6, a5, 31
-; RV32IMZVBC-NEXT:    slli a1, a0, 30
-; RV32IMZVBC-NEXT:    sw a1, 52(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    and a1, a6, a1
+; RV32IMZVBC-NEXT:    slli a2, a0, 30
+; RV32IMZVBC-NEXT:    sw a2, 56(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    and a2, a6, a2
 ; RV32IMZVBC-NEXT:    slli a5, a0, 31
-; RV32IMZVBC-NEXT:    sw a5, 76(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    xor a1, a4, a1
+; RV32IMZVBC-NEXT:    sw a5, 80(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    xor a2, a4, a2
 ; RV32IMZVBC-NEXT:    and a3, a3, a5
-; RV32IMZVBC-NEXT:    xor a2, s11, a2
-; RV32IMZVBC-NEXT:    sw a2, 4(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    xor a1, a1, a3
-; RV32IMZVBC-NEXT:    sw a1, 0(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    lw a1, 364(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a2, a1, s5
-; RV32IMZVBC-NEXT:    lw a1, 360(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a3, a1, ra
-; RV32IMZVBC-NEXT:    lw a1, 356(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, s6
-; RV32IMZVBC-NEXT:    lw a1, 352(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, a1, t3
-; RV32IMZVBC-NEXT:    xor a2, a3, a2
-; RV32IMZVBC-NEXT:    xor a3, a4, ra
-; RV32IMZVBC-NEXT:    lw a4, 172(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a1, 348(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, a4
-; RV32IMZVBC-NEXT:    lw a5, 152(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a1, 344(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, a1, a5
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw t3, 164(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a1, 340(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, a1, t3
+; RV32IMZVBC-NEXT:    xor a4, ra, a7
+; RV32IMZVBC-NEXT:    sw a4, 4(sp) # 4-byte Folded Spill
 ; RV32IMZVBC-NEXT:    xor a2, a2, a3
-; RV32IMZVBC-NEXT:    xor a3, a4, ra
-; RV32IMZVBC-NEXT:    lw a4, 168(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a1, 336(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, a4
-; RV32IMZVBC-NEXT:    lw a1, 332(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, a1, s2
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw a1, 328(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a5, 100(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, a1, a5
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw a5, 148(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a1, 324(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, a1, a5
-; RV32IMZVBC-NEXT:    xor a2, a2, a3
-; RV32IMZVBC-NEXT:    xor a3, a4, ra
-; RV32IMZVBC-NEXT:    lw a1, 140(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a4, 320(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a4, a1
-; RV32IMZVBC-NEXT:    lw a1, 132(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a5, 316(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, a5, a1
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw a1, 116(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a5, 400(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, a5, a1
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw a1, 108(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a5, 396(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, a5, a1
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw a5, 144(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a1, 392(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, a1, a5
-; RV32IMZVBC-NEXT:    xor a2, a2, a3
-; RV32IMZVBC-NEXT:    xor a3, a4, ra
-; RV32IMZVBC-NEXT:    lw a4, 388(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a1, 136(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a4, a1
-; RV32IMZVBC-NEXT:    lw a1, 384(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a5, 128(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, a1, a5
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw a1, 380(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a5, 112(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, a1, a5
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw a1, 376(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a5, 104(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, a1, a5
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw s11, 160(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a1, 372(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, a1, s11
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 156(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a1, 368(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, a1, ra
-; RV32IMZVBC-NEXT:    xor a2, a2, a3
-; RV32IMZVBC-NEXT:    xor a3, a4, ra
-; RV32IMZVBC-NEXT:    lw a4, 440(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a1, 124(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a4, a1
-; RV32IMZVBC-NEXT:    lw ra, 436(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a1, 120(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, a1
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 432(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, t2
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 428(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, t1
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 424(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, t5
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 420(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, s0
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 416(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, t6
-; RV32IMZVBC-NEXT:    xor a2, a2, a3
-; RV32IMZVBC-NEXT:    xor a3, a4, ra
-; RV32IMZVBC-NEXT:    lw a4, 412(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a4, s1
-; RV32IMZVBC-NEXT:    lw ra, 408(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, s3
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 404(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, t0
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 296(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, a0
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 292(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    mv a1, s7
-; RV32IMZVBC-NEXT:    and ra, ra, s7
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 288(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    mv a6, s8
-; RV32IMZVBC-NEXT:    and ra, ra, s8
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 284(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    mv a5, s10
-; RV32IMZVBC-NEXT:    and ra, ra, s10
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 280(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    mv t1, s9
-; RV32IMZVBC-NEXT:    and ra, ra, s9
-; RV32IMZVBC-NEXT:    xor a2, a2, a3
-; RV32IMZVBC-NEXT:    xor a3, a4, ra
-; RV32IMZVBC-NEXT:    lw a4, 276(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a7, 96(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a4, a7
-; RV32IMZVBC-NEXT:    lw ra, 268(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw t0, 92(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, t0
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 272(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw s1, 88(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, s1
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 264(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw t2, 84(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, t2
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 260(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw t3, 80(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, t3
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 256(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw t5, 72(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, t5
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 252(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw s10, 68(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, s10
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 248(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw s7, 64(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, s7
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 244(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw s8, 60(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, s8
-; RV32IMZVBC-NEXT:    xor a2, a2, a3
-; RV32IMZVBC-NEXT:    xor a3, a4, ra
-; RV32IMZVBC-NEXT:    lw a4, 240(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw s2, 56(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a4, s2
-; RV32IMZVBC-NEXT:    lw ra, 236(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, s4
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 232(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw t6, 304(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, t6
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 228(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw s9, 48(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, s9
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 224(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw t6, 44(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, t6
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 220(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw s0, 40(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, s0
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 216(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw s3, 32(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, s3
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 212(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw s6, 28(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, s6
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 204(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw s11, 308(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, s11
-; RV32IMZVBC-NEXT:    xor a4, a4, ra
-; RV32IMZVBC-NEXT:    lw ra, 200(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw s11, 312(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and ra, ra, s11
-; RV32IMZVBC-NEXT:    xor a2, a2, a3
-; RV32IMZVBC-NEXT:    xor a3, a4, ra
-; RV32IMZVBC-NEXT:    lw a4, 4(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw s5, 0(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    xor a4, a4, s5
-; RV32IMZVBC-NEXT:    sw a4, 296(sp) # 4-byte Folded Spill
-; RV32IMZVBC-NEXT:    xor ra, a2, a3
+; RV32IMZVBC-NEXT:    sw a2, 0(sp) # 4-byte Folded Spill
 ; RV32IMZVBC-NEXT:    lw a2, 364(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a2, a2, a1
-; RV32IMZVBC-NEXT:    lw a1, 360(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a0, a1, a0
-; RV32IMZVBC-NEXT:    lw a1, 184(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw s11, 20(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a3, a1, s11
-; RV32IMZVBC-NEXT:    lw a1, 180(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw s5, 8(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, s5
+; RV32IMZVBC-NEXT:    and a1, a2, a1
+; RV32IMZVBC-NEXT:    lw a2, 360(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a3, a2, s6
+; RV32IMZVBC-NEXT:    lw a2, 356(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a4, a2, s8
+; RV32IMZVBC-NEXT:    lw a2, 352(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, s7
+; RV32IMZVBC-NEXT:    xor a1, a1, a3
+; RV32IMZVBC-NEXT:    xor a3, a4, a7
+; RV32IMZVBC-NEXT:    lw a4, 176(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a2, 348(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a4, a2, a4
+; RV32IMZVBC-NEXT:    lw a2, 344(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, s4
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 168(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a2, 340(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, a7
+; RV32IMZVBC-NEXT:    xor a1, a1, a3
+; RV32IMZVBC-NEXT:    xor a3, a4, a7
+; RV32IMZVBC-NEXT:    lw a4, 172(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a2, 336(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a4, a2, a4
+; RV32IMZVBC-NEXT:    lw a2, 332(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, s2
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a2, 328(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, s0
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a5, 156(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a2, 324(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, a5
+; RV32IMZVBC-NEXT:    xor a1, a1, a3
+; RV32IMZVBC-NEXT:    xor a3, a4, a7
+; RV32IMZVBC-NEXT:    lw a2, 148(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a4, 320(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a4, a4, a2
+; RV32IMZVBC-NEXT:    lw a2, 140(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a5, 316(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a5, a2
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a2, 124(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a5, 400(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a5, a2
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a2, 116(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a5, 396(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a5, a2
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a5, 152(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a2, 392(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, a5
+; RV32IMZVBC-NEXT:    xor a1, a1, a3
+; RV32IMZVBC-NEXT:    xor a3, a4, a7
+; RV32IMZVBC-NEXT:    lw a4, 388(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a2, 144(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a4, a4, a2
+; RV32IMZVBC-NEXT:    lw a2, 384(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a5, 136(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, a5
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a2, 380(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a5, 120(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, a5
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a2, 376(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a5, 112(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, a5
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 164(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a2, 372(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, a7
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 160(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a2, 368(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, a7
+; RV32IMZVBC-NEXT:    xor a1, a1, a3
+; RV32IMZVBC-NEXT:    xor a3, a4, a7
+; RV32IMZVBC-NEXT:    lw a4, 440(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a2, 132(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a4, a4, a2
+; RV32IMZVBC-NEXT:    lw a7, 436(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a2, 128(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, a2
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 432(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, t3
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 428(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a2, 108(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, a2
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 424(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, t6
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 420(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, s1
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 416(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, t4
+; RV32IMZVBC-NEXT:    xor a1, a1, a3
+; RV32IMZVBC-NEXT:    xor a3, a4, a7
+; RV32IMZVBC-NEXT:    lw a4, 412(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a4, a4, s3
+; RV32IMZVBC-NEXT:    lw a7, 408(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, t2
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 404(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, t1
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 300(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, a0
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 296(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    mv a2, s9
+; RV32IMZVBC-NEXT:    and a7, a7, s9
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 292(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    mv a6, s10
+; RV32IMZVBC-NEXT:    and a7, a7, s10
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 288(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a5, 104(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, a5
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 284(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    mv t2, s11
+; RV32IMZVBC-NEXT:    and a7, a7, s11
+; RV32IMZVBC-NEXT:    xor a1, a1, a3
+; RV32IMZVBC-NEXT:    xor a3, a4, a7
+; RV32IMZVBC-NEXT:    lw a4, 280(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw t0, 100(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a4, a4, t0
+; RV32IMZVBC-NEXT:    lw a7, 272(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw t1, 96(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, t1
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 276(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw s1, 92(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, s1
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 268(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw t3, 88(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, t3
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 264(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw t4, 84(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, t4
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 260(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw t6, 76(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, t6
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 256(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw s4, 72(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, s4
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 252(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw s0, 68(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, s0
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 248(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw s3, 64(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, s3
+; RV32IMZVBC-NEXT:    xor a1, a1, a3
+; RV32IMZVBC-NEXT:    xor a3, a4, a7
+; RV32IMZVBC-NEXT:    lw a4, 244(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw s2, 60(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a4, a4, s2
+; RV32IMZVBC-NEXT:    lw a7, 240(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, s5
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 236(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw s11, 52(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, s11
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 232(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw s6, 48(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, s6
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 228(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw s7, 44(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, s7
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 224(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw s8, 36(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, s8
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 220(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw s9, 32(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, s9
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 216(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw s10, 28(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, s10
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 208(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw ra, 308(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, ra
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a7, 204(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw ra, 312(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a7, ra
+; RV32IMZVBC-NEXT:    xor a3, a1, a3
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    lw a1, 4(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a7, 0(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    xor a1, a1, a7
+; RV32IMZVBC-NEXT:    sw a1, 300(sp) # 4-byte Folded Spill
 ; RV32IMZVBC-NEXT:    xor a3, a3, a4
-; RV32IMZVBC-NEXT:    xor a0, a0, a2
-; RV32IMZVBC-NEXT:    lw a1, 356(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a2, a1, a6
-; RV32IMZVBC-NEXT:    lw a4, 352(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a4, a5
+; RV32IMZVBC-NEXT:    sw a3, 296(sp) # 4-byte Folded Spill
+; RV32IMZVBC-NEXT:    lw a3, 360(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a3, a3, a2
+; RV32IMZVBC-NEXT:    lw a2, 364(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a0, a2, a0
+; RV32IMZVBC-NEXT:    lw a2, 188(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw ra, 20(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a4, a2, ra
+; RV32IMZVBC-NEXT:    lw a2, 184(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a1, 8(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, a1
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    xor a0, a0, a3
+; RV32IMZVBC-NEXT:    lw a2, 356(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a3, a2, a6
+; RV32IMZVBC-NEXT:    lw a2, 352(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, a5
+; RV32IMZVBC-NEXT:    xor a3, a3, a7
+; RV32IMZVBC-NEXT:    lw a2, 192(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a6, 12(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, a6
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    xor a0, a0, a3
+; RV32IMZVBC-NEXT:    lw a2, 348(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a3, a2, t2
+; RV32IMZVBC-NEXT:    lw a2, 344(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, t0
+; RV32IMZVBC-NEXT:    xor a3, a3, a7
+; RV32IMZVBC-NEXT:    lw a2, 340(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, t1
+; RV32IMZVBC-NEXT:    xor a3, a3, a7
+; RV32IMZVBC-NEXT:    lw a2, 180(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw t0, 16(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, t0
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    xor a0, a0, a3
+; RV32IMZVBC-NEXT:    lw a3, 336(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a3, a3, s1
+; RV32IMZVBC-NEXT:    lw a2, 332(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, t3
+; RV32IMZVBC-NEXT:    xor a3, a3, a7
+; RV32IMZVBC-NEXT:    lw a2, 328(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, t4
+; RV32IMZVBC-NEXT:    xor a3, a3, a7
+; RV32IMZVBC-NEXT:    lw a2, 324(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, t6
+; RV32IMZVBC-NEXT:    xor a3, a3, a7
+; RV32IMZVBC-NEXT:    lw a2, 200(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw t1, 24(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, t1
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    xor a0, a0, a3
+; RV32IMZVBC-NEXT:    lw a3, 320(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a3, a3, s4
+; RV32IMZVBC-NEXT:    lw a2, 316(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, s0
+; RV32IMZVBC-NEXT:    xor a3, a3, a7
+; RV32IMZVBC-NEXT:    lw a2, 400(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, s3
+; RV32IMZVBC-NEXT:    xor a3, a3, a7
+; RV32IMZVBC-NEXT:    lw a2, 396(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, s2
+; RV32IMZVBC-NEXT:    xor a3, a3, a7
+; RV32IMZVBC-NEXT:    lw a2, 392(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, s5
+; RV32IMZVBC-NEXT:    xor a3, a3, a7
+; RV32IMZVBC-NEXT:    lw a2, 196(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw t2, 40(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, t2
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    xor a0, a0, a3
+; RV32IMZVBC-NEXT:    lw a2, 388(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a3, a2, s11
+; RV32IMZVBC-NEXT:    lw a2, 384(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, s6
+; RV32IMZVBC-NEXT:    xor a3, a3, a7
+; RV32IMZVBC-NEXT:    lw a2, 380(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, s7
+; RV32IMZVBC-NEXT:    xor a3, a3, a7
+; RV32IMZVBC-NEXT:    lw a2, 376(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, s8
+; RV32IMZVBC-NEXT:    xor a3, a3, a7
+; RV32IMZVBC-NEXT:    lw a2, 372(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, s9
+; RV32IMZVBC-NEXT:    xor a3, a3, a7
+; RV32IMZVBC-NEXT:    lw a2, 368(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, s10
+; RV32IMZVBC-NEXT:    xor a3, a3, a7
+; RV32IMZVBC-NEXT:    lw a2, 212(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw t3, 56(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, t3
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    xor a0, a0, a3
+; RV32IMZVBC-NEXT:    lw a2, 440(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a3, 308(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a3, a2, a3
+; RV32IMZVBC-NEXT:    lw a2, 436(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a5, 312(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, a5
+; RV32IMZVBC-NEXT:    xor a3, a3, a7
+; RV32IMZVBC-NEXT:    lw a2, 432(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, ra
+; RV32IMZVBC-NEXT:    xor a3, a3, a7
+; RV32IMZVBC-NEXT:    lw a2, 428(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, a1
+; RV32IMZVBC-NEXT:    xor a3, a3, a7
+; RV32IMZVBC-NEXT:    lw a2, 424(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, a6
+; RV32IMZVBC-NEXT:    xor a3, a3, a7
+; RV32IMZVBC-NEXT:    lw a2, 420(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, t0
+; RV32IMZVBC-NEXT:    xor a3, a3, a7
+; RV32IMZVBC-NEXT:    lw a2, 416(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, a2, t1
+; RV32IMZVBC-NEXT:    lw a2, 412(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and t0, a2, t2
+; RV32IMZVBC-NEXT:    lw a2, 408(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a5, a2, t3
+; RV32IMZVBC-NEXT:    xor a3, a3, a7
+; RV32IMZVBC-NEXT:    xor a5, t0, a5
+; RV32IMZVBC-NEXT:    lw a1, 80(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a7, t5, a1
+; RV32IMZVBC-NEXT:    lw a2, 404(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    and a6, a2, a1
+; RV32IMZVBC-NEXT:    xor a0, a0, a3
+; RV32IMZVBC-NEXT:    xor a3, a5, a6
+; RV32IMZVBC-NEXT:    xor a4, a4, a7
+; RV32IMZVBC-NEXT:    xor a0, a0, a3
+; RV32IMZVBC-NEXT:    lw a2, 296(sp) # 4-byte Folded Reload
 ; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    lw a1, 188(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a5, 12(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, a5
-; RV32IMZVBC-NEXT:    xor a3, a3, a4
-; RV32IMZVBC-NEXT:    xor a0, a0, a2
-; RV32IMZVBC-NEXT:    lw a1, 348(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a2, a1, t1
-; RV32IMZVBC-NEXT:    lw a1, 344(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, a7
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    lw a1, 340(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, t0
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    lw a1, 176(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a6, 16(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, a6
-; RV32IMZVBC-NEXT:    xor a3, a3, a4
-; RV32IMZVBC-NEXT:    xor a0, a0, a2
-; RV32IMZVBC-NEXT:    lw a1, 336(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a2, a1, s1
-; RV32IMZVBC-NEXT:    lw a1, 332(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, t2
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    lw a1, 328(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, t3
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    lw a1, 324(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, t5
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    lw a1, 196(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a7, 24(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, a7
-; RV32IMZVBC-NEXT:    xor a3, a3, a4
-; RV32IMZVBC-NEXT:    xor a0, a0, a2
-; RV32IMZVBC-NEXT:    lw a1, 320(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a2, a1, s10
-; RV32IMZVBC-NEXT:    lw a1, 316(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, s7
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    lw a1, 400(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, s8
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    lw a1, 396(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, s2
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    lw a1, 392(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, s4
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    lw a1, 192(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw t0, 36(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, t0
-; RV32IMZVBC-NEXT:    xor a3, a3, a4
-; RV32IMZVBC-NEXT:    xor a0, a0, a2
-; RV32IMZVBC-NEXT:    lw a1, 388(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a2, 304(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a2, a1, a2
-; RV32IMZVBC-NEXT:    lw a1, 384(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, s9
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    lw a1, 380(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, t6
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    lw a1, 376(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, s0
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    lw a1, 372(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, s3
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    lw a1, 368(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, s6
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    lw a1, 208(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw t1, 52(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, t1
-; RV32IMZVBC-NEXT:    xor a3, a3, a4
-; RV32IMZVBC-NEXT:    xor a0, a0, a2
-; RV32IMZVBC-NEXT:    lw a1, 440(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a2, 308(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a2, a1, a2
-; RV32IMZVBC-NEXT:    lw a1, 436(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    lw a4, 312(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, a4
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    lw a1, 432(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, s11
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    lw a1, 428(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, s5
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    lw a1, 424(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, a5
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    lw a1, 420(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, a6
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    lw a1, 416(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a4, a1, a7
-; RV32IMZVBC-NEXT:    lw a1, 412(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a7, a1, t0
-; RV32IMZVBC-NEXT:    lw a1, 408(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a5, a1, t1
-; RV32IMZVBC-NEXT:    xor a2, a2, a4
-; RV32IMZVBC-NEXT:    xor a4, a7, a5
-; RV32IMZVBC-NEXT:    lw a6, 76(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a5, t4, a6
-; RV32IMZVBC-NEXT:    lw a1, 404(sp) # 4-byte Folded Reload
-; RV32IMZVBC-NEXT:    and a6, a1, a6
-; RV32IMZVBC-NEXT:    xor a0, a0, a2
-; RV32IMZVBC-NEXT:    xor a2, a4, a6
-; RV32IMZVBC-NEXT:    xor a3, a3, a5
-; RV32IMZVBC-NEXT:    xor a0, a0, a2
-; RV32IMZVBC-NEXT:    xor a2, ra, a3
-; RV32IMZVBC-NEXT:    lw a3, 300(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a3, 304(sp) # 4-byte Folded Reload
 ; RV32IMZVBC-NEXT:    sw a0, 0(a3)
 ; RV32IMZVBC-NEXT:    sw a2, 4(a3)
-; RV32IMZVBC-NEXT:    lw a0, 296(sp) # 4-byte Folded Reload
+; RV32IMZVBC-NEXT:    lw a0, 300(sp) # 4-byte Folded Reload
 ; RV32IMZVBC-NEXT:    sw a0, 8(a3)
 ; RV32IMZVBC-NEXT:    lw ra, 492(sp) # 4-byte Folded Reload
 ; RV32IMZVBC-NEXT:    lw s0, 488(sp) # 4-byte Folded Reload
