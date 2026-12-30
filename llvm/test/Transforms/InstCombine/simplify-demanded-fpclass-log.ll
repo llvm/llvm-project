@@ -510,7 +510,7 @@ define nofpclass(nan inf pzero norm) ppc_fp128 @ret__nzero_sub__log_select__pnor
 ; CHECK-LABEL: define nofpclass(nan inf pzero norm) ppc_fp128 @ret__nzero_sub__log_select__pnorm__unknown_ppcf128(
 ; CHECK-SAME: i1 [[COND:%.*]], ppc_fp128 nofpclass(nan inf zero sub nnorm) [[MUST_BE_PNORM:%.*]], ppc_fp128 [[UNKNOWN:%.*]]) {
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], ppc_fp128 [[MUST_BE_PNORM]], ppc_fp128 [[UNKNOWN]]
-; CHECK-NEXT:    [[RESULT:%.*]] = call ppc_fp128 @llvm.log.ppcf128(ppc_fp128 [[SELECT]])
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan ninf ppc_fp128 @llvm.log.ppcf128(ppc_fp128 [[SELECT]])
 ; CHECK-NEXT:    ret ppc_fp128 [[RESULT]]
 ;
   %select = select i1 %cond, ppc_fp128 %must.be.pnorm, ppc_fp128 %unknown
@@ -524,7 +524,7 @@ define nofpclass(nan inf pzero norm) ppc_fp128 @ret__nzero_sub__log_select__psub
 ; CHECK-LABEL: define nofpclass(nan inf pzero norm) ppc_fp128 @ret__nzero_sub__log_select__psub__unknown_ppcf128(
 ; CHECK-SAME: i1 [[COND:%.*]], ppc_fp128 nofpclass(nan inf zero nsub norm) [[MUST_BE_PSUB:%.*]], ppc_fp128 [[UNKNOWN:%.*]]) {
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], ppc_fp128 [[MUST_BE_PSUB]], ppc_fp128 [[UNKNOWN]]
-; CHECK-NEXT:    [[RESULT:%.*]] = call ppc_fp128 @llvm.log.ppcf128(ppc_fp128 [[SELECT]])
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan ninf ppc_fp128 @llvm.log.ppcf128(ppc_fp128 [[SELECT]])
 ; CHECK-NEXT:    ret ppc_fp128 [[RESULT]]
 ;
   %select = select i1 %cond, ppc_fp128 %must.be.psub, ppc_fp128 %unknown
@@ -538,7 +538,7 @@ define nofpclass(nan inf zero sub nnorm) ppc_fp128 @ret__pnorm__log__must_demand
 ; CHECK-SAME: i1 [[COND:%.*]], ppc_fp128 [[UNKNOWN:%.*]]) {
 ; CHECK-NEXT:    [[PSUB:%.*]] = call ppc_fp128 @returns_psub_ppcf128()
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], ppc_fp128 [[PSUB]], ppc_fp128 [[UNKNOWN]]
-; CHECK-NEXT:    [[RESULT:%.*]] = call ppc_fp128 @llvm.log.ppcf128(ppc_fp128 [[SELECT]])
+; CHECK-NEXT:    [[RESULT:%.*]] = call nnan ninf ppc_fp128 @llvm.log.ppcf128(ppc_fp128 [[SELECT]])
 ; CHECK-NEXT:    ret ppc_fp128 [[RESULT]]
 ;
   %psub = call ppc_fp128 @returns_psub_ppcf128()

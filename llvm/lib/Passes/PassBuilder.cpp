@@ -86,6 +86,8 @@
 #include "llvm/CodeGen/AssignmentTrackingAnalysis.h"
 #include "llvm/CodeGen/AtomicExpand.h"
 #include "llvm/CodeGen/BBSections.h"
+#include "llvm/CodeGen/BasicBlockMatchingAndInference.h"
+#include "llvm/CodeGen/BasicBlockPathCloning.h"
 #include "llvm/CodeGen/BasicBlockSectionsProfileReader.h"
 #include "llvm/CodeGen/BranchFoldingPass.h"
 #include "llvm/CodeGen/BranchRelaxation.h"
@@ -1610,11 +1612,6 @@ Expected<bool> parseDependenceAnalysisPrinterOptions(StringRef Params) {
 Expected<bool> parseSeparateConstOffsetFromGEPPassOptions(StringRef Params) {
   return PassBuilder::parseSinglePassOption(Params, "lower-gep",
                                             "SeparateConstOffsetFromGEP");
-}
-
-Expected<bool> parseStructurizeCFGPassOptions(StringRef Params) {
-  return PassBuilder::parseSinglePassOption(Params, "skip-uniform-regions",
-                                            "StructurizeCFG");
 }
 
 Expected<bool> parseVectorCombinePassOptions(StringRef Params) {

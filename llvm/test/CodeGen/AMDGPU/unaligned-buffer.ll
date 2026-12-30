@@ -6,18 +6,6 @@
 ; FIXME: The loads/stores do not get split (extend amdgpu-lower-buffer-fat-pointers?).
 
 define amdgpu_ps void @split_underaligned_load(ptr addrspace(7) inreg %p, ptr addrspace(7) inreg %p2) #0 {
-; CHECK-LABEL: split_underaligned_load:
-; CHECK:       ; %bb.0: ; %entry
-; CHECK-NEXT:    v_mov_b32_e32 v0, s4
-; CHECK-NEXT:    v_mov_b32_e32 v2, s9
-; CHECK-NEXT:    s_mov_b32 s15, s8
-; CHECK-NEXT:    s_mov_b32 s14, s7
-; CHECK-NEXT:    s_mov_b32 s13, s6
-; CHECK-NEXT:    buffer_load_b64 v[0:1], v0, s[0:3], 0 offen
-; CHECK-NEXT:    s_mov_b32 s12, s5
-; CHECK-NEXT:    s_waitcnt vmcnt(0)
-; CHECK-NEXT:    buffer_store_b64 v[0:1], v2, s[12:15], 0 offen
-; CHECK-NEXT:    s_endpgm
 ; SDAG-LABEL: split_underaligned_load:
 ; SDAG:       ; %bb.0: ; %entry
 ; SDAG-NEXT:    v_mov_b32_e32 v0, s4
@@ -55,18 +43,6 @@ entry:
 ; Check that in strict OOB mode for buffers ("amdgpu.buffer.oob.mode" module flag not set) the naturally aligned loads and stores do not get split.
 
 define amdgpu_ps void @do_not_split_aligned_load(ptr addrspace(7) inreg %p, ptr addrspace(7) inreg %p2) #0 {
-; CHECK-LABEL: do_not_split_aligned_load:
-; CHECK:       ; %bb.0: ; %entry
-; CHECK-NEXT:    v_mov_b32_e32 v0, s4
-; CHECK-NEXT:    v_mov_b32_e32 v2, s9
-; CHECK-NEXT:    s_mov_b32 s15, s8
-; CHECK-NEXT:    s_mov_b32 s14, s7
-; CHECK-NEXT:    s_mov_b32 s13, s6
-; CHECK-NEXT:    buffer_load_b64 v[0:1], v0, s[0:3], 0 offen
-; CHECK-NEXT:    s_mov_b32 s12, s5
-; CHECK-NEXT:    s_waitcnt vmcnt(0)
-; CHECK-NEXT:    buffer_store_b64 v[0:1], v2, s[12:15], 0 offen
-; CHECK-NEXT:    s_endpgm
 ; SDAG-LABEL: do_not_split_aligned_load:
 ; SDAG:       ; %bb.0: ; %entry
 ; SDAG-NEXT:    v_mov_b32_e32 v0, s4

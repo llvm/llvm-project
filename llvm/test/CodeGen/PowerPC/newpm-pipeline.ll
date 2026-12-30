@@ -5,11 +5,11 @@
 ; RUN: llc -enable-new-pm -mtriple=powerpc64le -O0 -print-pipeline-passes=tree < %s 2>&1 \
 ; RUN:   | FileCheck %s --check-prefix=O0
 ; RUN: llc -enable-new-pm -mtriple=powerpc64le -O3 -print-pipeline-passes=tree < %s 2>&1 \
-; RUN:   | FileCheck %s --check-prefix=O3
+; RUN:   | FileCheck %s --check-prefixes=O3,O3-LE
 ; RUN: llc -enable-new-pm -mtriple=powerpc64-ibm-aix -O0 -print-pipeline-passes=tree < %s 2>&1 \
-; RUN:   | FileCheck %s --check-prefixes=O0,O0-PIC
+; RUN:   | FileCheck %s --check-prefixes=O0,O0-PIC,O0-AIX
 ; RUN: llc -enable-new-pm -mtriple=powerpc64-ibm-aix -O3 -print-pipeline-passes=tree < %s 2>&1 \
-; RUN:   | FileCheck %s --check-prefixes=O3,O3-PIC
+; RUN:   | FileCheck %s --check-prefixes=O3,O3-PIC,O3-AIX
 
 ; O0: require<MachineModuleAnalysis>
 ; O0-NEXT: require<profile-summary>
@@ -21,6 +21,7 @@
 ; O0-NEXT:   expand-ir-insts<O0>
 ; O0-NEXT:   atomic-expand
 ; O0-NEXT: ppc-lower-massv-entries
+; O0-AIX-NEXT: ppc-prepare-ifuncs-on-aix
 ; O0-NEXT: function
 ; O0-NEXT:   verify
 ; O0-NEXT:   gc-lowering
@@ -85,6 +86,8 @@
 ; O3-NEXT:   early-cse<>
 ; O3-NEXT:   loop-mssa
 ; O3-NEXT:     licm<allowspeculation>
+; O3-AIX-NEXT: ppc-prepare-ifuncs-on-aix
+; O3-AIX-NEXT: function
 ; O3-NEXT:   verify
 ; O3-NEXT:   loop
 ; O3-NEXT:     canon-freeze
@@ -127,6 +130,7 @@
 ; O3-NEXT:     machine-sink
 ; O3-NEXT:     peephole-opt
 ; O3-NEXT:     dead-mi-elimination
+; O3-LE-NEXT:     ppc-vsx-swaps
 ; O3-NEXT:     dead-mi-elimination
 ; O3-PIC-NEXT:     ppc-tls-dynamic-call
 ; O3-NEXT:     ppc-toc-reg-deps

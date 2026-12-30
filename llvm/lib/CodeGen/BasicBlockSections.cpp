@@ -175,7 +175,7 @@ class BBSectionsImpl {
 public:
   BBSectionsImpl(bool SplitWithPGO, bool SkipFunction,
                  const BasicBlockSectionsProfileReader *BBSPR,
-                 const BasicBlockMatchingAndInference *BMI,
+                 const BasicBlockMatchingAndInferenceResult *BMI,
                  function_ref<MachineBlockFrequencyInfo &()> GetMBFI,
                  function_ref<const MachineBranchProbabilityInfo &()> GetMBPI,
                  function_ref<const MachineLoopInfo &()> GetMLI,
@@ -199,7 +199,7 @@ private:
   const bool SplitWithPGO;
   const bool SkipFunction;
   const BasicBlockSectionsProfileReader *BBSPR;
-  const BasicBlockMatchingAndInference *BMI;
+  const BasicBlockMatchingAndInferenceResult *BMI;
   function_ref<MachineBlockFrequencyInfo &()> GetMBFI;
   function_ref<const MachineBranchProbabilityInfo &()> GetMBPI;
   function_ref<const MachineLoopInfo &()> GetMLI;
@@ -287,11 +287,10 @@ updateBranches(MachineFunction &MF,
 // This function generates the machine basic block clusters of "hot" blocks.
 // Currently, only support one cluster creation.
 // TODO: Support multi-cluster creation.
-static SmallVector<BBClusterInfo>
-createBBClusterInfoForFunction(MachineFunction &MF,
-                               const BasicBlockMatchingAndInference &BMI) {
+static SmallVector<BBClusterInfo> createBBClusterInfoForFunction(
+    MachineFunction &MF, const BasicBlockMatchingAndInferenceResult &BMI) {
   SmallVector<BBClusterInfo> BBClusterInfos;
-  auto OptWeightInfo = BMI.getWeightInfo(MF.getName());
+  const auto &OptWeightInfo = BMI.getWeightInfo();
   if (!OptWeightInfo)
     return BBClusterInfos;
   auto BlockWeights = OptWeightInfo->BlockWeights;
@@ -613,7 +612,7 @@ void BBSectionsImpl::assignBlockAlignments(MachineFunction &MF) {
   if (BMI) {
     // With matching and inference, the profile's BBIDs may not correspond to
     // the function's blocks anymore; use the inferred weights instead.
-    auto WeightInfo = BMI->getWeightInfo(MF.getName());
+    const auto &WeightInfo = BMI->getWeightInfo();
     assert(WeightInfo &&
            "WeightInfo must exist when BBSectionsType is List with BMI");
     auto BlockCount = [&](const MachineBasicBlock &BB) {
@@ -761,8 +760,10 @@ bool BBSectionsImpl::run(MachineFunction &MF) {
 bool BBSectionsLegacy::runOnMachineFunction(MachineFunction &MF) {
   const BasicBlockSectionsProfileReader &BBSPR =
       getAnalysis<BasicBlockSectionsProfileReaderWrapperPass>().getBBSPR();
-  const BasicBlockMatchingAndInference *BMI =
-      getAnalysisIfAvailable<BasicBlockMatchingAndInference>();
+  const BasicBlockMatchingAndInferenceLegacy *BMIPass =
+      getAnalysisIfAvailable<BasicBlockMatchingAndInferenceLegacy>();
+  const BasicBlockMatchingAndInferenceResult *BMI =
+      BMIPass ? &BMIPass->getResult(MF.getName()) : nullptr;
   ProfileSummaryInfo &PSI =
       getAnalysis<ProfileSummaryInfoWrapperPass>().getPSI();
   auto GetMBFI = [this]() -> MachineBlockFrequencyInfo & {
@@ -787,7 +788,7 @@ void BBSectionsLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.addRequired<MachineBranchProbabilityInfoWrapperPass>();
   AU.addRequired<MachineLoopInfoWrapperPass>();
   AU.addRequired<ProfileSummaryInfoWrapperPass>();
-  AU.addUsedIfAvailable<BasicBlockMatchingAndInference>();
+  AU.addUsedIfAvailable<BasicBlockMatchingAndInferenceLegacy>();
   AU.addUsedIfAvailable<MachineDominatorTreeWrapperPass>();
   AU.addUsedIfAvailable<MachinePostDominatorTreeWrapperPass>();
   MachineFunctionPass::getAnalysisUsage(AU);
@@ -799,16 +800,16 @@ MachineFunctionPass *llvm::createBBSectionsLegacyPass(bool SplitWithPGO) {
 
 PreservedAnalyses BBSectionsPass::run(MachineFunction &MF,
                                       MachineFunctionAnalysisManager &MFAM) {
-  FunctionAnalysisManager &FAM =
-      MFAM.getResult<FunctionAnalysisManagerMachineFunctionProxy>(MF)
-          .getManager();
-  const BasicBlockSectionsProfileReader *BBSPR =
-      FAM.getCachedResult<BasicBlockSectionsProfileReaderAnalysis>(
-          MF.getFunction());
   ModuleAnalysisManagerMachineFunctionProxy::Result &MAMProxy =
       MFAM.getResult<ModuleAnalysisManagerMachineFunctionProxy>(MF);
-  ProfileSummaryInfo *PSI = MAMProxy.getCachedResult<ProfileSummaryAnalysis>(
-      *MF.getFunction().getParent());
+  Module &M = *MF.getFunction().getParent();
+  const BasicBlockSectionsProfileReader *BBSPR =
+      MAMProxy.getCachedResult<BasicBlockSectionsProfileReaderAnalysis>(M);
+  const BasicBlockMatchingAndInferenceResult *BMI = nullptr;
+  if (MF.getTarget().getBBSectionsType() == BasicBlockSection::List &&
+      getCodeGenOptions(MF).basic_block_section_match_infer)
+    BMI = &MFAM.getResult<BasicBlockMatchingAndInferenceAnalysis>(MF);
+  ProfileSummaryInfo *PSI = MAMProxy.getCachedResult<ProfileSummaryAnalysis>(M);
   auto GetMBFI = [&MFAM, &MF]() -> MachineBlockFrequencyInfo & {
     return MFAM.getResult<MachineBlockFrequencyAnalysis>(MF);
   };
@@ -819,8 +820,8 @@ PreservedAnalyses BBSectionsPass::run(MachineFunction &MF,
     return MFAM.getResult<MachineLoopAnalysis>(MF);
   };
 
-  BBSectionsImpl Impl(SplitWithPGO, MF.getFunction().hasOptNone(), BBSPR,
-                      /*BMI=*/nullptr, GetMBFI, GetMBPI, GetMLI, PSI);
+  BBSectionsImpl Impl(SplitWithPGO, MF.getFunction().hasOptNone(), BBSPR, BMI,
+                      GetMBFI, GetMBPI, GetMLI, PSI);
   Impl.run(MF);
   return PreservedAnalyses::all();
 }

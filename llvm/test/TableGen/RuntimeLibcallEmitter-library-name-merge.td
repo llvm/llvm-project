@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-runtime-libcalls -I %p/../../include %s | FileCheck %s
+// RUN: llvm-tblgen -gen-runtime-libcalls -I %llvm_include %s | FileCheck %s
 
 // Several libraries sharing one linker name (a GNU and a Darwin "libc") merge
 // into a single setAvailableLibFuncs_libc. The shared core is emitted once,

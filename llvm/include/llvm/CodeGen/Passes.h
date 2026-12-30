@@ -68,11 +68,11 @@ LLVM_ABI MachineFunctionPass *createGCEmptyBasicBlocksLegacyPass();
 LLVM_ABI MachineFunctionPass *
 createBBSectionsLegacyPass(bool SplitWithPGO = false);
 
-LLVM_ABI MachineFunctionPass *createBasicBlockPathCloningPass();
+LLVM_ABI MachineFunctionPass *createBasicBlockPathCloningLegacyPass();
 
 /// createBasicBlockMatchingAndInferencePass - This pass enables matching
 /// and inference when using propeller.
-LLVM_ABI MachineFunctionPass *createBasicBlockMatchingAndInferencePass();
+LLVM_ABI MachineFunctionPass *createBasicBlockMatchingAndInferenceLegacyPass();
 
 /// createInsertCodePrefetchPass - This pass enables inserting code prefetch
 /// hints based on the basic block section profile.
