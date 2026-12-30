@@ -807,6 +807,10 @@ class SourceManager : public RefCountedBase<SourceManager> {
         return &Entries[0];
       for (unsigned I = 1; I < Entries.size(); ++I) {
         if (Entries[I].contains(SLocOffset)) {
+          // Promote the hit to slot 0 (written explicitly instead of
+          // std::rotate for hot-path performance).
+          static_assert(std::tuple_size_v<decltype(Entries)> == 4,
+                        "Update shift switch when changing cache size");
           Entry Hit = Entries[I];
           switch (I) {
           case 3:
@@ -832,6 +836,8 @@ class SourceManager : public RefCountedBase<SourceManager> {
     /// evicting the least recently used entry.
     void insert(FileID FID, SourceLocation::UIntTy StartOffset,
                 SourceLocation::UIntTy EndOffset) {
+      // Written explicitly instead of std::move_backward for hot-path
+      // performance.
       for (unsigned I = Entries.size() - 1; I > 0; --I)
         Entries[I] = Entries[I - 1];
       Entries[0] = {StartOffset, EndOffset, FID};
