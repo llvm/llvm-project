@@ -68,9 +68,9 @@ uptr MetaMap::FreeBlock(Processor *proc, uptr p, bool reset) {
 bool MetaMap::FreeRange(Processor *proc, uptr p, uptr sz, bool reset) {
   bool has_something = false;
   u32 *meta = MemToMeta(p);
-  u32 *end = MemToMeta(p + sz);
-  if (end == meta)
-    end++;
+  uptr end_addr = RoundDown(p + sz, kMetaShadowCell);
+  u32* end =
+      (end_addr <= p) ? meta + 1 : MemToMeta(end_addr - kMetaShadowCell) + 1;
   for (; meta < end; meta++) {
     u32 idx = *meta;
     if (idx == 0) {
@@ -266,11 +266,11 @@ void MetaMap::MoveMemory(uptr src, uptr dst, uptr sz) {
   if (dst < src) {
     src_meta = MemToMeta(src);
     dst_meta = MemToMeta(dst);
-    src_meta_end = MemToMeta(src + sz);
+    src_meta_end = MemToMeta(src + sz - kMetaShadowCell) + 1;
     inc = 1;
   } else {
-    src_meta = MemToMeta(src + sz) - 1;
-    dst_meta = MemToMeta(dst + sz) - 1;
+    src_meta = MemToMeta(src + sz - kMetaShadowCell);
+    dst_meta = MemToMeta(dst + sz - kMetaShadowCell);
     src_meta_end = MemToMeta(src) - 1;
     inc = -1;
   }
