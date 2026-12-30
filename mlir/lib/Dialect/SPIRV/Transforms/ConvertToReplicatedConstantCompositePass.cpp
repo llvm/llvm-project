@@ -36,7 +36,7 @@ static Type getArrayElemType(Attribute attr) {
   return nullptr;
 }
 
-static std::pair<Attribute, uint32_t>
+static std::pair<Attribute, uint64_t>
 getSplatAttrAndNumElements(Attribute valueAttr, Type valueType) {
   auto compositeType = dyn_cast_or_null<spirv::CompositeType>(valueType);
   if (!compositeType)
@@ -49,7 +49,7 @@ getSplatAttrAndNumElements(Attribute valueAttr, Type valueType) {
   if (auto arrayAttr = dyn_cast<ArrayAttr>(valueAttr)) {
     if (!arrayAttr.empty() && llvm::all_equal(arrayAttr)) {
       Attribute attr = arrayAttr[0];
-      uint32_t numElements = arrayAttr.size();
+      uint64_t numElements = arrayAttr.size();
 
       // Find the inner-most splat value for array of composites
       auto [newAttr, newNumElements] =

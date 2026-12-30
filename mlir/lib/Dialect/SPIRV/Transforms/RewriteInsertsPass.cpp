@@ -85,8 +85,9 @@ LogicalResult RewriteInsertsPass::collectInsertionChain(
   auto indicesArrayAttr = cast<ArrayAttr>(op.getIndices());
   // TODO: handle nested composite object.
   if (indicesArrayAttr.size() == 1) {
-    auto numElements = cast<spirv::CompositeType>(op.getComposite().getType())
-                           .getNumElements();
+    int64_t numElements =
+        cast<spirv::CompositeType>(op.getComposite().getType())
+            .getNumElements();
 
     auto index = cast<IntegerAttr>(indicesArrayAttr[0]).getInt();
     // Need a last index to collect a sequential chain.

@@ -19,6 +19,9 @@ spirv.module Logical GLSL450 {
   // CHECK: spirv.GlobalVariable @var5 bind(1, 3) : !spirv.ptr<!spirv.struct<(!spirv.array<256 x f32, stride=4> [0])>, StorageBuffer>
   spirv.GlobalVariable @var5 bind(1,3) : !spirv.ptr<!spirv.struct<(!spirv.array<256xf32>)>, StorageBuffer>
 
+  // CHECK: spirv.GlobalVariable @var6 bind(1, 4) : !spirv.ptr<!spirv.struct<(!spirv.array<18446744073709551615 x i8, stride=1> [0])>, StorageBuffer>
+  spirv.GlobalVariable @var6 bind(1,4) : !spirv.ptr<!spirv.struct<(!spirv.array<18446744073709551615xi8>)>, StorageBuffer>
+
   spirv.func @kernel() -> () "None" {
     %c0 = spirv.Constant 0 : i32
     // CHECK: {{%.*}} = spirv.mlir.addressof @var0 : !spirv.ptr<!spirv.struct<(i32 [0], !spirv.struct<(f32 [0], i32 [4])> [4], f32 [12])>, Uniform>
@@ -105,4 +108,36 @@ spirv.module Physical64 GLSL450 {
   // expected-error @+1 {{failed to legalize operation 'spirv.GlobalVariable'}}
   spirv.GlobalVariable @recursive:
     !spirv.ptr<!spirv.struct<rec, (!spirv.ptr<!spirv.struct<rec>, StorageBuffer>)>, StorageBuffer>
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+  // expected-error @+2 {{failed to decorate (unsupported pointee type: '!spirv.struct<(!spirv.array<4294967298 x i8>, i8)>')}}
+  // expected-error @+1 {{failed to legalize operation 'spirv.GlobalVariable'}}
+  spirv.GlobalVariable @offset_above_32_bits : !spirv.ptr<!spirv.struct<(!spirv.array<4294967298 x i8>, i8)>, StorageBuffer>
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+  // expected-error @+2 {{failed to decorate (unsupported pointee type: '!spirv.struct<(!spirv.array<2 x !spirv.array<4294967296 x i8>>)>')}}
+  // expected-error @+1 {{failed to legalize operation 'spirv.GlobalVariable'}}
+  spirv.GlobalVariable @stride_above_32_bits : !spirv.ptr<!spirv.struct<(!spirv.array<2 x !spirv.array<4294967296 x i8>>)>, StorageBuffer>
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+  // expected-error @+2 {{failed to decorate (unsupported pointee type: '!spirv.struct<(!spirv.array<4611686018427387905 x f32>, f32)>')}}
+  // expected-error @+1 {{failed to legalize operation 'spirv.GlobalVariable'}}
+  spirv.GlobalVariable @size_above_64_bits : !spirv.ptr<!spirv.struct<(!spirv.array<4611686018427387905 x f32>, f32)>, StorageBuffer>
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+  // expected-error @+2 {{failed to decorate (unsupported pointee type: '!spirv.struct<(!spirv.rtarray<i32>, i32)>')}}
+  // expected-error @+1 {{failed to legalize operation 'spirv.GlobalVariable'}}
+  spirv.GlobalVariable @runtime_array_not_last : !spirv.ptr<!spirv.struct<(!spirv.rtarray<i32>, i32)>, StorageBuffer>
 }

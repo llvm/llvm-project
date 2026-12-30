@@ -21,3 +21,14 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage, Float16
   // CHECK: spirv.GlobalVariable {{@.*}} : !spirv.ptr<!spirv.rtarray<vector<4xf16>>, Input>
   spirv.GlobalVariable @var1 : !spirv.ptr<!spirv.rtarray<vector<4xf16>>, Input>
 }
+
+// -----
+
+spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Int8, Int64, Linkage], []> {
+  // CHECK: spirv.GlobalVariable @length_64_bit : !spirv.ptr<!spirv.array<4294967298 x i8>, CrossWorkgroup>
+  spirv.GlobalVariable @length_64_bit : !spirv.ptr<!spirv.array<4294967298 x i8>, CrossWorkgroup>
+  // CHECK: spirv.GlobalVariable @length_uint32_max : !spirv.ptr<!spirv.array<4294967295 x i8>, CrossWorkgroup>
+  spirv.GlobalVariable @length_uint32_max : !spirv.ptr<!spirv.array<4294967295 x i8>, CrossWorkgroup>
+  // CHECK: spirv.GlobalVariable @length_uint64_max : !spirv.ptr<!spirv.array<18446744073709551615 x f32>, CrossWorkgroup>
+  spirv.GlobalVariable @length_uint64_max : !spirv.ptr<!spirv.array<18446744073709551615 x f32>, CrossWorkgroup>
+}
