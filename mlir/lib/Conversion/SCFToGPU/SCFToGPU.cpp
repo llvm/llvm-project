@@ -412,7 +412,7 @@ static LogicalResult processParallelLoop(
     ParallelOp parallelOp, gpu::LaunchOp launchOp, IRMapping &cloningMap,
     SmallVectorImpl<Operation *> &worklist,
     DenseMap<gpu::Processor, Value> &bounds, PatternRewriter &rewriter) {
-  // TODO: Verify that this is a valid GPU mapping.
+
   // processor ids: 0-2 block [x/y/z], 3-5 -> thread [x/y/z], 6-> sequential
   ArrayAttr mapping = parallelOp->getDiscardableAttrOfType<ArrayAttr>(
       gpu::getMappingAttrName());
@@ -420,6 +420,11 @@ static LogicalResult processParallelLoop(
   // TODO: Support multiple reductions.
   if (!mapping || parallelOp.getNumResults() > 1)
     return failure();
+
+  if (mapping.size() != parallelOp.getNumLoops())
+    return parallelOp.emitOpError() << "mapping size (" << mapping.size()
+                                    << ") must match the number of loops ("
+                                    << parallelOp.getNumLoops() << ")";
 
   Location loc = parallelOp.getLoc();
 

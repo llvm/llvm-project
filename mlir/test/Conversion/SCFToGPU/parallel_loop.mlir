@@ -757,3 +757,27 @@ func.func @parallel_loop_loop_variant_muli_bound() {
 // CHECK-NOT: gpu.launch
 // CHECK: scf.parallel
 // CHECK: scf.parallel
+
+// -----
+
+// Each loop needs a mapping entry: the second one has none here.
+func.func @too_few_mapping(%lb : index, %ub : index, %st : index, %val : f32, %tab : memref<?x?xf32>) {
+  // expected-error @+1 {{mapping size (1) must match the number of loops (2)}}
+  scf.parallel (%i, %j) = (%lb, %lb) to (%ub, %ub) step (%st, %st) {
+    memref.store %val, %tab[%i, %j] : memref<?x?xf32>
+  } { mapping = [#gpu.loop_dim_map<processor = block_x, map = (d0) -> (d0), bound = (d0) -> (d0)>]}
+  return
+}
+
+// -----
+
+// Extra mapping entries do not correspond to any loop.
+func.func @too_many_mapping(%lb : index, %ub : index, %st : index, %val : f32, %tab : memref<?xf32>) {
+  // expected-error @+1 {{mapping size (2) must match the number of loops (1)}}
+  scf.parallel (%i) = (%lb) to (%ub) step (%st) {
+    memref.store %val, %tab[%i] : memref<?xf32>
+  } { mapping = [#gpu.loop_dim_map<processor = block_x, map = (d0) -> (d0), bound = (d0) -> (d0)>, #gpu.loop_dim_map<processor = block_y, map = (d0) -> (d0), bound = (d0) -> (d0)>]}
+  return
+}
+
+
