@@ -692,21 +692,28 @@ SampleProfileReaderBinary::readContextFromTable(size_t *RetIdx) {
   return CSNameTable[*ContextIdx];
 }
 
-ErrorOr<std::pair<SampleContext, uint64_t>>
-SampleProfileReaderBinary::readSampleContextFromTable() {
-  SampleContext Context;
-  size_t Idx;
+ErrorOr<SampleContext>
+SampleProfileReaderBinary::readSampleContextFromTable(size_t *RetIdx) {
   if (ProfileIsCS) {
-    auto FContext(readContextFromTable(&Idx));
+    auto FContext(readContextFromTable(RetIdx));
     if (std::error_code EC = FContext.getError())
       return EC;
-    Context = SampleContext(*FContext);
-  } else {
-    auto FName(readStringFromTable(&Idx));
-    if (std::error_code EC = FName.getError())
-      return EC;
-    Context = SampleContext(*FName);
+    return SampleContext(*FContext);
   }
+  auto FName(readStringFromTable(RetIdx));
+  if (std::error_code EC = FName.getError())
+    return EC;
+  return SampleContext(*FName);
+}
+
+ErrorOr<std::pair<SampleContext, uint64_t>>
+SampleProfileReaderBinary::readSampleContextAndHashFromTable() {
+  size_t Idx;
+  auto Context(readSampleContextFromTable(&Idx));
+  if (std::error_code EC = Context.getError())
+    return EC;
+  if (!MD5SampleContextStart)
+    return std::make_pair(*Context, Context->getHashCode());
   // Since MD5SampleContextStart may point to the profile's file data, need to
   // make sure it is reading the same value on big endian CPU.
   uint64_t Hash = support::endian::read64le(MD5SampleContextStart + Idx);
@@ -715,10 +722,10 @@ SampleProfileReaderBinary::readSampleContextFromTable() {
   // time.
   if (Hash == 0) {
     assert(MD5SampleContextStart == MD5SampleContextTable.data());
-    Hash = Context.getHashCode();
+    Hash = Context->getHashCode();
     support::endian::write64le(&MD5SampleContextTable[Idx], Hash);
   }
-  return std::make_pair(Context, Hash);
+  return std::make_pair(*Context, Hash);
 }
 
 std::error_code
@@ -993,7 +1000,7 @@ SampleProfileReaderBinary::readFuncProfile(const uint8_t *Start,
     if (std::error_code EC = NumHeadSamples.getError())
       return EC;
   }
-  auto FContextHash(readSampleContextFromTable());
+  auto FContextHash(readSampleContextAndHashFromTable());
   if (std::error_code EC = FContextHash.getError())
     return EC;
 
@@ -1247,11 +1254,19 @@ std::error_code SampleProfileReaderExtBinaryBase::readLegacyFuncOffsetTable() {
     FuncOffsetTable.emplace(InMemoryMode, *Size);
 
   for (uint64_t I = 0; I < *Size; ++I) {
-    auto FContextHash(readSampleContextFromTable());
-    if (std::error_code EC = FContextHash.getError())
-      return EC;
-
-    auto &[FContext, Hash] = *FContextHash;
+    SampleContext FContext;
+    uint64_t Hash = 0;
+    if (UseFuncOffsetList) {
+      auto MaybeContext(readSampleContextFromTable());
+      if (std::error_code EC = MaybeContext.getError())
+        return EC;
+      FContext = *MaybeContext;
+    } else {
+      auto FContextHash(readSampleContextAndHashFromTable());
+      if (std::error_code EC = FContextHash.getError())
+        return EC;
+      std::tie(FContext, Hash) = *FContextHash;
+    }
     auto Offset = readNumber<uint64_t>();
     if (std::error_code EC = Offset.getError())
       return EC;
@@ -1547,11 +1562,8 @@ std::error_code SampleProfileReaderBinary::readNameTable() {
     MD5SampleContextTable.clear();
     if (UseMD5)
       MD5SampleContextTable.reserve(*Size);
-    else
-      // If we are using strings, delay MD5 computation since only a portion of
-      // names are used by top level functions. Use 0 to indicate MD5 value is
-      // to be calculated as no known string has a MD5 value of 0.
-      MD5SampleContextTable.resize(*Size);
+    // For string name tables, skip allocating MD5SampleContextTable and compute
+    // hashes directly when needed.
   }
   for (size_t I = 0; I < *Size; ++I) {
     auto Name(readString());
@@ -1566,7 +1578,7 @@ std::error_code SampleProfileReaderBinary::readNameTable() {
       TableVec.push_back(FunctionId(*Name));
   }
   if (!ProfileIsCS)
-    MD5SampleContextStart = MD5SampleContextTable.data();
+    MD5SampleContextStart = UseMD5 ? MD5SampleContextTable.data() : nullptr;
   if (UseMD5)
     NameTable =
         std::make_unique<MD5SampleProfileNameTable>(std::move(TableVec));
@@ -1769,16 +1781,15 @@ SampleProfileReaderExtBinaryBase::readFuncMetadata(FunctionSamples *FProfile) {
         if (std::error_code EC = Discriminator.getError())
           return EC;
 
-        auto FContextHash(readSampleContextFromTable());
-        if (std::error_code EC = FContextHash.getError())
+        auto FContext(readSampleContextFromTable());
+        if (std::error_code EC = FContext.getError())
           return EC;
 
-        auto &[FContext, Hash] = *FContextHash;
         FunctionSamples *CalleeProfile = nullptr;
         if (FProfile) {
           CalleeProfile = const_cast<FunctionSamples *>(
               &FProfile->functionSamplesAt(LineLocation(
-                  *LineOffset, *Discriminator))[FContext.getFunction()]);
+                  *LineOffset, *Discriminator))[FContext->getFunction()]);
         }
         if (std::error_code EC = readFuncMetadata(CalleeProfile))
           return EC;
@@ -1810,12 +1821,11 @@ std::error_code SampleProfileReaderExtBinaryBase::readFuncMetadata(
 
 std::error_code SampleProfileReaderExtBinaryBase::readFuncMetadata() {
   while (Data < End) {
-    auto FContextHash(readSampleContextFromTable());
-    if (std::error_code EC = FContextHash.getError())
+    auto FContext(readSampleContextFromTable());
+    if (std::error_code EC = FContext.getError())
       return EC;
-    auto &[FContext, Hash] = *FContextHash;
     FunctionSamples *FProfile = nullptr;
-    auto It = Profiles.find(FContext);
+    auto It = Profiles.find(*FContext);
     if (It != Profiles.end())
       FProfile = &It->second;
 
@@ -1823,7 +1833,7 @@ std::error_code SampleProfileReaderExtBinaryBase::readFuncMetadata() {
     if (std::error_code EC = readFuncMetadata(FProfile))
       return EC;
 
-    FuncMetadataIndex[FContext.getHashCode()] = {Start, Data};
+    FuncMetadataIndex[FContext->getHashCode()] = {Start, Data};
   }
 
   assert(Data == End && "More data is read than expected");
