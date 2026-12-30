@@ -447,9 +447,12 @@ bool M68kDAGToDAGISel::runOnMachineFunction(MachineFunction &MF) {
   return SelectionDAGISel::runOnMachineFunction(MF);
 }
 
+M68kISelDAGToDAGPass::M68kISelDAGToDAGPass(M68kTargetMachine &TM)
+    : SelectionDAGISelPass(std::make_unique<M68kDAGToDAGISel>(TM)) {}
+
 /// This pass converts a legalized DAG into a M68k-specific DAG,
 /// ready for instruction scheduling.
-FunctionPass *llvm::createM68kISelDag(M68kTargetMachine &TM) {
+FunctionPass *llvm::createM68kISelDagLegacyPass(M68kTargetMachine &TM) {
   return new M68kDAGToDAGISelLegacy(TM);
 }
 

@@ -25,10 +25,9 @@ _directstoreu_u32 (void *__dst, unsigned int  __value)
 
 /* Move quadword as direct store */
 static __inline__ void
-__attribute__((__always_inline__, __nodebug__,  __target__("movdiri")))
-_directstoreu_u64 (void *__dst, unsigned long __value)
-{
-  __builtin_ia32_directstore_u64((unsigned long *)__dst, __value);
+    __attribute__((__always_inline__, __nodebug__, __target__("movdiri")))
+    _directstoreu_u64(void *__dst, unsigned long long __value) {
+  __builtin_ia32_directstore_u64((unsigned long long *)__dst, __value);
 }
 
 #endif /* __x86_64__ */

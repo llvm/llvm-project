@@ -125,7 +125,7 @@ public:
 
   Value *FoldCast(Instruction::CastOps Op, Value *V,
                   Type *DestTy) const override {
-    return simplifyCastInst(Op, V, DestTy, SQ);
+    return simplifyCastInst(Op, V, DestTy, /*IsNonNeg=*/false, SQ);
   }
 
   Value *FoldIntrinsic(Intrinsic::ID ID, ArrayRef<Value *> Ops, Type *Ty,

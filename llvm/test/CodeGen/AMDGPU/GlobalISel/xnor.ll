@@ -3,8 +3,8 @@
 ; RUN: llc -global-isel -mtriple=amdgpu8.01 < %s | FileCheck -check-prefixes=GCN,GFX8 %s
 ; RUN: llc -global-isel -mtriple=amdgpu9.00 < %s | FileCheck -check-prefixes=GCN,GFX900 %s
 ; RUN: llc -global-isel -mtriple=amdgpu9.06 < %s | FileCheck -check-prefixes=GCN,GFX906 %s
-; RUN: llc -global-isel -mtriple=amdgpu10.10 < %s | FileCheck -check-prefixes=GFX10 %s
-; RUN: llc -global-isel -mtriple=amdgpu11.00 -amdgpu-enable-delay-alu=0 < %s | FileCheck -check-prefixes=GFX10 %s
+; RUN: llc -global-isel -mtriple=amdgpu10.10 < %s | FileCheck -check-prefixes=GFX10,GFX1010 %s
+; RUN: llc -global-isel -mtriple=amdgpu11.00 -amdgpu-enable-delay-alu=0 < %s | FileCheck -check-prefixes=GFX10,GFX11 %s
 
 ; FIXME: regbankcombiner regression, related to:
 ; - looking through copy and splitting G_CONSTANT i64 to two i32 constants
@@ -27,16 +27,31 @@ entry:
 
 ; FIXME: fails to match
 define amdgpu_ps i32 @scalar_xnor_v2i16_one_use(<2 x i16> inreg %a, <2 x i16> inreg %b) {
-; GCN-LABEL: scalar_xnor_v2i16_one_use:
-; GCN:       ; %bb.0: ; %entry
-; GCN-NEXT:    s_xor_b32 s0, s0, s1
-; GCN-NEXT:    s_xor_b32 s0, s0, -1
-; GCN-NEXT:    ; return to shader part epilog
+; GFX7-LABEL: scalar_xnor_v2i16_one_use:
+; GFX7:       ; %bb.0: ; %entry
+; GFX7-NEXT:    s_xor_b32 s0, s0, s1
+; GFX7-NEXT:    s_xor_b32 s0, s0, -1
+; GFX7-NEXT:    ; return to shader part epilog
+;
+; GFX8-LABEL: scalar_xnor_v2i16_one_use:
+; GFX8:       ; %bb.0: ; %entry
+; GFX8-NEXT:    s_xor_b32 s0, s0, s1
+; GFX8-NEXT:    s_xor_b32 s0, s0, -1
+; GFX8-NEXT:    ; return to shader part epilog
+;
+; GFX900-LABEL: scalar_xnor_v2i16_one_use:
+; GFX900:       ; %bb.0: ; %entry
+; GFX900-NEXT:    s_xnor_b32 s0, s0, s1
+; GFX900-NEXT:    ; return to shader part epilog
+;
+; GFX906-LABEL: scalar_xnor_v2i16_one_use:
+; GFX906:       ; %bb.0: ; %entry
+; GFX906-NEXT:    s_xnor_b32 s0, s0, s1
+; GFX906-NEXT:    ; return to shader part epilog
 ;
 ; GFX10-LABEL: scalar_xnor_v2i16_one_use:
 ; GFX10:       ; %bb.0: ; %entry
-; GFX10-NEXT:    s_xor_b32 s0, s0, s1
-; GFX10-NEXT:    s_xor_b32 s0, s0, -1
+; GFX10-NEXT:    s_xnor_b32 s0, s0, s1
 ; GFX10-NEXT:    ; return to shader part epilog
 entry:
   %xor = xor <2 x i16> %a, %b
@@ -85,7 +100,8 @@ define amdgpu_ps i64 @scalar_xnor_i64_one_use(i64 inreg %a, i64 inreg %b) {
   ret i64 %r0.val
 }
 
-; FIXME: fails to match
+; FIXME: fails to match, the all-ones constant is a G_CONCAT_VECTORS of
+; <2 x i16> splats rather than a G_BUILD_VECTOR.
 define amdgpu_ps i64 @scalar_xnor_v4i16_one_use(<4 x i16> inreg %a, <4 x i16> inreg %b) {
 ; GFX7-LABEL: scalar_xnor_v4i16_one_use:
 ; GFX7:       ; %bb.0:
@@ -139,6 +155,21 @@ define amdgpu_ps i64 @scalar_xnor_v4i16_one_use(<4 x i16> inreg %a, <4 x i16> in
   %ret = xor <4 x i16> %xor, <i16 -1, i16 -1, i16 -1, i16 -1>
   %cast = bitcast <4 x i16> %ret to i64
   ret i64 %cast
+}
+
+define amdgpu_ps <2 x i32> @scalar_xnor_v2i32_one_use(<2 x i32> inreg %a, <2 x i32> inreg %b) {
+; GCN-LABEL: scalar_xnor_v2i32_one_use:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    s_xnor_b64 s[0:1], s[0:1], s[2:3]
+; GCN-NEXT:    ; return to shader part epilog
+;
+; GFX10-LABEL: scalar_xnor_v2i32_one_use:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_xnor_b64 s[0:1], s[0:1], s[2:3]
+; GFX10-NEXT:    ; return to shader part epilog
+  %xor = xor <2 x i32> %a, %b
+  %ret = xor <2 x i32> %xor, splat (i32 -1)
+  ret <2 x i32> %ret
 }
 
 define amdgpu_ps <2 x i64> @scalar_xnor_i64_mul_use(i64 inreg %a, i64 inreg %b) {
@@ -230,6 +261,110 @@ entry:
   ret i64 %r
 }
 
+define <4 x i16> @vector_xnor_v4i16_one_use(<4 x i16> %a, <4 x i16> %b) {
+; GFX7-LABEL: vector_xnor_v4i16_one_use:
+; GFX7:       ; %bb.0:
+; GFX7-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX7-NEXT:    v_lshrrev_b32_e32 v4, 16, v0
+; GFX7-NEXT:    v_lshrrev_b32_e32 v6, 16, v2
+; GFX7-NEXT:    v_lshrrev_b32_e32 v5, 16, v1
+; GFX7-NEXT:    v_lshrrev_b32_e32 v7, 16, v3
+; GFX7-NEXT:    v_xor_b32_e32 v0, v0, v2
+; GFX7-NEXT:    v_xor_b32_e32 v2, v4, v6
+; GFX7-NEXT:    v_xor_b32_e32 v1, v1, v3
+; GFX7-NEXT:    v_xor_b32_e32 v3, v5, v7
+; GFX7-NEXT:    v_lshlrev_b32_e32 v2, 16, v2
+; GFX7-NEXT:    v_and_b32_e32 v0, 0xffff, v0
+; GFX7-NEXT:    v_or_b32_e32 v0, v2, v0
+; GFX7-NEXT:    v_lshlrev_b32_e32 v2, 16, v3
+; GFX7-NEXT:    v_and_b32_e32 v1, 0xffff, v1
+; GFX7-NEXT:    v_or_b32_e32 v1, v2, v1
+; GFX7-NEXT:    v_xor_b32_e32 v0, -1, v0
+; GFX7-NEXT:    v_xor_b32_e32 v1, -1, v1
+; GFX7-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX8-LABEL: vector_xnor_v4i16_one_use:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX8-NEXT:    v_xor_b32_e32 v0, v0, v2
+; GFX8-NEXT:    v_xor_b32_e32 v1, v1, v3
+; GFX8-NEXT:    v_xor_b32_e32 v0, -1, v0
+; GFX8-NEXT:    v_xor_b32_e32 v1, -1, v1
+; GFX8-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX900-LABEL: vector_xnor_v4i16_one_use:
+; GFX900:       ; %bb.0:
+; GFX900-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX900-NEXT:    v_xor_b32_e32 v0, v0, v2
+; GFX900-NEXT:    v_xor_b32_e32 v1, v1, v3
+; GFX900-NEXT:    v_xor_b32_e32 v0, -1, v0
+; GFX900-NEXT:    v_xor_b32_e32 v1, -1, v1
+; GFX900-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX906-LABEL: vector_xnor_v4i16_one_use:
+; GFX906:       ; %bb.0:
+; GFX906-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX906-NEXT:    v_xnor_b32_e32 v0, v0, v2
+; GFX906-NEXT:    v_xnor_b32_e32 v1, v1, v3
+; GFX906-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-LABEL: vector_xnor_v4i16_one_use:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    v_xnor_b32_e32 v0, v0, v2
+; GFX10-NEXT:    v_xnor_b32_e32 v1, v1, v3
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
+  %xor = xor <4 x i16> %a, %b
+  %ret = xor <4 x i16> %xor, splat (i16 -1)
+  ret <4 x i16> %ret
+}
+
+define <2 x i32> @vector_xnor_v2i32_one_use(<2 x i32> %a, <2 x i32> %b) {
+; GFX7-LABEL: vector_xnor_v2i32_one_use:
+; GFX7:       ; %bb.0:
+; GFX7-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX7-NEXT:    v_xor_b32_e32 v0, v0, v2
+; GFX7-NEXT:    v_xor_b32_e32 v1, v1, v3
+; GFX7-NEXT:    v_not_b32_e32 v0, v0
+; GFX7-NEXT:    v_not_b32_e32 v1, v1
+; GFX7-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX8-LABEL: vector_xnor_v2i32_one_use:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX8-NEXT:    v_xor_b32_e32 v0, v0, v2
+; GFX8-NEXT:    v_xor_b32_e32 v1, v1, v3
+; GFX8-NEXT:    v_not_b32_e32 v0, v0
+; GFX8-NEXT:    v_not_b32_e32 v1, v1
+; GFX8-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX900-LABEL: vector_xnor_v2i32_one_use:
+; GFX900:       ; %bb.0:
+; GFX900-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX900-NEXT:    v_xor_b32_e32 v0, v0, v2
+; GFX900-NEXT:    v_xor_b32_e32 v1, v1, v3
+; GFX900-NEXT:    v_not_b32_e32 v0, v0
+; GFX900-NEXT:    v_not_b32_e32 v1, v1
+; GFX900-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX906-LABEL: vector_xnor_v2i32_one_use:
+; GFX906:       ; %bb.0:
+; GFX906-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX906-NEXT:    v_xnor_b32_e32 v0, v0, v2
+; GFX906-NEXT:    v_xnor_b32_e32 v1, v1, v3
+; GFX906-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-LABEL: vector_xnor_v2i32_one_use:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-NEXT:    v_xnor_b32_e32 v0, v0, v2
+; GFX10-NEXT:    v_xnor_b32_e32 v1, v1, v3
+; GFX10-NEXT:    s_setpc_b64 s[30:31]
+  %xor = xor <2 x i32> %a, %b
+  %ret = xor <2 x i32> %xor, splat (i32 -1)
+  ret <2 x i32> %ret
+}
+
 define amdgpu_ps float @xnor_s_v_i32_one_use(i32 inreg %s, i32 %v) {
 ; GFX7-LABEL: xnor_s_v_i32_one_use:
 ; GFX7:       ; %bb.0:
@@ -254,10 +389,16 @@ define amdgpu_ps float @xnor_s_v_i32_one_use(i32 inreg %s, i32 %v) {
 ; GFX906-NEXT:    v_xnor_b32_e32 v0, s0, v0
 ; GFX906-NEXT:    ; return to shader part epilog
 ;
-; GFX10-LABEL: xnor_s_v_i32_one_use:
-; GFX10:       ; %bb.0:
-; GFX10-NEXT:    v_xnor_b32_e32 v0, s0, v0
-; GFX10-NEXT:    ; return to shader part epilog
+; GFX1010-LABEL: xnor_s_v_i32_one_use:
+; GFX1010:       ; %bb.0:
+; GFX1010-NEXT:    v_xnor_b32_e32 v0, s0, v0
+; GFX1010-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: xnor_s_v_i32_one_use:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_xnor_b32_e32 v0, s0, v0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
   %xor = xor i32 %s, %v
   %d = xor i32 %xor, -1
   %cast = bitcast i32 %d to float
@@ -288,10 +429,16 @@ define amdgpu_ps float @xnor_v_s_i32_one_use(i32 inreg %s, i32 %v) {
 ; GFX906-NEXT:    v_xnor_b32_e64 v0, v0, s0
 ; GFX906-NEXT:    ; return to shader part epilog
 ;
-; GFX10-LABEL: xnor_v_s_i32_one_use:
-; GFX10:       ; %bb.0:
-; GFX10-NEXT:    v_xnor_b32_e64 v0, v0, s0
-; GFX10-NEXT:    ; return to shader part epilog
+; GFX1010-LABEL: xnor_v_s_i32_one_use:
+; GFX1010:       ; %bb.0:
+; GFX1010-NEXT:    v_xnor_b32_e64 v0, v0, s0
+; GFX1010-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: xnor_v_s_i32_one_use:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_xnor_b32_e64 v0, v0, s0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
   %xor = xor i32 %v, %s
   %d = xor i32 %xor, -1
   %cast = bitcast i32 %d to float
@@ -335,12 +482,20 @@ define amdgpu_ps <2 x float> @xnor_i64_s_v_one_use(i64 inreg %a, i64 %b64) {
 ; GFX906-NEXT:    v_xor_b32_e32 v1, -1, v1
 ; GFX906-NEXT:    ; return to shader part epilog
 ;
-; GFX10-LABEL: xnor_i64_s_v_one_use:
-; GFX10:       ; %bb.0: ; %entry
-; GFX10-NEXT:    v_lshlrev_b64 v[0:1], 29, v[0:1]
-; GFX10-NEXT:    v_xor3_b32 v0, s0, v0, -1
-; GFX10-NEXT:    v_xor3_b32 v1, s1, v1, -1
-; GFX10-NEXT:    ; return to shader part epilog
+; GFX1010-LABEL: xnor_i64_s_v_one_use:
+; GFX1010:       ; %bb.0: ; %entry
+; GFX1010-NEXT:    v_lshlrev_b64 v[0:1], 29, v[0:1]
+; GFX1010-NEXT:    v_xor3_b32 v0, s0, v0, -1
+; GFX1010-NEXT:    v_xor3_b32 v1, s1, v1, -1
+; GFX1010-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: xnor_i64_s_v_one_use:
+; GFX11:       ; %bb.0: ; %entry
+; GFX11-NEXT:    v_lshlrev_b64 v[0:1], 29, v[0:1]
+; GFX11-NEXT:    v_xor3_b32 v0, s0, v0, -1
+; GFX11-NEXT:    v_xor3_b32 v1, s1, v1, -1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
 entry:
   %b = shl i64 %b64, 29
   %xor = xor i64 %a, %b
@@ -386,12 +541,20 @@ define amdgpu_ps <2 x float> @xnor_i64_v_s_one_use(i64 inreg %a, i64 %b64) {
 ; GFX906-NEXT:    v_xor_b32_e32 v1, -1, v1
 ; GFX906-NEXT:    ; return to shader part epilog
 ;
-; GFX10-LABEL: xnor_i64_v_s_one_use:
-; GFX10:       ; %bb.0:
-; GFX10-NEXT:    v_lshlrev_b64 v[0:1], 29, v[0:1]
-; GFX10-NEXT:    v_xor3_b32 v0, v0, s0, -1
-; GFX10-NEXT:    v_xor3_b32 v1, v1, s1, -1
-; GFX10-NEXT:    ; return to shader part epilog
+; GFX1010-LABEL: xnor_i64_v_s_one_use:
+; GFX1010:       ; %bb.0:
+; GFX1010-NEXT:    v_lshlrev_b64 v[0:1], 29, v[0:1]
+; GFX1010-NEXT:    v_xor3_b32 v0, v0, s0, -1
+; GFX1010-NEXT:    v_xor3_b32 v1, v1, s1, -1
+; GFX1010-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: xnor_i64_v_s_one_use:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_lshlrev_b64 v[0:1], 29, v[0:1]
+; GFX11-NEXT:    v_xor3_b32 v0, v0, s0, -1
+; GFX11-NEXT:    v_xor3_b32 v1, v1, s1, -1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
   %b = shl i64 %b64, 29
   %xor = xor i64 %b, %a
   %r0.val = xor i64 %xor, -1

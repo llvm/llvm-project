@@ -36,7 +36,6 @@
 #include "llvm/TargetParser/SubtargetFeature.h"
 #include <algorithm>
 #include <cassert>
-#include <cstddef>
 #include <cstdint>
 #include <iterator>
 #include <memory>
@@ -1772,4 +1771,5 @@ bool SystemZAsmParser::isLabel(AsmToken &Token) {
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void
 LLVMInitializeSystemZAsmParser() {
   RegisterMCAsmParser<SystemZAsmParser> X(getTheSystemZTarget());
+  RegisterMCAsmParser<SystemZAsmParser> Y(getTheSystemZ32Target());
 }

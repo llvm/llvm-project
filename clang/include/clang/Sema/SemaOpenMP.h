@@ -29,6 +29,7 @@
 #include "clang/Sema/Ownership.h"
 #include "clang/Sema/SemaBase.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/Frontend/OpenMP/OMP.h.inc"
 #include "llvm/Frontend/OpenMP/OMPConstants.h"
 #include <array>
@@ -214,10 +215,13 @@ public:
   /// Called for metadirectives with user conditions that require runtime
   /// selection. \p Variants holds one complete directive (or the plain
   /// associated statement) per entry of \p TraitInfos.
+  /// \p SharedStmt, if any, is run by the variants without an associated
+  /// statement.
   StmtResult ActOnOpenMPMetaDirective(SourceLocation StartLoc,
                                       SourceLocation EndLoc,
                                       ArrayRef<OMPTraitInfo *> TraitInfos,
-                                      ArrayRef<Stmt *> Variants);
+                                      ArrayRef<Stmt *> Variants,
+                                      Stmt *SharedStmt);
 
   // OpenMP directives and clauses.
   /// Called on correct id-expression from the '#pragma omp
@@ -353,6 +357,21 @@ public:
   /// Report unterminated 'omp declare target' or 'omp begin declare target' at
   /// the end of a compilation unit.
   void DiagnoseUnterminatedOpenMPDeclareTarget();
+
+  /// Mark vtables used for mapped classes that were incomplete when their map
+  /// clause was checked. Returns true if any vtable was marked.
+  bool markDeferredOffloadVTables();
+
+  /// Mapped classes whose vtable marking is deferred, for serialization.
+  ArrayRef<std::pair<CXXRecordDecl *, SourceLocation>>
+  getDeferredOffloadVTables() const {
+    return DeferredOffloadVTables.getArrayRef();
+  }
+
+  /// Add a deferred mapped class read from an AST file.
+  void addDeferredOffloadVTable(CXXRecordDecl *RD, SourceLocation Loc) {
+    DeferredOffloadVTables.try_emplace(RD->getCanonicalDecl(), Loc);
+  }
 
   /// Searches for the provided declaration name for OpenMP declare target
   /// directive.
@@ -578,6 +597,10 @@ public:
   /// Called on well-formed '\#pragma omp barrier'.
   StmtResult ActOnOpenMPBarrierDirective(SourceLocation StartLoc,
                                          SourceLocation EndLoc);
+  /// Called on well-formed '\#pragma omp taskgraph'.
+  StmtResult ActOnOpenMPTaskgraphDirective(ArrayRef<OMPClause *> Clauses,
+                                           Stmt *AStmt, SourceLocation StartLoc,
+                                           SourceLocation EndLoc);
   /// Called on well-formed '\#pragma omp taskwait'.
   StmtResult ActOnOpenMPTaskwaitDirective(ArrayRef<OMPClause *> Clauses,
                                           SourceLocation StartLoc,
@@ -665,6 +688,11 @@ public:
   /// Called on well-formed '\#pragma omp target parallel loop' after parsing
   /// of the associated statement.
   StmtResult ActOnOpenMPTargetParallelGenericLoopDirective(
+      ArrayRef<OMPClause *> Clauses, Stmt *AStmt, SourceLocation StartLoc,
+      SourceLocation EndLoc, VarsWithInheritedDSAType &VarsWithImplicitDSA);
+  /// Called on well-formed '\#pragma omp target loop' after parsing of the
+  /// associated statement.
+  StmtResult ActOnOpenMPTargetGenericLoopDirective(
       ArrayRef<OMPClause *> Clauses, Stmt *AStmt, SourceLocation StartLoc,
       SourceLocation EndLoc, VarsWithInheritedDSAType &VarsWithImplicitDSA);
   /// Called on well-formed '\#pragma omp cancellation point'.
@@ -1156,7 +1184,9 @@ public:
                                    SourceLocation EndLoc);
   /// Called on well-formed 'nogroup' clause.
   OMPClause *ActOnOpenMPNogroupClause(SourceLocation StartLoc,
-                                      SourceLocation EndLoc);
+                                      SourceLocation EndLoc,
+                                      SourceLocation LParenLoc,
+                                      Expr *Condition);
   /// Called on well-formed 'unified_address' clause.
   OMPClause *ActOnOpenMPUnifiedAddressClause(SourceLocation StartLoc,
                                              SourceLocation EndLoc);
@@ -1191,6 +1221,12 @@ public:
 
   /// Called on well-formed 'severity' clause.
   OMPClause *ActOnOpenMPSeverityClause(OpenMPSeverityClauseKind Kind,
+                                       SourceLocation KindLoc,
+                                       SourceLocation StartLoc,
+                                       SourceLocation LParenLoc,
+                                       SourceLocation EndLoc);
+  /// Called on well-formed 'memscope' clause.
+  OMPClause *ActOnOpenMPMemscopeClause(OpenMPMemscopeClauseKind Kind,
                                        SourceLocation KindLoc,
                                        SourceLocation StartLoc,
                                        SourceLocation LParenLoc,
@@ -1525,7 +1561,8 @@ public:
 
   int getOpenMPDeviceNum() const;
 
-  void setOpenMPDeviceNumID(StringRef ID);
+  /// Return the OpenMP constructs enclosing the current location.
+  ArrayRef<llvm::omp::TraitProperty> getConstructTraits();
 
   enum class OpenMPImpexType {
     OMP_NotImpex = 0,
@@ -1539,6 +1576,10 @@ private:
 
   /// Number of nested '#pragma omp declare target' directives.
   SmallVector<DeclareTargetContextInfo, 4> DeclareTargetNesting;
+
+  /// Mapped classes incomplete when their map clause was checked.
+  llvm::SmallMapVector<CXXRecordDecl *, SourceLocation, 4>
+      DeferredOffloadVTables;
 
   /// Initialization of data-sharing attributes stack.
   void InitDataSharingAttributesStack();
@@ -1571,12 +1612,15 @@ private:
   /// \param OriginalInits [out] Collection of statements and declarations that
   ///                      must have been executed/declared before entering the
   ///                      loop.
+  /// \param NestedFinals  [out] If non-null, per loop, the Finals of a nested
+  ///                      loop transformation consumed by this one.
   ///
   /// \return Whether there was any error.
   bool checkTransformableLoopNest(
       OpenMPDirectiveKind Kind, Stmt *AStmt, int NumLoops,
       SmallVectorImpl<OMPLoopBasedDirective::HelperExprs> &LoopHelpers,
-      Stmt *&Body, SmallVectorImpl<SmallVector<Stmt *>> &OriginalInits);
+      Stmt *&Body, SmallVectorImpl<SmallVector<Stmt *>> &OriginalInits,
+      SmallVectorImpl<Stmt *> *NestedFinals = nullptr);
 
   /// Holds the result of the analysis of a (possibly canonical) loop.
   struct LoopAnalysis {
@@ -1591,6 +1635,10 @@ private:
     SmallVector<Stmt *> OriginalInits;
     /// Initialization statements required after transformation of this loop.
     SmallVector<Stmt *> TransformsPreInits;
+    /// Finals from a nested loop-transformation (e.g. `omp reverse`); must
+    /// run right after this loop when it is not consumed by an enclosing
+    /// transformation.
+    Stmt *TransformFinals = nullptr;
 
     explicit LoopAnalysis(Stmt *S) : AStmt(S) {}
 
@@ -1633,11 +1681,15 @@ private:
   /// \param SeqAnalysis    [out] Result of the analysis of \p LoopSeqStmt
   /// \param Context
   /// \param Kind           The loop transformation directive kind.
+  /// \param IsGeneratedSequence Whether \p LoopSeqStmt was generated by a
+  ///                       loop-sequence-generating transformation (e.g.
+  ///                       looprange fuse) rather than written by the user.
   /// \return Whether the original statement is both syntactically and
   /// semantically correct according to OpenMP 6.0 canonical loop
   /// sequence definition.
   bool analyzeLoopSequence(Stmt *LoopSeqStmt, LoopSequenceAnalysis &SeqAnalysis,
-                           ASTContext &Context, OpenMPDirectiveKind Kind);
+                           ASTContext &Context, OpenMPDirectiveKind Kind,
+                           bool IsGeneratedSequence = false);
 
   /// Validates and checks whether a loop sequence can be transformed according
   /// to the given directive, providing necessary setup and initialization
@@ -1681,9 +1733,6 @@ private:
 
   /// Device number specified by the context selector.
   int DeviceNum = -1;
-
-  /// Device number identifier specified by the context selector.
-  StringRef DeviceNumID;
 };
 
 } // namespace clang

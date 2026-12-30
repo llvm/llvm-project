@@ -87,6 +87,8 @@ defm : OptionalEnumField<"epilogue-tail-folding-policy", "TailFoldingPolicyTy", 
   "Epilogue-tail-folding preferences over creating an epilogue loop">;
 defm : OptionalValueField<"epilogue-vectorization-minimum-VF", "unsigned",
   "Only loops with vectorization factor equal to or larger than the specified value are considered for epilogue vectorization">;
+defm : ValueField<"epilogue-vectorization-force-VF", "ElementCount", "ElementCount::getFixed(1)",
+  "When epilogue vectorization is enabled, and a value greater than 1 is specified, forces the given VF for all applicable epilogue loops. Note: This allows all scalable VFs >= vscale x 1.">;
 defm : OptionalBoolField<"force-ordered-reductions",
   "Enable the vectorisation of loops with in-order (strict) FP reductions">;
 defm : BoolField<"force-partial-aliasing-vectorization", "false",
@@ -106,6 +108,8 @@ defm : OptionalValueField<"force-target-num-scalar-regs", "unsigned",
   "A flag that overrides the target's number of scalar registers">;
 defm : OptionalValueField<"force-target-num-vector-regs", "unsigned",
   "A flag that overrides the target's number of vector registers">;
+defm : BoolField<"force-vplan-cost-model", "false",
+  "Force the VPlan cost model instead of using legacy costs">;
 defm : OptionalBoolField<"force-widen-divrem-via-masked-intrinsic",
   "Override cost based masked intrinsic widening for div/rem instructions">;
 defm : BoolField<"interleave-loops", "true",
@@ -135,9 +139,9 @@ defm : ValueField<"vectorize-num-stores-pred", "unsigned", "1",
 defm : ValueField<"vectorize-scev-check-threshold", "unsigned", "16",
   "The maximum number of SCEV checks allowed">;
 // Loops with a known constant trip count below this number are vectorized only
-// if no scalar iteration overheads are incurred.
+// if no scalar epilogue is required.
 defm : ValueField<"vectorizer-min-trip-count", "unsigned", "16",
-  "Loops with a constant trip count that is smaller than this value are vectorized only if no scalar iteration overheads are incurred">;
+  "Loops with a constant trip count that is smaller than this value are vectorized only if no scalar epilogue is required">;
 // This flag enables the stress testing of the VPlan H-CFG construction in the
 // VPlan-native vectorization path. It must be used in conjuction with
 // -enable-vplan-native-path. -vplan-verify-hcfg can also be used to enable the
@@ -295,6 +299,8 @@ defm : ValueField<"slp-runtime-alias-checks-max-scalar-cost-percent", "unsigned"
 // range. This limit is way higher than needed by real-world functions.
 defm : ValueField<"slp-schedule-budget", "int", "200000",
   "Limit the size of the SLP scheduling region per block">;
+defm : BoolField<"slp-sese-region-vectorization", "true",
+  "Vectorize non-schedulable instructions from different control equivalent blocks of the same loop (or out of loops) in the block of one of them, which dominates the others">;
 defm : BoolField<"slp-split-alternate-instructions", "true",
   "Improve the code quality by splitting alternate instructions">;
 defm : OptionalValueField<"slp-threshold", "int",

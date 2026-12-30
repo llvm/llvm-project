@@ -1,9 +1,11 @@
 ; REQUIRES: asserts
-; RUN: llc < %s -mtriple=i686-- -mcpu=yonah -stats 2>&1 | grep "Number of block tails merged" | grep 16
+; RUN: llc < %s -mtriple=i686-- -mcpu=yonah -stats 2>&1 | FileCheck %s
 ; PR1909
 
 @.str = internal constant [48 x i8] c"transformed bounds: (%.2f, %.2f), (%.2f, %.2f)\0A\00"		; <ptr> [#uses=1]
 
+; CHECK-LABEL: minmax:
+; CHECK: 16{{.*}}Number of block tails merged
 define void @minmax(ptr %result) nounwind optsize {
 entry:
 	%tmp2 = load float, ptr %result, align 4		; <float> [#uses=6]

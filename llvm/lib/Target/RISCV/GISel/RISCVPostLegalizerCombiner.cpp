@@ -26,6 +26,7 @@
 #include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -80,7 +81,7 @@ void applyFoldFPZeroStore(MachineInstr &MI, MachineRegisterInfo &MRI,
                           Register &MatchInfo) {
   const unsigned XLen = STI.getXLen();
 
-  auto Zero = B.buildConstant(LLT::scalar(XLen), 0);
+  auto Zero = B.buildConstant(LLT::integer(XLen), 0);
   MI.getOperand(0).setReg(Zero.getReg(0));
 
   MachineInstr *Def = MRI.getVRegDef(MatchInfo);
@@ -93,6 +94,56 @@ void applyFoldFPZeroStore(MachineInstr &MI, MachineRegisterInfo &MRI,
                                "(XLEN={1}, ValBits={2}):\n  {3}\n",
                                DEBUG_TYPE, XLen, ValBits, MI));
 #endif
+}
+
+// Match (X << (8 - Y)) - (X >> Y), where only bit Y in each byte of X
+// can be nonzero. For Y == 0 the right operand is X itself.
+bool matchSubShiftsToOrcB(MachineInstr &MI, MachineRegisterInfo &MRI,
+                          const RISCVSubtarget &STI, GISelValueTracking &VT,
+                          Register &MatchInfo) {
+  if (!STI.hasStdExtZbb())
+    return false;
+
+  LLT Ty = MRI.getType(MI.getOperand(0).getReg());
+  if (Ty != LLT::scalar(STI.getXLen()))
+    return false;
+
+  Register LHS = MI.getOperand(1).getReg();
+  Register RHS = MI.getOperand(2).getReg();
+  Register Src;
+  int64_t LeftShift;
+  if (!mi_match(LHS, MRI, m_GShl(m_Reg(Src), m_ICst(LeftShift))) ||
+      LeftShift < 1 || LeftShift > 8 || MRI.getType(Src) != Ty)
+    return false;
+
+  unsigned RightShift = 8 - LeftShift;
+  if (RightShift == 0) {
+    if (RHS != Src)
+      return false;
+  } else if (!mi_match(
+                 RHS, MRI,
+                 m_GLShr(m_SpecificReg(Src), m_SpecificICst(RightShift)))) {
+    return false;
+  }
+
+  // At least one shift must disappear to make the replacement profitable.
+  if (!MRI.hasOneNonDBGUse(LHS) &&
+      (RightShift == 0 || !MRI.hasOneNonDBGUse(RHS)))
+    return false;
+
+  APInt Mask = APInt::getSplat(STI.getXLen(), APInt(8, 1ULL << RightShift));
+  if (!VT.maskedValueIsZero(Src, ~Mask))
+    return false;
+
+  MatchInfo = Src;
+  return true;
+}
+
+void applySubShiftsToOrcB(MachineInstr &MI, MachineIRBuilder &B, Register Src) {
+  // The Zbb predicate and native XLEN type make G_ORC_B legal here.
+  // Leave dead shifts to the combiner's DCE so other users remain intact.
+  B.buildInstr(RISCV::G_ORC_B, {MI.getOperand(0)}, {Src});
+  MI.eraseFromParent();
 }
 
 class RISCVPostLegalizerCombinerImpl : public Combiner {
@@ -150,6 +201,10 @@ public:
 
   bool runOnMachineFunction(MachineFunction &MF) override;
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA().setLegalized();
+  }
 };
 } // end anonymous namespace
 
@@ -177,16 +232,16 @@ runCombinerOnMachineFunction(MachineFunction &MF,
                              function_ref<GISelCSEInfo *()> GetCSEInfo) {
   if (MF.getProperties().hasFailedISel())
     return false;
-  assert(MF.getProperties().hasLegalized() && "Expected a legalized function?");
   const Function &F = MF.getFunction();
   bool EnableOpt =
       MF.getTarget().getOptLevel() != CodeGenOptLevel::None && !ShouldSkip();
 
+  const RISCVSubtarget &ST = MF.getSubtarget<RISCVSubtarget>();
   RISCVPostLegalizerCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().riscvpostlegalizercombiner_only_enable_rule))
     reportFatalUsageError("Invalid rule identifier");
 
-  const RISCVSubtarget &ST = MF.getSubtarget<RISCVSubtarget>();
   const auto *LI = ST.getLegalizerInfo();
 
   GISelValueTracking *VT = GetVT();
@@ -236,6 +291,7 @@ bool RISCVPostLegalizerCombinerLegacy::runOnMachineFunction(
 PreservedAnalyses
 RISCVPostLegalizerCombinerPass::run(MachineFunction &MF,
                                     MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   bool Changed = runCombinerOnMachineFunction(
       MF,
       [&]() {

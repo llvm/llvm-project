@@ -18,6 +18,7 @@
 #include "clang/AST/OperationKinds.h"
 #include "clang/AST/Stmt.h"
 #include "clang/Basic/OperatorKinds.h"
+#include "llvm/ADT/STLExtras.h"
 #include <optional>
 #include <tuple>
 
@@ -38,11 +39,10 @@ template <class T> bool containsStmt(const Stmt *S) {
   if (isa<T>(S))
       return true;
 
-  for (const Stmt *Child : S->children())
-    if (Child && containsStmt<T>(Child))
-      return true;
-
-  return false;
+  auto ChildContainsStmt = [](const Stmt *Child) {
+    return Child && containsStmt<T>(Child);
+  };
+  return llvm::any_of(S->children(), ChildContainsStmt);
 }
 
 std::pair<const clang::VarDecl *, const clang::Expr *>
@@ -69,8 +69,9 @@ Nullability getNullabilityAnnotation(QualType Type);
 
 /// Try to parse the value of a defined preprocessor macro. We can only parse
 /// simple expressions that consist of an optional minus sign token and then a
-/// token for an integer. If we cannot parse the value then std::nullopt is
-/// returned.
+/// token for an integer. If we cannot parse the value, or it is outside the
+/// target's [INT_MIN, UINT_MAX], then std::nullopt is returned.
+/// A value above INT_MAX is converted to int, so 0xFFFFFFFF yields -1.
 std::optional<int> tryExpandAsInteger(StringRef Macro, const Preprocessor &PP);
 
 class OperatorKind {

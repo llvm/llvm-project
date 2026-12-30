@@ -1,0 +1,53 @@
+# RUN: rm -rf %t
+# RUN: split-file %s %t
+# RUN: yaml2obj %t/binary.yaml -o %t/binary
+# RUN: not llvm-profgen --show-disassembly-only --binary=%t/binary \
+# RUN:   --output=/dev/null 2>&1 | FileCheck %s
+
+## A compressed debug section that cannot be decompressed must fail the tool
+## instead of silently continuing with empty DWARF data.
+# CHECK: error: {{.*}}failed to decompress '.debug_line'
+
+#--- binary.yaml
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_EXEC
+  Machine: EM_X86_64
+  Entry:   0x401000
+Sections:
+  - Name:         .text
+    Type:         SHT_PROGBITS
+    Flags:        [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:      0x401000
+    Offset:       0x1000
+    Content:      909090C3
+  - Name:         .debug_line
+    Type:         SHT_PROGBITS
+    Flags:        [ SHF_COMPRESSED ]
+    Content:      CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+ProgramHeaders:
+  - Type:     PT_LOAD
+    Flags:    [ PF_X, PF_R ]
+    Offset:   0
+    VAddr:    0x400000
+    FileSize: 0x1004
+    MemSize:  0x1004
+DWARF:
+  debug_abbrev:
+    - Table:
+        - Code: 1
+          Tag: DW_TAG_compile_unit
+          Children: DW_CHILDREN_no
+          Attributes:
+            - Attribute: DW_AT_name
+              Form: DW_FORM_string
+  debug_info:
+    - Version: 4
+      AbbrOffset: 0
+      AddrSize: 8
+      Entries:
+        - AbbrCode: 1
+          Values:
+            - CStr: test.c

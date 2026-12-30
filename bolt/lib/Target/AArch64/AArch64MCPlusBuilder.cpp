@@ -737,7 +737,12 @@ public:
     const MCPhysReg Reg = getADRReg(ADRInst);
     const MCSymbol *Target = getTargetSymbol(ADRInst);
     const uint64_t Addend = getTargetAddend(ADRInst);
-    return materializeAddress(Target, Ctx, Reg, Addend);
+    InstructionListType Insts = materializeAddress(Target, Ctx, Reg, Addend);
+
+    for (MCInst &NewInst : Insts)
+      NewInst.setLoc(ADRInst.getLoc());
+
+    return Insts;
   }
 
   InstructionListType createAdrpLdr(const MCInst &LDRInst,
@@ -781,6 +786,7 @@ public:
     Insts[0].clear();
     Insts[0].addOperand(MCOperand::createReg(AddrReg));
     Insts[0].addOperand(MCOperand::createImm(0));
+    Insts[0].setLoc(LDRInst.getLoc());
     setOperandToSymbolRef(Insts[0], /* OpNum */ 1, Target, Addend, Ctx,
                           ELF::R_AARCH64_NONE);
     Insts[1].setOpcode(OpCode);
@@ -789,6 +795,7 @@ public:
     Insts[1].addOperand(MCOperand::createReg(AddrReg));
     Insts[1].addOperand(MCOperand::createImm(0));
     Insts[1].addOperand(MCOperand::createImm(0));
+    Insts[1].setLoc(LDRInst.getLoc());
     setOperandToSymbolRef(Insts[1], /* OpNum */ 2, Target, Addend, Ctx,
                           RelType);
     return Insts;
@@ -1105,7 +1112,7 @@ public:
            isLDRQ(Inst) || isLDRD(Inst) || isLDRS(Inst);
   }
 
-  bool isAArch64ExclusiveLoad(const MCInst &Inst) const override {
+  bool isExclusiveLoad(const MCInst &Inst) const override {
     return (Inst.getOpcode() == AArch64::LDXPX ||
             Inst.getOpcode() == AArch64::LDXPW ||
             Inst.getOpcode() == AArch64::LDXRX ||
@@ -1120,7 +1127,7 @@ public:
             Inst.getOpcode() == AArch64::LDAXRB);
   }
 
-  bool isAArch64ExclusiveStore(const MCInst &Inst) const override {
+  bool isExclusiveStore(const MCInst &Inst) const override {
     return (Inst.getOpcode() == AArch64::STXPX ||
             Inst.getOpcode() == AArch64::STXPW ||
             Inst.getOpcode() == AArch64::STXRX ||
@@ -1135,7 +1142,7 @@ public:
             Inst.getOpcode() == AArch64::STLXRB);
   }
 
-  bool isAArch64ExclusiveClear(const MCInst &Inst) const override {
+  bool isExclusiveClear(const MCInst &Inst) const override {
     return (Inst.getOpcode() == AArch64::CLREX);
   }
 
@@ -2656,8 +2663,7 @@ public:
   }
 
   bool mayStore(const MCInst &Inst) const override {
-    return isStorePair(Inst) || isStoreReg(Inst) ||
-           isAArch64ExclusiveStore(Inst);
+    return isStorePair(Inst) || isStoreReg(Inst) || isExclusiveStore(Inst);
   }
 
   bool isCleanReg(const MCInst &Inst) const override {
@@ -2711,14 +2717,6 @@ public:
 
   bool isShortRangeBranch(const MCInst &Inst) const override {
     return isCompAndBranch(Inst);
-  }
-
-  void createDirectBranch(MCInst &Inst, const MCSymbol *Target,
-                          MCContext *Ctx) override {
-    Inst.setOpcode(AArch64::B);
-    Inst.clear();
-    Inst.addOperand(MCOperand::createExpr(getTargetExprFor(
-        Inst, MCSymbolRefExpr::create(Target, *Ctx), *Ctx, 0)));
   }
 
   bool analyzeBranch(InstructionIterator Begin, InstructionIterator End,
@@ -3271,7 +3269,7 @@ public:
     loadReg(Insts.back(), AArch64::LR, getStackPointer());
 
     Insts.emplace_back();
-    createDirectBranch(Insts.back(), IndCallHandler, Ctx);
+    createTailCall(Insts.back(), IndCallHandler, Ctx);
 
     return Insts;
   }

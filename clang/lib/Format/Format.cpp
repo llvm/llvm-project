@@ -601,6 +601,7 @@ struct ScalarEnumerationTraits<FormatStyle::NamespaceIndentationKind> {
     IO.enumCase(Value, "None", FormatStyle::NI_None);
     IO.enumCase(Value, "Inner", FormatStyle::NI_Inner);
     IO.enumCase(Value, "All", FormatStyle::NI_All);
+    IO.enumCase(Value, "NonAnonymous", FormatStyle::NI_NonAnonymous);
   }
 };
 
@@ -2587,30 +2588,34 @@ std::error_code parseConfiguration(llvm::MemoryBufferRef Config,
       CPos = I;
   }
 
+  auto &Style0 = Styles[0];
+  const bool HasDefaultStyle = Style0.Language == FormatStyle::LK_None;
+
   // If Language is not found, use the default style if there is one. Otherwise,
   // use the C style for C++ .h files and for backward compatibility, the C++
   // style for .c files.
   if (LanguagePos < 0) {
-    if (Styles[0].Language == FormatStyle::LK_None) // Default style.
+    if (HasDefaultStyle) {
       LanguagePos = 0;
-    else if (IsDotHFile && Language == FormatStyle::LK_Cpp)
-      LanguagePos = CPos;
-    else if (!IsDotHFile && Language == FormatStyle::LK_C)
-      LanguagePos = CppPos;
-    if (LanguagePos < 0)
-      return make_error_code(ParseError::Unsuitable);
+      Style0.Language = Language;
+    } else {
+      if (IsDotHFile && Language == FormatStyle::LK_Cpp)
+        LanguagePos = CPos;
+      else if (!IsDotHFile && Language == FormatStyle::LK_C)
+        LanguagePos = CppPos;
+      if (LanguagePos < 0)
+        return make_error_code(ParseError::Unsuitable);
+      Language = Styles[LanguagePos].Language;
+    }
   }
 
   for (const auto &S : llvm::reverse(llvm::drop_begin(Styles)))
     Style->StyleSet.Add(S);
 
-  *Style = Styles[LanguagePos];
+  if (!HasDefaultStyle || LanguagePos == 0)
+    Style->StyleSet.Add(Style0);
 
-  if (LanguagePos == 0) {
-    if (Style->Language == FormatStyle::LK_None) // Default style.
-      Style->Language = Language;
-    Style->StyleSet.Add(*Style);
-  }
+  *Style = *Style->StyleSet.Get(Language);
 
   if (Style->InsertTrailingCommas != FormatStyle::TCS_None &&
       (Style->PackArguments.BinPack == FormatStyle::BPAS_BinPack ||
@@ -2751,10 +2756,15 @@ private:
         std::string Brace;
         if (BraceCount < 0) {
           assert(BraceCount == -1);
+          // Keep the marker so that the parser doesn't mark the token again in
+          // a later run.
+          if (Token->LBraceInserted)
+            continue;
           if (!Line->Affected)
             break;
           Brace = Token->is(tok::comment) ? "\n{" : "{";
           ++OpeningBraceSurplus;
+          Token->LBraceInserted = true;
         } else {
           if (OpeningBraceSurplus == 0)
             break;
@@ -2762,8 +2772,8 @@ private:
             BraceCount = OpeningBraceSurplus;
           Brace = '\n' + std::string(BraceCount, '}');
           OpeningBraceSurplus -= BraceCount;
+          Token->BraceCount = 0;
         }
-        Token->BraceCount = 0;
         const auto Start = Token->Tok.getEndLoc();
         cantFail(Result.add(tooling::Replacement(SourceMgr, Start, 0, Brace)));
       }
@@ -2906,7 +2916,8 @@ private:
         if (BeforeRBrace->is(tok::comma)) {
           if (Style.EnumTrailingComma == FormatStyle::ETC_Remove)
             replaceToken(*BeforeRBrace, BeforeRBrace->Next, SourceMgr, Result);
-        } else if (Style.EnumTrailingComma == FormatStyle::ETC_Insert) {
+        } else if (Style.EnumTrailingComma == FormatStyle::ETC_Insert &&
+                   BeforeRBrace->isNot(TT_TrailingCommaVaOptRParen)) {
           cantFail(Result.add(tooling::Replacement(
               SourceMgr, BeforeRBrace->Tok.getEndLoc(), 0, ",")));
         }
@@ -3627,8 +3638,8 @@ static bool affectsRange(ArrayRef<tooling::Range> Ranges, unsigned Start,
 // If `Cursor` is not on any #include, `Index` will be
 // std::numeric_limits<unsigned>::max().
 static std::pair<unsigned, unsigned>
-FindCursorIndex(const ArrayRef<IncludeDirective> &Includes,
-                const ArrayRef<unsigned> &Indices, unsigned Cursor) {
+FindCursorIndex(ArrayRef<IncludeDirective> Includes, ArrayRef<unsigned> Indices,
+                unsigned Cursor) {
   unsigned CursorIndex = std::numeric_limits<unsigned>::max();
   unsigned OffsetToEOL = 0;
   for (int i = 0, e = Includes.size(); i != e; ++i) {
@@ -3677,11 +3688,10 @@ std::string replaceCRLF(const std::string &Code) {
 // provided and put on a deleted #include, it will be moved to the remaining
 // #include in the duplicate #includes.
 static void sortCppIncludes(const FormatStyle &Style,
-                            const ArrayRef<IncludeDirective> &Includes,
+                            ArrayRef<IncludeDirective> Includes,
                             ArrayRef<tooling::Range> Ranges, StringRef FileName,
                             StringRef Code, tooling::Replacements &Replaces,
                             unsigned *Cursor) {
-  tooling::IncludeCategoryManager Categories(Style.IncludeStyle, FileName);
   const unsigned IncludesBeginOffset = Includes.front().Offset;
   const unsigned IncludesEndOffset =
       Includes.back().Offset + Includes.back().Text.size();
@@ -3792,6 +3802,19 @@ static void sortCppIncludes(const FormatStyle &Style,
                 Indices.end());
 
   int CurrentCategory = Includes.front().Category;
+  const auto TopLevelDirectory = [](StringRef Filename) {
+    Filename = Filename.drop_front(); // Strip leading '"' or '<'.
+    const size_t SlashPos = Filename.find('/');
+    return SlashPos == StringRef::npos ? StringRef()
+                                       : Filename.take_front(SlashPos);
+  };
+  StringRef CurrentDirectory = TopLevelDirectory(Includes.front().Filename);
+  const auto DirectoryChanged = [&](StringRef Filename) {
+    const StringRef Directory = TopLevelDirectory(Filename);
+    return Style.SortIncludes.IgnoreCase
+               ? !CurrentDirectory.equals_insensitive(Directory)
+               : CurrentDirectory != Directory;
+  };
 
   // If the #includes are out of order, we generate a single replacement fixing
   // the entire block. Otherwise, no replacement is generated.
@@ -3813,12 +3836,18 @@ static void sortCppIncludes(const FormatStyle &Style,
               tooling::IncludeStyle::IBS_Regroup &&
           CurrentCategory != Includes[Index].Category) {
         result += "\n";
+      } else if (Style.IncludeStyle.IncludeBlocks ==
+                     tooling::IncludeStyle::IBS_RegroupByDirectory &&
+                 (CurrentCategory != Includes[Index].Category ||
+                  DirectoryChanged(Includes[Index].Filename))) {
+        result += "\n";
       }
     }
     result += Includes[Index].Text;
     if (Cursor && CursorIndex == Index)
       *Cursor = IncludesBeginOffset + result.size() - CursorToEOLOffset;
     CurrentCategory = Includes[Index].Category;
+    CurrentDirectory = TopLevelDirectory(Includes[Index].Filename);
   }
 
   if (Cursor && *Cursor >= IncludesEndOffset)
@@ -3914,7 +3943,9 @@ tooling::Replacements sortCppIncludes(const FormatStyle &Style, StringRef Code,
         Trimmed.empty() &&
         (Style.IncludeStyle.IncludeBlocks == tooling::IncludeStyle::IBS_Merge ||
          Style.IncludeStyle.IncludeBlocks ==
-             tooling::IncludeStyle::IBS_Regroup);
+             tooling::IncludeStyle::IBS_Regroup ||
+         Style.IncludeStyle.IncludeBlocks ==
+             tooling::IncludeStyle::IBS_RegroupByDirectory);
 
     bool MergeWithNextLine = Trimmed.ends_with("\\");
     if (!FormattingOff && !MergeWithNextLine) {
@@ -3987,7 +4018,7 @@ static unsigned findJavaImportGroup(const FormatStyle &Style,
 // import group, a newline is inserted, and within each import group, a
 // lexicographic sort based on ASCII value is performed.
 static void sortJavaImports(const FormatStyle &Style,
-                            const ArrayRef<JavaImportDirective> &Imports,
+                            ArrayRef<JavaImportDirective> Imports,
                             ArrayRef<tooling::Range> Ranges, StringRef FileName,
                             StringRef Code, tooling::Replacements &Replaces) {
   unsigned ImportsBeginOffset = Imports.front().Offset;
@@ -4653,7 +4684,9 @@ static FormatStyle::LanguageKind getLanguageByFileName(StringRef &FileName) {
   if (FileName.ends_with_insensitive(".js") ||
       FileName.ends_with_insensitive(".mjs") ||
       FileName.ends_with_insensitive(".cjs") ||
-      FileName.ends_with_insensitive(".ts")) {
+      FileName.ends_with_insensitive(".ts") ||
+      FileName.ends_with_insensitive(".mts") ||
+      FileName.ends_with_insensitive(".cts")) {
     return FormatStyle::LK_JavaScript; // (module) JavaScript or TypeScript.
   }
   if (FileName.ends_with(".m") || FileName.ends_with(".mm"))

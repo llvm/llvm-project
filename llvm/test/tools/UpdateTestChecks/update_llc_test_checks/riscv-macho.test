@@ -1,0 +1,5 @@
+# REQUIRES: riscv-registered-target
+## Check that RISC-V Mach-O triples use the Mach-O function regex.
+
+# RUN: cp -f %S/Inputs/riscv_macho.ll %t.ll && %update_llc_test_checks %t.ll
+# RUN: diff -u %S/Inputs/riscv_macho.ll.expected %t.ll

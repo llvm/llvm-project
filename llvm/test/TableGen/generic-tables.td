@@ -1,5 +1,5 @@
-// RUN: llvm-tblgen -gen-searchable-tables -I %p/../../include %s | FileCheck %s
-// RUN: not llvm-tblgen -gen-searchable-tables -I %p/../../include -DERROR1 %s 2>&1 | FileCheck --check-prefix=ERROR1 %s
+// RUN: llvm-tblgen -gen-searchable-tables -I %llvm_include %s | FileCheck %s
+// RUN: not llvm-tblgen -gen-searchable-tables -I %llvm_include -DERROR1 %s 2>&1 | FileCheck --check-prefix=ERROR1 %s
 
 include "llvm/TableGen/SearchableTable.td"
 
@@ -69,6 +69,8 @@ def ATable : GenericTable {
 // CHECK:   return &BTable[Idx->_index];
 // CHECK: }
 // CHECK: const BTypeName *lookupBTableByNameAndFlag(StringRef Name, bool Flag) {
+// CHECK:   if ((unsigned)LHS.Flag < (unsigned)RHS.Flag)
+// CHECK:   if ((unsigned)LHS.Flag > (unsigned)RHS.Flag)
 // CHECK:   return &BTable[Idx->_index];
 // CHECK: }
 

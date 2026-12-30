@@ -10,7 +10,7 @@
 ; CHECK-DAG:           %[[#v3uint:]] = OpTypeVector %[[#uint]] 3
 ; CHECK-DAG:   %[[#ptr_Input_uint:]] = OpTypePointer Input %[[#uint]]
 ; CHECK-DAG: %[[#ptr_Input_v3uint:]] = OpTypePointer Input %[[#v3uint]]
-; CHECK-DAG:      %[[#WorkgroupId:]] = OpVariable %[[#ptr_Input_v3uint]] Input
+; CHECK-DAG:       %[[#WorkgroupId]] = OpVariable %[[#ptr_Input_v3uint]] Input
 ; CHECK-DAG:            %[[#Scope]] = OpConstant %[[#uint]] 2
 @var = external local_unnamed_addr addrspace(7) externally_initialized constant <3 x i32>, align 16, !spirv.Decorations !0
 @uvar = external local_unnamed_addr addrspace(7) externally_initialized constant i32, !spirv.Decorations !2

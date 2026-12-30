@@ -74,8 +74,6 @@ void test_ternary_temporary(bool c, int x) {
 // LLVMCIR:         call void @_ZN1SD1Ev(ptr {{.*}} %[[TMP]])
 // LLVMCIR:         br label %[[SKIP_DTOR]]
 // LLVMCIR:       [[SKIP_DTOR]]:
-// LLVMCIR:         br label %[[EXIT:.*]]
-// LLVMCIR:       [[EXIT]]:
 // LLVMCIR:         %[[RESULT:.*]] = load i32, ptr %[[RESULT_TMP]]
 // LLVMCIR:         store i32 %[[RESULT]], ptr %{{.*}}
 
@@ -200,7 +198,6 @@ void test_ternary_both_branches(bool c) {
 // LLVMCIR:         call void @_ZN1AD1Ev({{.*}} %[[TMPA]])
 // LLVMCIR:         br label %[[SKIP_DTOR_A]]
 // LLVMCIR:       [[SKIP_DTOR_A]]:
-// LLVMCIR:         br label %{{.*}}
 
 // OGCG-LABEL: define dso_local void @_Z26test_ternary_both_branchesb(
 // OGCG:       [[ENTRY:.*]]:
@@ -258,7 +255,7 @@ int test_return_ternary(bool c) {
 // CIR:       %[[GET_B:.*]] = cir.call @_ZN1B3getEv(%[[TMPB]])
 // CIR:       cir.yield %[[GET_B]] : !s32i
 // CIR:     })
-// The result is stored to __retval inside the cleanup scope body.
+// The result is stored to the return slot inside the cleanup scope body.
 // CIR:     cir.store %{{.*}}, %{{.*}} : !s32i, !cir.ptr<!s32i>
 // CIR:     cir.yield
 // CIR:   } cleanup normal {
@@ -272,7 +269,7 @@ int test_return_ternary(bool c) {
 // CIR:     }
 // CIR:     cir.yield
 // CIR:   }
-// Value loaded from __retval and returned.
+// Value loaded from the return slot and returned.
 // CIR:   %[[RET:.*]] = cir.load %{{.*}} : !cir.ptr<!s32i>, !s32i
 // CIR:   cir.return %[[RET]] : !s32i
 
@@ -321,8 +318,6 @@ int test_return_ternary(bool c) {
 // LLVMCIR:         call void @_ZN1AD1Ev({{.*}} %[[TMPA]])
 // LLVMCIR:         br label %[[SKIP_DTOR_A]]
 // LLVMCIR:       [[SKIP_DTOR_A]]:
-// LLVMCIR:         br label %[[EXIT:.*]]
-// LLVMCIR:       [[EXIT]]:
 // LLVMCIR:         %[[RET:.*]] = load i32, ptr %[[RETVAL]]
 // LLVMCIR:         ret i32 %[[RET]]
 
@@ -386,7 +381,6 @@ int test_false_positive_conditional(bool c) {
 // CIR:   }
 
 // LLVMCIR-LABEL: define dso_local noundef i32 @_Z31test_false_positive_conditionalb(
-// LLVMCIR:         %[[RETVAL:.*]] = alloca i32
 // LLVMCIR:         %[[TMP:.*]] = alloca %struct.S
 // LLVMCIR:         call void @_ZN1SC1Ev({{.*}} %[[TMP]])
 // LLVMCIR:         br label %[[BODY:.*]]
@@ -394,14 +388,12 @@ int test_false_positive_conditional(bool c) {
 // LLVMCIR:         %[[VAL:.*]] = call {{.*}} i32 @_ZN1S3getEv({{.*}} %[[TMP]])
 // LLVMCIR:         %[[CMP:.*]] = icmp ne i32 %[[VAL]], 0
 // LLVMCIR:         %[[SEL:.*]] = select i1 %[[CMP]], i32 1, i32 2
-// LLVMCIR:         store i32 %[[SEL]], ptr %[[RETVAL]]
 // LLVMCIR:         br label %[[DTOR:.*]]
 // LLVMCIR:       [[DTOR]]:
 // LLVMCIR:         call void @_ZN1SD1Ev({{.*}} %[[TMP]])
 // LLVMCIR:         br label %[[EXIT:.*]]
 // LLVMCIR:       [[EXIT]]:
-// LLVMCIR:         %[[RET:.*]] = load i32, ptr %[[RETVAL]]
-// LLVMCIR:         ret i32 %[[RET]]
+// LLVMCIR:         ret i32 %[[SEL]]
 
 // OGCG-LABEL: define dso_local noundef i32 @_Z31test_false_positive_conditionalb(
 // OGCG:         call void @_ZN1SC1Ev({{.*}} %[[TMP:.*]])
@@ -730,7 +722,7 @@ void test_lvalue_reload(bool c) {
 // LLVMCIR:         br label %[[MERGE]]
 // LLVMCIR:       [[MERGE]]:
 // LLVMCIR:         %[[PHI:.*]] = phi ptr [ %[[CALL_F]], %[[BR_F]] ], [ %[[CALL_T]], %[[BR_T]] ]
-// LLVMCIR:         %[[GEP:.*]] = getelementptr {{.*}} %struct.R, ptr %[[PHI]]
+// LLVMCIR:         %[[GEP:.*]] = getelementptr {{.*}} i8, ptr %[[PHI]]
 // LLVMCIR:         store ptr %[[GEP]], ptr %[[SPILL]]
 // Cleanup checks happen between the spill and the reload.
 // LLVMCIR:         load i8, ptr %[[ACT1]]
@@ -751,7 +743,7 @@ void test_lvalue_reload(bool c) {
 // OGCG:         br label %[[MERGE]]
 // OGCG:       [[MERGE]]:
 // OGCG:         %[[PHI:.*]] = phi ptr [ %[[CALL_T]], %[[BR_T]] ], [ %[[CALL_F]], %[[BR_F]] ]
-// OGCG:         %[[GEP:.*]] = getelementptr {{.*}} %struct.R, ptr %[[PHI]]
+// OGCG:         %[[GEP:.*]] = getelementptr {{.*}} i8, ptr %[[PHI]]
 // Classic codegen uses the phi-merged pointer directly; the cleanups run, and
 // then the lvalue address is stored into r.
 // OGCG:         call void @_ZN1RD1Ev({{.*}} %[[TMP1]])
@@ -806,7 +798,7 @@ _Complex float test_complex_cond_cleanup(bool b, _Complex float x) {
 // CIR:     cir.yield
 // CIR:   }
 
-// LLVMCIR-LABEL: define dso_local {{.*}} <2 x float> @_Z25test_complex_cond_cleanupbCf(i1 noundef zeroext %{{.*}}, <2 x float> noundef %{{.*}})
+// LLVMCIR-LABEL: define dso_local {{.*}} <2 x float> @_Z25test_complex_cond_cleanupbCf(i1 noundef %{{.*}}, <2 x float> noundef %{{.*}})
 // LLVMCIR:         %[[TMP:.*]] = alloca %struct.CplxD
 // LLVMCIR:         %[[ACTIVE:.*]] = alloca i8
 // LLVMCIR:         br i1 %{{.*}}, label %[[TRUE_BR:.*]], label %[[FALSE_BR:.*]]
@@ -1418,7 +1410,7 @@ void struct_ternary(bool b, bool c) {
 // Completing the initialization clears the flag.
 //
 // LLVMCIR-LABEL: define dso_local void @_Z14struct_ternarybb(
-// LLVMCIR:         %[[A:.*]] = getelementptr inbounds nuw %struct.Pair, ptr %{{.*}}, i32 0, i32 0
+// LLVMCIR:         %[[A:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // LLVMCIR-NEXT:    call void @_ZN3ObjC1Ec(ptr {{.*}} %[[A]], i8 noundef signext 97)
 // LLVMCIR-NEXT:    store i8 1, ptr %[[ACTIVE:[0-9]+]]
 // LLVMCIR:         store i32 1, ptr %[[SLOT:[0-9]+]]
@@ -1440,7 +1432,7 @@ void struct_ternary(bool b, bool c) {
 // LLVMCIR:         ret void
 
 // OGCG-LABEL: define dso_local void @_Z14struct_ternarybb(
-// OGCG:         %[[A:.*]] = getelementptr inbounds nuw %struct.Pair, ptr %p, i32 0, i32 0
+// OGCG:         %[[A:.*]] = getelementptr inbounds nuw i8, ptr %p, i64 0
 // OGCG:       if.then:
 // OGCG-NEXT:    call void @_ZN3ObjD1Ev(ptr {{.*}} %[[A]])
 // OGCG-NEXT:    br label %return

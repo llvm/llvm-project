@@ -607,6 +607,7 @@ private:
   CFGBlock *VisitCXXThrowExpr(CXXThrowExpr *T);
   CFGBlock *VisitCXXTryStmt(CXXTryStmt *S);
   CFGBlock *VisitCXXTypeidExpr(CXXTypeidExpr *S, AddStmtChoice asc);
+  CFGBlock *VisitCXXNoexceptExpr(CXXNoexceptExpr *E, AddStmtChoice asc);
   CFGBlock *VisitDeclStmt(DeclStmt *DS);
   CFGBlock *VisitDeclSubExpr(DeclStmt *DS);
   CFGBlock *VisitDefaultStmt(DefaultStmt *D);
@@ -805,8 +806,9 @@ private:
   void addLoopExit(const Stmt *LoopStmt);
   void addAutomaticObjHandling(LocalScope::const_iterator B,
                                LocalScope::const_iterator E, Stmt *S);
-  void addAutomaticObjDestruction(LocalScope::const_iterator B,
-                                  LocalScope::const_iterator E, Stmt *S);
+  void
+  addAutomaticObjDestruction(llvm::iterator_range<LocalScope::const_iterator> R,
+                             Stmt *S);
   void addScopeExitHandling(LocalScope::const_iterator B,
                             LocalScope::const_iterator E, Stmt *S);
   void addImplicitDtorsForDestructor(const CXXDestructorDecl *DD);
@@ -1955,7 +1957,7 @@ void CFGBuilder::addAutomaticObjHandling(LocalScope::const_iterator B,
 
   // Not leaving the scope, only need to handle destruction and lifetime
   if (B.inSameLocalScope(E)) {
-    addAutomaticObjDestruction(B, E, S);
+    addAutomaticObjDestruction(llvm::iterator_range(B, E), S);
     return;
   }
 
@@ -1976,31 +1978,25 @@ void CFGBuilder::addAutomaticObjHandling(LocalScope::const_iterator B,
   for (auto [E, B] : Pairwise) {
     if (!B.inSameLocalScope(E))
       addScopeExitHandling(B, E, S);
-    addAutomaticObjDestruction(B, E, S);
+    addAutomaticObjDestruction(llvm::iterator_range(B, E), S);
   }
 }
 
 /// Add CFG elements corresponding to call destructor and end of lifetime
-/// of all automatic variables with non-trivial destructor in range [B, E).
-/// This include AutomaticObjectDtor and LifetimeEnds elements.
-void CFGBuilder::addAutomaticObjDestruction(LocalScope::const_iterator B,
-                                            LocalScope::const_iterator E,
-                                            Stmt *S) {
+/// of all automatic variables with trivial and non-trivial destructors in
+/// range [B, E). This includes AutomaticObjectDtor and LifetimeEnds elements.
+void CFGBuilder::addAutomaticObjDestruction(
+    llvm::iterator_range<LocalScope::const_iterator> R, Stmt *S) {
   if (!BuildOpts.AddImplicitDtors && !BuildOpts.AddLifetime)
     return;
 
-  if (B == E)
-    return;
+  SmallVector<VarDecl *, 10> LocalVarDecls;
+  LocalVarDecls.reserve(R.begin().distance(R.end()));
+  for (VarDecl *VD : R)
+    LocalVarDecls.push_back(VD);
 
-  SmallVector<VarDecl *, 10> DeclsNeedDestruction;
-  DeclsNeedDestruction.reserve(B.distance(E));
-
-  for (VarDecl* D : llvm::make_range(B, E))
-    if (needsAutomaticDestruction(D))
-      DeclsNeedDestruction.push_back(D);
-
-  for (VarDecl *VD : llvm::reverse(DeclsNeedDestruction)) {
-    if (BuildOpts.AddImplicitDtors) {
+  for (VarDecl *VD : llvm::reverse(LocalVarDecls)) {
+    if (BuildOpts.AddImplicitDtors && needsAutomaticDestruction(VD)) {
       // If this destructor is marked as a no-return destructor, we need to
       // create a new block for the destructor which does not have as a
       // successor anything built thus far: control won't flow out of this
@@ -2017,9 +2013,9 @@ void CFGBuilder::addAutomaticObjDestruction(LocalScope::const_iterator B,
 
     autoCreateBlock();
 
-    // Add LifetimeEnd after automatic obj with non-trivial destructors,
-    // as they end their lifetime when the destructor returns. For trivial
-    // objects, we end lifetime with scope end.
+    // LifetimeEnds is emitted for every variable leaving the scope in
+    // reverse order of declaration, covering automatic objects with
+    // non-trivial destructors and trivial objects.
     if (BuildOpts.AddLifetime)
       appendLifetimeEnds(Block, VD, S);
     if (BuildOpts.AddImplicitDtors && !hasTrivialDestructor(VD))
@@ -2029,42 +2025,15 @@ void CFGBuilder::addAutomaticObjDestruction(LocalScope::const_iterator B,
   }
 }
 
-/// Add CFG elements corresponding to leaving a scope.
+/// Add ScopeEnd CFG elements for the local scope that is being left.
 /// Assumes that range [B, E) corresponds to single scope.
-/// This add following elements:
-///   * LifetimeEnds for all variables with non-trivial destructor
-///   * ScopeEnd for each scope left
 void CFGBuilder::addScopeExitHandling(LocalScope::const_iterator B,
                                       LocalScope::const_iterator E, Stmt *S) {
   assert(!B.inSameLocalScope(E));
-  if (!BuildOpts.AddLifetime && !BuildOpts.AddScopes)
-    return;
-
   if (BuildOpts.AddScopes) {
     autoCreateBlock();
     appendScopeEnd(Block, B.getFirstVarInScope(), S);
   }
-
-  if (!BuildOpts.AddLifetime)
-    return;
-
-  // We need to perform the scope leaving in reverse order
-  SmallVector<VarDecl *, 10> DeclsTrivial;
-  DeclsTrivial.reserve(B.distance(E));
-
-  // Objects with trivial destructor ends their lifetime when their storage
-  // is destroyed, for automatic variables, this happens when the end of the
-  // scope is added.
-  for (VarDecl* D : llvm::make_range(B, E))
-    if (!needsAutomaticDestruction(D))
-      DeclsTrivial.push_back(D);
-
-  if (DeclsTrivial.empty())
-    return;
-
-  autoCreateBlock();
-  for (VarDecl *VD : llvm::reverse(DeclsTrivial))
-    appendLifetimeEnds(Block, VD, S);
 }
 
 /// addScopeChangesHandling - appends information about destruction, lifetime
@@ -2411,7 +2380,7 @@ CFGBlock *CFGBuilder::Visit(Stmt * S, AddStmtChoice asc,
       // FIXME: The expression inside a CXXDefaultArgExpr is owned by the
       // called function's declaration, not by the caller. If we simply add
       // this expression to the CFG, we could end up with the same Expr
-      // appearing multiple times (PR13385).
+      // appearing multiple times (GH13757).
       //
       // It's likewise possible for multiple CXXDefaultInitExprs for the same
       // expression to be used in the same function (through aggregate
@@ -2444,6 +2413,9 @@ CFGBlock *CFGBuilder::Visit(Stmt * S, AddStmtChoice asc,
 
     case Stmt::CXXTypeidExprClass:
       return VisitCXXTypeidExpr(cast<CXXTypeidExpr>(S), asc);
+
+    case Stmt::CXXNoexceptExprClass:
+      return VisitCXXNoexceptExpr(cast<CXXNoexceptExpr>(S), asc);
 
     case Stmt::CXXForRangeStmtClass:
       return VisitCXXForRangeStmt(cast<CXXForRangeStmt>(S));
@@ -2917,6 +2889,9 @@ CFGBlock *CFGBuilder::VisitCallExpr(CallExpr *C, AddStmtChoice asc) {
       AnalyzerNoReturn = true;
     if (FD->hasAttr<NoThrowAttr>())
       AddEHEdge = false;
+    // Other unevaluated builtins, such as __builtin_constant_p, keep their
+    // arguments so that DiagRuntimeBehavior can drop warnings in branches of
+    // them that fold away.
     if (isBuiltinAssumeWithSideEffects(FD->getASTContext(), C) ||
         FD->getBuiltinID() == Builtin::BI__builtin_object_size ||
         FD->getBuiltinID() == Builtin::BI__builtin_dynamic_object_size)
@@ -4367,6 +4342,16 @@ CFGBlock *CFGBuilder::VisitCXXTypeidExpr(CXXTypeidExpr *S, AddStmtChoice asc) {
   return Block;
 }
 
+CFGBlock *CFGBuilder::VisitCXXNoexceptExpr(CXXNoexceptExpr *E,
+                                           AddStmtChoice asc) {
+  if (asc.alwaysAdd(*this, E)) {
+    autoCreateBlock();
+    appendStmt(Block, E);
+  }
+  // [expr.unary.noexcept]: the operand is unevaluated.
+  return Block;
+}
+
 CFGBlock *CFGBuilder::VisitDoStmt(DoStmt *D) {
   CFGBlock *LoopSuccessor = nullptr;
 
@@ -5196,6 +5181,24 @@ tryAgain:
       E = cast<ParenExpr>(E)->getSubExpr();
       goto tryAgain;
 
+    case Stmt::GenericSelectionExprClass: {
+      // Only the selected association is evaluated.
+      auto *GSE = cast<GenericSelectionExpr>(E);
+      if (GSE->isResultDependent())
+        return Block;
+      E = GSE->getResultExpr();
+      goto tryAgain;
+    }
+
+    case Stmt::ChooseExprClass: {
+      // Only the chosen subexpression is evaluated.
+      auto *CE = cast<ChooseExpr>(E);
+      if (CE->isConditionDependent())
+        return Block;
+      E = CE->getChosenSubExpr();
+      goto tryAgain;
+    }
+
     case Stmt::MaterializeTemporaryExprClass: {
       const MaterializeTemporaryExpr* MTE = cast<MaterializeTemporaryExpr>(E);
       ExternallyDestructed = (MTE->getStorageDuration() != SD_FullExpression);
@@ -5220,6 +5223,23 @@ tryAgain:
       // Don't recurse into blocks; their subexpressions don't get evaluated
       // here.
       return Block;
+
+    case Stmt::CXXNoexceptExprClass:
+      // The operand is unevaluated, so its temporaries are never created.
+      return Block;
+
+    case Stmt::UnaryExprOrTypeTraitExprClass:
+      // The operand is unevaluated, and the size expressions of a VLA type are
+      // full-expressions of their own.
+      return Block;
+
+    case Stmt::CXXTypeidExprClass: {
+      // Only a polymorphic glvalue operand is evaluated.
+      auto *TE = cast<CXXTypeidExpr>(E);
+      if (!TE->isTypeDependent() && TE->isPotentiallyEvaluated())
+        return VisitChildrenForTemporaries(E, false, Context);
+      return Block;
+    }
 
     case Stmt::LambdaExprClass: {
       // For lambda expressions, only recurse into the capture initializers,
@@ -5443,6 +5463,25 @@ CFGBlock *CFGBuilder::VisitOMPExecutableDirective(OMPExecutableDirective *D,
       addLocalScopeAndDtors(S);
     if (CFGBlock *R = addStmt(S))
       B = R;
+  }
+  // The variants are alternatives; visiting them in sequence may miss a
+  // warning on one path but keeps their statements visible.
+  if (auto *MD = dyn_cast<OMPMetaDirective>(D)) {
+    if (Stmt *Shared = MD->getSharedStmt()) {
+      if (!isa<CompoundStmt>(Shared))
+        addLocalScopeAndDtors(Shared);
+      if (CFGBlock *R = addStmt(Shared))
+        B = R;
+    }
+    for (Stmt *V : llvm::reverse(MD->variants()))
+      if (CFGBlock *R = addStmt(V))
+        B = R;
+    for (Expr *Cond : llvm::reverse(MD->conditions())) {
+      if (!Cond)
+        continue;
+      if (CFGBlock *R = addStmt(Cond))
+        B = R;
+    }
   }
 
   return B;

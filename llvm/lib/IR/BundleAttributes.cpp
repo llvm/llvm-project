@@ -14,7 +14,7 @@ using namespace llvm;
 
 StringRef llvm::getNameFromBundleAttr(BundleAttr BA) {
   switch (BA) {
-#define ATTR(Name, Str)                                                        \
+#define ATTR(Name, Str, Properties)                                            \
   case BundleAttr::Name:                                                       \
     return #Str;
 #include "llvm/IR/BundleAttributes.def"
@@ -26,12 +26,25 @@ StringRef llvm::getNameFromBundleAttr(BundleAttr BA) {
 
 BundleAttr llvm::getBundleAttrFromID(uint32_t ID) {
   switch (ID) {
-#define ATTR(Name, Str)                                                        \
+#define ATTR(Name, Str, Properties)                                            \
   case LLVMContext::OB_##Name:                                                 \
     return BundleAttr::Name;
 #include "llvm/IR/BundleAttributes.def"
   default:
     return BundleAttr::None;
+  }
+}
+
+bool llvm::bundleAttrHasProperties(BundleAttr BA, BAProperty Property) {
+  switch (BA) {
+#define ATTR(Name, Str, Properties)                                            \
+  case BundleAttr::Name:                                                       \
+    return ((Properties) & Property) == Property;
+#include "llvm/IR/BundleAttributes.def"
+
+  case BundleAttr::None:
+    assert(false && "Expected actual bundle");
+    return false;
   }
 }
 
@@ -55,6 +68,13 @@ AssumeAlignInfo llvm::getAssumeAlignInfo(OperandBundleUse OBU) {
 AssumeNoUndefInfo llvm::getAssumeNoUndefInfo(OperandBundleUse OBU) {
   assert(OBU.getTagID() == LLVMContext::OB_NoUndef && OBU.Inputs.size() == 1);
   return {OBU.Inputs[0]};
+}
+
+AssumeRangeInfo llvm::getAssumeRangeInfo(OperandBundleUse OBU) {
+  assert(OBU.getTagID() == LLVMContext::OB_Range && OBU.Inputs.size() == 3);
+  return {OBU.Inputs[0],
+          ConstantRange(cast<ConstantInt>(OBU.Inputs[1])->getValue(),
+                        cast<ConstantInt>(OBU.Inputs[2])->getValue())};
 }
 
 AssumeSeparateStorageInfo
@@ -98,6 +118,11 @@ bool llvm::assumeBundleImpliesNonNull(const Value *Val, const Function *Context,
 
   case BundleAttr::NonNull:
     return getAssumeNonNullInfo(OBU).Ptr == Val;
+
+  case BundleAttr::Range: {
+    auto [V, Range] = getAssumeRangeInfo(OBU);
+    return V == Val && !Range.contains(APInt::getZero(Range.getBitWidth()));
+  }
 
   default:
     return false;

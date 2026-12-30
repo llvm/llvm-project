@@ -22,6 +22,8 @@
 
 namespace llvm {
 
+template <typename T> class SmallVectorImpl;
+
 namespace IntelGPU {
 
 /// Intel GPU architecture names, covering both physical devices and the
@@ -166,6 +168,11 @@ LLVM_ABI std::string getNumericArchName(uint32_t GPUIPVersion);
 /// so "xe_12.60.0" and "xe_12.60.7" denote the same device.
 LLVM_ABI GPUKind parseArch(StringRef Name);
 
+/// Append every Intel GPU name that parseArch() accepts, e.g. "xe-pvc",
+/// "xe-dg2" and "xe-arl-u", to \p Values. Numeric names such as "xe_12.60.7"
+/// are left out.
+LLVM_ABI void fillValidGPUNameList(SmallVectorImpl<StringRef> &Values);
+
 /// Parse an IGCA target string such as "igca_20ca".
 ///
 /// \return an invalid IGCATarget if no device in IntelGPUTargetParser.def can
@@ -175,6 +182,10 @@ LLVM_ABI IGCATarget parseIGCATarget(StringRef MaybeTarget);
 /// \return the \p Target as a string, e.g. "igca_20ca", or an empty string if
 /// \p Target is invalid.
 LLVM_ABI StringRef getIGCATargetName(IGCATarget Target);
+
+/// \return the IGCA target of \p Kind, e.g. igca_20ca for xe-pvc, or an
+/// invalid IGCATarget for GK_NONE.
+LLVM_ABI IGCATarget getIGCATarget(GPUKind Kind);
 
 } // namespace IntelGPU
 } // namespace llvm
