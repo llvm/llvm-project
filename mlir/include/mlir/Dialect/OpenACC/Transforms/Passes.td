@@ -640,10 +640,18 @@ def ACCComputeLowering
     2. Compute construct conversion: `acc.parallel`, `acc.kernels`, and
        `acc.serial` are replaced by `acc.kernel_environment` containing
        `acc.compute_region`.
+
+    Before the loop conversion, the CFG held by each `scf.execute_region` in a
+    compute construct or `acc.compute_region` is lifted to SCF operations, and
+    the region is inlined into its parent when it then has a single block.
+    Flang, for instance, lowers a `SELECT CASE` construct that no branch enters
+    or leaves to such a region. A region marked `no_inline` keeps its CFG, but
+    the regions in it are lifted.
   }];
   let dependentDialects = [
     "mlir::arith::ArithDialect",
-    "mlir::scf::SCFDialect"
+    "mlir::scf::SCFDialect",
+    "mlir::ub::UBDialect"
   ];
   let options = [ AccDeviceTypeOption ];
 }

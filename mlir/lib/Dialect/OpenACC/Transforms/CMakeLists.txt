@@ -37,6 +37,7 @@ add_mlir_dialect_library(MLIROpenACCTransforms
   MLIRArithDialect
   MLIRArithUtils
   MLIRComplexDialect
+  MLIRControlFlowToSCF
   MLIROpenACCAnalysis
   MLIROpenACCDialect
   MLIROpenACCAllExtensions
@@ -53,4 +54,5 @@ add_mlir_dialect_library(MLIROpenACCTransforms
   MLIRSCFUtils
   MLIRSupport
   MLIRTransforms
+  MLIRUBDialect
 )

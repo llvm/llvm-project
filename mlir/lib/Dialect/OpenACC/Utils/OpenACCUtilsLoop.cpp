@@ -6,7 +6,8 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// This file contains utility functions for converting OpenACC loops to SCF.
+// This file contains utility functions for converting OpenACC loops to SCF,
+// and for lifting the CFGs of scf.execute_region ops to SCF.
 //
 //===----------------------------------------------------------------------===//
 
@@ -18,7 +19,10 @@
 #include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Dialect/SCF/Utils/Utils.h"
+#include "mlir/IR/Dominance.h"
 #include "mlir/IR/IRMapping.h"
+#include "mlir/IR/PatternMatch.h"
+#include "mlir/Transforms/CFGToSCF.h"
 #include "mlir/Transforms/RegionUtils.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -358,6 +362,50 @@ convertUnstructuredACCLoopToSCFExecuteRegion(LoopOp loopOp,
   IRMapping mapping;
   return wrapMultiBlockRegionWithSCFExecuteRegion(loopOp.getRegion(), mapping,
                                                   loopOp->getLoc(), rewriter);
+}
+
+void liftExecuteRegionCFGs(Operation *root, CFGToSCFInterface &interface) {
+  // The regions are collected first, since lifting and inlining a region
+  // moves its operations into the block that holds it.
+  SmallVector<scf::ExecuteRegionOp> executeRegions;
+  root->walk([&](scf::ExecuteRegionOp executeRegion) {
+    if (!executeRegion.getNoInline())
+      executeRegions.push_back(executeRegion);
+  });
+
+  IRRewriter rewriter(root->getContext());
+  // The walk is post-order, so the regions are handled from the inside out: a
+  // nested scf.execute_region is lifted, and inlined, before the one that holds
+  // it is lifted.
+  for (scf::ExecuteRegionOp executeRegion : executeRegions) {
+    Region &region = executeRegion.getRegion();
+    if (!region.hasOneBlock()) {
+      // transformCFGToSCF rejects, with an error, a CFG with an unreachable
+      // block, so those blocks are erased first. It also rejects a CFG with a
+      // terminator that has successors and does not implement
+      // BranchOpInterface, has memory effects or produces operands for its
+      // successors. It does so before it changes the IR.
+      (void)eraseUnreachableBlocks(rewriter, region, /*recurse=*/false);
+      DominanceInfo dominanceInfo(executeRegion);
+      if (failed(transformCFGToSCF(region, interface, dominanceInfo)) ||
+          !region.hasOneBlock())
+        continue;
+    }
+
+    // A region whose control flow never reaches its end, such as an infinite
+    // loop, ends after the lift with the unreachable terminator of the
+    // interface, ub.unreachable for ControlFlowToSCFTransformation, instead of
+    // an scf.yield, and is kept.
+    Block *body = &region.front();
+    auto yield = dyn_cast<scf::YieldOp>(body->getTerminator());
+    if (!yield)
+      continue;
+
+    SmallVector<Value> results(yield.getOperands());
+    rewriter.eraseOp(yield);
+    rewriter.inlineBlockBefore(body, executeRegion);
+    rewriter.replaceOp(executeRegion, results);
+  }
 }
 
 void setCollapseCountAttr(Operation *op, uint64_t count) {
