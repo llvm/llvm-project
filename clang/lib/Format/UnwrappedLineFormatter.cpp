@@ -1396,22 +1396,6 @@ public:
     }
     return Penalty;
   }
-
-  /// Returns the column after the last token of \p Line when all its tokens
-  /// are put into a single line.
-  unsigned getEndColumn(const AnnotatedLine &Line, unsigned FirstIndent,
-                        unsigned FirstStartColumn) {
-    uint64_t Penalty = 0;
-    LineState State = Indenter->getInitialState(FirstIndent, FirstStartColumn,
-                                                &Line, /*DryRun=*/true);
-    while (State.NextToken) {
-      formatChildren(State, /*NewLine=*/false, /*DryRun=*/true, Penalty);
-      Indenter->addTokenToState(State,
-                                /*Newline=*/State.NextToken->MustBreakBefore,
-                                /*DryRun=*/true);
-    }
-    return State.Column;
-  }
 };
 
 /// Finds the best way to break lines.
@@ -1662,25 +1646,15 @@ uint64_t UnwrappedLineFormatter::format(
 
       NextLine = Joiner.getNextMergedLine(DryRun, IndentTracker);
       unsigned ColumnLimit = getColumnLimit(TheLine.InPPDirective, NextLine);
-      const auto FitsIntoColumnLimit = [&] {
-        if (TheLine.Last->TotalLength + Indent > ColumnLimit)
-          return false;
-        // A trailing line comment can get wider when formatted, e.g. by adding
-        // spaces after `//` for SpacesInLineCommentPrefix, so make sure that
-        // the line still fits.
-        return Style.ColumnLimit == 0 || TheLine.Last->isNot(TT_LineComment) ||
-               NoLineBreakFormatter(Indenter, Whitespaces, Style, this)
-                       .getEndColumn(TheLine, NextStartColumn + Indent,
-                                     FirstLine ? FirstStartColumn : 0) <=
-                   ColumnLimit;
-      };
       bool FitsIntoOneLine =
           !TheLine.ContainsMacroCall &&
-          ((TheLine.Type == LT_ImportStatement &&
+          (TheLine.Last->TotalLength + Indent +
+                   Indenter->getSpacesAddedToLineComment(*TheLine.Last) <=
+               ColumnLimit ||
+           (TheLine.Type == LT_ImportStatement &&
             (!Style.isJavaScript() || !Style.JavaScriptWrapImports)) ||
            (Style.isCSharp() &&
-            TheLine.InPPDirective) || // don't split #regions in C#
-           FitsIntoColumnLimit());
+            TheLine.InPPDirective)); // don't split #regions in C#
       if (Style.ColumnLimit == 0) {
         NoColumnLimitLineFormatter(Indenter, Whitespaces, Style, this)
             .formatLine(TheLine, NextStartColumn + Indent,

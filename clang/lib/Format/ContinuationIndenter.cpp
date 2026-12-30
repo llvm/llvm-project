@@ -2810,26 +2810,32 @@ ContinuationIndenter::createBreakableToken(const FormatToken &Current,
     return std::make_unique<BreakableBlockComment>(
         Current, StartColumn, Current.OriginalColumn, !Current.Previous,
         State.Line->InPPDirective, Encoding, Style, Whitespaces.useCRLF());
-  } else if (Current.is(TT_LineComment) &&
-             (!Current.Previous ||
-              Current.Previous->isNot(TT_ImplicitStringLiteral))) {
-    bool RegularComments = [&]() {
-      for (const FormatToken *T = &Current; T && T->is(TT_LineComment);
-           T = T->Next) {
-        if (!(T->TokenText.starts_with("//") || T->TokenText.starts_with("#")))
-          return false;
-      }
-      return true;
-    }();
-    if (Style.ReflowComments == FormatStyle::RCS_Never ||
-        CommentPragmasRegex.match(Current.TokenText.substr(2)) ||
-        switchesFormatting(Current) || !RegularComments) {
-      return nullptr;
-    }
-    return std::make_unique<BreakableLineCommentSection>(
-        Current, StartColumn, /*InPPDirective=*/false, Encoding, Style);
   }
-  return nullptr;
+  return createBreakableLineCommentSection(Current, StartColumn);
+}
+
+std::unique_ptr<BreakableLineCommentSection>
+ContinuationIndenter::createBreakableLineCommentSection(
+    const FormatToken &Current, unsigned StartColumn) const {
+  if (Current.isNot(TT_LineComment) ||
+      (Current.Previous && Current.Previous->is(TT_ImplicitStringLiteral))) {
+    return nullptr;
+  }
+  bool RegularComments = [&]() {
+    for (const FormatToken *T = &Current; T && T->is(TT_LineComment);
+         T = T->Next) {
+      if (!(T->TokenText.starts_with("//") || T->TokenText.starts_with("#")))
+        return false;
+    }
+    return true;
+  }();
+  if (Style.ReflowComments == FormatStyle::RCS_Never ||
+      CommentPragmasRegex.match(Current.TokenText.substr(2)) ||
+      switchesFormatting(Current) || !RegularComments) {
+    return nullptr;
+  }
+  return std::make_unique<BreakableLineCommentSection>(
+      Current, StartColumn, /*InPPDirective=*/false, Encoding, Style);
 }
 
 std::pair<unsigned, bool>
@@ -3219,6 +3225,13 @@ ContinuationIndenter::breakProtrudingToken(const FormatToken &Current,
 unsigned ContinuationIndenter::getColumnLimit(const LineState &State) const {
   // In preprocessor directives reserve two chars for trailing " \".
   return Style.ColumnLimit - (State.Line->InPPDirective ? 2 : 0);
+}
+
+unsigned ContinuationIndenter::getSpacesAddedToLineComment(
+    const FormatToken &Comment) const {
+  const auto Section =
+      createBreakableLineCommentSection(Comment, /*StartColumn=*/0);
+  return Section ? Section->getSpacesAddedToFirstLine() : 0;
 }
 
 bool ContinuationIndenter::nextIsMultilineString(const LineState &State) {
