@@ -104,6 +104,21 @@ RTLIB::Libcall RuntimeLibcallsInfo::selectLongDoubleLibcall(
   llvm_unreachable("unhandled long double format");
 }
 
+bool RuntimeLibcallsInfo::isVarArg(RTLIB::RuntimeSymbol LibcallImpl) {
+  const FuncArgTypeID *TyID = &SignatureTable[SignatureOffset[LibcallImpl]];
+
+  // A function without a known signature is declared as variadic.
+  if (*TyID == NoFuncArgType)
+    return true;
+
+  for (; *TyID != NoFuncArgType; ++TyID) {
+    if (*TyID == Ellip)
+      return true;
+  }
+
+  return false;
+}
+
 bool RuntimeLibcallsInfo::isLibraryAvailable(RuntimeLibrary Library) const {
   // TODO: Drive this from module-level state (e.g. the linked runtime). For now
   // every named library is reported as available.
@@ -116,8 +131,17 @@ void RuntimeLibcallsInfo::setTargetRuntimeLibcallSets(
     LongDoubleFormat LongDoubleFormat) {
   CallingConv::ID DefaultCC = getDefaultLibcallCallingConv(
       TT, ExceptionModel, FloatABI, ABIName, LongDoubleFormat);
-  if (DefaultCC != CallingConv::C)
-    llvm::fill(LibcallImplCallingConvs, DefaultCC);
+  if (DefaultCC != CallingConv::C) {
+    if (CallingConv::supportsVarArgs(DefaultCC)) {
+      llvm::fill(LibcallImplCallingConvs, DefaultCC);
+    } else {
+      // Lanai defaults to fastcc which doesn't support varargs.
+      for (RTLIB::RuntimeSymbol Sym : RTLIB::runtime_symbols()) {
+        if (!isVarArg(Sym))
+          LibcallImplCallingConvs[Sym] = DefaultCC;
+      }
+    }
+  }
 
   for (RTLIB::RuntimeLibrary Library : getDefaultRuntimeLibraries(TT)) {
     if (isLibraryAvailable(Library))

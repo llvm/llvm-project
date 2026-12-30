@@ -2566,6 +2566,7 @@ void PyOpAdaptor::bind(nb::module_ &m) {
 
 static MlirLogicalResult verifyTraitByMethod(MlirOperation op, void *userData,
                                              const char *methodName) {
+  nb::gil_scoped_acquire acquire;
   nb::handle targetObj(static_cast<PyObject *>(userData));
   if (!nb::hasattr(targetObj, methodName))
     return mlirLogicalResultSuccess();

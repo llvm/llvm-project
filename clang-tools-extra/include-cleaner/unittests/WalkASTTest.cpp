@@ -1146,13 +1146,38 @@ TEST(WalkAST, ObjCCompatibleAliasDecl) {
 
 TEST(WalkAST, ObjCCompatibleAliasUsage) {
   testWalk(R"objc(
+    @interface MyClass
+    @end
+    $explicit^@compatibility_alias AliasName MyClass;
+  )objc",
+           R"objc(
+    void test() {
+      ^AliasName *obj;
+    }
+  )objc",
+           {"-x", "objective-c"});
+
+  testWalk(R"objc(
     @interface $explicit^MyClass
     @end
     @compatibility_alias AliasName MyClass;
   )objc",
            R"objc(
     void test() {
-      ^AliasName *obj;
+      ^MyClass *obj;
+    }
+  )objc",
+           {"-x", "objective-c"});
+
+  testWalk(R"objc(
+    @interface MyClass
+    @end
+    $explicit^@compatibility_alias AliasName MyClass;
+    #define ALIAS AliasName
+  )objc",
+           R"objc(
+    void test() {
+      ^ALIAS *obj;
     }
   )objc",
            {"-x", "objective-c"});

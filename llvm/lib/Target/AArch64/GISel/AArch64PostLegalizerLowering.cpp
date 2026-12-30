@@ -1590,6 +1590,10 @@ public:
 
   bool runOnMachineFunction(MachineFunction &MF) override;
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA().setLegalized();
+  }
 };
 } // end anonymous namespace
 
@@ -1605,7 +1609,6 @@ AArch64PostLegalizerLoweringLegacy::AArch64PostLegalizerLoweringLegacy()
 
 bool AArch64PostLegalizerLoweringLegacy::runOnMachineFunction(
     MachineFunction &MF) {
-  assert(MF.getProperties().hasLegalized() && "Expected a legalized function?");
   return runPostLegalizerLowering(MF);
 }
 

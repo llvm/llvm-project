@@ -1,4 +1,6 @@
-; RUN: llc -mtriple=sparc < %s | grep weak
+; RUN: llc -mtriple=sparc < %s | FileCheck %s
+
+; CHECK: weak
 
 define weak i32 @func() nounwind {
 entry:

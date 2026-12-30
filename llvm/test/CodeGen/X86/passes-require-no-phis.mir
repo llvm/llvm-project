@@ -1,4 +1,13 @@
 # REQUIRES: asserts
+# RUN: not llc -mtriple=x86_64 -run-pass=register-coalescer -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64 -passes=register-coalescer -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64 -run-pass=rename-independent-subregs -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64 -passes=rename-independent-subregs -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64 -run-pass=two-address-instruction -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64 -passes=two-address-instruction -filetype=null %s 2>&1 | FileCheck %s
+
 # RUN: not llc -mtriple=x86_64 -run-pass=x86-fast-tile-config -filetype=null %s 2>&1 | FileCheck %s
 # RUN: not llc -mtriple=x86_64 -passes=x86-fast-tile-config -filetype=null %s 2>&1 | FileCheck %s
 

@@ -1,5 +1,5 @@
-// RUN: llvm-tblgen --gen-register-info -I %p/../../include %s 2>&1 | FileCheck %s
-// RUN: not llvm-tblgen --gen-register-info -I %p/../../include -DERROR %s 2>&1 | FileCheck -check-prefix=ERROR %s
+// RUN: llvm-tblgen --gen-register-info -I %llvm_include %s 2>&1 | FileCheck %s
+// RUN: not llvm-tblgen --gen-register-info -I %llvm_include -DERROR %s 2>&1 | FileCheck -check-prefix=ERROR %s
 
 // Check that there is no assertion when specifying unsupported
 // CopyCost values on register classes. Check that negative CopyCost
