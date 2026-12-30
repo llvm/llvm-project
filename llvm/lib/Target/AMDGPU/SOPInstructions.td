@@ -2115,9 +2115,8 @@ def : GCNPat<
   (S_AND_B32 (S_MOV_B32 (i32 0xffff)), $src)
 >;
 
-class ScalarNot2Pat<Instruction inst, SDPatternOperator op, ValueType vt,
-                    SDPatternOperator notnode = !if(vt.isVector, vnot, not)> : GCNPat<
-  (UniformBinFrag<op> vt:$src0, (notnode vt:$src1)),
+class ScalarNot2Pat<Instruction inst, SDPatternOperator op, ValueType vt> : GCNPat<
+  (UniformBinFrag<op> vt:$src0, (not vt:$src1)),
   (inst getSOPSrcForVT<vt>.ret:$src0, getSOPSrcForVT<vt>.ret:$src1)
 >;
 
@@ -2133,11 +2132,18 @@ def : ScalarNot2Pat<S_ORN2_B64, or, v4i16>;
 def : ScalarNot2Pat<S_ORN2_B64, or, v2i32>;
 
 foreach vt = [i32, v2i16] in {
+  defvar not_op = !if(vt.isVector, not, not_splat);
+  let GISelShouldIgnore = !not(vt.isVector) in
   def : GCNPat<
-    (vt (UniformUnaryFrag<vnot> (xor_oneuse vt:$src0, vt:$src1))),
+    (vt (UniformUnaryFrag<not_op> (xor_oneuse vt:$src0, vt:$src1))),
     (S_XNOR_B32 SSrc_b32:$src0, SSrc_b32:$src1)
   >;
 }
+
+def : GCNPat<
+  (v2i32 (UniformUnaryFrag<not> (xor_oneuse v2i32:$src0, v2i32:$src1))),
+  (S_XNOR_B64 SSrc_b64:$src0, SSrc_b64:$src1)
+>;
 
 // Logical operations on lane masks combined with a NOT.
 multiclass LaneMaskNotPats<Instruction AndN2, Instruction OrN2,

@@ -138,7 +138,7 @@
 /mlir/lib/Dialect/Linalg/Transforms/DecomposeLinalgOps.cpp @MaheshRavishankar
 /mlir/lib/Dialect/Linalg/Transforms/DropUnitDims.cpp @MaheshRavishankar
 /mlir/lib/Dialect/Linalg/Transforms/ElementwiseOpFusion.cpp @MaheshRavishankar
-/mlir/lib/Dialect/Linalg/Transforms/Vectorization.cpp @banach-spacee @FedericoBruzzone @Groverkss
+/mlir/lib/Dialect/Linalg/Transforms/Vectorization.cpp @banach-space @FedericoBruzzone @Groverkss
 
 # SCF parallel loop fusion in MLIR.
 /mlir/lib/Dialect/SCF/Transforms/ParallelLoopFusion.cpp @Hardcode84

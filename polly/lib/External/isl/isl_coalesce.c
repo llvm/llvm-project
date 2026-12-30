@@ -3108,7 +3108,8 @@ static isl_stat fix_constant_divs(struct isl_coalesce_info *info,
 	clear_status(info);
 	init_status(info);
 
-	info->bmap = isl_tab_make_equalities_explicit(info->tab, info->bmap);
+	info->bmap = isl_tab_make_equalities_explicit(info->tab, info->bmap,
+								NULL);
 
 	return i < n ? isl_stat_error : isl_stat_ok;
 }
@@ -4120,13 +4121,16 @@ static int coalesce(isl_ctx *ctx, int n, struct isl_coalesce_info *info)
 	return 0;
 }
 
-/* Update the basic maps in "map" based on the information in "info".
- * In particular, remove the basic maps that have been marked removed and
- * update the others based on the information in the corresponding tableau.
+/* Recollect the basic maps in "map" based on the information in "info".
+ * In particular, move back the basic maps, which have been moved from "map"
+ * into "info", after updating them based on the information
+ * in the corresponding tableau, skipping those that have been marked removed.
  * Since we detected implicit equalities without calling
  * isl_basic_map_gauss, we need to do it now.
  * Also call isl_basic_map_simplify if we may have lost the definition
- * of one or more integer divisions.
+ * of one or more integer divisions, or if isl_basic_map_gauss resulted
+ * in any changes to the internal representation, since this may result
+ * in duplicate integer divisions.
  * If a basic map is still equal to the one from which the corresponding "info"
  * entry was created, then redundant constraint and
  * implicit equality constraint detection have been performed
@@ -4141,8 +4145,9 @@ static __isl_give isl_map *update_basic_maps(__isl_take isl_map *map,
 		return NULL;
 
 	for (i = n - 1; i >= 0; --i) {
+		int progress = 0;
+
 		if (info[i].removed) {
-			isl_basic_map_free(map->p[i]);
 			if (i != map->n - 1)
 				map->p[i] = map->p[map->n - 1];
 			map->n--;
@@ -4151,8 +4156,8 @@ static __isl_give isl_map *update_basic_maps(__isl_take isl_map *map,
 
 		info[i].bmap = isl_basic_map_update_from_tab(info[i].bmap,
 							info[i].tab);
-		info[i].bmap = isl_basic_map_gauss(info[i].bmap, NULL);
-		if (info[i].simplify)
+		info[i].bmap = isl_basic_map_gauss(info[i].bmap, &progress);
+		if (progress || info[i].simplify)
 			info[i].bmap = isl_basic_map_simplify(info[i].bmap);
 		info[i].bmap = isl_basic_map_finalize(info[i].bmap);
 		if (!info[i].bmap)
@@ -4161,12 +4166,23 @@ static __isl_give isl_map *update_basic_maps(__isl_take isl_map *map,
 			ISL_F_SET(info[i].bmap, ISL_BASIC_MAP_NO_IMPLICIT);
 			ISL_F_SET(info[i].bmap, ISL_BASIC_MAP_NO_REDUNDANT);
 		}
-		isl_basic_map_free(map->p[i]);
 		map->p[i] = info[i].bmap;
 		info[i].bmap = NULL;
 	}
 
 	return map;
+}
+
+/* Call isl_basic_map_simplify on "bmap".
+ */
+static isl_stat simplify(__isl_take isl_basic_map *bmap, void *user)
+{
+	bmap = isl_basic_map_simplify(bmap);
+	if (!bmap)
+		return isl_stat_error;
+
+	isl_basic_map_free(bmap);
+	return isl_stat_ok;
 }
 
 /* For each pair of basic maps in the map, check if the union of the two
@@ -4179,8 +4195,8 @@ static __isl_give isl_map *update_basic_maps(__isl_take isl_map *map,
  * but it does make sure that only a single copy of the basic map
  * is affected.  This means that isl_basic_map_gauss may have
  * to be called at the end of the computation (in update_basic_maps)
- * on this single copy to ensure that
- * the basic maps are not left in an unexpected state.
+ * on this single copy (as well as a possible further simplification)
+ * to ensure that the basic maps are not left in an unexpected state.
  *
  * Since we are constructing the tableaus of the basic maps anyway,
  * we exploit them to detect implicit equalities and redundant constraints.
@@ -4191,6 +4207,10 @@ static __isl_give isl_map *update_basic_maps(__isl_take isl_map *map,
  * isl_basic_map_reduce_coefficients), then isl_basic_map_gauss
  * does not get called on the result.  The call to
  * isl_basic_map_gauss in update_basic_maps resolves this as well.
+ * If isl_basic_map_gauss does get called on the basic map (i.e., it has
+ * more than one reference), then it still needs to be simplified,
+ * but this needs to be postponed until after the main computation.
+ *
  * For each basic map, we also compute the hash of the apparent affine hull
  * for use in coalesce.
  */
@@ -4200,6 +4220,7 @@ __isl_give isl_map *isl_map_coalesce(__isl_take isl_map *map)
 	unsigned n;
 	isl_ctx *ctx;
 	struct isl_coalesce_info *info = NULL;
+	isl_basic_map_list *list;
 
 	map = isl_map_remove_empty_parts(map);
 	map = isl_map_remove_obvious_duplicates(map);
@@ -4218,15 +4239,18 @@ __isl_give isl_map *isl_map_coalesce(__isl_take isl_map *map)
 
 	n = map->n;
 
+	list = isl_basic_map_list_alloc(ctx, n);
 	info = isl_calloc_array(map->ctx, struct isl_coalesce_info, n);
 	if (!info)
 		goto error;
 
 	for (i = 0; i < map->n; ++i) {
-		map->p[i] = isl_basic_map_reduce_coefficients(map->p[i]);
-		if (!map->p[i])
-			goto error;
-		info[i].bmap = isl_basic_map_copy(map->p[i]);
+		int add = 0;
+
+		info[i].bmap = map->p[i];
+		map->p[i] = NULL;
+
+		info[i].bmap = isl_basic_map_reduce_coefficients(info[i].bmap);
 		info[i].tab = isl_tab_from_basic_map(info[i].bmap, 0);
 		if (!info[i].tab)
 			goto error;
@@ -4234,7 +4258,10 @@ __isl_give isl_map *isl_map_coalesce(__isl_take isl_map *map)
 			if (isl_tab_detect_implicit_equalities(info[i].tab) < 0)
 				goto error;
 		info[i].bmap = isl_tab_make_equalities_explicit(info[i].tab,
-								info[i].bmap);
+					info[i].bmap, &add);
+		if (add)
+			list = isl_basic_map_list_add(list,
+					isl_basic_map_copy(info[i].bmap));
 		if (!info[i].bmap)
 			goto error;
 		if (!ISL_F_ISSET(info[i].bmap, ISL_BASIC_MAP_NO_REDUNDANT))
@@ -4254,9 +4281,14 @@ __isl_give isl_map *isl_map_coalesce(__isl_take isl_map *map)
 
 	clear_coalesce_info(n, info);
 
+	if (isl_basic_map_list_foreach(list, &simplify, NULL) < 0)
+		map = isl_map_free(map);
+
+	isl_basic_map_list_free(list);
 	return map;
 error:
 	clear_coalesce_info(n, info);
+	isl_basic_map_list_free(list);
 	isl_map_free(map);
 	return NULL;
 }

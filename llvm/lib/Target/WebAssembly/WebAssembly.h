@@ -113,6 +113,10 @@ class WebAssemblyPostLegalizerCombinerPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA().setLegalized();
+  }
 };
 
 FunctionPass *createWebAssemblyPostLegalizerCombinerLegacyPass();
@@ -122,6 +126,10 @@ class WebAssemblyPreLegalizerCombinerPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createWebAssemblyPreLegalizerCombinerLegacyPass();
@@ -187,6 +195,10 @@ class WebAssemblyOptimizeLiveIntervalsPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setTracksLiveness();
+  }
 };
 
 FunctionPass *createWebAssemblyOptimizeLiveIntervalsLegacyPass();
@@ -228,6 +240,10 @@ class WebAssemblyFixBrTableDefaultsPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createWebAssemblyFixBrTableDefaultsLegacyPass();
