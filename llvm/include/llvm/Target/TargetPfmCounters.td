@@ -54,6 +54,9 @@ def BranchPredictionMiss : ValidationEvent<7>;
 // PfmValidationCounter provides a mapping between the events that are
 // are interesting in regards to the snippet execution environment and
 // a concrete performance counter name that can be looked up in libpfm.
+// The counter string can also be "some_counter - some_other_counter" (with
+// spaces around '-'), in which case the measured value is the difference 
+// between the two counters measured within the same perf event group.
 class PfmValidationCounter<ValidationEvent event_type, string counter>
     : PfmCounter<counter> {
   // The name of the event that the validation counter detects.
