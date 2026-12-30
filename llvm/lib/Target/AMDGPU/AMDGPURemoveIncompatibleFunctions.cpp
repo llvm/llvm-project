@@ -39,12 +39,17 @@ public:
   bool checkFunction(Function &F);
 
   bool run(Module &M) {
-    assert(M.getTargetTriple().isAMDGCN());
-
     SmallVector<Function *, 4> FnsToDelete;
     for (Function &F : M) {
       if (checkFunction(F))
         FnsToDelete.push_back(&F);
+    }
+
+    for (GlobalAlias &GA : make_early_inc_range(M.aliases())) {
+      if (is_contained(FnsToDelete, GA.getAliaseeObject())) {
+        GA.replaceAllUsesWith(GA.getAliasee());
+        GA.eraseFromParent();
+      }
     }
 
     for (Function *F : FnsToDelete) {

@@ -644,6 +644,12 @@ bool AArch64CallLowering::fallBackToDAGISel(const MachineFunction &MF) const {
     LLVM_DEBUG(dbgs() << "Falling back to SDAG because we don't support no-NEON\n");
     return true;
   }
+  // GlobalISel assumes 64-bit pointers in a number of places.
+  if (ST.isTargetILP32()) {
+    LLVM_DEBUG(
+        dbgs() << "Falling back to SDAG because we don't support ILP32\n");
+    return true;
+  }
 
   SMEAttrs Attrs = MF.getInfo<AArch64FunctionInfo>()->getSMEFnAttrs();
   if (Attrs.hasZAState() || Attrs.hasZT0State() ||
@@ -1178,16 +1184,11 @@ static unsigned getCallOpcode(const MachineFunction &CallerF, bool IsIndirect,
 }
 
 // returns true if 'Arg' is marked 'returned' and is returned in x0.
-static bool isThisReturnArg(const CallLowering::ArgInfo &Arg,
-                            const DataLayout &DL) {
-  if (!Arg.Flags[0].isReturned())
-    return false;
-  Type *Ty = Arg.Ty;
-  if (Ty->isIntegerTy(64))
-    return true;
-  if (auto *PtrTy = dyn_cast<PointerType>(Ty))
-    return DL.getPointerSizeInBits(PtrTy->getAddressSpace()) == 64;
-  return false;
+static bool isPassedAndReturnedInX0(const CallLowering::ArgInfo &Arg,
+                            MachineFunction &MF) {
+  const auto &TLI = *MF.getSubtarget<AArch64Subtarget>().getTargetLowering();
+  return Arg.Flags[0].isReturned() &&
+         TLI.getValueType(MF.getDataLayout(), Arg.Ty) == MVT::i64;
 }
 
 static const uint32_t *
@@ -1195,7 +1196,7 @@ getMaskForArgs(SmallVectorImpl<AArch64CallLowering::ArgInfo> &OutArgs,
                AArch64CallLowering::CallLoweringInfo &Info,
                const AArch64RegisterInfo &TRI, MachineFunction &MF) {
   const uint32_t *Mask;
-  if (!OutArgs.empty() && isThisReturnArg(OutArgs[0], MF.getDataLayout())) {
+  if (!OutArgs.empty() && isPassedAndReturnedInX0(OutArgs[0], MF)) {
     // For 'this' returns, use the X0-preserving mask if applicable
     Mask = TRI.getThisReturnPreservedMask(MF, Info.CallConv);
     if (!Mask) {

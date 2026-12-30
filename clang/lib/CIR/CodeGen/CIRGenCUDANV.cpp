@@ -170,6 +170,10 @@ CIRGenNVCUDARuntime::CIRGenNVCUDARuntime(CIRGenModule &cgm)
     prefix = "hip";
   else
     prefix = "cuda";
+  if (cgm.getLangOpts().CUDANVCCABI &&
+      cgm.getLangOpts().GPURelocatableDeviceCode &&
+      !cgm.getLangOpts().CUDAIsDevice)
+    cgm.errorNYI("CIRGenNVCUDARuntime: NVCC ABI with relocatable device code");
 }
 
 mlir::Value CIRGenNVCUDARuntime::prepareKernelArgs(CIRGenFunction &cgf,
@@ -597,6 +601,8 @@ void CIRGenNVCUDARuntime::recordDeviceBinary() {
     return;
 
   const LangOptions &langOpts = cgm.getLangOpts();
+  if (langOpts.GPURelocatableDeviceCode && !langOpts.CUDANVCCABI)
+    return;
   if ((langOpts.HIP || !langOpts.GPURelocatableDeviceCode) &&
       !hasEntitiesToRegister(cgm.getModule()))
     return;

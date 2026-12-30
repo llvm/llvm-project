@@ -3,6 +3,7 @@
 
 ---
 name:            test_neg_one_f16_sgpr
+legalized:       true
 body:             |
   bb.0:
     liveins: $sgpr0
@@ -26,6 +27,7 @@ body:             |
 
 ---
 name:            test_neg_one_f32_sgpr
+legalized:       true
 body:             |
   bb.0:
     liveins: $sgpr0
@@ -45,6 +47,7 @@ body:             |
 
 ---
 name:            test_neg_one_f64_sgpr
+legalized:       true
 body:             |
   bb.0:
     liveins: $sgpr0
@@ -68,6 +71,7 @@ body:             |
 
 ---
 name:            test_neg_ten_f32_sgpr
+legalized:       true
 body:             |
   bb.0:
     liveins: $sgpr0
@@ -88,6 +92,7 @@ body:             |
 
 ---
 name:            test_neg_fract_f32_sgpr
+legalized:       true
 body:             |
   bb.0:
     liveins: $sgpr0
@@ -108,6 +113,7 @@ body:             |
 
 ---
 name:            test_neg_one_f16_vgpr
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -131,6 +137,7 @@ body:             |
 
 ---
 name:            test_neg_one_f32_vgpr
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -150,6 +157,7 @@ body:             |
 
 ---
 name:            test_neg_one_f64_vgpr
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -173,6 +181,7 @@ body:             |
 
 ---
 name:            test_neg_ten_f32_vgpr
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -193,6 +202,7 @@ body:             |
 
 ---
 name:            test_neg_fract_f32_vgpr
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
