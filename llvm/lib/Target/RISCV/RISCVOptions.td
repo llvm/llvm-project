@@ -68,6 +68,20 @@ defm : BoolField<"riscv-prefer-whole-register-move", "false",
 // The limit on how many instructions we search for load/store pairs.
 defm : ValueField<"riscv-load-store-scan-limit", "unsigned", "128", "">;
 
+// RISCVMachineScheduler.cpp & RISCVRegPressure.cpp
+defm : BoolField<"riscv-use-reg-pressure-tracker", "false",
+  "Use RISC-V target-specific register pressure tracker (RISCVRegPressure) in Pre-RA machine scheduler">;
+defm : BoolField<"riscv-rp-check-combinational-alloc", "true",
+  "Enable fixed-register conflict and combinational allocatability checking in RISCVRegPressure">;
+defm : BoolField<"riscv-rp-revert-schedule", "true",
+  "Revert Pre-RA region schedule when RISCVRegPressure detects strictly worse spill or fixed-register conflict risk">;
+defm : BoolField<"riscv-print-rp-downward", "false",
+  "Use RISCVDownwardRPTracker for RISCVRegPressurePrinter pass">;
+defm : BoolField<"riscv-print-max-rp-before-sched", "false",
+  "Print max RISC-V register pressure before Pre-RA scheduling">;
+defm : BoolField<"riscv-print-max-rp-after-sched", "false",
+  "Print max RISC-V register pressure after Pre-RA scheduling">;
+
 // RISCVOptWInstrs.cpp
 defm : BoolField<"riscv-sextw-removal", "true",
   "Enable removal of sext.w">;

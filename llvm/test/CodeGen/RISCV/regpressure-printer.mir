@@ -1,0 +1,294 @@
+# RUN: llc -mtriple=riscv64 -mattr=+v -run-pass=riscv-print-rp -filetype=null %s 2>&1 | FileCheck %s --check-prefix=RP
+# RUN: llc -mtriple=riscv64 -mattr=+v -run-pass=riscv-print-rp -riscv-print-rp-downward -filetype=null %s 2>&1 | FileCheck %s --check-prefix=RP
+
+# Both upward and downward trackers share the RP prefix and must agree on
+# active register units (GPR/FPR/VR), VR tuple weights (VWT), fixed-register
+# conflicts (FCNF), and combinational allocatability deficits (ADEF).
+
+---
+name: partial_subreg_tuple_vrm4
+tracksRegLiveness: true
+body: |
+  ; RP-LABEL: name: partial_subreg_tuple_vrm4
+  ; RP: bb.0:
+  ; RP-NEXT:   Live-in:
+  ; RP-NEXT:   GPR  FPR  VR   VWT  FCNF ADEF
+  ; RP-NEXT:   0    0    0    0    0    0
+  ; RP-NEXT:   0    0    1    4    0    0     undef %0.sub_vrm1_0:vrm4 = IMPLICIT_DEF
+  ; RP-NEXT:   0    0    1    4    0    0
+  ; RP-NEXT:   0    0    2    4    0    0     %0.sub_vrm1_2:vrm4 = IMPLICIT_DEF
+  ; RP-NEXT:   0    0    2    4    0    0
+  ; RP-NEXT:   0    0    2    4    0    0     dead $x0 = ADDI $x0, 0, implicit %0.sub_vrm1_0:vrm4
+  ; RP-NEXT:   0    0    1    4    0    0
+  ; RP-NEXT:   0    0    1    4    0    0     dead $x0 = ADDI $x0, 0, implicit %0.sub_vrm1_2:vrm4
+  ; RP-NEXT:   0    0    0    0    0    0
+  bb.0:
+    undef %0.sub_vrm1_0:vrm4 = IMPLICIT_DEF
+    %0.sub_vrm1_2:vrm4 = IMPLICIT_DEF
+    dead $x0 = ADDI $x0, 0, implicit %0.sub_vrm1_0
+    dead $x0 = ADDI $x0, 0, implicit %0.sub_vrm1_2
+...
+---
+name: vmv0_and_v0_fixed_conflict
+tracksRegLiveness: true
+body: |
+  ; Two live virtual VMV0 registers simultaneously conflict on V0 (FCNF=1, ADEF=1),
+  ; and a live physical $v0 with a live virtual VMV0 also conflicts (FCNF=1, ADEF=1).
+  ; RP-LABEL: name: vmv0_and_v0_fixed_conflict
+  ; RP: bb.0:
+  ; RP-NEXT:   Live-in:
+  ; RP-NEXT:   GPR  FPR  VR   VWT  FCNF ADEF
+  ; RP-NEXT:   0    0    0    0    0    0
+  ; RP-NEXT:   0    0    1    0    0    0     %0:vmv0 = IMPLICIT_DEF
+  ; RP-NEXT:   0    0    1    0    0    0
+  ; RP-NEXT:   0    0    2    0    1    1     %1:vmv0 = IMPLICIT_DEF
+  ; RP-NEXT:   0    0    2    0    1    1
+  ; RP-NEXT:   0    0    2    0    1    1     dead $x0 = ADDI $x0, 0, implicit %0:vmv0, implicit %1:vmv0
+  ; RP-NEXT:   0    0    0    0    0    0
+  ; RP-NEXT:   0    0    1    0    0    0     $v0 = IMPLICIT_DEF
+  ; RP-NEXT:   0    0    1    0    0    0
+  ; RP-NEXT:   0    0    2    0    1    1     %2:vmv0 = IMPLICIT_DEF
+  ; RP-NEXT:   0    0    2    0    1    1
+  ; RP-NEXT:   0    0    2    0    1    1     dead $x0 = ADDI $x0, 0, implicit $v0, implicit %2:vmv0
+  ; RP-NEXT:   0    0    0    0    0    0
+  bb.0:
+    %0:vmv0 = IMPLICIT_DEF
+    %1:vmv0 = IMPLICIT_DEF
+    dead $x0 = ADDI $x0, 0, implicit %0, implicit %1
+    $v0 = IMPLICIT_DEF
+    %2:vmv0 = IMPLICIT_DEF
+    dead $x0 = ADDI $x0, 0, implicit $v0, implicit %2
+...
+---
+name: vrm8nov0_combinational_deficit
+tracksRegLiveness: true
+body: |
+  ; 4 live VRM8NoV0 registers use 32 raw VR units (<= 32), but only 3 aligned
+  ; M8NoV0 slots exist (V8M8, V16M8, V24M8) -> ADEF=8.
+  ; RP-LABEL: name: vrm8nov0_combinational_deficit
+  ; RP: bb.0:
+  ; RP-NEXT:   Live-in:
+  ; RP-NEXT:   GPR  FPR  VR   VWT  FCNF ADEF
+  ; RP-NEXT:   0    0    0    0    0    0
+  ; RP-NEXT:   0    0    8    8    0    0     %0:vrm8nov0 = IMPLICIT_DEF
+  ; RP-NEXT:   0    0    8    8    0    0
+  ; RP-NEXT:   0    0    16   16   0    0     %1:vrm8nov0 = IMPLICIT_DEF
+  ; RP-NEXT:   0    0    16   16   0    0
+  ; RP-NEXT:   0    0    24   24   0    0     %2:vrm8nov0 = IMPLICIT_DEF
+  ; RP-NEXT:   0    0    24   24   0    0
+  ; RP-NEXT:   0    0    32   32   0    8     %3:vrm8nov0 = IMPLICIT_DEF
+  ; RP-NEXT:   0    0    32   32   0    8
+  ; RP-NEXT:   0    0    32   32   0    8     dead $x0 = ADDI $x0, 0, implicit %0:vrm8nov0, implicit %1:vrm8nov0, implicit %2:vrm8nov0, implicit %3:vrm8nov0
+  ; RP-NEXT:   0    0    0    0    0    0
+  bb.0:
+    %0:vrm8nov0 = IMPLICIT_DEF
+    %1:vrm8nov0 = IMPLICIT_DEF
+    %2:vrm8nov0 = IMPLICIT_DEF
+    %3:vrm8nov0 = IMPLICIT_DEF
+    dead $x0 = ADDI $x0, 0, implicit %0, implicit %1, implicit %2, implicit %3
+...
+---
+name: vrm4nov0_vrn_segment_fragmentation
+tracksRegLiveness: true
+body: |
+  ; 7 live VRM4NoV0 occupy V4..V31 completely, leaving only V1..V3 for NoV0 classes.
+  ; Adding a VRN3M1NoV0 (3 contiguous regs) fits in V1..V3 (ADEF=0),
+  ; whereas adding a VRN4M1NoV0 (4 contiguous regs) cannot fit (ADEF=4) despite
+  ; total VR count 32 <= 32.
+  ; RP-LABEL: name: vrm4nov0_vrn_segment_fragmentation
+  ; RP: bb.0:
+  ; RP-NEXT:   Live-in:
+  ; RP-NEXT:   GPR  FPR  VR   VWT  FCNF ADEF
+  ; RP-NEXT:   0    0    0    0    0    0
+  ; RP-NEXT:   0    0    4    4    0    0     %0:vrm4nov0 = IMPLICIT_DEF
+  ; RP-NEXT:   0    0    4    4    0    0
+  ; RP-NEXT:   0    0    8    8    0    0     %1:vrm4nov0 = IMPLICIT_DEF
+  ; RP-NEXT:   0    0    8    8    0    0
+  ; RP-NEXT:   0    0    12   12   0    0     %2:vrm4nov0 = IMPLICIT_DEF
+  ; RP-NEXT:   0    0    12   12   0    0
+  ; RP-NEXT:   0    0    16   16   0    0     %3:vrm4nov0 = IMPLICIT_DEF
+  ; RP-NEXT:   0    0    16   16   0    0
+  ; RP-NEXT:   0    0    20   20   0    0     %4:vrm4nov0 = IMPLICIT_DEF
+  ; RP-NEXT:   0    0    20   20   0    0
+  ; RP-NEXT:   0    0    24   24   0    0     %5:vrm4nov0 = IMPLICIT_DEF
+  ; RP-NEXT:   0    0    24   24   0    0
+  ; RP-NEXT:   0    0    28   28   0    0     %6:vrm4nov0 = IMPLICIT_DEF
+  ; RP-NEXT:   0    0    28   28   0    0
+  ; RP-NEXT:   0    0    31   31   0    0     %7:vrn3m1nov0 = IMPLICIT_DEF
+  ; RP-NEXT:   0    0    31   31   0    0
+  ; RP-NEXT:   0    0    31   31   0    0     dead $x0 = ADDI $x0, 0, implicit %7:vrn3m1nov0
+  ; RP-NEXT:   0    0    28   28   0    0
+  ; RP-NEXT:   0    0    32   32   0    4     %8:vrn4m1nov0 = IMPLICIT_DEF
+  ; RP-NEXT:   0    0    32   32   0    4
+  ; RP-NEXT:   0    0    32   32   0    4     dead $x0 = ADDI $x0, 0, implicit %0:vrm4nov0, implicit %1:vrm4nov0, implicit %2:vrm4nov0, implicit %3:vrm4nov0, implicit %4:vrm4nov0, implicit %5:vrm4nov0, implicit %6:vrm4nov0, implicit %8:vrn4m1nov0
+  ; RP-NEXT:   0    0    0    0    0    0
+  bb.0:
+    %0:vrm4nov0 = IMPLICIT_DEF
+    %1:vrm4nov0 = IMPLICIT_DEF
+    %2:vrm4nov0 = IMPLICIT_DEF
+    %3:vrm4nov0 = IMPLICIT_DEF
+    %4:vrm4nov0 = IMPLICIT_DEF
+    %5:vrm4nov0 = IMPLICIT_DEF
+    %6:vrm4nov0 = IMPLICIT_DEF
+    %7:vrn3m1nov0 = IMPLICIT_DEF
+    dead $x0 = ADDI $x0, 0, implicit %7
+    %8:vrn4m1nov0 = IMPLICIT_DEF
+    dead $x0 = ADDI $x0, 0, implicit %0, implicit %1, implicit %2, implicit %3, implicit %4, implicit %5, implicit %6, implicit %8
+...
+---
+name: early_clobber_vmv0_conflict
+tracksRegLiveness: true
+body: |
+  ; Early-clobber def of %1:vmv0 interferes with dying use %0:vmv0 at the
+  ; instruction slot (FCNF=1, ADEF=1), even though only 1 VMV0 is live before
+  ; and after the instruction.
+  ; RP-LABEL: name: early_clobber_vmv0_conflict
+  ; RP: bb.0:
+  ; RP-NEXT:   Live-in:
+  ; RP-NEXT:   GPR  FPR  VR   VWT  FCNF ADEF
+  ; RP-NEXT:   0    0    0    0    0    0
+  ; RP-NEXT:   0    0    1    0    0    0     %0:vmv0 = IMPLICIT_DEF
+  ; RP-NEXT:   0    0    1    0    0    0
+  ; RP-NEXT:   0    0    2    0    1    1     early-clobber %1:vmv0 = COPY %0:vmv0
+  ; RP-NEXT:   0    0    1    0    0    0
+  ; RP-NEXT:   0    0    1    0    0    0     dead $x0 = ADDI $x0, 0, implicit %1:vmv0
+  ; RP-NEXT:   0    0    0    0    0    0
+  bb.0:
+    %0:vmv0 = IMPLICIT_DEF
+    early-clobber %1:vmv0 = COPY %0
+    dead $x0 = ADDI $x0, 0, implicit %1
+...
+---
+name: gpr_pair_combinational_deficit
+tracksRegLiveness: true
+frameInfo:
+  hasCalls: true
+body: |
+  ; On RV64, X0, X2(sp), X3(gp), X4(tp) are reserved, leaving 13 pairs when
+  ; FP (X8) is not reserved, or 12 pairs when FP is reserved. With 14 live
+  ; GPRPair registers (28 raw GPR units <= 28 allocatable GPRs), at most 13
+  ; even-odd pairs exist -> ADEF=2.
+  ; RP-LABEL: name: gpr_pair_combinational_deficit
+  ; RP: bb.0:
+  ; RP-NEXT:   Live-in:
+  ; RP-NEXT:   GPR  FPR  VR   VWT  FCNF ADEF
+  ; RP:        26   0    0    0    0    0     %12:gprpairnox0 = IMPLICIT_DEF
+  ; RP:        28   0    0    0    0    2     %13:gprpairnox0 = IMPLICIT_DEF
+  bb.0:
+    %0:gprpairnox0 = IMPLICIT_DEF
+    %1:gprpairnox0 = IMPLICIT_DEF
+    %2:gprpairnox0 = IMPLICIT_DEF
+    %3:gprpairnox0 = IMPLICIT_DEF
+    %4:gprpairnox0 = IMPLICIT_DEF
+    %5:gprpairnox0 = IMPLICIT_DEF
+    %6:gprpairnox0 = IMPLICIT_DEF
+    %7:gprpairnox0 = IMPLICIT_DEF
+    %8:gprpairnox0 = IMPLICIT_DEF
+    %9:gprpairnox0 = IMPLICIT_DEF
+    %10:gprpairnox0 = IMPLICIT_DEF
+    %11:gprpairnox0 = IMPLICIT_DEF
+    %12:gprpairnox0 = IMPLICIT_DEF
+    %13:gprpairnox0 = IMPLICIT_DEF
+    dead $x0 = ADDI $x0, 0, implicit %0, implicit %1, implicit %2, implicit %3, implicit %4, implicit %5, implicit %6, implicit %7, implicit %8, implicit %9, implicit %10, implicit %11, implicit %12, implicit %13
+...
+---
+name: gprx1_and_phys_x1_fixed_conflict
+tracksRegLiveness: true
+body: |
+  ; Two live virtual GPRX1 registers conflict on X1 (FCNF=1, ADEF=1), and
+  ; physical $x1 overlapping virtual GPRX1 also conflicts (FCNF=1, ADEF=1).
+  ; RP-LABEL: name: gprx1_and_phys_x1_fixed_conflict
+  ; RP: bb.0:
+  ; RP-NEXT:   Live-in:
+  ; RP-NEXT:   GPR  FPR  VR   VWT  FCNF ADEF
+  ; RP-NEXT:   0    0    0    0    0    0
+  ; RP-NEXT:   1    0    0    0    0    0     %0:gprx1 = IMPLICIT_DEF
+  ; RP-NEXT:   1    0    0    0    0    0
+  ; RP-NEXT:   2    0    0    0    1    1     %1:gprx1 = IMPLICIT_DEF
+  ; RP-NEXT:   2    0    0    0    1    1
+  ; RP-NEXT:   2    0    0    0    1    1     dead $x0 = ADDI $x0, 0, implicit %0:gprx1, implicit %1:gprx1
+  ; RP-NEXT:   0    0    0    0    0    0
+  ; RP-NEXT:   1    0    0    0    0    0     $x1 = IMPLICIT_DEF
+  ; RP-NEXT:   1    0    0    0    0    0
+  ; RP-NEXT:   2    0    0    0    1    1     %2:gprx1 = IMPLICIT_DEF
+  ; RP-NEXT:   2    0    0    0    1    1
+  ; RP-NEXT:   2    0    0    0    1    1     dead $x0 = ADDI $x0, 0, implicit $x1, implicit %2:gprx1
+  ; RP-NEXT:   0    0    0    0    0    0
+  bb.0:
+    %0:gprx1 = IMPLICIT_DEF
+    %1:gprx1 = IMPLICIT_DEF
+    dead $x0 = ADDI $x0, 0, implicit %0, implicit %1
+    $x1 = IMPLICIT_DEF
+    %2:gprx1 = IMPLICIT_DEF
+    dead $x0 = ADDI $x0, 0, implicit $x1, implicit %2
+...
+---
+name: call_regmask_boundary
+tracksRegLiveness: true
+body: |
+  ; Upward and downward trackers must agree across a CALL RegMask clobbering
+  ; caller-saved physical registers without producing any LIS mismatch.
+  ; RP-LABEL: name: call_regmask_boundary
+  ; RP: bb.0:
+  ; RP-NEXT:   Live-in: $x10
+  ; RP-NOT:    mis LIS:
+  ; RP:        GPR  FPR  VR   VWT  FCNF ADEF
+  ; RP-NEXT:   1    0    0    0    0    0
+  ; RP-NEXT:   2    0    0    0    0    0     PseudoCALL target-flags(riscv-call) &callee, <regmask {{.*}}>, implicit-def dead $x1, implicit $x10, implicit-def $x2, implicit-def $x10
+  ; RP-NEXT:   1    0    0    0    0    0
+  ; RP-NEXT:   1    0    0    0    0    0     PseudoRET implicit $x10
+  ; RP-NEXT:   0    0    0    0    0    0
+  ; RP-NEXT:   Live-out:
+  ; RP-NOT:    mis LIS:
+  bb.0:
+    liveins: $x10
+    PseudoCALL target-flags(riscv-call) &callee, csr_ilp32_lp64, implicit-def dead $x1, implicit $x10, implicit-def $x2, implicit-def $x10
+    PseudoRET implicit $x10
+...
+---
+name: undef_subreg_def_kills_full_vreg
+tracksRegLiveness: true
+body: |
+  ; A read-undef subreg def must leave Live-in empty in both upward and
+  ; downward trackers even when a later instruction reads the full register.
+  ; RP-LABEL: name: undef_subreg_def_kills_full_vreg
+  ; RP: bb.0:
+  ; RP-NEXT:   Live-in:
+  ; RP-NOT:    mis LIS:
+  ; RP:        GPR  FPR  VR   VWT  FCNF ADEF
+  ; RP-NEXT:   0    0    0    0    0    0
+  ; RP-NEXT:   0    0    1    4    0    0     undef %0.sub_vrm1_0:vrm4 = IMPLICIT_DEF
+  ; RP-NEXT:   0    0    1    4    0    0
+  ; RP-NEXT:   0    0    1    4    0    0     dead $x0 = ADDI $x0, 0, implicit %0:vrm4
+  ; RP-NEXT:   0    0    0    0    0    0
+  ; RP-NEXT:   Live-out:
+  ; RP-NOT:    mis LIS:
+  bb.0:
+    undef %0.sub_vrm1_0:vrm4 = IMPLICIT_DEF
+    dead $x0 = ADDI $x0, 0, implicit %0
+...
+---
+name: partial_vrm4_alignment_deficit
+tracksRegLiveness: true
+body: |
+  ; 9 simultaneously live VRM4 registers with only sub_vrm1_0 live use only
+  ; 9 raw VR units (<= 32), but only 8 aligned-by-4 start slots (V0, V4, ...,
+  ; V28) exist -> ADEF=1 while FCNF=0.
+  ; RP-LABEL: name: partial_vrm4_alignment_deficit
+  ; RP: bb.0:
+  ; RP-NEXT:   Live-in:
+  ; RP-NEXT:   GPR  FPR  VR   VWT  FCNF ADEF
+  ; RP:        0    0    8    32   0    0     undef %7.sub_vrm1_0:vrm4 = IMPLICIT_DEF
+  ; RP:        0    0    9    36   0    1     undef %8.sub_vrm1_0:vrm4 = IMPLICIT_DEF
+  bb.0:
+    undef %0.sub_vrm1_0:vrm4 = IMPLICIT_DEF
+    undef %1.sub_vrm1_0:vrm4 = IMPLICIT_DEF
+    undef %2.sub_vrm1_0:vrm4 = IMPLICIT_DEF
+    undef %3.sub_vrm1_0:vrm4 = IMPLICIT_DEF
+    undef %4.sub_vrm1_0:vrm4 = IMPLICIT_DEF
+    undef %5.sub_vrm1_0:vrm4 = IMPLICIT_DEF
+    undef %6.sub_vrm1_0:vrm4 = IMPLICIT_DEF
+    undef %7.sub_vrm1_0:vrm4 = IMPLICIT_DEF
+    undef %8.sub_vrm1_0:vrm4 = IMPLICIT_DEF
+    dead $x0 = ADDI $x0, 0, implicit %0.sub_vrm1_0, implicit %1.sub_vrm1_0, implicit %2.sub_vrm1_0, implicit %3.sub_vrm1_0, implicit %4.sub_vrm1_0, implicit %5.sub_vrm1_0, implicit %6.sub_vrm1_0, implicit %7.sub_vrm1_0, implicit %8.sub_vrm1_0
+...
