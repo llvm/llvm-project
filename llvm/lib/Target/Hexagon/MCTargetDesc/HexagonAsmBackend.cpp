@@ -395,23 +395,29 @@ public:
     return (Value);
   }
 
-  void HandleFixupError(const int bits, const int align_bits,
-    const int64_t FixupValue, const char *fixupStr) const {
+  void HandleFixupError(const MCFragment &F, const MCFixup &Fixup,
+                        const int bits, const int align_bits,
+                        const int64_t FixupValue, const char *fixupStr) const {
     // Error: value 1124 out of range: -1024-1023 when resolving
     // symbol in file xprtsock.S
-    const APInt IntMin = APInt::getSignedMinValue(bits+align_bits);
-    const APInt IntMax = APInt::getSignedMaxValue(bits+align_bits);
+    const APInt IntMin = APInt::getSignedMinValue(bits + align_bits);
+    const APInt IntMax = APInt::getSignedMaxValue(bits + align_bits);
     std::stringstream errStr;
-    errStr << "\nError: value " <<
-      FixupValue <<
-      " out of range: " <<
-      IntMin.getSExtValue() <<
-      "-" <<
-      IntMax.getSExtValue() <<
-      " when resolving " <<
-      fixupStr <<
-      " fixup\n";
-    llvm_unreachable(errStr.str().c_str());
+    errStr << "value " << FixupValue
+           << " out of range: " << IntMin.getSExtValue() << "-"
+           << IntMax.getSExtValue() << " when resolving " << fixupStr
+           << " fixup";
+    SMLoc Loc = Fixup.getLoc();
+    if (!Loc.isValid() && F.getKind() == MCFragment::FT_Relaxable) {
+      MCInst const MCB = F.getInst();
+      if (HexagonMCInstrInfo::isBundle(MCB)) {
+        unsigned Index =
+            (Fixup.getOffset() - F.getFixedSize()) / HEXAGON_INSTR_SIZE;
+        if (Index < HexagonMCInstrInfo::bundleSize(MCB))
+          Loc = HexagonMCInstrInfo::instruction(MCB, Index).getLoc();
+      }
+    }
+    getContext().reportError(Loc, errStr.str());
   }
 
   void applyFixup(const MCFragment &, const MCFixup &, const MCValue &,
@@ -517,6 +523,12 @@ public:
         *RelaxTarget = &MCI;
         setExtender(getContext());
         return true;
+      } else {
+        SMLoc Loc = Fixup.getLoc();
+        if (!Loc.isValid())
+          Loc = MCI.getLoc();
+        getContext().reportError(
+            Loc, "Branch target out of range and packet is full");
       }
     }
 
@@ -700,7 +712,7 @@ void HexagonAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
 
   case fixup_Hexagon_B7_PCREL:
     if (!(isIntN(7, sValue)))
-      HandleFixupError(7, 2, (int64_t)FixupValue, "B7_PCREL");
+      HandleFixupError(F, Fixup, 7, 2, (int64_t)FixupValue, "B7_PCREL");
     [[fallthrough]];
   case fixup_Hexagon_B7_PCREL_X:
     InstMask = 0x00001f18;                 // Word32_B7
@@ -710,7 +722,7 @@ void HexagonAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
 
   case fixup_Hexagon_B9_PCREL:
     if (!(isIntN(9, sValue)))
-      HandleFixupError(9, 2, (int64_t)FixupValue, "B9_PCREL");
+      HandleFixupError(F, Fixup, 9, 2, (int64_t)FixupValue, "B9_PCREL");
     [[fallthrough]];
   case fixup_Hexagon_B9_PCREL_X:
     InstMask = 0x003000fe;                 // Word32_B9
@@ -722,7 +734,7 @@ void HexagonAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
     // extended, they should only be fixed up if the target is within range.
   case fixup_Hexagon_B13_PCREL:
     if (!(isIntN(13, sValue)))
-      HandleFixupError(13, 2, (int64_t)FixupValue, "B13_PCREL");
+      HandleFixupError(F, Fixup, 13, 2, (int64_t)FixupValue, "B13_PCREL");
     [[fallthrough]];
   case fixup_Hexagon_B13_PCREL_X:
     InstMask = 0x00202ffe;                  // Word32_B13
@@ -733,7 +745,7 @@ void HexagonAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
 
   case fixup_Hexagon_B15_PCREL:
     if (!(isIntN(15, sValue)))
-      HandleFixupError(15, 2, (int64_t)FixupValue, "B15_PCREL");
+      HandleFixupError(F, Fixup, 15, 2, (int64_t)FixupValue, "B15_PCREL");
     [[fallthrough]];
   case fixup_Hexagon_B15_PCREL_X:
     InstMask = 0x00df20fe;                  // Word32_B15
@@ -745,7 +757,7 @@ void HexagonAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
 
   case fixup_Hexagon_B22_PCREL:
     if (!(isIntN(22, sValue)))
-      HandleFixupError(22, 2, (int64_t)FixupValue, "B22_PCREL");
+      HandleFixupError(F, Fixup, 22, 2, (int64_t)FixupValue, "B22_PCREL");
     [[fallthrough]];
   case fixup_Hexagon_B22_PCREL_X:
     InstMask = 0x01ff3ffe;                    // Word32_B22
