@@ -1756,6 +1756,10 @@
 // RUN:   FileCheck --check-prefix=CHECK-MUSL-LOONGARCH64-SP %s
 // RUN: %clang -### %s --target=loongarch64-linux-muslsf 2>&1 | \
 // RUN:   FileCheck --check-prefix=CHECK-MUSL-LOONGARCH64-SF %s
+// RUN: %clang -### %s --target=loongarch64-linux-muslsf -mabi=lp64d 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-LOONGARCH64 %s
+// RUN: %clang -### %s --target=loongarch64-linux-muslsf -mabi=lp64f 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-LOONGARCH64-SP %s
 // RUN: %clang -### %s --target=loongarch64-linux-musl -msingle-float 2>&1 | \
 // RUN:   FileCheck --check-prefix=CHECK-MUSL-LOONGARCH64-SP %s
 // RUN: %clang -### %s --target=loongarch64-linux-musl -msoft-float 2>&1 | \
