@@ -82,14 +82,36 @@ static std::pair<StringRef, bool> classifyCapability(const TypeDecl &TD) {
 }
 
 // Returns pair (Kind, Reentrant).
+static std::pair<StringRef, bool>
+classifyObjCCapability(const ObjCInterfaceDecl *ID) {
+  for (const ObjCInterfaceDecl *Cur = ID; Cur; Cur = Cur->getSuperClass()) {
+    const ObjCInterfaceDecl *Recent = Cur->getMostRecentDecl();
+    if (const auto *CA = Recent->getAttr<CapabilityAttr>())
+      return {CA->getName(), Recent->hasAttr<ReentrantCapabilityAttr>()};
+  }
+  return ClassifyCapabilityFallback;
+}
+
+// Returns pair (Kind, Reentrant).
 static std::pair<StringRef, bool> classifyCapability(QualType QT) {
   // We need to look at the declaration of the type of the value to determine
   // which it is. The type should either be a record or a typedef, or a pointer
   // or reference thereof.
   if (const auto *RD = QT->getAsRecordDecl())
     return classifyCapability(*RD);
-  if (const auto *TT = QT->getAs<TypedefType>())
-    return classifyCapability(*TT->getDecl());
+  if (const auto *TT = QT->getAs<TypedefType>()) {
+    if (TT->getDecl()->hasAttr<CapabilityAttr>())
+      return classifyCapability(*TT->getDecl());
+    return classifyCapability(TT->desugar());
+  }
+  if (const auto *OPT = QT->getAs<ObjCObjectPointerType>()) {
+    if (const ObjCInterfaceDecl *ID = OPT->getInterfaceDecl())
+      return classifyObjCCapability(ID);
+  }
+  if (const auto *OT = QT->getAs<ObjCObjectType>()) {
+    if (const ObjCInterfaceDecl *ID = OT->getInterface())
+      return classifyObjCCapability(ID);
+  }
   if (QT->isPointerOrReferenceType())
     return classifyCapability(QT->getPointeeType());
 
@@ -220,6 +242,12 @@ CapabilityExpr SExprBuilder::translateAttrExpr(const Expr *AttrExp,
       return CapabilityExpr();
     if (const auto *SelfE = dyn_cast<const Expr *>(Ctx.SelfArg))
       return translateAttrExpr(SelfE, nullptr);
+    if (const auto *OME = dyn_cast_if_present<ObjCMessageExpr>(DeclExp);
+        OME && OME->getReceiverKind() == ObjCMessageExpr::SuperInstance)
+      return CapabilityExpr(cast<til::SExpr *>(Ctx.SelfArg),
+                            CurrentSelfDecl ? CurrentSelfDecl->getType()
+                                            : OME->getSuperType(),
+                            /*Neg=*/false);
     return CapabilityExpr();
   }
 

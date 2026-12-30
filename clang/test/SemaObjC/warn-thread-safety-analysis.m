@@ -2,6 +2,9 @@
 // RUN: %clang_cc1 -fsyntax-only -fobjc-arc -fobjc-runtime-has-weak -verify -Wthread-safety -Wthread-safety-beta -Wthread-safety-pointer -Wthread-safety-negative -Wno-objc-root-class -Wno-objc-method-access %s
 
 #define CAPABILITY(x) __attribute__((capability(x)))
+#define SHARED_CAPABILITY(x) __attribute__((shared_capability(x)))
+#define LOCKABLE __attribute__((lockable))
+#define REENTRANT_CAPABILITY __attribute__((reentrant_capability))
 #define REQUIRES(...) __attribute__((requires_capability(__VA_ARGS__)))
 #define REQUIRES_SHARED(...) __attribute__((requires_shared_capability(__VA_ARGS__)))
 #define ACQUIRE(...) __attribute__((acquire_capability(__VA_ARGS__)))
@@ -1154,3 +1157,465 @@ void testDistinctClassLocks(void) {
 }
 @end
 #endif
+
+//----------------------------------------------------------------------------//
+// Objective-C @interface capability classes and argumentless methods
+//----------------------------------------------------------------------------//
+
+CAPABILITY("mutex")
+@interface ObjCLock
+- (void)lock ACQUIRE();
+- (void)unlock RELEASE();
+- (BOOL)tryLock TRY_ACQUIRE(YES);
+- (void)assertHeld ASSERT_CAP();
+@end
+
+@implementation ObjCLock
+- (void)lock {}
+- (void)unlock {}
+- (BOOL)tryLock { return YES; }
+- (void)assertHeld {}
+@end
+
+SHARED_CAPABILITY("mutex")
+@interface ObjCRWLock
+- (void)lock ACQUIRE();
+- (void)lockShared ACQUIRE_SHARED();
+- (void)unlock RELEASE();
+- (void)unlockShared RELEASE_SHARED();
+- (void)unlockGeneric RELEASE_GENERIC();
+@end
+
+@implementation ObjCRWLock
+- (void)lock {}
+- (void)lockShared {}
+- (void)unlock {}
+- (void)unlockShared {}
+- (void)unlockGeneric {}
+@end
+
+LOCKABLE
+@interface ObjCLockable
+- (void)lock ACQUIRE();
+- (void)unlock RELEASE();
+@end
+
+@implementation ObjCLockable
+- (void)lock {}
+- (void)unlock {}
+@end
+
+CAPABILITY("mutex") REENTRANT_CAPABILITY
+@interface ReentrantObjCLock
+- (void)lock ACQUIRE();
+- (void)unlock RELEASE();
+@end
+
+@implementation ReentrantObjCLock
+- (void)lock {}
+- (void)unlock {}
+@end
+
+CAPABILITY("role")
+@interface ObjCRole
+- (void)enter ACQUIRE();
+- (void)leave RELEASE();
+@end
+
+@implementation ObjCRole
+- (void)enter {}
+- (void)leave {}
+@end
+
+typedef ObjCRole *ObjCRoleRef;
+
+@interface SubObjCLock : ObjCLock
+- (void)lock ACQUIRE();
+- (void)relockFromSuper;
+- (void)unlockViaSuper;
+@end
+
+@implementation SubObjCLock
+- (void)lock {
+  [super lock];
+}
+- (void)relockFromSuper {
+  [super lock];
+  [self unlock];
+}
+- (void)unlockViaSuper {
+  [self lock];
+  [super unlock];
+}
+@end
+
+@interface ObjCLock (Extra)
+- (void)extraLock ACQUIRE();
+- (void)extraUnlock RELEASE();
+@end
+
+@implementation ObjCLock (Extra)
+- (void)extraLock {}
+- (void)extraUnlock {}
+@end
+
+@class FwdObjCLock;
+
+@interface ObjCCapabilityOwner {
+  ObjCLock *_objLock;
+  ObjCRWLock *_rwLock;
+  ObjCLockable *_lockable;
+  ReentrantObjCLock *_reentrantLock;
+  ObjCRole *_role;
+  ObjCRoleRef _roleRef;
+  SubObjCLock *_subLock;
+  FwdObjCLock *_fwdLock;
+
+  int _val GUARDED_BY(_objLock);
+  int _rwVal GUARDED_BY(_rwLock);
+  int _lockableVal GUARDED_BY(_lockable);
+  int _reentrantVal GUARDED_BY(_reentrantLock);
+  int _roleVal GUARDED_BY(_role);
+  int _roleRefVal GUARDED_BY(_roleRef);
+  int _subVal GUARDED_BY(_subLock);
+  int _fwdVal GUARDED_BY(_fwdLock);
+}
+- (void)requiresNegativeObjLock REQUIRES(!_objLock);
+@end
+
+CAPABILITY("mutex")
+@interface FwdObjCLock
+- (void)lock ACQUIRE();
+- (void)unlock RELEASE();
+@end
+
+@implementation FwdObjCLock
+- (void)lock {}
+- (void)unlock {}
+@end
+
+@implementation ObjCCapabilityOwner
+
+- (void)testBasicObjCLock {
+  _val = 1; // expected-warning{{writing variable '_val' requires holding mutex 'self->_objLock' exclusively}}
+
+  [_objLock lock]; // expected-warning{{acquiring mutex 'self->_objLock' requires negative capability '!self->_objLock'}}
+  _val = 2;
+  [_objLock unlock];
+
+  if ([_objLock tryLock]) {
+    _val = 3;
+    [_objLock unlock];
+  }
+
+  [_objLock assertHeld];
+  _val = 4;
+  [_objLock unlock];
+
+  [_objLock extraLock];
+  _val = 5;
+  [_objLock extraUnlock];
+}
+
+- (void)testDoubleLockAndUnmatchedUnlock {
+  [_objLock lock]; // expected-warning{{acquiring mutex 'self->_objLock' requires negative capability '!self->_objLock'}} \
+                   // expected-note{{mutex acquired here}}
+  [_objLock lock]; // expected-warning{{acquiring mutex 'self->_objLock' that is already held}} \
+                   // expected-warning{{acquiring mutex 'self->_objLock' requires negative capability '!self->_objLock'}}
+  [_objLock unlock]; // expected-note{{mutex released here}}
+  [_objLock unlock]; // expected-warning{{releasing mutex 'self->_objLock' that was not held}}
+}
+
+- (void)testLeakObjCLock {
+  [_objLock lock]; // expected-warning{{acquiring mutex 'self->_objLock' requires negative capability '!self->_objLock'}} \
+                   // expected-note{{mutex acquired here}}
+} // expected-warning{{mutex 'self->_objLock' is still held at the end of function}}
+
+- (void)testSharedObjCRWLock {
+  [_rwLock lockShared]; // expected-warning{{acquiring mutex 'self->_rwLock' requires negative capability '!self->_rwLock'}}
+  (void)_rwVal;
+  _rwVal = 1; // expected-warning{{writing variable '_rwVal' requires holding mutex 'self->_rwLock' exclusively}}
+  [_rwLock unlockShared];
+
+  [_rwLock lock];
+  _rwVal = 2;
+  [_rwLock unlockGeneric];
+}
+
+- (void)testLockableAndSubclass {
+  [_lockable lock]; // expected-warning{{acquiring mutex 'self->_lockable' requires negative capability '!self->_lockable'}}
+  _lockableVal = 1;
+  [_lockable unlock];
+
+  [_subLock lock]; // expected-warning{{acquiring mutex 'self->_subLock' requires negative capability '!self->_subLock'}}
+  _subVal = 1;
+  [_subLock unlock];
+
+  [_fwdLock lock]; // expected-warning{{acquiring mutex 'self->_fwdLock' requires negative capability '!self->_fwdLock'}}
+  _fwdVal = 1;
+  [_fwdLock unlock];
+}
+
+- (void)testReentrantObjCLock {
+  [_reentrantLock lock];
+  _reentrantVal = 1;
+  [_reentrantLock lock];
+  _reentrantVal = 2;
+  [_reentrantLock unlock];
+  _reentrantVal = 3;
+  [_reentrantLock unlock];
+  _reentrantVal = 4; // expected-warning{{writing variable '_reentrantVal' requires holding mutex 'self->_reentrantLock' exclusively}}
+}
+
+- (void)testCustomCapabilityRoleAndTypedef {
+  _roleVal = 1; // expected-warning{{writing variable '_roleVal' requires holding role 'self->_role' exclusively}}
+  [_role enter]; // expected-warning{{acquiring role 'self->_role' requires negative capability '!self->_role'}}
+  _roleVal = 2;
+  [_role leave];
+
+  _roleRefVal = 1; // expected-warning{{writing variable '_roleRefVal' requires holding role 'self->_roleRef' exclusively}}
+  [_roleRef enter]; // expected-warning{{acquiring role 'self->_roleRef' requires negative capability '!self->_roleRef'}}
+  _roleRefVal = 2;
+  [_roleRef leave];
+}
+
+- (void)requiresNegativeObjLock {
+  [_objLock lock];
+  _val = 1;
+  [_objLock unlock];
+}
+
+- (void)testNegativeObjLock {
+  [self requiresNegativeObjLock]; // expected-warning{{calling function 'requiresNegativeObjLock' requires negative capability '!self->_objLock'}}
+  [_objLock lock]; // expected-warning{{acquiring mutex 'self->_objLock' requires negative capability '!self->_objLock'}}
+  [_objLock unlock];
+  [self requiresNegativeObjLock];
+}
+
+@end
+
+// Reentrant subclass of a non-reentrant lock calling [super lock] / [super tryLock],
+// and capability-name-overriding subclass calling [super lock] must classify using
+// the subclass's 'self' type rather than the superclass type.
+CAPABILITY("mutex") REENTRANT_CAPABILITY
+@interface ReentrantSubObjCLock : ObjCLock
+- (void)testSuperThenSelf;
+- (void)testSuperTryThenSelf;
+@end
+
+@implementation ReentrantSubObjCLock
+- (void)testSuperThenSelf {
+  [super lock];
+  [self lock];
+  [self unlock];
+  [self unlock];
+}
+- (void)testSuperTryThenSelf {
+  if ([super tryLock]) {
+    [self lock];
+    [self unlock];
+    [self unlock];
+  }
+}
+@end
+
+CAPABILITY("role")
+@interface RoleSubObjCLock : ObjCLock
+- (void)testRoleSuper;
+@end
+
+@implementation RoleSubObjCLock
+- (void)testRoleSuper {
+  [super lock]; // expected-note{{role acquired here}}
+} // expected-warning{{role 'self' is still held at the end of function}}
+@end
+
+// [super tryLock] and [super assertHeld] on a capability subclass.
+@interface SubObjCLockSuperOps : ObjCLock
+- (void)testSuperTryAndAssert;
+@end
+
+@implementation SubObjCLockSuperOps
+- (void)testSuperTryAndAssert {
+  if ([super tryLock]) {
+    [self unlock];
+  }
+  [super assertHeld];
+}
+@end
+
+// REQUIRES(self), REQUIRES(!self), RETURN_CAP(self), and &objLock.
+CAPABILITY("mutex")
+@interface SelfCapLock
+- (void)lock ACQUIRE();
+- (void)unlock RELEASE();
+- (void)internalOp REQUIRES(self);
+- (void)lockWhenFree REQUIRES(!self);
+- (SelfCapLock *)selfLock RETURN_CAP(self);
+- (void)testInternal;
+@end
+
+@implementation SelfCapLock
+- (void)lock {}
+- (void)unlock {}
+- (void)internalOp {}
+- (void)lockWhenFree {
+  [self lock];
+  [self unlock];
+}
+- (SelfCapLock *)selfLock { return self; }
+- (void)testInternal {
+  [self internalOp]; // expected-warning{{calling function 'internalOp' requires holding mutex 'self' exclusively}}
+  [self lock];
+  [self internalOp];
+  [self unlock];
+}
+@end
+
+@interface SelfCapOwner {
+  SelfCapLock *_lock;
+  int _v GUARDED_BY(_lock);
+}
+- (void)reqAddr REQUIRES(&_lock);
+- (void)reqNegAddr REQUIRES(!&_lock);
+- (void)testSelfCap;
+@end
+
+@implementation SelfCapOwner
+- (void)reqAddr {
+  _v = 1;
+}
+- (void)reqNegAddr {
+  [_lock lock];
+  _v = 2;
+  [_lock unlock];
+}
+- (void)testSelfCap {
+  [_lock lockWhenFree]; // expected-warning{{calling function 'lockWhenFree' requires negative capability '!self->_lock'}}
+  [[_lock selfLock] lock]; // expected-warning{{acquiring mutex 'self->_lock' requires negative capability '!self->_lock'}}
+  [_lock internalOp];
+  [_lock lockWhenFree]; // expected-warning{{cannot call function 'lockWhenFree' while mutex 'self->_lock' is held}}
+  _v = 3;
+  [_lock unlock];
+  [_lock lockWhenFree];
+}
+@end
+
+// ACQUIRED_AFTER lock-order checking on Objective-C capability ivars.
+@interface OrderedObjCLocks {
+  ObjCLock *_lock1;
+  ObjCLock *_lock2 __attribute__((acquired_after(_lock1)));
+}
+- (void)wrongOrder;
+@end
+
+@implementation OrderedObjCLocks
+- (void)wrongOrder {
+  [_lock2 lock]; // expected-warning{{acquiring mutex 'self->_lock2' requires negative capability '!self->_lock2'}}
+  [_lock1 lock]; // expected-warning{{acquiring mutex 'self->_lock1' requires negative capability '!self->_lock1'}} \
+                 // expected-warning{{mutex '_lock1' must be acquired before '_lock2'}}
+  [_lock1 unlock];
+  [_lock2 unlock];
+}
+@end
+
+// Lightweight generic capability class, protocol-qualified pointer, chained
+// typedef, multi-level inheritance, forward-declared subclass, and @class
+// redeclaration after @interface definition.
+@protocol CapAuxProto
+@end
+
+CAPABILITY("custom")
+@interface GenericObjCLock<__covariant T>
+- (void)lock ACQUIRE();
+- (void)unlock RELEASE();
+@end
+
+@implementation GenericObjCLock
+- (void)lock {}
+- (void)unlock {}
+@end
+
+typedef GenericObjCLock<id> *GenericObjCLockAlias;
+typedef GenericObjCLockAlias GenericObjCLockAlias2;
+
+@class FwdSubCustomLock;
+
+@interface MultiInheritBase : GenericObjCLock<id>
+@end
+
+@interface MultiInheritGrandChild : MultiInheritBase
+- (void)gcLock ACQUIRE();
+- (void)gcUnlock RELEASE();
+@end
+
+@implementation MultiInheritGrandChild
+- (void)gcLock {}
+- (void)gcUnlock {}
+@end
+
+@class GenericObjCLock; // redeclared after @interface definition
+
+@interface ComplexObjCCapOwner {
+  GenericObjCLock<id> *_gen;
+  GenericObjCLock<id><CapAuxProto> *_protoGen;
+  GenericObjCLockAlias2 _chainedAlias;
+  MultiInheritGrandChild *_grandChild;
+  FwdSubCustomLock *_fwdSub;
+
+  int _v1 GUARDED_BY(_gen);
+  int _v2 GUARDED_BY(_protoGen);
+  int _v3 GUARDED_BY(_chainedAlias);
+  int _v4 GUARDED_BY(_grandChild);
+  int _v5 GUARDED_BY(_fwdSub);
+}
+- (void)testComplex;
+@end
+
+@interface FwdSubCustomLock : GenericObjCLock<id>
+@end
+
+@implementation ComplexObjCCapOwner
+- (void)testComplex {
+  _v1 = 1; // expected-warning{{writing variable '_v1' requires holding custom 'self->_gen' exclusively}}
+  _v2 = 1; // expected-warning{{writing variable '_v2' requires holding custom 'self->_protoGen' exclusively}}
+  _v3 = 1; // expected-warning{{writing variable '_v3' requires holding custom 'self->_chainedAlias' exclusively}}
+  _v4 = 1; // expected-warning{{writing variable '_v4' requires holding custom 'self->_grandChild' exclusively}}
+  _v5 = 1; // expected-warning{{writing variable '_v5' requires holding custom 'self->_fwdSub' exclusively}}
+  [_grandChild gcLock]; // expected-warning{{acquiring custom 'self->_grandChild' requires negative capability '!self->_grandChild'}}
+  _v4 = 2;
+  [_grandChild gcUnlock];
+}
+@end
+
+// Function-pointer ivars with argumentless capability attributes on a
+// CAPABILITY Objective-C interface.
+CAPABILITY("mutex")
+@interface ObjCFnPtrLock {
+@public
+  void (*_lock)(void) ACQUIRE();
+  void (*_unlock)(void) RELEASE();
+}
+@end
+
+@interface ObjCFnPtrLockUser {
+  ObjCFnPtrLock *_lock;
+  int _data GUARDED_BY(_lock);
+}
+- (void)good;
+- (void)bad;
+@end
+
+@implementation ObjCFnPtrLockUser
+- (void)good {
+  _lock->_lock(); // expected-warning{{acquiring mutex 'self->_lock' requires negative capability '!self->_lock'}}
+  _data = 1;
+  _lock->_unlock();
+}
+- (void)bad {
+  _data = 1; // expected-warning{{writing variable '_data' requires holding mutex 'self->_lock' exclusively}}
+  _lock->_lock(); // expected-warning{{acquiring mutex 'self->_lock' requires negative capability '!self->_lock'}} expected-note{{mutex acquired here}}
+  _lock->_lock(); // expected-warning{{acquiring mutex 'self->_lock' that is already held}} expected-warning{{acquiring mutex 'self->_lock' requires negative capability '!self->_lock'}}
+  _lock->_unlock();
+}
+@end

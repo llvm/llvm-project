@@ -306,11 +306,44 @@ static bool checkTypedefTypeForCapability(QualType Ty) {
   return TN->hasAttr<CapabilityAttr>();
 }
 
+static const ObjCInterfaceDecl *getObjCInterfaceDecl(QualType QT) {
+  QT = QT.getNonReferenceType();
+  if (const auto *OPT = QT->getAs<ObjCObjectPointerType>())
+    return OPT->getInterfaceDecl();
+  if (const auto *OT = QT->getAs<ObjCObjectType>())
+    return OT->getInterface();
+  return nullptr;
+}
+
+template <typename AttrType>
+static bool checkObjCInterfaceDeclForAttr(const ObjCInterfaceDecl *ID) {
+  for (const ObjCInterfaceDecl *Cur = ID; Cur; Cur = Cur->getSuperClass()) {
+    if (Cur->getMostRecentDecl()->hasAttr<AttrType>())
+      return true;
+  }
+  return false;
+}
+
+static bool checkObjCInterfaceTypeForCapability(QualType Ty) {
+  const auto *ID = getObjCInterfaceDecl(Ty);
+  if (!ID)
+    return false;
+
+  // Don't check for the capability if the interface hasn't been defined yet.
+  if (!ID->hasDefinition())
+    return true;
+
+  return checkObjCInterfaceDeclForAttr<CapabilityAttr>(ID);
+}
+
 static bool typeHasCapability(Sema &S, QualType Ty) {
   if (checkTypedefTypeForCapability(Ty))
     return true;
 
   if (checkRecordTypeForCapability(S, Ty))
+    return true;
+
+  if (checkObjCInterfaceTypeForCapability(Ty))
     return true;
 
   return false;
@@ -361,12 +394,30 @@ static void checkAttrArgsAreCapabilityObjs(Sema &S, Decl *D,
     if (const auto *MD = dyn_cast<CXXMethodDecl>(D)) {
       if (!MD->isStatic())
         RD = MD->getParent();
+    } else if (const auto *IVD = dyn_cast<ObjCIvarDecl>(D)) {
+      if (const ObjCInterfaceDecl *ID = IVD->getContainingInterface()) {
+        if (!checkObjCInterfaceDeclForAttr<CapabilityAttr>(ID))
+          S.Diag(AL.getLoc(),
+                 diag::warn_thread_attribute_not_on_capability_member)
+              << AL << ID << /*IsField=*/true;
+        return;
+      }
     } else if (const auto *FD = dyn_cast<FieldDecl>(D)) {
       RD = FD->getParent();
       // Attributes after the record's closing brace aren't applied yet.
       // ActOnFields checks the field then (CheckFieldCapabilityAttrs).
       if (RD && !RD->isCompleteDefinition())
         return;
+    } else if (const auto *MD = dyn_cast<ObjCMethodDecl>(D)) {
+      if (MD->isInstanceMethod()) {
+        if (const ObjCInterfaceDecl *ID = MD->getClassInterface()) {
+          if (!checkObjCInterfaceDeclForAttr<CapabilityAttr>(ID))
+            S.Diag(AL.getLoc(),
+                   diag::warn_thread_attribute_not_on_capability_member)
+                << AL << ID << /*IsField=*/false;
+          return;
+        }
+      }
     }
     if (RD) {
       // FIXME -- need to check this again on template instantiation
@@ -434,7 +485,7 @@ static void checkAttrArgsAreCapabilityObjs(Sema &S, Decl *D,
     // First see if we can just cast to record type, or pointer to record type.
     const auto *RD = getRecordDecl(ArgTy);
 
-    // Now check if we index into a record type function param.
+    // Now check if we index into a record/interface type function param.
     if (!RD && ParamIdxOk) {
       const auto *FD = dyn_cast<FunctionDecl>(D);
       const auto *MD = dyn_cast<ObjCMethodDecl>(D);

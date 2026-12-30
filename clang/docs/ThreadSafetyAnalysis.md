@@ -2,9 +2,9 @@
 
 ## Introduction
 
-Clang Thread Safety Analysis is a C++ language extension which warns about
-potential race conditions in code. The analysis is completely static (i.e.
-compile-time); there is no run-time overhead. The analysis is still
+Clang Thread Safety Analysis is a C, C++, and Objective-C language extension
+which warns about potential race conditions in code. The analysis is completely
+static (i.e. compile-time); there is no run-time overhead. The analysis is still
 under active development, but it is mature enough to be deployed in an
 industrial setting. It is being developed by Google, in collaboration with
 CERT/SEI, and is used extensively in Google's internal code base.
@@ -553,6 +553,63 @@ This support is limited to plain function pointers and function references.
 Pointers-to-member functions, blocks, and wrapper types such as `std::function`
 are not supported yet.
 
+### Objective-C
+
+Thread safety attributes can also be used on Objective-C interfaces, instance
+variables, and methods:
+
+- `CAPABILITY(<string>)`, `SHARED_CAPABILITY(<string>)`, `LOCKABLE`, and
+  `REENTRANT_CAPABILITY` may be applied as prefix attributes on `@interface`
+  declarations and are inherited along the superclass chain.
+- `GUARDED_BY`, `PT_GUARDED_BY`, `GUARDED_VAR`, and `PT_GUARDED_VAR` may be
+  applied to instance variables (forward references to ivars declared later in
+  the same ivar block require `-fexperimental-late-parse-attributes`).
+- `REQUIRES`, `ACQUIRE`, `RELEASE`, `TRY_ACQUIRE`, `ASSERT_CAPABILITY`,
+  `EXCLUDES`, `RETURN_CAPABILITY`, and `NO_THREAD_SAFETY_ANALYSIS` may be
+  applied to Objective-C methods (and function-pointer or `SCOPED_CAPABILITY`
+  parameters). Method and parameter attributes are late-parsed so they can name
+  `self`, ivars, parameters, properties, and methods declared later in the
+  container. Attributes placed in `@interface`, class extensions
+  (`@interface Foo ()`), and `@implementation` are combined when analyzing a
+  method or message send.
+
+```objc
+CAPABILITY("mutex")
+@interface MyLock
+- (void)lock ACQUIRE();
+- (void)unlock RELEASE();
+- (BOOL)tryLock TRY_ACQUIRE(YES);
+@end
+
+@interface Account {
+  MyLock *_lock;
+  int _balance GUARDED_BY(_lock);
+}
+- (void)depositImpl:(int)amount REQUIRES(_lock);
+- (void)deposit:(int)amount;
+@end
+
+@implementation Account
+- (void)depositImpl:(int)amount {
+  _balance += amount;        // OK: _lock is held on entry.
+}
+- (void)deposit:(int)amount {
+  [_lock lock];
+  [self depositImpl:amount]; // OK: _lock is held here.
+  [_lock unlock];
+}
+@end
+```
+
+Current Objective-C limitations:
+
+- Objective-C blocks are not analyzed yet.
+- Dynamic dispatch on untyped `id` receivers cannot resolve method attributes
+  when no unique method declaration is selected.
+- Inside `@protocol` method declarations, `self` has type `id`, so property
+  dot-syntax (`self.lockProp`) is not resolved in attribute expressions; message
+  syntax (`[self lockProp]`) works.
+
 ### Warning flags
 
 - `-Wthread-safety`:  Umbrella flag which turns on the following:
@@ -762,9 +819,10 @@ void foo() {
 
 ### No checking inside constructors and destructors.
 
-The analysis currently does not do any checking inside constructors or
-destructors. In other words, every constructor and destructor is treated as
-if it was annotated with `NO_THREAD_SAFETY_ANALYSIS`.
+The analysis currently does not do any checking inside C++ constructors or
+destructors, or Objective-C `init`, `dealloc`, and `finalize` methods. In other
+words, they are treated as if they were annotated with
+`NO_THREAD_SAFETY_ANALYSIS`.
 The reason for this is that during initialization, only one thread typically
 has access to the object which is being initialized, and it is thus safe (and
 common practice) to initialize guarded members without acquiring any locks.

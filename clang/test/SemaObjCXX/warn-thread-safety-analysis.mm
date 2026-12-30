@@ -239,3 +239,51 @@ void testNegObject(NegObject *obj) {
   [obj requiresNotHeld];
 }
 #endif
+
+__attribute__((capability("mutex")))
+@interface ObjCMutex
+- (void)lock __attribute__((acquire_capability()));
+- (void)unlock __attribute__((release_capability()));
+@end
+
+@implementation ObjCMutex
+- (void)lock {}
+- (void)unlock {}
+@end
+
+__attribute__((capability("role")))
+@interface ObjCRole
+- (void)enter __attribute__((acquire_capability()));
+- (void)leave __attribute__((release_capability()));
+@end
+
+@implementation ObjCRole
+- (void)enter {}
+- (void)leave {}
+@end
+
+using ObjCRoleUsing = ObjCRole *;
+
+@interface ObjCMutexOwner {
+@private
+  ObjCMutex *mutex_;
+  ObjCRoleUsing role_;
+  int guardedValue_ __attribute__((guarded_by(mutex_)));
+  int roleValue_ __attribute__((guarded_by(role_)));
+}
+- (void)updateGuarded;
+@end
+
+@implementation ObjCMutexOwner
+- (void)updateGuarded {
+  guardedValue_ = 1; // expected-warning{{writing variable 'guardedValue_' requires holding mutex 'self->mutex_' exclusively}}
+  [mutex_ lock]; // neg-warning{{acquiring mutex 'self->mutex_' requires negative capability '!self->mutex_'}}
+  guardedValue_ = 2;
+  [mutex_ unlock];
+
+  roleValue_ = 1; // expected-warning{{writing variable 'roleValue_' requires holding role 'self->role_' exclusively}}
+  [role_ enter]; // neg-warning{{acquiring role 'self->role_' requires negative capability '!self->role_'}}
+  roleValue_ = 2;
+  [role_ leave];
+}
+@end

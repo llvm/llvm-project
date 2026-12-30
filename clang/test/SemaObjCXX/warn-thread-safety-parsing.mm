@@ -50,3 +50,19 @@ struct CAPABILITY("mutex") TplMu {
 - (void)withBadRef:(int &) ACQUIRE(_mu) x; // expected-warning{{'acquire_capability' attribute applies to function parameters only if their type is a function pointer or a reference to a 'scoped_lockable'-annotated type}}
 @property (nonatomic, readonly) Mutex *laterProp;
 @end
+
+// Objective-C++ references to Objective-C capability pointers (e.g. ObjCMutex *&)
+// resolve through getObjCInterfaceDecl for ParamIdx and acquired_after checks.
+CAPABILITY("mutex")
+@interface ObjCCapRefTest
+- (void)lock ACQUIRE();
+- (void)unlock RELEASE();
+@end
+
+void acquireObjCCapRefIdx(ObjCCapRefTest *&ref) ACQUIRE(1);
+void acquireObjCCapConstRefIdx(ObjCCapRefTest *const &ref) ACQUIRE(1);
+
+struct ObjCCapRefHolder {
+  ObjCCapRefTest *&lock1;
+  ObjCCapRefTest *&lock2 __attribute__((acquired_after(lock1)));
+};

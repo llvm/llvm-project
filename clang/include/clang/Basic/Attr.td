@@ -4254,7 +4254,7 @@ def PtGuardedVar : InheritableAttr {
 
 def Lockable : InheritableAttr {
   let Spellings = [GNU<"lockable">];
-  let Subjects = SubjectList<[Record]>;
+  let Subjects = SubjectList<[Record, ObjCInterface]>;
   let Documentation = [Undocumented];
   let ASTNode = 0;  // Replaced by Capability
 }
@@ -4268,7 +4268,7 @@ def ScopedLockable : InheritableAttr {
 
 def Capability : InheritableAttr {
   let Spellings = [Clang<"capability", 0>, Clang<"shared_capability", 0>];
-  let Subjects = SubjectList<[Record, TypedefName], ErrorDiag>;
+  let Subjects = SubjectList<[Record, TypedefName, ObjCInterface], ErrorDiag>;
   let Args = [StringArgument<"Name">];
   let Accessors = [Accessor<"isShared",
                     [Clang<"shared_capability", 0>]>];
@@ -4450,7 +4450,7 @@ def LocksExcluded : InheritableAttr {
 
 def ReentrantCapability : InheritableAttr {
   let Spellings = [Clang<"reentrant_capability">];
-  let Subjects = SubjectList<[Record, TypedefName]>;
+  let Subjects = SubjectList<[Record, TypedefName, ObjCInterface]>;
   let Documentation = [Undocumented];
   let SimpleHandler = 1;
 }

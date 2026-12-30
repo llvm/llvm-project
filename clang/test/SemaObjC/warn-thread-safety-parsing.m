@@ -2,6 +2,9 @@
 // RUN: %clang_cc1 -fsyntax-only -verify=both -fexperimental-late-parse-attributes -Wthread-safety -Wdirect-ivar-access -Wno-objc-root-class %s
 
 #define CAPABILITY(x) __attribute__((capability(x)))
+#define SHARED_CAPABILITY(x) __attribute__((shared_capability(x)))
+#define LOCKABLE __attribute__((lockable))
+#define REENTRANT_CAPABILITY __attribute__((reentrant_capability))
 #define REQUIRES(...) __attribute__((requires_capability(__VA_ARGS__)))
 #define ACQUIRE(...) __attribute__((acquire_capability(__VA_ARGS__)))
 #define TRY_ACQUIRE(...) __attribute__((try_acquire_capability(__VA_ARGS__)))
@@ -165,3 +168,111 @@ void fnOnOther(IvarParseTest *other) REQUIRES(other->_mu1);
 // Attributes on non-method subjects
 int globalVar NO_THREAD_SAFETY_ANALYSIS; // both-warning{{'no_thread_safety_analysis' attribute only applies to functions and Objective-C methods}}
 typedef int BadType REQUIRES(gMu); // both-warning{{'requires_capability' attribute only applies to functions, Objective-C methods, variables, and non-static data members}}
+
+// Capability attributes on Objective-C interfaces and argumentless methods
+CAPABILITY("mutex")
+@interface GoodCapInterface
+- (void)lock ACQUIRE();
+- (void)unlock RELEASE();
+- (int)tryLock TRY_ACQUIRE(1);
+- (void)assertHeld ASSERT_CAP();
++ (void)classAcquire ACQUIRE(); // both-warning{{'acquire_capability' attribute without capability arguments can only be applied to non-static methods and function pointer members of a class}}
+@end
+
+SHARED_CAPABILITY("mutex")
+@interface GoodSharedCapInterface
+- (void)lock ACQUIRE();
+@end
+
+LOCKABLE
+@interface GoodLockableInterface
+- (void)lock ACQUIRE();
+@end
+
+CAPABILITY("mutex") REENTRANT_CAPABILITY
+@interface GoodReentrantInterface
+- (void)lock ACQUIRE();
+@end
+
+@interface GoodSubCapInterface : GoodCapInterface
+- (void)subLock ACQUIRE();
+@end
+
+REENTRANT_CAPABILITY CAPABILITY("mutex") // both-warning{{'reentrant_capability' attribute on 'WrongOrderReentrantInterface' must be preceded by 'capability' attribute}}
+@interface WrongOrderReentrantInterface
+@end
+
+REENTRANT_CAPABILITY // both-warning{{'reentrant_capability' attribute on 'MissingCapReentrantInterface' must be preceded by 'capability' attribute}}
+@interface MissingCapReentrantInterface
+@end
+
+@interface NotACapability
+- (void)badAcquire ACQUIRE(); // both-warning{{'acquire_capability' attribute without capability arguments refers to 'this', but 'NotACapability' isn't annotated with 'capability' or 'scoped_lockable' attribute}}
+- (void)badRelease RELEASE(); // both-warning{{'release_capability' attribute without capability arguments refers to 'this', but 'NotACapability' isn't annotated with 'capability' or 'scoped_lockable' attribute}}
+- (int)badTryAcquire TRY_ACQUIRE(1); // both-warning{{'try_acquire_capability' attribute without capability arguments refers to 'this', but 'NotACapability' isn't annotated with 'capability' or 'scoped_lockable' attribute}}
+- (void)badAssert ASSERT_CAP(); // both-warning{{'assert_capability' attribute without capability arguments refers to 'this', but 'NotACapability' isn't annotated with 'capability' or 'scoped_lockable' attribute}}
+@end
+
+@protocol LockProtocol
+- (void)protoAcquire ACQUIRE(); // both-warning{{'acquire_capability' attribute without capability arguments can only be applied to non-static methods and function pointer members of a class}}
+@end
+
+@class FwdCapInterface;
+
+void takeNonCap(NotACapability *n) REQUIRES(n); // both-warning{{'requires_capability' attribute requires arguments whose type is annotated with 'capability' attribute; type here is 'NotACapability *'}}
+void takeFwdCap(FwdCapInterface *f) REQUIRES(f);
+
+// Forward @class followed by CAPABILITY @interface with argumentless methods.
+@class FwdDefinedCap;
+CAPABILITY("mutex")
+@interface FwdDefinedCap
+- (void)lock ACQUIRE();
+- (void)unlock RELEASE();
+@end
+
+// Category on a non-capability class cannot use argumentless ACQUIRE().
+@interface NotACapability (BadCat)
+- (void)badCatAcquire ACQUIRE(); // both-warning{{'acquire_capability' attribute without capability arguments refers to 'this', but 'NotACapability' isn't annotated with 'capability' or 'scoped_lockable' attribute}}
+@end
+
+// Invalid subjects for CAPABILITY, LOCKABLE, and REENTRANT_CAPABILITY.
+CAPABILITY("mutex") // both-error{{'capability' attribute only applies to structs, unions, classes, typedefs, and Objective-C interfaces}}
+@protocol BadProtoCap
+@end
+
+LOCKABLE // both-warning{{'lockable' attribute only applies to structs, unions, classes, and Objective-C interfaces}}
+@protocol BadProtoLockable
+@end
+
+REENTRANT_CAPABILITY // both-warning{{'reentrant_capability' attribute only applies to structs, unions, classes, typedefs, and Objective-C interfaces}}
+@protocol BadProtoReentrant
+@end
+
+CAPABILITY("mutex") // both-error{{'capability' attribute only applies to structs, unions, classes, typedefs, and Objective-C interfaces}}
+@interface NotACapability (BadCapCat)
+@end
+
+LOCKABLE // both-warning{{'lockable' attribute only applies to structs, unions, classes, and Objective-C interfaces}}
+@interface NotACapability (BadLockableCat)
+@end
+
+@interface EmptyPlain
+@end
+
+CAPABILITY("mutex") // both-error{{'capability' attribute only applies to structs, unions, classes, typedefs, and Objective-C interfaces}}
+@implementation EmptyPlain
+@end
+
+// Function-pointer ivars with argumentless capability attributes.
+CAPABILITY("mutex")
+@interface CapIvarFnPtr {
+  void (*_acquire)(void) ACQUIRE();
+  void (*_release)(void) RELEASE();
+}
+@end
+
+@interface NonCapIvarFnPtr {
+  void (*_acquire)(void) ACQUIRE(); // both-warning{{'acquire_capability' attribute without capability arguments refers to the object it is called through, but 'NonCapIvarFnPtr' isn't annotated with 'capability' or 'scoped_lockable' attribute}}
+  void (*_release)(void) RELEASE(); // both-warning{{'release_capability' attribute without capability arguments refers to the object it is called through, but 'NonCapIvarFnPtr' isn't annotated with 'capability' or 'scoped_lockable' attribute}}
+}
+@end

@@ -238,7 +238,7 @@ class __attribute__((lockable (1))) LTestClass_args { // \
 };
 
 void l_test_function() LOCKABLE;  // \
-  // expected-warning {{'lockable' attribute only applies to structs, unions, and classes}}
+  // expected-warning {{'lockable' attribute only applies to structs, unions, classes, and Objective-C interfaces}}
 
 int l_testfn(int y) {
   int x LOCKABLE = y; // \
