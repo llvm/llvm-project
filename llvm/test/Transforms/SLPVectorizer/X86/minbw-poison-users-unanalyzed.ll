@@ -12,10 +12,9 @@ define void @test(ptr %pa, ptr %pn, ptr %pq, ptr %po) {
 ; CHECK-SAME: ptr [[PA:%.*]], ptr [[PN:%.*]], ptr [[PQ:%.*]], ptr [[PO:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i8>, ptr [[PA]], align 1
-; CHECK-NEXT:    [[TMP1:%.*]] = mul <4 x i8> [[TMP0]], splat (i8 5)
-; CHECK-NEXT:    [[TMP2:%.*]] = sext <4 x i8> [[TMP1]] to <4 x i16>
-; CHECK-NEXT:    [[TMP11:%.*]] = call i8 @llvm.vector.reduce.add.v4i8(<4 x i8> [[TMP1]])
-; CHECK-NEXT:    [[TMP3:%.*]] = sext i8 [[TMP11]] to i16
+; CHECK-NEXT:    [[TMP1:%.*]] = sext <4 x i8> [[TMP0]] to <4 x i16>
+; CHECK-NEXT:    [[TMP2:%.*]] = mul <4 x i16> [[TMP1]], splat (i16 5)
+; CHECK-NEXT:    [[TMP3:%.*]] = call i16 @llvm.vector.reduce.add.v4i16(<4 x i16> [[TMP2]])
 ; CHECK-NEXT:    [[M:%.*]] = and i16 [[TMP3]], 255
 ; CHECK-NEXT:    call void @use16(i16 [[M]])
 ; CHECK-NEXT:    br label %[[MID:.*]]
