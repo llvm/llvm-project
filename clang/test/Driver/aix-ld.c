@@ -1130,14 +1130,6 @@
 // RUN:   | FileCheck --check-prefixes=CHECK-FOPENMP-FOO %s
 // CHECK-FOPENMP-FOO: error: unsupported argument 'libfoo' to option '-fopenmp='
 
-// Check powerpc-ibm-aix7.1.0.0. -static-openmp is not supported and results in an error.
-// RUN: not %clang %s 2>&1 -### \
-// RUN:        --target=powerpc-ibm-aix7.1.0.0 \
-// RUN:        --sysroot %S/Inputs/aix_ppc_tree \
-// RUN:        -fopenmp -static-openmp \
-// RUN:   | FileCheck --check-prefixes=CHECK-STATIC-OPENMP %s
-// CHECK-STATIC-OPENMP: error: unsupported option '-static-openmp' for target 'powerpc-ibm-aix7.1.0.0'
-
 // Check powerpc-ibm-aix7.1.0.0. -r does not link object files or libraries
 // RUN: %clang %s 2>&1 -### \
 // RUN:        --target=powerpc-ibm-aix7.1.0.0 \

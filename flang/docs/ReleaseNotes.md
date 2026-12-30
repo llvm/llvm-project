@@ -192,8 +192,8 @@ page](https://llvm.org/releases/).
   When the limit is reached, including with `-Wfatal-errors`, flang now prints
   `compilation terminated: error limit of <N> reached.`
 
-- Added the clang-compatible `-static-openmp` flag, which links the host OpenMP
-  runtime statically while leaving other libraries dynamically linked.
+- Added the clang-compatible `-static-openmp` flag, which requests static
+  linking of the host OpenMP runtime on supported targets.
 
 - Added `-gz` and `-gz=<format>` flags to enable compression of DWARF debug
   sections. Supported formats are `zlib`, `zstd`, and `none`.
