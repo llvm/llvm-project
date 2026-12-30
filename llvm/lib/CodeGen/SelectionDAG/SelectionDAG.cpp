@@ -10492,6 +10492,34 @@ bool SelectionDAG::hasSwiftErrorArg() const {
              Attribute::SwiftError);
 }
 
+static std::pair<FunctionType *, AttributeList>
+getLibcallFunctionTy(const SelectionDAG &DAG, RTLIB::LibcallImpl LibcallImpl) {
+  return DAG.getLibcalls().getRuntimeLibcallsInfo().getFunctionTy(
+      *DAG.getContext(), DAG.getTarget().getTargetTriple(), DAG.getDataLayout(),
+      LibcallImpl);
+}
+
+static void setLibcallCallee(TargetLowering::CallLoweringInfo &CLI,
+                             RTLIB::LibcallImpl LibcallImpl,
+                             FunctionType *FuncTy,
+                             const AttributeList &FuncAttrs,
+                             ArrayRef<SDValue> Ops) {
+  SelectionDAG &DAG = CLI.DAG;
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  TargetLowering::ArgListTy Args =
+      TargetLowering::getArgListForFunctionType(FuncTy, FuncAttrs, Ops);
+  for (TargetLowering::ArgListEntry &Arg : Args)
+    Arg.IsReturned = false;
+
+  CLI.setLibCallee(DAG.getLibcalls().getLibcallImplCallingConv(LibcallImpl),
+                   FuncTy->getReturnType(),
+                   DAG.getExternalSymbol(LibcallImpl,
+                                         TLI.getPointerTy(DAG.getDataLayout())),
+                   std::move(Args))
+      .setSExtResult(FuncAttrs.hasRetAttr(Attribute::SExt))
+      .setZExtResult(FuncAttrs.hasRetAttr(Attribute::ZExt));
+}
+
 SDValue SelectionDAG::getMemcpy(
     SDValue Chain, const SDLoc &dl, SDValue Dst, SDValue Src, SDValue Size,
     Align DstAlign, Align SrcAlign, bool isVol, bool AlwaysInline,
@@ -10559,15 +10587,17 @@ SDValue SelectionDAG::getMemcpy(
   // people don't care.
 
   // Emit a library call.
-  TargetLowering::ArgListTy Args;
-  Type *PtrTy = PointerType::getUnqual(*getContext());
-  Args.emplace_back(Dst, PtrTy);
-  Args.emplace_back(Src, PtrTy);
-  Args.emplace_back(Size, getDataLayout().getIntPtrType(*getContext()));
+  RTLIB::LibcallImpl MemCpyImpl = Libcalls->getMemcpyImpl();
+  if (MemCpyImpl == RTLIB::Unsupported) {
+    getContext()->emitError("no libcall available for memcpy");
+    return Chain;
+  }
+
+  auto [FuncTy, FuncAttrs] = getLibcallFunctionTy(*this, MemCpyImpl);
+
   // FIXME: pass in SDLoc
   TargetLowering::CallLoweringInfo CLI(*this);
   bool IsTailCall = false;
-  RTLIB::LibcallImpl MemCpyImpl = Libcalls->getMemcpyImpl();
 
   if (OverrideTailCall.has_value()) {
     IsTailCall = *OverrideTailCall;
@@ -10579,26 +10609,12 @@ SDValue SelectionDAG::getMemcpy(
   // swifterror argument yet.
   IsTailCall &= !hasSwiftErrorArg();
 
-  CLI.setDebugLoc(dl)
-      .setChain(Chain)
-      .setLibCallee(
-          Libcalls->getLibcallImplCallingConv(MemCpyImpl),
-          Dst.getValueType().getTypeForEVT(*getContext()),
-          getExternalSymbol(MemCpyImpl, TLI->getPointerTy(getDataLayout())),
-          std::move(Args))
-      .setDiscardResult()
-      .setTailCall(IsTailCall);
+  CLI.setDebugLoc(dl).setChain(Chain).setDiscardResult().setTailCall(
+      IsTailCall);
+  setLibcallCallee(CLI, MemCpyImpl, FuncTy, FuncAttrs, {Dst, Src, Size});
 
   std::pair<SDValue,SDValue> CallResult = TLI->LowerCallTo(CLI);
   return CallResult.second;
-}
-
-static TargetLoweringBase::ArgListEntry
-getAtomicMemOpSizeArg(SelectionDAG *DAG, const SDLoc &dl, SDValue Size) {
-  const Module &M = *DAG->getMachineFunction().getFunction().getParent();
-  Type *SizeTTy = DAG->getLibInfo().getSizeTType(M);
-  return TargetLoweringBase::ArgListEntry(
-      DAG->getZExtOrTrunc(Size, dl, MVT::getVT(SizeTTy)), SizeTTy);
 }
 
 SDValue SelectionDAG::getAtomicMemcpy(SDValue Chain, const SDLoc &dl,
@@ -10612,28 +10628,19 @@ SDValue SelectionDAG::getAtomicMemcpy(SDValue Chain, const SDLoc &dl,
   isTailCall &= !hasSwiftErrorArg();
 
   // Emit a library call.
-  TargetLowering::ArgListTy Args;
-  Type *ArgTy = getDataLayout().getIntPtrType(*getContext());
-  Args.emplace_back(Dst, ArgTy);
-  Args.emplace_back(Src, ArgTy);
-  Args.emplace_back(getAtomicMemOpSizeArg(this, dl, Size));
-
   RTLIB::Libcall LibraryCall =
       RTLIB::getMEMCPY_ELEMENT_UNORDERED_ATOMIC(ElemSz);
   RTLIB::LibcallImpl LibcallImpl = Libcalls->getLibcallImpl(LibraryCall);
   if (LibcallImpl == RTLIB::Unsupported)
     report_fatal_error("Unsupported element size");
 
+  auto [FuncTy, FuncAttrs] = getLibcallFunctionTy(*this, LibcallImpl);
+  Size = getZExtOrTrunc(Size, dl, MVT::getVT(FuncTy->getParamType(2)));
+
   TargetLowering::CallLoweringInfo CLI(*this);
-  CLI.setDebugLoc(dl)
-      .setChain(Chain)
-      .setLibCallee(
-          Libcalls->getLibcallImplCallingConv(LibcallImpl),
-          Type::getVoidTy(*getContext()),
-          getExternalSymbol(LibcallImpl, TLI->getPointerTy(getDataLayout())),
-          std::move(Args))
-      .setDiscardResult()
-      .setTailCall(isTailCall);
+  CLI.setDebugLoc(dl).setChain(Chain).setDiscardResult().setTailCall(
+      isTailCall);
+  setLibcallCallee(CLI, LibcallImpl, FuncTy, FuncAttrs, {Dst, Src, Size});
 
   std::pair<SDValue, SDValue> CallResult = TLI->LowerCallTo(CLI);
   return CallResult.second;
@@ -10689,15 +10696,16 @@ SDValue SelectionDAG::getMemmove(SDValue Chain, const SDLoc &dl, SDValue Dst,
   // not be safe.  See memcpy above for more details.
 
   // Emit a library call.
-  TargetLowering::ArgListTy Args;
-  Type *PtrTy = PointerType::getUnqual(*getContext());
-  Args.emplace_back(Dst, PtrTy);
-  Args.emplace_back(Src, PtrTy);
-  Args.emplace_back(Size, getDataLayout().getIntPtrType(*getContext()));
+  RTLIB::LibcallImpl MemmoveImpl = Libcalls->getLibcallImpl(RTLIB::MEMMOVE);
+  if (MemmoveImpl == RTLIB::Unsupported) {
+    getContext()->emitError("no libcall available for memmove");
+    return Chain;
+  }
+
+  auto [FuncTy, FuncAttrs] = getLibcallFunctionTy(*this, MemmoveImpl);
+
   // FIXME:  pass in SDLoc
   TargetLowering::CallLoweringInfo CLI(*this);
-
-  RTLIB::LibcallImpl MemmoveImpl = Libcalls->getLibcallImpl(RTLIB::MEMMOVE);
 
   bool IsTailCall = false;
   if (OverrideTailCall.has_value()) {
@@ -10710,15 +10718,9 @@ SDValue SelectionDAG::getMemmove(SDValue Chain, const SDLoc &dl, SDValue Dst,
   // swifterror argument yet.
   IsTailCall &= !hasSwiftErrorArg();
 
-  CLI.setDebugLoc(dl)
-      .setChain(Chain)
-      .setLibCallee(
-          Libcalls->getLibcallImplCallingConv(MemmoveImpl),
-          Dst.getValueType().getTypeForEVT(*getContext()),
-          getExternalSymbol(MemmoveImpl, TLI->getPointerTy(getDataLayout())),
-          std::move(Args))
-      .setDiscardResult()
-      .setTailCall(IsTailCall);
+  CLI.setDebugLoc(dl).setChain(Chain).setDiscardResult().setTailCall(
+      IsTailCall);
+  setLibcallCallee(CLI, MemmoveImpl, FuncTy, FuncAttrs, {Dst, Src, Size});
 
   std::pair<SDValue,SDValue> CallResult = TLI->LowerCallTo(CLI);
   return CallResult.second;
@@ -10735,28 +10737,19 @@ SDValue SelectionDAG::getAtomicMemmove(SDValue Chain, const SDLoc &dl,
   isTailCall &= !hasSwiftErrorArg();
 
   // Emit a library call.
-  TargetLowering::ArgListTy Args;
-  Type *IntPtrTy = getDataLayout().getIntPtrType(*getContext());
-  Args.emplace_back(Dst, IntPtrTy);
-  Args.emplace_back(Src, IntPtrTy);
-  Args.emplace_back(getAtomicMemOpSizeArg(this, dl, Size));
-
   RTLIB::Libcall LibraryCall =
       RTLIB::getMEMMOVE_ELEMENT_UNORDERED_ATOMIC(ElemSz);
   RTLIB::LibcallImpl LibcallImpl = Libcalls->getLibcallImpl(LibraryCall);
   if (LibcallImpl == RTLIB::Unsupported)
     report_fatal_error("Unsupported element size");
 
+  auto [FuncTy, FuncAttrs] = getLibcallFunctionTy(*this, LibcallImpl);
+  Size = getZExtOrTrunc(Size, dl, MVT::getVT(FuncTy->getParamType(2)));
+
   TargetLowering::CallLoweringInfo CLI(*this);
-  CLI.setDebugLoc(dl)
-      .setChain(Chain)
-      .setLibCallee(
-          Libcalls->getLibcallImplCallingConv(LibcallImpl),
-          Type::getVoidTy(*getContext()),
-          getExternalSymbol(LibcallImpl, TLI->getPointerTy(getDataLayout())),
-          std::move(Args))
-      .setDiscardResult()
-      .setTailCall(isTailCall);
+  CLI.setDebugLoc(dl).setChain(Chain).setDiscardResult().setTailCall(
+      isTailCall);
+  setLibcallCallee(CLI, LibcallImpl, FuncTy, FuncAttrs, {Dst, Src, Size});
 
   std::pair<SDValue, SDValue> CallResult = TLI->LowerCallTo(CLI);
   return CallResult.second;
@@ -10818,42 +10811,29 @@ SDValue SelectionDAG::getMemset(SDValue Chain, const SDLoc &dl, SDValue Dst,
                                   DstPtrInfo.getAddrSpace());
 
   // Emit a library call.
-  auto &Ctx = *getContext();
-  const auto& DL = getDataLayout();
-
   TargetLowering::CallLoweringInfo CLI(*this);
   // FIXME: pass in SDLoc
   CLI.setDebugLoc(dl).setChain(Chain);
 
   RTLIB::LibcallImpl BzeroImpl = Libcalls->getLibcallImpl(RTLIB::BZERO);
+  RTLIB::LibcallImpl MemsetImpl = Libcalls->getLibcallImpl(RTLIB::MEMSET);
   bool UseBZero = BzeroImpl != RTLIB::Unsupported && isNullConstant(Src);
 
   // If zeroing out and bzero is present, use it.
   if (UseBZero) {
-    TargetLowering::ArgListTy Args;
-    Args.emplace_back(Dst, PointerType::getUnqual(Ctx));
-    Args.emplace_back(Size, DL.getIntPtrType(Ctx));
-    CLI.setLibCallee(
-        Libcalls->getLibcallImplCallingConv(BzeroImpl), Type::getVoidTy(Ctx),
-        getExternalSymbol(BzeroImpl, TLI->getPointerTy(DL)), std::move(Args));
+    auto [FuncTy, FuncAttrs] = getLibcallFunctionTy(*this, BzeroImpl);
+    setLibcallCallee(CLI, BzeroImpl, FuncTy, FuncAttrs, {Dst, Size});
   } else {
-    RTLIB::LibcallImpl MemsetImpl = Libcalls->getLibcallImpl(RTLIB::MEMSET);
+    if (MemsetImpl == RTLIB::Unsupported) {
+      getContext()->emitError("no libcall available for memset");
+      return Chain;
+    }
 
-    MVT IntVT = MVT::getIntegerVT(LibInfo->getIntSize());
-    TargetLowering::ArgListTy Args;
-    Args.emplace_back(Dst, PointerType::getUnqual(Ctx));
-    Args.emplace_back(getAnyExtOrTrunc(Src, dl, IntVT),
-                      Type::getIntNTy(Ctx, LibInfo->getIntSize()),
-                      LibInfo->getExtAttrForI32Param());
-    Args.emplace_back(Size, DL.getIntPtrType(Ctx));
-
-    CLI.setLibCallee(Libcalls->getLibcallImplCallingConv(MemsetImpl),
-                     Dst.getValueType().getTypeForEVT(Ctx),
-                     getExternalSymbol(MemsetImpl, TLI->getPointerTy(DL)),
-                     std::move(Args));
+    auto [FuncTy, FuncAttrs] = getLibcallFunctionTy(*this, MemsetImpl);
+    Src = getAnyExtOrTrunc(Src, dl, MVT::getVT(FuncTy->getParamType(1)));
+    setLibcallCallee(CLI, MemsetImpl, FuncTy, FuncAttrs, {Dst, Src, Size});
   }
 
-  RTLIB::LibcallImpl MemsetImpl = Libcalls->getLibcallImpl(RTLIB::MEMSET);
   bool LowersToMemset = MemsetImpl == RTLIB::impl_memset;
 
   // If we're going to use bzero, make sure not to tail call unless the
@@ -10882,30 +10862,20 @@ SDValue SelectionDAG::getAtomicMemset(SDValue Chain, const SDLoc &dl,
   isTailCall &= !hasSwiftErrorArg();
 
   // Emit a library call.
-  MVT IntVT = MVT::getIntegerVT(LibInfo->getIntSize());
-  TargetLowering::ArgListTy Args;
-  Args.emplace_back(Dst, getDataLayout().getIntPtrType(*getContext()));
-  Args.emplace_back(getAnyExtOrTrunc(Value, dl, IntVT),
-                    Type::getIntNTy(*getContext(), LibInfo->getIntSize()),
-                    LibInfo->getExtAttrForI32Param());
-  Args.emplace_back(getAtomicMemOpSizeArg(this, dl, Size));
-
   RTLIB::Libcall LibraryCall =
       RTLIB::getMEMSET_ELEMENT_UNORDERED_ATOMIC(ElemSz);
   RTLIB::LibcallImpl LibcallImpl = Libcalls->getLibcallImpl(LibraryCall);
   if (LibcallImpl == RTLIB::Unsupported)
     report_fatal_error("Unsupported element size");
 
+  auto [FuncTy, FuncAttrs] = getLibcallFunctionTy(*this, LibcallImpl);
+  Value = getAnyExtOrTrunc(Value, dl, MVT::getVT(FuncTy->getParamType(1)));
+  Size = getZExtOrTrunc(Size, dl, MVT::getVT(FuncTy->getParamType(2)));
+
   TargetLowering::CallLoweringInfo CLI(*this);
-  CLI.setDebugLoc(dl)
-      .setChain(Chain)
-      .setLibCallee(
-          Libcalls->getLibcallImplCallingConv(LibcallImpl),
-          Type::getVoidTy(*getContext()),
-          getExternalSymbol(LibcallImpl, TLI->getPointerTy(getDataLayout())),
-          std::move(Args))
-      .setDiscardResult()
-      .setTailCall(isTailCall);
+  CLI.setDebugLoc(dl).setChain(Chain).setDiscardResult().setTailCall(
+      isTailCall);
+  setLibcallCallee(CLI, LibcallImpl, FuncTy, FuncAttrs, {Dst, Value, Size});
 
   std::pair<SDValue, SDValue> CallResult = TLI->LowerCallTo(CLI);
   return CallResult.second;
@@ -15637,15 +15607,10 @@ SDValue SelectionDAG::makeStateFunctionCall(unsigned LibFunc, SDValue Ptr,
     return InChain;
   }
 
-  TargetLowering::ArgListTy Args;
-  Args.emplace_back(Ptr, Ptr.getValueType().getTypeForEVT(*getContext()));
-  SDValue Callee =
-      getExternalSymbol(LibcallImpl, TLI->getPointerTy(getDataLayout()));
+  auto [FuncTy, FuncAttrs] = getLibcallFunctionTy(*this, LibcallImpl);
   TargetLowering::CallLoweringInfo CLI(*this);
-  CLI.setDebugLoc(SDLoc(Node))
-      .setChain(InChain)
-      .setLibCallee(Libcalls->getLibcallImplCallingConv(LibcallImpl),
-                    Type::getVoidTy(*getContext()), Callee, std::move(Args));
+  CLI.setDebugLoc(SDLoc(Node)).setChain(InChain).setDiscardResult();
+  setLibcallCallee(CLI, LibcallImpl, FuncTy, FuncAttrs, Ptr);
   return TLI->LowerCallTo(CLI).second;
 }
 

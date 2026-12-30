@@ -37,7 +37,7 @@ define void @f(ptr %d, ptr %s, i32 %n) {
 ; N32-NEXT:    .reloc .Ltmp0, R_MIPS_JALR, memcpy
 ; N32-NEXT:  .Ltmp0:
 ; N32-NEXT:    jalr $25
-; N32-NEXT:    nop
+; N32-NEXT:    sll $6, $6, 0
 ; N32-NEXT:    ld $gp, 0($sp) # 8-byte Folded Reload
 ; N32-NEXT:    ld $ra, 8($sp) # 8-byte Folded Reload
 ; N32-NEXT:    jr $ra
