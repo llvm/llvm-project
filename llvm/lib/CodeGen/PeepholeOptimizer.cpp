@@ -757,6 +757,21 @@ INITIALIZE_PASS_DEPENDENCY(MachineLoopInfoWrapperPass)
 INITIALIZE_PASS_END(PeepholeOptimizerLegacy, DEBUG_TYPE,
                     "Peephole Optimizations", false, false)
 
+/// Return true if \p MI is a SUBREG_TO_REG, or a COPY whose result reaches one
+/// through virtual register copies only.
+static bool reachesSubregToReg(const MachineInstr &MI,
+                               const MachineRegisterInfo &MRI) {
+  if (MI.isSubregToReg())
+    return true;
+  if (!MI.isCopy())
+    return false;
+  Register DstReg = MI.getOperand(0).getReg();
+  return DstReg.isVirtual() && any_of(MRI.use_nodbg_instructions(DstReg),
+                                      [&](const MachineInstr &UseMI) {
+                                        return reachesSubregToReg(UseMI, MRI);
+                                      });
+}
+
 /// If instruction is a copy-like instruction, i.e. it reads a single register
 /// and writes a single register and it does not modify the source, and if the
 /// source value is preserved as a sub-register of the result, then replace all
@@ -838,8 +853,9 @@ bool PeepholeOptimizer::optimizeExtInstr(
     // The problem here is that SUBREG_TO_REG is there to assert that an
     // implicit zext occurs. It doesn't insert a zext instruction. If we allow
     // the COPY here, it will give us the value after the <sext>, not the
-    // original value of %reg1024 before <sext>.
-    if (UseMI->getOpcode() == TargetOpcode::SUBREG_TO_REG)
+    // original value of %reg1024 before <sext>. The same is true if %reg1024
+    // reaches the SUBREG_TO_REG through copies.
+    if (reachesSubregToReg(*UseMI, *MRI))
       continue;
 
     MachineBasicBlock *UseMBB = UseMI->getParent();
