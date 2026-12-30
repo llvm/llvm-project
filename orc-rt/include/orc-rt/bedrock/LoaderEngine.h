@@ -46,7 +46,7 @@ public:
     LoaderEngine &E;
   };
 
-  explicit LoaderEngine(Session &S);
+  explicit LoaderEngine(Session &S) noexcept;
   ~LoaderEngine();
   LoaderEngine(const LoaderEngine &) = delete;
   LoaderEngine &operator=(const LoaderEngine &) = delete;
