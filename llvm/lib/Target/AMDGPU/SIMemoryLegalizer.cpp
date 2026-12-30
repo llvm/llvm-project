@@ -849,7 +849,7 @@ std::unique_ptr<SICacheControl> SICacheControl::create(const GCNSubtarget &ST,
 bool SICacheControl::applyCachePolicy(const MachineBasicBlock::iterator &MI,
                                       SIAtomicMemOp Op, SIAtomicScope Scope,
                                       SIAtomicAddrSpace AddrSpace) const {
-  if (!canAffectGlobalAddrSpace(AddrSpace))
+  if (!mayNeedAtomicCachePolicy(ST, Op) || !canAffectGlobalAddrSpace(AddrSpace))
     return false;
   MachineOperand *CPol = TII->getNamedOperand(*MI, AMDGPU::OpName::cpol);
   if (!CPol)

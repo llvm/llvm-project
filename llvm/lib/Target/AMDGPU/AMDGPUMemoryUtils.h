@@ -187,6 +187,10 @@ SIAtomicScope normalizeAtomicScope(const GCNSubtarget &ST, SIAtomicScope Scope,
                                    SIAtomicAddrSpace InstrAddrSpace,
                                    bool CanDemoteWorkgroupToWavefront);
 
+/// Whether \p Op can need cache policy bits on \p ST, so callers can skip
+/// address space checks when it cannot.
+bool mayNeedAtomicCachePolicy(const GCNSubtarget &ST, SIAtomicMemOp Op);
+
 /// Return \p CPol with the cache policy an atomic \p Op at the normalized
 /// \p Scope needs on \p ST.
 unsigned applyAtomicCachePolicy(unsigned CPol, const GCNSubtarget &ST,

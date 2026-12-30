@@ -642,13 +642,23 @@ SIAtomicScope normalizeAtomicScope(const GCNSubtarget &ST, SIAtomicScope Scope,
   return Scope;
 }
 
+bool mayNeedAtomicCachePolicy(const GCNSubtarget &ST, SIAtomicMemOp Op) {
+  if (Op == SIAtomicMemOp::LOAD)
+    return true;
+  // Stores and RMWs need bits only on GFX940 and GFX12+: elsewhere stores
+  // are write-through, RMWs bypass the L1, and GLC marks a returning RMW.
+  return ST.getGeneration() >= GCNSubtarget::GFX12 ||
+         (ST.getGeneration() < GCNSubtarget::GFX10 && ST.hasGFX940Insts());
+}
+
 unsigned applyAtomicCachePolicy(unsigned CPol, const GCNSubtarget &ST,
                                 bool TgSplitEnabled, SIAtomicMemOp Op,
                                 SIAtomicScope Scope,
                                 SIAtomicAddrSpace OrderingAddrSpace) {
   // Only global memory has caches to bypass, and GFX12 and later don't have
   // threadgroup split.
-  if (!(OrderingAddrSpace & SIAtomicAddrSpace::GLOBAL))
+  if (!mayNeedAtomicCachePolicy(ST, Op) ||
+      !(OrderingAddrSpace & SIAtomicAddrSpace::GLOBAL))
     return CPol;
   if (ST.getGeneration() >= GCNSubtarget::GFX12) {
     unsigned ScopeBits;
@@ -680,10 +690,6 @@ unsigned applyAtomicCachePolicy(unsigned CPol, const GCNSubtarget &ST,
   }
 
   if (ST.getGeneration() >= GCNSubtarget::GFX10) {
-    // Stores go through a write-through L1 and atomics bypass it implicitly,
-    // so only loads need bits. GLC on an RMW would mean it returns a value.
-    if (Op != SIAtomicMemOp::LOAD)
-      return CPol;
     switch (Scope) {
     case SIAtomicScope::SYSTEM:
     case SIAtomicScope::AGENT:
@@ -742,10 +748,6 @@ unsigned applyAtomicCachePolicy(unsigned CPol, const GCNSubtarget &ST,
     }
   }
 
-  // Before GFX940 the L1 is write through for stores, and RMW atomics
-  // bypass it implicitly, with GLC instead marking return versus no-return.
-  if (Op != SIAtomicMemOp::LOAD)
-    return CPol;
   switch (Scope) {
   case SIAtomicScope::SYSTEM:
   case SIAtomicScope::AGENT:
