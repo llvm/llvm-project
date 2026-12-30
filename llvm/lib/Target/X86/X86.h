@@ -70,7 +70,7 @@ FunctionPass *createCleanupLocalDynamicTLSLegacyPass();
 /// This function returns a pass which converts floating-point register
 /// references and pseudo instructions into floating-point stack references and
 /// physical instructions.
-class X86FPStackifierPass : public OptionalPassInfoMixin<X86FPStackifierPass> {
+class X86FPStackifierPass : public RequiredPassInfoMixin<X86FPStackifierPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
@@ -108,7 +108,7 @@ FunctionPass *createX86InsertVZeroUpperLegacyPass();
 /// This pass inserts ENDBR instructions before indirect jump/call
 /// destinations as part of CET IBT mechanism.
 class X86IndirectBranchTrackingPass
-    : public OptionalPassInfoMixin<X86IndirectBranchTrackingPass> {
+    : public RequiredPassInfoMixin<X86IndirectBranchTrackingPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
@@ -190,7 +190,7 @@ public:
 FunctionPass *createX86OptimizeLEAsLegacyPass();
 
 /// Return a pass that transforms setcc + movzx pairs into xor + setcc.
-class X86FixupSetCCPass : public OptionalPassInfoMixin<X86FixupSetCCPass> {
+class X86FixupSetCCPass : public RequiredPassInfoMixin<X86FixupSetCCPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
@@ -242,7 +242,7 @@ public:
 FunctionPass *createX86DynAllocaExpanderLegacyPass();
 
 /// Return a pass that config the tile registers.
-class X86TileConfigPass : public OptionalPassInfoMixin<X86TileConfigPass> {
+class X86TileConfigPass : public RequiredPassInfoMixin<X86TileConfigPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
@@ -256,7 +256,7 @@ FunctionPass *createX86TileConfigLegacyPass();
 
 /// Return a pass that preconfig the tile registers before fast reg allocation.
 class X86FastPreTileConfigPass
-    : public OptionalPassInfoMixin<X86FastPreTileConfigPass> {
+    : public RequiredPassInfoMixin<X86FastPreTileConfigPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
@@ -270,7 +270,7 @@ FunctionPass *createX86FastPreTileConfigLegacyPass();
 
 /// Return a pass that config the tile registers after fast reg allocation.
 class X86FastTileConfigPass
-    : public OptionalPassInfoMixin<X86FastTileConfigPass> {
+    : public RequiredPassInfoMixin<X86FastTileConfigPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
@@ -284,7 +284,7 @@ FunctionPass *createX86FastTileConfigLegacyPass();
 
 /// Return a pass that insert pseudo tile config instruction.
 class X86PreTileConfigPass
-    : public OptionalPassInfoMixin<X86PreTileConfigPass> {
+    : public RequiredPassInfoMixin<X86PreTileConfigPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
@@ -298,7 +298,7 @@ FunctionPass *createX86PreTileConfigLegacyPass();
 
 /// Return a pass that lower the tile copy instruction.
 class X86LowerTileCopyPass
-    : public OptionalPassInfoMixin<X86LowerTileCopyPass> {
+    : public RequiredPassInfoMixin<X86LowerTileCopyPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
@@ -562,6 +562,10 @@ class X86PostLegalizerCombinerPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA().setLegalized();
+  }
 };
 
 FunctionPass *createX86PostLegalizerCombinerLegacy();
@@ -571,6 +575,10 @@ class X86PreLegalizerCombinerPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createX86PreLegalizerCombinerLegacy();
