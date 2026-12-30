@@ -3106,23 +3106,30 @@ struct CountableConditionMatch {
       : Cmp(Cmp), PSE(PSE), L(L) {}
 
   template <typename ITy> bool match(ITy *V) const {
-    VPValue *Update;
-    if (!VPlanPatternMatch::match(
-            V, m_VPValue(Cmp, m_c_ICmp(m_VPValue(Update, m_Add(m_VPValue(),
-                                                               m_VPValue())),
-                                       m_LiveIn()))))
+    VPValue *LHS, *RHS;
+    if (!VPlanPatternMatch::match(V, m_ICmp(m_VPValue(LHS), m_VPValue(RHS))))
       return false;
 
-    const SCEV *S = vputils::getSCEVExprForVPValue(Update, PSE, L);
-    return SCEVPatternMatch::match(
-        S, m_scev_AffineAddRec(m_SCEV(), m_scev_One(), m_SpecificLoop(L)));
+    auto IsCountableIVCompare = [&](VPValue *IV, VPValue *Limit) {
+      if (!VPlanPatternMatch::match(Limit, m_LiveIn()))
+        return false;
+      const SCEV *S = vputils::getSCEVExprForVPValue(IV, PSE, L);
+      return SCEVPatternMatch::match(
+          S, m_scev_AffineAddRec(m_SCEV(), m_scev_One(), m_SpecificLoop(L)));
+    };
+    if (!IsCountableIVCompare(LHS, RHS) && !IsCountableIVCompare(RHS, LHS))
+      return false;
+
+    Cmp = cast<VPValue>(V);
+    return true;
   }
 };
 } // end anonymous namespace
 
-/// Matches an exit condition formed by comparing the current value of a
-/// affine add recurrence in the given loop with a stride of 1 against a
-/// loop-invariant term. Binds the comparison for the condition.
+/// Matches an exit condition formed by comparing an affine add recurrence in
+/// the given loop with a stride of 1 against a loop-invariant term. The
+/// recurrence may be either the pre- or post-incremented induction variable.
+/// Binds the comparison for the condition.
 static auto m_Countable(VPValue *&Cmp, PredicatedScalarEvolution &PSE,
                         Loop *L) {
   return CountableConditionMatch(Cmp, PSE, L);
