@@ -2177,27 +2177,27 @@ Value *createFreezeAfterDef(IRBuilderBase &Builder, Value *V, Function &F,
   return Builder.CreateFreeze(V, Name);
 }
 
-bool isScalarInsertChain(Value *V, SmallVectorImpl<Value *> &Elts,
-                         function_ref<bool(const Value *)> IsVectorized) {
+bool getScalarInsertChain(Value *V, SmallVectorImpl<Value *> &Elts) {
   auto *VecTy = dyn_cast<FixedVectorType>(V->getType());
   if (!VecTy)
     return false;
   Elts.assign(VecTy->getNumElements(), nullptr);
   Value *Cur = V;
+  unsigned NumInserted = 0;
   while (auto *IE = dyn_cast<InsertElementInst>(Cur)) {
     // Constant, in-bounds lane index.
     std::optional<unsigned> Idx = getElementIndex(IE);
-    Value *Elt = IE->getOperand(1);
     // The value itself may have several users (e.g. an add and a sub), the
     // intermediate inserts must not.
-    if ((Cur != V && !IE->hasOneUse()) || !Idx || Elts[*Idx] ||
-        (Cur != V && IsVectorized(IE)) ||
-        (isa<Instruction>(Elt) && IsVectorized(Elt)))
+    if ((Cur != V && !IE->hasOneUse()) || !Idx || Elts[*Idx])
       return false;
-    Elts[*Idx] = Elt;
+    Elts[*Idx] = IE->getOperand(1);
+    ++NumInserted;
     Cur = IE->getOperand(0);
   }
-  return isa<PoisonValue>(Cur) && !is_contained(Elts, nullptr);
+  // Lane indices are distinct, so the chain covers every lane iff it has
+  // exactly N inserts; no second scan of Elts is needed.
+  return isa<PoisonValue>(Cur) && NumInserted == VecTy->getNumElements();
 }
 
 } // namespace llvm::slpvectorizer

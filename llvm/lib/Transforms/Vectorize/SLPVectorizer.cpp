@@ -2329,6 +2329,23 @@ public:
            });
   }
 
+  /// Checks if \p V is a scalar insert chain (see getScalarInsertChain()) that
+  /// can be gathered by inserting the scalars directly into a wider vector,
+  /// i.e. none of the scalars is vectorized. On success returns the inserted
+  /// scalars in lane order. The shape of the chain is computed once and cached,
+  /// only the vectorization state is rechecked.
+  ArrayRef<Value *> lookupScalarInsertChain(Value *V) const {
+    auto [It, Inserted] = Shared.InsertChains.try_emplace(V);
+    SmallVectorImpl<Value *> &Elts = It->second;
+    if (Inserted && !getScalarInsertChain(V, Elts))
+      Elts.clear();
+    if (any_of(Elts, [&](Value *Elt) {
+          return isa<Instruction>(Elt) && isVectorized(Elt);
+        }))
+      return {};
+    return Elts;
+  }
+
   /// Check if the value is vectorized in the tree.
   bool isVectorized(const Value *V) const {
     assert(V && "V cannot be nullptr.");
@@ -3766,6 +3783,11 @@ private:
     /// gather/buildvector cost estimation.
     SmallDenseMap<const TreeEntry *, InstructionCost> TransformedToGatherNodes;
 
+    /// Cache of the structure of the scalar insert chains (see
+    /// getScalarInsertChain()): the inserted scalars in lane order. An empty
+    /// vector means that the value is not a chain.
+    mutable SmallDenseMap<Value *, SmallVector<Value *, 4>> InsertChains;
+
     /// Maps the operand index and entry to the corresponding tree entry.
     SmallDenseMap<std::pair<const TreeEntry *, unsigned>, TreeEntry *>
         OperandsToTreeEntry;
@@ -3875,6 +3897,7 @@ private:
       ReassocScalarToTreeEntries.clear();
       DeletedNodes.clear();
       TransformedToGatherNodes.clear();
+      InsertChains.clear();
       InstrElementSize.clear();
       PostponedGathers.clear();
       ExpandedOperandFreezes.clear();
@@ -18039,11 +18062,8 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
     // emit directly, otherwise the bundle is part of a real buildvector.
     if (isa<InsertElementInst>(VL[0]) &&
         (!Opts.slp_revec || E->Idx == 0 || !all_of(VL, [&](Value *V) {
-          SmallVector<Value *> Elts;
           return V->getType() == VL[0]->getType() &&
-                 isScalarInsertChain(V, Elts, [this](const Value *Elt) {
-                   return isVectorized(Elt);
-                 });
+                 !lookupScalarInsertChain(V).empty();
         })))
       return InstructionCost::getInvalid();
     // The gathered void calls stay scalar.
@@ -24287,21 +24307,19 @@ InstructionCost BoUpSLP::getGatherCost(ArrayRef<Value *> VL, bool ForPoisonSrc,
   // the widened vector.
   APInt WideDemandedElements = APInt::getZero(VF * getNumElements(ScalarTy));
   auto EstimateInsertCost = [&](unsigned I, Value *V) {
-    SmallVector<Value *> Elts;
     // The chain is only inserted directly if no cast to ScalarTy is needed,
     // which mirrors the check done in BoUpSLP::gather().
+    ArrayRef<Value *> Elts;
     if (Opts.slp_revec && isa<FixedVectorType>(ScalarTy) &&
         V->getType() == ScalarTy &&
-        isScalarInsertChain(V, Elts, [this](const Value *Scalar) {
-          return isVectorized(Scalar);
-        })) {
+        !(Elts = lookupScalarInsertChain(V)).empty()) {
       const unsigned NumElts = Elts.size();
       assert(NumElts == getNumElements(ScalarTy) &&
              "Unexpected number of elements in the insert chain");
       WideDemandedElements.setBits(I * NumElts, (I + 1) * NumElts);
       // The scalars are inserted straight into the widened vector, so if this
       // is the only user of the chain (the intermediate inserts are single
-      // use, see isScalarInsertChain()), the original inserts become dead.
+      // use, see getScalarInsertChain()), the original inserts become dead.
       if (V->hasOneUse()) {
         auto *NarrowTy = cast<VectorType>(ScalarTy);
         Cost -= getScalarizationOverhead(
@@ -24772,14 +24790,12 @@ Value *BoUpSLP::gather(
     // With REVEC, a <N x T> value built from N scalar inserts into poison is
     // inserted element by element straight into the widened vector instead of
     // building the narrow vector first and inserting it as a subvector.
-    // isScalarInsertChain() rejects chains with vectorized scalars, so no
+    // lookupScalarInsertChain() rejects chains with vectorized scalars, so no
     // extracts are needed for the inserted scalars and the "need-to-extract"
     // bookkeeping below is intentionally skipped.
-    if (SmallVector<Value *> Elts;
+    if (ArrayRef<Value *> Elts;
         Opts.slp_revec && V->getType() == Ty &&
-        isScalarInsertChain(Scalar, Elts, [this](const Value *Elt) {
-          return isVectorized(Elt);
-        })) {
+        !(Elts = lookupScalarInsertChain(Scalar)).empty()) {
       const unsigned NumElts = Elts.size();
       for (auto [I, Elt] : enumerate(Elts)) {
         Vec = Builder.CreateInsertElement(Vec, Elt, Pos * NumElts + I);
