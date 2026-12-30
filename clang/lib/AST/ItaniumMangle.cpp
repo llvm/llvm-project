@@ -2085,14 +2085,17 @@ void CXXNameMangler::mangleBlockForPrefix(const BlockDecl *Block) {
 
 void CXXNameMangler::mangleUnqualifiedBlock(const BlockDecl *Block) {
   // When trying to be ABI-compatibility with clang 12 and before, mangle a
-  // <data-member-prefix> now, with no substitutions and no <template-args>.
+  // <data-member-prefix> now, with no substitutions.
   if (Decl *Context = Block->getBlockManglingContextDecl();
       Context && isCompatibleWith(LangOptions::ClangABI::Ver12) &&
       (isa<VarDecl>(Context) || isa<FieldDecl>(Context)) &&
-      Context->getDeclContext()->isRecord()) {
+      !isa<ParmVarDecl>(Context)) {
     const auto *ND = cast<NamedDecl>(Context);
     if (ND->getIdentifier()) {
       mangleSourceNameWithAbiTags(ND);
+      const TemplateArgumentList *TemplateArgs = nullptr;
+      if (GlobalDecl TD = isTemplate(cast<NamedDecl>(Context), TemplateArgs))
+        mangleTemplateArgs(asTemplateName(TD), *TemplateArgs);
       Out << 'M';
     }
   }
