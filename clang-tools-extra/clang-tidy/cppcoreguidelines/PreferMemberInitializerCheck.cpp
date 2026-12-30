@@ -11,7 +11,6 @@
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/Decl.h"
 #include "clang/ASTMatchers/ASTMatchFinder.h"
-#include "clang/ASTMatchers/LowLevelHelpers.h"
 #include "llvm/ADT/DenseMap.h"
 
 using namespace clang::ast_matchers;
@@ -38,26 +37,19 @@ static bool isNoReturnCallStatement(const Stmt *S) {
 namespace {
 
 enum class AssignedLevel {
-  // Field is not assigned.
   None,
-  // Field is assigned.
-  Default,
-  // Assignment of field has side effect:
-  // - assign to reference.
-  // FIXME: support other side effect.
-  HasSideEffect,
-  // Assignment of field has data dependence.
+  // The existing initializer cannot be replaced, but the field can be read.
   HasDependence,
-  // A preceding call may have modified this field.
-  ModifiedByCall,
+  // The constructor body may have changed the field before a later read.
+  HasSideEffect,
 };
 
 using FieldAssignments = llvm::DenseMap<const FieldDecl *, AssignedLevel>;
 
-AST_MATCHER_P2(FieldDecl, isUnsafeDependency, unsigned, Index,
+AST_MATCHER_P2(FieldDecl, isUnsafeField, unsigned, Index,
                const FieldAssignments *, AssignedFields) {
   return Node.getFieldIndex() >= Index ||
-         AssignedFields->lookup(&Node) == AssignedLevel::ModifiedByCall;
+         AssignedFields->lookup(&Node) == AssignedLevel::HasSideEffect;
 }
 
 } // namespace
@@ -68,18 +60,19 @@ static void recordModifiedFields(const Stmt *S,
   if (!E)
     return;
 
-  const auto *Call = dyn_cast<CallExpr>(E->IgnoreParenImpCasts());
+  const auto *Call =
+      dyn_cast<CallExpr>(E->IgnoreParenImpCasts()->IgnoreImplicit());
   if (!Call)
     return;
 
-  auto MarkField = [&](const Expr *Object) {
+  auto MarkField = [&AssignedFields](const Expr *Object) {
     if (!Object)
       return;
     const auto *Member = dyn_cast<MemberExpr>(Object->IgnoreParenImpCasts());
     if (!Member || !isa<CXXThisExpr>(Member->getBase()->IgnoreParenImpCasts()))
       return;
     if (const auto *Field = dyn_cast<FieldDecl>(Member->getMemberDecl()))
-      AssignedFields[Field] = AssignedLevel::ModifiedByCall;
+      AssignedFields[Field] = AssignedLevel::HasSideEffect;
   };
 
   if (const auto *MemberCall = dyn_cast<CXXMemberCallExpr>(Call)) {
@@ -96,43 +89,23 @@ static void recordModifiedFields(const Stmt *S,
       });
 }
 
-static bool canAdvanceAssignment(AssignedLevel Level) {
-  return Level == AssignedLevel::None || Level == AssignedLevel::Default;
-}
-
-// Moving an assignment can change its value if it reads a field initialized
-// later or one that a preceding call may have modified.
+// Check whether moving the expression would read a field too early or
+// reference a variable declared in the constructor body.
 // TODO: Account for other side effects, such as mutations through aliases.
-static void updateAssignmentLevel(const FieldDecl *Field, const Expr *Init,
-                                  const CXXConstructorDecl *Ctor,
-                                  FieldAssignments &AssignedFields) {
-  const auto It = AssignedFields.try_emplace(Field, AssignedLevel::None).first;
-
-  if (!canAdvanceAssignment(It->second))
-    // fast path for already decided field.
-    return;
-
-  if (Field->getType().getCanonicalType()->isReferenceType()) {
-    // assign to reference type twice cannot be simplified to once.
-    It->second = AssignedLevel::HasSideEffect;
-    return;
-  }
-
+static bool hasUnsafeDependency(const FieldDecl *Field, const Expr *Init,
+                                const CXXConstructorDecl *Ctor,
+                                const FieldAssignments &AssignedFields) {
   auto MemberMatcher =
-      memberExpr(hasObjectExpression(cxxThisExpr()),
-                 member(fieldDecl(isUnsafeDependency(Field->getFieldIndex(),
-                                                     &AssignedFields))));
+      memberExpr(hasObjectExpression(ignoringParenImpCasts(cxxThisExpr())),
+                 member(fieldDecl(
+                     isUnsafeField(Field->getFieldIndex(), &AssignedFields))));
   auto DeclMatcher = declRefExpr(
       to(valueDecl(unless(parmVarDecl()), hasDeclContext(equalsNode(Ctor)))));
-  const bool HasDependence = !match(expr(anyOf(MemberMatcher, DeclMatcher,
-                                               hasDescendant(MemberMatcher),
-                                               hasDescendant(DeclMatcher))),
-                                    *Init, Field->getASTContext())
-                                  .empty();
-  if (HasDependence) {
-    It->second = AssignedLevel::HasDependence;
-    return;
-  }
+  return !match(expr(anyOf(MemberMatcher, DeclMatcher,
+                           hasDescendant(MemberMatcher),
+                           hasDescendant(DeclMatcher))),
+                *Init, Field->getASTContext())
+              .empty();
 }
 
 namespace {
@@ -207,9 +180,12 @@ void PreferMemberInitializerCheck::check(
 
   FieldAssignments AssignedFields;
 
-  for (const CXXCtorInitializer *Init : Ctor->inits())
-    if (const FieldDecl *Field = Init->getMember())
-      updateAssignmentLevel(Field, Init->getInit(), Ctor, AssignedFields);
+  for (const CXXCtorInitializer *Init : Ctor->inits()) {
+    const FieldDecl *Field = Init->getMember();
+    if (Field &&
+        hasUnsafeDependency(Field, Init->getInit(), Ctor, AssignedFields))
+      AssignedFields[Field] = AssignedLevel::HasDependence;
+  }
 
   for (const Stmt *S : Body->body()) {
     if (S->getBeginLoc().isMacroID()) {
@@ -240,9 +216,13 @@ void PreferMemberInitializerCheck::check(
     if (Field->getParent() != Class)
       continue;
     const Expr *InitValue = AssignmentToMember->Init;
-    updateAssignmentLevel(Field, InitValue, Ctor, AssignedFields);
-    if (!canAdvanceAssignment(AssignedFields[Field]))
+    if (AssignedFields.lookup(Field) != AssignedLevel::None ||
+        Field->getType()->isReferenceType() ||
+        hasUnsafeDependency(Field, InitValue, Ctor, AssignedFields)) {
+      // This assignment stays in the body, so later reads must stay there too.
+      AssignedFields[Field] = AssignedLevel::HasSideEffect;
       continue;
+    }
 
     StringRef InsertPrefix = "";
     bool HasInitAlready = false;
@@ -320,8 +300,10 @@ void PreferMemberInitializerCheck::check(
         diag(S->getBeginLoc(), "%0 should be initialized in a member"
                                " initializer of the constructor")
         << Field;
-    if (InvalidFix)
+    if (InvalidFix) {
+      AssignedFields[Field] = AssignedLevel::HasSideEffect;
       continue;
+    }
     const StringRef NewInit = Lexer::getSourceText(
         Result.SourceManager->getExpansionRange(InitValue->getSourceRange()),
         *Result.SourceManager, getLangOpts());
