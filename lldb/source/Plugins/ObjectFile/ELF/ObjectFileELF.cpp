@@ -1103,6 +1103,17 @@ size_t ObjectFileELF::GetProgramHeaderInfo(ProgramHeaderColl &program_headers,
   if (header.e_phnum == 0)
     return 0;
 
+  // Same bound as above for the program header table: e_phnum can be
+  // patched by the PN_XNUM header extension.
+  if (header.e_phnum > object_data.GetByteSize()) {
+    LLDB_LOGF(GetLog(LLDBLog::Modules),
+              "ignoring program header count that exceeds the file size "
+              "(e_phnum = %u, file size = %llu)",
+              (unsigned)header.e_phnum,
+              (unsigned long long)object_data.GetByteSize());
+    return 0;
+  }
+
   program_headers.resize(header.e_phnum);
   if (program_headers.size() != header.e_phnum)
     return 0;
@@ -1721,6 +1732,22 @@ size_t ObjectFileELF::GetSectionHeaderInfo(SectionHeaderColl &section_headers,
     return 0;
 
   Log *log = GetLog(LLDBLog::Modules);
+
+  // e_shnum comes from untrusted data (the extended numbering header
+  // extension patches it from section #0's sh_size, see
+  // ELFHeader::ParseHeaderExtension). Bound the count so the resize below
+  // cannot allocate huge amounts of memory on malformed files. Counts that
+  // fit in the data are still cached in section_headers even when the table
+  // itself cannot be read from it (in-memory ELF images can be truncated);
+  // GetUUID relies on that cached count.
+  if (header.e_shnum > object_data.GetByteSize()) {
+    LLDB_LOGF(log,
+              "ignoring section header count that exceeds the file size "
+              "(e_shnum = %u, file size = %llu)",
+              (unsigned)header.e_shnum,
+              (unsigned long long)object_data.GetByteSize());
+    return 0;
+  }
 
   section_headers.resize(header.e_shnum);
   if (section_headers.size() != header.e_shnum)
