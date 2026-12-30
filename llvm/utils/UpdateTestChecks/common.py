@@ -2897,7 +2897,7 @@ def add_global_checks(
                 )
                 break
         output_lines.append(comment_marker + SEPARATOR)
-    return printed_prefixes
+    return {prefix for prefix, _ in printed_prefixes}
 
 
 def check_prefix(prefix):
