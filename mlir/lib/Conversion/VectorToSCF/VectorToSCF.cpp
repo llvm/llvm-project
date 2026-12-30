@@ -54,8 +54,8 @@ static bool isTensorOp(VectorTransferOpInterface xferOp) {
 
 /// Fail to match if the transfer op is masked by a vector.mask with a
 /// passthru: the lowering fills the masked-off lanes with the padding.
-template <typename OpTy>
-static LogicalResult checkNoPassthru(OpTy xferOp, PatternRewriter &rewriter) {
+static LogicalResult checkNoPassthru(vector::MaskableOpInterface xferOp,
+                                     PatternRewriter &rewriter) {
   if (xferOp.isMasked() && xferOp.getMaskingOp().hasPassthru())
     return rewriter.notifyMatchFailure(xferOp, "vector.mask with passthru");
   return success();
@@ -63,15 +63,14 @@ static LogicalResult checkNoPassthru(OpTy xferOp, PatternRewriter &rewriter) {
 
 /// Return the mask of the transfer op: the mask of the enclosing vector.mask,
 /// if any, or the mask operand.
-template <typename OpTy>
-static Value getXferMask(OpTy xferOp) {
-  if (xferOp.isMasked())
-    return xferOp.getMaskingOp().getMask();
+static Value getXferMask(VectorTransferOpInterface xferOp) {
+  auto maskableOp = cast<vector::MaskableOpInterface>(xferOp.getOperation());
+  if (maskableOp.isMasked())
+    return maskableOp.getMaskingOp().getMask();
   return xferOp.getMask();
 }
 
-template <typename OpTy>
-static VectorType getXferMaskType(OpTy xferOp) {
+static VectorType getXferMaskType(VectorTransferOpInterface xferOp) {
   Value mask = getXferMask(xferOp);
   return mask ? cast<VectorType>(mask.getType()) : VectorType();
 }
