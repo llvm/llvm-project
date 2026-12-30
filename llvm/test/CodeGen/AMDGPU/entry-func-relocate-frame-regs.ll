@@ -41,7 +41,981 @@ define amdgpu_cs void @fp_input_in_s33(ptr addrspace(1) inreg %out, <32 x i32> i
   ret void
 }
 
+declare amdgpu_gfx void @gfx_callee()
+
+; 32 input args => SP needs to move to s33 (or s34 on GFX10, where we
+; also need to skip the wave offset). Both are amdgpu_gfx callee-saved
+; registers, so the callee preserves the SP and there's nothing to restore.
+define amdgpu_cs void @call_gfx_sp_relocated(ptr addrspace(1) inreg %out, <31 x i32> inreg %a) {
+; GFX12-DAGISEL-LABEL: call_gfx_sp_relocated:
+; GFX12-DAGISEL:       ; %bb.0:
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s33, 0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s6, s32
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s5, s1
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s4, s0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s1, gfx_callee@abs32@hi
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s0, gfx_callee@abs32@lo
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s32, s33
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v40, 0
+; GFX12-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v0, s6
+; GFX12-DAGISEL-NEXT:    global_store_b32 v40, v0, s[4:5]
+; GFX12-DAGISEL-NEXT:    s_endpgm
+;
+; GFX12-GISEL-LABEL: call_gfx_sp_relocated:
+; GFX12-GISEL:       ; %bb.0:
+; GFX12-GISEL-NEXT:    s_mov_b32 s33, 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s4, s0
+; GFX12-GISEL-NEXT:    s_mov_b32 s5, s1
+; GFX12-GISEL-NEXT:    s_mov_b32 s6, s32
+; GFX12-GISEL-NEXT:    s_mov_b32 s0, gfx_callee@abs32@lo
+; GFX12-GISEL-NEXT:    s_mov_b32 s1, gfx_callee@abs32@hi
+; GFX12-GISEL-NEXT:    s_mov_b32 s32, s33
+; GFX12-GISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-GISEL-NEXT:    v_dual_mov_b32 v0, s6 :: v_dual_mov_b32 v1, 0
+; GFX12-GISEL-NEXT:    global_store_b32 v1, v0, s[4:5]
+; GFX12-GISEL-NEXT:    s_endpgm
+;
+; GFX10-DAGISEL-LABEL: call_gfx_sp_relocated:
+; GFX10-DAGISEL:       ; %bb.0:
+; GFX10-DAGISEL-NEXT:    s_getpc_b64 s[12:13]
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s12, s0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s34, 0
+; GFX10-DAGISEL-NEXT:    s_load_dwordx4 s[12:15], s[12:13], 0x10
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s6, s32
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s5, s1
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s4, s0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s9, gfx_callee@abs32@hi
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s8, gfx_callee@abs32@lo
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s32, s34
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v40, 0
+; GFX10-DAGISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-DAGISEL-NEXT:    s_bitset0_b32 s15, 21
+; GFX10-DAGISEL-NEXT:    s_add_u32 s12, s12, s33
+; GFX10-DAGISEL-NEXT:    s_addc_u32 s13, s13, 0
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[2:3], s[14:15]
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[0:1], s[12:13]
+; GFX10-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[8:9]
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v0, s6
+; GFX10-DAGISEL-NEXT:    global_store_dword v40, v0, s[4:5]
+; GFX10-DAGISEL-NEXT:    s_endpgm
+;
+; GFX10-GISEL-LABEL: call_gfx_sp_relocated:
+; GFX10-GISEL:       ; %bb.0:
+; GFX10-GISEL-NEXT:    s_getpc_b64 s[12:13]
+; GFX10-GISEL-NEXT:    s_mov_b32 s12, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s34, 0
+; GFX10-GISEL-NEXT:    s_load_dwordx4 s[12:15], s[12:13], 0x10
+; GFX10-GISEL-NEXT:    s_mov_b32 s4, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s5, s1
+; GFX10-GISEL-NEXT:    s_mov_b32 s6, s32
+; GFX10-GISEL-NEXT:    s_mov_b32 s8, gfx_callee@abs32@lo
+; GFX10-GISEL-NEXT:    s_mov_b32 s9, gfx_callee@abs32@hi
+; GFX10-GISEL-NEXT:    s_mov_b32 s32, s34
+; GFX10-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-GISEL-NEXT:    s_bitset0_b32 s15, 21
+; GFX10-GISEL-NEXT:    s_add_u32 s12, s12, s33
+; GFX10-GISEL-NEXT:    s_addc_u32 s13, s13, 0
+; GFX10-GISEL-NEXT:    s_mov_b64 s[2:3], s[14:15]
+; GFX10-GISEL-NEXT:    s_mov_b64 s[0:1], s[12:13]
+; GFX10-GISEL-NEXT:    s_swappc_b64 s[30:31], s[8:9]
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v0, s6
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX10-GISEL-NEXT:    global_store_dword v1, v0, s[4:5]
+; GFX10-GISEL-NEXT:    s_endpgm
+  call amdgpu_gfx void @gfx_callee()
+  %e = extractelement <31 x i32> %a, i32 30
+  store i32 %e, ptr addrspace(1) %out
+  ret void
+}
+
+; Inputs in s0-s34 => the SP goes to s35 (or s36 on GFX10, where it also needs
+; to skip the wave offset). amdgpu_gfx callees don't preserve those, so the SP
+; has to be restored from s32 after the call.
+define amdgpu_cs void @call_gfx_sp_restored(ptr addrspace(1) inreg %out, <33 x i32> inreg %a) {
+; GFX12-DAGISEL-LABEL: call_gfx_sp_restored:
+; GFX12-DAGISEL:       ; %bb.0:
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s35, 0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s5, s1
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s4, s0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s1, gfx_callee@abs32@hi
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s0, gfx_callee@abs32@lo
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s32, s35
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v40, 0
+; GFX12-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v0, s34
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s35, s32
+; GFX12-DAGISEL-NEXT:    global_store_b32 v40, v0, s[4:5]
+; GFX12-DAGISEL-NEXT:    s_endpgm
+;
+; GFX12-GISEL-LABEL: call_gfx_sp_restored:
+; GFX12-GISEL:       ; %bb.0:
+; GFX12-GISEL-NEXT:    s_mov_b32 s35, 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s4, s0
+; GFX12-GISEL-NEXT:    s_mov_b32 s5, s1
+; GFX12-GISEL-NEXT:    s_mov_b32 s32, s35
+; GFX12-GISEL-NEXT:    s_mov_b32 s0, gfx_callee@abs32@lo
+; GFX12-GISEL-NEXT:    s_mov_b32 s1, gfx_callee@abs32@hi
+; GFX12-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX12-GISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-GISEL-NEXT:    v_dual_mov_b32 v0, s34 :: v_dual_mov_b32 v1, 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s35, s32
+; GFX12-GISEL-NEXT:    global_store_b32 v1, v0, s[4:5]
+; GFX12-GISEL-NEXT:    s_endpgm
+;
+; GFX10-DAGISEL-LABEL: call_gfx_sp_restored:
+; GFX10-DAGISEL:       ; %bb.0:
+; GFX10-DAGISEL-NEXT:    s_getpc_b64 s[8:9]
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s8, s0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s36, 0
+; GFX10-DAGISEL-NEXT:    s_load_dwordx4 s[8:11], s[8:9], 0x10
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s5, s1
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s4, s0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s7, gfx_callee@abs32@hi
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s6, gfx_callee@abs32@lo
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s32, s36
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v40, 0
+; GFX10-DAGISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-DAGISEL-NEXT:    s_bitset0_b32 s11, 21
+; GFX10-DAGISEL-NEXT:    s_add_u32 s8, s8, s35
+; GFX10-DAGISEL-NEXT:    s_addc_u32 s9, s9, 0
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[2:3], s[10:11]
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[0:1], s[8:9]
+; GFX10-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[6:7]
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v0, s34
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s36, s32
+; GFX10-DAGISEL-NEXT:    global_store_dword v40, v0, s[4:5]
+; GFX10-DAGISEL-NEXT:    s_endpgm
+;
+; GFX10-GISEL-LABEL: call_gfx_sp_restored:
+; GFX10-GISEL:       ; %bb.0:
+; GFX10-GISEL-NEXT:    s_getpc_b64 s[8:9]
+; GFX10-GISEL-NEXT:    s_mov_b32 s8, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s36, 0
+; GFX10-GISEL-NEXT:    s_load_dwordx4 s[8:11], s[8:9], 0x10
+; GFX10-GISEL-NEXT:    s_mov_b32 s4, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s5, s1
+; GFX10-GISEL-NEXT:    s_mov_b32 s32, s36
+; GFX10-GISEL-NEXT:    s_mov_b32 s6, gfx_callee@abs32@lo
+; GFX10-GISEL-NEXT:    s_mov_b32 s7, gfx_callee@abs32@hi
+; GFX10-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-GISEL-NEXT:    s_bitset0_b32 s11, 21
+; GFX10-GISEL-NEXT:    s_add_u32 s8, s8, s35
+; GFX10-GISEL-NEXT:    s_addc_u32 s9, s9, 0
+; GFX10-GISEL-NEXT:    s_mov_b64 s[2:3], s[10:11]
+; GFX10-GISEL-NEXT:    s_mov_b64 s[0:1], s[8:9]
+; GFX10-GISEL-NEXT:    s_swappc_b64 s[30:31], s[6:7]
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v0, s34
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX10-GISEL-NEXT:    s_mov_b32 s36, s32
+; GFX10-GISEL-NEXT:    global_store_dword v1, v0, s[4:5]
+; GFX10-GISEL-NEXT:    s_endpgm
+  call amdgpu_gfx void @gfx_callee()
+  %e = extractelement <33 x i32> %a, i32 32
+  store i32 %e, ptr addrspace(1) %out
+  ret void
+}
+
+declare void @c_callee()
+
+; 32 input args => SP needs to move to s33/s34. This is a CSR,
+; so there's no need to restore.
+define amdgpu_cs void @call_c_sp_preserved(ptr addrspace(1) inreg %out, <31 x i32> inreg %a) {
+; GFX12-DAGISEL-LABEL: call_c_sp_preserved:
+; GFX12-DAGISEL:       ; %bb.0:
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s33, 0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s36, s32
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s35, s1
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s34, s0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s1, c_callee@abs32@hi
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s0, c_callee@abs32@lo
+; GFX12-DAGISEL-NEXT:    s_mov_b64 s[8:9], 0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s32, s33
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v40, 0
+; GFX12-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v0, s36
+; GFX12-DAGISEL-NEXT:    global_store_b32 v40, v0, s[34:35]
+; GFX12-DAGISEL-NEXT:    s_endpgm
+;
+; GFX12-GISEL-LABEL: call_c_sp_preserved:
+; GFX12-GISEL:       ; %bb.0:
+; GFX12-GISEL-NEXT:    s_mov_b32 s33, 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s34, s0
+; GFX12-GISEL-NEXT:    s_mov_b32 s35, s1
+; GFX12-GISEL-NEXT:    s_mov_b32 s36, s32
+; GFX12-GISEL-NEXT:    s_mov_b32 s0, c_callee@abs32@lo
+; GFX12-GISEL-NEXT:    s_mov_b32 s1, c_callee@abs32@hi
+; GFX12-GISEL-NEXT:    s_mov_b64 s[8:9], 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s32, s33
+; GFX12-GISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-GISEL-NEXT:    v_dual_mov_b32 v0, s36 :: v_dual_mov_b32 v1, 0
+; GFX12-GISEL-NEXT:    global_store_b32 v1, v0, s[34:35]
+; GFX12-GISEL-NEXT:    s_endpgm
+;
+; GFX10-DAGISEL-LABEL: call_c_sp_preserved:
+; GFX10-DAGISEL:       ; %bb.0:
+; GFX10-DAGISEL-NEXT:    s_getpc_b64 s[48:49]
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s48, s0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s34, 0
+; GFX10-DAGISEL-NEXT:    s_load_dwordx4 s[48:51], s[48:49], 0x10
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s37, s1
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s36, s0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s5, c_callee@abs32@hi
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s4, c_callee@abs32@lo
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[8:9], 0
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v40, 0
+; GFX10-DAGISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-DAGISEL-NEXT:    s_bitset0_b32 s51, 21
+; GFX10-DAGISEL-NEXT:    s_add_u32 s48, s48, s33
+; GFX10-DAGISEL-NEXT:    s_addc_u32 s49, s49, 0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s33, s32
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[0:1], s[48:49]
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[2:3], s[50:51]
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s32, s34
+; GFX10-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[4:5]
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v0, s33
+; GFX10-DAGISEL-NEXT:    global_store_dword v40, v0, s[36:37]
+; GFX10-DAGISEL-NEXT:    s_endpgm
+;
+; GFX10-GISEL-LABEL: call_c_sp_preserved:
+; GFX10-GISEL:       ; %bb.0:
+; GFX10-GISEL-NEXT:    s_getpc_b64 s[48:49]
+; GFX10-GISEL-NEXT:    s_mov_b32 s48, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s34, 0
+; GFX10-GISEL-NEXT:    s_load_dwordx4 s[48:51], s[48:49], 0x10
+; GFX10-GISEL-NEXT:    s_mov_b32 s36, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s37, s1
+; GFX10-GISEL-NEXT:    s_mov_b32 s4, c_callee@abs32@lo
+; GFX10-GISEL-NEXT:    s_mov_b32 s5, c_callee@abs32@hi
+; GFX10-GISEL-NEXT:    s_mov_b64 s[8:9], 0
+; GFX10-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-GISEL-NEXT:    s_bitset0_b32 s51, 21
+; GFX10-GISEL-NEXT:    s_add_u32 s48, s48, s33
+; GFX10-GISEL-NEXT:    s_addc_u32 s49, s49, 0
+; GFX10-GISEL-NEXT:    s_mov_b32 s33, s32
+; GFX10-GISEL-NEXT:    s_mov_b64 s[0:1], s[48:49]
+; GFX10-GISEL-NEXT:    s_mov_b64 s[2:3], s[50:51]
+; GFX10-GISEL-NEXT:    s_mov_b32 s32, s34
+; GFX10-GISEL-NEXT:    s_swappc_b64 s[30:31], s[4:5]
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v0, s33
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX10-GISEL-NEXT:    global_store_dword v1, v0, s[36:37]
+; GFX10-GISEL-NEXT:    s_endpgm
+  call void @c_callee()
+  %e = extractelement <31 x i32> %a, i32 30
+  store i32 %e, ptr addrspace(1) %out
+  ret void
+}
+
+; 31 input args => the SP can stay in s32 on targets with architected SGPRs, but
+; needs to move to s33 on other targets to avoid clashing with the wave offset.
+define amdgpu_cs void @call_wave_offset_in_s32(ptr addrspace(1) inreg %out, <30 x i32> inreg %a) {
+; GFX12-DAGISEL-LABEL: call_wave_offset_in_s32:
+; GFX12-DAGISEL:       ; %bb.0:
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s5, s1
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s4, s0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s1, gfx_callee@abs32@hi
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s0, gfx_callee@abs32@lo
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s32, 0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s6, s31
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v40, 0
+; GFX12-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v0, s6
+; GFX12-DAGISEL-NEXT:    global_store_b32 v40, v0, s[4:5]
+; GFX12-DAGISEL-NEXT:    s_endpgm
+;
+; GFX12-GISEL-LABEL: call_wave_offset_in_s32:
+; GFX12-GISEL:       ; %bb.0:
+; GFX12-GISEL-NEXT:    s_mov_b32 s4, s0
+; GFX12-GISEL-NEXT:    s_mov_b32 s5, s1
+; GFX12-GISEL-NEXT:    s_mov_b32 s0, gfx_callee@abs32@lo
+; GFX12-GISEL-NEXT:    s_mov_b32 s1, gfx_callee@abs32@hi
+; GFX12-GISEL-NEXT:    s_mov_b32 s32, 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s6, s31
+; GFX12-GISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-GISEL-NEXT:    v_dual_mov_b32 v0, s6 :: v_dual_mov_b32 v1, 0
+; GFX12-GISEL-NEXT:    global_store_b32 v1, v0, s[4:5]
+; GFX12-GISEL-NEXT:    s_endpgm
+;
+; GFX10-DAGISEL-LABEL: call_wave_offset_in_s32:
+; GFX10-DAGISEL:       ; %bb.0:
+; GFX10-DAGISEL-NEXT:    s_getpc_b64 s[12:13]
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s12, s0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s33, 0
+; GFX10-DAGISEL-NEXT:    s_load_dwordx4 s[12:15], s[12:13], 0x10
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s5, s1
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s4, s0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s9, gfx_callee@abs32@hi
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s8, gfx_callee@abs32@lo
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s6, s31
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v40, 0
+; GFX10-DAGISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-DAGISEL-NEXT:    s_bitset0_b32 s15, 21
+; GFX10-DAGISEL-NEXT:    s_add_u32 s12, s12, s32
+; GFX10-DAGISEL-NEXT:    s_addc_u32 s13, s13, 0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s32, s33
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[0:1], s[12:13]
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[2:3], s[14:15]
+; GFX10-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[8:9]
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v0, s6
+; GFX10-DAGISEL-NEXT:    global_store_dword v40, v0, s[4:5]
+; GFX10-DAGISEL-NEXT:    s_endpgm
+;
+; GFX10-GISEL-LABEL: call_wave_offset_in_s32:
+; GFX10-GISEL:       ; %bb.0:
+; GFX10-GISEL-NEXT:    s_getpc_b64 s[12:13]
+; GFX10-GISEL-NEXT:    s_mov_b32 s12, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s33, 0
+; GFX10-GISEL-NEXT:    s_load_dwordx4 s[12:15], s[12:13], 0x10
+; GFX10-GISEL-NEXT:    s_mov_b32 s4, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s5, s1
+; GFX10-GISEL-NEXT:    s_mov_b32 s8, gfx_callee@abs32@lo
+; GFX10-GISEL-NEXT:    s_mov_b32 s9, gfx_callee@abs32@hi
+; GFX10-GISEL-NEXT:    s_mov_b32 s6, s31
+; GFX10-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-GISEL-NEXT:    s_bitset0_b32 s15, 21
+; GFX10-GISEL-NEXT:    s_add_u32 s12, s12, s32
+; GFX10-GISEL-NEXT:    s_addc_u32 s13, s13, 0
+; GFX10-GISEL-NEXT:    s_mov_b32 s32, s33
+; GFX10-GISEL-NEXT:    s_mov_b64 s[0:1], s[12:13]
+; GFX10-GISEL-NEXT:    s_mov_b64 s[2:3], s[14:15]
+; GFX10-GISEL-NEXT:    s_swappc_b64 s[30:31], s[8:9]
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v0, s6
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX10-GISEL-NEXT:    global_store_dword v1, v0, s[4:5]
+; GFX10-GISEL-NEXT:    s_endpgm
+  call amdgpu_gfx void @gfx_callee()
+  %e = extractelement <30 x i32> %a, i32 29
+  store i32 %e, ptr addrspace(1) %out
+  ret void
+}
+
+; Inputs in s0-s43 => the SP goes after all of them (s44, or s45 on GFX10,
+; where it also needs to skip the wave offset). Neither is callee-saved for the
+; C calling convention, so we need to restore after the call.
+define amdgpu_cs void @call_all_input_sgprs(ptr addrspace(1) inreg %out, <42 x i32> inreg %a) {
+; GFX12-DAGISEL-LABEL: call_all_input_sgprs:
+; GFX12-DAGISEL:       ; %bb.0:
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s44, 0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s36, s32
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s35, s1
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s34, s0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s1, c_callee@abs32@hi
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s0, c_callee@abs32@lo
+; GFX12-DAGISEL-NEXT:    s_mov_b64 s[8:9], 0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s32, s44
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s33, s43
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v40, 0
+; GFX12-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-DAGISEL-NEXT:    s_add_co_i32 s0, s36, s33
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s44, s32
+; GFX12-DAGISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX12-DAGISEL-NEXT:    global_store_b32 v40, v0, s[34:35]
+; GFX12-DAGISEL-NEXT:    s_endpgm
+;
+; GFX12-GISEL-LABEL: call_all_input_sgprs:
+; GFX12-GISEL:       ; %bb.0:
+; GFX12-GISEL-NEXT:    s_mov_b32 s44, 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s34, s0
+; GFX12-GISEL-NEXT:    s_mov_b32 s35, s1
+; GFX12-GISEL-NEXT:    s_mov_b32 s33, s32
+; GFX12-GISEL-NEXT:    s_mov_b32 s0, c_callee@abs32@lo
+; GFX12-GISEL-NEXT:    s_mov_b32 s1, c_callee@abs32@hi
+; GFX12-GISEL-NEXT:    s_mov_b64 s[8:9], 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s32, s44
+; GFX12-GISEL-NEXT:    s_mov_b32 s36, s43
+; GFX12-GISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-GISEL-NEXT:    s_add_co_i32 s0, s33, s36
+; GFX12-GISEL-NEXT:    s_mov_b32 s44, s32
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, 0
+; GFX12-GISEL-NEXT:    global_store_b32 v1, v0, s[34:35]
+; GFX12-GISEL-NEXT:    s_endpgm
+;
+; GFX10-DAGISEL-LABEL: call_all_input_sgprs:
+; GFX10-DAGISEL:       ; %bb.0:
+; GFX10-DAGISEL-NEXT:    s_getpc_b64 s[48:49]
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s48, s0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s45, 0
+; GFX10-DAGISEL-NEXT:    s_load_dwordx4 s[48:51], s[48:49], 0x10
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s36, s32
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s35, s1
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s34, s0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s5, c_callee@abs32@hi
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s4, c_callee@abs32@lo
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[8:9], 0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s32, s45
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s33, s43
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v40, 0
+; GFX10-DAGISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-DAGISEL-NEXT:    s_bitset0_b32 s51, 21
+; GFX10-DAGISEL-NEXT:    s_add_u32 s48, s48, s44
+; GFX10-DAGISEL-NEXT:    s_addc_u32 s49, s49, 0
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[2:3], s[50:51]
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[0:1], s[48:49]
+; GFX10-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[4:5]
+; GFX10-DAGISEL-NEXT:    s_add_i32 s0, s36, s33
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s45, s32
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX10-DAGISEL-NEXT:    global_store_dword v40, v0, s[34:35]
+; GFX10-DAGISEL-NEXT:    s_endpgm
+;
+; GFX10-GISEL-LABEL: call_all_input_sgprs:
+; GFX10-GISEL:       ; %bb.0:
+; GFX10-GISEL-NEXT:    s_getpc_b64 s[48:49]
+; GFX10-GISEL-NEXT:    s_mov_b32 s48, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s45, 0
+; GFX10-GISEL-NEXT:    s_load_dwordx4 s[48:51], s[48:49], 0x10
+; GFX10-GISEL-NEXT:    s_mov_b32 s34, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s35, s1
+; GFX10-GISEL-NEXT:    s_mov_b32 s33, s32
+; GFX10-GISEL-NEXT:    s_mov_b32 s4, c_callee@abs32@lo
+; GFX10-GISEL-NEXT:    s_mov_b32 s5, c_callee@abs32@hi
+; GFX10-GISEL-NEXT:    s_mov_b64 s[8:9], 0
+; GFX10-GISEL-NEXT:    s_mov_b32 s32, s45
+; GFX10-GISEL-NEXT:    s_mov_b32 s36, s43
+; GFX10-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-GISEL-NEXT:    s_bitset0_b32 s51, 21
+; GFX10-GISEL-NEXT:    s_add_u32 s48, s48, s44
+; GFX10-GISEL-NEXT:    s_addc_u32 s49, s49, 0
+; GFX10-GISEL-NEXT:    s_mov_b64 s[2:3], s[50:51]
+; GFX10-GISEL-NEXT:    s_mov_b64 s[0:1], s[48:49]
+; GFX10-GISEL-NEXT:    s_swappc_b64 s[30:31], s[4:5]
+; GFX10-GISEL-NEXT:    s_add_i32 s0, s33, s36
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s45, s32
+; GFX10-GISEL-NEXT:    global_store_dword v1, v0, s[34:35]
+; GFX10-GISEL-NEXT:    s_endpgm
+  call void @c_callee()
+  %e = extractelement <42 x i32> %a, i32 30
+  %f = extractelement <42 x i32> %a, i32 41
+  %sum = add i32 %e, %f
+  store i32 %sum, ptr addrspace(1) %out
+  ret void
+}
+
+declare amdgpu_gfx void @gfx_callee_stack_args(<32 x i32>, i32)
+
+; Check that we use the correct SP register to store arguments to the stack.
+define amdgpu_cs void @call_stack_args(ptr addrspace(1) inreg %out, <31 x i32> inreg %a, <32 x i32> %v, i32 %x) {
+; GFX12-DAGISEL-LABEL: call_stack_args:
+; GFX12-DAGISEL:       ; %bb.0:
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s33, 0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s6, s32
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s5, s1
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s4, s0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s1, gfx_callee_stack_args@abs32@hi
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s0, gfx_callee_stack_args@abs32@lo
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s32, s33
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v40, 0
+; GFX12-DAGISEL-NEXT:    scratch_store_b32 off, v32, s33
+; GFX12-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v0, s6
+; GFX12-DAGISEL-NEXT:    global_store_b32 v40, v0, s[4:5]
+; GFX12-DAGISEL-NEXT:    s_endpgm
+;
+; GFX12-GISEL-LABEL: call_stack_args:
+; GFX12-GISEL:       ; %bb.0:
+; GFX12-GISEL-NEXT:    s_mov_b32 s33, 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s4, s0
+; GFX12-GISEL-NEXT:    s_mov_b32 s5, s1
+; GFX12-GISEL-NEXT:    s_mov_b32 s6, s32
+; GFX12-GISEL-NEXT:    s_mov_b32 s0, gfx_callee_stack_args@abs32@lo
+; GFX12-GISEL-NEXT:    s_mov_b32 s1, gfx_callee_stack_args@abs32@hi
+; GFX12-GISEL-NEXT:    s_mov_b32 s32, s33
+; GFX12-GISEL-NEXT:    scratch_store_b32 off, v32, s33
+; GFX12-GISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-GISEL-NEXT:    v_dual_mov_b32 v0, s6 :: v_dual_mov_b32 v1, 0
+; GFX12-GISEL-NEXT:    global_store_b32 v1, v0, s[4:5]
+; GFX12-GISEL-NEXT:    s_endpgm
+;
+; GFX10-DAGISEL-LABEL: call_stack_args:
+; GFX10-DAGISEL:       ; %bb.0:
+; GFX10-DAGISEL-NEXT:    s_getpc_b64 s[12:13]
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s12, s0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s34, 0
+; GFX10-DAGISEL-NEXT:    s_load_dwordx4 s[12:15], s[12:13], 0x10
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s6, s32
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s5, s1
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s4, s0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s9, gfx_callee_stack_args@abs32@hi
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s8, gfx_callee_stack_args@abs32@lo
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s32, s34
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v40, 0
+; GFX10-DAGISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-DAGISEL-NEXT:    s_bitset0_b32 s15, 21
+; GFX10-DAGISEL-NEXT:    s_add_u32 s12, s12, s33
+; GFX10-DAGISEL-NEXT:    s_addc_u32 s13, s13, 0
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[2:3], s[14:15]
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[0:1], s[12:13]
+; GFX10-DAGISEL-NEXT:    buffer_store_dword v32, off, s[12:15], s34
+; GFX10-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[8:9]
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v0, s6
+; GFX10-DAGISEL-NEXT:    global_store_dword v40, v0, s[4:5]
+; GFX10-DAGISEL-NEXT:    s_endpgm
+;
+; GFX10-GISEL-LABEL: call_stack_args:
+; GFX10-GISEL:       ; %bb.0:
+; GFX10-GISEL-NEXT:    s_getpc_b64 s[12:13]
+; GFX10-GISEL-NEXT:    s_mov_b32 s12, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s34, 0
+; GFX10-GISEL-NEXT:    s_load_dwordx4 s[12:15], s[12:13], 0x10
+; GFX10-GISEL-NEXT:    s_mov_b32 s4, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s5, s1
+; GFX10-GISEL-NEXT:    s_mov_b32 s6, s32
+; GFX10-GISEL-NEXT:    s_mov_b32 s8, gfx_callee_stack_args@abs32@lo
+; GFX10-GISEL-NEXT:    s_mov_b32 s9, gfx_callee_stack_args@abs32@hi
+; GFX10-GISEL-NEXT:    s_mov_b32 s32, s34
+; GFX10-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-GISEL-NEXT:    s_bitset0_b32 s15, 21
+; GFX10-GISEL-NEXT:    s_add_u32 s12, s12, s33
+; GFX10-GISEL-NEXT:    s_addc_u32 s13, s13, 0
+; GFX10-GISEL-NEXT:    s_mov_b64 s[2:3], s[14:15]
+; GFX10-GISEL-NEXT:    s_mov_b64 s[0:1], s[12:13]
+; GFX10-GISEL-NEXT:    buffer_store_dword v32, off, s[12:15], s34
+; GFX10-GISEL-NEXT:    s_swappc_b64 s[30:31], s[8:9]
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v0, s6
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX10-GISEL-NEXT:    global_store_dword v1, v0, s[4:5]
+; GFX10-GISEL-NEXT:    s_endpgm
+  call amdgpu_gfx void @gfx_callee_stack_args(<32 x i32> %v, i32 %x)
+  %e = extractelement <31 x i32> %a, i32 30
+  store i32 %e, ptr addrspace(1) %out
+  ret void
+}
+
+declare amdgpu_gfx void @gfx_callee_ptr(ptr addrspace(5))
+
+; The relocated SP has to be initialized past the stack objects of the entry
+; function itself before it is copied into s32 for the call.
+define amdgpu_cs void @call_stack_object(ptr addrspace(1) inreg %out, <31 x i32> inreg %a) {
+; GFX12-DAGISEL-LABEL: call_stack_object:
+; GFX12-DAGISEL:       ; %bb.0:
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v0, 7
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s33, 16
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s6, s32
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s5, s1
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s4, s0
+; GFX12-DAGISEL-NEXT:    scratch_store_b32 off, v0, off scope:SCOPE_SYS
+; GFX12-DAGISEL-NEXT:    s_wait_storecnt 0x0
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v0, 0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s1, gfx_callee_ptr@abs32@hi
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s0, gfx_callee_ptr@abs32@lo
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s32, s33
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v40, 0
+; GFX12-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v0, s6
+; GFX12-DAGISEL-NEXT:    global_store_b32 v40, v0, s[4:5]
+; GFX12-DAGISEL-NEXT:    s_endpgm
+;
+; GFX12-GISEL-LABEL: call_stack_object:
+; GFX12-GISEL:       ; %bb.0:
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v0, 7
+; GFX12-GISEL-NEXT:    s_mov_b32 s33, 16
+; GFX12-GISEL-NEXT:    s_mov_b32 s4, s0
+; GFX12-GISEL-NEXT:    s_mov_b32 s5, s1
+; GFX12-GISEL-NEXT:    s_mov_b32 s6, s32
+; GFX12-GISEL-NEXT:    scratch_store_b32 off, v0, off scope:SCOPE_SYS
+; GFX12-GISEL-NEXT:    s_wait_storecnt 0x0
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v0, 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s0, gfx_callee_ptr@abs32@lo
+; GFX12-GISEL-NEXT:    s_mov_b32 s1, gfx_callee_ptr@abs32@hi
+; GFX12-GISEL-NEXT:    s_mov_b32 s32, s33
+; GFX12-GISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-GISEL-NEXT:    v_dual_mov_b32 v0, s6 :: v_dual_mov_b32 v1, 0
+; GFX12-GISEL-NEXT:    global_store_b32 v1, v0, s[4:5]
+; GFX12-GISEL-NEXT:    s_endpgm
+;
+; GFX10-DAGISEL-LABEL: call_stack_object:
+; GFX10-DAGISEL:       ; %bb.0:
+; GFX10-DAGISEL-NEXT:    s_getpc_b64 s[12:13]
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s12, s0
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v0, 7
+; GFX10-DAGISEL-NEXT:    s_load_dwordx4 s[12:15], s[12:13], 0x10
+; GFX10-DAGISEL-NEXT:    s_movk_i32 s34, 0x200
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s6, s32
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s5, s1
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s4, s0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s9, gfx_callee_ptr@abs32@hi
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s8, gfx_callee_ptr@abs32@lo
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s32, s34
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v40, 0
+; GFX10-DAGISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-DAGISEL-NEXT:    s_bitset0_b32 s15, 21
+; GFX10-DAGISEL-NEXT:    s_add_u32 s12, s12, s33
+; GFX10-DAGISEL-NEXT:    s_addc_u32 s13, s13, 0
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[2:3], s[14:15]
+; GFX10-DAGISEL-NEXT:    buffer_store_dword v0, off, s[12:15], 0
+; GFX10-DAGISEL-NEXT:    s_waitcnt_vscnt null, 0x0
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v0, 0
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[0:1], s[12:13]
+; GFX10-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[8:9]
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v0, s6
+; GFX10-DAGISEL-NEXT:    global_store_dword v40, v0, s[4:5]
+; GFX10-DAGISEL-NEXT:    s_endpgm
+;
+; GFX10-GISEL-LABEL: call_stack_object:
+; GFX10-GISEL:       ; %bb.0:
+; GFX10-GISEL-NEXT:    s_getpc_b64 s[12:13]
+; GFX10-GISEL-NEXT:    s_mov_b32 s12, s0
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v0, 7
+; GFX10-GISEL-NEXT:    s_load_dwordx4 s[12:15], s[12:13], 0x10
+; GFX10-GISEL-NEXT:    s_movk_i32 s34, 0x200
+; GFX10-GISEL-NEXT:    s_mov_b32 s4, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s5, s1
+; GFX10-GISEL-NEXT:    s_mov_b32 s6, s32
+; GFX10-GISEL-NEXT:    s_mov_b32 s8, gfx_callee_ptr@abs32@lo
+; GFX10-GISEL-NEXT:    s_mov_b32 s9, gfx_callee_ptr@abs32@hi
+; GFX10-GISEL-NEXT:    s_mov_b32 s32, s34
+; GFX10-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-GISEL-NEXT:    s_bitset0_b32 s15, 21
+; GFX10-GISEL-NEXT:    s_add_u32 s12, s12, s33
+; GFX10-GISEL-NEXT:    s_addc_u32 s13, s13, 0
+; GFX10-GISEL-NEXT:    s_mov_b64 s[2:3], s[14:15]
+; GFX10-GISEL-NEXT:    buffer_store_dword v0, off, s[12:15], 0
+; GFX10-GISEL-NEXT:    s_waitcnt_vscnt null, 0x0
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v0, 0
+; GFX10-GISEL-NEXT:    s_mov_b64 s[0:1], s[12:13]
+; GFX10-GISEL-NEXT:    s_swappc_b64 s[30:31], s[8:9]
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v0, s6
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX10-GISEL-NEXT:    global_store_dword v1, v0, s[4:5]
+; GFX10-GISEL-NEXT:    s_endpgm
+  %slot = alloca i32, addrspace(5)
+  store volatile i32 7, ptr addrspace(5) %slot
+  call amdgpu_gfx void @gfx_callee_ptr(ptr addrspace(5) %slot)
+  %e = extractelement <31 x i32> %a, i32 30
+  store i32 %e, ptr addrspace(1) %out
+  ret void
+}
+
+; Both calls should set up the SP in s32.
+define amdgpu_cs void @two_calls(ptr addrspace(1) inreg %out, <31 x i32> inreg %a) {
+; GFX12-DAGISEL-LABEL: two_calls:
+; GFX12-DAGISEL:       ; %bb.0:
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s33, 0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s6, s32
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s9, gfx_callee@abs32@hi
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s8, gfx_callee@abs32@lo
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s32, s33
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s5, s1
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s4, s0
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v40, 0
+; GFX12-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[8:9]
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v41, s6
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s32, s33
+; GFX12-DAGISEL-NEXT:    s_wait_storecnt 0x0
+; GFX12-DAGISEL-NEXT:    global_store_b32 v40, v41, s[4:5] scope:SCOPE_SYS
+; GFX12-DAGISEL-NEXT:    s_wait_storecnt 0x0
+; GFX12-DAGISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[8:9]
+; GFX12-DAGISEL-NEXT:    s_wait_storecnt 0x0
+; GFX12-DAGISEL-NEXT:    global_store_b32 v40, v41, s[4:5] scope:SCOPE_SYS
+; GFX12-DAGISEL-NEXT:    s_wait_storecnt 0x0
+; GFX12-DAGISEL-NEXT:    s_nop 0
+; GFX12-DAGISEL-NEXT:    s_sendmsg sendmsg(MSG_DEALLOC_VGPRS)
+; GFX12-DAGISEL-NEXT:    s_endpgm
+;
+; GFX12-GISEL-LABEL: two_calls:
+; GFX12-GISEL:       ; %bb.0:
+; GFX12-GISEL-NEXT:    s_mov_b32 s33, 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s6, s32
+; GFX12-GISEL-NEXT:    s_mov_b32 s8, gfx_callee@abs32@lo
+; GFX12-GISEL-NEXT:    s_mov_b32 s9, gfx_callee@abs32@hi
+; GFX12-GISEL-NEXT:    s_mov_b32 s32, s33
+; GFX12-GISEL-NEXT:    s_mov_b32 s4, s0
+; GFX12-GISEL-NEXT:    s_mov_b32 s5, s1
+; GFX12-GISEL-NEXT:    s_swappc_b64 s[30:31], s[8:9]
+; GFX12-GISEL-NEXT:    v_dual_mov_b32 v40, s6 :: v_dual_mov_b32 v41, 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s32, s33
+; GFX12-GISEL-NEXT:    s_wait_storecnt 0x0
+; GFX12-GISEL-NEXT:    global_store_b32 v41, v40, s[4:5] scope:SCOPE_SYS
+; GFX12-GISEL-NEXT:    s_wait_storecnt 0x0
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    s_swappc_b64 s[30:31], s[8:9]
+; GFX12-GISEL-NEXT:    s_wait_storecnt 0x0
+; GFX12-GISEL-NEXT:    global_store_b32 v41, v40, s[4:5] scope:SCOPE_SYS
+; GFX12-GISEL-NEXT:    s_wait_storecnt 0x0
+; GFX12-GISEL-NEXT:    s_nop 0
+; GFX12-GISEL-NEXT:    s_sendmsg sendmsg(MSG_DEALLOC_VGPRS)
+; GFX12-GISEL-NEXT:    s_endpgm
+;
+; GFX10-DAGISEL-LABEL: two_calls:
+; GFX10-DAGISEL:       ; %bb.0:
+; GFX10-DAGISEL-NEXT:    s_getpc_b64 s[12:13]
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s12, s0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s34, 0
+; GFX10-DAGISEL-NEXT:    s_load_dwordx4 s[12:15], s[12:13], 0x10
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s6, s32
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s5, s1
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s4, s0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s9, gfx_callee@abs32@hi
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s8, gfx_callee@abs32@lo
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s32, s34
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v40, 0
+; GFX10-DAGISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-DAGISEL-NEXT:    s_bitset0_b32 s15, 21
+; GFX10-DAGISEL-NEXT:    s_add_u32 s12, s12, s33
+; GFX10-DAGISEL-NEXT:    s_addc_u32 s13, s13, 0
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[2:3], s[14:15]
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[0:1], s[12:13]
+; GFX10-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[8:9]
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v41, s6
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s32, s34
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[0:1], s[12:13]
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[2:3], s[14:15]
+; GFX10-DAGISEL-NEXT:    global_store_dword v40, v41, s[4:5]
+; GFX10-DAGISEL-NEXT:    s_waitcnt_vscnt null, 0x0
+; GFX10-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[8:9]
+; GFX10-DAGISEL-NEXT:    global_store_dword v40, v41, s[4:5]
+; GFX10-DAGISEL-NEXT:    s_waitcnt_vscnt null, 0x0
+; GFX10-DAGISEL-NEXT:    s_endpgm
+;
+; GFX10-GISEL-LABEL: two_calls:
+; GFX10-GISEL:       ; %bb.0:
+; GFX10-GISEL-NEXT:    s_getpc_b64 s[12:13]
+; GFX10-GISEL-NEXT:    s_mov_b32 s12, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s34, 0
+; GFX10-GISEL-NEXT:    s_load_dwordx4 s[12:15], s[12:13], 0x10
+; GFX10-GISEL-NEXT:    s_mov_b32 s4, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s5, s1
+; GFX10-GISEL-NEXT:    s_mov_b32 s6, s32
+; GFX10-GISEL-NEXT:    s_mov_b32 s8, gfx_callee@abs32@lo
+; GFX10-GISEL-NEXT:    s_mov_b32 s9, gfx_callee@abs32@hi
+; GFX10-GISEL-NEXT:    s_mov_b32 s32, s34
+; GFX10-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-GISEL-NEXT:    s_bitset0_b32 s15, 21
+; GFX10-GISEL-NEXT:    s_add_u32 s12, s12, s33
+; GFX10-GISEL-NEXT:    s_addc_u32 s13, s13, 0
+; GFX10-GISEL-NEXT:    s_mov_b64 s[2:3], s[14:15]
+; GFX10-GISEL-NEXT:    s_mov_b64 s[0:1], s[12:13]
+; GFX10-GISEL-NEXT:    s_swappc_b64 s[30:31], s[8:9]
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v40, s6
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v41, 0
+; GFX10-GISEL-NEXT:    s_mov_b32 s32, s34
+; GFX10-GISEL-NEXT:    s_mov_b64 s[0:1], s[12:13]
+; GFX10-GISEL-NEXT:    s_mov_b64 s[2:3], s[14:15]
+; GFX10-GISEL-NEXT:    global_store_dword v41, v40, s[4:5]
+; GFX10-GISEL-NEXT:    s_waitcnt_vscnt null, 0x0
+; GFX10-GISEL-NEXT:    s_swappc_b64 s[30:31], s[8:9]
+; GFX10-GISEL-NEXT:    global_store_dword v41, v40, s[4:5]
+; GFX10-GISEL-NEXT:    s_waitcnt_vscnt null, 0x0
+; GFX10-GISEL-NEXT:    s_endpgm
+  call amdgpu_gfx void @gfx_callee()
+  %e = extractelement <31 x i32> %a, i32 30
+  store volatile i32 %e, ptr addrspace(1) %out
+  call amdgpu_gfx void @gfx_callee()
+  store volatile i32 %e, ptr addrspace(1) %out
+  ret void
+}
+
 declare amdgpu_cs_chain void @chain_callee(<3 x i32> inreg, <3 x i32>)
+
+; Chain calls don't return, so there's nothing to restore after them.
+define amdgpu_cs void @chain_only(<31 x i32> inreg %a, <3 x i32> inreg %b, <3 x i32> %c) {
+; GFX12-DAGISEL-LABEL: chain_only:
+; GFX12-DAGISEL:       ; %bb.0:
+; GFX12-DAGISEL-NEXT:    v_dual_mov_b32 v8, v0 :: v_dual_mov_b32 v9, v1
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v10, v2
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s2, s33
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s1, s32
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s0, s31
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s5, chain_callee@abs32@hi
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s4, chain_callee@abs32@lo
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s32, 0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 exec_lo, -1
+; GFX12-DAGISEL-NEXT:    s_setpc_b64 s[4:5]
+;
+; GFX12-GISEL-LABEL: chain_only:
+; GFX12-GISEL:       ; %bb.0:
+; GFX12-GISEL-NEXT:    v_dual_mov_b32 v8, v0 :: v_dual_mov_b32 v9, v1
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v10, v2
+; GFX12-GISEL-NEXT:    s_mov_b32 s0, s31
+; GFX12-GISEL-NEXT:    s_mov_b32 s1, s32
+; GFX12-GISEL-NEXT:    s_mov_b32 s2, s33
+; GFX12-GISEL-NEXT:    s_mov_b32 s4, chain_callee@abs32@lo
+; GFX12-GISEL-NEXT:    s_mov_b32 s5, chain_callee@abs32@hi
+; GFX12-GISEL-NEXT:    s_mov_b32 s32, 0
+; GFX12-GISEL-NEXT:    s_mov_b32 exec_lo, -1
+; GFX12-GISEL-NEXT:    s_setpc_b64 s[4:5]
+;
+; GFX10-DAGISEL-LABEL: chain_only:
+; GFX10-DAGISEL:       ; %bb.0:
+; GFX10-DAGISEL-NEXT:    s_getpc_b64 s[100:101]
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s100, s0
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v8, v0
+; GFX10-DAGISEL-NEXT:    s_load_dwordx4 s[100:103], s[100:101], 0x10
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v9, v1
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v10, v2
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s2, s33
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s1, s32
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s0, s31
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s5, chain_callee@abs32@hi
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s4, chain_callee@abs32@lo
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s32, 0
+; GFX10-DAGISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-DAGISEL-NEXT:    s_bitset0_b32 s103, 21
+; GFX10-DAGISEL-NEXT:    s_add_u32 s100, s100, s34
+; GFX10-DAGISEL-NEXT:    s_addc_u32 s101, s101, 0
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[50:51], s[102:103]
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[48:49], s[100:101]
+; GFX10-DAGISEL-NEXT:    s_mov_b32 exec_lo, -1
+; GFX10-DAGISEL-NEXT:    s_setpc_b64 s[4:5]
+;
+; GFX10-GISEL-LABEL: chain_only:
+; GFX10-GISEL:       ; %bb.0:
+; GFX10-GISEL-NEXT:    s_getpc_b64 s[100:101]
+; GFX10-GISEL-NEXT:    s_mov_b32 s100, s0
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v8, v0
+; GFX10-GISEL-NEXT:    s_load_dwordx4 s[100:103], s[100:101], 0x10
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v9, v1
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v10, v2
+; GFX10-GISEL-NEXT:    s_mov_b32 s0, s31
+; GFX10-GISEL-NEXT:    s_mov_b32 s1, s32
+; GFX10-GISEL-NEXT:    s_mov_b32 s2, s33
+; GFX10-GISEL-NEXT:    s_mov_b32 s4, chain_callee@abs32@lo
+; GFX10-GISEL-NEXT:    s_mov_b32 s5, chain_callee@abs32@hi
+; GFX10-GISEL-NEXT:    s_mov_b32 s32, 0
+; GFX10-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-GISEL-NEXT:    s_bitset0_b32 s103, 21
+; GFX10-GISEL-NEXT:    s_add_u32 s100, s100, s34
+; GFX10-GISEL-NEXT:    s_addc_u32 s101, s101, 0
+; GFX10-GISEL-NEXT:    s_mov_b64 s[50:51], s[102:103]
+; GFX10-GISEL-NEXT:    s_mov_b64 s[48:49], s[100:101]
+; GFX10-GISEL-NEXT:    s_mov_b32 exec_lo, -1
+; GFX10-GISEL-NEXT:    s_setpc_b64 s[4:5]
+  call void(ptr, i32, <3 x i32>, <3 x i32>, i32, ...) @llvm.amdgcn.cs.chain.v3i32(ptr @chain_callee, i32 -1, <3 x i32> inreg %b, <3 x i32> %c, i32 0)
+  unreachable
+}
+
+; On GFX10 the SP goes in s35, which amdgpu_gfx callees don't preserve, so it is
+; restored after the regular call. The chain call needs no such treatment.
+define amdgpu_cs void @call_then_chain(<31 x i32> inreg %a, <3 x i32> inreg %b, <3 x i32> %c) {
+; GFX12-DAGISEL-LABEL: call_then_chain:
+; GFX12-DAGISEL:       ; %bb.0:
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s34, 0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s4, s32
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s1, gfx_callee@abs32@hi
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s0, gfx_callee@abs32@lo
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s32, s34
+; GFX12-DAGISEL-NEXT:    v_dual_mov_b32 v40, v2 :: v_dual_mov_b32 v41, v1
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v42, v0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s5, s31
+; GFX12-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-DAGISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX12-DAGISEL-NEXT:    v_dual_mov_b32 v8, v42 :: v_dual_mov_b32 v9, v41
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v10, v40
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s7, chain_callee@abs32@hi
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s6, chain_callee@abs32@lo
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s32, 0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s0, s5
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s1, s4
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s2, s33
+; GFX12-DAGISEL-NEXT:    s_mov_b32 exec_lo, -1
+; GFX12-DAGISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-DAGISEL-NEXT:    s_setpc_b64 s[6:7]
+;
+; GFX12-GISEL-LABEL: call_then_chain:
+; GFX12-GISEL:       ; %bb.0:
+; GFX12-GISEL-NEXT:    s_mov_b32 s34, 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s5, s32
+; GFX12-GISEL-NEXT:    s_mov_b32 s0, gfx_callee@abs32@lo
+; GFX12-GISEL-NEXT:    s_mov_b32 s1, gfx_callee@abs32@hi
+; GFX12-GISEL-NEXT:    s_mov_b32 s32, s34
+; GFX12-GISEL-NEXT:    s_mov_b32 s4, s31
+; GFX12-GISEL-NEXT:    v_dual_mov_b32 v40, v0 :: v_dual_mov_b32 v41, v1
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v42, v2
+; GFX12-GISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX12-GISEL-NEXT:    v_dual_mov_b32 v8, v40 :: v_dual_mov_b32 v9, v41
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v10, v42
+; GFX12-GISEL-NEXT:    s_mov_b32 s6, chain_callee@abs32@lo
+; GFX12-GISEL-NEXT:    s_mov_b32 s7, chain_callee@abs32@hi
+; GFX12-GISEL-NEXT:    s_mov_b32 s0, s4
+; GFX12-GISEL-NEXT:    s_mov_b32 s1, s5
+; GFX12-GISEL-NEXT:    s_mov_b32 s2, s33
+; GFX12-GISEL-NEXT:    s_mov_b32 s32, 0
+; GFX12-GISEL-NEXT:    s_mov_b32 exec_lo, -1
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    s_setpc_b64 s[6:7]
+;
+; GFX10-DAGISEL-LABEL: call_then_chain:
+; GFX10-DAGISEL:       ; %bb.0:
+; GFX10-DAGISEL-NEXT:    s_getpc_b64 s[100:101]
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s100, s0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s35, 0
+; GFX10-DAGISEL-NEXT:    s_load_dwordx4 s[100:103], s[100:101], 0x10
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s4, s32
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s7, gfx_callee@abs32@hi
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s6, gfx_callee@abs32@lo
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s32, s35
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v40, v2
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v41, v1
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v42, v0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s5, s31
+; GFX10-DAGISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-DAGISEL-NEXT:    s_bitset0_b32 s103, 21
+; GFX10-DAGISEL-NEXT:    s_add_u32 s100, s100, s34
+; GFX10-DAGISEL-NEXT:    s_addc_u32 s101, s101, 0
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[2:3], s[102:103]
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[0:1], s[100:101]
+; GFX10-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[6:7]
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v8, v42
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v9, v41
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v10, v40
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s35, s32
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s7, chain_callee@abs32@hi
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s6, chain_callee@abs32@lo
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[48:49], s[100:101]
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[50:51], s[102:103]
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s32, 0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s0, s5
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s1, s4
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s2, s33
+; GFX10-DAGISEL-NEXT:    s_mov_b32 exec_lo, -1
+; GFX10-DAGISEL-NEXT:    s_setpc_b64 s[6:7]
+;
+; GFX10-GISEL-LABEL: call_then_chain:
+; GFX10-GISEL:       ; %bb.0:
+; GFX10-GISEL-NEXT:    s_getpc_b64 s[100:101]
+; GFX10-GISEL-NEXT:    s_mov_b32 s100, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s35, 0
+; GFX10-GISEL-NEXT:    s_load_dwordx4 s[100:103], s[100:101], 0x10
+; GFX10-GISEL-NEXT:    s_mov_b32 s5, s32
+; GFX10-GISEL-NEXT:    s_mov_b32 s6, gfx_callee@abs32@lo
+; GFX10-GISEL-NEXT:    s_mov_b32 s7, gfx_callee@abs32@hi
+; GFX10-GISEL-NEXT:    s_mov_b32 s32, s35
+; GFX10-GISEL-NEXT:    s_mov_b32 s4, s31
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v40, v0
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v41, v1
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v42, v2
+; GFX10-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-GISEL-NEXT:    s_bitset0_b32 s103, 21
+; GFX10-GISEL-NEXT:    s_add_u32 s100, s100, s34
+; GFX10-GISEL-NEXT:    s_addc_u32 s101, s101, 0
+; GFX10-GISEL-NEXT:    s_mov_b64 s[2:3], s[102:103]
+; GFX10-GISEL-NEXT:    s_mov_b64 s[0:1], s[100:101]
+; GFX10-GISEL-NEXT:    s_swappc_b64 s[30:31], s[6:7]
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v8, v40
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v9, v41
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v10, v42
+; GFX10-GISEL-NEXT:    s_mov_b32 s35, s32
+; GFX10-GISEL-NEXT:    s_mov_b32 s6, chain_callee@abs32@lo
+; GFX10-GISEL-NEXT:    s_mov_b32 s7, chain_callee@abs32@hi
+; GFX10-GISEL-NEXT:    s_mov_b32 s0, s4
+; GFX10-GISEL-NEXT:    s_mov_b32 s1, s5
+; GFX10-GISEL-NEXT:    s_mov_b32 s2, s33
+; GFX10-GISEL-NEXT:    s_mov_b64 s[48:49], s[100:101]
+; GFX10-GISEL-NEXT:    s_mov_b64 s[50:51], s[102:103]
+; GFX10-GISEL-NEXT:    s_mov_b32 s32, 0
+; GFX10-GISEL-NEXT:    s_mov_b32 exec_lo, -1
+; GFX10-GISEL-NEXT:    s_setpc_b64 s[6:7]
+  call amdgpu_gfx void @gfx_callee()
+  call void(ptr, i32, <3 x i32>, <3 x i32>, i32, ...) @llvm.amdgcn.cs.chain.v3i32(ptr @chain_callee, i32 -1, <3 x i32> inreg %b, <3 x i32> %c, i32 0)
+  unreachable
+}
 
 ; The EXEC mask arrives in s32, which the chain callee needs for the base of the
 ; stack, so it must be moved out of the way before s32 is overwritten.
@@ -111,4 +1085,644 @@ define amdgpu_cs void @chain_exec_in_s32(<32 x i32> inreg %a, i32 inreg %exec, <
 ; GFX10-GISEL-NEXT:    s_setpc_b64 s[34:35]
   call void(ptr, i32, <32 x i32>, <3 x i32>, i32, ...) @llvm.amdgcn.cs.chain.v3i32(ptr @chain_callee, i32 %exec, <32 x i32> inreg %a, <3 x i32> %c, i32 0)
   unreachable
+}
+
+; Both the SP and the FP need to move past the inputs, without clashing with
+; each other or with the wave offset on GFX10.
+define amdgpu_cs void @call_gfx_sp_fp_relocated(ptr addrspace(1) inreg %out, <31 x i32> inreg %a) "frame-pointer"="all" {
+; GFX12-DAGISEL-LABEL: call_gfx_sp_fp_relocated:
+; GFX12-DAGISEL:       ; %bb.0:
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s33, 0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s6, s32
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s5, s1
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s4, s0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s1, gfx_callee@abs32@hi
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s0, gfx_callee@abs32@lo
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s32, s33
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s34, 0
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v40, 0
+; GFX12-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v0, s6
+; GFX12-DAGISEL-NEXT:    global_store_b32 v40, v0, s[4:5]
+; GFX12-DAGISEL-NEXT:    s_endpgm
+;
+; GFX12-GISEL-LABEL: call_gfx_sp_fp_relocated:
+; GFX12-GISEL:       ; %bb.0:
+; GFX12-GISEL-NEXT:    s_mov_b32 s33, 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s4, s0
+; GFX12-GISEL-NEXT:    s_mov_b32 s5, s1
+; GFX12-GISEL-NEXT:    s_mov_b32 s6, s32
+; GFX12-GISEL-NEXT:    s_mov_b32 s0, gfx_callee@abs32@lo
+; GFX12-GISEL-NEXT:    s_mov_b32 s1, gfx_callee@abs32@hi
+; GFX12-GISEL-NEXT:    s_mov_b32 s32, s33
+; GFX12-GISEL-NEXT:    s_mov_b32 s34, 0
+; GFX12-GISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-GISEL-NEXT:    v_dual_mov_b32 v0, s6 :: v_dual_mov_b32 v1, 0
+; GFX12-GISEL-NEXT:    global_store_b32 v1, v0, s[4:5]
+; GFX12-GISEL-NEXT:    s_endpgm
+;
+; GFX10-DAGISEL-LABEL: call_gfx_sp_fp_relocated:
+; GFX10-DAGISEL:       ; %bb.0:
+; GFX10-DAGISEL-NEXT:    s_getpc_b64 s[12:13]
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s12, s0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s34, 0
+; GFX10-DAGISEL-NEXT:    s_load_dwordx4 s[12:15], s[12:13], 0x10
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s6, s32
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s5, s1
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s4, s0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s9, gfx_callee@abs32@hi
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s8, gfx_callee@abs32@lo
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s32, s34
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s35, 0
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v40, 0
+; GFX10-DAGISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-DAGISEL-NEXT:    s_bitset0_b32 s15, 21
+; GFX10-DAGISEL-NEXT:    s_add_u32 s12, s12, s33
+; GFX10-DAGISEL-NEXT:    s_addc_u32 s13, s13, 0
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[2:3], s[14:15]
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[0:1], s[12:13]
+; GFX10-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[8:9]
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v0, s6
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s35, 0
+; GFX10-DAGISEL-NEXT:    global_store_dword v40, v0, s[4:5]
+; GFX10-DAGISEL-NEXT:    s_endpgm
+;
+; GFX10-GISEL-LABEL: call_gfx_sp_fp_relocated:
+; GFX10-GISEL:       ; %bb.0:
+; GFX10-GISEL-NEXT:    s_getpc_b64 s[12:13]
+; GFX10-GISEL-NEXT:    s_mov_b32 s12, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s34, 0
+; GFX10-GISEL-NEXT:    s_load_dwordx4 s[12:15], s[12:13], 0x10
+; GFX10-GISEL-NEXT:    s_mov_b32 s4, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s5, s1
+; GFX10-GISEL-NEXT:    s_mov_b32 s6, s32
+; GFX10-GISEL-NEXT:    s_mov_b32 s8, gfx_callee@abs32@lo
+; GFX10-GISEL-NEXT:    s_mov_b32 s9, gfx_callee@abs32@hi
+; GFX10-GISEL-NEXT:    s_mov_b32 s32, s34
+; GFX10-GISEL-NEXT:    s_mov_b32 s35, 0
+; GFX10-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-GISEL-NEXT:    s_bitset0_b32 s15, 21
+; GFX10-GISEL-NEXT:    s_add_u32 s12, s12, s33
+; GFX10-GISEL-NEXT:    s_addc_u32 s13, s13, 0
+; GFX10-GISEL-NEXT:    s_mov_b64 s[2:3], s[14:15]
+; GFX10-GISEL-NEXT:    s_mov_b64 s[0:1], s[12:13]
+; GFX10-GISEL-NEXT:    s_swappc_b64 s[30:31], s[8:9]
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v0, s6
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX10-GISEL-NEXT:    s_mov_b32 s35, 0
+; GFX10-GISEL-NEXT:    global_store_dword v1, v0, s[4:5]
+; GFX10-GISEL-NEXT:    s_endpgm
+  call amdgpu_gfx void @gfx_callee()
+  %e = extractelement <31 x i32> %a, i32 30
+  store i32 %e, ptr addrspace(1) %out
+  ret void
+}
+
+; Inputs in s0-s43 => the FP needs to move past all of them, and past the SP.
+; The C callee clobbers the SP, so it is also restored from s32 after the call.
+define amdgpu_cs void @call_all_input_sgprs_fp(ptr addrspace(1) inreg %out, <42 x i32> inreg %a) "frame-pointer"="all" {
+; GFX12-DAGISEL-LABEL: call_all_input_sgprs_fp:
+; GFX12-DAGISEL:       ; %bb.0:
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s44, 0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s37, s32
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s35, s1
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s34, s0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s1, c_callee@abs32@hi
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s0, c_callee@abs32@lo
+; GFX12-DAGISEL-NEXT:    s_mov_b64 s[8:9], 0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s32, s44
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s45, 0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s36, s43
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v40, 0
+; GFX12-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-DAGISEL-NEXT:    s_add_co_i32 s0, s37, s33
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s45, 0
+; GFX12-DAGISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-DAGISEL-NEXT:    s_add_co_i32 s0, s0, s36
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s44, s32
+; GFX12-DAGISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX12-DAGISEL-NEXT:    global_store_b32 v40, v0, s[34:35]
+; GFX12-DAGISEL-NEXT:    s_endpgm
+;
+; GFX12-GISEL-LABEL: call_all_input_sgprs_fp:
+; GFX12-GISEL:       ; %bb.0:
+; GFX12-GISEL-NEXT:    s_mov_b32 s44, 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s34, s0
+; GFX12-GISEL-NEXT:    s_mov_b32 s35, s1
+; GFX12-GISEL-NEXT:    s_mov_b32 s36, s32
+; GFX12-GISEL-NEXT:    s_mov_b32 s0, c_callee@abs32@lo
+; GFX12-GISEL-NEXT:    s_mov_b32 s1, c_callee@abs32@hi
+; GFX12-GISEL-NEXT:    s_mov_b64 s[8:9], 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s32, s44
+; GFX12-GISEL-NEXT:    s_mov_b32 s45, 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s37, s43
+; GFX12-GISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-GISEL-NEXT:    s_add_co_i32 s0, s36, s33
+; GFX12-GISEL-NEXT:    s_mov_b32 s45, 0
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    s_add_co_i32 s0, s0, s37
+; GFX12-GISEL-NEXT:    s_mov_b32 s44, s32
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, 0
+; GFX12-GISEL-NEXT:    global_store_b32 v1, v0, s[34:35]
+; GFX12-GISEL-NEXT:    s_endpgm
+;
+; GFX10-DAGISEL-LABEL: call_all_input_sgprs_fp:
+; GFX10-DAGISEL:       ; %bb.0:
+; GFX10-DAGISEL-NEXT:    s_getpc_b64 s[48:49]
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s48, s0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s45, 0
+; GFX10-DAGISEL-NEXT:    s_load_dwordx4 s[48:51], s[48:49], 0x10
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s37, s32
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s35, s1
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s34, s0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s5, c_callee@abs32@hi
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s4, c_callee@abs32@lo
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[8:9], 0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s32, s45
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s46, 0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s36, s43
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v40, 0
+; GFX10-DAGISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-DAGISEL-NEXT:    s_bitset0_b32 s51, 21
+; GFX10-DAGISEL-NEXT:    s_add_u32 s48, s48, s44
+; GFX10-DAGISEL-NEXT:    s_addc_u32 s49, s49, 0
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[2:3], s[50:51]
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[0:1], s[48:49]
+; GFX10-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[4:5]
+; GFX10-DAGISEL-NEXT:    s_add_i32 s0, s37, s33
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s46, 0
+; GFX10-DAGISEL-NEXT:    s_add_i32 s0, s0, s36
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s45, s32
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX10-DAGISEL-NEXT:    global_store_dword v40, v0, s[34:35]
+; GFX10-DAGISEL-NEXT:    s_endpgm
+;
+; GFX10-GISEL-LABEL: call_all_input_sgprs_fp:
+; GFX10-GISEL:       ; %bb.0:
+; GFX10-GISEL-NEXT:    s_getpc_b64 s[48:49]
+; GFX10-GISEL-NEXT:    s_mov_b32 s48, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s45, 0
+; GFX10-GISEL-NEXT:    s_load_dwordx4 s[48:51], s[48:49], 0x10
+; GFX10-GISEL-NEXT:    s_mov_b32 s34, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s35, s1
+; GFX10-GISEL-NEXT:    s_mov_b32 s36, s32
+; GFX10-GISEL-NEXT:    s_mov_b32 s4, c_callee@abs32@lo
+; GFX10-GISEL-NEXT:    s_mov_b32 s5, c_callee@abs32@hi
+; GFX10-GISEL-NEXT:    s_mov_b64 s[8:9], 0
+; GFX10-GISEL-NEXT:    s_mov_b32 s32, s45
+; GFX10-GISEL-NEXT:    s_mov_b32 s46, 0
+; GFX10-GISEL-NEXT:    s_mov_b32 s37, s43
+; GFX10-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-GISEL-NEXT:    s_bitset0_b32 s51, 21
+; GFX10-GISEL-NEXT:    s_add_u32 s48, s48, s44
+; GFX10-GISEL-NEXT:    s_addc_u32 s49, s49, 0
+; GFX10-GISEL-NEXT:    s_mov_b64 s[2:3], s[50:51]
+; GFX10-GISEL-NEXT:    s_mov_b64 s[0:1], s[48:49]
+; GFX10-GISEL-NEXT:    s_swappc_b64 s[30:31], s[4:5]
+; GFX10-GISEL-NEXT:    s_add_i32 s0, s36, s33
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX10-GISEL-NEXT:    s_add_i32 s0, s0, s37
+; GFX10-GISEL-NEXT:    s_mov_b32 s46, 0
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s45, s32
+; GFX10-GISEL-NEXT:    global_store_dword v1, v0, s[34:35]
+; GFX10-GISEL-NEXT:    s_endpgm
+  call void @c_callee()
+  %e = extractelement <42 x i32> %a, i32 30
+  %f = extractelement <42 x i32> %a, i32 31
+  %g = extractelement <42 x i32> %a, i32 41
+  %sum = add i32 %e, %f
+  %sum2 = add i32 %sum, %g
+  store i32 %sum2, ptr addrspace(1) %out
+  ret void
+}
+
+define void @c_callee_bp() {
+; GFX12-DAGISEL-LABEL: c_callee_bp:
+; GFX12-DAGISEL:       ; %bb.0:
+; GFX12-DAGISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX12-DAGISEL-NEXT:    s_wait_expcnt 0x0
+; GFX12-DAGISEL-NEXT:    s_wait_samplecnt 0x0
+; GFX12-DAGISEL-NEXT:    s_wait_bvhcnt 0x0
+; GFX12-DAGISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s0, s33
+; GFX12-DAGISEL-NEXT:    s_add_co_i32 s33, s32, 0x7f
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s1, s34
+; GFX12-DAGISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-DAGISEL-NEXT:    s_and_b32 s33, s33, 0xffffff80
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s34, s32
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v0, 1
+; GFX12-DAGISEL-NEXT:    s_addk_co_i32 s32, 0x100
+; GFX12-DAGISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s32, s34
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s34, s1
+; GFX12-DAGISEL-NEXT:    s_wait_storecnt 0x0
+; GFX12-DAGISEL-NEXT:    scratch_store_b32 off, v0, s33 scope:SCOPE_SYS
+; GFX12-DAGISEL-NEXT:    s_wait_storecnt 0x0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s33, s0
+; GFX12-DAGISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-DAGISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX12-GISEL-LABEL: c_callee_bp:
+; GFX12-GISEL:       ; %bb.0:
+; GFX12-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX12-GISEL-NEXT:    s_wait_expcnt 0x0
+; GFX12-GISEL-NEXT:    s_wait_samplecnt 0x0
+; GFX12-GISEL-NEXT:    s_wait_bvhcnt 0x0
+; GFX12-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX12-GISEL-NEXT:    s_mov_b32 s0, s33
+; GFX12-GISEL-NEXT:    s_add_co_i32 s33, s32, 0x7f
+; GFX12-GISEL-NEXT:    s_mov_b32 s1, s34
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    s_and_b32 s33, s33, 0xffffff80
+; GFX12-GISEL-NEXT:    s_mov_b32 s34, s32
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v0, 1
+; GFX12-GISEL-NEXT:    s_addk_co_i32 s32, 0x100
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    s_mov_b32 s32, s34
+; GFX12-GISEL-NEXT:    s_mov_b32 s34, s1
+; GFX12-GISEL-NEXT:    s_wait_storecnt 0x0
+; GFX12-GISEL-NEXT:    scratch_store_b32 off, v0, s33 scope:SCOPE_SYS
+; GFX12-GISEL-NEXT:    s_wait_storecnt 0x0
+; GFX12-GISEL-NEXT:    s_mov_b32 s33, s0
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-DAGISEL-LABEL: c_callee_bp:
+; GFX10-DAGISEL:       ; %bb.0:
+; GFX10-DAGISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s4, s33
+; GFX10-DAGISEL-NEXT:    s_add_i32 s33, s32, 0xfe0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s5, s34
+; GFX10-DAGISEL-NEXT:    s_and_b32 s33, s33, 0xfffff000
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s34, s32
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v0, 1
+; GFX10-DAGISEL-NEXT:    s_addk_i32 s32, 0x2000
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s32, s34
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s34, s5
+; GFX10-DAGISEL-NEXT:    buffer_store_dword v0, off, s[0:3], s33
+; GFX10-DAGISEL-NEXT:    s_waitcnt_vscnt null, 0x0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s33, s4
+; GFX10-DAGISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-GISEL-LABEL: c_callee_bp:
+; GFX10-GISEL:       ; %bb.0:
+; GFX10-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-GISEL-NEXT:    s_mov_b32 s4, s33
+; GFX10-GISEL-NEXT:    s_add_i32 s33, s32, 0xfe0
+; GFX10-GISEL-NEXT:    s_mov_b32 s5, s34
+; GFX10-GISEL-NEXT:    s_and_b32 s33, s33, 0xfffff000
+; GFX10-GISEL-NEXT:    s_mov_b32 s34, s32
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v0, 1
+; GFX10-GISEL-NEXT:    s_addk_i32 s32, 0x2000
+; GFX10-GISEL-NEXT:    s_mov_b32 s32, s34
+; GFX10-GISEL-NEXT:    s_mov_b32 s34, s5
+; GFX10-GISEL-NEXT:    buffer_store_dword v0, off, s[0:3], s33
+; GFX10-GISEL-NEXT:    s_waitcnt_vscnt null, 0x0
+; GFX10-GISEL-NEXT:    s_mov_b32 s33, s4
+; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
+  %a = alloca i32, align 128, addrspace(5)
+  store volatile i32 1, ptr addrspace(5) %a
+  ret void
+}
+
+; Inputs in s0-s32 => on gfx12 the SP goes in s33 and the FP in s34. With IPRA,
+; the call's regmask shows that the callee clobbers s34 (its BP), so the FP must
+; be recomputed after the call even though the C CSR mask preserves it. On GFX10
+; the wave offset is in s33, so the SP and FP go in s34 and s35, and the FP
+; doesn't need to be recomputed.
+; FIXME: IPRA shouldn't lie about the PEI-managed SGPRs.
+define amdgpu_cs void @call_c_ipra(ptr addrspace(1) inreg %out, <31 x i32> inreg %a) "frame-pointer"="all" {
+; GFX12-DAGISEL-LABEL: call_c_ipra:
+; GFX12-DAGISEL:       ; %bb.0:
+; GFX12-DAGISEL-NEXT:    v_dual_mov_b32 v0, 1 :: v_dual_mov_b32 v1, 0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s33, 16
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s34, 0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s4, s32
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s3, s1
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s2, s0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s1, c_callee_bp@abs32@hi
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s0, c_callee_bp@abs32@lo
+; GFX12-DAGISEL-NEXT:    s_mov_b64 s[8:9], 0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s32, s33
+; GFX12-DAGISEL-NEXT:    scratch_store_b32 off, v0, s34 scope:SCOPE_SYS
+; GFX12-DAGISEL-NEXT:    s_wait_storecnt 0x0
+; GFX12-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s34, 0
+; GFX12-DAGISEL-NEXT:    scratch_load_b32 v0, off, s34 scope:SCOPE_SYS
+; GFX12-DAGISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX12-DAGISEL-NEXT:    v_add_nc_u32_e32 v0, s4, v0
+; GFX12-DAGISEL-NEXT:    global_store_b32 v1, v0, s[2:3]
+; GFX12-DAGISEL-NEXT:    s_endpgm
+;
+; GFX12-GISEL-LABEL: call_c_ipra:
+; GFX12-GISEL:       ; %bb.0:
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v0, 1
+; GFX12-GISEL-NEXT:    s_mov_b32 s33, 16
+; GFX12-GISEL-NEXT:    s_mov_b32 s34, 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s2, s0
+; GFX12-GISEL-NEXT:    s_mov_b32 s3, s1
+; GFX12-GISEL-NEXT:    s_mov_b32 s4, s32
+; GFX12-GISEL-NEXT:    s_mov_b32 s0, c_callee_bp@abs32@lo
+; GFX12-GISEL-NEXT:    s_mov_b32 s1, c_callee_bp@abs32@hi
+; GFX12-GISEL-NEXT:    s_mov_b64 s[8:9], 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s32, s33
+; GFX12-GISEL-NEXT:    scratch_store_b32 off, v0, s34 scope:SCOPE_SYS
+; GFX12-GISEL-NEXT:    s_wait_storecnt 0x0
+; GFX12-GISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-GISEL-NEXT:    s_mov_b32 s34, 0
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX12-GISEL-NEXT:    scratch_load_b32 v0, off, s34 scope:SCOPE_SYS
+; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX12-GISEL-NEXT:    v_add_nc_u32_e32 v0, s4, v0
+; GFX12-GISEL-NEXT:    global_store_b32 v1, v0, s[2:3]
+; GFX12-GISEL-NEXT:    s_endpgm
+;
+; GFX10-DAGISEL-LABEL: call_c_ipra:
+; GFX10-DAGISEL:       ; %bb.0:
+; GFX10-DAGISEL-NEXT:    s_getpc_b64 s[16:17]
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s16, s0
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v0, 1
+; GFX10-DAGISEL-NEXT:    s_load_dwordx4 s[16:19], s[16:17], 0x10
+; GFX10-DAGISEL-NEXT:    s_movk_i32 s34, 0x200
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s35, 0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s10, s32
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s7, s1
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s6, s0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s5, c_callee_bp@abs32@hi
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s4, c_callee_bp@abs32@lo
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[8:9], 0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s32, s34
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX10-DAGISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-DAGISEL-NEXT:    s_bitset0_b32 s19, 21
+; GFX10-DAGISEL-NEXT:    s_add_u32 s16, s16, s33
+; GFX10-DAGISEL-NEXT:    s_addc_u32 s17, s17, 0
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[2:3], s[18:19]
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[0:1], s[16:17]
+; GFX10-DAGISEL-NEXT:    buffer_store_dword v0, off, s[16:19], s35
+; GFX10-DAGISEL-NEXT:    s_waitcnt_vscnt null, 0x0
+; GFX10-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[4:5]
+; GFX10-DAGISEL-NEXT:    buffer_load_dword v0, off, s[16:19], s35 glc dlc
+; GFX10-DAGISEL-NEXT:    s_waitcnt vmcnt(0)
+; GFX10-DAGISEL-NEXT:    v_add_nc_u32_e32 v0, s10, v0
+; GFX10-DAGISEL-NEXT:    global_store_dword v1, v0, s[6:7]
+; GFX10-DAGISEL-NEXT:    s_endpgm
+;
+; GFX10-GISEL-LABEL: call_c_ipra:
+; GFX10-GISEL:       ; %bb.0:
+; GFX10-GISEL-NEXT:    s_getpc_b64 s[16:17]
+; GFX10-GISEL-NEXT:    s_mov_b32 s16, s0
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v0, 1
+; GFX10-GISEL-NEXT:    s_load_dwordx4 s[16:19], s[16:17], 0x10
+; GFX10-GISEL-NEXT:    s_movk_i32 s34, 0x200
+; GFX10-GISEL-NEXT:    s_mov_b32 s35, 0
+; GFX10-GISEL-NEXT:    s_mov_b32 s6, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s7, s1
+; GFX10-GISEL-NEXT:    s_mov_b32 s10, s32
+; GFX10-GISEL-NEXT:    s_mov_b32 s4, c_callee_bp@abs32@lo
+; GFX10-GISEL-NEXT:    s_mov_b32 s5, c_callee_bp@abs32@hi
+; GFX10-GISEL-NEXT:    s_mov_b64 s[8:9], 0
+; GFX10-GISEL-NEXT:    s_mov_b32 s32, s34
+; GFX10-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-GISEL-NEXT:    s_bitset0_b32 s19, 21
+; GFX10-GISEL-NEXT:    s_add_u32 s16, s16, s33
+; GFX10-GISEL-NEXT:    s_addc_u32 s17, s17, 0
+; GFX10-GISEL-NEXT:    s_mov_b64 s[2:3], s[18:19]
+; GFX10-GISEL-NEXT:    s_mov_b64 s[0:1], s[16:17]
+; GFX10-GISEL-NEXT:    buffer_store_dword v0, off, s[16:19], s35
+; GFX10-GISEL-NEXT:    s_waitcnt_vscnt null, 0x0
+; GFX10-GISEL-NEXT:    s_swappc_b64 s[30:31], s[4:5]
+; GFX10-GISEL-NEXT:    buffer_load_dword v0, off, s[16:19], s35 glc dlc
+; GFX10-GISEL-NEXT:    s_waitcnt vmcnt(0)
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX10-GISEL-NEXT:    v_add_nc_u32_e32 v0, s10, v0
+; GFX10-GISEL-NEXT:    global_store_dword v1, v0, s[6:7]
+; GFX10-GISEL-NEXT:    s_endpgm
+  %slot = alloca i32, addrspace(5)
+  store volatile i32 1, ptr addrspace(5) %slot
+  call void @c_callee_bp()
+  %v = load volatile i32, ptr addrspace(5) %slot
+  %e = extractelement <31 x i32> %a, i32 30
+  %sum = add i32 %e, %v
+  store i32 %sum, ptr addrspace(1) %out
+  ret void
+}
+
+define amdgpu_gfx void @gfx_callee_bp() {
+; GFX12-DAGISEL-LABEL: gfx_callee_bp:
+; GFX12-DAGISEL:       ; %bb.0:
+; GFX12-DAGISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX12-DAGISEL-NEXT:    s_wait_expcnt 0x0
+; GFX12-DAGISEL-NEXT:    s_wait_samplecnt 0x0
+; GFX12-DAGISEL-NEXT:    s_wait_bvhcnt 0x0
+; GFX12-DAGISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s0, s33
+; GFX12-DAGISEL-NEXT:    s_add_co_i32 s33, s32, 0x7f
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s1, s34
+; GFX12-DAGISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-DAGISEL-NEXT:    s_and_b32 s33, s33, 0xffffff80
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s34, s32
+; GFX12-DAGISEL-NEXT:    v_mov_b32_e32 v0, 1
+; GFX12-DAGISEL-NEXT:    s_addk_co_i32 s32, 0x100
+; GFX12-DAGISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s32, s34
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s34, s1
+; GFX12-DAGISEL-NEXT:    s_wait_storecnt 0x0
+; GFX12-DAGISEL-NEXT:    scratch_store_b32 off, v0, s33 scope:SCOPE_SYS
+; GFX12-DAGISEL-NEXT:    s_wait_storecnt 0x0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s33, s0
+; GFX12-DAGISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-DAGISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX12-GISEL-LABEL: gfx_callee_bp:
+; GFX12-GISEL:       ; %bb.0:
+; GFX12-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX12-GISEL-NEXT:    s_wait_expcnt 0x0
+; GFX12-GISEL-NEXT:    s_wait_samplecnt 0x0
+; GFX12-GISEL-NEXT:    s_wait_bvhcnt 0x0
+; GFX12-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX12-GISEL-NEXT:    s_mov_b32 s0, s33
+; GFX12-GISEL-NEXT:    s_add_co_i32 s33, s32, 0x7f
+; GFX12-GISEL-NEXT:    s_mov_b32 s1, s34
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    s_and_b32 s33, s33, 0xffffff80
+; GFX12-GISEL-NEXT:    s_mov_b32 s34, s32
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v0, 1
+; GFX12-GISEL-NEXT:    s_addk_co_i32 s32, 0x100
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    s_mov_b32 s32, s34
+; GFX12-GISEL-NEXT:    s_mov_b32 s34, s1
+; GFX12-GISEL-NEXT:    s_wait_storecnt 0x0
+; GFX12-GISEL-NEXT:    scratch_store_b32 off, v0, s33 scope:SCOPE_SYS
+; GFX12-GISEL-NEXT:    s_wait_storecnt 0x0
+; GFX12-GISEL-NEXT:    s_mov_b32 s33, s0
+; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; GFX12-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-DAGISEL-LABEL: gfx_callee_bp:
+; GFX10-DAGISEL:       ; %bb.0:
+; GFX10-DAGISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s35, s33
+; GFX10-DAGISEL-NEXT:    s_add_i32 s33, s32, 0xfe0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s36, s34
+; GFX10-DAGISEL-NEXT:    s_and_b32 s33, s33, 0xfffff000
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s34, s32
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v0, 1
+; GFX10-DAGISEL-NEXT:    s_addk_i32 s32, 0x2000
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s32, s34
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s34, s36
+; GFX10-DAGISEL-NEXT:    buffer_store_dword v0, off, s[0:3], s33
+; GFX10-DAGISEL-NEXT:    s_waitcnt_vscnt null, 0x0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s33, s35
+; GFX10-DAGISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10-GISEL-LABEL: gfx_callee_bp:
+; GFX10-GISEL:       ; %bb.0:
+; GFX10-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10-GISEL-NEXT:    s_mov_b32 s35, s33
+; GFX10-GISEL-NEXT:    s_add_i32 s33, s32, 0xfe0
+; GFX10-GISEL-NEXT:    s_mov_b32 s36, s34
+; GFX10-GISEL-NEXT:    s_and_b32 s33, s33, 0xfffff000
+; GFX10-GISEL-NEXT:    s_mov_b32 s34, s32
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v0, 1
+; GFX10-GISEL-NEXT:    s_addk_i32 s32, 0x2000
+; GFX10-GISEL-NEXT:    s_mov_b32 s32, s34
+; GFX10-GISEL-NEXT:    s_mov_b32 s34, s36
+; GFX10-GISEL-NEXT:    buffer_store_dword v0, off, s[0:3], s33
+; GFX10-GISEL-NEXT:    s_waitcnt_vscnt null, 0x0
+; GFX10-GISEL-NEXT:    s_mov_b32 s33, s35
+; GFX10-GISEL-NEXT:    s_setpc_b64 s[30:31]
+  %a = alloca i32, align 128, addrspace(5)
+  store volatile i32 1, ptr addrspace(5) %a
+  ret void
+}
+
+; Inputs in s0-s33 => on gfx12 the FP goes in s35. The amdgpu_gfx CC doesn't
+; preserve s35, but with IPRA the call's regmask shows that the callee doesn't
+; touch it, so the FP isn't recomputed after the call. On GFX10 the FP goes in
+; s36, which the callee uses to save its BP, so it is recomputed. On GFX10 the
+; SP also ends up outside the amdgpu_gfx CSRs (in s35), so it is restored from
+; s32 after the call.
+define amdgpu_cs void @call_gfx_ipra(ptr addrspace(1) inreg %out, <32 x i32> inreg %a) "frame-pointer"="all" {
+; GFX12-DAGISEL-LABEL: call_gfx_ipra:
+; GFX12-DAGISEL:       ; %bb.0:
+; GFX12-DAGISEL-NEXT:    v_dual_mov_b32 v0, 1 :: v_dual_mov_b32 v1, 0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s34, 16
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s35, 0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s5, s32
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s3, s1
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s2, s0
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s1, gfx_callee_bp@abs32@hi
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s0, gfx_callee_bp@abs32@lo
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s32, s34
+; GFX12-DAGISEL-NEXT:    s_mov_b32 s4, s33
+; GFX12-DAGISEL-NEXT:    scratch_store_b32 off, v0, s35 scope:SCOPE_SYS
+; GFX12-DAGISEL-NEXT:    s_wait_storecnt 0x0
+; GFX12-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-DAGISEL-NEXT:    scratch_load_b32 v0, off, s35 scope:SCOPE_SYS
+; GFX12-DAGISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX12-DAGISEL-NEXT:    v_add3_u32 v0, s5, s4, v0
+; GFX12-DAGISEL-NEXT:    global_store_b32 v1, v0, s[2:3]
+; GFX12-DAGISEL-NEXT:    s_endpgm
+;
+; GFX12-GISEL-LABEL: call_gfx_ipra:
+; GFX12-GISEL:       ; %bb.0:
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v0, 1
+; GFX12-GISEL-NEXT:    s_mov_b32 s34, 16
+; GFX12-GISEL-NEXT:    s_mov_b32 s35, 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s2, s0
+; GFX12-GISEL-NEXT:    s_mov_b32 s3, s1
+; GFX12-GISEL-NEXT:    s_mov_b32 s4, s32
+; GFX12-GISEL-NEXT:    s_mov_b32 s0, gfx_callee_bp@abs32@lo
+; GFX12-GISEL-NEXT:    s_mov_b32 s1, gfx_callee_bp@abs32@hi
+; GFX12-GISEL-NEXT:    s_mov_b32 s32, s34
+; GFX12-GISEL-NEXT:    s_mov_b32 s5, s33
+; GFX12-GISEL-NEXT:    scratch_store_b32 off, v0, s35 scope:SCOPE_SYS
+; GFX12-GISEL-NEXT:    s_wait_storecnt 0x0
+; GFX12-GISEL-NEXT:    s_swappc_b64 s[30:31], s[0:1]
+; GFX12-GISEL-NEXT:    scratch_load_b32 v0, off, s35 scope:SCOPE_SYS
+; GFX12-GISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX12-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX12-GISEL-NEXT:    v_add3_u32 v0, s4, s5, v0
+; GFX12-GISEL-NEXT:    global_store_b32 v1, v0, s[2:3]
+; GFX12-GISEL-NEXT:    s_endpgm
+;
+; GFX10-DAGISEL-LABEL: call_gfx_ipra:
+; GFX10-DAGISEL:       ; %bb.0:
+; GFX10-DAGISEL-NEXT:    s_getpc_b64 s[12:13]
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s12, s0
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v0, 1
+; GFX10-DAGISEL-NEXT:    s_load_dwordx4 s[12:15], s[12:13], 0x10
+; GFX10-DAGISEL-NEXT:    s_movk_i32 s35, 0x200
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s36, 0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s7, s32
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s5, s1
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s4, s0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s9, gfx_callee_bp@abs32@hi
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s8, gfx_callee_bp@abs32@lo
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s32, s35
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s6, s33
+; GFX10-DAGISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX10-DAGISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-DAGISEL-NEXT:    s_bitset0_b32 s15, 21
+; GFX10-DAGISEL-NEXT:    s_add_u32 s12, s12, s34
+; GFX10-DAGISEL-NEXT:    s_addc_u32 s13, s13, 0
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[2:3], s[14:15]
+; GFX10-DAGISEL-NEXT:    s_mov_b64 s[0:1], s[12:13]
+; GFX10-DAGISEL-NEXT:    buffer_store_dword v0, off, s[12:15], s36
+; GFX10-DAGISEL-NEXT:    s_waitcnt_vscnt null, 0x0
+; GFX10-DAGISEL-NEXT:    s_swappc_b64 s[30:31], s[8:9]
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s36, 0
+; GFX10-DAGISEL-NEXT:    s_mov_b32 s35, s32
+; GFX10-DAGISEL-NEXT:    buffer_load_dword v0, off, s[12:15], s36 glc dlc
+; GFX10-DAGISEL-NEXT:    s_waitcnt vmcnt(0)
+; GFX10-DAGISEL-NEXT:    v_add3_u32 v0, s7, s6, v0
+; GFX10-DAGISEL-NEXT:    global_store_dword v1, v0, s[4:5]
+; GFX10-DAGISEL-NEXT:    s_endpgm
+;
+; GFX10-GISEL-LABEL: call_gfx_ipra:
+; GFX10-GISEL:       ; %bb.0:
+; GFX10-GISEL-NEXT:    s_getpc_b64 s[12:13]
+; GFX10-GISEL-NEXT:    s_mov_b32 s12, s0
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v0, 1
+; GFX10-GISEL-NEXT:    s_load_dwordx4 s[12:15], s[12:13], 0x10
+; GFX10-GISEL-NEXT:    s_movk_i32 s35, 0x200
+; GFX10-GISEL-NEXT:    s_mov_b32 s36, 0
+; GFX10-GISEL-NEXT:    s_mov_b32 s4, s0
+; GFX10-GISEL-NEXT:    s_mov_b32 s5, s1
+; GFX10-GISEL-NEXT:    s_mov_b32 s6, s32
+; GFX10-GISEL-NEXT:    s_mov_b32 s8, gfx_callee_bp@abs32@lo
+; GFX10-GISEL-NEXT:    s_mov_b32 s9, gfx_callee_bp@abs32@hi
+; GFX10-GISEL-NEXT:    s_mov_b32 s32, s35
+; GFX10-GISEL-NEXT:    s_mov_b32 s7, s33
+; GFX10-GISEL-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX10-GISEL-NEXT:    s_bitset0_b32 s15, 21
+; GFX10-GISEL-NEXT:    s_add_u32 s12, s12, s34
+; GFX10-GISEL-NEXT:    s_addc_u32 s13, s13, 0
+; GFX10-GISEL-NEXT:    s_mov_b64 s[2:3], s[14:15]
+; GFX10-GISEL-NEXT:    s_mov_b64 s[0:1], s[12:13]
+; GFX10-GISEL-NEXT:    buffer_store_dword v0, off, s[12:15], s36
+; GFX10-GISEL-NEXT:    s_waitcnt_vscnt null, 0x0
+; GFX10-GISEL-NEXT:    s_swappc_b64 s[30:31], s[8:9]
+; GFX10-GISEL-NEXT:    s_mov_b32 s36, 0
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX10-GISEL-NEXT:    buffer_load_dword v0, off, s[12:15], s36 glc dlc
+; GFX10-GISEL-NEXT:    s_waitcnt vmcnt(0)
+; GFX10-GISEL-NEXT:    s_mov_b32 s35, s32
+; GFX10-GISEL-NEXT:    v_add3_u32 v0, s6, s7, v0
+; GFX10-GISEL-NEXT:    global_store_dword v1, v0, s[4:5]
+; GFX10-GISEL-NEXT:    s_endpgm
+  %slot = alloca i32, addrspace(5)
+  store volatile i32 1, ptr addrspace(5) %slot
+  call amdgpu_gfx void @gfx_callee_bp()
+  %v = load volatile i32, ptr addrspace(5) %slot
+  %e = extractelement <32 x i32> %a, i32 30
+  %f = extractelement <32 x i32> %a, i32 31
+  %sum = add i32 %e, %f
+  %sum2 = add i32 %sum, %v
+  store i32 %sum2, ptr addrspace(1) %out
+  ret void
 }
