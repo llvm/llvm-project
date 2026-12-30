@@ -6,6 +6,15 @@ declare void @llvm.loongarch.cacop.d(i64, i64, i64)
 declare i64 @llvm.loongarch.csrrd.d(i32 immarg)
 declare i64 @llvm.loongarch.csrwr.d(i64, i32 immarg)
 declare i64 @llvm.loongarch.csrxchg.d(i64, i64, i32 immarg)
+declare i32 @llvm.loongarch.masked.atomicrmw.xchg.i32.p0(ptr, i32, i32, i32 immarg)
+declare i32 @llvm.loongarch.masked.atomicrmw.add.i32.p0(ptr, i32, i32, i32 immarg)
+declare i32 @llvm.loongarch.masked.atomicrmw.sub.i32.p0(ptr, i32, i32, i32 immarg)
+declare i32 @llvm.loongarch.masked.atomicrmw.nand.i32.p0(ptr, i32, i32, i32 immarg)
+declare i32 @llvm.loongarch.masked.atomicrmw.umax.i32.p0(ptr, i32, i32, i32 immarg)
+declare i32 @llvm.loongarch.masked.atomicrmw.umin.i32.p0(ptr, i32, i32, i32 immarg)
+declare i32 @llvm.loongarch.masked.atomicrmw.max.i32.p0(ptr, i32, i32, i32, i32 immarg)
+declare i32 @llvm.loongarch.masked.atomicrmw.min.i32.p0(ptr, i32, i32, i32, i32 immarg)
+declare i32 @llvm.loongarch.masked.cmpxchg.i32.p0(ptr, i32, i32, i32, i32 immarg)
 
 define i64 @csrrd_d_imm_out_of_hi_range() nounwind {
 ; CHECK: llvm.loongarch.csrrd.d: argument out of range
@@ -81,4 +90,67 @@ define void @cacop_arg2_out_of_lo_range(i64 %a) nounwind {
 entry:
   call void @llvm.loongarch.cacop.d(i64 1, i64 %a, i64 -4096)
   ret void
+}
+
+define i32 @masked_atomicrmw_xchg_i32(ptr %p, i32 %a, i32 %b) nounwind {
+; CHECK: llvm.loongarch.masked.atomicrmw.xchg.i32: requires loongarch32
+entry:
+  %0 = call i32 @llvm.loongarch.masked.atomicrmw.xchg.i32.p0(ptr %p, i32 %a, i32 %b, i32 2)
+  ret i32 %0
+}
+
+define i32 @masked_atomicrmw_add_i32(ptr %p, i32 %a, i32 %b) nounwind {
+; CHECK: llvm.loongarch.masked.atomicrmw.add.i32: requires loongarch32
+entry:
+  %0 = call i32 @llvm.loongarch.masked.atomicrmw.add.i32.p0(ptr %p, i32 %a, i32 %b, i32 2)
+  ret i32 %0
+}
+
+define i32 @masked_atomicrmw_sub_i32(ptr %p, i32 %a, i32 %b) nounwind {
+; CHECK: llvm.loongarch.masked.atomicrmw.sub.i32: requires loongarch32
+entry:
+  %0 = call i32 @llvm.loongarch.masked.atomicrmw.sub.i32.p0(ptr %p, i32 %a, i32 %b, i32 2)
+  ret i32 %0
+}
+
+define i32 @masked_atomicrmw_nand_i32(ptr %p, i32 %a, i32 %b) nounwind {
+; CHECK: llvm.loongarch.masked.atomicrmw.nand.i32: requires loongarch32
+entry:
+  %0 = call i32 @llvm.loongarch.masked.atomicrmw.nand.i32.p0(ptr %p, i32 %a, i32 %b, i32 2)
+  ret i32 %0
+}
+
+define i32 @masked_atomicrmw_umax_i32(ptr %p, i32 %a, i32 %b) nounwind {
+; CHECK: llvm.loongarch.masked.atomicrmw.umax.i32: requires loongarch32
+entry:
+  %0 = call i32 @llvm.loongarch.masked.atomicrmw.umax.i32.p0(ptr %p, i32 %a, i32 %b, i32 2)
+  ret i32 %0
+}
+
+define i32 @masked_atomicrmw_umin_i32(ptr %p, i32 %a, i32 %b) nounwind {
+; CHECK: llvm.loongarch.masked.atomicrmw.umin.i32: requires loongarch32
+entry:
+  %0 = call i32 @llvm.loongarch.masked.atomicrmw.umin.i32.p0(ptr %p, i32 %a, i32 %b, i32 2)
+  ret i32 %0
+}
+
+define i32 @masked_atomicrmw_max_i32(ptr %p, i32 %a, i32 %b, i32 %c) nounwind {
+; CHECK: llvm.loongarch.masked.atomicrmw.max.i32: requires loongarch32
+entry:
+  %0 = call i32 @llvm.loongarch.masked.atomicrmw.max.i32.p0(ptr %p, i32 %a, i32 %b, i32 %c, i32 2)
+  ret i32 %0
+}
+
+define i32 @masked_atomicrmw_min_i32(ptr %p, i32 %a, i32 %b, i32 %c) nounwind {
+; CHECK: llvm.loongarch.masked.atomicrmw.min.i32: requires loongarch32
+entry:
+  %0 = call i32 @llvm.loongarch.masked.atomicrmw.min.i32.p0(ptr %p, i32 %a, i32 %b, i32 %c, i32 2)
+  ret i32 %0
+}
+
+define i32 @masked_cmpxchg_i32(ptr %p, i32 %a, i32 %b, i32 %c) nounwind {
+; CHECK: llvm.loongarch.masked.cmpxchg.i32: requires loongarch32
+entry:
+  %0 = call i32 @llvm.loongarch.masked.cmpxchg.i32.p0(ptr %p, i32 %a, i32 %b, i32 %c, i32 2)
+  ret i32 %0
 }

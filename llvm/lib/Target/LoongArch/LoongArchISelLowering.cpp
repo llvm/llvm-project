@@ -6546,6 +6546,7 @@ void LoongArchTargetLowering::ReplaceNodeResults(
     SDValue Op2 = N->getOperand(2);
     MVT GRLenVT = Subtarget.getGRLenVT();
     const StringRef ErrorMsgOOR = "argument out of range";
+    const StringRef ErrorMsgReqLA32 = "requires loongarch32";
     const StringRef ErrorMsgReqLA64 = "requires loongarch64";
     const StringRef ErrorMsgReqF = "requires basic 'f' target feature";
 
@@ -6687,6 +6688,32 @@ void LoongArchTargetLowering::ReplaceNodeResults(
       }
       break;
     }
+    // The masked atomic intrinsics operate on GRLen-sized values, so the
+    // variant of the other width is not supported.
+    case Intrinsic::loongarch_masked_atomicrmw_xchg_i32:
+    case Intrinsic::loongarch_masked_atomicrmw_add_i32:
+    case Intrinsic::loongarch_masked_atomicrmw_sub_i32:
+    case Intrinsic::loongarch_masked_atomicrmw_nand_i32:
+    case Intrinsic::loongarch_masked_atomicrmw_umax_i32:
+    case Intrinsic::loongarch_masked_atomicrmw_umin_i32:
+    case Intrinsic::loongarch_masked_atomicrmw_max_i32:
+    case Intrinsic::loongarch_masked_atomicrmw_min_i32:
+    case Intrinsic::loongarch_masked_cmpxchg_i32:
+      assert(Subtarget.is64Bit() && "Unexpected custom legalisation");
+      emitErrorAndReplaceIntrinsicResults(N, Results, DAG, ErrorMsgReqLA32);
+      return;
+    case Intrinsic::loongarch_masked_atomicrmw_xchg_i64:
+    case Intrinsic::loongarch_masked_atomicrmw_add_i64:
+    case Intrinsic::loongarch_masked_atomicrmw_sub_i64:
+    case Intrinsic::loongarch_masked_atomicrmw_nand_i64:
+    case Intrinsic::loongarch_masked_atomicrmw_umax_i64:
+    case Intrinsic::loongarch_masked_atomicrmw_umin_i64:
+    case Intrinsic::loongarch_masked_atomicrmw_max_i64:
+    case Intrinsic::loongarch_masked_atomicrmw_min_i64:
+    case Intrinsic::loongarch_masked_cmpxchg_i64:
+      assert(!Subtarget.is64Bit() && "Unexpected custom legalisation");
+      emitErrorAndReplaceIntrinsicResults(N, Results, DAG, ErrorMsgReqLA64);
+      return;
     }
     break;
   }
