@@ -1,0 +1,22 @@
+# RUN: llc -mtriple=riscv32 -run-pass=greedy -verify-machineinstrs %s -o - | FileCheck %s
+
+# The call forces %0 to spill, while %1 can be reloaded from its immutable
+# fixed stack slot. Both folds must preserve the destination of the ANDI.
+---
+name: fold_load_dest
+fixedStack:
+  - { id: 0, size: 4, alignment: 4, isImmutable: true }
+body: |
+  bb.0:
+    liveins: $x10
+    ; CHECK-LABEL: name: fold_load_dest
+    ; CHECK: {{^ *}}undef %{{[0-9]+}}.sub_gpr_odd:gprpairnox0 = LBU %stack.
+    ; CHECK: dead undef %{{[0-9]+}}.sub_gpr_even:gprpairnox0 = LBU %fixed-stack.
+    %0:gpr = COPY $x10
+    %1:gpr = LW %fixed-stack.0, 0 :: (load (s32) from %fixed-stack.0)
+    PseudoCALL target-flags(riscv-call) &foo, csr_noregs, implicit-def dead $x1, implicit-def $x2
+    undef %2.sub_gpr_odd:gprpairnox0 = ANDI %0, 255
+    dead undef %3.sub_gpr_even:gprpairnox0 = ANDI %1, 255
+    $x10 = COPY %2.sub_gpr_odd
+    PseudoRET implicit $x10
+...
