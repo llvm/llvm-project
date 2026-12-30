@@ -9384,7 +9384,6 @@ static bool isMinMaxCmpSelectEliminable(SelectPatternFlavor Flavor, Value *A,
   return Status == APFloat::opOK && IsExact && ConvertedInt == IntBoundary;
 }
 
-
 static bool canNarrowFCmpConstant(const APFloat &C, const APFloat &TruncC,
                                   bool TruncLosesInfo) {
   if (TruncLosesInfo || TruncC.isDenormal())
