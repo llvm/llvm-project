@@ -4313,8 +4313,10 @@ fixCppIncludeInsertions(StringRef Code, const tooling::Replacements &Replaces,
                       "'#include ...'");
     (void)Matched;
     auto IncludeName = Matches[2];
-    HeadersToInsert.emplace_back(IncludeName,
-                                 tooling::IncludeDirective::Include);
+    tooling::IncludeDirective Directive =
+        Matches[1] == "import" ? tooling::IncludeDirective::Import
+                               : tooling::IncludeDirective::Include;
+    HeadersToInsert.emplace_back(IncludeName, Directive);
   }
   for (const auto &Replace : Includes.insert(HeadersToInsert)) {
     auto Err = Result.add(Replace);

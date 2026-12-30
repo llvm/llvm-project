@@ -558,6 +558,24 @@ TEST_F(CleanUpReplacementsTest, InsertionAndDeleteHeader) {
   EXPECT_EQ(Expected, apply(Code, Replaces));
 }
 
+TEST_F(CleanUpReplacementsTest, InsertImportDirective) {
+  Style = getLLVMStyle(FormatStyle::LK_ObjC);
+  std::string Code = "#import \"a.h\"\n"
+                     "#include <stdio.h>\n"
+                     "int x;\n";
+  std::string Expected = "#import \"a.h\"\n"
+                         "#import \"b.h\"\n"
+                         "#import <Foundation/Foundation.h>\n"
+                         "#include <stdio.h>\n"
+                         "#include <stdlib.h>\n"
+                         "int x;\n";
+  tooling::Replacements Replaces =
+      toReplacements({createInsertion("#import \"b.h\""),
+                      createInsertion("#import <Foundation/Foundation.h>"),
+                      createInsertion("#include <stdlib.h>")});
+  EXPECT_EQ(Expected, apply(Code, Replaces));
+}
+
 } // end namespace
 } // end namespace format
 } // end namespace clang
