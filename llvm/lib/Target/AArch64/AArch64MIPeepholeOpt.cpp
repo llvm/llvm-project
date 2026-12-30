@@ -992,13 +992,16 @@ bool AArch64MIPeepholeOptImpl::visitCopy(MachineInstr &MI) {
   if (!SrcMI)
     return false;
 
-  // Look for SXTW(X) and return Reg.
-  auto getSXTWSrcReg = [](MachineInstr *SrcMI) -> Register {
+  using RegSubRegPair = TargetInstrInfo::RegSubRegPair;
+
+  // Look for SXTW(X) and return X's register and subregister index.
+  auto getSXTWSrcReg = [](MachineInstr *SrcMI) -> RegSubRegPair {
     if (SrcMI->getOpcode() != AArch64::SBFMXri ||
         SrcMI->getOperand(2).getImm() != 0 ||
         SrcMI->getOperand(3).getImm() != 31)
-      return Register();
-    return SrcMI->getOperand(1).getReg();
+      return RegSubRegPair();
+    const MachineOperand &SrcMO = SrcMI->getOperand(1);
+    return RegSubRegPair(SrcMO.getReg(), SrcMO.getSubReg());
   };
   // Look for SUBREG_TO_REG(ORRWrr(WZR, COPY(X.sub_32)))
   auto getUXTWSrcReg = [&](MachineInstr *SrcMI) -> Register {
@@ -1019,15 +1022,21 @@ bool AArch64MIPeepholeOptImpl::visitCopy(MachineInstr &MI) {
     return Cpy->getOperand(1).getReg();
   };
 
-  Register SrcReg = getSXTWSrcReg(SrcMI);
-  if (!SrcReg)
-    SrcReg = getUXTWSrcReg(SrcMI);
-  if (!SrcReg)
+  RegSubRegPair Src = getSXTWSrcReg(SrcMI);
+  if (!Src.Reg)
+    Src.Reg = getUXTWSrcReg(SrcMI);
+  if (!Src.Reg)
     return false;
 
-  MRI->constrainRegClass(SrcReg, MRI->getRegClass(InputReg));
+  unsigned SubIdx = TRI->composeSubRegIndices(Src.SubReg, AArch64::sub_32);
+  assert(SubIdx && "missing composed subregister index");
+  assert(TRI->getSubClassWithSubReg(MRI->getRegClass(Src.Reg), SubIdx) ==
+             MRI->getRegClass(Src.Reg) &&
+         "source class does not fully support subregister index");
+
   LLVM_DEBUG(dbgs() << "Optimizing: " << MI);
-  MI.getOperand(1).setReg(SrcReg);
+  MI.getOperand(1).setReg(Src.Reg);
+  MI.getOperand(1).setSubReg(SubIdx);
   LLVM_DEBUG(dbgs() << "        to: " << MI);
   for (auto *DeadMI : DeadInstrs) {
     LLVM_DEBUG(dbgs() << "  Removing: " << *DeadMI);
