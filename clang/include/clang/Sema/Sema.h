@@ -2468,6 +2468,10 @@ public:
   void ActOnPragmaFPExceptions(SourceLocation Loc,
                                LangOptions::FPExceptionModeKind);
 
+  /// Called on well formed '\#pragma clang fp' that has option 'accuracy'.
+  /// \p Accuracy is encoded as in FPOptions::encodeFPAccuracy.
+  void ActOnPragmaFPAccuracy(SourceLocation Loc, unsigned Accuracy);
+
   /// Called to set constant rounding mode for floating point operations.
   void ActOnPragmaFEnvRound(SourceLocation Loc, llvm::RoundingMode);
 
@@ -10010,6 +10014,13 @@ public:
   void ArgumentDependentLookup(DeclarationName Name, SourceLocation Loc,
                                ArrayRef<Expr *> Args, ADLResult &Functions);
 
+  /// Add to \p Previous the hidden friends of imported class template
+  /// instantiations that \p NewFD may redeclare. AST files leave them out of
+  /// their namespace's lookup table, so they're found through the classes of
+  /// \p NewFD's parameters instead.
+  void LookupImportedHiddenFriendRedeclarations(FunctionDecl *NewFD,
+                                                LookupResult &Previous);
+
   void LookupVisibleDecls(Scope *S, LookupNameKind Kind,
                           VisibleDeclConsumer &Consumer,
                           bool IncludeGlobalScope = true,
@@ -15288,12 +15299,8 @@ public:
                          const concepts::NestedRequirement *>;
 
   /// Check whether the given expression is a valid constraint expression.
-  /// A diagnostic is emitted if it is not, false is returned, and
-  /// PossibleNonPrimary will be set to true if the failure might be due to a
-  /// non-primary expression being used as an atomic constraint.
-  bool CheckConstraintExpression(const Expr *CE, Token NextToken = Token(),
-                                 bool *PossibleNonPrimary = nullptr,
-                                 bool IsTrailingRequiresClause = false);
+  /// A diagnostic is emitted if it is not.
+  bool CheckConstraintExpression(const Expr *CE);
 
   /// \brief Check whether the given list of constraint expressions are
   /// satisfied (as if in a 'conjunction') given template arguments.

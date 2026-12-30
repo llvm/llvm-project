@@ -89,7 +89,7 @@ CIRGenCallee CIRGenCallee::prepareConcreteCallee(CIRGenFunction &cgf) const {
     const CallExpr *ce = getVirtualCallExpr();
     return cgf.cgm.getCXXABI().getVirtualFunctionPointer(
         cgf, getVirtualMethodDecl(), getThisAddress(), getVirtualFunctionType(),
-        ce ? ce->getBeginLoc() : SourceLocation());
+        ce ? ce->getBeginLoc() : SourceLocation(), ce);
   }
   return *this;
 }
@@ -302,9 +302,9 @@ static void addTrivialDefaultFunctionAttributes(
     // should be done here: null-pointer-is-valid
     // various inf/nan/nsz/etc work here.
     //
-    // no-trapping-math and stack-protector-buffer-size are TU-wide, so they
-    // live in #cir.lowering_options and LowerToLLVM adds them to every
-    // function not marked as a runtime function.
+    // no-trapping-math, stack-protector-buffer-size and align-loops are
+    // TU-wide, so they live in #cir.lowering_options and LowerToLLVM adds them
+    // to every function not marked as a runtime function.
 
     // TODO(cir): other attributes here:
     // reciprocal estimates, prefer-vector-width, stackrealign, backchain,
@@ -466,7 +466,9 @@ void CIRGenModule::constructAttributeList(
     };
 
     // 'const', 'pure' and 'noalias' attributed functions are also nounwind.
-    if (targetDecl->hasAttr<ConstAttr>()) {
+    if (targetDecl->hasAttr<ConstAttr>() &&
+        (attrOnCallSite ||
+         !CodeGenUtils::isConstOnlyWithoutErrno(targetDecl, getLangOpts()))) {
       setMemoryEffects(cir::MemoryEffectsAttr::none(&getMLIRContext()));
       builder.setUnitAttr(attrs, cir::UnitAttrKind::NoUnwind);
       // gcc specifies that 'const' functions have greater restrictions than
@@ -1351,7 +1353,8 @@ CIRGenFunction::CallGenInfo CIRGenFunction::getCallGenInfo(
 
     mlir::Type argType = convertType(canQualArgType);
     if (!mlir::isa<cir::RecordType>(argType) &&
-        !mlir::isa<cir::ComplexType>(argType)) {
+        !mlir::isa<cir::ComplexType>(argType) &&
+        !mlir::isa<cir::CUDADeviceSurfaceType>(argType)) {
       mlir::Value v;
       if (arg.isAggregate())
         cgm.errorNYI(loc, "emitCall: aggregate call argument");

@@ -3657,6 +3657,21 @@ module {
 
 // -----
 
+// Integer module flags keep their bit width.
+
+module {
+  llvm.module_flags [#llvm.mlir.module_flag<error, "Large Data Threshold", 65536 : i64>,
+                     #llvm.mlir.module_flag<error, "i8", -1 : i8>,
+                     #llvm.mlir.module_flag<error, "i1", true>]
+}
+
+// CHECK: !llvm.module.flags = !{![[#LDT:]], ![[#I8:]], ![[#I1:]], {{.*}}}
+// CHECK: ![[#LDT]] = !{i32 1, !"Large Data Threshold", i64 65536}
+// CHECK: ![[#I8]] = !{i32 1, !"i8", i8 -1}
+// CHECK: ![[#I1]] = !{i32 1, !"i1", i1 true}
+
+// -----
+
 // Verifies that the debug info version is not added twice, if it's already present initially.
 
 module {
@@ -3904,4 +3919,22 @@ llvm.mlir.global external @absolute_symbol_full() {absolute_symbol = [-1 : i64, 
 // CHECK-LABEL: define b8 @byte_type(b8 %0)
 llvm.func @byte_type(%arg0: !llvm.byte<8>) -> !llvm.byte<8> {
   llvm.return %arg0 : !llvm.byte<8>
+}
+
+// -----
+
+// CHECK: @dll_imp_var = external dllimport global i32
+llvm.mlir.global external dllimport @dll_imp_var() : i32
+// CHECK: @dll_exp_var = dso_local dllexport global i32 42
+llvm.mlir.global external dllexport @dll_exp_var(42 : i32) {dso_local} : i32
+// CHECK: @dll_exp_alias = dso_local dllexport alias i32, ptr @dll_exp_var
+llvm.mlir.alias external dllexport @dll_exp_alias {dso_local} : i32 {
+  %0 = llvm.mlir.addressof @dll_exp_var : !llvm.ptr
+  llvm.return %0 : !llvm.ptr
+}
+// CHECK: declare dllimport void @dll_imp_fn()
+llvm.func dllimport @dll_imp_fn()
+// CHECK: define dso_local dllexport void @dll_exp_fn()
+llvm.func dllexport @dll_exp_fn() attributes {dso_local} {
+  llvm.return
 }

@@ -276,6 +276,17 @@ public:
 
   void init(s32 ReleaseToOsInterval) NO_THREAD_SAFETY_ANALYSIS {
     DCHECK_EQ(LRUEntries.size(), 0U);
+
+    // Initialize list state before setOption(), which may call
+    // trimResidentBytes().
+    LRUEntries.clear();
+    LRUEntries.init(Entries, sizeof(Entries));
+    OldestPresentEntry = nullptr;
+
+    AvailEntries.clear();
+    AvailEntries.init(Entries, sizeof(Entries));
+    AllocatedEntries = 0;
+
     setOption(Option::MaxCacheEntriesCount,
               static_cast<sptr>(Config::getDefaultMaxEntriesCount()));
     setOption(Option::MaxCacheEntrySize,
@@ -286,15 +297,6 @@ public:
     if (Config::getDefaultReleaseToOsIntervalMs() != INT32_MIN)
       ReleaseToOsInterval = Config::getDefaultReleaseToOsIntervalMs();
     setOption(Option::ReleaseInterval, static_cast<sptr>(ReleaseToOsInterval));
-
-    LRUEntries.clear();
-    LRUEntries.init(Entries, sizeof(Entries));
-    OldestPresentEntry = nullptr;
-
-    AvailEntries.clear();
-    AvailEntries.init(Entries, sizeof(Entries));
-    for (u32 I = 0; I < Config::getEntriesArraySize(); I++)
-      AvailEntries.push_back(&Entries[I]);
   }
 
   void store(const Options &Options, uptr CommitBase, uptr CommitSize,
@@ -544,7 +546,8 @@ public:
         return false;
       atomic_store_relaxed(
           &MaxEntriesCount,
-          Min<u32>(static_cast<u32>(Value), Config::getEntriesArraySize()));
+          static_cast<u32>(Min<uptr>(static_cast<uptr>(Value),
+                                     Config::getEntriesArraySize())));
       return true;
     }
     if (O == Option::MaxCacheEntrySize) {
@@ -615,6 +618,11 @@ public:
     return CurrentResidentBytes;
   }
 
+  u32 getAllocatedEntriesCountTestOnly() {
+    ScopedLock L(Mutex);
+    return AllocatedEntries;
+  }
+
   void unmapTestOnly() { empty(); }
 
   void releaseOlderThanTestOnly(u64 ReleaseTime) {
@@ -624,8 +632,14 @@ public:
 
 private:
   void insert(const CachedBlock &Entry) REQUIRES(Mutex) {
-    CachedBlock *AvailEntry = AvailEntries.front();
-    AvailEntries.pop_front();
+    CachedBlock *AvailEntry;
+    if (LIKELY(!AvailEntries.empty())) {
+      AvailEntry = AvailEntries.front();
+      AvailEntries.pop_front();
+    } else {
+      DCHECK_LT(AllocatedEntries, Config::getEntriesArraySize());
+      AvailEntry = &Entries[AllocatedEntries++];
+    }
 
     *AvailEntry = Entry;
     LRUEntries.push_front(AvailEntry);
@@ -677,6 +691,8 @@ private:
       for (CachedBlock &Entry : LRUEntries)
         MapInfo[N++] = Entry.MemMap;
       LRUEntries.clear();
+      AvailEntries.clear();
+      AllocatedEntries = 0;
       OldestPresentEntry = nullptr;
       CurrentResidentBytes = 0;
     }
@@ -724,6 +740,7 @@ private:
   HybridMutex Mutex;
   u32 QuarantinePos GUARDED_BY(Mutex) = 0;
   atomic_u32 MaxEntriesCount = {};
+  u32 AllocatedEntries GUARDED_BY(Mutex) = 0;
   atomic_uptr MaxEntrySize = {};
   atomic_uptr MaxCacheResidentBytes = {};
   atomic_s32 ReleaseToOsIntervalMs = {};

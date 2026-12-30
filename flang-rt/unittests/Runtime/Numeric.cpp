@@ -38,6 +38,9 @@ TEST(Numeric, Erfc_scaled) {
 #if HAS_FLOAT80
   EXPECT_NEAR(RTNAME(ErfcScaled10)(Real<10>{20.0}), 0.02817434874, 1.0e-8);
 #endif
+#if HAS_LDBL128
+  EXPECT_NEAR(RTNAME(ErfcScaled16)(Real<16>{20.0}), 0.02817434874, 1.0e-8);
+#endif
 }
 
 TEST(Numeric, Exponent) {

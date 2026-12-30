@@ -1,6 +1,6 @@
-// RUN: not llvm-tblgen -gen-intrinsic-impl -I %p/../../include -DFN_ATTR %s 2>&1 | FileCheck --check-prefix=FN-ATTR %s
-// RUN: not llvm-tblgen -gen-intrinsic-impl -I %p/../../include -DPARAM_ATTR %s 2>&1 | FileCheck --check-prefix=PARAM-ATTR %s
-// RUN: not llvm-tblgen -gen-intrinsic-impl -I %p/../../include -DRET_ATTR %s 2>&1 | FileCheck --check-prefix=RET-ATTR %s
+// RUN: not llvm-tblgen -gen-intrinsic-impl -I %llvm_include -DFN_ATTR %s 2>&1 | FileCheck --check-prefix=FN-ATTR %s
+// RUN: not llvm-tblgen -gen-intrinsic-impl -I %llvm_include -DPARAM_ATTR %s 2>&1 | FileCheck --check-prefix=PARAM-ATTR %s
+// RUN: not llvm-tblgen -gen-intrinsic-impl -I %llvm_include -DRET_ATTR %s 2>&1 | FileCheck --check-prefix=RET-ATTR %s
 
 #define TEST_INTRINSICS_SUPPRESS_DEFS
 include "llvm/IR/Intrinsics.td"

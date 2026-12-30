@@ -759,6 +759,10 @@ static ExprResult BuiltinDumpStruct(Sema &S, CallExpr *TheCall) {
   }
   QualType Pointee = PtrArgType->getPointeeType();
   const RecordDecl *RD = Pointee->getAsRecordDecl();
+  // An invalid record may have fields of incomplete type, including its own
+  // type, which we cannot walk. It has already been diagnosed.
+  if (RD->isInvalidDecl())
+    return ExprError();
   // Try to instantiate the class template as appropriate; otherwise, access to
   // its data() may lead to a crash.
   if (S.RequireCompleteType(PtrArgResult.get()->getBeginLoc(), Pointee,
@@ -1511,6 +1515,67 @@ void Sema::checkFortifiedBuiltinMemoryFunction(FunctionDecl *FD,
     break;
   }
 
+  case Builtin::BIread:
+  case Builtin::BIwrite:
+  case Builtin::BIpread:
+  case Builtin::BIpread64:
+  case Builtin::BIpwrite:
+  case Builtin::BIpwrite64: {
+    bool HasOffset =
+        BuiltinID != Builtin::BIread && BuiltinID != Builtin::BIwrite;
+    unsigned ExpectedArgs = HasOffset ? 4 : 3;
+    if (TheCall->getNumArgs() != ExpectedArgs ||
+        !TheCall->getArg(0)->getType()->isIntegerType() ||
+        !TheCall->getArg(1)->getType()->isPointerType() ||
+        !TheCall->getArg(2)->getType()->isIntegerType())
+      return;
+    if (HasOffset && !TheCall->getArg(3)->getType()->isIntegerType())
+      return;
+    bool IsWrite = BuiltinID == Builtin::BIwrite ||
+                   BuiltinID == Builtin::BIpwrite ||
+                   BuiltinID == Builtin::BIpwrite64;
+    DiagID = IsWrite ? diag::warn_fortify_source_overread
+                     : diag::warn_fortify_source_size_mismatch;
+    AccessSize = Checker.ComputeExplicitObjectSizeArgument(2);
+    BufferSize = Checker.ComputeSizeArgument(1);
+    break;
+  }
+
+  case Builtin::BIreadlink:
+  case Builtin::BIreadlinkat: {
+    unsigned BufIdx = BuiltinID == Builtin::BIreadlink ? 1 : 2;
+    unsigned CountIdx = BufIdx + 1;
+    if (TheCall->getNumArgs() != CountIdx + 1 ||
+        !TheCall->getArg(BufIdx)->getType()->isPointerType() ||
+        !TheCall->getArg(CountIdx)->getType()->isIntegerType())
+      return;
+    QualType PathTy = TheCall->getArg(BufIdx - 1)->getType()->getPointeeType();
+    QualType BufTy = TheCall->getArg(BufIdx)->getType()->getPointeeType();
+    if (PathTy.isNull() || !PathTy->isCharType() || !BufTy->isCharType())
+      return;
+    if (BuiltinID == Builtin::BIreadlinkat &&
+        !TheCall->getArg(0)->getType()->isIntegerType())
+      return;
+    DiagID = diag::warn_fortify_source_size_mismatch;
+    AccessSize = Checker.ComputeExplicitObjectSizeArgument(CountIdx);
+    BufferSize = Checker.ComputeSizeArgument(BufIdx);
+    break;
+  }
+
+  case Builtin::BIgetcwd: {
+    if (TheCall->getNumArgs() != 2 ||
+        !TheCall->getArg(0)->getType()->isPointerType() ||
+        !TheCall->getArg(1)->getType()->isIntegerType())
+      return;
+    QualType BufTy = TheCall->getArg(0)->getType()->getPointeeType();
+    if (!BufTy->isCharType())
+      return;
+    DiagID = diag::warn_fortify_source_size_mismatch;
+    AccessSize = Checker.ComputeExplicitObjectSizeArgument(1);
+    BufferSize = Checker.ComputeSizeArgument(0);
+    break;
+  }
+
   case Builtin::BIrecv:
   case Builtin::BIrecvfrom: {
     unsigned ExpectedArgs = BuiltinID == Builtin::BIrecv ? 4 : 6;
@@ -1804,6 +1869,26 @@ static bool BuiltinSEHScopeCheck(Sema &SemaRef, CallExpr *TheCall,
   }
 
   return false;
+}
+
+// __abnormal_termination() expands to the first parameter of the outlined
+// __finally helper, so it is only valid inside a __finally block that belongs
+// to the function currently being parsed.
+static bool BuiltinSEHFinallyCheck(Sema &SemaRef, CallExpr *TheCall) {
+  if (SemaRef.inTemplateInstantiation())
+    return false;
+
+  Scope *S = SemaRef.getCurScope();
+  assert(S && "Expected a scope when checking a builtin call");
+
+  if (!SemaRef.CurrentSEHFinally.empty() &&
+      SemaRef.CurrentSEHFinally.back()->getFnParent() == S->getFnParent())
+    return false;
+
+  assert(TheCall->getCallee() && "Builtin call without a callee");
+  auto *DRE = cast<DeclRefExpr>(TheCall->getCallee()->IgnoreParenCasts());
+  return SemaRef.Diag(TheCall->getExprLoc(), diag::err_seh___finally_block)
+         << DRE->getDecl();
 }
 
 // In OpenCL, __builtin_alloca_* should return a pointer to address space
@@ -3842,6 +3927,11 @@ Sema::CheckBuiltinFunctionCall(FunctionDecl *FDecl, unsigned BuiltinID,
   case Builtin::BI_exception_info:
     if (BuiltinSEHScopeCheck(*this, TheCall, Scope::SEHFilterScope,
                              diag::err_seh___except_filter))
+      return ExprError();
+    break;
+  case Builtin::BI__abnormal_termination:
+  case Builtin::BI_abnormal_termination:
+    if (BuiltinSEHFinallyCheck(*this, TheCall))
       return ExprError();
     break;
   case Builtin::BI__GetExceptionInfo:

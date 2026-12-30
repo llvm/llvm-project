@@ -1983,10 +1983,8 @@ ProgramStateRef MallocChecker::MallocBindRetVal(CheckerContext &C,
   unsigned Count = C.blockCount();
   SValBuilder &SVB = C.getSValBuilder();
   const StackFrame *SF = C.getPredecessor()->getStackFrame();
-  DefinedSVal RetVal =
-      isAlloca ? SVB.getAllocaRegionVal(CE, SF, Count)
-               : SVB.getConjuredHeapSymbolVal(Call.getCFGElementRef(), SF,
-                                              CE->getType(), Count);
+  DefinedSVal RetVal = isAlloca ? SVB.getAllocaRegionVal(CE, SF, Count)
+                                : SVB.getConjuredHeapSymbolVal(CE->getType());
   return State->BindExpr(CE, C.getStackFrame(), RetVal);
 }
 
@@ -2482,8 +2480,7 @@ MallocChecker::FreeMemAux(CheckerContext &C, const Expr *ArgExpr,
   // Assume that after memory is freed, it contains unknown values. This
   // conforts languages standards, since reading from freed memory is considered
   // UB and may result in arbitrary value.
-  State = State->invalidateRegions({location}, Call.getCFGElementRef(),
-                                   C.blockCount(), C.getStackFrame(),
+  State = State->invalidateRegions({location}, C.getStackFrame(),
                                    /*CausesPointerEscape=*/false,
                                    /*InvalidatedSymbols=*/nullptr);
 

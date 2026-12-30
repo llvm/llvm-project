@@ -23,6 +23,7 @@
 #include "WebAssemblyMachineFunctionInfo.h"
 #include "WebAssemblySubtarget.h"
 #include "llvm/CodeGen/LiveIntervals.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachinePassManager.h"
@@ -130,6 +131,7 @@ bool WebAssemblyOptimizeLiveIntervalsLegacy::runOnMachineFunction(
 
 PreservedAnalyses WebAssemblyOptimizeLiveIntervalsPass::run(
     MachineFunction &MF, MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   bool Changed =
       optimizeLiveIntervals(MF, MFAM.getResult<LiveIntervalsAnalysis>(MF));
   if (!Changed)

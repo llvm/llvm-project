@@ -6,12 +6,8 @@ define void @load_store_vec_trivial_load_defuse_store(ptr %ptr, ptr %ptr2) {
 ; LOADS-LABEL: @load_store_vec_trivial_load_defuse_store(
 ; LOADS-NEXT:    [[PTR0:%.*]] = getelementptr i8, ptr [[PTR:%.*]], i32 0
 ; LOADS-NEXT:    [[VECIINITL:%.*]] = load <2 x i8>, ptr [[PTR0]], align 1, !sandboxvec [[META0:![0-9]+]]
-; LOADS-NEXT:    [[UNPACK:%.*]] = extractelement <2 x i8> [[VECIINITL]], i32 0, !sandboxvec [[META0]]
-; LOADS-NEXT:    [[UNPACK1:%.*]] = extractelement <2 x i8> [[VECIINITL]], i32 1, !sandboxvec [[META0]]
 ; LOADS-NEXT:    [[PTRS0:%.*]] = getelementptr i8, ptr [[PTR2:%.*]], i32 0
-; LOADS-NEXT:    [[PTRS1:%.*]] = getelementptr i8, ptr [[PTR2]], i32 1
-; LOADS-NEXT:    store i8 [[UNPACK]], ptr [[PTRS0]], align 1
-; LOADS-NEXT:    store i8 [[UNPACK1]], ptr [[PTRS1]], align 1
+; LOADS-NEXT:    store <2 x i8> [[VECIINITL]], ptr [[PTRS0]], align 1, !sandboxvec [[META0]]
 ; LOADS-NEXT:    ret void
 ;
 ; STORES-LABEL: @load_store_vec_trivial_load_defuse_store(
@@ -174,16 +170,40 @@ define void @vectorize_loads_cant_schedule(ptr %ptr) {
 }
 
 define void @i4_loads_same_ptr(ptr %p) {
-; LOADS-LABEL: @i4_loads_same_ptr(
-; LOADS-NEXT:    [[VECIINITL:%.*]] = load <2 x i4>, ptr [[P:%.*]], align 1, !sandboxvec [[META6:![0-9]+]]
-; LOADS-NEXT:    ret void
-;
-; STORES-LABEL: @i4_loads_same_ptr(
-; STORES-NEXT:    [[A:%.*]] = load i4, ptr [[P:%.*]], align 1
-; STORES-NEXT:    [[B:%.*]] = load i4, ptr [[P]], align 1
-; STORES-NEXT:    ret void
+; CHECK-LABEL: @i4_loads_same_ptr(
+; CHECK-NEXT:    [[A:%.*]] = load i4, ptr [[P:%.*]], align 1
+; CHECK-NEXT:    [[B:%.*]] = load i4, ptr [[P]], align 1
+; CHECK-NEXT:    ret void
 ;
   %a = load i4, ptr %p, align 1
   %b = load i4, ptr %p, align 1
+  ret void
+}
+
+define void @loads_with_two_uses(ptr %gepA0, ptr %gepB0) {
+; LOADS-LABEL: @loads_with_two_uses(
+; LOADS-NEXT:    [[VECIINITL:%.*]] = load <2 x i8>, ptr [[GEPA0:%.*]], align 1, !sandboxvec [[META6:![0-9]+]]
+; LOADS-NEXT:    store <2 x i8> [[VECIINITL]], ptr [[GEPA0]], align 1, !sandboxvec [[META6]]
+; LOADS-NEXT:    store <2 x i8> [[VECIINITL]], ptr [[GEPB0:%.*]], align 1, !sandboxvec [[META6]]
+; LOADS-NEXT:    ret void
+;
+; STORES-LABEL: @loads_with_two_uses(
+; STORES-NEXT:    [[VECIINITL:%.*]] = load <2 x i8>, ptr [[GEPA0:%.*]], align 1, !sandboxvec [[META1:![0-9]+]]
+; STORES-NEXT:    [[UNPACK:%.*]] = extractelement <2 x i8> [[VECIINITL]], i32 0, !sandboxvec [[META1]]
+; STORES-NEXT:    [[UNPACK1:%.*]] = extractelement <2 x i8> [[VECIINITL]], i32 1, !sandboxvec [[META1]]
+; STORES-NEXT:    [[PACK:%.*]] = insertelement <2 x i8> poison, i8 [[UNPACK]], i32 0, !sandboxvec [[META2:![0-9]+]]
+; STORES-NEXT:    [[PACK2:%.*]] = insertelement <2 x i8> [[PACK]], i8 [[UNPACK1]], i32 1, !sandboxvec [[META2]]
+; STORES-NEXT:    store <2 x i8> [[VECIINITL]], ptr [[GEPA0]], align 1, !sandboxvec [[META1]]
+; STORES-NEXT:    store <2 x i8> [[PACK2]], ptr [[GEPB0:%.*]], align 1, !sandboxvec [[META2]]
+; STORES-NEXT:    ret void
+;
+  %gepA1 = getelementptr i8, ptr %gepA0, i64 1
+  %gepB1 = getelementptr i8, ptr %gepB0, i64 1
+  %ld0 = load i8, ptr %gepA0
+  %ld1 = load i8, ptr %gepA1
+  store i8 %ld0, ptr %gepA0
+  store i8 %ld1, ptr %gepA1
+  store i8 %ld0, ptr %gepB0
+  store i8 %ld1, ptr %gepB1
   ret void
 }
