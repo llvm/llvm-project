@@ -688,6 +688,11 @@ std::vector<LocatedSymbol> locateSymbolTextually(const SpelledWord &Word,
     return {};
 
   const auto &SM = AST.getSourceManager();
+  const IncludeStructure &Includes = AST.getIncludeStructure();
+  auto IsIncluded = [&](const Location &Loc) {
+    auto File = SM.getFileManager().getOptionalFileRef(Loc.uri.file());
+    return File && Includes.getID(&File->getFileEntry()).has_value();
+  };
   // Look up the selected word in the index.
   FuzzyFindRequest Req;
   Req.Query = Word.Text.str();
@@ -727,12 +732,14 @@ std::vector<LocatedSymbol> locateSymbolTextually(const SpelledWord &Word,
     Located.PreferredDeclaration = *MaybeDeclLoc;
     Located.Name = (Sym.Name + Sym.TemplateSpecializationArgs).str();
     Located.ID = Sym.ID;
+    bool Included = IsIncluded(*MaybeDeclLoc);
     if (Sym.Definition) {
       auto MaybeDefLoc = indexToLSPLocation(Sym.Definition, MainFilePath);
       if (!MaybeDefLoc) {
         log("locateSymbolNamedTextuallyAt: {0}", MaybeDefLoc.takeError());
         return;
       }
+      Included |= IsIncluded(*MaybeDefLoc);
       Located.PreferredDeclaration = *MaybeDefLoc;
       Located.Definition = *MaybeDefLoc;
     }
@@ -753,6 +760,8 @@ std::vector<LocatedSymbol> locateSymbolTextually(const SpelledWord &Word,
     Relevance.merge(Sym);
     auto Score = evaluateSymbolAndRelevance(Quality.evaluateHeuristics(),
                                             Relevance.evaluateHeuristics());
+    if (Included)
+      Score *= 2;
     dlog("locateSymbolNamedTextuallyAt: {0}{1} = {2}\n{3}{4}\n", Sym.Scope,
          Sym.Name, Score, Quality, Relevance);
 
