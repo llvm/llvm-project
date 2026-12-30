@@ -272,15 +272,15 @@ PreservedAnalyses RABasicPass::run(MachineFunction &MF,
       *MF.getFunction().getParent());
 
   RABasic Impl(Opts.Filter);
-  bool Changed = Impl.run(MF, MFAM.getResult<VirtRegMapAnalysis>(MF),
-                          MFAM.getResult<LiveIntervalsAnalysis>(MF),
-                          MFAM.getResult<LiveRegMatrixAnalysis>(MF),
-                          MFAM.getResult<LiveStacksAnalysis>(MF),
-                          MFAM.getResult<MachineBlockFrequencyAnalysis>(MF),
-                          MFAM.getResult<MachineDominatorTreeAnalysis>(MF),
-                          MFAM.getResult<MachineLoopAnalysis>(MF),
-                          MFAM.getResult<MachineRegisterClassAnalysis>(MF),
-                          PSI);
+  bool Changed =
+      Impl.run(MF, MFAM.getResult<VirtRegMapAnalysis>(MF),
+               MFAM.getResult<LiveIntervalsAnalysis>(MF),
+               MFAM.getResult<LiveRegMatrixAnalysis>(MF),
+               MFAM.getResult<LiveStacksAnalysis>(MF),
+               MFAM.getResult<MachineBlockFrequencyAnalysis>(MF),
+               MFAM.getResult<MachineDominatorTreeAnalysis>(MF),
+               MFAM.getResult<MachineLoopAnalysis>(MF),
+               MFAM.getResult<MachineRegisterClassAnalysis>(MF), PSI);
   if (!Changed)
     return PreservedAnalyses::all();
   auto PA = getMachineFunctionPassPreservedAnalyses();
