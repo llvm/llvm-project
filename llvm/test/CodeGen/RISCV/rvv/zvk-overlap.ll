@@ -98,3 +98,90 @@ entry:
     iXLen 2)
   ret <vscale x 8 x i32> %a
 }
+
+define <vscale x 4 x i32> @vaesdf_vs_overlap(<vscale x 4 x i32> %0, iXLen %1) nounwind {
+; CHECK-LABEL: vaesdf_vs_overlap:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vsetivli zero, 1, e8, m1, ta, ma
+; CHECK-NEXT:    vmv2r.v v10, v8
+; CHECK-NEXT:    vsetvli zero, a0, e32, m2, tu, ma
+; CHECK-NEXT:    vaesdf.vs v10, v8
+; CHECK-NEXT:    vmv2r.v v8, v10
+; CHECK-NEXT:    ret
+entry:
+  %a = call <vscale x 4 x i32> @llvm.riscv.vaesdf.vs.nxv4i32.nxv4i32(
+    <vscale x 4 x i32> %0,
+    <vscale x 4 x i32> %0,
+    iXLen %1, iXLen 2)
+  ret <vscale x 4 x i32> %a
+}
+
+define <vscale x 4 x i32> @vaesdm_vs_overlap(<vscale x 4 x i32> %0, iXLen %1) nounwind {
+; CHECK-LABEL: vaesdm_vs_overlap:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vsetivli zero, 1, e8, m1, ta, ma
+; CHECK-NEXT:    vmv2r.v v10, v8
+; CHECK-NEXT:    vsetvli zero, a0, e32, m2, tu, ma
+; CHECK-NEXT:    vaesdm.vs v10, v8
+; CHECK-NEXT:    vmv2r.v v8, v10
+; CHECK-NEXT:    ret
+entry:
+  %a = call <vscale x 4 x i32> @llvm.riscv.vaesdm.vs.nxv4i32.nxv4i32(
+    <vscale x 4 x i32> %0,
+    <vscale x 4 x i32> %0,
+    iXLen %1, iXLen 2)
+  ret <vscale x 4 x i32> %a
+}
+
+define <vscale x 4 x i32> @vaesef_vs_overlap(<vscale x 4 x i32> %0, iXLen %1) nounwind {
+; CHECK-LABEL: vaesef_vs_overlap:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vsetivli zero, 1, e8, m1, ta, ma
+; CHECK-NEXT:    vmv2r.v v10, v8
+; CHECK-NEXT:    vsetvli zero, a0, e32, m2, tu, ma
+; CHECK-NEXT:    vaesef.vs v10, v8
+; CHECK-NEXT:    vmv2r.v v8, v10
+; CHECK-NEXT:    ret
+entry:
+  %a = call <vscale x 4 x i32> @llvm.riscv.vaesef.vs.nxv4i32.nxv4i32(
+    <vscale x 4 x i32> %0,
+    <vscale x 4 x i32> %0,
+    iXLen %1, iXLen 2)
+  ret <vscale x 4 x i32> %a
+}
+
+define <vscale x 4 x i32> @vaesz_vs_overlap(<vscale x 4 x i32> %0, iXLen %1) nounwind {
+; CHECK-LABEL: vaesz_vs_overlap:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vsetivli zero, 1, e8, m1, ta, ma
+; CHECK-NEXT:    vmv2r.v v10, v8
+; CHECK-NEXT:    vsetvli zero, a0, e32, m2, tu, ma
+; CHECK-NEXT:    vaesz.vs v10, v8
+; CHECK-NEXT:    vmv2r.v v8, v10
+; CHECK-NEXT:    ret
+entry:
+  %a = call <vscale x 4 x i32> @llvm.riscv.vaesz.vs.nxv4i32.nxv4i32(
+    <vscale x 4 x i32> %0,
+    <vscale x 4 x i32> %0,
+    iXLen %1, iXLen 2)
+  ret <vscale x 4 x i32> %a
+}
+
+define <vscale x 4 x i32> @vsha2cl_vv_overlap(<vscale x 4 x i32> %0, iXLen %1) nounwind {
+; CHECK-LABEL: vsha2cl_vv_overlap:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vsetivli zero, 1, e8, m1, ta, ma
+; CHECK-NEXT:    vmv2r.v v10, v8
+; CHECK-NEXT:    vsetvli zero, a0, e32, m2, tu, ma
+; CHECK-NEXT:    vsha2cl.vv v10, v8, v8
+; CHECK-NEXT:    vmv2r.v v8, v10
+; CHECK-NEXT:    ret
+entry:
+  %a = call <vscale x 4 x i32> @llvm.riscv.vsha2cl.nxv4i32.nxv4i32(
+    <vscale x 4 x i32> %0,
+    <vscale x 4 x i32> %0,
+    <vscale x 4 x i32> %0,
+    iXLen %1,
+    iXLen 2)
+  ret <vscale x 4 x i32> %a
+}
