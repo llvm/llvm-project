@@ -941,10 +941,17 @@ INTERCEPTOR(void*, memchr, const void *s, int c, SIZE_T n) {
 
 #if SANITIZER_INTERCEPT_MEMRCHR
 INTERCEPTOR(void*, memrchr, const void *s, int c, SIZE_T n) {
+  if (COMMON_INTERCEPTOR_NOTHING_IS_INITIALIZED)
+    return internal_memrchr(s, c, n);
   void *ctx;
   COMMON_INTERCEPTOR_ENTER(ctx, memrchr, s, c, n);
-  COMMON_INTERCEPTOR_READ_RANGE(ctx, s, n);
-  return REAL(memrchr)(s, c, n);
+  void* res = REAL(memrchr)(s, c, n);
+  // A match ends the backward scan, so memrchr reads [res, s + n) when it
+  // finds one and [s, s + n) otherwise.
+  const void* begin = res ? res : s;
+  uptr len = res ? (const char*)s + n - (const char*)res : n;
+  COMMON_INTERCEPTOR_READ_RANGE(ctx, begin, len);
+  return res;
 }
 
 #define INIT_MEMRCHR COMMON_INTERCEPT_FUNCTION(memrchr)

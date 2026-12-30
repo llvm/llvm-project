@@ -2506,15 +2506,35 @@ TEST(MemorySanitizer, memrchr) {
   char x[10];
   break_optimization(x);
   EXPECT_POISONED(x[0]);
-  x[9] = '9';
+  x[7] = '7';
   void *res;
-  EXPECT_UMR(res = memrchr(x, '9', 10));
+  // Poisoned bytes after the match (scanned before reaching x[7]) are
+  // reported.
+  EXPECT_UMR(res = memrchr(x, '7', 10));
   EXPECT_NOT_POISONED(res);
+  // Poisoned bytes before the match are not reported.
+  x[8] = '8';
+  x[9] = '9';
+  res = memrchr(x, '7', 10);
+  EXPECT_EQ(&x[7], res);
+  EXPECT_NOT_POISONED(res);
+  // Poisoned byte at the match is reported.
+  __msan_poison(&x[7], 1);
+  EXPECT_UMR(res = memrchr(x, '7', 10));
+  EXPECT_EQ(&x[7], res);
+  __msan_unpoison(&x[7], 1);
+  // Poisoned byte at the end of the range (after the match) is reported.
+  __msan_poison(&x[9], 1);
+  EXPECT_UMR(res = memrchr(x, '7', 10));
+  EXPECT_EQ(&x[7], res);
+  __msan_unpoison(&x[9], 1);
+  // Match at buffer start; poisoned byte right past n is not reported.
   x[0] = '0';
   x[1] = '1';
   res = memrchr(x, '0', 2);
   EXPECT_EQ(&x[0], res);
-  EXPECT_UMR(res = memrchr(x, '7', 10));
+  // No match in initialized suffix -> scans into poisoned prefix.
+  EXPECT_UMR(res = memrchr(x, '3', 10));
   EXPECT_NOT_POISONED(res);
 }
 
