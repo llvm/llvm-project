@@ -155,6 +155,7 @@ set(LLVM_TEST_DEPENDS
   llvm-strings
   llvm-strip
   llvm-symbolizer
+  llvm-min-tblgen
   llvm-tblgen
   llvm-readtapi
   llvm-tli-checker

@@ -13,8 +13,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "Basic/CodeGenIntrinsics.h"
-#include "Common/CodeGenTarget.h"
+#include "SearchableTableEmitter.h"
+#include "CodeGenIntrinsics.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/MapVector.h"
@@ -24,6 +24,7 @@
 #include "llvm/TableGen/Record.h"
 #include "llvm/TableGen/StringToOffsetTable.h"
 #include "llvm/TableGen/TableGenBackend.h"
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -57,6 +58,7 @@ struct GenericEnum {
   std::string PreprocessorGuard;
   MapVector<const Record *, Entry> Entries;
   std::string UnderlyingType;
+  bool Scoped = false;
 
   const Entry *getEntry(const Record *Def) const {
     auto II = Entries.find(Def);
@@ -109,13 +111,16 @@ struct GenericTable {
 
 class SearchableTableEmitter {
   const RecordKeeper &Records;
-  std::unique_ptr<CodeGenTarget> Target;
+  function_ref<unsigned(const Record *)> GetInstrValue;
+  std::optional<CodeGenIntrinsicMap> Intrinsics;
   std::vector<std::unique_ptr<GenericEnum>> Enums;
   DenseMap<const Record *, GenericEnum *> EnumMap;
   std::set<std::string> PreprocessorGuards;
 
 public:
-  explicit SearchableTableEmitter(const RecordKeeper &R) : Records(R) {}
+  SearchableTableEmitter(const RecordKeeper &R,
+                         function_ref<unsigned(const Record *)> GetInstrValue)
+      : Records(R), GetInstrValue(GetInstrValue) {}
 
   void run(raw_ostream &OS);
 
@@ -148,6 +153,8 @@ private:
       if (!Entry)
         PrintFatalError(Loc,
                         Twine("Entry for field '") + Field.Name + "' is null");
+      if (Field.Enum->Scoped)
+        return (Twine(Field.Enum->Name) + "::" + Entry->Name).str();
       return Entry->Name.str();
     }
     PrintFatalError(Loc, Twine("invalid field type for field '") + Field.Name +
@@ -156,7 +163,9 @@ private:
 
   const CodeGenIntrinsic &getIntrinsic(const Init *I) {
     const Record *Def = cast<DefInit>(I)->getDef();
-    return Target->getIntrinsic(Def);
+    if (!Intrinsics)
+      Intrinsics.emplace(Records);
+    return (*Intrinsics)[Def];
   }
 
   bool compareBy(const Record *LHS, const Record *RHS,
@@ -229,7 +238,7 @@ int64_t SearchableTableEmitter::getNumericKey(const SearchIndex &Index,
   // we check for IsInstruction before Enum-- these fields are not exclusive.
   if (Field.IsInstruction) {
     const Record *TheDef = Rec->getValueAsDef(Field.Name);
-    return Target->getInstrIntValue(TheDef);
+    return GetInstrValue(TheDef);
   }
   if (Field.Enum) {
     const Record *EnumEntry = Rec->getValueAsDef(Field.Name);
@@ -333,7 +342,7 @@ void SearchableTableEmitter::emitGenericEnum(const GenericEnum &Enum,
                                              raw_ostream &OS) {
   emitIfdef((Twine("GET_") + Enum.PreprocessorGuard + "_DECL").str(), OS);
 
-  OS << "enum " << Enum.Name;
+  OS << "enum " << (Enum.Scoped ? "class " : "") << Enum.Name;
   if (!Enum.UnderlyingType.empty())
     OS << " : " << Enum.UnderlyingType;
   OS << " {\n";
@@ -745,6 +754,13 @@ std::unique_ptr<SearchIndex> SearchableTableEmitter::parseSearchIndex(
           Twine("In table '") + Table.Name +
               "', 'PrimaryKey' or 'Key' refers to nonexistent field '" +
               FieldName + "'");
+    if (Field->IsInstruction && !GetInstrValue)
+      PrintFatalError(KeyRecVal, "searching by instruction requires "
+                                 "llvm-tblgen");
+    if (Field->Enum && Field->Enum->Scoped)
+      PrintFatalError(KeyRecVal, Twine("key field '") + FieldName +
+                                     "' has a scoped enum type, which is not "
+                                     "supported");
 
     Index->Fields.push_back(*Field);
   }
@@ -872,11 +888,6 @@ void SearchableTableEmitter::run(raw_ostream &OS) {
   // Emit tables in a deterministic order to avoid needless rebuilds.
   SmallVector<std::unique_ptr<GenericTable>, 4> Tables;
   DenseMap<const Record *, GenericTable *> TableMap;
-  bool NeedsTarget =
-      !Records.getAllDerivedDefinitionsIfDefined("Instruction").empty() ||
-      !Records.getAllDerivedDefinitionsIfDefined("Intrinsic").empty();
-  if (NeedsTarget)
-    Target = std::make_unique<CodeGenTarget>(Records);
 
   // Collect all definitions first.
   for (const auto *EnumRec : Records.getAllDerivedDefinitions("GenericEnum")) {
@@ -901,6 +912,7 @@ void SearchableTableEmitter::run(raw_ostream &OS) {
 
     if (!EnumRec->isValueUnset("UnderlyingType"))
       Enum->UnderlyingType = EnumRec->getValueAsString("UnderlyingType");
+    Enum->Scoped = EnumRec->getValueAsBit("Scoped");
 
     collectEnumEntries(*Enum, NameField, ValueField,
                        Records.getAllDerivedDefinitions(FilterClass));
@@ -1071,5 +1083,8 @@ void SearchableTableEmitter::run(raw_ostream &OS) {
     OS << "#undef " << Guard << "\n";
 }
 
-static TableGen::Emitter::OptClass<SearchableTableEmitter>
-    X("gen-searchable-tables", "Generate generic binary-searchable table");
+void llvm::emitSearchableTables(
+    const RecordKeeper &Records, raw_ostream &OS,
+    function_ref<unsigned(const Record *)> GetInstrValue) {
+  SearchableTableEmitter(Records, GetInstrValue).run(OS);
+}

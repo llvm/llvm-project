@@ -27,4 +27,9 @@ llvm_tablegen(IntrinsicsX86.h -gen-intrinsic-enums -intrinsic-prefix=x86)
 llvm_tablegen(IntrinsicsXCore.h -gen-intrinsic-enums -intrinsic-prefix=xcore)
 llvm_tablegen(IntrinsicsVE.h -gen-intrinsic-enums -intrinsic-prefix=ve)
 llvm_tablegen(IntrinsicsPISA.h -gen-intrinsic-enums -intrinsic-prefix=pisa)
+
+# C++ enums and lookup tables of the shared definitions in the <Target>Enums.td
+# files. Only these runs define LLVM_ENUMS_GEN, which enables them.
+set(LLVM_TARGET_DEFINITIONS NVVMEnums.td)
+llvm_tablegen(NVVMEnums.inc -gen-searchable-tables -DLLVM_ENUMS_GEN)
 add_public_tablegen_target(intrinsics_gen)

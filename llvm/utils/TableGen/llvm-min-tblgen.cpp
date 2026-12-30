@@ -10,7 +10,18 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "Basic/SearchableTableEmitter.h"
 #include "Basic/TableGen.h"
+#include "llvm/TableGen/TableGenBackend.h"
+
+using namespace llvm;
+
+static void emitTables(const RecordKeeper &Records, raw_ostream &OS) {
+  emitSearchableTables(Records, OS, /*GetInstrValue=*/nullptr);
+}
+
+static TableGen::Emitter::Opt X("gen-searchable-tables", emitTables,
+                                "Generate generic binary-searchable table");
 
 /// Command line parameters are shared between llvm-tblgen and llvm-min-tblgen.
 /// The indirection to tblgen_main exists to ensure that the static variables

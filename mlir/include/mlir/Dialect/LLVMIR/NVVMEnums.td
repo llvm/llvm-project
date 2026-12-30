@@ -14,7 +14,9 @@
 #ifndef NVVMIR_ENUMS
 #define NVVMIR_ENUMS
 
+include "llvm/IR/NVVMEnums.td"
 include "mlir/Dialect/LLVMIR/LLVMInterfaces.td"
+include "mlir/Dialect/LLVMIR/LLVMSharedEnum.td"
 include "mlir/Dialect/LLVMIR/NVVMDialect.td"
 include "mlir/Dialect/Ptr/IR/MemorySpaceInterfaces.td"
 include "mlir/IR/EnumAttr.td"
@@ -673,21 +675,7 @@ def TMAStoreMode : I32EnumAttr<"TMAStoreMode", "NVVM TMA Store Mode",
 }
 def TMAStoreModeAttr : EnumAttr<NVVM_Dialect, TMAStoreMode, "tma_store_mode">;
 
-// List of Reduction Ops supported with TMA Store
-def TMAReduxKindAdd : I32EnumAttrCase<"ADD", 0, "add">;
-def TMAReduxKindMin : I32EnumAttrCase<"MIN", 1, "min">;
-def TMAReduxKindMax : I32EnumAttrCase<"MAX", 2, "max">;
-def TMAReduxKindInc : I32EnumAttrCase<"INC", 3, "inc">;
-def TMAReduxKindDec : I32EnumAttrCase<"DEC", 4, "dec">;
-def TMAReduxKindAnd : I32EnumAttrCase<"AND", 5, "and">;
-def TMAReduxKindOr  : I32EnumAttrCase<"OR",  6, "or">;
-def TMAReduxKindXor : I32EnumAttrCase<"XOR", 7, "xor">;
-
-def TMAReduxKind : I32EnumAttr<"TMAReduxKind", "NVVM TMA redux kind",
-    [TMAReduxKindAdd, TMAReduxKindMax, TMAReduxKindMin,
-     TMAReduxKindInc, TMAReduxKindDec, TMAReduxKindAnd,
-     TMAReduxKindOr,  TMAReduxKindXor]> {
-  let genSpecializedAttr = 0;
+def TMAReduxKind : LLVM_SharedI32Enum<"TMAReduxKind", TMAReductionOp> {
   let cppNamespace = "::mlir::NVVM";
 }
 def TMAReduxKindAttr : EnumAttr<NVVM_Dialect, TMAReduxKind, "tma_redux_kind">;

@@ -305,6 +305,7 @@ tools.extend(
         "llvm-stress",
         "llvm-strings",
         "llvm-strip",
+        "llvm-min-tblgen",
         "llvm-tblgen",
         "llvm-readtapi",
         "llvm-undname",

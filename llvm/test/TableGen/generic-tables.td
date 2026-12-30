@@ -1,5 +1,6 @@
 // RUN: llvm-tblgen -gen-searchable-tables -I %p/../../include %s | FileCheck %s
 // RUN: not llvm-tblgen -gen-searchable-tables -I %p/../../include -DERROR1 %s 2>&1 | FileCheck --check-prefix=ERROR1 %s
+// RUN: not llvm-tblgen -gen-searchable-tables -I %p/../../include -DERROR_SCOPED_KEY %s 2>&1 | FileCheck --check-prefix=ERROR-SCOPED-KEY %s
 
 include "llvm/TableGen/SearchableTable.td"
 
@@ -16,6 +17,13 @@ include "llvm/TableGen/SearchableTable.td"
 // CHECK:   CBar
 // CHECK:   CBaz
 // CHECK:   CFoo
+// CHECK: }
+
+// CHECK-LABEL: #ifdef GET_ScopedValues_DECL
+// CHECK: enum class ScopedValues : uint8_t {
+// CHECK:   ScopedBar = 2,
+// CHECK:   ScopedBaz = 4,
+// CHECK:   ScopedFoo = 1,
 // CHECK: }
 
 // CHECK-LABEL: GET_ATable_DECL
@@ -91,6 +99,44 @@ def BValues : GenericEnum {
   let NameField = "Name";
   let ValueField = "Encoding";
 }
+
+class ScopedValue<string name, int value> {
+  string EnumName = name;
+  int EnumValue = value;
+}
+
+def ScopedFoo : ScopedValue<"ScopedFoo", 1>;
+def ScopedBar : ScopedValue<"ScopedBar", 2>;
+def ScopedBaz : ScopedValue<"ScopedBaz", 4>;
+
+def ScopedValues : GenericEnum {
+  let FilterClass = "ScopedValue";
+  let NameField = "EnumName";
+  let ValueField = "EnumValue";
+  let UnderlyingType = "uint8_t";
+  let Scoped = true;
+}
+
+class ScopedEntry<ScopedValue kind> {
+  ScopedValue Kind = kind;
+}
+
+def : ScopedEntry<ScopedFoo>;
+def : ScopedEntry<ScopedBar>;
+
+def ScopedTable : GenericTable {
+  let FilterClass = "ScopedEntry";
+  let Fields = ["Kind"];
+  string TypeOf_Kind = "ScopedValues";
+}
+
+#ifdef ERROR_SCOPED_KEY
+def lookupScopedEntryByKind : SearchIndex {
+  let Table = ScopedTable;
+  // ERROR-SCOPED-KEY: [[@LINE+1]]:7: error: key field 'Kind' has a scoped enum type, which is not supported
+  let Key = ["Kind"];
+}
+#endif // ERROR_SCOPED_KEY
 
 def BTable : GenericTable {
   let FilterClass = "BEntry";
@@ -320,3 +366,8 @@ def lookupGTableByVal : SearchIndex {
   let Table = GTable;
   let Key = ["Val"];
 }
+
+// CHECK-LABEL: GET_ScopedTable_IMPL
+// CHECK: constexpr ScopedEntry ScopedTable[] = {
+// CHECK:   { ScopedValues::ScopedFoo },
+// CHECK:   { ScopedValues::ScopedBar },
