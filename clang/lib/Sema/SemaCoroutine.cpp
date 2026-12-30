@@ -389,7 +389,7 @@ static ReadySuspendResumeResult buildCoawaitCalls(Sema &S, VarDecl *CoroPromise,
     // to bool.
     ExprResult Conv = S.PerformContextuallyConvertToBool(AwaitReady);
     if (Conv.isInvalid()) {
-      CallExpr *AwaitReadyCall = cast<CallExpr>(AwaitReady->IgnoreImplicit());
+      auto *AwaitReadyCall = cast<CallExpr>(AwaitReady->IgnoreImplicit());
       S.Diag(AwaitReadyCall->getDirectCallee()->getBeginLoc(),
              diag::note_await_ready_no_bool_conversion);
       S.Diag(Loc, diag::note_coroutine_promise_call_implicitly_required)
