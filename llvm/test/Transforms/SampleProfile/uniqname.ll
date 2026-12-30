@@ -6,6 +6,13 @@
 ; RUN: opt < %s -passes=sample-profile -sample-profile-file=%S/Inputs/uniqname.suffix.afdo -S | FileCheck %s
 ; RUN: opt < %s -passes=sample-profile -sample-profile-file=%S/Inputs/uniqname.nosuffix.afdo -S | FileCheck %s
 
+; Writing an MD5 ExtBinary profile from a string-named profile must preserve
+; the ".__uniq." suffix flag.
+; RUN: llvm-profdata merge --sample --extbinary --use-md5 %S/Inputs/uniqname.suffix.prof -o %t.md5.afdo
+; RUN: opt < %s -passes=sample-profile -sample-profile-file=%t.md5.afdo -S | FileCheck %s
+; RUN: llvm-profdata merge --sample --extbinary --use-md5 --md5-indexed-tables %S/Inputs/uniqname.suffix.prof -o %t.md5.idx.afdo
+; RUN: opt < %s -passes=sample-profile -sample-profile-file=%t.md5.idx.afdo -S | FileCheck %s
+
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
 

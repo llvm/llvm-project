@@ -1055,8 +1055,8 @@ std::error_code SampleProfileReaderExtBinaryBase::readOneSection(
     // UseMD5 means if THIS section uses MD5, ProfileIsMD5 means if the entire
     // profile uses MD5 for function name matching in IPO passes.
     ProfileIsMD5 = ProfileIsMD5 || UseMD5;
-    FunctionSamples::HasUniqSuffix =
-        hasSecFlag(Entry, SecNameTableFlags::SecFlagUniqSuffix);
+    HasUniqSuffix |= hasSecFlag(Entry, SecNameTableFlags::SecFlagUniqSuffix);
+    FunctionSamples::HasUniqSuffix = HasUniqSuffix;
     bool IsEytzinger = hasSecFlag(Entry, SecNameTableFlags::SecFlagEytzinger);
     if (std::error_code EC =
             readNameTableSec(UseMD5, FixedLengthMD5, IsEytzinger))

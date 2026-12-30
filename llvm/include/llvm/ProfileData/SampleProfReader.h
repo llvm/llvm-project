@@ -1226,6 +1226,9 @@ protected:
   /// The set containing the functions to use when compiling a module.
   DenseSet<StringRef> FuncsToUse;
 
+  /// Whether any name table section carries the SecFlagUniqSuffix flag.
+  bool HasUniqSuffix = false;
+
 public:
   SampleProfileReaderExtBinaryBase(std::unique_ptr<MemoryBuffer> B,
                                    LLVMContext &C, SampleProfileFormat Format)
@@ -1241,6 +1244,7 @@ public:
   /// Get the total size of header and all sections.
   uint64_t getFileSize();
   bool dumpSectionInfo(raw_ostream &OS = dbgs()) override;
+  bool hasUniqSuffix() override { return HasUniqSuffix; }
   /// Return whether the section table contains a composite profile section.
   bool hasCompositeProfileSection() const override {
     for (const auto &Entry : SecHdrTable)

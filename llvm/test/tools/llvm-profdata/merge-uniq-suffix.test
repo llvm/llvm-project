@@ -1,0 +1,40 @@
+Verify that the ".__uniq." suffix flag is preserved for MD5 profiles and not
+left stale when filtering out all suffixed functions.
+
+RUN: rm -rf %t && split-file %s %t
+
+; String -> MD5.
+RUN: llvm-profdata merge --sample --extbinary --use-md5 %t/uniq.proftext -o %t/uniq.md5.afdo
+RUN: llvm-profdata show --sample --show-sec-info-only %t/uniq.md5.afdo | FileCheck %s --check-prefix=MD5FLAGS
+MD5FLAGS: NameTableSection {{.*}} Flags: {fixlenmd5,uniq}
+
+; String -> indexed MD5.
+RUN: llvm-profdata merge --sample --extbinary --use-md5 --md5-indexed-tables %t/uniq.proftext -o %t/uniq.md5.idx.afdo
+RUN: llvm-profdata show --sample --show-sec-info-only %t/uniq.md5.idx.afdo | FileCheck %s --check-prefix=MD5IDXFLAGS
+MD5IDXFLAGS: NameTableSection {{.*}} Flags: {eytzinger,fixlenmd5,uniq}
+
+; MD5 -> MD5 re-merge.
+RUN: llvm-profdata merge --sample --extbinary --use-md5 %t/uniq.md5.afdo -o %t/uniq.md5.merged.afdo
+RUN: llvm-profdata show --sample --show-sec-info-only %t/uniq.md5.merged.afdo | FileCheck %s --check-prefix=MD5FLAGS
+
+; Filtering out ".__uniq." from a string ExtBinary profile drops the flag.
+RUN: llvm-profdata merge --sample --extbinary %t/uniq.proftext -o %t/uniq.afdo
+RUN: llvm-profdata show --sample --show-sec-info-only %t/uniq.afdo | FileCheck %s --check-prefix=STRINGSFLAGS
+STRINGSFLAGS: NameTableSection {{.*}} Flags: {uniq}
+RUN: llvm-profdata merge --sample --extbinary --function="^bar$" %t/uniq.afdo -o %t/filtered.afdo
+RUN: llvm-profdata show --sample --show-sec-info-only %t/filtered.afdo | FileCheck %s --check-prefix=FILTEREDSTRINGFLAGS
+FILTEREDSTRINGFLAGS: NameTableSection {{.*}} Flags: {}
+RUN: llvm-profdata merge --sample --extbinary --use-md5 --function="^bar$" %t/uniq.afdo -o %t/filtered.md5.afdo
+RUN: llvm-profdata show --sample --show-sec-info-only %t/filtered.md5.afdo | FileCheck %s --check-prefix=FILTEREDMD5FLAGS
+FILTEREDMD5FLAGS: NameTableSection {{.*}} Flags: {fixlenmd5}
+
+; Mixed MD5 merge preserves the flag if any input has it.
+RUN: llvm-profdata merge --sample --extbinary --use-md5 %t/uniq.md5.afdo %t/filtered.md5.afdo -o %t/mixed.md5.afdo
+RUN: llvm-profdata show --sample --show-sec-info-only %t/mixed.md5.afdo | FileCheck %s --check-prefix=MD5FLAGS
+
+;--- uniq.proftext
+foo.__uniq.123:100:10
+ 1: 10
+
+bar:200:20
+ 1: 20
