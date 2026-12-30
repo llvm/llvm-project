@@ -133,7 +133,7 @@ dependencies on LLVM CodeGen or MC layers.
 
 `AMDGPUStaticSimulator`, in `AMDGPUStaticSimulator.h` and
 `AMDGPUStaticSimulator.cpp`, is a MachineFunction pass added after
-branch relaxation in `GCNPassConfig::addPreEmitPass()` when
+branch relaxation in `AMDGPUPassConfig::addPreEmitPass()` when
 `-amdgpu-enable-static-simulator` is set. For each function it:
 1. skips subtargets without `hasGFX1250Insts()`
 2. warns when expert scheduling mode is not enabled
