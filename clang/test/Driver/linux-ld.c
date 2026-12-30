@@ -1644,6 +1644,8 @@
 // RUN:   | FileCheck --check-prefix=CHECK-MUSL-X86_64 %s
 // RUN: %clang -### %s --target=amd64-pc-linux-musl 2>&1 | \
 // RUN:   FileCheck --check-prefix=CHECK-MUSL-X86_64 %s
+// RUN: %clang -### %s --target=x86_64h-pc-linux-musl 2>&1 | \
+// RUN:   FileCheck --check-prefix=CHECK-MUSL-X86_64 %s
 // RUN: %clang -### %s -no-pie 2>&1 \
 // RUN:     --target=mips-pc-linux-musl \
 // RUN:   | FileCheck --check-prefix=CHECK-MUSL-MIPS %s

@@ -569,7 +569,7 @@ void Linux::addClangTargetOptions(const llvm::opt::ArgList &DriverArgs,
 static StringRef getMuslArchName(const llvm::Triple &Triple) {
   StringRef Name = Triple.getArchName();
   return llvm::StringSwitch<StringRef>(Name)
-      .Case("amd64", "x86_64")
+      .Cases({"amd64", "x86_64h"}, "x86_64")
       .Case("arm64", "aarch64")
       .Case("ppc64", "powerpc64")
       .Case("ppc64le", "powerpc64le")
