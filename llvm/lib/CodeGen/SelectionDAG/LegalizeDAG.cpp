@@ -1556,14 +1556,17 @@ SDValue SelectionDAGLegalize::ExpandExtractFromVectorThroughStack(SDValue Op) {
   SDValue NewLoad;
   Align StoreAlign = cast<StoreSDNode>(Ch)->getAlign();
 
+  // The load must use the address space of the store it reads from.
+  MachinePointerInfo PtrInfo(cast<StoreSDNode>(Ch)->getAddressSpace());
+
   if (Op.getValueType().isVector()) {
     Align SubVecAlign = std::min(
         StoreAlign, DAG.getDataLayout().getPrefTypeAlign(
                         Op.getValueType().getTypeForEVT(*DAG.getContext())));
     StackPtr = TLI.getVectorSubVecPointer(DAG, StackPtr, VecVT,
                                           Op.getValueType(), Idx);
-    NewLoad = DAG.getLoad(Op.getValueType(), dl, Ch, StackPtr,
-                          MachinePointerInfo(), SubVecAlign);
+    NewLoad = DAG.getLoad(Op.getValueType(), dl, Ch, StackPtr, PtrInfo,
+                          SubVecAlign);
   } else {
     // The element is at a multiple of its size from the start of the vector,
     // so its address is only as aligned as the element is big. The result
@@ -1574,7 +1577,7 @@ SDValue SelectionDAGLegalize::ExpandExtractFromVectorThroughStack(SDValue Op) {
         commonAlignment(StoreAlign, EltVT.getFixedSizeInBits() / 8);
     StackPtr = TLI.getVectorElementPointer(DAG, StackPtr, VecVT, Idx);
     NewLoad = DAG.getExtLoad(ISD::EXTLOAD, dl, Op.getValueType(), Ch, StackPtr,
-                             MachinePointerInfo(), EltVT, EltAlign);
+                             PtrInfo, EltVT, EltAlign);
   }
 
   // Replace the chain going out of the store, by the one out of the load.
