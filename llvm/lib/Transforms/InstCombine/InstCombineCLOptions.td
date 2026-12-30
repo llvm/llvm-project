@@ -22,6 +22,8 @@ defm : ValueField<"instcombine-guard-widening-window", "unsigned", "3",
 // delete stores to the alloca, leading to misleading and inaccurate debug
 // information. This flag can be removed when those passes are fixed.
 defm : BoolField<"instcombine-lower-dbg-declare", "true", "">;
+defm : ValueField<"instcombine-max-alloca-group-size", "unsigned", "16",
+  "Maximum number of allocas copied into each other to check together in alloc-site removability analysis">;
 defm : ValueField<"instcombine-max-allocsite-removable-users", "unsigned", "2048",
   "Maximum number of users to visit in alloc-site removability analysis">;
 defm : ValueField<"instcombine-max-copied-from-constant-users", "unsigned", "300",
