@@ -197,19 +197,20 @@ define i16 @crc16.be.tc8.misalign(i8 %msg, i16 %checksum) {
 ; ALL-NEXT:    br label %[[LOOP:.*]]
 ; ALL:       [[LOOP]]:
 ; ALL-NEXT:    [[IV:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; ALL-NEXT:    [[CRC2:%.*]] = phi i16 [ [[CHECKSUM]], %[[ENTRY]] ], [ [[CRC_NEXT3:%.*]], %[[LOOP]] ]
-; ALL-NEXT:    [[INDEXER_HI:%.*]] = lshr i16 [[CRC2]], 8
+; ALL-NEXT:    [[INDEXER_HI:%.*]] = phi i16 [ [[CHECKSUM]], %[[ENTRY]] ], [ [[CRC_NEXT:%.*]], %[[LOOP]] ]
+; ALL-NEXT:    [[DATA:%.*]] = phi i8 [ [[MSG]], %[[ENTRY]] ], [ [[DATA_NEXT:%.*]], %[[LOOP]] ]
 ; ALL-NEXT:    [[INDEXER_HI_LO_BYTE:%.*]] = trunc i16 [[INDEXER_HI]] to i8
-; ALL-NEXT:    [[INDEXER_EXT:%.*]] = zext i8 [[INDEXER_HI_LO_BYTE]] to i64
-; ALL-NEXT:    [[TBL_PTRADD:%.*]] = getelementptr inbounds [2 x i8], ptr @.crctable.4, i64 [[INDEXER_EXT]]
-; ALL-NEXT:    [[TBL_LD:%.*]] = load i16, ptr [[TBL_PTRADD]], align 2
-; ALL-NEXT:    [[CRC_BE_SHIFT:%.*]] = shl i16 [[CRC2]], 8
-; ALL-NEXT:    [[CRC_NEXT3]] = xor i16 [[CRC_BE_SHIFT]], [[TBL_LD]]
+; ALL-NEXT:    [[XOR_DATA_CRC:%.*]] = xor i8 [[DATA]], [[INDEXER_HI_LO_BYTE]]
+; ALL-NEXT:    [[DATA_NEXT]] = shl i8 [[DATA]], 1
+; ALL-NEXT:    [[CHECK_SB:%.*]] = icmp sge i8 [[XOR_DATA_CRC]], 0
+; ALL-NEXT:    [[CRC_SHL:%.*]] = shl i16 [[INDEXER_HI]], 1
+; ALL-NEXT:    [[XOR:%.*]] = xor i16 [[CRC_SHL]], 4129
+; ALL-NEXT:    [[CRC_NEXT]] = select i1 [[CHECK_SB]], i16 [[CRC_SHL]], i16 [[XOR]]
 ; ALL-NEXT:    [[IV_NEXT]] = add nuw nsw i8 [[IV]], 1
-; ALL-NEXT:    [[EXIT_COND1:%.*]] = icmp ne i8 [[IV]], 0
+; ALL-NEXT:    [[EXIT_COND1:%.*]] = icmp samesign ult i8 [[IV]], 7
 ; ALL-NEXT:    br i1 [[EXIT_COND1]], label %[[LOOP]], label %[[EXIT:.*]]
 ; ALL:       [[EXIT]]:
-; ALL-NEXT:    [[CRC_NEXT_LCSSA:%.*]] = phi i16 [ [[CRC_NEXT3]], %[[LOOP]] ]
+; ALL-NEXT:    [[CRC_NEXT_LCSSA:%.*]] = phi i16 [ [[CRC_NEXT]], %[[LOOP]] ]
 ; ALL-NEXT:    ret i16 [[CRC_NEXT_LCSSA]]
 ;
 entry:
@@ -249,7 +250,7 @@ define i8 @crc8.be.tc16.misalign(i16 %msg, i8 %checksum) {
 ; ALL-NEXT:    [[CRC_DATA_INDEXER:%.*]] = xor i16 [[DATA_INDEXER]], [[CRC_INDEXER_CAST]]
 ; ALL-NEXT:    [[INDEXER_HI_LO_BYTE:%.*]] = trunc i16 [[CRC_DATA_INDEXER]] to i8
 ; ALL-NEXT:    [[INDEXER_EXT:%.*]] = zext i8 [[INDEXER_HI_LO_BYTE]] to i64
-; ALL-NEXT:    [[TBL_PTRADD:%.*]] = getelementptr inbounds i8, ptr @.crctable.5, i64 [[INDEXER_EXT]]
+; ALL-NEXT:    [[TBL_PTRADD:%.*]] = getelementptr inbounds i8, ptr @.crctable.4, i64 [[INDEXER_EXT]]
 ; ALL-NEXT:    [[TBL_LD]] = load i8, ptr [[TBL_PTRADD]], align 1
 ; ALL-NEXT:    [[IV_NEXT]] = add nuw nsw i8 [[IV]], 1
 ; ALL-NEXT:    [[EXIT_COND1:%.*]] = icmp ne i8 [[IV]], 1
@@ -295,7 +296,7 @@ define i8 @crc8.be.tc8.data16.misalign(i16 %msg, i8 %checksum) {
 ; ALL-NEXT:    [[CRC_DATA_INDEXER:%.*]] = xor i16 [[DATA_INDEXER]], [[CRC_INDEXER_CAST]]
 ; ALL-NEXT:    [[INDEXER_HI_LO_BYTE:%.*]] = trunc i16 [[CRC_DATA_INDEXER]] to i8
 ; ALL-NEXT:    [[INDEXER_EXT:%.*]] = zext i8 [[INDEXER_HI_LO_BYTE]] to i64
-; ALL-NEXT:    [[TBL_PTRADD:%.*]] = getelementptr inbounds i8, ptr @.crctable.6, i64 [[INDEXER_EXT]]
+; ALL-NEXT:    [[TBL_PTRADD:%.*]] = getelementptr inbounds i8, ptr @.crctable.5, i64 [[INDEXER_EXT]]
 ; ALL-NEXT:    [[TBL_LD]] = load i8, ptr [[TBL_PTRADD]], align 1
 ; ALL-NEXT:    [[IV_NEXT]] = add nuw nsw i8 [[IV]], 1
 ; ALL-NEXT:    [[EXIT_COND1:%.*]] = icmp ne i8 [[IV]], 0
@@ -340,7 +341,7 @@ define i32 @crc32.le.tc8.data32(i32 %checksum, i32 %msg) {
 ; ALL-NEXT:    [[CRC_DATA_INDEXER:%.*]] = xor i32 [[DATA_INDEXER]], [[CRC2]]
 ; ALL-NEXT:    [[INDEXER_LO:%.*]] = trunc i32 [[CRC_DATA_INDEXER]] to i8
 ; ALL-NEXT:    [[INDEXER_EXT:%.*]] = zext i8 [[INDEXER_LO]] to i64
-; ALL-NEXT:    [[TBL_PTRADD:%.*]] = getelementptr inbounds [4 x i8], ptr @.crctable.7, i64 [[INDEXER_EXT]]
+; ALL-NEXT:    [[TBL_PTRADD:%.*]] = getelementptr inbounds [4 x i8], ptr @.crctable.6, i64 [[INDEXER_EXT]]
 ; ALL-NEXT:    [[TBL_LD:%.*]] = load i32, ptr [[TBL_PTRADD]], align 4
 ; ALL-NEXT:    [[CRC_LE_SHIFT:%.*]] = lshr i32 [[CRC2]], 8
 ; ALL-NEXT:    [[CRC_NEXT3]] = xor i32 [[CRC_LE_SHIFT]], [[TBL_LD]]
@@ -388,7 +389,7 @@ define i8 @crc8.le.tc8.data32(i8 %checksum, i32 %msg) {
 ; ALL-NEXT:    [[CRC_DATA_INDEXER:%.*]] = xor i32 [[DATA_INDEXER]], [[CRC_INDEXER_CAST]]
 ; ALL-NEXT:    [[INDEXER_LO:%.*]] = trunc i32 [[CRC_DATA_INDEXER]] to i8
 ; ALL-NEXT:    [[INDEXER_EXT:%.*]] = zext i8 [[INDEXER_LO]] to i64
-; ALL-NEXT:    [[TBL_PTRADD:%.*]] = getelementptr inbounds i8, ptr @.crctable.8, i64 [[INDEXER_EXT]]
+; ALL-NEXT:    [[TBL_PTRADD:%.*]] = getelementptr inbounds i8, ptr @.crctable.7, i64 [[INDEXER_EXT]]
 ; ALL-NEXT:    [[TBL_LD]] = load i8, ptr [[TBL_PTRADD]], align 1
 ; ALL-NEXT:    [[IV_NEXT]] = add nuw nsw i8 [[IV]], 1
 ; ALL-NEXT:    [[EXIT_COND1:%.*]] = icmp ne i8 [[IV]], 0
@@ -434,7 +435,7 @@ define i32 @crc32.le.tc32(i32 %checksum, i32 %msg) {
 ; NOAES-NEXT:    [[CRC_DATA_INDEXER:%.*]] = xor i32 [[DATA_INDEXER]], [[CRC2]]
 ; NOAES-NEXT:    [[INDEXER_LO:%.*]] = trunc i32 [[CRC_DATA_INDEXER]] to i8
 ; NOAES-NEXT:    [[INDEXER_EXT:%.*]] = zext i8 [[INDEXER_LO]] to i64
-; NOAES-NEXT:    [[TBL_PTRADD:%.*]] = getelementptr inbounds [4 x i8], ptr @.crctable.9, i64 [[INDEXER_EXT]]
+; NOAES-NEXT:    [[TBL_PTRADD:%.*]] = getelementptr inbounds [4 x i8], ptr @.crctable.8, i64 [[INDEXER_EXT]]
 ; NOAES-NEXT:    [[TBL_LD:%.*]] = load i32, ptr [[TBL_PTRADD]], align 4
 ; NOAES-NEXT:    [[CRC_LE_SHIFT:%.*]] = lshr i32 [[CRC2]], 8
 ; NOAES-NEXT:    [[CRC_NEXT3]] = xor i32 [[CRC_LE_SHIFT]], [[TBL_LD]]
@@ -499,7 +500,7 @@ define i64 @crc64.le.tc64(i64 %checksum, i64 %msg) {
 ; NOAES-NEXT:    [[CRC_DATA_INDEXER:%.*]] = xor i64 [[DATA_INDEXER]], [[CRC2]]
 ; NOAES-NEXT:    [[INDEXER_LO:%.*]] = trunc i64 [[CRC_DATA_INDEXER]] to i8
 ; NOAES-NEXT:    [[INDEXER_EXT:%.*]] = zext i8 [[INDEXER_LO]] to i64
-; NOAES-NEXT:    [[TBL_PTRADD:%.*]] = getelementptr inbounds [8 x i8], ptr @.crctable.10, i64 [[INDEXER_EXT]]
+; NOAES-NEXT:    [[TBL_PTRADD:%.*]] = getelementptr inbounds [8 x i8], ptr @.crctable.9, i64 [[INDEXER_EXT]]
 ; NOAES-NEXT:    [[TBL_LD:%.*]] = load i64, ptr [[TBL_PTRADD]], align 8
 ; NOAES-NEXT:    [[CRC_LE_SHIFT:%.*]] = lshr i64 [[CRC2]], 8
 ; NOAES-NEXT:    [[CRC_NEXT3]] = xor i64 [[CRC_LE_SHIFT]], [[TBL_LD]]

@@ -198,6 +198,13 @@ isSignificantBitCheckWellFormed(const RecurrenceInfo &ConditionalRecurrence,
 
   KnownBits KnownR = KnownBits::makeConstant(*R);
   unsigned BW = KnownR.getBitWidth();
+
+  // In the big-endian case, the sign bit of the XOR must be the most
+  // significant bit of the CRC.
+  if (IsBigEndian &&
+      BW != ConditionalRecurrence.Phi->getType()->getIntegerBitWidth())
+    return false;
+
   auto RCR = ConstantRange::fromKnownBits(KnownR, false);
   auto AllowedByR = ConstantRange::makeAllowedICmpRegion(Pred, RCR);
   ConstantRange CheckAllowedByR(APInt::getZero(BW),
