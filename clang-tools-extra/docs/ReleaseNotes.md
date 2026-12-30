@@ -254,6 +254,11 @@ infrastructure are described first, followed by tool-specific sections.
   emitting empty notes for type aliases when {option}`ModelImplicitConversions`
   is enabled.
 
+- Improved {doc}`bugprone-exception-escape
+  <clang-tidy/checks/bugprone/exception-escape>` check by adding the
+  {option}`IgnoreBadAlloc`. When set to `false`, `new` expressions that may
+  throw `std::bad_alloc` are diagnosed.
+
 - Improved {doc}`bugprone-implicit-widening-of-multiplication-result
   <clang-tidy/checks/bugprone/implicit-widening-of-multiplication-result>` check
   by suggesting a wider type of the same signedness as the original operands,

@@ -75,6 +75,15 @@ example value for this parameter can be `WinMain` which adds function
 not throw. Default value is an empty string.
 ```
 
+```{option} IgnoreBadAlloc
+When `true`, `std::bad_alloc` that may be thrown by `new` expressions is
+ignored. When `false`, a `new` expression that uses a potentially throwing
+allocation function is reported if it is in a function that should not
+throw and is not handled by a matching `catch` clause. Non-throwing forms
+such as `new (std::nothrow)` and placement `new` are never reported.
+Default value is `true`.
+```
+
 ```{option} IgnoredExceptions
 Comma separated list containing type names which are not counted as thrown
 exceptions in the check. Default value is an empty string.
