@@ -1569,6 +1569,7 @@ SDValue SelectionDAGLegalize::ExpandExtractFromVectorThroughStack(SDValue Op) {
     // so its address is only as aligned as the element is big. The result
     // type can be wider than the element and says nothing about that.
     EVT EltVT = VecVT.getVectorElementType();
+    assert((EltVT.getFixedSizeInBits() % 8) == 0 && "illegal element type");
     Align EltAlign =
         commonAlignment(StoreAlign, EltVT.getFixedSizeInBits() / 8);
     StackPtr = TLI.getVectorElementPointer(DAG, StackPtr, VecVT, Idx);
