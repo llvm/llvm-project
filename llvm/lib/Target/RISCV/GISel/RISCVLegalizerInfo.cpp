@@ -197,7 +197,12 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .customIf(typeIsLegalBoolVec(1, BoolVecTys, ST))
       .maxScalar(0, sXLen);
 
-  getActionDefinitionsBuilder(G_TRUNC).alwaysLegal();
+  getActionDefinitionsBuilder(G_TRUNC)
+      .customIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                    typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST)))
+      .customIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
+                    typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST)))
+      .alwaysLegal();
 
   {
     LegalityPredicate ValidSextInRegWidth = all(sizeIs(0, 64), immIs(0, 32));
@@ -560,7 +565,8 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
         .widenScalarToNextPow2(0)
         .clampScalar(0, sXLen, sDoubleXLen);
 
-    getActionDefinitionsBuilder({G_SMULH, G_UMULH}).lowerFor({sXLen});
+    getActionDefinitionsBuilder({G_SMULH, G_UMULH})
+        .lowerIf(scalarNarrowerThan(0, XLen + 1));
 
     getActionDefinitionsBuilder({G_SMULO, G_UMULO})
         .minScalar(0, sXLen)
@@ -765,6 +771,21 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
     return IntSize == FPSize || IntSize == 2 * FPSize || 2 * IntSize == FPSize;
   };
 
+  // Integer elements less than half the FP width are converted to half the FP
+  // width with vfncvt.rtz first, and then truncated.
+  LegalityPredicate FPToINarrowVecPred = [=](const LegalityQuery &Query) {
+    unsigned IntSize = Query.Types[0].getScalarSizeInBits();
+    unsigned FPSize = Query.Types[1].getScalarSizeInBits();
+    return 2 * IntSize < FPSize;
+  };
+
+  // Masks are converted to half the FP width and compared with zero.
+  LegalityPredicate FPToIMaskVecPred = [=, &ST](const LegalityQuery &Query) {
+    LLT FPEltTy = Query.Types[1].getElementType();
+    return (FPEltTy == f16 && ST.hasVInstructionsF16()) || FPEltTy == f32 ||
+           FPEltTy == f64;
+  };
+
   getActionDefinitionsBuilder({G_FPTOSI, G_FPTOUI})
       .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
                    typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST), FPToIVecPred))
@@ -772,6 +793,20 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
                          typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
                          ZvfhminF16VecPred),
                      changeElementTo(1, f32))
+      .widenScalarIf(
+          all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+              typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST), FPToINarrowVecPred),
+          [=](const LegalityQuery &Query) {
+            LLT IntTy = LLT::integer(Query.Types[1].getScalarSizeInBits() / 2);
+            return std::make_pair(0u, Query.Types[0].changeElementType(IntTy));
+          })
+      // widenScalarIf would add a vand to test the low bit when truncating the
+      // widened result to i1.
+      // FIXME: SelectionDAG avoids the vand with an AssertSExt or AssertZExt on
+      // the widened result. Do the same and use widenScalarIf.
+      .customIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
+                    typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
+                    FPToIMaskVecPred))
       .legalFor(ST.hasStdExtF(), {{sXLen, f32}})
       .legalFor(ST.hasStdExtD(), {{sXLen, f64}})
       .legalFor(ST.hasStdExtZfh(), {{sXLen, f16}})
@@ -2069,6 +2104,60 @@ bool RISCVLegalizerInfo::legalizeFPExtTrunc(MachineInstr &MI,
   return true;
 }
 
+bool RISCVLegalizerInfo::legalizeVecTrunc(MachineInstr &MI,
+                                          MachineIRBuilder &MIB) const {
+  MachineRegisterInfo &MRI = *MIB.getMRI();
+  Register Dst = MI.getOperand(0).getReg();
+  Register Src = MI.getOperand(1).getReg();
+  LLT DstTy = MRI.getType(Dst);
+  LLT SrcTy = MRI.getType(Src);
+
+  // Truncate to i1 by testing the low bit, as SelectionDAG does.
+  if (DstTy.getScalarSizeInBits() == 1) {
+    auto One = MIB.buildConstant(SrcTy, 1);
+    auto And = MIB.buildAnd(SrcTy, Src, One);
+    auto Zero = MIB.buildConstant(SrcTy, 0);
+    MIB.buildICmp(CmpInst::ICMP_NE, Dst, And, Zero);
+    MI.eraseFromParent();
+    return true;
+  }
+
+  // Use an all-ones mask and VLMAX, as SelectionDAG does.
+  auto [Mask, VL] = buildDefaultVLOps(DstTy, MIB, MRI);
+
+  // vnsrl.wi halves the element width, so truncate in steps.
+  unsigned DstBits = DstTy.getScalarSizeInBits();
+  for (unsigned Bits = SrcTy.getScalarSizeInBits() / 2; Bits > DstBits;
+       Bits /= 2) {
+    LLT MidTy = DstTy.changeElementType(LLT::integer(Bits));
+    Src = MIB.buildInstr(RISCV::G_TRUNC_VECTOR_VL, {MidTy}, {Src, Mask, VL})
+              .getReg(0);
+  }
+  MIB.buildInstr(RISCV::G_TRUNC_VECTOR_VL, {Dst}, {Src, Mask, VL});
+
+  MI.eraseFromParent();
+  return true;
+}
+
+bool RISCVLegalizerInfo::legalizeFPToIMask(MachineInstr &MI,
+                                           MachineIRBuilder &MIB) const {
+  MachineRegisterInfo &MRI = *MIB.getMRI();
+  Register Dst = MI.getOperand(0).getReg();
+  Register Src = MI.getOperand(1).getReg();
+  LLT SrcTy = MRI.getType(Src);
+
+  // Results other than 0 and 1 (or -1) are poison, so compare with zero
+  // without testing the low bit.
+  LLT IntTy =
+      SrcTy.changeElementType(LLT::integer(SrcTy.getScalarSizeInBits() / 2));
+  auto Conv = MIB.buildInstr(MI.getOpcode(), {IntTy}, {Src});
+  auto Zero = MIB.buildConstant(IntTy, 0);
+  MIB.buildICmp(CmpInst::ICMP_NE, Dst, Conv, Zero);
+
+  MI.eraseFromParent();
+  return true;
+}
+
 bool RISCVLegalizerInfo::legalizeInsertSubvector(MachineInstr &MI,
                                                  LegalizerHelper &Helper,
                                                  MachineIRBuilder &MIB) const {
@@ -2431,6 +2520,8 @@ bool RISCVLegalizerInfo::legalizeCustom(
   }
   case TargetOpcode::G_FPTOSI:
   case TargetOpcode::G_FPTOUI: {
+    if (MRI.getType(MI.getOperand(0).getReg()).isVector())
+      return legalizeFPToIMask(MI, MIRBuilder);
     Helper.Observer.changingInstr(MI);
     Helper.widenScalarDst(MI, iXLen);
     MI.setDesc(MIRBuilder.getTII().get(getRISCVWOpcode(MI.getOpcode())));
@@ -2539,6 +2630,8 @@ bool RISCVLegalizerInfo::legalizeCustom(
   case TargetOpcode::G_FPEXT:
   case TargetOpcode::G_FPTRUNC:
     return legalizeFPExtTrunc(MI, MIRBuilder);
+  case TargetOpcode::G_TRUNC:
+    return legalizeVecTrunc(MI, MIRBuilder);
   case TargetOpcode::G_BITREVERSE:
     return legalizeBitreverse(MI, MIRBuilder);
   case TargetOpcode::G_LOAD:

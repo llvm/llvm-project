@@ -20,6 +20,9 @@
 #include "llvm/Analysis/StaticDataProfileInfo.h"
 #include "llvm/CodeGen/AsmPrinter.h"
 #include "llvm/CodeGen/AsmPrinterAnalysis.h"
+#include "llvm/CodeGen/BBSections.h"
+#include "llvm/CodeGen/BasicBlockPathCloning.h"
+#include "llvm/CodeGen/BasicBlockSectionsProfileReader.h"
 #include "llvm/CodeGen/BranchFoldingPass.h"
 #include "llvm/CodeGen/CFIFixup.h"
 #include "llvm/CodeGen/CodeGenPrepare.h"
@@ -41,6 +44,7 @@
 #include "llvm/CodeGen/IndirectBrExpand.h"
 #include "llvm/CodeGen/InitUndef.h"
 #include "llvm/CodeGen/InlineAsmPrepare.h"
+#include "llvm/CodeGen/InsertCodePrefetch.h"
 #include "llvm/CodeGen/InterleavedAccess.h"
 #include "llvm/CodeGen/InterleavedLoadCombine.h"
 #include "llvm/CodeGen/LiveDebugValuesPass.h"
@@ -49,6 +53,7 @@
 #include "llvm/CodeGen/LowerEmuTLS.h"
 #include "llvm/CodeGen/MIRFSDiscriminator.h"
 #include "llvm/CodeGen/MIRPrinter.h"
+#include "llvm/CodeGen/MachineBlockHashInfo.h"
 #include "llvm/CodeGen/MachineBlockPlacement.h"
 #include "llvm/CodeGen/MachineCSE.h"
 #include "llvm/CodeGen/MachineCopyPropagation.h"
@@ -165,9 +170,14 @@ CodeGenPassBuilder::CodeGenPassBuilder(TargetMachine &TM,
     // If not explicitly specified, use target default.
     TM.Options.EnableIPRA |= TM.useIPRA();
   }
+  if (TM.Options.EnableIPRA)
+    Opt.RequiresCodeGenSCCOrder = true;
 
   if (Opt.EnableGlobalISelAbort)
     TM.Options.GlobalISelAbort = *Opt.EnableGlobalISelAbort;
+
+  if (Opt.FunctionSplitting)
+    TM.Options.FunctionSplitting = *Opt.FunctionSplitting;
 
   if (Opt.EnableRegAllocFastTied != cl::boolOrDefault::BOU_UNSET)
     TM.setEnableTiedFastRegAlloc(Opt.EnableRegAllocFastTied ==
@@ -307,6 +317,10 @@ Error CodeGenPassBuilder::buildPipelineImpl(
   if (Opt.SplitStaticData || TM.Options.EnableStaticDataPartitioning)
     addModulePass(RequireAnalysisPass<StaticDataProfileInfoAnalysis, Module>(),
                   PMW, /*Force=*/true);
+  if (TM.getBBSectionsType() == llvm::BasicBlockSection::List)
+    addModulePass(
+        RequireAnalysisPass<BasicBlockSectionsProfileReaderAnalysis, Module>(),
+        PMW, /*Force=*/true);
   addISelPasses(PMW);
   flushFPMsToMPM(PMW);
 
@@ -438,13 +452,14 @@ void CodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   if (getOptLevel() != CodeGenOptLevel::None && !Opt.DisableLSR) {
     // These passes do not use MSSA.
     LoopPassManager LPM;
-    LPM.addPass(CanonicalizeFreezeInLoopsPass());
-    LPM.addPass(LoopStrengthReducePass());
+    addLoopPass(CanonicalizeFreezeInLoopsPass(), LPM);
+    addLoopPass(LoopStrengthReducePass(), LPM);
     if (Opt.EnableLoopTermFold)
-      LPM.addPass(LoopTermFoldPass());
-    addFunctionPass(createFunctionToLoopPassAdaptor(std::move(LPM),
-                                                    /*UseMemorySSA=*/false),
-                    PMW);
+      addLoopPass(LoopTermFoldPass(), LPM);
+    if (!LPM.isEmpty())
+      addFunctionPass(createFunctionToLoopPassAdaptor(std::move(LPM),
+                                                      /*UseMemorySSA=*/false),
+                      PMW, /*Force=*/true);
   }
 
   // Run GC lowering passes for builtin collectors
@@ -460,8 +475,10 @@ void CodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   // For MachO, lower @llvm.global_dtors into @llvm.global_ctors with
   // __cxa_atexit() calls to avoid emitting the deprecated __mod_term_func.
   if (TM.getTargetTriple().isOSBinFormatMachO() &&
-      !Opt.DisableAtExitBasedGlobalDtorLowering)
+      !Opt.DisableAtExitBasedGlobalDtorLowering) {
+    flushFPMsToMPM(PMW);
     addModulePass(LowerGlobalDtorsPass(), PMW);
+  }
 
   // Make sure that no unreachable blocks are instruction selected.
   addFunctionPass(UnreachableBlockElimPass(), PMW);
@@ -562,8 +579,10 @@ void CodeGenPassBuilder::addCodeGenPrepare(PassManagerWrapper &PMW) {
 void CodeGenPassBuilder::addISelPrepare(PassManagerWrapper &PMW) {
   addPreISel(PMW);
 
-  if (Opt.RequiresCodeGenSCCOrder && !AddInCGSCCOrder)
+  if (Opt.RequiresCodeGenSCCOrder && !AddInCGSCCOrder) {
+    flushFPMsToMPM(PMW);
     requireCGSCCOrder(PMW);
+  }
 
   addFunctionPass(InlineAsmPreparePass(), PMW);
   // Add both the safe stack and the stack protection passes: each of them will
@@ -816,6 +835,25 @@ Error CodeGenPassBuilder::addMachinePasses(PassManagerWrapper &PMW) {
     addMachineFunctionPass(StaticDataSplitterPass(), PMW);
     flushFPMsToMPM(PMW);
     addModulePass(StaticDataAnnoatorPass(), PMW);
+  }
+
+  const bool SplitFunctionsWithPGO =
+      TM.Options.FunctionSplitting == FunctionSplittingMode::All;
+  const bool RunBBSections =
+      TM.getBBSectionsType() != llvm::BasicBlockSection::None ||
+      SplitFunctionsWithPGO;
+  if ((RunBBSections || TM.Options.BBAddrMap) && shouldEmitBBHash())
+    addMachineFunctionPass(
+        RequireAnalysisPass<MachineBlockHashInfoAnalysis, MachineFunction>(),
+        PMW);
+  if (RunBBSections) {
+    if (TM.getBBSectionsType() == llvm::BasicBlockSection::List) {
+      if (!Opt.BasicBlockSectionMatchInfer || Opt.PropellerMatchBBID)
+        addMachineFunctionPass(BasicBlockPathCloningPass(), PMW);
+      if (!Opt.BasicBlockSectionMatchInfer)
+        addMachineFunctionPass(InsertCodePrefetchPass(), PMW);
+    }
+    addMachineFunctionPass(BBSectionsPass(SplitFunctionsWithPGO), PMW);
   }
 
   addPostBBSections(PMW);

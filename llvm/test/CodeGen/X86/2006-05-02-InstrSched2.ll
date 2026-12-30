@@ -1,7 +1,8 @@
 ; REQUIRES: asserts
-; RUN: llc < %s -mtriple=i686-- -stats  2>&1 | \
-; RUN:   grep asm-printer | grep 13
+; RUN: llc < %s -mtriple=i686-- -stats  2>&1 | FileCheck %s
 
+; CHECK-LABEL: _ZN9__gnu_cxx9hashtableISt4pairIKPKciES3_NS_4hashIS3_EESt10_Select1stIS5_E5eqstrSaIiEE14find_or_insertERKS5__cond_true456.i:
+; CHECK: 13{{.*}}asm-printer
 define void @_ZN9__gnu_cxx9hashtableISt4pairIKPKciES3_NS_4hashIS3_EESt10_Select1stIS5_E5eqstrSaIiEE14find_or_insertERKS5__cond_true456.i(ptr %tmp435.i, ptr %tmp449.i.out) nounwind {
 newFuncRoot:
 	br label %cond_true456.i
