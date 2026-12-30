@@ -3257,6 +3257,7 @@ void ItaniumCXXABI::EmitThreadLocalInitFuncs(
     }
 
     CGM.SetLLVMFunctionAttributesForDefinition(GlobalDecl(), Wrapper);
+    CGM.addDefinitionFunctionAttributes(GlobalDecl(), *Wrapper);
 
     // Mangle the name for the thread_local initialization function.
     SmallString<256> InitFnName;
@@ -3326,6 +3327,7 @@ void ItaniumCXXABI::EmitThreadLocalInitFuncs(
                                     cast<llvm::Function>(Func),
                                     /*IsThunk=*/false);
       CGM.SetLLVMFunctionAttributesForDefinition(GlobalDecl(), Func);
+      CGM.addDefinitionFunctionAttributes(GlobalDecl(), *Func);
 
       // Create a function body that just returns
       llvm::BasicBlock *Entry = llvm::BasicBlock::Create(Context, "", Func);
@@ -3449,6 +3451,7 @@ ItaniumCXXABI::getOrCreateVirtualFunctionPointerThunk(const CXXMethodDecl *MD) {
 
   CGM.SetLLVMFunctionAttributes(MD, FnInfo, ThunkFn, /*IsThunk=*/true);
   CGM.SetLLVMFunctionAttributesForDefinition(MD, ThunkFn);
+  CGM.addDefinitionFunctionAttributes(MD, *ThunkFn);
 
   // Stack protection sometimes gets inserted after the musttail call.
   ThunkFn->removeFnAttr(llvm::Attribute::StackProtect);
@@ -4857,6 +4860,7 @@ static llvm::FunctionCallee getClangCallTerminateFn(CodeGenModule &CGM) {
   if (fn->empty()) {
     CGM.SetLLVMFunctionAttributes(GlobalDecl(), FI, fn, /*IsThunk=*/false);
     CGM.SetLLVMFunctionAttributesForDefinition(GlobalDecl(), fn);
+    CGM.addDefinitionFunctionAttributes(GlobalDecl(), *fn);
     fn->setDoesNotThrow();
     fn->setDoesNotReturn();
 

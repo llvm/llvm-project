@@ -657,6 +657,7 @@ llvm::Constant *CodeGenVTables::maybeEmitThunk(GlobalDecl GD,
         CodeGenFunction(CGM).GenerateVarArgsThunk(ThunkFn, FnInfo, GD, TI);
   } else {
     // Normal thunk body generation.
+    CGM.addDefinitionFunctionAttributes(GD, *ThunkFn);
     CodeGenFunction(CGM).generateThunk(ThunkFn, FnInfo, GD, TI, IsUnprototyped);
   }
 
