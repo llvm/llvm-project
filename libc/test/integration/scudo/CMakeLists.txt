@@ -2,66 +2,45 @@ if(NOT LLVM_LIBC_INCLUDE_SCUDO)
   return()
 endif()
 
-# We use a special library consisting of only the SCUDO allocator
-# functions to link to the integration tests below. We could instead
-# link to libllvmlibc.a directly, but since libllvmlibc.a contains
-# functions which depend on the LLVM libc startup system, the integration
-# test will have to link to the LLVM libc startup system. LLVM libc's startup
-# system is not complete enough to allow this. It is also desireable to
-# keep the dependencies as minimal as possible.
+# These tests are linked against the full libc archive, which includes the
+# SCUDO allocator, and use the LLVM libc startup code, just like a regular
+# application would. They do not use the integration test framework, as it
+# provides its own malloc.
+function(add_scudo_integration_test target_name)
+  cmake_parse_arguments("SCUDO_TEST" "" "" "SRCS" ${ARGN})
+  add_executable(${target_name} ${SCUDO_TEST_SRCS})
+  target_compile_options(${target_name} PRIVATE -nostdinc++)
+  target_include_directories(${target_name} SYSTEM PRIVATE ${LIBC_INCLUDE_DIR})
+  target_link_options(${target_name} PRIVATE ${LIBC_COMMON_TEST_LINK_OPTIONS})
 
-add_entrypoint_library(
-  libc_for_scudo_integration_test
-  DEPENDS
-    libc.src.errno.errno
-    libc.src.fcntl.open
-    libc.src.sched.__sched_getcpucount
-    libc.src.stdlib.aligned_alloc
-    libc.src.stdlib.calloc
-    libc.src.stdlib.free
-    libc.src.stdlib.malloc
-    libc.src.stdlib.realloc
-    libc.src.sys.auxv.getauxval
-    libc.src.sys.mman.mmap
-    libc.src.sys.mman.munmap
-    libc.src.sys.prctl.prctl
-    libc.src.unistd.close
-    libc.src.unistd.read
-    libc.src.unistd.syscall
-    libc.src.unistd.sysconf
-    libc.src.unistd.write
-)
+  set(compiler_runtime "")
+  if(NOT LIBC_CC_SUPPORTS_NOSTDLIBPP)
+    list(APPEND compiler_runtime ${LIBGCC_S_LOCATION})
+  endif()
+  target_link_libraries(${target_name}
+    PRIVATE
+      libc.startup.${LIBC_TARGET_OS}.crt1
+      libc
+      ${LIBC_TEST_BUILTINS_LIBRARY}
+      ${compiler_runtime}
+  )
+  if(LIBC_TEST_BUILTINS_TARGET)
+    target_link_libraries(${target_name}
+      PRIVATE $<TARGET_FILE:${LIBC_TEST_BUILTINS_TARGET}>)
+    add_dependencies(${target_name} ${LIBC_TEST_BUILTINS_TARGET})
+  endif()
+endfunction()
 
-add_executable(
+add_scudo_integration_test(
   libc-scudo-integration-test
-  integration_test.cpp
+  SRCS
+    integration_test.cpp
 )
 
-target_link_options(
-  libc-scudo-integration-test
-  PRIVATE
-  -pthread
-)
-
-target_link_libraries(libc-scudo-integration-test
-  PRIVATE
-    libc_for_scudo_integration_test
-)
-
-add_executable(
+add_scudo_integration_test(
   libc-gwp-asan-uaf-should-crash
-  gwp_asan_should_crash.cpp
-)
-
-target_link_options(
-  libc-gwp-asan-uaf-should-crash
-  PRIVATE
-  -pthread
-)
-
-target_link_libraries(libc-gwp-asan-uaf-should-crash
-  PRIVATE
-    libc_for_scudo_integration_test
+  SRCS
+    gwp_asan_should_crash.cpp
 )
 
 add_custom_command(TARGET libc-scudo-integration-test

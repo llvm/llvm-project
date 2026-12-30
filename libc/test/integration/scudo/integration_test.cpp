@@ -11,7 +11,9 @@
 static const size_t ALLOC_SIZE = 128;
 
 int main() {
-  void *P = malloc(ALLOC_SIZE);
+  // Make the pointer volatile so that the compiler does not optimize away the
+  // allocations.
+  void *volatile P = malloc(ALLOC_SIZE);
   if (P == nullptr) {
     return 1;
   }
