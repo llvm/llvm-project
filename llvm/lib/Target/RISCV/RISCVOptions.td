@@ -10,6 +10,18 @@ include "llvm/Option/LibraryOptions.td"
 
 def RISCVOptions : OptionsStruct<prefix = "riscv-">;
 
+// GISel/RISCVO0PreLegalizerCombiner.cpp
+defm : OptionalValueField<"riscvo0prelegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in RISCVO0PreLegalizerCombiner pass">;
+
+// GISel/RISCVPostLegalizerCombiner.cpp
+defm : OptionalValueField<"riscvpostlegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in RISCVPostLegalizerCombiner pass">;
+
+// GISel/RISCVPreLegalizerCombiner.cpp
+defm : OptionalValueField<"riscvprelegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in RISCVPreLegalizerCombiner pass">;
+
 // RISCVISelDAGToDAG.cpp
 defm : BoolField<"riscv-use-rematerializable-movimm", "false",
   "Use a rematerializable pseudoinstruction for 2 instruction constant materialization">;
@@ -49,8 +61,6 @@ defm : EnumField<"riscv-force-machine-combiner-strategy", "std::optional<Machine
   "std::nullopt", "local,min-instr",
   ["MachineTraceStrategy::TS_Local", "MachineTraceStrategy::TS_MinInstrCount"],
   "Force machine combiner to use a specific strategy for machine trace metrics evaluation">;
-defm : BoolField<"riscv-outliner-regsave", "true",
-  "Enable RegSave strategy in machine outliner (save X5 to a temporary register when X5 is live across outlined calls)">;
 defm : BoolField<"riscv-prefer-whole-register-move", "false",
   "Prefer whole register move for vector registers">;
 

@@ -445,6 +445,8 @@ defm : ValueField<"unroll-threshold-aggressive", "unsigned", "300",
   "Threshold (max size of unrolled loop) to use in aggressive (O3) optimizations">;
 defm : ValueField<"unroll-threshold-default", "unsigned", "150",
   "Default threshold (max size of unrolled loop), used in all but O3 optimizations">;
+defm : BoolField<"use-prepare-for-lto-for-costing", "false",
+  "Use PrepareForLTO when estimating loop unrolling costs">;
 
 // LoopVersioningLICM.cpp
 // Threshold minimum allowed percentage for possible invariant instructions in a
@@ -582,6 +584,10 @@ defm : OptionalBoolField<"switch-range-to-icmp",
   "Convert switches into an integer range comparison">;
 defm : OptionalBoolField<"switch-to-lookup",
   "Convert switches to lookup tables">;
+
+// Sink.cpp
+defm : ValueField<"sink-max-uses-to-scan", "unsigned", "32",
+  "Maximum number of uses of an operand to scan when checking whether sinking into a postdominator extends its live range">;
 
 // SpeculativeExecution.cpp
 // Speculating just a few instructions from a larger block tends not to be

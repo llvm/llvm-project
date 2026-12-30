@@ -2178,6 +2178,41 @@ static bool simplifyX86VPERMMask(Instruction *II, bool IsBinary,
   return IC.SimplifyDemandedBits(II, /*OpNo=*/1, DemandedMask, KnownMask);
 }
 
+static Value *simplifyX86psign(const IntrinsicInst &II,
+                               InstCombiner::BuilderTy &Builder,
+                               const APInt &DemandedElts) {
+  Value *Vec = II.getArgOperand(0);
+  Value *Sign = II.getArgOperand(1);
+
+  // PSIGN(X, X) is equivalent to abs(X).
+  if (Vec == Sign)
+    return Builder.CreateBinaryIntrinsic(Intrinsic::abs, Vec,
+                                         Builder.getFalse());
+
+  // PSIGN(X, 0) produces zero.
+  if (match(Sign, m_Zero()))
+    return Constant::getNullValue(II.getType());
+
+  // Determine what is known about the sign operand.
+  KnownBits Known =
+      llvm::computeKnownBits(Sign, DemandedElts, II.getDataLayout());
+
+  // All demanded sign elements are zero.
+  if (Known.isZero())
+    return Constant::getNullValue(II.getType());
+
+  // All demanded sign elements are negative.
+  if (Known.isNegative())
+    return Builder.CreateNeg(Vec);
+
+  // All demanded sign elements are positive.
+  // A known set bit guarantees that none of them is zero.
+  if (Known.isNonNegative() && !Known.getMinValue().isZero())
+    return Vec;
+
+  return nullptr;
+}
+
 std::optional<Instruction *>
 X86TTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
   auto SimplifyDemandedVectorEltsLow = [&IC](Value *Op, unsigned Width,
@@ -2632,7 +2667,21 @@ X86TTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
       return IC.replaceInstUsesWith(II, V);
     }
     break;
+  case Intrinsic::x86_ssse3_psign_b_128:
+  case Intrinsic::x86_ssse3_psign_d_128:
+  case Intrinsic::x86_ssse3_psign_w_128:
+  case Intrinsic::x86_avx2_psign_b:
+  case Intrinsic::x86_avx2_psign_d:
+  case Intrinsic::x86_avx2_psign_w: {
+    unsigned VWidth = cast<FixedVectorType>(II.getType())->getNumElements();
 
+    APInt DemandedElts = APInt::getAllOnes(VWidth);
+
+    if (Value *V = simplifyX86psign(II, IC.Builder, DemandedElts))
+      return IC.replaceInstUsesWith(II, V);
+
+    break;
+  }
   case Intrinsic::x86_ssse3_pmadd_ub_sw_128:
   case Intrinsic::x86_avx2_pmadd_ub_sw:
   case Intrinsic::x86_avx512_pmaddubs_w_512:
@@ -3146,6 +3195,27 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
         simplifyAndSetOp) const {
   unsigned VWidth = cast<FixedVectorType>(II.getType())->getNumElements();
   switch (II.getIntrinsicID()) {
+  case Intrinsic::x86_ssse3_psign_b_128:
+  case Intrinsic::x86_ssse3_psign_d_128:
+  case Intrinsic::x86_ssse3_psign_w_128:
+  case Intrinsic::x86_avx2_psign_b:
+  case Intrinsic::x86_avx2_psign_d:
+  case Intrinsic::x86_avx2_psign_w: {
+    if (DemandedElts.isZero())
+      break;
+
+    simplifyAndSetOp(&II, 0, DemandedElts, UndefElts);
+    simplifyAndSetOp(&II, 1, DemandedElts, UndefElts2);
+
+    // Do not use sign-based folds if a demanded sign element is undef.
+    if (!(DemandedElts & UndefElts2).isZero())
+      break;
+
+    if (Value *V = simplifyX86psign(II, IC.Builder, DemandedElts))
+      return V;
+
+    break;
+  }
   default:
     break;
   case Intrinsic::x86_xop_vfrcz_ss:
@@ -3389,6 +3459,31 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
     simplifyAndSetOp(&II, 0, OpDemandedElts, Op0UndefElts);
     simplifyAndSetOp(&II, 1, OpDemandedElts, Op1UndefElts);
     // NOTE: madd(undef,undef) != undef.
+    break;
+  }
+
+  case Intrinsic::x86_sse41_dpps:
+  case Intrinsic::x86_sse41_dppd:
+  case Intrinsic::x86_avx_dp_ps_256: {
+    // DPPS/DPPD - demand the imm[7:4] src elements only for lanes where a
+    // demanded dst element is selected by imm[3:0].
+    unsigned NumEltsPerLane = 128 / II.getType()->getScalarSizeInBits();
+    unsigned NumLanes = VWidth / NumEltsPerLane;
+    const APInt &Imm = cast<ConstantInt>(II.getArgOperand(2))->getValue();
+    APInt DstMask = Imm.extractBits(NumEltsPerLane, 0);
+    APInt SrcMask = Imm.extractBits(NumEltsPerLane, 4);
+    APInt OpDemandedElts(VWidth, 0);
+    for (unsigned Lane = 0; Lane != NumLanes; ++Lane) {
+      unsigned LaneStart = Lane * NumEltsPerLane;
+      APInt LaneDemanded = DemandedElts.extractBits(NumEltsPerLane, LaneStart);
+      if (LaneDemanded.intersects(DstMask))
+        OpDemandedElts.insertBits(SrcMask, LaneStart);
+    }
+    APInt Op0UndefElts(VWidth, 0);
+    APInt Op1UndefElts(VWidth, 0);
+    simplifyAndSetOp(&II, 0, OpDemandedElts, Op0UndefElts);
+    simplifyAndSetOp(&II, 1, OpDemandedElts, Op1UndefElts);
+    // NOTE: dp(undef,undef) != undef.
     break;
   }
 

@@ -2,6 +2,11 @@
 # RUN: -run-pass=machine-outliner %s -pass-remarks-analysis='size-info' \
 # RUN: -pass-remarks-output=%t.yaml -o /dev/null < %s 2> %t; \
 # RUN: cat %t %t.yaml | FileCheck %s
+# RUN: llc -mtriple=aarch64-apple-darwin \
+# RUN: -passes='function(machine-function(prolog-epilog)),machine-outliner' \
+# RUN: %s -pass-remarks-analysis='size-info' \
+# RUN: -pass-remarks-output=%t.newpm.yaml -o /dev/null < %s 2> %t.newpm; \
+# RUN: cat %t.newpm %t.newpm.yaml | FileCheck %s
 
 # Ensure that the MachineOutliner produces codegen size remarks. Make sure...
 # - Functions that are outlined from shrink in the remark (foo)

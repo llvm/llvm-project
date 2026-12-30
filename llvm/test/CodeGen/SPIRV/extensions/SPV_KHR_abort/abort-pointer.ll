@@ -10,7 +10,7 @@
 ; CHECK-DAG: %[[#I8:]] = OpTypeInt 8 0
 ; CHECK-DAG: %[[#PTR:]] = OpTypePointer CrossWorkgroup %[[#I8]]
 
-; CHECK:     OpAbortKHR %[[#PTR]] %{{[0-9]+}}
+; CHECK:     OpAbortKHR %[[#PTR]] %[[#]]
 ; CHECK-NOT: OpUnreachable
 
 declare void @llvm.spv.abort.p1(ptr addrspace(1)) #0

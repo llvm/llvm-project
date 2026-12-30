@@ -1008,10 +1008,9 @@ static RValue tryEmitFPMathIntrinsic(CIRGenFunction &cgf, const CallExpr *e,
   case Builtin::BI__builtin_powf16:
   case Builtin::BI__builtin_powl:
   case Builtin::BI__builtin_powf128:
+  case Builtin::BI__builtin_elementwise_pow:
     return RValue::get(
         emitBinaryMaybeConstrainedFPBuiltin<cir::PowOp>(cgf, *e));
-  case Builtin::BI__builtin_elementwise_pow:
-    return errorBuiltinNYI(cgf, e, builtinID);
   case Builtin::BIrint:
   case Builtin::BIrintf:
   case Builtin::BIrintl:
@@ -2125,8 +2124,9 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
   case Builtin::BI__builtin_elementwise_bitreverse:
   case Builtin::BI__builtin_elementwise_popcount:
   case Builtin::BI__builtin_elementwise_canonicalize:
-  case Builtin::BI__builtin_elementwise_copysign:
     return errorBuiltinNYI(*this, e, builtinID);
+  case Builtin::BI__builtin_elementwise_copysign:
+    return emitBinaryFPBuiltin<cir::CopysignOp>(*this, *e);
   case Builtin::BI__builtin_elementwise_fshl:
     return emitTernarySameTypeBuiltin<cir::FshlOp>(*this, *e);
   case Builtin::BI__builtin_elementwise_fshr:
@@ -3274,9 +3274,10 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
   case Builtin::BI__builtin_printf:
   case Builtin::BIprintf:
     if (getTarget().getTriple().isNVPTX() ||
-        getTarget().getTriple().isAMDGCN() ||
-        (getTarget().getTriple().isSPIRV() &&
-         getTarget().getTriple().getVendor() == llvm::Triple::AMD))
+        ((getTarget().getTriple().isAMDGCN() ||
+          (getTarget().getTriple().isSPIRV() &&
+           getTarget().getTriple().getVendor() == llvm::Triple::AMD)) &&
+         getLangOpts().HIP))
       return RValue::get(emitDevicePrintfCallExpr(e));
     break;
   case Builtin::BI__builtin_canonicalize:

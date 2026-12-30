@@ -607,6 +607,7 @@ private:
   CFGBlock *VisitCXXThrowExpr(CXXThrowExpr *T);
   CFGBlock *VisitCXXTryStmt(CXXTryStmt *S);
   CFGBlock *VisitCXXTypeidExpr(CXXTypeidExpr *S, AddStmtChoice asc);
+  CFGBlock *VisitCXXNoexceptExpr(CXXNoexceptExpr *E, AddStmtChoice asc);
   CFGBlock *VisitDeclStmt(DeclStmt *DS);
   CFGBlock *VisitDeclSubExpr(DeclStmt *DS);
   CFGBlock *VisitDefaultStmt(DefaultStmt *D);
@@ -2412,6 +2413,9 @@ CFGBlock *CFGBuilder::Visit(Stmt * S, AddStmtChoice asc,
 
     case Stmt::CXXTypeidExprClass:
       return VisitCXXTypeidExpr(cast<CXXTypeidExpr>(S), asc);
+
+    case Stmt::CXXNoexceptExprClass:
+      return VisitCXXNoexceptExpr(cast<CXXNoexceptExpr>(S), asc);
 
     case Stmt::CXXForRangeStmtClass:
       return VisitCXXForRangeStmt(cast<CXXForRangeStmt>(S));
@@ -4338,6 +4342,16 @@ CFGBlock *CFGBuilder::VisitCXXTypeidExpr(CXXTypeidExpr *S, AddStmtChoice asc) {
   return Block;
 }
 
+CFGBlock *CFGBuilder::VisitCXXNoexceptExpr(CXXNoexceptExpr *E,
+                                           AddStmtChoice asc) {
+  if (asc.alwaysAdd(*this, E)) {
+    autoCreateBlock();
+    appendStmt(Block, E);
+  }
+  // [expr.unary.noexcept]: the operand is unevaluated.
+  return Block;
+}
+
 CFGBlock *CFGBuilder::VisitDoStmt(DoStmt *D) {
   CFGBlock *LoopSuccessor = nullptr;
 
@@ -5192,6 +5206,10 @@ tryAgain:
       // here.
       return Block;
 
+    case Stmt::CXXNoexceptExprClass:
+      // The operand is unevaluated, so its temporaries are never created.
+      return Block;
+
     case Stmt::LambdaExprClass: {
       // For lambda expressions, only recurse into the capture initializers,
       // and not the body.
@@ -5414,6 +5432,25 @@ CFGBlock *CFGBuilder::VisitOMPExecutableDirective(OMPExecutableDirective *D,
       addLocalScopeAndDtors(S);
     if (CFGBlock *R = addStmt(S))
       B = R;
+  }
+  // The variants are alternatives; visiting them in sequence may miss a
+  // warning on one path but keeps their statements visible.
+  if (auto *MD = dyn_cast<OMPMetaDirective>(D)) {
+    if (Stmt *Shared = MD->getSharedStmt()) {
+      if (!isa<CompoundStmt>(Shared))
+        addLocalScopeAndDtors(Shared);
+      if (CFGBlock *R = addStmt(Shared))
+        B = R;
+    }
+    for (Stmt *V : llvm::reverse(MD->variants()))
+      if (CFGBlock *R = addStmt(V))
+        B = R;
+    for (Expr *Cond : llvm::reverse(MD->conditions())) {
+      if (!Cond)
+        continue;
+      if (CFGBlock *R = addStmt(Cond))
+        B = R;
+    }
   }
 
   return B;

@@ -50,12 +50,12 @@ void implicit_maps_struct (int a){
   SSS s = {a, (double)a};
 
 // CK17-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK17-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
+// CK17-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
 // CK17-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
-// CK17-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
+// CK17-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
 // CK17-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
-// CK17-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK17-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK17-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK17-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 // CK17-DAG: store ptr [[DECL:%.+]], ptr [[BP1]]
 // CK17-DAG: store ptr [[DECL]], ptr [[P1]]
 

@@ -63,6 +63,16 @@ enum class FPClassMask : unsigned {
   LLVM_MARK_AS_BITMASK_ENUM(/* LargestValue = */ kfcPosQNan)
 };
 
+/// KnownFPClass is guaranteed to support the following types:
+/// - Binary IEEE: fp16, fp32, fp64, fp128
+/// - Others: bf16, x86_fp80
+///
+/// Other types may not be supported and can produce incorrect analysis.
+/// Unsupported types include, but are not limited to:
+/// - Types that are smaller than 16 bits (like GPU floats)
+/// - PPCDoubleDouble (ppc_fp128)
+/// - IBM HexFloat
+/// - ARM 16-bit finite only type
 class KnownFPClass {
   FPClassMask KnownFPMask = FPClassMask::kfcAllFlags;
 
@@ -162,12 +172,8 @@ public:
   /// Floating-point classes the value could be one of.
   FPClassTest getKnownFPClasses() const { return toFPClassTest(KnownFPMask); }
 
-  void setKnownFPClasses(FPClassTest Classes) {
-    KnownFPMask = toFPClassMask(Classes);
-  }
-
   /// std::nullopt if the sign bit is unknown, true if the sign bit is
-  /// definitely set or false if the sign bit is definitely unset.
+  /// definitely set, or false if the sign bit is definitely unset.
   /// By convention, returns false for kfcNone/poison.
   std::optional<bool> getSignBit() const {
     if (KnownFPMask == FPClassMask::kfcNone)
@@ -212,16 +218,16 @@ public:
 
   bool isUnknown() const { return KnownFPMask == FPClassMask::kfcAllFlags; }
 
-  /// Return true if it's known this can never be a nan.
+  /// Return true if it's known this can never be a NaN.
   bool isKnownNeverNaN() const { return isKnownNever(fcNan); }
 
-  /// Return true if it's known this must always be a nan.
+  /// Return true if it's known this must always be a NaN.
   bool isKnownAlwaysNaN() const { return isKnownAlways(fcNan); }
 
   /// Return true if it's known this can never be an infinity.
   bool isKnownNeverInfinity() const { return isKnownNever(fcInf); }
 
-  /// Return true if it's known this can never be an infinity or nan
+  /// Return true if it's known this can never be an infinity or NaN.
   bool isKnownNeverInfOrNaN() const { return isKnownNever(fcInf | fcNan); }
 
   /// Return true if it's known this can never be +infinity.
@@ -291,7 +297,7 @@ public:
     return isKnownNever(fcNegative) && isKnownNeverLogicalPosZero(Mode);
   }
 
-  /// Return true if it's know this can never be a negative value or a logical
+  /// Return true if it's known this can never be a negative value or a logical
   /// 0.
   ///
   ///      NaN --> true
@@ -403,7 +409,8 @@ public:
 
   LLVM_ABI static KnownFPClass minMaxLike(const KnownFPClass &LHS,
                                           const KnownFPClass &RHS,
-                                          MinMaxKind Kind, DenormalMode Mode);
+                                          MinMaxKind Kind, DenormalMode Mode,
+                                          bool MayBeNSZ = true);
 
   /// Apply the canonicalize intrinsic to this value.
   LLVM_ABI static KnownFPClass canonicalize(const KnownFPClass &Src,
@@ -416,6 +423,14 @@ public:
 
   /// Report known bits for a float with provided semantics.
   LLVM_ABI KnownBits toKnownBits(const fltSemantics &FltSemantics) const;
+
+  /// Report the known inclusive unsigned range.
+  LLVM_ABI std::pair<APInt, APInt>
+  toUnsignedRange(const fltSemantics &FltSemantics) const;
+
+  /// Report the known inclusive signed range.
+  LLVM_ABI std::pair<APInt, APInt>
+  toSignedRange(const fltSemantics &FltSemantics) const;
 
   /// Report known values for fadd
   LLVM_ABI static KnownFPClass fadd(const KnownFPClass &LHS,
@@ -458,18 +473,10 @@ public:
   LLVM_ABI static KnownFPClass fdiv(const KnownFPClass &LHS,
                                     const KnownFPClass &RHS, DenormalMode Mode);
 
-  /// Report known values for fdiv x, x
-  LLVM_ABI static KnownFPClass fdiv_self(const KnownFPClass &Src,
-                                         DenormalMode Mode);
-
   /// Report known values for frem. Valid for all rounding modes, since frem is
   /// always exact.
   LLVM_ABI static KnownFPClass frem(const KnownFPClass &LHS,
                                     const KnownFPClass &RHS, DenormalMode Mode);
-
-  /// Report known values for frem x, x. Valid for all rounding modes.
-  LLVM_ABI static KnownFPClass frem_self(const KnownFPClass &Src,
-                                         DenormalMode Mode);
 
   /// Report known values for fma
   LLVM_ABI static KnownFPClass fma(const KnownFPClass &LHS,
@@ -535,7 +542,8 @@ public:
                                      bool IsMultiUnitFPType);
 
   /// Report known values for tan
-  LLVM_ABI static KnownFPClass tan(const KnownFPClass &Src);
+  LLVM_ABI static KnownFPClass tan(const KnownFPClass &Src,
+                                   const fltSemantics &Flt);
 
   /// Report known values for sinh
   LLVM_ABI static KnownFPClass sinh(const KnownFPClass &Src);
@@ -559,7 +567,7 @@ public:
   LLVM_ABI static KnownFPClass
   atan2(const KnownFPClass &LHS, const KnownFPClass &RHS, DenormalMode Mode);
 
-  /// Return true if the sign bit must be 0, ignoring the sign of nans.
+  /// Return true if the sign bit must be 0, ignoring the sign of NaNs.
   bool signBitIsZeroOrNaN() const { return isKnownNever(fcNegative); }
 
   /// Assume the sign bit is zero.
@@ -611,7 +619,7 @@ public:
   }
 
   // Propagate knowledge that a non-NaN source implies the result can also not
-  // be a NaN. For unconstrained operations, signaling nans are not guaranteed
+  // be a NaN. For unconstrained operations, signaling NaNs are not guaranteed
   // to be quieted but cannot be introduced.
   void propagateNonNaN(const KnownFPClass &Src) {
     propagateNonSNaN(Src);
@@ -702,4 +710,4 @@ inline KnownFPClass operator|(const KnownFPClass &LHS, KnownFPClass &&RHS) {
 
 } // namespace llvm
 
-#endif
+#endif // LLVM_SUPPORT_KNOWNFPCLASS_H

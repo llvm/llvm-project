@@ -8,9 +8,11 @@
 
 #include "llvm/IR/RuntimeLibcalls.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/LLVMContext.h"
+#include "llvm/IR/Module.h"
 #include "llvm/IR/Type.h"
 #include "gtest/gtest.h"
 using namespace llvm;
@@ -56,6 +58,78 @@ TEST(RuntimeLibcallsTest, LibcallImplByName) {
     ASSERT_EQ(size(Truncs), 1);
     EXPECT_EQ(*Truncs.begin(), RTLIB::impl_truncl);
   }
+}
+
+TEST(RuntimeLibcallsTest, RuntimeSymbol) {
+  using Info = RTLIB::RuntimeLibcallsInfo;
+
+  EXPECT_TRUE(RTLIB::isEmittableLibcall(RTLIB::MEMCPY));
+  EXPECT_FALSE(RTLIB::isEmittableLibcall(RTLIB::ACCESS));
+  EXPECT_FALSE(RTLIB::isEmittableLibcall(RTLIB::UNKNOWN_LIBCALL));
+
+  // Symbols the compiler never introduces a reference to are not found as
+  // libcall implementations.
+  EXPECT_TRUE(Info::lookupLibcallImplName("access").empty());
+  EXPECT_TRUE(Info::lookupSymbolName("").empty());
+  EXPECT_TRUE(Info::lookupSymbolName("unknown").empty());
+
+  auto Access = Info::lookupSymbolName("access");
+  ASSERT_EQ(size(Access), 1u);
+  EXPECT_EQ(*Access.begin(), RTLIB::sym_access);
+  EXPECT_FALSE(RTLIB::sym_access.isEmittable());
+  EXPECT_EQ(Info::getLibcallImplName(RTLIB::sym_access), "access");
+
+  auto Memcpy = Info::lookupSymbolName("memcpy");
+  ASSERT_EQ(size(Memcpy), 1u);
+  EXPECT_EQ(*Memcpy.begin(), RTLIB::impl_memcpy);
+  EXPECT_TRUE((*Memcpy.begin()).isEmittable());
+  EXPECT_EQ((*Memcpy.begin()).getLibcallImpl(), RTLIB::impl_memcpy);
+
+  EXPECT_FALSE(RTLIB::RuntimeSymbol().isEmittable());
+
+  Triple TT("x86_64-unknown-linux-gnu");
+  Info RTLCI(TT);
+  for (RTLIB::RuntimeSymbol Sym : RTLIB::runtime_symbols()) {
+    StringRef Name = Info::getLibcallImplName(Sym);
+    EXPECT_TRUE(is_contained(Info::lookupSymbolName(Name), Sym));
+
+    RTLIB::Libcall LC = RTLCI.getLibcallFromImpl(Sym);
+    if (LC != RTLIB::UNKNOWN_LIBCALL)
+      EXPECT_EQ(Sym.isEmittable(), RTLIB::isEmittableLibcall(LC));
+
+    if (!Sym.isEmittable())
+      EXPECT_TRUE(Info::lookupLibcallImplName(Name).empty());
+  }
+
+  EXPECT_EQ(RTLCI.getLibcallFromImpl(RTLIB::sym_access), RTLIB::ACCESS);
+  EXPECT_EQ(RTLCI.getSupportedSymbol("memcpy"), RTLIB::impl_memcpy);
+  EXPECT_TRUE(RTLCI.isAvailable(RTLIB::sym_access));
+  EXPECT_EQ(RTLCI.getSupportedSymbol("access"), RTLIB::sym_access);
+  RTLCI.setUnavailable(RTLIB::sym_access);
+  EXPECT_FALSE(RTLCI.isAvailable(RTLIB::sym_access));
+  EXPECT_EQ(RTLCI.getSupportedSymbol("access"), RTLIB::Unsupported);
+  RTLCI.setAvailable(RTLIB::sym_access);
+  EXPECT_TRUE(RTLCI.isAvailable(RTLIB::sym_access));
+
+  // The early exit on the name size applies to every symbol lookup.
+  EXPECT_TRUE(Info::lookupSymbolName(std::string(1024, 'a')).empty());
+
+  LLVMContext Ctx;
+  DataLayout DL("e-p:64:64");
+  FunctionType *AccessTy =
+      RTLCI.getFunctionTy(Ctx, TT, DL, RTLIB::sym_access).first;
+  Type *Int32Ty = Type::getInt32Ty(Ctx);
+  EXPECT_EQ(AccessTy, FunctionType::get(
+                          Int32Ty, {PointerType::get(Ctx, 0), Int32Ty}, false));
+
+  Module M("test", Ctx);
+  M.setTargetTriple(TT);
+  M.setDataLayout(DL);
+  GlobalValue *AccessDecl = RTLCI.getOrInsertSymbolDecl(M, RTLIB::sym_access);
+  EXPECT_EQ(AccessDecl, M.getFunction("access"));
+  EXPECT_TRUE(AccessDecl->isDeclaration());
+  EXPECT_EQ(AccessDecl->getValueType(), AccessTy);
+  EXPECT_EQ(RTLCI.getOrInsertSymbolDecl(M, RTLIB::sym_access), AccessDecl);
 }
 
 TEST(RuntimeLibcallsTest, DefaultRuntimeLibraries) {

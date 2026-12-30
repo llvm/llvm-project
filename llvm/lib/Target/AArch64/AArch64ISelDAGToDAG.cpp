@@ -4968,17 +4968,17 @@ bool AArch64DAGToDAGISel::trySelectXAR(SDNode *N) {
   // We do the following transform:
   //   OR N0, N1 -> xar (x, y, imm)
   // Where:
-  //   N1 = SRL_PRED true, V, splat(imm)  --> rotr amount
-  //   N0 = SHL_PRED true, V, splat(bits-imm)
+  //   N1 = LSR_PRED true, V, splat(imm)  --> rotr amount
+  //   N0 = LSL_PRED true, V, splat(bits-imm)
   //   V = (xor x, y)
   if (VT.isScalableVector() &&
       (Subtarget->hasSVE2() ||
        (Subtarget->hasSME() && Subtarget->isStreaming()))) {
-    if (N0.getOpcode() != AArch64ISD::SHL_PRED ||
-        N1.getOpcode() != AArch64ISD::SRL_PRED)
+    if (N0.getOpcode() != AArch64ISD::LSL_PRED ||
+        N1.getOpcode() != AArch64ISD::LSR_PRED)
       std::swap(N0, N1);
-    if (N0.getOpcode() != AArch64ISD::SHL_PRED ||
-        N1.getOpcode() != AArch64ISD::SRL_PRED)
+    if (N0.getOpcode() != AArch64ISD::LSL_PRED ||
+        N1.getOpcode() != AArch64ISD::LSR_PRED)
       return false;
 
     auto *TLI = static_cast<const AArch64TargetLowering *>(getTargetLowering());

@@ -53,7 +53,6 @@ class LibraryOptionsContext;
 namespace sampleprof {
 
 class ProfiledBinary;
-class MissingFrameInferrer;
 
 struct InstructionPointer {
   const ProfiledBinary *Binary;
@@ -118,6 +117,14 @@ struct FuncRange {
   bool IsFuncEntry = false;
 
   StringRef getFuncName() { return Func->FuncName; }
+};
+
+/// Symbolized inline frame stack for a single instruction address.
+struct FrameLocationStack {
+  SampleContextFrameVector Frames;
+  /// True if Frames is non-empty and Frames.back() has a valid line location.
+  /// Earlier frames are always valid.
+  bool HasValidLeafLoc = false;
 };
 
 // PrologEpilog address tracker, used to filter out broken stack samples
@@ -232,16 +239,21 @@ class ProfiledBinary {
   std::vector<uint64_t> TextSegmentOffsets;
 
   // Mutiple MC component info
+  MCTargetOptions MCOptions;
   std::unique_ptr<const MCRegisterInfo> MRI;
   std::unique_ptr<const MCAsmInfo> AsmInfo;
   std::unique_ptr<const MCSubtargetInfo> STI;
   std::unique_ptr<const MCInstrInfo> MII;
+  std::unique_ptr<MCContext> Ctx;
+  std::unique_ptr<MCObjectFileInfo> MOFI;
   std::unique_ptr<MCDisassembler> DisAsm;
   std::unique_ptr<const MCInstrAnalysis> MIA;
   std::unique_ptr<MCInstPrinter> IPrinter;
-  // A list of text sections sorted by start RVA and size. Used to check
-  // if a given RVA is a valid code address.
-  std::set<std::pair<uint64_t, uint64_t>> TextSections;
+  // Executable text sections represented as sorted, non-overlapping preferred
+  // virtual address intervals [Start, End). Used to validate function ranges.
+  RangesTy TextSections;
+  // Address range of .plt, which is not disassembled.
+  llvm::AddressRange PLTRange;
 
   // A map of mapping function name to BinaryFunction info.
   StringMap<BinaryFunction> BinaryFunctions;
@@ -280,7 +292,7 @@ class ProfiledBinary {
   // getCachedFrameLocationStack returns references to the mapped values while
   // later queries insert, so the values' addresses must be stable: keep
   // std::unordered_map.
-  std::unordered_map<uint64_t, SampleContextFrameVector> AddressToLocStackMap;
+  std::unordered_map<uint64_t, FrameLocationStack> AddressToLocStackMap;
 
   // Address to instruction size map. Also used for quick Address lookup.
   DenseMap<uint64_t, uint64_t> AddressToInstSizeMap;
@@ -298,15 +310,14 @@ class ProfiledBinary {
   DenseSet<uint64_t> BranchAddressSet;
   // A set of indirect branch instruction addresses.
   DenseSet<uint64_t> IndirectBranchAddressSet;
+  // A set of potential tail call instruction addresses. Populated only when
+  // missing frame inference and pseudo probes are enabled.
+  DenseSet<uint64_t> TailCallAddressSet;
   // A set of branch target addresses (destinations of branches/calls).
   DenseSet<uint64_t> BranchTargetAddressSet;
 
   // Estimate and track function prolog and epilog ranges.
   PrologEpilogTracker ProEpilogTracker;
-
-  // Infer missing frames due to compiler optimizations such as tail call
-  // elimination.
-  std::unique_ptr<MissingFrameInferrer> MissingContextInferrer;
 
   // Track function sizes under different context
   BinarySizeContextTracker FuncSizeTracker;
@@ -339,11 +350,13 @@ class ProfiledBinary {
   // Pseudo probe decoder
   MCPseudoProbeDecoder ProbeDecoder;
 
-  // Function name to probe frame map for top-level outlined functions.
+  // Function name to probe frame map for top-level outlined functions. Filled
+  // by decodePseudoProbe for CS profiles when context-size tracking is on.
   StringMap<MCDecodedPseudoProbeInlineTree *> TopLevelProbeFrameMap;
 
   // Indirect call probes by (function GUID, probe index), from the decoded
-  // functions. Filled by decodePseudoProbe when pre-inliner ICP checks are on.
+  // functions. Filled by decodePseudoProbe for CS profiles when pre-inliner
+  // ICP checks are on.
   DenseSet<std::pair<uint64_t, uint32_t>> IndirectCallProbes;
 
   bool UseFSDiscriminator = false;
@@ -390,10 +403,18 @@ class ProfiledBinary {
   void setPreferredTextSegmentAddresses(const object::COFFObjectFile *Obj,
                                         StringRef FileName);
 
+  // Collect preferred virtual address intervals of executable text sections
+  // from the executable binary.
+  void collectTextSections(const object::ObjectFile *Obj);
+
+  // Return true if [Start, End) is a non-empty address range fully contained
+  // in an executable text section.
+  bool isValidTextRange(uint64_t Start, uint64_t End) const;
+
   // Return true if pseudo probe in Obj is usable.
   bool checkPseudoProbe(const object::ObjectFile *Obj, StringRef ObjPath);
 
-  void decodePseudoProbe(const object::ObjectFile *Obj);
+  void decodePseudoProbe(const object::ObjectFile *Obj, bool ProfileIsCS);
 
   void checkUseFSDiscriminator(
       const object::ObjectFile *Obj,
@@ -431,9 +452,9 @@ class ProfiledBinary {
                           SectionSymbolsTy &Symbols,
                           const object::SectionRef &Section);
   /// Symbolize a given instruction pointer and return a full call context.
-  SampleContextFrameVector symbolize(const InstructionPointer &IP,
-                                     bool UseCanonicalFnName = false,
-                                     bool UseProbeDiscriminator = false);
+  FrameLocationStack symbolize(const InstructionPointer &IP,
+                               bool UseCanonicalFnName = false,
+                               bool UseProbeDiscriminator = false);
 
 public:
   ProfiledBinary(const cl::LibraryOptionsContext &LibraryOptions,
@@ -456,7 +477,7 @@ public:
   /// owned by this ProfiledBinary object.
   StringRef symbolizeDataAddress(uint64_t Address);
 
-  void decodePseudoProbe();
+  void decodePseudoProbe(bool ProfileIsCS);
 
   const cl::LibraryOptionsContext &getLibraryOptions() const {
     return LibraryOptions;
@@ -505,6 +526,10 @@ public:
     return AddressToInstSizeMap.find(Address) != AddressToInstSizeMap.end();
   }
 
+  bool addressInPLT(uint64_t Address) const {
+    return PLTRange.contains(Address);
+  }
+
   bool addressIsCall(uint64_t Address) const {
     return CallAddressSet.count(Address);
   }
@@ -520,6 +545,9 @@ public:
   }
   bool addressIsIndirectBranch(uint64_t Address) const {
     return IndirectBranchAddressSet.count(Address);
+  }
+  bool addressIsTailCall(uint64_t Address) const {
+    return TailCallAddressSet.count(Address);
   }
   bool addressIsTransfer(uint64_t Address) {
     return BranchAddressSet.count(Address) || RetAddressSet.count(Address) ||
@@ -628,22 +656,19 @@ public:
     return FuncSizeTracker.getFuncSizeForContext(ContextNode);
   }
 
-  void inferMissingFrames(const SmallVectorImpl<uint64_t> &Context,
-                          SmallVectorImpl<uint64_t> &NewContext);
-
   // Load the symbols from debug table and populate into symbol list.
   void populateSymbolListFromDWARF(ProfileSymbolList &SymbolList);
 
-  SampleContextFrameVector
-  getFrameLocationStack(uint64_t Address, bool UseProbeDiscriminator = false) {
+  FrameLocationStack getFrameLocationStack(uint64_t Address,
+                                           bool UseProbeDiscriminator = false) {
     InstructionPointer IP(this, Address);
     return symbolize(IP, SymbolizerOpts.UseSymbolTable, UseProbeDiscriminator);
   }
 
-  const SampleContextFrameVector &
+  const FrameLocationStack &
   getCachedFrameLocationStack(uint64_t Address,
                               bool UseProbeDiscriminator = false) {
-    auto I = AddressToLocStackMap.emplace(Address, SampleContextFrameVector());
+    auto I = AddressToLocStackMap.try_emplace(Address);
     if (I.second) {
       I.first->second = getFrameLocationStack(Address, UseProbeDiscriminator);
     }
@@ -651,17 +676,15 @@ public:
   }
 
   std::optional<SampleContextFrame> getInlineLeafFrameLoc(uint64_t Address) {
-    const auto &Stack = getCachedFrameLocationStack(Address);
-    if (Stack.empty())
+    const FrameLocationStack &Stack = getCachedFrameLocationStack(Address);
+    if (!Stack.HasValidLeafLoc)
       return {};
-    return Stack.back();
+    assert(!Stack.Frames.empty() &&
+           "Valid leaf location requires non-empty frame stack");
+    return Stack.Frames.back();
   }
 
   void flushSymbolizer() { Symbolizer.reset(); }
-
-  MissingFrameInferrer *getMissingContextInferrer() {
-    return MissingContextInferrer.get();
-  }
 
   // Compare two addresses' inline context
   bool inlineContextEqual(uint64_t Add1, uint64_t Add2);

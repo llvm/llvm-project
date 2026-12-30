@@ -6,7 +6,6 @@ from lldbsuite.test.lldbgdbclient import GDBRemoteTestBase
 
 
 class TestRecognizeBreakpoint(GDBRemoteTestBase):
-
     """This tests the case where the gdb-remote server doesn't support any
     of the thread-info packets, and just tells which thread got the stop
     signal with:
@@ -17,7 +16,6 @@ class TestRecognizeBreakpoint(GDBRemoteTestBase):
     we would be able to reconstruct it from the thread info, but not if the
     stub doesn't support it"""
 
-    @skipIfXmlSupportMissing
     def test(self):
         class MyResponder(MockGDBServerResponder):
             def __init__(self):

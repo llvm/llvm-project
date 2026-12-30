@@ -709,6 +709,38 @@ void DecompositionDecl() {
   auto [a, b] = arr;
 }
 
+struct NoexceptTmp {
+  NoexceptTmp();
+  ~NoexceptTmp();
+  bool m();
+};
+
+// The temporary in the operand is neither constructed nor destroyed.
+// CHECK-LABEL: void noexceptOperandIsUnevaluated()
+// CHECK-NEXT:   [B2 (ENTRY)]
+// CHECK-NEXT:     Succs (1): B1
+// CHECK-EMPTY:
+// CHECK-NEXT:   [B1]
+// WARNINGS-NEXT:  1: NoexceptTmp() (CXXConstructExpr, NoexceptTmp)
+// ANALYZER-NEXT:  1: NoexceptTmp() (CXXConstructExpr, [B1.2], [B1.3], NoexceptTmp)
+// CHECK-NEXT:     2: [B1.1] (BindTemporary)
+// CHECK-NEXT:     3: [B1.2]
+// CHECK-NEXT:     4: [B1.3].m
+// CHECK-NEXT:     5: [B1.4]()
+// CHECK-NEXT:     6: noexcept(NoexceptTmp())
+// CHECK-NEXT:     7: ... , [B1.6]
+// CHECK-NEXT:     8: (void)([B1.7]) (CStyleCastExpr, ToVoid, void)
+// CHECK-NEXT:     9: (FullExprCleanup collected 1 MTE: [B1.2])
+// CHECK-NEXT:    10: ~NoexceptTmp() (Temporary object destructor)
+// CHECK-NEXT:     Preds (1): B2
+// CHECK-NEXT:     Succs (1): B0
+// CHECK-EMPTY:
+// CHECK-NEXT:   [B0 (EXIT)]
+// CHECK-NEXT:     Preds (1): B1
+void noexceptOperandIsUnevaluated() {
+  (void)(NoexceptTmp().m(), noexcept(NoexceptTmp()));
+}
+
 // CHECK-LABEL: template<> int *PR18472<int>()
 // CHECK: [B2 (ENTRY)]
 // CHECK-NEXT:   Succs (1): B1

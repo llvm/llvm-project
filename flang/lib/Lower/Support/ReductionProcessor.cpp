@@ -88,16 +88,16 @@ ReductionProcessor::createDeclareReductionHelper<mlir::omp::DeclareReductionOp>(
 
 ReductionProcessor::ReductionIdentifier ReductionProcessor::getReductionType(
     const omp::clause::ProcedureDesignator &pd) {
-  auto redType = llvm::StringSwitch<std::optional<ReductionIdentifier>>(
-                     getRealName(pd.v.sym()).ToString())
-                     .Case("max", ReductionIdentifier::MAX)
-                     .Case("min", ReductionIdentifier::MIN)
-                     .Case("iand", ReductionIdentifier::IAND)
-                     .Case("ior", ReductionIdentifier::IOR)
-                     .Case("ieor", ReductionIdentifier::IEOR)
-                     .Default(std::nullopt);
-  assert(redType && "Invalid Reduction");
-  return *redType;
+  parser::CharBlock realName{getRealName(pd.v.sym())};
+  assert(semantics::omp::IsAllowedReductionFunction(realName) &&
+         "Invalid reduction");
+  return llvm::StringSwitch<ReductionIdentifier>(realName)
+      .Case("max", ReductionIdentifier::MAX)
+      .Case("min", ReductionIdentifier::MIN)
+      .Case("iand", ReductionIdentifier::IAND)
+      .Case("ior", ReductionIdentifier::IOR)
+      .Case("ieor", ReductionIdentifier::IEOR)
+      .DefaultUnreachable("Invalid reduction");
 }
 
 ReductionProcessor::ReductionIdentifier ReductionProcessor::getReductionType(
@@ -187,14 +187,7 @@ bool ReductionProcessor::supportedIntrinsicProcReduction(
   semantics::Symbol *sym = pd.v.sym();
   if (!sym->GetUltimate().attrs().test(semantics::Attr::INTRINSIC))
     return false;
-  auto redType = llvm::StringSwitch<bool>(getRealName(sym).ToString())
-                     .Case("max", true)
-                     .Case("min", true)
-                     .Case("iand", true)
-                     .Case("ior", true)
-                     .Case("ieor", true)
-                     .Default(false);
-  return redType;
+  return semantics::omp::IsAllowedReductionFunction(getRealName(sym));
 }
 
 const semantics::Symbol *

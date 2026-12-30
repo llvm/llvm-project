@@ -88,6 +88,7 @@
 #include "Hexagon.h"
 #include "HexagonInstrInfo.h"
 #include "HexagonRegisterInfo.h"
+#include "HexagonSubtarget.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
@@ -125,23 +126,13 @@
 
 using namespace llvm;
 
-static cl::opt<unsigned> OptTfrLimit("expand-condsets-tfr-limit",
-  cl::init(~0U), cl::Hidden, cl::desc("Max number of mux expansions"));
-static cl::opt<unsigned> OptCoaLimit("expand-condsets-coa-limit",
-  cl::init(~0U), cl::Hidden, cl::desc("Max number of segment coalescings"));
-
 namespace {
 
   class HexagonExpandCondsets : public MachineFunctionPass {
   public:
     static char ID;
 
-    HexagonExpandCondsets() : MachineFunctionPass(ID) {
-      if (OptCoaLimit.getPosition())
-        CoaLimitActive = true, CoaLimit = OptCoaLimit;
-      if (OptTfrLimit.getPosition())
-        TfrLimitActive = true, TfrLimit = OptTfrLimit;
-    }
+    HexagonExpandCondsets() : MachineFunctionPass(ID) {}
 
     StringRef getPassName() const override { return "Hexagon Expand Condsets"; }
 
@@ -159,7 +150,6 @@ namespace {
   private:
     const HexagonInstrInfo *HII = nullptr;
     const TargetRegisterInfo *TRI = nullptr;
-    MachineDominatorTree *MDT;
     MachineRegisterInfo *MRI = nullptr;
     LiveIntervals *LIS = nullptr;
     bool CoaLimitActive = false;
@@ -379,12 +369,13 @@ void HexagonExpandCondsets::updateDeadsInRange(Register Reg, LaneBitmask LM,
   // We need to identify predicated defs that need implicit uses, and
   // dead defs that are not really dead, and correct both problems.
 
-  auto Dominate = [this] (SetVector<MachineBasicBlock*> &Defs,
-                          MachineBasicBlock *Dest) -> bool {
-    for (MachineBasicBlock *D : Defs) {
-      if (D != Dest && MDT->dominates(D, Dest))
-        return true;
-    }
+  // Return true if the blocks in Defs jointly reach Dest, i.e. every path from
+  // the entry block to Dest passes through a block in Defs. A landing pad is
+  // entered only through exception edges, so a definition reaches it from above
+  // only if the register is live-in to the landing pad (e.g. defined before the
+  // throwing call); otherwise no value crosses the exception edge.
+  auto Dominate = [this, &Range](SetVector<MachineBasicBlock *> &Defs,
+                                 MachineBasicBlock *Dest) -> bool {
     MachineBasicBlock *Entry = &Dest->getParent()->front();
     SetVector<MachineBasicBlock *> Work(llvm::from_range, Dest->predecessors());
     for (unsigned i = 0; i < Work.size(); ++i) {
@@ -393,6 +384,11 @@ void HexagonExpandCondsets::updateDeadsInRange(Register Reg, LaneBitmask LM,
         continue;
       if (B == Entry)
         return false;
+      if (B->isEHPad()) {
+        if (!LIS->isLiveInToMBB(Range, B))
+          return false;
+        continue;
+      }
       Work.insert_range(B->predecessors());
     }
     return true;
@@ -1268,9 +1264,19 @@ bool HexagonExpandCondsets::runOnMachineFunction(MachineFunction &MF) {
   if (skipFunction(MF.getFunction()))
     return false;
 
+  const HexagonOptions &CLOpts =
+      MF.getSubtarget<HexagonSubtarget>().getCLOpts();
+  if (CLOpts.expand_condsets_coa_limit) {
+    CoaLimitActive = true;
+    CoaLimit = *CLOpts.expand_condsets_coa_limit;
+  }
+  if (CLOpts.expand_condsets_tfr_limit) {
+    TfrLimitActive = true;
+    TfrLimit = *CLOpts.expand_condsets_tfr_limit;
+  }
+
   HII = static_cast<const HexagonInstrInfo*>(MF.getSubtarget().getInstrInfo());
   TRI = MF.getSubtarget().getRegisterInfo();
-  MDT = &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
   LIS = &getAnalysis<LiveIntervalsWrapperPass>().getLIS();
   MRI = &MF.getRegInfo();
 

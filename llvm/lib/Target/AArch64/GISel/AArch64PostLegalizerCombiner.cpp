@@ -35,6 +35,7 @@
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
 #include "llvm/CodeGen/GlobalISel/Utils.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -485,6 +486,10 @@ bool matchAndClearOneLane(MachineInstr &MI, MachineRegisterInfo &MRI,
   }
   if (!ZeroLane)
     return false;
+  // Clearing the upper lane of a two-element vector keeps its low half, which
+  // the and_keep_low_bits rules turn into a cheaper fmov.
+  if (Ty.getNumElements() == 2 && *ZeroLane == 1)
+    return false;
   MatchInfo = {MI.getOperand(1).getReg(), *ZeroLane};
   return true;
 }
@@ -735,13 +740,17 @@ static bool optimizeConsecutiveMemOpAddressing(MachineFunction &MF,
 
 bool runCombiner(MachineFunction &MF, GISelCSEInfo *CSEInfo,
                  GISelValueTracking *VT, MachineDominatorTree *MDT,
-                 const AArch64PostLegalizerCombinerImplRuleConfig &RuleConfig,
                  bool EnableOpt, bool IsOptNone) {
   if (MF.getProperties().hasFailedISel())
     return false;
   const Function &F = MF.getFunction();
 
   const AArch64Subtarget &ST = MF.getSubtarget<AArch64Subtarget>();
+  AArch64PostLegalizerCombinerImplRuleConfig RuleConfig;
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().aarch64postlegalizercombiner_only_enable_rule))
+    reportFatalUsageError("Invalid rule identifier");
+
   const LegalizerInfo *LI = ST.getLegalizerInfo();
 
   CombinerInfo CInfo(/*AllowIllegalOps=*/false, /*ShouldLegalizeIllegal=*/false,
@@ -776,13 +785,11 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override;
 
   MachineFunctionProperties getRequiredProperties() const override {
-    return MachineFunctionProperties().set(
-        MachineFunctionProperties::Property::Legalized);
+    return MachineFunctionProperties().setIsSSA().setLegalized();
   }
 
 private:
   bool IsOptNone;
-  AArch64PostLegalizerCombinerImplRuleConfig RuleConfig;
 };
 } // end anonymous namespace
 
@@ -802,10 +809,7 @@ void AArch64PostLegalizerCombinerLegacy::getAnalysisUsage(
 
 AArch64PostLegalizerCombinerLegacy::AArch64PostLegalizerCombinerLegacy(
     bool IsOptNone)
-    : MachineFunctionPass(ID), IsOptNone(IsOptNone) {
-  if (!RuleConfig.parseCommandLineOption())
-    reportFatalUsageError("Invalid rule identifier");
-}
+    : MachineFunctionPass(ID), IsOptNone(IsOptNone) {}
 
 bool AArch64PostLegalizerCombinerLegacy::runOnMachineFunction(
     MachineFunction &MF) {
@@ -825,7 +829,7 @@ bool AArch64PostLegalizerCombinerLegacy::runOnMachineFunction(
   bool EnableOpt = MF.getTarget().getOptLevel() != CodeGenOptLevel::None &&
                    !skipFunction(MF.getFunction());
 
-  return runCombiner(MF, CSEInfo, VT, MDT, RuleConfig, EnableOpt, IsOptNone);
+  return runCombiner(MF, CSEInfo, VT, MDT, EnableOpt, IsOptNone);
 }
 
 char AArch64PostLegalizerCombinerLegacy::ID = 0;
@@ -837,23 +841,10 @@ INITIALIZE_PASS_END(AArch64PostLegalizerCombinerLegacy, DEBUG_TYPE,
                     "Combine AArch64 MachineInstrs after legalization", false,
                     false)
 
-AArch64PostLegalizerCombinerPass::AArch64PostLegalizerCombinerPass(
-    const AArch64TargetMachine *TM)
-    : RuleConfig(
-          std::make_unique<AArch64PostLegalizerCombinerImplRuleConfig>()),
-      TM(TM) {
-  if (!RuleConfig->parseCommandLineOption())
-    reportFatalUsageError("invalid rule identifier");
-}
-
-AArch64PostLegalizerCombinerPass::AArch64PostLegalizerCombinerPass(
-    AArch64PostLegalizerCombinerPass &&) = default;
-
-AArch64PostLegalizerCombinerPass::~AArch64PostLegalizerCombinerPass() = default;
-
 PreservedAnalyses
 AArch64PostLegalizerCombinerPass::run(MachineFunction &MF,
                                       MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   if (MF.getProperties().hasFailedISel())
     return PreservedAnalyses::all();
 
@@ -866,7 +857,7 @@ AArch64PostLegalizerCombinerPass::run(MachineFunction &MF,
       IsOptNone ? nullptr : &MFAM.getResult<MachineDominatorTreeAnalysis>(MF);
   GISelCSEInfo *CSEInfo = MFAM.getResult<GISelCSEAnalysis>(MF).get();
 
-  if (!runCombiner(MF, CSEInfo, VT, MDT, *RuleConfig, EnableOpt, IsOptNone))
+  if (!runCombiner(MF, CSEInfo, VT, MDT, EnableOpt, IsOptNone))
     return PreservedAnalyses::all();
 
   PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();

@@ -1769,6 +1769,8 @@ namespace Memchr {
   auto &&i1 = (const signed char []){-128};
   static_assert(__builtin_memchr(&u1, -(0x0f + 1), 1) == &u1);
   static_assert(__builtin_memchr(i1, 0x80, 1) == i1);
+  static_assert(__builtin_memchr(&u1, 12, 10) == &u1); // both-error {{not an integral constant expression}} \
+                                                       // both-note {{read of dereferenced one-past-the-end pointer}}
 
   enum class E : unsigned char {};
   struct EPair { E e, f; };
