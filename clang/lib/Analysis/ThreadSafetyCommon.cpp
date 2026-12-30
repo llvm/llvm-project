@@ -274,6 +274,27 @@ CapabilityExpr SExprBuilder::translateAttrExpr(const Expr *AttrExp,
   return CapabilityExpr(E, AttrExp->getType(), Neg);
 }
 
+static bool isAllocatingObjCMessage(const Expr *E) {
+  if (!E)
+    return false;
+  E = E->IgnoreParenCasts();
+  if (const auto *EWC = dyn_cast<ExprWithCleanups>(E))
+    E = EWC->getSubExpr()->IgnoreParenCasts();
+  if (const auto *ME = dyn_cast<ObjCMessageExpr>(E)) {
+    switch (ME->getMethodFamily()) {
+    case OMF_alloc:
+    case OMF_new:
+    case OMF_init:
+    case OMF_copy:
+    case OMF_mutableCopy:
+      return true;
+    default:
+      return false;
+    }
+  }
+  return false;
+}
+
 til::SExpr *SExprBuilder::translateVariable(const VarDecl *VD,
                                             CallingContext *Ctx) {
   assert(VD);
@@ -295,13 +316,14 @@ til::SExpr *SExprBuilder::translateVariable(const VarDecl *VD,
   VarsBeingTranslated.insert(VD->getCanonicalDecl());
 
   QualType Ty = VD->getType();
-  if (!VD->isStaticLocal() && Ty->isPointerType()) {
+  if (!VD->isStaticLocal() && Ty->isAnyPointerType()) {
     // Substitute local variable aliases with a canonical definition.
     if (LookupLocalVarExpr) {
       // Attempt to resolve an alias through the more complex local variable map
       // lookup. This will fail with complex control-flow graphs (where we
       // revert to no alias resolution to retain stable variable names).
-      if (const Expr *E = LookupLocalVarExpr(VD)) {
+      if (const Expr *E = LookupLocalVarExpr(VD);
+          E && !isAllocatingObjCMessage(E)) {
         til::SExpr *Result = translate(E, Ctx);
         // Unsupported expression (such as heap allocations) will be undefined;
         // rather than failing here, we simply revert to the pointer being the
