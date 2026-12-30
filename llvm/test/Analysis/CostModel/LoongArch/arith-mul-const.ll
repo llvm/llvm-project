@@ -11,8 +11,8 @@ define void @mul_scalar_const(i32 %x, i64 %y) {
 ; LA32R-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:4 SizeLat:1 for: %M9 = mul i32 %x, 9
 ; LA32R-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:4 SizeLat:1 for: %M17 = mul i32 %x, 17
 ; LA32R-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:4 SizeLat:1 for: %M7 = mul i32 %x, 7
-; LA32R-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:2 Lat:8 SizeLat:2 for: %M64_3 = mul i64 %y, 3
-; LA32R-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:2 Lat:8 SizeLat:2 for: %M64_7 = mul i64 %y, 7
+; LA32R-NEXT:  Cost Model: Found costs of RThru:10 CodeSize:6 Lat:18 SizeLat:6 for: %M64_3 = mul i64 %y, 3
+; LA32R-NEXT:  Cost Model: Found costs of RThru:10 CodeSize:6 Lat:18 SizeLat:6 for: %M64_7 = mul i64 %y, 7
 ; LA32R-NEXT:  Cost Model: Found costs of 1 for: ret void
 ;
 ; LA32S-LABEL: 'mul_scalar_const'
@@ -22,8 +22,8 @@ define void @mul_scalar_const(i32 %x, i64 %y) {
 ; LA32S-NEXT:  Cost Model: Found costs of 1 for: %M9 = mul i32 %x, 9
 ; LA32S-NEXT:  Cost Model: Found costs of 1 for: %M17 = mul i32 %x, 17
 ; LA32S-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:4 SizeLat:1 for: %M7 = mul i32 %x, 7
-; LA32S-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:2 Lat:8 SizeLat:2 for: %M64_3 = mul i64 %y, 3
-; LA32S-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:2 Lat:8 SizeLat:2 for: %M64_7 = mul i64 %y, 7
+; LA32S-NEXT:  Cost Model: Found costs of RThru:10 CodeSize:6 Lat:18 SizeLat:6 for: %M64_3 = mul i64 %y, 3
+; LA32S-NEXT:  Cost Model: Found costs of RThru:10 CodeSize:6 Lat:18 SizeLat:6 for: %M64_7 = mul i64 %y, 7
 ; LA32S-NEXT:  Cost Model: Found costs of 1 for: ret void
 ;
 ; LA64-LSX-LABEL: 'mul_scalar_const'

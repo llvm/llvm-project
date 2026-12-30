@@ -309,6 +309,40 @@ InstructionCost LoongArchTTIImpl::getArithmeticInstrCost(
     }
   }
 
+  // Handle expanded wide scalar integer types (e.g. i128 on LA64, i64 on LA32)
+  // that require multi-instruction carry chains, schoolbook multiply, or
+  // runtime libcalls rather than LT.first independent operations.
+  if (Ty->isIntegerTy() && LT.first.isValid() && LT.first > 1) {
+    Type *PartTy = Type::getIntNTy(Ty->getContext(), ST->is64Bit() ? 64 : 32);
+    switch (ISD) {
+    case ISD::SDIV:
+    case ISD::UDIV:
+    case ISD::SREM:
+    case ISD::UREM:
+      return getCallInstrCost(/*Function=*/nullptr, Ty, {Ty, Ty}, CostKind);
+    case ISD::ADD:
+    case ISD::SUB: {
+      // Carry/borrow chain across N parts: 3*N - 2 ALU ops (e.g. 4 for i128).
+      InstructionCost PartCost =
+          getArithmeticInstrCost(Opcode, PartTy, CostKind);
+      return (3 * LT.first - 2) * PartCost;
+    }
+    case ISD::MUL: {
+      if (LT.first == 2) {
+        // mul + mulhu + 2*mul + 2*add.
+        InstructionCost MulPart =
+            getArithmeticInstrCost(Instruction::Mul, PartTy, CostKind);
+        InstructionCost AddPart =
+            getArithmeticInstrCost(Instruction::Add, PartTy, CostKind);
+        return 4 * MulPart + 2 * AddPart;
+      }
+      return getCallInstrCost(/*Function=*/nullptr, Ty, {Ty, Ty}, CostKind);
+    }
+    default:
+      break;
+    }
+  }
+
   static const CostKindTblEntry LSXCostTable[]{
       {ISD::ADD, MVT::v16i8, {1, 1, 1, 1}}, // vaddi.b/vadd.b
       {ISD::ADD, MVT::v8i16, {1, 1, 1, 1}}, // vaddi.h/vadd.h
