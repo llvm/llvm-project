@@ -62,11 +62,13 @@
 #include <type_traits>
 #include <unordered_map>
 
+#include "constexpr_hash.h"
 #include "test_allocator.h"
 
 using P  = std::pair<int, long>;
 using PC = std::pair<const int, long>;
 
+template <template <class Key> class Hash = std::hash >
 TEST_CONSTEXPR_CXX26 bool test() {
   const PC expected_m[] = {{1, 1L}, {2, 2L}, {3, 1L}, {INT_MAX, 1L}};
 
@@ -186,7 +188,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
 }
 int main(int, char**) {
 #if _LIBCPP_STD_VER >= 26
-  static_assert(test());
+  static_assert(test<support::constexpr_hash>());
 #endif
   test();
   return 0;

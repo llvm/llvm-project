@@ -20,17 +20,18 @@
 #include <cstddef>
 #include <unordered_map>
 
+#include "constexpr_hash.h"
 #include "../../../test_compare.h"
 #include "../../../test_hash.h"
 #include "min_allocator.h"
 #include "test_allocator.h"
 #include "test_macros.h"
 
-template <class Alloc>
-void test_alloc(const Alloc& new_alloc) {
+template <template <class Key> class Hash, class Alloc>
+_LIBCPP_CONSTEXPR_SINCE_CXX26 void test_alloc(const Alloc& new_alloc) {
   { // Simple check
     using V   = std::pair<const int, int>;
-    using Map = std::unordered_map<int, int, std::hash<int>, std::equal_to<int>, Alloc>;
+    using Map = std::unordered_map<int, int, Hash<int>, std::equal_to<int>, Alloc>;
 
     V arr[] = {V(1, 2), V(2, 4), V(3, 1)};
     const Map orig(std::begin(arr), std::end(arr));
@@ -41,7 +42,15 @@ void test_alloc(const Alloc& new_alloc) {
     assert(copy.at(2) == 4);
     assert(copy.at(3) == 1);
     assert(static_cast<std::size_t>(std::distance(copy.begin(), copy.end())) == copy.size());
-    assert(std::fabs(copy.load_factor() - static_cast<float>(copy.size()) / copy.bucket_count()) < FLT_EPSILON);
+#ifdef TEST_IS_CONSTANT_EVALUATED
+    // https://llvm.org/PR105174
+    // TODO: Use std::fabs() instead once it becomes constexpr.
+    auto arg = copy.load_factor() - (float)copy.size() / copy.bucket_count();
+    arg      = (arg < 0) ? -arg : arg;
+    assert(arg < FLT_EPSILON);
+#else
+    assert(std::fabs(copy.load_factor() - (float)copy.size() / copy.bucket_count()) < FLT_EPSILON);
+#endif
     assert(copy.max_load_factor() == 1.f);
     assert(copy.get_allocator() == new_alloc);
 
@@ -54,7 +63,7 @@ void test_alloc(const Alloc& new_alloc) {
   }
   { // single element check
     using V   = std::pair<const int, int>;
-    using Map = std::unordered_map<int, int, std::hash<int>, std::equal_to<int>, Alloc>;
+    using Map = std::unordered_map<int, int, Hash<int>, std::equal_to<int>, Alloc>;
 
     V arr[] = {V(1, 2)};
     const Map orig(std::begin(arr), std::end(arr));
@@ -63,7 +72,15 @@ void test_alloc(const Alloc& new_alloc) {
     assert(copy.size() == 1);
     assert(copy.at(1) == 2);
     assert(static_cast<std::size_t>(std::distance(copy.begin(), copy.end())) == copy.size());
-    assert(std::fabs(copy.load_factor() - static_cast<float>(copy.size()) / copy.bucket_count()) < FLT_EPSILON);
+#ifdef TEST_IS_CONSTANT_EVALUATED
+    // https://llvm.org/PR105174
+    // TODO: Use std::fabs() instead once it becomes constexpr.
+    auto arg = copy.load_factor() - (float)copy.size() / copy.bucket_count();
+    arg      = (arg < 0) ? -arg : arg;
+    assert(arg < FLT_EPSILON);
+#else
+    assert(std::fabs(copy.load_factor() - (float)copy.size() / copy.bucket_count()) < FLT_EPSILON);
+#endif
     assert(copy.max_load_factor() == 1.f);
     assert(copy.get_allocator() == new_alloc);
 
@@ -73,7 +90,7 @@ void test_alloc(const Alloc& new_alloc) {
     assert(orig.at(1) == 2);
   }
   { // Copy empty map
-    using Map = std::unordered_map<int, int, std::hash<int>, std::equal_to<int>, Alloc>;
+    using Map = std::unordered_map<int, int, Hash<int>, std::equal_to<int>, Alloc>;
 
     const Map orig;
     Map copy(orig, new_alloc);
@@ -88,14 +105,14 @@ void test_alloc(const Alloc& new_alloc) {
     assert(orig.size() == 0);
   }
   { // Ensure that the hash function is copied
-    using Map = std::unordered_map<int, int, test_hash<int>, std::equal_to<int>, Alloc>;
-    const Map orig(0, test_hash<int>(23));
+    using Map = std::unordered_map<int, int, test_hash<int, Hash>, std::equal_to<int>, Alloc>;
+    const Map orig(0, test_hash<int, Hash>(23));
     Map copy(orig, new_alloc);
-    assert(copy.hash_function() == test_hash<int>(23));
+    assert(copy.hash_function() == (test_hash<int, Hash>(23)));
     assert(copy.get_allocator() == new_alloc);
 
     // Check that orig is still what is expected
-    assert(orig.hash_function() == test_hash<int>(23));
+    assert(orig.hash_function() == (test_hash<int, Hash>(23)));
   }
   { // Ensure that the quality comparator is copied
     using Map = std::unordered_map<int, int, std::hash<int>, test_equal_to<int>, Alloc>;
@@ -109,16 +126,17 @@ void test_alloc(const Alloc& new_alloc) {
   }
 }
 
+template <template <class Key> class Hash = std::hash >
 TEST_CONSTEXPR_CXX26 bool test() {
-  test_alloc(std::allocator<std::pair<const int, int> >());
-  test_alloc(min_allocator<std::pair<const int, int> >());
-  test_alloc(test_allocator<std::pair<const int, int> >(25));
+  test_alloc<Hash>(std::allocator<std::pair<const int, int> >());
+  test_alloc<Hash>(min_allocator<std::pair<const int, int> >());
+  test_alloc<Hash>(test_allocator<std::pair<const int, int> >(25));
 
   return true;
 }
 int main(int, char**) {
 #if _LIBCPP_STD_VER >= 26
-  static_assert(test());
+  static_assert(test<support::constexpr_hash>());
 #endif
   test();
   return 0;

@@ -23,17 +23,19 @@
 #include <cmath>
 #include <cstddef>
 
+#include "constexpr_hash.h"
 #include "test_macros.h"
 #include "../../../test_compare.h"
 #include "../../../test_hash.h"
 #include "test_allocator.h"
 #include "min_allocator.h"
 
+template <template <class Key> class Hash = std::hash >
 TEST_CONSTEXPR_CXX26 bool test() {
   {
     typedef std::unordered_map<int,
                                std::string,
-                               test_hash<int>,
+                               test_hash<int, Hash>,
                                test_equal_to<int>,
                                test_allocator<std::pair<const int, std::string> > >
         C;
@@ -54,19 +56,27 @@ TEST_CONSTEXPR_CXX26 bool test() {
     assert(c.at(2) == "two");
     assert(c.at(3) == "three");
     assert(c.at(4) == "four");
-    assert(c.hash_function() == test_hash<int>());
+    assert(c.hash_function() == (test_hash<int, Hash>()));
     assert(c.key_eq() == test_equal_to<int>());
     assert(c.get_allocator() == (test_allocator<std::pair<const int, std::string> >()));
     assert(!c.empty());
     assert(static_cast<std::size_t>(std::distance(c.begin(), c.end())) == c.size());
     assert(static_cast<std::size_t>(std::distance(c.cbegin(), c.cend())) == c.size());
+#ifdef TEST_IS_CONSTANT_EVALUATED
+    // https://llvm.org/PR105174
+    // TODO: Use std::fabs() instead once it becomes constexpr.
+    auto arg = c.load_factor() - (float)c.size() / c.bucket_count();
+    arg      = (arg < 0) ? -arg : arg;
+    assert(arg < FLT_EPSILON);
+#else
     assert(std::fabs(c.load_factor() - (float)c.size() / c.bucket_count()) < FLT_EPSILON);
+#endif
     assert(c.max_load_factor() == 1);
   }
   {
     typedef std::unordered_map<int,
                                std::string,
-                               test_hash<int>,
+                               test_hash<int, Hash>,
                                test_equal_to<int>,
                                min_allocator<std::pair<const int, std::string> > >
         C;
@@ -87,13 +97,21 @@ TEST_CONSTEXPR_CXX26 bool test() {
     assert(c.at(2) == "two");
     assert(c.at(3) == "three");
     assert(c.at(4) == "four");
-    assert(c.hash_function() == test_hash<int>());
+    assert(c.hash_function() == (test_hash<int, Hash>()));
     assert(c.key_eq() == test_equal_to<int>());
     assert(c.get_allocator() == (min_allocator<std::pair<const int, std::string> >()));
     assert(!c.empty());
     assert(static_cast<std::size_t>(std::distance(c.begin(), c.end())) == c.size());
     assert(static_cast<std::size_t>(std::distance(c.cbegin(), c.cend())) == c.size());
+#ifdef TEST_IS_CONSTANT_EVALUATED
+    // https://llvm.org/PR105174
+    // TODO: Use std::fabs() instead once it becomes constexpr.
+    auto arg = c.load_factor() - (float)c.size() / c.bucket_count();
+    arg      = (arg < 0) ? -arg : arg;
+    assert(arg < FLT_EPSILON);
+#else
     assert(std::fabs(c.load_factor() - (float)c.size() / c.bucket_count()) < FLT_EPSILON);
+#endif
     assert(c.max_load_factor() == 1);
   }
 
@@ -101,7 +119,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
 }
 int main(int, char**) {
 #if _LIBCPP_STD_VER >= 26
-  static_assert(test());
+  static_assert(test<support::constexpr_hash>());
 #endif
   test();
   return 0;

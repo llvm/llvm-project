@@ -23,6 +23,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "constexpr_hash.h"
 #include "test_macros.h"
 #include "../../../test_compare.h"
 #include "../../../test_hash.h"
@@ -40,48 +41,49 @@ public:
   using value_type                             = T;
   using propagate_on_container_copy_assignment = std::true_type;
 
-  tracking_allocator(std::vector<void*>& allocs) : allocs_(&allocs) {}
+  TEST_CONSTEXPR_CXX26 tracking_allocator(std::vector<void*>& allocs) : allocs_(&allocs) {}
 
   template <class U>
-  tracking_allocator(const tracking_allocator<U>& other) : allocs_(other.allocs_) {}
+  TEST_CONSTEXPR_CXX26 tracking_allocator(const tracking_allocator<U>& other) : allocs_(other.allocs_) {}
 
-  T* allocate(std::size_t n) {
+  TEST_CONSTEXPR_CXX26 T* allocate(std::size_t n) {
     T* allocation = std::allocator<T>().allocate(n);
     allocs_->push_back(allocation);
     return allocation;
   }
 
-  void deallocate(T* ptr, std::size_t n) TEST_NOEXCEPT {
+  TEST_CONSTEXPR_CXX26 void deallocate(T* ptr, std::size_t n) TEST_NOEXCEPT {
     auto res = std::remove(allocs_->begin(), allocs_->end(), ptr);
     assert(res != allocs_->end() && "Trying to deallocate memory from different allocator?");
     allocs_->erase(res);
     std::allocator<T>().deallocate(ptr, n);
   }
 
-  friend bool operator==(const tracking_allocator& lhs, const tracking_allocator& rhs) {
+  TEST_CONSTEXPR_CXX26 friend bool operator==(const tracking_allocator& lhs, const tracking_allocator& rhs) {
     return lhs.allocs_ == rhs.allocs_;
   }
 
-  friend bool operator!=(const tracking_allocator& lhs, const tracking_allocator& rhs) {
+  TEST_CONSTEXPR_CXX26 friend bool operator!=(const tracking_allocator& lhs, const tracking_allocator& rhs) {
     return lhs.allocs_ != rhs.allocs_;
   }
 };
 
 struct NoOp {
-  void operator()() {}
+  TEST_CONSTEXPR_CXX26 void operator()() {}
 };
 
-template <class Alloc, class AllocatorInvariant = NoOp>
-void test_alloc(const Alloc& lhs_alloc                   = Alloc(),
-                const Alloc& rhs_alloc                   = Alloc(),
-                AllocatorInvariant check_alloc_invariant = NoOp()) {
+template <template <class Key> class Hash, class Alloc, class AllocatorInvariant = NoOp>
+TEST_CONSTEXPR_CXX26 void
+test_alloc(const Alloc& lhs_alloc                   = Alloc(),
+           const Alloc& rhs_alloc                   = Alloc(),
+           AllocatorInvariant check_alloc_invariant = NoOp()) {
   {   // Test empty/non-empty combinations
     { // assign from a non-empty container into an empty one
       using V   = std::pair<const int, int>;
-      using Map = std::unordered_map<int, int, std::hash<int>, std::equal_to<int>, Alloc>;
+      using Map = std::unordered_map<int, int, Hash<int>, std::equal_to<int>, Alloc>;
 
       V arr[] = {V(1, 1), V(2, 3), V(4, 4), V(5, 2)};
-      const Map orig(begin(arr), end(arr), 0, std::hash<int>(), std::equal_to<int>(), rhs_alloc);
+      const Map orig(begin(arr), end(arr), 0, Hash<int>(), std::equal_to<int>(), rhs_alloc);
       Map copy(lhs_alloc);
       copy = orig;
       LIBCPP_ASSERT(copy.bucket_count() == 5);
@@ -103,7 +105,7 @@ void test_alloc(const Alloc& lhs_alloc                   = Alloc(),
     }
     check_alloc_invariant();
     { // assign from an empty container into an empty one
-      using Map = std::unordered_map<int, int, std::hash<int>, std::equal_to<int>, Alloc>;
+      using Map = std::unordered_map<int, int, Hash<int>, std::equal_to<int>, Alloc>;
 
       const Map orig(rhs_alloc);
       Map copy(lhs_alloc);
@@ -120,11 +122,11 @@ void test_alloc(const Alloc& lhs_alloc                   = Alloc(),
     check_alloc_invariant();
     { // assign from an empty container into a non-empty one
       using V   = std::pair<const int, int>;
-      using Map = std::unordered_map<int, int, std::hash<int>, std::equal_to<int>, Alloc>;
+      using Map = std::unordered_map<int, int, Hash<int>, std::equal_to<int>, Alloc>;
 
       V arr[] = {V(1, 1), V(2, 3), V(4, 4), V(5, 2)};
       const Map orig(rhs_alloc);
-      Map copy(begin(arr), end(arr), 0, std::hash<int>(), std::equal_to<int>(), lhs_alloc);
+      Map copy(begin(arr), end(arr), 0, Hash<int>(), std::equal_to<int>(), lhs_alloc);
       copy = orig;
       // Depending on whether the allocator is propagated the bucked count can change
       LIBCPP_ASSERT(copy.bucket_count() == 5 || copy.bucket_count() == 0);
@@ -141,10 +143,10 @@ void test_alloc(const Alloc& lhs_alloc                   = Alloc(),
   {   // Test empty/one-element copies. In our implementation that's a special case.
     { // assign from a single-element container into an empty one
       using V   = std::pair<const int, int>;
-      using Map = std::unordered_map<int, int, std::hash<int>, std::equal_to<int>, Alloc>;
+      using Map = std::unordered_map<int, int, Hash<int>, std::equal_to<int>, Alloc>;
 
       V arr[] = {V(1, 1)};
-      const Map orig(begin(arr), end(arr), 0, std::hash<int>(), std::equal_to<int>(), rhs_alloc);
+      const Map orig(begin(arr), end(arr), 0, Hash<int>(), std::equal_to<int>(), rhs_alloc);
       Map copy(lhs_alloc);
       copy = orig;
       LIBCPP_ASSERT(copy.bucket_count() == 2);
@@ -158,11 +160,11 @@ void test_alloc(const Alloc& lhs_alloc                   = Alloc(),
     }
     { // assign from an empty container into a single-element one
       using V   = std::pair<const int, int>;
-      using Map = std::unordered_map<int, int, std::hash<int>, std::equal_to<int>, Alloc>;
+      using Map = std::unordered_map<int, int, Hash<int>, std::equal_to<int>, Alloc>;
 
       V arr[] = {V(1, 1)};
       const Map orig(rhs_alloc);
-      Map copy(begin(arr), end(arr), 0, std::hash<int>(), std::equal_to<int>(), lhs_alloc);
+      Map copy(begin(arr), end(arr), 0, Hash<int>(), std::equal_to<int>(), lhs_alloc);
       copy = orig;
       // Depending on whether the allocator is propagated the bucked count can change
       LIBCPP_ASSERT(copy.bucket_count() == 2 || copy.bucket_count() == 0);
@@ -176,10 +178,10 @@ void test_alloc(const Alloc& lhs_alloc                   = Alloc(),
   {   // Ensure that self-assignment works correctly
     { // with a non-empty map
       using V   = std::pair<const int, int>;
-      using Map = std::unordered_map<int, int, std::hash<int>, std::equal_to<int>, Alloc>;
+      using Map = std::unordered_map<int, int, Hash<int>, std::equal_to<int>, Alloc>;
 
       V arr[] = {V(1, 1), V(2, 3), V(4, 4), V(5, 2)};
-      Map orig(begin(arr), end(arr), 0, std::hash<int>(), std::equal_to<int>(), rhs_alloc);
+      Map orig(begin(arr), end(arr), 0, Hash<int>(), std::equal_to<int>(), rhs_alloc);
       orig = static_cast<const Map&>(orig);
       LIBCPP_ASSERT(orig.bucket_count() == 5);
       assert(orig.size() == 4);
@@ -191,7 +193,7 @@ void test_alloc(const Alloc& lhs_alloc                   = Alloc(),
     }
     check_alloc_invariant();
     { // with an empty map
-      using Map = std::unordered_map<int, int, std::hash<int>, std::equal_to<int>, Alloc>;
+      using Map = std::unordered_map<int, int, Hash<int>, std::equal_to<int>, Alloc>;
 
       Map orig(rhs_alloc);
       orig = static_cast<const Map&>(orig);
@@ -204,13 +206,13 @@ void test_alloc(const Alloc& lhs_alloc                   = Alloc(),
   {   // check assignment into a non-empty map
     { // LHS already contains elements, but fewer than the RHS
       using V   = std::pair<const int, int>;
-      using Map = std::unordered_map<int, int, std::hash<int>, std::equal_to<int>, Alloc>;
+      using Map = std::unordered_map<int, int, Hash<int>, std::equal_to<int>, Alloc>;
 
       V lhs_arr[] = {V(1, 1), V(2, 3), V(4, 4), V(5, 2)};
-      const Map orig(begin(lhs_arr), end(lhs_arr), 0, std::hash<int>(), std::equal_to<int>(), rhs_alloc);
+      const Map orig(begin(lhs_arr), end(lhs_arr), 0, Hash<int>(), std::equal_to<int>(), rhs_alloc);
 
       V rhs_arr[] = {V(10, 4), V(13, 5)};
-      Map copy(begin(rhs_arr), end(rhs_arr), 0, std::hash<int>(), std::equal_to<int>(), rhs_alloc);
+      Map copy(begin(rhs_arr), end(rhs_arr), 0, Hash<int>(), std::equal_to<int>(), rhs_alloc);
       copy = orig;
       LIBCPP_ASSERT(copy.bucket_count() == 5);
       assert(copy.size() == 4);
@@ -232,13 +234,13 @@ void test_alloc(const Alloc& lhs_alloc                   = Alloc(),
     check_alloc_invariant();
     { // LHS contains the same number of elements as the RHS
       using V   = std::pair<const int, int>;
-      using Map = std::unordered_map<int, int, std::hash<int>, std::equal_to<int>, Alloc>;
+      using Map = std::unordered_map<int, int, Hash<int>, std::equal_to<int>, Alloc>;
 
       V lhs_arr[] = {V(1, 1), V(2, 3), V(4, 4), V(5, 2)};
-      const Map orig(begin(lhs_arr), end(lhs_arr), 0, std::hash<int>(), std::equal_to<int>(), rhs_alloc);
+      const Map orig(begin(lhs_arr), end(lhs_arr), 0, Hash<int>(), std::equal_to<int>(), rhs_alloc);
 
       V rhs_arr[] = {V(10, 4), V(13, 5), V(12, 324), V(0, 54)};
-      Map copy(begin(rhs_arr), end(rhs_arr), 0, std::hash<int>(), std::equal_to<int>(), rhs_alloc);
+      Map copy(begin(rhs_arr), end(rhs_arr), 0, Hash<int>(), std::equal_to<int>(), rhs_alloc);
       copy = orig;
       LIBCPP_ASSERT(copy.bucket_count() == 5);
       assert(copy.size() == 4);
@@ -260,13 +262,13 @@ void test_alloc(const Alloc& lhs_alloc                   = Alloc(),
     check_alloc_invariant();
     { // LHS already contains more elements than the RHS
       using V   = std::pair<const int, int>;
-      using Map = std::unordered_map<int, int, std::hash<int>, std::equal_to<int>, Alloc>;
+      using Map = std::unordered_map<int, int, Hash<int>, std::equal_to<int>, Alloc>;
 
       V lhs_arr[] = {V(1, 1), V(2, 3), V(4, 4), V(5, 2)};
-      const Map orig(begin(lhs_arr), end(lhs_arr), 0, std::hash<int>(), std::equal_to<int>(), rhs_alloc);
+      const Map orig(begin(lhs_arr), end(lhs_arr), 0, Hash<int>(), std::equal_to<int>(), rhs_alloc);
 
       V rhs_arr[] = {V(10, 4), V(13, 5), V(12, 324), V(0, 54), V(50, 5), V(2, 5)};
-      Map copy(begin(rhs_arr), end(rhs_arr), 0, std::hash<int>(), std::equal_to<int>(), rhs_alloc);
+      Map copy(begin(rhs_arr), end(rhs_arr), 0, Hash<int>(), std::equal_to<int>(), rhs_alloc);
       copy = orig;
       LIBCPP_NON_FROZEN_ASSERT(copy.bucket_count() == 5);
       assert(copy.size() == 4);
@@ -289,9 +291,10 @@ void test_alloc(const Alloc& lhs_alloc                   = Alloc(),
   }
 }
 
+template <template <class Key> class Hash = std::hash >
 TEST_CONSTEXPR_CXX26 bool test() {
-  test_alloc<std::allocator<std::pair<const int, int> > >();
-  test_alloc<min_allocator<std::pair<const int, int> > >();
+  test_alloc<Hash, std::allocator<std::pair<const int, int> > >();
+  test_alloc<Hash, min_allocator<std::pair<const int, int> > >();
 
   { // Make sure we're allocating/deallocating nodes with the correct allocator
     // See https://llvm.org/PR29001 (report is for std::map, but the unordered containers have the same optimization)
@@ -300,10 +303,10 @@ TEST_CONSTEXPR_CXX26 bool test() {
       std::vector<void*>* rhs_allocs_;
 
     public:
-      AssertEmpty(std::vector<void*>& lhs_allocs, std::vector<void*>& rhs_allocs)
+      TEST_CONSTEXPR_CXX26 AssertEmpty(std::vector<void*>& lhs_allocs, std::vector<void*>& rhs_allocs)
           : lhs_allocs_(&lhs_allocs), rhs_allocs_(&rhs_allocs) {}
 
-      void operator()() {
+      TEST_CONSTEXPR_CXX26 void operator()() {
         assert(lhs_allocs_->empty());
         assert(rhs_allocs_->empty());
       }
@@ -311,48 +314,48 @@ TEST_CONSTEXPR_CXX26 bool test() {
 
     std::vector<void*> lhs_allocs;
     std::vector<void*> rhs_allocs;
-    test_alloc<tracking_allocator<std::pair<const int, int> > >(
+    test_alloc<Hash, tracking_allocator<std::pair<const int, int> > >(
         lhs_allocs, rhs_allocs, AssertEmpty(lhs_allocs, rhs_allocs));
   }
 
   {   // Ensure that the hasher is copied
     { // when the container is non-empty
       using V   = std::pair<const int, int>;
-      using Map = std::unordered_map<int, int, test_hash<int> >;
+      using Map = std::unordered_map<int, int, test_hash<int, Hash> >;
 
       V arr[] = {V(1, 1), V(2, 2), V(3, 3)};
-      const Map orig(begin(arr), end(arr), 0, test_hash<int>(5));
+      const Map orig(begin(arr), end(arr), 0, test_hash<int, Hash>(5));
       Map copy;
       copy = orig;
       assert(copy.size() == 3);
-      assert(copy.hash_function() == test_hash<int>(5));
+      assert(copy.hash_function() == (test_hash<int, Hash>(5)));
 
       // Check that orig is still what is expected
       assert(orig.size() == 3);
-      assert(orig.hash_function() == test_hash<int>(5));
+      assert(orig.hash_function() == (test_hash<int, Hash>(5)));
     }
     { // when the container is empty
-      using Map = std::unordered_map<int, int, test_hash<int> >;
+      using Map = std::unordered_map<int, int, test_hash<int, Hash> >;
 
-      const Map orig(0, test_hash<int>(5));
+      const Map orig(0, test_hash<int, Hash>(5));
       Map copy;
       copy = orig;
       assert(copy.empty());
-      assert(copy.hash_function() == test_hash<int>(5));
+      assert(copy.hash_function() == (test_hash<int, Hash>(5)));
 
       // Check that orig is still what is expected
       assert(orig.empty());
-      assert(orig.hash_function() == test_hash<int>(5));
+      assert(orig.hash_function() == (test_hash<int, Hash>(5)));
     }
   }
 
   {   // Ensure that the equality comparator is copied
     { // when the container is non-empty
       using V   = std::pair<const int, int>;
-      using Map = std::unordered_map<int, int, std::hash<int>, test_equal_to<int> >;
+      using Map = std::unordered_map<int, int, Hash<int>, test_equal_to<int> >;
 
       V arr[] = {V(1, 1), V(2, 2), V(3, 3)};
-      const Map orig(begin(arr), end(arr), 0, std::hash<int>(), test_equal_to<int>(23));
+      const Map orig(begin(arr), end(arr), 0, Hash<int>(), test_equal_to<int>(23));
       Map copy;
       copy = orig;
       assert(copy.size() == 3);
@@ -363,9 +366,9 @@ TEST_CONSTEXPR_CXX26 bool test() {
       assert(copy.key_eq() == test_equal_to<int>(23));
     }
     { // when the container is empty
-      using Map = std::unordered_map<int, int, std::hash<int>, test_equal_to<int> >;
+      using Map = std::unordered_map<int, int, Hash<int>, test_equal_to<int> >;
 
-      const Map orig(0, std::hash<int>(), test_equal_to<int>(23));
+      const Map orig(0, Hash<int>(), test_equal_to<int>(23));
       Map copy;
       copy = orig;
       assert(copy.size() == 0);
@@ -380,7 +383,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
   {   // Ensure that the max load factor is copied
     { // when the container is non-empty
       using V   = std::pair<const int, int>;
-      using Map = std::unordered_map<int, int>;
+      using Map = std::unordered_map<int, int, Hash<int> >;
 
       V arr[] = {V(1, 1), V(2, 2), V(3, 3)};
       Map orig(begin(arr), end(arr));
@@ -395,7 +398,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
       assert(orig.max_load_factor() == 33.f);
     }
     { // when the container is empty
-      using Map = std::unordered_map<int, int>;
+      using Map = std::unordered_map<int, int, Hash<int> >;
 
       Map orig;
       orig.max_load_factor(17.f);
@@ -415,17 +418,17 @@ TEST_CONSTEXPR_CXX26 bool test() {
       { // when the container is non-empty
         using V     = std::pair<const int, int>;
         using Alloc = other_allocator<V>;
-        using Map   = std::unordered_map<int, int, std::hash<int>, std::equal_to<int>, Alloc>;
+        using Map   = std::unordered_map<int, int, Hash<int>, std::equal_to<int>, Alloc>;
 
         V arr[] = {V(1, 1), V(2, 2), V(3, 3)};
-        const Map orig(begin(arr), end(arr), 0, std::hash<int>(), std::equal_to<int>(), Alloc(3));
+        const Map orig(begin(arr), end(arr), 0, Hash<int>(), std::equal_to<int>(), Alloc(3));
         Map copy(Alloc(1));
         copy = orig;
         assert(copy.get_allocator() == Alloc(3));
       }
       { // when the container is empty
         using Alloc = other_allocator<std::pair<const int, int> >;
-        using Map   = std::unordered_map<int, int, std::hash<int>, std::equal_to<int>, Alloc>;
+        using Map   = std::unordered_map<int, int, Hash<int>, std::equal_to<int>, Alloc>;
 
         const Map orig(Alloc(3));
         Map copy(Alloc(1));
@@ -437,17 +440,17 @@ TEST_CONSTEXPR_CXX26 bool test() {
       { // when the container is non-empty
         using V     = std::pair<const int, int>;
         using Alloc = test_allocator<V>;
-        using Map   = std::unordered_map<int, int, std::hash<int>, std::equal_to<int>, Alloc>;
+        using Map   = std::unordered_map<int, int, Hash<int>, std::equal_to<int>, Alloc>;
 
         V arr[] = {V(1, 1), V(2, 2), V(3, 3)};
-        const Map orig(begin(arr), end(arr), 0, std::hash<int>(), std::equal_to<int>(), Alloc(3));
+        const Map orig(begin(arr), end(arr), 0, Hash<int>(), std::equal_to<int>(), Alloc(3));
         Map copy(Alloc(1));
         copy = orig;
         assert(copy.get_allocator() == Alloc(1));
       }
       { // when the container is empty
         using Alloc = test_allocator<std::pair<const int, int> >;
-        using Map   = std::unordered_map<int, int, std::hash<int>, std::equal_to<int>, Alloc>;
+        using Map   = std::unordered_map<int, int, Hash<int>, std::equal_to<int>, Alloc>;
 
         const Map orig(Alloc(3));
         Map copy(Alloc(1));
@@ -461,7 +464,7 @@ TEST_CONSTEXPR_CXX26 bool test() {
 
 int main(int, char**) {
 #if _LIBCPP_STD_VER >= 26
-  static_assert(test());
+  static_assert(test<support::constexpr_hash>());
 #endif
   test();
   return 0;

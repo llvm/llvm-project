@@ -44,11 +44,9 @@ TEST_CONSTEXPR_CXX26 bool test() {
 #ifdef TEST_IS_CONSTANT_EVALUATED
     // https://llvm.org/PR105174
     // TODO: Use std::fabs() instead once it becomes constexpr.
-
     auto arg = c.load_factor() - (float)c.size() / c.bucket_count();
     arg      = (arg < 0) ? -arg : arg;
     assert(arg < FLT_EPSILON);
-
 #else
     assert(std::fabs(c.load_factor() - (float)c.size() / c.bucket_count()) < FLT_EPSILON);
 #endif
@@ -79,11 +77,9 @@ TEST_CONSTEXPR_CXX26 bool test() {
 #  ifdef TEST_IS_CONSTANT_EVALUATED
     // https://llvm.org/PR105174
     // TODO: Use std::fabs() instead once it becomes constexpr.
-
     auto arg = c.load_factor() - (float)c.size() / c.bucket_count();
     arg      = (arg < 0) ? -arg : arg;
     assert(arg < FLT_EPSILON);
-
 #  else
     assert(std::fabs(c.load_factor() - (float)c.size() / c.bucket_count()) < FLT_EPSILON);
 #  endif
