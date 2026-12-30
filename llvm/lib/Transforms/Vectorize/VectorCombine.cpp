@@ -130,6 +130,8 @@ private:
   bool foldSelectsFromBitcast(Instruction &I);
   bool foldBinopOfReductions(Instruction &I);
   bool foldInsertElementsToStores(Instruction &I);
+  bool scalarizeSplitStore(Instruction &I);
+  bool scalarizeSplitLoad(Instruction &I);
   bool scalarizeLoad(Instruction &I);
   bool scalarizeLoadExtract(LoadInst *LI, VectorType *VecTy, Value *Ptr);
   bool scalarizeLoadBitcast(LoadInst *LI, VectorType *VecTy, Value *Ptr);
@@ -2182,6 +2184,198 @@ bool VectorCombine::foldInsertElementsToStores(Instruction &I) {
   replaceValue(I, *LastStore);
   eraseInstruction(I);
   return true;
+}
+
+/// Returns true if elements of \p Ty in memory should be accessed one by one:
+/// it is a fixed vector which needs more than one register. Codegen accesses
+/// such a vector at a variable index by copying all of it to the stack, which
+/// the cost model does not account for.
+static bool shouldAccessElementsOfSplitVector(const TargetTransformInfo &TTI,
+                                              const DataLayout &DL, Type *Ty) {
+  auto *VecTy = dyn_cast<FixedVectorType>(Ty);
+  if (!VecTy || TTI.getNumberOfParts(VecTy) <= 1 ||
+      !TTI.allowVectorElementIndexingUsingGEP())
+    return false;
+
+  // Vector elements are packed in memory, but a GEP steps over any padding.
+  Type *ElemTy = VecTy->getElementType();
+  return DL.getTypeSizeInBits(ElemTy) == DL.getTypeAllocSizeInBits(ElemTy);
+}
+
+/// Make \p Idx safe to use in an inbounds GEP into \p VecTy, to replace an
+/// extractelement or insertelement. Those produce poison if \p Idx is out of
+/// bounds, so accessing any other lane is a refinement.
+static Value *makeIndexInBounds(FixedVectorType *VecTy, Value *Idx,
+                                const SimplifyQuery &SQ,
+                                IRBuilderBase &Builder) {
+  ScalarizationResult Result = canScalarizeAccess(VecTy, Idx, SQ);
+  if (Result.isSafeWithFreeze())
+    Result.freeze(Builder, *cast<Instruction>(Idx));
+  if (!Result.isUnsafe())
+    return Idx;
+
+  Value *Frozen = Builder.CreateFreeze(Idx, Idx->getName() + ".frozen");
+  uint64_t MaxLane = VecTy->getNumElements() - 1;
+  // A narrow index type may not be able to leave the vector at all.
+  unsigned IdxBits = Idx->getType()->getIntegerBitWidth();
+  if (!APInt::getMaxValue(IdxBits).ugt(MaxLane))
+    return Frozen;
+  Constant *Max = ConstantInt::get(Idx->getType(), MaxLane);
+  if (isPowerOf2_64(MaxLane + 1))
+    return Builder.CreateAnd(Frozen, Max);
+  return Builder.CreateBinaryIntrinsic(Intrinsic::umin, Frozen, Max);
+}
+
+/// Returns true if \p I may free memory, including through synchronization.
+static bool mayFreeMemory(const Instruction &I) {
+  if (const auto *CB = dyn_cast<CallBase>(&I))
+    return !CB->hasFnAttr(Attribute::NoFree);
+  return I.maySynchronize();
+}
+
+/// Returns true if nothing on any path from \p Start to just before \p End,
+/// which \p Start dominates, may write or free \p Loc. Paths which go around a
+/// loop containing \p End without passing \p Start are included.
+static bool isUnmodifiedBetween(AAResults &AA, const MemoryLocation &Loc,
+                                const Instruction *Start,
+                                const Instruction *End, unsigned Budget) {
+  BatchAAResults BatchAA(AA);
+  BatchAA.enableCrossIterationMode();
+  // Alias analysis does not report every free of the memory.
+  bool CanBeFreed = getUnderlyingObject(Loc.Ptr)->canBeFreed();
+  SmallVector<std::pair<const BasicBlock *, BasicBlock::const_iterator>>
+      Worklist = {{End->getParent(), End->getIterator()}};
+  SmallPtrSet<const BasicBlock *, 16> Visited;
+  while (!Worklist.empty()) {
+    auto [BB, It] = Worklist.pop_back_val();
+    bool ReachedStart = false;
+    while (!ReachedStart && It != BB->begin()) {
+      const Instruction &I = *--It;
+      ReachedStart = &I == Start;
+      if (!ReachedStart &&
+          (!Budget-- || (CanBeFreed && mayFreeMemory(I)) ||
+           (I.mayWriteToMemory() && isModSet(BatchAA.getModRefInfo(&I, Loc)))))
+        return false;
+    }
+    if (!ReachedStart)
+      for (const BasicBlock *Pred : predecessors(BB))
+        if (Visited.insert(Pred).second)
+          Worklist.push_back({Pred, Pred->end()});
+  }
+  return true;
+}
+
+/// Replaces variable-index inserts with scalar stores to the original pointer.
+///
+///   store (insertelement %v, %x, %i), %p
+///     -->  store %v, %p;  store %x, gep(%p, %i)
+bool VectorCombine::scalarizeSplitStore(Instruction &I) {
+  auto *SI = cast<StoreInst>(&I);
+  Value *Base, *Elt, *Idx;
+  if (!SI->isSimple() ||
+      !match(
+          SI->getValueOperand(),
+          m_OneUse(m_InsertElt(m_Value(Base), m_Value(Elt), m_Value(Idx)))) ||
+      isa<Constant>(Idx) ||
+      !shouldAccessElementsOfSplitVector(TTI, *DL,
+                                         SI->getValueOperand()->getType()))
+    return false;
+
+  auto *VecTy = cast<FixedVectorType>(SI->getValueOperand()->getType());
+  IntegerType *GEPIndexTy =
+      getScalarizedGEPIndexInfo(VecTy, Idx, SI->getPointerOperandType(), *DL);
+  if (!GEPIndexTy)
+    return false;
+
+  Align EltAlign = computeAlignmentAfterScalarization(SI->getAlign(),
+                                                      Elt->getType(), Idx, *DL);
+  Idx = makeIndexInBounds(VecTy, Idx, SQ.getWithInstruction(SI), Builder);
+  Builder.CreateAlignedStore(Base, SI->getPointerOperand(), SI->getAlign())
+      ->copyMetadata(*SI);
+  Value *GEPIdx = materializeScalarizedGEPIndex(Idx, GEPIndexTy, Builder);
+  Value *GEP = Builder.CreateInBoundsGEP(
+      VecTy, SI->getPointerOperand(),
+      {ConstantInt::get(GEPIdx->getType(), 0), GEPIdx});
+  StoreInst *EltStore = Builder.CreateAlignedStore(Elt, GEP, EltAlign);
+  EltStore->copyMetadata(*SI);
+  // The new GEP may change the pointer operand, so !invariant.group cannot be
+  // transferred to the scalar store.
+  EltStore->setMetadata(LLVMContext::MD_invariant_group, nullptr);
+  replaceValue(I, *EltStore);
+  eraseInstruction(I);
+  return true;
+}
+
+/// Replaces variable-index extracts with scalar loads from the original
+/// pointer. Unlike scalarizeLoadExtract, each extract is handled on its own: it
+/// may be in another block, and the vector load may have other users.
+bool VectorCombine::scalarizeSplitLoad(Instruction &I) {
+  auto *LI = dyn_cast<LoadInst>(&I);
+  if (!LI || !LI->isSimple() ||
+      !shouldAccessElementsOfSplitVector(TTI, *DL, LI->getType()))
+    return false;
+
+  auto *VecTy = cast<FixedVectorType>(LI->getType());
+  Type *ElemTy = VecTy->getElementType();
+  Value *Ptr = LI->getPointerOperand();
+  MemoryLocation Loc = MemoryLocation::get(LI);
+  auto IsUnmodifiedUpTo = [&](const Instruction *End) {
+    return isUnmodifiedBetween(AA, Loc, LI, End,
+                               Opts.vector_combine_max_cross_block_scan_instrs);
+  };
+
+  bool Changed = false;
+  for (User *U : LI->users()) {
+    auto *EI = dyn_cast<ExtractElementInst>(U);
+    if (!EI || EI->use_empty() || isa<Constant>(EI->getIndexOperand()) ||
+        !DT.isReachableFromEntry(EI->getParent()))
+      continue;
+    Value *Idx = EI->getIndexOperand();
+    IntegerType *GEPIndexTy =
+        getScalarizedGEPIndexInfo(VecTy, Idx, LI->getPointerOperandType(), *DL);
+    if (!GEPIndexTy)
+      continue;
+
+    // Load the element where it is used. If the memory may be written or freed
+    // before that, load it as soon as both the vector load and the index are
+    // there.
+    Instruction *InsertPt = EI;
+    if (!IsUnmodifiedUpTo(EI)) {
+      auto *IdxInst = dyn_cast<Instruction>(Idx);
+      if (!IdxInst || DT.dominates(IdxInst, LI)) {
+        InsertPt = LI->getNextNode();
+      } else {
+        auto AfterDef = IdxInst->getInsertionPointAfterDef();
+        if (!AfterDef || !DT.dominates(LI, IdxInst) ||
+            !DT.dominates(&**AfterDef, EI))
+          continue;
+        InsertPt = &**AfterDef;
+      }
+      if (!IsUnmodifiedUpTo(InsertPt))
+        continue;
+    }
+
+    Builder.SetInsertPoint(InsertPt);
+    Builder.SetCurrentDebugLocation(InsertPt == EI ? EI->getDebugLoc()
+                                                   : LI->getDebugLoc());
+    Align EltAlign =
+        computeAlignmentAfterScalarization(LI->getAlign(), ElemTy, Idx, *DL);
+    Idx =
+        makeIndexInBounds(VecTy, Idx, SQ.getWithInstruction(InsertPt), Builder);
+    Value *GEPIdx = materializeScalarizedGEPIndex(Idx, GEPIndexTy, Builder);
+    Value *GEP = Builder.CreateInBoundsGEP(
+        VecTy, Ptr, {ConstantInt::get(GEPIdx->getType(), 0), GEPIdx});
+    auto *NewLoad = Builder.CreateAlignedLoad(ElemTy, GEP, EltAlign,
+                                              EI->getName() + ".scalar");
+    NewLoad->copyMetadata(*LI,
+                          {LLVMContext::MD_mmra, LLVMContext::MD_nontemporal,
+                           LLVMContext::MD_mem_cache_hint});
+    if (!Changed)
+      Worklist.push(LI);
+    replaceValue(*EI, *NewLoad, false);
+    Changed = true;
+  }
+  return Changed;
 }
 
 /// Try to scalarize vector loads feeding extractelement or bitcast
@@ -7412,6 +7606,8 @@ bool VectorCombine::run() {
     if (IsVectorType) {
       if (scalarizeOpOrCmp(I))
         return true;
+      if (scalarizeSplitLoad(I))
+        return true;
       if (scalarizeLoad(I))
         return true;
       if (scalarizeExtExtract(I))
@@ -7426,7 +7622,7 @@ bool VectorCombine::run() {
       return true;
 
     if (Opcode == Instruction::Store)
-      if (foldInsertElementsToStores(I))
+      if (foldInsertElementsToStores(I) || scalarizeSplitStore(I))
         return true;
 
     // If this is an early pipeline invocation of this pass, we are done.

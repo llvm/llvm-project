@@ -338,6 +338,11 @@ defm : BoolField<"disable-vector-combine", "false",
 defm : ValueField<"vector-combine-max-scan-instrs", "unsigned", "30",
   "Max number of instructions to scan for vector combining">;
 
+defm : ValueField<"vector-combine-max-cross-block-scan-instrs", "unsigned",
+  "1024",
+  "Max number of instructions to scan between a wide vector load and an "
+  "extractelement">;
+
 // VPlan.cpp
 defm : BoolField<"vplan-print-in-dot-format", "false",
   "Use dot format instead of plain text when dumping VPlans">;
