@@ -10,19 +10,19 @@ define i32 @add() {
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I8 = add <4 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V8I8 = add <8 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V16I8 = add <16 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V32I8 = add <32 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V32I8 = add <32 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I16 = add i16 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I16 = add <2 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I16 = add <4 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V8I16 = add <8 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V16I16 = add <16 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V16I16 = add <16 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I32 = add i32 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I32 = add <2 x i32> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I32 = add <4 x i32> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V8I32 = add <8 x i32> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V8I32 = add <8 x i32> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I64 = add i64 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I64 = add <2 x i64> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V4I64 = add <4 x i64> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V4I64 = add <4 x i64> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: ret i32 poison
 ;
 ; LASX-LABEL: 'add'
@@ -78,19 +78,19 @@ define i32 @sub() {
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I8 = sub <4 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V8I8 = sub <8 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V16I8 = sub <16 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V32I8 = sub <32 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V32I8 = sub <32 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I16 = sub i16 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I16 = sub <2 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I16 = sub <4 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V8I16 = sub <8 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V16I16 = sub <16 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V16I16 = sub <16 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I32 = sub i32 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I32 = sub <2 x i32> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I32 = sub <4 x i32> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V8I32 = sub <8 x i32> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V8I32 = sub <8 x i32> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I64 = sub i64 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I64 = sub <2 x i64> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V4I64 = sub <4 x i64> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V4I64 = sub <4 x i64> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: ret i32 poison
 ;
 ; LASX-LABEL: 'sub'
@@ -146,19 +146,19 @@ define i32 @mul() {
 ; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:4 SizeLat:1 for: %V4I8 = mul <4 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:4 SizeLat:1 for: %V8I8 = mul <8 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:4 SizeLat:1 for: %V16I8 = mul <16 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:1 Lat:8 SizeLat:1 for: %V32I8 = mul <32 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:2 Lat:8 SizeLat:2 for: %V32I8 = mul <32 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:4 SizeLat:1 for: %V1I16 = mul i16 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:4 SizeLat:1 for: %V2I16 = mul <2 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:4 SizeLat:1 for: %V4I16 = mul <4 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:4 SizeLat:1 for: %V8I16 = mul <8 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:1 Lat:8 SizeLat:1 for: %V16I16 = mul <16 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:2 Lat:8 SizeLat:2 for: %V16I16 = mul <16 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:4 SizeLat:1 for: %V1I32 = mul i32 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:4 SizeLat:1 for: %V2I32 = mul <2 x i32> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:4 SizeLat:1 for: %V4I32 = mul <4 x i32> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:1 Lat:8 SizeLat:1 for: %V8I32 = mul <8 x i32> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:2 Lat:8 SizeLat:2 for: %V8I32 = mul <8 x i32> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:4 SizeLat:1 for: %V1I64 = mul i64 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:4 SizeLat:1 for: %V2I64 = mul <2 x i64> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:1 Lat:8 SizeLat:1 for: %V4I64 = mul <4 x i64> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:2 Lat:8 SizeLat:2 for: %V4I64 = mul <4 x i64> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: ret i32 poison
 ;
 ; LASX-LABEL: 'mul'
@@ -209,45 +209,45 @@ define i32 @mul() {
 
 define i32 @sdiv() {
 ; LSX-LABEL: 'sdiv'
-; LSX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I8 = sdiv i8 poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:62 CodeSize:4 Lat:29 SizeLat:4 for: %V2I8 = sdiv <2 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:62 CodeSize:4 Lat:29 SizeLat:4 for: %V4I8 = sdiv <4 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:62 CodeSize:4 Lat:29 SizeLat:4 for: %V8I8 = sdiv <8 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:62 CodeSize:4 Lat:29 SizeLat:4 for: %V16I8 = sdiv <16 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:124 CodeSize:4 Lat:58 SizeLat:4 for: %V32I8 = sdiv <32 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I16 = sdiv i16 poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:34 CodeSize:4 Lat:17 SizeLat:4 for: %V2I16 = sdiv <2 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:34 CodeSize:4 Lat:17 SizeLat:4 for: %V4I16 = sdiv <4 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:34 CodeSize:4 Lat:17 SizeLat:4 for: %V8I16 = sdiv <8 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:68 CodeSize:4 Lat:34 SizeLat:4 for: %V16I16 = sdiv <16 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I32 = sdiv i32 poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:22 CodeSize:4 Lat:11 SizeLat:4 for: %V2I32 = sdiv <2 x i32> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:22 CodeSize:4 Lat:11 SizeLat:4 for: %V4I32 = sdiv <4 x i32> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:44 CodeSize:4 Lat:22 SizeLat:4 for: %V8I32 = sdiv <8 x i32> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I64 = sdiv i64 poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:16 CodeSize:4 Lat:8 SizeLat:4 for: %V2I64 = sdiv <2 x i64> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:32 CodeSize:4 Lat:16 SizeLat:4 for: %V4I64 = sdiv <4 x i64> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I8 = sdiv i8 poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:29 CodeSize:1 Lat:62 SizeLat:4 for: %V2I8 = sdiv <2 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:29 CodeSize:1 Lat:62 SizeLat:4 for: %V4I8 = sdiv <4 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:29 CodeSize:1 Lat:62 SizeLat:4 for: %V8I8 = sdiv <8 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:29 CodeSize:1 Lat:62 SizeLat:4 for: %V16I8 = sdiv <16 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:58 CodeSize:2 Lat:124 SizeLat:8 for: %V32I8 = sdiv <32 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I16 = sdiv i16 poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:34 SizeLat:4 for: %V2I16 = sdiv <2 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:34 SizeLat:4 for: %V4I16 = sdiv <4 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:34 SizeLat:4 for: %V8I16 = sdiv <8 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:34 CodeSize:2 Lat:68 SizeLat:8 for: %V16I16 = sdiv <16 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:1 Lat:24 SizeLat:4 for: %V1I32 = sdiv i32 poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:1 Lat:22 SizeLat:4 for: %V2I32 = sdiv <2 x i32> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:1 Lat:22 SizeLat:4 for: %V4I32 = sdiv <4 x i32> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:22 CodeSize:2 Lat:44 SizeLat:8 for: %V8I32 = sdiv <8 x i32> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I64 = sdiv i64 poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:1 Lat:16 SizeLat:4 for: %V2I64 = sdiv <2 x i64> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:16 CodeSize:2 Lat:32 SizeLat:8 for: %V4I64 = sdiv <4 x i64> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: ret i32 poison
 ;
 ; LASX-LABEL: 'sdiv'
-; LASX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I8 = sdiv i8 poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:62 CodeSize:4 Lat:29 SizeLat:4 for: %V2I8 = sdiv <2 x i8> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:62 CodeSize:4 Lat:29 SizeLat:4 for: %V4I8 = sdiv <4 x i8> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:62 CodeSize:4 Lat:29 SizeLat:4 for: %V8I8 = sdiv <8 x i8> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:62 CodeSize:4 Lat:29 SizeLat:4 for: %V16I8 = sdiv <16 x i8> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:62 CodeSize:4 Lat:29 SizeLat:4 for: %V32I8 = sdiv <32 x i8> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I16 = sdiv i16 poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:34 CodeSize:4 Lat:17 SizeLat:4 for: %V2I16 = sdiv <2 x i16> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:34 CodeSize:4 Lat:17 SizeLat:4 for: %V4I16 = sdiv <4 x i16> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:34 CodeSize:4 Lat:17 SizeLat:4 for: %V8I16 = sdiv <8 x i16> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:34 CodeSize:4 Lat:17 SizeLat:4 for: %V16I16 = sdiv <16 x i16> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I32 = sdiv i32 poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:22 CodeSize:4 Lat:11 SizeLat:4 for: %V2I32 = sdiv <2 x i32> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:22 CodeSize:4 Lat:11 SizeLat:4 for: %V4I32 = sdiv <4 x i32> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:22 CodeSize:4 Lat:11 SizeLat:4 for: %V8I32 = sdiv <8 x i32> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I64 = sdiv i64 poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:16 CodeSize:4 Lat:8 SizeLat:4 for: %V2I64 = sdiv <2 x i64> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:16 CodeSize:4 Lat:8 SizeLat:4 for: %V4I64 = sdiv <4 x i64> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I8 = sdiv i8 poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:29 CodeSize:1 Lat:62 SizeLat:4 for: %V2I8 = sdiv <2 x i8> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:29 CodeSize:1 Lat:62 SizeLat:4 for: %V4I8 = sdiv <4 x i8> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:29 CodeSize:1 Lat:62 SizeLat:4 for: %V8I8 = sdiv <8 x i8> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:29 CodeSize:1 Lat:62 SizeLat:4 for: %V16I8 = sdiv <16 x i8> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:29 CodeSize:1 Lat:62 SizeLat:4 for: %V32I8 = sdiv <32 x i8> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I16 = sdiv i16 poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:34 SizeLat:4 for: %V2I16 = sdiv <2 x i16> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:34 SizeLat:4 for: %V4I16 = sdiv <4 x i16> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:34 SizeLat:4 for: %V8I16 = sdiv <8 x i16> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:34 SizeLat:4 for: %V16I16 = sdiv <16 x i16> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:1 Lat:24 SizeLat:4 for: %V1I32 = sdiv i32 poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:1 Lat:22 SizeLat:4 for: %V2I32 = sdiv <2 x i32> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:1 Lat:22 SizeLat:4 for: %V4I32 = sdiv <4 x i32> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:1 Lat:22 SizeLat:4 for: %V8I32 = sdiv <8 x i32> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I64 = sdiv i64 poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:1 Lat:16 SizeLat:4 for: %V2I64 = sdiv <2 x i64> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:1 Lat:16 SizeLat:4 for: %V4I64 = sdiv <4 x i64> poison, poison
 ; LASX-NEXT:  Cost Model: Found costs of 1 for: ret i32 poison
 ;
    %V1I8 = sdiv i8 poison, poison
@@ -277,45 +277,45 @@ define i32 @sdiv() {
 
 define i32 @udiv() {
 ; LSX-LABEL: 'udiv'
-; LSX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I8 = udiv i8 poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:66 CodeSize:4 Lat:29 SizeLat:4 for: %V2I8 = udiv <2 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:66 CodeSize:4 Lat:29 SizeLat:4 for: %V4I8 = udiv <4 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:66 CodeSize:4 Lat:29 SizeLat:4 for: %V8I8 = udiv <8 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:66 CodeSize:4 Lat:29 SizeLat:4 for: %V16I8 = udiv <16 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:132 CodeSize:4 Lat:58 SizeLat:4 for: %V32I8 = udiv <32 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I16 = udiv i16 poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:36 CodeSize:4 Lat:17 SizeLat:4 for: %V2I16 = udiv <2 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:36 CodeSize:4 Lat:17 SizeLat:4 for: %V4I16 = udiv <4 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:36 CodeSize:4 Lat:17 SizeLat:4 for: %V8I16 = udiv <8 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:72 CodeSize:4 Lat:34 SizeLat:4 for: %V16I16 = udiv <16 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I32 = udiv i32 poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:22 CodeSize:4 Lat:11 SizeLat:4 for: %V2I32 = udiv <2 x i32> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:22 CodeSize:4 Lat:11 SizeLat:4 for: %V4I32 = udiv <4 x i32> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:44 CodeSize:4 Lat:22 SizeLat:4 for: %V8I32 = udiv <8 x i32> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I64 = udiv i64 poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:16 CodeSize:4 Lat:8 SizeLat:4 for: %V2I64 = udiv <2 x i64> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:32 CodeSize:4 Lat:16 SizeLat:4 for: %V4I64 = udiv <4 x i64> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I8 = udiv i8 poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:29 CodeSize:1 Lat:66 SizeLat:4 for: %V2I8 = udiv <2 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:29 CodeSize:1 Lat:66 SizeLat:4 for: %V4I8 = udiv <4 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:29 CodeSize:1 Lat:66 SizeLat:4 for: %V8I8 = udiv <8 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:29 CodeSize:1 Lat:66 SizeLat:4 for: %V16I8 = udiv <16 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:58 CodeSize:2 Lat:132 SizeLat:8 for: %V32I8 = udiv <32 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I16 = udiv i16 poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:36 SizeLat:4 for: %V2I16 = udiv <2 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:36 SizeLat:4 for: %V4I16 = udiv <4 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:36 SizeLat:4 for: %V8I16 = udiv <8 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:34 CodeSize:2 Lat:72 SizeLat:8 for: %V16I16 = udiv <16 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:12 CodeSize:1 Lat:24 SizeLat:4 for: %V1I32 = udiv i32 poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:1 Lat:22 SizeLat:4 for: %V2I32 = udiv <2 x i32> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:1 Lat:22 SizeLat:4 for: %V4I32 = udiv <4 x i32> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:22 CodeSize:2 Lat:44 SizeLat:8 for: %V8I32 = udiv <8 x i32> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I64 = udiv i64 poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:1 Lat:16 SizeLat:4 for: %V2I64 = udiv <2 x i64> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:16 CodeSize:2 Lat:32 SizeLat:8 for: %V4I64 = udiv <4 x i64> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: ret i32 poison
 ;
 ; LASX-LABEL: 'udiv'
-; LASX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I8 = udiv i8 poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:66 CodeSize:4 Lat:29 SizeLat:4 for: %V2I8 = udiv <2 x i8> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:66 CodeSize:4 Lat:29 SizeLat:4 for: %V4I8 = udiv <4 x i8> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:66 CodeSize:4 Lat:29 SizeLat:4 for: %V8I8 = udiv <8 x i8> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:66 CodeSize:4 Lat:29 SizeLat:4 for: %V16I8 = udiv <16 x i8> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:66 CodeSize:4 Lat:29 SizeLat:4 for: %V32I8 = udiv <32 x i8> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I16 = udiv i16 poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:36 CodeSize:4 Lat:17 SizeLat:4 for: %V2I16 = udiv <2 x i16> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:36 CodeSize:4 Lat:17 SizeLat:4 for: %V4I16 = udiv <4 x i16> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:36 CodeSize:4 Lat:17 SizeLat:4 for: %V8I16 = udiv <8 x i16> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:36 CodeSize:4 Lat:17 SizeLat:4 for: %V16I16 = udiv <16 x i16> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I32 = udiv i32 poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:22 CodeSize:4 Lat:11 SizeLat:4 for: %V2I32 = udiv <2 x i32> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:22 CodeSize:4 Lat:11 SizeLat:4 for: %V4I32 = udiv <4 x i32> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:22 CodeSize:4 Lat:11 SizeLat:4 for: %V8I32 = udiv <8 x i32> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I64 = udiv i64 poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:16 CodeSize:4 Lat:8 SizeLat:4 for: %V2I64 = udiv <2 x i64> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:16 CodeSize:4 Lat:8 SizeLat:4 for: %V4I64 = udiv <4 x i64> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I8 = udiv i8 poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:29 CodeSize:1 Lat:66 SizeLat:4 for: %V2I8 = udiv <2 x i8> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:29 CodeSize:1 Lat:66 SizeLat:4 for: %V4I8 = udiv <4 x i8> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:29 CodeSize:1 Lat:66 SizeLat:4 for: %V8I8 = udiv <8 x i8> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:29 CodeSize:1 Lat:66 SizeLat:4 for: %V16I8 = udiv <16 x i8> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:29 CodeSize:1 Lat:66 SizeLat:4 for: %V32I8 = udiv <32 x i8> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I16 = udiv i16 poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:36 SizeLat:4 for: %V2I16 = udiv <2 x i16> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:36 SizeLat:4 for: %V4I16 = udiv <4 x i16> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:36 SizeLat:4 for: %V8I16 = udiv <8 x i16> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:36 SizeLat:4 for: %V16I16 = udiv <16 x i16> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:12 CodeSize:1 Lat:24 SizeLat:4 for: %V1I32 = udiv i32 poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:1 Lat:22 SizeLat:4 for: %V2I32 = udiv <2 x i32> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:1 Lat:22 SizeLat:4 for: %V4I32 = udiv <4 x i32> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:1 Lat:22 SizeLat:4 for: %V8I32 = udiv <8 x i32> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I64 = udiv i64 poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:1 Lat:16 SizeLat:4 for: %V2I64 = udiv <2 x i64> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:1 Lat:16 SizeLat:4 for: %V4I64 = udiv <4 x i64> poison, poison
 ; LASX-NEXT:  Cost Model: Found costs of 1 for: ret i32 poison
 ;
    %V1I8 = udiv i8 poison, poison
@@ -345,45 +345,45 @@ define i32 @udiv() {
 
 define i32 @srem() {
 ; LSX-LABEL: 'srem'
-; LSX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I8 = srem i8 poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:76 CodeSize:4 Lat:38 SizeLat:4 for: %V2I8 = srem <2 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:76 CodeSize:4 Lat:38 SizeLat:4 for: %V4I8 = srem <4 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:76 CodeSize:4 Lat:38 SizeLat:4 for: %V8I8 = srem <8 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:76 CodeSize:4 Lat:38 SizeLat:4 for: %V16I8 = srem <16 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:152 CodeSize:4 Lat:76 SizeLat:4 for: %V32I8 = srem <32 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I16 = srem i16 poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:44 CodeSize:4 Lat:24 SizeLat:4 for: %V2I16 = srem <2 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:44 CodeSize:4 Lat:24 SizeLat:4 for: %V4I16 = srem <4 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:44 CodeSize:4 Lat:24 SizeLat:4 for: %V8I16 = srem <8 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:88 CodeSize:4 Lat:48 SizeLat:4 for: %V16I16 = srem <16 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I32 = srem i32 poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:27 CodeSize:4 Lat:17 SizeLat:4 for: %V2I32 = srem <2 x i32> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:27 CodeSize:4 Lat:17 SizeLat:4 for: %V4I32 = srem <4 x i32> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:54 CodeSize:4 Lat:34 SizeLat:4 for: %V8I32 = srem <8 x i32> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I64 = srem i64 poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:19 CodeSize:4 Lat:14 SizeLat:4 for: %V2I64 = srem <2 x i64> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:4 Lat:28 SizeLat:4 for: %V4I64 = srem <4 x i64> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I8 = srem i8 poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:1 Lat:76 SizeLat:4 for: %V2I8 = srem <2 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:1 Lat:76 SizeLat:4 for: %V4I8 = srem <4 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:1 Lat:76 SizeLat:4 for: %V8I8 = srem <8 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:1 Lat:76 SizeLat:4 for: %V16I8 = srem <16 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:76 CodeSize:2 Lat:152 SizeLat:8 for: %V32I8 = srem <32 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I16 = srem i16 poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:1 Lat:44 SizeLat:4 for: %V2I16 = srem <2 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:1 Lat:44 SizeLat:4 for: %V4I16 = srem <4 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:1 Lat:44 SizeLat:4 for: %V8I16 = srem <8 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:48 CodeSize:2 Lat:88 SizeLat:8 for: %V16I16 = srem <16 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:1 Lat:24 SizeLat:4 for: %V1I32 = srem i32 poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:27 SizeLat:4 for: %V2I32 = srem <2 x i32> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:27 SizeLat:4 for: %V4I32 = srem <4 x i32> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:34 CodeSize:2 Lat:54 SizeLat:8 for: %V8I32 = srem <8 x i32> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I64 = srem i64 poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:14 CodeSize:1 Lat:19 SizeLat:4 for: %V2I64 = srem <2 x i64> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:28 CodeSize:2 Lat:38 SizeLat:8 for: %V4I64 = srem <4 x i64> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: ret i32 poison
 ;
 ; LASX-LABEL: 'srem'
-; LASX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I8 = srem i8 poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:76 CodeSize:4 Lat:38 SizeLat:4 for: %V2I8 = srem <2 x i8> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:76 CodeSize:4 Lat:38 SizeLat:4 for: %V4I8 = srem <4 x i8> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:76 CodeSize:4 Lat:38 SizeLat:4 for: %V8I8 = srem <8 x i8> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:76 CodeSize:4 Lat:38 SizeLat:4 for: %V16I8 = srem <16 x i8> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:76 CodeSize:4 Lat:38 SizeLat:4 for: %V32I8 = srem <32 x i8> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I16 = srem i16 poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:44 CodeSize:4 Lat:24 SizeLat:4 for: %V2I16 = srem <2 x i16> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:44 CodeSize:4 Lat:24 SizeLat:4 for: %V4I16 = srem <4 x i16> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:44 CodeSize:4 Lat:24 SizeLat:4 for: %V8I16 = srem <8 x i16> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:44 CodeSize:4 Lat:24 SizeLat:4 for: %V16I16 = srem <16 x i16> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I32 = srem i32 poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:27 CodeSize:4 Lat:17 SizeLat:4 for: %V2I32 = srem <2 x i32> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:27 CodeSize:4 Lat:17 SizeLat:4 for: %V4I32 = srem <4 x i32> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:28 CodeSize:4 Lat:17 SizeLat:4 for: %V8I32 = srem <8 x i32> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I64 = srem i64 poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:19 CodeSize:4 Lat:14 SizeLat:4 for: %V2I64 = srem <2 x i64> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:19 CodeSize:4 Lat:14 SizeLat:4 for: %V4I64 = srem <4 x i64> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I8 = srem i8 poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:1 Lat:76 SizeLat:4 for: %V2I8 = srem <2 x i8> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:1 Lat:76 SizeLat:4 for: %V4I8 = srem <4 x i8> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:1 Lat:76 SizeLat:4 for: %V8I8 = srem <8 x i8> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:1 Lat:76 SizeLat:4 for: %V16I8 = srem <16 x i8> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:1 Lat:76 SizeLat:4 for: %V32I8 = srem <32 x i8> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I16 = srem i16 poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:1 Lat:44 SizeLat:4 for: %V2I16 = srem <2 x i16> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:1 Lat:44 SizeLat:4 for: %V4I16 = srem <4 x i16> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:1 Lat:44 SizeLat:4 for: %V8I16 = srem <8 x i16> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:1 Lat:44 SizeLat:4 for: %V16I16 = srem <16 x i16> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:1 Lat:24 SizeLat:4 for: %V1I32 = srem i32 poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:27 SizeLat:4 for: %V2I32 = srem <2 x i32> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:27 SizeLat:4 for: %V4I32 = srem <4 x i32> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:27 SizeLat:4 for: %V8I32 = srem <8 x i32> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I64 = srem i64 poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:14 CodeSize:1 Lat:19 SizeLat:4 for: %V2I64 = srem <2 x i64> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:14 CodeSize:1 Lat:19 SizeLat:4 for: %V4I64 = srem <4 x i64> poison, poison
 ; LASX-NEXT:  Cost Model: Found costs of 1 for: ret i32 poison
 ;
    %V1I8 = srem i8 poison, poison
@@ -413,45 +413,45 @@ define i32 @srem() {
 
 define i32 @urem() {
 ; LSX-LABEL: 'urem'
-; LSX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I8 = urem i8 poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:80 CodeSize:4 Lat:38 SizeLat:4 for: %V2I8 = urem <2 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:80 CodeSize:4 Lat:38 SizeLat:4 for: %V4I8 = urem <4 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:80 CodeSize:4 Lat:38 SizeLat:4 for: %V8I8 = urem <8 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:80 CodeSize:4 Lat:38 SizeLat:4 for: %V16I8 = urem <16 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:160 CodeSize:4 Lat:76 SizeLat:4 for: %V32I8 = urem <32 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I16 = urem i16 poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:44 CodeSize:4 Lat:24 SizeLat:4 for: %V2I16 = urem <2 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:44 CodeSize:4 Lat:24 SizeLat:4 for: %V4I16 = urem <4 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:44 CodeSize:4 Lat:24 SizeLat:4 for: %V8I16 = urem <8 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:88 CodeSize:4 Lat:48 SizeLat:4 for: %V16I16 = urem <16 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I32 = urem i32 poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:28 CodeSize:4 Lat:17 SizeLat:4 for: %V2I32 = urem <2 x i32> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:28 CodeSize:4 Lat:17 SizeLat:4 for: %V4I32 = urem <4 x i32> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:56 CodeSize:4 Lat:34 SizeLat:4 for: %V8I32 = urem <8 x i32> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I64 = urem i64 poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:19 CodeSize:4 Lat:14 SizeLat:4 for: %V2I64 = urem <2 x i64> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:4 Lat:28 SizeLat:4 for: %V4I64 = urem <4 x i64> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I8 = urem i8 poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:1 Lat:76 SizeLat:4 for: %V2I8 = urem <2 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:1 Lat:76 SizeLat:4 for: %V4I8 = urem <4 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:1 Lat:76 SizeLat:4 for: %V8I8 = urem <8 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:1 Lat:76 SizeLat:4 for: %V16I8 = urem <16 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:76 CodeSize:2 Lat:152 SizeLat:8 for: %V32I8 = urem <32 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I16 = urem i16 poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:1 Lat:44 SizeLat:4 for: %V2I16 = urem <2 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:1 Lat:44 SizeLat:4 for: %V4I16 = urem <4 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:1 Lat:44 SizeLat:4 for: %V8I16 = urem <8 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:48 CodeSize:2 Lat:88 SizeLat:8 for: %V16I16 = urem <16 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:12 CodeSize:1 Lat:24 SizeLat:4 for: %V1I32 = urem i32 poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:28 SizeLat:4 for: %V2I32 = urem <2 x i32> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:28 SizeLat:4 for: %V4I32 = urem <4 x i32> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:34 CodeSize:2 Lat:56 SizeLat:8 for: %V8I32 = urem <8 x i32> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I64 = urem i64 poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:14 CodeSize:1 Lat:19 SizeLat:4 for: %V2I64 = urem <2 x i64> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:28 CodeSize:2 Lat:38 SizeLat:8 for: %V4I64 = urem <4 x i64> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: ret i32 poison
 ;
 ; LASX-LABEL: 'urem'
-; LASX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I8 = urem i8 poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:80 CodeSize:4 Lat:38 SizeLat:4 for: %V2I8 = urem <2 x i8> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:80 CodeSize:4 Lat:38 SizeLat:4 for: %V4I8 = urem <4 x i8> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:80 CodeSize:4 Lat:38 SizeLat:4 for: %V8I8 = urem <8 x i8> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:80 CodeSize:4 Lat:38 SizeLat:4 for: %V16I8 = urem <16 x i8> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:76 CodeSize:4 Lat:38 SizeLat:4 for: %V32I8 = urem <32 x i8> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I16 = urem i16 poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:44 CodeSize:4 Lat:24 SizeLat:4 for: %V2I16 = urem <2 x i16> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:44 CodeSize:4 Lat:24 SizeLat:4 for: %V4I16 = urem <4 x i16> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:44 CodeSize:4 Lat:24 SizeLat:4 for: %V8I16 = urem <8 x i16> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:43 CodeSize:4 Lat:24 SizeLat:4 for: %V16I16 = urem <16 x i16> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I32 = urem i32 poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:28 CodeSize:4 Lat:17 SizeLat:4 for: %V2I32 = urem <2 x i32> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:28 CodeSize:4 Lat:17 SizeLat:4 for: %V4I32 = urem <4 x i32> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:28 CodeSize:4 Lat:17 SizeLat:4 for: %V8I32 = urem <8 x i32> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:26 CodeSize:4 Lat:18 SizeLat:4 for: %V1I64 = urem i64 poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:19 CodeSize:4 Lat:14 SizeLat:4 for: %V2I64 = urem <2 x i64> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:19 CodeSize:4 Lat:14 SizeLat:4 for: %V4I64 = urem <4 x i64> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I8 = urem i8 poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:1 Lat:76 SizeLat:4 for: %V2I8 = urem <2 x i8> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:1 Lat:76 SizeLat:4 for: %V4I8 = urem <4 x i8> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:1 Lat:76 SizeLat:4 for: %V8I8 = urem <8 x i8> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:1 Lat:76 SizeLat:4 for: %V16I8 = urem <16 x i8> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:38 CodeSize:1 Lat:76 SizeLat:4 for: %V32I8 = urem <32 x i8> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I16 = urem i16 poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:1 Lat:44 SizeLat:4 for: %V2I16 = urem <2 x i16> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:1 Lat:44 SizeLat:4 for: %V4I16 = urem <4 x i16> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:1 Lat:44 SizeLat:4 for: %V8I16 = urem <8 x i16> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:24 CodeSize:1 Lat:44 SizeLat:4 for: %V16I16 = urem <16 x i16> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:12 CodeSize:1 Lat:24 SizeLat:4 for: %V1I32 = urem i32 poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:28 SizeLat:4 for: %V2I32 = urem <2 x i32> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:28 SizeLat:4 for: %V4I32 = urem <4 x i32> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:17 CodeSize:1 Lat:28 SizeLat:4 for: %V8I32 = urem <8 x i32> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:18 CodeSize:1 Lat:26 SizeLat:4 for: %V1I64 = urem i64 poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:14 CodeSize:1 Lat:19 SizeLat:4 for: %V2I64 = urem <2 x i64> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:14 CodeSize:1 Lat:19 SizeLat:4 for: %V4I64 = urem <4 x i64> poison, poison
 ; LASX-NEXT:  Cost Model: Found costs of 1 for: ret i32 poison
 ;
    %V1I8 = urem i8 poison, poison
@@ -486,19 +486,19 @@ define i32 @and() {
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I8 = and <4 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V8I8 = and <8 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V16I8 = and <16 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V32I8 = and <32 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V32I8 = and <32 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I16 = and i16 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I16 = and <2 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I16 = and <4 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V8I16 = and <8 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V16I16 = and <16 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V16I16 = and <16 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I32 = and i32 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I32 = and <2 x i32> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I32 = and <4 x i32> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V8I32 = and <8 x i32> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V8I32 = and <8 x i32> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I64 = and i64 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I64 = and <2 x i64> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V4I64 = and <4 x i64> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V4I64 = and <4 x i64> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: ret i32 poison
 ;
 ; LASX-LABEL: 'and'
@@ -554,19 +554,19 @@ define i32 @or() {
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I8 = or <4 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V8I8 = or <8 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V16I8 = or <16 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V32I8 = or <32 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V32I8 = or <32 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I16 = or i16 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I16 = or <2 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I16 = or <4 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V8I16 = or <8 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V16I16 = or <16 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V16I16 = or <16 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I32 = or i32 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I32 = or <2 x i32> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I32 = or <4 x i32> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V8I32 = or <8 x i32> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V8I32 = or <8 x i32> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I64 = or i64 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I64 = or <2 x i64> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V4I64 = or <4 x i64> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V4I64 = or <4 x i64> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: ret i32 poison
 ;
 ; LASX-LABEL: 'or'
@@ -622,19 +622,19 @@ define i32 @xor() {
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I8 = xor <4 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V8I8 = xor <8 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V16I8 = xor <16 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V32I8 = xor <32 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V32I8 = xor <32 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I16 = xor i16 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I16 = xor <2 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I16 = xor <4 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V8I16 = xor <8 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V16I16 = xor <16 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V16I16 = xor <16 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I32 = xor i32 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I32 = xor <2 x i32> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I32 = xor <4 x i32> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V8I32 = xor <8 x i32> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V8I32 = xor <8 x i32> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I64 = xor i64 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I64 = xor <2 x i64> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V4I64 = xor <4 x i64> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V4I64 = xor <4 x i64> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: ret i32 poison
 ;
 ; LASX-LABEL: 'xor'
@@ -690,19 +690,19 @@ define i32 @shl() {
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I8 = shl <4 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V8I8 = shl <8 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V16I8 = shl <16 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V32I8 = shl <32 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V32I8 = shl <32 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I16 = shl i16 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I16 = shl <2 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I16 = shl <4 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V8I16 = shl <8 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V16I16 = shl <16 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V16I16 = shl <16 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I32 = shl i32 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I32 = shl <2 x i32> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I32 = shl <4 x i32> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V8I32 = shl <8 x i32> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V8I32 = shl <8 x i32> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I64 = shl i64 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I64 = shl <2 x i64> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V4I64 = shl <4 x i64> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V4I64 = shl <4 x i64> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: ret i32 poison
 ;
 ; LASX-LABEL: 'shl'
@@ -758,19 +758,19 @@ define i32 @lshr() {
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I8 = lshr <4 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V8I8 = lshr <8 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V16I8 = lshr <16 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V32I8 = lshr <32 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V32I8 = lshr <32 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I16 = lshr i16 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I16 = lshr <2 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I16 = lshr <4 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V8I16 = lshr <8 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V16I16 = lshr <16 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V16I16 = lshr <16 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I32 = lshr i32 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I32 = lshr <2 x i32> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I32 = lshr <4 x i32> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V8I32 = lshr <8 x i32> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V8I32 = lshr <8 x i32> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I64 = lshr i64 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I64 = lshr <2 x i64> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V4I64 = lshr <4 x i64> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V4I64 = lshr <4 x i64> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: ret i32 poison
 ;
 ; LASX-LABEL: 'lshr'
@@ -826,19 +826,19 @@ define i32 @ashr() {
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I8 = ashr <4 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V8I8 = ashr <8 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V16I8 = ashr <16 x i8> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V32I8 = ashr <32 x i8> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V32I8 = ashr <32 x i8> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I16 = ashr i16 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I16 = ashr <2 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I16 = ashr <4 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V8I16 = ashr <8 x i16> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V16I16 = ashr <16 x i16> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V16I16 = ashr <16 x i16> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I32 = ashr i32 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I32 = ashr <2 x i32> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I32 = ashr <4 x i32> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V8I32 = ashr <8 x i32> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V8I32 = ashr <8 x i32> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I64 = ashr i64 poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I64 = ashr <2 x i64> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V4I64 = ashr <4 x i64> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V4I64 = ashr <4 x i64> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: ret i32 poison
 ;
 ; LASX-LABEL: 'ashr'
@@ -895,19 +895,19 @@ define i32 @sdiv_constant() {
 ; LSX-NEXT:  Cost Model: Found costs of 4 for: %V4I8 = sdiv <4 x i8> poison, splat (i8 2)
 ; LSX-NEXT:  Cost Model: Found costs of 4 for: %V8I8 = sdiv <8 x i8> poison, splat (i8 2)
 ; LSX-NEXT:  Cost Model: Found costs of 4 for: %V16I8 = sdiv <16 x i8> poison, splat (i8 2)
-; LSX-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:4 Lat:8 SizeLat:4 for: %V32I8 = sdiv <32 x i8> poison, splat (i8 2)
+; LSX-NEXT:  Cost Model: Found costs of 8 for: %V32I8 = sdiv <32 x i8> poison, splat (i8 2)
 ; LSX-NEXT:  Cost Model: Found costs of 4 for: %V1I16 = sdiv i16 poison, 2
 ; LSX-NEXT:  Cost Model: Found costs of 4 for: %V2I16 = sdiv <2 x i16> poison, splat (i16 2)
 ; LSX-NEXT:  Cost Model: Found costs of 4 for: %V4I16 = sdiv <4 x i16> poison, splat (i16 2)
 ; LSX-NEXT:  Cost Model: Found costs of 4 for: %V8I16 = sdiv <8 x i16> poison, splat (i16 2)
-; LSX-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:4 Lat:8 SizeLat:4 for: %V16I16 = sdiv <16 x i16> poison, splat (i16 2)
+; LSX-NEXT:  Cost Model: Found costs of 8 for: %V16I16 = sdiv <16 x i16> poison, splat (i16 2)
 ; LSX-NEXT:  Cost Model: Found costs of 4 for: %V1I32 = sdiv i32 poison, 2
 ; LSX-NEXT:  Cost Model: Found costs of 4 for: %V2I32 = sdiv <2 x i32> poison, splat (i32 2)
 ; LSX-NEXT:  Cost Model: Found costs of 4 for: %V4I32 = sdiv <4 x i32> poison, splat (i32 2)
-; LSX-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:4 Lat:8 SizeLat:4 for: %V8I32 = sdiv <8 x i32> poison, splat (i32 2)
+; LSX-NEXT:  Cost Model: Found costs of 8 for: %V8I32 = sdiv <8 x i32> poison, splat (i32 2)
 ; LSX-NEXT:  Cost Model: Found costs of 4 for: %V1I64 = sdiv i64 poison, 2
 ; LSX-NEXT:  Cost Model: Found costs of 4 for: %V2I64 = sdiv <2 x i64> poison, splat (i64 2)
-; LSX-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:4 Lat:8 SizeLat:4 for: %V4I64 = sdiv <4 x i64> poison, splat (i64 2)
+; LSX-NEXT:  Cost Model: Found costs of 8 for: %V4I64 = sdiv <4 x i64> poison, splat (i64 2)
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: ret i32 poison
 ;
 ; LASX-LABEL: 'sdiv_constant'
@@ -963,19 +963,19 @@ define i32 @udiv_constant() {
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I8 = udiv <4 x i8> poison, splat (i8 2)
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V8I8 = udiv <8 x i8> poison, splat (i8 2)
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V16I8 = udiv <16 x i8> poison, splat (i8 2)
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V32I8 = udiv <32 x i8> poison, splat (i8 2)
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V32I8 = udiv <32 x i8> poison, splat (i8 2)
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I16 = udiv i16 poison, 2
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I16 = udiv <2 x i16> poison, splat (i16 2)
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I16 = udiv <4 x i16> poison, splat (i16 2)
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V8I16 = udiv <8 x i16> poison, splat (i16 2)
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V16I16 = udiv <16 x i16> poison, splat (i16 2)
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V16I16 = udiv <16 x i16> poison, splat (i16 2)
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I32 = udiv i32 poison, 2
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I32 = udiv <2 x i32> poison, splat (i32 2)
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I32 = udiv <4 x i32> poison, splat (i32 2)
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V8I32 = udiv <8 x i32> poison, splat (i32 2)
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V8I32 = udiv <8 x i32> poison, splat (i32 2)
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I64 = udiv i64 poison, 2
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I64 = udiv <2 x i64> poison, splat (i64 2)
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V4I64 = udiv <4 x i64> poison, splat (i64 2)
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V4I64 = udiv <4 x i64> poison, splat (i64 2)
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: ret i32 poison
 ;
 ; LASX-LABEL: 'udiv_constant'
@@ -1031,19 +1031,19 @@ define i32 @srem_constant() {
 ; LSX-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:6 Lat:9 SizeLat:6 for: %V4I8 = srem <4 x i8> poison, splat (i8 2)
 ; LSX-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:6 Lat:9 SizeLat:6 for: %V8I8 = srem <8 x i8> poison, splat (i8 2)
 ; LSX-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:6 Lat:9 SizeLat:6 for: %V16I8 = srem <16 x i8> poison, splat (i8 2)
-; LSX-NEXT:  Cost Model: Found costs of RThru:14 CodeSize:6 Lat:18 SizeLat:6 for: %V32I8 = srem <32 x i8> poison, splat (i8 2)
+; LSX-NEXT:  Cost Model: Found costs of RThru:14 CodeSize:12 Lat:18 SizeLat:12 for: %V32I8 = srem <32 x i8> poison, splat (i8 2)
 ; LSX-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:6 Lat:9 SizeLat:6 for: %V1I16 = srem i16 poison, 2
 ; LSX-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:6 Lat:9 SizeLat:6 for: %V2I16 = srem <2 x i16> poison, splat (i16 2)
 ; LSX-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:6 Lat:9 SizeLat:6 for: %V4I16 = srem <4 x i16> poison, splat (i16 2)
 ; LSX-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:6 Lat:9 SizeLat:6 for: %V8I16 = srem <8 x i16> poison, splat (i16 2)
-; LSX-NEXT:  Cost Model: Found costs of RThru:14 CodeSize:6 Lat:18 SizeLat:6 for: %V16I16 = srem <16 x i16> poison, splat (i16 2)
+; LSX-NEXT:  Cost Model: Found costs of RThru:14 CodeSize:12 Lat:18 SizeLat:12 for: %V16I16 = srem <16 x i16> poison, splat (i16 2)
 ; LSX-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:6 Lat:9 SizeLat:6 for: %V1I32 = srem i32 poison, 2
 ; LSX-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:6 Lat:9 SizeLat:6 for: %V2I32 = srem <2 x i32> poison, splat (i32 2)
 ; LSX-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:6 Lat:9 SizeLat:6 for: %V4I32 = srem <4 x i32> poison, splat (i32 2)
-; LSX-NEXT:  Cost Model: Found costs of RThru:14 CodeSize:6 Lat:18 SizeLat:6 for: %V8I32 = srem <8 x i32> poison, splat (i32 2)
+; LSX-NEXT:  Cost Model: Found costs of RThru:14 CodeSize:12 Lat:18 SizeLat:12 for: %V8I32 = srem <8 x i32> poison, splat (i32 2)
 ; LSX-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:6 Lat:9 SizeLat:6 for: %V1I64 = srem i64 poison, 2
 ; LSX-NEXT:  Cost Model: Found costs of RThru:7 CodeSize:6 Lat:9 SizeLat:6 for: %V2I64 = srem <2 x i64> poison, splat (i64 2)
-; LSX-NEXT:  Cost Model: Found costs of RThru:14 CodeSize:6 Lat:18 SizeLat:6 for: %V4I64 = srem <4 x i64> poison, splat (i64 2)
+; LSX-NEXT:  Cost Model: Found costs of RThru:14 CodeSize:12 Lat:18 SizeLat:12 for: %V4I64 = srem <4 x i64> poison, splat (i64 2)
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: ret i32 poison
 ;
 ; LASX-LABEL: 'srem_constant'
@@ -1099,19 +1099,19 @@ define i32 @urem_constant() {
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I8 = urem <4 x i8> poison, splat (i8 2)
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V8I8 = urem <8 x i8> poison, splat (i8 2)
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V16I8 = urem <16 x i8> poison, splat (i8 2)
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V32I8 = urem <32 x i8> poison, splat (i8 2)
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V32I8 = urem <32 x i8> poison, splat (i8 2)
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I16 = urem i16 poison, 2
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I16 = urem <2 x i16> poison, splat (i16 2)
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I16 = urem <4 x i16> poison, splat (i16 2)
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V8I16 = urem <8 x i16> poison, splat (i16 2)
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V16I16 = urem <16 x i16> poison, splat (i16 2)
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V16I16 = urem <16 x i16> poison, splat (i16 2)
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I32 = urem i32 poison, 2
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I32 = urem <2 x i32> poison, splat (i32 2)
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4I32 = urem <4 x i32> poison, splat (i32 2)
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V8I32 = urem <8 x i32> poison, splat (i32 2)
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V8I32 = urem <8 x i32> poison, splat (i32 2)
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1I64 = urem i64 poison, 2
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2I64 = urem <2 x i64> poison, splat (i64 2)
-; LSX-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:1 for: %V4I64 = urem <4 x i64> poison, splat (i64 2)
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V4I64 = urem <4 x i64> poison, splat (i64 2)
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: ret i32 poison
 ;
 ; LASX-LABEL: 'urem_constant'
