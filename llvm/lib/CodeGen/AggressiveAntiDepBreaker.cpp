@@ -539,6 +539,11 @@ bool AggressiveAntiDepBreaker::FindSuitableFreeRegisters(
                     << ":\n");
   std::map<MCRegister, BitVector> RenameRegisterMap;
   for (MCRegister Reg : Regs) {
+    if (any_of(make_range(RegRefs.equal_range(Reg)), [](const auto &Ref) {
+          return Ref.second.Operand->getParent()->isBundled();
+        }))
+      return false;
+
     // If Reg has any references, then collect possible rename regs
     if (RegRefs.count(Reg) > 0) {
       LLVM_DEBUG(dbgs() << "\t\t" << printReg(Reg, TRI) << ":");

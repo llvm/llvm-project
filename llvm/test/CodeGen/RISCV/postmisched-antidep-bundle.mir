@@ -1,0 +1,29 @@
+# RUN: llc -mtriple=riscv64 -mcpu=sifive-u74 -run-pass=post-mi-sched \
+# RUN:   -misched-postra-break-antideps=all -verify-machineinstrs -o - %s \
+# RUN:   | FileCheck %s
+
+# Reusing the load address register for the store address creates a WAR.
+# Both bundled stores must use the second ADDI's result, even when aggressive
+# anti-dependency breaking is enabled.
+# CHECK-LABEL: name: bundled_store_address
+# CHECK: [[ADDR:\$x[0-9]+]] = ADDI {{.*}}$x10, 24
+# CHECK: BUNDLE implicit{{( killed)?}} [[ADDR]],
+# CHECK-NEXT:   SD {{.*}} [[ADDR]], 0
+# CHECK-NEXT:   SD {{.*}} [[ADDR]], 8
+
+---
+name: bundled_store_address
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $x10
+
+    renamable $x11 = ADDI renamable $x10, 8
+    renamable $x12 = LD killed renamable $x11, 0 :: (load (s64))
+    renamable $x11 = ADDI killed renamable $x10, 24
+    BUNDLE implicit killed $x11, implicit killed $x12 {
+      SD renamable $x12, renamable $x11, 0 :: (store (s64), addrspace 0)
+      SD killed renamable $x12, killed renamable $x11, 8 :: (store (s64), addrspace 0)
+    }
+    PseudoRET
+...
