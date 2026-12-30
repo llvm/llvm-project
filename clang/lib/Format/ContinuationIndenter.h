@@ -232,7 +232,8 @@ private:
 struct ParenState {
   ParenState(const FormatToken *Tok, IndentationAndAlignment Indent,
              unsigned LastSpace, bool AvoidBinPacking, bool NoLineBreak)
-      : Tok(Tok), Indent(Indent), AlignedTo(nullptr), LastSpace(LastSpace),
+      : Tok(Tok), Indent(Indent), UnalignedIndent(Indent.Total),
+        AlignedTo(nullptr), LastSpace(LastSpace),
         NestedBlockIndent(Indent.Total), BreakBeforeClosingBrace(false),
         BreakBeforeClosingParen(false), BreakBeforeClosingAngle(false),
         AvoidBinPacking(AvoidBinPacking), BreakBeforeParameter(false),
@@ -254,6 +255,9 @@ struct ParenState {
   /// The position to which a specific parenthesis level needs to be
   /// indented.
   IndentationAndAlignment Indent;
+
+  /// The block indentation before column alignment.
+  unsigned UnalignedIndent;
 
   /// The token in one of the previous lines this state wants to align to.
   const FormatToken *AlignedTo;
@@ -396,6 +400,8 @@ struct ParenState {
   bool operator<(const ParenState &Other) const {
     if (Indent.Total != Other.Indent.Total)
       return Indent.Total < Other.Indent.Total;
+    if (UnalignedIndent != Other.UnalignedIndent)
+      return UnalignedIndent < Other.UnalignedIndent;
     if (LastSpace != Other.LastSpace)
       return LastSpace < Other.LastSpace;
     if (NestedBlockIndent != Other.NestedBlockIndent)

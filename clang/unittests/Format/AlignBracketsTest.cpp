@@ -264,7 +264,7 @@ TEST_F(AlignBracketsTest, AlignAfterOpenBracketBlockIndent) {
                "  auto x = functionCall(\n"
                "      argument1.memberFunction(argument2)\n"
                "  )\n"
-               "               .count();\n"
+               "      .count();\n"
                "  (void)x;\n"
                "}",
                "void f() {\n"
@@ -379,6 +379,56 @@ TEST_F(AlignBracketsTest, AlignAfterOpenBracketBlockIndent) {
                ")\n"
                "(\n"
                ") = nullptr;",
+               Style);
+}
+
+TEST_F(AlignBracketsTest, MemberAccessAfterBlockIndentedCall) {
+  auto Style = getLLVMStyleWithColumns(26);
+  StringRef Code = "void test() {\n"
+                   "  auto x = f(outer(g(a.longer_name())).count());\n"
+                   "}";
+  verifyFormat("void test() {\n"
+               "  auto x = f(\n"
+               "      outer(\n"
+               "          g(a.longer_name()))\n"
+               "          .count());\n"
+               "}",
+               Code, Style);
+
+  Style.BreakAfterOpenBracketFunction = true;
+  verifyFormat("void test() {\n"
+               "  auto x = f(outer(\n"
+               "      g(a.longer_name()))\n"
+               "                 .count());\n"
+               "}",
+               Code, Style);
+
+  Style.BreakBeforeCloseBracketFunction = true;
+  verifyFormat("void test() {\n"
+               "  auto x = f(outer(\n"
+               "      g(a.longer_name())\n"
+               "  )\n"
+               "          .count());\n"
+               "}",
+               Code, Style);
+}
+
+TEST_F(AlignBracketsTest, MemberAccessChainAfterBlockIndentedCall) {
+  auto Style = getLLVMStyleWithColumns(34);
+  Style.BreakAfterOpenBracketFunction = true;
+  Style.BreakBeforeCloseBracketFunction = true;
+  verifyFormat("void test() {\n"
+               "  auto x = f(outer(\n"
+               "      a.very_long_member_name()\n"
+               "  )\n"
+               "          ->count()\n"
+               "          .next_member()\n"
+               "          .last_member());\n"
+               "}",
+               "void test() {\n"
+               "  auto x = f(outer(a.very_long_member_name())->count()"
+               ".next_member().last_member());\n"
+               "}",
                Style);
 }
 
