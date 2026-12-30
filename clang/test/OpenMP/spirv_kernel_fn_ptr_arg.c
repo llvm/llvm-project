@@ -4,20 +4,14 @@
 // expected-no-diagnostics
 
 // CHECK-LABEL: define weak_odr protected spir_kernel void @__omp_offloading_{{.*}}_main_l{{[0-9]+}}(
-// EXPECTED-SAME:  i64 noundef [[FP:%.*]],
-// EXPECTED:       [[FPP:%.*]] = inttoptr i64 [[FP]] to ptr addrspace(9)
-// EXPECTED:       store ptr addrspace(9) [[FPP]],
-// CHECK-SAME:     ptr addrspace(9) noundef [[FP:%.*]],
-// CHECK:          store ptr addrspace(9) [[FP]],
+// CHECK-SAME:     i64 noundef [[FP:%.*]],
+// CHECK:          [[FPP:%.*]] = inttoptr i64 [[FP]] to ptr addrspace(9)
+// CHECK:          store ptr addrspace(9) [[FPP]],
 // CHECK:          call spir_func addrspace(9) ptr addrspace(9) @__llvm_omp_indirect_call_lookup(
-// FIXME: a ptr addrspace(9) (CodeSectionINTEL) kernel parameter does not
-// reach the kernel on PVC: pass the function pointer as an integer.
 // CHECK-LABEL: define weak_odr protected spir_kernel void @__omp_offloading_{{.*}}_main_l{{[0-9]+}}(
-// EXPECTED-SAME:  i64 noundef [[FP:%.*]],
-// EXPECTED:       [[FPP:%.*]] = inttoptr i64 [[FP]] to ptr addrspace(9)
-// EXPECTED:       store ptr addrspace(9) [[FPP]],
-// CHECK-SAME:     ptr addrspace(9) noundef [[FP:%.*]],
-// CHECK:          store ptr addrspace(9) [[FP]],
+// CHECK-SAME:     i64 noundef [[FP:%.*]],
+// CHECK:          [[FPP:%.*]] = inttoptr i64 [[FP]] to ptr addrspace(9)
+// CHECK:          store ptr addrspace(9) [[FPP]],
 // CHECK:          call spir_func addrspace(9) ptr addrspace(9) @__llvm_omp_indirect_call_lookup(
 
 #pragma omp declare target indirect
