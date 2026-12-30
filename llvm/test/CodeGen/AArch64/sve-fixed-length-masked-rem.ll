@@ -14,18 +14,15 @@ target triple = "aarch64-unknown-linux-gnu"
 define <8 x i8> @srem_v8i8(<8 x i8> %op1, <8 x i8> %op2) #0 {
 ; VBITS_GE_128-LABEL: srem_v8i8:
 ; VBITS_GE_128:       // %bb.0:
-; VBITS_GE_128-NEXT:    cmeq v2.8b, v0.8b, #0
+; VBITS_GE_128-NEXT:    sshll v2.8h, v1.8b, #0
+; VBITS_GE_128-NEXT:    sshll v3.8h, v0.8b, #0
 ; VBITS_GE_128-NEXT:    ptrue p0.s, vl4
-; VBITS_GE_128-NEXT:    bic v1.8b, v1.8b, v2.8b
-; VBITS_GE_128-NEXT:    sub v1.8b, v1.8b, v2.8b
-; VBITS_GE_128-NEXT:    sshll v2.8h, v0.8b, #0
-; VBITS_GE_128-NEXT:    sshll v3.8h, v1.8b, #0
 ; VBITS_GE_128-NEXT:    sshll2 v4.4s, v2.8h, #0
-; VBITS_GE_128-NEXT:    sshll v2.4s, v2.4h, #0
 ; VBITS_GE_128-NEXT:    sshll2 v5.4s, v3.8h, #0
+; VBITS_GE_128-NEXT:    sshll v2.4s, v2.4h, #0
 ; VBITS_GE_128-NEXT:    sshll v3.4s, v3.4h, #0
-; VBITS_GE_128-NEXT:    sdiv z4.s, p0/m, z4.s, z5.s
-; VBITS_GE_128-NEXT:    sdiv z2.s, p0/m, z2.s, z3.s
+; VBITS_GE_128-NEXT:    sdivr z4.s, p0/m, z4.s, z5.s
+; VBITS_GE_128-NEXT:    sdivr z2.s, p0/m, z2.s, z3.s
 ; VBITS_GE_128-NEXT:    uzp1 v2.8h, v2.8h, v4.8h
 ; VBITS_GE_128-NEXT:    xtn v2.8b, v2.8h
 ; VBITS_GE_128-NEXT:    mls v0.8b, v2.8b, v1.8b
@@ -33,16 +30,14 @@ define <8 x i8> @srem_v8i8(<8 x i8> %op1, <8 x i8> %op2) #0 {
 ;
 ; VBITS_GE_256-LABEL: srem_v8i8:
 ; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    // kill: def $d1 killed $d1 def $z1
 ; VBITS_GE_256-NEXT:    // kill: def $d0 killed $d0 def $z0
-; VBITS_GE_256-NEXT:    cmeq v2.8b, v0.8b, #0
+; VBITS_GE_256-NEXT:    sunpklo z2.h, z1.b
+; VBITS_GE_256-NEXT:    sunpklo z3.h, z0.b
 ; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
-; VBITS_GE_256-NEXT:    bic v1.8b, v1.8b, v2.8b
-; VBITS_GE_256-NEXT:    sub v1.8b, v1.8b, v2.8b
-; VBITS_GE_256-NEXT:    sunpklo z2.h, z0.b
-; VBITS_GE_256-NEXT:    sunpklo z3.h, z1.b
 ; VBITS_GE_256-NEXT:    sunpklo z2.s, z2.h
 ; VBITS_GE_256-NEXT:    sunpklo z3.s, z3.h
-; VBITS_GE_256-NEXT:    sdiv z2.s, p0/m, z2.s, z3.s
+; VBITS_GE_256-NEXT:    sdivr z2.s, p0/m, z2.s, z3.s
 ; VBITS_GE_256-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; VBITS_GE_256-NEXT:    xtn v2.8b, v2.8h
 ; VBITS_GE_256-NEXT:    mls v0.8b, v2.8b, v1.8b
@@ -51,16 +46,14 @@ define <8 x i8> @srem_v8i8(<8 x i8> %op1, <8 x i8> %op2) #0 {
 ;
 ; VBITS_GE_512-LABEL: srem_v8i8:
 ; VBITS_GE_512:       // %bb.0:
+; VBITS_GE_512-NEXT:    // kill: def $d1 killed $d1 def $z1
 ; VBITS_GE_512-NEXT:    // kill: def $d0 killed $d0 def $z0
-; VBITS_GE_512-NEXT:    cmeq v2.8b, v0.8b, #0
+; VBITS_GE_512-NEXT:    sunpklo z2.h, z1.b
+; VBITS_GE_512-NEXT:    sunpklo z3.h, z0.b
 ; VBITS_GE_512-NEXT:    ptrue p0.s, vl8
-; VBITS_GE_512-NEXT:    bic v1.8b, v1.8b, v2.8b
-; VBITS_GE_512-NEXT:    sub v1.8b, v1.8b, v2.8b
-; VBITS_GE_512-NEXT:    sunpklo z2.h, z0.b
-; VBITS_GE_512-NEXT:    sunpklo z3.h, z1.b
 ; VBITS_GE_512-NEXT:    sunpklo z2.s, z2.h
 ; VBITS_GE_512-NEXT:    sunpklo z3.s, z3.h
-; VBITS_GE_512-NEXT:    sdiv z2.s, p0/m, z2.s, z3.s
+; VBITS_GE_512-NEXT:    sdivr z2.s, p0/m, z2.s, z3.s
 ; VBITS_GE_512-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; VBITS_GE_512-NEXT:    xtn v2.8b, v2.8h
 ; VBITS_GE_512-NEXT:    mls v0.8b, v2.8b, v1.8b
@@ -74,27 +67,24 @@ define <8 x i8> @srem_v8i8(<8 x i8> %op1, <8 x i8> %op2) #0 {
 define <16 x i8> @srem_v16i8(<16 x i8> %op1, <16 x i8> %op2) #0 {
 ; VBITS_GE_128-LABEL: srem_v16i8:
 ; VBITS_GE_128:       // %bb.0:
-; VBITS_GE_128-NEXT:    cmeq v2.16b, v0.16b, #0
+; VBITS_GE_128-NEXT:    sshll2 v2.8h, v1.16b, #0
+; VBITS_GE_128-NEXT:    sshll2 v3.8h, v0.16b, #0
 ; VBITS_GE_128-NEXT:    ptrue p0.s, vl4
-; VBITS_GE_128-NEXT:    bic v1.16b, v1.16b, v2.16b
-; VBITS_GE_128-NEXT:    sub v1.16b, v1.16b, v2.16b
-; VBITS_GE_128-NEXT:    sshll2 v2.8h, v0.16b, #0
-; VBITS_GE_128-NEXT:    sshll2 v3.8h, v1.16b, #0
 ; VBITS_GE_128-NEXT:    sshll2 v4.4s, v2.8h, #0
-; VBITS_GE_128-NEXT:    sshll v2.4s, v2.4h, #0
 ; VBITS_GE_128-NEXT:    sshll2 v5.4s, v3.8h, #0
+; VBITS_GE_128-NEXT:    sshll v2.4s, v2.4h, #0
 ; VBITS_GE_128-NEXT:    sshll v3.4s, v3.4h, #0
-; VBITS_GE_128-NEXT:    sdiv z4.s, p0/m, z4.s, z5.s
-; VBITS_GE_128-NEXT:    sshll v5.8h, v1.8b, #0
+; VBITS_GE_128-NEXT:    sdivr z4.s, p0/m, z4.s, z5.s
+; VBITS_GE_128-NEXT:    sshll v5.8h, v0.8b, #0
 ; VBITS_GE_128-NEXT:    sshll2 v7.4s, v5.8h, #0
 ; VBITS_GE_128-NEXT:    sshll v5.4s, v5.4h, #0
-; VBITS_GE_128-NEXT:    sdiv z2.s, p0/m, z2.s, z3.s
-; VBITS_GE_128-NEXT:    sshll v3.8h, v0.8b, #0
+; VBITS_GE_128-NEXT:    sdivr z2.s, p0/m, z2.s, z3.s
+; VBITS_GE_128-NEXT:    sshll v3.8h, v1.8b, #0
 ; VBITS_GE_128-NEXT:    sshll2 v6.4s, v3.8h, #0
 ; VBITS_GE_128-NEXT:    sshll v3.4s, v3.4h, #0
-; VBITS_GE_128-NEXT:    sdiv z6.s, p0/m, z6.s, z7.s
+; VBITS_GE_128-NEXT:    sdivr z6.s, p0/m, z6.s, z7.s
 ; VBITS_GE_128-NEXT:    uzp1 v2.8h, v2.8h, v4.8h
-; VBITS_GE_128-NEXT:    sdiv z3.s, p0/m, z3.s, z5.s
+; VBITS_GE_128-NEXT:    sdivr z3.s, p0/m, z3.s, z5.s
 ; VBITS_GE_128-NEXT:    uzp1 v3.8h, v3.8h, v6.8h
 ; VBITS_GE_128-NEXT:    uzp1 v2.16b, v3.16b, v2.16b
 ; VBITS_GE_128-NEXT:    mls v0.16b, v2.16b, v1.16b
@@ -102,21 +92,19 @@ define <16 x i8> @srem_v16i8(<16 x i8> %op1, <16 x i8> %op2) #0 {
 ;
 ; VBITS_GE_256-LABEL: srem_v16i8:
 ; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; VBITS_GE_256-NEXT:    // kill: def $q0 killed $q0 def $z0
-; VBITS_GE_256-NEXT:    cmeq v2.16b, v0.16b, #0
+; VBITS_GE_256-NEXT:    sunpklo z2.h, z1.b
+; VBITS_GE_256-NEXT:    sunpklo z3.h, z0.b
 ; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
-; VBITS_GE_256-NEXT:    bic v1.16b, v1.16b, v2.16b
-; VBITS_GE_256-NEXT:    sub v1.16b, v1.16b, v2.16b
-; VBITS_GE_256-NEXT:    sunpklo z2.h, z0.b
-; VBITS_GE_256-NEXT:    sunpklo z3.h, z1.b
 ; VBITS_GE_256-NEXT:    sunpklo z4.s, z2.h
-; VBITS_GE_256-NEXT:    ext z2.b, z2.b, z2.b, #16
 ; VBITS_GE_256-NEXT:    sunpklo z5.s, z3.h
+; VBITS_GE_256-NEXT:    ext z2.b, z2.b, z2.b, #16
 ; VBITS_GE_256-NEXT:    ext z3.b, z3.b, z3.b, #16
 ; VBITS_GE_256-NEXT:    sunpklo z2.s, z2.h
 ; VBITS_GE_256-NEXT:    sunpklo z3.s, z3.h
-; VBITS_GE_256-NEXT:    sdiv z4.s, p0/m, z4.s, z5.s
-; VBITS_GE_256-NEXT:    sdiv z2.s, p0/m, z2.s, z3.s
+; VBITS_GE_256-NEXT:    sdivr z4.s, p0/m, z4.s, z5.s
+; VBITS_GE_256-NEXT:    sdivr z2.s, p0/m, z2.s, z3.s
 ; VBITS_GE_256-NEXT:    ptrue p0.h, vl8
 ; VBITS_GE_256-NEXT:    uzp1 z3.h, z4.h, z4.h
 ; VBITS_GE_256-NEXT:    uzp1 z2.h, z2.h, z2.h
@@ -128,16 +116,14 @@ define <16 x i8> @srem_v16i8(<16 x i8> %op1, <16 x i8> %op2) #0 {
 ;
 ; VBITS_GE_512-LABEL: srem_v16i8:
 ; VBITS_GE_512:       // %bb.0:
+; VBITS_GE_512-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; VBITS_GE_512-NEXT:    // kill: def $q0 killed $q0 def $z0
-; VBITS_GE_512-NEXT:    cmeq v2.16b, v0.16b, #0
+; VBITS_GE_512-NEXT:    sunpklo z2.h, z1.b
+; VBITS_GE_512-NEXT:    sunpklo z3.h, z0.b
 ; VBITS_GE_512-NEXT:    ptrue p0.s, vl16
-; VBITS_GE_512-NEXT:    bic v1.16b, v1.16b, v2.16b
-; VBITS_GE_512-NEXT:    sub v1.16b, v1.16b, v2.16b
-; VBITS_GE_512-NEXT:    sunpklo z2.h, z0.b
-; VBITS_GE_512-NEXT:    sunpklo z3.h, z1.b
 ; VBITS_GE_512-NEXT:    sunpklo z2.s, z2.h
 ; VBITS_GE_512-NEXT:    sunpklo z3.s, z3.h
-; VBITS_GE_512-NEXT:    sdiv z2.s, p0/m, z2.s, z3.s
+; VBITS_GE_512-NEXT:    sdivr z2.s, p0/m, z2.s, z3.s
 ; VBITS_GE_512-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; VBITS_GE_512-NEXT:    uzp1 z2.b, z2.b, z2.b
 ; VBITS_GE_512-NEXT:    mls v0.16b, v2.16b, v1.16b
@@ -152,16 +138,13 @@ define void @srem_v32i8(ptr %a, ptr %b) vscale_range(8,0) #0 {
 ; CHECK-LABEL: srem_v32i8:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.b, vl32
-; CHECK-NEXT:    mov z2.b, #1 // =0x1
+; CHECK-NEXT:    ptrue p1.s, vl32
 ; CHECK-NEXT:    ld1b { z0.b }, p0/z, [x0]
 ; CHECK-NEXT:    ld1b { z1.b }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.b, p0/z, z0.b, #0
-; CHECK-NEXT:    sunpklo z3.h, z0.b
-; CHECK-NEXT:    sel z1.b, p1, z1.b, z2.b
-; CHECK-NEXT:    sunpklo z3.s, z3.h
-; CHECK-NEXT:    ptrue p1.s, vl32
 ; CHECK-NEXT:    sunpklo z2.h, z1.b
+; CHECK-NEXT:    sunpklo z3.h, z0.b
 ; CHECK-NEXT:    sunpklo z2.s, z2.h
+; CHECK-NEXT:    sunpklo z3.s, z3.h
 ; CHECK-NEXT:    sdivr z2.s, p1/m, z2.s, z3.s
 ; CHECK-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; CHECK-NEXT:    uzp1 z2.b, z2.b, z2.b
@@ -180,16 +163,13 @@ define void @srem_v64i8(ptr %a, ptr %b) vscale_range(16,0) #0 {
 ; CHECK-LABEL: srem_v64i8:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.b, vl64
-; CHECK-NEXT:    mov z2.b, #1 // =0x1
+; CHECK-NEXT:    ptrue p1.s, vl64
 ; CHECK-NEXT:    ld1b { z0.b }, p0/z, [x0]
 ; CHECK-NEXT:    ld1b { z1.b }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.b, p0/z, z0.b, #0
-; CHECK-NEXT:    sunpklo z3.h, z0.b
-; CHECK-NEXT:    sel z1.b, p1, z1.b, z2.b
-; CHECK-NEXT:    sunpklo z3.s, z3.h
-; CHECK-NEXT:    ptrue p1.s, vl64
 ; CHECK-NEXT:    sunpklo z2.h, z1.b
+; CHECK-NEXT:    sunpklo z3.h, z0.b
 ; CHECK-NEXT:    sunpklo z2.s, z2.h
+; CHECK-NEXT:    sunpklo z3.s, z3.h
 ; CHECK-NEXT:    sdivr z2.s, p1/m, z2.s, z3.s
 ; CHECK-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; CHECK-NEXT:    uzp1 z2.b, z2.b, z2.b
@@ -208,22 +188,19 @@ define void @srem_v128i8(ptr %a, ptr %b) vscale_range(16,0) #0 {
 ; CHECK-LABEL: srem_v128i8:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.b, vl128
-; CHECK-NEXT:    mov z1.b, #1 // =0x1
-; CHECK-NEXT:    ld1b { z0.b }, p0/z, [x0]
-; CHECK-NEXT:    ld1b { z2.b }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.b, p0/z, z0.b, #0
-; CHECK-NEXT:    mov z1.b, p1/m, z2.b
-; CHECK-NEXT:    sunpklo z2.h, z0.b
 ; CHECK-NEXT:    ptrue p1.s, vl64
-; CHECK-NEXT:    sunpklo z3.h, z1.b
+; CHECK-NEXT:    ld1b { z0.b }, p0/z, [x0]
+; CHECK-NEXT:    ld1b { z1.b }, p0/z, [x1]
+; CHECK-NEXT:    sunpklo z2.h, z1.b
+; CHECK-NEXT:    sunpklo z3.h, z0.b
 ; CHECK-NEXT:    sunpklo z4.s, z2.h
-; CHECK-NEXT:    ext z2.b, z2.b, z2.b, #128
 ; CHECK-NEXT:    sunpklo z5.s, z3.h
+; CHECK-NEXT:    ext z2.b, z2.b, z2.b, #128
 ; CHECK-NEXT:    ext z3.b, z3.b, z3.b, #128
 ; CHECK-NEXT:    sunpklo z2.s, z2.h
 ; CHECK-NEXT:    sunpklo z3.s, z3.h
-; CHECK-NEXT:    sdiv z4.s, p1/m, z4.s, z5.s
-; CHECK-NEXT:    sdiv z2.s, p1/m, z2.s, z3.s
+; CHECK-NEXT:    sdivr z4.s, p1/m, z4.s, z5.s
+; CHECK-NEXT:    sdivr z2.s, p1/m, z2.s, z3.s
 ; CHECK-NEXT:    ptrue p1.h, vl64
 ; CHECK-NEXT:    uzp1 z3.h, z4.h, z4.h
 ; CHECK-NEXT:    uzp1 z2.h, z2.h, z2.h
@@ -244,38 +221,35 @@ define void @srem_v256i8(ptr %a, ptr %b) vscale_range(16,0) #0 {
 ; CHECK-LABEL: srem_v256i8:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.b, vl256
-; CHECK-NEXT:    mov z1.b, #1 // =0x1
-; CHECK-NEXT:    ld1b { z0.b }, p0/z, [x0]
-; CHECK-NEXT:    ld1b { z2.b }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.b, p0/z, z0.b, #0
-; CHECK-NEXT:    mov z1.b, p1/m, z2.b
-; CHECK-NEXT:    sunpklo z2.h, z0.b
 ; CHECK-NEXT:    ptrue p1.s, vl64
-; CHECK-NEXT:    sunpklo z3.h, z1.b
+; CHECK-NEXT:    ld1b { z0.b }, p0/z, [x0]
+; CHECK-NEXT:    ld1b { z1.b }, p0/z, [x1]
+; CHECK-NEXT:    sunpklo z2.h, z1.b
+; CHECK-NEXT:    sunpklo z3.h, z0.b
 ; CHECK-NEXT:    sunpklo z4.s, z2.h
-; CHECK-NEXT:    ext z2.b, z2.b, z2.b, #128
 ; CHECK-NEXT:    sunpklo z5.s, z3.h
+; CHECK-NEXT:    ext z2.b, z2.b, z2.b, #128
 ; CHECK-NEXT:    ext z3.b, z3.b, z3.b, #128
 ; CHECK-NEXT:    sunpklo z2.s, z2.h
 ; CHECK-NEXT:    sunpklo z3.s, z3.h
-; CHECK-NEXT:    sdiv z4.s, p1/m, z4.s, z5.s
-; CHECK-NEXT:    movprfx z5, z1
-; CHECK-NEXT:    ext z5.b, z5.b, z1.b, #128
+; CHECK-NEXT:    sdivr z4.s, p1/m, z4.s, z5.s
+; CHECK-NEXT:    movprfx z5, z0
+; CHECK-NEXT:    ext z5.b, z5.b, z0.b, #128
 ; CHECK-NEXT:    sunpklo z5.h, z5.b
 ; CHECK-NEXT:    sunpklo z7.s, z5.h
 ; CHECK-NEXT:    ext z5.b, z5.b, z5.b, #128
 ; CHECK-NEXT:    sunpklo z5.s, z5.h
-; CHECK-NEXT:    sdiv z2.s, p1/m, z2.s, z3.s
-; CHECK-NEXT:    movprfx z3, z0
-; CHECK-NEXT:    ext z3.b, z3.b, z0.b, #128
+; CHECK-NEXT:    sdivr z2.s, p1/m, z2.s, z3.s
+; CHECK-NEXT:    movprfx z3, z1
+; CHECK-NEXT:    ext z3.b, z3.b, z1.b, #128
 ; CHECK-NEXT:    sunpklo z3.h, z3.b
 ; CHECK-NEXT:    uzp1 z4.h, z4.h, z4.h
 ; CHECK-NEXT:    sunpklo z6.s, z3.h
 ; CHECK-NEXT:    ext z3.b, z3.b, z3.b, #128
 ; CHECK-NEXT:    sunpklo z3.s, z3.h
-; CHECK-NEXT:    sdiv z6.s, p1/m, z6.s, z7.s
+; CHECK-NEXT:    sdivr z6.s, p1/m, z6.s, z7.s
 ; CHECK-NEXT:    uzp1 z2.h, z2.h, z2.h
-; CHECK-NEXT:    sdiv z3.s, p1/m, z3.s, z5.s
+; CHECK-NEXT:    sdivr z3.s, p1/m, z3.s, z5.s
 ; CHECK-NEXT:    ptrue p1.h, vl64
 ; CHECK-NEXT:    splice z4.h, p1, z4.h, z2.h
 ; CHECK-NEXT:    uzp1 z5.h, z6.h, z6.h
@@ -300,13 +274,10 @@ define void @srem_v256i8(ptr %a, ptr %b) vscale_range(16,0) #0 {
 define <4 x i16> @srem_v4i16(<4 x i16> %op1, <4 x i16> %op2) #0 {
 ; CHECK-LABEL: srem_v4i16:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    cmeq v2.4h, v0.4h, #0
+; CHECK-NEXT:    sshll v2.4s, v1.4h, #0
+; CHECK-NEXT:    sshll v3.4s, v0.4h, #0
 ; CHECK-NEXT:    ptrue p0.s, vl4
-; CHECK-NEXT:    bic v1.8b, v1.8b, v2.8b
-; CHECK-NEXT:    sub v1.4h, v1.4h, v2.4h
-; CHECK-NEXT:    sshll v2.4s, v0.4h, #0
-; CHECK-NEXT:    sshll v3.4s, v1.4h, #0
-; CHECK-NEXT:    sdiv z2.s, p0/m, z2.s, z3.s
+; CHECK-NEXT:    sdivr z2.s, p0/m, z2.s, z3.s
 ; CHECK-NEXT:    xtn v2.4h, v2.4s
 ; CHECK-NEXT:    mls v0.4h, v2.4h, v1.4h
 ; CHECK-NEXT:    ret
@@ -318,30 +289,25 @@ define <4 x i16> @srem_v4i16(<4 x i16> %op1, <4 x i16> %op2) #0 {
 define <8 x i16> @srem_v8i16(<8 x i16> %op1, <8 x i16> %op2) #0 {
 ; VBITS_GE_128-LABEL: srem_v8i16:
 ; VBITS_GE_128:       // %bb.0:
-; VBITS_GE_128-NEXT:    cmeq v2.8h, v0.8h, #0
+; VBITS_GE_128-NEXT:    sshll2 v2.4s, v1.8h, #0
+; VBITS_GE_128-NEXT:    sshll2 v3.4s, v0.8h, #0
 ; VBITS_GE_128-NEXT:    ptrue p0.s, vl4
-; VBITS_GE_128-NEXT:    bic v1.16b, v1.16b, v2.16b
-; VBITS_GE_128-NEXT:    sub v1.8h, v1.8h, v2.8h
-; VBITS_GE_128-NEXT:    sshll2 v2.4s, v0.8h, #0
-; VBITS_GE_128-NEXT:    sshll2 v3.4s, v1.8h, #0
-; VBITS_GE_128-NEXT:    sshll v4.4s, v1.4h, #0
-; VBITS_GE_128-NEXT:    sdiv z2.s, p0/m, z2.s, z3.s
-; VBITS_GE_128-NEXT:    sshll v3.4s, v0.4h, #0
-; VBITS_GE_128-NEXT:    sdiv z3.s, p0/m, z3.s, z4.s
+; VBITS_GE_128-NEXT:    sshll v4.4s, v0.4h, #0
+; VBITS_GE_128-NEXT:    sdivr z2.s, p0/m, z2.s, z3.s
+; VBITS_GE_128-NEXT:    sshll v3.4s, v1.4h, #0
+; VBITS_GE_128-NEXT:    sdivr z3.s, p0/m, z3.s, z4.s
 ; VBITS_GE_128-NEXT:    uzp1 v2.8h, v3.8h, v2.8h
 ; VBITS_GE_128-NEXT:    mls v0.8h, v2.8h, v1.8h
 ; VBITS_GE_128-NEXT:    ret
 ;
 ; VBITS_GE_256-LABEL: srem_v8i16:
 ; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; VBITS_GE_256-NEXT:    // kill: def $q0 killed $q0 def $z0
-; VBITS_GE_256-NEXT:    cmeq v2.8h, v0.8h, #0
+; VBITS_GE_256-NEXT:    sunpklo z2.s, z1.h
+; VBITS_GE_256-NEXT:    sunpklo z3.s, z0.h
 ; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
-; VBITS_GE_256-NEXT:    bic v1.16b, v1.16b, v2.16b
-; VBITS_GE_256-NEXT:    sub v1.8h, v1.8h, v2.8h
-; VBITS_GE_256-NEXT:    sunpklo z2.s, z0.h
-; VBITS_GE_256-NEXT:    sunpklo z3.s, z1.h
-; VBITS_GE_256-NEXT:    sdiv z2.s, p0/m, z2.s, z3.s
+; VBITS_GE_256-NEXT:    sdivr z2.s, p0/m, z2.s, z3.s
 ; VBITS_GE_256-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; VBITS_GE_256-NEXT:    mls v0.8h, v2.8h, v1.8h
 ; VBITS_GE_256-NEXT:    // kill: def $q0 killed $q0 killed $z0
@@ -349,14 +315,12 @@ define <8 x i16> @srem_v8i16(<8 x i16> %op1, <8 x i16> %op2) #0 {
 ;
 ; VBITS_GE_512-LABEL: srem_v8i16:
 ; VBITS_GE_512:       // %bb.0:
+; VBITS_GE_512-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; VBITS_GE_512-NEXT:    // kill: def $q0 killed $q0 def $z0
-; VBITS_GE_512-NEXT:    cmeq v2.8h, v0.8h, #0
+; VBITS_GE_512-NEXT:    sunpklo z2.s, z1.h
+; VBITS_GE_512-NEXT:    sunpklo z3.s, z0.h
 ; VBITS_GE_512-NEXT:    ptrue p0.s, vl8
-; VBITS_GE_512-NEXT:    bic v1.16b, v1.16b, v2.16b
-; VBITS_GE_512-NEXT:    sub v1.8h, v1.8h, v2.8h
-; VBITS_GE_512-NEXT:    sunpklo z2.s, z0.h
-; VBITS_GE_512-NEXT:    sunpklo z3.s, z1.h
-; VBITS_GE_512-NEXT:    sdiv z2.s, p0/m, z2.s, z3.s
+; VBITS_GE_512-NEXT:    sdivr z2.s, p0/m, z2.s, z3.s
 ; VBITS_GE_512-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; VBITS_GE_512-NEXT:    mls v0.8h, v2.8h, v1.8h
 ; VBITS_GE_512-NEXT:    // kill: def $q0 killed $q0 killed $z0
@@ -369,54 +333,45 @@ define <8 x i16> @srem_v8i16(<8 x i16> %op1, <8 x i16> %op2) #0 {
 define void @srem_v16i16(ptr %a, ptr %b) #0 {
 ; VBITS_GE_128-LABEL: srem_v16i16:
 ; VBITS_GE_128:       // %bb.0:
-; VBITS_GE_128-NEXT:    ldp q1, q0, [x0]
+; VBITS_GE_128-NEXT:    ldp q4, q1, [x1]
 ; VBITS_GE_128-NEXT:    ptrue p0.s, vl4
-; VBITS_GE_128-NEXT:    ldr q3, [x1, #16]
-; VBITS_GE_128-NEXT:    cmeq v2.8h, v0.8h, #0
-; VBITS_GE_128-NEXT:    cmeq v5.8h, v1.8h, #0
-; VBITS_GE_128-NEXT:    bic v3.16b, v3.16b, v2.16b
-; VBITS_GE_128-NEXT:    sub v2.8h, v3.8h, v2.8h
+; VBITS_GE_128-NEXT:    ldr q0, [x0, #16]
+; VBITS_GE_128-NEXT:    sshll2 v2.4s, v1.8h, #0
 ; VBITS_GE_128-NEXT:    sshll2 v3.4s, v0.8h, #0
-; VBITS_GE_128-NEXT:    sshll2 v4.4s, v2.8h, #0
-; VBITS_GE_128-NEXT:    sshll v16.4s, v2.4h, #0
-; VBITS_GE_128-NEXT:    sdiv z3.s, p0/m, z3.s, z4.s
-; VBITS_GE_128-NEXT:    ldr q4, [x1]
-; VBITS_GE_128-NEXT:    bic v4.16b, v4.16b, v5.16b
-; VBITS_GE_128-NEXT:    sub v4.8h, v4.8h, v5.8h
-; VBITS_GE_128-NEXT:    sshll2 v5.4s, v1.8h, #0
-; VBITS_GE_128-NEXT:    sshll2 v6.4s, v4.8h, #0
-; VBITS_GE_128-NEXT:    sshll v7.4s, v4.4h, #0
-; VBITS_GE_128-NEXT:    sdiv z5.s, p0/m, z5.s, z6.s
-; VBITS_GE_128-NEXT:    sshll v6.4s, v1.4h, #0
-; VBITS_GE_128-NEXT:    sdiv z6.s, p0/m, z6.s, z7.s
-; VBITS_GE_128-NEXT:    sshll v7.4s, v0.4h, #0
-; VBITS_GE_128-NEXT:    sdiv z7.s, p0/m, z7.s, z16.s
+; VBITS_GE_128-NEXT:    sshll2 v5.4s, v4.8h, #0
+; VBITS_GE_128-NEXT:    sshll v16.4s, v0.4h, #0
+; VBITS_GE_128-NEXT:    sdivr z2.s, p0/m, z2.s, z3.s
+; VBITS_GE_128-NEXT:    ldr q3, [x0]
+; VBITS_GE_128-NEXT:    sshll2 v6.4s, v3.8h, #0
+; VBITS_GE_128-NEXT:    sshll v7.4s, v3.4h, #0
+; VBITS_GE_128-NEXT:    sdivr z5.s, p0/m, z5.s, z6.s
+; VBITS_GE_128-NEXT:    sshll v6.4s, v4.4h, #0
+; VBITS_GE_128-NEXT:    sdivr z6.s, p0/m, z6.s, z7.s
+; VBITS_GE_128-NEXT:    sshll v7.4s, v1.4h, #0
+; VBITS_GE_128-NEXT:    sdivr z7.s, p0/m, z7.s, z16.s
 ; VBITS_GE_128-NEXT:    uzp1 v5.8h, v6.8h, v5.8h
-; VBITS_GE_128-NEXT:    mls v1.8h, v5.8h, v4.8h
-; VBITS_GE_128-NEXT:    uzp1 v3.8h, v7.8h, v3.8h
-; VBITS_GE_128-NEXT:    mls v0.8h, v3.8h, v2.8h
-; VBITS_GE_128-NEXT:    stp q1, q0, [x0]
+; VBITS_GE_128-NEXT:    mls v3.8h, v5.8h, v4.8h
+; VBITS_GE_128-NEXT:    uzp1 v2.8h, v7.8h, v2.8h
+; VBITS_GE_128-NEXT:    mls v0.8h, v2.8h, v1.8h
+; VBITS_GE_128-NEXT:    stp q3, q0, [x0]
 ; VBITS_GE_128-NEXT:    ret
 ;
 ; VBITS_GE_256-LABEL: srem_v16i16:
 ; VBITS_GE_256:       // %bb.0:
 ; VBITS_GE_256-NEXT:    ptrue p0.h, vl16
-; VBITS_GE_256-NEXT:    mov z1.h, #1 // =0x1
-; VBITS_GE_256-NEXT:    ld1h { z0.h }, p0/z, [x0]
-; VBITS_GE_256-NEXT:    ld1h { z2.h }, p0/z, [x1]
-; VBITS_GE_256-NEXT:    cmpne p1.h, p0/z, z0.h, #0
-; VBITS_GE_256-NEXT:    mov z1.h, p1/m, z2.h
-; VBITS_GE_256-NEXT:    sunpklo z2.s, z0.h
 ; VBITS_GE_256-NEXT:    ptrue p1.s, vl8
-; VBITS_GE_256-NEXT:    sunpklo z3.s, z1.h
-; VBITS_GE_256-NEXT:    movprfx z4, z1
-; VBITS_GE_256-NEXT:    ext z4.b, z4.b, z1.b, #16
+; VBITS_GE_256-NEXT:    ld1h { z0.h }, p0/z, [x0]
+; VBITS_GE_256-NEXT:    ld1h { z1.h }, p0/z, [x1]
+; VBITS_GE_256-NEXT:    sunpklo z2.s, z1.h
+; VBITS_GE_256-NEXT:    sunpklo z3.s, z0.h
+; VBITS_GE_256-NEXT:    movprfx z4, z0
+; VBITS_GE_256-NEXT:    ext z4.b, z4.b, z0.b, #16
 ; VBITS_GE_256-NEXT:    sunpklo z4.s, z4.h
-; VBITS_GE_256-NEXT:    sdiv z2.s, p1/m, z2.s, z3.s
-; VBITS_GE_256-NEXT:    movprfx z3, z0
-; VBITS_GE_256-NEXT:    ext z3.b, z3.b, z0.b, #16
+; VBITS_GE_256-NEXT:    sdivr z2.s, p1/m, z2.s, z3.s
+; VBITS_GE_256-NEXT:    movprfx z3, z1
+; VBITS_GE_256-NEXT:    ext z3.b, z3.b, z1.b, #16
 ; VBITS_GE_256-NEXT:    sunpklo z3.s, z3.h
-; VBITS_GE_256-NEXT:    sdiv z3.s, p1/m, z3.s, z4.s
+; VBITS_GE_256-NEXT:    sdivr z3.s, p1/m, z3.s, z4.s
 ; VBITS_GE_256-NEXT:    ptrue p1.h, vl8
 ; VBITS_GE_256-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; VBITS_GE_256-NEXT:    uzp1 z3.h, z3.h, z3.h
@@ -428,14 +383,11 @@ define void @srem_v16i16(ptr %a, ptr %b) #0 {
 ; VBITS_GE_512-LABEL: srem_v16i16:
 ; VBITS_GE_512:       // %bb.0:
 ; VBITS_GE_512-NEXT:    ptrue p0.h, vl16
-; VBITS_GE_512-NEXT:    mov z2.h, #1 // =0x1
+; VBITS_GE_512-NEXT:    ptrue p1.s, vl16
 ; VBITS_GE_512-NEXT:    ld1h { z0.h }, p0/z, [x0]
 ; VBITS_GE_512-NEXT:    ld1h { z1.h }, p0/z, [x1]
-; VBITS_GE_512-NEXT:    cmpne p1.h, p0/z, z0.h, #0
-; VBITS_GE_512-NEXT:    sunpklo z3.s, z0.h
-; VBITS_GE_512-NEXT:    sel z1.h, p1, z1.h, z2.h
-; VBITS_GE_512-NEXT:    ptrue p1.s, vl16
 ; VBITS_GE_512-NEXT:    sunpklo z2.s, z1.h
+; VBITS_GE_512-NEXT:    sunpklo z3.s, z0.h
 ; VBITS_GE_512-NEXT:    sdivr z2.s, p1/m, z2.s, z3.s
 ; VBITS_GE_512-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; VBITS_GE_512-NEXT:    mls z0.h, p0/m, z2.h, z1.h
@@ -453,14 +405,11 @@ define void @srem_v32i16(ptr %a, ptr %b) vscale_range(8,0) #0 {
 ; CHECK-LABEL: srem_v32i16:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.h, vl32
-; CHECK-NEXT:    mov z2.h, #1 // =0x1
+; CHECK-NEXT:    ptrue p1.s, vl32
 ; CHECK-NEXT:    ld1h { z0.h }, p0/z, [x0]
 ; CHECK-NEXT:    ld1h { z1.h }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.h, p0/z, z0.h, #0
-; CHECK-NEXT:    sunpklo z3.s, z0.h
-; CHECK-NEXT:    sel z1.h, p1, z1.h, z2.h
-; CHECK-NEXT:    ptrue p1.s, vl32
 ; CHECK-NEXT:    sunpklo z2.s, z1.h
+; CHECK-NEXT:    sunpklo z3.s, z0.h
 ; CHECK-NEXT:    sdivr z2.s, p1/m, z2.s, z3.s
 ; CHECK-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; CHECK-NEXT:    mls z0.h, p0/m, z2.h, z1.h
@@ -478,14 +427,11 @@ define void @srem_v64i16(ptr %a, ptr %b) vscale_range(16,0) #0 {
 ; CHECK-LABEL: srem_v64i16:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.h, vl64
-; CHECK-NEXT:    mov z2.h, #1 // =0x1
+; CHECK-NEXT:    ptrue p1.s, vl64
 ; CHECK-NEXT:    ld1h { z0.h }, p0/z, [x0]
 ; CHECK-NEXT:    ld1h { z1.h }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.h, p0/z, z0.h, #0
-; CHECK-NEXT:    sunpklo z3.s, z0.h
-; CHECK-NEXT:    sel z1.h, p1, z1.h, z2.h
-; CHECK-NEXT:    ptrue p1.s, vl64
 ; CHECK-NEXT:    sunpklo z2.s, z1.h
+; CHECK-NEXT:    sunpklo z3.s, z0.h
 ; CHECK-NEXT:    sdivr z2.s, p1/m, z2.s, z3.s
 ; CHECK-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; CHECK-NEXT:    mls z0.h, p0/m, z2.h, z1.h
@@ -503,22 +449,19 @@ define void @srem_v128i16(ptr %a, ptr %b) vscale_range(16,0) #0 {
 ; CHECK-LABEL: srem_v128i16:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.h, vl128
-; CHECK-NEXT:    mov z1.h, #1 // =0x1
-; CHECK-NEXT:    ld1h { z0.h }, p0/z, [x0]
-; CHECK-NEXT:    ld1h { z2.h }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.h, p0/z, z0.h, #0
-; CHECK-NEXT:    mov z1.h, p1/m, z2.h
-; CHECK-NEXT:    sunpklo z2.s, z0.h
 ; CHECK-NEXT:    ptrue p1.s, vl64
-; CHECK-NEXT:    sunpklo z3.s, z1.h
-; CHECK-NEXT:    movprfx z4, z1
-; CHECK-NEXT:    ext z4.b, z4.b, z1.b, #128
+; CHECK-NEXT:    ld1h { z0.h }, p0/z, [x0]
+; CHECK-NEXT:    ld1h { z1.h }, p0/z, [x1]
+; CHECK-NEXT:    sunpklo z2.s, z1.h
+; CHECK-NEXT:    sunpklo z3.s, z0.h
+; CHECK-NEXT:    movprfx z4, z0
+; CHECK-NEXT:    ext z4.b, z4.b, z0.b, #128
 ; CHECK-NEXT:    sunpklo z4.s, z4.h
-; CHECK-NEXT:    sdiv z2.s, p1/m, z2.s, z3.s
-; CHECK-NEXT:    movprfx z3, z0
-; CHECK-NEXT:    ext z3.b, z3.b, z0.b, #128
+; CHECK-NEXT:    sdivr z2.s, p1/m, z2.s, z3.s
+; CHECK-NEXT:    movprfx z3, z1
+; CHECK-NEXT:    ext z3.b, z3.b, z1.b, #128
 ; CHECK-NEXT:    sunpklo z3.s, z3.h
-; CHECK-NEXT:    sdiv z3.s, p1/m, z3.s, z4.s
+; CHECK-NEXT:    sdivr z3.s, p1/m, z3.s, z4.s
 ; CHECK-NEXT:    ptrue p1.h, vl64
 ; CHECK-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; CHECK-NEXT:    uzp1 z3.h, z3.h, z3.h
@@ -538,11 +481,9 @@ define void @srem_v128i16(ptr %a, ptr %b) vscale_range(16,0) #0 {
 define <2 x i32> @srem_v2i32(<2 x i32> %op1, <2 x i32> %op2) vscale_range(1,0) #0 {
 ; CHECK-LABEL: srem_v2i32:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    // kill: def $d0 killed $d0 def $z0
-; CHECK-NEXT:    cmeq v2.2s, v0.2s, #0
 ; CHECK-NEXT:    ptrue p0.s, vl2
-; CHECK-NEXT:    bic v1.8b, v1.8b, v2.8b
-; CHECK-NEXT:    sub v1.2s, v1.2s, v2.2s
+; CHECK-NEXT:    // kill: def $d1 killed $d1 def $z1
+; CHECK-NEXT:    // kill: def $d0 killed $d0 def $z0
 ; CHECK-NEXT:    movprfx z2, z0
 ; CHECK-NEXT:    sdiv z2.s, p0/m, z2.s, z1.s
 ; CHECK-NEXT:    mls v0.2s, v2.2s, v1.2s
@@ -557,11 +498,9 @@ define <2 x i32> @srem_v2i32(<2 x i32> %op1, <2 x i32> %op2) vscale_range(1,0) #
 define <4 x i32> @srem_v4i32(<4 x i32> %op1, <4 x i32> %op2) vscale_range(1,0) #0 {
 ; CHECK-LABEL: srem_v4i32:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    // kill: def $q0 killed $q0 def $z0
-; CHECK-NEXT:    cmeq v2.4s, v0.4s, #0
 ; CHECK-NEXT:    ptrue p0.s, vl4
-; CHECK-NEXT:    bic v1.16b, v1.16b, v2.16b
-; CHECK-NEXT:    sub v1.4s, v1.4s, v2.4s
+; CHECK-NEXT:    // kill: def $q1 killed $q1 def $z1
+; CHECK-NEXT:    // kill: def $q0 killed $q0 def $z0
 ; CHECK-NEXT:    movprfx z2, z0
 ; CHECK-NEXT:    sdiv z2.s, p0/m, z2.s, z1.s
 ; CHECK-NEXT:    mls v0.4s, v2.4s, v1.4s
@@ -576,11 +515,8 @@ define void @srem_v8i32(ptr %a, ptr %b) vscale_range(2,0) #0 {
 ; CHECK-LABEL: srem_v8i32:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.s, vl8
-; CHECK-NEXT:    mov z2.s, #1 // =0x1
 ; CHECK-NEXT:    ld1w { z0.s }, p0/z, [x0]
 ; CHECK-NEXT:    ld1w { z1.s }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.s, p0/z, z0.s, #0
-; CHECK-NEXT:    sel z1.s, p1, z1.s, z2.s
 ; CHECK-NEXT:    movprfx z2, z0
 ; CHECK-NEXT:    sdiv z2.s, p0/m, z2.s, z1.s
 ; CHECK-NEXT:    mls z0.s, p0/m, z2.s, z1.s
@@ -597,36 +533,24 @@ define void @srem_v8i32(ptr %a, ptr %b) vscale_range(2,0) #0 {
 define void @srem_v16i32(ptr %a, ptr %b) #0 {
 ; VBITS_GE_128-LABEL: srem_v16i32:
 ; VBITS_GE_128:       // %bb.0:
-; VBITS_GE_128-NEXT:    ldp q0, q1, [x0]
+; VBITS_GE_128-NEXT:    ldp q0, q3, [x1]
 ; VBITS_GE_128-NEXT:    ptrue p0.s, vl4
+; VBITS_GE_128-NEXT:    ldp q1, q2, [x0]
 ; VBITS_GE_128-NEXT:    ldp q16, q5, [x0, #32]
-; VBITS_GE_128-NEXT:    ldp q3, q4, [x1]
-; VBITS_GE_128-NEXT:    cmeq v2.4s, v0.4s, #0
-; VBITS_GE_128-NEXT:    ldp q18, q7, [x1, #32]
-; VBITS_GE_128-NEXT:    cmeq v6.4s, v5.4s, #0
-; VBITS_GE_128-NEXT:    cmeq v17.4s, v16.4s, #0
-; VBITS_GE_128-NEXT:    cmeq v19.4s, v1.4s, #0
-; VBITS_GE_128-NEXT:    bic v3.16b, v3.16b, v2.16b
-; VBITS_GE_128-NEXT:    bic v7.16b, v7.16b, v6.16b
-; VBITS_GE_128-NEXT:    bic v18.16b, v18.16b, v17.16b
-; VBITS_GE_128-NEXT:    bic v4.16b, v4.16b, v19.16b
-; VBITS_GE_128-NEXT:    sub v2.4s, v3.4s, v2.4s
-; VBITS_GE_128-NEXT:    sub v6.4s, v7.4s, v6.4s
-; VBITS_GE_128-NEXT:    sub v17.4s, v18.4s, v17.4s
-; VBITS_GE_128-NEXT:    sub v4.4s, v4.4s, v19.4s
-; VBITS_GE_128-NEXT:    movprfx z3, z0
-; VBITS_GE_128-NEXT:    sdiv z3.s, p0/m, z3.s, z2.s
+; VBITS_GE_128-NEXT:    ldp q17, q6, [x1, #32]
+; VBITS_GE_128-NEXT:    movprfx z4, z1
+; VBITS_GE_128-NEXT:    sdiv z4.s, p0/m, z4.s, z0.s
+; VBITS_GE_128-NEXT:    movprfx z19, z2
+; VBITS_GE_128-NEXT:    sdiv z19.s, p0/m, z19.s, z3.s
 ; VBITS_GE_128-NEXT:    movprfx z7, z5
 ; VBITS_GE_128-NEXT:    sdiv z7.s, p0/m, z7.s, z6.s
 ; VBITS_GE_128-NEXT:    movprfx z18, z16
 ; VBITS_GE_128-NEXT:    sdiv z18.s, p0/m, z18.s, z17.s
-; VBITS_GE_128-NEXT:    movprfx z19, z1
-; VBITS_GE_128-NEXT:    sdiv z19.s, p0/m, z19.s, z4.s
-; VBITS_GE_128-NEXT:    mls v0.4s, v3.4s, v2.4s
+; VBITS_GE_128-NEXT:    mls v1.4s, v4.4s, v0.4s
+; VBITS_GE_128-NEXT:    mls v2.4s, v19.4s, v3.4s
 ; VBITS_GE_128-NEXT:    mls v16.4s, v18.4s, v17.4s
 ; VBITS_GE_128-NEXT:    mls v5.4s, v7.4s, v6.4s
-; VBITS_GE_128-NEXT:    mls v1.4s, v19.4s, v4.4s
-; VBITS_GE_128-NEXT:    stp q0, q1, [x0]
+; VBITS_GE_128-NEXT:    stp q1, q2, [x0]
 ; VBITS_GE_128-NEXT:    stp q16, q5, [x0, #32]
 ; VBITS_GE_128-NEXT:    ret
 ;
@@ -634,33 +558,25 @@ define void @srem_v16i32(ptr %a, ptr %b) #0 {
 ; VBITS_GE_256:       // %bb.0:
 ; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
 ; VBITS_GE_256-NEXT:    mov x8, #8 // =0x8
-; VBITS_GE_256-NEXT:    mov z1.s, #1 // =0x1
 ; VBITS_GE_256-NEXT:    ld1w { z0.s }, p0/z, [x0, x8, lsl #2]
-; VBITS_GE_256-NEXT:    ld1w { z2.s }, p0/z, [x1, x8, lsl #2]
-; VBITS_GE_256-NEXT:    ld1w { z4.s }, p0/z, [x0]
-; VBITS_GE_256-NEXT:    ld1w { z5.s }, p0/z, [x1]
-; VBITS_GE_256-NEXT:    cmpne p1.s, p0/z, z0.s, #0
-; VBITS_GE_256-NEXT:    sel z2.s, p1, z2.s, z1.s
-; VBITS_GE_256-NEXT:    cmpne p1.s, p0/z, z4.s, #0
-; VBITS_GE_256-NEXT:    movprfx z3, z0
-; VBITS_GE_256-NEXT:    sdiv z3.s, p0/m, z3.s, z2.s
-; VBITS_GE_256-NEXT:    mov z1.s, p1/m, z5.s
-; VBITS_GE_256-NEXT:    movprfx z5, z4
-; VBITS_GE_256-NEXT:    sdiv z5.s, p0/m, z5.s, z1.s
-; VBITS_GE_256-NEXT:    mls z0.s, p0/m, z3.s, z2.s
-; VBITS_GE_256-NEXT:    msb z1.s, p0/m, z5.s, z4.s
+; VBITS_GE_256-NEXT:    ld1w { z1.s }, p0/z, [x1, x8, lsl #2]
+; VBITS_GE_256-NEXT:    ld1w { z3.s }, p0/z, [x0]
+; VBITS_GE_256-NEXT:    ld1w { z4.s }, p0/z, [x1]
+; VBITS_GE_256-NEXT:    movprfx z2, z0
+; VBITS_GE_256-NEXT:    sdiv z2.s, p0/m, z2.s, z1.s
+; VBITS_GE_256-NEXT:    movprfx z5, z3
+; VBITS_GE_256-NEXT:    sdiv z5.s, p0/m, z5.s, z4.s
+; VBITS_GE_256-NEXT:    mls z0.s, p0/m, z2.s, z1.s
+; VBITS_GE_256-NEXT:    mls z3.s, p0/m, z5.s, z4.s
 ; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x0, x8, lsl #2]
-; VBITS_GE_256-NEXT:    st1w { z1.s }, p0, [x0]
+; VBITS_GE_256-NEXT:    st1w { z3.s }, p0, [x0]
 ; VBITS_GE_256-NEXT:    ret
 ;
 ; VBITS_GE_512-LABEL: srem_v16i32:
 ; VBITS_GE_512:       // %bb.0:
 ; VBITS_GE_512-NEXT:    ptrue p0.s, vl16
-; VBITS_GE_512-NEXT:    mov z2.s, #1 // =0x1
 ; VBITS_GE_512-NEXT:    ld1w { z0.s }, p0/z, [x0]
 ; VBITS_GE_512-NEXT:    ld1w { z1.s }, p0/z, [x1]
-; VBITS_GE_512-NEXT:    cmpne p1.s, p0/z, z0.s, #0
-; VBITS_GE_512-NEXT:    sel z1.s, p1, z1.s, z2.s
 ; VBITS_GE_512-NEXT:    movprfx z2, z0
 ; VBITS_GE_512-NEXT:    sdiv z2.s, p0/m, z2.s, z1.s
 ; VBITS_GE_512-NEXT:    mls z0.s, p0/m, z2.s, z1.s
@@ -678,11 +594,8 @@ define void @srem_v32i32(ptr %a, ptr %b) vscale_range(8,0) #0 {
 ; CHECK-LABEL: srem_v32i32:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.s, vl32
-; CHECK-NEXT:    mov z2.s, #1 // =0x1
 ; CHECK-NEXT:    ld1w { z0.s }, p0/z, [x0]
 ; CHECK-NEXT:    ld1w { z1.s }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.s, p0/z, z0.s, #0
-; CHECK-NEXT:    sel z1.s, p1, z1.s, z2.s
 ; CHECK-NEXT:    movprfx z2, z0
 ; CHECK-NEXT:    sdiv z2.s, p0/m, z2.s, z1.s
 ; CHECK-NEXT:    mls z0.s, p0/m, z2.s, z1.s
@@ -700,11 +613,8 @@ define void @srem_v64i32(ptr %a, ptr %b) vscale_range(16,0) #0 {
 ; CHECK-LABEL: srem_v64i32:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.s, vl64
-; CHECK-NEXT:    mov z2.s, #1 // =0x1
 ; CHECK-NEXT:    ld1w { z0.s }, p0/z, [x0]
 ; CHECK-NEXT:    ld1w { z1.s }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.s, p0/z, z0.s, #0
-; CHECK-NEXT:    sel z1.s, p1, z1.s, z2.s
 ; CHECK-NEXT:    movprfx z2, z0
 ; CHECK-NEXT:    sdiv z2.s, p0/m, z2.s, z1.s
 ; CHECK-NEXT:    mls z0.s, p0/m, z2.s, z1.s
@@ -722,15 +632,13 @@ define void @srem_v64i32(ptr %a, ptr %b) vscale_range(16,0) #0 {
 define <1 x i64> @srem_v1i64(<1 x i64> %op1, <1 x i64> %op2) vscale_range(1,0) #0 {
 ; CHECK-LABEL: srem_v1i64:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-NEXT:    fmov x8, d0
-; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-NEXT:    fmov x9, d1
-; CHECK-NEXT:    cmp x8, #0
-; CHECK-NEXT:    csinc x9, x9, xzr, ne
-; CHECK-NEXT:    sdiv x10, x8, x9
-; CHECK-NEXT:    msub x8, x10, x9, x8
-; CHECK-NEXT:    fmov d0, x8
+; CHECK-NEXT:    ptrue p0.d, vl1
+; CHECK-NEXT:    // kill: def $d1 killed $d1 def $z1
+; CHECK-NEXT:    // kill: def $d0 killed $d0 def $z0
+; CHECK-NEXT:    movprfx z2, z0
+; CHECK-NEXT:    sdiv z2.d, p0/m, z2.d, z1.d
+; CHECK-NEXT:    mls z0.d, p0/m, z2.d, z1.d
+; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $z0
 ; CHECK-NEXT:    ret
   %mask = icmp ne <1 x i64> %op1, zeroinitializer
   %res = call <1 x i64> @llvm.masked.srem(<1 x i64> %op1, <1 x i64> %op2, <1 x i1> %mask)
@@ -741,11 +649,9 @@ define <1 x i64> @srem_v1i64(<1 x i64> %op1, <1 x i64> %op2) vscale_range(1,0) #
 define <2 x i64> @srem_v2i64(<2 x i64> %op1, <2 x i64> %op2) vscale_range(1,0) #0 {
 ; CHECK-LABEL: srem_v2i64:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    // kill: def $q0 killed $q0 def $z0
-; CHECK-NEXT:    cmeq v2.2d, v0.2d, #0
 ; CHECK-NEXT:    ptrue p0.d, vl2
-; CHECK-NEXT:    bic v1.16b, v1.16b, v2.16b
-; CHECK-NEXT:    sub v1.2d, v1.2d, v2.2d
+; CHECK-NEXT:    // kill: def $q1 killed $q1 def $z1
+; CHECK-NEXT:    // kill: def $q0 killed $q0 def $z0
 ; CHECK-NEXT:    movprfx z2, z0
 ; CHECK-NEXT:    sdiv z2.d, p0/m, z2.d, z1.d
 ; CHECK-NEXT:    mls z0.d, p0/m, z2.d, z1.d
@@ -760,11 +666,8 @@ define void @srem_v4i64(ptr %a, ptr %b) vscale_range(2,0) #0 {
 ; CHECK-LABEL: srem_v4i64:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.d, vl4
-; CHECK-NEXT:    mov z2.d, #1 // =0x1
 ; CHECK-NEXT:    ld1d { z0.d }, p0/z, [x0]
 ; CHECK-NEXT:    ld1d { z1.d }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.d, p0/z, z0.d, #0
-; CHECK-NEXT:    sel z1.d, p1, z1.d, z2.d
 ; CHECK-NEXT:    movprfx z2, z0
 ; CHECK-NEXT:    sdiv z2.d, p0/m, z2.d, z1.d
 ; CHECK-NEXT:    mls z0.d, p0/m, z2.d, z1.d
@@ -781,70 +684,50 @@ define void @srem_v4i64(ptr %a, ptr %b) vscale_range(2,0) #0 {
 define void @srem_v8i64(ptr %a, ptr %b) #0 {
 ; VBITS_GE_128-LABEL: srem_v8i64:
 ; VBITS_GE_128:       // %bb.0:
-; VBITS_GE_128-NEXT:    ldp q0, q1, [x0]
+; VBITS_GE_128-NEXT:    ldp q0, q3, [x1]
 ; VBITS_GE_128-NEXT:    ptrue p0.d, vl2
+; VBITS_GE_128-NEXT:    ldp q1, q2, [x0]
 ; VBITS_GE_128-NEXT:    ldp q16, q5, [x0, #32]
-; VBITS_GE_128-NEXT:    ldp q3, q4, [x1]
-; VBITS_GE_128-NEXT:    cmeq v2.2d, v0.2d, #0
-; VBITS_GE_128-NEXT:    ldp q18, q7, [x1, #32]
-; VBITS_GE_128-NEXT:    cmeq v6.2d, v5.2d, #0
-; VBITS_GE_128-NEXT:    cmeq v17.2d, v16.2d, #0
-; VBITS_GE_128-NEXT:    cmeq v19.2d, v1.2d, #0
-; VBITS_GE_128-NEXT:    bic v3.16b, v3.16b, v2.16b
-; VBITS_GE_128-NEXT:    bic v7.16b, v7.16b, v6.16b
-; VBITS_GE_128-NEXT:    bic v18.16b, v18.16b, v17.16b
-; VBITS_GE_128-NEXT:    bic v4.16b, v4.16b, v19.16b
-; VBITS_GE_128-NEXT:    sub v2.2d, v3.2d, v2.2d
-; VBITS_GE_128-NEXT:    sub v6.2d, v7.2d, v6.2d
-; VBITS_GE_128-NEXT:    sub v17.2d, v18.2d, v17.2d
-; VBITS_GE_128-NEXT:    sub v4.2d, v4.2d, v19.2d
-; VBITS_GE_128-NEXT:    movprfx z3, z0
-; VBITS_GE_128-NEXT:    sdiv z3.d, p0/m, z3.d, z2.d
+; VBITS_GE_128-NEXT:    ldp q17, q6, [x1, #32]
+; VBITS_GE_128-NEXT:    movprfx z4, z1
+; VBITS_GE_128-NEXT:    sdiv z4.d, p0/m, z4.d, z0.d
+; VBITS_GE_128-NEXT:    movprfx z19, z2
+; VBITS_GE_128-NEXT:    sdiv z19.d, p0/m, z19.d, z3.d
 ; VBITS_GE_128-NEXT:    movprfx z7, z5
 ; VBITS_GE_128-NEXT:    sdiv z7.d, p0/m, z7.d, z6.d
 ; VBITS_GE_128-NEXT:    movprfx z18, z16
 ; VBITS_GE_128-NEXT:    sdiv z18.d, p0/m, z18.d, z17.d
-; VBITS_GE_128-NEXT:    movprfx z19, z1
-; VBITS_GE_128-NEXT:    sdiv z19.d, p0/m, z19.d, z4.d
-; VBITS_GE_128-NEXT:    mls z0.d, p0/m, z3.d, z2.d
+; VBITS_GE_128-NEXT:    msb z0.d, p0/m, z4.d, z1.d
+; VBITS_GE_128-NEXT:    mls z2.d, p0/m, z19.d, z3.d
 ; VBITS_GE_128-NEXT:    mls z16.d, p0/m, z18.d, z17.d
 ; VBITS_GE_128-NEXT:    mls z5.d, p0/m, z7.d, z6.d
-; VBITS_GE_128-NEXT:    mls z1.d, p0/m, z19.d, z4.d
+; VBITS_GE_128-NEXT:    stp q0, q2, [x0]
 ; VBITS_GE_128-NEXT:    stp q16, q5, [x0, #32]
-; VBITS_GE_128-NEXT:    stp q0, q1, [x0]
 ; VBITS_GE_128-NEXT:    ret
 ;
 ; VBITS_GE_256-LABEL: srem_v8i64:
 ; VBITS_GE_256:       // %bb.0:
 ; VBITS_GE_256-NEXT:    ptrue p0.d, vl4
 ; VBITS_GE_256-NEXT:    mov x8, #4 // =0x4
-; VBITS_GE_256-NEXT:    mov z1.d, #1 // =0x1
 ; VBITS_GE_256-NEXT:    ld1d { z0.d }, p0/z, [x0, x8, lsl #3]
-; VBITS_GE_256-NEXT:    ld1d { z2.d }, p0/z, [x1, x8, lsl #3]
-; VBITS_GE_256-NEXT:    ld1d { z4.d }, p0/z, [x0]
-; VBITS_GE_256-NEXT:    ld1d { z5.d }, p0/z, [x1]
-; VBITS_GE_256-NEXT:    cmpne p1.d, p0/z, z0.d, #0
-; VBITS_GE_256-NEXT:    sel z2.d, p1, z2.d, z1.d
-; VBITS_GE_256-NEXT:    cmpne p1.d, p0/z, z4.d, #0
-; VBITS_GE_256-NEXT:    movprfx z3, z0
-; VBITS_GE_256-NEXT:    sdiv z3.d, p0/m, z3.d, z2.d
-; VBITS_GE_256-NEXT:    mov z1.d, p1/m, z5.d
-; VBITS_GE_256-NEXT:    movprfx z5, z4
-; VBITS_GE_256-NEXT:    sdiv z5.d, p0/m, z5.d, z1.d
-; VBITS_GE_256-NEXT:    mls z0.d, p0/m, z3.d, z2.d
-; VBITS_GE_256-NEXT:    msb z1.d, p0/m, z5.d, z4.d
+; VBITS_GE_256-NEXT:    ld1d { z1.d }, p0/z, [x1, x8, lsl #3]
+; VBITS_GE_256-NEXT:    ld1d { z3.d }, p0/z, [x0]
+; VBITS_GE_256-NEXT:    ld1d { z4.d }, p0/z, [x1]
+; VBITS_GE_256-NEXT:    movprfx z2, z0
+; VBITS_GE_256-NEXT:    sdiv z2.d, p0/m, z2.d, z1.d
+; VBITS_GE_256-NEXT:    movprfx z5, z3
+; VBITS_GE_256-NEXT:    sdiv z5.d, p0/m, z5.d, z4.d
+; VBITS_GE_256-NEXT:    mls z0.d, p0/m, z2.d, z1.d
+; VBITS_GE_256-NEXT:    mls z3.d, p0/m, z5.d, z4.d
 ; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x0, x8, lsl #3]
-; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x0]
+; VBITS_GE_256-NEXT:    st1d { z3.d }, p0, [x0]
 ; VBITS_GE_256-NEXT:    ret
 ;
 ; VBITS_GE_512-LABEL: srem_v8i64:
 ; VBITS_GE_512:       // %bb.0:
 ; VBITS_GE_512-NEXT:    ptrue p0.d, vl8
-; VBITS_GE_512-NEXT:    mov z2.d, #1 // =0x1
 ; VBITS_GE_512-NEXT:    ld1d { z0.d }, p0/z, [x0]
 ; VBITS_GE_512-NEXT:    ld1d { z1.d }, p0/z, [x1]
-; VBITS_GE_512-NEXT:    cmpne p1.d, p0/z, z0.d, #0
-; VBITS_GE_512-NEXT:    sel z1.d, p1, z1.d, z2.d
 ; VBITS_GE_512-NEXT:    movprfx z2, z0
 ; VBITS_GE_512-NEXT:    sdiv z2.d, p0/m, z2.d, z1.d
 ; VBITS_GE_512-NEXT:    mls z0.d, p0/m, z2.d, z1.d
@@ -862,11 +745,8 @@ define void @srem_v16i64(ptr %a, ptr %b) vscale_range(8,0) #0 {
 ; CHECK-LABEL: srem_v16i64:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.d, vl16
-; CHECK-NEXT:    mov z2.d, #1 // =0x1
 ; CHECK-NEXT:    ld1d { z0.d }, p0/z, [x0]
 ; CHECK-NEXT:    ld1d { z1.d }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.d, p0/z, z0.d, #0
-; CHECK-NEXT:    sel z1.d, p1, z1.d, z2.d
 ; CHECK-NEXT:    movprfx z2, z0
 ; CHECK-NEXT:    sdiv z2.d, p0/m, z2.d, z1.d
 ; CHECK-NEXT:    mls z0.d, p0/m, z2.d, z1.d
@@ -884,11 +764,8 @@ define void @srem_v32i64(ptr %a, ptr %b) vscale_range(16,0) #0 {
 ; CHECK-LABEL: srem_v32i64:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.d, vl32
-; CHECK-NEXT:    mov z2.d, #1 // =0x1
 ; CHECK-NEXT:    ld1d { z0.d }, p0/z, [x0]
 ; CHECK-NEXT:    ld1d { z1.d }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.d, p0/z, z0.d, #0
-; CHECK-NEXT:    sel z1.d, p1, z1.d, z2.d
 ; CHECK-NEXT:    movprfx z2, z0
 ; CHECK-NEXT:    sdiv z2.d, p0/m, z2.d, z1.d
 ; CHECK-NEXT:    mls z0.d, p0/m, z2.d, z1.d
@@ -910,18 +787,15 @@ define void @srem_v32i64(ptr %a, ptr %b) vscale_range(16,0) #0 {
 define <8 x i8> @urem_v8i8(<8 x i8> %op1, <8 x i8> %op2) #0 {
 ; VBITS_GE_128-LABEL: urem_v8i8:
 ; VBITS_GE_128:       // %bb.0:
-; VBITS_GE_128-NEXT:    cmeq v2.8b, v0.8b, #0
+; VBITS_GE_128-NEXT:    ushll v2.8h, v1.8b, #0
+; VBITS_GE_128-NEXT:    ushll v3.8h, v0.8b, #0
 ; VBITS_GE_128-NEXT:    ptrue p0.s, vl4
-; VBITS_GE_128-NEXT:    bic v1.8b, v1.8b, v2.8b
-; VBITS_GE_128-NEXT:    sub v1.8b, v1.8b, v2.8b
-; VBITS_GE_128-NEXT:    ushll v2.8h, v0.8b, #0
-; VBITS_GE_128-NEXT:    ushll v3.8h, v1.8b, #0
 ; VBITS_GE_128-NEXT:    ushll2 v4.4s, v2.8h, #0
-; VBITS_GE_128-NEXT:    ushll v2.4s, v2.4h, #0
 ; VBITS_GE_128-NEXT:    ushll2 v5.4s, v3.8h, #0
+; VBITS_GE_128-NEXT:    ushll v2.4s, v2.4h, #0
 ; VBITS_GE_128-NEXT:    ushll v3.4s, v3.4h, #0
-; VBITS_GE_128-NEXT:    udiv z4.s, p0/m, z4.s, z5.s
-; VBITS_GE_128-NEXT:    udiv z2.s, p0/m, z2.s, z3.s
+; VBITS_GE_128-NEXT:    udivr z4.s, p0/m, z4.s, z5.s
+; VBITS_GE_128-NEXT:    udivr z2.s, p0/m, z2.s, z3.s
 ; VBITS_GE_128-NEXT:    uzp1 v2.8h, v2.8h, v4.8h
 ; VBITS_GE_128-NEXT:    xtn v2.8b, v2.8h
 ; VBITS_GE_128-NEXT:    mls v0.8b, v2.8b, v1.8b
@@ -929,16 +803,14 @@ define <8 x i8> @urem_v8i8(<8 x i8> %op1, <8 x i8> %op2) #0 {
 ;
 ; VBITS_GE_256-LABEL: urem_v8i8:
 ; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    // kill: def $d1 killed $d1 def $z1
 ; VBITS_GE_256-NEXT:    // kill: def $d0 killed $d0 def $z0
-; VBITS_GE_256-NEXT:    cmeq v2.8b, v0.8b, #0
+; VBITS_GE_256-NEXT:    uunpklo z2.h, z1.b
+; VBITS_GE_256-NEXT:    uunpklo z3.h, z0.b
 ; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
-; VBITS_GE_256-NEXT:    bic v1.8b, v1.8b, v2.8b
-; VBITS_GE_256-NEXT:    sub v1.8b, v1.8b, v2.8b
-; VBITS_GE_256-NEXT:    uunpklo z2.h, z0.b
-; VBITS_GE_256-NEXT:    uunpklo z3.h, z1.b
 ; VBITS_GE_256-NEXT:    uunpklo z2.s, z2.h
 ; VBITS_GE_256-NEXT:    uunpklo z3.s, z3.h
-; VBITS_GE_256-NEXT:    udiv z2.s, p0/m, z2.s, z3.s
+; VBITS_GE_256-NEXT:    udivr z2.s, p0/m, z2.s, z3.s
 ; VBITS_GE_256-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; VBITS_GE_256-NEXT:    xtn v2.8b, v2.8h
 ; VBITS_GE_256-NEXT:    mls v0.8b, v2.8b, v1.8b
@@ -947,16 +819,14 @@ define <8 x i8> @urem_v8i8(<8 x i8> %op1, <8 x i8> %op2) #0 {
 ;
 ; VBITS_GE_512-LABEL: urem_v8i8:
 ; VBITS_GE_512:       // %bb.0:
+; VBITS_GE_512-NEXT:    // kill: def $d1 killed $d1 def $z1
 ; VBITS_GE_512-NEXT:    // kill: def $d0 killed $d0 def $z0
-; VBITS_GE_512-NEXT:    cmeq v2.8b, v0.8b, #0
+; VBITS_GE_512-NEXT:    uunpklo z2.h, z1.b
+; VBITS_GE_512-NEXT:    uunpklo z3.h, z0.b
 ; VBITS_GE_512-NEXT:    ptrue p0.s, vl8
-; VBITS_GE_512-NEXT:    bic v1.8b, v1.8b, v2.8b
-; VBITS_GE_512-NEXT:    sub v1.8b, v1.8b, v2.8b
-; VBITS_GE_512-NEXT:    uunpklo z2.h, z0.b
-; VBITS_GE_512-NEXT:    uunpklo z3.h, z1.b
 ; VBITS_GE_512-NEXT:    uunpklo z2.s, z2.h
 ; VBITS_GE_512-NEXT:    uunpklo z3.s, z3.h
-; VBITS_GE_512-NEXT:    udiv z2.s, p0/m, z2.s, z3.s
+; VBITS_GE_512-NEXT:    udivr z2.s, p0/m, z2.s, z3.s
 ; VBITS_GE_512-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; VBITS_GE_512-NEXT:    xtn v2.8b, v2.8h
 ; VBITS_GE_512-NEXT:    mls v0.8b, v2.8b, v1.8b
@@ -970,27 +840,24 @@ define <8 x i8> @urem_v8i8(<8 x i8> %op1, <8 x i8> %op2) #0 {
 define <16 x i8> @urem_v16i8(<16 x i8> %op1, <16 x i8> %op2) #0 {
 ; VBITS_GE_128-LABEL: urem_v16i8:
 ; VBITS_GE_128:       // %bb.0:
-; VBITS_GE_128-NEXT:    cmeq v2.16b, v0.16b, #0
+; VBITS_GE_128-NEXT:    ushll2 v2.8h, v1.16b, #0
+; VBITS_GE_128-NEXT:    ushll2 v3.8h, v0.16b, #0
 ; VBITS_GE_128-NEXT:    ptrue p0.s, vl4
-; VBITS_GE_128-NEXT:    bic v1.16b, v1.16b, v2.16b
-; VBITS_GE_128-NEXT:    sub v1.16b, v1.16b, v2.16b
-; VBITS_GE_128-NEXT:    ushll2 v2.8h, v0.16b, #0
-; VBITS_GE_128-NEXT:    ushll2 v3.8h, v1.16b, #0
 ; VBITS_GE_128-NEXT:    ushll2 v4.4s, v2.8h, #0
-; VBITS_GE_128-NEXT:    ushll v2.4s, v2.4h, #0
 ; VBITS_GE_128-NEXT:    ushll2 v5.4s, v3.8h, #0
+; VBITS_GE_128-NEXT:    ushll v2.4s, v2.4h, #0
 ; VBITS_GE_128-NEXT:    ushll v3.4s, v3.4h, #0
-; VBITS_GE_128-NEXT:    udiv z4.s, p0/m, z4.s, z5.s
-; VBITS_GE_128-NEXT:    ushll v5.8h, v1.8b, #0
+; VBITS_GE_128-NEXT:    udivr z4.s, p0/m, z4.s, z5.s
+; VBITS_GE_128-NEXT:    ushll v5.8h, v0.8b, #0
 ; VBITS_GE_128-NEXT:    ushll2 v7.4s, v5.8h, #0
 ; VBITS_GE_128-NEXT:    ushll v5.4s, v5.4h, #0
-; VBITS_GE_128-NEXT:    udiv z2.s, p0/m, z2.s, z3.s
-; VBITS_GE_128-NEXT:    ushll v3.8h, v0.8b, #0
+; VBITS_GE_128-NEXT:    udivr z2.s, p0/m, z2.s, z3.s
+; VBITS_GE_128-NEXT:    ushll v3.8h, v1.8b, #0
 ; VBITS_GE_128-NEXT:    ushll2 v6.4s, v3.8h, #0
 ; VBITS_GE_128-NEXT:    ushll v3.4s, v3.4h, #0
-; VBITS_GE_128-NEXT:    udiv z6.s, p0/m, z6.s, z7.s
+; VBITS_GE_128-NEXT:    udivr z6.s, p0/m, z6.s, z7.s
 ; VBITS_GE_128-NEXT:    uzp1 v2.8h, v2.8h, v4.8h
-; VBITS_GE_128-NEXT:    udiv z3.s, p0/m, z3.s, z5.s
+; VBITS_GE_128-NEXT:    udivr z3.s, p0/m, z3.s, z5.s
 ; VBITS_GE_128-NEXT:    uzp1 v3.8h, v3.8h, v6.8h
 ; VBITS_GE_128-NEXT:    uzp1 v2.16b, v3.16b, v2.16b
 ; VBITS_GE_128-NEXT:    mls v0.16b, v2.16b, v1.16b
@@ -998,21 +865,19 @@ define <16 x i8> @urem_v16i8(<16 x i8> %op1, <16 x i8> %op2) #0 {
 ;
 ; VBITS_GE_256-LABEL: urem_v16i8:
 ; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; VBITS_GE_256-NEXT:    // kill: def $q0 killed $q0 def $z0
-; VBITS_GE_256-NEXT:    cmeq v2.16b, v0.16b, #0
+; VBITS_GE_256-NEXT:    uunpklo z2.h, z1.b
+; VBITS_GE_256-NEXT:    uunpklo z3.h, z0.b
 ; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
-; VBITS_GE_256-NEXT:    bic v1.16b, v1.16b, v2.16b
-; VBITS_GE_256-NEXT:    sub v1.16b, v1.16b, v2.16b
-; VBITS_GE_256-NEXT:    uunpklo z2.h, z0.b
-; VBITS_GE_256-NEXT:    uunpklo z3.h, z1.b
 ; VBITS_GE_256-NEXT:    uunpklo z4.s, z2.h
-; VBITS_GE_256-NEXT:    ext z2.b, z2.b, z2.b, #16
 ; VBITS_GE_256-NEXT:    uunpklo z5.s, z3.h
+; VBITS_GE_256-NEXT:    ext z2.b, z2.b, z2.b, #16
 ; VBITS_GE_256-NEXT:    ext z3.b, z3.b, z3.b, #16
 ; VBITS_GE_256-NEXT:    uunpklo z2.s, z2.h
 ; VBITS_GE_256-NEXT:    uunpklo z3.s, z3.h
-; VBITS_GE_256-NEXT:    udiv z4.s, p0/m, z4.s, z5.s
-; VBITS_GE_256-NEXT:    udiv z2.s, p0/m, z2.s, z3.s
+; VBITS_GE_256-NEXT:    udivr z4.s, p0/m, z4.s, z5.s
+; VBITS_GE_256-NEXT:    udivr z2.s, p0/m, z2.s, z3.s
 ; VBITS_GE_256-NEXT:    ptrue p0.h, vl8
 ; VBITS_GE_256-NEXT:    uzp1 z3.h, z4.h, z4.h
 ; VBITS_GE_256-NEXT:    uzp1 z2.h, z2.h, z2.h
@@ -1024,16 +889,14 @@ define <16 x i8> @urem_v16i8(<16 x i8> %op1, <16 x i8> %op2) #0 {
 ;
 ; VBITS_GE_512-LABEL: urem_v16i8:
 ; VBITS_GE_512:       // %bb.0:
+; VBITS_GE_512-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; VBITS_GE_512-NEXT:    // kill: def $q0 killed $q0 def $z0
-; VBITS_GE_512-NEXT:    cmeq v2.16b, v0.16b, #0
+; VBITS_GE_512-NEXT:    uunpklo z2.h, z1.b
+; VBITS_GE_512-NEXT:    uunpklo z3.h, z0.b
 ; VBITS_GE_512-NEXT:    ptrue p0.s, vl16
-; VBITS_GE_512-NEXT:    bic v1.16b, v1.16b, v2.16b
-; VBITS_GE_512-NEXT:    sub v1.16b, v1.16b, v2.16b
-; VBITS_GE_512-NEXT:    uunpklo z2.h, z0.b
-; VBITS_GE_512-NEXT:    uunpklo z3.h, z1.b
 ; VBITS_GE_512-NEXT:    uunpklo z2.s, z2.h
 ; VBITS_GE_512-NEXT:    uunpklo z3.s, z3.h
-; VBITS_GE_512-NEXT:    udiv z2.s, p0/m, z2.s, z3.s
+; VBITS_GE_512-NEXT:    udivr z2.s, p0/m, z2.s, z3.s
 ; VBITS_GE_512-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; VBITS_GE_512-NEXT:    uzp1 z2.b, z2.b, z2.b
 ; VBITS_GE_512-NEXT:    mls v0.16b, v2.16b, v1.16b
@@ -1048,16 +911,13 @@ define void @urem_v32i8(ptr %a, ptr %b) vscale_range(8,0) #0 {
 ; CHECK-LABEL: urem_v32i8:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.b, vl32
-; CHECK-NEXT:    mov z2.b, #1 // =0x1
+; CHECK-NEXT:    ptrue p1.s, vl32
 ; CHECK-NEXT:    ld1b { z0.b }, p0/z, [x0]
 ; CHECK-NEXT:    ld1b { z1.b }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.b, p0/z, z0.b, #0
-; CHECK-NEXT:    uunpklo z3.h, z0.b
-; CHECK-NEXT:    sel z1.b, p1, z1.b, z2.b
-; CHECK-NEXT:    uunpklo z3.s, z3.h
-; CHECK-NEXT:    ptrue p1.s, vl32
 ; CHECK-NEXT:    uunpklo z2.h, z1.b
+; CHECK-NEXT:    uunpklo z3.h, z0.b
 ; CHECK-NEXT:    uunpklo z2.s, z2.h
+; CHECK-NEXT:    uunpklo z3.s, z3.h
 ; CHECK-NEXT:    udivr z2.s, p1/m, z2.s, z3.s
 ; CHECK-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; CHECK-NEXT:    uzp1 z2.b, z2.b, z2.b
@@ -1076,16 +936,13 @@ define void @urem_v64i8(ptr %a, ptr %b) vscale_range(16,0) #0 {
 ; CHECK-LABEL: urem_v64i8:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.b, vl64
-; CHECK-NEXT:    mov z2.b, #1 // =0x1
+; CHECK-NEXT:    ptrue p1.s, vl64
 ; CHECK-NEXT:    ld1b { z0.b }, p0/z, [x0]
 ; CHECK-NEXT:    ld1b { z1.b }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.b, p0/z, z0.b, #0
-; CHECK-NEXT:    uunpklo z3.h, z0.b
-; CHECK-NEXT:    sel z1.b, p1, z1.b, z2.b
-; CHECK-NEXT:    uunpklo z3.s, z3.h
-; CHECK-NEXT:    ptrue p1.s, vl64
 ; CHECK-NEXT:    uunpklo z2.h, z1.b
+; CHECK-NEXT:    uunpklo z3.h, z0.b
 ; CHECK-NEXT:    uunpklo z2.s, z2.h
+; CHECK-NEXT:    uunpklo z3.s, z3.h
 ; CHECK-NEXT:    udivr z2.s, p1/m, z2.s, z3.s
 ; CHECK-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; CHECK-NEXT:    uzp1 z2.b, z2.b, z2.b
@@ -1104,22 +961,19 @@ define void @urem_v128i8(ptr %a, ptr %b) vscale_range(16,0) #0 {
 ; CHECK-LABEL: urem_v128i8:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.b, vl128
-; CHECK-NEXT:    mov z1.b, #1 // =0x1
-; CHECK-NEXT:    ld1b { z0.b }, p0/z, [x0]
-; CHECK-NEXT:    ld1b { z2.b }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.b, p0/z, z0.b, #0
-; CHECK-NEXT:    mov z1.b, p1/m, z2.b
-; CHECK-NEXT:    uunpklo z2.h, z0.b
 ; CHECK-NEXT:    ptrue p1.s, vl64
-; CHECK-NEXT:    uunpklo z3.h, z1.b
+; CHECK-NEXT:    ld1b { z0.b }, p0/z, [x0]
+; CHECK-NEXT:    ld1b { z1.b }, p0/z, [x1]
+; CHECK-NEXT:    uunpklo z2.h, z1.b
+; CHECK-NEXT:    uunpklo z3.h, z0.b
 ; CHECK-NEXT:    uunpklo z4.s, z2.h
-; CHECK-NEXT:    ext z2.b, z2.b, z2.b, #128
 ; CHECK-NEXT:    uunpklo z5.s, z3.h
+; CHECK-NEXT:    ext z2.b, z2.b, z2.b, #128
 ; CHECK-NEXT:    ext z3.b, z3.b, z3.b, #128
 ; CHECK-NEXT:    uunpklo z2.s, z2.h
 ; CHECK-NEXT:    uunpklo z3.s, z3.h
-; CHECK-NEXT:    udiv z4.s, p1/m, z4.s, z5.s
-; CHECK-NEXT:    udiv z2.s, p1/m, z2.s, z3.s
+; CHECK-NEXT:    udivr z4.s, p1/m, z4.s, z5.s
+; CHECK-NEXT:    udivr z2.s, p1/m, z2.s, z3.s
 ; CHECK-NEXT:    ptrue p1.h, vl64
 ; CHECK-NEXT:    uzp1 z3.h, z4.h, z4.h
 ; CHECK-NEXT:    uzp1 z2.h, z2.h, z2.h
@@ -1140,38 +994,35 @@ define void @urem_v256i8(ptr %a, ptr %b) vscale_range(16,0) #0 {
 ; CHECK-LABEL: urem_v256i8:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.b, vl256
-; CHECK-NEXT:    mov z1.b, #1 // =0x1
-; CHECK-NEXT:    ld1b { z0.b }, p0/z, [x0]
-; CHECK-NEXT:    ld1b { z2.b }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.b, p0/z, z0.b, #0
-; CHECK-NEXT:    mov z1.b, p1/m, z2.b
-; CHECK-NEXT:    uunpklo z2.h, z0.b
 ; CHECK-NEXT:    ptrue p1.s, vl64
-; CHECK-NEXT:    uunpklo z3.h, z1.b
+; CHECK-NEXT:    ld1b { z0.b }, p0/z, [x0]
+; CHECK-NEXT:    ld1b { z1.b }, p0/z, [x1]
+; CHECK-NEXT:    uunpklo z2.h, z1.b
+; CHECK-NEXT:    uunpklo z3.h, z0.b
 ; CHECK-NEXT:    uunpklo z4.s, z2.h
-; CHECK-NEXT:    ext z2.b, z2.b, z2.b, #128
 ; CHECK-NEXT:    uunpklo z5.s, z3.h
+; CHECK-NEXT:    ext z2.b, z2.b, z2.b, #128
 ; CHECK-NEXT:    ext z3.b, z3.b, z3.b, #128
 ; CHECK-NEXT:    uunpklo z2.s, z2.h
 ; CHECK-NEXT:    uunpklo z3.s, z3.h
-; CHECK-NEXT:    udiv z4.s, p1/m, z4.s, z5.s
-; CHECK-NEXT:    movprfx z5, z1
-; CHECK-NEXT:    ext z5.b, z5.b, z1.b, #128
+; CHECK-NEXT:    udivr z4.s, p1/m, z4.s, z5.s
+; CHECK-NEXT:    movprfx z5, z0
+; CHECK-NEXT:    ext z5.b, z5.b, z0.b, #128
 ; CHECK-NEXT:    uunpklo z5.h, z5.b
 ; CHECK-NEXT:    uunpklo z7.s, z5.h
 ; CHECK-NEXT:    ext z5.b, z5.b, z5.b, #128
 ; CHECK-NEXT:    uunpklo z5.s, z5.h
-; CHECK-NEXT:    udiv z2.s, p1/m, z2.s, z3.s
-; CHECK-NEXT:    movprfx z3, z0
-; CHECK-NEXT:    ext z3.b, z3.b, z0.b, #128
+; CHECK-NEXT:    udivr z2.s, p1/m, z2.s, z3.s
+; CHECK-NEXT:    movprfx z3, z1
+; CHECK-NEXT:    ext z3.b, z3.b, z1.b, #128
 ; CHECK-NEXT:    uunpklo z3.h, z3.b
 ; CHECK-NEXT:    uzp1 z4.h, z4.h, z4.h
 ; CHECK-NEXT:    uunpklo z6.s, z3.h
 ; CHECK-NEXT:    ext z3.b, z3.b, z3.b, #128
 ; CHECK-NEXT:    uunpklo z3.s, z3.h
-; CHECK-NEXT:    udiv z6.s, p1/m, z6.s, z7.s
+; CHECK-NEXT:    udivr z6.s, p1/m, z6.s, z7.s
 ; CHECK-NEXT:    uzp1 z2.h, z2.h, z2.h
-; CHECK-NEXT:    udiv z3.s, p1/m, z3.s, z5.s
+; CHECK-NEXT:    udivr z3.s, p1/m, z3.s, z5.s
 ; CHECK-NEXT:    ptrue p1.h, vl64
 ; CHECK-NEXT:    splice z4.h, p1, z4.h, z2.h
 ; CHECK-NEXT:    uzp1 z5.h, z6.h, z6.h
@@ -1196,13 +1047,10 @@ define void @urem_v256i8(ptr %a, ptr %b) vscale_range(16,0) #0 {
 define <4 x i16> @urem_v4i16(<4 x i16> %op1, <4 x i16> %op2) #0 {
 ; CHECK-LABEL: urem_v4i16:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    cmeq v2.4h, v0.4h, #0
+; CHECK-NEXT:    ushll v2.4s, v1.4h, #0
+; CHECK-NEXT:    ushll v3.4s, v0.4h, #0
 ; CHECK-NEXT:    ptrue p0.s, vl4
-; CHECK-NEXT:    bic v1.8b, v1.8b, v2.8b
-; CHECK-NEXT:    sub v1.4h, v1.4h, v2.4h
-; CHECK-NEXT:    ushll v2.4s, v0.4h, #0
-; CHECK-NEXT:    ushll v3.4s, v1.4h, #0
-; CHECK-NEXT:    udiv z2.s, p0/m, z2.s, z3.s
+; CHECK-NEXT:    udivr z2.s, p0/m, z2.s, z3.s
 ; CHECK-NEXT:    xtn v2.4h, v2.4s
 ; CHECK-NEXT:    mls v0.4h, v2.4h, v1.4h
 ; CHECK-NEXT:    ret
@@ -1214,30 +1062,25 @@ define <4 x i16> @urem_v4i16(<4 x i16> %op1, <4 x i16> %op2) #0 {
 define <8 x i16> @urem_v8i16(<8 x i16> %op1, <8 x i16> %op2) #0 {
 ; VBITS_GE_128-LABEL: urem_v8i16:
 ; VBITS_GE_128:       // %bb.0:
-; VBITS_GE_128-NEXT:    cmeq v2.8h, v0.8h, #0
+; VBITS_GE_128-NEXT:    ushll2 v2.4s, v1.8h, #0
+; VBITS_GE_128-NEXT:    ushll2 v3.4s, v0.8h, #0
 ; VBITS_GE_128-NEXT:    ptrue p0.s, vl4
-; VBITS_GE_128-NEXT:    bic v1.16b, v1.16b, v2.16b
-; VBITS_GE_128-NEXT:    sub v1.8h, v1.8h, v2.8h
-; VBITS_GE_128-NEXT:    ushll2 v2.4s, v0.8h, #0
-; VBITS_GE_128-NEXT:    ushll2 v3.4s, v1.8h, #0
-; VBITS_GE_128-NEXT:    ushll v4.4s, v1.4h, #0
-; VBITS_GE_128-NEXT:    udiv z2.s, p0/m, z2.s, z3.s
-; VBITS_GE_128-NEXT:    ushll v3.4s, v0.4h, #0
-; VBITS_GE_128-NEXT:    udiv z3.s, p0/m, z3.s, z4.s
+; VBITS_GE_128-NEXT:    ushll v4.4s, v0.4h, #0
+; VBITS_GE_128-NEXT:    udivr z2.s, p0/m, z2.s, z3.s
+; VBITS_GE_128-NEXT:    ushll v3.4s, v1.4h, #0
+; VBITS_GE_128-NEXT:    udivr z3.s, p0/m, z3.s, z4.s
 ; VBITS_GE_128-NEXT:    uzp1 v2.8h, v3.8h, v2.8h
 ; VBITS_GE_128-NEXT:    mls v0.8h, v2.8h, v1.8h
 ; VBITS_GE_128-NEXT:    ret
 ;
 ; VBITS_GE_256-LABEL: urem_v8i16:
 ; VBITS_GE_256:       // %bb.0:
+; VBITS_GE_256-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; VBITS_GE_256-NEXT:    // kill: def $q0 killed $q0 def $z0
-; VBITS_GE_256-NEXT:    cmeq v2.8h, v0.8h, #0
+; VBITS_GE_256-NEXT:    uunpklo z2.s, z1.h
+; VBITS_GE_256-NEXT:    uunpklo z3.s, z0.h
 ; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
-; VBITS_GE_256-NEXT:    bic v1.16b, v1.16b, v2.16b
-; VBITS_GE_256-NEXT:    sub v1.8h, v1.8h, v2.8h
-; VBITS_GE_256-NEXT:    uunpklo z2.s, z0.h
-; VBITS_GE_256-NEXT:    uunpklo z3.s, z1.h
-; VBITS_GE_256-NEXT:    udiv z2.s, p0/m, z2.s, z3.s
+; VBITS_GE_256-NEXT:    udivr z2.s, p0/m, z2.s, z3.s
 ; VBITS_GE_256-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; VBITS_GE_256-NEXT:    mls v0.8h, v2.8h, v1.8h
 ; VBITS_GE_256-NEXT:    // kill: def $q0 killed $q0 killed $z0
@@ -1245,14 +1088,12 @@ define <8 x i16> @urem_v8i16(<8 x i16> %op1, <8 x i16> %op2) #0 {
 ;
 ; VBITS_GE_512-LABEL: urem_v8i16:
 ; VBITS_GE_512:       // %bb.0:
+; VBITS_GE_512-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; VBITS_GE_512-NEXT:    // kill: def $q0 killed $q0 def $z0
-; VBITS_GE_512-NEXT:    cmeq v2.8h, v0.8h, #0
+; VBITS_GE_512-NEXT:    uunpklo z2.s, z1.h
+; VBITS_GE_512-NEXT:    uunpklo z3.s, z0.h
 ; VBITS_GE_512-NEXT:    ptrue p0.s, vl8
-; VBITS_GE_512-NEXT:    bic v1.16b, v1.16b, v2.16b
-; VBITS_GE_512-NEXT:    sub v1.8h, v1.8h, v2.8h
-; VBITS_GE_512-NEXT:    uunpklo z2.s, z0.h
-; VBITS_GE_512-NEXT:    uunpklo z3.s, z1.h
-; VBITS_GE_512-NEXT:    udiv z2.s, p0/m, z2.s, z3.s
+; VBITS_GE_512-NEXT:    udivr z2.s, p0/m, z2.s, z3.s
 ; VBITS_GE_512-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; VBITS_GE_512-NEXT:    mls v0.8h, v2.8h, v1.8h
 ; VBITS_GE_512-NEXT:    // kill: def $q0 killed $q0 killed $z0
@@ -1265,54 +1106,45 @@ define <8 x i16> @urem_v8i16(<8 x i16> %op1, <8 x i16> %op2) #0 {
 define void @urem_v16i16(ptr %a, ptr %b) #0 {
 ; VBITS_GE_128-LABEL: urem_v16i16:
 ; VBITS_GE_128:       // %bb.0:
-; VBITS_GE_128-NEXT:    ldp q1, q0, [x0]
+; VBITS_GE_128-NEXT:    ldp q4, q1, [x1]
 ; VBITS_GE_128-NEXT:    ptrue p0.s, vl4
-; VBITS_GE_128-NEXT:    ldr q3, [x1, #16]
-; VBITS_GE_128-NEXT:    cmeq v2.8h, v0.8h, #0
-; VBITS_GE_128-NEXT:    cmeq v5.8h, v1.8h, #0
-; VBITS_GE_128-NEXT:    bic v3.16b, v3.16b, v2.16b
-; VBITS_GE_128-NEXT:    sub v2.8h, v3.8h, v2.8h
+; VBITS_GE_128-NEXT:    ldr q0, [x0, #16]
+; VBITS_GE_128-NEXT:    ushll2 v2.4s, v1.8h, #0
 ; VBITS_GE_128-NEXT:    ushll2 v3.4s, v0.8h, #0
-; VBITS_GE_128-NEXT:    ushll2 v4.4s, v2.8h, #0
-; VBITS_GE_128-NEXT:    ushll v16.4s, v2.4h, #0
-; VBITS_GE_128-NEXT:    udiv z3.s, p0/m, z3.s, z4.s
-; VBITS_GE_128-NEXT:    ldr q4, [x1]
-; VBITS_GE_128-NEXT:    bic v4.16b, v4.16b, v5.16b
-; VBITS_GE_128-NEXT:    sub v4.8h, v4.8h, v5.8h
-; VBITS_GE_128-NEXT:    ushll2 v5.4s, v1.8h, #0
-; VBITS_GE_128-NEXT:    ushll2 v6.4s, v4.8h, #0
-; VBITS_GE_128-NEXT:    ushll v7.4s, v4.4h, #0
-; VBITS_GE_128-NEXT:    udiv z5.s, p0/m, z5.s, z6.s
-; VBITS_GE_128-NEXT:    ushll v6.4s, v1.4h, #0
-; VBITS_GE_128-NEXT:    udiv z6.s, p0/m, z6.s, z7.s
-; VBITS_GE_128-NEXT:    ushll v7.4s, v0.4h, #0
-; VBITS_GE_128-NEXT:    udiv z7.s, p0/m, z7.s, z16.s
+; VBITS_GE_128-NEXT:    ushll2 v5.4s, v4.8h, #0
+; VBITS_GE_128-NEXT:    ushll v16.4s, v0.4h, #0
+; VBITS_GE_128-NEXT:    udivr z2.s, p0/m, z2.s, z3.s
+; VBITS_GE_128-NEXT:    ldr q3, [x0]
+; VBITS_GE_128-NEXT:    ushll2 v6.4s, v3.8h, #0
+; VBITS_GE_128-NEXT:    ushll v7.4s, v3.4h, #0
+; VBITS_GE_128-NEXT:    udivr z5.s, p0/m, z5.s, z6.s
+; VBITS_GE_128-NEXT:    ushll v6.4s, v4.4h, #0
+; VBITS_GE_128-NEXT:    udivr z6.s, p0/m, z6.s, z7.s
+; VBITS_GE_128-NEXT:    ushll v7.4s, v1.4h, #0
+; VBITS_GE_128-NEXT:    udivr z7.s, p0/m, z7.s, z16.s
 ; VBITS_GE_128-NEXT:    uzp1 v5.8h, v6.8h, v5.8h
-; VBITS_GE_128-NEXT:    mls v1.8h, v5.8h, v4.8h
-; VBITS_GE_128-NEXT:    uzp1 v3.8h, v7.8h, v3.8h
-; VBITS_GE_128-NEXT:    mls v0.8h, v3.8h, v2.8h
-; VBITS_GE_128-NEXT:    stp q1, q0, [x0]
+; VBITS_GE_128-NEXT:    mls v3.8h, v5.8h, v4.8h
+; VBITS_GE_128-NEXT:    uzp1 v2.8h, v7.8h, v2.8h
+; VBITS_GE_128-NEXT:    mls v0.8h, v2.8h, v1.8h
+; VBITS_GE_128-NEXT:    stp q3, q0, [x0]
 ; VBITS_GE_128-NEXT:    ret
 ;
 ; VBITS_GE_256-LABEL: urem_v16i16:
 ; VBITS_GE_256:       // %bb.0:
 ; VBITS_GE_256-NEXT:    ptrue p0.h, vl16
-; VBITS_GE_256-NEXT:    mov z1.h, #1 // =0x1
-; VBITS_GE_256-NEXT:    ld1h { z0.h }, p0/z, [x0]
-; VBITS_GE_256-NEXT:    ld1h { z2.h }, p0/z, [x1]
-; VBITS_GE_256-NEXT:    cmpne p1.h, p0/z, z0.h, #0
-; VBITS_GE_256-NEXT:    mov z1.h, p1/m, z2.h
-; VBITS_GE_256-NEXT:    uunpklo z2.s, z0.h
 ; VBITS_GE_256-NEXT:    ptrue p1.s, vl8
-; VBITS_GE_256-NEXT:    uunpklo z3.s, z1.h
-; VBITS_GE_256-NEXT:    movprfx z4, z1
-; VBITS_GE_256-NEXT:    ext z4.b, z4.b, z1.b, #16
+; VBITS_GE_256-NEXT:    ld1h { z0.h }, p0/z, [x0]
+; VBITS_GE_256-NEXT:    ld1h { z1.h }, p0/z, [x1]
+; VBITS_GE_256-NEXT:    uunpklo z2.s, z1.h
+; VBITS_GE_256-NEXT:    uunpklo z3.s, z0.h
+; VBITS_GE_256-NEXT:    movprfx z4, z0
+; VBITS_GE_256-NEXT:    ext z4.b, z4.b, z0.b, #16
 ; VBITS_GE_256-NEXT:    uunpklo z4.s, z4.h
-; VBITS_GE_256-NEXT:    udiv z2.s, p1/m, z2.s, z3.s
-; VBITS_GE_256-NEXT:    movprfx z3, z0
-; VBITS_GE_256-NEXT:    ext z3.b, z3.b, z0.b, #16
+; VBITS_GE_256-NEXT:    udivr z2.s, p1/m, z2.s, z3.s
+; VBITS_GE_256-NEXT:    movprfx z3, z1
+; VBITS_GE_256-NEXT:    ext z3.b, z3.b, z1.b, #16
 ; VBITS_GE_256-NEXT:    uunpklo z3.s, z3.h
-; VBITS_GE_256-NEXT:    udiv z3.s, p1/m, z3.s, z4.s
+; VBITS_GE_256-NEXT:    udivr z3.s, p1/m, z3.s, z4.s
 ; VBITS_GE_256-NEXT:    ptrue p1.h, vl8
 ; VBITS_GE_256-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; VBITS_GE_256-NEXT:    uzp1 z3.h, z3.h, z3.h
@@ -1324,14 +1156,11 @@ define void @urem_v16i16(ptr %a, ptr %b) #0 {
 ; VBITS_GE_512-LABEL: urem_v16i16:
 ; VBITS_GE_512:       // %bb.0:
 ; VBITS_GE_512-NEXT:    ptrue p0.h, vl16
-; VBITS_GE_512-NEXT:    mov z2.h, #1 // =0x1
+; VBITS_GE_512-NEXT:    ptrue p1.s, vl16
 ; VBITS_GE_512-NEXT:    ld1h { z0.h }, p0/z, [x0]
 ; VBITS_GE_512-NEXT:    ld1h { z1.h }, p0/z, [x1]
-; VBITS_GE_512-NEXT:    cmpne p1.h, p0/z, z0.h, #0
-; VBITS_GE_512-NEXT:    uunpklo z3.s, z0.h
-; VBITS_GE_512-NEXT:    sel z1.h, p1, z1.h, z2.h
-; VBITS_GE_512-NEXT:    ptrue p1.s, vl16
 ; VBITS_GE_512-NEXT:    uunpklo z2.s, z1.h
+; VBITS_GE_512-NEXT:    uunpklo z3.s, z0.h
 ; VBITS_GE_512-NEXT:    udivr z2.s, p1/m, z2.s, z3.s
 ; VBITS_GE_512-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; VBITS_GE_512-NEXT:    mls z0.h, p0/m, z2.h, z1.h
@@ -1349,14 +1178,11 @@ define void @urem_v32i16(ptr %a, ptr %b) vscale_range(8,0) #0 {
 ; CHECK-LABEL: urem_v32i16:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.h, vl32
-; CHECK-NEXT:    mov z2.h, #1 // =0x1
+; CHECK-NEXT:    ptrue p1.s, vl32
 ; CHECK-NEXT:    ld1h { z0.h }, p0/z, [x0]
 ; CHECK-NEXT:    ld1h { z1.h }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.h, p0/z, z0.h, #0
-; CHECK-NEXT:    uunpklo z3.s, z0.h
-; CHECK-NEXT:    sel z1.h, p1, z1.h, z2.h
-; CHECK-NEXT:    ptrue p1.s, vl32
 ; CHECK-NEXT:    uunpklo z2.s, z1.h
+; CHECK-NEXT:    uunpklo z3.s, z0.h
 ; CHECK-NEXT:    udivr z2.s, p1/m, z2.s, z3.s
 ; CHECK-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; CHECK-NEXT:    mls z0.h, p0/m, z2.h, z1.h
@@ -1374,14 +1200,11 @@ define void @urem_v64i16(ptr %a, ptr %b) vscale_range(16,0) #0 {
 ; CHECK-LABEL: urem_v64i16:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.h, vl64
-; CHECK-NEXT:    mov z2.h, #1 // =0x1
+; CHECK-NEXT:    ptrue p1.s, vl64
 ; CHECK-NEXT:    ld1h { z0.h }, p0/z, [x0]
 ; CHECK-NEXT:    ld1h { z1.h }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.h, p0/z, z0.h, #0
-; CHECK-NEXT:    uunpklo z3.s, z0.h
-; CHECK-NEXT:    sel z1.h, p1, z1.h, z2.h
-; CHECK-NEXT:    ptrue p1.s, vl64
 ; CHECK-NEXT:    uunpklo z2.s, z1.h
+; CHECK-NEXT:    uunpklo z3.s, z0.h
 ; CHECK-NEXT:    udivr z2.s, p1/m, z2.s, z3.s
 ; CHECK-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; CHECK-NEXT:    mls z0.h, p0/m, z2.h, z1.h
@@ -1399,22 +1222,19 @@ define void @urem_v128i16(ptr %a, ptr %b) vscale_range(16,0) #0 {
 ; CHECK-LABEL: urem_v128i16:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.h, vl128
-; CHECK-NEXT:    mov z1.h, #1 // =0x1
-; CHECK-NEXT:    ld1h { z0.h }, p0/z, [x0]
-; CHECK-NEXT:    ld1h { z2.h }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.h, p0/z, z0.h, #0
-; CHECK-NEXT:    mov z1.h, p1/m, z2.h
-; CHECK-NEXT:    uunpklo z2.s, z0.h
 ; CHECK-NEXT:    ptrue p1.s, vl64
-; CHECK-NEXT:    uunpklo z3.s, z1.h
-; CHECK-NEXT:    movprfx z4, z1
-; CHECK-NEXT:    ext z4.b, z4.b, z1.b, #128
+; CHECK-NEXT:    ld1h { z0.h }, p0/z, [x0]
+; CHECK-NEXT:    ld1h { z1.h }, p0/z, [x1]
+; CHECK-NEXT:    uunpklo z2.s, z1.h
+; CHECK-NEXT:    uunpklo z3.s, z0.h
+; CHECK-NEXT:    movprfx z4, z0
+; CHECK-NEXT:    ext z4.b, z4.b, z0.b, #128
 ; CHECK-NEXT:    uunpklo z4.s, z4.h
-; CHECK-NEXT:    udiv z2.s, p1/m, z2.s, z3.s
-; CHECK-NEXT:    movprfx z3, z0
-; CHECK-NEXT:    ext z3.b, z3.b, z0.b, #128
+; CHECK-NEXT:    udivr z2.s, p1/m, z2.s, z3.s
+; CHECK-NEXT:    movprfx z3, z1
+; CHECK-NEXT:    ext z3.b, z3.b, z1.b, #128
 ; CHECK-NEXT:    uunpklo z3.s, z3.h
-; CHECK-NEXT:    udiv z3.s, p1/m, z3.s, z4.s
+; CHECK-NEXT:    udivr z3.s, p1/m, z3.s, z4.s
 ; CHECK-NEXT:    ptrue p1.h, vl64
 ; CHECK-NEXT:    uzp1 z2.h, z2.h, z2.h
 ; CHECK-NEXT:    uzp1 z3.h, z3.h, z3.h
@@ -1434,11 +1254,9 @@ define void @urem_v128i16(ptr %a, ptr %b) vscale_range(16,0) #0 {
 define <2 x i32> @urem_v2i32(<2 x i32> %op1, <2 x i32> %op2) vscale_range(1,0) #0 {
 ; CHECK-LABEL: urem_v2i32:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    // kill: def $d0 killed $d0 def $z0
-; CHECK-NEXT:    cmeq v2.2s, v0.2s, #0
 ; CHECK-NEXT:    ptrue p0.s, vl2
-; CHECK-NEXT:    bic v1.8b, v1.8b, v2.8b
-; CHECK-NEXT:    sub v1.2s, v1.2s, v2.2s
+; CHECK-NEXT:    // kill: def $d1 killed $d1 def $z1
+; CHECK-NEXT:    // kill: def $d0 killed $d0 def $z0
 ; CHECK-NEXT:    movprfx z2, z0
 ; CHECK-NEXT:    udiv z2.s, p0/m, z2.s, z1.s
 ; CHECK-NEXT:    mls v0.2s, v2.2s, v1.2s
@@ -1453,11 +1271,9 @@ define <2 x i32> @urem_v2i32(<2 x i32> %op1, <2 x i32> %op2) vscale_range(1,0) #
 define <4 x i32> @urem_v4i32(<4 x i32> %op1, <4 x i32> %op2) vscale_range(1,0) #0 {
 ; CHECK-LABEL: urem_v4i32:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    // kill: def $q0 killed $q0 def $z0
-; CHECK-NEXT:    cmeq v2.4s, v0.4s, #0
 ; CHECK-NEXT:    ptrue p0.s, vl4
-; CHECK-NEXT:    bic v1.16b, v1.16b, v2.16b
-; CHECK-NEXT:    sub v1.4s, v1.4s, v2.4s
+; CHECK-NEXT:    // kill: def $q1 killed $q1 def $z1
+; CHECK-NEXT:    // kill: def $q0 killed $q0 def $z0
 ; CHECK-NEXT:    movprfx z2, z0
 ; CHECK-NEXT:    udiv z2.s, p0/m, z2.s, z1.s
 ; CHECK-NEXT:    mls v0.4s, v2.4s, v1.4s
@@ -1472,11 +1288,8 @@ define void @urem_v8i32(ptr %a, ptr %b) vscale_range(2,0) #0 {
 ; CHECK-LABEL: urem_v8i32:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.s, vl8
-; CHECK-NEXT:    mov z2.s, #1 // =0x1
 ; CHECK-NEXT:    ld1w { z0.s }, p0/z, [x0]
 ; CHECK-NEXT:    ld1w { z1.s }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.s, p0/z, z0.s, #0
-; CHECK-NEXT:    sel z1.s, p1, z1.s, z2.s
 ; CHECK-NEXT:    movprfx z2, z0
 ; CHECK-NEXT:    udiv z2.s, p0/m, z2.s, z1.s
 ; CHECK-NEXT:    mls z0.s, p0/m, z2.s, z1.s
@@ -1493,36 +1306,24 @@ define void @urem_v8i32(ptr %a, ptr %b) vscale_range(2,0) #0 {
 define void @urem_v16i32(ptr %a, ptr %b) #0 {
 ; VBITS_GE_128-LABEL: urem_v16i32:
 ; VBITS_GE_128:       // %bb.0:
-; VBITS_GE_128-NEXT:    ldp q0, q1, [x0]
+; VBITS_GE_128-NEXT:    ldp q0, q3, [x1]
 ; VBITS_GE_128-NEXT:    ptrue p0.s, vl4
+; VBITS_GE_128-NEXT:    ldp q1, q2, [x0]
 ; VBITS_GE_128-NEXT:    ldp q16, q5, [x0, #32]
-; VBITS_GE_128-NEXT:    ldp q3, q4, [x1]
-; VBITS_GE_128-NEXT:    cmeq v2.4s, v0.4s, #0
-; VBITS_GE_128-NEXT:    ldp q18, q7, [x1, #32]
-; VBITS_GE_128-NEXT:    cmeq v6.4s, v5.4s, #0
-; VBITS_GE_128-NEXT:    cmeq v17.4s, v16.4s, #0
-; VBITS_GE_128-NEXT:    cmeq v19.4s, v1.4s, #0
-; VBITS_GE_128-NEXT:    bic v3.16b, v3.16b, v2.16b
-; VBITS_GE_128-NEXT:    bic v7.16b, v7.16b, v6.16b
-; VBITS_GE_128-NEXT:    bic v18.16b, v18.16b, v17.16b
-; VBITS_GE_128-NEXT:    bic v4.16b, v4.16b, v19.16b
-; VBITS_GE_128-NEXT:    sub v2.4s, v3.4s, v2.4s
-; VBITS_GE_128-NEXT:    sub v6.4s, v7.4s, v6.4s
-; VBITS_GE_128-NEXT:    sub v17.4s, v18.4s, v17.4s
-; VBITS_GE_128-NEXT:    sub v4.4s, v4.4s, v19.4s
-; VBITS_GE_128-NEXT:    movprfx z3, z0
-; VBITS_GE_128-NEXT:    udiv z3.s, p0/m, z3.s, z2.s
+; VBITS_GE_128-NEXT:    ldp q17, q6, [x1, #32]
+; VBITS_GE_128-NEXT:    movprfx z4, z1
+; VBITS_GE_128-NEXT:    udiv z4.s, p0/m, z4.s, z0.s
+; VBITS_GE_128-NEXT:    movprfx z19, z2
+; VBITS_GE_128-NEXT:    udiv z19.s, p0/m, z19.s, z3.s
 ; VBITS_GE_128-NEXT:    movprfx z7, z5
 ; VBITS_GE_128-NEXT:    udiv z7.s, p0/m, z7.s, z6.s
 ; VBITS_GE_128-NEXT:    movprfx z18, z16
 ; VBITS_GE_128-NEXT:    udiv z18.s, p0/m, z18.s, z17.s
-; VBITS_GE_128-NEXT:    movprfx z19, z1
-; VBITS_GE_128-NEXT:    udiv z19.s, p0/m, z19.s, z4.s
-; VBITS_GE_128-NEXT:    mls v0.4s, v3.4s, v2.4s
+; VBITS_GE_128-NEXT:    mls v1.4s, v4.4s, v0.4s
+; VBITS_GE_128-NEXT:    mls v2.4s, v19.4s, v3.4s
 ; VBITS_GE_128-NEXT:    mls v16.4s, v18.4s, v17.4s
 ; VBITS_GE_128-NEXT:    mls v5.4s, v7.4s, v6.4s
-; VBITS_GE_128-NEXT:    mls v1.4s, v19.4s, v4.4s
-; VBITS_GE_128-NEXT:    stp q0, q1, [x0]
+; VBITS_GE_128-NEXT:    stp q1, q2, [x0]
 ; VBITS_GE_128-NEXT:    stp q16, q5, [x0, #32]
 ; VBITS_GE_128-NEXT:    ret
 ;
@@ -1530,33 +1331,25 @@ define void @urem_v16i32(ptr %a, ptr %b) #0 {
 ; VBITS_GE_256:       // %bb.0:
 ; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
 ; VBITS_GE_256-NEXT:    mov x8, #8 // =0x8
-; VBITS_GE_256-NEXT:    mov z1.s, #1 // =0x1
 ; VBITS_GE_256-NEXT:    ld1w { z0.s }, p0/z, [x0, x8, lsl #2]
-; VBITS_GE_256-NEXT:    ld1w { z2.s }, p0/z, [x1, x8, lsl #2]
-; VBITS_GE_256-NEXT:    ld1w { z4.s }, p0/z, [x0]
-; VBITS_GE_256-NEXT:    ld1w { z5.s }, p0/z, [x1]
-; VBITS_GE_256-NEXT:    cmpne p1.s, p0/z, z0.s, #0
-; VBITS_GE_256-NEXT:    sel z2.s, p1, z2.s, z1.s
-; VBITS_GE_256-NEXT:    cmpne p1.s, p0/z, z4.s, #0
-; VBITS_GE_256-NEXT:    movprfx z3, z0
-; VBITS_GE_256-NEXT:    udiv z3.s, p0/m, z3.s, z2.s
-; VBITS_GE_256-NEXT:    mov z1.s, p1/m, z5.s
-; VBITS_GE_256-NEXT:    movprfx z5, z4
-; VBITS_GE_256-NEXT:    udiv z5.s, p0/m, z5.s, z1.s
-; VBITS_GE_256-NEXT:    mls z0.s, p0/m, z3.s, z2.s
-; VBITS_GE_256-NEXT:    msb z1.s, p0/m, z5.s, z4.s
+; VBITS_GE_256-NEXT:    ld1w { z1.s }, p0/z, [x1, x8, lsl #2]
+; VBITS_GE_256-NEXT:    ld1w { z3.s }, p0/z, [x0]
+; VBITS_GE_256-NEXT:    ld1w { z4.s }, p0/z, [x1]
+; VBITS_GE_256-NEXT:    movprfx z2, z0
+; VBITS_GE_256-NEXT:    udiv z2.s, p0/m, z2.s, z1.s
+; VBITS_GE_256-NEXT:    movprfx z5, z3
+; VBITS_GE_256-NEXT:    udiv z5.s, p0/m, z5.s, z4.s
+; VBITS_GE_256-NEXT:    mls z0.s, p0/m, z2.s, z1.s
+; VBITS_GE_256-NEXT:    mls z3.s, p0/m, z5.s, z4.s
 ; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x0, x8, lsl #2]
-; VBITS_GE_256-NEXT:    st1w { z1.s }, p0, [x0]
+; VBITS_GE_256-NEXT:    st1w { z3.s }, p0, [x0]
 ; VBITS_GE_256-NEXT:    ret
 ;
 ; VBITS_GE_512-LABEL: urem_v16i32:
 ; VBITS_GE_512:       // %bb.0:
 ; VBITS_GE_512-NEXT:    ptrue p0.s, vl16
-; VBITS_GE_512-NEXT:    mov z2.s, #1 // =0x1
 ; VBITS_GE_512-NEXT:    ld1w { z0.s }, p0/z, [x0]
 ; VBITS_GE_512-NEXT:    ld1w { z1.s }, p0/z, [x1]
-; VBITS_GE_512-NEXT:    cmpne p1.s, p0/z, z0.s, #0
-; VBITS_GE_512-NEXT:    sel z1.s, p1, z1.s, z2.s
 ; VBITS_GE_512-NEXT:    movprfx z2, z0
 ; VBITS_GE_512-NEXT:    udiv z2.s, p0/m, z2.s, z1.s
 ; VBITS_GE_512-NEXT:    mls z0.s, p0/m, z2.s, z1.s
@@ -1574,11 +1367,8 @@ define void @urem_v32i32(ptr %a, ptr %b) vscale_range(8,0) #0 {
 ; CHECK-LABEL: urem_v32i32:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.s, vl32
-; CHECK-NEXT:    mov z2.s, #1 // =0x1
 ; CHECK-NEXT:    ld1w { z0.s }, p0/z, [x0]
 ; CHECK-NEXT:    ld1w { z1.s }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.s, p0/z, z0.s, #0
-; CHECK-NEXT:    sel z1.s, p1, z1.s, z2.s
 ; CHECK-NEXT:    movprfx z2, z0
 ; CHECK-NEXT:    udiv z2.s, p0/m, z2.s, z1.s
 ; CHECK-NEXT:    mls z0.s, p0/m, z2.s, z1.s
@@ -1596,11 +1386,8 @@ define void @urem_v64i32(ptr %a, ptr %b) vscale_range(16,0) #0 {
 ; CHECK-LABEL: urem_v64i32:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.s, vl64
-; CHECK-NEXT:    mov z2.s, #1 // =0x1
 ; CHECK-NEXT:    ld1w { z0.s }, p0/z, [x0]
 ; CHECK-NEXT:    ld1w { z1.s }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.s, p0/z, z0.s, #0
-; CHECK-NEXT:    sel z1.s, p1, z1.s, z2.s
 ; CHECK-NEXT:    movprfx z2, z0
 ; CHECK-NEXT:    udiv z2.s, p0/m, z2.s, z1.s
 ; CHECK-NEXT:    mls z0.s, p0/m, z2.s, z1.s
@@ -1618,15 +1405,13 @@ define void @urem_v64i32(ptr %a, ptr %b) vscale_range(16,0) #0 {
 define <1 x i64> @urem_v1i64(<1 x i64> %op1, <1 x i64> %op2) vscale_range(1,0) #0 {
 ; CHECK-LABEL: urem_v1i64:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-NEXT:    fmov x8, d0
-; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-NEXT:    fmov x9, d1
-; CHECK-NEXT:    cmp x8, #0
-; CHECK-NEXT:    csinc x9, x9, xzr, ne
-; CHECK-NEXT:    udiv x10, x8, x9
-; CHECK-NEXT:    msub x8, x10, x9, x8
-; CHECK-NEXT:    fmov d0, x8
+; CHECK-NEXT:    ptrue p0.d, vl1
+; CHECK-NEXT:    // kill: def $d1 killed $d1 def $z1
+; CHECK-NEXT:    // kill: def $d0 killed $d0 def $z0
+; CHECK-NEXT:    movprfx z2, z0
+; CHECK-NEXT:    udiv z2.d, p0/m, z2.d, z1.d
+; CHECK-NEXT:    mls z0.d, p0/m, z2.d, z1.d
+; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $z0
 ; CHECK-NEXT:    ret
   %mask = icmp ne <1 x i64> %op1, zeroinitializer
   %res = call <1 x i64> @llvm.masked.urem(<1 x i64> %op1, <1 x i64> %op2, <1 x i1> %mask)
@@ -1637,11 +1422,9 @@ define <1 x i64> @urem_v1i64(<1 x i64> %op1, <1 x i64> %op2) vscale_range(1,0) #
 define <2 x i64> @urem_v2i64(<2 x i64> %op1, <2 x i64> %op2) vscale_range(1,0) #0 {
 ; CHECK-LABEL: urem_v2i64:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    // kill: def $q0 killed $q0 def $z0
-; CHECK-NEXT:    cmeq v2.2d, v0.2d, #0
 ; CHECK-NEXT:    ptrue p0.d, vl2
-; CHECK-NEXT:    bic v1.16b, v1.16b, v2.16b
-; CHECK-NEXT:    sub v1.2d, v1.2d, v2.2d
+; CHECK-NEXT:    // kill: def $q1 killed $q1 def $z1
+; CHECK-NEXT:    // kill: def $q0 killed $q0 def $z0
 ; CHECK-NEXT:    movprfx z2, z0
 ; CHECK-NEXT:    udiv z2.d, p0/m, z2.d, z1.d
 ; CHECK-NEXT:    mls z0.d, p0/m, z2.d, z1.d
@@ -1656,11 +1439,8 @@ define void @urem_v4i64(ptr %a, ptr %b) vscale_range(2,0) #0 {
 ; CHECK-LABEL: urem_v4i64:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.d, vl4
-; CHECK-NEXT:    mov z2.d, #1 // =0x1
 ; CHECK-NEXT:    ld1d { z0.d }, p0/z, [x0]
 ; CHECK-NEXT:    ld1d { z1.d }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.d, p0/z, z0.d, #0
-; CHECK-NEXT:    sel z1.d, p1, z1.d, z2.d
 ; CHECK-NEXT:    movprfx z2, z0
 ; CHECK-NEXT:    udiv z2.d, p0/m, z2.d, z1.d
 ; CHECK-NEXT:    mls z0.d, p0/m, z2.d, z1.d
@@ -1677,70 +1457,50 @@ define void @urem_v4i64(ptr %a, ptr %b) vscale_range(2,0) #0 {
 define void @urem_v8i64(ptr %a, ptr %b) #0 {
 ; VBITS_GE_128-LABEL: urem_v8i64:
 ; VBITS_GE_128:       // %bb.0:
-; VBITS_GE_128-NEXT:    ldp q0, q1, [x0]
+; VBITS_GE_128-NEXT:    ldp q0, q3, [x1]
 ; VBITS_GE_128-NEXT:    ptrue p0.d, vl2
+; VBITS_GE_128-NEXT:    ldp q1, q2, [x0]
 ; VBITS_GE_128-NEXT:    ldp q16, q5, [x0, #32]
-; VBITS_GE_128-NEXT:    ldp q3, q4, [x1]
-; VBITS_GE_128-NEXT:    cmeq v2.2d, v0.2d, #0
-; VBITS_GE_128-NEXT:    ldp q18, q7, [x1, #32]
-; VBITS_GE_128-NEXT:    cmeq v6.2d, v5.2d, #0
-; VBITS_GE_128-NEXT:    cmeq v17.2d, v16.2d, #0
-; VBITS_GE_128-NEXT:    cmeq v19.2d, v1.2d, #0
-; VBITS_GE_128-NEXT:    bic v3.16b, v3.16b, v2.16b
-; VBITS_GE_128-NEXT:    bic v7.16b, v7.16b, v6.16b
-; VBITS_GE_128-NEXT:    bic v18.16b, v18.16b, v17.16b
-; VBITS_GE_128-NEXT:    bic v4.16b, v4.16b, v19.16b
-; VBITS_GE_128-NEXT:    sub v2.2d, v3.2d, v2.2d
-; VBITS_GE_128-NEXT:    sub v6.2d, v7.2d, v6.2d
-; VBITS_GE_128-NEXT:    sub v17.2d, v18.2d, v17.2d
-; VBITS_GE_128-NEXT:    sub v4.2d, v4.2d, v19.2d
-; VBITS_GE_128-NEXT:    movprfx z3, z0
-; VBITS_GE_128-NEXT:    udiv z3.d, p0/m, z3.d, z2.d
+; VBITS_GE_128-NEXT:    ldp q17, q6, [x1, #32]
+; VBITS_GE_128-NEXT:    movprfx z4, z1
+; VBITS_GE_128-NEXT:    udiv z4.d, p0/m, z4.d, z0.d
+; VBITS_GE_128-NEXT:    movprfx z19, z2
+; VBITS_GE_128-NEXT:    udiv z19.d, p0/m, z19.d, z3.d
 ; VBITS_GE_128-NEXT:    movprfx z7, z5
 ; VBITS_GE_128-NEXT:    udiv z7.d, p0/m, z7.d, z6.d
 ; VBITS_GE_128-NEXT:    movprfx z18, z16
 ; VBITS_GE_128-NEXT:    udiv z18.d, p0/m, z18.d, z17.d
-; VBITS_GE_128-NEXT:    movprfx z19, z1
-; VBITS_GE_128-NEXT:    udiv z19.d, p0/m, z19.d, z4.d
-; VBITS_GE_128-NEXT:    mls z0.d, p0/m, z3.d, z2.d
+; VBITS_GE_128-NEXT:    msb z0.d, p0/m, z4.d, z1.d
+; VBITS_GE_128-NEXT:    mls z2.d, p0/m, z19.d, z3.d
 ; VBITS_GE_128-NEXT:    mls z16.d, p0/m, z18.d, z17.d
 ; VBITS_GE_128-NEXT:    mls z5.d, p0/m, z7.d, z6.d
-; VBITS_GE_128-NEXT:    mls z1.d, p0/m, z19.d, z4.d
+; VBITS_GE_128-NEXT:    stp q0, q2, [x0]
 ; VBITS_GE_128-NEXT:    stp q16, q5, [x0, #32]
-; VBITS_GE_128-NEXT:    stp q0, q1, [x0]
 ; VBITS_GE_128-NEXT:    ret
 ;
 ; VBITS_GE_256-LABEL: urem_v8i64:
 ; VBITS_GE_256:       // %bb.0:
 ; VBITS_GE_256-NEXT:    ptrue p0.d, vl4
 ; VBITS_GE_256-NEXT:    mov x8, #4 // =0x4
-; VBITS_GE_256-NEXT:    mov z1.d, #1 // =0x1
 ; VBITS_GE_256-NEXT:    ld1d { z0.d }, p0/z, [x0, x8, lsl #3]
-; VBITS_GE_256-NEXT:    ld1d { z2.d }, p0/z, [x1, x8, lsl #3]
-; VBITS_GE_256-NEXT:    ld1d { z4.d }, p0/z, [x0]
-; VBITS_GE_256-NEXT:    ld1d { z5.d }, p0/z, [x1]
-; VBITS_GE_256-NEXT:    cmpne p1.d, p0/z, z0.d, #0
-; VBITS_GE_256-NEXT:    sel z2.d, p1, z2.d, z1.d
-; VBITS_GE_256-NEXT:    cmpne p1.d, p0/z, z4.d, #0
-; VBITS_GE_256-NEXT:    movprfx z3, z0
-; VBITS_GE_256-NEXT:    udiv z3.d, p0/m, z3.d, z2.d
-; VBITS_GE_256-NEXT:    mov z1.d, p1/m, z5.d
-; VBITS_GE_256-NEXT:    movprfx z5, z4
-; VBITS_GE_256-NEXT:    udiv z5.d, p0/m, z5.d, z1.d
-; VBITS_GE_256-NEXT:    mls z0.d, p0/m, z3.d, z2.d
-; VBITS_GE_256-NEXT:    msb z1.d, p0/m, z5.d, z4.d
+; VBITS_GE_256-NEXT:    ld1d { z1.d }, p0/z, [x1, x8, lsl #3]
+; VBITS_GE_256-NEXT:    ld1d { z3.d }, p0/z, [x0]
+; VBITS_GE_256-NEXT:    ld1d { z4.d }, p0/z, [x1]
+; VBITS_GE_256-NEXT:    movprfx z2, z0
+; VBITS_GE_256-NEXT:    udiv z2.d, p0/m, z2.d, z1.d
+; VBITS_GE_256-NEXT:    movprfx z5, z3
+; VBITS_GE_256-NEXT:    udiv z5.d, p0/m, z5.d, z4.d
+; VBITS_GE_256-NEXT:    mls z0.d, p0/m, z2.d, z1.d
+; VBITS_GE_256-NEXT:    mls z3.d, p0/m, z5.d, z4.d
 ; VBITS_GE_256-NEXT:    st1d { z0.d }, p0, [x0, x8, lsl #3]
-; VBITS_GE_256-NEXT:    st1d { z1.d }, p0, [x0]
+; VBITS_GE_256-NEXT:    st1d { z3.d }, p0, [x0]
 ; VBITS_GE_256-NEXT:    ret
 ;
 ; VBITS_GE_512-LABEL: urem_v8i64:
 ; VBITS_GE_512:       // %bb.0:
 ; VBITS_GE_512-NEXT:    ptrue p0.d, vl8
-; VBITS_GE_512-NEXT:    mov z2.d, #1 // =0x1
 ; VBITS_GE_512-NEXT:    ld1d { z0.d }, p0/z, [x0]
 ; VBITS_GE_512-NEXT:    ld1d { z1.d }, p0/z, [x1]
-; VBITS_GE_512-NEXT:    cmpne p1.d, p0/z, z0.d, #0
-; VBITS_GE_512-NEXT:    sel z1.d, p1, z1.d, z2.d
 ; VBITS_GE_512-NEXT:    movprfx z2, z0
 ; VBITS_GE_512-NEXT:    udiv z2.d, p0/m, z2.d, z1.d
 ; VBITS_GE_512-NEXT:    mls z0.d, p0/m, z2.d, z1.d
@@ -1758,11 +1518,8 @@ define void @urem_v16i64(ptr %a, ptr %b) vscale_range(8,0) #0 {
 ; CHECK-LABEL: urem_v16i64:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.d, vl16
-; CHECK-NEXT:    mov z2.d, #1 // =0x1
 ; CHECK-NEXT:    ld1d { z0.d }, p0/z, [x0]
 ; CHECK-NEXT:    ld1d { z1.d }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.d, p0/z, z0.d, #0
-; CHECK-NEXT:    sel z1.d, p1, z1.d, z2.d
 ; CHECK-NEXT:    movprfx z2, z0
 ; CHECK-NEXT:    udiv z2.d, p0/m, z2.d, z1.d
 ; CHECK-NEXT:    mls z0.d, p0/m, z2.d, z1.d
@@ -1780,11 +1537,8 @@ define void @urem_v32i64(ptr %a, ptr %b) vscale_range(16,0) #0 {
 ; CHECK-LABEL: urem_v32i64:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.d, vl32
-; CHECK-NEXT:    mov z2.d, #1 // =0x1
 ; CHECK-NEXT:    ld1d { z0.d }, p0/z, [x0]
 ; CHECK-NEXT:    ld1d { z1.d }, p0/z, [x1]
-; CHECK-NEXT:    cmpne p1.d, p0/z, z0.d, #0
-; CHECK-NEXT:    sel z1.d, p1, z1.d, z2.d
 ; CHECK-NEXT:    movprfx z2, z0
 ; CHECK-NEXT:    udiv z2.d, p0/m, z2.d, z1.d
 ; CHECK-NEXT:    mls z0.d, p0/m, z2.d, z1.d

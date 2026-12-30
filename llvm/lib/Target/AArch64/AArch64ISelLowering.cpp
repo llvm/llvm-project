@@ -1089,6 +1089,9 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
   setTargetDAGCombine({ISD::ADD, ISD::ABS, ISD::SUB, ISD::XOR, ISD::SINT_TO_FP,
                        ISD::UINT_TO_FP});
 
+  setTargetDAGCombine(
+      {ISD::MASKED_UDIV, ISD::MASKED_SDIV, ISD::MASKED_UREM, ISD::MASKED_SREM});
+
   setTargetDAGCombine({ISD::FP_TO_SINT, ISD::FP_TO_UINT, ISD::FP_TO_SINT_SAT,
                        ISD::FP_TO_UINT_SAT, ISD::FADD});
 
@@ -32852,6 +32855,18 @@ SDValue AArch64TargetLowering::PerformDAGCombine(SDNode *N,
   case ISD::CTTZ:
   case ISD::CTTZ_ZERO_POISON:
     return performCTTZCombine(N, DCI, DAG);
+  case ISD::MASKED_UDIV:
+  case ISD::MASKED_SDIV:
+  case ISD::MASKED_UREM:
+  case ISD::MASKED_SREM:
+    // AArch64's sdiv/udiv never trap and inactive lanes are poison, so drop
+    // the mask before legalization to allow div/rem sharing and standard
+    // DAGCombiner optimizations.
+    if (DCI.isBeforeLegalizeOps())
+      return DAG.getNode(ISD::getUnmaskedBinOpOpcode(N->getOpcode()), SDLoc(N),
+                         N->getValueType(0), N->getOperand(0), N->getOperand(1),
+                         N->getFlags());
+    break;
   case AArch64ISD::ANDS:
     return performANDSCombine(N, DCI);
   case AArch64ISD::ADC:

@@ -5,44 +5,30 @@
 define <2 x i64> @urem_masked_udiv_v2i64(<2 x i64> %x, <2 x i64> %y, <2 x i1> %m) {
 ; NEON-LABEL: urem_masked_udiv_v2i64:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    mov x9, v0.d[1]
-; NEON-NEXT:    fmov x12, d0
-; NEON-NEXT:    ushll v0.2d, v2.2s, #0
-; NEON-NEXT:    mov x8, v1.d[1]
-; NEON-NEXT:    fmov x11, d1
-; NEON-NEXT:    shl v0.2d, v0.2d, #63
-; NEON-NEXT:    udiv x13, x12, x11
-; NEON-NEXT:    cmlt v0.2d, v0.2d, #0
-; NEON-NEXT:    and v1.16b, v1.16b, v0.16b
-; NEON-NEXT:    mvn v0.16b, v0.16b
-; NEON-NEXT:    sub v0.2d, v1.2d, v0.2d
-; NEON-NEXT:    fmov x14, d0
-; NEON-NEXT:    mov x15, v0.d[1]
-; NEON-NEXT:    udiv x10, x9, x8
-; NEON-NEXT:    msub x11, x13, x11, x12
-; NEON-NEXT:    fmov d0, x11
-; NEON-NEXT:    udiv x14, x12, x14
-; NEON-NEXT:    msub x8, x10, x8, x9
-; NEON-NEXT:    mov v0.d[1], x8
-; NEON-NEXT:    udiv x15, x9, x15
-; NEON-NEXT:    fmov d1, x14
-; NEON-NEXT:    mov v1.d[1], x15
-; NEON-NEXT:    add v0.2d, v0.2d, v1.2d
+; NEON-NEXT:    fmov x8, d1
+; NEON-NEXT:    fmov x9, d0
+; NEON-NEXT:    mov x10, v1.d[1]
+; NEON-NEXT:    mov x11, v0.d[1]
+; NEON-NEXT:    udiv x9, x9, x8
+; NEON-NEXT:    udiv x11, x11, x10
+; NEON-NEXT:    mul x8, x9, x8
+; NEON-NEXT:    fmov d2, x9
+; NEON-NEXT:    fmov d1, x8
+; NEON-NEXT:    mul x10, x11, x10
+; NEON-NEXT:    mov v2.d[1], x11
+; NEON-NEXT:    mov v1.d[1], x10
+; NEON-NEXT:    sub v0.2d, v0.2d, v1.2d
+; NEON-NEXT:    add v0.2d, v0.2d, v2.2d
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: urem_masked_udiv_v2i64:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    ushll v2.2d, v2.2s, #0
 ; SVE-NEXT:    ptrue p0.d, vl2
 ; SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
-; SVE-NEXT:    movprfx z3, z0
-; SVE-NEXT:    udiv z3.d, p0/m, z3.d, z1.d
-; SVE-NEXT:    shl v2.2d, v2.2d, #63
-; SVE-NEXT:    cmpne p1.d, p0/z, z2.d, #0
 ; SVE-NEXT:    movprfx z2, z0
-; SVE-NEXT:    udiv z2.d, p1/m, z2.d, z1.d
-; SVE-NEXT:    mls z0.d, p0/m, z3.d, z1.d
+; SVE-NEXT:    udiv z2.d, p0/m, z2.d, z1.d
+; SVE-NEXT:    mls z0.d, p0/m, z2.d, z1.d
 ; SVE-NEXT:    add v0.2d, v0.2d, v2.2d
 ; SVE-NEXT:    ret
   %rem = urem <2 x i64> %x, %y
@@ -54,61 +40,34 @@ define <2 x i64> @urem_masked_udiv_v2i64(<2 x i64> %x, <2 x i64> %y, <2 x i1> %m
 define <4 x i32> @srem_masked_sdiv_v4i32(<4 x i32> %x, <4 x i32> %y, <4 x i1> %m) {
 ; NEON-LABEL: srem_masked_sdiv_v4i32:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    ushll v2.4s, v2.4h, #0
 ; NEON-NEXT:    mov w8, v1.s[1]
 ; NEON-NEXT:    mov w9, v0.s[1]
-; NEON-NEXT:    fmov w11, s1
-; NEON-NEXT:    fmov w12, s0
-; NEON-NEXT:    mov w14, v1.s[2]
-; NEON-NEXT:    mov w15, v0.s[2]
-; NEON-NEXT:    mov w17, v1.s[3]
-; NEON-NEXT:    mov w18, v0.s[3]
-; NEON-NEXT:    shl v2.4s, v2.4s, #31
-; NEON-NEXT:    sdiv w13, w12, w11
-; NEON-NEXT:    cmlt v2.4s, v2.4s, #0
-; NEON-NEXT:    and v0.16b, v1.16b, v2.16b
-; NEON-NEXT:    mvn v1.16b, v2.16b
-; NEON-NEXT:    sub v0.4s, v0.4s, v1.4s
-; NEON-NEXT:    sdiv w10, w9, w8
-; NEON-NEXT:    msub w11, w13, w11, w12
-; NEON-NEXT:    fmov w2, s0
-; NEON-NEXT:    mov w1, v0.s[1]
-; NEON-NEXT:    mov w3, v0.s[2]
-; NEON-NEXT:    sdiv w2, w12, w2
+; NEON-NEXT:    fmov w10, s0
+; NEON-NEXT:    mov w11, v0.s[2]
 ; NEON-NEXT:    mov w12, v0.s[3]
-; NEON-NEXT:    msub w8, w10, w8, w9
-; NEON-NEXT:    fmov s0, w11
-; NEON-NEXT:    mov v0.s[1], w8
-; NEON-NEXT:    sdiv w1, w9, w1
-; NEON-NEXT:    fmov s1, w2
-; NEON-NEXT:    sdiv w16, w15, w14
-; NEON-NEXT:    mov v1.s[1], w1
-; NEON-NEXT:    sdiv w3, w15, w3
-; NEON-NEXT:    msub w9, w16, w14, w15
-; NEON-NEXT:    mov v0.s[2], w9
-; NEON-NEXT:    sdiv w0, w18, w17
-; NEON-NEXT:    mov v1.s[2], w3
-; NEON-NEXT:    sdiv w8, w18, w12
-; NEON-NEXT:    msub w9, w0, w17, w18
-; NEON-NEXT:    mov v0.s[3], w9
-; NEON-NEXT:    mov v1.s[3], w8
-; NEON-NEXT:    add v0.4s, v0.4s, v1.4s
+; NEON-NEXT:    sdiv w8, w9, w8
+; NEON-NEXT:    fmov w9, s1
+; NEON-NEXT:    sdiv w9, w10, w9
+; NEON-NEXT:    mov w10, v1.s[2]
+; NEON-NEXT:    sdiv w10, w11, w10
+; NEON-NEXT:    mov w11, v1.s[3]
+; NEON-NEXT:    fmov s2, w9
+; NEON-NEXT:    mov v2.s[1], w8
+; NEON-NEXT:    sdiv w8, w12, w11
+; NEON-NEXT:    mov v2.s[2], w10
+; NEON-NEXT:    mov v2.s[3], w8
+; NEON-NEXT:    mls v0.4s, v2.4s, v1.4s
+; NEON-NEXT:    add v0.4s, v0.4s, v2.4s
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: srem_masked_sdiv_v4i32:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    ushll v2.4s, v2.4h, #0
 ; SVE-NEXT:    ptrue p0.s, vl4
 ; SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
-; SVE-NEXT:    movprfx z3, z0
-; SVE-NEXT:    sdiv z3.s, p0/m, z3.s, z1.s
-; SVE-NEXT:    shl v2.4s, v2.4s, #31
-; SVE-NEXT:    cmpne p1.s, p0/z, z2.s, #0
 ; SVE-NEXT:    movprfx z2, z0
-; SVE-NEXT:    sdiv z2.s, p1/m, z2.s, z1.s
-; SVE-NEXT:    // kill: def $q0 killed $q0 killed $z0
-; SVE-NEXT:    mls v0.4s, v3.4s, v1.4s
+; SVE-NEXT:    sdiv z2.s, p0/m, z2.s, z1.s
+; SVE-NEXT:    mls v0.4s, v2.4s, v1.4s
 ; SVE-NEXT:    add v0.4s, v0.4s, v2.4s
 ; SVE-NEXT:    ret
   %rem = srem <4 x i32> %x, %y
@@ -120,47 +79,31 @@ define <4 x i32> @srem_masked_sdiv_v4i32(<4 x i32> %x, <4 x i32> %y, <4 x i1> %m
 define <2 x i64> @udiv_masked_urem_v2i64(<2 x i64> %x, <2 x i64> %y, <2 x i1> %m) {
 ; NEON-LABEL: udiv_masked_urem_v2i64:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    ushll v2.2d, v2.2s, #0
-; NEON-NEXT:    fmov x9, d0
-; NEON-NEXT:    mov x10, v0.d[1]
 ; NEON-NEXT:    fmov x8, d1
-; NEON-NEXT:    mov x15, v1.d[1]
-; NEON-NEXT:    shl v2.2d, v2.2d, #63
-; NEON-NEXT:    udiv x8, x9, x8
-; NEON-NEXT:    cmlt v2.2d, v2.2d, #0
-; NEON-NEXT:    and v3.16b, v1.16b, v2.16b
-; NEON-NEXT:    mvn v2.16b, v2.16b
-; NEON-NEXT:    sub v2.2d, v3.2d, v2.2d
-; NEON-NEXT:    fmov x13, d2
-; NEON-NEXT:    mov x11, v2.d[1]
-; NEON-NEXT:    udiv x14, x9, x13
-; NEON-NEXT:    fmov d0, x8
-; NEON-NEXT:    udiv x12, x10, x11
-; NEON-NEXT:    msub x9, x14, x13, x9
-; NEON-NEXT:    fmov d1, x9
-; NEON-NEXT:    udiv x15, x10, x15
-; NEON-NEXT:    msub x10, x12, x11, x10
+; NEON-NEXT:    fmov x9, d0
+; NEON-NEXT:    mov x10, v1.d[1]
+; NEON-NEXT:    mov x11, v0.d[1]
+; NEON-NEXT:    udiv x9, x9, x8
+; NEON-NEXT:    udiv x11, x11, x10
+; NEON-NEXT:    mul x8, x9, x8
+; NEON-NEXT:    fmov d2, x9
+; NEON-NEXT:    fmov d1, x8
+; NEON-NEXT:    mul x10, x11, x10
+; NEON-NEXT:    mov v2.d[1], x11
 ; NEON-NEXT:    mov v1.d[1], x10
-; NEON-NEXT:    mov v0.d[1], x15
-; NEON-NEXT:    add v0.2d, v0.2d, v1.2d
+; NEON-NEXT:    sub v0.2d, v0.2d, v1.2d
+; NEON-NEXT:    add v0.2d, v2.2d, v0.2d
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: udiv_masked_urem_v2i64:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    ushll v2.2d, v2.2s, #0
-; SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; SVE-NEXT:    ptrue p0.d, vl2
+; SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
-; SVE-NEXT:    shl v2.2d, v2.2d, #63
-; SVE-NEXT:    cmlt v2.2d, v2.2d, #0
-; SVE-NEXT:    and v3.16b, v1.16b, v2.16b
-; SVE-NEXT:    mvn v2.16b, v2.16b
-; SVE-NEXT:    udivr z1.d, p0/m, z1.d, z0.d
-; SVE-NEXT:    sub v2.2d, v3.2d, v2.2d
-; SVE-NEXT:    movprfx z3, z0
-; SVE-NEXT:    udiv z3.d, p0/m, z3.d, z2.d
-; SVE-NEXT:    mls z0.d, p0/m, z3.d, z2.d
-; SVE-NEXT:    add v0.2d, v1.2d, v0.2d
+; SVE-NEXT:    movprfx z2, z0
+; SVE-NEXT:    udiv z2.d, p0/m, z2.d, z1.d
+; SVE-NEXT:    mls z0.d, p0/m, z2.d, z1.d
+; SVE-NEXT:    add v0.2d, v2.2d, v0.2d
 ; SVE-NEXT:    ret
   %div = udiv <2 x i64> %x, %y
   %rem = call <2 x i64> @llvm.masked.urem.v2i64(<2 x i64> %x, <2 x i64> %y, <2 x i1> %m)
@@ -171,63 +114,35 @@ define <2 x i64> @udiv_masked_urem_v2i64(<2 x i64> %x, <2 x i64> %y, <2 x i1> %m
 define <4 x i32> @sdiv_masked_srem_v4i32(<4 x i32> %x, <4 x i32> %y, <4 x i1> %m) {
 ; NEON-LABEL: sdiv_masked_srem_v4i32:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    ushll v2.4s, v2.4h, #0
-; NEON-NEXT:    fmov w11, s0
-; NEON-NEXT:    mov w9, v0.s[1]
-; NEON-NEXT:    fmov w10, s1
 ; NEON-NEXT:    mov w8, v1.s[1]
-; NEON-NEXT:    mov w13, v0.s[2]
-; NEON-NEXT:    mov w12, v1.s[2]
-; NEON-NEXT:    mov w1, v0.s[3]
-; NEON-NEXT:    shl v2.4s, v2.4s, #31
-; NEON-NEXT:    sdiv w10, w11, w10
-; NEON-NEXT:    cmlt v2.4s, v2.4s, #0
-; NEON-NEXT:    and v3.16b, v1.16b, v2.16b
-; NEON-NEXT:    mvn v2.16b, v2.16b
-; NEON-NEXT:    sub v2.4s, v3.4s, v2.4s
+; NEON-NEXT:    mov w9, v0.s[1]
+; NEON-NEXT:    fmov w10, s0
+; NEON-NEXT:    mov w11, v0.s[2]
+; NEON-NEXT:    mov w12, v0.s[3]
 ; NEON-NEXT:    sdiv w8, w9, w8
-; NEON-NEXT:    fmov s0, w10
-; NEON-NEXT:    fmov w16, s2
-; NEON-NEXT:    mov w14, v2.s[1]
-; NEON-NEXT:    mov w18, v2.s[2]
-; NEON-NEXT:    mov w2, v2.s[3]
-; NEON-NEXT:    sdiv w17, w11, w16
-; NEON-NEXT:    mov v0.s[1], w8
-; NEON-NEXT:    sdiv w15, w9, w14
-; NEON-NEXT:    msub w11, w17, w16, w11
-; NEON-NEXT:    mov w16, v1.s[3]
-; NEON-NEXT:    fmov s1, w11
-; NEON-NEXT:    sdiv w0, w13, w18
-; NEON-NEXT:    msub w9, w15, w14, w9
-; NEON-NEXT:    mov v1.s[1], w9
-; NEON-NEXT:    sdiv w12, w13, w12
-; NEON-NEXT:    msub w9, w0, w18, w13
-; NEON-NEXT:    mov v1.s[2], w9
-; NEON-NEXT:    sdiv w3, w1, w2
-; NEON-NEXT:    mov v0.s[2], w12
-; NEON-NEXT:    sdiv w8, w1, w16
-; NEON-NEXT:    msub w9, w3, w2, w1
-; NEON-NEXT:    mov v1.s[3], w9
-; NEON-NEXT:    mov v0.s[3], w8
-; NEON-NEXT:    add v0.4s, v0.4s, v1.4s
+; NEON-NEXT:    fmov w9, s1
+; NEON-NEXT:    sdiv w9, w10, w9
+; NEON-NEXT:    mov w10, v1.s[2]
+; NEON-NEXT:    sdiv w10, w11, w10
+; NEON-NEXT:    mov w11, v1.s[3]
+; NEON-NEXT:    fmov s2, w9
+; NEON-NEXT:    mov v2.s[1], w8
+; NEON-NEXT:    sdiv w8, w12, w11
+; NEON-NEXT:    mov v2.s[2], w10
+; NEON-NEXT:    mov v2.s[3], w8
+; NEON-NEXT:    mls v0.4s, v2.4s, v1.4s
+; NEON-NEXT:    add v0.4s, v2.4s, v0.4s
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: sdiv_masked_srem_v4i32:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    ushll v2.4s, v2.4h, #0
-; SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; SVE-NEXT:    ptrue p0.s, vl4
+; SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
-; SVE-NEXT:    shl v2.4s, v2.4s, #31
-; SVE-NEXT:    cmlt v2.4s, v2.4s, #0
-; SVE-NEXT:    and v3.16b, v1.16b, v2.16b
-; SVE-NEXT:    mvn v2.16b, v2.16b
-; SVE-NEXT:    sdivr z1.s, p0/m, z1.s, z0.s
-; SVE-NEXT:    sub v2.4s, v3.4s, v2.4s
-; SVE-NEXT:    movprfx z3, z0
-; SVE-NEXT:    sdiv z3.s, p0/m, z3.s, z2.s
-; SVE-NEXT:    mls v0.4s, v3.4s, v2.4s
-; SVE-NEXT:    add v0.4s, v1.4s, v0.4s
+; SVE-NEXT:    movprfx z2, z0
+; SVE-NEXT:    sdiv z2.s, p0/m, z2.s, z1.s
+; SVE-NEXT:    mls v0.4s, v2.4s, v1.4s
+; SVE-NEXT:    add v0.4s, v2.4s, v0.4s
 ; SVE-NEXT:    ret
   %div = sdiv <4 x i32> %x, %y
   %rem = call <4 x i32> @llvm.masked.srem.v4i32(<4 x i32> %x, <4 x i32> %y, <4 x i1> %m)
@@ -238,24 +153,20 @@ define <4 x i32> @sdiv_masked_srem_v4i32(<4 x i32> %x, <4 x i32> %y, <4 x i1> %m
 define <vscale x 2 x i64> @urem_masked_udiv_nxv2i64(<vscale x 2 x i64> %x, <vscale x 2 x i64> %y, <vscale x 2 x i1> %m) #0 {
 ; NEON-LABEL: urem_masked_udiv_nxv2i64:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    ptrue p1.d
-; NEON-NEXT:    movprfx z3, z0
-; NEON-NEXT:    udiv z3.d, p0/m, z3.d, z1.d
+; NEON-NEXT:    ptrue p0.d
 ; NEON-NEXT:    movprfx z2, z0
-; NEON-NEXT:    udiv z2.d, p1/m, z2.d, z1.d
-; NEON-NEXT:    mls z0.d, p1/m, z2.d, z1.d
-; NEON-NEXT:    add z0.d, z0.d, z3.d
+; NEON-NEXT:    udiv z2.d, p0/m, z2.d, z1.d
+; NEON-NEXT:    mls z0.d, p0/m, z2.d, z1.d
+; NEON-NEXT:    add z0.d, z0.d, z2.d
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: urem_masked_udiv_nxv2i64:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    ptrue p1.d
-; SVE-NEXT:    movprfx z3, z0
-; SVE-NEXT:    udiv z3.d, p0/m, z3.d, z1.d
+; SVE-NEXT:    ptrue p0.d
 ; SVE-NEXT:    movprfx z2, z0
-; SVE-NEXT:    udiv z2.d, p1/m, z2.d, z1.d
-; SVE-NEXT:    mls z0.d, p1/m, z2.d, z1.d
-; SVE-NEXT:    add z0.d, z0.d, z3.d
+; SVE-NEXT:    udiv z2.d, p0/m, z2.d, z1.d
+; SVE-NEXT:    mls z0.d, p0/m, z2.d, z1.d
+; SVE-NEXT:    add z0.d, z0.d, z2.d
 ; SVE-NEXT:    ret
   %rem = urem <vscale x 2 x i64> %x, %y
   %div = call <vscale x 2 x i64> @llvm.masked.udiv.nxv2i64(<vscale x 2 x i64> %x, <vscale x 2 x i64> %y, <vscale x 2 x i1> %m)
@@ -266,24 +177,20 @@ define <vscale x 2 x i64> @urem_masked_udiv_nxv2i64(<vscale x 2 x i64> %x, <vsca
 define <vscale x 4 x i32> @srem_masked_sdiv_nxv4i32(<vscale x 4 x i32> %x, <vscale x 4 x i32> %y, <vscale x 4 x i1> %m) #0 {
 ; NEON-LABEL: srem_masked_sdiv_nxv4i32:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    ptrue p1.s
-; NEON-NEXT:    movprfx z3, z0
-; NEON-NEXT:    sdiv z3.s, p0/m, z3.s, z1.s
+; NEON-NEXT:    ptrue p0.s
 ; NEON-NEXT:    movprfx z2, z0
-; NEON-NEXT:    sdiv z2.s, p1/m, z2.s, z1.s
-; NEON-NEXT:    mls z0.s, p1/m, z2.s, z1.s
-; NEON-NEXT:    add z0.s, z0.s, z3.s
+; NEON-NEXT:    sdiv z2.s, p0/m, z2.s, z1.s
+; NEON-NEXT:    mls z0.s, p0/m, z2.s, z1.s
+; NEON-NEXT:    add z0.s, z0.s, z2.s
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: srem_masked_sdiv_nxv4i32:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    ptrue p1.s
-; SVE-NEXT:    movprfx z3, z0
-; SVE-NEXT:    sdiv z3.s, p0/m, z3.s, z1.s
+; SVE-NEXT:    ptrue p0.s
 ; SVE-NEXT:    movprfx z2, z0
-; SVE-NEXT:    sdiv z2.s, p1/m, z2.s, z1.s
-; SVE-NEXT:    mls z0.s, p1/m, z2.s, z1.s
-; SVE-NEXT:    add z0.s, z0.s, z3.s
+; SVE-NEXT:    sdiv z2.s, p0/m, z2.s, z1.s
+; SVE-NEXT:    mls z0.s, p0/m, z2.s, z1.s
+; SVE-NEXT:    add z0.s, z0.s, z2.s
 ; SVE-NEXT:    ret
   %rem = srem <vscale x 4 x i32> %x, %y
   %div = call <vscale x 4 x i32> @llvm.masked.sdiv.nxv4i32(<vscale x 4 x i32> %x, <vscale x 4 x i32> %y, <vscale x 4 x i1> %m)
