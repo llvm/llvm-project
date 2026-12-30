@@ -78,17 +78,6 @@ public:
   MachineBasicBlock::iterator getLastInsertPointIter(const LiveInterval &CurLI,
                                                      MachineBasicBlock &MBB);
 
-  /// Return the base index of the first insert point in \pMBB.
-  SlotIndex getFirstInsertPoint(MachineBasicBlock &MBB) {
-    SlotIndex Res = LIS.getMBBStartIdx(&MBB);
-    if (!MBB.empty()) {
-      MachineBasicBlock::iterator MII = MBB.SkipPHIsLabelsAndDebug(MBB.begin());
-      if (MII != MBB.end())
-        Res = LIS.getInstructionIndex(*MII);
-    }
-    return Res;
-  }
-
   /// Return true if we can split \pCurLI before \pMBB's prolog.
   bool canSplitBeforeProlog(const LiveInterval &CurLI,
                             const MachineBasicBlock &MBB);
@@ -245,10 +234,6 @@ public:
 
   MachineBasicBlock::iterator getLastSplitPointIter(MachineBasicBlock *BB) {
     return IPA.getLastInsertPointIter(*CurLI, *BB);
-  }
-
-  SlotIndex getFirstSplitPoint(unsigned Num) {
-    return IPA.getFirstInsertPoint(*MF.getBlockNumbered(Num));
   }
 
   bool canSplitBeforeProlog(unsigned Num) {

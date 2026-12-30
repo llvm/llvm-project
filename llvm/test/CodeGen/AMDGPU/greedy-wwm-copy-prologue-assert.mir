@@ -46,7 +46,6 @@ body:             |
   ; CHECK-NEXT:   successors: %bb.3(0x80000000)
   ; CHECK-NEXT:   liveins: $vgpr1
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   $exec = IMPLICIT_DEF
   ; CHECK-NEXT:   SI_SPILL_V32_SAVE $vgpr1, %stack.0, $sgpr32, 0, implicit $exec :: (store (s32) into %stack.0, addrspace 5)
   ; CHECK-NEXT:   SI_SPILL_WWM_V32_SAVE [[V_ADD_U32_e32_]], %stack.1, $sgpr32, 0, implicit $exec :: (store (s32) into %stack.1, addrspace 5)
   ; CHECK-NEXT:   [[SI_SPILL_WWM_V32_RESTORE:%[0-9]+]]:vgpr_32 = SI_SPILL_WWM_V32_RESTORE %stack.0, $sgpr32, 0, implicit $exec :: (load (s32) from %stack.0, addrspace 5)
@@ -88,7 +87,6 @@ body:             |
   bb.2:
     successors: %bb.3
     liveins: $vgpr1
-    $exec = IMPLICIT_DEF
     %1:vgpr_32 = lr-split WWM_COPY $vgpr1
     S_NOP 0, implicit %1, implicit $vgpr1
 
