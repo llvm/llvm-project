@@ -50,9 +50,10 @@ public:
   }
 
   void VisitCXXBindTemporaryExpr(CXXBindTemporaryExpr *E) {
-    asImpl().visitUsedDecl(
-        E->getBeginLoc(),
-        const_cast<CXXDestructorDecl *>(E->getTemporary()->getDestructor()));
+    // An invalid destructor leaves the temporary without one.
+    if (const CXXDestructorDecl *D = E->getTemporary()->getDestructor())
+      asImpl().visitUsedDecl(E->getBeginLoc(),
+                             const_cast<CXXDestructorDecl *>(D));
     asImpl().Visit(E->getSubExpr());
   }
 
@@ -73,7 +74,8 @@ public:
       if (auto *Record = Destroyed->getAsCXXRecordDecl();
           Record &&
           (Record->isBeingDefined() || Record->isCompleteDefinition()))
-        asImpl().visitUsedDecl(E->getBeginLoc(), S.LookupDestructor(Record));
+        if (CXXDestructorDecl *D = S.LookupDestructor(Record))
+          asImpl().visitUsedDecl(E->getBeginLoc(), D);
     }
 
     Inherited::VisitCXXDeleteExpr(E);
