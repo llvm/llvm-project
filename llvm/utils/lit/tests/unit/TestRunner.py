@@ -3,16 +3,24 @@
 # END.
 
 
+import gc
+import os
 import os.path
 import platform
+import sys
+import tempfile
 import unittest
+import warnings
 
 import lit.discovery
 import lit.LitConfig
 import lit.Test as Test
+from lit.ShCommands import Command, Pipeline
+from lit.ShellEnvironment import ShellEnvironment
 from lit.TestRunner import (
     ParserKind,
     IntegratedTestKeywordParser,
+    executeShCmd,
     parseIntegratedTestScript,
 )
 
@@ -380,6 +388,85 @@ class TestApplySubtitutions(unittest.TestCase):
                 self.fail("applySubstitutions should have raised an exception")
             except AssertionError:
                 pass
+
+
+class TestExecuteShCmd(unittest.TestCase):
+    def _run_pipeline(self, commands):
+        with tempfile.TemporaryDirectory() as tmp:
+            shenv = ShellEnvironment(tmp, dict(os.environ))
+            results = []
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always", ResourceWarning)
+                exit_code, timeout_info = executeShCmd(
+                    Pipeline(commands), shenv, results
+                )
+                gc.collect()
+            resource_warnings = [
+                str(w.message)
+                for w in caught
+                if issubclass(w.category, ResourceWarning)
+            ]
+            self.assertEqual(resource_warnings, [])
+            self.assertIsNone(timeout_info)
+            return exit_code, results
+
+    def test_pipeline_closes_pipes_inproc_sink(self):
+        exit_code, results = self._run_pipeline(
+            [
+                Command([sys.executable, "-c", "print('hello')"], []),
+                Command(["cat"], []),
+            ]
+        )
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(results[-1].stdout.strip(), "hello")
+
+    def test_pipeline_closes_pipes_external(self):
+        exit_code, results = self._run_pipeline(
+            [
+                Command([sys.executable, "-c", "print('hello')"], []),
+                Command(
+                    [
+                        sys.executable,
+                        "-c",
+                        "import sys; sys.stdout.write(sys.stdin.read())",
+                    ],
+                    [],
+                ),
+            ]
+        )
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(results[-1].stdout.strip(), "hello")
+
+    def test_pipeline_closes_stderr_pipe(self):
+        exit_code, results = self._run_pipeline(
+            [
+                Command(
+                    [sys.executable, "-c", "import sys; sys.stderr.write('err\\n')"],
+                    [((">&", 2), "1"), ((">",), "out.txt")],
+                ),
+                Command(["cat"], []),
+            ]
+        )
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(results[-1].stdout.strip(), "err")
+
+    def test_pipeline_cleans_up_on_error(self):
+        exit_code, _ = self._run_pipeline(
+            [
+                Command([sys.executable, "-c", "import time; time.sleep(5)"], []),
+                Command(["nonexistent_lit_test_command"], [((">",), "out.txt")]),
+            ]
+        )
+        self.assertEqual(exit_code, 127)
+
+    def test_pipeline_cleans_up_inproc_sink_on_error(self):
+        exit_code, _ = self._run_pipeline(
+            [
+                Command(["cat"], []),
+                Command(["nonexistent_lit_test_command"], []),
+            ]
+        )
+        self.assertEqual(exit_code, 127)
 
 
 if __name__ == "__main__":
