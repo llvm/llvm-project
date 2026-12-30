@@ -540,26 +540,25 @@ struct UnrollContractionPattern
       auto *accIt = accCache.find(accOffets);
       // If a version of the accumulator has already been computed, use it
       // otherwise extract the first version from the original operand.
-
       if (accIt != accCache.end())
         slicesOperands[2] = accIt->second;
       else if (scalarResult)
         slicesOperands[2] = contractOp.getAcc();
       else
-        slicesOperands[2] = rewriter.createOrFold<vector::ExtractStridedSliceOp>(
-            loc, acc, accOffets, accNewShape, accStrides);
+        slicesOperands[2] =
+            rewriter.createOrFold<vector::ExtractStridedSliceOp>(
+                loc, acc, accOffets, accNewShape, accStrides);
 
       // 4.2. Create a new contraction op.
-      Type targetType = contractOp.getResultType();
+      Type targetType = origResType;
       if (!scalarResult) {
         SmallVector<int64_t> dstShape = applyPermutationMap(
             accPermutationMap, ArrayRef<int64_t>(*targetShape));
-        targetType =
-            VectorType::get(dstShape, dstVecType.getElementType(),
-                            dstVecType.getScalableDims());
+        targetType = VectorType::get(dstShape, dstVecType.getElementType(),
+                                     dstVecType.getScalableDims());
       }
       Operation *newOp = cloneOpWithOperandsAndTypes(
-          rewriter, loc, contractOp, slicesOperands, origResType);
+          rewriter, loc, contractOp, slicesOperands, targetType);
       SmallVector<int64_t> dstOffets =
           applyPermutationMap(accPermutationMap, ArrayRef<int64_t>(offsets));
       // Save the accumulated value untill all the loops are unrolled since
@@ -574,7 +573,7 @@ struct UnrollContractionPattern
       rewriter.replaceOp(contractOp, accCache.begin()->second);
       return success();
     }
-    // Assemble back the accumulator into a single vector.
+
     Value result = arith::ConstantOp::create(rewriter, loc, dstVecType,
                                              rewriter.getZeroAttr(dstVecType));
     for (const auto &it : accCache) {
