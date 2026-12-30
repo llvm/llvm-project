@@ -9170,6 +9170,11 @@ void ASTReader::FindFileRegionDecls(FileID File,
                                     unsigned Offset, unsigned Length,
                                     SmallVectorImpl<Decl *> &Decls) {
   SourceManager &SM = getSourceManager();
+  // Ensure the SLocEntry for File is loaded so FileDeclIDs is populated.
+  bool Invalid = false;
+  SM.getSLocEntry(File, &Invalid);
+  if (Invalid)
+    return;
 
   llvm::DenseMap<FileID, FileDeclsInfo>::iterator I = FileDeclIDs.find(File);
   if (I == FileDeclIDs.end())
