@@ -8852,24 +8852,30 @@ void Sema::AddMemberOperatorCandidates(OverloadedOperatorKind Op,
   }
 }
 
+/// The caller fills in the conversions and marks the candidate non-viable
+/// if any conversion fails.
+static OverloadCandidate &
+createBuiltinCandidate(OverloadCandidateSet &CandidateSet,
+                       ArrayRef<QualType> ParamTys) {
+  OverloadCandidate &Candidate = CandidateSet.addCandidate(ParamTys.size());
+  assert(ParamTys.size() <= std::size(Candidate.BuiltinParamTypes) &&
+         "Too many parameter types for built-in candidate");
+  Candidate.FoundDecl = DeclAccessPair::make(nullptr, AS_none);
+  Candidate.Function = nullptr;
+  llvm::copy(ParamTys, Candidate.BuiltinParamTypes);
+  Candidate.Viable = true;
+  Candidate.ExplicitCallArguments = ParamTys.size();
+  return Candidate;
+}
+
 void Sema::AddBuiltinCandidate(QualType *ParamTys, ArrayRef<Expr *> Args,
                                OverloadCandidateSet& CandidateSet,
                                bool IsAssignmentOperator,
                                unsigned NumContextualBoolArguments) {
-  // Overload resolution is always an unevaluated context.
-  EnterExpressionEvaluationContext Unevaluated(
-      *this, Sema::ExpressionEvaluationContext::Unevaluated);
-
-  // Add this candidate
-  OverloadCandidate &Candidate = CandidateSet.addCandidate(Args.size());
-  Candidate.FoundDecl = DeclAccessPair::make(nullptr, AS_none);
-  Candidate.Function = nullptr;
-  std::copy(ParamTys, ParamTys + Args.size(), Candidate.BuiltinParamTypes);
-
-  // Determine the implicit conversion sequences for each of the
-  // arguments.
-  Candidate.Viable = true;
-  Candidate.ExplicitCallArguments = Args.size();
+  assert(isUnevaluatedContext() &&
+         "built-in candidates must be checked in an unevaluated context");
+  OverloadCandidate &Candidate =
+      createBuiltinCandidate(CandidateSet, {ParamTys, Args.size()});
   for (unsigned ArgIdx = 0, N = Args.size(); ArgIdx != N; ++ArgIdx) {
     // C++ [over.match.oper]p4:
     //   For the built-in assignment operators, conversions of the
@@ -9374,6 +9380,77 @@ class BuiltinOperatorOverloadBuilder {
            LastPromotedArithmeticType;
   unsigned NumArithmeticTypes;
 
+  struct PromotedConversion {
+    QualType ParamTy;
+    ImplicitConversionSequence ICS;
+  };
+
+  // For a built-in operator taking any pair of promoted types, the conversion
+  // of one operand is independent of the other parameter. Compute it once per
+  // target type, rather than once per pair.
+  SmallVector<PromotedConversion, 12>
+  collectPromotedConversions(Expr *Arg, unsigned First, unsigned Last) {
+    assert(S.isUnevaluatedContext() &&
+           "built-in candidates must be checked in an unevaluated context");
+    SmallVector<PromotedConversion, 12> Conversions;
+    bool CanPrune = !isa<InitListExpr>(Arg);
+    ImplicitConversionRank BestRank = ICR_Conversion;
+    for (unsigned I = First; I != Last; ++I) {
+      QualType ParamTy = ArithmeticTypes[I];
+      ImplicitConversionSequence ICS = TryCopyInitialization(
+          S, Arg, ParamTy, /*SuppressUserConversions=*/false,
+          /*InOverloadResolution=*/false,
+          /*AllowObjCWritebackConversion=*/S.getLangOpts().ObjCAutoRefCount);
+      if (ICS.isBad())
+        continue;
+      Conversions.push_back({ParamTy, ICS});
+
+      // Only compare ranks for standard conversions. If any viable conversion
+      // is non-standard (e.g. user-defined or ambiguous), keep the whole set.
+      if (ICS.isStandard()) {
+        assert(!ICS.Standard.DeprecatedStringLiteralToCharPtr &&
+               !ICS.hasInitializerListContainerType() &&
+               "unexpected special conversion to promoted arithmetic type");
+        if (CanPrune)
+          BestRank = std::min(BestRank, ICS.Standard.getRank());
+      } else {
+        CanPrune = false;
+      }
+    }
+
+    // For example, if an enum promotes to int, operator+(int, R) beats
+    // operator+(long, R) for every R: the right conversion is identical.
+    // Only prune when some sequence beats Conversion rank. Keep ties since
+    // other ranking rules may break them or the call may be ambiguous.
+    if (CanPrune && BestRank < ICR_Conversion)
+      llvm::erase_if(Conversions, [BestRank](const PromotedConversion &C) {
+        return C.ICS.Standard.getRank() > BestRank;
+      });
+    return Conversions;
+  }
+
+  void addPromotedOverloads(unsigned First, unsigned Last) {
+    auto Left = collectPromotedConversions(Args[0], First, Last);
+    if (Left.empty())
+      return;
+    if (Args.size() == 1) {
+      for (const auto &L : Left)
+        createBuiltinCandidate(CandidateSet, L.ParamTy).Conversions[0] = L.ICS;
+      return;
+    }
+
+    assert(Args.size() == 2 && "expected unary or binary built-in operator");
+    auto Right = collectPromotedConversions(Args[1], First, Last);
+    for (const auto &L : Left) {
+      for (const auto &R : Right) {
+        OverloadCandidate &Candidate =
+            createBuiltinCandidate(CandidateSet, {L.ParamTy, R.ParamTy});
+        Candidate.Conversions[0] = L.ICS;
+        Candidate.Conversions[1] = R.ICS;
+      }
+    }
+  }
+
   void InitArithmeticTypes() {
     // Start of promoted types.
     FirstPromotedArithmeticType = 0;
@@ -9609,11 +9686,8 @@ public:
     if (!ArithmeticCandidatesMayBeViable)
       return;
 
-    for (unsigned Arith = FirstPromotedArithmeticType;
-         Arith < LastPromotedArithmeticType; ++Arith) {
-      QualType ArithTy = ArithmeticTypes[Arith];
-      S.AddBuiltinCandidate(&ArithTy, Args, CandidateSet);
-    }
+    addPromotedOverloads(FirstPromotedArithmeticType,
+                         LastPromotedArithmeticType);
 
     // Extension: We also add these operators for vector types.
     for (QualType VecTy : CandidateTypes[0].vector_types())
@@ -9639,11 +9713,7 @@ public:
     if (!ArithmeticCandidatesMayBeViable)
       return;
 
-    for (unsigned Int = FirstPromotedIntegralType;
-         Int < LastPromotedIntegralType; ++Int) {
-      QualType IntTy = ArithmeticTypes[Int];
-      S.AddBuiltinCandidate(&IntTy, Args, CandidateSet);
-    }
+    addPromotedOverloads(FirstPromotedIntegralType, LastPromotedIntegralType);
 
     // Extension: We also add this operator for vector types.
     for (QualType VecTy : CandidateTypes[0].vector_types())
@@ -9862,15 +9932,8 @@ public:
     if (!ArithmeticCandidatesMayBeViable)
       return;
 
-    for (unsigned Left = FirstPromotedArithmeticType;
-         Left < LastPromotedArithmeticType; ++Left) {
-      for (unsigned Right = FirstPromotedArithmeticType;
-           Right < LastPromotedArithmeticType; ++Right) {
-        QualType LandR[2] = { ArithmeticTypes[Left],
-                              ArithmeticTypes[Right] };
-        S.AddBuiltinCandidate(LandR, Args, CandidateSet);
-      }
-    }
+    addPromotedOverloads(FirstPromotedArithmeticType,
+                         LastPromotedArithmeticType);
 
     // Extension: Add the binary operators ==, !=, <, <=, >=, >, *, /, and the
     // conditional operator for vector types.
@@ -9955,15 +10018,7 @@ public:
     if (!ArithmeticCandidatesMayBeViable)
       return;
 
-    for (unsigned Left = FirstPromotedIntegralType;
-         Left < LastPromotedIntegralType; ++Left) {
-      for (unsigned Right = FirstPromotedIntegralType;
-           Right < LastPromotedIntegralType; ++Right) {
-        QualType LandR[2] = { ArithmeticTypes[Left],
-                              ArithmeticTypes[Right] };
-        S.AddBuiltinCandidate(LandR, Args, CandidateSet);
-      }
-    }
+    addPromotedOverloads(FirstPromotedIntegralType, LastPromotedIntegralType);
   }
 
   // C++ [over.built]p20:
@@ -10382,6 +10437,12 @@ void Sema::AddBuiltinOperatorCandidates(OverloadedOperatorKind Op,
   if (!HasNonRecordCandidateType &&
       !(Op == OO_Exclaim || Op == OO_AmpAmp || Op == OO_PipePipe))
     return;
+
+  // Probing conversions must not evaluate the operands. Share one unevaluated
+  // context across all built-in candidates, including conversions computed
+  // before the candidates are formed.
+  EnterExpressionEvaluationContext Unevaluated(
+      *this, Sema::ExpressionEvaluationContext::Unevaluated);
 
   // Setup an object to manage the common state for building overloads.
   BuiltinOperatorOverloadBuilder OpBuilder(*this, Args,

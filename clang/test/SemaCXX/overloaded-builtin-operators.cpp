@@ -290,3 +290,18 @@ namespace PR12964 {
 
   bool e = x == y;
 }
+
+namespace PrunedDominatedBuiltinNotes {
+  enum E { e0 };
+  struct W { W(int); };
+  void operator+(W, E); // expected-note 2{{candidate function}}
+
+  void f(int a, short b, E e) {
+    // Only the best-ranked built-in candidate is reported alongside the
+    // user-defined overload, not Conversion-rank candidates like (float, float).
+    (void)(a + e); // expected-error{{use of overloaded operator '+' is ambiguous}} \
+                   // expected-note{{built-in candidate operator+(int, int)}}
+    (void)(b + e); // expected-error{{use of overloaded operator '+' is ambiguous}} \
+                   // expected-note{{built-in candidate operator+(int, int)}}
+  }
+}

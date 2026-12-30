@@ -10905,7 +10905,8 @@ public:
   /// should be true when this built-in candidate is an assignment
   /// operator. NumContextualBoolArguments is the number of arguments
   /// (at the beginning of the argument list) that will be contextually
-  /// converted to bool.
+  /// converted to bool. The caller must have entered an unevaluated
+  /// expression evaluation context.
   void AddBuiltinCandidate(QualType *ParamTys, ArrayRef<Expr *> Args,
                            OverloadCandidateSet &CandidateSet,
                            bool IsAssignmentOperator = false,
