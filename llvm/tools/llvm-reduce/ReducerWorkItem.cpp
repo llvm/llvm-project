@@ -274,7 +274,6 @@ static std::unique_ptr<MachineFunction> cloneMF(MachineFunction *SrcMF,
     if (SrcMBB.isMachineBlockAddressTaken())
       DstMBB->setMachineBlockAddressTaken();
 
-    // FIXME: This is not serialized
     if (SrcMBB.hasLabelMustBeEmitted())
       DstMBB->setLabelMustBeEmitted();
 
@@ -362,8 +361,9 @@ static std::unique_ptr<MachineFunction> cloneMF(MachineFunction *SrcMF,
   }
 
   // Track predefined/named regmasks which we ignore.
-  DenseSet<const uint32_t *> ConstRegisterMasks(llvm::from_range,
-                                                TRI->getRegMasks());
+  DenseSet<const uint32_t *> ConstRegisterMasks;
+  for (unsigned i = 0; i < TRI->getNumRegMasks(); i++)
+    ConstRegisterMasks.insert(TRI->getRegMask(i));
 
   // Clone instructions.
   for (auto &SrcMBB : *SrcMF) {

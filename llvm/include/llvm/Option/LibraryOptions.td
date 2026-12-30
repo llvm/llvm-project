@@ -17,11 +17,9 @@
 include "llvm/Option/OptParser.td"
 
 // A row whose spelling starts with prefix names its member without it.
-// perContext makes Global private; read through cl::LibraryOptionsContext::get.
-class OptionsStruct<string namespace = "llvm", string prefix = "", bit perContext = true> {
+class OptionsStruct<string namespace = "llvm", string prefix = ""> {
   string Namespace = namespace;
   string MemberPrefix = prefix;
-  bit PerContext = perContext;
 }
 
 // The builds an option exists in, as a preprocessor expression.
@@ -113,6 +111,15 @@ multiclass OptionalValueField<string name, string type, string help> {
 multiclass ListField<string name, string type, string help> {
   def NAME : SeparateOrEq<["-", "--"], name>,
     Field<NAME, "llvm::ArrayRef<"#type#">", "">, HelpText<help>;
+}
+
+// An llvm::ArrayRef<<type>> member. Each -<name>=<value> or -<name> <value>
+// appends its whole value, commas included.
+multiclass RepeatedField<string name, string type, string help> {
+  def NAME : SeparateOrEq<["-", "--"], name>,
+    Field<NAME, "llvm::ArrayRef<"#type#">", "">, HelpText<help> {
+    bit Repeated = 1;
+  }
 }
 
 // A ListField of the enumeration <type>, with <values> mapping to <enumerators>

@@ -26,6 +26,9 @@ public:
 
   void emitEntryFunctionPrologue(MachineFunction &MF,
                                  MachineBasicBlock &MBB) const;
+  void emitEntryFunctionEpilogue(MachineFunction &MF,
+                                 MachineBasicBlock &MBB) const;
+
   void emitPrologue(MachineFunction &MF,
                     MachineBasicBlock &MBB) const override;
   void emitEpilogue(MachineFunction &MF,
@@ -73,8 +76,7 @@ private:
   void spillCalleeSavedRegisterWithoutBlockOps(
       MachineBasicBlock &MBB, MachineBasicBlock::iterator MI,
       const CalleeSavedInfo &CS, const SIInstrInfo *TII,
-      const SIRegisterInfo &TRI,
-      const std::optional<SparseBitVector<>> &LiveInRoots) const;
+      const SIRegisterInfo &TRI, const SparseBitVector<> &LiveInRoots) const;
 
 public:
   bool spillCalleeSavedRegisters(MachineBasicBlock &MBB,
@@ -174,11 +176,17 @@ public:
                                            MachineBasicBlock::iterator MBBI,
                                            const DebugLoc &DL, MCRegister VGPR,
                                            int64_t Offset) const;
-  MachineInstr *buildCFIForRegToSGPRPairSpill(MachineBasicBlock &MBB,
-                                              MachineBasicBlock::iterator MBBI,
-                                              const DebugLoc &DL,
-                                              MCRegister Reg,
-                                              MCRegister SGPRPair) const;
+  void buildCFIForSRegToSRegSpill(MachineBasicBlock &MBB,
+                                  MachineBasicBlock::iterator MBBI,
+                                  const DebugLoc &DL, MCRegister Reg,
+                                  MCRegister CopyReg) const;
+  /// Create a CFI index describing a copy of the 32-bit \p SGPR to \p VCCHalf
+  /// (vcc_lo or vcc_hi) in wave64 and build a MachineInstr around it.
+  MachineInstr *buildCFIForSGPRToVCCHalfCopy(MachineBasicBlock &MBB,
+                                             MachineBasicBlock::iterator MBBI,
+                                             const DebugLoc &DL,
+                                             MCRegister SGPR,
+                                             MCRegister VCCHalf) const;
   MachineInstr *buildCFIForSameValue(MachineBasicBlock &MBB,
                                      MachineBasicBlock::iterator MBBI,
                                      const DebugLoc &DL, MCRegister Reg) const;

@@ -341,6 +341,81 @@ define ptr @D98611_3(ptr %c1, i64 %offset) {
   ret ptr %gep
 }
 
+; Without exact, the byte distance may not be a multiple of the element size.
+define ptr @D98611_2_not_exact(ptr %c1, i64 %offset) {
+; CHECK-LABEL: @D98611_2_not_exact(
+; CHECK-NEXT:    [[C2:%.*]] = getelementptr inbounds i8, ptr [[C1:%.*]], i64 [[OFFSET:%.*]]
+; CHECK-NEXT:    [[PTRTOINT1:%.*]] = ptrtoint ptr [[C1]] to i64
+; CHECK-NEXT:    [[PTRTOINT2:%.*]] = ptrtoint ptr [[C2]] to i64
+; CHECK-NEXT:    [[SUB:%.*]] = sub i64 [[PTRTOINT2]], [[PTRTOINT1]]
+; CHECK-NEXT:    [[SDIV:%.*]] = sdiv i64 [[SUB]], 7
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [[STRUCT_A:%.*]], ptr [[C1]], i64 [[SDIV]]
+; CHECK-NEXT:    ret ptr [[GEP]]
+;
+  %c2 = getelementptr inbounds i8, ptr %c1, i64 %offset
+  %ptrtoint1 = ptrtoint ptr %c1 to i64
+  %ptrtoint2 = ptrtoint ptr %c2 to i64
+  %sub = sub i64 %ptrtoint2, %ptrtoint1
+  %sdiv = sdiv i64 %sub, 7
+  %gep = getelementptr inbounds %struct.A, ptr %c1, i64 %sdiv
+  ret ptr %gep
+}
+
+define ptr @D98611_3_not_exact(ptr %c1, i64 %offset) {
+; CHECK-LABEL: @D98611_3_not_exact(
+; CHECK-NEXT:    [[C2:%.*]] = getelementptr inbounds i8, ptr [[C1:%.*]], i64 [[OFFSET:%.*]]
+; CHECK-NEXT:    [[PTRTOINT1:%.*]] = ptrtoint ptr [[C1]] to i64
+; CHECK-NEXT:    [[PTRTOINT2:%.*]] = ptrtoint ptr [[C2]] to i64
+; CHECK-NEXT:    [[SUB:%.*]] = sub i64 [[PTRTOINT2]], [[PTRTOINT1]]
+; CHECK-NEXT:    [[ASHR:%.*]] = ashr i64 [[SUB]], 2
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i32, ptr [[C1]], i64 [[ASHR]]
+; CHECK-NEXT:    ret ptr [[GEP]]
+;
+  %c2 = getelementptr inbounds i8, ptr %c1, i64 %offset
+  %ptrtoint1 = ptrtoint ptr %c1 to i64
+  %ptrtoint2 = ptrtoint ptr %c2 to i64
+  %sub = sub i64 %ptrtoint2, %ptrtoint1
+  %ashr = ashr i64 %sub, 2
+  %gep = getelementptr inbounds i32, ptr %c1, i64 %ashr
+  ret ptr %gep
+}
+
+; The result of launder.invariant.group has a different provenance than its
+; argument, so the gep (based on %p) must not be replaced by %q.
+define ptr @gep_sub_ptrtoint_launder_invariant_group(ptr %p) {
+; CHECK-LABEL: @gep_sub_ptrtoint_launder_invariant_group(
+; CHECK-NEXT:    [[Q:%.*]] = call ptr @llvm.launder.invariant.group.p0(ptr [[P:%.*]])
+; CHECK-NEXT:    [[P_INT:%.*]] = ptrtoint ptr [[P]] to i64
+; CHECK-NEXT:    [[Q_INT:%.*]] = ptrtoint ptr [[Q]] to i64
+; CHECK-NEXT:    [[SUB:%.*]] = sub i64 [[Q_INT]], [[P_INT]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[P]], i64 [[SUB]]
+; CHECK-NEXT:    ret ptr [[GEP]]
+;
+  %q = call ptr @llvm.launder.invariant.group.p0(ptr %p)
+  %p.int = ptrtoint ptr %p to i64
+  %q.int = ptrtoint ptr %q to i64
+  %sub = sub i64 %q.int, %p.int
+  %gep = getelementptr i8, ptr %p, i64 %sub
+  ret ptr %gep
+}
+
+define ptr @gep_sub_ptrtoint_launder_invariant_group_base(ptr %p) {
+; CHECK-LABEL: @gep_sub_ptrtoint_launder_invariant_group_base(
+; CHECK-NEXT:    [[Q:%.*]] = call ptr @llvm.launder.invariant.group.p0(ptr [[P:%.*]])
+; CHECK-NEXT:    [[P_INT:%.*]] = ptrtoint ptr [[P]] to i64
+; CHECK-NEXT:    [[Q_INT:%.*]] = ptrtoint ptr [[Q]] to i64
+; CHECK-NEXT:    [[SUB:%.*]] = sub i64 [[P_INT]], [[Q_INT]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[Q]], i64 [[SUB]]
+; CHECK-NEXT:    ret ptr [[GEP]]
+;
+  %q = call ptr @llvm.launder.invariant.group.p0(ptr %p)
+  %p.int = ptrtoint ptr %p to i64
+  %q.int = ptrtoint ptr %q to i64
+  %sub = sub i64 %p.int, %q.int
+  %gep = getelementptr i8, ptr %q, i64 %sub
+  ret ptr %gep
+}
+
 define <8 x ptr> @gep_vector_index_op2_poison(ptr %ptr) {
 ; CHECK-LABEL: @gep_vector_index_op2_poison(
 ; CHECK-NEXT:    ret <8 x ptr> poison

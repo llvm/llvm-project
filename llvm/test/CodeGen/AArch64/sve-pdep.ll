@@ -172,88 +172,88 @@ define <vscale x 2 x i64> @pdep_nxv2i64(<vscale x 2 x i64> %val, <vscale x 2 x i
 ; NOSVE2BITPERM-NEXT:    movprfx z3, z1
 ; NOSVE2BITPERM-NEXT:    subr z3.b, z3.b, #255 // =0xff
 ; NOSVE2BITPERM-NEXT:    mov z2.d, #-1 // =0xffffffffffffffff
-; NOSVE2BITPERM-NEXT:    lsl z4.d, z3.d, #1
-; NOSVE2BITPERM-NEXT:    trn1 z3.s, z2.s, z4.s
-; NOSVE2BITPERM-NEXT:    trn2 z5.s, z4.s, z2.s
-; NOSVE2BITPERM-NEXT:    pmullt z6.d, z5.s, z3.s
-; NOSVE2BITPERM-NEXT:    pmullb z5.d, z5.s, z3.s
-; NOSVE2BITPERM-NEXT:    pmullb z3.d, z4.s, z2.s
-; NOSVE2BITPERM-NEXT:    trn1 z5.s, z5.s, z6.s
-; NOSVE2BITPERM-NEXT:    eorbt z5.s, z5.s, z5.s
-; NOSVE2BITPERM-NEXT:    eortb z3.s, z3.s, z5.s
-; NOSVE2BITPERM-NEXT:    bic z4.d, z4.d, z3.d
-; NOSVE2BITPERM-NEXT:    and z3.d, z3.d, z1.d
-; NOSVE2BITPERM-NEXT:    trn1 z5.s, z2.s, z4.s
-; NOSVE2BITPERM-NEXT:    trn2 z6.s, z4.s, z2.s
-; NOSVE2BITPERM-NEXT:    eor z27.d, z1.d, z3.d
-; NOSVE2BITPERM-NEXT:    pmullt z7.d, z6.s, z5.s
-; NOSVE2BITPERM-NEXT:    usra z27.d, z3.d, #1
-; NOSVE2BITPERM-NEXT:    pmullb z5.d, z6.s, z5.s
-; NOSVE2BITPERM-NEXT:    pmullb z6.d, z4.s, z2.s
-; NOSVE2BITPERM-NEXT:    trn1 z5.s, z5.s, z7.s
-; NOSVE2BITPERM-NEXT:    eorbt z5.s, z5.s, z5.s
-; NOSVE2BITPERM-NEXT:    eortb z6.s, z6.s, z5.s
-; NOSVE2BITPERM-NEXT:    bic z4.d, z4.d, z6.d
+; NOSVE2BITPERM-NEXT:    lsl z3.d, z3.d, #1
+; NOSVE2BITPERM-NEXT:    trn1 z4.s, z2.s, z3.s
+; NOSVE2BITPERM-NEXT:    trn2 z5.s, z3.s, z2.s
+; NOSVE2BITPERM-NEXT:    pmullt z6.d, z5.s, z4.s
+; NOSVE2BITPERM-NEXT:    pmullb z4.d, z5.s, z4.s
+; NOSVE2BITPERM-NEXT:    pmullb z5.d, z3.s, z2.s
+; NOSVE2BITPERM-NEXT:    trn1 z4.s, z4.s, z6.s
+; NOSVE2BITPERM-NEXT:    eorbt z4.s, z4.s, z4.s
+; NOSVE2BITPERM-NEXT:    eortb z5.s, z5.s, z4.s
+; NOSVE2BITPERM-NEXT:    bic z3.d, z3.d, z5.d
+; NOSVE2BITPERM-NEXT:    and z5.d, z5.d, z1.d
+; NOSVE2BITPERM-NEXT:    trn1 z4.s, z2.s, z3.s
+; NOSVE2BITPERM-NEXT:    trn2 z6.s, z3.s, z2.s
+; NOSVE2BITPERM-NEXT:    eor z27.d, z1.d, z5.d
+; NOSVE2BITPERM-NEXT:    pmullt z7.d, z6.s, z4.s
+; NOSVE2BITPERM-NEXT:    usra z27.d, z5.d, #1
+; NOSVE2BITPERM-NEXT:    pmullb z4.d, z6.s, z4.s
+; NOSVE2BITPERM-NEXT:    pmullb z6.d, z3.s, z2.s
+; NOSVE2BITPERM-NEXT:    trn1 z4.s, z4.s, z7.s
+; NOSVE2BITPERM-NEXT:    eorbt z4.s, z4.s, z4.s
+; NOSVE2BITPERM-NEXT:    eortb z6.s, z6.s, z4.s
+; NOSVE2BITPERM-NEXT:    bic z3.d, z3.d, z6.d
 ; NOSVE2BITPERM-NEXT:    and z6.d, z6.d, z27.d
-; NOSVE2BITPERM-NEXT:    trn1 z5.s, z2.s, z4.s
-; NOSVE2BITPERM-NEXT:    trn2 z7.s, z4.s, z2.s
-; NOSVE2BITPERM-NEXT:    pmullt z24.d, z7.s, z5.s
-; NOSVE2BITPERM-NEXT:    pmullb z5.d, z7.s, z5.s
-; NOSVE2BITPERM-NEXT:    pmullb z7.d, z4.s, z2.s
-; NOSVE2BITPERM-NEXT:    trn1 z5.s, z5.s, z24.s
-; NOSVE2BITPERM-NEXT:    eorbt z5.s, z5.s, z5.s
-; NOSVE2BITPERM-NEXT:    eortb z7.s, z7.s, z5.s
-; NOSVE2BITPERM-NEXT:    bic z4.d, z4.d, z7.d
-; NOSVE2BITPERM-NEXT:    trn1 z5.s, z2.s, z4.s
-; NOSVE2BITPERM-NEXT:    trn2 z24.s, z4.s, z2.s
-; NOSVE2BITPERM-NEXT:    pmullt z25.d, z24.s, z5.s
-; NOSVE2BITPERM-NEXT:    pmullb z5.d, z24.s, z5.s
-; NOSVE2BITPERM-NEXT:    pmullb z24.d, z4.s, z2.s
-; NOSVE2BITPERM-NEXT:    trn1 z5.s, z5.s, z25.s
-; NOSVE2BITPERM-NEXT:    eorbt z5.s, z5.s, z5.s
-; NOSVE2BITPERM-NEXT:    eortb z24.s, z24.s, z5.s
-; NOSVE2BITPERM-NEXT:    bic z4.d, z4.d, z24.d
-; NOSVE2BITPERM-NEXT:    trn1 z5.s, z2.s, z4.s
-; NOSVE2BITPERM-NEXT:    trn2 z25.s, z4.s, z2.s
-; NOSVE2BITPERM-NEXT:    pmullt z26.d, z25.s, z5.s
-; NOSVE2BITPERM-NEXT:    pmullb z5.d, z25.s, z5.s
-; NOSVE2BITPERM-NEXT:    pmullb z25.d, z4.s, z2.s
-; NOSVE2BITPERM-NEXT:    trn1 z5.s, z5.s, z26.s
+; NOSVE2BITPERM-NEXT:    trn1 z4.s, z2.s, z3.s
+; NOSVE2BITPERM-NEXT:    trn2 z7.s, z3.s, z2.s
+; NOSVE2BITPERM-NEXT:    pmullt z24.d, z7.s, z4.s
+; NOSVE2BITPERM-NEXT:    pmullb z4.d, z7.s, z4.s
+; NOSVE2BITPERM-NEXT:    pmullb z7.d, z3.s, z2.s
+; NOSVE2BITPERM-NEXT:    trn1 z4.s, z4.s, z24.s
+; NOSVE2BITPERM-NEXT:    eorbt z4.s, z4.s, z4.s
+; NOSVE2BITPERM-NEXT:    eortb z7.s, z7.s, z4.s
+; NOSVE2BITPERM-NEXT:    bic z3.d, z3.d, z7.d
+; NOSVE2BITPERM-NEXT:    trn1 z4.s, z2.s, z3.s
+; NOSVE2BITPERM-NEXT:    trn2 z24.s, z3.s, z2.s
+; NOSVE2BITPERM-NEXT:    pmullt z25.d, z24.s, z4.s
+; NOSVE2BITPERM-NEXT:    pmullb z4.d, z24.s, z4.s
+; NOSVE2BITPERM-NEXT:    pmullb z24.d, z3.s, z2.s
+; NOSVE2BITPERM-NEXT:    trn1 z4.s, z4.s, z25.s
+; NOSVE2BITPERM-NEXT:    eorbt z4.s, z4.s, z4.s
+; NOSVE2BITPERM-NEXT:    eortb z24.s, z24.s, z4.s
+; NOSVE2BITPERM-NEXT:    bic z3.d, z3.d, z24.d
+; NOSVE2BITPERM-NEXT:    trn1 z4.s, z2.s, z3.s
+; NOSVE2BITPERM-NEXT:    trn2 z25.s, z3.s, z2.s
+; NOSVE2BITPERM-NEXT:    pmullt z26.d, z25.s, z4.s
+; NOSVE2BITPERM-NEXT:    pmullb z4.d, z25.s, z4.s
+; NOSVE2BITPERM-NEXT:    pmullb z25.d, z3.s, z2.s
+; NOSVE2BITPERM-NEXT:    trn1 z4.s, z4.s, z26.s
 ; NOSVE2BITPERM-NEXT:    eor z26.d, z27.d, z6.d
-; NOSVE2BITPERM-NEXT:    eorbt z5.s, z5.s, z5.s
+; NOSVE2BITPERM-NEXT:    eorbt z4.s, z4.s, z4.s
 ; NOSVE2BITPERM-NEXT:    usra z26.d, z6.d, #2
-; NOSVE2BITPERM-NEXT:    eortb z25.s, z25.s, z5.s
-; NOSVE2BITPERM-NEXT:    and z5.d, z7.d, z26.d
-; NOSVE2BITPERM-NEXT:    eor z7.d, z26.d, z5.d
-; NOSVE2BITPERM-NEXT:    bic z4.d, z4.d, z25.d
-; NOSVE2BITPERM-NEXT:    usra z7.d, z5.d, #4
-; NOSVE2BITPERM-NEXT:    trn1 z26.s, z2.s, z4.s
-; NOSVE2BITPERM-NEXT:    trn2 z27.s, z4.s, z2.s
-; NOSVE2BITPERM-NEXT:    pmullb z2.d, z4.s, z2.s
+; NOSVE2BITPERM-NEXT:    eortb z25.s, z25.s, z4.s
+; NOSVE2BITPERM-NEXT:    and z4.d, z7.d, z26.d
+; NOSVE2BITPERM-NEXT:    eor z7.d, z26.d, z4.d
+; NOSVE2BITPERM-NEXT:    bic z3.d, z3.d, z25.d
+; NOSVE2BITPERM-NEXT:    usra z7.d, z4.d, #4
+; NOSVE2BITPERM-NEXT:    trn1 z26.s, z2.s, z3.s
+; NOSVE2BITPERM-NEXT:    trn2 z27.s, z3.s, z2.s
+; NOSVE2BITPERM-NEXT:    pmullb z2.d, z3.s, z2.s
 ; NOSVE2BITPERM-NEXT:    pmullt z28.d, z27.s, z26.s
 ; NOSVE2BITPERM-NEXT:    and z24.d, z24.d, z7.d
 ; NOSVE2BITPERM-NEXT:    pmullb z26.d, z27.s, z26.s
 ; NOSVE2BITPERM-NEXT:    eor z7.d, z7.d, z24.d
 ; NOSVE2BITPERM-NEXT:    usra z7.d, z24.d, #8
-; NOSVE2BITPERM-NEXT:    trn1 z4.s, z26.s, z28.s
+; NOSVE2BITPERM-NEXT:    trn1 z3.s, z26.s, z28.s
 ; NOSVE2BITPERM-NEXT:    and z25.d, z25.d, z7.d
-; NOSVE2BITPERM-NEXT:    eorbt z4.s, z4.s, z4.s
+; NOSVE2BITPERM-NEXT:    eorbt z3.s, z3.s, z3.s
 ; NOSVE2BITPERM-NEXT:    eor z7.d, z7.d, z25.d
 ; NOSVE2BITPERM-NEXT:    usra z7.d, z25.d, #16
-; NOSVE2BITPERM-NEXT:    eortb z2.s, z2.s, z4.s
-; NOSVE2BITPERM-NEXT:    lsl z4.d, z0.d, #32
+; NOSVE2BITPERM-NEXT:    eortb z2.s, z2.s, z3.s
+; NOSVE2BITPERM-NEXT:    lsl z3.d, z0.d, #32
 ; NOSVE2BITPERM-NEXT:    and z2.d, z2.d, z7.d
-; NOSVE2BITPERM-NEXT:    bsl z4.d, z4.d, z0.d, z2.d
-; NOSVE2BITPERM-NEXT:    lsl z0.d, z4.d, #16
-; NOSVE2BITPERM-NEXT:    bsl z0.d, z0.d, z4.d, z25.d
+; NOSVE2BITPERM-NEXT:    bsl z3.d, z3.d, z0.d, z2.d
+; NOSVE2BITPERM-NEXT:    lsl z0.d, z3.d, #16
+; NOSVE2BITPERM-NEXT:    bsl z0.d, z0.d, z3.d, z25.d
 ; NOSVE2BITPERM-NEXT:    lsl z2.d, z0.d, #8
 ; NOSVE2BITPERM-NEXT:    bsl z2.d, z2.d, z0.d, z24.d
 ; NOSVE2BITPERM-NEXT:    lsl z0.d, z2.d, #4
-; NOSVE2BITPERM-NEXT:    bsl z0.d, z0.d, z2.d, z5.d
+; NOSVE2BITPERM-NEXT:    bsl z0.d, z0.d, z2.d, z4.d
 ; NOSVE2BITPERM-NEXT:    lsl z2.d, z0.d, #2
 ; NOSVE2BITPERM-NEXT:    bsl z2.d, z2.d, z0.d, z6.d
 ; NOSVE2BITPERM-NEXT:    lsl z0.d, z2.d, #1
-; NOSVE2BITPERM-NEXT:    bsl z0.d, z0.d, z2.d, z3.d
+; NOSVE2BITPERM-NEXT:    bsl z0.d, z0.d, z2.d, z5.d
 ; NOSVE2BITPERM-NEXT:    and z0.d, z0.d, z1.d
 ; NOSVE2BITPERM-NEXT:    ret
   %res = call <vscale x 2 x i64> @llvm.pdep.nxv2i64(<vscale x 2 x i64> %val, <vscale x 2 x i64> %mask)

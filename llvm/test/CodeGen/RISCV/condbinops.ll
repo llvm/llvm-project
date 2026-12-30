@@ -390,17 +390,16 @@ define i64 @shl64(i64 %x, i64 %y, i1 %c) {
 ; RV32ZICOND-NEXT:    andi a4, a4, 1
 ; RV32ZICOND-NEXT:    czero.eqz a2, a2, a4
 ; RV32ZICOND-NEXT:    sll a3, a0, a2
-; RV32ZICOND-NEXT:    addi a4, a2, -32
-; RV32ZICOND-NEXT:    not a5, a2
+; RV32ZICOND-NEXT:    not a4, a2
 ; RV32ZICOND-NEXT:    srli a0, a0, 1
 ; RV32ZICOND-NEXT:    sll a1, a1, a2
-; RV32ZICOND-NEXT:    srl a0, a0, a5
-; RV32ZICOND-NEXT:    srli a4, a4, 31
+; RV32ZICOND-NEXT:    srl a0, a0, a4
+; RV32ZICOND-NEXT:    sltiu a2, a2, 32
 ; RV32ZICOND-NEXT:    or a0, a1, a0
-; RV32ZICOND-NEXT:    czero.nez a1, a3, a4
-; RV32ZICOND-NEXT:    czero.eqz a0, a0, a4
+; RV32ZICOND-NEXT:    czero.nez a1, a3, a2
+; RV32ZICOND-NEXT:    czero.eqz a0, a0, a2
 ; RV32ZICOND-NEXT:    or a1, a0, a1
-; RV32ZICOND-NEXT:    czero.eqz a0, a3, a4
+; RV32ZICOND-NEXT:    czero.eqz a0, a3, a2
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: shl64:
@@ -457,9 +456,8 @@ define i64 @ashr64(i64 %x, i64 %y, i1 %c) {
 ; RV32ZICOND-NEXT:    andi a4, a4, 1
 ; RV32ZICOND-NEXT:    czero.eqz a2, a2, a4
 ; RV32ZICOND-NEXT:    sra a3, a1, a2
-; RV32ZICOND-NEXT:    addi a4, a2, -32
+; RV32ZICOND-NEXT:    sltiu a4, a2, 32
 ; RV32ZICOND-NEXT:    not a5, a2
-; RV32ZICOND-NEXT:    srli a4, a4, 31
 ; RV32ZICOND-NEXT:    slli a6, a1, 1
 ; RV32ZICOND-NEXT:    srl a0, a0, a2
 ; RV32ZICOND-NEXT:    sll a2, a6, a5
@@ -527,17 +525,16 @@ define i64 @lshr64(i64 %x, i64 %y, i1 %c) {
 ; RV32ZICOND-NEXT:    andi a4, a4, 1
 ; RV32ZICOND-NEXT:    czero.eqz a2, a2, a4
 ; RV32ZICOND-NEXT:    srl a3, a1, a2
-; RV32ZICOND-NEXT:    addi a4, a2, -32
-; RV32ZICOND-NEXT:    not a5, a2
+; RV32ZICOND-NEXT:    not a4, a2
 ; RV32ZICOND-NEXT:    slli a1, a1, 1
 ; RV32ZICOND-NEXT:    srl a0, a0, a2
-; RV32ZICOND-NEXT:    sll a1, a1, a5
-; RV32ZICOND-NEXT:    srli a4, a4, 31
+; RV32ZICOND-NEXT:    sll a1, a1, a4
+; RV32ZICOND-NEXT:    sltiu a2, a2, 32
 ; RV32ZICOND-NEXT:    or a0, a0, a1
-; RV32ZICOND-NEXT:    czero.nez a1, a3, a4
-; RV32ZICOND-NEXT:    czero.eqz a0, a0, a4
+; RV32ZICOND-NEXT:    czero.nez a1, a3, a2
+; RV32ZICOND-NEXT:    czero.eqz a0, a0, a2
 ; RV32ZICOND-NEXT:    or a0, a0, a1
-; RV32ZICOND-NEXT:    czero.eqz a1, a3, a4
+; RV32ZICOND-NEXT:    czero.eqz a1, a3, a2
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: lshr64:

@@ -27,6 +27,7 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/Analysis/AliasAnalysis.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -1753,6 +1754,12 @@ static bool canRenameMOP(const MachineInstr &MI, const MachineOperand &MOP,
       return TRI->isSuperOrSubRegisterEq(MI.getOperand(0).getReg(),
                                          MOP.getReg());
     }
+
+    // Implicit uses of calls and instruction description are fixed and cannot
+    // be renamed.
+    if (MOP.isImplicit() &&
+        (MI.isCall() || MI.getDesc().hasImplicitUseOfPhysReg(MOP.getReg())))
+      return false;
   }
   return MOP.isImplicit() ||
          (MOP.isRenamable() && !MOP.isEarlyClobber() && !MOP.isTied());
@@ -1960,11 +1967,12 @@ static std::optional<MCPhysReg> findRenameRegForSameLdStRegPair(
     SmallPtrSetImpl<const TargetRegisterClass *> &RequiredClasses,
     const TargetRegisterInfo *TRI) {
   std::optional<MCPhysReg> RenameReg;
-  if (!DebugCounter::shouldExecute(RegRenamingCounter))
+  MachineFunction &MF = *FirstMI.getParent()->getParent();
+  if (!MF.getFunction().getContext().getDebugCounters().shouldExecute(
+          RegRenamingCounter))
     return RenameReg;
 
   auto *RegClass = TRI->getMinimalPhysRegClass(getLdStRegOp(FirstMI).getReg());
-  MachineFunction &MF = *FirstMI.getParent()->getParent();
   if (!RegClass || !MF.getRegInfo().tracksLiveness())
     return RenameReg;
 
@@ -2610,7 +2618,7 @@ MachineBasicBlock::iterator AArch64LoadStoreOpt::findMatchingUpdateInsnForward(
     if (!SuccToVisit)
       break;
     CurMBB = SuccToVisit;
-    MBBI = CurMBB->begin();
+    MBBI = skipDebugInstructionsForward(CurMBB->begin(), CurMBB->end());
   }
 
   return E;
@@ -3326,6 +3334,7 @@ FunctionPass *llvm::createAArch64LoadStoreOptLegacyPass() {
 PreservedAnalyses
 AArch64LoadStoreOptPass::run(MachineFunction &MF,
                              MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   AArch64LoadStoreOpt Impl;
   Impl.AA = &MFAM.getResult<FunctionAnalysisManagerMachineFunctionProxy>(MF)
                  .getManager()

@@ -4,23 +4,27 @@ lldb-dap implements the
 [Debug Adapter Protocol](https://microsoft.github.io/debug-adapter-protocol/specification)
 (DAP). This page specifies what lldb-dap adds to the protocol, such as new requests and additional fields in protocol types.
 
-Conventions:
+## Naming rules
 
-- New requests should be prefixed with `__lldb_`.
-- Added properties on standard messages are prefixed with `$__lldb_` if the field
-  would not make sense for any other debugger (e.g. `$__lldb_version`);
-  otherwise, they use plain names (e.g. `compileUnitId`).
-
+- The `command` field of an extension request must have the `__lldb_` prefix
+  (e.g. `__lldb_moduleSymbols`).
+- The `event` field of an extension event must have the `__lldb_` prefix.
+- An extension field on an official
+  [DAP type](https://microsoft.github.io/debug-adapter-protocol/specification#Types)
+  must have the `$__lldb_` prefix (e.g. `$__lldb_version` on `Capabilities`).
+- A field of an extension type **must not have** a prefix. Extension types are the
+  arguments, response body and event body of an extension request or event,
+  and the types they use (e.g. `startIndex` on `ModuleSymbolsArguments`).
 
 ## Summary
 
 :::{table}
 :width: 100%
 
-| Request | Added in |
-| -------------------------- | --- |
-| [compileUnits](#compileunits-request) | LLDB 11 |
-| [moduleSymbols](#modulesymbols-request) | LLDB 22 |
+| Request                                 | Added in |
+| --------------------------------------- | -------- |
+| [compileUnits](#compileunits-request)   | LLDB 11  |
+| [moduleSymbols](#modulesymbols-request) | LLDB 22  |
 
 :::
 
@@ -37,7 +41,7 @@ and the `id` of a [`Module`](#module).
 
 ```typescript
 interface CompileUnitsRequest extends Request {
-  command: 'compileUnits';
+  command: "compileUnits";
 
   arguments: CompileUnitsArguments;
 }
@@ -75,6 +79,19 @@ interface CompileUnit {
    * The path of the compile unit.
    */
   compileUnitPath: string;
+
+  /**
+   * The language of the compile unit, with its version where known, for
+   * example `c11` or `c++17`. Omitted if the language is unknown.
+   */
+  language?: string;
+
+  /**
+   * True if the compile unit was compiled with optimization, false if it
+   * was unoptimized or unknown. Optional so a debugger can omit it when
+   * unknown, in which case clients should treat it as unknown.
+   */
+  isOptimized?: boolean;
 }
 ```
 
@@ -89,7 +106,7 @@ is true.
 
 ```typescript
 interface ModuleSymbolsRequest extends Request {
-  command: '__lldb_moduleSymbols';
+  command: "__lldb_moduleSymbols";
 
   arguments: ModuleSymbolsArguments;
 }
@@ -122,8 +139,8 @@ interface ModuleSymbolsArguments {
 interface ModuleSymbolsResponse extends Response {
   body: {
     /**
-    * All symbols or range of symbols.
-    */
+     * All symbols or range of symbols.
+     */
     symbols: Symbol[];
   };
 }
@@ -237,7 +254,51 @@ interface ExceptionInfoResponse extends Response {
 }
 ```
 
+## Events with Additional Properties
+
+### Stopped Event
+
+```typescript
+interface StoppedEvent extends Event {
+  body: {
+    /**
+     * The id of the stack frame to focus. It may not be the top frame,
+     * for reasons such as:
+     * - The frame that called `assert`, after an assertion fails.
+     * - The frame of the program rather than of the runtime, after a sanitizer
+     *   report.
+     * - The frame a frame recognizer selects, such as one created by a script.
+     * @format uint64
+     * @since LLDB 24
+     */
+    $__lldb_focusedStackFrameId?: number;
+  };
+}
+```
+
 ## Types with Additional Properties
+
+### FunctionBreakpoint
+
+```typescript
+interface FunctionBreakpoint {
+  /**
+   * The names of the modules to restrict the function lookup to. The lookup is
+   * restricted to all of them.
+   *
+   * A name is a file name or a path. A module that is loaded later and matches
+   * a name is picked up. If no module matches any of the names, the breakpoint
+   * is left unverified.
+   * @since LLDB 24
+   */
+  $__lldb_modules?: string[];
+}
+```
+
+If there are no modules, the lookup is not restricted. The modules cannot be
+updated: a function breakpoint is identified by its function name and its set of
+modules, in any order and ignoring duplicates. A request with a different set of
+modules refers to a different breakpoint.
 
 ### Module
 
@@ -262,6 +323,20 @@ interface StackFrame {
    * @format uint32
    * @since LLDB 24
    */
-  compileUnitId?: number;
+  $__lldb_compileUnitId?: number;
+
+  /**
+   * Language specific data about the frame, as returned by
+   * `SBFrame::GetLanguageSpecificData`, for example `Objective-C runtime
+   * version`. Each language runtime defines its keys and clients must ignore
+   * keys they do not know. Omitted if the runtime reports nothing.
+   */
+  $__lldb_languageSpecificData?: any;
+
+  /**
+   * True if the stack frame is optimized.
+   * @since LLDB 24
+   */
+  $__lldb_isOptimized?: boolean;
 }
 ```

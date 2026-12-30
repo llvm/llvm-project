@@ -10,11 +10,13 @@
 #define LLVM_TOOLS_LLVM_PROGEN_PROFILEGENERATOR_H
 #include "CSPreInliner.h"
 #include "ErrorHandling.h"
+#include "MissingFrameInferrer.h"
 #include "PerfReader.h"
 #include "ProfiledBinary.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/IR/DebugInfoMetadata.h"
+#include "llvm/ProfileData/DataAccessProf.h"
 #include "llvm/ProfileData/SampleProfWriter.h"
 #include <memory>
 #include <unordered_set>
@@ -150,6 +152,7 @@ protected:
 
   // Used by SampleProfileWriter
   SampleProfileMap ProfileMap;
+  std::unique_ptr<memprof::DataAccessProfData> DataAccessProfileData;
 
   const ContextSampleCounterMap *SampleCounters = nullptr;
 };
@@ -182,8 +185,9 @@ private:
   populateBodySamplesWithProbesForAllFunctions(const RangeSample &RangeCounter);
   void populateBoundarySamplesWithProbesForAllFunctions(
       const BranchSample &BranchCounters);
-  void
-  populateTypeSamplesForAllFunctions(const DataAccessSample &DataAccessSamples);
+  void populateTypeSamplesForAllFunctions(
+      const VTableAccessSample &VTableAccessSamples);
+  void populateDataAccessSamples(const DataAccessSample &DataAccessSamples);
   void postProcessProfiles();
   void trimColdProfiles(uint64_t ColdCntThreshold);
   bool collectFunctionsFromLLVMProfile(
@@ -196,7 +200,7 @@ public:
                      const ContextSampleCounterMap *Counters)
       : ProfileGeneratorBase(Binary, Counters){};
   CSProfileGenerator(ProfiledBinary *Binary, SampleProfileMap &Profiles)
-      : ProfileGeneratorBase(Binary), ContextTracker(Profiles, nullptr){};
+      : ProfileGeneratorBase(Binary), ContextTracker(Profiles) {};
   void generateProfile() override;
 
   // Trim the context stack at a given depth.
@@ -370,14 +374,11 @@ private:
   bool collectFunctionsFromLLVMProfile(
       SmallPtrSetImpl<const BinaryFunction *> &ProfiledFunctions) override;
 
-  void initializeMissingFrameInferrer();
-
-  // Given an input `Context`, output `NewContext` with inferred missing tail
-  // call frames.
-  void inferMissingFrames(const SmallVectorImpl<uint64_t> &Context,
-                          SmallVectorImpl<uint64_t> &NewContext);
-
   ContextTrieNode &getRootContext() { return ContextTracker.getRootContext(); };
+
+  // Infer missing frames due to compiler optimizations such as tail call
+  // elimination.
+  std::unique_ptr<MissingFrameInferrer> MissingContextInferrer;
 
   // The container for holding the FunctionSamples used by context trie.
   std::list<FunctionSamples> FSamplesList;

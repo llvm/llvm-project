@@ -187,7 +187,7 @@ static Error writeMemProfRadixTreeBased(
     assert(Version >= memprof::Version4 &&
            "Data access profiles are added starting from v4");
     DataAccessProfOffset = OS.tell();
-    if (Error E = DataAccessProfileData->serialize(OS))
+    if (Error E = DataAccessProfileData->serialize(OS.OS))
       return E;
   }
 

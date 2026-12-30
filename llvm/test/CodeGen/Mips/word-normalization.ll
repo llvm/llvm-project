@@ -298,39 +298,35 @@ define i64 @sum_zext(i64 %x, i64 %y) {
 define i64 @load_sext(ptr %p) {
 ; MIPS3-LABEL: load_sext:
 ; MIPS3:       # %bb.0:
-; MIPS3-NEXT:    lw $2, 0($4)
 ; MIPS3-NEXT:    jr $ra
-; MIPS3-NEXT:    nop
+; MIPS3-NEXT:    lw $2, 0($4)
 ;
 ; MIPS64-LABEL: load_sext:
 ; MIPS64:       # %bb.0:
-; MIPS64-NEXT:    lw $2, 0($4)
 ; MIPS64-NEXT:    jr $ra
-; MIPS64-NEXT:    nop
+; MIPS64-NEXT:    lw $2, 0($4)
 ;
 ; R2-N64-LABEL: load_sext:
 ; R2-N64:       # %bb.0:
-; R2-N64-NEXT:    lw $2, 0($4)
 ; R2-N64-NEXT:    jr $ra
-; R2-N64-NEXT:    nop
+; R2-N64-NEXT:    lw $2, 0($4)
 ;
 ; R2-N32-LABEL: load_sext:
 ; R2-N32:       # %bb.0:
 ; R2-N32-NEXT:    sll $1, $4, 0
-; R2-N32-NEXT:    lw $2, 0($1)
 ; R2-N32-NEXT:    jr $ra
-; R2-N32-NEXT:    nop
+; R2-N32-NEXT:    lw $2, 0($1)
 ;
 ; R6-N64-LABEL: load_sext:
 ; R6-N64:       # %bb.0:
+; R6-N64-NEXT:    jr $ra
 ; R6-N64-NEXT:    lw $2, 0($4)
-; R6-N64-NEXT:    jrc $ra
 ;
 ; R6-N32-LABEL: load_sext:
 ; R6-N32:       # %bb.0:
 ; R6-N32-NEXT:    sll $1, $4, 0
+; R6-N32-NEXT:    jr $ra
 ; R6-N32-NEXT:    lw $2, 0($1)
-; R6-N32-NEXT:    jrc $ra
  %t = load i32, ptr %p, align 4
  %r = sext i32 %t to i64
  ret i64 %r
@@ -339,39 +335,35 @@ define i64 @load_sext(ptr %p) {
 define i64 @load_zext(ptr %p) {
 ; MIPS3-LABEL: load_zext:
 ; MIPS3:       # %bb.0:
-; MIPS3-NEXT:    lwu $2, 0($4)
 ; MIPS3-NEXT:    jr $ra
-; MIPS3-NEXT:    nop
+; MIPS3-NEXT:    lwu $2, 0($4)
 ;
 ; MIPS64-LABEL: load_zext:
 ; MIPS64:       # %bb.0:
-; MIPS64-NEXT:    lwu $2, 0($4)
 ; MIPS64-NEXT:    jr $ra
-; MIPS64-NEXT:    nop
+; MIPS64-NEXT:    lwu $2, 0($4)
 ;
 ; R2-N64-LABEL: load_zext:
 ; R2-N64:       # %bb.0:
-; R2-N64-NEXT:    lwu $2, 0($4)
 ; R2-N64-NEXT:    jr $ra
-; R2-N64-NEXT:    nop
+; R2-N64-NEXT:    lwu $2, 0($4)
 ;
 ; R2-N32-LABEL: load_zext:
 ; R2-N32:       # %bb.0:
 ; R2-N32-NEXT:    sll $1, $4, 0
-; R2-N32-NEXT:    lwu $2, 0($1)
 ; R2-N32-NEXT:    jr $ra
-; R2-N32-NEXT:    nop
+; R2-N32-NEXT:    lwu $2, 0($1)
 ;
 ; R6-N64-LABEL: load_zext:
 ; R6-N64:       # %bb.0:
+; R6-N64-NEXT:    jr $ra
 ; R6-N64-NEXT:    lwu $2, 0($4)
-; R6-N64-NEXT:    jrc $ra
 ;
 ; R6-N32-LABEL: load_zext:
 ; R6-N32:       # %bb.0:
 ; R6-N32-NEXT:    sll $1, $4, 0
+; R6-N32-NEXT:    jr $ra
 ; R6-N32-NEXT:    lwu $2, 0($1)
-; R6-N32-NEXT:    jrc $ra
  %t = load i32, ptr %p, align 4
  %r = zext i32 %t to i64
  ret i64 %r
@@ -711,8 +703,8 @@ define i64 @zext_call(i64 %x) {
 ; R6-N64-NEXT:    .cfi_def_cfa_offset 16
 ; R6-N64-NEXT:    sd $ra, 8($sp) # 8-byte Folded Spill
 ; R6-N64-NEXT:    .cfi_offset 31, -8
-; R6-N64-NEXT:    jal zeroext_argument
 ; R6-N64-NEXT:    dext $4, $4, 0, 32
+; R6-N64-NEXT:    balc zeroext_argument
 ; R6-N64-NEXT:    ld $ra, 8($sp) # 8-byte Folded Reload
 ; R6-N64-NEXT:    jr $ra
 ; R6-N64-NEXT:    daddiu $sp, $sp, 16
@@ -723,8 +715,8 @@ define i64 @zext_call(i64 %x) {
 ; R6-N32-NEXT:    .cfi_def_cfa_offset 16
 ; R6-N32-NEXT:    sd $ra, 8($sp) # 8-byte Folded Spill
 ; R6-N32-NEXT:    .cfi_offset 31, -8
-; R6-N32-NEXT:    jal zeroext_argument
 ; R6-N32-NEXT:    dext $4, $4, 0, 32
+; R6-N32-NEXT:    balc zeroext_argument
 ; R6-N32-NEXT:    ld $ra, 8($sp) # 8-byte Folded Reload
 ; R6-N32-NEXT:    jr $ra
 ; R6-N32-NEXT:    addiu $sp, $sp, 16
@@ -939,8 +931,8 @@ define i64 @zeroext_clear_call(i64 %x) {
 ; R6-N64-NEXT:    .cfi_def_cfa_offset 16
 ; R6-N64-NEXT:    sd $ra, 8($sp) # 8-byte Folded Spill
 ; R6-N64-NEXT:    .cfi_offset 31, -8
-; R6-N64-NEXT:    jal zeroext_clear
 ; R6-N64-NEXT:    dext $4, $4, 0, 32
+; R6-N64-NEXT:    balc zeroext_clear
 ; R6-N64-NEXT:    ld $ra, 8($sp) # 8-byte Folded Reload
 ; R6-N64-NEXT:    jr $ra
 ; R6-N64-NEXT:    daddiu $sp, $sp, 16
@@ -951,8 +943,8 @@ define i64 @zeroext_clear_call(i64 %x) {
 ; R6-N32-NEXT:    .cfi_def_cfa_offset 16
 ; R6-N32-NEXT:    sd $ra, 8($sp) # 8-byte Folded Spill
 ; R6-N32-NEXT:    .cfi_offset 31, -8
-; R6-N32-NEXT:    jal zeroext_clear
 ; R6-N32-NEXT:    dext $4, $4, 0, 32
+; R6-N32-NEXT:    balc zeroext_clear
 ; R6-N32-NEXT:    ld $ra, 8($sp) # 8-byte Folded Reload
 ; R6-N32-NEXT:    jr $ra
 ; R6-N32-NEXT:    addiu $sp, $sp, 16
@@ -1022,8 +1014,8 @@ define i64 @zeroext_or_call(i64 %x) {
 ; R6-N64-NEXT:    .cfi_def_cfa_offset 16
 ; R6-N64-NEXT:    sd $ra, 8($sp) # 8-byte Folded Spill
 ; R6-N64-NEXT:    .cfi_offset 31, -8
-; R6-N64-NEXT:    jal zeroext_or
 ; R6-N64-NEXT:    dext $4, $4, 0, 32
+; R6-N64-NEXT:    balc zeroext_or
 ; R6-N64-NEXT:    ld $ra, 8($sp) # 8-byte Folded Reload
 ; R6-N64-NEXT:    jr $ra
 ; R6-N64-NEXT:    daddiu $sp, $sp, 16
@@ -1034,8 +1026,8 @@ define i64 @zeroext_or_call(i64 %x) {
 ; R6-N32-NEXT:    .cfi_def_cfa_offset 16
 ; R6-N32-NEXT:    sd $ra, 8($sp) # 8-byte Folded Spill
 ; R6-N32-NEXT:    .cfi_offset 31, -8
-; R6-N32-NEXT:    jal zeroext_or
 ; R6-N32-NEXT:    dext $4, $4, 0, 32
+; R6-N32-NEXT:    balc zeroext_or
 ; R6-N32-NEXT:    ld $ra, 8($sp) # 8-byte Folded Reload
 ; R6-N32-NEXT:    jr $ra
 ; R6-N32-NEXT:    addiu $sp, $sp, 16

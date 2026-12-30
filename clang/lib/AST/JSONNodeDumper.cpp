@@ -750,14 +750,14 @@ void JSONNodeDumper::VisitVectorType(const VectorType *VT) {
   case VectorKind::SveFixedLengthPredicate:
     JOS.attribute("vectorKind", "fixed-length sve predicate vector");
     break;
-  case VectorKind::RVVFixedLengthData:
-    JOS.attribute("vectorKind", "fixed-length rvv data vector");
-    break;
-  case VectorKind::RVVFixedLengthMask:
-  case VectorKind::RVVFixedLengthMask_1:
-  case VectorKind::RVVFixedLengthMask_2:
-  case VectorKind::RVVFixedLengthMask_4:
-    JOS.attribute("vectorKind", "fixed-length rvv mask vector");
+  default:
+    assert(isRVVFixedLengthVectorKind(VT->getVectorKind()) &&
+           "unexpected vector kind");
+    JOS.attribute("vectorKind",
+                  (isRVVFixedLengthMaskVectorKind(VT->getVectorKind())
+                       ? "fixed-length rvv mask vector ratio "
+                       : "fixed-length rvv data vector lmul ") +
+                      getRVVFixedLengthString(VT->getVectorKind()).str());
     break;
   }
 }
@@ -1750,7 +1750,7 @@ void JSONNodeDumper::VisitLabelStmt(const LabelStmt *LS) {
 }
 
 void JSONNodeDumper::VisitLoopControlStmt(const LoopControlStmt *LS) {
-  if (LS->hasLabelTarget())
+  if (LS->isNamed())
     JOS.attribute("targetLabelDeclId",
                   createPointerRepresentation(LS->getLabelDecl()));
 }
@@ -1944,9 +1944,18 @@ void JSONNodeDumper::visitVerbatimLineComment(
 llvm::json::Object JSONNodeDumper::createFPOptions(FPOptionsOverride FPO) {
   llvm::json::Object Ret;
 #define FP_OPTION(NAME, TYPE, WIDTH, PREVIOUS)                                 \
-  if (FPO.has##NAME##Override())                                               \
+  if (FPO.has##NAME##Override() &&                                             \
+      FPOptions::NAME##Mask != FPOptions::FPAccuracyMask)                      \
     Ret.try_emplace(#NAME, static_cast<unsigned>(FPO.get##NAME##Override()));
 #include "clang/Basic/FPOptions.def"
+  if (FPO.hasFPAccuracyOverride()) {
+    if (std::optional<float> ULPs =
+            FPOptions::decodeFPAccuracy(FPO.getFPAccuracyOverride()))
+      Ret.try_emplace("FPAccuracy", *ULPs);
+    else
+      Ret.try_emplace("FPAccuracy", "default");
+  }
+
   return Ret;
 }
 

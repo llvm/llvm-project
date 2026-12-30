@@ -8,10 +8,10 @@ add_integration_test(
     mtx_test.cpp
   DEPENDS
     libc.include.threads
-    libc.src.errno.errno
     libc.src.threads.mtx_destroy
     libc.src.threads.mtx_init
     libc.src.threads.mtx_lock
+    libc.src.threads.mtx_timedlock
     libc.src.threads.mtx_trylock
     libc.src.threads.mtx_unlock
     libc.src.threads.thrd_create
@@ -44,7 +44,6 @@ add_integration_test(
     thrd_test.cpp
   DEPENDS
     libc.include.threads
-    libc.src.errno.errno
     libc.src.threads.thrd_create
     libc.src.threads.thrd_join
 )
@@ -96,6 +95,8 @@ add_integration_test(
     libc.src.threads.thrd_create
     libc.src.threads.thrd_join
     libc.src.__support.CPP.atomic
+    libc.src.__support.threads.callonce
+    libc.test.integration.src.__support.threads.thread_test_support
 )
 
 add_integration_test(

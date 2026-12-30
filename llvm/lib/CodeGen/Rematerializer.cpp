@@ -18,7 +18,6 @@
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/CodeGen/LiveIntervals.h"
-#include "llvm/CodeGen/LiveRangeEdit.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineOperand.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
@@ -83,7 +82,7 @@ RegisterIdx Rematerializer::rematerializeToRegion(RegisterIdx RootIdx,
   // If there are no users in the region, rematerialize the register at the very
   // end of the region.
   MachineBasicBlock::iterator InsertPos =
-      FirstMI ? FirstMI : Regions[UseRegion].second;
+      FirstMI ? FirstMI : Regions[UseRegion].Bounds.second;
   RegisterIdx NewRegIdx =
       rematerializeToPos(RootIdx, UseRegion, InsertPos, DRI);
   transferRegionUsers(RootIdx, NewRegIdx, UseRegion);
@@ -121,7 +120,7 @@ Rematerializer::rematerializeToPos(RegisterIdx RootIdx, unsigned UseRegion,
 
 void Rematerializer::transferUser(RegisterIdx FromRegIdx, RegisterIdx ToRegIdx,
                                   unsigned UserRegion, MachineInstr &UserMI) {
-  transferUserImpl(FromRegIdx, ToRegIdx, UserMI);
+  transferUserImpl(FromRegIdx, ToRegIdx, UserRegion, UserMI);
 
   Regs[ToRegIdx].addUser(&UserMI, UserRegion);
   extendToNewUsers(ToRegIdx, &UserMI);
@@ -141,7 +140,7 @@ void Rematerializer::transferRegionUsers(RegisterIdx FromRegIdx,
   const SmallDenseSet<MachineInstr *, 4> &RegionUsers = UsesIt->getSecond();
   SmallVector<MachineInstr *, 4> NewUsers;
   for (MachineInstr *UserMI : RegionUsers) {
-    transferUserImpl(FromRegIdx, ToRegIdx, *UserMI);
+    transferUserImpl(FromRegIdx, ToRegIdx, UseRegion, *UserMI);
     NewUsers.push_back(UserMI);
   }
 
@@ -158,7 +157,7 @@ void Rematerializer::transferAllUsers(RegisterIdx FromRegIdx,
   SmallVector<MachineInstr *, 4> NewUsers;
   for (const auto &[UseRegion, RegionUsers] : FromReg.Uses) {
     for (MachineInstr *UserMI : RegionUsers) {
-      transferUserImpl(FromRegIdx, ToRegIdx, *UserMI);
+      transferUserImpl(FromRegIdx, ToRegIdx, UseRegion, *UserMI);
       NewUsers.push_back(UserMI);
     }
     Regs[ToRegIdx].addUsers(RegionUsers, UseRegion);
@@ -170,12 +169,13 @@ void Rematerializer::transferAllUsers(RegisterIdx FromRegIdx,
 }
 
 void Rematerializer::transferUserImpl(RegisterIdx FromRegIdx,
-                                      RegisterIdx ToRegIdx,
+                                      RegisterIdx ToRegIdx, unsigned UseRegion,
                                       MachineInstr &UserMI) {
   assert(FromRegIdx != ToRegIdx && "identical registers");
   assert(getOriginOrSelf(FromRegIdx) == getOriginOrSelf(ToRegIdx) &&
          "unrelated registers");
 
+  noteUserWillBeTransferred(FromRegIdx, ToRegIdx, UseRegion, UserMI);
   LLVM_DEBUG(dbgs() << "User transfer from " << printID(FromRegIdx) << " to "
                     << printID(ToRegIdx) << ": " << printUser(&UserMI) << '\n');
 
@@ -327,96 +327,14 @@ void Rematerializer::deleteReg(RegisterIdx RootIdx) {
       }
     }
     for (const auto &[Reg, Mask] : getUnrematableDeps(DeletedRegIdx)) {
-      if (ShrinkUnrematRegs.insert(Reg).second)
-        shrinkToUsesUnremat(Reg);
-    }
-  }
-}
-
-void Rematerializer::DeadDefDelegate::LRE_WillEraseInstruction(
-    MachineInstr *MI) {
-  RegisterIdx RegIdx = Remater.getDefRegIdx(*MI);
-  if (RegIdx == Rematerializer::NoReg) {
-    // This is an unrematerializable register.
-    Remater.noteMIWillBeDeleted(*MI);
-    LLVM_DEBUG(dbgs() << "** About to delete dead definition: " << *MI);
-
-    // Do a linear scan through regions to figure out which one the about to be
-    // deleted unrematerializable MI is a part of. This is expensive but should
-    // happen extremely rarely.
-    //
-    // FIXME: the rematerializer should stop tracking regions and operate on a
-    // machine basic block-basis. This would simplify this and a lot of the
-    // tracking elsewhere.
-    MachineBasicBlock::iterator It = MI->getIterator();
-    const LiveIntervals &LIS = Remater.LIS;
-    SlotIndex MISlot = LIS.getInstructionIndex(*MI);
-    unsigned MIRegion = ~0U;
-    for (auto [RegionIdx, Bounds] : enumerate(Remater.Regions)) {
-      auto &[RegionBegin, RegionEnd] = Bounds;
-      MachineBasicBlock::iterator FirstMI =
-          skipDebugInstructionsForward(RegionBegin, RegionEnd);
-      if (FirstMI == RegionEnd) {
-        // The MI cannot be in an empty region.
-        continue;
-      }
-
-      if (LIS.getInstructionIndex(*FirstMI) <= MISlot) {
-        // FistMI exists inside the region so this is guaranteed to point to a
-        // non-debug MI.
-        MachineBasicBlock::iterator LastMI =
-            skipDebugInstructionsBackward(std::prev(RegionEnd), RegionBegin);
-        if (LIS.getInstructionIndex(*LastMI) < MISlot)
-          continue;
-
-        // We have found the region the MI is a part of.
-        MIRegion = RegionIdx;
-        if (RegionBegin == It)
-          ++RegionBegin;
-        break;
+      if (ShrinkUnrematRegs.insert(Reg).second) {
+        LIS.shrinkToUses(&LIS.getInterval(Reg));
+        assert(ConnectedVNInfoEqClasses(LIS).Classify(LIS.getInterval(Reg)) ==
+                   1 &&
+               "interval was split");
       }
     }
-
-    // All rematerializable registers that this MI uses must be notified.
-    SmallDenseSet<Register, 2> UsedRegs;
-    for (const MachineOperand &MO : MI->all_uses()) {
-      Register Reg = MO.getReg();
-      if (Reg.isVirtual() && !UsedRegs.insert(Reg).second)
-        continue;
-      auto RematRegUse = Remater.RegToIdx.find(Reg);
-      if (RematRegUse == Remater.RegToIdx.end())
-        continue;
-      assert(MIRegion != ~0U && "remat user cannot be outside regions");
-      Remater.Regs[RematRegUse->second].eraseUser(MI, MIRegion);
-    }
-    return;
   }
-  // This is a rematerializable register.
-
-  // All rematerializable dependencies must be notified.
-  Reg &DeleteReg = Remater.Regs[RegIdx];
-  for (RegisterIdx DepRegIdx : DeleteReg.Dependencies)
-    Remater.Regs[DepRegIdx].tryEraseUser(MI, DeleteReg.DefRegion);
-
-  // The constraint that no other register reads any intermediate value of a
-  // register defined over multiple MI implies that the live range editor will
-  // either not touch or fully delete rematerializable registers i.e., if this
-  // is called for any defining instruction of a rematerializable register, this
-  // will be called for every definition of the register. Furthermore, def/use
-  // order between defining instructions ensures this will be called from last
-  // definition to first definition. When the last definition / first MI
-  // deletion happens, we want to reflect the deletion in our internal
-  // data-structures and notify any rematerializer listener.
-  if (!DeleteReg.isAlive())
-    return;
-  assert(DeleteReg.getLastDef() == MI && "last def should be deleted first");
-  assert(DeleteReg.Uses.empty() && "register should no longer have uses");
-
-  // The live-reange editor will delete all defining instructions from the MIR
-  // as well as the register's live-range, so we just need to clear out the defs
-  // vector.
-  Remater.preDeletion(RegIdx);
-  DeleteReg.Defs.clear();
 }
 
 void Rematerializer::preDeletion(RegisterIdx DeleteRegIdx) {
@@ -428,12 +346,13 @@ void Rematerializer::preDeletion(RegisterIdx DeleteRegIdx) {
   // Update region boundary if necessary. It is not possible for the deleted
   // instruction to be the upper region boundary since we don't ever consider
   // them rematerializable.
-  MachineBasicBlock::iterator &RegionBegin = Regions[DeleteReg.DefRegion].first;
+  auto [Begin, _] = Regions[DeleteReg.DefRegion].Bounds;
   for (MachineInstr *DefMI : DeleteReg.Defs) {
-    if (RegionBegin != DefMI)
+    if (Begin != DefMI)
       break;
-    ++RegionBegin;
+    ++Begin;
   }
+  changeRegionBegin(DeleteReg.DefRegion, Begin);
 
   if (isOriginalRegister(DeleteRegIdx))
     return;
@@ -447,68 +366,59 @@ void Rematerializer::preDeletion(RegisterIdx DeleteRegIdx) {
     Rematerializations.erase(OriginIdx);
 }
 
-Rematerializer::Rematerializer(MachineFunction &MF,
-                               SmallVectorImpl<RegionBoundaries> &Regions,
-                               LiveIntervals &LIS)
-    : Regions(Regions), MRI(MF.getRegInfo()), LIS(LIS),
-      TII(*MF.getSubtarget().getInstrInfo()), TRI(TII.getRegisterInfo()) {
-#ifdef EXPENSIVE_CHECKS
-  // Check that regions are valid.
-  DenseSet<MachineInstr *> SeenMIs;
-  for (const auto &[RegionBegin, RegionEnd] : Regions) {
-    assert(RegionBegin != RegionEnd && "empty region");
-    for (auto MI = RegionBegin; MI != RegionEnd; ++MI) {
-      bool IsNewMI = SeenMIs.insert(&*MI).second;
-      assert(IsNewMI && "overlapping regions");
-      assert(!MI->isTerminator() && "terminator in region");
-    }
-    if (RegionEnd != RegionBegin->getParent()->end()) {
-      bool IsNewMI = SeenMIs.insert(&*RegionEnd).second;
-      assert(IsNewMI && "overlapping regions (upper bound)");
-    }
-  }
-#endif
-}
-
 bool Rematerializer::analyze() {
   Regs.clear();
   UnrematableDeps.clear();
   Origins.clear();
   Rematerializations.clear();
-  RegionMBB.clear();
   RegToIdx.clear();
   if (Regions.empty())
     return false;
 
-  /// Maps all MIs to their parent region. Region terminators are considered
-  /// part of the region they terminate.
+  /// Maps all MIs to their parent region.
   DenseMap<MachineInstr *, unsigned> MIRegion;
+  /// Maps basic blocks to the regions they contain.
+  DenseMap<const MachineBasicBlock *,
+           SmallVector<std::pair<unsigned, SlotIndex>, 4>>
+      RegionsPerMBB;
 
   // Initialize MI to containing region mapping.
-  RegionMBB.reserve(Regions.size());
-  for (unsigned I = 0, E = Regions.size(); I < E; ++I) {
-    RegionBoundaries Region = Regions[I];
-    assert(Region.first != Region.second && "empty cannot be region");
-    for (auto MI = Region.first; MI != Region.second; ++MI) {
-      assert(!MIRegion.contains(&*MI) && "regions should not intersect");
-      MIRegion.insert({&*MI, I});
+  for (const auto &[RegionIdx, Region] : enumerate(Regions)) {
+    auto [MI, End] = Region.Bounds;
+    MI = skipDebugInstructionsForward(MI, End);
+    assert(MI != End && "empty region");
+    MachineBasicBlock *MBB = MI->getParent();
+    Regions[RegionIdx].MBB = MBB;
+    RegionsPerMBB[MBB].push_back({RegionIdx, LIS.getInstructionIndex(*MI)});
+    for (; MI != End; ++MI) {
+      if (MI->isDebugInstr())
+        continue;
+      assert(!MI->isTerminator() && "no terminator allowed in region");
+      if (!MIRegion.insert({&*MI, RegionIdx}).second)
+        llvm_unreachable("overlapping regions");
     }
-    MachineBasicBlock &MBB = *Region.first->getParent();
-    RegionMBB.push_back(&MBB);
+  }
 
-    // A terminator instruction is considered part of the region it terminates.
-    if (Region.second != MBB.end()) {
-      MachineInstr *RegionTerm = &*Region.second;
-      assert(!MIRegion.contains(RegionTerm) && "regions should not intersect");
-      MIRegion.insert({RegionTerm, I});
+  // Determine region ordering within blocks.
+  for (auto &[MBB, RegionIndices] : RegionsPerMBB) {
+    sort(RegionIndices, [&](const std::pair<unsigned, SlotIndex> &LHS,
+                            const std::pair<unsigned, SlotIndex> &RHS) {
+      return LHS.second < RHS.second;
+    });
+    unsigned PrevIdx = RegionIndices.front().first;
+    for (const auto &[RegionIdx, _] : drop_begin(RegionIndices)) {
+      Regions[RegionIdx].Prev = PrevIdx;
+      PrevIdx = RegionIdx;
     }
   }
 
   const unsigned NumVirtRegs = MRI.getNumVirtRegs();
-  BitVector SeenRegs(NumVirtRegs);
+  BitVector SeenRegs(NumVirtRegs), ValidUnrematDeps(NumVirtRegs),
+      InvalidUnrematRegs(NumVirtRegs);
   for (unsigned I = 0, E = NumVirtRegs; I != E; ++I) {
     if (!SeenRegs[I])
-      addRegIfRematerializable(I, MIRegion, SeenRegs);
+      addRegIfRematerializable(I, MIRegion, SeenRegs, ValidUnrematDeps,
+                               InvalidUnrematRegs);
   }
   assert(Regs.size() == UnrematableDeps.size());
 
@@ -521,7 +431,8 @@ bool Rematerializer::analyze() {
 
 void Rematerializer::addRegIfRematerializable(
     unsigned VirtRegIdx, const DenseMap<MachineInstr *, unsigned> &MIRegion,
-    BitVector &SeenRegs) {
+    BitVector &SeenRegs, BitVector &ValidUnrematDeps,
+    BitVector &InvalidUnrematDeps) {
   assert(!SeenRegs[VirtRegIdx] && "register already seen");
   Register DefReg = Register::index2VirtReg(VirtRegIdx);
   SeenRegs.set(VirtRegIdx);
@@ -610,10 +521,13 @@ void Rematerializer::addRegIfRematerializable(
         continue;
       unsigned DepRegIdx = DepReg.virtRegIndex();
       if (!SeenRegs[DepRegIdx])
-        addRegIfRematerializable(DepRegIdx, MIRegion, SeenRegs);
+        addRegIfRematerializable(DepRegIdx, MIRegion, SeenRegs,
+                                 ValidUnrematDeps, InvalidUnrematDeps);
       if (auto DepIt = RegToIdx.find(DepReg); DepIt != RegToIdx.end()) {
         RematDeps.insert(DepIt->second);
       } else {
+        if (InvalidUnrematDeps.test(DepRegIdx))
+          return;
         LaneBitmask &CurrentMask =
             UnrematDeps.try_emplace(DepReg, LaneBitmask::getNone())
                 .first->second;
@@ -638,11 +552,112 @@ void Rematerializer::addRegIfRematerializable(
     }
   }
 
+  // Unrematerializable dependencies might have unread definitions. These can
+  // become dead after rematerializations and force the rematerializer to remove
+  // them, which can cascade to other registers and create many hard-to-track
+  // edge cases. All unread definitions must be given fresh registers before
+  // rematerialization to ensure this cannot happen. When that is not possible,
+  // the register is not rematerializable.
+  struct RegWithUnreadValues {
+    Register UnrematReg;
+    SmallVector<MachineInstr *, 1> UnreadDefs;
+    explicit RegWithUnreadValues(Register Reg) : UnrematReg(Reg) {}
+  };
+  SmallVector<RegWithUnreadValues, 2> SanitizeDeps;
+  for (const auto &[UnrematReg, _] : UnrematDeps) {
+    const unsigned VirtRegIdx = UnrematReg.virtRegIndex();
+    if (ValidUnrematDeps.test(VirtRegIdx))
+      continue;
+
+    RegWithUnreadValues Dep(UnrematReg);
+    if (!canRenameUnreadDefs(UnrematReg, Dep.UnreadDefs)) {
+      // Some unread values cannot be removed.
+      InvalidUnrematDeps.set(VirtRegIdx);
+      return;
+    }
+    if (Dep.UnreadDefs.empty()) {
+      // No value of the register is unread.
+      ValidUnrematDeps.set(VirtRegIdx);
+      continue;
+    }
+    SanitizeDeps.push_back(Dep);
+  }
+  for (const auto &[UnrematReg, DeadDefs] : SanitizeDeps) {
+    ValidUnrematDeps.set(UnrematReg.virtRegIndex());
+    // Move each definition that is never read to its own fresh register, where
+    // it is a dead definition.
+    for (MachineInstr *DefMI : DeadDefs) {
+      Register NewReg = MRI.cloneVirtualRegister(UnrematReg);
+      for (MachineOperand &MO : DefMI->all_defs()) {
+        if (MO.getReg() != UnrematReg)
+          continue;
+        MO.setReg(NewReg);
+        if (MO.getSubReg())
+          MO.setIsUndef();
+        MO.setIsDead();
+      }
+      LIS.createAndComputeVirtRegInterval(NewReg);
+      LLVM_DEBUG(dbgs() << "Moved unread definition of "
+                        << printReg(UnrematReg, &TRI, 0, &MRI) << " to "
+                        << printReg(NewReg, &TRI, 0, &MRI) << ": " << *DefMI);
+    }
+
+    // Recompute the register's interval to remove values of renamed
+    // definitions.
+    LIS.removeInterval(UnrematReg);
+    LIS.createAndComputeVirtRegInterval(UnrematReg);
+    assert(ConnectedVNInfoEqClasses(LIS).Classify(
+               LIS.getInterval(UnrematReg)) == 1 &&
+           "interval was split");
+  }
+
   // The register is rematerializable.
   RematReg.Dependencies = RematDeps.takeVector();
   RegToIdx.insert({DefReg, Regs.size()});
   Regs.push_back(RematReg);
   UnrematableDeps.push_back(UnrematDeps.takeVector());
+}
+
+bool Rematerializer::canRenameUnreadDefs(
+    Register Reg, SmallVector<MachineInstr *, 1> &UnreadDefs) const {
+  // A value that no instruction reads can only exist alongside other values,
+  // otherwise the register would not be read at all. Such values are only
+  // identifiable through sub-ranges.
+  LiveInterval &LI = LIS.getInterval(Reg);
+  if (!LI.hasSubRanges() || LI.getNumValNums() < 2)
+    return true;
+
+  // Sub-ranges precisely track liveness of each lane, whereas the main range
+  // may still consider a value live even though no lane of the register is
+  // live right after its definition. This happens when a later sub-register
+  // definition is marked undef without the main range being shrunk. Such
+  // values are never read, but any shrinking of the main range would reveal
+  // their definitions as dead.
+  for (const VNInfo *VNI : LI.valnos) {
+    if (VNI->isUnused())
+      continue;
+    SlotIndex LiveIdx = VNI->isPHIDef() ? VNI->def : VNI->def.getDeadSlot();
+    if (any_of(LI.subranges(), [&](const LiveInterval::SubRange &SR) {
+          return SR.liveAt(LiveIdx);
+        }))
+      continue;
+    // Unread PHI values have no definition to rename. The values they join
+    // may only be connected through them, so removing them could split the
+    // interval.
+    if (VNI->isPHIDef())
+      return false;
+
+    MachineInstr *DefMI = LIS.getInstructionFromIndex(VNI->def);
+    assert(!is_contained(UnreadDefs, DefMI) && "duplicate def");
+    // Renaming a tied definition would rename the tied use too, changing the
+    // read value.
+    for (const MachineOperand &MO : DefMI->all_defs()) {
+      if (MO.getReg() == Reg && MO.isTied())
+        return false;
+    }
+    UnreadDefs.push_back(DefMI);
+  }
+  return true;
 }
 
 bool Rematerializer::isMIRematerializable(const MachineInstr &MI) const {
@@ -700,11 +715,11 @@ Rematerializer::rematerializeReg(RegisterIdx RegIdx, unsigned UseRegion,
   // register.
   Register NewDefReg = MRI.cloneVirtualRegister(FromReg.getDefReg());
   for (const MachineInstr *DefMI : FromReg.Defs) {
-    TII.reMaterialize(*RegionMBB[UseRegion], InsertPos, NewDefReg, 0, *DefMI);
+    TII.reMaterialize(*Regions[UseRegion].MBB, InsertPos, NewDefReg, 0, *DefMI);
     NewReg.Defs.push_back(&*std::prev(InsertPos));
   }
   RegToIdx.insert({NewDefReg, NewRegIdx});
-  postRematerialization(RegIdx, NewRegIdx);
+  postRematerialization(RegIdx, NewRegIdx, InsertPos);
 
   noteRegCreated(NewRegIdx);
   LLVM_DEBUG(dbgs() << "** Rematerialized " << printID(RegIdx) << " as "
@@ -720,36 +735,56 @@ void Rematerializer::recreateReg(
   assert(!getReg(RegIdx).isAlive() && "register is still alive");
   Reg &OriginReg = Regs[RegIdx];
 
-  // Re-establish the link between origin and rematerialization if necessary.
-  const bool RecreateOriginalReg = isOriginalRegister(RegIdx);
-  if (!RecreateOriginalReg)
-    Rematerializations[getOriginOf(RegIdx)].insert(RegIdx);
-
   // Rematerialize from one of the existing rematerializations or from the
   // origin. We expect at least one to exist, otherwise it would mean the value
   // held by the original register is no longer available anywhere in the MF.
-  RegisterIdx ModelRegIdx;
-  if (RecreateOriginalReg) {
-    assert(Rematerializations.contains(RegIdx) && "expected remats");
-    ModelRegIdx = *Rematerializations.at(RegIdx).begin();
-  } else {
-    assert(getReg(getOriginOf(RegIdx)).isAlive() && "expected alive origin");
-    ModelRegIdx = getOriginOf(RegIdx);
-  }
+  auto Remats = Rematerializations.find(getOriginOrSelf(RegIdx));
+  RegisterIdx ModelRegIdx = Remats == Rematerializations.end()
+                                ? getOriginOf(RegIdx)
+                                : *Remats->getSecond().begin();
   const Reg &ModelReg = getReg(ModelRegIdx);
+  assert(ModelReg.isAlive() && "register should still exist");
+
+  // Re-establish the link between origin and rematerialization if necessary. Do
+  // after finding a model register otherwise we might incorrectly pick the
+  // register we are re-creating.
+  if (isRematerializedRegister(RegIdx))
+    Rematerializations[getOriginOf(RegIdx)].insert(RegIdx);
 
   for (auto [DefMI, InsertPos] : zip_equal(ModelReg.Defs, Positions)) {
-    TII.reMaterialize(*RegionMBB[OriginReg.DefRegion], InsertPos, DefReg, 0,
+    TII.reMaterialize(*Regions[OriginReg.DefRegion].MBB, InsertPos, DefReg, 0,
                       *DefMI);
     OriginReg.Defs.push_back(&*std::prev(InsertPos));
   }
-  postRematerialization(ModelRegIdx, RegIdx);
+  postRematerialization(ModelRegIdx, RegIdx, Positions.front());
   LLVM_DEBUG(dbgs() << "** Recreated " << printID(RegIdx) << " as "
                     << printRematReg(RegIdx) << '\n');
 }
 
-void Rematerializer::postRematerialization(RegisterIdx ModelRegIdx,
-                                           RegisterIdx RematRegIdx) {
+unsigned
+Rematerializer::changeRegionBegin(unsigned RegionIdx,
+                                  MachineBasicBlock::iterator NewBound) {
+  auto &[Begin, _] = Regions[RegionIdx].Bounds;
+  for (unsigned PrevIdx = Regions[RegionIdx].Prev;
+       PrevIdx != RematRegion::NoRegion;) {
+    auto &[PrevBegin, PrevEnd] = Regions[PrevIdx].Bounds;
+    if (PrevEnd != Begin)
+      break;
+    RegionIdx = PrevIdx;
+    bool WasEmpty = PrevBegin == PrevEnd;
+    PrevEnd = NewBound;
+    if (!WasEmpty)
+      break;
+    PrevBegin = NewBound;
+    PrevIdx = Regions[PrevIdx].Prev;
+  }
+  Begin = NewBound;
+  return RegionIdx;
+}
+
+void Rematerializer::postRematerialization(
+    RegisterIdx ModelRegIdx, RegisterIdx RematRegIdx,
+    MachineBasicBlock::iterator InsertPos) {
   Reg &ModelReg = Regs[ModelRegIdx], &RematReg = Regs[RematRegIdx];
 
   SlotIndex UseIdx;
@@ -763,11 +798,9 @@ void Rematerializer::postRematerialization(RegisterIdx ModelRegIdx,
 
   // The start of the new register's region may have changed.
   MachineInstr &FirstDefMI = *RematReg.getFirstDef();
-  auto &[RegionBegin, RegionEnd] = Regions[RematReg.DefRegion];
-  if (RegionBegin == RegionEnd ||
-      (!RegionBegin->isDebugInstr() && LIS.getInstructionIndex(*RegionBegin) >
-                                           LIS.getInstructionIndex(FirstDefMI)))
-    RegionBegin = FirstDefMI.getIterator();
+  const auto &[Begin, End] = Regions[RematReg.DefRegion].Bounds;
+  if (Begin == InsertPos)
+    changeRegionBegin(RematReg.DefRegion, FirstDefMI.getIterator());
 
   // Replace dependencies as needed in the rematerialized MI. All dependencies
   // of the latter gain a new user.
@@ -909,31 +942,6 @@ void Rematerializer::shrinkToUses(RegisterIdx RegIdx) {
   LIS.shrinkToUses(&LI);
 }
 
-void Rematerializer::shrinkToUsesUnremat(Register Reg) {
-  LiveInterval &LI = LIS.getInterval(Reg);
-  LLVM_DEBUG(dbgs() << "Shrinking interval of unrematerializable register "
-                    << LI << '\n');
-
-  SmallVector<MachineInstr *, 2> DeadDefs;
-  if (!LIS.shrinkToUses(&LI, &DeadDefs)) {
-    assert(DeadDefs.empty() && "expected no dead def");
-    return;
-  }
-
-  // This should be a very rare occurence, but shrinking an unrematerializable
-  // register could create dead defs.
-  if (DeadDefs.empty())
-    return;
-
-  // The live-range editor delegate will take care of reflecting the
-  // elimination of all dead definitions in the rematerializer.
-  SmallVector<Register, 4> NewRegs;
-  DeadDefDelegate DeadDefDeleg(*this);
-  MachineFunction &MF = *DeadDefs.front()->getParent()->getParent();
-  LiveRangeEdit(nullptr, NewRegs, MF, LIS, nullptr, &DeadDefDeleg)
-      .eliminateDeadDefs(DeadDefs);
-}
-
 std::pair<MachineInstr *, MachineInstr *>
 Rematerializer::Reg::getRegionUseBounds(unsigned UseRegion,
                                         const LiveIntervals &LIS) const {
@@ -1042,22 +1050,23 @@ Printable Rematerializer::printRematReg(RegisterIdx RegIdx, bool SkipRegions,
         // First display all regions in which the register is live-through and
         // not used.
         bool First = true;
-        for (const auto &[I, Bounds] : enumerate(Regions)) {
+        for (const auto &[I, Region] : enumerate(Regions)) {
           if (PrintReg.Uses.contains(I))
             continue;
           // The register must be live at the live-ins and live-outs of the
           // region.
+          const auto &[Begin, End] = Region.Bounds;
           MachineBasicBlock::iterator LiveIn =
-              skipDebugInstructionsForward(Bounds.first, Bounds.second);
-          if (LiveIn == Bounds.second) {
+              skipDebugInstructionsForward(Begin, End);
+          if (LiveIn == End) {
             // The region has no non-debug instructions, it's hard to assess
             // whether the register is live across it without an index.
             continue;
           }
           // LiveIn is inside the range and a non-debug instruction so we know
           // this will also point to a non-debug instruction within the region.
-          MachineBasicBlock::iterator LiveOut = skipDebugInstructionsBackward(
-              std::prev(Bounds.second), Bounds.first);
+          MachineBasicBlock::iterator LiveOut =
+              skipDebugInstructionsBackward(std::prev(End), Begin);
           if (LI.liveAt(LIS.getInstructionIndex(*LiveIn)) &&
               LI.liveAt(LIS.getInstructionIndex(*LiveOut).getDeadSlot())) {
             OS << (First ? " - " : ",") << I;
@@ -1117,82 +1126,45 @@ Printable Rematerializer::printUser(const MachineInstr *MI,
   });
 }
 
-void Rollbacker::rematerializerNoteRegCreated(const Rematerializer &Remater,
-                                              RegisterIdx RegIdx) {
-  if (RollingBack)
-    return;
-  assert(Remater.isRematerializedRegister(RegIdx) && "only remats are created");
-  Rematerializations[Remater.getOriginOf(RegIdx)].insert(RegIdx);
-}
-
 void Rollbacker::rematerializerNoteRegWillBeDeleted(
     const Rematerializer &Remater, RegisterIdx RegIdx) {
   if (RollingBack)
     return;
+  Events.push_back(Event::Deletion);
 
   const Rematerializer::Reg &Reg = Remater.getReg(RegIdx);
   MachineBasicBlock *ParentMBB = Reg.getFirstDef()->getParent();
   MachineBasicBlock::iterator LastValidPos;
 
-  auto GetNextValidPosAfterDef =
-      [&](unsigned DefIdx) -> MachineBasicBlock::iterator {
-    const MachineInstr *NextDef =
-        DefIdx + 1 < Reg.Defs.size() ? Reg.Defs[DefIdx + 1] : nullptr;
-    MachineBasicBlock::iterator ValidPos =
-        std::next(Reg.Defs[DefIdx]->getIterator());
-
-    while (ValidPos != ParentMBB->end()) {
-      // When there are no valid insert positions between the current and next
-      // definition of the register about to be deleted, the first valid insert
-      // position for the current definition is the same as for the next
-      // definition.
-      const MachineInstr &CandMI = *ValidPos;
-      if (NextDef && &CandMI == NextDef)
-        return LastValidPos;
-      if (!isRollbackableMI(CandMI, Remater))
-        break;
-
-      // Move to the next candidate position.
-      ValidPos = std::next(ValidPos);
-    }
-
-    LastValidPos = ValidPos;
-    return ValidPos;
-  };
-
-  if (Remater.isRematerializedRegister(RegIdx)) {
-    // Rematerializations will not be re-created. Previously deleted registers
-    // that reference this register's defining instructions as their re-creation
-    // position should instead be re-created at a valid position after the
-    // deleted MIs.
-    for (unsigned I = Reg.Defs.size(); I > 0; --I)
-      invalidatePosition(Reg.Defs[I - 1], GetNextValidPosAfterDef(I - 1));
-    return;
-  }
-
-  // Original registers can be re-created. Add a re-creation position for each
-  // definition of the rematerializable register.
+  // All deleted registers, original or rematerialized, are re-created on
+  // rollback. Add a re-creation position for each definition of the register.
   DeadRegs.push_back(DeadReg(RegIdx, Remater));
   for (unsigned I = Reg.Defs.size(); I > 0; --I) {
-    const InsertBeforePos InsertPos =
-        makePos(GetNextValidPosAfterDef(I - 1), ParentMBB);
-    PosToIdx[InsertPos].insert(Positions.size());
-    Positions.push_back(InsertPos);
+    MachineInstr *DefMI = Reg.Defs[I - 1];
+    MachineBasicBlock::iterator ValidPos = std::next(DefMI->getIterator());
+
+    // When the register's next definition (if it exists) directly follows this
+    // one, use the former's own re-creation position.
+    if (ValidPos != ParentMBB->end() && I < Reg.Defs.size() &&
+        &*ValidPos == Reg.Defs[I]) {
+      ValidPos = LastValidPos;
+    } else {
+      LastValidPos = ValidPos;
+    }
+    InsertBeforePos RecreatePos = ValidPos == ParentMBB->end()
+                                      ? InsertBeforePos(ParentMBB)
+                                      : InsertBeforePos(&*ValidPos);
+    DeadDefs.push_back({DefMI, RecreatePos});
   }
 }
 
-void Rollbacker::rematerializerNoteMIWillBeDeleted(
-    const Rematerializer &Remater, MachineInstr &MI) {
+void Rollbacker::rematerializerNoteUserWillBeTransferred(
+    const Rematerializer &Remater, RegisterIdx FromRegIdx, RegisterIdx ToRegIdx,
+    unsigned UseRegion, MachineInstr &UseMI) {
   if (RollingBack)
     return;
-
-  // Previously deleted registers that reference this MI as their re-creation
-  // position should instead be re-created at a valid position after it.
-  MachineBasicBlock *ParentMBB = MI.getParent();
-  MachineBasicBlock::iterator ValidPos = std::next(MI.getIterator());
-  while (ValidPos != ParentMBB->end() && isRollbackableMI(*ValidPos, Remater))
-    ValidPos = std::next(ValidPos);
-  invalidatePosition(&MI, ValidPos);
+  Events.push_back(Event::Transfer);
+  Transfers.push_back({FromRegIdx, ToRegIdx, UseRegion, &UseMI});
 }
 
 void Rollbacker::rollback(Rematerializer &Remater) {
@@ -1201,90 +1173,67 @@ void Rollbacker::rollback(Rematerializer &Remater) {
   // As we re-create registers, map deleted definitions to re-created ones. This
   // allows to replace invalid re-creation positions that reference deleted
   // definitions to valid new positions while restoring original MI order.
-  DenseMap<MachineInstr *, MachineInstr *> Replacements;
-  unsigned PositionIndex = Positions.size();
+  DenseMap<MachineInstr *, MachineInstr *> RecreatedDefs;
+  unsigned DeadRegIdx = DeadRegs.size(), PositionIdx = DeadDefs.size(),
+           TransferIdx = Transfers.size();
 
-  // Re-create deleted registers in reverse order of deletion. Related registers
-  // are deleted in reverse def-use order so this ensures we re-create registers
-  // in def-use order. This also ensures that re-creation positions that became
-  // invalid due to later MI deletions can be corrected as we go.
-  for (const DeadReg &Reg : reverse(DeadRegs)) {
-    if (Remater.isPermanentlyDead(Reg.Idx)) {
-      // It is possible the register was permanently deleted as a consequence of
-      // dead-def elimination.
-      Rematerializations.erase(Reg.Idx);
-      PositionIndex -= Reg.Defs.size();
-      continue;
-    }
-    assert(!Remater.getReg(Reg.Idx).isAlive() && "register should be dead");
+  // Undo all recorded events in reverse order, so that each event is undone in
+  // the same MIR state as right after it happened. Recorded re-creation
+  // positions and transferred users are therefore always valid once mapped
+  // through RecreatedDefs. Related registers are deleted in reverse def-use
+  // order so this re-creates registers in def-use order. Rematerializations
+  // created while recording are deleted when their last user is transferred
+  // back.
+  for (const Event &E : reverse(Events)) {
+    switch (E) {
+    case Event::Deletion: {
+      const DeadReg &Reg = DeadRegs[--DeadRegIdx];
+      const Rematerializer::Reg &RecreateReg = Remater.getReg(Reg.Idx);
+      assert(!RecreateReg.isAlive() && "register should be dead");
 
-    // Determine re-creation positions for all the deleted register's defs.
-    SmallVector<MachineBasicBlock::iterator, 1> InsertPositions;
-    for (unsigned I = 0, E = Reg.Defs.size(); I < E; ++I) {
-      InsertBeforePos Pos = Positions[--PositionIndex];
-      if (auto *MBB = dyn_cast<MachineBasicBlock *>(Pos)) {
-        InsertPositions.push_back(MBB->end());
-      } else {
-        auto *MI = cast<MachineInstr *>(Pos);
-        MachineInstr *InsertBeforeMI = Replacements.lookup_or(MI, MI);
-        InsertPositions.push_back(InsertBeforeMI->getIterator());
+      // Determine re-creation positions for all the deleted register's defs and
+      // re-create the register.
+      SmallVector<MachineBasicBlock::iterator, 4> InsertPositions;
+      SmallVector<MachineInstr *, 4> OldDefs;
+      for (unsigned _ : seq(Reg.NumDefs)) {
+        const auto &[OldDef, InsertPos] = DeadDefs[--PositionIdx];
+        OldDefs.push_back(OldDef);
+        if (auto *MBB = dyn_cast<MachineBasicBlock *>(InsertPos)) {
+          InsertPositions.push_back(MBB->end());
+        } else {
+          MachineInstr *MI = cast<MachineInstr *>(InsertPos);
+          MI = RecreatedDefs.lookup_or(MI, MI);
+          InsertPositions.push_back(MI->getIterator());
+        }
       }
+      Remater.recreateReg(Reg.Idx, InsertPositions, Reg.DefReg);
+
+      // MachineInstr addresses are recycled, so the same address may have
+      // been deleted multiple times while recording. Since events are undone
+      // in reverse order, when a position or user recorded at some point is
+      // looked up, the entry for its address comes from the first deletion of
+      // that address after that point, i.e., from the deletion of the
+      // instruction that was at that address when the position or user was
+      // recorded.
+      for (const auto &[OldDef, NewDef] : zip_equal(OldDefs, RecreateReg.Defs))
+        RecreatedDefs[OldDef] = NewDef;
+      break;
     }
-
-    Remater.recreateReg(Reg.Idx, InsertPositions, Reg.DefReg);
-
-    const Rematerializer::Reg &RecreateReg = Remater.getReg(Reg.Idx);
-    for (const auto [OldDef, NewDef] : zip_equal(Reg.Defs, RecreateReg.Defs)) {
-      assert(!Replacements.contains(OldDef) && "duplicate deleted MI");
-      Replacements[OldDef] = NewDef;
+    case Event::Transfer: {
+      const auto &[FromRegIdx, ToRegIdx, UseRegion, UseMI] =
+          Transfers[--TransferIdx];
+      // Transfer in the other direction. Both registers are guaranteed to
+      // exist: they were either never deleted or were re-created already.
+      Remater.transferUser(ToRegIdx, FromRegIdx, UseRegion,
+                           *RecreatedDefs.lookup_or(UseMI, UseMI));
+      break;
     }
-  }
-
-  // Rollback rematerializations.
-  for (const auto &[RegIdx, RematsOf] : Rematerializations) {
-    for (RegisterIdx RematRegIdx : RematsOf) {
-      // It is possible that rematerializations were deleted. Their users would
-      // have been transfered to some other rematerialization so we can safely
-      // ignore them. Original registers that were deleted were just re-created
-      // so we do not need to check for that.
-      if (Remater.getReg(RematRegIdx).isAlive())
-        Remater.transferAllUsers(RematRegIdx, RegIdx);
     }
   }
 
   DeadRegs.clear();
-  Positions.clear();
-  PosToIdx.clear();
-  Rematerializations.clear();
+  Transfers.clear();
+  Events.clear();
+  DeadDefs.clear();
   RollingBack = false;
-}
-
-bool Rollbacker::isRollbackableMI(const MachineInstr &MI,
-                                  const Rematerializer &Remater) const {
-  RegisterIdx RegIdx = Remater.getDefRegIdx(MI);
-  if (RegIdx == Rematerializer::NoReg ||
-      !Remater.isRematerializedRegister(RegIdx))
-    return false;
-  // It is possible that the MI defines a rematerializable register that was not
-  // recorded if the rollbacker was attached to the rematerializer after the
-  // rematerialization happened. In such cases the MI won't be rolled back.
-  auto RematsOf = Rematerializations.find(Remater.getOriginOf(RegIdx));
-  if (RematsOf == Rematerializations.end())
-    return false;
-  return RematsOf->getSecond().contains(RegIdx);
-}
-
-void Rollbacker::invalidatePosition(MachineInstr *MI,
-                                    MachineBasicBlock::iterator It) {
-  const InsertBeforePos MIPos = InsertBeforePos(MI),
-                        NewPos = makePos(It, MI->getParent());
-  auto MIIndices = PosToIdx.find(MIPos);
-  if (MIIndices == PosToIdx.end())
-    return;
-  const SmallDenseSet<unsigned, 1> &InvalIndices = MIIndices->getSecond();
-  assert(!InvalIndices.empty() && "no index hold position");
-  for (unsigned I : InvalIndices)
-    Positions[I] = NewPos;
-  PosToIdx.try_emplace(NewPos).first->getSecond().insert_range(InvalIndices);
-  PosToIdx.erase(MIPos);
 }

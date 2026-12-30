@@ -82,7 +82,7 @@ define i8 @sdiv_i8(i8 %a, i8 %b) {
 ; LA32S-TRAP-NEXT:    ext.w.b $a1, $a1
 ; LA32S-TRAP-NEXT:    ext.w.b $a0, $a0
 ; LA32S-TRAP-NEXT:    div.w $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB1_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB1_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB1_2: # %entry
@@ -93,7 +93,7 @@ define i8 @sdiv_i8(i8 %a, i8 %b) {
 ; LA64-TRAP-NEXT:    ext.w.b $a1, $a1
 ; LA64-TRAP-NEXT:    ext.w.b $a0, $a0
 ; LA64-TRAP-NEXT:    div.d $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB1_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB1_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB1_2: # %entry
@@ -145,7 +145,7 @@ define i16 @sdiv_i16(i16 %a, i16 %b) {
 ; LA32S-TRAP-NEXT:    ext.w.h $a1, $a1
 ; LA32S-TRAP-NEXT:    ext.w.h $a0, $a0
 ; LA32S-TRAP-NEXT:    div.w $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB2_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB2_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB2_2: # %entry
@@ -156,7 +156,7 @@ define i16 @sdiv_i16(i16 %a, i16 %b) {
 ; LA64-TRAP-NEXT:    ext.w.h $a1, $a1
 ; LA64-TRAP-NEXT:    ext.w.h $a0, $a0
 ; LA64-TRAP-NEXT:    div.d $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB2_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB2_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB2_2: # %entry
@@ -196,7 +196,7 @@ define i32 @sdiv_i32(i32 %a, i32 %b) {
 ; LA32S-TRAP-LABEL: sdiv_i32:
 ; LA32S-TRAP:       # %bb.0: # %entry
 ; LA32S-TRAP-NEXT:    div.w $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB3_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB3_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB3_2: # %entry
@@ -207,7 +207,7 @@ define i32 @sdiv_i32(i32 %a, i32 %b) {
 ; LA64-TRAP-NEXT:    addi.w $a1, $a1, 0
 ; LA64-TRAP-NEXT:    addi.w $a0, $a0, 0
 ; LA64-TRAP-NEXT:    div.w $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB3_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB3_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB3_2: # %entry
@@ -245,7 +245,7 @@ define i32 @sdiv_ui32_si32_si32(i32 signext %a, i32 signext %b) {
 ; LA32S-TRAP-LABEL: sdiv_ui32_si32_si32:
 ; LA32S-TRAP:       # %bb.0: # %entry
 ; LA32S-TRAP-NEXT:    div.w $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB4_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB4_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB4_2: # %entry
@@ -254,7 +254,7 @@ define i32 @sdiv_ui32_si32_si32(i32 signext %a, i32 signext %b) {
 ; LA64-TRAP-LABEL: sdiv_ui32_si32_si32:
 ; LA64-TRAP:       # %bb.0: # %entry
 ; LA64-TRAP-NEXT:    div.w $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB4_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB4_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB4_2: # %entry
@@ -294,7 +294,7 @@ define signext i32 @sdiv_si32_ui32_ui32(i32 %a, i32 %b) {
 ; LA32S-TRAP-LABEL: sdiv_si32_ui32_ui32:
 ; LA32S-TRAP:       # %bb.0: # %entry
 ; LA32S-TRAP-NEXT:    div.w $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB5_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB5_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB5_2: # %entry
@@ -305,7 +305,7 @@ define signext i32 @sdiv_si32_ui32_ui32(i32 %a, i32 %b) {
 ; LA64-TRAP-NEXT:    addi.w $a1, $a1, 0
 ; LA64-TRAP-NEXT:    addi.w $a0, $a0, 0
 ; LA64-TRAP-NEXT:    div.w $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB5_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB5_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB5_2: # %entry
@@ -343,7 +343,7 @@ define signext i32 @sdiv_si32_si32_si32(i32 signext %a, i32 signext %b) {
 ; LA32S-TRAP-LABEL: sdiv_si32_si32_si32:
 ; LA32S-TRAP:       # %bb.0: # %entry
 ; LA32S-TRAP-NEXT:    div.w $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB6_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB6_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB6_2: # %entry
@@ -352,7 +352,7 @@ define signext i32 @sdiv_si32_si32_si32(i32 signext %a, i32 signext %b) {
 ; LA64-TRAP-LABEL: sdiv_si32_si32_si32:
 ; LA64-TRAP:       # %bb.0: # %entry
 ; LA64-TRAP-NEXT:    div.w $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB6_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB6_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB6_2: # %entry
@@ -415,7 +415,7 @@ define i64 @sdiv_i64(i64 %a, i64 %b) {
 ; LA64-TRAP-LABEL: sdiv_i64:
 ; LA64-TRAP:       # %bb.0: # %entry
 ; LA64-TRAP-NEXT:    div.d $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB7_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB7_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB7_2: # %entry
@@ -492,7 +492,7 @@ define i8 @udiv_i8(i8 %a, i8 %b) {
 ; LA32S-TRAP-NEXT:    andi $a1, $a1, 255
 ; LA32S-TRAP-NEXT:    andi $a0, $a0, 255
 ; LA32S-TRAP-NEXT:    div.wu $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB9_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB9_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB9_2: # %entry
@@ -503,7 +503,7 @@ define i8 @udiv_i8(i8 %a, i8 %b) {
 ; LA64-TRAP-NEXT:    andi $a1, $a1, 255
 ; LA64-TRAP-NEXT:    andi $a0, $a0, 255
 ; LA64-TRAP-NEXT:    div.du $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB9_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB9_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB9_2: # %entry
@@ -555,7 +555,7 @@ define i16 @udiv_i16(i16 %a, i16 %b) {
 ; LA32S-TRAP-NEXT:    bstrpick.w $a1, $a1, 15, 0
 ; LA32S-TRAP-NEXT:    bstrpick.w $a0, $a0, 15, 0
 ; LA32S-TRAP-NEXT:    div.wu $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB10_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB10_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB10_2: # %entry
@@ -566,7 +566,7 @@ define i16 @udiv_i16(i16 %a, i16 %b) {
 ; LA64-TRAP-NEXT:    bstrpick.d $a1, $a1, 15, 0
 ; LA64-TRAP-NEXT:    bstrpick.d $a0, $a0, 15, 0
 ; LA64-TRAP-NEXT:    div.du $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB10_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB10_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB10_2: # %entry
@@ -606,7 +606,7 @@ define i32 @udiv_i32(i32 %a, i32 %b) {
 ; LA32S-TRAP-LABEL: udiv_i32:
 ; LA32S-TRAP:       # %bb.0: # %entry
 ; LA32S-TRAP-NEXT:    div.wu $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB11_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB11_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB11_2: # %entry
@@ -617,7 +617,7 @@ define i32 @udiv_i32(i32 %a, i32 %b) {
 ; LA64-TRAP-NEXT:    addi.w $a1, $a1, 0
 ; LA64-TRAP-NEXT:    addi.w $a0, $a0, 0
 ; LA64-TRAP-NEXT:    div.wu $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB11_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB11_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB11_2: # %entry
@@ -655,7 +655,7 @@ define i32 @udiv_ui32_si32_si32(i32 signext %a, i32 signext %b) {
 ; LA32S-TRAP-LABEL: udiv_ui32_si32_si32:
 ; LA32S-TRAP:       # %bb.0: # %entry
 ; LA32S-TRAP-NEXT:    div.wu $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB12_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB12_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB12_2: # %entry
@@ -664,7 +664,7 @@ define i32 @udiv_ui32_si32_si32(i32 signext %a, i32 signext %b) {
 ; LA64-TRAP-LABEL: udiv_ui32_si32_si32:
 ; LA64-TRAP:       # %bb.0: # %entry
 ; LA64-TRAP-NEXT:    div.wu $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB12_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB12_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB12_2: # %entry
@@ -704,7 +704,7 @@ define signext i32 @udiv_si32_ui32_ui32(i32 %a, i32 %b) {
 ; LA32S-TRAP-LABEL: udiv_si32_ui32_ui32:
 ; LA32S-TRAP:       # %bb.0: # %entry
 ; LA32S-TRAP-NEXT:    div.wu $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB13_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB13_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB13_2: # %entry
@@ -715,7 +715,7 @@ define signext i32 @udiv_si32_ui32_ui32(i32 %a, i32 %b) {
 ; LA64-TRAP-NEXT:    addi.w $a1, $a1, 0
 ; LA64-TRAP-NEXT:    addi.w $a0, $a0, 0
 ; LA64-TRAP-NEXT:    div.wu $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB13_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB13_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB13_2: # %entry
@@ -753,7 +753,7 @@ define signext i32 @udiv_si32_si32_si32(i32 signext %a, i32 signext %b) {
 ; LA32S-TRAP-LABEL: udiv_si32_si32_si32:
 ; LA32S-TRAP:       # %bb.0: # %entry
 ; LA32S-TRAP-NEXT:    div.wu $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB14_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB14_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB14_2: # %entry
@@ -762,7 +762,7 @@ define signext i32 @udiv_si32_si32_si32(i32 signext %a, i32 signext %b) {
 ; LA64-TRAP-LABEL: udiv_si32_si32_si32:
 ; LA64-TRAP:       # %bb.0: # %entry
 ; LA64-TRAP-NEXT:    div.wu $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB14_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB14_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB14_2: # %entry
@@ -825,7 +825,7 @@ define i64 @udiv_i64(i64 %a, i64 %b) {
 ; LA64-TRAP-LABEL: udiv_i64:
 ; LA64-TRAP:       # %bb.0: # %entry
 ; LA64-TRAP-NEXT:    div.du $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB15_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB15_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB15_2: # %entry
@@ -912,7 +912,7 @@ define i8 @srem_i8(i8 %a, i8 %b) {
 ; LA32S-TRAP-NEXT:    ext.w.b $a1, $a1
 ; LA32S-TRAP-NEXT:    ext.w.b $a0, $a0
 ; LA32S-TRAP-NEXT:    mod.w $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB17_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB17_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB17_2: # %entry
@@ -923,7 +923,7 @@ define i8 @srem_i8(i8 %a, i8 %b) {
 ; LA64-TRAP-NEXT:    ext.w.b $a1, $a1
 ; LA64-TRAP-NEXT:    ext.w.b $a0, $a0
 ; LA64-TRAP-NEXT:    mod.d $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB17_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB17_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB17_2: # %entry
@@ -975,7 +975,7 @@ define i16 @srem_i16(i16 %a, i16 %b) {
 ; LA32S-TRAP-NEXT:    ext.w.h $a1, $a1
 ; LA32S-TRAP-NEXT:    ext.w.h $a0, $a0
 ; LA32S-TRAP-NEXT:    mod.w $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB18_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB18_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB18_2: # %entry
@@ -986,7 +986,7 @@ define i16 @srem_i16(i16 %a, i16 %b) {
 ; LA64-TRAP-NEXT:    ext.w.h $a1, $a1
 ; LA64-TRAP-NEXT:    ext.w.h $a0, $a0
 ; LA64-TRAP-NEXT:    mod.d $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB18_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB18_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB18_2: # %entry
@@ -1026,7 +1026,7 @@ define i32 @srem_i32(i32 %a, i32 %b) {
 ; LA32S-TRAP-LABEL: srem_i32:
 ; LA32S-TRAP:       # %bb.0: # %entry
 ; LA32S-TRAP-NEXT:    mod.w $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB19_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB19_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB19_2: # %entry
@@ -1037,7 +1037,7 @@ define i32 @srem_i32(i32 %a, i32 %b) {
 ; LA64-TRAP-NEXT:    addi.w $a1, $a1, 0
 ; LA64-TRAP-NEXT:    addi.w $a0, $a0, 0
 ; LA64-TRAP-NEXT:    mod.w $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB19_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB19_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB19_2: # %entry
@@ -1075,7 +1075,7 @@ define i32 @srem_ui32_si32_si32(i32 signext %a, i32 signext %b) {
 ; LA32S-TRAP-LABEL: srem_ui32_si32_si32:
 ; LA32S-TRAP:       # %bb.0: # %entry
 ; LA32S-TRAP-NEXT:    mod.w $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB20_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB20_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB20_2: # %entry
@@ -1084,7 +1084,7 @@ define i32 @srem_ui32_si32_si32(i32 signext %a, i32 signext %b) {
 ; LA64-TRAP-LABEL: srem_ui32_si32_si32:
 ; LA64-TRAP:       # %bb.0: # %entry
 ; LA64-TRAP-NEXT:    mod.w $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB20_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB20_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB20_2: # %entry
@@ -1124,7 +1124,7 @@ define signext i32 @srem_si32_ui32_ui32(i32 %a, i32 %b) {
 ; LA32S-TRAP-LABEL: srem_si32_ui32_ui32:
 ; LA32S-TRAP:       # %bb.0: # %entry
 ; LA32S-TRAP-NEXT:    mod.w $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB21_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB21_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB21_2: # %entry
@@ -1135,7 +1135,7 @@ define signext i32 @srem_si32_ui32_ui32(i32 %a, i32 %b) {
 ; LA64-TRAP-NEXT:    addi.w $a1, $a1, 0
 ; LA64-TRAP-NEXT:    addi.w $a0, $a0, 0
 ; LA64-TRAP-NEXT:    mod.w $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB21_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB21_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB21_2: # %entry
@@ -1173,7 +1173,7 @@ define signext i32 @srem_si32_si32_si32(i32 signext %a, i32 signext %b) {
 ; LA32S-TRAP-LABEL: srem_si32_si32_si32:
 ; LA32S-TRAP:       # %bb.0: # %entry
 ; LA32S-TRAP-NEXT:    mod.w $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB22_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB22_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB22_2: # %entry
@@ -1182,7 +1182,7 @@ define signext i32 @srem_si32_si32_si32(i32 signext %a, i32 signext %b) {
 ; LA64-TRAP-LABEL: srem_si32_si32_si32:
 ; LA64-TRAP:       # %bb.0: # %entry
 ; LA64-TRAP-NEXT:    mod.w $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB22_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB22_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB22_2: # %entry
@@ -1245,7 +1245,7 @@ define i64 @srem_i64(i64 %a, i64 %b) {
 ; LA64-TRAP-LABEL: srem_i64:
 ; LA64-TRAP:       # %bb.0: # %entry
 ; LA64-TRAP-NEXT:    mod.d $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB23_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB23_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB23_2: # %entry
@@ -1328,7 +1328,7 @@ define i8 @urem_i8(i8 %a, i8 %b) {
 ; LA32S-TRAP-NEXT:    andi $a1, $a1, 255
 ; LA32S-TRAP-NEXT:    andi $a0, $a0, 255
 ; LA32S-TRAP-NEXT:    mod.wu $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB25_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB25_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB25_2: # %entry
@@ -1339,7 +1339,7 @@ define i8 @urem_i8(i8 %a, i8 %b) {
 ; LA64-TRAP-NEXT:    andi $a1, $a1, 255
 ; LA64-TRAP-NEXT:    andi $a0, $a0, 255
 ; LA64-TRAP-NEXT:    mod.du $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB25_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB25_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB25_2: # %entry
@@ -1391,7 +1391,7 @@ define i16 @urem_i16(i16 %a, i16 %b) {
 ; LA32S-TRAP-NEXT:    bstrpick.w $a1, $a1, 15, 0
 ; LA32S-TRAP-NEXT:    bstrpick.w $a0, $a0, 15, 0
 ; LA32S-TRAP-NEXT:    mod.wu $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB26_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB26_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB26_2: # %entry
@@ -1402,7 +1402,7 @@ define i16 @urem_i16(i16 %a, i16 %b) {
 ; LA64-TRAP-NEXT:    bstrpick.d $a1, $a1, 15, 0
 ; LA64-TRAP-NEXT:    bstrpick.d $a0, $a0, 15, 0
 ; LA64-TRAP-NEXT:    mod.du $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB26_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB26_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB26_2: # %entry
@@ -1442,7 +1442,7 @@ define i32 @urem_i32(i32 %a, i32 %b) {
 ; LA32S-TRAP-LABEL: urem_i32:
 ; LA32S-TRAP:       # %bb.0: # %entry
 ; LA32S-TRAP-NEXT:    mod.wu $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB27_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB27_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB27_2: # %entry
@@ -1453,7 +1453,7 @@ define i32 @urem_i32(i32 %a, i32 %b) {
 ; LA64-TRAP-NEXT:    addi.w $a1, $a1, 0
 ; LA64-TRAP-NEXT:    addi.w $a0, $a0, 0
 ; LA64-TRAP-NEXT:    mod.wu $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB27_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB27_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB27_2: # %entry
@@ -1491,7 +1491,7 @@ define i32 @urem_ui32_si32_si32(i32 signext %a, i32 signext %b) {
 ; LA32S-TRAP-LABEL: urem_ui32_si32_si32:
 ; LA32S-TRAP:       # %bb.0: # %entry
 ; LA32S-TRAP-NEXT:    mod.wu $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB28_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB28_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB28_2: # %entry
@@ -1500,7 +1500,7 @@ define i32 @urem_ui32_si32_si32(i32 signext %a, i32 signext %b) {
 ; LA64-TRAP-LABEL: urem_ui32_si32_si32:
 ; LA64-TRAP:       # %bb.0: # %entry
 ; LA64-TRAP-NEXT:    mod.wu $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB28_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB28_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB28_2: # %entry
@@ -1540,7 +1540,7 @@ define signext i32 @urem_si32_ui32_ui32(i32 %a, i32 %b) {
 ; LA32S-TRAP-LABEL: urem_si32_ui32_ui32:
 ; LA32S-TRAP:       # %bb.0: # %entry
 ; LA32S-TRAP-NEXT:    mod.wu $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB29_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB29_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB29_2: # %entry
@@ -1551,7 +1551,7 @@ define signext i32 @urem_si32_ui32_ui32(i32 %a, i32 %b) {
 ; LA64-TRAP-NEXT:    addi.w $a1, $a1, 0
 ; LA64-TRAP-NEXT:    addi.w $a0, $a0, 0
 ; LA64-TRAP-NEXT:    mod.wu $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB29_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB29_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB29_2: # %entry
@@ -1589,7 +1589,7 @@ define signext i32 @urem_si32_si32_si32(i32 signext %a, i32 signext %b) {
 ; LA32S-TRAP-LABEL: urem_si32_si32_si32:
 ; LA32S-TRAP:       # %bb.0: # %entry
 ; LA32S-TRAP-NEXT:    mod.wu $a0, $a0, $a1
-; LA32S-TRAP-NEXT:    bne $a1, $zero, .LBB30_2
+; LA32S-TRAP-NEXT:    bnez $a1, .LBB30_2
 ; LA32S-TRAP-NEXT:  # %bb.1: # %entry
 ; LA32S-TRAP-NEXT:    break 7
 ; LA32S-TRAP-NEXT:  .LBB30_2: # %entry
@@ -1598,7 +1598,7 @@ define signext i32 @urem_si32_si32_si32(i32 signext %a, i32 signext %b) {
 ; LA64-TRAP-LABEL: urem_si32_si32_si32:
 ; LA64-TRAP:       # %bb.0: # %entry
 ; LA64-TRAP-NEXT:    mod.wu $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB30_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB30_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB30_2: # %entry
@@ -1661,7 +1661,7 @@ define i64 @urem_i64(i64 %a, i64 %b) {
 ; LA64-TRAP-LABEL: urem_i64:
 ; LA64-TRAP:       # %bb.0: # %entry
 ; LA64-TRAP-NEXT:    mod.du $a0, $a0, $a1
-; LA64-TRAP-NEXT:    bne $a1, $zero, .LBB31_2
+; LA64-TRAP-NEXT:    bnez $a1, .LBB31_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB31_2: # %entry
@@ -1751,7 +1751,7 @@ define signext i32 @pr107414(i32 signext %x) {
 ; LA64-TRAP-NEXT:    ori $a1, $a1, 3337
 ; LA64-TRAP-NEXT:    lu32i.d $a1, 0
 ; LA64-TRAP-NEXT:    div.d $a1, $a1, $a0
-; LA64-TRAP-NEXT:    bne $a0, $zero, .LBB32_2
+; LA64-TRAP-NEXT:    bnez $a0, .LBB32_2
 ; LA64-TRAP-NEXT:  # %bb.1: # %entry
 ; LA64-TRAP-NEXT:    break 7
 ; LA64-TRAP-NEXT:  .LBB32_2: # %entry

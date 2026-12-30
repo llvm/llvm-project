@@ -66,7 +66,8 @@ struct ForwardDominanceIterator {
     // relationship.
     auto it = region.empty()
                   ? llvm::make_range(llvm::df_end(null), llvm::df_end(null))
-                  : llvm::depth_first(&region.front());
+                  : llvm::make_range(llvm::df_begin(&region.front()),
+                                     llvm::df_end(&region.front()));
 
     // Walk API expects Block references instead of pointers.
     return llvm::make_pointee_range(it);
