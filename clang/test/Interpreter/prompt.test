@@ -1,0 +1,35 @@
+# REQUIRES: system-linux
+# RUN: %python %s %if libedit && !libedit-prompt-esc %{plain%} %else %{styled%} \
+# RUN:   clang-repl -history-file=%t.hist
+
+import os
+import subprocess
+import sys
+
+
+def prompts(no_color):
+    env = dict(os.environ, TERM="xterm", NO_COLOR=no_color)
+    master, slave = os.openpty()
+    try:
+        # Enter a continuation line, then quit without compiling any code.
+        os.write(master, b"\\\n%quit\n")
+        subprocess.run(sys.argv[2:], stdin=slave, stdout=slave, env=env, check=True)
+        return os.read(master, 4096)
+    finally:
+        os.close(master)
+        os.close(slave)
+
+
+plain = prompts("1")
+assert b"clang-repl> " in plain and b"clang-repl...   " in plain, plain
+assert b"\033[2m" not in plain, plain
+
+default = prompts("")
+if sys.argv[1] == "plain":
+    # Older libedit cannot exclude escape sequences from the prompt width.
+    assert default == plain, default
+else:
+    assert b"\033[2mclang-repl>" in default, default
+    assert b"\033[2mclang-repl..." in default, default
+    assert default.count(b"\033[0m") == 2, default
+    assert b"\001" not in default, default

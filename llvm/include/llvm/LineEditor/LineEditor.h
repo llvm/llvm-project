@@ -108,11 +108,19 @@ public:
   const std::string &getPrompt() const { return Prompt; }
   void setPrompt(const std::string &P) { Prompt = P; }
 
+  /// Wrap the prompt text in non-printing terminal escape sequences. With
+  /// libedit, this requires EL_PROMPT_ESC and a prompt ending in a space.
+  void setPromptStyle(StringRef Prefix, StringRef Suffix) {
+    PromptPrefix = Prefix.str();
+    PromptSuffix = Suffix.str();
+  }
+
   // Public so callbacks in LineEditor.cpp can use it.
   struct InternalData;
 
 private:
   std::string Prompt;
+  std::string PromptPrefix, PromptSuffix;
   std::string HistoryPath;
   std::unique_ptr<InternalData> Data;
 
