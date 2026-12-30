@@ -20,7 +20,6 @@
 #include <__type_traits/promote.h>
 #include <errno.h>
 #include <limits>
-#include <math.h>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
 #  pragma GCC system_header
