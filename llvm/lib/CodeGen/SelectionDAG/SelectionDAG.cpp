@@ -10389,15 +10389,18 @@ static bool isInTailCallPositionWrapper(const CallInst *CI,
                                   funcReturnsFirstArgOfCall(*CI));
 }
 
-static std::pair<SDValue, SDValue>
-getRuntimeCallSDValueHelper(SDValue Chain, const SDLoc &dl,
-                            TargetLowering::ArgListTy &&Args,
-                            const CallInst *CI, RTLIB::Libcall Call,
-                            SelectionDAG *DAG, const TargetLowering *TLI) {
+static std::pair<SDValue, SDValue> getRuntimeCallSDValueHelper(
+    SDValue Chain, const SDLoc &dl, ArrayRef<SDValue> Ops, const CallInst *CI,
+    RTLIB::Libcall Call, SelectionDAG *DAG, const TargetLowering *TLI) {
   RTLIB::LibcallImpl LCImpl = DAG->getLibcalls().getLibcallImpl(Call);
 
   if (LCImpl == RTLIB::Unsupported)
     return {};
+
+  auto [FuncTy, FuncAttrs] =
+      DAG->getLibcalls().getRuntimeLibcallsInfo().getFunctionTy(
+          *DAG->getContext(), DAG->getTarget().getTargetTriple(),
+          DAG->getDataLayout(), LCImpl);
 
   TargetLowering::CallLoweringInfo CLI(*DAG);
   bool IsTailCall =
@@ -10410,9 +10413,13 @@ getRuntimeCallSDValueHelper(SDValue Chain, const SDLoc &dl,
 
   CLI.setDebugLoc(dl)
       .setChain(Chain)
-      .setLibCallee(DAG->getLibcalls().getLibcallImplCallingConv(LCImpl),
-                    CI->getType(), Callee, std::move(Args))
-      .setTailCall(IsTailCall);
+      .setLibCallee(
+          DAG->getLibcalls().getLibcallImplCallingConv(LCImpl),
+          FuncTy->getReturnType(), Callee,
+          TargetLowering::getArgListForFunctionType(FuncTy, FuncAttrs, Ops))
+      .setTailCall(IsTailCall)
+      .setSExtResult(FuncAttrs.hasRetAttr(Attribute::SExt))
+      .setZExtResult(FuncAttrs.hasRetAttr(Attribute::ZExt));
 
   return TLI->LowerCallTo(CLI);
 }
@@ -10421,20 +10428,16 @@ std::pair<SDValue, SDValue> SelectionDAG::getStrcmp(SDValue Chain,
                                                     const SDLoc &dl, SDValue S1,
                                                     SDValue S2,
                                                     const CallInst *CI) {
-  PointerType *PT = PointerType::getUnqual(*getContext());
-  TargetLowering::ArgListTy Args = {{S1, PT}, {S2, PT}};
-  return getRuntimeCallSDValueHelper(Chain, dl, std::move(Args), CI,
-                                     RTLIB::STRCMP, this, TLI);
+  return getRuntimeCallSDValueHelper(Chain, dl, {S1, S2}, CI, RTLIB::STRCMP,
+                                     this, TLI);
 }
 
 std::pair<SDValue, SDValue> SelectionDAG::getStrstr(SDValue Chain,
                                                     const SDLoc &dl, SDValue S1,
                                                     SDValue S2,
                                                     const CallInst *CI) {
-  PointerType *PT = PointerType::getUnqual(*getContext());
-  TargetLowering::ArgListTy Args = {{S1, PT}, {S2, PT}};
-  return getRuntimeCallSDValueHelper(Chain, dl, std::move(Args), CI,
-                                     RTLIB::STRSTR, this, TLI);
+  return getRuntimeCallSDValueHelper(Chain, dl, {S1, S2}, CI, RTLIB::STRSTR,
+                                     this, TLI);
 }
 
 std::pair<SDValue, SDValue> SelectionDAG::getMemccpy(SDValue Chain,
@@ -10442,26 +10445,14 @@ std::pair<SDValue, SDValue> SelectionDAG::getMemccpy(SDValue Chain,
                                                      SDValue Dst, SDValue Src,
                                                      SDValue C, SDValue Size,
                                                      const CallInst *CI) {
-  PointerType *PT = PointerType::getUnqual(*getContext());
-
-  TargetLowering::ArgListTy Args = {
-      {Dst, PT},
-      {Src, PT},
-      {C, Type::getInt32Ty(*getContext())},
-      {Size, getDataLayout().getIntPtrType(*getContext())}};
-  return getRuntimeCallSDValueHelper(Chain, dl, std::move(Args), CI,
+  return getRuntimeCallSDValueHelper(Chain, dl, {Dst, Src, C, Size}, CI,
                                      RTLIB::MEMCCPY, this, TLI);
 }
 
 std::pair<SDValue, SDValue>
 SelectionDAG::getMemcmp(SDValue Chain, const SDLoc &dl, SDValue Mem0,
                         SDValue Mem1, SDValue Size, const CallInst *CI) {
-  PointerType *PT = PointerType::getUnqual(*getContext());
-  TargetLowering::ArgListTy Args = {
-      {Mem0, PT},
-      {Mem1, PT},
-      {Size, getDataLayout().getIntPtrType(*getContext())}};
-  return getRuntimeCallSDValueHelper(Chain, dl, std::move(Args), CI,
+  return getRuntimeCallSDValueHelper(Chain, dl, {Mem0, Mem1, Size}, CI,
                                      RTLIB::MEMCMP, this, TLI);
 }
 
@@ -10469,10 +10460,8 @@ std::pair<SDValue, SDValue> SelectionDAG::getStrcpy(SDValue Chain,
                                                     const SDLoc &dl,
                                                     SDValue Dst, SDValue Src,
                                                     const CallInst *CI) {
-  PointerType *PT = PointerType::getUnqual(*getContext());
-  TargetLowering::ArgListTy Args = {{Dst, PT}, {Src, PT}};
-  return getRuntimeCallSDValueHelper(Chain, dl, std::move(Args), CI,
-                                     RTLIB::STRCPY, this, TLI);
+  return getRuntimeCallSDValueHelper(Chain, dl, {Dst, Src}, CI, RTLIB::STRCPY,
+                                     this, TLI);
 }
 
 std::pair<SDValue, SDValue> SelectionDAG::getStrlen(SDValue Chain,
@@ -10480,10 +10469,8 @@ std::pair<SDValue, SDValue> SelectionDAG::getStrlen(SDValue Chain,
                                                     SDValue Src,
                                                     const CallInst *CI) {
   // Emit a library call.
-  TargetLowering::ArgListTy Args = {
-      {Src, PointerType::getUnqual(*getContext())}};
-  return getRuntimeCallSDValueHelper(Chain, dl, std::move(Args), CI,
-                                     RTLIB::STRLEN, this, TLI);
+  return getRuntimeCallSDValueHelper(Chain, dl, Src, CI, RTLIB::STRLEN, this,
+                                     TLI);
 }
 
 bool SelectionDAG::hasSwiftErrorArg() const {
