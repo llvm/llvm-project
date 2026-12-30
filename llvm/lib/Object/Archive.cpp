@@ -726,6 +726,14 @@ Expected<StringRef> Archive::Child::getBuffer() const {
     Expected<uint64_t> Size = getSize();
     if (!Size)
       return Size.takeError();
+
+    StringRef ArchiveData = Parent->getData();
+    uint64_t Offset = getChildOffset();
+    if (Offset > ArchiveData.size() ||
+        Data.size() > ArchiveData.size() - Offset)
+      return malformedError("archive member at offset " + Twine(Offset) +
+                            " extends past the end of the archive");
+
     return StringRef(Data.data() + StartOfFile, Size.get());
   }
   Expected<std::string> FullNameOrErr = getFullName();

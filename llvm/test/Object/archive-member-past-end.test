@@ -1,0 +1,15 @@
+## Check that we report an error, and do not read past the end of the archive,
+## when the size in a member header is larger than the remaining data.
+
+# RUN: yaml2obj %s -o %t.a
+# RUN: not llvm-ar p %t.a > %t.out 2> %t.err
+# RUN: FileCheck %s --input-file=%t.err
+# RUN: count 0 < %t.out
+
+# CHECK: error: truncated or malformed archive (archive member at offset 8 extends past the end of the archive)
+
+--- !Arch
+Members:
+  - Name:    'a.txt/'
+    Size:    '100'
+    Content: "61620A" ## "ab\n"
