@@ -9,7 +9,10 @@
 ; the indirect target would reload them from slots that its path never stored
 ; to. Instead, the allocator spills the pair at the top of the indirect target,
 ; with st32.d, and reloads it from there. The optimizing allocators happen to
-; give the copies the pair's registers.
+; give the copies the pair's registers. In @test_pair_to_call, the reload lands
+; in other registers than the ones the asm wrote, so nothing but the order of
+; the store and the reload keeps the indirect target from reading the slot
+; before the store.
 define i64 @test_i64_output(ptr %p) {
 ; CHECK-LABEL: test_i64_output:
 ; CHECK:       # %bb.0: # %entry
@@ -54,4 +57,74 @@ ft:
 ind:
   %n = add i64 %r, 1
   ret i64 %n
+}
+
+declare void @g(i32, i32, i64)
+
+define void @test_pair_to_call(ptr %p, i32 %a, i32 %b) {
+; CHECK-LABEL: test_pair_to_call:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    subi16 sp, sp, 8
+; CHECK-NEXT:    .cfi_def_cfa_offset 8
+; CHECK-NEXT:    st16.w l0, (sp, 4) # 4-byte Folded Spill
+; CHECK-NEXT:    st32.w lr, (sp, 0) # 4-byte Folded Spill
+; CHECK-NEXT:    .cfi_offset l0, -4
+; CHECK-NEXT:    .cfi_offset lr, -8
+; CHECK-NEXT:    subi16 sp, sp, 28
+; CHECK-NEXT:    .cfi_def_cfa_offset 36
+; CHECK-NEXT:    st16.w a2, (sp, 4) # 4-byte Folded Spill
+; CHECK-NEXT:    st16.w a1, (sp, 8) # 4-byte Folded Spill
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    # a1 a0 .LBB1_2
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:    st32.d a1, (sp, 12) # 8-byte Folded Spill
+; CHECK-NEXT:    mov16 a0, a1
+; CHECK-NEXT:    mov16 a1, a2
+; CHECK-NEXT:    st16.w a1, (sp, 20) # 4-byte Folded Spill
+; CHECK-NEXT:    st16.w a0, (sp, 24) # 4-byte Folded Spill
+; CHECK-NEXT:    br32 .LBB1_1
+; CHECK-NEXT:  .LBB1_1: # %ft
+; CHECK-NEXT:    ld16.w a3, (sp, 20) # 4-byte Folded Reload
+; CHECK-NEXT:    ld16.w a2, (sp, 24) # 4-byte Folded Reload
+; CHECK-NEXT:    ld16.w a1, (sp, 4) # 4-byte Folded Reload
+; CHECK-NEXT:    ld16.w a0, (sp, 8) # 4-byte Folded Reload
+; CHECK-NEXT:    lrw l0, [.LCPI1_0]
+; CHECK-NEXT:    jsr16 l0
+; CHECK-NEXT:    addi16 sp, sp, 28
+; CHECK-NEXT:    ld32.w lr, (sp, 0) # 4-byte Folded Reload
+; CHECK-NEXT:    ld16.w l0, (sp, 4) # 4-byte Folded Reload
+; CHECK-NEXT:    addi16 sp, sp, 8
+; CHECK-NEXT:    rts16
+; CHECK-NEXT:  .LBB1_2: # Inline asm indirect target
+; CHECK-NEXT:    # %ind
+; CHECK-NEXT:    # Label of block must be emitted
+; CHECK-NEXT:    st32.d a1, (sp, 12) # 8-byte Folded Spill
+; CHECK-NEXT:    ld16.w a0, (sp, 4) # 4-byte Folded Reload
+; CHECK-NEXT:    ld32.d a3, (sp, 12) # 8-byte Folded Reload
+; CHECK-NEXT:    ld16.w a1, (sp, 8) # 4-byte Folded Reload
+; CHECK-NEXT:    mov16 a2, a3
+; CHECK-NEXT:    mov16 a3, l0
+; CHECK-NEXT:    lrw l0, [.LCPI1_0]
+; CHECK-NEXT:    jsr16 l0
+; CHECK-NEXT:    addi16 sp, sp, 28
+; CHECK-NEXT:    ld32.w lr, (sp, 0) # 4-byte Folded Reload
+; CHECK-NEXT:    ld16.w l0, (sp, 4) # 4-byte Folded Reload
+; CHECK-NEXT:    addi16 sp, sp, 8
+; CHECK-NEXT:    rts16
+; CHECK-NEXT:    .p2align 1
+; CHECK-NEXT:  # %bb.3:
+; CHECK-NEXT:    .p2align 2, 0x0
+; CHECK-NEXT:  .LCPI1_0:
+; CHECK-NEXT:    .long g
+entry:
+  %r = callbr i64 asm "# $0 $1 ${2:l}", "=&r,r,!i"(ptr %p)
+          to label %ft [label %ind]
+
+ft:
+  call void @g(i32 %a, i32 %b, i64 %r)
+  ret void
+
+ind:
+  call void @g(i32 %b, i32 %a, i64 %r)
+  ret void
 }

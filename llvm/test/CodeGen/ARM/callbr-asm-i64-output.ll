@@ -9,7 +9,10 @@
 ; after the asm, on the fallthrough path only, and the indirect target would
 ; reload them from slots that its path never stored to. Instead, the allocator
 ; spills the pair at the top of the indirect target and reloads it from there.
-; The optimizing allocators happen to give the copies the pair's registers.
+; The optimizing allocators happen to give the copies the pair's registers. In
+; @test_pair_to_call, the reload lands in other registers than the ones the asm
+; wrote, so nothing but the order of the store and the reload keeps the indirect
+; target from reading the slot before the store.
 define i64 @test_i64_output(ptr %p) {
 ; CHECK-LABEL: test_i64_output:
 ; CHECK:       @ %bb.0: @ %entry
@@ -52,4 +55,61 @@ ft:
 ind:
   %n = add i64 %r, 1
   ret i64 %n
+}
+
+declare void @g(i32, i32, i64)
+
+define void @test_pair_to_call(ptr %p, i32 %a, i32 %b) {
+; CHECK-LABEL: test_pair_to_call:
+; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    .save {r4, r5, r11, lr}
+; CHECK-NEXT:    push {r4, r5, r11, lr}
+; CHECK-NEXT:    .setfp r11, sp, #8
+; CHECK-NEXT:    add r11, sp, #8
+; CHECK-NEXT:    .pad #24
+; CHECK-NEXT:    sub sp, sp, #24
+; CHECK-NEXT:    str r1, [sp] @ 4-byte Spill
+; CHECK-NEXT:    str r2, [sp, #4] @ 4-byte Spill
+; CHECK-NEXT:    @APP
+; CHECK-NEXT:    ldrexd r2, r3, [r0]
+; CHECK-NEXT:    cmp r2, #0
+; CHECK-NEXT:    bne .LBB1_2
+; CHECK-NEXT:    @NO_APP
+; CHECK-NEXT:    strd r2, r3, [sp, #8] @ 8-byte Spill
+; CHECK-NEXT:    mov r0, r2
+; CHECK-NEXT:    mov r1, r3
+; CHECK-NEXT:    str r1, [sp, #16] @ 4-byte Spill
+; CHECK-NEXT:    str r0, [r11, #-12] @ 4-byte Spill
+; CHECK-NEXT:    b .LBB1_1
+; CHECK-NEXT:  .LBB1_1: @ %ft
+; CHECK-NEXT:    ldr r3, [sp, #16] @ 4-byte Reload
+; CHECK-NEXT:    ldr r2, [r11, #-12] @ 4-byte Reload
+; CHECK-NEXT:    ldr r1, [sp, #4] @ 4-byte Reload
+; CHECK-NEXT:    ldr r0, [sp] @ 4-byte Reload
+; CHECK-NEXT:    bl g
+; CHECK-NEXT:    sub sp, r11, #8
+; CHECK-NEXT:    pop {r4, r5, r11, pc}
+; CHECK-NEXT:  .LBB1_2: @ Inline asm indirect target
+; CHECK-NEXT:    @ %ind
+; CHECK-NEXT:    @ Label of block must be emitted
+; CHECK-NEXT:    strd r2, r3, [sp, #8] @ 8-byte Spill
+; CHECK-NEXT:    ldr r1, [sp] @ 4-byte Reload
+; CHECK-NEXT:    ldr r0, [sp, #4] @ 4-byte Reload
+; CHECK-NEXT:    ldrd r4, r5, [sp, #8] @ 8-byte Reload
+; CHECK-NEXT:    mov r2, r4
+; CHECK-NEXT:    mov r3, r5
+; CHECK-NEXT:    bl g
+; CHECK-NEXT:    sub sp, r11, #8
+; CHECK-NEXT:    pop {r4, r5, r11, pc}
+entry:
+  %r = callbr i64 asm "ldrexd $0, ${0:H}, [$1]\0A\09cmp $0, #0\0A\09bne ${2:l}", "=&r,r,!i,~{cc}"(ptr %p)
+          to label %ft [label %ind]
+
+ft:
+  call void @g(i32 %a, i32 %b, i64 %r)
+  ret void
+
+ind:
+  call void @g(i32 %b, i32 %a, i64 %r)
+  ret void
 }
