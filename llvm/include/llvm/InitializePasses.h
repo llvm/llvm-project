@@ -55,12 +55,13 @@ LLVM_ABI void initializeAlwaysInlinerLegacyPassPass(PassRegistry &);
 LLVM_ABI void initializeAssignmentTrackingAnalysisPass(PassRegistry &);
 LLVM_ABI void initializeAssumptionCacheTrackerPass(PassRegistry &);
 LLVM_ABI void initializeAtomicExpandLegacyPass(PassRegistry &);
-LLVM_ABI void initializeBasicBlockMatchingAndInferencePass(PassRegistry &);
-LLVM_ABI void initializeBasicBlockPathCloningPass(PassRegistry &);
-LLVM_ABI void initializeInsertCodePrefetchPass(PassRegistry &);
+LLVM_ABI void
+initializeBasicBlockMatchingAndInferenceLegacyPass(PassRegistry &);
+LLVM_ABI void initializeBasicBlockPathCloningLegacyPass(PassRegistry &);
+LLVM_ABI void initializeInsertCodePrefetchLegacyPass(PassRegistry &);
 LLVM_ABI void
 initializeBasicBlockSectionsProfileReaderWrapperPassPass(PassRegistry &);
-LLVM_ABI void initializeBasicBlockSectionsPass(PassRegistry &);
+LLVM_ABI void initializeBBSectionsLegacyPass(PassRegistry &);
 LLVM_ABI void initializeBarrierNoopPass(PassRegistry &);
 LLVM_ABI void initializeBasicAAWrapperPassPass(PassRegistry &);
 LLVM_ABI void initializeBlockFrequencyInfoWrapperPassPass(PassRegistry &);
@@ -207,7 +208,7 @@ LLVM_ABI void initializeMachineLoopInfoWrapperPassPass(PassRegistry &);
 LLVM_ABI void initializeMachineModuleInfoWrapperPassPass(PassRegistry &);
 LLVM_ABI void
 initializeMachineOptimizationRemarkEmitterPassPass(PassRegistry &);
-LLVM_ABI void initializeMachineOutlinerPass(PassRegistry &);
+LLVM_ABI void initializeMachineOutlinerLegacyPass(PassRegistry &);
 LLVM_ABI void initializeStaticDataProfileInfoWrapperPassPass(PassRegistry &);
 LLVM_ABI void initializeStaticDataAnnotatorLegacyPass(PassRegistry &);
 LLVM_ABI void initializeMachinePipelinerLegacyPass(PassRegistry &);
@@ -338,7 +339,7 @@ LLVM_ABI void initializeVerifierLegacyPassPass(PassRegistry &);
 LLVM_ABI void initializeVirtRegMapWrapperLegacyPass(PassRegistry &);
 LLVM_ABI void initializeVirtRegRewriterLegacyPass(PassRegistry &);
 LLVM_ABI void initializeWasmEHPreparePass(PassRegistry &);
-LLVM_ABI void initializeWindowsSecureHotPatchingPass(PassRegistry &);
+LLVM_ABI void initializeWindowsSecureHotPatchingLegacyPass(PassRegistry &);
 LLVM_ABI void initializeWinEHPreparePass(PassRegistry &);
 LLVM_ABI void initializeWriteBitcodePassPass(PassRegistry &);
 LLVM_ABI void initializeXRayInstrumentationLegacyPass(PassRegistry &);

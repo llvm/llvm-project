@@ -1821,14 +1821,16 @@ def ModuleFlagAttr
     flag described by `ModFlagBehaviorAttr`, the second is a string ID
     and third is the value of the flag. Supported keys and values include:
       - Arbitrary `key`s holding integer constants, integer-like dialect
-        attributes, strings, or non-empty string arrays.
+        attributes, strings, or non-empty string arrays. Integer constants
+        keep their bit width in LLVM IR.
       - Domain specific keys (e.g "CG Profile"), holding lists of supported
         module flag values (e.g. `llvm.cgprofile_entry`).
 
     Example:
     ```mlir
       llvm.module_flags [
-          #llvm.mlir.module_flag<error, "wchar_size", 4>,
+          #llvm.mlir.module_flag<error, "wchar_size", 4 : i32>,
+          #llvm.mlir.module_flag<error, "Large Data Threshold", 65536 : i64>,
           #llvm.mlir.module_flag<error, "probe-stack", "inline-asm">,
           #llvm.mlir.module_flag<append, "CG Profile", [
             #llvm.cgprofile_entry<from = @from, to = @to, count = 222>,

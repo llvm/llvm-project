@@ -1763,11 +1763,6 @@ def S_SETPRIO : SOPP_Pseudo <"s_setprio", (ins i16imm:$simm16), "$simm16",
   [(int_amdgcn_s_setprio timm:$simm16)]> {
 }
 
-def S_SETPRIO_INC_WG : SOPP_Pseudo <"s_setprio_inc_wg", (ins i16imm:$simm16), "$simm16",
-  [(int_amdgcn_s_setprio_inc_wg timm:$simm16)]> {
-  let SubtargetPredicate = HasSetPrioIncWgInst;
-}
-
 def S_GET_SHADER_CYCLES_U64 : SOP1_64_0 <"s_get_shader_cycles_u64",
   [(set i64:$sdst, (readcyclecounter))]> {
   let SubtargetPredicate = HasSGetShaderCyclesInst;
@@ -2120,9 +2115,8 @@ def : GCNPat<
   (S_AND_B32 (S_MOV_B32 (i32 0xffff)), $src)
 >;
 
-class ScalarNot2Pat<Instruction inst, SDPatternOperator op, ValueType vt,
-                    SDPatternOperator notnode = !if(vt.isVector, vnot, not)> : GCNPat<
-  (UniformBinFrag<op> vt:$src0, (notnode vt:$src1)),
+class ScalarNot2Pat<Instruction inst, SDPatternOperator op, ValueType vt> : GCNPat<
+  (UniformBinFrag<op> vt:$src0, (not vt:$src1)),
   (inst getSOPSrcForVT<vt>.ret:$src0, getSOPSrcForVT<vt>.ret:$src1)
 >;
 
@@ -2138,11 +2132,18 @@ def : ScalarNot2Pat<S_ORN2_B64, or, v4i16>;
 def : ScalarNot2Pat<S_ORN2_B64, or, v2i32>;
 
 foreach vt = [i32, v2i16] in {
+  defvar not_op = !if(vt.isVector, not, not_splat);
+  let GISelShouldIgnore = !not(vt.isVector) in
   def : GCNPat<
-    (vt (UniformUnaryFrag<vnot> (xor_oneuse vt:$src0, vt:$src1))),
+    (vt (UniformUnaryFrag<not_op> (xor_oneuse vt:$src0, vt:$src1))),
     (S_XNOR_B32 SSrc_b32:$src0, SSrc_b32:$src1)
   >;
 }
+
+def : GCNPat<
+  (v2i32 (UniformUnaryFrag<not> (xor_oneuse v2i32:$src0, v2i32:$src1))),
+  (S_XNOR_B64 SSrc_b64:$src0, SSrc_b64:$src1)
+>;
 
 // Logical operations on lane masks combined with a NOT.
 multiclass LaneMaskNotPats<Instruction AndN2, Instruction OrN2,
@@ -3075,7 +3076,6 @@ defm S_WAIT_XCNT      : SOPP_Real_32_gfx12<0x045>;
 // SOPP - GFX1250, GFX13
 //===----------------------------------------------------------------------===//
 
-defm S_SETPRIO_INC_WG : SOPP_Real_32_gfx12_gfx13<0x03e>;
 defm S_WAIT_ASYNCCNT  : SOPP_Real_32_gfx12_gfx13<0x04a>;
 defm S_WAIT_TENSORCNT : SOPP_Real_32_gfx12_gfx13<0x04b>;
 

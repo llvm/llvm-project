@@ -21,3 +21,11 @@ struct PR41792 {
   // expected-error@+1{{too few template arguments for class template 'A'}}
   template <> friend class A<>;
 };
+
+namespace GH65139 {
+template <typename> void c();
+template <typename> class b {
+  // expected-error@+1{{cannot declare an explicit specialization in a friend}}
+  template <> friend void c<b>();
+};
+}

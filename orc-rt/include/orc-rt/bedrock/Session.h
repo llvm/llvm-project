@@ -76,6 +76,11 @@ private:
     }
   };
 
+  // Defined in orc-rt/bedrock/CallAsyncAndBlockCurrentThread.h.
+  template <typename OpFn, typename... ArgTs>
+  friend auto callAsyncAndBlockCurrentThread(Session &S, OpFn &&Op,
+                                             ArgTs &&...Args) noexcept;
+
 public:
   using ErrorReporterFn = move_only_function<void(Session &, Error) noexcept>;
   using OnDisconnectFn = move_only_function<void(Error) noexcept>;

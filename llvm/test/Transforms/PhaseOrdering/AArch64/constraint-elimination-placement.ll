@@ -138,7 +138,7 @@ define i1 @test2_fn2(ptr %__rhs) #0 {
 ; CHECK-NEXT:    [[CALL:%.*]] = tail call i64 @strlen(ptr noundef nonnull dereferenceable(1) [[__RHS]])
 ; CHECK-NEXT:    [[CALL1_I:%.*]] = tail call i1 @test2_fn4(i8 undef)
 ; CHECK-NEXT:    br i1 [[CALL1_I]], label [[COND_TRUE_I:%.*]], label [[ENTRY:%.*]]
-; CHECK:       cond.true.i:
+; CHECK:       cond.true:
 ; CHECK-NEXT:    [[CALL2_I:%.*]] = load i64, ptr inttoptr (i64 8 to ptr), align 8
 ; CHECK-NEXT:    br label [[ENTRY]]
 ; CHECK:       test2_fn3.exit:
@@ -188,7 +188,7 @@ cond.end:                                         ; preds = %cond.true, %entry
   ret i64 %cond
 }
 
-define i1 @test2_fn4(i8 %bf.load) {
+define i1 @test2_fn4(i8 %bf.load) noinline {
 ; CHECK-LABEL: define i1 @test2_fn4(
 ; CHECK-SAME: i8 [[BF_LOAD:%.*]]) local_unnamed_addr #[[ATTR4:[0-9]+]] {
 ; CHECK-NEXT:  entry:
@@ -210,7 +210,7 @@ entry:
   ret i32 %call8
 }
 
-define internal i32 @test2_fn6() {
+define internal i32 @test2_fn6() noinline {
 ; CHECK-LABEL: define internal fastcc noundef i32 @test2_fn6(
 ; CHECK-SAME: ) unnamed_addr #[[ATTR4]] {
 ; CHECK-NEXT:  entry:
