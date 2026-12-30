@@ -806,6 +806,15 @@ defm : BoolField<"tsan-instrument-memory-accesses", "true",
   "Instrument memory accesses">;
 defm : BoolField<"tsan-instrument-read-before-write", "false",
   "Do not eliminate read instrumentation for read-before-writes">;
+// See DominanceBasedElimination in ThreadSanitizer.cpp.
+defm : BoolField<"tsan-omit-by-dominance", "true",
+  "Omit reads covered by a dominating access">;
+defm : ValueField<"tsan-omit-by-dominance-access-step-limit", "unsigned", "1000",
+  "Maximum number of dominance-based elimination steps spent on one access">;
+defm : ValueField<"tsan-omit-by-dominance-function-step-limit", "unsigned", "100000",
+  "Maximum number of dominance-based elimination steps spent on one function">;
+defm : ValueField<"tsan-omit-by-dominance-alias-query-limit", "unsigned", "4",
+  "Maximum number of alias queries of dominance-based elimination for one access">;
 defm : BoolField<"tsan-omit-by-pointer-capturing", "true",
   "Omit accesses due to pointer capturing">;
 

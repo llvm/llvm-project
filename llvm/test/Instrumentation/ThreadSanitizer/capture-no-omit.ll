@@ -1,4 +1,8 @@
-; RUN: opt < %s -passes=tsan -tsan-omit-by-pointer-capturing=0 -S | FileCheck %s
+; RUN: opt < %s -passes=tsan -tsan-omit-by-pointer-capturing=0 -tsan-omit-by-dominance=0 -S | FileCheck %s
+; RUN: opt < %s -passes=tsan -tsan-omit-by-pointer-capturing=0 -S | FileCheck %s --check-prefix=DOM
+
+; With dominance-based elimination on (DOM), the load of %tmp is covered by
+; the store to %tmp just before it.
 
 target datalayout = "e-p:64:64:64-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:64:64-f32:32:32-f64:64:64-v64:64:64-v128:128:128-a0:0:64-s0:64:64-f80:128:128-n8:16:32:64-S128"
 
@@ -24,6 +28,13 @@ entry:
 ; CHECK: __tsan_write
 ; CHECK: __tsan_write
 ; CHECK: ret void
+;
+; DOM-LABEL: define void @captured2
+; DOM:       call void @__tsan_write8(ptr %tmp)
+; DOM-NOT:   call void @__tsan_read8(ptr %tmp)
+; DOM:       call void @__tsan_write8(ptr @sink)
+; DOM:       call void @__tsan_write4(ptr %ptr)
+; DOM:       ret void
 
 define void @captured3() nounwind uwtable sanitize_thread {
 entry:
@@ -57,6 +68,13 @@ entry:
 ; CHECK: __tsan_read
 ; CHECK: __tsan_write
 ; CHECK: ret void
+;
+; DOM-LABEL: define void @notcaptured2
+; DOM:       call void @__tsan_write4(ptr %ptr)
+; DOM:       call void @__tsan_write8(ptr %tmp)
+; DOM-NOT:   call void @__tsan_read8(ptr %tmp)
+; DOM:       call void @__tsan_write8(ptr @sink)
+; DOM:       ret void
 
 define void @notcaptured3(i1 %cond) nounwind uwtable sanitize_thread {
 entry:
