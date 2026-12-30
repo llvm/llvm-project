@@ -36,3 +36,12 @@ subroutine s5
   !ERROR: 'i' may not have both the POINTER and PARAMETER attributes
   integer, pointer :: i
 end subroutine
+
+! The explicit SAVE error must still be reported.
+subroutine s6
+  integer, target, save :: t
+  !ERROR: 'i' may not have both the SAVE and PARAMETER attributes
+  !ERROR: The entity 'i' with an explicit SAVE attribute must be a variable, procedure pointer, or COMMON block
+  !ERROR: 'i' may not have both the POINTER and PARAMETER attributes
+  integer, pointer, parameter, save :: i => t
+end subroutine

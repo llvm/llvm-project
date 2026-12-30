@@ -9795,16 +9795,17 @@ void DeclarationVisitor::PointerInitialization(
   if (name.symbol) {
     Symbol &ultimate{name.symbol->GetUltimate()};
     if (!context().HasError(ultimate)) {
-      if (IsPointer(ultimate) && IsNamedConstant(ultimate)) {
-        // POINTER conflicts with PARAMETER; the error is emitted in
-        // declaration checking.  Don't replace the constant's value.
-      } else if (IsPointer(ultimate)) {
+      if (IsPointer(ultimate)) {
         Walk(target);
         if (MaybeExpr expr{EvaluateExpr(target)}) {
           // Validation is done in declaration checking.
           if (auto *details{ultimate.detailsIf<ObjectEntityDetails>()}) {
-            CHECK(!details->init());
-            details->set_init(std::move(*expr));
+            // POINTER conflicts with PARAMETER; the error is emitted in
+            // declaration checking.  Don't replace the constant's value.
+            if (!IsNamedConstant(ultimate)) {
+              CHECK(!details->init());
+              details->set_init(std::move(*expr));
+            }
             ultimate.set(Symbol::Flag::InDataStmt, false);
           } else if (auto *details{ultimate.detailsIf<ProcEntityDetails>()}) {
             // something like "REAL, EXTERNAL, POINTER :: p => t"
