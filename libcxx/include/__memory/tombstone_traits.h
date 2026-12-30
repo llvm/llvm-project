@@ -22,6 +22,7 @@
 #include <__type_traits/is_trivial.h>
 #include <__type_traits/remove_cv.h>
 #include <__type_traits/void_t.h>
+#include <__utility/exception_guard.h>
 #include <__utility/forward.h>
 #include <__utility/in_place.h>
 #include <__utility/move.h>
@@ -223,9 +224,9 @@ union _MaybeTombstone<_Tp, _Payload, true> {
 
 template <class _Tp, class _Payload>
 struct __tombstoned_value final {
-  using _Repr           = _MaybeTombstone<_Tp, _Payload>;
-  using _Tombstone      = _Repr::_Tombstone;
-  using _DummyTombstone = _Repr::_DummyTombstone;
+  using _Repr _LIBCPP_NODEBUG           = _MaybeTombstone<_Tp, _Payload>;
+  using _Tombstone _LIBCPP_NODEBUG      = _Repr::_Tombstone;
+  using _DummyTombstone _LIBCPP_NODEBUG = _Repr::_DummyTombstone;
 
   static_assert(__builtin_is_implicit_lifetime(_DummyTombstone));
   static_assert(sizeof(_Tombstone) == sizeof(_DummyTombstone));
@@ -288,15 +289,31 @@ struct __tombstoned_value final {
   template <class... _Args>
   constexpr void __engage(in_place_t, _Args&&... __args) {
     _LIBCPP_ASSERT_INTERNAL(!__is_engaged(), "Trying to engage a already engaged tombstoned value");
+    _Payload __old_payload = std::move(__data_.__tombstone_.__payload_);
+
     std::destroy_at(&__data_.__tombstone_);
+
+    std::__exception_guard __guard([this, &__old_payload] {
+      std::__construct_at(&__data_.__tombstone_, std::move(__old_payload));
+    });
+
     std::__construct_at(&__data_.__value_, std::forward<_Args>(__args)...);
+
+    __guard.__complete();
   }
 
   template <class... _Args>
   constexpr void __replace_engaged(in_place_t, _Args&&... __args) {
     _LIBCPP_ASSERT_INTERNAL(__is_engaged(), "Trying to replace an unengaged tombstoned value");
+    _Tp __old_value = std::move(__data_.__value_);
+
     std::destroy_at(&__data_.__value_);
+    std::__exception_guard __guard([this, &__old_value] {
+      std::__construct_at(&__data_.__value_, std::move(__old_value));
+    });
+
     std::__construct_at(&__data_.__value_, std::forward<_Args>(__args)...);
+    __guard.__complete();
   }
 
   template <class... _Args>

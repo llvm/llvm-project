@@ -16,8 +16,14 @@
 #include <__memory/tombstone_traits.h>
 #include <cassert>
 #include <cstddef>
+#include <new>
 #include <string>
+#include <type_traits>
 #include <utility>
+
+#include "test_allocator.h"
+#include "test_iterators.h"
+#include "test_macros.h"
 
 struct Empty {
   friend constexpr bool operator==(const Empty&, const Empty&) = default;
@@ -66,6 +72,32 @@ constexpr void test_payload(std::size_t size) {
     assert(tombstone.__is_engaged());
     assert(tombstone.__get_value() == expected);
   }
+
+#ifndef TEST_HAS_NO_EXCEPTIONS
+  // If the string constructor throws, the payload remains unchanged.
+  if (!TEST_IS_CONSTANT_EVALUATED) {
+    using ThrowingString = std::basic_string<CharT, std::char_traits<CharT>, test_allocator<CharT>>;
+    using Iter           = cpp17_input_iterator<const CharT*>;
+
+    const String input(100, CharT('a'));
+    test_allocator_statistics stats;
+    stats.throw_after = 0;
+
+    std::__tombstoned_value<ThrowingString, Payload> tombstone(std::__init_disengaged, Payload{});
+    try {
+      tombstone.__engage(
+          std::in_place, Iter(input.data()), Iter(input.data() + input.size()), test_allocator<CharT>(&stats));
+      assert(false);
+    } catch (const std::bad_alloc&) {
+    }
+    assert(!tombstone.__is_engaged());
+    assert(tombstone.__get_payload() == Payload{});
+
+    tombstone.__engage(std::in_place, input.data(), input.size());
+    assert(tombstone.__is_engaged());
+    assert(tombstone.__get_value() == input.data());
+  }
+#endif
 }
 
 template <class String>
