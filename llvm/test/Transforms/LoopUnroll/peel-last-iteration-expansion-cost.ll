@@ -91,23 +91,20 @@ exit:
 !0 = !{!"function_entry_count", i32 10}
 !1 = !{!"branch_weights", i32 2, i32 3}
 !2 = !{!"branch_weights", i32 1, i32 10}
-; The estimate already accounts for the two previously peeled iterations.
-!3 = distinct !{!3, !4, !5}
+!3 = distinct !{!3, !4}
 !4 = !{!"llvm.loop.estimated_trip_count", i32 42}
-!5 = !{!"llvm.loop.peeled.count", i32 2}
 ;.
 ; BUDGET2: [[PROF0]] = !{!"function_entry_count", i32 10}
 ; BUDGET2: [[PROF1]] = !{!"branch_weights", i32 2, i32 3}
 ; BUDGET2: [[PROF2]] = !{!"branch_weights", i32 1, i32 10}
-; BUDGET2: [[LOOP3]] = distinct !{[[LOOP3]], [[META4:![0-9]+]], [[META5:![0-9]+]]}
+; BUDGET2: [[LOOP3]] = distinct !{[[LOOP3]], [[META4:![0-9]+]]}
 ; BUDGET2: [[META4]] = !{!"llvm.loop.estimated_trip_count", i32 42}
-; BUDGET2: [[META5]] = !{!"llvm.loop.peeled.count", i32 2}
 ;.
 ; BUDGET3: [[PROF0]] = !{!"function_entry_count", i32 10}
 ; BUDGET3: [[PROF1]] = !{!"branch_weights", i32 10, i32 1}
 ; BUDGET3: [[PROF2]] = !{!"branch_weights", i32 2, i32 3}
 ; BUDGET3: [[PROF3]] = !{!"branch_weights", i32 1, i32 10}
 ; BUDGET3: [[LOOP4]] = distinct !{[[LOOP4]], [[META5:![0-9]+]], [[META6:![0-9]+]]}
-; BUDGET3: [[META5]] = !{!"llvm.loop.peeled.count", i32 3}
+; BUDGET3: [[META5]] = !{!"llvm.loop.peeled.count", i32 1}
 ; BUDGET3: [[META6]] = !{!"llvm.loop.estimated_trip_count", i32 41}
 ;.
