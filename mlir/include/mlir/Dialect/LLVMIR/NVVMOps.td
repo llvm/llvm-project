@@ -5775,7 +5775,7 @@ def NVVM_Tcgen05CpOp : NVVM_Op<"tcgen05.cp", [NVVMRequiresSM<[SM100f, SM110f]>]>
   }];
 }
 
-def NVVM_Tcgen05MmaSmemDescOp : NVVM_Op<"tcgen05.mma_smem_desc", []> {
+def NVVM_Tcgen05MmaSmemDescOp : NVVM_Op<"tcgen05.mma_smem_desc", [Pure]> {
   let summary = "Constructs a Shared Memory descriptor for MMA Operands A or B";
   let description = [{
     The `nvvm.tcgen05.mma_smem_desc` constructs a Shared Memory descriptor
