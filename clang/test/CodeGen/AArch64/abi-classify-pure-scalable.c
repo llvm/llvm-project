@@ -137,7 +137,7 @@ void tuple_budget(__SVInt32_t a, __SVInt32_t b, __SVInt32_t c, __SVInt32_t d,
 // CHECK-LABEL: define{{.*}} void @pred_tuple(<vscale x 16 x i1> %{{.*}}, <vscale x 16 x i1> %{{.*}}, <vscale x 16 x i1> %{{.*}}, <vscale x 16 x i1> %{{.*}}, ptr {{.*}}align 2 dead_on_return %{{.*}})
 void pred_tuple(__clang_svboolx4_t a, __clang_svboolx2_t b) {}
 
-// A fixed-length SVE type is 16-byte aligned however wide it is, but the
+// A fixed-length SVE data type is 16-byte aligned however wide it is, but the
 // vector it lowers to is aligned to its size rounded up to a power of two. A
 // record holding one wider than 16 bytes is therefore packed once lowered, and
 // every gap in a packed record is an explicit array.
@@ -183,6 +183,15 @@ PackedGap ret_packed_gap(void) { PackedGap s = {}; return s; }
 // CHECK512: getelementptr inbounds nuw i8, ptr %s, i64 192
 // CHECK512: getelementptr inbounds nuw i8, ptr %s, i64 256
 void arg_packed_gap(PackedGap s) {}
+
+// CHECK-LABEL: define{{.*}} <vscale x 4 x i32> @ret_pred_vector(
+// CHECK128: [[STOREPTR:%.*]] = getelementptr inbounds nuw i8, ptr %s, i64 16
+// CHECK128: [[LOADPTR:%.*]] = getelementptr inbounds nuw i8, ptr %s, i64 16
+// CHECK256: [[STOREPTR:%.*]] = getelementptr inbounds nuw i8, ptr %s, i64 32
+// CHECK256: [[LOADPTR:%.*]] = getelementptr inbounds nuw i8, ptr %s, i64 16
+// CHECK512: [[STOREPTR:%.*]] = getelementptr inbounds nuw i8, ptr %s, i64 64
+// CHECK512: [[LOADPTR:%.*]] = getelementptr inbounds nuw i8, ptr %s, i64 16
+fixed_int32_t ret_pred_vector(PredAndData s) { return s.v; }
 
 // A trailing predicate leaves the record with tail padding. A 16-byte data
 // vector rounds the members up to the record size and the coerce type has no
