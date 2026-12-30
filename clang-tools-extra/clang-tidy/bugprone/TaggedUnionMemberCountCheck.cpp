@@ -11,7 +11,6 @@
 #include "clang/ASTMatchers/ASTMatchFinder.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
-#include <optional>
 
 using namespace clang::ast_matchers;
 
@@ -135,7 +134,7 @@ bool TaggedUnionMemberCountCheck::isCountingEnumLikeName(StringRef Name) const {
   return false;
 }
 
-std::pair<const std::size_t, const EnumConstantDecl *>
+TaggedUnionMemberCountCheck::EnumValueCount
 TaggedUnionMemberCountCheck::getNumberOfEnumValues(const EnumDecl *ED) {
   llvm::SmallSet<llvm::APSInt, 16> EnumValues;
 
@@ -155,7 +154,7 @@ TaggedUnionMemberCountCheck::getNumberOfEnumValues(const EnumDecl *ED) {
           InitValue = Init->getIntegerConstantExpr(ED->getASTContext());
         // The value isn't known until instantiation so count the names.
         if (!InitValue)
-          return {llvm::range_size(ED->enumerators()), nullptr};
+          return {llvm::range_size(ED->enumerators()), nullptr, false};
         NextValue = llvm::APSInt(InitValue->extOrTrunc(64), false);
       }
       LastValue = NextValue;
@@ -169,10 +168,10 @@ TaggedUnionMemberCountCheck::getNumberOfEnumValues(const EnumDecl *ED) {
       isCountingEnumLikeName(LastEnumConstant->getName()) &&
       llvm::APSInt::isSameValue(LastValue,
                                 llvm::APSInt::get(EnumValues.size() - 1))) {
-    return {EnumValues.size() - 1, LastEnumConstant};
+    return {EnumValues.size() - 1, LastEnumConstant, true};
   }
 
-  return {EnumValues.size(), nullptr};
+  return {EnumValues.size(), nullptr, true};
 }
 
 void TaggedUnionMemberCountCheck::check(
@@ -195,15 +194,15 @@ void TaggedUnionMemberCountCheck::check(
     return;
 
   const std::size_t UnionMemberCount = llvm::range_size(UnionDef->fields());
-  auto [TagCount, CountingEnumConstantDecl] = getNumberOfEnumValues(EnumDef);
-  // Strict mode skips enums in templates, because counting names can give too
-  // many tags. Instantiations are still checked.
+  auto [TagCount, CountingEnumConstantDecl, IsExactCount] =
+      getNumberOfEnumValues(EnumDef);
+
+  // Counting names can give too many tags, so strict mode needs an exact count.
   if (UnionMemberCount > TagCount) {
     diag(Root->getLocation(),
          "tagged union has more data members (%0) than tags (%1)!")
         << UnionMemberCount << TagCount;
-  } else if (StrictMode && !EnumDef->isDependentType() &&
-             UnionMemberCount < TagCount) {
+  } else if (StrictMode && IsExactCount && UnionMemberCount < TagCount) {
     diag(Root->getLocation(),
          "tagged union has fewer data members (%0) than tags (%1)!")
         << UnionMemberCount << TagCount;

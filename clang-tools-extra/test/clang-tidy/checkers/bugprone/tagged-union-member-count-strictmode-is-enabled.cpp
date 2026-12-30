@@ -47,3 +47,16 @@ struct InstantiatedEnumWithTooManyTags {
   union { int I; T Other; } Data;
 };
 InstantiatedEnumWithTooManyTags<int> InstantiatedTooManyTags;
+
+// CHECK-MESSAGES: :[[@LINE+2]]:8: warning: tagged union has fewer data members (2) than tags (3)
+template <typename T>
+struct DependentEnumWithTooManyTags {
+  enum { A, B, C } Kind;
+  union { int I; T Other; } Data;
+};
+
+template <typename T>
+struct DependentEnumWithUnknownValue { // No warnings expected
+  enum { A, B, Last = B } Kind;
+  union { int I; T Other; } Data;
+};

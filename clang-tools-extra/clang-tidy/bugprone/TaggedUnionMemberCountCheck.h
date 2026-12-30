@@ -31,8 +31,14 @@ private:
   const std::vector<StringRef> CountingEnumPrefixes;
   const std::vector<StringRef> CountingEnumSuffixes;
 
-  std::pair<const std::size_t, const EnumConstantDecl *>
-  getNumberOfEnumValues(const EnumDecl *ED);
+  // The number of tags, and whether it is exact (counted from values) or a
+  // fallback (counted from names). Strict mode only uses exact counts.
+  struct EnumValueCount {
+    std::size_t Count;
+    const EnumConstantDecl *CountingEnumConstant;
+    bool IsExact;
+  };
+  EnumValueCount getNumberOfEnumValues(const EnumDecl *ED);
   bool isCountingEnumLikeName(StringRef Name) const;
 };
 
