@@ -66,9 +66,8 @@ define i32 @test_add_i8(i32 %a, i32 %b, i1 %tst) {
 ; CHECK-T1-NEXT:    lsls r2, r2, #31
 ; CHECK-T1-NEXT:    bne .LBB1_2
 ; CHECK-T1-NEXT:  @ %bb.1:
-; CHECK-T1-NEXT:    ldr r0, .LCPI1_0
-; CHECK-T1-NEXT:    ands r1, r0
-; CHECK-T1-NEXT:    mov r0, r1
+; CHECK-T1-NEXT:    lsrs r0, r1, #9
+; CHECK-T1-NEXT:    lsls r0, r0, #9
 ; CHECK-T1-NEXT:    adds r0, #12
 ; CHECK-T1-NEXT:    bx lr
 ; CHECK-T1-NEXT:  .LBB1_2:
@@ -76,10 +75,6 @@ define i32 @test_add_i8(i32 %a, i32 %b, i1 %tst) {
 ; CHECK-T1-NEXT:    bics r0, r1
 ; CHECK-T1-NEXT:    adds r0, #12
 ; CHECK-T1-NEXT:    bx lr
-; CHECK-T1-NEXT:    .p2align 2
-; CHECK-T1-NEXT:  @ %bb.3:
-; CHECK-T1-NEXT:  .LCPI1_0:
-; CHECK-T1-NEXT:    .long 4294966784 @ 0xfffffe00
 ;
 ; CHECK-T2-LABEL: test_add_i8:
 ; CHECK-T2:       @ %bb.0:
@@ -111,24 +106,19 @@ define i32 @test_add_i12(i32 %a, i32 %b, i1 %tst) {
 ; CHECK-T1-NEXT:    lsls r2, r2, #31
 ; CHECK-T1-NEXT:    bne .LBB2_2
 ; CHECK-T1-NEXT:  @ %bb.1:
-; CHECK-T1-NEXT:    ldr r0, .LCPI2_1
-; CHECK-T1-NEXT:    ands r1, r0
-; CHECK-T1-NEXT:    mov r0, r1
+; CHECK-T1-NEXT:    lsrs r0, r1, #13
+; CHECK-T1-NEXT:    lsls r0, r0, #13
 ; CHECK-T1-NEXT:    b .LBB2_3
 ; CHECK-T1-NEXT:  .LBB2_2:
-; CHECK-T1-NEXT:    ldr r1, .LCPI2_0
-; CHECK-T1-NEXT:    ands r0, r1
+; CHECK-T1-NEXT:    lsrs r0, r0, #12
+; CHECK-T1-NEXT:    lsls r0, r0, #12
 ; CHECK-T1-NEXT:  .LBB2_3:
-; CHECK-T1-NEXT:    ldr r1, .LCPI2_2
+; CHECK-T1-NEXT:    ldr r1, .LCPI2_0
 ; CHECK-T1-NEXT:    adds r0, r0, r1
 ; CHECK-T1-NEXT:    bx lr
 ; CHECK-T1-NEXT:    .p2align 2
 ; CHECK-T1-NEXT:  @ %bb.4:
 ; CHECK-T1-NEXT:  .LCPI2_0:
-; CHECK-T1-NEXT:    .long 4294963200 @ 0xfffff000
-; CHECK-T1-NEXT:  .LCPI2_1:
-; CHECK-T1-NEXT:    .long 4294959104 @ 0xffffe000
-; CHECK-T1-NEXT:  .LCPI2_2:
 ; CHECK-T1-NEXT:    .long 854 @ 0x356
 ;
 ; CHECK-T2-LABEL: test_add_i12:

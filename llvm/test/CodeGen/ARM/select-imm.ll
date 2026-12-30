@@ -735,8 +735,8 @@ define i1 @t11() {
 ; THUMB1-NEXT:    bics r5, r4
 ; THUMB1-NEXT:    orrs r5, r1
 ; THUMB1-NEXT:    str r5, [sp, #4]
-; THUMB1-NEXT:    ldr r0, .LCPI10_1
-; THUMB1-NEXT:    ands r0, r5
+; THUMB1-NEXT:    lsls r0, r5, #20
+; THUMB1-NEXT:    lsrs r0, r0, #20
 ; THUMB1-NEXT:    subs r1, r0, #3
 ; THUMB1-NEXT:    rsbs r0, r1, #0
 ; THUMB1-NEXT:    adcs r0, r1
@@ -746,8 +746,6 @@ define i1 @t11() {
 ; THUMB1-NEXT:  @ %bb.1:
 ; THUMB1-NEXT:  .LCPI10_0:
 ; THUMB1-NEXT:    .long 4261412897 @ 0xfe000021
-; THUMB1-NEXT:  .LCPI10_1:
-; THUMB1-NEXT:    .long 4095 @ 0xfff
 ;
 ; THUMB2-LABEL: t11:
 ; THUMB2:       @ %bb.0: @ %entry
@@ -781,12 +779,11 @@ define i1 @t11() {
 ; V8MBASE:       @ %bb.0: @ %entry
 ; V8MBASE-NEXT:    .pad #4
 ; V8MBASE-NEXT:    sub sp, #4
-; V8MBASE-NEXT:    movs r0, #127
+; V8MBASE-NEXT:    ldr r0, [sp]
+; V8MBASE-NEXT:    lsrs r0, r0, #25
 ; V8MBASE-NEXT:    lsls r0, r0, #25
-; V8MBASE-NEXT:    ldr r1, [sp]
-; V8MBASE-NEXT:    ands r1, r0
-; V8MBASE-NEXT:    movw r0, #40963
-; V8MBASE-NEXT:    adds r0, r1, r0
+; V8MBASE-NEXT:    movw r1, #40963
+; V8MBASE-NEXT:    adds r0, r0, r1
 ; V8MBASE-NEXT:    str r0, [sp]
 ; V8MBASE-NEXT:    movs r1, #0
 ; V8MBASE-NEXT:    rsbs r0, r1, #0
