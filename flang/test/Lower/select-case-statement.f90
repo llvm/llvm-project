@@ -187,7 +187,10 @@
     ! CHECK-O0-NEXT: arith.cmpi sge, {{.*}}, %c0_i32 : i32
     ! CHECK-O1: fir.do_loop {{.*}} -> (i8) {
     ! CHECK-O1: arith.cmpi sge, %{{[0-9]+}}, %c{{[0-9]+}}_i8 : i8
-    ! CHECK-NEXT: cf.cond_br
+    ! CHECK-NEXT: fir.if
+    ! The SELECT CASE construct is structured, so the IF construct is too: the
+    ! SELECT CASE construct is in an scf.execute_region of its own.
+    ! CHECK-NEXT: scf.execute_region {
     if (lge(s,'00')) then
 
       ! CHECK-O0: fir.call @_FortranATrim

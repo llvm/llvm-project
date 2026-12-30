@@ -1307,7 +1307,10 @@ private:
           },
           [&](const parser::CaseConstruct &) {
             eval.constructExit = &eval.evaluationList->back();
-            eval.markUnstructured();
+            // A structured SELECT CASE is lowered in an scf.execute_region,
+            // so it stays structured only when wrapping is enabled.
+            if (!wrapUnstructuredConstructsInExecuteRegion)
+              eval.markUnstructured();
           },
           [&](const parser::ChangeTeamConstruct &) {
             eval.constructExit = &eval.evaluationList->back();
