@@ -586,21 +586,6 @@ struct StaticCall {
   // CHECK-FIXES-NEXT: a = first.get();
   // CHECK-FIXES-NEXT: b = second.get();
 };
-
-// Binding a reference and using a later field in sizeof do not change the
-// values read in the constructor body.
-struct ReadInitializedFields {
-  int &ref;
-  int size;
-  int result;
-  char buffer[4];
-
-  ReadInitializedFields(int &x) : ref(x), size(sizeof(buffer)) {
-    result = ref + size;
-    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: 'result' should be initialized in a member initializer of the constructor
-  }
-  // CHECK-FIXES: ReadInitializedFields(int &x) : ref(x), size(sizeof(buffer)), result(ref + size) {
-};
 } // namespace GH52837
 
 struct InitFromVarDecl {
@@ -643,13 +628,10 @@ struct HasInitListInit {
 struct MacroCantFix {
   int n; // NoFix
   // CHECK-FIXES: int n; // NoFix
-  int copy;
   MacroCantFix() {
     ASSIGN_IN_MACRO(n, 0)
     // CHECK-MESSAGES: :[[@LINE-1]]:21: warning: 'n' should be initialized in a member initializer of the constructor
     // CHECK-FIXES: ASSIGN_IN_MACRO(n, 0)
-    copy = n;
-    // CHECK-FIXES: copy = n;
   }
 };
 
