@@ -1168,7 +1168,7 @@ void OverloadCandidateSet::destroyCandidates() {
       C.~ImplicitConversionSequence();
     if (!i->Viable && i->FailureKind == ovl_fail_bad_deduction)
       i->DeductionFailure.Destroy();
-    if (i->FailureKind == ovl_fail_constraints_not_satisfied &&
+    if (!i->Viable && i->FailureKind == ovl_fail_constraints_not_satisfied &&
         i->DeductionFailure.Data)
       static_cast<ConstraintSatisfaction *>(i->DeductionFailure.Data)
           ->~ConstraintSatisfaction();
