@@ -18,6 +18,7 @@
 #include "mlir/IR/Diagnostics.h"
 #include "mlir/IR/Operation.h"
 #include "mlir/Interfaces/ControlFlowInterfaces.h"
+#include "mlir/Interfaces/FunctionInterfaces.h"
 #include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "mlir/Pass/PassManager.h"
 #include "llvm/ADT/SetVector.h"
@@ -265,10 +266,34 @@ private:
 };
 } // namespace
 
+static bool containsNonMemRefElement(TypeRange types) {
+  return llvm::any_of(types, [](Type type) {
+    auto tensorType = dyn_cast<TensorType>(type);
+    return tensorType && !BaseMemRefType::isValidElementType(
+                             tensorType.getElementType());
+  });
+}
+
 LogicalResult bufferization::bufferizeOp(Operation *op,
                                          const BufferizationOptions &options,
                                          BufferizationState &bufferizationState,
                                          BufferizationStatistics *statistics) {
+  WalkResult preflight = op->walk([&](Operation *nestedOp) {
+    if (auto funcOp = dyn_cast<FunctionOpInterface>(nestedOp)) {
+      auto funcType = dyn_cast<FunctionType>(funcOp.getFunctionType());
+      if (!funcType)
+        return WalkResult::advance();
+      if (containsNonMemRefElement(funcType.getInputs())) {
+        nestedOp->emitError(
+            "cannot bufferize tensor with invalid memref element type");
+        return WalkResult::interrupt();
+      }
+    }
+    return WalkResult::advance();
+  });
+  if (preflight.wasInterrupted())
+    return failure();
+
   if (options.copyBeforeWrite) {
     AnalysisState analysisState(options);
     if (failed(insertTensorCopies(op, analysisState, bufferizationState)))
