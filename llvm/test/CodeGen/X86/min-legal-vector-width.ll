@@ -2064,66 +2064,247 @@ define <32 x i8> @splatconstant_rotate_mask_v32i8(<32 x i8> %a) nounwind "min-le
 }
 
 define <8 x i64> @udiv_v8i64_prefer256(<8 x i64> %x, <8 x i64> %y) nounwind "min-legal-vector-width"="0" {
-; CHECK-LABEL: udiv_v8i64_prefer256:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    vextracti128 $1, %ymm0, %xmm4
-; CHECK-NEXT:    vpextrq $1, %xmm4, %rax
-; CHECK-NEXT:    vextracti128 $1, %ymm2, %xmm5
-; CHECK-NEXT:    vpextrq $1, %xmm5, %rcx
-; CHECK-NEXT:    xorl %edx, %edx
-; CHECK-NEXT:    divq %rcx
-; CHECK-NEXT:    movq %rax, %rcx
-; CHECK-NEXT:    vmovq %xmm4, %rax
-; CHECK-NEXT:    vmovq %xmm5, %rsi
-; CHECK-NEXT:    xorl %edx, %edx
-; CHECK-NEXT:    divq %rsi
-; CHECK-NEXT:    movq %rax, %rsi
-; CHECK-NEXT:    vpextrq $1, %xmm0, %rax
-; CHECK-NEXT:    vpextrq $1, %xmm2, %rdi
-; CHECK-NEXT:    xorl %edx, %edx
-; CHECK-NEXT:    divq %rdi
-; CHECK-NEXT:    movq %rax, %rdi
-; CHECK-NEXT:    vmovq %xmm0, %rax
-; CHECK-NEXT:    vmovq %xmm2, %r8
-; CHECK-NEXT:    xorl %edx, %edx
-; CHECK-NEXT:    divq %r8
-; CHECK-NEXT:    movq %rax, %r8
-; CHECK-NEXT:    vmovq %rcx, %xmm0
-; CHECK-NEXT:    vextracti128 $1, %ymm1, %xmm2
-; CHECK-NEXT:    vpextrq $1, %xmm2, %rax
-; CHECK-NEXT:    vextracti128 $1, %ymm3, %xmm4
-; CHECK-NEXT:    vpextrq $1, %xmm4, %rcx
-; CHECK-NEXT:    xorl %edx, %edx
-; CHECK-NEXT:    divq %rcx
-; CHECK-NEXT:    movq %rax, %rcx
-; CHECK-NEXT:    vmovq %rsi, %xmm5
-; CHECK-NEXT:    vmovq %xmm2, %rax
-; CHECK-NEXT:    vmovq %xmm4, %rsi
-; CHECK-NEXT:    xorl %edx, %edx
-; CHECK-NEXT:    divq %rsi
-; CHECK-NEXT:    movq %rax, %rsi
-; CHECK-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm5[0],xmm0[0]
-; CHECK-NEXT:    vmovq %rdi, %xmm2
-; CHECK-NEXT:    vmovq %r8, %xmm4
-; CHECK-NEXT:    vpunpcklqdq {{.*#+}} xmm2 = xmm4[0],xmm2[0]
-; CHECK-NEXT:    vpextrq $1, %xmm1, %rax
-; CHECK-NEXT:    vinserti128 $1, %xmm0, %ymm2, %ymm0
-; CHECK-NEXT:    vpextrq $1, %xmm3, %rdi
-; CHECK-NEXT:    xorl %edx, %edx
-; CHECK-NEXT:    divq %rdi
-; CHECK-NEXT:    movq %rax, %rdi
-; CHECK-NEXT:    vmovq %rcx, %xmm2
-; CHECK-NEXT:    vmovq %xmm1, %rax
-; CHECK-NEXT:    vmovq %xmm3, %rcx
-; CHECK-NEXT:    xorl %edx, %edx
-; CHECK-NEXT:    divq %rcx
-; CHECK-NEXT:    vmovq %rsi, %xmm1
-; CHECK-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm1[0],xmm2[0]
-; CHECK-NEXT:    vmovq %rdi, %xmm2
-; CHECK-NEXT:    vmovq %rax, %xmm3
-; CHECK-NEXT:    vpunpcklqdq {{.*#+}} xmm2 = xmm3[0],xmm2[0]
-; CHECK-NEXT:    vinserti128 $1, %xmm1, %ymm2, %ymm1
-; CHECK-NEXT:    retq
+; CHECK-SKX-LABEL: udiv_v8i64_prefer256:
+; CHECK-SKX:       # %bb.0:
+; CHECK-SKX-NEXT:    vextracti128 $1, %ymm0, %xmm4
+; CHECK-SKX-NEXT:    vpextrq $1, %xmm4, %rax
+; CHECK-SKX-NEXT:    vextracti128 $1, %ymm2, %xmm5
+; CHECK-SKX-NEXT:    vpextrq $1, %xmm5, %rcx
+; CHECK-SKX-NEXT:    xorl %edx, %edx
+; CHECK-SKX-NEXT:    divq %rcx
+; CHECK-SKX-NEXT:    movq %rax, %rcx
+; CHECK-SKX-NEXT:    vmovq %xmm4, %rax
+; CHECK-SKX-NEXT:    vmovq %xmm5, %rsi
+; CHECK-SKX-NEXT:    xorl %edx, %edx
+; CHECK-SKX-NEXT:    divq %rsi
+; CHECK-SKX-NEXT:    movq %rax, %rsi
+; CHECK-SKX-NEXT:    vpextrq $1, %xmm0, %rax
+; CHECK-SKX-NEXT:    vpextrq $1, %xmm2, %rdi
+; CHECK-SKX-NEXT:    xorl %edx, %edx
+; CHECK-SKX-NEXT:    divq %rdi
+; CHECK-SKX-NEXT:    movq %rax, %rdi
+; CHECK-SKX-NEXT:    vmovq %xmm0, %rax
+; CHECK-SKX-NEXT:    vmovq %xmm2, %r8
+; CHECK-SKX-NEXT:    xorl %edx, %edx
+; CHECK-SKX-NEXT:    divq %r8
+; CHECK-SKX-NEXT:    movq %rax, %r8
+; CHECK-SKX-NEXT:    vmovq %rcx, %xmm0
+; CHECK-SKX-NEXT:    vextracti128 $1, %ymm1, %xmm2
+; CHECK-SKX-NEXT:    vpextrq $1, %xmm2, %rax
+; CHECK-SKX-NEXT:    vextracti128 $1, %ymm3, %xmm4
+; CHECK-SKX-NEXT:    vpextrq $1, %xmm4, %rcx
+; CHECK-SKX-NEXT:    xorl %edx, %edx
+; CHECK-SKX-NEXT:    divq %rcx
+; CHECK-SKX-NEXT:    movq %rax, %rcx
+; CHECK-SKX-NEXT:    vmovq %rsi, %xmm5
+; CHECK-SKX-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm5[0],xmm0[0]
+; CHECK-SKX-NEXT:    vmovq %rdi, %xmm5
+; CHECK-SKX-NEXT:    vmovq %xmm2, %rax
+; CHECK-SKX-NEXT:    vmovq %xmm4, %rsi
+; CHECK-SKX-NEXT:    xorl %edx, %edx
+; CHECK-SKX-NEXT:    divq %rsi
+; CHECK-SKX-NEXT:    movq %rax, %rsi
+; CHECK-SKX-NEXT:    vmovq %r8, %xmm2
+; CHECK-SKX-NEXT:    vpextrq $1, %xmm1, %rax
+; CHECK-SKX-NEXT:    vpextrq $1, %xmm3, %rdi
+; CHECK-SKX-NEXT:    xorl %edx, %edx
+; CHECK-SKX-NEXT:    divq %rdi
+; CHECK-SKX-NEXT:    movq %rax, %rdi
+; CHECK-SKX-NEXT:    vpunpcklqdq {{.*#+}} xmm2 = xmm2[0],xmm5[0]
+; CHECK-SKX-NEXT:    vinserti128 $1, %xmm0, %ymm2, %ymm0
+; CHECK-SKX-NEXT:    vmovq %rcx, %xmm2
+; CHECK-SKX-NEXT:    vmovq %xmm1, %rax
+; CHECK-SKX-NEXT:    vmovq %xmm3, %rcx
+; CHECK-SKX-NEXT:    xorl %edx, %edx
+; CHECK-SKX-NEXT:    divq %rcx
+; CHECK-SKX-NEXT:    vmovq %rsi, %xmm1
+; CHECK-SKX-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm1[0],xmm2[0]
+; CHECK-SKX-NEXT:    vmovq %rdi, %xmm2
+; CHECK-SKX-NEXT:    vmovq %rax, %xmm3
+; CHECK-SKX-NEXT:    vpunpcklqdq {{.*#+}} xmm2 = xmm3[0],xmm2[0]
+; CHECK-SKX-NEXT:    vinserti128 $1, %xmm1, %ymm2, %ymm1
+; CHECK-SKX-NEXT:    retq
+;
+; CHECK-AVX512-LABEL: udiv_v8i64_prefer256:
+; CHECK-AVX512:       # %bb.0:
+; CHECK-AVX512-NEXT:    vextracti128 $1, %ymm0, %xmm4
+; CHECK-AVX512-NEXT:    vpextrq $1, %xmm4, %rax
+; CHECK-AVX512-NEXT:    vextracti128 $1, %ymm2, %xmm5
+; CHECK-AVX512-NEXT:    vpextrq $1, %xmm5, %rcx
+; CHECK-AVX512-NEXT:    xorl %edx, %edx
+; CHECK-AVX512-NEXT:    divq %rcx
+; CHECK-AVX512-NEXT:    movq %rax, %rcx
+; CHECK-AVX512-NEXT:    vmovq %xmm4, %rax
+; CHECK-AVX512-NEXT:    vmovq %xmm5, %rsi
+; CHECK-AVX512-NEXT:    xorl %edx, %edx
+; CHECK-AVX512-NEXT:    divq %rsi
+; CHECK-AVX512-NEXT:    movq %rax, %rsi
+; CHECK-AVX512-NEXT:    vpextrq $1, %xmm0, %rax
+; CHECK-AVX512-NEXT:    vpextrq $1, %xmm2, %rdi
+; CHECK-AVX512-NEXT:    xorl %edx, %edx
+; CHECK-AVX512-NEXT:    divq %rdi
+; CHECK-AVX512-NEXT:    movq %rax, %rdi
+; CHECK-AVX512-NEXT:    vmovq %xmm0, %rax
+; CHECK-AVX512-NEXT:    vmovq %xmm2, %r8
+; CHECK-AVX512-NEXT:    xorl %edx, %edx
+; CHECK-AVX512-NEXT:    divq %r8
+; CHECK-AVX512-NEXT:    movq %rax, %r8
+; CHECK-AVX512-NEXT:    vmovq %rcx, %xmm0
+; CHECK-AVX512-NEXT:    vextracti128 $1, %ymm1, %xmm2
+; CHECK-AVX512-NEXT:    vpextrq $1, %xmm2, %rax
+; CHECK-AVX512-NEXT:    vextracti128 $1, %ymm3, %xmm4
+; CHECK-AVX512-NEXT:    vpextrq $1, %xmm4, %rcx
+; CHECK-AVX512-NEXT:    xorl %edx, %edx
+; CHECK-AVX512-NEXT:    divq %rcx
+; CHECK-AVX512-NEXT:    movq %rax, %rcx
+; CHECK-AVX512-NEXT:    vmovq %rsi, %xmm5
+; CHECK-AVX512-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm5[0],xmm0[0]
+; CHECK-AVX512-NEXT:    vmovq %rdi, %xmm5
+; CHECK-AVX512-NEXT:    vmovq %xmm2, %rax
+; CHECK-AVX512-NEXT:    vmovq %xmm4, %rsi
+; CHECK-AVX512-NEXT:    xorl %edx, %edx
+; CHECK-AVX512-NEXT:    divq %rsi
+; CHECK-AVX512-NEXT:    movq %rax, %rsi
+; CHECK-AVX512-NEXT:    vmovq %r8, %xmm2
+; CHECK-AVX512-NEXT:    vpextrq $1, %xmm1, %rax
+; CHECK-AVX512-NEXT:    vpextrq $1, %xmm3, %rdi
+; CHECK-AVX512-NEXT:    xorl %edx, %edx
+; CHECK-AVX512-NEXT:    divq %rdi
+; CHECK-AVX512-NEXT:    movq %rax, %rdi
+; CHECK-AVX512-NEXT:    vpunpcklqdq {{.*#+}} xmm2 = xmm2[0],xmm5[0]
+; CHECK-AVX512-NEXT:    vinserti128 $1, %xmm0, %ymm2, %ymm0
+; CHECK-AVX512-NEXT:    vmovq %rcx, %xmm2
+; CHECK-AVX512-NEXT:    vmovq %xmm1, %rax
+; CHECK-AVX512-NEXT:    vmovq %xmm3, %rcx
+; CHECK-AVX512-NEXT:    xorl %edx, %edx
+; CHECK-AVX512-NEXT:    divq %rcx
+; CHECK-AVX512-NEXT:    vmovq %rsi, %xmm1
+; CHECK-AVX512-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm1[0],xmm2[0]
+; CHECK-AVX512-NEXT:    vmovq %rdi, %xmm2
+; CHECK-AVX512-NEXT:    vmovq %rax, %xmm3
+; CHECK-AVX512-NEXT:    vpunpcklqdq {{.*#+}} xmm2 = xmm3[0],xmm2[0]
+; CHECK-AVX512-NEXT:    vinserti128 $1, %xmm1, %ymm2, %ymm1
+; CHECK-AVX512-NEXT:    retq
+;
+; CHECK-VBMI1-LABEL: udiv_v8i64_prefer256:
+; CHECK-VBMI1:       # %bb.0:
+; CHECK-VBMI1-NEXT:    vextracti128 $1, %ymm0, %xmm4
+; CHECK-VBMI1-NEXT:    vpextrq $1, %xmm4, %rax
+; CHECK-VBMI1-NEXT:    vextracti128 $1, %ymm2, %xmm5
+; CHECK-VBMI1-NEXT:    vpextrq $1, %xmm5, %rcx
+; CHECK-VBMI1-NEXT:    xorl %edx, %edx
+; CHECK-VBMI1-NEXT:    divq %rcx
+; CHECK-VBMI1-NEXT:    movq %rax, %rcx
+; CHECK-VBMI1-NEXT:    vmovq %xmm4, %rax
+; CHECK-VBMI1-NEXT:    vmovq %xmm5, %rsi
+; CHECK-VBMI1-NEXT:    xorl %edx, %edx
+; CHECK-VBMI1-NEXT:    divq %rsi
+; CHECK-VBMI1-NEXT:    movq %rax, %rsi
+; CHECK-VBMI1-NEXT:    vpextrq $1, %xmm0, %rax
+; CHECK-VBMI1-NEXT:    vpextrq $1, %xmm2, %rdi
+; CHECK-VBMI1-NEXT:    xorl %edx, %edx
+; CHECK-VBMI1-NEXT:    divq %rdi
+; CHECK-VBMI1-NEXT:    movq %rax, %rdi
+; CHECK-VBMI1-NEXT:    vmovq %xmm0, %rax
+; CHECK-VBMI1-NEXT:    vmovq %xmm2, %r8
+; CHECK-VBMI1-NEXT:    xorl %edx, %edx
+; CHECK-VBMI1-NEXT:    divq %r8
+; CHECK-VBMI1-NEXT:    movq %rax, %r8
+; CHECK-VBMI1-NEXT:    vmovq %rcx, %xmm0
+; CHECK-VBMI1-NEXT:    vextracti128 $1, %ymm1, %xmm2
+; CHECK-VBMI1-NEXT:    vpextrq $1, %xmm2, %rax
+; CHECK-VBMI1-NEXT:    vextracti128 $1, %ymm3, %xmm4
+; CHECK-VBMI1-NEXT:    vpextrq $1, %xmm4, %rcx
+; CHECK-VBMI1-NEXT:    xorl %edx, %edx
+; CHECK-VBMI1-NEXT:    divq %rcx
+; CHECK-VBMI1-NEXT:    movq %rax, %rcx
+; CHECK-VBMI1-NEXT:    vmovq %rsi, %xmm5
+; CHECK-VBMI1-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm5[0],xmm0[0]
+; CHECK-VBMI1-NEXT:    vmovq %rdi, %xmm5
+; CHECK-VBMI1-NEXT:    vmovq %xmm2, %rax
+; CHECK-VBMI1-NEXT:    vmovq %xmm4, %rsi
+; CHECK-VBMI1-NEXT:    xorl %edx, %edx
+; CHECK-VBMI1-NEXT:    divq %rsi
+; CHECK-VBMI1-NEXT:    movq %rax, %rsi
+; CHECK-VBMI1-NEXT:    vmovq %r8, %xmm2
+; CHECK-VBMI1-NEXT:    vpextrq $1, %xmm1, %rax
+; CHECK-VBMI1-NEXT:    vpextrq $1, %xmm3, %rdi
+; CHECK-VBMI1-NEXT:    xorl %edx, %edx
+; CHECK-VBMI1-NEXT:    divq %rdi
+; CHECK-VBMI1-NEXT:    movq %rax, %rdi
+; CHECK-VBMI1-NEXT:    vpunpcklqdq {{.*#+}} xmm2 = xmm2[0],xmm5[0]
+; CHECK-VBMI1-NEXT:    vinserti128 $1, %xmm0, %ymm2, %ymm0
+; CHECK-VBMI1-NEXT:    vmovq %rcx, %xmm2
+; CHECK-VBMI1-NEXT:    vmovq %xmm1, %rax
+; CHECK-VBMI1-NEXT:    vmovq %xmm3, %rcx
+; CHECK-VBMI1-NEXT:    xorl %edx, %edx
+; CHECK-VBMI1-NEXT:    divq %rcx
+; CHECK-VBMI1-NEXT:    vmovq %rsi, %xmm1
+; CHECK-VBMI1-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm1[0],xmm2[0]
+; CHECK-VBMI1-NEXT:    vmovq %rdi, %xmm2
+; CHECK-VBMI1-NEXT:    vmovq %rax, %xmm3
+; CHECK-VBMI1-NEXT:    vpunpcklqdq {{.*#+}} xmm2 = xmm3[0],xmm2[0]
+; CHECK-VBMI1-NEXT:    vinserti128 $1, %xmm1, %ymm2, %ymm1
+; CHECK-VBMI1-NEXT:    retq
+;
+; CHECK-GFNI-LABEL: udiv_v8i64_prefer256:
+; CHECK-GFNI:       # %bb.0:
+; CHECK-GFNI-NEXT:    vextracti128 $1, %ymm0, %xmm4
+; CHECK-GFNI-NEXT:    vpextrq $1, %xmm4, %rax
+; CHECK-GFNI-NEXT:    vextracti128 $1, %ymm2, %xmm5
+; CHECK-GFNI-NEXT:    vpextrq $1, %xmm5, %rcx
+; CHECK-GFNI-NEXT:    xorl %edx, %edx
+; CHECK-GFNI-NEXT:    divq %rcx
+; CHECK-GFNI-NEXT:    movq %rax, %rcx
+; CHECK-GFNI-NEXT:    vmovq %xmm4, %rax
+; CHECK-GFNI-NEXT:    vmovq %xmm5, %rsi
+; CHECK-GFNI-NEXT:    xorl %edx, %edx
+; CHECK-GFNI-NEXT:    divq %rsi
+; CHECK-GFNI-NEXT:    movq %rax, %rsi
+; CHECK-GFNI-NEXT:    vpextrq $1, %xmm0, %rax
+; CHECK-GFNI-NEXT:    vpextrq $1, %xmm2, %rdi
+; CHECK-GFNI-NEXT:    vmovq %rcx, %xmm4
+; CHECK-GFNI-NEXT:    xorl %edx, %edx
+; CHECK-GFNI-NEXT:    divq %rdi
+; CHECK-GFNI-NEXT:    vmovq %rsi, %xmm5
+; CHECK-GFNI-NEXT:    vpunpcklqdq {{.*#+}} xmm4 = xmm5[0],xmm4[0]
+; CHECK-GFNI-NEXT:    vmovq %rax, %xmm5
+; CHECK-GFNI-NEXT:    vmovq %xmm0, %rax
+; CHECK-GFNI-NEXT:    vmovq %xmm2, %rcx
+; CHECK-GFNI-NEXT:    xorl %edx, %edx
+; CHECK-GFNI-NEXT:    divq %rcx
+; CHECK-GFNI-NEXT:    vmovq %rax, %xmm0
+; CHECK-GFNI-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm5[0]
+; CHECK-GFNI-NEXT:    vextracti128 $1, %ymm1, %xmm2
+; CHECK-GFNI-NEXT:    vpextrq $1, %xmm2, %rax
+; CHECK-GFNI-NEXT:    vextracti128 $1, %ymm3, %xmm5
+; CHECK-GFNI-NEXT:    vpextrq $1, %xmm5, %rcx
+; CHECK-GFNI-NEXT:    xorl %edx, %edx
+; CHECK-GFNI-NEXT:    divq %rcx
+; CHECK-GFNI-NEXT:    movq %rax, %rcx
+; CHECK-GFNI-NEXT:    vmovq %xmm2, %rax
+; CHECK-GFNI-NEXT:    vmovq %xmm5, %rsi
+; CHECK-GFNI-NEXT:    xorl %edx, %edx
+; CHECK-GFNI-NEXT:    divq %rsi
+; CHECK-GFNI-NEXT:    movq %rax, %rsi
+; CHECK-GFNI-NEXT:    vinserti128 $1, %xmm4, %ymm0, %ymm0
+; CHECK-GFNI-NEXT:    vmovq %rcx, %xmm2
+; CHECK-GFNI-NEXT:    vpextrq $1, %xmm1, %rax
+; CHECK-GFNI-NEXT:    vpextrq $1, %xmm3, %rcx
+; CHECK-GFNI-NEXT:    xorl %edx, %edx
+; CHECK-GFNI-NEXT:    divq %rcx
+; CHECK-GFNI-NEXT:    movq %rax, %rcx
+; CHECK-GFNI-NEXT:    vmovq %xmm1, %rax
+; CHECK-GFNI-NEXT:    vmovq %xmm3, %rdi
+; CHECK-GFNI-NEXT:    xorl %edx, %edx
+; CHECK-GFNI-NEXT:    divq %rdi
+; CHECK-GFNI-NEXT:    vmovq %rsi, %xmm1
+; CHECK-GFNI-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm1[0],xmm2[0]
+; CHECK-GFNI-NEXT:    vmovq %rcx, %xmm2
+; CHECK-GFNI-NEXT:    vmovq %rax, %xmm3
+; CHECK-GFNI-NEXT:    vpunpcklqdq {{.*#+}} xmm2 = xmm3[0],xmm2[0]
+; CHECK-GFNI-NEXT:    vinserti128 $1, %xmm1, %ymm2, %ymm1
+; CHECK-GFNI-NEXT:    retq
   %r = udiv <8 x i64> %x, %y
   ret <8 x i64> %r
 }
