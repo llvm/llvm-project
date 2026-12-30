@@ -678,5 +678,67 @@ TEST_F(HeadersForSymbolTest, ExporterNoNameMatch) {
                                            physicalHeader("exporter/foo.h")));
 }
 
+TEST_F(HeadersForSymbolTest, FrameworkUmbrella) {
+  Inputs.Code = R"cpp(
+    #include "Foo.framework/Headers/Bar.h"
+  )cpp";
+  Inputs.ExtraFiles["Foo.framework/Headers/Bar.h"] = guard(R"cpp(
+    void foo();
+    struct Bar {};
+  )cpp");
+  Inputs.ExtraFiles["Foo.framework/Headers/Foo.h"] = guard("");
+  buildAST();
+  // Umbrella header ranks first, while subheader remains a valid provider.
+  EXPECT_THAT(headersForFoo(),
+              ElementsAre(physicalHeader("Foo.framework/Headers/Foo.h"),
+                          physicalHeader("Foo.framework/Headers/Bar.h")));
+  // Umbrella still ranks first even when the symbol name matches the subheader.
+  EXPECT_THAT(headersFor("Bar"),
+              ElementsAre(physicalHeader("Foo.framework/Headers/Foo.h"),
+                          physicalHeader("Foo.framework/Headers/Bar.h")));
+}
+
+TEST_F(HeadersForSymbolTest, FrameworkUmbrellaPrivate) {
+  Inputs.Code = R"cpp(
+    #include "Foo.framework/PrivateHeaders/Bar_Private.h"
+  )cpp";
+  Inputs.ExtraFiles["Foo.framework/PrivateHeaders/Bar_Private.h"] = guard(R"cpp(
+    void foo();
+  )cpp");
+  Inputs.ExtraFiles["Foo.framework/PrivateHeaders/Foo.h"] = guard("");
+  buildAST();
+  EXPECT_THAT(headersForFoo(),
+              ElementsAre(physicalHeader("Foo.framework/PrivateHeaders/Foo.h"),
+                          physicalHeader(
+                              "Foo.framework/PrivateHeaders/Bar_Private.h")));
+}
+
+TEST_F(HeadersForSymbolTest, FrameworkUmbrellaVersioned) {
+  Inputs.Code = R"cpp(
+    #include "Foo.framework/Versions/A/Headers/Bar.h"
+  )cpp";
+  Inputs.ExtraFiles["Foo.framework/Versions/A/Headers/Bar.h"] = guard(R"cpp(
+    void foo();
+  )cpp");
+  Inputs.ExtraFiles["Foo.framework/Versions/A/Headers/Foo.h"] = guard("");
+  buildAST();
+  EXPECT_THAT(
+      headersForFoo(),
+      ElementsAre(physicalHeader("Foo.framework/Versions/A/Headers/Foo.h"),
+                  physicalHeader("Foo.framework/Versions/A/Headers/Bar.h")));
+}
+
+TEST_F(HeadersForSymbolTest, FrameworkUmbrellaSelf) {
+  Inputs.Code = R"cpp(
+    #include "Foo.framework/Headers/Foo.h"
+  )cpp";
+  Inputs.ExtraFiles["Foo.framework/Headers/Foo.h"] = guard(R"cpp(
+    void foo();
+  )cpp");
+  buildAST();
+  EXPECT_THAT(headersForFoo(),
+              ElementsAre(physicalHeader("Foo.framework/Headers/Foo.h")));
+}
+
 } // namespace
 } // namespace clang::include_cleaner
