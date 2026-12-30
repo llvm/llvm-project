@@ -1,4 +1,7 @@
-; RUN: llc < %s -mtriple=mips | grep "b[ne][eq]" | count 1
+; RUN: llc < %s -mtriple=mips | FileCheck %s
+
+; CHECK: b{{[ne][eq]}}
+; CHECK-NOT: b{{[ne][eq]}}
 
 ; FIXME: Disabled because branch instructions are generated where
 ; conditional move instructions are expected.

@@ -19,7 +19,7 @@
 # CHECK-LABEL: name: adrp_add
 # CHECK-DAG: bb.0:
 # CHECK: BL @OUTLINED_FUNCTION_[[F0:[0-9]+]]
-# CHECK-NEXT: BL @OUTLINED_FUNCTION_[[F2:[0-9]+]]
+# CHECK-NEXT: BL @OUTLINED_FUNCTION_[[F1:[0-9]+]]
 # CHECK-NEXT: $lr = ORRXri $xzr, 1
 name:            adrp_add
 body:             |
@@ -66,7 +66,7 @@ body:             |
 # CHECK-LABEL: name: adrp_ldr
 # CHECK-DAG: bb.0:
 # CHECK: BL @OUTLINED_FUNCTION_[[F0]]
-# CHECK-NEXT: BL @OUTLINED_FUNCTION_[[F1:[0-9]+]]
+# CHECK-NEXT: BL @OUTLINED_FUNCTION_[[F2:[0-9]+]]
 # CHECK-NEXT: $lr = ORRXri $xzr, 1
 name:            adrp_ldr
 body:             |
@@ -118,14 +118,14 @@ body:             |
 # CHECK-NEXT: $w12 = ORRWri $wzr, 1
 # CHECK-NEXT: RET $lr
 
-# CHECK: OUTLINED_FUNCTION_[[F1]]
-# CHECK-DAG: bb.0
-# CHECK: $w12 = ORRWri $wzr, 1
-# CHECK-NEXT: $x9 = ADRP target-flags(aarch64-page, aarch64-got) @x
-# CHECK-NEXT: $x12 = LDRXui $x9, target-flags(aarch64-pageoff, aarch64-got) @x
-
-# CHECK: name: OUTLINED_FUNCTION_[[F2]]
+# CHECK: name: OUTLINED_FUNCTION_[[F1]]
 # CHECK-DAG: bb.0
 # CHECK: $w12 = ORRWri $wzr, 1
 # CHECK-NEXT: $x9 = ADRP target-flags(aarch64-page, aarch64-got) @x
 # CHECK-NEXT: $x12 = ADDXri $x9, target-flags(aarch64-pageoff, aarch64-got) @x, 0
+
+# CHECK: OUTLINED_FUNCTION_[[F2]]
+# CHECK-DAG: bb.0
+# CHECK: $w12 = ORRWri $wzr, 1
+# CHECK-NEXT: $x9 = ADRP target-flags(aarch64-page, aarch64-got) @x
+# CHECK-NEXT: $x12 = LDRXui $x9, target-flags(aarch64-pageoff, aarch64-got) @x

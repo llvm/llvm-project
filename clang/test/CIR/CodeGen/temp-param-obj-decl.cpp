@@ -51,7 +51,7 @@ HasMem get_m() { return m; }
 // LLVM-NEXT: %[[TO_RET:.*]] = load i32, ptr %[[RET_ALLOCA]], align 4
 // LLVM-NEXT: ret i32 %[[TO_RET]]
 
-// OGCG: %[[COERCE:.*]] = getelementptr{{.*}} %struct.HasMem, ptr %[[RET_ALLOCA]], i32 0, i32 0
+// OGCG: %[[COERCE:.*]] = getelementptr{{.*}} i8, ptr %[[RET_ALLOCA]], i64 0
 // OGCG: %[[TO_RET:.*]] = load i32, ptr %[[COERCE]]
 // OGCG: ret i32 %[[TO_RET]]
 

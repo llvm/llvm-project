@@ -3,6 +3,7 @@ add_flang_library(FIROpenACCTransforms
   ACCDevicePtrToCUFKernel.cpp
   ACCEmitNYIFlang.cpp
   ACCEraseUnusedKernelAllocations.cpp
+  ACCFIRToMemRef.cpp
   ACCInitializeFIRAnalyses.cpp
   ACCMapInfoPrep.cpp
   ACCOptimizeDataMapping.cpp

@@ -282,6 +282,75 @@ static bool isCompressibleStore(const MachineInstr &MI) {
   }
 }
 
+// Return the load opcode that a short forward branch load pseudo is expanded
+// to by RISCVExpandPseudoPreEmit, or 0 if Opcode is not such a pseudo.
+static unsigned getPredicatedLoadOpcode(unsigned Opcode) {
+  switch (Opcode) {
+  default:
+    return 0;
+  case RISCV::PseudoCCLBU:
+    return RISCV::LBU;
+  case RISCV::PseudoCCLH:
+    return RISCV::LH;
+  case RISCV::PseudoCCLHU:
+    return RISCV::LHU;
+  case RISCV::PseudoCCLW:
+    return RISCV::LW;
+  case RISCV::PseudoCCQC_E_LBU:
+    return RISCV::QC_E_LBU;
+  case RISCV::PseudoCCQC_E_LH:
+    return RISCV::QC_E_LH;
+  case RISCV::PseudoCCQC_E_LHU:
+    return RISCV::QC_E_LHU;
+  case RISCV::PseudoCCQC_E_LW:
+    return RISCV::QC_E_LW;
+  }
+}
+
+// Return true if MI is a short forward branch load pseudo whose expanded load
+// has a compressed version.
+static bool isCompressiblePredicatedLoad(const MachineInstr &MI) {
+  const RISCVSubtarget &STI = MI.getMF()->getSubtarget<RISCVSubtarget>();
+
+  switch (MI.getOpcode()) {
+  default:
+    return false;
+  case RISCV::PseudoCCLBU:
+  case RISCV::PseudoCCLH:
+  case RISCV::PseudoCCLHU:
+    return STI.hasStdExtZcb();
+  case RISCV::PseudoCCLW:
+    return STI.hasStdExtZca();
+  // For the Xqcilo predicated loads we mark it as compressible only if Xqcilia
+  // is also enabled so that QC_E_ADDI can be used to create the new base.
+  case RISCV::PseudoCCQC_E_LBU:
+  case RISCV::PseudoCCQC_E_LH:
+  case RISCV::PseudoCCQC_E_LHU:
+    return STI.hasVendorXqcilo() && STI.hasVendorXqcilia() &&
+           STI.hasStdExtZcb();
+  case RISCV::PseudoCCQC_E_LW:
+    return STI.hasVendorXqcilo() && STI.hasVendorXqcilia();
+  }
+}
+
+// Return the opcode whose compressed form is relevant for MI. For short
+// forward branch load pseudos this is the load they are expanded to.
+static unsigned getLdStOpcode(const MachineInstr &MI) {
+  if (unsigned Opc = getPredicatedLoadOpcode(MI.getOpcode()))
+    return Opc;
+  return MI.getOpcode();
+}
+
+// Operand indices of a load/store. Plain loads/stores are
+// (data, base, imm). Short forward branch load pseudos are
+// (dst, falsev, base, imm, bcc, lhs, rhs).
+static unsigned getBaseOpIdx(const MachineInstr &MI) {
+  return getPredicatedLoadOpcode(MI.getOpcode()) ? 2 : 1;
+}
+static unsigned getOffsetOpIdx(const MachineInstr &MI) {
+  return getBaseOpIdx(MI) + 1;
+}
+
 // Find a single register and/or large offset which, if compressible, would
 // allow the given instruction to be compressed.
 //
@@ -295,16 +364,17 @@ static bool isCompressibleStore(const MachineInstr &MI) {
 //   {RISCV::NoRegister, 0} - No suitable optimization found for this
 //   instruction.
 static RegImmPair getRegImmPairPreventingCompression(const MachineInstr &MI) {
-  const unsigned Opcode = MI.getOpcode();
+  const unsigned Opcode = getLdStOpcode(MI);
 
-  if (isCompressibleLoad(MI) || isCompressibleStore(MI)) {
-    const MachineOperand &MOImm = MI.getOperand(2);
+  if (isCompressibleLoad(MI) || isCompressiblePredicatedLoad(MI) ||
+      isCompressibleStore(MI)) {
+    const MachineOperand &MOImm = MI.getOperand(getOffsetOpIdx(MI));
     if (!MOImm.isImm())
       return RegImmPair(Register(), 0);
 
     int64_t Offset = MOImm.getImm();
     int64_t NewBaseAdjust = getBaseAdjustForCompression(Offset, Opcode);
-    Register Base = MI.getOperand(1).getReg();
+    Register Base = MI.getOperand(getBaseOpIdx(MI)).getReg();
 
     // Memory accesses via the stack pointer do not have a requirement for
     // either of the registers to be compressible and can take a larger offset.
@@ -338,7 +408,7 @@ static RegImmPair getRegImmPairPreventingCompression(const MachineInstr &MI) {
 }
 
 static bool isXqciloLdSt(const MachineInstr &MI) {
-  switch (MI.getOpcode()) {
+  switch (getLdStOpcode(MI)) {
   default:
     return false;
   case RISCV::QC_E_SB:
@@ -401,11 +471,18 @@ static Register analyzeCompressibleUses(MachineInstr &FirstMI,
   //     qc.e.lw/sw (6 bytes) --> compressed to 2 bytes
   // at least two qc.e.lw/sw instructions for code size reduction.
   //
+  // A qc.e.lw/sw (or a short forward branch pseudo expanded to one) whose
+  // offset fits in 12 bits is emitted as a 4-byte lw/sw, so it falls under
+  // case a. All instructions in MIs share the base adjustment, and since the
+  // compressed offset mask only covers bits below bit 11, an offset fits in 12
+  // bits exactly when the base adjustment does. So case b applies exactly when
+  // the base adjustment needs qc.e.addi.
+  //
   // If no base adjustment is required, then copying the register costs one new
   // c.mv (or c.li Rd, 0 for "copying" the zero register) and therefore two uses
   // are required for a code size reduction. For GPR pairs, we need 2 ADDIs to
   // copy so we need three users.
-  unsigned BaseCost = XqciloLdSt ? 2 : 3;
+  unsigned BaseCost = XqciloLdSt && !isInt<12>(RegImm.Imm) ? 2 : 3;
   unsigned CopyCost = RISCV::GPRPairRegClass.contains(RegImm.Reg) ? 2 : 1;
   assert((RegImm.Imm == 0 || CopyCost == 1) && "GPRPair should have zero imm");
   if (MIs.size() <= CopyCost || (RegImm.Imm != 0 && MIs.size() < BaseCost))
@@ -442,7 +519,19 @@ static Register analyzeCompressibleUses(MachineInstr &FirstMI,
 // Update uses of the old register in the given instruction to the new register.
 static void updateOperands(MachineInstr &MI, RegImmPair OldRegImm,
                            Register NewReg) {
-  unsigned Opcode = MI.getOpcode();
+  unsigned Opcode = getLdStOpcode(MI);
+
+  // For short forward branch load pseudos only the address operands are
+  // updated. The tied false value and the branch condition operands must not
+  // be rewritten even if they use the same register as the base.
+  if (isCompressiblePredicatedLoad(MI)) {
+    MachineOperand &MOBase = MI.getOperand(getBaseOpIdx(MI));
+    assert(MOBase.getReg() == OldRegImm.Reg && "Unexpected base register");
+    MOBase.setReg(NewReg);
+    MachineOperand &MOImm = MI.getOperand(getOffsetOpIdx(MI));
+    MOImm.setImm(MOImm.getImm() & compressedLDSTOffsetMask(Opcode));
+    return;
+  }
 
   // If this pass is extended to support more instructions, the check for
   // definedness may need to be strengthened.

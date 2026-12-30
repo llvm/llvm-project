@@ -1,9 +1,9 @@
-// RUN: llvm-tblgen -gen-sd-node-info -I %p/../../../include %s -sdnode-namespace=EmptyISD \
+// RUN: llvm-tblgen -gen-sd-node-info -I %llvm_include %s -sdnode-namespace=EmptyISD \
 // RUN:   | FileCheck %s -check-prefix=EMPTY
 
-// RUN: llvm-tblgen -gen-sd-node-info -I %p/../../../include %s \
+// RUN: llvm-tblgen -gen-sd-node-info -I %llvm_include %s \
 // RUN:   | FileCheck %s --check-prefixes=COMMON,TARGET -DNS=MyTargetISD
-// RUN: llvm-tblgen -gen-sd-node-info -I %p/../../../include %s -sdnode-namespace=MyCustomISD \
+// RUN: llvm-tblgen -gen-sd-node-info -I %llvm_include %s -sdnode-namespace=MyCustomISD \
 // RUN:   | FileCheck %s -check-prefixes=COMMON,CUSTOM -DNS=MyCustomISD
 
 include "llvm/Target/Target.td"

@@ -402,7 +402,7 @@ lldb::SBSymbolContextList SBModule::FindFunctions(const char *name,
     function_options.include_symbols = true;
     function_options.include_inlines = true;
     FunctionNameType type = static_cast<FunctionNameType>(name_type_mask);
-    module_sp->FindFunctions(ConstString(name), CompilerDeclContext(), type,
+    module_sp->FindFunctions(name, CompilerDeclContext(), type,
                              function_options, *sb_sc_list);
   }
   return sb_sc_list;
@@ -416,8 +416,8 @@ SBValueList SBModule::FindGlobalVariables(SBTarget &target, const char *name,
   ModuleSP module_sp(GetSP());
   if (name && module_sp) {
     VariableList variable_list;
-    module_sp->FindGlobalVariables(ConstString(name), CompilerDeclContext(),
-                                   max_matches, variable_list);
+    module_sp->FindGlobalVariables(name, CompilerDeclContext(), max_matches,
+                                   variable_list);
     for (const VariableSP &var_sp : variable_list) {
       lldb::ValueObjectSP valobj_sp;
       TargetSP target_sp(target.GetSP());
@@ -445,8 +445,8 @@ lldb::SBType SBModule::FindFirstType(const char *name_cstr) {
 
   ModuleSP module_sp(GetSP());
   if (name_cstr && module_sp) {
-    ConstString name(name_cstr);
-    TypeQuery query(name.GetStringRef(), TypeQueryOptions::e_find_one);
+    llvm::StringRef name(name_cstr);
+    TypeQuery query(name, TypeQueryOptions::e_find_one);
     TypeResults results;
     module_sp->FindTypes(query, results);
     TypeSP type_sp = results.GetFirstType();
@@ -495,7 +495,7 @@ lldb::SBTypeList SBModule::FindTypes(const char *type) {
     TypeResults results;
     module_sp->FindTypes(query, results);
     if (results.GetTypeMap().Empty()) {
-      ConstString name(type);
+      llvm::StringRef name(type);
       auto type_system_or_err =
           module_sp->GetTypeSystemForLanguage(eLanguageTypeC);
       if (auto err = type_system_or_err.takeError()) {

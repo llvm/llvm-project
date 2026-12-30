@@ -688,7 +688,7 @@ bool HexagonTargetLowering::getPostIndexedAddressParts(SDNode *N, SDNode *Op,
   bool IsLegalType = VT == MVT::i8 || VT == MVT::i16 || VT == MVT::i32 ||
                      VT == MVT::i64 || VT == MVT::f32 || VT == MVT::f64 ||
                      VT == MVT::v2i16 || VT == MVT::v2i32 || VT == MVT::v4i8 ||
-                     VT == MVT::v4i16 || VT == MVT::v8i8 ||
+                     VT == MVT::v4i16 || VT == MVT::v8i8 || VT == MVT::v2f32 ||
                      Subtarget.isHVXVectorType(VT.getSimpleVT());
   if (!IsLegalType)
     return false;
@@ -772,6 +772,104 @@ SDValue HexagonTargetLowering::LowerPREFETCH(SDValue Op,
   return DAG.getNode(HexagonISD::DCFETCH, DL, MVT::Other, Chain, Addr, Zero);
 }
 
+// i64 carry-less multiply.  The low 64 bits of the 128-bit product are
+//   pmpyw(al, bl) ^ ((pmpyw(al, bh) ^ pmpyw(ah, bl)) << 32),
+// so one full 32x32 product supplies the low word, and the high word is its
+// high half XOR the low words of the two cross products.  The second cross
+// product accumulates into the first with pmpyw_acc (Rxx ^= pmpyw).
+SDValue HexagonTargetLowering::LowerCLMUL(SDValue Op, SelectionDAG &DAG) const {
+  const SDLoc &dl(Op);
+  MVT VecTy = ty(Op);
+  SDValue A = Op.getOperand(0), B = Op.getOperand(1);
+  if (VecTy.isVector()) {
+    MVT ElemTy = VecTy.getVectorElementType();
+    if (ElemTy == MVT::i32) {
+      // v2i32: the low word of each 32x32 product.
+      auto Lane = [&](unsigned I) {
+        return DAG.getNode(ISD::CLMUL, dl, MVT::i32,
+                           DAG.getExtractVectorElt(dl, MVT::i32, A, I),
+                           DAG.getExtractVectorElt(dl, MVT::i32, B, I));
+      };
+      return DAG.getBuildVector(VecTy, dl, {Lane(0), Lane(1)});
+    }
+    if (ElemTy == MVT::i16) {
+      // v4i16: two v2i16 halves, each one vpmpyh.
+      auto [AL, AH] = opSplit(A, dl, DAG);
+      auto [BL, BH] = opSplit(B, dl, DAG);
+      SDValue Lo = DAG.getNode(ISD::CLMUL, dl, MVT::v2i16, AL, BL);
+      SDValue Hi = DAG.getNode(ISD::CLMUL, dl, MVT::v2i16, AH, BH);
+      return DAG.getNode(ISD::CONCAT_VECTORS, dl, VecTy, Lo, Hi);
+    }
+    assert(ElemTy == MVT::i8 && "Unexpected CLMUL type");
+    // Byte lanes: zero-extend each group of four bytes to v4i16, multiply
+    // with vpmpyh (an 8x8 product fits in 15 bits), and truncate back.
+    auto Quad = [&](SDValue X, SDValue Y) {
+      SDValue XE = DAG.getZExtOrTrunc(X, dl, MVT::v4i16);
+      SDValue YE = DAG.getZExtOrTrunc(Y, dl, MVT::v4i16);
+      SDValue P = DAG.getNode(ISD::CLMUL, dl, MVT::v4i16, XE, YE);
+      return DAG.getNode(ISD::TRUNCATE, dl, MVT::v4i8, P);
+    };
+    if (VecTy == MVT::v4i8)
+      return Quad(A, B);
+    auto [AL, AH] = opSplit(A, dl, DAG);
+    auto [BL, BH] = opSplit(B, dl, DAG);
+    return DAG.getNode(ISD::CONCAT_VECTORS, dl, VecTy, Quad(AL, BL),
+                       Quad(AH, BH));
+  }
+  auto Half = [&](unsigned SubIdx, SDValue V) {
+    return DAG.getTargetExtractSubreg(SubIdx, dl, MVT::i32, V);
+  };
+  SDValue AL = Half(Hexagon::isub_lo, A), AH = Half(Hexagon::isub_hi, A);
+  SDValue BL = Half(Hexagon::isub_lo, B), BH = Half(Hexagon::isub_hi, B);
+  SDValue LL = getInstr(Hexagon::M4_pmpyw, dl, MVT::i64, {AL, BL}, DAG);
+  SDValue X = getInstr(Hexagon::M4_pmpyw, dl, MVT::i64, {AL, BH}, DAG);
+  X = getInstr(Hexagon::M4_pmpyw_acc, dl, MVT::i64, {X, AH, BL}, DAG);
+  SDValue Hi = DAG.getNode(ISD::XOR, dl, MVT::i32, Half(Hexagon::isub_hi, LL),
+                           Half(Hexagon::isub_lo, X));
+  return getCombine(Hi, Half(Hexagon::isub_lo, LL), dl, MVT::i64, DAG);
+}
+
+// Hexagon keeps the FP rounding mode in USR[23:22] with the encoding
+//   0 = to nearest, 1 = toward zero, 2 = downward, 3 = upward.
+// llvm.get.rounding / llvm.set.rounding use the FLT_ROUNDS encoding
+//   0 = toward zero, 1 = to nearest, 2 = upward, 3 = downward,
+// which is the USR field with bit 0 flipped.
+static constexpr unsigned USRRoundShift = 22;
+
+SDValue HexagonTargetLowering::LowerGET_ROUNDING(SDValue Op,
+                                                 SelectionDAG &DAG) const {
+  // r = extractu(usr, #2, #22) ^ 1.  The USR read is chained so that it is
+  // ordered after any preceding SET_ROUNDING.
+  SDLoc dl(Op);
+  SDValue Usr =
+      DAG.getCopyFromReg(Op.getOperand(0), dl, Hexagon::USR, MVT::i32);
+  SDValue Fld = DAG.getNode(HexagonISD::EXTRACTU, dl, MVT::i32,
+                            {Usr, DAG.getConstant(2, dl, MVT::i32),
+                             DAG.getConstant(USRRoundShift, dl, MVT::i32)});
+  SDValue Res = DAG.getNode(ISD::XOR, dl, MVT::i32, Fld,
+                            DAG.getConstant(1, dl, MVT::i32));
+  return DAG.getMergeValues({Res, Usr.getValue(1)}, dl);
+}
+
+SDValue HexagonTargetLowering::LowerSET_ROUNDING(SDValue Op,
+                                                 SelectionDAG &DAG) const {
+  // usr = insert(usr, mode ^ 1, #2, #22).  This is a read-modify-write of
+  // USR, so all other USR fields (sticky exception flags, overflow bit, loop
+  // and HW configuration bits) are preserved.
+  SDLoc dl(Op);
+  SDValue Chain = Op.getOperand(0);
+  SDValue Mode = DAG.getZExtOrTrunc(Op.getOperand(1), dl, MVT::i32);
+  // Flip bit 0 to get the USR encoding.  The 2-bit insert below ignores
+  // everything above bit 1, so no masking is needed.
+  SDValue Fld = DAG.getNode(ISD::XOR, dl, MVT::i32, Mode,
+                            DAG.getConstant(1, dl, MVT::i32));
+  SDValue Usr = DAG.getCopyFromReg(Chain, dl, Hexagon::USR, MVT::i32);
+  SDValue NewUsr = DAG.getNode(HexagonISD::INSERT, dl, MVT::i32,
+                               {Usr, Fld, DAG.getConstant(2, dl, MVT::i32),
+                                DAG.getConstant(USRRoundShift, dl, MVT::i32)});
+  return DAG.getCopyToReg(Usr.getValue(1), dl, Hexagon::USR, NewUsr);
+}
+
 SDValue HexagonTargetLowering::LowerINTRINSIC_VOID(SDValue Op,
                                                    SelectionDAG &DAG) const {
   SDValue Chain = Op.getOperand(0);
@@ -817,6 +915,22 @@ HexagonTargetLowering::LowerDYNAMIC_STACKALLOC(SDValue Op,
   return AA;
 }
 
+// Reduce a two-element floating-point vector with one scalar operation on
+// its two elements.
+SDValue HexagonTargetLowering::LowerFPVecReduce(SDValue Op,
+                                                SelectionDAG &DAG) const {
+  SDValue Vec = Op.getOperand(0);
+  MVT VecTy = ty(Vec);
+  if (VecTy.getVectorNumElements() != 2)
+    return SDValue();
+  const SDLoc &dl(Op);
+  MVT ElemTy = VecTy.getVectorElementType();
+  SDValue E0 = DAG.getExtractVectorElt(dl, ElemTy, Vec, 0);
+  SDValue E1 = DAG.getExtractVectorElt(dl, ElemTy, Vec, 1);
+  unsigned BaseOpc = ISD::getVecReduceBaseOpcode(Op.getOpcode());
+  return DAG.getNode(BaseOpc, dl, ty(Op), E0, E1, Op->getFlags());
+}
+
 SDValue HexagonTargetLowering::LowerFMINFMAX(SDValue Op,
                                              SelectionDAG &DAG) const {
   EVT OpVT = Op.getValueType();
@@ -832,6 +946,11 @@ SDValue HexagonTargetLowering::LowerFMINFMAX(SDValue Op,
   // which always return True). To work around that, we compare input operands
   // with themselves under ISD::SETUO, which only returns true if the operand is
   // NaN.
+
+  // There are no vector min/max instructions for floating-point types, so
+  // compute each element separately.
+  if (OpVT.isVector())
+    return DAG.UnrollVectorOp(Op.getNode());
 
   SDValue Op1 = Op.getOperand(0);
   SDValue Op2 = Op.getOperand(1);
@@ -1196,6 +1315,16 @@ HexagonTargetLowering::LowerVSELECT(SDValue Op, SelectionDAG &DAG) const {
   SDValue Op1 = Op.getOperand(1), Op2 = Op.getOperand(2);
   MVT OpTy = ty(Op1);
   const SDLoc &dl(Op);
+
+  // A v2f32 vselect is legal (vmux), but its v2i1 condition has to be
+  // materialized in a predicate register. If the condition is built from
+  // scalar i1 values (e.g. an unrolled v2f32 setcc), select each element
+  // with its own scalar condition instead.
+  if (OpTy == MVT::v2f32) {
+    if (PredOp.getOpcode() != ISD::BUILD_VECTOR)
+      return SDValue();
+    return DAG.UnrollVectorOp(Op.getNode());
+  }
 
   if (OpTy == MVT::v2i16 || OpTy == MVT::v4i8) {
     assert(OpTy.getVectorElementType().isScalarInteger());
@@ -1570,6 +1699,7 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
 
   setMaxAtomicSizeInBitsSupported(64);
   setMinCmpXchgSizeInBits(32);
+  setAtomicLoadExtAction(ISD::ZEXTLOAD, MVT::i32, {MVT::i8, MVT::i16}, Legal);
 
   if (ST.getCLOpts().sdnode_sched)
     setSchedulingPreference(Sched::VLIW);
@@ -1585,6 +1715,7 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
   MaxStoresPerMemsetOptSize = 4;
 
   setTargetDAGCombine(ISD::VECREDUCE_ADD);
+  setTargetDAGCombine(ISD::LOAD);
 
   //
   // Set up register classes.
@@ -1601,6 +1732,7 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
   addRegisterClass(MVT::v8i8,  &Hexagon::DoubleRegsRegClass);
   addRegisterClass(MVT::v4i16, &Hexagon::DoubleRegsRegClass);
   addRegisterClass(MVT::v2i32, &Hexagon::DoubleRegsRegClass);
+  addRegisterClass(MVT::v2f32, &Hexagon::DoubleRegsRegClass);
 
   addRegisterClass(MVT::f32, &Hexagon::IntRegsRegClass);
   addRegisterClass(MVT::f64, &Hexagon::DoubleRegsRegClass);
@@ -1631,6 +1763,8 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::PREFETCH,             MVT::Other, Custom);
   setOperationAction(ISD::READCYCLECOUNTER, MVT::i64, Legal);
   setOperationAction(ISD::READSTEADYCOUNTER, MVT::i64, Legal);
+  setOperationAction(ISD::GET_ROUNDING, MVT::i32, Custom);
+  setOperationAction(ISD::SET_ROUNDING, MVT::Other, Custom);
   setOperationAction(ISD::INTRINSIC_WO_CHAIN, MVT::Other, Custom);
   setOperationAction(ISD::INTRINSIC_VOID,       MVT::Other, Custom);
   setOperationAction(ISD::INTRINSIC_W_CHAIN, MVT::Other, Custom);
@@ -1649,6 +1783,7 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::SETCC, MVT::i16,   Custom);
   setOperationAction(ISD::SETCC, MVT::v4i8,  Custom);
   setOperationAction(ISD::SETCC, MVT::v2i16, Custom);
+  setOperationAction(ISD::SETCC, MVT::v2f32, Expand);
 
   // VASTART needs to be custom lowered to use the VarArgsFrameIndex.
   setOperationAction(ISD::VASTART, MVT::Other, Custom);
@@ -1674,6 +1809,26 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
     setOperationAction(LegalIntOp, MVT::i32, Legal);
     setOperationAction(LegalIntOp, MVT::i64, Legal);
   }
+
+  // Carry-less multiply: pmpyw is a full 32x32->64 polynomial product and
+  // vpmpyh is two independent 16x16->32 products.  Narrower scalar types are
+  // promoted to i32 (the high bits of a promoted CLMUL are discarded), and i64
+  // is custom-lowered to three pmpyw products (see LowerCLMUL).  CLMULH and
+  // CLMULR are only provided for i32 and v2i16; other types use the generic
+  // expansion.
+  setOperationAction(ISD::CLMUL, MVT::i32, Legal);
+  setOperationAction(ISD::CLMULH, MVT::i32, Legal);
+  setOperationAction(ISD::CLMULR, MVT::i32, Legal);
+  setOperationAction(ISD::CLMUL, MVT::i64, Custom);
+  // Wider scalar-core vectors: one pmpyw per 32-bit lane, one vpmpyh per
+  // pair of 16-bit lanes (see LowerCLMUL).  v4i8/v8i8 have no byte-lane
+  // polynomial multiply;
+  // promoting each byte pair to a vpmpyh halfword lane is still far cheaper
+  // than the generic bit-by-bit expansion.
+  for (MVT VT : {MVT::v2i32, MVT::v4i16, MVT::v4i8, MVT::v8i8})
+    setOperationAction(ISD::CLMUL, VT, Custom);
+  setOperationAction(ISD::CLMUL, MVT::v2i16, Legal);
+  setOperationAction(ISD::CLMULH, MVT::v2i16, Legal);
 
   // Hexagon has A4_addp_c and A4_subp_c that take and generate a carry bit,
   // but they only operate on i64.
@@ -1821,6 +1976,22 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
 
   setOperationAction(ISD::SADDSAT, MVT::i32, Legal);
   setOperationAction(ISD::SADDSAT, MVT::i64, Legal);
+  // A2_subsat provides the saturating subtract for i32.  Without this the
+  // generic expansion produces a compare/select sequence.  There is no
+  // 64-bit saturating subtract (no A2_subpsat), so i64 is left to expand.
+  setOperationAction(ISD::SSUBSAT, MVT::i32, Legal);
+
+  // S4_parity computes popcount(Rs & Rt) & 1, so the single-operand
+  // ISD::PARITY (popcount(Rs) & 1) is S4_parity(Rs, Rs).  S2_parityp does the
+  // same over a register pair.  Marking these Legal keeps the generic
+  // expansion (a full CTPOP followed by an AND) away.
+  setOperationAction(ISD::PARITY, MVT::i32, Legal);
+  setOperationAction(ISD::PARITY, MVT::i64, Legal);
+
+  // S2_clb counts leading sign bits including the sign bit, i.e. CTLS + 1.
+  // Making CTLS Legal lets DAGCombiner recognize the generic
+  // ctlz(x ^ (x >> 31)) idiom (and its clrsb form) for i32.
+  setOperationAction(ISD::CTLS, MVT::i32, Legal);
 
   // Extending loads from (native) vectors of i8 into (native) vectors of i16
   // are legal.
@@ -1863,6 +2034,38 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
     }
   }
 
+  // v2f32 lives in a register pair. Element accesses are subregister
+  // operations, and the arithmetic is expanded (unrolled into scalar f32
+  // operations), except where V83 audio provides vector instructions (see
+  // below).
+  setOperationAction(ISD::BUILD_VECTOR, MVT::v2f32, Custom);
+  setOperationAction(ISD::EXTRACT_VECTOR_ELT, MVT::v2f32, Custom);
+  setOperationAction(ISD::INSERT_VECTOR_ELT, MVT::v2f32, Custom);
+  setOperationAction(ISD::VSELECT, MVT::v2f32, Custom);
+  setOperationAction(ISD::FCANONICALIZE, MVT::v2f32, Expand);
+  setOperationAction(ISD::FMINIMUM, MVT::v2f32, Custom);
+  setOperationAction(ISD::FMAXIMUM, MVT::v2f32, Custom);
+  // FNEG and FABS only change the sign bits, which can be done with integer
+  // bit operations on both halves. Keeping them legal also lets them fold
+  // into the V83 audio multiply-subtract.
+  setOperationAction(ISD::FNEG, MVT::v2f32, Legal);
+  setOperationAction(ISD::FABS, MVT::v2f32, Legal);
+  // There are no vector conversions between float and int. The action for
+  // FP_TO_[SU]INT is keyed on the (integer) result type, and the action for
+  // [SU]INT_TO_FP on the (integer) operand type.
+  for (MVT VT : {MVT::v2i16, MVT::v2i32}) {
+    setOperationAction({ISD::FP_TO_SINT, ISD::FP_TO_UINT, ISD::SINT_TO_FP,
+                        ISD::UINT_TO_FP, ISD::STRICT_FP_TO_SINT,
+                        ISD::STRICT_FP_TO_UINT, ISD::STRICT_SINT_TO_FP,
+                        ISD::STRICT_UINT_TO_FP},
+                       VT, Expand);
+  }
+  // Atomic accesses are done on the equivalent i64.
+  setOperationAction(ISD::ATOMIC_LOAD, MVT::v2f32, Promote);
+  AddPromotedToType(ISD::ATOMIC_LOAD, MVT::v2f32, MVT::i64);
+  setOperationAction(ISD::ATOMIC_STORE, MVT::v2f32, Promote);
+  AddPromotedToType(ISD::ATOMIC_STORE, MVT::v2f32, MVT::i64);
+
   for (MVT VT : {MVT::v8i8, MVT::v4i16, MVT::v2i32}) {
     setOperationAction(ISD::SMIN, VT, Legal);
     setOperationAction(ISD::SMAX, VT, Legal);
@@ -1870,12 +2073,77 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::UMAX, VT, Legal);
   }
 
+  // Vector average (halving add).  Marking AVGFLOOR*/AVGCEIL* Legal lets the
+  // generic DAGCombiner canonicalize (a+b)>>1 into AVGFLOOR* and (a+b+1)>>1
+  // into AVGCEIL* (the ':rnd' instruction form), which the .td patterns then
+  // select to vavg* / vavg*:rnd.  Signed halfword/word and unsigned
+  // byte/halfword/word have scalar-SIMD instructions; the 32-bit-wide v2i16
+  // signed form has its own A2_sv* encoding.
+  for (MVT VT : {MVT::v4i16, MVT::v2i32}) {
+    setOperationAction(ISD::AVGFLOORS, VT, Legal);
+    setOperationAction(ISD::AVGCEILS, VT, Legal);
+  }
+  for (MVT VT : {MVT::v8i8, MVT::v4i16, MVT::v2i32}) {
+    setOperationAction(ISD::AVGFLOORU, VT, Legal);
+    setOperationAction(ISD::AVGCEILU, VT, Legal);
+  }
+  setOperationAction(ISD::AVGFLOORS, MVT::v2i16, Legal);
+  setOperationAction(ISD::AVGCEILS, MVT::v2i16, Legal);
+
+  // Vector absolute difference.  Marking ABDS/ABDU Legal lets the generic
+  // DAGCombiner canonicalize abs(sub a,b) into these nodes, which the .td
+  // patterns then select to vabsdiff*.  Mirrors the HVX support in
+  // HexagonISelLoweringHVX.cpp.  Only the widths with a real scalar-SIMD
+  // instruction are enabled: signed halfword/word, and signed/unsigned bytes
+  // (there is no scalar vabsdiffuh / vabsdiffuw).  The byte forms were added
+  // in V62.
+  setOperationAction(ISD::ABDS, MVT::v4i16, Legal);
+  setOperationAction(ISD::ABDS, MVT::v2i32, Legal);
+  if (Subtarget.hasV62Ops()) {
+    setOperationAction(ISD::ABDS, MVT::v8i8, Legal);
+    setOperationAction(ISD::ABDU, MVT::v8i8, Legal);
+  }
+
+  // Vector saturating add/subtract.  These map directly to the vadd*:sat /
+  // vsub*:sat scalar-SIMD instructions.  Enabled for the element widths that
+  // have a real instruction: signed h/w and unsigned b/h for both add and
+  // sub, plus the 32-bit-wide v2i16 (A2_sv*) forms.
+  for (MVT VT : {MVT::v4i16, MVT::v2i32}) {
+    setOperationAction(ISD::SADDSAT, VT, Legal);
+    setOperationAction(ISD::SSUBSAT, VT, Legal);
+  }
+  for (MVT VT : {MVT::v8i8, MVT::v4i16}) {
+    setOperationAction(ISD::UADDSAT, VT, Legal);
+    setOperationAction(ISD::USUBSAT, VT, Legal);
+  }
+  for (MVT VT : {MVT::v2i16}) {
+    setOperationAction(ISD::SADDSAT, VT, Legal);
+    setOperationAction(ISD::SSUBSAT, VT, Legal);
+    setOperationAction(ISD::UADDSAT, VT, Legal);
+    setOperationAction(ISD::USUBSAT, VT, Legal);
+  }
+
+  // Narrowing saturation.  DAGCombiner turns a min/max clamp feeding a
+  // truncate into these nodes, but only if the target claims the operation
+  // for the *source* type (see foldToSaturated in DAGCombiner.cpp).  Claiming
+  // v4i16 and v2i32 lets the clamp-and-narrow idiom reach the
+  // S2_vsathb / S2_vsathub / S2_vsatwh / S2_vsatwuh patterns instead of being
+  // scalarized into a per-lane extract / A2_sat* / repack chain.
+  //
+  // Only the signed-input forms are claimed.  TRUNCATE_USAT_U is formed from a
+  // bare umin with no lower bound and treats its input as unsigned, which the
+  // vsat*ub instructions do not implement (they map negatives to 0).
+  setOperationAction(ISD::TRUNCATE_SSAT_S, MVT::v4i16, Legal);
+  setOperationAction(ISD::TRUNCATE_SSAT_U, MVT::v4i16, Legal);
+  setOperationAction(ISD::TRUNCATE_SSAT_S, MVT::v2i32, Legal);
+  setOperationAction(ISD::TRUNCATE_SSAT_U, MVT::v2i32, Legal);
+
   // Custom lower unaligned loads.
   // Also, for both loads and stores, verify the alignment of the address
   // in case it is a compile-time constant. This is a usability feature to
   // provide a meaningful error message to users.
-  for (MVT VT : {MVT::i16, MVT::i32, MVT::v4i8, MVT::i64, MVT::v8i8,
-                 MVT::v2i16, MVT::v4i16, MVT::v2i32}) {
+  for (MVT VT : {MVT::i16, MVT::i32, MVT::v4i8, MVT::i64, MVT::v8i8, MVT::v2i16,
+                 MVT::v4i16, MVT::v2i32, MVT::v2f32}) {
     setOperationAction(ISD::LOAD,  VT, Custom);
     setOperationAction(ISD::STORE, VT, Custom);
   }
@@ -1906,7 +2174,9 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
     setCondCodeAction(ISD::SETUGT, VT, Expand);
   }
 
-  // Custom-lower bitcasts from i8 to v8i1.
+  // Custom-lower bitcasts involving small predicate vectors.
+  setOperationAction(ISD::BITCAST, MVT::i4, Custom);
+  setOperationAction(ISD::BITCAST, MVT::i2, Custom);
   setOperationAction(ISD::BITCAST,        MVT::i8,    Custom);
   setOperationAction(ISD::SETCC,          MVT::v2i16, Custom);
   setOperationAction(ISD::VSELECT,        MVT::v4i8,  Custom);
@@ -1914,6 +2184,8 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::VECTOR_SHUFFLE, MVT::v4i8,  Custom);
   setOperationAction(ISD::VECTOR_SHUFFLE, MVT::v4i16, Custom);
   setOperationAction(ISD::VECTOR_SHUFFLE, MVT::v8i8,  Custom);
+  setOperationAction(ISD::VECTOR_SHUFFLE, MVT::v2i32, Custom);
+  setOperationAction(ISD::VECTOR_SHUFFLE, MVT::v2f32, Custom);
 
   // V5+.
   setOperationAction(ISD::FMA,  MVT::f64, Expand);
@@ -1962,10 +2234,22 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
   setTruncStoreAction(MVT::f32, MVT::f16, Expand);
   setTruncStoreAction(MVT::f64, MVT::f16, Expand);
 
+  if (Subtarget.hasV83WithAudioOps()) {
+    setOperationAction(ISD::FADD, MVT::v2f32, Legal);
+    setOperationAction(ISD::FSUB, MVT::v2f32, Legal);
+    setOperationAction(ISD::FMUL, MVT::v2f32, Legal);
+    setOperationAction(ISD::FMA, MVT::v2f32, Legal);
+    // With the vector operation legal, the generic expansion would reduce
+    // through a shuffle. Combining the two halves directly is cheaper.
+    setOperationAction(ISD::VECREDUCE_FADD, MVT::v2f32, Custom);
+    setOperationAction(ISD::VECREDUCE_FMUL, MVT::v2f32, Custom);
+  }
+
   // Handling of indexed loads/stores: default is "expand".
   //
-  for (MVT VT : {MVT::i8, MVT::i16, MVT::i32, MVT::i64, MVT::f32, MVT::f64,
-                 MVT::v2i16, MVT::v2i32, MVT::v4i8, MVT::v4i16, MVT::v8i8}) {
+  for (MVT VT :
+       {MVT::i8, MVT::i16, MVT::i32, MVT::i64, MVT::f32, MVT::f64, MVT::v2i16,
+        MVT::v2i32, MVT::v4i8, MVT::v4i16, MVT::v8i8, MVT::v2f32}) {
     setIndexedLoadAction(ISD::POST_INC, VT, Legal);
     setIndexedStoreAction(ISD::POST_INC, VT, Legal);
   }
@@ -2279,6 +2563,13 @@ bool HexagonTargetLowering::isTruncateFree(EVT VT1, EVT VT2) const {
   return VT1.getSimpleVT() == MVT::i64 && VT2.getSimpleVT() == MVT::i32;
 }
 
+unsigned HexagonTargetLowering::combineRepeatedFPDivisors() const {
+  // Combine multiple FDIVs with the same divisor into multiple FMULs by the
+  // reciprocal. This is performed if the optimization is enabled (e.g.
+  // -ffast-math) and there are at least 2 divisions with the same divisor.
+  return 2;
+}
+
 bool HexagonTargetLowering::isFMAFasterThanFMulAndFAdd(
     const MachineFunction &MF, EVT VT) const {
   return isOperationLegalOrCustom(ISD::FMA, VT);
@@ -2315,6 +2606,17 @@ bool HexagonTargetLowering::isTargetCanonicalConstantNode(SDValue Op) const {
 bool HexagonTargetLowering::isShuffleMaskLegal(ArrayRef<int> Mask,
                                                EVT VT) const {
   return true;
+}
+
+bool HexagonTargetLowering::isTypeDesirableForOp(unsigned Opc, EVT VT) const {
+  // TRUNCATE_SSAT_S/U are claimed for the v4i16 and v2i32 *source* types, and
+  // DAGCombiner forms them for any legal destination type.  Only the halving
+  // narrowings v4i16 -> v4i8 and v2i32 -> v2i16 have an instruction (vsath*,
+  // vsatw*); a clamp-and-truncate to a predicate vector such as v4i1 must
+  // keep its generic lowering.
+  if (Opc == ISD::TRUNCATE_SSAT_S || Opc == ISD::TRUNCATE_SSAT_U)
+    return VT == MVT::v4i8 || VT == MVT::v2i16;
+  return TargetLowering::isTypeDesirableForOp(Opc, VT);
 }
 
 TargetLoweringBase::LegalizeTypeAction
@@ -2485,6 +2787,16 @@ HexagonTargetLowering::LowerVECTOR_SHUFFLE(SDValue Op, SelectionDAG &DAG)
       return getInstr(Hexagon::S2_shuffeb, dl, VecTy, {Op1, Op0}, DAG);
     if (MaskIdx == (0x0f070d050b030901ull | MaskUnd))
       return getInstr(Hexagon::S2_shuffob, dl, VecTy, {Op1, Op0}, DAG);
+
+    // Swap the two words of a v2i32/v2f32: rotate the register pair by 32.
+    if ((VecTy == MVT::v2f32 || VecTy == MVT::v2i32) &&
+        MaskIdx == (0x0302010007060504ull | MaskUnd) &&
+        isOperationLegal(ISD::ROTL, MVT::i64)) {
+      SDValue T0 = DAG.getBitcast(MVT::i64, Op0);
+      SDValue T1 = DAG.getNode(ISD::ROTL, dl, MVT::i64, T0,
+                               DAG.getConstant(32, dl, MVT::i32));
+      return DAG.getBitcast(VecTy, T1);
+    }
   }
 
   return SDValue();
@@ -2606,6 +2918,15 @@ HexagonTargetLowering::LowerBITCAST(SDValue Op, SelectionDAG &DAG) const {
       return getInstr(Hexagon::C2_tfrrp, dl, ResTy, Ext, DAG);
     }
     return SDValue();
+  }
+  // Expand dense scalar bits into the spaced representation of small
+  // predicate vectors.
+  if (InpTy == MVT::i4 || InpTy == MVT::i2) {
+    MVT PredTy = MVT::getVectorVT(MVT::i1, InpTy.getSizeInBits());
+    if (ResTy != PredTy)
+      return SDValue();
+    SDValue Ext = DAG.getZExtOrTrunc(InpV, dl, MVT::i32);
+    return unpackPredicate(Ext, PredTy, dl, DAG);
   }
 
   return Op;
@@ -2785,12 +3106,12 @@ HexagonTargetLowering::buildVector64(ArrayRef<SDValue> Elem, const SDLoc &dl,
 
   // Build two 32-bit vectors and concatenate.
   MVT HalfTy = MVT::getVectorVT(ElemTy, Num/2);
-  SDValue L = (ElemTy == MVT::i32)
-                ? Elem[0]
-                : buildVector32(Elem.take_front(Num/2), dl, HalfTy, DAG);
-  SDValue H = (ElemTy == MVT::i32)
-                ? Elem[1]
-                : buildVector32(Elem.drop_front(Num/2), dl, HalfTy, DAG);
+  SDValue L = (ElemTy == MVT::i32 || ElemTy == MVT::f32)
+                  ? Elem[0]
+                  : buildVector32(Elem.take_front(Num / 2), dl, HalfTy, DAG);
+  SDValue H = (ElemTy == MVT::i32 || ElemTy == MVT::f32)
+                  ? Elem[1]
+                  : buildVector32(Elem.drop_front(Num / 2), dl, HalfTy, DAG);
   return getCombine(H, L, dl, VecTy, DAG);
 }
 
@@ -2803,6 +3124,17 @@ HexagonTargetLowering::extractVector(SDValue VecV, SDValue IdxV,
          VecTy.getVectorElementType() == ValTy.getVectorElementType());
   if (VecTy.getVectorElementType() == MVT::i1)
     return extractVectorPred(VecV, IdxV, dl, ValTy, ResTy, DAG);
+
+  // Special casing for v2f32 as extractVector originally intended to support
+  // integer types.
+  if (VecTy == MVT::v2f32) {
+    if (auto *IdxN = dyn_cast<ConstantSDNode>(IdxV)) {
+      unsigned Idx = IdxN->getZExtValue();
+      assert(Idx == 0 || Idx == 1);
+      return DAG.getTargetExtractSubreg(
+          Idx == 0 ? Hexagon::isub_lo : Hexagon::isub_hi, dl, ResTy, VecV);
+    }
+  }
 
   unsigned VecWidth = VecTy.getSizeInBits();
   unsigned ValWidth = ValTy.getSizeInBits();
@@ -2841,7 +3173,7 @@ HexagonTargetLowering::extractVector(SDValue VecV, SDValue IdxV,
   }
 
   // Cast ExtV to the requested result type.
-  ExtV = DAG.getZExtOrTrunc(ExtV, dl, tyScalar(ResTy));
+  ExtV = DAG.getZExtOrTrunc(ExtV, dl, MVT::getIntegerVT(ResTy.getSizeInBits()));
   ExtV = DAG.getBitcast(ResTy, ExtV);
   return ExtV;
 }
@@ -2858,14 +3190,6 @@ HexagonTargetLowering::extractVectorPred(SDValue VecV, SDValue IdxV,
   assert(VecWidth == VecTy.getVectorNumElements() &&
          "Vector elements should equal vector width size");
   assert(VecWidth == 8 || VecWidth == 4 || VecWidth == 2);
-
-  // Check if this is an extract of the lowest bit.
-  if (isNullConstant(IdxV) && ValTy.getSizeInBits() == 1) {
-    // Extracting the lowest bit is a no-op, but it changes the type,
-    // so it must be kept as an operation to avoid errors related to
-    // type mismatches.
-    return DAG.getNode(HexagonISD::TYPECAST, dl, MVT::i1, VecV);
-  }
 
   // If the value extracted is a single bit, use tstbit.
   if (ValWidth == 1) {
@@ -3005,6 +3329,47 @@ HexagonTargetLowering::contractPredicate(SDValue Vec64, const SDLoc &dl,
                        MVT::i32, DAG);
 }
 
+SDValue HexagonTargetLowering::packPredicate(SDValue Val, const SDLoc &dl,
+                                             SelectionDAG &DAG) const {
+  MVT InpTy = Val.getSimpleValueType();
+  unsigned NumElts = InpTy.getVectorNumElements();
+
+  if (InpTy == MVT::v2i1) {
+    unsigned Step = 8 / NumElts;
+    SDValue TR = getInstr(Hexagon::C2_tfrpr, dl, MVT::i32, {Val}, DAG);
+    SDValue Packed = DAG.getConstant(0, dl, MVT::i32);
+    for (unsigned I = 0; I != NumElts; ++I) {
+      unsigned SrcBit = I * Step;
+      SDValue Bit = DAG.getNode(ISD::AND, dl, MVT::i32, TR,
+                                DAG.getConstant(1u << SrcBit, dl, MVT::i32));
+      if (SrcBit != I)
+        Bit = DAG.getNode(ISD::SRL, dl, MVT::i32, Bit,
+                          DAG.getConstant(SrcBit - I, dl, MVT::i32));
+      Packed = DAG.getNode(ISD::OR, dl, MVT::i32, Packed, Bit);
+    }
+    return Packed;
+  }
+
+  SDValue PredBits = getInstr(Hexagon::C2_tfrpr, dl, MVT::i32, {Val}, DAG);
+  SDValue Wide =
+      getCombine(DAG.getConstant(0, dl, MVT::i32), PredBits, dl, MVT::i64, DAG);
+  Wide = getInt(Intrinsic::hexagon_S2_deinterleave, MVT::i64, {Wide}, dl, DAG);
+  return LoHalf(Wide, DAG);
+}
+
+SDValue HexagonTargetLowering::unpackPredicate(SDValue Val, MVT PredTy,
+                                               const SDLoc &dl,
+                                               SelectionDAG &DAG) const {
+  SDValue Bits = Val;
+  unsigned NumElts = PredTy.getVectorNumElements();
+  for (unsigned Rep = 8 / NumElts; Rep > 1; Rep /= 2) {
+    SDValue Wide = getCombine(Bits, Bits, dl, MVT::i64, DAG);
+    Wide = getInt(Intrinsic::hexagon_S2_interleave, MVT::i64, {Wide}, dl, DAG);
+    Bits = LoHalf(Wide, DAG);
+  }
+  return getInstr(Hexagon::C2_tfrrp, dl, PredTy, {Bits}, DAG);
+}
+
 SDValue
 HexagonTargetLowering::getZero(const SDLoc &dl, MVT Ty, SelectionDAG &DAG)
       const {
@@ -3051,6 +3416,16 @@ HexagonTargetLowering::getCombine(SDValue Hi, SDValue Lo, const SDLoc &dl,
   assert(ElemTy == ty(Lo));
 
   if (!ElemTy.isVector()) {
+    // Handle floating point combines.
+    if (ElemTy.isFloatingPoint()) {
+      const TargetRegisterClass *RC = getRegClassFor(ResTy);
+      SDValue RCVal = DAG.getTargetConstant(RC->getID(), dl, MVT::i32);
+      SDValue SubHi = DAG.getTargetConstant(Hexagon::isub_hi, dl, MVT::i32);
+      SDValue SubLo = DAG.getTargetConstant(Hexagon::isub_lo, dl, MVT::i32);
+      return SDValue(DAG.getMachineNode(TargetOpcode::REG_SEQUENCE, dl, ResTy,
+                                        {RCVal, Hi, SubHi, Lo, SubLo}),
+                     0);
+    }
     assert(ElemTy.isScalarInteger());
     MVT PairTy = ElemTy.widenIntegerElementType();
     SDValue Pair = DAG.getNode(ISD::BUILD_PAIR, dl, PairTy, Lo, Hi);
@@ -3097,23 +3472,50 @@ HexagonTargetLowering::LowerBUILD_VECTOR(SDValue Op, SelectionDAG &DAG) const {
     if (All1)
       return DAG.getNode(HexagonISD::PTRUE, dl, VecTy);
 
-    // For each i1 element in the resulting predicate register, put 1
-    // shifted by the index of the element into a general-purpose register,
-    // then or them together and transfer it back into a predicate register.
-    SDValue Rs[8];
+    // The basic idea is to construct the predicate register value by simpler
+    // integer operations. A vector of i1 is effectively a bitfield.
+    // For example, for v2i1, we have 2 elements. In the predicate register,
+    // each element of v2i1 corresponds to 4 bits (8/2).
+    // If the element is true, we want those 4 bits to be 1s (i.e., 0xF).
+    // If the element is false, we want those 4 bits to be 0s.
+    //
+    // Optimized approach: Generate a select for each vector element.
+    // For v2i1:
+    //   Element 0: Select (Op[0], 0x0F, 0x00)
+    //   Element 1: Select (Op[1], 0xF0, 0x00)
+    //   Result = Element 0 | Element 1
+    //
+    // This logic applies similarly to v4i1 (2 bits per element, 4 selects)
+    // and v8i1 (1 bit per element, 8 selects).
+
     SDValue Z = getZero(dl, MVT::i32, DAG);
     // Always produce 8 bits, repeat inputs if necessary.
-    unsigned Rep = 8 / VecTy.getVectorNumElements();
-    for (unsigned i = 0; i != 8; ++i) {
-      SDValue S = DAG.getConstant(1ull << i, dl, MVT::i32);
-      Rs[i] = DAG.getSelect(dl, MVT::i32, Ops[i/Rep], S, Z);
+    // NumElts is the number of elements in the boolean vector (2, 4, or 8).
+    unsigned NumElts = VecTy.getVectorNumElements();
+    // Rep is the number of bits each boolean element occupies in the 8-bit
+    // predicate. v2i1 -> 4 bits; v4i1 -> 2 bits; v8i1 -> 1 bit
+    unsigned Rep = 8 / NumElts;
+    SmallVector<SDValue, 8> Sels;
+    for (unsigned i = 0; i != NumElts; ++i) {
+      // Calculate the mask for the i-th element.
+      // The mask has 'Rep' consecutive 1s, shifted by 'i * Rep'.
+      // e.g. for v2i1, i=0: Mask = 0x0F << 0 = 0x0F
+      //                i=1: Mask = 0x0F << 4 = 0xF0
+      unsigned Mask = ((1 << Rep) - 1) << (i * Rep);
+      SDValue S = DAG.getConstant(Mask, dl, MVT::i32);
+      // Generate the select instruction:
+      // If Ops[i] is true, select the Mask.
+      // If Ops[i] is false, select Zero.
+      Sels.push_back(DAG.getSelect(dl, MVT::i32, Ops[i], S, Z));
     }
-    for (ArrayRef<SDValue> A(Rs); A.size() != 1; A = A.drop_back(A.size()/2)) {
-      for (unsigned i = 0, e = A.size()/2; i != e; ++i)
-        Rs[i] = DAG.getNode(ISD::OR, dl, MVT::i32, Rs[2*i], Rs[2*i+1]);
+    for (ArrayRef<SDValue> A(Sels); A.size() != 1;
+         A = A.drop_back(A.size() / 2)) {
+      for (unsigned i = 0, e = A.size() / 2; i != e; ++i)
+        Sels[i] =
+            DAG.getNode(ISD::OR, dl, MVT::i32, Sels[2 * i], Sels[2 * i + 1]);
     }
     // Move the value directly to a predicate register.
-    return getInstr(Hexagon::C2_tfrrp, dl, VecTy, {Rs[0]}, DAG);
+    return getInstr(Hexagon::C2_tfrrp, dl, VecTy, {Sels[0]}, DAG);
   }
 
   return SDValue();
@@ -3249,7 +3651,11 @@ HexagonTargetLowering::LowerLoad(SDValue Op, SelectionDAG &DAG) const {
   // don't need extra aligning.
   SDValue LU = LowerUnalignedLoad(SDValue(LN, 0), DAG);
   if (LoadPred) {
-    SDValue TP = getInstr(Hexagon::C2_tfrrp, dl, MemTy, {LU}, DAG);
+    SDValue TP;
+    if (MemTy == MVT::v8i1)
+      TP = getInstr(Hexagon::C2_tfrrp, dl, MemTy, {LU}, DAG);
+    else
+      TP = unpackPredicate(LU, MemTy, dl, DAG);
     if (ET == ISD::SEXTLOAD) {
       TP = DAG.getSExtOrTrunc(TP, dl, Ty);
     } else if (ET != ISD::NON_EXTLOAD) {
@@ -3267,12 +3673,17 @@ HexagonTargetLowering::LowerStore(SDValue Op, SelectionDAG &DAG) const {
   StoreSDNode *SN = cast<StoreSDNode>(Op.getNode());
   SDValue Val = SN->getValue();
   MVT Ty = ty(Val);
+  SDValue NS;
 
   if (Ty == MVT::v2i1 || Ty == MVT::v4i1 || Ty == MVT::v8i1) {
     // Store the exact predicate (all bits).
-    SDValue TR = getInstr(Hexagon::C2_tfrpr, dl, MVT::i32, {Val}, DAG);
-    SDValue NS = DAG.getTruncStore(SN->getChain(), dl, TR, SN->getBasePtr(),
-                                   MVT::i8, SN->getMemOperand());
+    SDValue TR;
+    if (Ty == MVT::v2i1 || Ty == MVT::v4i1)
+      TR = packPredicate(Val, dl, DAG);
+    else
+      TR = getInstr(Hexagon::C2_tfrpr, dl, MVT::i32, {Val}, DAG);
+    NS = DAG.getTruncStore(SN->getChain(), dl, TR, SN->getBasePtr(), MVT::i8,
+                           SN->getMemOperand());
     if (SN->isIndexed()) {
       NS = DAG.getIndexedStore(NS, dl, SN->getBasePtr(), SN->getOffset(),
                                SN->getAddressingMode());
@@ -3461,6 +3872,21 @@ HexagonTargetLowering::LowerEH_RETURN(SDValue Op, SelectionDAG &DAG) const {
   return DAG.getNode(HexagonISD::EH_RETURN, dl, MVT::Other, Chain);
 }
 
+Value *HexagonTargetLowering::getIRStackGuard(
+    IRBuilderBase &IRB, const LibcallLoweringInfo &Libcalls) const {
+  Module *M = IRB.getModule();
+
+  if (M->getStackProtectorGuard() == "tls") {
+    Function *ThreadPointerFunc = Intrinsic::getOrInsertDeclaration(
+        M, Intrinsic::thread_pointer, IRB.getPtrTy());
+    return IRB.CreateConstGEP1_32(IRB.getInt8Ty(),
+                                  IRB.CreateCall(ThreadPointerFunc),
+                                  M->getStackProtectorGuardOffset());
+  }
+
+  return TargetLowering::getIRStackGuard(IRB, Libcalls);
+}
+
 SDValue
 HexagonTargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
   unsigned Opc = Op.getOpcode();
@@ -3531,6 +3957,15 @@ HexagonTargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
       return Op;
     case ISD::PREFETCH:
       return LowerPREFETCH(Op, DAG);
+    case ISD::CLMUL:
+      return LowerCLMUL(Op, DAG);
+    case ISD::GET_ROUNDING:
+      return LowerGET_ROUNDING(Op, DAG);
+    case ISD::SET_ROUNDING:
+      return LowerSET_ROUNDING(Op, DAG);
+    case ISD::VECREDUCE_FADD:
+    case ISD::VECREDUCE_FMUL:
+      return LowerFPVecReduce(Op, DAG);
     case ISD::FMAXIMUM:
     case ISD::FMINIMUM:
       return LowerFMINFMAX(Op, DAG);
@@ -3588,17 +4023,113 @@ HexagonTargetLowering::ReplaceNodeResults(SDNode *N,
     case ISD::SHL:
       return;
     case ISD::BITCAST:
-      // Handle a bitcast from v8i1 to i8.
+      // Handle bitcasts from v{8,4,2}i1 to i8.
+      //
+      // v8i1 is a straight transfer from predicate register bits.
+      // v4i1/v2i1 need explicit lane-bit packing so low i8 bits represent
+      // logical lanes 0..N-1 contiguously:
+      //   v4i1 lanes are in bits {0,2,4,6}
+      //   v2i1 lanes are in bits {0,4}
       if (N->getValueType(0) == MVT::i8) {
-        if (N->getOperand(0).getValueType() == MVT::v8i1) {
+        MVT InpTy = N->getOperand(0).getSimpleValueType();
+        if (InpTy == MVT::v8i1) {
           SDValue P = getInstr(Hexagon::C2_tfrpr, dl, MVT::i32,
                                N->getOperand(0), DAG);
           SDValue T = DAG.getAnyExtOrTrunc(P, dl, MVT::i8);
           Results.push_back(T);
+        } else if (InpTy == MVT::v4i1 || InpTy == MVT::v2i1) {
+          SDValue Packed = packPredicate(N->getOperand(0), dl, DAG);
+          Results.push_back(DAG.getZExtOrTrunc(Packed, dl, MVT::i8));
         }
+      }
+      // Handle bitcasts from v4i1/v2i1 to i4/i2 by packing logical lane bits
+      // contiguously in the scalar result:
+      //   v4i1 lanes are in bits {0,2,4,6}
+      //   v2i1 lanes are in bits {0,4}
+      if ((N->getValueType(0) == MVT::i4 &&
+           N->getOperand(0).getValueType() == MVT::v4i1) ||
+          (N->getValueType(0) == MVT::i2 &&
+           N->getOperand(0).getValueType() == MVT::v2i1)) {
+        MVT ResTy = N->getSimpleValueType(0);
+        SDValue Packed = packPredicate(N->getOperand(0), dl, DAG);
+        Results.push_back(DAG.getZExtOrTrunc(Packed, dl, ResTy));
       }
       break;
   }
+}
+
+/// Replace a 32-bit load that reads one half of a 64-bit load with the
+/// matching subregister of that 64-bit load.
+///
+/// The 64-bit "double" intrinsics (vsfmpy, vsfadd, ...) operate on two float
+/// lanes, so source code tends to view the same 8 bytes both as one 64-bit
+/// value and as two 32-bit halves:
+///   t1: f32,ch = load<(load (s32))> t0, p
+///   t2: f32,ch = load<(load (s32))> t0, p+4
+///   t3: f64,ch = load<(load (s64))> t0, p
+/// No IR pass merges loads of different width and type, so each half is read
+/// from memory again (and later widened to a second memd). Rewrite to:
+///   t1 = bitcast (extract_subreg (bitcast i64 t3), isub_lo)
+///   t2 = bitcast (extract_subreg (bitcast i64 t3), isub_hi)
+///
+/// This is sound because both loads hang off the same input chain, so no store
+/// can intervene and they read identical bytes. Hexagon is little-endian, so
+/// offset 0 is isub_lo and offset 4 is isub_hi. No memory access is added,
+/// and volatile, atomic, indexed and extending loads are left alone.
+static SDValue performLoadHalfOfWideLoad(SDNode *N,
+                                         TargetLowering::DAGCombinerInfo &DCI) {
+  if (!DCI.isBeforeLegalize())
+    return SDValue();
+  // Only values that live in a general-purpose register (pair) qualify.
+  // Vectors of i1 are predicate types and are left alone.
+  auto IsGPRValue = [](EVT VT, unsigned Bits) {
+    return VT.getSizeInBits() == Bits && VT.getScalarSizeInBits() >= 8;
+  };
+  auto *Ld = cast<LoadSDNode>(N);
+  if (!Ld->isSimple() || Ld->isIndexed() ||
+      Ld->getExtensionType() != ISD::NON_EXTLOAD ||
+      !IsGPRValue(Ld->getValueType(0), 32))
+    return SDValue();
+
+  SelectionDAG &DAG = DCI.DAG;
+  SDValue Chain = Ld->getChain();
+  // The chain is often the entry token, which can have many users; bound the
+  // scan to keep this linear.
+  unsigned NumScanned = 0;
+  for (SDNode *U : Chain->users()) {
+    if (++NumScanned > 64)
+      break;
+    auto *Wide = dyn_cast<LoadSDNode>(U);
+    if (!Wide || Wide == Ld || Wide->getChain() != Chain || !Wide->isSimple() ||
+        Wide->isIndexed() || Wide->getExtensionType() != ISD::NON_EXTLOAD ||
+        !IsGPRValue(Wide->getValueType(0), 64) ||
+        Wide->getMemoryVT().getSizeInBits() != 64)
+      continue;
+
+    unsigned SubIdx;
+    if (DAG.areNonVolatileConsecutiveLoads(Ld, Wide, 4, 0))
+      SubIdx = Hexagon::isub_lo;
+    else if (DAG.areNonVolatileConsecutiveLoads(Ld, Wide, 4, 1))
+      SubIdx = Hexagon::isub_hi;
+    else
+      continue;
+
+    // Using Wide in place of Ld must not create a cycle.
+    SmallPtrSet<const SDNode *, 16> Visited;
+    SmallVector<const SDNode *, 16> Worklist;
+    Worklist.push_back(Wide);
+    if (SDNode::hasPredecessorHelper(Ld, Visited, Worklist, 1024))
+      continue;
+
+    LLVM_DEBUG(dbgs() << "Replacing load with half of wide load: ";
+               Ld->dump(&DAG));
+    SDLoc DL(N);
+    SDValue W64 = DAG.getBitcast(MVT::i64, SDValue(Wide, 0));
+    SDValue Half = DAG.getTargetExtractSubreg(SubIdx, DL, MVT::i32, W64);
+    return DCI.CombineTo(N, DAG.getBitcast(Ld->getValueType(0), Half),
+                         SDValue(Wide, 1));
+  }
+  return SDValue();
 }
 
 SDValue
@@ -3612,6 +4143,17 @@ HexagonTargetLowering::PerformDAGCombine(SDNode *N,
   if (DCI.isBeforeLegalizeOps()) {
     switch (Opc) {
     case ISD::VECREDUCE_ADD:
+      // vraddh/vradduh: full v4i16 reduce-add, one scalar-SIMD instruction.
+      if (SDValue V = matchScalarVReduceAddHalf(N, DCI.DAG))
+        return V;
+      // vrsadub: reduce-add of an unsigned byte absolute difference.
+      if (SDValue V = matchScalarVReduceSAD(N, DCI.DAG))
+        return V;
+      // vrmpyh/vrmpybu/vrmpybsu: reduce-add of a widening multiply.
+      if (SDValue V = matchScalarVReduceDotProduct(N, DCI.DAG))
+        return V;
+      // splitVecReduceAdd detects an extending-multiply feeding the reduction
+      // and rewrites it to an HVX partial-reduce MLA; it is add-specific.
       if (SDValue V = splitVecReduceAdd(N, DCI.DAG))
         return V;
       if (SDValue V = expandVecReduceAdd(N, DCI.DAG))
@@ -3623,6 +4165,10 @@ HexagonTargetLowering::PerformDAGCombine(SDNode *N,
       if (SDValue V = splitExtendingPartialReduceMLA(N, DCI.DAG))
         return V;
       return SDValue();
+    case ISD::LOAD:
+      if (SDValue V = performLoadHalfOfWideLoad(N, DCI))
+        return V;
+      break;
     }
   } else {
     switch (Opc) {
@@ -4038,6 +4584,178 @@ SDValue HexagonTargetLowering::expandVecReduceAdd(SDNode *N,
     return getShuffleReduction(Input, ISD::ADD, DAG);
   // Otherwise, reduction will be scalarized.
   return getOrderedReduction(Input, ISD::ADD, DAG);
+}
+
+// Match VECREDUCE_ADD whose input is (add (ext A), (ext B)) where A and B are
+// v4i16 extended (both signed or both unsigned) to v4i32, and select the
+// scalar-SIMD vraddh / vradduh instruction:
+//   Rd = sum over i in 0..3 of (A.h[i] + B.h[i])   (signed  -> vraddh)
+//   Rd = sum over i in 0..3 of (A.uh[i] + B.uh[i]) (unsigned -> vradduh)
+// This one instruction replaces the generic sequence of two vsxthw/vzxthw
+// widenings, three vaddw, and a scalar add.  Must run before
+// expandVecReduceAdd, which would otherwise rewrite the reduction into a
+// shuffle ladder.
+SDValue
+HexagonTargetLowering::matchScalarVReduceAddHalf(SDNode *N,
+                                                 SelectionDAG &DAG) const {
+  // Result must be i32 (the vraddh/vradduh destination).
+  if (N->getValueType(0) != MVT::i32)
+    return SDValue();
+
+  SDValue Add = N->getOperand(0);
+  if (Add.getOpcode() != ISD::ADD || Add.getValueType() != MVT::v4i32)
+    return SDValue();
+
+  SDValue E0 = Add.getOperand(0);
+  SDValue E1 = Add.getOperand(1);
+  unsigned Ext = E0.getOpcode();
+  if ((Ext != ISD::SIGN_EXTEND && Ext != ISD::ZERO_EXTEND) ||
+      E1.getOpcode() != Ext)
+    return SDValue();
+
+  // Both extends must come from v4i16.
+  SDValue A = E0.getOperand(0);
+  SDValue B = E1.getOperand(0);
+  if (A.getValueType() != MVT::v4i16 || B.getValueType() != MVT::v4i16)
+    return SDValue();
+
+  SDLoc DL(N);
+  unsigned Opc =
+      (Ext == ISD::SIGN_EXTEND) ? Hexagon::M2_vraddh : Hexagon::M2_vradduh;
+  return SDValue(DAG.getMachineNode(Opc, DL, MVT::i32, A, B), 0);
+}
+
+// Match VECREDUCE_ADD of an unsigned byte absolute-difference and select the
+// reduce sum-of-absolute-differences instruction:
+//
+//   i32 <- reduce.add(abs(sub(zext v8i8 A, zext v8i8 B)))    -> vrsadub + add
+//
+// A widening unsigned absolute difference is abs(sub(zext A, zext B)), and this
+// pre-legalize combine matches that shape directly.  (The generic combiner can
+// later canonicalize a narrow abs(sub(...)) into zext(abdu(A, B)), but that
+// runs after this combine and does not re-trigger it, so the abs/sub form is
+// what actually reaches here.)
+//
+// vrsadub is a register-pair producer: the low word is the sum of the four
+// low-byte absolute differences and the high word the sum of the high four,
+// so the full eight-way SAD is the instruction plus one add of the two words.
+// Each word is at most 4*255 and the final add at most 8*255, so nothing
+// overflows i32.  vrsadub is unsigned only (|a-b| taken over the unsigned
+// byte values); a *signed* byte SAD extends with sext / forms abds, which is
+// intentionally not matched here.
+SDValue HexagonTargetLowering::matchScalarVReduceSAD(SDNode *N,
+                                                     SelectionDAG &DAG) const {
+  if (N->getValueType(0) != MVT::i32)
+    return SDValue();
+
+  // abs(sub(zext v8i8 A, zext v8i8 B))
+  SDValue Op = N->getOperand(0);
+  if (Op.getOpcode() != ISD::ABS || Op.getValueType() != MVT::v8i32)
+    return SDValue();
+  SDValue Sub = Op.getOperand(0);
+  if (Sub.getOpcode() != ISD::SUB)
+    return SDValue();
+  SDValue E0 = Sub.getOperand(0), E1 = Sub.getOperand(1);
+  if (E0.getOpcode() != ISD::ZERO_EXTEND || E1.getOpcode() != ISD::ZERO_EXTEND)
+    return SDValue();
+  SDValue A = E0.getOperand(0);
+  SDValue B = E1.getOperand(0);
+  if (A.getValueType() != MVT::v8i8 || B.getValueType() != MVT::v8i8)
+    return SDValue();
+
+  SDLoc DL(N);
+  SDValue Pair =
+      SDValue(DAG.getMachineNode(Hexagon::A2_vrsadub, DL, MVT::i64, A, B), 0);
+  SDValue Lo = DAG.getTargetExtractSubreg(Hexagon::isub_lo, DL, MVT::i32, Pair);
+  SDValue Hi = DAG.getTargetExtractSubreg(Hexagon::isub_hi, DL, MVT::i32, Pair);
+  return DAG.getNode(ISD::ADD, DL, MVT::i32, Lo, Hi);
+}
+
+// Match VECREDUCE_ADD of a widening multiply and select one of the vector
+// reduce-multiply ("dot product") instructions:
+//
+//   i64 <- reduce.add(mul(sext  v4i16 A, sext  v4i16 B))  -> vrmpyh
+//   i32 <- reduce.add(mul(zext  v8i8  A, zext  v8i8  B))  -> vrmpybu  + add
+//   i32 <- reduce.add(mul(sext  v8i8  A, zext  v8i8  B))  -> vrmpybsu + add
+//
+// vrmpyh computes Rdd = sum over i in 0..3 of A.h[i]*B.h[i] as a full 64-bit
+// value with no saturation and no intermediate rounding, so it is bit-exact
+// for a reduction performed in i64.  That exactness is why the reduction type
+// matters: summing four 16x16 products can reach 2^31, which overflows i32,
+// so only the i64 reduction may use it.
+//
+// The byte forms are register-pair producers: vrmpybu/vrmpybsu sum the four
+// low-byte products into the low word and the four high-byte products into the
+// high word.  The full eight-way scalar reduction is therefore that
+// instruction followed by one scalar add of the two words.  Each word is a sum
+// of four 8x8 products (at most 4*255*255 < 2^21), so neither the per-word
+// accumulation nor the final add of the two words can overflow i32 -- the
+// two-instruction sequence is bit-exact with the i32 reduction.  vrmpybu is
+// unsigned*unsigned and vrmpybsu is signed(Rss)*unsigned(Rtt); there is no
+// signed*signed byte form, so a sext*sext byte product is left to expand.
+SDValue
+HexagonTargetLowering::matchScalarVReduceDotProduct(SDNode *N,
+                                                    SelectionDAG &DAG) const {
+  EVT ResVT = N->getValueType(0);
+  if (ResVT != MVT::i64 && ResVT != MVT::i32)
+    return SDValue();
+
+  SDValue Mul = N->getOperand(0);
+  if (Mul.getOpcode() != ISD::MUL)
+    return SDValue();
+
+  SDValue E0 = Mul.getOperand(0);
+  SDValue E1 = Mul.getOperand(1);
+  unsigned Op0 = E0.getOpcode();
+  unsigned Op1 = E1.getOpcode();
+  if (Op0 != ISD::SIGN_EXTEND && Op0 != ISD::ZERO_EXTEND)
+    return SDValue();
+  if (Op1 != ISD::SIGN_EXTEND && Op1 != ISD::ZERO_EXTEND)
+    return SDValue();
+  SDValue A = E0.getOperand(0);
+  SDValue B = E1.getOperand(0);
+  EVT SrcVT = A.getValueType();
+  if (SrcVT != B.getValueType())
+    return SDValue();
+
+  SDLoc DL(N);
+
+  // Halfword form: signed 4-way dot product accumulated in i64.
+  if (ResVT == MVT::i64 && Mul.getValueType() == MVT::v4i64 &&
+      SrcVT == MVT::v4i16) {
+    // vrmpyh is signed only; a zero-extended (unsigned) product is a different
+    // value whenever an input has its high bit set.
+    if (Op0 != ISD::SIGN_EXTEND || Op1 != ISD::SIGN_EXTEND)
+      return SDValue();
+    return SDValue(DAG.getMachineNode(Hexagon::M2_vrmpy_s0, DL, MVT::i64, A, B),
+                   0);
+  }
+
+  // Byte form: 8-way dot product accumulated in i32.
+  if (ResVT == MVT::i32 && Mul.getValueType() == MVT::v8i32 &&
+      SrcVT == MVT::v8i8) {
+    unsigned Opc;
+    if (Op0 == ISD::ZERO_EXTEND && Op1 == ISD::ZERO_EXTEND) {
+      Opc = Hexagon::M5_vrmpybuu; // unsigned * unsigned
+    } else if (Op0 != Op1) {
+      // Mixed sign: vrmpybsu multiplies signed Rss by unsigned Rtt, so the
+      // signed operand must be placed first.
+      Opc = Hexagon::M5_vrmpybsu;
+      if (Op0 == ISD::ZERO_EXTEND)
+        std::swap(A, B);
+    } else {
+      // sext * sext: no signed*signed byte reduce exists; leave it to expand.
+      return SDValue();
+    }
+    SDValue Pair = SDValue(DAG.getMachineNode(Opc, DL, MVT::i64, A, B), 0);
+    SDValue Lo =
+        DAG.getTargetExtractSubreg(Hexagon::isub_lo, DL, MVT::i32, Pair);
+    SDValue Hi =
+        DAG.getTargetExtractSubreg(Hexagon::isub_hi, DL, MVT::i32, Pair);
+    return DAG.getNode(ISD::ADD, DL, MVT::i32, Lo, Hi);
+  }
+
+  return SDValue();
 }
 
 bool HexagonTargetLowering::allowsMemoryAccess(

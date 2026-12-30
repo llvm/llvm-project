@@ -958,8 +958,13 @@ void CIRGenFunction::emitStaticVarDecl(const VarDecl &d,
   if (const SectionAttr *sa = d.getAttr<SectionAttr>())
     var.setSectionAttr(builder.getStringAttr(sa->getName()));
 
+  if (d.hasAttr<RetainAttr>())
+    cgm.addUsedGlobal(var);
+  else if (d.hasAttr<UsedAttr>())
+    cgm.addUsedOrCompilerUsedGlobal(var);
+
   if (cgm.getCodeGenOpts().KeepPersistentStorageVariables)
-    cgm.errorNYI(d.getSourceRange(), "static var keep persistent storage");
+    cgm.addUsedOrCompilerUsedGlobal(var);
 
   // From traditional codegen:
   // We may have to cast the constant because of the initializer

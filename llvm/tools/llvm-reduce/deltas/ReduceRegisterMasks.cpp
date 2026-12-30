@@ -24,7 +24,8 @@ static void reduceMasksInFunction(Oracle &O, MachineFunction &MF) {
 
   // Track predefined/named regmasks which we ignore.
   const unsigned NumRegs = TRI->getNumRegs();
-  ConstRegisterMasks.insert_range(TRI->getRegMasks());
+  for (unsigned i = 0; i < TRI->getNumRegMasks(); i++)
+    ConstRegisterMasks.insert(TRI->getRegMask(i));
 
   for (MachineBasicBlock &MBB : MF) {
     for (MachineInstr &MI : MBB) {

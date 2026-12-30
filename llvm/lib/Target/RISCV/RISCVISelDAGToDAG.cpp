@@ -2397,7 +2397,7 @@ void RISCVDAGToDAGISel::Select(SDNode *Node) {
         return;
       }
 
-      if (IsCmpConstant) {
+      if (IsCmpConstant && (Subtarget->is64Bit() || CVal != INT32_MIN)) {
         SDValue Imm =
             selectImm(CurDAG, SDLoc(Src2), XLenVT, CVal - 1, *Subtarget);
 
@@ -2520,7 +2520,7 @@ void RISCVDAGToDAGISel::Select(SDNode *Node) {
       SDValue PolicyOp =
           CurDAG->getTargetConstant(RISCVVType::TAIL_AGNOSTIC, DL, XLenVT);
 
-      if (IsCmpConstant) {
+      if (IsCmpConstant && (Subtarget->is64Bit() || CVal != INT32_MIN)) {
         SDValue Imm =
             selectImm(CurDAG, SDLoc(Src2), XLenVT, CVal - 1, *Subtarget);
 
@@ -4712,6 +4712,9 @@ bool RISCVDAGToDAGISel::hasAllNBitUsers(SDNode *Node, unsigned Bits,
     case RISCV::CPOPW:
     case RISCV::SLLI_UW:
     case RISCV::ABSW:
+    case RISCV::MUL_W00:
+    case RISCV::MULU_W00:
+    case RISCV::MULSU_W00:
     case RISCV::FMV_W_X:
     case RISCV::FCVT_H_W:
     case RISCV::FCVT_H_W_INX:
@@ -4797,6 +4800,24 @@ bool RISCVDAGToDAGISel::hasAllNBitUsers(SDNode *Node, unsigned Bits,
       return false;
     case RISCV::PACK:
       if (Bits >= (Subtarget->getXLen() / 2))
+        break;
+      return false;
+    case RISCV::MACC_W00:
+    case RISCV::MACCU_W00:
+    case RISCV::MACCSU_W00:
+      if (Use.getOperandNo() != 0 && Bits >= 32)
+        break;
+      return false;
+    case RISCV::PADD_WS:
+      if (Use.getOperandNo() == 1 && Bits >= 32)
+        break;
+      return false;
+    case RISCV::PADD_HS:
+      if (Use.getOperandNo() == 1 && Bits >= 16)
+        break;
+      return false;
+    case RISCV::PADD_BS:
+      if (Use.getOperandNo() == 1 && Bits >= 8)
         break;
       return false;
     case RISCV::PPAIRE_H:
@@ -4926,7 +4947,7 @@ static bool selectVSplatImmHelper(SDValue N, SDValue &SplatVal,
                                   SelectionDAG &DAG,
                                   const RISCVSubtarget &Subtarget,
                                   std::function<bool(int64_t)> ValidateImm,
-                                  bool Decrement = false) {
+                                  bool Decrement = false, bool Negate = false) {
   SDValue Splat = findVSplat(N);
   if (!Splat || !isa<ConstantSDNode>(Splat.getOperand(1)))
     return false;
@@ -4952,6 +4973,9 @@ static bool selectVSplatImmHelper(SDValue N, SDValue &SplatVal,
   if (Decrement)
     SplatImm -= 1;
 
+  if (Negate)
+    SplatImm = -SplatImm;
+
   SplatVal =
       DAG.getSignedTargetConstant(SplatImm, SDLoc(N), Subtarget.getXLenVT());
   return true;
@@ -4969,11 +4993,12 @@ bool RISCVDAGToDAGISel::selectVSplatSimm5Plus1(SDValue N, SDValue &SplatVal) {
       /*Decrement=*/true);
 }
 
-bool RISCVDAGToDAGISel::selectVSplatSimm5Plus1NoDec(SDValue N, SDValue &SplatVal) {
+bool RISCVDAGToDAGISel::selectVSplatNegSimm5Plus1(SDValue N,
+                                                  SDValue &SplatVal) {
   return selectVSplatImmHelper(
       N, SplatVal, *CurDAG, *Subtarget,
       [](int64_t Imm) { return Imm >= -15 && Imm <= 16; },
-      /*Decrement=*/false);
+      /*Decrement=*/false, /*Negate=*/true);
 }
 
 bool RISCVDAGToDAGISel::selectVSplatSimm5Plus1NonZero(SDValue N,

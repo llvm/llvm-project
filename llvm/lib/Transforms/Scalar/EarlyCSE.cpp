@@ -1081,6 +1081,7 @@ bool EarlyCSE::handleBranchCondition(Instruction *CondInst,
   SmallVector<Instruction *, 4> WorkList;
   SmallPtrSet<Instruction *, 4> Visited;
   WorkList.push_back(CondInst);
+  DebugCounters &DC = BI->getContext().getDebugCounters();
   while (!WorkList.empty()) {
     Instruction *Curr = WorkList.pop_back_val();
 
@@ -1088,7 +1089,7 @@ bool EarlyCSE::handleBranchCondition(Instruction *CondInst,
     LLVM_DEBUG(dbgs() << "EarlyCSE CVP: Add conditional value for '"
                       << Curr->getName() << "' as " << *TorF << " in "
                       << BB->getName() << "\n");
-    if (!DebugCounter::shouldExecute(CSECounter)) {
+    if (!DC.shouldExecute(CSECounter)) {
       LLVM_DEBUG(dbgs() << "Skipping due to debug counter\n");
     } else {
       // Replace all dominated uses with the known value.
@@ -1184,35 +1185,31 @@ Value *EarlyCSE::getMatchingValue(LoadValue &InVal, ParseMemoryInst &MemInst,
   return Result;
 }
 
-static void combineIRFlags(Instruction &From, Value *To) {
+static void patchCSEReplacement(Instruction &From, Value *To) {
+  if (isa<CallBase>(&From) && isa<CallBase>(To)) {
+    patchReplacementInstruction(&From, To);
+    return;
+  }
+
   if (auto *I = dyn_cast<Instruction>(To)) {
-    // If I being poison triggers UB, there is no need to drop those
-    // flags. Otherwise, only retain flags present on both I and Inst.
+    // patchReplacementInstruction would intersect the flags here even if a
+    // poison result from I already guarantees undefined behavior. EarlyCSE
+    // can keep I's flags in that case.
     // TODO: Currently some fast-math flags are not treated as
     // poison-generating even though they should. Until this is fixed,
-    // always retain flags present on both I and Inst for floating point
+    // always retain flags present on both I and From for floating point
     // instructions.
     if (isa<FPMathOperator>(I) ||
         (I->hasPoisonGeneratingFlags() && !programUndefinedIfPoison(I)))
       I->andIRFlags(&From);
   }
-  if (isa<CallBase>(&From) && isa<CallBase>(To)) {
-    // NB: Intersection of attrs between InVal.first and Inst is overly
-    // conservative. Since we only CSE readonly functions that have the same
-    // memory state, we can preserve (or possibly in some cases combine)
-    // more attributes. Likewise this implies when checking equality of
-    // callsite for CSEing, we can probably ignore more attributes.
-    // Generally poison generating attributes need to be handled with more
-    // care as they can create *new* UB if preserved/combined and violated.
-    // Attributes that imply immediate UB on the other hand would have been
-    // violated either way.
-    bool Success =
-        cast<CallBase>(To)->tryIntersectAttributes(cast<CallBase>(&From));
-    assert(Success && "Failed to intersect attributes in callsites that "
-                      "passed identical check");
-    // For NDEBUG Compile.
-    (void)Success;
-  }
+
+  // We CSE selects with inverted conditions and swapped operands. Intersect the
+  // flags of the condition cmps in that case.
+  Value *CondFrom, *CondTo, *A, *B;
+  if (matchSelectWithOptionalNotCond(&From, CondFrom, A, B) &&
+      matchSelectWithOptionalNotCond(To, CondTo, A, B) && CondFrom != CondTo)
+    cast<CmpInst>(CondTo)->andIRFlags(CondFrom);
 }
 
 bool EarlyCSE::overridingStores(const ParseMemoryInst &Earlier,
@@ -1282,13 +1279,15 @@ bool EarlyCSE::processNode(DomTreeNode *Node) {
   /// stores which can occur in bitfield code among other things.
   Instruction *LastStore = nullptr;
 
+  DebugCounters &DC = BB->getContext().getDebugCounters();
+
   // See if any instructions in the block can be eliminated.  If so, do it.  If
   // not, add them to AvailableValues.
   for (Instruction &Inst : make_early_inc_range(*BB)) {
     // Dead instructions should just be removed.
     if (isInstructionTriviallyDead(&Inst, &TLI)) {
       LLVM_DEBUG(dbgs() << "EarlyCSE DCE: " << Inst << '\n');
-      if (!DebugCounter::shouldExecute(CSECounter)) {
+      if (!DC.shouldExecute(CSECounter)) {
         LLVM_DEBUG(dbgs() << "Skipping due to debug counter\n");
         continue;
       }
@@ -1400,7 +1399,7 @@ bool EarlyCSE::processNode(DomTreeNode *Node) {
     if (Value *V = simplifyInstruction(&Inst, SQ)) {
       LLVM_DEBUG(dbgs() << "EarlyCSE Simplify: " << Inst << "  to: " << *V
                         << '\n');
-      if (!DebugCounter::shouldExecute(CSECounter)) {
+      if (!DC.shouldExecute(CSECounter)) {
         LLVM_DEBUG(dbgs() << "Skipping due to debug counter\n");
       } else {
         bool Killed = false;
@@ -1440,11 +1439,11 @@ bool EarlyCSE::processNode(DomTreeNode *Node) {
       if (Value *V = AvailableValues.lookup(&Inst)) {
         LLVM_DEBUG(dbgs() << "EarlyCSE CSE: " << Inst << "  to: " << *V
                           << '\n');
-        if (!DebugCounter::shouldExecute(CSECounter)) {
+        if (!DC.shouldExecute(CSECounter)) {
           LLVM_DEBUG(dbgs() << "Skipping due to debug counter\n");
           continue;
         }
-        combineIRFlags(Inst, V);
+        patchCSEReplacement(Inst, V);
         Inst.replaceAllUsesWith(V);
         salvageKnowledge(&Inst, &AC);
         removeMSSA(Inst);
@@ -1491,7 +1490,7 @@ bool EarlyCSE::processNode(DomTreeNode *Node) {
       if (Value *Op = getMatchingValue(InVal, MemInst, CurrentGeneration)) {
         LLVM_DEBUG(dbgs() << "EarlyCSE CSE LOAD: " << Inst
                           << "  to: " << *InVal.DefInst << '\n');
-        if (!DebugCounter::shouldExecute(CSECounter)) {
+        if (!DC.shouldExecute(CSECounter)) {
           LLVM_DEBUG(dbgs() << "Skipping due to debug counter\n");
           continue;
         }
@@ -1542,11 +1541,11 @@ bool EarlyCSE::processNode(DomTreeNode *Node) {
           InVal.first->mayReadFromMemory() == Inst.mayReadFromMemory()) {
         LLVM_DEBUG(dbgs() << "EarlyCSE CSE CALL: " << Inst
                           << "  to: " << *InVal.first << '\n');
-        if (!DebugCounter::shouldExecute(CSECounter)) {
+        if (!DC.shouldExecute(CSECounter)) {
           LLVM_DEBUG(dbgs() << "Skipping due to debug counter\n");
           continue;
         }
-        combineIRFlags(Inst, InVal.first);
+        patchCSEReplacement(Inst, InVal.first);
         if (!Inst.use_empty())
           Inst.replaceAllUsesWith(InVal.first);
         salvageKnowledge(&Inst, &AC);
@@ -1577,7 +1576,7 @@ bool EarlyCSE::processNode(DomTreeNode *Node) {
       if (Value *V = AvailableGEPs.lookup(GEPVal)) {
         LLVM_DEBUG(dbgs() << "EarlyCSE CSE GEP: " << Inst << "  to: " << *V
                           << '\n');
-        combineIRFlags(Inst, V);
+        patchCSEReplacement(Inst, V);
         Inst.replaceAllUsesWith(V);
         salvageKnowledge(&Inst, &AC);
         removeMSSA(Inst);
@@ -1614,7 +1613,7 @@ bool EarlyCSE::processNode(DomTreeNode *Node) {
           InVal.DefInst ==
               getMatchingValue(InVal, MemInst, CurrentGeneration)) {
         LLVM_DEBUG(dbgs() << "EarlyCSE DSE (writeback): " << Inst << '\n');
-        if (!DebugCounter::shouldExecute(CSECounter)) {
+        if (!DC.shouldExecute(CSECounter)) {
           LLVM_DEBUG(dbgs() << "Skipping due to debug counter\n");
           continue;
         }
@@ -1642,7 +1641,7 @@ bool EarlyCSE::processNode(DomTreeNode *Node) {
           if (overridingStores(ParseMemoryInst(LastStore, TTI), MemInst)) {
             LLVM_DEBUG(dbgs() << "EarlyCSE DEAD STORE: " << *LastStore
                               << "  due to: " << Inst << '\n');
-            if (!DebugCounter::shouldExecute(CSECounter)) {
+            if (!DC.shouldExecute(CSECounter)) {
               LLVM_DEBUG(dbgs() << "Skipping due to debug counter\n");
             } else {
               salvageKnowledge(&Inst, &AC);

@@ -664,19 +664,15 @@ if( MSVC )
   # (/Ob1 vs /Ob2 or -O2 vs -O3). LLVM provides this flag so that users can get
   # PDBs without changing codegen.
   option(LLVM_ENABLE_PDB OFF)
-  if (LLVM_ENABLE_PDB AND uppercase_CMAKE_BUILD_TYPE STREQUAL "RELEASE")
-    # Add /Zi to CMAKE_*_FLAGS_RELEASE instead of CMAKE_*_FLAGS, because CMake
-    # runs additional logic when PCH are enabled, but only extracts flags from
-    # these variables. See:
-    # https://gitlab.kitware.com/cmake/cmake/-/blob/315042dfd0d/Source/cmLocalGenerator.cxx#L2811-2813
-    #
-    # For CMake 3.25+, this should change according to:
-    # https://cmake.org/cmake/help/latest/policy/CMP0141.html
-    append("/Zi" CMAKE_C_FLAGS_RELEASE CMAKE_CXX_FLAGS_RELEASE)
-    # /DEBUG disables linker GC and ICF, but we want those in Release mode.
-    append("/DEBUG /OPT:REF /OPT:ICF"
-          CMAKE_EXE_LINKER_FLAGS CMAKE_MODULE_LINKER_FLAGS
-          CMAKE_SHARED_LINKER_FLAGS)
+  if (LLVM_ENABLE_PDB)
+    set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Release>:ProgramDatabase>")
+
+    if(uppercase_CMAKE_BUILD_TYPE STREQUAL "RELEASE")
+      # /DEBUG disables linker GC and ICF, but we want those in Release mode.
+      append("/DEBUG /OPT:REF /OPT:ICF"
+            CMAKE_EXE_LINKER_FLAGS CMAKE_MODULE_LINKER_FLAGS
+            CMAKE_SHARED_LINKER_FLAGS)
+    endif()
   endif()
 
   # Get all linker flags in upper case form so we can search them.
@@ -1507,6 +1503,15 @@ if(NOT CMAKE_DISABLE_PRECOMPILE_HEADERS)
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     # Clang requires this flag in order for precompiled headers to work with ccache.
     append("-Xclang -fno-pch-timestamp" CMAKE_CXX_FLAGS)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
+      # CMake omits -fpch-instantiate-templates for Apple Clang.
+      # Remove once minimum CMake includes:
+      # https://gitlab.kitware.com/cmake/cmake/-/merge_requests/13110
+      check_cxx_compiler_flag("-Werror -fpch-instantiate-templates"
+        CXX_SUPPORTS_FPCH_INSTANTIATE_TEMPLATES)
+      append_if(CXX_SUPPORTS_FPCH_INSTANTIATE_TEMPLATES
+        "-fpch-instantiate-templates" CMAKE_CXX_FLAGS)
+    endif()
   elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     # GCC requires this flag in order for precompiled headers to work with ccache.
     append("-fpch-preprocess" CMAKE_CXX_FLAGS)

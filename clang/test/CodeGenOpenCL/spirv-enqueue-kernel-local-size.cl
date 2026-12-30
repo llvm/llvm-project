@@ -11,12 +11,14 @@ kernel void test(queue_t q) {
   ndrange_t nd;
 // CHECK-LABEL: define {{.*}} void @__clang_ocl_kern_imp_test(
 // CHECK: %[[SIZES:.*]] = alloca [2 x i64]
-// CHECK: %[[ELEM:.*]] = getelementptr [2 x i64], ptr %[[SIZES]], i32 0, i32 0
+// CHECK: %[[ELEM:.*]] = getelementptr i8, ptr %[[SIZES]], i64 0
 // CHECK: call spir_func i32 @__enqueue_kernel_varargs({{.*}}, i32 2, ptr %[[ELEM]])
 
 // SPIRV-DAG: %[[#INT32:]] = OpTypeInt 32 0
 // SPIRV-DAG: %[[#ZERO:]] = OpConstantNull %[[#INT32]]
-// SPIRV: %[[#ELEM:]] = OpPtrAccessChain %[[#]] %[[#]] %[[#ZERO]] %[[#ZERO]]
+// SPIRV-DAG: %[[#INT64:]] = OpTypeInt 64 0
+// SPIRV-DAG: %[[#ZERO64:]] = OpConstantNull %[[#INT64]]
+// SPIRV: %[[#ELEM:]] = OpPtrAccessChain %[[#]] %[[#]] %[[#ZERO64]]{{$}}
 // SPIRV: %[[#SIZE0:]] = OpPtrAccessChain %[[#]] %[[#ELEM]] %[[#ZERO]]{{$}}
 // SPIRV-NEXT: %[[#SIZE1:]] = OpPtrAccessChain %[[#]] %[[#ELEM]] %[[#]]{{$}}
 // SPIRV-NEXT: OpEnqueueKernel {{.*}} %[[#SIZE0]] %[[#SIZE1]]{{$}}

@@ -9,14 +9,14 @@ define i32 @test_i32(i32 %p1, i32 %p2) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = alloca <{ i32, i32, [4 x i8], i32, i32, i32, [4 x i8], i32 }>, align 8
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP0]], ptr @__instrumentor_value_pack, i64 32, i1 false)
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw <{ i32, i32, [4 x i8], i32, i32, i32, [4 x i8], i32 }>, ptr [[TMP0]], i32 0, i32 3
+; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 12
 ; CHECK-NEXT:    store i32 [[P1]], ptr [[TMP1]], align 4
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw <{ i32, i32, [4 x i8], i32, i32, i32, [4 x i8], i32 }>, ptr [[TMP0]], i32 0, i32 7
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 28
 ; CHECK-NEXT:    store i32 [[P2]], ptr [[TMP2]], align 4
 ; CHECK-NEXT:    call void @__instrumentor_pre_function(ptr @test_i32, ptr @__instrumentor_.str.2, i32 2, ptr [[TMP0]], i8 0, i32 7) #[[ATTR1:[0-9]+]]
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i32 12
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 12
 ; CHECK-NEXT:    [[TMP4:%.*]] = load i32, ptr [[TMP3]], align 4
-; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i32 28
+; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds i8, ptr [[TMP0]], i64 28
 ; CHECK-NEXT:    [[TMP6:%.*]] = load i32, ptr [[TMP5]], align 4
 ; CHECK-NEXT:    [[TMP7:%.*]] = zext i32 [[TMP4]] to i64
 ; CHECK-NEXT:    [[TMP8:%.*]] = zext i32 [[TMP6]] to i64
@@ -47,9 +47,9 @@ define i32 @test_i32(i32 %p1, i32 %p2) {
 ; CHECK-NEXT:    [[TMP25:%.*]] = call i64 @__instrumentor_post_numeric(i32 12, i32 -1, i32 4, i32 16, i64 [[TMP22]], i64 [[TMP23]], i64 [[TMP24]], i64 0, i32 -6) #[[ATTR1]]
 ; CHECK-NEXT:    [[TMP26:%.*]] = trunc i64 [[TMP25]] to i32
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP0]], ptr @__instrumentor_value_pack, i64 32, i1 false)
-; CHECK-NEXT:    [[TMP27:%.*]] = getelementptr inbounds nuw <{ i32, i32, [4 x i8], i32, i32, i32, [4 x i8], i32 }>, ptr [[TMP0]], i32 0, i32 3
+; CHECK-NEXT:    [[TMP27:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 12
 ; CHECK-NEXT:    store i32 [[P1]], ptr [[TMP27]], align 4
-; CHECK-NEXT:    [[TMP28:%.*]] = getelementptr inbounds nuw <{ i32, i32, [4 x i8], i32, i32, i32, [4 x i8], i32 }>, ptr [[TMP0]], i32 0, i32 7
+; CHECK-NEXT:    [[TMP28:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 28
 ; CHECK-NEXT:    store i32 [[P2]], ptr [[TMP28]], align 4
 ; CHECK-NEXT:    call void @__instrumentor_post_function(ptr @test_i32, ptr @__instrumentor_.str.2, i32 2, ptr [[TMP0]], i8 0, i32 -8) #[[ATTR1]]
 ; CHECK-NEXT:    ret i32 [[TMP26]]

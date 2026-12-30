@@ -108,8 +108,8 @@ public:
   size_t size() const { return buffer.end() - dataIt; }
 
   /// Align the current reader position to the specified alignment.
-  LogicalResult alignTo(unsigned alignment) {
-    if (!llvm::isPowerOf2_32(alignment))
+  LogicalResult alignTo(uint64_t alignment) {
+    if (!llvm::isPowerOf2_64(alignment))
       return emitError("expected alignment to be a power-of-two");
 
     auto isUnaligned = [&](const uint8_t *ptr) {
@@ -275,7 +275,7 @@ public:
   }
 
   /// Validate that the alignment requested in the section is valid.
-  using ValidateAlignmentFn = function_ref<LogicalResult(unsigned alignment)>;
+  using ValidateAlignmentFn = function_ref<LogicalResult(uint64_t alignment)>;
 
   /// Parse a section header, placing the kind of section in `sectionID` and the
   /// contents of the section in `sectionData`.
@@ -484,6 +484,9 @@ LogicalResult StringSectionReader::initialize(Location fileLoc,
       return stringReader.emitError(
           "string size exceeds the available data size");
     }
+    // Each string includes its null terminator.
+    if (stringSize == 0)
+      return stringReader.emitError("string size must be non-zero");
 
     // Extract the string from the data, dropping the null character.
     size_t stringOffset = stringDataEndOffset - stringSize;
@@ -1895,7 +1898,7 @@ private:
   }
 
   LogicalResult checkSectionAlignment(
-      unsigned alignment,
+      uint64_t alignment,
       function_ref<InFlightDiagnostic(const Twine &error)> emitError) {
     // Check that the bytecode buffer meets the requested section alignment.
     //
@@ -2172,7 +2175,7 @@ LogicalResult BytecodeReader::Impl::read(
     return failure();
   });
 
-  const auto checkSectionAlignment = [&](unsigned alignment) {
+  const auto checkSectionAlignment = [&](uint64_t alignment) {
     return this->checkSectionAlignment(
         alignment, [&](const auto &msg) { return reader.emitError(msg); });
   };
@@ -2305,7 +2308,7 @@ BytecodeReader::Impl::parseDialectSection(ArrayRef<uint8_t> sectionData) {
     return failure();
   dialects.resize(numDialects);
 
-  const auto checkSectionAlignment = [&](unsigned alignment) {
+  const auto checkSectionAlignment = [&](uint64_t alignment) {
     return this->checkSectionAlignment(alignment, [&](const auto &msg) {
       return sectionReader.emitError(msg);
     });
@@ -2540,8 +2543,12 @@ LogicalResult BytecodeReader::Impl::sortUseListOrder(Value value) {
     SmallVector<unsigned, 4> newShuffle(numUses);
     size_t idx = 0;
     std::iota(newShuffle.begin(), newShuffle.end(), idx);
-    for (idx = 0; idx < shuffle.size(); idx += 2)
+    for (idx = 0; idx < shuffle.size(); idx += 2) {
+      // Return failure if the pair refers to a use that does not exist.
+      if (shuffle[idx] >= numUses || shuffle[idx + 1] >= numUses)
+        return failure();
       newShuffle[shuffle[idx]] = shuffle[idx + 1];
+    }
 
     shuffle = std::move(newShuffle);
   }
@@ -2677,7 +2684,7 @@ BytecodeReader::Impl::parseIRSection(ArrayRef<uint8_t> sectionData,
 LogicalResult
 BytecodeReader::Impl::parseRegions(std::vector<RegionReadState> &regionStack,
                                    RegionReadState &readState) {
-  const auto checkSectionAlignment = [&](unsigned alignment) {
+  const auto checkSectionAlignment = [&](uint64_t alignment) {
     return this->checkSectionAlignment(
         alignment, [&](const auto &msg) { return emitError(fileLoc, msg); });
   };

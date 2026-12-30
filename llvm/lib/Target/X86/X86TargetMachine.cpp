@@ -99,7 +99,7 @@ extern "C" LLVM_C_ABI void LLVMInitializeX86Target() {
   initializeX86WinEHUnwindV2LegacyPass(PR);
   initializeX86PreLegalizerCombinerLegacyPass(PR);
   initializeX86PostLegalizerCombinerLegacyPass(PR);
-  initializeX86WinEHUnwindV3Pass(PR);
+  initializeX86WinEHUnwindV3LegacyPass(PR);
 }
 
 static std::unique_ptr<TargetLoweringObjectFile> createTLOF(const Triple &TT) {
@@ -126,17 +126,7 @@ static Reloc::Model getEffectiveRelocModel(const Triple &TT, bool JIT,
     if (JIT)
       return Reloc::Static;
 
-    // Darwin defaults to PIC in 64 bit mode and dynamic-no-pic in 32 bit mode.
-    // Win64 requires rip-rel addressing, thus we force it to PIC. Otherwise we
-    // use static relocation model by default.
-    if (TT.isOSDarwin()) {
-      if (is64Bit)
-        return Reloc::PIC_;
-      return Reloc::DynamicNoPIC;
-    }
-    if (TT.isOSWindows() && is64Bit)
-      return Reloc::PIC_;
-    return Reloc::Static;
+    return TT.getDefaultRelocModel();
   }
 
   // ELF and X86-64 don't have a distinct DynamicNoPIC model.  DynamicNoPIC
@@ -635,7 +625,7 @@ void X86PassConfig::addPreEmitPass2() {
   // after all real instructions have been added to the epilog.
   if (TT.isOSWindows() && TT.isX86_64()) {
     addPass(createX86WinEHUnwindV2LegacyPass());
-    addPass(createX86WinEHUnwindV3Pass());
+    addPass(createX86WinEHUnwindV3LegacyPass());
   }
 }
 

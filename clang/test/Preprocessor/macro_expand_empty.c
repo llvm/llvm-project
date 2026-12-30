@@ -1,4 +1,5 @@
 // RUN: %clang_cc1 -E %s | FileCheck --strict-whitespace %s
+// RUN: %clang_cc1 -E -x assembler-with-cpp %s | FileCheck --strict-whitespace %s
 
 // Check that this doesn't crash
 
@@ -19,3 +20,10 @@ IDENTITY0()
 first // CHECK: {{^}}first{{$}}
 FOO() // CHECK: {{^}} second{{$}}
 third // CHECK: {{^}}third{{$}}
+
+#define EXPAND(x) x
+#define SYM(x) EXPAND()EXPAND(x)
+.set HEIRCONTEXT_ARG, 8
+SYM(_label):
+// CHECK: {{^}}.set HEIRCONTEXT_ARG, 8{{$}}
+// CHECK-NEXT: {{^}}_label:{{$}}

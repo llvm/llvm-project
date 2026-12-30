@@ -36,6 +36,52 @@ N:
 
 declare i32 @__gxx_personality_v0(...)
 
+define void @assume_normal_dest_unreachable() personality ptr @__gxx_personality_v0 {
+; CHECK-LABEL: @assume_normal_dest_unreachable(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    invoke void @assume_normal_dest_unreachable()
+; CHECK-NEXT:            to label [[N:%.*]] unwind label [[U:%.*]]
+; CHECK:       U:
+; CHECK-NEXT:    [[RES:%.*]] = landingpad { ptr }
+; CHECK-NEXT:            cleanup
+; CHECK-NEXT:    call void @llvm.assume(i1 true)
+; CHECK-NEXT:    ret void
+; CHECK:       unreachable:
+; CHECK-NEXT:    unreachable
+;
+entry:
+  invoke void @assume_normal_dest_unreachable()
+  to label %N unwind label %U
+U:
+  %res = landingpad { ptr }
+  cleanup
+  br label %N
+N:
+  %cond = phi i1 [ true, %U ], [ false, %entry ]
+  call void @llvm.assume(i1 %cond)
+  ret void
+}
+
+define void @assume_unwind_dest_unreachable() personality ptr @__gxx_personality_v0 {
+; CHECK-LABEL: @assume_unwind_dest_unreachable(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    call void @assume_unwind_dest_unreachable() #[[ATTR4]]
+; CHECK-NEXT:    call void @llvm.assume(i1 true)
+; CHECK-NEXT:    ret void
+;
+entry:
+  invoke void @assume_unwind_dest_unreachable()
+  to label %N unwind label %U
+U:
+  %res = landingpad { ptr }
+  cleanup
+  br label %N
+N:
+  %cond = phi i1 [ true, %entry ], [ false, %U ]
+  call void @llvm.assume(i1 %cond)
+  ret void
+}
+
 define i32 @test3(i32 %v) {
 ; CHECK-LABEL: @test3(
 ; CHECK-NEXT:  entry:

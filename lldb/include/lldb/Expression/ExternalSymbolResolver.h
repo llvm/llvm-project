@@ -41,6 +41,10 @@ public:
   ///     the name with that prefix removed is also tried.
   ExternalSymbolResolver(const SymbolContext &sym_ctx, bool strip_underscore);
 
+  /// Returns the symbol context this resolver was constructed with. Its
+  /// target may be null.
+  const SymbolContext &GetPrimaryContext() const { return m_sym_ctx; }
+
   /// Search the modules of \p contexts before any others, except for the
   /// module of the symbol context this resolver was constructed with.
   void AppendPreferredSymbolContexts(SymbolContextList const &contexts) {

@@ -100,23 +100,22 @@ define <2 x i32> @sel_and_setcc_v2i48(<2 x i48> %a, <2 x i48> %b, <2 x i32> %x, 
 ; CHECK-NEXT:    pand %xmm4, %xmm0
 ; CHECK-NEXT:    movdqa {{.*#+}} xmm4 = [2147483648,2147483648]
 ; CHECK-NEXT:    pxor %xmm4, %xmm0
-; CHECK-NEXT:    movdqa %xmm0, %xmm5
-; CHECK-NEXT:    pcmpgtd %xmm4, %xmm5
-; CHECK-NEXT:    pcmpeqd %xmm4, %xmm0
-; CHECK-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[1,1,3,3]
-; CHECK-NEXT:    pand %xmm5, %xmm0
-; CHECK-NEXT:    pshufd {{.*#+}} xmm5 = xmm5[1,1,3,3]
-; CHECK-NEXT:    por %xmm0, %xmm5
-; CHECK-NEXT:    pxor %xmm4, %xmm1
-; CHECK-NEXT:    movdqa %xmm1, %xmm0
+; CHECK-NEXT:    pshufd {{.*#+}} xmm5 = xmm0[1,1,3,3]
 ; CHECK-NEXT:    pcmpgtd %xmm4, %xmm0
-; CHECK-NEXT:    pcmpeqd %xmm4, %xmm1
-; CHECK-NEXT:    pshufd {{.*#+}} xmm1 = xmm1[1,1,3,3]
-; CHECK-NEXT:    pand %xmm0, %xmm1
+; CHECK-NEXT:    pxor %xmm6, %xmm6
+; CHECK-NEXT:    pcmpeqd %xmm6, %xmm5
+; CHECK-NEXT:    pand %xmm0, %xmm5
 ; CHECK-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[1,1,3,3]
-; CHECK-NEXT:    por %xmm1, %xmm0
-; CHECK-NEXT:    pand %xmm5, %xmm0
-; CHECK-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[0,2,2,3]
+; CHECK-NEXT:    por %xmm5, %xmm0
+; CHECK-NEXT:    pxor %xmm4, %xmm1
+; CHECK-NEXT:    pshufd {{.*#+}} xmm5 = xmm1[1,1,3,3]
+; CHECK-NEXT:    pcmpgtd %xmm4, %xmm1
+; CHECK-NEXT:    pcmpeqd %xmm6, %xmm5
+; CHECK-NEXT:    pand %xmm1, %xmm5
+; CHECK-NEXT:    pshufd {{.*#+}} xmm1 = xmm1[1,1,3,3]
+; CHECK-NEXT:    por %xmm5, %xmm1
+; CHECK-NEXT:    pand %xmm0, %xmm1
+; CHECK-NEXT:    pshufd {{.*#+}} xmm0 = xmm1[0,2,2,3]
 ; CHECK-NEXT:    pand %xmm0, %xmm2
 ; CHECK-NEXT:    pandn %xmm3, %xmm0
 ; CHECK-NEXT:    por %xmm2, %xmm0
@@ -135,23 +134,22 @@ define <2 x i32> @sel_and_setcc_v2i48_v2i40(<2 x i48> %a, <2 x i40> %b, <2 x i32
 ; CHECK-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; CHECK-NEXT:    movdqa {{.*#+}} xmm4 = [2147483648,2147483648]
 ; CHECK-NEXT:    pxor %xmm4, %xmm0
-; CHECK-NEXT:    movdqa %xmm0, %xmm5
-; CHECK-NEXT:    pcmpgtd %xmm4, %xmm5
-; CHECK-NEXT:    pcmpeqd %xmm4, %xmm0
-; CHECK-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[1,1,3,3]
-; CHECK-NEXT:    pand %xmm5, %xmm0
-; CHECK-NEXT:    pshufd {{.*#+}} xmm5 = xmm5[1,1,3,3]
-; CHECK-NEXT:    por %xmm0, %xmm5
-; CHECK-NEXT:    pxor %xmm4, %xmm1
-; CHECK-NEXT:    movdqa %xmm1, %xmm0
+; CHECK-NEXT:    pshufd {{.*#+}} xmm5 = xmm0[1,1,3,3]
 ; CHECK-NEXT:    pcmpgtd %xmm4, %xmm0
-; CHECK-NEXT:    pcmpeqd %xmm4, %xmm1
-; CHECK-NEXT:    pshufd {{.*#+}} xmm1 = xmm1[1,1,3,3]
-; CHECK-NEXT:    pand %xmm0, %xmm1
+; CHECK-NEXT:    pxor %xmm6, %xmm6
+; CHECK-NEXT:    pcmpeqd %xmm6, %xmm5
+; CHECK-NEXT:    pand %xmm0, %xmm5
 ; CHECK-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[1,1,3,3]
-; CHECK-NEXT:    por %xmm1, %xmm0
-; CHECK-NEXT:    pand %xmm5, %xmm0
-; CHECK-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[0,2,2,3]
+; CHECK-NEXT:    por %xmm5, %xmm0
+; CHECK-NEXT:    pxor %xmm4, %xmm1
+; CHECK-NEXT:    pshufd {{.*#+}} xmm5 = xmm1[1,1,3,3]
+; CHECK-NEXT:    pcmpgtd %xmm4, %xmm1
+; CHECK-NEXT:    pcmpeqd %xmm6, %xmm5
+; CHECK-NEXT:    pand %xmm1, %xmm5
+; CHECK-NEXT:    pshufd {{.*#+}} xmm1 = xmm1[1,1,3,3]
+; CHECK-NEXT:    por %xmm5, %xmm1
+; CHECK-NEXT:    pand %xmm0, %xmm1
+; CHECK-NEXT:    pshufd {{.*#+}} xmm0 = xmm1[0,2,2,3]
 ; CHECK-NEXT:    pand %xmm0, %xmm2
 ; CHECK-NEXT:    pandn %xmm3, %xmm0
 ; CHECK-NEXT:    por %xmm2, %xmm0

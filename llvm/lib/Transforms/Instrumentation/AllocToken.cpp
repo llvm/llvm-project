@@ -246,13 +246,13 @@ static AllocTokenOptions resolveOptions(const InstrumentationOptions &CLOpts,
     Opts.MaxTokens = Val->getZExtValue();
   if (auto *Val = IntModuleFlagOrNull("alloc-token-fast-abi"))
     Opts.FastABI |= Val->isOne();
+  // Producers should prefer the call-site attribute.
   if (auto *Val = IntModuleFlagOrNull("alloc-token-extended"))
     Opts.Extended |= Val->isOne();
 
   // Allow overriding options from command line options.
   Opts.MaxTokens = CLOpts.alloc_token_max.value_or(Opts.MaxTokens);
   Opts.FastABI = valueOr(CLOpts.alloc_token_fast_abi, Opts.FastABI);
-  Opts.Extended = valueOr(CLOpts.alloc_token_extended, Opts.Extended);
 
   return Opts;
 }
@@ -406,7 +406,10 @@ AllocToken::shouldInstrumentCall(const CallBase &CB,
   if (Func != NotLibFunc) {
     if (isInstrumentableLibFunc(Func, CB))
       return Func;
-  } else if (Options.Extended && CB.getMetadata(LLVMContext::MD_alloc_token)) {
+  } else if (CB.getMetadata(LLVMContext::MD_alloc_token) &&
+             valueOr(CLOpts.alloc_token_extended,
+                     Options.Extended || CB.getAttributes().hasFnAttr(
+                                             "alloc-token-extended"))) {
     return NotLibFunc;
   }
 

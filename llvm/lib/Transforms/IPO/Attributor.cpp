@@ -72,8 +72,8 @@ DEBUG_COUNTER(ManifestDBGCounter, "attributor-manifest",
 DEBUG_COUNTER(NumAbstractAttributes, "num-abstract-attributes",
               "How many AAs should be initialized");
 
-bool llvm::shouldCreateAbstractAttribute() {
-  return DebugCounter::shouldExecute(NumAbstractAttributes);
+bool llvm::shouldCreateAbstractAttribute(LLVMContext &C) {
+  return C.getDebugCounters().shouldExecute(NumAbstractAttributes);
 }
 
 STATISTIC(NumFnDeleted, "Number of function deleted");
@@ -1076,12 +1076,9 @@ bool Attributor::getAttrsFromAssumes(const IRPosition &IRP,
   return AttrsSize != Attrs.size();
 }
 
-template <typename DescTy>
-ChangeStatus
-Attributor::updateAttrMap(const IRPosition &IRP, ArrayRef<DescTy> AttrDescs,
-                          function_ref<bool(const DescTy &, AttributeSet,
-                                            AttributeMask &, AttrBuilder &)>
-                              CB) {
+template <typename DescTy, typename CBTy>
+ChangeStatus Attributor::updateAttrMap(const IRPosition &IRP,
+                                       ArrayRef<DescTy> AttrDescs, CBTy CB) {
   if (AttrDescs.empty())
     return ChangeStatus::UNCHANGED;
   switch (IRP.getPositionKind()) {
@@ -1092,31 +1089,27 @@ Attributor::updateAttrMap(const IRPosition &IRP, ArrayRef<DescTy> AttrDescs,
     break;
   };
 
-  AttributeList AL = IRP.getAttrList();
   Value *AttrListAnchor = IRP.getAttrListAnchor();
-  auto [Iter, Inserted] = AttrsMap.insert({AttrListAnchor, AL});
-  if (!Inserted)
-    AL = Iter->second;
+  auto Iter = AttrsMap.find(AttrListAnchor);
+  AttributeList AL = Iter != AttrsMap.end()
+                         ? Iter->second
+                         : IRPosition::getAttrList(*AttrListAnchor);
 
-  LLVMContext &Ctx = IRP.getAnchorValue().getContext();
   auto AttrIdx = IRP.getAttrIdx();
   AttributeSet AS = AL.getAttributes(AttrIdx);
   AttributeMask AM;
-  AttrBuilder AB(Ctx);
 
   ChangeStatus HasChanged = ChangeStatus::UNCHANGED;
-  for (const DescTy &AttrDesc : AttrDescs)
-    if (CB(AttrDesc, AS, AM, AB))
+  for (const DescTy &AttrDesc : AttrDescs) {
+    if (CB(AttrDesc, AS, AM))
       HasChanged = ChangeStatus::CHANGED;
+  }
 
   if (HasChanged == ChangeStatus::UNCHANGED)
     return ChangeStatus::UNCHANGED;
 
-  if (!AM.empty())
-    AL = AL.removeAttributesAtIndex(Ctx, AttrIdx, AM);
-  AL = AL.addAttributesAtIndex(Ctx, AttrIdx, AB);
-
-  Iter->second = AL;
+  LLVMContext &Ctx = IRP.getAnchorValue().getContext();
+  AttrsMap[AttrListAnchor] = AL.removeAttributesAtIndex(Ctx, AttrIdx, AM);
   return HasChanged;
 }
 
@@ -1127,7 +1120,7 @@ bool Attributor::hasAttr(const IRPosition &IRP,
   bool Implied = false;
   bool HasAttr = false;
   auto HasAttrCB = [&](const Attribute::AttrKind &Kind, AttributeSet AttrSet,
-                       AttributeMask &, AttrBuilder &) {
+                       AttributeMask &) {
     if (AttrSet.hasAttribute(Kind)) {
       Implied |= Kind != ImpliedAttributeKind;
       HasAttr = true;
@@ -1170,8 +1163,7 @@ void Attributor::getAttrs(const IRPosition &IRP,
                           SmallVectorImpl<Attribute> &Attrs,
                           bool IgnoreSubsumingPositions) {
   auto CollectAttrCB = [&](const Attribute::AttrKind &Kind,
-                           AttributeSet AttrSet, AttributeMask &,
-                           AttrBuilder &) {
+                           AttributeSet AttrSet, AttributeMask &) {
     if (AttrSet.hasAttribute(Kind))
       Attrs.push_back(AttrSet.getAttribute(Kind));
     return false;
@@ -1193,7 +1185,7 @@ void Attributor::getAttrs(const IRPosition &IRP,
 ChangeStatus Attributor::removeAttrs(const IRPosition &IRP,
                                      ArrayRef<Attribute::AttrKind> AttrKinds) {
   auto RemoveAttrCB = [&](const Attribute::AttrKind &Kind, AttributeSet AttrSet,
-                          AttributeMask &AM, AttrBuilder &) {
+                          AttributeMask &AM) {
     if (!AttrSet.hasAttribute(Kind))
       return false;
     AM.addAttribute(Kind);
@@ -1205,7 +1197,7 @@ ChangeStatus Attributor::removeAttrs(const IRPosition &IRP,
 ChangeStatus Attributor::removeAttrs(const IRPosition &IRP,
                                      ArrayRef<StringRef> Attrs) {
   auto RemoveAttrCB = [&](StringRef Attr, AttributeSet AttrSet,
-                          AttributeMask &AM, AttrBuilder &) -> bool {
+                          AttributeMask &AM) -> bool {
     if (!AttrSet.hasAttribute(Attr))
       return false;
     AM.addAttribute(Attr);
@@ -1761,7 +1753,8 @@ bool Attributor::checkForAllUses(
     const AbstractAttribute &QueryingAA, const Value &V,
     bool CheckBBLivenessOnly, DepClassTy LivenessDepClass,
     bool IgnoreDroppableUses,
-    function_ref<bool(const Use &OldU, const Use &NewU)> EquivalentUseCB) {
+    function_ref<bool(const Use &OldU, const Use &NewU)> EquivalentUseCB,
+    bool RevisitUses) {
 
   // Check virtual uses first.
   for (VirtualUseCallbackTy &CB : VirtualUseCallbacks.lookup(&V))
@@ -1806,7 +1799,8 @@ bool Attributor::checkForAllUses(
 
   while (!Worklist.empty()) {
     const Use *U = Worklist.pop_back_val();
-    if (canMarkAsVisited(U->getUser()) && !Visited.insert(U).second)
+    bool IsRevisit = !Visited.insert(U).second;
+    if (IsRevisit && (!RevisitUses || canMarkAsVisited(U->getUser())))
       continue;
     DEBUG_WITH_TYPE(VERBOSE_DEBUG_TYPE, {
       if (auto *Fn = dyn_cast<Function>(U->getUser()))
@@ -1831,7 +1825,7 @@ bool Attributor::checkForAllUses(
 
     if (auto *SI = dyn_cast<StoreInst>(U->getUser())) {
       if (&SI->getOperandUse(0) == U) {
-        if (!Visited.insert(U).second)
+        if (IsRevisit)
           continue;
         SmallSetVector<Value *, 4> PotentialCopies;
         if (AA::getPotentialCopiesOfStoredValue(
@@ -2263,6 +2257,7 @@ ChangeStatus Attributor::manifestAttributes() {
   unsigned NumManifested = 0;
   unsigned NumAtFixpoint = 0;
   ChangeStatus ManifestChange = ChangeStatus::UNCHANGED;
+  DebugCounters &DC = InfoCache.getModule().getContext().getDebugCounters();
   for (auto &DepAA : DG.SyntheticRoot.Deps) {
     AbstractAttribute *AA = cast<AbstractAttribute>(DepAA.getPointer());
     AbstractState &State = AA->getState();
@@ -2291,7 +2286,7 @@ ChangeStatus Attributor::manifestAttributes() {
       continue;
     // Check if the manifest debug counter that allows skipping manifestation of
     // AAs
-    if (!DebugCounter::shouldExecute(ManifestDBGCounter))
+    if (!DC.shouldExecute(ManifestDBGCounter))
       continue;
     // Manifest the state and record if we changed the IR.
     ChangeStatus LocalChange = AA->manifest(*this);
@@ -2845,6 +2840,8 @@ bool Attributor::internalizeFunctions(SmallPtrSetImpl<Function *> &FnSet,
 
     M.getFunctionList().insert(F->getIterator(), Copied);
     Copied->setDSOLocal(true);
+    // The copy is a new function, so it gets its own GUID.
+    Copied->reassignGUID();
     FnMap[F] = Copied;
   }
 
