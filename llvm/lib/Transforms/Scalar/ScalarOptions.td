@@ -323,6 +323,8 @@ defm : ValueField<"runtime-check-per-loop-load-elim", "unsigned", "1",
 // LoopPredication.cpp
 defm : BoolField<"loop-predication-enable-count-down-loop", "true", "">;
 defm : BoolField<"loop-predication-enable-iv-truncation", "true", "">;
+defm : BoolField<"loop-predication-enable-scaled-range-checks", "true",
+  "Widen range checks on an IV with a constant step K s> 1 when the latch IV steps by 1">;
 defm : BoolField<"loop-predication-insert-assumes-of-predicated-guards-conditions", "true",
   "Whether or not we should insert assumes of conditions of predicated guards">;
 // This is the scale factor for the latch probability. We use this during
