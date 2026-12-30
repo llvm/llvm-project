@@ -20,6 +20,7 @@
 #include <type_traits>
 
 #include "test_macros.h"
+#include "type_algorithms.h"
 
 template <typename T>
 struct Tuple {
@@ -64,30 +65,12 @@ constexpr void test_cmp_less_equal2() {
   assert(!std::cmp_less_equal(T(1), U(0)));
 }
 
-template <class... Ts>
-constexpr void test1(const std::tuple<Ts...>&) {
-  (test_cmp_less_equal1<Ts>() , ...);
-}
-
-template <class T, class... Us>
-constexpr void test2_impl(const std::tuple<Us...>&) {
-  (test_cmp_less_equal2<T, Us>() , ...);
-}
-
-template <class... Ts, class UTuple>
-constexpr void test2(const std::tuple<Ts...>&, const UTuple& utuple) {
-  (test2_impl<Ts>(utuple) , ...);
-}
-
 constexpr bool test() {
-  std::tuple<
-#ifndef TEST_HAS_NO_INT128
-      __int128_t, __uint128_t,
-#endif
-      unsigned long long, long long, unsigned long, long, unsigned int, int,
-      unsigned short, short, unsigned char, signed char> types;
-  test1(types);
-  test2(types, types);
+  using tested_types = types::signed_and_unsigned_integer_types;
+  types::for_each(tested_types(), []<class T> { test_cmp_less_equal1<T>(); });
+  types::for_each_in_cartesian_product(tested_types(), tested_types(), []<class T, class U> {
+    test_cmp_less_equal2<T, U>();
+  });
   return true;
 }
 

@@ -21,6 +21,7 @@
 #include <cstdint>
 
 #include "test_macros.h"
+#include "type_algorithms.h"
 
 template <typename T>
 struct Tuple {
@@ -63,13 +64,7 @@ constexpr void test1(const std::tuple<Ts...>&) {
 }
 
 constexpr bool test() {
-  std::tuple<
-#ifndef TEST_HAS_NO_INT128
-      __int128_t, __uint128_t,
-#endif
-      unsigned long long, long long, unsigned long, long, unsigned int, int,
-      unsigned short, short, unsigned char, signed char> types;
-  test1(types);
+  types::for_each(types::signed_and_unsigned_integer_types(), []<class T> { test_in_range1<T>(); });
   test_in_range();
   return true;
 }
