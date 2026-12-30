@@ -1252,6 +1252,7 @@ bool llvm::CallingConv::supportsVarArgs(CallingConv::ID CC) {
   switch (CC) {
   case CallingConv::Fast:
   case CallingConv::Cold:
+  case CallingConv::Tail:
   case CallingConv::Intel_OCL_BI:
   case CallingConv::PTX_Kernel:
   case CallingConv::PTX_Device:

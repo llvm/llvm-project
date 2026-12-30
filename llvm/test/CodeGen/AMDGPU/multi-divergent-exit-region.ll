@@ -628,16 +628,19 @@ uniform.ret:
   ret void
 }
 
+; The uniform region is not structurized.
+
 ; IR-LABEL: @uniform_complex_multi_ret_nest_in_divergent_triangle(
-; IR: Flow1:                                            ; preds = %uniform.ret1, %uniform.multi.exit.region
-; IR: %6 = phi i1 [ false, %uniform.ret1 ], [ true, %uniform.multi.exit.region ]
-; IR: br i1 %6, label %uniform.if, label %Flow2
+; IR: uniform.multi.exit.region:                        ; preds = %Flow
+; IR: br i1 %uniform.cond0, label %uniform.if, label %uniform.ret1, !structurizecfg.uniform
 
-; IR: Flow:                                             ; preds = %uniform.then, %uniform.if
-; IR: %7 = phi i1 [ %uniform.cond2, %uniform.then ], [ %uniform.cond1.inv, %uniform.if ]
-; IR: br i1 %7, label %uniform.endif, label %uniform.ret0
+; IR: uniform.if:                                       ; preds = %uniform.multi.exit.region
+; IR: br i1 %uniform.cond1, label %uniform.then, label %uniform.endif, !structurizecfg.uniform
 
-; IR: UnifiedReturnBlock:                               ; preds = %Flow3, %Flow2
+; IR: uniform.then:                                     ; preds = %uniform.if
+; IR: br i1 %uniform.cond2, label %uniform.ret0, label %uniform.endif, !structurizecfg.uniform
+
+; IR: UnifiedReturnBlock:                               ; preds = %Flow, %uniform.ret1, %uniform.ret0
 ; IR-NEXT: call void @llvm.amdgcn.end.cf.i64(i64 %5)
 ; IR-NEXT: ret void
 define amdgpu_kernel void @uniform_complex_multi_ret_nest_in_divergent_triangle(i32 %arg0) #0 {
@@ -721,7 +724,7 @@ bb5:                                              ; preds = %bb3
 ; IR: br i1 [[CND:%.*]], label %[[LOOP:.*]], label %[[EXP:.*]]
 
 ; IR: [[LOOP]]:
-; IR-NEXT: br i1 false, label %DummyReturnBlock, label %[[LOOP]]
+; IR-NEXT: br i1 true, label %[[LOOP]], label %DummyReturnBlock
 
 ; IR: [[EXP]]:
 ; IR-NEXT: call void @llvm.amdgcn.exp.compr.v2f16(i32 0, i32 15, <2 x half> <half 1.000000e+00, half 0.000000e+00>, <2 x half> <half 0.000000e+00, half 1.000000e+00>, i1 true, i1 true)
