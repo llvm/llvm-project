@@ -115,7 +115,7 @@ static cl::opt<std::string>
                  cl::cat(ProfGenCategory));
 
 // Validate the command line input.
-static void validateCommandLine() {
+static Error validateCommandLine() {
   // Allow the missing perfscript if we only use to show binary disassembly.
   if (!ShowDisassemblyOnly) {
     // Validate input profile is provided only once
@@ -138,27 +138,24 @@ static void validateCommandLine() {
               : "Perf input file is missing. Please provide one of "
                 "`--perfscript`, `--perfdata`, `--unsymbolized-profile`, "
                 "`--llvm-sample-profile`, `--etm`.";
-      exitWithError(Msg);
+      return makeProfgenError(Msg);
     }
 
-    if (!llvm::sys::fs::exists(*InputOpt)) {
-      std::string Msg = "Input perf file(" + *InputOpt + ") doesn't exist.";
-      exitWithError(Msg);
-    }
+    if (!llvm::sys::fs::exists(*InputOpt))
+      return makeProfgenError("Input perf file(" + *InputOpt +
+                              ") doesn't exist.");
   }
 
-  if (!llvm::sys::fs::exists(BinaryPath)) {
-    std::string Msg = "Input binary(" + BinaryPath + ") doesn't exist.";
-    exitWithError(Msg);
-  }
+  if (!llvm::sys::fs::exists(BinaryPath))
+    return makeProfgenError("Input binary(" + BinaryPath + ") doesn't exist.");
 
-  if (CSProfileGenerator::MaxCompressionSize < -1) {
-    exitWithError("Value of --compress-recursion should >= -1");
-  }
-  if (ShowSourceLocations && !ShowDisassemblyOnly) {
-    exitWithError("--show-source-locations should work together with "
-                  "--show-disassembly-only!");
-  }
+  if (CSProfileGenerator::MaxCompressionSize < -1)
+    return makeProfgenError("Value of --compress-recursion should >= -1");
+  if (ShowSourceLocations && !ShowDisassemblyOnly)
+    return makeProfgenError("--show-source-locations should work together with "
+                            "--show-disassembly-only!");
+
+  return Error::success();
 }
 
 static InputFile getInputFile() {
@@ -179,8 +176,9 @@ static InputFile getInputFile() {
   return File;
 }
 
-static int run(const cl::LibraryOptionsContext &LibraryOptions) {
-  validateCommandLine();
+static Error run(const cl::LibraryOptionsContext &LibraryOptions) {
+  if (Error E = validateCommandLine())
+    return E;
 
   // Load symbols and disassemble the code of a given binary.
   std::unique_ptr<ProfiledBinary> Binary = std::make_unique<ProfiledBinary>(
@@ -188,29 +186,25 @@ static int run(const cl::LibraryOptionsContext &LibraryOptions) {
   Binary->load(TargetTriple);
 
   if (ShowDisassemblyOnly)
-    return EXIT_SUCCESS;
+    return Error::success();
 
   if (SampleProfFilename.getNumOccurrences()) {
     LLVMContext Context;
     auto FS = vfs::getRealFileSystem();
     auto ReaderOrErr =
         SampleProfileReader::create(SampleProfFilename, Context, *FS);
-    if (std::error_code EC = ReaderOrErr.getError()) {
-      reportError(EC.message(), SampleProfFilename);
-      return EXIT_FAILURE;
-    }
+    if (std::error_code EC = ReaderOrErr.getError())
+      return makeProfgenError(EC, SampleProfFilename);
     std::unique_ptr<sampleprof::SampleProfileReader> Reader =
         std::move(ReaderOrErr.get());
-    if (std::error_code EC = Reader->read()) {
-      reportError(EC.message(), SampleProfFilename);
-      return EXIT_FAILURE;
-    }
+    if (std::error_code EC = Reader->read())
+      return makeProfgenError(EC, SampleProfFilename);
     std::unique_ptr<ProfileGeneratorBase> Generator =
         ProfileGeneratorBase::create(Binary.get(), Reader->getProfiles(),
                                      Reader->profileIsCS());
     Generator->generateProfile();
     Generator->write();
-    return EXIT_SUCCESS;
+    return Error::success();
   }
 
   std::optional<uint32_t> PIDFilter;
@@ -235,34 +229,30 @@ static int run(const cl::LibraryOptionsContext &LibraryOptions) {
 
     if (!DataAccessProfileFilename.empty()) {
       if (PerfReader->profileIsCS() || Binary->usePseudoProbes()) {
-        reportError("Symbolizing vtables from data access profiles is not "
-                    "yet supported for context-sensitive perf traces or "
-                    "when pseudo-probe based mapping is enabled. ");
-        return EXIT_FAILURE;
+        return makeProfgenError(
+            "Symbolizing vtables from data access profiles is not "
+            "yet supported for context-sensitive perf traces or "
+            "when pseudo-probe based mapping is enabled. ");
       }
       // Parse the data access perf traces into <ip, data-addr> pairs,
       // symbolize the data-addr to data-symbol. If the data-addr is a vtable,
       // increment counters for the <ip, data-symbol> pair.
       if (Error E = PerfReader->parseDataAccessPerfTraces(
-              DataAccessProfileFilename, PIDFilter)) {
-        handleAllErrors(std::move(E), [&](const StringError &SE) {
-          reportError(SE.getMessage());
-        });
-        return EXIT_FAILURE;
-      }
+              DataAccessProfileFilename, PIDFilter))
+        return E;
     }
     Counters = &PerfReader->getSampleCounters();
     ProfileIsCS = PerfReader->profileIsCS();
   }
 
   if (SkipSymbolization)
-    return EXIT_SUCCESS;
+    return Error::success();
 
   std::unique_ptr<ProfileGeneratorBase> Generator =
       ProfileGeneratorBase::create(Binary.get(), Counters, ProfileIsCS);
   Generator->generateProfile();
   Generator->write();
-  return EXIT_SUCCESS;
+  return Error::success();
 }
 
 } // end namespace llvm
@@ -280,5 +270,10 @@ int main(int argc, const char *argv[]) {
   cl::parseCommandLineOptions(LibraryOptions, ArrayRef(argv, argc),
                               "llvm SPGO profile generator\n");
 
-  return run(LibraryOptions);
+  if (Error E = run(LibraryOptions)) {
+    reportError(std::move(E));
+    return EXIT_FAILURE;
+  }
+
+  return EXIT_SUCCESS;
 }
