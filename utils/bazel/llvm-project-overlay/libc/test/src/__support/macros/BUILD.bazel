@@ -14,6 +14,9 @@ libc_test(
     name = "optimization_test",
     srcs = ["optimization_test.cpp"],
     deps = [
+        "//libc/hdr:fenv_macros",
+        "//libc/hdr:math_macros",
+        "//libc/src/__support/FPUtil:fenv_impl",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:optimization",
         "//libc/src/__support/macros/properties:compiler",

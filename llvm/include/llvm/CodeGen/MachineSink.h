@@ -9,6 +9,7 @@
 #ifndef LLVM_CODEGEN_MACHINESINK_H
 #define LLVM_CODEGEN_MACHINESINK_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
@@ -22,6 +23,10 @@ public:
 
   LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
                                  MachineFunctionAnalysisManager &);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 
   LLVM_ABI void
   printPipeline(raw_ostream &OS,
