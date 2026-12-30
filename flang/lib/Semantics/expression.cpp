@@ -1225,18 +1225,18 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::DataStmtValue &x) {
   if (const auto &repeat{
           std::get<std::optional<parser::DataStmtRepeat>>(x.t)}) {
     x.repetitions = -1; // until known; implies that an error was reported
-    // Collect the messages to find out whether one of them already explains
-    // a repeat count without a value.
-    parser::Messages buffer;
-    MaybeExpr expr;
-    {
-      auto restorer{GetContextualMessages().SetMessages(buffer)};
-      expr = Analyze(repeat->u); // also folds
-    }
-    bool hasError{buffer.AnyFatalError()};
-    if (auto *messages{GetContextualMessages().messages()}) {
-      messages->Annex(std::move(buffer));
-    }
+    auto *messages{GetContextualMessages().messages()};
+    std::size_t oldMessages{messages ? messages->messages().size() : 0};
+    // Don't divert the messages from this analysis into a buffer: it may call
+    // SetError(), which requires that the context already has an error.
+    MaybeExpr expr{Analyze(repeat->u)}; // also folds
+    // An error from the analysis already explains a count without a value.
+    auto hasNewError{[&]() {
+      return messages &&
+          std::any_of(std::next(messages->messages().begin(), oldMessages),
+              messages->messages().end(),
+              [](const parser::Message &msg) { return msg.IsFatal(); });
+    }};
     if (expr) {
       if (auto value{ToInt64(*expr)}) {
         if (*value >= 0) { // C882
@@ -1246,7 +1246,7 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::DataStmtValue &x) {
               "Repeat count (%jd) for data value must not be negative"_err_en_US,
               *value);
         }
-      } else if (!hasError &&
+      } else if (!hasNewError() &&
           !(context_.AnyFatalError() && HasNamedConstantWithoutValue(*expr))) {
         parser::CharBlock source{FindSourceLocation(repeat)};
         Say(source,
