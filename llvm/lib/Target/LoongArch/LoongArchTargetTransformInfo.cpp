@@ -176,53 +176,123 @@ InstructionCost LoongArchTTIImpl::getArithmeticInstrCost(
   std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(Ty);
   int ISD = TLI->InstructionOpcodeToISD(Opcode);
 
-  // Vector multiply by pow2 will be simplified to shifts.
-  // Vector multiply by -pow2 will be simplified to shifts/negates.
-  if (ISD == ISD::MUL && Op2Info.isConstant() &&
+  // Multiply by pow2 simplifies to a shift; multiply by -pow2 simplifies to
+  // a shift plus negate (for scalars and uniform vectors). On LA32S/LA64,
+  // scalar multiply by {3, 5, 9, 17} lowers to a single ALSL instruction.
+  if (ISD == ISD::MUL) {
+    const Value *Arg0 = nullptr;
+    const Value *Arg1 = nullptr;
+    if (Args.size() == 2) {
+      Arg0 = Args[0];
+      Arg1 = Args[1];
+    } else if (CxtI && CxtI->getOpcode() == Instruction::Mul) {
+      Arg0 = CxtI->getOperand(0);
+      Arg1 = CxtI->getOperand(1);
+    }
+    auto CostConstMul =
+        [&](TTI::OperandValueInfo ConstOp,
+            const Value *ConstVal) -> std::optional<InstructionCost> {
+      if (!ConstOp.isConstant())
+        return std::nullopt;
+      if (ConstOp.isPowerOf2() ||
+          (ConstOp.isNegatedPowerOf2() &&
+           (!LT.second.isVector() || ConstOp.isUniform()))) {
+        InstructionCost Cost =
+            getArithmeticInstrCost(Instruction::Shl, Ty, CostKind);
+        if (ConstOp.isNegatedPowerOf2())
+          Cost += getArithmeticInstrCost(Instruction::Sub, Ty, CostKind);
+        return Cost;
+      }
+      if (!LT.second.isVector() && LT.first == 1 && ST->has32S()) {
+        if (const auto *CI = dyn_cast_or_null<ConstantInt>(ConstVal)) {
+          const APInt &Imm = CI->getValue();
+          if (Imm == 3 || Imm == 5 || Imm == 9 || Imm == 17)
+            return getArithmeticInstrCost(Instruction::Add, Ty, CostKind);
+        }
+      }
+      return std::nullopt;
+    };
+    if (auto Cost = CostConstMul(Op2Info, Arg1))
+      return *Cost;
+    if (auto Cost = CostConstMul(Op1Info, Arg0))
+      return *Cost;
+  }
+
+  // Signed division/remainder by power-of-two (or negated power-of-two)
+  // constants expand to shift/add/mask sequences rather than hardware div/mod:
+  //   sdiv X,  2^k -> SRA + SRL + ADD + SRA
+  //   sdiv X, -2^k -> SRA + SRL + ADD + SRA + SUB (negate)
+  //   srem X, +/-2^k -> SRA + SRL + ADD + AND + SUB
+  if ((ISD == ISD::SDIV || ISD == ISD::SREM) && Op2Info.isConstant() &&
       (Op2Info.isPowerOf2() || Op2Info.isNegatedPowerOf2())) {
-    InstructionCost Cost =
-        getArithmeticInstrCost(Instruction::Shl, Ty, CostKind,
-                               Op1Info.getNoProps(), Op2Info.getNoProps());
+    InstructionCost AShrCost =
+        getArithmeticInstrCost(Instruction::AShr, Ty, CostKind);
+    InstructionCost LShrCost =
+        getArithmeticInstrCost(Instruction::LShr, Ty, CostKind);
+    InstructionCost AddCost =
+        getArithmeticInstrCost(Instruction::Add, Ty, CostKind);
+    if (ISD == ISD::SREM) {
+      InstructionCost AndCost =
+          getArithmeticInstrCost(Instruction::And, Ty, CostKind);
+      InstructionCost SubCost =
+          getArithmeticInstrCost(Instruction::Sub, Ty, CostKind);
+      return AShrCost + LShrCost + AddCost + AndCost + SubCost;
+    }
+    InstructionCost Cost = 2 * AShrCost + LShrCost + AddCost;
     if (Op2Info.isNegatedPowerOf2())
       Cost += getArithmeticInstrCost(Instruction::Sub, Ty, CostKind);
     return Cost;
   }
 
-  // On LoongArch, vector signed division by constants power-of-two are
-  // normally expanded to the sequence SRA + SRL + ADD + SRA.
-  // The OperandValue properties may not be the same as that of the previous
-  // operation; conservatively assume OP_None.
-  if ((ISD == ISD::SDIV || ISD == ISD::SREM) && Op2Info.isConstant() &&
-      Op2Info.isPowerOf2()) {
-    InstructionCost Cost =
-        2 * getArithmeticInstrCost(Instruction::AShr, Ty, CostKind,
-                                   Op1Info.getNoProps(), Op2Info.getNoProps());
-    Cost += getArithmeticInstrCost(Instruction::LShr, Ty, CostKind,
-                                   Op1Info.getNoProps(), Op2Info.getNoProps());
-    Cost += getArithmeticInstrCost(Instruction::Add, Ty, CostKind,
-                                   Op1Info.getNoProps(), Op2Info.getNoProps());
-
-    if (ISD == ISD::SREM) {
-      // For SREM: (X % C) is the equivalent of (X - (X/C)*C)
-      Cost +=
-          getArithmeticInstrCost(Instruction::Mul, Ty, CostKind,
-                                 Op1Info.getNoProps(), Op2Info.getNoProps());
-      Cost +=
-          getArithmeticInstrCost(Instruction::Sub, Ty, CostKind,
-                                 Op1Info.getNoProps(), Op2Info.getNoProps());
-    }
-
-    return Cost;
-  }
-  // Vector unsigned division/remainder will be simplified to shifts/masks.
+  // Unsigned division/remainder by power-of-two constants simplify to
+  // shifts/masks.
   if ((ISD == ISD::UDIV || ISD == ISD::UREM) && Op2Info.isConstant() &&
       Op2Info.isPowerOf2()) {
-    if (ISD == ISD::UDIV)
-      return getArithmeticInstrCost(Instruction::LShr, Ty, CostKind,
-                                    Op1Info.getNoProps(), Op2Info.getNoProps());
-    // UREM
-    return getArithmeticInstrCost(Instruction::And, Ty, CostKind,
-                                  Op1Info.getNoProps(), Op2Info.getNoProps());
+    return getArithmeticInstrCost(
+        ISD == ISD::UDIV ? Instruction::LShr : Instruction::And, Ty, CostKind);
+  }
+
+  // Non-power-of-two uniform constant integer division/remainder lowers to a
+  // magic-number multiply-high ([x]vmuh / mulh) plus shift/add fixups whenever
+  // MULHS/MULHU is legal for the legalized type.
+  if ((ISD == ISD::SDIV || ISD == ISD::UDIV || ISD == ISD::SREM ||
+       ISD == ISD::UREM) &&
+      Op2Info.isConstant() && (!Ty->isVectorTy() || Op2Info.isUniform()) &&
+      (!Ty->isIntegerTy() || LT.first == 1)) {
+    bool IsSigned = (ISD == ISD::SDIV || ISD == ISD::SREM);
+    if (TLI->isOperationLegal(IsSigned ? ISD::MULHS : ISD::MULHU, LT.second)) {
+      InstructionCost MulHCost =
+          getArithmeticInstrCost(Instruction::Mul, Ty, CostKind);
+      InstructionCost LShrCost =
+          getArithmeticInstrCost(Instruction::LShr, Ty, CostKind);
+      InstructionCost AddCost =
+          getArithmeticInstrCost(Instruction::Add, Ty, CostKind);
+      InstructionCost DivCost = MulHCost + LShrCost + AddCost;
+      if (IsSigned)
+        DivCost += getArithmeticInstrCost(Instruction::AShr, Ty, CostKind);
+      // Vector magic-number division must also materialize and broadcast the
+      // magic multiplier from GPR into a vector register (e.g. lu12i/ori +
+      // [x]vreplgr2vr, which issues on the single-port FMov pipe).
+      if (Ty->isVectorTy())
+        DivCost += CostKind == TTI::TCK_RecipThroughput ? 4 : 3;
+      if (ISD == ISD::SREM || ISD == ISD::UREM) {
+        const Value *RemOps[2];
+        ArrayRef<const Value *> MulArgs = Args;
+        if (MulArgs.size() != 2 && CxtI && CxtI->getType() == Ty &&
+            CxtI->getNumOperands() >= 2) {
+          RemOps[0] = CxtI->getOperand(0);
+          RemOps[1] = CxtI->getOperand(1);
+          MulArgs = RemOps;
+        }
+        InstructionCost RemMulCost =
+            getArithmeticInstrCost(Instruction::Mul, Ty, CostKind,
+                                   Op1Info.getNoProps(), Op2Info, MulArgs);
+        InstructionCost SubCost =
+            getArithmeticInstrCost(Instruction::Sub, Ty, CostKind);
+        return DivCost + RemMulCost + SubCost;
+      }
+      return DivCost;
+    }
   }
 
   static const CostKindTblEntry LSXCostTable[]{
