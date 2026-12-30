@@ -117,95 +117,185 @@ exit:
 ; DEBUG: Runtime unrolling with count: 2
 ; DEBUG: High cost for expanding trip count scev!
 define float @top_level_dot_consecutive_and_symbolic_strided_load_streams(ptr %pA, ptr %pB, i64 %stride, i64 %n) {
-; CHECK-LABEL: define float @top_level_dot_consecutive_and_symbolic_strided_load_streams(
-; CHECK-SAME: ptr nofree readonly captures(none) [[PA:%.*]], ptr nofree readonly captures(none) [[PB:%.*]], i64 [[STRIDE:%.*]], i64 [[N:%.*]]) local_unnamed_addr #[[ATTR0]] {
-; CHECK-NEXT:  [[ITER_CHECK:.*]]:
-; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ugt i64 [[N]], 3
-; CHECK-NEXT:    [[IDENT_CHECK_NOT:%.*]] = icmp eq i64 [[STRIDE]], 1
-; CHECK-NEXT:    [[OR_COND:%.*]] = select i1 [[MIN_ITERS_CHECK]], i1 [[IDENT_CHECK_NOT]], i1 false
-; CHECK-NEXT:    br i1 [[OR_COND]], label %[[VECTOR_MAIN_LOOP_ITER_CHECK:.*]], label %[[LOOP_PREHEADER:.*]]
-; CHECK:       [[VECTOR_MAIN_LOOP_ITER_CHECK]]:
-; CHECK-NEXT:    [[MIN_ITERS_CHECK1:%.*]] = icmp ult i64 [[N]], 16
-; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK1]], label %[[VEC_EPILOG_PH:.*]], label %[[VECTOR_PH:.*]]
-; CHECK:       [[VECTOR_PH]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 12
-; CHECK-NEXT:    [[N_VEC:%.*]] = and i64 [[N]], -16
-; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
-; CHECK:       [[VECTOR_BODY]]:
-; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[VEC_PHI:%.*]] = phi float [ 0.000000e+00, %[[VECTOR_PH]] ], [ [[TMP16:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PA]], i64 [[INDEX]]
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 16
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 32
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 48
-; CHECK-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x float>, ptr [[TMP1]], align 4
-; CHECK-NEXT:    [[WIDE_LOAD2:%.*]] = load <4 x float>, ptr [[TMP2]], align 4
-; CHECK-NEXT:    [[WIDE_LOAD3:%.*]] = load <4 x float>, ptr [[TMP3]], align 4
-; CHECK-NEXT:    [[WIDE_LOAD4:%.*]] = load <4 x float>, ptr [[TMP4]], align 4
-; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[INDEX]]
-; CHECK-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP5]], i64 16
-; CHECK-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP5]], i64 32
-; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP5]], i64 48
-; CHECK-NEXT:    [[WIDE_LOAD5:%.*]] = load <4 x float>, ptr [[TMP5]], align 4
-; CHECK-NEXT:    [[WIDE_LOAD6:%.*]] = load <4 x float>, ptr [[TMP6]], align 4
-; CHECK-NEXT:    [[WIDE_LOAD7:%.*]] = load <4 x float>, ptr [[TMP7]], align 4
-; CHECK-NEXT:    [[WIDE_LOAD8:%.*]] = load <4 x float>, ptr [[TMP8]], align 4
-; CHECK-NEXT:    [[TMP9:%.*]] = fmul <4 x float> [[WIDE_LOAD]], [[WIDE_LOAD5]]
-; CHECK-NEXT:    [[TMP10:%.*]] = fmul <4 x float> [[WIDE_LOAD2]], [[WIDE_LOAD6]]
-; CHECK-NEXT:    [[TMP11:%.*]] = fmul <4 x float> [[WIDE_LOAD3]], [[WIDE_LOAD7]]
-; CHECK-NEXT:    [[TMP12:%.*]] = fmul <4 x float> [[WIDE_LOAD4]], [[WIDE_LOAD8]]
-; CHECK-NEXT:    [[TMP13:%.*]] = tail call float @llvm.vector.reduce.fadd.v4f32(float [[VEC_PHI]], <4 x float> [[TMP9]])
-; CHECK-NEXT:    [[TMP14:%.*]] = tail call float @llvm.vector.reduce.fadd.v4f32(float [[TMP13]], <4 x float> [[TMP10]])
-; CHECK-NEXT:    [[TMP15:%.*]] = tail call float @llvm.vector.reduce.fadd.v4f32(float [[TMP14]], <4 x float> [[TMP11]])
-; CHECK-NEXT:    [[TMP16]] = tail call float @llvm.vector.reduce.fadd.v4f32(float [[TMP15]], <4 x float> [[TMP12]])
-; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 16
-; CHECK-NEXT:    [[TMP17:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[TMP17]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
-; CHECK:       [[MIDDLE_BLOCK]]:
-; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[VEC_EPILOG_ITER_CHECK:.*]]
-; CHECK:       [[VEC_EPILOG_ITER_CHECK]]:
-; CHECK-NEXT:    [[MIN_EPILOG_ITERS_CHECK:%.*]] = icmp eq i64 [[TMP0]], 0
-; CHECK-NEXT:    br i1 [[MIN_EPILOG_ITERS_CHECK]], label %[[LOOP_PREHEADER]], label %[[VEC_EPILOG_PH]], !prof [[PROF5:![0-9]+]]
-; CHECK:       [[VEC_EPILOG_PH]]:
-; CHECK-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
-; CHECK-NEXT:    [[BC_MERGE_RDX:%.*]] = phi float [ [[TMP16]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0.000000e+00, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
-; CHECK-NEXT:    [[N_VEC9:%.*]] = and i64 [[N]], -4
-; CHECK-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
-; CHECK:       [[VEC_EPILOG_VECTOR_BODY]]:
-; CHECK-NEXT:    [[INDEX10:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT14:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
-; CHECK-NEXT:    [[VEC_PHI11:%.*]] = phi float [ [[BC_MERGE_RDX]], %[[VEC_EPILOG_PH]] ], [ [[TMP21:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
-; CHECK-NEXT:    [[TMP18:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PA]], i64 [[INDEX10]]
-; CHECK-NEXT:    [[WIDE_LOAD12:%.*]] = load <4 x float>, ptr [[TMP18]], align 4
-; CHECK-NEXT:    [[TMP19:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[INDEX10]]
-; CHECK-NEXT:    [[WIDE_LOAD13:%.*]] = load <4 x float>, ptr [[TMP19]], align 4
-; CHECK-NEXT:    [[TMP20:%.*]] = fmul <4 x float> [[WIDE_LOAD12]], [[WIDE_LOAD13]]
-; CHECK-NEXT:    [[TMP21]] = tail call float @llvm.vector.reduce.fadd.v4f32(float [[VEC_PHI11]], <4 x float> [[TMP20]])
-; CHECK-NEXT:    [[INDEX_NEXT14]] = add nuw i64 [[INDEX10]], 4
-; CHECK-NEXT:    [[TMP22:%.*]] = icmp eq i64 [[INDEX_NEXT14]], [[N_VEC9]]
-; CHECK-NEXT:    br i1 [[TMP22]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
-; CHECK:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
-; CHECK-NEXT:    [[CMP_N15:%.*]] = icmp eq i64 [[N]], [[N_VEC9]]
-; CHECK-NEXT:    br i1 [[CMP_N15]], label %[[EXIT]], label %[[LOOP_PREHEADER]]
-; CHECK:       [[LOOP_PREHEADER]]:
-; CHECK-NEXT:    [[IV_PH:%.*]] = phi i64 [ 0, %[[ITER_CHECK]] ], [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ [[N_VEC9]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
-; CHECK-NEXT:    [[SUM_PH:%.*]] = phi float [ 0.000000e+00, %[[ITER_CHECK]] ], [ [[TMP16]], %[[VEC_EPILOG_ITER_CHECK]] ], [ [[TMP21]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
-; CHECK-NEXT:    br label %[[LOOP:.*]]
-; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IV_NEXT:%.*]], %[[LOOP]] ], [ [[IV_PH]], %[[LOOP_PREHEADER]] ]
-; CHECK-NEXT:    [[SUM:%.*]] = phi float [ [[SUM_NEXT:%.*]], %[[LOOP]] ], [ [[SUM_PH]], %[[LOOP_PREHEADER]] ]
-; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PA]], i64 [[IV]]
-; CHECK-NEXT:    [[A:%.*]] = load float, ptr [[GEP_A]], align 4
-; CHECK-NEXT:    [[IDX_B:%.*]] = mul nsw i64 [[IV]], [[STRIDE]]
-; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IDX_B]]
-; CHECK-NEXT:    [[B:%.*]] = load float, ptr [[GEP_B]], align 4
-; CHECK-NEXT:    [[SUM_NEXT]] = tail call float @llvm.fmuladd.f32(float [[A]], float [[B]], float [[SUM]])
-; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
-; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
-; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP7:![0-9]+]]
-; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    [[SUM_NEXT_LCSSA:%.*]] = phi float [ [[TMP21]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ], [ [[TMP16]], %[[MIDDLE_BLOCK]] ], [ [[SUM_NEXT]], %[[LOOP]] ]
-; CHECK-NEXT:    ret float [[SUM_NEXT_LCSSA]]
+; DEFAULT-LABEL: define float @top_level_dot_consecutive_and_symbolic_strided_load_streams(
+; DEFAULT-SAME: ptr nofree readonly captures(none) [[PA:%.*]], ptr nofree readonly captures(none) [[PB:%.*]], i64 [[STRIDE:%.*]], i64 [[N:%.*]]) local_unnamed_addr #[[ATTR0]] {
+; DEFAULT-NEXT:  [[ITER_CHECK:.*]]:
+; DEFAULT-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ugt i64 [[N]], 3
+; DEFAULT-NEXT:    [[IDENT_CHECK_NOT:%.*]] = icmp eq i64 [[STRIDE]], 1
+; DEFAULT-NEXT:    [[OR_COND:%.*]] = select i1 [[MIN_ITERS_CHECK]], i1 [[IDENT_CHECK_NOT]], i1 false
+; DEFAULT-NEXT:    br i1 [[OR_COND]], label %[[VECTOR_MAIN_LOOP_ITER_CHECK:.*]], label %[[LOOP_PREHEADER:.*]]
+; DEFAULT:       [[VECTOR_MAIN_LOOP_ITER_CHECK]]:
+; DEFAULT-NEXT:    [[MIN_ITERS_CHECK1:%.*]] = icmp ult i64 [[N]], 16
+; DEFAULT-NEXT:    br i1 [[MIN_ITERS_CHECK1]], label %[[VEC_EPILOG_PH:.*]], label %[[VECTOR_PH:.*]]
+; DEFAULT:       [[VECTOR_PH]]:
+; DEFAULT-NEXT:    [[N_VEC:%.*]] = and i64 [[N]], -16
+; DEFAULT-NEXT:    br label %[[VECTOR_BODY:.*]]
+; DEFAULT:       [[VECTOR_BODY]]:
+; DEFAULT-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; DEFAULT-NEXT:    [[VEC_PHI:%.*]] = phi float [ 0.000000e+00, %[[VECTOR_PH]] ], [ [[TMP15:%.*]], %[[VECTOR_BODY]] ]
+; DEFAULT-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PA]], i64 [[INDEX]]
+; DEFAULT-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 16
+; DEFAULT-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 32
+; DEFAULT-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 48
+; DEFAULT-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x float>, ptr [[TMP0]], align 4
+; DEFAULT-NEXT:    [[WIDE_LOAD2:%.*]] = load <4 x float>, ptr [[TMP1]], align 4
+; DEFAULT-NEXT:    [[WIDE_LOAD3:%.*]] = load <4 x float>, ptr [[TMP2]], align 4
+; DEFAULT-NEXT:    [[WIDE_LOAD4:%.*]] = load <4 x float>, ptr [[TMP3]], align 4
+; DEFAULT-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[INDEX]]
+; DEFAULT-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 16
+; DEFAULT-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 32
+; DEFAULT-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 48
+; DEFAULT-NEXT:    [[WIDE_LOAD5:%.*]] = load <4 x float>, ptr [[TMP4]], align 4
+; DEFAULT-NEXT:    [[WIDE_LOAD6:%.*]] = load <4 x float>, ptr [[TMP5]], align 4
+; DEFAULT-NEXT:    [[WIDE_LOAD7:%.*]] = load <4 x float>, ptr [[TMP6]], align 4
+; DEFAULT-NEXT:    [[WIDE_LOAD8:%.*]] = load <4 x float>, ptr [[TMP7]], align 4
+; DEFAULT-NEXT:    [[TMP8:%.*]] = fmul <4 x float> [[WIDE_LOAD]], [[WIDE_LOAD5]]
+; DEFAULT-NEXT:    [[TMP9:%.*]] = fmul <4 x float> [[WIDE_LOAD2]], [[WIDE_LOAD6]]
+; DEFAULT-NEXT:    [[TMP10:%.*]] = fmul <4 x float> [[WIDE_LOAD3]], [[WIDE_LOAD7]]
+; DEFAULT-NEXT:    [[TMP11:%.*]] = fmul <4 x float> [[WIDE_LOAD4]], [[WIDE_LOAD8]]
+; DEFAULT-NEXT:    [[TMP12:%.*]] = tail call float @llvm.vector.reduce.fadd.v4f32(float [[VEC_PHI]], <4 x float> [[TMP8]])
+; DEFAULT-NEXT:    [[TMP13:%.*]] = tail call float @llvm.vector.reduce.fadd.v4f32(float [[TMP12]], <4 x float> [[TMP9]])
+; DEFAULT-NEXT:    [[TMP14:%.*]] = tail call float @llvm.vector.reduce.fadd.v4f32(float [[TMP13]], <4 x float> [[TMP10]])
+; DEFAULT-NEXT:    [[TMP15]] = tail call float @llvm.vector.reduce.fadd.v4f32(float [[TMP14]], <4 x float> [[TMP11]])
+; DEFAULT-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 16
+; DEFAULT-NEXT:    [[TMP16:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; DEFAULT-NEXT:    br i1 [[TMP16]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
+; DEFAULT:       [[MIDDLE_BLOCK]]:
+; DEFAULT-NEXT:    [[TMP17:%.*]] = and i64 [[N]], 12
+; DEFAULT-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
+; DEFAULT-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[VEC_EPILOG_ITER_CHECK:.*]]
+; DEFAULT:       [[VEC_EPILOG_ITER_CHECK]]:
+; DEFAULT-NEXT:    [[MIN_EPILOG_ITERS_CHECK:%.*]] = icmp eq i64 [[TMP17]], 0
+; DEFAULT-NEXT:    br i1 [[MIN_EPILOG_ITERS_CHECK]], label %[[LOOP_PREHEADER]], label %[[VEC_EPILOG_PH]], !prof [[PROF5:![0-9]+]]
+; DEFAULT:       [[VEC_EPILOG_PH]]:
+; DEFAULT-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
+; DEFAULT-NEXT:    [[BC_MERGE_RDX:%.*]] = phi float [ [[TMP15]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0.000000e+00, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
+; DEFAULT-NEXT:    [[N_VEC9:%.*]] = and i64 [[N]], -4
+; DEFAULT-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
+; DEFAULT:       [[VEC_EPILOG_VECTOR_BODY]]:
+; DEFAULT-NEXT:    [[INDEX10:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT14:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
+; DEFAULT-NEXT:    [[VEC_PHI11:%.*]] = phi float [ [[BC_MERGE_RDX]], %[[VEC_EPILOG_PH]] ], [ [[TMP21:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
+; DEFAULT-NEXT:    [[TMP18:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PA]], i64 [[INDEX10]]
+; DEFAULT-NEXT:    [[WIDE_LOAD12:%.*]] = load <4 x float>, ptr [[TMP18]], align 4
+; DEFAULT-NEXT:    [[TMP19:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[INDEX10]]
+; DEFAULT-NEXT:    [[WIDE_LOAD13:%.*]] = load <4 x float>, ptr [[TMP19]], align 4
+; DEFAULT-NEXT:    [[TMP20:%.*]] = fmul <4 x float> [[WIDE_LOAD12]], [[WIDE_LOAD13]]
+; DEFAULT-NEXT:    [[TMP21]] = tail call float @llvm.vector.reduce.fadd.v4f32(float [[VEC_PHI11]], <4 x float> [[TMP20]])
+; DEFAULT-NEXT:    [[INDEX_NEXT14]] = add nuw i64 [[INDEX10]], 4
+; DEFAULT-NEXT:    [[TMP22:%.*]] = icmp eq i64 [[INDEX_NEXT14]], [[N_VEC9]]
+; DEFAULT-NEXT:    br i1 [[TMP22]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
+; DEFAULT:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
+; DEFAULT-NEXT:    [[CMP_N15:%.*]] = icmp eq i64 [[N]], [[N_VEC9]]
+; DEFAULT-NEXT:    br i1 [[CMP_N15]], label %[[EXIT]], label %[[LOOP_PREHEADER]]
+; DEFAULT:       [[LOOP_PREHEADER]]:
+; DEFAULT-NEXT:    [[IV_PH:%.*]] = phi i64 [ 0, %[[ITER_CHECK]] ], [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ [[N_VEC9]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
+; DEFAULT-NEXT:    [[SUM_PH:%.*]] = phi float [ 0.000000e+00, %[[ITER_CHECK]] ], [ [[TMP15]], %[[VEC_EPILOG_ITER_CHECK]] ], [ [[TMP21]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
+; DEFAULT-NEXT:    br label %[[LOOP:.*]]
+; DEFAULT:       [[LOOP]]:
+; DEFAULT-NEXT:    [[IV:%.*]] = phi i64 [ [[IV_NEXT:%.*]], %[[LOOP]] ], [ [[IV_PH]], %[[LOOP_PREHEADER]] ]
+; DEFAULT-NEXT:    [[SUM:%.*]] = phi float [ [[SUM_NEXT:%.*]], %[[LOOP]] ], [ [[SUM_PH]], %[[LOOP_PREHEADER]] ]
+; DEFAULT-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PA]], i64 [[IV]]
+; DEFAULT-NEXT:    [[A:%.*]] = load float, ptr [[GEP_A]], align 4
+; DEFAULT-NEXT:    [[IDX_B:%.*]] = mul nsw i64 [[IV]], [[STRIDE]]
+; DEFAULT-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IDX_B]]
+; DEFAULT-NEXT:    [[B:%.*]] = load float, ptr [[GEP_B]], align 4
+; DEFAULT-NEXT:    [[SUM_NEXT]] = tail call float @llvm.fmuladd.f32(float [[A]], float [[B]], float [[SUM]])
+; DEFAULT-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; DEFAULT-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; DEFAULT-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP7:![0-9]+]]
+; DEFAULT:       [[EXIT]]:
+; DEFAULT-NEXT:    [[SUM_NEXT_LCSSA:%.*]] = phi float [ [[TMP21]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ], [ [[TMP15]], %[[MIDDLE_BLOCK]] ], [ [[SUM_NEXT]], %[[LOOP]] ]
+; DEFAULT-NEXT:    ret float [[SUM_NEXT_LCSSA]]
+;
+; EXTRA-LABEL: define float @top_level_dot_consecutive_and_symbolic_strided_load_streams(
+; EXTRA-SAME: ptr nofree readonly captures(none) [[PA:%.*]], ptr nofree readonly captures(none) [[PB:%.*]], i64 [[STRIDE:%.*]], i64 [[N:%.*]]) local_unnamed_addr #[[ATTR0]] {
+; EXTRA-NEXT:  [[ITER_CHECK:.*]]:
+; EXTRA-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ugt i64 [[N]], 3
+; EXTRA-NEXT:    [[IDENT_CHECK_NOT:%.*]] = icmp eq i64 [[STRIDE]], 1
+; EXTRA-NEXT:    [[OR_COND:%.*]] = select i1 [[MIN_ITERS_CHECK]], i1 [[IDENT_CHECK_NOT]], i1 false
+; EXTRA-NEXT:    br i1 [[OR_COND]], label %[[VECTOR_MAIN_LOOP_ITER_CHECK:.*]], label %[[LOOP_PREHEADER:.*]]
+; EXTRA:       [[VECTOR_MAIN_LOOP_ITER_CHECK]]:
+; EXTRA-NEXT:    [[MIN_ITERS_CHECK1:%.*]] = icmp ult i64 [[N]], 16
+; EXTRA-NEXT:    br i1 [[MIN_ITERS_CHECK1]], label %[[VEC_EPILOG_PH:.*]], label %[[VECTOR_PH:.*]]
+; EXTRA:       [[VECTOR_PH]]:
+; EXTRA-NEXT:    [[N_VEC:%.*]] = and i64 [[N]], -16
+; EXTRA-NEXT:    br label %[[VECTOR_BODY:.*]]
+; EXTRA:       [[VECTOR_BODY]]:
+; EXTRA-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; EXTRA-NEXT:    [[VEC_PHI:%.*]] = phi float [ 0.000000e+00, %[[VECTOR_PH]] ], [ [[TMP15:%.*]], %[[VECTOR_BODY]] ]
+; EXTRA-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PA]], i64 [[INDEX]]
+; EXTRA-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 16
+; EXTRA-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 32
+; EXTRA-NEXT:    [[TMP3:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 48
+; EXTRA-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x float>, ptr [[TMP0]], align 4
+; EXTRA-NEXT:    [[WIDE_LOAD2:%.*]] = load <4 x float>, ptr [[TMP1]], align 4
+; EXTRA-NEXT:    [[WIDE_LOAD3:%.*]] = load <4 x float>, ptr [[TMP2]], align 4
+; EXTRA-NEXT:    [[WIDE_LOAD4:%.*]] = load <4 x float>, ptr [[TMP3]], align 4
+; EXTRA-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[INDEX]]
+; EXTRA-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 16
+; EXTRA-NEXT:    [[TMP6:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 32
+; EXTRA-NEXT:    [[TMP7:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP4]], i64 48
+; EXTRA-NEXT:    [[WIDE_LOAD5:%.*]] = load <4 x float>, ptr [[TMP4]], align 4
+; EXTRA-NEXT:    [[WIDE_LOAD6:%.*]] = load <4 x float>, ptr [[TMP5]], align 4
+; EXTRA-NEXT:    [[WIDE_LOAD7:%.*]] = load <4 x float>, ptr [[TMP6]], align 4
+; EXTRA-NEXT:    [[WIDE_LOAD8:%.*]] = load <4 x float>, ptr [[TMP7]], align 4
+; EXTRA-NEXT:    [[TMP8:%.*]] = fmul <4 x float> [[WIDE_LOAD]], [[WIDE_LOAD5]]
+; EXTRA-NEXT:    [[TMP9:%.*]] = fmul <4 x float> [[WIDE_LOAD2]], [[WIDE_LOAD6]]
+; EXTRA-NEXT:    [[TMP10:%.*]] = fmul <4 x float> [[WIDE_LOAD3]], [[WIDE_LOAD7]]
+; EXTRA-NEXT:    [[TMP11:%.*]] = fmul <4 x float> [[WIDE_LOAD4]], [[WIDE_LOAD8]]
+; EXTRA-NEXT:    [[TMP12:%.*]] = tail call float @llvm.vector.reduce.fadd.v4f32(float [[VEC_PHI]], <4 x float> [[TMP8]])
+; EXTRA-NEXT:    [[TMP13:%.*]] = tail call float @llvm.vector.reduce.fadd.v4f32(float [[TMP12]], <4 x float> [[TMP9]])
+; EXTRA-NEXT:    [[TMP14:%.*]] = tail call float @llvm.vector.reduce.fadd.v4f32(float [[TMP13]], <4 x float> [[TMP10]])
+; EXTRA-NEXT:    [[TMP15]] = tail call float @llvm.vector.reduce.fadd.v4f32(float [[TMP14]], <4 x float> [[TMP11]])
+; EXTRA-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 16
+; EXTRA-NEXT:    [[TMP16:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; EXTRA-NEXT:    br i1 [[TMP16]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
+; EXTRA:       [[MIDDLE_BLOCK]]:
+; EXTRA-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
+; EXTRA-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[VEC_EPILOG_ITER_CHECK:.*]]
+; EXTRA:       [[VEC_EPILOG_ITER_CHECK]]:
+; EXTRA-NEXT:    [[TMP17:%.*]] = and i64 [[N]], 12
+; EXTRA-NEXT:    [[MIN_EPILOG_ITERS_CHECK:%.*]] = icmp eq i64 [[TMP17]], 0
+; EXTRA-NEXT:    br i1 [[MIN_EPILOG_ITERS_CHECK]], label %[[LOOP_PREHEADER]], label %[[VEC_EPILOG_PH]], !prof [[PROF5:![0-9]+]]
+; EXTRA:       [[VEC_EPILOG_PH]]:
+; EXTRA-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
+; EXTRA-NEXT:    [[BC_MERGE_RDX:%.*]] = phi float [ [[TMP15]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0.000000e+00, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
+; EXTRA-NEXT:    [[N_VEC9:%.*]] = and i64 [[N]], -4
+; EXTRA-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
+; EXTRA:       [[VEC_EPILOG_VECTOR_BODY]]:
+; EXTRA-NEXT:    [[INDEX10:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT14:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
+; EXTRA-NEXT:    [[VEC_PHI11:%.*]] = phi float [ [[BC_MERGE_RDX]], %[[VEC_EPILOG_PH]] ], [ [[TMP21:%.*]], %[[VEC_EPILOG_VECTOR_BODY]] ]
+; EXTRA-NEXT:    [[TMP18:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PA]], i64 [[INDEX10]]
+; EXTRA-NEXT:    [[WIDE_LOAD12:%.*]] = load <4 x float>, ptr [[TMP18]], align 4
+; EXTRA-NEXT:    [[TMP19:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[INDEX10]]
+; EXTRA-NEXT:    [[WIDE_LOAD13:%.*]] = load <4 x float>, ptr [[TMP19]], align 4
+; EXTRA-NEXT:    [[TMP20:%.*]] = fmul <4 x float> [[WIDE_LOAD12]], [[WIDE_LOAD13]]
+; EXTRA-NEXT:    [[TMP21]] = tail call float @llvm.vector.reduce.fadd.v4f32(float [[VEC_PHI11]], <4 x float> [[TMP20]])
+; EXTRA-NEXT:    [[INDEX_NEXT14]] = add nuw i64 [[INDEX10]], 4
+; EXTRA-NEXT:    [[TMP22:%.*]] = icmp eq i64 [[INDEX_NEXT14]], [[N_VEC9]]
+; EXTRA-NEXT:    br i1 [[TMP22]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
+; EXTRA:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
+; EXTRA-NEXT:    [[CMP_N15:%.*]] = icmp eq i64 [[N]], [[N_VEC9]]
+; EXTRA-NEXT:    br i1 [[CMP_N15]], label %[[EXIT]], label %[[LOOP_PREHEADER]]
+; EXTRA:       [[LOOP_PREHEADER]]:
+; EXTRA-NEXT:    [[IV_PH:%.*]] = phi i64 [ 0, %[[ITER_CHECK]] ], [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ [[N_VEC9]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
+; EXTRA-NEXT:    [[SUM_PH:%.*]] = phi float [ 0.000000e+00, %[[ITER_CHECK]] ], [ [[TMP15]], %[[VEC_EPILOG_ITER_CHECK]] ], [ [[TMP21]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ]
+; EXTRA-NEXT:    br label %[[LOOP:.*]]
+; EXTRA:       [[LOOP]]:
+; EXTRA-NEXT:    [[IV:%.*]] = phi i64 [ [[IV_NEXT:%.*]], %[[LOOP]] ], [ [[IV_PH]], %[[LOOP_PREHEADER]] ]
+; EXTRA-NEXT:    [[SUM:%.*]] = phi float [ [[SUM_NEXT:%.*]], %[[LOOP]] ], [ [[SUM_PH]], %[[LOOP_PREHEADER]] ]
+; EXTRA-NEXT:    [[GEP_A:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[PA]], i64 [[IV]]
+; EXTRA-NEXT:    [[A:%.*]] = load float, ptr [[GEP_A]], align 4
+; EXTRA-NEXT:    [[IDX_B:%.*]] = mul nsw i64 [[IV]], [[STRIDE]]
+; EXTRA-NEXT:    [[GEP_B:%.*]] = getelementptr inbounds [4 x i8], ptr [[PB]], i64 [[IDX_B]]
+; EXTRA-NEXT:    [[B:%.*]] = load float, ptr [[GEP_B]], align 4
+; EXTRA-NEXT:    [[SUM_NEXT]] = tail call float @llvm.fmuladd.f32(float [[A]], float [[B]], float [[SUM]])
+; EXTRA-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; EXTRA-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; EXTRA-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP7:![0-9]+]]
+; EXTRA:       [[EXIT]]:
+; EXTRA-NEXT:    [[SUM_NEXT_LCSSA:%.*]] = phi float [ [[TMP21]], %[[VEC_EPILOG_MIDDLE_BLOCK]] ], [ [[TMP15]], %[[MIDDLE_BLOCK]] ], [ [[SUM_NEXT]], %[[LOOP]] ]
+; EXTRA-NEXT:    ret float [[SUM_NEXT_LCSSA]]
 ;
 entry:
   br label %loop
@@ -363,8 +453,8 @@ define void @nested_dot_consecutive_and_symbolic_strided_load_streams(ptr %pA, p
 ; DEFAULT-NEXT:    [[IDENT_CHECK_NOT:%.*]] = icmp eq i64 [[STRIDE]], 1
 ; DEFAULT-NEXT:    [[OR_COND:%.*]] = select i1 [[MIN_ITERS_CHECK]], i1 [[IDENT_CHECK_NOT]], i1 false
 ; DEFAULT-NEXT:    [[MIN_ITERS_CHECK1:%.*]] = icmp ult i64 [[N]], 16
-; DEFAULT-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 12
 ; DEFAULT-NEXT:    [[N_VEC:%.*]] = and i64 [[N]], 9223372036854775792
+; DEFAULT-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 12
 ; DEFAULT-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
 ; DEFAULT-NEXT:    [[MIN_EPILOG_ITERS_CHECK:%.*]] = icmp eq i64 [[TMP0]], 0
 ; DEFAULT-NEXT:    [[N_VEC9:%.*]] = and i64 [[N]], 9223372036854775804
@@ -464,8 +554,8 @@ define void @nested_dot_consecutive_and_symbolic_strided_load_streams(ptr %pA, p
 ; EXTRA:       [[OUTER_PREHEADER]]:
 ; EXTRA-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 4
 ; EXTRA-NEXT:    [[MIN_ITERS_CHECK1:%.*]] = icmp ult i64 [[N]], 16
-; EXTRA-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 12
 ; EXTRA-NEXT:    [[N_VEC:%.*]] = and i64 [[N]], 9223372036854775792
+; EXTRA-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 12
 ; EXTRA-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
 ; EXTRA-NEXT:    [[MIN_EPILOG_ITERS_CHECK:%.*]] = icmp eq i64 [[TMP0]], 0
 ; EXTRA-NEXT:    [[N_VEC9:%.*]] = and i64 [[N]], 9223372036854775804
