@@ -5398,7 +5398,7 @@ libc_support_library(
         "//libc/src/__support/macros/properties:types",
     ],
 )
- 
+
 libc_support_library(
     name = "pow_double_eval_fast",
     hdrs = ["pow_double_eval_fast.h"],
