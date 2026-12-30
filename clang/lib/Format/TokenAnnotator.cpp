@@ -175,7 +175,9 @@ private:
     if (Style.isJava() && CurrentToken->is(tok::question))
       next();
 
-    for (bool SeenTernaryOperator = false, MaybeAngles = true; CurrentToken;) {
+    for (bool SeenTernaryOperator = false, SeenLogicalOperator = false,
+              MaybeAngles = true;
+         CurrentToken;) {
       const auto &ParentContext = Contexts[Contexts.size() - 2];
       const bool InExpr = ParentContext.IsExpression;
       if (CurrentToken->is(tok::greater)) {
@@ -199,8 +201,12 @@ private:
           }
           if (!MaybeAngles)
             return false;
+          // A minus can follow either a template closer (`size_v<T> - 1`) or a
+          // greater-than operator (`a < b && c > -d`).
           if (ParentContext.InStaticAssertFirstArgument && Next &&
-              Next->isOneOf(tok::minus, tok::identifier)) {
+              (Next->is(tok::identifier) ||
+               (Next->is(tok::minus) &&
+                (SeenLogicalOperator || SeenTernaryOperator)))) {
             return false;
           }
         }
@@ -247,6 +253,12 @@ private:
           Prev.is(TT_BinaryOperator) &&
           Prev.isOneOf(tok::pipepipe, tok::ampamp)) {
         MaybeAngles = false;
+      }
+      // Don't rely on the type of && as it may have been misinterpreted as a
+      // reference. It's only one if followed by a comma or an ellipsis.
+      if (Prev.isOneOf(tok::pipepipe, tok::ampamp) &&
+          CurrentToken->isNoneOf(tok::comma, tok::ellipsis)) {
+        SeenLogicalOperator = true;
       }
       if (Prev.isOneOf(tok::question, tok::colon) && !Style.isProto())
         SeenTernaryOperator = true;
