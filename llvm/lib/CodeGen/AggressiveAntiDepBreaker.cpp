@@ -41,11 +41,10 @@ using namespace llvm;
 
 AggressiveAntiDepState::AggressiveAntiDepState(const unsigned TargetRegs,
                                                MachineBasicBlock *BB)
-    : NumTargetRegs(TargetRegs), GroupNodes(TargetRegs, 0),
-      GroupNodeIndices(TargetRegs, 0), KillIndices(TargetRegs, 0),
-      DefIndices(TargetRegs, 0) {
+    : GroupNodes(TargetRegs, 0), GroupNodeIndices(TargetRegs, 0),
+      KillIndices(TargetRegs, 0), DefIndices(TargetRegs, 0) {
   const unsigned BBSize = BB->size();
-  for (unsigned i = 0; i < NumTargetRegs; ++i) {
+  for (unsigned i = 0; i < TargetRegs; ++i) {
     // Initialize all registers to be in their own group. Initially we
     // assign the register to the same-indexed GroupNode.
     GroupNodeIndices[i] = i;
@@ -63,13 +62,13 @@ unsigned AggressiveAntiDepState::GetGroup(MCRegister Reg) {
   return Node;
 }
 
-void AggressiveAntiDepState::GetGroupRegs(
-    unsigned Group, std::vector<MCRegister> &Regs,
-    std::multimap<MCRegister, AggressiveAntiDepState::RegisterReference>
-        *RegRefs) {
-  for (unsigned Reg = 0; Reg != NumTargetRegs; ++Reg) {
-    if ((GetGroup(Reg) == Group) && (RegRefs->count(Reg) > 0))
+void AggressiveAntiDepState::GetGroupRegs(unsigned Group,
+                                          std::vector<MCRegister> &Regs) {
+  for (auto I = RegRefs.begin(), E = RegRefs.end(); I != E;) {
+    MCRegister Reg = I->first;
+    if (GetGroup(Reg) == Group)
       Regs.push_back(Reg);
+    I = RegRefs.upper_bound(Reg);
   }
 }
 
@@ -528,7 +527,7 @@ bool AggressiveAntiDepBreaker::FindSuitableFreeRegisters(
   // AntiDepReg. These all need to be renamed together if we are to
   // break the anti-dependence.
   std::vector<MCRegister> Regs;
-  State->GetGroupRegs(AntiDepGroupIndex, Regs, &RegRefs);
+  State->GetGroupRegs(AntiDepGroupIndex, Regs);
   assert(!Regs.empty() && "Empty register group!");
   if (Regs.empty())
     return false;

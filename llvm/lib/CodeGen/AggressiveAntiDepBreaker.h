@@ -50,9 +50,6 @@ class LLVM_LIBRARY_VISIBILITY AggressiveAntiDepState {
     };
 
   private:
-    /// Number of non-virtual target registers (i.e. TRI->getNumRegs()).
-    const unsigned NumTargetRegs;
-
     /// Implements a disjoint-union data structure to
     /// form register groups. A node is represented by an index into
     /// the vector. A node can "point to" itself to indicate that it
@@ -95,12 +92,8 @@ class LLVM_LIBRARY_VISIBILITY AggressiveAntiDepState {
     // the index of the GroupNode representing the group.
     unsigned GetGroup(MCRegister Reg);
 
-    // Return a vector of the registers belonging to a group.
-    // If RegRefs is non-NULL then only included referenced registers.
-    void GetGroupRegs(
-        unsigned Group, std::vector<MCRegister> &Regs,
-        std::multimap<MCRegister, AggressiveAntiDepState::RegisterReference>
-            *RegRefs);
+    // Append the referenced registers belonging to a group in register order.
+    void GetGroupRegs(unsigned Group, std::vector<MCRegister> &Regs);
 
     // Union Reg1's and Reg2's groups to form a new group.
     // Return the index of the GroupNode representing the group.
