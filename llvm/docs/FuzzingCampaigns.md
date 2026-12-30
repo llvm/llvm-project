@@ -79,6 +79,13 @@ table can track both the proposal and the resulting issues:
 Record the decision in the `File?` column. Use a separate post for each batch
 so that the discussion and issue links stay together.
 
+Ask [maintainers](DeveloperPolicy.md#maintainers) of the affected components
+first and check `Maintainers.md` to find who covers each area. Maintainers
+are the natural people to sign off, not the only ones: reviewers and other
+contributors who know the component can approve a batch too. For a batch
+spanning several components, sign-off from a maintainer of each main area
+is usually enough.
+
 ## Filing issues and updating records
 
 For each finding accepted during sign-off, file a separate issue with the
