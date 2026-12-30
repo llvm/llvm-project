@@ -755,3 +755,54 @@ entry:
   %2 = select i1 %1, double %0, double %a
   ret double %2
 }
+
+;; Part 9: the shared operand is not sign-extended to the binop's inreg width,
+;; so re-normalizing the identity arm with sign_extend_inreg would be wrong
+;; (the identity arm must keep its original value). This is the minimized
+;; shape of a miscompile where `select c, sext_inreg(~x, i8), x` was folded
+;; into `sext_inreg(~x, i8)` for both arms, truncating the false arm's value.
+define i64 @sextinreg_xor_shared_not_sext(ptr %p) nounwind {
+; LA32-LABEL: sextinreg_xor_shared_not_sext:
+; LA32:       # %bb.0: # %entry
+; LA32-NEXT:    ld.w $zero, $a0, 4
+; LA32-NEXT:    ld.w $a0, $a0, 0
+; LA32-NEXT:    bstrpick.w $a1, $a0, 15, 0
+; LA32-NEXT:    addi.w $a1, $a1, -4
+; LA32-NEXT:    sltui $a1, $a1, 1
+; LA32-NEXT:    nor $a2, $a0, $zero
+; LA32-NEXT:    ext.w.b $a2, $a2
+; LA32-NEXT:    masknez $a0, $a0, $a1
+; LA32-NEXT:    maskeqz $a1, $a2, $a1
+; LA32-NEXT:    or $a0, $a1, $a0
+; LA32-NEXT:    ext.w.h $a0, $a0
+; LA32-NEXT:    srai.w $a1, $a0, 31
+; LA32-NEXT:    ret
+;
+; LA64-LABEL: sextinreg_xor_shared_not_sext:
+; LA64:       # %bb.0: # %entry
+; LA64-NEXT:    ld.d $a0, $a0, 0
+; LA64-NEXT:    ext.w.h $a1, $a0
+; LA64-NEXT:    bstrpick.d $a1, $a1, 31, 0
+; LA64-NEXT:    addi.d $a1, $a1, -4
+; LA64-NEXT:    sltui $a1, $a1, 1
+; LA64-NEXT:    nor $a2, $a0, $zero
+; LA64-NEXT:    ext.w.b $a2, $a2
+; LA64-NEXT:    masknez $a0, $a0, $a1
+; LA64-NEXT:    maskeqz $a1, $a2, $a1
+; LA64-NEXT:    or $a0, $a1, $a0
+; LA64-NEXT:    ext.w.h $a0, $a0
+; LA64-NEXT:    ret
+entry:
+  %0 = load volatile i64, ptr %p
+  %sext = shl i64 %0, 48
+  %conv1 = ashr exact i64 %sext, 48
+  %conv3 = and i64 %conv1, 4294967295
+  %cmp = icmp eq i64 %conv3, 4
+  %1 = xor i64 %0, -1
+  %sext12 = shl i64 %1, 56
+  %conv7 = ashr exact i64 %sext12, 56
+  %cond = select i1 %cmp, i64 %conv7, i64 %0
+  %sext11 = shl i64 %cond, 48
+  %conv8 = ashr exact i64 %sext11, 48
+  ret i64 %conv8
+}

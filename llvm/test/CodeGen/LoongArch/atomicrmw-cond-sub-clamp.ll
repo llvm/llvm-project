@@ -111,8 +111,10 @@ define i32 @atomicrmw_usub_cond_i32(ptr %ptr, i32 %val) {
 ; LA64-NEXT:    # Child Loop BB2_3 Depth 2
 ; LA64-NEXT:    move $a4, $a2
 ; LA64-NEXT:    sltu $a2, $a2, $a3
-; LA64-NEXT:    masknez $a2, $a1, $a2
-; LA64-NEXT:    sub.w $a5, $a4, $a2
+; LA64-NEXT:    sub.w $a5, $a4, $a1
+; LA64-NEXT:    masknez $a5, $a5, $a2
+; LA64-NEXT:    maskeqz $a2, $a4, $a2
+; LA64-NEXT:    or $a5, $a2, $a5
 ; LA64-NEXT:  .LBB2_3: # %atomicrmw.start
 ; LA64-NEXT:    # Parent Loop BB2_1 Depth=1
 ; LA64-NEXT:    # => This Inner Loop Header: Depth=2
