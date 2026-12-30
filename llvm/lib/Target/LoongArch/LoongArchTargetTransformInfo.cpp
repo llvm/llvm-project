@@ -395,32 +395,28 @@ InstructionCost LoongArchTTIImpl::getArithmeticInstrCost(
         return LT.first * *KindCost;
   }
 
-  static const CostKindTblEntry LA64CostTable[]{
-      {ISD::ADD, MVT::i64, {1, 1, 1, 1}}, // addi.d/add.d
-      {ISD::SUB, MVT::i64, {1, 1, 1, 1}}, // subi.d/sub.d
-      {ISD::MUL, MVT::i64, {2, 4, 1, 1}}, // mul.d
-
-      {ISD::SDIV, MVT::i64, {18, 26, 1, 4}}, // div.d
-      {ISD::UDIV, MVT::i64, {18, 26, 1, 4}}, // div.du
-      {ISD::SREM, MVT::i64, {18, 26, 1, 4}}, // mod.d
-      {ISD::UREM, MVT::i64, {18, 26, 1, 4}}, // mod.du
-
-      {ISD::SHL, MVT::i64, {1, 1, 1, 1}}, // slli.d/sll.d
-      {ISD::SRL, MVT::i64, {1, 1, 1, 1}}, // srli.d/srl.d
-      {ISD::SRA, MVT::i64, {1, 1, 1, 1}}, // srai.d/sra.d
-
-      {ISD::AND, MVT::i64, {1, 1, 1, 1}}, // andi.d/and.d
-      {ISD::OR, MVT::i64, {1, 1, 1, 1}},  // ori.d/or.d
-      {ISD::XOR, MVT::i64, {1, 1, 1, 1}}, // xori.d/xor.d
-
+  static const CostKindTblEntry F64CostTable[]{
       {ISD::FADD, MVT::f64, {1, 3, 1, 1}},  // fadd.d
       {ISD::FSUB, MVT::f64, {1, 3, 1, 1}},  // fsub.d
       {ISD::FMUL, MVT::f64, {2, 5, 1, 1}},  // fmul.d
       {ISD::FDIV, MVT::f64, {9, 12, 1, 4}}, // fdiv.d
   };
 
-  if (ST->is64Bit()) {
-    if (const auto *Entry = CostTableLookup(LA64CostTable, ISD, LT.second))
+  if (ST->hasBasicD()) {
+    if (const auto *Entry = CostTableLookup(F64CostTable, ISD, LT.second))
+      if (auto KindCost = Entry->Cost[CostKind])
+        return LT.first * *KindCost;
+  }
+
+  static const CostKindTblEntry F32CostTable[]{
+      {ISD::FADD, MVT::f32, {1, 3, 1, 1}}, // fadd.s
+      {ISD::FSUB, MVT::f32, {1, 3, 1, 1}}, // fsub.s
+      {ISD::FMUL, MVT::f32, {2, 5, 1, 1}}, // fmul.s
+      {ISD::FDIV, MVT::f32, {8, 9, 1, 4}}, // fdiv.s
+  };
+
+  if (ST->hasBasicF()) {
+    if (const auto *Entry = CostTableLookup(F32CostTable, ISD, LT.second))
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
   }
@@ -442,16 +438,41 @@ InstructionCost LoongArchTTIImpl::getArithmeticInstrCost(
       {ISD::AND, MVT::i32, {1, 1, 1, 1}}, // andi.w/and.w
       {ISD::OR, MVT::i32, {1, 1, 1, 1}},  // ori.w/or.w
       {ISD::XOR, MVT::i32, {1, 1, 1, 1}}, // xori.w/xor.w
-
-      {ISD::FADD, MVT::f32, {1, 3, 1, 1}}, // fadd.s
-      {ISD::FSUB, MVT::f32, {1, 3, 1, 1}}, // fsub.s
-      {ISD::FMUL, MVT::f32, {2, 5, 1, 1}}, // fmul.s
-      {ISD::FDIV, MVT::f32, {8, 9, 1, 4}}, // fdiv.s
   };
 
-  if (const auto *Entry = CostTableLookup(LA32CostTable, ISD, LT.second))
-    if (auto KindCost = Entry->Cost[CostKind])
-      return LT.first * *KindCost;
+  // On LA64, i32 is promoted to i64 during type legalization, but 32-bit word
+  // instructions (e.g. div.w/mod.w) are still selected rather than 64-bit
+  // div.d/mod.d (whereas i8/i16 are promoted to i64 and use div.d/mod.d).
+  if (LT.second == MVT::i32 || (ST->is64Bit() && Ty->isIntegerTy(32))) {
+    if (const auto *Entry = CostTableLookup(LA32CostTable, ISD, MVT::i32))
+      if (auto KindCost = Entry->Cost[CostKind])
+        return LT.first * *KindCost;
+  }
+
+  static const CostKindTblEntry LA64CostTable[]{
+      {ISD::ADD, MVT::i64, {1, 1, 1, 1}}, // addi.d/add.d
+      {ISD::SUB, MVT::i64, {1, 1, 1, 1}}, // subi.d/sub.d
+      {ISD::MUL, MVT::i64, {2, 4, 1, 1}}, // mul.d
+
+      {ISD::SDIV, MVT::i64, {18, 26, 1, 4}}, // div.d
+      {ISD::UDIV, MVT::i64, {18, 26, 1, 4}}, // div.du
+      {ISD::SREM, MVT::i64, {18, 26, 1, 4}}, // mod.d
+      {ISD::UREM, MVT::i64, {18, 26, 1, 4}}, // mod.du
+
+      {ISD::SHL, MVT::i64, {1, 1, 1, 1}}, // slli.d/sll.d
+      {ISD::SRL, MVT::i64, {1, 1, 1, 1}}, // srli.d/srl.d
+      {ISD::SRA, MVT::i64, {1, 1, 1, 1}}, // srai.d/sra.d
+
+      {ISD::AND, MVT::i64, {1, 1, 1, 1}}, // andi.d/and.d
+      {ISD::OR, MVT::i64, {1, 1, 1, 1}},  // ori.d/or.d
+      {ISD::XOR, MVT::i64, {1, 1, 1, 1}}, // xori.d/xor.d
+  };
+
+  if (ST->is64Bit()) {
+    if (const auto *Entry = CostTableLookup(LA64CostTable, ISD, LT.second))
+      if (auto KindCost = Entry->Cost[CostKind])
+        return LT.first * *KindCost;
+  }
 
   // Fallback to the default implementation.
   return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
