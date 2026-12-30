@@ -1355,9 +1355,8 @@ void ConnectedVNInfoEqClasses::Distribute(LiveInterval &LI, LiveInterval *LIV[],
        llvm::make_early_inc_range(MRI.reg_operands(LI.reg()))) {
     MachineInstr *MI = MO.getParent();
     const VNInfo *VNI;
-    if (MI->isDebugValue()) {
-      // DBG_VALUE instructions don't have slot indexes, so get the index of
-      // the instruction before them. The value is defined there too.
+    if (MI->isDebugInstr()) {
+      // Debug instructions have no slot index; use the index before them.
       SlotIndex Idx = LIS.getSlotIndexes()->getIndexBefore(*MI);
       VNI = LI.Query(Idx).valueOut();
     } else {
