@@ -1367,18 +1367,7 @@ bool MemoryObject::isStackAllocated() const {
 }
 
 bool MemoryObject::isHeapAllocated() const {
-  switch (AllocKind) {
-  case MemAllocKind::Global:
-  case MemAllocKind::BlockAddress:
-  case MemAllocKind::Stack:
-    return false;
-  case MemAllocKind::Malloc:
-  case MemAllocKind::New:
-  case MemAllocKind::NewArray:
-    return true;
-  }
-
-  llvm_unreachable("Unknown MemAllocKind");
+  return AllocKind == MemAllocKind::Heap;
 }
 
 } // namespace llvm::ubi

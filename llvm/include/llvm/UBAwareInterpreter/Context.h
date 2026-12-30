@@ -39,9 +39,7 @@ enum class MemAllocKind {
   Global,
   BlockAddress,
   Stack,
-  Malloc,
-  New,
-  NewArray,
+  Heap,
 };
 
 enum class MemoryObjectState {
