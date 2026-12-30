@@ -300,6 +300,20 @@ struct ScopedDependentEnum { // No warnings expected
 };
 ScopedDependentEnum<int> InstantiatedScopedEnum;
 
+// CHECK-MESSAGES: :[[@LINE+2]]:8: warning: tagged union has more data members (3) than tags (1)
+template <typename T>
+struct InstantiatedEnumWithDuplicateValues {
+  enum { A = 1, B = 1 } Kind;
+  union { int I; float F; T Other; } Data;
+};
+InstantiatedEnumWithDuplicateValues<int> InstantiatedDuplicateValues;
+
+template <typename T>
+struct DependentEnumWithUnknownValue { // No warnings expected
+  enum { A = sizeof(T), B = 0 } Kind;
+  union { int I; T Other; } Data;
+};
+
 enum ForwardDeclaredTag : int;
 
 struct ForwardDeclaredEnum { // No warnings expected

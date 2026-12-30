@@ -11,6 +11,7 @@
 #include "clang/ASTMatchers/ASTMatchFinder.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
+#include <optional>
 
 using namespace clang::ast_matchers;
 
@@ -136,22 +137,37 @@ bool TaggedUnionMemberCountCheck::isCountingEnumLikeName(StringRef Name) const {
 
 std::pair<const std::size_t, const EnumConstantDecl *>
 TaggedUnionMemberCountCheck::getNumberOfEnumValues(const EnumDecl *ED) {
-  // The enumerators are valued at 0 until the template has been instantiated,
-  // so we count the enumerator names, not their values.
-  if (ED->isDependentType())
-    return {llvm::range_size(ED->enumerators()), nullptr};
-
   llvm::SmallSet<llvm::APSInt, 16> EnumValues;
 
   const EnumConstantDecl *LastEnumConstant = nullptr;
+  llvm::APSInt LastValue;
+  llvm::APSInt NextValue = llvm::APSInt::get(0);
   for (const EnumConstantDecl *Enumerator : ED->enumerators()) {
-    EnumValues.insert(Enumerator->getInitVal());
+    LastValue = Enumerator->getInitVal();
+
+    // Inside a template, getInitVal() is 0 for every enumerator
+    // so figure out the value from the initializer, or from the
+    // previous enumerator.
+    if (ED->isDependentType()) {
+      if (const Expr *Init = Enumerator->getInitExpr()) {
+        std::optional<llvm::APSInt> InitValue;
+        if (!Init->isValueDependent())
+          InitValue = Init->getIntegerConstantExpr(ED->getASTContext());
+        // The value isn't known until instantiation so count the names.
+        if (!InitValue)
+          return {llvm::range_size(ED->enumerators()), nullptr};
+        NextValue = llvm::APSInt(InitValue->extOrTrunc(64), false);
+      }
+      LastValue = NextValue;
+      ++NextValue;
+    }
+    EnumValues.insert(LastValue);
     LastEnumConstant = Enumerator;
   }
 
   if (EnableCountingEnumHeuristic && LastEnumConstant &&
       isCountingEnumLikeName(LastEnumConstant->getName()) &&
-      llvm::APSInt::isSameValue(LastEnumConstant->getInitVal(),
+      llvm::APSInt::isSameValue(LastValue,
                                 llvm::APSInt::get(EnumValues.size() - 1))) {
     return {EnumValues.size() - 1, LastEnumConstant};
   }

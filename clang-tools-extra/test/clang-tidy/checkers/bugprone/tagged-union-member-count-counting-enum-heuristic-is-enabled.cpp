@@ -154,3 +154,15 @@ struct TagWhereCounterLikeNameIsNotLast {
     long L;
   } Data;
 };
+
+// CHECK-MESSAGES: :[[@LINE+2]]:8: warning: tagged union has more data members (3) than tags (2)
+template <typename T>
+struct DependentEnumWithCounter {
+  enum {
+    A,
+    B,
+    // CHECK-MESSAGES: :[[@LINE+1]]:5: note: assuming that this constant is just an auxiliary value and not used for indicating a valid union data member
+    TagCount,
+  } Kind;
+  union { int I; float F; T Other; } Data;
+};
