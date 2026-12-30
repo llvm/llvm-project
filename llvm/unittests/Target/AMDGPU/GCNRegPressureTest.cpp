@@ -261,6 +261,47 @@ body:             |
   EXPECT_EQ(P.getSGPRNum(), 1U);
 }
 
+// Tests that bumpUpwardPressure predicts the pressure recede leaves behind.
+TEST_F(GCNRegPressureTest, BumpUpwardPressureMatchesRecede) {
+  StringRef MIR = R"(
+name:            BumpUpwardPressureMatchesRecede
+body:             |
+  bb.0:
+    %0:vreg_128 = IMPLICIT_DEF
+    %1:vreg_64 = IMPLICIT_DEF
+    %2:areg_64 = IMPLICIT_DEF
+    %3:av_64 = IMPLICIT_DEF
+    undef %4.sub0:vreg_64 = V_MOV_B32_e32 0, implicit $exec
+    %4.sub1:vreg_64 = V_ADD_U32_e32 %4.sub0, %0.sub2, implicit $exec
+    %5:vgpr_32 = V_ADD_U32_e32 %0.sub0, %0.sub1, implicit $exec
+    dead %6:vgpr_32 = V_MOV_B32_e32 0, implicit $exec
+    early-clobber %7:vreg_64 = V_LSHLREV_B64_e64 1, %1, implicit $exec
+    %8:vgpr_32 = V_MOV_B32_e32 1, implicit $exec
+    %8:vgpr_32 = V_ADD_U32_e32 %8, %8, implicit $exec
+    S_NOP 0, implicit %1.sub1, implicit %2, implicit %3, implicit %4
+    S_NOP 0, implicit %5, implicit %7, implicit %8, implicit %0.sub3
+    S_ENDPGM 0
+...
+)";
+  ASSERT_TRUE(parseMIR(MIR));
+  MachineFunction &MF = getMF("BumpUpwardPressureMatchesRecede");
+  LiveIntervals &LIS = MFAM.getResult<LiveIntervalsAnalysis>(MF);
+  MachineBasicBlock &MBB = *MF.getBlockNumbered(0);
+
+  GCNUpwardRPTracker Up(LIS);
+  Up.reset(MF.getRegInfo(),
+           LIS.getSlotIndexes()->getMBBEndIdx(&MBB).getPrevSlot());
+  for (const MachineInstr &MI : reverse(MBB)) {
+    GCNRegPressure Bumped = Up.bumpUpwardPressure(MI);
+
+    GCNUpwardRPTracker Copy(Up);
+    Copy.recede(MI);
+    EXPECT_EQ(Bumped, Copy.getPressure());
+
+    Up.recede(MI);
+  }
+}
+
 // Tests the banked pressure accounting for the av_* classes, whose values the
 // allocator may place in either bank.
 class GCNRegPressureBankingTest : public AMDGPUCodeGenTestBase {

@@ -10,39 +10,6 @@
 ; RUN: llc -global-isel=1 -mtriple=amdgpu12.50-amd-amdhsa < %s | FileCheck -check-prefixes=GFX1250,GFX1250-GISEL %s
 
 define amdgpu_kernel void @is_local_vgpr(ptr addrspace(1) %ptr.ptr) {
-; CIT-LABEL: is_local_vgpr:
-; CIT:       ; %bb.0:
-; CIT-NEXT:    s_load_dwordx2 s[0:1], s[6:7], 0x0
-; CIT-NEXT:    s_load_dword s4, s[6:7], 0x33
-; CIT-NEXT:    s_mov_b32 s2, 0
-; CIT-NEXT:    s_mov_b32 s3, 0x100f000
-; CIT-NEXT:    v_lshlrev_b32_e32 v0, 3, v0
-; CIT-NEXT:    v_mov_b32_e32 v1, 0
-; CIT-NEXT:    s_waitcnt lgkmcnt(0)
-; CIT-NEXT:    buffer_load_dwordx2 v[0:1], v[0:1], s[0:3], 0 addr64 glc
-; CIT-NEXT:    s_waitcnt vmcnt(0)
-; CIT-NEXT:    s_mov_b32 s2, -1
-; CIT-NEXT:    v_cmp_eq_u32_e32 vcc, s4, v1
-; CIT-NEXT:    v_cndmask_b32_e64 v0, 0, 1, vcc
-; CIT-NEXT:    buffer_store_dword v0, off, s[0:3], 0
-; CIT-NEXT:    s_endpgm
-;
-; CIH-LABEL: is_local_vgpr:
-; CIH:       ; %bb.0:
-; CIH-NEXT:    s_load_dwordx2 s[0:1], s[6:7], 0x0
-; CIH-NEXT:    s_load_dword s2, s[6:7], 0x33
-; CIH-NEXT:    v_lshlrev_b32_e32 v0, 3, v0
-; CIH-NEXT:    s_waitcnt lgkmcnt(0)
-; CIH-NEXT:    v_mov_b32_e32 v1, s1
-; CIH-NEXT:    v_add_i32_e32 v0, vcc, s0, v0
-; CIH-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
-; CIH-NEXT:    flat_load_dwordx2 v[0:1], v[0:1] glc
-; CIH-NEXT:    s_waitcnt vmcnt(0)
-; CIH-NEXT:    v_cmp_eq_u32_e32 vcc, s2, v1
-; CIH-NEXT:    v_cndmask_b32_e64 v0, 0, 1, vcc
-; CIH-NEXT:    flat_store_dword v[0:1], v0
-; CIH-NEXT:    s_endpgm
-;
 ; SI-LABEL: is_local_vgpr:
 ; SI:       ; %bb.0:
 ; SI-NEXT:    s_load_dwordx2 s[0:1], s[8:9], 0x0
@@ -168,40 +135,6 @@ define amdgpu_kernel void @is_local_vgpr(ptr addrspace(1) %ptr.ptr) {
 ; FIXME: setcc (zero_extend (setcc)), 1) not folded out, resulting in
 ; select and vcc branch.
 define amdgpu_kernel void @is_local_sgpr(ptr %ptr) {
-; CIT-LABEL: is_local_sgpr:
-; CIT:       ; %bb.0:
-; CIT-NEXT:    s_load_dword s0, s[6:7], 0x1
-; CIT-NEXT:    s_load_dword s1, s[6:7], 0x33
-; CIT-NEXT:    s_waitcnt lgkmcnt(0)
-; CIT-NEXT:    s_cmp_eq_u32 s0, s1
-; CIT-NEXT:    s_cselect_b64 s[0:1], -1, 0
-; CIT-NEXT:    s_andn2_b64 vcc, exec, s[0:1]
-; CIT-NEXT:    s_cbranch_vccnz .LBB1_2
-; CIT-NEXT:  ; %bb.1: ; %bb0
-; CIT-NEXT:    s_mov_b32 s3, 0x100f000
-; CIT-NEXT:    s_mov_b32 s2, -1
-; CIT-NEXT:    v_mov_b32_e32 v0, 0
-; CIT-NEXT:    buffer_store_dword v0, off, s[0:3], 0
-; CIT-NEXT:    s_waitcnt vmcnt(0)
-; CIT-NEXT:  .LBB1_2: ; %bb1
-; CIT-NEXT:    s_endpgm
-;
-; CIH-LABEL: is_local_sgpr:
-; CIH:       ; %bb.0:
-; CIH-NEXT:    s_load_dword s0, s[6:7], 0x1
-; CIH-NEXT:    s_load_dword s1, s[6:7], 0x33
-; CIH-NEXT:    s_waitcnt lgkmcnt(0)
-; CIH-NEXT:    s_cmp_eq_u32 s0, s1
-; CIH-NEXT:    s_cselect_b64 s[0:1], -1, 0
-; CIH-NEXT:    s_andn2_b64 vcc, exec, s[0:1]
-; CIH-NEXT:    s_cbranch_vccnz .LBB1_2
-; CIH-NEXT:  ; %bb.1: ; %bb0
-; CIH-NEXT:    v_mov_b32_e32 v0, 0
-; CIH-NEXT:    flat_store_dword v[0:1], v0
-; CIH-NEXT:    s_waitcnt vmcnt(0)
-; CIH-NEXT:  .LBB1_2: ; %bb1
-; CIH-NEXT:    s_endpgm
-;
 ; SI-LABEL: is_local_sgpr:
 ; SI:       ; %bb.0:
 ; SI-NEXT:    s_load_dword s0, s[8:9], 0x1

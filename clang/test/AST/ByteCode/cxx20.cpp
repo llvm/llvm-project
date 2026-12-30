@@ -93,16 +93,13 @@ static_assert(initializedLocal3() == 20); // both-error {{not an integral consta
 
 
 
-#if 0
-// FIXME: This code should be rejected because we pass an uninitialized value
-//   as a function parameter.
 constexpr int inc(int a) { return a + 1; }
 constexpr int f() {
-    int i;
-    return inc(i);
+    int i; // both-note {{declared here}}
+    return inc(i); // both-note {{read of uninitialized object is not allowed in a constant expression}}
 }
-static_assert(f());
-#endif
+static_assert(f()); // both-error {{not an integral constant expression}} \
+                    // both-note {{in call to 'f()'}}
 
 /// Distinct literals have distinct addresses.
 /// see https://github.com/llvm/llvm-project/issues/58754

@@ -2468,6 +2468,10 @@ public:
   void ActOnPragmaFPExceptions(SourceLocation Loc,
                                LangOptions::FPExceptionModeKind);
 
+  /// Called on well formed '\#pragma clang fp' that has option 'accuracy'.
+  /// \p Accuracy is encoded as in FPOptions::encodeFPAccuracy.
+  void ActOnPragmaFPAccuracy(SourceLocation Loc, unsigned Accuracy);
+
   /// Called to set constant rounding mode for floating point operations.
   void ActOnPragmaFEnvRound(SourceLocation Loc, llvm::RoundingMode);
 
@@ -10010,6 +10014,13 @@ public:
   void ArgumentDependentLookup(DeclarationName Name, SourceLocation Loc,
                                ArrayRef<Expr *> Args, ADLResult &Functions);
 
+  /// Add to \p Previous the hidden friends of imported class template
+  /// instantiations that \p NewFD may redeclare. AST files leave them out of
+  /// their namespace's lookup table, so they're found through the classes of
+  /// \p NewFD's parameters instead.
+  void LookupImportedHiddenFriendRedeclarations(FunctionDecl *NewFD,
+                                                LookupResult &Previous);
+
   void LookupVisibleDecls(Scope *S, LookupNameKind Kind,
                           VisibleDeclConsumer &Consumer,
                           bool IncludeGlobalScope = true,
@@ -12723,9 +12734,9 @@ public:
                                                  unsigned TemplateDepth,
                                                  const Expr *Constraint);
 
-  /// Find the failed Boolean condition within a given Boolean
-  /// constant expression, and describe it with a string.
-  std::pair<Expr *, std::string> findFailedBooleanCondition(Expr *Cond);
+  /// Find the failed Boolean condition within a given Boolean constant
+  /// expression.
+  Expr *findFailedBooleanCondition(Expr *Cond);
 
   void CheckDeductionGuideTemplate(FunctionTemplateDecl *TD);
 
@@ -14356,7 +14367,7 @@ public:
   using EntityPrinter = llvm::function_ref<void(llvm::raw_ostream &)>;
 
   /// \brief create a Requirement::SubstitutionDiagnostic with only a
-  /// SubstitutedEntity and DiagLoc using ASTContext's allocator.
+  /// SubstitutedEntity and diagnostic location using ASTContext's allocator.
   concepts::Requirement::SubstitutionDiagnostic *
   createSubstDiagAt(SourceLocation Location, EntityPrinter Printer);
 
@@ -15288,12 +15299,8 @@ public:
                          const concepts::NestedRequirement *>;
 
   /// Check whether the given expression is a valid constraint expression.
-  /// A diagnostic is emitted if it is not, false is returned, and
-  /// PossibleNonPrimary will be set to true if the failure might be due to a
-  /// non-primary expression being used as an atomic constraint.
-  bool CheckConstraintExpression(const Expr *CE, Token NextToken = Token(),
-                                 bool *PossibleNonPrimary = nullptr,
-                                 bool IsTrailingRequiresClause = false);
+  /// A diagnostic is emitted if it is not.
+  bool CheckConstraintExpression(const Expr *CE);
 
   /// \brief Check whether the given list of constraint expressions are
   /// satisfied (as if in a 'conjunction') given template arguments.
@@ -15343,24 +15350,6 @@ public:
   // Calculates whether the friend function depends on an enclosing template for
   // the purposes of [temp.friend] p9.
   bool FriendConstraintsDependOnEnclosingTemplate(const FunctionDecl *FD);
-
-  /// \brief Ensure that the given template arguments satisfy the constraints
-  /// associated with the given template, emitting a diagnostic if they do not.
-  ///
-  /// \param Template The template to which the template arguments are being
-  /// provided.
-  ///
-  /// \param TemplateArgs The converted, canonicalized template arguments.
-  ///
-  /// \param TemplateIDRange The source range of the template id that
-  /// caused the constraints check.
-  ///
-  /// \returns true if the constrains are not satisfied or could not be checked
-  /// for satisfaction, false if the constraints are satisfied.
-  bool EnsureTemplateArgumentListConstraints(
-      TemplateDecl *Template,
-      const MultiLevelTemplateArgumentList &TemplateArgs,
-      SourceRange TemplateIDRange);
 
   bool CheckFunctionTemplateConstraints(SourceLocation PointOfInstantiation,
                                         FunctionDecl *Decl,

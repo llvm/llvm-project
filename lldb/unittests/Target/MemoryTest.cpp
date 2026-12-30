@@ -2161,7 +2161,10 @@ public:
   bool ShouldUseMemoryCache(const ProcessAddress &) override { return false; }
 
   // A breakpoint site needs no trap written to exist.
-  Status EnableBreakpointSite(BreakpointSite *) override { return {}; }
+  Status EnableBreakpointSite(BreakpointSite *site) override {
+    m_enabled_sites.push_back(site->GetProcessAddress());
+    return {};
+  }
 
   // Boilerplate.
   bool CanDebug(lldb::TargetSP, bool) override { return true; }
@@ -2172,6 +2175,7 @@ public:
   llvm::StringRef GetPluginName() override { return "address-space"; }
 
   std::vector<ProcessAddress> m_reads;
+  std::vector<ProcessAddress> m_enabled_sites;
 };
 
 // An object file that reads its sections from the memory of a process.
@@ -2496,4 +2500,34 @@ TEST_F(MemoryTest, TestBreakpointSiteInAddressSpace) {
   EXPECT_FALSE(target->CreateBreakpoint(
       ProcessAddress(0x5000, AddressSpaceProcess::g_addr_space),
       /*internal=*/true, /*hardware=*/false));
+}
+
+// Test that threads stepping over breakpoints at the same address in two
+// address spaces are tracked apart.
+TEST_F(MemoryTest, TestStepOverBreakpointInAddressSpace) {
+  AddressSpaceTestTarget test;
+  ASSERT_TRUE(test.process_sp);
+  Target *target = test.target_sp.get();
+
+  const ProcessAddress pc = test.load_addr + 0x10;
+  const ProcessAddress default_pc = pc.GetValue();
+  ASSERT_TRUE(
+      target->CreateBreakpoint(pc, /*internal=*/true, /*hardware=*/false));
+  ASSERT_TRUE(target->CreateBreakpoint(default_pc, /*internal=*/true,
+                                       /*hardware=*/false));
+
+  ThreadList &threads = test.process_sp->GetThreadList();
+  threads.RegisterThreadSteppingOverBreakpoint(pc, /*tid=*/1);
+  threads.RegisterThreadSteppingOverBreakpoint(default_pc, /*tid=*/2);
+
+  // A site is enabled again when the last thread stepping over its address,
+  // in its address space, is done.
+  test.process_sp->m_enabled_sites.clear();
+  threads.ThreadFinishedSteppingOverBreakpoint(pc, /*tid=*/1);
+  ASSERT_EQ(test.process_sp->m_enabled_sites.size(), 1u);
+  EXPECT_EQ(test.process_sp->m_enabled_sites[0], pc);
+
+  threads.ThreadFinishedSteppingOverBreakpoint(default_pc, /*tid=*/2);
+  ASSERT_EQ(test.process_sp->m_enabled_sites.size(), 2u);
+  EXPECT_EQ(test.process_sp->m_enabled_sites[1], default_pc);
 }

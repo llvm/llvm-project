@@ -6,12 +6,18 @@ load("//llvm:lit_test.bzl", "lit_test")
 
 licenses(["notice"])
 
-# The other tests here run lldb itself through %lldb, which sources the
-# lit-lldb-init-quiet file CMake writes into the test execution root.
-lit_test(
-    name = "TestIRMemoryMap.test.test",
-    srcs = ["TestIRMemoryMap.test"],
-    data = glob(["Inputs/**"]) + [
-        "//lldb/test/Shell:lit_data",
-    ],
-)
+[
+    lit_test(
+        name = "%s.test" % src,
+        srcs = [src],
+        data = glob(["Inputs/**"]) + [
+            "//lldb/test/Shell:lit_data",
+        ],
+    )
+    for src in glob([
+        "*.c",
+        "*.cpp",
+        "*.m",
+        "*.test",
+    ])
+]

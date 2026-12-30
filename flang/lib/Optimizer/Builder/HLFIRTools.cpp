@@ -799,6 +799,11 @@ std::optional<std::int64_t> hlfir::getCharLengthIfConst(hlfir::Entity entity) {
   return std::nullopt;
 }
 
+bool hlfir::knownSameLength(hlfir::Entity lhs, hlfir::Entity rhs) {
+  std::optional<std::int64_t> lhsLen = getCharLengthIfConst(lhs);
+  return lhsLen && lhsLen == getCharLengthIfConst(rhs);
+}
+
 mlir::Value hlfir::genRank(mlir::Location loc, fir::FirOpBuilder &builder,
                            hlfir::Entity entity, mlir::Type resultType) {
   if (!entity.isAssumedRank())
@@ -1730,8 +1735,9 @@ std::pair<hlfir::Entity, bool> hlfir::computeEvaluateOpInNewTemp(
     hlfir::EvaluateInMemoryOp evalInMem, mlir::Value shape,
     mlir::ValueRange typeParams) {
   llvm::StringRef tmpName{".tmp.expr_result"};
-  llvm::SmallVector<mlir::Value> extents =
-      hlfir::getIndexExtents(loc, builder, shape);
+  llvm::SmallVector<mlir::Value> extents;
+  if (shape)
+    extents = hlfir::getIndexExtents(loc, builder, shape);
   mlir::Type baseType =
       hlfir::getFortranElementOrSequenceType(evalInMem.getType());
   bool heapAllocated = fir::hasDynamicSize(baseType);
@@ -1898,8 +1904,10 @@ bool hlfir::isSimplyContiguous(mlir::Value base, bool checkWhole) {
       .Case<fir::DeclareOp, hlfir::DeclareOp>([&](auto op) {
         return isSimplyContiguous(op.getMemref(), checkWhole);
       })
-      .Case(
-          [&](fir::ConvertOp op) { return isSimplyContiguous(op.getValue()); })
+      .Case([&](fir::ConvertOp op) {
+        return fir::convertPreservesContinuity(op) &&
+               isSimplyContiguous(op.getValue(), checkWhole);
+      })
       .Default([](auto &&) { return false; });
 }
 

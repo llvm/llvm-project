@@ -704,7 +704,7 @@ bool SIOptimizeExecMasking::optimizeVCMPSaveExecSequence(
   Register MoveDest = SaveExecInstr.getOperand(0).getReg();
 
   MachineBasicBlock::instr_iterator InsertPosIt = SaveExecInstr.getIterator();
-  if (!SaveExecInstr.uses().empty()) {
+  if (isRegisterInUseAfter(SaveExecInstr, MoveDest.asMCReg())) {
     bool IsSGPR32 = TRI->getRegSizeInBits(MoveDest, *MRI) == 32;
     unsigned MovOpcode = IsSGPR32 ? AMDGPU::S_MOV_B32 : AMDGPU::S_MOV_B64;
     BuildMI(*SaveExecInstr.getParent(), InsertPosIt,

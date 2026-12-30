@@ -1283,15 +1283,23 @@ let SubtargetPredicate = HasDLInsts in {
 let isReMaterializable = 1 in
 defm V_XNOR_B32 : VOP2Inst <"v_xnor_b32", VOP_I32_I32_I32, xnor>;
 
-def : GCNPat<
-  (i32 (DivergentUnaryFrag<not> (xor_oneuse i32:$src0, i32:$src1))),
-  (i32 (V_XNOR_B32_e64 $src0, $src1))
->;
+multiclass XNor_Pats<ValueType vt, SDPatternOperator not_op> {
+  def : GCNPat<
+    (vt (DivergentUnaryFrag<not_op> (xor_oneuse vt:$src0, vt:$src1))),
+    (V_XNOR_B32_e64 VSrc_b32:$src0, VSrc_b32:$src1)
+  >;
 
-def : GCNPat<
-  (i32 (DivergentBinFrag<xor_oneuse> (not i32:$src0), i32:$src1)),
-  (i32 (V_XNOR_B32_e64 $src0, $src1))
->;
+  def : GCNPat<
+    (vt (DivergentBinFrag<xor_oneuse> (not_op vt:$src0), vt:$src1)),
+    (V_XNOR_B32_e64 VSrc_b32:$src0, VSrc_b32:$src1)
+  >;
+}
+
+defm : XNor_Pats<i32, not>;
+
+let GISelShouldIgnore = 1 in
+defm : XNor_Pats<i32, not_splat>;
+defm : XNor_Pats<v2i16, not>;
 
 def : GCNPat<
   (i64 (DivergentUnaryFrag<not> (xor_oneuse i64:$src0, i64:$src1))),

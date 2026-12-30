@@ -42,6 +42,11 @@ struct XferOpSubsetOpInterface
     // Return false instead of asserting in the default implementation.
     if (xferOp.getMask() || xferOp.isMasked())
       return false;
+    // Each lane must map to the same element in both transfers. Conservatively
+    // require equal permutation maps.
+    auto other = dyn_cast<VectorTransferOpInterface>(candidate.getOperation());
+    if (other && xferOp.getPermutationMap() != other.getPermutationMap())
+      return false;
     return ::mlir::detail::defaultOperatesOnEquivalentSubset(xferOp, candidate,
                                                              equivalenceFn);
   }

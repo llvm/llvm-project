@@ -134,6 +134,8 @@ defm : ValueField<"import-cold-multiplier", "float", "0.0f",
   "Multiply the `import-instr-limit` threshold for cold callsites">;
 defm : ValueField<"import-critical-multiplier", "float", "100.0f",
   "Multiply the `import-instr-limit` threshold for critical callsites">;
+defm : BoolField<"import-critical-noinline", "false",
+  "Import noinline functions at critical call sites">;
 defm : ValueField<"import-cutoff", "int", "-1",
   "Only import first N functions if N>=0">;
 // This is a test-only option.

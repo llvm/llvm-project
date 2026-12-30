@@ -138,6 +138,15 @@ bool CombinerHelper::matchExtractVectorElementWithDifferentIndices(
     return true;
   }
 
+  // When both Index registers are constants with the same value, the extract
+  // reads the inserted element.
+  Register Element = Insert->getElementReg();
+  if (MaybeInsertIndex && MaybeInsertIndex->Value == *IndexC &&
+      MRI.getType(Dst) == MRI.getType(Element)) {
+    MatchInfo = [=](MachineIRBuilder &B) { B.buildCopy(Dst, Element); };
+    return true;
+  }
+
   return false;
 }
 

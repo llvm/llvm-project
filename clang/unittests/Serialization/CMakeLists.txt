@@ -5,6 +5,7 @@ add_clang_unittest(SerializationTests
   ModuleManagerVisitSubsetTest.cpp
   NamespaceLookupTest.cpp
   CommentsTest.cpp
+  SerializedKindErrorTest.cpp
   PreambleInNamedModulesTest.cpp
   ResolveImportedPathTest.cpp
   LoadSpecLazilyTest.cpp
@@ -19,6 +20,8 @@ add_clang_unittest(SerializationTests
   clangSerialization
   clangTooling
   clangASTMatchers
+  LINK_LIBS
+  LLVMTestingSupport
   LLVM_COMPONENTS
   BitReader
   BitstreamReader

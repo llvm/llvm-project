@@ -62,6 +62,18 @@ TEST(CFG, DeleteExpressionOnDependentType) {
   EXPECT_EQ(BuildResult::BuiltCFG, BuildCFG(Code).getStatus());
 }
 
+// Constructing a CFG for a result-dependent generic selection with
+// temporaries should not crash.
+TEST(CFG, ResultDependentGenericSelectionWithTemporaries) {
+  const char *Code = "struct S { ~S(); int m(); };\n"
+                     "template <class T> void f() {\n"
+                     "  (void)_Generic(T(), int: S().m(), default: 0);\n"
+                     "}\n";
+  CFG::BuildOptions Options;
+  Options.AddTemporaryDtors = true;
+  EXPECT_EQ(BuildResult::BuiltCFG, BuildCFG(Code, Options).getStatus());
+}
+
 // Constructing a CFG on a function template with a variable of incomplete type
 // should not crash.
 TEST(CFG, VariableOfIncompleteType) {
