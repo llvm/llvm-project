@@ -6802,26 +6802,14 @@ llvm::Value *CGOpenMPRuntime::emitNumTeamsForTargetDirective(
   const Expr *NumTeams =
       getNumTeamsExprForTargetDirective(CGF, D, MinNT, MaxNT);
   if (NumTeams != nullptr) {
-    OpenMPDirectiveKind DirectiveKind = D.getDirectiveKind();
-
-    switch (DirectiveKind) {
-    case OMPD_target: {
+    if (D.getDirectiveKind() == OMPD_target) {
       const auto *CS = D.getInnermostCapturedStmt();
       CGOpenMPInnerExprInfo CGInfo(CGF, *CS);
       CodeGenFunction::CGCapturedStmtRAII CapInfoRAII(CGF, &CGInfo);
       return CGF.EmitScalarExpr(NumTeams, /*IgnoreResultAssign=*/true);
     }
-    case OMPD_target_teams:
-    case OMPD_target_teams_distribute:
-    case OMPD_target_teams_distribute_simd:
-    case OMPD_target_teams_distribute_parallel_for:
-    case OMPD_target_teams_distribute_parallel_for_simd: {
-      CodeGenFunction::RunCleanupsScope NumTeamsScope(CGF);
-      return CGF.EmitScalarExpr(NumTeams, /*IgnoreResultAssign=*/true);
-    }
-    default:
-      break;
-    }
+    CodeGenFunction::RunCleanupsScope NumTeamsScope(CGF);
+    return CGF.EmitScalarExpr(NumTeams, /*IgnoreResultAssign=*/true);
   }
 
   assert(MinNT == MaxNT && "Num threads ranges require handling here.");
