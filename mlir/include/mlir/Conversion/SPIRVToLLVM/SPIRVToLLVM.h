@@ -35,6 +35,9 @@ public:
 /// both exist.
 void encodeBindAttribute(ModuleOp moduleOp);
 
+/// Marks functions of `Kernel` entry points for the function conversion.
+void markKernelFunctions(ModuleOp moduleOp);
+
 /// Populates type conversions with additional SPIR-V types.
 void populateSPIRVToLLVMTypeConversion(
     LLVMTypeConverter &typeConverter,
@@ -48,7 +51,8 @@ void populateSPIRVToLLVMConversionPatterns(
         spirv::ClientAPI::Unknown);
 
 /// Populates the given list with patterns for function conversion from SPIR-V
-/// to LLVM.
+/// to LLVM. Run `markKernelFunctions` before the conversion to get the OpenCL
+/// `kernel_arg_*` metadata.
 void populateSPIRVToLLVMFunctionConversionPatterns(
     const LLVMTypeConverter &typeConverter, RewritePatternSet &patterns);
 

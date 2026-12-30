@@ -176,6 +176,7 @@ spirv.func @vector_shuffle_different_size(%vector1: vector<3xf32>, %vector2: vec
 // CHECK-NEXT:     llvm.return %[[RET]] : !llvm.struct<(i32)>
 // CHECK-NEXT:   }
 // CHECK-NEXT:   llvm.func spir_kernelcc @empty
+// CHECK-SAME:     #llvm.func_metadata<"kernel_arg_addr_space", <>>
 // CHECK-NEXT:     llvm.return
 // CHECK-NEXT:   }
 // CHECK-NEXT: }
@@ -248,6 +249,43 @@ spirv.module Logical OpenCL {
   spirv.EntryPoint "Kernel" @baz
   spirv.ExecutionModeId @baz "FPFastMathDefault" f32, 0 : i32
   spirv.ExecutionModeId @baz "FPFastMathDefault" f64, 458752 : i32
+}
+
+spirv.module Physical64 OpenCL {
+  // CHECK: llvm.func spir_kernelcc @kernel_args
+  // CHECK-SAME: #llvm.func_metadata<"kernel_arg_addr_space", <#llvm.md_const<1 : i32>, #llvm.md_const<2 : i32>, #llvm.md_const<3 : i32>, #llvm.md_const<0 : i32>, #llvm.md_const<0 : i32>, #llvm.md_const<0 : i32>, #llvm.md_const<0 : i32>>>
+  // CHECK-SAME: #llvm.func_metadata<"kernel_arg_access_qual", <#llvm.md_string<"none">, #llvm.md_string<"none">, #llvm.md_string<"none">, #llvm.md_string<"none">, #llvm.md_string<"none">, #llvm.md_string<"none">, #llvm.md_string<"none">>>
+  // CHECK-SAME: #llvm.func_metadata<"kernel_arg_type", <#llvm.md_string<"float4*">, #llvm.md_string<"half*">, #llvm.md_string<"union u*">, #llvm.md_string<"struct pair">, #llvm.md_string<"uchar">, #llvm.md_string<"short2">, #llvm.md_string<"long">>>
+  // CHECK-SAME: #llvm.func_metadata<"kernel_arg_base_type", <#llvm.md_string<"float4*">, #llvm.md_string<"half*">, #llvm.md_string<"union u*">, #llvm.md_string<"struct pair">, #llvm.md_string<"uchar">, #llvm.md_string<"short2">, #llvm.md_string<"long">>>
+  // CHECK-SAME: #llvm.func_metadata<"kernel_arg_type_qual", <#llvm.md_string<"restrict volatile">, #llvm.md_string<"const">, #llvm.md_string<"">, #llvm.md_string<"">, #llvm.md_string<"">, #llvm.md_string<"">, #llvm.md_string<"">>>
+  spirv.func @kernel_args(
+      %arg0: !spirv.ptr<vector<4xf32>, CrossWorkgroup> {spirv.decoration = #spirv.decoration<Volatile>, spirv.func_param_attr = [#spirv.function_parameter_attribute<NoAlias>]},
+      %arg1: !spirv.ptr<f16, UniformConstant>,
+      %arg2: !spirv.ptr<!spirv.struct<union.u, (f64)>, Workgroup>,
+      %arg3: !spirv.ptr<!spirv.struct<struct.pair, (i32, i32)>, Function> {spirv.func_param_attr = [#spirv.function_parameter_attribute<ByVal>]},
+      %arg4: i8 {spirv.func_param_attr = [#spirv.function_parameter_attribute<Zext>]},
+      %arg5: vector<2xi16>,
+      %arg6: i64) "None" {
+    spirv.Return
+  }
+  spirv.EntryPoint "Kernel" @kernel_args
+
+  // CHECK: llvm.func spir_kernelcc @kernel_arg_type_names
+  // CHECK-SAME: #llvm.func_metadata<"kernel_arg_type", <#llvm.md_string<"uint*">, #llvm.md_string<"uchar4">, #llvm.md_string<"">, #llvm.md_string<"">, #llvm.md_string<"">>>
+  spirv.func @kernel_arg_type_names(
+      %arg0: !spirv.ptr<ui32, CrossWorkgroup>,
+      %arg1: vector<4xui8>,
+      %arg2: !spirv.ptr<!spirv.array<4 x i32>, CrossWorkgroup>,
+      %arg3: vector<4xbf16>,
+      %arg4: vector<4x!spirv.ptr<i32, CrossWorkgroup>>) "None" {
+    spirv.Return
+  }
+  spirv.EntryPoint "Kernel" @kernel_arg_type_names
+
+  // CHECK: llvm.func @not_kernel(%{{.*}}: i32) {
+  spirv.func @not_kernel(%arg0: i32) "None" {
+    spirv.Return
+  }
 }
 
 //===----------------------------------------------------------------------===//

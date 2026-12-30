@@ -46,6 +46,9 @@ void ConvertSPIRVToLLVMPass::runOnOperation() {
   // Encode global variable's descriptor set and binding if they exist.
   encodeBindAttribute(moduleOp);
 
+  // The entry point may be erased before its function is converted.
+  markKernelFunctions(moduleOp);
+
   RewritePatternSet patterns(context);
 
   populateSPIRVToLLVMTypeConversion(converter, clientAPI);
