@@ -559,19 +559,10 @@ define i64 @fold_insertelement_to_and(i32 noundef %arg) {
 ; SSE-NEXT:    movl $154, %eax
 ; SSE-NEXT:    retq
 ;
-; AVX1-LABEL: fold_insertelement_to_and:
-; AVX1:       # %bb.0:
-; AVX1-NEXT:    movl $154, %eax
-; AVX1-NEXT:    retq
-;
-; AVX2-LABEL: fold_insertelement_to_and:
-; AVX2:       # %bb.0:
-; AVX2-NEXT:    vpmovsxbq {{.*#+}} xmm0 = [0,77]
-; AVX2-NEXT:    vpaddq %xmm0, %xmm0, %xmm1
-; AVX2-NEXT:    vpshufd {{.*#+}} xmm1 = xmm1[2,3,2,3]
-; AVX2-NEXT:    vpaddq %xmm1, %xmm0, %xmm0
-; AVX2-NEXT:    vmovd %xmm0, %eax
-; AVX2-NEXT:    retq
+; AVX-LABEL: fold_insertelement_to_and:
+; AVX:       # %bb.0:
+; AVX-NEXT:    movl $154, %eax
+; AVX-NEXT:    retq
   %i = shufflevector <8 x i64> zeroinitializer, <8 x i64> splat (i64 77), <8 x i32> <i32 poison, i32 poison, i32 poison, i32 poison, i32 4, i32 8, i32 6, i32 10>
   %i1 = insertelement <8 x i64> %i, i64 0, i64 0
   %i2 = insertelement <8 x i64> %i1, i64 0, i64 2
