@@ -176,7 +176,7 @@ void AMDGPUInstPrinter::printCPol(const MCInst *MI, unsigned OpNo,
     if (Imm & CPol::SCAL)
       O << " scale_offset";
 
-    printTH(MI, TH, Scope, O);
+    printTH(MI, TH, Scope, STI, O);
     printScope(Scope, O);
 
     if (Imm & CPol::NV)
@@ -203,8 +203,31 @@ void AMDGPUInstPrinter::printCPol(const MCInst *MI, unsigned OpNo,
     O << " /* unexpected cache policy bit */";
 }
 
-static StringRef getVmemPrefetchTHName(int64_t TH) {
+static StringRef getVmemPrefetchTHName(int64_t TH, bool Has512B) {
   using namespace AMDGPU::CPol;
+
+  if (Has512B) {
+    switch (TH) {
+    case PREFETCH_RT_SPEC_256B:
+      return "RT_SPEC_256B";
+    case PREFETCH_RT_NONSPEC_256B:
+      return "RT_NONSPEC_256B";
+    case PREFETCH_HT_SPEC_256B:
+      return "HT_SPEC_256B";
+    case PREFETCH_HT_NONSPEC_256B:
+      return "HT_NONSPEC_256B";
+    case PREFETCH_RT_SPEC_512B:
+      return "RT_SPEC_512B";
+    case PREFETCH_RT_NONSPEC_512B:
+      return "RT_NONSPEC_512B";
+    case PREFETCH_HT_SPEC_512B:
+      return "HT_SPEC_512B";
+    case PREFETCH_HT_NONSPEC_512B:
+      return "HT_NONSPEC_512B";
+    default:
+      return "";
+    }
+  }
 
   switch (TH) {
   case PREFETCH_RT_SPEC:
@@ -227,7 +250,7 @@ static StringRef getVmemPrefetchTHName(int64_t TH) {
 }
 
 void AMDGPUInstPrinter::printTH(const MCInst *MI, int64_t TH, int64_t Scope,
-                                raw_ostream &O) {
+                                const MCSubtargetInfo &STI, raw_ostream &O) {
   // For th = 0 do not print this field
   if (TH == 0)
     return;
@@ -240,7 +263,8 @@ void AMDGPUInstPrinter::printTH(const MCInst *MI, int64_t TH, int64_t Scope,
   O << " th:";
 
   if (AMDGPU::isVmemPrefetch(Opcode)) {
-    StringRef Name = getVmemPrefetchTHName(TH);
+    StringRef Name = getVmemPrefetchTHName(
+        TH, STI.hasFeature(AMDGPU::FeatureVMEMPrefetch512B));
     if (Name.empty())
       O << formatHex(TH);
     else
@@ -1648,34 +1672,6 @@ void AMDGPUInstPrinter::printGPRIdxMode(const MCInst *MI, unsigned OpNo,
     }
     O << ')';
   }
-}
-
-void AMDGPUInstPrinter::printMemOperand(const MCInst *MI, unsigned OpNo,
-                                        const MCSubtargetInfo &STI,
-                                        raw_ostream &O) {
-  printRegularOperand(MI, OpNo, STI, O);
-  O  << ", ";
-  printRegularOperand(MI, OpNo + 1, STI, O);
-}
-
-void AMDGPUInstPrinter::printIfSet(const MCInst *MI, unsigned OpNo,
-                                   raw_ostream &O, StringRef Asm,
-                                   StringRef Default) {
-  const MCOperand &Op = MI->getOperand(OpNo);
-  assert(Op.isImm());
-  if (Op.getImm() == 1) {
-    O << Asm;
-  } else {
-    O << Default;
-  }
-}
-
-void AMDGPUInstPrinter::printIfSet(const MCInst *MI, unsigned OpNo,
-                                   raw_ostream &O, char Asm) {
-  const MCOperand &Op = MI->getOperand(OpNo);
-  assert(Op.isImm());
-  if (Op.getImm() == 1)
-    O << Asm;
 }
 
 void AMDGPUInstPrinter::printOModSI(const MCInst *MI, unsigned OpNo,

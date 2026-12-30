@@ -372,8 +372,12 @@ void LLVMContext::setOptPassGate(OptPassGate& OPG) {
   pImpl->setOptPassGate(OPG);
 }
 
+DebugCounters &LLVMContext::getDebugCounters() {
+  return pImpl->DebugCounterInstance;
+}
+
 void LLVMContext::setLibraryOptions(const cl::LibraryOptionsContext &O) {
-  pImpl->LibraryOptions.assign(O);
+  pImpl->setLibraryOptions(O);
 }
 
 const cl::LibraryOptionsContext &LLVMContext::getLibraryOptions() const {

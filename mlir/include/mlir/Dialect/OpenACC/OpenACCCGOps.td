@@ -751,7 +751,9 @@ def OpenACC_ComputeRegionOp
 //===----------------------------------------------------------------------===//
 
 def OpenACC_PredicateRegionOp
-    : OpenACC_Op<"predicate_region", [RecursiveMemoryEffects, NoTerminator]> {
+    : OpenACC_Op<"predicate_region",
+                 [RecursiveMemoryEffects,
+                  SingleBlockImplicitTerminator<"YieldOp">]> {
   let summary = "Groups operations at intermediate loop-nest points";
   let description = [{
     Groups statements within an `acc.compute_region` that sit at an
@@ -760,6 +762,10 @@ def OpenACC_PredicateRegionOp
     scope differs from that of surrounding partitioned loops, so predication
     and synchronization can be applied correctly during lowering. Corresponds
     to OpenACC single or redundant execution at nest transitions.
+
+    The region may optionally yield SSA values via `acc.yield`. A yielded value
+    is produced by single-mode execution inside the region and made available
+    afterward to all threads that did not execute the region.
 
     Example:
     ```mlir
@@ -796,8 +802,14 @@ def OpenACC_PredicateRegionOp
     } <{origin = "acc.parallel"}>
     ```
   }];
-  let regions = (region AnyRegion:$region);
-  let assemblyFormat = "$region attr-dict";
+  let results = (outs Variadic<AnyType>:$results);
+  let regions = (region SizedRegion<1>:$region);
+  let builders = [
+    OpBuilder<(ins), [{
+      build($_builder, $_state, TypeRange{});
+    }]>
+  ];
+  let assemblyFormat = "(`->` `(` type($results)^ `)`)? $region attr-dict";
   let hasVerifier = 1;
 }
 
