@@ -98,8 +98,9 @@ private:
   template <typename T>
   using SplitAndOpcFunc =
       std::function<std::optional<OpcodePair>(T, unsigned, T &, T &)>;
-  using BuildMIFunc = std::function<void(MachineInstr &, OpcodePair, unsigned,
-                                         unsigned, Register, Register)>;
+  using BuildMIFunc =
+      std::function<void(MachineInstr &, OpcodePair, unsigned, unsigned,
+                         const MachineOperand &, Register, Register)>;
 
   /// For instructions where an immediate operand could be split into two
   /// separate immediate instructions, use the splitTwoPartImm two handle the
@@ -279,11 +280,12 @@ bool AArch64MIPeepholeOptImpl::trySplitLogicalImm(unsigned Opc,
         return std::nullopt;
       },
       [&TII = TII](MachineInstr &MI, OpcodePair Opcode, unsigned Imm0,
-                   unsigned Imm1, Register NewTmpReg, Register NewDstReg) {
+                   unsigned Imm1, const MachineOperand &SrcMO,
+                   Register NewTmpReg, Register NewDstReg) {
         DebugLoc DL = MI.getDebugLoc();
         MachineBasicBlock *MBB = MI.getParent();
         BuildMI(*MBB, MI, DL, TII->get(Opcode.first), NewTmpReg)
-            .add(MI.getOperand(1))
+            .add(SrcMO)
             .addImm(Imm0);
         BuildMI(*MBB, MI, DL, TII->get(Opcode.second), NewDstReg)
             .addReg(NewTmpReg)
@@ -524,11 +526,12 @@ bool AArch64MIPeepholeOptImpl::visitADDSUB(unsigned PosOpc, unsigned NegOpc,
         return std::nullopt;
       },
       [&TII = TII](MachineInstr &MI, OpcodePair Opcode, unsigned Imm0,
-                   unsigned Imm1, Register NewTmpReg, Register NewDstReg) {
+                   unsigned Imm1, const MachineOperand &SrcMO,
+                   Register NewTmpReg, Register NewDstReg) {
         DebugLoc DL = MI.getDebugLoc();
         MachineBasicBlock *MBB = MI.getParent();
         BuildMI(*MBB, MI, DL, TII->get(Opcode.first), NewTmpReg)
-            .add(MI.getOperand(1))
+            .add(SrcMO)
             .addImm(Imm0)
             .addImm(12);
         BuildMI(*MBB, MI, DL, TII->get(Opcode.second), NewDstReg)
@@ -572,11 +575,12 @@ bool AArch64MIPeepholeOptImpl::visitADDSSUBS(OpcodePair PosOpcs,
         return OP;
       },
       [&TII = TII](MachineInstr &MI, OpcodePair Opcode, unsigned Imm0,
-                   unsigned Imm1, Register NewTmpReg, Register NewDstReg) {
+                   unsigned Imm1, const MachineOperand &SrcMO,
+                   Register NewTmpReg, Register NewDstReg) {
         DebugLoc DL = MI.getDebugLoc();
         MachineBasicBlock *MBB = MI.getParent();
         BuildMI(*MBB, MI, DL, TII->get(Opcode.first), NewTmpReg)
-            .add(MI.getOperand(1))
+            .add(SrcMO)
             .addImm(Imm0)
             .addImm(12);
         BuildMI(*MBB, MI, DL, TII->get(Opcode.second), NewDstReg)
@@ -675,9 +679,10 @@ bool AArch64MIPeepholeOptImpl::splitTwoPartImm(MachineInstr &MI,
 
   // Get old registers destinations and new register destinations
   Register DstReg = MI.getOperand(0).getReg();
-  Register SrcReg = MI.getOperand(1).getReg();
+  const MachineOperand &SrcMO = MI.getOperand(1);
+  Register SrcReg = SrcMO.getReg();
   const TargetRegisterClass *SrcRC = FirstInstrOperandRC;
-  if (unsigned SubReg = MI.getOperand(1).getSubReg()) {
+  if (unsigned SubReg = SrcMO.getSubReg()) {
     SrcRC = TRI->getMatchingSuperRegClass(MRI->getRegClass(SrcReg),
                                           FirstInstrOperandRC, SubReg);
     if (!SrcRC)
@@ -698,7 +703,7 @@ bool AArch64MIPeepholeOptImpl::splitTwoPartImm(MachineInstr &MI,
     MRI->constrainRegClass(NewDstReg, MRI->getRegClass(DstReg));
 
   // Call the delegating operation to build the instruction
-  BuildInstr(MI, Opcode, Imm0, Imm1, NewTmpReg, NewDstReg);
+  BuildInstr(MI, Opcode, Imm0, Imm1, SrcMO, NewTmpReg, NewDstReg);
 
   // replaceRegWith changes MI's definition register. Keep it for SSA form until
   // deleting MI. Only if we made a new destination register.
