@@ -666,7 +666,7 @@ TEST(WalkAST, ObjCMessageExprInheritedClassMethod) {
 
 TEST(WalkAST, ObjCMessageExprCategoryMethod) {
   testWalk(R"objc(
-    @interface $implicit^MyClass
+    @interface MyClass
     @end
     @interface $explicit^MyClass (MyCategory)
     - (void)categoryMethod;
@@ -675,6 +675,82 @@ TEST(WalkAST, ObjCMessageExprCategoryMethod) {
            R"objc(
     void test(MyClass *obj) {
       [obj ^categoryMethod];
+    }
+  )objc",
+           {"-x", "objective-c"});
+}
+
+TEST(WalkAST, ObjCMessageExprInheritedCategoryMethod) {
+  testWalk(R"objc(
+    @interface BaseClass
+    @end
+    @interface $explicit^BaseClass (BaseCategory)
+    - (void)categoryMethod;
+    @end
+    @interface $implicit^DerivedClass : BaseClass
+    @end
+  )objc",
+           R"objc(
+    void test(DerivedClass *obj) {
+      [obj ^categoryMethod];
+    }
+  )objc",
+           {"-x", "objective-c"});
+}
+
+TEST(WalkAST, ObjCMessageExprSuperCategoryMethod) {
+  testWalk(R"objc(
+    @interface ParentClass
+    @end
+    @interface $explicit^ParentClass (ParentCategory)
+    - (void)categoryMethod;
+    @end
+    @interface MyClass : ParentClass
+    @end
+  )objc",
+           R"objc(
+    @implementation MyClass
+    - (void)testSummary {
+      [super ^categoryMethod];
+    }
+    @end
+  )objc",
+           {"-x", "objective-c"});
+}
+
+TEST(WalkAST, ObjCMessageExprCategoryProtocolMethod) {
+  testWalk(R"objc(
+    @protocol MyProtocol
+    - (void)protocolMethod;
+    @end
+    @interface MyClass
+    @end
+    @interface $explicit^MyClass (MyCategory) <MyProtocol>
+    @end
+  )objc",
+           R"objc(
+    void test(MyClass *obj) {
+      [obj ^protocolMethod];
+    }
+  )objc",
+           {"-x", "objective-c"});
+}
+
+TEST(WalkAST, ObjCMessageExprSuperclassProtocolBeforeDerivedCategory) {
+  testWalk(R"objc(
+    @protocol MyProtocol
+    - (void)protocolMethod;
+    @end
+    @interface BaseClass <MyProtocol>
+    @end
+    @interface $implicit^DerivedClass : BaseClass
+    @end
+    @interface DerivedClass (MyCategory) <MyProtocol>
+    @end
+  )objc",
+           R"objc(
+    void test(DerivedClass *obj) {
+      [obj ^protocolMethod];
     }
   )objc",
            {"-x", "objective-c"});
@@ -712,7 +788,7 @@ TEST(WalkAST, ObjCMessageExprSelectorLocNestedProtocol) {
 
 TEST(WalkAST, ObjCMessageExprSelectorLocMultipleProtocol) {
   testWalk(R"objc(
-    @protocol $implicit^FirstProtocol
+    @protocol FirstProtocol
     @end
     @protocol $implicit^SecondProtocol
     - (void)doSomething;
@@ -726,10 +802,24 @@ TEST(WalkAST, ObjCMessageExprSelectorLocMultipleProtocol) {
            {"-x", "objective-c"});
 }
 
-TEST(WalkAST, ObjCMessageExprSelectorLocUntypedId) {
+TEST(WalkAST, ObjCMessageExprInterfaceSelectorLocUntypedId) {
+  testWalk(R"objc(
+    @interface MyClass
+    $ambiguous^- (void)doSomething;
+    @end
+  )objc",
+           R"objc(
+    void test(id obj) {
+      [obj ^doSomething];
+    }
+  )objc",
+           {"-x", "objective-c"});
+}
+
+TEST(WalkAST, ObjCMessageExprProtocolSelectorLocUntypedId) {
   testWalk(R"objc(
     @protocol MyProtocol
-    $explicit^- (void)doSomething;
+    $ambiguous^- (void)doSomething;
     @end
   )objc",
            R"objc(
@@ -746,24 +836,6 @@ TEST(WalkAST, ObjCMessageExprClassConformsToProtocol) {
     - (void)doSomething;
     @end
     @interface $implicit^MyClass <MyProtocol>
-    @end
-  )objc",
-           R"objc(
-    void test(MyClass *obj) {
-      [obj ^doSomething];
-    }
-  )objc",
-           {"-x", "objective-c"});
-}
-
-TEST(WalkAST, ObjCMessageExprCategoryConformsToProtocol) {
-  testWalk(R"objc(
-    @protocol MyProtocol
-    $explicit^- (void)doSomething;
-    @end
-    @interface $implicit^MyClass
-    @end
-    @interface MyClass (Cat) <MyProtocol>
     @end
   )objc",
            R"objc(
@@ -806,10 +878,141 @@ TEST(WalkAST, ObjCMessageExprClassReceiver) {
            {"-x", "objective-c"});
 }
 
+TEST(WalkAST, ObjCMessageExprClassReceiverMessage) {
+  testWalk(R"objc(
+    @interface $implicit^MyClass
+    + (void)classMethod;
+    @end
+  )objc",
+           R"objc(
+    void test() {
+      [MyClass ^classMethod];
+    }
+  )objc",
+           {"-x", "objective-c"});
+}
+
+TEST(WalkAST, ObjCMessageExprClassCategoryReceiver) {
+  testWalk(R"objc(
+    @interface MyClass
+    @end
+    @interface $explicit^MyClass (MyCategory)
+    + (void)classCategoryMethod;
+    @end
+  )objc",
+           R"objc(
+    void test() {
+      [^MyClass classCategoryMethod];
+    }
+  )objc",
+           {"-x", "objective-c"});
+}
+
+TEST(WalkAST, ObjCMessageExprTypedefClassReceiver) {
+  testWalk(R"objc(
+    @interface MyClass
+    + (void)classMethod;
+    @end
+    typedef MyClass $explicit^MyAlias;
+  )objc",
+           R"objc(
+    void test() {
+      [^MyAlias classMethod];
+    }
+  )objc",
+           {"-x", "objective-c"});
+}
+
+TEST(WalkAST, ObjCMessageExprTypedefClassCategoryReceiver) {
+  testWalk(R"objc(
+    @interface MyClass
+    @end
+    @interface MyClass (MyCategory)
+    + (void)classCategoryMethod;
+    @end
+    typedef MyClass $explicit^MyAlias;
+  )objc",
+           R"objc(
+    void test() {
+      [^MyAlias classCategoryMethod];
+    }
+  )objc",
+           {"-x", "objective-c"});
+}
+
+TEST(WalkAST, ObjCPropertyRefExprImplicitCompoundAssign) {
+  testWalk(R"objc(
+    @interface MyClass
+    @end
+    @interface $explicit^MyClass (GetterCat)
+    - (int)foo;
+    @end
+    @interface $explicit^MyClass (SetterCat)
+    - (void)setFoo:(int)val;
+    @end
+  )objc",
+           R"objc(
+    void test(MyClass *obj) {
+      obj.^foo += 1;
+    }
+  )objc",
+           {"-x", "objective-c"});
+}
+
+TEST(WalkAST, ObjCMessageExprClassCategoryReceiverInherited) {
+  testWalk(R"objc(
+    @interface BaseClass
+    @end
+    @interface BaseClass (MyCategory)
+    + (void)classCategoryMethod;
+    @end
+    @interface $explicit^DerivedClass : BaseClass
+    @end
+  )objc",
+           R"objc(
+    void test() {
+      [^DerivedClass classCategoryMethod];
+    }
+  )objc",
+           {"-x", "objective-c"});
+
+  testWalk(R"objc(
+    @interface BaseClass
+    @end
+    @interface $explicit^BaseClass (MyCategory)
+    + (void)classCategoryMethod;
+    @end
+    @interface $implicit^DerivedClass : BaseClass
+    @end
+  )objc",
+           R"objc(
+    void test() {
+      [DerivedClass ^classCategoryMethod];
+    }
+  )objc",
+           {"-x", "objective-c"});
+}
+
+TEST(WalkAST, ObjCMessageExprClassCategoryReceiverMessage) {
+  testWalk(R"objc(
+    @interface MyClass
+    @end
+    @interface $explicit^MyClass (MyCategory)
+    + (void)classCategoryMethod;
+    @end
+  )objc",
+           R"objc(
+    void test() {
+      [MyClass ^classCategoryMethod];
+    }
+  )objc",
+           {"-x", "objective-c"});
+}
+
 TEST(WalkAST, ObjCPropertyRefExprExplicit) {
   testWalk(R"objc(
     @interface $implicit^MyClass
-    @property(nonatomic) int foo;
+    @property int foo;
     @end
   )objc",
            R"objc(
@@ -820,10 +1023,24 @@ TEST(WalkAST, ObjCPropertyRefExprExplicit) {
            {"-x", "objective-c"});
 }
 
+TEST(WalkAST, ObjCPropertyRefExprSetter) {
+  testWalk(R"objc(
+    @interface $implicit^MyClass
+    @property int foo;
+    @end
+  )objc",
+           R"objc(
+    void test(MyClass *obj) {
+      obj.^foo = 1;
+    }
+  )objc",
+           {"-x", "objective-c"});
+}
+
 TEST(WalkAST, ObjCPropertyRefExprInherited) {
   testWalk(R"objc(
     @interface BaseClass
-    @property(nonatomic) int foo;
+    @property int foo;
     @end
     @interface $implicit^DerivedClass : BaseClass
     @end
@@ -838,10 +1055,10 @@ TEST(WalkAST, ObjCPropertyRefExprInherited) {
 
 TEST(WalkAST, ObjCPropertyRefExprCategory) {
   testWalk(R"objc(
-    @interface $implicit^MyClass
+    @interface MyClass
     @end
     @interface $explicit^MyClass (MyCategory)
-    @property(nonatomic) int foo;
+    @property int foo;
     @end
   )objc",
            R"objc(
@@ -880,24 +1097,10 @@ TEST(WalkAST, ObjCPropertyRefExprImplicitSetter) {
            {"-x", "objective-c"});
 }
 
-TEST(WalkAST, ObjCPropertyRefExprExplicitSetter) {
-  testWalk(R"objc(
-    @interface $implicit^MyClass
-    @property(nonatomic) int foo;
-    @end
-  )objc",
-           R"objc(
-    void test(MyClass *obj) {
-      obj.^foo = 42;
-    }
-  )objc",
-           {"-x", "objective-c"});
-}
-
 TEST(WalkAST, ObjCPropertyRefExprDesugaredSetter) {
   testWalk(R"objc(
     @interface $implicit^MyClass
-    @property(nonatomic) int foo;
+    @property int foo;
     @end
   )objc",
            R"objc(
@@ -911,7 +1114,7 @@ TEST(WalkAST, ObjCPropertyRefExprDesugaredSetter) {
 TEST(WalkAST, ObjCPropertyRefExprDesugaredGetter) {
   testWalk(R"objc(
     @interface $implicit^MyClass
-    @property(nonatomic) int foo;
+    @property int foo;
     @end
   )objc",
            R"objc(
@@ -950,10 +1153,119 @@ TEST(WalkAST, ObjCPropertyRefExprDesugaredClassGetter) {
            {"-x", "objective-c"});
 }
 
+TEST(WalkAST, ObjCPropertyRefExprCustomGetter) {
+  testWalk(R"objc(
+    @interface $implicit^MyClass
+    @property(getter=isFoo) int foo;
+    @end
+  )objc",
+           R"objc(
+    void test(MyClass *obj) {
+      int x = [obj ^isFoo];
+    }
+  )objc",
+           {"-x", "objective-c"});
+}
+
+TEST(WalkAST, ObjCPropertyRefExprCustomSetter) {
+  testWalk(R"objc(
+    @interface $implicit^MyClass
+    @property(setter=setTheFoo:) int foo;
+    @end
+  )objc",
+           R"objc(
+    void test(MyClass *obj) {
+      [obj ^setTheFoo:42];
+    }
+  )objc",
+           {"-x", "objective-c"});
+}
+
+TEST(WalkAST, ObjCPropertyRefExprImplicitClassCategoryPropGetter) {
+  testWalk(R"objc(
+    @interface MyClass
+    @end
+    @interface $explicit^MyClass (MyCategory)
+    + (int)foo;
+    @end
+  )objc",
+           R"objc(
+    void test() {
+      int x = MyClass.^foo;
+    }
+  )objc",
+           {"-x", "objective-c"});
+}
+
+TEST(WalkAST, ObjCPropertyRefExprImplicitClassCategoryPropSetter) {
+  testWalk(R"objc(
+    @interface MyClass
+    @end
+    @interface $explicit^MyClass (MyCategory)
+    + (void)setFoo:(int)val;
+    @end
+  )objc",
+           R"objc(
+    void test() {
+      MyClass.^foo = 42;
+    }
+  )objc",
+           {"-x", "objective-c"});
+}
+
+TEST(WalkAST, ObjCPropertyRefExprImplicitInstanceCategoryGetter) {
+  testWalk(R"objc(
+    @interface MyClass
+    @end
+    @interface $explicit^MyClass (MyCategory)
+    - (int)foo;
+    @end
+  )objc",
+           R"objc(
+    void test(MyClass *obj) {
+      int x = obj.^foo;
+    }
+  )objc",
+           {"-x", "objective-c"});
+}
+
+TEST(WalkAST, ObjCPropertyRefExprImplicitInstanceCategorySetter) {
+  testWalk(R"objc(
+    @interface MyClass
+    @end
+    @interface $explicit^MyClass (MyCategory)
+    - (void)setFoo:(int)val;
+    @end
+  )objc",
+           R"objc(
+    void test(MyClass *obj) {
+      obj.^foo = 42;
+    }
+  )objc",
+           {"-x", "objective-c"});
+}
+
+TEST(WalkAST, ObjCPropertyRefExprSplitClassAndCategorySetter) {
+  testWalk(R"objc(
+    @interface MyClass
+    @property(readonly) int foo;
+    @end
+    @interface $explicit^MyClass (MyCategory)
+    - (void)setFoo:(int)val;
+    @end
+  )objc",
+           R"objc(
+    void test(MyClass *obj) {
+      obj.^foo = 42;
+    }
+  )objc",
+           {"-x", "objective-c"});
+}
+
 TEST(WalkAST, ObjCPropertyRefExprProtocol) {
   testWalk(R"objc(
     @protocol $implicit^MyProtocol
-    @property(nonatomic) int foo;
+    @property int foo;
     @end
   )objc",
            R"objc(
@@ -967,7 +1279,7 @@ TEST(WalkAST, ObjCPropertyRefExprProtocol) {
 TEST(WalkAST, ObjCPropertyRefExprNestedProtocol) {
   testWalk(R"objc(
     @protocol FirstProtocol
-    @property(nonatomic) int foo;
+    @property int foo;
     @end
     @protocol $implicit^SecondProtocol <FirstProtocol>
     @end
@@ -982,10 +1294,10 @@ TEST(WalkAST, ObjCPropertyRefExprNestedProtocol) {
 
 TEST(WalkAST, ObjCPropertyRefExprMultipleProtocol) {
   testWalk(R"objc(
-    @protocol $implicit^FirstProtocol
+    @protocol FirstProtocol
     @end
     @protocol $implicit^SecondProtocol
-    @property(nonatomic) int foo;
+    @property int foo;
     @end
   )objc",
            R"objc(
@@ -998,7 +1310,7 @@ TEST(WalkAST, ObjCPropertyRefExprMultipleProtocol) {
 
 TEST(WalkAST, ObjCPropertyRefExprClassReceiver) {
   testWalk(R"objc(
-    @interface MyClass
+    @interface $implicit^MyClass
     @property(class, nonatomic) int foo;
     @end
   )objc",
@@ -1026,8 +1338,8 @@ TEST(WalkAST, ObjCPropertyRefExprClassReceiverInterface) {
 
 TEST(WalkAST, ObjCPropertyRefExprSuperReceiver) {
   testWalk(R"objc(
-    @interface $implicit^ParentClass
-    @property(nonatomic) int $explicit^foo;
+    @interface ParentClass
+    @property int foo;
     @end
     @interface MyClass : ParentClass
     @end
@@ -1045,9 +1357,9 @@ TEST(WalkAST, ObjCPropertyRefExprSuperReceiver) {
 TEST(WalkAST, ObjCPropertyRefExprSuperInherited) {
   testWalk(R"objc(
     @interface GrandParentClass
-    @property(nonatomic) int $explicit^foo;
+    @property int foo;
     @end
-    @interface $implicit^ParentClass : GrandParentClass
+    @interface ParentClass : GrandParentClass
     @end
     @interface MyClass : ParentClass
     @end
@@ -1064,8 +1376,8 @@ TEST(WalkAST, ObjCPropertyRefExprSuperInherited) {
 
 TEST(WalkAST, ObjCPropertyRefExprClassSuperReceiver) {
   testWalk(R"objc(
-    @interface $implicit^ParentClass
-    @property(class, nonatomic) int $explicit^foo;
+    @interface ParentClass
+    @property(class, nonatomic) int foo;
     @end
     @interface MyClass : ParentClass
     @end
@@ -1082,8 +1394,8 @@ TEST(WalkAST, ObjCPropertyRefExprClassSuperReceiver) {
 
 TEST(WalkAST, ObjCPropertyRefExprClassSuperSetter) {
   testWalk(R"objc(
-    @interface $implicit^ParentClass
-    @property(class, nonatomic) int $explicit^foo;
+    @interface ParentClass
+    @property(class, nonatomic) int foo;
     @end
     @interface MyClass : ParentClass
     @end
@@ -1101,9 +1413,9 @@ TEST(WalkAST, ObjCPropertyRefExprClassSuperSetter) {
 TEST(WalkAST, ObjCPropertyRefExprClassSuperProtocolReceiver) {
   testWalk(R"objc(
     @protocol MyProtocol
-    @property(class) int $explicit^foo;
+    @property(class) int foo;
     @end
-    @interface $implicit^ParentClass <MyProtocol>
+    @interface ParentClass <MyProtocol>
     @end
     @interface MyClass : ParentClass
     @end
@@ -1123,9 +1435,9 @@ TEST(WalkAST, ObjCPropertyRefExprSuperMultipleProtocolReceiver) {
     @protocol FirstProtocol
     @end
     @protocol SecondProtocol
-    @property(nonatomic) int $explicit^foo;
+    @property int foo;
     @end
-    @interface $implicit^ParentClass <FirstProtocol, SecondProtocol>
+    @interface ParentClass <FirstProtocol, SecondProtocol>
     @end
     @interface MyClass : ParentClass
     @end
@@ -1143,11 +1455,11 @@ TEST(WalkAST, ObjCPropertyRefExprSuperMultipleProtocolReceiver) {
 TEST(WalkAST, ObjCPropertyRefExprSuperNestedProtocolReceiver) {
   testWalk(R"objc(
     @protocol FirstProtocol
-    @property(nonatomic) int $explicit^foo;
+    @property int foo;
     @end
     @protocol SecondProtocol <FirstProtocol>
     @end
-    @interface $implicit^ParentClass <SecondProtocol>
+    @interface ParentClass <SecondProtocol>
     @end
     @interface MyClass : ParentClass
     @end
@@ -1682,34 +1994,6 @@ TEST(WalkAST, ObjCSelectorExprMultiColon) {
            R"objc(
     void test() {
       SEL s = @selector(^doA:withB:);
-    }
-  )objc",
-           {"-x", "objective-c"});
-}
-
-TEST(WalkAST, ObjCPropertyRefExprCustomGetter) {
-  testWalk(R"objc(
-    @interface $implicit^MyClass
-    @property(getter=isFoo, setter=setTheFoo:, nonatomic) int foo;
-    @end
-  )objc",
-           R"objc(
-    void test(MyClass *obj) {
-      int x = obj.^foo;
-    }
-  )objc",
-           {"-x", "objective-c"});
-}
-
-TEST(WalkAST, ObjCPropertyRefExprCustomSetter) {
-  testWalk(R"objc(
-    @interface $implicit^MyClass
-    @property(getter=isFoo, setter=setTheFoo:, nonatomic) int foo;
-    @end
-  )objc",
-           R"objc(
-    void test(MyClass *obj) {
-      obj.^foo = 42;
     }
   )objc",
            {"-x", "objective-c"});

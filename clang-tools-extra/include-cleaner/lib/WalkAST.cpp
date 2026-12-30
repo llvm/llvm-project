@@ -486,21 +486,46 @@ public:
     return true;
   }
 
-  /// Determines whether a protocol is already covered by the receiver's type,
-  /// either through adopted protocol qualifiers (e.g. `id<Proto>` or an
-  /// inheriting sub-protocol) or through class conformance on the receiver
-  /// interface (e.g. `MyClass <Proto>`).
-  bool isProtocolCoveredByReceiver(ObjCProtocolDecl *Proto,
-                                   const ObjCObjectPointerType *ObjCPtr,
-                                   ObjCInterfaceDecl *IFace) {
+  /// Determines whether a protocol is covered by the receiver's type,
+  /// reporting the appropriate protocol, category, or interface reference.
+  void reportProtocolCoverage(SourceLocation Loc, NamedDecl *Member,
+                              ObjCProtocolDecl *Proto,
+                              const ObjCObjectPointerType *ObjCPtr,
+                              ObjCInterfaceDecl *IFace, bool IsSuperReceiver) {
+    ASTContext &Ctx = Proto->getASTContext();
     if (ObjCPtr) {
-      ASTContext &Ctx = Proto->getASTContext();
-      for (auto *ReceiverProto : ObjCPtr->quals())
-        if (Ctx.ProtocolCompatibleWithProtocol(Proto, ReceiverProto))
-          return true;
+      for (auto *ReceiverProto : ObjCPtr->quals()) {
+        if (Ctx.ProtocolCompatibleWithProtocol(Proto, ReceiverProto)) {
+          // Covered by protocol qualifier on receiver (e.g. id<Proto>).
+          report(Loc, ReceiverProto, RefType::Implicit);
+          return;
+        }
+      }
     }
-    return IFace &&
-           IFace->ClassImplementsProtocol(Proto, /*lookupCategory=*/false);
+    if (IFace &&
+        IFace->ClassImplementsProtocol(Proto, /*lookupCategory=*/false)) {
+      // Covered by receiver interface/superclass (e.g. MyClass<Proto>).
+      if (!IsSuperReceiver)
+        report(Loc, IFace, RefType::Implicit);
+      return;
+    }
+    for (ObjCInterfaceDecl *Current = IFace; Current != nullptr;
+         Current = Current->getSuperClass()) {
+      for (auto *Cat : Current->visible_categories()) {
+        for (auto *PI : Cat->protocols()) {
+          if (Ctx.ProtocolCompatibleWithProtocol(Proto, PI)) {
+            // Covered by Category on receiver (e.g. MyClass (Cat) <Proto>).
+            // Need to report the category for inclusion.
+            report(Loc, Cat);
+            if (!IsSuperReceiver && Current != IFace)
+              report(Loc, IFace, RefType::Implicit);
+            return;
+          }
+        }
+      }
+    }
+    // Protocol is NOT covered by receiver type (e.g. untyped `id`).
+    report(Loc, Member, RefType::Ambiguous);
   }
 
   void reportMemberDecl(SourceLocation Loc, NamedDecl *Member,
@@ -510,27 +535,68 @@ public:
     if (!Member)
       return;
     auto *DC = Member->getDeclContext();
-    if (auto *Cat = dyn_cast<ObjCCategoryDecl>(DC)) {
-      // Category members (methods, properties, accessors) must be reported so
-      // the category's header is included.
+    if (auto *Proto = dyn_cast<ObjCProtocolDecl>(DC)) {
+      reportProtocolCoverage(Loc, Member, Proto, ObjCPtr, ReceiverIFace,
+                             IsSuperReceiver);
+      return;
+    } else if (auto *Cat = dyn_cast<ObjCCategoryDecl>(DC)) {
       report(Loc, Cat);
-    } else if (auto *Proto = dyn_cast<ObjCProtocolDecl>(DC)) {
-      // Report the protocol member unless the receiver's type already covers
-      // conformance to this protocol.
-      if (IsSuperReceiver ||
-          !isProtocolCoveredByReceiver(Proto, ObjCPtr, ReceiverIFace))
-        report(Loc, Member);
-    } else if (auto *IFace = dyn_cast<ObjCInterfaceDecl>(DC)) {
+      if (!IsSuperReceiver && ReceiverIFace &&
+          !declaresSameEntity(Cat->getClassInterface(), ReceiverIFace))
+        report(Loc, ReceiverIFace, RefType::Implicit);
+      return;
+    }
+    if (IsSuperReceiver)
+      return;
+    if (auto *IFace = dyn_cast<ObjCInterfaceDecl>(DC)) {
       // If the member is declared on the receiver's interface or an inherited
       // superclass, the receiver's header already provides it.
-      // Report the member explicitly only if there is no receiver interface,
-      // the interface is not an ancestor, or super is used.
-      if (!ReceiverIFace || !IFace->isSuperClassOf(ReceiverIFace) ||
-          IsSuperReceiver)
+      // Report the member explicitly only if there is no receiver interface or
+      // the interface is not an ancestor.
+      if (!ReceiverIFace)
+        report(Loc, Member, RefType::Ambiguous);
+      else if (!IFace->isSuperClassOf(ReceiverIFace))
         report(Loc, Member);
     } else {
-      report(Loc, Member);
+      report(Loc, Member,
+             ReceiverIFace ? RefType::Explicit : RefType::Ambiguous);
     }
+    report(Loc, ReceiverIFace, RefType::Implicit);
+  }
+
+  ObjCCategoryDecl *getCategoryContext(NamedDecl *D) {
+    return D ? dyn_cast<ObjCCategoryDecl>(D->getDeclContext()) : nullptr;
+  }
+
+  ObjCCategoryDecl *getClassReceiverCategory(ObjCMessageExpr *E) {
+    if (E->getReceiverKind() != ObjCMessageExpr::Class)
+      return nullptr;
+    TypeSourceInfo *TInfo = E->getClassReceiverTypeInfo();
+    if (!TInfo || !TInfo->getTypeLoc().getAs<ObjCInterfaceTypeLoc>())
+      return nullptr;
+    ObjCCategoryDecl *Cat = getCategoryContext(E->getMethodDecl());
+    if (!Cat || !declaresSameEntity(Cat->getClassInterface(),
+                                    E->getReceiverInterface()))
+      return nullptr;
+    return Cat;
+  }
+
+  bool TraverseObjCMessageExpr(ObjCMessageExpr *E) {
+    if (getClassReceiverCategory(E)) {
+      // Avoids RecursiveASTVisitor's default behavior of unconditionally
+      // traversing the TypeLoc for the class receiver interface, which
+      // incorrectly reports the primary interface when a class method is
+      // provided by a category on that same class. Instead, let
+      // VisitObjCMessageExpr report the category explicitly.
+      if (!WalkUpFromObjCMessageExpr(E))
+        return false;
+      for (Stmt *SubStmt : E->children()) {
+        if (!TraverseStmt(SubStmt))
+          return false;
+      }
+      return true;
+    }
+    return RecursiveASTVisitor::TraverseObjCMessageExpr(E);
   }
 
   bool VisitObjCMessageExpr(ObjCMessageExpr *E) {
@@ -538,26 +604,14 @@ public:
     auto *Method = E->getMethodDecl();
     auto *ReceiverIFace = E->getReceiverInterface();
     const auto *ObjCPtr = E->getReceiverType()->getAs<ObjCObjectPointerType>();
-    auto ReceiverKind = E->getReceiverKind();
-    bool IsSuper = ReceiverKind == ObjCMessageExpr::SuperInstance ||
-                   ReceiverKind == ObjCMessageExpr::SuperClass;
 
-    reportMemberDecl(StartLoc, Method, ObjCPtr, ReceiverIFace, IsSuper);
+    bool IsSuperReceiver =
+        E->getReceiverKind() == ObjCMessageExpr::SuperClass ||
+        E->getReceiverKind() == ObjCMessageExpr::SuperInstance;
+    reportMemberDecl(StartLoc, Method, ObjCPtr, ReceiverIFace, IsSuperReceiver);
 
-    switch (ReceiverKind) {
-    case ObjCMessageExpr::Class:
-      report(E->getReceiverRange().getBegin(), ReceiverIFace);
-      break;
-    case ObjCMessageExpr::Instance:
-    case ObjCMessageExpr::SuperInstance:
-    case ObjCMessageExpr::SuperClass:
-      report(StartLoc, ReceiverIFace, RefType::Implicit);
-      if (ObjCPtr) {
-        for (auto *Proto : ObjCPtr->quals())
-          report(StartLoc, Proto, RefType::Implicit);
-      }
-      break;
-    }
+    if (ObjCCategoryDecl *Cat = getClassReceiverCategory(E))
+      report(E->getClassReceiverTypeInfo()->getTypeLoc().getBeginLoc(), Cat);
     return true;
   }
 
@@ -566,46 +620,106 @@ public:
     return true;
   }
 
-  bool VisitObjCPropertyRefExpr(ObjCPropertyRefExpr *E) {
-    ObjCInterfaceDecl *ReceiverIFace = nullptr;
-    const ObjCObjectPointerType *ObjCPtr = nullptr;
-    bool IsSuper = E->isSuperReceiver();
-    bool IsClass = E->isClassReceiver();
-    auto Loc = E->getLocation();
-    if (IsClass) {
-      ReceiverIFace = E->getClassReceiver();
-      report(E->getReceiverLocation(), ReceiverIFace);
-    } else if (IsSuper) {
-      QualType SuperType = E->getSuperReceiverType();
-      if (const auto *ObjCTy = SuperType->getAs<ObjCObjectType>()) {
-        ReceiverIFace = ObjCTy->getInterface();
-        report(Loc, ReceiverIFace, RefType::Implicit);
+  NamedDecl *getPropertyMember(ObjCPropertyRefExpr *E,
+                               ObjCInterfaceDecl *ReceiverIFace) {
+    if (E->isExplicitProperty()) {
+      ObjCPropertyDecl *Prop = E->getExplicitProperty();
+      // If invoking a setter on a property whose setter is provided in a
+      // different context (e.g. a readonly property extended by a category
+      // setter), target the setter method instead.
+      if (E->isMessagingSetter()) {
+        NamedDecl *Setter = Prop->getSetterMethodDecl();
+        if (!Setter && ReceiverIFace && !Prop->getSetterName().isNull())
+          Setter =
+              Prop->isClassProperty()
+                  ? ReceiverIFace->lookupClassMethod(Prop->getSetterName())
+                  : ReceiverIFace->lookupInstanceMethod(Prop->getSetterName());
+        if (Setter && Setter->getDeclContext() != Prop->getDeclContext())
+          return Setter;
       }
-    } else if (E->isObjectReceiver()) {
-      QualType BaseType = E->getBase()->getType();
-      ObjCPtr = BaseType->getAs<ObjCObjectPointerType>();
-      if (ObjCPtr) {
-        ReceiverIFace = ObjCPtr->getInterfaceDecl();
-        report(Loc, ObjCPtr->getInterfaceDecl(), RefType::Implicit);
-        for (auto *Proto : ObjCPtr->quals())
-          report(Loc, Proto, RefType::Implicit);
+      return Prop;
+    }
+    // Implicit property access (e.g. `obj.foo` calling `-foo` selector).
+    return E->isMessagingSetter() ? E->getImplicitPropertySetter()
+                                  : E->getImplicitPropertyGetter();
+  }
+
+  ObjCCategoryDecl *getClassReceiverCategory(ObjCPropertyRefExpr *E) {
+    if (!E->isClassReceiver())
+      return nullptr;
+    ObjCInterfaceDecl *ReceiverIFace = E->getClassReceiver();
+    ObjCCategoryDecl *Cat =
+        getCategoryContext(getPropertyMember(E, ReceiverIFace));
+    if (!Cat || !declaresSameEntity(Cat->getClassInterface(), ReceiverIFace))
+      return nullptr;
+    return Cat;
+  }
+
+  bool TraverseObjCPropertyRefExpr(ObjCPropertyRefExpr *E) {
+    if (getClassReceiverCategory(E)) {
+      // Avoids RecursiveASTVisitor's default behavior of synthesizing and
+      // traversing an artificial TypeLoc for the class receiver interface.
+      // The default traversal unconditionally reports the primary interface,
+      // which is incorrect when the property is declared in a category on
+      // that same class. Instead, let VisitObjCPropertyRefExpr report the
+      // category explicitly.
+      if (!WalkUpFromObjCPropertyRefExpr(E))
+        return false;
+      for (Stmt *SubStmt : E->children()) {
+        if (!TraverseStmt(SubStmt))
+          return false;
       }
+      return true;
+    }
+    return RecursiveASTVisitor::TraverseObjCPropertyRefExpr(E);
+  }
+
+  ObjCInterfaceDecl *getPropertyReceiverInterface(ObjCPropertyRefExpr *E) {
+    if (E->isClassReceiver())
+      return E->getClassReceiver();
+
+    if (E->isSuperReceiver()) {
+      QualType SuperTy = E->getSuperReceiverType();
+      if (const auto *ObjCPtr = SuperTy->getAs<ObjCObjectPointerType>())
+        return ObjCPtr->getInterfaceDecl();
+      if (const auto *ObjCTy = SuperTy->getAs<ObjCObjectType>())
+        return ObjCTy->getInterface();
+      return nullptr;
     }
 
-    NamedDecl *GetterDecl = nullptr;
-    NamedDecl *SetterDecl = nullptr;
+    if (const ObjCObjectPointerType *Ptr =
+            E->getBase()->getType()->getAs<ObjCObjectPointerType>())
+      return Ptr->getInterfaceDecl();
+
+    return nullptr;
+  }
+
+  bool VisitObjCPropertyRefExpr(ObjCPropertyRefExpr *E) {
+    ObjCInterfaceDecl *ReceiverIFace = getPropertyReceiverInterface(E);
+    const ObjCObjectPointerType *ObjCPtr =
+        E->isObjectReceiver()
+            ? E->getBase()->getType()->getAs<ObjCObjectPointerType>()
+            : nullptr;
+    auto Loc = E->getLocation();
     if (E->isExplicitProperty()) {
-      if (auto *Prop = E->getExplicitProperty()) {
-        reportMemberDecl(Loc, Prop, ObjCPtr, ReceiverIFace, IsSuper);
-        GetterDecl = Prop->getGetterMethodDecl();
-        SetterDecl = Prop->getSetterMethodDecl();
-      }
+      NamedDecl *Member = getPropertyMember(E, ReceiverIFace);
+      reportMemberDecl(Loc, Member, ObjCPtr, ReceiverIFace,
+                       E->isSuperReceiver());
+      if (E->isMessagingGetter() && Member != E->getExplicitProperty())
+        reportMemberDecl(Loc, E->getExplicitProperty(), ObjCPtr, ReceiverIFace,
+                         E->isSuperReceiver());
     } else {
-      GetterDecl = E->getImplicitPropertyGetter();
-      SetterDecl = E->getImplicitPropertySetter();
+      if (E->isMessagingGetter())
+        reportMemberDecl(Loc, E->getImplicitPropertyGetter(), ObjCPtr,
+                         ReceiverIFace, E->isSuperReceiver());
+      if (E->isMessagingSetter())
+        reportMemberDecl(Loc, E->getImplicitPropertySetter(), ObjCPtr,
+                         ReceiverIFace, E->isSuperReceiver());
     }
-    reportMemberDecl(Loc, GetterDecl, ObjCPtr, ReceiverIFace, IsSuper);
-    reportMemberDecl(Loc, SetterDecl, ObjCPtr, ReceiverIFace, IsSuper);
+
+    if (ObjCCategoryDecl *Cat = getClassReceiverCategory(E))
+      report(E->getReceiverLocation(), Cat);
+
     return true;
   }
 
