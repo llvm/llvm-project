@@ -40,6 +40,20 @@ func.func @mismatched_mxi8_array_size() -> !spirv.array<3 x mxi8> {
 
 // -----
 
+spirv.module Logical GLSL450 {
+  // expected-error @+1 {{explicit value type requires an i8 default value and mxi8 type}}
+  spirv.SpecConstant @invalid = 64 : i8 : f32
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+  // expected-error @+1 {{explicit value type requires an i8 default value and mxi8 type}}
+  spirv.SpecConstant @invalid = 64 : i16 : mxi8
+}
+
+// -----
+
 func.func @same_width(%base: i32, %offset: i32) -> f32 {
   // expected-error @+1 {{result components must be narrower than base components}}
   %0 = spirv.BitcastExtractEXT %base, %offset : i32, i32 to f32
@@ -60,6 +74,13 @@ func.func @signed_mxi8_constant() -> mxi8 {
   // expected-error @+1 {{does not match value type}}
   %0 = spirv.Constant 64 : si8 : mxi8
   return %0 : mxi8
+}
+
+// -----
+
+spirv.module Logical GLSL450 {
+  // expected-error @+1 {{explicit value type requires an i8 default value and mxi8 type}}
+  spirv.SpecConstant @unsigned_mxi8 = 64 : ui8 : mxi8
 }
 
 // -----
