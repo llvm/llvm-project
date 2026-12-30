@@ -172,8 +172,9 @@ TEST_F(LlvmLibcRootnf16Test, Overflow) {
 
 // The result is extremely close to 1, but never equal to it.
 TEST_F(LlvmLibcRootnf16Test, HugeN) {
-  constexpr float16 ABOVE_ONE = cast<float16>(0x1.004p0);
-  constexpr float16 BELOW_ONE = cast<float16>(0x1.ffcp-1);
+  // Unused when only round-to-nearest is tested, as on baremetal targets.
+  [[maybe_unused]] constexpr float16 ABOVE_ONE = cast<float16>(0x1.004p0);
+  [[maybe_unused]] constexpr float16 BELOW_ONE = cast<float16>(0x1.ffcp-1);
   constexpr float16 HALF = cast<float16>(0.5);
 
   // Expected values are for: nearest, upward, downward, toward zero.
