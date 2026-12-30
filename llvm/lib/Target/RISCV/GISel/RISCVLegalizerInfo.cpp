@@ -722,11 +722,13 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   // With only Zvfhmin, f16 vectors are extended to f32 for operations without
   // an f16 instruction, when the f32 vector is legal, up to LMUL 8.
   // FIXME: Split nxv32f16, which would need LMUL 16 in f32.
-  LegalityPredicate ZvfhminF16VecPred = [=, &ST](const LegalityQuery &Query) {
-    LLT VecTy = Query.Types[1];
-    return VecTy.getElementType() == f16 && !ST.hasVInstructionsF16() &&
-           ST.hasVInstructionsF16Minimal() &&
-           VecTy.getElementCount().getKnownMinValue() <= 16;
+  auto ZvfhminF16VecPred = [=, &ST](unsigned TypeIdx) -> LegalityPredicate {
+    return [=, &ST](const LegalityQuery &Query) {
+      LLT VecTy = Query.Types[TypeIdx];
+      return VecTy.getElementType() == f16 && !ST.hasVInstructionsF16() &&
+             ST.hasVInstructionsF16Minimal() &&
+             VecTy.getElementCount().getKnownMinValue() <= 16;
+    };
   };
 
   getActionDefinitionsBuilder(G_FCMP)
@@ -738,7 +740,7 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
                     typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST), FCmpVecPred))
       .widenScalarIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
                          typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
-                         ZvfhminF16VecPred),
+                         ZvfhminF16VecPred(1)),
                      changeElementTo(1, f32))
       .clampScalar(0, sXLen, sXLen)
       .minScalar(1, f32)
@@ -795,7 +797,7 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
                    typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST), FPToIVecPred))
       .widenScalarIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
                          typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
-                         ZvfhminF16VecPred),
+                         ZvfhminF16VecPred(1)),
                      changeElementTo(1, f32))
       .widenScalarIf(
           all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
@@ -923,6 +925,10 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .widenScalarIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
                          typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
                          IToFPNarrowVecPred),
+                     changeElementTo(0, f32))
+      .widenScalarIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                         typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
+                         ZvfhminF16VecPred(0)),
                      changeElementTo(0, f32))
       .widenScalarToNextPow2(1)
       // Promote to XLen if the operation is legal.
