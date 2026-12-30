@@ -3,19 +3,22 @@
 ;
 ; Verify that LSR produces well-typed icmp operands when ICmpZero uses a
 ; pointer-typed operand from a narrow address space (addrspace(5), 32-bit)
-; but the chosen IV is wider (i64, from flat-pointer address uses).
+; but the chosen IV is wider (i64, from flat-pointer address uses). The accesses
+; are conditional so that they do not form IV chains.
 
 target triple = "amdgpu9.42-amd-amdhsa"
 
-define amdgpu_kernel void @icmpzero_mixed_ptr_width(ptr addrspace(5) %scratch) {
+define amdgpu_kernel void @icmpzero_mixed_ptr_width(ptr addrspace(5) %scratch, i1 %cond) {
 ; CHECK-LABEL: define amdgpu_kernel void @icmpzero_mixed_ptr_width(
-; CHECK-SAME: ptr addrspace(5) [[SCRATCH:%.*]]) {
+; CHECK-SAME: ptr addrspace(5) [[SCRATCH:%.*]], i1 [[COND:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[LSR_IV:%.*]] = phi i64 [ [[LSR_IV_NEXT:%.*]], %[[LOOP]] ], [ 0, %[[ENTRY]] ]
-; CHECK-NEXT:    [[DST:%.*]] = phi ptr addrspace(5) [ [[SCRATCH]], %[[ENTRY]] ], [ [[DST_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[LSR_IV:%.*]] = phi i64 [ [[LSR_IV_NEXT:%.*]], %[[LATCH:.*]] ], [ 0, %[[ENTRY]] ]
+; CHECK-NEXT:    [[DST:%.*]] = phi ptr addrspace(5) [ [[SCRATCH]], %[[ENTRY]] ], [ [[DST_NEXT:%.*]], %[[LATCH]] ]
 ; CHECK-NEXT:    [[SCEVGEP4:%.*]] = getelementptr i8, ptr null, i64 [[LSR_IV]]
+; CHECK-NEXT:    br i1 [[COND]], label %[[ACCESS:.*]], label %[[LATCH]]
+; CHECK:       [[ACCESS]]:
 ; CHECK-NEXT:    [[D0:%.*]] = load double, ptr addrspace(5) [[DST]], align 8
 ; CHECK-NEXT:    [[S0:%.*]] = load double, ptr [[SCEVGEP4]], align 8
 ; CHECK-NEXT:    [[DST_1:%.*]] = getelementptr i8, ptr addrspace(5) [[DST]], i32 8
@@ -28,6 +31,8 @@ define amdgpu_kernel void @icmpzero_mixed_ptr_width(ptr addrspace(5) %scratch) {
 ; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr null, i64 [[LSR_IV]]
 ; CHECK-NEXT:    [[SCEVGEP1:%.*]] = getelementptr i8, ptr [[SCEVGEP]], i64 16
 ; CHECK-NEXT:    [[S2:%.*]] = load double, ptr [[SCEVGEP1]], align 8
+; CHECK-NEXT:    br label %[[LATCH]]
+; CHECK:       [[LATCH]]:
 ; CHECK-NEXT:    [[DST_NEXT]] = getelementptr i8, ptr addrspace(5) [[DST]], i32 96
 ; CHECK-NEXT:    [[LSR_IV_NEXT]] = add nuw nsw i64 [[LSR_IV]], 96
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[LSR_IV_NEXT]], 96
@@ -39,8 +44,11 @@ entry:
   br label %loop
 
 loop:
-  %src = phi ptr [ null, %entry ], [ %src.next, %loop ]
-  %dst = phi ptr addrspace(5) [ %scratch, %entry ], [ %dst.next, %loop ]
+  %src = phi ptr [ null, %entry ], [ %src.next, %latch ]
+  %dst = phi ptr addrspace(5) [ %scratch, %entry ], [ %dst.next, %latch ]
+  br i1 %cond, label %access, label %latch
+
+access:
   %d0 = load double, ptr addrspace(5) %dst, align 8
   %s0 = load double, ptr %src, align 8
   %dst.1 = getelementptr i8, ptr addrspace(5) %dst, i32 8
@@ -51,6 +59,9 @@ loop:
   %d2 = load double, ptr addrspace(5) %dst.2, align 8
   %src.2 = getelementptr i8, ptr %src, i64 16
   %s2 = load double, ptr %src.2, align 8
+  br label %latch
+
+latch:
   %dst.next = getelementptr i8, ptr addrspace(5) %dst, i32 96
   %src.next = getelementptr i8, ptr %src, i64 96
   %done = icmp eq ptr addrspace(5) %dst, %scratch
