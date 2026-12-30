@@ -8,6 +8,7 @@
 
 #include "src/sys/auxv/getauxval.h"
 #include "src/__support/OSUtil/linux/auxv.h"
+#include "src/__support/common.h"
 #include "src/__support/libc_errno.h"
 
 namespace LIBC_NAMESPACE_DECL {
