@@ -168,7 +168,7 @@ public:
 
 // https://llvm.org/PR105174
 // TODO: Use __math::ceil() instead once it becomes constexpr.
-_LIBCPP_CONSTEXPR_SINCE_CXX23 static float __ceilf_helper(float __f) _NOEXCEPT {
+inline _LIBCPP_CONSTEXPR_SINCE_CXX23 float __ceilf_helper(float __f) _NOEXCEPT {
 #if _LIBCPP_STD_VER >= 23
   if consteval {
     if (__f == 0.0f || !__math::isfinite(__f) || __builtin_fabsf(__f) >= 8388608.0f)
