@@ -13,5 +13,5 @@ entry:
   ret double %tmp3
 }
 
-; CHECK: bl __powidf2
+; CHECK: b __powidf2
 

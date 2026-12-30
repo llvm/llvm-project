@@ -1028,22 +1028,16 @@ define half @nearbyint_f16(half %x) #0 {
 
 define i32 @lrint_f16(half %x) #0 {
 ; CHECK-LABEL: lrint_f16:
-; CHECK:         .save {r11, lr}
-; CHECK-NEXT:    push {r11, lr}
-; CHECK-NEXT:    vcvtb.f32.f16 s0, s0
-; CHECK-NEXT:    bl lrintf
-; CHECK-NEXT:    pop {r11, pc}
+; CHECK:         vcvtb.f32.f16 s0, s0
+; CHECK-NEXT:    b lrintf
   %val = call i32 @llvm.experimental.constrained.lrint.i32.f16(half %x, metadata !"round.tonearest", metadata !"fpexcept.strict") #0
   ret i32 %val
 }
 
 define i64 @llrint_f16(half %x) #0 {
 ; CHECK-LABEL: llrint_f16:
-; CHECK:         .save {r11, lr}
-; CHECK-NEXT:    push {r11, lr}
-; CHECK-NEXT:    vcvtb.f32.f16 s0, s0
-; CHECK-NEXT:    bl llrintf
-; CHECK-NEXT:    pop {r11, pc}
+; CHECK:         vcvtb.f32.f16 s0, s0
+; CHECK-NEXT:    b llrintf
   %val = call i64 @llvm.experimental.constrained.llrint.i64.f16(half %x, metadata !"round.tonearest", metadata !"fpexcept.strict") #0
   ret i64 %val
 }
@@ -1082,22 +1076,16 @@ define half @floor_f16(half %x) #0 {
 
 define i32 @lround_f16(half %x) #0 {
 ; CHECK-LABEL: lround_f16:
-; CHECK:         .save {r11, lr}
-; CHECK-NEXT:    push {r11, lr}
-; CHECK-NEXT:    vcvtb.f32.f16 s0, s0
-; CHECK-NEXT:    bl lroundf
-; CHECK-NEXT:    pop {r11, pc}
+; CHECK:         vcvtb.f32.f16 s0, s0
+; CHECK-NEXT:    b lroundf
   %val = call i32 @llvm.experimental.constrained.lround.i32.f16(half %x, metadata !"fpexcept.strict") #0
   ret i32 %val
 }
 
 define i64 @llround_f16(half %x) #0 {
 ; CHECK-LABEL: llround_f16:
-; CHECK:         .save {r11, lr}
-; CHECK-NEXT:    push {r11, lr}
-; CHECK-NEXT:    vcvtb.f32.f16 s0, s0
-; CHECK-NEXT:    bl llroundf
-; CHECK-NEXT:    pop {r11, pc}
+; CHECK:         vcvtb.f32.f16 s0, s0
+; CHECK-NEXT:    b llroundf
   %val = call i64 @llvm.experimental.constrained.llround.i64.f16(half %x, metadata !"fpexcept.strict") #0
   ret i64 %val
 }

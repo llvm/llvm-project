@@ -16,17 +16,11 @@
 define fp128 @powi(fp128 %x, i32 %y) nounwind strictfp {
 ; ANDROID-LABEL: powi:
 ; ANDROID:       # %bb.0: # %entry
-; ANDROID-NEXT:    pushq %rax
-; ANDROID-NEXT:    callq __powitf2@PLT
-; ANDROID-NEXT:    popq %rax
-; ANDROID-NEXT:    retq
+; ANDROID-NEXT:    jmp __powitf2@PLT # TAILCALL
 ;
 ; GNU-LABEL: powi:
 ; GNU:       # %bb.0: # %entry
-; GNU-NEXT:    pushq %rax
-; GNU-NEXT:    callq __powitf2@PLT
-; GNU-NEXT:    popq %rax
-; GNU-NEXT:    retq
+; GNU-NEXT:    jmp __powitf2@PLT # TAILCALL
 ;
 ; X86-LABEL: powi:
 ; X86:       # %bb.0: # %entry

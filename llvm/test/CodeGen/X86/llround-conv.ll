@@ -63,23 +63,9 @@ define i64 @test_llround_f16(half %x) nounwind {
 }
 
 define i64 @test_llround_f32(float %x) nounwind {
-; X86-NOSSE-LABEL: test_llround_f32:
-; X86-NOSSE:       # %bb.0:
-; X86-NOSSE-NEXT:    pushl %eax
-; X86-NOSSE-NEXT:    flds {{[0-9]+}}(%esp)
-; X86-NOSSE-NEXT:    fstps (%esp)
-; X86-NOSSE-NEXT:    calll llroundf
-; X86-NOSSE-NEXT:    popl %ecx
-; X86-NOSSE-NEXT:    retl
-;
-; X86-SSE2-LABEL: test_llround_f32:
-; X86-SSE2:       # %bb.0:
-; X86-SSE2-NEXT:    pushl %eax
-; X86-SSE2-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
-; X86-SSE2-NEXT:    movss %xmm0, (%esp)
-; X86-SSE2-NEXT:    calll llroundf
-; X86-SSE2-NEXT:    popl %ecx
-; X86-SSE2-NEXT:    retl
+; X86-LABEL: test_llround_f32:
+; X86:       # %bb.0:
+; X86-NEXT:    jmp llroundf # TAILCALL
 ;
 ; X64-LABEL: test_llround_f32:
 ; X64:       # %bb.0:
@@ -105,23 +91,9 @@ define i64 @test_llround_f32(float %x) nounwind {
 }
 
 define i64 @test_llround_f64(double %x) nounwind {
-; X86-NOSSE-LABEL: test_llround_f64:
-; X86-NOSSE:       # %bb.0:
-; X86-NOSSE-NEXT:    subl $8, %esp
-; X86-NOSSE-NEXT:    fldl {{[0-9]+}}(%esp)
-; X86-NOSSE-NEXT:    fstpl (%esp)
-; X86-NOSSE-NEXT:    calll llround
-; X86-NOSSE-NEXT:    addl $8, %esp
-; X86-NOSSE-NEXT:    retl
-;
-; X86-SSE2-LABEL: test_llround_f64:
-; X86-SSE2:       # %bb.0:
-; X86-SSE2-NEXT:    subl $8, %esp
-; X86-SSE2-NEXT:    movsd {{.*#+}} xmm0 = mem[0],zero
-; X86-SSE2-NEXT:    movsd %xmm0, (%esp)
-; X86-SSE2-NEXT:    calll llround
-; X86-SSE2-NEXT:    addl $8, %esp
-; X86-SSE2-NEXT:    retl
+; X86-LABEL: test_llround_f64:
+; X86:       # %bb.0:
+; X86-NEXT:    jmp llround # TAILCALL
 ;
 ; X64-LABEL: test_llround_f64:
 ; X64:       # %bb.0:
@@ -152,12 +124,7 @@ define i64 @test_llround_f64(double %x) nounwind {
 define i64 @test_llround_f80(x86_fp80 %x) nounwind {
 ; X86-LABEL: test_llround_f80:
 ; X86:       # %bb.0:
-; X86-NEXT:    subl $12, %esp
-; X86-NEXT:    fldt {{[0-9]+}}(%esp)
-; X86-NEXT:    fstpt (%esp)
-; X86-NEXT:    calll llroundl
-; X86-NEXT:    addl $12, %esp
-; X86-NEXT:    retl
+; X86-NEXT:    jmp llroundl # TAILCALL
 ;
 ; X64-LABEL: test_llround_f80:
 ; X64:       # %bb.0:
@@ -243,23 +210,9 @@ define i64 @test_llround_i64_f16(half %x) nounwind {
 }
 
 define i64 @test_llround_i64_f32(float %x) nounwind {
-; X86-NOSSE-LABEL: test_llround_i64_f32:
-; X86-NOSSE:       # %bb.0:
-; X86-NOSSE-NEXT:    pushl %eax
-; X86-NOSSE-NEXT:    flds {{[0-9]+}}(%esp)
-; X86-NOSSE-NEXT:    fstps (%esp)
-; X86-NOSSE-NEXT:    calll llroundf
-; X86-NOSSE-NEXT:    popl %ecx
-; X86-NOSSE-NEXT:    retl
-;
-; X86-SSE2-LABEL: test_llround_i64_f32:
-; X86-SSE2:       # %bb.0:
-; X86-SSE2-NEXT:    pushl %eax
-; X86-SSE2-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
-; X86-SSE2-NEXT:    movss %xmm0, (%esp)
-; X86-SSE2-NEXT:    calll llroundf
-; X86-SSE2-NEXT:    popl %ecx
-; X86-SSE2-NEXT:    retl
+; X86-LABEL: test_llround_i64_f32:
+; X86:       # %bb.0:
+; X86-NEXT:    jmp llroundf # TAILCALL
 ;
 ; X64-LABEL: test_llround_i64_f32:
 ; X64:       # %bb.0:
@@ -285,23 +238,9 @@ define i64 @test_llround_i64_f32(float %x) nounwind {
 }
 
 define i64 @test_llround_i64_f64(double %x) nounwind {
-; X86-NOSSE-LABEL: test_llround_i64_f64:
-; X86-NOSSE:       # %bb.0:
-; X86-NOSSE-NEXT:    subl $8, %esp
-; X86-NOSSE-NEXT:    fldl {{[0-9]+}}(%esp)
-; X86-NOSSE-NEXT:    fstpl (%esp)
-; X86-NOSSE-NEXT:    calll llround
-; X86-NOSSE-NEXT:    addl $8, %esp
-; X86-NOSSE-NEXT:    retl
-;
-; X86-SSE2-LABEL: test_llround_i64_f64:
-; X86-SSE2:       # %bb.0:
-; X86-SSE2-NEXT:    subl $8, %esp
-; X86-SSE2-NEXT:    movsd {{.*#+}} xmm0 = mem[0],zero
-; X86-SSE2-NEXT:    movsd %xmm0, (%esp)
-; X86-SSE2-NEXT:    calll llround
-; X86-SSE2-NEXT:    addl $8, %esp
-; X86-SSE2-NEXT:    retl
+; X86-LABEL: test_llround_i64_f64:
+; X86:       # %bb.0:
+; X86-NEXT:    jmp llround # TAILCALL
 ;
 ; X64-LABEL: test_llround_i64_f64:
 ; X64:       # %bb.0:
@@ -332,12 +271,7 @@ define i64 @test_llround_i64_f64(double %x) nounwind {
 define i64 @test_llround_i64_f80(x86_fp80 %x) nounwind {
 ; X86-LABEL: test_llround_i64_f80:
 ; X86:       # %bb.0:
-; X86-NEXT:    subl $12, %esp
-; X86-NEXT:    fldt {{[0-9]+}}(%esp)
-; X86-NEXT:    fstpt (%esp)
-; X86-NEXT:    calll llroundl
-; X86-NEXT:    addl $12, %esp
-; X86-NEXT:    retl
+; X86-NEXT:    jmp llroundl # TAILCALL
 ;
 ; X64-LABEL: test_llround_i64_f80:
 ; X64:       # %bb.0:

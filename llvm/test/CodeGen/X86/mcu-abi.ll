@@ -93,8 +93,7 @@ define i32 @test_lib_args(float %a, float %b) #0 {
 ; CHECK-LABEL: test_lib_args:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    movl %edx, %eax
-; CHECK-NEXT:    calll __fixsfsi
-; CHECK-NEXT:    retl
+; CHECK-NEXT:    jmp __fixsfsi # TAILCALL
   %ret = fptosi float %b to i32
   ret i32 %ret
 }

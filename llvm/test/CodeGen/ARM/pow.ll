@@ -9,7 +9,7 @@ declare <2 x double> @llvm.pow.v2f64(<2 x double>, <2 x double>)
 
 define float @pow_f32_one_fourth_fmf(float %x) nounwind {
 ; ANY-LABEL: pow_f32_one_fourth_fmf:
-; SOFTFLOAT:    bl powf
+; SOFTFLOAT:    b powf
 ; HARDFLOAT:    vsqrt.f32
 ; HARDFLOAT:    vsqrt.f32
   %r = call nsz ninf afn float @llvm.pow.f32(float %x, float 2.5e-01)
@@ -27,7 +27,7 @@ define double @pow_f64_one_fourth_fmf(double %x) nounwind {
 
 define float @pow_f32_one_third_fmf(float %x) nounwind {
 ; ANY-LABEL: pow_f32_one_third_fmf:
-; SOFTFLOAT:    bl cbrtf
+; SOFTFLOAT:    b cbrtf
 ; HARDFLOAT:    b cbrtf
   %r = call fast float @llvm.pow.f32(float %x, float 0x3FD5555560000000)
   ret float %r
@@ -35,7 +35,7 @@ define float @pow_f32_one_third_fmf(float %x) nounwind {
 
 define double @pow_f64_one_third_fmf(double %x) nounwind {
 ; ANY-LABEL: pow_f64_one_third_fmf:
-; SOFTFLOAT:    bl cbrt
+; SOFTFLOAT:    b cbrt
 ; HARDFLOAT:    b cbrt
   %r = call fast double @llvm.pow.f64(double %x, double 0x3FD5555555555555)
   ret double %r
@@ -73,7 +73,7 @@ define <2 x double> @pow_v2f64_one_fourth_fmf(<2 x double> %x) nounwind {
 
 define float @pow_f32_one_fourth_not_enough_fmf(float %x) nounwind {
 ; ANY-LABEL: pow_f32_one_fourth_not_enough_fmf:
-; SOFTFLOAT:    bl powf
+; SOFTFLOAT:    b powf
 ; HARDFLOAT:    b powf
   %r = call afn ninf float @llvm.pow.f32(float %x, float 2.5e-01)
   ret float %r

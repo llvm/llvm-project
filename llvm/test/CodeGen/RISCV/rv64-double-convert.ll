@@ -33,27 +33,53 @@ define i128 @fptoui_f64_to_i128(double %a) nounwind {
 }
 
 define double @sitofp_i128_to_f64(i128 %a) nounwind {
-; CHECK-LABEL: sitofp_i128_to_f64:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    call __floattidf
-; CHECK-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; RV64I-LABEL: sitofp_i128_to_f64:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    tail __floattidf
+;
+; RV64ID-LABEL: sitofp_i128_to_f64:
+; RV64ID:       # %bb.0:
+; RV64ID-NEXT:    addi sp, sp, -16
+; RV64ID-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
+; RV64ID-NEXT:    call __floattidf
+; RV64ID-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
+; RV64ID-NEXT:    addi sp, sp, 16
+; RV64ID-NEXT:    ret
+;
+; RV64IDINX-LABEL: sitofp_i128_to_f64:
+; RV64IDINX:       # %bb.0:
+; RV64IDINX-NEXT:    addi sp, sp, -16
+; RV64IDINX-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
+; RV64IDINX-NEXT:    call __floattidf
+; RV64IDINX-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
+; RV64IDINX-NEXT:    addi sp, sp, 16
+; RV64IDINX-NEXT:    ret
   %1 = sitofp i128 %a to double
   ret double %1
 }
 
 define double @uitofp_i128_to_f64(i128 %a) nounwind {
-; CHECK-LABEL: uitofp_i128_to_f64:
-; CHECK:       # %bb.0:
-; CHECK-NEXT:    addi sp, sp, -16
-; CHECK-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    call __floatuntidf
-; CHECK-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; CHECK-NEXT:    addi sp, sp, 16
-; CHECK-NEXT:    ret
+; RV64I-LABEL: uitofp_i128_to_f64:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    tail __floatuntidf
+;
+; RV64ID-LABEL: uitofp_i128_to_f64:
+; RV64ID:       # %bb.0:
+; RV64ID-NEXT:    addi sp, sp, -16
+; RV64ID-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
+; RV64ID-NEXT:    call __floatuntidf
+; RV64ID-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
+; RV64ID-NEXT:    addi sp, sp, 16
+; RV64ID-NEXT:    ret
+;
+; RV64IDINX-LABEL: uitofp_i128_to_f64:
+; RV64IDINX:       # %bb.0:
+; RV64IDINX-NEXT:    addi sp, sp, -16
+; RV64IDINX-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
+; RV64IDINX-NEXT:    call __floatuntidf
+; RV64IDINX-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
+; RV64IDINX-NEXT:    addi sp, sp, 16
+; RV64IDINX-NEXT:    ret
   %1 = uitofp i128 %a to double
   ret double %1
 }

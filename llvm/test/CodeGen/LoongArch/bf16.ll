@@ -306,13 +306,8 @@ define float @bfloat_to_float(bfloat %a) nounwind {
 define double @bfloat_to_double(bfloat %a) nounwind {
 ; LA32-LABEL: bfloat_to_double:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    addi.w $sp, $sp, -16
-; LA32-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
 ; LA32-NEXT:    slli.w $a0, $a0, 16
-; LA32-NEXT:    bl __extendsfdf2
-; LA32-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
-; LA32-NEXT:    addi.w $sp, $sp, 16
-; LA32-NEXT:    ret
+; LA32-NEXT:    b __extendsfdf2
 ;
 ; LA64-LABEL: bfloat_to_double:
 ; LA64:       # %bb.0:
@@ -324,13 +319,8 @@ define double @bfloat_to_double(bfloat %a) nounwind {
 ;
 ; LA32F-ILP32S-LABEL: bfloat_to_double:
 ; LA32F-ILP32S:       # %bb.0:
-; LA32F-ILP32S-NEXT:    addi.w $sp, $sp, -16
-; LA32F-ILP32S-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
 ; LA32F-ILP32S-NEXT:    slli.w $a0, $a0, 16
-; LA32F-ILP32S-NEXT:    bl __extendsfdf2
-; LA32F-ILP32S-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
-; LA32F-ILP32S-NEXT:    addi.w $sp, $sp, 16
-; LA32F-ILP32S-NEXT:    ret
+; LA32F-ILP32S-NEXT:    b __extendsfdf2
 ;
 ; LA32F-ILP32D-LABEL: bfloat_to_double:
 ; LA32F-ILP32D:       # %bb.0:

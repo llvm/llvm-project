@@ -88,10 +88,9 @@ define float @fmuladd_intrinsic_f32(float %a, float %b, float %c) #0 {
 ; SOFT-FLOAT-64-NEXT:    callq __mulsf3@PLT
 ; SOFT-FLOAT-64-NEXT:    movl %eax, %edi
 ; SOFT-FLOAT-64-NEXT:    movl %ebx, %esi
-; SOFT-FLOAT-64-NEXT:    callq __addsf3@PLT
 ; SOFT-FLOAT-64-NEXT:    popq %rbx
 ; SOFT-FLOAT-64-NEXT:    .cfi_def_cfa_offset 8
-; SOFT-FLOAT-64-NEXT:    retq
+; SOFT-FLOAT-64-NEXT:    jmp __addsf3@PLT # TAILCALL
 ;
 ; SOFT-FLOAT-64-FMA-LABEL: fmuladd_intrinsic_f32:
 ; SOFT-FLOAT-64-FMA:       # %bb.0:
@@ -102,10 +101,9 @@ define float @fmuladd_intrinsic_f32(float %a, float %b, float %c) #0 {
 ; SOFT-FLOAT-64-FMA-NEXT:    callq __mulsf3@PLT
 ; SOFT-FLOAT-64-FMA-NEXT:    movl %eax, %edi
 ; SOFT-FLOAT-64-FMA-NEXT:    movl %ebx, %esi
-; SOFT-FLOAT-64-FMA-NEXT:    callq __addsf3@PLT
 ; SOFT-FLOAT-64-FMA-NEXT:    popq %rbx
 ; SOFT-FLOAT-64-FMA-NEXT:    .cfi_def_cfa_offset 8
-; SOFT-FLOAT-64-FMA-NEXT:    retq
+; SOFT-FLOAT-64-FMA-NEXT:    jmp __addsf3@PLT # TAILCALL
 ;
 ; SOFT-FLOAT-64-FMA4-LABEL: fmuladd_intrinsic_f32:
 ; SOFT-FLOAT-64-FMA4:       # %bb.0:
@@ -116,10 +114,9 @@ define float @fmuladd_intrinsic_f32(float %a, float %b, float %c) #0 {
 ; SOFT-FLOAT-64-FMA4-NEXT:    callq __mulsf3@PLT
 ; SOFT-FLOAT-64-FMA4-NEXT:    movl %eax, %edi
 ; SOFT-FLOAT-64-FMA4-NEXT:    movl %ebx, %esi
-; SOFT-FLOAT-64-FMA4-NEXT:    callq __addsf3@PLT
 ; SOFT-FLOAT-64-FMA4-NEXT:    popq %rbx
 ; SOFT-FLOAT-64-FMA4-NEXT:    .cfi_def_cfa_offset 8
-; SOFT-FLOAT-64-FMA4-NEXT:    retq
+; SOFT-FLOAT-64-FMA4-NEXT:    jmp __addsf3@PLT # TAILCALL
   %result = call float @llvm.fmuladd.f32(float %a, float %b, float %c)
   ret float %result
 }
@@ -248,10 +245,9 @@ define double @fmuladd_intrinsic_f64(double %a, double %b, double %c) #0 {
 ; SOFT-FLOAT-64-NEXT:    callq __muldf3@PLT
 ; SOFT-FLOAT-64-NEXT:    movq %rax, %rdi
 ; SOFT-FLOAT-64-NEXT:    movq %rbx, %rsi
-; SOFT-FLOAT-64-NEXT:    callq __adddf3@PLT
 ; SOFT-FLOAT-64-NEXT:    popq %rbx
 ; SOFT-FLOAT-64-NEXT:    .cfi_def_cfa_offset 8
-; SOFT-FLOAT-64-NEXT:    retq
+; SOFT-FLOAT-64-NEXT:    jmp __adddf3@PLT # TAILCALL
 ;
 ; SOFT-FLOAT-64-FMA-LABEL: fmuladd_intrinsic_f64:
 ; SOFT-FLOAT-64-FMA:       # %bb.0:
@@ -262,10 +258,9 @@ define double @fmuladd_intrinsic_f64(double %a, double %b, double %c) #0 {
 ; SOFT-FLOAT-64-FMA-NEXT:    callq __muldf3@PLT
 ; SOFT-FLOAT-64-FMA-NEXT:    movq %rax, %rdi
 ; SOFT-FLOAT-64-FMA-NEXT:    movq %rbx, %rsi
-; SOFT-FLOAT-64-FMA-NEXT:    callq __adddf3@PLT
 ; SOFT-FLOAT-64-FMA-NEXT:    popq %rbx
 ; SOFT-FLOAT-64-FMA-NEXT:    .cfi_def_cfa_offset 8
-; SOFT-FLOAT-64-FMA-NEXT:    retq
+; SOFT-FLOAT-64-FMA-NEXT:    jmp __adddf3@PLT # TAILCALL
 ;
 ; SOFT-FLOAT-64-FMA4-LABEL: fmuladd_intrinsic_f64:
 ; SOFT-FLOAT-64-FMA4:       # %bb.0:
@@ -276,10 +271,9 @@ define double @fmuladd_intrinsic_f64(double %a, double %b, double %c) #0 {
 ; SOFT-FLOAT-64-FMA4-NEXT:    callq __muldf3@PLT
 ; SOFT-FLOAT-64-FMA4-NEXT:    movq %rax, %rdi
 ; SOFT-FLOAT-64-FMA4-NEXT:    movq %rbx, %rsi
-; SOFT-FLOAT-64-FMA4-NEXT:    callq __adddf3@PLT
 ; SOFT-FLOAT-64-FMA4-NEXT:    popq %rbx
 ; SOFT-FLOAT-64-FMA4-NEXT:    .cfi_def_cfa_offset 8
-; SOFT-FLOAT-64-FMA4-NEXT:    retq
+; SOFT-FLOAT-64-FMA4-NEXT:    jmp __adddf3@PLT # TAILCALL
   %result = call double @llvm.fmuladd.f64(double %a, double %b, double %c)
   ret double %result
 }
@@ -366,10 +360,9 @@ define float @fmuladd_contract_f32(float %a, float %b, float %c) #0 {
 ; SOFT-FLOAT-64-NEXT:    callq __mulsf3@PLT
 ; SOFT-FLOAT-64-NEXT:    movl %eax, %edi
 ; SOFT-FLOAT-64-NEXT:    movl %ebx, %esi
-; SOFT-FLOAT-64-NEXT:    callq __addsf3@PLT
 ; SOFT-FLOAT-64-NEXT:    popq %rbx
 ; SOFT-FLOAT-64-NEXT:    .cfi_def_cfa_offset 8
-; SOFT-FLOAT-64-NEXT:    retq
+; SOFT-FLOAT-64-NEXT:    jmp __addsf3@PLT # TAILCALL
 ;
 ; SOFT-FLOAT-64-FMA-LABEL: fmuladd_contract_f32:
 ; SOFT-FLOAT-64-FMA:       # %bb.0:
@@ -380,10 +373,9 @@ define float @fmuladd_contract_f32(float %a, float %b, float %c) #0 {
 ; SOFT-FLOAT-64-FMA-NEXT:    callq __mulsf3@PLT
 ; SOFT-FLOAT-64-FMA-NEXT:    movl %eax, %edi
 ; SOFT-FLOAT-64-FMA-NEXT:    movl %ebx, %esi
-; SOFT-FLOAT-64-FMA-NEXT:    callq __addsf3@PLT
 ; SOFT-FLOAT-64-FMA-NEXT:    popq %rbx
 ; SOFT-FLOAT-64-FMA-NEXT:    .cfi_def_cfa_offset 8
-; SOFT-FLOAT-64-FMA-NEXT:    retq
+; SOFT-FLOAT-64-FMA-NEXT:    jmp __addsf3@PLT # TAILCALL
 ;
 ; SOFT-FLOAT-64-FMA4-LABEL: fmuladd_contract_f32:
 ; SOFT-FLOAT-64-FMA4:       # %bb.0:
@@ -394,10 +386,9 @@ define float @fmuladd_contract_f32(float %a, float %b, float %c) #0 {
 ; SOFT-FLOAT-64-FMA4-NEXT:    callq __mulsf3@PLT
 ; SOFT-FLOAT-64-FMA4-NEXT:    movl %eax, %edi
 ; SOFT-FLOAT-64-FMA4-NEXT:    movl %ebx, %esi
-; SOFT-FLOAT-64-FMA4-NEXT:    callq __addsf3@PLT
 ; SOFT-FLOAT-64-FMA4-NEXT:    popq %rbx
 ; SOFT-FLOAT-64-FMA4-NEXT:    .cfi_def_cfa_offset 8
-; SOFT-FLOAT-64-FMA4-NEXT:    retq
+; SOFT-FLOAT-64-FMA4-NEXT:    jmp __addsf3@PLT # TAILCALL
   %product = fmul contract float %a, %b
   %result = fadd contract float %product, %c
   ret float %result
@@ -527,10 +518,9 @@ define double @fmuladd_contract_f64(double %a, double %b, double %c) #0 {
 ; SOFT-FLOAT-64-NEXT:    callq __muldf3@PLT
 ; SOFT-FLOAT-64-NEXT:    movq %rax, %rdi
 ; SOFT-FLOAT-64-NEXT:    movq %rbx, %rsi
-; SOFT-FLOAT-64-NEXT:    callq __adddf3@PLT
 ; SOFT-FLOAT-64-NEXT:    popq %rbx
 ; SOFT-FLOAT-64-NEXT:    .cfi_def_cfa_offset 8
-; SOFT-FLOAT-64-NEXT:    retq
+; SOFT-FLOAT-64-NEXT:    jmp __adddf3@PLT # TAILCALL
 ;
 ; SOFT-FLOAT-64-FMA-LABEL: fmuladd_contract_f64:
 ; SOFT-FLOAT-64-FMA:       # %bb.0:
@@ -541,10 +531,9 @@ define double @fmuladd_contract_f64(double %a, double %b, double %c) #0 {
 ; SOFT-FLOAT-64-FMA-NEXT:    callq __muldf3@PLT
 ; SOFT-FLOAT-64-FMA-NEXT:    movq %rax, %rdi
 ; SOFT-FLOAT-64-FMA-NEXT:    movq %rbx, %rsi
-; SOFT-FLOAT-64-FMA-NEXT:    callq __adddf3@PLT
 ; SOFT-FLOAT-64-FMA-NEXT:    popq %rbx
 ; SOFT-FLOAT-64-FMA-NEXT:    .cfi_def_cfa_offset 8
-; SOFT-FLOAT-64-FMA-NEXT:    retq
+; SOFT-FLOAT-64-FMA-NEXT:    jmp __adddf3@PLT # TAILCALL
 ;
 ; SOFT-FLOAT-64-FMA4-LABEL: fmuladd_contract_f64:
 ; SOFT-FLOAT-64-FMA4:       # %bb.0:
@@ -555,10 +544,9 @@ define double @fmuladd_contract_f64(double %a, double %b, double %c) #0 {
 ; SOFT-FLOAT-64-FMA4-NEXT:    callq __muldf3@PLT
 ; SOFT-FLOAT-64-FMA4-NEXT:    movq %rax, %rdi
 ; SOFT-FLOAT-64-FMA4-NEXT:    movq %rbx, %rsi
-; SOFT-FLOAT-64-FMA4-NEXT:    callq __adddf3@PLT
 ; SOFT-FLOAT-64-FMA4-NEXT:    popq %rbx
 ; SOFT-FLOAT-64-FMA4-NEXT:    .cfi_def_cfa_offset 8
-; SOFT-FLOAT-64-FMA4-NEXT:    retq
+; SOFT-FLOAT-64-FMA4-NEXT:    jmp __adddf3@PLT # TAILCALL
   %product = fmul contract double %a, %b
   %result = fadd contract double %product, %c
   ret double %result

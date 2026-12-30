@@ -18,7 +18,7 @@ define float @whichever_float(float %0, float %1, float %2) {
 ; CHECK-LABEL: {{^}}whichever_float:
 ; FP: fmadd s0, s0, s1, s2
 ; NOFP: bl __mulsf3
-; NOFP: bl __addsf3
+; NOFP: b __addsf3
 }
 
 define double @whichever_double(double %0, double %1, double %2) {
@@ -27,7 +27,7 @@ define double @whichever_double(double %0, double %1, double %2) {
 ; CHECK-LABEL: {{^}}whichever_double:
 ; FP: fmadd d0, d0, d1, d2
 ; NOFP: bl __muldf3
-; NOFP: bl __adddf3
+; NOFP: b __adddf3
 }
 
 define float @force_fma_float(float %0, float %1, float %2) {
@@ -35,7 +35,7 @@ define float @force_fma_float(float %0, float %1, float %2) {
   ret float %result
 ; CHECK-LABEL: {{^}}force_fma_float:
 ; FP: fmadd s0, s0, s1, s2
-; NOFP: bl fmaf
+; NOFP: b fmaf
 }
 
 define double @force_fma_double(double %0, double %1, double %2) {
@@ -43,5 +43,5 @@ define double @force_fma_double(double %0, double %1, double %2) {
   ret double %result
 ; CHECK-LABEL: {{^}}force_fma_double:
 ; FP: fmadd d0, d0, d1, d2
-; NOFP: bl fma
+; NOFP: b fma
 }

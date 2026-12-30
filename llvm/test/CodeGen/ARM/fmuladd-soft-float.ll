@@ -10,9 +10,8 @@ define float @fmuladd_intrinsic_f32(float %a, float %b, float %c) #0 {
 ; SOFT-FLOAT-NEXT:    mov r4, r2
 ; SOFT-FLOAT-NEXT:    bl __mulsf3
 ; SOFT-FLOAT-NEXT:    mov r1, r4
-; SOFT-FLOAT-NEXT:    bl __addsf3
 ; SOFT-FLOAT-NEXT:    pop {r4, lr}
-; SOFT-FLOAT-NEXT:    mov pc, lr
+; SOFT-FLOAT-NEXT:    b __addsf3
 ;
 ; SOFT-FLOAT-VFP32-LABEL: fmuladd_intrinsic_f32:
 ; SOFT-FLOAT-VFP32:       @ %bb.0:
@@ -20,9 +19,8 @@ define float @fmuladd_intrinsic_f32(float %a, float %b, float %c) #0 {
 ; SOFT-FLOAT-VFP32-NEXT:    mov r4, r2
 ; SOFT-FLOAT-VFP32-NEXT:    bl __mulsf3
 ; SOFT-FLOAT-VFP32-NEXT:    mov r1, r4
-; SOFT-FLOAT-VFP32-NEXT:    bl __addsf3
 ; SOFT-FLOAT-VFP32-NEXT:    pop {r4, lr}
-; SOFT-FLOAT-VFP32-NEXT:    mov pc, lr
+; SOFT-FLOAT-VFP32-NEXT:    b __addsf3
 ;
 ; SOFT-FLOAT-VFP64-LABEL: fmuladd_intrinsic_f32:
 ; SOFT-FLOAT-VFP64:       @ %bb.0:
@@ -30,9 +28,8 @@ define float @fmuladd_intrinsic_f32(float %a, float %b, float %c) #0 {
 ; SOFT-FLOAT-VFP64-NEXT:    mov r4, r2
 ; SOFT-FLOAT-VFP64-NEXT:    bl __mulsf3
 ; SOFT-FLOAT-VFP64-NEXT:    mov r1, r4
-; SOFT-FLOAT-VFP64-NEXT:    bl __addsf3
 ; SOFT-FLOAT-VFP64-NEXT:    pop {r4, lr}
-; SOFT-FLOAT-VFP64-NEXT:    mov pc, lr
+; SOFT-FLOAT-VFP64-NEXT:    b __addsf3
   %result = call float @llvm.fmuladd.f32(float %a, float %b, float %c)
   ret float %result
 }
@@ -44,9 +41,8 @@ define double @fmuladd_intrinsic_f64(double %a, double %b, double %c) #0 {
 ; SOFT-FLOAT-NEXT:    bl __muldf3
 ; SOFT-FLOAT-NEXT:    ldr r2, [sp, #8]
 ; SOFT-FLOAT-NEXT:    ldr r3, [sp, #12]
-; SOFT-FLOAT-NEXT:    bl __adddf3
 ; SOFT-FLOAT-NEXT:    pop {r11, lr}
-; SOFT-FLOAT-NEXT:    mov pc, lr
+; SOFT-FLOAT-NEXT:    b __adddf3
 ;
 ; SOFT-FLOAT-VFP32-LABEL: fmuladd_intrinsic_f64:
 ; SOFT-FLOAT-VFP32:       @ %bb.0:
@@ -54,9 +50,8 @@ define double @fmuladd_intrinsic_f64(double %a, double %b, double %c) #0 {
 ; SOFT-FLOAT-VFP32-NEXT:    bl __muldf3
 ; SOFT-FLOAT-VFP32-NEXT:    ldr r2, [sp, #8]
 ; SOFT-FLOAT-VFP32-NEXT:    ldr r3, [sp, #12]
-; SOFT-FLOAT-VFP32-NEXT:    bl __adddf3
 ; SOFT-FLOAT-VFP32-NEXT:    pop {r11, lr}
-; SOFT-FLOAT-VFP32-NEXT:    mov pc, lr
+; SOFT-FLOAT-VFP32-NEXT:    b __adddf3
 ;
 ; SOFT-FLOAT-VFP64-LABEL: fmuladd_intrinsic_f64:
 ; SOFT-FLOAT-VFP64:       @ %bb.0:
@@ -64,9 +59,8 @@ define double @fmuladd_intrinsic_f64(double %a, double %b, double %c) #0 {
 ; SOFT-FLOAT-VFP64-NEXT:    bl __muldf3
 ; SOFT-FLOAT-VFP64-NEXT:    ldr r2, [sp, #8]
 ; SOFT-FLOAT-VFP64-NEXT:    ldr r3, [sp, #12]
-; SOFT-FLOAT-VFP64-NEXT:    bl __adddf3
 ; SOFT-FLOAT-VFP64-NEXT:    pop {r11, lr}
-; SOFT-FLOAT-VFP64-NEXT:    mov pc, lr
+; SOFT-FLOAT-VFP64-NEXT:    b __adddf3
   %result = call double @llvm.fmuladd.f64(double %a, double %b, double %c)
   ret double %result
 }
@@ -78,9 +72,8 @@ define float @fmuladd_contract_f32(float %a, float %b, float %c) #0 {
 ; SOFT-FLOAT-NEXT:    mov r4, r2
 ; SOFT-FLOAT-NEXT:    bl __mulsf3
 ; SOFT-FLOAT-NEXT:    mov r1, r4
-; SOFT-FLOAT-NEXT:    bl __addsf3
 ; SOFT-FLOAT-NEXT:    pop {r4, lr}
-; SOFT-FLOAT-NEXT:    mov pc, lr
+; SOFT-FLOAT-NEXT:    b __addsf3
 ;
 ; SOFT-FLOAT-VFP32-LABEL: fmuladd_contract_f32:
 ; SOFT-FLOAT-VFP32:       @ %bb.0:
@@ -88,9 +81,8 @@ define float @fmuladd_contract_f32(float %a, float %b, float %c) #0 {
 ; SOFT-FLOAT-VFP32-NEXT:    mov r4, r2
 ; SOFT-FLOAT-VFP32-NEXT:    bl __mulsf3
 ; SOFT-FLOAT-VFP32-NEXT:    mov r1, r4
-; SOFT-FLOAT-VFP32-NEXT:    bl __addsf3
 ; SOFT-FLOAT-VFP32-NEXT:    pop {r4, lr}
-; SOFT-FLOAT-VFP32-NEXT:    mov pc, lr
+; SOFT-FLOAT-VFP32-NEXT:    b __addsf3
 ;
 ; SOFT-FLOAT-VFP64-LABEL: fmuladd_contract_f32:
 ; SOFT-FLOAT-VFP64:       @ %bb.0:
@@ -98,9 +90,8 @@ define float @fmuladd_contract_f32(float %a, float %b, float %c) #0 {
 ; SOFT-FLOAT-VFP64-NEXT:    mov r4, r2
 ; SOFT-FLOAT-VFP64-NEXT:    bl __mulsf3
 ; SOFT-FLOAT-VFP64-NEXT:    mov r1, r4
-; SOFT-FLOAT-VFP64-NEXT:    bl __addsf3
 ; SOFT-FLOAT-VFP64-NEXT:    pop {r4, lr}
-; SOFT-FLOAT-VFP64-NEXT:    mov pc, lr
+; SOFT-FLOAT-VFP64-NEXT:    b __addsf3
   %product = fmul contract float %a, %b
   %result = fadd contract float %product, %c
   ret float %result
@@ -113,9 +104,8 @@ define double @fmuladd_contract_f64(double %a, double %b, double %c) #0 {
 ; SOFT-FLOAT-NEXT:    bl __muldf3
 ; SOFT-FLOAT-NEXT:    ldr r2, [sp, #8]
 ; SOFT-FLOAT-NEXT:    ldr r3, [sp, #12]
-; SOFT-FLOAT-NEXT:    bl __adddf3
 ; SOFT-FLOAT-NEXT:    pop {r11, lr}
-; SOFT-FLOAT-NEXT:    mov pc, lr
+; SOFT-FLOAT-NEXT:    b __adddf3
 ;
 ; SOFT-FLOAT-VFP32-LABEL: fmuladd_contract_f64:
 ; SOFT-FLOAT-VFP32:       @ %bb.0:
@@ -123,9 +113,8 @@ define double @fmuladd_contract_f64(double %a, double %b, double %c) #0 {
 ; SOFT-FLOAT-VFP32-NEXT:    bl __muldf3
 ; SOFT-FLOAT-VFP32-NEXT:    ldr r2, [sp, #8]
 ; SOFT-FLOAT-VFP32-NEXT:    ldr r3, [sp, #12]
-; SOFT-FLOAT-VFP32-NEXT:    bl __adddf3
 ; SOFT-FLOAT-VFP32-NEXT:    pop {r11, lr}
-; SOFT-FLOAT-VFP32-NEXT:    mov pc, lr
+; SOFT-FLOAT-VFP32-NEXT:    b __adddf3
 ;
 ; SOFT-FLOAT-VFP64-LABEL: fmuladd_contract_f64:
 ; SOFT-FLOAT-VFP64:       @ %bb.0:
@@ -133,9 +122,8 @@ define double @fmuladd_contract_f64(double %a, double %b, double %c) #0 {
 ; SOFT-FLOAT-VFP64-NEXT:    bl __muldf3
 ; SOFT-FLOAT-VFP64-NEXT:    ldr r2, [sp, #8]
 ; SOFT-FLOAT-VFP64-NEXT:    ldr r3, [sp, #12]
-; SOFT-FLOAT-VFP64-NEXT:    bl __adddf3
 ; SOFT-FLOAT-VFP64-NEXT:    pop {r11, lr}
-; SOFT-FLOAT-VFP64-NEXT:    mov pc, lr
+; SOFT-FLOAT-VFP64-NEXT:    b __adddf3
   %product = fmul contract double %a, %b
   %result = fadd contract double %product, %c
   ret double %result

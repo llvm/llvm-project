@@ -290,10 +290,9 @@ define i64 @floor_f64_i64(double %x) nounwind {
 ; LA32-NEXT:    addi.w $sp, $sp, -16
 ; LA32-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
 ; LA32-NEXT:    bl floor
-; LA32-NEXT:    bl __fixdfdi
 ; LA32-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
 ; LA32-NEXT:    addi.w $sp, $sp, 16
-; LA32-NEXT:    ret
+; LA32-NEXT:    b __fixdfdi
 ;
 ; LA64F-LABEL: floor_f64_i64:
 ; LA64F:       # %bb.0:
@@ -301,11 +300,10 @@ define i64 @floor_f64_i64(double %x) nounwind {
 ; LA64F-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
 ; LA64F-NEXT:    pcaddu18i $ra, %call36(floor)
 ; LA64F-NEXT:    jirl $ra, $ra, 0
-; LA64F-NEXT:    pcaddu18i $ra, %call36(__fixdfdi)
-; LA64F-NEXT:    jirl $ra, $ra, 0
 ; LA64F-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
 ; LA64F-NEXT:    addi.d $sp, $sp, 16
-; LA64F-NEXT:    ret
+; LA64F-NEXT:    pcaddu18i $t8, %call36(__fixdfdi)
+; LA64F-NEXT:    jr $t8
 ;
 ; CHECK-LABEL: floor_f64_i64:
 ; CHECK:       # %bb.0:
@@ -323,10 +321,9 @@ define i32 @floor_f64_i32(double %x) nounwind {
 ; LA32F-NEXT:    addi.w $sp, $sp, -16
 ; LA32F-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
 ; LA32F-NEXT:    bl floor
-; LA32F-NEXT:    bl __fixdfsi
 ; LA32F-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
 ; LA32F-NEXT:    addi.w $sp, $sp, 16
-; LA32F-NEXT:    ret
+; LA32F-NEXT:    b __fixdfsi
 ;
 ; LA32D-LABEL: floor_f64_i32:
 ; LA32D:       # %bb.0:
@@ -340,11 +337,10 @@ define i32 @floor_f64_i32(double %x) nounwind {
 ; LA64F-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
 ; LA64F-NEXT:    pcaddu18i $ra, %call36(floor)
 ; LA64F-NEXT:    jirl $ra, $ra, 0
-; LA64F-NEXT:    pcaddu18i $ra, %call36(__fixdfsi)
-; LA64F-NEXT:    jirl $ra, $ra, 0
 ; LA64F-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
 ; LA64F-NEXT:    addi.d $sp, $sp, 16
-; LA64F-NEXT:    ret
+; LA64F-NEXT:    pcaddu18i $t8, %call36(__fixdfsi)
+; LA64F-NEXT:    jr $t8
 ;
 ; CHECK-LABEL: floor_f64_i32:
 ; CHECK:       # %bb.0:
@@ -362,10 +358,9 @@ define i64 @floor_f32_i64(float %x) nounwind {
 ; LA32-NEXT:    addi.w $sp, $sp, -16
 ; LA32-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
 ; LA32-NEXT:    bl floorf
-; LA32-NEXT:    bl __fixsfdi
 ; LA32-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
 ; LA32-NEXT:    addi.w $sp, $sp, 16
-; LA32-NEXT:    ret
+; LA32-NEXT:    b __fixsfdi
 ;
 ; LA64F-LABEL: floor_f32_i64:
 ; LA64F:       # %bb.0:
@@ -418,10 +413,9 @@ define i64 @ceil_f64_i64(double %x) nounwind {
 ; LA32-NEXT:    addi.w $sp, $sp, -16
 ; LA32-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
 ; LA32-NEXT:    bl ceil
-; LA32-NEXT:    bl __fixdfdi
 ; LA32-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
 ; LA32-NEXT:    addi.w $sp, $sp, 16
-; LA32-NEXT:    ret
+; LA32-NEXT:    b __fixdfdi
 ;
 ; LA64F-LABEL: ceil_f64_i64:
 ; LA64F:       # %bb.0:
@@ -429,11 +423,10 @@ define i64 @ceil_f64_i64(double %x) nounwind {
 ; LA64F-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
 ; LA64F-NEXT:    pcaddu18i $ra, %call36(ceil)
 ; LA64F-NEXT:    jirl $ra, $ra, 0
-; LA64F-NEXT:    pcaddu18i $ra, %call36(__fixdfdi)
-; LA64F-NEXT:    jirl $ra, $ra, 0
 ; LA64F-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
 ; LA64F-NEXT:    addi.d $sp, $sp, 16
-; LA64F-NEXT:    ret
+; LA64F-NEXT:    pcaddu18i $t8, %call36(__fixdfdi)
+; LA64F-NEXT:    jr $t8
 ;
 ; CHECK-LABEL: ceil_f64_i64:
 ; CHECK:       # %bb.0:
@@ -451,10 +444,9 @@ define i32 @ceil_f64_i32(double %x) nounwind {
 ; LA32F-NEXT:    addi.w $sp, $sp, -16
 ; LA32F-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
 ; LA32F-NEXT:    bl ceil
-; LA32F-NEXT:    bl __fixdfsi
 ; LA32F-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
 ; LA32F-NEXT:    addi.w $sp, $sp, 16
-; LA32F-NEXT:    ret
+; LA32F-NEXT:    b __fixdfsi
 ;
 ; LA32D-LABEL: ceil_f64_i32:
 ; LA32D:       # %bb.0:
@@ -468,11 +460,10 @@ define i32 @ceil_f64_i32(double %x) nounwind {
 ; LA64F-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
 ; LA64F-NEXT:    pcaddu18i $ra, %call36(ceil)
 ; LA64F-NEXT:    jirl $ra, $ra, 0
-; LA64F-NEXT:    pcaddu18i $ra, %call36(__fixdfsi)
-; LA64F-NEXT:    jirl $ra, $ra, 0
 ; LA64F-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
 ; LA64F-NEXT:    addi.d $sp, $sp, 16
-; LA64F-NEXT:    ret
+; LA64F-NEXT:    pcaddu18i $t8, %call36(__fixdfsi)
+; LA64F-NEXT:    jr $t8
 ;
 ; CHECK-LABEL: ceil_f64_i32:
 ; CHECK:       # %bb.0:
@@ -490,10 +481,9 @@ define i64 @ceil_f32_i64(float %x) nounwind {
 ; LA32-NEXT:    addi.w $sp, $sp, -16
 ; LA32-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
 ; LA32-NEXT:    bl ceilf
-; LA32-NEXT:    bl __fixsfdi
 ; LA32-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
 ; LA32-NEXT:    addi.w $sp, $sp, 16
-; LA32-NEXT:    ret
+; LA32-NEXT:    b __fixsfdi
 ;
 ; LA64F-LABEL: ceil_f32_i64:
 ; LA64F:       # %bb.0:
@@ -543,22 +533,12 @@ define i32 @ceil_f32_i32(float %x) nounwind {
 define i64 @trunc_f64_i64(double %x) nounwind {
 ; LA32-LABEL: trunc_f64_i64:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    addi.w $sp, $sp, -16
-; LA32-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
-; LA32-NEXT:    bl __fixdfdi
-; LA32-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
-; LA32-NEXT:    addi.w $sp, $sp, 16
-; LA32-NEXT:    ret
+; LA32-NEXT:    b __fixdfdi
 ;
 ; LA64F-LABEL: trunc_f64_i64:
 ; LA64F:       # %bb.0:
-; LA64F-NEXT:    addi.d $sp, $sp, -16
-; LA64F-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
-; LA64F-NEXT:    pcaddu18i $ra, %call36(__fixdfdi)
-; LA64F-NEXT:    jirl $ra, $ra, 0
-; LA64F-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64F-NEXT:    addi.d $sp, $sp, 16
-; LA64F-NEXT:    ret
+; LA64F-NEXT:    pcaddu18i $t8, %call36(__fixdfdi)
+; LA64F-NEXT:    jr $t8
 ;
 ; CHECK-LABEL: trunc_f64_i64:
 ; CHECK:       # %bb.0:
@@ -573,12 +553,7 @@ define i64 @trunc_f64_i64(double %x) nounwind {
 define i32 @trunc_f64_i32(double %x) nounwind {
 ; LA32F-LABEL: trunc_f64_i32:
 ; LA32F:       # %bb.0:
-; LA32F-NEXT:    addi.w $sp, $sp, -16
-; LA32F-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
-; LA32F-NEXT:    bl __fixdfsi
-; LA32F-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
-; LA32F-NEXT:    addi.w $sp, $sp, 16
-; LA32F-NEXT:    ret
+; LA32F-NEXT:    b __fixdfsi
 ;
 ; LA32D-LABEL: trunc_f64_i32:
 ; LA32D:       # %bb.0:
@@ -588,13 +563,8 @@ define i32 @trunc_f64_i32(double %x) nounwind {
 ;
 ; LA64F-LABEL: trunc_f64_i32:
 ; LA64F:       # %bb.0:
-; LA64F-NEXT:    addi.d $sp, $sp, -16
-; LA64F-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
-; LA64F-NEXT:    pcaddu18i $ra, %call36(__fixdfsi)
-; LA64F-NEXT:    jirl $ra, $ra, 0
-; LA64F-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
-; LA64F-NEXT:    addi.d $sp, $sp, 16
-; LA64F-NEXT:    ret
+; LA64F-NEXT:    pcaddu18i $t8, %call36(__fixdfsi)
+; LA64F-NEXT:    jr $t8
 ;
 ; CHECK-LABEL: trunc_f64_i32:
 ; CHECK:       # %bb.0:
@@ -609,12 +579,7 @@ define i32 @trunc_f64_i32(double %x) nounwind {
 define i64 @trunc_f32_i64(float %x) nounwind {
 ; LA32-LABEL: trunc_f32_i64:
 ; LA32:       # %bb.0:
-; LA32-NEXT:    addi.w $sp, $sp, -16
-; LA32-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
-; LA32-NEXT:    bl __fixsfdi
-; LA32-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
-; LA32-NEXT:    addi.w $sp, $sp, 16
-; LA32-NEXT:    ret
+; LA32-NEXT:    b __fixsfdi
 ;
 ; LA64F-LABEL: trunc_f32_i64:
 ; LA64F:       # %bb.0:
@@ -661,10 +626,9 @@ define i64 @roundeven_f64_i64(double %x) nounwind {
 ; LA32-NEXT:    addi.w $sp, $sp, -16
 ; LA32-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
 ; LA32-NEXT:    bl roundeven
-; LA32-NEXT:    bl __fixdfdi
 ; LA32-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
 ; LA32-NEXT:    addi.w $sp, $sp, 16
-; LA32-NEXT:    ret
+; LA32-NEXT:    b __fixdfdi
 ;
 ; LA64F-LABEL: roundeven_f64_i64:
 ; LA64F:       # %bb.0:
@@ -672,11 +636,10 @@ define i64 @roundeven_f64_i64(double %x) nounwind {
 ; LA64F-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
 ; LA64F-NEXT:    pcaddu18i $ra, %call36(roundeven)
 ; LA64F-NEXT:    jirl $ra, $ra, 0
-; LA64F-NEXT:    pcaddu18i $ra, %call36(__fixdfdi)
-; LA64F-NEXT:    jirl $ra, $ra, 0
 ; LA64F-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
 ; LA64F-NEXT:    addi.d $sp, $sp, 16
-; LA64F-NEXT:    ret
+; LA64F-NEXT:    pcaddu18i $t8, %call36(__fixdfdi)
+; LA64F-NEXT:    jr $t8
 ;
 ; CHECK-LABEL: roundeven_f64_i64:
 ; CHECK:       # %bb.0:
@@ -694,10 +657,9 @@ define i32 @roundeven_f64_i32(double %x) nounwind {
 ; LA32F-NEXT:    addi.w $sp, $sp, -16
 ; LA32F-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
 ; LA32F-NEXT:    bl roundeven
-; LA32F-NEXT:    bl __fixdfsi
 ; LA32F-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
 ; LA32F-NEXT:    addi.w $sp, $sp, 16
-; LA32F-NEXT:    ret
+; LA32F-NEXT:    b __fixdfsi
 ;
 ; LA32D-LABEL: roundeven_f64_i32:
 ; LA32D:       # %bb.0:
@@ -711,11 +673,10 @@ define i32 @roundeven_f64_i32(double %x) nounwind {
 ; LA64F-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
 ; LA64F-NEXT:    pcaddu18i $ra, %call36(roundeven)
 ; LA64F-NEXT:    jirl $ra, $ra, 0
-; LA64F-NEXT:    pcaddu18i $ra, %call36(__fixdfsi)
-; LA64F-NEXT:    jirl $ra, $ra, 0
 ; LA64F-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
 ; LA64F-NEXT:    addi.d $sp, $sp, 16
-; LA64F-NEXT:    ret
+; LA64F-NEXT:    pcaddu18i $t8, %call36(__fixdfsi)
+; LA64F-NEXT:    jr $t8
 ;
 ; CHECK-LABEL: roundeven_f64_i32:
 ; CHECK:       # %bb.0:
@@ -733,10 +694,9 @@ define i64 @roundeven_f32_i64(float %x) nounwind {
 ; LA32-NEXT:    addi.w $sp, $sp, -16
 ; LA32-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
 ; LA32-NEXT:    bl roundevenf
-; LA32-NEXT:    bl __fixsfdi
 ; LA32-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
 ; LA32-NEXT:    addi.w $sp, $sp, 16
-; LA32-NEXT:    ret
+; LA32-NEXT:    b __fixsfdi
 ;
 ; LA64F-LABEL: roundeven_f32_i64:
 ; LA64F:       # %bb.0:
@@ -789,10 +749,9 @@ define i64 @rint_f64_i64(double %x) nounwind {
 ; LA32-NEXT:    addi.w $sp, $sp, -16
 ; LA32-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
 ; LA32-NEXT:    bl rint
-; LA32-NEXT:    bl __fixdfdi
 ; LA32-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
 ; LA32-NEXT:    addi.w $sp, $sp, 16
-; LA32-NEXT:    ret
+; LA32-NEXT:    b __fixdfdi
 ;
 ; LA64F-LABEL: rint_f64_i64:
 ; LA64F:       # %bb.0:
@@ -800,11 +759,10 @@ define i64 @rint_f64_i64(double %x) nounwind {
 ; LA64F-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
 ; LA64F-NEXT:    pcaddu18i $ra, %call36(rint)
 ; LA64F-NEXT:    jirl $ra, $ra, 0
-; LA64F-NEXT:    pcaddu18i $ra, %call36(__fixdfdi)
-; LA64F-NEXT:    jirl $ra, $ra, 0
 ; LA64F-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
 ; LA64F-NEXT:    addi.d $sp, $sp, 16
-; LA64F-NEXT:    ret
+; LA64F-NEXT:    pcaddu18i $t8, %call36(__fixdfdi)
+; LA64F-NEXT:    jr $t8
 ;
 ; CHECK-LABEL: rint_f64_i64:
 ; CHECK:       # %bb.0:
@@ -822,10 +780,9 @@ define i32 @rint_f64_i32(double %x) nounwind {
 ; LA32F-NEXT:    addi.w $sp, $sp, -16
 ; LA32F-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
 ; LA32F-NEXT:    bl rint
-; LA32F-NEXT:    bl __fixdfsi
 ; LA32F-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
 ; LA32F-NEXT:    addi.w $sp, $sp, 16
-; LA32F-NEXT:    ret
+; LA32F-NEXT:    b __fixdfsi
 ;
 ; LA32D-LABEL: rint_f64_i32:
 ; LA32D:       # %bb.0:
@@ -839,11 +796,10 @@ define i32 @rint_f64_i32(double %x) nounwind {
 ; LA64F-NEXT:    st.d $ra, $sp, 8 # 8-byte Folded Spill
 ; LA64F-NEXT:    pcaddu18i $ra, %call36(rint)
 ; LA64F-NEXT:    jirl $ra, $ra, 0
-; LA64F-NEXT:    pcaddu18i $ra, %call36(__fixdfsi)
-; LA64F-NEXT:    jirl $ra, $ra, 0
 ; LA64F-NEXT:    ld.d $ra, $sp, 8 # 8-byte Folded Reload
 ; LA64F-NEXT:    addi.d $sp, $sp, 16
-; LA64F-NEXT:    ret
+; LA64F-NEXT:    pcaddu18i $t8, %call36(__fixdfsi)
+; LA64F-NEXT:    jr $t8
 ;
 ; CHECK-LABEL: rint_f64_i32:
 ; CHECK:       # %bb.0:
@@ -861,10 +817,9 @@ define i64 @rint_f32_i64(float %x) nounwind {
 ; LA32-NEXT:    addi.w $sp, $sp, -16
 ; LA32-NEXT:    st.w $ra, $sp, 12 # 4-byte Folded Spill
 ; LA32-NEXT:    bl rintf
-; LA32-NEXT:    bl __fixsfdi
 ; LA32-NEXT:    ld.w $ra, $sp, 12 # 4-byte Folded Reload
 ; LA32-NEXT:    addi.w $sp, $sp, 16
-; LA32-NEXT:    ret
+; LA32-NEXT:    b __fixsfdi
 ;
 ; LA64F-LABEL: rint_f32_i64:
 ; LA64F:       # %bb.0:
