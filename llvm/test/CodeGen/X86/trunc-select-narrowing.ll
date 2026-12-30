@@ -9,22 +9,21 @@
 define i8 @trunc_select_i8(i32 %x, i32 %y, i32 %z) nounwind {
 ; X64-LABEL: trunc_select_i8:
 ; X64:       # %bb.0:
-; X64-NEXT:    xorb $5, %dl
+; X64-NEXT:    movl %edx, %eax
 ; X64-NEXT:    orl $64, %esi
+; X64-NEXT:    xorl $5, %eax
 ; X64-NEXT:    testl %edi, %edi
-; X64-NEXT:    movzbl %dl, %eax
 ; X64-NEXT:    cmovnel %esi, %eax
 ; X64-NEXT:    # kill: def $al killed $al killed $eax
 ; X64-NEXT:    retq
 ;
 ; X86-CMOV-LABEL: trunc_select_i8:
 ; X86-CMOV:       # %bb.0:
-; X86-CMOV-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-CMOV-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
-; X86-CMOV-NEXT:    xorb $5, %al
+; X86-CMOV-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-CMOV-NEXT:    orl $64, %ecx
+; X86-CMOV-NEXT:    xorl $5, %eax
 ; X86-CMOV-NEXT:    cmpl $0, {{[0-9]+}}(%esp)
-; X86-CMOV-NEXT:    movzbl %al, %eax
 ; X86-CMOV-NEXT:    cmovnel %ecx, %eax
 ; X86-CMOV-NEXT:    # kill: def $al killed $al killed $eax
 ; X86-CMOV-NEXT:    retl

@@ -90,8 +90,7 @@ define i32 @extract_last_active_v4i32(<4 x i32> %a, <4 x i1> %c) nounwind {
 ; AVX512-NEXT:    vpminub %xmm1, %xmm0, %xmm0
 ; AVX512-NEXT:    vphminposuw %xmm0, %xmm0
 ; AVX512-NEXT:    vmovd %xmm0, %eax
-; AVX512-NEXT:    notb %al
-; AVX512-NEXT:    movzbl %al, %eax
+; AVX512-NEXT:    notl %eax
 ; AVX512-NEXT:    andl $3, %eax
 ; AVX512-NEXT:    movl -24(%rsp,%rax,4), %eax
 ; AVX512-NEXT:  .LBB0_2:
@@ -158,16 +157,15 @@ define i32 @extract_last_active_v4i32_no_default(<4 x i32> %a, <4 x i1> %c) noun
 ; AVX512-LABEL: extract_last_active_v4i32_no_default:
 ; AVX512:       # %bb.0:
 ; AVX512-NEXT:    vpslld $31, %xmm1, %xmm1
-; AVX512-NEXT:    vmovdqa %xmm0, -{{[0-9]+}}(%rsp)
 ; AVX512-NEXT:    vpmovd2m %xmm1, %k1
+; AVX512-NEXT:    vmovdqa %xmm0, -{{[0-9]+}}(%rsp)
 ; AVX512-NEXT:    vpcmpeqd %xmm0, %xmm0, %xmm0
 ; AVX512-NEXT:    vmovdqu8 {{.*#+}} xmm0 {%k1} = [255,254,253,252,u,u,u,u,u,u,u,u,u,u,u,u]
 ; AVX512-NEXT:    vpsrlw $8, %xmm0, %xmm1
 ; AVX512-NEXT:    vpminub %xmm1, %xmm0, %xmm0
 ; AVX512-NEXT:    vphminposuw %xmm0, %xmm0
 ; AVX512-NEXT:    vmovd %xmm0, %eax
-; AVX512-NEXT:    notb %al
-; AVX512-NEXT:    movzbl %al, %eax
+; AVX512-NEXT:    notl %eax
 ; AVX512-NEXT:    andl $3, %eax
 ; AVX512-NEXT:    movl -24(%rsp,%rax,4), %eax
 ; AVX512-NEXT:    retq
@@ -237,8 +235,7 @@ define i32 @extract_last_active_v2i32(<2 x i32> %a, <2 x i1> %c) nounwind {
 ; AVX512-NEXT:    vpminub %xmm1, %xmm0, %xmm0
 ; AVX512-NEXT:    vphminposuw %xmm0, %xmm0
 ; AVX512-NEXT:    vmovd %xmm0, %eax
-; AVX512-NEXT:    notb %al
-; AVX512-NEXT:    movzbl %al, %eax
+; AVX512-NEXT:    notl %eax
 ; AVX512-NEXT:    andl $3, %eax
 ; AVX512-NEXT:    movl -24(%rsp,%rax,4), %eax
 ; AVX512-NEXT:  .LBB2_2:
@@ -357,22 +354,21 @@ define i32 @extract_last_active_v3i32(<3 x i32> %a, <3 x i1> %c) nounwind {
 ; AVX512-NEXT:    kmovd %k0, %ecx
 ; AVX512-NEXT:    andb $1, %cl
 ; AVX512-NEXT:    xorl %eax, %eax
-; AVX512-NEXT:    cmpb $1, %cl
-; AVX512-NEXT:    movzbl %dil, %ecx
-; AVX512-NEXT:    vmovd %ecx, %xmm0
+; AVX512-NEXT:    movzbl %dil, %edi
+; AVX512-NEXT:    vmovd %edi, %xmm0
 ; AVX512-NEXT:    vpinsrb $1, %esi, %xmm0, %xmm0
-; AVX512-NEXT:    sbbl %eax, %eax
+; AVX512-NEXT:    cmpb $1, %cl
 ; AVX512-NEXT:    vpinsrb $2, %edx, %xmm0, %xmm0
 ; AVX512-NEXT:    vpmovzxbd {{.*#+}} xmm0 = xmm0[0],zero,zero,zero,xmm0[1],zero,zero,zero,xmm0[2],zero,zero,zero,xmm0[3],zero,zero,zero
 ; AVX512-NEXT:    vptestmd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm0, %k1
+; AVX512-NEXT:    sbbl %eax, %eax
 ; AVX512-NEXT:    vpcmpeqd %xmm0, %xmm0, %xmm0
 ; AVX512-NEXT:    vmovdqu8 {{.*#+}} xmm0 {%k1} = [255,254,253,252,u,u,u,u,u,u,u,u,u,u,u,u]
 ; AVX512-NEXT:    vpsrlw $8, %xmm0, %xmm1
 ; AVX512-NEXT:    vpminub %xmm1, %xmm0, %xmm0
 ; AVX512-NEXT:    vphminposuw %xmm0, %xmm0
 ; AVX512-NEXT:    vmovd %xmm0, %ecx
-; AVX512-NEXT:    notb %cl
-; AVX512-NEXT:    movzbl %cl, %ecx
+; AVX512-NEXT:    notl %ecx
 ; AVX512-NEXT:    andl $3, %ecx
 ; AVX512-NEXT:    orl -24(%rsp,%rcx,4), %eax
 ; AVX512-NEXT:    retq
@@ -477,8 +473,7 @@ define i32 @extract_last_active_v8i32(<8 x i32> %a, <8 x i1> %c) nounwind {
 ; AVX512-NEXT:    vpminub %xmm1, %xmm0, %xmm0
 ; AVX512-NEXT:    vphminposuw %xmm0, %xmm0
 ; AVX512-NEXT:    vmovd %xmm0, %eax
-; AVX512-NEXT:    notb %al
-; AVX512-NEXT:    movzbl %al, %eax
+; AVX512-NEXT:    notl %eax
 ; AVX512-NEXT:    andl $7, %eax
 ; AVX512-NEXT:    movl (%rsp,%rax,4), %eax
 ; AVX512-NEXT:  .LBB4_2:
@@ -528,17 +523,16 @@ define i32 @extract_last_active_v16i32(<16 x i32> %a, <16 x i1> %c) nounwind {
 ; SSE42-NEXT:    pcmpgtb %xmm4, %xmm5
 ; SSE42-NEXT:    movaps %xmm3, -{{[0-9]+}}(%rsp)
 ; SSE42-NEXT:    movaps %xmm2, -{{[0-9]+}}(%rsp)
-; SSE42-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm5
 ; SSE42-NEXT:    movdqa %xmm1, -{{[0-9]+}}(%rsp)
+; SSE42-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm5
 ; SSE42-NEXT:    pcmpeqd %xmm1, %xmm1
 ; SSE42-NEXT:    pxor %xmm5, %xmm1
 ; SSE42-NEXT:    movdqa %xmm1, %xmm2
 ; SSE42-NEXT:    psrlw $8, %xmm2
 ; SSE42-NEXT:    pminub %xmm1, %xmm2
 ; SSE42-NEXT:    phminposuw %xmm2, %xmm1
-; SSE42-NEXT:    movd %xmm1, %eax
-; SSE42-NEXT:    notb %al
-; SSE42-NEXT:    movzbl %al, %ecx
+; SSE42-NEXT:    movd %xmm1, %ecx
+; SSE42-NEXT:    notl %ecx
 ; SSE42-NEXT:    andl $15, %ecx
 ; SSE42-NEXT:    pmovmskb %xmm4, %edx
 ; SSE42-NEXT:    xorl %eax, %eax
@@ -565,9 +559,8 @@ define i32 @extract_last_active_v16i32(<16 x i32> %a, <16 x i1> %c) nounwind {
 ; AVX2-NEXT:    vpsrlw $8, %xmm0, %xmm1
 ; AVX2-NEXT:    vpminub %xmm1, %xmm0, %xmm0
 ; AVX2-NEXT:    vphminposuw %xmm0, %xmm0
-; AVX2-NEXT:    vmovd %xmm0, %eax
-; AVX2-NEXT:    notb %al
-; AVX2-NEXT:    movzbl %al, %ecx
+; AVX2-NEXT:    vmovd %xmm0, %ecx
+; AVX2-NEXT:    notl %ecx
 ; AVX2-NEXT:    andl $15, %ecx
 ; AVX2-NEXT:    vpmovmskb %xmm2, %edx
 ; AVX2-NEXT:    xorl %eax, %eax
@@ -598,8 +591,7 @@ define i32 @extract_last_active_v16i32(<16 x i32> %a, <16 x i1> %c) nounwind {
 ; AVX512-NEXT:    vpminub %xmm1, %xmm0, %xmm0
 ; AVX512-NEXT:    vphminposuw %xmm0, %xmm0
 ; AVX512-NEXT:    vmovd %xmm0, %eax
-; AVX512-NEXT:    notb %al
-; AVX512-NEXT:    movzbl %al, %eax
+; AVX512-NEXT:    notl %eax
 ; AVX512-NEXT:    andl $15, %eax
 ; AVX512-NEXT:    movl (%rsp,%rax,4), %eax
 ; AVX512-NEXT:  .LBB5_2:

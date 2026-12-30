@@ -801,6 +801,7 @@ class binop_oneuse<SDPatternOperator operator>
 def add_su : binop_oneuse<add>;
 def and_su : binop_oneuse<and>;
 def or_su  : binop_oneuse<or>;
+def xor_su : binop_oneuse<xor>;
 def srl_su : binop_oneuse<srl>;
 
 class binop_twouses<SDPatternOperator operator>

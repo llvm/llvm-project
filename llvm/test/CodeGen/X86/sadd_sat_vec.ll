@@ -433,12 +433,11 @@ define void @v1i8(ptr %px, ptr %py, ptr %pz) nounwind {
 ; SSE-NEXT:    movzbl (%rsi), %ecx
 ; SSE-NEXT:    leal (%rax,%rcx), %esi
 ; SSE-NEXT:    sarb $7, %sil
-; SSE-NEXT:    addb $-128, %sil
+; SSE-NEXT:    xorl $-128, %esi
 ; SSE-NEXT:    addb %cl, %al
 ; SSE-NEXT:    movzbl %al, %eax
-; SSE-NEXT:    movzbl %sil, %ecx
-; SSE-NEXT:    cmovnol %eax, %ecx
-; SSE-NEXT:    movb %cl, (%rdx)
+; SSE-NEXT:    cmovol %esi, %eax
+; SSE-NEXT:    movb %al, (%rdx)
 ; SSE-NEXT:    retq
 ;
 ; AVX-LABEL: v1i8:
@@ -447,12 +446,11 @@ define void @v1i8(ptr %px, ptr %py, ptr %pz) nounwind {
 ; AVX-NEXT:    movzbl (%rsi), %ecx
 ; AVX-NEXT:    leal (%rax,%rcx), %esi
 ; AVX-NEXT:    sarb $7, %sil
-; AVX-NEXT:    addb $-128, %sil
+; AVX-NEXT:    xorl $-128, %esi
 ; AVX-NEXT:    addb %cl, %al
 ; AVX-NEXT:    movzbl %al, %eax
-; AVX-NEXT:    movzbl %sil, %ecx
-; AVX-NEXT:    cmovnol %eax, %ecx
-; AVX-NEXT:    movb %cl, (%rdx)
+; AVX-NEXT:    cmovol %esi, %eax
+; AVX-NEXT:    movb %al, (%rdx)
 ; AVX-NEXT:    retq
   %x = load <1 x i8>, ptr %px
   %y = load <1 x i8>, ptr %py

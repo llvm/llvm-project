@@ -30,8 +30,7 @@ define dso_local x86_regcallcc i1 @test_argReti1(i1 %a)  {
 define dso_local x86_regcallcc i1 @test_CallargReti1(i1 %a)  {
 ; X32-LABEL: test_CallargReti1:
 ; X32:       # %bb.0:
-; X32-NEXT:    xorb $1, %al
-; X32-NEXT:    movzbl %al, %eax
+; X32-NEXT:    xorl $1, %eax
 ; X32-NEXT:    calll _test_argReti1
 ; X32-NEXT:    xorb $1, %al
 ; X32-NEXT:    retl
@@ -41,8 +40,7 @@ define dso_local x86_regcallcc i1 @test_CallargReti1(i1 %a)  {
 ; WIN64-NEXT:    pushq %rax
 ; WIN64-NEXT:    .seh_stackalloc 8
 ; WIN64-NEXT:    .seh_endprologue
-; WIN64-NEXT:    xorb $1, %al
-; WIN64-NEXT:    movzbl %al, %eax
+; WIN64-NEXT:    xorl $1, %eax
 ; WIN64-NEXT:    callq test_argReti1
 ; WIN64-NEXT:    xorb $1, %al
 ; WIN64-NEXT:    .seh_startepilogue
@@ -55,8 +53,7 @@ define dso_local x86_regcallcc i1 @test_CallargReti1(i1 %a)  {
 ; LINUXOSX64:       # %bb.0:
 ; LINUXOSX64-NEXT:    pushq %rax
 ; LINUXOSX64-NEXT:    .cfi_def_cfa_offset 16
-; LINUXOSX64-NEXT:    xorb $1, %al
-; LINUXOSX64-NEXT:    movzbl %al, %eax
+; LINUXOSX64-NEXT:    xorl $1, %eax
 ; LINUXOSX64-NEXT:    callq test_argReti1
 ; LINUXOSX64-NEXT:    xorb $1, %al
 ; LINUXOSX64-NEXT:    popq %rcx
