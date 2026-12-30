@@ -1,0 +1,18 @@
+# RUN: llvm-mc -triple x86_64 -disassemble %s | FileCheck %s --check-prefix=ATT
+# RUN: llvm-mc -triple x86_64 -disassemble -output-asm-variant=1 %s | FileCheck %s --check-prefix=INTEL
+
+# ATT:   movl (%r20), %eax
+# INTEL: mov eax, dword ptr [r20]
+0xd5,0x10,0x8b,0x04,0x24
+
+# ATT:   movl (%r28), %eax
+# INTEL: mov eax, dword ptr [r28]
+0xd5,0x11,0x8b,0x04,0x24
+
+# ATT:   movl (%r20d), %eax
+# INTEL: mov eax, dword ptr [r20d]
+0x67,0xd5,0x10,0x8b,0x04,0x24
+
+# ATT:   movl (%r28d), %eax
+# INTEL: mov eax, dword ptr [r28d]
+0x67,0xd5,0x11,0x8b,0x04,0x24

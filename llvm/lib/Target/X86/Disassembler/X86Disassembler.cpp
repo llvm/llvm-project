@@ -2155,7 +2155,9 @@ static bool translateRMMemory(MCInst &mcInst, InternalInstruction &insn,
            (insn.sibBase == SIB_BASE_NONE && insn.mode != MODE_64BIT) ||
            (insn.sibBase != SIB_BASE_NONE &&
             insn.sibBase != SIB_BASE_ESP && insn.sibBase != SIB_BASE_RSP &&
-            insn.sibBase != SIB_BASE_R12D && insn.sibBase != SIB_BASE_R12))) {
+            insn.sibBase != SIB_BASE_R12D && insn.sibBase != SIB_BASE_R12 &&
+            insn.sibBase != SIB_BASE_R20D && insn.sibBase != SIB_BASE_R20 &&
+            insn.sibBase != SIB_BASE_R28D && insn.sibBase != SIB_BASE_R28))){
         indexReg = MCOperand::createReg(insn.addressSize == 4 ? X86::EIZ :
                                                                 X86::RIZ);
       } else
