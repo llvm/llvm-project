@@ -36,7 +36,9 @@
 ; CHECK: DW_TAG_formal_parameter
 ; CHECK: DW_AT_location{{.*}}(DW_OP_fbreg +23)
 ; CHECK: DW_TAG_formal_parameter
-; CHECK: DW_AT_location{{.*}}(DW_OP_fbreg +8, DW_OP_deref, DW_OP_deref)
+; The stack slot for g is initialized in the prologue.
+; CHECK: DW_AT_location {{.*}}
+; CHECK-NEXT: DW_OP_breg7 RSP+8, DW_OP_deref, DW_OP_deref
 ; CHECK-NOT: DW_TAG
 ; CHECK: DW_AT_name{{.*}} = "g"
 
