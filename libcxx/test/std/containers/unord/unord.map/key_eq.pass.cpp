@@ -12,7 +12,7 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// hasher key_eq() const; // constexpr since C++26
+// hasher key_eq() const;
 
 #include <unordered_map>
 #include <string>

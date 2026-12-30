@@ -12,7 +12,7 @@
 
 // class unordered_map
 
-// insert_return_type insert(node_type&&); // constexpr since C++26
+// insert_return_type insert(node_type&&);
 
 #include <memory>
 #include <unordered_map>

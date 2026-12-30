@@ -13,13 +13,13 @@
 // class unordered_map
 
 // template <class... Args>
-//  pair<iterator, bool> try_emplace(const key_type& k, Args&&... args);          // C++17 // constexpr since C++26
+//  pair<iterator, bool> try_emplace(const key_type& k, Args&&... args);          // C++17
 // template <class... Args>
-//  pair<iterator, bool> try_emplace(key_type&& k, Args&&... args);               // C++17 // constexpr since C++26
+//  pair<iterator, bool> try_emplace(key_type&& k, Args&&... args);               // C++17
 // template <class... Args>
-//  iterator try_emplace(const_iterator hint, const key_type& k, Args&&... args); // C++17 // constexpr since C++26
+//  iterator try_emplace(const_iterator hint, const key_type& k, Args&&... args); // C++17
 // template <class... Args>
-//  iterator try_emplace(const_iterator hint, key_type&& k, Args&&... args);      // C++17 // constexpr since C++26
+//  iterator try_emplace(const_iterator hint, key_type&& k, Args&&... args);      // C++17
 
 #include <unordered_map>
 #include <cassert>

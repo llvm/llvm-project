@@ -12,7 +12,7 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// size_type max_bucket_count() const; // constexpr since C++26
+// size_type max_bucket_count() const;
 
 #include <unordered_map>
 #include <string>

@@ -22,7 +22,7 @@
 //     : unordered_map(from_range, std::forward<R>(rg), n, hf, key_equal(), a) { }       // C++23
 
 #include <array>
-#include <unordered_map> // constexpr since C++26
+#include <unordered_map>
 
 #include "constexpr_hash.h"
 #include "../../from_range_unordered_containers.h"

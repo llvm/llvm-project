@@ -11,12 +11,12 @@
 // template <class Key, class T, class Hash, class Pred, class Alloc>
 // bool
 // operator==(const unordered_map<Key, T, Hash, Pred, Alloc>& x,
-//            const unordered_map<Key, T, Hash, Pred, Alloc>& y); // constexpr since C++26
+//            const unordered_map<Key, T, Hash, Pred, Alloc>& y);
 //
 // template <class Key, class T, class Hash, class Pred, class Alloc>
 // bool
 // operator!=(const unordered_map<Key, T, Hash, Pred, Alloc>& x,
-//            const unordered_map<Key, T, Hash, Pred, Alloc>& y); // constexpr since C++26
+//            const unordered_map<Key, T, Hash, Pred, Alloc>& y);
 
 #include <unordered_map>
 #include <string>

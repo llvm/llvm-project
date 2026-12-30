@@ -13,13 +13,13 @@
 // class unordered_map
 
 // template <class H2, class P2>
-//   void merge(unordered_map<key_type, value_type, H2, P2, allocator_type>& source); // constexpr since C++26
+//   void merge(unordered_map<key_type, value_type, H2, P2, allocator_type>& source);
 // template <class H2, class P2>
-//   void merge(unordered_map<key_type, value_type, H2, P2, allocator_type>&& source); // constexpr since C++26
+//   void merge(unordered_map<key_type, value_type, H2, P2, allocator_type>&& source);
 // template <class H2, class P2>
-//   void merge(unordered_multimap<key_type, value_type, H2, P2, allocator_type>& source); // constexpr since C++26
+//   void merge(unordered_multimap<key_type, value_type, H2, P2, allocator_type>& source);
 // template <class H2, class P2>
-//   void merge(unordered_multimap<key_type, value_type, H2, P2, allocator_type>&& source); // constexpr since C++26
+//   void merge(unordered_multimap<key_type, value_type, H2, P2, allocator_type>&& source);
 
 #include <unordered_map>
 #include <cassert>

@@ -12,7 +12,7 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// void swap(unordered_map& __u); // constexpr since C++26
+// void swap(unordered_map& __u);
 
 #include <unordered_map>
 #include <string>

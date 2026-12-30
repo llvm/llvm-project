@@ -7,7 +7,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-// <unordered_map> // constexpr since C++26
+// <unordered_map>
 
 // Check that std::unordered_map and its iterators can be instantiated with an incomplete
 // type.

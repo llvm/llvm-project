@@ -11,7 +11,7 @@
 
 // template <class Key, class T, class Hash, class Pred, class Allocator, class Predicate>
 //   typename unordered_map<Key, T, Hash, Pred, Allocator>::size_type
-//   erase_if(unordered_map<Key, T, Hash, Pred, Allocator>& c, Predicate pred); // constexpr since C++26
+//   erase_if(unordered_map<Key, T, Hash, Pred, Allocator>& c, Predicate pred);
 
 #include <unordered_map>
 #include <algorithm>

@@ -10,7 +10,7 @@
 
 // class unordered_map
 
-// size_type size() const noexcept; // constexpr since C++26
+// size_type size() const noexcept;
 
 #include <unordered_map>
 #include <cassert>

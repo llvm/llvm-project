@@ -12,7 +12,7 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// void rehash(size_type n); // constexpr since C++26
+// void rehash(size_type n);
 
 #include <unordered_map>
 #include <string>

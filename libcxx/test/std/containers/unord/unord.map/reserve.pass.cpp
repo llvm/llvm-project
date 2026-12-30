@@ -12,7 +12,7 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// void reserve(size_type n); // constexpr since C++26
+// void reserve(size_type n);
 
 #include <unordered_map>
 #include <string>

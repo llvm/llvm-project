@@ -12,7 +12,7 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// size_type count(const key_type& k) const; // constexpr since C++26
+// size_type count(const key_type& k) const;
 
 #include <unordered_map>
 #include <string>

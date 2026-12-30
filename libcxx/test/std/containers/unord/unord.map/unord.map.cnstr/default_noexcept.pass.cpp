@@ -12,7 +12,7 @@
 //    noexcept(
 //        is_nothrow_default_constructible<allocator_type>::value &&
 //        is_nothrow_default_constructible<key_compare>::value &&
-//        is_nothrow_copy_constructible<key_compare>::value); // constexpr since C++26
+//        is_nothrow_copy_constructible<key_compare>::value);
 
 // This tests a conforming extension
 

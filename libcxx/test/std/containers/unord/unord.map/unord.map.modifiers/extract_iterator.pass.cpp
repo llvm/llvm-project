@@ -12,7 +12,7 @@
 
 // class unordered_map
 
-// node_type extract(const_iterator); // constexpr since C++26
+// node_type extract(const_iterator);
 
 #include <unordered_map>
 

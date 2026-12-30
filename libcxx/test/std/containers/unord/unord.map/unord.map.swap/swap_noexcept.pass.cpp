@@ -20,7 +20,7 @@
 //  In C++17, the standard says that swap shall have:
 //     noexcept(allocator_traits<Allocator>::is_always_equal::value &&
 //               noexcept(swap(declval<Hash&>(), declval<Hash&>())) &&
-//               noexcept(swap(declval<Pred&>(), declval<Pred&>()))); // constexpr since C++26
+//               noexcept(swap(declval<Pred&>(), declval<Pred&>())));
 
 // This tests a conforming extension
 

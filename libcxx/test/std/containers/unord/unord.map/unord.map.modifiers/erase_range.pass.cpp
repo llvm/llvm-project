@@ -12,7 +12,7 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// iterator erase(const_iterator first, const_iterator last);  // constexpr since C++26
+// iterator erase(const_iterator first, const_iterator last);
 
 #include <unordered_map>
 #include <string>

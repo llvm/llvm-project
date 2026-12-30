@@ -12,7 +12,7 @@
 
 // class unordered_map
 
-// iterator insert(const_iterator hint, node_type&&); // constexpr since C++26
+// iterator insert(const_iterator hint, node_type&&);
 
 #include <unordered_map>
 

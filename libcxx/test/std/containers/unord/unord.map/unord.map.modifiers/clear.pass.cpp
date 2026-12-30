@@ -12,7 +12,7 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// void clear() noexcept; // constexpr since C++26
+// void clear() noexcept;
 
 #include <unordered_map>
 #include <string>

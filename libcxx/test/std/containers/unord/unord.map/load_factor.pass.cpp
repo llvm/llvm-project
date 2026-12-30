@@ -12,7 +12,7 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// float load_factor() const // constexpr since C++26
+// float load_factor() const
 
 #include <unordered_map>
 #include <string>

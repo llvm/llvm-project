@@ -12,8 +12,8 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// mapped_type& operator[](const key_type& k); // constexpr since C++26
-// mapped_type& operator[](key_type&& k); // constexpr since C++26
+// mapped_type& operator[](const key_type& k);
+// mapped_type& operator[](key_type&& k);
 
 #include <unordered_map>
 #include <string>

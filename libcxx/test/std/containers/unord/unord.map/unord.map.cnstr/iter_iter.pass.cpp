@@ -13,7 +13,7 @@
 // class unordered_map
 
 // template <class InputIterator>
-//     unordered_map(InputIterator first, InputIterator last); // constexpr since C++26
+//     unordered_map(InputIterator first, InputIterator last);
 
 #include <unordered_map>
 #include <string>

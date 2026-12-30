@@ -15,7 +15,7 @@
 // class unordered_map
 
 // unordered_map(initializer_list<value_type> il, size_type n,
-//               const hasher& hash, const allocator_type& alloc); // constexpr since C++26
+//               const hasher& hash, const allocator_type& alloc);
 
 #include <unordered_map>
 #include <cassert>

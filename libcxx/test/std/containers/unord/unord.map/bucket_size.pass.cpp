@@ -12,7 +12,7 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// size_type bucket_size(size_type n) const // constexpr since C++26
+// size_type bucket_size(size_type n) const
 
 #include <unordered_map>
 #include <string>

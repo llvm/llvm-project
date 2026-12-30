@@ -16,7 +16,7 @@
 
 // <unordered_map>
 
-// bool contains(const key_type& x) const; // constexpr since C++26
+// bool contains(const key_type& x) const;
 
 template <typename T, typename P, typename B, typename... Pairs>
 TEST_CONSTEXPR_CXX26 void test(B bad, Pairs... args) {

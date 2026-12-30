@@ -14,7 +14,7 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// unordered_map& operator=(initializer_list<value_type> il); // constexpr since C++26
+// unordered_map& operator=(initializer_list<value_type> il);
 
 #include <unordered_map>
 #include <string>

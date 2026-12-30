@@ -14,7 +14,7 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// void insert(initializer_list<value_type> il); // constexpr since C++26
+// void insert(initializer_list<value_type> il);
 
 #include <unordered_map>
 #include <string>

@@ -15,7 +15,7 @@
 // class unordered_map
 
 // template <class InputIt>
-// unordered_map(InputIt first, InputIt last, size_type n, const allocator_type& alloc); // constexpr since C++26
+// unordered_map(InputIt first, InputIt last, size_type n, const allocator_type& alloc);
 
 #include <unordered_map>
 #include <cassert>

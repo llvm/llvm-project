@@ -12,8 +12,8 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// float max_load_factor() const; // constexpr since C++26
-// void max_load_factor(float mlf); // constexpr since C++26
+// float max_load_factor() const;
+// void max_load_factor(float mlf);
 
 #include <unordered_map>
 #include <string>

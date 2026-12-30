@@ -13,7 +13,7 @@
 // class unordered_map
 
 // template <typename K>
-// pair<iterator, iterator> equal_range(const K& k); // constexpr since C++26
+// pair<iterator, iterator> equal_range(const K& k);
 
 // UNSUPPORTED: c++03, c++11, c++14, c++17
 

@@ -16,7 +16,7 @@
 
 // template <class P,
 //           class = typename enable_if<is_convertible<P, value_type>::value>::type>
-//     iterator insert(const_iterator p, P&& x); // constexpr since C++26
+//     iterator insert(const_iterator p, P&& x);
 
 #include <unordered_map>
 #include <cassert>

@@ -15,7 +15,7 @@
 // class unordered_map
 
 // template <class... Args>
-//     iterator emplace_hint(const_iterator p, Args&&... args); // constexpr since C++26
+//     iterator emplace_hint(const_iterator p, Args&&... args);
 
 #include <unordered_map>
 #include <cassert>

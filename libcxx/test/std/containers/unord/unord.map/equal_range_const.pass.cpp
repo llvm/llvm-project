@@ -12,7 +12,7 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// pair<const_iterator, const_iterator> equal_range(const key_type& k) const; // constexpr since C++26
+// pair<const_iterator, const_iterator> equal_range(const key_type& k) const;
 
 #include <unordered_map>
 #include <string>

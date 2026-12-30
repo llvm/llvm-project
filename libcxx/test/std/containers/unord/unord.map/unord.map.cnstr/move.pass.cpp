@@ -12,7 +12,7 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// unordered_map(unordered_map&& u); // constexpr since C++26
+// unordered_map(unordered_map&& u);
 
 // UNSUPPORTED: c++03
 

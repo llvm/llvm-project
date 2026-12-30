@@ -8,7 +8,7 @@
 
 // <unordered_map>
 
-// ~unordered_map() // implied noexcept; constexpr since C++26
+// ~unordered_map() // implied noexcept;
 
 // UNSUPPORTED: c++03
 

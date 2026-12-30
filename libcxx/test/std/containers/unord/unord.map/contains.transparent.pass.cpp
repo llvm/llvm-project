@@ -13,7 +13,7 @@
 // class unordered_map
 
 // template <typename K>
-// bool contains(const K& x) const; // constexpr since C++26
+// bool contains(const K& x) const;
 
 // UNSUPPORTED: c++03, c++11, c++14, c++17
 

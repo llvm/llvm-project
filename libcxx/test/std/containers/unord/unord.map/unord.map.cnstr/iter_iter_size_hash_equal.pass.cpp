@@ -14,7 +14,7 @@
 
 // template <class InputIterator>
 //     unordered_map(InputIterator first, InputIterator last, size_type n,
-//                   const hasher& hf, const key_equal& eql); // constexpr since C++26
+//                   const hasher& hf, const key_equal& eql);
 
 #include <unordered_map>
 #include <string>

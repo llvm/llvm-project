@@ -13,7 +13,7 @@
 // class unordered_map
 
 // template <typename K>
-// iterator find(const K& k); // constexpr since C++26
+// iterator find(const K& k);
 
 // UNSUPPORTED: c++03, c++11, c++14, c++17
 

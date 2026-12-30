@@ -12,7 +12,7 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// size_type erase(const key_type& k); // constexpr since C++26
+// size_type erase(const key_type& k);
 
 #include <unordered_map>
 #include <string>

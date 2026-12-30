@@ -10,8 +10,8 @@
 
 // class unordered_map
 
-// insert(...); // constexpr since C++26
-// emplace(...); // constexpr since C++26
+// insert(...);
+// emplace(...);
 
 // UNSUPPORTED: c++03
 

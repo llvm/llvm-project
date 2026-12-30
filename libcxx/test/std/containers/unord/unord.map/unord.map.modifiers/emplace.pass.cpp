@@ -15,7 +15,7 @@
 // class unordered_map
 
 // template <class... Args>
-//     pair<iterator, bool> emplace(Args&&... args); // constexpr since C++26
+//     pair<iterator, bool> emplace(Args&&... args);
 
 #include <unordered_map>
 #include <cassert>

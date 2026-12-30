@@ -13,13 +13,13 @@
 // class unordered_map
 
 // template <class M>
-//  pair<iterator, bool> insert_or_assign(const key_type& k, M&& obj);            // C++17 // constexpr since C++26
+//  pair<iterator, bool> insert_or_assign(const key_type& k, M&& obj);            // C++17
 // template <class M>
-//  pair<iterator, bool> insert_or_assign(key_type&& k, M&& obj);                 // C++17 // constexpr since C++26
+//  pair<iterator, bool> insert_or_assign(key_type&& k, M&& obj);                 // C++17
 // template <class M>
-//  iterator insert_or_assign(const_iterator hint, const key_type& k, M&& obj);   // C++17 // constexpr since C++26
+//  iterator insert_or_assign(const_iterator hint, const key_type& k, M&& obj);   // C++17
 // template <class M>
-//  iterator insert_or_assign(const_iterator hint, key_type&& k, M&& obj);        // C++17 // constexpr since C++26
+//  iterator insert_or_assign(const_iterator hint, key_type&& k, M&& obj);        // C++17
 
 #include <unordered_map>
 #include <cassert>

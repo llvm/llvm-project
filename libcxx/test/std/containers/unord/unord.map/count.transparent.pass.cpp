@@ -13,7 +13,7 @@
 // class unordered_map
 
 // template <typename K>
-// size_type count(const K& k) const; // constexpr since C++26
+// size_type count(const K& k) const;
 
 // UNSUPPORTED: c++03, c++11, c++14, c++17
 

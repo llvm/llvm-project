@@ -10,7 +10,7 @@
 
 // class unordered_map
 
-// bool empty() const noexcept; // constexpr since C++26
+// bool empty() const noexcept;
 
 #include <unordered_map>
 #include <cassert>

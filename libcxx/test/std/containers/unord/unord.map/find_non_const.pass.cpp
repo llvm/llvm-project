@@ -12,7 +12,7 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// iterator find(const key_type& k); // constexpr since C++26
+// iterator find(const key_type& k);
 
 #include <unordered_map>
 #include <string>

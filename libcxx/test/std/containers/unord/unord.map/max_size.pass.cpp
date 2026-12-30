@@ -10,7 +10,7 @@
 
 // class unordered_map
 
-// size_type max_size() const; // constexpr since C++26
+// size_type max_size() const;
 
 #include <cassert>
 #include <limits>
