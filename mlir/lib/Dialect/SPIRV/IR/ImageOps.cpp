@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "mlir/Dialect/SPIRV/IR/SPIRVOps.h"
+#include "mlir/IR/Matchers.h"
 
 using namespace mlir;
 
@@ -377,4 +378,54 @@ LogicalResult spirv::ImageSampleProjDrefImplicitLodOp::verify() {
 LogicalResult spirv::ImageFetchOp::verify() {
   return verifyImageOperands(getOperation(), getImageOperandsAttr(),
                              getOperandArguments());
+}
+
+//===----------------------------------------------------------------------===//
+// spirv.ImageTexelPointer
+//===----------------------------------------------------------------------===//
+
+LogicalResult spirv::ImageTexelPointerOp::verify() {
+  auto imagePtr = cast<spirv::PointerType>(getImage().getType());
+  auto image = dyn_cast<spirv::ImageType>(imagePtr.getPointeeType());
+  if (!image)
+    return emitOpError("expected a pointer to an image");
+
+  auto resultPtr = cast<spirv::PointerType>(getResult().getType());
+  if (resultPtr.getStorageClass() != spirv::StorageClass::Image)
+    return emitOpError("expected result pointer in the Image storage class");
+  if (!isa<IntegerType, FloatType, NoneType>(resultPtr.getPointeeType()))
+    return emitOpError("expected result to point to a scalar number or void");
+  if (resultPtr.getPointeeType() != image.getElementType())
+    return emitOpError("result pointee type must match the image sampled type");
+
+  int64_t components = 0;
+  switch (image.getDim()) {
+  case spirv::Dim::Dim1D:
+  case spirv::Dim::Buffer:
+    components = 1;
+    break;
+  case spirv::Dim::Dim2D:
+  case spirv::Dim::Rect:
+    components = 2;
+    break;
+  case spirv::Dim::Dim3D:
+  case spirv::Dim::Cube:
+    components = 3;
+    break;
+  case spirv::Dim::SubpassData:
+    return emitOpError("cannot form a texel pointer into a SubpassData image");
+  }
+  // For cube arrays the third component encodes both face and layer.
+  if (image.getArrayedInfo() == spirv::ImageArrayedInfo::Arrayed &&
+      image.getDim() != spirv::Dim::Cube)
+    ++components;
+  auto coord = dyn_cast<VectorType>(getCoordinate().getType());
+  if ((coord ? coord.getNumElements() : 1) != components)
+    return emitOpError("expected ") << components << " coordinate component(s)";
+
+  if (image.getSamplingInfo() == spirv::ImageSamplingInfo::SingleSampled &&
+      !matchPattern(getSample(), m_Zero()))
+    return emitOpError("expected a zero sample for a single-sampled image");
+
+  return success();
 }
