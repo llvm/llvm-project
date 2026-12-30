@@ -16,10 +16,10 @@
 #include <__type_traits/datasizeof.h>
 #include <__type_traits/enable_if.h>
 #include <__type_traits/is_constant_evaluated.h>
+#include <__type_traits/is_destructible.h>
 #include <__type_traits/is_fundamental.h>
 #include <__type_traits/is_integral.h>
 #include <__type_traits/is_trivial.h>
-#include <__type_traits/is_trivially_destructible.h>
 #include <__type_traits/remove_cv.h>
 #include <__type_traits/void_t.h>
 #include <__utility/forward.h>
@@ -289,6 +289,13 @@ struct __tombstoned_value final {
   constexpr void __engage(in_place_t, _Args&&... __args) {
     _LIBCPP_ASSERT_INTERNAL(!__is_engaged(), "Trying to engage a already engaged tombstoned value");
     std::destroy_at(&__data_.__tombstone_);
+    std::__construct_at(&__data_.__value_, std::forward<_Args>(__args)...);
+  }
+
+  template <class... _Args>
+  constexpr void __replace_engaged(in_place_t, _Args&&... __args) {
+    _LIBCPP_ASSERT_INTERNAL(__is_engaged(), "Trying to replace an unengaged tombstoned value");
+    std::destroy_at(&__data_.__value_);
     std::__construct_at(&__data_.__value_, std::forward<_Args>(__args)...);
   }
 
