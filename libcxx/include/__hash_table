@@ -860,8 +860,9 @@ public:
           {
             __node_holder __h = __construct_node_hash(__hash, std::forward<_Args>(__args2)...);
             if (size() + 1 > __bc * max_load_factor()) {
-              __rehash_unique(std::max<size_type>(2 * __bc + !std::__is_hash_power2(__bc),
-                                                  size_type(__ceilf_helper(float(size() + 1) / max_load_factor()))));
+              __rehash_unique(std::max<size_type>(
+                  2 * __bc + !std::__is_hash_power2(__bc),
+                  size_type(std::__ceilf_helper(float(size() + 1) / max_load_factor()))));
 
               __bc    = bucket_count();
               __chash = std::__constrain_hash(__hash, __bc);
@@ -941,10 +942,10 @@ public:
   _LIBCPP_CONSTEXPR_SINCE_CXX26 void __rehash_unique(size_type __n) { __rehash<true>(__n); }
   _LIBCPP_CONSTEXPR_SINCE_CXX26 void __rehash_multi(size_type __n) { __rehash<false>(__n); }
   _LIBCPP_CONSTEXPR_SINCE_CXX26 void __reserve_unique(size_type __n) {
-    __rehash_unique(static_cast<size_type>(__ceilf_helper(__n / max_load_factor())));
+    __rehash_unique(static_cast<size_type>(std::__ceilf_helper(__n / max_load_factor())));
   }
   _LIBCPP_CONSTEXPR_SINCE_CXX26 void __reserve_multi(size_type __n) {
-    __rehash_multi(static_cast<size_type>(__ceilf_helper(__n / max_load_factor())));
+    __rehash_multi(static_cast<size_type>(std::__ceilf_helper(__n / max_load_factor())));
   }
 
   _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type bucket_count() const _NOEXCEPT { return __bucket_list_.get_deleter().size(); }
@@ -1541,8 +1542,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_insert_unique_prepare(size_t __
   }
 
   if (size() + 1 > __bc * max_load_factor() || __bc == 0) {
-    __rehash_unique(std::max<size_type>(
-        2 * __bc + !std::__is_hash_power2(__bc), size_type(__ceilf_helper(float(size() + 1) / max_load_factor()))));
+    __rehash_unique(std::max<size_type>(2 * __bc + !std::__is_hash_power2(__bc),
+                                        size_type(std::__ceilf_helper(float(size() + 1) / max_load_factor()))));
   }
   return nullptr;
 }
@@ -1601,8 +1602,8 @@ _LIBCPP_CONSTEXPR_SINCE_CXX26 typename __hash_table<_Tp, _Hash, _Equal, _Alloc>:
 __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_insert_multi_prepare(size_t __cp_hash, value_type& __cp_val) {
   size_type __bc = bucket_count();
   if (size() + 1 > __bc * max_load_factor() || __bc == 0) {
-    __rehash_multi(std::max<size_type>(
-        2 * __bc + !std::__is_hash_power2(__bc), size_type(__ceilf_helper(float(size() + 1) / max_load_factor()))));
+    __rehash_multi(std::max<size_type>(2 * __bc + !std::__is_hash_power2(__bc),
+                                       size_type(std::__ceilf_helper(float(size() + 1) / max_load_factor()))));
     __bc = bucket_count();
   }
   size_t __chash      = std::__constrain_hash(__cp_hash, __bc);
@@ -1676,8 +1677,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__node_insert_multi(const_iterator __p
     __cp->__hash_       = __np->__hash();
     size_type __bc      = bucket_count();
     if (size() + 1 > __bc * max_load_factor() || __bc == 0) {
-      __rehash_multi(std::max<size_type>(
-          2 * __bc + !std::__is_hash_power2(__bc), size_type(__ceilf_helper(float(size() + 1) / max_load_factor()))));
+      __rehash_multi(std::max<size_type>(2 * __bc + !std::__is_hash_power2(__bc),
+                                         size_type(std::__ceilf_helper(float(size() + 1) / max_load_factor()))));
       __bc = bucket_count();
     }
     size_t __chash      = std::__constrain_hash(__cp->__hash_, __bc);
@@ -1828,8 +1829,8 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__rehash(size_type __n) _LIBCPP_DISABL
     __n = std::max<size_type>(
         __n,
         std::__is_hash_power2(__bc)
-            ? std::__next_hash_pow2(size_t(__ceilf_helper(float(size()) / max_load_factor())))
-            : std::__constexpr_next_prime(size_t(__ceilf_helper(float(size()) / max_load_factor()))));
+            ? std::__next_hash_pow2(size_t(std::__ceilf_helper(float(size()) / max_load_factor())))
+            : std::__constexpr_next_prime(size_t(std::__ceilf_helper(float(size()) / max_load_factor()))));
     if (__n < __bc)
       __do_rehash<_UniqueKeys>(__n);
   }
