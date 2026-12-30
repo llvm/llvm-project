@@ -35,10 +35,7 @@ Location MapASTVisitor::getDeclLocation(const NamedDecl *D) const {
       getFile(D, D->getASTContext(), CDCtx.SourceRoot, IsFileInRootDir);
   SourceManager &SM = D->getASTContext().getSourceManager();
   int Start = SM.getPresumedLoc(D->getBeginLoc()).getLine();
-  // Clang does not set an end location for some incomplete declarations, such
-  // as a namespace that is missing its closing brace.
-  PresumedLoc EndLoc = SM.getPresumedLoc(D->getEndLoc());
-  int End = EndLoc.isValid() ? EndLoc.getLine() : Start;
+  int End = SM.getPresumedLoc(D->getEndLoc()).getLine();
 
   return Location(Start, End, File, IsFileInRootDir);
 }
@@ -93,9 +90,14 @@ bool MapASTVisitor::mapDecl(const T *D, bool IsDefinition) {
     bool IsFileInRootDir;
     llvm::SmallString<128> File =
         getFile(D, D->getASTContext(), CDCtx.SourceRoot, IsFileInRootDir);
+    // Namespaces aren't SymbolInfos, so they don't have a location. Clang may
+    // also have no end location for them, e.g. if the closing brace is missing.
+    Location Loc;
+    if constexpr (!std::is_same_v<T, NamespaceDecl>)
+      Loc = getDeclLocation(D);
     serialize::Serializer Serializer;
-    CP = Serializer.emitInfo(D, getComment(D, D->getASTContext()),
-                             getDeclLocation(D), CDCtx.PublicOnly);
+    CP = Serializer.emitInfo(D, getComment(D, D->getASTContext()), Loc,
+                             CDCtx.PublicOnly);
   }
 
   auto &[Child, Parent] = CP;
