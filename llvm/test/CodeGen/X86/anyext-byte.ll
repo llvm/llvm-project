@@ -120,3 +120,93 @@ define i8 @anyext_not(i8 %x) nounwind {
   %r = call i8 @llvm.cttz.i8(i8 %o, i1 true)
   ret i8 %r
 }
+
+define i8 @anyext_add(i8 %x) nounwind {
+; X64-LABEL: anyext_add:
+; X64:       # %bb.0:
+; X64-NEXT:    addb $5, %dil
+; X64-NEXT:    movzbl %dil, %eax
+; X64-NEXT:    rep bsfl %eax, %eax
+; X64-NEXT:    # kill: def $al killed $al killed $eax
+; X64-NEXT:    retq
+;
+; X86-LABEL: anyext_add:
+; X86:       # %bb.0:
+; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    addb $5, %al
+; X86-NEXT:    movzbl %al, %eax
+; X86-NEXT:    rep bsfl %eax, %eax
+; X86-NEXT:    # kill: def $al killed $al killed $eax
+; X86-NEXT:    retl
+;
+; APX-LABEL: anyext_add:
+; APX:       # %bb.0:
+; APX-NEXT:    addb $5, %dil, %al
+; APX-NEXT:    movzbl %al, %eax
+; APX-NEXT:    rep bsfl %eax, %eax
+; APX-NEXT:    # kill: def $al killed $al killed $eax
+; APX-NEXT:    retq
+  %o = add i8 %x, 5
+  %r = call i8 @llvm.cttz.i8(i8 %o, i1 true)
+  ret i8 %r
+}
+
+define i8 @anyext_inc(i8 %x) nounwind {
+; X64-LABEL: anyext_inc:
+; X64:       # %bb.0:
+; X64-NEXT:    incb %dil
+; X64-NEXT:    movzbl %dil, %eax
+; X64-NEXT:    rep bsfl %eax, %eax
+; X64-NEXT:    # kill: def $al killed $al killed $eax
+; X64-NEXT:    retq
+;
+; X86-LABEL: anyext_inc:
+; X86:       # %bb.0:
+; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    incb %al
+; X86-NEXT:    movzbl %al, %eax
+; X86-NEXT:    rep bsfl %eax, %eax
+; X86-NEXT:    # kill: def $al killed $al killed $eax
+; X86-NEXT:    retl
+;
+; APX-LABEL: anyext_inc:
+; APX:       # %bb.0:
+; APX-NEXT:    incb %dil, %al
+; APX-NEXT:    movzbl %al, %eax
+; APX-NEXT:    rep bsfl %eax, %eax
+; APX-NEXT:    # kill: def $al killed $al killed $eax
+; APX-NEXT:    retq
+  %o = add i8 %x, 1
+  %r = call i8 @llvm.cttz.i8(i8 %o, i1 true)
+  ret i8 %r
+}
+
+define i8 @anyext_dec(i8 %x) nounwind {
+; X64-LABEL: anyext_dec:
+; X64:       # %bb.0:
+; X64-NEXT:    decb %dil
+; X64-NEXT:    movzbl %dil, %eax
+; X64-NEXT:    rep bsfl %eax, %eax
+; X64-NEXT:    # kill: def $al killed $al killed $eax
+; X64-NEXT:    retq
+;
+; X86-LABEL: anyext_dec:
+; X86:       # %bb.0:
+; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    decb %al
+; X86-NEXT:    movzbl %al, %eax
+; X86-NEXT:    rep bsfl %eax, %eax
+; X86-NEXT:    # kill: def $al killed $al killed $eax
+; X86-NEXT:    retl
+;
+; APX-LABEL: anyext_dec:
+; APX:       # %bb.0:
+; APX-NEXT:    decb %dil, %al
+; APX-NEXT:    movzbl %al, %eax
+; APX-NEXT:    rep bsfl %eax, %eax
+; APX-NEXT:    # kill: def $al killed $al killed $eax
+; APX-NEXT:    retq
+  %o = add i8 %x, -1
+  %r = call i8 @llvm.cttz.i8(i8 %o, i1 true)
+  ret i8 %r
+}
