@@ -3644,17 +3644,6 @@ CXXConstructorDecl *Sema::LookupDefaultConstructor(CXXRecordDecl *Class) {
   return cast_or_null<CXXConstructorDecl>(Result.getMethod());
 }
 
-CXXConstructorDecl *Sema::LookupCopyingConstructor(CXXRecordDecl *Class,
-                                                   unsigned Quals) {
-  assert(!(Quals & ~(Qualifiers::Const | Qualifiers::Volatile)) &&
-         "non-const, non-volatile qualifiers for copy ctor arg");
-  SpecialMemberOverloadResult Result = LookupSpecialMember(
-      Class, CXXSpecialMemberKind::CopyConstructor, Quals & Qualifiers::Const,
-      Quals & Qualifiers::Volatile, false, false, false);
-
-  return cast_or_null<CXXConstructorDecl>(Result.getMethod());
-}
-
 CXXConstructorDecl *Sema::LookupMovingConstructor(CXXRecordDecl *Class,
                                                   unsigned Quals) {
   SpecialMemberOverloadResult Result = LookupSpecialMember(
