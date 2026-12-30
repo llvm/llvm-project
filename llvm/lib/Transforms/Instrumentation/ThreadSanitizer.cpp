@@ -372,7 +372,7 @@ bool ThreadSanitizer::addrPointsToConstantData(Value *Addr) {
 
 // Instrumenting some of the accesses may be proven redundant.
 // Currently handled:
-//  - read-before-write (within same BB, no calls between)
+//  - read-before-write (within same BB, no calls or atomics between)
 //  - not captured variables
 //
 // We do not handle some of the patterns that should not survive
@@ -380,7 +380,8 @@ bool ThreadSanitizer::addrPointsToConstantData(Value *Addr) {
 // E.g. two reads from the same temp should be eliminated by CSE,
 // two writes should be eliminated by DSE, etc.
 //
-// 'Local' is a vector of insns within the same BB (no calls between).
+// 'Local' is a vector of insns within the same BB, with no calls or atomic
+// accesses between them.
 // 'All' is a vector of insns that will be instrumented.
 void ThreadSanitizer::chooseInstructionsToInstrument(
     SmallVectorImpl<Instruction *> &Local,
@@ -496,9 +497,12 @@ bool ThreadSanitizer::sanitizeFunction(Function &F,
       // Skip instructions inserted by another instrumentation.
       if (Inst.hasMetadata(LLVMContext::MD_nosanitize))
         continue;
-      if (isTsanAtomic(&Inst))
+      if (isTsanAtomic(&Inst)) {
         AtomicAccesses.push_back(&Inst);
-      else if (isa<LoadInst>(Inst) || isa<StoreInst>(Inst))
+        // An atomic access may synchronize, like a call.
+        chooseInstructionsToInstrument(LocalLoadsAndStores, AllLoadsAndStores,
+                                       DL);
+      } else if (isa<LoadInst>(Inst) || isa<StoreInst>(Inst))
         LocalLoadsAndStores.push_back(&Inst);
       else if (isa<CallInst>(Inst) || isa<InvokeInst>(Inst)) {
         if (CallInst *CI = dyn_cast<CallInst>(&Inst))
