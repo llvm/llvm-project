@@ -458,7 +458,18 @@ class MetadataLoader::MetadataLoaderImpl {
   DenseMap<unsigned, unsigned> MDKindMap;
 
   bool StripTBAA = false;
+  bool StripDebugInfo = false;
   bool HasSeenOldLoopTags = false;
+
+  /// Deferred METADATA_GLOBAL_DECL_ATTACHMENT records for lazy-loaded
+  /// importing modules. Flattened (KindID, MDID) pairs indexed by GlobalObject.
+  SmallVector<std::pair<unsigned, unsigned>, 0> DeferredGlobalDeclPairs;
+  DenseMap<GlobalObject *, std::pair<uint32_t, uint32_t>>
+      DeferredGlobalDeclAttachments;
+  /// Overflow ranges if the same GlobalObject ever appears in multiple
+  /// METADATA_GLOBAL_DECL_ATTACHMENT records.
+  DenseMap<GlobalObject *, SmallVector<std::pair<uint32_t, uint32_t>, 2>>
+      DeferredGlobalDeclOverflow;
 
   /// Rebuilt alias scopes and domains, so that upgraded domains get reused
   /// correctly and to memoize.
@@ -813,6 +824,9 @@ public:
 
   void setStripTBAA(bool Value) { StripTBAA = Value; }
   bool isStrippingTBAA() const { return StripTBAA; }
+  void setStripDebugInfo(bool Value) { StripDebugInfo = Value; }
+  Error materializeGlobalDeclAttachments(GlobalObject &GO);
+  Error materializeAllGlobalDeclAttachments();
 
   unsigned size() const { return MetadataList.size(); }
   void shrinkTo(unsigned N) { MetadataList.shrinkTo(N); }
@@ -1083,17 +1097,79 @@ Expected<bool> MetadataLoader::MetadataLoaderImpl::loadGlobalDeclAttachments() {
     if (ValueID >= ValueList.size())
       return error("Invalid record");
     if (auto *GO = dyn_cast<GlobalObject>(ValueList[ValueID])) {
-      // Need to save and restore the current position since
-      // parseGlobalObjectAttachment will resolve all forward references which
-      // would require parsing from locations stored in the index.
-      CurrentPos = TempCursor.GetCurrentBitNo();
-      if (Error Err = parseGlobalObjectAttachment(
-              *GO, ArrayRef<uint64_t>(Record).slice(1)))
-        return std::move(Err);
-      if (Error Err = TempCursor.JumpToBit(CurrentPos))
-        return std::move(Err);
+      // Defer parsing global declaration metadata attachments until the
+      // GlobalObject is actually materialized or linked into the destination
+      // module.
+      uint32_t Start = DeferredGlobalDeclPairs.size();
+      for (unsigned I = 1, E = Record.size(); I != E; I += 2)
+        DeferredGlobalDeclPairs.emplace_back(Record[I], Record[I + 1]);
+      uint32_t Count = DeferredGlobalDeclPairs.size() - Start;
+      auto [It, Inserted] =
+          DeferredGlobalDeclAttachments.try_emplace(GO, Start, Count);
+      if (!Inserted)
+        DeferredGlobalDeclOverflow[GO].emplace_back(Start, Count);
     }
   }
+}
+
+Error MetadataLoader::MetadataLoaderImpl::materializeGlobalDeclAttachments(
+    GlobalObject &GO) {
+  auto It = DeferredGlobalDeclAttachments.find(&GO);
+  if (It == DeferredGlobalDeclAttachments.end())
+    return Error::success();
+  std::pair<uint32_t, uint32_t> Primary = It->second;
+  DeferredGlobalDeclAttachments.erase(It);
+
+  SmallVector<std::pair<uint32_t, uint32_t>, 2> Ranges;
+  Ranges.push_back(Primary);
+  if (auto OIt = DeferredGlobalDeclOverflow.find(&GO);
+      OIt != DeferredGlobalDeclOverflow.end()) {
+    Ranges.append(OIt->second.begin(), OIt->second.end());
+    DeferredGlobalDeclOverflow.erase(OIt);
+  }
+
+  SmallVector<uint64_t, 8> Record;
+  for (auto [Start, Count] : Ranges) {
+    Record.clear();
+    Record.reserve(Count * 2);
+    for (uint32_t I = 0; I != Count; ++I) {
+      auto [Kind, MDID] = DeferredGlobalDeclPairs[Start + I];
+      if (StripDebugInfo) {
+        auto K = MDKindMap.find(Kind);
+        if (K != MDKindMap.end() && K->second == LLVMContext::MD_dbg)
+          continue;
+      }
+      Record.push_back(Kind);
+      Record.push_back(MDID);
+    }
+    if (!Record.empty())
+      if (Error Err = parseGlobalObjectAttachment(GO, Record))
+        return Err;
+  }
+  return Error::success();
+}
+
+Error MetadataLoader::MetadataLoaderImpl::
+    materializeAllGlobalDeclAttachments() {
+  if (DeferredGlobalDeclAttachments.empty())
+    return Error::success();
+  for (GlobalVariable &GV : TheModule.globals())
+    if (Error Err = materializeGlobalDeclAttachments(GV))
+      return Err;
+  for (Function &F : TheModule)
+    if (Error Err = materializeGlobalDeclAttachments(F))
+      return Err;
+  for (GlobalIFunc &GI : TheModule.ifuncs())
+    if (Error Err = materializeGlobalDeclAttachments(GI))
+      return Err;
+  while (!DeferredGlobalDeclAttachments.empty()) {
+    GlobalObject *GO = DeferredGlobalDeclAttachments.begin()->first;
+    if (Error Err = materializeGlobalDeclAttachments(*GO))
+      return Err;
+  }
+  DeferredGlobalDeclPairs.clear();
+  DeferredGlobalDeclOverflow.clear();
+  return Error::success();
 }
 
 void MetadataLoader::MetadataLoaderImpl::callMDTypeCallback(Metadata **Val,
@@ -2956,6 +3032,18 @@ void MetadataLoader::setStripTBAA(bool StripTBAA) {
 }
 
 bool MetadataLoader::isStrippingTBAA() { return Pimpl->isStrippingTBAA(); }
+
+void MetadataLoader::setStripDebugInfo(bool StripDebugInfo) {
+  return Pimpl->setStripDebugInfo(StripDebugInfo);
+}
+
+Error MetadataLoader::materializeGlobalDeclAttachments(GlobalObject &GO) {
+  return Pimpl->materializeGlobalDeclAttachments(GO);
+}
+
+Error MetadataLoader::materializeAllGlobalDeclAttachments() {
+  return Pimpl->materializeAllGlobalDeclAttachments();
+}
 
 unsigned MetadataLoader::size() const { return Pimpl->size(); }
 void MetadataLoader::shrinkTo(unsigned N) { return Pimpl->shrinkTo(N); }

@@ -23,6 +23,7 @@
 namespace llvm {
 
 class Error;
+class GlobalObject;
 class GlobalValue;
 class StructType;
 
@@ -42,6 +43,9 @@ public:
   virtual Error materializeModule() = 0;
 
   virtual Error materializeMetadata() = 0;
+  /// Materialize any deferred global declaration metadata attachments for \p GO
+  /// (used when lazy-loading metadata during ThinLTO importing).
+  virtual Error materializeGlobalDeclAttachments(GlobalObject *GO);
   virtual void setStripDebugInfo() = 0;
 
   virtual std::vector<StructType *> getIdentifiedStructTypes() const = 0;
