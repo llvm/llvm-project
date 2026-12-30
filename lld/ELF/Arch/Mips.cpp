@@ -40,6 +40,7 @@ public:
                   int64_t a) const override;
   void relocate(uint8_t *loc, const Relocation &rel,
                 uint64_t val) const override;
+  void relocateAlloc(InputSection &sec, uint8_t *buf) const override;
   bool usesOnlyLowPageBits(RelType type) const override;
 
 private:
@@ -732,6 +733,26 @@ void MIPS::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
       rs.process(expr, type, offset, sym, addend);
     }
   }
+}
+
+void MIPS::relocateAlloc(InputSection &sec, uint8_t *buf) const {
+  // For -r, copyRelocations() has read the implicit addend of each relocation
+  // on its own. As in scanSectionImpl(), "paired" relocations like R_MIPS_HI16
+  // also need the low half, because moving the section may cause a carry.
+  if (ctx.arg.relocatable) {
+    MutableArrayRef<Relocation> rels = sec.relocs();
+    for (auto *it = rels.begin(), *end = rels.end(); it != end; ++it) {
+      RelType pairTy = getMipsPairType(it->type, /*isLocal=*/true);
+      if (pairTy == R_MIPS_NONE)
+        continue;
+      auto *lo = std::find_if(it, end, [&](const Relocation &r) {
+        return r.type == pairTy && r.sym == it->sym;
+      });
+      if (lo != end)
+        it->addend += lo->addend;
+    }
+  }
+  TargetInfo::relocateAlloc(sec, buf);
 }
 
 void MIPS::relocate(uint8_t *loc, const Relocation &rel, uint64_t val) const {
