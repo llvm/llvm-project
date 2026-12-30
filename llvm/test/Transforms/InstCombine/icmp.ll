@@ -2191,73 +2191,66 @@ else:
 }
 
 ; Likewise, icmp ugt Op0, (C - K) must not become icmp uge Op0, C when the
-; offset is on the right-hand side.
-define i1 @icmp_ugt_op1_neg_offset_or_disjoint(i8 %a, i32 %b) {
+; offset is on the right-hand side. In the if block %x is a multiple of 16, and
+; so is %shl.
+define i1 @icmp_ugt_op1_neg_offset_or_disjoint(i32 %x) {
 ; CHECK-LABEL: define i1 @icmp_ugt_op1_neg_offset_or_disjoint(
-; CHECK-SAME: i8 [[A:%.*]], i32 [[B:%.*]]) {
+; CHECK-SAME: i32 [[X:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[CONV:%.*]] = zext i8 [[A]] to i32
-; CHECK-NEXT:    [[OR:%.*]] = or disjoint i32 [[CONV]], -256
+; CHECK-NEXT:    [[SHL:%.*]] = shl i32 [[X]], 1
+; CHECK-NEXT:    [[OR:%.*]] = or disjoint i32 [[SHL]], -16
 ; CHECK-NEXT:    call void @use_i32(i32 [[OR]])
-; CHECK-NEXT:    [[A_ZERO:%.*]] = icmp eq i8 [[A]], 0
-; CHECK-NEXT:    [[REM:%.*]] = and i32 [[B]], 255
-; CHECK-NEXT:    [[B_MULT:%.*]] = icmp eq i32 [[REM]], 0
-; CHECK-NEXT:    [[BOTH:%.*]] = and i1 [[A_ZERO]], [[B_MULT]]
-; CHECK-NEXT:    br i1 [[BOTH]], label %[[IF:.*]], label %[[ELSE:.*]]
+; CHECK-NEXT:    [[LOW:%.*]] = and i32 [[X]], 15
+; CHECK-NEXT:    [[COND:%.*]] = icmp eq i32 [[LOW]], 0
+; CHECK-NEXT:    br i1 [[COND]], label %[[IF:.*]], label %[[ELSE:.*]]
 ; CHECK:       [[IF]]:
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ugt i32 [[B]], [[OR]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ugt i32 [[X]], [[OR]]
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ; CHECK:       [[ELSE]]:
 ; CHECK-NEXT:    ret i1 false
 ;
 entry:
-  %conv = zext i8 %a to i32
-  %or = or disjoint i32 %conv, -256
+  %shl = shl i32 %x, 1
+  %or = or disjoint i32 %shl, -16
   call void @use_i32(i32 %or)
-  %a.zero = icmp eq i8 %a, 0
-  %rem = and i32 %b, 255
-  %b.mult = icmp eq i32 %rem, 0
-  %both = and i1 %a.zero, %b.mult
-  br i1 %both, label %if, label %else
+  %low = and i32 %x, 15
+  %cond = icmp eq i32 %low, 0
+  br i1 %cond, label %if, label %else
 
 if:
-  %cmp = icmp ugt i32 %b, %or
+  %cmp = icmp ugt i32 %x, %or
   ret i1 %cmp
 
 else:
   ret i1 false
 }
 
-define i1 @icmp_ule_op1_neg_offset_or_disjoint(i8 %a, i32 %b) {
+define i1 @icmp_ule_op1_neg_offset_or_disjoint(i32 %x) {
 ; CHECK-LABEL: define i1 @icmp_ule_op1_neg_offset_or_disjoint(
-; CHECK-SAME: i8 [[A:%.*]], i32 [[B:%.*]]) {
+; CHECK-SAME: i32 [[X:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[CONV:%.*]] = zext i8 [[A]] to i32
-; CHECK-NEXT:    [[OR:%.*]] = or disjoint i32 [[CONV]], -256
+; CHECK-NEXT:    [[SHL:%.*]] = shl i32 [[X]], 1
+; CHECK-NEXT:    [[OR:%.*]] = or disjoint i32 [[SHL]], -16
 ; CHECK-NEXT:    call void @use_i32(i32 [[OR]])
-; CHECK-NEXT:    [[A_ZERO:%.*]] = icmp eq i8 [[A]], 0
-; CHECK-NEXT:    [[REM:%.*]] = and i32 [[B]], 255
-; CHECK-NEXT:    [[B_MULT:%.*]] = icmp eq i32 [[REM]], 0
-; CHECK-NEXT:    [[BOTH:%.*]] = and i1 [[A_ZERO]], [[B_MULT]]
-; CHECK-NEXT:    br i1 [[BOTH]], label %[[IF:.*]], label %[[ELSE:.*]]
+; CHECK-NEXT:    [[LOW:%.*]] = and i32 [[X]], 15
+; CHECK-NEXT:    [[COND:%.*]] = icmp eq i32 [[LOW]], 0
+; CHECK-NEXT:    br i1 [[COND]], label %[[IF:.*]], label %[[ELSE:.*]]
 ; CHECK:       [[IF]]:
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ule i32 [[B]], [[OR]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ule i32 [[X]], [[OR]]
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ; CHECK:       [[ELSE]]:
 ; CHECK-NEXT:    ret i1 false
 ;
 entry:
-  %conv = zext i8 %a to i32
-  %or = or disjoint i32 %conv, -256
+  %shl = shl i32 %x, 1
+  %or = or disjoint i32 %shl, -16
   call void @use_i32(i32 %or)
-  %a.zero = icmp eq i8 %a, 0
-  %rem = and i32 %b, 255
-  %b.mult = icmp eq i32 %rem, 0
-  %both = and i1 %a.zero, %b.mult
-  br i1 %both, label %if, label %else
+  %low = and i32 %x, 15
+  %cond = icmp eq i32 %low, 0
+  br i1 %cond, label %if, label %else
 
 if:
-  %cmp = icmp ule i32 %b, %or
+  %cmp = icmp ule i32 %x, %or
   ret i1 %cmp
 
 else:
