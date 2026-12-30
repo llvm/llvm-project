@@ -17069,7 +17069,7 @@ public:
           continue;
         unsigned Idx = *EEIdx;
         // Take credit for instruction that will become dead.
-        if (EE->hasOneUse() || !PrevNodeFound) {
+        if (!EE->use_empty() && (EE->hasOneUse() || !PrevNodeFound)) {
           Instruction *Ext = EE->user_back();
           if (isa<SExtInst, ZExtInst>(Ext) &&
               all_of(Ext->users(), IsaPred<GetElementPtrInst>)) {
@@ -29756,15 +29756,11 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
             is_contained(Candidate.getRootNodeScalars(), I)) &&
           !(!Candidate.getRootNode().isGather() &&
             Candidate.getRootNode().isCopyableElement(I)) &&
-          // Dropped narrowed reduction chain instructions and the or-like
-          // selects, modeled as copyables of the root node, may still use
-          // non-root scalars; such uses must be cleared as well.
-          ((Candidate.NarrowedChainInsts.empty() &&
-            !Candidate.getRootNode().hasCopyableElements()) ||
-           (!I->hasNUsesOrMore(UsesLimit) && none_of(I->users(), [&](User *U) {
-             return Candidate.NarrowedChainInsts.contains(U) ||
-                    Candidate.getRootNode().isCopyableElement(U);
-           }))))
+          // Reduction operations dropped with the tree may still use non-root
+          // scalars; such uses must be cleared before the scalars are erased.
+          (!I->hasNUsesOrMore(UsesLimit) && none_of(I->users(), [&](User *U) {
+            return Candidate.UserIgnoreSet.contains(U);
+          })))
         continue;
       SmallVector<SelectInst *> LogicalOpSelects;
       I->replaceUsesWithIf(PoisonValue::get(I->getType()), [&](Use &U) {
