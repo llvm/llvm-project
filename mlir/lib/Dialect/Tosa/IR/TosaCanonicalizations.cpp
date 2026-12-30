@@ -2057,8 +2057,10 @@ OpFoldResult CastOp::fold(FoldAdaptor adaptor) {
     }
 
     if (llvm::isa<IntegerType>(inETy) && llvm::isa<FloatType>(outETy)) {
-      const bool unsign = llvm::cast<IntegerType>(inETy).isUnsignedInteger() ||
-                          adaptor.getInputUnsigned();
+      const auto inIntType = llvm::cast<IntegerType>(inETy);
+      // i1 types are boolean in TOSA and must be zero-extended.
+      const bool unsign = inIntType.isUnsignedInteger() ||
+                          inIntType.isInteger(1) || adaptor.getInputUnsigned();
       APFloat splatVal(llvm::cast<FloatType>(outETy).getFloatSemantics());
       splatVal.convertFromAPInt(operand.getSplatValue<APInt>(), !unsign,
                                 llvm::RoundingMode::NearestTiesToEven);
