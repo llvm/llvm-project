@@ -344,9 +344,23 @@ defm : ValueField<"sve-scatter-overhead", "std::optional<unsigned>", "std::nullo
 defm : ValueField<"sve-tail-folding-insn-threshold", "unsigned", "15",
   "">;
 
+// GISel/AArch64O0PreLegalizerCombiner.cpp
+defm : OptionalValueField<"aarch64o0prelegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in AArch64O0PreLegalizerCombiner pass">;
+
 // GISel/AArch64PostLegalizerCombiner.cpp
+defm : OptionalValueField<"aarch64postlegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in AArch64PostLegalizerCombiner pass">;
 defm : BoolField<"aarch64-postlegalizer-consecutive-memops", "true",
   "Enable consecutive memop optimization in AArch64PostLegalizerCombiner">;
+
+// GISel/AArch64PostLegalizerLowering.cpp
+defm : OptionalValueField<"aarch64postlegalizerlowering-only-enable-rule", "StringRef",
+  "Only enable specified rules in AArch64PostLegalizerLowering pass">;
+
+// GISel/AArch64PreLegalizerCombiner.cpp
+defm : OptionalValueField<"aarch64prelegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in AArch64PreLegalizerCombiner pass">;
 
 // Temporary option until minsize functions fully support async unwind info.
 defm : BoolField<"aarch64-enable-async-unwind-for-minsize", "false",

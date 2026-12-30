@@ -64,8 +64,12 @@ define tailcc void @call_byref() {
 }
 
 
+; CHECK: Calling convention does not support varargs or perfect forwarding!
+; CHECK-NEXT: ptr @varargs
 declare tailcc void @varargs(...)
 define tailcc void @call_varargs(...) {
+; CHECK: Calling convention does not support varargs or perfect forwarding!
+; CHECK-NEXT: ptr @call_varargs
 ; CHECK: cannot guarantee tailcc tail call for varargs function
   musttail call tailcc void(...) @varargs(...)
   ret void

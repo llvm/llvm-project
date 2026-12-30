@@ -343,7 +343,7 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
   setOperationAction({ISD::SHL_PARTS, ISD::SRA_PARTS, ISD::SRL_PARTS}, MVT::i64,
                      Expand);
 
-  setOperationAction(ISD::INLINEASM, MVT::Other, Custom);
+  setOperationAction({ISD::INLINEASM, ISD::INLINEASM_BR}, MVT::Other, Custom);
 
   // We only support LOAD/STORE and vector manipulation ops for vectors
   // with > 4 elements.
@@ -7970,6 +7970,7 @@ SDValue SITargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
   case ISD::ROTR:
     return lowerROTR(Op, DAG);
   case ISD::INLINEASM:
+  case ISD::INLINEASM_BR:
     return LowerINLINEASM(Op, DAG);
   }
   return SDValue();
@@ -9403,7 +9404,7 @@ SDValue SITargetLowering::lowerDEBUGTRAP(SDValue Op, SelectionDAG &DAG) const {
 /// uniform value may be selected into a VGPR. Speculatively insert
 /// v_readfirstlane for every such input; it can be folded away later when the
 /// source is already scalar. This is done by modifying the CopyToReg nodes in
-/// the glue chain that feed into the INLINEASM node.
+/// the glue chain that feed into the INLINEASM or INLINEASM_BR node.
 SDValue SITargetLowering::LowerINLINEASM(SDValue Op, SelectionDAG &DAG) const {
   unsigned NumOps = Op.getNumOperands();
 
@@ -21201,28 +21202,46 @@ void SITargetLowering::computeKnownBitsForTargetInstr(
     // producing exactly 0 or 1.
     Known.Zero.setHighBits(Known.getBitWidth() - 1);
     break;
+  case AMDGPU::G_AMDGPU_SMIN3:
+  case AMDGPU::G_AMDGPU_SMAX3:
   case AMDGPU::G_AMDGPU_SMED3:
+  case AMDGPU::G_AMDGPU_UMIN3:
+  case AMDGPU::G_AMDGPU_UMAX3:
   case AMDGPU::G_AMDGPU_UMED3: {
     auto [Dst, Src0, Src1, Src2] = MI->getFirst4Regs();
 
-    KnownBits Known2;
-    VT.computeKnownBitsImpl(Src2, Known2, DemandedElts, Depth + 1);
-    if (Known2.isUnknown())
-      break;
-
-    KnownBits Known1;
-    VT.computeKnownBitsImpl(Src1, Known1, DemandedElts, Depth + 1);
-    if (Known1.isUnknown())
-      break;
-
-    KnownBits Known0;
+    KnownBits Known0, Known1, Known2;
     VT.computeKnownBitsImpl(Src0, Known0, DemandedElts, Depth + 1);
-    if (Known0.isUnknown())
-      break;
+    VT.computeKnownBitsImpl(Src1, Known1, DemandedElts, Depth + 1);
+    VT.computeKnownBitsImpl(Src2, Known2, DemandedElts, Depth + 1);
 
-    // TODO: Handle LeadZero/LeadOne from UMIN/UMAX handling.
-    Known.Zero = Known0.Zero & Known1.Zero & Known2.Zero;
-    Known.One = Known0.One & Known1.One & Known2.One;
+    switch (MI->getOpcode()) {
+    case AMDGPU::G_AMDGPU_SMIN3:
+      Known = KnownBits::smin(KnownBits::smin(Known0, Known1), Known2);
+      break;
+    case AMDGPU::G_AMDGPU_SMAX3:
+      Known = KnownBits::smax(KnownBits::smax(Known0, Known1), Known2);
+      break;
+    case AMDGPU::G_AMDGPU_UMIN3:
+      Known = KnownBits::umin(KnownBits::umin(Known0, Known1), Known2);
+      break;
+    case AMDGPU::G_AMDGPU_UMAX3:
+      Known = KnownBits::umax(KnownBits::umax(Known0, Known1), Known2);
+      break;
+    // med3(a, b, c) = max(min(a, b), min(max(a, b), c))
+    case AMDGPU::G_AMDGPU_SMED3:
+      Known = KnownBits::smax(
+          KnownBits::smin(Known0, Known1),
+          KnownBits::smin(KnownBits::smax(Known0, Known1), Known2));
+      break;
+    case AMDGPU::G_AMDGPU_UMED3:
+      Known = KnownBits::umax(
+          KnownBits::umin(Known0, Known1),
+          KnownBits::umin(KnownBits::umax(Known0, Known1), Known2));
+      break;
+    default:
+      llvm_unreachable("unexpected opcode");
+    }
     break;
   }
   }
@@ -21376,6 +21395,15 @@ static bool isCopyFromRegOfInlineAsm(const SDNode *N) {
   return false;
 }
 
+/// Return true if \p Reg is a callbr output that the INLINEASM_BR in the
+/// callbr's block defines. The callbr's indirect destinations read the output
+/// from it at their tops, where the read isn't glued to the asm.
+[[maybe_unused]]
+static bool isCallBrOutputRead(Register Reg, const MachineRegisterInfo &MRI) {
+  const MachineInstr *Def = MRI.getVRegDef(Reg);
+  return Def && Def->getOpcode() == TargetOpcode::INLINEASM_BR;
+}
+
 bool SITargetLowering::isSDNodeSourceOfDivergence(const SDNode *N,
                                                   FunctionLoweringInfo *FLI,
                                                   UniformityInfo *UA) const {
@@ -21393,7 +21421,8 @@ bool SITargetLowering::isSDNodeSourceOfDivergence(const SDNode *N,
     if (const Value *V = FLI->getValueFromVirtualReg(R->getReg()))
       return UA->isDivergentAtDef(V);
 
-    assert(Reg == FLI->DemoteRegister || isCopyFromRegOfInlineAsm(N));
+    assert(Reg == FLI->DemoteRegister || isCopyFromRegOfInlineAsm(N) ||
+           isCallBrOutputRead(Reg, MRI));
     return !TRI->isSGPRReg(MRI, Reg);
   }
   case ISD::LOAD: {

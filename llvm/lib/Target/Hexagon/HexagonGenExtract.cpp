@@ -7,8 +7,10 @@
 //===----------------------------------------------------------------------===//
 
 #include "Hexagon.h"
+#include "HexagonTargetMachine.h"
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/GraphTraits.h"
+#include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/CFG.h"
 #include "llvm/IR/Constants.h"
@@ -31,19 +33,6 @@
 
 using namespace llvm;
 
-static cl::opt<unsigned> ExtractCutoff("extract-cutoff", cl::init(~0U),
-  cl::Hidden, cl::desc("Cutoff for generating \"extract\""
-  " instructions"));
-
-// This prevents generating extract instructions that have the offset of 0.
-// One of the reasons for "extract" is to put a sequence of bits in a regis-
-// ter, starting at offset 0 (so that these bits can then be used by an
-// "insert"). If the bits are already at offset 0, it is better not to gene-
-// rate "extract", since logical bit operations can be merged into compound
-// instructions (as opposed to "extract").
-static cl::opt<bool> NoSR0("extract-nosr0", cl::init(true), cl::Hidden,
-  cl::desc("No extract instruction with offset 0"));
-
 namespace {
 
   class HexagonGenExtract : public FunctionPass {
@@ -61,6 +50,7 @@ namespace {
     void getAnalysisUsage(AnalysisUsage &AU) const override {
       AU.addRequired<DominatorTreeWrapperPass>();
       AU.addPreserved<DominatorTreeWrapperPass>();
+      AU.addRequired<TargetPassConfig>();
       FunctionPass::getAnalysisUsage(AU);
     }
 
@@ -69,6 +59,7 @@ namespace {
     bool convert(Instruction *In);
 
     unsigned ExtractCount = 0;
+    const HexagonOptions *CLOpts = nullptr;
     DominatorTree *DT;
   };
 
@@ -110,7 +101,10 @@ bool HexagonGenExtract::convert(Instruction *In) {
     CSR = ConstantInt::get(Type::getInt32Ty(Ctx), 0);
     Match = match(In, m_And(m_Shl(m_Value(BF), m_ConstantInt(CSL)),
                       m_ConstantInt(CM)));
-    if (Match && NoSR0)
+    // If the bits are already at offset 0, it is better not to generate
+    // "extract", since logical bit operations can be merged into compound
+    // instructions (as opposed to "extract").
+    if (Match && !CLOpts->enable_extract_offset0)
       return false;
   }
   if (!Match) {
@@ -216,8 +210,8 @@ bool HexagonGenExtract::visitBlock(BasicBlock *B) {
     Changed |= visitBlock(DTN->getBlock());
 
   // Allow limiting the number of generated extracts for debugging purposes.
-  bool HasCutoff = ExtractCutoff.getPosition();
-  unsigned Cutoff = ExtractCutoff;
+  bool HasCutoff = CLOpts->extract_cutoff.has_value();
+  unsigned Cutoff = CLOpts->extract_cutoff.value_or(~0U);
 
   BasicBlock::iterator I = std::prev(B->end()), NextI, Begin = B->begin();
   while (true) {
@@ -241,6 +235,10 @@ bool HexagonGenExtract::visitBlock(BasicBlock *B) {
 bool HexagonGenExtract::runOnFunction(Function &F) {
   if (skipFunction(F))
     return false;
+
+  CLOpts = &getAnalysis<TargetPassConfig>()
+                .getTM<HexagonTargetMachine>()
+                .getCLOpts();
 
   DT = &getAnalysis<DominatorTreeWrapperPass>().getDomTree();
   bool Changed;

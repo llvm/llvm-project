@@ -13,10 +13,19 @@
 
 // NOTE: NO INCLUDE GUARD DESIRED!
 
+#ifndef MODULE_PASS
+#define MODULE_PASS(NAME, CREATE_PASS)
+#endif
+MODULE_PASS("arc-asm-printer-begin", ARCAsmPrinterBeginPass())
+MODULE_PASS("arc-asm-printer-end", ARCAsmPrinterEndPass())
+#undef MODULE_PASS
+
 #ifndef MACHINE_FUNCTION_PASS
 #define MACHINE_FUNCTION_PASS(NAME, CREATE_PASS)
 #endif
+MACHINE_FUNCTION_PASS("arc-asm-printer", ARCAsmPrinterPass())
 MACHINE_FUNCTION_PASS("arc-branch-finalize", ARCBranchFinalizePass())
 MACHINE_FUNCTION_PASS("arc-expand-pseudos", ARCExpandPseudosPass())
 MACHINE_FUNCTION_PASS("arc-isel", ARCISelDAGToDAGPass(*this, getOptLevel()))
+MACHINE_FUNCTION_PASS("arc-opt-addr-mode", ARCOptAddrModePass())
 #undef MACHINE_FUNCTION_PASS
