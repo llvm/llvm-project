@@ -820,6 +820,8 @@ def err_invalid_thread : Error<
   "'%0' is only allowed on variable declarations">;
 def err_thread_non_global : Error<
   "'%0' variables must have global storage">;
+def err_thread_block_scope_requires_static_or_extern : Error<
+  "'%0' at block scope must specify 'static' or 'extern'">;
 def err_thread_unsupported : Error<
   "thread-local storage is not supported for the current target">;
 

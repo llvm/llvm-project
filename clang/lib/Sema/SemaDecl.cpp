@@ -8230,11 +8230,33 @@ NamedDecl *Sema::ActOnVariableDeclarator(
     if (NewVD->hasLocalStorage() &&
         (SCSpec != DeclSpec::SCS_unspecified ||
          TSCS != DeclSpec::TSCS_thread_local ||
-         !DC->isFunctionOrMethod()))
-      Diag(D.getDeclSpec().getThreadStorageClassSpecLoc(),
-           diag::err_thread_non_global)
-        << DeclSpec::getSpecifierName(TSCS);
-    else if (!Context.getTargetInfo().isTLSSupported()) {
+         !DC->isFunctionOrMethod())) {
+      if (!getLangOpts().CPlusPlus &&
+          TSCS == DeclSpec::TSCS__Thread_local &&
+          SCSpec == DeclSpec::SCS_unspecified) {
+        SourceLocation KeywordLoc =
+            D.getDeclSpec().getThreadStorageClassSpecLoc();
+        StringRef Keyword = DeclSpec::getSpecifierName(TSCS);
+
+        if (!KeywordLoc.isMacroID()) {
+          bool Invalid = false;
+          StringRef SourceText = Lexer::getSourceText(
+              CharSourceRange::getTokenRange(
+                  SourceRange(KeywordLoc, KeywordLoc)),
+              getSourceManager(), getLangOpts(), &Invalid);
+          if (!Invalid)
+            Keyword = SourceText;
+        }
+
+        Diag(KeywordLoc,
+             diag::err_thread_block_scope_requires_static_or_extern)
+            << Keyword;
+      } else {
+        Diag(D.getDeclSpec().getThreadStorageClassSpecLoc(),
+             diag::err_thread_non_global)
+            << DeclSpec::getSpecifierName(TSCS);
+      }
+    } else if (!Context.getTargetInfo().isTLSSupported()) {
       if (getLangOpts().CUDA || getLangOpts().isTargetDevice()) {
         // Postpone error emission until we've collected attributes required to
         // figure out whether it's a host or device variable and whether the

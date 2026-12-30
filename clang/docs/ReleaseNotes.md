@@ -653,6 +653,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Improvements to Clang's diagnostics
 
+- Improved the diagnostic for C block-scope `_Thread_local` declarations
+  that omit `static` or `extern`.
+
 - Errors for invalid element types during instantiation of an `ext_vector_type`
   now include a source location, including in alias templates. (#GH229300)
 
