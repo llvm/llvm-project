@@ -33179,6 +33179,10 @@ private:
                            unsigned &FirstUnvecStore, unsigned &MaxSliceEnd);
   /// Checks if the quadratic mean deviation is less than 90% of the mean size.
   bool checkTreeSizes(const unsigned SliceStartIdx, const unsigned VF) const;
+  /// Returns true if the target reports the vector store of the \p VF stores
+  /// starting at \p SliceStartIdx as slower than the scalar stores.
+  bool isSlowVectorStore(const TargetTransformInfo &TTI, unsigned SliceStartIdx,
+                         unsigned VF) const;
 
   /// In RangeSizes, element has not been vectorized, but due to the elements
   /// around it being vectorized, it does not have enough neighboring elements
@@ -33476,6 +33480,26 @@ bool StoreChainContext::checkTreeSizes(const unsigned SliceStartIdx,
   return Dev * 96 / (Mean * Mean) == 0;
 }
 
+bool StoreChainContext::isSlowVectorStore(const TargetTransformInfo &TTI,
+                                          unsigned SliceStartIdx,
+                                          unsigned VF) const {
+  auto *SI = cast<StoreInst>(Operands[SliceStartIdx]);
+  uint64_t Bits = StoreTy->getPrimitiveSizeInBits().getFixedValue();
+  Align Alignment = SI->getAlign();
+  if (Bits == 0 || Alignment.value() * 8 >= Bits * VF)
+    return false;
+  LLVMContext &Ctx = SI->getContext();
+  unsigned AS = SI->getPointerAddressSpace();
+  // Compare the relative speeds, as the LoadStoreVectorizer does.
+  unsigned ScalarSpeed = 0, VectorSpeed = 0;
+  if (!TTI.allowsMisalignedMemoryAccesses(Ctx, Bits, AS, Alignment,
+                                          &ScalarSpeed))
+    return false;
+  return !TTI.allowsMisalignedMemoryAccesses(Ctx, Bits * VF, AS, Alignment,
+                                             &VectorSpeed) ||
+         VectorSpeed < ScalarSpeed;
+}
+
 bool StoreChainContext::vectorizeOneVF(
     const TargetTransformInfo &TTI, unsigned VF, bool &Changed,
     llvm::function_ref<std::optional<bool>(ArrayRef<Value *>, unsigned,
@@ -33548,6 +33572,22 @@ bool StoreChainContext::vectorizeOneVF(
       if (WideFirst && TryWideSlice())
         continue;
       PreferWideSlices = false;
+      // The vector store of the slice may be legal, but slower than the
+      // scalar stores (e.g. misaligned). Prefer the next slice, if its
+      // vector store is not slow.
+      if (SliceStartIdx + 1 + VF <= MaxSliceEnd &&
+          isSlowVectorStore(TTI, SliceStartIdx, VF) &&
+          !isSlowVectorStore(TTI, SliceStartIdx + 1, VF) &&
+          checkTreeSizes(SliceStartIdx + 1, VF)) {
+        unsigned NextTreeSize;
+        if (VectorizeStoreChain(ArrayRef(Operands).slice(SliceStartIdx + 1, VF),
+                                SliceStartIdx + 1, MinVF, NextTreeSize)
+                .value_or(false)) {
+          ++SliceStartIdx;
+          MarkVectorized(VF);
+          continue;
+        }
+      }
       unsigned TreeSize;
       std::optional<bool> Res =
           VectorizeStoreChain(Slice, SliceStartIdx, MinVF, TreeSize);
