@@ -21,6 +21,7 @@ define i32 @test_asm_goto_load(ptr %p, ptr %q) {
 ; CHECK-NEXT:  .LBB0_2: # Inline asm indirect target
 ; CHECK-NEXT:    # %ind
 ; CHECK-NEXT:    # Label of block must be emitted
+; CHECK-NEXT:    lfence
 ; CHECK-NEXT:    movl 4(%rsi,%rax,4), %eax
 ; CHECK-NEXT:    retq
 entry:
