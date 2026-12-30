@@ -37,8 +37,9 @@ define i32 @mul_i32_38(i32 %value) {
 define i32 @mul_i32_39(i32 %value) {
 ; RV32ZBA-LABEL: mul_i32_39:
 ; RV32ZBA:       # %bb.0:
-; RV32ZBA-NEXT:    li a1, 39
-; RV32ZBA-NEXT:    mul a0, a0, a1
+; RV32ZBA-NEXT:    sh1add a1, a0, a0
+; RV32ZBA-NEXT:    sh3add a0, a0, a0
+; RV32ZBA-NEXT:    sh2add a0, a0, a1
 ; RV32ZBA-NEXT:    ret
 ;
 ; RV64ZBA-LABEL: mul_i32_39:
@@ -65,8 +66,9 @@ define i32 @mul_i32_39(i32 %value) {
 define i32 @mul_i32_43(i32 %value) {
 ; RV32ZBA-LABEL: mul_i32_43:
 ; RV32ZBA:       # %bb.0:
-; RV32ZBA-NEXT:    li a1, 43
-; RV32ZBA-NEXT:    mul a0, a0, a1
+; RV32ZBA-NEXT:    sh1add a1, a0, a0
+; RV32ZBA-NEXT:    sh2add a0, a0, a0
+; RV32ZBA-NEXT:    sh3add a0, a0, a1
 ; RV32ZBA-NEXT:    ret
 ;
 ; RV64ZBA-LABEL: mul_i32_43:
@@ -93,8 +95,9 @@ define i32 @mul_i32_43(i32 %value) {
 define i32 @mul_i32_70(i32 %value) {
 ; RV32ZBA-LABEL: mul_i32_70:
 ; RV32ZBA:       # %bb.0:
-; RV32ZBA-NEXT:    li a1, 70
-; RV32ZBA-NEXT:    mul a0, a0, a1
+; RV32ZBA-NEXT:    sh1add a1, a0, a0
+; RV32ZBA-NEXT:    slli a0, a0, 6
+; RV32ZBA-NEXT:    sh1add a0, a1, a0
 ; RV32ZBA-NEXT:    ret
 ;
 ; RV64ZBA-LABEL: mul_i32_70:
@@ -121,8 +124,9 @@ define i32 @mul_i32_70(i32 %value) {
 define i32 @mul_i32_71(i32 %value) {
 ; RV32ZBA-LABEL: mul_i32_71:
 ; RV32ZBA:       # %bb.0:
-; RV32ZBA-NEXT:    li a1, 71
-; RV32ZBA-NEXT:    mul a0, a0, a1
+; RV32ZBA-NEXT:    sh3add a1, a0, a0
+; RV32ZBA-NEXT:    neg a0, a0
+; RV32ZBA-NEXT:    sh3add a0, a1, a0
 ; RV32ZBA-NEXT:    ret
 ;
 ; RV64ZBA-LABEL: mul_i32_71:
@@ -149,8 +153,9 @@ define i32 @mul_i32_71(i32 %value) {
 define i32 @mul_i32_75(i32 %value) {
 ; RV32ZBA-LABEL: mul_i32_75:
 ; RV32ZBA:       # %bb.0:
-; RV32ZBA-NEXT:    li a1, 75
-; RV32ZBA-NEXT:    mul a0, a0, a1
+; RV32ZBA-NEXT:    sh1add a1, a0, a0
+; RV32ZBA-NEXT:    sh3add a0, a0, a0
+; RV32ZBA-NEXT:    sh3add a0, a0, a1
 ; RV32ZBA-NEXT:    ret
 ;
 ; RV64ZBA-LABEL: mul_i32_75:
@@ -177,8 +182,9 @@ define i32 @mul_i32_75(i32 %value) {
 define i32 @mul_i32_77(i32 %value) {
 ; RV32ZBA-LABEL: mul_i32_77:
 ; RV32ZBA:       # %bb.0:
-; RV32ZBA-NEXT:    li a1, 77
-; RV32ZBA-NEXT:    mul a0, a0, a1
+; RV32ZBA-NEXT:    sh2add a1, a0, a0
+; RV32ZBA-NEXT:    sh3add a0, a0, a0
+; RV32ZBA-NEXT:    sh3add a0, a0, a1
 ; RV32ZBA-NEXT:    ret
 ;
 ; RV64ZBA-LABEL: mul_i32_77:
@@ -205,8 +211,9 @@ define i32 @mul_i32_77(i32 %value) {
 define i64 @mul_i64_39_sext_inreg(i64 %value) {
 ; RV32ZBA-LABEL: mul_i64_39_sext_inreg:
 ; RV32ZBA:       # %bb.0:
-; RV32ZBA-NEXT:    li a1, 39
-; RV32ZBA-NEXT:    mul a0, a0, a1
+; RV32ZBA-NEXT:    sh1add a1, a0, a0
+; RV32ZBA-NEXT:    sh3add a0, a0, a0
+; RV32ZBA-NEXT:    sh2add a0, a0, a1
 ; RV32ZBA-NEXT:    srai a1, a0, 31
 ; RV32ZBA-NEXT:    ret
 ;
