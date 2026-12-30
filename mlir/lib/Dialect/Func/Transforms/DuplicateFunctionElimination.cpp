@@ -84,19 +84,32 @@ struct DuplicateFunctionEliminationPass
       DuplicateFunctionEliminationPass>::DuplicateFunctionEliminationPassBase;
 
   void runOnOperation() override {
-    auto module = getOperation();
+    // Symbol names are only unique within a symbol table, so process each
+    // symbol table separately.
+    WalkResult result = getOperation()->walk([&](Operation *op) {
+      if (!op->hasTrait<OpTrait::SymbolTable>())
+        return WalkResult::advance();
+      return WalkResult(eliminateDuplicates(op));
+    });
+    if (result.wasInterrupted())
+      signalPassFailure();
+  }
 
+private:
+  // Eliminate the duplicate functions that are defined directly in the given
+  // symbol table.
+  LogicalResult eliminateDuplicates(Operation *symbolTableOp) {
     // Find unique representant per equivalent func ops.
     DenseSet<func::FuncOp, DuplicateFuncOpEquivalenceInfo> uniqueFuncOps;
     DenseMap<StringAttr, func::FuncOp> getRepresentant;
     DenseSet<func::FuncOp> toBeErased;
-    module.walk([&](func::FuncOp f) {
+    for (auto f : symbolTableOp->getRegion(0).getOps<func::FuncOp>()) {
       auto [repr, inserted] = uniqueFuncOps.insert(f);
       getRepresentant[f.getSymNameAttr()] = *repr;
       if (!inserted) {
         toBeErased.insert(f);
       }
-    });
+    }
 
     // Update all symbol uses to reference unique func op
     // representants and erase redundant func ops.
@@ -104,10 +117,11 @@ struct DuplicateFunctionEliminationPass
       StringAttr oldSymbol = it.getSymNameAttr();
       StringAttr newSymbol = getRepresentant[oldSymbol].getSymNameAttr();
       if (failed(
-              SymbolTable::replaceAllSymbolUses(oldSymbol, newSymbol, module)))
-        return signalPassFailure();
+              SymbolTable::replaceAllSymbolUses(it, newSymbol, getOperation())))
+        return failure();
       it.erase();
     }
+    return success();
   }
 };
 

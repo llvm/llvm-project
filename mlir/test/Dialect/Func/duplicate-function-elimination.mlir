@@ -438,3 +438,102 @@ func.func @callee1() {
 // CHECK:       call @callee0()
 // CHECK-NOT: @caller1
 // CHECK-NOT: @callee1
+
+// -----
+
+// The function @f in the nested module is not the one that is called by @main.
+
+func.func private @seven() -> i32 {
+  %c7 = arith.constant 7 : i32
+  return %c7 : i32
+}
+
+func.func private @f() -> i32 {
+  %c1 = arith.constant 1 : i32
+  return %c1 : i32
+}
+
+func.func @main() -> i32 {
+  %0 = call @f() : () -> i32
+  return %0 : i32
+}
+
+module {
+  func.func private @f() -> i32 {
+    %c7 = arith.constant 7 : i32
+    return %c7 : i32
+  }
+}
+
+// CHECK:     func private @seven
+// CHECK:     func private @f
+// CHECK:     func @main
+// CHECK:       call @f()
+// CHECK:     module
+// CHECK:       func private @f
+
+// -----
+
+// Both functions named @f are duplicates, but of different functions.
+
+func.func private @one() -> i32 {
+  %c1 = arith.constant 1 : i32
+  return %c1 : i32
+}
+
+func.func private @seven() -> i32 {
+  %c7 = arith.constant 7 : i32
+  return %c7 : i32
+}
+
+func.func private @f() -> i32 {
+  %c1 = arith.constant 1 : i32
+  return %c1 : i32
+}
+
+func.func @main() -> i32 {
+  %0 = call @f() : () -> i32
+  return %0 : i32
+}
+
+module {
+  func.func private @f() -> i32 {
+    %c7 = arith.constant 7 : i32
+    return %c7 : i32
+  }
+}
+
+// CHECK:     func private @one
+// CHECK:     func private @seven
+// CHECK-NOT: func private @f
+// CHECK:     func @main
+// CHECK:       call @one()
+// CHECK:     module
+// CHECK:       func private @f
+
+// -----
+
+// Duplicate functions in a nested module are eliminated as well.
+
+module {
+  module @nested {
+    func.func @identity(%arg0: tensor<f32>) -> tensor<f32> {
+      return %arg0 : tensor<f32>
+    }
+
+    func.func @also_identity(%arg0: tensor<f32>) -> tensor<f32> {
+      return %arg0 : tensor<f32>
+    }
+
+    func.func @user(%arg0: tensor<f32>) -> tensor<f32> {
+      %0 = call @also_identity(%arg0) : (tensor<f32>) -> tensor<f32>
+      return %0 : tensor<f32>
+    }
+  }
+}
+
+// CHECK:     module @nested
+// CHECK:       @identity
+// CHECK-NOT:   @also_identity
+// CHECK:       @user
+// CHECK:         call @identity
