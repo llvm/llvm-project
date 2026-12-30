@@ -24,11 +24,12 @@ post, include:
   crashes, verifier failures, differential results, and semantic checks.
 - The `llvm-project` commit tested.
 - Any AI assistance, following the [AI policy](AIToolPolicy.md).
-- A link to the findings list.
+- A link to the [findings list](#the-findings-list).
 
 Keep reproduction steps, root-cause analysis, and other details about individual
-findings in the findings list. Use the thread to agree on criteria, discuss
-batch sign-offs, and link to filed issues.
+findings in the findings list. Use the thread to agree on criteria and discuss
+batch sign-offs. After sign-off, file the accepted findings as separate issues
+and collect their links in the findings list.
 
 ## The findings list
 
@@ -52,8 +53,8 @@ under one finding.
 ## Campaign-specific criteria
 
 Before filing a batch, agree in the campaign thread on which findings are worth
-reporting. Ask maintainers to help set the criteria, not to review every
-reproducer.
+reporting in the LLVM issue tracker. Ask maintainers to help set the criteria,
+not to review every reproducer.
 
 Possible criteria include:
 
