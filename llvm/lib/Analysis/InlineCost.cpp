@@ -1134,6 +1134,59 @@ static bool isSoleCallToLocalFunction(const CallBase &CB,
   return Local && Callee.hasOneLiveUse() && &Callee == CB.getCalledFunction();
 }
 
+// Return the single call whose result is returned by BB, if BB is a simple
+// tail-call block (one direct call followed by a return of that call's result).
+// Return nullptr otherwise.
+static const CallBase *getTailCallInBlock(const BasicBlock &BB) {
+  const auto *RI = dyn_cast<ReturnInst>(BB.getTerminator());
+  if (!RI)
+    return nullptr;
+  const Value *Ret = RI->getReturnValue();
+  if (!Ret)
+    return nullptr; // returns void, nothing to forward
+  Ret = Ret->stripPointerCasts();
+  const auto *CI = dyn_cast<CallBase>(Ret);
+  if (!CI || CI->getParent() != &BB)
+    return nullptr;
+  return CI;
+}
+
+// Return true if CB is a tail call inside a "dispatch switch": a switch where
+// the majority of cases tail-call distinct callees. Inlining each callee here
+// does not shrink code size -- the call becomes a jmp into the middle of the
+// caller, but the full body of every mutually-exclusive handler gets pulled
+// into the caller, bloating the hot dispatch region. We must not grant the
+// LastCallToStaticBonus for these calls.
+static bool isDispatchTailCall(const CallBase &CB, unsigned MinCases = 8) {
+  const BasicBlock *BB = CB.getParent();
+  const BasicBlock *Pred = BB->getUniquePredecessor();
+  if (!Pred)
+    return false;
+  const auto *SI = dyn_cast<SwitchInst>(Pred->getTerminator());
+  if (!SI)
+    return false;
+
+  const unsigned NumCases = SI->getNumCases();
+  if (NumCases < MinCases)
+    return false;
+
+  SmallPtrSet<const Function *, 8> DistinctCallees;
+  unsigned TailCallCases = 0;
+  for (const auto &Case : SI->cases()) {
+    const CallBase *CaseCall = getTailCallInBlock(*Case.getCaseSuccessor());
+    if (!CaseCall)
+      continue;
+    ++TailCallCases;
+    if (const Function *Callee = CaseCall->getCalledFunction())
+      DistinctCallees.insert(Callee);
+  }
+
+  // Require a majority of cases to be tail-calls to distinct functions.
+  // This leaves switches that funnel into a single shared helper unaffected.
+  return TailCallCases * 2 >= NumCases &&
+         DistinctCallees.size() * 2 >= NumCases;
+}
+
 class InlineCostFeaturesAnalyzer final : public CallAnalyzer {
 private:
   InlineCostFeatures Cost = {};
@@ -2082,8 +2135,12 @@ void InlineCostCallAnalyzer::updateThreshold(CallBase &Call, Function &Callee) {
   // the cost of inlining it drops dramatically. It may seem odd to update
   // Cost in updateThreshold, but the bonus depends on the logic in this method.
   if (isSoleCallToLocalFunction(Call, F)) {
-    addCost(-LastCallToStaticBonus);
-    StaticBonusApplied = LastCallToStaticBonus;
+    // A dispatch-switch tail call relocates the callee's body into the caller's
+    // switch rather than shrinking code: skip the last-call-to-static bonus.
+    if (!isDispatchTailCall(Call)) {
+      addCost(-LastCallToStaticBonus);
+      StaticBonusApplied = LastCallToStaticBonus;
+    }
   }
 }
 
