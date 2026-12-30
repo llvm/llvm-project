@@ -122,11 +122,10 @@ static void getRegistersForValue(MachineFunction &MF,
   if (OpInfo.isMatchingInputConstraint())
     return;
 
-  // Initialize NumRegs.
   unsigned NumRegs = 1;
   if (OpInfo.ConstraintVT != MVT::Other)
-    NumRegs =
-        TLI.getNumRegisters(MF.getFunction().getContext(), OpInfo.ConstraintVT);
+    NumRegs = divideCeil(OpInfo.ConstraintVT.getSizeInBits().getKnownMinValue(),
+                         TRI.getRegSizeInBits(*RC).getKnownMinValue());
 
   // If this is a constraint for a specific physical register, but the type of
   // the operand requires more than one register to be passed, we allocate the
