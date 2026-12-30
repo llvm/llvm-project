@@ -4739,6 +4739,7 @@ def SPIRV_OC_OpBitFieldSExtract               : I32EnumAttrCase<"OpBitFieldSExtr
 def SPIRV_OC_OpBitFieldUExtract               : I32EnumAttrCase<"OpBitFieldUExtract", 203>;
 def SPIRV_OC_OpBitReverse                     : I32EnumAttrCase<"OpBitReverse", 204>;
 def SPIRV_OC_OpBitCount                       : I32EnumAttrCase<"OpBitCount", 205>;
+def SPIRV_OC_OpFwidth                         : I32EnumAttrCase<"OpFwidth", 209>;
 def SPIRV_OC_OpEmitVertex                     : I32EnumAttrCase<"OpEmitVertex", 218>;
 def SPIRV_OC_OpEndPrimitive                   : I32EnumAttrCase<"OpEndPrimitive", 219>;
 def SPIRV_OC_OpControlBarrier                 : I32EnumAttrCase<"OpControlBarrier", 224>;
@@ -4939,6 +4940,7 @@ def SPIRV_OpcodeAttr :
       SPIRV_OC_OpBitwiseOr, SPIRV_OC_OpBitwiseXor, SPIRV_OC_OpBitwiseAnd,
       SPIRV_OC_OpNot, SPIRV_OC_OpBitFieldInsert, SPIRV_OC_OpBitFieldSExtract,
       SPIRV_OC_OpBitFieldUExtract, SPIRV_OC_OpBitReverse, SPIRV_OC_OpBitCount,
+      SPIRV_OC_OpFwidth,
       SPIRV_OC_OpEmitVertex, SPIRV_OC_OpEndPrimitive, SPIRV_OC_OpControlBarrier,
       SPIRV_OC_OpMemoryBarrier, SPIRV_OC_OpAtomicLoad, SPIRV_OC_OpAtomicStore,
       SPIRV_OC_OpAtomicExchange,
