@@ -123,7 +123,7 @@ int RTDEF(CUFAllocatableAllocateSource)(Descriptor &alloc,
   if (stat == StatOk) {
     Terminator terminator{sourceFile, sourceLine};
     // Perform source initialization from scalar with memcpy for managed/unified
-    //  data.
+    // data.
     if (alloc.rank() > 0 && source.rank() == 0 && !sourceIsDevice &&
         (alloc.GetAllocIdx() == kManagedAllocatorPos ||
             alloc.GetAllocIdx() == kUnifiedAllocatorPos)) {

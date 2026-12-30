@@ -4343,15 +4343,18 @@ Value *ScalarExprEmitter::EmitDiv(const BinOpInfo &Ops) {
     assert(BO->getRHS()->getType().getCanonicalType()->isArithmeticType() &&
            "second operand must be an arithmetic type");
     CodeGenFunction::CGFPOptionsRAII FPOptsRAII(CGF, Ops.FPFeatures);
-    return MB.CreateScalarDiv(Ops.LHS, Ops.RHS,
-                              Ops.Ty->hasUnsignedIntegerRepresentation());
+    llvm::Value *Val = MB.CreateScalarDiv(
+        Ops.LHS, Ops.RHS, Ops.Ty->hasUnsignedIntegerRepresentation());
+    if (Val->getType()->isFPOrFPVectorTy())
+      CGF.setPragmaFPAccuracy(Val, Ops.FPFeatures);
+    return Val;
   }
 
   if (Ops.LHS->getType()->isFPOrFPVectorTy()) {
     llvm::Value *Val;
     CodeGenFunction::CGFPOptionsRAII FPOptsRAII(CGF, Ops.FPFeatures);
     Val = Builder.CreateFDiv(Ops.LHS, Ops.RHS, "div");
-    CGF.SetDivFPAccuracy(Val);
+    CGF.SetDivFPAccuracy(Val, Ops.FPFeatures);
     return Val;
   }
   else if (Ops.isFixedPointOp())

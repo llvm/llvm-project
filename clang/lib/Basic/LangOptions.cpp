@@ -13,7 +13,12 @@
 #include "clang/Basic/LangOptions.h"
 #include "clang/Basic/LangStandard.h"
 #include "clang/Config/config.h"
+#include "llvm/ADT/APFloat.h"
+#include "llvm/ADT/SmallString.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/raw_ostream.h"
+#include <algorithm>
+#include <cmath>
 
 using namespace clang;
 
@@ -236,6 +241,42 @@ void LangOptions::setLangDefaults(LangOptions &Opts, Language Lang,
   Opts.PreserveVec3Type = Opts.HLSL;
 }
 
+unsigned FPOptions::encodeFPAccuracy(float ULPs) {
+  assert(ULPs >= 0.0f && std::isfinite(ULPs) && "invalid accuracy");
+  if (ULPs < 0.5f)
+    return FPAccuracyZeroULP;
+
+  // With ULPs = F * 2^Exp and F in [0.5, 1), the significand 4 + (K & 3) is
+  // F * 8 rounded down, and the exponent K >> 2 is Exp.
+  int Exp;
+  float F = std::frexp(ULPs, &Exp);
+  unsigned Code = 2 + 4 * Exp + (static_cast<unsigned>(F * 8) - 4);
+  return std::min(Code, FPAccuracyMaxCode);
+}
+
+std::optional<float> FPOptions::decodeFPAccuracy(unsigned Code) {
+  assert(Code <= FPAccuracyMaxCode && "invalid accuracy code");
+  if (Code == FPAccuracyUnspecified)
+    return std::nullopt;
+  if (Code == FPAccuracyZeroULP)
+    return 0.0f;
+  unsigned K = Code - 2;
+  return std::ldexp(static_cast<float>(4 + (K & 3)),
+                    static_cast<int>(K >> 2) - 3);
+}
+
+void FPOptions::printFPAccuracy(raw_ostream &OS, unsigned Code) {
+  std::optional<float> ULPs = decodeFPAccuracy(Code);
+  if (!ULPs) {
+    OS << "default";
+    return;
+  }
+
+  SmallString<16> Str;
+  llvm::APFloat(*ULPs).toString(Str);
+  OS << Str;
+}
+
 FPOptions FPOptions::defaultWithoutTrailingStorage(const LangOptions &LO) {
   FPOptions result(LO);
   return result;
@@ -252,16 +293,25 @@ FPOptionsOverride FPOptions::getChangesSlow(const FPOptions &Base) const {
 
 LLVM_DUMP_METHOD void FPOptions::dump() {
 #define FP_OPTION(NAME, TYPE, WIDTH, PREVIOUS)                                 \
-  llvm::errs() << "\n " #NAME " " << get##NAME();
+  if (NAME##Mask != FPAccuracyMask)                                            \
+    llvm::errs() << "\n " #NAME " " << get##NAME();
 #include "clang/Basic/FPOptions.def"
+  llvm::errs() << "\n FPAccuracy ";
+  printFPAccuracy(llvm::errs(), getFPAccuracy());
   llvm::errs() << "\n";
 }
 
 LLVM_DUMP_METHOD void FPOptionsOverride::dump() {
 #define FP_OPTION(NAME, TYPE, WIDTH, PREVIOUS)                                 \
-  if (has##NAME##Override())                                                   \
+  if (has##NAME##Override() &&                                                 \
+      FPOptions::NAME##Mask != FPOptions::FPAccuracyMask)                      \
     llvm::errs() << "\n " #NAME " Override is " << get##NAME##Override();
 #include "clang/Basic/FPOptions.def"
+  if (hasFPAccuracyOverride()) {
+    llvm::errs() << "\n FPAccuracy Override is ";
+    FPOptions::printFPAccuracy(llvm::errs(), getFPAccuracyOverride());
+  }
+
   llvm::errs() << "\n";
 }
 

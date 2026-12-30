@@ -1,6 +1,12 @@
 ; RUN: llc < %s -mtriple=mips -o %t
-; RUN: grep "c\..*\.s" %t | count 3
-; RUN: grep "bc1[tf]" %t | count 3
+; RUN: FileCheck --check-prefix=CMP %s < %t
+; RUN: FileCheck --check-prefix=BRANCH %s < %t
+
+; CMP-COUNT-3: c.{{.*}}.s
+; CMP-NOT: c.{{.*}}.s
+
+; BRANCH-COUNT-3: bc1{{[tf]}}
+; BRANCH-NOT: bc1{{[tf]}}
 
 ; FIXME: Disabled because branch instructions are generated where
 ; conditional move instructions are expected.

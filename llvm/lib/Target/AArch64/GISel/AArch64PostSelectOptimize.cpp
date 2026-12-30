@@ -16,6 +16,7 @@
 #include "MCTargetDesc/AArch64MCTargetDesc.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/CodeGen/GlobalISel/Utils.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
@@ -42,6 +43,10 @@ public:
   bool runOnMachineFunction(MachineFunction &MF) override;
 
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA().setSelected();
+  }
 };
 } // end anonymous namespace
 
@@ -288,7 +293,6 @@ bool optimizeNZCVDefs(MachineBasicBlock &MBB) {
 bool runAArch64PostSelectOptimize(MachineFunction &MF) {
   if (MF.getProperties().hasFailedISel())
     return false;
-  assert(MF.getProperties().hasSelected() && "Expected a selected MF");
 
   bool Changed = false;
   for (auto &BB : MF) {
@@ -317,6 +321,7 @@ FunctionPass *createAArch64PostSelectOptimize() {
 PreservedAnalyses
 AArch64PostSelectOptimizePass::run(MachineFunction &MF,
                                    MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   const bool Changed = runAArch64PostSelectOptimize(MF);
   if (!Changed)
     return PreservedAnalyses::all();
