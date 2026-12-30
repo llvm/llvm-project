@@ -408,7 +408,7 @@ bool LLVMPointerType::areCompatible(
           return false;
         });
     if (it == oldLayout.end()) {
-      llvm::find_if(oldLayout, [&](DataLayoutEntryInterface entry) {
+      it = llvm::find_if(oldLayout, [&](DataLayoutEntryInterface entry) {
         if (auto type = llvm::dyn_cast_if_present<Type>(entry.getKey())) {
           return llvm::cast<LLVMPointerType>(type).getAddressSpace() == 0;
         }
@@ -707,6 +707,11 @@ LogicalResult LLVMStructType::verifyEntries(DataLayoutEntryListRef entries,
     if (key.isIdentified() || !key.getBody().empty()) {
       return emitError(loc) << "unexpected layout attribute for struct " << key;
     }
+
+    for (uint64_t alignment : values.getValues<uint64_t>())
+      if (alignment % kBitsInByte != 0)
+        return emitError(loc)
+               << "struct alignment must be a multiple of 8 bits";
 
     if (values.size() == 1)
       continue;

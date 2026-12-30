@@ -32,7 +32,7 @@ extern constexpr Item items[] = {
 // CIR: %[[THIS_CAST:.*]] = cir.cast bitcast %[[THIS_LOAD]] : !cir.ptr<!rec_C> -> !cir.ptr<!u8i>
 // CIR: %[[VTBL_PTR:.*]] = cir.vtable.get_vptr %[[THIS_CAST]] : !cir.ptr<!u8i> -> !cir.ptr<!cir.vptr>
 // CIR: %[[VTBL_LOAD:.*]] = cir.load {{.*}}%[[VTBL_PTR]] : !cir.ptr<!cir.vptr>, !cir.vptr
-// CIR: %[[OFFSET_LOAD:.*]] = cir.vtable.get_offset %[[VTBL_LOAD]][-3] : !cir.vptr -> !s64i
+// CIR: %[[OFFSET_LOAD:.*]] = cir.vtable.get_offset inbounds %[[VTBL_LOAD]][-3] : !cir.vptr -> !s64i
 // CIR: %[[APPLY_OFFSET:.*]] = cir.ptr_stride inbounds %[[THIS_CAST]], %[[OFFSET_LOAD]] : (!cir.ptr<!u8i>, !s64i) -> !cir.ptr<!u8i>
 // CIR: %[[CAST_THIS_BACK:.*]] = cir.cast bitcast %[[APPLY_OFFSET]] : !cir.ptr<!u8i> -> !cir.ptr<!rec_C>
 // CIR: cir.call @_ZN1CD1Ev(%[[CAST_THIS_BACK]])
@@ -40,8 +40,8 @@ extern constexpr Item items[] = {
 // LLVM-LABEL: define{{.*}}@_ZTv0_n24_N1CD1Ev
 // LLVM: %[[THIS:.*]] = alloca ptr
 // LLVM: %[[THIS_LOAD:.*]] = load ptr, ptr %[[THIS]]
-// LLVM: %[[VTBL_LOAD:.*]] = load ptr, ptr %[[THIS_LOAD]]
-// LLVM: %[[OFFSET_STRIDE:.*]] = getelementptr {{.*}}i8, ptr %[[VTBL_LOAD]], i64 -24
+// LLVM: %[[VTBL_LOAD:.*]] = load ptr, ptr %[[THIS_LOAD]], align 8
+// LLVM: %[[OFFSET_STRIDE:.*]] = getelementptr inbounds i8, ptr %[[VTBL_LOAD]], i64 -24
 // LLVM: %[[OFFSET_LOAD:.*]] = load i64, ptr %[[OFFSET_STRIDE]]
 // LLVM: %[[APPLY_OFFSET:.*]] = getelementptr inbounds i8, ptr %[[THIS_LOAD]], i64 %[[OFFSET_LOAD]]
 // LLVM: call void @_ZN1CD1Ev(ptr {{.*}}%[[APPLY_OFFSET]])
@@ -52,7 +52,7 @@ extern constexpr Item items[] = {
 // CIR: %[[THIS_CAST:.*]] = cir.cast bitcast %[[THIS_LOAD]] : !cir.ptr<!rec_C> -> !cir.ptr<!u8i>
 // CIR: %[[VTBL_PTR:.*]] = cir.vtable.get_vptr %[[THIS_CAST]] : !cir.ptr<!u8i> -> !cir.ptr<!cir.vptr>
 // CIR: %[[VTBL_LOAD:.*]] = cir.load {{.*}}%[[VTBL_PTR]] : !cir.ptr<!cir.vptr>, !cir.vptr
-// CIR: %[[OFFSET_LOAD:.*]] = cir.vtable.get_offset %[[VTBL_LOAD]][-3] : !cir.vptr -> !s64i
+// CIR: %[[OFFSET_LOAD:.*]] = cir.vtable.get_offset inbounds %[[VTBL_LOAD]][-3] : !cir.vptr -> !s64i
 // CIR: %[[APPLY_OFFSET:.*]] = cir.ptr_stride inbounds %[[THIS_CAST]], %[[OFFSET_LOAD]] : (!cir.ptr<!u8i>, !s64i) -> !cir.ptr<!u8i>
 // CIR: %[[CAST_THIS_BACK:.*]] = cir.cast bitcast %[[APPLY_OFFSET]] : !cir.ptr<!u8i> -> !cir.ptr<!rec_C>
 // CIR: cir.call @_ZN1CD0Ev(%[[CAST_THIS_BACK]])
@@ -60,8 +60,8 @@ extern constexpr Item items[] = {
 // LLVM-LABEL: define{{.*}}@_ZTv0_n24_N1CD0Ev
 // LLVM: %[[THIS:.*]] = alloca ptr
 // LLVM: %[[THIS_LOAD:.*]] = load ptr, ptr %[[THIS]]
-// LLVM: %[[VTBL_LOAD:.*]] = load ptr, ptr %[[THIS_LOAD]]
-// LLVM: %[[OFFSET_STRIDE:.*]] = getelementptr {{.*}}i8, ptr %[[VTBL_LOAD]], i64 -24
+// LLVM: %[[VTBL_LOAD:.*]] = load ptr, ptr %[[THIS_LOAD]], align 8
+// LLVM: %[[OFFSET_STRIDE:.*]] = getelementptr inbounds i8, ptr %[[VTBL_LOAD]], i64 -24
 // LLVM: %[[OFFSET_LOAD:.*]] = load i64, ptr %[[OFFSET_STRIDE]]
 // LLVM: %[[APPLY_OFFSET:.*]] = getelementptr inbounds i8, ptr %[[THIS_LOAD]], i64 %[[OFFSET_LOAD]]
 // LLVM: call void @_ZN1CD0Ev(ptr {{.*}}%[[APPLY_OFFSET]])

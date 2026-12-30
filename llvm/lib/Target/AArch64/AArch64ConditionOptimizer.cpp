@@ -74,6 +74,7 @@
 #include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -152,6 +153,10 @@ public:
   AArch64ConditionOptimizerLegacy() : MachineFunctionPass(ID) {}
 
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
   bool runOnMachineFunction(MachineFunction &MF) override;
 
   StringRef getPassName() const override {
@@ -784,6 +789,7 @@ bool AArch64ConditionOptimizerImpl::run(MachineFunction &MF,
 PreservedAnalyses
 AArch64ConditionOptimizerPass::run(MachineFunction &MF,
                                    MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   auto &MDT = MFAM.getResult<MachineDominatorTreeAnalysis>(MF);
   bool Changed = AArch64ConditionOptimizerImpl().run(MF, MDT);
   if (!Changed)

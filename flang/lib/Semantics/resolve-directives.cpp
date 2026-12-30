@@ -1271,6 +1271,24 @@ void AccAttributeVisitor::CheckAssociatedLoop(
     return nullptr;
   };
 
+  // A loop to be collapsed must be the last statement of its enclosing body.
+  // Only compiler directives and CONTINUE may follow it.
+  const auto hasCodeAfter = [this](const parser::Block &block,
+                                const parser::DoConstruct &doConstruct) {
+    bool seen{false};
+    for (const auto &entry : block) {
+      if (seen) {
+        if (!parser::Unwrap<parser::CompilerDirective>(entry) &&
+            !parser::Unwrap<parser::ContinueStmt>(entry)) {
+          return true;
+        }
+      } else if (GetDoConstructIf(entry) == &doConstruct) {
+        seen = true;
+      }
+    }
+    return false;
+  };
+
   auto checkExprHasSymbols = [&](llvm::SmallVector<Symbol *> &ivs,
                                  semantics::UnorderedSymbolSet &symbols) {
     for (auto iv : ivs) {
@@ -1355,6 +1373,9 @@ void AccAttributeVisitor::CheckAssociatedLoop(
 
     const auto &block{std::get<parser::Block>(loop->t)};
     loop = getNextDoConstruct(block, level);
+    if (loop && level > 0 && !forceCollapsed && hasCodeAfter(block, *loop)) {
+      break;
+    }
   }
 
   if (level != 0) {

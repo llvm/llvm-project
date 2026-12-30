@@ -708,6 +708,7 @@ NVPTXTargetLowering::NVPTXTargetLowering(const NVPTXTargetMachine &TM,
 
   if (STI.hasCLMAD())
     setOperationAction({ISD::CLMUL, ISD::CLMULH}, MVT::i64, Legal);
+  setOperationAction(ISD::BITREVERSE, MVT::i16, Promote);
   setOperationAction(ISD::BITREVERSE, MVT::i32, Legal);
   setOperationAction(ISD::BITREVERSE, MVT::i64, Legal);
 
@@ -1027,6 +1028,11 @@ NVPTXTargetLowering::NVPTXTargetLowering(const NVPTXTargetMachine &TM,
 
   setOperationAction({ISD::LROUND, ISD::LLROUND}, {MVT::f32, MVT::f64}, Expand);
 
+  // Promote (not Expand): the f16/bf16 -> f32 extension is exact, so this
+  // avoids the intermediate round back to f16/bf16 that expanding to
+  // FP_TO_SINT(FROUND(x)) would introduce.
+  setOperationAction({ISD::LROUND, ISD::LLROUND}, {MVT::f16, MVT::bf16},
+                     Promote);
   setOperationAction({ISD::LRINT, ISD::LLRINT}, {MVT::f16, MVT::f32, MVT::f64},
                      Expand);
 
@@ -1155,6 +1161,8 @@ NVPTXTargetLowering::NVPTXTargetLowering(const NVPTXTargetMachine &TM,
   setOperationAction({ISD::ATOMIC_CMP_SWAP, ISD::ATOMIC_SWAP, ISD::ATOMIC_LOAD,
                       ISD::ATOMIC_STORE},
                      MVT::i128, Custom);
+
+  setAtomicLoadExtAction(ISD::ZEXTLOAD, MVT::i16, MVT::i8, Legal);
 
   // Now deduce the information based on the above mentioned
   // actions
@@ -6025,6 +6033,24 @@ void NVPTXTargetLowering::getTgtMemIntrinsic(
     Info.offset = 0;
     Info.flags = MachineMemOperand::MOStore;
     Info.align = Align(4);
+    Infos.push_back(Info);
+    return;
+  case Intrinsic::nvvm_tcgen05_commit_cg1:
+  case Intrinsic::nvvm_tcgen05_commit_cg2:
+  case Intrinsic::nvvm_tcgen05_commit_mc_cg1:
+  case Intrinsic::nvvm_tcgen05_commit_mc_cg2:
+  case Intrinsic::nvvm_tcgen05_commit_smem_a_read_cg1:
+  case Intrinsic::nvvm_tcgen05_commit_smem_a_read_cg2:
+  case Intrinsic::nvvm_tcgen05_commit_smem_a_read_mc_cg1:
+  case Intrinsic::nvvm_tcgen05_commit_smem_a_read_mc_cg2:
+    // The mbarrier object is read and updated; recording the pointer keeps
+    // its address space, which selects the generic or .shared::cluster form.
+    Info.opc = ISD::INTRINSIC_VOID;
+    Info.memVT = MVT::i64;
+    Info.ptrVal = I.getArgOperand(0);
+    Info.offset = 0;
+    Info.flags = MachineMemOperand::MOLoad | MachineMemOperand::MOStore;
+    Info.align = Align(8);
     Infos.push_back(Info);
     return;
   }

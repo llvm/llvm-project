@@ -1486,37 +1486,14 @@ void applyUnmergeExtToUnmerge(MachineInstr &MI, MachineRegisterInfo &MRI,
   Observer.changedInstr(MI);
 }
 
-// Match mul({z/s}ext , {z/s}ext) => {u/s}mull OR
-// Match v2s64 mul instructions, which will then be scalarised later on
-// Doing these two matches in one function to ensure that the order of matching
-// will always be the same.
-// Try lowering MUL to MULL before trying to scalarize if needed.
-bool matchMulv2s64(MachineInstr &MI, MachineRegisterInfo &MRI) {
-  // Get the instructions that defined the source operand
-  LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
-  return DstTy == LLT::fixed_vector(2, 64);
-}
-
-void applyMulv2s64(MachineInstr &MI, MachineRegisterInfo &MRI,
-                   MachineIRBuilder &B, GISelChangeObserver &Observer) {
-  assert(MI.getOpcode() == TargetOpcode::G_MUL &&
-         "Expected a G_MUL instruction");
-
-  // Get the instructions that defined the source operand
-  LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
-  assert(DstTy == LLT::fixed_vector(2, 64) && "Expected v2s64 Mul");
-  LegalizerHelper Helper(*MI.getMF(), Observer, B);
-  Helper.fewerElementsVector(
-      MI, 0,
-      DstTy.changeElementCount(DstTy.getElementCount().divideCoefficientBy(2)));
-}
-
-/// \returns true if \p MaskReg is a 128-bit constant vector whose low lanes are
-/// all ones up to \p KeptBits bits, and whose other lanes are all zeros.
-static bool isVectorLowLaneMask(Register MaskReg, unsigned KeptBits,
+/// \returns true if \p MaskReg is a \p VecBits-bit constant vector whose low
+/// lanes are all ones up to \p KeptBits bits, and whose other lanes are all
+/// zeros.
+static bool isVectorLowLaneMask(Register MaskReg, unsigned VecBits,
+                                unsigned KeptBits,
                                 const MachineRegisterInfo &MRI) {
   LLT Ty = MRI.getType(MaskReg);
-  if (!Ty.isFixedVector() || Ty.getSizeInBits() != 128)
+  if (!Ty.isFixedVector() || Ty.getSizeInBits() != VecBits)
     return false;
   auto *Mask = getOpcodeDef<GBuildVector>(MaskReg, MRI);
   if (!Mask)
@@ -1577,14 +1554,17 @@ AArch64PostLegalizerLoweringImpl::AArch64PostLegalizerLoweringImpl(
 {
 }
 
-bool runPostLegalizerLowering(
-    MachineFunction &MF,
-    const AArch64PostLegalizerLoweringImplRuleConfig &RuleConfig) {
+bool runPostLegalizerLowering(MachineFunction &MF) {
   if (MF.getProperties().hasFailedISel())
     return false;
   const Function &F = MF.getFunction();
 
   const AArch64Subtarget &ST = MF.getSubtarget<AArch64Subtarget>();
+  AArch64PostLegalizerLoweringImplRuleConfig RuleConfig;
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().aarch64postlegalizerlowering_only_enable_rule))
+    reportFatalUsageError("invalid rule identifier");
+
   CombinerInfo CInfo(/*AllowIllegalOps=*/true, /*ShouldLegalizeIllegal=*/false,
                      /*LegalizerInfo=*/nullptr, /*OptEnabled=*/true,
                      F.hasOptSize(), F.hasMinSize());
@@ -1611,8 +1591,9 @@ public:
   bool runOnMachineFunction(MachineFunction &MF) override;
   void getAnalysisUsage(AnalysisUsage &AU) const override;
 
-private:
-  AArch64PostLegalizerLoweringImplRuleConfig RuleConfig;
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA().setLegalized();
+  }
 };
 } // end anonymous namespace
 
@@ -1624,15 +1605,11 @@ void AArch64PostLegalizerLoweringLegacy::getAnalysisUsage(
 }
 
 AArch64PostLegalizerLoweringLegacy::AArch64PostLegalizerLoweringLegacy()
-    : MachineFunctionPass(ID) {
-  if (!RuleConfig.parseCommandLineOption())
-    report_fatal_error("Invalid rule identifier");
-}
+    : MachineFunctionPass(ID) {}
 
 bool AArch64PostLegalizerLoweringLegacy::runOnMachineFunction(
     MachineFunction &MF) {
-  assert(MF.getProperties().hasLegalized() && "Expected a legalized function?");
-  return runPostLegalizerLowering(MF, RuleConfig);
+  return runPostLegalizerLowering(MF);
 }
 
 char AArch64PostLegalizerLoweringLegacy::ID = 0;
@@ -1643,23 +1620,11 @@ INITIALIZE_PASS_END(AArch64PostLegalizerLoweringLegacy, DEBUG_TYPE,
                     "Lower AArch64 MachineInstrs after legalization", false,
                     false)
 
-AArch64PostLegalizerLoweringPass::AArch64PostLegalizerLoweringPass()
-    : RuleConfig(
-          std::make_unique<AArch64PostLegalizerLoweringImplRuleConfig>()) {
-  if (!RuleConfig->parseCommandLineOption())
-    reportFatalUsageError("invalid rule identifier");
-}
-
-AArch64PostLegalizerLoweringPass::AArch64PostLegalizerLoweringPass(
-    AArch64PostLegalizerLoweringPass &&) = default;
-
-AArch64PostLegalizerLoweringPass::~AArch64PostLegalizerLoweringPass() = default;
-
 PreservedAnalyses
 AArch64PostLegalizerLoweringPass::run(MachineFunction &MF,
                                       MachineFunctionAnalysisManager &MFAM) {
   MFPropsModifier _(*this, MF);
-  const bool Changed = runPostLegalizerLowering(MF, *RuleConfig);
+  const bool Changed = runPostLegalizerLowering(MF);
 
   if (!Changed)
     return PreservedAnalyses::all();

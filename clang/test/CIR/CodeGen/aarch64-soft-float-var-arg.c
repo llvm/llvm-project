@@ -10,11 +10,11 @@ double va_double(__builtin_va_list args) {
 }
 
 // LLVM-LABEL: define {{.*}} double @va_double(
-// LLVM:   %[[GR_OFFS_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS:.*]], i32 0, i32 3
+// LLVM:   %[[GR_OFFS_P:.*]] = getelementptr inbounds nuw i8, ptr %[[ARGS:.*]], i64 24
 // LLVM:   %[[GR_OFFS:.*]] = load i32, ptr %[[GR_OFFS_P]], align 8
 // LLVM:   %[[NEW_OFFS:.*]] = add i32 %[[GR_OFFS]], 8
 // LLVM:   store i32 %[[NEW_OFFS]], ptr %[[GR_OFFS_P]], align 8
-// LLVM:   %[[GR_TOP_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS]], i32 0, i32 1
+// LLVM:   %[[GR_TOP_P:.*]] = getelementptr inbounds nuw i8, ptr %[[ARGS]], i64 8
 // LLVM:   %[[GR_TOP:.*]] = load ptr, ptr %[[GR_TOP_P]], align 8
 // LLVM: %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %[[GR_TOP]], i{{32|64}} %{{.*}}
 // LLVM:   %[[STACK:.*]] = load ptr, ptr %{{.*}}, align 8
@@ -34,7 +34,7 @@ struct TwoDoubles va_two_doubles(__builtin_va_list args) {
 }
 
 // LLVM-LABEL: define {{.*}} [2 x i64] @va_two_doubles(
-// LLVM:   %[[GR_OFFS_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %[[ARGS:.*]], i32 0, i32 3
+// LLVM:   %[[GR_OFFS_P:.*]] = getelementptr inbounds nuw i8, ptr %[[ARGS:.*]], i64 24
 // LLVM:   %[[GR_OFFS:.*]] = load i32, ptr %[[GR_OFFS_P]], align 8
 // LLVM:   %[[NEW_OFFS:.*]] = add i32 %[[GR_OFFS]], 16
 // LLVM:   store i32 %[[NEW_OFFS]], ptr %[[GR_OFFS_P]], align 8

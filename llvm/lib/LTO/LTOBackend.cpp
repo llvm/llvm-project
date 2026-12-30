@@ -36,6 +36,7 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/SHA1.h"
 #include "llvm/Support/ThreadPool.h"
 #include "llvm/Support/ToolOutputFile.h"
 #include "llvm/Support/VirtualFileSystem.h"
@@ -45,6 +46,7 @@
 #include "llvm/Transforms/IPO/WholeProgramDevirt.h"
 #include "llvm/Transforms/Utils/FunctionImportUtils.h"
 #include "llvm/Transforms/Utils/SplitModule.h"
+#include <mutex>
 #include <optional>
 
 using namespace llvm;
@@ -514,14 +516,50 @@ static void codegen(const Config &Conf, TargetMachine *TM,
     report_fatal_error(std::move(Err));
 }
 
-static void splitCodeGen(const Config &C, TargetMachine *TM,
-                         AddStreamFn AddStream,
-                         unsigned ParallelCodeGenParallelismLevel, Module &Mod,
-                         const ModuleSummaryIndex &CombinedIndex) {
+/// Returns true if the regular LTO partitions can be cached for \p C and
+/// \p CombinedIndex.
+static bool canCacheLTOPartitions(const Config &C,
+                                  const ModuleSummaryIndex &CombinedIndex) {
+  // NOTE: The below restrictions could be lifted with improvements to caching.
+
+  // With split DWARF, codegen() also writes a .dwo file (whose name may depend
+  // on the task ID). A cache hit would not produce it.
+  if (!C.DwoDir.empty() || !C.SplitDwarfOutput.empty())
+    return false;
+
+  // In hybrid Regular + ThinLTO links, the combined index is not empty and
+  // codegen may read it. However, the partition cache key only covers
+  // the partition bitcode and the configuration, so in this case we need
+  // to disable the cache too.
+  if (!CombinedIndex.modulePaths().empty())
+    return false;
+
+  return true;
+}
+
+static Error splitCodeGen(const Config &C, TargetMachine *TM,
+                          AddStreamFn AddStream, FileCache PartitionsFC,
+                          unsigned ParallelCodeGenParallelismLevel, Module &Mod,
+                          const ModuleSummaryIndex &CombinedIndex) {
   DefaultThreadPool CodegenThreadPool(
       heavyweight_hardware_concurrency(ParallelCodeGenParallelismLevel));
   unsigned ThreadCount = 0;
   const Target *T = &TM->getTarget();
+
+  static constexpr StringRef PartitionModuleName = "ld-temp.o";
+
+  LLVM_DEBUG(dbgs() << "splitCodeGen for " << ParallelCodeGenParallelismLevel
+                    << " partitions\n");
+
+  // The configuration is identical for all partitions, so hash it once now
+  // and reuse it for every partition.
+  SHA1 ConfigHasher;
+  if (PartitionsFC.isValid())
+    computeLTOConfigHash(C, ConfigHasher);
+
+  // We merge all errors from worker threads into Err, so we need a mutex.
+  std::optional<Error> Err;
+  std::mutex ErrMu;
 
   const auto HandleModulePartition =
       [&](std::unique_ptr<Module> MPart) {
@@ -538,9 +576,41 @@ static void splitCodeGen(const Config &C, TargetMachine *TM,
         // Enqueue the task
         CodegenThreadPool.async(
             [&](const SmallString<0> &BC, unsigned ThreadId) {
+              AddStreamFn PartitionAddStream = AddStream;
+              if (PartitionsFC.isValid()) {
+                SHA1 Hasher = ConfigHasher;
+                Hasher.update(BC);
+                std::string Key = toHex(Hasher.result());
+
+                Expected<AddStreamFn> CacheAddStreamOrErr =
+                    PartitionsFC(ThreadId, Key, PartitionModuleName);
+                if (Error E = CacheAddStreamOrErr.takeError()) {
+                  std::unique_lock<std::mutex> L(ErrMu);
+                  if (Err)
+                    Err = joinErrors(std::move(*Err), std::move(E));
+                  else
+                    Err = std::move(E);
+                  return;
+                }
+
+                // Cache hit: the cached object was already handed to the
+                // client.
+                if (!*CacheAddStreamOrErr) {
+                  LLVM_DEBUG(dbgs() << "  - splitCodeGen cache hit for task "
+                                    << ThreadId << "\n");
+                  return;
+                }
+
+                LLVM_DEBUG(dbgs() << "  - splitCodeGen cache miss for task "
+                                  << ThreadId << "\n");
+                // Cache miss: compile into the cache stream instead of
+                // `AddStream`.
+                PartitionAddStream = std::move(*CacheAddStreamOrErr);
+              }
+
               LTOLLVMContext Ctx(C);
-              Expected<std::unique_ptr<Module>> MOrErr =
-                  parseBitcodeFile(MemoryBufferRef(BC.str(), "ld-temp.o"), Ctx);
+              Expected<std::unique_ptr<Module>> MOrErr = parseBitcodeFile(
+                  MemoryBufferRef(BC.str(), PartitionModuleName), Ctx);
               if (!MOrErr)
                 report_fatal_error("Failed to read bitcode");
               std::unique_ptr<Module> MPartInCtx = std::move(MOrErr.get());
@@ -548,7 +618,7 @@ static void splitCodeGen(const Config &C, TargetMachine *TM,
               std::unique_ptr<TargetMachine> TM =
                   createTargetMachine(C, T, *MPartInCtx);
 
-              codegen(C, TM.get(), AddStream, ThreadId, *MPartInCtx,
+              codegen(C, TM.get(), PartitionAddStream, ThreadId, *MPartInCtx,
                       CombinedIndex);
             },
             // Pass BC using std::move to ensure that it get moved rather than
@@ -567,6 +637,9 @@ static void splitCodeGen(const Config &C, TargetMachine *TM,
   // variables, we need to wait for the worker threads to terminate before we
   // can leave the function scope.
   CodegenThreadPool.wait();
+  if (Err)
+    return std::move(*Err);
+  return Error::success();
 }
 
 static Expected<const Target *> initAndLookupTarget(const Config &C,
@@ -597,7 +670,8 @@ Error lto::finalizeOptimizationRemarks(LLVMRemarkFileHandle DiagOutputFile) {
 Error lto::backend(const Config &C, AddStreamFn AddStream,
                    unsigned ParallelCodeGenParallelismLevel, Module &Mod,
                    ModuleSummaryIndex &CombinedIndex,
-                   ArrayRef<StringRef> BitcodeLibFuncs) {
+                   ArrayRef<StringRef> BitcodeLibFuncs,
+                   FileCache PartitionsFC) {
   llvm::TimeTraceScope timeScope("LTO backend");
   Expected<const Target *> TOrErr = initAndLookupTarget(C, Mod);
   if (!TOrErr)
@@ -616,8 +690,15 @@ Error lto::backend(const Config &C, AddStreamFn AddStream,
   if (ParallelCodeGenParallelismLevel == 1) {
     codegen(C, TM.get(), AddStream, 0, Mod, CombinedIndex);
   } else {
-    splitCodeGen(C, TM.get(), AddStream, ParallelCodeGenParallelismLevel, Mod,
-                 CombinedIndex);
+    if (PartitionsFC.isValid() && !canCacheLTOPartitions(C, CombinedIndex)) {
+      LLVM_DEBUG(dbgs() << "splitCodeGen: partition caching disabled by "
+                           "canCacheLTOPartitions\n");
+      PartitionsFC = FileCache();
+    }
+    if (Error Err =
+            splitCodeGen(C, TM.get(), AddStream, std::move(PartitionsFC),
+                         ParallelCodeGenParallelismLevel, Mod, CombinedIndex))
+      return Err;
   }
   return Error::success();
 }
@@ -650,15 +731,16 @@ static void dropDeadSymbols(Module &Mod, const GVSummaryMapTy &DefinedGlobals,
   }
 }
 
-Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
-                       Module &Mod, const ModuleSummaryIndex &CombinedIndex,
-                       const FunctionImporter::ImportMapTy &ImportList,
-                       const GVSummaryMapTy &DefinedGlobals,
-                       MapVector<StringRef, BitcodeModule> *ModuleMap,
-                       bool CodeGenOnly, ArrayRef<StringRef> BitcodeLibFuncs,
-                       AddStreamFn IRAddStream,
-                       const std::vector<uint8_t> &CmdArgs,
-                       IntrusiveRefCntPtr<vfs::FileSystem> FS) {
+static Error
+thinBackendImpl(const Config &Conf, unsigned Task, AddStreamFn AddStream,
+                Module &Mod, const ModuleSummaryIndex &CombinedIndex,
+                const FunctionImporter::ImportMapTy &ImportList,
+                const GVSummaryMapTy &DefinedGlobals,
+                MapVector<StringRef, BitcodeModule> *ModuleMap,
+                bool CodeGenOnly, ArrayRef<StringRef> BitcodeLibFuncs,
+                AddStreamFn IRAddStream, const std::vector<uint8_t> &CmdArgs,
+                IntrusiveRefCntPtr<vfs::FileSystem> FS,
+                bool SectionsAlreadySet) {
   llvm::TimeTraceScope timeScope("Thin backend", Mod.getModuleIdentifier());
   Expected<const Target *> TOrErr = initAndLookupTarget(Conf, Mod);
   if (!TOrErr)
@@ -679,10 +761,28 @@ Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
   // the module, if applicable.
   Mod.setPartialSampleProfileRatio(CombinedIndex);
 
+  // Set sections for LTO with linker scripts.  Do this after importing, before
+  // optimization and codegen.
+  auto SetSections = [&] {
+    if (!CombinedIndex.sectionInfos().empty()) {
+      for (auto &GV : Mod.global_values()) {
+        auto GUID = GV.getGUIDIfAssigned();
+        if (!GUID)
+          continue;
+        auto Info = CombinedIndex.sectionInfos().find(*GUID);
+        if (Info == CombinedIndex.sectionInfos().end())
+          continue;
+        setOutputSectionAttribute(Mod, &GV, Info->second.OutputSectionName);
+      }
+    }
+  };
+
   LLVM_DEBUG(dbgs() << "Running ThinLTO\n");
   if (CodeGenOnly) {
     // If CodeGenOnly is set, we only perform code generation and skip
     // optimization. This value may differ from Conf.CodeGenOnly.
+    if (!SectionsAlreadySet)
+      SetSections();
     codegen(Conf, TM.get(), AddStream, Task, Mod, CombinedIndex);
     return finalizeOptimizationRemarks(std::move(DiagnosticOutputFile));
   }
@@ -710,8 +810,10 @@ Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
         return finalizeOptimizationRemarks(std::move(DiagnosticOutputFile));
       };
 
-  if (ThinLTOAssumeMerged)
+  if (ThinLTOAssumeMerged) {
+    SetSections();
     return OptimizeAndCodegen(Mod, TM.get(), std::move(DiagnosticOutputFile));
+  }
 
   // When linking an ELF shared object, dso_local should be dropped. We
   // conservatively do this for -fpic.
@@ -785,10 +887,45 @@ Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
   updatePublicTypeTestCalls(Mod, CombinedIndex.withWholeProgramVisibility(),
                             CombinedIndex.withSpeculativeDevirt());
 
+  // Make section attributes visible to post-import hooks and optimization.
+  SetSections();
+
   if (Conf.PostImportModuleHook && !Conf.PostImportModuleHook(Task, Mod))
     return finalizeOptimizationRemarks(std::move(DiagnosticOutputFile));
 
   return OptimizeAndCodegen(Mod, TM.get(), std::move(DiagnosticOutputFile));
+}
+
+Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
+                       Module &Mod, const ModuleSummaryIndex &CombinedIndex,
+                       const FunctionImporter::ImportMapTy &ImportList,
+                       const GVSummaryMapTy &DefinedGlobals,
+                       MapVector<StringRef, BitcodeModule> *ModuleMap,
+                       bool CodeGenOnly, ArrayRef<StringRef> BitcodeLibFuncs,
+                       AddStreamFn IRAddStream,
+                       const std::vector<uint8_t> &CmdArgs,
+                       IntrusiveRefCntPtr<vfs::FileSystem> FS) {
+  return thinBackendImpl(Conf, Task, AddStream, Mod, CombinedIndex, ImportList,
+                         DefinedGlobals, ModuleMap, CodeGenOnly,
+                         BitcodeLibFuncs, IRAddStream, CmdArgs, FS,
+                         /*SectionsAlreadySet=*/false);
+}
+
+Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
+                       Module &Mod, const ModuleSummaryIndex &CombinedIndex,
+                       const FunctionImporter::ImportMapTy &ImportList,
+                       const GVSummaryMapTy &DefinedGlobals,
+                       MapVector<StringRef, BitcodeModule> *ModuleMap,
+                       bool CodeGenOnly, ArrayRef<StringRef> BitcodeLibFuncs,
+                       AddStreamFn IRAddStream,
+                       const std::vector<uint8_t> &CmdArgs,
+                       IntrusiveRefCntPtr<vfs::FileSystem> FS,
+                       bool SectionsAlreadySet) {
+  assert(!SectionsAlreadySet || CodeGenOnly);
+  return thinBackendImpl(Conf, Task, AddStream, Mod, CombinedIndex, ImportList,
+                         DefinedGlobals, ModuleMap, CodeGenOnly,
+                         BitcodeLibFuncs, IRAddStream, CmdArgs, FS,
+                         SectionsAlreadySet);
 }
 
 BitcodeModule *lto::findThinLTOModule(MutableArrayRef<BitcodeModule> BMs) {

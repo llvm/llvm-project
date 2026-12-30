@@ -441,6 +441,15 @@ public:
   using GetCanonicalizationPatternsFn =
       llvm::unique_function<void(RewritePatternSet &, MLIRContext *) const>;
 
+  static bool classof(const OperationName::Impl *impl) {
+    return impl->isDynamic();
+  }
+
+  /// Look up a dynamic operation definition by its fully qualified name.
+  /// Returns nullptr if the operation is unregistered or is not dynamic.
+  /// The returned definition is owned by the context.
+  static DynamicOpDefinition *lookup(StringRef name, MLIRContext *context);
+
   /// Create a new op at runtime. The op is registered only after passing it to
   /// the dialect using registerDynamicOp.
   static std::unique_ptr<DynamicOpDefinition>
@@ -514,9 +523,13 @@ public:
     return traits.insert(std::move(trait));
   }
 
-  LogicalResult foldHook(Operation *op, ArrayRef<Attribute> attrs,
-                         SmallVectorImpl<OpFoldResult> &results) final {
-    return foldHookFn(op, attrs, results);
+  OperationName::FoldHookFn getFoldHookFn() const final {
+    if (!foldHookFn)
+      return nullptr;
+    return [this](Operation *op, ArrayRef<Attribute> attrs,
+                  SmallVectorImpl<OpFoldResult> &results) {
+      return foldHookFn(op, attrs, results);
+    };
   }
   void getCanonicalizationPatterns(RewritePatternSet &set,
                                    MLIRContext *context) final {
@@ -579,6 +592,8 @@ public:
   llvm::hash_code hashProperties(PropertyRef prop) final { return {}; }
 
 private:
+  bool isDynamic() const final { return true; }
+
   DynamicOpDefinition(
       StringRef name, ExtensibleDialect *dialect,
       OperationName::VerifyInvariantsFn &&verifyFn,
@@ -588,9 +603,6 @@ private:
       OperationName::FoldHookFn &&foldHookFn,
       GetCanonicalizationPatternsFn &&getCanonicalizationPatternsFn,
       OperationName::PopulateDefaultAttrsFn &&populateDefaultAttrsFn);
-
-  /// Dialect defining this operation.
-  ExtensibleDialect *getdialect();
 
   OperationName::VerifyInvariantsFn verifyFn;
   OperationName::VerifyRegionInvariantsFn verifyRegionFn;

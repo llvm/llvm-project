@@ -1481,6 +1481,7 @@ constexpr EnumStringDef<unsigned, 2> ElfHeaderMipsFlagsDefs[] = {
     ENUM_ENT(EF_MIPS_MACH_3900, "3900"),
     ENUM_ENT(EF_MIPS_MACH_4010, "4010"),
     ENUM_ENT(EF_MIPS_MACH_4100, "4100"),
+    ENUM_ENT(EF_MIPS_MACH_ALLEGREX, "allegrex"),
     ENUM_ENT(EF_MIPS_MACH_4650, "4650"),
     ENUM_ENT(EF_MIPS_MACH_4120, "4120"),
     ENUM_ENT(EF_MIPS_MACH_4111, "4111"),
@@ -3222,6 +3223,7 @@ constexpr EnumStringDef<unsigned> ElfMipsISAExtTypeDefs[] = {
   {{"NEC VR5400"},              Mips::AFL_EXT_5400},
   {{"NEC VR5500"},              Mips::AFL_EXT_5500},
   {{"RMI Xlr"},                 Mips::AFL_EXT_XLR},
+  {{"Sony PSP Allegrex"},       Mips::AFL_EXT_ALLEGREX},
   {{"Toshiba R3900"},           Mips::AFL_EXT_3900},
   {{"Toshiba R5900"},           Mips::AFL_EXT_5900},
 };
@@ -4308,7 +4310,7 @@ void GNUELFDumper<ELFT>::printSymbol(const Elf_Sym &Symbol, unsigned SymIndex,
   unsigned char SymbolType = Symbol.getType();
   if (this->Obj.getHeader().e_machine == ELF::EM_AMDGPU &&
       SymbolType >= ELF::STT_LOOS && SymbolType < ELF::STT_HIOS)
-    Fields[3].Str = EnumStrings(AMDGPUSymbolTypes).toStringOrHex(SymbolType, 1);
+    Fields[3].Str = EnumStrings(AMDGPUSymbolTypes).toStringOrHex(SymbolType);
   else if (this->Obj.getHeader().e_machine == ELF::EM_SPARCV9 &&
            SymbolType == ELF::STT_SPARC_REGISTER)
     Fields[3].Str = EnumStrings(SPARCSymbolTypes).toStringOrHex(SymbolType, 1);
@@ -4376,7 +4378,7 @@ void GNUELFDumper<ELFT>::printHashedSymbol(const Elf_Sym *Symbol,
   unsigned char SymbolType = Symbol->getType();
   if (this->Obj.getHeader().e_machine == ELF::EM_AMDGPU &&
       SymbolType >= ELF::STT_LOOS && SymbolType < ELF::STT_HIOS)
-    Fields[4].Str = EnumStrings(AMDGPUSymbolTypes).toString(SymbolType, 1);
+    Fields[4].Str = EnumStrings(AMDGPUSymbolTypes).toStringOrHex(SymbolType);
   else
     Fields[4].Str = getElfSymbolTypes().toStringOrHex(SymbolType, 1);
 

@@ -20,6 +20,7 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/ValueTracking.h"
@@ -38,6 +39,8 @@
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
 #include "llvm/IR/Analysis.h"
+#include "llvm/IR/InlineAsm.h"
+#include "llvm/MC/MCAsmInfo.h"
 #include "llvm/MC/MCInstrDesc.h"
 #include "llvm/MC/MCRegisterInfo.h"
 #include "llvm/Support/Casting.h"
@@ -277,6 +280,41 @@ static bool hasUnoccupiedSlot(const MachineInstr *MI) {
   return MI->hasDelaySlot() && !MI->isBundledWithSucc();
 }
 
+/// A lower bound on the number of instructions an inline asm statement
+/// assembles to. Labels, directives, assignments, comments and empty
+/// statements emit no instructions, and a macro may expand to more than one,
+/// so count only the statements that start with a mnemonic, once each.
+static unsigned countInlineAsmInstrs(const MachineInstr &MI) {
+  const MCAsmInfo &MAI = MI.getMF()->getTarget().getMCAsmInfo();
+  StringRef Str = MI.getOperand(InlineAsm::MIOp_AsmString).getSymbolName();
+  StringRef Sep = MAI.getSeparatorString();
+  StringRef Comment = MAI.getCommentString();
+  unsigned Count = 0;
+  SmallVector<StringRef, 16> Lines;
+  Str.split(Lines, '\n');
+  for (StringRef Line : Lines) {
+    Line = Line.take_front(Line.find(Comment));
+    SmallVector<StringRef, 4> Stmts;
+    Line.split(Stmts, Sep);
+    for (StringRef Stmt : Stmts) {
+      Stmt = Stmt.trim();
+      // Skip the labels in front of an instruction.
+      while (true) {
+        size_t Colon = Stmt.find(':');
+        if (Colon == StringRef::npos || Colon == 0 ||
+            !all_of(Stmt.take_front(Colon), [](char C) {
+              return isAlnum(C) || C == '_' || C == '.' || C == '$';
+            }))
+          break;
+        Stmt = Stmt.drop_front(Colon + 1).ltrim();
+      }
+      if (!Stmt.empty() && isAlpha(Stmt.front()) && !Stmt.contains('='))
+        ++Count;
+    }
+  }
+  return Count;
+}
+
 /// Check if a branch is a short backward loop that triggers the R5900 erratum.
 /// Quote from binutils-gdb/gas/config/tc-mips.c:
 ///
@@ -310,42 +348,44 @@ static bool isR5900ShortLoopBranch(const MachineInstr *MI,
     }
   }
 
-  // Must have a target and must target the same basic block (backward branch)
-  if (!TargetMBB || TargetMBB != &MBB)
+  if (!TargetMBB)
     return false;
 
-  // Count instructions from the beginning of the block to the branch
-  // A short loop is 6 instructions or fewer (including branch + delay slot)
-  // The delay slot adds 1 more, so we check if instructions before branch <= 5
-  unsigned InstrCount = 0;
-  bool HasOtherBranch = false;
-
-  for (const MachineInstr &Instr : MBB) {
-    if (&Instr == MI)
-      break;
-
-    // Skip debug and pseudo instructions
-    if (Instr.isDebugInstr() || Instr.isTransient())
-      continue;
-
-    ++InstrCount;
-
-    // If there's another branch in the loop, the erratum doesn't apply
-    if (Instr.isBranch() || Instr.isCall()) {
-      HasOtherBranch = true;
-      break;
-    }
-  }
-
-  // If there's another branch/call in the loop, erratum doesn't apply
-  if (HasOtherBranch)
-    return false;
-
+  // Count the instructions from the branch target to the branch. Like GNU as,
+  // which only looks at the distance back to the target, the loop can span
+  // several blocks that fall through into each other.
   // Add 1 for the branch itself, +1 for delay slot = InstrCount + 2
   // Erratum triggers when total <= 6, so InstrCount + 2 <= 6 => InstrCount <= 4
   // But we're conservative: if InstrCount <= 5 (total <= 7), skip filling
   // to match the exact condition from r5900check: offset -5 to -1 (2-6 instrs)
-  return InstrCount <= 5;
+  unsigned InstrCount = 0;
+  MachineFunction::const_iterator BB = MBB.getIterator();
+  MachineBasicBlock::const_iterator End(MI);
+  while (true) {
+    for (const MachineInstr &Instr : make_range(BB->begin(), End)) {
+      // Skip debug and pseudo instructions
+      if (Instr.isDebugInstr() || Instr.isTransient())
+        continue;
+
+      // If there's another branch in the loop, the erratum doesn't apply
+      if (Instr.isBranch() || Instr.isCall() || Instr.hasDelaySlot())
+        return false;
+
+      // An inline asm statement can emit any number of instructions, including
+      // none. Counting more than it emits could miss a short loop.
+      InstrCount += Instr.isInlineAsm() ? countInlineAsmInstrs(Instr) : 1;
+      if (InstrCount > 5)
+        return false;
+    }
+
+    if (&*BB == TargetMBB)
+      return true;
+
+    // Not a backward branch.
+    if (BB == MBB.getParent()->begin())
+      return false;
+    End = (--BB)->end();
+  }
 }
 
 INITIALIZE_PASS(MipsDelaySlotFillerLegacy, DEBUG_TYPE,
@@ -551,7 +591,7 @@ bool MemDefsUses::hasHazard_(const MachineInstr &MI) {
 
   // No underlying objects found.
   HasHazard = MI.mayStore() && (OrigSeenLoad || OrigSeenStore);
-  HasHazard |= MI.mayLoad() || OrigSeenStore;
+  HasHazard |= MI.mayLoad() && OrigSeenStore;
 
   SeenNoObjLoad |= MI.mayLoad();
   SeenNoObjStore |= MI.mayStore();
@@ -577,7 +617,7 @@ getUnderlyingObjects(const MachineInstr &MI,
   auto & MMO = **MI.memoperands_begin();
 
   if (const PseudoSourceValue *PSV = MMO.getPseudoValue()) {
-    if (!PSV->isAliased(MFI))
+    if (PSV->isAliased(MFI))
       return false;
     Objects.push_back(PSV);
     return true;
@@ -650,6 +690,15 @@ static bool terminateSearch(const MachineInstr &Candidate) {
           Candidate.hasUnmodeledSideEffects());
 }
 
+/// Return the first instruction of MBB that emits code, or null if there is
+/// none. Instructions that emit no code, such as debug instructions or the
+/// MEMBARRIER of a fence on MIPS I, do not separate a delay slot from it.
+static const MachineInstr *getFirstRealInstr(const MachineBasicBlock &MBB) {
+  auto I = llvm::find_if_not(
+      MBB.instrs(), [](const MachineInstr &MI) { return MI.isTransient(); });
+  return I == MBB.instr_end() ? nullptr : &*I;
+}
+
 /// Returns true if putting the candidate in the delay slot could let the
 /// branch target, or the instruction after the slot, read its result too
 /// early, or if those cannot be determined.
@@ -661,14 +710,12 @@ static bool delayExposesHazard(
   if (!BranchInfo.hasBranchInstr() || BranchInfo.isIndirectBranch())
     return true;
 
-  // Look at the first real instruction of the target. Skipping debug
-  // instructions keeps the decision the same with and without -g.
+  // Look at the first real instruction of the target.
   const MachineBasicBlock *TargetMBB = BranchInfo.getBranchTarget();
   if (!TargetMBB)
     return true;
-  MachineBasicBlock::const_instr_iterator TargetMI =
-      TargetMBB->getFirstNonDebugInstr().getInstrIterator();
-  if (TargetMI == TargetMBB->instr_end())
+  const MachineInstr *TargetMI = getFirstRealInstr(*TargetMBB);
+  if (!TargetMI)
     return true;
 
   bool Exposed = !IsSafe(*TargetMI, Candidate);
@@ -935,6 +982,11 @@ static bool examinePred(MachineBasicBlock &Pred, const MachineBasicBlock &Succ,
   if (P.first == MipsInstrInfo::BT_None)
     return false;
 
+  // The delay slot of an R5900 short loop branch must stay a nop.
+  const MipsSubtarget &STI = Pred.getParent()->getSubtarget<MipsSubtarget>();
+  if (P.second && STI.fixR5900() && isR5900ShortLoopBranch(P.second, Pred))
+    return false;
+
   if ((P.first != MipsInstrInfo::BT_Uncond) &&
       (P.first != MipsInstrInfo::BT_NoBranch)) {
     HasMultipleSuccs = true;
@@ -1001,7 +1053,8 @@ searchSuccBBs(MachineBasicBlock &MBB, Iter Slot,
 /// runOnMachineBasicBlock - Fill in delay slots for the given basic block.
 /// We assume there is only one delay slot per delayed instruction.
 static bool
-runOnMachineBasicBlock(MachineBasicBlock &MBB, MachineInstr *FirstNextMBBInstr,
+runOnMachineBasicBlock(MachineBasicBlock &MBB,
+                       const MachineInstr *FirstNextMBBInstr,
                        function_ref<MachineBranchProbabilityInfo &()> GetMBPI) {
   const MipsOptions &CLOpts =
       MBB.getParent()->getSubtarget<MipsSubtarget>().getCLOpts();
@@ -1121,12 +1174,7 @@ static bool runDelaySlotFillerOnFunction(
     MBB++;
 
     Changed |= runOnMachineBasicBlock(
-        *curMBB,
-        // Skip debug instructions so -g does not change the decision.
-        (MBB != MF.end() && MBB->getFirstNonDebugInstr() != MBB->end())
-            ? &*MBB->getFirstNonDebugInstr()
-            : nullptr,
-        GetMBPI);
+        *curMBB, MBB != MF.end() ? getFirstRealInstr(*MBB) : nullptr, GetMBPI);
   }
 
   // This pass invalidates liveness information when it reorders

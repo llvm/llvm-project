@@ -85,3 +85,76 @@ define <8 x float> @neg_wmma_f32_16x16x16_f16_b_zero(<8 x half> %a, <8 x float> 
   %r = call <8 x float> @llvm.amdgcn.wmma.f32.16x16x16.f16.v8f32.v8f16(<8 x half> %a, <8 x half> zeroinitializer, <8 x float> %c)
   ret <8 x float> %r
 }
+
+define <8 x i32> @wmma_i32_16x16x16_iu8_const_acc_sub(<2 x i32> %a, <2 x i32> %b) {
+; CHECK-LABEL: define <8 x i32> @wmma_i32_16x16x16_iu8_const_acc_sub(
+; CHECK-SAME: <2 x i32> [[A:%.*]], <2 x i32> [[B:%.*]]) {
+; CHECK-NEXT:    [[R:%.*]] = call <8 x i32> @llvm.amdgcn.wmma.i32.16x16x16.iu8.v8i32.v2i32(i1 false, <2 x i32> [[A]], i1 false, <2 x i32> [[B]], <8 x i32> splat (i32 5), i1 false)
+; CHECK-NEXT:    ret <8 x i32> [[R]]
+;
+  %d = call <8 x i32> @llvm.amdgcn.wmma.i32.16x16x16.iu8.v8i32.v2i32(i1 0, <2 x i32> %a, i1 0, <2 x i32> %b, <8 x i32> splat (i32 7), i1 0)
+  %r = sub <8 x i32> %d, splat (i32 2)
+  ret <8 x i32> %r
+}
+
+define <8 x i32> @wmma_i32_16x16x16_iu8_const_acc_add(<2 x i32> %a, <2 x i32> %b) {
+; CHECK-LABEL: define <8 x i32> @wmma_i32_16x16x16_iu8_const_acc_add(
+; CHECK-SAME: <2 x i32> [[A:%.*]], <2 x i32> [[B:%.*]]) {
+; CHECK-NEXT:    [[R:%.*]] = call <8 x i32> @llvm.amdgcn.wmma.i32.16x16x16.iu8.v8i32.v2i32(i1 false, <2 x i32> [[A]], i1 false, <2 x i32> [[B]], <8 x i32> splat (i32 9), i1 false)
+; CHECK-NEXT:    ret <8 x i32> [[R]]
+;
+  %d = call <8 x i32> @llvm.amdgcn.wmma.i32.16x16x16.iu8.v8i32.v2i32(i1 0, <2 x i32> %a, i1 0, <2 x i32> %b, <8 x i32> splat (i32 7), i1 0)
+  %r = add <8 x i32> %d, splat (i32 2)
+  ret <8 x i32> %r
+}
+
+; Negative: clamp is set
+define <8 x i32> @neg_wmma_i32_16x16x16_iu8_zero_acc_add_x_clamp(<2 x i32> %a, <2 x i32> %b, <8 x i32> %x) {
+; CHECK-LABEL: define <8 x i32> @neg_wmma_i32_16x16x16_iu8_zero_acc_add_x_clamp(
+; CHECK-SAME: <2 x i32> [[A:%.*]], <2 x i32> [[B:%.*]], <8 x i32> [[X:%.*]]) {
+; CHECK-NEXT:    [[D:%.*]] = call <8 x i32> @llvm.amdgcn.wmma.i32.16x16x16.iu8.v8i32.v2i32(i1 false, <2 x i32> [[A]], i1 false, <2 x i32> [[B]], <8 x i32> zeroinitializer, i1 true)
+; CHECK-NEXT:    [[R:%.*]] = add <8 x i32> [[D]], [[X]]
+; CHECK-NEXT:    ret <8 x i32> [[R]]
+;
+  %d = call <8 x i32> @llvm.amdgcn.wmma.i32.16x16x16.iu8.v8i32.v2i32(i1 0, <2 x i32> %a, i1 0, <2 x i32> %b, <8 x i32> zeroinitializer, i1 1)
+  %r = add <8 x i32> %d, %x
+  ret <8 x i32> %r
+}
+
+; Negative: clamp is set
+define <8 x i32> @neg_swmmac_i32_16x16x32_iu8_zero_acc_add_x_clamp(<2 x i32> %a, <4 x i32> %b, <8 x i32> %x, i16 %index) {
+; CHECK-LABEL: define <8 x i32> @neg_swmmac_i32_16x16x32_iu8_zero_acc_add_x_clamp(
+; CHECK-SAME: <2 x i32> [[A:%.*]], <4 x i32> [[B:%.*]], <8 x i32> [[X:%.*]], i16 [[INDEX:%.*]]) {
+; CHECK-NEXT:    [[D:%.*]] = call <8 x i32> @llvm.amdgcn.swmmac.i32.16x16x32.iu8.v8i32.v2i32.v4i32.i16(i1 false, <2 x i32> [[A]], i1 false, <4 x i32> [[B]], <8 x i32> zeroinitializer, i16 [[INDEX]], i1 true)
+; CHECK-NEXT:    [[R:%.*]] = add <8 x i32> [[D]], [[X]]
+; CHECK-NEXT:    ret <8 x i32> [[R]]
+;
+  %d = call <8 x i32> @llvm.amdgcn.swmmac.i32.16x16x32.iu8.v8i32.v2i32.v4i32.i16(i1 0, <2 x i32> %a, i1 0, <4 x i32> %b, <8 x i32> zeroinitializer, i16 %index, i1 1)
+  %r = add <8 x i32> %d, %x
+  ret <8 x i32> %r
+}
+
+; Negative: add is in another block, so the convergent wmma cannot be moved there
+define <8 x i32> @neg_wmma_i32_16x16x16_iu8_zero_acc_add_x_other_block(<2 x i32> %a, <2 x i32> %b, <8 x i32> %x, i1 %cond) {
+; CHECK-LABEL: define <8 x i32> @neg_wmma_i32_16x16x16_iu8_zero_acc_add_x_other_block(
+; CHECK-SAME: <2 x i32> [[A:%.*]], <2 x i32> [[B:%.*]], <8 x i32> [[X:%.*]], i1 [[COND:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[D:%.*]] = call <8 x i32> @llvm.amdgcn.wmma.i32.16x16x16.iu8.v8i32.v2i32(i1 false, <2 x i32> [[A]], i1 false, <2 x i32> [[B]], <8 x i32> zeroinitializer, i1 false)
+; CHECK-NEXT:    br i1 [[COND]], label %[[THEN:.*]], label %[[EXIT:.*]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    [[R:%.*]] = add <8 x i32> [[D]], [[X]]
+; CHECK-NEXT:    ret <8 x i32> [[R]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret <8 x i32> zeroinitializer
+;
+entry:
+  %d = call <8 x i32> @llvm.amdgcn.wmma.i32.16x16x16.iu8.v8i32.v2i32(i1 0, <2 x i32> %a, i1 0, <2 x i32> %b, <8 x i32> zeroinitializer, i1 0)
+  br i1 %cond, label %then, label %exit
+
+then:
+  %r = add <8 x i32> %d, %x
+  ret <8 x i32> %r
+
+exit:
+  ret <8 x i32> zeroinitializer
+}

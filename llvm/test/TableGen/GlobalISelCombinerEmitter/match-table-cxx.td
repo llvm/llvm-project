@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -I %p/../../../include -gen-global-isel-combiner \
+// RUN: llvm-tblgen -I %llvm_include -gen-global-isel-combiner \
 // RUN:     -combiners=MyCombiner %s | \
 // RUN: FileCheck %s
 
@@ -161,6 +161,6 @@ def MyCombiner: GICombiner<"GenMyCombiner", [
 // CHECK-NEXT:      GIM_Reject,
 // CHECK-NEXT:      // Label 5: @{{[0-9]+}}
 // CHECK-NEXT:      GIM_Reject,
-// CHECK-NEXT:      }; // Size: 537 bytes
+// CHECK-NEXT:      }; // Size: 545 bytes
 // CHECK-NEXT:   return MatchTable0;
 // CHECK-NEXT: }
