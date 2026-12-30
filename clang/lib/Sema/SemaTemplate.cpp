@@ -10979,13 +10979,15 @@ DeclResult Sema::ActOnExplicitInstantiation(Scope *S,
             C.FoundDecl = P.getPair();
             C.Function = Method;
             C.Viable = true;
-            ConstraintSatisfaction S;
-            if (Method->getTrailingRequiresClause() &&
+            if (ConstraintSatisfaction S;
+                Method->getTrailingRequiresClause() &&
                 (CheckFunctionConstraints(Method, S, D.getIdentifierLoc(),
                                           /*ForOverloadResolution=*/true) ||
                  !S.IsSatisfied)) {
               C.Viable = false;
               C.FailureKind = ovl_fail_constraints_not_satisfied;
+              C.DeductionFailure.Data =
+                  ::new (Context) ConstraintSatisfaction(std::move(S));
             }
           }
         }

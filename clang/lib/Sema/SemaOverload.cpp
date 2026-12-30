@@ -1168,6 +1168,10 @@ void OverloadCandidateSet::destroyCandidates() {
       C.~ImplicitConversionSequence();
     if (!i->Viable && i->FailureKind == ovl_fail_bad_deduction)
       i->DeductionFailure.Destroy();
+    if (i->FailureKind == ovl_fail_constraints_not_satisfied &&
+        i->DeductionFailure.Data)
+      static_cast<ConstraintSatisfaction *>(i->DeductionFailure.Data)
+          ->~ConstraintSatisfaction();
   }
 }
 
@@ -7335,6 +7339,8 @@ void Sema::AddOverloadCandidate(
         !Satisfaction.IsSatisfied) {
       Candidate.Viable = false;
       Candidate.FailureKind = ovl_fail_constraints_not_satisfied;
+      Candidate.DeductionFailure.Data =
+          ::new (Context) ConstraintSatisfaction(std::move(Satisfaction));
       return;
     }
   }
@@ -7901,6 +7907,8 @@ void Sema::AddMethodCandidate(
         !Satisfaction.IsSatisfied) {
       Candidate.Viable = false;
       Candidate.FailureKind = ovl_fail_constraints_not_satisfied;
+      Candidate.DeductionFailure.Data =
+          ::new (Context) ConstraintSatisfaction(Satisfaction);
       return;
     }
   }
@@ -8448,6 +8456,8 @@ void Sema::AddConversionCandidate(
         !Satisfaction.IsSatisfied) {
       Candidate.Viable = false;
       Candidate.FailureKind = ovl_fail_constraints_not_satisfied;
+      Candidate.DeductionFailure.Data =
+          ::new (Context) ConstraintSatisfaction(Satisfaction);
       return;
     }
   }
@@ -8743,6 +8753,8 @@ void Sema::AddSurrogateCandidate(CXXConversionDecl *Conversion,
         !Satisfaction.IsSatisfied) {
       Candidate.Viable = false;
       Candidate.FailureKind = ovl_fail_constraints_not_satisfied;
+      Candidate.DeductionFailure.Data =
+          ::new (Context) ConstraintSatisfaction(Satisfaction);
       return;
     }
   }
@@ -12884,11 +12896,8 @@ static void NoteFunctionCandidate(Sema &S, OverloadCandidate *Cand,
            diag::note_ovl_candidate_constraints_not_satisfied)
         << (unsigned)FnKindPair.first << (unsigned)ocs_non_template
         << FnDesc /* Ignored */;
-    ConstraintSatisfaction Satisfaction;
-    if (S.CheckFunctionConstraints(Fn, Satisfaction, SourceLocation(),
-                                   /*ForOverloadResolution=*/true))
-      break;
-    S.DiagnoseUnsatisfiedConstraint(Satisfaction);
+    S.DiagnoseUnsatisfiedConstraint(
+        *static_cast<ConstraintSatisfaction *>(Cand->DeductionFailure.Data));
   }
   }
 }
@@ -12929,9 +12938,8 @@ static void NoteSurrogateCandidate(Sema &S, OverloadCandidate *Cand) {
     S.Diag(Cand->Surrogate->getLocation(),
            diag::note_ovl_surrogate_constraints_not_satisfied)
         << Cand->Surrogate;
-    ConstraintSatisfaction Satisfaction;
-    if (S.CheckFunctionConstraints(Cand->Surrogate, Satisfaction))
-      S.DiagnoseUnsatisfiedConstraint(Satisfaction);
+    S.DiagnoseUnsatisfiedConstraint(
+        *static_cast<ConstraintSatisfaction *>(Cand->DeductionFailure.Data));
   } else {
     S.Diag(Cand->Surrogate->getLocation(), diag::note_ovl_surrogate_cand)
         << FnType;
