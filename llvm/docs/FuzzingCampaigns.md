@@ -72,9 +72,9 @@ Before filing a batch, post a sign-off request in the campaign thread. List the
 findings, the criteria they meet, and the proposed filing order and pace. A
 table can track both the proposal and the resulting issues:
 
-| Finding ID | Criteria | File? | Issue |
-| ---------- | -------- | ----- | ----- |
-| F010       | (a)(b)   | Pending | — |
+| Finding ID | Criteria | File?   | Issue |
+| ---------- | -------- | ------- | ----- |
+| F010       | (a)(b)   | Pending | —     |
 
 Record the decision in the `File?` column. Use a separate post for each batch
 so that the discussion and issue links stay together.
