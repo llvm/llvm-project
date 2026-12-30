@@ -111,20 +111,9 @@ bool RewriteMFMAFormStage::MFMARewriteCost::isBetterThan(
          std::tie(O.HotCost, O.ArchPeak, O.Cost);
 }
 
-unsigned RewriteMFMAFormStage::findBestChainCount(
-    ArrayRef<SmallVector<MachineInstr *, 8>> Chains) {
-  auto Probe = [&](unsigned N) {
-    MFMARewritePlan Plan;
-    MFMARewriteCost Result;
-    if (buildPlan(Plan, selectChainPrefix(Chains, N)))
-      Result = cost(Plan, measure(Plan));
-    MFMAToAGPR->setConvertSet(nullptr);
-    LLVM_DEBUG(dbgs() << "RewriteMFMAForm: probe " << N << '/' << Chains.size()
-                      << " chains, cost " << Result.Cost << ", ArchVGPR peak "
-                      << Result.ArchPeak << '\n');
-    return Result;
-  };
-
+bool RewriteMFMAFormStage::findBestPlan(
+    ArrayRef<SmallVector<MachineInstr *, 8>> Chains,
+    MFMARewritePlan &BestPlan) {
   MFMARewriteCost Best;
   unsigned BestN = 0;
 
@@ -136,7 +125,27 @@ unsigned RewriteMFMAFormStage::findBestChainCount(
   // The prefix that is cheapest in the loops wins; among equals, the one that
   // leaves the most ArchVGPRs free. See MFMARewriteCost::isBetterThan().
   for (unsigned N = 1; N <= Chains.size(); ++N) {
-    MFMARewriteCost Result = Probe(N);
+    MFMARewritePlan Plan;
+    MFMARewriteCost Result;
+    if (buildPlan(Plan, selectChainPrefix(Chains, N))) {
+      Result = cost(Plan, measure(Plan));
+
+      // Delaying a restore can increase AGPR pressure elsewhere.
+      if (Plan.DelayRestores) {
+        Plan.DelayRestores = false;
+        MFMARewriteCost Immediate = cost(Plan, measure(Plan));
+        Plan.DelayRestores =
+            Result.Cost <= 0 &&
+            (Immediate.Cost > 0 || Result.isBetterThan(Immediate));
+        if (!Plan.DelayRestores)
+          Result = Immediate;
+      }
+    }
+    MFMAToAGPR->setConvertSet(nullptr);
+    LLVM_DEBUG(dbgs() << "RewriteMFMAForm: probe " << N << '/' << Chains.size()
+                      << " chains, cost " << Result.Cost << ", ArchVGPR peak "
+                      << Result.ArchPeak << '\n');
+
     // A rewrite that does not pay for itself is not worth doing at all, however
     // much cheaper it is than the alternatives.
     if (Result.Cost > 0)
@@ -144,12 +153,13 @@ unsigned RewriteMFMAFormStage::findBestChainCount(
     if (BestN == 0 || Result.isBetterThan(Best)) {
       Best = Result;
       BestN = N;
+      BestPlan = std::move(Plan);
     }
   }
 
   LLVM_DEBUG(dbgs() << "RewriteMFMAForm: best " << BestN << '/' << Chains.size()
                     << " chains, cost " << Best.Cost << '\n');
-  return BestN;
+  return BestN != 0;
 }
 
 bool RewriteMFMAFormStage::initGCNSchedStage() {
@@ -214,16 +224,71 @@ bool RewriteMFMAFormStage::initGCNSchedStage() {
                 return A.size() > B.size();
               });
 
-  unsigned BestN = findBestChainCount(Chains);
-  if (BestN == 0)
-    return false;
-
   MFMARewritePlan Plan;
-  if (!buildPlan(Plan, selectChainPrefix(Chains, BestN)))
+  if (!findBestPlan(Chains, Plan))
     return false;
 
   apply(Plan);
   return true;
+}
+
+MachineInstr *
+RewriteMFMAFormStage::findDelayedRestore(const MFMARewritePlan &Plan,
+                                         const MachineInstr &MFMA,
+                                         MachineOperand &Use) const {
+  const MachineInstr &User = *Use.getParent();
+  unsigned TiedDefIdx;
+  if (!User.isRegTiedToDefOperand(Use.getOperandNo(), &TiedDefIdx))
+    return nullptr;
+
+  const MachineBasicBlock *DefMBB = MFMA.getParent();
+  const MachineBasicBlock *UseMBB = User.getParent();
+  const MachineOperand &TiedDef = User.getOperand(TiedDefIdx);
+  const MachineOperand &Dst = MFMA.getOperand(0);
+  Register Reg = Dst.getReg();
+  if (TiedDef.getReg() != Reg || User.isBundled() ||
+      TII->isSchedulingBoundary(User, UseMBB, MF))
+    return nullptr;
+
+  const LiveInterval &LI = DAG.LIS->getInterval(Reg);
+  if (LI.hasSubRanges())
+    return nullptr;
+  // Keep the AGPR carrier private to this MFMA and its restore.
+  for (const MachineOperand &MO : DAG.MRI.reg_operands(Reg))
+    if (MO.getSubReg() || MO.isDebug() ||
+        (MO.isDef() && &MO != &Dst && &MO != &TiedDef) ||
+        (MO.isUse() && Plan.MFMASet.contains(MO.getParent())))
+      return nullptr;
+
+  SlotIndex DefIdx = DAG.LIS->getInstructionIndex(MFMA);
+  SlotIndex UseIdx = DAG.LIS->getInstructionIndex(User);
+  const VNInfo *Value = LI.Query(DefIdx).valueDefined();
+  if (!Value || LI.Query(UseIdx).valueIn() != Value ||
+      (DefMBB == UseMBB && DefIdx >= UseIdx))
+    return nullptr;
+
+  // Preserve the reaching value and EXEC along every path to the use.
+  SmallSetVector<const MachineBasicBlock *, 8> Blocks;
+  Blocks.insert(UseMBB);
+  for (unsigned I = 0; I < Blocks.size(); ++I) {
+    const MachineBasicBlock *MBB = Blocks[I];
+    if (MBB != DefMBB) {
+      if (MBB->pred_empty() ||
+          LI.getVNInfoAt(DAG.LIS->getMBBStartIdx(MBB)) != Value)
+        return nullptr;
+      Blocks.insert_range(MBB->predecessors());
+    }
+
+    auto Begin =
+        MBB == DefMBB ? std::next(MFMA.getIterator()) : MBB->instr_begin();
+    auto End = MBB == UseMBB ? User.getIterator() : MBB->instr_end();
+    for (const MachineInstr &MI : make_range(Begin, End))
+      if (MI.isCall() || MI.isInlineAsm() ||
+          (MI.isTerminator() ? MI.modifiesRegister(AMDGPU::EXEC, SRI)
+                             : TII->isSchedulingBoundary(MI, MBB, MF)))
+        return nullptr;
+  }
+  return Use.getParent();
 }
 
 bool RewriteMFMAFormStage::buildPlan(MFMARewritePlan &Plan,
@@ -339,8 +404,11 @@ bool RewriteMFMAFormStage::buildPlan(MFMARewritePlan &Plan,
     Entry.DstNeedsRestore =
         !Entry.DstRecolorSafe && (DstUses.empty() || HasTiedUse);
     if (Entry.DstNeedsRestore) {
-      Plan.UseBridges.push_back({MI->getParent(), DstReg, {}});
-      Plan.RestoredRegs.insert(DstReg);
+      MachineInstr *Restore =
+          DstUses.size() == 1 ? findDelayedRestore(Plan, *MI, *DstUses.front())
+                              : nullptr;
+      Plan.Restores.try_emplace(DstReg, Restore);
+      Plan.DelayRestores |= Restore != nullptr;
       Plan.Entries.push_back(std::move(Entry));
       RedefRegs.insert(DstReg);
       continue;
@@ -432,6 +500,29 @@ RewriteMFMAFormStage::measure(const MFMARewritePlan &Plan) {
   struct PressureRange {
     SlotIndex Begin, End;
     GCNRegPressure Sub, Add;
+
+    // Round up to an instruction boundary.
+    static SlotIndex instructionBoundary(SlotIndex Idx) {
+      return Idx.isBlock() ? Idx : Idx.getNextIndex().getBaseIndex();
+    }
+
+    static PressureRange wholeInstructions(SlotIndex Begin, SlotIndex End,
+                                           GCNRegPressure Sub,
+                                           GCNRegPressure Add) {
+      return {instructionBoundary(Begin), instructionBoundary(End), Sub, Add};
+    }
+
+    bool contains(SlotIndex Idx) const { return Begin <= Idx && Idx < End; }
+
+    void adjust(GCNRegPressure &Pressure) const {
+      // VGPR and AVGPR counts are subtracted separately.
+      if (Pressure.getNumRegs(GCNRegPressure::VGPR) >=
+              Sub.getNumRegs(GCNRegPressure::VGPR) &&
+          Pressure.getNumRegs(GCNRegPressure::AVGPR) >=
+              Sub.getNumRegs(GCNRegPressure::AVGPR))
+        Pressure -= Sub;
+      Pressure += Add;
+    }
   };
   SmallVector<PressureRange, 16> Ranges;
   auto VGPRPressureOf = [&](Register Reg) {
@@ -465,21 +556,42 @@ RewriteMFMAFormStage::measure(const MFMARewritePlan &Plan) {
       // Still in its VGPR class here.
       Add.inc(Bridge.Reg, LaneBitmask::getNone(), LanesFrom[I], DAG.MRI);
       SlotIndex End = UseLanes[I].first.getNextSlot();
-      Ranges.push_back({Begin, End, {}, Add});
+      Ranges.push_back(PressureRange::wholeInstructions(Begin, End, {}, Add));
       Begin = End;
     }
   }
 
   // A restored register is an AGPR where the chain carries it and a VGPR where
-  // the copy after its MFMA is read. Walk its live range value by value:
-  //  - an MFMA's def is in both banks, to the end of its block;
+  // its restored value is used. For an immediate restore:
+  //  - an MFMA's def uses both banks through its live range in its def block;
   //  - the value round the loop, or a bridged init, is an AGPR, and its VGPR
   //    lives only to the last read outside the plan;
   //  - any other value is a VGPR def.
-  for (Register Reg : Plan.RestoredRegs) {
+  for (const auto &[Reg, Before] : Plan.Restores) {
     const LiveInterval &LI = DAG.LIS->getInterval(Reg);
     GCNRegPressure InVGPR = VGPRPressureOf(Reg);
     GCNRegPressure InAGPR = agprPressureOf(Reg);
+
+    if (Plan.DelayRestores && Before) {
+      SlotIndex Restore = DAG.LIS->getInstructionIndex(*Before);
+      // The tied use already counts the VGPR at the restore.
+      for (const LiveRange::Segment &S : LI.segments) {
+        const MachineInstr *Def =
+            DAG.LIS->getInstructionFromIndex(S.valno->def);
+        if (!Def || !Plan.MFMASet.contains(Def))
+          continue;
+        // Start at the def slot to preserve the instruction's input pressure.
+        SlotIndex Begin =
+            S.start == S.valno->def ? S.start : S.start.getBaseIndex();
+        SlotIndex End = S.contains(Restore)
+                            ? Restore
+                            : PressureRange::instructionBoundary(S.end);
+        if (Begin < End)
+          Ranges.push_back({Begin, End, InVGPR, InAGPR});
+      }
+      Ranges.push_back({Restore, Restore.getRegSlot(), {}, InAGPR});
+      continue;
+    }
 
     // The last read of each value outside the plan: its VGPR is needed up to
     // there.
@@ -501,17 +613,20 @@ RewriteMFMAFormStage::measure(const MFMARewritePlan &Plan) {
       const MachineInstr *Def = DAG.LIS->getInstructionFromIndex(S.valno->def);
       if (Def && Plan.MFMASet.contains(Def)) {
         SlotIndex BlockEnd = DAG.LIS->getMBBEndIdx(Def->getParent());
-        Ranges.push_back({S.start, std::min(S.end, BlockEnd), {}, InAGPR});
+        Ranges.push_back(PressureRange::wholeInstructions(
+            S.start, std::min(S.end, BlockEnd), {}, InAGPR));
       } else if (S.valno->isPHIDef() ||
                  (Def && Plan.DefBridges.contains(
                              {const_cast<MachineInstr *>(Def), Reg}))) {
-        Ranges.push_back({S.start, S.end, {}, InAGPR});
+        Ranges.push_back(
+            PressureRange::wholeInstructions(S.start, S.end, {}, InAGPR));
         SlotIndex From = S.start;
         auto It = LastOtherRead.find(S.valno);
         if (It != LastOtherRead.end())
           From = std::max(From, It->second.getNextSlot());
         if (From < S.end)
-          Ranges.push_back({From, S.end, InVGPR, {}});
+          Ranges.push_back(
+              PressureRange::wholeInstructions(From, S.end, InVGPR, {}));
       }
     }
   }
@@ -535,7 +650,7 @@ RewriteMFMAFormStage::measure(const MFMARewritePlan &Plan) {
     Register Reg =
         TII->getNamedOperand(*Entry.MFMA, AMDGPU::OpName::src2)->getReg();
     // Recolored with its chain, and measured as such.
-    if (Plan.RestoredRegs.contains(Reg) ||
+    if (Plan.Restores.contains(Reg) ||
         any_of(Plan.MFMAs, [&](const MachineInstr *MI) {
           return MI->getOperand(0).getReg() == Reg;
         }))
@@ -561,7 +676,8 @@ RewriteMFMAFormStage::measure(const MFMARewritePlan &Plan) {
   }
 
   for (const Src2Bridge &B : Src2Bridges) {
-    Ranges.push_back({B.From, B.To, {}, agprPressureOf(B.Reg)});
+    Ranges.push_back(PressureRange::wholeInstructions(B.From, B.To, {},
+                                                      agprPressureOf(B.Reg)));
     if (B.ReadLater)
       continue;
     // The VGPR is needed up to the last reader that is not in the plan.
@@ -574,13 +690,14 @@ RewriteMFMAFormStage::measure(const MFMARewritePlan &Plan) {
       if (Idx > Last && Idx < B.To)
         Last = Idx;
     }
-    Ranges.push_back({Last.getNextSlot(), B.To, VGPRPressureOf(B.Reg), {}});
+    Ranges.push_back(PressureRange::wholeInstructions(
+        Last.getNextSlot(), B.To, VGPRPressureOf(B.Reg), {}));
   }
 
   // Restored registers and bridged src2s keep a VGPR, so they are not flipped.
   SmallVector<Register, 16> Recolor;
   for (Register Reg : Plan.RecolorRegs)
-    if (!Plan.RestoredRegs.contains(Reg) && !is_contained(Bridged, Reg))
+    if (!Plan.Restores.contains(Reg) && !is_contained(Bridged, Reg))
       Recolor.push_back(Reg);
 
   // Put the candidates in AGPR form just long enough to measure the pressure
@@ -601,7 +718,7 @@ RewriteMFMAFormStage::measure(const MFMARewritePlan &Plan) {
       SlotIndex RegionLast = DAG.LIS->getInstructionIndex(
           *skipDebugInstructionsBackward(std::prev(End), Begin));
       for (const PressureRange &R : Ranges)
-        if (R.Begin <= RegionLast && R.End > RegionFirst)
+        if (R.Begin <= RegionLast.getRegSlot() && R.End > RegionFirst)
           Active.push_back(&R);
     }
 
@@ -612,22 +729,23 @@ RewriteMFMAFormStage::measure(const MFMARewritePlan &Plan) {
       if (RPTracker.reset(*Begin, End, &DAG.LiveIns[Region])) {
         while (RPTracker.getNext() != End) {
           SlotIndex Idx = DAG.LIS->getInstructionIndex(*RPTracker.getNext());
-          if (!RPTracker.advance())
-            break;
+          SlotIndex RegIdx = Idx.getRegSlot();
+          RPTracker.advanceBeforeNext();
+          GCNRegPressure Before = RPTracker.getPressure();
+          RPTracker.advanceToNext();
           GCNRegPressure Step = RPTracker.moveMaxPressure();
+          bool MeasureBefore = false;
           for (const PressureRange *R : Active) {
-            if (Idx < R->Begin || Idx >= R->End)
-              continue;
-            // Take the range off only where the step holds it. Compare the
-            // VGPR and AV registers separately, as they are subtracted
-            // separately: their sum can be enough when one of them is not.
-            if (Step.getNumRegs(GCNRegPressure::VGPR) >=
-                    R->Sub.getNumRegs(GCNRegPressure::VGPR) &&
-                Step.getNumRegs(GCNRegPressure::AVGPR) >=
-                    R->Sub.getNumRegs(GCNRegPressure::AVGPR))
-              Step -= R->Sub;
-            Step += R->Add;
+            bool AtStart = R->contains(Idx);
+            bool AtInstruction = R->contains(RegIdx);
+            if (AtStart)
+              R->adjust(Before);
+            if (AtInstruction)
+              R->adjust(Step);
+            MeasureBefore |= AtStart != AtInstruction;
           }
+          if (MeasureBefore)
+            Step = maxPerRegFile(Step, Before);
           Pressure = maxPerRegFile(Pressure, Step);
         }
       }
@@ -769,9 +887,7 @@ RewriteMFMAFormStage::cost(const MFMARewritePlan &Plan,
   Cost = BestSpillCost;
   assert(Cost <= 0);
 
-  // Charge for every bridge copy apply() is going to emit, weighted by the
-  // frequency of the block it lands in. A bridge crosses the register banks, so
-  // it is priced as an AGPR copy even though the register is still VGPR here.
+  // Price each bridge and restore as an AGPR copy at its block's frequency.
   int64_t CopyCost = 0, HotCopyCost = 0;
   auto ChargeCopy = [&](const MachineBasicBlock *MBB, Register Reg) {
     uint64_t BlockFreq = MBFI->getBlockFreq(MBB).getFrequency();
@@ -804,6 +920,14 @@ RewriteMFMAFormStage::cost(const MFMARewritePlan &Plan,
 
   for (const BridgeCopy &Bridge : Plan.UseBridges)
     ChargeCopy(Bridge.MBB, Bridge.Reg);
+
+  for (const MFMARewriteEntry &Entry : Plan.Entries) {
+    if (!Entry.DstNeedsRestore)
+      continue;
+    Register Reg = Entry.MFMA->getOperand(0).getReg();
+    const MachineInstr *Restore = Plan.getRestoreBefore(Reg);
+    ChargeCopy((Restore ? Restore : Entry.MFMA)->getParent(), Reg);
+  }
 
   // Count the free ArchVGPRs only under the soft AGPR limit; past it more AGPRs
   // are a risk. The limit is an experimentally found margin of an eighth of the
@@ -843,6 +967,22 @@ void RewriteMFMAFormStage::bridgeAfterDef(
     DAG.Regions[LMI->second].second = VGPRCopy;
     LastMIToRegion.erase(LMI);
   }
+}
+
+MachineInstr *RewriteMFMAFormStage::bridgeBeforeUse(
+    MachineInstr &Use, Register Dst, Register Src,
+    DenseMap<MachineInstr *, unsigned> &FirstMIToRegion) {
+  MachineInstr *Copy =
+      BuildMI(*Use.getParent(), Use.getIterator(), Use.getDebugLoc(),
+              TII->get(TargetOpcode::COPY), Dst)
+          .addUse(Src, {}, 0);
+  DAG.LIS->InsertMachineInstrInMaps(*Copy);
+  auto FI = FirstMIToRegion.find(&Use);
+  if (FI != FirstMIToRegion.end()) {
+    DAG.Regions[FI->second].first = Copy;
+    FirstMIToRegion.erase(FI);
+  }
+  return Copy;
 }
 
 void RewriteMFMAFormStage::apply(const MFMARewritePlan &Plan) {
@@ -911,8 +1051,7 @@ void RewriteMFMAFormStage::apply(const MFMARewritePlan &Plan) {
   DenseMap<unsigned, DenseMap<Register, SmallPtrSet<MachineOperand *, 8>>>
       ReachingUseTracker;
 
-  // \returns the register carrying the VGPR-form value of \p Reg, creating it
-  // on first request.
+  // Get or create the replacement register for the AGPR value of Reg.
   auto getMappedReg = [&](Register Reg) {
     auto [It, Inserted] = RedefMap.try_emplace(Reg);
     if (Inserted)
@@ -949,20 +1088,19 @@ void RewriteMFMAFormStage::apply(const MFMARewritePlan &Plan) {
     MachineOperand *Dst = &MI->getOperand(0);
     Register DstReg = Dst->getReg();
 
-    // The dst cannot be recolored and its uses cannot be redirected: create a
-    // fresh reg to carry the AGPR-form value and record the mapping, leaving
-    // the original dst reg in VGPR form.
+    // Restore the result to its original VGPR before the chosen tied use or
+    // immediately after the MFMA.
     if (Entry.DstNeedsRestore) {
-      // The MFMA's def operand is redirected to the mapped reg (which is
-      // reclassified to AGPR form), so the original dst reg loses its full-lane
-      // def. Bridge the AGPR-form result back into the original VGPR reg right
-      // after the MFMA so any later partial redef and downstream use still see
-      // a dominating full-lane def.
-      MachineInstrBuilder Bridge =
-          BuildMI(*MI->getParent(), std::next(MI->getIterator()),
-                  MI->getDebugLoc(), TII->get(TargetOpcode::COPY), DstReg)
-              .addUse(getMappedReg(DstReg), {}, 0);
-      DAG.LIS->InsertMachineInstrInMaps(*Bridge);
+      Register MappedReg = getMappedReg(DstReg);
+      if (MachineInstr *Restore = Plan.getRestoreBefore(DstReg)) {
+        bridgeBeforeUse(*Restore, DstReg, MappedReg, FirstMIToRegion);
+      } else {
+        MachineInstr *Copy =
+            BuildMI(*MI->getParent(), std::next(MI->getIterator()),
+                    MI->getDebugLoc(), TII->get(TargetOpcode::COPY), DstReg)
+                .addUse(MappedReg, {}, 0);
+        DAG.LIS->InsertMachineInstrInMaps(*Copy);
+      }
     }
 
     // An unsafe dst must be mapped even when it has no def to bridge, so that
@@ -1049,21 +1187,8 @@ void RewriteMFMAFormStage::apply(const MFMARewritePlan &Plan) {
       Register NewUseReg = DAG.MRI.createVirtualRegister(VGPRRC);
       MachineInstr *UseInst = DAG.LIS->getInstructionFromIndex(InstPt);
 
-      MachineInstrBuilder VGPRCopy =
-          BuildMI(*UseInst->getParent(), UseInst->getIterator(),
-                  UseInst->getDebugLoc(), TII->get(TargetOpcode::COPY))
-              .addDef(NewUseReg, {}, 0)
-              .addUse(RUDst.first, {}, 0);
-      DAG.LIS->InsertMachineInstrInMaps(*VGPRCopy);
-
-      // If this UseInst was the first MI in the region, update the region
-      // boundaries.
-      auto FI = FirstMIToRegion.find(UseInst);
-      if (FI != FirstMIToRegion.end()) {
-        unsigned UpdateRegion = FI->second;
-        DAG.Regions[UpdateRegion].first = VGPRCopy;
-        FirstMIToRegion.erase(UseInst);
-      }
+      MachineInstr *VGPRCopy =
+          bridgeBeforeUse(*UseInst, NewUseReg, RUDst.first, FirstMIToRegion);
 
       // Replace the operand for all users.
       for (MachineOperand *User : RUDst.second) {
