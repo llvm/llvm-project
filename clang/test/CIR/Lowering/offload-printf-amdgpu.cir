@@ -4,7 +4,7 @@
 !s32i = !cir.int<s, 32>
 !s8i = !cir.int<s, 8>
 
-module attributes {cir.amdgpu_printf_kind = "hostcall"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "hostcall">]} {
   cir.func @hostcall(%fmt: !cir.ptr<!s8i>, %v: !s32i) -> !s32i {
     %0 = cir.offload.printf(%fmt, %v) : (!cir.ptr<!s8i>, !s32i) -> !s32i
     cir.return %0 : !s32i
@@ -42,7 +42,7 @@ module attributes {cir.amdgpu_printf_kind = "hostcall"} {
 !s32i = !cir.int<s, 32>
 !s8i = !cir.int<s, 8>
 
-module attributes {cir.amdgpu_printf_kind = "hostcall"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "hostcall">]} {
   cir.func @hostcall_constant_as(%fmt: !cir.ptr<!s8i, target_address_space(4)>) -> !s32i {
     %0 = cir.offload.printf(%fmt) : (!cir.ptr<!s8i, target_address_space(4)>) -> !s32i
     cir.return %0 : !s32i
@@ -64,7 +64,7 @@ module attributes {cir.amdgpu_printf_kind = "hostcall"} {
 !s32i = !cir.int<s, 32>
 !s8i = !cir.int<s, 8>
 
-module attributes {cir.amdgpu_printf_kind = "buffered"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "buffered">]} {
   cir.global "private" constant cir_private @".str" = #cir.const_array<"%d %s\0A" : !cir.array<!s8i x 6>, trailing_zeros> : !cir.array<!s8i x 7>
   cir.func @buffered(%v: !s32i, %str: !cir.ptr<!s8i>) -> !s32i {
     %0 = cir.get_global @".str" : !cir.ptr<!cir.array<!s8i x 7>>
@@ -112,7 +112,7 @@ module attributes {cir.amdgpu_printf_kind = "buffered"} {
 !s32i = !cir.int<s, 32>
 !s8i = !cir.int<s, 8>
 
-module attributes {cir.amdgpu_printf_kind = "buffered"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "buffered">]} {
   cir.global "private" constant cir_private @".str" = #cir.const_array<"%p %d\0A" : !cir.array<!s8i x 6>, trailing_zeros> : !cir.array<!s8i x 7>
   cir.func @buffered_small_arg(%p: !cir.ptr<!s32i, target_address_space(3)>, %v: !s32i) -> !s32i {
     %0 = cir.get_global @".str" : !cir.ptr<!cir.array<!s8i x 7>>
@@ -139,7 +139,7 @@ module attributes {cir.amdgpu_printf_kind = "buffered"} {
 !s8i = !cir.int<s, 8>
 !u8i = !cir.int<u, 8>
 
-module attributes {cir.amdgpu_printf_kind = "buffered"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "buffered">]} {
   cir.global "private" constant cir_private @".str" = #cir.const_array<"0123456789ABCDEFGHIJKLMNOPQRSTUV" : !cir.array<!s8i x 32>, trailing_zeros> : !cir.array<!s8i x 33>
   cir.func @buffered_unsigned_stride() -> !s32i {
     %0 = cir.get_global @".str" : !cir.ptr<!cir.array<!s8i x 33>>
@@ -167,7 +167,7 @@ module attributes {cir.amdgpu_printf_kind = "buffered"} {
 !s32i = !cir.int<s, 32>
 !s8i = !cir.int<s, 8>
 
-module attributes {cir.amdgpu_printf_kind = "buffered"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "buffered">]} {
   cir.func @buffered_late_global(%v: !s32i, %str: !cir.ptr<!s8i>) -> !s32i {
     %0 = cir.get_global @".str" : !cir.ptr<!cir.array<!s8i x 7>>
     %1 = cir.cast array_to_ptrdecay %0 : !cir.ptr<!cir.array<!s8i x 7>> -> !cir.ptr<!s8i>
@@ -187,7 +187,7 @@ module attributes {cir.amdgpu_printf_kind = "buffered"} {
 !s32i = !cir.int<s, 32>
 !s8i = !cir.int<s, 8>
 
-module attributes {cir.amdgpu_printf_kind = "buffered"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "buffered">]} {
   cir.global "private" constant cir_private @".str" = #cir.const_array<"0123456789ABCDEFGHIJKLMNOPQRSTUV" : !cir.array<!s8i x 32>, trailing_zeros> : !cir.array<!s8i x 33>
   cir.func @buffered_negative_stride() -> !s32i {
     %0 = cir.get_global @".str" : !cir.ptr<!cir.array<!s8i x 33>>
@@ -214,7 +214,7 @@ module attributes {cir.amdgpu_printf_kind = "buffered"} {
 !s32i = !cir.int<s, 32>
 !s8i = !cir.int<s, 8>
 
-module attributes {cir.amdgpu_printf_kind = "buffered"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "buffered">]} {
   cir.global "private" constant cir_private @".str" = #cir.const_array<"0123456789ABCDEFGHIJKLMNOPQRSTUV" : !cir.array<!s8i x 32>, trailing_zeros> : !cir.array<!s8i x 33>
   cir.func @buffered_get_element() -> !s32i {
     %0 = cir.get_global @".str" : !cir.ptr<!cir.array<!s8i x 33>>
@@ -239,7 +239,7 @@ module attributes {cir.amdgpu_printf_kind = "buffered"} {
 !s16i = !cir.int<s, 16>
 !u16i = !cir.int<u, 16>
 
-module attributes {cir.amdgpu_printf_kind = "buffered"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "buffered">]} {
   cir.global "private" constant cir_private @".str" = #cir.const_array<"0123456789ABCDEFGHIJKLMNOPQRSTUV" : !cir.array<!s8i x 32>, trailing_zeros> : !cir.array<!s8i x 33>
   cir.func @buffered_zext_sext() -> !s32i {
     %0 = cir.get_global @".str" : !cir.ptr<!cir.array<!s8i x 33>>
@@ -268,7 +268,7 @@ module attributes {cir.amdgpu_printf_kind = "buffered"} {
 !s32i = !cir.int<s, 32>
 !s8i = !cir.int<s, 8>
 
-module attributes {cir.amdgpu_printf_kind = "buffered"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "buffered">]} {
   cir.global "private" constant cir_private @".str" = #cir.const_array<"0123456789ABCDEFGHIJKLMNOPQRSTUV" : !cir.array<!s8i x 32>, trailing_zeros> : !cir.array<!s8i x 33>
   cir.func @buffered_stride_i32() -> !s32i {
     %0 = cir.get_global @".str" : !cir.ptr<!cir.array<!s8i x 33>>
@@ -294,7 +294,7 @@ module attributes {cir.amdgpu_printf_kind = "buffered"} {
 !s32i = !cir.int<s, 32>
 !s8i = !cir.int<s, 8>
 
-module attributes {cir.amdgpu_printf_kind = "buffered"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "buffered">]} {
   cir.global "private" constant cir_private @".str" = #cir.const_array<"0123456789ABCDEFGHIJKLMNOPQRSTUV" : !cir.array<!s8i x 32>, trailing_zeros> : !cir.array<!s8i x 33>
   cir.func @buffered_void_stride() -> !s32i {
     %0 = cir.get_global @".str" : !cir.ptr<!cir.array<!s8i x 33>>
@@ -321,7 +321,7 @@ module attributes {cir.amdgpu_printf_kind = "buffered"} {
 !s32i = !cir.int<s, 32>
 !s8i = !cir.int<s, 8>
 
-module attributes {cir.amdgpu_printf_kind = "buffered"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "buffered">]} {
   cir.global "private" constant cir_private @".str" = #cir.const_array<[#cir.int<37> : !s8i, #cir.int<100> : !s8i], trailing_zeros> : !cir.array<!s8i x 3>
   cir.func @buffered_int_array(%v: !s32i) -> !s32i {
     %0 = cir.get_global @".str" : !cir.ptr<!cir.array<!s8i x 3>>
@@ -344,7 +344,7 @@ module attributes {cir.amdgpu_printf_kind = "buffered"} {
 !s32i = !cir.int<s, 32>
 !s8i = !cir.int<s, 8>
 
-module attributes {cir.amdgpu_printf_kind = "buffered"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "buffered">]} {
   cir.global "private" constant cir_private @".str" = #cir.const_array<[#cir.int<37> : !s8i, #cir.int<100> : !s8i], trailing_zeros> : !cir.array<!s8i x 3>
   cir.func @buffered_unreachable(%v: !s32i) -> !s32i {
     %z = cir.const #cir.int<0> : !s32i
@@ -370,7 +370,7 @@ module attributes {cir.amdgpu_printf_kind = "buffered"} {
 !s32i = !cir.int<s, 32>
 !s8i = !cir.int<s, 8>
 
-module attributes {cir.amdgpu_printf_kind = "buffered"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "buffered">]} {
   cir.global "private" constant cir_private @".fmt" = #cir.const_array<"%d %s\0A" : !cir.array<!s8i x 6>, trailing_zeros> : !cir.array<!s8i x 7>
   cir.global "private" constant cir_private @".empty" = #cir.const_array<[#cir.int<0> : !s8i], trailing_zeros> : !cir.array<!s8i x 1>
   cir.func @buffered_empty_arg(%v: !s32i) -> !s32i {
@@ -396,7 +396,7 @@ module attributes {cir.amdgpu_printf_kind = "buffered"} {
 !s32i = !cir.int<s, 32>
 !s8i = !cir.int<s, 8>
 
-module attributes {cir.amdgpu_printf_kind = "buffered"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "buffered">]} {
   cir.global "private" constant cir_private @".str" = #cir.const_array<[#cir.int<37> : !s8i, #cir.int<100> : !s8i], trailing_zeros> : !cir.array<!s8i x 3>
   cir.func @buffered_stale_attr(%v: !s32i) -> !s32i {
     %0 = cir.get_global @".str" : !cir.ptr<!cir.array<!s8i x 3>>
@@ -419,7 +419,7 @@ module attributes {cir.amdgpu_printf_kind = "buffered"} {
 !s32i = !cir.int<s, 32>
 !s8i = !cir.int<s, 8>
 
-module attributes {cir.amdgpu_printf_kind = "buffered"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "buffered">]} {
   cir.global "private" constant cir_private @".str" = #cir.const_array<"0123456789ABCDEFGHIJKLMNOPQRSTUV" : !cir.array<!s8i x 32>, trailing_zeros> : !cir.array<!s8i x 33>
   cir.func @buffered_narrowing_cast() -> !s32i {
     %0 = cir.get_global @".str" : !cir.ptr<!cir.array<!s8i x 33>>
@@ -445,7 +445,7 @@ module attributes {cir.amdgpu_printf_kind = "buffered"} {
 !s32i = !cir.int<s, 32>
 !s8i = !cir.int<s, 8>
 
-module attributes {cir.amdgpu_printf_kind = "buffered"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "buffered">]} {
   cir.global "private" constant cir_private @".str" = #cir.const_array<"0123456789ABCDEFGHIJKLMNOPQRSTUV" : !cir.array<!s8i x 32>, trailing_zeros> : !cir.array<!s8i x 33>
   cir.func @buffered_get_element_s32() -> !s32i {
     %0 = cir.get_global @".str" : !cir.ptr<!cir.array<!s8i x 33>>
@@ -471,7 +471,7 @@ module attributes {cir.amdgpu_printf_kind = "buffered"} {
 !s32i = !cir.int<s, 32>
 !s8i = !cir.int<s, 8>
 
-module attributes {cir.amdgpu_printf_kind = "hostcall"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "hostcall">]} {
   cir.global "private" constant cir_private @".fmt" = #cir.const_array<"%s\0A" : !cir.array<!s8i x 3>, trailing_zeros> : !cir.array<!s8i x 4>
   cir.func @hostcall_constant_format(%str: !cir.ptr<!s8i>) -> !s32i {
     %0 = cir.get_global @".fmt" : !cir.ptr<!cir.array<!s8i x 4>>
@@ -492,7 +492,7 @@ module attributes {cir.amdgpu_printf_kind = "hostcall"} {
 !s32i = !cir.int<s, 32>
 !s8i = !cir.int<s, 8>
 
-module attributes {cir.amdgpu_printf_kind = "hostcall"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "hostcall">]} {
   cir.global "private" constant cir_private @".fmt" = #cir.const_array<"%s%s%s" : !cir.array<!s8i x 6>, trailing_zeros> : !cir.array<!s8i x 7>
   cir.global "private" constant cir_private @".empty" = #cir.zero : !cir.array<!s8i x 1>
   cir.global "private" constant cir_private @".nul" = #cir.const_array<"ab\00cd" : !cir.array<!s8i x 5>, trailing_zeros> : !cir.array<!s8i x 6>
@@ -526,7 +526,7 @@ module attributes {cir.amdgpu_printf_kind = "hostcall"} {
 !s32i = !cir.int<s, 32>
 !s8i = !cir.int<s, 8>
 
-module attributes {cir.amdgpu_printf_kind = "hostcall"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "hostcall">]} {
   cir.global "private" constant cir_private @".fmt" = #cir.const_array<"%s%s" : !cir.array<!s8i x 4>, trailing_zeros> : !cir.array<!s8i x 5>
   cir.global constant external @ext = #cir.const_array<"ext" : !cir.array<!s8i x 3>, trailing_zeros> : !cir.array<!s8i x 8> {cu.externally_initialized = #cir.cu.externally_initialized}
   cir.global constant weak @weak = #cir.const_array<"weak" : !cir.array<!s8i x 4>, trailing_zeros> : !cir.array<!s8i x 5>
@@ -552,7 +552,7 @@ module attributes {cir.amdgpu_printf_kind = "hostcall"} {
 !s32i = !cir.int<s, 32>
 !s8i = !cir.int<s, 8>
 
-module attributes {cir.amdgpu_printf_kind = "buffered"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "buffered">]} {
   cir.global "private" constant cir_private @".fmt" = #cir.const_array<"%s%s" : !cir.array<!s8i x 4>, trailing_zeros> : !cir.array<!s8i x 5>
   cir.global constant external @ext = #cir.const_array<"ext" : !cir.array<!s8i x 3>, trailing_zeros> : !cir.array<!s8i x 8> {cu.externally_initialized = #cir.cu.externally_initialized}
   cir.global constant weak @weak = #cir.const_array<"weak" : !cir.array<!s8i x 4>, trailing_zeros> : !cir.array<!s8i x 5>
@@ -578,7 +578,7 @@ module attributes {cir.amdgpu_printf_kind = "buffered"} {
 !s32i = !cir.int<s, 32>
 !s8i = !cir.int<s, 8>
 
-module attributes {cir.amdgpu_printf_kind = "buffered"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "buffered">]} {
   cir.global constant weak @".fmt" = #cir.const_array<"%d" : !cir.array<!s8i x 2>, trailing_zeros> : !cir.array<!s8i x 3>
   cir.func @buffered_weak_format() -> !s32i {
     %0 = cir.get_global @".fmt" : !cir.ptr<!cir.array<!s8i x 3>>
@@ -598,7 +598,7 @@ module attributes {cir.amdgpu_printf_kind = "buffered"} {
 !s32i = !cir.int<s, 32>
 !s8i = !cir.int<s, 8>
 
-module attributes {cir.amdgpu_printf_kind = "buffered"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "buffered">]} {
   cir.global "private" constant cir_private @".str" = #cir.const_array<"0123456789ABCDEFGHIJKLMNOPQRSTUV" : !cir.array<!s8i x 32>, trailing_zeros> : !cir.array<!s8i x 33>
   cir.func @buffered_past_end() -> !s32i {
     %0 = cir.get_global @".str" : !cir.ptr<!cir.array<!s8i x 33>>
@@ -622,7 +622,7 @@ module attributes {cir.amdgpu_printf_kind = "buffered"} {
 !s32i = !cir.int<s, 32>
 !s8i = !cir.int<s, 8>
 
-module attributes {cir.amdgpu_printf_kind = "buffered"} {
+module attributes {cir.module_flags = [#cir.module_flag<error, "amdgpu_printf_kind", "buffered">]} {
   cir.global "private" constant cir_private @".str" = #cir.const_array<"0123456789ABCDEFGHIJKLMNOPQRSTUV" : !cir.array<!s8i x 32>, trailing_zeros> : !cir.array<!s8i x 33>
   cir.func @buffered_identity_cast() -> !s32i {
     %0 = cir.get_global @".str" : !cir.ptr<!cir.array<!s8i x 33>>

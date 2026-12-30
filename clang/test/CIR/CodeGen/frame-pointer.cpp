@@ -47,20 +47,20 @@ void definition() { declaration(); }
 // CIR-NONE: cir.func {{.*}}@_Z10definitionv()
 // CIR-NONE-NOT: frame_pointer
 
-// CIR-NON-LEAF: module {{.*}}attributes {{.*}}cir.frame_pointer = #cir.frame_pointer<non_leaf>
+// CIR-NON-LEAF: module {{.*}}attributes {{.*}}#cir.module_flag<max, "frame-pointer", 1 : i32>
 // CIR-NON-LEAF: cir.func {{.*}}@_Z10definitionv() attributes {{.*}}frame_pointer = #cir.frame_pointer<non_leaf>
 // CIR-NON-LEAF: cir.func private @_Z11declarationv() attributes {{.*}}frame_pointer = #cir.frame_pointer<non_leaf>
 
-// CIR-ALL: module {{.*}}attributes {{.*}}cir.frame_pointer = #cir.frame_pointer<all>
+// CIR-ALL: module {{.*}}attributes {{.*}}#cir.module_flag<max, "frame-pointer", 2 : i32>
 // CIR-ALL: cir.func {{.*}}@_Z10definitionv() attributes {{.*}}frame_pointer = #cir.frame_pointer<all>
 // CIR-ALL: cir.call @_Z11declarationv() : () -> () loc(
 // CIR-ALL: cir.func private @_Z11declarationv() attributes {{.*}}frame_pointer = #cir.frame_pointer<all>
 
-// CIR-RESERVED: module {{.*}}attributes {{.*}}cir.frame_pointer = #cir.frame_pointer<reserved>
+// CIR-RESERVED: module {{.*}}attributes {{.*}}#cir.module_flag<max, "frame-pointer", 3 : i32>
 // CIR-RESERVED: cir.func {{.*}}@_Z10definitionv() attributes {{.*}}frame_pointer = #cir.frame_pointer<reserved>
 // CIR-RESERVED: cir.func private @_Z11declarationv() attributes {{.*}}frame_pointer = #cir.frame_pointer<reserved>
 
-// CIR-NLNR: module {{.*}}attributes {{.*}}cir.frame_pointer = #cir.frame_pointer<non_leaf_no_reserve>
+// CIR-NLNR: module {{.*}}attributes {{.*}}#cir.module_flag<max, "frame-pointer", 4 : i32>
 // CIR-NLNR: cir.func {{.*}}@_Z10definitionv() attributes {{.*}}frame_pointer = #cir.frame_pointer<non_leaf_no_reserve>
 // CIR-NLNR: cir.func private @_Z11declarationv() attributes {{.*}}frame_pointer = #cir.frame_pointer<non_leaf_no_reserve>
 

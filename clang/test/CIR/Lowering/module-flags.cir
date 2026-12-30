@@ -1,0 +1,36 @@
+// RUN: cir-opt %s -cir-to-llvm -o - | FileCheck %s -check-prefix=MLIR
+// RUN: cir-translate %s -cir-to-llvmir --disable-cc-lowering | FileCheck %s -check-prefix=LLVM
+
+module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.module_flags = [
+  #cir.module_flag<error, "Code Model", 4 : i32>,
+  #cir.module_flag<error, "Large Data Threshold", 65536 : i64>,
+  #cir.module_flag<warning, "debugger-tuning", "gdb">,
+  #cir.module_flag<override, "probe-stack", "inline-asm">,
+  #cir.module_flag<append, "Unique Source File Identifier", ["id"]>,
+  #cir.module_flag<append_unique, "isa", ["a", "b"]>,
+  #cir.module_flag<max, "frame-pointer", 2 : i32>,
+  #cir.module_flag<min, "PIC Level", 2 : i32>
+]} {
+}
+
+// MLIR-NOT: cir.module_flags
+// MLIR: llvm.module_flags [
+// MLIR-SAME: #llvm.mlir.module_flag<error, "Code Model", 4 : i32>,
+// MLIR-SAME: #llvm.mlir.module_flag<error, "Large Data Threshold", 65536 : i64>,
+// MLIR-SAME: #llvm.mlir.module_flag<warning, "debugger-tuning", "gdb">,
+// MLIR-SAME: #llvm.mlir.module_flag<override, "probe-stack", "inline-asm">,
+// MLIR-SAME: #llvm.mlir.module_flag<append, "Unique Source File Identifier", ["id"]>,
+// MLIR-SAME: #llvm.mlir.module_flag<append_unique, "isa", ["a", "b"]>,
+// MLIR-SAME: #llvm.mlir.module_flag<max, "frame-pointer", 2 : i32>,
+// MLIR-SAME: #llvm.mlir.module_flag<min, "PIC Level", 2 : i32>]
+
+// LLVM-DAG: !{i32 1, !"Code Model", i32 4}
+// LLVM-DAG: !{i32 1, !"Large Data Threshold", i64 65536}
+// LLVM-DAG: !{i32 2, !"debugger-tuning", !"gdb"}
+// LLVM-DAG: !{i32 4, !"probe-stack", !"inline-asm"}
+// LLVM-DAG: !{i32 5, !"Unique Source File Identifier", ![[ID:[0-9]+]]}
+// LLVM-DAG: ![[ID]] = !{!"id"}
+// LLVM-DAG: !{i32 6, !"isa", ![[ISA:[0-9]+]]}
+// LLVM-DAG: ![[ISA]] = !{!"a", !"b"}
+// LLVM-DAG: !{i32 7, !"frame-pointer", i32 2}
+// LLVM-DAG: !{i32 8, !"PIC Level", i32 2}

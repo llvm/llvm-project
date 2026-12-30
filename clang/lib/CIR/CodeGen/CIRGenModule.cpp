@@ -44,6 +44,7 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/IR/DataLayout.h"
+#include "llvm/Support/CodeGen.h"
 #include "llvm/Support/raw_ostream.h"
 
 #include "CIRGenFunctionInfo.h"
@@ -4314,6 +4315,73 @@ std::string CIRGenModule::getModuleInitializerName(clang::Module *mod) {
   return name;
 }
 
+void CIRGenModule::addModuleFlag(cir::ModFlagBehavior behavior,
+                                 llvm::StringRef key, mlir::Attribute value) {
+  moduleFlags.push_back(cir::ModuleFlagAttr::get(
+      &getMLIRContext(), behavior, builder.getStringAttr(key), value));
+}
+
+void CIRGenModule::addModuleFlag(cir::ModFlagBehavior behavior,
+                                 llvm::StringRef key, uint32_t value) {
+  addModuleFlag(behavior, key, builder.getI32IntegerAttr(value));
+}
+
+void CIRGenModule::addModuleFlag(cir::ModFlagBehavior behavior,
+                                 llvm::StringRef key, llvm::StringRef value) {
+  addModuleFlag(behavior, key, builder.getStringAttr(value));
+}
+
+void CIRGenModule::emitModuleFlags() {
+  using Behavior = cir::ModFlagBehavior;
+  const llvm::Triple &t = getTriple();
+
+  if (codeGenOpts.WholeProgramVTables)
+    addModuleFlag(Behavior::Error, "Virtual Function Elim",
+                  codeGenOpts.VirtualFunctionElimination);
+
+  if (!codeGenOpts.CodeModel.empty()) {
+    unsigned cm = llvm::StringSwitch<unsigned>(codeGenOpts.CodeModel)
+                      .Case("tiny", llvm::CodeModel::Tiny)
+                      .Case("small", llvm::CodeModel::Small)
+                      .Case("kernel", llvm::CodeModel::Kernel)
+                      .Case("medium", llvm::CodeModel::Medium)
+                      .Case("large", llvm::CodeModel::Large)
+                      .Default(~0u);
+    if (cm != ~0u) {
+      // As llvm::Module::setCodeModel and setLargeDataThreshold do.
+      addModuleFlag(Behavior::Error, "Code Model", cm);
+      if ((cm == llvm::CodeModel::Medium || cm == llvm::CodeModel::Large) &&
+          t.getArch() == llvm::Triple::x86_64)
+        addModuleFlag(
+            Behavior::Error, "Large Data Threshold",
+            builder.getI64IntegerAttr(codeGenOpts.LargeDataThreshold));
+    }
+  }
+
+  // As llvm::Module::setFramePointer does. 0 ("none") is the default.
+  switch (codeGenOpts.getFramePointer()) {
+  case CodeGenOptions::FramePointerKind::None:
+    break;
+  case CodeGenOptions::FramePointerKind::Reserved:
+    addModuleFlag(Behavior::Max, "frame-pointer",
+                  static_cast<uint32_t>(llvm::FramePointerKind::Reserved));
+    break;
+  case CodeGenOptions::FramePointerKind::NonLeafNoReserve:
+    addModuleFlag(
+        Behavior::Max, "frame-pointer",
+        static_cast<uint32_t>(llvm::FramePointerKind::NonLeafNoReserve));
+    break;
+  case CodeGenOptions::FramePointerKind::NonLeaf:
+    addModuleFlag(Behavior::Max, "frame-pointer",
+                  static_cast<uint32_t>(llvm::FramePointerKind::NonLeaf));
+    break;
+  case CodeGenOptions::FramePointerKind::All:
+    addModuleFlag(Behavior::Max, "frame-pointer",
+                  static_cast<uint32_t>(llvm::FramePointerKind::All));
+    break;
+  }
+}
+
 void CIRGenModule::release() {
   // Aliases name their aliasee without triggering its deferred emission.
   for (const GlobalDecl &gd : aliases) {
@@ -4334,34 +4402,7 @@ void CIRGenModule::release() {
 
   emitGlobalAnnotations();
 
-  if (std::optional<cir::FramePointerKind> kind =
-          getFramePointerKind(codeGenOpts.getFramePointer()))
-    getModule()->setAttr(
-        cir::CIRDialect::getModuleFramePointerAttrName(),
-        cir::FramePointerKindAttr::get(&getMLIRContext(), *kind));
-
-  if (codeGenOpts.WholeProgramVTables)
-    getModule()->setAttr(
-        cir::CIRDialect::getVirtualFunctionElimAttrName(),
-        builder.getBoolAttr(codeGenOpts.VirtualFunctionElimination));
-
-  // Lowered to the "Code Model" and "Large Data Threshold" module flags, which
-  // classic codegen sets with setCodeModel and setLargeDataThreshold.
-  if (std::optional<cir::CodeModel> codeModel =
-          cir::symbolizeCodeModel(getCodeGenOpts().CodeModel)) {
-    getModule()->setAttr(
-        cir::CIRDialect::getCodeModelAttrName(),
-        cir::CodeModelAttr::get(&getMLIRContext(), *codeModel));
-
-    if ((*codeModel == cir::CodeModel::Medium ||
-         *codeModel == cir::CodeModel::Large) &&
-        astContext.getTargetInfo().getTriple().getArch() ==
-            llvm::Triple::x86_64) {
-      getModule()->setAttr(
-          cir::CIRDialect::getLargeDataThresholdAttrName(),
-          builder.getI64IntegerAttr(getCodeGenOpts().LargeDataThreshold));
-    }
-  }
+  emitModuleFlags();
 
   if (!recordLayoutEntries.empty())
     getModule()->setAttr(
@@ -4440,6 +4481,10 @@ void CIRGenModule::release() {
       getModule()->setAttr(cir::CIRDialect::getCXXModuleImportedInitsAttrName(),
                            builder.getArrayAttr(importedInits));
   }
+
+  if (!moduleFlags.empty())
+    getModule()->setAttr(cir::CIRDialect::getModuleFlagsAttrName(),
+                         builder.getArrayAttr(moduleFlags));
 
   // Autolink metadata for the imported modules is not emitted yet.
   assert(!cir::MissingFeatures::emitModuleLinkOptions());

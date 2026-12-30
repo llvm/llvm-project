@@ -221,6 +221,17 @@ void cir::removeUnitAttr(mlir::NamedAttrList &attrs, UnitAttrKind kind) {
   attrs.erase(CIRDialect::getAttrName(kind));
 }
 
+mlir::Attribute cir::getModuleFlag(mlir::ModuleOp module, llvm::StringRef key) {
+  auto flags = module->getAttrOfType<mlir::ArrayAttr>(
+      CIRDialect::getModuleFlagsAttrName());
+  if (!flags)
+    return {};
+  for (auto flag : flags.getAsRange<ModuleFlagAttr>())
+    if (flag.getKey() == key)
+      return flag.getValue();
+  return {};
+}
+
 static bool isOpenCLVersionAttrName(StringRef attrName) {
   return attrName == CIRDialect::getOpenCLVersionAttrName() ||
          attrName == CIRDialect::getOpenCLCXXVersionAttrName() ||
@@ -441,14 +452,22 @@ cir::CIRDialect::verifyOperationAttribute(mlir::Operation *op,
     return mlir::failure(result.wasInterrupted());
   }
 
-  if (attrName == getModuleFramePointerAttrName()) {
+  if (attrName == getModuleFlagsAttrName()) {
     if (!mlir::isa<mlir::ModuleOp>(op))
-      return op->emitOpError() << "expects '" << getModuleFramePointerAttrName()
+      return op->emitOpError() << "expects '" << getModuleFlagsAttrName()
                                << "' attribute to be attached to '"
                                << mlir::ModuleOp::getOperationName() << "'";
-    if (!mlir::isa<cir::FramePointerKindAttr>(attr.getValue()))
-      return op->emitOpError() << "expects '" << getModuleFramePointerAttrName()
-                               << "' to be a #cir.frame_pointer attribute";
+    auto flags = mlir::dyn_cast<mlir::ArrayAttr>(attr.getValue());
+    if (!flags || !llvm::all_of(flags, llvm::IsaPred<cir::ModuleFlagAttr>))
+      return op->emitOpError() << "expects '" << getModuleFlagsAttrName()
+                               << "' to be an array of #cir.module_flag";
+    // As in LLVM, only 'require' flags may share a key.
+    llvm::SmallDenseSet<mlir::StringAttr> keys;
+    for (auto flag : flags.getAsRange<cir::ModuleFlagAttr>())
+      if (flag.getBehavior() != cir::ModFlagBehavior::Require &&
+          !keys.insert(flag.getKey()).second)
+        return op->emitOpError() << "has more than one module flag '"
+                                 << flag.getKey().getValue() << "'";
     return success();
   }
 

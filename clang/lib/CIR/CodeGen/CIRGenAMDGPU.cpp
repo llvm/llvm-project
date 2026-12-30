@@ -21,11 +21,9 @@ using namespace clang::CIRGen;
 void CIRGenModule::emitAMDGPUMetadata() {
   // Emit code object version module flag.
   if (target.getTargetOpts().CodeObjectVersion !=
-      llvm::CodeObjectVersionKind::COV_None) {
-    getModule()->setAttr(
-        cir::CIRDialect::getAMDGPUCodeObjectVersionAttrName(),
-        builder.getI32IntegerAttr(target.getTargetOpts().CodeObjectVersion));
-  }
+      llvm::CodeObjectVersionKind::COV_None)
+    addModuleFlag(cir::ModFlagBehavior::Error, "amdhsa_code_object_version",
+                  target.getTargetOpts().CodeObjectVersion);
 
   // Emit printf kind module flag for HIP.
   if (langOpts.HIP) {
@@ -34,29 +32,25 @@ void CIRGenModule::emitAMDGPUMetadata() {
                 TargetOptions::AMDGPUPrintfKind::Hostcall
             ? "hostcall"
             : "buffered";
-    getModule()->setAttr(cir::CIRDialect::getAMDGPUPrintfKindAttrName(),
-                         builder.getStringAttr(printfKind));
+    addModuleFlag(cir::ModFlagBehavior::Error, "amdgpu_printf_kind",
+                  printfKind);
   }
 
   // Emit xnack module flag.
   if (target.getTargetOpts().AMDGPUXnackState !=
-      TargetOptions::AMDGPUFeatureState::Any) {
-    getModule()->setAttr(cir::CIRDialect::getAMDGPUXnackAttrName(),
-                         builder.getI32IntegerAttr(
-                             target.getTargetOpts().AMDGPUXnackState ==
-                                     TargetOptions::AMDGPUFeatureState::Enabled
-                                 ? 1
-                                 : 0));
-  }
+      TargetOptions::AMDGPUFeatureState::Any)
+    addModuleFlag(cir::ModFlagBehavior::Error, "amdgpu.xnack",
+                  target.getTargetOpts().AMDGPUXnackState ==
+                          TargetOptions::AMDGPUFeatureState::Enabled
+                      ? 1
+                      : 0);
 
   // Emit sramecc module flag.
   if (target.getTargetOpts().AMDGPUSramEccState !=
-      TargetOptions::AMDGPUFeatureState::Any) {
-    getModule()->setAttr(cir::CIRDialect::getAMDGPUSramEccAttrName(),
-                         builder.getI32IntegerAttr(
-                             target.getTargetOpts().AMDGPUSramEccState ==
-                                     TargetOptions::AMDGPUFeatureState::Enabled
-                                 ? 1
-                                 : 0));
-  }
+      TargetOptions::AMDGPUFeatureState::Any)
+    addModuleFlag(cir::ModFlagBehavior::Error, "amdgpu.sramecc",
+                  target.getTargetOpts().AMDGPUSramEccState ==
+                          TargetOptions::AMDGPUFeatureState::Enabled
+                      ? 1
+                      : 0);
 }

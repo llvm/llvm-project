@@ -67,12 +67,11 @@ defset list<CIR_NamedAttr> CIR_NamedAttrs = {
   def CIR_TypeMetadataAttrName : CIR_NamedAttr<"cir.type_metadata">;
   def CIR_InternalTypeIdAttrName : CIR_NamedAttr<"cir.internal_type_id">;
   def CIR_VCallVisibilityAttrName : CIR_NamedAttr<"cir.vcall_visibility">;
-  def CIR_VirtualFunctionElimAttrName
-      : CIR_NamedAttr<"cir.virtual_function_elim">;
   def CIR_NoUnwindAttrName : CIR_NamedUnitAttr<"nounwind">;
   def CIR_WillReturnAttrName : CIR_NamedUnitAttr<"willreturn">;
   def CIR_ModuleLevelAsmAttrName : CIR_NamedAttr<"cir.module_asm">;
-  def CIR_ModuleFramePointerAttrName : CIR_NamedAttr<"cir.frame_pointer">;
+  // The #cir.module_flag entries of the llvm.module.flags metadata.
+  def CIR_ModuleFlagsAttrName : CIR_NamedAttr<"cir.module_flags">;
   def CIR_SanitizerMetadataAttrName : CIR_NamedAttr<"cir.sanitizer_metadata">;
   def CIR_GlobalCtorsAttrName : CIR_NamedAttr<"cir.global_ctors">;
   def CIR_GlobalDtorsAttrName : CIR_NamedAttr<"cir.global_dtors">;
@@ -176,21 +175,9 @@ defset list<CIR_NamedAttr> CIR_NamedAttrs = {
   def CIR_SDKVersionAttrName : CIR_NamedAttr<"cir.sdk_version">;
   // Hash of the -cuid compilation unit ID. Absent when no CUID was given.
   def CIR_CUIDHashAttrName : CIR_NamedAttr<"cir.cuid_hash">;
-  // #cir.code_model from -mcmodel. Absent when no (or an unrecognized) code
-  // model was given.
-  def CIR_CodeModelAttrName : CIR_NamedAttr<"cir.code_model">;
-  // -mlarge-data-threshold. Only present for x86-64 medium and large code
-  // models.
-  def CIR_LargeDataThresholdAttrName
-      : CIR_NamedAttr<"cir.large_data_threshold">;
   def CIR_TailCallKindAttrName : CIR_NamedAttr<"tail_call_kind">;
   def CIR_CatchCopyThunkAttrName
       : CIR_NamedUnitAttr<"cir.eh.catch_copy_thunk">;
-  def CIR_AMDGPUCodeObjectVersionAttrName
-      : CIR_NamedAttr<"cir.amdhsa_code_object_version">;
-  def CIR_AMDGPUPrintfKindAttrName : CIR_NamedAttr<"cir.amdgpu_printf_kind">;
-  def CIR_AMDGPUXnackAttrName : CIR_NamedAttr<"cir.amdgpu_xnack">;
-  def CIR_AMDGPUSramEccAttrName : CIR_NamedAttr<"cir.amdgpu_sramecc">;
   def CIR_AMDGPUNoFineGrainedMemoryAttrName
       : CIR_NamedUnitAttr<"cir.amdgpu_no_fine_grained_memory">;
   def CIR_AMDGPUNoRemoteMemoryAttrName
@@ -206,8 +193,6 @@ defset list<CIR_NamedAttr> CIR_NamedAttrs = {
   def CIR_OpenCLCXXVersionAttrName : CIR_NamedAttr<"cir.cl.cxx.version">;
   def CIR_OpenCLSPIRVersionAttrName : CIR_NamedAttr<"cir.cl.spir.version">;
   def CIR_DefaultTlsModelAttrName : CIR_NamedAttr<"cir.default_tls_model">;
-  def CIR_S390xVisibleVectorABIAttrName
-      : CIR_NamedUnitAttr<"cir.s390x_visible_vector_abi">;
 }
 
 // The unit attributes in CIR_NamedAttrs, as the cir::UnitAttrKind enum. Each

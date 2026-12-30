@@ -34,6 +34,7 @@ class SystemZTargetCIRGenInfo : public TargetCIRGenInfo {
   // Types already checked by isVectorTypeBased(). This also stops infinite
   // recursion on self-referential types.
   mutable llvm::SmallPtrSet<const Type *, 8> seenTypes;
+  mutable bool hasVisibleVecABIFlag = false;
 
   bool isVectorTypeBased(const Type *ty, bool isParam) const;
 
@@ -99,10 +100,11 @@ void SystemZTargetCIRGenInfo::handleExternallyVisibleObjABI(
   assert(!cir::MissingFeatures::s390xVectorABIVarArgs());
   assert(!cir::MissingFeatures::s390xVectorABIVaArg());
 
-  mlir::ModuleOp module = cgm.getModule();
-  if (!cir::hasUnitAttr(module, cir::UnitAttrKind::S390xVisibleVectorABI) &&
-      isVectorTypeBased(ty, isParam))
-    cir::setUnitAttr(module, cir::UnitAttrKind::S390xVisibleVectorABI);
+  if (!hasVisibleVecABIFlag && isVectorTypeBased(ty, isParam)) {
+    cgm.addModuleFlag(cir::ModFlagBehavior::Warning, "s390x-visible-vector-ABI",
+                      1);
+    hasVisibleVecABIFlag = true;
+  }
 }
 
 void SystemZTargetCIRGenInfo::setTargetAttributes(const Decl *d,

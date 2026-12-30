@@ -1,0 +1,59 @@
+// RUN: cir-opt %s -verify-diagnostics -split-input-file
+
+// expected-error@+1 {{expects 'cir.module_flags' to be an array of #cir.module_flag}}
+module attributes {cir.module_flags = #cir.module_flag<max, "frame-pointer", 2 : i32>} {
+}
+
+// -----
+
+// expected-error@+1 {{expects 'cir.module_flags' to be an array of #cir.module_flag}}
+module attributes {cir.module_flags = [2 : i32]} {
+}
+
+// -----
+
+module {
+  // expected-error@+1 {{expects 'cir.module_flags' attribute to be attached to 'builtin.module'}}
+  cir.func @f() attributes {cir.module_flags = []} {
+    cir.return
+  }
+}
+
+// -----
+
+// expected-error@+1 {{has more than one module flag 'frame-pointer'}}
+module attributes {cir.module_flags = [
+  #cir.module_flag<max, "frame-pointer", 2 : i32>,
+  #cir.module_flag<max, "frame-pointer", 1 : i32>
+]} {
+}
+
+// -----
+
+// expected-error@+1 {{module flag 'f' must hold an integer, a string or a non-empty array of strings}}
+module attributes {cir.module_flags = [#cir.module_flag<error, "f", 1.0 : f32>]} {
+}
+
+// -----
+
+// expected-error@+1 {{module flag 'f' must hold an integer, a string or a non-empty array of strings}}
+module attributes {cir.module_flags = [#cir.module_flag<error, "f", []>]} {
+}
+
+// -----
+
+// expected-error@+1 {{module flag 'f' must hold an integer, a string or a non-empty array of strings}}
+module attributes {cir.module_flags = [#cir.module_flag<error, "f", ["a", 1 : i32]>]} {
+}
+
+// -----
+
+// expected-error@+1 {{module flag key must be a non-empty string}}
+module attributes {cir.module_flags = [#cir.module_flag<error, "", 1 : i32>]} {
+}
+
+// -----
+
+// expected-error@+1 {{module flag 'f' must hold a signless integer}}
+module attributes {cir.module_flags = [#cir.module_flag<error, "f", 1 : si32>]} {
+}

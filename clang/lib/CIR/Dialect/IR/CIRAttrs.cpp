@@ -380,6 +380,33 @@ LogicalResult OptInfoAttr::verify(function_ref<InFlightDiagnostic()> emitError,
 }
 
 //===----------------------------------------------------------------------===//
+// ModuleFlagAttr definitions
+//===----------------------------------------------------------------------===//
+
+LogicalResult
+ModuleFlagAttr::verify(function_ref<InFlightDiagnostic()> emitError,
+                       ModFlagBehavior behavior, mlir::StringAttr key,
+                       mlir::Attribute value) {
+  if (!key || key.empty())
+    return emitError() << "module flag key must be a non-empty string";
+  if (auto intAttr = dyn_cast<mlir::IntegerAttr>(value)) {
+    if (!intAttr.getType().isSignlessInteger())
+      return emitError() << "module flag '" << key.getValue()
+                         << "' must hold a signless integer";
+    return success();
+  }
+  if (isa<mlir::StringAttr>(value))
+    return success();
+  if (auto array = dyn_cast<mlir::ArrayAttr>(value);
+      array && !array.empty() &&
+      llvm::all_of(array, llvm::IsaPred<mlir::StringAttr>))
+    return success();
+  return emitError() << "module flag '" << key.getValue()
+                     << "' must hold an integer, a string or a non-empty "
+                        "array of strings";
+}
+
+//===----------------------------------------------------------------------===//
 // VScaleRangeAttr definitions
 //===----------------------------------------------------------------------===//
 

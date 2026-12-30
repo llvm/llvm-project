@@ -30,8 +30,8 @@
 #define __device__ __attribute__((device))
 extern "C" __device__ int printf(const char *, ...);
 
-// CIR-HOSTCALL: module {{.*}} attributes {{.*}}cir.amdgpu_printf_kind = "hostcall"
-// CIR-BUFFERED: module {{.*}} attributes {{.*}}cir.amdgpu_printf_kind = "buffered"
+// CIR-HOSTCALL: module {{.*}} attributes {{.*}}#cir.module_flag<error, "amdgpu_printf_kind", "hostcall">
+// CIR-BUFFERED: module {{.*}} attributes {{.*}}#cir.module_flag<error, "amdgpu_printf_kind", "buffered">
 
 // CIR-LABEL: cir.func {{.*}} @_Z1pi(
 // CIR: %[[FMT:.*]] = cir.cast array_to_ptrdecay
