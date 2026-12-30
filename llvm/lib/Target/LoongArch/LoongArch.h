@@ -119,6 +119,10 @@ class LoongArchOptWInstrsPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createLoongArchOptWInstrsLegacyPass();
@@ -128,6 +132,10 @@ class LoongArchPreRAExpandPseudoPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createLoongArchPreRAExpandPseudoLegacyPass();

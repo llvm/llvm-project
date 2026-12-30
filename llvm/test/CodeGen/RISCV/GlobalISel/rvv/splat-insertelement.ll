@@ -30,8 +30,7 @@ define <vscale x 2 x i1> @fcmp_olt_splat_nxv2f32(<vscale x 2 x float> %a, float 
 ; CHECK-LABEL: fcmp_olt_splat_nxv2f32:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e32, m1, ta, ma
-; CHECK-NEXT:    vfmv.v.f v9, fa0
-; CHECK-NEXT:    vmflt.vv v0, v8, v9
+; CHECK-NEXT:    vmflt.vf v0, v8, fa0
 ; CHECK-NEXT:    ret
   %h = insertelement <vscale x 2 x float> poison, float %b, i64 0
   %s = shufflevector <vscale x 2 x float> %h, <vscale x 2 x float> poison, <vscale x 2 x i32> zeroinitializer

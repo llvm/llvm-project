@@ -179,6 +179,9 @@ void BasicBlockFiller::addInstruction(const MCInst &Inst, const DebugLoc &DL) {
       llvm_unreachable("Not yet implemented");
     }
   }
+  if (MCID.hasPostISelHook())
+    MF.getSubtarget().getTargetLowering()->AdjustInstrPostInstrSelection(
+        *Builder, /*Node=*/nullptr);
 }
 
 void BasicBlockFiller::addInstructions(ArrayRef<MCInst> Insts,

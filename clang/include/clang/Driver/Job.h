@@ -74,8 +74,8 @@ struct ResponseFileSupport {
   /// file.
   const char *ResponseFlag;
 
-  /// Whether the tool reads response files with Windows quoting rules, as
-  /// link.exe and lld-link do. Otherwise it reads GNU quoting rules.
+  /// Whether to write the response file with Windows quoting instead of GNU
+  /// quoting. This depends on the tool that reads it, not only on the host OS.
   bool WindowsQuoting = false;
 
   /// Returns a ResponseFileSupport indicating that response files are not

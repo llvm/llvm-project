@@ -189,18 +189,6 @@ define amdgpu_kernel void @uniform_value_i16(ptr addrspace(1) %out, i16 %in) {
 ; GFX1132GISEL-TRUE16-NEXT:    v_mov_b16_e32 v0.l, s2
 ; GFX1132GISEL-TRUE16-NEXT:    global_store_b16 v1, v0, s[0:1]
 ; GFX1132GISEL-TRUE16-NEXT:    s_endpgm
-; GFX11GISEL-LABEL: uniform_value_i16:
-; GFX11GISEL:       ; %bb.0: ; %entry
-; GFX11GISEL-NEXT:    s_clause 0x1
-; GFX11GISEL-NEXT:    s_load_b32 s2, s[4:5], 0x2c
-; GFX11GISEL-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
-; GFX11GISEL-NEXT:    v_mov_b32_e32 v1, 0
-; GFX11GISEL-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11GISEL-NEXT:    s_and_b32 s2, s2, 0xffff
-; GFX11GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX11GISEL-NEXT:    v_mov_b32_e32 v0, s2
-; GFX11GISEL-NEXT:    global_store_b16 v1, v0, s[0:1]
-; GFX11GISEL-NEXT:    s_endpgm
 entry:
   %result = call i16 @llvm.amdgcn.wave.reduce.umax.i16(i16 %in, i32 1)
   store i16 %result, ptr addrspace(1) %out
@@ -3651,12 +3639,6 @@ define amdgpu_kernel void @poison_value_i64(ptr addrspace(1) %out, i64 %in) #0 {
 ; GFX1132GISEL-LABEL: poison_value_i64:
 ; GFX1132GISEL:       ; %bb.0: ; %entry
 ; GFX1132GISEL-NEXT:    s_endpgm
-; GFX11DAGISEL-LABEL: poison_value_i64:
-; GFX11DAGISEL:       ; %bb.0: ; %entry
-; GFX11DAGISEL-NEXT:    s_endpgm
-; GFX11GISEL-LABEL: poison_value_i64:
-; GFX11GISEL:       ; %bb.0: ; %entry
-; GFX11GISEL-NEXT:    s_endpgm
 entry:
   %result = call i64 @llvm.amdgcn.wave.reduce.umax.i64(i64 poison, i32 1)
   store i64 %result, ptr addrspace(1) %out
