@@ -8,19 +8,22 @@ define i16 @shared_scalars(i8 %a0, i8 %a1, i8 %a2, i8 %a3, ptr %pb) {
 ; CHECK-LABEL: define i16 @shared_scalars(
 ; CHECK-SAME: i8 [[A0:%.*]], i8 [[A1:%.*]], i8 [[A2:%.*]], i8 [[A3:%.*]], ptr [[PB:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i8> poison, i8 [[A0]], i64 0
-; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i8> [[TMP4]], i8 [[A1]], i64 1
-; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i8> [[TMP1]], i8 [[A2]], i64 2
-; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i8> [[TMP2]], i8 [[A3]], i64 3
+; CHECK-NEXT:    [[E0:%.*]] = sext i8 [[A0]] to i16
+; CHECK-NEXT:    [[E1:%.*]] = sext i8 [[A1]] to i16
+; CHECK-NEXT:    [[E2:%.*]] = sext i8 [[A2]] to i16
+; CHECK-NEXT:    [[E3:%.*]] = sext i8 [[A3]] to i16
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <8 x i16>, ptr [[PB]], align 2
-; CHECK-NEXT:    [[TMP5:%.*]] = add <4 x i8> [[TMP3]], <i8 1, i8 3, i8 1, i8 1>
-; CHECK-NEXT:    [[TMP6:%.*]] = mul <4 x i8> [[TMP3]], <i8 1, i8 3, i8 1, i8 1>
-; CHECK-NEXT:    [[TMP16:%.*]] = shufflevector <4 x i8> [[TMP5]], <4 x i8> [[TMP6]], <4 x i32> <i32 0, i32 5, i32 2, i32 3>
-; CHECK-NEXT:    [[TMP7:%.*]] = sext <4 x i8> [[TMP16]] to <4 x i16>
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i16> poison, i16 [[E0]], i64 0
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i16> [[TMP1]], i16 [[E1]], i64 1
+; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i16> [[TMP2]], i16 [[E2]], i64 2
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i16> [[TMP3]], i16 [[E3]], i64 3
+; CHECK-NEXT:    [[TMP5:%.*]] = add nsw <4 x i16> [[TMP4]], <i16 1, i16 3, i16 1, i16 1>
+; CHECK-NEXT:    [[TMP6:%.*]] = mul nsw <4 x i16> [[TMP4]], <i16 1, i16 3, i16 1, i16 1>
+; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i16> [[TMP5]], <4 x i16> [[TMP6]], <4 x i32> <i32 0, i32 5, i32 2, i32 3>
 ; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <4 x i16> [[TMP7]], <4 x i16> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP9:%.*]] = shufflevector <8 x i16> <i16 poison, i16 poison, i16 poison, i16 poison, i16 1, i16 2, i16 3, i16 4>, <8 x i16> [[TMP8]], <8 x i32> <i32 8, i32 9, i32 10, i32 11, i32 4, i32 5, i32 6, i32 7>
 ; CHECK-NEXT:    [[TMP10:%.*]] = xor <8 x i16> [[TMP0]], [[TMP9]]
-; CHECK-NEXT:    [[TMP11:%.*]] = zext <4 x i8> [[TMP16]] to <4 x i16>
+; CHECK-NEXT:    [[TMP11:%.*]] = and <4 x i16> [[TMP7]], splat (i16 255)
 ; CHECK-NEXT:    [[TMP12:%.*]] = shufflevector <8 x i16> [[TMP10]], <8 x i16> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 ; CHECK-NEXT:    [[RDX_OP:%.*]] = add <4 x i16> [[TMP12]], [[TMP11]]
 ; CHECK-NEXT:    [[TMP13:%.*]] = shufflevector <4 x i16> [[RDX_OP]], <4 x i16> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
