@@ -49,3 +49,17 @@ if(NOT LLVM_TOOL_LLVM_DRIVER_BUILD)
       -DSYMBOL_TEST_DATA_FILE="${CMAKE_CURRENT_BINARY_DIR}/${SYMBOL_TEST_DATA_FILE}")
   endif()
 endif()
+
+if("X86" IN_LIST LLVM_TARGETS_TO_BUILD)
+  set(LLVM_LINK_COMPONENTS
+    MC
+    MCA
+    MCParser
+    Support
+    TargetParser
+    X86AsmParser
+    X86Desc
+    X86Info
+  )
+  add_benchmark(MCABench MCA.cpp PARTIAL_SOURCES_INTENDED)
+endif()
