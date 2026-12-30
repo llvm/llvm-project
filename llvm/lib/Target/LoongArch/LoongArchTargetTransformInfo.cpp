@@ -241,25 +241,25 @@ InstructionCost LoongArchTTIImpl::getArithmeticInstrCost(
       {ISD::MUL, MVT::v4i32, {2, 4}}, // vmul.w
       {ISD::MUL, MVT::v2i64, {2, 4}}, // vmul.d
 
-      {ISD::SDIV, MVT::v16i8, {62, 29}}, // vdiv.b
-      {ISD::SDIV, MVT::v8i16, {34, 17}}, // vdiv.h
-      {ISD::SDIV, MVT::v4i32, {22, 11}}, // vdiv.w
-      {ISD::SDIV, MVT::v2i64, {16, 8}},  // vdiv.d
+      {ISD::SDIV, MVT::v16i8, {29, 62}}, // vdiv.b
+      {ISD::SDIV, MVT::v8i16, {17, 34}}, // vdiv.h
+      {ISD::SDIV, MVT::v4i32, {11, 22}}, // vdiv.w
+      {ISD::SDIV, MVT::v2i64, {8, 16}},  // vdiv.d
 
-      {ISD::UDIV, MVT::v16i8, {66, 29}}, // vdiv.bu
-      {ISD::UDIV, MVT::v8i16, {36, 17}}, // vdiv.hu
-      {ISD::UDIV, MVT::v4i32, {22, 11}}, // vdiv.wu
-      {ISD::UDIV, MVT::v2i64, {16, 8}},  // vdiv.du
+      {ISD::UDIV, MVT::v16i8, {29, 66}}, // vdiv.bu
+      {ISD::UDIV, MVT::v8i16, {17, 36}}, // vdiv.hu
+      {ISD::UDIV, MVT::v4i32, {11, 22}}, // vdiv.wu
+      {ISD::UDIV, MVT::v2i64, {8, 16}},  // vdiv.du
 
-      {ISD::SREM, MVT::v16i8, {76, 38}}, // vmod.b
-      {ISD::SREM, MVT::v8i16, {44, 24}}, // vmod.h
-      {ISD::SREM, MVT::v4i32, {27, 17}}, // vmod.w
-      {ISD::SREM, MVT::v2i64, {19, 14}}, // vmod.d
+      {ISD::SREM, MVT::v16i8, {38, 76}}, // vmod.b
+      {ISD::SREM, MVT::v8i16, {24, 44}}, // vmod.h
+      {ISD::SREM, MVT::v4i32, {17, 27}}, // vmod.w
+      {ISD::SREM, MVT::v2i64, {14, 19}}, // vmod.d
 
-      {ISD::UREM, MVT::v16i8, {80, 38}}, // vmod.bu
-      {ISD::UREM, MVT::v8i16, {44, 24}}, // vmod.hu
-      {ISD::UREM, MVT::v4i32, {28, 17}}, // vmod.wu
-      {ISD::UREM, MVT::v2i64, {19, 14}}, // vmod.du
+      {ISD::UREM, MVT::v16i8, {38, 76}}, // vmod.bu
+      {ISD::UREM, MVT::v8i16, {24, 44}}, // vmod.hu
+      {ISD::UREM, MVT::v4i32, {17, 28}}, // vmod.wu
+      {ISD::UREM, MVT::v2i64, {14, 19}}, // vmod.du
 
       {ISD::SHL, MVT::v16i8, {1, 1}}, // vslli.b/vsll.b
       {ISD::SHL, MVT::v8i16, {1, 1}}, // vslli.h/vsll.h
@@ -300,8 +300,8 @@ InstructionCost LoongArchTTIImpl::getArithmeticInstrCost(
       {ISD::FMUL, MVT::v4f32, {2, 5}}, // vfmul.s
       {ISD::FMUL, MVT::v2f64, {2, 5}}, // vfmul.d
 
-      {ISD::FDIV, MVT::v4f32, {22, 11}}, // vfdiv.s
-      {ISD::FDIV, MVT::v2f64, {16, 8}},  // vfdiv.d
+      {ISD::FDIV, MVT::v4f32, {11, 22}}, // vfdiv.s
+      {ISD::FDIV, MVT::v2f64, {8, 16}},  // vfdiv.d
   };
 
   if (ST->hasExtLSX()) {
@@ -310,7 +310,7 @@ InstructionCost LoongArchTTIImpl::getArithmeticInstrCost(
         return LT.first * *KindCost;
   }
 
-  static const CostKindTblEntry LASXUniformConstCostTable[]{
+  static const CostKindTblEntry LASXCostTable[]{
       {ISD::ADD, MVT::v32i8, {1, 1}},  // xvaddi.b/xvadd.b
       {ISD::ADD, MVT::v16i16, {1, 1}}, // xvaddi.h/xvadd.h
       {ISD::ADD, MVT::v8i32, {1, 1}},  // xvaddi.w/xvadd.w
@@ -326,25 +326,25 @@ InstructionCost LoongArchTTIImpl::getArithmeticInstrCost(
       {ISD::MUL, MVT::v8i32, {2, 4}},  // xvmul.w
       {ISD::MUL, MVT::v4i64, {2, 4}},  // xvmul.d
 
-      {ISD::SDIV, MVT::v32i8, {62, 29}},  // xvdiv.b
-      {ISD::SDIV, MVT::v16i16, {34, 17}}, // xvdiv.h
-      {ISD::SDIV, MVT::v8i32, {22, 11}},  // xvdiv.w
-      {ISD::SDIV, MVT::v4i64, {16, 8}},   // xvdiv.d
+      {ISD::SDIV, MVT::v32i8, {29, 62}},  // xvdiv.b
+      {ISD::SDIV, MVT::v16i16, {17, 34}}, // xvdiv.h
+      {ISD::SDIV, MVT::v8i32, {11, 22}},  // xvdiv.w
+      {ISD::SDIV, MVT::v4i64, {8, 16}},   // xvdiv.d
 
-      {ISD::UDIV, MVT::v32i8, {66, 29}},  // xvdiv.bu
-      {ISD::UDIV, MVT::v16i16, {36, 17}}, // xvdiv.hu
-      {ISD::UDIV, MVT::v8i32, {22, 11}},  // xvdiv.wu
-      {ISD::UDIV, MVT::v4i64, {16, 8}},   // xvdiv.du
+      {ISD::UDIV, MVT::v32i8, {29, 66}},  // xvdiv.bu
+      {ISD::UDIV, MVT::v16i16, {17, 36}}, // xvdiv.hu
+      {ISD::UDIV, MVT::v8i32, {11, 22}},  // xvdiv.wu
+      {ISD::UDIV, MVT::v4i64, {8, 16}},   // xvdiv.du
 
-      {ISD::SREM, MVT::v32i8, {76, 38}},  // xvmod.b
-      {ISD::SREM, MVT::v16i16, {44, 24}}, // xvmod.h
-      {ISD::SREM, MVT::v8i32, {28, 17}},  // xvmod.w
-      {ISD::SREM, MVT::v4i64, {19, 14}},  // xvmod.d
+      {ISD::SREM, MVT::v32i8, {38, 76}},  // xvmod.b
+      {ISD::SREM, MVT::v16i16, {24, 44}}, // xvmod.h
+      {ISD::SREM, MVT::v8i32, {17, 27}},  // xvmod.w
+      {ISD::SREM, MVT::v4i64, {14, 19}},  // xvmod.d
 
-      {ISD::UREM, MVT::v32i8, {76, 38}},  // xvmod.bu
-      {ISD::UREM, MVT::v16i16, {43, 24}}, // xvmod.hu
-      {ISD::UREM, MVT::v8i32, {28, 17}},  // xvmod.wu
-      {ISD::UREM, MVT::v4i64, {19, 14}},  // xvmod.du
+      {ISD::UREM, MVT::v32i8, {38, 76}},  // xvmod.bu
+      {ISD::UREM, MVT::v16i16, {24, 44}}, // xvmod.hu
+      {ISD::UREM, MVT::v8i32, {17, 28}},  // xvmod.wu
+      {ISD::UREM, MVT::v4i64, {14, 19}},  // xvmod.du
 
       {ISD::SHL, MVT::v32i8, {1, 1}},  // xvslli.b/xvsll.b
       {ISD::SHL, MVT::v16i16, {1, 1}}, // xvslli.h/xvsll.h
@@ -385,13 +385,12 @@ InstructionCost LoongArchTTIImpl::getArithmeticInstrCost(
       {ISD::FMUL, MVT::v8f32, {2, 5}}, // xvfmul.s
       {ISD::FMUL, MVT::v4f64, {2, 5}}, // xvfmul.d
 
-      {ISD::FDIV, MVT::v8f32, {22, 11}}, // xvfdiv.s
-      {ISD::FDIV, MVT::v4f64, {16, 8}},  // xvfdiv.d
+      {ISD::FDIV, MVT::v8f32, {11, 22}}, // xvfdiv.s
+      {ISD::FDIV, MVT::v4f64, {8, 16}},  // xvfdiv.d
   };
 
   if (ST->hasExtLASX()) {
-    if (const auto *Entry =
-            CostTableLookup(LASXUniformConstCostTable, ISD, LT.second))
+    if (const auto *Entry = CostTableLookup(LASXCostTable, ISD, LT.second))
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
   }
@@ -401,10 +400,10 @@ InstructionCost LoongArchTTIImpl::getArithmeticInstrCost(
       {ISD::SUB, MVT::i64, {1, 1}}, // subi.d/sub.d
       {ISD::MUL, MVT::i64, {2, 4}}, // mul.d
 
-      {ISD::SDIV, MVT::i64, {26, 18}}, // div.d
-      {ISD::UDIV, MVT::i64, {26, 18}}, // div.du
-      {ISD::SREM, MVT::i64, {26, 18}}, // mod.d
-      {ISD::UREM, MVT::i64, {26, 18}}, // mod.du
+      {ISD::SDIV, MVT::i64, {18, 26}}, // div.d
+      {ISD::UDIV, MVT::i64, {18, 26}}, // div.du
+      {ISD::SREM, MVT::i64, {18, 26}}, // mod.d
+      {ISD::UREM, MVT::i64, {18, 26}}, // mod.du
 
       {ISD::SHL, MVT::i64, {1, 1}}, // slli.d/sll.d
       {ISD::SRL, MVT::i64, {1, 1}}, // srli.d/srl.d
@@ -431,10 +430,10 @@ InstructionCost LoongArchTTIImpl::getArithmeticInstrCost(
       {ISD::SUB, MVT::i32, {1, 1}}, // subi.w/sub.w
       {ISD::MUL, MVT::i32, {2, 4}}, // mul.w
 
-      {ISD::SDIV, MVT::i32, {24, 11}}, // div.w
-      {ISD::UDIV, MVT::i32, {24, 12}}, // div.wu
-      {ISD::SREM, MVT::i32, {24, 11}}, // mod.w
-      {ISD::UREM, MVT::i32, {24, 12}}, // mod.wu
+      {ISD::SDIV, MVT::i32, {11, 24}}, // div.w
+      {ISD::UDIV, MVT::i32, {12, 24}}, // div.wu
+      {ISD::SREM, MVT::i32, {11, 24}}, // mod.w
+      {ISD::UREM, MVT::i32, {12, 24}}, // mod.wu
 
       {ISD::SHL, MVT::i32, {1, 1}}, // slli.w/sll.w
       {ISD::SRL, MVT::i32, {1, 1}}, // srli.w/srl.w

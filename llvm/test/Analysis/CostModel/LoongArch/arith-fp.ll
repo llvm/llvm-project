@@ -104,22 +104,22 @@ define void @fmul() {
 define void @fdiv() {
 ; LSX-LABEL: 'fdiv'
 ; LSX-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:4 Lat:9 SizeLat:4 for: %V1F32 = fdiv float poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:22 CodeSize:4 Lat:11 SizeLat:4 for: %V2F32 = fdiv <2 x float> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:22 CodeSize:4 Lat:11 SizeLat:4 for: %V4F32 = fdiv <4 x float> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:44 CodeSize:4 Lat:22 SizeLat:4 for: %V8F32 = fdiv <8 x float> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:4 Lat:22 SizeLat:4 for: %V2F32 = fdiv <2 x float> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:4 Lat:22 SizeLat:4 for: %V4F32 = fdiv <4 x float> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:22 CodeSize:4 Lat:44 SizeLat:4 for: %V8F32 = fdiv <8 x float> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of RThru:9 CodeSize:4 Lat:12 SizeLat:4 for: %V1F64 = fdiv double poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:16 CodeSize:4 Lat:8 SizeLat:4 for: %V2F64 = fdiv <2 x double> poison, poison
-; LSX-NEXT:  Cost Model: Found costs of RThru:32 CodeSize:4 Lat:16 SizeLat:4 for: %V4F64 = fdiv <4 x double> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:4 Lat:16 SizeLat:4 for: %V2F64 = fdiv <2 x double> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of RThru:16 CodeSize:4 Lat:32 SizeLat:4 for: %V4F64 = fdiv <4 x double> poison, poison
 ; LSX-NEXT:  Cost Model: Found costs of 1 for: ret void
 ;
 ; LASX-LABEL: 'fdiv'
 ; LASX-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:4 Lat:9 SizeLat:4 for: %V1F32 = fdiv float poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:22 CodeSize:4 Lat:11 SizeLat:4 for: %V2F32 = fdiv <2 x float> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:22 CodeSize:4 Lat:11 SizeLat:4 for: %V4F32 = fdiv <4 x float> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:22 CodeSize:4 Lat:11 SizeLat:4 for: %V8F32 = fdiv <8 x float> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:4 Lat:22 SizeLat:4 for: %V2F32 = fdiv <2 x float> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:4 Lat:22 SizeLat:4 for: %V4F32 = fdiv <4 x float> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:11 CodeSize:4 Lat:22 SizeLat:4 for: %V8F32 = fdiv <8 x float> poison, poison
 ; LASX-NEXT:  Cost Model: Found costs of RThru:9 CodeSize:4 Lat:12 SizeLat:4 for: %V1F64 = fdiv double poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:16 CodeSize:4 Lat:8 SizeLat:4 for: %V2F64 = fdiv <2 x double> poison, poison
-; LASX-NEXT:  Cost Model: Found costs of RThru:16 CodeSize:4 Lat:8 SizeLat:4 for: %V4F64 = fdiv <4 x double> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:4 Lat:16 SizeLat:4 for: %V2F64 = fdiv <2 x double> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:4 Lat:16 SizeLat:4 for: %V4F64 = fdiv <4 x double> poison, poison
 ; LASX-NEXT:  Cost Model: Found costs of 1 for: ret void
 ;
    %V1F32 = fdiv float poison, poison
