@@ -630,7 +630,7 @@ define <4 x i32> @test_unsigned_v4i32_v4f32(<4 x float> %f) nounwind {
 define <4 x i64> @test_unsigned_v4i64_v4f32(<4 x float> %f) nounwind {
 ; SSE2-LABEL: test_unsigned_v4i64_v4f32:
 ; SSE2:       # %bb.0:
-; SSE2-NEXT:    movss {{.*#+}} xmm1 = [9.22337203E+18,0.0E+0,0.0E+0,0.0E+0]
+; SSE2-NEXT:    movss {{.*#+}} xmm1 = [9.22337204E+18,0.0E+0,0.0E+0,0.0E+0]
 ; SSE2-NEXT:    movaps %xmm0, %xmm2
 ; SSE2-NEXT:    subss %xmm1, %xmm2
 ; SSE2-NEXT:    cvttss2si %xmm2, %rax
@@ -699,7 +699,7 @@ define <4 x i64> @test_unsigned_v4i64_v4f32(<4 x float> %f) nounwind {
 ;
 ; SSE42-LABEL: test_unsigned_v4i64_v4f32:
 ; SSE42:       # %bb.0:
-; SSE42-NEXT:    movss {{.*#+}} xmm1 = [9.22337203E+18,0.0E+0,0.0E+0,0.0E+0]
+; SSE42-NEXT:    movss {{.*#+}} xmm1 = [9.22337204E+18,0.0E+0,0.0E+0,0.0E+0]
 ; SSE42-NEXT:    movaps %xmm0, %xmm2
 ; SSE42-NEXT:    subss %xmm1, %xmm2
 ; SSE42-NEXT:    cvttss2si %xmm2, %rax
@@ -768,7 +768,7 @@ define <4 x i64> @test_unsigned_v4i64_v4f32(<4 x float> %f) nounwind {
 ; AVX2-LABEL: test_unsigned_v4i64_v4f32:
 ; AVX2:       # %bb.0:
 ; AVX2-NEXT:    vshufps {{.*#+}} xmm4 = xmm0[3,3,3,3]
-; AVX2-NEXT:    vmovss {{.*#+}} xmm1 = [9.22337203E+18,0.0E+0,0.0E+0,0.0E+0]
+; AVX2-NEXT:    vmovss {{.*#+}} xmm1 = [9.22337204E+18,0.0E+0,0.0E+0,0.0E+0]
 ; AVX2-NEXT:    vsubss %xmm1, %xmm4, %xmm2
 ; AVX2-NEXT:    vcvttss2si %xmm2, %rax
 ; AVX2-NEXT:    vcvttss2si %xmm4, %rcx
@@ -3088,7 +3088,7 @@ define <8 x i64> @test_unsigned_v8i64_v8f16(<8 x half> %f) nounwind {
 ; AVX2:       # %bb.0:
 ; AVX2-NEXT:    vpsrlq $48, %xmm0, %xmm1
 ; AVX2-NEXT:    vcvtph2ps %xmm1, %xmm4
-; AVX2-NEXT:    vmovss {{.*#+}} xmm3 = [9.22337203E+18,0.0E+0,0.0E+0,0.0E+0]
+; AVX2-NEXT:    vmovss {{.*#+}} xmm3 = [9.22337204E+18,0.0E+0,0.0E+0,0.0E+0]
 ; AVX2-NEXT:    vsubss %xmm3, %xmm4, %xmm1
 ; AVX2-NEXT:    vcvttss2si %xmm1, %rax
 ; AVX2-NEXT:    vcvttss2si %xmm4, %rcx

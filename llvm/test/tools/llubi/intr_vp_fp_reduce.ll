@@ -62,7 +62,7 @@ define void @edges() {
 ; CHECK-NEXT:   %start_nan_bits = bitcast float %start_nan to i32 => i32 2139095106
 ; CHECK-NEXT:   %mask_poison = call float @llvm.vp.reduce.fmul.v4f32(float 1.000000e+00, <4 x float> zeroinitializer, <4 x i1> <i1 true, i1 poison, i1 false, i1 false>, i32 2) => poison
 ; CHECK-NEXT: Entering function: edges
-; CHECK-NEXT:   %ordered = call double @llvm.vp.reduce.fmul.v4f64(double 1.000000e+308, <4 x double> <double 1.000000e+308, double poison, double f0x000730D67819E8D2, double poison>, <4 x i1> <i1 true, i1 false, i1 true, i1 poison>, i32 3) => double +Inf
+; CHECK-NEXT:   %ordered = call double @llvm.vp.reduce.fmul.v4f64(double 1.000000e+308, <4 x double> <double 1.000000e+308, double poison, double 1.000000e-308, double poison>, <4 x i1> <i1 true, i1 false, i1 true, i1 poison>, i32 3) => double +Inf
 ; CHECK-NEXT:   %ordered_ok = fcmp oeq double %ordered, +inf => T
 ; CHECK-NEXT:   %fmax_pair_1 = call float @llvm.vp.reduce.fmax.v4f32(float 1.000000e+00, <4 x float> <float +snan(0x42), float poison, float 4.000000e+00, float poison>, <4 x i1> <i1 true, i1 false, i1 true, i1 poison>, i32 3) => float 4.000000e+00
 ; CHECK-NEXT:   %fmax_pair_2 = call float @llvm.vp.reduce.fmax.v4f32(float 1.000000e+00, <4 x float> <float +snan(0x42), float poison, float 4.000000e+00, float poison>, <4 x i1> <i1 true, i1 false, i1 true, i1 poison>, i32 3) => float 1.000000e+00

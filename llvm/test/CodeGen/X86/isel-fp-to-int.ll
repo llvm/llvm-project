@@ -118,7 +118,7 @@ define i64 @test_float_to_ui64(float %x) {
 ; GISEL-X64-LABEL: test_float_to_ui64:
 ; GISEL-X64:       # %bb.0: # %entry
 ; GISEL-X64-NEXT:    cvttss2si %xmm0, %rcx
-; GISEL-X64-NEXT:    movss {{.*#+}} xmm1 = [9.22337203E+18,0.0E+0,0.0E+0,0.0E+0]
+; GISEL-X64-NEXT:    movss {{.*#+}} xmm1 = [9.22337204E+18,0.0E+0,0.0E+0,0.0E+0]
 ; GISEL-X64-NEXT:    movaps %xmm0, %xmm2
 ; GISEL-X64-NEXT:    subss %xmm1, %xmm2
 ; GISEL-X64-NEXT:    cvttss2si %xmm2, %rdx
