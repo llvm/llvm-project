@@ -88,8 +88,9 @@ is usually enough.
 
 ## Filing issues and updating records
 
-For each finding accepted during sign-off, file a separate issue with the
-applicable issue template. For fuzzer-generated testcases, use the
+For each finding accepted during sign-off, file a separate issue in the
+[llvm-project issue tracker](https://github.com/llvm/llvm-project/issues)
+with the applicable issue template. For fuzzer-generated testcases, use the
 `[fuzzer-found]` template and add the campaign link under *Related issues /
 fuzzing campaign*. For other findings, include the campaign link in the issue
 description.
