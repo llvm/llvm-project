@@ -13,6 +13,15 @@
 // RUN: %check_clang_tidy -check-suffixes=,PTR %s readability-implicit-bool-conversion %t \
 // RUN: -config='{CheckOptions: \
 // RUN:  {readability-implicit-bool-conversion.AllowPointerConditions: true}}'
+//
+// To have some coverage of the claim that 'AllowLogicalOp.Conv.' has an effect
+// in C only (there's an assert in the application code under test):
+//
+// RUN: %check_clang_tidy %s readability-implicit-bool-conversion %t \
+// RUN: -config='{CheckOptions: \
+// RUN:  {readability-implicit-bool-conversion.AllowLogicalOperatorConversion: true, \
+// RUN:   readability-implicit-bool-conversion.AllowIntegerConditions: true, \
+// RUN:   readability-implicit-bool-conversion.AllowPointerConditions: true}}'
 
 #include <string>
 

@@ -3,6 +3,14 @@
 // RUN:     -config='{CheckOptions: { \
 // RUN:         readability-implicit-bool-conversion.UseUpperCaseLiteralSuffix: true \
 // RUN:     }}'
+//
+// To have some coverage of the claim that 'AllowLogicalOp.Conv.' has an effect
+// in C only (there's an assert in the application code under test):
+//
+// RUN: %check_clang_tidy %s readability-implicit-bool-conversion %t -- \
+// RUN:     -config='{CheckOptions: { \
+// RUN:         readability-implicit-bool-conversion.AllowLogicalOperatorConversion: true \
+// RUN:     }}'
 
 #include <cstddef>
 
