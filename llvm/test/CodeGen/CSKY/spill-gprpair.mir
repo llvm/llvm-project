@@ -34,9 +34,8 @@ body: |
 # The fast register allocator also stores an asm goto's output at the top of
 # the asm's indirect target, since the asm can branch there before the spill
 # after it, and the indirect target's reload of the output has to follow that
-# store. It finds the store with isStoreToStackSlot(), which has to know
-# st32.d. The reload lands in $r3_r4, which the store doesn't read, so nothing
-# else keeps it after the store.
+# store. The reload lands in $r3_r4, which the store doesn't read, so nothing
+# but the order of the two keeps it after the store.
 ---
 name: test_asm_goto_pair_reload_after_store
 body: |
