@@ -42,6 +42,7 @@ jobs:
       Linux-values: ${{ steps.vars.outputs.Linux-values }}
       Windows-values: ${{ steps.vars.outputs.Windows-values }}
       Darwin-values: ${{ steps.vars.outputs.Darwin-values }}
+      changed-test-files: ${{ steps.vars.outputs.changed-test-files }}
 
     steps:
       - name: Checkout LLVM (sparse)
@@ -57,9 +58,9 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           if [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            gh api "repos/${REPO}/pulls/${PR_NUMBER}/files" --paginate --jq '.[].filename' > /tmp/changed_files.txt
+            gh api "repos/${REPO}/pulls/${PR_NUMBER}/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)' > /tmp/changed_files.txt
           else
-            gh api "repos/${REPO}/compare/${{ github.event.before }}...${{ github.event.after }}" --paginate --jq '.files[].filename' > /tmp/changed_files.txt
+            gh api "repos/${REPO}/compare/${{ github.event.before }}...${{ github.event.after }}" --paginate --jq '.files[] | .filename, (.previous_filename // empty)' > /tmp/changed_files.txt
           fi
           cat /tmp/changed_files.txt
       - name: Compute Projects
@@ -68,6 +69,7 @@ jobs:
           for p in Linux Windows Darwin; do
             echo $p-values=$(python3 .ci/compute_projects.py $p < /tmp/changed_files.txt) >> $GITHUB_OUTPUT
           done
+          echo "changed-test-files=$(python3 .ci/compute_lit_filter.py --candidates < /tmp/changed_files.txt)" >> "$GITHUB_OUTPUT"
 
   premerge-checks-linux:
     name: Build and Test Linux
@@ -93,6 +95,7 @@ jobs:
       - name: Build and Test
         timeout-minutes: 120
         env:
+          CHANGED_TEST_FILES: ${{ needs.premerge-compute.outputs.changed-test-files }}
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
@@ -165,6 +168,7 @@ jobs:
         timeout-minutes: 180
         shell: cmd
         env:
+          CHANGED_TEST_FILES: ${{ needs.premerge-compute.outputs.changed-test-files }}
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_PR_NUMBER: ${{ github.event.pull_request.number }}
           WINDOWS_PROJECTS: ${{ env.projects_to_build }}
@@ -245,6 +249,7 @@ jobs:
         timeout-minutes: 240
         env:
           SCCACHE_BUCKET: sccache-bucket
+          CHANGED_TEST_FILES: ${{ needs.premerge-compute.outputs.changed-test-files }}
           SCCACHE_REGION: us-west-2
           PROJECTS: ${{ env.projects_to_build }}
           CHECK_TARGETS: ${{ env.project_check_targets }}
