@@ -68,7 +68,7 @@ module attributes {gpu.container_module} {
 // Without an OpenACC kernel launch, an existing default GPU module gets the
 // offload packager.
 
-// CHECK-LABEL: module
+// CHECK-LABEL: module {
 // CHECK: gpu.module @acc_gpu_module<#acc.offload_packager> {
 // CHECK-NEXT: gpu.func @routine()
 // CHECK-NOT: acc.offload_entry
