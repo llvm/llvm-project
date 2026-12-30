@@ -238,10 +238,15 @@ static bool canMemFoldInlineAsm(const MachineInstr &MI, Register Reg) {
   return MI.isInlineAsm() && MI.mayFoldInlineAsmReg(Reg);
 }
 
+/// Return true if spilling \p LI lets an inline asm that uses it do with a
+/// register it's likelier to get: none, if the asm can access LI in its stack
+/// slot, or one of a larger class, if it can through only some of its
+/// operands (see MachineInstr::mayFoldInlineAsmRegPartly()).
 static bool canMemFoldInlineAsm(LiveInterval &LI,
                                 const MachineRegisterInfo &MRI) {
   for (const MachineInstr &MI : MRI.reg_nodbg_instructions(LI.reg()))
-    if (canMemFoldInlineAsm(MI, LI.reg()))
+    if (canMemFoldInlineAsm(MI, LI.reg()) ||
+        (MI.isInlineAsm() && MI.mayFoldInlineAsmRegPartly(LI.reg())))
       return true;
 
   return false;
