@@ -543,6 +543,16 @@ LogicalResult MappedValueOp::verify() {
   return success();
 }
 
+LogicalResult MappedValueOp::canonicalize(MappedValueOp op,
+                                          PatternRewriter &rewriter) {
+  // The operation writes only its own buffer, which an unused result leaves
+  // unread.
+  if (!op->use_empty())
+    return failure();
+  rewriter.eraseOp(op);
+  return success();
+}
+
 //===----------------------------------------------------------------------===//
 // FirstprivateMapInitialOp
 //===----------------------------------------------------------------------===//
