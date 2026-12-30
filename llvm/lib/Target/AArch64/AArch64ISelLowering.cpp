@@ -16034,18 +16034,23 @@ static SDValue tryToConvertShuffleOfTbl2ToTbl4(SDValue Op,
       Mask2.getOpcode() != ISD::BUILD_VECTOR)
     return SDValue();
 
-  SmallVector<SDValue, 16> TBLMaskParts(16, SDValue());
-  for (unsigned I = 0; I < 16; I++) {
-    if (ShuffleMask[I] < 0)
-      TBLMaskParts[I] = DAG.getConstant(255, DL, MVT::i32);
-    else if (ShuffleMask[I] < 16)
-      TBLMaskParts[I] = Mask1.getOperand(ShuffleMask[I]);
-    else {
-      auto *C = dyn_cast<ConstantSDNode>(Mask2.getOperand(ShuffleMask[I] - 16));
-      if (!C)
-        return SDValue();
-      TBLMaskParts[I] = DAG.getConstant(C->getSExtValue() + 32, DL, MVT::i32);
-    }
+  // TBL2 returns zero for indices >= 32. Keep these out of range for TBL4
+  // too, even if adding the second table's offset would wrap the byte.
+  SmallVector<SDValue, 16> TBLMaskParts(16, DAG.getConstant(255, DL, MVT::i32));
+  for (auto [I, Lane] : enumerate(ShuffleMask)) {
+    if (Lane < 0)
+      continue;
+
+    bool IsSecond = Lane >= 16;
+    SDValue Mask = IsSecond ? Mask2 : Mask1;
+    auto *C = dyn_cast<ConstantSDNode>(Mask.getOperand(Lane % 16));
+    if (!C)
+      return SDValue();
+
+    unsigned Index = C->getZExtValue() & 0xff;
+    if (Index < 32)
+      TBLMaskParts[I] =
+          DAG.getConstant(Index + (IsSecond ? 32 : 0), DL, MVT::i32);
   }
 
   SDValue TBLMask = DAG.getBuildVector(VT, DL, TBLMaskParts);
