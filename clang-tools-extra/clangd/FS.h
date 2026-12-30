@@ -24,8 +24,9 @@ namespace clangd {
 /// when getting FileID for source locations stored in preamble (e.g. checking
 /// whether a location is in the main file).
 ///
-/// The cache is keyed by absolute path of file name in cached status, as this
-/// is what preamble stores.
+/// The cache is keyed by canonicalized absolute paths. Both updates and
+/// lookups resolve relative paths against the VFS's working directory (e.g.
+/// when the preamble stores CWD-relative paths under -fpch-base-dir-is-cwd).
 ///
 /// The cache is not thread-safe when updates happen, so the use pattern should
 /// be:
@@ -44,8 +45,10 @@ public:
   void update(const llvm::vfs::FileSystem &FS, llvm::vfs::Status S,
               llvm::StringRef File);
 
-  /// \p Path is a path stored in preamble.
-  std::optional<llvm::vfs::Status> lookup(llvm::StringRef Path) const;
+  /// \p Path is a path stored in preamble (absolute, or relative to \p FS's
+  /// working directory).
+  std::optional<llvm::vfs::Status> lookup(const llvm::vfs::FileSystem &FS,
+                                          llvm::StringRef Path) const;
 
   /// Returns a VFS that collects file status.
   /// Only cache stats for files that exist because
