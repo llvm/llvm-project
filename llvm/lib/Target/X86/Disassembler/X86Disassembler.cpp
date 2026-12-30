@@ -1277,6 +1277,13 @@ static int getInstructionID(struct InternalInstruction *insn,
     attrMask &= ~ATTR_ADSIZE;
   }
 
+  // JMPABS is #UD with a 66, 67, F0, F2 or F3 prefix, or with REX2.W=1.
+  if (insn->rex2ExtensionPrefix[0] == 0xd5 && insn->opcodeType == ONEBYTE &&
+      insn->opcode == 0xA1 &&
+      (insn->hasOpSize || insn->hasAdSize || insn->hasLockPrefix ||
+       insn->repeatPrefix || wFromREX2(insn->rex2ExtensionPrefix[1])))
+    return -1;
+
   // Absolute jump and pushp/popp need special handling
   if (insn->rex2ExtensionPrefix[0] == 0xd5 && insn->opcodeType == ONEBYTE &&
       (insn->opcode == 0xA1 || (insn->opcode & 0xf0) == 0x50))
