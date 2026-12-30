@@ -2855,8 +2855,13 @@ shouldSuppressLikelyFalsePositives(const ExplodedNode *N,
   // the user's fault, we currently don't report them very well, and
   // Note that this will not help for any other data structure libraries, like
   // TR1, Boost, or llvm/ADT.
-  if (Options.ShouldSuppressFromCXXStandardLibrary)
-    return true;
+  if (Options.ShouldSuppressFromCXXStandardLibrary) {
+    const auto *MD = dyn_cast<CXXMethodDecl>(D);
+    const ExprEngine &Eng = BRC.getStateManager().getOwningEngine();
+    // Bugs inside simple classes are usually caused by their callers.
+    if (!MD || !Eng.isSimpleClass(MD->getParent()))
+      return true;
+  }
 
   // If the complete 'std' suppression is not enabled, suppress reports
   // from the 'std' namespace that are known to produce false positives.

@@ -1351,6 +1351,10 @@ static void parseAnalyzerConfigs(AnalyzerOptions &AnOpts,
     }
   }
 
+  for (StringRef Name : llvm::split(AnOpts.RawCXXSimpleClasses, ';'))
+    if (!Name.trim().empty())
+      AnOpts.CXXSimpleClasses.emplace_back(Name.trim());
+
   if (!Diags)
     return;
 

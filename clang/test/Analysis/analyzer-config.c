@@ -18,6 +18,7 @@
 // CHECK-NEXT: c++-container-inlining = false
 // CHECK-NEXT: c++-inlining = destructors
 // CHECK-NEXT: c++-shared_ptr-inlining = false
+// CHECK-NEXT: c++-simple-classes = ::std::span;::std::array;::std::basic_string_view;::std::initializer_list
 // CHECK-NEXT: c++-stdlib-inlining = true
 // CHECK-NEXT: c++-temp-dtor-inlining = true
 // CHECK-NEXT: c++-template-inlining = true

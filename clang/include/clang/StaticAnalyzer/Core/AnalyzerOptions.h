@@ -219,6 +219,9 @@ public:
   /// Vector of checker/package names which will not emit warnings.
   std::vector<std::string> SilencedCheckersAndPackages;
 
+  /// The class names listed in 'c++-simple-classes'.
+  std::vector<std::string> CXXSimpleClasses;
+
   /// A key-value table of use-specified configuration values.
   // TODO: This shouldn't be public.
   ConfigTable Config;
