@@ -79,6 +79,8 @@ struct is_const {
 };
 template <typename T>
 constexpr bool is_const_v = __is_const(T);
+
+template <typename T>
 struct is_trivially_copy_constructible {
     static constexpr bool value = __is_trivially_constructible(T, const T&);
 };
