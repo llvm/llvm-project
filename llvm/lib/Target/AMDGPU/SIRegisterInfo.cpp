@@ -190,7 +190,14 @@ struct SGPRSpillBuilder {
     if (TmpVGPRLive) {
       // We need to inform the scavenger that this index is already in use until
       // we're done with the custom emergency spill.
-      RS->assignRegToScavengingIndex(TmpVGPRIndex, TmpVGPR);
+      if (RS->isScavengingFrameIndex(TmpVGPRIndex)) {
+        RS->assignRegToScavengingIndex(TmpVGPRIndex, TmpVGPR);
+      } else {
+        // Branch relaxation runs after the frame has been laid out and after
+        // wait counts have been inserted, so a live VGPR cannot be saved.
+        emitUnsupportedError(MF.getFunction(), *MI,
+                             "no free SGPR pair or VGPR for a long branch");
+      }
     }
 
     // We may end up recursively calling the scavenger, and don't want to re-use
@@ -275,7 +282,7 @@ struct SGPRSpillBuilder {
     }
 
     // Inform the scavenger where we're releasing our custom scavenged register.
-    if (TmpVGPRLive) {
+    if (TmpVGPRLive && RS->isScavengingFrameIndex(TmpVGPRIndex)) {
       MachineBasicBlock::iterator RestorePt = std::prev(MI);
       RS->assignRegToScavengingIndex(TmpVGPRIndex, TmpVGPR, &*RestorePt);
     }
