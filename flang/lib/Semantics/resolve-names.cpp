@@ -817,6 +817,9 @@ protected:
   // and restorable.
   struct SpecificationPartState {
     std::set<SourceName> forwardRefs;
+    // Statement function dummy names hide host entities throughout this
+    // specification part, including in preceding attribute statements.
+    std::set<SourceName> stmtFunctionDummyNames;
     // Collect equivalence sets and process at end of specification part
     std::vector<const std::list<parser::EquivalenceObject> *> equivalenceSets;
     // Names of all common block objects in the scope
@@ -5324,6 +5327,22 @@ bool SubprogramVisitor::HandleStmtFunction(const parser::StmtFunctionStmt &x) {
   for (const auto &dummyName : std::get<std::list<parser::Name>>(x.t)) {
     ObjectEntityDetails dummyDetails{true};
     if (auto *dummySymbol{FindInScope(currScope().parent(), dummyName)}) {
+      const Scope &containingScope{currScope().parent()};
+      if (dummySymbol->has<HostAssocDetails>() &&
+          (dummySymbol->GetUltimate().has<ObjectEntityDetails>() ||
+              dummySymbol->GetUltimate().has<EntityDetails>()) &&
+          containingScope.importNames().count(dummyName.source) == 0 &&
+          containingScope.GetImportKind() != common::ImportKind::All) {
+        // F2023 19.5.1.4 p2 (11): a statement function dummy name hides
+        // the host entity in the containing scope. VOLATILE or ASYNCHRONOUS
+        // may have created a host-association placeholder before this
+        // statement was seen; keep only attributes specified locally.
+        dummySymbol->attrs() &= Attrs{Attr::VOLATILE, Attr::ASYNCHRONOUS} &
+            ~dummySymbol->implicitAttrs();
+        dummySymbol->implicitAttrs() = Attrs{};
+        dummySymbol->flags() = Symbol::Flags{};
+        dummySymbol->details() = EntityDetails{};
+      }
       if (auto *d{dummySymbol->GetType()}) {
         dummyDetails.set_type(*d);
       }
@@ -6848,6 +6867,9 @@ Symbol &DeclarationVisitor::HandleAttributeStmt(
   if (attr == Attr::ASYNCHRONOUS || attr == Attr::VOLATILE) {
     // these can be set on a symbol that is host-assoc or use-assoc
     if (!symbol &&
+        (specPartState_.stmtFunctionDummyNames.count(name.source) == 0 ||
+            currScope().importNames().count(name.source) > 0 ||
+            currScope().GetImportKind() == common::ImportKind::All) &&
         (currScope().kind() == Scope::Kind::Subprogram ||
             currScope().kind() == Scope::Kind::BlockConstruct ||
             currScope().IsSubmodule())) {
@@ -10916,6 +10938,60 @@ bool ResolveNamesVisitor::Pre(const parser::SpecificationPart &x) {
     if (const auto *spec{
             std::get_if<parser::SpecificationConstruct>(&decl.u)}) {
       PreSpecificationConstruct(*spec);
+    }
+  }
+  // The parser can initially mistake an array element assignment for a
+  // statement function. Do not hide host names for those assignments.
+  std::set<SourceName> arrayNames;
+  auto collectObjectArrays{[&](const std::list<parser::ObjectDecl> &entities) {
+    for (const auto &entity : entities) {
+      if (std::get<std::optional<parser::ArraySpec>>(entity.t)) {
+        arrayNames.insert(std::get<parser::ObjectName>(entity.t).source);
+      }
+    }
+  }};
+  for (const auto &decl : decls) {
+    if (const auto *type{parser::Unwrap<parser::TypeDeclarationStmt>(decl)}) {
+      const auto &[typeSpec, attrs, entities]{type->t};
+      bool arrayAttr{std::any_of(
+          attrs.begin(), attrs.end(), [](const parser::AttrSpec &attr) {
+            return std::holds_alternative<parser::ArraySpec>(attr.u);
+          })};
+      for (const auto &entity : entities) {
+        if (arrayAttr || std::get<std::optional<parser::ArraySpec>>(entity.t)) {
+          arrayNames.insert(std::get<parser::ObjectName>(entity.t).source);
+        }
+      }
+    } else if (const auto *dimension{
+                   parser::Unwrap<parser::DimensionStmt>(decl)}) {
+      for (const auto &entity : dimension->v) {
+        arrayNames.insert(std::get<parser::Name>(entity.t).source);
+      }
+    } else if (const auto *allocatable{
+                   parser::Unwrap<parser::AllocatableStmt>(decl)}) {
+      collectObjectArrays(allocatable->v);
+    } else if (const auto *target{parser::Unwrap<parser::TargetStmt>(decl)}) {
+      collectObjectArrays(target->v);
+    } else if (const auto *pointer{parser::Unwrap<parser::PointerStmt>(decl)}) {
+      for (const auto &entity : pointer->v) {
+        if (std::get<std::optional<parser::DeferredShapeSpecList>>(entity.t)) {
+          arrayNames.insert(std::get<parser::Name>(entity.t).source);
+        }
+      }
+    }
+  }
+  for (const auto &decl : decls) {
+    if (const auto *stmt{parser::Unwrap<parser::StmtFunctionStmt>(decl)}) {
+      const auto &name{std::get<parser::Name>(stmt->t)};
+      const Symbol *symbol{FindInScope(name.source)};
+      if (arrayNames.count(name.source) == 0 &&
+          (!symbol ||
+              (symbol->Rank() == 0 &&
+                  !CouldBeDataPointerValuedFunction(symbol)))) {
+        for (const auto &dummy : std::get<std::list<parser::Name>>(stmt->t)) {
+          specPartState_.stmtFunctionDummyNames.insert(dummy.source);
+        }
+      }
     }
   }
   Walk(decls);
