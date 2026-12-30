@@ -446,6 +446,7 @@
 #include "math/rintf128.h"
 #include "math/rintf16.h"
 #include "math/rintl.h"
+#include "math/rootnf16.h"
 #include "math/round.h"
 #include "math/roundbf16.h"
 #include "math/roundeven.h"

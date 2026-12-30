@@ -157,6 +157,8 @@ binary_operation_one_output(Operation op, InputType x, InputType y,
     return inputX.mul(inputY);
   case Operation::Pow:
     return inputX.pow(inputY);
+  case Operation::Rootn:
+    return inputX.rootn(inputY);
   case Operation::Sub:
     return inputX.sub(inputY);
   default:

@@ -403,6 +403,30 @@ MPFRNumber MPFRNumber::remquo(const MPFRNumber &divisor, int &quotient) {
   return remainder;
 }
 
+MPFRNumber MPFRNumber::rootn(const MPFRNumber &n) {
+  MPFRNumber result(*this);
+  // n always holds an integer, so this conversion is exact.
+  long n_si = mpfr_get_si(n.value, MPFR_RNDN);
+
+#if MPFR_VERSION >= MPFR_VERSION_NUM(4, 2, 0)
+  mpfr_rootn_si(result.value, value, n_si, mpfr_rounding);
+#else
+  // mpfr_rootn_si is not available before MPFR 4.2.
+  if (n_si >= 0) {
+    mpfr_rootn_ui(result.value, value, static_cast<unsigned long>(n_si),
+                  mpfr_rounding);
+  } else {
+    // rootn(x, n) = 1 / rootn(x, -n)
+    MPFRNumber root(0.0, mpfr_precision * 3);
+    mpfr_rootn_ui(root.value, value, 0UL - static_cast<unsigned long>(n_si),
+                  MPFR_RNDN);
+    mpfr_ui_div(result.value, 1, root.value, mpfr_rounding);
+  }
+#endif
+
+  return result;
+}
+
 MPFRNumber MPFRNumber::round() const {
   MPFRNumber result(*this);
   mpfr_round(result.value, value);

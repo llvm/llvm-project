@@ -2391,6 +2391,14 @@ functions:
     return_type: long double
     arguments:
       - type: long double
+  - name: rootnf16
+    standards:
+      - stdc
+    return_type: _Float16
+    arguments:
+      - type: _Float16
+      - type: long long
+    guard: LIBC_TYPES_HAS_FLOAT16
   - name: round
     standards:
       - stdc

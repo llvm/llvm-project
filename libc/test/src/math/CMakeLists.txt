@@ -679,6 +679,17 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  rootnf16_test
+  NEED_MPFR
+  SUITE
+    libc-math-tests
+  SRCS
+    rootnf16_test.cpp
+  DEPENDS
+    libc.src.math.rootnf16
+)
+
+add_fp_unittest(
   round_test
   NEED_MPFR
   SUITE

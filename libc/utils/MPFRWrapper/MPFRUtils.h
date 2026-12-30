@@ -90,6 +90,7 @@ enum class Operation : int {
   Hypot,
   Mul,
   Pow,
+  Rootn,
   Sub,
   EndBinaryOperationsSingleOutput,
 

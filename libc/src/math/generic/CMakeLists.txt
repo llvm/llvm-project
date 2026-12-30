@@ -721,6 +721,16 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  rootnf16
+  SRCS
+    rootnf16.cpp
+  HDRS
+    ../rootnf16.h
+  DEPENDS
+    libc.src.__support.math.rootnf16
+)
+
+add_entrypoint_object(
   round
   SRCS
     round.cpp
