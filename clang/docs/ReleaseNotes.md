@@ -2164,6 +2164,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - `CheckerContext::addTransition` and the node creation functions got more consistent in how they choose the predecessor state and how they report failures, returning null instead of a sink for infeasible states. (#GH218472, #GH218970, #GH234123, #GH241415)
 - About 100 NFC changes simplified and modernized the engine and the checkers. Most notably, the `NodeBuilder` machinery was removed in favor of creating exploded nodes directly, sink and error nodes are now created through `CheckerContext::addSink`, and the bounds checking logic of `security.ArrayBound` became a reusable library. Others reduced header dependencies and adopted the LLVM range helpers.
 
+- `alpha.core.StackAddressAsyncEscape` now also reports `std::async` tasks
+  that refer to a local variable when their `std::future` is returned or stored
+  outside the function without being waited for (CERT EXP61-CPP).
+
 #### Moved checkers
 
 - The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.UseAfterLifetimeEnd`. See the {ref}`documentation <alpha-core-useafterlifetimeend>`. (#GH216739)
