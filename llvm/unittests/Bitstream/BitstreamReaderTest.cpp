@@ -161,6 +161,63 @@ TEST(BitstreamReaderTest, shortRead) {
   }
 }
 
+TEST(BitstreamReaderTest, ReadVBRAndVBR64) {
+  constexpr uint32_t Vals32[] = {0u, 500000u, UINT32_MAX};
+  constexpr uint64_t Vals64[] = {0ull, UINT64_MAX};
+
+  // Cover single-word fast path (PadTail=true), word-boundary spill
+  // (UINT64_MAX is 78 bits in VBR6), and near-EOF fallback (PadTail=false).
+  for (bool PadTail : {true, false}) {
+    for (unsigned BitOffset : {0u, 3u, 7u}) {
+      SmallVector<char, 64> Buf;
+      {
+        BitstreamWriter W(Buf);
+        if (BitOffset)
+          W.Emit(0, BitOffset);
+        for (uint32_t V : Vals32)
+          W.EmitVBR(V, 6);
+        for (uint64_t V : Vals64)
+          W.EmitVBR64(V, 6);
+        if (PadTail) {
+          W.Emit(0, 32);
+          W.Emit(0, 32);
+        }
+        W.FlushToWord();
+      }
+      SimpleBitstreamCursor Cursor(StringRef(Buf.data(), Buf.size()));
+      if (BitOffset) {
+        auto Pad = Cursor.Read(BitOffset);
+        ASSERT_TRUE((bool)Pad);
+      }
+      for (uint32_t V : Vals32) {
+        auto Res = Cursor.ReadVBR(6);
+        ASSERT_TRUE((bool)Res);
+        EXPECT_EQ(V, *Res);
+      }
+      for (uint64_t V : Vals64) {
+        auto Res = Cursor.ReadVBR64(6);
+        ASSERT_TRUE((bool)Res);
+        EXPECT_EQ(V, *Res);
+      }
+    }
+  }
+
+  // Unterminated VBRs must error in both fast (24B) and fallback (short) paths.
+  SmallVector<uint8_t, 24> AllOnes(24, 0xFF);
+  for (size_t Len : {size_t(6), size_t(24)}) {
+    auto Res =
+        SimpleBitstreamCursor(ArrayRef(AllOnes).take_front(Len)).ReadVBR(6);
+    EXPECT_FALSE((bool)Res);
+    consumeError(Res.takeError());
+  }
+  for (size_t Len : {size_t(12), size_t(24)}) {
+    auto Res =
+        SimpleBitstreamCursor(ArrayRef(AllOnes).take_front(Len)).ReadVBR64(6);
+    EXPECT_FALSE((bool)Res);
+    consumeError(Res.takeError());
+  }
+}
+
 static_assert(std::is_trivially_copyable_v<BitCodeAbbrevOp>,
               "trivially copyable");
 
