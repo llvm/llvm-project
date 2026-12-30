@@ -8,9 +8,10 @@
 ## symbol is non-preemptable. The addend of R_PPC_PLTREL24 should be ignored.
 
 # CHECK:      [[#%x,ADDR:]] <_start>:
-# CHECK-NEXT:   b 0x[[#%x,ADDR+12]]
-# CHECK-NEXT:   b 0x[[#%x,ADDR+12]]
-# CHECK-NEXT:   b 0x[[#%x,ADDR+12]]
+# CHECK-NEXT:   b 0x[[#%x,ADDR+16]]
+# CHECK-NEXT:   b 0x[[#%x,ADDR+16]]
+# CHECK-NEXT:   b 0x[[#%x,ADDR+16]]
+# CHECK-NEXT:   b 0x[[#%x,ADDR+16]]
 # CHECK-EMPTY:
 # CHECK-NEXT: <foo>:
 
@@ -18,4 +19,5 @@
 _start:
   b foo  # R_PPC_REL24
   b foo@plt  # R_PPC_PLTREL24
-  b foo+32768@plt  #_PPC_PLTREL24 with addend
+  b foo+32768@plt  # R_PPC_PLTREL24 with addend
+  b foo+32772@plt  # R_PPC_PLTREL24 with addend adjusted by -r

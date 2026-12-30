@@ -341,9 +341,10 @@ void PPC::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
         sym.setFlags(NEEDS_PLT);
         sec.addReloc({RE_PPC32_PLTREL, type, offset, addend, &sym});
       } else {
-        // The 0x8000 bit of r_addend selects call stub type; mask it for direct
-        // calls.
-        addend &= ~0x8000;
+        // The addend selects the call stub type. It is usually 0 or 0x8000, but
+        // -r adds the offset of .got2 to 0x8000. Ignore it for direct calls,
+        // except for the offset of a section symbol.
+        addend = sym.isSection() ? addend & ~0x8000 : 0;
         rs.processAux(R_PC, type, offset, sym, addend);
       }
       continue;
