@@ -745,15 +745,18 @@ def ACCOffloadRegistration
     runtime:
 
     - The GPU module gets the `#acc.offload_packager` offloading handler, so
-      that the LLVM IR translation embeds its binary in the host object.
+      that the LLVM IR translation embeds its binary in the host object. Any
+      other offloading handler is replaced.
     - Each kernel of the module gets a host function of the same name with
       the `acc.offload_entry` attribute. The kernel launch passes the address
       of that function to the runtime, and the LLVM IR translation registers
       it as the offloading entry of the kernel.
 
-    A GPU module that already has an offloading handler keeps it.
+    The offload runtime is initialized from an embedded device image. If no
+    GPU module has the `#acc.offload_packager` handler, the default OpenACC GPU
+    module gets it, and is created empty if it does not exist.
   }];
-  let dependentDialects = ["mlir::LLVM::LLVMDialect"];
+  let dependentDialects = ["mlir::gpu::GPUDialect", "mlir::LLVM::LLVMDialect"];
 }
 
 #endif // MLIR_DIALECT_OPENACC_TRANSFORMS_PASSES

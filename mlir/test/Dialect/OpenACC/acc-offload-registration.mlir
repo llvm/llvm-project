@@ -41,6 +41,63 @@ module attributes {gpu.container_module} {
 
 // -----
 
+// Another offloading handler on a GPU module launched from an
+// acc.kernel_environment is replaced by the offload packager.
+
+// CHECK-LABEL: module attributes {gpu.container_module}
+// CHECK: gpu.module @acc_gpu_module<#acc.offload_packager>
+// CHECK: llvm.func internal @baz_acc_kernel() attributes {acc.offload_entry}
+module attributes {gpu.container_module} {
+  func.func @baz() {
+    %c1 = arith.constant 1 : index
+    acc.kernel_environment {
+      gpu.launch_func @acc_gpu_module::@baz_acc_kernel
+          blocks in (%c1, %c1, %c1) threads in (%c1, %c1, %c1)
+    }
+    return
+  }
+  gpu.module @acc_gpu_module <#gpu.select_object<0>> {
+    gpu.func @baz_acc_kernel() kernel {
+      gpu.return
+    }
+  }
+}
+
+// -----
+
+// Without an OpenACC kernel launch, an existing default GPU module gets the
+// offload packager.
+
+// CHECK-LABEL: module
+// CHECK: gpu.module @acc_gpu_module<#acc.offload_packager> {
+// CHECK-NEXT: gpu.func @routine()
+// CHECK-NOT: acc.offload_entry
+module {
+  gpu.module @acc_gpu_module {
+    gpu.func @routine() {
+      gpu.return
+    }
+  }
+}
+
+// -----
+
+// Without any GPU module, an empty default GPU module with the offload packager
+// is created.
+
+// CHECK-LABEL: module attributes {gpu.container_module}
+// CHECK: func.func @host()
+// CHECK: gpu.module @acc_gpu_module<#acc.offload_packager> {
+// CHECK-NEXT: }
+// CHECK-NOT: acc.offload_entry
+module {
+  func.func @host() {
+    return
+  }
+}
+
+// -----
+
 // A host symbol that has the name of a kernel is an error.
 
 module attributes {gpu.container_module} {

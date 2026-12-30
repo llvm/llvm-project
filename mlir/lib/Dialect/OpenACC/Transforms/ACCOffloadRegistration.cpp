@@ -14,6 +14,10 @@
 // function to the runtime, and the LLVM IR translation turns the attribute into
 // the offloading entry that maps that address to the device kernel.
 //
+// The offload runtime is initialized from an embedded device image, so if no
+// GPU module has the offload packager, the default OpenACC GPU module gets it,
+// created empty if needed.
+//
 //===----------------------------------------------------------------------===//
 
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h"
@@ -21,6 +25,7 @@
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
 #include "mlir/Dialect/LLVMIR/LLVMDialect.h"
 #include "mlir/Dialect/OpenACC/OpenACC.h"
+#include "mlir/Dialect/OpenACC/OpenACCUtilsGPU.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/SymbolTable.h"
@@ -58,8 +63,7 @@ public:
         LLVM::LLVMFunctionType::get(LLVM::LLVMVoidType::get(context), {});
     OpBuilder builder(context);
     for (gpu::GPUModuleOp gpuModule : gpuModules) {
-      if (!gpuModule.getOffloadingHandlerAttr())
-        gpuModule.setOffloadingHandlerAttr(handler);
+      gpuModule.setOffloadingHandlerAttr(handler);
 
       for (auto kernel : gpuModule.getOps<gpu::GPUFuncOp>()) {
         if (!kernel.isKernel())
@@ -81,6 +85,21 @@ public:
         symbolTable.insert(stub);
       }
     }
+
+    if (llvm::any_of(module.getOps<gpu::GPUModuleOp>(),
+                     [](gpu::GPUModuleOp gpuModule) {
+                       return isa_and_nonnull<acc::OffloadPackagerAttr>(
+                           gpuModule.getOffloadingHandlerAttr());
+                     }))
+      return;
+
+    std::optional<gpu::GPUModuleOp> gpuModule =
+        acc::getOrCreateGPUModule(module);
+    if (!gpuModule) {
+      module.emitError("failed to create GPU module");
+      return signalPassFailure();
+    }
+    gpuModule->setOffloadingHandlerAttr(handler);
   }
 };
 } // namespace
