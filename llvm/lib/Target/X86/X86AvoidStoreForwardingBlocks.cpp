@@ -37,6 +37,7 @@
 #include "X86InstrInfo.h"
 #include "X86Subtarget.h"
 #include "llvm/Analysis/AliasAnalysis.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -108,6 +109,10 @@ public:
     MachineFunctionPass::getAnalysisUsage(AU);
     AU.addRequired<AAResultsWrapperPass>();
     AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 };
 
@@ -617,7 +622,6 @@ bool X86AvoidSFBImpl::runOnMachineFunction(MachineFunction &MF) {
     return false;
 
   MRI = &MF.getRegInfo();
-  assert(MRI->isSSA() && "Expected MIR to be in SSA form");
   TII = MF.getSubtarget<X86Subtarget>().getInstrInfo();
   TRI = MF.getSubtarget<X86Subtarget>().getRegisterInfo();
   LLVM_DEBUG(dbgs() << "Start X86AvoidStoreForwardBlocks\n";);
@@ -687,6 +691,7 @@ bool X86AvoidSFBLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86AvoidStoreForwardingBlocksPass::run(MachineFunction &MF,
                                        MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   AliasAnalysis *AA =
       &MFAM.getResult<FunctionAnalysisManagerMachineFunctionProxy>(MF)
            .getManager()

@@ -80,20 +80,17 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMCodeGen
       LLVMCore
       LLVMCoroutines
-      LLVMDebugInfoCodeView
       LLVMDebugInfoLogicalView
       LLVMFrontendOpenMP
       LLVMGlobalISel
       LLVMHexagonAsmParser
       LLVMHexagonCodeGen
       LLVMHexagonDesc
-      LLVMInstCombine
       LLVMInstrumentation
       LLVMInterpreter
       LLVMJITLink
       LLVMLTO
       LLVMMCJIT
-      LLVMMipsCodeGen
       LLVMObjCARCOpts
       LLVMObject
       LLVMOrcDebugging
@@ -106,15 +103,10 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMProfileData
       LLVMRISCVCodeGen
       LLVMRemarks
-      LLVMSPIRVCodeGen
-      LLVMScalarOpts
       LLVMSelectionDAG
       LLVMTarget
       LLVMTransformUtils
-      LLVMVectorize
-      LLVMWebAssemblyCodeGen
       LLVMX86CodeGen
-      LLVMipo
       )
     if (TARGET ${lib})
       target_compile_options(${lib} PRIVATE -Wno-global-constructors)
