@@ -181,21 +181,43 @@ public:
   LLVM_ABI Expected<word_t> readSlow(unsigned NumBits);
 
   Expected<uint32_t> ReadVBR(const unsigned NumBits) {
-    Expected<unsigned> MaybeRead = Read(NumBits);
-    if (!MaybeRead)
-      return MaybeRead;
-    uint32_t Piece = MaybeRead.get();
-
     assert(NumBits <= 32 && NumBits >= 1 && "Invalid NumBits value");
     const uint32_t MaskBitOrder = (NumBits - 1);
     const uint32_t Mask = 1UL << MaskBitOrder;
 
-    if ((Piece & Mask) == 0)
-      return Piece;
-
     uint32_t Result = 0;
     unsigned NextBit = 0;
+
+    // Fast path: decode as many chunks as the word loadable at the current
+    // byte holds, with a single load and no per-chunk bounds checks.
+    if (BitNo < WordLoadEnd) {
+      const unsigned Avail = BitsInWord - (BitNo % 8);
+      const word_t Word = loadWordAtBit();
+      const word_t ChunkMask = ~word_t(0) >> (BitsInWord - NumBits);
+      unsigned Consumed = 0;
+      while (Consumed + NumBits <= Avail) {
+        uint32_t Piece = (Word >> Consumed) & ChunkMask;
+        Consumed += NumBits;
+        Result |= (Piece & (Mask - 1)) << NextBit;
+        if ((Piece & Mask) == 0) {
+          BitNo += Consumed;
+          return Result;
+        }
+        NextBit += NumBits - 1;
+        if (NextBit >= 32) {
+          BitNo += Consumed;
+          return createStringError(std::errc::illegal_byte_sequence,
+                                   "Unterminated VBR");
+        }
+      }
+      BitNo += Consumed;
+    }
+
     while (true) {
+      Expected<unsigned> MaybeRead = Read(NumBits);
+      if (!MaybeRead)
+        return MaybeRead;
+      uint32_t Piece = MaybeRead.get();
       Result |= (Piece & (Mask - 1)) << NextBit;
 
       if ((Piece & Mask) == 0)
@@ -205,31 +227,50 @@ public:
       if (NextBit >= 32)
         return createStringError(std::errc::illegal_byte_sequence,
                                  "Unterminated VBR");
-
-      MaybeRead = Read(NumBits);
-      if (!MaybeRead)
-        return MaybeRead;
-      Piece = MaybeRead.get();
     }
   }
 
   // Read a VBR that may have a value up to 64-bits in size. The chunk size of
   // the VBR must still be <= 32 bits though.
   Expected<uint64_t> ReadVBR64(const unsigned NumBits) {
-    Expected<uint64_t> MaybeRead = Read(NumBits);
-    if (!MaybeRead)
-      return MaybeRead;
-    uint32_t Piece = MaybeRead.get();
     assert(NumBits <= 32 && NumBits >= 1 && "Invalid NumBits value");
     const uint32_t MaskBitOrder = (NumBits - 1);
     const uint32_t Mask = 1UL << MaskBitOrder;
 
-    if ((Piece & Mask) == 0)
-      return uint64_t(Piece);
-
     uint64_t Result = 0;
     unsigned NextBit = 0;
+
+    // Fast path: decode as many chunks as the word loadable at the current
+    // byte holds, with a single load and no per-chunk bounds checks. Most
+    // VBRs (small record values, VBR6 operands) complete here.
+    if (BitNo < WordLoadEnd) {
+      const unsigned Avail = BitsInWord - (BitNo % 8);
+      const word_t Word = loadWordAtBit();
+      const word_t ChunkMask = ~word_t(0) >> (BitsInWord - NumBits);
+      unsigned Consumed = 0;
+      while (Consumed + NumBits <= Avail) {
+        uint32_t Piece = (Word >> Consumed) & ChunkMask;
+        Consumed += NumBits;
+        Result |= uint64_t(Piece & (Mask - 1)) << NextBit;
+        if ((Piece & Mask) == 0) {
+          BitNo += Consumed;
+          return Result;
+        }
+        NextBit += NumBits - 1;
+        if (NextBit >= 64) {
+          BitNo += Consumed;
+          return createStringError(std::errc::illegal_byte_sequence,
+                                   "Unterminated VBR");
+        }
+      }
+      BitNo += Consumed;
+    }
+
     while (true) {
+      Expected<uint64_t> MaybeRead = Read(NumBits);
+      if (!MaybeRead)
+        return MaybeRead;
+      uint32_t Piece = MaybeRead.get();
       Result |= uint64_t(Piece & (Mask - 1)) << NextBit;
 
       if ((Piece & Mask) == 0)
@@ -239,11 +280,6 @@ public:
       if (NextBit >= 64)
         return createStringError(std::errc::illegal_byte_sequence,
                                  "Unterminated VBR");
-
-      MaybeRead = Read(NumBits);
-      if (!MaybeRead)
-        return MaybeRead;
-      Piece = MaybeRead.get();
     }
   }
 
