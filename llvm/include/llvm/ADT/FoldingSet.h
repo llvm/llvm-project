@@ -388,8 +388,33 @@ public:
   /// Remove all nodes from the folding set.
   LLVM_ABI void clear();
 
+  /// Remove all nodes. \p Nodes must contain every node in the set. Faster
+  /// than clear() when the set is sparse.
+  template <typename RangeT> void clear(RangeT &&Nodes) {
+    incrementEpoch();
+    unsigned Mask = NumBuckets - 1;
+    [[maybe_unused]] unsigned Cleared = 0;
+    for (const FoldingSetNode &N : Nodes) {
+      uint32_t Hash = N.getFoldingSetHash();
+      if (Hash == FoldingSetNodeIDRef::NotAHash)
+        continue;
+
+      // Everything is being removed, so zero the whole probe chain.
+      for (unsigned I = Hash & Mask; Buckets[I]; I = (I + 1) & Mask) {
+        Buckets[I] = nullptr;
+        ++Cleared;
+      }
+    }
+
+    assert(Cleared == NumNodes && "Nodes is missing a node in the set");
+    NumNodes = 0;
+  }
+
   /// Returns the number of nodes in the folding set.
   unsigned size() const { return NumNodes; }
+
+  /// Returns the number of buckets.
+  unsigned capacity() const { return NumBuckets; }
 
   /// Returns true if there are no nodes in the folding set.
   [[nodiscard]] bool empty() const { return NumNodes == 0; }

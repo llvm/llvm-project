@@ -12,6 +12,7 @@
 
 #include "llvm/ADT/FoldingSet.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/iterator.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include <map>
@@ -259,6 +260,56 @@ TEST(FoldingSetTest, ClearOnNonEmpty) {
   Trivial.clear();
   EXPECT_TRUE(Trivial.empty());
 }
+
+TEST(FoldingSetTest, ClearRange) {
+  FoldingSet<TrivialPair> Set;
+  std::vector<std::unique_ptr<TrivialPair>> Nodes;
+  for (unsigned I = 0; I != 1000; ++I)
+    Nodes.push_back(std::make_unique<TrivialPair>(I, I));
+
+  auto Contains = [&](TrivialPair *N) {
+    FoldingSetNodeID ID;
+    N->Profile(ID);
+    FoldingSetInsertToken Token;
+    return Set.lookup(ID, Token) == N;
+  };
+
+  for (auto &N : Nodes)
+    Set.insert(N.get());
+
+  unsigned Capacity = Set.capacity();
+  Set.clear(make_pointee_range(Nodes));
+  EXPECT_TRUE(Set.empty());
+  EXPECT_EQ(Capacity, Set.capacity());
+  EXPECT_EQ(Set.begin(), Set.end());
+
+  // The range may include nodes that were erased, or that have stale hashes
+  // from before the last clear.
+  for (unsigned I = 0; I != 10; ++I)
+    Set.insert(Nodes[I].get());
+
+  EXPECT_TRUE(Set.erase(Nodes[5].get()));
+  Set.clear(make_pointee_range(ArrayRef(Nodes).take_front(20)));
+  EXPECT_TRUE(Set.empty());
+  EXPECT_EQ(Set.begin(), Set.end());
+
+  for (auto &N : Nodes)
+    Set.insert(N.get());
+
+  EXPECT_EQ(Capacity, Set.capacity());
+  for (auto &N : Nodes)
+    EXPECT_TRUE(Contains(N.get()));
+}
+
+#if GTEST_HAS_DEATH_TEST && !defined(NDEBUG)
+TEST(FoldingSetDeathTest, ClearRangeMissingNode) {
+  FoldingSet<TrivialPair> Set;
+  TrivialPair A(0, 0), B(1, 1);
+  Set.insert(&A);
+  EXPECT_DEATH(Set.clear(ArrayRef<TrivialPair>(B)),
+               "Nodes is missing a node in the set");
+}
+#endif
 
 // 48 is the most the default 64 buckets hold; 49 is one past it.
 TEST(FoldingSetTest, Reserve) {
