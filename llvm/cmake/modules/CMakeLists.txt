@@ -40,6 +40,11 @@ if(vt_gen IN_LIST LLVM_COMMON_DEPENDS)
   list(REMOVE_ITEM LLVM_COMMON_DEPENDS vt_gen)
 endif()
 
+# Preserve literal lit arguments when consumers parse the generated CMake file.
+string(REPLACE "\\" "\\\\" LLVM_CONFIG_LIT_ARGS "${LLVM_LIT_ARGS}")
+string(REPLACE "\"" "\\\"" LLVM_CONFIG_LIT_ARGS "${LLVM_CONFIG_LIT_ARGS}")
+string(REPLACE "$" "\\$" LLVM_CONFIG_LIT_ARGS "${LLVM_CONFIG_LIT_ARGS}")
+
 #
 # Generate LLVMConfig.cmake for the build tree.
 #
