@@ -6,8 +6,9 @@
 //
 //===----------------------------------------------------------------------===//
 
+// REQUIRES: std-at-least-c++20
+// UNSUPPORTED: no-exceptions
 // REQUIRES: can-test-hardening-assertions-fast
-// UNSUPPORTED: c++03, c++11, c++14, c++17, no-exceptions
 
 #include <iterator>
 #include <cassert>
