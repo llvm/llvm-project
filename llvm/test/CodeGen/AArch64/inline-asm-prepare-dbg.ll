@@ -104,6 +104,59 @@ join:
   ret i32 %r6, !dbg !16
 }
 
+; Here %m, which two indirect targets reach, has a use of its own. Its PHI of
+; the two landingpads is the value of the debug record in %m and of the PHI in
+; %v, which reads %r6 at the end of %m.
+define i32 @test_dbg_at_join_after_other_dest(i1 %z) !dbg !17 {
+; CHECK-LABEL: define i32 @test_dbg_at_join_after_other_dest(
+; CHECK-SAME: i1 [[Z:%.*]]) !dbg [[DBG16:![0-9]+]] {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br i1 [[Z]], label %[[W:.*]], label %[[V:.*]]
+; CHECK:       [[W]]:
+; CHECK-NEXT:    [[R6:%.*]] = callbr i32 asm "", "=r,!i,!i,!i"()
+; CHECK-NEXT:            to label %[[X:.*]] [label %[[A:.*]], label %[[B:.*]], label %[[C:.*]]], !dbg [[DBG17:![0-9]+]]
+; CHECK:       [[A]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[R6]]), !dbg [[DBG17]]
+; CHECK-NEXT:    ret i32 1, !dbg [[DBG17]]
+; CHECK:       [[B]]:
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[R6]]), !dbg [[DBG17]]
+; CHECK-NEXT:    br label %[[M:.*]], !dbg [[DBG17]]
+; CHECK:       [[C]]:
+; CHECK-NEXT:    [[TMP2:%.*]] = call i32 @llvm.callbr.landingpad.i32(i32 [[R6]]), !dbg [[DBG17]]
+; CHECK-NEXT:    br label %[[M]], !dbg [[DBG17]]
+; CHECK:       [[M]]:
+; CHECK-NEXT:    [[R61:%.*]] = phi i32 [ [[TMP2]], %[[C]] ], [ [[TMP1]], %[[B]] ]
+; CHECK-NEXT:      #dbg_value(i32 [[R61]], [[META18:![0-9]+]], !DIExpression(), [[DBG17]])
+; CHECK-NEXT:    call void @use(i32 [[R61]]), !dbg [[DBG17]]
+; CHECK-NEXT:    br label %[[V]], !dbg [[DBG17]]
+; CHECK:       [[X]]:
+; CHECK-NEXT:    ret i32 42, !dbg [[DBG17]]
+; CHECK:       [[V]]:
+; CHECK-NEXT:    [[RET:%.*]] = phi i32 [ [[R61]], %[[M]] ], [ 7, %[[ENTRY]] ]
+; CHECK-NEXT:    ret i32 [[RET]], !dbg [[DBG17]]
+;
+entry:
+  br i1 %z, label %w, label %v
+w:
+  %r6 = callbr i32 asm "", "=r,!i,!i,!i"()
+  to label %x [label %a, label %b, label %c], !dbg !19
+a:
+  ret i32 1, !dbg !19
+b:
+  br label %m, !dbg !19
+c:
+  br label %m, !dbg !19
+m:
+    #dbg_value(i32 %r6, !18, !DIExpression(), !19)
+  call void @use(i32 %r6), !dbg !19
+  br label %v, !dbg !19
+x:
+  ret i32 42, !dbg !19
+v:
+  %ret = phi i32 [ %r6, %m ], [ 7, %entry ]
+  ret i32 %ret, !dbg !19
+}
+
 !llvm.dbg.cu = !{!0}
 !llvm.module.flags = !{!3, !4}
 
@@ -123,6 +176,9 @@ join:
 !14 = distinct !DISubprogram(name: "test_dbg_at_join_with_use", scope: !1, file: !1, line: 3, type: !6, scopeLine: 3, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0)
 !15 = !DILocalVariable(name: "r", scope: !14, file: !1, line: 3, type: !10)
 !16 = !DILocation(line: 3, column: 1, scope: !14)
+!17 = distinct !DISubprogram(name: "test_dbg_at_join_after_other_dest", scope: !1, file: !1, line: 4, type: !6, scopeLine: 4, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0)
+!18 = !DILocalVariable(name: "r", scope: !17, file: !1, line: 4, type: !10)
+!19 = !DILocation(line: 4, column: 1, scope: !17)
 ;.
 ; CHECK: [[META0:![0-9]+]] = distinct !DICompileUnit(language: DW_LANG_C99, file: [[META1:![0-9]+]], producer: "clang", isOptimized: true, runtimeVersion: 0, emissionKind: FullDebug)
 ; CHECK: [[META1]] = !DIFile(filename: "{{.*}}t.c", directory: {{.*}})
@@ -138,4 +194,7 @@ join:
 ; CHECK: [[DBG13]] = distinct !DISubprogram(name: "test_dbg_at_join_with_use", scope: [[META1]], file: [[META1]], line: 3, type: [[META5]], scopeLine: 3, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: [[META0]])
 ; CHECK: [[DBG14]] = !DILocation(line: 3, column: 1, scope: [[DBG13]])
 ; CHECK: [[META15]] = !DILocalVariable(name: "r", scope: [[DBG13]], file: [[META1]], line: 3, type: [[META9]])
+; CHECK: [[DBG16]] = distinct !DISubprogram(name: "test_dbg_at_join_after_other_dest", scope: [[META1]], file: [[META1]], line: 4, type: [[META5]], scopeLine: 4, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: [[META0]])
+; CHECK: [[DBG17]] = !DILocation(line: 4, column: 1, scope: [[DBG16]])
+; CHECK: [[META18]] = !DILocalVariable(name: "r", scope: [[DBG16]], file: [[META1]], line: 4, type: [[META9]])
 ;.
