@@ -1,5 +1,5 @@
-// RUN: llvm-tblgen -gen-macro-fusion-pred -I %p/../../include %s | FileCheck --check-prefix=CHECK-PREDICATOR %s
-// RUN: llvm-tblgen -gen-subtarget -I %p/../../include %s | FileCheck --check-prefix=CHECK-SUBTARGET %s
+// RUN: llvm-tblgen -gen-macro-fusion-pred -I %llvm_include %s | FileCheck --check-prefix=CHECK-PREDICATOR %s
+// RUN: llvm-tblgen -gen-subtarget -I %llvm_include %s | FileCheck --check-prefix=CHECK-SUBTARGET %s
 
 // Check FusionFor and SimpleFusionFor. They are named after the feature and
 // sorted with the other fusions.

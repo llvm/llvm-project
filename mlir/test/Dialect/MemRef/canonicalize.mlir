@@ -1612,6 +1612,22 @@ func.func @fold_const_splat_global() -> memref<32xf32> {
 
 // -----
 
+// Ensure GlobalOp::getConstantInitValue doesn't crash on a definition of an
+// uninitialized global constant. This function is called by LoadOp::fold.
+
+// CHECK-LABEL: func @no_fold_load_uninit_const_global
+// CHECK-NEXT:    %[[G:.*]] = memref.get_global @uninitialized_constant : memref<f32>
+// CHECK-NEXT:    %[[L:.*]] = memref.load %[[G]][] : memref<f32>
+// CHECK-NEXT:    return %[[L]] : f32
+memref.global "private" constant @uninitialized_constant : memref<f32> = uninitialized
+func.func @no_fold_load_uninit_const_global() -> f32 {
+  %0 = memref.get_global @uninitialized_constant : memref<f32>
+  %1 = memref.load %0[] : memref<f32>
+  return %1 : f32
+}
+
+// -----
+
 // CHECK-LABEL: func @fold_trivial_memory_space_cast(
 //  CHECK-SAME:     %[[arg:.*]]: memref<?xf32>
 //       CHECK:   return %[[arg]]
