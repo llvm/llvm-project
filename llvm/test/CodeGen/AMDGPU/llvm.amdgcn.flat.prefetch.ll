@@ -210,6 +210,50 @@ entry:
   ret void
 }
 
+define amdgpu_ps void @flat_prefetch_th7(ptr %ptr) {
+; GCN-LABEL: flat_prefetch_th7:
+; GCN:       ; %bb.0: ; %entry
+; GCN-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GCN-NEXT:    s_mov_b64 s[64:65], 0
+; GCN-NEXT:    v_nop
+; GCN-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GCN-NEXT:    flat_prefetch_b8 v[0:1] th:0x7
+; GCN-NEXT:    s_endpgm
+;
+; GFX1260-LABEL: flat_prefetch_th7:
+; GFX1260:       ; %bb.0: ; %entry
+; GFX1260-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1260-NEXT:    v_nop
+; GFX1260-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1260-NEXT:    flat_prefetch_b8 v[0:1] th:TH_PREFETCH_HT_NONSPEC_512B
+; GFX1260-NEXT:    s_endpgm
+entry:
+  tail call void @llvm.amdgcn.flat.prefetch(ptr %ptr, i32 7)
+  ret void
+}
+
+define amdgpu_ps void @flat_prefetch_sys_th7(ptr %ptr) {
+; GCN-LABEL: flat_prefetch_sys_th7:
+; GCN:       ; %bb.0: ; %entry
+; GCN-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
+; GCN-NEXT:    s_mov_b64 s[64:65], 0
+; GCN-NEXT:    v_nop
+; GCN-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GCN-NEXT:    flat_prefetch_b8 v[0:1] th:0x7 scope:SCOPE_SYS
+; GCN-NEXT:    s_endpgm
+;
+; GFX1260-LABEL: flat_prefetch_sys_th7:
+; GFX1260:       ; %bb.0: ; %entry
+; GFX1260-NEXT:    s_mov_b64 s[64:65], 0
+; GFX1260-NEXT:    v_nop
+; GFX1260-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1260-NEXT:    flat_prefetch_b8 v[0:1] th:TH_PREFETCH_HT_NONSPEC_512B scope:SCOPE_SYS
+; GFX1260-NEXT:    s_endpgm
+entry:
+  tail call void @llvm.amdgcn.flat.prefetch(ptr %ptr, i32 31)
+  ret void
+}
+
 define amdgpu_ps float @flat_prefetch_and_load_b32_idxprom(ptr align 4 inreg %p, i32 %idx) {
 ; GCN-LABEL: flat_prefetch_and_load_b32_idxprom:
 ; GCN:       ; %bb.0: ; %entry

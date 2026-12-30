@@ -30,9 +30,25 @@ namespace orc_rt {
 ///
 /// shutdown() stops new dispatches (subsequent tasks are discarded), waits for
 /// the workers to drain any pending tasks, and joins them. It must not be
-/// called from one of the dispatcher's own worker threads. shutdown() must have
-/// been called before the dispatcher is destroyed (asserted). Session
-/// guarantees this for its dispatcher.
+/// called from one of the pool's own threads (workers or compensation threads;
+/// asserted). shutdown() must have been called before the dispatcher is
+/// destroyed (asserted). Session guarantees this for its dispatcher.
+///
+/// When callAsyncAndBlockCurrentThread is called from one of the pool's own
+/// threads and the result is not yet ready, the dispatcher spawns a
+/// compensation thread to take that thread's place until the result is ready. A
+/// compensation thread checks for readiness before taking each task, so it does
+/// not take new tasks once the result is ready. If the result becomes ready
+/// while the compensation thread is waiting for work, the thread lingers until
+/// it is next woken (by a dispatch or by shutdown), then exits. Calls from
+/// threads outside the pool spawn nothing, since blocking them does not reduce
+/// the pool's capacity.
+///
+/// Each exiting compensation thread joins the previous one to exit, and
+/// shutdown() joins the last one, so every compensation thread is joined
+/// exactly once. Exited threads are reclaimed as later ones exit: only the most
+/// recently exited one can remain unjoined until shutdown(), which returns only
+/// once all compensation threads have exited.
 class ThreadPoolTaskDispatcher : public TaskDispatcher {
 public:
   ThreadPoolTaskDispatcher(size_t NumThreads);
@@ -54,7 +70,17 @@ public:
   void shutdown() override;
 
 private:
-  void workerLoop();
+  /// Wait for a task and return it. Returns a null task, without taking a
+  /// task, if StopWaiting returns true (checked under M, so it must be cheap
+  /// and non-blocking), or if shutdown has been called and Pending is empty.
+  template <typename StopWaitingFn>
+  Task takeNextTask(StopWaitingFn &&StopWaiting) noexcept;
+
+  void ensureProgressUntil(
+      move_only_function<bool() const noexcept> Ready) noexcept override;
+  void workerLoop() noexcept;
+  void compensationLoop(const move_only_function<bool() const noexcept> &Ready,
+                        std::thread &Self) noexcept;
 
   std::vector<std::thread> Workers;
 
@@ -64,6 +90,17 @@ private:
   /// once they've drained Pending.
   bool Stop = false;
   std::vector<Task> Pending;
+
+  /// Number of live compensation threads. Incremented by ensureProgressUntil
+  /// before spawning; decremented by each compensation thread as it exits.
+  /// shutdown waits (on CV) for this to reach zero.
+  size_t NumCompensationThreads = 0;
+
+  /// The most recently exited compensation thread, not yet joined. Each
+  /// exiting compensation thread moves its own handle in here (under M) and
+  /// joins the thread it displaced; shutdown joins the final occupant. Whoever
+  /// takes a thread out of this slot is responsible for joining it.
+  std::thread LastExited;
 };
 
 } // namespace orc_rt

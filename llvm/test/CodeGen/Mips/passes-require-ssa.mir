@@ -1,0 +1,14 @@
+# REQUIRES: asserts
+# RUN: not llc -mtriple=mips -passes=mips-optimize-pic-call -filetype=null %s 2>&1 | FileCheck %s
+
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function not_ssa.
+# CHECK-NEXT: Required properties: IsSSA
+# CHECK-NEXT: Current properties: NoPHIs, TracksLiveness{{$}}
+---
+name:            not_ssa
+body:             |
+  bb.0:
+    liveins: $r4
+    %0:gpr32 = COPY $r4
+    %0:gpr32 = COPY $r4
+...

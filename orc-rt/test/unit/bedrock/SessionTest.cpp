@@ -424,6 +424,12 @@ TEST(SessionTest, DispatcherShutdownAfterServiceShutdown) {
     void shutdown() override { ShutdownOpIdxs.push_back(OpIdx++); }
 
   private:
+    void ensureProgressUntil(
+        move_only_function<bool() const noexcept> Ready) noexcept override {
+      EXPECT_TRUE(Ready())
+          << "Result should always be ready for RecordingDispatcher";
+    }
+
     std::vector<size_t> &ShutdownOpIdxs;
     size_t &OpIdx;
   };

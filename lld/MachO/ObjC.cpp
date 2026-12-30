@@ -17,6 +17,7 @@
 
 #include "lld/Common/ErrorHandler.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/Bitcode/BitcodeReader.h"
 #include "llvm/Support/TimeProfiler.h"
 
@@ -457,6 +458,8 @@ private:
   bool collectCategoryWriterInfoFromCategory(const InfoInputCategory &catInfo);
   bool parseCatInfoToExtInfo(const InfoInputCategory &catInfo,
                              ClassExtensionInfo &extInfo);
+  bool parseCategoriesToExtInfo(ArrayRef<InfoInputCategory> categories,
+                                ClassExtensionInfo &extInfo);
 
   void parseProtocolListInfo(const ConcatInputSection *isec, uint32_t secOffset,
                              PointerListInfo &ptrList);
@@ -812,30 +815,8 @@ bool ObjcCategoryMerger::parsePointerListInfo(const ConcatInputSection *isec,
   return true;
 }
 
-// Here we parse all the information of an input category (catInfo) and
-// append the parsed info into the structure which will contain all the
-// information about how a class is extended (extInfo)
 bool ObjcCategoryMerger::parseCatInfoToExtInfo(const InfoInputCategory &catInfo,
                                                ClassExtensionInfo &extInfo) {
-  const Relocation *catNameReloc =
-      catInfo.catBodyIsec->getRelocAt(catLayout.nameOffset);
-
-  // Parse name
-  assert(catNameReloc && "Category does not have a reloc at 'nameOffset'");
-
-  // is this the first category we are parsing?
-  if (extInfo.mergedContainerName.empty())
-    extInfo.objFileForMergeData =
-        dyn_cast_or_null<ObjFile>(catInfo.catBodyIsec->getFile());
-  else
-    extInfo.mergedContainerName += "|";
-
-  assert(extInfo.objFileForMergeData &&
-         "Expected to already have valid objextInfo.objFileForMergeData");
-
-  StringRef catName = catNameReloc->getReferentString();
-  extInfo.mergedContainerName += catName.str();
-
   // Parse base class
   if (!extInfo.baseClass) {
     auto [classSym, classAddend] = tryGetSymbolReferenceAtIsecOffset(
@@ -872,6 +853,35 @@ bool ObjcCategoryMerger::parseCatInfoToExtInfo(const InfoInputCategory &catInfo,
                             extInfo.classProps))
     return false;
 
+  return true;
+}
+
+// When two categories define the same method, Apple's docs claim it is
+// undefined which implementation the runtime uses.
+// https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ProgrammingWithObjectiveC/CustomizingExistingClasses/CustomizingExistingClasses.html
+// However, ld64 merges method lists in reverse order to apparently match the
+// actual runtime's lookup order. So we match this behavior.
+// https://github.com/apple-oss-distributions/ld64/blob/f60a74eaa2c99585de1dc0f2820e7a9f8aaf522c/src/ld/passes/objc.cpp#L2405
+bool ObjcCategoryMerger::parseCategoriesToExtInfo(
+    ArrayRef<InfoInputCategory> categories, ClassExtensionInfo &extInfo) {
+  for (const InfoInputCategory &catInfo : llvm::reverse(categories))
+    if (!parseCatInfoToExtInfo(catInfo, extInfo))
+      return false;
+
+  // Keep the merged name in catlist order and attribute the merged data to
+  // the first category's object file.
+  for (const InfoInputCategory &catInfo : categories) {
+    const auto *isec = catInfo.catBodyIsec;
+    const auto *nameReloc = isec->getRelocAt(catLayout.nameOffset);
+    assert(nameReloc && "Category does not have a reloc at 'nameOffset'");
+    if (extInfo.mergedContainerName.empty()) {
+      // This is the first category
+      extInfo.objFileForMergeData = dyn_cast_or_null<ObjFile>(isec->getFile());
+    } else {
+      extInfo.mergedContainerName += "|";
+    }
+    extInfo.mergedContainerName += nameReloc->getReferentString();
+  }
   return true;
 }
 
@@ -1150,9 +1160,8 @@ bool ObjcCategoryMerger::mergeCategoriesIntoSingleCategory(
 
   ClassExtensionInfo extInfo(catLayout);
 
-  for (auto &catInfo : categories)
-    if (!parseCatInfoToExtInfo(catInfo, extInfo))
-      return false;
+  if (!parseCategoriesToExtInfo(categories, extInfo))
+    return false;
 
   Defined *newCatDef = emitCategory(extInfo);
   assert(newCatDef && "Failed to create a new category");
@@ -1416,9 +1425,8 @@ bool ObjcCategoryMerger::mergeCategoriesIntoBaseClass(
   ClassExtensionInfo extInfo(catLayout);
   extInfo.setBaseClass(baseClass, baseClassAddend);
 
-  for (auto &catInfo : categories)
-    if (!parseCatInfoToExtInfo(catInfo, extInfo))
-      return false;
+  if (!parseCategoriesToExtInfo(categories, extInfo))
+    return false;
 
   // Get metadata for the base class
   Defined *metaRo = getClassRo(baseClass, baseClassAddend, /*getMetaRo=*/true);

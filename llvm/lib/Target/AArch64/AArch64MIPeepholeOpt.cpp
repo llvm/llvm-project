@@ -72,6 +72,7 @@
 #include "AArch64ExpandImm.h"
 #include "AArch64InstrInfo.h"
 #include "MCTargetDesc/AArch64AddressingModes.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineLoopInfo.h"
 
@@ -160,6 +161,10 @@ struct AArch64MIPeepholeOptLegacy : public MachineFunctionPass {
     AU.setPreservesCFG();
     AU.addRequired<MachineLoopInfoWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 };
 
@@ -981,8 +986,6 @@ bool AArch64MIPeepholeOptImpl::run(MachineFunction &MF) {
       MF.getSubtarget().getRegisterInfo());
   MRI = &MF.getRegInfo();
 
-  assert(MRI->isSSA() && "Expected to be run on SSA form!");
-
   bool Changed = false;
 
   for (MachineBasicBlock &MBB : MF) {
@@ -1110,6 +1113,7 @@ FunctionPass *llvm::createAArch64MIPeepholeOptLegacyPass() {
 PreservedAnalyses
 AArch64MIPeepholeOptPass::run(MachineFunction &MF,
                               MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   MachineLoopInfo &MLI = MFAM.getResult<MachineLoopAnalysis>(MF);
   const bool Changed = AArch64MIPeepholeOptImpl(MLI).run(MF);
   if (!Changed)

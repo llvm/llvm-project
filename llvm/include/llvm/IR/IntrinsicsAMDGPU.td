@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// This file defines all of the R600-specific intrinsics.
+// This file defines all of the AMDGPU-specific intrinsics.
 //
 //===----------------------------------------------------------------------===//
 
@@ -1996,11 +1996,6 @@ def int_amdgcn_s_setprio :
   DefaultAttrsIntrinsic<[], [llvm_i16_ty], [ImmArg<ArgIndex<0>>, IntrNoMem,
                                 IntrHasSideEffects]>;
 
-def int_amdgcn_s_setprio_inc_wg :
-  ClangBuiltin<"__builtin_amdgcn_s_setprio_inc_wg">,
-  DefaultAttrsIntrinsic<[], [llvm_i16_ty], [ImmArg<ArgIndex<0>>, IntrNoMem,
-                                IntrHasSideEffects]>;
-
 def int_amdgcn_s_ttracedata :
   ClangBuiltin<"__builtin_amdgcn_s_ttracedata">,
   DefaultAttrsIntrinsic<[], [llvm_i32_ty],
@@ -3053,10 +3048,9 @@ def int_amdgcn_ds_bpermute_fi_b32 :
   Intrinsic<[llvm_i32_ty], [llvm_i32_ty, llvm_i32_ty],
     [IntrNoMem, IntrConvergent, IntrWillReturn, IntrNoCallback, IntrNoFree]>;
 
-// A prefetch cache policy sets th (bits 0-2) to anything but the reserved
-// value 7, scope (bits 3-4) and nv (bit 5).
-defvar PrefetchCachePolicyRanges =
-    !foreach(i, !range(8), [!mul(i, 8), !add(!mul(i, 8), 6)]);
+// A prefetch cache policy sets th (bits 0-2), scope (bits 3-4) and nv (bit 5).
+// th=7 is reserved without vmem-prefetch-512b.
+defvar PrefetchCachePolicyRanges = [[0, 63]];
 
 def int_amdgcn_flat_prefetch : ClangBuiltin<"__builtin_amdgcn_flat_prefetch">,
   DefaultAttrsIntrinsic<[],

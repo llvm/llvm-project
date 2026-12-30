@@ -54,7 +54,29 @@ public:
                                             unsigned BitWidth, bool IsSigned,
                                             bool SelfMultiply);
 
+  /// Compute known bits for the high \p BitWidth bits of a product of two
+  /// 24-bit values computed at twice that width.
+  static KnownBits computeKnownBitsForMulHi24(const KnownBits &LHSKnown,
+                                              const KnownBits &RHSKnown,
+                                              unsigned BitWidth, bool IsSigned,
+                                              bool SelfMultiply);
+
 protected:
+  // Packed FP8/BF8 conversions (llvm.amdgcn.cvt.pk.{fp8,bf8}.f32 and
+  // llvm.amdgcn.cvt.pk.fp8.f32.e5m3) write one 16-bit half of their result and
+  // keep the other half from their tied destination input (vdst_in, the
+  // intrinsic's old operand).
+  // DAG operands: intrinsic ID, src0, src1, vdst_in, word_sel. MIR operands
+  // start with the result, so their indices are one higher.
+  static constexpr unsigned CvtPkF8VDstInIdx = 3;
+  static constexpr unsigned CvtPkF8WordSelIdx = 4;
+  static constexpr unsigned CvtPkF8VDstInMIIdx = CvtPkF8VDstInIdx + 1;
+  static constexpr unsigned CvtPkF8WordSelMIIdx = CvtPkF8WordSelIdx + 1;
+
+  /// Return the result bits that a packed FP8/BF8 conversion keeps from
+  /// vdst_in, given its word_sel operand.
+  static APInt getCvtPkF8VDstInBits(bool WordSel);
+
   SDValue LowerEXTRACT_SUBVECTOR(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerCONCAT_VECTORS(SDValue Op, SelectionDAG &DAG) const;
   /// Split a vector store into multiple scalar stores.
@@ -281,10 +303,6 @@ public:
   SDValue lowerUnhandledCall(CallLoweringInfo &CLI,
                              SmallVectorImpl<SDValue> &InVals,
                              StringRef Reason) const;
-  SDValue LowerCall(CallLoweringInfo &CLI,
-                    SmallVectorImpl<SDValue> &InVals) const override;
-
-  SDValue LowerDYNAMIC_STACKALLOC(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerOperation(SDValue Op, SelectionDAG &DAG) const override;
   SDValue PerformDAGCombine(SDNode *N, DAGCombinerInfo &DCI) const override;
 
@@ -294,6 +312,12 @@ public:
                                          KnownBits &Known,
                                          TargetLoweringOpt &TLO,
                                          unsigned Depth) const override;
+
+  bool simplifyDemandedBitsForTargetInstr(const CombinerHelper &Helper,
+                                          MachineInstr &MI,
+                                          const APInt &DemandedBits,
+                                          KnownBits &Known, unsigned Depth,
+                                          bool DoRewrite) const override;
 
   void ReplaceNodeResults(SDNode * N,
                           SmallVectorImpl<SDValue> &Results,
@@ -377,13 +401,6 @@ public:
                                const TargetRegisterClass *RC,
                                Register Reg, EVT VT) const {
     return CreateLiveInRegister(DAG, RC, Reg, VT, SDLoc(DAG.getEntryNode()));
-  }
-
-  // Returns the raw live in register rather than a copy from it.
-  SDValue CreateLiveInRegisterRaw(SelectionDAG &DAG,
-                                  const TargetRegisterClass *RC,
-                                  Register Reg, EVT VT) const {
-    return CreateLiveInRegister(DAG, RC, Reg, VT, SDLoc(DAG.getEntryNode()), true);
   }
 
   /// Similar to CreateLiveInRegister, except value maybe loaded from a stack

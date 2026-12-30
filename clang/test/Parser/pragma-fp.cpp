@@ -2,14 +2,14 @@
 // RUN: %clang_cc1 -std=c++11 -fms-extensions -DMS_EXTENSIONS -verify=expected,ms %s
 
 void test_0(int *List, int Length) {
-/* expected-error@+1 {{missing option; expected 'contract', 'reassociate', 'reciprocal', or 'exceptions'}} */
+/* expected-error@+1 {{missing option; expected 'contract', 'reassociate', 'reciprocal', 'exceptions', or 'accuracy'}} */
 #pragma clang fp
   for (int i = 0; i < Length; i++) {
     List[i] = i;
   }
 }
 void test_1(int *List, int Length) {
-/* expected-error@+1 {{invalid option 'blah'; expected 'contract', 'reassociate', 'reciprocal', or 'exceptions'}} */
+/* expected-error@+1 {{invalid option 'blah'; expected 'contract', 'reassociate', 'reciprocal', 'exceptions', or 'accuracy'}} */
 #pragma clang fp blah
   for (int i = 0; i < Length; i++) {
     List[i] = i;
@@ -92,7 +92,7 @@ void test_12(float *dest, float a, float b) {
 }
 
 void test_13(float *dest, float a, float b) {
-/* expected-error@+1 {{invalid option 'blah'; expected 'contract', 'reassociate', 'reciprocal', or 'exceptions'}} */
+/* expected-error@+1 {{invalid option 'blah'; expected 'contract', 'reassociate', 'reciprocal', 'exceptions', or 'accuracy'}} */
 #pragma clang fp BAD_OPTION
   *dest = a + b;
 }
@@ -100,25 +100,25 @@ void test_13(float *dest, float a, float b) {
 // The discarded rest of a rejected pragma is not macro expanded.
 #define FUNC_LIKE(x) x
 void test_14(float *dest, float a, float b) {
-/* expected-error@+1 {{invalid option 'blah'; expected 'contract', 'reassociate', 'reciprocal', or 'exceptions'}} */
+/* expected-error@+1 {{invalid option 'blah'; expected 'contract', 'reassociate', 'reciprocal', 'exceptions', or 'accuracy'}} */
 #pragma clang fp blah FUNC_LIKE(
   *dest = a + b;
 }
 
 void test_15(float *dest, float a, float b) {
-/* expected-error@+1 {{invalid option 'blah'; expected 'contract', 'reassociate', 'reciprocal', or 'exceptions'}} */
+/* expected-error@+1 {{invalid option 'blah'; expected 'contract', 'reassociate', 'reciprocal', 'exceptions', or 'accuracy'}} */
 #pragma clang fp blah __has_include(
   *dest = a + b;
 }
 
 void test_16(float *dest, float a, float b) {
-/* expected-error@+1 {{invalid option 'blah'; expected 'contract', 'reassociate', 'reciprocal', or 'exceptions'}} */
+/* expected-error@+1 {{invalid option 'blah'; expected 'contract', 'reassociate', 'reciprocal', 'exceptions', or 'accuracy'}} */
 #pragma clang fp blah __pragma(
   *dest = a + b;
 }
 
 void test_17(float *dest, float a, float b) {
-/* expected-error@+1 {{invalid option 'blah'; expected 'contract', 'reassociate', 'reciprocal', or 'exceptions'}} */
+/* expected-error@+1 {{invalid option 'blah'; expected 'contract', 'reassociate', 'reciprocal', 'exceptions', or 'accuracy'}} */
 #pragma clang fp blah __COUNTER__
   *dest = a + b;
 }
@@ -126,7 +126,7 @@ static_assert(__COUNTER__ == 0, "discarded __COUNTER__ was expanded");
 
 #define FUNC_LIKE_TAIL blah FUNC_LIKE(
 void test_18(float *dest, float a, float b) {
-/* expected-error@+1 {{invalid option 'blah'; expected 'contract', 'reassociate', 'reciprocal', or 'exceptions'}} */
+/* expected-error@+1 {{invalid option 'blah'; expected 'contract', 'reassociate', 'reciprocal', 'exceptions', or 'accuracy'}} */
 #pragma clang fp FUNC_LIKE_TAIL
   *dest = a + b;
 }
@@ -140,7 +140,7 @@ void test_19(float *dest, float a, float b) {
 
 #define NOT_IDENTIFIER 1 extra
 void test_20(float *dest, float a, float b) {
-/* expected-error@+1 {{missing option; expected 'contract', 'reassociate', 'reciprocal', or 'exceptions'}} */
+/* expected-error@+1 {{missing option; expected 'contract', 'reassociate', 'reciprocal', 'exceptions', or 'accuracy'}} */
 #pragma clang fp NOT_IDENTIFIER
   *dest = a + b;
 }
@@ -153,14 +153,14 @@ void test_21(float *dest, float a, float b) {
 }
 
 void test_22(float *dest, float a, float b) {
-/* expected-error@+1 {{invalid option 'blah'; expected 'contract', 'reassociate', 'reciprocal', or 'exceptions'}} */
+/* expected-error@+1 {{invalid option 'blah'; expected 'contract', 'reassociate', 'reciprocal', 'exceptions', or 'accuracy'}} */
   _Pragma("clang fp BAD_OPTION")
   *dest = a + b;
 }
 
 #ifdef MS_EXTENSIONS
 void test_23(float *dest, float a, float b) {
-/* ms-error@+1 {{invalid option 'blah'; expected 'contract', 'reassociate', 'reciprocal', or 'exceptions'}} */
+/* ms-error@+1 {{invalid option 'blah'; expected 'contract', 'reassociate', 'reciprocal', 'exceptions', or 'accuracy'}} */
   __pragma(clang fp BAD_OPTION)
   *dest = a + b;
 }
