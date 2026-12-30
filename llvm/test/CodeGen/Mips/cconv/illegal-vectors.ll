@@ -314,9 +314,10 @@ define void @call_v3i32(ptr %p) nounwind {
 ; MIPS64-NEXT:    sd $16, 0($sp) # 8-byte Folded Spill
 ; MIPS64-NEXT:    move $16, $4
 ; MIPS64-NEXT:    lw $6, 8($4)
-; MIPS64-NEXT:    ld $5, 0($4)
+; MIPS64-NEXT:    ld $1, 0($4)
+; MIPS64-NEXT:    dsra $4, $1, 32
 ; MIPS64-NEXT:    jal arg_v3i32
-; MIPS64-NEXT:    dsrl $4, $5, 32
+; MIPS64-NEXT:    sll $5, $1, 0
 ; MIPS64-NEXT:    jal ret_v3i32
 ; MIPS64-NEXT:    nop
 ; MIPS64-NEXT:    # kill: def $r2 killed $r2 def $r2_64
@@ -513,11 +514,13 @@ define void @call_v5i32(ptr %p) nounwind {
 ; MIPS64-NEXT:    and $sp, $sp, $1
 ; MIPS64-NEXT:    move $16, $4
 ; MIPS64-NEXT:    lw $8, 16($4)
-; MIPS64-NEXT:    ld $7, 8($4)
-; MIPS64-NEXT:    ld $5, 0($4)
-; MIPS64-NEXT:    dsrl $4, $5, 32
+; MIPS64-NEXT:    ld $1, 8($4)
+; MIPS64-NEXT:    ld $2, 0($4)
+; MIPS64-NEXT:    dsra $4, $2, 32
+; MIPS64-NEXT:    sll $5, $2, 0
+; MIPS64-NEXT:    dsra $6, $1, 32
 ; MIPS64-NEXT:    jal arg_v5i32
-; MIPS64-NEXT:    dsrl $6, $7, 32
+; MIPS64-NEXT:    sll $7, $1, 0
 ; MIPS64-NEXT:    jal ret_v5i32
 ; MIPS64-NEXT:    daddiu $4, $sp, 0
 ; MIPS64-NEXT:    lw $1, 16($sp)
@@ -1247,19 +1250,22 @@ define void @call_v4i18(ptr %p) nounwind {
 ; MIPS64-NEXT:    ori $1, $17, 64512
 ; MIPS64-NEXT:    ld $2, 0($4)
 ; MIPS64-NEXT:    dsrl $3, $2, 46
-; MIPS64-NEXT:    dsrl $4, $2, 10
-; MIPS64-NEXT:    ori $18, $17, 65535
-; MIPS64-NEXT:    dsrl $5, $2, 28
-; MIPS64-NEXT:    and $5, $5, $18
-; MIPS64-NEXT:    and $6, $4, $18
 ; MIPS64-NEXT:    and $1, $3, $1
-; MIPS64-NEXT:    dsll $2, $2, 8
-; MIPS64-NEXT:    dsrl $3, $2, 54
-; MIPS64-NEXT:    or $4, $3, $1
-; MIPS64-NEXT:    lbu $1, 8($16)
-; MIPS64-NEXT:    or $1, $1, $2
+; MIPS64-NEXT:    dsll $3, $2, 8
+; MIPS64-NEXT:    dsrl $4, $3, 54
+; MIPS64-NEXT:    or $1, $4, $1
+; MIPS64-NEXT:    dsll $1, $1, 46
+; MIPS64-NEXT:    lbu $4, 8($16)
+; MIPS64-NEXT:    or $3, $4, $3
+; MIPS64-NEXT:    dsll $3, $3, 46
+; MIPS64-NEXT:    dsra $7, $3, 46
+; MIPS64-NEXT:    dsra $4, $1, 46
+; MIPS64-NEXT:    dsll $1, $2, 18
+; MIPS64-NEXT:    dsra $5, $1, 46
+; MIPS64-NEXT:    dsll $1, $2, 36
 ; MIPS64-NEXT:    jal arg_v4i18
-; MIPS64-NEXT:    and $7, $1, $18
+; MIPS64-NEXT:    dsra $6, $1, 46
+; MIPS64-NEXT:    ori $18, $17, 65535
 ; MIPS64-NEXT:    daddiu $1, $zero, 255
 ; MIPS64-NEXT:    dsll $19, $1, 56
 ; MIPS64-NEXT:    jal ret_v4i18
@@ -1471,25 +1477,25 @@ define void @call_v7i18(ptr %p) nounwind {
 ; MIPS64-NEXT:    sd $ra, 24($sp) # 8-byte Folded Spill
 ; MIPS64-NEXT:    sd $16, 16($sp) # 8-byte Folded Spill
 ; MIPS64-NEXT:    move $16, $4
-; MIPS64-NEXT:    ld $1, 0($4)
-; MIPS64-NEXT:    ld $2, 8($4)
-; MIPS64-NEXT:    dsrl $3, $2, 18
-; MIPS64-NEXT:    dsrl $4, $2, 36
-; MIPS64-NEXT:    dsrl $6, $1, 8
-; MIPS64-NEXT:    dsrl $5, $1, 26
-; MIPS64-NEXT:    lui $7, 3
-; MIPS64-NEXT:    ori $7, $7, 65535
-; MIPS64-NEXT:    and $10, $2, $7
-; MIPS64-NEXT:    and $5, $5, $7
-; MIPS64-NEXT:    and $6, $6, $7
-; MIPS64-NEXT:    and $8, $4, $7
-; MIPS64-NEXT:    and $9, $3, $7
-; MIPS64-NEXT:    dsll $3, $1, 10
-; MIPS64-NEXT:    dsrl $2, $2, 54
-; MIPS64-NEXT:    or $2, $2, $3
-; MIPS64-NEXT:    and $7, $2, $7
+; MIPS64-NEXT:    ld $1, 8($4)
+; MIPS64-NEXT:    dsrl $2, $1, 8
+; MIPS64-NEXT:    ld $3, 0($4)
+; MIPS64-NEXT:    dsll $4, $3, 56
+; MIPS64-NEXT:    or $2, $4, $2
+; MIPS64-NEXT:    dsll $6, $3, 38
+; MIPS64-NEXT:    dsll $5, $3, 20
+; MIPS64-NEXT:    dsll $3, $3, 2
+; MIPS64-NEXT:    dsra $7, $2, 46
+; MIPS64-NEXT:    dsra $4, $3, 46
+; MIPS64-NEXT:    dsra $5, $5, 46
+; MIPS64-NEXT:    dsra $6, $6, 46
+; MIPS64-NEXT:    dsll $2, $1, 10
+; MIPS64-NEXT:    dsra $8, $2, 46
+; MIPS64-NEXT:    dsll $2, $1, 28
+; MIPS64-NEXT:    dsra $9, $2, 46
+; MIPS64-NEXT:    dsll $1, $1, 46
 ; MIPS64-NEXT:    jal arg_v7i18
-; MIPS64-NEXT:    dsrl $4, $1, 44
+; MIPS64-NEXT:    dsra $10, $1, 46
 ; MIPS64-NEXT:    jal ret_v7i18
 ; MIPS64-NEXT:    daddiu $4, $sp, 0
 ; MIPS64-NEXT:    ld $1, 0($sp)
