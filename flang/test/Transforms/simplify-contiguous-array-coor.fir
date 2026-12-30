@@ -314,6 +314,110 @@ func.func @_QPtest_private(%arg0: !fir.ref<!fir.array<?x?x2xf32>> {fir.bindc_nam
 // CHECK:           fir.store %{{.*}} to %[[COOR]] : !fir.ref<f32>
 // CHECK:           acc.yield
 
+// The accesses through acc.cache are not rewritten, even for a contiguous
+// variable: the layout of the cached data is up to the implementation.
+// subroutine test_cache(q, v, n)
+//   integer :: n, i
+//   real :: q(n, n, 2), v(n)
+//   associate (u => q(:, :, 2))
+//     !$acc parallel loop present(u, v)
+//     do i = 2, n - 1
+//       !$acc cache(u(i-1:i+1, 1))
+//       v(i) = u(i-1, 1) + u(i+1, 1)
+//     end do
+//   end associate
+// end subroutine
+acc.private.recipe @privatization_ref_i32 : !fir.ref<i32> init {
+^bb0(%arg0: !fir.ref<i32>):
+  %0 = fir.alloca i32 <{bindc_name = "acc.private.init"}> {acc.var_name = #acc.var_name<"<acc.varname.placeholder>">}
+  acc.yield %0 : !fir.ref<i32>
+}
+func.func @_QPtest_cache(%arg0: !fir.ref<!fir.array<?x?x2xf32>> {fir.bindc_name = "q"}, %arg1: !fir.ref<!fir.array<?xf32>> {fir.bindc_name = "v"}, %arg2: !fir.ref<i32> {fir.bindc_name = "n"}) {
+  %c1_i32 = arith.constant 1 : i32
+  %c2_i32 = arith.constant 2 : i32
+  %c2 = arith.constant 2 : index
+  %c1 = arith.constant 1 : index
+  %c0 = arith.constant 0 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.alloca i32 <{bindc_name = "i", uniq_name = "_QFtest_cacheEi"}>
+  %2 = fir.declare %1 uniq_name("_QFtest_cacheEi") : (!fir.ref<i32>) -> !fir.ref<i32>
+  %3 = fir.declare %arg2 dummy_scope %0 arg 3 uniq_name("_QFtest_cacheEn") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %4 = fir.load %3 : !fir.ref<i32>
+  %5 = fir.convert %4 : (i32) -> index
+  %6 = arith.maxsi %5, %c0 : index
+  %7 = fir.shape %6, %6, %c2 : (index, index, index) -> !fir.shape<3>
+  %8 = fir.declare %arg0(%7) dummy_scope %0 arg 1 uniq_name("_QFtest_cacheEq") : (!fir.ref<!fir.array<?x?x2xf32>>, !fir.shape<3>, !fir.dscope) -> !fir.ref<!fir.array<?x?x2xf32>>
+  %9 = fir.embox %8(%7) : (!fir.ref<!fir.array<?x?x2xf32>>, !fir.shape<3>) -> !fir.box<!fir.array<?x?x2xf32>>
+  %10 = fir.shape %6 : (index) -> !fir.shape<1>
+  %11 = fir.declare %arg1(%10) dummy_scope %0 arg 2 uniq_name("_QFtest_cacheEv") : (!fir.ref<!fir.array<?xf32>>, !fir.shape<1>, !fir.dscope) -> !fir.ref<!fir.array<?xf32>>
+  %12 = fir.embox %11(%10) : (!fir.ref<!fir.array<?xf32>>, !fir.shape<1>) -> !fir.box<!fir.array<?xf32>>
+  %13 = arith.maxsi %6, %c0 : index
+  %14 = fir.shape %13, %13 : (index, index) -> !fir.shape<2>
+  %15 = fir.undefined index
+  %16 = fir.slice %c1, %6, %c1, %c1, %6, %c1, %c2, %15, %15 : (index, index, index, index, index, index, index, index, index) -> !fir.slice<3>
+  %17 = fir.embox %8(%7) [%16] : (!fir.ref<!fir.array<?x?x2xf32>>, !fir.shape<3>, !fir.slice<3>) -> !fir.box<!fir.array<?x?xf32>>
+  %18 = fir.declare %17 uniq_name("_QFtest_cacheEu") : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %19 = fir.rebox %18 : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %20 = acc.present var(%19 : !fir.box<!fir.array<?x?xf32>>) name("u") -> !fir.box<!fir.array<?x?xf32>>
+  %21 = acc.present var(%12 : !fir.box<!fir.array<?xf32>>) name("v") -> !fir.box<!fir.array<?xf32>>
+  acc.parallel combined(loop) dataOperands(%20, %21 : !fir.box<!fir.array<?x?xf32>>, !fir.box<!fir.array<?xf32>>) {
+    %22 = fir.declare %20 uniq_name("_QFtest_cacheEu") : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+    %23 = fir.box_addr %21 : (!fir.box<!fir.array<?xf32>>) -> !fir.ref<!fir.array<?xf32>>
+    %24 = fir.dummy_scope : !fir.dscope
+    %25 = fir.declare %23(%10) dummy_scope %24 arg 2 uniq_name("_QFtest_cacheEv") : (!fir.ref<!fir.array<?xf32>>, !fir.shape<1>, !fir.dscope) -> !fir.ref<!fir.array<?xf32>>
+    %26 = fir.embox %25(%10) : (!fir.ref<!fir.array<?xf32>>, !fir.shape<1>) -> !fir.box<!fir.array<?xf32>>
+    %27 = fir.load %3 : !fir.ref<i32>
+    %28 = arith.subi %27, %c1_i32 : i32
+    %29 = acc.private varPtr(%2 : !fir.ref<i32>) recipe(@privatization_ref_i32) implicit(true) name("i") -> !fir.ref<i32>
+    acc.loop combined(parallel) private(%29 : !fir.ref<i32>) control(%arg3 : i32) = (%c2_i32 : i32) to (%28 : i32)  step (%c1_i32 : i32) {
+      %30 = fir.declare %29 uniq_name("_QFtest_cacheEi") : (!fir.ref<i32>) -> !fir.ref<i32>
+      fir.store %arg3 to %30 : !fir.ref<i32>
+      %31:3 = fir.box_dims %22, %c0 : (!fir.box<!fir.array<?x?xf32>>, index) -> (index, index, index)
+      %32 = fir.load %30 : !fir.ref<i32>
+      %33 = arith.subi %32, %c1_i32 : i32
+      %34 = fir.convert %33 : (i32) -> index
+      %35 = arith.subi %34, %c1 : index
+      %36 = arith.addi %32, %c1_i32 : i32
+      %37 = fir.convert %36 : (i32) -> index
+      %38 = arith.subi %37, %c1 : index
+      %39:3 = fir.box_dims %22, %c0 : (!fir.box<!fir.array<?x?xf32>>, index) -> (index, index, index)
+      %40 = acc.bounds lowerbound(%35 : index) upperbound(%38 : index) extent(%39#1 : index) stride(%31#2 : index) startIdx(%c1 : index) strideInBytes(true)
+      %41:3 = fir.box_dims %22, %c1 : (!fir.box<!fir.array<?x?xf32>>, index) -> (index, index, index)
+      %42 = acc.bounds lowerbound(%c0 : index) upperbound(%c0 : index) extent(%c1 : index) stride(%41#2 : index) startIdx(%c1 : index) strideInBytes(true)
+      %43 = acc.cache var(%22 : !fir.box<!fir.array<?x?xf32>>) bounds(%40, %42) structured(false) name("u(i-1_4:i+1_4,1)") -> !fir.box<!fir.array<?x?xf32>>
+      %44 = fir.declare %43 uniq_name("_QFtest_cacheEu") : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+      %45 = fir.rebox %44 : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+      %46 = arith.subi %32, %c1_i32 overflow<nsw> : i32
+      %47 = fir.convert %46 : (i32) -> i64
+      %48 = fir.array_coor %45 %47, %c1 : (!fir.box<!fir.array<?x?xf32>>, i64, index) -> !fir.ref<f32>
+      %49 = fir.load %48 : !fir.ref<f32>
+      %50 = arith.addi %32, %c1_i32 overflow<nsw> : i32
+      %51 = fir.convert %50 : (i32) -> i64
+      %52 = fir.array_coor %45 %51, %c1 : (!fir.box<!fir.array<?x?xf32>>, i64, index) -> !fir.ref<f32>
+      %53 = fir.load %52 : !fir.ref<f32>
+      %54 = arith.addf %49, %53 fastmath<contract> : f32
+      %55 = fir.convert %32 : (i32) -> i64
+      %56 = fir.array_coor %25(%10) %55 : (!fir.ref<!fir.array<?xf32>>, !fir.shape<1>, i64) -> !fir.ref<f32>
+      fir.store %54 to %56 : !fir.ref<f32>
+      acc.yield
+    } inclusiveUpperbound(array<i1: true>) independent
+    acc.yield
+  }
+  acc.delete accVar(%20 : !fir.box<!fir.array<?x?xf32>>) dataClause(acc_present) name("u")
+  acc.delete accVar(%21 : !fir.box<!fir.array<?xf32>>) dataClause(acc_present) name("v")
+  return
+}
+// CHECK-LABEL: func.func @_QPtest_cache(
+// CHECK:             %[[CACHE:.*]] = acc.cache var(%{{.*}} : !fir.box<!fir.array<?x?xf32>>) bounds(%{{.*}}, %{{.*}}) structured(false) name("u(i-1_4:i+1_4,1)")
+// CHECK:             %[[U:.*]] = fir.declare %[[CACHE]] uniq_name("_QFtest_cacheEu")
+// CHECK:             %[[BOX:.*]] = fir.rebox %[[U]] : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+// CHECK-NOT:         fir.box_addr
+// CHECK:             fir.array_coor %[[BOX]] %{{.*}}, %c1 : (!fir.box<!fir.array<?x?xf32>>, i64, index) -> !fir.ref<f32>
+// CHECK-NOT:         fir.box_addr
+// CHECK:             fir.array_coor %[[BOX]] %{{.*}}, %c1 : (!fir.box<!fir.array<?x?xf32>>, i64, index) -> !fir.ref<f32>
+// CHECK-NOT:         fir.box_addr
+// CHECK:             acc.yield
+
 // The length of the CHARACTER elements is a type parameter of the new access.
 // subroutine test_char(c, n)
 //   integer :: n
@@ -412,11 +516,11 @@ func.func @_QPtest_volatile(%arg0: !fir.ref<!fir.array<?x?x2xf32>> {fir.bindc_na
 }
 // CHECK-LABEL: func.func @_QPtest_volatile(
 // CHECK:         %[[BOX:.*]] = fir.rebox %{{.*}} : (!fir.box<!fir.array<?x?xf32>, volatile>) -> !fir.box<!fir.array<?x?xf32>, volatile>
-// CHECK-DAG:     %[[ADDR:.*]] = fir.box_addr %[[BOX]] : (!fir.box<!fir.array<?x?xf32>, volatile>) -> !fir.ref<!fir.array<?x?xf32>>
+// CHECK-DAG:     %[[ADDR:.*]] = fir.box_addr %[[BOX]] : (!fir.box<!fir.array<?x?xf32>, volatile>) -> !fir.ref<!fir.array<?x?xf32>, volatile>
 // CHECK-DAG:     %[[DIMS0:.*]]:3 = fir.box_dims %[[BOX]], %c0{{.*}} : (!fir.box<!fir.array<?x?xf32>, volatile>, index) -> (index, index, index)
 // CHECK-DAG:     %[[DIMS1:.*]]:3 = fir.box_dims %[[BOX]], %c1{{.*}} : (!fir.box<!fir.array<?x?xf32>, volatile>, index) -> (index, index, index)
 // CHECK-DAG:     %[[SHAPE:.*]] = fir.shape %[[DIMS0]]#1, %[[DIMS1]]#1 : (index, index) -> !fir.shape<2>
-// CHECK-DAG:     %[[COOR:.*]] = fir.array_coor %[[ADDR]](%[[SHAPE]]) %c1, %c2 : (!fir.ref<!fir.array<?x?xf32>>, !fir.shape<2>, index, index) -> !fir.ref<f32, volatile>
+// CHECK-DAG:     %[[COOR:.*]] = fir.array_coor %[[ADDR]](%[[SHAPE]]) %c1, %c2 : (!fir.ref<!fir.array<?x?xf32>, volatile>, !fir.shape<2>, index, index) -> !fir.ref<f32, volatile>
 // CHECK:         fir.store %{{.*}} to %[[COOR]] : !fir.ref<f32, volatile>
 
 // The contiguity of an assumed-shape dummy argument is unknown.

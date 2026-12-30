@@ -119,7 +119,8 @@ static void rewriteArrayCoor(fir::ArrayCoorOp coor, fir::FirOpBuilder &builder,
     typeParams.push_back(
         fir::factory::CharacterExprHelper{builder, loc}.readLengthFromBox(
             box, charTy));
-  mlir::Value base = fir::BoxAddrOp::create(builder, loc, box);
+  mlir::Value base =
+      fir::BoxAddrOp::create(builder, loc, boxTy.getBaseAddressType(), box);
   auto newCoor =
       fir::ArrayCoorOp::create(builder, loc, coor.getType(), base, newShape,
                                coor.getSlice(), coor.getIndices(), typeParams);
