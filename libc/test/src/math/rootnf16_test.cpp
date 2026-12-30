@@ -24,12 +24,10 @@ static constexpr uint16_t NEG_START = 0x8001U;
 static constexpr uint16_t NEG_STOP = 0xfbffU;
 
 // x and n are both passed to MPFR as double, which represents every float16 and
-// every n used here exactly.
-static constexpr long long ALL_N[] = {
-    // Exact roots are possible.
-    1, -1, 2, -2, 3, -3, 24, -24,
-    // Results get closer and closer to 1.
-    1001, -1001, 70001, -70001};
+// every n used here exactly. Exact roots are possible for |n| <= 24, and
+// results get closer and closer to 1 as |n| grows.
+static constexpr long long ALL_N[] = {1,  -1,  2,    -2,    3,     -3,
+                                      24, -24, 1001, -1001, 70001, -70001};
 
 TEST_F(LlvmLibcRootnf16Test, PositiveRange) {
   for (long long n : ALL_N)
