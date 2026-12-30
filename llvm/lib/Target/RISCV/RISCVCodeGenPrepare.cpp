@@ -50,6 +50,7 @@ public:
   bool run();
   bool visitInstruction(Instruction &I) { return false; }
   bool foldByteMask(BinaryOperator &BO);
+  bool foldBitSpread(BinaryOperator &BO);
   bool visitAnd(BinaryOperator &BO);
   bool visitSub(BinaryOperator &BO) { return foldByteMask(BO); }
   bool visitXor(BinaryOperator &BO) { return foldByteMask(BO); }
@@ -168,10 +169,76 @@ bool RISCVCodeGenPrepareImpl::foldByteMask(BinaryOperator &BO) {
   return true;
 }
 
-// Fold byte masks, or try to make a constant i64 mask fit a signed immediate
-// after zext nneg.
+// Match the shift, OR and mask stages that spread the low half of a word
+// into alternating bits. ConstantHoisting can hide the masks later on.
+bool RISCVCodeGenPrepareImpl::foldBitSpread(BinaryOperator &BO) {
+  unsigned Width = ST->getXLen();
+  if (!ST->hasStdExtZbkc() || !BO.getType()->isIntegerTy(Width))
+    return false;
+
+  using namespace PatternMatch;
+  auto *Mask = dyn_cast<ConstantInt>(BO.getOperand(1));
+  if (!Mask)
+    return false;
+
+  const APInt EvenBits = APInt::getSplat(Width, APInt(8, 0x55));
+  bool Odd = Mask->getValue() == ~EvenBits;
+  if (!Odd && Mask->getValue() != EvenBits)
+    return false;
+
+  // InstCombine can push a final left shift into both arms of the OR
+  // and the mask, producing ((X << 2) | (X << 1)) & 0xAA...
+  Value *X;
+  Value *V = &BO;
+  if (Odd) {
+    auto Shl2 = m_OneUse(m_Shl(m_Value(X), m_SpecificInt(2)));
+    auto Shl1 = m_OneUse(m_Shl(m_Deferred(X), m_One()));
+    if (!match(BO.getOperand(0), m_OneUse(m_c_Or(Shl2, Shl1))))
+      return false;
+    V = X;
+  }
+
+  // Walk backwards through (X | (X << S)) & Mask, where Mask selects
+  // the low S bits of each 2*S-bit group. Each intermediate result must
+  // be used only by the next stage.
+  for (unsigned S = Odd ? 2 : 1; S < Width / 2; S *= 2) {
+    if (S != 1 && !V->hasNUses(2))
+      return false;
+    APInt StageMask = APInt::getSplat(Width, APInt::getLowBitsSet(2 * S, S));
+    auto Shl = m_OneUse(m_Shl(m_Value(X), m_SpecificInt(S)));
+    auto Or = m_OneUse(m_c_Or(Shl, m_Deferred(X)));
+    if (!match(V, m_And(Or, m_SpecificInt(StageMask))))
+      return false;
+    V = X;
+  }
+
+  // Nonzero high bits could contaminate the first OR.
+  if (!MaskedValueIsZero(V, APInt::getHighBitsSet(Width, Width / 2), *DL))
+    return false;
+
+  // In a carry-less square the cross terms cancel in pairs, so bit i
+  // becomes bit 2*i. The high half of the input cannot affect the low
+  // product, so prefer the RV64 ABI's sign extension of i32 arguments.
+  IRBuilder<> Builder(&BO);
+  Value *Src;
+  if (Width == 64 && match(V, m_ZExt(m_Value(Src))) &&
+      Src->getType()->isIntegerTy(32))
+    V = Builder.CreateSExt(Src, BO.getType());
+  // Both operands must agree even if the input contains undef bits.
+  V = Builder.CreateFreeze(V);
+  Value *Result =
+      Builder.CreateIntrinsic(Intrinsic::clmul, {BO.getType()}, {V, V});
+  if (Odd)
+    Result = Builder.CreateShl(Result, 1);
+  BO.replaceAllUsesWith(Result);
+  RecursivelyDeleteTriviallyDeadInstructions(&BO);
+  return true;
+}
+
+// Fold byte masks and bit spreads, or try to make a constant i64 mask fit
+// a signed immediate after zext nneg.
 bool RISCVCodeGenPrepareImpl::visitAnd(BinaryOperator &BO) {
-  if (foldByteMask(BO))
+  if (foldByteMask(BO) || foldBitSpread(BO))
     return true;
 
   if (!ST->is64Bit() || !BO.getType()->isIntegerTy(64))

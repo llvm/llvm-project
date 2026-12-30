@@ -8,145 +8,16 @@
 define i64 @interleave(i32 signext %x, i32 signext %y) {
 ; RV64-SDAG-LABEL: interleave:
 ; RV64-SDAG:       # %bb.0:
-; RV64-SDAG-NEXT:    lui a2, 16
-; RV64-SDAG-NEXT:    addi a2, a2, -1
-; RV64-SDAG-NEXT:    lui a3, 1048560
-; RV64-SDAG-NEXT:    and a4, a0, a2
-; RV64-SDAG-NEXT:    addi a3, a3, 1
-; RV64-SDAG-NEXT:    slli a0, a0, 16
-; RV64-SDAG-NEXT:    slli.uw a3, a3, 16
-; RV64-SDAG-NEXT:    or a0, a0, a4
-; RV64-SDAG-NEXT:    addi a3, a3, -1
-; RV64-SDAG-NEXT:    and a0, a0, a3
-; RV64-SDAG-NEXT:    lui a4, 4080
-; RV64-SDAG-NEXT:    slli a5, a0, 8
-; RV64-SDAG-NEXT:    addi a4, a4, 255
-; RV64-SDAG-NEXT:    or a0, a0, a5
-; RV64-SDAG-NEXT:    slli a5, a4, 32
-; RV64-SDAG-NEXT:    add a4, a4, a5
-; RV64-SDAG-NEXT:    lui a5, 61681
-; RV64-SDAG-NEXT:    and a0, a0, a4
-; RV64-SDAG-NEXT:    addi a5, a5, -241
-; RV64-SDAG-NEXT:    slli a6, a0, 4
-; RV64-SDAG-NEXT:    slli a7, a5, 32
-; RV64-SDAG-NEXT:    or a0, a6, a0
-; RV64-SDAG-NEXT:    add a5, a5, a7
-; RV64-SDAG-NEXT:    and a0, a0, a5
-; RV64-SDAG-NEXT:    slli a6, a0, 2
-; RV64-SDAG-NEXT:    or a0, a6, a0
-; RV64-SDAG-NEXT:    lui a6, 209715
-; RV64-SDAG-NEXT:    and a2, a1, a2
-; RV64-SDAG-NEXT:    slli a1, a1, 16
-; RV64-SDAG-NEXT:    addi a6, a6, 819
-; RV64-SDAG-NEXT:    or a1, a1, a2
-; RV64-SDAG-NEXT:    slli a2, a6, 32
-; RV64-SDAG-NEXT:    and a1, a1, a3
-; RV64-SDAG-NEXT:    add a2, a6, a2
-; RV64-SDAG-NEXT:    slli a3, a1, 8
-; RV64-SDAG-NEXT:    and a0, a0, a2
-; RV64-SDAG-NEXT:    or a1, a1, a3
-; RV64-SDAG-NEXT:    slli a3, a0, 1
-; RV64-SDAG-NEXT:    and a1, a1, a4
-; RV64-SDAG-NEXT:    or a0, a3, a0
-; RV64-SDAG-NEXT:    slli a3, a1, 4
-; RV64-SDAG-NEXT:    lui a4, 349525
-; RV64-SDAG-NEXT:    or a1, a3, a1
-; RV64-SDAG-NEXT:    addi a3, a4, 1365
-; RV64-SDAG-NEXT:    and a1, a1, a5
-; RV64-SDAG-NEXT:    slli a4, a3, 32
-; RV64-SDAG-NEXT:    slli a5, a1, 2
-; RV64-SDAG-NEXT:    add a3, a3, a4
-; RV64-SDAG-NEXT:    or a1, a5, a1
-; RV64-SDAG-NEXT:    and a1, a1, a2
-; RV64-SDAG-NEXT:    lui a2, 699051
-; RV64-SDAG-NEXT:    slli a4, a1, 2
-; RV64-SDAG-NEXT:    addi a2, a2, -1366
-; RV64-SDAG-NEXT:    slli a1, a1, 1
-; RV64-SDAG-NEXT:    slli a5, a2, 32
-; RV64-SDAG-NEXT:    or a1, a4, a1
-; RV64-SDAG-NEXT:    add.uw a2, a2, a5
-; RV64-SDAG-NEXT:    and a0, a0, a3
-; RV64-SDAG-NEXT:    and a1, a1, a2
-; RV64-SDAG-NEXT:    or a0, a0, a1
+; RV64-SDAG-NEXT:    clmul a0, a0, a0
+; RV64-SDAG-NEXT:    clmul a1, a1, a1
+; RV64-SDAG-NEXT:    sh1add a0, a1, a0
 ; RV64-SDAG-NEXT:    ret
 ;
 ; RV64-GISEL-LABEL: interleave:
 ; RV64-GISEL:       # %bb.0:
-; RV64-GISEL-NEXT:    lui a2, 13107
-; RV64-GISEL-NEXT:    addi a2, a2, 819
-; RV64-GISEL-NEXT:    lui a3, 3855
-; RV64-GISEL-NEXT:    slli a2, a2, 12
-; RV64-GISEL-NEXT:    addi a3, a3, 241
-; RV64-GISEL-NEXT:    addi a2, a2, 819
-; RV64-GISEL-NEXT:    slli a3, a3, 12
-; RV64-GISEL-NEXT:    slli a2, a2, 12
-; RV64-GISEL-NEXT:    addi a3, a3, -241
-; RV64-GISEL-NEXT:    addi a2, a2, 819
-; RV64-GISEL-NEXT:    slli a3, a3, 12
-; RV64-GISEL-NEXT:    slli a2, a2, 12
-; RV64-GISEL-NEXT:    addi a3, a3, 241
-; RV64-GISEL-NEXT:    addi a2, a2, 819
-; RV64-GISEL-NEXT:    lui a4, 4080
-; RV64-GISEL-NEXT:    slli a3, a3, 12
-; RV64-GISEL-NEXT:    addi a4, a4, 255
-; RV64-GISEL-NEXT:    addi a3, a3, -241
-; RV64-GISEL-NEXT:    slli a4, a4, 16
-; RV64-GISEL-NEXT:    addi a4, a4, 255
-; RV64-GISEL-NEXT:    lui a5, 1048560
-; RV64-GISEL-NEXT:    slli a4, a4, 16
-; RV64-GISEL-NEXT:    addi a5, a5, 1
-; RV64-GISEL-NEXT:    addi a4, a4, 255
-; RV64-GISEL-NEXT:    slli.uw a5, a5, 16
-; RV64-GISEL-NEXT:    addi a5, a5, -1
-; RV64-GISEL-NEXT:    lui a6, 21845
-; RV64-GISEL-NEXT:    addi a6, a6, 1365
-; RV64-GISEL-NEXT:    lui a7, 1026731
-; RV64-GISEL-NEXT:    slli a6, a6, 12
-; RV64-GISEL-NEXT:    addi a7, a7, -1365
-; RV64-GISEL-NEXT:    addi a6, a6, 1365
-; RV64-GISEL-NEXT:    slli a7, a7, 12
-; RV64-GISEL-NEXT:    slli a6, a6, 12
-; RV64-GISEL-NEXT:    addi a7, a7, -1365
-; RV64-GISEL-NEXT:    addi a6, a6, 1365
-; RV64-GISEL-NEXT:    slli a7, a7, 12
-; RV64-GISEL-NEXT:    slli a6, a6, 12
-; RV64-GISEL-NEXT:    addi a7, a7, -1365
-; RV64-GISEL-NEXT:    addi a6, a6, 1365
-; RV64-GISEL-NEXT:    slli a7, a7, 12
-; RV64-GISEL-NEXT:    zext.w t0, a0
-; RV64-GISEL-NEXT:    slli.uw a0, a0, 16
-; RV64-GISEL-NEXT:    addi a7, a7, -1366
-; RV64-GISEL-NEXT:    or a0, a0, t0
-; RV64-GISEL-NEXT:    zext.w t0, a1
-; RV64-GISEL-NEXT:    slli.uw a1, a1, 16
-; RV64-GISEL-NEXT:    and a0, a0, a5
-; RV64-GISEL-NEXT:    or a1, a1, t0
-; RV64-GISEL-NEXT:    slli t0, a0, 8
-; RV64-GISEL-NEXT:    and a1, a1, a5
-; RV64-GISEL-NEXT:    or a0, a0, t0
-; RV64-GISEL-NEXT:    slli a5, a1, 8
-; RV64-GISEL-NEXT:    and a0, a0, a4
-; RV64-GISEL-NEXT:    or a1, a1, a5
-; RV64-GISEL-NEXT:    slli a5, a0, 4
-; RV64-GISEL-NEXT:    and a1, a1, a4
-; RV64-GISEL-NEXT:    or a0, a5, a0
-; RV64-GISEL-NEXT:    slli a4, a1, 4
-; RV64-GISEL-NEXT:    and a0, a0, a3
-; RV64-GISEL-NEXT:    or a1, a4, a1
-; RV64-GISEL-NEXT:    slli a4, a0, 2
-; RV64-GISEL-NEXT:    and a1, a1, a3
-; RV64-GISEL-NEXT:    or a0, a4, a0
-; RV64-GISEL-NEXT:    slli a3, a1, 2
-; RV64-GISEL-NEXT:    and a0, a0, a2
-; RV64-GISEL-NEXT:    or a1, a3, a1
-; RV64-GISEL-NEXT:    slli a3, a0, 1
-; RV64-GISEL-NEXT:    and a1, a1, a2
-; RV64-GISEL-NEXT:    slli a2, a1, 2
+; RV64-GISEL-NEXT:    clmul a1, a1, a1
+; RV64-GISEL-NEXT:    clmul a0, a0, a0
 ; RV64-GISEL-NEXT:    slli a1, a1, 1
-; RV64-GISEL-NEXT:    or a0, a3, a0
-; RV64-GISEL-NEXT:    or a1, a2, a1
-; RV64-GISEL-NEXT:    and a0, a0, a6
-; RV64-GISEL-NEXT:    and a1, a1, a7
 ; RV64-GISEL-NEXT:    or a0, a0, a1
 ; RV64-GISEL-NEXT:    ret
 ;
