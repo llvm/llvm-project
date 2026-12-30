@@ -103,7 +103,8 @@ class LLVM_CountZerosIntrOp<string func, list<Trait> traits = []> :
                    I1Attr:$is_zero_poison);
 }
 
-def LLVM_AbsOp : LLVM_OneResultIntrOp<"abs", [], [0], [Pure],
+def LLVM_AbsOp : LLVM_OneResultIntrOp<"abs", [], [0],
+    [Pure, SameOperandsAndResultType],
     /*requiresAccessGroup=*/0, /*requiresAliasAnalysis=*/0,
     /*requiresFastmath=*/0, /*requiresArgAndResultAttrs=*/0,
     /*immArgPositions=*/[1], /*immArgAttrNames=*/["is_int_min_poison"]> {
