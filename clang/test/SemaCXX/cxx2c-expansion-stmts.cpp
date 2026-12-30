@@ -1836,6 +1836,25 @@ void foo() {
 
 }
 
+namespace GH211501 {
+
+void foo() {
+  int result = 0;
+  [&result]<typename... Ts> {
+    template for (auto f : {Ts{}...}) { ++result; }
+  }.operator()<int>();
+}
+
+void bar() {
+  static constexpr int arr[]{1, 2, 3};
+  int sum = 0;
+  [n = 5, &sum]<class = void>() {
+    template for (constexpr auto x : __FUNCTION__) { sum += n + x; }
+  }();
+}
+
+}
+
 template <> struct std::initializer_list<long> {}; // expected-error {{'std::initializer_list<long>' layout not recognized}}
 
 namespace gh245102 {
