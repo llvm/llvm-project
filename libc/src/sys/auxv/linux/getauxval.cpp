@@ -23,4 +23,4 @@ LLVM_LIBC_FUNCTION(unsigned long, getauxval, (unsigned long id)) {
 // glibc) to detect LSE atomics support.
 #ifdef LIBC_COPT_PROVIDE_GNU_ALIASES
 LLVM_LIBC_ADD_FUNCTION_C_ALIAS(getauxval, __getauxval);
-#endif
+#endif // LIBC_COPT_PROVIDE_GNU_ALIASES
