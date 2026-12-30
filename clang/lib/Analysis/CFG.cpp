@@ -5210,6 +5210,11 @@ tryAgain:
       // The operand is unevaluated, so its temporaries are never created.
       return Block;
 
+    case Stmt::UnaryExprOrTypeTraitExprClass:
+      // The operand is unevaluated, and the size expressions of a VLA type are
+      // full-expressions of their own.
+      return Block;
+
     case Stmt::LambdaExprClass: {
       // For lambda expressions, only recurse into the capture initializers,
       // and not the body.
