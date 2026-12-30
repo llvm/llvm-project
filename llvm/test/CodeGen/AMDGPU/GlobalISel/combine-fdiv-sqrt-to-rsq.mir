@@ -4,6 +4,7 @@
 
 ---
 name:            rsq_f16
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -28,6 +29,7 @@ body:             |
 
 ---
 name:            rsq_f16_missing_contract0
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -54,6 +56,7 @@ body:             |
 
 ---
 name:            rsq_f16_missing_contract1
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -80,6 +83,7 @@ body:             |
 
 ---
 name:            neg_rsq_f16
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -105,6 +109,7 @@ body:             |
 
 ---
 name:            neg_rsq_f16_missing_contract0
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -131,6 +136,7 @@ body:             |
 
 ---
 name:            neg_rsq_f16_missing_contract1
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -157,6 +163,7 @@ body:             |
 
 ---
 name:            rsq_f16_multi_use
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -185,6 +192,7 @@ body:             |
 
 ---
 name:            rsq_f16_multi_use_missing_contract0
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -213,6 +221,7 @@ body:             |
 
 ---
 name:            rsq_f16_multi_use_missing_contract1
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -241,6 +250,7 @@ body:             |
 
 ---
 name:            rsq_f32
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -263,6 +273,7 @@ body:             |
 
 ---
 name:            neg_rsq_f32
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -285,6 +296,7 @@ body:             |
 
 ---
 name:            afn_rsq_f32
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -307,6 +319,7 @@ body:             |
 
 ---
 name:            afn_rsq_f32_multi_use
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -331,6 +344,7 @@ body:             |
 
 ---
 name:            afn_neg_rsq_f32
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -354,6 +368,7 @@ body:             |
 
 ---
 name:            rsq_f64
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -380,6 +395,7 @@ body:             |
 
 ---
 name:            neg_rsq_f64
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -406,6 +422,7 @@ body:             |
 
 ---
 name:            afn_rsq_f64
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -432,6 +449,7 @@ body:             |
 
 ---
 name:            afn_neg_rsq_f64
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -459,6 +477,7 @@ body:             |
 
 ---
 name:            rsq_fract_num_f16
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -485,6 +504,7 @@ body:             |
 
 ---
 name:            neg_rsq_fract_num_f16
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -512,6 +532,7 @@ body:             |
 
 ---
 name:            rsq_large_num_f16
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -538,6 +559,7 @@ body:             |
 
 ---
 name:            neg_rsq_large_num_f16
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0

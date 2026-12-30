@@ -24,10 +24,6 @@ struct concatenate;
 template <class... Types>
 using concatenate_t = typename concatenate<Types...>::type;
 
-// for_each takes a type_list calls f with each element as the first template argument
-template <class... Types, class Functor>
-TEST_CONSTEXPR_CXX14 void for_each(type_list<Types...>, Functor f);
-
 // impl
 template <class... Types>
 struct concatenate<type_list<Types...> > {
@@ -47,9 +43,28 @@ struct concatenate<type_list<Types1...>, type_list<Types2...>, Rest...> {
 template <class... Types>
 TEST_CONSTEXPR_CXX14 void swallow(Types...) {}
 
+// for_each takes a type_list calls f with each element as the first template argument
 template <class... Types, class Functor>
 TEST_CONSTEXPR_CXX14 void for_each(type_list<Types...>, Functor f) {
   swallow((f.template operator()<Types>(), 0)...);
+}
+
+template <class... Ts>
+struct ForEachInCartesianProductImpl {
+  template <class... Us, class Functor>
+  TEST_CONSTEXPR_CXX14 void operator()(type_list<Us...> us, Functor f) const {
+    swallow((impl<Ts>(us, f), 0)...);
+  }
+  template <class T, class... Us, class Functor>
+  TEST_CONSTEXPR_CXX14 void impl(type_list<Us...>, Functor f) const {
+    swallow((f.template operator()<T, Us>(), 0)...);
+  }
+};
+
+// Calls f.template operator()<T, U>() for all pairs (T, U) in the cartesian product of Ts and Us.
+template <class... Ts, class... Us, class Functor>
+TEST_CONSTEXPR_CXX14 void for_each_in_cartesian_product(type_list<Ts...>, type_list<Us...> us, Functor f) {
+  ForEachInCartesianProductImpl<Ts...>()(us, f);
 }
 
 template <class T>
@@ -136,6 +151,11 @@ using bit_ints_8_16_32_64 =
               unsigned _BitInt(64)>;
 #endif
 
+// TODO: Consider renaming integer_types to nonbool_integer_types (or something similar).
+// N5054 [basic.fundamental]/11:
+// "The character types, bool, the signed and unsigned integer types, and cv-qualified versions
+// ([basic.type.qualifier]) thereof, are collectively termed integral types.
+// A synonym for integral type is integer type."
 using integer_types = concatenate_t<character_types, signed_integer_types, unsigned_integer_types>;
 
 using integral_types = concatenate_t<integer_types, type_list<bool> >;
@@ -143,6 +163,11 @@ using integral_types = concatenate_t<integer_types, type_list<bool> >;
 using floating_point_types = type_list<float, double, long double>;
 
 using arithmetic_types = concatenate_t<integral_types, floating_point_types>;
+
+// N5054 [charconv.syn]/1:
+// "When a function is specified with a type placeholder of integer-type, the implementation
+// provides overloads for char and all signed and unsigned integer types in lieu of integer-type."
+using charconv_integer_types = concatenate_t<type_list<char>, signed_integer_types, unsigned_integer_types>;
 
 template <class T>
 using cv_qualified_versions = type_list<T, const T, volatile T, const volatile T>;

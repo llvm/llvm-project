@@ -99,16 +99,13 @@ static bool analyzeLookupTable(LookupTableInfo &Info,
   Module *M = GV.getParent();
   Triple TT = M->getTargetTriple();
   // FIXME: This should be removed in the future.
-  bool ShouldDropUnnamedAddr =
-      // Drop unnamed_addr to avoid matching pattern in
-      // `handleIndirectSymViaGOTPCRel`, which generates GOTPCREL relocations
-      // not supported by the GNU linker and LLD versions below 18 on aarch64.
-      TT.isAArch64()
-      // Apple's ld64 (and ld-prime on Xcode 15.2) miscompile something on
-      // x86_64-apple-darwin. See
-      // https://github.com/rust-lang/rust/issues/140686 and
-      // https://github.com/rust-lang/rust/issues/141306.
-      || (TT.isX86() && TT.isOSDarwin());
+  // `handleIndirectSymViaGOTPCRel` generates GOTPCREL relocations, which are
+  // not supported by the GNU linker and LLD versions below 18 on aarch64.
+  bool ShouldPreventGOTPCREL = TT.isAArch64();
+  // Apple's ld64 (and ld-prime on Xcode 15.2) miscompile something on
+  // x86_64-apple-darwin. See https://github.com/rust-lang/rust/issues/140686
+  // and https://github.com/rust-lang/rust/issues/141306.
+  bool ShouldDropUnnamedAddr = TT.isX86() && TT.isOSDarwin();
 
   const DataLayout &DL = M->getDataLayout();
   APInt Offset(Pattern.Stride.getBitWidth(), 0);
@@ -157,7 +154,14 @@ static bool analyzeLookupTable(LookupTableInfo &Info,
          GlobalVarOp->getInitializer()->needsDynamicRelocation()))
       return false;
 
-    if (ShouldDropUnnamedAddr)
+    // Drop unnamed_addr for GOT equivalents only where GOTPCREL is not
+    // supported. For AArch64, this check is deliberately redundant today, so
+    // that GOTPCREL safety doesn't depend on the needsDynamicRelocation() check
+    // above, which exists for different reasons. On x86_64-apple-darwin, always
+    // drop unnamed_addr.
+    if (ShouldDropUnnamedAddr ||
+        (ShouldPreventGOTPCREL && GlobalVarOp->hasInitializer() &&
+         isa<GlobalValue>(GlobalVarOp->getInitializer())))
       Info.DropUnnamedAddrGVs.push_back(GlobalVarOp);
 
     HasNonPoison = true;

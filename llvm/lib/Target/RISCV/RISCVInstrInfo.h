@@ -238,18 +238,18 @@ public:
   bool supportsSectionAwareOutlining() const override { return true; }
 
   // Return true if the candidate should be discarded from outlining.
-  bool analyzeCandidate(outliner::Candidate &C) const;
+  bool analyzeCandidate(const outliner::Candidate &C) const;
   // Calculate target-specific information for a set of outlining candidates.
   std::optional<std::unique_ptr<outliner::OutlinedFunction>>
   getOutliningCandidateInfo(
-      const MachineModuleInfo &MMI,
       std::vector<outliner::Candidate> &RepeatedSequenceLocs,
       unsigned MinRepeats) const override;
 
   // Return if/how a given MachineInstr should be outlined.
-  outliner::InstrType getOutliningTypeImpl(const MachineModuleInfo &MMI,
-                                           MachineBasicBlock::iterator &MBBI,
-                                           unsigned Flags) const override;
+  outliner::InstrType
+  getOutliningTypeImpl(function_ref<MachineFunction *(const Function &)> GetMF,
+                       MachineBasicBlock::iterator &MBBI,
+                       unsigned Flags) const override;
 
   // Insert a custom frame for outlined functions.
   void buildOutlinedFrame(MachineBasicBlock &MBB, MachineFunction &MF,

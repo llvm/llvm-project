@@ -218,9 +218,7 @@ struct TransferOpRewriter final
     // If the operation is inside a `vector.mask`, move the insertion point
     // before the `vector.mask`, since only a single operation is allowed inside
     // `vector.mask`.
-    auto maskableOp = dyn_cast<vector::MaskableOpInterface>(op.getOperation());
-    if (maskableOp && maskableOp.isMasked())
-      rewriter.setInsertionPoint(maskableOp.getMaskingOp());
+    rewriter.setInsertionPoint(vector::getMaskingOpOrSelf(op));
 
     Location loc = op.getLoc();
     SmallVector<OpFoldResult> offsets = getAsOpFoldResult(op.getIndices());

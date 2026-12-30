@@ -1,5 +1,19 @@
-; RUN: llc < %s -mtriple=x86_64-apple-darwin | not grep GOTPCREL
-; RUN: llc < %s -mtriple=x86_64-apple-darwin | grep ".align.*3"
+; RUN: llc < %s -mtriple=x86_64-apple-darwin | FileCheck %s
+
+; The global should be addressed directly, not through GOTPCREL, and the
+; constructor list should be 8-byte aligned.
+
+; CHECK-LABEL: __GLOBAL__I__ZN1A1aE:
+; CHECK:      xorl %eax, %eax
+; CHECK-NEXT: leaq __ZN1A1aE(%rip), %rcx
+; CHECK-NEXT: .p2align 4
+; CHECK-NEXT: LBB0_1:
+; CHECK-NEXT: =>This Inner Loop Header
+; CHECK-NEXT: movb $0, (%rax,%rcx)
+
+; CHECK-LABEL: .section __DATA,__mod_init_func,mod_init_funcs
+; CHECK-NEXT: .p2align 3
+; CHECK-NEXT: .quad __GLOBAL__I__ZN1A1aE
 
 	%struct.A = type { [1024 x i8] }
 @_ZN1A1aE = global %struct.A zeroinitializer, align 32		; <ptr> [#uses=1]

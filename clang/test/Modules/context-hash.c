@@ -46,6 +46,31 @@
 // RUN: echo %t > %t.path
 // RUN: cat %t.path %t1 %t2 %t3 | FileCheck --check-prefix=LANGOPTS %s
 
+// Only strict hashing includes embed search paths.
+
+// RUN: rm -rf %t
+// RUN: %clang_cc1 -fsyntax-only -internal-isystem \
+// RUN:   %S/Inputs/System/usr/include -fmodules -fimplicit-module-maps \
+// RUN:   -fbuiltin-headers-in-system-modules -fmodules-cache-path=%t %s \
+// RUN:   -Rmodule-build 2> %t1
+// RUN: rm -rf %t
+// RUN: %clang_cc1 -fsyntax-only -internal-isystem \
+// RUN:   %S/Inputs/System/usr/include -fmodules -fimplicit-module-maps \
+// RUN:   -fbuiltin-headers-in-system-modules -fmodules-cache-path=%t %s \
+// RUN:   --embed-dir=%S -Rmodule-build 2> %t2
+// RUN: rm -rf %t
+// RUN: %clang_cc1 -fsyntax-only -internal-isystem \
+// RUN:   %S/Inputs/System/usr/include -fmodules -fimplicit-module-maps \
+// RUN:   -fbuiltin-headers-in-system-modules -fmodules-cache-path=%t %s \
+// RUN:   -fmodules-strict-context-hash -Rmodule-build 2> %t3
+// RUN: rm -rf %t
+// RUN: %clang_cc1 -fsyntax-only -internal-isystem \
+// RUN:   %S/Inputs/System/usr/include -fmodules -fimplicit-module-maps \
+// RUN:   -fbuiltin-headers-in-system-modules -fmodules-cache-path=%t %s \
+// RUN:   -fmodules-strict-context-hash --embed-dir=%S -Rmodule-build 2> %t4
+// RUN: echo %t > %t.path
+// RUN: cat %t.path %t1 %t2 %t3 %t4 | FileCheck --check-prefix=EMBED %s
+
 #include <stdio.h>
 
 // CHECK: [[PREFIX:(.*[/\\])+[a-zA-Z0-9.-]+]]
@@ -62,3 +87,10 @@
 // LANGOPTS: cstd-[[AST_HASH]].pcm'
 // LANGOPTS-NOT: building module 'cstd' as '{{.*[/\\]}}[[CONTEXT_HASH]]{{[/\\]}}
 // LANGOPTS: cstd-[[AST_HASH]].pcm'
+
+// EMBED: [[PREFIX:(.*[/\\])+[a-zA-Z0-9.-]+]]
+// EMBED: building module 'cstd' as '[[PREFIX]]{{[/\\]}}[[CONTEXT_HASH:[A-Z0-9]+]]{{[/\\]}}cstd-[[AST_HASH:[A-Z0-9]+]].pcm'
+// EMBED: building module 'cstd' as '{{.*[/\\]}}[[CONTEXT_HASH]]{{[/\\]}}cstd-[[AST_HASH]].pcm'
+// EMBED: building module 'cstd' as '{{.*[/\\]}}[[STRICT_CONTEXT_HASH:[A-Z0-9]+]]{{[/\\]}}cstd-[[AST_HASH]].pcm'
+// EMBED-NOT: building module 'cstd' as '{{.*[/\\]}}[[STRICT_CONTEXT_HASH]]{{[/\\]}}
+// EMBED: cstd-[[AST_HASH]].pcm'

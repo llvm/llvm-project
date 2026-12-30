@@ -458,8 +458,7 @@ bool DebugNamesDWARFIndex::WithinParentChain(
 void DebugNamesDWARFIndex::GetTypes(
     ConstString name,
     llvm::function_ref<IterationAction(DWARFDIE die)> callback) {
-  for (const DebugNames::Entry &entry :
-       m_debug_names_up->equal_range(name.GetStringRef())) {
+  for (const DebugNames::Entry &entry : m_debug_names_up->equal_range(name)) {
     if (isType(entry.tag())) {
       if (ProcessEntry(entry, callback) == IterationAction::Stop)
         return;
@@ -486,8 +485,7 @@ void DebugNamesDWARFIndex::GetTypes(
 void DebugNamesDWARFIndex::GetNamespaces(
     ConstString name,
     llvm::function_ref<IterationAction(DWARFDIE die)> callback) {
-  for (const DebugNames::Entry &entry :
-       m_debug_names_up->equal_range(name.GetStringRef())) {
+  for (const DebugNames::Entry &entry : m_debug_names_up->equal_range(name)) {
     llvm::dwarf::Tag entry_tag = entry.tag();
     if (entry_tag == DW_TAG_namespace ||
         entry_tag == DW_TAG_imported_declaration) {
@@ -577,8 +575,7 @@ void DebugNamesDWARFIndex::GetNamespacesWithParents(
   std::copy_if(parent_contexts.rbegin(), parent_contexts.rend(),
                std::back_inserter(parent_named_contexts),
                [](const CompilerContext &ctx) { return !ctx.name.IsEmpty(); });
-  for (const DebugNames::Entry &entry :
-       m_debug_names_up->equal_range(name.GetStringRef())) {
+  for (const DebugNames::Entry &entry : m_debug_names_up->equal_range(name)) {
     llvm::dwarf::Tag entry_tag = entry.tag();
     if (entry_tag == DW_TAG_namespace ||
         entry_tag == DW_TAG_imported_declaration) {
@@ -613,10 +610,9 @@ void DebugNamesDWARFIndex::GetFunctions(
     const Module::LookupInfo &lookup_info, SymbolFileDWARF &dwarf,
     const CompilerDeclContext &parent_decl_ctx,
     llvm::function_ref<IterationAction(DWARFDIE die)> callback) {
-  ConstString name = lookup_info.GetLookupName();
+  llvm::StringRef name = lookup_info.GetLookupName();
   std::set<DWARFDebugInfoEntry *> seen;
-  for (const DebugNames::Entry &entry :
-       m_debug_names_up->equal_range(name.GetStringRef())) {
+  for (const DebugNames::Entry &entry : m_debug_names_up->equal_range(name)) {
     Tag tag = entry.tag();
     if (tag != DW_TAG_subprogram && tag != DW_TAG_inlined_subroutine)
       continue;

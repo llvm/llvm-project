@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-runtime-libcalls -I %p/../../include %s 2> %t.err | FileCheck %s
+// RUN: llvm-tblgen -gen-runtime-libcalls -I %llvm_include %s 2> %t.err | FileCheck %s
 // RUN: count 0 < %t.err
 
 // Check behavior of libcall emission when multiple RuntimeLibcallImpl

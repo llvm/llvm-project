@@ -57,6 +57,7 @@ libc_support_library(
         "//libc/src/__support/CPP:type_traits",
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/fixed_point",
+        "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros/properties:types",
     ],
@@ -69,6 +70,7 @@ libc_support_library(
     deps = [
         ":printf_core_structs",
         "//libc/src/__support/CPP:string_view",
+        "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
         "//libc/src/string/memory_utils",

@@ -7,53 +7,53 @@
 ; instruction. The fragment stays in DebugExpression; it is not emitted as a
 ; DebugValue index.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[PATH:%[0-9]+]] = OpString "{{[/\\]}}src{{[/\\]}}debug-value.c"
-; CHECK-DAG: [[RESULTNAME:%[0-9]+]] = OpString "result"
-; CHECK-DAG: [[DS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource [[PATH]]
-; CHECK-DAG: [[RESULTVAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[RESULTNAME]]
-; CHECK-DAG: [[C0:%[0-9]+]] = OpConstant [[I32]] 0{{ *$}}
-; CHECK-DAG: [[C9:%[0-9]+]] = OpConstant [[I32]] 9{{ *$}}
-; CHECK-DAG: [[C10:%[0-9]+]] = OpConstant [[I32]] 10{{ *$}}
-; CHECK-DAG: [[C16:%[0-9]+]] = OpConstant [[I32]] 16{{ *$}}
-; CHECK-DAG: [[C20:%[0-9]+]] = OpConstant [[I32]] 20{{ *$}}
-; CHECK-DAG: [[C30:%[0-9]+]] = OpConstant [[I32]] 30{{ *$}}
-; CHECK-DAG: [[C31:%[0-9]+]] = OpConstant [[I32]] 31{{ *$}}
-; CHECK-DAG: [[C32:%[0-9]+]] = OpConstant [[I32]] 32{{ *$}}
-; CHECK-DAG: [[FIRSTNAME:%[0-9]+]] = OpString "first"
-; CHECK-DAG: [[ALIASNAME:%[0-9]+]] = OpString "alias"
-; CHECK-DAG: [[SECONDNAME:%[0-9]+]] = OpString "second"
-; CHECK-DAG: [[FIRSTVAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[FIRSTNAME]]
-; CHECK-DAG: [[ALIASVAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[ALIASNAME]]
-; CHECK-DAG: [[SECONDVAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[SECONDNAME]]
-; CHECK-DAG: [[FRAGMENT:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugOperation [[C9]] [[C0]] [[C16]]{{ *$}}
-; CHECK-DAG: [[EXPR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugExpression [[FRAGMENT]]{{ *$}}
-; CHECK-DAG: [[EMPTY:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugExpression{{ *$}}
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#PATH:]] = OpString "{{[/\\]}}src{{[/\\]}}debug-value.c"
+; CHECK-DAG: %[[#RESULTNAME:]] = OpString "result"
+; CHECK-DAG: %[[#DS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource %[[#PATH]]
+; CHECK-DAG: %[[#RESULTVAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#RESULTNAME]]
+; CHECK-DAG: %[[#C0:]] = OpConstant %[[#I32]] 0{{ *$}}
+; CHECK-DAG: %[[#C9:]] = OpConstant %[[#I32]] 9{{ *$}}
+; CHECK-DAG: %[[#C10:]] = OpConstant %[[#I32]] 10{{ *$}}
+; CHECK-DAG: %[[#C16:]] = OpConstant %[[#I32]] 16{{ *$}}
+; CHECK-DAG: %[[#C20:]] = OpConstant %[[#I32]] 20{{ *$}}
+; CHECK-DAG: %[[#C30:]] = OpConstant %[[#I32]] 30{{ *$}}
+; CHECK-DAG: %[[#C31:]] = OpConstant %[[#I32]] 31{{ *$}}
+; CHECK-DAG: %[[#C32:]] = OpConstant %[[#I32]] 32{{ *$}}
+; CHECK-DAG: %[[#FIRSTNAME:]] = OpString "first"
+; CHECK-DAG: %[[#ALIASNAME:]] = OpString "alias"
+; CHECK-DAG: %[[#SECONDNAME:]] = OpString "second"
+; CHECK-DAG: %[[#FIRSTVAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#FIRSTNAME]]
+; CHECK-DAG: %[[#ALIASVAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#ALIASNAME]]
+; CHECK-DAG: %[[#SECONDVAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#SECONDNAME]]
+; CHECK-DAG: %[[#FRAGMENT:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugOperation %[[#C9]] %[[#C0]] %[[#C16]]{{ *$}}
+; CHECK-DAG: %[[#EXPR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugExpression %[[#FRAGMENT]]{{ *$}}
+; CHECK-DAG: %[[#EMPTY:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugExpression{{ *$}}
 
 ; The binding follows the instruction that defines its value. Anchor the
 ; negative check at OpFunction so its region does not depend on where the
 ; CHECK-DAG group above happened to match.
 ; CHECK: OpFunction
 ; CHECK-NOT: DebugValue
-; CHECK: [[SUM:%[0-9]+]] = OpIAdd
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[C20]] [[C20]] [[C9]] [[C10]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugValue [[RESULTVAR]] [[SUM]] [[EXPR]]{{ *$}}
+; CHECK: %[[#SUM:]] = OpIAdd
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#C20]] %[[#C20]] %[[#C9]] %[[#C10]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugValue %[[#RESULTVAR]] %[[#SUM]] %[[#EXPR]]{{ *$}}
 ; CHECK-NOT: DebugValue
 
 ; Two variables bound to one value, and a second value in the same block. Each
 ; binding must land on the instruction that defines it, not on whichever
 ; definition happens to come first or last.
 ; CHECK: OpFunction
-; CHECK: [[P:%[0-9]+]] = OpIMul
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[C30]] [[C30]] [[C9]] [[C10]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugValue [[FIRSTVAR]] [[P]] [[EMPTY]]{{ *$}}
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[C31]] [[C31]] [[C9]] [[C10]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugValue [[ALIASVAR]] [[P]] [[EMPTY]]{{ *$}}
-; CHECK: [[D:%[0-9]+]] = OpISub
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine [[DS]] [[C32]] [[C32]] [[C9]] [[C10]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugValue [[SECONDVAR]] [[D]] [[EMPTY]]{{ *$}}
+; CHECK: %[[#P:]] = OpIMul
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#C30]] %[[#C30]] %[[#C9]] %[[#C10]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugValue %[[#FIRSTVAR]] %[[#P]] %[[#EMPTY]]{{ *$}}
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#C31]] %[[#C31]] %[[#C9]] %[[#C10]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugValue %[[#ALIASVAR]] %[[#P]] %[[#EMPTY]]{{ *$}}
+; CHECK: %[[#D:]] = OpISub
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine %[[#DS]] %[[#C32]] %[[#C32]] %[[#C9]] %[[#C10]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugValue %[[#SECONDVAR]] %[[#D]] %[[#EMPTY]]{{ *$}}
 ; CHECK-NOT: DebugValue
 
 target triple = "spirv64-unknown-unknown"

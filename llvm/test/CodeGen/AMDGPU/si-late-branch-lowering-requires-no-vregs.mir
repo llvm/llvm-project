@@ -1,0 +1,16 @@
+# REQUIRES: asserts
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=si-late-branch-lowering -filetype=null %s 2>&1 | FileCheck -check-prefixes=ERR-LEGACY,ERR %s
+# RUN: not llc -mtriple=amdgpu9.00 -passes=si-late-branch-lowering -filetype=null %s 2>&1 | FileCheck -check-prefixes=ERR-NPM,ERR %s
+
+# ERR-LEGACY: MachineFunctionProperties required by SI Final Branch Preparation pass are not met by function has_vregs.
+# ERR-NPM: MachineFunctionProperties required by SILateBranchLoweringPass pass are not met by function has_vregs.
+# ERR-NEXT: Required properties: NoVRegs
+# ERR-NEXT: Current properties: IsSSA, NoPHIs, TracksLiveness{{$}}
+---
+name:            has_vregs
+body:             |
+  bb.0:
+    liveins: $vgpr0
+    %0:vgpr_32 = COPY $vgpr0
+
+...

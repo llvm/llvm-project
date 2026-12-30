@@ -1355,11 +1355,11 @@ ArgInfo X86_64TargetInfo::getIndirectReturnResult(const Type *Ty) const {
 void X86_64TargetInfo::computeInfo(FunctionInfo &FI) const {
   CallingConv::ID CallingConv = FI.getCallingConvention();
 
-  // Only the standard SysV (C) calling convention is classified here. Any other
-  // convention must be added explicitly once it has been verified against this
-  // classifier rather than silently taking the SysV path.
+  // As in classic Clang, preserve_none uses SysV type classification.
+  // LLVM's backend assigns its argument registers.
   switch (CallingConv) {
   case CallingConv::C:
+  case CallingConv::PreserveNone:
     break;
   default:
     llvm_unreachable(

@@ -19,6 +19,7 @@ def Implicit : DiagGroup<"implicit", [
 def ODR : DiagGroup<"odr">;
 def : DiagGroup<"abi">;
 def : DiagGroup<"gnu-empty-initializer">; // Now a C extension, not GNU.
+def : DiagGroup<"gcc-install-dir-libstdcxx">;
 def AbsoluteValue : DiagGroup<"absolute-value">;
 def MisspelledAssumption : DiagGroup<"misspelled-assumption">;
 def UnknownAssumption : DiagGroup<"unknown-assumption">;
@@ -1674,6 +1675,10 @@ def C2y : DiagGroup<"c2y-extensions", [StaticInInline, CounterExt]>;
 // Previously supported warning group which is no longer pertinent as binary
 // literals are a C++14 and C23 extension now instead of a GNU extension.
 def GNUBinaryLiteral : DiagGroup<"gnu-binary-literal">;
+
+// Previously supported warning group which is no longer pertinent as 0o/0O
+// octal literals are a C++2d and C2y extension now instead of a Clang extension.
+def : DiagGroup<"octal-prefix-extension">;
 
 // A warning group for warnings about GCC extensions.
 def GNU : DiagGroup<"gnu", [GNUAlignofExpression, GNUAnonymousStruct,

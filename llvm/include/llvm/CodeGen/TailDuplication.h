@@ -31,6 +31,10 @@ public:
   MachineFunctionProperties getClearedProperties() const {
     return MachineFunctionProperties().setNoPHIs();
   }
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 class TailDuplicatePass
@@ -38,9 +42,9 @@ class TailDuplicatePass
 
 } // namespace llvm
 
-extern template class llvm::TailDuplicatePassBase<llvm::EarlyTailDuplicatePass,
-                                                  true>;
-extern template class llvm::TailDuplicatePassBase<llvm::TailDuplicatePass,
-                                                  false>;
+extern template class LLVM_TEMPLATE_ABI
+    llvm::TailDuplicatePassBase<llvm::EarlyTailDuplicatePass, true>;
+extern template class LLVM_TEMPLATE_ABI
+    llvm::TailDuplicatePassBase<llvm::TailDuplicatePass, false>;
 
 #endif // LLVM_CODEGEN_TAILDUPLICATIONPASS_H
