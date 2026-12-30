@@ -10,6 +10,7 @@
 // RUN: FileCheck --check-prefix=CHECK7 --input-file=%t %s
 
 // RUN: %clang_cc1 %s -triple i686-linux -emit-llvm -o - -mconstructor-aliases -O1 -disable-llvm-passes -std=c++14 | FileCheck --check-prefix=CXX14 %s
+// RUN: %clang_cc1 %s -triple i686-linux -emit-llvm -o - -mconstructor-aliases -O1 -disable-llvm-passes -fexceptions -fcxx-exceptions | FileCheck --check-prefix=EH %s
 
 // RUN: %clang_cc1 %s -triple i686-pc-windows-gnu -emit-llvm -o - -mconstructor-aliases -O1 -disable-llvm-passes | FileCheck --check-prefix=COFF %s
 
@@ -253,10 +254,12 @@ template class foo<1>;
 namespace test13 {
 // Test that we don't alias a noexcept destructor to a base class destructor
 // that can throw.
+void may_throw();
 struct bar {
   ~bar() noexcept(false);
 };
-bar::~bar() noexcept(false) {}
+// The call keeps this destructor from being marked nounwind.
+bar::~bar() noexcept(false) { may_throw(); }
 struct foo : public bar {
   ~foo() noexcept;
 };
@@ -267,6 +270,9 @@ struct baz : public bar {
 baz::~baz() noexcept(false) {}
 // CHECK7: @_ZN6test133bazD2Ev ={{.*}} unnamed_addr alias {{.*}} @_ZN6test133barD2Ev
 // CHECK7: define{{.*}} void @_ZN6test133fooD2Ev(
+// EH: define{{.*}} void @_ZN6test133fooD2Ev(
+// EH: invoke void @_ZN6test133barD2Ev(
+// EH: call void @__clang_call_terminate(
 }
 
 #if __cplusplus < 201703L
