@@ -3,6 +3,7 @@
 
 module attributes {gpu.container_module} {
   // expected-error @below {{local memory (400000) exceeds limit (65536) in function 'f'}}
+  // expected-error @below {{LLVM code generation failed}}
   // expected-error @below {{failed translating the module to ISA}}
   // expected-error @below {{error happened while serializing the module}}
   gpu.module @g [#rocdl.target<triple = "amdgpu11.51-amd-amdhsa", chip = "gfx1151">] {
