@@ -567,6 +567,10 @@ static Value *threadCmpOverPHI(CmpPredicate Pred, Value *LHS, Value *RHS,
   Value *CommonValue = nullptr;
   for (unsigned u = 0, e = PI->getNumIncomingValues(); u < e; ++u) {
     Value *Incoming = PI->getIncomingValue(u);
+
+    if (isa<UndefValue>(Incoming))
+      return nullptr;
+
     Instruction *InTI = PI->getIncomingBlock(u)->getTerminator();
     // If the incoming value is the phi node itself, it can safely be skipped.
     if (Incoming == PI)
