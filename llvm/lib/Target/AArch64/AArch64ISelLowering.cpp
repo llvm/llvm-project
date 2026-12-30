@@ -6238,6 +6238,15 @@ static SDValue convertMulToShlAdd(SDNode *N, SelectionDAG &DAG) {
       !SplatValue.getBoolValue())
     return SDValue();
 
+  assert(N->getValueType(0) == MVT::v2i64 &&
+         "Only v2i64 multiplies are expected here");
+  assert(SplatValue.getBitWidth() == 64 && "Expected a 64-bit splat value");
+
+  // Multiplying by INT64_MIN here would produce a shift by 64 bits, which is
+  // invalid for 64-bit elements. Keep the multiplication operation.
+  if (SplatValue.isMinSignedValue())
+    return SDValue();
+
   bool IsNegative = SplatValue.isNegative();
   SplatValue = SplatValue.abs();
   // Placeholder for MathOp
@@ -37507,12 +37516,14 @@ bool AArch64TargetLowering::canCreateUndefOrPoisonForTargetNode(
 
   // TODO: Add more target nodes.
   switch (Op.getOpcode()) {
+  case AArch64ISD::BICi:
   case AArch64ISD::MOVI:
   case AArch64ISD::MOVIedit:
   case AArch64ISD::MOVImsl:
   case AArch64ISD::MOVIshift:
   case AArch64ISD::MVNImsl:
   case AArch64ISD::MVNIshift:
+  case AArch64ISD::ORRi:
   case AArch64ISD::VASHR:
   case AArch64ISD::VLSHR:
   case AArch64ISD::VSHL:

@@ -5795,6 +5795,26 @@ SDValue DAGCombiner::visitMULHS(SDNode *N) {
   if (N0.isUndef() || N1.isUndef())
     return DAG.getConstant(0, DL, VT);
 
+  // fold (mulhs x, (1 << c)) -> x >> (bitwidth - c)
+  // Only handle the positive cases since the negative
+  // case requires a negation which makes the shift incorrect.
+  if (isConstantOrConstantVector(N1, /*NoOpaques=*/true) &&
+      (!LegalOperations || hasOperation(ISD::SRA, VT)) &&
+      ISD::matchUnaryPredicate(N1, [](ConstantSDNode *Constant) {
+        return Constant->getAPIntValue().isStrictlyPositive();
+      })) {
+    if (SDValue LogBase2 = BuildLogBase2(N1, DL)) {
+      unsigned NumEltBits = VT.getScalarSizeInBits();
+      LogBase2 =
+          DAG.getNode(ISD::UMAX, DL, VT, LogBase2, DAG.getConstant(1, DL, VT));
+      SDValue SRAAmt = DAG.getNode(
+          ISD::SUB, DL, VT, DAG.getConstant(NumEltBits, DL, VT), LogBase2);
+      EVT ShiftVT = getShiftAmountTy(N0.getValueType());
+      SDValue Trunc = DAG.getZExtOrTrunc(SRAAmt, DL, ShiftVT);
+      return DAG.getNode(ISD::SRA, DL, VT, N0, Trunc);
+    }
+  }
+
   // If the type twice as wide is legal, transform the mulhs to a wider multiply
   // plus a shift.
   if (!TLI.isOperationLegalOrCustom(ISD::MULHS, VT) && VT.isSimple() &&
@@ -14440,7 +14460,10 @@ SDValue DAGCombiner::visitVECTOR_COMPRESS(SDNode *N) {
       if (MaskI.isUndef())
         continue;
 
-      if (TLI.isConstTrueVal(MaskI)) {
+      // Mask lanes are logically i1, but a legalized BUILD_VECTOR can hold
+      // wider operands (e.g. i8 -1) where TLI.isConstTrueVal checks scalar
+      // boolean contents. Test bit 0 directly.
+      if (MaskI->getAsAPIntVal()[0]) {
         SDValue VecI = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, ScalarVT, Vec,
                                    DAG.getVectorIdxConstant(I, DL));
         Ops.push_back(VecI);

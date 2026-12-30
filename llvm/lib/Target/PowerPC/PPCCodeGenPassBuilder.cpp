@@ -198,9 +198,8 @@ void PPCCodeGenPassBuilder::addMachineSSAOptimization(PassManagerWrapper &PMW) {
   // For little endian, remove where possible the vector swap instructions
   // introduced at code generation to normalize vector element order.
   if (getTM().getTargetTriple().getArch() == Triple::ppc64le &&
-      CLOpts.vsx_swap_removal) {
-    // TODO(XFabian): Add PPCVSXSwapRemovalPass
-  }
+      CLOpts.vsx_swap_removal)
+    addMachineFunctionPass(PPCVSXSwapRemovalPass(), PMW);
   // Reduce the number of cr-logical ops.
   if (CLOpts.reduce_cr_logicals && getOptLevel() != CodeGenOptLevel::None) {
     // TODO(XFabian): Add PPCReduceCRLogicalsPass

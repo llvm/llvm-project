@@ -1405,6 +1405,11 @@ ExprResult Parser::ParseLambdaExpressionAfterIntroducer(
     addConstevalToLambdaDeclSpecifier(*this, ConstevalLoc, DS);
   }
 
+  std::optional<EnterExpressionEvaluationContext> SaveExpansionContext;
+  if (auto *CXXExpansion = dyn_cast<CXXExpansionStmtDecl>(Actions.CurContext))
+    SaveExpansionContext.emplace(
+        Actions, Actions.parentEvaluationContext().Context, CXXExpansion);
+
   Actions.ActOnLambdaClosureParameters(getCurScope(), ParamInfo);
 
   if (!HasParentheses)
