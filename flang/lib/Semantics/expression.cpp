@@ -1227,8 +1227,8 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::DataStmtValue &x) {
     x.repetitions = -1; // until known; implies that an error was reported
     auto *messages{GetContextualMessages().messages()};
     std::size_t oldMessages{messages ? messages->messages().size() : 0};
-    // Don't divert the messages from this analysis into a buffer: it may call
-    // SetError(), which requires that the context already has an error.
+    // Keep the messages in the context: the analysis of a repeat count can call
+    // SetError(), which requires that an error has been reported there.
     MaybeExpr expr{Analyze(repeat->u)}; // also folds
     // An error from the analysis already explains a count without a value.
     auto hasNewError{[&]() {
