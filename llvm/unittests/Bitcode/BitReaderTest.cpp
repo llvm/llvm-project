@@ -786,4 +786,77 @@ TEST(BitReaderTest, SkipDebugIntrinsicUpgrade) {
   }
 }
 
+// Test that lazy metadata loading (used by ThinLTO function importing) still
+// upgrades legacy two-operand llvm.loop.vectorize.enable metadata nodes to the
+// single-operand enable/disable form.
+TEST(BitReaderTest, LazyLoadUpgradeLoopVectorizeEnable) {
+  const char *IR = R"(
+define void @enable_true() {
+entry:
+  br label %body
+body:
+  br i1 false, label %body, label %exit, !llvm.loop !0
+exit:
+  ret void
+}
+
+define void @enable_false() {
+entry:
+  br label %body
+body:
+  br i1 false, label %body, label %exit, !llvm.loop !2
+exit:
+  ret void
+}
+
+!0 = distinct !{!0, !1}
+!1 = !{!"llvm.loop.vectorize.enable", i1 true}
+!2 = distinct !{!2, !3}
+!3 = !{!"llvm.loop.vectorize.enable", i1 false}
+)";
+
+  SmallString<1024> Mem;
+  {
+    LLVMContext WriteContext;
+    std::unique_ptr<Module> WriteM = parseAssembly(WriteContext, IR);
+    ModuleSummaryIndex Index(/*HaveGVs=*/false);
+    raw_svector_ostream OS(Mem);
+    WriteBitcodeToFile(*WriteM, OS, /*ShouldPreserveUseListOrder=*/false,
+                       &Index);
+  }
+
+  LLVMContext ReadContext;
+  Expected<std::unique_ptr<Module>> ModuleOrErr = getLazyBitcodeModule(
+      MemoryBufferRef(Mem.str(), "test"), ReadContext,
+      /*ShouldLazyLoadMetadata=*/true, /*IsImporting=*/true);
+  ASSERT_TRUE(static_cast<bool>(ModuleOrErr));
+  std::unique_ptr<Module> ReadM = std::move(*ModuleOrErr);
+
+  auto CheckFunc = [&](StringRef Name, StringRef ExpectedTag) {
+    Function *F = ReadM->getFunction(Name);
+    ASSERT_NE(F, nullptr);
+    ASSERT_FALSE(static_cast<bool>(F->materialize()));
+    MDNode *LoopMD = nullptr;
+    for (Instruction &I : instructions(*F)) {
+      if (MDNode *MD = I.getMetadata(LLVMContext::MD_loop)) {
+        LoopMD = MD;
+        break;
+      }
+    }
+    ASSERT_NE(LoopMD, nullptr);
+    ASSERT_EQ(LoopMD->getNumOperands(), 2u);
+    auto *TagMD = dyn_cast<MDTuple>(LoopMD->getOperand(1));
+    ASSERT_NE(TagMD, nullptr);
+    ASSERT_EQ(TagMD->getNumOperands(), 1u);
+    auto *TagStr = dyn_cast<MDString>(TagMD->getOperand(0));
+    ASSERT_NE(TagStr, nullptr);
+    EXPECT_EQ(TagStr->getString(), ExpectedTag);
+  };
+
+  CheckFunc("enable_true", "llvm.loop.vectorize.enable");
+  CheckFunc("enable_false", "llvm.loop.vectorize.disable");
+
+  EXPECT_FALSE(verifyModule(*ReadM, &dbgs()));
+}
+
 } // end namespace
