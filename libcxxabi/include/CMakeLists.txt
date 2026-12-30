@@ -23,7 +23,7 @@ if (LIBCXXABI_INSTALL_HEADERS)
   foreach(file ${files})
     get_filename_component(dir ${file} DIRECTORY)
     install(FILES ${file}
-      DESTINATION ${LIBCXXABI_INSTALL_INCLUDE_DIR}/${dir}
+      DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/c++/v1/${dir}"
       COMPONENT cxxabi-headers
       PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
     )
