@@ -321,3 +321,69 @@ body: |
     $vgpr1 = COPY %5
     SI_RETURN implicit $vgpr0, implicit $vgpr1
 ...
+
+# The V_CMP in bb.1 clears the condition bits of the lanes that skipped it, and
+# the V_CNDMASK in bb.2 relies on that to merge them with the zero from bb.0.
+# Inverting the V_CMP would give those lanes the wrong source. The V_CNDMASK in
+# bb.1 would gain from inverting it, but its other use is the PHI, so it is not
+# inverted.
+---
+name: zero_from_other_path
+body: |
+  ; CHECK-LABEL: name: zero_from_other_path
+  ; CHECK: [[CMP:%[0-9]+]]:sreg_32_xm0_xexec = V_CMP_LT_F32_e64 0, [[A:%[0-9]+]], 0, [[B:%[0-9]+]], 0, implicit $mode, implicit $exec
+  ; CHECK-NEXT: V_CNDMASK_B32_e64 0, [[A]], 0, 1065353216, [[CMP]], implicit $exec
+  ; CHECK: [[COND:%[0-9]+]]:sreg_32_xm0_xexec = PHI {{%[0-9]+}}, %bb.0, [[CMP]], %bb.1
+  ; CHECK: V_CNDMASK_B32_e64 0, [[A]], 0, 1065353216, [[COND]], implicit $exec
+  bb.0:
+    liveins: $vgpr0, $vgpr1, $vgpr2
+    %0:vgpr_32 = COPY $vgpr0
+    %1:vgpr_32 = COPY $vgpr1
+    %2:vgpr_32 = COPY $vgpr2
+    %3:sreg_32_xm0_xexec = S_MOV_B32 0
+    %4:sreg_32_xm0_xexec = V_CMP_EQ_U32_e64 0, %2, implicit $exec
+    %5:sreg_32_xm0_xexec = SI_IF %4, %bb.2, implicit-def dead $exec, implicit-def dead $scc, implicit $exec
+    S_BRANCH %bb.1
+
+  bb.1:
+    %6:sreg_32_xm0_xexec = V_CMP_LT_F32_e64 0, %0, 0, %1, 0, implicit $mode, implicit $exec
+    %9:vgpr_32 = V_CNDMASK_B32_e64 0, %0, 0, 1065353216, %6, implicit $exec
+    $vgpr1 = COPY %9
+
+  bb.2:
+    %7:sreg_32_xm0_xexec = PHI %3, %bb.0, %6, %bb.1
+    SI_END_CF %5, implicit-def dead $exec, implicit-def dead $scc, implicit $exec
+    %8:vgpr_32 = V_CNDMASK_B32_e64 0, %0, 0, 1065353216, %7, implicit $exec
+    $vgpr0 = COPY %8
+    SI_RETURN implicit $vgpr0
+...
+
+# The same after leaving SSA. The V_CNDMASK now uses the result of the V_CMP
+# directly, but the zero from bb.0 is a second def of the condition, so the
+# V_CMP is still not inverted.
+---
+name: non_ssa_zero_from_other_path
+body: |
+  ; CHECK-LABEL: name: non_ssa_zero_from_other_path
+  ; CHECK: [[COND:%[0-9]+]]:sreg_32_xm0_xexec = S_MOV_B32 0
+  ; CHECK: [[COND]]:sreg_32_xm0_xexec = V_CMP_LT_F32_e64 0, [[A:%[0-9]+]], 0, [[B:%[0-9]+]], 0, implicit $mode, implicit $exec
+  ; CHECK: V_CNDMASK_B32_e64 0, [[A]], 0, 1065353216, [[COND]], implicit $exec
+  bb.0:
+    liveins: $vgpr0, $vgpr1, $vgpr2
+    %0:vgpr_32 = COPY $vgpr0
+    %1:vgpr_32 = COPY $vgpr1
+    %2:vgpr_32 = COPY $vgpr2
+    %3:sreg_32_xm0_xexec = S_MOV_B32 0
+    %4:sreg_32_xm0_xexec = V_CMP_EQ_U32_e64 0, %2, implicit $exec
+    %5:sreg_32_xm0_xexec = SI_IF %4, %bb.2, implicit-def dead $exec, implicit-def dead $scc, implicit $exec
+    S_BRANCH %bb.1
+
+  bb.1:
+    %3:sreg_32_xm0_xexec = V_CMP_LT_F32_e64 0, %0, 0, %1, 0, implicit $mode, implicit $exec
+
+  bb.2:
+    SI_END_CF %5, implicit-def dead $exec, implicit-def dead $scc, implicit $exec
+    %6:vgpr_32 = V_CNDMASK_B32_e64 0, %0, 0, 1065353216, %3, implicit $exec
+    $vgpr0 = COPY %6
+    SI_RETURN implicit $vgpr0
+...

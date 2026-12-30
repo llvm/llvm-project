@@ -926,6 +926,16 @@ bool SIShrinkInstructions::tryInvertCndMaskCondition(
 
   // Inverting the V_CMP must invert the condition seen by every use, so it
   // must be the only def of the condition. This does not require SSA.
+  //
+  // A V_CMP clears the condition bits of inactive lanes whichever way round it
+  // tests, so inverting it is only correct for the lanes that were active when
+  // it executed. Requiring a single def, and below that every use is a
+  // V_CNDMASK, also ensures that no use depends on the cleared bits. The def
+  // must dominate every use, so every lane that reaches a use has executed the
+  // V_CMP. Where lanes rejoin from a path that skipped the V_CMP, or from an
+  // earlier iteration of a loop, their bits have to be merged in by a second
+  // def of the condition, by a PHI, or by a lane mask operation on the result
+  // of the V_CMP, and each of those prevents the transform.
   const MachineOperand *SDst =
       TII->getNamedOperand(CmpMI, AMDGPU::OpName::sdst);
   if (!SDst || SDst->getSubReg())
