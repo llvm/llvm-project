@@ -2692,6 +2692,20 @@ public:
     }
   }
 
+  void checkVScaleRange(const Function &F) {
+    Attribute Attr = F.getFnAttribute(Attribute::VScaleRange);
+    if (!Attr.isValid())
+      return;
+    uint32_t VScale = Ctx.getVScale();
+    unsigned Min = Attr.getVScaleRangeMin();
+    std::optional<unsigned> Max = Attr.getVScaleRangeMax();
+    if (VScale < Min || (Max && VScale > *Max)) {
+      reportImmediateUB() << "The vscale value " << VScale << " violates "
+                          << Attr.getAsString() << " attribute on @"
+                          << F.getName() << ".";
+    }
+  }
+
   void enterCall(CallBase &CB) {
     Function *Callee = CB.getCalledFunction();
     auto *Asm = dyn_cast<InlineAsm>(CB.getCalledOperand());
@@ -2736,6 +2750,12 @@ public:
                           << " is not listed in the !callees metadata "
                           << *CB.getMetadata(LLVMContext::MD_callees);
       return;
+    }
+
+    if (Callee) {
+      checkVScaleRange(*Callee);
+      if (hasProgramExited())
+        return;
     }
 
     // TODO: handle initializes
@@ -2854,6 +2874,9 @@ public:
     }
     ArrayRef<AnyValue> Args = CalleeArgs;
     if (Function *Oracle = getSpeculativeLoadOracle(CB)) {
+      checkVScaleRange(*Oracle);
+      if (hasProgramExited())
+        return;
       Args = Args.drop_front(3);
       for (auto [Arg, ArgVal] :
            zip_equal(Oracle->args(), MutableArrayRef(CalleeArgs).drop_front(3)))
@@ -3496,6 +3519,7 @@ public:
   ProgramExitInfo runMainLoop() {
     uint32_t MaxSteps = Ctx.getMaxSteps();
     uint32_t Steps = 0;
+    checkVScaleRange(CallStack.front().Func);
     while (!hasProgramExited() && !CallStack.empty()) {
       Frame &Top = CallStack.back();
       CurrentFrame = &Top;
