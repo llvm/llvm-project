@@ -1,0 +1,65 @@
+# RUN: llc -mtriple=amdgpu12.50 -run-pass=amdgpu-pre-ra-optimizations %s -o - | FileCheck %s
+
+# %acc is a fresh value on every iteration of the first loop, then accumulates
+# around the second. The first, non-carried occurrence must not hide the
+# second, carried one.
+
+# CHECK-LABEL: name: noncarried_then_carried
+# CHECK:       registers:
+# CHECK-NEXT:  - { id: 0, class: vreg_256_align2, preferred-register: '', flags: [ LOOP_CARRIED_ACC ] }
+
+---
+name: noncarried_then_carried
+tracksRegLiveness: true
+registers:
+  - { id: 0, class: vreg_256_align2 }
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $sgpr0
+
+    %n:sreg_32 = COPY $sgpr0
+    %lt0:vreg_1024_align2 = IMPLICIT_DEF
+    %lt1:vreg_1024_align2 = IMPLICIT_DEF
+    %lt2:vreg_1024_align2 = IMPLICIT_DEF
+    %lt3:vreg_1024_align2 = IMPLICIT_DEF
+    %lt4:vreg_1024_align2 = IMPLICIT_DEF
+    %lt5:vreg_1024_align2 = IMPLICIT_DEF
+    %lt6:vreg_1024_align2 = IMPLICIT_DEF
+    %lt7:vreg_1024_align2 = IMPLICIT_DEF
+    %lt8:vreg_1024_align2 = IMPLICIT_DEF
+    %lt9:vreg_1024_align2 = IMPLICIT_DEF
+    %lt10:vreg_1024_align2 = IMPLICIT_DEF
+    %lt11:vreg_1024_align2 = IMPLICIT_DEF
+    %lt12:vreg_1024_align2 = IMPLICIT_DEF
+    %lt13:vreg_1024_align2 = IMPLICIT_DEF
+    %lt14:vreg_1024_align2 = IMPLICIT_DEF
+    %lt15:vreg_1024_align2 = IMPLICIT_DEF
+    %lt16:vreg_1024_align2 = IMPLICIT_DEF
+    %lt17:vreg_1024_align2 = IMPLICIT_DEF
+    %a:vreg_256_align2 = IMPLICIT_DEF
+    %b:vreg_256_align2 = IMPLICIT_DEF
+    S_BRANCH %bb.1
+
+  bb.1:
+    successors: %bb.1, %bb.2
+
+    %0:vreg_256_align2 = IMPLICIT_DEF
+    early-clobber %0:vreg_256_align2 = V_WMMA_F32_16X16X32_F16_w32_twoaddr %a, %b, 8, %0, 0, 0, 0, 0, implicit $exec
+    S_CMP_LG_U32 %n, 0, implicit-def $scc
+    S_CBRANCH_SCC1 %bb.1, implicit $scc
+    S_BRANCH %bb.2
+
+  bb.2:
+    successors: %bb.2, %bb.3
+
+    early-clobber %0:vreg_256_align2 = V_WMMA_F32_16X16X32_F16_w32_twoaddr %a, %b, 8, %0, 0, 0, 0, 0, implicit $exec
+    early-clobber %0:vreg_256_align2 = V_WMMA_F32_16X16X32_F16_w32_twoaddr %a, %b, 8, %0, 0, 0, 0, 0, implicit $exec
+    S_CMP_LG_U32 %n, 1, implicit-def $scc
+    S_CBRANCH_SCC1 %bb.2, implicit $scc
+    S_BRANCH %bb.3
+
+  bb.3:
+    S_NOP 0, implicit %0, implicit %lt0, implicit %lt1, implicit %lt2, implicit %lt3, implicit %lt4, implicit %lt5, implicit %lt6, implicit %lt7, implicit %lt8, implicit %lt9, implicit %lt10, implicit %lt11, implicit %lt12, implicit %lt13, implicit %lt14, implicit %lt15, implicit %lt16, implicit %lt17
+    S_ENDPGM 0
+...

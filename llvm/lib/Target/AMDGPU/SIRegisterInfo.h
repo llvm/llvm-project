@@ -493,6 +493,8 @@ public:
       return AMDGPU::VirtRegFlag::WWM_REG;
     if (Name == "LDS_FLUSH_SCRATCH")
       return AMDGPU::VirtRegFlag::LDS_FLUSH_SCRATCH;
+    if (Name == "LOOP_CARRIED_ACC")
+      return AMDGPU::VirtRegFlag::LOOP_CARRIED_ACC;
     return std::nullopt;
   }
 
@@ -511,6 +513,10 @@ public:
     return RC && isVGPRClass(RC) &&
            RC == getAlignedLo256VGPRClassForBitWidth(getRegSizeInBits(*RC));
   }
+
+  float
+  getVirtRegSpillWeightScaleFactor(Register VirtReg,
+                                   const MachineFunction &MF) const override;
 };
 
 } // End namespace llvm

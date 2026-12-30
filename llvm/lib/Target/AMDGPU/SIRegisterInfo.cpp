@@ -22,6 +22,7 @@
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/RegisterScavenging.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
 
 #define DEBUG_TYPE "amdgpu-si-register-info"
@@ -30,6 +31,11 @@ using namespace llvm;
 
 #define GET_REGINFO_TARGET_DESC
 #include "AMDGPUGenRegisterInfo.inc"
+
+static bool isLoopCarriedAcc(Register VirtReg, const MachineFunction &MF) {
+  return MF.getInfo<SIMachineFunctionInfo>()->checkFlag(
+      VirtReg, AMDGPU::VirtRegFlag::LOOP_CARRIED_ACC);
+}
 
 std::array<std::vector<int16_t>, 32> SIRegisterInfo::RegSplitParts;
 std::array<std::array<uint16_t, 32>, 9> SIRegisterInfo::SubRegFromChannelTable;
@@ -4638,5 +4644,26 @@ SIRegisterInfo::getVRegFlagsOfReg(Register Reg,
     RegFlags.push_back("WWM_REG");
   if (FuncInfo->checkFlag(Reg, AMDGPU::VirtRegFlag::LDS_FLUSH_SCRATCH))
     RegFlags.push_back("LDS_FLUSH_SCRATCH");
+  if (FuncInfo->checkFlag(Reg, AMDGPU::VirtRegFlag::LOOP_CARRIED_ACC))
+    RegFlags.push_back("LOOP_CARRIED_ACC");
   return RegFlags;
+}
+
+float SIRegisterInfo::getVirtRegSpillWeightScaleFactor(
+    Register VirtReg, const MachineFunction &MF) const {
+  float Factor =
+      TargetRegisterInfo::getVirtRegSpillWeightScaleFactor(VirtReg, MF);
+  // A loop-carried accumulator is live across the whole loop, so normalizing
+  // its weight by size makes it look like the cheapest thing to evict, yet
+  // spilling it adds a store and a reload to every iteration.
+  if (isLoopCarriedAcc(VirtReg, MF)) {
+    float Scale = ST.getCLOpts().loop_carried_acc_spill_weight_scale;
+    // Bounded so that scaling an unnormalized weight cannot overflow to
+    // infinity, which would mark the interval unspillable.
+    if (!(Scale >= 1.0f && Scale <= 1000.0f))
+      reportFatalUsageError("amdgpu-loop-carried-acc-spill-weight-scale "
+                            "must be between 1 and 1000");
+    Factor *= Scale;
+  }
+  return Factor;
 }
