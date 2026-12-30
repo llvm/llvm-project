@@ -839,25 +839,196 @@ func.func @unsupported_fully_dynamic_strides(%arg0: !smem_type,
 #map2 = affine_map<(d0, d1, d2) -> (d1, d2)>
 #map3 = affine_map<(d0, d1, d2) -> (d0, d1)>
 
+// CHECK-DAG: [[$row0_map:#.+]] = affine_map<()[s0] -> (s0 floordiv 4)>
+// CHECK-DAG: [[$col0_map:#.+]] = affine_map<()[s0] -> (s0 * 2 - (s0 floordiv 4) * 8)>
+// CHECK-DAG: [[$col1_map:#.+]] = affine_map<()[s0] -> (s0 * 2 - (s0 floordiv 4) * 8 + 1)>
+// CHECK-DAG: [[$row1_map:#.+]] = affine_map<()[s0] -> (s0 floordiv 4 + 8)>
 
 !smem_type = memref<20x20xf16, strided<[?, 1], offset: ?>, #gpu.address_space<workgroup>>
 
-// CHECK-LABEL: func @unsupported_transposed_store
-func.func @unsupported_transposed_store(%arg0: !smem_type,
+// CHECK-LABEL: func @m16n8k16_fp16_transposed_store
+func.func @m16n8k16_fp16_transposed_store(%arg0: !smem_type,
                             %arg1: !smem_type,
                             %arg2: !smem_type) {
   %cst_0 = arith.constant dense<0.000000e+00> : vector<16x8xf16>
   %c0 = arith.constant 0 : index
   %cst = arith.constant 0.000000e+00 : f16
 
-  // CHECK-NOT: nvgpu.ldmatrix
-  // CHECK-NOT: nvgpu.mma
   %A = vector.transfer_read %arg0[%c0, %c0], %cst {in_bounds = [true, true]} : !smem_type, vector<16x16xf16>
   %B = vector.transfer_read %arg1[%c0, %c0], %cst {permutation_map = #map0, in_bounds = [true, true]} : !smem_type, vector<8x16xf16>
   %C = vector.transfer_read %arg2[%c0, %c0], %cst {in_bounds = [true, true]} : !smem_type, vector<16x8xf16>
+  // CHECK: [[d_frag:%.+]] = nvgpu.mma.sync({{.*}}) mmaShape = [16, 8, 16] : (vector<4x2xf16>, vector<2x2xf16>, vector<2x2xf16>) -> vector<2x2xf16>
   %D = vector.contract {indexing_maps = [#map1, #map2, #map3], iterator_types = ["parallel", "parallel", "reduction"], kind = #vector.kind<add>}
     %A, %B, %C : vector<16x16xf16>, vector<8x16xf16> into vector<16x8xf16>
+  // CHECK: [[lane:%.+]] = gpu.lane_id
+  // CHECK: [[el00:%.+]] = vector.extract [[d_frag]][0, 0] : f16 from vector<2x2xf16>
+  // CHECK: [[row00:%.+]] = affine.apply [[$row0_map]]()[[[lane]]]
+  // CHECK: [[col00:%.+]] = affine.apply [[$col0_map]]()[[[lane]]]
+  // CHECK: memref.store [[el00]], %arg2[[[col00]], [[row00]]]
+  // CHECK: [[el01:%.+]] = vector.extract [[d_frag]][0, 1] : f16 from vector<2x2xf16>
+  // CHECK: [[row01:%.+]] = affine.apply [[$row0_map]]()[[[lane]]]
+  // CHECK: [[col01:%.+]] = affine.apply [[$col1_map]]()[[[lane]]]
+  // CHECK: memref.store [[el01]], %arg2[[[col01]], [[row01]]]
+  // CHECK: [[el10:%.+]] = vector.extract [[d_frag]][1, 0] : f16 from vector<2x2xf16>
+  // CHECK: [[row10:%.+]] = affine.apply [[$row1_map]]()[[[lane]]]
+  // CHECK: [[col10:%.+]] = affine.apply [[$col0_map]]()[[[lane]]]
+  // CHECK: memref.store [[el10]], %arg2[[[col10]], [[row10]]]
+  // CHECK: [[el11:%.+]] = vector.extract [[d_frag]][1, 1] : f16 from vector<2x2xf16>
+  // CHECK: [[row11:%.+]] = affine.apply [[$row1_map]]()[[[lane]]]
+  // CHECK: [[col11:%.+]] = affine.apply [[$col1_map]]()[[[lane]]]
+  // CHECK: memref.store [[el11]], %arg2[[[col11]], [[row11]]]
+  // CHECK-NOT: vector.transfer_write
+  // CHECK-NOT: vector.store
   vector.transfer_write %D, %arg2[%c0, %c0] {in_bounds = [true, true], permutation_map = affine_map<(d0, d1)->(d1, d0)>} : vector<16x8xf16>, !smem_type
+  return
+}
+
+// -----
+
+// 32-bit (f32) accumulator transposed store with non-zero base indices.
+
+#map0 = affine_map<(d0, d1) -> (d1, d0)>
+#map1 = affine_map<(d0, d1, d2) -> (d0, d2)>
+#map2 = affine_map<(d0, d1, d2) -> (d1, d2)>
+#map3 = affine_map<(d0, d1, d2) -> (d0, d1)>
+
+// CHECK-DAG: [[$row0_map:#.+]] = affine_map<()[s0] -> (s0 floordiv 4 + 3)>
+// CHECK-DAG: [[$col0_map:#.+]] = affine_map<()[s0] -> (s0 * 2 - (s0 floordiv 4) * 8 + 1)>
+// CHECK-DAG: [[$col1_map:#.+]] = affine_map<()[s0] -> (s0 * 2 - (s0 floordiv 4) * 8 + 2)>
+// CHECK-DAG: [[$row1_map:#.+]] = affine_map<()[s0] -> (s0 floordiv 4 + 11)>
+
+// CHECK-LABEL: func @m16n8k4_tf32_f32_transposed_store
+func.func @m16n8k4_tf32_f32_transposed_store(%arg0: memref<20x20xf32, #gpu.address_space<workgroup>>, %arg1: memref<20x20xf32, #gpu.address_space<workgroup>>, %arg2: memref<20x20xf32>) {
+  %cst_0 = arith.constant dense<0.000000e+00> : vector<16x8xf32>
+  %c1 = arith.constant 1 : index
+  %c3 = arith.constant 3 : index
+  %cst = arith.constant 0.000000e+00 : f32
+
+  %A = vector.transfer_read %arg0[%c1, %c3], %cst {in_bounds = [true, true]} : memref<20x20xf32, #gpu.address_space<workgroup>>, vector<16x4xf32>
+  %B = vector.transfer_read %arg1[%c3, %c3], %cst {permutation_map = #map0, in_bounds = [true, true]} : memref<20x20xf32, #gpu.address_space<workgroup>>, vector<8x4xf32>
+  // CHECK: [[d_frag:%.+]] = nvgpu.mma.sync({{.*}}) mmaShape = [16, 8, 4] : (vector<2x1xf32>, vector<1x1xf32>, vector<2x2xf32>) -> vector<2x2xf32>
+  %D = vector.contract {indexing_maps = [#map1, #map2, #map3], iterator_types = ["parallel", "parallel", "reduction"], kind = #vector.kind<add>} %A, %B, %cst_0 : vector<16x4xf32>, vector<8x4xf32> into vector<16x8xf32>
+
+  // CHECK: [[lane:%.+]] = gpu.lane_id
+  // CHECK: [[el00:%.+]] = vector.extract [[d_frag]][0, 0] : f32 from vector<2x2xf32>
+  // CHECK: [[row00:%.+]] = affine.apply [[$row0_map]]()[[[lane]]]
+  // CHECK: [[col00:%.+]] = affine.apply [[$col0_map]]()[[[lane]]]
+  // CHECK: memref.store [[el00]], %arg2[[[col00]], [[row00]]] : memref<20x20xf32>
+  // CHECK: [[el01:%.+]] = vector.extract [[d_frag]][0, 1] : f32 from vector<2x2xf32>
+  // CHECK: [[row01:%.+]] = affine.apply [[$row0_map]]()[[[lane]]]
+  // CHECK: [[col01:%.+]] = affine.apply [[$col1_map]]()[[[lane]]]
+  // CHECK: memref.store [[el01]], %arg2[[[col01]], [[row01]]] : memref<20x20xf32>
+  // CHECK: [[el10:%.+]] = vector.extract [[d_frag]][1, 0] : f32 from vector<2x2xf32>
+  // CHECK: [[row10:%.+]] = affine.apply [[$row1_map]]()[[[lane]]]
+  // CHECK: [[col10:%.+]] = affine.apply [[$col0_map]]()[[[lane]]]
+  // CHECK: memref.store [[el10]], %arg2[[[col10]], [[row10]]] : memref<20x20xf32>
+  // CHECK: [[el11:%.+]] = vector.extract [[d_frag]][1, 1] : f32 from vector<2x2xf32>
+  // CHECK: [[row11:%.+]] = affine.apply [[$row1_map]]()[[[lane]]]
+  // CHECK: [[col11:%.+]] = affine.apply [[$col1_map]]()[[[lane]]]
+  // CHECK: memref.store [[el11]], %arg2[[[col11]], [[row11]]] : memref<20x20xf32>
+  // CHECK-NOT: vector.transfer_write
+  // CHECK-NOT: vector.store
+  vector.transfer_write %D, %arg2[%c1, %c3] {in_bounds = [true, true], permutation_map = #map0} : vector<16x8xf32>, memref<20x20xf32>
+  return
+}
+
+// -----
+
+// 3D batched memref transposed store: (d0, d1, d2) -> (d2, d1).
+
+#map0 = affine_map<(d0, d1, d2) -> (d2, d1)>
+#map1 = affine_map<(d0, d1, d2) -> (d0, d2)>
+#map2 = affine_map<(d0, d1, d2) -> (d1, d2)>
+#map3 = affine_map<(d0, d1, d2) -> (d0, d1)>
+
+// CHECK-DAG: [[$row0_map:#.+]] = affine_map<()[s0] -> (s0 floordiv 4)>
+// CHECK-DAG: [[$col0_map:#.+]] = affine_map<()[s0] -> (s0 * 2 - (s0 floordiv 4) * 8)>
+// CHECK-DAG: [[$col1_map:#.+]] = affine_map<()[s0] -> (s0 * 2 - (s0 floordiv 4) * 8 + 1)>
+// CHECK-DAG: [[$row1_map:#.+]] = affine_map<()[s0] -> (s0 floordiv 4 + 8)>
+
+// CHECK-LABEL: func @batch_m16n8k16_fp16_transposed_store
+func.func @batch_m16n8k16_fp16_transposed_store(%arg0: memref<2x20x20xf16, #gpu.address_space<workgroup>>, %arg1: memref<2x20x20xf16, #gpu.address_space<workgroup>>, %arg2: memref<2x20x20xf16, #gpu.address_space<workgroup>>) {
+  %c0 = arith.constant 0 : index
+  // CHECK: [[C1:%.+]] = arith.constant 1 : index
+  %c1 = arith.constant 1 : index
+  %cst = arith.constant 0.000000e+00 : f16
+
+  %A = vector.transfer_read %arg0[%c0, %c0, %c0], %cst {in_bounds = [true, true]} : memref<2x20x20xf16, #gpu.address_space<workgroup>>, vector<16x16xf16>
+  %B = vector.transfer_read %arg1[%c0, %c0, %c0], %cst {permutation_map = #map0, in_bounds = [true, true]} : memref<2x20x20xf16, #gpu.address_space<workgroup>>, vector<8x16xf16>
+  %C = vector.transfer_read %arg2[%c0, %c0, %c0], %cst {in_bounds = [true, true]} : memref<2x20x20xf16, #gpu.address_space<workgroup>>, vector<16x8xf16>
+  // CHECK: [[d_frag:%.+]] = nvgpu.mma.sync({{.*}}) mmaShape = [16, 8, 16] : (vector<4x2xf16>, vector<2x2xf16>, vector<2x2xf16>) -> vector<2x2xf16>
+  %D = vector.contract {indexing_maps = [#map1, #map2, #map3], iterator_types = ["parallel", "parallel", "reduction"], kind = #vector.kind<add>} %A, %B, %C : vector<16x16xf16>, vector<8x16xf16> into vector<16x8xf16>
+
+  // CHECK: [[lane:%.+]] = gpu.lane_id
+  // CHECK: [[el00:%.+]] = vector.extract [[d_frag]][0, 0] : f16 from vector<2x2xf16>
+  // CHECK: [[row00:%.+]] = affine.apply [[$row0_map]]()[[[lane]]]
+  // CHECK: [[col00:%.+]] = affine.apply [[$col0_map]]()[[[lane]]]
+  // CHECK: memref.store [[el00]], %arg2[[[C1]], [[col00]], [[row00]]]
+  // CHECK: [[el01:%.+]] = vector.extract [[d_frag]][0, 1] : f16 from vector<2x2xf16>
+  // CHECK: [[row01:%.+]] = affine.apply [[$row0_map]]()[[[lane]]]
+  // CHECK: [[col01:%.+]] = affine.apply [[$col1_map]]()[[[lane]]]
+  // CHECK: memref.store [[el01]], %arg2[[[C1]], [[col01]], [[row01]]]
+  // CHECK: [[el10:%.+]] = vector.extract [[d_frag]][1, 0] : f16 from vector<2x2xf16>
+  // CHECK: [[row10:%.+]] = affine.apply [[$row1_map]]()[[[lane]]]
+  // CHECK: [[col10:%.+]] = affine.apply [[$col0_map]]()[[[lane]]]
+  // CHECK: memref.store [[el10]], %arg2[[[C1]], [[col10]], [[row10]]]
+  // CHECK: [[el11:%.+]] = vector.extract [[d_frag]][1, 1] : f16 from vector<2x2xf16>
+  // CHECK: [[row11:%.+]] = affine.apply [[$row1_map]]()[[[lane]]]
+  // CHECK: [[col11:%.+]] = affine.apply [[$col1_map]]()[[[lane]]]
+  // CHECK: memref.store [[el11]], %arg2[[[C1]], [[col11]], [[row11]]]
+  // CHECK-NOT: vector.transfer_write
+  // CHECK-NOT: vector.store
+  vector.transfer_write %D, %arg2[%c1, %c0, %c0] {in_bounds = [true, true], permutation_map = #map0} : vector<16x8xf16>, memref<2x20x20xf16, #gpu.address_space<workgroup>>
+  return
+}
+
+// -----
+
+// 3D memref non-minor-identity (non-transposed) store: (d0, d1, d2) -> (d0, d1).
+
+#map0 = affine_map<(d0, d1, d2) -> (d2, d1)>
+#map1 = affine_map<(d0, d1, d2) -> (d0, d2)>
+#map2 = affine_map<(d0, d1, d2) -> (d1, d2)>
+#map3 = affine_map<(d0, d1, d2) -> (d0, d1)>
+
+// CHECK-DAG: [[$row0_map:#.+]] = affine_map<()[s0] -> (s0 floordiv 4)>
+// CHECK-DAG: [[$col0_map:#.+]] = affine_map<()[s0] -> (s0 * 2 - (s0 floordiv 4) * 8)>
+// CHECK-DAG: [[$col1_map:#.+]] = affine_map<()[s0] -> (s0 * 2 - (s0 floordiv 4) * 8 + 1)>
+// CHECK-DAG: [[$row1_map:#.+]] = affine_map<()[s0] -> (s0 floordiv 4 + 8)>
+
+// CHECK-LABEL: func @batch_m16n8k16_fp16_non_minor_identity_store
+func.func @batch_m16n8k16_fp16_non_minor_identity_store(%arg0: memref<2x20x20xf16, #gpu.address_space<workgroup>>, %arg1: memref<2x20x20xf16, #gpu.address_space<workgroup>>, %arg2: memref<20x20x2xf16, #gpu.address_space<workgroup>>) {
+  %c0 = arith.constant 0 : index
+  // CHECK: [[C1:%.+]] = arith.constant 1 : index
+  %c1 = arith.constant 1 : index
+  %cst = arith.constant 0.000000e+00 : f16
+  %cst_0 = arith.constant dense<0.000000e+00> : vector<16x8xf16>
+
+  %A = vector.transfer_read %arg0[%c0, %c0, %c0], %cst {in_bounds = [true, true]} : memref<2x20x20xf16, #gpu.address_space<workgroup>>, vector<16x16xf16>
+  %B = vector.transfer_read %arg1[%c0, %c0, %c0], %cst {permutation_map = #map0, in_bounds = [true, true]} : memref<2x20x20xf16, #gpu.address_space<workgroup>>, vector<8x16xf16>
+  // CHECK: [[d_frag:%.+]] = nvgpu.mma.sync({{.*}}) mmaShape = [16, 8, 16] : (vector<4x2xf16>, vector<2x2xf16>, vector<2x2xf16>) -> vector<2x2xf16>
+  %D = vector.contract {indexing_maps = [#map1, #map2, #map3], iterator_types = ["parallel", "parallel", "reduction"], kind = #vector.kind<add>} %A, %B, %cst_0 : vector<16x16xf16>, vector<8x16xf16> into vector<16x8xf16>
+
+  // CHECK: [[lane:%.+]] = gpu.lane_id
+  // CHECK: [[el00:%.+]] = vector.extract [[d_frag]][0, 0] : f16 from vector<2x2xf16>
+  // CHECK: [[row00:%.+]] = affine.apply [[$row0_map]]()[[[lane]]]
+  // CHECK: [[col00:%.+]] = affine.apply [[$col0_map]]()[[[lane]]]
+  // CHECK: memref.store [[el00]], %arg2[[[row00]], [[col00]], [[C1]]]
+  // CHECK: [[el01:%.+]] = vector.extract [[d_frag]][0, 1] : f16 from vector<2x2xf16>
+  // CHECK: [[row01:%.+]] = affine.apply [[$row0_map]]()[[[lane]]]
+  // CHECK: [[col01:%.+]] = affine.apply [[$col1_map]]()[[[lane]]]
+  // CHECK: memref.store [[el01]], %arg2[[[row01]], [[col01]], [[C1]]]
+  // CHECK: [[el10:%.+]] = vector.extract [[d_frag]][1, 0] : f16 from vector<2x2xf16>
+  // CHECK: [[row10:%.+]] = affine.apply [[$row1_map]]()[[[lane]]]
+  // CHECK: [[col10:%.+]] = affine.apply [[$col0_map]]()[[[lane]]]
+  // CHECK: memref.store [[el10]], %arg2[[[row10]], [[col10]], [[C1]]]
+  // CHECK: [[el11:%.+]] = vector.extract [[d_frag]][1, 1] : f16 from vector<2x2xf16>
+  // CHECK: [[row11:%.+]] = affine.apply [[$row1_map]]()[[[lane]]]
+  // CHECK: [[col11:%.+]] = affine.apply [[$col1_map]]()[[[lane]]]
+  // CHECK: memref.store [[el11]], %arg2[[[row11]], [[col11]], [[C1]]]
+  // CHECK-NOT: vector.transfer_write
+  // CHECK-NOT: vector.store
+  vector.transfer_write %D, %arg2[%c0, %c0, %c1] {in_bounds = [true, true], permutation_map = #map3} : vector<16x8xf16>, memref<20x20x2xf16, #gpu.address_space<workgroup>>
   return
 }
 

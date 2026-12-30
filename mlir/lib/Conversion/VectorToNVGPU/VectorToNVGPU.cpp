@@ -540,23 +540,44 @@ convertTransferWriteToStores(RewriterBase &rewriter, vector::TransferWriteOp op,
     return rewriter.notifyMatchFailure(op, "not mma sync reg info");
 
   VectorType vectorType = getMmaSyncVectorOperandType(*regInfo);
+
+  FailureOr<AffineMap> coords = nvgpu::getLaneIdAndValueIdToOperandCoord(
+      rewriter, op.getLoc(), *warpMatrixInfo);
+  if (failed(coords))
+    return rewriter.notifyMatchFailure(op, "no coords");
+
   Value laneId = gpu::LaneIdOp::create(rewriter, loc, /*upper_bound=*/nullptr);
 
-  for (unsigned i = 0; i < vectorType.getShape()[0]; i++) {
-    Value logicalValueId = arith::ConstantOp::create(
-        rewriter, loc, rewriter.getIndexType(),
-        rewriter.getIndexAttr(i * regInfo->elementsPerRegister));
-    FailureOr<AffineMap> coords = nvgpu::getLaneIdAndValueIdToOperandCoord(
-        rewriter, op.getLoc(), *warpMatrixInfo);
-    if (failed(coords))
-      return rewriter.notifyMatchFailure(op, "no coords");
+  bool isTransposeStore = !op.getPermutationMap().isMinorIdentity();
+  if (!isTransposeStore) {
+    for (int64_t i = 0; i < vectorType.getShape()[0]; i++) {
+      Value logicalValueId = arith::ConstantOp::create(
+          rewriter, loc, rewriter.getIndexType(),
+          rewriter.getIndexAttr(i * regInfo->elementsPerRegister));
 
-    Value el =
-        vector::ExtractOp::create(rewriter, loc, matrix, ArrayRef<int64_t>{i});
-    SmallVector<Value, 4> newIndices;
-    getXferIndices<vector::TransferWriteOp>(
-        rewriter, op, *coords, {laneId, logicalValueId}, newIndices);
-    vector::StoreOp::create(rewriter, loc, el, op.getBase(), newIndices);
+      Value el = vector::ExtractOp::create(rewriter, loc, matrix,
+                                           ArrayRef<int64_t>{i});
+      SmallVector<Value, 4> newIndices;
+      getXferIndices<vector::TransferWriteOp>(
+          rewriter, op, *coords, {laneId, logicalValueId}, newIndices);
+      vector::StoreOp::create(rewriter, loc, el, op.getBase(), newIndices);
+    }
+  } else {
+    for (int64_t i = 0; i < vectorType.getShape()[0]; i++) {
+      for (int64_t innerIdx = 0; innerIdx < vectorType.getShape()[1];
+           innerIdx++) {
+        Value logicalValueId = arith::ConstantOp::create(
+            rewriter, loc, rewriter.getIndexType(),
+            rewriter.getIndexAttr(i * regInfo->elementsPerRegister + innerIdx));
+
+        Value el = vector::ExtractOp::create(rewriter, loc, matrix,
+                                             ArrayRef<int64_t>{i, innerIdx});
+        SmallVector<Value, 4> newIndices;
+        getXferIndices<vector::TransferWriteOp>(
+            rewriter, op, *coords, {laneId, logicalValueId}, newIndices);
+        memref::StoreOp::create(rewriter, loc, el, op.getBase(), newIndices);
+      }
+    }
   }
 
   LDBG() << "erase: " << op;
