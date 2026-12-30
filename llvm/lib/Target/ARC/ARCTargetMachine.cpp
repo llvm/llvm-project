@@ -87,7 +87,7 @@ void ARCPassConfig::addPreEmitPass() {
 
 void ARCPassConfig::addPreRegAlloc() {
   addPass(createARCExpandPseudosLegacyPass());
-  addPass(createARCOptAddrMode());
+  addPass(createARCOptAddrModeLegacyPass());
 }
 
 MachineFunctionInfo *ARCTargetMachine::createMachineFunctionInfo(
