@@ -55,7 +55,7 @@ TEST_CONSTEXPR_CXX26 void do_insert_hint_const_lvalue_test() {
 
 template <template <class Key> class Hash = std::hash >
 TEST_CONSTEXPR_CXX26 bool test() {
-  do_insert_hint_const_lvalue_test<std::unordered_map<double, int, Hash<double>> >();
+  do_insert_hint_const_lvalue_test<std::unordered_map<double, int, Hash<double> > >();
 #if TEST_STD_VER >= 11
   {
     typedef std::

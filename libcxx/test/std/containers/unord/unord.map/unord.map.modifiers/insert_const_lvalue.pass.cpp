@@ -67,7 +67,7 @@ TEST_CONSTEXPR_CXX26 void do_insert_cv_test() {
 template <template <class Key> class Hash = std::hash >
 TEST_CONSTEXPR_CXX26 bool test() {
   {
-    typedef std::unordered_map<double, int, Hash<double>> M;
+    typedef std::unordered_map<double, int, Hash<double> > M;
     do_insert_cv_test<M>();
   }
 #if TEST_STD_VER >= 11

@@ -28,7 +28,7 @@
 #include "test_macros.h"
 
 template <template <class Key> class Hash, class Alloc>
-_LIBCPP_CONSTEXPR_SINCE_CXX26 void test_alloc(const Alloc& new_alloc) {
+TEST_CONSTEXPR_CXX26 void test_alloc(const Alloc& new_alloc) {
   { // Simple check
     using V   = std::pair<const int, int>;
     using Map = std::unordered_map<int, int, Hash<int>, std::equal_to<int>, Alloc>;
