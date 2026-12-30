@@ -435,7 +435,8 @@ define i8 @extract_index_clamped_frozen(<16 x i8> %v, i32 noundef %i) {
 ; CHECK-GI-NEXT:    mov x9, sp
 ; CHECK-GI-NEXT:    str q0, [sp]
 ; CHECK-GI-NEXT:    sub w8, w8, w0
-; CHECK-GI-NEXT:    ldrb w0, [x9, w8, uxtw]
+; CHECK-GI-NEXT:    and x8, x8, #0xf
+; CHECK-GI-NEXT:    ldrb w0, [x9, x8]
 ; CHECK-GI-NEXT:    add sp, sp, #16
 ; CHECK-GI-NEXT:    ret
   %s = sub nuw i32 1, %i
@@ -470,8 +471,9 @@ define <2 x i64> @insert_index_clamped_frozen(i64 %x, i32 noundef %i) {
 ; CHECK-GI-NEXT:    mov w8, #1 // =0x1
 ; CHECK-GI-NEXT:    mov x9, sp
 ; CHECK-GI-NEXT:    sub w8, w8, w1
+; CHECK-GI-NEXT:    and x8, x8, #0x3
 ; CHECK-GI-NEXT:    stp q0, q0, [sp]
-; CHECK-GI-NEXT:    str x0, [x9, w8, uxtw #3]
+; CHECK-GI-NEXT:    str x0, [x9, x8, lsl #3]
 ; CHECK-GI-NEXT:    ldr q0, [sp]
 ; CHECK-GI-NEXT:    mov sp, x29
 ; CHECK-GI-NEXT:    ldp x29, x30, [sp], #16 // 16-byte Folded Reload
