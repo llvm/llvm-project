@@ -1475,7 +1475,9 @@ static ExprResult LookupMemberExpr(Sema &S, LookupResult &R,
         }
     }
     if (warn) {
-      if (ObjCMethodDecl *MD = S.getCurMethodDecl()) {
+      if (S.isAttrContext() && S.isUnevaluatedContext()) {
+        warn = false;
+      } else if (ObjCMethodDecl *MD = S.getCurMethodDecl()) {
         ObjCMethodFamily MF = MD->getMethodFamily();
         warn = (MF != OMF_init && MF != OMF_dealloc && MF != OMF_finalize &&
                 !S.ObjC().IvarBacksCurrentMethodAccessor(IDecl, MD, IV));

@@ -22,6 +22,7 @@
 #include "clang/AST/DependenceFlags.h"
 #include "clang/AST/EvaluatedExprVisitor.h"
 #include "clang/AST/ExprCXX.h"
+#include "clang/AST/ExprObjC.h"
 #include "clang/AST/IgnoreExpr.h"
 #include "clang/AST/Mangle.h"
 #include "clang/AST/RecordLayout.h"
@@ -1592,6 +1593,9 @@ Decl *Expr::getReferencedDeclOfCallee() {
   if (auto *ME = dyn_cast<MemberExpr>(CEE))
     return ME->getMemberDecl();
 
+  if (auto *IVRE = dyn_cast<ObjCIvarRefExpr>(CEE))
+    return IVRE->getDecl();
+
   CEE = CEE->IgnoreParens();
 
   while (auto *NTTP = dyn_cast<SubstNonTypeTemplateParmExpr>(CEE))
@@ -1618,6 +1622,8 @@ Decl *Expr::getReferencedDeclOfCallee() {
     return DRE->getDecl();
   if (auto *ME = dyn_cast<MemberExpr>(CEE))
     return ME->getMemberDecl();
+  if (auto *IVRE = dyn_cast<ObjCIvarRefExpr>(CEE))
+    return IVRE->getDecl();
   if (auto *BE = dyn_cast<BlockExpr>(CEE))
     return BE->getBlockDecl();
 
