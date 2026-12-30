@@ -288,11 +288,19 @@ static Operation *getAutomaticAllocationScope(Operation *op) {
   Operation *scope =
       op->getParentWithTrait<OpTrait::AutomaticAllocationScope>();
   assert(scope && "Expected op to be inside automatic allocation scope");
-  // Only serial loops are skipped; parallel and explicit scopes are preserved.
+  // Only serial loops are skipped; parallel, explicit, isolated, and
+  // multi-region scopes are preserved.
   while (isa<scf::ForOp, affine::AffineForOp>(scope)) {
-    Operation *parent =
-        scope->getParentWithTrait<OpTrait::AutomaticAllocationScope>();
-    if (!parent)
+    Operation *parent = nullptr;
+    for (Operation *cur = scope->getParentOp(); cur; cur = cur->getParentOp()) {
+      if (cur->hasTrait<OpTrait::AutomaticAllocationScope>()) {
+        parent = cur;
+        break;
+      }
+      if (cur->hasTrait<OpTrait::IsIsolatedFromAbove>())
+        break;
+    }
+    if (!parent || parent->getNumRegions() != 1)
       break;
     scope = parent;
   }
