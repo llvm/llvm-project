@@ -386,6 +386,7 @@ class PPC32_SVR4_ABIInfo : public DefaultABIInfo {
 
   CharUnits getParamTypeAlignment(QualType Ty) const;
   ABIArgInfo classifyComplexType(QualType Ty) const;
+  bool isPassedInVectorRegister(QualType Ty) const;
 
 public:
   PPC32_SVR4_ABIInfo(CodeGen::CodeGenTypes &CGT, bool SoftFloatABI,
@@ -473,6 +474,17 @@ ABIArgInfo PPC32_SVR4_ABIInfo::classifyComplexType(QualType Ty) const {
   return ABIArgInfo::getDirect(llvm::ArrayType::get(I32, Size / GPRBits));
 }
 
+// An AltiVec or VSX vector is passed in a vector register, or on the stack
+// once those run out, and never uses a GPR. Vectors of 64-bit elements are
+// legal only with VSX.
+bool PPC32_SVR4_ABIInfo::isPassedInVectorRegister(QualType Ty) const {
+  const auto *VT = Ty->getAs<VectorType>();
+  return VT && getContext().getTypeSize(Ty) == 128 &&
+         getTarget().hasFeature("altivec") &&
+         (getContext().getTypeSize(VT->getElementType()) <= 32 ||
+          getTarget().hasFeature("vsx"));
+}
+
 ABIArgInfo PPC32_SVR4_ABIInfo::classifyArgumentType(QualType Ty,
                                                     int &ArgGPRsLeft) const {
   assert(ArgGPRsLeft >= 0 && "Arg GPR tracking underflow");
@@ -490,15 +502,10 @@ ABIArgInfo PPC32_SVR4_ABIInfo::classifyArgumentType(QualType Ty,
   if (!IsComplex && (!ArgGPRsLeft || (Ty->isFloatingType() && !IsSoftFloatABI)))
     return DefaultABIInfo::classifyArgumentType(Ty);
 
-  uint64_t TypeSize = getContext().getTypeSize(Ty);
+  if (isPassedInVectorRegister(Ty))
+    return DefaultABIInfo::classifyArgumentType(Ty);
 
-  // An AltiVec vector is passed in a vector register, or on the stack once
-  // those run out, and never uses a GPR.
-  if (const auto *VT = Ty->getAs<VectorType>())
-    if (TypeSize == 128 &&
-        getContext().getTypeSize(VT->getElementType()) <= 32 &&
-        getTarget().hasFeature("altivec"))
-      return DefaultABIInfo::classifyArgumentType(Ty);
+  uint64_t TypeSize = getContext().getTypeSize(Ty);
   uint64_t RegsNeeded = (TypeSize + GPRBits - 1) / GPRBits;
 
   if (IsComplex || !isAggregateTypeForABI(Ty)) {
@@ -593,6 +600,15 @@ RValue PPC32_SVR4_ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAList,
                             TI, SlotSize,
                             /*AllowHigherAlign=*/true, Slot);
   }
+
+  // A variadic AltiVec vector is always passed in the overflow area, aligned
+  // to 16.
+  if (isPassedInVectorRegister(Ty))
+    return emitVoidPtrVAArg(CGF, CGF.Builder.CreateStructGEP(VAList, 3), Ty,
+                            /*IsIndirect=*/false,
+                            getContext().getTypeInfoInChars(Ty),
+                            CharUnits::fromQuantity(4),
+                            /*AllowHigherAlign=*/true, Slot);
 
   const unsigned OverflowLimit = 8;
   if (const ComplexType *CTy = Ty->getAs<ComplexType>()) {
