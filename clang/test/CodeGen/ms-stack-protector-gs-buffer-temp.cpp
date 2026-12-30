@@ -50,36 +50,28 @@ void local_from_call() { Buf b = makeBuf(); use(&b); }
 
 //--- Outgoing by-value arguments ----------------------------------------------
 
-// cl.exe builds the copy in the outgoing argument area, which the cookie does
-// not reach, so an argument that is a fresh temporary is not classified.
-// CHECK-LABEL: @"?pass_temporary@@YAXXZ"
-// CHECK:         alloca %struct.Buf, align 1, !stack-protector ![[NOTBUF]]
-void pass_temporary() { takeBuf(Buf()); }
-
-// A copy of an existing object is filled by a memcpy from it, and passes such as
-// SROA merge the two allocas when the source dies at the call. The copy is
-// therefore classified like the source, so that a merge cannot leave the
-// caller without a cookie.
+// The copy made for an outgoing by-value argument is classified like any other
+// object, whether it copies a local or a temporary and whatever the type needs
+// to copy it. Such a copy is often merged with its source by later passes.
 // CHECK-LABEL: @"?pass_trivial@@YAXXZ"
 // CHECK:         alloca %struct.Buf, align 1, !stack-protector ![[FORCE]], !stack-protector-layout ![[LARGE]]
 // CHECK:         alloca %struct.Buf, align 1, !stack-protector ![[FORCE]], !stack-protector-layout ![[LARGE]]
 void pass_trivial() { Buf b; takeBuf(b); }
 
-// With a non-trivial type it builds a real object first. It can only then copy
-// that into the argument area, and so only then benefits from the guard, if the
-// copy is bitwise.
+// CHECK-LABEL: @"?pass_temporary@@YAXXZ"
+// CHECK:         alloca %struct.Buf, align 1, !stack-protector ![[FORCE]], !stack-protector-layout ![[LARGE]]
+void pass_temporary() { takeBuf(Buf()); }
+
 // CHECK-LABEL: @"?pass_ctor@@YAXXZ"
 // CHECK:         alloca %struct.Ctor, align 1, !stack-protector ![[FORCE]], !stack-protector-layout ![[LARGE]]
 void pass_ctor() { takeCtor(Ctor()); }
 
-// A user-provided copy constructor has to run on the argument area itself.
 // CHECK-LABEL: @"?pass_copy_ctor@@YAXXZ"
-// CHECK:         alloca %struct.CopyCtor, align 1, !stack-protector ![[NOTBUF]]
+// CHECK:         alloca %struct.CopyCtor, align 1, !stack-protector ![[FORCE]], !stack-protector-layout ![[LARGE]]
 void pass_copy_ctor() { takeCopyCtor(CopyCtor()); }
 
-// A deleted copy constructor is no better.
 // CHECK-LABEL: @"?pass_no_copy@@YAXXZ"
-// CHECK:         alloca %struct.NoCopy, align 1, !stack-protector ![[NOTBUF]]
+// CHECK:         alloca %struct.NoCopy, align 1, !stack-protector ![[FORCE]], !stack-protector-layout ![[LARGE]]
 void pass_no_copy() { takeNoCopy(NoCopy()); }
 
 //--- By-value parameters ------------------------------------------------------

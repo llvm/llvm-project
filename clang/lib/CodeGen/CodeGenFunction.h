@@ -3071,12 +3071,6 @@ public:
     /// constructor or destructor to run, in which case it becomes a real local
     /// object.
     Temporary,
-    /// The slot of an outgoing by-value argument that is not a bitwise copy of
-    /// an existing object (that case is Named). Like Temporary, except that
-    /// cl.exe also leaves it out when the object cannot be copied bitwise:
-    /// then it has to be constructed in the outgoing argument area directly,
-    /// which lies outside the guarded region.
-    ArgumentCopy,
   };
 
   /// CreateMemTemp - Create a temporary memory object of the given type, with

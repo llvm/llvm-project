@@ -1784,19 +1784,6 @@ void CodeGenFunction::EmitGSBufferStackProtectorMD(llvm::Value *AllocaPtr,
   if (Kind != GSObjectKind::Named && Ty.isTrivialType(getContext()))
     return;
 
-  // For an outgoing by-value argument that is a real object, cl.exe only gets
-  // to put it inside the guarded region if it can then copy it into the
-  // argument area bitwise. Otherwise it has to construct it there directly,
-  // where the guard does not reach. The destructor plays no part: an object
-  // with a trivial copy constructor and a user-provided destructor is copied,
-  // and the destructor runs on the original.
-  if (Kind == GSObjectKind::ArgumentCopy) {
-    const auto *RD = Ty->getAsCXXRecordDecl();
-    if (RD &&
-        !(RD->hasSimpleCopyConstructor() && RD->hasTrivialCopyConstructor()))
-      return;
-  }
-
   bool IsLarge = false;
   if (!isGSBuffer(getContext(), Ty, CGM.getCodeGenOpts().SSPBufferSize,
                   IsLarge))
