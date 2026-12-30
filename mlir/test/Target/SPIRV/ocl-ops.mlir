@@ -215,4 +215,12 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Vec
     %3 = spirv.CL.u_sub_sat %arg0, %arg1 : i32
     spirv.Return
   }
+
+  spirv.func @mul_hi(%arg0 : i32, %arg1 : i32) "None" {
+    // CHECK: {{%.*}} = spirv.CL.s_mul_hi {{%.*}}, {{%.*}} : i32
+    %0 = spirv.CL.s_mul_hi %arg0, %arg1 : i32
+    // CHECK: {{%.*}} = spirv.CL.u_mul_hi {{%.*}}, {{%.*}} : i32
+    %1 = spirv.CL.u_mul_hi %arg0, %arg1 : i32
+    spirv.Return
+  }
 }
