@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 //
 // UNSUPPORTED: no-threads
+// UNSUPPORTED: no-thread-local
 // XFAIL: libcpp-has-no-experimental-rcu
 // XFAIL: availability-rcu-missing
 // XFAIL: !has-128-bit-atomics
@@ -26,6 +27,7 @@
 #include <rcu>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include "make_test_thread.h"
 #include "test_macros.h"

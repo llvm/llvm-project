@@ -1091,8 +1091,7 @@ define nofpclass(inf norm sub zero snan) half @ret_only_qnan_results_fdiv(half %
 define nofpclass(inf norm sub zero qnan) half @ret_only_snan_results_fdiv(half %x, half %y) {
 ; CHECK-LABEL: define nofpclass(qnan inf zero sub norm) half @ret_only_snan_results_fdiv(
 ; CHECK-SAME: half [[X:%.*]], half [[Y:%.*]]) {
-; CHECK-NEXT:    [[DIV:%.*]] = fdiv half [[X]], [[Y]]
-; CHECK-NEXT:    ret half [[DIV]]
+; CHECK-NEXT:    ret half poison
 ;
   %div = fdiv half %x, %y
   ret half %div
@@ -2465,6 +2464,52 @@ entry:
   %scale.0 = select i1 %cmp, float %div, float %y
   %mul = fmul float %scale.0, %x
   ret float %mul
+}
+
+define nofpclass(nan inf nzero sub) float @ret__norm_pzero__fdiv__nzero__unknown(i1 %cond, float %unknown0, float %unknown1) {
+; CHECK-LABEL: define nofpclass(nan inf nzero sub) float @ret__norm_pzero__fdiv__nzero__unknown(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN0:%.*]], float [[UNKNOWN1:%.*]]) {
+; CHECK-NEXT:    [[NZERO:%.*]] = call float @returns_nzero()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[NZERO]], float [[UNKNOWN0]]
+; CHECK-NEXT:    [[DIV:%.*]] = fdiv nnan float [[SELECT]], [[UNKNOWN1]]
+; CHECK-NEXT:    ret float [[DIV]]
+;
+  %nzero = call float @returns_nzero()
+  %select = select i1 %cond, float %nzero, float %unknown0
+  %div = fdiv float %select, %unknown1
+  ret float %div
+}
+
+define nofpclass(nan inf pzero sub) float @ret__norm_nzero__fdiv__pzero__unknown(i1 %cond, float %unknown0, float %unknown1) {
+; CHECK-LABEL: define nofpclass(nan inf pzero sub) float @ret__norm_nzero__fdiv__pzero__unknown(
+; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN0:%.*]], float [[UNKNOWN1:%.*]]) {
+; CHECK-NEXT:    [[PZERO:%.*]] = call float @returns_pzero()
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[PZERO]], float [[UNKNOWN0]]
+; CHECK-NEXT:    [[DIV:%.*]] = fdiv nnan float [[SELECT]], [[UNKNOWN1]]
+; CHECK-NEXT:    ret float [[DIV]]
+;
+  %pzero = call float @returns_pzero()
+  %select = select i1 %cond, float %pzero, float %unknown0
+  %div = fdiv float %select, %unknown1
+  ret float %div
+}
+
+define nofpclass(inf zero sub norm) float @ret__nan__fdiv__pos_2_0__unknown(float %x) {
+; CHECK-LABEL: define nofpclass(inf zero sub norm) float @ret__nan__fdiv__pos_2_0__unknown(
+; CHECK-SAME: float [[X:%.*]]) {
+; CHECK-NEXT:    ret float +qnan
+;
+  %div = fdiv float 2.0, %x
+  ret float %div
+}
+
+define nofpclass(inf zero sub norm) float @ret__nan__fdiv__unknown__norm(float %x, float nofpclass(nan inf zero sub) %y) {
+; CHECK-LABEL: define nofpclass(inf zero sub norm) float @ret__nan__fdiv__unknown__norm(
+; CHECK-SAME: float [[X:%.*]], float nofpclass(nan inf zero sub) [[Y:%.*]]) {
+; CHECK-NEXT:    ret float +qnan
+;
+  %div = fdiv float %x, %y
+  ret float %div
 }
 
 attributes #0 = { denormal_fpenv(preservesign) }

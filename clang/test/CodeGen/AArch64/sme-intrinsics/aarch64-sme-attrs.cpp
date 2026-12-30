@@ -3,6 +3,11 @@
 // RUN: | opt -S -passes=mem2reg \
 // RUN: | opt -S -passes=inline \
 // RUN: | FileCheck %s
+// RUN: %if cir-enabled %{ %clang_cc1 -fno-module-local-hints -triple aarch64-none-linux-gnu -target-feature +sme \
+// RUN:   -disable-O0-optnone -Werror -fclangir -emit-llvm -o - %s \
+// RUN: | opt -S -passes=mem2reg \
+// RUN: | opt -S -passes=inline \
+// RUN: | FileCheck %s %}
 
 extern "C" {
 

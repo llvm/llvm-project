@@ -77,8 +77,6 @@ static CXXRecordDecl *FindDeclaringClass(NamedDecl *D) {
 
 namespace {
 struct EffectiveContext {
-  EffectiveContext() : Inner(nullptr), Dependent(false) {}
-
   explicit EffectiveContext(DeclContext *DC)
     : Inner(DC),
       Dependent(DC->isDependentContext()) {
@@ -142,8 +140,7 @@ struct EffectiveContext {
     return llvm::is_contained(Records, R);
   }
 
-  /// Retrieves the innermost "useful" context.  Can be null if we're
-  /// doing access-control without privileges.
+  /// Retrieves the innermost "useful" context.
   DeclContext *getInnerContext() const {
     return Inner;
   }
@@ -2456,9 +2453,8 @@ Sema::AccessResult Sema::CheckAddressOfMemberAccess(Expr *OvlExpr,
 Sema::AccessResult Sema::CheckBaseClassAccess(
     SourceLocation AccessLoc, CXXRecordDecl *Base, CXXRecordDecl *Derived,
     const CXXBasePath &Path, unsigned DiagID,
-    llvm::function_ref<void(PartialDiagnostic &)> SetupPDiag, bool ForceCheck,
-    bool ForceUnprivileged) {
-  if (!ForceCheck && !getLangOpts().AccessControl)
+    llvm::function_ref<void(PartialDiagnostic &)> SetupPDiag) {
+  if (!getLangOpts().AccessControl)
     return AR_accessible;
 
   if (Path.Access == AS_public)
@@ -2468,30 +2464,16 @@ Sema::AccessResult Sema::CheckBaseClassAccess(
   if (DiagID)
     SetupPDiag(Entity.setDiag(DiagID));
 
-  if (ForceUnprivileged) {
-    switch (
-        CheckEffectiveAccess(*this, EffectiveContext(), AccessLoc, Entity)) {
-    case ::AR_accessible:
-      return Sema::AR_accessible;
-    case ::AR_inaccessible:
-      return Sema::AR_inaccessible;
-    case ::AR_dependent:
-      return Sema::AR_dependent;
-    }
-    llvm_unreachable("unexpected result from CheckEffectiveAccess");
-  }
   return CheckAccess(*this, AccessLoc, Entity);
 }
 
 Sema::AccessResult Sema::CheckBaseClassAccess(SourceLocation AccessLoc,
                                               QualType Base, QualType Derived,
                                               const CXXBasePath &Path,
-                                              unsigned DiagID, bool ForceCheck,
-                                              bool ForceUnprivileged) {
+                                              unsigned DiagID) {
   return CheckBaseClassAccess(
       AccessLoc, Base->getAsCXXRecordDecl(), Derived->getAsCXXRecordDecl(),
-      Path, DiagID, [&](PartialDiagnostic &PD) { PD << Derived << Base; },
-      ForceCheck, ForceUnprivileged);
+      Path, DiagID, [&](PartialDiagnostic &PD) { PD << Derived << Base; });
 }
 
 void Sema::CheckLookupAccess(const LookupResult &R) {

@@ -51,6 +51,10 @@ public:
 
   bool empty() const { return Impl.empty(); }
 
+  /// Returns the number of ranges in the map. Adjacent ranges that have been
+  /// coalesced count as one.
+  size_type size() const { return Impl.size(); }
+
   void clear() { Impl.clear(); }
 
   iterator begin() { return Impl.begin(); }
@@ -77,11 +81,39 @@ public:
     return const_cast<IntervalMapBase<KeyT, ValT> *>(this)->find(K);
   }
 
+  /// Returns true if [KS, KE) is wholly contained within a single range in
+  /// the map.
+  ///
+  /// An empty range [K, K) is contained in any range [S, E) where
+  /// S <= K <= E. A point shared by two adjacent ranges is contained in both.
+  ///
+  /// Note that for empty ranges, contains is inclusive of endpoints while
+  /// overlaps is exclusive of them: [S, S) and [E, E) are contained in
+  /// [S, E), but do not overlap it.
+  bool contains(KeyT KS, KeyT KE) const noexcept {
+    assert(KS <= KE && "Invalid range");
+
+    // Find the last range starting at or before KS. By construction that
+    // range's start is <= KS, so [KS, KE) is contained iff KE <= its end.
+    auto I = Impl.upper_bound(KS);
+    if (I == Impl.begin())
+      return false;
+    return KE <= std::prev(I)->first.second;
+  }
+
   /// Returns true if [KS, KE) overlaps any range(s) in the map.
+  ///
+  /// An empty range [K, K) overlaps a range [S, E) only if S < K < E. Empty
+  /// ranges on a range's boundaries (e.g. empty sections placed between
+  /// sections) are not treated as overlapping it.
+  ///
+  /// Note that for empty ranges overlaps is exclusive of endpoints, while
+  /// contains is inclusive of them.
   bool overlaps(KeyT KS, KeyT KE) const noexcept {
-    // Use lower_bound so that a range starting at KS is the following range.
-    // An empty [KS, KS) then overlaps only ranges strictly containing KS,
-    // matching ExecutorAddrRange::overlaps.
+    assert(KS <= KE && "Invalid range");
+
+    // Use lower_bound so that a range starting at KS counts as the following
+    // range.
     auto I = Impl.lower_bound(KS);
 
     // If there's a following range and the end of [KS, KE) extends past the

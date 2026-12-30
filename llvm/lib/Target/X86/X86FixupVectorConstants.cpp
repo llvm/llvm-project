@@ -20,6 +20,7 @@
 #include "X86InstrInfo.h"
 #include "X86Subtarget.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineConstantPool.h"
 
 using namespace llvm;
@@ -129,24 +130,12 @@ static std::optional<APInt> extractConstantBits(const Constant *C) {
     return Bits;
   }
 
-  if (auto *CDS = dyn_cast<ConstantDataSequential>(C)) {
-    bool IsInteger = CDS->getElementType()->isIntegerTy();
-    bool IsFloat = CDS->getElementType()->isHalfTy() ||
-                   CDS->getElementType()->isBFloatTy() ||
-                   CDS->getElementType()->isFloatTy() ||
-                   CDS->getElementType()->isDoubleTy();
-    if (IsInteger || IsFloat) {
-      APInt Bits = APInt::getZero(NumBits);
-      unsigned EltBits = CDS->getElementType()->getPrimitiveSizeInBits();
-      for (unsigned I = 0, E = CDS->getNumElements(); I != E; ++I) {
-        if (IsInteger)
-          Bits.insertBits(CDS->getElementAsAPInt(I), I * EltBits);
-        else
-          Bits.insertBits(CDS->getElementAsAPFloat(I).bitcastToAPInt(),
-                          I * EltBits);
-      }
-      return Bits;
-    }
+  if (auto *CDV = dyn_cast<ConstantDataVector>(C)) {
+    APInt Bits = APInt::getZero(NumBits);
+    unsigned EltBits = CDV->getElementType()->getPrimitiveSizeInBits();
+    for (unsigned I = 0, E = CDV->getNumElements(); I != E; ++I)
+      Bits.insertBits(CDV->getElementAsAPInt(I), I * EltBits);
+    return Bits;
   }
 
   return std::nullopt;
@@ -809,6 +798,7 @@ bool X86FixupVectorConstantsLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86FixupVectorConstantsPass::run(MachineFunction &MF,
                                  MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   X86FixupVectorConstantsImpl Impl;
   return Impl.runOnMachineFunction(MF)
              ? getMachineFunctionPassPreservedAnalyses()

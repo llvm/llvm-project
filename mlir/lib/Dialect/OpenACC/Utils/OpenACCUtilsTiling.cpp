@@ -69,7 +69,10 @@ static mlir::acc::LoopOp createACCLoopFromOriginal(
       origLoop.getVectorAttr(), mlir::ValueRange{}, mlir::DenseI32ArrayAttr{},
       mlir::ArrayAttr{}, origLoop.getCacheOperands(),
       origLoop.getPrivateOperands(), origLoop.getFirstprivateOperands(),
-      origLoop.getReductionOperands(), combinedAttr);
+      origLoop.getReductionOperands(), /*vectorStatic=*/nullptr,
+      /*vectorStaticDeviceType=*/nullptr, /*vectorUnroll=*/nullptr,
+      /*vectorUnrollDeviceType=*/nullptr, /*seqUnroll=*/nullptr,
+      /*seqUnrollDeviceType=*/nullptr, combinedAttr);
   return newLoop;
 }
 
@@ -138,6 +141,7 @@ createElementGroupLoop(mlir::acc::LoopOp tileLoop, mlir::RewriterBase &rewriter,
     elementLoop.removeWorkerNumOperandsDeviceTypeAttr();
     elementLoop.getWorkerNumOperandsMutable().clear();
   }
+  elementLoop.getReductionOperandsMutable().clear();
   rewriter.finalizeOpModification(elementLoop);
 
   // Create the element loop body: one block argument per IV plus a terminator.
@@ -277,6 +281,8 @@ mlir::acc::tileACCLoops(mlir::acc::LoopOp tileLoop,
   tileLoop.getStepMutable().clear();
   tileLoop.getStepMutable().append(tileLoopSteps);
   removeWorkerVectorFromLoop(tileLoop);
+  tileLoop.getPrivateOperandsMutable().clear();
+  tileLoop.getFirstprivateOperandsMutable().clear();
   rewriter.finalizeOpModification(tileLoop);
 
   return tileLoop;

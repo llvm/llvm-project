@@ -144,9 +144,7 @@ define <4 x i16> @pwslli_v4i8_31(<4 x i8> %x) {
 ;
 ; RV64-LABEL: pwslli_v4i8_31:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    li a1, 31
-; RV64-NEXT:    pwcvtu.wb a0, a0
-; RV64-NEXT:    psll.hs a0, a0, a1
+; RV64-NEXT:    li a0, 0
 ; RV64-NEXT:    ret
   %res = call <4 x i16> @llvm.riscv.pwsll.v4i16.v4i8(<4 x i8> %x, i32 31)
   ret <4 x i16> %res
@@ -161,10 +159,7 @@ define <4 x i16> @pwslai_v4i8_16(<4 x i8> %x) {
 ;
 ; RV64-LABEL: pwslai_v4i8_16:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    li a1, 16
-; RV64-NEXT:    pwcvtu.wb a0, a0
-; RV64-NEXT:    psext.h.b a0, a0
-; RV64-NEXT:    psll.hs a0, a0, a1
+; RV64-NEXT:    li a0, 0
 ; RV64-NEXT:    ret
   %res = call <4 x i16> @llvm.riscv.pwsla.v4i16.v4i8(<4 x i8> %x, i32 16)
   ret <4 x i16> %res

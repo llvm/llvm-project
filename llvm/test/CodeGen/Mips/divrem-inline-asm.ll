@@ -33,6 +33,20 @@ define i32 @inline_asm_div() {
 ; ACC64-TRAP-NEXT:    .set pop
 ; ACC64-TRAP-NEXT:    break 7
 ; ACC64-TRAP-NEXT:  .Ltmp0:
+; ACC64-TRAP-NEXT:    addiu $1, $zero, -1
+; ACC64-TRAP-NEXT:    .set push
+; ACC64-TRAP-NEXT:    .set noreorder
+; ACC64-TRAP-NEXT:    bne $3, $1, .Ltmp1
+; ACC64-TRAP-NEXT:    nop
+; ACC64-TRAP-NEXT:    .set pop
+; ACC64-TRAP-NEXT:    lui $1, 32768
+; ACC64-TRAP-NEXT:    .set push
+; ACC64-TRAP-NEXT:    .set noreorder
+; ACC64-TRAP-NEXT:    bne $2, $1, .Ltmp1
+; ACC64-TRAP-NEXT:    nop
+; ACC64-TRAP-NEXT:    .set pop
+; ACC64-TRAP-NEXT:    break 6
+; ACC64-TRAP-NEXT:  .Ltmp1:
 ; ACC64-TRAP-NEXT:    mflo $2
 ; ACC64-TRAP-EMPTY:
 ; ACC64-TRAP-NEXT:    .set pop
@@ -51,6 +65,20 @@ define i32 @inline_asm_div() {
 ; NOCHECK-NEXT:    .set reorder
 ; NOCHECK-EMPTY:
 ; NOCHECK-NEXT:    div $zero, $2, $3
+; NOCHECK-NEXT:    addiu $1, $zero, -1
+; NOCHECK-NEXT:    .set push
+; NOCHECK-NEXT:    .set noreorder
+; NOCHECK-NEXT:    bne $3, $1, .Ltmp0
+; NOCHECK-NEXT:    nop
+; NOCHECK-NEXT:    .set pop
+; NOCHECK-NEXT:    lui $1, 32768
+; NOCHECK-NEXT:    .set push
+; NOCHECK-NEXT:    .set noreorder
+; NOCHECK-NEXT:    bne $2, $1, .Ltmp0
+; NOCHECK-NEXT:    nop
+; NOCHECK-NEXT:    .set pop
+; NOCHECK-NEXT:    break 6
+; NOCHECK-NEXT:  .Ltmp0:
 ; NOCHECK-NEXT:    mflo $2
 ; NOCHECK-EMPTY:
 ; NOCHECK-NEXT:    .set pop
@@ -76,11 +104,25 @@ define i32 @inline_asm_rem() {
 ; ACC64-TRAP-NEXT:    div $zero, $2, $3
 ; ACC64-TRAP-NEXT:    .set push
 ; ACC64-TRAP-NEXT:    .set noreorder
-; ACC64-TRAP-NEXT:    bnez $3, .Ltmp1
+; ACC64-TRAP-NEXT:    bnez $3, .Ltmp2
 ; ACC64-TRAP-NEXT:    nop
 ; ACC64-TRAP-NEXT:    .set pop
 ; ACC64-TRAP-NEXT:    break 7
-; ACC64-TRAP-NEXT:  .Ltmp1:
+; ACC64-TRAP-NEXT:  .Ltmp2:
+; ACC64-TRAP-NEXT:    addiu $1, $zero, -1
+; ACC64-TRAP-NEXT:    .set push
+; ACC64-TRAP-NEXT:    .set noreorder
+; ACC64-TRAP-NEXT:    bne $3, $1, .Ltmp3
+; ACC64-TRAP-NEXT:    nop
+; ACC64-TRAP-NEXT:    .set pop
+; ACC64-TRAP-NEXT:    lui $1, 32768
+; ACC64-TRAP-NEXT:    .set push
+; ACC64-TRAP-NEXT:    .set noreorder
+; ACC64-TRAP-NEXT:    bne $2, $1, .Ltmp3
+; ACC64-TRAP-NEXT:    nop
+; ACC64-TRAP-NEXT:    .set pop
+; ACC64-TRAP-NEXT:    break 6
+; ACC64-TRAP-NEXT:  .Ltmp3:
 ; ACC64-TRAP-NEXT:    mfhi $2
 ; ACC64-TRAP-EMPTY:
 ; ACC64-TRAP-NEXT:    .set pop
@@ -99,6 +141,20 @@ define i32 @inline_asm_rem() {
 ; NOCHECK-NEXT:    .set reorder
 ; NOCHECK-EMPTY:
 ; NOCHECK-NEXT:    div $zero, $2, $3
+; NOCHECK-NEXT:    addiu $1, $zero, -1
+; NOCHECK-NEXT:    .set push
+; NOCHECK-NEXT:    .set noreorder
+; NOCHECK-NEXT:    bne $3, $1, .Ltmp1
+; NOCHECK-NEXT:    nop
+; NOCHECK-NEXT:    .set pop
+; NOCHECK-NEXT:    lui $1, 32768
+; NOCHECK-NEXT:    .set push
+; NOCHECK-NEXT:    .set noreorder
+; NOCHECK-NEXT:    bne $2, $1, .Ltmp1
+; NOCHECK-NEXT:    nop
+; NOCHECK-NEXT:    .set pop
+; NOCHECK-NEXT:    break 6
+; NOCHECK-NEXT:  .Ltmp1:
 ; NOCHECK-NEXT:    mfhi $2
 ; NOCHECK-EMPTY:
 ; NOCHECK-NEXT:    .set pop
@@ -124,11 +180,26 @@ define i64 @inline_asm_ddiv() {
 ; ACC64-TRAP-NEXT:    ddiv $zero, $2, $3
 ; ACC64-TRAP-NEXT:    .set push
 ; ACC64-TRAP-NEXT:    .set noreorder
-; ACC64-TRAP-NEXT:    bne $3, $zero, .Ltmp2
+; ACC64-TRAP-NEXT:    bne $3, $zero, .Ltmp4
 ; ACC64-TRAP-NEXT:    nop
 ; ACC64-TRAP-NEXT:    .set pop
 ; ACC64-TRAP-NEXT:    break 7
-; ACC64-TRAP-NEXT:  .Ltmp2:
+; ACC64-TRAP-NEXT:  .Ltmp4:
+; ACC64-TRAP-NEXT:    addiu $1, $zero, -1
+; ACC64-TRAP-NEXT:    .set push
+; ACC64-TRAP-NEXT:    .set noreorder
+; ACC64-TRAP-NEXT:    bne $3, $1, .Ltmp5
+; ACC64-TRAP-NEXT:    nop
+; ACC64-TRAP-NEXT:    .set pop
+; ACC64-TRAP-NEXT:    ori $1, $zero, 32768
+; ACC64-TRAP-NEXT:    dsll $1, $1, 48
+; ACC64-TRAP-NEXT:    .set push
+; ACC64-TRAP-NEXT:    .set noreorder
+; ACC64-TRAP-NEXT:    bne $2, $1, .Ltmp5
+; ACC64-TRAP-NEXT:    nop
+; ACC64-TRAP-NEXT:    .set pop
+; ACC64-TRAP-NEXT:    break 6
+; ACC64-TRAP-NEXT:  .Ltmp5:
 ; ACC64-TRAP-NEXT:    mflo $2
 ; ACC64-TRAP-EMPTY:
 ; ACC64-TRAP-NEXT:    .set pop
@@ -147,6 +218,21 @@ define i64 @inline_asm_ddiv() {
 ; NOCHECK-NEXT:    .set reorder
 ; NOCHECK-EMPTY:
 ; NOCHECK-NEXT:    ddiv $zero, $2, $3
+; NOCHECK-NEXT:    addiu $1, $zero, -1
+; NOCHECK-NEXT:    .set push
+; NOCHECK-NEXT:    .set noreorder
+; NOCHECK-NEXT:    bne $3, $1, .Ltmp2
+; NOCHECK-NEXT:    nop
+; NOCHECK-NEXT:    .set pop
+; NOCHECK-NEXT:    ori $1, $zero, 32768
+; NOCHECK-NEXT:    dsll $1, $1, 48
+; NOCHECK-NEXT:    .set push
+; NOCHECK-NEXT:    .set noreorder
+; NOCHECK-NEXT:    bne $2, $1, .Ltmp2
+; NOCHECK-NEXT:    nop
+; NOCHECK-NEXT:    .set pop
+; NOCHECK-NEXT:    break 6
+; NOCHECK-NEXT:  .Ltmp2:
 ; NOCHECK-NEXT:    mflo $2
 ; NOCHECK-EMPTY:
 ; NOCHECK-NEXT:    .set pop
@@ -172,11 +258,26 @@ define i64 @inline_asm_drem() {
 ; ACC64-TRAP-NEXT:    ddiv $zero, $2, $3
 ; ACC64-TRAP-NEXT:    .set push
 ; ACC64-TRAP-NEXT:    .set noreorder
-; ACC64-TRAP-NEXT:    bne $3, $zero, .Ltmp3
+; ACC64-TRAP-NEXT:    bne $3, $zero, .Ltmp6
 ; ACC64-TRAP-NEXT:    nop
 ; ACC64-TRAP-NEXT:    .set pop
 ; ACC64-TRAP-NEXT:    break 7
-; ACC64-TRAP-NEXT:  .Ltmp3:
+; ACC64-TRAP-NEXT:  .Ltmp6:
+; ACC64-TRAP-NEXT:    addiu $1, $zero, -1
+; ACC64-TRAP-NEXT:    .set push
+; ACC64-TRAP-NEXT:    .set noreorder
+; ACC64-TRAP-NEXT:    bne $3, $1, .Ltmp7
+; ACC64-TRAP-NEXT:    nop
+; ACC64-TRAP-NEXT:    .set pop
+; ACC64-TRAP-NEXT:    ori $1, $zero, 32768
+; ACC64-TRAP-NEXT:    dsll $1, $1, 48
+; ACC64-TRAP-NEXT:    .set push
+; ACC64-TRAP-NEXT:    .set noreorder
+; ACC64-TRAP-NEXT:    bne $2, $1, .Ltmp7
+; ACC64-TRAP-NEXT:    nop
+; ACC64-TRAP-NEXT:    .set pop
+; ACC64-TRAP-NEXT:    break 6
+; ACC64-TRAP-NEXT:  .Ltmp7:
 ; ACC64-TRAP-NEXT:    mfhi $2
 ; ACC64-TRAP-EMPTY:
 ; ACC64-TRAP-NEXT:    .set pop
@@ -195,6 +296,21 @@ define i64 @inline_asm_drem() {
 ; NOCHECK-NEXT:    .set reorder
 ; NOCHECK-EMPTY:
 ; NOCHECK-NEXT:    ddiv $zero, $2, $3
+; NOCHECK-NEXT:    addiu $1, $zero, -1
+; NOCHECK-NEXT:    .set push
+; NOCHECK-NEXT:    .set noreorder
+; NOCHECK-NEXT:    bne $3, $1, .Ltmp3
+; NOCHECK-NEXT:    nop
+; NOCHECK-NEXT:    .set pop
+; NOCHECK-NEXT:    ori $1, $zero, 32768
+; NOCHECK-NEXT:    dsll $1, $1, 48
+; NOCHECK-NEXT:    .set push
+; NOCHECK-NEXT:    .set noreorder
+; NOCHECK-NEXT:    bne $2, $1, .Ltmp3
+; NOCHECK-NEXT:    nop
+; NOCHECK-NEXT:    .set pop
+; NOCHECK-NEXT:    break 6
+; NOCHECK-NEXT:  .Ltmp3:
 ; NOCHECK-NEXT:    mfhi $2
 ; NOCHECK-EMPTY:
 ; NOCHECK-NEXT:    .set pop
@@ -220,11 +336,11 @@ define i32 @inline_asm_divu() {
 ; ACC64-TRAP-NEXT:    divu $zero, $2, $3
 ; ACC64-TRAP-NEXT:    .set push
 ; ACC64-TRAP-NEXT:    .set noreorder
-; ACC64-TRAP-NEXT:    bnez $3, .Ltmp4
+; ACC64-TRAP-NEXT:    bnez $3, .Ltmp8
 ; ACC64-TRAP-NEXT:    nop
 ; ACC64-TRAP-NEXT:    .set pop
 ; ACC64-TRAP-NEXT:    break 7
-; ACC64-TRAP-NEXT:  .Ltmp4:
+; ACC64-TRAP-NEXT:  .Ltmp8:
 ; ACC64-TRAP-NEXT:    mflo $2
 ; ACC64-TRAP-EMPTY:
 ; ACC64-TRAP-NEXT:    .set pop
@@ -268,11 +384,11 @@ define i32 @inline_asm_remu() {
 ; ACC64-TRAP-NEXT:    divu $zero, $2, $3
 ; ACC64-TRAP-NEXT:    .set push
 ; ACC64-TRAP-NEXT:    .set noreorder
-; ACC64-TRAP-NEXT:    bnez $3, .Ltmp5
+; ACC64-TRAP-NEXT:    bnez $3, .Ltmp9
 ; ACC64-TRAP-NEXT:    nop
 ; ACC64-TRAP-NEXT:    .set pop
 ; ACC64-TRAP-NEXT:    break 7
-; ACC64-TRAP-NEXT:  .Ltmp5:
+; ACC64-TRAP-NEXT:  .Ltmp9:
 ; ACC64-TRAP-NEXT:    mfhi $2
 ; ACC64-TRAP-EMPTY:
 ; ACC64-TRAP-NEXT:    .set pop
@@ -316,11 +432,11 @@ define i64 @inline_asm_ddivu() {
 ; ACC64-TRAP-NEXT:    ddivu $zero, $2, $3
 ; ACC64-TRAP-NEXT:    .set push
 ; ACC64-TRAP-NEXT:    .set noreorder
-; ACC64-TRAP-NEXT:    bne $3, $zero, .Ltmp6
+; ACC64-TRAP-NEXT:    bne $3, $zero, .Ltmp10
 ; ACC64-TRAP-NEXT:    nop
 ; ACC64-TRAP-NEXT:    .set pop
 ; ACC64-TRAP-NEXT:    break 7
-; ACC64-TRAP-NEXT:  .Ltmp6:
+; ACC64-TRAP-NEXT:  .Ltmp10:
 ; ACC64-TRAP-NEXT:    mflo $2
 ; ACC64-TRAP-EMPTY:
 ; ACC64-TRAP-NEXT:    .set pop
@@ -364,11 +480,11 @@ define i64 @inline_asm_dremu() {
 ; ACC64-TRAP-NEXT:    ddivu $zero, $2, $3
 ; ACC64-TRAP-NEXT:    .set push
 ; ACC64-TRAP-NEXT:    .set noreorder
-; ACC64-TRAP-NEXT:    bne $3, $zero, .Ltmp7
+; ACC64-TRAP-NEXT:    bne $3, $zero, .Ltmp11
 ; ACC64-TRAP-NEXT:    nop
 ; ACC64-TRAP-NEXT:    .set pop
 ; ACC64-TRAP-NEXT:    break 7
-; ACC64-TRAP-NEXT:  .Ltmp7:
+; ACC64-TRAP-NEXT:  .Ltmp11:
 ; ACC64-TRAP-NEXT:    mfhi $2
 ; ACC64-TRAP-EMPTY:
 ; ACC64-TRAP-NEXT:    .set pop

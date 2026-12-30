@@ -105,7 +105,7 @@ gpu.func @load_zero_pad_out_of_bounds(%source: memref<32x64xf32>,
 // Only the outer dimension is out of bounds, so its 1D mask is spread over the
 // full vector shape.
 // LOAD-GATHER-LABEL:  @load_zero_pad_out_of_bounds(
-// LOAD-GATHER:        %[[CMP:.+]] = arith.cmpi slt, {{.*}} : vector<8xindex>
+// LOAD-GATHER:        %[[CMP:.+]] = arith.cmpi ult, {{.*}} : vector<8xindex>
 // LOAD-GATHER:        %[[CAST:.+]] = vector.shape_cast %[[CMP]] : vector<8xi1> to vector<8x1xi1>
 // LOAD-GATHER:        %[[MASK:.+]] = vector.broadcast %[[CAST]] : vector<8x1xi1> to vector<8x16xi1>
 // LOAD-GATHER:        %[[VEC:.+]] = xegpu.load {{.*}}, %[[MASK]] : i64, vector<8x16xindex>, vector<8x16xi1> -> vector<8x16xf32>
@@ -591,11 +591,10 @@ gpu.func @load_out_of_bounds_1D_vector(%source: memref<8x16x32xf32>,
 // LOAD-GATHER-SAME:   %[[SRC:.+]]: memref<8x16x32xf32>,
 // LOAD-GATHER-SAME:   %[[OFFSET:.+]]: index
 // LOAD-GATHER-DAG:    %[[PAD:.+]] = arith.constant dense<0.000000e+00> : vector<16xf32>
-// LOAD-GATHER-DAG:    %[[C32:.+]] = arith.constant 32 : index
-// LOAD-GATHER:        %[[LIMIT:.+]] = arith.subi %[[C32]], %[[OFFSET]] : index
-// LOAD-GATHER:        %[[STEP:.+]] = vector.step : vector<16xindex>
-// LOAD-GATHER:        %[[LIMIT_V:.+]] = vector.broadcast %[[LIMIT]] : index to vector<16xindex>
-// LOAD-GATHER:        %[[MASK:.+]] = arith.cmpi slt, %[[STEP]], %[[LIMIT_V]] : vector<16xindex>
+// LOAD-GATHER-DAG:    %[[DIM:.+]] = arith.constant dense<32> : vector<16xindex>
+// LOAD-GATHER:        %[[OFFSET_V:.+]] = vector.broadcast %[[OFFSET]] : index to vector<16xindex>
+// LOAD-GATHER:        %[[IDX:.+]] = arith.addi %{{.+}}, %[[OFFSET_V]] : vector<16xindex>
+// LOAD-GATHER:        %[[MASK:.+]] = arith.cmpi ult, %[[IDX]], %[[DIM]] : vector<16xindex>
 // LOAD-GATHER:        %[[VEC:.+]] = xegpu.load {{.*}}, %[[MASK]] : i64, vector<16xindex>, vector<16xi1> -> vector<16xf32>
 // LOAD-GATHER:        %[[RES:.+]] = arith.select %[[MASK]], %[[VEC]], %[[PAD]] : vector<16xi1>, vector<16xf32>
 // LOAD-GATHER:        return %[[RES]]
@@ -644,7 +643,7 @@ gpu.func @load_out_of_bounds_unit_1D_vector(%source: memref<8x16x32xf32>,
 // CHECK-SAME:   %[[OFFSET:.+]]: index
 // CHECK-DAG:    %[[PAD:.+]] = arith.constant 0.000000e+00 : f32
 // CHECK-DAG:    %[[C32:.+]] = arith.constant 32 : index
-// CHECK:        %[[MASK:.+]] = arith.cmpi slt, %[[OFFSET]], %[[C32]] : index
+// CHECK:        %[[MASK:.+]] = arith.cmpi ult, %[[OFFSET]], %[[C32]] : index
 // CHECK:        %[[VAL:.+]] = xegpu.load %{{.+}}[%{{.+}}], %[[MASK]] : i64, index, i1 -> f32
 // CHECK:        %[[RES:.+]] = arith.select %[[MASK]], %[[VAL]], %[[PAD]] : f32
 // CHECK:        return %[[RES]]
@@ -689,7 +688,7 @@ gpu.func @load_out_of_bounds_unit_1D_vector_dynamic(
 // CHECK-SAME:   %[[OFFSET:.+]]: index
 // CHECK-DAG:    %[[C0:.+]] = arith.constant 0 : index
 // CHECK:        %[[DIM:.+]] = memref.dim %[[SRC]], %[[C0]] : memref<?xi32, strided<[1], offset: ?>>
-// CHECK:        %[[MASK:.+]] = arith.cmpi slt, %[[OFFSET]], %[[DIM]] : index
+// CHECK:        %[[MASK:.+]] = arith.cmpi ult, %[[OFFSET]], %[[DIM]] : index
 // CHECK:        %[[RES:.+]] = xegpu.load %{{.+}}[%{{.+}}], %[[MASK]] : i64, index, i1 -> i32
 // CHECK-NOT:    arith.select
 // CHECK-NOT:    vector.broadcast
@@ -716,8 +715,8 @@ gpu.func @load_out_of_bounds_unit_2D_vector(%source: memref<8x16xf32>,
 // CHECK-DAG:    %[[PAD:.+]] = arith.constant 0.000000e+00 : f32
 // CHECK-DAG:    %[[C8:.+]] = arith.constant 8 : index
 // CHECK-DAG:    %[[C16:.+]] = arith.constant 16 : index
-// CHECK:        %[[M0:.+]] = arith.cmpi slt, %[[OFFSET]], %[[C8]] : index
-// CHECK:        %[[M1:.+]] = arith.cmpi slt, %[[OFFSET]], %[[C16]] : index
+// CHECK:        %[[M0:.+]] = arith.cmpi ult, %[[OFFSET]], %[[C8]] : index
+// CHECK:        %[[M1:.+]] = arith.cmpi ult, %[[OFFSET]], %[[C16]] : index
 // CHECK:        %[[MASK:.+]] = arith.andi %[[M0]], %[[M1]] : i1
 // CHECK:        %[[VAL:.+]] = xegpu.load %{{.+}}[%{{.+}}], %[[MASK]] : i64, index, i1 -> f32
 // CHECK:        %[[RES:.+]] = arith.select %[[MASK]], %[[VAL]], %[[PAD]] : f32
@@ -1022,4 +1021,855 @@ gpu.func @no_load_masked(%source : memref<4xf32>,
 // CHECK-LABEL:  @no_load_masked(
 // CHECK:        vector.mask
 // CHECK:          vector.transfer_read
+}
+
+// -----
+// A mask that only disables out-of-bounds lanes asks for what the boundary check
+// of an nd block load does on its own, so it is dropped. Without block-load
+// support the read has no other lowering that takes a mask yet.
+gpu.module @xevm_module {
+gpu.func @load_masked_out_of_bounds(%source: memref<64x?xf32>,
+    %i: index, %j: index) -> vector<8x16xf32> {
+  %c1 = arith.constant 1 : index
+  %c8 = arith.constant 8 : index
+  %cst = arith.constant 0.0 : f32
+  %dim = memref.dim %source, %c1 : memref<64x?xf32>
+  %rem = arith.subi %dim, %j : index
+  %mask = vector.create_mask %c8, %rem : vector<8x16xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst {in_bounds = [true, true]}
+      : memref<64x?xf32>, vector<8x16xf32>
+  } : vector<8x16xi1> -> vector<8x16xf32>
+  gpu.return %0 : vector<8x16xf32>
+}
+
+// LOAD-ND-LABEL:  @load_masked_out_of_bounds(
+// LOAD-ND-SAME:   %[[SRC:.+]]: memref<64x?xf32>, %[[I:.+]]: index, %[[J:.+]]: index
+// LOAD-ND-NOT:    vector.mask
+// LOAD-ND:        %[[DESC:.+]] = xegpu.create_nd_tdesc %[[SRC]]
+// LOAD-ND-SAME:     -> !xegpu.tensor_desc<8x16xf32>{{$}}
+// LOAD-ND:        %[[VEC:.+]] = xegpu.load_nd %[[DESC]][%[[I]], %[[J]]]{{.*}}-> vector<8x16xf32>
+// LOAD-ND:        return %[[VEC]]
+
+// LOAD-GATHER-LABEL:  @load_masked_out_of_bounds(
+// LOAD-GATHER:        vector.mask
+// LOAD-GATHER:          vector.transfer_read
+}
+
+// -----
+// The tile of a tiled loop, read at index 0 of a subview sized by the tile, with
+// a mask of the same sizes.
+gpu.module @xevm_module {
+gpu.func @load_masked_tile(%source: memref<?x?xf32>,
+    %i: index, %j: index) -> vector<8x16xf32> {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %cst = arith.constant 0.0 : f32
+  %d0 = memref.dim %source, %c0 : memref<?x?xf32>
+  %d1 = memref.dim %source, %c1 : memref<?x?xf32>
+  %sz0 = affine.min affine_map<(d0)[s0] -> (8, s0 - d0)>(%i)[%d0]
+  %sz1 = affine.min affine_map<(d0)[s0] -> (16, s0 - d0)>(%j)[%d1]
+  %tile = memref.subview %source[%i, %j] [%sz0, %sz1] [1, 1]
+    : memref<?x?xf32> to memref<?x?xf32, strided<[?, 1], offset: ?>>
+  %mask = vector.create_mask %sz0, %sz1 : vector<8x16xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %tile[%c0, %c0], %cst {in_bounds = [true, true]}
+      : memref<?x?xf32, strided<[?, 1], offset: ?>>, vector<8x16xf32>
+  } : vector<8x16xi1> -> vector<8x16xf32>
+  gpu.return %0 : vector<8x16xf32>
+}
+
+// LOAD-ND-LABEL:  @load_masked_tile(
+// LOAD-ND:        %[[TILE:.+]] = memref.subview
+// LOAD-ND-NOT:    vector.mask
+// LOAD-ND:        %[[DESC:.+]] = xegpu.create_nd_tdesc %[[TILE]]
+// LOAD-ND-SAME:     -> !xegpu.tensor_desc<8x16xf32>{{$}}
+// LOAD-ND:        xegpu.load_nd %[[DESC]]{{.*}}-> vector<8x16xf32>
+
+// LOAD-GATHER-LABEL:  @load_masked_tile(
+// LOAD-GATHER:        vector.mask
+// LOAD-GATHER:          vector.transfer_read
+}
+
+// -----
+// The mask of a transposing read has the dimensions in memref order, not in
+// vector order: the 16 columns of the vector read the outer memref dimension,
+// the one that can run out of bounds, so its bound is the first size of the
+// mask.
+gpu.module @xevm_module {
+gpu.func @load_masked_transposed(%source: memref<?x64xf32>,
+    %i: index, %j: index) -> vector<8x16xf32> {
+  %c0 = arith.constant 0 : index
+  %c8 = arith.constant 8 : index
+  %cst = arith.constant 0.0 : f32
+  %dim = memref.dim %source, %c0 : memref<?x64xf32>
+  %rem = arith.subi %dim, %i : index
+  %mask = vector.create_mask %rem, %c8 : vector<16x8xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst
+      {permutation_map = affine_map<(d0, d1) -> (d1, d0)>,
+       in_bounds = [true, true]} : memref<?x64xf32>, vector<8x16xf32>
+  } : vector<16x8xi1> -> vector<8x16xf32>
+  gpu.return %0 : vector<8x16xf32>
+}
+
+// LOAD-ND-LABEL:  @load_masked_transposed(
+// LOAD-ND-SAME:   %[[SRC:.+]]: memref<?x64xf32>, %[[I:.+]]: index, %[[J:.+]]: index
+// LOAD-ND-NOT:    vector.mask
+// LOAD-ND:        %[[DESC:.+]] = xegpu.create_nd_tdesc %[[SRC]]
+// LOAD-ND-SAME:     -> !xegpu.tensor_desc<16x8xf32>{{$}}
+// LOAD-ND:        %[[VEC:.+]] = xegpu.load_nd %[[DESC]][%[[I]], %[[J]]]{{.*}}-> vector<16x8xf32>
+// LOAD-ND:        %[[TR:.+]] = vector.transpose %[[VEC]], [1, 0] : vector<16x8xf32> to vector<8x16xf32>
+// LOAD-ND:        return %[[TR]]
+
+// LOAD-GATHER-LABEL:  @load_masked_transposed(
+// LOAD-GATHER:        vector.mask
+}
+
+// -----
+// Read in vector order, the mask of the previous test keeps fewer rows than
+// may be in bounds, so the transposing read is taken over a view of those rows.
+gpu.module @xevm_module {
+gpu.func @load_masked_transposed_rows(%source: memref<?x?xf32>,
+    %i: index, %j: index) -> vector<8x16xf32> {
+  %c1 = arith.constant 1 : index
+  %c16 = arith.constant 16 : index
+  %cst = arith.constant 0.0 : f32
+  %dim = memref.dim %source, %c1 : memref<?x?xf32>
+  %rem = arith.subi %dim, %j : index
+  %mask = vector.create_mask %rem, %c16 : vector<16x8xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst
+      {permutation_map = affine_map<(d0, d1) -> (d1, d0)>,
+       in_bounds = [true, true]} : memref<?x?xf32>, vector<8x16xf32>
+  } : vector<16x8xi1> -> vector<8x16xf32>
+  gpu.return %0 : vector<8x16xf32>
+}
+
+// CHECK-LABEL:  @load_masked_transposed_rows(
+// CHECK-SAME:   %[[SRC:.+]]: memref<?x?xf32>, %[[I:.+]]: index, %[[J:.+]]: index
+// LOAD-ND-NOT:  vector.mask
+// LOAD-ND:      %[[VIEW:.+]] = memref.subview %[[SRC]][%{{.+}}, 0] [%{{.+}}, %{{.+}}] [1, 1]
+// LOAD-ND:      %[[DESC:.+]] = xegpu.create_nd_tdesc %[[VIEW]]
+// LOAD-ND-SAME:   -> !xegpu.tensor_desc<16x8xf32
+// LOAD-ND:      %[[VEC:.+]] = xegpu.load_nd %[[DESC]][0, %[[J]]]
+// LOAD-ND:      vector.transpose %[[VEC]], [1, 0] : vector<16x8xf32> to vector<8x16xf32>
+// LOAD-GATHER:  vector.mask
+}
+
+// -----
+// The mask keeps fewer rows than are in bounds, so the read is taken over a
+// view of those rows, whose boundary check stops where the mask does.
+gpu.module @xevm_module {
+gpu.func @load_masked_in_bounds_rows(%source: memref<64x64xf32>,
+    %i: index, %j: index) -> vector<8x16xf32> {
+  %c4 = arith.constant 4 : index
+  %c16 = arith.constant 16 : index
+  %cst = arith.constant 0.0 : f32
+  %mask = vector.create_mask %c4, %c16 : vector<8x16xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst {in_bounds = [true, true]}
+      : memref<64x64xf32>, vector<8x16xf32>
+  } : vector<8x16xi1> -> vector<8x16xf32>
+  gpu.return %0 : vector<8x16xf32>
+}
+
+// CHECK-LABEL:  @load_masked_in_bounds_rows(
+// CHECK-SAME:   %[[SRC:.+]]: memref<64x64xf32>, %[[I:.+]]: index, %[[J:.+]]: index
+// LOAD-ND-DAG:  %[[C0:.+]] = arith.constant 0 : index
+// LOAD-ND-DAG:  %[[C4:.+]] = arith.constant 4 : index
+// LOAD-ND-DAG:  %[[C64:.+]] = arith.constant 64 : index
+// LOAD-ND-NOT:  vector.mask
+// LOAD-ND:      %[[LO:.+]] = arith.maxsi %[[I]], %[[C0]] : index
+// LOAD-ND:      %[[OFF:.+]] = arith.minsi %[[LO]], %[[C64]] : index
+// LOAD-ND:      %[[LEFT:.+]] = arith.subi %[[C64]], %[[OFF]] : index
+// LOAD-ND:      %[[R:.+]] = arith.minsi %[[LEFT]], %[[C4]] : index
+// LOAD-ND:      %[[VIEW:.+]] = memref.subview %[[SRC]][%[[OFF]], 0] [%[[R]], 64] [1, 1]
+// LOAD-ND:      %[[DESC:.+]] = xegpu.create_nd_tdesc %[[VIEW]]
+// LOAD-ND:      xegpu.load_nd %[[DESC]][0, %[[J]]] {{.*}} -> vector<8x16xf32>
+// LOAD-GATHER:  vector.mask
+}
+
+// -----
+// A mask of a group's rows: the group ends before the memref does, so the mask
+// keeps rows that are in bounds out. The read is taken over a view of the
+// group's rows, clamped as create_mask clamps its sizes, and to the rows left.
+gpu.module @xevm_module {
+gpu.func @load_masked_group_rows(%source: memref<?x128xf16>,
+    %start: index, %k: index, %rows: index) -> vector<32x64xf16> {
+  %c64 = arith.constant 64 : index
+  %cst = arith.constant 0.0 : f16
+  %mask = vector.create_mask %rows, %c64 : vector<32x64xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%start, %k], %cst {in_bounds = [true, true]}
+      : memref<?x128xf16>, vector<32x64xf16>
+  } : vector<32x64xi1> -> vector<32x64xf16>
+  gpu.return %0 : vector<32x64xf16>
+}
+
+// CHECK-LABEL:  @load_masked_group_rows(
+// CHECK-SAME:   %[[SRC:.+]]: memref<?x128xf16>, %[[START:.+]]: index, %[[K:.+]]: index, %[[ROWS:.+]]: index
+// LOAD-ND-DAG:  %[[C0:.+]] = arith.constant 0 : index
+// LOAD-ND-DAG:  %[[C32:.+]] = arith.constant 32 : index
+// LOAD-ND-NOT:  vector.mask
+// LOAD-ND:      %[[DIM:.+]] = memref.dim %[[SRC]], %[[C0]]
+// LOAD-ND:      %[[RLO:.+]] = arith.maxsi %[[ROWS]], %[[C0]] : index
+// LOAD-ND:      %[[RHI:.+]] = arith.minsi %[[RLO]], %[[C32]] : index
+// LOAD-ND:      %[[LO:.+]] = arith.maxsi %[[START]], %[[C0]] : index
+// LOAD-ND:      %[[OFF:.+]] = arith.minsi %[[LO]], %[[DIM]] : index
+// LOAD-ND:      %[[LEFT:.+]] = arith.subi %[[DIM]], %[[OFF]] : index
+// LOAD-ND:      %[[R:.+]] = arith.minsi %[[RHI]], %[[LEFT]] : index
+// LOAD-ND:      %[[VIEW:.+]] = memref.subview %[[SRC]][%[[OFF]], 0] [%[[R]], 128] [1, 1]
+// LOAD-ND:      %[[DESC:.+]] = xegpu.create_nd_tdesc %[[VIEW]]
+// LOAD-ND-SAME:   -> !xegpu.tensor_desc<32x64xf16
+// LOAD-ND:      xegpu.load_nd %[[DESC]][0, %[[K]]] {{.*}} -> vector<32x64xf16>
+// LOAD-GATHER:  vector.mask
+}
+
+// -----
+// Shared local memory has no nd block access, so the source is not narrowed to
+// the rows the mask keeps.
+gpu.module @xevm_module {
+gpu.func @no_load_masked_in_bounds_rows_slm(%source: memref<64x64xf32, 3>,
+    %i: index, %j: index) -> vector<8x16xf32> {
+  %c4 = arith.constant 4 : index
+  %c16 = arith.constant 16 : index
+  %cst = arith.constant 0.0 : f32
+  %mask = vector.create_mask %c4, %c16 : vector<8x16xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst {in_bounds = [true, true]}
+      : memref<64x64xf32, 3>, vector<8x16xf32>
+  } : vector<8x16xi1> -> vector<8x16xf32>
+  gpu.return %0 : vector<8x16xf32>
+}
+
+// CHECK-LABEL:  @no_load_masked_in_bounds_rows_slm(
+// CHECK-SAME:   %[[SRC:.+]]: memref<64x64xf32, 3>, %[[I:.+]]: index, %[[J:.+]]: index
+// CHECK-NOT:    memref.subview
+// CHECK:        vector.mask
+// CHECK-SAME:   vector.transfer_read %[[SRC]][%[[I]], %[[J]]]
+}
+
+// -----
+// A masked read of a 0D memref has no rows to narrow and is left as is.
+gpu.module @xevm_module {
+gpu.func @no_load_masked_0d_memref(%source: memref<f32>,
+    %n: index) -> vector<4xf32> {
+  %cst = arith.constant 0.0 : f32
+  %mask = vector.create_mask %n : vector<1xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[], %cst
+      {permutation_map = affine_map<() -> (0)>, in_bounds = [true]}
+      : memref<f32>, vector<4xf32>
+  } : vector<1xi1> -> vector<4xf32>
+  gpu.return %0 : vector<4xf32>
+}
+
+// CHECK-LABEL:  @no_load_masked_0d_memref(
+// CHECK-SAME:   %[[SRC:.+]]: memref<f32>
+// CHECK:        vector.mask
+// CHECK-SAME:   vector.transfer_read %[[SRC]][]
+}
+
+// -----
+// A mask keeping fewer columns than are in bounds is kept: narrowing the
+// columns could take the surface below the width a block load needs.
+gpu.module @xevm_module {
+gpu.func @no_load_masked_in_bounds_columns(%source: memref<64x64xf32>,
+    %i: index, %j: index) -> vector<8x16xf32> {
+  %c4 = arith.constant 4 : index
+  %c8 = arith.constant 8 : index
+  %cst = arith.constant 0.0 : f32
+  %mask = vector.create_mask %c8, %c4 : vector<8x16xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst {in_bounds = [true, true]}
+      : memref<64x64xf32>, vector<8x16xf32>
+  } : vector<8x16xi1> -> vector<8x16xf32>
+  gpu.return %0 : vector<8x16xf32>
+}
+
+// CHECK-LABEL:  @no_load_masked_in_bounds_columns(
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_read
+}
+
+// -----
+// A tile tail mask: each dim keeps min(tile size, elements left), which is
+// every in-bounds element of the tile, as the boundary check keeps.
+gpu.module @xevm_module {
+gpu.func @load_masked_tile_tail(%source: memref<?x?xf16>,
+    %i: index, %j: index) -> vector<64x64xf16> {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %cst = arith.constant 0.0 : f16
+  %rows = memref.dim %source, %c0 : memref<?x?xf16>
+  %cols = memref.dim %source, %c1 : memref<?x?xf16>
+  %m = affine.min affine_map<(d0)[s0] -> (64, s0 - d0)>(%i)[%rows]
+  %n = affine.min affine_map<(d0)[s0] -> (64, s0 - d0)>(%j)[%cols]
+  %mask = vector.create_mask %m, %n : vector<64x64xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst {in_bounds = [true, true]}
+      : memref<?x?xf16>, vector<64x64xf16>
+  } : vector<64x64xi1> -> vector<64x64xf16>
+  gpu.return %0 : vector<64x64xf16>
+}
+
+// CHECK-LABEL:  @load_masked_tile_tail(
+// CHECK-SAME:   %[[SRC:.+]]: memref<?x?xf16>, %[[I:.+]]: index, %[[J:.+]]: index
+// LOAD-ND-NOT:  vector.mask
+// LOAD-ND-NOT:  memref.subview
+// LOAD-ND:      %[[DESC:.+]] = xegpu.create_nd_tdesc %[[SRC]]
+// LOAD-ND:      xegpu.load_nd %[[DESC]][%[[I]], %[[J]]] {{.*}} -> vector<64x64xf16>
+// LOAD-GATHER:  vector.mask
+}
+
+// -----
+// The masked-off lanes take the padding, which an nd load fills with zero.
+gpu.module @xevm_module {
+gpu.func @no_load_masked_non_zero_pad(%source: memref<64x?xf32>,
+    %i: index, %j: index) -> vector<8x16xf32> {
+  %c1 = arith.constant 1 : index
+  %c8 = arith.constant 8 : index
+  %cst = arith.constant 1.0 : f32
+  %dim = memref.dim %source, %c1 : memref<64x?xf32>
+  %rem = arith.subi %dim, %j : index
+  %mask = vector.create_mask %c8, %rem : vector<8x16xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst {in_bounds = [true, true]}
+      : memref<64x?xf32>, vector<8x16xf32>
+  } : vector<8x16xi1> -> vector<8x16xf32>
+  gpu.return %0 : vector<8x16xf32>
+}
+
+// CHECK-LABEL:  @no_load_masked_non_zero_pad(
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_read
+}
+
+// -----
+// An nd load fills with +0.0, not -0.0.
+gpu.module @xevm_module {
+gpu.func @no_load_masked_neg_zero_pad(%source: memref<64x?xf32>,
+    %i: index, %j: index) -> vector<8x16xf32> {
+  %c1 = arith.constant 1 : index
+  %c8 = arith.constant 8 : index
+  %cst = arith.constant -0.0 : f32
+  %dim = memref.dim %source, %c1 : memref<64x?xf32>
+  %rem = arith.subi %dim, %j : index
+  %mask = vector.create_mask %c8, %rem : vector<8x16xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst {in_bounds = [true, true]}
+      : memref<64x?xf32>, vector<8x16xf32>
+  } : vector<8x16xi1> -> vector<8x16xf32>
+  gpu.return %0 : vector<8x16xf32>
+}
+
+// CHECK-LABEL:  @no_load_masked_neg_zero_pad(
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_read
+}
+
+// -----
+// The masked-off lanes take the passthru, which an nd load fills with zero.
+gpu.module @xevm_module {
+gpu.func @no_load_masked_passthru(%source: memref<64x?xf32>,
+    %i: index, %j: index, %pt: vector<8x16xf32>) -> vector<8x16xf32> {
+  %c1 = arith.constant 1 : index
+  %c8 = arith.constant 8 : index
+  %cst = arith.constant 0.0 : f32
+  %dim = memref.dim %source, %c1 : memref<64x?xf32>
+  %rem = arith.subi %dim, %j : index
+  %mask = vector.create_mask %c8, %rem : vector<8x16xi1>
+  %0 = vector.mask %mask, %pt {
+    vector.transfer_read %source[%i, %j], %cst {in_bounds = [true, true]}
+      : memref<64x?xf32>, vector<8x16xf32>
+  } : vector<8x16xi1> -> vector<8x16xf32>
+  gpu.return %0 : vector<8x16xf32>
+}
+
+// CHECK-LABEL:  @no_load_masked_passthru(
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_read
+}
+
+// -----
+// A masked read from SLM has no lowering that takes the mask yet.
+gpu.module @xevm_module {
+gpu.func @no_load_masked_addrspace3(%source: memref<64x64xf32, 3>,
+    %i: index, %j: index) -> vector<8x16xf32> {
+  %c8 = arith.constant 8 : index
+  %c16 = arith.constant 16 : index
+  %cst = arith.constant 0.0 : f32
+  %mask = vector.create_mask %c8, %c16 : vector<8x16xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst {in_bounds = [true, true]}
+      : memref<64x64xf32, 3>, vector<8x16xf32>
+  } : vector<8x16xi1> -> vector<8x16xf32>
+  gpu.return %0 : vector<8x16xf32>
+}
+
+// CHECK-LABEL:  @no_load_masked_addrspace3(
+// CHECK-NOT:    xegpu.load_matrix
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_read
+}
+
+// -----
+// A masked 1D read gets the leading unit dimension of an nd block load, and a
+// mask that only disables out-of-bounds lanes is then dropped like a 2D one.
+gpu.module @xevm_module {
+gpu.func @load_masked_1D_vector(%source: memref<8x?xf32>,
+    %i: index, %j: index) -> vector<16xf32> {
+  %c1 = arith.constant 1 : index
+  %cst = arith.constant 0.0 : f32
+  %dim = memref.dim %source, %c1 : memref<8x?xf32>
+  %rem = arith.subi %dim, %j : index
+  %mask = vector.create_mask %rem : vector<16xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst {in_bounds = [true]}
+      : memref<8x?xf32>, vector<16xf32>
+  } : vector<16xi1> -> vector<16xf32>
+  gpu.return %0 : vector<16xf32>
+}
+
+// LOAD-ND-LABEL:  @load_masked_1D_vector(
+// LOAD-ND-SAME:   %[[SRC:.+]]: memref<8x?xf32>, %[[I:.+]]: index, %[[J:.+]]: index
+// LOAD-ND-NOT:    vector.mask
+// LOAD-ND:        %[[DESC:.+]] = xegpu.create_nd_tdesc %[[SRC]]
+// LOAD-ND-SAME:     -> !xegpu.tensor_desc<1x16xf32>{{$}}
+// LOAD-ND:        %[[VEC:.+]] = xegpu.load_nd %[[DESC]][%[[I]], %[[J]]]{{.*}}-> vector<1x16xf32>
+// LOAD-ND:        %[[RES:.+]] = vector.shape_cast %[[VEC]] : vector<1x16xf32> to vector<16xf32>
+// LOAD-ND:        return %[[RES]]
+
+// LOAD-GATHER-LABEL:  @load_masked_1D_vector(
+// LOAD-GATHER:        vector.mask
+// LOAD-GATHER:          vector.transfer_read {{.*}} : memref<8x?xf32>, vector<16xf32>
+}
+
+// -----
+// A masked broadcast read keeps the mask on the smaller read of the data, which
+// the mask already fits: it has no dimension for the broadcast result.
+gpu.module @xevm_module {
+gpu.func @load_masked_broadcast(%source: memref<256x32x?xf16>,
+    %e: index, %g: index, %n: index) -> vector<64x64xf16> {
+  %c2 = arith.constant 2 : index
+  %cst = arith.constant 0.0 : f16
+  %dim = memref.dim %source, %c2 : memref<256x32x?xf16>
+  %rem = arith.subi %dim, %n : index
+  %mask = vector.create_mask %rem : vector<64xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%e, %g, %n], %cst
+      {permutation_map = affine_map<(d0, d1, d2) -> (d2, 0)>,
+      in_bounds = [true, true]} : memref<256x32x?xf16>, vector<64x64xf16>
+  } : vector<64xi1> -> vector<64x64xf16>
+  gpu.return %0 : vector<64x64xf16>
+}
+
+// LOAD-ND-LABEL:  @load_masked_broadcast(
+// LOAD-ND-SAME:   %[[SRC:.+]]: memref<256x32x?xf16>,
+// LOAD-ND-SAME:   %[[E:.+]]: index, %[[G:.+]]: index, %[[N:.+]]: index
+// LOAD-ND-NOT:    vector.mask
+// LOAD-ND:        %[[COLLAPSED:.+]] = memref.subview %[[SRC]][%[[E]], 0, 0]
+// LOAD-ND:        %[[DESC:.+]] = xegpu.create_nd_tdesc %[[COLLAPSED]]
+// LOAD-ND-SAME:     -> !xegpu.tensor_desc<1x64xf16>{{$}}
+// LOAD-ND:        %[[VEC:.+]] = xegpu.load_nd %[[DESC]][%[[G]], %[[N]]]{{.*}}-> vector<1x64xf16>
+// LOAD-ND:        %[[TRANS:.+]] = vector.transpose %[[VEC]], [1, 0] : vector<1x64xf16> to vector<64x1xf16>
+// LOAD-ND:        %[[BCAST:.+]] = vector.broadcast %[[TRANS]] : vector<64x1xf16> to vector<64x64xf16>
+// LOAD-ND:        return %[[BCAST]]
+
+// LOAD-GATHER-LABEL:  @load_masked_broadcast(
+// LOAD-GATHER:        %[[MASK:.+]] = vector.create_mask {{.*}} : vector<64xi1>
+// LOAD-GATHER:        %[[READ:.+]] = vector.mask %[[MASK]] {
+// LOAD-GATHER-SAME:     vector.transfer_read {{.*}} : memref<256x32x?xf16>, vector<64xf16>
+// LOAD-GATHER:        %[[CAST:.+]] = vector.shape_cast %[[READ]] : vector<64xf16> to vector<1x64xf16>
+// LOAD-GATHER:        %[[TRANS:.+]] = vector.transpose %[[CAST]], [1, 0] : vector<1x64xf16> to vector<64x1xf16>
+// LOAD-GATHER:        vector.broadcast %[[TRANS]] : vector<64x1xf16> to vector<64x64xf16>
+}
+
+// -----
+// An all-broadcast map reads a single element, and its single-element mask fits
+// that read too. The masked one-element read has no lowering yet.
+gpu.module @xevm_module {
+gpu.func @load_masked_all_broadcast(%source: memref<32x?xf16>,
+    %i: index, %j: index) -> vector<8x16xf16> {
+  %c1 = arith.constant 1 : index
+  %cst = arith.constant 0.0 : f16
+  %dim = memref.dim %source, %c1 : memref<32x?xf16>
+  %rem = arith.subi %dim, %j : index
+  %mask = vector.create_mask %rem : vector<1xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst
+      {permutation_map = affine_map<(d0, d1) -> (0, 0)>,
+      in_bounds = [true, true]} : memref<32x?xf16>, vector<8x16xf16>
+  } : vector<1xi1> -> vector<8x16xf16>
+  gpu.return %0 : vector<8x16xf16>
+}
+
+// CHECK-LABEL:  @load_masked_all_broadcast(
+// CHECK:        %[[MASK:.+]] = vector.create_mask {{.*}} : vector<1xi1>
+// CHECK:        %[[READ:.+]] = vector.mask %[[MASK]] {
+// CHECK-SAME:     vector.transfer_read {{.*}} : memref<32x?xf16>, vector<1xf16>
+// CHECK:        vector.broadcast %[[READ]] : vector<1xf16> to vector<8x16xf16>
+}
+
+// -----
+// A high-D descriptor's surface stacks the planes, so the boundary check would
+// read rows of plane 1 here instead of padding: the mask is kept.
+gpu.module @xevm_module {
+gpu.func @no_load_masked_high_dim_row_tail(%source: memref<2x12x16xf32>)
+    -> vector<1x8x16xf32> {
+  %c0 = arith.constant 0 : index
+  %c8 = arith.constant 8 : index
+  %cst = arith.constant 0.0 : f32
+  %mask = vector.constant_mask [1, 4, 16] : vector<1x8x16xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%c0, %c8, %c0], %cst
+      {in_bounds = [true, true, true]}
+      : memref<2x12x16xf32>, vector<1x8x16xf32>
+  } : vector<1x8x16xi1> -> vector<1x8x16xf32>
+  gpu.return %0 : vector<1x8x16xf32>
+}
+
+// CHECK-LABEL:  @no_load_masked_high_dim_row_tail(
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_read
+}
+
+// -----
+// A read from a column-major memref becomes a transposing read of its row-major
+// memref.transpose view: an nd block load of the tile in memory order followed
+// by a vector.transpose.
+gpu.module @xevm_module {
+gpu.func @load_column_major(%source: memref<?x?xf16, strided<[1, ?]>>,
+    %i: index, %j: index) -> vector<32x256xf16> {
+  %c0 = arith.constant 0.0 : f16
+  %0 = vector.transfer_read %source[%i, %j], %c0 {in_bounds = [true, true]}
+    : memref<?x?xf16, strided<[1, ?]>>, vector<32x256xf16>
+  gpu.return %0 : vector<32x256xf16>
+}
+
+// CHECK-LABEL:  @load_column_major(
+// CHECK-SAME:   %[[SRC:.+]]: memref<?x?xf16, strided<[1, ?]>>,
+// CHECK-SAME:   %[[I:.+]]: index, %[[J:.+]]: index
+// CHECK:        %[[VIEW:.+]] = memref.transpose %[[SRC]] (d0, d1) -> (d1, d0)
+// CHECK-SAME:     to memref<?x?xf16, strided<[?, 1]>>
+// LOAD-ND:      %[[DESC:.+]] = xegpu.create_nd_tdesc %[[VIEW]]
+// LOAD-ND-SAME:   -> !xegpu.tensor_desc<256x32xf16
+// LOAD-ND:      %[[VEC:.+]] = xegpu.load_nd %[[DESC]][%[[J]], %[[I]]]{{.*}}-> vector<256x32xf16>
+// LOAD-ND:      vector.transpose %[[VEC]], [1, 0] : vector<256x32xf16> to vector<32x256xf16>
+// LOAD-GATHER:  xegpu.load {{.*}} -> vector<32x256xf16>
+}
+
+// -----
+// A unit-row read from a column-major memref, e.g. a per-column scale.
+gpu.module @xevm_module {
+gpu.func @load_column_major_unit_dim(%source: memref<?x?xf16, strided<[1, ?]>>,
+    %i: index, %j: index) -> vector<1x256xf16> {
+  %c0 = arith.constant 0.0 : f16
+  %0 = vector.transfer_read %source[%i, %j], %c0 {in_bounds = [true, true]}
+    : memref<?x?xf16, strided<[1, ?]>>, vector<1x256xf16>
+  gpu.return %0 : vector<1x256xf16>
+}
+
+// CHECK-LABEL:  @load_column_major_unit_dim(
+// CHECK:        memref.transpose
+// CHECK-NOT:    vector.transfer_read
+// CHECK:        xegpu.load {{.*}} -> vector<1x256xf16>
+}
+
+// -----
+gpu.module @xevm_module {
+gpu.func @no_load_column_major_masked(%source: memref<?x?xf16, strided<[1, ?]>>,
+    %i: index, %mask: vector<32x256xi1>) -> vector<32x256xf16> {
+  %c0 = arith.constant 0.0 : f16
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %i], %c0
+      : memref<?x?xf16, strided<[1, ?]>>, vector<32x256xf16>
+  } : vector<32x256xi1> -> vector<32x256xf16>
+  gpu.return %0 : vector<32x256xf16>
+}
+
+// CHECK-LABEL:  @no_load_column_major_masked(
+// CHECK-NOT:    memref.transpose
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_read
+}
+
+// -----
+// A high-D read past a plane's rows takes the scattered path.
+gpu.module @xevm_module {
+gpu.func @no_load_nd_high_dim_row_tail(%source: memref<2x24x32xf16>)
+    -> vector<1x16x32xf16> {
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %pad = arith.constant 0.0 : f16
+  %0 = vector.transfer_read %source[%c0, %c16, %c0], %pad
+    {in_bounds = [true, false, true]}
+    : memref<2x24x32xf16>, vector<1x16x32xf16>
+  gpu.return %0 : vector<1x16x32xf16>
+}
+
+// CHECK-LABEL:  @no_load_nd_high_dim_row_tail(
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        xegpu.load {{.*}} -> vector<1x16x32xf16>
+}
+
+// -----
+// The same for a batched column-major read.
+gpu.module @xevm_module {
+gpu.func @no_load_nd_column_major_high_dim_tail(
+    %source: memref<2x32x24xf16, strided<[768, 1, 32]>>)
+    -> vector<1x32x16xf16> {
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %pad = arith.constant 0.0 : f16
+  %0 = vector.transfer_read %source[%c0, %c0, %c16], %pad
+    {in_bounds = [true, true, false]}
+    : memref<2x32x24xf16, strided<[768, 1, 32]>>, vector<1x32x16xf16>
+  gpu.return %0 : vector<1x32x16xf16>
+}
+
+// CHECK-LABEL:  @no_load_nd_column_major_high_dim_tail(
+// CHECK:        memref.transpose
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        xegpu.load {{.*}} -> vector<1x32x16xf16>
+}
+
+// -----
+// A high-D read past a plane's columns still takes load_nd.
+gpu.module @xevm_module {
+gpu.func @load_nd_high_dim_column_tail(%source: memref<2x24x32xf16>)
+    -> vector<1x16x32xf16> {
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %pad = arith.constant 0.0 : f16
+  %0 = vector.transfer_read %source[%c0, %c0, %c16], %pad
+    {in_bounds = [true, true, false]}
+    : memref<2x24x32xf16>, vector<1x16x32xf16>
+  gpu.return %0 : vector<1x16x32xf16>
+}
+
+// CHECK-LABEL:  @load_nd_high_dim_column_tail(
+// LOAD-ND:      xegpu.load_nd {{.*}} -> vector<1x16x32xf16>
+// LOAD-GATHER:  xegpu.load {{.*}} -> vector<1x16x32xf16>
+}
+
+// -----
+// A high-D read past a leading dim takes the scattered path: [0, 2, 0, 0] lands
+// on the stacked surface at the row where [1, 0, 0, 0] starts.
+gpu.module @xevm_module {
+gpu.func @no_load_nd_high_dim_batch_tail(%source: memref<2x2x24x32xf16>)
+    -> vector<1x1x16x32xf16> {
+  %c0 = arith.constant 0 : index
+  %c2 = arith.constant 2 : index
+  %pad = arith.constant 0.0 : f16
+  %0 = vector.transfer_read %source[%c0, %c2, %c0, %c0], %pad
+    {in_bounds = [true, false, true, true]}
+    : memref<2x2x24x32xf16>, vector<1x1x16x32xf16>
+  gpu.return %0 : vector<1x1x16x32xf16>
+}
+
+// CHECK-LABEL:  @no_load_nd_high_dim_batch_tail(
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        xegpu.load {{.*}} -> vector<1x1x16x32xf16>
+}
+
+// -----
+// A start index may be negative, so the scattered mask also disables the lanes
+// before the start of the dim, with an unsigned compare.
+gpu.module @xevm_module {
+gpu.func @load_gather_negative_start(%source: memref<2x24x32xf16>,
+    %i: index) -> vector<1x16x32xf16> {
+  %c0 = arith.constant 0 : index
+  %pad = arith.constant 0.0 : f16
+  %0 = vector.transfer_read %source[%c0, %i, %c0], %pad
+    {in_bounds = [true, false, true]}
+    : memref<2x24x32xf16>, vector<1x16x32xf16>
+  gpu.return %0 : vector<1x16x32xf16>
+}
+
+// CHECK-LABEL:  @load_gather_negative_start(
+// CHECK-SAME:   %[[SRC:.+]]: memref<2x24x32xf16>, %[[I:.+]]: index
+// CHECK-DAG:    %[[DIM:.+]] = arith.constant dense<24> : vector<16xindex>
+// CHECK:        %[[I_V:.+]] = vector.broadcast %[[I]] : index to vector<16xindex>
+// CHECK:        %[[IDX:.+]] = arith.addi %{{.+}}, %[[I_V]] : vector<16xindex>
+// CHECK:        %[[MASK:.+]] = arith.cmpi ult, %[[IDX]], %[[DIM]] : vector<16xindex>
+// CHECK:        %[[MASK_C:.+]] = vector.shape_cast %[[MASK]] : vector<16xi1> to vector<1x16x1xi1>
+// CHECK:        %[[MASK_B:.+]] = vector.broadcast %[[MASK_C]] : vector<1x16x1xi1> to vector<1x16x32xi1>
+// CHECK:        %[[VEC:.+]] = xegpu.load {{.*}}, %[[MASK_B]] : i64, vector<1x16x32xindex>, vector<1x16x32xi1> -> vector<1x16x32xf16>
+// CHECK:        arith.select %[[MASK_B]], %[[VEC]], %{{.+}} : vector<1x16x32xi1>, vector<1x16x32xf16>
+}
+
+// -----
+// A masked read from a column-major memref keeps its mask on the read of the
+// row-major view, with the mask dims swapped to the view's memref order. This
+// mask disables only the rows past the end, so it is then dropped.
+gpu.module @xevm_module {
+gpu.func @load_masked_column_major(
+    %source: memref<48x512xf16, strided<[1, 48]>>, %j: index)
+    -> vector<32x256xf16> {
+  %c32 = arith.constant 32 : index
+  %cst = arith.constant 0.0 : f16
+  %mask = vector.constant_mask [16, 256] : vector<32x256xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%c32, %j], %cst {in_bounds = [true, true]}
+      : memref<48x512xf16, strided<[1, 48]>>, vector<32x256xf16>
+  } : vector<32x256xi1> -> vector<32x256xf16>
+  gpu.return %0 : vector<32x256xf16>
+}
+
+// CHECK-LABEL:  @load_masked_column_major(
+// CHECK-SAME:   %[[SRC:.+]]: memref<48x512xf16, strided<[1, 48]>>, %[[J:.+]]: index
+// CHECK:        %[[VIEW:.+]] = memref.transpose %[[SRC]] (d0, d1) -> (d1, d0)
+// LOAD-ND-NOT:  vector.mask
+// LOAD-ND:      %[[DESC:.+]] = xegpu.create_nd_tdesc %[[VIEW]]
+// LOAD-ND-SAME:   -> !xegpu.tensor_desc<256x32xf16
+// LOAD-ND:      %[[VEC:.+]] = xegpu.load_nd %[[DESC]][%[[J]], 32]{{.*}}-> vector<256x32xf16>
+// LOAD-ND:      vector.transpose %[[VEC]], [1, 0] : vector<256x32xf16> to vector<32x256xf16>
+// LOAD-GATHER:  vector.create_mask {{.*}} : vector<256x32xi1>
+// LOAD-GATHER:  vector.mask
+}
+
+// -----
+// The mask dims swap with the memref dims they cover. Proving this mask drops
+// only out-of-bounds lanes needs dim(view, 1) == dim(source, 0), which
+// ValueBounds does not derive through memref.transpose, so it is kept.
+gpu.module @xevm_module {
+gpu.func @no_load_masked_column_major_dynamic(
+    %source: memref<?x?xf16, strided<[1, ?]>>, %i: index, %j: index)
+    -> vector<32x256xf16> {
+  %c0 = arith.constant 0 : index
+  %c256 = arith.constant 256 : index
+  %cst = arith.constant 0.0 : f16
+  %dim = memref.dim %source, %c0 : memref<?x?xf16, strided<[1, ?]>>
+  %rows = arith.subi %dim, %i : index
+  %mask = vector.create_mask %rows, %c256 : vector<32x256xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %j], %cst {in_bounds = [true, true]}
+      : memref<?x?xf16, strided<[1, ?]>>, vector<32x256xf16>
+  } : vector<32x256xi1> -> vector<32x256xf16>
+  gpu.return %0 : vector<32x256xf16>
+}
+
+// CHECK-LABEL:  @no_load_masked_column_major_dynamic(
+// CHECK-SAME:   %[[SRC:.+]]: memref<?x?xf16, strided<[1, ?]>>, %[[I:.+]]: index, %[[J:.+]]: index
+// CHECK-DAG:    %[[C256:.+]] = arith.constant 256 : index
+// CHECK:        %[[ROWS:.+]] = arith.subi %{{.+}}, %[[I]] : index
+// CHECK:        %[[VIEW:.+]] = memref.transpose %[[SRC]] (d0, d1) -> (d1, d0)
+// CHECK:        %[[MASK:.+]] = vector.create_mask %[[C256]], %[[ROWS]] : vector<256x32xi1>
+// CHECK:        vector.mask %[[MASK]] {
+// CHECK:          vector.transfer_read %[[VIEW]][%[[J]], %[[I]]]
+// CHECK-SAME:       permutation_map = #{{.+}}
+// CHECK-NOT:    xegpu.load_nd
+}
+
+// -----
+// A zero passthru matches the zero an nd load fills masked elements with, so
+// the mask is dropped. The padding is then unused, as every lane the mask keeps
+// is in bounds.
+gpu.module @xevm_module {
+gpu.func @load_masked_zero_passthru(%source: memref<64x?xf32>,
+    %i: index, %j: index) -> vector<8x16xf32> {
+  %c1 = arith.constant 1 : index
+  %c8 = arith.constant 8 : index
+  %pad = arith.constant 1.0 : f32
+  %pt = arith.constant dense<0.0> : vector<8x16xf32>
+  %dim = memref.dim %source, %c1 : memref<64x?xf32>
+  %rem = arith.subi %dim, %j : index
+  %mask = vector.create_mask %c8, %rem : vector<8x16xi1>
+  %0 = vector.mask %mask, %pt {
+    vector.transfer_read %source[%i, %j], %pad {in_bounds = [true, true]}
+      : memref<64x?xf32>, vector<8x16xf32>
+  } : vector<8x16xi1> -> vector<8x16xf32>
+  gpu.return %0 : vector<8x16xf32>
+}
+
+// CHECK-LABEL:  @load_masked_zero_passthru(
+// LOAD-ND-NOT:  vector.mask
+// LOAD-ND:      xegpu.load_nd {{.*}} -> vector<8x16xf32>
+// LOAD-GATHER:  vector.mask %{{.+}}, %{{.+}} {
+}
+
+// -----
+// A masked 1D read with a zero passthru keeps it on the <1xN> read.
+gpu.module @xevm_module {
+gpu.func @load_masked_1D_zero_passthru(%source: memref<8x?xf32>,
+    %i: index, %j: index) -> vector<16xf32> {
+  %c1 = arith.constant 1 : index
+  %cst = arith.constant 0.0 : f32
+  %pt = arith.constant dense<0.0> : vector<16xf32>
+  %dim = memref.dim %source, %c1 : memref<8x?xf32>
+  %rem = arith.subi %dim, %j : index
+  %mask = vector.create_mask %rem : vector<16xi1>
+  %0 = vector.mask %mask, %pt {
+    vector.transfer_read %source[%i, %j], %cst {in_bounds = [true]}
+      : memref<8x?xf32>, vector<16xf32>
+  } : vector<16xi1> -> vector<16xf32>
+  gpu.return %0 : vector<16xf32>
+}
+
+// CHECK-LABEL:  @load_masked_1D_zero_passthru(
+// LOAD-ND-NOT:  vector.mask
+// LOAD-ND:      %[[VEC:.+]] = xegpu.load_nd {{.*}} -> vector<1x16xf32>
+// LOAD-ND:      vector.shape_cast %[[VEC]] : vector<1x16xf32> to vector<16xf32>
+// LOAD-GATHER:  vector.mask %{{.+}}, %{{.+}} {
+}
+
+// -----
+// A masked broadcast read with a zero passthru: the smaller read of the data
+// gets a zero passthru of its own type.
+gpu.module @xevm_module {
+gpu.func @load_masked_broadcast_zero_passthru(%source: memref<256x32x?xf16>,
+    %e: index, %g: index, %n: index) -> vector<64x64xf16> {
+  %c2 = arith.constant 2 : index
+  %cst = arith.constant 0.0 : f16
+  %pt = arith.constant dense<0.0> : vector<64x64xf16>
+  %dim = memref.dim %source, %c2 : memref<256x32x?xf16>
+  %rem = arith.subi %dim, %n : index
+  %mask = vector.create_mask %rem : vector<64xi1>
+  %0 = vector.mask %mask, %pt {
+    vector.transfer_read %source[%e, %g, %n], %cst
+      {permutation_map = affine_map<(d0, d1, d2) -> (d2, 0)>,
+      in_bounds = [true, true]} : memref<256x32x?xf16>, vector<64x64xf16>
+  } : vector<64xi1> -> vector<64x64xf16>
+  gpu.return %0 : vector<64x64xf16>
+}
+
+// CHECK-LABEL:     @load_masked_broadcast_zero_passthru(
+// LOAD-ND-NOT:     vector.mask
+// LOAD-ND:         xegpu.load_nd {{.*}} -> vector<1x64xf16>
+// LOAD-GATHER-DAG: %[[PT:.+]] = arith.constant dense<0.000000e+00> : vector<64xf16>
+// LOAD-GATHER:     vector.mask %{{.+}}, %[[PT]] {
+// LOAD-GATHER-SAME:  vector.transfer_read {{.*}} : memref<256x32x?xf16>, vector<64xf16>
+}
+
+// -----
+// A masked column-major read keeps its zero passthru on the read of the
+// row-major view, whose result type is the same.
+gpu.module @xevm_module {
+gpu.func @load_masked_column_major_zero_passthru(
+    %source: memref<48x512xf16, strided<[1, 48]>>, %j: index)
+    -> vector<32x256xf16> {
+  %c32 = arith.constant 32 : index
+  %cst = arith.constant 0.0 : f16
+  %pt = arith.constant dense<0.0> : vector<32x256xf16>
+  %mask = vector.constant_mask [16, 256] : vector<32x256xi1>
+  %0 = vector.mask %mask, %pt {
+    vector.transfer_read %source[%c32, %j], %cst {in_bounds = [true, true]}
+      : memref<48x512xf16, strided<[1, 48]>>, vector<32x256xf16>
+  } : vector<32x256xi1> -> vector<32x256xf16>
+  gpu.return %0 : vector<32x256xf16>
+}
+
+// CHECK-LABEL:  @load_masked_column_major_zero_passthru(
+// CHECK:        memref.transpose
+// LOAD-ND-NOT:  vector.mask
+// LOAD-ND:      %[[VEC:.+]] = xegpu.load_nd {{.*}} -> vector<256x32xf16>
+// LOAD-ND:      vector.transpose %[[VEC]], [1, 0] : vector<256x32xf16> to vector<32x256xf16>
+// LOAD-GATHER:  vector.mask %{{.+}}, %{{.+}} {
 }

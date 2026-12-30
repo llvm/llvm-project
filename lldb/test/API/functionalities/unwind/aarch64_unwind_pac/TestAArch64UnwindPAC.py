@@ -10,7 +10,7 @@ from lldbsuite.test import lldbutil
 
 class AArch64UnwindPAC(TestBase):
     @skipIf(archs=no_match(["aarch64"]))
-    @skipIf(oslist=no_match(["linux"]))
+    @skipIf(oslist=no_match(["linux", "openbsd"]))
     def test(self):
         """Test that we can backtrace correctly when AArch64 PAC is enabled"""
         if not self.isAArch64PAuth():
@@ -44,10 +44,14 @@ class AArch64UnwindPAC(TestBase):
             "main",
         ]
 
-        libc_backtrace = [
-            "__libc_start_main",
-            "_start",
-        ]
+        if self.getPlatform() == "openbsd":
+            # _start branches to ___start, which calls main.
+            libc_backtrace = ["___start"]
+        else:
+            libc_backtrace = [
+                "__libc_start_main",
+                "_start",
+            ]
 
         self.assertGreaterEqual(
             thread.GetNumFrames(), len(backtrace) + len(libc_backtrace)

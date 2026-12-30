@@ -108,10 +108,9 @@ LazyCallGraph::EdgeSequence &LazyCallGraph::Node::populateSlow() {
                       LazyCallGraph::Edge::Call);
             }
 
-      for (Value *Op : I.operand_values())
-        if (Constant *C = dyn_cast<Constant>(Op))
-          if (Visited.insert(C).second)
-            Worklist.push_back(C);
+      for (auto *C : make_isa_range<Constant>(I.operand_values()))
+        if (Visited.insert(C).second)
+          Worklist.push_back(C);
     }
 
   // We've collected all the constant (and thus potentially function or
@@ -1596,12 +1595,9 @@ static LazyCallGraph::Edge::Kind getEdgeKind(Function &OriginalFunction,
       }
     }
 #ifndef NDEBUG
-    for (Value *Op : I.operand_values()) {
-      if (Constant *C = dyn_cast<Constant>(Op)) {
-        if (Visited.insert(C).second)
-          Worklist.push_back(C);
-      }
-    }
+    for (auto *C : make_isa_range<Constant>(I.operand_values()))
+      if (Visited.insert(C).second)
+        Worklist.push_back(C);
 #endif
   }
 

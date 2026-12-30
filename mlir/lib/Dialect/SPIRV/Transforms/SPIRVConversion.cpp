@@ -175,8 +175,8 @@ static spirv::ScalarType getIndexType(MLIRContext *ctx,
 // SPIR-V dialect. Keeping it local till the use case arises.
 static std::optional<int64_t>
 getTypeNumBytes(const SPIRVConversionOptions &options, Type type) {
-  if (isa<spirv::ScalarType>(type)) {
-    auto bitWidth = type.getIntOrFloatBitWidth();
+  if (auto scalarType = dyn_cast<spirv::ScalarType>(type)) {
+    auto bitWidth = scalarType.getBitWidth();
     // According to the SPIR-V spec:
     // "There is no physical size or bit pattern defined for values with boolean
     // type. If they are stored (in conjunction with OpVariable), they can only
@@ -286,7 +286,7 @@ convertScalarType(const spirv::TargetEnv &targetEnv,
 
   // These formats need explicit encoding or packing to emulate. Widening them
   // to a 32-bit scalar would change their representation.
-  if (isa<Float4E2M1FNType, Float6E2M3FNType, Float6E3M2FNType>(type))
+  if (isa<Float4E2M1FNType, Float6E2M3FNType, Float6E3M2FNType, MXI8Type>(type))
     return nullptr;
 
   // Otherwise we need to adjust the type, which really means adjusting the
@@ -1302,17 +1302,19 @@ struct ReturnOpVectorUnroll final : OpRewritePattern<func::ReturnOp> {
   }
 };
 
-static void addNoWrapDecorations(Operation *op,
-                                 spirv::LinearizedIndexNoWrapFlags flags,
-                                 OpBuilder &builder) {
+static SmallVector<NamedAttribute, 2>
+getNoWrapDecorations(spirv::LinearizedIndexNoWrapFlags flags,
+                     OpBuilder &builder) {
+  SmallVector<NamedAttribute, 2> decorations;
   if (flags.noSignedWrap)
-    op->setDiscardableAttr(
+    decorations.push_back(builder.getNamedAttr(
         spirv::getDecorationString(spirv::Decoration::NoSignedWrap),
-        builder.getUnitAttr());
+        builder.getUnitAttr()));
   if (flags.noUnsignedWrap)
-    op->setDiscardableAttr(
+    decorations.push_back(builder.getNamedAttr(
         spirv::getDecorationString(spirv::Decoration::NoUnsignedWrap),
-        builder.getUnitAttr());
+        builder.getUnitAttr()));
+  return decorations;
 }
 
 static std::optional<uint64_t> getMaxLinearizedIndex(ArrayRef<int64_t> shape,
@@ -1472,23 +1474,24 @@ Value mlir::spirv::linearizeIndex(ValueRange indices, ArrayRef<int64_t> strides,
   // broken down into progressive small steps so we can have intermediate steps
   // using other dialects. At the moment SPIR-V is the final sink.
 
+  // Folding may return an existing operand instead of a newly created value.
+  // Decorating its defining operation afterward would then apply the no-wrap
+  // guarantees to an earlier computation, where they may not hold. Attach
+  // decorations before folding so they apply only to the intended operations.
+  auto decorations = getNoWrapDecorations(noWrapFlags, builder);
   Value linearizedIndex = builder.createOrFold<spirv::ConstantOp>(
       loc, integerType, IntegerAttr::get(integerType, offset));
   for (const auto &index : llvm::enumerate(indices)) {
     Value strideVal = builder.createOrFold<spirv::ConstantOp>(
         loc, integerType,
         IntegerAttr::get(integerType, strides[index.index()]));
-    Value update =
-        builder.createOrFold<spirv::IMulOp>(loc, index.value(), strideVal);
-    if (noWrapFlags.noSignedWrap || noWrapFlags.noUnsignedWrap)
-      if (auto mul = update.getDefiningOp<spirv::IMulOp>())
-        addNoWrapDecorations(mul, noWrapFlags, builder);
+    Value update = builder.createOrFold<spirv::IMulOp>(
+        loc, TypeRange{integerType}, ValueRange{index.value(), strideVal},
+        decorations);
 
-    linearizedIndex =
-        builder.createOrFold<spirv::IAddOp>(loc, update, linearizedIndex);
-    if (noWrapFlags.noSignedWrap || noWrapFlags.noUnsignedWrap)
-      if (auto add = linearizedIndex.getDefiningOp<spirv::IAddOp>())
-        addNoWrapDecorations(add, noWrapFlags, builder);
+    linearizedIndex = builder.createOrFold<spirv::IAddOp>(
+        loc, TypeRange{integerType}, ValueRange{update, linearizedIndex},
+        decorations);
   }
   return linearizedIndex;
 }
@@ -1756,6 +1759,11 @@ SPIRVTypeConverter::SPIRVTypeConverter(spirv::TargetEnvAttr targetAttr,
     if (auto scalarType = dyn_cast<spirv::ScalarType>(floatType))
       return convertScalarType(this->targetEnv, this->options, scalarType);
     return Type();
+  });
+
+  addConversion([this](MXI8Type type) {
+    return convertScalarType(this->targetEnv, this->options,
+                             cast<spirv::ScalarType>(type));
   });
 
   addConversion([this](ComplexType complexType) {

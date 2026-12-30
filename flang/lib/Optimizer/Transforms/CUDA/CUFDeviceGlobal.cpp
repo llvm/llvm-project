@@ -20,10 +20,8 @@
 #include "llvm/ADT/SmallVector.h"
 #include <functional>
 
-namespace fir {
 #define GEN_PASS_DEF_CUFDEVICEGLOBAL
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 namespace {
 
