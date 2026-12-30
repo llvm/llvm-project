@@ -148,6 +148,10 @@ spirv.func @cl_integer(%arg0: i32, %arg1: i32) "None" {
   %7 = spirv.CL.s_sub_sat %arg0, %arg1 : i32
   // CHECK: llvm.intr.usub.sat(%{{.*}}, %{{.*}}) : (i32, i32) -> i32
   %8 = spirv.CL.u_sub_sat %arg0, %arg1 : i32
+  // CHECK: llvm.intr.smulh(%{{.*}}, %{{.*}}) : (i32, i32) -> i32
+  %9 = spirv.CL.s_mul_hi %arg0, %arg1 : i32
+  // CHECK: llvm.intr.umulh(%{{.*}}, %{{.*}}) : (i32, i32) -> i32
+  %10 = spirv.CL.u_mul_hi %arg0, %arg1 : i32
   spirv.Return
 }
 
@@ -157,6 +161,15 @@ spirv.func @cl_sat_vector(%arg0: vector<3xi16>, %arg1: vector<3xi16>) "None" {
   %0 = spirv.CL.s_add_sat %arg0, %arg1 : vector<3xi16>
   // CHECK: llvm.intr.usub.sat(%{{.*}}, %{{.*}}) : (vector<3xi16>, vector<3xi16>) -> vector<3xi16>
   %1 = spirv.CL.u_sub_sat %arg0, %arg1 : vector<3xi16>
+  spirv.Return
+}
+
+// CHECK-LABEL: @cl_mul_hi_vector
+spirv.func @cl_mul_hi_vector(%arg0: vector<3xi16>, %arg1: vector<3xi16>) "None" {
+  // CHECK: llvm.intr.smulh(%{{.*}}, %{{.*}}) : (vector<3xi16>, vector<3xi16>) -> vector<3xi16>
+  %0 = spirv.CL.s_mul_hi %arg0, %arg1 : vector<3xi16>
+  // CHECK: llvm.intr.umulh(%{{.*}}, %{{.*}}) : (vector<3xi16>, vector<3xi16>) -> vector<3xi16>
+  %1 = spirv.CL.u_mul_hi %arg0, %arg1 : vector<3xi16>
   spirv.Return
 }
 
