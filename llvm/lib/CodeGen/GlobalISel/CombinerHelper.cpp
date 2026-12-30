@@ -7353,18 +7353,22 @@ bool CombinerHelper::matchFPSelectToMinMax(Register Dst, Register Cond,
   if (!Opc || !isLegal({Opc, {DstTy}}))
     return false;
   if (Opc == TargetOpcode::G_FMAXIMUM || Opc == TargetOpcode::G_FMINIMUM) {
-    // -0.0 and +0.0 compare equal, so the select returns the same side for both
-    // orders: the RHS if the predicate is strict. But G_FMAXIMUM always returns
-    // +0.0, and G_FMINIMUM -0.0. Only proceed if that can't be the other side.
-    Register Returned = CmpLHS, Other = CmpRHS;
-    if (CmpInst::isStrictPredicate(Pred))
-      std::swap(Returned, Other);
-    FPClassTest MinMaxZero = fcPosZero, OtherZero = fcNegZero;
-    if (Opc == TargetOpcode::G_FMINIMUM)
-      std::swap(MinMaxZero, OtherZero);
+    // -0.0 and +0.0 compare equal. For such a pair a strict predicate is
+    // false, so the select returns CmpRHS. A non-strict one is true, so it
+    // returns CmpLHS.
+    bool IsStrict = CmpInst::isStrictPredicate(Pred);
+    Register SelectResult = IsStrict ? CmpRHS : CmpLHS;
+    Register OtherOperand = IsStrict ? CmpLHS : CmpRHS;
+    // G_FMAXIMUM returns +0.0 for the pair and G_FMINIMUM returns -0.0.
+    // Without nsz, give up if the select may return the opposite zero.
+    bool IsMax = Opc == TargetOpcode::G_FMAXIMUM;
+    FPClassTest MinMaxZero = IsMax ? fcPosZero : fcNegZero;
+    FPClassTest OppositeZero = IsMax ? fcNegZero : fcPosZero;
     if (!MRI.getVRegDef(Dst)->getFlag(MachineInstr::FmNsz) &&
-        !VT->computeKnownFPClass(Returned, OtherZero).isKnownNever(OtherZero) &&
-        !VT->computeKnownFPClass(Other, MinMaxZero).isKnownNever(MinMaxZero))
+        !VT->computeKnownFPClass(SelectResult, OppositeZero)
+             .isKnownNever(OppositeZero) &&
+        !VT->computeKnownFPClass(OtherOperand, MinMaxZero)
+             .isKnownNever(MinMaxZero))
       return false;
   } else {
     // We don't know if a comparison between two 0s will give us a consistent
