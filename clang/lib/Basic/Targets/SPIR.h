@@ -498,6 +498,11 @@ public:
     return llvm::omp::SPIRVGridValues;
   }
 
+  std::optional<LangAS> getConstantAddressSpace() const override {
+    // opencl_global will map to CrossWorkgroup in SPIR-V
+    return LangAS::opencl_global;
+  }
+
   void setAuxTarget(const TargetInfo *Aux) override;
 
   void adjust(DiagnosticsEngine &Diags, LangOptions &Opts,
