@@ -18,6 +18,7 @@
 #include "AMDGPU.h"
 #include "AMDGPUGlobalISelUtils.h"
 #include "SILowerI1Copies.h"
+#include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
 #include "llvm/CodeGen/MFPropsModifier.h"
@@ -25,6 +26,7 @@
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/MachineUniformityAnalysis.h"
+#include "llvm/IR/IntrinsicsAMDGPU.h"
 #include "llvm/InitializePasses.h"
 
 #define DEBUG_TYPE "amdgpu-global-isel-divergence-lowering"
@@ -131,8 +133,12 @@ void DivergenceLoweringHelper::collectIncomingValuesFromPhi(
         CopySrc.isVirtual()) {
       IncomingReg = CopySrc;
     }
-    // Skip undef so the other incoming can be taken as a source (no merge).
-    if (mi_match(IncomingReg, *MRI, m_GImplicitDef()))
+    // Skip undef and amdgcn.dead so the other incoming can be taken as a
+    // source (no merge).
+    const MachineInstr *Def = MRI->getVRegDef(IncomingReg);
+    if (Def->getOpcode() == AMDGPU::G_IMPLICIT_DEF ||
+        (isa<GIntrinsic>(Def) &&
+         cast<GIntrinsic>(Def)->is(Intrinsic::amdgcn_dead)))
       continue;
     Incomings.emplace_back(IncomingReg, MI->getOperand(i + 1).getMBB(),
                            Register());
