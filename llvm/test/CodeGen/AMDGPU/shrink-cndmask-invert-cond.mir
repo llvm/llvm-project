@@ -209,6 +209,57 @@ body: |
     SI_RETURN implicit $vgpr0
 ...
 
+# A class mask that is a floating point inline constant is not inverted either,
+# because its complement is a literal.
+---
+name: class_fp_inline_mask
+body: |
+  bb.0:
+    liveins: $vgpr0
+    ; CHECK-LABEL: name: class_fp_inline_mask
+    ; CHECK: V_CMP_CLASS_F32_e64 0, %0, 1065353216, implicit $exec
+    ; CHECK-NEXT: V_CNDMASK_B32_e64 0, %0, 0, 99, %1, implicit $exec
+    %0:vgpr_32 = COPY $vgpr0
+    %1:sreg_32_xm0_xexec = V_CMP_CLASS_F32_e64 0, %0, 1065353216, implicit $exec
+    %2:vgpr_32 = V_CNDMASK_B32_e64 0, %0, 0, 99, %1, implicit $exec
+    $vgpr0 = COPY %2
+    SI_RETURN implicit $vgpr0
+...
+
+# The class mask is the same literal as src0. Complementing it would need a
+# second literal, which cannot be encoded.
+---
+name: class_two_literals
+body: |
+  bb.0:
+    liveins: $vgpr0
+    ; CHECK-LABEL: name: class_two_literals
+    ; CHECK: V_CMP_CLASS_F32_e64 0, 504, 504, implicit $exec
+    ; CHECK-NEXT: V_CNDMASK_B32_e64 0, %0, 0, 99, %1, implicit $exec
+    %0:vgpr_32 = COPY $vgpr0
+    %1:sreg_32_xm0_xexec = V_CMP_CLASS_F32_e64 0, 504, 504, implicit $exec
+    %2:vgpr_32 = V_CNDMASK_B32_e64 0, %0, 0, 99, %1, implicit $exec
+    $vgpr0 = COPY %2
+    SI_RETURN implicit $vgpr0
+...
+
+# A literal src0 does not prevent complementing an inline class mask to another
+# inline constant.
+---
+name: class_literal_src0
+body: |
+  bb.0:
+    liveins: $vgpr0
+    ; CHECK-LABEL: name: class_literal_src0
+    ; CHECK: [[CMP:%[0-9]+]]:sreg_32_xm0_xexec = V_CMP_CLASS_F32_e64 0, 504, 3, implicit $exec
+    ; CHECK-NEXT: V_CNDMASK_B32_e64 0, 99, 0, %0, [[CMP]], implicit $exec
+    %0:vgpr_32 = COPY $vgpr0
+    %1:sreg_32_xm0_xexec = V_CMP_CLASS_F32_e64 0, 504, -4, implicit $exec
+    %2:vgpr_32 = V_CNDMASK_B32_e64 0, %0, 0, 99, %1, implicit $exec
+    $vgpr0 = COPY %2
+    SI_RETURN implicit $vgpr0
+...
+
 # Both sources are already VGPRs.
 ---
 name: both_vgpr

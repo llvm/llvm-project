@@ -902,15 +902,18 @@ bool SIShrinkInstructions::tryInvertCndMaskCondition(
   case AMDGPU::V_CMP_CLASS_F16_fake16_e64:
   case AMDGPU::V_CMP_CLASS_F32_e64:
   case AMDGPU::V_CMP_CLASS_F64_e64: {
-    // Invert a class test by complementing its mask. Do not turn an inline
+    // Invert a class test by complementing its mask. The new mask must be
+    // legal, which it might not be if it is a literal. Do not turn an inline
     // constant mask into a literal.
     ClassMask = TII->getNamedOperand(CmpMI, AMDGPU::OpName::src1);
     if (!ClassMask->isImm())
       return false;
-    int64_t OldClassMask = ClassMask->getImm();
-    NewClassMask = ~OldClassMask & ((SIInstrFlags::P_INFINITY << 1) - 1);
-    if (AMDGPU::isInlinableIntLiteral(OldClassMask) &&
-        !AMDGPU::isInlinableIntLiteral(NewClassMask))
+    NewClassMask = ~ClassMask->getImm() & ((SIInstrFlags::P_INFINITY << 1) - 1);
+    unsigned ClassMaskIdx = ClassMask->getOperandNo();
+    MachineOperand NewMO = MachineOperand::CreateImm(NewClassMask);
+    if (!TII->isOperandLegal(CmpMI, ClassMaskIdx, &NewMO) ||
+        (TII->isInlineConstant(CmpMI, ClassMaskIdx) &&
+         !TII->isInlineConstant(CmpMI, ClassMaskIdx, NewMO)))
       return false;
     break;
   }
