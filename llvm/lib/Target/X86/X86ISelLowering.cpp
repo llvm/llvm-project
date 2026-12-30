@@ -51322,7 +51322,7 @@ static SDValue combineSetCCMOVMSK(SDValue EFLAGS, X86::CondCode &CC,
 
   // MOVMSK(SHUFFLE(X,u)) -> MOVMSK(X) iff every element is referenced.
   if (NumElts <= CmpBits) {
-    if (SDValue VecSrc = peekThroughCompletePermute(Vec, DAG)) {
+    if (SDValue VecSrc = removeUnnecessaryPermutes(SDLoc(Vec), Vec, DAG)) {
       SDLoc DL(EFLAGS);
       SDValue Result = DAG.getBitcast(VecVT, VecSrc);
       Result = DAG.getNode(X86ISD::MOVMSK, DL, MVT::i32, Result);

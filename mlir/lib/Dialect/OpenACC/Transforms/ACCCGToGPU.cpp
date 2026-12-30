@@ -2741,6 +2741,12 @@ void ACCCGToGPULowering::processPredicateRegion(
              interOp->print(llvm::dbgs()); llvm::dbgs() << "\n");
   Location loc = interOp->getLoc();
 
+  if (interOp.getNumResults() != 0) {
+    (void)accSupport.emitNYI(loc, "acc.predicate_region with results");
+    hasFailed = true;
+    return;
+  }
+
   std::pair<SmallVector<mlir::acc::GPUParallelDimAttr>,
             SmallVector<mlir::acc::GPUParallelDimAttr>>
       parDimsPair = computeActiveAndInactiveParDims(
@@ -2859,7 +2865,7 @@ void ACCCGToGPULowering::processPredicateRegion(
     Block &thenBlock = thenRegion.back();
     rewriter.setInsertionPoint(thenBlock.getTerminator());
     // Ops in a predicate region may need to be further processed, recurse
-    for (auto &bodyOp : interOp.getRegion().front().getOperations()) {
+    for (auto &bodyOp : interOp.getRegion().front().without_terminator()) {
       // If the store's value loads from a block-level reduction
       // memref, convert to atomic for cross-block correctness.
       // Only at kernel top level (no active thread dims).
@@ -3052,7 +3058,7 @@ void ACCCGToGPULowering::processPredicateRegion(
     emitReconvergenceBarrier();
   } else {
     // Ops in a predicate region may need to be further processed, recurse
-    for (auto &bodyOp : interOp.getRegion().front().getOperations())
+    for (auto &bodyOp : interOp.getRegion().front().without_terminator())
       processOp(&bodyOp);
   }
 }
