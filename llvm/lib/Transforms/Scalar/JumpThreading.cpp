@@ -3007,6 +3007,9 @@ bool JumpThreadingPass::tryToUnfoldSelectInCurrBB(BasicBlock *BB) {
       // Check if SI is in BB and use V as condition.
       if (SI->getParent() != BB)
         return false;
+      // Unfolding would turn an unpredictable select into a branch.
+      if (SI->hasMetadata(LLVMContext::MD_unpredictable))
+        return false;
       Value *Cond = SI->getCondition();
       bool IsAndOr = match(SI, m_CombineOr(m_LogicalAnd(), m_LogicalOr()));
       return Cond && Cond == V && Cond->getType()->isIntegerTy(1) && !IsAndOr;
