@@ -1258,8 +1258,7 @@ template <typename T> inline OneUse_match<T> m_OneUse(const T &SubPattern) {
   return SubPattern;
 }
 
-template <typename SubPattern_t, bool Invert = false>
-struct FirstLaneOnly_match { // NOLINT
+template <typename SubPattern_t> struct FirstLaneOnly_match { // NOLINT
   SubPattern_t SubPattern;
 
   FirstLaneOnly_match(const SubPattern_t &SP) : SubPattern(SP) {}
@@ -1273,15 +1272,12 @@ struct FirstLaneOnly_match { // NOLINT
   }
 
   bool match(const VPValue *V) const {
-    return (Invert ? !vputils::onlyFirstLaneUsed(V)
-                   : vputils::onlyFirstLaneUsed(V)) &&
-           SubPattern.match(V);
+    return vputils::onlyFirstLaneUsed(V) && SubPattern.match(V);
   }
 };
 
 template <typename T>
-inline FirstLaneOnly_match<T, /*Invert=*/false>
-m_FirstLaneOnly(const T &SubPattern) { // NOLINT
+inline FirstLaneOnly_match<T> m_FirstLaneOnly(const T &SubPattern) { // NOLINT
   return SubPattern;
 }
 

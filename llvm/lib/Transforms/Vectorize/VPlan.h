@@ -3656,48 +3656,16 @@ public:
   VPExpressionRecipe(ExpressionTypes ExpressionType,
                      ArrayRef<VPSingleDefRecipe *> ExpressionRecipes);
 
-  VPExpressionRecipe(VPSingleDefRecipe *Ext, VPReductionRecipe *Red)
-      : VPExpressionRecipe(ExpressionTypes::ExtendedReduction, {Ext, Red}) {}
+  VPExpressionRecipe(VPSingleDefRecipe *Ext, VPReductionRecipe *Red);
   VPExpressionRecipe(VPSingleDefRecipe *Ext, VPWidenRecipe *Neg,
-                     VPReductionRecipe *Red)
-      : VPExpressionRecipe(ExpressionTypes::NegatedExtendedReduction,
-                           {Ext, Neg, Red}) {
-    assert((Red->getRecurrenceKind() == RecurKind::Add ||
-            Red->getRecurrenceKind() == RecurKind::FAdd ||
-            Red->getRecurrenceKind() == RecurKind::AddChainWithSubs) &&
-           "Expected an add or add-chain-with-subs reduction");
-    if (Neg->getOpcode() == Instruction::Sub) {
-      [[maybe_unused]] auto *SubConst = dyn_cast<VPConstantInt>(getOperand(1));
-      assert(SubConst && SubConst->isZero() && "Expected a negating sub");
-    } else
-      assert(Neg->getOpcode() == Instruction::FNeg && "Unexpected opcode");
-  }
+                     VPReductionRecipe *Red);
   VPExpressionRecipe(VPWidenRecipe *Mul, VPReductionRecipe *Red)
       : VPExpressionRecipe(ExpressionTypes::MulAccReduction, {Mul, Red}) {}
   VPExpressionRecipe(VPSingleDefRecipe *Ext0, VPSingleDefRecipe *Ext1,
-                     VPWidenRecipe *Mul, VPReductionRecipe *Red)
-      : VPExpressionRecipe(ExpressionTypes::ExtMulAccReduction,
-                           {Ext0, Ext1, Mul, Red}) {}
+                     VPWidenRecipe *Mul, VPReductionRecipe *Red);
   VPExpressionRecipe(VPSingleDefRecipe *Ext0, VPSingleDefRecipe *Ext1,
                      VPWidenRecipe *Mul, VPWidenRecipe *Neg,
-                     VPReductionRecipe *Red)
-      : VPExpressionRecipe(ExpressionTypes::ExtNegatedMulAccReduction,
-                           {Ext0, Ext1, Mul, Neg, Red}) {
-    assert((Mul->getOpcode() == Instruction::Mul ||
-            Mul->getOpcode() == Instruction::FMul) &&
-           "Expected a mul");
-    assert((Red->getRecurrenceKind() == RecurKind::Add ||
-            Red->getRecurrenceKind() == RecurKind::FAdd ||
-            Red->getRecurrenceKind() == RecurKind::AddChainWithSubs) &&
-           "Expected an add or add-chain-with-subs reduction");
-    assert(getNumOperands() >= 3 && "Expected at least three operands");
-    if (Neg->getOpcode() == Instruction::Sub) {
-      [[maybe_unused]] auto *SubConst = dyn_cast<VPConstantInt>(getOperand(2));
-      assert(SubConst && SubConst->isZero() &&
-             Neg->getOpcode() == Instruction::Sub && "Expected a negating sub");
-    } else
-      assert(Neg->getOpcode() == Instruction::FNeg && "Unexpected opcode");
-  }
+                     VPReductionRecipe *Red);
   VPExpressionRecipe(VPSingleDefRecipe *InLoopOp,
                      VPWidenIntrinsicRecipe *VPMerge)
       : VPExpressionRecipe(ExpressionTypes::FoldedVPMerge,
