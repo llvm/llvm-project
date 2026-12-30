@@ -15,8 +15,11 @@
 #include <__algorithm/move.h>
 #include <__algorithm/upper_bound.h>
 #include <__assert>
+#include <__atomic/aliases.h>
 #include <__atomic/atomic.h>
+#include <__atomic/atomic_flag.h>
 #include <__atomic/memory_order.h>
+#include <__bit/bit_log2.h>
 #include <__config>
 #include <__execution/is_execution_policy.h>
 #include <__functional/identity.h>
@@ -26,10 +29,14 @@
 #include <__iterator/iterator_traits.h>
 #include <__iterator/move_iterator.h>
 #include <__iterator/next.h>
+#include <__memory/addressof.h>
 #include <__memory/allocator.h>
 #include <__memory/construct_at.h>
 #include <__memory/destroy.h>
+#include <__memory/uninitialized_algorithms.h>
 #include <__memory/unique_ptr.h>
+#include <__new/exceptions.h>
+#include <__new/global_new_delete.h>
 #include <__new/nothrow_t.h>
 #include <__numeric/reduce.h>
 #include <__optional/comparison.h>
@@ -42,6 +49,7 @@
 #include <__type_traits/is_trivially_copyable.h>
 #include <__utility/empty.h>
 #include <__utility/move.h>
+#include <__utility/uninitialized_storage.h>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
 #  pragma GCC system_header
@@ -123,6 +131,9 @@ private:
 
   template <class _Iter>
   friend __partitioning_result<_Iter> __partition(_Iter, _Iter, size_t, size_t) noexcept;
+
+  template <class _Iter>
+  friend __partitioning_result<_Iter> __partition_pow4(_Iter, _Iter, size_t, size_t) noexcept;
 };
 
 // Specialization of __iterator_partitions<_Iterator> for forward iterators
@@ -217,6 +228,48 @@ __partition(_Iterator __first,
     }
     return {std::move(__p), __partitioning_status::__ok};
   }
+}
+
+// Splits the input iterator range into a finite set of partitions, such that every iterator sub-range can be queried in
+// a O(1) time later.
+// This function works like __partition, but has two differences:
+// - It only partitions the input range into 4^k chunks, e.g. into 4, 16, 64, 256 etc.
+// - It support only random-access iterators.
+template <class _Iterator>
+__partitioning_result<_Iterator>
+__partition_pow4(_Iterator __first,
+                 _Iterator __last,
+                 size_t __min_partition_size = 1,
+                 size_t __workers_count      = __statpart::__thread_hardware_concurrency()) noexcept {
+  // This partitioning is supported only with random-access iterators.
+  static_assert(__has_random_access_iterator_category_or_concept<_Iterator>::value);
+
+  _LIBCPP_ASSERT_INTERNAL(__min_partition_size >= 1, "minimum partition size must be at least 1 element");
+
+  if (__workers_count < 2) {
+    // There's no available parallelism in the system, no reason to perform partitioning.
+    return {nullopt, __partitioning_status::__no_parallelism};
+  }
+
+  size_t __count           = static_cast<size_t>(std::distance(__first, __last));
+  size_t __max_partitions  = __workers_count * __max_partitions_per_cpu;
+  size_t __partition_count = std::min(__max_partitions, __count / __min_partition_size);
+
+  if (__partition_count < 4) {
+    // not enough input data to process in parallel => no reason to build partitions
+    return {nullopt, __partitioning_status::__not_enough_elements};
+  }
+
+  // make __partition_count the largest 4^k that's not greater than __partition_count.
+  __partition_count = size_t(1) << (std::__bit_log2(__partition_count) & ~size_t(1));
+
+  __iterator_partitions<_Iterator> __p;
+  __p.__base_             = __first;
+  __p.__count_            = __count;
+  __p.__partition_size_   = __count / __partition_count;
+  __p.__remainder_        = __count % __partition_count;
+  __p.__partitions_count_ = __partition_count;
+  return {std::move(__p), __partitioning_status::__ok};
 }
 
 // for_each with explicit partitioning:
@@ -445,99 +498,220 @@ __merge(_RandomAccessIterator1 __first1,
   }
 }
 
+// Merges two consecutive sorted ranges [first, mid) and [mid, last) into the result buffer.
+// The result buffer must be uninitialized, as this function performs move-construction.
+template <class _InputIterator, class _OutputIterator, class _Compare>
+_OutputIterator __uninitialized_merge_move(
+    _InputIterator __first, _InputIterator __mid, _InputIterator __last, _OutputIterator __result, _Compare __comp) {
+  using _ValueType        = typename iterator_traits<_OutputIterator>::value_type;
+  _InputIterator __first2 = __mid;
+  for (; __first != __mid; ++__result) {
+    if (__first2 == __last) {
+      return std::uninitialized_move(__first, __mid, __result);
+    }
+    if (__comp(*__first2, *__first)) {
+      ::new (static_cast<void*>(std::addressof(*__result))) _ValueType(std::move(*__first2));
+      ++__first2;
+    } else {
+      ::new (static_cast<void*>(std::addressof(*__result))) _ValueType(std::move(*__first));
+      ++__first;
+    }
+  }
+  return std::uninitialized_move(__first2, __last, __result);
+}
+
+// A helper for __stable_sort() that holds an array of atomic flags in either built-in or dynamic storage.
+class __handover_buffer {
+  // Whenever possible, the stack buffer is used to store the handover flags.
+  // Since we know that we have at most __max_partitions_per_cpu=8 * CPU_cores partitions rounded down to 4^k,
+  // we can estimate the reasonable upper bounds:
+  // 4^4 =  256 partitions can be exceeded on machines with 128 or more CPU cores
+  // 4^5 = 1024 partitions can be exceeded on machines with 512 or more CPU cores
+  // Hence the size of 1024 is chosen to cover most realistic cases.
+  static constexpr size_t __inplace_capacity_ = 1024;
+  // The flags are stored in __uninitialized_storage to avoid memsetting unused elements.
+  __uninitialized_storage<atomic_flag> __buffer_[__inplace_capacity_];
+  // Dynamic memory will be used as a fallback.
+  unique_ptr<atomic_flag[]> __ptr_;
+  atomic_flag* __flags_ = nullptr;
+
+public:
+  __handover_buffer()                                    = default;
+  __handover_buffer(const __handover_buffer&)            = delete;
+  __handover_buffer& operator=(const __handover_buffer&) = delete;
+
+  // Initializes the specified number of atomic flags, allocating memory if necessary.
+  // Doesn't throw in case of a bad_alloc, instead returns false, that's the reason for two-phase initialization.
+  bool __init(size_t __size) {
+    if (__size > __inplace_capacity_) {
+      __flags_ = new (nothrow) atomic_flag[__size];
+      if (!__flags_)
+        return false;
+      __ptr_.reset(__flags_);
+#  if _LIBCPP_STD_VER < 20
+      // Before C++20 the values stored in atomic flags after construction are not specified.
+      for (size_t __i = 0; __i != __size; ++__i)
+        __flags_[__i].clear(std::memory_order_relaxed);
+#  endif
+    } else {
+      // Initialize only the values inside the static buffer that we actually need.
+      for (size_t __i = 0; __i < __size; ++__i)
+        ::new (&__buffer_[__i].__storage_.__value_) atomic_flag(false); // NB! Using a libc++ extension of atomic_flag.
+      __flags_ = reinterpret_cast<atomic_flag*>(&__buffer_[0]);
+    }
+    return true;
+  }
+
+  atomic_flag* __get() { return __flags_; }
+};
+
 template <class _RandomAccessIterator, class _Comp, class _LeafSort>
 optional<__empty>
 __stable_sort(_RandomAccessIterator __first, _RandomAccessIterator __last, _Comp __comp, _LeafSort __leaf_sort) {
+  using _Value      = __iterator_value_type<_RandomAccessIterator>;
   const auto __size = __last - __first;
 
-  auto __partitions = __statpart::__partition(__first, __last, __min_sort_partition_size);
-  if (!__partitions.__value_) {
-    if (__partitions.__status_ == __partitioning_status::__bad_alloc)
+  // Partition the input into 4^k partitions.
+  auto __partition_res = __statpart::__partition_pow4(__first, __last, __min_sort_partition_size);
+  if (!__partition_res.__value_) {
+    if (__partition_res.__status_ == __partitioning_status::__bad_alloc)
       return nullopt;
     // Not enough elements to run in parallel, sort everything serially.
     __leaf_sort(__first, __last, __comp);
     return __empty{};
   }
 
-  using _Value = __iterator_value_type<_RandomAccessIterator>;
+  auto& __partitions        = *__partition_res.__value_;
+  size_t __partitions_count = __partitions.__partitions_count();
 
+  _LIBCPP_ASSERT_INTERNAL(__partitions_count >= 4, "__stable_sort needs at least 4 partitions");
+  _LIBCPP_ASSERT_INTERNAL((__partitions_count & (__partitions_count - 1)) == 0, "__stable_sort needs 2^k partitions");
+  _LIBCPP_ASSERT_INTERNAL(std::__bit_log2(__partitions_count) % 2 == 0, "__stable_sort needs 4^k partitions");
+
+  // How many merge movements needs to be performed, e.g. 4->2->1=2 or 16->8->4->2->1=4 etc.
+  size_t __merge_levels = std::__bit_log2(__partitions_count);
+
+  // The implementation use handover flags to process the entire sorting in a single `__for_each_index` call.
+  // Workers processing each partition return only in case they handed over the merging of adjacent partitions to a
+  // sibling worker.
+  // The total number of merge spans to process is `N*2 - 1`, but we need flags only starting from level 1,
+  // hence allocate space for N-1 flags.
+  // Example visualization of handover flags for 16 partitions, i.e. 16-1=15 flags and 4 levels:
+  // level 1: 00 01 02 03 04 05 06 07
+  // level 2: 08    09    10    11
+  // level 3: 12          13
+  // level 4: 14
+  size_t __handover_flags_size = __partitions_count - 1;
+  __handover_buffer __handover;
+  if (!__handover.__init(__handover_flags_size))
+    return nullopt; // Unable to allocate the handover buffer, propagate the error.
+
+  // Allocate a temporary buffer to merge to and from.
   auto __destroy = [__size](_Value* __ptr) {
     std::destroy_n(__ptr, __size);
     std::allocator<_Value>().deallocate(__ptr, __size);
   };
-
-  // TODO: use __uninitialized_buffer
-  unique_ptr<_Value[], decltype(__destroy)> __values(std::allocator<_Value>().allocate(__size), __destroy);
-
-  // Initialize all elements to a moved-from state
-  // TODO: Don't do this - this can be done in the first merge - see https://llvm.org/PR63928
-  std::__construct_at(__values.get(), std::move(*__first));
-  for (__iterator_difference_type<_RandomAccessIterator> __i = 1; __i != __size; ++__i) {
-    std::__construct_at(__values.get() + __i, std::move(__values.get()[__i - 1]));
+  unique_ptr<_Value[], decltype(__destroy)> __buffer(nullptr, __destroy);
+#  if _LIBCPP_HAS_EXCEPTIONS
+  try {
+#  endif // _LIBCPP_HAS_EXCEPTIONS
+    __buffer.reset(std::allocator<_Value>().allocate(__size));
+#  if _LIBCPP_HAS_EXCEPTIONS
+  } catch (bad_alloc&) {
+    return nullopt; // Unable to allocate the temporary buffer, propagate the error.
   }
-  *__first = std::move(__values.get()[__size - 1]);
+#  endif // _LIBCPP_HAS_EXCEPTIONS
 
-  __statpart::__for_each_partition(
-      *__partitions.__value_,
-      [&__leaf_sort, &__comp](_RandomAccessIterator __chunk_first, _RandomAccessIterator __chunk_last) {
-        __leaf_sort(std::move(__chunk_first), std::move(__chunk_last), __comp);
-      });
+  __statpart::__for_each_index(__partitions_count, [&](size_t __initial_partition_index) {
+    // 1st - sort the initial partition in the original range
+    auto __initial_partition = __partitions.__partition(__initial_partition_index);
+    __leaf_sort(__initial_partition.__first, __initial_partition.__last, __comp);
 
-  // A chunk span is a run of __chunk_span_size consecutive partitions, the last chunk can be shorter in case of odd
-  // number of chunk spans. Each pass merges the chunk spans pairwise, so the chunk span size doubles and the chunk
-  // count is halved (rounded up).
-  const size_t __partition_count = __partitions.__value_->__partitions_count();
-  size_t __chunk_span_size       = 1;
-  size_t __chunk_spans           = __partition_count;
+    // Initialize the position of this worker within the handover flags array.
+    size_t __level            = 1;                             // Level to merge into
+    size_t __level_width      = __partitions_count / 2;        // Number of partitions on this level
+    size_t __level_index      = __initial_partition_index / 2; // Index of this partition in this level
+    std::atomic_flag* __flags = __handover.__get();
 
-  // Offsets of the beginning and the end of the chunk from __first
-  auto __chunk_begin = [&](size_t __chunk) {
-    return __partitions.__value_->__partition(__chunk * __chunk_span_size).__first - __first;
-  };
-  auto __chunk_end = [&](size_t __chunk) {
-    return __partitions.__value_->__partition(std::min((__chunk + 1) * __chunk_span_size, __partition_count) - 1)
-               .__last -
-           __first;
-  };
+    // Try to hand over the merging into this level to our sibling worker.
+    if (!__flags[__level_index].test_and_set(std::memory_order_acq_rel)) {
+      return; // Successfully delegated the work to the sibling, this worker can return.
+    }
+    // This worker has been late to hand over the merging and has to continue working.
 
-  bool __objects_are_in_buffer = false;
-  do {
-    size_t __chunk_spans_pairs = (__chunk_spans + 1) / 2;
-    auto __merge_chunks        = [&](auto __from_first, auto __to_first) {
-      __statpart::__for_each_index(__chunk_spans_pairs, [&](size_t __span_pair_index) {
-        size_t __left_chunk  = 2 * __span_pair_index;
-        size_t __right_chunk = __left_chunk + 1;
-        auto __pair_first    = __chunk_begin(__left_chunk);
-        if (__right_chunk == __chunk_spans) {
-          // The odd chunk has no counterpart to merge with => carry it over to the other buffer as-is.
-          std::move(__from_first + __pair_first, __from_first + __chunk_end(__left_chunk), __to_first + __pair_first);
-        } else {
-          // Merge the two chunk spans into the other buffer
-          auto __pair_mid  = __chunk_begin(__right_chunk);
-          auto __pair_last = __chunk_end(__right_chunk);
-          std::merge(std::make_move_iterator(__from_first + __pair_first),
-                     std::make_move_iterator(__from_first + __pair_mid),
-                     std::make_move_iterator(__from_first + __pair_mid),
-                     std::make_move_iterator(__from_first + __pair_last),
-                     __to_first + __pair_first,
+    // The first merge is special: the target buffer is uninitialized
+    size_t __initial_sibling_index   = __initial_partition_index ^ size_t(1);
+    auto __initial_sibling_partition = __partitions.__partition(__initial_sibling_index);
+    if (__initial_sibling_index & 1) { // The sibling is on the right side from this partition
+      __statpart::__uninitialized_merge_move(
+          __initial_partition.__first,
+          __initial_sibling_partition.__first,
+          __initial_sibling_partition.__last,
+          __buffer.get() + (__initial_partition.__first - __first),
+          __comp);
+    } else { // The sibling is on the left side from this partition
+      __statpart::__uninitialized_merge_move(
+          __initial_sibling_partition.__first,
+          __initial_partition.__first,
+          __initial_partition.__last,
+          __buffer.get() + (__initial_sibling_partition.__first - __first),
+          __comp);
+    }
+
+    do {
+      // Move to the next merge level. From here on, all of the flip-flops can use regular move-assignments.
+      __flags       = __flags + __level_width;
+      __level       = __level + 1;
+      __level_width = __level_width / 2;
+      __level_index = __level_index / 2;
+
+      // Try to hand over the merging into this level to our sibling worker.
+      if (!__flags[__level_index].test_and_set(std::memory_order_acq_rel)) {
+        return; // Successfully delegated the work to the sibling, this worker can return.
+      }
+      // This worker has been late to hand over the merging and has to continue working.
+
+      // Locate the range of the two adjacent partitions to merge together.
+      auto __begin = __partitions.__partition(__level_index * (size_t(1) << __level));
+      auto __mid   = __partitions.__partition(__level_index * (size_t(1) << __level) + (size_t(1) << (__level - 1)));
+      auto __end   = __partitions.__partition((__level_index + 1) * (size_t(1) << __level) - 1);
+
+      if (__level & 1) {
+        // Merging from the original range into the temp buffer.
+        if (__comp(*__mid.__first, *(__mid.__first - 1))) {
+          // The two ranges must be merged element-by-element.
+          std::merge(std::make_move_iterator(__begin.__first),
+                     std::make_move_iterator(__mid.__first),
+                     std::make_move_iterator(__mid.__first),
+                     std::make_move_iterator(__end.__last),
+                     __buffer.get() + (__begin.__first - __first),
                      __comp);
+        } else {
+          // The elements in the two range already happen to be sorted, move them as-is.
+          std::move(__begin.__first, __mid.__first, __buffer.get() + (__begin.__first - __first));
+          std::move(__mid.__first, __end.__last, __buffer.get() + (__mid.__first - __first));
         }
-      });
-    };
-
-    if (__objects_are_in_buffer)
-      __merge_chunks(__values.get(), __first);
-    else
-      __merge_chunks(__first, __values.get());
-    __objects_are_in_buffer = !__objects_are_in_buffer;
-
-    __chunk_span_size *= 2;
-    __chunk_spans = __chunk_spans_pairs;
-  } while (__chunk_spans > 1);
-
-  if (__objects_are_in_buffer) {
-    std::move(__values.get(), __values.get() + __size, __first);
-  }
+      } else {
+        // Merging from the temp buffer into the original range.
+        if (__comp(*(__buffer.get() + (__mid.__first - __first)), *(__buffer.get() + (__mid.__first - __first) - 1))) {
+          // The two ranges must be merged element-by-element.
+          std::merge(std::make_move_iterator(__buffer.get() + (__begin.__first - __first)),
+                     std::make_move_iterator(__buffer.get() + (__mid.__first - __first)),
+                     std::make_move_iterator(__buffer.get() + (__mid.__first - __first)),
+                     std::make_move_iterator(__buffer.get() + (__end.__last - __first)),
+                     __begin.__first,
+                     __comp);
+        } else {
+          // The elements in the two range already happen to be sorted, move them as-is.
+          std::move(__buffer.get() + (__begin.__first - __first),
+                    __buffer.get() + (__mid.__first - __first),
+                    __begin.__first);
+          std::move(
+              __buffer.get() + (__mid.__first - __first), __buffer.get() + (__end.__last - __first), __mid.__first);
+        }
+      }
+    } while (__level < __merge_levels); // Continue until all merges are complete.
+  });
 
   return __empty{};
 }

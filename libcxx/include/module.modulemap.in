@@ -2308,6 +2308,7 @@ module std {
     module swap                            { header "__utility/swap.h" }
     module to_underlying                   { header "__utility/to_underlying.h" }
     module try_key_extraction              { header "__utility/try_key_extraction.h" }
+    module uninitialized_storage           { header "__utility/uninitialized_storage.h" }
     module unreachable                     { header "__utility/unreachable.h" }
 
     header "utility"
@@ -2480,6 +2481,9 @@ module std {
         }
         module search_n {
           header "__pstl/backends/statpart/search_n.h"
+        }
+        module sort {
+          header "__pstl/backends/statpart/sort.h"
         }
         module stable_sort {
           header "__pstl/backends/statpart/stable_sort.h"

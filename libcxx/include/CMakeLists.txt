@@ -717,6 +717,7 @@ set(files
   __pstl/backends/statpart/reverse.h
   __pstl/backends/statpart/search.h
   __pstl/backends/statpart/search_n.h
+  __pstl/backends/statpart/sort.h
   __pstl/backends/statpart/stable_sort.h
   __pstl/backends/statpart/swap_ranges.h
   __pstl/backends/statpart/transform.h
@@ -1009,6 +1010,7 @@ set(files
   __utility/swap.h
   __utility/to_underlying.h
   __utility/try_key_extraction.h
+  __utility/uninitialized_storage.h
   __utility/unreachable.h
   __variant/monostate.h
   __vector/comparison.h
