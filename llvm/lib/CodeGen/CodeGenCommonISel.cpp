@@ -350,8 +350,11 @@ void llvm::salvageDebugInfoForDbgValue(const MachineRegisterInfo &MRI,
       SalvagedExpr = DIExpression::appendOpsToArg(
           SalvagedExpr, Ops, DbgMI->getDebugOperandIndex(LocMO), true);
 
+    // Appending to some expressions, such as an entry value, does not yield
+    // a valid expression; leave those to be marked undef.
     bool IsValidSalvageExpr =
-        SalvagedExpr->getNumElements() <= MaxExpressionSize;
+        SalvagedExpr->getNumElements() <= MaxExpressionSize &&
+        SalvagedExpr->isValid();
     if (IsValidSalvageExpr) {
       for (MachineOperand *LocMO : LocMOs) {
         LocMO->setReg(Op0->getReg());
