@@ -272,6 +272,7 @@ define double @rsq_f64() {
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    v_rsq_f64_e32 v[0:1], 0x4063233333333333
+; GFX1250-NEXT:    s_wait_alu depctr_va_vdst(0)
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX13-LABEL: rsq_f64:
