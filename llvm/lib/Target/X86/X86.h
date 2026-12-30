@@ -562,6 +562,10 @@ class X86PostLegalizerCombinerPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA().setLegalized();
+  }
 };
 
 FunctionPass *createX86PostLegalizerCombinerLegacy();
@@ -571,6 +575,10 @@ class X86PreLegalizerCombinerPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createX86PreLegalizerCombinerLegacy();

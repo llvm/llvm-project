@@ -606,10 +606,10 @@ static void addGPUFeatures(const GPUInfo &Info, bool Overwrite,
 static std::pair<FeatureError, StringRef>
 fillAMDGCNFeatureMap(StringRef GPU, const Triple &T,
                      StringMap<bool> &Features) {
-  // With no explicit GPU, the triple's subarch identifies the target.
-  GPUKind Kind = GPU.empty() && T.getSubArch() != Triple::NoSubArch
-                     ? getGPUKindFromSubArch(T.getSubArch())
-                     : parseArchAMDGCN(GPU);
+  // With no explicit GPU, the triple's subarch identifies the target. A family
+  // subarch with no generic target uses its first member, like the backend.
+  GPUKind Kind = parseArchAMDGCN(
+      GPU.empty() ? getArchNameFromSubArch(T.getSubArch()) : GPU);
   const GPUInfo *Info = getAMDGPUInfo(Kind);
 
   // A bare subarch triple (no -target-cpu) still pins down the target, so it is

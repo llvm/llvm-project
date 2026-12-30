@@ -274,7 +274,7 @@ LinkageInfo LinkageComputer::getLVForTemplateParameterList(
       for (unsigned i = 0, n = NTTP->getNumExpansionTypes(); i != n; ++i) {
         QualType type = NTTP->getExpansionType(i);
         if (!type->isDependentType())
-          LV.merge(getTypeLinkageAndVisibility(type));
+          LV.merge(getLVForType(*type, computation));
       }
       continue;
     }
@@ -341,7 +341,7 @@ LinkageComputer::getLVForTemplateArgumentList(ArrayRef<TemplateArgument> Args,
     }
 
     case TemplateArgument::NullPtr:
-      LV.merge(getTypeLinkageAndVisibility(Arg.getNullPtrType()));
+      LV.merge(getLVForType(*Arg.getNullPtrType(), computation));
       continue;
 
     case TemplateArgument::StructuralValue:
@@ -1189,8 +1189,7 @@ ObjCStringFormatFamily NamedDecl::getObjCFStringFormattingFamily() const {
   return SFF_None;
 }
 
-Linkage NamedDecl::getLinkageInternal() const {
-  // Avoid constructing a LinkageComputer for already-cached linkage queries.
+Linkage NamedDecl::getLinkageInternalImpl() const {
   if (hasAttr<InternalLinkageAttr>())
     return Linkage::Internal;
   if (hasCachedLinkage())
@@ -1344,7 +1343,8 @@ LinkageInfo LinkageComputer::getLVForClosure(const DeclContext *DC,
   else if (isa<ParmVarDecl>(ContextDecl))
     Owner =
         dyn_cast<NamedDecl>(ContextDecl->getDeclContext()->getRedeclContext());
-  else if (isa<ImplicitConceptSpecializationDecl>(ContextDecl)) {
+  else if (isa<ImplicitConceptSpecializationDecl, CXXExpansionStmtDecl>(
+               ContextDecl)) {
     // Replace with the concept's owning decl, which is either a namespace or a
     // TU, so this needs a dyn_cast.
     Owner = dyn_cast<NamedDecl>(ContextDecl->getDeclContext());
@@ -1596,6 +1596,11 @@ LinkageInfo LinkageComputer::computeLVForDecl(const NamedDecl *D,
 /// getLVForDecl - Get the linkage and visibility for the given declaration.
 LinkageInfo LinkageComputer::getLVForDecl(const NamedDecl *D,
                                           LVComputationKind computation) {
+  if (!computation.IgnoreAllVisibility) {
+    if (std::optional<LinkageInfo> LI = lookup(D, computation))
+      return *LI;
+  }
+
   // Internal_linkage attribute overrides other considerations.
   if (D->hasAttr<InternalLinkageAttr>())
     return LinkageInfo::internal();
@@ -1603,15 +1608,13 @@ LinkageInfo LinkageComputer::getLVForDecl(const NamedDecl *D,
   if (computation.IgnoreAllVisibility && D->hasCachedLinkage())
     return LinkageInfo(D->getCachedLinkage(), DefaultVisibility, false);
 
-  if (std::optional<LinkageInfo> LI = lookup(D, computation))
-    return *LI;
-
   LinkageInfo LV = computeLVForDecl(D, computation);
   if (D->hasCachedLinkage())
     assert(D->getCachedLinkage() == LV.getLinkage());
 
   D->setCachedLinkage(LV.getLinkage());
-  cache(D, computation, LV);
+  if (!computation.IgnoreAllVisibility)
+    cache(D, computation, LV);
 
 #ifndef NDEBUG
   // In C (because of gnu inline) and in c++ with microsoft extensions an

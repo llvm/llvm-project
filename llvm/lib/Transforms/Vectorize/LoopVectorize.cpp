@@ -3085,6 +3085,18 @@ std::unique_ptr<VPlan> LoopVectorizationPlanner::selectBestEpiloguePlan(
       return nullptr;
     }
 
+    // The epilogue loop resumes at a multiple of the main loop's step, which
+    // must also be a multiple of the forced VF. This may not hold if IC is not
+    // a power of 2.
+    if (!isPowerOf2_32(IC) &&
+        !(MainPlan.getEffectiveVF(MainLoopVF) * IC)
+             .isKnownMultipleOf(Opts.epilogue_vectorization_force_VF)) {
+      LLVM_DEBUG(
+          dbgs() << "LEV: Step of the main loop is not a multiple of the "
+                    "forced epilogue VF, skipping vectorizing epilogue.\n");
+      return nullptr;
+    }
+
     LLVM_DEBUG(dbgs() << "LEV: Epilogue vectorization factor is forced.\n");
     if (hasPlanWithVF(Opts.epilogue_vectorization_force_VF)) {
       std::unique_ptr<VPlan> Clone(
