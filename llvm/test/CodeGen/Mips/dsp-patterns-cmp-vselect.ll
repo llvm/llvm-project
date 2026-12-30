@@ -1,8 +1,11 @@
 ; RUN: llc -mtriple=mips -mattr=dsp < %s | FileCheck %s
 
+; Vector compares and selects do not use cmp and pick, as DSPCCond is
+; reserved for the DSP builtins.
+
 ; CHECK-LABEL: select_v2q15_eq_:
-; CHECK: cmp.eq.ph ${{[0-9]+}}, ${{[0-9]+}}
-; CHECK: pick.ph ${{[0-9]+}}, $6, $7
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @select_v2q15_eq_(i32 %a0.coerce, i32 %a1.coerce, i32 %a2.coerce, i32 %a3.coerce) {
 entry:
@@ -18,8 +21,8 @@ entry:
 }
 
 ; CHECK-LABEL: select_v2q15_lt_:
-; CHECK: cmp.lt.ph $4, $5
-; CHECK: pick.ph ${{[0-9]+}}, $6, $7
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @select_v2q15_lt_(i32 %a0.coerce, i32 %a1.coerce, i32 %a2.coerce, i32 %a3.coerce) {
 entry:
@@ -35,8 +38,8 @@ entry:
 }
 
 ; CHECK-LABEL: select_v2q15_le_:
-; CHECK: cmp.le.ph $4, $5
-; CHECK: pick.ph ${{[0-9]+}}, $6, $7
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @select_v2q15_le_(i32 %a0.coerce, i32 %a1.coerce, i32 %a2.coerce, i32 %a3.coerce) {
 entry:
@@ -52,8 +55,8 @@ entry:
 }
 
 ; CHECK-LABEL: select_v2q15_ne_:
-; CHECK: cmp.eq.ph ${{[0-9]+}}, ${{[0-9]+}}
-; CHECK: pick.ph ${{[0-9]+}}, $7, $6
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @select_v2q15_ne_(i32 %a0.coerce, i32 %a1.coerce, i32 %a2.coerce, i32 %a3.coerce) {
 entry:
@@ -69,8 +72,8 @@ entry:
 }
 
 ; CHECK-LABEL: select_v2q15_gt_:
-; CHECK: cmp.le.ph $4, $5
-; CHECK: pick.ph ${{[0-9]+}}, $7, $6
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @select_v2q15_gt_(i32 %a0.coerce, i32 %a1.coerce, i32 %a2.coerce, i32 %a3.coerce) {
 entry:
@@ -86,8 +89,8 @@ entry:
 }
 
 ; CHECK-LABEL: select_v2q15_ge_:
-; CHECK: cmp.lt.ph $4, $5
-; CHECK: pick.ph ${{[0-9]+}}, $7, $6
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @select_v2q15_ge_(i32 %a0.coerce, i32 %a1.coerce, i32 %a2.coerce, i32 %a3.coerce) {
 entry:
@@ -103,8 +106,8 @@ entry:
 }
 
 ; CHECK-LABEL: select_v4ui8_eq_:
-; CHECK: cmpu.eq.qb ${{[0-9]+}}, ${{[0-9]+}}
-; CHECK: pick.qb ${{[0-9]+}}, $6, $7
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @select_v4ui8_eq_(i32 %a0.coerce, i32 %a1.coerce, i32 %a2.coerce, i32 %a3.coerce) {
 entry:
@@ -120,8 +123,8 @@ entry:
 }
 
 ; CHECK-LABEL: select_v4ui8_lt_:
-; CHECK: cmpu.lt.qb $4, $5
-; CHECK: pick.qb ${{[0-9]+}}, $6, $7
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @select_v4ui8_lt_(i32 %a0.coerce, i32 %a1.coerce, i32 %a2.coerce, i32 %a3.coerce) {
 entry:
@@ -137,8 +140,8 @@ entry:
 }
 
 ; CHECK-LABEL: select_v4ui8_le_:
-; CHECK: cmpu.le.qb $4, $5
-; CHECK: pick.qb ${{[0-9]+}}, $6, $7
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @select_v4ui8_le_(i32 %a0.coerce, i32 %a1.coerce, i32 %a2.coerce, i32 %a3.coerce) {
 entry:
@@ -154,8 +157,8 @@ entry:
 }
 
 ; CHECK-LABEL: select_v4ui8_ne_:
-; CHECK: cmpu.eq.qb ${{[0-9]+}}, ${{[0-9]+}}
-; CHECK: pick.qb ${{[0-9]+}}, $7, $6
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @select_v4ui8_ne_(i32 %a0.coerce, i32 %a1.coerce, i32 %a2.coerce, i32 %a3.coerce) {
 entry:
@@ -171,8 +174,8 @@ entry:
 }
 
 ; CHECK-LABEL: select_v4ui8_gt_:
-; CHECK: cmpu.le.qb $4, $5
-; CHECK: pick.qb ${{[0-9]+}}, $7, $6
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @select_v4ui8_gt_(i32 %a0.coerce, i32 %a1.coerce, i32 %a2.coerce, i32 %a3.coerce) {
 entry:
@@ -188,8 +191,8 @@ entry:
 }
 
 ; CHECK-LABEL: select_v4ui8_ge_:
-; CHECK: cmpu.lt.qb $4, $5
-; CHECK: pick.qb ${{[0-9]+}}, $7, $6
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @select_v4ui8_ge_(i32 %a0.coerce, i32 %a1.coerce, i32 %a2.coerce, i32 %a3.coerce) {
 entry:
@@ -341,8 +344,8 @@ entry:
 }
 
 ; CHECK-LABEL: compare_v2q15_eq_:
-; CHECK: cmp.eq.ph ${{[0-9]+}}, ${{[0-9]+}}
-; CHECK: pick.ph ${{[0-9]+}}, ${{[a-z0-9]+}}, ${{[a-z0-9]+}}
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @compare_v2q15_eq_(i32 %a0.coerce, i32 %a1.coerce) {
 entry:
@@ -356,8 +359,8 @@ entry:
 }
 
 ; CHECK-LABEL: compare_v2q15_lt_:
-; CHECK: cmp.lt.ph $4, $5
-; CHECK: pick.ph ${{[0-9]+}}, ${{[a-z0-9]+}}, ${{[a-z0-9]+}}
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @compare_v2q15_lt_(i32 %a0.coerce, i32 %a1.coerce) {
 entry:
@@ -371,8 +374,8 @@ entry:
 }
 
 ; CHECK-LABEL: compare_v2q15_le_:
-; CHECK: cmp.le.ph $4, $5
-; CHECK: pick.ph ${{[0-9]+}}, ${{[a-z0-9]+}}, ${{[a-z0-9]+}}
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @compare_v2q15_le_(i32 %a0.coerce, i32 %a1.coerce) {
 entry:
@@ -386,8 +389,8 @@ entry:
 }
 
 ; CHECK-LABEL: compare_v2q15_ne_:
-; CHECK: cmp.eq.ph ${{[0-9]+}}, ${{[0-9]+}}
-; CHECK: pick.ph ${{[0-9]+}}, ${{[a-z0-9]+}}, ${{[a-z0-9]+}}
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @compare_v2q15_ne_(i32 %a0.coerce, i32 %a1.coerce) {
 entry:
@@ -401,8 +404,8 @@ entry:
 }
 
 ; CHECK-LABEL: compare_v2q15_gt_:
-; CHECK: cmp.le.ph $4, $5
-; CHECK: pick.ph ${{[0-9]+}}, ${{[a-z0-9]+}}, ${{[a-z0-9]+}}
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @compare_v2q15_gt_(i32 %a0.coerce, i32 %a1.coerce) {
 entry:
@@ -416,8 +419,8 @@ entry:
 }
 
 ; CHECK-LABEL: compare_v2q15_ge_:
-; CHECK: cmp.lt.ph $4, $5
-; CHECK: pick.ph ${{[0-9]+}}, ${{[a-z0-9]+}}, ${{[a-z0-9]+}}
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @compare_v2q15_ge_(i32 %a0.coerce, i32 %a1.coerce) {
 entry:
@@ -431,8 +434,8 @@ entry:
 }
 
 ; CHECK-LABEL: compare_v4ui8_eq_:
-; CHECK: cmpu.eq.qb ${{[0-9]+}}, ${{[0-9]+}}
-; CHECK: pick.qb ${{[0-9]+}}, ${{[a-z0-9]+}}, ${{[a-z0-9]+}}
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @compare_v4ui8_eq_(i32 %a0.coerce, i32 %a1.coerce) {
 entry:
@@ -446,8 +449,8 @@ entry:
 }
 
 ; CHECK-LABEL: compare_v4ui8_lt_:
-; CHECK: cmpu.lt.qb $4, $5
-; CHECK: pick.qb ${{[0-9]+}}, ${{[a-z0-9]+}}, ${{[a-z0-9]+}}
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @compare_v4ui8_lt_(i32 %a0.coerce, i32 %a1.coerce) {
 entry:
@@ -461,8 +464,8 @@ entry:
 }
 
 ; CHECK-LABEL: compare_v4ui8_le_:
-; CHECK: cmpu.le.qb $4, $5
-; CHECK: pick.qb ${{[0-9]+}}, ${{[a-z0-9]+}}, ${{[a-z0-9]+}}
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @compare_v4ui8_le_(i32 %a0.coerce, i32 %a1.coerce) {
 entry:
@@ -476,8 +479,8 @@ entry:
 }
 
 ; CHECK-LABEL: compare_v4ui8_ne_:
-; CHECK: cmpu.eq.qb ${{[0-9]+}}, ${{[0-9]+}}
-; CHECK: pick.qb ${{[0-9]+}}, ${{[a-z0-9]+}}, ${{[a-z0-9]+}}
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @compare_v4ui8_ne_(i32 %a0.coerce, i32 %a1.coerce) {
 entry:
@@ -491,8 +494,8 @@ entry:
 }
 
 ; CHECK-LABEL: compare_v4ui8_gt_:
-; CHECK: cmpu.le.qb $4, $5
-; CHECK: pick.qb ${{[0-9]+}}, ${{[a-z0-9]+}}, ${{[a-z0-9]+}}
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @compare_v4ui8_gt_(i32 %a0.coerce, i32 %a1.coerce) {
 entry:
@@ -506,8 +509,8 @@ entry:
 }
 
 ; CHECK-LABEL: compare_v4ui8_ge_:
-; CHECK: cmpu.lt.qb $4, $5
-; CHECK: pick.qb ${{[0-9]+}}, ${{[a-z0-9]+}}, ${{[a-z0-9]+}}
+; CHECK-NOT: cmp
+; CHECK-NOT: pick
 
 define { i32 } @compare_v4ui8_ge_(i32 %a0.coerce, i32 %a1.coerce) {
 entry:

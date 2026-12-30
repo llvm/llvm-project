@@ -93,8 +93,6 @@ private:
   using Iter = MachineBasicBlock::iterator;
 
   bool expandInstr(MachineBasicBlock &MBB, Iter I);
-  void expandLoadCCond(MachineBasicBlock &MBB, Iter I);
-  void expandStoreCCond(MachineBasicBlock &MBB, Iter I);
   void expandLoadACC(MachineBasicBlock &MBB, Iter I, unsigned RegSize);
   void expandStoreACC(MachineBasicBlock &MBB, Iter I, unsigned MFHiOpc,
                       unsigned MFLoOpc, unsigned RegSize);
@@ -134,12 +132,6 @@ bool ExpandPseudo::expand() {
 
 bool ExpandPseudo::expandInstr(MachineBasicBlock &MBB, Iter I) {
   switch(I->getOpcode()) {
-  case Mips::LOAD_CCOND_DSP:
-    expandLoadCCond(MBB, I);
-    break;
-  case Mips::STORE_CCOND_DSP:
-    expandStoreCCond(MBB, I);
-    break;
   case Mips::LOAD_ACC64:
   case Mips::LOAD_ACC64DSP:
     expandLoadACC(MBB, I, 4);
@@ -182,36 +174,6 @@ bool ExpandPseudo::expandInstr(MachineBasicBlock &MBB, Iter I) {
 
   MBB.erase(I);
   return true;
-}
-
-void ExpandPseudo::expandLoadCCond(MachineBasicBlock &MBB, Iter I) {
-  //  load $vr, FI
-  //  copy ccond, $vr
-
-  assert(I->getOperand(0).isReg() && I->getOperand(1).isFI());
-
-  const TargetRegisterClass *RC = RegInfo.intRegClass(4);
-  Register VR = MRI.createVirtualRegister(RC);
-  Register Dst = I->getOperand(0).getReg(), FI = I->getOperand(1).getIndex();
-
-  TII.loadRegFromStack(MBB, I, VR, FI, RC, 0);
-  BuildMI(MBB, I, I->getDebugLoc(), TII.get(TargetOpcode::COPY), Dst)
-    .addReg(VR, RegState::Kill);
-}
-
-void ExpandPseudo::expandStoreCCond(MachineBasicBlock &MBB, Iter I) {
-  //  copy $vr, ccond
-  //  store $vr, FI
-
-  assert(I->getOperand(0).isReg() && I->getOperand(1).isFI());
-
-  const TargetRegisterClass *RC = RegInfo.intRegClass(4);
-  Register VR = MRI.createVirtualRegister(RC);
-  Register Src = I->getOperand(0).getReg(), FI = I->getOperand(1).getIndex();
-
-  BuildMI(MBB, I, I->getDebugLoc(), TII.get(TargetOpcode::COPY), VR)
-    .addReg(Src, getKillRegState(I->getOperand(0).isKill()));
-  TII.storeRegToStack(MBB, I, VR, true, FI, RC, 0);
 }
 
 void ExpandPseudo::expandLoadACC(MachineBasicBlock &MBB, Iter I,
