@@ -172,8 +172,6 @@ TEST(LocateSymbol, CompleteSymbolHint) {
         "struct ^foo; struct ^foo {};",
         "template <typename> struct ^foo; template <typename> struct ^foo {};",
         "template <typename> void ^foo(); template <typename> void ^foo() {};",
-        "@class ^foo; @interface ^foo @end",
-        "@protocol ^foo; @protocol ^foo @end",
     };
     for (auto &Case : Cases) {
       SCOPED_TRACE(Case);
@@ -182,6 +180,34 @@ TEST(LocateSymbol, CompleteSymbolHint) {
                   ElementsAre(HintedSymbol(Test.points().front(), Hints::None),
                               HintedSymbol(Test.points().back(),
                                            Hints::CompleteSymbol)));
+    }
+  }
+  {
+    // For Objective-C classes and protocols, when a definition is present,
+    // incidental forward declarations are dropped.
+    const llvm::StringLiteral CasesWithDef[] = {
+        "@class foo; @interface ^foo @end",
+        "@protocol foo; @protocol ^foo @end",
+    };
+    for (auto &Case : CasesWithDef) {
+      SCOPED_TRACE(Case);
+      LocateExample Test(Case);
+      EXPECT_THAT(locateSymbol(Test.findDecl("foo"), Test.langOpts()),
+                  ElementsAre(HintedSymbol(Test.points().front(),
+                                           Hints::CompleteSymbol)));
+    }
+    // When only a forward declaration is present, keep it without
+    // CompleteSymbol.
+    const llvm::StringLiteral CasesFwdOnly[] = {
+        "@class ^foo;",
+        "@protocol ^foo;",
+    };
+    for (auto &Case : CasesFwdOnly) {
+      SCOPED_TRACE(Case);
+      LocateExample Test(Case);
+      EXPECT_THAT(
+          locateSymbol(Test.findDecl("foo"), Test.langOpts()),
+          ElementsAre(HintedSymbol(Test.points().front(), Hints::None)));
     }
   }
   {

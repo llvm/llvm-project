@@ -50,6 +50,17 @@ std::vector<Hinted<SymbolLocation>> locateDecl(const Decl &D) {
   // FIXME: Should we also provide physical locations?
   if (auto SS = tooling::stdlib::Recognizer()(&D))
     return {{*SS, Hints::CompleteSymbol}};
+  // For Objective-C classes and protocols, if a full definition (@interface or
+  // @protocol) is present in the TU, return only the definition so that
+  // incidental forward declarations (@class or @protocol;) in unrelated headers
+  // do not keep those headers alive.
+  if (const auto *OID = llvm::dyn_cast<ObjCInterfaceDecl>(&D)) {
+    if (const auto *Def = OID->getDefinition())
+      return {{Def->getLocation(), Hints::CompleteSymbol}};
+  } else if (const auto *OPD = llvm::dyn_cast<ObjCProtocolDecl>(&D)) {
+    if (const auto *Def = OPD->getDefinition())
+      return {{Def->getLocation(), Hints::CompleteSymbol}};
+  }
   // FIXME: Signal foreign decls, e.g. a forward declaration not owned by a
   // library. Some useful signals could be derived by checking the DeclContext.
   // Most incidental forward decls look like:
