@@ -64,6 +64,29 @@ exit:
   ret i32 %acc.next
 }
 
+define void @noloop(ptr %b, i32 %x, i1 %cmp) {
+; CHECK-LABEL: define void @noloop(
+; CHECK-SAME: ptr [[B:%.*]], i32 [[X:%.*]], i1 [[CMP:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    [[CMP_FROZEN:%.*]] = freeze i1 [[CMP]]
+; CHECK-NEXT:    br i1 [[CMP_FROZEN]], label %[[SELECT_END:.*]], label %[[SELECT_FALSE_SINK:.*]], !prof [[PROF0]]
+; CHECK:       [[SELECT_FALSE_SINK]]:
+; CHECK-NEXT:    [[M:%.*]] = udiv i32 [[X]], 5
+; CHECK-NEXT:    [[G:%.*]] = getelementptr i8, ptr [[B]], i32 [[M]]
+; CHECK-NEXT:    br label %[[SELECT_END]]
+; CHECK:       [[SELECT_END]]:
+; CHECK-NEXT:    [[SEL:%.*]] = phi ptr [ [[A]], [[TMP0:%.*]] ], [ [[G]], %[[SELECT_FALSE_SINK]] ]
+; CHECK-NEXT:    store ptr [[SEL]], ptr [[B]], align 8
+; CHECK-NEXT:    ret void
+;
+  %a = alloca i32, align 4
+  %m = udiv i32 %x, 5
+  %g = getelementptr i8, ptr %b, i32 %m
+  %sel = select i1 %cmp, ptr %a, ptr %g, !prof !0
+  store ptr %sel, ptr %b
+  ret void
+}
+
 !0 = !{!"branch_weights", i32 1000, i32 1}
 ;.
 ; CHECK: [[PROF0]] = !{!"branch_weights", i32 1000, i32 1}
