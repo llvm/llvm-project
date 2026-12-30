@@ -1542,9 +1542,12 @@ define amdgpu_ps void @dyn_insertelement_v8f64_s_v_s(<8 x double> inreg %vec, do
 ; GPRIDX-NEXT:    v_mov_b32_e32 v3, s1
 ; GPRIDX-NEXT:    v_mov_b32_e32 v2, s0
 ; GPRIDX-NEXT:    s_lshl_b32 s0, s18, 1
+; GPRIDX-NEXT:    s_add_i32 s1, s0, 1
 ; GPRIDX-NEXT:    s_set_gpr_idx_on s0, gpr_idx(DST)
 ; GPRIDX-NEXT:    v_mov_b32_e32 v2, v0
-; GPRIDX-NEXT:    v_mov_b32_e32 v3, v1
+; GPRIDX-NEXT:    s_set_gpr_idx_off
+; GPRIDX-NEXT:    s_set_gpr_idx_on s1, gpr_idx(DST)
+; GPRIDX-NEXT:    v_mov_b32_e32 v2, v1
 ; GPRIDX-NEXT:    s_set_gpr_idx_off
 ; GPRIDX-NEXT:    global_store_dwordx4 v[0:1], v[2:5], off
 ; GPRIDX-NEXT:    s_waitcnt vmcnt(0)
@@ -1575,7 +1578,6 @@ define amdgpu_ps void @dyn_insertelement_v8f64_s_v_s(<8 x double> inreg %vec, do
 ; GFX10-NEXT:    s_mov_b32 s14, s16
 ; GFX10-NEXT:    s_mov_b32 s15, s17
 ; GFX10-NEXT:    v_mov_b32_e32 v2, s0
-; GFX10-NEXT:    s_lshl_b32 m0, s18, 1
 ; GFX10-NEXT:    v_mov_b32_e32 v17, s15
 ; GFX10-NEXT:    v_mov_b32_e32 v16, s14
 ; GFX10-NEXT:    v_mov_b32_e32 v15, s13
@@ -1591,8 +1593,12 @@ define amdgpu_ps void @dyn_insertelement_v8f64_s_v_s(<8 x double> inreg %vec, do
 ; GFX10-NEXT:    v_mov_b32_e32 v5, s3
 ; GFX10-NEXT:    v_mov_b32_e32 v4, s2
 ; GFX10-NEXT:    v_mov_b32_e32 v3, s1
+; GFX10-NEXT:    s_lshl_b32 s0, s18, 1
+; GFX10-NEXT:    s_mov_b32 m0, s0
+; GFX10-NEXT:    s_add_i32 s0, s0, 1
 ; GFX10-NEXT:    v_movreld_b32_e32 v2, v0
-; GFX10-NEXT:    v_movreld_b32_e32 v3, v1
+; GFX10-NEXT:    s_mov_b32 m0, s0
+; GFX10-NEXT:    v_movreld_b32_e32 v2, v1
 ; GFX10-NEXT:    global_store_dwordx4 v[0:1], v[2:5], off
 ; GFX10-NEXT:    s_waitcnt_vscnt null, 0x0
 ; GFX10-NEXT:    global_store_dwordx4 v[0:1], v[6:9], off
@@ -1606,7 +1612,6 @@ define amdgpu_ps void @dyn_insertelement_v8f64_s_v_s(<8 x double> inreg %vec, do
 ; GFX11-LABEL: dyn_insertelement_v8f64_s_v_s:
 ; GFX11:       ; %bb.0: ; %entry
 ; GFX11-NEXT:    v_dual_mov_b32 v3, s1 :: v_dual_mov_b32 v2, s0
-; GFX11-NEXT:    s_lshl_b32 m0, s16, 1
 ; GFX11-NEXT:    v_dual_mov_b32 v17, s15 :: v_dual_mov_b32 v16, s14
 ; GFX11-NEXT:    v_dual_mov_b32 v15, s13 :: v_dual_mov_b32 v14, s12
 ; GFX11-NEXT:    v_dual_mov_b32 v13, s11 :: v_dual_mov_b32 v12, s10
@@ -1614,8 +1619,12 @@ define amdgpu_ps void @dyn_insertelement_v8f64_s_v_s(<8 x double> inreg %vec, do
 ; GFX11-NEXT:    v_dual_mov_b32 v9, s7 :: v_dual_mov_b32 v8, s6
 ; GFX11-NEXT:    v_dual_mov_b32 v7, s5 :: v_dual_mov_b32 v6, s4
 ; GFX11-NEXT:    v_dual_mov_b32 v5, s3 :: v_dual_mov_b32 v4, s2
+; GFX11-NEXT:    s_lshl_b32 s0, s16, 1
+; GFX11-NEXT:    s_mov_b32 m0, s0
+; GFX11-NEXT:    s_add_i32 s0, s0, 1
 ; GFX11-NEXT:    v_movreld_b32_e32 v2, v0
-; GFX11-NEXT:    v_movreld_b32_e32 v3, v1
+; GFX11-NEXT:    s_mov_b32 m0, s0
+; GFX11-NEXT:    v_movreld_b32_e32 v2, v1
 ; GFX11-NEXT:    global_store_b128 v[0:1], v[2:5], off dlc
 ; GFX11-NEXT:    s_waitcnt_vscnt null, 0x0
 ; GFX11-NEXT:    global_store_b128 v[0:1], v[6:9], off dlc
@@ -1660,9 +1669,12 @@ define amdgpu_ps void @dyn_insertelement_v8f64_s_v_s(<8 x double> inreg %vec, do
 ; GFX8-NEXT:    v_mov_b32_e32 v4, s2
 ; GFX8-NEXT:    v_mov_b32_e32 v3, s1
 ; GFX8-NEXT:    v_mov_b32_e32 v2, s0
-; GFX8-NEXT:    s_lshl_b32 m0, s18, 1
+; GFX8-NEXT:    s_lshl_b32 s0, s18, 1
+; GFX8-NEXT:    s_add_i32 s1, s0, 1
+; GFX8-NEXT:    s_mov_b32 m0, s0
 ; GFX8-NEXT:    v_movreld_b32_e32 v2, v0
-; GFX8-NEXT:    v_movreld_b32_e32 v3, v1
+; GFX8-NEXT:    s_mov_b32 m0, s1
+; GFX8-NEXT:    v_movreld_b32_e32 v2, v1
 ; GFX8-NEXT:    flat_store_dwordx4 v[0:1], v[2:5]
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    flat_store_dwordx4 v[0:1], v[6:9]
@@ -1690,12 +1702,13 @@ define amdgpu_ps void @dyn_insertelement_v8f64_v_s_s(<8 x double> %vec, double i
 ; GPRIDX:       ; %bb.0: ; %entry
 ; GPRIDX-NEXT:    s_lshl_b32 s0, s4, 1
 ; GPRIDX-NEXT:    v_mov_b32_e32 v16, s2
+; GPRIDX-NEXT:    s_add_i32 s1, s0, 1
 ; GPRIDX-NEXT:    s_set_gpr_idx_on s0, gpr_idx(DST)
 ; GPRIDX-NEXT:    v_mov_b32_e32 v0, v16
 ; GPRIDX-NEXT:    s_set_gpr_idx_off
 ; GPRIDX-NEXT:    v_mov_b32_e32 v17, s3
-; GPRIDX-NEXT:    s_set_gpr_idx_on s0, gpr_idx(DST)
-; GPRIDX-NEXT:    v_mov_b32_e32 v1, v17
+; GPRIDX-NEXT:    s_set_gpr_idx_on s1, gpr_idx(DST)
+; GPRIDX-NEXT:    v_mov_b32_e32 v0, v17
 ; GPRIDX-NEXT:    s_set_gpr_idx_off
 ; GPRIDX-NEXT:    global_store_dwordx4 v[0:1], v[0:3], off
 ; GPRIDX-NEXT:    s_waitcnt vmcnt(0)
@@ -1709,9 +1722,12 @@ define amdgpu_ps void @dyn_insertelement_v8f64_v_s_s(<8 x double> %vec, double i
 ;
 ; GFX10-LABEL: dyn_insertelement_v8f64_v_s_s:
 ; GFX10:       ; %bb.0: ; %entry
-; GFX10-NEXT:    s_lshl_b32 m0, s4, 1
+; GFX10-NEXT:    s_lshl_b32 s0, s4, 1
+; GFX10-NEXT:    s_mov_b32 m0, s0
+; GFX10-NEXT:    s_add_i32 s0, s0, 1
 ; GFX10-NEXT:    v_movreld_b32_e32 v0, s2
-; GFX10-NEXT:    v_movreld_b32_e32 v1, s3
+; GFX10-NEXT:    s_mov_b32 m0, s0
+; GFX10-NEXT:    v_movreld_b32_e32 v0, s3
 ; GFX10-NEXT:    global_store_dwordx4 v[0:1], v[0:3], off
 ; GFX10-NEXT:    s_waitcnt_vscnt null, 0x0
 ; GFX10-NEXT:    global_store_dwordx4 v[0:1], v[4:7], off
@@ -1724,9 +1740,12 @@ define amdgpu_ps void @dyn_insertelement_v8f64_v_s_s(<8 x double> %vec, double i
 ;
 ; GFX11-LABEL: dyn_insertelement_v8f64_v_s_s:
 ; GFX11:       ; %bb.0: ; %entry
-; GFX11-NEXT:    s_lshl_b32 m0, s2, 1
+; GFX11-NEXT:    s_lshl_b32 s2, s2, 1
+; GFX11-NEXT:    s_mov_b32 m0, s2
+; GFX11-NEXT:    s_add_i32 s2, s2, 1
 ; GFX11-NEXT:    v_movreld_b32_e32 v0, s0
-; GFX11-NEXT:    v_movreld_b32_e32 v1, s1
+; GFX11-NEXT:    s_mov_b32 m0, s2
+; GFX11-NEXT:    v_movreld_b32_e32 v0, s1
 ; GFX11-NEXT:    global_store_b128 v[0:1], v[0:3], off dlc
 ; GFX11-NEXT:    s_waitcnt_vscnt null, 0x0
 ; GFX11-NEXT:    global_store_b128 v[0:1], v[4:7], off dlc
@@ -1739,11 +1758,14 @@ define amdgpu_ps void @dyn_insertelement_v8f64_v_s_s(<8 x double> %vec, double i
 ;
 ; GFX8-LABEL: dyn_insertelement_v8f64_v_s_s:
 ; GFX8:       ; %bb.0: ; %entry
+; GFX8-NEXT:    s_lshl_b32 s0, s4, 1
 ; GFX8-NEXT:    v_mov_b32_e32 v16, s2
-; GFX8-NEXT:    s_lshl_b32 m0, s4, 1
+; GFX8-NEXT:    s_add_i32 s1, s0, 1
+; GFX8-NEXT:    s_mov_b32 m0, s0
 ; GFX8-NEXT:    v_mov_b32_e32 v17, s3
 ; GFX8-NEXT:    v_movreld_b32_e32 v0, v16
-; GFX8-NEXT:    v_movreld_b32_e32 v1, v17
+; GFX8-NEXT:    s_mov_b32 m0, s1
+; GFX8-NEXT:    v_movreld_b32_e32 v0, v17
 ; GFX8-NEXT:    flat_store_dwordx4 v[0:1], v[0:3]
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    flat_store_dwordx4 v[0:1], v[4:7]
@@ -2188,9 +2210,12 @@ define amdgpu_ps void @dyn_insertelement_v8f64_v_v_s(<8 x double> %vec, double %
 ; GPRIDX-LABEL: dyn_insertelement_v8f64_v_v_s:
 ; GPRIDX:       ; %bb.0: ; %entry
 ; GPRIDX-NEXT:    s_lshl_b32 s0, s2, 1
+; GPRIDX-NEXT:    s_add_i32 s1, s0, 1
 ; GPRIDX-NEXT:    s_set_gpr_idx_on s0, gpr_idx(DST)
 ; GPRIDX-NEXT:    v_mov_b32_e32 v0, v16
-; GPRIDX-NEXT:    v_mov_b32_e32 v1, v17
+; GPRIDX-NEXT:    s_set_gpr_idx_off
+; GPRIDX-NEXT:    s_set_gpr_idx_on s1, gpr_idx(DST)
+; GPRIDX-NEXT:    v_mov_b32_e32 v0, v17
 ; GPRIDX-NEXT:    s_set_gpr_idx_off
 ; GPRIDX-NEXT:    global_store_dwordx4 v[0:1], v[0:3], off
 ; GPRIDX-NEXT:    s_waitcnt vmcnt(0)
@@ -2204,9 +2229,12 @@ define amdgpu_ps void @dyn_insertelement_v8f64_v_v_s(<8 x double> %vec, double %
 ;
 ; GFX10-LABEL: dyn_insertelement_v8f64_v_v_s:
 ; GFX10:       ; %bb.0: ; %entry
-; GFX10-NEXT:    s_lshl_b32 m0, s2, 1
+; GFX10-NEXT:    s_lshl_b32 s0, s2, 1
+; GFX10-NEXT:    s_mov_b32 m0, s0
+; GFX10-NEXT:    s_add_i32 s0, s0, 1
 ; GFX10-NEXT:    v_movreld_b32_e32 v0, v16
-; GFX10-NEXT:    v_movreld_b32_e32 v1, v17
+; GFX10-NEXT:    s_mov_b32 m0, s0
+; GFX10-NEXT:    v_movreld_b32_e32 v0, v17
 ; GFX10-NEXT:    global_store_dwordx4 v[0:1], v[0:3], off
 ; GFX10-NEXT:    s_waitcnt_vscnt null, 0x0
 ; GFX10-NEXT:    global_store_dwordx4 v[0:1], v[4:7], off
@@ -2219,9 +2247,12 @@ define amdgpu_ps void @dyn_insertelement_v8f64_v_v_s(<8 x double> %vec, double %
 ;
 ; GFX11-LABEL: dyn_insertelement_v8f64_v_v_s:
 ; GFX11:       ; %bb.0: ; %entry
-; GFX11-NEXT:    s_lshl_b32 m0, s0, 1
+; GFX11-NEXT:    s_lshl_b32 s0, s0, 1
+; GFX11-NEXT:    s_mov_b32 m0, s0
+; GFX11-NEXT:    s_add_i32 s0, s0, 1
 ; GFX11-NEXT:    v_movreld_b32_e32 v0, v16
-; GFX11-NEXT:    v_movreld_b32_e32 v1, v17
+; GFX11-NEXT:    s_mov_b32 m0, s0
+; GFX11-NEXT:    v_movreld_b32_e32 v0, v17
 ; GFX11-NEXT:    global_store_b128 v[0:1], v[0:3], off dlc
 ; GFX11-NEXT:    s_waitcnt_vscnt null, 0x0
 ; GFX11-NEXT:    global_store_b128 v[0:1], v[4:7], off dlc
@@ -2234,9 +2265,12 @@ define amdgpu_ps void @dyn_insertelement_v8f64_v_v_s(<8 x double> %vec, double %
 ;
 ; GFX8-LABEL: dyn_insertelement_v8f64_v_v_s:
 ; GFX8:       ; %bb.0: ; %entry
-; GFX8-NEXT:    s_lshl_b32 m0, s2, 1
+; GFX8-NEXT:    s_lshl_b32 s0, s2, 1
+; GFX8-NEXT:    s_mov_b32 m0, s0
+; GFX8-NEXT:    s_add_i32 s0, s0, 1
 ; GFX8-NEXT:    v_movreld_b32_e32 v0, v16
-; GFX8-NEXT:    v_movreld_b32_e32 v1, v17
+; GFX8-NEXT:    s_mov_b32 m0, s0
+; GFX8-NEXT:    v_movreld_b32_e32 v0, v17
 ; GFX8-NEXT:    flat_store_dwordx4 v[0:1], v[0:3]
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    flat_store_dwordx4 v[0:1], v[4:7]
@@ -2726,9 +2760,9 @@ define amdgpu_ps <8 x float> @dyn_insertelement_v8f32_s_s_s_add_1(<8 x float> in
 ; GPRIDX-NEXT:    s_mov_b32 s5, s7
 ; GPRIDX-NEXT:    s_mov_b32 s6, s8
 ; GPRIDX-NEXT:    s_mov_b32 s7, s9
-; GPRIDX-NEXT:    s_mov_b32 m0, s11
+; GPRIDX-NEXT:    s_add_i32 m0, s11, 1
 ; GPRIDX-NEXT:    s_nop 0
-; GPRIDX-NEXT:    s_movreld_b32 s1, s10
+; GPRIDX-NEXT:    s_movreld_b32 s0, s10
 ; GPRIDX-NEXT:    v_mov_b32_e32 v0, s0
 ; GPRIDX-NEXT:    v_mov_b32_e32 v1, s1
 ; GPRIDX-NEXT:    v_mov_b32_e32 v2, s2
@@ -2741,16 +2775,16 @@ define amdgpu_ps <8 x float> @dyn_insertelement_v8f32_s_s_s_add_1(<8 x float> in
 ;
 ; GFX10-LABEL: dyn_insertelement_v8f32_s_s_s_add_1:
 ; GFX10:       ; %bb.0: ; %entry
-; GFX10-NEXT:    s_mov_b32 s1, s3
-; GFX10-NEXT:    s_mov_b32 m0, s11
 ; GFX10-NEXT:    s_mov_b32 s0, s2
+; GFX10-NEXT:    s_add_i32 m0, s11, 1
+; GFX10-NEXT:    s_mov_b32 s1, s3
 ; GFX10-NEXT:    s_mov_b32 s2, s4
 ; GFX10-NEXT:    s_mov_b32 s3, s5
 ; GFX10-NEXT:    s_mov_b32 s4, s6
 ; GFX10-NEXT:    s_mov_b32 s5, s7
 ; GFX10-NEXT:    s_mov_b32 s6, s8
 ; GFX10-NEXT:    s_mov_b32 s7, s9
-; GFX10-NEXT:    s_movreld_b32 s1, s10
+; GFX10-NEXT:    s_movreld_b32 s0, s10
 ; GFX10-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX10-NEXT:    v_mov_b32_e32 v1, s1
 ; GFX10-NEXT:    v_mov_b32_e32 v2, s2
@@ -2763,8 +2797,8 @@ define amdgpu_ps <8 x float> @dyn_insertelement_v8f32_s_s_s_add_1(<8 x float> in
 ;
 ; GFX11-LABEL: dyn_insertelement_v8f32_s_s_s_add_1:
 ; GFX11:       ; %bb.0: ; %entry
-; GFX11-NEXT:    s_mov_b32 m0, s9
-; GFX11-NEXT:    s_movreld_b32 s1, s8
+; GFX11-NEXT:    s_add_i32 m0, s9, 1
+; GFX11-NEXT:    s_movreld_b32 s0, s8
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX11-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
 ; GFX11-NEXT:    v_dual_mov_b32 v4, s4 :: v_dual_mov_b32 v5, s5
@@ -2782,8 +2816,8 @@ define amdgpu_ps <8 x float> @dyn_insertelement_v8f32_s_s_s_add_1(<8 x float> in
 ; GFX8-NEXT:    s_mov_b32 s5, s7
 ; GFX8-NEXT:    s_mov_b32 s6, s8
 ; GFX8-NEXT:    s_mov_b32 s7, s9
-; GFX8-NEXT:    s_mov_b32 m0, s11
-; GFX8-NEXT:    s_movreld_b32 s1, s10
+; GFX8-NEXT:    s_add_i32 m0, s11, 1
+; GFX8-NEXT:    s_movreld_b32 s0, s10
 ; GFX8-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX8-NEXT:    v_mov_b32_e32 v1, s1
 ; GFX8-NEXT:    v_mov_b32_e32 v2, s2
@@ -2810,9 +2844,9 @@ define amdgpu_ps <8 x float> @dyn_insertelement_v8f32_s_s_s_add_7(<8 x float> in
 ; GPRIDX-NEXT:    s_mov_b32 s5, s7
 ; GPRIDX-NEXT:    s_mov_b32 s6, s8
 ; GPRIDX-NEXT:    s_mov_b32 s7, s9
-; GPRIDX-NEXT:    s_mov_b32 m0, s11
+; GPRIDX-NEXT:    s_add_i32 m0, s11, 7
 ; GPRIDX-NEXT:    s_nop 0
-; GPRIDX-NEXT:    s_movreld_b32 s7, s10
+; GPRIDX-NEXT:    s_movreld_b32 s0, s10
 ; GPRIDX-NEXT:    v_mov_b32_e32 v0, s0
 ; GPRIDX-NEXT:    v_mov_b32_e32 v1, s1
 ; GPRIDX-NEXT:    v_mov_b32_e32 v2, s2
@@ -2825,16 +2859,16 @@ define amdgpu_ps <8 x float> @dyn_insertelement_v8f32_s_s_s_add_7(<8 x float> in
 ;
 ; GFX10-LABEL: dyn_insertelement_v8f32_s_s_s_add_7:
 ; GFX10:       ; %bb.0: ; %entry
-; GFX10-NEXT:    s_mov_b32 s1, s3
-; GFX10-NEXT:    s_mov_b32 s3, s5
-; GFX10-NEXT:    s_mov_b32 s5, s7
-; GFX10-NEXT:    s_mov_b32 s7, s9
-; GFX10-NEXT:    s_mov_b32 m0, s11
 ; GFX10-NEXT:    s_mov_b32 s0, s2
+; GFX10-NEXT:    s_add_i32 m0, s11, 7
+; GFX10-NEXT:    s_mov_b32 s1, s3
 ; GFX10-NEXT:    s_mov_b32 s2, s4
+; GFX10-NEXT:    s_mov_b32 s3, s5
 ; GFX10-NEXT:    s_mov_b32 s4, s6
+; GFX10-NEXT:    s_mov_b32 s5, s7
 ; GFX10-NEXT:    s_mov_b32 s6, s8
-; GFX10-NEXT:    s_movreld_b32 s7, s10
+; GFX10-NEXT:    s_mov_b32 s7, s9
+; GFX10-NEXT:    s_movreld_b32 s0, s10
 ; GFX10-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX10-NEXT:    v_mov_b32_e32 v1, s1
 ; GFX10-NEXT:    v_mov_b32_e32 v2, s2
@@ -2847,8 +2881,8 @@ define amdgpu_ps <8 x float> @dyn_insertelement_v8f32_s_s_s_add_7(<8 x float> in
 ;
 ; GFX11-LABEL: dyn_insertelement_v8f32_s_s_s_add_7:
 ; GFX11:       ; %bb.0: ; %entry
-; GFX11-NEXT:    s_mov_b32 m0, s9
-; GFX11-NEXT:    s_movreld_b32 s7, s8
+; GFX11-NEXT:    s_add_i32 m0, s9, 7
+; GFX11-NEXT:    s_movreld_b32 s0, s8
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX11-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
 ; GFX11-NEXT:    v_dual_mov_b32 v4, s4 :: v_dual_mov_b32 v5, s5
@@ -2866,8 +2900,8 @@ define amdgpu_ps <8 x float> @dyn_insertelement_v8f32_s_s_s_add_7(<8 x float> in
 ; GFX8-NEXT:    s_mov_b32 s5, s7
 ; GFX8-NEXT:    s_mov_b32 s6, s8
 ; GFX8-NEXT:    s_mov_b32 s7, s9
-; GFX8-NEXT:    s_mov_b32 m0, s11
-; GFX8-NEXT:    s_movreld_b32 s7, s10
+; GFX8-NEXT:    s_add_i32 m0, s11, 7
+; GFX8-NEXT:    s_movreld_b32 s0, s10
 ; GFX8-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX8-NEXT:    v_mov_b32_e32 v1, s1
 ; GFX8-NEXT:    v_mov_b32_e32 v2, s2
@@ -6432,7 +6466,10 @@ define amdgpu_ps <16 x i64> @dyn_insertelement_v16i64_s_v_s(<16 x i64> inreg %ve
 ; GPRIDX-NEXT:    v_mov_b32_e32 v2, s0
 ; GPRIDX-NEXT:    s_set_gpr_idx_on s33, gpr_idx(DST)
 ; GPRIDX-NEXT:    v_mov_b32_e32 v2, v0
-; GPRIDX-NEXT:    v_mov_b32_e32 v3, v1
+; GPRIDX-NEXT:    s_set_gpr_idx_off
+; GPRIDX-NEXT:    s_add_i32 s33, s33, 1
+; GPRIDX-NEXT:    s_set_gpr_idx_on s33, gpr_idx(DST)
+; GPRIDX-NEXT:    v_mov_b32_e32 v2, v1
 ; GPRIDX-NEXT:    s_set_gpr_idx_off
 ; GPRIDX-NEXT:    v_readfirstlane_b32 s0, v2
 ; GPRIDX-NEXT:    v_readfirstlane_b32 s1, v3
@@ -6503,7 +6540,6 @@ define amdgpu_ps <16 x i64> @dyn_insertelement_v16i64_s_v_s(<16 x i64> inreg %ve
 ; GFX10-NEXT:    s_mov_b32 s31, s33
 ; GFX10-NEXT:    s_mov_b32 s30, s32
 ; GFX10-NEXT:    v_mov_b32_e32 v2, s0
-; GFX10-NEXT:    s_lshl_b32 m0, s34, 1
 ; GFX10-NEXT:    v_mov_b32_e32 v33, s31
 ; GFX10-NEXT:    v_mov_b32_e32 v32, s30
 ; GFX10-NEXT:    v_mov_b32_e32 v31, s29
@@ -6535,8 +6571,12 @@ define amdgpu_ps <16 x i64> @dyn_insertelement_v16i64_s_v_s(<16 x i64> inreg %ve
 ; GFX10-NEXT:    v_mov_b32_e32 v5, s3
 ; GFX10-NEXT:    v_mov_b32_e32 v4, s2
 ; GFX10-NEXT:    v_mov_b32_e32 v3, s1
+; GFX10-NEXT:    s_lshl_b32 s0, s34, 1
+; GFX10-NEXT:    s_mov_b32 m0, s0
+; GFX10-NEXT:    s_add_i32 s0, s0, 1
 ; GFX10-NEXT:    v_movreld_b32_e32 v2, v0
-; GFX10-NEXT:    v_movreld_b32_e32 v3, v1
+; GFX10-NEXT:    s_mov_b32 m0, s0
+; GFX10-NEXT:    v_movreld_b32_e32 v2, v1
 ; GFX10-NEXT:    v_readfirstlane_b32 s0, v2
 ; GFX10-NEXT:    v_readfirstlane_b32 s1, v3
 ; GFX10-NEXT:    v_readfirstlane_b32 s2, v4
@@ -6574,7 +6614,6 @@ define amdgpu_ps <16 x i64> @dyn_insertelement_v16i64_s_v_s(<16 x i64> inreg %ve
 ; GFX11-LABEL: dyn_insertelement_v16i64_s_v_s:
 ; GFX11:       ; %bb.0: ; %entry
 ; GFX11-NEXT:    v_dual_mov_b32 v3, s1 :: v_dual_mov_b32 v2, s0
-; GFX11-NEXT:    s_lshl_b32 m0, s32, 1
 ; GFX11-NEXT:    v_dual_mov_b32 v33, s31 :: v_dual_mov_b32 v32, s30
 ; GFX11-NEXT:    v_dual_mov_b32 v31, s29 :: v_dual_mov_b32 v30, s28
 ; GFX11-NEXT:    v_dual_mov_b32 v29, s27 :: v_dual_mov_b32 v28, s26
@@ -6590,8 +6629,12 @@ define amdgpu_ps <16 x i64> @dyn_insertelement_v16i64_s_v_s(<16 x i64> inreg %ve
 ; GFX11-NEXT:    v_dual_mov_b32 v9, s7 :: v_dual_mov_b32 v8, s6
 ; GFX11-NEXT:    v_dual_mov_b32 v7, s5 :: v_dual_mov_b32 v6, s4
 ; GFX11-NEXT:    v_dual_mov_b32 v5, s3 :: v_dual_mov_b32 v4, s2
+; GFX11-NEXT:    s_lshl_b32 s0, s32, 1
+; GFX11-NEXT:    s_mov_b32 m0, s0
+; GFX11-NEXT:    s_add_i32 s0, s0, 1
 ; GFX11-NEXT:    v_movreld_b32_e32 v2, v0
-; GFX11-NEXT:    v_movreld_b32_e32 v3, v1
+; GFX11-NEXT:    s_mov_b32 m0, s0
+; GFX11-NEXT:    v_movreld_b32_e32 v2, v1
 ; GFX11-NEXT:    v_readfirstlane_b32 s0, v2
 ; GFX11-NEXT:    v_readfirstlane_b32 s1, v3
 ; GFX11-NEXT:    v_readfirstlane_b32 s2, v4
@@ -6661,7 +6704,7 @@ define amdgpu_ps <16 x i64> @dyn_insertelement_v16i64_s_v_s(<16 x i64> inreg %ve
 ; GFX8-NEXT:    s_mov_b32 s29, s31
 ; GFX8-NEXT:    s_mov_b32 s31, s33
 ; GFX8-NEXT:    s_mov_b32 s30, s32
-; GFX8-NEXT:    s_lshl_b32 m0, s34, 1
+; GFX8-NEXT:    s_lshl_b32 s33, s34, 1
 ; GFX8-NEXT:    v_mov_b32_e32 v33, s31
 ; GFX8-NEXT:    v_mov_b32_e32 v32, s30
 ; GFX8-NEXT:    v_mov_b32_e32 v31, s29
@@ -6694,8 +6737,11 @@ define amdgpu_ps <16 x i64> @dyn_insertelement_v16i64_s_v_s(<16 x i64> inreg %ve
 ; GFX8-NEXT:    v_mov_b32_e32 v4, s2
 ; GFX8-NEXT:    v_mov_b32_e32 v3, s1
 ; GFX8-NEXT:    v_mov_b32_e32 v2, s0
+; GFX8-NEXT:    s_mov_b32 m0, s33
+; GFX8-NEXT:    s_add_i32 s33, s33, 1
 ; GFX8-NEXT:    v_movreld_b32_e32 v2, v0
-; GFX8-NEXT:    v_movreld_b32_e32 v3, v1
+; GFX8-NEXT:    s_mov_b32 m0, s33
+; GFX8-NEXT:    v_movreld_b32_e32 v2, v1
 ; GFX8-NEXT:    v_readfirstlane_b32 s0, v2
 ; GFX8-NEXT:    v_readfirstlane_b32 s1, v3
 ; GFX8-NEXT:    v_readfirstlane_b32 s2, v4
@@ -6806,7 +6852,10 @@ define amdgpu_ps <16 x double> @dyn_insertelement_v16f64_s_v_s(<16 x double> inr
 ; GPRIDX-NEXT:    v_mov_b32_e32 v31, s31
 ; GPRIDX-NEXT:    s_set_gpr_idx_on s33, gpr_idx(DST)
 ; GPRIDX-NEXT:    v_mov_b32_e32 v0, v32
-; GPRIDX-NEXT:    v_mov_b32_e32 v1, v33
+; GPRIDX-NEXT:    s_set_gpr_idx_off
+; GPRIDX-NEXT:    s_add_i32 s33, s33, 1
+; GPRIDX-NEXT:    s_set_gpr_idx_on s33, gpr_idx(DST)
+; GPRIDX-NEXT:    v_mov_b32_e32 v0, v33
 ; GPRIDX-NEXT:    s_set_gpr_idx_off
 ; GPRIDX-NEXT:    ; return to shader part epilog
 ;
@@ -6847,7 +6896,6 @@ define amdgpu_ps <16 x double> @dyn_insertelement_v16f64_s_v_s(<16 x double> inr
 ; GFX10-NEXT:    v_mov_b32_e32 v32, v0
 ; GFX10-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX10-NEXT:    v_mov_b32_e32 v33, v1
-; GFX10-NEXT:    s_lshl_b32 m0, s34, 1
 ; GFX10-NEXT:    v_mov_b32_e32 v1, s1
 ; GFX10-NEXT:    v_mov_b32_e32 v2, s2
 ; GFX10-NEXT:    v_mov_b32_e32 v3, s3
@@ -6879,15 +6927,18 @@ define amdgpu_ps <16 x double> @dyn_insertelement_v16f64_s_v_s(<16 x double> inr
 ; GFX10-NEXT:    v_mov_b32_e32 v29, s29
 ; GFX10-NEXT:    v_mov_b32_e32 v30, s30
 ; GFX10-NEXT:    v_mov_b32_e32 v31, s31
+; GFX10-NEXT:    s_lshl_b32 s0, s34, 1
+; GFX10-NEXT:    s_mov_b32 m0, s0
+; GFX10-NEXT:    s_add_i32 s0, s0, 1
 ; GFX10-NEXT:    v_movreld_b32_e32 v0, v32
-; GFX10-NEXT:    v_movreld_b32_e32 v1, v33
+; GFX10-NEXT:    s_mov_b32 m0, s0
+; GFX10-NEXT:    v_movreld_b32_e32 v0, v33
 ; GFX10-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-LABEL: dyn_insertelement_v16f64_s_v_s:
 ; GFX11:       ; %bb.0: ; %entry
 ; GFX11-NEXT:    v_dual_mov_b32 v32, v0 :: v_dual_mov_b32 v33, v1
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX11-NEXT:    s_lshl_b32 m0, s32, 1
 ; GFX11-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
 ; GFX11-NEXT:    v_dual_mov_b32 v4, s4 :: v_dual_mov_b32 v5, s5
 ; GFX11-NEXT:    v_dual_mov_b32 v6, s6 :: v_dual_mov_b32 v7, s7
@@ -6903,8 +6954,12 @@ define amdgpu_ps <16 x double> @dyn_insertelement_v16f64_s_v_s(<16 x double> inr
 ; GFX11-NEXT:    v_dual_mov_b32 v26, s26 :: v_dual_mov_b32 v27, s27
 ; GFX11-NEXT:    v_dual_mov_b32 v28, s28 :: v_dual_mov_b32 v29, s29
 ; GFX11-NEXT:    v_dual_mov_b32 v30, s30 :: v_dual_mov_b32 v31, s31
+; GFX11-NEXT:    s_lshl_b32 s0, s32, 1
+; GFX11-NEXT:    s_mov_b32 m0, s0
+; GFX11-NEXT:    s_add_i32 s0, s0, 1
 ; GFX11-NEXT:    v_movreld_b32_e32 v0, v32
-; GFX11-NEXT:    v_movreld_b32_e32 v1, v33
+; GFX11-NEXT:    s_mov_b32 m0, s0
+; GFX11-NEXT:    v_movreld_b32_e32 v0, v33
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
@@ -6942,9 +6997,9 @@ define amdgpu_ps <16 x double> @dyn_insertelement_v16f64_s_v_s(<16 x double> inr
 ; GFX8-NEXT:    s_mov_b32 s29, s31
 ; GFX8-NEXT:    s_mov_b32 s31, s33
 ; GFX8-NEXT:    s_mov_b32 s30, s32
+; GFX8-NEXT:    s_lshl_b32 s33, s34, 1
 ; GFX8-NEXT:    v_mov_b32_e32 v32, v0
 ; GFX8-NEXT:    v_mov_b32_e32 v33, v1
-; GFX8-NEXT:    s_lshl_b32 m0, s34, 1
 ; GFX8-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX8-NEXT:    v_mov_b32_e32 v1, s1
 ; GFX8-NEXT:    v_mov_b32_e32 v2, s2
@@ -6977,8 +7032,11 @@ define amdgpu_ps <16 x double> @dyn_insertelement_v16f64_s_v_s(<16 x double> inr
 ; GFX8-NEXT:    v_mov_b32_e32 v29, s29
 ; GFX8-NEXT:    v_mov_b32_e32 v30, s30
 ; GFX8-NEXT:    v_mov_b32_e32 v31, s31
+; GFX8-NEXT:    s_mov_b32 m0, s33
+; GFX8-NEXT:    s_add_i32 s33, s33, 1
 ; GFX8-NEXT:    v_movreld_b32_e32 v0, v32
-; GFX8-NEXT:    v_movreld_b32_e32 v1, v33
+; GFX8-NEXT:    s_mov_b32 m0, s33
+; GFX8-NEXT:    v_movreld_b32_e32 v0, v33
 ; GFX8-NEXT:    ; return to shader part epilog
 entry:
   %insert = insertelement <16 x double> %vec, double %val, i32 %idx
@@ -7538,9 +7596,12 @@ define amdgpu_ps <7 x double> @dyn_insertelement_v7f64_s_v_s(<7 x double> inreg 
 ; GPRIDX-NEXT:    v_mov_b32_e32 v14, s14
 ; GPRIDX-NEXT:    v_mov_b32_e32 v15, s15
 ; GPRIDX-NEXT:    s_lshl_b32 s0, s16, 1
+; GPRIDX-NEXT:    s_add_i32 s1, s0, 1
 ; GPRIDX-NEXT:    s_set_gpr_idx_on s0, gpr_idx(DST)
 ; GPRIDX-NEXT:    v_mov_b32_e32 v0, v16
-; GPRIDX-NEXT:    v_mov_b32_e32 v1, v17
+; GPRIDX-NEXT:    s_set_gpr_idx_off
+; GPRIDX-NEXT:    s_set_gpr_idx_on s1, gpr_idx(DST)
+; GPRIDX-NEXT:    v_mov_b32_e32 v0, v17
 ; GPRIDX-NEXT:    s_set_gpr_idx_off
 ; GPRIDX-NEXT:    ; return to shader part epilog
 ;
@@ -7563,7 +7624,6 @@ define amdgpu_ps <7 x double> @dyn_insertelement_v7f64_s_v_s(<7 x double> inreg 
 ; GFX10-NEXT:    v_mov_b32_e32 v16, v0
 ; GFX10-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX10-NEXT:    v_mov_b32_e32 v17, v1
-; GFX10-NEXT:    s_lshl_b32 m0, s16, 1
 ; GFX10-NEXT:    v_mov_b32_e32 v1, s1
 ; GFX10-NEXT:    v_mov_b32_e32 v2, s2
 ; GFX10-NEXT:    v_mov_b32_e32 v3, s3
@@ -7579,15 +7639,18 @@ define amdgpu_ps <7 x double> @dyn_insertelement_v7f64_s_v_s(<7 x double> inreg 
 ; GFX10-NEXT:    v_mov_b32_e32 v13, s13
 ; GFX10-NEXT:    v_mov_b32_e32 v14, s14
 ; GFX10-NEXT:    v_mov_b32_e32 v15, s15
+; GFX10-NEXT:    s_lshl_b32 s0, s16, 1
+; GFX10-NEXT:    s_mov_b32 m0, s0
+; GFX10-NEXT:    s_add_i32 s0, s0, 1
 ; GFX10-NEXT:    v_movreld_b32_e32 v0, v16
-; GFX10-NEXT:    v_movreld_b32_e32 v1, v17
+; GFX10-NEXT:    s_mov_b32 m0, s0
+; GFX10-NEXT:    v_movreld_b32_e32 v0, v17
 ; GFX10-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-LABEL: dyn_insertelement_v7f64_s_v_s:
 ; GFX11:       ; %bb.0: ; %entry
 ; GFX11-NEXT:    v_dual_mov_b32 v16, v0 :: v_dual_mov_b32 v17, v1
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX11-NEXT:    s_lshl_b32 m0, s14, 1
 ; GFX11-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
 ; GFX11-NEXT:    v_dual_mov_b32 v4, s4 :: v_dual_mov_b32 v5, s5
 ; GFX11-NEXT:    v_dual_mov_b32 v6, s6 :: v_dual_mov_b32 v7, s7
@@ -7595,8 +7658,12 @@ define amdgpu_ps <7 x double> @dyn_insertelement_v7f64_s_v_s(<7 x double> inreg 
 ; GFX11-NEXT:    v_dual_mov_b32 v10, s10 :: v_dual_mov_b32 v11, s11
 ; GFX11-NEXT:    v_dual_mov_b32 v12, s12 :: v_dual_mov_b32 v13, s13
 ; GFX11-NEXT:    v_dual_mov_b32 v14, s14 :: v_dual_mov_b32 v15, s15
+; GFX11-NEXT:    s_lshl_b32 s0, s14, 1
+; GFX11-NEXT:    s_mov_b32 m0, s0
+; GFX11-NEXT:    s_add_i32 s0, s0, 1
 ; GFX11-NEXT:    v_movreld_b32_e32 v0, v16
-; GFX11-NEXT:    v_movreld_b32_e32 v1, v17
+; GFX11-NEXT:    s_mov_b32 m0, s0
+; GFX11-NEXT:    v_movreld_b32_e32 v0, v17
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
@@ -7634,9 +7701,12 @@ define amdgpu_ps <7 x double> @dyn_insertelement_v7f64_s_v_s(<7 x double> inreg 
 ; GFX8-NEXT:    v_mov_b32_e32 v13, s13
 ; GFX8-NEXT:    v_mov_b32_e32 v14, s14
 ; GFX8-NEXT:    v_mov_b32_e32 v15, s15
-; GFX8-NEXT:    s_lshl_b32 m0, s16, 1
+; GFX8-NEXT:    s_lshl_b32 s0, s16, 1
+; GFX8-NEXT:    s_add_i32 s1, s0, 1
+; GFX8-NEXT:    s_mov_b32 m0, s0
 ; GFX8-NEXT:    v_movreld_b32_e32 v0, v16
-; GFX8-NEXT:    v_movreld_b32_e32 v1, v17
+; GFX8-NEXT:    s_mov_b32 m0, s1
+; GFX8-NEXT:    v_movreld_b32_e32 v0, v17
 ; GFX8-NEXT:    ; return to shader part epilog
 entry:
   %insert = insertelement <7 x double> %vec, double %val, i32 %idx
@@ -7858,35 +7928,47 @@ define amdgpu_ps <7 x double> @dyn_insertelement_v7f64_v_v_s(<7 x double> %vec, 
 ; GPRIDX:       ; %bb.0: ; %entry
 ; GPRIDX-NEXT:    s_lshl_b32 s0, s2, 1
 ; GPRIDX-NEXT:    v_mov_b32_e32 v16, v15
+; GPRIDX-NEXT:    s_add_i32 s1, s0, 1
 ; GPRIDX-NEXT:    s_set_gpr_idx_on s0, gpr_idx(DST)
 ; GPRIDX-NEXT:    v_mov_b32_e32 v0, v14
-; GPRIDX-NEXT:    v_mov_b32_e32 v1, v16
+; GPRIDX-NEXT:    s_set_gpr_idx_off
+; GPRIDX-NEXT:    s_set_gpr_idx_on s1, gpr_idx(DST)
+; GPRIDX-NEXT:    v_mov_b32_e32 v0, v16
 ; GPRIDX-NEXT:    s_set_gpr_idx_off
 ; GPRIDX-NEXT:    ; return to shader part epilog
 ;
 ; GFX10-LABEL: dyn_insertelement_v7f64_v_v_s:
 ; GFX10:       ; %bb.0: ; %entry
+; GFX10-NEXT:    s_lshl_b32 s0, s2, 1
 ; GFX10-NEXT:    v_mov_b32_e32 v16, v15
-; GFX10-NEXT:    s_lshl_b32 m0, s2, 1
+; GFX10-NEXT:    s_mov_b32 m0, s0
+; GFX10-NEXT:    s_add_i32 s0, s0, 1
 ; GFX10-NEXT:    v_movreld_b32_e32 v0, v14
-; GFX10-NEXT:    v_movreld_b32_e32 v1, v16
+; GFX10-NEXT:    s_mov_b32 m0, s0
+; GFX10-NEXT:    v_movreld_b32_e32 v0, v16
 ; GFX10-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-LABEL: dyn_insertelement_v7f64_v_v_s:
 ; GFX11:       ; %bb.0: ; %entry
+; GFX11-NEXT:    s_lshl_b32 s0, s0, 1
 ; GFX11-NEXT:    v_mov_b32_e32 v16, v15
-; GFX11-NEXT:    s_lshl_b32 m0, s0, 1
+; GFX11-NEXT:    s_mov_b32 m0, s0
+; GFX11-NEXT:    s_add_i32 s0, s0, 1
 ; GFX11-NEXT:    v_movreld_b32_e32 v0, v14
-; GFX11-NEXT:    v_movreld_b32_e32 v1, v16
+; GFX11-NEXT:    s_mov_b32 m0, s0
+; GFX11-NEXT:    v_movreld_b32_e32 v0, v16
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX8-LABEL: dyn_insertelement_v7f64_v_v_s:
 ; GFX8:       ; %bb.0: ; %entry
-; GFX8-NEXT:    s_lshl_b32 m0, s2, 1
+; GFX8-NEXT:    s_lshl_b32 s0, s2, 1
+; GFX8-NEXT:    s_mov_b32 m0, s0
+; GFX8-NEXT:    s_add_i32 s0, s0, 1
 ; GFX8-NEXT:    v_mov_b32_e32 v16, v15
 ; GFX8-NEXT:    v_movreld_b32_e32 v0, v14
-; GFX8-NEXT:    v_movreld_b32_e32 v1, v16
+; GFX8-NEXT:    s_mov_b32 m0, s0
+; GFX8-NEXT:    v_movreld_b32_e32 v0, v16
 ; GFX8-NEXT:    ; return to shader part epilog
 entry:
   %insert = insertelement <7 x double> %vec, double %val, i32 %idx
@@ -8119,9 +8201,12 @@ define amdgpu_ps <5 x double> @dyn_insertelement_v5f64_s_v_s(<5 x double> inreg 
 ; GPRIDX-NEXT:    v_mov_b32_e32 v8, s8
 ; GPRIDX-NEXT:    v_mov_b32_e32 v9, s9
 ; GPRIDX-NEXT:    s_lshl_b32 s0, s12, 1
+; GPRIDX-NEXT:    s_add_i32 s1, s0, 1
 ; GPRIDX-NEXT:    s_set_gpr_idx_on s0, gpr_idx(DST)
 ; GPRIDX-NEXT:    v_mov_b32_e32 v0, v10
-; GPRIDX-NEXT:    v_mov_b32_e32 v1, v11
+; GPRIDX-NEXT:    s_set_gpr_idx_off
+; GPRIDX-NEXT:    s_set_gpr_idx_on s1, gpr_idx(DST)
+; GPRIDX-NEXT:    v_mov_b32_e32 v0, v11
 ; GPRIDX-NEXT:    s_set_gpr_idx_off
 ; GPRIDX-NEXT:    ; return to shader part epilog
 ;
@@ -8140,7 +8225,6 @@ define amdgpu_ps <5 x double> @dyn_insertelement_v5f64_s_v_s(<5 x double> inreg 
 ; GFX10-NEXT:    v_mov_b32_e32 v10, v0
 ; GFX10-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX10-NEXT:    v_mov_b32_e32 v11, v1
-; GFX10-NEXT:    s_lshl_b32 m0, s12, 1
 ; GFX10-NEXT:    v_mov_b32_e32 v1, s1
 ; GFX10-NEXT:    v_mov_b32_e32 v2, s2
 ; GFX10-NEXT:    v_mov_b32_e32 v3, s3
@@ -8150,21 +8234,28 @@ define amdgpu_ps <5 x double> @dyn_insertelement_v5f64_s_v_s(<5 x double> inreg 
 ; GFX10-NEXT:    v_mov_b32_e32 v7, s7
 ; GFX10-NEXT:    v_mov_b32_e32 v8, s8
 ; GFX10-NEXT:    v_mov_b32_e32 v9, s9
+; GFX10-NEXT:    s_lshl_b32 s0, s12, 1
+; GFX10-NEXT:    s_mov_b32 m0, s0
+; GFX10-NEXT:    s_add_i32 s0, s0, 1
 ; GFX10-NEXT:    v_movreld_b32_e32 v0, v10
-; GFX10-NEXT:    v_movreld_b32_e32 v1, v11
+; GFX10-NEXT:    s_mov_b32 m0, s0
+; GFX10-NEXT:    v_movreld_b32_e32 v0, v11
 ; GFX10-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-LABEL: dyn_insertelement_v5f64_s_v_s:
 ; GFX11:       ; %bb.0: ; %entry
 ; GFX11-NEXT:    v_dual_mov_b32 v10, v0 :: v_dual_mov_b32 v11, v1
 ; GFX11-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX11-NEXT:    s_lshl_b32 m0, s10, 1
 ; GFX11-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
 ; GFX11-NEXT:    v_dual_mov_b32 v4, s4 :: v_dual_mov_b32 v5, s5
 ; GFX11-NEXT:    v_dual_mov_b32 v6, s6 :: v_dual_mov_b32 v7, s7
 ; GFX11-NEXT:    v_dual_mov_b32 v8, s8 :: v_dual_mov_b32 v9, s9
+; GFX11-NEXT:    s_lshl_b32 s0, s10, 1
+; GFX11-NEXT:    s_mov_b32 m0, s0
+; GFX11-NEXT:    s_add_i32 s0, s0, 1
 ; GFX11-NEXT:    v_movreld_b32_e32 v0, v10
-; GFX11-NEXT:    v_movreld_b32_e32 v1, v11
+; GFX11-NEXT:    s_mov_b32 m0, s0
+; GFX11-NEXT:    v_movreld_b32_e32 v0, v11
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
@@ -8192,9 +8283,12 @@ define amdgpu_ps <5 x double> @dyn_insertelement_v5f64_s_v_s(<5 x double> inreg 
 ; GFX8-NEXT:    v_mov_b32_e32 v7, s7
 ; GFX8-NEXT:    v_mov_b32_e32 v8, s8
 ; GFX8-NEXT:    v_mov_b32_e32 v9, s9
-; GFX8-NEXT:    s_lshl_b32 m0, s12, 1
+; GFX8-NEXT:    s_lshl_b32 s0, s12, 1
+; GFX8-NEXT:    s_add_i32 s1, s0, 1
+; GFX8-NEXT:    s_mov_b32 m0, s0
 ; GFX8-NEXT:    v_movreld_b32_e32 v0, v10
-; GFX8-NEXT:    v_movreld_b32_e32 v1, v11
+; GFX8-NEXT:    s_mov_b32 m0, s1
+; GFX8-NEXT:    v_movreld_b32_e32 v0, v11
 ; GFX8-NEXT:    ; return to shader part epilog
 entry:
   %insert = insertelement <5 x double> %vec, double %val, i32 %idx
@@ -8362,32 +8456,44 @@ define amdgpu_ps <5 x double> @dyn_insertelement_v5f64_v_v_s(<5 x double> %vec, 
 ; GPRIDX-LABEL: dyn_insertelement_v5f64_v_v_s:
 ; GPRIDX:       ; %bb.0: ; %entry
 ; GPRIDX-NEXT:    s_lshl_b32 s0, s2, 1
+; GPRIDX-NEXT:    s_add_i32 s1, s0, 1
 ; GPRIDX-NEXT:    s_set_gpr_idx_on s0, gpr_idx(DST)
 ; GPRIDX-NEXT:    v_mov_b32_e32 v0, v10
-; GPRIDX-NEXT:    v_mov_b32_e32 v1, v11
+; GPRIDX-NEXT:    s_set_gpr_idx_off
+; GPRIDX-NEXT:    s_set_gpr_idx_on s1, gpr_idx(DST)
+; GPRIDX-NEXT:    v_mov_b32_e32 v0, v11
 ; GPRIDX-NEXT:    s_set_gpr_idx_off
 ; GPRIDX-NEXT:    ; return to shader part epilog
 ;
 ; GFX10-LABEL: dyn_insertelement_v5f64_v_v_s:
 ; GFX10:       ; %bb.0: ; %entry
-; GFX10-NEXT:    s_lshl_b32 m0, s2, 1
+; GFX10-NEXT:    s_lshl_b32 s0, s2, 1
+; GFX10-NEXT:    s_mov_b32 m0, s0
+; GFX10-NEXT:    s_add_i32 s0, s0, 1
 ; GFX10-NEXT:    v_movreld_b32_e32 v0, v10
-; GFX10-NEXT:    v_movreld_b32_e32 v1, v11
+; GFX10-NEXT:    s_mov_b32 m0, s0
+; GFX10-NEXT:    v_movreld_b32_e32 v0, v11
 ; GFX10-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-LABEL: dyn_insertelement_v5f64_v_v_s:
 ; GFX11:       ; %bb.0: ; %entry
-; GFX11-NEXT:    s_lshl_b32 m0, s0, 1
+; GFX11-NEXT:    s_lshl_b32 s0, s0, 1
+; GFX11-NEXT:    s_mov_b32 m0, s0
+; GFX11-NEXT:    s_add_i32 s0, s0, 1
 ; GFX11-NEXT:    v_movreld_b32_e32 v0, v10
-; GFX11-NEXT:    v_movreld_b32_e32 v1, v11
+; GFX11-NEXT:    s_mov_b32 m0, s0
+; GFX11-NEXT:    v_movreld_b32_e32 v0, v11
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX8-LABEL: dyn_insertelement_v5f64_v_v_s:
 ; GFX8:       ; %bb.0: ; %entry
-; GFX8-NEXT:    s_lshl_b32 m0, s2, 1
+; GFX8-NEXT:    s_lshl_b32 s0, s2, 1
+; GFX8-NEXT:    s_mov_b32 m0, s0
+; GFX8-NEXT:    s_add_i32 s0, s0, 1
 ; GFX8-NEXT:    v_movreld_b32_e32 v0, v10
-; GFX8-NEXT:    v_movreld_b32_e32 v1, v11
+; GFX8-NEXT:    s_mov_b32 m0, s0
+; GFX8-NEXT:    v_movreld_b32_e32 v0, v11
 ; GFX8-NEXT:    ; return to shader part epilog
 entry:
   %insert = insertelement <5 x double> %vec, double %val, i32 %idx
