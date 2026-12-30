@@ -2087,11 +2087,6 @@ static bool isPtrKnownNeverNull(const Value *V, const DataLayout &DL,
       Load && Load->hasMetadata(LLVMContext::MD_nonnull))
     return true;
 
-  // getUnderlyingObject may have looked through another addrspacecast, although
-  // the optimizable situations most likely folded out by now.
-  if (AS != cast<PointerType>(V->getType())->getAddressSpace())
-    return false;
-
   // TODO: Calls that return nonnull?
 
   // For all other things, use KnownBits.
@@ -2107,6 +2102,41 @@ static bool isPtrKnownNeverNull(const Value *V, const DataLayout &DL,
   assert((NullVal == 0 || NullVal == -1) &&
          "don't know how to check for this null value!");
   return NullVal ? !SrcPtrKB.getMaxValue().isAllOnes() : SrcPtrKB.isNonZero();
+}
+
+/// \return true if \p Ptr cannot be the null value of \p AS. Looks through
+/// phis, selects and inbounds GEPs; only inbounds GEPs preserve non-nullness
+/// of their base, since an arbitrary offset can reach the null value.
+static bool isPtrValueKnownNeverNull(const Value *Ptr, const DataLayout &DL,
+                                     const AMDGPUTargetMachine &TM,
+                                     unsigned AS) {
+  constexpr unsigned MaxLookup = 16;
+  SmallVector<const Value *, 4> WorkList = {Ptr};
+  SmallPtrSet<const Value *, 8> Visited;
+  while (!WorkList.empty()) {
+    const Value *V = WorkList.pop_back_val();
+    if (!Visited.insert(V).second)
+      continue;
+    if (Visited.size() > MaxLookup)
+      return false;
+
+    if (const auto *GEP = dyn_cast<GEPOperator>(V); GEP && GEP->isInBounds()) {
+      WorkList.push_back(GEP->getPointerOperand());
+      continue;
+    }
+    if (const auto *PN = dyn_cast<PHINode>(V)) {
+      append_range(WorkList, PN->incoming_values());
+      continue;
+    }
+    if (const auto *SI = dyn_cast<SelectInst>(V)) {
+      WorkList.push_back(SI->getTrueValue());
+      WorkList.push_back(SI->getFalseValue());
+      continue;
+    }
+    if (!isPtrKnownNeverNull(V, DL, TM, AS))
+      return false;
+  }
+  return true;
 }
 
 bool AMDGPUCodeGenPrepareImpl::visitAddrSpaceCastInst(AddrSpaceCastInst &I) {
@@ -2140,11 +2170,7 @@ bool AMDGPUCodeGenPrepareImpl::visitAddrSpaceCastInst(AddrSpaceCastInst &I) {
   if (!CanLower)
     return false;
 
-  SmallVector<const Value *, 4> WorkList;
-  getUnderlyingObjects(I.getOperand(0), WorkList);
-  if (!all_of(WorkList, [&](const Value *V) {
-        return isPtrKnownNeverNull(V, DL, TM, SrcAS);
-      }))
+  if (!isPtrValueKnownNeverNull(I.getOperand(0), DL, TM, SrcAS))
     return false;
 
   I.setNonNull();
