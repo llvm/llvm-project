@@ -3204,8 +3204,10 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
     if (DemandedElts.isZero())
       break;
 
-    simplifyAndSetOp(&II, 0, DemandedElts, UndefElts);
-    simplifyAndSetOp(&II, 1, DemandedElts, UndefElts2);
+    simplifyAndSetOp(&II, 0, DemandedElts, UndefElts,
+                     /*AllowMultipleUsers=*/false);
+    simplifyAndSetOp(&II, 1, DemandedElts, UndefElts2,
+                     /*AllowMultipleUsers=*/false);
 
     // Do not use sign-based folds if a demanded sign element is undef.
     if (!(DemandedElts & UndefElts2).isZero())
