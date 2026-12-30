@@ -867,3 +867,227 @@ entry:
   store i32 %result, ptr addrspace(1) %out
   ret void
 }
+
+define i32 @divergent_vec_i16_uniform_hi(i16 %a, i16 inreg %b) {
+; GCN-LABEL: divergent_vec_i16_uniform_hi:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GCN-NEXT:    s_lshl_b32 s4, s16, 16
+; GCN-NEXT:    v_and_b32_e32 v0, 0xffff, v0
+; GCN-NEXT:    v_or_b32_e32 v0, s4, v0
+; GCN-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-LABEL: divergent_vec_i16_uniform_hi:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    v_mov_b32_e32 v1, 0x5040100
+; GFX9-NEXT:    v_perm_b32 v0, s16, v0, v1
+; GFX9-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX906-LABEL: divergent_vec_i16_uniform_hi:
+; GFX906:       ; %bb.0:
+; GFX906-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX906-NEXT:    v_mov_b32_e32 v1, 0x5040100
+; GFX906-NEXT:    v_perm_b32 v0, s16, v0, v1
+; GFX906-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-TRUE16-LABEL: divergent_vec_i16_uniform_hi:
+; GFX11-TRUE16:       ; %bb.0:
+; GFX11-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-TRUE16-NEXT:    v_perm_b32 v1, s0, v0, 0x5040100
+; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-TRUE16-NEXT:    v_mov_b32_e32 v0, v1
+; GFX11-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-FAKE16-LABEL: divergent_vec_i16_uniform_hi:
+; GFX11-FAKE16:       ; %bb.0:
+; GFX11-FAKE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-FAKE16-NEXT:    v_perm_b32 v0, s0, v0, 0x5040100
+; GFX11-FAKE16-NEXT:    s_setpc_b64 s[30:31]
+  %ins.0 = insertelement <2 x i16> poison, i16 %a, i32 0
+  %ins.1 = insertelement <2 x i16> %ins.0, i16 %b, i32 1
+  %cast = bitcast <2 x i16> %ins.1 to i32
+  ret i32 %cast
+}
+
+define i32 @divergent_vec_i16_uniform_lo(i16 inreg %a, i16 %b) {
+; GCN-LABEL: divergent_vec_i16_uniform_lo:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GCN-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
+; GCN-NEXT:    s_and_b32 s4, s16, 0xffff
+; GCN-NEXT:    v_or_b32_e32 v0, s4, v0
+; GCN-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-LABEL: divergent_vec_i16_uniform_lo:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    v_mov_b32_e32 v1, 0x5040100
+; GFX9-NEXT:    v_perm_b32 v0, v0, s16, v1
+; GFX9-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX906-LABEL: divergent_vec_i16_uniform_lo:
+; GFX906:       ; %bb.0:
+; GFX906-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX906-NEXT:    v_mov_b32_e32 v1, 0x5040100
+; GFX906-NEXT:    v_perm_b32 v0, v0, s16, v1
+; GFX906-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-TRUE16-LABEL: divergent_vec_i16_uniform_lo:
+; GFX11-TRUE16:       ; %bb.0:
+; GFX11-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-TRUE16-NEXT:    v_perm_b32 v1, v0, s0, 0x5040100
+; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-TRUE16-NEXT:    v_mov_b32_e32 v0, v1
+; GFX11-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-FAKE16-LABEL: divergent_vec_i16_uniform_lo:
+; GFX11-FAKE16:       ; %bb.0:
+; GFX11-FAKE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-FAKE16-NEXT:    v_perm_b32 v0, v0, s0, 0x5040100
+; GFX11-FAKE16-NEXT:    s_setpc_b64 s[30:31]
+  %ins.0 = insertelement <2 x i16> poison, i16 %a, i32 0
+  %ins.1 = insertelement <2 x i16> %ins.0, i16 %b, i32 1
+  %cast = bitcast <2 x i16> %ins.1 to i32
+  ret i32 %cast
+}
+
+define float @divergent_vec_f16_const_hi(half %a) {
+; GCN-LABEL: divergent_vec_f16_const_hi:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GCN-NEXT:    v_and_b32_e32 v0, 0xffff, v0
+; GCN-NEXT:    v_or_b32_e32 v0, 0x42000000, v0
+; GCN-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-LABEL: divergent_vec_f16_const_hi:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    s_movk_i32 s4, 0x4200
+; GFX9-NEXT:    v_mov_b32_e32 v1, 0x5040100
+; GFX9-NEXT:    v_perm_b32 v0, s4, v0, v1
+; GFX9-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX906-LABEL: divergent_vec_f16_const_hi:
+; GFX906:       ; %bb.0:
+; GFX906-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX906-NEXT:    s_movk_i32 s4, 0x4200
+; GFX906-NEXT:    v_mov_b32_e32 v1, 0x5040100
+; GFX906-NEXT:    v_perm_b32 v0, s4, v0, v1
+; GFX906-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-TRUE16-LABEL: divergent_vec_f16_const_hi:
+; GFX11-TRUE16:       ; %bb.0:
+; GFX11-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-TRUE16-NEXT:    v_mov_b16_e32 v1.h, 0x4200
+; GFX11-TRUE16-NEXT:    v_mov_b16_e32 v1.l, v0.l
+; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX11-TRUE16-NEXT:    v_mov_b32_e32 v0, v1
+; GFX11-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-FAKE16-LABEL: divergent_vec_f16_const_hi:
+; GFX11-FAKE16:       ; %bb.0:
+; GFX11-FAKE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-FAKE16-NEXT:    s_movk_i32 s0, 0x4200
+; GFX11-FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX11-FAKE16-NEXT:    v_perm_b32 v0, s0, v0, 0x5040100
+; GFX11-FAKE16-NEXT:    s_setpc_b64 s[30:31]
+  %ins.0 = insertelement <2 x half> poison, half %a, i32 0
+  %ins.1 = insertelement <2 x half> %ins.0, half 3.0, i32 1
+  %cast = bitcast <2 x half> %ins.1 to float
+  ret float %cast
+}
+
+define float @divergent_vec_f16_freeze_poison_hi(half %a) {
+; GCN-LABEL: divergent_vec_f16_freeze_poison_hi:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GCN-NEXT:    v_cvt_f16_f32_e32 v1, 0
+; GCN-NEXT:    v_and_b32_e32 v0, 0xffff, v0
+; GCN-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
+; GCN-NEXT:    v_or_b32_e32 v0, v0, v1
+; GCN-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-LABEL: divergent_vec_f16_freeze_poison_hi:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    v_mov_b32_e32 v1, 0x5040100
+; GFX9-NEXT:    v_perm_b32 v0, s4, v0, v1
+; GFX9-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX906-LABEL: divergent_vec_f16_freeze_poison_hi:
+; GFX906:       ; %bb.0:
+; GFX906-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX906-NEXT:    v_mov_b32_e32 v1, 0x5040100
+; GFX906-NEXT:    v_perm_b32 v0, s4, v0, v1
+; GFX906-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-TRUE16-LABEL: divergent_vec_f16_freeze_poison_hi:
+; GFX11-TRUE16:       ; %bb.0:
+; GFX11-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-FAKE16-LABEL: divergent_vec_f16_freeze_poison_hi:
+; GFX11-FAKE16:       ; %bb.0:
+; GFX11-FAKE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-FAKE16-NEXT:    v_perm_b32 v0, s0, v0, 0x5040100
+; GFX11-FAKE16-NEXT:    s_setpc_b64 s[30:31]
+  %b = freeze half poison
+  %ins.0 = insertelement <2 x half> poison, half %a, i32 0
+  %ins.1 = insertelement <2 x half> %ins.0, half %b, i32 1
+  %cast = bitcast <2 x half> %ins.1 to float
+  ret float %cast
+}
+
+; The uniform sqrt is computed by a VALU instruction, so its result is already
+; in a VGPR.
+define float @divergent_vec_f16_uniform_valu_hi(half %a, half inreg %b) {
+; GCN-LABEL: divergent_vec_f16_uniform_valu_hi:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GCN-NEXT:    v_cvt_f32_f16_e32 v1, s16
+; GCN-NEXT:    v_and_b32_e32 v0, 0xffff, v0
+; GCN-NEXT:    v_sqrt_f32_e32 v1, v1
+; GCN-NEXT:    v_cvt_f16_f32_e32 v1, v1
+; GCN-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
+; GCN-NEXT:    v_or_b32_e32 v0, v0, v1
+; GCN-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX9-LABEL: divergent_vec_f16_uniform_valu_hi:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX9-NEXT:    v_sqrt_f16_e32 v1, s16
+; GFX9-NEXT:    s_mov_b32 s4, 0x5040100
+; GFX9-NEXT:    v_perm_b32 v0, v1, v0, s4
+; GFX9-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX906-LABEL: divergent_vec_f16_uniform_valu_hi:
+; GFX906:       ; %bb.0:
+; GFX906-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX906-NEXT:    v_sqrt_f16_e32 v1, s16
+; GFX906-NEXT:    s_mov_b32 s4, 0x5040100
+; GFX906-NEXT:    v_perm_b32 v0, v1, v0, s4
+; GFX906-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-TRUE16-LABEL: divergent_vec_f16_uniform_valu_hi:
+; GFX11-TRUE16:       ; %bb.0:
+; GFX11-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-TRUE16-NEXT:    v_sqrt_f16_e32 v1.h, s0
+; GFX11-TRUE16-NEXT:    v_mov_b16_e32 v1.l, v0.l
+; GFX11-TRUE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-TRUE16-NEXT:    v_mov_b32_e32 v0, v1
+; GFX11-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-FAKE16-LABEL: divergent_vec_f16_uniform_valu_hi:
+; GFX11-FAKE16:       ; %bb.0:
+; GFX11-FAKE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-FAKE16-NEXT:    v_sqrt_f16_e32 v1, s0
+; GFX11-FAKE16-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-FAKE16-NEXT:    v_perm_b32 v0, v1, v0, 0x5040100
+; GFX11-FAKE16-NEXT:    s_setpc_b64 s[30:31]
+  %sqrt = call half @llvm.sqrt.f16(half %b)
+  %ins.0 = insertelement <2 x half> poison, half %a, i32 0
+  %ins.1 = insertelement <2 x half> %ins.0, half %sqrt, i32 1
+  %cast = bitcast <2 x half> %ins.1 to float
+  ret float %cast
+}
