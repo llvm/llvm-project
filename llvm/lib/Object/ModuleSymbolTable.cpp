@@ -104,6 +104,8 @@ initializeRecordStreamer(const Module &M,
         MemoryBuffer::getMemBuffer(Frag.Asm, "<inline asm>"));
     SourceMgr SrcMgr;
     SrcMgr.AddNewSourceBuffer(std::move(Buffer), SMLoc());
+    SrcMgr.setIncludeDirs(Frag.Props.IncludePaths);
+    SrcMgr.setVirtualFileSystem(M.getContext().getVirtualFileSystemPtr());
 
     MCContext MCCtx(TT, *MAI, *MRI, *STI, &SrcMgr);
     std::unique_ptr<MCObjectFileInfo> MOFI(

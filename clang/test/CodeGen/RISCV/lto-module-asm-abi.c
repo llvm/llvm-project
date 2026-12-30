@@ -7,7 +7,7 @@
 // RUN: %clang --target=riscv64-linux-android -march=rv64gcv -flto -fno-discard-value-names %s -S -emit-llvm -o - \
 // RUN:   | FileCheck %s --check-prefix=IR
 
-// IR:      module asm(target_features: "{{.*}}+d{{.*}}", target_cpu: "generic-rv64")
+// IR:      module asm(target_features: "{{.*}}+d{{.*}}", target_cpu: "generic-rv64"{{(, include_path: "[^"]*")*}})
 // IR-NEXT: "nop"
 // IR:      define dso_local void @_start() #[[#ATTR:]] {{.*}} {
 // IR-NEXT: entry:

@@ -1075,6 +1075,8 @@ bool Module::GlobalAsmProperties::set(StringRef Name, std::string Value) {
     TargetFeatures = std::move(Value);
   else if (Name == "target_cpu")
     TargetCPU = std::move(Value);
+  else if (Name == "include_path")
+    IncludePaths.push_back(std::move(Value));
   else
     return false;
   return true;
@@ -1087,5 +1089,7 @@ Module::GlobalAsmProperties::getAsStrings() const {
     Props.emplace_back("target_features", TargetFeatures);
   if (!TargetCPU.empty())
     Props.emplace_back("target_cpu", TargetCPU);
+  for (const std::string &Path : IncludePaths)
+    Props.emplace_back("include_path", Path);
   return Props;
 }

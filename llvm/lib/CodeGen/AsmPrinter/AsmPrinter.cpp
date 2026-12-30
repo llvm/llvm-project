@@ -612,8 +612,11 @@ bool AsmPrinter::doInitialization(Module &M) {
       const MCSubtargetInfo &AsmSTI = TM.getMCSubtargetInfo(
           Frag.Props.TargetCPU, Frag.Props.TargetFeatures);
       bool DidPush = emitTargetFeaturePush(AsmSTI);
+      MCTargetOptions MCOptions = TM.Options.MCOptions;
+      if (!Frag.Props.IncludePaths.empty())
+        MCOptions.IASSearchPaths = Frag.Props.IncludePaths;
       emitInlineAsm(
-          Frag.Asm, AsmSTI, TM.Options.MCOptions, nullptr,
+          Frag.Asm, AsmSTI, MCOptions, nullptr,
           InlineAsm::AsmDialect(TM.getMCAsmInfo().getAssemblerDialect()));
       emitTargetFeaturePop(AsmSTI, DidPush);
     }
