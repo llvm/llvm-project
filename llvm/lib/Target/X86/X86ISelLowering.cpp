@@ -36827,8 +36827,21 @@ void X86TargetLowering::ReplaceNodeResults(SDNode *N,
   case ISD::INTRINSIC_W_CHAIN: {
     unsigned IntNo = N->getConstantOperandVal(1);
     switch (IntNo) {
-    default : llvm_unreachable("Do not know how to custom type "
-                               "legalize this intrinsic operation!");
+    default: {
+      // Check for 64-bit only target intrinsics.
+      if (!Subtarget.is64Bit() && getIntrinsicWithChain(IntNo)) {
+        for (unsigned I = 0, E = N->getNumValues(); I != E; ++I) {
+          if (N->getValueType(I) == MVT::i64) {
+            report_fatal_error("invalid intrinsic: " +
+                               Twine(Intrinsic::getBaseName(
+                                   static_cast<Intrinsic::ID>(IntNo))) +
+                               " is a 64-bit only target intrinsic");
+          }
+        }
+      }
+      llvm_unreachable("Do not know how to custom type "
+                       "legalize this intrinsic operation!");
+    }
     case Intrinsic::x86_rdtsc:
       return getReadTimeStampCounter(N, dl, X86::RDTSC, DAG, Subtarget,
                                      Results);
