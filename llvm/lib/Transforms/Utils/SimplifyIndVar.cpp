@@ -13,7 +13,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/Utils/SimplifyIndVar.h"
-#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/LoopInfo.h"
@@ -47,7 +46,6 @@ STATISTIC(
     NumSimplifiedSRem,
     "Number of IV signed remainder operations converted to unsigned remainder");
 STATISTIC(NumElimCmp, "Number of IV comparisons eliminated");
-STATISTIC(NumElimSelect, "Number of select uses of IV comparisons simplified");
 STATISTIC(NumInvariantCmp, "Number of IV comparisons made loop invariant");
 STATISTIC(NumSameSign, "Number of IV comparisons with new samesign flags");
 
@@ -102,9 +100,6 @@ namespace {
     bool eliminateTrunc(TruncInst *TI);
     bool eliminateIVUser(Instruction *UseInst, Instruction *IVOperand);
     bool makeIVComparisonInvariant(ICmpInst *ICmp, Instruction *IVOperand);
-    bool simplifyIVSelectUsers(ICmpInst *ICmp, CmpPredicate Pred, const SCEV *S,
-                               const SCEV *X, const Loop *ICmpLoop,
-                               const Instruction *CtxI);
     void eliminateIVComparison(ICmpInst *ICmp, Instruction *IVOperand);
     void simplifyIVRemainder(BinaryOperator *Rem, Instruction *IVOperand,
                              bool IsSigned);
@@ -254,92 +249,6 @@ bool SimplifyIndvar::makeIVComparisonInvariant(ICmpInst *ICmp,
   return true;
 }
 
-/// Try to simplify uses of select instructions conditioned on \p ICmp using
-/// SCEV predicate reasoning (at the use site or on the incoming edge for PHIs).
-/// Returns true if every user of \p ICmp is a select that is now dead.
-bool SimplifyIndvar::simplifyIVSelectUsers(ICmpInst *ICmp, CmpPredicate Pred,
-                                           const SCEV *S, const SCEV *X,
-                                           const Loop *ICmpLoop,
-                                           const Instruction *CtxI) {
-  assert(ICmpLoop && "IV comparison must be inside a loop");
-  CmpPredicate InvPred = ICmpInst::getInverseCmpPredicate(Pred);
-
-  // The caller already evaluated the predicate without context and at the
-  // entry of CtxI's block, so only query the guards at the entry of BB.
-  auto EvaluateOnEntry = [&](const BasicBlock *BB) -> std::optional<bool> {
-    if (BB == CtxI->getParent())
-      return std::nullopt;
-    if (SE->isBasicBlockEntryGuardedByCond(BB, Pred, S, X))
-      return true;
-    if (SE->isBasicBlockEntryGuardedByCond(BB, InvPred, S, X))
-      return false;
-    return std::nullopt;
-  };
-
-  auto EvaluateAtUse = [&](Use &U) -> std::optional<bool> {
-    auto *UserI = cast<Instruction>(U.getUser());
-    auto *PN = dyn_cast<PHINode>(UserI);
-    BasicBlock *EvalBB = PN ? PN->getIncomingBlock(U) : UserI->getParent();
-    if (!ICmpLoop->contains(EvalBB))
-      return std::nullopt;
-    if (!PN)
-      return EvaluateOnEntry(EvalBB);
-
-    BasicBlock *ToBB = PN->getParent();
-    if (LI->isLoopHeader(ToBB)) {
-      const Loop *TargetLoop = LI->getLoopFor(ToBB);
-      if (TargetLoop->getLoopLatch() == EvalBB) {
-        if (SE->isLoopBackedgeGuardedByCond(TargetLoop, Pred, S, X))
-          return true;
-        if (SE->isLoopBackedgeGuardedByCond(TargetLoop, InvPred, S, X))
-          return false;
-        return std::nullopt;
-      }
-    }
-    // If EvalBB is the only predecessor, the guards at ToBB's entry include
-    // EvalBB's branch condition.
-    if (ToBB->getSinglePredecessor() == EvalBB)
-      return EvaluateOnEntry(ToBB);
-    return EvaluateOnEntry(EvalBB);
-  };
-
-  // Collect the selects up front: replacing a use below can add new users of
-  // ICmp (e.g. when ICmp is also an arm of the select).
-  SmallSetVector<SelectInst *, 4> Selects;
-  for (User *U : ICmp->users())
-    if (auto *SI = dyn_cast<SelectInst>(U); SI && SI->getCondition() == ICmp)
-      Selects.insert(SI);
-
-  for (SelectInst *SI : Selects) {
-    bool SimplifiedSI = false;
-    for (Use &UseOfSI : make_early_inc_range(SI->uses())) {
-      auto Ev = EvaluateAtUse(UseOfSI);
-      if (!Ev)
-        continue;
-
-      Value *Replacement = *Ev ? SI->getTrueValue() : SI->getFalseValue();
-      auto *UserI = cast<Instruction>(UseOfSI.getUser());
-      UseOfSI.set(Replacement);
-      SE->forgetValue(UserI);
-      SimplifiedSI = true;
-      Changed = true;
-      ++NumElimSelect;
-      LLVM_DEBUG(dbgs() << "INDVARS: Simplified select use: " << *SI << " -> "
-                        << *Replacement << " in " << *UserI << '\n');
-    }
-
-    if (SimplifiedSI && SI->use_empty()) {
-      SE->forgetValue(SI);
-      DeadInsts.emplace_back(SI);
-    }
-  }
-
-  // Check the final users rather than tracking them above, since the rewrite
-  // may have added new users of ICmp.
-  return all_of(ICmp->users(),
-                [](User *U) { return isa<SelectInst>(U) && U->use_empty(); });
-}
-
 /// SimplifyIVUsers helper for eliminating useless
 /// comparisons against an induction variable.
 void SimplifyIndvar::eliminateIVComparison(ICmpInst *ICmp,
@@ -375,11 +284,6 @@ void SimplifyIndvar::eliminateIVComparison(ICmpInst *ICmp,
     Changed = true;
     return;
   }
-
-  // Try to simplify select users of this comparison per use using SCEV
-  // predicate reasoning (similar to CVP's processSelect).
-  if (simplifyIVSelectUsers(ICmp, Pred, S, X, ICmpLoop, CtxI))
-    return;
 
   if (makeIVComparisonInvariant(ICmp, IVOperand)) {
     ++NumInvariantCmp;

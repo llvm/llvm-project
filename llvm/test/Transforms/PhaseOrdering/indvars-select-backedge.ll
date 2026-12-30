@@ -22,7 +22,7 @@ define void @unrotated_loop_prefetch_carry(i32 %start, i32 %end, i64 %initial) {
 ; CHECK:       [[BODY]]:
 ; CHECK-NEXT:    [[TILE3:%.*]] = phi i64 [ [[PREFETCHED:%.*]], %[[BODY]] ], [ [[INITIAL]], %[[ENTRY]] ]
 ; CHECK-NEXT:    [[IDX2:%.*]] = phi i32 [ [[NEXT:%.*]], %[[BODY]] ], [ [[START]], %[[ENTRY]] ]
-; CHECK-NEXT:    [[NEXT]] = add i32 [[IDX2]], 1
+; CHECK-NEXT:    [[NEXT]] = add nsw i32 [[IDX2]], 1
 ; CHECK-NEXT:    [[PREFETCHED]] = tail call i64 @prefetch(i32 [[NEXT]])
 ; CHECK-NEXT:    tail call void @consume(i64 [[TILE3]])
 ; CHECK-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i32 [[NEXT]], [[END]]
