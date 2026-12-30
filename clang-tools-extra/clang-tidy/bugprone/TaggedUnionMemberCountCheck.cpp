@@ -189,6 +189,11 @@ void TaggedUnionMemberCountCheck::check(
 
   const auto *UnionDef = UnionField->getType()->castAsRecordDecl();
   const auto *EnumDef = TagField->getType()->castAsEnumDecl();
+  // An instantiated 'enum class' may not have its enumerators yet, so use the
+  // enum from the template instead.
+  if (!EnumDef->isCompleteDefinition())
+    if (const EnumDecl *Pattern = EnumDef->getTemplateInstantiationPattern())
+      EnumDef = Pattern->getDefinitionOrSelf();
   // The enumerators aren't known without a definition.
   if (!EnumDef->isCompleteDefinition())
     return;

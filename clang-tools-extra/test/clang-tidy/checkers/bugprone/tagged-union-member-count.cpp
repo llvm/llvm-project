@@ -314,6 +314,22 @@ struct DependentEnumWithUnknownValue { // No warnings expected
   union { int I; T Other; } Data;
 };
 
+template <typename T>
+struct TemplateWithScopedEnum {
+  enum class Tag { A, B };
+};
+
+// CHECK-MESSAGES: :[[@LINE+1]]:8: warning: tagged union has more data members (3) than tags (2)
+struct ScopedEnumFromTemplateWithTooFewTags {
+  TemplateWithScopedEnum<int>::Tag Kind;
+  union { int I; float F; char C; } Data;
+};
+
+struct ScopedEnumFromTemplateWithMatchingCounts { // No warnings expected
+  TemplateWithScopedEnum<int>::Tag Kind;
+  union { int I; float F; } Data;
+};
+
 enum ForwardDeclaredTag : int;
 
 struct ForwardDeclaredEnum { // No warnings expected
