@@ -96,6 +96,7 @@
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/Operator.h"
+#include "llvm/IR/PatternMatch.h"
 #include "llvm/IR/Type.h"
 #include "llvm/IR/Use.h"
 #include "llvm/IR/User.h"
@@ -6739,9 +6740,9 @@ struct SCEVDbgValueBuilder {
   }
 
   /// Combine a translation of the SCEV and the IV to create an expression that
-  /// recovers a location's value.
+  /// recovers a location's value, which is Offset from S.
   /// returns true if an expression was created.
-  bool createIterCountExpr(const SCEV *S,
+  bool createIterCountExpr(const SCEV *S, int64_t Offset,
                            const SCEVDbgValueBuilder &IterationCount,
                            ScalarEvolution &SE) {
     // SCEVs for SSA values are most frquently of the form
@@ -6768,6 +6769,7 @@ struct SCEVDbgValueBuilder {
     if (!SCEVToValueExpr(*Rec, SE))
       return false;
 
+    DIExpression::appendOffset(Expr, Offset);
     return true;
   }
 
@@ -6849,7 +6851,10 @@ struct DVIRecoveryRec {
   DIExpression *Expr;
   bool HadLocationArgList;
   SmallVector<WeakVH, 2> LocationOps;
+  /// Null if there was no SCEV for the location op.
   SmallVector<const llvm::SCEV *, 2> SCEVs;
+  /// The constant difference between each location op and its SCEV.
+  SmallVector<int64_t, 2> Offsets;
   SmallVector<std::unique_ptr<SCEVDbgValueBuilder>, 2> RecoveryExprs;
 
   void clear() {
@@ -7012,6 +7017,12 @@ static bool SalvageDVI(llvm::Loop *L, ScalarEvolution &SE,
       continue;
     }
 
+    if (!DVIRec.SCEVs[i]) {
+      LLVM_DEBUG(dbgs() << "scev-salvage: no SCEV for location at index: " << i
+                        << ". Salvage abandoned.\n");
+      return false;
+    }
+
     // It's possible that a value referred to in the SCEV may have been
     // optimised out by LSR.
     if (SE.containsErasedValue(DVIRec.SCEVs[i]) ||
@@ -7032,12 +7043,13 @@ static bool SalvageDVI(llvm::Loop *L, ScalarEvolution &SE,
     // less DWARF ops than an iteration count-based expression.
     if (std::optional<APInt> Offset =
             SE.computeConstantDifference(DVIRec.SCEVs[i], SCEVInductionVar)) {
-      if (Offset->getSignificantBits() <= 64)
-        SalvageExpr->createOffsetExpr(Offset->getSExtValue(), LSRInductionVar);
-      else
+      int64_t IVOffset;
+      if (Offset->getSignificantBits() > 64 ||
+          AddOverflow(Offset->getSExtValue(), DVIRec.Offsets[i], IVOffset))
         return false;
-    } else if (!SalvageExpr->createIterCountExpr(DVIRec.SCEVs[i], IterCountExpr,
-                                                 SE))
+      SalvageExpr->createOffsetExpr(IVOffset, LSRInductionVar);
+    } else if (!SalvageExpr->createIterCountExpr(
+                   DVIRec.SCEVs[i], DVIRec.Offsets[i], IterCountExpr, SE))
       return false;
   }
 
@@ -7091,7 +7103,7 @@ static void DbgRewriteSalvageableDVIs(
   if (DVIToUpdate.empty())
     return;
 
-  const llvm::SCEV *SCEVInductionVar = SE.getSCEV(LSRInductionVar);
+  const llvm::SCEV *SCEVInductionVar = SE.getExistingSCEV(LSRInductionVar);
   assert(SCEVInductionVar &&
          "Anticipated a SCEV for the post-LSR induction variable");
 
@@ -7118,6 +7130,37 @@ static void DbgRewriteSalvageableDVIs(
                  IterCountExpr);
     }
   }
+}
+
+/// Return a SCEV such that V is a constant offset from it.
+static std::pair<const SCEV *, int64_t>
+getExistingSCEVAndOffset(Value *V, const Loop *L, ScalarEvolution &SE) {
+  using namespace PatternMatch;
+
+  if (const SCEV *S = SE.getExistingSCEV(V))
+    return {S, 0};
+
+  Value *Base;
+  const APInt *C;
+  APInt Offset;
+  if (match(V, m_Add(m_Value(Base), m_APInt(C)))) {
+    Offset = *C;
+  } else {
+    // Computing a trip count forgets the SCEVs of the loop's PHIs, but the
+    // increment's SCEV may still be available and so use the available SCEV
+    // as the base.
+    auto *PN = dyn_cast<PHINode>(V);
+    if (!PN || PN->getParent() != L->getHeader() || !L->getLoopLatch())
+      return {nullptr, 0};
+    Base = PN->getIncomingValueForBlock(L->getLoopLatch());
+    if (!match(Base, m_Add(m_Specific(PN), m_APInt(C))))
+      return {nullptr, 0};
+    Offset = -*C;
+  }
+
+  if (Offset.getSignificantBits() > 64)
+    return {nullptr, 0};
+  return {SE.getExistingSCEV(Base), Offset.getSExtValue()};
 }
 
 /// Identify and cache salvageable DVI locations and expressions along with the
@@ -7148,18 +7191,20 @@ static void DbgGatherSalvagableDVI(
         // Check that the location op SCEVs are suitable for translation to
         // DIExpression.
         SmallVector<const SCEV *, 2> LocSCEVs;
+        SmallVector<int64_t, 2> LocOffsets;
         bool Translatable = true;
         for (const auto LocOp : DbgVal.location_ops()) {
           if (!LocOp || !SE.isSCEVable(LocOp->getType())) {
             Translatable = false;
             break;
           }
-          const SCEV *S = SE.getSCEV(LocOp);
-          if (SE.containsUndefs(S)) {
+          auto [S, Offset] = getExistingSCEVAndOffset(LocOp, L, SE);
+          if (S && SE.containsUndefs(S)) {
             Translatable = false;
             break;
           }
           LocSCEVs.push_back(S);
+          LocOffsets.push_back(Offset);
         }
         if (!Translatable)
           continue;
@@ -7171,6 +7216,7 @@ static void DbgGatherSalvagableDVI(
         // later during the salvage.
         NewRec->RecoveryExprs.resize(LocSCEVs.size());
         NewRec->SCEVs = std::move(LocSCEVs);
+        NewRec->Offsets = std::move(LocOffsets);
         NewRec->HadLocationArgList = DbgVal.hasArgList();
         for (const auto LocOp : DbgVal.location_ops())
           NewRec->LocationOps.push_back(LocOp);
@@ -7189,8 +7235,9 @@ static llvm::PHINode *GetInductionVariable(const Loop &L, ScalarEvolution &SE,
   auto IsSuitableIV = [&](PHINode *P) {
     if (!SE.isSCEVable(P->getType()))
       return false;
-    if (const SCEVAddRecExpr *Rec = dyn_cast<SCEVAddRecExpr>(SE.getSCEV(P)))
-      return Rec->isAffine() && !SE.containsUndefs(SE.getSCEV(P));
+    if (const SCEVAddRecExpr *Rec =
+            dyn_cast_or_null<SCEVAddRecExpr>(SE.getExistingSCEV(P)))
+      return Rec->isAffine() && !SE.containsUndefs(Rec);
     return false;
   };
 
