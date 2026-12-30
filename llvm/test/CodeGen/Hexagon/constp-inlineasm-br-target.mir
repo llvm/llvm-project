@@ -30,13 +30,12 @@ body: |
   ; CHECK-NEXT:   successors: %bb.3(0x80000000)
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[A2_tfrsi1:%[0-9]+]]:intregs = A2_tfrsi 5
-  ; CHECK-NEXT:   J2_jump %bb.3, implicit-def dead $pc
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.3:
+  ; CHECK-NEXT:   successors:
+  ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[PHI:%[0-9]+]]:intregs = PHI [[A2_tfrsi1]], %bb.2
-  ; CHECK-NEXT:   [[A2_tfrsi2:%[0-9]+]]:intregs = A2_tfrsi 5
-  ; CHECK-NEXT:   $r0 = COPY [[A2_tfrsi2]]
-  ; CHECK-NEXT:   PS_jmpret $r31, implicit-def dead $pc, implicit $r0
+  ; CHECK-NEXT:   $r0 = COPY [[PHI]]
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.4 (machine-block-address-taken, inlineasm-br-indirect-target):
   ; CHECK-NEXT:   $r0 = COPY [[COPY]]
