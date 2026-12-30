@@ -24,6 +24,7 @@
 #include "SPIRVUtils.h"
 #include "TargetInfo/SPIRVTargetInfo.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/CodeGen/AsmPrinter.h"
 #include "llvm/CodeGen/AsmPrinterAnalysis.h"
@@ -95,6 +96,9 @@ public:
       const MCRegister &Reg, const SPIRVSubtarget &ST);
   void emitSimpleExecutionMode(MCRegister Reg,
                                SPIRV::ExecutionMode::ExecutionMode EM);
+  void outputMaximumRegistersExecutionMode(MCRegister Reg, const MDNode *Node);
+  MCRegister getOrCreateMaximumRegistersConstant(uint64_t Val);
+  void outputMaximumRegistersConstants();
   void outputExecutionMode(const Module &M);
   void outputAnnotations(const Module &M);
   void outputModuleSections();
@@ -127,6 +131,11 @@ public:
   SPIRVNonSemanticDebugHandler *NSDebugHandler = nullptr;
 
   std::unique_ptr<SPIRVAuxDataHandler> AuxDataHandler;
+
+  // i32 constants referenced by MaximumRegistersIdINTEL that are not already
+  // in the module, keyed by value. They are emitted after the module's types
+  // and constants.
+  MapVector<uint64_t, MCRegister> MaximumRegistersConstants;
 };
 } // namespace
 
@@ -550,6 +559,88 @@ void SPIRVAsmPrinter::outputExecutionModeFromEnableMaximalReconvergenceAttr(
   emitSimpleExecutionMode(Reg, SPIRV::ExecutionMode::MaximallyReconvergesKHR);
 }
 
+// !MaximumRegisters holds an integer literal, an MDString naming the register
+// count (AutoINTEL), or an MDNode wrapping the integer for the Id form.
+void SPIRVAsmPrinter::outputMaximumRegistersExecutionMode(MCRegister Reg,
+                                                          const MDNode *Node) {
+  const MDOperand &Op = Node->getOperand(0);
+  MCInst Inst;
+  Inst.setOpcode(SPIRV::OpExecutionMode);
+  Inst.addOperand(MCOperand::createReg(Reg));
+  if (isa<MDString>(Op)) {
+    // AutoINTEL (0) is the only NamedMaximumNumberOfRegisters value.
+    Inst.addOperand(
+        MCOperand::createImm(SPIRV::ExecutionMode::NamedMaximumRegistersINTEL));
+    Inst.addOperand(MCOperand::createImm(0));
+  } else if (const auto *IdNode = dyn_cast<MDNode>(Op)) {
+    Inst.setOpcode(SPIRV::OpExecutionModeId);
+    Inst.addOperand(
+        MCOperand::createImm(SPIRV::ExecutionMode::MaximumRegistersIdINTEL));
+    uint64_t Val =
+        mdconst::extract<ConstantInt>(IdNode->getOperand(0))->getZExtValue();
+    Inst.addOperand(
+        MCOperand::createReg(getOrCreateMaximumRegistersConstant(Val)));
+  } else {
+    Inst.addOperand(
+        MCOperand::createImm(SPIRV::ExecutionMode::MaximumRegistersINTEL));
+    Inst.addOperand(MCOperand::createImm(
+        mdconst::extract<ConstantInt>(Op)->getZExtValue()));
+  }
+  outputMCInst(Inst);
+}
+
+static bool isInt32Type(const MachineInstr *TypeMI) {
+  return TypeMI && TypeMI->getOpcode() == SPIRV::OpTypeInt &&
+         TypeMI->getOperand(1).getImm() == 32;
+}
+
+// Return the ID of an i32 OpConstant with value Val. Reuse a constant already
+// in the module if there is one; otherwise reserve an ID for a constant that
+// outputMaximumRegistersConstants emits later.
+MCRegister SPIRVAsmPrinter::getOrCreateMaximumRegistersConstant(uint64_t Val) {
+  for (const MachineInstr *MI : MAI->getMSInstrs(SPIRV::MB_TypeConstVars)) {
+    if (MI->getOpcode() != SPIRV::OpConstantI ||
+        MI->getOperand(2).getImm() != static_cast<int64_t>(Val))
+      continue;
+    const MachineRegisterInfo &MRI = MI->getMF()->getRegInfo();
+    if (isInt32Type(MRI.getVRegDef(MI->getOperand(1).getReg())))
+      return MAI->getRegisterAlias(MI->getMF(), MI->getOperand(0).getReg());
+  }
+  auto [It, Inserted] = MaximumRegistersConstants.try_emplace(Val);
+  if (Inserted)
+    It->second = MAI->getNextIDRegister();
+  return It->second;
+}
+
+void SPIRVAsmPrinter::outputMaximumRegistersConstants() {
+  if (MaximumRegistersConstants.empty())
+    return;
+  MCRegister TypeReg;
+  for (const MachineInstr *MI : MAI->getMSInstrs(SPIRV::MB_TypeConstVars)) {
+    if (isInt32Type(MI)) {
+      TypeReg = MAI->getRegisterAlias(MI->getMF(), MI->getOperand(0).getReg());
+      break;
+    }
+  }
+  if (!TypeReg.isValid()) {
+    TypeReg = MAI->getNextIDRegister();
+    MCInst Inst;
+    Inst.setOpcode(SPIRV::OpTypeInt);
+    Inst.addOperand(MCOperand::createReg(TypeReg));
+    Inst.addOperand(MCOperand::createImm(32));
+    Inst.addOperand(MCOperand::createImm(0));
+    outputMCInst(Inst);
+  }
+  for (const auto &[Val, Reg] : MaximumRegistersConstants) {
+    MCInst Inst;
+    Inst.setOpcode(SPIRV::OpConstantI);
+    Inst.addOperand(MCOperand::createReg(Reg));
+    Inst.addOperand(MCOperand::createReg(TypeReg));
+    Inst.addOperand(MCOperand::createImm(Val));
+    outputMCInst(Inst);
+  }
+}
+
 void SPIRVAsmPrinter::outputExecutionMode(const Module &M) {
   NamedMDNode *Node = M.getNamedMetadata("spirv.ExecutionMode");
   if (Node) {
@@ -637,6 +728,10 @@ void SPIRVAsmPrinter::outputExecutionMode(const Module &M) {
       unsigned TypeCode = encodeVecTypeHint(getMDOperandAsType(Node, 0));
       Inst.addOperand(MCOperand::createImm(TypeCode));
       outputMCInst(Inst);
+    }
+    if (MDNode *Node = F.getMetadata("MaximumRegisters")) {
+      if (ST->canUseExtension(SPIRV::Extension::SPV_INTEL_maximum_registers))
+        outputMaximumRegistersExecutionMode(FReg, Node);
     }
     // Per SPV_KHR_poison_freeze description of PoisonFreezeKHR "If declared,
     // all entry points must use the ArithmeticPoisonKHR execution mode".
@@ -924,6 +1019,7 @@ void SPIRVAsmPrinter::outputModuleSections() {
   // the first section to allow use of: OpLine and OpNoLine debug information;
   // non-semantic instructions with OpExtInst.
   outputModuleSection(SPIRV::MB_TypeConstVars);
+  outputMaximumRegistersConstants();
   // 10. All global NonSemantic.Shader.DebugInfo.100 instructions. The
   // SPIRVNonSemanticDebugHandler outputs the MCInsts it buffered;
   // the MB_NonSemanticGlobalDI section in MAI is intentionally left empty.
