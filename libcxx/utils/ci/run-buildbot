@@ -882,9 +882,7 @@ aix)
 ;;
 freebsd)
     clean
-    # Let libc++abi supply new/delete definitions for this CI configuration.
-    generate-cmake -C "${MONOREPO_ROOT}/libcxx/cmake/caches/FreeBSD.cmake" \
-                   -DLIBCXX_ENABLE_NEW_DELETE_DEFINITIONS=OFF
+    generate-cmake -C "${MONOREPO_ROOT}/libcxx/cmake/caches/FreeBSD.cmake"
     check-runtimes
     check-abi-list
 ;;
