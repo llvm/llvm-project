@@ -839,6 +839,12 @@ bool SemaRISCV::CheckBuiltinFunctionCall(const TargetInfo &TI,
                                    Arg0Type, 256) ||
            SemaRef.BuiltinConstantArgRange(TheCall, 2, 0, 31);
   }
+  case RISCVVector::BI__builtin_rvv_vsm3me_vv_tu:
+  case RISCVVector::BI__builtin_rvv_vsm3me_vv: {
+    QualType Arg0Type = TheCall->getArg(0)->getType();
+    return CheckInvalidVLENandLMUL(TI, FunctionFeatureMap, TheCall, SemaRef,
+                                   Arg0Type, 256);
+  }
   case RISCVVector::BI__builtin_rvv_vaeskf1_vi:
   case RISCVVector::BI__builtin_rvv_vsm4k_vi: {
     QualType Arg0Type = TheCall->getArg(0)->getType();
