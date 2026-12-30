@@ -2018,6 +2018,11 @@ bool VPlanTransforms::handleMaxMinNumReductions(VPlan &Plan) {
     ResumeR.setOperand(0, NewSel);
   }
 
+  // Skip updating the middle block condition when the scalar epilogue is
+  // already forced.
+  if (Plan.requiresScalarEpilogue())
+    return true;
+
   auto *MiddleTerm = MiddleVPBB->getTerminator();
   MiddleBuilder.setInsertPoint(MiddleTerm);
   VPValue *MiddleCond = MiddleTerm->getOperand(0);
