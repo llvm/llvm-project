@@ -2581,8 +2581,9 @@ SDValue MipsTargetLowering::lowerBlockAddress(SDValue Op,
   return getAddrLocal(N, SDLoc(N), Ty, DAG, ABI.IsN32() || ABI.IsN64());
 }
 
-SDValue MipsTargetLowering::lowerGlobalTLSAddressWindows(
-    SDValue Op, SelectionDAG &DAG) const {
+SDValue
+MipsTargetLowering::lowerGlobalTLSAddressWindows(SDValue Op,
+                                                 SelectionDAG &DAG) const {
   assert(Subtarget.isTargetWindows() && "Windows specific TLS lowering");
 
   SDValue Chain = DAG.getEntryNode();
@@ -2593,8 +2594,7 @@ SDValue MipsTargetLowering::lowerGlobalTLSAddressWindows(
   // 0x7FFFF000, with PCR->Teb located at offset 0x30 (0x7FFFF030).
   // Inside TEB, ThreadLocalStoragePointer is at offset 0x2C.
   SDValue PcrTebAddr = DAG.getConstant(0x7FFFF030, DL, PtrVT);
-  SDValue TEB =
-      DAG.getLoad(PtrVT, DL, Chain, PcrTebAddr, MachinePointerInfo());
+  SDValue TEB = DAG.getLoad(PtrVT, DL, Chain, PcrTebAddr, MachinePointerInfo());
   Chain = TEB.getValue(1);
 
   SDValue TLSArrayAddr =
@@ -2608,8 +2608,7 @@ SDValue MipsTargetLowering::lowerGlobalTLSAddressWindows(
       DAG.getTargetExternalSymbol("_tls_index", PtrVT, MipsII::MO_ABS_HI);
   SDValue TLSIndexLo =
       DAG.getTargetExternalSymbol("_tls_index", PtrVT, MipsII::MO_ABS_LO);
-  SDValue Hi =
-      SDValue(DAG.getMachineNode(Mips::LUi, DL, PtrVT, TLSIndexHi), 0);
+  SDValue Hi = SDValue(DAG.getMachineNode(Mips::LUi, DL, PtrVT, TLSIndexHi), 0);
   SDValue TLSIndexAddr =
       SDValue(DAG.getMachineNode(Mips::ADDiu, DL, PtrVT, Hi, TLSIndexLo), 0);
   SDValue TLSIndex =
