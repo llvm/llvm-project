@@ -2013,6 +2013,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
                        ISD::AND, ISD::OR, ISD::XOR, ISD::SETCC, ISD::SELECT,
                        ISD::SRA});
   setTargetDAGCombine(ISD::SIGN_EXTEND_INREG);
+  if (!Subtarget.hasStdExtP())
+    setTargetDAGCombine({ISD::UADDSAT, ISD::USUBSAT});
 
   if (Subtarget.hasStdExtFOrZfinx())
     setTargetDAGCombine({ISD::FADD, ISD::FMAXNUM, ISD::FMINNUM, ISD::FMUL});
@@ -26205,6 +26207,38 @@ static bool isI32SignExtended(SDValue Lo, SDValue Hi) {
   return sd_match(Hi, m_Sra(m_Specific(Lo), m_SpecificInt(31)));
 }
 
+// Without the P extension there is no saturating add or sub, so these are
+// expanded. (uaddsat X, 1) and (usubsat X, 1) need no overflow check, X
+// saturates only when it already holds the limit, so a compare and an add or
+// sub is enough:
+//   (uaddsat X, 1) -> (add X, (zext (setne X, -1)))   sltiu, add
+//   (usubsat X, 1) -> (sub X, (zext (setne X, 0)))    snez, sub
+// Either pair is shorter than the generic expansion and than the Zbb
+// li+minu+addi and li+maxu+addi forms. This is a combine rather than a Custom
+// lowering on purpose, marking the XLen type Custom would make the operation
+// look legal to scalarizeBinOpOfSplats, which would pull a vector splat
+// saturating add apart into a scalar op and a splat and regress binop-splats.
+static SDValue performUAddSubSatByOneCombine(SDNode *N, SelectionDAG &DAG,
+                                             const RISCVSubtarget &Subtarget) {
+  EVT VT = N->getValueType(0);
+  if (VT != Subtarget.getXLenVT() && !(VT == MVT::i32 && Subtarget.is64Bit()))
+    return SDValue();
+  if (!isOneConstant(N->getOperand(1)))
+    return SDValue();
+
+  SDLoc DL(N);
+  bool IsAdd = N->getOpcode() == ISD::UADDSAT;
+  // X gains a second use, so freeze it to give both uses the same value.
+  SDValue X = DAG.getFreeze(N->getOperand(0));
+  SDValue Limit =
+      IsAdd ? DAG.getAllOnesConstant(DL, VT) : DAG.getConstant(0, DL, VT);
+  EVT SetCCVT = DAG.getTargetLoweringInfo().getSetCCResultType(
+      DAG.getDataLayout(), *DAG.getContext(), VT);
+  SDValue NotAtLimit = DAG.getSetCC(DL, SetCCVT, X, Limit, ISD::SETNE);
+  return DAG.getNode(IsAdd ? ISD::ADD : ISD::SUB, DL, VT, X,
+                     DAG.getZExtOrTrunc(NotAtLimit, DL, VT));
+}
+
 SDValue RISCVTargetLowering::PerformDAGCombine(SDNode *N,
                                                DAGCombinerInfo &DCI) const {
   SelectionDAG &DAG = DCI.DAG;
@@ -26228,6 +26262,9 @@ SDValue RISCVTargetLowering::PerformDAGCombine(SDNode *N,
   switch (N->getOpcode()) {
   default:
     break;
+  case ISD::UADDSAT:
+  case ISD::USUBSAT:
+    return performUAddSubSatByOneCombine(N, DAG, Subtarget);
   case RISCVISD::SplitF64: {
     SDValue Op0 = N->getOperand(0);
     // If the input to SplitF64 is just BuildPairF64 then the operation is
