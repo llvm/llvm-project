@@ -135,7 +135,7 @@ void PPCCodeGenPassBuilder::addPreISel(PassManagerWrapper &PMW) {
     // TODO(XFabian): Add PPCLoopInstrFormPrepPass
   }
 
-  if (CLOpts.ctr_loops && getOptLevel() != CodeGenOptLevel::None)
+  if (CLOpts.enable_ctr_loops && getOptLevel() != CodeGenOptLevel::None)
     addFunctionPass(HardwareLoopsPass(), PMW);
 }
 
@@ -143,7 +143,8 @@ Error PPCCodeGenPassBuilder::addInstSelector(PassManagerWrapper &PMW) {
   addMachineFunctionPass(PPCISelDAGToDAGPass(getTM(), getOptLevel()), PMW);
 
 #ifndef NDEBUG
-  if (getTM().getCLOpts().ctr_loops && getOptLevel() != CodeGenOptLevel::None) {
+  if (getTM().getCLOpts().enable_ctr_loops &&
+      getOptLevel() != CodeGenOptLevel::None) {
     // TODO(XFabian): Add PPCCTRLoopsVerifyPass
   }
 #endif
@@ -185,7 +186,7 @@ void PPCCodeGenPassBuilder::addMachineSSAOptimization(PassManagerWrapper &PMW) {
 
   // Run CTR loops pass before any cfg modification pass to prevent the
   // canonical form of hardware loop from being destroyed.
-  if (CLOpts.ctr_loops && getOptLevel() != CodeGenOptLevel::None) {
+  if (CLOpts.enable_ctr_loops && getOptLevel() != CodeGenOptLevel::None) {
     // TODO(XFabian): Add PPCCTRLoopsPass
   }
 

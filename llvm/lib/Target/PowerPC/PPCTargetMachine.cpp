@@ -400,7 +400,7 @@ bool PPCPassConfig::addPreISel() {
   if (CLOpts.instr_form_prep && getOptLevel() != CodeGenOptLevel::None)
     addPass(createPPCLoopInstrFormPrepPass(getPPCTargetMachine()));
 
-  if (CLOpts.ctr_loops && getOptLevel() != CodeGenOptLevel::None)
+  if (CLOpts.enable_ctr_loops && getOptLevel() != CodeGenOptLevel::None)
     addPass(createHardwareLoopsLegacyPass());
 
   return false;
@@ -420,7 +420,7 @@ bool PPCPassConfig::addInstSelector() {
   addPass(createPPCISelDagLegacyPass(getPPCTargetMachine(), getOptLevel()));
 
 #ifndef NDEBUG
-  if (CLOpts.ctr_loops && getOptLevel() != CodeGenOptLevel::None)
+  if (CLOpts.enable_ctr_loops && getOptLevel() != CodeGenOptLevel::None)
     addPass(createPPCCTRLoopsVerify());
 #endif
 
@@ -431,7 +431,7 @@ bool PPCPassConfig::addInstSelector() {
 void PPCPassConfig::addMachineSSAOptimization() {
   // Run CTR loops pass before any cfg modification pass to prevent the
   // canonical form of hardware loop from being destroied.
-  if (CLOpts.ctr_loops && getOptLevel() != CodeGenOptLevel::None)
+  if (CLOpts.enable_ctr_loops && getOptLevel() != CodeGenOptLevel::None)
     addPass(createPPCCTRLoopsPass());
 
   // PPCBranchCoalescingPass need to be done before machine sinking
