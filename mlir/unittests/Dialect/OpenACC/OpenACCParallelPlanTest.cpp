@@ -63,6 +63,39 @@ protected:
     return GPUParallelDimsAttr::get(&context, list);
   }
 
+  /// Builds a region whose sequential loop contains a parallel loop with a
+  /// reduction result, so every block runs the reduction.
+  ComputeRegionOp buildRedundantReductionRegion(ModuleOp module,
+                                                ParMapping mapping) {
+    return buildRegion(
+        module, mapping, [&](OpBuilder &rb, Location l, Value n) {
+          Value c0 = arith::ConstantIndexOp::create(rb, l, 0);
+          Value c1 = arith::ConstantIndexOp::create(rb, l, 1);
+          auto seqLoop = scf::ForOp::create(
+              rb, l, c0, n, c1, ValueRange{},
+              [](OpBuilder &bb, Location bl, Value, ValueRange) {
+                scf::YieldOp::create(bb, bl);
+              });
+          rb.setInsertionPoint(seqLoop.getBody()->getTerminator());
+
+          Value init = arith::ConstantIntOp::create(rb, l, rb.getI32Type(), 0);
+          auto red =
+              scf::ParallelOp::create(rb, l, ValueRange{c0}, ValueRange{n},
+                                      ValueRange{c1}, ValueRange{init});
+          OpBuilder rbb(&context);
+          rbb.setInsertionPointToStart(red.getBody());
+          auto reduce = scf::ReduceOp::create(rbb, l, ValueRange{init});
+          Block &combine = reduce.getReductions()[0].emplaceBlock();
+          combine.addArguments(ArrayRef<Type>{rb.getI32Type(), rb.getI32Type()},
+                               ArrayRef<Location>{l, l});
+          OpBuilder cb(&context);
+          cb.setInsertionPointToStart(&combine);
+          Value sum = arith::AddIOp::create(cb, l, combine.getArgument(0),
+                                            combine.getArgument(1));
+          scf::ReduceReturnOp::create(cb, l, sum);
+        });
+  }
+
   /// Builds an acc.compute_region at the end of \p module. The region takes its
   /// trip count as an input, so the planner sees an unknown bound.
   ComputeRegionOp buildRegion(ModuleOp module, ParMapping mapping,
@@ -258,43 +291,31 @@ TEST_F(OpenACCParallelPlanTest, BlockRedundantLoopHasNoBlockLevel) {
   EXPECT_EQ(plan.getAttr(loops[0]), dims({threadX()}));
 }
 
-// A reduction nested in a sequential loop runs redundantly in every block, so
-// it cannot take a block level.
+// An unmapped reduction nested in a sequential loop runs in every block, so
+// the planner does not assign it a block level automatically.
 TEST_F(OpenACCParallelPlanTest, RedundantReductionHasNoBlockLevel) {
   OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
-  ComputeRegionOp region = buildRegion(
-      *module, ParMapping::prescriptive,
-      [&](OpBuilder &rb, Location l, Value n) {
-        Value c0 = arith::ConstantIndexOp::create(rb, l, 0);
-        Value c1 = arith::ConstantIndexOp::create(rb, l, 1);
-        auto seqLoop = scf::ForOp::create(
-            rb, l, c0, n, c1, ValueRange{},
-            [](OpBuilder &bb, Location bl, Value, ValueRange) {
-              scf::YieldOp::create(bb, bl);
-            });
-        rb.setInsertionPoint(seqLoop.getBody()->getTerminator());
-
-        // A parallel loop with a reduction result.
-        Value init = arith::ConstantIntOp::create(rb, l, rb.getI32Type(), 0);
-        auto red = scf::ParallelOp::create(rb, l, ValueRange{c0}, ValueRange{n},
-                                           ValueRange{c1}, ValueRange{init});
-        OpBuilder rbb(&context);
-        rbb.setInsertionPointToStart(red.getBody());
-        auto reduce = scf::ReduceOp::create(rbb, l, ValueRange{init});
-        Block &combine = reduce.getReductions()[0].emplaceBlock();
-        combine.addArguments(ArrayRef<Type>{rb.getI32Type(), rb.getI32Type()},
-                             ArrayRef<Location>{l, l});
-        OpBuilder cb(&context);
-        cb.setInsertionPointToStart(&combine);
-        Value sum = arith::AddIOp::create(cb, l, combine.getArgument(0),
-                                          combine.getArgument(1));
-        scf::ReduceReturnOp::create(cb, l, sum);
-      });
+  ComputeRegionOp region =
+      buildRedundantReductionRegion(*module, ParMapping::prescriptive);
   auto loops = parallelLoops(region);
   ASSERT_EQ(loops.size(), 1u);
 
   ParallelPlan plan = planFor(region, ParallelPlanOptions());
   EXPECT_EQ(plan.getAttr(loops[0]), dims({threadX()}));
+}
+
+// A reduction nested in a sequential loop that already carries a block level
+// (e.g. from an explicit `gang` clause) keeps that block level.
+TEST_F(OpenACCParallelPlanTest, RedundantReductionKeepsExplicitBlockLevel) {
+  OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
+  ComputeRegionOp region =
+      buildRedundantReductionRegion(*module, ParMapping::prescriptive);
+  auto loops = parallelLoops(region);
+  ASSERT_EQ(loops.size(), 1u);
+  setParDimsAttr(loops[0], dims({blockX(), threadX()}));
+
+  ParallelPlan plan = planFor(region, ParallelPlanOptions());
+  EXPECT_EQ(plan.getAttr(loops[0]), dims({blockX(), threadX()}));
 }
 
 // A vector routine called from a sibling loop caps only the loops that enclose
