@@ -443,8 +443,7 @@ InstructionCost LoongArchTTIImpl::getArithmeticInstrCost(
   // On LA64, i32 is promoted to i64 during type legalization, but 32-bit word
   // instructions (e.g. div.w/mod.w) are still selected rather than 64-bit
   // div.d/mod.d (whereas i8/i16 are promoted to i64 and use div.d/mod.d).
-  if (LT.second == MVT::i32 ||
-      (ST->is64Bit() && Ty->isIntegerTy(32))) {
+  if (LT.second == MVT::i32 || (ST->is64Bit() && Ty->isIntegerTy(32))) {
     if (const auto *Entry = CostTableLookup(LA32CostTable, ISD, MVT::i32))
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
