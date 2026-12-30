@@ -140,21 +140,32 @@ public:
   Symbol *addSynthetic(StringRef n, Chunk *c);
   Symbol *addAbsolute(StringRef n, uint64_t va);
 
-  Symbol *addUndefined(StringRef name, InputFile *f, bool overrideLazy);
-  void addLazyArchive(ArchiveFile *f, const Archive::Symbol &sym);
+  // The functions below that take `interned` skip the lookup of the name if
+  // the caller passes what intern() of this symbol table returned for it.
+  Symbol *addUndefined(StringRef name, InputFile *f, bool overrideLazy,
+                       Symbol *interned = nullptr);
+  // A pointer in the place of a bool would silently be converted to true.
+  Symbol *addUndefined(StringRef name, InputFile *f, Symbol *interned) = delete;
+  void addLazyArchive(ArchiveFile *f, const Archive::Symbol &sym,
+                      Symbol *interned = nullptr);
   void addLazyObject(InputFile *f, StringRef n);
   void addLazyDLLSymbol(DLLFile *f, DLLFile::Symbol *sym, StringRef n);
   Symbol *addAbsolute(StringRef n, COFFSymbolRef s);
   Symbol *addRegular(InputFile *f, StringRef n,
                      const llvm::object::coff_symbol_generic *s = nullptr,
                      SectionChunk *c = nullptr, uint32_t sectionOffset = 0,
-                     bool isWeak = false);
+                     bool isWeak = false, Symbol *interned = nullptr);
+  Symbol *addRegular(InputFile *f, StringRef n,
+                     const llvm::object::coff_symbol_generic *s,
+                     SectionChunk *c, uint32_t sectionOffset,
+                     Symbol *interned) = delete;
   std::pair<DefinedRegular *, bool>
   addComdat(InputFile *f, StringRef n,
-            const llvm::object::coff_symbol_generic *s = nullptr);
+            const llvm::object::coff_symbol_generic *s = nullptr,
+            Symbol *interned = nullptr);
   Symbol *addCommon(InputFile *f, StringRef n, uint64_t size,
                     const llvm::object::coff_symbol_generic *s = nullptr,
-                    CommonChunk *c = nullptr);
+                    CommonChunk *c = nullptr, Symbol *interned = nullptr);
   DefinedImportData *addImportData(StringRef n, ImportFile *f,
                                    Chunk *&location);
   Defined *addImportThunk(StringRef name, DefinedImportData *s,
@@ -231,8 +242,11 @@ private:
   Defined *impSymbol(StringRef name);
   /// Inserts symbol if not already present.
   std::pair<Symbol *, bool> insert(StringRef name);
-  /// Same as insert(Name), but also sets isUsedInRegularObj.
-  std::pair<Symbol *, bool> insert(StringRef name, InputFile *f);
+  /// Same as insert(Name), but also sets isUsedInRegularObj. `interned`, if
+  /// not null, is what intern() of this symbol table returned for `name`; the
+  /// name is then not looked up.
+  std::pair<Symbol *, bool> insert(StringRef name, InputFile *f,
+                                   Symbol *interned = nullptr);
   /// Adds a symbol that intern() returned to the symbol table if it is still a
   /// placeholder. The caller then has to replace it before the next insert().
   std::pair<Symbol *, bool> insert(Symbol *sym);

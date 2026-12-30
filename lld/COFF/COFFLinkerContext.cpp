@@ -24,6 +24,7 @@ COFFLinkerContext::COFFLinkerContext()
       inputQueueTimer("Input File Queueing", rootTimer),
       inputFileTimer("Input File Reading", rootTimer),
       openBuffersTimer("Open Buffers", inputFileTimer),
+      internSymbolsTimer("Intern Symbol Names", inputFileTimer),
       parseArchivesTimer("Parse Archives", inputFileTimer),
       parseObjSectionsTimer("Parse Object Sections", inputFileTimer),
       resolveSymbolsTimer("Symbol Resolution", inputFileTimer),

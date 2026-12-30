@@ -52,6 +52,7 @@
 #include "llvm/TargetParser/Triple.h"
 #include "llvm/ToolDrivers/llvm-lib/LibDriver.h"
 #include <algorithm>
+#include <atomic>
 #include <future>
 #include <memory>
 #include <optional>
@@ -311,9 +312,12 @@ MemoryBufferRef LinkerDriver::takeBuffer(std::unique_ptr<MemoryBuffer> mb) {
 InputFile *LinkerDriver::addObjectFile(COFFLinkerContext &ctx,
                                        MemoryBufferRef mb,
                                        StringRef archiveName,
-                                       uint64_t offsetInArchive, bool lazy) {
+                                       uint64_t offsetInArchive, bool lazy,
+                                       PreparsedFile *preparsed) {
   std::unique_ptr<COFFObjectFile> coffObj;
-  {
+  if (preparsed && preparsed->binary) {
+    coffObj.reset(cast<COFFObjectFile>(preparsed->binary.release()));
+  } else {
     ScopedTimer t(ctx.parseObjSectionsTimer);
     coffObj = ObjFile::createCOFFObject(ctx, mb);
   }
@@ -341,15 +345,23 @@ InputFile *LinkerDriver::addObjectFile(COFFLinkerContext &ctx,
     }
   }
 
-  if (!obj)
-    obj = ObjFile::create(ctx, coffObj.release(), lazy);
+  if (!obj) {
+    ObjFile *objFile = ObjFile::create(ctx, coffObj.release(), lazy);
+    // The names were looked up in ctx.symtab. If a file of this batch has made
+    // the link an ARM64X one, a native object file uses the other symbol table.
+    if (preparsed && !preparsed->symbols.empty() &&
+        &objFile->symtab == &ctx.symtab)
+      objFile->setInternedSymbols(std::move(preparsed->symbols));
+    obj = objFile;
+  }
   obj->parentName = archiveName;
   addFile(obj);
   return obj;
 }
 
 void LinkerDriver::addBuffer(std::unique_ptr<MemoryBuffer> mb,
-                             bool wholeArchive, bool lazy) {
+                             bool wholeArchive, bool lazy,
+                             PreparsedFile *preparsed) {
   StringRef filename = mb->getBufferIdentifier();
 
   MemoryBufferRef mbref = takeBuffer(std::move(mb));
@@ -361,7 +373,9 @@ void LinkerDriver::addBuffer(std::unique_ptr<MemoryBuffer> mb,
     break;
   case file_magic::archive: {
     std::unique_ptr<Archive> file;
-    {
+    if (preparsed && preparsed->binary) {
+      file.reset(cast<Archive>(preparsed->binary.release()));
+    } else {
       ScopedTimer t(ctx.parseArchivesTimer);
       file =
           CHECK(Archive::create(mbref), filename + ": failed to parse archive");
@@ -388,14 +402,17 @@ void LinkerDriver::addBuffer(std::unique_ptr<MemoryBuffer> mb,
 
       return;
     }
-    addFile(make<ArchiveFile>(ctx, mbref, file));
+    ArchiveFile *archiveFile = make<ArchiveFile>(ctx, mbref, file);
+    if (preparsed && !preparsed->symbols.empty())
+      archiveFile->setInternedSymbols(std::move(preparsed->symbols));
+    addFile(archiveFile);
     break;
   }
   case file_magic::bitcode:
     addFile(BitcodeFile::create(ctx, mbref, "", 0, lazy));
     break;
   case file_magic::coff_object: {
-    addObjectFile(ctx, mbref, "", 0, lazy);
+    addObjectFile(ctx, mbref, "", 0, lazy, preparsed);
     break;
   }
   case file_magic::coff_import_library:
@@ -538,13 +555,14 @@ void LinkerDriver::addQueuedPath(PendingInput &item) {
   } else {
     handleReproFile(pathStr, item.inputOpt);
     ctx.driver.addBuffer(std::move(mb), item.inputOpt == InputOpt::WholeArchive,
-                         item.lazy);
+                         item.lazy, &item.preparsed);
   }
 }
 
 void LinkerDriver::addArchiveBuffer(MemoryBufferRef mb, StringRef symName,
                                     StringRef parentName,
-                                    uint64_t offsetInArchive, bool lazy) {
+                                    uint64_t offsetInArchive, bool lazy,
+                                    PreparsedFile *preparsed) {
   file_magic magic = identify_magic(mb.getBuffer());
   if (magic == file_magic::coff_import_library) {
     InputFile *imp = make<ImportFile>(ctx, mb);
@@ -555,7 +573,7 @@ void LinkerDriver::addArchiveBuffer(MemoryBufferRef mb, StringRef symName,
 
   InputFile *obj;
   if (magic == file_magic::coff_object) {
-    obj = addObjectFile(ctx, mb, parentName, offsetInArchive, lazy);
+    obj = addObjectFile(ctx, mb, parentName, offsetInArchive, lazy, preparsed);
   } else if (magic == file_magic::bitcode) {
     obj = BitcodeFile::create(ctx, mb, parentName, offsetInArchive, lazy);
     obj->parentName = parentName;
@@ -573,12 +591,13 @@ void LinkerDriver::addArchiveBuffer(MemoryBufferRef mb, StringRef symName,
 }
 
 void LinkerDriver::addThinArchiveBuffer(MemoryBufferRef mb, StringRef symName,
-                                        bool lazy) {
+                                        bool lazy, PreparsedFile *preparsed) {
   // Pass an empty string as the archive name and an offset of 0 so that
   // the original filename is used as the buffer identifier. This is
   // useful for DTLTO, where having the member identifier be the actual
   // path on disk enables distribution of bitcode files during ThinLTO.
-  addArchiveBuffer(mb, symName, /*parentName=*/"", /*OffsetInArchive=*/0, lazy);
+  addArchiveBuffer(mb, symName, /*parentName=*/"", /*OffsetInArchive=*/0, lazy,
+                   preparsed);
 }
 
 static void reportBufferError(COFFLinkerContext &ctx, Error &&e,
@@ -635,7 +654,7 @@ void LinkerDriver::addQueuedArchiveMember(PendingInput &item) {
     MemoryBufferRef mb = item.mbRef;
     llvm::TimeTraceScope timeScope("Archive: ", mb.getBufferIdentifier());
     ctx.driver.addArchiveBuffer(mb, toCOFFString(ctx, sym), parentName,
-                                item.offsetInArchive, false);
+                                item.offsetInArchive, false, &item.preparsed);
     return;
   }
 
@@ -645,7 +664,8 @@ void LinkerDriver::addQueuedArchiveMember(PendingInput &item) {
                       sym, parentName);
   llvm::TimeTraceScope timeScope("Archive: ", file.mb->getBufferIdentifier());
   ctx.driver.addThinArchiveBuffer(takeBuffer(std::move(file.mb)),
-                                  toCOFFString(ctx, sym), false);
+                                  toCOFFString(ctx, sym), false,
+                                  &item.preparsed);
 }
 
 bool LinkerDriver::isDecorated(StringRef sym) {
@@ -1324,6 +1344,91 @@ void LinkerDriver::createImportLibrary(bool asLib) {
   }
 }
 
+// Looks up the symbol names of the batch's object files and archives on the
+// thread pool. That needs nothing but the file and the symbol table's name map,
+// so it does not have to wait for the file's turn. No symbol is added here:
+// SymbolTable::intern() returns a placeholder for a new name. The files are
+// then added in queue order as before, and take these entries in place of
+// looking the names up.
+void LinkerDriver::internSymbolNames(MutableArrayRef<PendingInput> batch) {
+  // On ARM64EC and ARM64X an input file uses one of two symbol tables, and
+  // with /fat-lto-objects an object file may be added as bitcode.
+  if (ctx.symtab.isEC() || ctx.config.fatLTOObjects)
+    return;
+  // One thread gains nothing, and would pay for splitting the name map.
+  if (parallel::strategy.compute_thread_count() == 1)
+    return;
+
+  // Lazy files (/start-lib) look up only some of their names, the members of a
+  // whole archive are added without a look at its symbol table, and a file that
+  // could not be opened is diagnosed when it is added.
+  auto getBuffer = [](const PendingInput &item) {
+    return item.kind == PendingInput::RegularMember
+               ? item.mbRef
+               : item.file.mb->getMemBufferRef();
+  };
+  SmallVector<std::pair<PendingInput *, file_magic>, 0> files;
+  for (PendingInput &item : batch) {
+    if (item.skip || item.lazy ||
+        (item.kind != PendingInput::RegularMember && !item.file.mb))
+      continue;
+    file_magic magic = identify_magic(getBuffer(item).getBuffer());
+    bool isPath = item.kind == PendingInput::CommandLinePath ||
+                  item.kind == PendingInput::ResolvedPath;
+    if (magic == file_magic::coff_object ||
+        (magic == file_magic::archive && isPath &&
+         item.inputOpt != InputOpt::WholeArchive))
+      files.emplace_back(&item, magic);
+  }
+  if (files.size() < 2)
+    return;
+
+  llvm::TimeTraceScope timeScope("Intern symbol names");
+  ScopedTimer t(ctx.internSymbolsTimer);
+  // No diagnostics here: a file that cannot be parsed is left alone, and
+  // adding it reports the error at its place in the input order.
+  auto internFile = [&](size_t i) {
+    PendingInput &item = *files[i].first;
+    MemoryBufferRef mb = getBuffer(item);
+    if (files[i].second == file_magic::coff_object) {
+      Expected<std::unique_ptr<Binary>> bin = createBinary(mb);
+      if (!bin) {
+        consumeError(bin.takeError());
+        return;
+      }
+      if (auto *obj = dyn_cast<COFFObjectFile>(bin->get())) {
+        item.preparsed.symbols = coff::internSymbolNames(ctx.symtab, *obj);
+        item.preparsed.binary = std::move(*bin);
+      }
+      return;
+    }
+    Expected<std::unique_ptr<Archive>> archive = Archive::create(mb);
+    if (!archive) {
+      consumeError(archive.takeError());
+      return;
+    }
+    // The names are in the file's buffer or in memory that the Archive owns.
+    // Both outlive the symbol table: addBuffer() keeps the buffer and gives
+    // this Archive to the ArchiveFile.
+    item.preparsed.symbols = coff::internSymbolNames(ctx.symtab, **archive);
+    item.preparsed.binary = std::move(*archive);
+  };
+
+  ctx.symtab.setConcurrent(true);
+  // Each thread takes one file at a time. parallelFor() over the files would
+  // hand out runs of neighbours, and the archives, whose symbol tables are by
+  // far the largest, are neighbours on the command line.
+  std::atomic<size_t> next = 0;
+  parallelFor(0, std::min(files.size(), parallel::getThreadCount()),
+              [&](size_t) {
+                size_t i;
+                while ((i = next.fetch_add(1, std::memory_order_relaxed)) <
+                       files.size())
+                  internFile(i);
+              });
+  ctx.symtab.setConcurrent(false);
+}
+
 bool LinkerDriver::run() {
   llvm::TimeTraceScope timeScope("Read input files");
   ScopedTimer t(ctx.inputFileTimer);
@@ -1374,7 +1479,7 @@ bool LinkerDriver::run() {
     }
 
     // Pass 2: deduplicate command-line inputs in command-line order before
-    // adding any file (directives parsed in Pass 3 consult visitedFiles and
+    // adding any file (directives parsed in Pass 4 consult visitedFiles and
     // visitedLibs). Collect /wholearchive:<file> IDs first so that
     // "foo.obj /wholearchive:././foo.obj" marks the first mention as a whole
     // archive.
@@ -1409,7 +1514,10 @@ bool LinkerDriver::run() {
       }
     }
 
-    // Pass 3: add the batch's inputs to the link in queue order.
+    // Pass 3: look up the symbol names of the batch's files on the thread pool.
+    internSymbolNames(batch);
+
+    // Pass 4: add the batch's inputs to the link in queue order.
     for (PendingInput &item : batch) {
       if (item.skip)
         continue;

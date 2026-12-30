@@ -580,8 +580,11 @@ std::pair<Symbol *, bool> SymbolTable::insert(StringRef name) {
   return insert(intern(CachedHashStringRef(name)));
 }
 
-std::pair<Symbol *, bool> SymbolTable::insert(StringRef name, InputFile *file) {
-  std::pair<Symbol *, bool> result = insert(name);
+std::pair<Symbol *, bool> SymbolTable::insert(StringRef name, InputFile *file,
+                                              Symbol *interned) {
+  assert((!interned || interned->getRawName() == name) &&
+         "the interned symbol is for another name");
+  std::pair<Symbol *, bool> result = interned ? insert(interned) : insert(name);
   if (!file || !isa<BitcodeFile>(file))
     result.first->isUsedInRegularObj = true;
   return result;
@@ -725,8 +728,8 @@ void SymbolTable::initializeSameAddressThunks() {
 }
 
 Symbol *SymbolTable::addUndefined(StringRef name, InputFile *f,
-                                  bool overrideLazy) {
-  auto [s, wasInserted] = insert(name, f);
+                                  bool overrideLazy, Symbol *interned) {
+  auto [s, wasInserted] = insert(name, f, interned);
   if (wasInserted || (s->isLazy() && overrideLazy)) {
     replaceSymbol<Undefined>(s, name);
     return s;
@@ -804,11 +807,14 @@ bool checkLazyECPair(SymbolTable *symtab, StringRef name, InputFile *f) {
   return lazy && lazy->file == f;
 }
 
-void SymbolTable::addLazyArchive(ArchiveFile *f, const Archive::Symbol &sym) {
+void SymbolTable::addLazyArchive(ArchiveFile *f, const Archive::Symbol &sym,
+                                 Symbol *interned) {
   StringRef name = sym.getName();
   if (isEC() && !checkLazyECPair<LazyArchive>(this, name, f))
     return;
-  auto [s, wasInserted] = insert(name);
+  assert((!interned || interned->getRawName() == name) &&
+         "the interned symbol is for another name");
+  auto [s, wasInserted] = interned ? insert(interned) : insert(name);
   if (wasInserted) {
     replaceSymbol<LazyArchive>(s, f, sym);
     return;
@@ -951,8 +957,9 @@ Symbol *SymbolTable::addSynthetic(StringRef n, Chunk *c) {
 
 Symbol *SymbolTable::addRegular(InputFile *f, StringRef n,
                                 const coff_symbol_generic *sym, SectionChunk *c,
-                                uint32_t sectionOffset, bool isWeak) {
-  auto [s, wasInserted] = insert(n, f);
+                                uint32_t sectionOffset, bool isWeak,
+                                Symbol *interned) {
+  auto [s, wasInserted] = insert(n, f, interned);
   if (wasInserted || !isa<DefinedRegular>(s) || s->isWeak)
     replaceSymbol<DefinedRegular>(s, f, n, /*IsCOMDAT*/ false,
                                   /*IsExternal*/ true, sym, c, isWeak);
@@ -963,8 +970,8 @@ Symbol *SymbolTable::addRegular(InputFile *f, StringRef n,
 
 std::pair<DefinedRegular *, bool>
 SymbolTable::addComdat(InputFile *f, StringRef n,
-                       const coff_symbol_generic *sym) {
-  auto [s, wasInserted] = insert(n, f);
+                       const coff_symbol_generic *sym, Symbol *interned) {
+  auto [s, wasInserted] = insert(n, f, interned);
   if (wasInserted || !isa<DefinedRegular>(s)) {
     replaceSymbol<DefinedRegular>(s, f, n, /*IsCOMDAT*/ true,
                                   /*IsExternal*/ true, sym, nullptr);
@@ -977,8 +984,9 @@ SymbolTable::addComdat(InputFile *f, StringRef n,
 }
 
 Symbol *SymbolTable::addCommon(InputFile *f, StringRef n, uint64_t size,
-                               const coff_symbol_generic *sym, CommonChunk *c) {
-  auto [s, wasInserted] = insert(n, f);
+                               const coff_symbol_generic *sym, CommonChunk *c,
+                               Symbol *interned) {
+  auto [s, wasInserted] = insert(n, f, interned);
   if (wasInserted || !isa<DefinedCOFF>(s))
     replaceSymbol<DefinedCommon>(s, f, n, size, sym, c);
   else if (auto *dc = dyn_cast<DefinedCommon>(s))

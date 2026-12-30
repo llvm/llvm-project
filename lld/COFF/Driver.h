@@ -135,9 +135,19 @@ private:
 
   bool isDecorated(StringRef sym);
 
+  // What a worker thread found out about an object file or an archive before
+  // the file is added to the link (see internSymbolNames()).
+  struct PreparsedFile {
+    // The parsed file: a COFFObjectFile or an Archive. Null if the file was
+    // not looked at or could not be parsed.
+    std::unique_ptr<llvm::object::Binary> binary;
+    // What SymbolTable::intern() returned for the file's symbol names.
+    std::vector<Symbol *> symbols;
+  };
+
   InputFile *addObjectFile(COFFLinkerContext &ctx, MemoryBufferRef mb,
                            StringRef archiveName, uint64_t offsetInArchive,
-                           bool lazy);
+                           bool lazy, PreparsedFile *preparsed = nullptr);
 
   std::string getMapFile(const llvm::opt::InputArgList &args,
                          llvm::opt::OptSpecifier os,
@@ -189,13 +199,13 @@ private:
 
   std::set<std::string> visitedLibs;
 
-  void addBuffer(std::unique_ptr<MemoryBuffer> mb, bool wholeArchive,
-                 bool lazy);
+  void addBuffer(std::unique_ptr<MemoryBuffer> mb, bool wholeArchive, bool lazy,
+                 PreparsedFile *preparsed = nullptr);
   void addArchiveBuffer(MemoryBufferRef mbref, StringRef symName,
                         StringRef parentName, uint64_t offsetInArchive,
-                        bool lazy);
-  void addThinArchiveBuffer(MemoryBufferRef mbref, StringRef symName,
-                            bool lazy);
+                        bool lazy, PreparsedFile *preparsed = nullptr);
+  void addThinArchiveBuffer(MemoryBufferRef mbref, StringRef symName, bool lazy,
+                            PreparsedFile *preparsed = nullptr);
 
   // An input queued for run() to open (if needed), deduplicate, and add.
   struct PendingInput {
@@ -231,11 +241,15 @@ private:
     // RegularMember only.
     MemoryBufferRef mbRef;
     uint64_t offsetInArchive = 0;
+
+    // Set by internSymbolNames() for an object file or an archive.
+    PreparsedFile preparsed;
   };
 
   void enqueueCommandLinePath(StringRef filename, bool lazy, InputOpt inputOpt);
   void addQueuedPath(PendingInput &item);
   void addQueuedArchiveMember(PendingInput &item);
+  void internSymbolNames(llvm::MutableArrayRef<PendingInput> batch);
   bool run();
 
   std::vector<PendingInput> pendingInputs;
