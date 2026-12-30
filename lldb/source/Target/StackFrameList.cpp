@@ -174,8 +174,10 @@ void StackFrameList::CalculateCurrentInlinedDepth() {
 
 uint32_t StackFrameList::GetCurrentInlinedDepth() {
   std::lock_guard<std::mutex> guard(m_inlined_depth_mutex);
-  if (m_show_inlined_frames && m_current_inlined_pc != LLDB_INVALID_ADDRESS) {
-    lldb::addr_t cur_pc = m_thread.GetRegisterContext()->GetPC();
+  if (m_show_inlined_frames &&
+      m_current_inlined_pc.GetValue() != LLDB_INVALID_ADDRESS) {
+    const ProcessAddress cur_pc =
+        m_thread.GetRegisterContext()->GetPCProcessAddress();
     if (cur_pc != m_current_inlined_pc) {
       m_current_inlined_pc = LLDB_INVALID_ADDRESS;
       m_current_inlined_depth = UINT32_MAX;
@@ -204,12 +206,12 @@ void StackFrameList::ResetCurrentInlinedDepth() {
   if (inline_depth) {
     std::lock_guard<std::mutex> guard(m_inlined_depth_mutex);
     m_current_inlined_depth = *inline_depth;
-    m_current_inlined_pc = m_thread.GetRegisterContext()->GetPC();
+    m_current_inlined_pc = m_thread.GetRegisterContext()->GetPCProcessAddress();
 
     LLDB_LOGF_VERBOSE(log,
                       "ResetCurrentInlinedDepth: setting inlined "
                       "depth: %d 0x%" PRIx64 ".\n",
-                      m_current_inlined_depth, m_current_inlined_pc);
+                      m_current_inlined_depth, m_current_inlined_pc.GetValue());
   } else {
     std::lock_guard<std::mutex> guard(m_inlined_depth_mutex);
     m_current_inlined_pc = LLDB_INVALID_ADDRESS;
@@ -239,7 +241,7 @@ void StackFrameList::SetCurrentInlinedDepth(uint32_t new_depth) {
   if (new_depth == UINT32_MAX)
     m_current_inlined_pc = LLDB_INVALID_ADDRESS;
   else
-    m_current_inlined_pc = m_thread.GetRegisterContext()->GetPC();
+    m_current_inlined_pc = m_thread.GetRegisterContext()->GetPCProcessAddress();
 }
 
 bool StackFrameList::WereAllFramesFetched() const {
@@ -252,7 +254,7 @@ bool StackFrameList::WereAllFramesFetched() const {
 struct CallDescriptor {
   SymbolContext callee;
   CallEdge::AddrType address_type = CallEdge::AddrType::Call;
-  addr_t address = LLDB_INVALID_ADDRESS;
+  ProcessAddress address = LLDB_INVALID_ADDRESS;
 };
 using CallSequence = std::vector<CallDescriptor>;
 
@@ -263,22 +265,24 @@ using CallSequence = std::vector<CallDescriptor>;
 /// at the frame set in the ExecutionContext it passes around.
 static void FindInterveningFrames(Function &begin, Function &end,
                                   ExecutionContext &exe_ctx, Target &target,
-                                  addr_t return_pc, CallSequence &path,
-                                  ModuleList &images, Log *log) {
+                                  const ProcessAddress &return_pc,
+                                  CallSequence &path, ModuleList &images,
+                                  Log *log) {
   LLDB_LOG_VERBOSE(log, "Finding frames between {0} and {1}, retn-pc={2:x}",
-                   begin.GetDisplayName(), end.GetDisplayName(), return_pc);
+                   begin.GetDisplayName(), end.GetDisplayName(),
+                   return_pc.GetValue());
 
   // Find a non-tail calling edge with the correct return PC.
   if (log)
     for (const auto &edge : begin.GetCallEdges())
       LLDB_LOG_VERBOSE(log,
                        "FindInterveningFrames: found call with retn-PC = {0:x}",
-                       edge->GetReturnPCAddress(begin, target));
+                       edge->GetReturnPCAddress(begin, target).GetValue());
   CallEdge *first_edge = begin.GetCallEdgeForReturnAddress(return_pc, target);
   if (!first_edge) {
     LLDB_LOG_VERBOSE(log,
                      "No call edge outgoing from {0} with retn-PC == {1:x}",
-                     begin.GetDisplayName(), return_pc);
+                     begin.GetDisplayName(), return_pc.GetValue());
     return;
   }
 
@@ -291,7 +295,7 @@ static void FindInterveningFrames(Function &begin, Function &end,
   if (first_callee.function == &end) {
     LLDB_LOG_VERBOSE(
         log, "Not searching further, first callee is {0} (retn-PC: {1:x})",
-        end.GetDisplayName(), return_pc);
+        end.GetDisplayName(), return_pc.GetValue());
     return;
   }
 
@@ -410,7 +414,7 @@ void StackFrameList::SynthesizeTailCallFrames(StackFrame &next_frame) {
   // Try to find the unique sequence of (tail) calls which led from next_frame
   // to prev_frame.
   CallSequence path;
-  addr_t return_pc = next_reg_ctx_sp->GetPC();
+  ProcessAddress return_pc = next_reg_ctx_sp->GetPCProcessAddress();
   Target &target = *target_sp.get();
   ModuleList &images = next_frame.CalculateTarget()->GetImages();
   ExecutionContext exe_ctx(target_sp, /*get_process=*/true);
@@ -428,7 +432,7 @@ void StackFrameList::SynthesizeTailCallFrames(StackFrame &next_frame) {
     uint32_t concrete_frame_idx = next_frame.GetConcreteFrameIndex();
     addr_t cfa = prev_cfa;
     bool cfa_is_valid = false;
-    addr_t pc = calleeInfo.address;
+    const ProcessAddress pc = calleeInfo.address;
     // If the callee address refers to the call instruction, we do not want to
     // subtract 1 from this value.
     const bool artificial = true;
@@ -443,7 +447,8 @@ void StackFrameList::SynthesizeTailCallFrames(StackFrame &next_frame) {
     synth_frame->m_id.SetTailCallDepth(++tail_call_depth);
     synth_frame->m_frame_list_id = GetIdentifier();
     m_frames.push_back(synth_frame);
-    LLDB_LOG(log, "Pushed frame {0} at {1:x}", callee->GetDisplayName(), pc);
+    LLDB_LOG(log, "Pushed frame {0} at {1:x}", callee->GetDisplayName(),
+             pc.GetValue());
   }
 
   // If any frames were created, adjust next_frame's index.
@@ -569,7 +574,7 @@ bool StackFrameList::FetchFramesUpTo(uint32_t end_idx,
   Debugger &dbg = m_thread.GetProcess()->GetTarget().GetDebugger();
   do {
     uint32_t idx = m_concrete_frames_fetched++;
-    lldb::addr_t pc = LLDB_INVALID_ADDRESS;
+    ProcessAddress pc = LLDB_INVALID_ADDRESS;
     lldb::addr_t cfa = LLDB_INVALID_ADDRESS;
     bool behaves_like_zeroth_frame = (idx == 0);
     if (idx == 0) {
@@ -586,7 +591,7 @@ bool StackFrameList::FetchFramesUpTo(uint32_t end_idx,
           // with the SP as the CFA and see if that gets any further.
           if (!success) {
             cfa = reg_ctx_sp->GetSP();
-            pc = reg_ctx_sp->GetPC();
+            pc = reg_ctx_sp->GetPCProcessAddress();
           }
 
           unwind_frame_sp = std::make_shared<StackFrame>(

@@ -122,8 +122,8 @@ CallEdge::CallEdge(AddrType caller_address_type, lldb::addr_t caller_address,
     : caller_address(caller_address), caller_address_type(caller_address_type),
       is_tail_call(is_tail_call), parameters(std::move(parameters)) {}
 
-lldb::addr_t CallEdge::GetLoadAddress(lldb::addr_t unresolved_pc,
-                                      Function &caller, Target &target) {
+ProcessAddress CallEdge::GetLoadAddress(lldb::addr_t unresolved_pc,
+                                        Function &caller, Target &target) {
   Log *log = GetLog(LLDBLog::Step);
 
   const Address &caller_start_addr = caller.GetAddress();
@@ -141,12 +141,11 @@ lldb::addr_t CallEdge::GetLoadAddress(lldb::addr_t unresolved_pc,
   }
 
   Address the_addr = Address(unresolved_pc, section_list);
-  lldb::addr_t load_addr = the_addr.GetLoadAddress(&target);
-  return load_addr;
+  return the_addr.GetProcessAddress(&target);
 }
 
-lldb::addr_t CallEdge::GetReturnPCAddress(Function &caller,
-                                          Target &target) const {
+ProcessAddress CallEdge::GetReturnPCAddress(Function &caller,
+                                            Target &target) const {
   return GetLoadAddress(GetUnresolvedReturnPCAddress(), caller, target);
 }
 
@@ -382,14 +381,17 @@ llvm::ArrayRef<std::unique_ptr<CallEdge>> Function::GetTailCallingEdges() {
       [](const std::unique_ptr<CallEdge> &edge) { return edge->IsTailCall(); });
 }
 
-CallEdge *Function::GetCallEdgeForReturnAddress(addr_t return_pc,
+CallEdge *Function::GetCallEdgeForReturnAddress(const ProcessAddress &return_pc,
                                                 Target &target) {
   auto edges = GetCallEdges();
+  // The edges are sorted by file address, and so by load address within the
+  // address space the function is loaded in.
   auto edge_it =
       llvm::partition_point(edges, [&](const std::unique_ptr<CallEdge> &edge) {
-        return std::make_pair(edge->IsTailCall(),
-                              edge->GetReturnPCAddress(*this, target)) <
-               std::make_pair(false, return_pc);
+        return std::make_pair(
+                   edge->IsTailCall(),
+                   edge->GetReturnPCAddress(*this, target).GetValue()) <
+               std::make_pair(false, return_pc.GetValue());
       });
   if (edge_it == edges.end() ||
       edge_it->get()->GetReturnPCAddress(*this, target) != return_pc)

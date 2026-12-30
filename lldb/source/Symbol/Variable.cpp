@@ -233,16 +233,21 @@ bool Variable::LocationIsValidForFrame(StackFrame *frame) {
     if (function) {
       TargetSP target_sp(frame->CalculateTarget());
 
-      addr_t loclist_base_load_addr =
-          function->GetAddress().GetLoadAddress(target_sp.get());
-      if (loclist_base_load_addr == LLDB_INVALID_ADDRESS)
+      const ProcessAddress loclist_base_load_addr =
+          function->GetAddress().GetProcessAddress(target_sp.get());
+      if (loclist_base_load_addr.GetValue() == LLDB_INVALID_ADDRESS)
+        return false;
+      const ProcessAddress pc =
+          frame->GetFrameCodeAddressForSymbolication().GetProcessAddress(
+              target_sp.get());
+      // The location list is only given the pc relative to the function, so
+      // the two have to be in the same address space.
+      if (pc.GetAddressSpace() != loclist_base_load_addr.GetAddressSpace())
         return false;
       // It is a location list. We just need to tell if the location list
       // contains the current address when converted to a load address
-      return m_location_list.ContainsAddress(
-          loclist_base_load_addr,
-          frame->GetFrameCodeAddressForSymbolication().GetLoadAddress(
-              target_sp.get()));
+      return m_location_list.ContainsAddress(loclist_base_load_addr.GetValue(),
+                                             pc.GetValue());
     }
   }
   return false;

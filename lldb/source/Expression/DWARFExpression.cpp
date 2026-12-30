@@ -772,7 +772,7 @@ static llvm::Error Evaluate_DW_OP_entry_value(EvalContext &eval_ctx,
 
   Target &target = eval_ctx.exe_ctx->GetTargetRef();
   StackFrameSP parent_frame = nullptr;
-  addr_t return_pc = LLDB_INVALID_ADDRESS;
+  ProcessAddress return_pc = LLDB_INVALID_ADDRESS;
   uint32_t current_frame_idx = current_frame->GetFrameIndex();
 
   for (uint32_t parent_frame_idx = current_frame_idx + 1;; parent_frame_idx++) {
@@ -784,9 +784,10 @@ static llvm::Error Evaluate_DW_OP_entry_value(EvalContext &eval_ctx,
     // Record the first valid return address, even if this is an inlined frame,
     // in order to look up the associated call edge in the first non-inlined
     // parent frame.
-    if (return_pc == LLDB_INVALID_ADDRESS) {
-      return_pc = parent_frame->GetFrameCodeAddress().GetLoadAddress(&target);
-      LLDB_LOG(log, "immediate ancestor with pc = {0:x}", return_pc);
+    if (return_pc.GetValue() == LLDB_INVALID_ADDRESS) {
+      return_pc =
+          parent_frame->GetFrameCodeAddress().GetProcessAddress(&target);
+      LLDB_LOG(log, "immediate ancestor with pc = {0:x}", return_pc.GetValue());
     }
 
     // If we've found an inlined frame, skip it (these have no call site
@@ -823,8 +824,8 @@ static llvm::Error Evaluate_DW_OP_entry_value(EvalContext &eval_ctx,
     call_edge = parent_func->GetCallEdgeForReturnAddress(return_pc, target);
     if (!call_edge) {
       return llvm::createStringErrorV(
-          "no call edge for retn-pc = {0:x} in parent frame {1}", return_pc,
-          parent_func->GetName());
+          "no call edge for retn-pc = {0:x} in parent frame {1}",
+          return_pc.GetValue(), parent_func->GetName());
     }
     SymbolContext callee = call_edge->GetCallee(modlist, parent_exe_ctx);
     if (callee.function != current_func) {

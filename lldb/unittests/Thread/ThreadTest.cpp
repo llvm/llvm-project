@@ -20,10 +20,13 @@
 #include "Plugins/Process/Windows/Common/TargetThreadWindows.h"
 #endif
 #include "lldb/Core/Debugger.h"
+#include "lldb/Core/Module.h"
+#include "lldb/Core/Section.h"
 #include "lldb/Host/FileSystem.h"
 #include "lldb/Host/HostInfo.h"
 #include "lldb/Host/HostThread.h"
 #include "lldb/Target/Process.h"
+#include "lldb/Target/StackFrame.h"
 #include "lldb/Target/StopInfo.h"
 #include "lldb/Target/ThreadList.h"
 #include "lldb/Target/ThreadPlanBase.h"
@@ -455,4 +458,58 @@ TEST_F(ThreadTest, ThreadListUpdateDestroysThreadsThatAreGone) {
   EXPECT_TRUE(old_threads[3]->IsValid());
   EXPECT_TRUE(old_threads[4]->IsValid());
   EXPECT_FALSE(old_threads[5]->IsValid());
+}
+
+// Test that the pc of a frame keeps its address space, in the frame's StackID
+// and in the section the frame resolves it to.
+TEST_F(ThreadTest, FramePCInAnAddressSpace) {
+  ArchSpec arch("x86_64-pc-linux");
+
+  Platform::SetHostPlatform(
+      platform_linux::PlatformLinux::CreateInstance(true, &arch));
+
+  DebuggerSP debugger_sp = Debugger::CreateInstance();
+  ASSERT_TRUE(debugger_sp);
+
+  TargetSP target_sp = CreateTarget(debugger_sp, arch);
+  ASSERT_TRUE(target_sp);
+
+  ListenerSP listener_sp(Listener::MakeListener("dummy"));
+  ProcessSP process_sp = std::make_shared<DummyProcess>(target_sp, listener_sp);
+  ThreadSP thread_sp = std::make_shared<DummyThread>(*process_sp.get(), 0);
+
+  // The same address is loaded in the default address space and in another.
+  const lldb::addr_space_t addr_space = 1;
+  ModuleSP module_sp = std::make_shared<Module>(ModuleSpec());
+  SectionSP default_section_sp = std::make_shared<Section>(
+      module_sp, /*obj_file=*/nullptr, /*sect_id=*/1, "default",
+      eSectionTypeCode, /*file_vm_addr=*/0, /*vm_size=*/0x1000,
+      /*file_offset=*/0, /*file_size=*/0x1000, /*log2align=*/0, /*flags=*/0);
+  SectionSP other_section_sp = std::make_shared<Section>(
+      module_sp, /*obj_file=*/nullptr, /*sect_id=*/2, "other", eSectionTypeCode,
+      /*file_vm_addr=*/0x1000, /*vm_size=*/0x1000,
+      /*file_offset=*/0, /*file_size=*/0x1000, /*log2align=*/0, /*flags=*/0);
+  target_sp->SetSectionLoadAddress(default_section_sp, 0x1000);
+  target_sp->SetSectionLoadAddress(other_section_sp,
+                                   ProcessAddress(0x1000, addr_space));
+
+  auto make_frame = [&](const ProcessAddress &pc) {
+    return std::make_shared<StackFrame>(
+        thread_sp, /*frame_idx=*/0, /*concrete_frame_idx=*/0, /*cfa=*/0x2000,
+        /*cfa_is_valid=*/true, pc, StackFrame::Kind::Regular,
+        /*artificial=*/false, /*behaves_like_zeroth_frame=*/true,
+        /*sc_ptr=*/nullptr);
+  };
+
+  const ProcessAddress pc(0x1010, addr_space);
+  StackFrameSP frame_sp = make_frame(pc);
+  EXPECT_EQ(frame_sp->GetStackID().GetPC(), pc);
+  EXPECT_EQ(frame_sp->GetFrameCodeAddress().GetSection(), other_section_sp);
+
+  // The same pc in the default address space is another frame, in other code.
+  StackFrameSP default_frame_sp = make_frame(pc.GetValue());
+  EXPECT_EQ(default_frame_sp->GetStackID().GetPC(), ProcessAddress(0x1010));
+  EXPECT_EQ(default_frame_sp->GetFrameCodeAddress().GetSection(),
+            default_section_sp);
+  EXPECT_NE(frame_sp->GetStackID(), default_frame_sp->GetStackID());
 }

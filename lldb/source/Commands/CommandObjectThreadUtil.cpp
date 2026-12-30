@@ -143,13 +143,12 @@ bool CommandObjectIterateOverThreads::BucketThread(
   }
 
   // Collect the each frame's address for this call-stack
-  std::stack<lldb::addr_t> stack_frames;
+  std::stack<UniqueStack::FrameAddress> stack_frames;
   const uint32_t frame_count = thread->GetStackFrameCount();
   for (uint32_t frame_index = 0; frame_index < frame_count; frame_index++) {
     const lldb::StackFrameSP frame_sp =
         thread->GetStackFrameAtIndex(frame_index);
-    const lldb::addr_t pc = frame_sp->GetStackID().GetPC();
-    stack_frames.push(pc);
+    stack_frames.push(frame_sp->GetStackID().GetPC().GetSpaceAndValue());
   }
 
   uint32_t thread_index_id = thread->GetIndexID();
