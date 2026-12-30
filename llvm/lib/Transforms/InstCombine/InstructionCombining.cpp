@@ -1814,6 +1814,11 @@ Instruction *InstCombinerImpl::foldFBinOpOfIntCasts(BinaryOperator &BO) {
       !match(BO.getOperand(1), m_IToFP(m_Value(IntOps[1]))))
     return nullptr;
 
+  // If no operand cast goes away, the fold only adds an instruction.
+  if (!BO.getOperand(0)->hasOneUser() &&
+      (Op1FpC || !BO.getOperand(1)->hasOneUser()))
+    return nullptr;
+
   // Cache KnownBits a bit to potentially save some analysis.
   SmallVector<WithCache<const Value *>, 2> OpsKnown = {IntOps[0], IntOps[1]};
 
