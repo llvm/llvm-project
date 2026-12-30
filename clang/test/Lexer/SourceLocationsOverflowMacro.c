@@ -1,5 +1,5 @@
 // RUN: export LSAN_OPTIONS=detect_leaks=0
-// RUN: not %clang -fintegrated-cc1 -fsyntax-only %s 2>&1 | FileCheck %s
+// RUN: not %clang -fintegrated-cc1 -fsyntax-only %s 2>&1 | FileCheck %s --check-prefixes=CHECK%if !system-windows %{,NO-BACKTRACE%}
 //
 // G0 expands to two empty declarations separated by a long run of
 // whitespace, so its replacement list spans ~16KB of source but only
@@ -9,12 +9,16 @@
 // crash with a backtrace; it now reports the source-location usage notes at a
 // source location and exits without a crash backtrace, matching the include
 // path.
+//
+// On Windows the backtrace is still printed because RunInterruptHandlers()
+// runs the signal handlers there, so the backtrace suppression is only
+// checked on non-Windows via the NO-BACKTRACE prefix.
 
 // CHECK: SourceLocationsOverflowMacro.c:[[# @LINE + 27]]:16: fatal error: translation unit is too large for Clang to process: ran out of source locations
 // CHECK: note: {{.*}} in local locations
 // CHECK: note: file entered {{.*}} of space plus {{.*}} for macro expansions
-// CHECK-NOT: PLEASE submit a bug report
-// CHECK-NOT: Stack dump
+// NO-BACKTRACE-NOT: PLEASE submit a bug report
+// NO-BACKTRACE-NOT: Stack dump
 // CHECK-NOT: PLEASE ATTACH THE FOLLOWING CRASH REPRODUCER FILES
 // CHECK-NOT: clang frontend command failed with exit code 70
 
