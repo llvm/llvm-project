@@ -71,6 +71,8 @@ void mlir::amdgpu::populateAmdgpuResolveStridedMetadataPatterns(
 
 void AmdgpuResolveStridedMetadataPass::runOnOperation() {
   RewritePatternSet patterns(&getContext());
+  memref::ExtractStridedMetadataOp::getCanonicalizationPatterns(patterns,
+                                                                &getContext());
   populateAmdgpuResolveStridedMetadataPatterns(patterns);
   if (failed(applyPatternsGreedily(getOperation(), std::move(patterns))))
     signalPassFailure();

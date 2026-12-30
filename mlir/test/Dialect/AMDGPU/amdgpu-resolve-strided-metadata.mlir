@@ -49,3 +49,21 @@ func.func @resolve_metadata_no_base_ptr(%arg0: !tSrc) -> (!tDst, index, index, i
   %base, %offset, %size:2, %stride:2 = memref.extract_strided_metadata %cast : !tDst -> !tRes, index, index, index, index, index
   func.return %cast, %offset, %size#0, %size#1, %stride#0, %stride#1 : !tDst, index, index, index, index, index
 }
+
+// -----
+
+!src = memref<4x?xi32, strided<[?, 1], offset: ?>>
+!dst = memref<4x?xi32, strided<[?, 1], offset: ?>, #amdgpu.address_space<fat_raw_buffer>>
+!base = memref<i32, #amdgpu.address_space<fat_raw_buffer>>
+
+// CHECK-LABEL: func.func @resolve_mixed_metadata(
+// CHECK-DAG: %[[SIZE:.*]] = arith.constant 4 : index
+// CHECK-DAG: %[[STRIDE:.*]] = arith.constant 1 : index
+// CHECK: %{{[^,]+}}, %[[OFFSET:[^,]+]], %{{[^:]+}}:2, %{{[^:]+}}:2 = memref.extract_strided_metadata
+// CHECK: return %[[SIZE]], %[[STRIDE]], %[[OFFSET]] : index, index, index
+func.func @resolve_mixed_metadata(%m: !src) -> (index, index, index) {
+  %cast = amdgpu.fat_raw_buffer_cast %m : !src to !dst
+  %base, %offset, %sizes:2, %strides:2 = memref.extract_strided_metadata %cast
+      : !dst -> !base, index, index, index, index, index
+  return %sizes#0, %strides#1, %offset : index, index, index
+}
