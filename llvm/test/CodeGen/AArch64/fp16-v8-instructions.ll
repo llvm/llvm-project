@@ -848,23 +848,23 @@ define <8 x i16> @fptoui_i16(<8 x half> %a) #0 {
 define <8 x i1> @test_fcmp_une(<8 x half> %a, <8 x half> %b) #0 {
 ; CHECK-CVT-SD-LABEL: test_fcmp_une:
 ; CHECK-CVT-SD:       // %bb.0:
-; CHECK-CVT-SD-NEXT:    fcvtl2 v2.4s, v1.8h
-; CHECK-CVT-SD-NEXT:    fcvtl2 v3.4s, v0.8h
+; CHECK-CVT-SD-NEXT:    fcvtl2 v3.4s, v1.8h
+; CHECK-CVT-SD-NEXT:    fcvtl2 v4.4s, v0.8h
 ; CHECK-CVT-SD-NEXT:    fcvtl v1.4s, v1.4h
 ; CHECK-CVT-SD-NEXT:    fcvtl v0.4s, v0.4h
-; CHECK-CVT-SD-NEXT:    fcmeq v2.4s, v3.4s, v2.4s
+; CHECK-CVT-SD-NEXT:    movi v2.2d, #0xffffffffffffffff
+; CHECK-CVT-SD-NEXT:    fcmeq v3.4s, v4.4s, v3.4s
 ; CHECK-CVT-SD-NEXT:    fcmeq v0.4s, v0.4s, v1.4s
-; CHECK-CVT-SD-NEXT:    uzp1 v0.8h, v0.8h, v2.8h
-; CHECK-CVT-SD-NEXT:    mvn v0.16b, v0.16b
-; CHECK-CVT-SD-NEXT:    xtn v0.8b, v0.8h
+; CHECK-CVT-SD-NEXT:    uzp1 v0.8h, v0.8h, v3.8h
+; CHECK-CVT-SD-NEXT:    subhn v0.8b, v2.8h, v0.8h
 ; CHECK-CVT-SD-NEXT:    ret
 ;
-; CHECK-FP16-LABEL: test_fcmp_une:
-; CHECK-FP16:       // %bb.0:
-; CHECK-FP16-NEXT:    fcmeq v0.8h, v0.8h, v1.8h
-; CHECK-FP16-NEXT:    mvn v0.16b, v0.16b
-; CHECK-FP16-NEXT:    xtn v0.8b, v0.8h
-; CHECK-FP16-NEXT:    ret
+; CHECK-FP16-SD-LABEL: test_fcmp_une:
+; CHECK-FP16-SD:       // %bb.0:
+; CHECK-FP16-SD-NEXT:    movi v2.2d, #0xffffffffffffffff
+; CHECK-FP16-SD-NEXT:    fcmeq v0.8h, v0.8h, v1.8h
+; CHECK-FP16-SD-NEXT:    subhn v0.8b, v2.8h, v0.8h
+; CHECK-FP16-SD-NEXT:    ret
 ;
 ; CHECK-CVT-GI-LABEL: test_fcmp_une:
 ; CHECK-CVT-GI:       // %bb.0:
@@ -879,6 +879,13 @@ define <8 x i1> @test_fcmp_une(<8 x half> %a, <8 x half> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    uzp1 v0.8h, v1.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    xtn v0.8b, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
+;
+; CHECK-FP16-GI-LABEL: test_fcmp_une:
+; CHECK-FP16-GI:       // %bb.0:
+; CHECK-FP16-GI-NEXT:    fcmeq v0.8h, v0.8h, v1.8h
+; CHECK-FP16-GI-NEXT:    mvn v0.16b, v0.16b
+; CHECK-FP16-GI-NEXT:    xtn v0.8b, v0.8h
+; CHECK-FP16-GI-NEXT:    ret
   %1 = fcmp une <8 x half> %a, %b
   ret <8 x i1> %1
 }
@@ -886,28 +893,28 @@ define <8 x i1> @test_fcmp_une(<8 x half> %a, <8 x half> %b) #0 {
 define <8 x i1> @test_fcmp_ueq(<8 x half> %a, <8 x half> %b) #0 {
 ; CHECK-CVT-SD-LABEL: test_fcmp_ueq:
 ; CHECK-CVT-SD:       // %bb.0:
-; CHECK-CVT-SD-NEXT:    fcvtl v2.4s, v1.4h
-; CHECK-CVT-SD-NEXT:    fcvtl v3.4s, v0.4h
+; CHECK-CVT-SD-NEXT:    fcvtl v3.4s, v1.4h
+; CHECK-CVT-SD-NEXT:    fcvtl v4.4s, v0.4h
 ; CHECK-CVT-SD-NEXT:    fcvtl2 v1.4s, v1.8h
 ; CHECK-CVT-SD-NEXT:    fcvtl2 v0.4s, v0.8h
-; CHECK-CVT-SD-NEXT:    fcmgt v4.4s, v3.4s, v2.4s
-; CHECK-CVT-SD-NEXT:    fcmgt v2.4s, v2.4s, v3.4s
-; CHECK-CVT-SD-NEXT:    fcmgt v3.4s, v0.4s, v1.4s
+; CHECK-CVT-SD-NEXT:    movi v2.2d, #0xffffffffffffffff
+; CHECK-CVT-SD-NEXT:    fcmgt v5.4s, v4.4s, v3.4s
+; CHECK-CVT-SD-NEXT:    fcmgt v3.4s, v3.4s, v4.4s
+; CHECK-CVT-SD-NEXT:    fcmgt v4.4s, v0.4s, v1.4s
 ; CHECK-CVT-SD-NEXT:    fcmgt v0.4s, v1.4s, v0.4s
-; CHECK-CVT-SD-NEXT:    addhn v2.4h, v2.4s, v4.4s
-; CHECK-CVT-SD-NEXT:    addhn2 v2.8h, v0.4s, v3.4s
-; CHECK-CVT-SD-NEXT:    mvn v0.16b, v2.16b
-; CHECK-CVT-SD-NEXT:    xtn v0.8b, v0.8h
+; CHECK-CVT-SD-NEXT:    addhn v3.4h, v3.4s, v5.4s
+; CHECK-CVT-SD-NEXT:    addhn2 v3.8h, v0.4s, v4.4s
+; CHECK-CVT-SD-NEXT:    subhn v0.8b, v2.8h, v3.8h
 ; CHECK-CVT-SD-NEXT:    ret
 ;
-; CHECK-FP16-LABEL: test_fcmp_ueq:
-; CHECK-FP16:       // %bb.0:
-; CHECK-FP16-NEXT:    fcmgt v2.8h, v0.8h, v1.8h
-; CHECK-FP16-NEXT:    fcmgt v0.8h, v1.8h, v0.8h
-; CHECK-FP16-NEXT:    orr v0.16b, v0.16b, v2.16b
-; CHECK-FP16-NEXT:    mvn v0.16b, v0.16b
-; CHECK-FP16-NEXT:    xtn v0.8b, v0.8h
-; CHECK-FP16-NEXT:    ret
+; CHECK-FP16-SD-LABEL: test_fcmp_ueq:
+; CHECK-FP16-SD:       // %bb.0:
+; CHECK-FP16-SD-NEXT:    fcmgt v2.8h, v0.8h, v1.8h
+; CHECK-FP16-SD-NEXT:    fcmgt v0.8h, v1.8h, v0.8h
+; CHECK-FP16-SD-NEXT:    movi v1.2d, #0xffffffffffffffff
+; CHECK-FP16-SD-NEXT:    orr v0.16b, v0.16b, v2.16b
+; CHECK-FP16-SD-NEXT:    subhn v0.8b, v1.8h, v0.8h
+; CHECK-FP16-SD-NEXT:    ret
 ;
 ; CHECK-CVT-GI-LABEL: test_fcmp_ueq:
 ; CHECK-CVT-GI:       // %bb.0:
@@ -926,6 +933,15 @@ define <8 x i1> @test_fcmp_ueq(<8 x half> %a, <8 x half> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    uzp1 v0.8h, v1.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    xtn v0.8b, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
+;
+; CHECK-FP16-GI-LABEL: test_fcmp_ueq:
+; CHECK-FP16-GI:       // %bb.0:
+; CHECK-FP16-GI-NEXT:    fcmgt v2.8h, v0.8h, v1.8h
+; CHECK-FP16-GI-NEXT:    fcmgt v0.8h, v1.8h, v0.8h
+; CHECK-FP16-GI-NEXT:    orr v0.16b, v0.16b, v2.16b
+; CHECK-FP16-GI-NEXT:    mvn v0.16b, v0.16b
+; CHECK-FP16-GI-NEXT:    xtn v0.8b, v0.8h
+; CHECK-FP16-GI-NEXT:    ret
   %1 = fcmp ueq <8 x half> %a, %b
   ret <8 x i1> %1
 }
@@ -933,23 +949,23 @@ define <8 x i1> @test_fcmp_ueq(<8 x half> %a, <8 x half> %b) #0 {
 define <8 x i1> @test_fcmp_ugt(<8 x half> %a, <8 x half> %b) #0 {
 ; CHECK-CVT-SD-LABEL: test_fcmp_ugt:
 ; CHECK-CVT-SD:       // %bb.0:
-; CHECK-CVT-SD-NEXT:    fcvtl2 v2.4s, v0.8h
-; CHECK-CVT-SD-NEXT:    fcvtl2 v3.4s, v1.8h
+; CHECK-CVT-SD-NEXT:    fcvtl2 v3.4s, v0.8h
+; CHECK-CVT-SD-NEXT:    fcvtl2 v4.4s, v1.8h
 ; CHECK-CVT-SD-NEXT:    fcvtl v0.4s, v0.4h
 ; CHECK-CVT-SD-NEXT:    fcvtl v1.4s, v1.4h
-; CHECK-CVT-SD-NEXT:    fcmge v2.4s, v3.4s, v2.4s
+; CHECK-CVT-SD-NEXT:    movi v2.2d, #0xffffffffffffffff
+; CHECK-CVT-SD-NEXT:    fcmge v3.4s, v4.4s, v3.4s
 ; CHECK-CVT-SD-NEXT:    fcmge v0.4s, v1.4s, v0.4s
-; CHECK-CVT-SD-NEXT:    uzp1 v0.8h, v0.8h, v2.8h
-; CHECK-CVT-SD-NEXT:    mvn v0.16b, v0.16b
-; CHECK-CVT-SD-NEXT:    xtn v0.8b, v0.8h
+; CHECK-CVT-SD-NEXT:    uzp1 v0.8h, v0.8h, v3.8h
+; CHECK-CVT-SD-NEXT:    subhn v0.8b, v2.8h, v0.8h
 ; CHECK-CVT-SD-NEXT:    ret
 ;
-; CHECK-FP16-LABEL: test_fcmp_ugt:
-; CHECK-FP16:       // %bb.0:
-; CHECK-FP16-NEXT:    fcmge v0.8h, v1.8h, v0.8h
-; CHECK-FP16-NEXT:    mvn v0.16b, v0.16b
-; CHECK-FP16-NEXT:    xtn v0.8b, v0.8h
-; CHECK-FP16-NEXT:    ret
+; CHECK-FP16-SD-LABEL: test_fcmp_ugt:
+; CHECK-FP16-SD:       // %bb.0:
+; CHECK-FP16-SD-NEXT:    movi v2.2d, #0xffffffffffffffff
+; CHECK-FP16-SD-NEXT:    fcmge v0.8h, v1.8h, v0.8h
+; CHECK-FP16-SD-NEXT:    subhn v0.8b, v2.8h, v0.8h
+; CHECK-FP16-SD-NEXT:    ret
 ;
 ; CHECK-CVT-GI-LABEL: test_fcmp_ugt:
 ; CHECK-CVT-GI:       // %bb.0:
@@ -964,6 +980,13 @@ define <8 x i1> @test_fcmp_ugt(<8 x half> %a, <8 x half> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    uzp1 v0.8h, v1.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    xtn v0.8b, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
+;
+; CHECK-FP16-GI-LABEL: test_fcmp_ugt:
+; CHECK-FP16-GI:       // %bb.0:
+; CHECK-FP16-GI-NEXT:    fcmge v0.8h, v1.8h, v0.8h
+; CHECK-FP16-GI-NEXT:    mvn v0.16b, v0.16b
+; CHECK-FP16-GI-NEXT:    xtn v0.8b, v0.8h
+; CHECK-FP16-GI-NEXT:    ret
   %1 = fcmp ugt <8 x half> %a, %b
   ret <8 x i1> %1
 }
@@ -971,23 +994,23 @@ define <8 x i1> @test_fcmp_ugt(<8 x half> %a, <8 x half> %b) #0 {
 define <8 x i1> @test_fcmp_uge(<8 x half> %a, <8 x half> %b) #0 {
 ; CHECK-CVT-SD-LABEL: test_fcmp_uge:
 ; CHECK-CVT-SD:       // %bb.0:
-; CHECK-CVT-SD-NEXT:    fcvtl2 v2.4s, v0.8h
-; CHECK-CVT-SD-NEXT:    fcvtl2 v3.4s, v1.8h
+; CHECK-CVT-SD-NEXT:    fcvtl2 v3.4s, v0.8h
+; CHECK-CVT-SD-NEXT:    fcvtl2 v4.4s, v1.8h
 ; CHECK-CVT-SD-NEXT:    fcvtl v0.4s, v0.4h
 ; CHECK-CVT-SD-NEXT:    fcvtl v1.4s, v1.4h
-; CHECK-CVT-SD-NEXT:    fcmgt v2.4s, v3.4s, v2.4s
+; CHECK-CVT-SD-NEXT:    movi v2.2d, #0xffffffffffffffff
+; CHECK-CVT-SD-NEXT:    fcmgt v3.4s, v4.4s, v3.4s
 ; CHECK-CVT-SD-NEXT:    fcmgt v0.4s, v1.4s, v0.4s
-; CHECK-CVT-SD-NEXT:    uzp1 v0.8h, v0.8h, v2.8h
-; CHECK-CVT-SD-NEXT:    mvn v0.16b, v0.16b
-; CHECK-CVT-SD-NEXT:    xtn v0.8b, v0.8h
+; CHECK-CVT-SD-NEXT:    uzp1 v0.8h, v0.8h, v3.8h
+; CHECK-CVT-SD-NEXT:    subhn v0.8b, v2.8h, v0.8h
 ; CHECK-CVT-SD-NEXT:    ret
 ;
-; CHECK-FP16-LABEL: test_fcmp_uge:
-; CHECK-FP16:       // %bb.0:
-; CHECK-FP16-NEXT:    fcmgt v0.8h, v1.8h, v0.8h
-; CHECK-FP16-NEXT:    mvn v0.16b, v0.16b
-; CHECK-FP16-NEXT:    xtn v0.8b, v0.8h
-; CHECK-FP16-NEXT:    ret
+; CHECK-FP16-SD-LABEL: test_fcmp_uge:
+; CHECK-FP16-SD:       // %bb.0:
+; CHECK-FP16-SD-NEXT:    movi v2.2d, #0xffffffffffffffff
+; CHECK-FP16-SD-NEXT:    fcmgt v0.8h, v1.8h, v0.8h
+; CHECK-FP16-SD-NEXT:    subhn v0.8b, v2.8h, v0.8h
+; CHECK-FP16-SD-NEXT:    ret
 ;
 ; CHECK-CVT-GI-LABEL: test_fcmp_uge:
 ; CHECK-CVT-GI:       // %bb.0:
@@ -1002,6 +1025,13 @@ define <8 x i1> @test_fcmp_uge(<8 x half> %a, <8 x half> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    uzp1 v0.8h, v1.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    xtn v0.8b, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
+;
+; CHECK-FP16-GI-LABEL: test_fcmp_uge:
+; CHECK-FP16-GI:       // %bb.0:
+; CHECK-FP16-GI-NEXT:    fcmgt v0.8h, v1.8h, v0.8h
+; CHECK-FP16-GI-NEXT:    mvn v0.16b, v0.16b
+; CHECK-FP16-GI-NEXT:    xtn v0.8b, v0.8h
+; CHECK-FP16-GI-NEXT:    ret
   %1 = fcmp uge <8 x half> %a, %b
   ret <8 x i1> %1
 }
@@ -1009,23 +1039,23 @@ define <8 x i1> @test_fcmp_uge(<8 x half> %a, <8 x half> %b) #0 {
 define <8 x i1> @test_fcmp_ult(<8 x half> %a, <8 x half> %b) #0 {
 ; CHECK-CVT-SD-LABEL: test_fcmp_ult:
 ; CHECK-CVT-SD:       // %bb.0:
-; CHECK-CVT-SD-NEXT:    fcvtl2 v2.4s, v1.8h
-; CHECK-CVT-SD-NEXT:    fcvtl2 v3.4s, v0.8h
+; CHECK-CVT-SD-NEXT:    fcvtl2 v3.4s, v1.8h
+; CHECK-CVT-SD-NEXT:    fcvtl2 v4.4s, v0.8h
 ; CHECK-CVT-SD-NEXT:    fcvtl v1.4s, v1.4h
 ; CHECK-CVT-SD-NEXT:    fcvtl v0.4s, v0.4h
-; CHECK-CVT-SD-NEXT:    fcmge v2.4s, v3.4s, v2.4s
+; CHECK-CVT-SD-NEXT:    movi v2.2d, #0xffffffffffffffff
+; CHECK-CVT-SD-NEXT:    fcmge v3.4s, v4.4s, v3.4s
 ; CHECK-CVT-SD-NEXT:    fcmge v0.4s, v0.4s, v1.4s
-; CHECK-CVT-SD-NEXT:    uzp1 v0.8h, v0.8h, v2.8h
-; CHECK-CVT-SD-NEXT:    mvn v0.16b, v0.16b
-; CHECK-CVT-SD-NEXT:    xtn v0.8b, v0.8h
+; CHECK-CVT-SD-NEXT:    uzp1 v0.8h, v0.8h, v3.8h
+; CHECK-CVT-SD-NEXT:    subhn v0.8b, v2.8h, v0.8h
 ; CHECK-CVT-SD-NEXT:    ret
 ;
-; CHECK-FP16-LABEL: test_fcmp_ult:
-; CHECK-FP16:       // %bb.0:
-; CHECK-FP16-NEXT:    fcmge v0.8h, v0.8h, v1.8h
-; CHECK-FP16-NEXT:    mvn v0.16b, v0.16b
-; CHECK-FP16-NEXT:    xtn v0.8b, v0.8h
-; CHECK-FP16-NEXT:    ret
+; CHECK-FP16-SD-LABEL: test_fcmp_ult:
+; CHECK-FP16-SD:       // %bb.0:
+; CHECK-FP16-SD-NEXT:    movi v2.2d, #0xffffffffffffffff
+; CHECK-FP16-SD-NEXT:    fcmge v0.8h, v0.8h, v1.8h
+; CHECK-FP16-SD-NEXT:    subhn v0.8b, v2.8h, v0.8h
+; CHECK-FP16-SD-NEXT:    ret
 ;
 ; CHECK-CVT-GI-LABEL: test_fcmp_ult:
 ; CHECK-CVT-GI:       // %bb.0:
@@ -1040,6 +1070,13 @@ define <8 x i1> @test_fcmp_ult(<8 x half> %a, <8 x half> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    uzp1 v0.8h, v1.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    xtn v0.8b, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
+;
+; CHECK-FP16-GI-LABEL: test_fcmp_ult:
+; CHECK-FP16-GI:       // %bb.0:
+; CHECK-FP16-GI-NEXT:    fcmge v0.8h, v0.8h, v1.8h
+; CHECK-FP16-GI-NEXT:    mvn v0.16b, v0.16b
+; CHECK-FP16-GI-NEXT:    xtn v0.8b, v0.8h
+; CHECK-FP16-GI-NEXT:    ret
   %1 = fcmp ult <8 x half> %a, %b
   ret <8 x i1> %1
 }
@@ -1047,23 +1084,23 @@ define <8 x i1> @test_fcmp_ult(<8 x half> %a, <8 x half> %b) #0 {
 define <8 x i1> @test_fcmp_ule(<8 x half> %a, <8 x half> %b) #0 {
 ; CHECK-CVT-SD-LABEL: test_fcmp_ule:
 ; CHECK-CVT-SD:       // %bb.0:
-; CHECK-CVT-SD-NEXT:    fcvtl2 v2.4s, v1.8h
-; CHECK-CVT-SD-NEXT:    fcvtl2 v3.4s, v0.8h
+; CHECK-CVT-SD-NEXT:    fcvtl2 v3.4s, v1.8h
+; CHECK-CVT-SD-NEXT:    fcvtl2 v4.4s, v0.8h
 ; CHECK-CVT-SD-NEXT:    fcvtl v1.4s, v1.4h
 ; CHECK-CVT-SD-NEXT:    fcvtl v0.4s, v0.4h
-; CHECK-CVT-SD-NEXT:    fcmgt v2.4s, v3.4s, v2.4s
+; CHECK-CVT-SD-NEXT:    movi v2.2d, #0xffffffffffffffff
+; CHECK-CVT-SD-NEXT:    fcmgt v3.4s, v4.4s, v3.4s
 ; CHECK-CVT-SD-NEXT:    fcmgt v0.4s, v0.4s, v1.4s
-; CHECK-CVT-SD-NEXT:    uzp1 v0.8h, v0.8h, v2.8h
-; CHECK-CVT-SD-NEXT:    mvn v0.16b, v0.16b
-; CHECK-CVT-SD-NEXT:    xtn v0.8b, v0.8h
+; CHECK-CVT-SD-NEXT:    uzp1 v0.8h, v0.8h, v3.8h
+; CHECK-CVT-SD-NEXT:    subhn v0.8b, v2.8h, v0.8h
 ; CHECK-CVT-SD-NEXT:    ret
 ;
-; CHECK-FP16-LABEL: test_fcmp_ule:
-; CHECK-FP16:       // %bb.0:
-; CHECK-FP16-NEXT:    fcmgt v0.8h, v0.8h, v1.8h
-; CHECK-FP16-NEXT:    mvn v0.16b, v0.16b
-; CHECK-FP16-NEXT:    xtn v0.8b, v0.8h
-; CHECK-FP16-NEXT:    ret
+; CHECK-FP16-SD-LABEL: test_fcmp_ule:
+; CHECK-FP16-SD:       // %bb.0:
+; CHECK-FP16-SD-NEXT:    movi v2.2d, #0xffffffffffffffff
+; CHECK-FP16-SD-NEXT:    fcmgt v0.8h, v0.8h, v1.8h
+; CHECK-FP16-SD-NEXT:    subhn v0.8b, v2.8h, v0.8h
+; CHECK-FP16-SD-NEXT:    ret
 ;
 ; CHECK-CVT-GI-LABEL: test_fcmp_ule:
 ; CHECK-CVT-GI:       // %bb.0:
@@ -1078,6 +1115,13 @@ define <8 x i1> @test_fcmp_ule(<8 x half> %a, <8 x half> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    uzp1 v0.8h, v1.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    xtn v0.8b, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
+;
+; CHECK-FP16-GI-LABEL: test_fcmp_ule:
+; CHECK-FP16-GI:       // %bb.0:
+; CHECK-FP16-GI-NEXT:    fcmgt v0.8h, v0.8h, v1.8h
+; CHECK-FP16-GI-NEXT:    mvn v0.16b, v0.16b
+; CHECK-FP16-GI-NEXT:    xtn v0.8b, v0.8h
+; CHECK-FP16-GI-NEXT:    ret
   %1 = fcmp ule <8 x half> %a, %b
   ret <8 x i1> %1
 }
@@ -1085,28 +1129,28 @@ define <8 x i1> @test_fcmp_ule(<8 x half> %a, <8 x half> %b) #0 {
 define <8 x i1> @test_fcmp_uno(<8 x half> %a, <8 x half> %b) #0 {
 ; CHECK-CVT-SD-LABEL: test_fcmp_uno:
 ; CHECK-CVT-SD:       // %bb.0:
-; CHECK-CVT-SD-NEXT:    fcvtl v2.4s, v1.4h
-; CHECK-CVT-SD-NEXT:    fcvtl v3.4s, v0.4h
+; CHECK-CVT-SD-NEXT:    fcvtl v3.4s, v1.4h
+; CHECK-CVT-SD-NEXT:    fcvtl v4.4s, v0.4h
 ; CHECK-CVT-SD-NEXT:    fcvtl2 v1.4s, v1.8h
 ; CHECK-CVT-SD-NEXT:    fcvtl2 v0.4s, v0.8h
-; CHECK-CVT-SD-NEXT:    fcmge v4.4s, v3.4s, v2.4s
-; CHECK-CVT-SD-NEXT:    fcmgt v2.4s, v2.4s, v3.4s
-; CHECK-CVT-SD-NEXT:    fcmge v3.4s, v0.4s, v1.4s
+; CHECK-CVT-SD-NEXT:    movi v2.2d, #0xffffffffffffffff
+; CHECK-CVT-SD-NEXT:    fcmge v5.4s, v4.4s, v3.4s
+; CHECK-CVT-SD-NEXT:    fcmgt v3.4s, v3.4s, v4.4s
+; CHECK-CVT-SD-NEXT:    fcmge v4.4s, v0.4s, v1.4s
 ; CHECK-CVT-SD-NEXT:    fcmgt v0.4s, v1.4s, v0.4s
-; CHECK-CVT-SD-NEXT:    addhn v2.4h, v2.4s, v4.4s
-; CHECK-CVT-SD-NEXT:    addhn2 v2.8h, v0.4s, v3.4s
-; CHECK-CVT-SD-NEXT:    mvn v0.16b, v2.16b
-; CHECK-CVT-SD-NEXT:    xtn v0.8b, v0.8h
+; CHECK-CVT-SD-NEXT:    addhn v3.4h, v3.4s, v5.4s
+; CHECK-CVT-SD-NEXT:    addhn2 v3.8h, v0.4s, v4.4s
+; CHECK-CVT-SD-NEXT:    subhn v0.8b, v2.8h, v3.8h
 ; CHECK-CVT-SD-NEXT:    ret
 ;
-; CHECK-FP16-LABEL: test_fcmp_uno:
-; CHECK-FP16:       // %bb.0:
-; CHECK-FP16-NEXT:    fcmge v2.8h, v0.8h, v1.8h
-; CHECK-FP16-NEXT:    fcmgt v0.8h, v1.8h, v0.8h
-; CHECK-FP16-NEXT:    orr v0.16b, v0.16b, v2.16b
-; CHECK-FP16-NEXT:    mvn v0.16b, v0.16b
-; CHECK-FP16-NEXT:    xtn v0.8b, v0.8h
-; CHECK-FP16-NEXT:    ret
+; CHECK-FP16-SD-LABEL: test_fcmp_uno:
+; CHECK-FP16-SD:       // %bb.0:
+; CHECK-FP16-SD-NEXT:    fcmge v2.8h, v0.8h, v1.8h
+; CHECK-FP16-SD-NEXT:    fcmgt v0.8h, v1.8h, v0.8h
+; CHECK-FP16-SD-NEXT:    movi v1.2d, #0xffffffffffffffff
+; CHECK-FP16-SD-NEXT:    orr v0.16b, v0.16b, v2.16b
+; CHECK-FP16-SD-NEXT:    subhn v0.8b, v1.8h, v0.8h
+; CHECK-FP16-SD-NEXT:    ret
 ;
 ; CHECK-CVT-GI-LABEL: test_fcmp_uno:
 ; CHECK-CVT-GI:       // %bb.0:
@@ -1125,6 +1169,15 @@ define <8 x i1> @test_fcmp_uno(<8 x half> %a, <8 x half> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    uzp1 v0.8h, v1.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    xtn v0.8b, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
+;
+; CHECK-FP16-GI-LABEL: test_fcmp_uno:
+; CHECK-FP16-GI:       // %bb.0:
+; CHECK-FP16-GI-NEXT:    fcmge v2.8h, v0.8h, v1.8h
+; CHECK-FP16-GI-NEXT:    fcmgt v0.8h, v1.8h, v0.8h
+; CHECK-FP16-GI-NEXT:    orr v0.16b, v0.16b, v2.16b
+; CHECK-FP16-GI-NEXT:    mvn v0.16b, v0.16b
+; CHECK-FP16-GI-NEXT:    xtn v0.8b, v0.8h
+; CHECK-FP16-GI-NEXT:    ret
   %1 = fcmp uno <8 x half> %a, %b
   ret <8 x i1> %1
 }

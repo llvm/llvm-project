@@ -164,12 +164,19 @@ define <8 x i1> @test_v8i8_eq(<8 x i8> %v1, <8 x i8> %v2) {
 }
 
 define <2 x i1> @test_v2i64_ne(<2 x i64> %v1, <2 x i64> %v2) {
-; CHECK-LABEL: test_v2i64_ne:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    cmeq v0.2d, v0.2d, v1.2d
-; CHECK-NEXT:    mvn v0.16b, v0.16b
-; CHECK-NEXT:    xtn v0.2s, v0.2d
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: test_v2i64_ne:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    movi v2.2d, #0xffffffffffffffff
+; CHECK-SD-NEXT:    cmeq v0.2d, v0.2d, v1.2d
+; CHECK-SD-NEXT:    subhn v0.2s, v2.2d, v0.2d
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: test_v2i64_ne:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    cmeq v0.2d, v0.2d, v1.2d
+; CHECK-GI-NEXT:    mvn v0.16b, v0.16b
+; CHECK-GI-NEXT:    xtn v0.2s, v0.2d
+; CHECK-GI-NEXT:    ret
   %cmp = icmp ne <2 x i64> %v1, %v2
   ret <2 x i1> %cmp
 }
@@ -180,8 +187,8 @@ define <4 x i1> @test_v4i64_ne(<4 x i64> %v1, <4 x i64> %v2) {
 ; CHECK-SD-NEXT:    cmeq v1.2d, v1.2d, v3.2d
 ; CHECK-SD-NEXT:    cmeq v0.2d, v0.2d, v2.2d
 ; CHECK-SD-NEXT:    uzp1 v0.4s, v0.4s, v1.4s
-; CHECK-SD-NEXT:    mvn v0.16b, v0.16b
-; CHECK-SD-NEXT:    xtn v0.4h, v0.4s
+; CHECK-SD-NEXT:    movi v1.2d, #0xffffffffffffffff
+; CHECK-SD-NEXT:    subhn v0.4h, v1.4s, v0.4s
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: test_v4i64_ne:
@@ -199,12 +206,19 @@ entry:
 }
 
 define <4 x i1> @test_v4i32_ne(<4 x i32> %v1, <4 x i32> %v2) {
-; CHECK-LABEL: test_v4i32_ne:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    cmeq v0.4s, v0.4s, v1.4s
-; CHECK-NEXT:    mvn v0.16b, v0.16b
-; CHECK-NEXT:    xtn v0.4h, v0.4s
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: test_v4i32_ne:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    movi v2.2d, #0xffffffffffffffff
+; CHECK-SD-NEXT:    cmeq v0.4s, v0.4s, v1.4s
+; CHECK-SD-NEXT:    subhn v0.4h, v2.4s, v0.4s
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: test_v4i32_ne:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    cmeq v0.4s, v0.4s, v1.4s
+; CHECK-GI-NEXT:    mvn v0.16b, v0.16b
+; CHECK-GI-NEXT:    xtn v0.4h, v0.4s
+; CHECK-GI-NEXT:    ret
   %cmp = icmp ne <4 x i32> %v1, %v2
   ret <4 x i1> %cmp
 }
@@ -242,12 +256,19 @@ define <2 x i1> @test_v2i16_ne(<2 x i16> %v1, <2 x i16> %v2) {
 }
 
 define <8 x i1> @test_v8i16_ne(<8 x i16> %v1, <8 x i16> %v2) {
-; CHECK-LABEL: test_v8i16_ne:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    cmeq v0.8h, v0.8h, v1.8h
-; CHECK-NEXT:    mvn v0.16b, v0.16b
-; CHECK-NEXT:    xtn v0.8b, v0.8h
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: test_v8i16_ne:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    movi v2.2d, #0xffffffffffffffff
+; CHECK-SD-NEXT:    cmeq v0.8h, v0.8h, v1.8h
+; CHECK-SD-NEXT:    subhn v0.8b, v2.8h, v0.8h
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: test_v8i16_ne:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    cmeq v0.8h, v0.8h, v1.8h
+; CHECK-GI-NEXT:    mvn v0.16b, v0.16b
+; CHECK-GI-NEXT:    xtn v0.8b, v0.8h
+; CHECK-GI-NEXT:    ret
   %cmp = icmp ne <8 x i16> %v1, %v2
   ret <8 x i1> %cmp
 }
@@ -1412,12 +1433,19 @@ entry:
 }
 
 define <2 x i1> @cmp_2xptr(<2 x ptr> %a, <2 x ptr> %b) {
-; CHECK-LABEL: cmp_2xptr:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    cmeq v0.2d, v0.2d, v1.2d
-; CHECK-NEXT:    mvn v0.16b, v0.16b
-; CHECK-NEXT:    xtn v0.2s, v0.2d
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: cmp_2xptr:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    movi v2.2d, #0xffffffffffffffff
+; CHECK-SD-NEXT:    cmeq v0.2d, v0.2d, v1.2d
+; CHECK-SD-NEXT:    subhn v0.2s, v2.2d, v0.2d
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: cmp_2xptr:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    cmeq v0.2d, v0.2d, v1.2d
+; CHECK-GI-NEXT:    mvn v0.16b, v0.16b
+; CHECK-GI-NEXT:    xtn v0.2s, v0.2d
+; CHECK-GI-NEXT:    ret
   %ne = icmp ne <2 x ptr> %a, %b
   ret <2 x i1> %ne
 }

@@ -44,11 +44,11 @@ define <2 x i64> @splat(<2 x double> %x, <2 x i64> %vb, i1 %c) {
 ; CHECK-SD-LABEL: splat:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    fcmeq v2.2d, v0.2d, v0.2d
-; CHECK-SD-NEXT:    dup v3.2s, w0
+; CHECK-SD-NEXT:    movi v3.2d, #0xffffffffffffffff
 ; CHECK-SD-NEXT:    cmeq v0.2d, v0.2d, v1.2d
 ; CHECK-SD-NEXT:    xtn v0.2s, v0.2d
-; CHECK-SD-NEXT:    mvn v2.16b, v2.16b
-; CHECK-SD-NEXT:    xtn v2.2s, v2.2d
+; CHECK-SD-NEXT:    subhn v2.2s, v3.2d, v2.2d
+; CHECK-SD-NEXT:    dup v3.2s, w0
 ; CHECK-SD-NEXT:    and v1.8b, v2.8b, v3.8b
 ; CHECK-SD-NEXT:    movi v2.2s, #1
 ; CHECK-SD-NEXT:    orr v0.8b, v1.8b, v0.8b
