@@ -1177,12 +1177,25 @@ static unsigned getCallOpcode(const MachineFunction &CallerF, bool IsIndirect,
   return AArch64::TCRETURNri;
 }
 
+// returns true if 'Arg' is marked 'returned' and is returned in x0.
+static bool isThisReturnArg(const CallLowering::ArgInfo &Arg,
+                            const DataLayout &DL) {
+  if (!Arg.Flags[0].isReturned())
+    return false;
+  Type *Ty = Arg.Ty;
+  if (Ty->isIntegerTy(64))
+    return true;
+  if (auto *PtrTy = dyn_cast<PointerType>(Ty))
+    return DL.getPointerSizeInBits(PtrTy->getAddressSpace()) == 64;
+  return false;
+}
+
 static const uint32_t *
 getMaskForArgs(SmallVectorImpl<AArch64CallLowering::ArgInfo> &OutArgs,
                AArch64CallLowering::CallLoweringInfo &Info,
                const AArch64RegisterInfo &TRI, MachineFunction &MF) {
   const uint32_t *Mask;
-  if (!OutArgs.empty() && OutArgs[0].Flags[0].isReturned()) {
+  if (!OutArgs.empty() && isThisReturnArg(OutArgs[0], MF.getDataLayout())) {
     // For 'this' returns, use the X0-preserving mask if applicable
     Mask = TRI.getThisReturnPreservedMask(MF, Info.CallConv);
     if (!Mask) {
