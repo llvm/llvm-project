@@ -16520,6 +16520,11 @@ TreeTransform<Derived>::TransformLambdaExpr(LambdaExpr *E) {
   CXXRecordDecl::LambdaDependencyKind DependencyKind =
       CXXRecordDecl::LDK_Unknown;
   DeclContext *DC = getSema().CurContext;
+  std::optional<EnterExpressionEvaluationContext> SaveExpansionContext;
+  if (auto *CXXExpansion = dyn_cast<CXXExpansionStmtDecl>(DC))
+    SaveExpansionContext.emplace(
+        SemaRef, SemaRef.parentEvaluationContext().Context, CXXExpansion);
+
   // A RequiresExprBodyDecl is not interesting for dependencies.
   // For the following case,
   //

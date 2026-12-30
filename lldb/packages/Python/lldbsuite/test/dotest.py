@@ -514,6 +514,58 @@ def parseOptionsAndInitTestdirs():
             os.path.realpath(os.path.abspath(x)) for x in args.args
         ]
 
+    setupIndexCacheDir(args)
+
+
+def setupIndexCacheDir(args):
+    """Choose the lldb index cache directory for the tests, and empty it.
+
+    Each test file that lit runs gets a directory of its own (lit passes the
+    file's directory, and -p with its name), so that what one file's tests
+    cache, like the system libraries' Bloom filters, can't change what
+    another file's do.  A file's test methods share it, and one can find
+    what an earlier one cached, so running it alone with -f can take a
+    different path.
+
+    The base directory is never emptied, as --lldb-index-cache-dir may name
+    one with other files in it, like the user's own index cache.  Call this
+    before lldb is initialized: lldb reads LLDB_DEFAULT_INDEX_CACHE_DIR only
+    once."""
+    if args.lldb_index_cache_dir:
+        base_dir = args.lldb_index_cache_dir
+    else:
+        base_dir = os.path.join(
+            configuration.test_build_dir, "lldb-index-cache", "lldb-dotest"
+        )
+    # Tests and the programs they run change the working directory, and the
+    # default test build directory is still relative here (setupSysPath()
+    # makes it absolute later).
+    base_dir = os.path.abspath(base_dir)
+    cache_dir = base_dir
+    if len(configuration.testdirs) == 1:
+        test_dir = configuration.testdirs[0]
+        try:
+            relative_dir = os.path.relpath(test_dir, lldbsuite.lldb_test_root)
+        except ValueError:
+            # On Windows, a directory on another drive has no relative path.
+            relative_dir = None
+        if relative_dir is None or relative_dir.startswith(os.pardir):
+            # Outside lldb/test/API: use the whole path, which is unique too.
+            relative_dir = os.path.splitdrive(test_dir)[1].lstrip(os.sep)
+        cache_dir = os.path.normpath(os.path.join(base_dir, relative_dir))
+        # -p is a regular expression: only a plain file name, like lit passes,
+        # can be a directory name on every host.
+        if configuration.regexp and re.fullmatch(
+            r"[A-Za-z0-9_.-]+\.py", configuration.regexp
+        ):
+            cache_dir = os.path.join(cache_dir, configuration.regexp[: -len(".py")])
+    # Several test directories, or all of lldb/test/API (the default).  There
+    # is no top-level lldb/test/API/shared for this to collide with.
+    if cache_dir == base_dir:
+        cache_dir = os.path.join(base_dir, "shared")
+    shutil.rmtree(cache_dir, ignore_errors=True)
+    os.environ["LLDB_DEFAULT_INDEX_CACHE_DIR"] = cache_dir
+
 
 def registerFaulthandler():
     try:

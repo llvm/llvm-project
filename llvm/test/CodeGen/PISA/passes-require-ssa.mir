@@ -1,0 +1,14 @@
+# REQUIRES: asserts
+# RUN: not llc -mtriple=pisa -run-pass=pisa-legalize-predicates -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=pisa -passes=pisa-legalize-predicates -filetype=null %s 2>&1 | FileCheck %s
+
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function not_ssa.
+# CHECK-NEXT: Required properties: IsSSA
+# CHECK-NEXT: Current properties: NoPHIs, TracksLiveness{{$}}
+---
+name:            not_ssa
+body:             |
+  bb.0:
+    %0:reg32b = IMPLICIT_DEF
+    %0:reg32b = IMPLICIT_DEF
+...

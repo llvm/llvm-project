@@ -1941,7 +1941,7 @@ void SPIRVNonSemanticDebugHandler::resetPerFunctionDebugState() {
   DebugFunctionDefinitionEmitted = false;
   LastLineMI = nullptr;
   LastScopeMI = nullptr;
-  Records.clear();
+  DomTree.reset();
 }
 
 void SPIRVNonSemanticDebugHandler::preparePerFunctionDebug(
@@ -1966,8 +1966,6 @@ void SPIRVNonSemanticDebugHandler::preparePerFunctionDebug(
   // after the entry OpLabel.
   LastFunctionOpVariable =
       findLastFunctionOpVariableDeclaration(*MF, *CurrentMAI);
-
-  analyzeDebugRecords(*MF);
 }
 
 void SPIRVNonSemanticDebugHandler::tryEmitDebugFunctionDefinition(
@@ -2010,7 +2008,8 @@ void SPIRVNonSemanticDebugHandler::beginInstruction(const MachineInstr *MI) {
   if (!DebugFunctionDefinitionEmitted)
     return;
 
-  emitAnalyzedRecords(MI);
+  if (MI->isDebugValueLike())
+    emitDebugRecord(*MI);
 
   std::optional<const MachineInstr *> Target = resolveDebugLocTarget(MI);
   if (!Target)
@@ -2216,18 +2215,9 @@ SPIRVNonSemanticDebugHandler::resolveDebugLocTarget(const MachineInstr *MI) {
   return MI;
 }
 
-void SPIRVNonSemanticDebugHandler::resolveDebugRecord(
-    const MachineInstr &MI, const MachineInstr *LastEmitted,
-    const MachineDominatorTree &DomTree) {
+void SPIRVNonSemanticDebugHandler::emitDebugRecord(const MachineInstr &MI) {
   SPIRV::ModuleAnalysisInfo &MAI = *CurrentMAI;
   const MachineFunction &MF = *MI.getMF();
-
-  // A record sits at its own position, except in a merge region: nothing may
-  // be emitted between a merge and its terminator, so it belongs ahead of the
-  // merge.
-  const MachineInstr *Anchor =
-      LastEmitted && isMergeInstruction(LastEmitted->getOpcode()) ? LastEmitted
-                                                                  : &MI;
 
   // A #dbg_declare reaches Machine IR as an indirect DBG_VALUE. Its storage is
   // an OpVariable (or OpUntypedVariableKHR) in the entry block, so it is in the
@@ -2236,13 +2226,13 @@ void SPIRVNonSemanticDebugHandler::resolveDebugRecord(
           getDebugDeclareStorageReg(MI, AllowDebugDeclareUntypedVariable)) {
     MCRegister StorageReg = MAI.getRegisterAlias(&MF, *LocReg);
     if (StorageReg.isValid())
-      placeRecord(SPIRV::NonSemanticExtInst::DebugDeclare, MI, StorageReg,
-                  Anchor);
+      emitDebugBinding(SPIRV::NonSemanticExtInst::DebugDeclare, &MI,
+                       StorageReg);
     return;
   }
 
   if (std::optional<MCRegister> ConstReg = getConstantValueReg(MI)) {
-    placeRecord(SPIRV::NonSemanticExtInst::DebugValue, MI, *ConstReg, Anchor);
+    emitDebugBinding(SPIRV::NonSemanticExtInst::DebugValue, &MI, *ConstReg);
     return;
   }
 
@@ -2263,47 +2253,16 @@ void SPIRVNonSemanticDebugHandler::resolveDebugRecord(
   // record naming a definition that does not dominate it is dropped.
   const MachineInstr *Def = MF.getRegInfo().getUniqueVRegDef(*ValReg);
   if (ModuleScopeIds.contains(ValueReg) ||
-      (isEmitted(Def, MAI) && DomTree.dominates(Def, &MI)))
-    placeRecord(SPIRV::NonSemanticExtInst::DebugValue, MI, ValueReg, Anchor);
+      (isEmitted(Def, MAI) && getDomTree().dominates(Def, &MI)))
+    emitDebugBinding(SPIRV::NonSemanticExtInst::DebugValue, &MI, ValueReg);
 }
 
-void SPIRVNonSemanticDebugHandler::analyzeDebugRecords(
-    const MachineFunction &MF) {
-  assert(CurrentMAI && "CurrentMAI must be set");
-
-  // Built on the first record rather than required as an analysis pass, which
-  // would build a tree for every SPIR-V compilation.
-  std::optional<MachineDominatorTree> DomTree;
-
-  for (const MachineBasicBlock &MBB : MF) {
-    const MachineInstr *LastEmitted = nullptr;
-    for (const MachineInstr &MI : MBB) {
-      if (MI.isDebugValueLike()) {
-        if (!DomTree)
-          DomTree.emplace(const_cast<MachineFunction &>(MF));
-        resolveDebugRecord(MI, LastEmitted, *DomTree);
-      }
-
-      if (isEmitted(&MI, *CurrentMAI))
-        LastEmitted = &MI;
-    }
-  }
-}
-
-void SPIRVNonSemanticDebugHandler::placeRecord(
-    SPIRV::NonSemanticExtInst::NonSemanticExtInst Opcode,
-    const MachineInstr &MI, MCRegister LocationReg,
-    const MachineInstr *Anchor) {
-  Records[Anchor].push_back({&MI, Opcode, LocationReg});
-}
-
-void SPIRVNonSemanticDebugHandler::emitAnalyzedRecords(
-    const MachineInstr *Anchor) {
-  auto It = Records.find(Anchor);
-  if (It == Records.end())
-    return;
-  for (const DebugRecord &R : It->second)
-    emitDebugBinding(R.Opcode, R.MI, R.LocationReg);
+const MachineDominatorTree &SPIRVNonSemanticDebugHandler::getDomTree() {
+  // Built on first use rather than required as an analysis pass, which would
+  // build a tree for every SPIR-V compilation.
+  if (!DomTree)
+    DomTree.emplace(*Asm->MF);
+  return *DomTree;
 }
 
 bool SPIRVNonSemanticDebugHandler::emitDebugScopeForInstruction(

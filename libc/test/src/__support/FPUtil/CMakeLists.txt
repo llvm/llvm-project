@@ -14,6 +14,7 @@ add_fp_unittest(
     libc.src.__support.FPUtil.bfloat16
     libc.src.__support.FPUtil.dyadic_float
     libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.float16
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.big_int
     libc.src.__support.libc_errno
@@ -113,6 +114,17 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  nearest_integer_test
+  SUITE
+    libc-fputil-tests
+  SRCS
+    nearest_integer_test.cpp
+  DEPENDS
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.nearest_integer
+)
+
+add_fp_unittest(
   double_double_test
   SUITE
     libc-fputil-tests
@@ -120,8 +132,13 @@ add_fp_unittest(
     double_double_test.cpp
   DEPENDS
     libc.src.__support.FPUtil.double_double
+    libc.src.__support.FPUtil.dyadic_float
+    libc.src.__support.FPUtil.fp_bits
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
+    libc.src.__support.macros.properties.cpu_features
+    libc.src.__support.number_pair
+    libc.src.__support.sign
 )
 
 add_fp_unittest(
@@ -157,6 +174,21 @@ if(LLVM_LIBC_FULL_BUILD)
 endif()
 
 add_fp_unittest(
+  float16_test
+  NEED_MPFR
+  SUITE
+    libc-fputil-tests
+  SRCS
+    float16_test.cpp
+  DEPENDS
+    libc.hdr.stdint_proxy
+    libc.src.__support.CPP.limits
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.float16
+    libc.src.__support.FPUtil.fp_bits
+)
+
+add_fp_unittest(
   bfloat16_test
   NEED_MPFR
   SUITE
@@ -175,6 +207,7 @@ add_fp_unittest(
   SRCS
     float16_mpfr_test.cpp
   DEPENDS
+    libc.src.__support.FPUtil.float16
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.macros.properties.types
 )
@@ -188,6 +221,7 @@ add_fp_unittest(
   DEPENDS
     libc.src.__support.FPUtil.bfloat16
     libc.src.__support.FPUtil.comparison_operations
+    libc.src.__support.FPUtil.float16
     libc.src.__support.macros.properties.types
 )
 

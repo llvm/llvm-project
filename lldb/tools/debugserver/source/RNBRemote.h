@@ -401,6 +401,8 @@ protected:
   GetJSONThreadsInfo(bool threads_with_valid_stop_info_only);
 
   void RecordRecentRead(nub_addr_t addr, nub_size_t size);
+  void RecordShortRead(nub_addr_t addr, nub_size_t size);
+  void TrimShortReads();
 
   RNBContext m_ctx; // process context
   RNBSocket m_comm; // communication port
@@ -411,6 +413,7 @@ protected:
   DispatchQueueOffsets m_dispatch_queue_offsets;
   nub_addr_t m_dispatch_queue_offsets_addr;
   std::deque<std::pair<nub_addr_t, nub_size_t>> m_recent_reads;
+  std::deque<std::pair<nub_addr_t, nub_size_t>> m_short_reads;
   uint32_t m_qSymbol_index;
   uint32_t m_packets_recvd;
   Packet::collection m_packets;

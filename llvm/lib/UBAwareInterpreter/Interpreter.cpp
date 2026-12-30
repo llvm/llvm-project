@@ -883,6 +883,39 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
     return AnyValue();
   }
 
+  /// Load a 32-bit relative offset from \p Ptr + \p Offset, then add it to \p
+  /// Ptr.
+  AnyValue callLoadRelativeIntrinsic(CallBase &CB, const AnyValue &Ptr,
+                                     const AnyValue &Offset) {
+    unsigned IndexBitWidth = DL.getIndexSizeInBits(0);
+    GEPNoWrapFlags NW = GEPNoWrapFlags::none();
+
+    AnyValue AccumulatedOffset = AnyValue::poison();
+    AnyValue OffsetAddr =
+        Offset.isInteger()
+            ? Ctx.computePtrAdd(Ptr,
+                                Offset.asInteger().sextOrTrunc(IndexBitWidth),
+                                NW, AccumulatedOffset)
+            : AnyValue::poison();
+
+    AnyValue Loaded =
+        load(OffsetAddr, Align(4), Type::getInt32Ty(CB.getContext()),
+             /*NoUndef=*/false);
+
+    AnyValue ResultPtr =
+        Loaded.isInteger()
+            ? Ctx.computePtrAdd(Ptr,
+                                Loaded.asInteger().sextOrTrunc(IndexBitWidth),
+                                NW, AccumulatedOffset)
+            : AnyValue::poison();
+    if (ResultPtr.isPoison())
+      return AnyValue::poison();
+    // Recover provenance of target via inttoptr, instead of using the
+    // provenance from the base pointer.
+    return ResultPtr.asPointer().getWithNewProvenance(
+        Ctx.getWildcardProvenance());
+  }
+
   /// Returns the oracle function if \p CB is an llvm.speculative.load in
   /// oracle form, nullptr otherwise.
   static Function *getSpeculativeLoadOracle(const CallBase &CB) {
@@ -2239,6 +2272,8 @@ public:
     case Intrinsic::memset_inline:
       executeMemSet(Args[0], Args[1], Args[2]);
       return AnyValue();
+    case Intrinsic::load_relative:
+      return callLoadRelativeIntrinsic(CB, Args[0], Args[1]);
     case Intrinsic::speculative_load:
       assert(!getSpeculativeLoadOracle(CB) &&
              "oracle form must be handled earlier");
@@ -2483,6 +2518,8 @@ public:
       return callVPArithmetic(CB, Args);
 
     default:
+      if (auto Res = Handler.onUnsupportedIntrinsic(CB, Args, *this))
+        return *Res;
       Handler.onUnrecognizedInstruction(CB);
       setFailed();
       return AnyValue();
@@ -2710,6 +2747,15 @@ public:
         Callee->getCallingConv() != CB.getCallingConv()) {
       reportImmediateUB()
           << "Mismatched calling convention between callee and callsite.";
+      return;
+    }
+
+    SmallVector<Function *, 4> CallCallees;
+    if (CB.getCalleesMetadata(CallCallees) &&
+        !is_contained(CallCallees, Callee)) {
+      reportImmediateUB() << "The callee @" << Callee->getName()
+                          << " is not listed in the !callees metadata "
+                          << *CB.getMetadata(LLVMContext::MD_callees);
       return;
     }
 
@@ -3308,6 +3354,16 @@ public:
       setFailed();
   }
 
+  void visitVAArgInst(VAArgInst &I) {
+    auto &VAPtr = getValue(I.getPointerOperand());
+    if (auto Res = Handler.onVAArg(I, VAPtr, *this)) {
+      setResult(I, *Res);
+      return;
+    }
+    Handler.onUnrecognizedInstruction(I);
+    setFailed();
+  }
+
   void visitInstruction(Instruction &I) {
     Handler.onUnrecognizedInstruction(I);
     setFailed();
@@ -3438,7 +3494,7 @@ public:
       Frame &Top = CallStack.back();
       CurrentFrame = &Top;
       if (Top.State == FrameState::Entry) {
-        Handler.onFunctionEntry(Top.Func, Top.Args, Top.CallSite);
+        Handler.onFunctionEntry(Top.Func, Top.Args, Top.CallSite, *this);
       } else {
         assert(Top.State == FrameState::Pending &&
                "Expected to return from a callee.");
@@ -3479,7 +3535,7 @@ public:
       if (Top.State == FrameState::Exit) {
         assert((Top.Func.getReturnType()->isVoidTy() || !Top.RetVal.isNone()) &&
                "Expected return value to be set on function exit.");
-        Handler.onFunctionExit(Top.Func, Top.RetVal);
+        Handler.onFunctionExit(Top.Func, Top.RetVal, *this);
         // Free stack objects allocated in this frame.
         for (auto &Obj : Top.Allocas)
           Ctx.free(*Obj);

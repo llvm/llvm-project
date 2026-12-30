@@ -27,6 +27,8 @@ TEST_P(olCreateEventTest, Success) {
 // An event created with OL_EVENT_FLAGS_ENABLE_PROFILING can be synced and
 // destroyed.
 TEST_P(olCreateEventTest, SuccessWithProfiling) {
+  SKIP_KNOWN_FAILURE(LevelZero{"unsupported feature"});
+
   ol_event_handle_t Event = nullptr;
   ASSERT_SUCCESS(olCreateEvent(Queue, OL_EVENT_FLAGS_ENABLE_PROFILING, &Event));
   ASSERT_NE(Event, nullptr);
