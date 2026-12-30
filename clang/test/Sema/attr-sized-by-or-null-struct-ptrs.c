@@ -222,3 +222,10 @@ struct on_member_array_complete_ty {
   // expected-error@+1{{'sized_by_or_null' only applies to pointers; did you mean to use 'counted_by'?}}
   struct size_known array[] __sized_by_or_null(size);
 };
+
+struct on_pointer_decl_spec_pos {
+  int n;
+  __sized_by_or_null(n) int *before;
+  // immediate-error@+1{{'sized_by_or_null' only applies to pointers}}
+  int __sized_by_or_null(n) *after;
+};
