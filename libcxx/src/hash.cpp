@@ -6,15 +6,13 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include <__hash_table>
 #include <__algorithm/next_prime.h>
+#include <__hash_table>
 
 _LIBCPP_BEGIN_NAMESPACE_STD
 _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
 
-size_t __next_prime(size_t n) {
-  return std::__next_prime_impl(n);
-}
+size_t __next_prime(size_t n) { return std::__next_prime_impl(n); }
 
 _LIBCPP_END_EXPLICIT_ABI_ANNOTATIONS
 _LIBCPP_END_NAMESPACE_STD

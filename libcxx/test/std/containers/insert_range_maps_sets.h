@@ -269,7 +269,6 @@ TEST_CONSTEXPR_CXX26 bool test_map_insert_range_move_only() {
   return true;
 }
 
-
 template <template <class...> class Container, template <class> class Hash = std::hash >
 TEST_CONSTEXPR_CXX26 bool test_map_insert_range_move_only_with_hash() {
   using Value = std::pair<const int, MoveOnly>;

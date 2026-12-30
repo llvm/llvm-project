@@ -166,22 +166,20 @@ TEST_CONSTEXPR_CXX26 void test_unordered_map_with_input(std::vector<ValueType>&&
     auto in = wrap_input<Iter, Sent>(input);
     Alloc alloc;
     if consteval {
+      Container<K, V, support::constexpr_hash<K>, DefaultEqual, Alloc> c(std::from_range, in, 123, alloc);
 
-    Container<K, V, support::constexpr_hash<K>, DefaultEqual, Alloc> c(std::from_range, in, 123, alloc);
-
-    assert(c.get_allocator() == alloc);
-    assert(c.size() == static_cast<std::size_t>(std::distance(c.begin(), c.end())));
-    assert(std::ranges::is_permutation(input, c));
-    validate(c);
+      assert(c.get_allocator() == alloc);
+      assert(c.size() == static_cast<std::size_t>(std::distance(c.begin(), c.end())));
+      assert(std::ranges::is_permutation(input, c));
+      validate(c);
     } else {
-    Container<K, V, DefaultHash, DefaultEqual, Alloc> c(std::from_range, in, 123, alloc);
+      Container<K, V, DefaultHash, DefaultEqual, Alloc> c(std::from_range, in, 123, alloc);
 
-    assert(c.get_allocator() == alloc);
-    assert(c.size() == static_cast<std::size_t>(std::distance(c.begin(), c.end())));
-    assert(std::ranges::is_permutation(input, c));
-    validate(c);
+      assert(c.get_allocator() == alloc);
+      assert(c.size() == static_cast<std::size_t>(std::distance(c.begin(), c.end())));
+      assert(std::ranges::is_permutation(input, c));
+      validate(c);
     }
-
   }
 
   { // (range, n, hasher, allocator)
