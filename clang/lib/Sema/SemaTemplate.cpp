@@ -763,6 +763,7 @@ Sema::BuildDependentDeclRefExpr(const CXXScopeSpec &SS,
         SS.getBeginLoc(),
         TemplateArgs ? TemplateArgs->getRAngleLoc() : NameInfo.getEndLoc(), {});
 
+  DependentMemberNames.insert(NameInfo.getName());
   return DependentScopeDeclRefExpr::Create(
       Context, SS.getWithLocInContext(Context), TemplateKWLoc, NameInfo,
       TemplateArgs);

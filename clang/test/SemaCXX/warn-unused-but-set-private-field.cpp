@@ -206,14 +206,59 @@ void instantiate(MemberTemplates &M) {
   M.set(2L);
 }
 
-// The template isn't instantiated, but could read the field.
+// The templates aren't instantiated, but could read the fields.
 class ReadByFriendTemplate {
   friend struct TemplateReader;
-  void set() { ReadInTemplate = 1; }
+  void set() {
+    ReadInTemplate = 1;
+    ReadByDependentMemberPointer = 1;
+    ReadInDependentSizeof = 1;
+    ReadInDependentOffsetof = 1;
+    ReadThroughUsing = 1;
+    ReadWhereIgnored = 1;
+    NotReadInTemplate = 1;
+  }
   int ReadInTemplate;
+  int ReadByDependentMemberPointer;
+  int ReadInDependentSizeof;
+  int ReadInDependentOffsetof;
+  int ReadThroughUsing;
+  int ReadWhereIgnored;
+  int NotReadInTemplate; // expected-warning {{private field 'NotReadInTemplate' set but not used}}
 };
 struct TemplateReader {
   template <typename T> static int get(T V) { return V.ReadInTemplate; }
+  template <typename T> static int getByMemberPointer(T &V) {
+    return V.*(&T::ReadByDependentMemberPointer);
+  }
+  template <typename T> static int getSizeof() {
+    return sizeof(T::ReadInDependentSizeof);
+  }
+  template <typename T> static int getOffsetof() {
+    return __builtin_offsetof(T, ReadInDependentOffsetof);
+  }
+  template <typename T> struct Derived : T {
+    using T::ReadThroughUsing;
+    int get() { return ReadThroughUsing; }
+  };
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunused-but-set-private-field"
+  template <typename T> static int getIgnored(T V) {
+    return V.ReadWhereIgnored;
+  }
+#pragma clang diagnostic pop
+};
+
+// The template is in a system header, where the warning is ignored.
+# 1 "system-header.h" 1 3
+struct SystemHeaderReader {
+  template <typename T> static int get(T V) { return V.ReadInSystemHeader; }
+};
+# 1 "warn-unused-but-set-private-field.cpp" 2
+class ReadInSystemHeaderTemplate {
+  friend struct SystemHeaderReader;
+  void set() { ReadInSystemHeader = 1; }
+  int ReadInSystemHeader;
 };
 
 class Unions {

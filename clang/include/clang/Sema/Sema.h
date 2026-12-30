@@ -6755,9 +6755,11 @@ public:
   /// is erased when it is used in a way that isn't a member access.
   llvm::MapVector<const FieldDecl *, PrivateFieldUses> ButSetPrivateFields;
 
-  /// Names accessed through a type-dependent base, as in `t.x`. A template may
+  /// Names looked up in a dependent type, as in `t.x` or `T::x`. A template may
   /// never be instantiated in this translation unit, so a private field with
-  /// such a name is assumed to be read.
+  /// such a name is assumed to be read. Names are recorded even where
+  /// -Wunused-but-set-private-field is ignored, since the field may be declared
+  /// where it isn't.
   llvm::DenseSet<DeclarationName> DependentMemberNames;
 
   /// Record that \p FD is used other than through a member access.

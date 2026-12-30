@@ -606,8 +606,7 @@ Sema::ActOnDependentMemberExpr(Expr *BaseExpr, QualType BaseType,
                                          return Arg.getArgument().isDependent();
                                        })));
 
-  if (!Diags.isIgnored(diag::warn_unused_but_set_private_field, OpLoc))
-    DependentMemberNames.insert(NameInfo.getName());
+  DependentMemberNames.insert(NameInfo.getName());
 
   // Get the type being accessed in BaseType.  If this is an arrow, the BaseExpr
   // must have pointer type, and the accessed type is the pointee.

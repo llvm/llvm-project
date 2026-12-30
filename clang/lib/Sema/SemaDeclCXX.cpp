@@ -13927,6 +13927,7 @@ NamedDecl *Sema::BuildUsingDeclaration(
                                               IdentLoc, NameInfo.getName(),
                                               EllipsisLoc);
     } else {
+      DependentMemberNames.insert(NameInfo.getName());
       D = UnresolvedUsingValueDecl::Create(Context, CurContext, UsingLoc,
                                            QualifierLoc, NameInfo, EllipsisLoc);
     }
