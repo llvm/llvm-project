@@ -767,6 +767,8 @@ def SplatFPOp : PatFrags<(ops node:$op),
                           (riscv_vfmv_s_f_vl undef, node:$op, srcvalue)]>;
 
 def SplatFPPat : ComplexPattern<vAny, 1, "selectVFSplat", [], [], 1>;
+def GIVFSplat : GIComplexOperandMatcher<s32, "selectVFSplat">,
+                GIComplexPatternEquiv<SplatFPPat>;
 
 def sew8simm5  : ComplexPattern<XLenVT, 1, "selectRVVSimm5<8>",  []>;
 def sew16simm5 : ComplexPattern<XLenVT, 1, "selectRVVSimm5<16>", []>;

@@ -6363,11 +6363,9 @@ defm TCGEN05_RELINQ_CG2: TCGEN05_RELINQ_PERMIT_INTR<"2", int_nvvm_tcgen05_relinq
 def tcgen05_wait_ld: NullaryInst<"tcgen05.wait::ld.sync.aligned", int_nvvm_tcgen05_wait_ld>;
 def tcgen05_wait_st: NullaryInst<"tcgen05.wait::st.sync.aligned", int_nvvm_tcgen05_wait_st>;
 
+// The mbarrier operand is a generic address unless the pointer is in the
+// shared address space, which selects the .shared::cluster form.
 multiclass TCGEN05_COMMIT_INTR<string num> {
-  defvar prefix = "tcgen05.commit.cta_group::" # num #
-                  ".mbarrier::arrive::one.shared::cluster";
-  defvar prefix_smem_a_read = prefix # ".sync_restrict::shared::read::mma::a";
-
   defvar intr_prefix = "int_nvvm_tcgen05_commit";
   defvar intr_suffix = "_cg" # num;
   defvar Intr = !cast<Intrinsic>(intr_prefix # intr_suffix);
@@ -6377,25 +6375,40 @@ multiclass TCGEN05_COMMIT_INTR<string num> {
   defvar IntrSmemAReadMC =
       !cast<Intrinsic>(intr_prefix # "_smem_a_read_mc" # intr_suffix);
 
-  def "" : BasicNVPTXInst<(outs), (ins ADDR:$mbar),
-             prefix # ".b64",
-             [(Intr addr:$mbar)]>;
-  def _MC : BasicNVPTXInst<(outs), (ins ADDR:$mbar, B16:$mc),
-              prefix # ".multicast::cluster.b64",
-              [(IntrMC addr:$mbar, i16:$mc)]>;
-  let Predicates = [hasRubinFamilySupport] in {
-    def _MC_32B : BasicNVPTXInst<(outs), (ins ADDR:$mbar, B32:$mc),
-                    prefix # ".multicast::cluster::32b.b64",
-                    [(IntrMC addr:$mbar, i32:$mc)]>;
-    def _SMEM_A_READ : BasicNVPTXInst<(outs), (ins ADDR:$mbar),
-                  prefix_smem_a_read # ".b64",
-                  [(IntrSmemARead addr:$mbar)]>;
-    def _SMEM_A_READ_MC : BasicNVPTXInst<(outs), (ins ADDR:$mbar, B16:$mc),
-                    prefix_smem_a_read # ".multicast::cluster.b64",
-                    [(IntrSmemAReadMC addr:$mbar, i16:$mc)]>;
-    def _SMEM_A_READ_MC_32B : BasicNVPTXInst<(outs), (ins ADDR:$mbar, B32:$mc),
-                        prefix_smem_a_read # ".multicast::cluster::32b.b64",
-                        [(IntrSmemAReadMC addr:$mbar, i32:$mc)]>;
+  foreach as = [AddrSpaceGeneric, AddrSpaceShared] in {
+    defvar space = !if(!eq(as, AddrSpaceShared), ".shared::cluster", "");
+    defvar prefix = "tcgen05.commit.cta_group::" # num #
+                    ".mbarrier::arrive::one" # space;
+    defvar prefix_smem_a_read =
+        prefix # ".sync_restrict::shared::read::mma::a";
+    defvar sfx = "_" # !toupper(as.Name);
+
+    def sfx : BasicNVPTXInst<(outs), (ins ADDR:$mbar),
+                prefix # ".b64",
+                [(IntrinsicInAS<Intr, as> addr:$mbar)]>;
+    def _MC # sfx : BasicNVPTXInst<(outs), (ins ADDR:$mbar, B16:$mc),
+                      prefix # ".multicast::cluster.b64",
+                      [(IntrinsicInAS<IntrMC, as> addr:$mbar, i16:$mc)]>;
+    let Predicates = [hasRubinFamilySupport] in {
+      def _MC_32B # sfx :
+          BasicNVPTXInst<(outs), (ins ADDR:$mbar, B32:$mc),
+                         prefix # ".multicast::cluster::32b.b64",
+                         [(IntrinsicInAS<IntrMC, as> addr:$mbar, i32:$mc)]>;
+      def _SMEM_A_READ # sfx :
+          BasicNVPTXInst<(outs), (ins ADDR:$mbar),
+                         prefix_smem_a_read # ".b64",
+                         [(IntrinsicInAS<IntrSmemARead, as> addr:$mbar)]>;
+      def _SMEM_A_READ_MC # sfx :
+          BasicNVPTXInst<(outs), (ins ADDR:$mbar, B16:$mc),
+                         prefix_smem_a_read # ".multicast::cluster.b64",
+                         [(IntrinsicInAS<IntrSmemAReadMC, as> addr:$mbar,
+                                                              i16:$mc)]>;
+      def _SMEM_A_READ_MC_32B # sfx :
+          BasicNVPTXInst<(outs), (ins ADDR:$mbar, B32:$mc),
+                         prefix_smem_a_read # ".multicast::cluster::32b.b64",
+                         [(IntrinsicInAS<IntrSmemAReadMC, as> addr:$mbar,
+                                                              i32:$mc)]>;
+    }
   }
 }
 

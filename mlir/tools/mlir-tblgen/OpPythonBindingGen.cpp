@@ -695,7 +695,7 @@ static std::string getPythonAttrName(mlir::tblgen::Attribute attr) {
   if (storageTypeStr == "::mlir::FloatAttr")
     return "FloatAttr";
   if (storageTypeStr == "::mlir::IntegerAttr") {
-    if (attr.getAttrDefName().str() == "I1Attr")
+    if (attr.getBaseAttr().getAttrDefName() == "I1Attr")
       return "BoolAttr";
     return "IntegerAttr";
   }
@@ -719,7 +719,9 @@ static std::string getPythonAttrName(mlir::tblgen::Attribute attr) {
 /// Returns the Python value type accepted by the AttrBuilder for the given
 /// attribute. Returns empty StringRef if no mapping is known.
 static StringRef getPythonAttrType(mlir::tblgen::Attribute attr) {
-  auto it = pythonAttrTypeMap.find(attr.getAttrDefName());
+  // Python attribute types are registered for the base attribute, not for
+  // constraints such as `ConfinedAttr` wrapping it.
+  auto it = pythonAttrTypeMap.find(attr.getBaseAttr().getAttrDefName());
   if (it != pythonAttrTypeMap.end())
     return it->second;
   return StringRef();
@@ -983,15 +985,17 @@ populateBuilderLinesAttr(const Operator &op, ArrayRef<std::string> argNames,
     // -bind-dialect. For all other attributes (plain attrs like I32Attr,
     // custom AttrDef, etc.), keep the unqualified name to match their
     // registrations in ir.py or dialect-specific Python files.
+    // Constrained attributes such as `ConfinedAttr<FooAttr, ...>` are built
+    // using the builder of the attribute they constrain.
     Attribute baseAttr = attribute->attr.getBaseAttr();
     Dialect attrDialect = baseAttr.isSubClassOf("EnumAttr")
                               ? baseAttr.getDialect()
                               : Dialect(nullptr);
     std::string attrBuilderKey = attrDialect
                                      ? formatv("{0}.{1}", attrDialect.getName(),
-                                               attribute->attr.getAttrDefName())
+                                               baseAttr.getAttrDefName())
                                            .str()
-                                     : attribute->attr.getAttrDefName().str();
+                                     : baseAttr.getAttrDefName().str();
 
     builderLines.push_back(formatv(
         attribute->attr.isOptional() || attribute->attr.hasDefaultValue()

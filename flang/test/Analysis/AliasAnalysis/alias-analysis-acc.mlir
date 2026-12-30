@@ -589,3 +589,23 @@ func.func @test_acc_compute_region_box_load(%arg0: !fir.ref<!fir.box<!fir.heap<!
   }
   return
 }
+
+// -----
+
+// Test that fir.box_addr of an acc data op wrapping fir.embox preserves
+// followBoxData through the data op and resolves to the underlying allocation.
+// CHECK-LABEL: Testing : "test_acc_data_op_box_addr_embox"
+// CHECK-DAG: addr_a#0 <-> addr_b#0: NoAlias
+func.func @test_acc_data_op_box_addr_embox() {
+  %c10 = arith.constant 10 : index
+  %shape = fir.shape %c10 : (index) -> !fir.shape<1>
+  %a = fir.alloca !fir.array<10xf32>
+  %b = fir.alloca !fir.array<10xf32>
+  %box_a = fir.embox %a(%shape) : (!fir.ref<!fir.array<10xf32>>, !fir.shape<1>) -> !fir.box<!fir.array<10xf32>>
+  %box_b = fir.embox %b(%shape) : (!fir.ref<!fir.array<10xf32>>, !fir.shape<1>) -> !fir.box<!fir.array<10xf32>>
+  %ca = acc.create var(%box_a : !fir.box<!fir.array<10xf32>>) -> !fir.box<!fir.array<10xf32>>
+  %cb = acc.create var(%box_b : !fir.box<!fir.array<10xf32>>) -> !fir.box<!fir.array<10xf32>>
+  %addr_a = fir.box_addr %ca {test.ptr = "addr_a"} : (!fir.box<!fir.array<10xf32>>) -> !fir.ref<!fir.array<10xf32>>
+  %addr_b = fir.box_addr %cb {test.ptr = "addr_b"} : (!fir.box<!fir.array<10xf32>>) -> !fir.ref<!fir.array<10xf32>>
+  return
+}
