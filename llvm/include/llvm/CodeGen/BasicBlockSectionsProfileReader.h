@@ -23,11 +23,13 @@
 #include "llvm/IR/PassManager.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Pass.h"
+#include "llvm/ProfileData/SampleProfReader.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/LineIterator.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/UniqueBBID.h"
 #include "llvm/Target/TargetMachine.h"
+#include <memory>
 
 namespace llvm {
 
@@ -102,11 +104,16 @@ struct FunctionOptimizationProfile {
 
 class BasicBlockSectionsProfileReader {
 public:
+  friend class BasicBlockSectionsProfileReaderAnalysis;
   friend class BasicBlockSectionsProfileReaderWrapperPass;
   BasicBlockSectionsProfileReader(const MemoryBuffer *Buf)
       : MBuf(Buf), LineIt(*Buf, /*SkipBlanks=*/true, /*CommentMarker=*/'#'){};
-
   BasicBlockSectionsProfileReader() = default;
+
+  bool invalidate(Module &, const PreservedAnalyses &,
+                  ModuleAnalysisManager::Invalidator &) {
+    return false;
+  }
 
   // Returns true if function \p FuncName is hot based on the basic block
   // section profile.
@@ -142,6 +149,12 @@ public:
   LLVM_ABI SmallVector<PrefetchHint>
   getPrefetchHintsForFunction(StringRef FuncName) const;
 
+  // Returns the supplemental sample profile reader, or nullptr if none was
+  // loaded.
+  sampleprof::SampleProfileReader *getSampleProfileReader() const {
+    return SampleReader.get();
+  }
+
 private:
   StringRef getAliasName(StringRef FuncName) const {
     auto R = FuncAliasMap.find(FuncName);
@@ -161,6 +174,13 @@ private:
   // cloned block) where bbid is a non-negative integer and cloneid is a
   // positive integer.
   Expected<UniqueBBID> parseUniqueBBID(StringRef S) const;
+
+  // Populates FunctionNameToDIFilename for the module, reads the profile, and
+  // loads any supplemental sample profile.
+  void readProfileForModule(Module &M);
+
+  // Loads the optional supplemental sample profile for the module.
+  void loadSupplementalSampleProfile(Module &M);
 
   // Reads the basic block sections profile for functions in this module.
   Error ReadProfile();
@@ -191,6 +211,10 @@ private:
   // Some functions have alias names. We use this map to find the main alias
   // name which appears in ProgramOptimizationProfile as a key.
   StringMap<StringRef> FuncAliasMap;
+
+  // The supplemental sample profile of the current module. Null if no
+  // supplemental sample profile is given or it fails to load.
+  std::unique_ptr<sampleprof::SampleProfileReader> SampleReader;
 };
 
 // Creates a BasicBlockSectionsProfileReader pass to parse the basic block
@@ -209,9 +233,9 @@ class BasicBlockSectionsProfileReaderAnalysis
 public:
   LLVM_ABI static AnalysisKey Key;
   typedef BasicBlockSectionsProfileReader Result;
-  BasicBlockSectionsProfileReaderAnalysis(const TargetMachine &TM) : TM(&TM) {}
+  BasicBlockSectionsProfileReaderAnalysis(const TargetMachine *TM) : TM(TM) {}
 
-  LLVM_ABI Result run(Function &F, FunctionAnalysisManager &AM);
+  LLVM_ABI Result run(Module &M, ModuleAnalysisManager &AM);
 
 private:
   const TargetMachine *TM;
@@ -252,9 +276,14 @@ public:
   SmallVector<PrefetchHint>
   getPrefetchHintsForFunction(StringRef FuncName) const;
 
+  sampleprof::SampleProfileReader *getSampleProfileReader() const {
+    return BBSPR.getSampleProfileReader();
+  }
+
   // Initializes the FunctionNameToDIFilename map for the current module and
   // then reads the profile for the matching functions.
   bool doInitialization(Module &M) override;
+  bool doFinalization(Module &M) override;
 
   BasicBlockSectionsProfileReader &getBBSPR();
 };
