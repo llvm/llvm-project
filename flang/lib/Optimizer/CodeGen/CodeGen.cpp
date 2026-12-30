@@ -57,7 +57,8 @@
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
 #include "mlir/Dialect/LLVMIR/LLVMAttrs.h"
 #include "mlir/Dialect/LLVMIR/LLVMDialect.h"
-#include "mlir/Dialect/LLVMIR/NVVMDialect.h"
+#include "mlir/Dialect/LLVMIR/NVVMAttributes.h"
+#include "mlir/Dialect/LLVMIR/NVVMDialectDecl.h"
 #include "mlir/Dialect/LLVMIR/Transforms/AddComdats.h"
 #include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/Dialect/OpenMP/OpenMPDialect.h"
@@ -72,12 +73,11 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/TypeSwitch.h"
+#include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/Support/CommandLine.h"
 
-namespace fir {
 #define GEN_PASS_DEF_FIRTOLLVMLOWERING
 #include "flang/Optimizer/CodeGen/CGPasses.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "flang-codegen"
 
@@ -175,6 +175,8 @@ splitBuilderAttributes(mlir::ConversionPatternRewriter &rewriter,
   Op::populateDefaultProperties(
       mlir::OperationName(Op::getOperationName(), rewriter.getContext()),
       result.properties);
+  // Call lowering relies on this step to turn the discardable FIR attribute
+  // default_func_attrs into an LLVM call property.
   mlir::LogicalResult converted = Op::setPropertiesFromAttr(
       result.properties, rewriter.getDictionaryAttr(attributes), [&]() {
         return mlir::emitError(rewriter.getUnknownLoc(),
@@ -370,8 +372,23 @@ public:
       if (auto varAttr =
               mlir::dyn_cast_or_null<mlir::LLVM::DILocalVariableAttr>(
                   fusedLoc.getMetadata())) {
-        mlir::LLVM::DbgDeclareOp::create(rewriter, fusedLoc, memRef, varAttr,
-                                         nullptr);
+        mlir::Value addr = memRef;
+        mlir::LLVM::DIExpressionAttr expr;
+        // A variable whose storage address is returned by a call has no stack
+        // slot to point at, and a declare on an SSA value only describes it
+        // where that value is live. Spill the address to a slot and deref it.
+        if (addr.getDefiningOp<mlir::LLVM::CallOp>()) {
+          mlir::Value slot = this->genAllocaAndAddrCastWithType(
+              addr.getType(), defaultAlign, rewriter);
+          mlir::LLVM::StoreOp::create(rewriter, fusedLoc, addr, slot);
+          addr = slot;
+          expr = mlir::LLVM::DIExpressionAttr::get(
+              rewriter.getContext(),
+              {mlir::LLVM::DIExpressionElemAttr::get(
+                  rewriter.getContext(), llvm::dwarf::DW_OP_deref, {})});
+        }
+        mlir::LLVM::DbgDeclareOp::create(rewriter, fusedLoc, addr, varAttr,
+                                         expr);
       }
     }
     rewriter.replaceOp(declareOp, memRef);
@@ -564,6 +581,32 @@ struct BoxAddrOpConversion : public fir::FIROpConversion<fir::BoxAddrOp> {
     } else {
       rewriter.replaceOpWithNewOp<mlir::LLVM::ExtractValueOp>(boxaddr, a, 0);
     }
+    return mlir::success();
+  }
+};
+
+/// Lower `fir.box_set_addr` to a single store of the new base address into the
+/// base_addr field of the descriptor in memory.
+struct BoxSetAddrOpConversion : public fir::FIROpConversion<fir::BoxSetAddrOp> {
+  using FIROpConversion::FIROpConversion;
+
+  llvm::LogicalResult
+  matchAndRewrite(fir::BoxSetAddrOp op, OpAdaptor adaptor,
+                  mlir::ConversionPatternRewriter &rewriter) const override {
+    auto boxTy = mlir::cast<fir::BaseBoxType>(
+        fir::unwrapRefType(op.getBoxRef().getType()));
+    TypePair boxTyPair = getBoxTypePair(boxTy);
+    mlir::Location loc = op.getLoc();
+    auto addrField = mlir::LLVM::GEPOp::create(
+        rewriter, loc, ::getLlvmPtrType(op.getContext()), boxTyPair.llvm,
+        adaptor.getBoxRef(),
+        llvm::ArrayRef<mlir::LLVM::GEPArg>{0, kAddrPosInBox});
+    auto store = mlir::LLVM::StoreOp::create(rewriter, loc, adaptor.getAddr(),
+                                             addrField);
+    if (fir::isa_volatile_type(op.getBoxRef().getType()))
+      store.setVolatile_(true);
+    attachTBAATag(store, boxTyPair.fir, nullptr, addrField);
+    rewriter.eraseOp(op);
     return mlir::success();
   }
 };
@@ -1062,7 +1105,7 @@ struct ConvertOpConversion : public fir::FIROpConversion<fir::ConvertOp> {
     };
 
     // Handle conversions between pointer-like values and memref descriptors.
-    // These are produced by FIR-to-MemRef lowering and represent descriptor
+    // These are produced by FIRToMemRef lowering and represent descriptor
     // conversion rather than pure value conversions.
     if (toMemRefTy) {
       mlir::Value basePtr = adaptor.getValue();
@@ -1788,7 +1831,7 @@ static mlir::Value genSourceFile(mlir::Location loc, mlir::ModuleOp mod,
                                  mlir::ConversionPatternRewriter &rewriter,
                                  mlir::SymbolTableCollection *symbolTables) {
   auto ptrTy = mlir::LLVM::LLVMPointerType::get(rewriter.getContext());
-  if (auto flc = mlir::dyn_cast<mlir::FileLineColLoc>(loc)) {
+  if (auto flc = loc->findInstanceOf<mlir::FileLineColLoc>()) {
     auto fn = flc.getFilename().str() + '\0';
     std::string globalName = fir::factory::uniqueCGIdent("cl", fn);
 
@@ -1824,7 +1867,7 @@ static mlir::Value genSourceFile(mlir::Location loc, mlir::ModuleOp mod,
 
 static mlir::Value genSourceLine(mlir::Location loc,
                                  mlir::ConversionPatternRewriter &rewriter) {
-  if (auto flc = mlir::dyn_cast<mlir::FileLineColLoc>(loc))
+  if (auto flc = loc->findInstanceOf<mlir::FileLineColLoc>())
     return mlir::LLVM::ConstantOp::create(rewriter, loc, rewriter.getI32Type(),
                                           flc.getLine());
   return mlir::LLVM::ConstantOp::create(rewriter, loc, rewriter.getI32Type(),
@@ -1879,6 +1922,73 @@ genCUFAllocDescriptor(mlir::Location loc,
   llvm::SmallVector args = {sizeInBytes, sourceFile, sourceLine};
   return mlir::LLVM::CallOp::create(rewriter, loc, fctTy, funcName, args)
       .getResult();
+}
+
+/// Free the managed descriptor \p desc after the last use of the FIR box value
+/// \p box it was allocated for. The kernel launch may be asynchronous, so the
+/// device is synchronized first. Nothing is emitted, and the descriptor is
+/// left allocated, unless every user of \p box (looking through conversions)
+/// is a call or a kernel launch in the block defining \p box, so that the end
+/// of the lifetime is known.
+static void genCUFFreeDescriptorAfterLastUse(
+    mlir::Location loc, mlir::ConversionPatternRewriter &rewriter,
+    mlir::ModuleOp mod, mlir::Value desc, mlir::Value box,
+    llvm::StringRef cudaDescriptorFreeFunction,
+    mlir::SymbolTableCollection *symbolTables) {
+  mlir::Operation *boxOp = box.getDefiningOp();
+  if (!boxOp || boxOp->getParentOfType<mlir::gpu::GPUModuleOp>())
+    return;
+  mlir::Block *block = boxOp->getBlock();
+  mlir::Operation *lastUser = nullptr;
+  llvm::SmallVector<mlir::Value, 4> worklist{box};
+  while (!worklist.empty()) {
+    mlir::Value current = worklist.pop_back_val();
+    for (mlir::Operation *user : current.getUsers()) {
+      if (user->getBlock() != block)
+        return;
+      if (auto convert = mlir::dyn_cast<fir::ConvertOp>(user))
+        worklist.push_back(convert.getResult());
+      else if (!mlir::isa<fir::CallOp, mlir::gpu::LaunchFuncOp>(user))
+        return;
+      if (!lastUser || lastUser->isBeforeInBlock(user))
+        lastUser = user;
+    }
+  }
+  if (!lastUser || lastUser->hasTrait<mlir::OpTrait::IsTerminator>())
+    return;
+
+  mlir::MLIRContext *ctx = mod.getContext();
+  mlir::LLVM::LLVMPointerType llvmPointerType =
+      mlir::LLVM::LLVMPointerType::get(ctx);
+  mlir::Type llvmInt32Type = mlir::IntegerType::get(ctx, 32);
+  auto declareIfMissing = [&](llvm::StringRef name,
+                              mlir::LLVM::LLVMFunctionType fctTy) {
+    if (fir::lookupSymbolIn<mlir::LLVM::LLVMFuncOp>(mod, name, symbolTables) ||
+        fir::lookupSymbolIn<mlir::func::FuncOp>(mod, name, symbolTables))
+      return;
+    auto builder = mlir::OpBuilder::atBlockEnd(mod.getBody());
+    auto decl = mlir::LLVM::LLVMFuncOp::create(builder, loc, name, fctTy);
+    fir::registerSymbol(symbolTables, mod, decl);
+  };
+  mlir::Type llvmVoidType = mlir::LLVM::LLVMVoidType::get(ctx);
+  auto syncTy = mlir::LLVM::LLVMFunctionType::get(llvmVoidType, {});
+  auto freeTy = mlir::LLVM::LLVMFunctionType::get(
+      llvmVoidType, {llvmPointerType, llvmPointerType, llvmInt32Type});
+  llvm::StringRef syncName = RTNAME_STRING(CUFCleanupSynchronize);
+  llvm::StringRef freeName = cudaDescriptorFreeFunction.empty()
+                                 ? RTNAME_STRING(CUFFreeDescriptor)
+                                 : cudaDescriptorFreeFunction;
+  declareIfMissing(syncName, syncTy);
+  declareIfMissing(freeName, freeTy);
+
+  mlir::OpBuilder::InsertionGuard guard(rewriter);
+  rewriter.setInsertionPointAfter(lastUser);
+  mlir::LLVM::CallOp::create(rewriter, loc, syncTy, syncName,
+                             mlir::ValueRange{});
+  mlir::Value sourceFile = genSourceFile(loc, mod, rewriter, symbolTables);
+  mlir::Value sourceLine = genSourceLine(loc, rewriter);
+  llvm::SmallVector args = {desc, sourceFile, sourceLine};
+  mlir::LLVM::CallOp::create(rewriter, loc, freeTy, freeName, args);
 }
 
 static bool isUsedByGPULaunchFunc(mlir::Value val);
@@ -2334,11 +2444,10 @@ struct EmboxCommonConversion : public fir::FIROpConversion<OP> {
   /// If the embox is not in a globalOp body, allocate storage for the box;
   /// store the value inside and return the generated alloca. Return the input
   /// value otherwise.
-  mlir::Value
-  placeInMemoryIfNotGlobalInit(mlir::ConversionPatternRewriter &rewriter,
-                               mlir::Location loc, mlir::Type boxTy,
-                               mlir::Value boxValue,
-                               bool needDeviceAllocation = false) const {
+  mlir::Value placeInMemoryIfNotGlobalInit(
+      mlir::ConversionPatternRewriter &rewriter, mlir::Location loc,
+      mlir::Type boxTy, mlir::Value boxValue, bool needDeviceAllocation = false,
+      mlir::Value firBox = {}) const {
     if (isInGlobalOp(rewriter))
       return boxValue;
     mlir::Type llvmBoxTy = boxValue.getType();
@@ -2349,9 +2458,13 @@ struct EmboxCommonConversion : public fir::FIROpConversion<OP> {
       storage = genCUFAllocDescriptor(
           loc, rewriter, mod, baseBoxTy, this->lowerTy(),
           this->options.cudaDescriptorAllocFunction, this->symbolTables);
+      if (firBox)
+        genCUFFreeDescriptorAfterLastUse(
+            loc, rewriter, mod, storage, firBox,
+            this->options.cudaDescriptorFreeFunction, this->symbolTables);
     } else {
-      storage = this->genAllocaAndAddrCastWithType(loc, llvmBoxTy, defaultAlign,
-                                                   rewriter);
+      storage =
+          this->genAllocaAndAddrCastWithType(llvmBoxTy, defaultAlign, rewriter);
     }
     auto storeOp =
         mlir::LLVM::StoreOp::create(rewriter, loc, boxValue, storage);
@@ -2406,8 +2519,9 @@ struct EmboxOpConversion : public EmboxCommonConversion<fir::EmboxOp> {
       return mlir::failure();
     }
     bool needsDeviceAlloc = isUsedByGPULaunchFunc(embox);
-    auto result = placeInMemoryIfNotGlobalInit(rewriter, embox.getLoc(), boxTy,
-                                               dest, needsDeviceAlloc);
+    auto result =
+        placeInMemoryIfNotGlobalInit(rewriter, embox.getLoc(), boxTy, dest,
+                                     needsDeviceAlloc, embox.getResult());
     rewriter.replaceOp(embox, result);
     return mlir::success();
   }
@@ -2495,8 +2609,8 @@ struct CreateBoxOpConversion : public EmboxCommonConversion<fir::CreateBoxOp> {
     dest = insertBaseAddress(rewriter, loc, dest, adaptor.getMemref());
 
     bool needsDeviceAlloc = isUsedByGPULaunchFunc(createBox);
-    mlir::Value result = placeInMemoryIfNotGlobalInit(rewriter, loc, boxTy,
-                                                      dest, needsDeviceAlloc);
+    mlir::Value result = placeInMemoryIfNotGlobalInit(
+        rewriter, loc, boxTy, dest, needsDeviceAlloc, createBox.getResult());
     rewriter.replaceOp(createBox, result);
     return mlir::success();
   }
@@ -2691,8 +2805,8 @@ struct XEmboxOpConversion : public EmboxCommonConversion<fir::cg::XEmboxOp> {
     if (fir::isDerivedTypeWithLenParams(boxTy))
       TODO(loc, "fir.embox codegen of derived with length parameters");
     bool needsDeviceAlloc = isUsedByGPULaunchFunc(xbox);
-    mlir::Value result = placeInMemoryIfNotGlobalInit(rewriter, loc, boxTy,
-                                                      dest, needsDeviceAlloc);
+    mlir::Value result = placeInMemoryIfNotGlobalInit(
+        rewriter, loc, boxTy, dest, needsDeviceAlloc, xbox.getResult());
     rewriter.replaceOp(xbox, result);
     return mlir::success();
   }
@@ -2809,8 +2923,9 @@ private:
     }
     dest = insertBaseAddress(rewriter, loc, dest, base);
     bool needsDeviceAlloc = isUsedByGPULaunchFunc(rebox);
-    mlir::Value result = placeInMemoryIfNotGlobalInit(
-        rewriter, rebox.getLoc(), destBoxTy, dest, needsDeviceAlloc);
+    mlir::Value result =
+        placeInMemoryIfNotGlobalInit(rewriter, rebox.getLoc(), destBoxTy, dest,
+                                     needsDeviceAlloc, rebox.getResult());
     rewriter.replaceOp(rebox, result);
     return mlir::success();
   }
@@ -3393,8 +3508,14 @@ struct CoordinateOpConversion
     // Complex type - basically, extract the real or imaginary part
     // FIXME: double check why this is done before the fir.box case below.
     if (fir::isa_complex(objectTy)) {
+      // A complex is two elements of the same type laid out contiguously, so a
+      // part index that is not constant can index the element type directly.
+      // Only an index into the struct itself has to be constant.
       mlir::Value gep =
-          genGEP(loc, llvmObjectTy, rewriter, base, 0, operands[1]);
+          fir::getIntIfConstant(operands[1])
+              ? genGEP(loc, llvmObjectTy, rewriter, base, 0, operands[1])
+              : genGEP(loc, convertType(getComplexEleTy(objectTy)), rewriter,
+                       base, operands[1]);
       rewriter.replaceOp(coor, gep);
       return mlir::success();
     }
@@ -4078,10 +4199,13 @@ struct LoadOpConversion : public fir::FIROpConversion<fir::LoadOp> {
         newBoxStorage = genCUFAllocDescriptor(
             loc, rewriter, mod, boxTy, lowerTy(),
             this->options.cudaDescriptorAllocFunction, this->symbolTables);
+        genCUFFreeDescriptorAfterLastUse(
+            loc, rewriter, mod, newBoxStorage, load.getResult(),
+            this->options.cudaDescriptorFreeFunction, this->symbolTables);
       }
       if (!newBoxStorage)
-        newBoxStorage = genAllocaAndAddrCastWithType(loc, llvmLoadTy,
-                                                     defaultAlign, rewriter);
+        newBoxStorage =
+            genAllocaAndAddrCastWithType(llvmLoadTy, defaultAlign, rewriter);
 
       TypePair boxTypePair{boxTy, llvmLoadTy};
       mlir::Value boxSize =
@@ -4348,12 +4472,38 @@ struct UndefOpConversion : public fir::FIROpConversion<fir::UndefOp> {
   llvm::LogicalResult
   matchAndRewrite(fir::UndefOp undef, OpAdaptor,
                   mlir::ConversionPatternRewriter &rewriter) const override {
-    if (mlir::isa<fir::DummyScopeType>(undef.getType())) {
-      // Dummy scoping is used for Fortran analyses like AA. Once it gets to
-      // pre-codegen rewrite it is erased and a fir.undef is created to
-      // feed to the fir declare operation. Thus, during codegen, we can
-      // simply erase is as it is no longer used.
+    if (mlir::isa<fir::DummyScopeType>(undef.getType()) && undef.use_empty()) {
+      // Unused dummy-scope undefs can be erased. A used one (for example one
+      // feeding a block argument after block merging) must not be erased, or
+      // dialect conversion materializes a cycle of unrealized casts. It falls
+      // through to the generic path below, which lowers it to an
+      // llvm.mlir.undef of the converted type (i1).
       rewriter.eraseOp(undef);
+      return mlir::success();
+    }
+    if (auto boxTy = mlir::dyn_cast<fir::BaseBoxType>(undef.getType())) {
+      // A fir.box value is lowered as the address of its descriptor storage,
+      // and fir.load/fir.store of a box copy the descriptor through that
+      // address. An undefined box must therefore be valid storage holding an
+      // undefined descriptor, not an undefined address.
+      mlir::Location loc = undef.getLoc();
+      mlir::Type llvmBoxTy = lowerTy().convertBoxTypeAsStruct(boxTy);
+      mlir::Value storage =
+          genAllocaAndAddrCastWithType(llvmBoxTy, defaultAlign, rewriter);
+      if (boxTy.isAssumedRank()) {
+        // Copies of an assumed-rank descriptor are sized from its rank, which
+        // must therefore stay within the storage.
+        mlir::Type rankTy = getBoxEleTy(llvmBoxTy, {kRankPosInBox});
+        mlir::LLVM::GEPOp rankAddr =
+            genGEP(loc, llvmBoxTy, rewriter, storage, 0,
+                   static_cast<int32_t>(kRankPosInBox));
+        mlir::Value zero = mlir::LLVM::ConstantOp::create(
+            rewriter, loc, rankTy, rewriter.getIntegerAttr(rankTy, 0));
+        auto storeOp =
+            mlir::LLVM::StoreOp::create(rewriter, loc, zero, rankAddr);
+        attachTBAATag(storeOp, boxTy, nullptr, rankAddr);
+      }
+      rewriter.replaceOp(undef, storage);
       return mlir::success();
     }
     rewriter.replaceOpWithNewOp<mlir::LLVM::UndefOp>(
@@ -4444,13 +4594,23 @@ struct AssertOpConversion : public fir::FIROpConversion<fir::AssertOp> {
     llvm::StringRef runtimeName =
         useArray ? RTNAME_STRING(ReportFatalUserErrorValueArray)
                  : RTNAME_STRING(ReportFatalUserErrorValues);
+    // The i32 line argument needs an extension if the host C ABI requires it.
+    // Device code in a GPU module does not follow the host ABI.
+    auto mod = op->getParentOfType<mlir::ModuleOp>();
+    bool extendLine = !mlir::isa<mlir::gpu::GPUModuleOp>(scope) &&
+                      fir::needsI32ParamSignExt(mod);
     mlir::Operation *declaration =
         mlir::SymbolTable::lookupSymbolIn(scope, runtimeName);
     if (declaration) {
       if (auto function = mlir::dyn_cast<mlir::LLVM::LLVMFuncOp>(declaration)) {
         if (function.getFunctionType() != functionType)
           return op.emitOpError("incompatible runtime function declaration");
-        rewriter.modifyOpInPlace(function, [&] { function.setNoreturn(true); });
+        rewriter.modifyOpInPlace(function, [&] {
+          function.setNoreturn(true);
+          if (extendLine)
+            function.setArgAttr(2, mlir::LLVM::LLVMDialect::getSExtAttrName(),
+                                rewriter.getUnitAttr());
+        });
       } else if (auto function =
                      mlir::dyn_cast<mlir::func::FuncOp>(declaration)) {
         if (function.getNumResults() != 0 ||
@@ -4462,6 +4622,9 @@ struct AssertOpConversion : public fir::FIROpConversion<fir::AssertOp> {
             return op.emitOpError("incompatible runtime function declaration");
         rewriter.modifyOpInPlace(function, [&] {
           function->setAttr("llvm.noreturn", rewriter.getUnitAttr());
+          if (extendLine)
+            function.setArgAttr(2, mlir::LLVM::LLVMDialect::getSExtAttrName(),
+                                rewriter.getUnitAttr());
         });
       } else {
         return op.emitOpError("runtime function name conflicts with a symbol");
@@ -4472,6 +4635,9 @@ struct AssertOpConversion : public fir::FIROpConversion<fir::AssertOp> {
       auto function = mlir::LLVM::LLVMFuncOp::create(rewriter, loc, runtimeName,
                                                      functionType);
       function.setNoreturn(true);
+      if (extendLine)
+        function.setArgAttr(2, mlir::LLVM::LLVMDialect::getSExtAttrName(),
+                            rewriter.getUnitAttr());
     }
 
     mlir::Block *before = op->getBlock();
@@ -5109,6 +5275,9 @@ public:
     if (!cudaDescriptorAllocFunction.empty())
       options.cudaDescriptorAllocFunction = cudaDescriptorAllocFunction;
 
+    if (!cudaDescriptorFreeFunction.empty())
+      options.cudaDescriptorFreeFunction = cudaDescriptorFreeFunction;
+
     if (!unifiedHeapAllocSuffix.empty())
       options.unifiedHeapAllocSuffix = unifiedHeapAllocSuffix;
     if (!managedHeapAllocSuffix.empty())
@@ -5166,6 +5335,16 @@ public:
         mlir::createConvertMathToLLVMPass());
     if (mlir::failed(runPipeline(mathConversionPM, mod)))
       return signalPassFailure();
+
+    // Make the helpers internal so SystemZ's C-ABI extension check skips them.
+    if (fir::getTargetTriple(mod).isSystemZ())
+      mod.walk([&](mlir::func::FuncOp func) {
+        if (func.isPrivate() && !func.isExternal() &&
+            func.getName().starts_with("__mlir_math_"))
+          func->setAttr("llvm.linkage",
+                        mlir::LLVM::LinkageAttr::get(
+                            func.getContext(), mlir::LLVM::Linkage::Internal));
+      });
 
     std::optional<mlir::DataLayout> dl =
         fir::support::getOrSetMLIRDataLayout(mod, /*allowDefaultLayout=*/true);
@@ -5327,7 +5506,7 @@ void fir::populateFIRToLLVMConversionPatterns(
       BoxTypeDescOpConversion, CallOpConversion, CmpcOpConversion,
       VolatileCastOpConversion, ConvertOpConversion, CoordinateOpConversion,
       CopyOpConversion, DTEntryOpConversion, DeclareOpConversion,
-      DeclareValueOpConversion,
+      DeclareValueOpConversion, BoxSetAddrOpConversion,
       DoConcurrentSpecifierOpConversion<fir::LocalitySpecifierOp>,
       DoConcurrentSpecifierOpConversion<fir::DeclareReductionOp>,
       CreateBoxOpConversion, DivcOpConversion, EmboxOpConversion,

@@ -33,10 +33,8 @@
 #include "llvm/ADT/SmallBitVector.h"
 #include "llvm/Support/Debug.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_LINALGFOLDUNITEXTENTDIMSPASS
 #include "mlir/Dialect/Linalg/Passes.h.inc"
-} // namespace mlir
 
 #define DEBUG_TYPE "linalg-drop-unit-dims"
 
@@ -701,6 +699,10 @@ struct DropPadUnitDims : public OpRewritePattern<tensor::PadOp> {
     if (failed(collapsedSource)) {
       return rewriter.notifyMatchFailure(padOp, "Failed to collapse source");
     }
+
+    // Clone the padding value if it is defined in the region of the pad op.
+    if (paddingVal.getParentBlock() == &padOp.getRegion().front())
+      paddingVal = rewriter.clone(*paddingVal.getDefiningOp())->getResult(0);
 
     auto newResultType = RankedTensorType::get(
         newResultShape, padOp.getResultType().getElementType());

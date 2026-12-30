@@ -19,6 +19,7 @@
 #include "llvm/Analysis/LoopPass.h"
 #include "llvm/Analysis/MemorySSA.h"
 #include "llvm/Analysis/MemorySSAUpdater.h"
+#include "llvm/Analysis/OptimizationRemarkEmitter.h"
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Transforms/Scalar.h"
@@ -56,8 +57,7 @@ void LoopRotatePass::printPipeline(
 PreservedAnalyses LoopRotatePass::run(Loop &L, LoopAnalysisManager &AM,
                                       LoopStandardAnalysisResults &AR,
                                       LPMUpdater &) {
-  const ScalarOptions &Opts =
-      L.getHeader()->getContext().getLibraryOptions().get<ScalarOptions>();
+  const ScalarOptions &Opts = getScalarOptions(L);
   // Vectorization requires loop-rotation. Use default threshold for loops the
   // user explicitly marked for vectorization, even when header duplication is
   // disabled.
@@ -68,15 +68,21 @@ PreservedAnalyses LoopRotatePass::run(Loop &L, LoopAnalysisManager &AM,
                       ? Opts.rotation_max_header_size
                       : 0;
   const DataLayout &DL = L.getHeader()->getDataLayout();
-  const SimplifyQuery SQ = getBestSimplifyQuery(AR, DL);
+  const SimplifyQuery SQ(DL, &AR.TLI, &AR.DT, &AR.AC);
 
   std::optional<MemorySSAUpdater> MSSAU;
   if (AR.MSSA)
     MSSAU = MemorySSAUpdater(AR.MSSA);
+  std::optional<OptimizationRemarkEmitter> ORE;
+  Function *F = L.getHeader()->getParent();
+  if (OptimizationRemarkEmitter::allowExtraAnalysis(*F, DEBUG_TYPE))
+    ORE.emplace(F);
   bool Changed = LoopRotation(
       &L, &AR.LI, &AR.TTI, &AR.AC, &AR.DT, &AR.SE, MSSAU ? &*MSSAU : nullptr,
       SQ, false, Threshold, false,
-      PrepareForLTO || Opts.rotation_prepare_for_lto, CheckExitCount);
+      PrepareForLTO || Opts.rotation_prepare_for_lto, CheckExitCount,
+      ORE ? &*ORE : nullptr,
+      static_cast<unsigned>(Threshold) == Opts.rotation_max_header_size);
 
   if (!Changed)
     return PreservedAnalyses::all();

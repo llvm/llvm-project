@@ -34,7 +34,8 @@ template <typename Ptr> struct PunnedPointer {
   static_assert(std::is_trivially_copy_constructible<Ptr>::value, "");
   static_assert(std::is_trivially_move_constructible<Ptr>::value, "");
 
-  explicit constexpr PunnedPointer(intptr_t i = 0) { *this = i; }
+  explicit constexpr PunnedPointer() : Data{} {}
+  explicit constexpr PunnedPointer(intptr_t i) { *this = i; }
 
   constexpr intptr_t asInt() const {
     intptr_t R = 0;
@@ -140,7 +141,9 @@ public:
   // Allow PointerIntPairs to be created from const void * if and only if the
   // pointer type could be created from a const void *.
   static PointerIntPair getFromOpaqueValue(const void *V) {
-    (void)PtrTraits::getFromVoidPointer(V);
+    static_assert(
+        std::is_convertible_v<decltype(PtrTraits::getFromVoidPointer(V)),
+                              PointerTy>);
     return getFromOpaqueValue(const_cast<void *>(V));
   }
 

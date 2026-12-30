@@ -22,11 +22,17 @@
 
 namespace llvm {
 
+struct IPOOptions;
+
 using AnchorList = std::vector<std::pair<LineLocation, FunctionId>>;
 using AnchorMap = std::map<LineLocation, FunctionId>;
 
 // Sample profile matching - fuzzy match.
 class SampleProfileMatcher {
+  const IPOOptions &Opts;
+  // -salvage-stale-profile and -salvage-unused-profile, resolved by the loader.
+  bool SalvageStaleProfile;
+  bool SalvageUnusedProfile;
   Module &M;
   SampleProfileReader &Reader;
   LazyCallGraph &CG;
@@ -36,7 +42,7 @@ class SampleProfileMatcher {
   // For each function, the matcher generates a map, of which each entry is a
   // mapping from the source location of current build to the source location
   // in the profile.
-  StringMap<LocToLocMap> FuncMappings;
+  DenseMap<uint64_t, LocToLocMap> FuncMappings;
   // Hash mapping cache for matched anchor pairs in stale profile matching
   DenseMap<FunctionId, const Function *> MatchedAnchorCache;
 
@@ -61,7 +67,8 @@ class SampleProfileMatcher {
   // For each function, store every callsite and its matching state into this
   // map, of which each entry is a pair of callsite location and MatchState.
   // This is used for profile staleness computation and report.
-  StringMap<DenseMap<LineLocation, MatchState>> FuncCallsiteMatchStates;
+  DenseMap<uint64_t, DenseMap<LineLocation, MatchState>>
+      FuncCallsiteMatchStates;
 
   // A map from a pair of function and profile name to a boolean value
   // indicating whether they are matched. This is used as a cache for the
@@ -113,14 +120,18 @@ class SampleProfileMatcher {
 
 public:
   SampleProfileMatcher(
-      Module &M, SampleProfileReader &Reader, LazyCallGraph &CG,
-      const PseudoProbeManager *ProbeManager, ThinOrFullLTOPhase LTOPhase,
+      const IPOOptions &Opts, Module &M, SampleProfileReader &Reader,
+      LazyCallGraph &CG, const PseudoProbeManager *ProbeManager,
+      ThinOrFullLTOPhase LTOPhase,
       HashKeyMap<DenseMap, FunctionId, Function *> &SymMap,
       std::shared_ptr<ProfileSymbolList> PSL,
-      HashKeyMap<DenseMap, FunctionId, FunctionId> &FuncNameToProfNameMap)
-      : M(M), Reader(Reader), CG(CG), ProbeManager(ProbeManager),
-        LTOPhase(LTOPhase), FuncNameToProfNameMap(&FuncNameToProfNameMap),
-        SymbolMap(&SymMap), PSL(PSL) {};
+      HashKeyMap<DenseMap, FunctionId, FunctionId> &FuncNameToProfNameMap,
+      bool SalvageStaleProfile, bool SalvageUnusedProfile)
+      : Opts(Opts), SalvageStaleProfile(SalvageStaleProfile),
+        SalvageUnusedProfile(SalvageUnusedProfile), M(M), Reader(Reader),
+        CG(CG), ProbeManager(ProbeManager), LTOPhase(LTOPhase),
+        FuncNameToProfNameMap(&FuncNameToProfNameMap), SymbolMap(&SymMap),
+        PSL(PSL) {};
   LLVM_ABI void runOnModule();
   void clearMatchingData() {
     // Do not clear FuncMappings, it stores IRLoc to ProfLoc remappings which
@@ -197,7 +208,7 @@ private:
   void UpdateWithSalvagedProfiles();
 
   LocToLocMap &getIRToProfileLocationMap(const FunctionSamples &FS) {
-    return FuncMappings[FS.getFuncName()];
+    return FuncMappings[FS.getGUID()];
   }
   void distributeIRToProfileLocationMap();
   void distributeIRToProfileLocationMap(FunctionSamples &FS);

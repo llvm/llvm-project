@@ -155,6 +155,7 @@ enum SecType {
   SecCSNameTable = 6,
   // Function offset table used by the composite profile representation.
   SecCompositeFuncOffsetTable = 7,
+  SecDataAccessProfile = 8,
   // marker for the first type of profile.
   SecFuncProfileFirst = 32,
   SecLBRProfile = SecFuncProfileFirst,
@@ -180,6 +181,8 @@ static inline std::string getSecName(SecType Type) {
     return "CSNameTableSection";
   case SecCompositeFuncOffsetTable:
     return "CompositeFuncOffsetTableSection";
+  case SecDataAccessProfile:
+    return "DataAccessProfileSection";
   case SecLBRProfile:
     return "LBRProfileSection";
   case SecCompositeProfile:
@@ -1206,8 +1209,6 @@ public:
   /// Optionally scale samples by \p Weight.
   sampleprof_error merge(const FunctionSamples &Other, uint64_t Weight = 1) {
     sampleprof_error Result = sampleprof_error::success;
-    if (!GUIDToFuncNameMap)
-      GUIDToFuncNameMap = Other.GUIDToFuncNameMap;
     if (Context.getFunction().empty())
       Context = Other.getContext();
     if (FunctionHash == 0) {
@@ -1250,35 +1251,43 @@ public:
     return Result;
   }
 
-  /// Recursively traverses all children, if the total sample count of the
-  /// corresponding function is no less than \p Threshold, add its corresponding
-  /// GUID to \p S. Also traverse the BodySamples to add hot CallTarget's GUID
-  /// to \p S.
+  /// Add the import GUID of profiled function \p Name to \p S. Only functions
+  /// defined outside this module need importing, unless \p IncludeLocal is
+  /// set: then another module that imports the caller also imports the
+  /// function, as needed for a deferred indirect call target.
+  static void
+  addImportGUID(DenseSet<GlobalValue::GUID> &S,
+                const HashKeyMap<DenseMap, FunctionId, Function *> &SymbolMap,
+                FunctionId Name, bool IncludeLocal) {
+    const Function *F = SymbolMap.lookup(Name);
+    if (!F || F->isDeclaration())
+      S.insert(Name.getHashCode());
+    else if (IncludeLocal)
+      // GUID metadata is assigned at the end of pre-link, so use the fallback
+      // identity, which includes the source file name for locals.
+      S.insert(F->getGUIDOrFallback());
+  }
+
+  /// Recursively collect import GUIDs from contexts with total samples greater
+  /// than \p Threshold, including hot call targets in their body samples.
+  /// \p IncludeLocalTargets is passed to addImportGUID.
   void findInlinedFunctions(
       DenseSet<GlobalValue::GUID> &S,
       const HashKeyMap<DenseMap, FunctionId, Function *> &SymbolMap,
-      uint64_t Threshold) const {
+      uint64_t Threshold, bool IncludeLocalTargets = false) const {
     if (TotalSamples <= Threshold)
       return;
-    auto IsDeclaration = [](const Function *F) {
-      return !F || F->isDeclaration();
-    };
-    if (IsDeclaration(SymbolMap.lookup(getFunction()))) {
-      // Add to the import list only when it's defined out of module.
-      S.insert(getGUID());
-    }
+    addImportGUID(S, SymbolMap, getFunction(), IncludeLocalTargets);
     // Import hot CallTargets, which may not be available in IR because full
     // profile annotation cannot be done until backend compilation in ThinLTO.
     for (const auto &BS : BodySamples)
       for (const auto &TS : BS.second.getCallTargets())
-        if (TS.second > Threshold) {
-          const Function *Callee = SymbolMap.lookup(TS.first);
-          if (IsDeclaration(Callee))
-            S.insert(TS.first.getHashCode());
-        }
+        if (TS.second > Threshold)
+          addImportGUID(S, SymbolMap, TS.first, IncludeLocalTargets);
     for (const auto &CS : CallsiteSamples)
       for (const auto &NameFS : CS.second)
-        NameFS.second.findInlinedFunctions(S, SymbolMap, Threshold);
+        NameFS.second.findInlinedFunctions(S, SymbolMap, Threshold,
+                                           IncludeLocalTargets);
   }
 
   /// Set the name of the function.
@@ -1288,9 +1297,6 @@ public:
 
   /// Return the function name.
   FunctionId getFunction() const { return Context.getFunction(); }
-
-  /// Return the original function name.
-  StringRef getFuncName() const { return getFuncName(getFunction()); }
 
   void setFunctionHash(uint64_t Hash) { FunctionHash = Hash; }
 
@@ -1317,15 +1323,20 @@ public:
   // Appended by LowerTypeTests to the body of a CFI jump table member, whose
   // original name then refers to the jump table entry.
   static constexpr const char *CfiSuffix = ".cfi";
+  // Appended by MemProfContextDisambiguation to the function clones it
+  // creates (see MemProfCloneSuffix). A clone has the profile of the function
+  // it was cloned from.
+  static constexpr const char *MemProfSuffix = ".memprof.";
 
   static StringRef getCanonicalFnName(StringRef FnName,
                                       StringRef Attr = "selected") {
     // Note the sequence of the suffixes in the knownSuffixes array matters.
     // If suffix "A" is appended after the suffix "B", "A" should be in front
     // of "B" in knownSuffixes. The CFI suffix is appended in the ThinLTO
-    // backend, after all the others.
-    const SmallVector<StringRef> KnownSuffixes{CfiSuffix, LLVMSuffix,
-                                               PartSuffix, UniqSuffix};
+    // backend, after all the others. The MemProf clone suffix is appended at
+    // the start of the ThinLTO backend, after promotion added ".llvm.".
+    const SmallVector<StringRef> KnownSuffixes{
+        CfiSuffix, MemProfSuffix, LLVMSuffix, PartSuffix, UniqSuffix};
     return getCanonicalFnName(FnName, KnownSuffixes, Attr);
   }
 
@@ -1371,22 +1382,6 @@ public:
     return FnName;
   }
 
-  /// Translate \p Func into its original name.
-  /// When profile doesn't use MD5, \p Func needs no translation.
-  /// When profile uses MD5, \p Func in current FunctionSamples
-  /// is actually GUID of the original function name. getFuncName will
-  /// translate \p Func in current FunctionSamples into its original name
-  /// by looking up in the function map GUIDToFuncNameMap.
-  /// If the original name doesn't exist in the map, return empty StringRef.
-  StringRef getFuncName(FunctionId Func) const {
-    if (!UseMD5)
-      return Func.stringRef();
-
-    assert(GUIDToFuncNameMap &&
-           "GUIDToFuncNameMap needs to be populated first");
-    return GUIDToFuncNameMap->lookup(Func.getHashCode());
-  }
-
   /// Returns the line offset to the start line of the subprogram.
   /// We assume that a single function will not exceed 65535 LOC.
   LLVM_ABI static unsigned getOffset(const DILocation *DIL);
@@ -1425,6 +1420,29 @@ public:
       const HashKeyMap<DenseMap, FunctionId, FunctionId>
           *FuncNameToProfNameMap = nullptr) const LLVM_LIFETIME_BOUND;
 
+  /// A call site in the caller and the inlinee named by the debug location.
+  /// Keep the original name: findFunctionSamplesAt handles canonicalization
+  /// and remapping for nested lookup.
+  struct InlineCallSite {
+    LineLocation Location;
+    StringRef CalleeName;
+
+    /// Frame must have an inlined-at location in its caller.
+    LLVM_ABI explicit InlineCallSite(const DILocation &Frame);
+  };
+
+  /// Collect inline frames, innermost first, excluding the enclosing function.
+  LLVM_ABI static SmallVector<const DILocation *, 10>
+  getInlineFrames(const DILocation *DIL);
+
+  /// Pop matching frames from the back of Frames. Return the last matched
+  /// profile; if Frames is not empty, its back is the first missing inlinee.
+  LLVM_ABI const FunctionSamples *findLastViableFunctionSamples(
+      SmallVectorImpl<const DILocation *> &Frames,
+      SampleProfileReaderItaniumRemapper *Remapper,
+      const HashKeyMap<DenseMap, FunctionId, FunctionId> *FuncNameToProfNameMap)
+      const LLVM_LIFETIME_BOUND;
+
   SampleContext &getContext() const LLVM_LIFETIME_BOUND { return Context; }
 
   void setContext(const SampleContext &FContext) { Context = FContext; }
@@ -1446,10 +1464,6 @@ public:
   /// If this profile uses flow sensitive discriminators.
   LLVM_ABI static std::atomic<bool> ProfileIsFS;
 
-  /// GUIDToFuncNameMap saves the mapping from GUID to the symbol name, for
-  /// all the function symbols defined or declared in current module.
-  DenseMap<uint64_t, StringRef> *GUIDToFuncNameMap = nullptr;
-
   /// Return the GUID of the context's name. If the context is already using
   /// MD5, don't hash it again.
   uint64_t getGUID() const { return getFunction().getHashCode(); }
@@ -1459,10 +1473,7 @@ public:
   LLVM_ABI void findAllNames(DenseSet<FunctionId> &NameSet) const;
 
   bool operator==(const FunctionSamples &Other) const {
-    return (GUIDToFuncNameMap == Other.GUIDToFuncNameMap ||
-            (GUIDToFuncNameMap && Other.GUIDToFuncNameMap &&
-             *GUIDToFuncNameMap == *Other.GUIDToFuncNameMap)) &&
-           FunctionHash == Other.FunctionHash && Context == Other.Context &&
+    return FunctionHash == Other.FunctionHash && Context == Other.Context &&
            TotalSamples == Other.TotalSamples &&
            TotalHeadSamples == Other.TotalHeadSamples &&
            BodySamples == Other.BodySamples &&

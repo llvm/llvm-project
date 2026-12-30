@@ -26,6 +26,7 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
@@ -41,9 +42,6 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "bpf-mi-zext-elim"
-
-static cl::opt<int> GotolAbsLowBound("gotol-abs-low-bound", cl::Hidden,
-  cl::init(INT16_MAX >> 1), cl::desc("Specify gotol lower bound"));
 
 STATISTIC(ZExtElemNum, "Number of zero extension shifts eliminated");
 
@@ -87,6 +85,10 @@ public:
   static char ID;
   BPFMIPeepholeLegacy() : MachineFunctionPass(ID) {}
   bool runOnMachineFunction(MachineFunction &MF) override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 // Initialize class variables.
@@ -230,8 +232,14 @@ bool BPFMIPeepholeImpl::eliminateZExtSeq() {
             .addReg(SubReg)
             .addImm(BPF::sub_32);
 
-        SllMI->eraseFromParent();
-        MovMI->eraseFromParent();
+        // The results of the mov and of the left shift can have other users.
+        if (MRI->hasOneNonDBGUse(ShfReg)) {
+          bool MovIsDead = MRI->hasOneNonDBGUse(MovMI->getOperand(0).getReg());
+
+          SllMI->eraseFromParent();
+          if (MovIsDead)
+            MovMI->eraseFromParent();
+        }
         // MI is the right shift, we can't erase it in it's own iteration.
         // Mark it to ToErase, and erase in the next iteration.
         ToErase = &MI;
@@ -311,6 +319,7 @@ bool BPFMIPeepholeLegacy::runOnMachineFunction(MachineFunction &MF) {
 
 PreservedAnalyses BPFMIPeepholePass::run(MachineFunction &MF,
                                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   BPFMIPeepholeImpl Impl;
   return Impl.runOnMachineFunction(MF)
              ? getMachineFunctionPassPreservedAnalyses()
@@ -415,7 +424,8 @@ bool BPFMIPreEmitPeepholeImpl::in16BitRange(int Num) {
   // Well, the cut-off is not precisely at 16bit range since
   // new codes are added during the transformation. So let us
   // a little bit conservative.
-  return Num >= -GotolAbsLowBound && Num <= GotolAbsLowBound;
+  int Bound = MF->getSubtarget<BPFSubtarget>().getCLOpts().gotol_abs_low_bound;
+  return Num >= -Bound && Num <= Bound;
 }
 
 // Before cpu=v4, only 16bit branch target offset (-0x8000 to 0x7fff)

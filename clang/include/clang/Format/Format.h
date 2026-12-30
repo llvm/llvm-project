@@ -3492,7 +3492,9 @@ struct FormatStyle {
 
   /// Insert braces after control statements (`if`, `else`, `for`, `do`,
   /// and `while`) in C++ unless the control statements are inside macro
-  /// definitions or the braces would enclose preprocessor directives.
+  /// definitions or a preprocessor directive separates a control statement
+  /// from its body. Braces may enclose preprocessor directives within a body
+  /// when the same closing-brace position is safe in every branch.
   /// \warning
   ///  Setting this option to `true` could lead to incorrect code formatting
   ///  due to clang-format's lack of complete semantic information. As such,
@@ -4061,7 +4063,17 @@ struct FormatStyle {
     ///      }
     ///    }
     /// \endcode
-    NI_All
+    NI_All,
+    /// Indent in Non-anonymous namespaces.
+    /// \code
+    ///    namespace out {
+    ///      int i;
+    ///      namespace {
+    ///      int i;
+    ///      }
+    ///    }
+    /// \endcode
+    NI_NonAnonymous,
   };
 
   /// The indentation used for namespaces.
@@ -6425,10 +6437,6 @@ struct FormatStyle {
     std::shared_ptr<MapType> Styles;
   };
 
-  static FormatStyleSet BuildStyleSetFromConfiguration(
-      const FormatStyle &MainStyle,
-      const std::vector<FormatStyle> &ConfigurationStyles);
-
 private:
   FormatStyleSet StyleSet;
 
@@ -6598,17 +6606,6 @@ tooling::Replacements fixNamespaceEndComments(const FormatStyle &Style,
                                               StringRef Code,
                                               ArrayRef<tooling::Range> Ranges,
                                               StringRef FileName = "<stdin>");
-
-/// Inserts or removes empty lines separating definition blocks including
-/// classes, structs, functions, namespaces, and enums in the given \p Ranges in
-/// \p Code.
-///
-/// Returns the `Replacements` that inserts or removes empty lines separating
-/// definition blocks in all \p Ranges in \p Code.
-tooling::Replacements separateDefinitionBlocks(const FormatStyle &Style,
-                                               StringRef Code,
-                                               ArrayRef<tooling::Range> Ranges,
-                                               StringRef FileName = "<stdin>");
 
 /// Sort consecutive using declarations in the given \p Ranges in
 /// \p Code.

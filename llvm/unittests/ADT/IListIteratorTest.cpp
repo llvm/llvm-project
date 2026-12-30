@@ -220,4 +220,20 @@ TEST(IListIteratorTest, GetParent) {
       "`getNodeParent() const` adds const to parent type");
 }
 
+TEST(IListIteratorTest, IteratorSize) {
+  static_assert(sizeof(simple_ilist<Node>::iterator) == sizeof(void *),
+                "ilist_iterator should be pointer-sized");
+  static_assert(sizeof(simple_ilist<Node>::const_iterator) == sizeof(void *),
+                "const ilist_iterator should be pointer-sized");
+  static_assert(sizeof(simple_ilist<Node>::reverse_iterator) == sizeof(void *),
+                "reverse ilist_iterator should be pointer-sized");
+  static_assert(sizeof(simple_ilist<Node>::const_reverse_iterator) ==
+                    sizeof(void *),
+                "const reverse ilist_iterator should be pointer-sized");
+  static_assert(
+      sizeof(simple_ilist<ParentNode, ilist_parent<Parent>>::iterator) ==
+          sizeof(void *),
+      "ilist_iterator with parent access should be pointer-sized");
+}
+
 } // end namespace

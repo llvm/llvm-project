@@ -128,10 +128,10 @@ define void @interleave_store_legalization(ptr %a, <8 x i32> %v1, <8 x i32> %v2)
 ; NONEON-NOSVE:       // %bb.0:
 ; NONEON-NOSVE-NEXT:    sub sp, sp, #128
 ; NONEON-NOSVE-NEXT:    .cfi_def_cfa_offset 128
-; NONEON-NOSVE-NEXT:    stp q1, q3, [sp, #16]
 ; NONEON-NOSVE-NEXT:    stp q0, q2, [sp, #80]
 ; NONEON-NOSVE-NEXT:    ldr w9, [sp, #100]
 ; NONEON-NOSVE-NEXT:    ldr w8, [sp, #84]
+; NONEON-NOSVE-NEXT:    stp q1, q3, [sp, #16]
 ; NONEON-NOSVE-NEXT:    stp w8, w9, [sp, #72]
 ; NONEON-NOSVE-NEXT:    ldr w9, [sp, #96]
 ; NONEON-NOSVE-NEXT:    ldr w8, [sp, #80]
@@ -269,10 +269,10 @@ define void @interleave_store_legalization_intrinsic(ptr %a, <8 x i32> %v1, <8 x
 ; NONEON-NOSVE:       // %bb.0:
 ; NONEON-NOSVE-NEXT:    sub sp, sp, #128
 ; NONEON-NOSVE-NEXT:    .cfi_def_cfa_offset 128
-; NONEON-NOSVE-NEXT:    stp q1, q3, [sp, #16]
 ; NONEON-NOSVE-NEXT:    stp q0, q2, [sp, #80]
 ; NONEON-NOSVE-NEXT:    ldr w9, [sp, #100]
 ; NONEON-NOSVE-NEXT:    ldr w8, [sp, #84]
+; NONEON-NOSVE-NEXT:    stp q1, q3, [sp, #16]
 ; NONEON-NOSVE-NEXT:    stp w8, w9, [sp, #72]
 ; NONEON-NOSVE-NEXT:    ldr w9, [sp, #96]
 ; NONEON-NOSVE-NEXT:    ldr w8, [sp, #80]

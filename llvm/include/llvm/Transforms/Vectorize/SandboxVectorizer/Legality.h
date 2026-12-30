@@ -89,12 +89,14 @@ enum class LegalityResultID {
 /// The reason for vectorizing or not vectorizing.
 enum class ResultReason {
   NotInstructions,
+  UnsupportedOpcodes,
   DiffOpcodes,
   DiffTypes,
   DiffMathFlags,
   DiffWrapFlags,
   DiffBBs,
   RepeatedInstrs,
+  AtomicOrVolatile,
   NotConsecutive,
   AlignmentNotSupported,
   CantSchedule,
@@ -125,6 +127,8 @@ struct ToStr {
     switch (Reason) {
     case ResultReason::NotInstructions:
       return "NotInstructions";
+    case ResultReason::UnsupportedOpcodes:
+      return "UnsupportedOpcodes";
     case ResultReason::DiffOpcodes:
       return "DiffOpcodes";
     case ResultReason::DiffTypes:
@@ -137,6 +141,8 @@ struct ToStr {
       return "DiffBBs";
     case ResultReason::RepeatedInstrs:
       return "RepeatedInstrs";
+    case ResultReason::AtomicOrVolatile:
+      return "AtomicOrVolatile";
     case ResultReason::NotConsecutive:
       return "NotConsecutive";
     case ResultReason::AlignmentNotSupported:
@@ -351,6 +357,12 @@ public:
     return cast<ResultT>(*ResultPool.back());
   }
 
+  /// \returns true if \p Values are all instructions.
+  template <typename ValueT>
+  static bool allInstructions(BndlRef<ValueT *> Values) {
+    return all_of(Values, [](auto *V) { return isa<Instruction>(V); });
+  }
+
   /// \returns true if \p Instrs are in different blocks.
   template <typename ValueT>
   static bool differentBlock(BndlRef<ValueT *> Instrs) {
@@ -366,9 +378,14 @@ public:
     return Unique.size() == Values.size();
   }
 
+  /// \returns true if any of the loads or stores in \p Bndl is atomic or
+  /// volatile.
+  LLVM_ABI static bool anyAtomicOrVolatile(BndlRef<Value *> Bndl);
+
   /// \returns true if the alignment of the vector composed of \p Values has
   /// alignment that is supported by the target.
-  LLVM_ABI bool isAlignmentSupported(ArrayRef<Value *> Values) const;
+  template <typename ValueT>
+  LLVM_ABI bool isAlignmentSupported(BndlRef<ValueT *> Values) const;
 
   /// Checks if it's legal to vectorize the instructions in \p Bndl.
   /// \Returns a LegalityResult object owned by LegalityAnalysis.
@@ -376,6 +393,9 @@ public:
   // TODO: Try to remove the SkipScheduling argument by refactoring the tests.
   LLVM_ABI const LegalityResult &canVectorize(BndlRef<Value *> Bndl,
                                               bool SkipScheduling = false);
+  /// Similar to canVectorize() but specific to LoadStoreVec.
+  // TODO: Try to unify with canVectorize().
+  LLVM_ABI const LegalityResult &canVectorizeLSV(BndlRef<Value *> Bndl);
   /// \Returns a Pack with reason 'ForcePackForDebugging'.
   const LegalityResult &getForcedPackForDebugging() {
     return createLegalityResult<Pack>(ResultReason::ForcePackForDebugging);

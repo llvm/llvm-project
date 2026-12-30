@@ -31,6 +31,7 @@
 #include "BPFCORE.h"
 #include "BPFInstrInfo.h"
 #include "BPFTargetMachine.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -44,10 +45,6 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "bpf-mi-simplify-patchable"
-
-static cl::opt<bool>
-    DisableCOREOptimization("disable-bpf-core-optimization", cl::Hidden,
-                            cl::desc("Disable CORE relocation optimization"));
 
 namespace {
 
@@ -92,6 +89,10 @@ public:
 
   // Main entry point for this pass.
   bool runOnMachineFunction(MachineFunction &MF) override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 // Initialize class variables.
@@ -309,20 +310,14 @@ void BPFMISimplifyPatchableImpl::processInst(MachineRegisterInfo *MRI,
     return;
   }
 
-  if (DisableCOREOptimization)
+  if (!MF->getSubtarget<BPFSubtarget>().getCLOpts().core_optimization)
     return;
 
   switch (Opcode) {
   case BPF::ADD_rr: {
-    // If the struct offset is greater than INT16_MAX, skip optimization.
-    StringRef AccessPattern = GVal->getName();
-    size_t FirstDollar = AccessPattern.find_first_of('$');
-    size_t FirstColon = AccessPattern.find_first_of(':');
-    size_t SecondColon = AccessPattern.find_first_of(':', FirstColon + 1);
-    StringRef PatchImmStr =
-        AccessPattern.substr(SecondColon + 1, FirstDollar - SecondColon);
-    int PatchImm = std::stoll(std::string(PatchImmStr));
-    if (PatchImm <= INT16_MAX)
+    auto Reloc = BPFCoreSharedInfo::AmaRelocation::decode(GVal->getName());
+    // libbpf only patches memory offsets in the range [0, INT16_MAX].
+    if (Reloc.PatchImm >= 0 && Reloc.PatchImm <= INT16_MAX)
       checkADDrr(MRI, Inst, RelocOpNo, GVal);
     break;
   }
@@ -423,6 +418,7 @@ bool BPFMISimplifyPatchableLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 BPFMISimplifyPatchablePass::run(MachineFunction &MF,
                                 MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   BPFMISimplifyPatchableImpl Impl;
   return Impl.runOnMachineFunction(MF)
              ? getMachineFunctionPassPreservedAnalyses()

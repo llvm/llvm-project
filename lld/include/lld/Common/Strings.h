@@ -41,6 +41,12 @@ public:
     return !ExactMatch && GlobPatternMatcher.isTrivialMatchAll();
   }
 
+  // Return the literal prefix of matched strings, or the whole string for an
+  // exact pattern.
+  llvm::StringRef prefix() const {
+    return ExactMatch ? ExactPattern : GlobPatternMatcher.prefix();
+  }
+
 private:
   // Whether to do an exact match regardless of wildcard characters.
   bool ExactMatch;
@@ -71,6 +77,7 @@ public:
   void addPattern(SingleStringMatcher Matcher) { patterns.push_back(Matcher); }
 
   bool empty() const { return patterns.empty(); }
+  llvm::ArrayRef<SingleStringMatcher> getPatterns() const { return patterns; }
 
   // Match s against the patterns.
   bool match(llvm::StringRef s) const;

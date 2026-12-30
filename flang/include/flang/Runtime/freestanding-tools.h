@@ -229,15 +229,30 @@ static inline RT_API_ATTRS int memcmp(
 using std::memcmp;
 #endif // !STD_MEMCMP_UNSUPPORTED
 
+// The three-argument realloc() takes the byte size of the storage that
+// ptr currently points to, so that it can be emulated with malloc/memcpy/free
+// where std::realloc() is not supported.
 #if STD_REALLOC_UNSUPPORTED
 static inline RT_API_ATTRS void *realloc(void *ptr, std::size_t newByteSize) {
-  // Return nullptr and let the callers assert that.
-  // TODO: we can provide a straightforward implementation
-  // via malloc/memcpy/free.
+  // Return nullptr and let the callers assert that. Callers that need
+  // reallocation to work must use the three-argument realloc().
   return nullptr;
+}
+static inline RT_API_ATTRS void *realloc(
+    void *ptr, std::size_t oldByteSize, std::size_t newByteSize) {
+  void *newPtr{std::malloc(newByteSize)};
+  if (newPtr && ptr) {
+    memcpy(newPtr, ptr, std::min(oldByteSize, newByteSize));
+    std::free(ptr);
+  }
+  return newPtr;
 }
 #else // !STD_REALLOC_UNSUPPORTED
 using std::realloc;
+static inline RT_API_ATTRS void *realloc(
+    void *ptr, std::size_t, std::size_t newByteSize) {
+  return std::realloc(ptr, newByteSize);
+}
 #endif // !STD_REALLOC_UNSUPPORTED
 
 #if STD_MEMCHR_UNSUPPORTED

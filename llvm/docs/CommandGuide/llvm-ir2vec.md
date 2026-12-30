@@ -58,7 +58,9 @@ embedding training (see
 for details).
 
 See `llvm/utils/mlgo-utils/IR2Vec/generateTriplets.py` for more details on how
-these two modes are used to generate the triplets and entity mappings.
+these two modes are used to generate the triplets and entity mappings. For LLVM
+IR, the script drops intrinsics that no triplet references and renumbers the
+remaining entities.
 
 ### Triplet Generation
 
@@ -86,7 +88,7 @@ With the `entities` subcommand, {program}`llvm-ir2vec` generates the entity mapp
 supported by IR2Vec or MIR2Vec in the standard format used for knowledge graph embedding
 training. This subcommand outputs all supported entities with their corresponding numeric IDs.
 
-For LLVM IR, entities include opcodes, types, and operands. For Machine IR, entities include
+For LLVM IR, entities include opcodes, types, operands, and intrinsics. For Machine IR, entities include
 machine opcodes, common operands, and register classes (both physical and virtual).
 
 Usage for LLVM IR:
@@ -228,11 +230,27 @@ Specify the weight for register operand embeddings (default: 1.0). This controls
 the relative importance of register operands in the final embedding.
 :::
 
+:::{option} --mtriple=<triple>
+Override the target triple of the input. Without it, the triple comes from the
+embedded LLVM IR of the .mir file, or the host triple if there is none.
+:::
+
+:::{option} --mcpu=<cpu>, --mattr=<features>
+Specify the target CPU and features, as in {program}`llc`.
+:::
+
 **triplets** subcommand:
 
 :::{option} <input-file>
 The input LLVM IR/bitcode file (.ll/.bc) or Machine IR file (.mir) to process.
 This positional argument is required for the `triplets` subcommand.
+:::
+
+:::{option} --max-arg-index=<N>
+Make operands at index N or above share the relation ArgN, so that rare
+instructions with many operands do not add a long tail of relations. Applies
+to both `--mode=llvm` and `--mode=mir`. The default, 0, puts no limit on the
+index.
 :::
 
 **entities** subcommand:
@@ -267,11 +285,16 @@ header (MAX_RELATION) indicates the maximum relation ID used.
 For LLVM IR (IR2Vec):
 : - **0** = Type relationship (instruction to its type)
   - **1** = Next relationship (sequential instructions)
-  - **2+** = Argument relationships (Arg0, Arg1, Arg2, ...)
+  - **2+** = Argument relationships (Arg0, Arg1, Arg2, ...). A compare
+    predicate follows the operands as one more argument.
 
 For Machine IR (MIR2Vec):
 : - **0** = Next relationship (sequential instructions)
   - **1+** = Argument relationships (Arg0, Arg1, Arg2, ...)
+
+In both modes, `--max-arg-index=N` makes operands at index N or above share the
+relation ArgN, so that rare instructions with many operands do not add a long
+tail of relations. The default, 0, puts no limit on the index.
 
 **Entity IDs:**
 
@@ -295,11 +318,13 @@ The first line contains the total number of entities, followed by one entity
 mapping per line with tab-separated entity string and numeric ID.
 
 For LLVM IR, entities include instruction opcodes (e.g., "Add", "Ret"), types
-(e.g., "INT", "PTR"), and operand kinds.
+(e.g., "INT", "PTR"), operand kinds, and intrinsic base names.
 
 For Machine IR, entities include machine opcodes (e.g., "COPY", "ADD"),
 common operands (e.g., "Immediate", "FrameIndex"), physical register classes
 (e.g., "PhyReg_GR32"), and virtual register classes (e.g., "VirtReg_GR32").
+Registers without a register class map to "PhyReg_NoRegClass" or
+"VirtReg_NoRegClass".
 
 ### Embedding Mode Output
 

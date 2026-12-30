@@ -1,5 +1,14 @@
 // Add a few Bogus backend classes so we can create MachineInstrs without
 // depending on a real target.
+
+// Create an allocatable base register class without a real target.
+inline MCRegisterClass createRegisterClass(LaneBitmask LaneMask = {}) {
+  // clang-format off
+  return {0, 0, 0, 0, 0, 0, 0, 0, 0, /*Allocatable=*/true, /*BaseClass=*/true,
+          0, 0, 0, LaneMask, 0, 0, 0, 0, 0, 0, 0, 0};
+  // clang-format on
+}
+
 class BogusTargetLowering : public TargetLowering {
 public:
   BogusTargetLowering(const TargetMachine &TM, const TargetSubtargetInfo &STI)
@@ -24,7 +33,7 @@ class BogusRegisterInfo : public TargetRegisterInfo {
 public:
   BogusRegisterInfo()
       : TargetRegisterInfo(nullptr, nullptr, {}, nullptr, nullptr,
-                           LaneBitmask(~0u), nullptr, nullptr) {
+                           LaneBitmask(~0u), nullptr, nullptr, {}, "", {}) {
     InitMCRegisterInfo(nullptr, 0, 0, 0, nullptr, 0, nullptr, 0, nullptr,
                        nullptr, nullptr, nullptr, nullptr, 0, nullptr);
   }
@@ -33,8 +42,6 @@ public:
   getCalleeSavedRegs(const MachineFunction *MF) const override {
     return nullptr;
   }
-  ArrayRef<const uint32_t *> getRegMasks() const override { return {}; }
-  ArrayRef<const char *> getRegMaskNames() const override { return {}; }
   BitVector getReservedRegs(const MachineFunction &MF) const override {
     return BitVector();
   }
@@ -44,7 +51,7 @@ public:
     return Bogus;
   }
   unsigned getRegUnitWeight(MCRegUnit RegUnit) const override { return 1; }
-  unsigned getNumRegPressureSets() const override { return 0; }
+  unsigned getNumRegPressureSets() const override { return 1; }
   const char *getRegPressureSetName(unsigned Idx) const override {
     return "bogus";
   }
