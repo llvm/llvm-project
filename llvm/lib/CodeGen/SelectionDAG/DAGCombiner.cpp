@@ -11448,7 +11448,9 @@ SDValue DAGCombiner::visitSHL(SDNode *N) {
     };
     if (ISD::matchBinaryPredicate(N1, N0.getOperand(1), MatchInRange)) {
       SDValue Sum = DAG.getNode(ISD::ADD, DL, ShiftVT, N1, N0.getOperand(1));
-      return DAG.getNode(ISD::SHL, DL, VT, N0.getOperand(0), Sum);
+      SDNodeFlags Flags =
+          (N->getFlags() & N0->getFlags()) & SDNodeFlags::NoWrap;
+      return DAG.getNode(ISD::SHL, DL, VT, N0.getOperand(0), Sum, Flags);
     }
   }
 
@@ -11906,7 +11908,8 @@ SDValue DAGCombiner::visitSRA(SDNode *N) {
         ShiftValue = DAG.getSplatVector(ShiftVT, DL, ShiftValues[0]);
       } else
         ShiftValue = ShiftValues[0];
-      return DAG.getNode(ISD::SRA, DL, VT, N0.getOperand(0), ShiftValue);
+      SDNodeFlags Flags = (N->getFlags() & N0->getFlags()) & SDNodeFlags::Exact;
+      return DAG.getNode(ISD::SRA, DL, VT, N0.getOperand(0), ShiftValue, Flags);
     }
   }
 
@@ -12133,7 +12136,8 @@ SDValue DAGCombiner::visitSRL(SDNode *N) {
     };
     if (ISD::matchBinaryPredicate(N1, N0.getOperand(1), MatchInRange)) {
       SDValue Sum = DAG.getNode(ISD::ADD, DL, ShiftVT, N1, N0.getOperand(1));
-      return DAG.getNode(ISD::SRL, DL, VT, N0.getOperand(0), Sum);
+      SDNodeFlags Flags = (N->getFlags() & N0->getFlags()) & SDNodeFlags::Exact;
+      return DAG.getNode(ISD::SRL, DL, VT, N0.getOperand(0), Sum, Flags);
     }
   }
 
