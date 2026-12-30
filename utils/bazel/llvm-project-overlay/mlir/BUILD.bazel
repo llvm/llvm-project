@@ -4442,7 +4442,6 @@ cc_library(
         ["lib/Dialect/Affine/Utils/*.cpp"],
     ),
     hdrs = [
-        "include/mlir/Dialect/Affine/LoopFusionUtils.h",
         "include/mlir/Dialect/Affine/LoopUtils.h",
         "include/mlir/Dialect/Affine/Utils.h",
         "include/mlir/Dialect/Affine/ViewLikeInterfaceUtils.h",

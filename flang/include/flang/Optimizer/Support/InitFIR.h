@@ -113,7 +113,6 @@ inline void registerMLIRPassesForFortranTools() {
   mlir::omp::registerOpenMPPasses();
   mlir::registerCanonicalizerPass();
   mlir::registerCSEPass();
-  mlir::affine::registerAffineLoopFusionPass();
   mlir::registerLoopInvariantCodeMotionPass();
   mlir::affine::registerLoopCoalescingPass();
   mlir::registerStripDebugInfoPass();

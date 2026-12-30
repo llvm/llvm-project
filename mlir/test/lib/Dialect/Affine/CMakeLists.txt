@@ -6,7 +6,6 @@ add_mlir_library(MLIRAffineTransformsTestPasses
   TestAccessAnalysis.cpp
   TestDecomposeAffineOps.cpp
   TestReifyValueBounds.cpp
-  TestLoopFusion.cpp
   TestLoopMapping.cpp
   TestLoopPermutation.cpp
   TestVectorizationUtils.cpp

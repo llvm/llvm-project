@@ -848,8 +848,8 @@ LogicalResult FlatLinearConstraints::addBound(
       ineq[j] = lower ? -flatExpr[j] : flatExpr[j];
     }
     // Invalid bound: pos appears in `boundMap`.
-    // TODO: This should be an assertion. Fix `addDomainFromSliceMaps` and/or
-    // its callers to prevent invalid bounds from being added.
+    // TODO: This should be an assertion. Fix callers to prevent invalid bounds
+    // from being added.
     if (ineq[pos] != 0)
       continue;
     ineq[pos] = lower ? 1 : -1;

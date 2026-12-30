@@ -278,9 +278,9 @@ func.func @main() {
 
 Our naive lowering is correct, but it leaves a lot to be desired with regards to
 efficiency. For example, the lowering of `toy.mul` has generated some redundant
-loads. Let's look at how adding a few existing optimizations to the pipeline can
-help clean this up. Adding the `LoopFusion` and `AffineScalarReplacement` passes
-to the pipeline gives the following result:
+loads. Let's look at how adding an existing optimization to the pipeline can
+help clean this up. Adding the `AffineScalarReplacement` pass to the pipeline
+gives the following result:
 
 ```mlir
 func.func @main() {
@@ -293,39 +293,48 @@ func.func @main() {
 
   // Allocating buffers for the inputs and outputs.
   %0 = memref.alloc() : memref<3x2xf64>
-  %1 = memref.alloc() : memref<2x3xf64>
+  %1 = memref.alloc() : memref<3x2xf64>
+  %2 = memref.alloc() : memref<2x3xf64>
 
   // Initialize the input buffer with the constant values.
-  affine.store %cst, %1[0, 0] : memref<2x3xf64>
-  affine.store %cst_0, %1[0, 1] : memref<2x3xf64>
-  affine.store %cst_1, %1[0, 2] : memref<2x3xf64>
-  affine.store %cst_2, %1[1, 0] : memref<2x3xf64>
-  affine.store %cst_3, %1[1, 1] : memref<2x3xf64>
-  affine.store %cst_4, %1[1, 2] : memref<2x3xf64>
+  affine.store %cst, %2[0, 0] : memref<2x3xf64>
+  affine.store %cst_0, %2[0, 1] : memref<2x3xf64>
+  affine.store %cst_1, %2[0, 2] : memref<2x3xf64>
+  affine.store %cst_2, %2[1, 0] : memref<2x3xf64>
+  affine.store %cst_3, %2[1, 1] : memref<2x3xf64>
+  affine.store %cst_4, %2[1, 2] : memref<2x3xf64>
 
+  // Load the transpose value from the input buffer and store it into the
+  // next input buffer.
   affine.for %arg0 = 0 to 3 {
     affine.for %arg1 = 0 to 2 {
-      // Load the transpose value from the input buffer.
-      %2 = affine.load %1[%arg1, %arg0] : memref<2x3xf64>
+      %3 = affine.load %2[%arg1, %arg0] : memref<2x3xf64>
+      affine.store %3, %1[%arg0, %arg1] : memref<3x2xf64>
+    }
+  }
 
-      // Multiply and store into the output buffer.
-      %3 = arith.mulf %2, %2 : f64
-      affine.store %3, %0[%arg0, %arg1] : memref<3x2xf64>
+  // Multiply and store into the output buffer.
+  affine.for %arg0 = 0 to 3 {
+    affine.for %arg1 = 0 to 2 {
+      %3 = affine.load %1[%arg0, %arg1] : memref<3x2xf64>
+      %4 = arith.mulf %3, %3 : f64
+      affine.store %4, %0[%arg0, %arg1] : memref<3x2xf64>
     }
   }
 
   // Print the value held by the buffer.
   toy.print %0 : memref<3x2xf64>
-  memref.dealloc %1 : memref<2x3xf64>
+  memref.dealloc %2 : memref<2x3xf64>
+  memref.dealloc %1 : memref<3x2xf64>
   memref.dealloc %0 : memref<3x2xf64>
   return
 }
 ```
 
-Here, we can see that a redundant allocation was removed, the two loop nests
-were fused, and some unnecessary `load`s were removed. You can build `toyc-ch5`
-and try yourself: `toyc-ch5 test/Examples/Toy/Ch5/affine-lowering.mlir
--emit=mlir-affine`. We can also check our optimizations by adding `-opt`.
+Here, we can see that the redundant `load` in the multiply loop was removed. You
+can build `toyc-ch5` and try yourself: `toyc-ch5
+test/Examples/Toy/Ch5/affine-lowering.mlir -emit=mlir-affine`. We can also check
+our optimizations by adding `-opt`.
 
 In this chapter we explored some aspects of partial lowering, with the intent to
 optimize. In the [next chapter](Ch-6.md) we will continue the discussion about

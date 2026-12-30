@@ -159,56 +159,6 @@ LogicalResult FlatAffineValueConstraints::addAffineParallelOpDomain(
   return success();
 }
 
-LogicalResult
-FlatAffineValueConstraints::addDomainFromSliceMaps(ArrayRef<AffineMap> lbMaps,
-                                                   ArrayRef<AffineMap> ubMaps,
-                                                   ArrayRef<Value> operands) {
-  assert(lbMaps.size() == ubMaps.size());
-  assert(lbMaps.size() <= getNumDimVars());
-
-  for (unsigned i = 0, e = lbMaps.size(); i < e; ++i) {
-    AffineMap lbMap = lbMaps[i];
-    AffineMap ubMap = ubMaps[i];
-    assert(!lbMap || lbMap.getNumInputs() == operands.size());
-    assert(!ubMap || ubMap.getNumInputs() == operands.size());
-
-    // Check if this slice is just an equality along this dimension. If so,
-    // retrieve the existing loop it equates to and add it to the system.
-    if (lbMap && ubMap && lbMap.getNumResults() == 1 &&
-        ubMap.getNumResults() == 1 &&
-        lbMap.getResult(0) + 1 == ubMap.getResult(0) &&
-        // The condition above will be true for maps describing a single
-        // iteration (e.g., lbMap.getResult(0) = 0, ubMap.getResult(0) = 1).
-        // Make sure we skip those cases by checking that the lb result is not
-        // just a constant.
-        !isa<AffineConstantExpr>(lbMap.getResult(0))) {
-      // Limited support: we expect the lb result to be just a loop dimension.
-      // Not supported otherwise for now.
-      AffineDimExpr result = dyn_cast<AffineDimExpr>(lbMap.getResult(0));
-      if (!result)
-        return failure();
-
-      AffineForOp loop =
-          getForInductionVarOwner(operands[result.getPosition()]);
-      if (!loop)
-        return failure();
-
-      if (failed(addAffineForOpDomain(loop)))
-        return failure();
-      continue;
-    }
-
-    // This slice refers to a loop that doesn't exist in the IR yet. Add its
-    // bounds to the system assuming its dimension variable position is the
-    // same as the position of the loop in the loop nest.
-    if (lbMap && failed(addBound(BoundType::LB, i, lbMap, operands)))
-      return failure();
-    if (ubMap && failed(addBound(BoundType::UB, i, ubMap, operands)))
-      return failure();
-  }
-  return success();
-}
-
 void FlatAffineValueConstraints::addAffineIfOpDomain(AffineIfOp ifOp) {
   IntegerSet set = ifOp.getIntegerSet();
   // Canonicalize set and operands to ensure unique values for
@@ -248,86 +198,10 @@ LogicalResult FlatAffineValueConstraints::addBound(BoundType type, unsigned pos,
   return addBound(type, pos, computeAlignedMap(map, operands));
 }
 
-// Adds slice lower bounds represented by lower bounds in 'lbMaps' and upper
-// bounds in 'ubMaps' to each value in `values' that appears in the constraint
-// system. Note that both lower/upper bounds share the same operand list
-// 'operands'.
-// This function assumes 'values.size' == 'lbMaps.size' == 'ubMaps.size', and
-// skips any null AffineMaps in 'lbMaps' or 'ubMaps'.
-// Note that both lower/upper bounds use operands from 'operands'.
-// Returns failure for unimplemented cases such as semi-affine expressions or
-// expressions with mod/floordiv.
-LogicalResult FlatAffineValueConstraints::addSliceBounds(
-    ArrayRef<Value> values, ArrayRef<AffineMap> lbMaps,
-    ArrayRef<AffineMap> ubMaps, ArrayRef<Value> operands) {
-  assert(values.size() == lbMaps.size());
-  assert(lbMaps.size() == ubMaps.size());
-
-  for (unsigned i = 0, e = lbMaps.size(); i < e; ++i) {
-    unsigned pos;
-    if (!findVar(values[i], &pos))
-      continue;
-
-    AffineMap lbMap = lbMaps[i];
-    AffineMap ubMap = ubMaps[i];
-    assert(!lbMap || lbMap.getNumInputs() == operands.size());
-    assert(!ubMap || ubMap.getNumInputs() == operands.size());
-
-    // Check if this slice is just an equality along this dimension.
-    if (lbMap && ubMap && lbMap.getNumResults() == 1 &&
-        ubMap.getNumResults() == 1 &&
-        lbMap.getResult(0) + 1 == ubMap.getResult(0)) {
-      if (failed(addBound(BoundType::EQ, pos, lbMap, operands)))
-        return failure();
-      continue;
-    }
-
-    // If lower or upper bound maps are null or provide no results, it implies
-    // that the source loop was not at all sliced, and the entire loop will be a
-    // part of the slice.
-    if (lbMap && lbMap.getNumResults() != 0 && ubMap &&
-        ubMap.getNumResults() != 0) {
-      if (failed(addBound(BoundType::LB, pos, lbMap, operands)))
-        return failure();
-      if (failed(addBound(BoundType::UB, pos, ubMap, operands)))
-        return failure();
-    } else {
-      auto loop = getForInductionVarOwner(values[i]);
-      if (failed(this->addAffineForOpDomain(loop)))
-        return failure();
-    }
-  }
-  return success();
-}
-
 LogicalResult
 FlatAffineValueConstraints::composeMap(const AffineValueMap *vMap) {
   return composeMatchingMap(
       computeAlignedMap(vMap->getAffineMap(), vMap->getOperands()));
-}
-
-// Turn a symbol into a dimension.
-static void turnSymbolIntoDim(FlatAffineValueConstraints *cst, Value value) {
-  unsigned pos;
-  if (cst->findVar(value, &pos) && pos >= cst->getNumDimVars() &&
-      pos < cst->getNumDimAndSymbolVars()) {
-    cst->swapVar(pos, cst->getNumDimVars());
-    cst->setDimSymbolSeparation(cst->getNumSymbolVars() - 1);
-  }
-}
-
-// Changes all symbol variables which are loop IVs to dim variables.
-void FlatAffineValueConstraints::convertLoopIVSymbolsToDims() {
-  // Gather all symbols which are loop IVs.
-  SmallVector<Value, 4> loopIVs;
-  for (unsigned i = getNumDimVars(), e = getNumDimAndSymbolVars(); i < e; i++) {
-    if (hasValue(i) && getForInductionVarOwner(getValue(i)))
-      loopIVs.push_back(getValue(i));
-  }
-  // Turn each symbol in 'loopIVs' into a dim variable.
-  for (auto iv : loopIVs) {
-    turnSymbolIntoDim(this, iv);
-  }
 }
 
 void FlatAffineValueConstraints::getIneqAsAffineValueMap(

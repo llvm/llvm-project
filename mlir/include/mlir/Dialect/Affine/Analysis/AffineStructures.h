@@ -75,21 +75,6 @@ public:
   /// isn't found in the constraint system.
   LogicalResult addAffineParallelOpDomain(AffineParallelOp parallelOp);
 
-  /// Adds constraints (lower and upper bounds) for each loop in the loop nest
-  /// described by the bound maps `lbMaps` and `ubMaps` of a computation slice.
-  /// Every pair (`lbMaps[i]`, `ubMaps[i]`) describes the bounds of a loop in
-  /// the nest, sorted outer-to-inner. `operands` contains the bound operands
-  /// for a single bound map. All the bound maps will use the same bound
-  /// operands. Note that some loops described by a computation slice might not
-  /// exist yet in the IR so the Value attached to those dimension variables
-  /// might be empty. For that reason, this method doesn't perform Value
-  /// look-ups to retrieve the dimension variable positions. Instead, it
-  /// assumes the position of the dim variables in the constraint system is
-  /// the same as the position of the loop in the loop nest.
-  LogicalResult addDomainFromSliceMaps(ArrayRef<AffineMap> lbMaps,
-                                       ArrayRef<AffineMap> ubMaps,
-                                       ArrayRef<Value> operands);
-
   /// Adds constraints imposed by the `affine.if` operation. These constraints
   /// are collected from the IntegerSet attached to the given `affine.if`
   /// instance argument (`ifOp`). It is asserted that:
@@ -118,20 +103,6 @@ public:
   /// information on the variable is extracted from the IR and added to the
   /// constraint system.
   LogicalResult addInductionVarOrTerminalSymbol(Value val);
-
-  /// Adds slice lower bounds represented by lower bounds in `lbMaps` and upper
-  /// bounds in `ubMaps` to each variable in the constraint system which has
-  /// a value in `values`. Note that both lower/upper bounds share the same
-  /// operand list `operands`.
-  /// This function assumes `values.size` == `lbMaps.size` == `ubMaps.size`.
-  /// Note that both lower/upper bounds use operands from `operands`.
-  LogicalResult addSliceBounds(ArrayRef<Value> values,
-                               ArrayRef<AffineMap> lbMaps,
-                               ArrayRef<AffineMap> ubMaps,
-                               ArrayRef<Value> operands);
-
-  /// Changes all symbol variables which are loop IVs to dim variables.
-  void convertLoopIVSymbolsToDims();
 
   /// Returns the bound for the variable at `pos` from the inequality at
   /// `ineqPos` as a 1-d affine value map (affine map + operands). The returned

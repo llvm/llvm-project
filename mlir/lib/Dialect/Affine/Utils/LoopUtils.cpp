@@ -2393,8 +2393,8 @@ mlir::affine::affineDataCopyGenerate(Block::iterator begin, Block::iterator end,
 
     // Compute the MemRefRegion accessed.
     auto region = std::make_unique<MemRefRegion>(opInst->getLoc());
-    if (failed(region->compute(opInst, copyDepth, /*sliceState=*/nullptr,
-                               /*addMemRefDimBounds=*/false))) {
+    if (failed(
+            region->compute(opInst, copyDepth, /*addMemRefDimBounds=*/false))) {
       LDBG() << "Error obtaining memory region: semi-affine maps?";
       LDBG() << "over-approximating to the entire memref";
       if (!getFullMemRefAsRegion(opInst, copyDepth, region.get())) {

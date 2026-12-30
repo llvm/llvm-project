@@ -76,94 +76,63 @@ to generate LLVM-IR.
 ## Running a pass with options
 
 Next we will show how to run a pass that takes configuration options.
-Consider the following IR containing loops with poor cache locality.
+Consider the following IR containing two public functions.
 
 ```mlir
-// mlir/test/Examples/mlir-opt/loop_fusion.mlir
+// mlir/test/Examples/mlir-opt/symbol_privatize.mlir
 module {
-  func.func @producer_consumer_fusion(%arg0: memref<10xf32>, %arg1: memref<10xf32>) {
-    %0 = memref.alloc() : memref<10xf32>
-    %1 = memref.alloc() : memref<10xf32>
-    %cst = arith.constant 0.000000e+00 : f32
-    affine.for %arg2 = 0 to 10 {
-      affine.store %cst, %0[%arg2] : memref<10xf32>
-      affine.store %cst, %1[%arg2] : memref<10xf32>
-    }
-    affine.for %arg2 = 0 to 10 {
-      %2 = affine.load %0[%arg2] : memref<10xf32>
-      %3 = arith.addf %2, %2 : f32
-      affine.store %3, %arg0[%arg2] : memref<10xf32>
-    }
-    affine.for %arg2 = 0 to 10 {
-      %2 = affine.load %1[%arg2] : memref<10xf32>
-      %3 = arith.mulf %2, %2 : f32
-      affine.store %3, %arg1[%arg2] : memref<10xf32>
-    }
-    return
+  func.func @main(%arg0: i32) -> i32 {
+    %0 = func.call @helper(%arg0) : (i32) -> i32
+    return %0 : i32
+  }
+
+  func.func @helper(%arg0: i32) -> i32 {
+    %0 = arith.addi %arg0, %arg0 : i32
+    return %0 : i32
   }
 }
 ```
 
-Running this with the [`affine-loop-fusion`](/docs/Passes/#-affine-loop-fusion) pass
-produces a fused loop.
+Running this with the [`symbol-privatize`](/docs/Passes/#-symbol-privatize) pass
+marks all top-level symbols as `private`.
 
 ```bash
-build/bin/mlir-opt --pass-pipeline="builtin.module(affine-loop-fusion)" mlir/test/Examples/mlir-opt/loop_fusion.mlir
+build/bin/mlir-opt --pass-pipeline="builtin.module(symbol-privatize)" mlir/test/Examples/mlir-opt/symbol_privatize.mlir
 ```
 
 ```mlir
 module {
-  func.func @producer_consumer_fusion(%arg0: memref<10xf32>, %arg1: memref<10xf32>) {
-    %alloc = memref.alloc() : memref<1xf32>
-    %alloc_0 = memref.alloc() : memref<1xf32>
-    %cst = arith.constant 0.000000e+00 : f32
-    affine.for %arg2 = 0 to 10 {
-      affine.store %cst, %alloc[0] : memref<1xf32>
-      affine.store %cst, %alloc_0[0] : memref<1xf32>
-      %0 = affine.load %alloc_0[0] : memref<1xf32>
-      %1 = arith.mulf %0, %0 : f32
-      affine.store %1, %arg1[%arg2] : memref<10xf32>
-      %2 = affine.load %alloc[0] : memref<1xf32>
-      %3 = arith.addf %2, %2 : f32
-      affine.store %3, %arg0[%arg2] : memref<10xf32>
-    }
-    return
+  func.func private @main(%arg0: i32) -> i32 {
+    %0 = call @helper(%arg0) : (i32) -> i32
+    return %0 : i32
+  }
+  func.func private @helper(%arg0: i32) -> i32 {
+    %0 = arith.addi %arg0, %arg0 : i32
+    return %0 : i32
   }
 }
 ```
 
 This pass has options that allow the user to configure its behavior.
-For example, the `compute-tolerance` option
-is described as the "fractional increase in additional computation tolerated while fusing."
-If this value is set to zero on the command line,
-the pass will not fuse the loops.
+For example, the `exclude` option
+is described as a "comma separated list of symbols that should not be marked private."
+If `main` is passed on the command line,
+the pass leaves `@main` public and only privatizes `@helper`.
 
 ```bash
-build/bin/mlir-opt --pass-pipeline="builtin.module(affine-loop-fusion{compute-tolerance=0})" \
-mlir/test/Examples/mlir-opt/loop_fusion.mlir
+build/bin/mlir-opt --pass-pipeline="builtin.module(symbol-privatize{exclude=main})" \
+mlir/test/Examples/mlir-opt/symbol_privatize.mlir
 ```
 
 ```mlir
 module {
-  func.func @producer_consumer_fusion(%arg0: memref<10xf32>, %arg1: memref<10xf32>) {
-    %alloc = memref.alloc() : memref<10xf32>
-    %alloc_0 = memref.alloc() : memref<10xf32>
-    %cst = arith.constant 0.000000e+00 : f32
-    affine.for %arg2 = 0 to 10 {
-      affine.store %cst, %alloc[%arg2] : memref<10xf32>
-      affine.store %cst, %alloc_0[%arg2] : memref<10xf32>
-    }
-    affine.for %arg2 = 0 to 10 {
-      %0 = affine.load %alloc[%arg2] : memref<10xf32>
-      %1 = arith.addf %0, %0 : f32
-      affine.store %1, %arg0[%arg2] : memref<10xf32>
-    }
-    affine.for %arg2 = 0 to 10 {
-      %0 = affine.load %alloc_0[%arg2] : memref<10xf32>
-      %1 = arith.mulf %0, %0 : f32
-      affine.store %1, %arg1[%arg2] : memref<10xf32>
-    }
-    return
+  func.func @main(%arg0: i32) -> i32 {
+    %0 = call @helper(%arg0) : (i32) -> i32
+    return %0 : i32
+  }
+  func.func private @helper(%arg0: i32) -> i32 {
+    %0 = arith.addi %arg0, %arg0 : i32
+    return %0 : i32
   }
 }
 ```
