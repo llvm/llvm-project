@@ -42,21 +42,16 @@ define <vscale x 32 x i8> @split_insert_32i8_idx(<vscale x 32 x i8> %a, i8 %elt,
 define <vscale x 8 x float> @split_insert_8f32_idx(<vscale x 8 x float> %a, float %elt, i64 %idx) {
 ; CHECK-LABEL: split_insert_8f32_idx:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    str x29, [sp, #-16]! // 8-byte Folded Spill
-; CHECK-NEXT:    addvl sp, sp, #-2
-; CHECK-NEXT:    .cfi_escape 0x0f, 0x08, 0x8f, 0x10, 0x92, 0x2e, 0x00, 0x40, 0x1e, 0x22 // sp + 16 + 16 * VG
-; CHECK-NEXT:    .cfi_offset w29, -16
-; CHECK-NEXT:    cnth x8
-; CHECK-NEXT:    mov x9, sp
-; CHECK-NEXT:    str z1, [sp, #1, mul vl]
-; CHECK-NEXT:    sub x8, x8, #1
-; CHECK-NEXT:    str z0, [sp]
-; CHECK-NEXT:    and x8, x0, x8
-; CHECK-NEXT:    str s2, [x9, x8, lsl #2]
-; CHECK-NEXT:    ldr z0, [sp]
-; CHECK-NEXT:    ldr z1, [sp, #1, mul vl]
-; CHECK-NEXT:    addvl sp, sp, #2
-; CHECK-NEXT:    ldr x29, [sp], #16 // 8-byte Folded Reload
+; CHECK-NEXT:    index z3.s, #0, #1
+; CHECK-NEXT:    mov z4.s, w0
+; CHECK-NEXT:    ptrue p0.s
+; CHECK-NEXT:    // kill: def $s2 killed $s2 def $z2
+; CHECK-NEXT:    mov z2.s, s2
+; CHECK-NEXT:    cmpeq p1.s, p0/z, z3.s, z4.s
+; CHECK-NEXT:    incw z3.s
+; CHECK-NEXT:    cmpeq p2.s, p0/z, z3.s, z4.s
+; CHECK-NEXT:    mov z0.s, p1/m, z2.s
+; CHECK-NEXT:    mov z1.s, p2/m, z2.s
 ; CHECK-NEXT:    ret
   %ins = insertelement <vscale x 8 x float> %a, float %elt, i64 %idx
   ret <vscale x 8 x float> %ins
@@ -65,28 +60,92 @@ define <vscale x 8 x float> @split_insert_8f32_idx(<vscale x 8 x float> %a, floa
 define <vscale x 8 x i64> @split_insert_8i64_idx(<vscale x 8 x i64> %a, i64 %elt, i64 %idx) {
 ; CHECK-LABEL: split_insert_8i64_idx:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    str x29, [sp, #-16]! // 8-byte Folded Spill
-; CHECK-NEXT:    addvl sp, sp, #-4
-; CHECK-NEXT:    .cfi_escape 0x0f, 0x09, 0x8f, 0x10, 0x92, 0x2e, 0x00, 0x11, 0x20, 0x1e, 0x22 // sp + 16 + 32 * VG
-; CHECK-NEXT:    .cfi_offset w29, -16
-; CHECK-NEXT:    cnth x8
-; CHECK-NEXT:    mov x9, sp
-; CHECK-NEXT:    str z3, [sp, #3, mul vl]
-; CHECK-NEXT:    sub x8, x8, #1
-; CHECK-NEXT:    str z2, [sp, #2, mul vl]
-; CHECK-NEXT:    and x8, x1, x8
-; CHECK-NEXT:    str z1, [sp, #1, mul vl]
-; CHECK-NEXT:    str z0, [sp]
-; CHECK-NEXT:    str x0, [x9, x8, lsl #3]
-; CHECK-NEXT:    ldr z0, [sp]
-; CHECK-NEXT:    ldr z1, [sp, #1, mul vl]
-; CHECK-NEXT:    ldr z2, [sp, #2, mul vl]
-; CHECK-NEXT:    ldr z3, [sp, #3, mul vl]
-; CHECK-NEXT:    addvl sp, sp, #4
-; CHECK-NEXT:    ldr x29, [sp], #16 // 8-byte Folded Reload
+; CHECK-NEXT:    index z4.d, #0, #1
+; CHECK-NEXT:    mov z5.d, x1
+; CHECK-NEXT:    ptrue p0.d
+; CHECK-NEXT:    mov z7.d, x0
+; CHECK-NEXT:    mov z6.d, z4.d
+; CHECK-NEXT:    cmpeq p1.d, p0/z, z4.d, z5.d
+; CHECK-NEXT:    incd z4.d, all, mul #2
+; CHECK-NEXT:    incd z6.d
+; CHECK-NEXT:    cmpeq p3.d, p0/z, z4.d, z5.d
+; CHECK-NEXT:    mov z0.d, p1/m, z7.d
+; CHECK-NEXT:    cmpeq p2.d, p0/z, z6.d, z5.d
+; CHECK-NEXT:    incd z6.d, all, mul #2
+; CHECK-NEXT:    mov z2.d, p3/m, z7.d
+; CHECK-NEXT:    cmpeq p0.d, p0/z, z6.d, z5.d
+; CHECK-NEXT:    mov z1.d, p2/m, z7.d
+; CHECK-NEXT:    mov z3.d, p0/m, z7.d
 ; CHECK-NEXT:    ret
   %ins = insertelement <vscale x 8 x i64> %a, i64 %elt, i64 %idx
   ret <vscale x 8 x i64> %ins
+}
+
+define <vscale x 4 x double> @split_insert_4f64_idx(<vscale x 4 x double> %a, double %f, i64 %idx) {
+; CHECK-LABEL: split_insert_4f64_idx:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    index z3.d, #0, #1
+; CHECK-NEXT:    mov z4.d, x0
+; CHECK-NEXT:    ptrue p0.d
+; CHECK-NEXT:    // kill: def $d2 killed $d2 def $z2
+; CHECK-NEXT:    mov z2.d, d2
+; CHECK-NEXT:    cmpeq p1.d, p0/z, z3.d, z4.d
+; CHECK-NEXT:    incd z3.d
+; CHECK-NEXT:    cmpeq p2.d, p0/z, z3.d, z4.d
+; CHECK-NEXT:    mov z0.d, p1/m, z2.d
+; CHECK-NEXT:    mov z1.d, p2/m, z2.d
+; CHECK-NEXT:    ret
+  %res = insertelement <vscale x 4 x double> %a, double %f, i64 %idx
+  ret <vscale x 4 x double> %res
+}
+
+define <vscale x 16 x float> @split_insert_16f32_i32idx(<vscale x 16 x float> %a, float %f, i32 %idx) {
+; CHECK-LABEL: split_insert_16f32_i32idx:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    index z5.s, #0, #1
+; CHECK-NEXT:    mov z6.s, w0
+; CHECK-NEXT:    ptrue p0.s
+; CHECK-NEXT:    // kill: def $s4 killed $s4 def $z4
+; CHECK-NEXT:    mov z4.s, s4
+; CHECK-NEXT:    mov z7.d, z5.d
+; CHECK-NEXT:    cmpeq p1.s, p0/z, z5.s, z6.s
+; CHECK-NEXT:    incw z5.s, all, mul #2
+; CHECK-NEXT:    incw z7.s
+; CHECK-NEXT:    cmpeq p3.s, p0/z, z5.s, z6.s
+; CHECK-NEXT:    mov z0.s, p1/m, z4.s
+; CHECK-NEXT:    cmpeq p2.s, p0/z, z7.s, z6.s
+; CHECK-NEXT:    incw z7.s, all, mul #2
+; CHECK-NEXT:    mov z2.s, p3/m, z4.s
+; CHECK-NEXT:    cmpeq p0.s, p0/z, z7.s, z6.s
+; CHECK-NEXT:    mov z1.s, p2/m, z4.s
+; CHECK-NEXT:    mov z3.s, p0/m, z4.s
+; CHECK-NEXT:    ret
+  %res = insertelement <vscale x 16 x float> %a, float %f, i32 %idx
+  ret <vscale x 16 x float> %res
+}
+
+define void @split_insert_8f32_streaming(ptr %a, ptr %b, ptr %out, i64 %idx) #0 {
+; CHECK-LABEL: split_insert_8f32_streaming:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    index z0.s, #0, #1
+; CHECK-NEXT:    mov z1.s, w3
+; CHECK-NEXT:    ptrue p0.s
+; CHECK-NEXT:    ldr z2, [x0]
+; CHECK-NEXT:    cmpeq p1.s, p0/z, z0.s, z1.s
+; CHECK-NEXT:    incw z0.s
+; CHECK-NEXT:    cmpeq p2.s, p0/z, z0.s, z1.s
+; CHECK-NEXT:    ld1rw { z0.s }, p0/z, [x1]
+; CHECK-NEXT:    ldr z1, [x0, #1, mul vl]
+; CHECK-NEXT:    mov z1.s, p2/m, z0.s
+; CHECK-NEXT:    sel z0.s, p1, z0.s, z2.s
+; CHECK-NEXT:    str z1, [x2, #1, mul vl]
+; CHECK-NEXT:    str z0, [x2]
+; CHECK-NEXT:    ret
+  %v = load <vscale x 8 x float>, ptr %a
+  %f = load float, ptr %b
+  %res = insertelement <vscale x 8 x float> %v, float %f, i64 %idx
+  store <vscale x 8 x float> %res, ptr %out
+  ret void
 }
 
 ; INSERT VECTOR ELT, CONSTANT IDX
@@ -173,3 +232,5 @@ define <vscale x 8 x i32> @split_insert_8i32(<vscale x 8 x i32> %a, i32 %elt) {
   %ins = insertelement <vscale x 8 x i32> %a, i32 %elt, i64 1000000
   ret <vscale x 8 x i32> %ins
 }
+
+attributes #0 = { "aarch64_pstate_sm_enabled" "target-features"="+sme,-sve,-sve2" }
