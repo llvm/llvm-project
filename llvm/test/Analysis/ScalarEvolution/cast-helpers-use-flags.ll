@@ -29,7 +29,7 @@ define void @trunc_of_sext_exit_value(i64 %n, ptr %p) {
 ; CHECK-NEXT:    %t2 = add i64 %t1, %q2
 ; CHECK-NEXT:    --> ((sext i32 (({0,+,1}<%loop> /u 3) * {0,+,1}<%loop>)<nsw> to i64) + ({(-1 + %n),+,-1}<nw><%loop> /u 3) + ({(-1 + %n),+,-1}<nw><%loop> /u 5)) U: [-2147483648,-8608480565583640440) S: [-2147483648,-8608480565583640440) Exits: (sext i32 ((-1 + (trunc i64 %n to i32)) * ((-1 + (trunc i64 %n to i32)) /u 3))<u nsw> to i64) LoopDispositions: { %loop: Computable }
 ; CHECK-NEXT:    %tr = trunc i64 %t2 to i48
-; CHECK-NEXT:    --> (trunc i64 ((sext i32 (({0,+,1}<%loop> /u 3) * {0,+,1}<%loop>)<nsw> to i64) + ({(-1 + %n),+,-1}<nw><%loop> /u 3) + ({(-1 + %n),+,-1}<nw><%loop> /u 5)) to i48) U: full-set S: full-set Exits: (sext i32 ((-1 + (trunc i64 %n to i32)) * ((-1 + (trunc i64 %n to i32)) /u 3)) to i48) LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    --> (trunc i64 ((sext i32 (({0,+,1}<%loop> /u 3) * {0,+,1}<%loop>)<nsw> to i64) + ({(-1 + %n),+,-1}<nw><%loop> /u 3) + ({(-1 + %n),+,-1}<nw><%loop> /u 5)) to i48) U: full-set S: full-set Exits: (sext i32 ((-1 + (trunc i64 %n to i32)) * ((-1 + (trunc i64 %n to i32)) /u 3))<u nsw> to i48) LoopDispositions: { %loop: Computable }
 ; CHECK-NEXT:  Determining loop execution counts for: @trunc_of_sext_exit_value
 ; CHECK-NEXT:  Loop %loop: backedge-taken count is (-1 + %n)
 ; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 -1
@@ -89,7 +89,7 @@ define void @trunc_of_zext_exit_value(i64 %n, ptr %p) {
 ; CHECK-NEXT:    %t2 = add i64 %t1, %q2
 ; CHECK-NEXT:    --> ((zext i32 (({0,+,1}<%loop> /u 3) * {0,+,1}<%loop>)<nsw> to i64) + ({(-1 + %n),+,-1}<nw><%loop> /u 3) + ({(-1 + %n),+,-1}<nw><%loop> /u 5)) U: [0,-8608480563436156792) S: [0,-8608480563436156792) Exits: (zext i32 ((-1 + (trunc i64 %n to i32)) * ((-1 + (trunc i64 %n to i32)) /u 3))<u nsw> to i64) LoopDispositions: { %loop: Computable }
 ; CHECK-NEXT:    %tr = trunc i64 %t2 to i48
-; CHECK-NEXT:    --> (trunc i64 ((zext i32 (({0,+,1}<%loop> /u 3) * {0,+,1}<%loop>)<nsw> to i64) + ({(-1 + %n),+,-1}<nw><%loop> /u 3) + ({(-1 + %n),+,-1}<nw><%loop> /u 5)) to i48) U: full-set S: full-set Exits: (zext i32 ((-1 + (trunc i64 %n to i32)) * ((-1 + (trunc i64 %n to i32)) /u 3)) to i48) LoopDispositions: { %loop: Computable }
+; CHECK-NEXT:    --> (trunc i64 ((zext i32 (({0,+,1}<%loop> /u 3) * {0,+,1}<%loop>)<nsw> to i64) + ({(-1 + %n),+,-1}<nw><%loop> /u 3) + ({(-1 + %n),+,-1}<nw><%loop> /u 5)) to i48) U: full-set S: full-set Exits: (zext i32 ((-1 + (trunc i64 %n to i32)) * ((-1 + (trunc i64 %n to i32)) /u 3))<u nsw> to i48) LoopDispositions: { %loop: Computable }
 ; CHECK-NEXT:  Determining loop execution counts for: @trunc_of_zext_exit_value
 ; CHECK-NEXT:  Loop %loop: backedge-taken count is (-1 + %n)
 ; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 -1

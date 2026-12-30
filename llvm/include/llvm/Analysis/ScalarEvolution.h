@@ -910,32 +910,32 @@ public:
 
   /// Return a SCEV corresponding to a conversion of the input value to the
   /// specified type.  If the type must be extended, it is zero extended.
-  LLVM_ABI const SCEV *getTruncateOrZeroExtend(const SCEV *V, Type *Ty,
-                                               unsigned Depth = 0);
+  LLVM_ABI SCEVUse getTruncateOrZeroExtend(SCEVUse V, Type *Ty,
+                                           unsigned Depth = 0);
 
   /// Return a SCEV corresponding to a conversion of the input value to the
   /// specified type.  If the type must be extended, it is sign extended.
-  LLVM_ABI const SCEV *getTruncateOrSignExtend(const SCEV *V, Type *Ty,
-                                               unsigned Depth = 0);
+  LLVM_ABI SCEVUse getTruncateOrSignExtend(SCEVUse V, Type *Ty,
+                                           unsigned Depth = 0);
 
   /// Return a SCEV corresponding to a conversion of the input value to the
   /// specified type.  If the type must be extended, it is zero extended.  The
   /// conversion must not be narrowing.
-  LLVM_ABI const SCEV *getNoopOrZeroExtend(const SCEV *V, Type *Ty);
+  LLVM_ABI SCEVUse getNoopOrZeroExtend(SCEVUse V, Type *Ty);
 
   /// Return a SCEV corresponding to a conversion of the input value to the
   /// specified type.  If the type must be extended, it is sign extended.  The
   /// conversion must not be narrowing.
-  LLVM_ABI const SCEV *getNoopOrSignExtend(const SCEV *V, Type *Ty);
+  LLVM_ABI SCEVUse getNoopOrSignExtend(SCEVUse V, Type *Ty);
 
   /// Return a SCEV corresponding to a conversion of the input value to the
   /// specified type. If the type must be extended, it is extended with
   /// unspecified bits. The conversion must not be narrowing.
-  LLVM_ABI const SCEV *getNoopOrAnyExtend(const SCEV *V, Type *Ty);
+  LLVM_ABI SCEVUse getNoopOrAnyExtend(SCEVUse V, Type *Ty);
 
   /// Return a SCEV corresponding to a conversion of the input value to the
   /// specified type.  The conversion must not be widening.
-  LLVM_ABI const SCEV *getTruncateOrNoop(const SCEV *V, Type *Ty);
+  LLVM_ABI SCEVUse getTruncateOrNoop(SCEVUse V, Type *Ty);
 
   /// Promote the operands to the wider of the types using zero-extension, and
   /// then perform a umax operation with them.
