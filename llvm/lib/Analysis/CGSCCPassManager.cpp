@@ -48,8 +48,6 @@ AnalysisKey ShouldNotRunFunctionPassesAnalysis::Key;
 template class LLVM_EXPORT_TEMPLATE AllAnalysesOn<LazyCallGraph::SCC>;
 template class LLVM_EXPORT_TEMPLATE
     AnalysisManager<LazyCallGraph::SCC, LazyCallGraph &>;
-template class PassManager<LazyCallGraph::SCC, CGSCCAnalysisManager,
-                           LazyCallGraph &, CGSCCUpdateResult &>;
 template class LLVM_EXPORT_TEMPLATE
     InnerAnalysisManagerProxy<CGSCCAnalysisManager, Module>;
 template class LLVM_EXPORT_TEMPLATE OuterAnalysisManagerProxy<

@@ -57,3 +57,97 @@ gpu.module @test {
     return
   }
 }
+
+// -----
+
+gpu.module @test {
+  gpu.func @dpas_cd_inst_data_unsupported_n() kernel {
+    %a = arith.constant dense<1.0> : vector<16x32xf16>
+    %b = arith.constant dense<2.0> : vector<32x32xf16>
+    // expected-error@+1 {{Failed to derive DPAS A and B layouts from the specified C/D layout.}}
+    %d = xegpu.dpas %a, %b <{layout_cd = #xegpu.layout<inst_data = [4, 32]>}>
+      : vector<16x32xf16>, vector<32x32xf16> -> vector<16x32xf32>
+    gpu.return
+  }
+}
+
+// -----
+
+// The A and B layouts are given, but without inst_data.
+gpu.module @test {
+  gpu.func @dpas_ab_lack_inst_data() kernel {
+    %a = arith.constant dense<1.0> : vector<8x16xf16>
+    %b = arith.constant dense<2.0> : vector<16x16xf16>
+    // expected-error@+1 {{Expected both DPAS A and B layouts to have inst_data, or neither to be given.}}
+    %d = xegpu.dpas %a, %b <{layout_a = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>, layout_b = #xegpu.layout<lane_layout = [1, 16], lane_data = [2, 1]>, layout_cd = #xegpu.layout<inst_data = [8, 16]>}>
+      : vector<8x16xf16>, vector<16x16xf16> -> vector<8x16xf32>
+    gpu.return
+  }
+}
+
+// -----
+// nvl-p supports scaled DPAS for FP8 operands only.
+gpu.module @test [#xevm.target<chip = "nvl-p">] {
+  func.func @dpas_mx_fp4_nvl_p(%a: vector<8x64xf4E2M1FN>, %b: vector<64x16xf4E2M1FN>) {
+    // expected-error@+1 {{Failed to determine required layouts for DPAS_MX operands.}}
+    %0 = xegpu.dpas_mx %a, %b : (vector<8x64xf4E2M1FN>, vector<64x16xf4E2M1FN>) -> vector<8x16xbf16>
+    %1 = xegpu.convert_layout %0
+       <{target_layout = #xegpu.layout<inst_data = [8, 16], lane_layout = [1, 16], lane_data = [1, 1]>}>
+       : vector<8x16xbf16>
+    return
+  }
+}
+
+// -----
+// pvc supports DPAS, but not scaled DPAS.
+gpu.module @test [#xevm.target<chip = "pvc">] {
+  func.func @dpas_mx_fp8_pvc(%a: vector<8x32xf8E5M2>, %b: vector<32x16xf8E5M2>) {
+    // expected-error@+1 {{Failed to determine required layouts for DPAS_MX operands.}}
+    %0 = xegpu.dpas_mx %a, %b : (vector<8x32xf8E5M2>, vector<32x16xf8E5M2>) -> vector<8x16xbf16>
+    %1 = xegpu.convert_layout %0
+       <{target_layout = #xegpu.layout<inst_data = [8, 16], lane_layout = [1, 16], lane_data = [1, 1]>}>
+       : vector<8x16xbf16>
+    return
+  }
+}
+
+// -----
+// Same as @dpas_mx_fp4_nvl_p, with user-provided inst_data.
+gpu.module @test [#xevm.target<chip = "nvl-p">] {
+  func.func @complete_dpas_mx_fp4_nvl_p(%a: vector<8x64xf4E2M1FN>, %b: vector<64x16xf4E2M1FN>) {
+    // expected-error@+1 {{Failed to identify lane layouts for the specified inst_data.}}
+    %0 = xegpu.dpas_mx %a, %b <{
+        layout_a = #xegpu.layout<inst_data = [8, 64]>,
+        layout_b = #xegpu.layout<inst_data = [64, 16]>,
+        layout_cd = #xegpu.layout<inst_data = [8, 16]>}>
+        : (vector<8x64xf4E2M1FN>, vector<64x16xf4E2M1FN>) -> vector<8x16xbf16>
+    return
+  }
+}
+
+// -----
+// Same as @dpas_mx_fp8_pvc, with user-provided inst_data.
+gpu.module @test [#xevm.target<chip = "pvc">] {
+  func.func @complete_dpas_mx_fp8_pvc(%a: vector<8x32xf8E5M2>, %b: vector<32x16xf8E5M2>) {
+    // expected-error@+1 {{Failed to identify lane layouts for the specified inst_data.}}
+    %0 = xegpu.dpas_mx %a, %b <{
+        layout_a = #xegpu.layout<inst_data = [8, 32]>,
+        layout_b = #xegpu.layout<inst_data = [32, 16]>,
+        layout_cd = #xegpu.layout<inst_data = [8, 16]>}>
+        : (vector<8x32xf8E5M2>, vector<32x16xf8E5M2>) -> vector<8x16xbf16>
+    return
+  }
+}
+
+// -----
+// pvc-vg does not support DPAS.
+gpu.module @test [#xevm.target<chip = "pvc-vg">] {
+  gpu.func @dpas_cd_only_pvc_vg() kernel {
+    %a = arith.constant dense<1.0> : vector<8x16xf16>
+    %b = arith.constant dense<2.0> : vector<16x16xf16>
+    // expected-error@+1 {{Failed to derive DPAS A and B layouts from the specified C/D layout.}}
+    %d = xegpu.dpas %a, %b <{layout_cd = #xegpu.layout<inst_data = [8, 16]>}>
+      : vector<8x16xf16>, vector<16x16xf16> -> vector<8x16xf32>
+    gpu.return
+  }
+}

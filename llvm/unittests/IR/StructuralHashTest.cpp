@@ -284,6 +284,42 @@ TEST(StructuralHashTest, BigConstantInteger) {
   EXPECT_NE(StructuralHash(*M1, true), StructuralHash(*M2, true));
 }
 
+TEST(StructuralHashTest, ConstantDataArray) {
+  LLVMContext Ctx;
+  std::unique_ptr<Module> M1 = parseIR(Ctx, "define [2 x i32] @f1() {\n"
+                                            "  ret [2 x i32] [i32 1, i32 2]\n"
+                                            "}\n");
+  std::unique_ptr<Module> M2 = parseIR(Ctx, "define [2 x i32] @f2() {\n"
+                                            "  ret [2 x i32] [i32 1, i32 3]\n"
+                                            "}\n");
+  EXPECT_EQ(StructuralHash(*M1), StructuralHash(*M2));
+  EXPECT_NE(StructuralHash(*M1, true), StructuralHash(*M2, true));
+}
+
+TEST(StructuralHashTest, ConstantDataVector) {
+  LLVMContext Ctx;
+  std::unique_ptr<Module> M1 = parseIR(Ctx, "define <2 x i32> @f1() {\n"
+                                            "  ret <2 x i32> <i32 1, i32 2>\n"
+                                            "}\n");
+  std::unique_ptr<Module> M2 = parseIR(Ctx, "define <2 x i32> @f2() {\n"
+                                            "  ret <2 x i32> <i32 1, i32 3>\n"
+                                            "}\n");
+  EXPECT_EQ(StructuralHash(*M1), StructuralHash(*M2));
+  EXPECT_NE(StructuralHash(*M1, true), StructuralHash(*M2, true));
+}
+
+TEST(StructuralHashTest, ConstantDataElementType) {
+  LLVMContext Ctx;
+  std::unique_ptr<Module> M1 = parseIR(Ctx, "define <2 x i32> @f1() {\n"
+                                            "  ret <2 x i32> <i32 1, i32 0>\n"
+                                            "}\n");
+  std::unique_ptr<Module> M2 = parseIR(Ctx, "define <1 x i64> @f2() {\n"
+                                            "  ret <1 x i64> <i64 1>\n"
+                                            "}\n");
+  EXPECT_EQ(StructuralHash(*M1), StructuralHash(*M2));
+  EXPECT_NE(StructuralHash(*M1, true), StructuralHash(*M2, true));
+}
+
 TEST(StructuralHashTest, ArgumentNumber) {
   LLVMContext Ctx;
   std::unique_ptr<Module> M1 = parseIR(Ctx, "define i64 @f1(i64 %a, i64 %b) {\n"

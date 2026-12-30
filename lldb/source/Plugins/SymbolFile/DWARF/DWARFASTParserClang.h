@@ -89,6 +89,19 @@ public:
 
   lldb_private::ClangASTImporter &GetClangASTImporter();
 
+  bool CanCompleteTypeFromImporter(
+      const lldb_private::CompilerType &compiler_type) override;
+
+  bool CompleteTypeFromImporter(
+      const lldb_private::CompilerType &compiler_type) override;
+
+  void *GetCachedDeclContext(
+      const lldb_private::plugin::dwarf::DWARFDIE &die) override;
+
+  void LinkCachedDeclContextToDIE(
+      void *decl_ctx,
+      const lldb_private::plugin::dwarf::DWARFDIE &die) override;
+
   /// Extracts an value for a given Clang integer type from a DWARFFormValue.
   ///
   /// \param int_type The Clang type that defines the bit size and signedness
@@ -118,8 +131,9 @@ public:
   std::string
   GetDIEClassTemplateParams(lldb_private::plugin::dwarf::DWARFDIE die) override;
 
-  void MapDeclDIEToDefDIE(const lldb_private::plugin::dwarf::DWARFDIE &decl_die,
-                          const lldb_private::plugin::dwarf::DWARFDIE &def_die);
+  void MapDeclDIEToDefDIE(
+      const lldb_private::plugin::dwarf::DWARFDIE &decl_die,
+      const lldb_private::plugin::dwarf::DWARFDIE &def_die) override;
 
   /// Get the object parameter DIE if one exists, otherwise returns
   /// a default DWARFDIE.
@@ -196,7 +210,7 @@ protected:
 
   void GetUniqueTypeNameAndDeclaration(
       const lldb_private::plugin::dwarf::DWARFDIE &die,
-      lldb::LanguageType language, lldb_private::ConstString &unique_typename,
+      lldb::LanguageType language, std::string &unique_typename,
       lldb_private::Declaration &decl_declaration);
 
   bool ParseChildMembers(
@@ -560,7 +574,7 @@ struct ParsedDWARFTypeAttributes {
   bool exports_symbols = false;
   clang::StorageClass storage = clang::SC_None;
   const char *mangled_name = nullptr;
-  lldb_private::ConstString name;
+  llvm::StringRef name;
   lldb_private::Declaration decl;
   lldb_private::plugin::dwarf::DWARFFormValue abstract_origin;
   lldb_private::plugin::dwarf::DWARFFormValue containing_type;

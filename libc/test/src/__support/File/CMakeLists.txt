@@ -24,6 +24,7 @@ add_libc_test(
     libc.src.__support.CPP.optional
     libc.src.__support.CPP.scope
     libc.src.__support.File.file
+    libc.src.__support.File.file_impl
     libc.src.__support.File.file_io_result
     libc.src.__support.alloc_checker
     libc.src.__support.error_or
@@ -38,6 +39,20 @@ add_libc_test(
     file_mode_test.cpp
   DEPENDS
     libc.src.__support.File.file
+)
+
+add_libc_test(
+  file_mutex_test
+  SUITE
+    libc-support-tests
+  SRCS
+    file_mutex_test.cpp
+  DEPENDS
+    libc.src.__support.CPP.type_traits
+    libc.src.__support.File.file_mutex
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.properties.os
 )
 
 if(TARGET libc.src.__support.File.platform_file)

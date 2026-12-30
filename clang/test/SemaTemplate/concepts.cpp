@@ -2142,6 +2142,24 @@ static_assert(C<1>);
 // expected-note@-6 {{because}} expected-note@-7 {{because}}
 }
 
+namespace GH238773 {
+
+template <auto N> constexpr bool CC = true;
+template <auto V, auto U = V>
+concept C = CC<U>;
+
+template <auto V> requires C<V> && C<V + 1>
+class S {};
+
+template <template <auto V> requires C<V> && C<V + 1> typename T>
+struct Wrapper {};
+
+void g() {
+  Wrapper<S> s;
+}
+
+}
+
 namespace GH226663 {
 namespace N1 {
 template <typename T>
@@ -2179,6 +2197,19 @@ S<1, 2, 3> s3;
 
 }
 
+namespace GH230945 {
+
+template<typename T, typename U> concept Same = __is_same(T, U);
+
+struct X {};
+
+template<auto V> concept C = Same<decltype(V), X>;
+template<auto V> concept Fwd = C<V>;
+
+static_assert(Fwd<X{}>);
+
+}
+
 namespace GH246008 {
 template <class T, class U> concept same_as = __is_same(T, U);
 template <class T> T &&declval();
@@ -2205,3 +2236,22 @@ static_assert(has_int_x<B>);
 static_assert(!has_int_x_via_alias<A>);
 static_assert(has_int_x_via_alias<B>);
 } // namespace GH246008
+
+namespace GH88532 {
+  class numbered_iterator {
+    void operator++(int) = delete;
+  };
+
+  template <typename InIt>
+  void next() {
+    static_assert(requires(InIt i) { i++; }, "next requires input iterator"); // expected-error {{next requires input}} expected-note {{because 'i++' would be invalid}}
+  }
+
+  enum struct lng : int;
+
+  void operator++(lng &, int);
+
+  void ShowEditor() {
+    next<numbered_iterator>(); // expected-note {{in instantiation of function template specialization}}
+  }
+} // namespace GH88532

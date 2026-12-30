@@ -137,8 +137,6 @@ private:
     EXECZ = 3
   };
 
-  using SetVectorType = SmallSetVector<MachineInstr *, 32>;
-
   static unsigned getBranchOpcode(BranchPredicate Cond);
   static BranchPredicate getBranchPredicate(unsigned Opcode);
 
@@ -1901,6 +1899,7 @@ public:
   static unsigned getMaxMUBUFImmOffset(const GCNSubtarget &ST);
 
   bool splitMUBUFOffset(uint32_t Imm, uint32_t &SOffset, uint32_t &ImmOffset,
+                        uint32_t MaxExtraImm = 0,
                         Align Alignment = Align(4)) const;
 
   /// Returns if \p Offset is legal for the subtarget as the offset to a FLAT

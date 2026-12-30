@@ -244,7 +244,13 @@ public:
     auto &Timestamp = getOrCreateEntry(Filename).Timestamp;
 
     Logger.log() << "timestamp_write: " << Filename;
-    Timestamp.store(llvm::sys::toTimeT(std::chrono::system_clock::now()));
+
+    // Module validation timestamps are never persisted or shared with other
+    // processes, so instead of the current time, they're set to one second
+    // past the build session. This makes the "is newer than" comparison in
+    // ASTReader succeed even when a PCM gets validated within the same second
+    // the build session started. This prevents redundant input file validation.
+    Timestamp.store(Entries.BuildSessionTimestamp + 1);
   }
 
   std::optional<bool> isDirectoryInvalidated(StringRef Directory) override {
