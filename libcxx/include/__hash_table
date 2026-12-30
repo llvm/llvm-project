@@ -1820,7 +1820,6 @@ __hash_table<_Tp, _Hash, _Equal, _Alloc>::__rehash(size_type __n) _LIBCPP_DISABL
   if (__n == 1)
     __n = 2;
   else if (__n & (__n - 1))
-    // __n = std::__next_prime(__n);
     __n = std::__constexpr_next_prime(__n);
   size_type __bc = bucket_count();
   if (__n > __bc)
