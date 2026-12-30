@@ -16,6 +16,7 @@
 #include "QueueManager.h"
 
 #include "ISO_Fortran_binding.h"
+#include "device.h"
 #include "openacc.h"
 
 #include "llvm/ADT/StringRef.h"
@@ -106,7 +107,12 @@ void acc_delete_finalize_async(void *data_arg, size_t bytes,
 
 void *acc_deviceptr(void *data_arg) { ACC_API_NYI(); }
 
-void acc_free(void *data_dev) { ACC_API_NYI(); }
+void acc_free(void *data_dev) {
+  if (!data_dev)
+    return;
+  if (getDM().getDeviceOrAbort().deleteData(data_dev) != OFFLOAD_SUCCESS)
+    REPORT_FATAL() << "acc_free: " << data_dev << " could not be freed";
+}
 
 int64_t acc_get_default_async(void) { return getQM().getDefaultAsync(); }
 
@@ -148,7 +154,13 @@ void acc_init_device(int dev_num, acc_device_t dev_type) { ACC_API_NYI(); }
 
 int acc_is_present(void *data_arg, size_t bytes) { ACC_API_NYI(); }
 
-void *acc_malloc(size_t bytes) { ACC_API_NYI(); }
+void *acc_malloc(size_t bytes) {
+  // OpenACC 3.4, sec. 3.2.16: acc_malloc returns a null pointer if bytes is
+  // zero.
+  if (bytes == 0)
+    return nullptr;
+  return getDM().getDeviceOrAbort().allocData(bytes);
+}
 
 void acc_map_data(void *data_arg, void *data_dev, size_t bytes) {
   ACC_API_NYI();
