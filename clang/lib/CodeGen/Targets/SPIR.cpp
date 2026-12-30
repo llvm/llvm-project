@@ -167,8 +167,9 @@ ABIArgInfo SPIRVABIInfo::classifyKernelArgumentType(QualType Ty) const {
     return ABIArgInfo::getDirect(LTy, 0, nullptr, false);
   }
 
-  // Kernel arguments may not point to CodeSectionINTEL, where functions are on
-  // spirv64-intel, so pass such pointers as integers.
+  // OpenCL does not list CodeSectionINTEL among the storage classes that kernel
+  // arguments may point to. Functions are there on spirv64-intel, so pass
+  // pointers to it as integers.
   if (PtrTy && PtrTy->getAddressSpace() == llvm::SPIRVAS::CodeSectionINTEL)
     return ABIArgInfo::getDirect(getDataLayout().getIntPtrType(PtrTy));
 

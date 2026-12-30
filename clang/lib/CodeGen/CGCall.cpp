@@ -52,6 +52,7 @@
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/Type.h"
+#include "llvm/Support/SPIRVAddrSpace.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include <optional>
 using namespace clang;
@@ -1184,15 +1185,21 @@ CGFunctionInfo *CodeGenTypes::findOrInsertCGFunctionInfo(
     // For CPU targets, this currently only works for OpenCL.
     assert(CC != llvm::CallingConv::C || getContext().getLangOpts().OpenCL);
     // SPIR-V lowers OpenCL types to target extension types, which the ABI
-    // library cannot tell apart from the kernel pointers it coerces yet, so
-    // such kernels keep Clang's own lowering.
-    auto IsSPIRVOpenCLType = [&](const CGFunctionInfoArgInfo &Arg) {
-      return CGM.getTriple().isSPIRV() &&
-             Arg.type.getTypePtr()->isOpenCLSpecificType();
+    // library cannot tell apart from the kernel pointers it coerces yet, and
+    // passes CodeSectionINTEL pointers as integers, which the library does not
+    // do yet, so such kernels keep Clang's own lowering.
+    auto NeedsClangSPIRVLowering = [&](const CGFunctionInfoArgInfo &Arg) {
+      if (!CGM.getTriple().isSPIRV())
+        return false;
+      if (Arg.type.getTypePtr()->isOpenCLSpecificType())
+        return true;
+      auto *PtrTy = dyn_cast<llvm::PointerType>(ConvertType(Arg.type));
+      return PtrTy &&
+             PtrTy->getAddressSpace() == llvm::SPIRVAS::CodeSectionINTEL;
     };
     if (CC == llvm::CallingConv::SPIR_KERNEL &&
         CGM.shouldUseLLVMABILowering(CC) &&
-        llvm::none_of(FI->arguments(), IsSPIRVOpenCLType))
+        llvm::none_of(FI->arguments(), NeedsClangSPIRVLowering))
       CGM.computeABIInfoUsingLib(*FI);
     else
       computeSPIRKernelABIInfo(CGM, *FI);
