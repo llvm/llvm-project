@@ -1140,7 +1140,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `-Wunreachable-code`, no longer treat the operand of `noexcept` as executed.
 
 - CFG-based warnings no longer destroy temporaries in the unevaluated operand
-  of `sizeof` and `alignof`. A `[[noreturn]]` destructor there hid
+  of `sizeof`, `alignof` and `typeid`. A `[[noreturn]]` destructor there hid
   `-Wreturn-type` warnings.
 
 ### Improvements to Clang's time-trace

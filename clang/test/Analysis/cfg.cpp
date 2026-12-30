@@ -834,6 +834,75 @@ void vlaSizeIsAFullExpression(int n) {
   (void)(UnevalTmp().m(), sizeof(int[UnevalTmp().m() + n]));
 }
 
+namespace std {
+class type_info;
+}
+struct Polymorphic {
+  virtual ~Polymorphic();
+};
+Polymorphic &getPolymorphic(int);
+
+// CHECK-LABEL: void typeidOperandIsUnevaluated()
+// CHECK-NEXT:  [B2 (ENTRY)]
+// CHECK-NEXT:    Succs (1): B1
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B1]
+// WARNINGS-NEXT:    1: UnevalTmp() (CXXConstructExpr, UnevalTmp)
+// ANALYZER-NEXT:    1: UnevalTmp() (CXXConstructExpr, [B1.2], [B1.3], UnevalTmp)
+// CHECK-NEXT:    2: [B1.1] (BindTemporary)
+// CHECK-NEXT:    3: [B1.2]
+// CHECK-NEXT:    4: [B1.3].m
+// CHECK-NEXT:    5: [B1.4]()
+// CHECK-NEXT:    6: typeid(UnevalTmp().m())
+// CHECK-NEXT:    7: ... , [B1.6]
+// CHECK-NEXT:    8: (void)([B1.7]) (CStyleCastExpr, ToVoid, void)
+// CHECK-NEXT:    9: (FullExprCleanup collected 1 MTE: [B1.2])
+// CHECK-NEXT:   10: ~UnevalTmp() (Temporary object destructor)
+// CHECK-NEXT:    Preds (1): B2
+// CHECK-NEXT:    Succs (1): B0
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B0 (EXIT)]
+// CHECK-NEXT:    Preds (1): B1
+void typeidOperandIsUnevaluated() {
+  (void)(UnevalTmp().m(), typeid(UnevalTmp().m()));
+}
+
+// A polymorphic glvalue operand is evaluated.
+// CHECK-LABEL: void typeidOperandIsEvaluated()
+// CHECK-NEXT:  [B2 (ENTRY)]
+// CHECK-NEXT:    Succs (1): B1
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B1]
+// WARNINGS-NEXT:    1: UnevalTmp() (CXXConstructExpr, UnevalTmp)
+// ANALYZER-NEXT:    1: UnevalTmp() (CXXConstructExpr, [B1.2], [B1.3], UnevalTmp)
+// CHECK-NEXT:    2: [B1.1] (BindTemporary)
+// CHECK-NEXT:    3: [B1.2]
+// CHECK-NEXT:    4: [B1.3].m
+// CHECK-NEXT:    5: [B1.4]()
+// CHECK-NEXT:    6: getPolymorphic
+// CHECK-NEXT:    7: [B1.6] (ImplicitCastExpr, FunctionToPointerDecay, Polymorphic &(*)(int))
+// WARNINGS-NEXT:    8: UnevalTmp() (CXXConstructExpr, UnevalTmp)
+// ANALYZER-NEXT:    8: UnevalTmp() (CXXConstructExpr, [B1.9], [B1.10], UnevalTmp)
+// CHECK-NEXT:    9: [B1.8] (BindTemporary)
+// CHECK-NEXT:   10: [B1.9]
+// CHECK-NEXT:   11: [B1.10].m
+// CHECK-NEXT:   12: [B1.11]()
+// CHECK-NEXT:   13: [B1.7]([B1.12])
+// CHECK-NEXT:   14: typeid([B1.13])
+// CHECK-NEXT:   15: ... , [B1.14]
+// CHECK-NEXT:   16: (void)([B1.15]) (CStyleCastExpr, ToVoid, void)
+// CHECK-NEXT:   17: (FullExprCleanup collected 2 MTEs: [B1.2], [B1.9])
+// CHECK-NEXT:   18: ~UnevalTmp() (Temporary object destructor)
+// CHECK-NEXT:   19: ~UnevalTmp() (Temporary object destructor)
+// CHECK-NEXT:    Preds (1): B2
+// CHECK-NEXT:    Succs (1): B0
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B0 (EXIT)]
+// CHECK-NEXT:    Preds (1): B1
+void typeidOperandIsEvaluated() {
+  (void)(UnevalTmp().m(), typeid(getPolymorphic(UnevalTmp().m())));
+}
+
 // CHECK-LABEL: template<> int *PR18472<int>()
 // CHECK: [B2 (ENTRY)]
 // CHECK-NEXT:   Succs (1): B1
