@@ -6,7 +6,7 @@
 
 #include <riscv_vector.h>
 
-// OFP4 (E2M1) <-> uint8 reinterpret (Zvfofp4min)
+// OFP4 (E2M1) <-> uint8 reinterpret (Xsfvfofp4min)
 // CHECK-LABEL: @test_vreinterpret_v_u8mf8_f4e2m1mf8(
 // CHECK-NEXT:  entry:
 // CHECK-NEXT:    ret <vscale x 1 x i8> [[SRC:%.*]]
