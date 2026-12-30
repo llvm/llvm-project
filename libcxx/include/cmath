@@ -320,7 +320,6 @@ constexpr long double lerp(long double a, long double b, long double t) noexcept
 #  include <__type_traits/is_floating_point.h>
 #  include <version>
 
-#  include <__cmath/lerp.h>
 #  include <__cmath/special_functions.h>
 #  include <math.h>
 
@@ -331,6 +330,8 @@ constexpr long double lerp(long double a, long double b, long double t) noexcept
           any C Standard Library, and you are probably using compiler flags that make that \
           not be the case.
 #  endif
+
+#  include <__cmath/lerp.h>
 
 #  if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
 #    pragma GCC system_header
