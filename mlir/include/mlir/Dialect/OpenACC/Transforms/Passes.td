@@ -756,7 +756,11 @@ def ACCOffloadRegistration
     GPU module has the `#acc.offload_packager` handler, the default OpenACC GPU
     module gets it, and is created empty if it does not exist.
   }];
-  let dependentDialects = ["mlir::gpu::GPUDialect", "mlir::LLVM::LLVMDialect"];
+  let dependentDialects = [
+    "mlir::acc::OpenACCDialect",
+    "mlir::gpu::GPUDialect",
+    "mlir::LLVM::LLVMDialect"
+  ];
 }
 
 #endif // MLIR_DIALECT_OPENACC_TRANSFORMS_PASSES
