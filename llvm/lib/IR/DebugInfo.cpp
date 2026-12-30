@@ -420,6 +420,9 @@ void DebugInfoFinder::processSubprogram(DISubprogram *SP) {
   // Not reached through the scope, type, or retained nodes.
   if (DISubprogram *Decl = SP->getDeclaration())
     processSubprogram(Decl);
+
+  for (DIType *ThrownType : SP->getThrownTypes())
+    processType(ThrownType);
 }
 
 void DebugInfoFinder::processVariable(const DILocalVariable *DV) {

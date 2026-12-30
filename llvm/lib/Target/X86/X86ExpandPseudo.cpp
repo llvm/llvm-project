@@ -18,6 +18,7 @@
 #include "X86MachineFunctionInfo.h"
 #include "X86Subtarget.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -1118,6 +1119,7 @@ bool X86ExpandPseudoLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86ExpandPseudoPass::run(MachineFunction &MF,
                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   X86ExpandPseudoImpl Impl;
   bool Changed = Impl.runOnMachineFunction(MF);
   if (!Changed)

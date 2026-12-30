@@ -411,6 +411,47 @@ func.func @warp_propagate_elementwise(%laneid: index, %dest: memref<1024xf32>) {
 
 // -----
 
+// The scalar condition is uniform across lanes and must not be distributed.
+
+// CHECK-PROP-LABEL: func @warp_propagate_select_scalar_cond(
+//       CHECK-PROP:   %[[R:.*]]:3 = gpu.warp_execute_on_lane_0(%{{.*}})[32] -> (i1, vector<1xf32>, vector<1xf32>) {
+//       CHECK-PROP:     %[[COND:.*]] = "test.some_def"() : () -> i1
+//       CHECK-PROP:     %[[A:.*]] = "test.some_def"() : () -> vector<32xf32>
+//       CHECK-PROP:     %[[B:.*]] = "test.some_def"() : () -> vector<32xf32>
+//       CHECK-PROP:     gpu.yield %[[COND]], %[[A]], %[[B]] : i1, vector<32xf32>, vector<32xf32>
+//       CHECK-PROP:   }
+//       CHECK-PROP:   %[[S:.*]] = arith.select %[[R]]#0, %[[R]]#1, %[[R]]#2 : vector<1xf32>
+//       CHECK-PROP:   return %[[S]] : vector<1xf32>
+func.func @warp_propagate_select_scalar_cond(%laneid: index) -> vector<1xf32> {
+  %r = gpu.warp_execute_on_lane_0(%laneid)[32] -> (vector<1xf32>) {
+    %cond = "test.some_def"() : () -> (i1)
+    %a = "test.some_def"() : () -> (vector<32xf32>)
+    %b = "test.some_def"() : () -> (vector<32xf32>)
+    %s = arith.select %cond, %a, %b : vector<32xf32>
+    gpu.yield %s : vector<32xf32>
+  }
+  return %r : vector<1xf32>
+}
+
+// -----
+
+// CHECK-PROP-LABEL: func @warp_propagate_select_vector_cond(
+//       CHECK-PROP:   %[[R:.*]]:3 = gpu.warp_execute_on_lane_0(%{{.*}})[32] -> (vector<1xi1>, vector<1xf32>, vector<1xf32>) {
+//       CHECK-PROP:   %[[S:.*]] = arith.select %[[R]]#0, %[[R]]#1, %[[R]]#2 : vector<1xi1>, vector<1xf32>
+//       CHECK-PROP:   return %[[S]] : vector<1xf32>
+func.func @warp_propagate_select_vector_cond(%laneid: index) -> vector<1xf32> {
+  %r = gpu.warp_execute_on_lane_0(%laneid)[32] -> (vector<1xf32>) {
+    %cond = "test.some_def"() : () -> (vector<32xi1>)
+    %a = "test.some_def"() : () -> (vector<32xf32>)
+    %b = "test.some_def"() : () -> (vector<32xf32>)
+    %s = arith.select %cond, %a, %b : vector<32xi1>, vector<32xf32>
+    gpu.yield %s : vector<32xf32>
+  }
+  return %r : vector<1xf32>
+}
+
+// -----
+
 // CHECK-PROP-LABEL: func @warp_propagate_scalar_arith(
 //       CHECK-PROP:   %[[r:.*]]:2 = gpu.warp_execute_on_lane_0{{.*}} {
 //       CHECK-PROP:     %[[some_def0:.*]] = "test.some_def"

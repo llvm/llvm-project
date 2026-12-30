@@ -81,11 +81,13 @@ bool ARCPassConfig::addInstSelector() {
   return false;
 }
 
-void ARCPassConfig::addPreEmitPass() { addPass(createARCBranchFinalizePass()); }
+void ARCPassConfig::addPreEmitPass() {
+  addPass(createARCBranchFinalizeLegacyPass());
+}
 
 void ARCPassConfig::addPreRegAlloc() {
-    addPass(createARCExpandPseudosPass());
-    addPass(createARCOptAddrMode());
+  addPass(createARCExpandPseudosLegacyPass());
+  addPass(createARCOptAddrModeLegacyPass());
 }
 
 MachineFunctionInfo *ARCTargetMachine::createMachineFunctionInfo(

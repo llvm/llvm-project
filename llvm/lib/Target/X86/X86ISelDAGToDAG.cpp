@@ -604,9 +604,9 @@ namespace {
         return false;
 
       switch (StoreSize) {
-      default: llvm_unreachable("Unsupported store size");
-      case 4:
-      case 8:
+      default:
+        // Only 16/32/64-byte vectors have non-temporal loads. The hint may be
+        // on a load of any type, so treat everything else as a regular load.
         return false;
       case 16:
         return Subtarget->hasSSE41();
@@ -4495,9 +4495,9 @@ bool X86DAGToDAGISel::matchBitExtract(SDNode *Node) {
   insertDAGNode(*CurDAG, SDValue(Node, 0), NBits);
 
   if (Imm) {
-    NBits =
-        CurDAG->getNode(ISD::AND, DL, MVT::i32, NBits,
-                        CurDAG->getConstant(Imm->getZExtValue(), DL, MVT::i32));
+    SDValue Mask = CurDAG->getConstant(Imm->getZExtValue(), DL, MVT::i32);
+    insertDAGNode(*CurDAG, SDValue(Node, 0), Mask);
+    NBits = CurDAG->getNode(ISD::AND, DL, MVT::i32, NBits, Mask);
     insertDAGNode(*CurDAG, SDValue(Node, 0), NBits);
   }
 

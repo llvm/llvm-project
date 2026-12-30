@@ -37,6 +37,10 @@ class XCoreFrameToArgsOffsetEliminationPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createXCoreFrameToArgsOffsetEliminationLegacyPass();
