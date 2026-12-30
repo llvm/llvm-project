@@ -174,3 +174,76 @@ define void @fdiv() {
 
    ret void
 }
+
+define void @fneg() {
+; LA32D-LABEL: 'fneg'
+; LA32D-NEXT:  Cost Model: Found costs of 1 for: %V1F32 = fneg float poison
+; LA32D-NEXT:  Cost Model: Found costs of 2 for: %V2F32 = fneg <2 x float> poison
+; LA32D-NEXT:  Cost Model: Found costs of 4 for: %V4F32 = fneg <4 x float> poison
+; LA32D-NEXT:  Cost Model: Found costs of 8 for: %V8F32 = fneg <8 x float> poison
+; LA32D-NEXT:  Cost Model: Found costs of 1 for: %V1F64 = fneg double poison
+; LA32D-NEXT:  Cost Model: Found costs of 2 for: %V2F64 = fneg <2 x double> poison
+; LA32D-NEXT:  Cost Model: Found costs of 4 for: %V4F64 = fneg <4 x double> poison
+; LA32D-NEXT:  Cost Model: Found costs of 1 for: ret void
+;
+; LSX-LABEL: 'fneg'
+; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1F32 = fneg float poison
+; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2F32 = fneg <2 x float> poison
+; LSX-NEXT:  Cost Model: Found costs of 1 for: %V4F32 = fneg <4 x float> poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V8F32 = fneg <8 x float> poison
+; LSX-NEXT:  Cost Model: Found costs of 1 for: %V1F64 = fneg double poison
+; LSX-NEXT:  Cost Model: Found costs of 1 for: %V2F64 = fneg <2 x double> poison
+; LSX-NEXT:  Cost Model: Found costs of 2 for: %V4F64 = fneg <4 x double> poison
+; LSX-NEXT:  Cost Model: Found costs of 1 for: ret void
+;
+; LASX-LABEL: 'fneg'
+; LASX-NEXT:  Cost Model: Found costs of 1 for: %V1F32 = fneg float poison
+; LASX-NEXT:  Cost Model: Found costs of 1 for: %V2F32 = fneg <2 x float> poison
+; LASX-NEXT:  Cost Model: Found costs of 1 for: %V4F32 = fneg <4 x float> poison
+; LASX-NEXT:  Cost Model: Found costs of 1 for: %V8F32 = fneg <8 x float> poison
+; LASX-NEXT:  Cost Model: Found costs of 1 for: %V1F64 = fneg double poison
+; LASX-NEXT:  Cost Model: Found costs of 1 for: %V2F64 = fneg <2 x double> poison
+; LASX-NEXT:  Cost Model: Found costs of 1 for: %V4F64 = fneg <4 x double> poison
+; LASX-NEXT:  Cost Model: Found costs of 1 for: ret void
+;
+   %V1F32 = fneg float poison
+   %V2F32 = fneg <2 x float> poison
+   %V4F32 = fneg <4 x float> poison
+   %V8F32 = fneg <8 x float> poison
+
+   %V1F64 = fneg double poison
+   %V2F64 = fneg <2 x double> poison
+   %V4F64 = fneg <4 x double> poison
+
+   ret void
+}
+
+define void @frem() {
+; LA32D-LABEL: 'frem'
+; LA32D-NEXT:  Cost Model: Found costs of 10 for: %V1F32 = frem float poison, poison
+; LA32D-NEXT:  Cost Model: Found costs of 44 for: %V4F32 = frem <4 x float> poison, poison
+; LA32D-NEXT:  Cost Model: Found costs of 10 for: %V1F64 = frem double poison, poison
+; LA32D-NEXT:  Cost Model: Found costs of 22 for: %V2F64 = frem <2 x double> poison, poison
+; LA32D-NEXT:  Cost Model: Found costs of 1 for: ret void
+;
+; LSX-LABEL: 'frem'
+; LSX-NEXT:  Cost Model: Found costs of 10 for: %V1F32 = frem float poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 44 for: %V4F32 = frem <4 x float> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 10 for: %V1F64 = frem double poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 22 for: %V2F64 = frem <2 x double> poison, poison
+; LSX-NEXT:  Cost Model: Found costs of 1 for: ret void
+;
+; LASX-LABEL: 'frem'
+; LASX-NEXT:  Cost Model: Found costs of 10 for: %V1F32 = frem float poison, poison
+; LASX-NEXT:  Cost Model: Found costs of 44 for: %V4F32 = frem <4 x float> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of 10 for: %V1F64 = frem double poison, poison
+; LASX-NEXT:  Cost Model: Found costs of 22 for: %V2F64 = frem <2 x double> poison, poison
+; LASX-NEXT:  Cost Model: Found costs of 1 for: ret void
+;
+   %V1F32 = frem float poison, poison
+   %V4F32 = frem <4 x float> poison, poison
+   %V1F64 = frem double poison, poison
+   %V2F64 = frem <2 x double> poison, poison
+
+   ret void
+}

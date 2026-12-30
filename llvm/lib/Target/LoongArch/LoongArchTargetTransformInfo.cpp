@@ -176,6 +176,20 @@ InstructionCost LoongArchTTIImpl::getArithmeticInstrCost(
   std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(Ty);
   int ISD = TLI->InstructionOpcodeToISD(Opcode);
 
+  if (ISD == ISD::FREM) {
+    if (isa<ScalableVectorType>(Ty))
+      return InstructionCost::getInvalid();
+    if (auto *VTy = dyn_cast<FixedVectorType>(Ty)) {
+      InstructionCost ScalarCost =
+          getArithmeticInstrCost(Opcode, VTy->getScalarType(), CostKind,
+                                 Op1Info, Op2Info, Args, CxtI, TLibInfo);
+      SmallVector<Type *> Tys(Args.size(), Ty);
+      return getScalarizationOverhead(VTy, Args, Tys, CostKind) +
+             VTy->getNumElements() * ScalarCost;
+    }
+    return getCallInstrCost(/*Function=*/nullptr, Ty, {Ty, Ty}, CostKind);
+  }
+
   // Multiply by pow2 simplifies to a shift; multiply by -pow2 simplifies to
   // a shift plus negate (for scalars and uniform vectors). On LA32S/LA64,
   // scalar multiply by {3, 5, 9, 17} lowers to a single ALSL instruction.
@@ -361,6 +375,9 @@ InstructionCost LoongArchTTIImpl::getArithmeticInstrCost(
       {ISD::XOR, MVT::v4i32, {1, 1, 1, 1}}, // vxor.v
       {ISD::XOR, MVT::v2i64, {1, 1, 1, 1}}, // vxor.v
 
+      {ISD::FNEG, MVT::v4f32, {1, 1, 1, 1}}, // vbitrevi.w
+      {ISD::FNEG, MVT::v2f64, {1, 1, 1, 1}}, // vbitrevi.d
+
       {ISD::FADD, MVT::v4f32, {1, 3, 1, 1}}, // vfadd.s
       {ISD::FADD, MVT::v2f64, {1, 3, 1, 1}}, // vfadd.d
 
@@ -446,6 +463,9 @@ InstructionCost LoongArchTTIImpl::getArithmeticInstrCost(
       {ISD::XOR, MVT::v8i32, {1, 1, 1, 1}},  // xvxor.v
       {ISD::XOR, MVT::v4i64, {1, 1, 1, 1}},  // xvxor.v
 
+      {ISD::FNEG, MVT::v8f32, {1, 1, 1, 1}}, // xvbitrevi.w
+      {ISD::FNEG, MVT::v4f64, {1, 1, 1, 1}}, // xvbitrevi.d
+
       {ISD::FADD, MVT::v8f32, {1, 3, 1, 1}}, // xvfadd.s
       {ISD::FADD, MVT::v4f64, {1, 3, 1, 1}}, // xvfadd.d
 
@@ -466,6 +486,7 @@ InstructionCost LoongArchTTIImpl::getArithmeticInstrCost(
   }
 
   static const CostKindTblEntry F64CostTable[]{
+      {ISD::FNEG, MVT::f64, {1, 1, 1, 1}},  // fneg.d
       {ISD::FADD, MVT::f64, {1, 3, 1, 1}},  // fadd.d
       {ISD::FSUB, MVT::f64, {1, 3, 1, 1}},  // fsub.d
       {ISD::FMUL, MVT::f64, {2, 5, 1, 1}},  // fmul.d
@@ -479,6 +500,7 @@ InstructionCost LoongArchTTIImpl::getArithmeticInstrCost(
   }
 
   static const CostKindTblEntry F32CostTable[]{
+      {ISD::FNEG, MVT::f32, {1, 1, 1, 1}}, // fneg.s
       {ISD::FADD, MVT::f32, {1, 3, 1, 1}}, // fadd.s
       {ISD::FSUB, MVT::f32, {1, 3, 1, 1}}, // fsub.s
       {ISD::FMUL, MVT::f32, {2, 5, 1, 1}}, // fmul.s
