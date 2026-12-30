@@ -253,7 +253,8 @@ int llvm_ml_main(int Argc, char **Argv, const llvm::ToolContext &) {
   MCOptions.AssemblyLanguage = "masm";
   MCOptions.MCFatalWarnings = InputArgs.hasArg(OPT_fatal_warnings);
   MCOptions.MCSaveTempLabels = InputArgs.hasArg(OPT_save_temp_labels);
-  MCOptions.ShowMCInst = InputArgs.hasArg(OPT_show_inst);
+  MCOptions.ShowMCInst = InputArgs.hasArg(OPT_show_inst) ? ShowMCInstMode::Full
+                                                         : ShowMCInstMode::None;
   MCOptions.AsmVerbose = true;
 
   Triple TheTriple = GetTriple(ProgName, InputArgs);

@@ -202,6 +202,23 @@ std::string mlir::acc::getRecipeName(mlir::acc::RecipeKind kind,
   return recipeName;
 }
 
+std::optional<mlir::acc::FirstprivateRecipeOp>
+mlir::acc::getOrCreateFirstprivateRecipe(
+    mlir::OpBuilder &builder, mlir::Location loc, mlir::ModuleOp module,
+    llvm::StringRef recipeName, mlir::Value var, llvm::StringRef varName,
+    mlir::ValueRange bounds) {
+  if (auto existing =
+          module.lookupSymbol<mlir::acc::FirstprivateRecipeOp>(recipeName))
+    return existing;
+
+  // A recipe is a module-level symbol. The builder may point inside a
+  // function, where it cannot be inserted.
+  mlir::OpBuilder::InsertionGuard guard(builder);
+  builder.setInsertionPointToStart(module.getBody());
+  return mlir::acc::FirstprivateRecipeOp::createAndPopulate(
+      builder, loc, recipeName, var, varName, bounds);
+}
+
 mlir::Value mlir::acc::getBaseEntity(mlir::Value val) {
   if (auto partialEntityAccessOp =
           val.getDefiningOp<PartialEntityAccessOpInterface>()) {
@@ -212,11 +229,9 @@ mlir::Value mlir::acc::getBaseEntity(mlir::Value val) {
   return val;
 }
 
-/// Look up `symbol` in the `gpu.module`s of the enclosing module. A
-/// `gpu.module` is its own symbol table, so `lookupNearestSymbolFrom` from a
-/// user outside of it does not find definitions placed inside.
-static mlir::Operation *lookupSymbolInGPUModules(mlir::Operation *user,
-                                                 mlir::SymbolRefAttr symbol) {
+mlir::Operation *
+mlir::acc::lookupSymbolInGPUModules(mlir::Operation *user,
+                                    mlir::SymbolRefAttr symbol) {
   auto moduleOp = user->getParentOfType<mlir::ModuleOp>();
   if (!moduleOp)
     return nullptr;

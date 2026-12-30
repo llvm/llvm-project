@@ -542,3 +542,29 @@ float16x8_t test_vabsq_f16(float16x8_t a) {
 // LLVM:  ret <8 x half> [[ABS]]
   return vabsq_f16(a);
 }
+
+//===------------------------------------------------------===//
+// 2.1.1.12.1 Pairwise addition
+// https://arm-software.github.io/acle/neon_intrinsics/advsimd.html#pairwise-addition
+//===------------------------------------------------------===//
+// LLVM-LABEL: @test_vpadd_f16(
+// CIR-LABEL: @vpadd_f16(
+float16x4_t test_vpadd_f16(float16x4_t a, float16x4_t b) {
+// CIR: cir.call_llvm_intrinsic "aarch64.neon.faddp" %{{.*}}, %{{.*}} : (!cir.vector<4 x !cir.f16>, !cir.vector<4 x !cir.f16>) -> !cir.vector<4 x !cir.f16>
+
+// LLVM-SAME: <4 x half>{{.*}} [[A:%.*]], <4 x half>{{.*}} [[B:%.*]])
+// LLVM: [[RES:%.*]] = call <4 x half> @llvm.aarch64.neon.faddp.v4f16(<4 x half> {{%.*}}, <4 x half> {{%.*}})
+// LLVM: ret <4 x half> {{%.*}}
+  return vpadd_f16(a, b);
+}
+
+// LLVM-LABEL: @test_vpaddq_f16(
+// CIR-LABEL: @vpaddq_f16(
+float16x8_t test_vpaddq_f16(float16x8_t a, float16x8_t b) {
+// CIR: cir.call_llvm_intrinsic "aarch64.neon.faddp" %{{.*}}, %{{.*}} : (!cir.vector<8 x !cir.f16>, !cir.vector<8 x !cir.f16>) -> !cir.vector<8 x !cir.f16>
+
+// LLVM-SAME: <8 x half>{{.*}} [[A:%.*]], <8 x half>{{.*}} [[B:%.*]])
+// LLVM: [[RES:%.*]] = call <8 x half> @llvm.aarch64.neon.faddp.v8f16(<8 x half> {{%.*}}, <8 x half> {{%.*}})
+// LLVM: ret <8 x half> {{%.*}}
+  return vpaddq_f16(a, b);
+}

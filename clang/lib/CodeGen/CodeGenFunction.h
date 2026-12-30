@@ -5608,13 +5608,15 @@ public:
   /// point operation, expressed as the maximum relative error in ulp.
   void SetFPAccuracy(llvm::Value *Val, float Accuracy);
 
-  /// Set the minimum required accuracy of the given sqrt operation
-  /// based on CodeGenOpts.
-  void SetSqrtFPAccuracy(llvm::Value *Val);
+  /// Apply '#pragma clang fp accuracy' to \p Val. Returns false if it is
+  /// unspecified.
+  bool setPragmaFPAccuracy(llvm::Value *Val, FPOptions FPFeatures);
 
-  /// Set the minimum required accuracy of the given sqrt operation based on
-  /// CodeGenOpts.
-  void SetDivFPAccuracy(llvm::Value *Val);
+  /// Set the accuracy of the given sqrt from the pragma or CodeGenOpts.
+  void SetSqrtFPAccuracy(llvm::Value *Val, FPOptions FPFeatures);
+
+  /// Set the accuracy of the given division from the pragma or CodeGenOpts.
+  void SetDivFPAccuracy(llvm::Value *Val, FPOptions FPFeatures);
 
   /// Set the codegen fast-math flags.
   void SetFastMathFlags(FPOptions FPFeatures);

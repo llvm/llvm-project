@@ -504,6 +504,28 @@ func.func @predicate_region_gang_redundant_setup(%idx: memref<i32>, %table: memr
 
 // -----
 
+// CHECK-LABEL: func @predicate_region_yield
+func.func @predicate_region_yield(%buf: memref<i32>) {
+  acc.compute_region ins(%arg0 = %buf) : (memref<i32>) {
+    %res:2 = acc.predicate_region -> (i32, f32) {
+      %v = memref.load %arg0[] : memref<i32>
+      %c1 = arith.constant 1 : i32
+      %s = arith.addi %v, %c1 : i32
+      memref.store %s, %arg0[] : memref<i32>
+      %f = arith.sitofp %s : i32 to f32
+      acc.yield %s, %f : i32, f32
+    }
+    memref.store %res#0, %arg0[] : memref<i32>
+    acc.yield
+  } <{origin = "acc.parallel"}>
+  return
+}
+// CHECK: %{{.*}}:2 = acc.predicate_region -> (i32, f32) {
+// CHECK:   acc.yield %{{.*}}, %{{.*}} : i32, f32
+// CHECK: }
+
+// -----
+
 // CHECK-LABEL: func @gpu_shared_memory_static
 func.func @gpu_shared_memory_static() {
   %c1024 = arith.constant 1024 : index

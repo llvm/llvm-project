@@ -386,8 +386,14 @@ cir::ReturnOp CIRGenFunction::LexicalScope::emitReturn(mlir::Location loc) {
     // Load the value from the return slot and return it. Like classic
     // codegen's EmitFunctionEpilog, the cir-forward-return-slot pass later
     // returns the stored value directly and drops the slot.
-    auto value = cir::LoadOp::create(
-        builder, loc, fn.getFunctionType().getReturnType(), *cgf.fnRetAlloca);
+    auto value =
+        mlir::isa<cir::CUDADeviceSurfaceType>(
+            fn.getFunctionType().getReturnType())
+            ? builder.createLoad(loc, Address(*cgf.fnRetAlloca,
+                                              cgf.returnValue.getAlignment()))
+            : cir::LoadOp::create(builder, loc,
+                                  fn.getFunctionType().getReturnType(),
+                                  *cgf.fnRetAlloca);
     return cir::ReturnOp::create(builder, loc,
                                  llvm::ArrayRef(value.getResult()));
   }
@@ -546,8 +552,11 @@ void CIRGenFunction::emitFunctionProlog(const FunctionArgList &args,
     // Location of the store to the param storage tracked as beginning of
     // the function body.
     mlir::Location fnBodyBegin = getLoc(bodyBeginLoc);
-    cir::StoreOp store = builder.CIRBaseBuilderTy::createStore(
-        fnBodyBegin, paramVal, addr.getPointer());
+    cir::StoreOp store =
+        mlir::isa<cir::CUDADeviceSurfaceType>(paramVal.getType())
+            ? builder.createStore(fnBodyBegin, paramVal, addr)
+            : builder.CIRBaseBuilderTy::createStore(fnBodyBegin, paramVal,
+                                                    addr.getPointer());
     if (hasScalarEvaluationKind(paramVar->getType()))
       decorateOperationWithTBAA(store,
                                 cgm.getTBAAAccessInfo(paramVar->getType()));

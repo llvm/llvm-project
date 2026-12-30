@@ -1501,7 +1501,7 @@ struct AttributorConfig {
 
 /// Check the debug counter used to limit the number of AAs created. Returns
 /// false if no further AA should be created.
-LLVM_ABI bool shouldCreateAbstractAttribute();
+LLVM_ABI bool shouldCreateAbstractAttribute(LLVMContext &C);
 
 /// The fixpoint analysis framework that orchestrates the attribute deduction.
 ///
@@ -1609,7 +1609,7 @@ struct Attributor {
     if (!shouldInitialize<AAType>(IRP, ShouldUpdateAA))
       return nullptr;
 
-    if (!shouldCreateAbstractAttribute())
+    if (!shouldCreateAbstractAttribute(getModule().getContext()))
       return nullptr;
 
     // No matching attribute found, create one.
@@ -2214,6 +2214,10 @@ public:
   /// what original used was replaced by a new one (or new ones). The visit is
   /// cut short if \p EquivalentUseCB returns false and the function will return
   /// false as well.
+  /// Every use is visited once, unless \p RevisitUses is set. In that case a
+  /// use in an instruction other than a PHI node is visited once for every
+  /// path that leads to it, which \p Pred only needs if what it derives for a
+  /// use depends on the uses visited before it.
   LLVM_ABI bool checkForAllUses(
       function_ref<bool(const Use &, bool &)> Pred,
       const AbstractAttribute &QueryingAA, const Value &V,
@@ -2221,7 +2225,8 @@ public:
       DepClassTy LivenessDepClass = DepClassTy::OPTIONAL,
       bool IgnoreDroppableUses = true,
       function_ref<bool(const Use &OldU, const Use &NewU)> EquivalentUseCB =
-          nullptr);
+          nullptr,
+      bool RevisitUses = false);
 
   /// Emit a remark generically.
   ///
@@ -6080,11 +6085,9 @@ struct AAInvariantLoadPointer : public AbstractAttribute {
 
   /// Return true if the pointer's contents are known to remain invariant.
   virtual bool isKnownInvariant() const = 0;
-  virtual bool isKnownLocallyInvariant() const = 0;
 
   /// Return true if the pointer's contents are assumed to remain invariant.
   virtual bool isAssumedInvariant() const = 0;
-  virtual bool isAssumedLocallyInvariant() const = 0;
 
   StringRef getName() const override { return "AAInvariantLoadPointer"; }
 
