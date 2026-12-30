@@ -1,6 +1,6 @@
 ; RUN: llc -mtriple=amdgpu9.06 -stop-after=amdgpu-remove-incompatible-functions < %s | FileCheck %s
 ; RUN: llc -enable-new-pm -mtriple=amdgpu9.06 -stop-after=amdgpu-remove-incompatible-functions < %s | FileCheck %s
-; RUN: llc -mtriple=amdgpu9.06 < %s
+; RUN: llc -mtriple=amdgpu9.06 -filetype=null < %s
 
 ; Aliases of a removed function are removed with it.
 
