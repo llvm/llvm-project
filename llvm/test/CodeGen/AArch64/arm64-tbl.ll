@@ -1269,22 +1269,22 @@ define <16 x i8> @pr244169_poison(<16 x i8> %a, <16 x i8> %b, <16 x i8> %c, <16 
 ; Indices 32..63 must not select the second table, and adding 32 to
 ; indices 224..255 must not wrap around into the first table.
 ; CHECK-SD-LABEL: .LCPI27_0:
-; CHECK-SD-NEXT:  .byte 0
-; CHECK-SD-NEXT:  .byte 31
-; CHECK-SD-NEXT:  .byte 255
-; CHECK-SD-NEXT:  .byte 255
-; CHECK-SD-NEXT:  .byte 255
-; CHECK-SD-NEXT:  .byte 1
-; CHECK-SD-NEXT:  .byte 15
-; CHECK-SD-NEXT:  .byte 16
-; CHECK-SD-NEXT:  .byte 63
-; CHECK-SD-NEXT:  .byte 32
-; CHECK-SD-NEXT:  .byte 255
-; CHECK-SD-NEXT:  .byte 255
-; CHECK-SD-NEXT:  .byte 255
-; CHECK-SD-NEXT:  .byte 255
-; CHECK-SD-NEXT:  .byte 48
-; CHECK-SD-NEXT:  .byte 47
+; CHECK-SD-NEXT:     .byte   0                               // 0x0
+; CHECK-SD-NEXT:     .byte   31                              // 0x1f
+; CHECK-SD-NEXT:     .byte   255                             // 0xff
+; CHECK-SD-NEXT:     .byte   255                             // 0xff
+; CHECK-SD-NEXT:     .byte   255                             // 0xff
+; CHECK-SD-NEXT:     .byte   1                               // 0x1
+; CHECK-SD-NEXT:     .byte   15                              // 0xf
+; CHECK-SD-NEXT:     .byte   16                              // 0x10
+; CHECK-SD-NEXT:     .byte   63                              // 0x3f
+; CHECK-SD-NEXT:     .byte   32                              // 0x20
+; CHECK-SD-NEXT:     .byte   255                             // 0xff
+; CHECK-SD-NEXT:     .byte   255                             // 0xff
+; CHECK-SD-NEXT:     .byte   255                             // 0xff
+; CHECK-SD-NEXT:     .byte   255                             // 0xff
+; CHECK-SD-NEXT:     .byte   48                              // 0x30
+; CHECK-SD-NEXT:     .byte   47                              // 0x2f
 
 define <16 x i8> @pr244169_out_of_range(<16 x i8> %a, <16 x i8> %b, <16 x i8> %c, <16 x i8> %d) {
 ; CHECK-SD-LABEL: pr244169_out_of_range:
