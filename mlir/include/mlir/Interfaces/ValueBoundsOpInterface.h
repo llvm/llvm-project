@@ -291,6 +291,15 @@ public:
   /// equality could not be determined.
   static FailureOr<bool> areEqual(const Variable &var1, const Variable &var2);
 
+  /// Return "true" for identical `OpFoldResult`s without building a constraint
+  /// set; fall back to comparing the materialized variables otherwise.
+  static FailureOr<bool> areEqual(OpFoldResult ofr1, OpFoldResult ofr2);
+
+  /// Return "true" for identical SSA values; matches `Value` call sites that
+  /// would otherwise be ambiguous between the `Variable` and `OpFoldResult`
+  /// overloads.
+  static FailureOr<bool> areEqual(Value val1, Value val2);
+
   /// Return "true" if the given slices are guaranteed to be overlapping.
   /// Return "false" if the given slices are guaranteed to be non-overlapping.
   /// Return "failure" if unknown.
