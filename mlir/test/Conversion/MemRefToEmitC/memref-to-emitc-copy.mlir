@@ -6,7 +6,6 @@ func.func @copying(%arg0 : memref<9x4x5x7xf32>, %arg1 : memref<9x4x5x7xf32>) {
   return
 }
 
-// CHECK: module {
 // NOCPP:  emitc.include <"string.h">
 // CPP:  emitc.include <"cstring">
 
@@ -35,8 +34,7 @@ func.func @copying_rank0(%arg0 : memref<i32>, %arg1 : memref<i32>) {
   return
 }
 
-// CHECK: module {
-
+// CHECK-NOT: emitc.include
 // CHECK-LABEL:   func.func @copying_rank0(
 // CHECK-SAME:      %[[ARG0:.*]]: memref<i32>,
 // CHECK-SAME:      %[[ARG1:.*]]: memref<i32>) {
@@ -49,3 +47,20 @@ func.func @copying_rank0(%arg0 : memref<i32>, %arg1 : memref<i32>) {
 // CHECK:           emitc.assign %[[VALUE]] : i32 to %[[TARGET_LVALUE]] : <i32>
 // CHECK:           return
 // CHECK:         }
+
+// -----
+
+// A function-local include cannot satisfy a module-level request.
+module @nested_header {
+  func.func @copy(%src: memref<4xi32>, %dst: memref<4xi32>) {
+    emitc.include <"string.h"> {emitc.generated}
+    memref.copy %src, %dst : memref<4xi32> to memref<4xi32>
+    return
+  }
+}
+
+// CHECK-LABEL: module @nested_header {
+// NOCPP-NEXT:    emitc.include <"string.h"> {emitc.generated}
+// CPP-NEXT:      emitc.include <"cstring"> {emitc.generated}
+// CHECK-NEXT:    func.func @copy(
+// CHECK:           emitc.include <"string.h"> {emitc.generated}

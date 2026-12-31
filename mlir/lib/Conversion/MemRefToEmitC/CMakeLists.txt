@@ -17,6 +17,7 @@ add_mlir_conversion_library(MLIRMemRefToEmitC
   PUBLIC
   MLIREmitCCommonConversion
   MLIREmitCDialect
+  MLIREmitCTransforms
   MLIRMemRefDialect
   MLIRTransforms
   )

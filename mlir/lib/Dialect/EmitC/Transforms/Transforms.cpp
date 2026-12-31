@@ -11,10 +11,70 @@
 #include "mlir/IR/IRMapping.h"
 #include "mlir/IR/Location.h"
 #include "mlir/IR/PatternMatch.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLExtras.h"
 
 namespace mlir {
 namespace emitc {
+/// A verbatim op can open a linkage block or a preprocessor conditional.
+/// Only skip standalone, single-line macro directives in the preamble.
+static bool isPreambleDirective(VerbatimOp op) {
+  StringRef line = op.getValue().trim(" \t");
+  if (!op.getFmtArgs().empty() || !line.consume_front("#") ||
+      line.find_first_of("\r\n") != StringRef::npos || line.ends_with("\\"))
+    return false;
+  // A block comment may continue in the next verbatim op.
+  // A "/*" inside a quoted macro value can also end the recognized preamble,
+  // so generated headers may precede that directive.
+  size_t commentStart = line.rfind("/*");
+  if (commentStart != StringRef::npos &&
+      !line.drop_front(commentStart + 2).contains("*/"))
+    return false;
+  line = line.ltrim(" \t");
+  StringRef directive = line.take_front(line.find_first_of(" \t"));
+  return directive == "define" || directive == "undef";
+}
+
+static void addStandardIncludes(OpBuilder &builder, Operation *container,
+                                ArrayRef<StringRef> headers) {
+  OpBuilder::InsertionGuard guard(builder);
+  Block *body = &container->getRegion(0).front();
+  auto it = body->begin();
+  const StringAttr generated = builder.getStringAttr("emitc.generated");
+  llvm::SmallDenseSet<StringRef, 4> existing;
+  for (; it != body->end(); ++it) {
+    if (auto verbatim = dyn_cast<VerbatimOp>(*it);
+        verbatim && isPreambleDirective(verbatim))
+      continue;
+    auto include = dyn_cast<IncludeOp>(*it);
+    if (!include)
+      break;
+    if (include.getIsStandardInclude() &&
+        include->hasDiscardableAttrOfType<UnitAttr>(generated))
+      existing.insert(include.getInclude());
+  }
+  builder.setInsertionPoint(body, it);
+  for (StringRef header : headers) {
+    if (!existing.insert(header).second)
+      continue;
+    auto include = IncludeOp::create(
+        builder, container->getLoc(), builder.getStringAttr(header),
+        /*is_standard_include=*/builder.getUnitAttr());
+    include->setDiscardableAttr(generated, builder.getUnitAttr());
+  }
+}
+
+void addStandardIncludes(ModuleOp module, ArrayRef<StringRef> headers) {
+  OpBuilder builder(module.getContext());
+  addStandardIncludes(builder, module, headers);
+}
+
+void addStandardInclude(OpBuilder &builder, Operation *user, StringRef header) {
+  // Module-level includes are emitted for every selected file. Keep a
+  // dependency originating inside an emitc.file local to that output.
+  if (Operation *container = user->getParentOfType<ModuleOp, FileOp>())
+    addStandardIncludes(builder, container, {header});
+}
 
 ExpressionOp createExpression(Operation *op, OpBuilder &builder) {
   assert(isa<emitc::CExpressionInterface>(op) && "Expected a C expression");

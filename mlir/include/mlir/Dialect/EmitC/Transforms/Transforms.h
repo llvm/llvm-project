@@ -17,6 +17,12 @@
 
 namespace mlir {
 namespace emitc {
+/// Append missing standard headers to the module preamble. Reuse matching
+/// includes marked `emitc.generated` and preserve user-authored includes.
+void addStandardIncludes(ModuleOp module, ArrayRef<StringRef> headers);
+/// Request a header for a generated operation in a module-scoped rewrite.
+/// Insert into the preamble of the nearest module or emitc.file.
+void addStandardInclude(OpBuilder &builder, Operation *user, StringRef header);
 
 //===----------------------------------------------------------------------===//
 // Expression transforms

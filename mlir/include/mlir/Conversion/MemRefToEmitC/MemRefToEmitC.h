@@ -22,8 +22,12 @@ class DialectRegistry;
 class RewritePatternSet;
 class TypeConverter;
 
+/// Populate patterns that lower MemRef operations to EmitC. A caller running on
+/// a module can enable insertion of the required standard headers.
 void populateMemRefToEmitCConversionPatterns(RewritePatternSet &patterns,
-                                             const TypeConverter &converter);
+                                             const TypeConverter &converter,
+                                             bool lowerToCpp = false,
+                                             bool insertHeaders = false);
 
 void registerConvertMemRefToEmitCInterface(DialectRegistry &registry);
 } // namespace mlir
