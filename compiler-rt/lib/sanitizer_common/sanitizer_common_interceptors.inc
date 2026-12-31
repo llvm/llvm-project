@@ -83,47 +83,48 @@
 #define fts_open __fts_open60
 #define fts_read __fts_read60
 #define fts_set __fts_set60
-#define getitimer __getitimer50
-#define getmntinfo __getmntinfo90
-#define getpwent __getpwent50
-#define getpwnam __getpwnam50
-#define getpwnam_r __getpwnam_r50
-#define getpwuid __getpwuid50
-#define getpwuid_r __getpwuid_r50
-#define getutent __getutent50
-#define getutxent __getutxent50
-#define getutxid __getutxid50
-#define getutxline __getutxline50
-#define getvfsstat __getvfsstat90
-#define pututxline __pututxline50
-#define glob __glob30
-#define gmtime __gmtime50
-#define gmtime_r __gmtime_r50
-#define localtime __locatime50
-#define localtime_r __localtime_r50
-#define mktime __mktime50
-#define lstat __lstat50
-#define opendir __opendir30
-#define readdir __readdir30
-#define readdir_r __readdir_r30
-#define scandir __scandir30
-#define setitimer __setitimer50
-#define setlocale __setlocale50
-#define shmctl __shmctl50
-#define sigaltstack __sigaltstack14
-#define sigemptyset __sigemptyset14
-#define sigfillset __sigfillset14
-#define sigpending __sigpending14
-#define sigprocmask __sigprocmask14
-#define sigtimedwait __sigtimedwait50
-#define stat __stat50
-#define statvfs __statvfs90
-#define statvfs1 __statvfs190
-#define time __time50
-#define times __times13
-#define unvis __unvis50
-#define wait3 __wait350
-#define wait4 __wait450
+#  define getrusage __getrusage50
+#  define getitimer __getitimer50
+#  define getmntinfo __getmntinfo90
+#  define getpwent __getpwent50
+#  define getpwnam __getpwnam50
+#  define getpwnam_r __getpwnam_r50
+#  define getpwuid __getpwuid50
+#  define getpwuid_r __getpwuid_r50
+#  define getutent __getutent50
+#  define getutxent __getutxent50
+#  define getutxid __getutxid50
+#  define getutxline __getutxline50
+#  define getvfsstat __getvfsstat90
+#  define pututxline __pututxline50
+#  define glob __glob30
+#  define gmtime __gmtime50
+#  define gmtime_r __gmtime_r50
+#  define localtime __locatime50
+#  define localtime_r __localtime_r50
+#  define mktime __mktime50
+#  define lstat __lstat50
+#  define opendir __opendir30
+#  define readdir __readdir30
+#  define readdir_r __readdir_r30
+#  define scandir __scandir30
+#  define setitimer __setitimer50
+#  define setlocale __setlocale50
+#  define shmctl __shmctl50
+#  define sigaltstack __sigaltstack14
+#  define sigemptyset __sigemptyset14
+#  define sigfillset __sigfillset14
+#  define sigpending __sigpending14
+#  define sigprocmask __sigprocmask14
+#  define sigtimedwait __sigtimedwait50
+#  define stat __stat50
+#  define statvfs __statvfs90
+#  define statvfs1 __statvfs190
+#  define time __time50
+#  define times __times13
+#  define unvis __unvis50
+#  define wait3 __wait350
+#  define wait4 __wait450
 extern const unsigned short *_ctype_tab_;
 extern const short *_toupper_tab_;
 extern const short *_tolower_tab_;
@@ -2519,6 +2520,20 @@ INTERCEPTOR(int, setitimer, int which, const void *new_value, void *old_value) {
 #define INIT_GETITIMER
 #endif
 
+#if SANITIZER_INTERCEPT_GETRUSAGE
+INTERCEPTOR(int, getrusage, int who, void* usage) {
+  void* ctx;
+  COMMON_INTERCEPTOR_ENTER(ctx, getrusage, who, usage);
+  int res = REAL(getrusage)(who, usage);
+  if (!res && usage)
+    COMMON_INTERCEPTOR_WRITE_RANGE(ctx, usage, struct_rusage_sz);
+  return res;
+}
+#  define INIT_GETRUSAGE COMMON_INTERCEPT_FUNCTION(getrusage);
+#else
+#  define INIT_GETRUSAGE
+#endif
+
 #if SANITIZER_INTERCEPT_TIMESPEC_GET
 INTERCEPTOR(int, timespec_get, struct __sanitizer_timespec *ts, int base) {
   void *ctx;
@@ -3077,6 +3092,24 @@ INTERCEPTOR(int, getsockname, int sock_fd, void *addr, unsigned *addrlen) {
 #define INIT_GETSOCKNAME COMMON_INTERCEPT_FUNCTION(getsockname);
 #else
 #define INIT_GETSOCKNAME
+#endif
+
+#if SANITIZER_INTERCEPT_GETHOSTNAME
+INTERCEPTOR(int, gethostname, char* name, SIZE_T len) {
+  void* ctx;
+  COMMON_INTERCEPTOR_ENTER(ctx, gethostname, name, len);
+  int res = REAL(gethostname)(name, len);
+  if (!res || (res == -1 && errno == errno_ENAMETOOLONG)) {
+    SIZE_T real_len = internal_strnlen(name, len);
+    if (real_len < len)
+      ++real_len;
+    COMMON_INTERCEPTOR_WRITE_RANGE(ctx, name, real_len);
+  }
+  return res;
+}
+#  define INIT_GETHOSTNAME COMMON_INTERCEPT_FUNCTION(gethostname);
+#else
+#  define INIT_GETHOSTNAME
 #endif
 
 #if SANITIZER_INTERCEPT_GETHOSTBYNAME || SANITIZER_INTERCEPT_GETHOSTBYNAME_R
@@ -10845,6 +10878,7 @@ static void InitializeCommonInterceptors() {
   INIT_CLOCK_GETCPUCLOCKID;
   INIT_TIMER_CREATE;
   INIT_GETITIMER;
+  INIT_GETRUSAGE;
   INIT_TIME;
   INIT_TIMESPEC_GET;
   INIT_GLOB;
@@ -10859,6 +10893,7 @@ static void InitializeCommonInterceptors() {
   INIT_GETADDRINFO;
   INIT_GETNAMEINFO;
   INIT_GETSOCKNAME;
+  INIT_GETHOSTNAME;
   INIT_GETHOSTBYNAME;
   INIT_GETHOSTBYNAME2;
   INIT_GETHOSTBYNAME_R;

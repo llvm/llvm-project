@@ -13,10 +13,10 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include <errno.h>
+
 #include "sanitizer_errno_codes.h"
 #include "sanitizer_internal_defs.h"
-
-#include <errno.h>
 
 namespace __sanitizer {
 
@@ -24,6 +24,14 @@ COMPILER_CHECK(errno_ENOMEM == ENOMEM);
 COMPILER_CHECK(errno_EBUSY == EBUSY);
 COMPILER_CHECK(errno_EINVAL == EINVAL);
 COMPILER_CHECK(errno_ERANGE == ERANGE);
+
+// ENAMETOOLONG is not present on every platform, and its value differs
+// between platforms where it is defined.
+#if defined(ENAMETOOLONG)
+extern const int errno_ENAMETOOLONG = ENAMETOOLONG;
+#else
+extern const int errno_ENAMETOOLONG = -1;
+#endif
 
 // EOWNERDEAD is not present in some older platforms.
 #if defined(EOWNERDEAD)
