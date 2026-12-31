@@ -361,6 +361,13 @@ defm VcmpxExecWARHazard : AMDGPUSubtargetFeature<"vcmpx-exec-war-hazard",
   /*GenPredicate=*/0
 >;
 
+defm MemoryAtomicFaddF32Bug : AMDGPUSubtargetFeature<"memory-atomic-fadd-f32-bug",
+  "No-return f32 atomic fadd on global, buffer or flat memory may add wrong "
+  "data or use a wrong address when it is issued while an earlier one, outside "
+  "its run of back-to-back atomics, is still outstanding",
+  /*GenPredicate=*/0
+>;
+
 defm LdsBranchVmemWARHazard : AMDGPUSubtargetFeature<"lds-branch-vmem-war-hazard",
   "Switching between LDS and VMEM-tex not waiting VM_VSRC=0",
   /*GenPredicate=*/0
@@ -2588,6 +2595,7 @@ def FeatureISAVersion12 : FeatureSet<
    FeatureMaxHardClauseLength32,
    Feature1536VGPRs,
    FeatureMemoryAtomicFAddF32DenormalSupport,
+   FeatureMemoryAtomicFaddF32Bug,
    FeatureBVHDualAndBVH8Insts,
    FeatureWaitsBeforeSystemScopeStores,
    FeatureD16Writes32BitVgpr,
