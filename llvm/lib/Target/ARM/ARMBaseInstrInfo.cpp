@@ -6546,9 +6546,12 @@ void ARMBaseInstrInfo::emitStackProbe(MachineBasicBlock &MBB,
   }
 
   // LDR LoadReg, [SP]
+  // Thumb1 can only load into a low register.
+  bool IsThumb1 = MF.getInfo<ARMFunctionInfo>()->isThumb1OnlyFunction();
   unsigned Opc = ARM::LDRi12;
   if (IsThumb)
-    Opc = LoadReg.isPhysical() && ARM::tGPRRegClass.contains(LoadReg)
+    Opc = IsThumb1 ||
+                  (LoadReg.isPhysical() && ARM::tGPRRegClass.contains(LoadReg))
               ? ARM::tLDRspi
               : ARM::t2LDRi12;
   BuildMI(MBB, MBBI, DL, get(Opc))
@@ -6571,6 +6574,7 @@ ARMBaseInstrInfo::probedStackAlloc(MachineBasicBlock::iterator MBBI,
   MachineFunction &MF = *MBB.getParent();
   const ARMSubtarget &STI = MF.getSubtarget<ARMSubtarget>();
   bool IsThumb = MF.getInfo<ARMFunctionInfo>()->isThumbFunction();
+  bool IsThumb1 = MF.getInfo<ARMFunctionInfo>()->isThumb1OnlyFunction();
   int ProbeSize = STI.getTargetLowering()->getStackProbeSize(MF);
   DebugLoc DL = MBB.findDebugLoc(MBBI);
 
@@ -6587,7 +6591,15 @@ ARMBaseInstrInfo::probedStackAlloc(MachineBasicBlock::iterator MBBI,
   // LoopTest:
   //   SUB SP, SP, #ProbeSize
   MachineBasicBlock::iterator LoopTestEnd = LoopTestMBB->end();
-  if (IsThumb)
+  if (IsThumb1) {
+    // Thumb1 subtracts at most 508 from SP in an instruction. Using only
+    // these avoids the need for a register.
+    for (int Bytes = ProbeSize; Bytes > 0; Bytes -= 508)
+      BuildMI(*LoopTestMBB, LoopTestEnd, DL, get(ARM::tSUBspi), ARM::SP)
+          .addReg(ARM::SP)
+          .addImm(std::min(Bytes, 508) / 4)
+          .add(predOps(ARMCC::AL));
+  } else if (IsThumb)
     emitT2RegPlusImmediate(*LoopTestMBB, LoopTestEnd, DL, ARM::SP, ARM::SP,
                            -ProbeSize, ARMCC::AL, Register(), *this);
   else
@@ -6595,8 +6607,15 @@ ARMBaseInstrInfo::probedStackAlloc(MachineBasicBlock::iterator MBBI,
                             -ProbeSize, ARMCC::AL, Register(), *this);
 
   //   CMP SP, TargetReg
-  BuildMI(*LoopTestMBB, LoopTestMBB->end(), DL,
-          get(IsThumb ? ARM::t2CMPrr : ARM::CMPrr))
+  unsigned CmpOpc = ARM::CMPrr, BccOpc = ARM::Bcc;
+  if (IsThumb1) {
+    CmpOpc = ARM::tCMPhir;
+    BccOpc = ARM::tBcc;
+  } else if (IsThumb) {
+    CmpOpc = ARM::t2CMPrr;
+    BccOpc = ARM::t2Bcc;
+  }
+  BuildMI(*LoopTestMBB, LoopTestMBB->end(), DL, get(CmpOpc))
       .addReg(ARM::SP)
       .addReg(TargetReg)
       .add(predOps(ARMCC::AL));
@@ -6604,8 +6623,7 @@ ARMBaseInstrInfo::probedStackAlloc(MachineBasicBlock::iterator MBBI,
   //   BLS LoopExit
   // The comparison is unsigned, because the stack can be in the upper half of
   // the address space.
-  BuildMI(*LoopTestMBB, LoopTestMBB->end(), DL,
-          get(IsThumb ? ARM::t2Bcc : ARM::Bcc))
+  BuildMI(*LoopTestMBB, LoopTestMBB->end(), DL, get(BccOpc))
       .addMBB(ExitMBB)
       .addImm(ARMCC::LS)
       .addReg(ARM::CPSR, RegState::Kill);
@@ -6617,7 +6635,8 @@ ARMBaseInstrInfo::probedStackAlloc(MachineBasicBlock::iterator MBBI,
 
   //   B LoopTest
   if (IsThumb)
-    BuildMI(*LoopBodyMBB, LoopBodyMBB->end(), DL, get(ARM::t2B))
+    BuildMI(*LoopBodyMBB, LoopBodyMBB->end(), DL,
+            get(IsThumb1 ? ARM::tB : ARM::t2B))
         .addMBB(LoopTestMBB)
         .add(predOps(ARMCC::AL));
   else
@@ -6637,7 +6656,8 @@ ARMBaseInstrInfo::probedStackAlloc(MachineBasicBlock::iterator MBBI,
         .add(condCodeOp());
 
   //   LDR ScratchReg, [SP]
-  // SP may not have moved, so the memory at SP may be in use.
+  // SP may not have moved, so the memory at SP may be in use. Without
+  // ScratchReg, the caller knows that it has moved, and the probe is a store.
   emitStackProbe(*ExitMBB, ExitMBB->end(), DL, ScratchReg);
 
   ExitMBB->splice(ExitMBB->end(), &MBB, std::next(MBBI), MBB.end());

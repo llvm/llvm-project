@@ -419,8 +419,7 @@ Makes programs 10x faster by doing Special New Thing.
   than Armv8, where it is undefined. This is required by the Arm semihosting
   specification v2.0 and supported in GNU binutils since v2.33.
 * Functions with the attribute `"probe-stack"="inline-asm"` now probe the stack
-  inline as they allocate it, in ARM and Thumb2 code. This is what
-  `-fstack-clash-protection` uses.
+  inline as they allocate it. This is what `-fstack-clash-protection` uses.
 
 ### Changes to the AVR Backend
 

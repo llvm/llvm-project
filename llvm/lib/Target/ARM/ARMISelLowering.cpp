@@ -11634,7 +11634,9 @@ ARMTargetLowering::EmitDynamicProbedAlloc(MachineInstr &MI,
   const ARMBaseInstrInfo &TII = *Subtarget->getInstrInfo();
   MachineRegisterInfo &MRI = MBB->getParent()->getRegInfo();
   Register TargetReg = MI.getOperand(0).getReg();
-  Register ScratchReg = MRI.createVirtualRegister(&ARM::rGPRRegClass);
+  // Thumb1 can only load from the stack into a low register.
+  Register ScratchReg = MRI.createVirtualRegister(
+      Subtarget->isThumb1Only() ? &ARM::tGPRRegClass : &ARM::rGPRRegClass);
   MachineBasicBlock::iterator NextInst =
       TII.probedStackAlloc(MI.getIterator(), TargetReg, ScratchReg);
 
@@ -22166,9 +22168,8 @@ bool ARMTargetLowering::useLoadStackGuardNode(const Module &M) const {
 }
 
 bool ARMTargetLowering::hasInlineStackProbe(const MachineFunction &MF) const {
-  // Windows probes the stack with calls to __chkstk, and Thumb1 has no inline
-  // stack probes yet.
-  if (Subtarget->isTargetWindows() || Subtarget->isThumb1Only())
+  // Windows probes the stack with calls to __chkstk.
+  if (Subtarget->isTargetWindows())
     return false;
 
   return MF.getFunction().getFnAttribute("probe-stack").getValueAsString() ==
@@ -22178,6 +22179,13 @@ bool ARMTargetLowering::hasInlineStackProbe(const MachineFunction &MF) const {
 unsigned ARMTargetLowering::getStackProbeSize(const MachineFunction &MF) const {
   // A stack guard is at least one page, and no page is smaller than this.
   const unsigned MinProbeSize = 4096;
+
+  // Thumb1 decrements SP by the probe size with instructions that subtract at
+  // most 508, to do it without a register. A larger size is not worth more of
+  // them: probing more often than the guard requires is always correct.
+  if (Subtarget->isThumb1Only())
+    return MinProbeSize;
+
   unsigned ProbeSize = MF.getFunction().getFnAttributeAsParsedInteger(
       "stack-probe-size", MinProbeSize);
 

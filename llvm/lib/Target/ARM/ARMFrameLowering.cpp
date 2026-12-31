@@ -162,16 +162,6 @@
 
 using namespace llvm;
 
-// With inline stack probing, the maximum number of bytes above SP that may be
-// left unprobed at a call. It is what GCC assumes on the targets where it
-// supports -fstack-clash-protection (STACK_CLASH_CALLER_GUARD), and what LLVM
-// uses for AArch64 and RISC-V.
-static const unsigned StackProbeMaxUnprobedStack = 1024;
-
-// With inline stack probing, the maximum number of probes of a fixed size
-// allocation that are emitted without a loop.
-static const unsigned StackProbeMaxLoopUnroll = 4;
-
 static MachineBasicBlock::iterator
 skipAlignedDPRCS2Spills(MachineBasicBlock::iterator MI,
                         unsigned NumAlignedDPRCS2Regs);
@@ -797,6 +787,16 @@ struct StackAdjustingInsts {
 
 } // end anonymous namespace
 
+bool ARMFrameLowering::needsProbedSP(const MachineFunction &MF,
+                                     unsigned Unprobed) const {
+  const MachineFrameInfo &MFI = MF.getFrameInfo();
+  if (!Unprobed)
+    return false;
+  if (MFI.hasVarSizedObjects() || !hasReservedCallFrame(MF))
+    return true;
+  return MFI.hasCalls() && Unprobed > ARM::StackProbeMaxUnprobedStack;
+}
+
 /// Find a register that the prologue in \p MBB can clobber for a stack probing
 /// loop, once it has pushed the callee-saved registers.
 static Register findProbeScratchRegister(const MachineBasicBlock &MBB) {
@@ -821,28 +821,12 @@ static Register findProbeScratchRegister(const MachineBasicBlock &MBB) {
   return Register();
 }
 
-/// Decrement SP by \p NumBytes for a function whose stack is probed inline, so
-/// that SP is never more than \p ProbeSize bytes below an address that has
-/// been probed. \p Unprobed is the number of bytes above SP that may not have
-/// been probed; it is updated, and the caller decides whether the new SP is
-/// probed. If \p ScratchReg is valid, a long run of probes is emitted as
-/// PROBED_STACKALLOC, that inlineStackProbe expands to a loop. The probes are
-/// stores: SP has just been decremented, so the memory at SP is new.
-static void emitProbedSPUpdate(bool isARM, MachineBasicBlock &MBB,
-                               MachineBasicBlock::iterator &MBBI,
-                               const DebugLoc &dl, const ARMBaseInstrInfo &TII,
-                               unsigned NumBytes, unsigned ProbeSize,
-                               unsigned &Unprobed, Register ScratchReg,
-                               unsigned MIFlags,
-                               StackAdjustingInsts *CFAOffsets = nullptr,
-                               bool BeforeFPSet = false) {
+void ARM::emitProbedSPUpdate(unsigned NumBytes, unsigned ProbeSize,
+                             unsigned &Unprobed,
+                             function_ref<void(unsigned)> Allocate,
+                             function_ref<void()> Probe,
+                             function_ref<void(unsigned)> AllocateInLoop) {
   assert(Unprobed < ProbeSize && "SP is too far from the last probe");
-
-  auto Allocate = [&](unsigned Bytes) {
-    emitSPUpdate(isARM, MBB, MBBI, dl, TII, -Bytes, MIFlags);
-    if (CFAOffsets)
-      CFAOffsets->addInst(std::prev(MBBI), Bytes, BeforeFPSet);
-  };
 
   if (Unprobed + NumBytes <= ProbeSize) {
     Allocate(NumBytes);
@@ -853,29 +837,55 @@ static void emitProbedSPUpdate(bool isARM, MachineBasicBlock &MBB,
   // Allocate what can be without a probe, given what is unprobed already.
   if (Unprobed) {
     Allocate(ProbeSize - Unprobed);
-    TII.emitStackProbe(MBB, MBBI, dl);
+    Probe();
     NumBytes -= ProbeSize - Unprobed;
   }
 
   unsigned NumProbes = NumBytes / ProbeSize;
-  if (NumProbes <= StackProbeMaxLoopUnroll || !ScratchReg) {
+  if (NumProbes <= StackProbeMaxLoopUnroll || !AllocateInLoop) {
     for (unsigned I = 0; I != NumProbes; ++I) {
       Allocate(ProbeSize);
-      TII.emitStackProbe(MBB, MBBI, dl);
+      Probe();
     }
   } else {
-    MachineInstr *MI =
-        BuildMI(MBB, MBBI, dl, TII.get(ARM::PROBED_STACKALLOC), ScratchReg)
-            .addImm(NumProbes * ProbeSize)
-            .addImm(0)
-            .setMIFlags(MIFlags);
-    if (CFAOffsets)
-      CFAOffsets->addInst(MI, NumProbes * ProbeSize, BeforeFPSet);
+    AllocateInLoop(NumProbes * ProbeSize);
   }
 
   Unprobed = NumBytes % ProbeSize;
   if (Unprobed)
     Allocate(Unprobed);
+}
+
+/// Decrement SP by \p NumBytes with ARM::emitProbedSPUpdate, in ARM or Thumb2
+/// code. If \p ScratchReg is valid, a long run of probes is emitted as
+/// PROBED_STACKALLOC, that inlineStackProbe expands to a loop.
+static void emitProbedSPUpdate(bool isARM, MachineBasicBlock &MBB,
+                               MachineBasicBlock::iterator &MBBI,
+                               const DebugLoc &dl, const ARMBaseInstrInfo &TII,
+                               unsigned NumBytes, unsigned ProbeSize,
+                               unsigned &Unprobed, Register ScratchReg,
+                               unsigned MIFlags,
+                               StackAdjustingInsts *CFAOffsets = nullptr,
+                               bool BeforeFPSet = false) {
+  auto Allocate = [&](unsigned Bytes) {
+    emitSPUpdate(isARM, MBB, MBBI, dl, TII, -Bytes, MIFlags);
+    if (CFAOffsets)
+      CFAOffsets->addInst(std::prev(MBBI), Bytes, BeforeFPSet);
+  };
+  auto Probe = [&]() { TII.emitStackProbe(MBB, MBBI, dl); };
+  auto AllocateInLoop = [&](unsigned Bytes) {
+    MachineInstr *MI =
+        BuildMI(MBB, MBBI, dl, TII.get(ARM::PROBED_STACKALLOC), ScratchReg)
+            .addImm(Bytes)
+            .addImm(0)
+            .setMIFlags(MIFlags);
+    if (CFAOffsets)
+      CFAOffsets->addInst(MI, Bytes, BeforeFPSet);
+  };
+  function_ref<void(unsigned)> Loop = nullptr;
+  if (ScratchReg)
+    Loop = AllocateInLoop;
+  ARM::emitProbedSPUpdate(NumBytes, ProbeSize, Unprobed, Allocate, Probe, Loop);
 }
 
 /// Emit an instruction sequence that will align the address in
@@ -1028,24 +1038,17 @@ void ARMFrameLowering::emitPrologue(MachineFunction &MF,
   const ARMTargetLowering &TLI = *STI.getTargetLowering();
   bool NeedsProbing = TLI.hasInlineStackProbe(MF);
   unsigned ProbeSize = NeedsProbing ? TLI.getStackProbeSize(MF) : 0;
-  auto NeedsProbedSP = [&](unsigned Unprobed) {
-    if (!Unprobed)
-      return false;
-    if (MFI.hasVarSizedObjects() || !hasReservedCallFrame(MF))
-      return true;
-    return MFI.hasCalls() && Unprobed > StackProbeMaxUnprobedStack;
-  };
 
   if (!AFI->hasStackFrame() &&
       (!STI.isTargetWindows() || !WindowsRequiresStackProbe(MF, NumBytes))) {
     if (NumBytes != 0 && NeedsProbing) {
       // Nothing has been pushed: the caller may have left bytes unprobed.
-      unsigned Unprobed = StackProbeMaxUnprobedStack;
+      unsigned Unprobed = ARM::StackProbeMaxUnprobedStack;
       emitProbedSPUpdate(isARM, MBB, MBBI, dl, TII, NumBytes, ProbeSize,
                          Unprobed, findProbeScratchRegister(MBB),
                          MachineInstr::FrameSetup, &DefCFAOffsetCandidates,
                          /*BeforeFPSet=*/true);
-      if (NeedsProbedSP(Unprobed))
+      if (needsProbedSP(MF, Unprobed))
         TII.emitStackProbe(MBB, MBBI, dl);
     } else if (NumBytes != 0) {
       emitSPUpdate(isARM, MBB, MBBI, dl, TII, -NumBytes,
@@ -1314,7 +1317,7 @@ void ARMFrameLowering::emitPrologue(MachineFunction &MF,
   if (NeedsProbing && !GPRCS1Size && !GPRCS2Size && !FPStatusSize &&
       !DPRCS1Size && !DPRCS2Size && !GPRCS3Size)
     Unprobed =
-        ArgRegsSaveSize + (FPCXTSaveSize ? 0 : StackProbeMaxUnprobedStack);
+        ArgRegsSaveSize + (FPCXTSaveSize ? 0 : ARM::StackProbeMaxUnprobedStack);
 
   // A store can only probe SP if the memory at SP is new. It is not if nothing
   // is allocated after the pushes, or since the entry of the function.
@@ -1536,7 +1539,7 @@ void ARMFrameLowering::emitPrologue(MachineFunction &MF,
     if (NeedsProbing) {
       // The probing loop leaves SP probed.
       Unprobed = ProbeRealignment ? 0 : Unprobed + MaxPadding;
-      if (NeedsProbedSP(Unprobed)) {
+      if (needsProbedSP(MF, Unprobed)) {
         TII.emitStackProbe(MBB, MBBI, dl, ARM::R4);
         Unprobed = 0;
       }
@@ -1548,7 +1551,7 @@ void ARMFrameLowering::emitPrologue(MachineFunction &MF,
   // If the memory at SP is not new, nothing has been allocated since the entry
   // of the function: SP is left as it is, and the call frames take what the
   // caller may have left unprobed into account.
-  if (NeedsProbing && HasNewStackAtSP && NeedsProbedSP(Unprobed))
+  if (NeedsProbing && HasNewStackAtSP && needsProbedSP(MF, Unprobed))
     TII.emitStackProbe(MBB, MBBI, dl);
 
   // If we need a base pointer, set it up here. It's whatever the value
@@ -2556,6 +2559,11 @@ static unsigned EstimateFunctionSizeInBytes(const MachineFunction &MF,
   unsigned PrologueSize = 2 + 4 * SavedHighRegs + 6 + 12 + 2;
   if (RegInfo->hasStackRealignment(MF))
     PrologueSize += 8;
+  // + inline stack probes (48: a stack update in several steps with a probe
+  //   after each, or with a loop; and 32 more for a second loop where the
+  //   stack is realigned).
+  if (STI.getTargetLowering()->hasInlineStackProbe(MF))
+    PrologueSize += RegInfo->hasStackRealignment(MF) ? 80 : 48;
   FnSize += PrologueSize;
 
   // Size of a large epilogue:
@@ -3628,16 +3636,16 @@ MachineBasicBlock::iterator ARMFrameLowering::eliminateCallFramePseudoInstr(
         // function that has no frame: SP is where it was on entry.
         unsigned Unprobed = MFI.hasVarSizedObjects() || MFI.getStackSize()
                                 ? 0
-                                : StackProbeMaxUnprobedStack;
+                                : ARM::StackProbeMaxUnprobedStack;
         if (Pred == ARMCC::AL && TLI.hasInlineStackProbe(MF) &&
-            Unprobed + Amount > StackProbeMaxUnprobedStack) {
+            Unprobed + Amount > ARM::StackProbeMaxUnprobedStack) {
           // A call frame is probed if it leaves more unprobed than is allowed
           // at the call. The probes are not in a loop, because the block
           // cannot be split here.
           emitProbedSPUpdate(isARM, MBB, I, dl, TII, Amount,
                              TLI.getStackProbeSize(MF), Unprobed, Register(),
                              MachineInstr::NoFlags);
-          if (Unprobed > StackProbeMaxUnprobedStack)
+          if (Unprobed > ARM::StackProbeMaxUnprobedStack)
             TII.emitStackProbe(MBB, I, dl);
         } else {
           emitSPUpdate(isARM, MBB, I, dl, TII, -Amount, MachineInstr::NoFlags,
@@ -3674,6 +3682,41 @@ static void inlineStackProbeLoop(MachineInstr &MI, const ARMBaseInstrInfo &TII,
   // The instructions of the loop are not marked as frame setup, because the
   // EHABI unwind opcodes cannot be derived from them: EHABI_PAD records the
   // allocation.
+
+  const ARMSubtarget &STI = MF.getSubtarget<ARMSubtarget>();
+  if (STI.isThumb1Only()) {
+    // Thumb1 cannot subtract a large constant from SP into another register.
+    //   LDR TargetReg, =-Size
+    //   ADD TargetReg, SP
+    if (STI.genExecuteOnly())
+      BuildMI(MBB, MBBI, DL,
+              TII.get(STI.useMovt() ? ARM::t2MOVi32imm : ARM::tMOVi32imm),
+              TargetReg)
+          .addImm(-(int)Size);
+    else
+      STI.getRegisterInfo()->emitLoadConstPool(MBB, MBBI, DL, TargetReg, 0,
+                                               -(int)Size);
+    BuildMI(MBB, MBBI, DL, TII.get(ARM::tADDhirr), TargetReg)
+        .addReg(TargetReg, RegState::Kill)
+        .addReg(ARM::SP)
+        .add(predOps(ARMCC::AL));
+
+    // SP changes in the loop, so the CFA is based on TargetReg in the meantime.
+    MachineBasicBlock::iterator AfterMI = std::next(MBBI);
+    if (CFAOffset) {
+      CFIInstBuilder(MBB, MBBI, MachineInstr::FrameSetup)
+          .buildDefCFA(TargetReg, CFAOffset);
+      CFIInstBuilder(MBB, AfterMI, MachineInstr::FrameSetup)
+          .buildDefCFARegister(ARM::SP);
+    }
+    BuildMI(MBB, AfterMI, DL, TII.get(ARM::EHABI_PAD)).addImm(Size);
+
+    // The loop is the one of an allocation whose size is not known. The new SP
+    // is probed with a store, which does not clobber TargetReg: the allocation
+    // is not empty, so the memory at the new SP is new.
+    TII.probedStackAlloc(MBBI, TargetReg, Register());
+    return;
+  }
 
   // SUB TargetReg, SP, #Size
   emitRegPlusImmediate(isARM, MBB, MBBI, DL, TII, TargetReg, ARM::SP, -Size);

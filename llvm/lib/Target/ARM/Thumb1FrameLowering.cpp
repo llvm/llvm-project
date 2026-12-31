@@ -132,7 +132,30 @@ eliminateCallFramePseudoInstr(MachineFunction &MF, MachineBasicBlock &MBB,
       // Replace the pseudo instruction with a new instruction...
       unsigned Opc = Old.getOpcode();
       if (Opc == ARM::ADJCALLSTACKDOWN || Opc == ARM::tADJCALLSTACKDOWN) {
-        emitCallSPUpdate(MBB, I, TII, dl, *RegInfo, -Amount);
+        const ARMTargetLowering &TLI = *STI.getTargetLowering();
+        const MachineFrameInfo &MFI = MF.getFrameInfo();
+        // With inline stack probing, the prologue and the dynamic allocations
+        // leave SP probed if call frames are not reserved. The exception is a
+        // function that has no frame: SP is where it was on entry.
+        unsigned Unprobed = MFI.hasVarSizedObjects() || MFI.getStackSize()
+                                ? 0
+                                : ARM::StackProbeMaxUnprobedStack;
+        if (TLI.hasInlineStackProbe(MF) &&
+            Unprobed + Amount > ARM::StackProbeMaxUnprobedStack) {
+          // A call frame is probed if it leaves more unprobed than is allowed
+          // at the call. The probes are not in a loop, because the block
+          // cannot be split here.
+          auto Allocate = [&](unsigned Bytes) {
+            emitCallSPUpdate(MBB, I, TII, dl, *RegInfo, -Bytes);
+          };
+          auto Probe = [&]() { TII.emitStackProbe(MBB, I, dl); };
+          ARM::emitProbedSPUpdate(Amount, TLI.getStackProbeSize(MF), Unprobed,
+                                  Allocate, Probe);
+          if (Unprobed > ARM::StackProbeMaxUnprobedStack)
+            Probe();
+        } else {
+          emitCallSPUpdate(MBB, I, TII, dl, *RegInfo, -Amount);
+        }
       } else {
         assert(Opc == ARM::ADJCALLSTACKUP || Opc == ARM::tADJCALLSTACKUP);
         emitCallSPUpdate(MBB, I, TII, dl, *RegInfo, Amount);
@@ -178,6 +201,40 @@ void Thumb1FrameLowering::emitPrologue(MachineFunction &MF,
   int FramePtrSpillFI = 0;
   CFIInstBuilder CFIBuilder(MBB, MBBI, MachineInstr::FrameSetup);
 
+  // With inline stack probing, SP is decremented in steps of at most the probe
+  // size, with a probe after each: see ARMFrameLowering::emitPrologue. A long
+  // run of probes is a loop if there is a register for it, which
+  // inlineStackProbe expands from PROBED_STACKALLOC.
+  const ARMTargetLowering &TLI = *STI.getTargetLowering();
+  bool NeedsProbing = TLI.hasInlineStackProbe(MF);
+  unsigned ProbeSize = NeedsProbing ? TLI.getStackProbeSize(MF) : 0;
+  auto EmitProbedSPUpdate = [&](unsigned NumBytes, unsigned &Unprobed,
+                                Register ScratchReg, bool EmitCFI) {
+    auto Allocate = [&](unsigned Bytes) {
+      emitPrologueEpilogueSPUpdate(MBB, MBBI, TII, dl, *RegInfo, -Bytes,
+                                   ScratchReg, MachineInstr::FrameSetup);
+      if (EmitCFI) {
+        CFAOffset += Bytes;
+        CFIBuilder.buildDefCFAOffset(CFAOffset);
+      }
+    };
+    auto Probe = [&]() { TII.emitStackProbe(MBB, MBBI, dl); };
+    auto AllocateInLoop = [&](unsigned Bytes) {
+      if (EmitCFI)
+        CFAOffset += Bytes;
+      BuildMI(MBB, MBBI, dl, TII.get(ARM::PROBED_STACKALLOC), ScratchReg)
+          .addImm(Bytes)
+          .addImm(EmitCFI ? CFAOffset : 0)
+          .setMIFlags(MachineInstr::FrameSetup);
+    };
+    function_ref<void(unsigned)> Loop = nullptr;
+    if (ScratchReg)
+      Loop = AllocateInLoop;
+    CFIBuilder.setInsertPoint(MBBI);
+    ARM::emitProbedSPUpdate(NumBytes, ProbeSize, Unprobed, Allocate, Probe,
+                            Loop);
+  };
+
   if (ArgRegsSaveSize) {
     emitPrologueEpilogueSPUpdate(MBB, MBBI, TII, dl, *RegInfo, -ArgRegsSaveSize,
                                  Register(), MachineInstr::FrameSetup);
@@ -186,7 +243,15 @@ void Thumb1FrameLowering::emitPrologue(MachineFunction &MF,
   }
 
   if (!AFI->hasStackFrame()) {
-    if (NumBytes - ArgRegsSaveSize != 0) {
+    if (NeedsProbing) {
+      // Nothing has been pushed: the caller may have left bytes unprobed.
+      unsigned Unprobed = ArgRegsSaveSize + ARM::StackProbeMaxUnprobedStack;
+      if (NumBytes - ArgRegsSaveSize != 0)
+        EmitProbedSPUpdate(NumBytes - ArgRegsSaveSize, Unprobed, Register(),
+                           /*EmitCFI=*/true);
+      if (NumBytes != 0 && needsProbedSP(MF, Unprobed))
+        TII.emitStackProbe(MBB, MBBI, dl);
+    } else if (NumBytes - ArgRegsSaveSize != 0) {
       emitPrologueEpilogueSPUpdate(MBB, MBBI, TII, dl, *RegInfo,
                                    -(NumBytes - ArgRegsSaveSize), Register(),
                                    MachineInstr::FrameSetup);
@@ -298,6 +363,17 @@ void Thumb1FrameLowering::emitPrologue(MachineFunction &MF,
   AFI->setDPRCalleeSavedArea1Offset(DPRCSOffset);
   NumBytes = DPRCSOffset;
 
+  // With inline stack probing, the number of bytes above SP that may not have
+  // been probed. A push probes the new SP. If nothing has been pushed, the
+  // caller may have left bytes unprobed.
+  unsigned Unprobed = 0;
+  if (NeedsProbing && !FRSize && !GPRCS1Size && !GPRCS2Size)
+    Unprobed = ArgRegsSaveSize + ARM::StackProbeMaxUnprobedStack;
+
+  // A store can only probe SP if the memory at SP is new. It is not if nothing
+  // is allocated after the pushes, or since the entry of the function.
+  bool HasNewStackAtSP = ArgRegsSaveSize || NumBytes;
+
   int FramePtrOffsetInBlock = 0;
   unsigned adjustedGPRCS1Size = GPRCS1Size;
   if (GPRCS1Size > 0 && GPRCS2Size == 0 &&
@@ -402,11 +478,16 @@ void Thumb1FrameLowering::emitPrologue(MachineFunction &MF,
         break;
       }
     }
-    emitPrologueEpilogueSPUpdate(MBB, MBBI, TII, dl, *RegInfo, -NumBytes,
-                                 ScratchRegister, MachineInstr::FrameSetup);
-    if (!HasFP) {
-      CFAOffset += NumBytes;
-      CFIBuilder.buildDefCFAOffset(CFAOffset);
+    if (NeedsProbing) {
+      EmitProbedSPUpdate(NumBytes, Unprobed, ScratchRegister,
+                         /*EmitCFI=*/!HasFP);
+    } else {
+      emitPrologueEpilogueSPUpdate(MBB, MBBI, TII, dl, *RegInfo, -NumBytes,
+                                   ScratchRegister, MachineInstr::FrameSetup);
+      if (!HasFP) {
+        CFAOffset += NumBytes;
+        CFIBuilder.buildDefCFAOffset(CFAOffset);
+      }
     }
   }
 
@@ -420,6 +501,19 @@ void Thumb1FrameLowering::emitPrologue(MachineFunction &MF,
 
   if (RegInfo->hasStackRealignment(MF)) {
     const unsigned NrBitsToZero = Log2(MFI.getMaxAlign());
+
+    // With inline stack probing, realigning may move SP too far from the last
+    // probe. Probe SP first in this case. If realigning alone may move SP by
+    // more than the probe size, SP reaches its new value with a probing loop.
+    // The probes are loads into R4: realigning may not move SP, so the memory
+    // at SP may be in use.
+    unsigned MaxPadding = MFI.getMaxAlign().value() - getStackAlign().value();
+    bool ProbeRealignment = NeedsProbing && MaxPadding > ProbeSize;
+    if (NeedsProbing && Unprobed &&
+        (ProbeRealignment || Unprobed + MaxPadding > ProbeSize)) {
+      TII.emitStackProbe(MBB, MBBI, dl, ARM::R4);
+      Unprobed = 0;
+    }
     // Emit the following sequence, using R4 as a temporary, since we cannot use
     // SP as a source or destination register for the shifts:
     // mov  r4, sp
@@ -442,12 +536,31 @@ void Thumb1FrameLowering::emitPrologue(MachineFunction &MF,
       .addImm(NrBitsToZero)
       .add(predOps(ARMCC::AL));
 
-    BuildMI(MBB, MBBI, dl, TII.get(ARM::tMOVr), ARM::SP)
-      .addReg(ARM::R4, RegState::Kill)
-      .add(predOps(ARMCC::AL));
+    if (ProbeRealignment)
+      BuildMI(MBB, MBBI, dl, TII.get(ARM::PROBED_STACKALLOC_VAR))
+          .addReg(ARM::R4, RegState::Kill);
+    else
+      BuildMI(MBB, MBBI, dl, TII.get(ARM::tMOVr), ARM::SP)
+          .addReg(ARM::R4, RegState::Kill)
+          .add(predOps(ARMCC::AL));
+
+    if (NeedsProbing) {
+      // The probing loop leaves SP probed.
+      Unprobed = ProbeRealignment ? 0 : Unprobed + MaxPadding;
+      if (needsProbedSP(MF, Unprobed)) {
+        TII.emitStackProbe(MBB, MBBI, dl, ARM::R4);
+        Unprobed = 0;
+      }
+    }
 
     AFI->setShouldRestoreSPFromFP(true);
   }
+
+  // If the memory at SP is not new, nothing has been allocated since the entry
+  // of the function: SP is left as it is, and the call frames take what the
+  // caller may have left unprobed into account.
+  if (NeedsProbing && HasNewStackAtSP && needsProbedSP(MF, Unprobed))
+    TII.emitStackProbe(MBB, MBBI, dl);
 
   // If we need a base pointer, set it up here. It's whatever the value
   // of the stack pointer is at this point. Any variable size objects

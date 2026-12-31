@@ -549,8 +549,10 @@ public:
 
   /// Emit after \p MBBI a loop that decrements SP to \p TargetReg, with a probe
   /// each time it has moved by the probe size, and a probe of the new SP, which
-  /// is a load into \p ScratchReg. The instructions that follow \p MBBI are
-  /// moved to a new block. Returns the first instruction after the loop.
+  /// is a load into \p ScratchReg. If \p ScratchReg is not valid, it is a
+  /// store, which is only correct if SP is above \p TargetReg. The instructions
+  /// that follow \p MBBI are moved to a new block. Returns the first
+  /// instruction after the loop.
   MachineBasicBlock::iterator probedStackAlloc(MachineBasicBlock::iterator MBBI,
                                                Register TargetReg,
                                                Register ScratchReg) const;
