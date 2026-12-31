@@ -25,6 +25,19 @@ Value mlir::getAPFloatSemanticsValue(OpBuilder &b, Location loc,
                                    b.getIntegerAttr(b.getI32Type(), sem));
 }
 
+Value mlir::zextToI64(OpBuilder &b, Location loc, Value value) {
+  if (value.getType().isInteger(64))
+    return value;
+  return arith::ExtUIOp::create(b, loc, b.getI64Type(), value);
+}
+
+Value mlir::truncFromI64(OpBuilder &b, Location loc, IntegerType type,
+                         Value value) {
+  if (type.getWidth() == 64)
+    return value;
+  return arith::TruncIOp::create(b, loc, type, value);
+}
+
 Value mlir::forEachScalarValue(
     mlir::RewriterBase &rewriter, Location loc, Value operand1, Value operand2,
     Type resultType, llvm::function_ref<Value(Value, Value, Type)> fn) {

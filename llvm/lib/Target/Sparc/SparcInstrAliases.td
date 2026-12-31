@@ -234,10 +234,10 @@ multiclass int_cond_alias<string cond, int condVal> {
 
   // t<cond> %icc, imm => t<cond> %icc, G0 + imm
   def : InstAlias<!strconcat(!strconcat("t", cond), " %icc, $imm"),
-                  (TICCri G0, trapnum:$imm, condVal)>,
+                  (TICCri G0, utrapnum:$imm, condVal)>,
                   Requires<[HasV9]>;
   def : InstAlias<!strconcat(!strconcat("t", cond), " %ncc, $imm"),
-                  (TICCri G0, trapnum:$imm, condVal)>,
+                  (TICCri G0, utrapnum:$imm, condVal)>,
                   Requires<[HasV9, Is32Bit]>;
 
   // t<cond> %icc, rs1 + imm
@@ -250,10 +250,10 @@ multiclass int_cond_alias<string cond, int condVal> {
 
   // t<cond> %xcc, imm => t<cond> %xcc, G0 + imm
   def : InstAlias<!strconcat(!strconcat("t", cond), " %xcc, $imm"),
-                  (TXCCri G0, trapnum:$imm, condVal)>,
+                  (TXCCri G0, utrapnum:$imm, condVal)>,
                   Requires<[HasV9]>;
   def : InstAlias<!strconcat(!strconcat("t", cond), " %ncc, $imm"),
-                  (TXCCri G0, trapnum:$imm, condVal)>,
+                  (TXCCri G0, utrapnum:$imm, condVal)>,
                   Requires<[HasV9, Is64Bit]>;
 
   // t<cond> %xcc, rs1 + imm
@@ -266,7 +266,7 @@ multiclass int_cond_alias<string cond, int condVal> {
 
   // t<cond> imm => t<cond> G0 + imm
   def : InstAlias<!strconcat(!strconcat("t", cond), " $imm"),
-                  (TRAPri G0, trapnum:$imm, condVal)>;
+                  (TRAPri G0, utrapnum:$imm, condVal)>;
 
   // t<cond> rs1 + imm => t<cond> rs1 + imm
   def : InstAlias<!strconcat(!strconcat("t", cond), " $rs1 + $imm"),
@@ -707,8 +707,8 @@ def : InstAlias<"pwr $simm13, %psr", (PWRPSRri G0, simm13Op:$simm13), 0>;
 // wrpr  imm, %rd -> wrpr  %g0, imm, %rd
 // Nonstandard GNU extensions.
 let Predicates = [HasV9] in {
-  def : InstAlias<"wrpr $rs1, $rd", (WRPRrr PRRegs:$rd, IntRegs:$rs1, G0), 0>;
-  def : InstAlias<"wrpr $simm13, $rd", (WRPRri PRRegs:$rd, G0, simm13Op:$simm13), 0>;
+  def : InstAlias<"wrpr $rs1, $rd", (WRPRrr PRRegs:$rd, IntRegs:$rs1, G0), 1>;
+  def : InstAlias<"wrpr $simm13, $rd", (WRPRri PRRegs:$rd, G0, simm13Op:$simm13), 1>;
 }
 
 // flush -> flush %g0
@@ -757,6 +757,14 @@ def : MnemonicAlias<"subc", "subx">, Requires<[HasV9]>;
 def : MnemonicAlias<"subccc", "subxcc">, Requires<[HasV9]>;
 
 def : MnemonicAlias<"lzd", "lzcnt">;
+
+// Other names for the VIS 3 unsigned partitioned compares.
+def : MnemonicAlias<"fucmple8", "fpcmpule8">;
+def : MnemonicAlias<"fucmpne8", "fpcmpune8">;
+def : MnemonicAlias<"fpcmpne8", "fpcmpune8">;
+def : MnemonicAlias<"fucmpgt8", "fpcmpugt8">;
+def : MnemonicAlias<"fucmpeq8", "fpcmpueq8">;
+def : MnemonicAlias<"fpcmpeq8", "fpcmpueq8">;
 
 // Solaris Natural Instructions extension
 // We match GCC's coverage of the extension; everything except setn & setnhi.
@@ -810,3 +818,16 @@ let Predicates = [HasOSA2011] in {
   def : InstAlias<"pause $rs2", (WRASRrr ASR27, G0, IntRegs:$rs2), 1>;
   def : InstAlias<"pause $simm13", (WRASRri ASR27, G0, simm13Op:$simm13), 1>;
 } // Predicates = [HasOSA2011]
+
+// As in GNU as, the SPARClet multiply and accumulate instructions also take
+// the immediate first.
+let Predicates = [HasSPARClet] in {
+  def : InstAlias<"umacd $simm13, $rs1, $rd",
+                  (UMACDri IntRegs:$rd, IntRegs:$rs1, simm13Op:$simm13), 0>;
+  def : InstAlias<"smacd $simm13, $rs1, $rd",
+                  (SMACDri IntRegs:$rd, IntRegs:$rs1, simm13Op:$simm13), 0>;
+  def : InstAlias<"umuld $simm13, $rs1, $rd",
+                  (UMULDri IntRegs:$rd, IntRegs:$rs1, simm13Op:$simm13), 0>;
+  def : InstAlias<"smuld $simm13, $rs1, $rd",
+                  (SMULDri IntRegs:$rd, IntRegs:$rs1, simm13Op:$simm13), 0>;
+}

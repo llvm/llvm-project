@@ -7689,7 +7689,8 @@ void Sema::AddFunctionCandidates(const UnresolvedSetImpl &Fns,
     FunctionDecl *FD =
         FunTmpl ? FunTmpl->getTemplatedDecl() : cast<FunctionDecl>(D);
 
-    if (isa<CXXMethodDecl>(FD) && !cast<CXXMethodDecl>(FD)->isStatic()) {
+    if (isa<CXXMethodDecl>(FD) && !cast<CXXMethodDecl>(FD)->isStatic() &&
+        !isa<CXXConstructorDecl>(FD)) {
       QualType ObjectType;
       Expr::Classification ObjectClassification;
       if (Args.size() > 0) {
@@ -7719,14 +7720,15 @@ void Sema::AddFunctionCandidates(const UnresolvedSetImpl &Fns,
                            SuppressUserConversions, PartialOverloading);
       }
     } else {
-      // This branch handles both standalone functions and static methods.
+      // This branch handles standalone functions, static methods, and
+      // constructors.
 
-      // Slice the first argument (which is the base) when we access
-      // static method as non-static.
       if (Args.size() > 0 &&
-          (!Args[0] || (FirstArgumentIsBase && isa<CXXMethodDecl>(FD) &&
-                        !isa<CXXConstructorDecl>(FD)))) {
-        assert(cast<CXXMethodDecl>(FD)->isStatic());
+          (!Args[0] || (FirstArgumentIsBase && isa<CXXMethodDecl>(FD)))) {
+        // Slice the first argument, which is either the base when we access a
+        // static method as non-static, or the implicit `this` of a constructor.
+        assert(cast<CXXMethodDecl>(FD)->isStatic() ||
+               isa<CXXConstructorDecl>(FD));
         FunctionArgs = Args.slice(1);
       }
       if (FunTmpl) {
@@ -9491,6 +9493,92 @@ class BuiltinOperatorOverloadBuilder {
     S.AddBuiltinCandidate(LandR, Args, CandidateSet);
   }
 
+  /// Return the promoted arithmetic types in ArithmeticTypes[First, Last) to
+  /// consider for \p Arg, narrowed to a single type when \p Arg has an exact
+  /// match or a unique integral promotion. Every other type in the slice then
+  /// has strictly worse conversion rank, so pairs using it cannot win overload
+  /// resolution or tie a candidate that beats the kept pair (only ambiguity
+  /// notes omit the dominated built-in candidates).
+  ArrayRef<CanQualType> getPromotedCandidateTypes(Expr *Arg, unsigned First,
+                                                  unsigned Last) {
+    assert(First >= FirstPromotedArithmeticType && First <= Last &&
+           Last <= LastPromotedArithmeticType &&
+           "expected a slice of promoted arithmetic types");
+    ArrayRef<CanQualType> Range =
+        ArrayRef(ArithmeticTypes).slice(First, Last - First);
+    QualType ArgTy = Arg->getType();
+    if (ArgTy->isRecordType() || isa<InitListExpr>(Arg) ||
+        Arg->refersToBitField() || Arg->getSourceBitField())
+      return Range;
+
+    CanQualType ArgCan = S.Context.getCanonicalType(ArgTy).getUnqualifiedType();
+    if (const CanQualType *It = llvm::find(Range, ArgCan); It != Range.end())
+      return ArrayRef(*It);
+
+    // Otherwise, narrow to the unique integral promotion, if any.
+    if (S.Context.isPromotableIntegerType(ArgCan) &&
+        !ArgTy->isIncompleteType()) {
+      CanQualType Prom =
+          S.Context.getCanonicalType(S.Context.getPromotedIntegerType(ArgCan))
+              .getUnqualifiedType();
+      const CanQualType *It = llvm::find(Range, Prom);
+      // Confirm IsIntegralPromotion agrees (e.g. char32_t on 16-bit int targets
+      // or _BitInt-backed enums).
+      if (It != Range.end() && S.IsIntegralPromotion(Arg, ArgCan, *It))
+        return ArrayRef(*It);
+    }
+    return Range;
+  }
+
+  /// Add binary built-in candidates for non-dominated (L, R) pairs in
+  /// ArithmeticTypes[First, Last).
+  void addBinaryArithmeticOverloads(unsigned First, unsigned Last) {
+    assert(Args.size() == 2 && "expected binary operator arguments");
+    ArrayRef<CanQualType> LeftTypes =
+        getPromotedCandidateTypes(Args[0], First, Last);
+    ArrayRef<CanQualType> RightTypes =
+        getPromotedCandidateTypes(Args[1], First, Last);
+    for (QualType Left : LeftTypes)
+      for (QualType Right : RightTypes)
+        AddCandidate(Left, Right);
+  }
+
+  /// Add assignment built-in candidates for (VQ L&, R) pairs with L in
+  /// ArithmeticTypes[LeftFirst, LeftLast) and non-dominated R in
+  /// ArithmeticTypes[RightFirst, RightLast).
+  void addAssignmentArithmeticOverloadsImpl(unsigned LeftFirst,
+                                            unsigned LeftLast,
+                                            unsigned RightFirst,
+                                            unsigned RightLast,
+                                            bool IsEqualOp) {
+    assert(Args.size() == 2 && "expected binary operator arguments");
+    // A non-const lvalue reference to an arithmetic type cannot bind to an
+    // enumeration, or to a record when '=' suppresses user-defined conversions
+    // ([over.match.oper]p4).
+    QualType Arg0Ty = Args[0]->getType();
+    if (Arg0Ty->isEnumeralType() || (IsEqualOp && Arg0Ty->isRecordType()))
+      return;
+
+    ArrayRef<CanQualType> LeftTypes =
+        ArrayRef(ArithmeticTypes).slice(LeftFirst, LeftLast - LeftFirst);
+    ArrayRef<CanQualType> RightTypes =
+        getPromotedCandidateTypes(Args[1], RightFirst, RightLast);
+    for (QualType Left : LeftTypes) {
+      QualType LeftBaseTy =
+          AdjustAddressSpaceForBuiltinOperandType(S, Left, Args[0]);
+      for (QualType Right : RightTypes) {
+        forAllQualifierCombinations(
+            VisibleTypeConversionsQuals, [&](QualifiersAndAtomic Quals) {
+              QualType ParamTypes[2] = {
+                  makeQualifiedLValueReferenceType(LeftBaseTy, Quals, S),
+                  Right};
+              S.AddBuiltinCandidate(ParamTypes, Args, CandidateSet,
+                                    /*IsAssignmentOperator=*/IsEqualOp);
+            });
+      }
+    }
+  }
+
 public:
   BuiltinOperatorOverloadBuilder(
       Sema &S, ArrayRef<Expr *> Args,
@@ -9860,15 +9948,8 @@ public:
     if (!ArithmeticCandidatesMayBeViable)
       return;
 
-    for (unsigned Left = FirstPromotedArithmeticType;
-         Left < LastPromotedArithmeticType; ++Left) {
-      for (unsigned Right = FirstPromotedArithmeticType;
-           Right < LastPromotedArithmeticType; ++Right) {
-        QualType LandR[2] = { ArithmeticTypes[Left],
-                              ArithmeticTypes[Right] };
-        S.AddBuiltinCandidate(LandR, Args, CandidateSet);
-      }
-    }
+    addBinaryArithmeticOverloads(FirstPromotedArithmeticType,
+                                 LastPromotedArithmeticType);
 
     // Extension: Add the binary operators ==, !=, <, <=, >=, >, *, /, and the
     // conditional operator for vector types.
@@ -9953,15 +10034,8 @@ public:
     if (!ArithmeticCandidatesMayBeViable)
       return;
 
-    for (unsigned Left = FirstPromotedIntegralType;
-         Left < LastPromotedIntegralType; ++Left) {
-      for (unsigned Right = FirstPromotedIntegralType;
-           Right < LastPromotedIntegralType; ++Right) {
-        QualType LandR[2] = { ArithmeticTypes[Left],
-                              ArithmeticTypes[Right] };
-        S.AddBuiltinCandidate(LandR, Args, CandidateSet);
-      }
-    }
+    addBinaryArithmeticOverloads(FirstPromotedIntegralType,
+                                 LastPromotedIntegralType);
   }
 
   // C++ [over.built]p20:
@@ -10118,23 +10192,9 @@ public:
     if (!ArithmeticCandidatesMayBeViable)
       return;
 
-    for (unsigned Left = 0; Left < NumArithmeticTypes; ++Left) {
-      for (unsigned Right = FirstPromotedArithmeticType;
-           Right < LastPromotedArithmeticType; ++Right) {
-        QualType ParamTypes[2];
-        ParamTypes[1] = ArithmeticTypes[Right];
-        auto LeftBaseTy = AdjustAddressSpaceForBuiltinOperandType(
-            S, ArithmeticTypes[Left], Args[0]);
-
-        forAllQualifierCombinations(
-            VisibleTypeConversionsQuals, [&](QualifiersAndAtomic Quals) {
-              ParamTypes[0] =
-                  makeQualifiedLValueReferenceType(LeftBaseTy, Quals, S);
-              S.AddBuiltinCandidate(ParamTypes, Args, CandidateSet,
-                                    /*IsAssignmentOperator=*/isEqualOp);
-            });
-      }
-    }
+    addAssignmentArithmeticOverloadsImpl(0, NumArithmeticTypes,
+                                         FirstPromotedArithmeticType,
+                                         LastPromotedArithmeticType, isEqualOp);
 
     // Extension: Add the binary operators =, +=, -=, *=, /= for vector types.
     for (QualType Vec1Ty : CandidateTypes[0].vector_types())
@@ -10172,22 +10232,9 @@ public:
     if (!ArithmeticCandidatesMayBeViable)
       return;
 
-    for (unsigned Left = FirstIntegralType; Left < LastIntegralType; ++Left) {
-      for (unsigned Right = FirstPromotedIntegralType;
-           Right < LastPromotedIntegralType; ++Right) {
-        QualType ParamTypes[2];
-        ParamTypes[1] = ArithmeticTypes[Right];
-        auto LeftBaseTy = AdjustAddressSpaceForBuiltinOperandType(
-            S, ArithmeticTypes[Left], Args[0]);
-
-        forAllQualifierCombinations(
-            VisibleTypeConversionsQuals, [&](QualifiersAndAtomic Quals) {
-              ParamTypes[0] =
-                  makeQualifiedLValueReferenceType(LeftBaseTy, Quals, S);
-              S.AddBuiltinCandidate(ParamTypes, Args, CandidateSet);
-            });
-      }
-    }
+    addAssignmentArithmeticOverloadsImpl(
+        FirstIntegralType, LastIntegralType, FirstPromotedIntegralType,
+        LastPromotedIntegralType, /*IsEqualOp=*/false);
   }
 
   // C++ [over.operator]p23:
@@ -11794,7 +11841,7 @@ void Sema::NoteOverloadCandidate(const NamedDecl *Found, const FunctionDecl *Fn,
       ClassifyOverloadCandidate(*this, Found, Fn, RewriteKind, FnDesc);
   PartialDiagnostic PD = PDiag(diag::note_ovl_candidate)
                          << (unsigned)KSPair.first << (unsigned)KSPair.second
-                         << Fn << FnDesc;
+                         << Fn << std::move(FnDesc);
 
   HandleFunctionTypeMismatch(PD, Fn->getType(), DestType);
   Diag(Fn->getLocation(), PD);
@@ -12243,7 +12290,7 @@ static void DiagnoseArityMismatch(Sema &S, NamedDecl *Found, Decl *D,
   else
     S.Diag(Fn->getLocation(), diag::note_ovl_candidate_arity)
         << (unsigned)FnKindPair.first << (unsigned)FnKindPair.second
-        << Description << mode << modeCount << NumFormalArgs
+        << std::move(Description) << mode << modeCount << NumFormalArgs
         << HasExplicitObjectParam << Fn->getParametersSourceRange();
 
   MaybeEmitInheritedConstructorNote(S, Found);
@@ -12272,6 +12319,16 @@ static void DiagnoseBadDeduction(Sema &S, NamedDecl *Found, Decl *Templated,
                                  unsigned NumArgs, bool TakingCandidateAddress,
                                  TemplateSpecCandidateSetKind CandidateSetKind =
                                      TemplateSpecCandidateSetKind::Normal) {
+  // Every diagnostic emitted here is a SFINAE_Suppress note. When inside a
+  // SFINAE context whose notes will be discarded, avoid formatting them.
+  if (S.IsLastErrorImmediate) {
+    if (Sema::SFINAETrap *Trap = S.getSFINAEContext()) {
+      TemplateDeductionInfo *Info = Trap->getDeductionInfo();
+      if (!Info || Info->hasSFINAEDiagnostic())
+        return;
+    }
+  }
+
   TemplateParameter Param = DeductionFailure.getTemplateParameter();
   NamedDecl *ParamD = dyn_cast_if_present<TemplateTypeParmDecl *>(Param);
   if (!ParamD)
@@ -12454,9 +12511,12 @@ static void DiagnoseBadDeduction(Sema &S, NamedDecl *Found, Decl *Templated,
     // We found a specific requirement that disabled the enable_if.
     if (PDiag && PDiag->second.getDiagID() ==
         diag::err_typename_nested_not_found_requirement) {
+      assert(PDiag->second.getArgKind(0) == DiagnosticsEngine::ak_expr);
       S.Diag(Templated->getLocation(),
              diag::note_ovl_candidate_disabled_by_requirement)
-        << PDiag->second.getStringArg(0) << TemplateArgString;
+          << reinterpret_cast<const Expr *>(
+                 static_cast<uintptr_t>(PDiag->second.getRawArg(0)))
+          << TemplateArgString;
       return;
     }
 
@@ -12764,7 +12824,8 @@ static void NoteFunctionCandidate(Sema &S, OverloadCandidate *Cand,
                                     Cand->getRewriteKind(), FnDesc);
 
       S.Diag(Fn->getLocation(), diag::note_ovl_candidate_deleted)
-          << (unsigned)FnKindPair.first << (unsigned)FnKindPair.second << FnDesc
+          << (unsigned)FnKindPair.first << (unsigned)FnKindPair.second
+          << std::move(FnDesc)
           << (Fn->isDeleted()
                   ? (Fn->getCanonicalDecl()->isDeletedAsWritten() ? 1 : 2)
                   : 0);
@@ -12940,7 +13001,7 @@ static void NoteBuiltinOperatorCandidate(Sema &S, StringRef Opc,
     TypeStr += ", ";
     TypeStr += Cand->BuiltinParamTypes[1].getAsString();
     TypeStr += ")";
-    S.Diag(OpLoc, diag::note_ovl_builtin_candidate) << TypeStr;
+    S.Diag(OpLoc, diag::note_ovl_builtin_candidate) << std::move(TypeStr);
   }
 }
 
@@ -13169,7 +13230,7 @@ private:
       auto LS = L.IgnoreObjectArgument && I == 0
                     ? ConversionSignals::ForObjectArgument()
                     : ConversionSignals::ForSequence(L.Conversions[I]);
-      auto RS = R.IgnoreObjectArgument
+      auto RS = R.IgnoreObjectArgument && I == 0
                     ? ConversionSignals::ForObjectArgument()
                     : ConversionSignals::ForSequence(R.Conversions[I]);
       if (std::tie(LS.KindRank, LS.Rank) != std::tie(RS.KindRank, RS.Rank))

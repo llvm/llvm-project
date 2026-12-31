@@ -287,6 +287,7 @@ TargetLowering::makeLibCall(SelectionDAG &DAG, RTLIB::LibcallImpl LibcallImpl,
       .setLibCallee(DAG.getLibcalls().getLibcallImplCallingConv(LibcallImpl),
                     RetTy, OrigRetTy, Callee, std::move(Args))
       .setNoReturn(CallOptions.DoesNotReturn)
+      .setTailCall(CallOptions.IsTailCall)
       .setDiscardResult(!CallOptions.IsReturnValueUsed)
       .setIsPostTypeLegalization(CallOptions.IsPostTypeLegalization)
       .setSExtResult(signExtend)
@@ -3588,7 +3589,7 @@ bool TargetLowering::SimplifyDemandedVectorElts(
   // Not demanding any elements from Op.
   if (DemandedElts == 0) {
     KnownUndef.setAllBits();
-    return TLO.CombineTo(Op, TLO.DAG.getUNDEF(VT));
+    return TLO.CombineTo(Op, TLO.DAG.getPOISON(VT));
   }
 
   // Limit search depth.
@@ -3621,7 +3622,7 @@ bool TargetLowering::SimplifyDemandedVectorElts(
     SDValue NewOp =
         TLO.DAG.getNode(Opcode, DL, ShrunkVT, Op0, Op1, Op->getFlags());
     return TLO.CombineTo(
-        Op, TLO.DAG.getInsertSubvector(DL, TLO.DAG.getUNDEF(VT), NewOp, 0));
+        Op, TLO.DAG.getInsertSubvector(DL, TLO.DAG.getPOISON(VT), NewOp, 0));
   };
 
   // Helper for demanding the specified elements and all the bits of both binary
@@ -3762,9 +3763,26 @@ bool TargetLowering::SimplifyDemandedVectorElts(
   }
   case ISD::FREEZE: {
     SDValue N0 = Op.getOperand(0);
+
+    APInt SrcUndef, SrcZero;
+    if (SimplifyDemandedVectorElts(N0, DemandedElts, SrcUndef, SrcZero, TLO,
+                                   Depth + 1))
+      return true;
+
     if (TLO.DAG.isGuaranteedNotToBeUndefOrPoison(
             N0, DemandedElts, UndefPoisonKind::UndefOrPoison, Depth + 1))
       return TLO.CombineTo(Op, N0);
+
+    if (!N0.isUndef() && DemandedElts.isSubsetOf(SrcUndef | SrcZero)) {
+      if (!DemandedElts.intersects(SrcZero))
+        return TLO.CombineTo(Op, TLO.DAG.getFreeze(TLO.DAG.getPOISON(VT)));
+
+      if (VT.isInteger())
+        return TLO.CombineTo(Op, TLO.DAG.getConstant(0, DL, VT));
+
+      if (!TLO.LegalTypes() || isTypeLegal(VT.getScalarType()))
+        return TLO.CombineTo(Op, TLO.DAG.getConstantFP(0.0, DL, VT));
+    }
 
     // TODO: Replace this with the general fold from DAGCombiner::visitFREEZE
     // freeze(op(x, ...)) -> op(freeze(x), ...).
@@ -3786,16 +3804,17 @@ bool TargetLowering::SimplifyDemandedVectorElts(
     break;
   }
   case ISD::BUILD_VECTOR: {
-    // Check all elements and simplify any unused elements with UNDEF.
+    // Check all elements and simplify any unused elements with POISON.
     if (!DemandedElts.isAllOnes()) {
       // Don't simplify BROADCASTS.
       if (llvm::any_of(Op->op_values(),
                        [&](SDValue Elt) { return Op.getOperand(0) != Elt; })) {
         SmallVector<SDValue, 32> Ops(Op->ops());
         bool Updated = false;
+        // TODO: Check isPoison instead to also replace UNDEF with POISON.
         for (unsigned i = 0; i != NumElts; ++i) {
           if (!DemandedElts[i] && !Ops[i].isUndef()) {
-            Ops[i] = TLO.DAG.getUNDEF(Ops[0].getValueType());
+            Ops[i] = TLO.DAG.getPOISON(Ops[0].getValueType());
             KnownUndef.setBit(i);
             Updated = true;
           }
@@ -3870,10 +3889,11 @@ bool TargetLowering::SimplifyDemandedVectorElts(
                                    Depth + 1))
       return true;
 
-    // If none of the src operand elements are demanded, replace it with undef.
+    // If none of the src operand elements are demanded, replace it with POISON.
+    // TODO: Check isPoison instead to also replace UNDEF with POISON.
     if (!DemandedSrcElts && !Src.isUndef())
       return TLO.CombineTo(Op, TLO.DAG.getNode(ISD::INSERT_SUBVECTOR, DL, VT,
-                                               TLO.DAG.getUNDEF(VT), Sub,
+                                               TLO.DAG.getPOISON(VT), Sub,
                                                Op.getOperand(2)));
 
     if (SimplifyDemandedVectorElts(Src, DemandedSrcElts, KnownUndef, KnownZero,
@@ -4007,14 +4027,15 @@ bool TargetLowering::SimplifyDemandedVectorElts(
         DemandedRHS.setBit(M - NumElts);
     }
 
-    // If either side isn't demanded, replace it by UNDEF. We handle this
+    // If either side isn't demanded, replace it by POISON. We handle this
     // explicitly here to also simplify in case of multiple uses (on the
     // contrary to the SimplifyDemandedVectorElts calls below).
+    // TODO: Check isPoison instead to also replace UNDEF with POISON.
     bool FoldLHS = !DemandedLHS && !LHS.isUndef();
     bool FoldRHS = !DemandedRHS && !RHS.isUndef();
     if (FoldLHS || FoldRHS) {
-      LHS = FoldLHS ? TLO.DAG.getUNDEF(LHS.getValueType()) : LHS;
-      RHS = FoldRHS ? TLO.DAG.getUNDEF(RHS.getValueType()) : RHS;
+      LHS = FoldLHS ? TLO.DAG.getPOISON(LHS.getValueType()) : LHS;
+      RHS = FoldRHS ? TLO.DAG.getPOISON(RHS.getValueType()) : RHS;
       SDValue NewOp =
           TLO.DAG.getVectorShuffle(VT, SDLoc(Op), LHS, RHS, ShuffleMask);
       return TLO.CombineTo(Op, NewOp);
@@ -4305,6 +4326,7 @@ bool TargetLowering::SimplifyDemandedVectorElts(
       KnownUndef.clearAllBits();
     }
     break;
+  case ISD::FP_EXTEND:
   case ISD::SINT_TO_FP:
   case ISD::UINT_TO_FP:
   case ISD::FP_TO_SINT:
@@ -6554,9 +6576,10 @@ TargetLowering::ParseConstraints(const DataLayout &DL,
           OpTy = STy->getElementType(0);
 
       // If OpTy is not a single value, it may be a struct/union that we
-      // can tile with integers.
-      if (!OpTy->isSingleValueType() && OpTy->isSized()) {
-        unsigned BitSize = DL.getTypeSizeInBits(OpTy);
+      // can tile with integers. A scalable one has no integer of its size.
+      if (!OpTy->isSingleValueType() && OpTy->isSized() &&
+          !DL.getTypeSizeInBits(OpTy).isScalable()) {
+        unsigned BitSize = DL.getTypeSizeInBits(OpTy).getFixedValue();
         switch (BitSize) {
         default: break;
         case 1:
@@ -7363,8 +7386,8 @@ SDValue TargetLowering::BuildUDIV(SDNode *N, SelectionDAG &DAG,
       VT.isScalarInteger() &&
       isOperationLegalOrCustom(ISD::MULHU, WideSVT, IsAfterLegalization);
   const bool HasWideUMUL_LOHI =
-      VT.isScalarInteger() &&
-      isOperationLegalOrCustom(ISD::UMUL_LOHI, WideSVT, IsAfterLegalization);
+      VT.isScalarInteger() && isOperationLegalOrCustomOrPromote(
+                                  ISD::UMUL_LOHI, WideSVT, IsAfterLegalization);
   const bool AllowWiden = (HasWideMULHU || HasWideUMUL_LOHI);
 
   // For even divisors with a 33-bit magic number, the widened high-multiply
@@ -9613,16 +9636,113 @@ SDValue TargetLowering::expandPEXT(SDNode *Node, SelectionDAG &DAG) const {
   return X;
 }
 
-SDValue TargetLowering::expandPDEP(SDNode *Node, SelectionDAG &DAG) const {
+SDValue TargetLowering::expandSingleBitPDEP(SDNode *Node,
+                                            SelectionDAG &DAG) const {
   SDLoc DL(Node);
   EVT VT = Node->getValueType(0);
   SDValue Val = Node->getOperand(0);
   SDValue Msk = Node->getOperand(1);
   unsigned BW = VT.getScalarSizeInBits();
 
-  // Just scalarize if scalar PDEP is legal
+  bool CanUseVectorSearch = VT.isFixedLengthVector() &&
+                            isOperationLegalOrCustom(ISD::SHL, VT) &&
+                            isOperationLegalOrCustom(ISD::SRL, VT) &&
+                            isOperationLegalOrCustom(ISD::VSELECT, VT);
+  if (!isPowerOf2_32(BW) || (!VT.isScalarInteger() && !CanUseVectorSearch))
+    return SDValue();
+
+  SDValue Rank;
+  if (Val.getOpcode() == ISD::SHL && isOneOrOneSplat(Val.getOperand(0))) {
+    Rank = DAG.getZExtOrTrunc(Val.getOperand(1), DL, VT);
+  } else if (const auto *C = isConstOrConstSplat(Val, /*AllowUndefs=*/false,
+                                                 /*AllowTruncation=*/true)) {
+    APInt Bits = C->getAPIntValue().zextOrTrunc(BW);
+    if (Bits.isPowerOf2())
+      Rank = DAG.getConstant(Bits.countr_zero(), DL, VT);
+  }
+  if (!Rank)
+    return SDValue();
+
+  // Depositing a single bit per lane selects the Nth set bit of each mask.
+  // Find it by counting the bits in the lower half and selecting a half.
+  bool UsePopcount = isOperationLegalOrPromote(ISD::CTPOP, VT);
+  EVT CCVT = getSetCCResultType(DAG.getDataLayout(), *DAG.getContext(), VT);
+  EVT ShiftVT = getShiftAmountTy(VT, DAG.getDataLayout());
+  SDValue Zero = DAG.getConstant(0, DL, VT);
+  SDValue Pos = Zero;
+  SDValue M = Msk;
+  SmallVector<SDValue, 8> Counts;
+  if (!UsePopcount) {
+    // Without a hardware popcount, compute counts for all aligned groups
+    // once, rather than expanding a separate popcount at every step.
+    Counts.push_back(Msk);
+    for (unsigned Half = 1; Half < BW / 2; Half *= 2) {
+      SDValue Prev = Counts.back();
+      SDValue Mask = DAG.getConstant(
+          APInt::getSplat(BW, APInt::getLowBitsSet(2 * Half, Half)), DL, VT);
+      SDValue Shifted = DAG.getNode(ISD::SRL, DL, VT, Prev,
+                                    DAG.getShiftAmountConstant(Half, VT, DL));
+      if (Half == 1) {
+        Counts.push_back(
+            DAG.getNode(ISD::SUB, DL, VT, Prev,
+                        DAG.getNode(ISD::AND, DL, VT, Shifted, Mask)));
+      } else if (Half == 2) {
+        Counts.push_back(DAG.getNode(
+            ISD::ADD, DL, VT, DAG.getNode(ISD::AND, DL, VT, Prev, Mask),
+            DAG.getNode(ISD::AND, DL, VT, Shifted, Mask)));
+      } else {
+        Counts.push_back(
+            DAG.getNode(ISD::AND, DL, VT,
+                        DAG.getNode(ISD::ADD, DL, VT, Prev, Shifted), Mask));
+      }
+    }
+  }
+  for (unsigned Half = BW / 2; Half; Half /= 2) {
+    SDValue LowMask = DAG.getConstant(APInt::getLowBitsSet(BW, Half), DL, VT);
+    SDValue Count;
+    if (UsePopcount) {
+      SDValue Low = DAG.getNode(ISD::AND, DL, VT, M, LowMask);
+      Count = DAG.getNode(ISD::CTPOP, DL, VT, Low);
+    } else {
+      Count = DAG.getNode(ISD::SRL, DL, VT, Counts[Log2_32(Half)],
+                          DAG.getZExtOrTrunc(Pos, DL, ShiftVT));
+      Count = DAG.getNode(ISD::AND, DL, VT, Count, LowMask);
+    }
+    SDValue High = DAG.getSetCC(DL, CCVT, Rank, Count, ISD::SETUGE);
+    Rank = DAG.getNode(ISD::SUB, DL, VT, Rank,
+                       DAG.getSelect(DL, VT, High, Count, Zero));
+    if (UsePopcount) {
+      SDValue Shift = DAG.getShiftAmountConstant(Half, VT, DL);
+      M = DAG.getSelect(DL, VT, High, DAG.getNode(ISD::SRL, DL, VT, M, Shift),
+                        M);
+    }
+    Pos = DAG.getNode(
+        ISD::OR, DL, VT, Pos,
+        DAG.getSelect(DL, VT, High, DAG.getConstant(Half, DL, VT), Zero));
+  }
+  SDValue Shift = DAG.getZExtOrTrunc(Pos, DL, ShiftVT);
+  SDValue Bit =
+      DAG.getNode(ISD::SHL, DL, VT, DAG.getConstant(1, DL, VT), Shift);
+  SDValue Result = DAG.getNode(ISD::AND, DL, VT, Msk, Bit);
+  // A nonzero remaining rank means the requested set bit does not exist.
+  return DAG.getSelect(DL, VT, DAG.getSetCC(DL, CCVT, Rank, Zero, ISD::SETEQ),
+                       Result, Zero);
+}
+
+SDValue TargetLowering::expandPDEP(SDNode *Node, SelectionDAG &DAG) const {
+  EVT VT = Node->getValueType(0);
+
+  // Prefer native scalar PDEP for vector elements when available.
   if (VT.isVector() && isOperationLegal(ISD::PDEP, VT.getVectorElementType()))
     return DAG.UnrollVectorOp(Node);
+
+  if (SDValue Expanded = expandSingleBitPDEP(Node, DAG))
+    return Expanded;
+
+  SDLoc DL(Node);
+  SDValue Val = Node->getOperand(0);
+  SDValue Msk = Node->getOperand(1);
+  unsigned BW = VT.getScalarSizeInBits();
 
   // Hacker's Delight §7-5: Expand, or Generalized Insert.
   unsigned LogBW = Log2_32_Ceil(BW);
@@ -11282,6 +11402,16 @@ SDValue TargetLowering::expandCTPOP(SDNode *Node, SelectionDAG &DAG) const {
   SDValue Op = Node->getOperand(0);
   unsigned Len = VT.getScalarSizeInBits();
 
+  assert(VT.isInteger() && "CTPOP not implemented for this type.");
+
+  // TODO: Add support for irregular type lengths.
+  if (!(Len <= 128 && Len % 8 == 0))
+    return SDValue();
+
+  // Only expand vector types if we have the appropriate vector bit operations.
+  if (VT.isVector() && !canExpandVectorCTPOP(*this, VT))
+    return SDValue();
+
   // Compute effective bit width from known bits, allowing us to shift the
   // active bits down if necessary to fit into smaller specialized expansions.
   KnownBits Known = DAG.computeKnownBits(Op);
@@ -11293,16 +11423,6 @@ SDValue TargetLowering::expandCTPOP(SDNode *Node, SelectionDAG &DAG) const {
   unsigned EffectiveLen = Len;
   if (ShiftedActiveBits > 0 && ShiftedActiveBits < Len)
     EffectiveLen = std::min(alignTo(ShiftedActiveBits, 8), Len);
-
-  assert(VT.isInteger() && "CTPOP not implemented for this type.");
-
-  // TODO: Add support for irregular type lengths.
-  if (!(Len <= 128 && Len % 8 == 0))
-    return SDValue();
-
-  // Only expand vector types if we have the appropriate vector bit operations.
-  if (VT.isVector() && !canExpandVectorCTPOP(*this, VT))
-    return SDValue();
 
   // If the active bits are not at the low end, shift them down
   if (EffectiveLen < Len && TZ > 0) {
@@ -11362,7 +11482,10 @@ SDValue TargetLowering::expandCTPOP(SDNode *Node, SelectionDAG &DAG) const {
     V = DAG.getNode(ISD::MUL, dl, VT, Op, Mask01);
   } else {
     V = Op;
-    for (unsigned Shift = 8; Shift < EffectiveLen; Shift *= 2) {
+    // We can't use EffectiveLen directly here or the result won't end up in the
+    // upper byte.
+    // FIXME: Compensate for where the result would end up.
+    for (unsigned Shift = 8; Shift < Len; Shift *= 2) {
       SDValue ShiftC = DAG.getShiftAmountConstant(Shift, VT, dl);
       V = DAG.getNode(ISD::ADD, dl, VT, V,
                       DAG.getNode(ISD::SHL, dl, VT, V, ShiftC));
@@ -12127,9 +12250,9 @@ SDValue TargetLowering::expandBSWAP(SDNode *N, SelectionDAG &DAG) const {
     Tmp2 = DAG.getNode(ISD::SRL, dl, VT, Op, DAG.getConstant(8, dl, SHVT));
     Tmp2 = DAG.getNode(ISD::AND, dl, VT, Tmp2, DAG.getConstant(0xFF00, dl, VT));
     Tmp1 = DAG.getNode(ISD::SRL, dl, VT, Op, DAG.getConstant(24, dl, SHVT));
-    Tmp4 = DAG.getNode(ISD::OR, dl, VT, Tmp4, Tmp3);
-    Tmp2 = DAG.getNode(ISD::OR, dl, VT, Tmp2, Tmp1);
-    return DAG.getNode(ISD::OR, dl, VT, Tmp4, Tmp2);
+    Tmp4 = DAG.getNode(ISD::OR, dl, VT, Tmp4, Tmp3, SDNodeFlags::Disjoint);
+    Tmp2 = DAG.getNode(ISD::OR, dl, VT, Tmp2, Tmp1, SDNodeFlags::Disjoint);
+    return DAG.getNode(ISD::OR, dl, VT, Tmp4, Tmp2, SDNodeFlags::Disjoint);
   case MVT::i64:
     Tmp8 = DAG.getNode(ISD::SHL, dl, VT, Op, DAG.getConstant(56, dl, SHVT));
     Tmp7 = DAG.getNode(ISD::AND, dl, VT, Op,
@@ -12151,13 +12274,13 @@ SDValue TargetLowering::expandBSWAP(SDNode *N, SelectionDAG &DAG) const {
     Tmp2 = DAG.getNode(ISD::AND, dl, VT, Tmp2,
                        DAG.getConstant(255ULL<<8, dl, VT));
     Tmp1 = DAG.getNode(ISD::SRL, dl, VT, Op, DAG.getConstant(56, dl, SHVT));
-    Tmp8 = DAG.getNode(ISD::OR, dl, VT, Tmp8, Tmp7);
-    Tmp6 = DAG.getNode(ISD::OR, dl, VT, Tmp6, Tmp5);
-    Tmp4 = DAG.getNode(ISD::OR, dl, VT, Tmp4, Tmp3);
-    Tmp2 = DAG.getNode(ISD::OR, dl, VT, Tmp2, Tmp1);
-    Tmp8 = DAG.getNode(ISD::OR, dl, VT, Tmp8, Tmp6);
-    Tmp4 = DAG.getNode(ISD::OR, dl, VT, Tmp4, Tmp2);
-    return DAG.getNode(ISD::OR, dl, VT, Tmp8, Tmp4);
+    Tmp8 = DAG.getNode(ISD::OR, dl, VT, Tmp8, Tmp7, SDNodeFlags::Disjoint);
+    Tmp6 = DAG.getNode(ISD::OR, dl, VT, Tmp6, Tmp5, SDNodeFlags::Disjoint);
+    Tmp4 = DAG.getNode(ISD::OR, dl, VT, Tmp4, Tmp3, SDNodeFlags::Disjoint);
+    Tmp2 = DAG.getNode(ISD::OR, dl, VT, Tmp2, Tmp1, SDNodeFlags::Disjoint);
+    Tmp8 = DAG.getNode(ISD::OR, dl, VT, Tmp8, Tmp6, SDNodeFlags::Disjoint);
+    Tmp4 = DAG.getNode(ISD::OR, dl, VT, Tmp4, Tmp2, SDNodeFlags::Disjoint);
+    return DAG.getNode(ISD::OR, dl, VT, Tmp8, Tmp4, SDNodeFlags::Disjoint);
   }
 }
 
@@ -12187,21 +12310,21 @@ SDValue TargetLowering::expandBITREVERSE(SDNode *N, SelectionDAG &DAG) const {
     Tmp2 = DAG.getNode(ISD::AND, dl, VT, Tmp2, DAG.getConstant(Mask4, dl, VT));
     Tmp3 = DAG.getNode(ISD::AND, dl, VT, Tmp, DAG.getConstant(Mask4, dl, VT));
     Tmp3 = DAG.getNode(ISD::SHL, dl, VT, Tmp3, DAG.getConstant(4, dl, SHVT));
-    Tmp = DAG.getNode(ISD::OR, dl, VT, Tmp2, Tmp3);
+    Tmp = DAG.getNode(ISD::OR, dl, VT, Tmp2, Tmp3, SDNodeFlags::Disjoint);
 
     // swap i2: ((V >> 2) & 0x33) | ((V & 0x33) << 2)
     Tmp2 = DAG.getNode(ISD::SRL, dl, VT, Tmp, DAG.getConstant(2, dl, SHVT));
     Tmp2 = DAG.getNode(ISD::AND, dl, VT, Tmp2, DAG.getConstant(Mask2, dl, VT));
     Tmp3 = DAG.getNode(ISD::AND, dl, VT, Tmp, DAG.getConstant(Mask2, dl, VT));
     Tmp3 = DAG.getNode(ISD::SHL, dl, VT, Tmp3, DAG.getConstant(2, dl, SHVT));
-    Tmp = DAG.getNode(ISD::OR, dl, VT, Tmp2, Tmp3);
+    Tmp = DAG.getNode(ISD::OR, dl, VT, Tmp2, Tmp3, SDNodeFlags::Disjoint);
 
     // swap i1: ((V >> 1) & 0x55) | ((V & 0x55) << 1)
     Tmp2 = DAG.getNode(ISD::SRL, dl, VT, Tmp, DAG.getConstant(1, dl, SHVT));
     Tmp2 = DAG.getNode(ISD::AND, dl, VT, Tmp2, DAG.getConstant(Mask1, dl, VT));
     Tmp3 = DAG.getNode(ISD::AND, dl, VT, Tmp, DAG.getConstant(Mask1, dl, VT));
     Tmp3 = DAG.getNode(ISD::SHL, dl, VT, Tmp3, DAG.getConstant(1, dl, SHVT));
-    Tmp = DAG.getNode(ISD::OR, dl, VT, Tmp2, Tmp3);
+    Tmp = DAG.getNode(ISD::OR, dl, VT, Tmp2, Tmp3, SDNodeFlags::Disjoint);
     return Tmp;
   }
 
@@ -12216,7 +12339,7 @@ SDValue TargetLowering::expandBITREVERSE(SDNode *N, SelectionDAG &DAG) const {
 
     APInt Shift = APInt::getOneBitSet(Sz, J);
     Tmp2 = DAG.getNode(ISD::AND, dl, VT, Tmp2, DAG.getConstant(Shift, dl, VT));
-    Tmp = DAG.getNode(ISD::OR, dl, VT, Tmp, Tmp2);
+    Tmp = DAG.getNode(ISD::OR, dl, VT, Tmp, Tmp2, SDNodeFlags::Disjoint);
   }
 
   return Tmp;
@@ -12355,7 +12478,8 @@ SDValue TargetLowering::scalarizeVectorStore(StoreSDNode *ST,
           DAG.getConstant(ShiftIntoIdx * MemSclVT.getSizeInBits(), SL, IntVT);
       SDValue ShiftedElt =
           DAG.getNode(ISD::SHL, SL, IntVT, ExtElt, ShiftAmount);
-      CurrVal = DAG.getNode(ISD::OR, SL, IntVT, CurrVal, ShiftedElt);
+      CurrVal = DAG.getNode(ISD::OR, SL, IntVT, CurrVal, ShiftedElt,
+                            SDNodeFlags::Disjoint);
     }
 
     return DAG.getStore(Chain, SL, CurrVal, BasePtr, ST->getPointerInfo(),
@@ -12528,7 +12652,7 @@ TargetLowering::expandUnalignedLoad(LoadSDNode *LD, SelectionDAG &DAG) const {
   // aggregate the two parts
   SDValue ShiftAmount = DAG.getShiftAmountConstant(NumBits, VT, dl);
   SDValue Result = DAG.getNode(ISD::SHL, dl, VT, Hi, ShiftAmount);
-  Result = DAG.getNode(ISD::OR, dl, VT, Result, Lo);
+  Result = DAG.getNode(ISD::OR, dl, VT, Result, Lo, SDNodeFlags::Disjoint);
 
   SDValue TF = DAG.getNode(ISD::TokenFactor, dl, MVT::Other, Lo.getValue(1),
                              Hi.getValue(1));
@@ -14046,6 +14170,25 @@ SDValue TargetLowering::expandRoundInexactToOdd(EVT ResultVT, SDValue Op,
   return DAG.getNode(ISD::BITCAST, dl, ResultVT, Op);
 }
 
+SDValue TargetLowering::expandXRINT_XROUND(SDNode *Node,
+                                           SelectionDAG &DAG) const {
+  SDValue Arg = Node->getOperand(0);
+  EVT ArgVT = Arg.getValueType();
+  EVT ResVT = Node->getValueType(0);
+  unsigned Opc = Node->getOpcode();
+  unsigned RoundOpc =
+      Opc == ISD::LRINT || Opc == ISD::LLRINT ? ISD::FRINT : ISD::FROUND;
+  if (ResVT.isVector() && (!isOperationLegalOrCustom(RoundOpc, ArgVT) ||
+                           !isOperationLegalOrCustom(ISD::FP_TO_SINT, ResVT)))
+    return SDValue();
+
+  SDLoc DL(Node);
+  SDValue RoundNode = DAG.getNode(RoundOpc, DL, ArgVT, Arg);
+  SDValue ConvertNode = DAG.getNode(ISD::FP_TO_SINT, DL, ResVT, RoundNode);
+  // Non-deterministic results are equivalent to freeze poison.
+  return DAG.getFreeze(ConvertNode);
+}
+
 SDValue TargetLowering::expandFP_ROUND(SDNode *Node, SelectionDAG &DAG) const {
   assert(Node->getOpcode() == ISD::FP_ROUND && "Unexpected opcode!");
   SDValue Op = Node->getOperand(0);
@@ -15102,7 +15245,7 @@ SDValue TargetLowering::scalarizeExtractedVectorLoad(EVT ResultVT,
     // extending load instead.
     ISD::LoadExtType ExtType =
         isLoadLegal(ResultVT, VecEltVT, Alignment,
-                    OriginalLoad->getAddressSpace(), ISD::ZEXTLOAD, false)
+                    OriginalLoad->getAddressSpace(), ISD::ZEXTLOAD)
             ? ISD::ZEXTLOAD
             : ISD::EXTLOAD;
     Load = DAG.getExtLoad(ExtType, DL, ResultVT, OriginalLoad->getChain(),

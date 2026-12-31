@@ -6,19 +6,11 @@
 define void @sin3(ptr noalias %x, ptr noalias %r) {
 ; CHECK-LABEL: define void @sin3(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 1
-; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
-; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds float, ptr [[R]], i64 1
-; CHECK-NEXT:    [[R2P:%.*]] = getelementptr inbounds float, ptr [[R]], i64 2
-; CHECK-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
-; CHECK-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
-; CHECK-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
-; CHECK-NEXT:    [[V0:%.*]] = call float @sinf(float [[X0]]) #[[ATTR6:[0-9]+]]
-; CHECK-NEXT:    [[V1:%.*]] = call float @sinf(float [[X1]]) #[[ATTR6]]
-; CHECK-NEXT:    [[V2:%.*]] = call float @sinf(float [[X2]]) #[[ATTR6]]
-; CHECK-NEXT:    store float [[V0]], ptr [[R]], align 4
-; CHECK-NEXT:    store float [[V1]], ptr [[R1P]], align 4
-; CHECK-NEXT:    store float [[V2]], ptr [[R2P]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = load <3 x float>, ptr [[X]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <3 x float> [[TMP1]], <3 x float> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 0>
+; CHECK-NEXT:    [[TMP3:%.*]] = call <4 x float> @amd_vrs4_sinf(<4 x float> [[TMP2]])
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x float> [[TMP3]], <4 x float> poison, <3 x i32> <i32 0, i32 1, i32 2>
+; CHECK-NEXT:    store <3 x float> [[TMP4]], ptr [[R]], align 4
 ; CHECK-NEXT:    ret void
 ;
 ; DEFAULT-LABEL: define void @sin3(
@@ -30,9 +22,9 @@ define void @sin3(ptr noalias %x, ptr noalias %r) {
 ; DEFAULT-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; DEFAULT-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; DEFAULT-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
-; DEFAULT-NEXT:    [[V0:%.*]] = call float @sinf(float [[X0]]) #[[ATTR6:[0-9]+]]
-; DEFAULT-NEXT:    [[V1:%.*]] = call float @sinf(float [[X1]]) #[[ATTR6]]
-; DEFAULT-NEXT:    [[V2:%.*]] = call float @sinf(float [[X2]]) #[[ATTR6]]
+; DEFAULT-NEXT:    [[V0:%.*]] = call float @sinf(float [[X0]]) #[[ATTR7:[0-9]+]]
+; DEFAULT-NEXT:    [[V1:%.*]] = call float @sinf(float [[X1]]) #[[ATTR7]]
+; DEFAULT-NEXT:    [[V2:%.*]] = call float @sinf(float [[X2]]) #[[ATTR7]]
 ; DEFAULT-NEXT:    store float [[V0]], ptr [[R]], align 4
 ; DEFAULT-NEXT:    store float [[V1]], ptr [[R1P]], align 4
 ; DEFAULT-NEXT:    store float [[V2]], ptr [[R2P]], align 4
@@ -57,24 +49,11 @@ define void @sin3(ptr noalias %x, ptr noalias %r) {
 define void @sin7(ptr noalias %x, ptr noalias %r) {
 ; CHECK-LABEL: define void @sin7(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X4P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 4
-; CHECK-NEXT:    [[X5P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 5
-; CHECK-NEXT:    [[X6P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 6
-; CHECK-NEXT:    [[R4P:%.*]] = getelementptr inbounds float, ptr [[R]], i64 4
-; CHECK-NEXT:    [[R5P:%.*]] = getelementptr inbounds float, ptr [[R]], i64 5
-; CHECK-NEXT:    [[R6P:%.*]] = getelementptr inbounds float, ptr [[R]], i64 6
-; CHECK-NEXT:    [[X4:%.*]] = load float, ptr [[X4P]], align 4
-; CHECK-NEXT:    [[X5:%.*]] = load float, ptr [[X5P]], align 4
-; CHECK-NEXT:    [[X6:%.*]] = load float, ptr [[X6P]], align 4
-; CHECK-NEXT:    [[V4:%.*]] = call float @sinf(float [[X4]]) #[[ATTR6]]
-; CHECK-NEXT:    [[V5:%.*]] = call float @sinf(float [[X5]]) #[[ATTR6]]
-; CHECK-NEXT:    [[V6:%.*]] = call float @sinf(float [[X6]]) #[[ATTR6]]
-; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[X]], align 4
-; CHECK-NEXT:    [[TMP2:%.*]] = call <4 x float> @amd_vrs4_sinf(<4 x float> [[TMP1]])
-; CHECK-NEXT:    store <4 x float> [[TMP2]], ptr [[R]], align 4
-; CHECK-NEXT:    store float [[V4]], ptr [[R4P]], align 4
-; CHECK-NEXT:    store float [[V5]], ptr [[R5P]], align 4
-; CHECK-NEXT:    store float [[V6]], ptr [[R6P]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = load <7 x float>, ptr [[X]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <7 x float> [[TMP1]], <7 x float> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 0>
+; CHECK-NEXT:    [[TMP3:%.*]] = call <8 x float> @amd_vrs8_sinf(<8 x float> [[TMP2]])
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <8 x float> [[TMP3]], <8 x float> poison, <7 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6>
+; CHECK-NEXT:    store <7 x float> [[TMP4]], ptr [[R]], align 4
 ; CHECK-NEXT:    ret void
 ;
 ; DEFAULT-LABEL: define void @sin7(
@@ -88,9 +67,9 @@ define void @sin7(ptr noalias %x, ptr noalias %r) {
 ; DEFAULT-NEXT:    [[X4:%.*]] = load float, ptr [[X4P]], align 4
 ; DEFAULT-NEXT:    [[X5:%.*]] = load float, ptr [[X5P]], align 4
 ; DEFAULT-NEXT:    [[X6:%.*]] = load float, ptr [[X6P]], align 4
-; DEFAULT-NEXT:    [[V4:%.*]] = call float @sinf(float [[X4]]) #[[ATTR6]]
-; DEFAULT-NEXT:    [[V5:%.*]] = call float @sinf(float [[X5]]) #[[ATTR6]]
-; DEFAULT-NEXT:    [[V6:%.*]] = call float @sinf(float [[X6]]) #[[ATTR6]]
+; DEFAULT-NEXT:    [[V4:%.*]] = call float @sinf(float [[X4]]) #[[ATTR7]]
+; DEFAULT-NEXT:    [[V5:%.*]] = call float @sinf(float [[X5]]) #[[ATTR7]]
+; DEFAULT-NEXT:    [[V6:%.*]] = call float @sinf(float [[X6]]) #[[ATTR7]]
 ; DEFAULT-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[X]], align 4
 ; DEFAULT-NEXT:    [[TMP2:%.*]] = call <4 x float> @amd_vrs4_sinf(<4 x float> [[TMP1]])
 ; DEFAULT-NEXT:    store <4 x float> [[TMP2]], ptr [[R]], align 4
@@ -139,14 +118,9 @@ define void @sin7(ptr noalias %x, ptr noalias %r) {
 define void @revec_sinf(ptr noalias %x, ptr noalias %r) {
 ; CHECK-LABEL: define void @revec_sinf(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
-; CHECK-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
-; CHECK-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
-; CHECK-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_sinf(<4 x float> [[A]])
-; CHECK-NEXT:    [[VB:%.*]] = call <4 x float> @amd_vrs4_sinf(<4 x float> [[B]])
-; CHECK-NEXT:    store <4 x float> [[VA]], ptr [[R]], align 16
-; CHECK-NEXT:    store <4 x float> [[VB]], ptr [[R1P]], align 16
+; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr [[X]], align 16
+; CHECK-NEXT:    [[TMP2:%.*]] = call <8 x float> @amd_vrs8_sinf(<8 x float> [[TMP1]])
+; CHECK-NEXT:    store <8 x float> [[TMP2]], ptr [[R]], align 16
 ; CHECK-NEXT:    ret void
 ;
 ; DEFAULT-LABEL: define void @revec_sinf(
@@ -175,13 +149,8 @@ define void @revec_sinf(ptr noalias %x, ptr noalias %r) {
 define void @revec_sincosf(ptr noalias %x, ptr noalias %s, ptr noalias %c) {
 ; CHECK-LABEL: define void @revec_sincosf(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[S:%.*]], ptr noalias [[C:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; CHECK-NEXT:    [[S1:%.*]] = getelementptr inbounds <4 x float>, ptr [[S]], i64 1
-; CHECK-NEXT:    [[C1:%.*]] = getelementptr inbounds <4 x float>, ptr [[C]], i64 1
-; CHECK-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
-; CHECK-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
-; CHECK-NEXT:    call void @amd_vrs4_sincosf(<4 x float> [[A]], ptr [[S]], ptr [[C]])
-; CHECK-NEXT:    call void @amd_vrs4_sincosf(<4 x float> [[B]], ptr [[S1]], ptr [[C1]])
+; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr [[X]], align 16
+; CHECK-NEXT:    call void @amd_vrs8_sincosf(<8 x float> [[TMP1]], ptr [[S]], ptr [[C]])
 ; CHECK-NEXT:    ret void
 ;
 ; DEFAULT-LABEL: define void @revec_sincosf(
@@ -319,14 +288,9 @@ define void @revec_expf_proto_mismatch(ptr noalias %x, ptr noalias %r) {
 define void @void_pure3(ptr noalias %x) {
 ; CHECK-LABEL: define void @void_pure3(
 ; CHECK-SAME: ptr noalias [[X:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 1
-; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
-; CHECK-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
-; CHECK-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
-; CHECK-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
-; CHECK-NEXT:    call void @pure(float [[X0]]) #[[ATTR7:[0-9]+]]
-; CHECK-NEXT:    call void @pure(float [[X1]]) #[[ATTR7]]
-; CHECK-NEXT:    call void @pure(float [[X2]]) #[[ATTR7]]
+; CHECK-NEXT:    [[TMP1:%.*]] = load <3 x float>, ptr [[X]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <3 x float> [[TMP1]], <3 x float> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 0>
+; CHECK-NEXT:    call void @vpure4(<4 x float> [[TMP2]])
 ; CHECK-NEXT:    ret void
 ;
 ; DEFAULT-LABEL: define void @void_pure3(
@@ -336,9 +300,9 @@ define void @void_pure3(ptr noalias %x) {
 ; DEFAULT-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; DEFAULT-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; DEFAULT-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
-; DEFAULT-NEXT:    call void @pure(float [[X0]]) #[[ATTR7:[0-9]+]]
-; DEFAULT-NEXT:    call void @pure(float [[X1]]) #[[ATTR7]]
-; DEFAULT-NEXT:    call void @pure(float [[X2]]) #[[ATTR7]]
+; DEFAULT-NEXT:    call void @pure(float [[X0]]) #[[ATTR8:[0-9]+]]
+; DEFAULT-NEXT:    call void @pure(float [[X1]]) #[[ATTR8]]
+; DEFAULT-NEXT:    call void @pure(float [[X2]]) #[[ATTR8]]
 ; DEFAULT-NEXT:    ret void
 ;
   %x1p = getelementptr inbounds float, ptr %x, i64 1
@@ -363,10 +327,10 @@ define void @void_pure_nobuiltin(ptr noalias %x) {
 ; CHECK-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; CHECK-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
 ; CHECK-NEXT:    [[X3:%.*]] = load float, ptr [[X3P]], align 4
-; CHECK-NEXT:    call void @pure(float [[X0]]) #[[ATTR7]]
-; CHECK-NEXT:    call void @pure(float [[X1]]) #[[ATTR8:[0-9]+]]
-; CHECK-NEXT:    call void @pure(float [[X2]]) #[[ATTR7]]
-; CHECK-NEXT:    call void @pure(float [[X3]]) #[[ATTR7]]
+; CHECK-NEXT:    call void @pure(float [[X0]]) #[[ATTR9:[0-9]+]]
+; CHECK-NEXT:    call void @pure(float [[X1]]) #[[ATTR10:[0-9]+]]
+; CHECK-NEXT:    call void @pure(float [[X2]]) #[[ATTR9]]
+; CHECK-NEXT:    call void @pure(float [[X3]]) #[[ATTR9]]
 ; CHECK-NEXT:    ret void
 ;
 ; DEFAULT-LABEL: define void @void_pure_nobuiltin(
@@ -378,10 +342,10 @@ define void @void_pure_nobuiltin(ptr noalias %x) {
 ; DEFAULT-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; DEFAULT-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
 ; DEFAULT-NEXT:    [[X3:%.*]] = load float, ptr [[X3P]], align 4
-; DEFAULT-NEXT:    call void @pure(float [[X0]]) #[[ATTR7]]
-; DEFAULT-NEXT:    call void @pure(float [[X1]]) #[[ATTR8:[0-9]+]]
-; DEFAULT-NEXT:    call void @pure(float [[X2]]) #[[ATTR7]]
-; DEFAULT-NEXT:    call void @pure(float [[X3]]) #[[ATTR7]]
+; DEFAULT-NEXT:    call void @pure(float [[X0]]) #[[ATTR8]]
+; DEFAULT-NEXT:    call void @pure(float [[X1]]) #[[ATTR9:[0-9]+]]
+; DEFAULT-NEXT:    call void @pure(float [[X2]]) #[[ATTR8]]
+; DEFAULT-NEXT:    call void @pure(float [[X3]]) #[[ATTR8]]
 ; DEFAULT-NEXT:    ret void
 ;
   %x1p = getelementptr inbounds float, ptr %x, i64 1
@@ -407,7 +371,7 @@ define void @revec_sinf_nobuiltin(ptr noalias %x, ptr noalias %r) {
 ; CHECK-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; CHECK-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; CHECK-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_sinf(<4 x float> [[A]])
-; CHECK-NEXT:    [[VB:%.*]] = call <4 x float> @amd_vrs4_sinf(<4 x float> [[B]]) #[[ATTR9:[0-9]+]]
+; CHECK-NEXT:    [[VB:%.*]] = call <4 x float> @amd_vrs4_sinf(<4 x float> [[B]]) #[[ATTR11:[0-9]+]]
 ; CHECK-NEXT:    store <4 x float> [[VA]], ptr [[R]], align 16
 ; CHECK-NEXT:    store <4 x float> [[VB]], ptr [[R1P]], align 16
 ; CHECK-NEXT:    ret void
@@ -419,7 +383,7 @@ define void @revec_sinf_nobuiltin(ptr noalias %x, ptr noalias %r) {
 ; DEFAULT-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; DEFAULT-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
 ; DEFAULT-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_sinf(<4 x float> [[A]])
-; DEFAULT-NEXT:    [[VB:%.*]] = call <4 x float> @amd_vrs4_sinf(<4 x float> [[B]]) #[[ATTR9:[0-9]+]]
+; DEFAULT-NEXT:    [[VB:%.*]] = call <4 x float> @amd_vrs4_sinf(<4 x float> [[B]]) #[[ATTR10:[0-9]+]]
 ; DEFAULT-NEXT:    store <4 x float> [[VA]], ptr [[R]], align 16
 ; DEFAULT-NEXT:    store <4 x float> [[VB]], ptr [[R1P]], align 16
 ; DEFAULT-NEXT:    ret void
@@ -486,14 +450,9 @@ define void @revec_powf_proto_mismatch(ptr noalias %a, ptr noalias %b, ptr noali
 define void @revec_tanf_definition(ptr noalias %x, ptr noalias %r) {
 ; CHECK-LABEL: define void @revec_tanf_definition(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
-; CHECK-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
-; CHECK-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
-; CHECK-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_tanf(<4 x float> [[A]])
-; CHECK-NEXT:    [[VB:%.*]] = call <4 x float> @amd_vrs4_tanf(<4 x float> [[B]])
-; CHECK-NEXT:    store <4 x float> [[VA]], ptr [[R]], align 16
-; CHECK-NEXT:    store <4 x float> [[VB]], ptr [[R1P]], align 16
+; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr [[X]], align 16
+; CHECK-NEXT:    [[TMP2:%.*]] = call <8 x float> @amd_vrs8_tanf(<8 x float> [[TMP1]])
+; CHECK-NEXT:    store <8 x float> [[TMP2]], ptr [[R]], align 16
 ; CHECK-NEXT:    ret void
 ;
 ; DEFAULT-LABEL: define void @revec_tanf_definition(
@@ -564,8 +523,8 @@ define void @revec_user_variant(ptr noalias %x, ptr noalias %r) {
 ; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
 ; CHECK-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; CHECK-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
-; CHECK-NEXT:    [[VA:%.*]] = call <4 x float> @vfoo(<4 x float> [[A]]) #[[ATTR10:[0-9]+]]
-; CHECK-NEXT:    [[VB:%.*]] = call <4 x float> @vfoo(<4 x float> [[B]]) #[[ATTR10]]
+; CHECK-NEXT:    [[VA:%.*]] = call <4 x float> @vfoo(<4 x float> [[A]]) #[[ATTR12:[0-9]+]]
+; CHECK-NEXT:    [[VB:%.*]] = call <4 x float> @vfoo(<4 x float> [[B]]) #[[ATTR12]]
 ; CHECK-NEXT:    store <4 x float> [[VA]], ptr [[R]], align 16
 ; CHECK-NEXT:    store <4 x float> [[VB]], ptr [[R1P]], align 16
 ; CHECK-NEXT:    ret void
@@ -576,8 +535,8 @@ define void @revec_user_variant(ptr noalias %x, ptr noalias %r) {
 ; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
 ; DEFAULT-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
 ; DEFAULT-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
-; DEFAULT-NEXT:    [[VA:%.*]] = call <4 x float> @vfoo(<4 x float> [[A]]) #[[ATTR10:[0-9]+]]
-; DEFAULT-NEXT:    [[VB:%.*]] = call <4 x float> @vfoo(<4 x float> [[B]]) #[[ATTR10]]
+; DEFAULT-NEXT:    [[VA:%.*]] = call <4 x float> @vfoo(<4 x float> [[A]]) #[[ATTR11:[0-9]+]]
+; DEFAULT-NEXT:    [[VB:%.*]] = call <4 x float> @vfoo(<4 x float> [[B]]) #[[ATTR11]]
 ; DEFAULT-NEXT:    store <4 x float> [[VA]], ptr [[R]], align 16
 ; DEFAULT-NEXT:    store <4 x float> [[VB]], ptr [[R1P]], align 16
 ; DEFAULT-NEXT:    ret void
@@ -665,9 +624,9 @@ define <3 x float> @pad3_mixed_mem(ptr noalias %x) {
 ; CHECK-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; CHECK-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; CHECK-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
-; CHECK-NEXT:    [[V0:%.*]] = call float @foo(float [[X1]]) #[[ATTR11:[0-9]+]]
-; CHECK-NEXT:    [[V1:%.*]] = call float @foo(float [[X0]]) #[[ATTR12:[0-9]+]]
-; CHECK-NEXT:    [[V2:%.*]] = call float @foo(float [[X2]]) #[[ATTR11]]
+; CHECK-NEXT:    [[V0:%.*]] = call float @foo(float [[X1]]) #[[ATTR13:[0-9]+]]
+; CHECK-NEXT:    [[V1:%.*]] = call float @foo(float [[X0]]) #[[ATTR14:[0-9]+]]
+; CHECK-NEXT:    [[V2:%.*]] = call float @foo(float [[X2]]) #[[ATTR13]]
 ; CHECK-NEXT:    [[I0:%.*]] = insertelement <3 x float> poison, float [[V0]], i64 0
 ; CHECK-NEXT:    [[I1:%.*]] = insertelement <3 x float> [[I0]], float [[V1]], i64 1
 ; CHECK-NEXT:    [[I2:%.*]] = insertelement <3 x float> [[I1]], float [[V2]], i64 2
@@ -680,9 +639,9 @@ define <3 x float> @pad3_mixed_mem(ptr noalias %x) {
 ; DEFAULT-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; DEFAULT-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; DEFAULT-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
-; DEFAULT-NEXT:    [[V0:%.*]] = call float @foo(float [[X1]]) #[[ATTR11:[0-9]+]]
-; DEFAULT-NEXT:    [[V1:%.*]] = call float @foo(float [[X0]]) #[[ATTR12:[0-9]+]]
-; DEFAULT-NEXT:    [[V2:%.*]] = call float @foo(float [[X2]]) #[[ATTR11]]
+; DEFAULT-NEXT:    [[V0:%.*]] = call float @foo(float [[X1]]) #[[ATTR12:[0-9]+]]
+; DEFAULT-NEXT:    [[V1:%.*]] = call float @foo(float [[X0]]) #[[ATTR13:[0-9]+]]
+; DEFAULT-NEXT:    [[V2:%.*]] = call float @foo(float [[X2]]) #[[ATTR12]]
 ; DEFAULT-NEXT:    [[I0:%.*]] = insertelement <3 x float> poison, float [[V0]], i64 0
 ; DEFAULT-NEXT:    [[I1:%.*]] = insertelement <3 x float> [[I0]], float [[V1]], i64 1
 ; DEFAULT-NEXT:    [[I2:%.*]] = insertelement <3 x float> [[I1]], float [[V2]], i64 2
@@ -711,9 +670,9 @@ define <3 x float> @pad3_powi(ptr noalias %x, i32 %n) {
 ; CHECK-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; CHECK-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; CHECK-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
-; CHECK-NEXT:    [[V0:%.*]] = call float @llvm.powi.f32.i32(float [[X0]], i32 [[N]]) #[[ATTR13:[0-9]+]]
-; CHECK-NEXT:    [[V1:%.*]] = call float @llvm.powi.f32.i32(float [[X1]], i32 [[N]]) #[[ATTR13]]
-; CHECK-NEXT:    [[V2:%.*]] = call float @llvm.powi.f32.i32(float [[X2]], i32 [[N]]) #[[ATTR13]]
+; CHECK-NEXT:    [[V0:%.*]] = call float @llvm.powi.f32.i32(float [[X0]], i32 [[N]]) #[[ATTR15:[0-9]+]]
+; CHECK-NEXT:    [[V1:%.*]] = call float @llvm.powi.f32.i32(float [[X1]], i32 [[N]]) #[[ATTR15]]
+; CHECK-NEXT:    [[V2:%.*]] = call float @llvm.powi.f32.i32(float [[X2]], i32 [[N]]) #[[ATTR15]]
 ; CHECK-NEXT:    [[I0:%.*]] = insertelement <3 x float> poison, float [[V0]], i64 0
 ; CHECK-NEXT:    [[I1:%.*]] = insertelement <3 x float> [[I0]], float [[V1]], i64 1
 ; CHECK-NEXT:    [[I2:%.*]] = insertelement <3 x float> [[I1]], float [[V2]], i64 2
@@ -726,9 +685,9 @@ define <3 x float> @pad3_powi(ptr noalias %x, i32 %n) {
 ; DEFAULT-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
 ; DEFAULT-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
 ; DEFAULT-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
-; DEFAULT-NEXT:    [[V0:%.*]] = call float @llvm.powi.f32.i32(float [[X0]], i32 [[N]]) #[[ATTR13:[0-9]+]]
-; DEFAULT-NEXT:    [[V1:%.*]] = call float @llvm.powi.f32.i32(float [[X1]], i32 [[N]]) #[[ATTR13]]
-; DEFAULT-NEXT:    [[V2:%.*]] = call float @llvm.powi.f32.i32(float [[X2]], i32 [[N]]) #[[ATTR13]]
+; DEFAULT-NEXT:    [[V0:%.*]] = call float @llvm.powi.f32.i32(float [[X0]], i32 [[N]]) #[[ATTR14:[0-9]+]]
+; DEFAULT-NEXT:    [[V1:%.*]] = call float @llvm.powi.f32.i32(float [[X1]], i32 [[N]]) #[[ATTR14]]
+; DEFAULT-NEXT:    [[V2:%.*]] = call float @llvm.powi.f32.i32(float [[X2]], i32 [[N]]) #[[ATTR14]]
 ; DEFAULT-NEXT:    [[I0:%.*]] = insertelement <3 x float> poison, float [[V0]], i64 0
 ; DEFAULT-NEXT:    [[I1:%.*]] = insertelement <3 x float> [[I0]], float [[V1]], i64 1
 ; DEFAULT-NEXT:    [[I2:%.*]] = insertelement <3 x float> [[I1]], float [[V2]], i64 2
@@ -901,14 +860,9 @@ define void @revec_no_builtin_sinf(ptr noalias %x, ptr noalias %r) #8 {
 define void @revec_exp10f(ptr noalias %x, ptr noalias %r) {
 ; CHECK-LABEL: define void @revec_exp10f(
 ; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
-; CHECK-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
-; CHECK-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
-; CHECK-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
-; CHECK-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_exp10f(<4 x float> [[A]])
-; CHECK-NEXT:    [[VB:%.*]] = call <4 x float> @amd_vrs4_exp10f(<4 x float> [[B]])
-; CHECK-NEXT:    store <4 x float> [[VA]], ptr [[R]], align 16
-; CHECK-NEXT:    store <4 x float> [[VB]], ptr [[R1P]], align 16
+; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr [[X]], align 16
+; CHECK-NEXT:    [[TMP2:%.*]] = call <8 x float> @amd_vrs8_exp10f(<8 x float> [[TMP1]])
+; CHECK-NEXT:    store <8 x float> [[TMP2]], ptr [[R]], align 16
 ; CHECK-NEXT:    ret void
 ;
 ; DEFAULT-LABEL: define void @revec_exp10f(
@@ -972,6 +926,96 @@ define void @revec_no_builtin_exp10f(ptr noalias %x, ptr noalias %r) #9 {
   ret void
 }
 
+; The synthesized wider declaration drops definition and returned attributes.
+define void @revec_tanhf_def_attrs(ptr noalias %x, ptr noalias %r) {
+; CHECK-LABEL: define void @revec_tanhf_def_attrs(
+; CHECK-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr [[X]], align 16
+; CHECK-NEXT:    [[TMP2:%.*]] = call <8 x float> @amd_vrs8_tanhf(<8 x float> [[TMP1]])
+; CHECK-NEXT:    store <8 x float> [[TMP2]], ptr [[R]], align 16
+; CHECK-NEXT:    ret void
+;
+; DEFAULT-LABEL: define void @revec_tanhf_def_attrs(
+; DEFAULT-SAME: ptr noalias [[X:%.*]], ptr noalias [[R:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[X]], i64 1
+; DEFAULT-NEXT:    [[R1P:%.*]] = getelementptr inbounds <4 x float>, ptr [[R]], i64 1
+; DEFAULT-NEXT:    [[A:%.*]] = load <4 x float>, ptr [[X]], align 16
+; DEFAULT-NEXT:    [[B:%.*]] = load <4 x float>, ptr [[X1P]], align 16
+; DEFAULT-NEXT:    [[VA:%.*]] = call <4 x float> @amd_vrs4_tanhf(<4 x float> [[A]])
+; DEFAULT-NEXT:    [[VB:%.*]] = call <4 x float> @amd_vrs4_tanhf(<4 x float> [[B]])
+; DEFAULT-NEXT:    store <4 x float> [[VA]], ptr [[R]], align 16
+; DEFAULT-NEXT:    store <4 x float> [[VB]], ptr [[R1P]], align 16
+; DEFAULT-NEXT:    ret void
+;
+  %x1p = getelementptr inbounds <4 x float>, ptr %x, i64 1
+  %r1p = getelementptr inbounds <4 x float>, ptr %r, i64 1
+  %a = load <4 x float>, ptr %x, align 16
+  %b = load <4 x float>, ptr %x1p, align 16
+  %va = call <4 x float> @amd_vrs4_tanhf(<4 x float> %a)
+  %vb = call <4 x float> @amd_vrs4_tanhf(<4 x float> %b)
+  store <4 x float> %va, ptr %r, align 16
+  store <4 x float> %vb, ptr %r1p, align 16
+  ret void
+}
+
+define available_externally <4 x float> @amd_vrs4_tanhf(<4 x float> returned %x) unnamed_addr #10 {
+; CHECK-LABEL: define available_externally <4 x float> @amd_vrs4_tanhf(
+; CHECK-SAME: <4 x float> returned [[X:%.*]]) unnamed_addr #[[ATTR4:[0-9]+]] {
+; CHECK-NEXT:    ret <4 x float> [[X]]
+;
+; DEFAULT-LABEL: define available_externally <4 x float> @amd_vrs4_tanhf(
+; DEFAULT-SAME: <4 x float> returned [[X:%.*]]) unnamed_addr #[[ATTR4:[0-9]+]] {
+; DEFAULT-NEXT:    ret <4 x float> [[X]]
+;
+  ret <4 x float> %x
+}
+
+; Non-duplicable or convergent calls must not be padded.
+define <3 x float> @pad3_convergent(ptr noalias %x) {
+; CHECK-LABEL: define <3 x float> @pad3_convergent(
+; CHECK-SAME: ptr noalias [[X:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[X1P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 1
+; CHECK-NEXT:    [[X2P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
+; CHECK-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
+; CHECK-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
+; CHECK-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
+; CHECK-NEXT:    [[V0:%.*]] = call float @foo(float [[X0]]) #[[ATTR16:[0-9]+]]
+; CHECK-NEXT:    [[V1:%.*]] = call float @foo(float [[X1]]) #[[ATTR16]]
+; CHECK-NEXT:    [[V2:%.*]] = call float @foo(float [[X2]]) #[[ATTR16]]
+; CHECK-NEXT:    [[I0:%.*]] = insertelement <3 x float> poison, float [[V0]], i64 0
+; CHECK-NEXT:    [[I1:%.*]] = insertelement <3 x float> [[I0]], float [[V1]], i64 1
+; CHECK-NEXT:    [[I2:%.*]] = insertelement <3 x float> [[I1]], float [[V2]], i64 2
+; CHECK-NEXT:    ret <3 x float> [[I2]]
+;
+; DEFAULT-LABEL: define <3 x float> @pad3_convergent(
+; DEFAULT-SAME: ptr noalias [[X:%.*]]) #[[ATTR0]] {
+; DEFAULT-NEXT:    [[X1P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 1
+; DEFAULT-NEXT:    [[X2P:%.*]] = getelementptr inbounds float, ptr [[X]], i64 2
+; DEFAULT-NEXT:    [[X0:%.*]] = load float, ptr [[X]], align 4
+; DEFAULT-NEXT:    [[X1:%.*]] = load float, ptr [[X1P]], align 4
+; DEFAULT-NEXT:    [[X2:%.*]] = load float, ptr [[X2P]], align 4
+; DEFAULT-NEXT:    [[V0:%.*]] = call float @foo(float [[X0]]) #[[ATTR15:[0-9]+]]
+; DEFAULT-NEXT:    [[V1:%.*]] = call float @foo(float [[X1]]) #[[ATTR15]]
+; DEFAULT-NEXT:    [[V2:%.*]] = call float @foo(float [[X2]]) #[[ATTR15]]
+; DEFAULT-NEXT:    [[I0:%.*]] = insertelement <3 x float> poison, float [[V0]], i64 0
+; DEFAULT-NEXT:    [[I1:%.*]] = insertelement <3 x float> [[I0]], float [[V1]], i64 1
+; DEFAULT-NEXT:    [[I2:%.*]] = insertelement <3 x float> [[I1]], float [[V2]], i64 2
+; DEFAULT-NEXT:    ret <3 x float> [[I2]]
+;
+  %x1p = getelementptr inbounds float, ptr %x, i64 1
+  %x2p = getelementptr inbounds float, ptr %x, i64 2
+  %x0 = load float, ptr %x, align 4
+  %x1 = load float, ptr %x1p, align 4
+  %x2 = load float, ptr %x2p, align 4
+  %v0 = call float @foo(float %x0) #11
+  %v1 = call float @foo(float %x1) #11
+  %v2 = call float @foo(float %x2) #11
+  %i0 = insertelement <3 x float> poison, float %v0, i64 0
+  %i1 = insertelement <3 x float> %i0, float %v1, i64 1
+  %i2 = insertelement <3 x float> %i1, float %v2, i64 2
+  ret <3 x float> %i2
+}
+
 declare float @sinf(float)
 declare <4 x float> @amd_vrs4_powf(<4 x float>, float) #1
 declare <4 x float> @amd_vrs4_logf(<4 x float>) #1
@@ -1005,3 +1049,8 @@ attributes #6 = { nounwind willreturn memory(write) "vector-function-abi-variant
 attributes #7 = { "vector-function-abi-variant"="_ZGV_LLVM_N4vv_llvm.powi.f32.i32(vpowi4)" }
 attributes #8 = { "no-builtin-sinf" }
 attributes #9 = { "no-builtin-exp10f" }
+attributes #10 = { jumptable noinline nounwind optnone willreturn memory(none) }
+attributes #11 = { convergent noduplicate nounwind willreturn memory(none) "vector-function-abi-variant"="_ZGV_LLVM_N4v_foo(vfoo4)" }
+
+; CHECK: declare <8 x float> @amd_vrs8_tanhf(<8 x float>) #[[ATTR_TANHF:[0-9]+]]
+; CHECK: attributes #[[ATTR_TANHF]] = { nounwind willreturn memory(none) }

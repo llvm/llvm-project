@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-register-info -I %p/../../include %s -o - | FileCheck %s
+// RUN: llvm-tblgen -gen-register-info -I %llvm_include %s -o - | FileCheck %s
 // Companion to subreg-index-overflow.td: patterns that look like an overflow
 // but are legitimate and must NOT be diagnosed by the size check.
 include "llvm/Target/Target.td"

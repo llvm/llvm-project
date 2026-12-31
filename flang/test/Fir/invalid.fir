@@ -1284,7 +1284,7 @@ func.func @fir_declare_bad_storage_offset(%arg0: !fir.ref<!fir.array<8xi8>>) {
   %2 = "fir.convert"(%1) : (!fir.ref<!fir.array<8xi8>>) -> !fir.ref<!fir.array<?xi8>>
   %3 = "fir.coordinate_of"(%2, %0) <{baseType = !fir.ref<!fir.array<?xi8>>}> : (!fir.ref<!fir.array<?xi8>>, index) -> !fir.ref<i8>
 // expected-error@+1 {{storage offset specified without the storage reference}}
-  %4 = "fir.declare"(%3) <{uniq_name = "a", operandSegmentSizes = array<i32: 1, 0, 0, 0, 0>, storage_offset = 1 : ui64}> : (!fir.ref<i8>) -> !fir.ref<i8>
+  %4 = "fir.declare"(%3) <{uniq_name = "a", operandSegmentSizes = array<i32: 1, 0, 0, 0, 0, 0>, storage_offset = 1 : ui64}> : (!fir.ref<i8>) -> !fir.ref<i8>
   "func.return"() : () -> ()
 }) : () -> ()
 
@@ -1407,4 +1407,12 @@ func.func @alloca_bad_alignment() -> !fir.ref<!fir.array<10xf32>> {
   // expected-error@+1 {{'fir.alloca' op alignment must be a positive power of two}}
   %0 = fir.alloca !fir.array<10xf32> {alignment = 24 : i64}
   return %0 : !fir.ref<!fir.array<10xf32>>
+}
+
+// -----
+
+func.func @box_set_addr_not_a_box(%p : !fir.ptr<i64>, %r : !fir.ref<i64>) {
+  // expected-error@+1 {{'fir.box_set_addr' op box_ref must be a reference to a fir.box or fir.class}}
+  fir.box_set_addr %p to %r : !fir.ptr<i64>, !fir.ref<i64>
+  return
 }

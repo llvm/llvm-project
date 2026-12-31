@@ -26,6 +26,10 @@
 # RUN: ld.lld --eh-frame-hdr -T 1.lds dup.o -o out4
 # RUN: llvm-objdump -s -j .eh_frame_hdr out4 | FileCheck %s --check-prefix=CHECK4
 
+## Case 5: .text starts within the 32-bit range and ends outside.
+# RUN: ld.lld --eh-frame-hdr -T 5.lds a.o -o out5
+# RUN: llvm-objdump -s -j .eh_frame_hdr out5 | FileCheck %s --check-prefix=CHECK5
+
 ## Header: version=1, eh_frame_ptr_enc=0x1C (pcrel|sdata8),
 ##         fde_count_enc=0x03 (udata4), table_enc=0x3C (datarel|sdata8)
 ## Layout: header (4) + eh_frame_ptr (8) + fde_count (4) + table entries (16 each)
@@ -47,6 +51,11 @@
 # CHECK4-NEXT: 00100000 01000000 68000000 00000000
 # CHECK4-NEXT: 00000000 00000000 00000000 00000000
 # CHECK4-EMPTY:
+# CHECK5:      section .eh_frame_hdr:
+# CHECK5-NEXT: 011c033c 2c000000 00000000 02000000
+# CHECK5-NEXT: 00000080 00000000 48000000 00000000
+# CHECK5-NEXT: 01000080 00000000 68000000 00000000
+# CHECK5-EMPTY:
 
 ## A corrupted .eh_frame reports exactly one error (not duplicated by the loop).
 # RUN: not ld.lld --eh-frame-hdr -T 1.lds a.o bad.o 2>&1 | FileCheck %s --check-prefix=ERR --implicit-check-not=error:
@@ -120,6 +129,15 @@ SECTIONS {
   . = SIZEOF(.relr.dyn) > 16 ? 0x100008000 : 0x3000;
   .text : AT(0x2000) {}
   ASSERT(SIZEOF(.relr.dyn) > 16, ".relr.dyn size should increase from 16 to 24")
+}
+
+#--- 5.lds
+SECTIONS {
+  . = 0x1000;
+  .eh_frame_hdr : {}
+  .eh_frame : {}
+  .data : {}
+  .text 0x80000ffc : AT(0x2000) { . += 4; *(.text) }
 }
 
 #--- bad.s

@@ -11,22 +11,86 @@ if(NOT (TARGET libc.src.__support.threads.mutex)
   return()
 endif()
 
-add_object_library(
+set(file_mutex_deps
+  libc.src.__support.macros.attributes
+  libc.src.__support.macros.config
+)
+if(LIBC_CONF_THREAD_MODE STREQUAL LIBC_THREAD_MODE_PLATFORM)
+  list(APPEND file_mutex_deps
+    libc.src.__support.macros.properties.os
+  )
+  if(LIBC_TARGET_OS_IS_LINUX AND TARGET libc.src.__support.threads.futex_utils)
+    list(APPEND file_mutex_deps
+      libc.hdr.stdint_proxy
+      libc.hdr.types.pid_t
+      libc.src.__support.CPP.atomic
+      libc.src.__support.CPP.limits
+      libc.src.__support.CPP.optional
+      libc.src.__support.CPP.type_traits
+      libc.src.__support.libc_assert
+      libc.src.__support.macros.optimization
+      libc.src.__support.threads.futex_utils
+      libc.src.__support.threads.identifier
+      libc.src.__support.threads.sleep
+    )
+  else()
+    list(APPEND file_mutex_deps
+      libc.src.__support.threads.mutex
+      libc.src.__support.threads.mutex_common
+    )
+  endif()
+endif()
+
+add_header_library(
+  file_mutex
+  HDRS
+    file_mutex.h
+  DEPENDS
+    ${file_mutex_deps}
+)
+
+add_header_library(
   file
-  SRCS
-    file.cpp
   HDRS
     file.h
     file_mode.h
   DEPENDS
     .file_io_result
+    .file_mutex
     libc.hdr.errno_macros
-    libc.hdr.func.realloc
+    libc.hdr.stdint_proxy
+    libc.hdr.stdio_macros
+    libc.hdr.types.off_t
+    libc.hdr.types.size_t
+    libc.hdr.types.wchar_t
+    libc.hdr.types.wint_t
+    libc.src.__support.CPP.limits
+    libc.src.__support.CPP.optional
+    libc.src.__support.CPP.type_traits
+    libc.src.__support.CPP.utility
+    libc.src.__support.error_or
+    libc.src.__support.libc_assert
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+    libc.src.__support.threads.mutex
+    libc.src.__support.wchar.mbstate
+)
+
+add_header_library(
+  file_impl
+  HDRS
+    file_impl.h
+  DEPENDS
+    .file
+    .file_io_result
+    libc.hdr.errno_macros
     libc.hdr.stdint_proxy
     libc.hdr.stdio_macros
     libc.hdr.types.char32_t
     libc.hdr.types.char8_t
     libc.hdr.types.off_t
+    libc.hdr.types.size_t
     libc.hdr.types.wchar_t
     libc.hdr.types.wint_t
     libc.hdr.wchar_macros
@@ -37,7 +101,7 @@ add_object_library(
     libc.src.__support.CPP.span
     libc.src.__support.error_or
     libc.src.__support.libc_assert
-    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
     libc.src.__support.macros.optimization
     libc.src.__support.threads.mutex
     libc.src.__support.wchar.character_converter
@@ -120,6 +184,17 @@ endif()
 add_subdirectory(${LIBC_TARGET_OS})
 
 set(target_file libc.src.__support.File.${LIBC_TARGET_OS}.file)
+
+if(TARGET ${target_file})
+  add_header_library(
+    platform_file_hdr
+    HDRS
+      platform_file.h
+    DEPENDS
+      .${LIBC_TARGET_OS}.file
+      libc.src.__support.macros.properties.os
+  )
+endif()
 
 add_object_library(
   platform_file

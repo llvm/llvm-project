@@ -449,7 +449,7 @@ public:
         /*storage=*/declareOp.getStorage(),
         /*storage_offset=*/declareOp.getStorageOffset(),
         declareOp.getUniqName(), fortranAttrs, dataAttr,
-        declareOp.getDummyArgNoAttr());
+        declareOp.getDummyArgNoAttr(), declareOp.getScope());
 
     // Propagate other attributes from hlfir.declare to fir.declare.
     // OpenACC's acc.declare is one example. Right now, the propagation
@@ -627,6 +627,11 @@ public:
         }
         baseEleTy = hlfir::getFortranElementType(componentType);
         shape = designate.getComponentShape();
+        // A whole array component has no component_shape (it is only provided
+        // with indices). Use the result shape so that the fir.embox below keeps
+        // the component's declared lower bounds.
+        if (!shape)
+          shape = designate.getShape();
       }
     }
 

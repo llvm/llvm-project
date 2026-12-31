@@ -112,6 +112,7 @@ func.func @_QQmain() {
 // PASSES-NEXT: 'func.func' Pipeline
 // PASSES-NEXT:   CudaHeapAllocPromotion
 // PASSES-NEXT:   AllocationPlacement
+// PASSES-NEXT:   AttachDeclareScope
 
 // PASSES-NEXT: Inliner
 // PASSES-NEXT: SimplifyRegionLite

@@ -66,6 +66,10 @@ public:
   MachineFunctionProperties getClearedProperties() const override {
     return MachineFunctionProperties().setNoPHIs();
   }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 } // end anonymous namespace
@@ -129,5 +133,7 @@ PreservedAnalyses TailDuplicatePassBase<DerivedT, PreRegAlloc>::run(
   return getMachineFunctionPassPreservedAnalyses();
 }
 
-template class llvm::TailDuplicatePassBase<TailDuplicatePass, false>;
-template class llvm::TailDuplicatePassBase<EarlyTailDuplicatePass, true>;
+template class LLVM_EXPORT_TEMPLATE
+    llvm::TailDuplicatePassBase<TailDuplicatePass, false>;
+template class LLVM_EXPORT_TEMPLATE
+    llvm::TailDuplicatePassBase<EarlyTailDuplicatePass, true>;

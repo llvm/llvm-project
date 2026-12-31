@@ -1,0 +1,23 @@
+# REQUIRES: asserts
+# RUN: not llc -mtriple=s390x -run-pass=systemz-elim-compare -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=s390x -passes=systemz-elim-compare -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=s390x -run-pass=systemz-long-branch -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=s390x -passes=systemz-long-branch -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=s390x -run-pass=systemz-shorten-inst -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=s390x -passes=systemz-shorten-inst -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=s390x -run-pass=systemz-post-rewrite -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=s390x -passes=systemz-post-rewrite -filetype=null %s 2>&1 | FileCheck %s
+
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function has_vregs.
+# CHECK-NEXT: Required properties: NoVRegs
+# CHECK-NEXT: Current properties: IsSSA, NoPHIs, TracksLiveness{{$}}
+---
+name:            has_vregs
+body:             |
+  bb.0:
+    liveins: $r2l
+    %0:gr32bit = COPY $r2l
+...

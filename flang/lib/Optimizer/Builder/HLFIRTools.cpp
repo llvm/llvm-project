@@ -18,7 +18,9 @@
 #include "flang/Optimizer/Builder/Todo.h"
 #include "flang/Optimizer/Dialect/FIRType.h"
 #include "flang/Optimizer/HLFIR/HLFIROps.h"
+#include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/IR/IRMapping.h"
+#include "mlir/IR/Matchers.h"
 #include "mlir/Support/LLVM.h"
 #include "mlir/Transforms/RegionUtils.h"
 #include "llvm/ADT/TypeSwitch.h"
@@ -197,12 +199,24 @@ mlir::Value hlfir::Entity::getFirBase() const {
   return getBase();
 }
 
+/// Return true if \p shape may describe lower bounds other than 1. A
+/// fir.shift or fir.shape_shift whose origins are all the constant 1 (as for an
+/// assumed-shape dummy argument) describes the default lower bounds.
 static bool isShapeWithLowerBounds(mlir::Value shape) {
   if (!shape)
     return false;
   auto shapeTy = shape.getType();
-  return mlir::isa<fir::ShiftType>(shapeTy) ||
-         mlir::isa<fir::ShapeShiftType>(shapeTy);
+  if (!mlir::isa<fir::ShiftType>(shapeTy) &&
+      !mlir::isa<fir::ShapeShiftType>(shapeTy))
+    return false;
+  auto isOne = [](mlir::Value origin) {
+    return mlir::matchPattern(origin, mlir::m_One());
+  };
+  if (auto shapeShift = shape.getDefiningOp<fir::ShapeShiftOp>())
+    return !llvm::all_of(shapeShift.getOrigins(), isOne);
+  if (auto shift = shape.getDefiningOp<fir::ShiftOp>())
+    return !llvm::all_of(shift.getOrigins(), isOne);
+  return true;
 }
 
 bool hlfir::Entity::mayHaveNonDefaultLowerBounds() const {
@@ -653,7 +667,13 @@ mlir::Value hlfir::genExtent(mlir::Location loc, fir::FirOpBuilder &builder,
         hlfir::getFortranElementOrSequenceType(entity.getType()));
     return computeVariableExtent(loc, builder, entity, seqTy, dim);
   }
-  TODO(loc, "get extent from HLFIR expr without producer holding the shape");
+  auto exprType = mlir::cast<hlfir::ExprType>(entity.getType());
+  assert(dim < exprType.getRank() && "bad inquiry");
+  int64_t extent = exprType.getShape()[dim];
+  if (extent != hlfir::ExprType::getUnknownExtent())
+    return builder.createIntegerConstant(loc, builder.getIndexType(), extent);
+  mlir::Value shape = hlfir::ShapeOfOp::create(builder, loc, entity.getBase());
+  return hlfir::GetExtentOp::create(builder, loc, shape, dim);
 }
 
 mlir::Value hlfir::genLBound(mlir::Location loc, fir::FirOpBuilder &builder,
@@ -778,6 +798,11 @@ std::optional<std::int64_t> hlfir::getCharLengthIfConst(hlfir::Entity entity) {
   if (charType.hasConstantLen())
     return charType.getLen();
   return std::nullopt;
+}
+
+bool hlfir::knownSameLength(hlfir::Entity lhs, hlfir::Entity rhs) {
+  std::optional<std::int64_t> lhsLen = getCharLengthIfConst(lhs);
+  return lhsLen && lhsLen == getCharLengthIfConst(rhs);
 }
 
 mlir::Value hlfir::genRank(mlir::Location loc, fir::FirOpBuilder &builder,
@@ -1026,9 +1051,12 @@ mlir::Value hlfir::inlineElementalOp(
 hlfir::LoopNest hlfir::genLoopNest(mlir::Location loc,
                                    fir::FirOpBuilder &builder,
                                    mlir::ValueRange extents, bool isUnordered,
-                                   bool emitWorkshareLoop,
-                                   bool couldVectorize) {
+                                   bool emitWorkshareLoop, bool couldVectorize,
+                                   bool emitIndependentACCLoop) {
   emitWorkshareLoop = emitWorkshareLoop && isUnordered;
+  emitIndependentACCLoop = emitIndependentACCLoop && isUnordered;
+  assert(!(emitWorkshareLoop && emitIndependentACCLoop) &&
+         "cannot emit both OpenMP and OpenACC loops");
   hlfir::LoopNest loopNest;
   assert(!extents.empty() && "must have at least one extent");
   mlir::OpBuilder::InsertionGuard guard(builder);
@@ -1056,6 +1084,28 @@ hlfir::LoopNest hlfir::genLoopNest(mlir::Location loc,
     for (unsigned dim = 0; dim < extents.size(); dim++)
       loopNest.oneBasedIndices[extents.size() - dim - 1] =
           lnOp.getRegion().front().getArgument(dim);
+  } else if (emitIndependentACCLoop) {
+    unsigned rank = extents.size();
+    llvm::SmallVector<mlir::Value> ones(rank, one);
+    llvm::SmallVector<mlir::Value> upperbounds;
+    for (auto extent : llvm::reverse(extents))
+      upperbounds.push_back(builder.createConvert(loc, indexType, extent));
+    auto loopOp =
+        mlir::acc::LoopOp::create(builder, loc, ones, upperbounds, ones,
+                                  mlir::acc::LoopParMode::loop_independent);
+    loopOp.setInclusiveUpperboundAttr(
+        builder.getDenseBoolArrayAttr(llvm::SmallVector<bool>(rank, true)));
+    if (rank > 1)
+      loopOp.setCollapseForDeviceTypes(builder.getContext(), {},
+                                       llvm::APInt(64, rank));
+    loopNest.outerOp = loopOp;
+    loopNest.body = builder.createBlock(
+        &loopOp.getRegion(), {}, llvm::SmallVector<mlir::Type>(rank, indexType),
+        llvm::SmallVector<mlir::Location>(rank, loc));
+    mlir::acc::YieldOp::create(builder, loc);
+    for (unsigned dim = 0; dim < rank; dim++)
+      loopNest.oneBasedIndices[rank - dim - 1] =
+          loopNest.body->getArgument(dim);
   } else {
     unsigned dim = extents.size() - 1;
     for (auto extent : llvm::reverse(extents)) {
@@ -1461,7 +1511,7 @@ void hlfir::genNoAliasArrayAssignment(
     hlfir::Entity lhs, bool emitWorkshareLoop, bool temporaryLHS,
     std::function<void(mlir::Location, fir::FirOpBuilder &, hlfir::Entity,
                        hlfir::Entity, mlir::ArrayAttr)> *scalarCombineAndAssign,
-    mlir::ArrayAttr accessGroups) {
+    mlir::ArrayAttr accessGroups, bool emitIndependentACCLoop) {
   mlir::OpBuilder::InsertionGuard guard(builder);
   rhs = hlfir::derefPointersAndAllocatables(loc, builder, rhs);
   lhs = hlfir::derefPointersAndAllocatables(loc, builder, lhs);
@@ -1474,9 +1524,9 @@ void hlfir::genNoAliasArrayAssignment(
         hlfir::getIndexExtents(loc, builder, rhsShape);
     extents = fir::factory::deduceOptimalExtents(extents, rhsExtents);
   }
-  hlfir::LoopNest loopNest =
-      hlfir::genLoopNest(loc, builder, extents,
-                         /*isUnordered=*/true, emitWorkshareLoop);
+  hlfir::LoopNest loopNest = hlfir::genLoopNest(
+      loc, builder, extents, /*isUnordered=*/true, emitWorkshareLoop,
+      /*couldVectorize=*/true, emitIndependentACCLoop);
   builder.setInsertionPointToStart(loopNest.body);
   auto rhsArrayElement =
       hlfir::getElementAt(loc, builder, rhs, loopNest.oneBasedIndices);
@@ -1711,8 +1761,9 @@ std::pair<hlfir::Entity, bool> hlfir::computeEvaluateOpInNewTemp(
     hlfir::EvaluateInMemoryOp evalInMem, mlir::Value shape,
     mlir::ValueRange typeParams) {
   llvm::StringRef tmpName{".tmp.expr_result"};
-  llvm::SmallVector<mlir::Value> extents =
-      hlfir::getIndexExtents(loc, builder, shape);
+  llvm::SmallVector<mlir::Value> extents;
+  if (shape)
+    extents = hlfir::getIndexExtents(loc, builder, shape);
   mlir::Type baseType =
       hlfir::getFortranElementOrSequenceType(evalInMem.getType());
   bool heapAllocated = fir::hasDynamicSize(baseType);
@@ -1879,8 +1930,10 @@ bool hlfir::isSimplyContiguous(mlir::Value base, bool checkWhole) {
       .Case<fir::DeclareOp, hlfir::DeclareOp>([&](auto op) {
         return isSimplyContiguous(op.getMemref(), checkWhole);
       })
-      .Case(
-          [&](fir::ConvertOp op) { return isSimplyContiguous(op.getValue()); })
+      .Case([&](fir::ConvertOp op) {
+        return fir::convertPreservesContinuity(op) &&
+               isSimplyContiguous(op.getValue(), checkWhole);
+      })
       .Default([](auto &&) { return false; });
 }
 

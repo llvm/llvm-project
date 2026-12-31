@@ -338,6 +338,8 @@ ConstantExpr::ConstantExpr(Expr *SubExpr, ConstantResultStorageKind StorageKind,
 
   if (StorageKind == ConstantResultStorageKind::APValue)
     ::new (getTrailingObjects<APValue>()) APValue();
+  else if (StorageKind == ConstantResultStorageKind::Int64)
+    ::new (getTrailingObjects<uint64_t>()) uint64_t(0);
 }
 
 ConstantExpr *ConstantExpr::Create(const ASTContext &Context, Expr *E,
@@ -368,6 +370,8 @@ ConstantExpr::ConstantExpr(EmptyShell Empty,
 
   if (StorageKind == ConstantResultStorageKind::APValue)
     ::new (getTrailingObjects<APValue>()) APValue();
+  else if (StorageKind == ConstantResultStorageKind::Int64)
+    ::new (getTrailingObjects<uint64_t>()) uint64_t(0);
 }
 
 ConstantExpr *ConstantExpr::CreateEmpty(const ASTContext &Context,
@@ -4333,6 +4337,18 @@ EnumConstantDecl *Expr::getEnumConstantDecl() {
   if (auto *DRE = dyn_cast<DeclRefExpr>(E))
     return dyn_cast<EnumConstantDecl>(DRE->getDecl());
   return nullptr;
+}
+
+std::optional<APValue> Expr::getReflection() const {
+  if (const auto *RE = dyn_cast<CXXReflectExpr>(this))
+    return APValue(RE->getKind(), RE->getOpaqueValue());
+  if (isa<CXXScalarValueInitExpr>(this) && getType()->isMetaInfoType())
+    return APValue(ReflectionKind::Null, /*Operand=*/nullptr);
+  if (const auto *CE = dyn_cast<ConstantExpr>(this);
+      CE && isa<OpaqueValueExpr>(CE->getSubExpr()) && CE->hasAPValueResult() &&
+      CE->getAPValueResult().isReflection())
+    return CE->getAPValueResult();
+  return std::nullopt;
 }
 
 bool Expr::refersToVectorElement() const {

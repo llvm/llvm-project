@@ -75,7 +75,6 @@ public:
     ppcle,       // PPCLE: powerpc (little endian)
     ppc64,       // PPC64: powerpc64, ppu
     ppc64le,     // PPC64LE: powerpc64le
-    r600,        // R600: AMD GPUs HD2XXX - HD6XXX
     amdgpu,      // AMDGPU: AMD GCN+ GPUs
     riscv32,     // RISC-V (32-bit, little endian): riscv32
     riscv64,     // RISC-V (64-bit, little endian): riscv64
@@ -277,6 +276,7 @@ public:
     AMDGPUSubArch1250S,
     AMDGPUSubArch1250,
     AMDGPUSubArch1251,
+    AMDGPUSubArch1260,
 
     AMDGPUSubArch13,
     AMDGPUSubArch1310,
@@ -301,7 +301,8 @@ public:
     OpenEmbedded,
     Intel,
     Meta,
-    LastVendorType = Meta
+    Nintendo,
+    LastVendorType = Nintendo
   };
   enum OSType {
     UnknownOS,
@@ -355,7 +356,8 @@ public:
     Firmware,
     QURT,
     H2,
-    LastOSType = H2
+    NintendoOS,
+    LastOSType = NintendoOS
   };
   enum EnvironmentType {
     UnknownEnvironment,
@@ -760,6 +762,8 @@ public:
 
   bool isOSIAMCU() const { return getOS() == Triple::ELFIAMCU; }
 
+  bool isNintendoOS() const { return getOS() == Triple::NintendoOS; }
+
   bool isOSUnknown() const { return getOS() == Triple::UnknownOS; }
 
   bool isGNUEnvironment() const {
@@ -1002,7 +1006,7 @@ public:
   /// Tests whether the target is AMDGCN
   bool isAMDGCN() const { return getArch() == Triple::amdgpu; }
 
-  bool isAMDGPU() const { return isAMDGCN() || getArch() == Triple::r600; }
+  bool isAMDGPU() const { return isAMDGCN(); }
 
   /// Tests whether the target is Thumb (little and big endian).
   bool isThumb() const {
@@ -1202,7 +1206,9 @@ public:
   bool isSPARC() const { return isSPARC32() || isSPARC64(); }
 
   /// Tests whether the target is SystemZ.
-  bool isSystemZ() const { return getArch() == Triple::systemz; }
+  bool isSystemZ() const {
+    return getArch() == Triple::systemz || getArch() == Triple::systemz32;
+  }
 
   /// Tests whether the target is x86 (32- or 64-bit).
   bool isX86() const {
@@ -1503,6 +1509,9 @@ public:
                                            const VersionTuple &Version);
 
   LLVM_ABI ExceptionHandling getDefaultExceptionHandling() const;
+
+  /// Returns the relocation model used by the target if none is specified.
+  LLVM_ABI Reloc::Model getDefaultRelocModel() const;
 
   /// Compute the LLVM IR data layout string based on the triple. Some targets
   /// customize the layout based on the ABIName string.

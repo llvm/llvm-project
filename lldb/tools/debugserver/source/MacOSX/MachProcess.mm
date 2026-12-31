@@ -1782,15 +1782,20 @@ bool MachProcess::Kill(const struct timespec *timeout_abstime) {
   nub_state_t state = DoSIGSTOP(true, false, NULL);
   DNBLogThreadedIf(LOG_PROCESS, "MachProcess::Kill() DoSIGSTOP() state = %s",
                    DNBStateAsString(state));
-  errno = 0;
   DNBLog("Sending ptrace PT_KILL to terminate inferior process pid %d.", m_pid);
-  ::ptrace(PT_KILL, m_pid, 0, 0);
   DNBError err;
-  err.SetErrorToErrno();
+  if (::ptrace(PT_KILL, m_pid, 0, 0) != 0)
+    err.SetErrorToErrno();
   if (DNBLogCheckLogBit(LOG_PROCESS) || err.Fail()) {
     err.LogThreaded("MachProcess::Kill() DoSIGSTOP() ::ptrace "
             "(PT_KILL, pid=%u, 0, 0) => 0x%8.8x (%s)",
             m_pid, err.Status(), err.AsString());
+  }
+  // PT_KILL fails with EBUSY unless the process is stopped. SIGKILL doesn't.
+  const bool sent_sigkill = err.Status() == EBUSY;
+  if (sent_sigkill) {
+    DNBLog("PT_KILL failed, sending SIGKILL to pid %d.", m_pid);
+    ::kill(m_pid, SIGKILL);
   }
   m_thread_actions = DNBThreadResumeActions(eStateRunning, 0);
   PrivateResume();
@@ -1805,6 +1810,10 @@ bool MachProcess::Kill(const struct timespec *timeout_abstime) {
        reap_time_elapsed += reap_interval_usec) {
     if (GetState() == eStateExited)
       break;
+    // A traced process receives the SIGKILL as an exception and only dies
+    // once that has been replied to.
+    if (sent_sigkill && CanResume(GetState()))
+      PrivateResume();
     usleep(reap_interval_usec);
   }
   DNBLog("Waited %u ms for process to be reaped (state = %s)",
@@ -1813,9 +1822,11 @@ bool MachProcess::Kill(const struct timespec *timeout_abstime) {
 }
 
 bool MachProcess::Interrupt() {
+  // The state only becomes stopped under this lock, so it can't change
+  // between the check and the signal.
+  std::lock_guard<std::recursive_mutex> guard(m_exception_and_signal_mutex);
   nub_state_t state = GetState();
   if (IsRunning(state)) {
-    std::lock_guard<std::recursive_mutex> guard(m_exception_and_signal_mutex);
     if (m_sent_interrupt_signo == 0) {
       m_sent_interrupt_signo = SIGSTOP;
       if (Signal(m_sent_interrupt_signo)) {
@@ -1847,34 +1858,10 @@ bool MachProcess::Interrupt() {
   return false;
 }
 
-bool MachProcess::Signal(int signal, const struct timespec *timeout_abstime) {
-  DNBLogThreadedIf(LOG_PROCESS,
-                   "MachProcess::Signal (signal = %d, timeout = %p)", signal,
-                   static_cast<const void *>(timeout_abstime));
-  nub_state_t state = GetState();
-  if (::kill(ProcessID(), signal) == 0) {
-    // If we were running and we have a timeout, wait for the signal to stop
-    if (IsRunning(state) && timeout_abstime) {
-      DNBLogThreadedIf(LOG_PROCESS,
-                       "MachProcess::Signal (signal = %d, timeout "
-                       "= %p) waiting for signal to stop "
-                       "process...",
-                       signal, static_cast<const void *>(timeout_abstime));
-      m_private_events.WaitForSetEvents(eEventProcessStoppedStateChanged,
-                                        timeout_abstime);
-      state = GetState();
-      DNBLogThreadedIf(
-          LOG_PROCESS,
-          "MachProcess::Signal (signal = %d, timeout = %p) state = %s", signal,
-          static_cast<const void *>(timeout_abstime), DNBStateAsString(state));
-      return !IsRunning(state);
-    }
-    DNBLogThreadedIf(
-        LOG_PROCESS,
-        "MachProcess::Signal (signal = %d, timeout = %p) not waiting...",
-        signal, static_cast<const void *>(timeout_abstime));
+bool MachProcess::Signal(int signal) {
+  DNBLogThreadedIf(LOG_PROCESS, "MachProcess::Signal (signal = %d)", signal);
+  if (::kill(ProcessID(), signal) == 0)
     return true;
-  }
   DNBError err(errno, DNBError::POSIX);
   err.LogThreadedIfError("kill (pid = %d, signo = %i)", ProcessID(), signal);
   return false;
@@ -1938,9 +1925,21 @@ nub_state_t MachProcess::DoSIGSTOP(bool clear_bps_and_wps, bool allow_running,
   DNBLogThreadedIf(LOG_PROCESS,
                    "MachProcess::DoSIGSTOP() state = %s -- sending SIGSTOP",
                    DNBStateAsString(state));
-  struct timespec sigstop_timeout;
-  DNBTimer::OffsetTimeOfDay(&sigstop_timeout, 2, 0);
-  Signal(SIGSTOP, &sigstop_timeout);
+  // Interrupt() sends the SIGSTOP unless an earlier one is still on its way,
+  // in which case it makes sure that one stops the process. A second SIGSTOP
+  // would coalesce with the first or stay pending after the stop.
+  bool interrupt_pending;
+  {
+    std::lock_guard<std::recursive_mutex> guard(m_exception_and_signal_mutex);
+    Interrupt();
+    interrupt_pending = m_sent_interrupt_signo != 0;
+  }
+  if (interrupt_pending) {
+    struct timespec sigstop_timeout;
+    DNBTimer::OffsetTimeOfDay(&sigstop_timeout, 2, 0);
+    m_private_events.WaitForSetEvents(eEventProcessStoppedStateChanged,
+                                      &sigstop_timeout);
+  }
   if (clear_bps_and_wps) {
     DisableAllBreakpoints(true);
     DisableAllWatchpoints(true);
@@ -2132,9 +2131,33 @@ void MachProcess::ReplyToAllExceptions() {
     m_exception_messages.clear();
   }
 }
+
+bool MachProcess::ReceivedInterruptSignal() {
+  std::lock_guard<std::recursive_mutex> guard(m_exception_and_signal_mutex);
+  if (m_sent_interrupt_signo == 0)
+    return false;
+  const task_t task = m_task.TaskPort();
+  for (const MachException::Message &message : m_exception_messages) {
+    if (message.state.task_port == task &&
+        message.state.SoftSignal() == m_sent_interrupt_signo)
+      return true;
+  }
+  return false;
+}
+
 void MachProcess::PrivateResume() {
   std::lock_guard<std::recursive_mutex> guard(m_exception_and_signal_mutex);
 
+  // The interrupt signal can arrive after the process has already stopped for
+  // another reason. ReplyToAllExceptions() replies to it with the rest, so it
+  // has been received and must not be waited for.
+  if (ReceivedInterruptSignal()) {
+    DNBLogThreadedIf(LOG_PROCESS,
+                     "MachProcess::PrivateResume() - interrupt signal %i "
+                     "arrived after the process stopped",
+                     m_sent_interrupt_signo);
+    m_sent_interrupt_signo = 0;
+  }
   m_auto_resume_signo = m_sent_interrupt_signo;
   if (m_auto_resume_signo)
     DNBLogThreadedIf(LOG_PROCESS, "MachProcess::PrivateResume() - task 0x%x "
@@ -2559,11 +2582,14 @@ task_t MachProcess::ExceptionMessageBundleComplete() {
     const task_t task = m_task.TaskPort();
     size_t i;
     if (m_pid != 0) {
-      bool received_interrupt = false;
-      uint32_t num_task_exceptions = 0;
+      const bool received_interrupt = ReceivedInterruptSignal();
+      const auto num_task_exceptions = std::count_if(
+          m_exception_messages.begin(), m_exception_messages.end(),
+          [task](const MachException::Message &message) {
+            return message.state.task_port == task;
+          });
       for (i = 0; i < m_exception_messages.size(); ++i) {
         if (m_exception_messages[i].state.task_port == task) {
-          ++num_task_exceptions;
           const int signo = m_exception_messages[i].state.SoftSignal();
           if (signo == SIGTRAP) {
             // SIGTRAP could mean that we exec'ed. We need to check the
@@ -2596,9 +2622,6 @@ task_t MachProcess::ExceptionMessageBundleComplete() {
               }
             }
             break;
-          } else if (m_sent_interrupt_signo != 0 &&
-                     signo == m_sent_interrupt_signo) {
-            received_interrupt = true;
           }
         }
       }

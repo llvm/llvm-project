@@ -529,7 +529,7 @@ Error opts::symbols::findFunctions(lldb_private::Module &Module) {
     List.Clear();
     std::vector<lldb_private::Module::LookupInfo> lookup_infos =
         lldb_private::Module::LookupInfo::MakeLookupInfos(
-            ConstString(Name), getFunctionNameFlags(), eLanguageTypeUnknown);
+            Name, getFunctionNameFlags(), eLanguageTypeUnknown);
     Symfile.FindFunctions(lookup_infos, ContextPtr, true, List);
   }
   outs() << formatv("Found {0} functions:\n", List.GetSize());

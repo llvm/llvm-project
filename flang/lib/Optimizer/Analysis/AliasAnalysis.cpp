@@ -111,41 +111,6 @@ static bool isPrivateArg(omp::BlockArgOpenMPOpInterface &argIface,
   return false;
 }
 
-/// Classify `mappedValue` when defined by OpenACC mapping op `accOp`.
-/// Private-like ops use `SourceKind::Allocate`; other data clauses use
-/// `getSourceFn` on the mapped host variable (`mlir::acc::getVar`).
-static fir::AliasAnalysis::Source getSourceForACCMappedValue(
-    mlir::Value mappedValue, mlir::Operation *accOp,
-    llvm::function_ref<fir::AliasAnalysis::Source(mlir::Value)> getSourceFn,
-    bool originIsData,
-    fir::AliasAnalysis::Source::Attributes accumulatedAttrs) {
-  assert(accOp && "OpenACC mapping op required");
-  // Private-like ops use SourceKind::Allocate.
-  if (mlir::isa<mlir::acc::ReductionInitOp, mlir::acc::PrivateOp,
-                mlir::acc::FirstprivateOp, mlir::acc::FirstprivateMapInitialOp>(
-          accOp))
-    return {{mappedValue, nullptr, originIsData},
-            fir::AliasAnalysis::SourceKind::Allocate,
-            mappedValue.getType(),
-            accumulatedAttrs,
-            /*approximateSource=*/false,
-            /*accessPath=*/{},
-            /*isCapturedInInternalProcedure=*/false,
-            /*scopedOrigins=*/{}};
-
-  // Not private-like: classify using the corresponding host variable's source.
-  //
-  // Caveat: with discrete device memory, host and device copies do not alias
-  // even when this path makes them look related. Alias analysis here is usually
-  // about two values *inside* a compute region, not host-vs-device pointer
-  // queries, so using the host source remains a reasonable tradeoff for
-  // disambiguating in-region uses. Finer modeling would require extending
-  // AliasAnalysis::Source (with address space) and teaching AA to use it.
-  fir::AliasAnalysis::Source source = getSourceFn(mlir::acc::getVar(accOp));
-  source.attributes |= accumulatedAttrs;
-  return source;
-}
-
 /// Predecessor SSA values that may define a result of \p branch when control
 /// continues in the parent region (same mapping as
 /// `LocalAliasAnalysis::collectUnderlyingAddressValues2` for
@@ -796,7 +761,7 @@ AliasResult AliasAnalysis::alias(mlir::Value lhs, mlir::Value rhs) {
   // Scope-aware refinement is only meaningful after inlining, when the
   // function contains more than one fir.dummy_scope op. Skip
   // collectScopedOrigins and the scope-pair loop for non-inlined functions
-  // to avoid the per-query getDeclarationScope/DominanceInfo overhead.
+  // to avoid the per-query getDeclarationScope overhead.
   bool multiScopes = functionHasMultipleScopes(lhs);
   auto lhsSrc =
       getSource(lhs, /*getLastInstantiationPoint=*/false, multiScopes);
@@ -1467,8 +1432,6 @@ AliasAnalysis::AliasAnalysis(AliasAnalysisRecursiveEffectsCache &cacheRef)
 AliasAnalysis::AliasAnalysis(AliasAnalysis &&other) noexcept
     : symTabMap(std::move(other.symTabMap)),
       symbolLookupsDisabled(other.symbolLookupsDisabled),
-      domInfoCache(std::move(other.domInfoCache)),
-      sortedScopeCache(std::move(other.sortedScopeCache)),
       multiScopeCache(std::move(other.multiScopeCache)),
       getSourceCache(std::move(other.getSourceCache)),
       sourceCacheEnabled(other.sourceCacheEnabled),
@@ -1889,7 +1852,6 @@ AliasAnalysis::getSourceImpl(mlir::Value v, bool getLastInstantiationPoint,
       break;
     }
     ty = opResult.getType();
-    std::optional<AliasAnalysis::Source> accSourceReturn;
     std::optional<AliasAnalysis::Source> regionBranchReturn;
     llvm::TypeSwitch<Operation *>(defOp)
         .Case([&](hlfir::AsExprOp op) {
@@ -2215,12 +2177,18 @@ AliasAnalysis::getSourceImpl(mlir::Value v, bool getLastInstantiationPoint,
             if (!instantiationPoint)
               instantiationPoint = op;
 
-            if (op.getDummyScope()) {
+            if (mlir::Value dummyScope = op.getDummyScope()) {
               // Do not track past DeclareOp that has the dummy_scope
               // operand. This DeclareOp is known to represent
               // a dummy argument for some runtime instantiation
-              // of a procedure.
-              type = SourceKind::Argument;
+              // of a procedure. If the scope is not a fir.dummy_scope op
+              // (e.g. a block argument), treat the source conservatively
+              // as Unknown.
+              if (mlir::isa_and_nonnull<fir::DummyScopeOp>(
+                      dummyScope.getDefiningOp()))
+                type = SourceKind::Argument;
+              else
+                type = SourceKind::Unknown;
               breakFromLoop = true;
               return;
             }
@@ -2364,14 +2332,29 @@ AliasAnalysis::getSourceImpl(mlir::Value v, bool getLastInstantiationPoint,
             followBoxData = true;
         })
         .Case<ACC_DATA_ENTRY_AND_INIT_OPS>([&](auto op) {
-          accSourceReturn = getSourceForACCMappedValue(
-              v, op.getOperation(),
-              [&](mlir::Value x) {
-                return getSource(x, getLastInstantiationPoint,
-                                 collectScopedOrigins);
-              },
-              followingData, attributes);
-          breakFromLoop = true;
+          // Private-like ops allocate fresh storage. Other data clauses step to
+          // the mapped host variable in place so loop state such as
+          // followBoxData is preserved.
+          if (mlir::isa<mlir::acc::ReductionInitOp, mlir::acc::PrivateOp,
+                        mlir::acc::FirstprivateOp,
+                        mlir::acc::FirstprivateMapInitialOp>(
+                  op.getOperation())) {
+            type = SourceKind::Allocate;
+            breakFromLoop = true;
+            return;
+          }
+          // Not private-like: classify using the corresponding host variable's
+          // source.
+          //
+          // Caveat: with discrete device memory, host and device copies do not
+          // alias even when this path makes them look related. Alias analysis
+          // here is usually about two values *inside* a compute region, not
+          // host-vs-device pointer queries, so using the host source remains a
+          // reasonable tradeoff for disambiguating in-region uses. Finer
+          // modeling would require extending AliasAnalysis::Source (with
+          // address space) and teaching AA to use it.
+          v = mlir::acc::getVar(op.getOperation());
+          defOp = v ? v.getDefiningOp() : nullptr;
         })
         .Case([&](mlir::RegionBranchOpInterface branch) {
           llvm::SmallVector<mlir::Value, 4> predecessors;
@@ -2426,8 +2409,6 @@ AliasAnalysis::getSourceImpl(mlir::Value v, bool getLastInstantiationPoint,
         });
     if (regionBranchReturn)
       return *regionBranchReturn;
-    if (accSourceReturn)
-      return *accSourceReturn;
 
     if (!breakFromLoop && v) {
       // If we have reached a pass-through block argument, walk past it so
@@ -2501,46 +2482,19 @@ fir::AliasAnalysis::getNearestSymbolTable(mlir::Operation *from) {
 mlir::Value
 fir::AliasAnalysis::getDeclarationScope(mlir::Operation *declareOp) {
   assert(declareOp && "expected a non-null declare op");
-  // Prefer the declare's explicit dummy_scope operand when present.
+  // The explicit scope identifies the procedure instance owning the
+  // declaration independently of where the declaration is located, so it
+  // stays correct after inlining and code motion. A declaration without one,
+  // or whose scope is not a fir.dummy_scope op (e.g. a block argument), has
+  // an unknown owner: callers must treat it conservatively.
+  mlir::Value scope;
   if (auto hlfirDeclareOp = mlir::dyn_cast<hlfir::DeclareOp>(declareOp))
-    if (mlir::Value dummyScope = hlfirDeclareOp.getDummyScope())
-      return dummyScope;
-  if (auto firDeclareOp = mlir::dyn_cast<fir::DeclareOp>(declareOp))
-    if (mlir::Value dummyScope = firDeclareOp.getDummyScope())
-      return dummyScope;
-
-  // Otherwise look up the dominating fir.dummy_scope in the parent
-  // function. Mirrors PassState::getDeclarationScope in AddAliasTags.cpp.
-  auto func = declareOp->getParentOfType<mlir::func::FuncOp>();
-  if (!func)
+    scope = hlfirDeclareOp.getExplicitScope();
+  else if (auto firDeclareOp = mlir::dyn_cast<fir::DeclareOp>(declareOp))
+    scope = firDeclareOp.getExplicitScope();
+  if (scope && !mlir::isa_and_nonnull<fir::DummyScopeOp>(scope.getDefiningOp()))
     return {};
-
-  mlir::Operation *funcOp = func.getOperation();
-  auto domIt = domInfoCache.find(funcOp);
-  if (domIt == domInfoCache.end()) {
-    auto inserted = domInfoCache.try_emplace(
-        funcOp, std::make_unique<mlir::DominanceInfo>(funcOp));
-    domIt = inserted.first;
-  }
-  mlir::DominanceInfo &domInfo = *domIt->second;
-
-  auto scopeIt = sortedScopeCache.find(funcOp);
-  if (scopeIt == sortedScopeCache.end()) {
-    llvm::SmallVector<mlir::Operation *, 16> scopeOps;
-    func.walk(
-        [&](fir::DummyScopeOp op) { scopeOps.push_back(op.getOperation()); });
-    llvm::stable_sort(scopeOps, [&](mlir::Operation *a, mlir::Operation *b) {
-      return domInfo.properlyDominates(a, b);
-    });
-    scopeIt = sortedScopeCache.insert({funcOp, std::move(scopeOps)}).first;
-  }
-
-  const auto &scopeOps = scopeIt->second;
-  for (auto it = scopeOps.rbegin(), ie = scopeOps.rend(); it != ie; ++it) {
-    if (domInfo.dominates(*it, declareOp))
-      return mlir::cast<fir::DummyScopeOp>(*it).getResult();
-  }
-  return {};
+  return scope;
 }
 
 fir::AliasAnalysis::Source fir::AliasAnalysis::buildSourceAtDeclare(

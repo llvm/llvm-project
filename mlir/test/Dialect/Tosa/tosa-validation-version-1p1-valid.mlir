@@ -1,4 +1,4 @@
-// RUN: mlir-opt %s -split-input-file -verify-diagnostics -tosa-attach-target="specification_version=1.1.draft profiles=pro_int,pro_fp extensions=int16,int4,bf16,fp8e4m3,fp8e5m2,fft,variable,controlflow,doubleround,inexactround,mxfp,int64,mxfp_conv,shape,mx_common,mx_fp4e2m1,mx_fp6e2m3,mx_fp6e3m2,mx_fp8e4m3,mx_fp8e5m2,mx_int8" -tosa-validate="strict-op-spec-alignment" | FileCheck %s
+// RUN: mlir-opt %s -split-input-file -verify-diagnostics -tosa-attach-target="specification_version=1.1.draft profiles=pro_int,pro_fp extensions=int16,int4,bf16,fp8e4m3,fp8e5m2,fft,variable,controlflow,doubleround,inexactround,mxfp,int64,mxfp_conv,shape,mx_common,mx_fp4e2m1,mx_fp6e2m3,mx_fp6e3m2,mx_fp8e4m3,mx_fp8e5m2,mx_int8,argmin" -tosa-validate="strict-op-spec-alignment" | FileCheck %s
 
 // -----
 
@@ -204,6 +204,30 @@ func.func @test_argmax_int64(%arg0: tensor<1x13x13x5xf32>) -> tensor<1x13x13xi64
 
 // -----
 
+// CHECK-LABEL: test_argmin_i8_i32
+func.func @test_argmin_i8_i32(%arg0: tensor<1x13x13x5xi8>) -> tensor<1x13x13xi32> {
+  %0 = tosa.argmin %arg0 axis(3) : (tensor<1x13x13x5xi8>) -> tensor<1x13x13xi32>
+  return %0 : tensor<1x13x13xi32>
+}
+
+// -----
+
+// CHECK-LABEL: test_argmin_fp32_i32
+func.func @test_argmin_fp32_i32(%arg0: tensor<1x13x13x5xf32>) -> tensor<1x13x13xi32> {
+  %0 = tosa.argmin %arg0 axis(3) : (tensor<1x13x13x5xf32>) -> tensor<1x13x13xi32>
+  return %0 : tensor<1x13x13xi32>
+}
+
+// -----
+
+// CHECK-LABEL: test_argmin_i8_i64
+func.func @test_argmin_i8_i64(%arg0: tensor<1x13x13x5xi8>) -> tensor<1x13x13xi64> {
+  %0 = tosa.argmin %arg0 axis(3) : (tensor<1x13x13x5xi8>) -> tensor<1x13x13xi64>
+  return %0 : tensor<1x13x13xi64>
+}
+
+// -----
+
 // CHECK-LABEL: test_argmin_int64
 func.func @test_argmin_int64(%arg0: tensor<1x13x13x5xf32>) -> tensor<1x13x13xi64> {
   %0 = tosa.argmin %arg0 axis(3) : (tensor<1x13x13x5xf32>) -> tensor<1x13x13xi64>
@@ -346,6 +370,14 @@ func.func @test_scatter_const_indices_int64(%arg0: tensor<2x52x3xf32>, %arg2: te
 
 // -----
 
+// CHECK-LABEL: test_gather_i64_i32_indices
+func.func @test_gather_i64_i32_indices(%values: tensor<1x4x3xi64>, %indices: tensor<1x2xi32>) -> tensor<1x2x3xi64> {
+  %0 = tosa.gather %values, %indices : (tensor<1x4x3xi64>, tensor<1x2xi32>) -> tensor<1x2x3xi64>
+  return %0 : tensor<1x2x3xi64>
+}
+
+// -----
+
 // CHECK-LABEL: test_gather_bool_i64
 func.func @test_gather_bool_i64(%arg0: tensor<13x21x3xi1>, %arg1: tensor<13x26xi64>) -> tensor<13x26x3xi1> {
   %0 = tosa.gather %arg0, %arg1 : (tensor<13x21x3xi1>, tensor<13x26xi64>) -> tensor<13x26x3xi1>
@@ -358,6 +390,14 @@ func.func @test_gather_bool_i64(%arg0: tensor<13x21x3xi1>, %arg1: tensor<13x26xi
 func.func @test_gather_bool_i32(%arg0: tensor<13x21x3xi1>, %arg1: tensor<13x26xi32>) -> tensor<13x26x3xi1> {
   %0 = tosa.gather %arg0, %arg1 : (tensor<13x21x3xi1>, tensor<13x26xi32>) -> tensor<13x26x3xi1>
   return %0 : tensor<13x26x3xi1>
+}
+
+// -----
+
+// CHECK-LABEL: test_scatter_i64_i32_indices
+func.func @test_scatter_i64_i32_indices(%values: tensor<1x4x3xi64>, %indices: tensor<1x2xi32>, %updates: tensor<1x2x3xi64>) -> tensor<1x4x3xi64> {
+  %0 = tosa.scatter %values, %indices, %updates : (tensor<1x4x3xi64>, tensor<1x2xi32>, tensor<1x2x3xi64>) -> tensor<1x4x3xi64>
+  return %0 : tensor<1x4x3xi64>
 }
 
 // -----

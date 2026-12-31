@@ -10887,17 +10887,11 @@
 #    error "__cpp_lib_clamp should have the value 201603L in c++29"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
-#    ifndef __cpp_lib_clmul
-#      error "__cpp_lib_clmul should be defined in c++29"
-#    endif
-#    if __cpp_lib_clmul != 202611L
-#      error "__cpp_lib_clmul should have the value 202611L in c++29"
-#    endif
-#  else
-#    ifdef __cpp_lib_clmul
-#      error "__cpp_lib_clmul should not be defined because it is unimplemented in libc++!"
-#    endif
+#  ifndef __cpp_lib_clmul
+#    error "__cpp_lib_clmul should be defined in c++29"
+#  endif
+#  if __cpp_lib_clmul != 202611L
+#    error "__cpp_lib_clmul should have the value 202611L in c++29"
 #  endif
 
 #  ifndef __cpp_lib_common_reference

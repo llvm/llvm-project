@@ -4712,6 +4712,9 @@ bool RISCVDAGToDAGISel::hasAllNBitUsers(SDNode *Node, unsigned Bits,
     case RISCV::CPOPW:
     case RISCV::SLLI_UW:
     case RISCV::ABSW:
+    case RISCV::MUL_W00:
+    case RISCV::MULU_W00:
+    case RISCV::MULSU_W00:
     case RISCV::FMV_W_X:
     case RISCV::FCVT_H_W:
     case RISCV::FCVT_H_W_INX:
@@ -4797,6 +4800,24 @@ bool RISCVDAGToDAGISel::hasAllNBitUsers(SDNode *Node, unsigned Bits,
       return false;
     case RISCV::PACK:
       if (Bits >= (Subtarget->getXLen() / 2))
+        break;
+      return false;
+    case RISCV::MACC_W00:
+    case RISCV::MACCU_W00:
+    case RISCV::MACCSU_W00:
+      if (Use.getOperandNo() != 0 && Bits >= 32)
+        break;
+      return false;
+    case RISCV::PADD_WS:
+      if (Use.getOperandNo() == 1 && Bits >= 32)
+        break;
+      return false;
+    case RISCV::PADD_HS:
+      if (Use.getOperandNo() == 1 && Bits >= 16)
+        break;
+      return false;
+    case RISCV::PADD_BS:
+      if (Use.getOperandNo() == 1 && Bits >= 8)
         break;
       return false;
     case RISCV::PPAIRE_H:

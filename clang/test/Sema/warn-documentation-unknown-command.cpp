@@ -18,6 +18,12 @@ int test_unknown_comand_3();
 /// @unknown4" (Doxygen treats multi-line quotes inconsistently.)
 int test_unknown_comand_4();
 
+// GH47159: The Doxygen @internal command should be recognized.
+/**
+ * @internal implementation of copy operation
+ */
+void test_internal_command();
+
 // RUN: c-index-test -test-load-source all -Wdocumentation-unknown-command %s > /dev/null 2> %t.err
 // RUN: FileCheck < %t.err -check-prefix=CHECK-RANGE %s
 // CHECK-RANGE: warn-documentation-unknown-command.cpp:5:9:{5:9-5:17}: warning: unknown command tag name

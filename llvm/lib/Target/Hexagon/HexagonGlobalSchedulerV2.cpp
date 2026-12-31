@@ -212,137 +212,6 @@ using namespace llvm;
 STATISTIC(HexagonGSLocalPullups, "Number of instructions pull-ups locally");
 STATISTIC(HexagonGSGlobalPullups, "Number of instructions pull-ups globally");
 
-static cl::opt<bool>
-    EnableGlobalSched("enable-global-sched", cl::Hidden, cl::init(false),
-                      cl::desc("Enable global scheduler optimizer"));
-
-static cl::opt<bool> EnablePullupPred("enable-pullup-pred", cl::Hidden,
-                                      cl::init(true),
-                                      cl::desc("Use pullup predication"));
-
-static cl::opt<bool>
-    EnableLocalPullup("enable-local-pullup", cl::Hidden, cl::init(true),
-                      cl::desc("Speculate local MIs in parent BUNDLEs"));
-
-static cl::opt<bool> EnableLocalMergePackets(
-    "enable-local-merge-packets", cl::Hidden, cl::init(true),
-    cl::desc("Push down local MIs into the next packet"));
-
-static cl::opt<bool> PostSchedOpt("post-sched-opt", cl::Hidden, cl::init(true),
-                                  cl::desc("Optimize after global scheduling"));
-
-static cl::opt<bool>
-    PostSchedPack("post-sched-packet", cl::Hidden, cl::init(true),
-                  cl::desc("Packetize unbundled MIs after global scheduling"));
-
-static cl::opt<bool>
-    NoPredInBundle("nopred-sched-bundle", cl::Hidden,
-                   cl::desc("Do not put predicated instructions in bundle"));
-
-static cl::opt<bool>
-    NoSpecInBundle("nospec-sched-bundle", cl::Hidden,
-                   cl::desc("Do not put speculated instructions in bundle"));
-
-static cl::opt<bool>
-    EnableSqueeze("try-squeeze-bundle", cl::Hidden, cl::init(true),
-                  cl::desc("Try putting 5 instructions in bundle"));
-
-// Defaults to true up to -O2 and to false above it.
-static cl::opt<bool> PreventDuplexSep(
-    "prevent-duplex-sep-v2", cl::Hidden, cl::init(true),
-    cl::desc(
-        "Prevent separation of duplex while pullup in global scheduler V2"));
-
-static cl::opt<bool>
-    PullUnsafeMemops("pull-unsafe-memops", cl::Hidden, cl::init(true),
-                     cl::desc("Pull up loads which have no memoperands"));
-
-// Run the machine verifier at several stages of the pass (assert builds).
-static cl::opt<bool> VerifyGlobalSched(
-    "verify-global-sched", cl::Hidden, cl::init(false),
-    cl::desc("Run the machine verifier at several stages of global scheduler"));
-
-static cl::opt<bool>
-    PredicateAllInst("predicate-all-inst", cl::Hidden,
-                     cl::desc("Try predicating all possible instructions."));
-
-static cl::opt<bool>
-    SpeculateAllInst("speculate-all-inst", cl::Hidden,
-                     cl::desc("Try speculating all possible instructions."));
-
-static cl::opt<unsigned> MaxPUBundles(
-    "hexagon-pullup-distance", cl::Hidden, cl::init(10),
-    cl::desc("Maximum number of bundles to check for local pull-up"));
-
-static cl::opt<bool> EnableSingleLoopSuperblock(
-    "enable-single-loop-superblock", cl::Hidden, cl::init(true),
-    cl::desc("Enable superblocks consisting of single block loops."));
-
-static cl::opt<bool> EnableHVXLocalPullupLB(
-    "enable-hvx-local-pullup-load-bypass", cl::Hidden, cl::init(true),
-    cl::desc("Enable the HVX local pull-up pass (load bypass only)."));
-
-static cl::opt<bool> EnableLCGPForLoadBypassOnly(
-    "enable-lcgp-for-load-bypass-only", cl::Hidden, cl::init(true),
-    cl::desc("Enable the HVX last chance global pull-up for load-bypass-only"));
-
-// Enables tryTwoLoadCurBypass: a .cur load bypass for a consumer with up to
-// two producers in one packet; the producer that is not the load is moved
-// away by lastChanceGlobalPullup to free a slot. Off by default.
-static cl::opt<bool> EnableHVXTwoLoadCurBypass(
-    "enable-hvx-two-load-cur-bypass", cl::Hidden, cl::init(false),
-    cl::desc("Enable the two-load .cur load-bypass case in local pull-up."));
-
-static cl::opt<bool>
-    EnableHVXLocalPullup("enable-hvx-local-pullup", cl::Hidden, cl::init(true),
-                         cl::desc("Enable the HVX local pull-up pass."));
-
-static cl::opt<bool> EnableHVXLocalPullupInnermost(
-    "enable-hvx-local-pullup-innermost", cl::Hidden, cl::init(false),
-    cl::desc("Enable the HVX local pull-up pass on single block innermost "
-             "loops only."));
-
-static cl::opt<bool> DisableHVXLocalPullupAndSuperblock(
-    "disable-hvx-sched-superblock", cl::Hidden, cl::init(false),
-    cl::desc("Disable single block loops in superblocks and the HVX local "
-             "pull-up pass."));
-
-static cl::opt<bool>
-    EnableHVXLCGP("enable-hvx-lcgp", cl::Hidden, cl::init(true),
-                  cl::desc("Enable the HVX last chance global pull-up pass."));
-
-static cl::opt<bool> EnableHVXSuperblockHeuristic(
-    "enable-hvx-superblock-heuristic", cl::Hidden, cl::init(true),
-    cl::desc("Run HVX scheduling only on blocks whose ratio of HVX "
-             "instructions exceeds -hvx-sched-profit-ratio."));
-
-static cl::opt<float>
-    HVXSchedProfitRatio("hvx-sched-profit-ratio", cl::Hidden, cl::init(0.80),
-                        cl::desc("Ratio of HVX instruction/Total instructions "
-                                 "for the profitability check."));
-
-static cl::opt<bool> EnableHLXLoadStorePullup(
-    "enable-hlx-load-store-pullup", cl::Hidden, cl::init(true),
-    cl::desc("Pull up HLX .tmp load uses and .new HLX stores to remove the "
-             "copies inserted by HLX load/store expansion"));
-
-static cl::opt<bool>
-    EnableSparsePullup("enable-sparse-pullup", cl::Hidden, cl::init(true),
-                       cl::desc("Enable pullup to/from sparse packets"));
-
-/// Enable cluster pullup optimization.
-/// Cluster pullup allows pulling up groups of dependent instructions together,
-/// rather than just individual instructions. This is particularly important for
-/// HVX/HLX instructions where .tmp and .cur dependencies create instruction
-/// chains that must be moved atomically to maintain correctness.
-static cl::opt<bool> EnableClusterPullup(
-    "enable-cluster-pullup", cl::Hidden, cl::init(true),
-    cl::desc("Enable pullup for dependent instruction groups"));
-
-extern cl::opt<bool> EnableDefUseSamePacket;
-
-extern cl::opt<bool> OneFloatPerPacket;
-extern cl::opt<bool> OneComplexPerPacket;
 
 namespace {
 
@@ -432,9 +301,9 @@ public:
                   const MachineBranchProbabilityInfo *MBPI,
                   HexagonLiveVariables *HLV)
       : HexagonPacketizerList(MF, MLI, AA, MBPI, false), TM(TM), QII(QII),
-        TRI(TRI), HLV(HLV), MF(MF), MLI(MLI), GlobalSpeculatedIns(0),
-        GlobalPredicatedIns(0), LocalPullups(0), SafetyBuffer(200),
-        SafetyBufferDelta(50) {
+        TRI(TRI), HLV(HLV), MF(MF), MLI(MLI), CLOpts(TM->getCLOpts()),
+        GlobalSpeculatedIns(0), GlobalPredicatedIns(0), LocalPullups(0),
+        SafetyBuffer(200), SafetyBufferDelta(50) {
     UseHVXOps = MF.getSubtarget<HexagonSubtarget>().useHVXOps();
     UseHLXOps = MF.getSubtarget<HexagonSubtarget>().useHLXOps();
     // TinyCore has different scheduling constraints and resource limits.
@@ -566,8 +435,8 @@ public:
     MachineLoop *LeafLI = MLI.getLoopFor(SR.Members[1]);
 
     bool SpeculateInnerToOuter = false;
-    if (EnableSingleLoopSuperblock && UseHVXOps &&
-        !DisableHVXLocalPullupAndSuperblock) {
+    if (CLOpts.enable_single_loop_superblock && UseHVXOps &&
+        CLOpts.enable_hvx_sched_superblock) {
       if (HeadLI != nullptr && LeafLI != nullptr) {
         if (HeadLI->getLoopDepth() < LeafLI->getLoopDepth())
           SpeculateInnerToOuter = true;
@@ -603,7 +472,7 @@ public:
 
     MachineFunction::iterator MBBI = MF.begin();
 
-    if (EnableLocalPullup)
+    if (CLOpts.enable_local_pullup)
       while (MBBI != MF.end()) {
         LocalPullups = 0;
         if (!MBBI->empty() && // Empty elements in a scheduling region.
@@ -624,7 +493,7 @@ public:
       }
 
     // Merge an instruction into adjacent packet.
-    if (EnableLocalMergePackets)
+    if (CLOpts.enable_local_merge_packets)
       mergePackets();
 
     HexagonGSGlobalPullups = GlobalPredicatedIns + GlobalSpeculatedIns;
@@ -773,6 +642,7 @@ protected:
   HexagonLiveVariables *HLV;
   MachineFunction &MF;
   MachineLoopInfo &MLI;
+  const HexagonOptions &CLOpts;
 
   // Since we need to use analyze branch a lot. It is better to save the
   // analyzeBranch information. Care, however, must be taken to update
@@ -833,9 +703,9 @@ public:
   bool runOnMachineFunction(MachineFunction &MF) override;
 
 private:
-  // Run the machine verifier when -verify-global-sched is set.
+  // Run the machine verifier when -hexagon-verify-global-sched is set.
   bool verifyMachineFunction(MachineFunction &MF, StringRef Msg) {
-    if (VerifyGlobalSched)
+    if (MF.getSubtarget<HexagonSubtarget>().getCLOpts().verify_global_sched)
       MF.verify(this, Msg.data());
     return true;
   }
@@ -869,11 +739,11 @@ static bool isSchedBarrier(const MachineInstr *MI) {
 
 // Heuristic to determine whether to run the HVX local pull-up pass.
 bool GlobalScheduler::isProfitableToScheduleHVX(MachineBasicBlock *MBB) {
-  if (!EnableHVXSuperblockHeuristic)
+  if (!CLOpts.enable_hvx_superblock_heuristic)
     return true;
   auto [It, Inserted] = ProfitableHVXBlocks.try_emplace(MBB);
   if (!Inserted)
-    return It->second > HVXSchedProfitRatio;
+    return It->second > CLOpts.hvx_sched_profit_ratio;
 
   unsigned NumHVXInst = 0, NumTotalInst = 0;
   for (const MachineInstr &MI : MBB->instrs()) {
@@ -887,7 +757,7 @@ bool GlobalScheduler::isProfitableToScheduleHVX(MachineBasicBlock *MBB) {
     It->second = 0;
   else
     It->second = (float)NumHVXInst / (float)NumTotalInst;
-  return It->second > HVXSchedProfitRatio;
+  return It->second > CLOpts.hvx_sched_profit_ratio;
 }
 
 // This heuristic can be tuned to allow/disallow formation of superblocks
@@ -895,7 +765,7 @@ bool GlobalScheduler::isProfitableToScheduleHVX(MachineBasicBlock *MBB) {
 // of HVX vs non-HVX instructions.
 bool GlobalScheduler::isProfitableToScheduleHVX(MachineLoop *L) {
   assert(L->getNumBlocks() == 1 && "Expecting a single block loop");
-  if (!EnableHVXSuperblockHeuristic)
+  if (!CLOpts.enable_hvx_superblock_heuristic)
     return true;
   auto *BB = L->getBlocks()[0];
   return isProfitableToScheduleHVX(BB);
@@ -904,8 +774,8 @@ bool GlobalScheduler::isProfitableToScheduleHVX(MachineLoop *L) {
 // We allow single block innermost loops to be a part of the superblock to
 // attempt to schedule them,
 bool GlobalScheduler::isSuperblockLoop(MachineLoop *L) {
-  if (!EnableSingleLoopSuperblock || !UseHVXOps ||
-      DisableHVXLocalPullupAndSuperblock)
+  if (!CLOpts.enable_single_loop_superblock || !UseHVXOps ||
+      !CLOpts.enable_hvx_sched_superblock)
     return false;
   if (!L || L->getNumBlocks() != 1 || !L->isInnermost())
     return false;
@@ -928,7 +798,7 @@ bool GlobalScheduler::shouldNotBePulledUp(const MachineInstr *MI) const {
     return true;
   // Loads with ordered (volatile) memoperands. Assuming loads with empty
   // memoperands are safe to pull unlike MachineInstr::hasOrderedMemoryRef.
-  if (PullUnsafeMemops && MI->memoperands_empty())
+  if (CLOpts.pull_unsafe_memops && MI->memoperands_empty())
     return false;
   return MI->hasOrderedMemoryRef();
 }
@@ -998,6 +868,8 @@ collectRegmaskMOs(const MachineBasicBlock &MBB) {
 // Check if MI is invariant in a single-block loop.
 // 1) All its uses are loop invariant
 // 2) It's not redefined
+// 3) If it is a load, the loop has no stores, calls or ordered memory accesses
+//    (as in MachineLICM), unless it is an invariant load.
 // Call-clobbered registers are found from the regmask operands in the block.
 bool GlobalScheduler::isLoopInvariant(MachineInstr &MI) {
   auto *MBB = MI.getParent();
@@ -1005,6 +877,11 @@ bool GlobalScheduler::isLoopInvariant(MachineInstr &MI) {
   if (!Loop)
     return true;
   if (!isSuperblockLoop(Loop))
+    return false;
+  if (MI.mayLoad() && !MI.isDereferenceableInvariantLoad() &&
+      any_of(MBB->instrs(), [](const MachineInstr &I) {
+        return I.mayStore() || I.isCall() || I.hasOrderedMemoryRef();
+      }))
     return false;
   MICInstIterType DefUseR = MBB->instr_end();
 
@@ -1828,7 +1705,7 @@ bool GlobalScheduler::isLegalToPacketizeWith(MIIterType DestPack,
   // When there is only one slot left we want to check if there's a
   // scope for const-extender.
   if ((NumI >= (HEXAGON_PACKET_SIZE - 1)) && BranchMI &&
-      (DisableHVXLocalPullupAndSuperblock || !UseHVXOps ||
+      (!CLOpts.enable_hvx_sched_superblock || !UseHVXOps ||
        !QII->isEndLoopN(BranchMI->getOpcode()))) {
     for (const MachineOperand &MO : BranchMI->operands()) {
       if (MO.isMBB()) {
@@ -2296,7 +2173,7 @@ void GlobalScheduler::getResourcesReadyForBundle(MIInstIterType MII,
   MIInstIterType GA = MBB->instr_end(), GB = MBB->instr_end();
   // MIs because they might be pointing to MIs which are removed from Bundle.
   MachineInstr *GAPos, *GBPos;
-  if (Squeeze && EnableSqueeze &&
+  if (Squeeze && CLOpts.try_squeeze_bundle &&
       (QII->nonDbgBundleSize(*MII) == HEXAGON_PACKET_SIZE)) {
     // handle compound/duplex stuff.
     LLVM_DEBUG(dbgs() << "\nCompound can be made in this bundle.";);
@@ -2367,8 +2244,13 @@ void GlobalScheduler::replaceUsageOfReg(Register Reg, Register ScratchReg,
     if (&MI == ExceptMI)
       continue;
     for (MachineOperand &MO : MI.operands()) {
-      if (MO.isReg() && (MO.getReg() == Reg))
+      if (!MO.isReg() || !MO.getReg())
+        continue;
+      if (MO.getReg() == Reg)
         MO.setReg(ScratchReg);
+      // A debug value of a super-register of Reg is no longer available.
+      else if (MI.isDebugInstr() && TRI->regsOverlap(MO.getReg(), Reg))
+        MO.setReg(Register());
     }
   }
 }
@@ -2739,7 +2621,12 @@ int GlobalScheduler::dstDependence(MICInstIterType DestBeg,
       assert(UseIdx >= 0);
       // TODO: Packet can have both .cur and .new
       bool DefViaRegMask = !MO.isReg(); // regmask clobber has no def operand
-      if (!EnableDefUseSamePacket || !DepInDestBundle ||
+      if (!MI->getParent()
+               ->getParent()
+               ->getSubtarget<HexagonSubtarget>()
+               .getCLOpts()
+               .def_use_same_packet ||
+          !DepInDestBundle ||
           !QII->isSafeInBundleWAR(*MI, OpIdx, *DepMI, UseIdx, IsPullDown,
                                   DefViaRegMask)) {
         Dep |= Dependency::WAR;
@@ -2781,9 +2668,8 @@ int GlobalScheduler::srcDependence(
     MIInstIterType SrcBeg, MIInstIterType SrcEnd, MIInstIterType RMII,
     SmallSetVector<MachineInstr *, 4> *DepSet) const {
   LLVM_DEBUG(dbgs() << "\t[SrcDependence]";);
-  bool PreventDuplex = PreventDuplexSep.getNumOccurrences()
-                           ? PreventDuplexSep
-                           : TM->getOptLevel() <= CodeGenOptLevel::Default;
+  bool PreventDuplex = valueOr(CLOpts.prevent_duplex_sep_v2,
+                               TM->getOptLevel() <= CodeGenOptLevel::Default);
   return QII->srcDependence(SrcBeg, SrcEnd, RMII, HLV->getMIUseDefs(), DepSet,
                             PreventDuplex, /*IsPullDown=*/false);
 }
@@ -2841,11 +2727,12 @@ MIIterType GlobalScheduler::findInsertionPtSpecLocal(MachineInstr *MI) {
 // stalls.  Schedule the load bypass opportunities in the basic block
 // first.
 void GlobalScheduler::localPullupHVX(MachineBasicBlock *SR) {
-  if (!EnableHVXLocalPullup || !UseHVXOps || DisableHVXLocalPullupAndSuperblock)
+  if (!CLOpts.enable_hvx_local_pullup || !UseHVXOps ||
+      !CLOpts.enable_hvx_sched_superblock)
     return;
 
   // Only on innermost loops.
-  if (EnableHVXLocalPullupInnermost) {
+  if (CLOpts.enable_hvx_local_pullup_innermost) {
     auto *L = MLI.getLoopFor(SR);
     if (!L)
       return;
@@ -2854,7 +2741,7 @@ void GlobalScheduler::localPullupHVX(MachineBasicBlock *SR) {
   }
 
   // Check if the majority of instructions in the block are HVX instructions.
-  if (EnableHVXSuperblockHeuristic && !isProfitableToScheduleHVX(SR))
+  if (CLOpts.enable_hvx_superblock_heuristic && !isProfitableToScheduleHVX(SR))
     return;
 
   // Route HVX vector pullup through the shared local-pullup engine. HVXMode
@@ -3213,7 +3100,15 @@ void GlobalScheduler::localPullupHLXStore(MachineBasicBlock *SR,
                     DepTrue, DepAnti, HLXStoreSrcReg);
 
   // .new HLX store cannot have dependence on any instruction other than
-  // feeder copy in source packet. Skip srcDependence check.
+  // feeder copy in source packet. Skip srcDependence check. dstDependence
+  // stops before the source packet, but the store also moves above the memory
+  // accesses in it, e.g. a load of the stored address. Packet order does not
+  // matter for the other instructions in it, such as a return.
+  for (MIInstIterType I = std::next(StoreBundleStart);
+       I != MBB->instr_end() && I->isInsideBundle(); ++I)
+    if (&*I != HLXStoreMI && I->mayLoadOrStore() && !I->isCall() &&
+        QII->areMemAccessesDependent(AA, &*I, HLXStoreMI))
+      return;
 
   // Speculate when there are no dependencies across scheduling path.
   if (!Dependency::hasOnly(DstDep, Dependency::Independent))
@@ -3254,7 +3149,7 @@ void GlobalScheduler::localPullupHLXStore(MachineBasicBlock *SR,
 // expansion. Find uses of a .tmp HLX load and try to pullup into the load's
 // bundle Pullup .new HLX store into a bundle containing its def.
 void GlobalScheduler::localPullupHLX(MachineBasicBlock *SR) {
-  if (!UseHLXOps || !EnableHLXLoadStorePullup)
+  if (!UseHLXOps || !CLOpts.enable_hlx_load_store_pullup)
     return;
 
   assert(!SR->empty());
@@ -3568,10 +3463,10 @@ void GlobalScheduler::localPullupImpl(MachineBasicBlock *SR, bool HVXMode) {
 
   // Allow pullup to/from unbundled instructions or from packets that have <= 2
   // instructions.
-  bool AllowSparsePullup = EnableSparsePullup && !IsTinyCore;
+  bool AllowSparsePullup = CLOpts.enable_sparse_pullup && !IsTinyCore;
 
   // Allow pullup of cluster of dependent instructions.
-  bool AllowClusterPullup = EnableClusterPullup && !IsTinyCore;
+  bool AllowClusterPullup = CLOpts.enable_cluster_pullup && !IsTinyCore;
 
   MIIterType NextBI = SR->begin();
   for (MIIterType BI = NextBI; BI != std::prev(SR->end()) && BI != SR->end();
@@ -3604,7 +3499,7 @@ void GlobalScheduler::localPullupImpl(MachineBasicBlock *SR, bool HVXMode) {
         continue;
       // Verify max pull-up distance based on non-debug values,
       // otherwise we can quit earlier in case of -g code.
-      if (++NumBundles > MaxPUBundles)
+      if (++NumBundles > CLOpts.pullup_distance)
         break;
       if (DestBundle->getBundleSize() >= HEXAGON_PACKET_SIZE)
         break;
@@ -3753,7 +3648,7 @@ void GlobalScheduler::localPullupImpl(MachineBasicBlock *SR, bool HVXMode) {
                    for (auto *SrcMI : ClusterSet) SrcMI->dump(););
 
         // Two-load .cur bypass (off by default); see tryTwoLoadCurBypass.
-        if (EnableHVXTwoLoadCurBypass && ClusterSet.size() == 1) {
+        if (CLOpts.enable_hvx_two_load_cur_bypass && ClusterSet.size() == 1) {
           MachineInstr *SrcMI = *ClusterSet.begin();
           if (tryTwoLoadCurBypass(BI, SR, DestBundle, SrcBundle, NextBI,
                                   IsNextBISrc, Next, SrcMI, PulledUpSet)) {
@@ -3810,7 +3705,8 @@ void GlobalScheduler::localPullupImpl(MachineBasicBlock *SR, bool HVXMode) {
           // load benefits. Only the single-consumer cluster is handled; when
           // eligible the RAW bit is masked below so the check is satisfiable.
           bool ClusterGenCur =
-              EnableHVXLocalPullupLB && ClusterSet.size() == 1 &&
+              CLOpts.enable_hvx_local_pullup_load_bypass &&
+              ClusterSet.size() == 1 &&
               Dependency::has(DstDep, Dependency::RAW) &&
               DepTrue != SR->instr_end() &&
               canGenCurBypass(DestBundle, const_cast<MachineInstr *>(&*DepTrue),
@@ -4168,7 +4064,8 @@ MIIterType GlobalScheduler::findInsertPtSpec(MachineInstr *SrcMI,
       // Check if resources are available in BUNDLE or not.
       getResourcesReadyForBundle(MI->getIterator(), SpecPreciousMI);
       if (canReserveResources(SrcMI->getIterator())) {
-        if (!isLegalToPacketizeWith(MI, SrcMI) || NoSpecInBundle)
+        if (!isLegalToPacketizeWith(MI, SrcMI) ||
+            !CLOpts.enable_spec_sched_bundle)
           break;
         InsPos = MI->getIterator();
         LLVM_DEBUG(dbgs() << ".....(Resources available. Checking higher up)";);
@@ -4252,7 +4149,8 @@ MIIterType GlobalScheduler::findInsertPtPred(MachineInstr *SrcMI,
       // Check if resources are available in BUNDLE or not.
       getResourcesReadyForBundle(MI->getIterator(), PredPreciousMI);
       if (canReserveResources(SrcMI->getIterator())) {
-        if (!isLegalToPacketizeWith(MI, SrcMI) || NoPredInBundle)
+        if (!isLegalToPacketizeWith(MI, SrcMI) ||
+            !CLOpts.enable_pred_sched_bundle)
           break;
         // Check for dst dep from insertion point until the end of DstBB.
         int DstDep = dstDependence(MI->getIterator(), InsPos,
@@ -4435,9 +4333,9 @@ GlobalScheduler::isLastChanceGlobalPullupCand(const MachineInstr *MI) {
 bool GlobalScheduler::lastChanceGlobalPullup(
     MIInstIterType &BundleHead, MIInstIterType InstrToMove,
     const MachineInstr *LoadBypassCand) {
-  if (!EnableHVXLCGP)
+  if (!CLOpts.enable_hvx_lcgp)
     return false;
-  if (EnableLCGPForLoadBypassOnly && LoadBypassCand == nullptr)
+  if (CLOpts.enable_lcgp_for_load_bypass_only && LoadBypassCand == nullptr)
     return false;
   MachineLoop *Loop = MLI.getLoopFor(BundleHead->getParent());
   if (!isSuperblockLoop(Loop))
@@ -4462,7 +4360,12 @@ bool GlobalScheduler::lastChanceGlobalPullup(
       continue;
 
     // We have our candidate; Check if we can place it in the outer scope.
+    // Its def must not reach another successor of the predecessor.
     auto *Pred = Loop->getLoopPredecessor();
+    if (Pred && any_of(Pred->successors(), [&](MachineBasicBlock *Succ) {
+          return Succ != MBB && HLV->isDefLiveIn(Cand.first, Succ);
+        }))
+      continue;
 
     if (Pred) {
       auto TargetPacket = findInsertPtSpec(Cand.first, Pred, false, true);
@@ -4608,8 +4511,8 @@ bool GlobalScheduler::canMIBeSpeculated(MachineInstr *MI,
   // If MI is loop invariant in the innermost single-block loop, try hard
   // to hoist during global pull-up.  This is indicated with GlobalPrecious;
   bool GlobalPrecious = false;
-  if ((EnableSingleLoopSuperblock && UseHVXOps && IsSuperBlockL &&
-       !DisableHVXLocalPullupAndSuperblock) &&
+  if ((CLOpts.enable_single_loop_superblock && UseHVXOps && IsSuperBlockL &&
+       CLOpts.enable_hvx_sched_superblock) &&
       isLoopInvariant(*MI))
     GlobalPrecious = true;
 
@@ -4699,9 +4602,21 @@ bool GlobalScheduler::safeToSpeculate(MachineInstr *MI,
         if (HLV->isDefinedWithin(MII->getIterator(), DstBB->instr_end(), UseP,
                                  DefUseP))
           return false;
-        // We have to check the immediate part also!
         if (MMO->isVolatile() || !MMO->getValue() ||
             !QII->getBaseAndOffsetPosition(*MII, BaseP, OffP))
+          continue;
+        // The bytes MI accesses must be within the bytes MII accesses, at an
+        // offset that is a multiple of MI's size. MII's address is aligned to
+        // its size, so MI's address is then aligned too, e.g. memb(r0+#1) or
+        // memh(r0+#2) within memw(r0+#0).
+        const MachineOperand &MIOff = MI->getOperand(OffR);
+        const MachineOperand &MIIOff = MII->getOperand(OffP);
+        if (!MIOff.isImm() || !MIIOff.isImm())
+          continue;
+        int64_t Delta = MIOff.getImm() - MIIOff.getImm();
+        int64_t Size = QII->getMemAccessSize(*MI);
+        if (Delta < 0 || Delta % Size != 0 ||
+            Delta + Size > QII->getMemAccessSize(*MII))
           continue;
         // Cannot safely speculate a load with a stricter alignment
         // requirement.
@@ -4752,8 +4667,9 @@ bool GlobalScheduler::preciousMICanBeSpeculated(MachineInstr *MI,
   // of DefR recursively for OtherBB and all its successors. That is not
   // worth it for speculating a single instruction.
   bool SplitEdge = false;
-  if (HLV->isLiveOut(OtherBB, DefR))
-    SplitEdge = true;
+  for (MCRegAliasIterator AI(DefR, TRI, true); AI.isValid(); ++AI)
+    if (HLV->isLiveOut(OtherBB, *AI))
+      SplitEdge = true;
   MachineBasicBlock *LP = nullptr;
   if (OtherBB->pred_size() > 1) {
     LP = shouldSplitCriticalEdge(DstBB, OtherBB);
@@ -4810,9 +4726,16 @@ bool GlobalScheduler::preciousMICanBeSpeculated(MachineInstr *MI,
   for (const MachineInstr &OtherMI : OtherBB->instrs()) {
     if (OtherMI.modifiesRegister(ScratchReg, TRI))
       return false;
-    // We cannot replace implicit register uses.
+    // We cannot replace implicit register uses, or accesses of a sub- or
+    // super-register of DefR such as a register pair.
     if (OtherMI.hasRegisterImplicitUseOperand(DefR))
       return false;
+    if (OtherMI.isDebugInstr())
+      continue;
+    for (const MachineOperand &MO : OtherMI.operands())
+      if (MO.isReg() && MO.getReg() && MO.getReg() != DefR &&
+          TRI->regsOverlap(MO.getReg(), DefR))
+        return false;
   }
 
   // Compensation code is created in OtherBB and then moved to DstBB.
@@ -4893,7 +4816,7 @@ bool GlobalScheduler::preciousMICanBeSpeculated(MachineInstr *MI,
 bool GlobalScheduler::preciousToSpeculate(
     const MachineInstr *MI, const MachineBasicBlock *SrcBB,
     const MachineBasicBlock *DstBB, const MachineBasicBlock *OtherBB) const {
-  if (SpeculateAllInst)
+  if (CLOpts.speculate_all_inst)
     return true;
 
   LLVM_DEBUG(dbgs() << "\n[PreciousToSpeculate]";);
@@ -4908,7 +4831,7 @@ bool GlobalScheduler::preciousToSpeculate(
 bool GlobalScheduler::preciousToPredicate(
     const MachineInstr *MI, const MachineBasicBlock *SrcBB,
     const MachineBasicBlock *DstBB, const MachineBasicBlock *OtherBB) const {
-  if (PredicateAllInst)
+  if (CLOpts.predicate_all_inst)
     return true;
 
   MachineLoop *SrcLoop = MLI.getLoopFor(SrcBB);
@@ -4929,7 +4852,7 @@ bool GlobalScheduler::canMIBePredicated(MachineInstr *MI,
   TargetPacket = DstBB->end();
   WithinPacket = DstBB->instr_end();
 
-  if (!EnablePullupPred)
+  if (!CLOpts.enable_pullup_pred)
     return false;
   LLVM_DEBUG(dbgs() << "\n[MICanBePredicated]");
 
@@ -5115,7 +5038,8 @@ bool GlobalScheduler::predicateMI(MachineInstr *MI, MachineBasicBlock *SrcBB,
 
 bool HexagonGlobalSchedulerV2::runOnMachineFunction(MachineFunction &MF) {
   auto &ST = MF.getSubtarget<HexagonSubtarget>();
-  if (!EnableGlobalSched || !ST.usePackets() || skipFunction(MF.getFunction()))
+  if (!ST.getCLOpts().enable_global_sched || !ST.usePackets() ||
+      skipFunction(MF.getFunction()))
     return false;
 
   TM = static_cast<const HexagonTargetMachine *>(&MF.getTarget());
@@ -5154,11 +5078,11 @@ bool HexagonGlobalSchedulerV2::runOnMachineFunction(MachineFunction &MF) {
   GS->schedule();
   assert(verifyMachineFunction(MF, "After Scheduling") &&
          "Invalid Scheduling.");
-  if (PostSchedPack)
+  if (ST.getCLOpts().post_sched_packet)
     GS->packetize();
   assert(verifyMachineFunction(MF, "After post-schedule packetization") &&
          "Invalid Opts.");
-  if (PostSchedOpt) {
+  if (ST.getCLOpts().post_sched_opt) {
     // Regenerate distance map because so many instructions have
     // been moved.
     HLV->regenerateDistanceMap(MF);

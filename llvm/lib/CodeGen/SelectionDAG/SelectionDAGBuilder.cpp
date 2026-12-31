@@ -426,6 +426,15 @@ static SDValue getCopyFromPartsVector(SelectionDAG &DAG, const SDLoc &DL,
   if (PartEVT == ValueVT)
     return Val;
 
+  // An integer vector smaller than a floating-point part is held in the low
+  // bits of that part (e.g. <2 x i8> in an f32 register).
+  if (!PartEVT.isVector() && PartEVT.isFloatingPoint() &&
+      ValueVT.isFixedLengthVector() && ValueVT.isInteger() &&
+      ValueVT.bitsLT(PartEVT)) {
+    PartEVT = PartEVT.changeTypeToInteger();
+    Val = DAG.getBitcast(PartEVT, Val);
+  }
+
   if (PartEVT.isVector()) {
     // Vector/Vector bitcast.
     if (ValueVT.getSizeInBits() == PartEVT.getSizeInBits())
@@ -737,6 +746,16 @@ static void getCopyToPartsVector(SelectionDAG &DAG, const SDLoc &DL,
                            PartVT.getVectorElementCount());
       SDValue Widened = widenVectorToPartType(DAG, Val, DL, WidenVT);
       Val = DAG.getAnyExtOrTrunc(Widened, DL, PartVT);
+    } else if (!PartVT.isVector() && PartVT.isFloatingPoint() &&
+               ValueVT.isFixedLengthVector() && ValueVT.isInteger() &&
+               ValueVT.bitsLT(PartVT)) {
+      // Pass an integer vector smaller than a floating-point part in the low
+      // bits of that part (e.g. <2 x i8> in an f32 register).
+      EVT IntVT =
+          EVT::getIntegerVT(*DAG.getContext(), ValueVT.getFixedSizeInBits());
+      Val = DAG.getBitcast(IntVT, Val);
+      Val = DAG.getNode(ISD::ANY_EXTEND, DL, PartVT.changeTypeToInteger(), Val);
+      Val = DAG.getBitcast(PartVT, Val);
     } else {
       // Don't extract an integer from a float vector. This can happen if the
       // FP type gets softened to integer and then promoted. The promotion
@@ -1776,9 +1795,8 @@ bool SelectionDAGBuilder::handleDebugValue(ArrayRef<const Value *> Values,
     // The value is not used in this block yet (or it would have an SDNode).
     // We still want the value to appear for the user if possible -- if it has
     // an associated VReg, we can refer to that instead.
-    auto VMI = FuncInfo.ValueMap.find(V);
-    if (VMI != FuncInfo.ValueMap.end()) {
-      Register Reg = VMI->second;
+    if (const Register *VMI = FuncInfo.ValueMap.find(V)) {
+      Register Reg = *VMI;
       // If this is a PHI node, it may be split up into several MI PHI nodes
       // (in FunctionLoweringInfo::set).
       RegsForValue RFV(V->getContext(), TLI, DAG.getDataLayout(), Reg,
@@ -1841,11 +1859,10 @@ void SelectionDAGBuilder::resolveOrClearDbgInfo() {
 /// getCopyFromRegs - If there was virtual register allocated for the value V
 /// emit CopyFromReg of the specified type Ty. Return empty SDValue() otherwise.
 SDValue SelectionDAGBuilder::getCopyFromRegs(const Value *V, Type *Ty) {
-  auto It = FuncInfo.ValueMap.find(V);
   SDValue Result;
 
-  if (It != FuncInfo.ValueMap.end()) {
-    Register InReg = It->second;
+  if (const Register *It = FuncInfo.ValueMap.find(V)) {
+    Register InReg = *It;
 
     RegsForValue RFV(*DAG.getContext(), DAG.getTargetLoweringInfo(),
                      DAG.getDataLayout(), InReg, Ty,
@@ -2451,11 +2468,10 @@ void SelectionDAGBuilder::CopyToExportRegsIfNeeded(const Value *V) {
   if (V->getType()->isEmptyTy())
     return;
 
-  auto VMI = FuncInfo.ValueMap.find(V);
-  if (VMI != FuncInfo.ValueMap.end()) {
+  if (const Register *VMI = FuncInfo.ValueMap.find(V)) {
     assert((!V->use_empty() || isa<CallBrInst>(V)) &&
            "Unused value assigned virtual registers!");
-    CopyValueToVirtualRegister(V, VMI->second);
+    CopyValueToVirtualRegister(V, *VMI);
   }
 }
 
@@ -4018,7 +4034,6 @@ void SelectionDAGBuilder::visitSelect(const User &I) {
         break;
       case SPNB_RETURNS_OTHER:
         Opc = ISD::FMINIMUMNUM;
-        Flags.setNoSignedZeros(true);
         break;
       }
       break;
@@ -4033,7 +4048,6 @@ void SelectionDAGBuilder::visitSelect(const User &I) {
         break;
       case SPNB_RETURNS_OTHER:
         Opc = ISD::FMAXIMUMNUM;
-        Flags.setNoSignedZeros(true);
         break;
       }
       break;
@@ -4059,6 +4073,12 @@ void SelectionDAGBuilder::visitSelect(const User &I) {
       LHSVal = getValue(LHS);
       RHSVal = getValue(RHS);
       BaseOps.clear();
+
+      // This only matches if the order of -0.0 and 0.0 doesn't matter, so a
+      // min/max can have nsz. A select that is kept can't: there nsz also
+      // allows flipping the sign of a zero operand.
+      if (Opc == ISD::FMINIMUMNUM || Opc == ISD::FMAXIMUMNUM)
+        Flags.setNoSignedZeros(true);
     }
 
     if (IsUnaryAbs) {
@@ -6323,17 +6343,20 @@ static SDValue ExpandPowI(const SDLoc &DL, SDValue LHS, SDValue RHS,
   // it's beneficial on the target, otherwise we end up lowering to a call to
   // __powidf2 (for example).
   if (ConstantSDNode *RHSC = dyn_cast<ConstantSDNode>(RHS)) {
-    unsigned Val = RHSC->getSExtValue();
+    const APInt &Exponent = RHSC->getAPIntValue();
 
     // powi(x, 0) -> 1.0
-    if (Val == 0)
+    if (Exponent.isZero())
       return DAG.getConstantFP(1.0, DL, LHS.getValueType());
 
-    if (DAG.getTargetLoweringInfo().isBeneficialToExpandPowI(
-            Val, DAG.shouldOptForSize())) {
+    // Scalable vectors cannot fall back to a scalar libcall. Constant exponents
+    // must therefore use the multiplication tree, even when optimizing for
+    // size.
+    if (LHS.getValueType().isScalableVector() || !Exponent.isSignedIntN(64) ||
+        DAG.getTargetLoweringInfo().isBeneficialToExpandPowI(
+            Exponent.getSExtValue(), DAG.shouldOptForSize())) {
       // Get the exponent as a positive value.
-      if ((int)Val < 0)
-        Val = -Val;
+      APInt Magnitude = Exponent.abs();
       // We use the simple binary decomposition method to generate the multiply
       // sequence.  There are more optimal ways to do this (for example,
       // powi(x,15) generates one more multiply than it should), but this has
@@ -6342,8 +6365,8 @@ static SDValue ExpandPowI(const SDLoc &DL, SDValue LHS, SDValue RHS,
       SDValue CurSquare = LHS;
       // TODO: Intrinsics should have fast-math-flags that propagate to these
       // nodes.
-      while (Val) {
-        if (Val & 1) {
+      while (!Magnitude.isZero()) {
+        if (Magnitude[0]) {
           if (Res.getNode())
             Res =
                 DAG.getNode(ISD::FMUL, DL, Res.getValueType(), Res, CurSquare);
@@ -6353,11 +6376,11 @@ static SDValue ExpandPowI(const SDLoc &DL, SDValue LHS, SDValue RHS,
 
         CurSquare = DAG.getNode(ISD::FMUL, DL, CurSquare.getValueType(),
                                 CurSquare, CurSquare);
-        Val >>= 1;
+        Magnitude.lshrInPlace(1);
       }
 
       // If the original was negative, invert the result, producing 1/(x*x*x).
-      if (RHSC->getSExtValue() < 0)
+      if (Exponent.isNegative())
         Res = DAG.getNode(ISD::FDIV, DL, LHS.getValueType(),
                           DAG.getConstantFP(1.0, DL, LHS.getValueType()), Res);
       return Res;
@@ -6659,16 +6682,14 @@ bool SelectionDAGBuilder::EmitFuncArgumentDbgValue(
     };
 
     // Check if ValueMap has reg number.
-    DenseMap<const Value *, Register>::const_iterator
-      VMI = FuncInfo.ValueMap.find(V);
-    if (VMI != FuncInfo.ValueMap.end()) {
+    if (const Register *VMI = FuncInfo.ValueMap.find(V)) {
       const auto &TLI = DAG.getTargetLoweringInfo();
-      RegsForValue RFV(V->getContext(), TLI, DAG.getDataLayout(), VMI->second,
+      RegsForValue RFV(V->getContext(), TLI, DAG.getDataLayout(), *VMI,
                        V->getType(), std::nullopt);
       if (RFV.occupiesMultipleRegs())
         return splitMultiRegDbgValue(RFV.getRegsAndSizes());
 
-      Op = MachineOperand::CreateReg(VMI->second, false);
+      Op = MachineOperand::CreateReg(*VMI, false);
       IsIndirect = Kind != FuncArgumentDbgValueKind::Value;
     } else if (ArgRegsAndSizes.size() > 1) {
       // This was split due to the calling convention, and no virtual register
@@ -6772,14 +6793,14 @@ bool SelectionDAGBuilder::visitEntryValueDbgValue(
   const Argument *Arg = cast<Argument>(Values[0]);
   assert(Arg->hasAttribute(Attribute::AttrKind::SwiftAsync));
 
-  auto ArgIt = FuncInfo.ValueMap.find(Arg);
-  if (ArgIt == FuncInfo.ValueMap.end()) {
+  const Register *ArgIt = FuncInfo.ValueMap.find(Arg);
+  if (!ArgIt) {
     LLVM_DEBUG(
         dbgs() << "Dropping dbg.value: expression is entry_value but "
                   "couldn't find an associated register for the Argument\n");
     return true;
   }
-  Register ArgVReg = ArgIt->getSecond();
+  Register ArgVReg = *ArgIt;
 
   for (auto [PhysReg, VirtReg] : FuncInfo.RegInfo->liveins())
     if (ArgVReg == VirtReg || ArgVReg == PhysReg) {
@@ -9027,13 +9048,11 @@ void SelectionDAGBuilder::visitVPLoad(
     const SmallVectorImpl<SDValue> &OpValues) {
   SDLoc DL = getCurSDLoc();
   Value *PtrOperand = VPIntrin.getArgOperand(0);
-  MaybeAlign Alignment = VPIntrin.getPointerAlignment();
+  Align Alignment = VPIntrin.getPointerAlignment().valueOrOne();
   AAMDNodes AAInfo = VPIntrin.getAAMetadata();
   SDValue LD;
   // Do not serialize variable-length loads of constant memory with
   // anything.
-  if (!Alignment)
-    Alignment = DAG.getEVTAlign(VT);
   MemoryLocation ML = MemoryLocation::getAfter(PtrOperand, AAInfo);
   bool AddToChain = !BatchAA || !BatchAA->pointsToConstantMemory(ML);
   SDValue InChain = AddToChain ? DAG.getRoot() : DAG.getEntryNode();
@@ -9042,7 +9061,7 @@ void SelectionDAGBuilder::visitVPLoad(
       TLI.getVPIntrinsicMemOperandFlags(VPIntrin);
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(PtrOperand), MMOFlags,
-      LocationSize::beforeOrAfterPointer(), *Alignment, MMOMetadata(AAInfo));
+      LocationSize::beforeOrAfterPointer(), Alignment, MMOMetadata(AAInfo));
   LD = DAG.getLoadVP(VT, DL, InChain, OpValues[0], OpValues[1], OpValues[2],
                      MMO, false /*IsExpanding */);
   if (AddToChain)
@@ -9056,19 +9075,17 @@ void SelectionDAGBuilder::visitVPLoadFF(
   assert(OpValues.size() == 3 && "Unexpected number of operands");
   SDLoc DL = getCurSDLoc();
   Value *PtrOperand = VPIntrin.getArgOperand(0);
-  MaybeAlign Alignment = VPIntrin.getPointerAlignment();
+  Align Alignment = VPIntrin.getPointerAlignment().valueOrOne();
   AAMDNodes AAInfo = VPIntrin.getAAMetadata();
   SDValue LD;
   // Do not serialize variable-length loads of constant memory with
   // anything.
-  if (!Alignment)
-    Alignment = DAG.getEVTAlign(VT);
   MemoryLocation ML = MemoryLocation::getAfter(PtrOperand, AAInfo);
   bool AddToChain = !BatchAA || !BatchAA->pointsToConstantMemory(ML);
   SDValue InChain = AddToChain ? DAG.getRoot() : DAG.getEntryNode();
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(PtrOperand), MachineMemOperand::MOLoad,
-      LocationSize::beforeOrAfterPointer(), *Alignment, MMOMetadata(AAInfo));
+      LocationSize::beforeOrAfterPointer(), Alignment, MMOMetadata(AAInfo));
   LD = DAG.getLoadFFVP(VT, DL, InChain, OpValues[0], OpValues[1], OpValues[2],
                        MMO);
   SDValue Trunc = DAG.getNode(ISD::TRUNCATE, DL, EVLVT, LD.getValue(1));
@@ -9083,18 +9100,16 @@ void SelectionDAGBuilder::visitVPGather(
   SDLoc DL = getCurSDLoc();
   const TargetLowering &TLI = DAG.getTargetLoweringInfo();
   Value *PtrOperand = VPIntrin.getArgOperand(0);
-  MaybeAlign Alignment = VPIntrin.getPointerAlignment();
+  Align Alignment = VPIntrin.getPointerAlignment().valueOrOne();
   AAMDNodes AAInfo = VPIntrin.getAAMetadata();
   SDValue LD;
-  if (!Alignment)
-    Alignment = DAG.getEVTAlign(VT.getScalarType());
   unsigned AS =
     PtrOperand->getType()->getScalarType()->getPointerAddressSpace();
   MachineMemOperand::Flags MMOFlags =
       TLI.getVPIntrinsicMemOperandFlags(VPIntrin);
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(AS), MMOFlags, LocationSize::beforeOrAfterPointer(),
-      *Alignment, MMOMetadata(AAInfo));
+      Alignment, MMOMetadata(AAInfo));
   SDValue Base, Index, Scale;
   bool UniformBase =
       getUniformBase(PtrOperand, Base, Index, Scale, this, VPIntrin.getParent(),
@@ -9123,11 +9138,9 @@ void SelectionDAGBuilder::visitVPStore(
   SDLoc DL = getCurSDLoc();
   Value *PtrOperand = VPIntrin.getArgOperand(1);
   EVT VT = OpValues[0].getValueType();
-  MaybeAlign Alignment = VPIntrin.getPointerAlignment();
+  Align Alignment = VPIntrin.getPointerAlignment().valueOrOne();
   AAMDNodes AAInfo = VPIntrin.getAAMetadata();
   SDValue ST;
-  if (!Alignment)
-    Alignment = DAG.getEVTAlign(VT);
   SDValue Ptr = OpValues[1];
   SDValue Offset = DAG.getPOISON(Ptr.getValueType());
   const TargetLowering &TLI = DAG.getTargetLoweringInfo();
@@ -9135,7 +9148,7 @@ void SelectionDAGBuilder::visitVPStore(
       TLI.getVPIntrinsicMemOperandFlags(VPIntrin);
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(PtrOperand), MMOFlags,
-      LocationSize::beforeOrAfterPointer(), *Alignment, AAInfo);
+      LocationSize::beforeOrAfterPointer(), Alignment, AAInfo);
   ST = DAG.getStoreVP(getMemoryRoot(), DL, OpValues[0], Ptr, Offset,
                       OpValues[2], OpValues[3], VT, MMO, ISD::UNINDEXED,
                       /* IsTruncating */ false, /*IsCompressing*/ false);
@@ -9149,18 +9162,16 @@ void SelectionDAGBuilder::visitVPScatter(
   const TargetLowering &TLI = DAG.getTargetLoweringInfo();
   Value *PtrOperand = VPIntrin.getArgOperand(1);
   EVT VT = OpValues[0].getValueType();
-  MaybeAlign Alignment = VPIntrin.getPointerAlignment();
+  Align Alignment = VPIntrin.getPointerAlignment().valueOrOne();
   AAMDNodes AAInfo = VPIntrin.getAAMetadata();
   SDValue ST;
-  if (!Alignment)
-    Alignment = DAG.getEVTAlign(VT.getScalarType());
   unsigned AS =
       PtrOperand->getType()->getScalarType()->getPointerAddressSpace();
   MachineMemOperand::Flags MMOFlags =
       TLI.getVPIntrinsicMemOperandFlags(VPIntrin);
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(AS), MMOFlags, LocationSize::beforeOrAfterPointer(),
-      *Alignment, AAInfo);
+      Alignment, AAInfo);
   SDValue Base, Index, Scale;
   bool UniformBase =
       getUniformBase(PtrOperand, Base, Index, Scale, this, VPIntrin.getParent(),
@@ -9189,9 +9200,7 @@ void SelectionDAGBuilder::visitVPStridedLoad(
     const SmallVectorImpl<SDValue> &OpValues) {
   SDLoc DL = getCurSDLoc();
   Value *PtrOperand = VPIntrin.getArgOperand(0);
-  MaybeAlign Alignment = VPIntrin.getPointerAlignment();
-  if (!Alignment)
-    Alignment = DAG.getEVTAlign(VT.getScalarType());
+  Align Alignment = VPIntrin.getPointerAlignment().valueOrOne();
   AAMDNodes AAInfo = VPIntrin.getAAMetadata();
   MemoryLocation ML = MemoryLocation::getAfter(PtrOperand, AAInfo);
   bool AddToChain = !BatchAA || !BatchAA->pointsToConstantMemory(ML);
@@ -9202,7 +9211,7 @@ void SelectionDAGBuilder::visitVPStridedLoad(
       TLI.getVPIntrinsicMemOperandFlags(VPIntrin);
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(AS), MMOFlags, LocationSize::beforeOrAfterPointer(),
-      *Alignment, MMOMetadata(AAInfo));
+      Alignment, MMOMetadata(AAInfo));
 
   SDValue LD = DAG.getStridedLoadVP(VT, DL, InChain, OpValues[0], OpValues[1],
                                     OpValues[2], OpValues[3], MMO,
@@ -9218,9 +9227,7 @@ void SelectionDAGBuilder::visitVPStridedStore(
   SDLoc DL = getCurSDLoc();
   Value *PtrOperand = VPIntrin.getArgOperand(1);
   EVT VT = OpValues[0].getValueType();
-  MaybeAlign Alignment = VPIntrin.getPointerAlignment();
-  if (!Alignment)
-    Alignment = DAG.getEVTAlign(VT.getScalarType());
+  Align Alignment = VPIntrin.getPointerAlignment().valueOrOne();
   AAMDNodes AAInfo = VPIntrin.getAAMetadata();
   unsigned AS = PtrOperand->getType()->getPointerAddressSpace();
   const TargetLowering &TLI = DAG.getTargetLoweringInfo();
@@ -9228,7 +9235,7 @@ void SelectionDAGBuilder::visitVPStridedStore(
       TLI.getVPIntrinsicMemOperandFlags(VPIntrin);
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
       MachinePointerInfo(AS), MMOFlags, LocationSize::beforeOrAfterPointer(),
-      *Alignment, AAInfo);
+      Alignment, AAInfo);
 
   SDValue ST = DAG.getStridedStoreVP(
       getMemoryRoot(), DL, OpValues[0], OpValues[1],
@@ -9663,20 +9670,20 @@ bool SelectionDAGBuilder::visitMemCmpBCmpCall(const CallInst &I) {
   // supports the MVT we'll be loading or if it is small enough (<= 4) that
   // we'll only produce a small number of byte loads.
   MVT LoadVT;
-  unsigned NumBitsToCompare = CSize->getZExtValue() * 8;
-  switch (NumBitsToCompare) {
+  uint64_t NumBytesToCompare = CSize->getZExtValue();
+  switch (NumBytesToCompare) {
   default:
     return false;
-  case 16:
+  case 2:
     LoadVT = MVT::i16;
     break;
-  case 32:
+  case 4:
     LoadVT = MVT::i32;
     break;
-  case 64:
-  case 128:
-  case 256:
-    LoadVT = hasFastLoadsAndCompare(NumBitsToCompare);
+  case 8:
+  case 16:
+  case 32:
+    LoadVT = hasFastLoadsAndCompare(NumBytesToCompare * 8);
     break;
   }
 
@@ -10510,8 +10517,9 @@ constructOperandInfo(ConstraintDecisionInfo &Info,
   return false;
 }
 
-/// Compute which constraint option to use for each operand.
-static void
+/// Compute which constraint option to use for each operand. Returns true (and
+/// sets Info.ErrorMsg) on failure.
+static bool
 computeConstraintToUse(ConstraintDecisionInfo &Info, const CallBase &Call,
                        TargetLowering::AsmOperandInfoVector &TargetConstraints,
                        SelectionDAGBuilder &Builder, const TargetLowering &TLI,
@@ -10538,6 +10546,41 @@ computeConstraintToUse(ConstraintDecisionInfo &Info, const CallBase &Call,
     // Compute the constraint code and ConstraintType to use.
     TLI.ComputeConstraintToUse(OpInfo, OpInfo.CallOperand, &DAG);
 
+    // A label (e.g. "!i") is a branch target. It has no value in memory, to
+    // take the address of, or to point to.
+    if (OpInfo.Type == InlineAsm::isLabel) {
+      if (OpInfo.ConstraintType == TargetLowering::C_Memory) {
+        Info.ErrorMsg << "cannot handle memory constraint '"
+                      << OpInfo.ConstraintCode << "' for a label";
+        return true;
+      }
+
+      if (OpInfo.ConstraintType == TargetLowering::C_Address) {
+        Info.ErrorMsg << "cannot handle address constraint '"
+                      << OpInfo.ConstraintCode << "' for a label";
+        return true;
+      }
+
+      // The constraint isn't the problem here, and it may be empty when the
+      // target filtered out every alternative, so don't name it.
+      if (OpInfo.isIndirect) {
+        Info.ErrorMsg << "cannot handle indirect labels";
+        return true;
+      }
+    }
+
+    // An address constraint (e.g. "p") passes an address to the asm, which
+    // only an input has. A clobber can pick one, too, if one of its
+    // alternatives is "p" (e.g. "~{cc}p").
+    if (OpInfo.ConstraintType == TargetLowering::C_Address &&
+        OpInfo.Type != InlineAsm::isInput) {
+      Info.ErrorMsg << "cannot handle address constraint '"
+                    << OpInfo.ConstraintCode << "' for "
+                    << (OpInfo.Type == InlineAsm::isOutput ? "an output"
+                                                           : "a clobber");
+      return true;
+    }
+
     if ((OpInfo.ConstraintType == TargetLowering::C_Memory &&
          OpInfo.Type == InlineAsm::isClobber) ||
         OpInfo.ConstraintType == TargetLowering::C_Address)
@@ -10562,20 +10605,27 @@ computeConstraintToUse(ConstraintDecisionInfo &Info, const CallBase &Call,
     // TODO: Due to current inline asm didn't encourage to jmp to the outsider
     // label, so here we don't handle jmp function label now, but we need to
     // enhance it (especilly in PIC model) if we meet meaningful requirements.
-    if (OpInfo.isIndirect && isFunction(OpInfo.CallOperand) &&
+    //
+    // Only an input can become an address. An output to a function's memory
+    // stays a memory operand, whatever instruction the asm uses it in.
+    if (OpInfo.Type == InlineAsm::isInput && OpInfo.isIndirect &&
+        isFunction(OpInfo.CallOperand) &&
         TLI.isInlineAsmTargetBranch(AsmStrs, OpNo) &&
         TM.getCodeModel() != CodeModel::Large) {
       OpInfo.isIndirect = false;
       OpInfo.ConstraintType = TargetLowering::C_Address;
     }
 
-    // If this is a memory input, and if the operand is not indirect, do what we
-    // need to provide an address for the memory input.
+    // A direct operand with a memory constraint needs an address. An input's
+    // value is put in memory for one. A direct output would have to be
+    // reloaded from memory after the asm, which isn't supported.
     if (OpInfo.ConstraintType == TargetLowering::C_Memory &&
         !OpInfo.isIndirect) {
-      assert((OpInfo.isMultipleAlternative ||
-              (OpInfo.Type == InlineAsm::isInput)) &&
-             "Can only indirectify direct input operands!");
+      if (OpInfo.Type != InlineAsm::isInput) {
+        Info.ErrorMsg << "cannot handle direct memory outputs for constraint '"
+                      << OpInfo.ConstraintCode << "'";
+        return true;
+      }
 
       // Memory operands really want the address of the value.
       Info.Chain = getAddressForMemoryInput(Info.Chain, Builder.getCurSDLoc(),
@@ -10588,6 +10638,8 @@ computeConstraintToUse(ConstraintDecisionInfo &Info, const CallBase &Call,
       OpInfo.isIndirect = true;
     }
   }
+
+  return false;
 }
 
 /// Prepare DAG-level operands. As part of this, assign virtual and physical
@@ -10738,10 +10790,19 @@ static bool prepareDAGLevelOperands(ConstraintDecisionInfo &Info,
         break;
       }
 
-      // Treat indirect 'X' constraint as memory.
+      // Treat indirect 'X' constraint as memory. Only a constraint the target
+      // has a memory constraint ID for can be one. '<' and '>' (memory with
+      // autodecrement or autoincrement), for example, have none on X86.
       if (OpInfo.ConstraintType == TargetLowering::C_Other &&
-          OpInfo.isIndirect)
+          OpInfo.isIndirect) {
+        if (TLI.getInlineAsmMemConstraint(OpInfo.ConstraintCode) ==
+            InlineAsm::ConstraintCode::Unknown) {
+          Info.ErrorMsg << "invalid operand for inline asm constraint '"
+                        << OpInfo.ConstraintCode << "'";
+          return true;
+        }
         OpInfo.ConstraintType = TargetLowering::C_Memory;
+      }
 
       if (OpInfo.ConstraintType == TargetLowering::C_Immediate ||
           OpInfo.ConstraintType == TargetLowering::C_Other) {
@@ -10898,7 +10959,9 @@ determineConstraints(ConstraintDecisionInfo &Info,
     Info.Chain = Builder.lowerStartEH(Info.Chain, EHPadBB, Info.BeginLabel);
 
   // Second pass: Compute which constraint option to use.
-  computeConstraintToUse(Info, Call, TargetConstraints, Builder, TLI, TM, DAG);
+  if (computeConstraintToUse(Info, Call, TargetConstraints, Builder, TLI, TM,
+                             DAG))
+    return true;
 
   // AsmNodeOperands - The operands for the ISD::INLINEASM node.
   Info.AsmNodeOperands.push_back(SDValue()); // reserve space for input chain
@@ -12664,9 +12727,8 @@ SelectionDAGBuilder::HandlePHINodesInSuccessorBlocks(const BasicBlock *LLVMBB) {
         }
         Reg = RegOut;
       } else {
-        auto I = FuncInfo.ValueMap.find(PHIOp);
-        if (I != FuncInfo.ValueMap.end())
-          Reg = I->second;
+        if (const Register *I = FuncInfo.ValueMap.find(PHIOp))
+          Reg = *I;
         else {
           assert(isa<AllocaInst>(PHIOp) &&
                  FuncInfo.StaticAllocaMap.count(cast<AllocaInst>(PHIOp)) &&
@@ -12858,26 +12920,10 @@ void SelectionDAGBuilder::lowerWorkItem(SwitchWorkListItem W, Value *Cond,
 
         // If the default clause is unreachable, propagate that knowledge into
         // JTH->FallthroughUnreachable which will use it to suppress the range
-        // check.
-        //
-        // However, don't do this if we're doing branch target enforcement
-        // (e.g. Arm BTI, or the cf-protection-branch module flag used by
-        // RISC-V Zicfilp and X86 IBT), because a table branch _without_ a
-        // range check can be a tempting JOP gadget - out-of-bounds inputs
-        // that are impossible in correct execution become possible again if
-        // an attacker can influence the control flow. So if an attacker
-        // doesn't already have a branch target enforcement bypass available,
-        // we don't want them to be able to get one out of this table branch.
-        if (FallthroughUnreachable) {
-          Function &CurFunc = CurMF->getFunction();
-          bool HasCFBranch = false;
-          if (auto *CFBranch = mdconst::extract_or_null<ConstantInt>(
-                  CurFunc.getParent()->getModuleFlag("cf-protection-branch")))
-            HasCFBranch = !CFBranch->isZero();
-          if (!HasCFBranch &&
-              !CurFunc.hasFnAttribute("branch-target-enforcement"))
-            JTH->FallthroughUnreachable = true;
-        }
+        // check, unless branch target enforcement needs the check.
+        if (FallthroughUnreachable &&
+            !keepJumpTableRangeCheck(CurMF->getFunction()))
+          JTH->FallthroughUnreachable = true;
 
         if (!JTH->FallthroughUnreachable)
           addSuccessorWithProb(CurMBB, Fallthrough, FallthroughProb);

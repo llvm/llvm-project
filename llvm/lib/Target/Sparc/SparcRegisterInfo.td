@@ -70,6 +70,7 @@ foreach I = 0-3 in
   def FCC#I : SparcCtrlReg<I, "fcc"#I>;
 
 def FSR  : SparcCtrlReg<0, "fsr">; // Floating-point state register.
+def EFSR : SparcCtrlReg<0, "efsr">; // The entire %fsr, for ldx.
 def FQ   : SparcCtrlReg<0, "fq">;  // Floating-point deferred-trap queue.
 def CPSR : SparcCtrlReg<0, "csr">; // Co-processor state register.
 def CPQ  : SparcCtrlReg<0, "cq">;  // Co-processor queue.
