@@ -33,16 +33,16 @@ body:             |
 ---
 # The asm's clobbers leave ECX and EDI, and its byte inputs need ECX's byte
 # registers. Counting each register as the most registers of a class it can
-# take, folding can't make the operands fit, so only what they need at the
-# fewest is folded: the byte "rm" input. Folding the "rm" output too would let
-# the tied output take ECX, which this allocator assigns before the inputs,
-# leaving no register for the byte "r" input.
-name:            test_fewest_folds
+# take, folding can't make the operands fit, so the byte "rm" input is folded,
+# as choosing 'm' for it did, and the "rm" output isn't. Folding the output
+# too would let the tied output take ECX, which this allocator assigns before
+# the inputs, leaving no register for the byte "r" input.
+name:            test_fold_input_not_output
 body:             |
   bb.0:
     liveins: $eax, $ecx
 
-    ; CHECK-LABEL: name: test_fewest_folds
+    ; CHECK-LABEL: name: test_fold_input_not_output
     ; CHECK: liveins: $eax, $ecx
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: renamable $edi = COPY killed $eax
@@ -92,5 +92,196 @@ body:             |
     %1:gr32 = MOV32rm %fixed-stack.1, 1, $noreg, 0, $noreg :: (load (s32) from %fixed-stack.1)
     %2:gr8 = MOV8rm %fixed-stack.0, 1, $noreg, 0, $noreg :: (load (s8) from %fixed-stack.0, align 8)
     INLINEASM &"# $0 $1 $2", sideeffect attdialect, reguse:GR8, %0, reguse:GR32 foldable, %1, reguse:GR8, %2, clobber, implicit-def dead early-clobber $eax, clobber, implicit-def dead early-clobber $ecx, clobber, implicit-def dead early-clobber $ebp, clobber, implicit-def dead early-clobber $ebx, clobber, implicit-def dead early-clobber $esi, clobber, implicit-def dead early-clobber $edi
+    RET 0
+...
+---
+# The asm's clobbers leave EAX, EBX, ECX, and EDI, and only the first three
+# have byte registers, which its byte operands need. Its only foldable register
+# is the "=rm" output %5, which is tied to %0. Counting each register as the
+# most registers of a class it can take, even folding %5 can't make the
+# operands fit, and the asm reads no foldable register, so folding what it only
+# reads, as choosing 'm' for an "rm" input did, folds nothing. Counting each
+# register as the fewest registers it can take, folding %5 makes them fit, and
+# they do: the early-clobber output takes ECX, and the byte operands that are
+# left take AL and BL.
+name:            test_fewest_folds_output
+body:             |
+  bb.0:
+    liveins: $eax, $ebx, $ecx, $edi
+
+    ; CHECK-LABEL: name: test_fewest_folds_output
+    ; CHECK: liveins: $eax, $ebx, $ecx, $edi
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: MOV8mr %stack.1, 1, $noreg, 0, $noreg, $al :: (store (s8) into %stack.1)
+    ; CHECK-NEXT: renamable $al = COPY $cl
+    ; CHECK-NEXT: $cl = MOV8rm %stack.1, 1, $noreg, 0, $noreg :: (load (s8) from %stack.1)
+    ; CHECK-NEXT: MOV8mr %stack.0, 1, $noreg, 0, $noreg, killed renamable $cl :: (store (s8) into %stack.0)
+    ; CHECK-NEXT: INLINEASM &"", sideeffect mayload maystore attdialect, regdef-ec:GR32, def early-clobber renamable $ecx, mem:m ops:5, %stack.0, 1, $noreg, 0, $noreg, regdef:GR8_ABCD_L, def renamable $bl, reguse:GR8_ABCD_L, killed renamable $al, reguse:GR32, killed renamable $edi, mem:m ops:5, %stack.0, 1, $noreg, 0, $noreg, reguse tiedto:$2, killed renamable $bl(tied-def 11), clobber, implicit-def dead early-clobber $edx, clobber, implicit-def dead early-clobber $esi, clobber, implicit-def dead early-clobber $ebp :: (load store (s8) on %stack.0)
+    ; CHECK-NEXT: renamable $al = MOV8rm %stack.0, 1, $noreg, 0, $noreg :: (load (s8) from %stack.0)
+    ; CHECK-NEXT: MOV32mr $noreg, 1, $noreg, 0, $noreg, killed renamable $ecx :: (store (s32))
+    ; CHECK-NEXT: MOV8mr $noreg, 1, $noreg, 4, $noreg, killed renamable $al :: (store (s8))
+    ; CHECK-NEXT: MOV8mr $noreg, 1, $noreg, 5, $noreg, killed renamable $bl :: (store (s8))
+    ; CHECK-NEXT: RET 0
+    %0:gr8 = COPY $al
+    %1:gr8_abcd_l = COPY $bl
+    %2:gr8_abcd_l = COPY $cl
+    %3:gr32 = COPY $edi
+    INLINEASM &"", sideeffect attdialect, regdef-ec:GR32, def early-clobber %4:gr32, regdef:GR8 foldable, def %5:gr8, regdef:GR8_ABCD_L, def %6:gr8_abcd_l, reguse:GR8_ABCD_L, %2, reguse:GR32, %3, reguse tiedto:$1, %0(tied-def 5), reguse tiedto:$2, %1(tied-def 7), clobber, implicit-def dead early-clobber $edx, clobber, implicit-def dead early-clobber $esi, clobber, implicit-def dead early-clobber $ebp
+    MOV32mr $noreg, 1, $noreg, 0, $noreg, %4 :: (store (s32))
+    MOV8mr $noreg, 1, $noreg, 4, $noreg, %5 :: (store (s8))
+    MOV8mr $noreg, 1, $noreg, 5, $noreg, %6 :: (store (s8))
+    RET 0
+...
+---
+# The same with an INLINEASM_BR whose indirect target also reads %5, the shape
+# of an asm goto with "+rm" outputs. The asm writes %5's own slot, and both
+# successors reload %5 from there.
+name:            test_callbr_fewest_folds_output
+body:             |
+  ; CHECK-LABEL: name: test_callbr_fewest_folds_output
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
+  ; CHECK-NEXT:   liveins: $eax, $ebx, $ecx, $edi
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   MOV8mr %stack.0, 1, $noreg, 0, $noreg, killed renamable $al :: (store (s8) into %stack.0)
+  ; CHECK-NEXT:   INLINEASM_BR &"", sideeffect mayload maystore attdialect, regdef-ec:GR32, def early-clobber renamable $eax, mem:m ops:5, %stack.0, 1, $noreg, 0, $noreg, regdef:GR8_ABCD_L, def renamable $bl, reguse:GR8_ABCD_L, killed renamable $cl, reguse:GR32, killed renamable $edi, mem:m ops:5, %stack.0, 1, $noreg, 0, $noreg, reguse tiedto:$2, killed renamable $bl(tied-def 11), imm, %bb.2, clobber, implicit-def dead early-clobber $edx, clobber, implicit-def dead early-clobber $esi, clobber, implicit-def dead early-clobber $ebp :: (load store (s8) on %stack.0)
+  ; CHECK-NEXT:   MOV8mr %stack.2, 1, $noreg, 0, $noreg, killed $bl :: (store (s8) into %stack.2)
+  ; CHECK-NEXT:   MOV32mr %stack.1, 1, $noreg, 0, $noreg, killed $eax :: (store (s32) into %stack.1)
+  ; CHECK-NEXT:   JMP_1 %bb.1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   $al = MOV8rm %stack.2, 1, $noreg, 0, $noreg :: (load (s8) from %stack.2)
+  ; CHECK-NEXT:   $cl = MOV8rm %stack.0, 1, $noreg, 0, $noreg :: (load (s8) from %stack.0)
+  ; CHECK-NEXT:   $edx = MOV32rm %stack.1, 1, $noreg, 0, $noreg :: (load (s32) from %stack.1)
+  ; CHECK-NEXT:   MOV32mr $noreg, 1, $noreg, 0, $noreg, killed renamable $edx :: (store (s32))
+  ; CHECK-NEXT:   MOV8mr $noreg, 1, $noreg, 4, $noreg, killed renamable $cl :: (store (s8))
+  ; CHECK-NEXT:   MOV8mr $noreg, 1, $noreg, 5, $noreg, killed renamable $al :: (store (s8))
+  ; CHECK-NEXT:   RET 0
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2 (machine-block-address-taken, inlineasm-br-indirect-target):
+  ; CHECK-NEXT:   liveins: $eax, $bl
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   MOV8mr %stack.2, 1, $noreg, 0, $noreg, killed $bl :: (store (s8) into %stack.2)
+  ; CHECK-NEXT:   MOV32mr %stack.1, 1, $noreg, 0, $noreg, killed $eax :: (store (s32) into %stack.1)
+  ; CHECK-NEXT:   $al = MOV8rm %stack.0, 1, $noreg, 0, $noreg :: (load (s8) from %stack.0)
+  ; CHECK-NEXT:   MOV8mr $noreg, 1, $noreg, 4, $noreg, killed renamable $al :: (store (s8))
+  ; CHECK-NEXT:   RET 0
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $eax, $ebx, $ecx, $edi
+
+    %0:gr8 = COPY $al
+    %1:gr8_abcd_l = COPY $bl
+    %2:gr8_abcd_l = COPY $cl
+    %3:gr32 = COPY $edi
+    INLINEASM_BR &"", sideeffect attdialect, regdef-ec:GR32, def early-clobber %4:gr32, regdef:GR8 foldable, def %5:gr8, regdef:GR8_ABCD_L, def %6:gr8_abcd_l, reguse:GR8_ABCD_L, %2, reguse:GR32, %3, reguse tiedto:$1, %0(tied-def 5), reguse tiedto:$2, %1(tied-def 7), imm, %bb.2, clobber, implicit-def dead early-clobber $edx, clobber, implicit-def dead early-clobber $esi, clobber, implicit-def dead early-clobber $ebp
+    JMP_1 %bb.1
+
+  bb.1:
+    MOV32mr $noreg, 1, $noreg, 0, $noreg, %4 :: (store (s32))
+    MOV8mr $noreg, 1, $noreg, 4, $noreg, %5 :: (store (s8))
+    MOV8mr $noreg, 1, $noreg, 5, $noreg, %6 :: (store (s8))
+    RET 0
+
+  bb.2 (machine-block-address-taken, inlineasm-br-indirect-target):
+    MOV8mr $noreg, 1, $noreg, 4, $noreg, %5 :: (store (s8))
+    RET 0
+...
+---
+# Two "rm" inputs, four 'q' inputs, and an "r" input, with EBP clobbered,
+# leaving six registers, as from
+#
+#   void test_fewest_regression_i686(int *p) {
+#     asm volatile("# %0 %1 %2 %3 %4 %5 %6"
+#                  : : "rm"(p[0]), "rm"(p[1]), "q"(p[2]), "q"(p[3]),
+#                      "q"(p[4]), "q"(p[5]), "r"(p[6]) : "ebp");
+#   }
+#
+# compiled with -O2 -mllvm -regalloc=fast. Both "rm" inputs are folded, as
+# choosing 'm' for them did. Folding one would leave just enough registers if
+# the other took ESI or EDI, but this allocator gives it one of EAX, EBX, ECX,
+# and EDX, leaving none for the last 'q' input. Counting each register as the
+# fewest registers of a class it can take misses that, since a GR32 register
+# that could take ESI or EDI counts as taking no GR32_ABCD register.
+name:            test_fewest_regression_i686
+fixedStack:
+  - { id: 0, size: 4, alignment: 16, isImmutable: true }
+body:             |
+  bb.0:
+    ; CHECK-LABEL: name: test_fewest_regression_i686
+    ; CHECK: renamable $esi = MOV32rm %fixed-stack.0, 1, $noreg, 0, $noreg :: (load (s32) from %fixed-stack.0, align 16)
+    ; CHECK-NEXT: renamable $eax = MOV32rm renamable $esi, 1, $noreg, 0, $noreg :: (load (s32))
+    ; CHECK-NEXT: MOV32mr %stack.0, 1, $noreg, 0, $noreg, killed renamable $eax :: (store (s32) into %stack.0)
+    ; CHECK-NEXT: renamable $eax = MOV32rm renamable $esi, 1, $noreg, 4, $noreg :: (load (s32))
+    ; CHECK-NEXT: MOV32mr %stack.1, 1, $noreg, 0, $noreg, killed renamable $eax :: (store (s32) into %stack.1)
+    ; CHECK-NEXT: renamable $eax = MOV32rm renamable $esi, 1, $noreg, 8, $noreg :: (load (s32))
+    ; CHECK-NEXT: renamable $ecx = MOV32rm renamable $esi, 1, $noreg, 12, $noreg :: (load (s32))
+    ; CHECK-NEXT: renamable $edx = MOV32rm renamable $esi, 1, $noreg, 16, $noreg :: (load (s32))
+    ; CHECK-NEXT: renamable $ebx = MOV32rm renamable $esi, 1, $noreg, 20, $noreg :: (load (s32))
+    ; CHECK-NEXT: renamable $esi = MOV32rm killed renamable $esi, 1, $noreg, 24, $noreg :: (load (s32))
+    ; CHECK-NEXT: INLINEASM &"# $0 $1 $2 $3 $4 $5 $6", sideeffect mayload attdialect, mem:m ops:5, %stack.0, 1, $noreg, 0, $noreg, mem:m ops:5, %stack.1, 1, $noreg, 0, $noreg, reguse:GR32_ABCD, killed renamable $eax, reguse:GR32_ABCD, killed renamable $ecx, reguse:GR32_ABCD, killed renamable $edx, reguse:GR32_ABCD, killed renamable $ebx, reguse:GR32_NOREX2, killed renamable $esi, clobber, implicit-def dead early-clobber $ebp :: (load (s32) from %stack.0), (load (s32) from %stack.1)
+    ; CHECK-NEXT: RET 0
+    %7:gr32 = MOV32rm %fixed-stack.0, 1, $noreg, 0, $noreg :: (load (s32) from %fixed-stack.0, align 16)
+    %8:gr32 = MOV32rm %7, 1, $noreg, 0, $noreg :: (load (s32))
+    %9:gr32 = MOV32rm %7, 1, $noreg, 4, $noreg :: (load (s32))
+    %10:gr32 = MOV32rm %7, 1, $noreg, 8, $noreg :: (load (s32))
+    %11:gr32 = MOV32rm %7, 1, $noreg, 12, $noreg :: (load (s32))
+    %12:gr32 = MOV32rm %7, 1, $noreg, 16, $noreg :: (load (s32))
+    %13:gr32 = MOV32rm %7, 1, $noreg, 20, $noreg :: (load (s32))
+    %14:gr32 = MOV32rm %7, 1, $noreg, 24, $noreg :: (load (s32))
+    %0:gr32_norex2 = COPY %8
+    %1:gr32_norex2 = COPY %9
+    %2:gr32_abcd = COPY %10
+    %3:gr32_abcd = COPY %11
+    %4:gr32_abcd = COPY %12
+    %5:gr32_abcd = COPY %13
+    %6:gr32_norex2 = COPY %14
+    INLINEASM &"# $0 $1 $2 $3 $4 $5 $6", sideeffect attdialect, reguse:GR32_NOREX2 foldable, %0, reguse:GR32_NOREX2 foldable, %1, reguse:GR32_ABCD, %2, reguse:GR32_ABCD, %3, reguse:GR32_ABCD, %4, reguse:GR32_ABCD, %5, reguse:GR32_NOREX2, %6, clobber, implicit-def dead early-clobber $ebp
+    RET 0
+...
+---
+# The same with two short "rm" inputs and four char 'q' inputs. At the fewest,
+# a GR16 register counts as taking no byte register either, since SI and DI
+# have none.
+name:            test_fewest_unrelated_i686
+fixedStack:
+  - { id: 0, offset: 8, size: 4, alignment: 8, isImmutable: true }
+  - { id: 1, offset: 4, size: 4, alignment: 4, isImmutable: true }
+  - { id: 2, offset: 0, size: 4, alignment: 16, isImmutable: true }
+body:             |
+  bb.0:
+    ; CHECK-LABEL: name: test_fewest_unrelated_i686
+    ; CHECK: renamable $esi = MOV32rm %fixed-stack.2, 1, $noreg, 0, $noreg :: (load (s32) from %fixed-stack.2, align 8)
+    ; CHECK-NEXT: renamable $edi = MOV32rm %fixed-stack.1, 1, $noreg, 0, $noreg :: (load (s32) from %fixed-stack.1)
+    ; CHECK-NEXT: renamable $eax = MOV32rm %fixed-stack.0, 1, $noreg, 0, $noreg :: (load (s32) from %fixed-stack.0, align 16)
+    ; CHECK-NEXT: renamable $cx = MOV16rm renamable $eax, 1, $noreg, 0, $noreg :: (load (s16))
+    ; CHECK-NEXT: MOV16mr %stack.0, 1, $noreg, 0, $noreg, killed renamable $cx :: (store (s16) into %stack.0)
+    ; CHECK-NEXT: renamable $ax = MOV16rm killed renamable $eax, 1, $noreg, 2, $noreg :: (load (s16))
+    ; CHECK-NEXT: MOV16mr %stack.1, 1, $noreg, 0, $noreg, killed renamable $ax :: (store (s16) into %stack.1)
+    ; CHECK-NEXT: renamable $al = MOV8rm renamable $edi, 1, $noreg, 0, $noreg :: (load (s8))
+    ; CHECK-NEXT: renamable $cl = MOV8rm renamable $edi, 1, $noreg, 1, $noreg :: (load (s8))
+    ; CHECK-NEXT: renamable $dl = MOV8rm renamable $edi, 1, $noreg, 2, $noreg :: (load (s8))
+    ; CHECK-NEXT: renamable $bl = MOV8rm killed renamable $edi, 1, $noreg, 3, $noreg :: (load (s8))
+    ; CHECK-NEXT: renamable $esi = MOV32rm killed renamable $esi, 1, $noreg, 0, $noreg :: (load (s32))
+    ; CHECK-NEXT: INLINEASM &"# $0 $1 $2 $3 $4 $5 $6", sideeffect mayload attdialect, mem:m ops:5, %stack.0, 1, $noreg, 0, $noreg, mem:m ops:5, %stack.1, 1, $noreg, 0, $noreg, reguse:GR8_ABCD_L, killed renamable $al, reguse:GR8_ABCD_L, killed renamable $cl, reguse:GR8_ABCD_L, killed renamable $dl, reguse:GR8_ABCD_L, killed renamable $bl, reguse:GR32_NOREX2, killed renamable $esi, clobber, implicit-def dead early-clobber $ebp :: (load (s16) from %stack.0), (load (s16) from %stack.1)
+    ; CHECK-NEXT: RET 0
+    %7:gr32 = MOV32rm %fixed-stack.0, 1, $noreg, 0, $noreg :: (load (s32) from %fixed-stack.0, align 8)
+    %8:gr32 = MOV32rm %fixed-stack.1, 1, $noreg, 0, $noreg :: (load (s32) from %fixed-stack.1)
+    %9:gr32 = MOV32rm %fixed-stack.2, 1, $noreg, 0, $noreg :: (load (s32) from %fixed-stack.2, align 16)
+    %10:gr16 = MOV16rm %9, 1, $noreg, 0, $noreg :: (load (s16))
+    %11:gr16 = MOV16rm %9, 1, $noreg, 2, $noreg :: (load (s16))
+    %12:gr8 = MOV8rm %8, 1, $noreg, 0, $noreg :: (load (s8))
+    %13:gr8 = MOV8rm %8, 1, $noreg, 1, $noreg :: (load (s8))
+    %14:gr8 = MOV8rm %8, 1, $noreg, 2, $noreg :: (load (s8))
+    %15:gr8 = MOV8rm %8, 1, $noreg, 3, $noreg :: (load (s8))
+    %16:gr32 = MOV32rm %7, 1, $noreg, 0, $noreg :: (load (s32))
+    %0:gr16_norex2 = COPY %10
+    %1:gr16_norex2 = COPY %11
+    %2:gr8_abcd_l = COPY %12
+    %3:gr8_abcd_l = COPY %13
+    %4:gr8_abcd_l = COPY %14
+    %5:gr8_abcd_l = COPY %15
+    %6:gr32_norex2 = COPY %16
+    INLINEASM &"# $0 $1 $2 $3 $4 $5 $6", sideeffect attdialect, reguse:GR16_NOREX2 foldable, %0, reguse:GR16_NOREX2 foldable, %1, reguse:GR8_ABCD_L, %2, reguse:GR8_ABCD_L, %3, reguse:GR8_ABCD_L, %4, reguse:GR8_ABCD_L, %5, reguse:GR32_NOREX2, %6, clobber, implicit-def dead early-clobber $ebp
     RET 0
 ...
