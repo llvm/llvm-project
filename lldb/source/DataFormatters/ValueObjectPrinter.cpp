@@ -183,12 +183,10 @@ void ValueObjectPrinter::SetupMostSpecializedValue() {
          "SetupMostSpecialized value must compute a valid ValueObject");
 }
 
-const char *ValueObjectPrinter::GetRootNameForDisplay() {
-  const char *root_valobj_name =
-      m_options.m_root_valobj_name.empty()
-          ? GetMostSpecializedValue().GetName().AsCString(nullptr)
-          : m_options.m_root_valobj_name.c_str();
-  return root_valobj_name ? root_valobj_name : "";
+llvm::StringRef ValueObjectPrinter::GetRootNameForDisplay() {
+  if (!m_options.m_root_valobj_name.empty())
+    return m_options.m_root_valobj_name;
+  return GetMostSpecializedValue().GetName();
 }
 
 bool ValueObjectPrinter::ShouldPrintValueObject() {
@@ -275,11 +273,13 @@ void ValueObjectPrinter::PrintDecl() {
   if (show_type) {
     // Some ValueObjects don't have types (like registers sets). Only print the
     // type if there is one to print
+    std::string type_name_storage;
     llvm::StringRef type_name;
     if (m_compiler_type.IsValid()) {
-      type_name = m_options.m_use_type_display_name
-                      ? valobj.GetDisplayTypeName()
-                      : valobj.GetQualifiedTypeName();
+      type_name_storage = m_options.m_use_type_display_name
+                              ? valobj.GetDisplayTypeName()
+                              : valobj.GetQualifiedTypeName();
+      type_name = type_name_storage;
     } else {
       // only show an invalid type name if the user explicitly triggered
       // show_type
@@ -794,7 +794,7 @@ bool ValueObjectPrinter::PrintChildrenOneLiner(bool hide_names) {
           m_stream->PutCString(", ");
         did_print_children = true;
         if (!hide_names) {
-          llvm::StringRef name = child_sp.get()->GetName().GetStringRef();
+          llvm::StringRef name = child_sp->GetName();
           if (!name.empty()) {
             m_stream->PutCString(name);
             m_stream->PutCString(" = ");

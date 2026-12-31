@@ -13,8 +13,10 @@
 #include "LoongArchSubtarget.h"
 #include "LoongArchFrameLowering.h"
 #include "LoongArchSelectionDAGInfo.h"
+#include "LoongArchTargetMachine.h"
 #include "MCTargetDesc/LoongArchBaseInfo.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
+#include "llvm/Option/LibraryOptions.h"
 
 using namespace llvm;
 
@@ -24,14 +26,14 @@ using namespace llvm;
 #define GET_SUBTARGETINFO_CTOR
 #include "LoongArchGenSubtargetInfo.inc"
 
-static cl::opt<bool> UseAA("loongarch-use-aa", cl::init(true),
-                           cl::desc("Enable the use of AA during codegen."));
+#define OPTIONS_STRUCT_DEFS
+#include "LoongArchOptions.inc"
 
 void LoongArchSubtarget::anchor() {}
 
 // Enable use of alias analysis during code generation (during MI scheduling,
 // DAGCombine, etc.).
-bool LoongArchSubtarget::useAA() const { return UseAA; }
+bool LoongArchSubtarget::useAA() const { return CLOpts.use_aa; }
 
 LoongArchSubtarget &LoongArchSubtarget::initializeSubtargetDependencies(
     const Triple &TT, StringRef CPU, StringRef TuneCPU, StringRef FS,
@@ -108,6 +110,7 @@ LoongArchSubtarget::LoongArchSubtarget(const Triple &TT, StringRef CPU,
                                        StringRef ABIName,
                                        const TargetMachine &TM)
     : LoongArchGenSubtargetInfo(TT, CPU, TuneCPU, FS),
+      CLOpts(static_cast<const LoongArchTargetMachine &>(TM).getCLOpts()),
       FrameLowering(
           initializeSubtargetDependencies(TT, CPU, TuneCPU, FS, ABIName)),
       InstrInfo(*this), TLInfo(TM, *this) {

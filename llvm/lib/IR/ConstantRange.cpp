@@ -35,6 +35,7 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/KnownBits.h"
+#include "llvm/Support/KnownFPClass.h"
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
 #include <cassert>
@@ -76,6 +77,15 @@ ConstantRange ConstantRange::fromKnownBits(const KnownBits &Known,
   Lower.setSignBit();
   Upper.clearSignBit();
   return ConstantRange(Lower, Upper + 1);
+}
+
+ConstantRange ConstantRange::fromKnownFPClass(const KnownFPClass &Known,
+                                              const fltSemantics &Sem,
+                                              bool IsSigned) {
+  auto [Min, Max] =
+      IsSigned ? Known.toSignedRange(Sem) : Known.toUnsignedRange(Sem);
+  // Convert the inclusive [Min, Max] to the half-open [Lower, Upper).
+  return getNonEmpty(std::move(Min), std::move(Max) + 1);
 }
 
 KnownBits ConstantRange::toKnownBits() const {

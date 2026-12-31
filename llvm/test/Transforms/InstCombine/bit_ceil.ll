@@ -284,6 +284,44 @@ define <4 x i32> @bit_ceil_v4i32(<4 x i32> %x) {
   ret <4 x i32> %sel
 }
 
+define <4 x i32> @bit_ceil_not_v4i32(<4 x i32> %x) {
+; CHECK-LABEL: @bit_ceil_not_v4i32(
+; CHECK-NEXT:    [[NOT:%.*]] = xor <4 x i32> [[X:%.*]], splat (i32 -1)
+; CHECK-NEXT:    [[CTLZ:%.*]] = tail call range(i32 0, 33) <4 x i32> @llvm.ctlz.v4i32(<4 x i32> [[NOT]], i1 false)
+; CHECK-NEXT:    [[TMP1:%.*]] = sub nsw <4 x i32> zeroinitializer, [[CTLZ]]
+; CHECK-NEXT:    [[TMP2:%.*]] = and <4 x i32> [[TMP1]], splat (i32 31)
+; CHECK-NEXT:    [[SEL:%.*]] = shl nuw <4 x i32> splat (i32 1), [[TMP2]]
+; CHECK-NEXT:    ret <4 x i32> [[SEL]]
+;
+  %not = xor <4 x i32> %x, splat (i32 -1)
+  %ctlz = tail call <4 x i32> @llvm.ctlz.v4i32(<4 x i32> %not, i1 false)
+  %sub = sub <4 x i32> splat (i32 32), %ctlz
+  %shl = shl <4 x i32> splat (i32 1), %sub
+  %slt = icmp slt <4 x i32> %x, splat (i32 -1)
+  %sel = select <4 x i1> %slt, <4 x i32> %shl, <4 x i32> splat (i32 1)
+  ret <4 x i32> %sel
+}
+
+; Negative test: the select blocks poison from the poison xor lane
+define <4 x i32> @bit_ceil_not_v4i32_poison(<4 x i32> %x) {
+; CHECK-LABEL: @bit_ceil_not_v4i32_poison(
+; CHECK-NEXT:    [[NOT:%.*]] = xor <4 x i32> [[X:%.*]], <i32 -1, i32 -1, i32 -1, i32 poison>
+; CHECK-NEXT:    [[CTLZ:%.*]] = tail call range(i32 0, 33) <4 x i32> @llvm.ctlz.v4i32(<4 x i32> [[NOT]], i1 false)
+; CHECK-NEXT:    [[TMP2:%.*]] = sub nuw nsw <4 x i32> splat (i32 32), [[CTLZ]]
+; CHECK-NEXT:    [[SEL:%.*]] = shl nuw <4 x i32> splat (i32 1), [[TMP2]]
+; CHECK-NEXT:    [[SLT:%.*]] = icmp slt <4 x i32> [[X]], splat (i32 -1)
+; CHECK-NEXT:    [[SEL1:%.*]] = select <4 x i1> [[SLT]], <4 x i32> [[SEL]], <4 x i32> splat (i32 1)
+; CHECK-NEXT:    ret <4 x i32> [[SEL1]]
+;
+  %not = xor <4 x i32> %x, <i32 -1, i32 -1, i32 -1, i32 poison>
+  %ctlz = tail call <4 x i32> @llvm.ctlz.v4i32(<4 x i32> %not, i1 false)
+  %sub = sub <4 x i32> splat (i32 32), %ctlz
+  %shl = shl <4 x i32> splat (i32 1), %sub
+  %slt = icmp slt <4 x i32> %x, splat (i32 -1)
+  %sel = select <4 x i1> %slt, <4 x i32> %shl, <4 x i32> splat (i32 1)
+  ret <4 x i32> %sel
+}
+
 define i32 @pr91691(i32 %0) {
 ; CHECK-LABEL: @pr91691(
 ; CHECK-NEXT:    [[TMP2:%.*]] = sub i32 -2, [[TMP0:%.*]]

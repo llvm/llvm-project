@@ -25,7 +25,7 @@ define <2 x float> @fadd_v2f32_elementwise(ptr addrspace(3) %addr, <2 x float> %
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[LO_VAL1:%.*]] = shufflevector <2 x float> [[VAL:%.*]], <2 x float> poison, <1 x i32> zeroinitializer
 ; CHECK-NEXT:    [[HI_VAL1:%.*]] = shufflevector <2 x float> [[VAL]], <2 x float> poison, <1 x i32> <i32 1>
-; CHECK-NEXT:    [[HI_PTR:%.*]] = getelementptr inbounds <1 x float>, ptr addrspace(3) [[ADDR:%.*]], i64 1
+; CHECK-NEXT:    [[HI_PTR:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[ADDR:%.*]], i64 4
 ; CHECK-NEXT:    [[LO_VAL:%.*]] = extractelement <1 x float> [[LO_VAL1]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = atomicrmw fadd ptr addrspace(3) [[ADDR]], float [[LO_VAL]] monotonic, align 8
 ; CHECK-NEXT:    [[LANE_OLD:%.*]] = insertelement <1 x float> poison, float [[TMP0]], i64 0
@@ -46,7 +46,7 @@ define <2 x i32> @add_metadata_v2i32_elementwise(ptr %addr, <2 x i32> %val) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[LO_VAL:%.*]] = shufflevector <2 x i32> [[VAL:%.*]], <2 x i32> poison, <1 x i32> zeroinitializer
 ; CHECK-NEXT:    [[HI_VAL:%.*]] = shufflevector <2 x i32> [[VAL]], <2 x i32> poison, <1 x i32> <i32 1>
-; CHECK-NEXT:    [[HI_PTR:%.*]] = getelementptr inbounds <1 x i32>, ptr [[ADDR:%.*]], i64 1
+; CHECK-NEXT:    [[HI_PTR:%.*]] = getelementptr inbounds i8, ptr [[ADDR:%.*]], i64 4
 ; CHECK-NEXT:    [[LANE_VAL:%.*]] = extractelement <1 x i32> [[LO_VAL]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = atomicrmw add ptr [[ADDR]], i32 [[LANE_VAL]] monotonic, align 8, !mmra [[META0:![0-9]+]]
 ; CHECK-NEXT:    [[LANE_OLD:%.*]] = insertelement <1 x i32> poison, i32 [[TMP0]], i64 0
@@ -67,7 +67,7 @@ define <2 x float> @fadd_volatile_v2f32_elementwise(ptr addrspace(3) %addr, <2 x
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[LO_VAL1:%.*]] = shufflevector <2 x float> [[VAL:%.*]], <2 x float> poison, <1 x i32> zeroinitializer
 ; CHECK-NEXT:    [[HI_VAL1:%.*]] = shufflevector <2 x float> [[VAL]], <2 x float> poison, <1 x i32> <i32 1>
-; CHECK-NEXT:    [[HI_PTR:%.*]] = getelementptr inbounds <1 x float>, ptr addrspace(3) [[ADDR:%.*]], i64 1
+; CHECK-NEXT:    [[HI_PTR:%.*]] = getelementptr inbounds i8, ptr addrspace(3) [[ADDR:%.*]], i64 4
 ; CHECK-NEXT:    [[LO_VAL:%.*]] = extractelement <1 x float> [[LO_VAL1]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = atomicrmw volatile fadd ptr addrspace(3) [[ADDR]], float [[LO_VAL]] monotonic, align 8
 ; CHECK-NEXT:    [[LANE_OLD:%.*]] = insertelement <1 x float> poison, float [[TMP0]], i64 0
@@ -90,10 +90,10 @@ define <4 x i32> @add_acq_rel_v4i32_elementwise(ptr %addr, <4 x i32> %val) {
 ; CHECK-NEXT:    fence syncscope("block") release
 ; CHECK-NEXT:    [[LO_VAL:%.*]] = shufflevector <4 x i32> [[VAL:%.*]], <4 x i32> poison, <2 x i32> <i32 0, i32 1>
 ; CHECK-NEXT:    [[HI_VAL:%.*]] = shufflevector <4 x i32> [[VAL]], <4 x i32> poison, <2 x i32> <i32 2, i32 3>
-; CHECK-NEXT:    [[HI_PTR:%.*]] = getelementptr inbounds <2 x i32>, ptr [[ADDR:%.*]], i64 1
+; CHECK-NEXT:    [[HI_PTR:%.*]] = getelementptr inbounds i8, ptr [[ADDR:%.*]], i64 8
 ; CHECK-NEXT:    [[LO_VAL3:%.*]] = shufflevector <2 x i32> [[LO_VAL]], <2 x i32> poison, <1 x i32> zeroinitializer
 ; CHECK-NEXT:    [[HI_VAL4:%.*]] = shufflevector <2 x i32> [[LO_VAL]], <2 x i32> poison, <1 x i32> <i32 1>
-; CHECK-NEXT:    [[HI_PTR4:%.*]] = getelementptr inbounds <1 x i32>, ptr [[ADDR]], i64 1
+; CHECK-NEXT:    [[HI_PTR4:%.*]] = getelementptr inbounds i8, ptr [[ADDR]], i64 4
 ; CHECK-NEXT:    [[LO_VAL2:%.*]] = extractelement <1 x i32> [[LO_VAL3]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = atomicrmw add ptr [[ADDR]], i32 [[LO_VAL2]] syncscope("block") monotonic, align 16
 ; CHECK-NEXT:    [[LANE_OLD:%.*]] = insertelement <1 x i32> poison, i32 [[TMP0]], i64 0
@@ -103,7 +103,7 @@ define <4 x i32> @add_acq_rel_v4i32_elementwise(ptr %addr, <4 x i32> %val) {
 ; CHECK-NEXT:    [[HI_OLD:%.*]] = shufflevector <1 x i32> [[LANE_OLD]], <1 x i32> [[LANE_OLD6]], <2 x i32> <i32 0, i32 1>
 ; CHECK-NEXT:    [[LO_VAL7:%.*]] = shufflevector <2 x i32> [[HI_VAL]], <2 x i32> poison, <1 x i32> zeroinitializer
 ; CHECK-NEXT:    [[HI_VAL8:%.*]] = shufflevector <2 x i32> [[HI_VAL]], <2 x i32> poison, <1 x i32> <i32 1>
-; CHECK-NEXT:    [[HI_PTR7:%.*]] = getelementptr inbounds <1 x i32>, ptr [[HI_PTR]], i64 1
+; CHECK-NEXT:    [[HI_PTR7:%.*]] = getelementptr inbounds i8, ptr [[HI_PTR]], i64 4
 ; CHECK-NEXT:    [[LO_VAL5:%.*]] = extractelement <1 x i32> [[LO_VAL7]], i64 0
 ; CHECK-NEXT:    [[TMP2:%.*]] = atomicrmw add ptr [[HI_PTR]], i32 [[LO_VAL5]] syncscope("block") monotonic, align 8
 ; CHECK-NEXT:    [[LANE_OLD12:%.*]] = insertelement <1 x i32> poison, i32 [[TMP2]], i64 0
@@ -180,7 +180,7 @@ define <8 x float> @xchg_v8f32_elementwise(ptr %addr, <8 x float> %val) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[LO_VAL:%.*]] = shufflevector <8 x float> [[VAL:%.*]], <8 x float> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 ; CHECK-NEXT:    [[HI_VAL:%.*]] = shufflevector <8 x float> [[VAL]], <8 x float> poison, <4 x i32> <i32 4, i32 5, i32 6, i32 7>
-; CHECK-NEXT:    [[HI_PTR:%.*]] = getelementptr inbounds <4 x float>, ptr [[ADDR:%.*]], i64 1
+; CHECK-NEXT:    [[HI_PTR:%.*]] = getelementptr inbounds i8, ptr [[ADDR:%.*]], i64 16
 ; CHECK-NEXT:    [[TMP0:%.*]] = bitcast <4 x float> [[LO_VAL]] to i128
 ; CHECK-NEXT:    [[TMP1:%.*]] = atomicrmw xchg ptr [[ADDR]], i128 [[TMP0]] monotonic, align 32
 ; CHECK-NEXT:    [[TMP2:%.*]] = bitcast i128 [[TMP1]] to <4 x float>
@@ -269,7 +269,7 @@ define <8 x i32> @nand_acq_rel_v8i32_global_cta(ptr addrspace(1) %addr, <8 x i32
 ; CHECK-NEXT:    fence syncscope("block") release
 ; CHECK-NEXT:    [[LO_VAL:%.*]] = shufflevector <8 x i32> [[VAL:%.*]], <8 x i32> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 ; CHECK-NEXT:    [[HI_VAL:%.*]] = shufflevector <8 x i32> [[VAL]], <8 x i32> poison, <4 x i32> <i32 4, i32 5, i32 6, i32 7>
-; CHECK-NEXT:    [[HI_PTR:%.*]] = getelementptr inbounds <4 x i32>, ptr addrspace(1) [[ADDR:%.*]], i64 1
+; CHECK-NEXT:    [[HI_PTR:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[ADDR:%.*]], i64 16
 ; CHECK-NEXT:    [[TMP1:%.*]] = load atomic <4 x i32>, ptr addrspace(1) [[ADDR]] syncscope("block") monotonic, align 32
 ; CHECK-NEXT:    br label [[ATOMICRMW_START:%.*]]
 ; CHECK:       atomicrmw.start:
@@ -315,10 +315,10 @@ define <4 x float> @fadd_ignore_denormal_mode_v4f32_elementwise(ptr addrspace(1)
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[LO_VAL:%.*]] = shufflevector <4 x float> [[VAL:%.*]], <4 x float> poison, <2 x i32> <i32 0, i32 1>
 ; CHECK-NEXT:    [[HI_VAL:%.*]] = shufflevector <4 x float> [[VAL]], <4 x float> poison, <2 x i32> <i32 2, i32 3>
-; CHECK-NEXT:    [[HI_PTR:%.*]] = getelementptr inbounds <2 x float>, ptr addrspace(1) [[ADDR:%.*]], i64 1
+; CHECK-NEXT:    [[HI_PTR:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[ADDR:%.*]], i64 8
 ; CHECK-NEXT:    [[LO_VAL2:%.*]] = shufflevector <2 x float> [[LO_VAL]], <2 x float> poison, <1 x i32> zeroinitializer
 ; CHECK-NEXT:    [[HI_VAL3:%.*]] = shufflevector <2 x float> [[LO_VAL]], <2 x float> poison, <1 x i32> <i32 1>
-; CHECK-NEXT:    [[HI_PTR4:%.*]] = getelementptr inbounds <1 x float>, ptr addrspace(1) [[ADDR]], i64 1
+; CHECK-NEXT:    [[HI_PTR4:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[ADDR]], i64 4
 ; CHECK-NEXT:    [[LANE_VAL:%.*]] = extractelement <1 x float> [[LO_VAL2]], i64 0
 ; CHECK-NEXT:    [[TMP0:%.*]] = atomicrmw fadd ptr addrspace(1) [[ADDR]], float [[LANE_VAL]] monotonic, align 16, !atomic.ignore.denormal.mode [[META3:![0-9]+]]
 ; CHECK-NEXT:    [[LANE_OLD:%.*]] = insertelement <1 x float> poison, float [[TMP0]], i64 0
@@ -328,7 +328,7 @@ define <4 x float> @fadd_ignore_denormal_mode_v4f32_elementwise(ptr addrspace(1)
 ; CHECK-NEXT:    [[OLD:%.*]] = shufflevector <1 x float> [[LANE_OLD]], <1 x float> [[LANE_OLD6]], <2 x i32> <i32 0, i32 1>
 ; CHECK-NEXT:    [[LO_VAL7:%.*]] = shufflevector <2 x float> [[HI_VAL]], <2 x float> poison, <1 x i32> zeroinitializer
 ; CHECK-NEXT:    [[HI_VAL8:%.*]] = shufflevector <2 x float> [[HI_VAL]], <2 x float> poison, <1 x i32> <i32 1>
-; CHECK-NEXT:    [[HI_PTR9:%.*]] = getelementptr inbounds <1 x float>, ptr addrspace(1) [[HI_PTR]], i64 1
+; CHECK-NEXT:    [[HI_PTR9:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[HI_PTR]], i64 4
 ; CHECK-NEXT:    [[LANE_VAL11:%.*]] = extractelement <1 x float> [[LO_VAL7]], i64 0
 ; CHECK-NEXT:    [[TMP2:%.*]] = atomicrmw fadd ptr addrspace(1) [[HI_PTR]], float [[LANE_VAL11]] monotonic, align 8, !atomic.ignore.denormal.mode [[META3]]
 ; CHECK-NEXT:    [[LANE_OLD12:%.*]] = insertelement <1 x float> poison, float [[TMP2]], i64 0

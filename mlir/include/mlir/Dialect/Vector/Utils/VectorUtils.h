@@ -131,17 +131,6 @@ inline auto getDims(VectorType vType) {
   return llvm::zip_equal(vType.getShape(), vType.getScalableDims());
 }
 
-/// A wrapper for getMixedSizes for vector.transfer_read and
-/// vector.transfer_write Ops (for source and destination, respectively).
-///
-/// Tensor and MemRef types implement their own, very similar version of
-/// getMixedSizes. This method will call the appropriate version (depending on
-/// `hasTensorSemantics`). It will also automatically extract the operand for
-/// which to call it on (source for "read" and destination for "write" ops).
-SmallVector<OpFoldResult> getMixedSizesXfer(bool hasTensorSemantics,
-                                            Operation *xfer,
-                                            RewriterBase &rewriter);
-
 /// A pattern for ops that implement `MaskableOpInterface` and that _might_ be
 /// masked (i.e. inside `vector.mask` Op region). In particular:
 ///   1. Matches `SourceOp` operation, Op.
@@ -267,10 +256,9 @@ Value createReadOrMaskedRead(OpBuilder &builder, Location loc, Value source,
 
 /// Create a TransferWriteOp of `vecToStore` into `dest`.
 ///
-/// If the shape of the vector to write differs from the destination shape,
-/// masking is used to avoid out-of-bounds accesses. Set
+/// The write is masked unless it is statically in bounds. Set
 /// `useInBoundsInsteadOfMasking` to `true` to use the "in_bounds" attribute
-/// instead of explicit masks.
+/// instead of a mask.
 /// `writeIndices` specifies the offsets to use. If empty, all indices are set
 /// to 0. When `permutationMap` is provided, the in_bounds attribute is
 /// inferred from the map instead of the destination shape.

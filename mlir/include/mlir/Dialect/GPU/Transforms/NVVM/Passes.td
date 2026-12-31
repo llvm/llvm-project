@@ -11,7 +11,12 @@
 
 include "mlir/Pass/PassBase.td"
 
-def GpuNVVMAttachTarget: Pass<"nvvm-attach-target", ""> {
+class GPUNVVMPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir";
+}
+
+def GpuNVVMAttachTarget: GPUNVVMPass<"nvvm-attach-target", ""> {
   let summary = "Attaches an NVVM target attribute to a GPU Module.";
   let description = [{
     This pass searches for all GPU Modules in the immediate regions and attaches

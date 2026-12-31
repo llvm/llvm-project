@@ -52,6 +52,8 @@ class CodeGenOptions : public CodeGenOptionsBase {
 public:
   /// The paths to the pass plugins that were registered using -fpass-plugin.
   std::vector<std::string> LLVMPassPlugins;
+  /// Arguments to be passed to the pass plugins.
+  std::vector<std::string> LLVMPassPluginArgs;
 
   /// The prefered vector width, if requested by -mprefer-vector-width.
   std::string PreferVectorWidth;

@@ -52,6 +52,32 @@ void OverriddenSymbolVisibilityOp::setVisibility(
 }
 
 //===----------------------------------------------------------------------===//
+// TestAllocBufferOp
+//===----------------------------------------------------------------------===//
+
+std::optional<Operation *> TestAllocBufferOp::buildDealloc(OpBuilder &builder,
+                                                           Value alloc) {
+  if (!isa<BaseMemRefType, TestMemrefType>(alloc.getType()))
+    return std::nullopt;
+  return TestDeallocBufferOp::create(builder, alloc.getLoc(), alloc)
+      .getOperation();
+}
+
+/// Builds a clone of a statically shaped memref. Returns std::nullopt in a
+/// block that is not part of an operation, so that a test fails if its caller
+/// builds the clone before the block is attached.
+std::optional<Value> TestAllocBufferOp::buildClone(OpBuilder &builder,
+                                                   Value buffer) {
+  auto type = dyn_cast<MemRefType>(buffer.getType());
+  if (!type || !type.hasStaticShape() ||
+      !builder.getInsertionBlock()->getParentOp())
+    return std::nullopt;
+  Value clone = TestAllocBufferOp::create(builder, buffer.getLoc(), type);
+  CopyOp::create(builder, buffer.getLoc(), buffer, clone);
+  return clone;
+}
+
+//===----------------------------------------------------------------------===//
 // TestBranchOp
 //===----------------------------------------------------------------------===//
 
@@ -2218,8 +2244,7 @@ bool TestOwningAccess::loadsFrom(const MemorySlot &slot) {
 }
 
 bool TestOwningAccess::storesTo(const MemorySlot &slot) {
-  PromotableMemOpInterface access = getOwnedAccess(*this);
-  return access && access.storesTo(slot);
+  return ownsWrappedBlockingUses() && getOwnedAccess(*this).storesTo(slot);
 }
 
 Value TestOwningAccess::getStored(const MemorySlot &slot, OpBuilder &builder,

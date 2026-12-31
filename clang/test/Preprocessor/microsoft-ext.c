@@ -56,3 +56,13 @@ void function(int a);
 COMMA_ELIDER();
 // CHECK: (x - );
 // CHECK: function(x);
+
+// GH41457: Nested ## with empty arguments must not leave a stray comma.
+#define BOOST_PP_CAT_II(p, res) res
+#define BOOST_PP_CAT_I(a, b) BOOST_PP_CAT_II(~, a ## b)
+#define BOOST_PP_CAT(a, b) BOOST_PP_CAT_I(a, b)
+#define BOOST_PP_VARIADIC_ELEM_0(e0, ...) e0
+#define BOOST_PP_VARIADIC_ELEM_I(n, ...) BOOST_PP_CAT(BOOST_PP_CAT(BOOST_PP_VARIADIC_ELEM_, n)(__VA_ARGS__,),)
+#define BOOST_PP_VARIADIC_ELEM(n, ...) BOOST_PP_VARIADIC_ELEM_I(n, __VA_ARGS__)
+int gh41457 = BOOST_PP_VARIADIC_ELEM(0,,);
+// CHECK: int gh41457 = ;

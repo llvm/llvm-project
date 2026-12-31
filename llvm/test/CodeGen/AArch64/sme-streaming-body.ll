@@ -237,7 +237,7 @@ entry:
 declare double @llvm.cos.f64(double)
 
 
-define float @test_arg_survives_loop(float %arg, i32 %N) nounwind "aarch64_pstate_sm_body" {
+define float @test_arg_survives_loop(float %arg, i32 %N, ptr %out) nounwind "aarch64_pstate_sm_body" {
 ; CHECK-LABEL: test_arg_survives_loop:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    sub sp, sp, #80
@@ -247,9 +247,12 @@ define float @test_arg_survives_loop(float %arg, i32 %N) nounwind "aarch64_pstat
 ; CHECK-NEXT:    stp d9, d8, [sp, #64] // 16-byte Folded Spill
 ; CHECK-NEXT:    str s0, [sp, #12] // 4-byte Spill
 ; CHECK-NEXT:    smstart sm
+; CHECK-NEXT:    mov w8, wzr
 ; CHECK-NEXT:  .LBB9_1: // %for.body
 ; CHECK-NEXT:    // =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    subs w0, w0, #1
+; CHECK-NEXT:    str w8, [x1]
+; CHECK-NEXT:    add w8, w8, #1
+; CHECK-NEXT:    cmp w0, w8
 ; CHECK-NEXT:    b.ne .LBB9_1
 ; CHECK-NEXT:  // %bb.2: // %for.cond.cleanup
 ; CHECK-NEXT:    fmov s0, #1.00000000
@@ -269,6 +272,7 @@ entry:
 
 for.body:
   %i.02 = phi i32 [ 0, %entry ], [ %inc, %for.body ]
+  store i32 %i.02, ptr %out
   %inc = add nuw nsw i32 %i.02, 1
   %exitcond.not = icmp eq i32 %inc, %N
   br i1 %exitcond.not, label %for.cond.cleanup, label %for.body

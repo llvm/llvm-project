@@ -612,6 +612,24 @@ bool isEntryPoint(const Function &F) {
   return false;
 }
 
+bool isSignedInterfaceVariable(const GlobalVariable &GV,
+                               const SPIRVSubtarget &ST) {
+  // Only loads, stores and memcpys through GV, or through GEPs of it, use the
+  // signed type. That suffices because Clang never passes the address of the
+  // variables it marks on (call, select, phi).
+  // The Kernel capability forbids signed integer types.
+  if (!ST.isShader() || !GV.hasMetadata("spirv.signed"))
+    return false;
+  auto SC = addressSpaceToStorageClass(GV.getAddressSpace(), ST);
+  if (SC != SPIRV::StorageClass::Input && SC != SPIRV::StorageClass::Output)
+    return false;
+  Type *Ty = GV.getValueType();
+  while (auto *AT = dyn_cast<ArrayType>(Ty))
+    Ty = AT->getElementType();
+  // i1 becomes OpTypeBool, which has no signedness.
+  return Ty->isIntOrIntVectorTy() && !Ty->isIntOrIntVectorTy(1);
+}
+
 Type *parseBasicTypeName(StringRef &TypeName, LLVMContext &Ctx) {
   TypeName.consume_front("atomic_");
   if (TypeName.consume_front("void"))
@@ -987,6 +1005,40 @@ bool isVectorType(SPIRVTypeInst SPVTy) {
          SPVTy->getOpcode() == SPIRV::OpTypeVectorIdEXT;
 }
 
+bool needsVectorLegalization(unsigned NumElements, const SPIRVSubtarget &ST) {
+  if (ST.canUseExtension(SPIRV::Extension::SPV_EXT_long_vector))
+    return false;
+  unsigned MaxVectorSize = ST.isShader() ? 4 : 16;
+  return (NumElements > 4 && !isPowerOf2_32(NumElements)) ||
+         NumElements > MaxVectorSize;
+}
+
+bool needsVectorLegalization(const Type *Ty, const SPIRVSubtarget &ST) {
+  auto *VTy = dyn_cast<FixedVectorType>(Ty);
+  return VTy && needsVectorLegalization(VTy->getNumElements(), ST);
+}
+
+bool needsVectorLegalization(const LLT &Ty, const SPIRVSubtarget &ST) {
+  return Ty.isVector() && needsVectorLegalization(Ty.getNumElements(), ST);
+}
+
+Type *getLegalizedVectorPointeeType(const Type *Ty, const DataLayout &DL,
+                                    const SPIRVSubtarget &ST) {
+  if (!needsVectorLegalization(Ty, ST))
+    return nullptr;
+  auto *VTy = const_cast<FixedVectorType *>(cast<FixedVectorType>(Ty));
+  Type *EltTy = VTy->getElementType();
+  TypeSize EltAllocSize = DL.getTypeAllocSize(EltTy);
+  // Element I of the vector must be at the same offset as element I of the
+  // array.
+  if (DL.getTypeSizeInBits(EltTy) != DL.getTypeAllocSizeInBits(EltTy))
+    return nullptr;
+  TypeSize VecAllocSize = DL.getTypeAllocSize(VTy);
+  if (VecAllocSize % EltAllocSize != 0)
+    return nullptr;
+  return ArrayType::get(EltTy, VecAllocSize / EltAllocSize);
+}
+
 CallInst *buildIntrWithMD(Intrinsic::ID IntrID, ArrayRef<Type *> Types,
                           Value *Arg, Value *Arg2, ArrayRef<Constant *> Imms,
                           IRBuilder<> &B) {
@@ -1242,6 +1294,24 @@ Type *reconstitutePeeledArrayType(Type *Ty) {
                                   STy->getName(), STy->isPacked());
   }
   return ResultTy;
+}
+
+bool hasInitializer(const GlobalVariable *GV, const SPIRVSubtarget &STI) {
+  if (!GV->hasInitializer())
+    return false;
+  const Constant *Init = GV->getInitializer();
+  // The OpenCL environment forbids an Initializer on Workgroup variables.
+  if (!STI.isShader() &&
+      GV->getAddressSpace() ==
+          storageClassToAddressSpace(SPIRV::StorageClass::Workgroup)) {
+    if (!Init->isNullValue() && !isa<UndefValue>(Init))
+      reportFatalUsageError("Workgroup variable '" + GV->getName() +
+                            "' cannot have a non-null initializer");
+    return false;
+  }
+  if (isa<UndefValue>(Init))
+    return GV->isConstant() && Init->getType()->isAggregateType();
+  return true;
 }
 
 std::optional<SPIRV::LinkageType::LinkageType>

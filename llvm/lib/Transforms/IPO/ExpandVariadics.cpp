@@ -360,7 +360,6 @@ bool ExpandVariadics::runOnModule(Module &M) {
 
   const DataLayout &DL = M.getDataLayout();
   IRBuilder<> Builder(M);
-  Builder.disableGEPCanonicalization();
 
   // Lowering needs to run on all functions exactly once.
   // Optimize could run on functions containing va_start exactly once.
@@ -1116,8 +1115,7 @@ struct Wasm final : public VariadicABIInfo {
 
 std::unique_ptr<VariadicABIInfo> VariadicABIInfo::create(const Triple &T) {
   switch (T.getArch()) {
-  case Triple::amdgpu:
-  case Triple::r600: {
+  case Triple::amdgpu: {
     return std::make_unique<Amdgpu>();
   }
 

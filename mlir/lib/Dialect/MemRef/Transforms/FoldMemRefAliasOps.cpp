@@ -31,12 +31,8 @@
 #define DEBUG_TYPE "fold-memref-alias-ops"
 #define DBGS() (llvm::dbgs() << "[" DEBUG_TYPE "]: ")
 
-namespace mlir {
-namespace memref {
 #define GEN_PASS_DEF_FOLDMEMREFALIASOPSPASS
 #include "mlir/Dialect/MemRef/Transforms/Passes.h.inc"
-} // namespace memref
-} // namespace mlir
 
 using namespace mlir;
 
@@ -482,10 +478,8 @@ TransferOpOfSubViewOpFolder::matchAndRewrite(VectorTransferOpInterface op,
   // TODO: Move this into a `MaskableOpInterfaceRewritePattern` (an interface
   // version of `MaskableOpRewritePattern` that supports in-place updates) once
   // it exists.
-  auto maskableOp = cast<vector::MaskableOpInterface>(op.getOperation());
   OpBuilder::InsertionGuard guard(rewriter);
-  if (maskableOp.isMasked())
-    rewriter.setInsertionPoint(maskableOp.getMaskingOp());
+  rewriter.setInsertionPoint(vector::getMaskingOpOrSelf(op));
   SmallVector<Value> newIndices;
   affine::resolveIndicesIntoOpWithOffsetsAndStrides(
       rewriter, op.getLoc(), subview.getMixedOffsets(),
@@ -549,8 +543,7 @@ LogicalResult TransferOpOfExpandShapeOpFolder::matchAndRewrite(
   // it exists.
   auto maskableOp = cast<vector::MaskableOpInterface>(op.getOperation());
   OpBuilder::InsertionGuard guard(rewriter);
-  if (maskableOp.isMasked())
-    rewriter.setInsertionPoint(maskableOp.getMaskingOp());
+  rewriter.setInsertionPoint(vector::getMaskingOpOrSelf(op));
   SmallVector<Value> newIndices;
   // We can use a disjoint linearization if we aren't masking, because then all
   // indicators show that the start position will be in bounds.
@@ -604,8 +597,7 @@ LogicalResult TransferOpOfCollapseShapeOpFolder::matchAndRewrite(
   // it exists.
   auto maskableOp = cast<vector::MaskableOpInterface>(op.getOperation());
   OpBuilder::InsertionGuard guard(rewriter);
-  if (maskableOp.isMasked())
-    rewriter.setInsertionPoint(maskableOp.getMaskingOp());
+  rewriter.setInsertionPoint(vector::getMaskingOpOrSelf(op));
   SmallVector<Value> newIndices;
   memref::resolveSourceIndicesCollapseShape(
       op.getLoc(), rewriter, collapse, op.getIndices(), newIndices,

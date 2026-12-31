@@ -11,6 +11,7 @@
 #include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
 #include "llvm/IR/DIBuilder.h"
+#include "llvm/IR/IntrinsicsAMDGPU.h"
 
 // Check that we are able to track bits through PHIs
 // and get the intersections of everything we know on each operand.
@@ -1055,6 +1056,45 @@ TEST_F(AMDGPUGISelMITest, TestNumSignBitsTrunc) {
   EXPECT_EQ(25u, Info.computeNumSignBits(CopyLoadSByte));
   EXPECT_EQ(16u, Info.computeNumSignBits(CopyLoadUShort));
   EXPECT_EQ(17u, Info.computeNumSignBits(CopyLoadSShort));
+}
+
+TEST_F(AMDGPUGISelMITest, TestCvtPkF8DemandedBitsProbe) {
+  setUp();
+  if (!TM)
+    GTEST_SKIP();
+
+  LLT S32 = LLT::scalar(32);
+  auto Src = B.buildUndef(LLT::float32());
+  auto Initial = B.buildConstant(S32, 0);
+  auto Low = B.buildIntrinsic(Intrinsic::amdgcn_cvt_pk_fp8_f32, {S32})
+                 .addUse(Src.getReg(0))
+                 .addUse(Src.getReg(0))
+                 .addUse(Initial.getReg(0))
+                 .addImm(0);
+  auto High = B.buildIntrinsic(Intrinsic::amdgcn_cvt_pk_fp8_f32, {S32})
+                  .addUse(Src.getReg(0))
+                  .addUse(Src.getReg(0))
+                  .addUse(Low.getReg(0))
+                  .addImm(-1);
+
+  GISelValueTracking Info(*MF);
+  CombinerHelper Helper(Info, B, /*IsPreLegalize=*/false, &Info);
+  BuildFnTy Apply;
+
+  std::string Before;
+  raw_string_ostream BeforeOS(Before);
+  MF->print(BeforeOS);
+  EXPECT_FALSE(Helper.matchSimplifyDemandedBitsForTargetInstr(*Src, Apply));
+  ASSERT_TRUE(Helper.matchSimplifyDemandedBitsForTargetInstr(*High, Apply));
+  std::string After;
+  raw_string_ostream AfterOS(After);
+  MF->print(AfterOS);
+  EXPECT_EQ(Before, After);
+
+  Helper.applyBuildFnNoErase(*High, Apply);
+  EXPECT_EQ(TargetOpcode::G_IMPLICIT_DEF,
+            MRI->getVRegDef(Low->getOperand(4).getReg())->getOpcode());
+  EXPECT_FALSE(Helper.matchSimplifyDemandedBitsForTargetInstr(*High, Apply));
 }
 
 TEST_F(AMDGPUGISelMITest, TestTargetKnownAlign) {
@@ -2293,6 +2333,19 @@ TEST_F(AMDGPUGISelMITest, TestKnownBitsAssertAlign) {
 
    %assert_align16:_(s64) = G_ASSERT_ALIGN %val, 16
    %copy_assert_maxalign:_(s64) = COPY %assert_align16
+
+   %four:_(s64) = G_CONSTANT i64 4
+   %shl:_(s64) = G_SHL %val, %four
+   %assert_align_shl:_(s64) = G_ASSERT_ALIGN %shl, 4
+   %copy_assert_align_shl:_(s64) = COPY %assert_align_shl
+
+   %assert_align_nested:_(s64) = G_ASSERT_ALIGN %assert_align16, 4
+   %copy_assert_align_nested:_(s64) = COPY %assert_align_nested
+
+   %mask:_(s64) = G_CONSTANT i64 65534
+   %and:_(s64) = G_AND %val, %mask
+   %assert_align_and:_(s64) = G_ASSERT_ALIGN %and, 16
+   %copy_assert_align_and:_(s64) = COPY %assert_align_and
 )MIR";
   setUp(MIRString);
   if (!TM)
@@ -2321,6 +2374,19 @@ TEST_F(AMDGPUGISelMITest, TestKnownBitsAssertAlign) {
   CheckBits(3, NumSetupCopies + 2);
   CheckBits(4, NumSetupCopies + 3);
   CheckBits(5, NumSetupCopies + 4);
+
+  // Source is a G_SHL by 4 with more known low zeros than align 4 (4 > 2).
+  Res = GetKB(NumSetupCopies + 5);
+  EXPECT_EQ(4u, Res.Zero.countr_one());
+
+  // Source is a G_ASSERT_ALIGN with a larger alignment (16 > 4).
+  Res = GetKB(NumSetupCopies + 6);
+  EXPECT_EQ(4u, Res.Zero.countr_one());
+
+  // Source has fewer known low zeros (1 < 4), and its known high bits are kept.
+  Res = GetKB(NumSetupCopies + 7);
+  EXPECT_EQ(4u, Res.Zero.countr_one());
+  EXPECT_EQ(48u, Res.Zero.countl_one());
 }
 
 TEST_F(AArch64GISelMITest, TestKnownBitsUADDO) {
@@ -2524,7 +2590,8 @@ static KnownBits simplifyDemandedBitsOperand(MachineFunction &MF,
   GISelValueTracking VT(MF);
   CombinerHelper Helper(VT, B, /*IsPreLegalize=*/false, &VT);
   KnownBits Known(Demand.getBitWidth());
-  EXPECT_TRUE(Helper.simplifyDemandedBits(Use, /*OpNo=*/1, Demand, Known));
+  EXPECT_TRUE(Helper.simplifyDemandedBits(Use, /*OpNo=*/1, Demand, Known,
+                                          /*Depth=*/0, /*DoRewrite=*/true));
   return Known;
 }
 
@@ -2602,8 +2669,8 @@ TEST_F(AArch64GISelMITest, SimplifyDemandedBitsZeroDemand) {
   GISelValueTracking VT(*MF);
   CombinerHelper Helper(VT, B, /*IsPreLegalize=*/false, &VT);
   KnownBits Known(32);
-  EXPECT_TRUE(
-      Helper.simplifyDemandedBits(*Use, /*OpNo=*/1, APInt(32, 0), Known));
+  EXPECT_TRUE(Helper.simplifyDemandedBits(*Use, /*OpNo=*/1, APInt(32, 0), Known,
+                                          /*Depth=*/0, /*DoRewrite=*/true));
   Register UndefReg = Use->getOperand(1).getReg();
   EXPECT_NE(UndefReg, XReg);
   EXPECT_EQ(MRI->getVRegDef(UndefReg)->getOpcode(),
@@ -2611,8 +2678,8 @@ TEST_F(AArch64GISelMITest, SimplifyDemandedBitsZeroDemand) {
   EXPECT_EQ(MRI->getVRegDef(XReg)->getOpcode(), TargetOpcode::G_TRUNC);
   EXPECT_TRUE(Known.Zero.isZero());
   EXPECT_TRUE(Known.One.isZero());
-  EXPECT_FALSE(
-      Helper.simplifyDemandedBits(*Use, /*OpNo=*/1, APInt(32, 0), Known));
+  EXPECT_FALSE(Helper.simplifyDemandedBits(
+      *Use, /*OpNo=*/1, APInt(32, 0), Known, /*Depth=*/0, /*DoRewrite=*/true));
   EXPECT_EQ(Use->getOperand(1).getReg(), UndefReg);
 }
 
@@ -2641,8 +2708,8 @@ TEST_F(AArch64GISelMITest, SimplifyDemandedBitsZeroDemandKeepsLoad) {
   GISelValueTracking VT(*MF);
   CombinerHelper Helper(VT, B, /*IsPreLegalize=*/false, &VT);
   KnownBits Known(32);
-  EXPECT_TRUE(
-      Helper.simplifyDemandedBits(*Use, /*OpNo=*/1, APInt(32, 0), Known));
+  EXPECT_TRUE(Helper.simplifyDemandedBits(*Use, /*OpNo=*/1, APInt(32, 0), Known,
+                                          /*Depth=*/0, /*DoRewrite=*/true));
   EXPECT_EQ(MRI->getVRegDef(LoadReg), Load);
   EXPECT_EQ(MRI->getVRegDef(Use->getOperand(1).getReg())->getOpcode(),
             TargetOpcode::G_IMPLICIT_DEF);
@@ -3077,8 +3144,8 @@ TEST_F(AArch64GISelMITest, SimplifyMultipleUseDemandedBitsChain) {
   GISelValueTracking VT(*MF);
   CombinerHelper Helper(VT, B, /*IsPreLegalize=*/false, &VT);
   KnownBits Known(32);
-  EXPECT_TRUE(
-      Helper.simplifyDemandedBits(*Root, /*OpNo=*/1, APInt(32, 1), Known));
+  EXPECT_TRUE(Helper.simplifyDemandedBits(
+      *Root, /*OpNo=*/1, APInt(32, 1), Known, /*Depth=*/0, /*DoRewrite=*/true));
   EXPECT_EQ(Root->getOperand(1).getReg(), XReg);
   EXPECT_FALSE(MRI->use_nodbg_empty(AReg));
   EXPECT_FALSE(MRI->use_nodbg_empty(BReg));

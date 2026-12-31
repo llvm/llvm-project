@@ -22,8 +22,6 @@ namespace llvm {
 class Triple;
 
 class VEELFMCAsmInfo : public MCAsmInfoELF {
-  void anchor() override;
-
 public:
   explicit VEELFMCAsmInfo(const Triple &TheTriple,
                           const MCTargetOptions &Options);

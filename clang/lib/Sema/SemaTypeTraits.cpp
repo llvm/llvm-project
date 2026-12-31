@@ -10,8 +10,10 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "clang/AST/APValue.h"
 #include "clang/AST/ComparisonCategories.h"
 #include "clang/AST/DeclCXX.h"
+#include "clang/AST/ExprCXX.h"
 #include "clang/AST/Mangle.h"
 #include "clang/AST/TemplateBase.h"
 #include "clang/AST/Type.h"
@@ -338,6 +340,10 @@ static bool CheckUnaryTypeTraitTypeCompleteness(Sema &S, TypeTrait UTT,
   switch (UTT) {
   default:
     llvm_unreachable("not a UTT");
+    // Mangling a type does not require its definition.
+  case UTT_MangledName:
+    return true;
+
     // is_complete_type somewhat obviously cannot require a complete type.
   case UTT_IsCompleteType:
     // Fall-through
@@ -369,6 +375,7 @@ static bool CheckUnaryTypeTraitTypeCompleteness(Sema &S, TypeTrait UTT,
   case UTT_IsCompound:
   case UTT_IsMemberPointer:
   case UTT_IsTypedResourceElementCompatible:
+  case UTT_IsVulkanTypedResourceElementCompatible:
   case UTT_IsConstantBufferElementCompatible:
     // Fall-through
 
@@ -631,6 +638,14 @@ static bool IsTriviallyRelocatableType(Sema &SemaRef, QualType T) {
   default:
     return false;
   }
+}
+
+static std::string ComputeMangledName(Sema &S, QualType T) {
+  std::unique_ptr<MangleContext> MC(S.Context.createMangleContext());
+  std::string MangledName;
+  llvm::raw_string_ostream Out(MangledName);
+  MC->mangleCanonicalTypeName(T, Out);
+  return MangledName;
 }
 
 static ComparisonCategoryResult EvaluateTypeOrder(Sema &S, QualType LHS,
@@ -1148,11 +1163,14 @@ static bool EvaluateUnaryTypeTrait(Sema &Self, TypeTrait UTT,
     return T->isHLSLIntangibleType();
 
   case UTT_IsTypedResourceElementCompatible:
+  case UTT_IsVulkanTypedResourceElementCompatible:
     assert(Self.getLangOpts().HLSL &&
            "typed resource element compatible types are an HLSL-only feature");
     if (T->isIncompleteType())
       return false;
 
+    if (UTT == UTT_IsVulkanTypedResourceElementCompatible)
+      return Self.HLSL().IsVulkanTypedResourceElementCompatible(T);
     return Self.HLSL().IsTypedResourceElementCompatible(T);
 
   case UTT_IsConstantBufferElementCompatible:
@@ -1307,8 +1325,8 @@ static bool EvaluateBooleanTypeTrait(Sema &S, TypeTrait Kind,
     //     T t(create<Args>()...);
     assert(!Args.empty());
 
-    // LWG3819: For reference_meows_from_temporary traits, && is not added to
-    // the source object type.
+    // LWG3819: For reference_{constructs,converts}_from_temporary traits, && is
+    // not added to the source object type.
     // Otherwise, compute the result of add_rvalue_reference_t.
     bool UseRawObjectType =
         Kind == clang::BTT_ReferenceBindsToTemporary ||
@@ -1347,11 +1365,20 @@ static bool EvaluateBooleanTypeTrait(Sema &S, TypeTrait Kind,
       if ((ArgTy->isObjectType() && !UseRawObjectType) ||
           ArgTy->isFunctionType())
         ArgTy = S.Context.getRValueReferenceType(ArgTy);
+
+      // For reference binding traits, don't drop cv-qualification from array
+      // types.
+      // C++26 [expr.type]p2 (see also CWG1261):
+      //   If a prvalue initially has the type "cv T", where T is a
+      //   cv-unqualified non-class, non-array type, the type of the expression
+      //   is adjusted to T prior to any further analysis.
+      QualType NonLValueExprTy = UseRawObjectType && ArgTy->isArrayType()
+                                     ? ArgTy
+                                     : ArgTy.getNonLValueExprType(S.Context);
       ArgExprs.push_back(
-          new (OpaqueExprAllocator.Allocate<OpaqueValueExpr>())
-              OpaqueValueExpr(Args[I]->getTypeLoc().getBeginLoc(),
-                              ArgTy.getNonLValueExprType(S.Context),
-                              Expr::getValueKindForType(ArgTy)));
+          new (OpaqueExprAllocator.Allocate<OpaqueValueExpr>()) OpaqueValueExpr(
+              Args[I]->getTypeLoc().getBeginLoc(), NonLValueExprTy,
+              Expr::getValueKindForType(ArgTy)));
     }
 
     // Perform the initialization in an unevaluated context within a SFINAE
@@ -1428,6 +1455,17 @@ static bool EvaluateBooleanTypeTrait(Sema &S, TypeTrait Kind,
   }
 
   return false;
+}
+
+static std::string
+EvaluateStringLiteralTypeTrait(Sema &S, TypeTrait Kind,
+                               ArrayRef<TypeSourceInfo *> Args) {
+  switch (Kind) {
+  case UTT_MangledName:
+    return ComputeMangledName(S, Args[0]->getType());
+  default:
+    llvm_unreachable("not a string literal type trait");
+  }
 }
 
 static ExprResult
@@ -1511,17 +1549,13 @@ bool Sema::CheckTypeTraitArity(unsigned Arity, SourceLocation Loc, size_t N) {
   return true;
 }
 
-enum class TypeTraitReturnType {
-  Bool,
-  SizeT,
-  StrongOrdering,
-};
-
 static TypeTraitReturnType GetReturnType(TypeTrait Kind) {
   if (Kind == TypeTrait::UTT_StructuredBindingSize)
     return TypeTraitReturnType::SizeT;
   if (Kind == TypeTrait::BTT_TypeOrder)
     return TypeTraitReturnType::StrongOrdering;
+  if (Kind == TypeTrait::UTT_MangledName)
+    return TypeTraitReturnType::StringLiteral;
   return TypeTraitReturnType::Bool;
 }
 
@@ -1561,6 +1595,16 @@ ExprResult Sema::BuildTypeTrait(TypeTrait Kind, SourceLocation KWLoc,
   case TypeTraitReturnType::StrongOrdering:
     return EvaluateStrongOrderingTypeTrait(*this, Kind, KWLoc, Args, RParenLoc,
                                            Dependent);
+  case TypeTraitReturnType::StringLiteral: {
+    QualType ResultTy = Context.getPointerType(Context.Char8Ty.withConst());
+    if (Dependent)
+      return TypeTraitExpr::Create(Context, ResultTy, KWLoc, Kind, Args,
+                                   RParenLoc, APValue());
+
+    std::string Result = EvaluateStringLiteralTypeTrait(*this, Kind, Args);
+    return TypeTraitExpr::Create(Context, ResultTy, KWLoc, Kind, Args,
+                                 RParenLoc, Result);
+  }
   }
   llvm_unreachable("unhandled type trait return type");
 }

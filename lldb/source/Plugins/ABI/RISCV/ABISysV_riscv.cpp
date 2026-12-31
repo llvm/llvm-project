@@ -25,22 +25,21 @@
 #include "lldb/Utility/RegisterValue.h"
 #include "lldb/ValueObject/ValueObjectConstResult.h"
 
-#define DEFINE_REG_NAME(reg_num) ConstString(#reg_num).GetCString()
-#define DEFINE_REG_NAME_STR(reg_name) ConstString(reg_name).GetCString()
+#define DEFINE_REG_NAME(reg_num) #reg_num
 
 // The ABI is not a source of such information as size, offset, encoding, etc.
 // of a register. Just provides correct dwarf and eh_frame numbers.
 
-#define DEFINE_GENERIC_REGISTER_STUB(dwarf_num, str_name, generic_num)         \
+#define DEFINE_GENERIC_REGISTER_STUB(dwarf_num, alt_name, generic_num)         \
   {                                                                            \
-    DEFINE_REG_NAME(dwarf_num), DEFINE_REG_NAME_STR(str_name), 0, 0,           \
+    DEFINE_REG_NAME(dwarf_num), alt_name, 0, 0,                                \
         eEncodingInvalid, eFormatDefault,                                      \
         {dwarf_num, dwarf_num, generic_num, LLDB_INVALID_REGNUM, dwarf_num},   \
         nullptr, nullptr, nullptr,                                             \
   }
 
-#define DEFINE_REGISTER_STUB(dwarf_num, str_name)                              \
-  DEFINE_GENERIC_REGISTER_STUB(dwarf_num, str_name, LLDB_INVALID_REGNUM)
+#define DEFINE_REGISTER_STUB(dwarf_num, alt_name)                              \
+  DEFINE_GENERIC_REGISTER_STUB(dwarf_num, alt_name, LLDB_INVALID_REGNUM)
 
 using namespace lldb;
 using namespace lldb_private;
@@ -554,9 +553,8 @@ static bool SetSizedFloat(Scalar &scalar, uint64_t raw_value,
 static ValueObjectSP GetValObjFromIntRegs(Thread &thread,
                                           const RegisterContextSP &reg_ctx,
                                           llvm::Triple::ArchType machine,
-                                          uint32_t type_flags,
+                                          Value &value, uint32_t type_flags,
                                           uint32_t byte_size) {
-  Value value;
   ValueObjectSP return_valobj_sp;
   auto reg_info_a0 =
       reg_ctx->GetRegisterInfo(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1);
@@ -600,7 +598,7 @@ static ValueObjectSP GetValObjFromIntRegs(Thread &thread,
                                        byte_order, error)) {
         value.SetBytes(heap_data_up.release(), byte_size);
         return ValueObjectConstResult::Create(
-            thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+            thread.GetStackFrameAtIndex(0).get(), value, "");
       }
     }
     break;
@@ -621,14 +619,14 @@ static ValueObjectSP GetValObjFromIntRegs(Thread &thread,
 
   value.SetValueType(Value::ValueType::Scalar);
   return_valobj_sp = ValueObjectConstResult::Create(
-      thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+      thread.GetStackFrameAtIndex(0).get(), value, "");
   return return_valobj_sp;
 }
 
 static ValueObjectSP
 GetValObjFromFPRegs(Thread &thread, const RegisterContextSP &reg_ctx,
                     llvm::Triple::ArchType machine, uint32_t arch_fp_flags,
-                    uint32_t type_flags, uint32_t byte_size) {
+                    Value &value, uint32_t type_flags, uint32_t byte_size) {
   auto reg_info_fa0 = reg_ctx->GetRegisterInfoByName("fa0");
   bool use_fp_regs = false;
   ValueObjectSP return_valobj_sp;
@@ -636,8 +634,8 @@ GetValObjFromFPRegs(Thread &thread, const RegisterContextSP &reg_ctx,
   switch (arch_fp_flags) {
   // fp return value in integer registers a0 and possibly a1
   case ArchSpec::eRISCV_float_abi_soft:
-    return_valobj_sp =
-        GetValObjFromIntRegs(thread, reg_ctx, machine, type_flags, byte_size);
+    return_valobj_sp = GetValObjFromIntRegs(thread, reg_ctx, machine, value,
+                                            type_flags, byte_size);
     return return_valobj_sp;
   // fp return value in fp register fa0 (only float)
   case ArchSpec::eRISCV_float_abi_single:
@@ -657,16 +655,16 @@ GetValObjFromFPRegs(Thread &thread, const RegisterContextSP &reg_ctx,
 
   if (use_fp_regs) {
     uint64_t raw_value;
-    Value value;
     raw_value = reg_ctx->ReadRegisterAsUnsigned(reg_info_fa0, 0);
     if (!SetSizedFloat(value.GetScalar(), raw_value, byte_size))
       return return_valobj_sp;
     value.SetValueType(Value::ValueType::Scalar);
     return ValueObjectConstResult::Create(thread.GetStackFrameAtIndex(0).get(),
-                                          value, ConstString(""));
+                                          value, "");
   }
   // we should never reach this, but if we do, use the integer registers
-  return GetValObjFromIntRegs(thread, reg_ctx, machine, type_flags, byte_size);
+  return GetValObjFromIntRegs(thread, reg_ctx, machine, value, type_flags,
+                              byte_size);
 }
 
 ValueObjectSP
@@ -692,8 +690,8 @@ ABISysV_riscv::GetReturnValueObjectSimple(Thread &thread,
 
   // Integer return type.
   if (type_flags & eTypeIsInteger) {
-    return_valobj_sp =
-        GetValObjFromIntRegs(thread, reg_ctx, machine, type_flags, byte_size);
+    return_valobj_sp = GetValObjFromIntRegs(thread, reg_ctx, machine, value,
+                                            type_flags, byte_size);
     return return_valobj_sp;
   }
   // Pointer return type.
@@ -703,14 +701,14 @@ ABISysV_riscv::GetReturnValueObjectSimple(Thread &thread,
     value.GetScalar() = reg_ctx->ReadRegisterAsUnsigned(reg_info_a0, 0);
     value.SetValueType(Value::ValueType::Scalar);
     return ValueObjectConstResult::Create(thread.GetStackFrameAtIndex(0).get(),
-                                          value, ConstString(""));
+                                          value, "");
   }
   // Floating point return type.
   else if (compiler_type.IsRealFloatingPointType()) {
     const uint32_t arch_fp_flags =
         arch.GetFlags() & ArchSpec::eRISCV_float_abi_mask;
     return_valobj_sp = GetValObjFromFPRegs(
-        thread, reg_ctx, machine, arch_fp_flags, type_flags, byte_size);
+        thread, reg_ctx, machine, arch_fp_flags, value, type_flags, byte_size);
     return return_valobj_sp;
   }
 
@@ -742,8 +740,8 @@ ABISysV_riscv::GetReturnValueObjectImpl(lldb_private::Thread &thread,
 
   // Integer return type.
   if (type_flags & eTypeIsInteger) {
-    return_valobj_sp =
-        GetValObjFromIntRegs(thread, reg_ctx, machine, type_flags, byte_size);
+    return_valobj_sp = GetValObjFromIntRegs(thread, reg_ctx, machine, value,
+                                            type_flags, byte_size);
     return return_valobj_sp;
   }
   // Pointer return type.
@@ -753,14 +751,14 @@ ABISysV_riscv::GetReturnValueObjectImpl(lldb_private::Thread &thread,
     value.GetScalar() = reg_ctx->ReadRegisterAsUnsigned(reg_info_a0, 0);
     value.SetValueType(Value::ValueType::Scalar);
     return ValueObjectConstResult::Create(thread.GetStackFrameAtIndex(0).get(),
-                                          value, ConstString(""));
+                                          value, "");
   }
   // Floating point return type.
   else if (type_flags & eTypeIsFloat) {
     const uint32_t arch_fp_flags =
         arch.GetFlags() & ArchSpec::eRISCV_float_abi_mask;
     return_valobj_sp = GetValObjFromFPRegs(
-        thread, reg_ctx, machine, arch_fp_flags, type_flags, byte_size);
+        thread, reg_ctx, machine, arch_fp_flags, value, type_flags, byte_size);
     return return_valobj_sp;
   }
   // Unsupported return type.

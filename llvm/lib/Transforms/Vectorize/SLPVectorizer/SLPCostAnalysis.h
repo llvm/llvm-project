@@ -41,6 +41,7 @@ class FixedVectorType;
 class Function;
 class Instruction;
 class LoadInst;
+class ScalarEvolution;
 class TargetLibraryInfo;
 class Type;
 class User;
@@ -184,13 +185,12 @@ getScalarizationOverhead(const TargetTransformInfo &TTI, bool ReVec,
 
 /// This is similar to TargetTransformInfo::getVectorInstrCost, but if ScalarTy
 /// is a FixedVectorType, a vector will be extracted instead of a scalar.
-InstructionCost
-getVectorInstrCost(const TargetTransformInfo &TTI, bool ReVec, Type *ScalarTy,
-                   unsigned Opcode, Type *Val,
-                   const TargetTransformInfo::TargetCostKind CostKind,
-                   unsigned Index, Value *Scalar,
-                   ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
-                   TTI::VectorInstrContext VIC = TTI::VectorInstrContext::None);
+InstructionCost getVectorInstrCost(
+    const TargetTransformInfo &TTI, bool ReVec, Type *ScalarTy, unsigned Opcode,
+    Type *Val, const TargetTransformInfo::TargetCostKind CostKind,
+    unsigned Index, Value *Scalar,
+    ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx,
+    TTI::VectorInstrContext VIC = TTI::VectorInstrContext::None);
 
 /// This is similar to TargetTransformInfo::getExtractWithExtendCost, but if Dst
 /// is a FixedVectorType, a vector will be extracted instead of a scalar.
@@ -233,11 +233,15 @@ SmallVector<Type *> buildIntrinsicArgTypes(const CallInst *CI,
 
 /// Calculates the costs of vectorized intrinsic (if possible) and vectorized
 /// function (if possible) calls. Returns invalid cost for the corresponding
-/// calls, if they cannot be vectorized/will be scalarized.
+/// calls, if they cannot be vectorized/will be scalarized. The lane calls
+/// \p VL, if known, allow the vector function with linear arguments, if
+/// \p AllowLinear is set.
 std::pair<InstructionCost, InstructionCost>
 getVectorCallCosts(CallInst *CI, Type *VecTy, const TargetTransformInfo &TTI,
                    const TargetLibraryInfo &TLI, ArrayRef<Type *> ArgTys,
-                   const TargetTransformInfo::TargetCostKind CostKind);
+                   const TargetTransformInfo::TargetCostKind CostKind,
+                   ArrayRef<Value *> VL, ScalarEvolution &SE,
+                   bool AllowLinear = true);
 
 /// Memoizes opcode / intrinsic / callee kinds already ruled out as seeds.
 struct PoorThroughputOpCache {
@@ -253,7 +257,7 @@ struct PoorThroughputOpCache {
 /// widest vector fitting into it is checked too.
 bool isPoorThroughputOp(bool ReVec, Instruction *I,
                         const TargetTransformInfo &TTI,
-                        const TargetLibraryInfo &TLI,
+                        const TargetLibraryInfo &TLI, ScalarEvolution &SE,
                         PoorThroughputOpCache &Cache,
                         const TargetTransformInfo::TargetCostKind CostKind,
                         unsigned MaxVecRegSize = 0);

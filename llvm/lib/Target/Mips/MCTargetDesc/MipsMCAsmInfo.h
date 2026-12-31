@@ -21,16 +21,12 @@ namespace llvm {
 class Triple;
 
 class MipsELFMCAsmInfo : public MCAsmInfoELF {
-  void anchor() override;
-
 public:
   explicit MipsELFMCAsmInfo(const Triple &TheTriple,
                             const MCTargetOptions &Options);
 };
 
 class MipsCOFFMCAsmInfo : public MCAsmInfoGNUCOFF {
-  void anchor() override;
-
 public:
   explicit MipsCOFFMCAsmInfo(const MCTargetOptions &Options);
 };

@@ -827,11 +827,8 @@ class SPIRVLegalizePointerCastImpl {
     Value *OriginalOperand = II->getOperand(0);
 
     IRBuilder<> B(*II->getModule());
-    std::vector<Value *> Users;
-    for (Use &U : II->uses())
-      Users.push_back(U.getUser());
-
-    for (Value *User : Users) {
+    SmallVector<Instruction *> Users(II->users());
+    for (Instruction *User : Users) {
       if (LoadInst *LI = dyn_cast<LoadInst>(User)) {
         transformLoad(B, LI, CastedOperand, OriginalOperand);
         continue;
@@ -891,8 +888,10 @@ public:
     for (IntrinsicInst *II : WorkList)
       legalizePointerCast(II);
 
-    for (Instruction *I : DeadInstructions)
+    for (Instruction *I : DeadInstructions) {
+      GR->removeAssignPtrTypeInstr(I);
       I->eraseFromParent();
+    }
 
     return DeadInstructions.size() != 0;
   }

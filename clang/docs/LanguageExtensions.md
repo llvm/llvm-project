@@ -1796,11 +1796,11 @@ More information can be found [here](Modules.md).
 | Pack Indexing                                 | `__cpp_pack_indexing`              | C++26         | C++03         |
 | `= delete ("should have a reason");`          | `__cpp_deleted_function`           | C++26         | C++03         |
 | Variadic Friends                              | `__cpp_variadic_friend`            | C++26         | C++03         |
-| Trivial Relocatability                        | `__cpp_trivial_relocatability`     | C++26         | C++03         |
 | `#embed`                                      | `__cpp_pp_embed`                   | C++26         | C++03         |
 |``auto()`` cast                                | `__cpp_auto_cast`                  | C++26         | C++03         |
 | Pack Indexing for Template Names              | `__cpp_pack_indexing >= 202606L`   | C++2d         | C++03         |
 | Defaulted postfix `++` and `--` operators     |                                    | C++2d         | C++03         |
+| Octal literals prefixed with `0o` or `0O`     |                                    | C++2d         | C++03         |
 | Designated initializers (N494)                |                                    | C99           | C89           |
 | `_Complex` (N693)                             |                                    | C99           | C89, C++      |
 | `_Bool` (N815)                                |                                    | C99           | C89           |
@@ -1833,7 +1833,7 @@ More information can be found [here](Modules.md).
 | Free positioning of labels (N2508)            |                                    | C23           | C89           |
 | `#elifdef` (N2645)                            |                                    | C23           | C89           |
 | `__has_include` (N2799)                       |                                    | C23           | C89           |
-| Octal literals prefixed with `0o` or `0O`     |                                    | C2y           | C89, C++      |
+| Octal literals prefixed with `0o` or `0O`     |                                    | C2y           | C89           |
 | `_Countof` (N3369, N3469)                     |                                    | C2y           | C89           |
 | `_Generic` with a type operand (N3260)        |                                    | C2y           | C89, C++      |
 | `++`/`--` on `_Complex` value (N3259)         |                                    | C2y           | C89, C++      |
@@ -2107,6 +2107,9 @@ The following type trait primitives are supported by Clang. Those traits marked
   implementation-defined total ordering of all types, `std::strong_ordering::greater` if `U` precedes `T`,
   and `std::strong_ordering::equal` if they are the same type.
   The order is stable across translation units for a given platform/ABI.
+- `__builtin_mangled_name(T)` (C++): Returns a `const char8_t*` pointing to a null-terminated string representing the
+  mangled name of `T` for the target ABI. The returned string has static storage duration and can be used in constant
+  expressions.
 
 In addition, the following expression traits are supported:
 
@@ -3255,7 +3258,7 @@ invariant that is defined to be true.
 **Syntax**:
 
 ```c++
-void __builtin_assume(bool);
+constexpr void __builtin_assume(bool);
 ```
 
 **Example of Use**:
@@ -3366,7 +3369,7 @@ calculates the offset (in bytes) to a given member of the given type.
 **Syntax**:
 
 ```c++
-size_t __builtin_offsetof(type-name, member-designator);
+constexpr size_t __builtin_offsetof(type-name, member-designator);
 ```
 
 **Example of Use**:
@@ -3648,7 +3651,7 @@ for the implementation of various target-specific header files like
 **Syntax**:
 
 ```c++
-T __builtin_shufflevector(T vec1, T vec2, integer index1, integer index2, ...);
+constexpr T __builtin_shufflevector(T vec1, T vec2, integer index1, integer index2, ...);
 ```
 
 **Examples**:
@@ -3704,7 +3707,7 @@ constant expressions.
 **Syntax**:
 
 ```c++
-R __builtin_convertvector(T src_vec, type-id R);
+constexpr R __builtin_convertvector(T src_vec, type-id R);
 ```
 
 **Examples**:
@@ -3743,11 +3746,11 @@ Query for this feature with `__has_builtin(__builtin_convertvector)`.
 **Syntax**:
 
 ```c++
-uint8_t __builtin_bitreverse8(uint8_t x);
-uint16_t __builtin_bitreverse16(uint16_t x);
-uint32_t __builtin_bitreverse32(uint32_t x);
-uint64_t __builtin_bitreverse64(uint64_t x);
-T __builtin_bitreverseg(T x);
+constexpr uint8_t  __builtin_bitreverse8(uint8_t x);
+constexpr uint16_t __builtin_bitreverse16(uint16_t x);
+constexpr uint32_t __builtin_bitreverse32(uint32_t x);
+constexpr uint64_t __builtin_bitreverse64(uint64_t x);
+constexpr T        __builtin_bitreverseg(T x);
 ```
 
 **Examples**:
@@ -3771,10 +3774,10 @@ the bitpattern of an integer value; for example, `0b10110110` becomes
 **Syntax**:
 
 ```c++
-uint8_t __builtin_rotateleft8(uint8_t x, uint8_t y);
-uint16_t __builtin_rotateleft16(uint16_t x, uint16_t y);
-uint32_t __builtin_rotateleft32(uint32_t x, uint32_t y);
-uint64_t __builtin_rotateleft64(uint64_t x, uint64_t y);
+constexpr uint8_t  __builtin_rotateleft8(uint8_t x, uint8_t y);
+constexpr uint16_t __builtin_rotateleft16(uint16_t x, uint16_t y);
+constexpr uint32_t __builtin_rotateleft32(uint32_t x, uint32_t y);
+constexpr uint64_t __builtin_rotateleft64(uint64_t x, uint64_t y);
 ```
 
 **Examples**:
@@ -3801,10 +3804,10 @@ expressions.
 **Syntax**:
 
 ```c++
-uint8_t __builtin_rotateright8(uint8_t x, uint8_t y);
-uint16_t __builtin_rotateright16(uint16_t x, uint16_t y);
-uint32_t __builtin_rotateright32(uint32_t x, uint32_t y);
-uint64_t __builtin_rotateright64(uint64_t x, uint64_t y);
+constexpr uint8_t  __builtin_rotateright8(uint8_t x, uint8_t y);
+constexpr uint16_t __builtin_rotateright16(uint16_t x, uint16_t y);
+constexpr uint32_t __builtin_rotateright32(uint32_t x, uint32_t y);
+constexpr uint64_t __builtin_rotateright64(uint64_t x, uint64_t y);
 ```
 
 **Examples**:
@@ -3830,9 +3833,9 @@ expressions.
 
 **Syntax**:
 
-```c
-T __builtin_stdc_rotate_left(T value, integer count);
-T __builtin_stdc_rotate_right(T value, integer count);
+```c++
+constexpr T __builtin_stdc_rotate_left(T value, integer count);
+constexpr T __builtin_stdc_rotate_right(T value, integer count);
 ```
 
 where `T` is any unsigned integer type and `count` is any integer type.
@@ -3865,21 +3868,22 @@ unsigned _BitInt(20) rotated = __builtin_stdc_rotate_left(value, 5);
 
 **Syntax**:
 
-```c
-unsigned int __builtin_stdc_leading_zeros(T value);
-unsigned int __builtin_stdc_leading_ones(T value);
-unsigned int __builtin_stdc_trailing_zeros(T value);
-unsigned int __builtin_stdc_trailing_ones(T value);
-unsigned int __builtin_stdc_first_leading_zero(T value);
-unsigned int __builtin_stdc_first_leading_one(T value);
-unsigned int __builtin_stdc_first_trailing_zero(T value);
-unsigned int __builtin_stdc_first_trailing_one(T value);
-unsigned int __builtin_stdc_count_zeros(T value);
-unsigned int __builtin_stdc_count_ones(T value);
-bool         __builtin_stdc_has_single_bit(T value);
-unsigned int __builtin_stdc_bit_width(T value);
-T            __builtin_stdc_bit_floor(T value);
-T            __builtin_stdc_bit_ceil(T value);
+```c++
+constexpr unsigned int __builtin_stdc_leading_zeros(T value);
+constexpr unsigned int __builtin_stdc_leading_ones(T value);
+constexpr unsigned int __builtin_stdc_trailing_zeros(T value);
+constexpr unsigned int __builtin_stdc_trailing_ones(T value);
+constexpr unsigned int __builtin_stdc_first_leading_zero(T value);
+constexpr unsigned int __builtin_stdc_first_leading_one(T value);
+constexpr unsigned int __builtin_stdc_first_trailing_zero(T value);
+constexpr unsigned int __builtin_stdc_first_trailing_one(T value);
+constexpr unsigned int __builtin_stdc_count_zeros(T value);
+constexpr unsigned int __builtin_stdc_count_ones(T value);
+constexpr bool         __builtin_stdc_has_single_bit(T value);
+constexpr unsigned int __builtin_stdc_bit_width(T value);
+constexpr T            __builtin_stdc_bit_floor(T value);
+constexpr T            __builtin_stdc_bit_ceil(T value);
+constexpr void         __builtin_stdc_memreverse8(size_t n, unsigned char *ptr);
 ```
 
 where `T` is any unsigned integer type except `bool` and enumeration types,
@@ -3887,20 +3891,20 @@ including `_BitInt` types.
 
 **Description**:
 
-These builtins implement the C23 `<stdbit.h>` operations. Following the C23
-standard, `unsigned int` is used as the `generic_return_type` for count and
+These builtins implement the C23 and C2y `<stdbit.h>` operations. Following the
+C standard, `unsigned int` is used as the `generic_return_type` for count and
 position queries (`leading_zeros`, `leading_ones`, `trailing_zeros`,
 `trailing_ones`, `first_leading_zero`, `first_leading_one`,
 `first_trailing_zero`, `first_trailing_one`, `count_zeros`,
 `count_ones`, `bit_width`); `has_single_bit` returns `bool`; and
 `bit_floor`/`bit_ceil` return the same type as the operand. Zero and
-all-ones cases follow the C23 definitions. All are usable in constant
+all-ones cases follow the C definitions. All are usable in constant
 expressions.
 
-`bool` and enumeration types are rejected as arguments because C23 does not
+`bool` and enumeration types are rejected as arguments because C does not
 permit them for these functions.
 
-As a Clang extension, `_BitInt` types of arbitrary widths are supported. C23
+As a Clang extension, `_BitInt` types of arbitrary widths are supported. C
 only requires support for bit-precise integers whose width matches a standard
 or extended integer type.
 
@@ -3985,7 +3989,7 @@ anticipated to be the same as a statically known result.
 **Syntax**:
 
 ```c++
-long __builtin_expect(long expr, long val);
+constexpr long __builtin_expect(long expr, long val);
 ```
 
 **Example of use**:
@@ -4013,7 +4017,7 @@ takes a probability as third argument.
 **Syntax**:
 
 ```c++
-long __builtin_expect_with_probability(long expr, long val, double p);
+constexpr long __builtin_expect_with_probability(long expr, long val, double p);
 ```
 
 **Example of use**:
@@ -4114,7 +4118,7 @@ template<typename T> constexpr T *addressof(T &value) {
 **Syntax**:
 
 ```c++
-void *__builtin_function_start(function);
+constexpr void *__builtin_function_start(function);
 ```
 
 **Example of use**:
@@ -4191,7 +4195,7 @@ This builtin is used to implement `std::trivially_relocate`.
 
 ```c++
 template <class Callee, class... Args>
-decltype(auto) __builtin_invoke(Callee&& callee, Args&&... args);
+constexpr decltype(auto) __builtin_invoke(Callee&& callee, Args&&... args);
 ```
 
 `__builtin_invoke` is equivalent to `std::invoke`.
@@ -4433,7 +4437,7 @@ argument can be of any unsigned integer type or fixed boolean vector.
 **Syntax**:
 
 ```c++
-int __builtin_popcountg(T x);
+constexpr int __builtin_popcountg(T x);
 ```
 
 **Examples**:
@@ -4474,10 +4478,10 @@ only one argument is provided, then the behavior is undefined.
 **Syntax**:
 
 ```c++
-int __builtin_clzg(T x);
-int __builtin_clzg(T x, int fallback);
-int __builtin_ctzg(T x);
-int __builtin_ctzg(T x, int fallback);
+constexpr int __builtin_clzg(T x);
+constexpr int __builtin_clzg(T x, int fallback);
+constexpr int __builtin_ctzg(T x);
+constexpr int __builtin_ctzg(T x, int fallback);
 ```
 
 **Examples**:
@@ -4602,6 +4606,20 @@ required to the value of the stack pointer register.
 `__builtin_stack_address` performs the necessary adjustments and returns the
 correct boundary address.
 
+### C++ standard library support
+
+Several builtin functions are provided which are intended for implementing C++
+standard library functions that require compiler support. These have the same
+effect as the corresponding C++ standard library function, but are usually
+available in older C++ versions or even in C mode.
+
+| Signature                                                 | Standard function            | C mode | C++ mode |
+| --------------------------------------------------------- | ---------------------------- | ------ | -------- |
+| `constexpr T *__builtin_launder(T *);`                    | `std::launder`               | all    | all      |
+| `constexpr To __builtin_bit_cast(type-id To, From from);` | `std::bit_cast`              | none   | all      |
+| `constexpr bool __builtin_is_constant_evaluated();`       | `std::is_constant_evaluated` | none   | all      |
+| `consteval bool __builtin_is_within_lifetime(T *);`       | `std::is_within_lifetime`    | none   | C++20    |
+
 ### Multiprecision Arithmetic Builtins
 
 Clang provides a set of builtins which expose multiprecision arithmetic in a
@@ -4627,17 +4645,17 @@ z[3] = __builtin_addc(x[3], y[3], carryin, &carryout);
 
 The complete list of builtins are:
 
-```c
-unsigned char      __builtin_addcb (unsigned char x, unsigned char y, unsigned char carryin, unsigned char *carryout);
-unsigned short     __builtin_addcs (unsigned short x, unsigned short y, unsigned short carryin, unsigned short *carryout);
-unsigned           __builtin_addc  (unsigned x, unsigned y, unsigned carryin, unsigned *carryout);
-unsigned long      __builtin_addcl (unsigned long x, unsigned long y, unsigned long carryin, unsigned long *carryout);
-unsigned long long __builtin_addcll(unsigned long long x, unsigned long long y, unsigned long long carryin, unsigned long long *carryout);
-unsigned char      __builtin_subcb (unsigned char x, unsigned char y, unsigned char carryin, unsigned char *carryout);
-unsigned short     __builtin_subcs (unsigned short x, unsigned short y, unsigned short carryin, unsigned short *carryout);
-unsigned           __builtin_subc  (unsigned x, unsigned y, unsigned carryin, unsigned *carryout);
-unsigned long      __builtin_subcl (unsigned long x, unsigned long y, unsigned long carryin, unsigned long *carryout);
-unsigned long long __builtin_subcll(unsigned long long x, unsigned long long y, unsigned long long carryin, unsigned long long *carryout);
+```c++
+constexpr unsigned char      __builtin_addcb (unsigned char x, unsigned char y, unsigned char carryin, unsigned char *carryout);
+constexpr unsigned short     __builtin_addcs (unsigned short x, unsigned short y, unsigned short carryin, unsigned short *carryout);
+constexpr unsigned           __builtin_addc  (unsigned x, unsigned y, unsigned carryin, unsigned *carryout);
+constexpr unsigned long      __builtin_addcl (unsigned long x, unsigned long y, unsigned long carryin, unsigned long *carryout);
+constexpr unsigned long long __builtin_addcll(unsigned long long x, unsigned long long y, unsigned long long carryin, unsigned long long *carryout);
+constexpr unsigned char      __builtin_subcb (unsigned char x, unsigned char y, unsigned char carryin, unsigned char *carryout);
+constexpr unsigned short     __builtin_subcs (unsigned short x, unsigned short y, unsigned short carryin, unsigned short *carryout);
+constexpr unsigned           __builtin_subc  (unsigned x, unsigned y, unsigned carryin, unsigned *carryout);
+constexpr unsigned long      __builtin_subcl (unsigned long x, unsigned long y, unsigned long carryin, unsigned long *carryout);
+constexpr unsigned long long __builtin_subcll(unsigned long long x, unsigned long long y, unsigned long long carryin, unsigned long long *carryout);
 ```
 
 ### Checked Arithmetic Builtins
@@ -4660,28 +4678,28 @@ errorcode_t security_critical_application(...) {
 
 Clang provides the following checked arithmetic builtins:
 
-```c
-bool __builtin_add_overflow   (T x, U y, R *sum);
-bool __builtin_sub_overflow   (T x, U y, R *diff);
-bool __builtin_mul_overflow   (T x, U y, R *prod);
-bool __builtin_uadd_overflow  (unsigned x, unsigned y, unsigned *sum);
-bool __builtin_uaddl_overflow (unsigned long x, unsigned long y, unsigned long *sum);
-bool __builtin_uaddll_overflow(unsigned long long x, unsigned long long y, unsigned long long *sum);
-bool __builtin_usub_overflow  (unsigned x, unsigned y, unsigned *diff);
-bool __builtin_usubl_overflow (unsigned long x, unsigned long y, unsigned long *diff);
-bool __builtin_usubll_overflow(unsigned long long x, unsigned long long y, unsigned long long *diff);
-bool __builtin_umul_overflow  (unsigned x, unsigned y, unsigned *prod);
-bool __builtin_umull_overflow (unsigned long x, unsigned long y, unsigned long *prod);
-bool __builtin_umulll_overflow(unsigned long long x, unsigned long long y, unsigned long long *prod);
-bool __builtin_sadd_overflow  (int x, int y, int *sum);
-bool __builtin_saddl_overflow (long x, long y, long *sum);
-bool __builtin_saddll_overflow(long long x, long long y, long long *sum);
-bool __builtin_ssub_overflow  (int x, int y, int *diff);
-bool __builtin_ssubl_overflow (long x, long y, long *diff);
-bool __builtin_ssubll_overflow(long long x, long long y, long long *diff);
-bool __builtin_smul_overflow  (int x, int y, int *prod);
-bool __builtin_smull_overflow (long x, long y, long *prod);
-bool __builtin_smulll_overflow(long long x, long long y, long long *prod);
+```c++
+constexpr bool __builtin_add_overflow   (T x, U y, R *sum);
+constexpr bool __builtin_sub_overflow   (T x, U y, R *diff);
+constexpr bool __builtin_mul_overflow   (T x, U y, R *prod);
+constexpr bool __builtin_uadd_overflow  (unsigned x, unsigned y, unsigned *sum);
+constexpr bool __builtin_uaddl_overflow (unsigned long x, unsigned long y, unsigned long *sum);
+constexpr bool __builtin_uaddll_overflow(unsigned long long x, unsigned long long y, unsigned long long *sum);
+constexpr bool __builtin_usub_overflow  (unsigned x, unsigned y, unsigned *diff);
+constexpr bool __builtin_usubl_overflow (unsigned long x, unsigned long y, unsigned long *diff);
+constexpr bool __builtin_usubll_overflow(unsigned long long x, unsigned long long y, unsigned long long *diff);
+constexpr bool __builtin_umul_overflow  (unsigned x, unsigned y, unsigned *prod);
+constexpr bool __builtin_umull_overflow (unsigned long x, unsigned long y, unsigned long *prod);
+constexpr bool __builtin_umulll_overflow(unsigned long long x, unsigned long long y, unsigned long long *prod);
+constexpr bool __builtin_sadd_overflow  (int x, int y, int *sum);
+constexpr bool __builtin_saddl_overflow (long x, long y, long *sum);
+constexpr bool __builtin_saddll_overflow(long long x, long long y, long long *sum);
+constexpr bool __builtin_ssub_overflow  (int x, int y, int *diff);
+constexpr bool __builtin_ssubl_overflow (long x, long y, long *diff);
+constexpr bool __builtin_ssubll_overflow(long long x, long long y, long long *diff);
+constexpr bool __builtin_smul_overflow  (int x, int y, int *prod);
+constexpr bool __builtin_smull_overflow (long x, long y, long *prod);
+constexpr bool __builtin_smulll_overflow(long long x, long long y, long long *prod);
 ```
 
 Each builtin performs the specified mathematical operation on the
@@ -4710,8 +4728,8 @@ fall into one of the specified floating-point classes.
 **Syntax**:
 
 ```c++
-int __builtin_isfpclass(fp_type expr, int mask);
-int_vector __builtin_isfpclass(fp_vector expr, int mask);
+constexpr int __builtin_isfpclass(fp_type expr, int mask);
+int_vector    __builtin_isfpclass(fp_vector expr, int mask);
 ```
 
 **Example of use**:
@@ -4806,22 +4824,22 @@ have unexpected behavior. Please see the section on [Accessing the floating poin
 
 ### String builtins
 
-```c
-void    *__builtin_memchr(const void *, int, size_t);
-int      __builtin_memcmp(const void *, const void *, size_t);
-int      __builtin_bcmp(const void *, const void *, size_t); // deprecated BSD / POSIX alias
-char    *__builtin_strchr(const char *, int);
-int      __builtin_strcmp(const char *, const char *);
-size_t   __builtin_strlen(const char *);
-int      __builtin_strncmp(const char *, const char *, size_t);
+```c++
+constexpr void    *__builtin_memchr(const void *, int, size_t);
+constexpr int      __builtin_memcmp(const void *, const void *, size_t);
+constexpr int      __builtin_bcmp(const void *, const void *, size_t); // deprecated BSD / POSIX alias
+constexpr char    *__builtin_strchr(const char *, int);
+constexpr int      __builtin_strcmp(const char *, const char *);
+constexpr size_t   __builtin_strlen(const char *);
+constexpr int      __builtin_strncmp(const char *, const char *, size_t);
 
-wchar_t *__builtin_wmemchr(const wchar_t *, wchar_t, size_t);
-int      __builtin_wmemcmp(const wchar_t *, const wchar_t *, size_t);
-wchar_t *__builtin_wcschr(const wchar_t *, wchar_t);
-int      __builtin_wcscmp(const wchar_t *, const wchar_t *);
-size_t   __builtin_wcslen(const wchar_t *);
-int      __builtin_wcsncmp(const wchar_t *, const wchar_t *, size_t);
-wchar_t *__builtin_wmemchr(const wchar_t *, wchar_t, size_t);
+constexpr wchar_t *__builtin_wmemchr(const wchar_t *, wchar_t, size_t);
+constexpr int      __builtin_wmemcmp(const wchar_t *, const wchar_t *, size_t);
+constexpr wchar_t *__builtin_wcschr(const wchar_t *, wchar_t);
+constexpr int      __builtin_wcscmp(const wchar_t *, const wchar_t *);
+constexpr size_t   __builtin_wcslen(const wchar_t *);
+constexpr int      __builtin_wcsncmp(const wchar_t *, const wchar_t *, size_t);
+constexpr wchar_t *__builtin_wmemchr(const wchar_t *, wchar_t, size_t);
 ```
 
 Clang provides constant expression evaluation support for builtins forms of
@@ -4830,8 +4848,8 @@ the following functions from the C standard library headers
 
 In addition to the above, one further builtin is provided:
 
-```c
-char *__builtin_char_memchr(const char *haystack, int needle, size_t size);
+```c++
+constexpr char *__builtin_char_memchr(const char *haystack, int needle, size_t size);
 ```
 
 `__builtin_char_memchr(a, b, c)` is identical to
@@ -4911,13 +4929,12 @@ Clang provides constant expression evaluation support for builtin forms of the
 following functions from the C standard library headers
 `<string.h>` and `<wchar.h>`:
 
-- `memcpy`
-- `memmove`
-- `wmemcpy`
-- `wmemmove`
-
-In each case, the builtin form has the name of the C library function prefixed
-by `__builtin_`.
+```c++
+constexpr void    *__builtin_memcpy(void *, const void *, size_t);
+constexpr void    *__builtin_memmove(void *, const void *, size_t);
+constexpr wchar_t *__builtin_wmemcpy(wchar_t *, const wchar_t *, size_t);
+constexpr wchar_t *__builtin_wmemmove(wchar_t *, const wchar_t *, size_t);
+```
 
 Constant evaluation support is only provided when the source and destination
 are pointers to arrays with the same trivially copyable element type, and the
@@ -4967,7 +4984,7 @@ A type trait is used to check whether a type can be safely copied by `memcpy`.
 **Syntax**:
 
 ```c++
-bool __is_bitwise_cloneable(type-id);
+consteval bool __is_bitwise_cloneable(type-id);
 ```
 
 **Description**:
@@ -5222,14 +5239,14 @@ these builtins are also implemented by GCC.
 
 **Syntax**:
 
-```c
-const char *__builtin_FILE();
-const char *__builtin_FILE_NAME(); // Clang only
-const char *__builtin_FUNCTION();
-const char *__builtin_FUNCSIG(); // Microsoft
-unsigned    __builtin_LINE();
-unsigned    __builtin_COLUMN(); // Clang only
-const std::source_location::__impl *__builtin_source_location();
+```c++
+consteval const char *__builtin_FILE();
+consteval const char *__builtin_FILE_NAME(); // Clang only
+consteval const char *__builtin_FUNCTION();
+consteval const char *__builtin_FUNCSIG(); // Microsoft
+consteval unsigned    __builtin_LINE();
+consteval unsigned    __builtin_COLUMN(); // Clang only
+consteval const std::source_location::__impl *__builtin_source_location();
 ```
 
 **Example of use**:
@@ -5295,10 +5312,10 @@ arithmetic, they can perform semantic checking on the alignment value.
 
 **Syntax**:
 
-```c
-T __builtin_align_up(T value, size_t alignment);
-T __builtin_align_down(T value, size_t alignment);
-bool __builtin_is_aligned(T value, size_t alignment);
+```c++
+constexpr T __builtin_align_up(T value, size_t alignment);
+constexpr T __builtin_align_down(T value, size_t alignment);
+constexpr bool __builtin_is_aligned(T value, size_t alignment);
 ```
 
 **Example of use**:
@@ -6194,6 +6211,59 @@ typedefs are used. Because of this, it is unwise to combine these typedefs with
 `#pragma clang fp eval_method`. To catch obvious bugs, Clang will emit an
 error for any references to these typedefs within the scope of this pragma;
 however, this is not a fool-proof protection, and programmers must take care.
+
+`#pragma clang fp accuracy` sets the maximum error, in units in the last place
+(ULP), allowed for the floating-point operations it governs. The argument is a
+non-negative integer or floating-point literal, or `default`, and may come from
+a macro expansion. The value replaces the language default, so it can
+either relax or tighten it. The compiler may always compute a more accurate
+result. The accuracy is emitted in LLVM IR as
+[`!fpmath` metadata](https://llvm.org/docs/LangRef.html#fpmath-metadata).
+
+```c++
+float rcp(float x) {
+  // Allow 1/x to be computed with up to 2.5 ULP of error.
+  #pragma clang fp accuracy(2.5)
+  return 1.0f / x;
+}
+```
+
+The pragma applies to:
+
+* floating-point division (`/` and `/=`) on scalar, vector and matrix types,
+  and on a complex dividend with a real divisor;
+* square root computed by `sqrt`, `sqrtf`, `sqrtl`, the `__builtin_sqrt`
+  family and `__builtin_elementwise_sqrt`, when these are emitted as the
+  `llvm.sqrt` intrinsic rather than as a library call;
+* calls to the OpenCL `sqrt` built-in functions, and to `sqrt` in CUDA and HIP
+  device code, unless `-fno-builtin` is used.
+
+Other operations, including complex division with a complex divisor and other
+math library functions, are not affected. When an operation is evaluated in a
+wider type, for example because of `_Float16` excess precision or
+`#pragma clang fp eval_method`, the bound applies to the operation in the wider
+type.
+
+`accuracy(0)` requests the correctly rounded result, and emits no `!fpmath`
+metadata. It overrides the relaxed division and square root of OpenCL without
+`-cl-fp32-correctly-rounded-divide-sqrt`, and of HIP device code with
+`-fno-hip-fp32-correctly-rounded-divide-sqrt`. It does not turn off other
+options that allow approximation, such as `#pragma clang fp reciprocal(on)` or
+`-ffast-math`, and it does not change how a library function such as OpenCL
+`sqrt` is implemented. `accuracy(default)` restores the accuracy given by the
+language and command-line options.
+
+`#pragma float_control(precise, on)` and the `optnone` attribute disable
+options such as `reassociate` and `reciprocal`, but they do not reset the
+accuracy.
+
+The value is stored with a 3-bit significand, so it is rounded down to the
+nearest representable value, which is a stricter bound. Representable values
+range from 0.5 to 20480 ULP; for example 0.5, 1, 1.5, 2.5, 3 and 16 are exact.
+Values smaller than 0.5 are treated as 0 and values larger than 20480 as 20480.
+
+Older compilers reject unknown `#pragma clang fp` options. Use
+`__has_extension(pragma_clang_fp_accuracy)` to test for support.
 
 The `#pragma float_control` pragma allows precise floating-point
 semantics and floating-point exception behavior to be specified

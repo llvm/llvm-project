@@ -3,7 +3,7 @@
 import time
 import sys
 
-sleep_seconds = int(sys.argv[1])
+sleep_seconds = float(sys.argv[1])
 num_stores = int(sys.argv[2])
 file_input = sys.argv[3]
 

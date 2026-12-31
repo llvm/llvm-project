@@ -13,6 +13,7 @@
 
 #include "llvm/Transforms/IPO/SampleProfileMatcher.h"
 #include "IPOOptions.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Demangle/Demangle.h"
@@ -499,7 +500,8 @@ void SampleProfileMatcher::recordCallsiteMatchStates(
     const LocToLocMap *IRToProfileLocationMap) {
   bool IsPostMatch = IRToProfileLocationMap != nullptr;
   auto &CallsiteMatchStates =
-      FuncCallsiteMatchStates[FunctionSamples::getCanonicalFnName(F.getName())];
+      FuncCallsiteMatchStates[Function::getGUIDAssumingExternalLinkage(
+          FunctionSamples::getCanonicalFnName(F.getName()))];
 
   auto MapIRLocToProfileLoc = [&](const LineLocation &IRLoc) {
     // IRToProfileLocationMap is null in pre-match phrase.
@@ -583,7 +585,7 @@ void SampleProfileMatcher::countMismatchedFuncSamples(const FunctionSamples &FS,
 
 void SampleProfileMatcher::countMismatchedCallsiteSamples(
     const FunctionSamples &FS) {
-  auto It = FuncCallsiteMatchStates.find(FS.getFuncName());
+  auto It = FuncCallsiteMatchStates.find(FS.getGUID());
   // Skip it if no mismatched callsite or this is an external function.
   if (It == FuncCallsiteMatchStates.end() || It->second.empty())
     return;
@@ -629,7 +631,7 @@ void SampleProfileMatcher::countMismatchedCallsiteSamples(
 }
 
 void SampleProfileMatcher::countMismatchCallsites(const FunctionSamples &FS) {
-  auto It = FuncCallsiteMatchStates.find(FS.getFuncName());
+  auto It = FuncCallsiteMatchStates.find(FS.getGUID());
   // Skip it if no mismatched callsite or this is an external function.
   if (It == FuncCallsiteMatchStates.end() || It->second.empty())
     return;
@@ -852,7 +854,7 @@ void SampleProfileMatcher::matchFunctionsWithoutProfileByBasename() {
 
   // Scan the profile NameTable for candidates whose demangled basename matches
   // a unique orphan. Use a map to track exactly one candidate per basename.
-  StringMap<FunctionId> CandidateByBaseName;
+  MapVector<std::string, FunctionId, StringMap<unsigned>> CandidateByBaseName;
   for (FunctionId ProfileFuncId : NameTable) {
     StringRef ProfName = ProfileFuncId.stringRef();
     if (ProfName.empty())
@@ -866,15 +868,17 @@ void SampleProfileMatcher::matchFunctionsWithoutProfileByBasename() {
       if (AmbiguousBaseNames.count(ProfBaseName))
         continue;
 
-      auto [It, Inserted] =
-          CandidateByBaseName.try_emplace(ProfBaseName, ProfileFuncId);
-      if (!Inserted) {
+      if (!CandidateByBaseName.try_emplace(ProfBaseName, ProfileFuncId)
+               .second) {
         // More than one profile entry shares this basename — mark ambiguous.
-        CandidateByBaseName.erase(It);
         AmbiguousBaseNames.insert(ProfBaseName);
       }
     }
   }
+
+  CandidateByBaseName.remove_if([&](const auto &Entry) {
+    return AmbiguousBaseNames.count(Entry.first) != 0;
+  });
 
   if (CandidateByBaseName.empty())
     return;
@@ -1104,7 +1108,7 @@ void SampleProfileMatcher::runOnModule() {
 
 void SampleProfileMatcher::distributeIRToProfileLocationMap(
     FunctionSamples &FS) {
-  const auto ProfileMappings = FuncMappings.find(FS.getFuncName());
+  const auto ProfileMappings = FuncMappings.find(FS.getGUID());
   if (ProfileMappings != FuncMappings.end()) {
     FS.setIRToProfileLocationMap(&(ProfileMappings->second));
   }

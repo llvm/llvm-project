@@ -331,12 +331,6 @@ auto isStdSwapCall() {
                   hasArgument(1, hasOptionalOrDerivedType()));
 }
 
-auto isStdForwardCall() {
-  return callExpr(callee(functionDecl(hasName("std::forward"))),
-                  argumentCountIs(1),
-                  hasArgument(0, hasOptionalOrDerivedType()));
-}
-
 auto isAssertionResultOperatorBoolCall() {
   return cxxMemberCallExpr(
       on(expr(unless(cxxThisExpr()))),
@@ -472,6 +466,18 @@ BoolValue *getHasValue(Environment &Env, RecordStorageLocation *OptionalLoc) {
 
 QualType valueTypeFromOptionalDecl(const CXXRecordDecl &RD) {
   auto &CTSD = cast<ClassTemplateSpecializationDecl>(RD);
+
+  // Attempt to look up value_type in RD first since the first template argument
+  // is not necessarily the value_type, e.g. CRTP like Base<Derived, T>.
+  // This only checks RD, not any inherited value_type.
+  if (RD.hasDefinition()) {
+    IdentifierInfo &ID = RD.getASTContext().Idents.get("value_type");
+    DeclContextLookupResult Lookup = RD.lookup(&ID);
+    if (auto *TypeND = Lookup.find_first<TypedefNameDecl>())
+      return TypeND->getUnderlyingType();
+  }
+
+  // Otherwise we assume the first template arg is the value_type.
   return CTSD.getTemplateArgs()[0].getAsType();
 }
 
@@ -886,14 +892,6 @@ void transferStdSwapCall(const CallExpr *E, const MatchFinder::MatchResult &,
   transferSwap(Arg0Loc, Arg1Loc, State.Env);
 }
 
-void transferStdForwardCall(const CallExpr *E, const MatchFinder::MatchResult &,
-                            LatticeTransferState &State) {
-  assert(E->getNumArgs() == 1);
-
-  if (auto *Loc = State.Env.getStorageLocation(*E->getArg(0)))
-    State.Env.setStorageLocation(*E, *Loc);
-}
-
 const Formula &evaluateEquality(Arena &A, const Formula &EqVal,
                                 const Formula &LHS, const Formula &RHS) {
   // Logically, an optional<T> object is composed of two values - a `has_value`
@@ -987,9 +985,8 @@ void transferAssertionResultConstructFromOptionalCall(
     LatticeTransferState &State) {
   assert(ConstructExpr->getNumArgs() > 0);
 
-  const Expr *Arg = ConstructExpr->getArg(0)->IgnoreImplicit();
   auto *OptionalLoc =
-      cast_or_null<RecordStorageLocation>(State.Env.getStorageLocation(*Arg));
+      State.Env.get<RecordStorageLocation>(*ConstructExpr->getArg(0));
   if (OptionalLoc == nullptr)
     return;
 
@@ -1149,9 +1146,6 @@ auto buildTransferMatchSwitch() {
 
       // std::swap
       .CaseOfCFGStmt<CallExpr>(isStdSwapCall(), transferStdSwapCall)
-
-      // std::forward
-      .CaseOfCFGStmt<CallExpr>(isStdForwardCall(), transferStdForwardCall)
 
       // opt.value_or("").empty()
       .CaseOfCFGStmt<Expr>(isValueOrStringEmptyCall(),

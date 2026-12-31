@@ -39,6 +39,14 @@ public:
 
   mlir::Value emitLoadOfLValue(LValue lv, SourceLocation loc);
 
+  /// Returns the TBAA information of an access to the parts of the complex
+  /// lvalue \p lv.
+  TBAAAccessInfo getComplexElementTBAAInfo(LValue lv) {
+    QualType elemTy =
+        lv.getType()->castAs<clang::ComplexType>()->getElementType();
+    return cgf.cgm.getTBAAInfoForSubobject(lv, elemTy);
+  }
+
   /// Store the specified real/imag parts into the
   /// specified value pointer.
   void emitStoreOfComplex(mlir::Location loc, mlir::Value val, LValue lv,
@@ -333,7 +341,10 @@ mlir::Value ComplexExprEmitter::emitLoadOfLValue(LValue lv,
     return cgf.emitAtomicLoad(lv, loc).getComplexValue();
 
   const Address srcAddr = lv.getAddress();
-  return builder.createLoad(cgf.getLoc(loc), srcAddr, lv.isVolatileQualified());
+  cir::LoadOp load =
+      builder.createLoad(cgf.getLoc(loc), srcAddr, lv.isVolatileQualified());
+  cgf.decorateOperationWithTBAA(load, getComplexElementTBAAInfo(lv));
+  return load;
 }
 
 /// EmitStoreOfComplex - Store the specified real/imag parts into the
@@ -346,7 +357,9 @@ void ComplexExprEmitter::emitStoreOfComplex(mlir::Location loc, mlir::Value val,
   }
 
   const Address destAddr = lv.getAddress();
-  builder.createStore(loc, val, destAddr, lv.isVolatileQualified());
+  cir::StoreOp store =
+      builder.createStore(loc, val, destAddr, lv.isVolatileQualified());
+  cgf.decorateOperationWithTBAA(store, getComplexElementTBAAInfo(lv));
 }
 
 //===----------------------------------------------------------------------===//
@@ -480,7 +493,7 @@ mlir::Value ComplexExprEmitter::emitCast(CastKind ck, Expr *op,
     Address addr = sourceLVal.getAddress().withElementType(
         builder, cgf.convertTypeForMem(destTy));
     LValue destLV = cgf.makeAddrLValue(addr, destTy);
-    assert(!cir::MissingFeatures::opTBAA());
+    destLV.setTBAAInfo(TBAAAccessInfo::getMayAliasInfo());
     return emitLoadOfLValue(destLV, op->getExprLoc());
   }
 
@@ -897,7 +910,7 @@ LValue ComplexExprEmitter::emitCompoundAssignLValue(
     QualType destTy = promotionTypeLHS.isNull() ? opInfo.ty : promotionTypeLHS;
     opInfo.lhs = emitComplexToComplexCast(lhsValue, lhsTy, destTy, exprLoc);
   } else {
-    mlir::Value lhsVal = cgf.emitLoadOfScalar(lhs, exprLoc);
+    mlir::Value lhsVal = cgf.emitLoadOfLValue(lhs, exprLoc).getValue();
     // For floating point real operands we can directly pass the scalar form
     // to the binary operator emission and potentially get more efficient code.
     if (lhsTy->isRealFloatingType()) {
@@ -916,7 +929,10 @@ LValue ComplexExprEmitter::emitCompoundAssignLValue(
       }
       opInfo.lhs = lhsVal;
     } else {
-      opInfo.lhs = emitScalarToComplexCast(lhsVal, lhsTy, opInfo.ty, exprLoc);
+      QualType destElemType =
+          opInfo.ty->castAs<ComplexType>()->getElementType();
+      opInfo.lhs =
+          cgf.emitScalarConversion(lhsVal, lhsTy, destElemType, exprLoc);
     }
   }
 
@@ -932,7 +948,7 @@ LValue ComplexExprEmitter::emitCompoundAssignLValue(
   } else {
     mlir::Value resultValue =
         cgf.emitComplexToScalarConversion(result, opInfo.ty, lhsTy, exprLoc);
-    cgf.emitStoreOfScalar(resultValue, lhs, /*isInit*/ false);
+    cgf.emitStoreThroughLValue(RValue::get(resultValue), lhs, /*isInit*/ false);
     value = RValue::get(resultValue);
   }
 

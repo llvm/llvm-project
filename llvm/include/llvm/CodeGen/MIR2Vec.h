@@ -14,7 +14,7 @@
 /// ----------------------
 /// 1. MIR2VecVocabProvider - Core vocabulary loading logic (no PM dependency)
 ///    - Can be used standalone or wrapped by the pass manager
-///    - Requires MachineModuleInfo with parsed machine functions
+///    - Requires MachineModuleInfo and a module with a function definition
 ///
 /// 2. MIR2VecVocabLegacyAnalysis - Pass manager wrapper (ImmutablePass)
 ///    - Integrated and used by llc -print-mir2vec
@@ -135,8 +135,11 @@ class MIRVocabulary {
   // We return a zero vector in such cases.
   Embedding ZeroEmbedding;
 
-  // MO_Register is handled by the register sections. Operand types without an
-  // entry, such as MO_DbgInstrRef, get a zero embedding.
+  // Operand types without a CommonOperands entry. MO_Register is handled by the
+  // register sections; the others get a zero embedding.
+  static constexpr MachineOperand::MachineOperandType ExcludedOperandTypes[] = {
+      MachineOperand::MO_Register, MachineOperand::MO_DbgInstrRef};
+
   struct CommonOperandEntry {
     MachineOperand::MachineOperandType Type;
     StringLiteral Name;
@@ -162,6 +165,10 @@ class MIRVocabulary {
       {MachineOperand::MO_Predicate, "Predicate"},
       {MachineOperand::MO_ShuffleMask, "ShuffleMask"},
       {MachineOperand::MO_LaneMask, "LaneMask"}};
+  static_assert(std::size(CommonOperands) + std::size(ExcludedOperandTypes) ==
+                    MachineOperand::MO_Last + 1,
+                "Every MachineOperandType must be in CommonOperands or "
+                "ExcludedOperandTypes");
 
   const TargetInstrInfo &TII;
   const TargetRegisterInfo &TRI;
@@ -288,6 +295,10 @@ public:
 
   const_iterator end() const { return Storage.end(); }
 
+  /// The vocabulary stays valid unless explicitly invalidated.
+  LLVM_ABI bool invalidate(Module &M, const PreservedAnalyses &PA,
+                           ModuleAnalysisManager::Invalidator &Inv) const;
+
   MIRVocabulary() = delete;
 
   /// Factory method to create MIRVocabulary from vocabulary map
@@ -309,6 +320,12 @@ private:
                 VocabMap &&PhyRegMap, VocabMap &&VirtRegMap,
                 const TargetInstrInfo &TII, const TargetRegisterInfo &TRI);
 };
+
+/// Returns true for instructions without an embedding. Debug info and profiling
+/// options should not change embeddings, and a BUNDLE header emits no code.
+inline bool shouldSkipInstr(const MachineInstr &MI) {
+  return MI.isDebugOrPseudoInstr() || MI.isCFIInstruction() || MI.isBundle();
+}
 
 /// Base class for MIR embedders
 class MIREmbedder {
@@ -394,8 +411,6 @@ private:
 
 /// Pass to analyze and populate MIR2Vec vocabulary from a module
 class LLVM_ABI MIR2VecVocabLegacyAnalysis : public ImmutablePass {
-  using VocabMap = std::map<std::string, mir2vec::Embedding>;
-
   StringRef getPassName() const override;
 
 protected:
@@ -471,18 +486,24 @@ public:
 /// Create a machine pass that prints MIR2Vec embeddings
 LLVM_ABI MachineFunctionPass *createMIR2VecPrinterLegacyPass(raw_ostream &OS);
 
-/// New pass manager analysis that provides the MIR2Vec vocabulary. The
-/// vocabulary is built on the first request and shared by all machine
-/// functions.
+/// New pass manager analysis that provides the MIR2Vec vocabulary for a module.
 class MIR2VecVocabAnalysis : public AnalysisInfoMixin<MIR2VecVocabAnalysis> {
   friend AnalysisInfoMixin<MIR2VecVocabAnalysis>;
   LLVM_ABI static AnalysisKey Key;
-  std::shared_ptr<const mir2vec::MIRVocabulary> Vocab;
 
 public:
-  using Result = std::shared_ptr<const mir2vec::MIRVocabulary>;
-  LLVM_ABI Result run(MachineFunction &MF,
-                      MachineFunctionAnalysisManager &MFAM);
+  using Result = const mir2vec::MIRVocabulary;
+  LLVM_ABI Result run(Module &M, ModuleAnalysisManager &MAM);
+};
+
+/// New pass manager pass that prints the MIR2Vec vocabulary once per module.
+class MIR2VecVocabPrinterPass
+    : public RequiredPassInfoMixin<MIR2VecVocabPrinterPass> {
+  raw_ostream &OS;
+
+public:
+  explicit MIR2VecVocabPrinterPass(raw_ostream &OS) : OS(OS) {}
+  LLVM_ABI PreservedAnalyses run(Module &M, ModuleAnalysisManager &MAM);
 };
 
 /// New pass manager pass that prints the MIR2Vec embeddings for machine

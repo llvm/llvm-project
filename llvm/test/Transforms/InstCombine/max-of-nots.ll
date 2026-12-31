@@ -41,6 +41,7 @@ define i32 @compute_min_2(i32 %x, i32 %y) {
 }
 
 declare void @extra_use(i8)
+declare void @extra_use_vec(<2 x i8>)
 define i8 @umin_not_1_extra_use(i8 %x, i8 %y) {
 ; CHECK-LABEL: @umin_not_1_extra_use(
 ; CHECK-NEXT:    [[NX:%.*]] = xor i8 [[X:%.*]], -1
@@ -496,4 +497,59 @@ define void @cmyk6(i8 %r, i8 %g, i8 %b) {
   %yk = sub i8 %notb, %k
   tail call void @use(i8 %ck, i8 %mk, i8 %yk, i8 %k)
   ret void
+}
+
+; The select picks one arm per element, but a min/max needs both. If the not has
+; a poison element, the min/max is also poison where the select picks the other
+; arm.
+
+define <2 x i8> @umin_of_not_poison_elt_and_const(<2 x i8> %x) {
+; CHECK-LABEL: @umin_of_not_poison_elt_and_const(
+; CHECK-NEXT:    [[NOTX:%.*]] = xor <2 x i8> [[X:%.*]], <i8 -1, i8 poison>
+; CHECK-NEXT:    [[C:%.*]] = icmp ult <2 x i8> [[X]], splat (i8 -2)
+; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[C]], <2 x i8> splat (i8 1), <2 x i8> [[NOTX]]
+; CHECK-NEXT:    ret <2 x i8> [[R]]
+;
+  %notx = xor <2 x i8> %x, <i8 -1, i8 poison>
+  %c = icmp ult <2 x i8> %x, splat (i8 -2)
+  %r = select <2 x i1> %c, <2 x i8> splat (i8 1), <2 x i8> %notx
+  ret <2 x i8> %r
+}
+
+define <2 x i8> @smin_of_nots_poison_elt(<2 x i8> %x, <2 x i8> %y) {
+; CHECK-LABEL: @smin_of_nots_poison_elt(
+; CHECK-NEXT:    [[NOTX:%.*]] = xor <2 x i8> [[X:%.*]], <i8 -1, i8 poison>
+; CHECK-NEXT:    [[NOTY:%.*]] = xor <2 x i8> [[Y:%.*]], splat (i8 -1)
+; CHECK-NEXT:    call void @extra_use_vec(<2 x i8> [[NOTX]])
+; CHECK-NEXT:    call void @extra_use_vec(<2 x i8> [[NOTY]])
+; CHECK-NEXT:    [[C:%.*]] = icmp sgt <2 x i8> [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[C]], <2 x i8> [[NOTX]], <2 x i8> [[NOTY]]
+; CHECK-NEXT:    ret <2 x i8> [[R]]
+;
+  %notx = xor <2 x i8> %x, <i8 -1, i8 poison>
+  %noty = xor <2 x i8> %y, splat (i8 -1)
+  call void @extra_use_vec(<2 x i8> %notx)
+  call void @extra_use_vec(<2 x i8> %noty)
+  %c = icmp sgt <2 x i8> %x, %y
+  %r = select <2 x i1> %c, <2 x i8> %notx, <2 x i8> %noty
+  ret <2 x i8> %r
+}
+
+define <2 x i8> @umax_of_nots_poison_elt(<2 x i8> %x, <2 x i8> %y) {
+; CHECK-LABEL: @umax_of_nots_poison_elt(
+; CHECK-NEXT:    [[NOTX:%.*]] = xor <2 x i8> [[X:%.*]], <i8 -1, i8 poison>
+; CHECK-NEXT:    [[NOTY:%.*]] = xor <2 x i8> [[Y:%.*]], splat (i8 -1)
+; CHECK-NEXT:    call void @extra_use_vec(<2 x i8> [[NOTX]])
+; CHECK-NEXT:    call void @extra_use_vec(<2 x i8> [[NOTY]])
+; CHECK-NEXT:    [[C:%.*]] = icmp ugt <2 x i8> [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[C]], <2 x i8> [[NOTY]], <2 x i8> [[NOTX]]
+; CHECK-NEXT:    ret <2 x i8> [[R]]
+;
+  %notx = xor <2 x i8> %x, <i8 -1, i8 poison>
+  %noty = xor <2 x i8> %y, splat (i8 -1)
+  call void @extra_use_vec(<2 x i8> %notx)
+  call void @extra_use_vec(<2 x i8> %noty)
+  %c = icmp ugt <2 x i8> %x, %y
+  %r = select <2 x i1> %c, <2 x i8> %noty, <2 x i8> %notx
+  ret <2 x i8> %r
 }

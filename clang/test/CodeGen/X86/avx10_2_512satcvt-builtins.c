@@ -309,73 +309,85 @@ __m512i test_mm512_maskz_ipcvtts_roundph_epu8(__mmask32 __A, __m512h __B) {
 
 __m512i test_mm512_ipcvtts_ps_epi8(__m512 __A) {
   // CHECK-LABEL: @test_mm512_ipcvtts_ps_epi8(
-  // CHECK: @llvm.x86.avx10.mask.vcvttps2ibs512
+  // CHECK: [[A:%.*]] = load <16 x float>, ptr
+  // CHECK: call <16 x i32> @llvm.x86.avx10.mask.vcvttps2ibs512(<16 x float> [[A]], <16 x i32> %{{.*}}, i16 -1, i32 4)
   return _mm512_ipcvtts_ps_epi8(__A);
 }
 
 __m512i test_mm512_mask_ipcvtts_ps_epi8(__m512i __S, __mmask16 __A, __m512 __B) {
   // CHECK-LABEL: @test_mm512_mask_ipcvtts_ps_epi8(
-  // CHECK: @llvm.x86.avx10.mask.vcvttps2ibs512
+  // CHECK: [[A:%.*]] = load <16 x float>, ptr
+  // CHECK: call <16 x i32> @llvm.x86.avx10.mask.vcvttps2ibs512(<16 x float> [[A]], <16 x i32> %{{.*}}, i16 %{{.*}}, i32 4)
   return _mm512_mask_ipcvtts_ps_epi8(__S, __A, __B);
 }
 
 __m512i test_mm512_maskz_ipcvtts_ps_epi8(__mmask16 __A, __m512 __B) {
   // CHECK-LABEL: @test_mm512_maskz_ipcvtts_ps_epi8
-  // CHECK: @llvm.x86.avx10.mask.vcvttps2ibs512
+  // CHECK: [[A:%.*]] = load <16 x float>, ptr
+  // CHECK: call <16 x i32> @llvm.x86.avx10.mask.vcvttps2ibs512(<16 x float> [[A]], <16 x i32> %{{.*}}, i16 %{{.*}}, i32 4)
   return _mm512_maskz_ipcvtts_ps_epi8(__A, __B);
 }
 
 __m512i test_mm512_ipcvtts_roundps_epi8(__m512 __A) {
   // CHECK-LABEL: @test_mm512_ipcvtts_roundps_epi8
-  // CHECK: @llvm.x86.avx10.mask.vcvttps2ibs512
+  // CHECK: [[A:%.*]] = load <16 x float>, ptr
+  // CHECK: call <16 x i32> @llvm.x86.avx10.mask.vcvttps2ibs512(<16 x float> [[A]], <16 x i32> %{{.*}}, i16 -1, i32 8)
   return _mm512_ipcvtts_roundps_epi8(__A, _MM_FROUND_NO_EXC);
 }
 
 __m512i test_mm512_mask_ipcvtts_roundps_epi8(__m512i __S, __mmask16 __A, __m512 __B) {
   // CHECK-LABEL: @test_mm512_mask_ipcvtts_roundps_epi8
-  // CHECK: @llvm.x86.avx10.mask.vcvttps2ibs512
+  // CHECK: [[A:%.*]] = load <16 x float>, ptr
+  // CHECK: call <16 x i32> @llvm.x86.avx10.mask.vcvttps2ibs512(<16 x float> [[A]], <16 x i32> %{{.*}}, i16 %{{.*}}, i32 8)
   return _mm512_mask_ipcvtts_roundps_epi8(__S, __A, __B, _MM_FROUND_NO_EXC);
 }
 
 
 __m512i test_mm512_maskz_ipcvtts_roundps_epi8(__mmask16 __A, __m512 __B) {
   // CHECK-LABEL: @test_mm512_maskz_ipcvtts_roundps_epi8
-  // CHECK: @llvm.x86.avx10.mask.vcvttps2ibs512
+  // CHECK: [[A:%.*]] = load <16 x float>, ptr
+  // CHECK: call <16 x i32> @llvm.x86.avx10.mask.vcvttps2ibs512(<16 x float> [[A]], <16 x i32> %{{.*}}, i16 %{{.*}}, i32 8)
   return _mm512_maskz_ipcvtts_roundps_epi8(__A, __B, _MM_FROUND_NO_EXC);
 }
 
 __m512i test_mm512_ipcvtts_ps_epu8(__m512 __A) {
   // CHECK-LABEL: @test_mm512_ipcvtts_ps_epu8(
-  // CHECK: @llvm.x86.avx10.mask.vcvttps2iubs512
+  // CHECK: [[A:%.*]] = load <16 x float>, ptr
+  // CHECK: call <16 x i32> @llvm.x86.avx10.mask.vcvttps2iubs512(<16 x float> [[A]], <16 x i32> %{{.*}}, i16 -1, i32 4)
   return _mm512_ipcvtts_ps_epu8(__A);
 }
 
 __m512i test_mm512_mask_ipcvtts_ps_epu8(__m512i __S, __mmask16 __A, __m512 __B) {
   // CHECK-LABEL: @test_mm512_mask_ipcvtts_ps_epu8(
-  // CHECK: @llvm.x86.avx10.mask.vcvttps2iubs512
+  // CHECK: [[A:%.*]] = load <16 x float>, ptr
+  // CHECK: call <16 x i32> @llvm.x86.avx10.mask.vcvttps2iubs512(<16 x float> [[A]], <16 x i32> %{{.*}}, i16 %{{.*}}, i32 4)
   return _mm512_mask_ipcvtts_ps_epu8(__S, __A, __B);
 }
 
 __m512i test_mm512_maskz_ipcvtts_ps_epu8(__mmask16 __A, __m512 __B) {
   // CHECK-LABEL: @test_mm512_maskz_ipcvtts_ps_epu8
-  // CHECK: @llvm.x86.avx10.mask.vcvttps2iubs512
+  // CHECK: [[A:%.*]] = load <16 x float>, ptr
+  // CHECK: call <16 x i32> @llvm.x86.avx10.mask.vcvttps2iubs512(<16 x float> [[A]], <16 x i32> %{{.*}}, i16 %{{.*}}, i32 4)
   return _mm512_maskz_ipcvtts_ps_epu8(__A, __B);
 }
 
 __m512i test_mm512_ipcvtts_roundps_epu8(__m512 __A) {
   // CHECK-LABEL: @test_mm512_ipcvtts_roundps_epu8
-  // CHECK: @llvm.x86.avx10.mask.vcvttps2iubs512
+  // CHECK: [[A:%.*]] = load <16 x float>, ptr
+  // CHECK: call <16 x i32> @llvm.x86.avx10.mask.vcvttps2iubs512(<16 x float> [[A]], <16 x i32> %{{.*}}, i16 -1, i32 8)
   return _mm512_ipcvtts_roundps_epu8(__A, _MM_FROUND_NO_EXC);
 }
 
 __m512i test_mm512_mask_ipcvtts_roundps_epu8(__m512i __S, __mmask16 __A, __m512 __B) {
   // CHECK-LABEL: @test_mm512_mask_ipcvtts_roundps_epu8
-  // CHECK: @llvm.x86.avx10.mask.vcvttps2iubs512
+  // CHECK: [[A:%.*]] = load <16 x float>, ptr
+  // CHECK: call <16 x i32> @llvm.x86.avx10.mask.vcvttps2iubs512(<16 x float> [[A]], <16 x i32> %{{.*}}, i16 %{{.*}}, i32 8)
   return _mm512_mask_ipcvtts_roundps_epu8(__S, __A, __B, _MM_FROUND_NO_EXC);
 }
 
 __m512i test_mm512_maskz_ipcvtts_roundps_epu8(__mmask16 __A, __m512 __B) {
   // CHECK-LABEL: @test_mm512_maskz_ipcvtts_roundps_epu8
-  // CHECK: @llvm.x86.avx10.mask.vcvttps2iubs512
+  // CHECK: [[A:%.*]] = load <16 x float>, ptr
+  // CHECK: call <16 x i32> @llvm.x86.avx10.mask.vcvttps2iubs512(<16 x float> [[A]], <16 x i32> %{{.*}}, i16 %{{.*}}, i32 8)
   return _mm512_maskz_ipcvtts_roundps_epu8(__A, __B, _MM_FROUND_NO_EXC);
 }

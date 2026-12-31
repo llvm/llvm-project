@@ -248,6 +248,14 @@ static void dumpExampleDependence(raw_ostream &OS, DependenceInfo *DA,
   }
 }
 
+void DependenceAnalysisPrinterPass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<DependenceAnalysisPrinterPass> *>(this)
+      ->printPipeline(OS, MapClassName2PassName);
+  if (NormalizeResults)
+    OS << "<normalized-results>";
+}
+
 PreservedAnalyses
 DependenceAnalysisPrinterPass::run(Function &F, FunctionAnalysisManager &FAM) {
   OS << "Printing analysis 'Dependence Analysis' for function '" << F.getName()
@@ -2594,12 +2602,9 @@ void DependenceInfo::updateLoopAliasScopes(const Loop *L) {
     // is updated. The parent walk below picks up a decl between two loops.
     if (LI->getLoopFor(BB) != L)
       continue;
-    for (const Instruction &I : *BB) {
-      if (const auto *Decl = dyn_cast<NoAliasScopeDeclInst>(&I)) {
-        for (Metadata *Op : Decl->getScopeList()->operands())
-          LoopAliasScopes.insert(cast<MDNode>(Op));
-      }
-    }
+    for (const auto &Decl : make_isa_range<NoAliasScopeDeclInst>(*BB))
+      for (Metadata *Op : Decl.getScopeList()->operands())
+        LoopAliasScopes.insert(cast<MDNode>(Op));
   }
   updateLoopAliasScopes(L->getParentLoop());
 }

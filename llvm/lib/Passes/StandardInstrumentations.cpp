@@ -51,6 +51,16 @@
 
 using namespace llvm;
 
+BlockData::BlockData(const BasicBlock &B) : Label(B.getName().str()) {
+  raw_string_ostream SS(Body);
+  B.print(SS, nullptr, true, true);
+}
+
+BlockData::BlockData(const MachineBasicBlock &B) : Label(B.getName().str()) {
+  raw_string_ostream SS(Body);
+  B.print(SS);
+}
+
 static cl::list<unsigned> PrintBeforePassNumber(
     "print-before-pass-number", cl::CommaSeparated, cl::Hidden,
     cl::desc("Print IR before the passes with specified numbers as "
@@ -2529,11 +2539,11 @@ void StandardInstrumentations::registerCallbacks(
 template class ChangeReporter<std::string>;
 template class TextChangeReporter<std::string>;
 
-template class BlockDataT<EmptyData>;
-template class FuncDataT<EmptyData>;
-template class IRDataT<EmptyData>;
+template class LLVM_EXPORT_TEMPLATE BlockDataT<EmptyData>;
+template class LLVM_EXPORT_TEMPLATE FuncDataT<EmptyData>;
+template class LLVM_EXPORT_TEMPLATE IRDataT<EmptyData>;
 template class ChangeReporter<IRDataT<EmptyData>>;
 template class TextChangeReporter<IRDataT<EmptyData>>;
-template class IRComparer<EmptyData>;
+template class LLVM_EXPORT_TEMPLATE IRComparer<EmptyData>;
 
 } // namespace llvm

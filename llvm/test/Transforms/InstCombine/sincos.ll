@@ -513,6 +513,91 @@ lpad:
   ret double 0.000000e+00
 }
 
+; `sin` and `cos` of the same argument on mutually exclusive paths must not be
+; fused: `sincos` computes both halves unconditionally, so a path that ran neither
+; call would start paying for both.
+define float @sincos_mutually_exclusive_paths(i1 %c, float %x) {
+; CHECK-LABEL: @sincos_mutually_exclusive_paths(
+; CHECK-NEXT:    br i1 [[C:%.*]], label [[THEN:%.*]], label [[ELSE:%.*]]
+; CHECK:       then:
+; CHECK-NEXT:    [[S:%.*]] = call float @llvm.sin.f32(float [[X:%.*]])
+; CHECK-NEXT:    ret float [[S]]
+; CHECK:       else:
+; CHECK-NEXT:    [[C0:%.*]] = call float @llvm.cos.f32(float [[X]])
+; CHECK-NEXT:    ret float [[C0]]
+;
+; CHECK-SHRINK-LABEL: @sincos_mutually_exclusive_paths(
+; CHECK-SHRINK-NEXT:    br i1 [[C:%.*]], label [[THEN:%.*]], label [[ELSE:%.*]]
+; CHECK-SHRINK:       then:
+; CHECK-SHRINK-NEXT:    [[S:%.*]] = call float @llvm.sin.f32(float [[X:%.*]])
+; CHECK-SHRINK-NEXT:    ret float [[S]]
+; CHECK-SHRINK:       else:
+; CHECK-SHRINK-NEXT:    [[C0:%.*]] = call float @llvm.cos.f32(float [[X]])
+; CHECK-SHRINK-NEXT:    ret float [[C0]]
+;
+  br i1 %c, label %then, label %else
+then:
+  %s = call float @llvm.sin.f32(float %x)
+  ret float %s
+else:
+  %c0 = call float @llvm.cos.f32(float %x)
+  ret float %c0
+}
+
+; Fusing inside a block that a branch can skip must not hoist the call: the path
+; that runs neither original call must not start paying for both. Two predecessors
+; and a branching terminator also keep InstCombine's sink from hiding the hoist.
+define double @sincos_same_block_under_two_preds(i1 %c, i1 %d, double %x) {
+; CHECK-LABEL: @sincos_same_block_under_two_preds(
+; CHECK-NEXT:    br i1 [[C:%.*]], label [[SHARED:%.*]], label [[SIDE:%.*]]
+; CHECK:       side:
+; CHECK-NEXT:    br i1 [[D:%.*]], label [[SHARED]], label [[OUT:%.*]]
+; CHECK:       shared:
+; CHECK-NEXT:    [[SINCOS:%.*]] = call { double, double } @llvm.sincos.f64(double [[X:%.*]])
+; CHECK-NEXT:    [[SIN:%.*]] = extractvalue { double, double } [[SINCOS]], 0
+; CHECK-NEXT:    [[COS:%.*]] = extractvalue { double, double } [[SINCOS]], 1
+; CHECK-NEXT:    [[R:%.*]] = fadd double [[SIN]], [[COS]]
+; CHECK-NEXT:    br i1 [[C]], label [[HI:%.*]], label [[LO:%.*]]
+; CHECK:       hi:
+; CHECK-NEXT:    ret double [[R]]
+; CHECK:       lo:
+; CHECK-NEXT:    ret double [[R]]
+; CHECK:       out:
+; CHECK-NEXT:    ret double 0.000000e+00
+;
+; CHECK-SHRINK-LABEL: @sincos_same_block_under_two_preds(
+; CHECK-SHRINK-NEXT:    br i1 [[C:%.*]], label [[SHARED:%.*]], label [[SIDE:%.*]]
+; CHECK-SHRINK:       side:
+; CHECK-SHRINK-NEXT:    br i1 [[D:%.*]], label [[SHARED]], label [[OUT:%.*]]
+; CHECK-SHRINK:       shared:
+; CHECK-SHRINK-NEXT:    [[SINCOS:%.*]] = call { double, double } @llvm.sincos.f64(double [[X:%.*]])
+; CHECK-SHRINK-NEXT:    [[SIN:%.*]] = extractvalue { double, double } [[SINCOS]], 0
+; CHECK-SHRINK-NEXT:    [[COS:%.*]] = extractvalue { double, double } [[SINCOS]], 1
+; CHECK-SHRINK-NEXT:    [[R:%.*]] = fadd double [[SIN]], [[COS]]
+; CHECK-SHRINK-NEXT:    br i1 [[C]], label [[HI:%.*]], label [[LO:%.*]]
+; CHECK-SHRINK:       hi:
+; CHECK-SHRINK-NEXT:    ret double [[R]]
+; CHECK-SHRINK:       lo:
+; CHECK-SHRINK-NEXT:    ret double [[R]]
+; CHECK-SHRINK:       out:
+; CHECK-SHRINK-NEXT:    ret double 0.000000e+00
+;
+  br i1 %c, label %shared, label %side
+side:
+  br i1 %d, label %shared, label %out
+shared:
+  %s = call double @llvm.sin.f64(double %x)
+  %k = call double @llvm.cos.f64(double %x)
+  %r = fadd double %s, %k
+  br i1 %c, label %hi, label %lo
+hi:
+  ret double %r
+lo:
+  ret double %r
+out:
+  ret double 0.0
+}
+
 declare double @foo()
 declare i32 @__gxx_personality_v0(...)
 
