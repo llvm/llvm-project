@@ -1,0 +1,73 @@
+# RUN: not llc -mtriple=riscv32 -mattr=+e -target-abi=ilp32e \
+# RUN:   -run-pass=prolog-epilog %s -o /dev/null 2>&1 | FileCheck %s
+
+# The asm goto's "=*m" operand is %stack.1, more than 2047 bytes from sp, so
+# frame index elimination needs a scratch register for its address. Every GPR
+# holds an asm input, so the register scavenger spills one in front of the
+# asm and has to reload it at the top of the asm's indirect target, %bb.3.
+# %bb.0 branches to %bb.3 too, so a reload there would overwrite the value
+# that %bb.0 leaves in the register.
+
+# CHECK: error: asm goto has no free register to address its stack operand
+
+--- |
+  define i32 @test_shared_indirect_target(i32 %x) {
+    ret i32 0
+  }
+  declare void @use(ptr)
+...
+---
+name: test_shared_indirect_target
+frameInfo:
+  maxAlignment: 4
+  adjustsStack: true
+  hasCalls: true
+stack:
+  - { id: 0, size: 5000, alignment: 1 }
+  - { id: 1, size: 4, alignment: 4 }
+  - { id: 2, size: 5000, alignment: 1 }
+body: |
+  bb.0:
+    successors: %bb.1, %bb.3
+    liveins: $x10
+
+    renamable $x8 = COPY $x10
+    ADJCALLSTACKDOWN 0, 0, implicit-def dead $x2, implicit $x2
+    $x10 = ADDI %stack.0, 0
+    PseudoCALL target-flags(riscv-call) @use, csr_ilp32e_lp64e, implicit-def dead $x1, implicit $x10, implicit-def $x2
+    ADJCALLSTACKUP 0, 0, implicit-def dead $x2, implicit $x2
+    ADJCALLSTACKDOWN 0, 0, implicit-def dead $x2, implicit $x2
+    $x10 = ADDI %stack.2, 0
+    PseudoCALL target-flags(riscv-call) @use, csr_ilp32e_lp64e, implicit-def dead $x1, implicit $x10, implicit-def $x2
+    ADJCALLSTACKUP 0, 0, implicit-def dead $x2, implicit $x2
+    renamable $x7 = ADDI renamable $x8, 1
+    renamable $x5 = ADDI renamable $x8, 2
+    renamable $x9 = ADDI renamable $x8, 3
+    renamable $x6 = ADDI renamable $x8, 4
+    renamable $x1 = ADDI renamable $x8, 5
+    renamable $x12 = ADDI renamable $x8, 6
+    renamable $x14 = ADDI renamable $x8, 7
+    renamable $x15 = ADDI renamable $x8, 8
+    renamable $x13 = ADDI renamable $x8, 9
+    renamable $x11 = ADDI renamable $x8, 10
+    renamable $x10 = ADDI renamable $x8, 11
+    BEQ renamable $x8, $x0, %bb.3
+    PseudoBR %bb.1
+
+  bb.1:
+    successors: %bb.2, %bb.3
+    liveins: $x1, $x5, $x6, $x7, $x8, $x9, $x10, $x11, $x12, $x13, $x14, $x15
+
+    INLINEASM_BR &"# $0 $1 $2 $3 $4 $5 $6 $7 $8 $9 $10 $11 ${12:l}", maystore attdialect, mem:m ops:2, %stack.1, 0, reguse:GPRNoX0, renamable $x7, reguse:GPRNoX0, renamable $x5, reguse:GPRNoX0, renamable $x9, reguse:GPRNoX0, renamable $x6, reguse:GPRNoX0, renamable $x1, reguse:GPRNoX0, renamable $x12, reguse:GPRNoX0, renamable $x14, reguse:GPRNoX0, renamable $x15, reguse:GPRNoX0, renamable $x13, reguse:GPRNoX0, renamable $x11, reguse:GPRNoX0, renamable $x10, imm, %bb.3
+    PseudoBR %bb.2
+
+  bb.2:
+    liveins: $x1, $x5, $x6, $x7, $x8, $x9, $x10, $x11, $x12, $x13, $x14, $x15
+
+    PseudoRET implicit $x1, implicit $x5, implicit $x6, implicit $x7, implicit $x8, implicit $x9, implicit $x10, implicit $x11, implicit $x12, implicit $x13, implicit $x14, implicit $x15
+
+  bb.3 (inlineasm-br-indirect-target):
+    liveins: $x1, $x5, $x6, $x7, $x8, $x9, $x10, $x11, $x12, $x13, $x14, $x15
+
+    PseudoRET implicit $x1, implicit $x5, implicit $x6, implicit $x7, implicit $x8, implicit $x9, implicit $x10, implicit $x11, implicit $x12, implicit $x13, implicit $x14, implicit $x15
+...
