@@ -66,6 +66,8 @@ def HasVIS2 : Predicate<"Subtarget->isVIS2()">,
              AssemblerPredicate<(all_of FeatureVIS2)>;
 def HasVIS3 : Predicate<"Subtarget->isVIS3()">,
              AssemblerPredicate<(all_of FeatureVIS3)>;
+def HasVIS3B : Predicate<"Subtarget->isVIS3B()">,
+             AssemblerPredicate<(all_of FeatureVIS3B)>;
 
 // HasUA2005 - This is true when the target processor has UA 2005 extensions.
 def HasUA2005 : Predicate<"Subtarget->isUA2005()">,
@@ -973,7 +975,7 @@ let Defs = [FSR] in {
 		   "ldx [$addr], %fsr", []>, Requires<[HasV9]>;
   }
   // Load the entire %fsr.
-  let rd = 3, Predicates = [HasVIS3] in {
+  let rd = 3, Predicates = [HasVIS3B] in {
     def LDXEFSRrr : F3_1<3, 0b100001, (outs), (ins (MEMrr $rs1, $rs2):$addr),
                          "ldx [$addr], %efsr", []>;
     def LDXEFSRri : F3_2<3, 0b100001, (outs), (ins (MEMri $rs1, $simm13):$addr),

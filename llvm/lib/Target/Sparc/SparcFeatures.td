@@ -87,10 +87,15 @@ def FeatureVIS2
   : SubtargetFeature<"vis2", "IsVIS2", "true",
                      "Enable Visual Instruction Set extensions II",
                      [FeatureVIS]>;
+// VIS 3B is the subset of VIS 3 on the Fujitsu SPARC64 X+.
+def FeatureVIS3B
+  : SubtargetFeature<"vis3b", "IsVIS3B", "true",
+                     "Enable Visual Instruction Set extensions IIIB",
+                     [FeatureVIS2]>;
 def FeatureVIS3
   : SubtargetFeature<"vis3", "IsVIS3", "true",
                      "Enable Visual Instruction Set extensions III",
-                     [FeatureVIS2]>;
+                     [FeatureVIS2, FeatureVIS3B]>;
 def FeatureUA2005
   : SubtargetFeature<"ua2005", "IsUA2005", "true",
                      "Enable UltraSPARC Architecture 2005 extensions",

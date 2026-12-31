@@ -61,6 +61,7 @@ TEST(SparcTargetParser, DefaultFeatures) {
   EXPECT_TRUE(Niagara4->lookup("crypto"));
   EXPECT_TRUE(Niagara4->lookup("osa2011"));
   EXPECT_TRUE(Niagara4->lookup("vis3"));
+  EXPECT_TRUE(Niagara4->lookup("vis3b"));
 
   std::optional<StringMap<bool>> Leon3 =
       Sparc::getSparcDefaultTargetFeatures("leon3");
