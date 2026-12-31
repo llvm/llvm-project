@@ -452,8 +452,7 @@ define void @global_store_i80_align1(i80 %v, ptr addrspace(1) %p) {
 ; ALIGNED-LABEL: global_store_i80_align1:
 ; ALIGNED:       ; %bb.0:
 ; ALIGNED-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; ALIGNED-NEXT:    v_mov_b32_e32 v5, v4
-; ALIGNED-NEXT:    v_mov_b32_e32 v4, v3
+; ALIGNED-NEXT:    v_pk_mov_b32 v[4:5], v[2:3], v[4:5] op_sel:[1,0]
 ; ALIGNED-NEXT:    v_lshrrev_b32_e32 v3, 8, v2
 ; ALIGNED-NEXT:    global_store_byte v[4:5], v3, off offset:9
 ; ALIGNED-NEXT:    global_store_byte v[4:5], v2, off offset:8
@@ -475,8 +474,7 @@ define void @global_store_i80_align1(i80 %v, ptr addrspace(1) %p) {
 ; UNALIGNED-LABEL: global_store_i80_align1:
 ; UNALIGNED:       ; %bb.0:
 ; UNALIGNED-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; UNALIGNED-NEXT:    v_mov_b32_e32 v5, v4
-; UNALIGNED-NEXT:    v_mov_b32_e32 v4, v3
+; UNALIGNED-NEXT:    v_pk_mov_b32 v[4:5], v[2:3], v[4:5] op_sel:[1,0]
 ; UNALIGNED-NEXT:    global_store_short v[4:5], v2, off offset:8
 ; UNALIGNED-NEXT:    global_store_dwordx2 v[4:5], v[0:1], off
 ; UNALIGNED-NEXT:    s_waitcnt vmcnt(0)
@@ -485,8 +483,7 @@ define void @global_store_i80_align1(i80 %v, ptr addrspace(1) %p) {
 ; GISEL-LABEL: global_store_i80_align1:
 ; GISEL:       ; %bb.0:
 ; GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GISEL-NEXT:    v_mov_b32_e32 v6, v3
-; GISEL-NEXT:    v_mov_b32_e32 v7, v4
+; GISEL-NEXT:    v_pk_mov_b32 v[6:7], v[2:3], v[4:5] op_sel:[1,0]
 ; GISEL-NEXT:    v_lshrrev_b16_e32 v3, 8, v0
 ; GISEL-NEXT:    global_store_byte v[6:7], v0, off
 ; GISEL-NEXT:    global_store_byte v[6:7], v3, off offset:1
@@ -538,8 +535,7 @@ define void @global_store_i88_align2(i88 %v, ptr addrspace(1) %p) {
 ; ALIGNED-LABEL: global_store_i88_align2:
 ; ALIGNED:       ; %bb.0:
 ; ALIGNED-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; ALIGNED-NEXT:    v_mov_b32_e32 v5, v4
-; ALIGNED-NEXT:    v_mov_b32_e32 v4, v3
+; ALIGNED-NEXT:    v_pk_mov_b32 v[4:5], v[2:3], v[4:5] op_sel:[1,0]
 ; ALIGNED-NEXT:    global_store_byte_d16_hi v[4:5], v2, off offset:10
 ; ALIGNED-NEXT:    global_store_short v[4:5], v2, off offset:8
 ; ALIGNED-NEXT:    global_store_short_d16_hi v[4:5], v1, off offset:6
@@ -552,8 +548,7 @@ define void @global_store_i88_align2(i88 %v, ptr addrspace(1) %p) {
 ; UNALIGNED-LABEL: global_store_i88_align2:
 ; UNALIGNED:       ; %bb.0:
 ; UNALIGNED-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; UNALIGNED-NEXT:    v_mov_b32_e32 v5, v4
-; UNALIGNED-NEXT:    v_mov_b32_e32 v4, v3
+; UNALIGNED-NEXT:    v_pk_mov_b32 v[4:5], v[2:3], v[4:5] op_sel:[1,0]
 ; UNALIGNED-NEXT:    global_store_byte_d16_hi v[4:5], v2, off offset:10
 ; UNALIGNED-NEXT:    global_store_short v[4:5], v2, off offset:8
 ; UNALIGNED-NEXT:    global_store_dwordx2 v[4:5], v[0:1], off
@@ -563,8 +558,7 @@ define void @global_store_i88_align2(i88 %v, ptr addrspace(1) %p) {
 ; GISEL-LABEL: global_store_i88_align2:
 ; GISEL:       ; %bb.0:
 ; GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GISEL-NEXT:    v_mov_b32_e32 v6, v3
-; GISEL-NEXT:    v_mov_b32_e32 v7, v4
+; GISEL-NEXT:    v_pk_mov_b32 v[6:7], v[2:3], v[4:5] op_sel:[1,0]
 ; GISEL-NEXT:    global_store_short v[6:7], v0, off
 ; GISEL-NEXT:    global_store_short_d16_hi v[6:7], v0, off offset:2
 ; GISEL-NEXT:    global_store_short v[6:7], v1, off offset:4

@@ -1447,8 +1447,7 @@ define amdgpu_ps <2 x float> @s_or_multiuse_or_xor(i32 inreg %a, i32 inreg %b, i
 ; GFX950-NEXT:    s_or_b32 s0, s0, s1
 ; GFX950-NEXT:    s_xor_b32 s1, s2, s3
 ; GFX950-NEXT:    s_or_b32 s1, s0, s1
-; GFX950-NEXT:    v_mov_b32_e32 v0, s1
-; GFX950-NEXT:    v_mov_b32_e32 v1, s0
+; GFX950-NEXT:    v_pk_mov_b32 v[0:1], s[0:1], s[0:1] op_sel:[1,0]
 ; GFX950-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-LABEL: s_or_multiuse_or_xor:
@@ -1479,8 +1478,7 @@ define amdgpu_ps <2 x float> @s_or_multiuse_and_xor(i32 inreg %a, i32 inreg %b, 
 ; GFX950-NEXT:    s_and_b32 s0, s0, s1
 ; GFX950-NEXT:    s_xor_b32 s1, s2, s3
 ; GFX950-NEXT:    s_or_b32 s1, s0, s1
-; GFX950-NEXT:    v_mov_b32_e32 v0, s1
-; GFX950-NEXT:    v_mov_b32_e32 v1, s0
+; GFX950-NEXT:    v_pk_mov_b32 v[0:1], s[0:1], s[0:1] op_sel:[1,0]
 ; GFX950-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-LABEL: s_or_multiuse_and_xor:
@@ -1511,8 +1509,7 @@ define amdgpu_ps <2 x float> @s_xor_multiuse_xor_and(i32 inreg %a, i32 inreg %b,
 ; GFX950-NEXT:    s_xor_b32 s0, s0, s1
 ; GFX950-NEXT:    s_and_b32 s1, s2, s3
 ; GFX950-NEXT:    s_xor_b32 s1, s0, s1
-; GFX950-NEXT:    v_mov_b32_e32 v0, s1
-; GFX950-NEXT:    v_mov_b32_e32 v1, s0
+; GFX950-NEXT:    v_pk_mov_b32 v[0:1], s[0:1], s[0:1] op_sel:[1,0]
 ; GFX950-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-LABEL: s_xor_multiuse_xor_and:
@@ -1667,8 +1664,7 @@ define amdgpu_ps double @s_or3_i64(i64 inreg %a, i64 inreg %b, i64 inreg %c) {
 ; GFX950:       ; %bb.0:
 ; GFX950-NEXT:    s_or_b64 s[0:1], s[0:1], s[2:3]
 ; GFX950-NEXT:    s_or_b64 s[0:1], s[0:1], s[4:5]
-; GFX950-NEXT:    v_mov_b32_e32 v0, s0
-; GFX950-NEXT:    v_mov_b32_e32 v1, s1
+; GFX950-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
 ; GFX950-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-LABEL: s_or3_i64:
@@ -1693,8 +1689,7 @@ define amdgpu_ps double @s_xor3_i64(i64 inreg %a, i64 inreg %b, i64 inreg %c) {
 ; GFX950:       ; %bb.0:
 ; GFX950-NEXT:    s_xor_b64 s[0:1], s[0:1], s[2:3]
 ; GFX950-NEXT:    s_xor_b64 s[0:1], s[0:1], s[4:5]
-; GFX950-NEXT:    v_mov_b32_e32 v0, s0
-; GFX950-NEXT:    v_mov_b32_e32 v1, s1
+; GFX950-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
 ; GFX950-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-LABEL: s_xor3_i64:
@@ -1719,8 +1714,7 @@ define amdgpu_ps double @s_and_or_i64(i64 inreg %a, i64 inreg %b, i64 inreg %c) 
 ; GFX950:       ; %bb.0:
 ; GFX950-NEXT:    s_and_b64 s[0:1], s[0:1], s[2:3]
 ; GFX950-NEXT:    s_or_b64 s[0:1], s[0:1], s[4:5]
-; GFX950-NEXT:    v_mov_b32_e32 v0, s0
-; GFX950-NEXT:    v_mov_b32_e32 v1, s1
+; GFX950-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
 ; GFX950-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-LABEL: s_and_or_i64:
@@ -1746,8 +1740,7 @@ define amdgpu_ps <2 x float> @s_or_multiuse_or_and(i32 inreg %a, i32 inreg %b, i
 ; GFX950-NEXT:    s_or_b32 s0, s0, s1
 ; GFX950-NEXT:    s_and_b32 s1, s2, s3
 ; GFX950-NEXT:    s_or_b32 s1, s0, s1
-; GFX950-NEXT:    v_mov_b32_e32 v0, s1
-; GFX950-NEXT:    v_mov_b32_e32 v1, s0
+; GFX950-NEXT:    v_pk_mov_b32 v[0:1], s[0:1], s[0:1] op_sel:[1,0]
 ; GFX950-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-LABEL: s_or_multiuse_or_and:
@@ -1778,8 +1771,7 @@ define amdgpu_ps <2 x float> @s_or_multiuse_or_or(i32 inreg %a, i32 inreg %b, i3
 ; GFX950-NEXT:    s_or_b32 s0, s0, s1
 ; GFX950-NEXT:    s_or_b32 s1, s2, s3
 ; GFX950-NEXT:    s_or_b32 s1, s0, s1
-; GFX950-NEXT:    v_mov_b32_e32 v0, s1
-; GFX950-NEXT:    v_mov_b32_e32 v1, s0
+; GFX950-NEXT:    v_pk_mov_b32 v[0:1], s[0:1], s[0:1] op_sel:[1,0]
 ; GFX950-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-LABEL: s_or_multiuse_or_or:
@@ -1810,8 +1802,7 @@ define amdgpu_ps <2 x float> @s_xor_multiuse_xor_xor(i32 inreg %a, i32 inreg %b,
 ; GFX950-NEXT:    s_xor_b32 s0, s0, s1
 ; GFX950-NEXT:    s_xor_b32 s1, s2, s3
 ; GFX950-NEXT:    s_xor_b32 s1, s0, s1
-; GFX950-NEXT:    v_mov_b32_e32 v0, s1
-; GFX950-NEXT:    v_mov_b32_e32 v1, s0
+; GFX950-NEXT:    v_pk_mov_b32 v[0:1], s[0:1], s[0:1] op_sel:[1,0]
 ; GFX950-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-LABEL: s_xor_multiuse_xor_xor:
@@ -1963,8 +1954,7 @@ define amdgpu_ps double @s_xnor_i64(i64 inreg %a, i64 inreg %b) {
 ; GFX950-LABEL: s_xnor_i64:
 ; GFX950:       ; %bb.0:
 ; GFX950-NEXT:    s_xnor_b64 s[0:1], s[0:1], s[2:3]
-; GFX950-NEXT:    v_mov_b32_e32 v0, s0
-; GFX950-NEXT:    v_mov_b32_e32 v1, s1
+; GFX950-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
 ; GFX950-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-LABEL: s_xnor_i64:
@@ -1987,8 +1977,7 @@ define amdgpu_ps double @s_nand_i64(i64 inreg %a, i64 inreg %b) {
 ; GFX950-LABEL: s_nand_i64:
 ; GFX950:       ; %bb.0:
 ; GFX950-NEXT:    s_nand_b64 s[0:1], s[0:1], s[2:3]
-; GFX950-NEXT:    v_mov_b32_e32 v0, s0
-; GFX950-NEXT:    v_mov_b32_e32 v1, s1
+; GFX950-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
 ; GFX950-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-LABEL: s_nand_i64:
@@ -2012,8 +2001,7 @@ define amdgpu_ps double @s_or_and_i64(i64 inreg %a, i64 inreg %b, i64 inreg %c) 
 ; GFX950:       ; %bb.0:
 ; GFX950-NEXT:    s_or_b64 s[0:1], s[0:1], s[2:3]
 ; GFX950-NEXT:    s_and_b64 s[0:1], s[0:1], s[4:5]
-; GFX950-NEXT:    v_mov_b32_e32 v0, s0
-; GFX950-NEXT:    v_mov_b32_e32 v1, s1
+; GFX950-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
 ; GFX950-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-LABEL: s_or_and_i64:
@@ -2039,8 +2027,7 @@ define amdgpu_ps double @s_or_and_imm_i64(i64 inreg %a, i64 inreg %b) {
 ; GFX950-SDAG-NEXT:    s_or_b32 s1, s1, 0x11f
 ; GFX950-SDAG-NEXT:    s_or_b32 s0, s0, 0x71fb04cb
 ; GFX950-SDAG-NEXT:    s_and_b64 s[0:1], s[0:1], s[2:3]
-; GFX950-SDAG-NEXT:    v_mov_b32_e32 v0, s0
-; GFX950-SDAG-NEXT:    v_mov_b32_e32 v1, s1
+; GFX950-SDAG-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
 ; GFX950-SDAG-NEXT:    ; return to shader part epilog
 ;
 ; GFX950-GISEL-LABEL: s_or_and_imm_i64:
@@ -2049,8 +2036,7 @@ define amdgpu_ps double @s_or_and_imm_i64(i64 inreg %a, i64 inreg %b) {
 ; GFX950-GISEL-NEXT:    s_movk_i32 s5, 0x11f
 ; GFX950-GISEL-NEXT:    s_or_b64 s[0:1], s[0:1], s[4:5]
 ; GFX950-GISEL-NEXT:    s_and_b64 s[0:1], s[0:1], s[2:3]
-; GFX950-GISEL-NEXT:    v_mov_b32_e32 v0, s0
-; GFX950-GISEL-NEXT:    v_mov_b32_e32 v1, s1
+; GFX950-GISEL-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
 ; GFX950-GISEL-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-LABEL: s_or_and_imm_i64:
@@ -2075,8 +2061,7 @@ define amdgpu_ps double @s_or_and_zext_i64(i64 inreg %a, i64 inreg %b, i32 inreg
 ; GFX950:       ; %bb.0:
 ; GFX950-NEXT:    s_or_b32 s0, s0, s4
 ; GFX950-NEXT:    s_and_b64 s[0:1], s[0:1], s[2:3]
-; GFX950-NEXT:    v_mov_b32_e32 v0, s0
-; GFX950-NEXT:    v_mov_b32_e32 v1, s1
+; GFX950-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
 ; GFX950-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-LABEL: s_or_and_zext_i64:
