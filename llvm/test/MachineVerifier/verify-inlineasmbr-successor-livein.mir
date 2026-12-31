@@ -1,4 +1,5 @@
 # RUN: not --crash llc -mtriple=x86_64-- -run-pass=none -verify-machineinstrs -o /dev/null %s 2>&1 | FileCheck %s --implicit-check-not="Bad machine code"
+# REQUIRES: x86-registered-target
 
 # Before PHI elimination, only an entry block, a landing pad, or a successor
 # of an INLINEASM_BR may have an allocatable physical register live-in. Each
