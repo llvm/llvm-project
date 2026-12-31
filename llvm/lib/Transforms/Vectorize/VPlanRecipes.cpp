@@ -1345,15 +1345,11 @@ InstructionCost VPRecipeWithIRFlags::getCostForRecipeWithOpcode(
 
     Type *ScalarOpTy = getOperand(IsInsert ? 1 : 0)->getScalarType();
     Type *OpTy = VF.isVector() ? toVectorTy(ScalarOpTy, VF) : ScalarOpTy;
-    Instruction *CtxI = dyn_cast_or_null<Instruction>(getUnderlyingValue());
-    SmallVector<const Value *, 3> Operands;
-    if (CtxI)
-      Operands.append(CtxI->value_op_begin(), CtxI->value_op_end());
     if (IsInsert)
       return Ctx.TTI.getBitInsertCost(ResultTy, OpTy, Ctx.CostKind, OffsetInfo,
-                                      Operands, CtxI);
+                                      /*Args=*/{}, /*CtxI=*/nullptr);
     return Ctx.TTI.getBitExtractCost(ResultTy, OpTy, Ctx.CostKind, OffsetInfo,
-                                     Operands, CtxI);
+                                     /*Args=*/{}, /*CtxI=*/nullptr);
   }
   case Instruction::ICmp:
   case Instruction::FCmp: {
