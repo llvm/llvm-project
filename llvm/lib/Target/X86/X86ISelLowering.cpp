@@ -27050,19 +27050,20 @@ X86TargetLowering::LowerDYNAMIC_STACKALLOC(SDValue Op,
 
     const TargetFrameLowering &TFI = *Subtarget.getFrameLowering();
     const Align StackAlign = TFI.getStackAlign();
-    if (hasInlineStackProbe(MF)) {
-      Result = DAG.getNode(X86ISD::PROBED_ALLOCA, dl, {SPTy, MVT::Other},
-                           {Chain, Size});
-      Chain = Result.getValue(1);
-    } else {
-      SDValue SP = DAG.getCopyFromReg(Chain, dl, SPReg, VT);
-      Chain = SP.getValue(1);
-      Result = DAG.getNode(ISD::SUB, dl, VT, SP, Size); // Value
-    }
+    SDValue SP = DAG.getCopyFromReg(Chain, dl, SPReg, VT);
+    Chain = SP.getValue(1);
+    Result = DAG.getNode(ISD::SUB, dl, VT, SP, Size); // Value
     if (Alignment && *Alignment > StackAlign)
       Result = DAG.getNode(
           ISD::AND, dl, VT, Result,
           DAG.getSignedConstant(~(Alignment->value() - 1ULL), dl, VT));
+    // Probe down to the final stack pointer, which includes the padding for the
+    // alignment.
+    if (hasInlineStackProbe(MF)) {
+      Result = DAG.getNode(X86ISD::PROBED_ALLOCA, dl, {SPTy, MVT::Other},
+                           {Chain, Result});
+      Chain = Result.getValue(1);
+    }
     Chain = DAG.getCopyToReg(Chain, dl, SPReg, Result); // Output chain
   } else if (SplitStack) {
     if (Is64Bit) {
@@ -38281,7 +38282,6 @@ X86TargetLowering::EmitLoweredProbedAlloca(MachineInstr &MI,
 
   const unsigned ProbeSize = getStackProbeSize(*MF);
 
-  MachineRegisterInfo &MRI = MF->getRegInfo();
   MachineBasicBlock *testMBB = MF->CreateMachineBasicBlock(LLVM_BB);
   MachineBasicBlock *tailMBB = MF->CreateMachineBasicBlock(LLVM_BB);
   MachineBasicBlock *blockMBB = MF->CreateMachineBasicBlock(LLVM_BB);
@@ -38291,23 +38291,9 @@ X86TargetLowering::EmitLoweredProbedAlloca(MachineInstr &MI,
   MF->insert(MBBIter, blockMBB);
   MF->insert(MBBIter, tailMBB);
 
-  Register sizeVReg = MI.getOperand(1).getReg();
+  Register FinalStackPtr = MI.getOperand(1).getReg();
 
   Register physSPReg = TFI.Uses64BitFramePtr ? X86::RSP : X86::ESP;
-
-  Register TmpStackPtr = MRI.createVirtualRegister(
-      TFI.Uses64BitFramePtr ? &X86::GR64RegClass : &X86::GR32RegClass);
-  Register FinalStackPtr = MRI.createVirtualRegister(
-      TFI.Uses64BitFramePtr ? &X86::GR64RegClass : &X86::GR32RegClass);
-
-  BuildMI(*MBB, {MI}, MIMD, TII->get(TargetOpcode::COPY), TmpStackPtr)
-      .addReg(physSPReg);
-  {
-    const unsigned Opc = TFI.Uses64BitFramePtr ? X86::SUB64rr : X86::SUB32rr;
-    BuildMI(*MBB, {MI}, MIMD, TII->get(Opc), FinalStackPtr)
-        .addReg(TmpStackPtr)
-        .addReg(sizeVReg);
-  }
 
   // test rsp size
 
