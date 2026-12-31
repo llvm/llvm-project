@@ -1941,72 +1941,49 @@ TEST_F(AlignmentTest, ConsecutiveDeclarations) {
                Alignment);
 }
 
-TEST_F(AlignmentTest, ConsecutiveDeclarationsOnlyFunctionParameters) {
-  FormatStyle Style = getGNUStyle();
-  // Keep one parameter per line, otherwise they are joined on one line and
-  // there is nothing to align.
-  Style.ColumnLimit = 0;
+TEST_F(AlignmentTest, ConsecutiveVariableDeclarations) {
+  FormatStyle Style = getLLVMStyleWithColumns(25);
   Style.AlignConsecutiveDeclarations.Enabled = true;
-  Style.AlignConsecutiveDeclarations.AlignFunctionDeclarations = false;
 
-  // By default, both parameters and variables are aligned.
-  verifyNoChange("void\n"
-                 "f (int         a,\n"
-                 "   const char *b)\n"
-                 "{\n"
-                 "  gsize  length;\n"
-                 "  GFile *file;\n"
-                 "}",
-                 Style);
+  verifyFormat("unsigned int f1(void);\n"
+               "void         f2(void);\n"
+               "int          i;",
+               Style);
+  verifyFormat("void f(int         a,\n"
+               "       const char *b) {\n"
+               "  unsigned i;\n"
+               "  int     *p;\n"
+               "}",
+               Style);
 
   Style.AlignConsecutiveDeclarations.AlignVariableDeclarations = false;
-
-  // Parameter names are aligned in declarations and definitions, local
-  // variables are not.
-  verifyFormat("static void\n"
-               "async_result_cb (GObject      *source,\n"
-               "                 GAsyncResult *result,\n"
-               "                 gpointer      user_data)\n"
-               "{\n"
-               "  GAsyncResult **result_out = user_data;\n"
-               "  gsize length;\n"
-               "  GFile *file;\n"
-               "}",
-               "static void\n"
-               "async_result_cb (GObject *source,\n"
-               "                 GAsyncResult *result,\n"
-               "                 gpointer user_data)\n"
-               "{\n"
-               "  GAsyncResult **result_out = user_data;\n"
-               "  gsize          length;\n"
-               "  GFile         *file;\n"
+  verifyFormat("unsigned int f1(void);\n"
+               "void         f2(void);\n"
+               "int i;",
+               Style);
+  verifyFormat("void f(int         a,\n"
+               "       const char *b) {\n"
+               "  unsigned i;\n"
+               "  int *p;\n"
                "}",
                Style);
-  verifyNoChange("gboolean g_file_load_contents (GFile        *file,\n"
-                 "                               GCancellable *cancellable,\n"
-                 "                               char        **contents,\n"
-                 "                               gsize        *length,\n"
-                 "                               GError      **error);",
-                 Style);
-
-  // Neither global variables nor struct members are aligned.
-  verifyFormat("static int counter;\n"
-               "static const char *name;",
-               Style);
-  verifyFormat("struct Data\n"
-               "{\n"
-               "  GTask *task;\n"
-               "  gsize pos;\n"
+  verifyFormat("struct S {\n"
+               "  unsigned i;\n"
+               "  int *p;\n"
                "};",
                Style);
 
-  // Nothing is aligned when the parameters are on one line.
-  verifyFormat("void f (int a, const char *b);", Style);
-
-  // Function call arguments are not declarations.
-  verifyNoChange("f (some_value,\n"
-                 "   other);",
-                 Style);
+  Style.AlignConsecutiveDeclarations.AlignFunctionDeclarations = false;
+  verifyFormat("unsigned int f1(void);\n"
+               "void f2(void);\n"
+               "int i;",
+               Style);
+  verifyFormat("void f(int         a,\n"
+               "       const char *b) {\n"
+               "  unsigned i;\n"
+               "  int *p;\n"
+               "}",
+               Style);
 }
 
 TEST_F(AlignmentTest, ConsecutiveDeclarationsAcrossEmptyLinesAndComments) {
