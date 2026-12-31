@@ -9756,13 +9756,13 @@ void DeclarationVisitor::Initialization(const parser::Name &name,
                 Say(null.v.value().source,
                     "Pointer initializer must be intrinsic NULL()"_err_en_US);
               } else if (IsPointer(ultimate)) {
-                if (IsNamedConstant(ultimate)) {
+                if (auto *object{ultimate.detailsIf<ObjectEntityDetails>()}) {
                   // POINTER conflicts with PARAMETER; the error is emitted in
-                  // declaration checking.  Don't replace the constant's value.
-                } else if (auto *object{
-                               ultimate.detailsIf<ObjectEntityDetails>()}) {
-                  CHECK(!object->init());
-                  object->set_init(std::move(*nullInit));
+                  // declaration checking.  Don't replace an existing value.
+                  if (!(IsNamedConstant(ultimate) && object->init())) {
+                    CHECK(!object->init());
+                    object->set_init(std::move(*nullInit));
+                  }
                 } else if (auto *procPtr{
                                ultimate.detailsIf<ProcEntityDetails>()}) {
                   CHECK(!procPtr->init());
@@ -9801,8 +9801,8 @@ void DeclarationVisitor::PointerInitialization(
           // Validation is done in declaration checking.
           if (auto *details{ultimate.detailsIf<ObjectEntityDetails>()}) {
             // POINTER conflicts with PARAMETER; the error is emitted in
-            // declaration checking.  Don't replace the constant's value.
-            if (!IsNamedConstant(ultimate)) {
+            // declaration checking.  Don't replace an existing value.
+            if (!(IsNamedConstant(ultimate) && details->init())) {
               CHECK(!details->init());
               details->set_init(std::move(*expr));
             }
