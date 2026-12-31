@@ -1083,6 +1083,33 @@ TEST(KnownBitsTest, SExtOrTrunc) {
   }
 }
 
+TEST(KnownBitsTest, OneExtOrTrunc) {
+  const unsigned BaseBits = 4;
+  for (unsigned DstBits : {1u, 4u, 6u, 8u}) {
+    ForeachKnownBits(BaseBits, [&](const KnownBits &Known) {
+      if (Known.hasConflict())
+        return;
+
+      KnownBits Exact(DstBits);
+      Exact.Zero.setAllBits();
+      Exact.One.setAllBits();
+      ForeachNumInKnownBits(Known, [&](const APInt &N) {
+        APInt Res = DstBits > BaseBits
+                        ? N.zext(DstBits) |
+                              APInt::getHighBitsSet(DstBits, DstBits - BaseBits)
+                        : N.trunc(DstBits);
+        Exact.One &= Res;
+        Exact.Zero &= ~Res;
+      });
+
+      KnownBits Computed = Known.oneextOrTrunc(DstBits);
+      EXPECT_EQ(Computed, Exact);
+      if (DstBits >= BaseBits)
+        EXPECT_EQ(Known.oneext(DstBits), Exact);
+    });
+  }
+}
+
 TEST(KnownBitsTest, SExtInReg) {
   unsigned Bits = 4;
   for (unsigned FromBits = 1; FromBits <= Bits; ++FromBits) {

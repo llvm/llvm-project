@@ -180,6 +180,14 @@ public:
     return KnownBits(NewZero, One.zext(BitWidth));
   }
 
+  /// Return known bits for a one extension of the value we're tracking.
+  KnownBits oneext(unsigned BitWidth) const {
+    unsigned OldBitWidth = getBitWidth();
+    APInt NewOne = One.zext(BitWidth);
+    NewOne.setBitsFrom(OldBitWidth);
+    return KnownBits(Zero.zext(BitWidth), NewOne);
+  }
+
   /// Return known bits for a sign extension of the value we're tracking.
   KnownBits sext(unsigned BitWidth) const {
     return KnownBits(Zero.sext(BitWidth), One.sext(BitWidth));
@@ -200,6 +208,16 @@ public:
   KnownBits zextOrTrunc(unsigned BitWidth) const {
     if (BitWidth > getBitWidth())
       return zext(BitWidth);
+    if (BitWidth < getBitWidth())
+      return trunc(BitWidth);
+    return *this;
+  }
+
+  /// Return known bits for a one extension or truncation of the value we're
+  /// tracking.
+  KnownBits oneextOrTrunc(unsigned BitWidth) const {
+    if (BitWidth > getBitWidth())
+      return oneext(BitWidth);
     if (BitWidth < getBitWidth())
       return trunc(BitWidth);
     return *this;

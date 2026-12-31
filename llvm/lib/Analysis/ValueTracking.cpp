@@ -2406,8 +2406,7 @@ static void computeKnownBitsFromOperator(const Operator *I,
         const Value *Mask = I->getOperand(1);
         Known2 = KnownBits(Mask->getType()->getScalarSizeInBits());
         computeKnownBits(Mask, DemandedElts, Known2, Q, Depth + 1);
-        // TODO: 1-extend would be more precise.
-        Known &= Known2.anyextOrTrunc(BitWidth);
+        Known &= Known2.oneextOrTrunc(BitWidth);
         break;
       }
       case Intrinsic::x86_sse42_crc32_64_64:
