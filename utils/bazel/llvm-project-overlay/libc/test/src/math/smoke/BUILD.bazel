@@ -10,7 +10,13 @@ package(default_visibility = ["//visibility:public"])
 
 licenses(["notice"])
 
-math_test(name = "acos")
+math_test(
+    name = "acos",
+    deps = [
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/math:acos_double_eval",
+    ],
+)
 
 math_test(
     name = "acosbf16",
