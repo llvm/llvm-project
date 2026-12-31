@@ -1144,6 +1144,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `__builtin_choose_expr`. A `[[noreturn]]` destructor there hid
   `-Wreturn-type` warnings.
 
+- Clang now diagnoses passing non-vector value type as third parameter in
+  `__builtin_masked_scatter`.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
