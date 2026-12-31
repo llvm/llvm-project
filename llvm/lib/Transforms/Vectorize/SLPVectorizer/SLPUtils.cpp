@@ -1968,6 +1968,53 @@ unsigned getLoopTripCount(const Loop *L, ScalarEvolution &SE,
   return LoopAwareTripCount;
 }
 
+SmallVector<std::pair<const PHINode *, int64_t>>
+getConstantOffsetAffinePHIOffsets(ArrayRef<Value *> VL, const Loop &L,
+                                  ScalarEvolution &SE) {
+  const SCEV *Base = nullptr;
+  SmallVector<std::pair<const PHINode *, int64_t>> PHIs;
+  SmallPtrSet<const PHINode *, 8> Seen;
+  for (Value *V : VL) {
+    if (isa<UndefValue>(V))
+      continue;
+    auto *PN = dyn_cast<PHINode>(V);
+    if (!PN || !PN->getType()->isIntegerTy() ||
+        PN->getParent() != L.getHeader())
+      return {};
+    if (!Seen.insert(PN).second)
+      continue;
+    const SCEV *S = SE.getSCEV(PN);
+    if (!Base) {
+      const auto *AR = dyn_cast<SCEVAddRecExpr>(S);
+      if (!AR || AR->getLoop() != &L || !AR->isAffine())
+        return {};
+      Base = AR;
+      PHIs.emplace_back(PN, 0);
+      continue;
+    }
+    if (S->getType() != Base->getType())
+      return {};
+    std::optional<APInt> Diff = SE.computeConstantDifference(S, Base);
+    std::optional<int64_t> Offset =
+        Diff ? Diff->trySExtValue() : std::optional<int64_t>();
+    if (!Offset)
+      return {};
+    PHIs.emplace_back(PN, *Offset);
+  }
+  if (PHIs.size() < 2)
+    return {};
+  auto [MinIt, MaxIt] = std::minmax_element(
+      PHIs.begin(), PHIs.end(),
+      [](const auto &A, const auto &B) { return A.second < B.second; });
+  int64_t MinOffset = MinIt->second;
+  if (MinOffset != 0 && !SubOverflow(MaxIt->second, MinOffset).second) {
+    for (auto &[PN, Off] : PHIs)
+      Off -= MinOffset;
+    std::iter_swap(PHIs.begin(), MinIt);
+  }
+  return PHIs;
+}
+
 /// Checks if the instructions in \p Blocks (by the block numbers) use the
 /// values of \p L, directly or through the other instructions.
 static bool usesLoopValues(const Loop &L, const SmallBitVector &Blocks) {

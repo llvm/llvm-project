@@ -2457,6 +2457,28 @@ InstructionCost GCNTTIImpl::getScalingFactorCost(Type *Ty, GlobalValue *BaseGV,
                                      AddrSpace);
 }
 
+InstructionCost
+GCNTTIImpl::getConstantOffsetIVsLSRBenefit(Type *Ty, ArrayRef<int64_t> Offsets,
+                                           TTI::TargetCostKind CostKind) const {
+  if (!Ty->isIntegerTy() || Offsets.empty())
+    return TTI::TCC_Free;
+  uint64_t Width = DL.getTypeSizeInBits(Ty);
+  if (Width > MaxLSRIntWidth || !DL.isLegalInteger(Width))
+    return TTI::TCC_Free;
+  InstructionCost AddCost =
+      getArithmeticInstrCost(Instruction::Add, Ty, CostKind);
+  InstructionCost VecAddCost = getArithmeticInstrCost(
+      Instruction::Add, FixedVectorType::get(Ty, 2), CostKind);
+  // If this subtarget has a packed integer add for Ty, do not penalize
+  // vectorization so packed SIMD wins are not suppressed.
+  if (VecAddCost < 2 * AddCost)
+    return TTI::TCC_Free;
+  // Without packed integer adds, vectorizing constant-offset affine PHIs saves
+  // no integer add instructions while preventing LSR from collapsing them into
+  // a single loop-carried VGPR plus short-lived immediate offsets.
+  return AddCost * Offsets.size();
+}
+
 bool GCNTTIImpl::isLSRCostLess(const TTI::LSRCost &A,
                                const TTI::LSRCost &B) const {
   // Favor lower per-iteration work over preheader/setup costs.
