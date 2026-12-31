@@ -39,7 +39,7 @@ body: |
   bb.1:
     ; CHECK-NEXT: Adding MCLOH_AdrpAdd:
     ; CHECK-NEXT: $x20 = ADRP target-flags(aarch64-page) @g0
-    ; CHECK-NEXT: $x3 = ADDXri $x20, target-flags(aarch64-pageoff) @g0
+    ; CHECK-NEXT: $x21 = ADDXri $x20, target-flags(aarch64-pageoff) @g0
     ; CHECK-NEXT: Adding MCLOH_AdrpAdd:
     ; CHECK-NEXT: $x1 = ADRP target-flags(aarch64-page) @g0
     ; CHECK-NEXT: $x1 = ADDXri $x1, target-flags(aarch64-pageoff) @g0
@@ -47,8 +47,8 @@ body: |
     $x9 = SUBXri undef $x11, 5, 0 ; should not affect MCLOH formation
     $x1 = ADDXri $x1, target-flags(aarch64-pageoff) @g0, 0
     $x20 = ADRP target-flags(aarch64-page) @g0
-    BL @extfunc, csr_aarch64_aapcs ; should not clobber X20
-    $x3 = ADDXri $x20, target-flags(aarch64-pageoff) @g0, 0
+    BL @extfunc, csr_aarch64_aapcs ; should not clobber X20 and X21
+    $x21 = ADDXri $x20, target-flags(aarch64-pageoff) @g0, 0
 
   bb.2:
     ; CHECK-NOT: MCLOH_AdrpAdd

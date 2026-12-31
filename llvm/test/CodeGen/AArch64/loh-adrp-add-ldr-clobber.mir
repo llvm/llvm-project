@@ -64,7 +64,6 @@ body:             |
 ---
 # x9 is redefined between the ADRP and the ADD.
 # CHECK-LABEL: Looking in function adrp_add_def
-# CHECK: Adding MCLOH_AdrpAdd:
 name:            adrp_add_def
 tracksRegLiveness: true
 body:             |
@@ -82,7 +81,6 @@ body:             |
 ---
 # x9 is redefined through its subregister.
 # CHECK-LABEL: Looking in function adrp_add_subreg_def
-# CHECK: Adding MCLOH_AdrpAdd:
 name:            adrp_add_subreg_def
 tracksRegLiveness: true
 body:             |
@@ -100,7 +98,6 @@ body:             |
 ---
 # x3 is clobbered by the call.
 # CHECK-LABEL: Looking in function adrp_add_regmask
-# CHECK: Adding MCLOH_AdrpAdd:
 name:            adrp_add_regmask
 tracksRegLiveness: true
 body:             |
@@ -117,7 +114,6 @@ body:             |
 ---
 # x9 is redefined between the ADRP and the ADD.
 # CHECK-LABEL: Looking in function adrp_add_ldr_def
-# CHECK: Adding MCLOH_AdrpAddLdr:
 name:            adrp_add_ldr_def
 tracksRegLiveness: true
 body:             |
@@ -135,7 +131,6 @@ body:             |
 ---
 # x9 is redefined between the ADRP and the ADD.
 # CHECK-LABEL: Looking in function adrp_add_str_def
-# CHECK: Adding MCLOH_AdrpAddStr:
 name:            adrp_add_str_def
 tracksRegLiveness: true
 body:             |
@@ -153,7 +148,6 @@ body:             |
 ---
 # The GOT load can be relaxed to an ADD. x9 is redefined before it.
 # CHECK-LABEL: Looking in function adrp_ldr_got_def
-# CHECK: Adding MCLOH_AdrpLdrGot:
 name:            adrp_ldr_got_def
 tracksRegLiveness: true
 body:             |
@@ -171,7 +165,6 @@ body:             |
 ---
 # x9 is used between the ADRP and the GOT load.
 # CHECK-LABEL: Looking in function adrp_ldr_got_use
-# CHECK: Adding MCLOH_AdrpLdrGot:
 name:            adrp_ldr_got_use
 tracksRegLiveness: true
 body:             |
@@ -188,7 +181,6 @@ body:             |
 ---
 # x9 is redefined between the ADRP and the GOT load.
 # CHECK-LABEL: Looking in function adrp_ldr_got_ldr_def
-# CHECK: Adding MCLOH_AdrpLdrGotLdr:
 name:            adrp_ldr_got_ldr_def
 tracksRegLiveness: true
 body:             |
@@ -206,7 +198,6 @@ body:             |
 ---
 # x8 is redefined before the last load, which may be rewritten to use it.
 # CHECK-LABEL: Looking in function adrp_ldr_got_ldr_base
-# CHECK: Adding MCLOH_AdrpLdrGotLdr:
 name:            adrp_ldr_got_ldr_base
 tracksRegLiveness: true
 body:             |
@@ -224,7 +215,6 @@ body:             |
 ---
 # x9 is redefined between the ADRP and the GOT load.
 # CHECK-LABEL: Looking in function adrp_ldr_got_str_def
-# CHECK: Adding MCLOH_AdrpLdrGotStr:
 name:            adrp_ldr_got_str_def
 tracksRegLiveness: true
 body:             |
@@ -242,7 +232,6 @@ body:             |
 ---
 # x8 is redefined before the store, which may be rewritten to use it.
 # CHECK-LABEL: Looking in function adrp_ldr_got_str_base
-# CHECK: Adding MCLOH_AdrpLdrGotStr:
 name:            adrp_ldr_got_str_base
 tracksRegLiveness: true
 body:             |
@@ -298,7 +287,6 @@ body:             |
 # LOHs is fine.
 # CHECK-LABEL: Looking in function adrp_ldr_got_ldr_early_def
 # CHECK: Adding MCLOH_AdrpAdd:
-# CHECK: Adding MCLOH_AdrpLdrGotLdr:
 name:            adrp_ldr_got_ldr_early_def
 tracksRegLiveness: true
 body:             |
