@@ -54,10 +54,55 @@ func.func @fptrunc_f64_to_f16_rz(%in : vector<4xf64>) {
 
 // -----
 
-func.func @fptrunc_rs_unsupported_types(%in : vector<16xf32>) {
-  // expected-error @+1 {{'nvgpu.truncf' op RS (stochastic) rounding is only supported for f32->f16/bf16, got 'f32' -> 'f8E4M3FN'}}
+func.func @fptrunc_rs_unsupported_types(%in : vector<16xf16>, %rbits : i32) {
+  // expected-error @+1 {{'nvgpu.truncf' op RS (stochastic) rounding is only supported for f32->f16/bf16/f8/f6/f4, got 'f16' -> 'f8E4M3FN'}}
+  %out = nvgpu.truncf %in, %rbits <{rnd = #nvvm.fp_rnd_mode<rs>}>
+      : vector<16xf16> to vector<16xf8E4M3FN>
+  return
+}
+
+// -----
+
+func.func @fptrunc_rs_unsupported_f8_type(%in : vector<8xf32>, %rbits : i32) {
+  // expected-error @+1 {{'nvgpu.truncf' op RS (stochastic) rounding is only supported for f32->f16/bf16/f8/f6/f4, got 'f32' -> 'f8E4M3FNUZ'}}
+  %out = nvgpu.truncf %in, %rbits <{rnd = #nvvm.fp_rnd_mode<rs>}>
+      : vector<8xf32> to vector<8xf8E4M3FNUZ>
+  return
+}
+
+// -----
+
+func.func @fptrunc_rs_e8m0(%in : vector<8xf32>, %rbits : i32) {
+  // expected-error @+1 {{'nvgpu.truncf' op expects RZ or RP rounding mode when result type is e8m0, but got #nvvm.fp_rnd_mode<rs>}}
+  %out = nvgpu.truncf %in, %rbits <{rnd = #nvvm.fp_rnd_mode<rs>}>
+      : vector<8xf32> to vector<8xf8E8M0FNU>
+  return
+}
+
+// -----
+
+func.func @fptrunc_rs_narrow_sat_none(%in : vector<4xf32>, %rbits : i32) {
+  // expected-error @+1 {{'nvgpu.truncf' op RS (stochastic) rounding for f32->f8/f6/f4 requires satfinite saturation mode, got #nvvm.sat_mode<none>}}
+  %out = nvgpu.truncf %in, %rbits <{rnd = #nvvm.fp_rnd_mode<rs>, sat = #nvvm.sat_mode<none>}>
+      : vector<4xf32> to vector<4xf8E4M3FN>
+  return
+}
+
+// -----
+
+func.func @fptrunc_rs_f4_sat_none(%in : vector<8xf32>, %rbits : i32) {
+  // expected-error @+1 {{'nvgpu.truncf' op RS (stochastic) rounding for f32->f8/f6/f4 requires satfinite saturation mode, got #nvvm.sat_mode<none>}}
+  %out = nvgpu.truncf %in, %rbits <{rnd = #nvvm.fp_rnd_mode<rs>, sat = #nvvm.sat_mode<none>}>
+      : vector<8xf32> to vector<8xf4E2M1FN>
+  return
+}
+
+// -----
+
+func.func @fptrunc_rs_f8_no_random_bits(%in : vector<4xf32>) {
+  // expected-error @+1 {{'nvgpu.truncf' op random_bits operand is required with RS rounding}}
   %out = nvgpu.truncf %in <{rnd = #nvvm.fp_rnd_mode<rs>}>
-      : vector<16xf32> to vector<16xf8E4M3FN>
+      : vector<4xf32> to vector<4xf8E4M3FN>
   return
 }
 

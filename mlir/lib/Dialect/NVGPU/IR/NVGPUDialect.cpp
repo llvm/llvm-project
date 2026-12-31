@@ -844,12 +844,19 @@ LogicalResult TruncfOp::verify() {
                          "e8m0, but got ")
              << getRndAttr();
   } else if (rnd == mlir::NVVM::FPRoundingMode::RS) {
-    // TODO: Currently, we only support conversions which fit into a single i32
-    // register. Support f32->f8/f6/f4 conversions with RS rounding.
-    if (!(srcBitWidth == 32 && dstBitWidth == 16))
+    bool isSupportedNarrowRS =
+        llvm::isa<Float8E4M3FNType, Float8E5M2Type, Float6E2M3FNType,
+                  Float6E3M2FNType, Float4E2M1FNType>(dstType);
+    bool isSupportedFP16RS = dstType.isF16() || dstType.isBF16();
+    if (!srcType.isF32() || (!isSupportedFP16RS && !isSupportedNarrowRS))
       return emitOpError("RS (stochastic) rounding is only supported for "
-                         "f32->f16/bf16, got ")
+                         "f32->f16/bf16/f8/f6/f4, got ")
              << srcType << " -> " << dstType;
+    if (isSupportedNarrowRS &&
+        getSat() != mlir::NVVM::SaturationMode::SATFINITE)
+      return emitOpError("RS (stochastic) rounding for f32->f8/f6/f4 requires "
+                         "satfinite saturation mode, got ")
+             << getSatAttr();
     if (!getRandomBits())
       return emitOpError("random_bits operand is required with RS rounding");
   } else if (srcType.isF64() && dstBitWidth >= 16) {

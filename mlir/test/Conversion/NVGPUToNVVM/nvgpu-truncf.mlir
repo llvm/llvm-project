@@ -348,6 +348,152 @@ func.func @fptrunc_f32_to_bf16_rs(%in : vector<4xf32>, %rbits : i32) {
   return
 }
 
+// CHECK-LABEL: @fptrunc_f32_to_e4m3_rs
+// CHECK-SAME: (%[[IN:.+]]: vector<8xf32>, %[[RBITS:.+]]: i32)
+func.func @fptrunc_f32_to_e4m3_rs(%in : vector<8xf32>, %rbits : i32) {
+  // CHECK: llvm.bitcast %[[IN]] : vector<8xf32> to vector<8xi32>
+  // CHECK: llvm.mlir.undef : vector<2xi32>
+  // CHECK: nvvm.convert.f32x4.to.f8x4 %{{.*}}, %[[RBITS]] : vector<4xf32> -> vector<4xi8>(f8E4M3FN)
+  // CHECK: llvm.bitcast %{{.*}} : vector<4xi8> to i32
+  // CHECK: llvm.insertelement %{{.*}} : vector<2xi32>
+  // CHECK: nvvm.convert.f32x4.to.f8x4 %{{.*}}, %[[RBITS]] : vector<4xf32> -> vector<4xi8>(f8E4M3FN)
+  // CHECK: llvm.bitcast %{{.*}} : vector<4xi8> to i32
+  // CHECK: llvm.insertelement %{{.*}} : vector<2xi32>
+  // CHECK: llvm.bitcast %{{.*}} : vector<2xi32> to vector<8xi8>
+  %out = nvgpu.truncf %in, %rbits <{rnd = #nvvm.fp_rnd_mode<rs>}>
+      : vector<8xf32> to vector<8xf8E4M3FN>
+  return
+}
+
+// CHECK-LABEL: @fptrunc_f32_to_e5m2_rs
+// CHECK-SAME: (%[[IN:.+]]: vector<4xf32>, %[[RBITS:.+]]: i32)
+func.func @fptrunc_f32_to_e5m2_rs(%in : vector<4xf32>, %rbits : i32) {
+  // CHECK: nvvm.convert.f32x4.to.f8x4 %{{.*}}, %[[RBITS]] : vector<4xf32> -> vector<4xi8>(f8E5M2)
+  // CHECK: llvm.bitcast %{{.*}} : vector<4xi8> to i32
+  // CHECK: llvm.bitcast %{{.*}} : vector<1xi32> to vector<4xi8>
+  %out = nvgpu.truncf %in, %rbits <{rnd = #nvvm.fp_rnd_mode<rs>}>
+      : vector<4xf32> to vector<4xf8E5M2>
+  return
+}
+
+// CHECK-LABEL: @fptrunc_f32_to_e2m3_rs
+// CHECK-SAME: (%[[IN:.+]]: vector<4xf32>, %[[RBITS:.+]]: i32)
+func.func @fptrunc_f32_to_e2m3_rs(%in : vector<4xf32>, %rbits : i32) {
+  // CHECK: nvvm.convert.f32x4.to.f6x4 %{{.*}}, %[[RBITS]] : vector<4xf32> -> vector<4xi8>(f6E2M3FN)
+  // CHECK: llvm.bitcast %{{.*}} : vector<4xi8> to i32
+  // CHECK: llvm.bitcast %{{.*}} : vector<1xi32> to vector<4xi8>
+  // CHECK: llvm.trunc %{{.*}} : vector<4xi8> to vector<4xi6>
+  %out = nvgpu.truncf %in, %rbits <{rnd = #nvvm.fp_rnd_mode<rs>}>
+      : vector<4xf32> to vector<4xf6E2M3FN>
+  return
+}
+
+// CHECK-LABEL: @fptrunc_f32_to_e3m2_rs
+// CHECK-SAME: (%[[IN:.+]]: vector<4xf32>, %[[RBITS:.+]]: i32)
+func.func @fptrunc_f32_to_e3m2_rs(%in : vector<4xf32>, %rbits : i32) {
+  // CHECK: nvvm.convert.f32x4.to.f6x4 %{{.*}}, %[[RBITS]] : vector<4xf32> -> vector<4xi8>(f6E3M2FN)
+  // CHECK: llvm.bitcast %{{.*}} : vector<4xi8> to i32
+  // CHECK: llvm.bitcast %{{.*}} : vector<1xi32> to vector<4xi8>
+  // CHECK: llvm.trunc %{{.*}} : vector<4xi8> to vector<4xi6>
+  %out = nvgpu.truncf %in, %rbits <{rnd = #nvvm.fp_rnd_mode<rs>}>
+      : vector<4xf32> to vector<4xf6E3M2FN>
+  return
+}
+
+// CHECK-LABEL: @fptrunc_f32_to_e2m1_rs
+// CHECK-SAME: (%[[IN:.+]]: vector<8xf32>, %[[RBITS:.+]]: i32)
+func.func @fptrunc_f32_to_e2m1_rs(%in : vector<8xf32>, %rbits : i32) {
+  // CHECK: llvm.bitcast %[[IN]] : vector<8xf32> to vector<8xi32>
+  // CHECK: llvm.mlir.undef : vector<1xi32>
+  // CHECK: llvm.mlir.undef : vector<2xi16>
+  // CHECK: nvvm.convert.f32x4.to.f4x4 %{{.*}}, %[[RBITS]] : vector<4xf32> -> i16(f4E2M1FN)
+  // CHECK: llvm.insertelement %{{.*}} : vector<2xi16>
+  // CHECK: nvvm.convert.f32x4.to.f4x4 %{{.*}}, %[[RBITS]] : vector<4xf32> -> i16(f4E2M1FN)
+  // CHECK: llvm.insertelement %{{.*}} : vector<2xi16>
+  // CHECK: llvm.bitcast %{{.*}} : vector<2xi16> to i32
+  // CHECK: llvm.insertelement %{{.*}} : vector<1xi32>
+  // CHECK: llvm.bitcast %{{.*}} : vector<1xi32> to vector<8xi4>
+  %out = nvgpu.truncf %in, %rbits <{rnd = #nvvm.fp_rnd_mode<rs>}>
+      : vector<8xf32> to vector<8xf4E2M1FN>
+  return
+}
+
+// CHECK-LABEL: @fptrunc_f32_to_e4m3_rs_relu
+// CHECK-SAME: (%[[IN:.+]]: vector<4xf32>, %[[RBITS:.+]]: i32)
+func.func @fptrunc_f32_to_e4m3_rs_relu(%in : vector<4xf32>, %rbits : i32) {
+  // CHECK: nvvm.convert.f32x4.to.f8x4 %{{.*}}, %[[RBITS]] relu = true : vector<4xf32> -> vector<4xi8>(f8E4M3FN)
+  %out = nvgpu.truncf %in, %rbits <{rnd = #nvvm.fp_rnd_mode<rs>, relu = true}>
+      : vector<4xf32> to vector<4xf8E4M3FN>
+  return
+}
+
+// CHECK-LABEL: @fptrunc_f32_to_e2m3_rs_relu
+// CHECK-SAME: (%[[IN:.+]]: vector<4xf32>, %[[RBITS:.+]]: i32)
+func.func @fptrunc_f32_to_e2m3_rs_relu(%in : vector<4xf32>, %rbits : i32) {
+  // CHECK: nvvm.convert.f32x4.to.f6x4 %{{.*}}, %[[RBITS]] relu = true : vector<4xf32> -> vector<4xi8>(f6E2M3FN)
+  %out = nvgpu.truncf %in, %rbits <{rnd = #nvvm.fp_rnd_mode<rs>, relu = true}>
+      : vector<4xf32> to vector<4xf6E2M3FN>
+  return
+}
+
+// CHECK-LABEL: @fptrunc_f32_to_e2m1_rs_relu
+// CHECK-SAME: (%[[IN:.+]]: vector<8xf32>, %[[RBITS:.+]]: i32)
+func.func @fptrunc_f32_to_e2m1_rs_relu(%in : vector<8xf32>, %rbits : i32) {
+  // CHECK: nvvm.convert.f32x4.to.f4x4 %{{.*}}, %[[RBITS]] relu = true : vector<4xf32> -> i16(f4E2M1FN)
+  // CHECK: nvvm.convert.f32x4.to.f4x4 %{{.*}}, %[[RBITS]] relu = true : vector<4xf32> -> i16(f4E2M1FN)
+  %out = nvgpu.truncf %in, %rbits <{rnd = #nvvm.fp_rnd_mode<rs>, relu = true}>
+      : vector<8xf32> to vector<8xf4E2M1FN>
+  return
+}
+
+// CHECK-LABEL: @fptrunc_scalar_f32_to_e4m3_rs
+// CHECK-SAME: (%[[IN:.+]]: f32, %[[RBITS:.+]]: i32)
+func.func @fptrunc_scalar_f32_to_e4m3_rs(%in : f32, %rbits : i32) -> f8E4M3FN {
+  // CHECK: vector.broadcast %[[IN]] : f32 to vector<1xf32>
+  // CHECK: vector.insert_strided_slice
+  // CHECK: nvvm.convert.f32x4.to.f8x4 %{{.*}}, %[[RBITS]] : vector<4xf32> -> vector<4xi8>(f8E4M3FN)
+  // CHECK: vector.extract_strided_slice
+  // CHECK: vector.extract %{{.*}}[0] : f8E4M3FN from vector<1xf8E4M3FN>
+  %out = nvgpu.truncf %in, %rbits <{rnd = #nvvm.fp_rnd_mode<rs>}>
+      : f32 to f8E4M3FN
+  return %out : f8E4M3FN
+}
+
+// CHECK-LABEL: @fptrunc_v2f32_to_v2e4m3_rs
+// CHECK-SAME: (%[[IN:.+]]: vector<2xf32>, %[[RBITS:.+]]: i32)
+func.func @fptrunc_v2f32_to_v2e4m3_rs(%in : vector<2xf32>, %rbits : i32) -> vector<2xf8E4M3FN> {
+  // CHECK: vector.insert_strided_slice %[[IN]]
+  // CHECK: nvvm.convert.f32x4.to.f8x4 %{{.*}}, %[[RBITS]] : vector<4xf32> -> vector<4xi8>(f8E4M3FN)
+  // CHECK: vector.extract_strided_slice
+  %out = nvgpu.truncf %in, %rbits <{rnd = #nvvm.fp_rnd_mode<rs>}>
+      : vector<2xf32> to vector<2xf8E4M3FN>
+  return %out : vector<2xf8E4M3FN>
+}
+
+// CHECK-LABEL: @fptrunc_v4f32_to_v4e2m1_rs
+// CHECK-SAME: (%[[IN:.+]]: vector<4xf32>, %[[RBITS:.+]]: i32)
+func.func @fptrunc_v4f32_to_v4e2m1_rs(%in : vector<4xf32>, %rbits : i32) -> vector<4xf4E2M1FN> {
+  // CHECK: vector.insert_strided_slice %[[IN]]
+  // CHECK: nvvm.convert.f32x4.to.f4x4 %{{.*}}, %[[RBITS]] : vector<4xf32> -> i16(f4E2M1FN)
+  // CHECK: nvvm.convert.f32x4.to.f4x4 %{{.*}}, %[[RBITS]] : vector<4xf32> -> i16(f4E2M1FN)
+  // CHECK: vector.extract_strided_slice
+  %out = nvgpu.truncf %in, %rbits <{rnd = #nvvm.fp_rnd_mode<rs>}>
+      : vector<4xf32> to vector<4xf4E2M1FN>
+  return %out : vector<4xf4E2M1FN>
+}
+
+// CHECK-LABEL: @fptrunc_v2x4_f32_to_e2m1_rs
+// CHECK-SAME: (%[[IN:.+]]: vector<2x4xf32>, %[[RBITS:.+]]: i32)
+func.func @fptrunc_v2x4_f32_to_e2m1_rs(%in : vector<2x4xf32>, %rbits : i32) -> vector<2x4xf4E2M1FN> {
+  // CHECK: vector.shape_cast %[[IN]] : vector<2x4xf32> to vector<8xf32>
+  // CHECK: nvvm.convert.f32x4.to.f4x4 %{{.*}}, %[[RBITS]] : vector<4xf32> -> i16(f4E2M1FN)
+  // CHECK: nvvm.convert.f32x4.to.f4x4 %{{.*}}, %[[RBITS]] : vector<4xf32> -> i16(f4E2M1FN)
+  // CHECK: vector.shape_cast %{{.*}} to vector<2x4xf4E2M1FN>
+  %out = nvgpu.truncf %in, %rbits <{rnd = #nvvm.fp_rnd_mode<rs>}>
+      : vector<2x4xf32> to vector<2x4xf4E2M1FN>
+  return %out : vector<2x4xf4E2M1FN>
+}
+
 // CHECK-LABEL: @fptrunc_f32_to_f16_rz
 func.func @fptrunc_f32_to_f16_rz(%in : vector<4xf32>) {
   // CHECK: nvvm.convert.f32x2.to.f16x2
@@ -398,4 +544,28 @@ func.func @e2e_v2x4_f32_to_f16(%in : vector<2x4xf32>) -> vector<2x4xf16> {
 func.func @e2e_v3f16_to_v3f8(%in : vector<3xf16>) -> vector<3xf8E4M3FN> {
   %out = nvgpu.truncf %in : vector<3xf16> to vector<3xf8E4M3FN>
   return %out : vector<3xf8E4M3FN>
+}
+
+// CHECK-E2E-LABEL: @e2e_scalar_f32_to_e4m3_rs
+// CHECK-E2E-NOT: vector.broadcast
+// CHECK-E2E-NOT: vector.insert_strided_slice
+// CHECK-E2E-NOT: vector.extract_strided_slice
+// CHECK-E2E-NOT: vector.extract
+// CHECK-E2E: nvvm.convert.f32x4.to.f8x4
+// CHECK-E2E: return
+func.func @e2e_scalar_f32_to_e4m3_rs(%in : f32, %rbits : i32) -> f8E4M3FN {
+  %out = nvgpu.truncf %in, %rbits <{rnd = #nvvm.fp_rnd_mode<rs>}>
+      : f32 to f8E4M3FN
+  return %out : f8E4M3FN
+}
+
+// CHECK-E2E-LABEL: @e2e_v2x4_f32_to_e2m1_rs
+// CHECK-E2E-NOT: vector.shape_cast
+// CHECK-E2E: nvvm.convert.f32x4.to.f4x4
+// CHECK-E2E: nvvm.convert.f32x4.to.f4x4
+// CHECK-E2E: return
+func.func @e2e_v2x4_f32_to_e2m1_rs(%in : vector<2x4xf32>, %rbits : i32) -> vector<2x4xf4E2M1FN> {
+  %out = nvgpu.truncf %in, %rbits <{rnd = #nvvm.fp_rnd_mode<rs>}>
+      : vector<2x4xf32> to vector<2x4xf4E2M1FN>
+  return %out : vector<2x4xf4E2M1FN>
 }

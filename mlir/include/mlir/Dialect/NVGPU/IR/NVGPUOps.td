@@ -770,7 +770,9 @@ def NVGPU_TruncfOp : NVGPU_Op<"truncf", [Pure]> {
       f64  -> f32, f16, bf16
 
     The `random_bits` operand enables stochastic rounding (RS mode) for
-    f32->f16/bf16 conversions; when provided, `rnd` must be RS.
+    f32->f16/bf16 and f32->f8 (f8E4M3FN, f8E5M2)/f6 (f6E2M3FN, f6E3M2FN)/f4
+    (f4E2M1FN) conversions; when provided, `rnd` must be RS, and f8/f6/f4
+    conversions with RS require `sat` to be `satfinite`.
 
     Example:
     ```mlir
