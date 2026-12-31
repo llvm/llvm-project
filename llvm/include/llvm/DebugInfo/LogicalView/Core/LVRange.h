@@ -15,7 +15,6 @@
 #define LLVM_DEBUGINFO_LOGICALVIEW_CORE_LVRANGE_H
 
 #include "llvm/ADT/DenseSet.h"
-#include "llvm/ADT/IntervalTree.h"
 #include "llvm/DebugInfo/LogicalView/Core/LVObject.h"
 #include "llvm/Support/Compiler.h"
 
@@ -49,20 +48,17 @@ public:
 using LVRangeEntries = std::vector<LVRangeEntry>;
 
 class LLVM_ABI LVRange final : public LVObject {
-  /// Map of where a user value is live, and its location.
-  using LVRangesTree = IntervalTree<LVAddress, LVScope *>;
-  using LVAllocator = LVRangesTree::Allocator;
-
-  LVAllocator Allocator;
-  LVRangesTree RangesTree;
   LVRangeEntries RangeEntries;
   // The address ranges of RangeEntries, for hasEntry.
   DenseSet<LVAddressRange> AddressRanges;
+  // The innermost scope from each start address up to the next one, for
+  // getEntry(Address). Built by startSearch.
+  std::vector<std::pair<LVAddress, LVScope *>> Segments;
   LVAddress Lower = MaxAddress;
   LVAddress Upper = 0;
 
 public:
-  LVRange() : LVObject(), RangesTree(Allocator) {}
+  LVRange() = default;
   LVRange(const LVRange &) = delete;
   LVRange &operator=(const LVRange &) = delete;
   ~LVRange() override = default;

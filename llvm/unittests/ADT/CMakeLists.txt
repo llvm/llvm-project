@@ -48,7 +48,6 @@ add_llvm_unittest(ADTTests
   IntEqClassesTest.cpp
   Interleave.cpp
   IntervalMapTest.cpp
-  IntervalTreeTest.cpp
   IntrusiveRefCntPtrTest.cpp
   IteratorTest.cpp
   LazyAtomicPointerTest.cpp
