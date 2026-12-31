@@ -22,13 +22,17 @@
 #ifndef LIBC_MATH_HYPOTF128_IMPL
 #if defined(LIBC_TARGET_CPU_HAS_SQRT_DOUBLE) && !defined(LIBC_USE_CONSTEXPR)
 #define LIBC_MATH_HYPOTF128_IMPL double_eval
+#elif defined(LIBC_TARGET_CPU_HAS_SQRT_FLOAT) && !defined(LIBC_USE_CONSTEXPR)
+#define LIBC_MATH_HYPOTF128_IMPL float_eval
 #else
 #define LIBC_MATH_HYPOTF128_IMPL integer_eval
-#endif // LIBC_TARGET_CPU_HAS_SQRT_DOUBLE && !LIBC_USE_CONSTEXPR
+#endif // LIBC_TARGET_CPU_HAS_SQRT_* && !LIBC_USE_CONSTEXPR
 #endif // !LIBC_MATH_HYPOTF128_IMPL
 
 #if LIBC_MATH_IMPL_IS(LIBC_MATH_HYPOTF128_IMPL, integer_eval)
 #include "src/__support/math/hypotf128_integer_eval.h"
+#elif LIBC_MATH_IMPL_IS(LIBC_MATH_HYPOTF128_IMPL, float_eval)
+#include "src/__support/math/hypotf128_float_eval.h"
 #elif LIBC_MATH_IMPL_IS(LIBC_MATH_HYPOTF128_IMPL, double_eval)
 #include "src/__support/math/hypotf128_double_eval.h"
 #else

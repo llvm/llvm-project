@@ -850,6 +850,7 @@ math_mpfr_test(
         "//libc/src/__support/FPUtil:float128",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/math:hypotf128_double_eval",
+        "//libc/src/__support/math:hypotf128_float_eval",
         "//libc/src/__support/math:hypotf128_integer_eval",
     ],
 )
