@@ -9452,6 +9452,11 @@ SDValue TargetLowering::expandCLMUL(SDNode *Node, SelectionDAG &DAG) const {
       // 0b...00010001...0001.
       APInt MaskVal = APInt::getSplat(BW, APInt(S, 1));
 
+      // The products skipped below when squaring only cancel if X is not
+      // undef.
+      if (X == Y)
+        X = Y = DAG.getFreeze(X);
+
       // Create versions of X and Y that keep only the I-th bit of each S-bit
       // slice.
       SmallVector<SDValue, 4> M(S), Xp(S), Yp(S);

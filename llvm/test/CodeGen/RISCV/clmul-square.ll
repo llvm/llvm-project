@@ -202,6 +202,38 @@ define i64 @clmul_square_i64(i64 %x) nounwind {
   ret i64 %r
 }
 
+; The operand is frozen because a loaded value may be undef.
+define i32 @clmul_square_load_i32(ptr %p) nounwind {
+; CHECK-LABEL: clmul_square_load_i32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    lui a1, 559241
+; CHECK-NEXT:    lui a2, 139810
+; CHECK-NEXT:    lw a0, 0(a0)
+; CHECK-NEXT:    lui a3, 279620
+; CHECK-NEXT:    lui a4, 69905
+; CHECK-NEXT:    addi a1, a1, -1912
+; CHECK-NEXT:    addi a2, a2, 546
+; CHECK-NEXT:    addi a3, a3, 1092
+; CHECK-NEXT:    addi a4, a4, 273
+; CHECK-NEXT:    and a1, a0, a1
+; CHECK-NEXT:    and a2, a0, a2
+; CHECK-NEXT:    mul a1, a1, a1
+; CHECK-NEXT:    mul a2, a2, a2
+; CHECK-NEXT:    and a5, a0, a3
+; CHECK-NEXT:    and a0, a0, a4
+; CHECK-NEXT:    mul a5, a5, a5
+; CHECK-NEXT:    mul a0, a0, a0
+; CHECK-NEXT:    xor a1, a2, a1
+; CHECK-NEXT:    xor a0, a0, a5
+; CHECK-NEXT:    and a1, a1, a3
+; CHECK-NEXT:    and a0, a0, a4
+; CHECK-NEXT:    or a0, a0, a1
+; CHECK-NEXT:    ret
+  %x = load i32, ptr %p
+  %r = call i32 @llvm.clmul.i32(i32 %x, i32 %x)
+  ret i32 %r
+}
+
 define <8 x i32> @clmul_square_v8i32(<8 x i32> %x) nounwind {
 ; CHECK-LABEL: clmul_square_v8i32:
 ; CHECK:       # %bb.0:
