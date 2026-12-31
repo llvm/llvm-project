@@ -1223,7 +1223,7 @@ void BinaryEmitter::emitDebugLineInfoForUnprocessedCUs() {
 
 void BinaryEmitter::emitDataSections(StringRef OrgSecPrefix) {
   for (BinarySection &Section : BC.sections()) {
-    if (!Section.hasRelocations())
+    if (!Section.hasRelocations() && !Section.isReordered())
       continue;
 
     StringRef Prefix = Section.hasSectionRef() ? OrgSecPrefix : "";

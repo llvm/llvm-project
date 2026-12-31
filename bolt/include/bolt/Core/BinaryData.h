@@ -19,6 +19,7 @@
 #include "llvm/MC/MCSymbol.h"
 #include "llvm/Support/raw_ostream.h"
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace llvm {
@@ -238,6 +239,15 @@ inline raw_ostream &operator<<(raw_ostream &OS,
   OS << TotalCount << " total counts : " << TempString;
   return OS;
 }
+
+/// The object with the lowest address is the root.
+class BinaryDataUnion {
+  std::unordered_map<BinaryData *, BinaryData *> BinaryDataUnionMap;
+
+public:
+  BinaryData *getRootUnion(BinaryData *BD);
+  void merge(BinaryData *BD1, BinaryData *BD2);
+};
 
 } // namespace bolt
 } // namespace llvm
