@@ -993,8 +993,10 @@ static const IntrinsicInterface genericIntrinsicFunction[]{
             OptionalDIM, // unless array is assumed-size
             SizeDefaultKIND},
         KINDInt, Rank::scalar, IntrinsicClass::inquiryFunction},
-    {"sizeof", {{"x", AnyData, Rank::anyOrAssumedRank}}, SubscriptInt,
-        Rank::scalar, IntrinsicClass::inquiryFunction},
+    {"sizeof",
+        {{"x", AnyData, Rank::anyOrAssumedRank, Optionality::required,
+            common::Intent::In, {ArgFlag::notAssumedSize}}},
+        SubscriptInt, Rank::scalar, IntrinsicClass::inquiryFunction},
     {"spacing", {{"x", SameReal}}, SameReal},
     {"spread",
         {{"source", SameType, Rank::known, Optionality::required,
