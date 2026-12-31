@@ -42,6 +42,13 @@
 ; CHECK: OpFunction
 ; CHECK: OpPhi %[[#V4F]] %[[#]] %[[#]] %[[#PVF]] %[[#]]
 
+; Two switch cases to one block share a single poison PHI entry.
+; CHECK: OpFunction
+; CHECK: %[[#ENTRY:]] = OpLabel
+; CHECK: OpSwitch
+; CHECK: %[[#OTHER:]] = OpLabel
+; CHECK: OpPhi %[[#F32]] %[[#PF]] %[[#ENTRY]] %[[#]] %[[#OTHER]]
+
 %arr = type [4 x i32]
 
 define void @poison_scalar(ptr %dst) {
@@ -96,4 +103,15 @@ b:
 j:
   %p = phi <4 x float> [ %v, %a ], [ poison, %b ]
   ret <4 x float> %p
+}
+
+define float @poison_phi_switch(i32 %s, float %a) {
+entry:
+  switch i32 %s, label %other [ i32 0, label %next
+                                i32 1, label %next ]
+other:
+  br label %next
+next:
+  %p = phi float [ poison, %entry ], [ poison, %entry ], [ %a, %other ]
+  ret float %p
 }
