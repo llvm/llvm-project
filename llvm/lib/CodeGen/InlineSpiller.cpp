@@ -1301,11 +1301,12 @@ foldMemoryOperand(ArrayRef<std::pair<MachineInstr *, unsigned>> Ops,
   for (const MachineOperand &MO : MI->all_defs()) {
     Register Reg = MO.getReg();
 
-    // Folding can rebuild a virtual register def without its dead flag.
-    // Match the subregister too, since other lanes may still be live.
+    // A dead full-register def may fold into several subregister defs.
+    // For a dead subregister def, other lanes may still be live.
     if (Reg.isVirtual() && MO.isDead()) {
+      unsigned SubReg = MO.getSubReg();
       for (MachineOperand &Def : FoldMI->all_defs())
-        if (Def.isIdenticalTo(MO))
+        if (Def.getReg() == Reg && (!SubReg || Def.getSubReg() == SubReg))
           Def.setIsDead();
     }
 
