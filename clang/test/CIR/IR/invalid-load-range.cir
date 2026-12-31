@@ -1,0 +1,51 @@
+// RUN: cir-opt %s --split-input-file -verify-diagnostics
+
+!s32i = !cir.int<s, 32>
+
+cir.func @bool_width_mismatch(%arg0: !cir.ptr<!cir.bool>) {
+  // expected-error @below {{'range' width 1 does not match the in-memory width 8 of '!cir.bool'}}
+  %0 = cir.load range<i1, 0, 1> %arg0 : !cir.ptr<!cir.bool>, !cir.bool
+  cir.return
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+
+cir.func @int_width_mismatch(%arg0: !cir.ptr<!s32i>) {
+  // expected-error @below {{'range' width 8 does not match the in-memory width 32 of '!cir.int<s, 32>'}}
+  %0 = cir.load range<i8, 0, 2> %arg0 : !cir.ptr<!s32i>, !s32i
+  cir.return
+}
+
+// -----
+
+cir.func @non_integer(%arg0: !cir.ptr<!cir.float>) {
+  // expected-error @below {{'range' requires a bool or integer result, but got '!cir.float'}}
+  %0 = cir.load range<i32, 0, 2> %arg0 : !cir.ptr<!cir.float>, !cir.float
+  cir.return
+}
+
+// -----
+
+cir.func @empty_range(%arg0: !cir.ptr<!cir.bool>) {
+  // expected-error @below {{constant_range must be neither empty nor full}}
+  %0 = cir.load range<i8, 1, 1> %arg0 : !cir.ptr<!cir.bool>, !cir.bool
+  cir.return
+}
+
+// -----
+
+cir.func @zero_width(%arg0: !cir.ptr<!cir.bool>) {
+  // expected-error @below {{constant_range width must be nonzero}}
+  %0 = cir.load range<i0, 0, 0> %arg0 : !cir.ptr<!cir.bool>, !cir.bool
+  cir.return
+}
+
+// -----
+
+cir.func @not_an_integer_width(%arg0: !cir.ptr<!cir.bool>) {
+  // expected-error @below {{invalid kind of type specified}}
+  %0 = cir.load range<f32, 0, 2> %arg0 : !cir.ptr<!cir.bool>, !cir.bool
+  cir.return
+}

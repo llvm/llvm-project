@@ -33,7 +33,9 @@ module attributes {
   test.nullptr = #cir.ptr<null> : !cir.ptr<!u8i>,
   test.ptr = #cir.ptr<32 : i64> : !cir.ptr<!u8i>,
   test.catchall = #cir.all,
-  test.unwind = #cir.unwind
+  test.unwind = #cir.unwind,
+  test.range8 = #cir.constant_range<i8, 0, 2>,
+  test.range32 = #cir.constant_range<i32, -4, 3>
 } {
 }
 
@@ -59,3 +61,5 @@ module attributes {
 // CHECK-DAG: test.ptr = #cir.ptr<32 : i64> : !cir.ptr<!u8i>
 // CHECK-DAG: test.catchall = #cir.all
 // CHECK-DAG: test.unwind = #cir.unwind
+// CHECK-DAG: test.range8 = #cir.constant_range<i8, 0, 2>
+// CHECK-DAG: test.range32 = #cir.constant_range<i32, -4, 3>

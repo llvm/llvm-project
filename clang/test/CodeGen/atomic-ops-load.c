@@ -1,4 +1,5 @@
 // RUN: %clang_cc1 -triple riscv64 -O1 -emit-llvm %s -o - | FileCheck %s
+// RUN: %if cir-enabled %{ %clang_cc1 -triple riscv64 -O1 -fclangir -emit-llvm %s -o - | FileCheck %s %}
 #include <stdbool.h>
 
 extern bool t1;

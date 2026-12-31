@@ -1,0 +1,30 @@
+// RUN: cir-opt %s -cir-to-llvm -o - | FileCheck %s
+
+!s32i = !cir.int<s, 32>
+
+module {
+  // The range applies to the i8 load, ahead of the trunc to i1.
+  // CHECK-LABEL: llvm.func @bool_load
+  // CHECK:         %[[LD:.*]] = llvm.load %{{.*}} noundef range<i8, 0, 2> <alignment = 1> : !llvm.ptr -> i8
+  // CHECK:         llvm.trunc %[[LD]] : i8 to i1
+  cir.func @bool_load(%arg0: !cir.ptr<!cir.bool>) -> !cir.bool {
+    %0 = cir.load noundef align(1) range<i8, 0, 2> %arg0 : !cir.ptr<!cir.bool>, !cir.bool
+    cir.return %0 : !cir.bool
+  }
+
+  // CHECK-LABEL: llvm.func @enum_load
+  // CHECK:         llvm.load volatile %{{.*}} noundef range<i32, -4, 4> <alignment = 4> : !llvm.ptr -> i32
+  cir.func @enum_load(%arg0: !cir.ptr<!s32i>) -> !s32i {
+    %0 = cir.load volatile noundef align(4) range<i32, -4, 4> %arg0 : !cir.ptr<!s32i>, !s32i
+    cir.return %0 : !s32i
+  }
+
+  // CHECK-LABEL: llvm.func @plain_load
+  // CHECK-NOT:     noundef
+  // CHECK-NOT:     range
+  // CHECK:         llvm.return
+  cir.func @plain_load(%arg0: !cir.ptr<!s32i>) -> !s32i {
+    %0 = cir.load align(4) %arg0 : !cir.ptr<!s32i>, !s32i
+    cir.return %0 : !s32i
+  }
+}

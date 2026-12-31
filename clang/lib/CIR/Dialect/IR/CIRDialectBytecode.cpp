@@ -40,6 +40,15 @@ static LogicalResult readAPIntWithKnownWidth(DialectBytecodeReader &reader,
   return success(succeeded(val));
 }
 
+static LogicalResult readAPIntOfWidth(DialectBytecodeReader &reader,
+                                      uint32_t bitWidth,
+                                      FailureOr<APInt> &val) {
+  if (bitWidth == 0)
+    return reader.emitError() << "expected a nonzero APInt width";
+  val = reader.readAPIntWithKnownWidth(bitWidth);
+  return success(succeeded(val));
+}
+
 static LogicalResult
 readAPFloatWithKnownSemantics(DialectBytecodeReader &reader, Type type,
                               FailureOr<APFloat> &val) {

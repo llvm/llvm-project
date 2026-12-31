@@ -500,6 +500,12 @@ def CheckedUint16 :
   WithPrinter<"$_writer.writeVarInt($_getter)",
   WithType<"uint16_t">>>;
 
+class APIntOfWidth<string width> :
+  WithParser <"succeeded(readAPIntOfWidth($_reader, " # width # ", $_var))",
+  WithBuilder<"$_args",
+  WithPrinter<"$_writer.writeAPIntWithKnownWidth($_getter)",
+  WithType   <"FailureOr<APInt>">>>>;
+
 def CheckedUint32 :
   WithParser<"succeeded(readCheckedInt($_reader, $_var))",
   WithPrinter<"$_writer.writeVarInt($_getter)",
@@ -755,6 +761,16 @@ def VScaleRangeAttr : CheckedDialectAttribute<(attr
   CheckedUint32:$max
 )>;
 
+// The width is stored once; both bounds are read back at that width.
+def ConstantRangeAttr : CheckedDialectAttribute<(attr
+  CheckedUint32:$bitWidth,
+  APIntOfWidth<"bitWidth">:$lower,
+  APIntOfWidth<"bitWidth">:$upper
+)> {
+  let cBuilder = "$_resultType::getChecked(" #
+                 "[&]() { return reader.emitError(); }, context, *lower, *upper)";
+}
+
 def TargetAddressSpaceAttr : DialectAttribute<(attr
   CheckedUnsigned:$value
 )>;
@@ -882,6 +898,7 @@ def CIRDialectAttributes : DialectAttributes<"CIR"> {
     CodeModelAttr,
     VCallVisibilityAttr,
     LabelAttr,
+    ConstantRangeAttr,
     // APPEND ONLY. An entry's position in this list *is* its kind
     // discriminator on disk, so inserting one renumbers every entry after
     // it. No dialect version is recorded yet, so this is a same-revision
