@@ -4,23 +4,30 @@
 ; RUN: llc -mtriple=x86_64 -mattr=+bmi2,+pclmul,+slow-pdep < %s | FileCheck %s --check-prefixes=SWAR,BMI2
 ; RUN: llc -mtriple=x86_64 -mattr=+bmi2,+pclmul < %s | FileCheck %s --check-prefixes=BMI2,FAST
 
-; FIXME: Lower scalar PDEP with alternating masks to CLMUL when available.
 define i8 @pdep_even_i8(i8 %x) {
-; NOBMI2-LABEL: pdep_even_i8:
-; NOBMI2:       # %bb.0:
-; NOBMI2-NEXT:    # kill: def $edi killed $edi def $rdi
-; NOBMI2-NEXT:    leal (,%rdi,4), %eax
-; NOBMI2-NEXT:    movl %edi, %ecx
-; NOBMI2-NEXT:    andb $-49, %cl
-; NOBMI2-NEXT:    andb $48, %al
-; NOBMI2-NEXT:    orb %cl, %al
-; NOBMI2-NEXT:    movl %eax, %ecx
-; NOBMI2-NEXT:    andb $17, %cl
-; NOBMI2-NEXT:    addb %al, %al
-; NOBMI2-NEXT:    andb $68, %al
-; NOBMI2-NEXT:    orb %cl, %al
-; NOBMI2-NEXT:    # kill: def $al killed $al killed $eax
-; NOBMI2-NEXT:    retq
+; BASE-LABEL: pdep_even_i8:
+; BASE:       # %bb.0:
+; BASE-NEXT:    # kill: def $edi killed $edi def $rdi
+; BASE-NEXT:    leal (,%rdi,4), %eax
+; BASE-NEXT:    movl %edi, %ecx
+; BASE-NEXT:    andb $-49, %cl
+; BASE-NEXT:    andb $48, %al
+; BASE-NEXT:    orb %cl, %al
+; BASE-NEXT:    movl %eax, %ecx
+; BASE-NEXT:    andb $17, %cl
+; BASE-NEXT:    addb %al, %al
+; BASE-NEXT:    andb $68, %al
+; BASE-NEXT:    orb %cl, %al
+; BASE-NEXT:    # kill: def $al killed $al killed $eax
+; BASE-NEXT:    retq
+;
+; PCLMUL-LABEL: pdep_even_i8:
+; PCLMUL:       # %bb.0:
+; PCLMUL-NEXT:    movd %edi, %xmm0
+; PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm0
+; PCLMUL-NEXT:    movq %xmm0, %rax
+; PCLMUL-NEXT:    # kill: def $al killed $al killed $rax
+; PCLMUL-NEXT:    retq
 ;
 ; BMI2-LABEL: pdep_even_i8:
 ; BMI2:       # %bb.0:
@@ -33,25 +40,34 @@ define i8 @pdep_even_i8(i8 %x) {
 }
 
 define i8 @pdep_odd_i8(i8 %x) {
-; NOBMI2-LABEL: pdep_odd_i8:
-; NOBMI2:       # %bb.0:
-; NOBMI2-NEXT:    # kill: def $edi killed $edi def $rdi
-; NOBMI2-NEXT:    movl %edi, %ecx
-; NOBMI2-NEXT:    leal (,%rdi,4), %eax
-; NOBMI2-NEXT:    movl %edi, %edx
-; NOBMI2-NEXT:    andb $103, %dl
-; NOBMI2-NEXT:    shlb $4, %cl
-; NOBMI2-NEXT:    andb $-128, %cl
-; NOBMI2-NEXT:    orb %dl, %cl
-; NOBMI2-NEXT:    andb $24, %al
-; NOBMI2-NEXT:    orb %cl, %al
-; NOBMI2-NEXT:    movl %eax, %ecx
-; NOBMI2-NEXT:    andb $-120, %cl
-; NOBMI2-NEXT:    addb %al, %al
-; NOBMI2-NEXT:    andb $34, %al
-; NOBMI2-NEXT:    orb %cl, %al
-; NOBMI2-NEXT:    # kill: def $al killed $al killed $eax
-; NOBMI2-NEXT:    retq
+; BASE-LABEL: pdep_odd_i8:
+; BASE:       # %bb.0:
+; BASE-NEXT:    # kill: def $edi killed $edi def $rdi
+; BASE-NEXT:    movl %edi, %ecx
+; BASE-NEXT:    leal (,%rdi,4), %eax
+; BASE-NEXT:    movl %edi, %edx
+; BASE-NEXT:    andb $103, %dl
+; BASE-NEXT:    shlb $4, %cl
+; BASE-NEXT:    andb $-128, %cl
+; BASE-NEXT:    orb %dl, %cl
+; BASE-NEXT:    andb $24, %al
+; BASE-NEXT:    orb %cl, %al
+; BASE-NEXT:    movl %eax, %ecx
+; BASE-NEXT:    andb $-120, %cl
+; BASE-NEXT:    addb %al, %al
+; BASE-NEXT:    andb $34, %al
+; BASE-NEXT:    orb %cl, %al
+; BASE-NEXT:    # kill: def $al killed $al killed $eax
+; BASE-NEXT:    retq
+;
+; PCLMUL-LABEL: pdep_odd_i8:
+; PCLMUL:       # %bb.0:
+; PCLMUL-NEXT:    movd %edi, %xmm0
+; PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm0
+; PCLMUL-NEXT:    movq %xmm0, %rax
+; PCLMUL-NEXT:    addb %al, %al
+; PCLMUL-NEXT:    # kill: def $al killed $al killed $rax
+; PCLMUL-NEXT:    retq
 ;
 ; BMI2-LABEL: pdep_odd_i8:
 ; BMI2:       # %bb.0:
@@ -64,24 +80,32 @@ define i8 @pdep_odd_i8(i8 %x) {
 }
 
 define i16 @pdep_even_i16(i16 %x) {
-; NOBMI2-LABEL: pdep_even_i16:
-; NOBMI2:       # %bb.0:
-; NOBMI2-NEXT:    # kill: def $edi killed $edi def $rdi
-; NOBMI2-NEXT:    movl %edi, %eax
-; NOBMI2-NEXT:    andl $61695, %eax # imm = 0xF0FF
-; NOBMI2-NEXT:    shll $4, %edi
-; NOBMI2-NEXT:    andl $3840, %edi # imm = 0xF00
-; NOBMI2-NEXT:    orl %eax, %edi
-; NOBMI2-NEXT:    movl %edi, %eax
-; NOBMI2-NEXT:    andl $3084, %eax # imm = 0xC0C
-; NOBMI2-NEXT:    andl $-12337, %edi # imm = 0xCFCF
-; NOBMI2-NEXT:    leal (%rdi,%rax,4), %eax
-; NOBMI2-NEXT:    movl %eax, %ecx
-; NOBMI2-NEXT:    andl $8738, %ecx # imm = 0x2222
-; NOBMI2-NEXT:    andl $4369, %eax # imm = 0x1111
-; NOBMI2-NEXT:    leal (%rax,%rcx,2), %eax
-; NOBMI2-NEXT:    # kill: def $ax killed $ax killed $eax
-; NOBMI2-NEXT:    retq
+; BASE-LABEL: pdep_even_i16:
+; BASE:       # %bb.0:
+; BASE-NEXT:    # kill: def $edi killed $edi def $rdi
+; BASE-NEXT:    movl %edi, %eax
+; BASE-NEXT:    andl $61695, %eax # imm = 0xF0FF
+; BASE-NEXT:    shll $4, %edi
+; BASE-NEXT:    andl $3840, %edi # imm = 0xF00
+; BASE-NEXT:    orl %eax, %edi
+; BASE-NEXT:    movl %edi, %eax
+; BASE-NEXT:    andl $3084, %eax # imm = 0xC0C
+; BASE-NEXT:    andl $-12337, %edi # imm = 0xCFCF
+; BASE-NEXT:    leal (%rdi,%rax,4), %eax
+; BASE-NEXT:    movl %eax, %ecx
+; BASE-NEXT:    andl $8738, %ecx # imm = 0x2222
+; BASE-NEXT:    andl $4369, %eax # imm = 0x1111
+; BASE-NEXT:    leal (%rax,%rcx,2), %eax
+; BASE-NEXT:    # kill: def $ax killed $ax killed $eax
+; BASE-NEXT:    retq
+;
+; PCLMUL-LABEL: pdep_even_i16:
+; PCLMUL:       # %bb.0:
+; PCLMUL-NEXT:    movd %edi, %xmm0
+; PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm0
+; PCLMUL-NEXT:    movq %xmm0, %rax
+; PCLMUL-NEXT:    # kill: def $ax killed $ax killed $rax
+; PCLMUL-NEXT:    retq
 ;
 ; BMI2-LABEL: pdep_even_i16:
 ; BMI2:       # %bb.0:
@@ -94,28 +118,37 @@ define i16 @pdep_even_i16(i16 %x) {
 }
 
 define i16 @pdep_odd_i16(i16 %x) {
-; NOBMI2-LABEL: pdep_odd_i16:
-; NOBMI2:       # %bb.0:
-; NOBMI2-NEXT:    # kill: def $edi killed $edi def $rdi
-; NOBMI2-NEXT:    movl %edi, %eax
-; NOBMI2-NEXT:    andl $30847, %eax # imm = 0x787F
-; NOBMI2-NEXT:    movl %edi, %ecx
-; NOBMI2-NEXT:    andl $-128, %ecx
-; NOBMI2-NEXT:    shll $8, %ecx
-; NOBMI2-NEXT:    orl %eax, %ecx
-; NOBMI2-NEXT:    andl $120, %edi
-; NOBMI2-NEXT:    shll $4, %edi
-; NOBMI2-NEXT:    orl %ecx, %edi
-; NOBMI2-NEXT:    movl %edi, %eax
-; NOBMI2-NEXT:    andl $1542, %eax # imm = 0x606
-; NOBMI2-NEXT:    andl $-6169, %edi # imm = 0xE7E7
-; NOBMI2-NEXT:    leal (%rdi,%rax,4), %eax
-; NOBMI2-NEXT:    movl %eax, %ecx
-; NOBMI2-NEXT:    andl $4369, %ecx # imm = 0x1111
-; NOBMI2-NEXT:    andl $34952, %eax # imm = 0x8888
-; NOBMI2-NEXT:    leal (%rax,%rcx,2), %eax
-; NOBMI2-NEXT:    # kill: def $ax killed $ax killed $eax
-; NOBMI2-NEXT:    retq
+; BASE-LABEL: pdep_odd_i16:
+; BASE:       # %bb.0:
+; BASE-NEXT:    # kill: def $edi killed $edi def $rdi
+; BASE-NEXT:    movl %edi, %eax
+; BASE-NEXT:    andl $30847, %eax # imm = 0x787F
+; BASE-NEXT:    movl %edi, %ecx
+; BASE-NEXT:    andl $-128, %ecx
+; BASE-NEXT:    shll $8, %ecx
+; BASE-NEXT:    orl %eax, %ecx
+; BASE-NEXT:    andl $120, %edi
+; BASE-NEXT:    shll $4, %edi
+; BASE-NEXT:    orl %ecx, %edi
+; BASE-NEXT:    movl %edi, %eax
+; BASE-NEXT:    andl $1542, %eax # imm = 0x606
+; BASE-NEXT:    andl $-6169, %edi # imm = 0xE7E7
+; BASE-NEXT:    leal (%rdi,%rax,4), %eax
+; BASE-NEXT:    movl %eax, %ecx
+; BASE-NEXT:    andl $4369, %ecx # imm = 0x1111
+; BASE-NEXT:    andl $34952, %eax # imm = 0x8888
+; BASE-NEXT:    leal (%rax,%rcx,2), %eax
+; BASE-NEXT:    # kill: def $ax killed $ax killed $eax
+; BASE-NEXT:    retq
+;
+; PCLMUL-LABEL: pdep_odd_i16:
+; PCLMUL:       # %bb.0:
+; PCLMUL-NEXT:    movd %edi, %xmm0
+; PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm0
+; PCLMUL-NEXT:    movq %xmm0, %rax
+; PCLMUL-NEXT:    addl %eax, %eax
+; PCLMUL-NEXT:    # kill: def $ax killed $ax killed $rax
+; PCLMUL-NEXT:    retq
 ;
 ; BMI2-LABEL: pdep_odd_i16:
 ; BMI2:       # %bb.0:
@@ -128,28 +161,36 @@ define i16 @pdep_odd_i16(i16 %x) {
 }
 
 define i32 @pdep_even_i32(i32 %x) {
-; NOBMI2-LABEL: pdep_even_i32:
-; NOBMI2:       # %bb.0:
-; NOBMI2-NEXT:    # kill: def $edi killed $edi def $rdi
-; NOBMI2-NEXT:    movl %edi, %eax
-; NOBMI2-NEXT:    andl $-16711681, %eax # imm = 0xFF00FFFF
-; NOBMI2-NEXT:    shll $8, %edi
-; NOBMI2-NEXT:    andl $16711680, %edi # imm = 0xFF0000
-; NOBMI2-NEXT:    orl %eax, %edi
-; NOBMI2-NEXT:    movl %edi, %eax
-; NOBMI2-NEXT:    andl $-251662081, %eax # imm = 0xF0FFF0FF
-; NOBMI2-NEXT:    shll $4, %edi
-; NOBMI2-NEXT:    andl $251662080, %edi # imm = 0xF000F00
-; NOBMI2-NEXT:    orl %eax, %edi
-; NOBMI2-NEXT:    movl %edi, %eax
-; NOBMI2-NEXT:    andl $202116108, %eax # imm = 0xC0C0C0C
-; NOBMI2-NEXT:    andl $-808464433, %edi # imm = 0xCFCFCFCF
-; NOBMI2-NEXT:    leal (%rdi,%rax,4), %eax
-; NOBMI2-NEXT:    movl %eax, %ecx
-; NOBMI2-NEXT:    andl $572662306, %ecx # imm = 0x22222222
-; NOBMI2-NEXT:    andl $286331153, %eax # imm = 0x11111111
-; NOBMI2-NEXT:    leal (%rax,%rcx,2), %eax
-; NOBMI2-NEXT:    retq
+; BASE-LABEL: pdep_even_i32:
+; BASE:       # %bb.0:
+; BASE-NEXT:    # kill: def $edi killed $edi def $rdi
+; BASE-NEXT:    movl %edi, %eax
+; BASE-NEXT:    andl $-16711681, %eax # imm = 0xFF00FFFF
+; BASE-NEXT:    shll $8, %edi
+; BASE-NEXT:    andl $16711680, %edi # imm = 0xFF0000
+; BASE-NEXT:    orl %eax, %edi
+; BASE-NEXT:    movl %edi, %eax
+; BASE-NEXT:    andl $-251662081, %eax # imm = 0xF0FFF0FF
+; BASE-NEXT:    shll $4, %edi
+; BASE-NEXT:    andl $251662080, %edi # imm = 0xF000F00
+; BASE-NEXT:    orl %eax, %edi
+; BASE-NEXT:    movl %edi, %eax
+; BASE-NEXT:    andl $202116108, %eax # imm = 0xC0C0C0C
+; BASE-NEXT:    andl $-808464433, %edi # imm = 0xCFCFCFCF
+; BASE-NEXT:    leal (%rdi,%rax,4), %eax
+; BASE-NEXT:    movl %eax, %ecx
+; BASE-NEXT:    andl $572662306, %ecx # imm = 0x22222222
+; BASE-NEXT:    andl $286331153, %eax # imm = 0x11111111
+; BASE-NEXT:    leal (%rax,%rcx,2), %eax
+; BASE-NEXT:    retq
+;
+; PCLMUL-LABEL: pdep_even_i32:
+; PCLMUL:       # %bb.0:
+; PCLMUL-NEXT:    movd %edi, %xmm0
+; PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm0
+; PCLMUL-NEXT:    movq %xmm0, %rax
+; PCLMUL-NEXT:    # kill: def $eax killed $eax killed $rax
+; PCLMUL-NEXT:    retq
 ;
 ; BMI2-LABEL: pdep_even_i32:
 ; BMI2:       # %bb.0:
@@ -161,32 +202,41 @@ define i32 @pdep_even_i32(i32 %x) {
 }
 
 define i32 @pdep_odd_i32(i32 %x) {
-; NOBMI2-LABEL: pdep_odd_i32:
-; NOBMI2:       # %bb.0:
-; NOBMI2-NEXT:    # kill: def $edi killed $edi def $rdi
-; NOBMI2-NEXT:    movl %edi, %eax
-; NOBMI2-NEXT:    andl $2139127807, %eax # imm = 0x7F807FFF
-; NOBMI2-NEXT:    movl %edi, %ecx
-; NOBMI2-NEXT:    shll $16, %ecx
-; NOBMI2-NEXT:    andl $-2147483648, %ecx # imm = 0x80000000
-; NOBMI2-NEXT:    orl %eax, %ecx
-; NOBMI2-NEXT:    shll $8, %edi
-; NOBMI2-NEXT:    andl $8355840, %edi # imm = 0x7F8000
-; NOBMI2-NEXT:    orl %ecx, %edi
-; NOBMI2-NEXT:    movl %edi, %eax
-; NOBMI2-NEXT:    andl $-125831041, %eax # imm = 0xF87FF87F
-; NOBMI2-NEXT:    shll $4, %edi
-; NOBMI2-NEXT:    andl $125831040, %edi # imm = 0x7800780
-; NOBMI2-NEXT:    orl %eax, %edi
-; NOBMI2-NEXT:    movl %edi, %eax
-; NOBMI2-NEXT:    andl $101058054, %eax # imm = 0x6060606
-; NOBMI2-NEXT:    andl $-404232217, %edi # imm = 0xE7E7E7E7
-; NOBMI2-NEXT:    leal (%rdi,%rax,4), %eax
-; NOBMI2-NEXT:    movl %eax, %ecx
-; NOBMI2-NEXT:    andl $286331153, %ecx # imm = 0x11111111
-; NOBMI2-NEXT:    andl $-2004318072, %eax # imm = 0x88888888
-; NOBMI2-NEXT:    leal (%rax,%rcx,2), %eax
-; NOBMI2-NEXT:    retq
+; BASE-LABEL: pdep_odd_i32:
+; BASE:       # %bb.0:
+; BASE-NEXT:    # kill: def $edi killed $edi def $rdi
+; BASE-NEXT:    movl %edi, %eax
+; BASE-NEXT:    andl $2139127807, %eax # imm = 0x7F807FFF
+; BASE-NEXT:    movl %edi, %ecx
+; BASE-NEXT:    shll $16, %ecx
+; BASE-NEXT:    andl $-2147483648, %ecx # imm = 0x80000000
+; BASE-NEXT:    orl %eax, %ecx
+; BASE-NEXT:    shll $8, %edi
+; BASE-NEXT:    andl $8355840, %edi # imm = 0x7F8000
+; BASE-NEXT:    orl %ecx, %edi
+; BASE-NEXT:    movl %edi, %eax
+; BASE-NEXT:    andl $-125831041, %eax # imm = 0xF87FF87F
+; BASE-NEXT:    shll $4, %edi
+; BASE-NEXT:    andl $125831040, %edi # imm = 0x7800780
+; BASE-NEXT:    orl %eax, %edi
+; BASE-NEXT:    movl %edi, %eax
+; BASE-NEXT:    andl $101058054, %eax # imm = 0x6060606
+; BASE-NEXT:    andl $-404232217, %edi # imm = 0xE7E7E7E7
+; BASE-NEXT:    leal (%rdi,%rax,4), %eax
+; BASE-NEXT:    movl %eax, %ecx
+; BASE-NEXT:    andl $286331153, %ecx # imm = 0x11111111
+; BASE-NEXT:    andl $-2004318072, %eax # imm = 0x88888888
+; BASE-NEXT:    leal (%rax,%rcx,2), %eax
+; BASE-NEXT:    retq
+;
+; PCLMUL-LABEL: pdep_odd_i32:
+; PCLMUL:       # %bb.0:
+; PCLMUL-NEXT:    movd %edi, %xmm0
+; PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm0
+; PCLMUL-NEXT:    movq %xmm0, %rax
+; PCLMUL-NEXT:    addl %eax, %eax
+; PCLMUL-NEXT:    # kill: def $eax killed $eax killed $rax
+; PCLMUL-NEXT:    retq
 ;
 ; BMI2-LABEL: pdep_odd_i32:
 ; BMI2:       # %bb.0:
@@ -198,36 +248,43 @@ define i32 @pdep_odd_i32(i32 %x) {
 }
 
 define i64 @pdep_even_i64(i64 %x) {
-; NOBMI2-LABEL: pdep_even_i64:
-; NOBMI2:       # %bb.0:
-; NOBMI2-NEXT:    movabsq $-281470681743361, %rax # imm = 0xFFFF0000FFFFFFFF
-; NOBMI2-NEXT:    andq %rdi, %rax
-; NOBMI2-NEXT:    andl $-65536, %edi # imm = 0xFFFF0000
-; NOBMI2-NEXT:    shlq $16, %rdi
-; NOBMI2-NEXT:    orq %rax, %rdi
-; NOBMI2-NEXT:    movabsq $-71776119077928961, %rax # imm = 0xFF00FFFFFF00FFFF
-; NOBMI2-NEXT:    andq %rdi, %rax
-; NOBMI2-NEXT:    shlq $8, %rdi
-; NOBMI2-NEXT:    movabsq $71776119077928960, %rcx # imm = 0xFF000000FF0000
-; NOBMI2-NEXT:    andq %rdi, %rcx
-; NOBMI2-NEXT:    orq %rax, %rcx
-; NOBMI2-NEXT:    movabsq $-1080880403494997761, %rax # imm = 0xF0FFF0FFF0FFF0FF
-; NOBMI2-NEXT:    andq %rcx, %rax
-; NOBMI2-NEXT:    shlq $4, %rcx
-; NOBMI2-NEXT:    movabsq $1080880403494997760, %rdx # imm = 0xF000F000F000F00
-; NOBMI2-NEXT:    andq %rcx, %rdx
-; NOBMI2-NEXT:    orq %rax, %rdx
-; NOBMI2-NEXT:    movabsq $868082074056920076, %rax # imm = 0xC0C0C0C0C0C0C0C
-; NOBMI2-NEXT:    andq %rdx, %rax
-; NOBMI2-NEXT:    movabsq $-3472328296227680305, %rcx # imm = 0xCFCFCFCFCFCFCFCF
-; NOBMI2-NEXT:    andq %rdx, %rcx
-; NOBMI2-NEXT:    leaq (%rcx,%rax,4), %rax
-; NOBMI2-NEXT:    movabsq $2459565876494606882, %rcx # imm = 0x2222222222222222
-; NOBMI2-NEXT:    andq %rax, %rcx
-; NOBMI2-NEXT:    movabsq $1229782938247303441, %rdx # imm = 0x1111111111111111
-; NOBMI2-NEXT:    andq %rax, %rdx
-; NOBMI2-NEXT:    leaq (%rdx,%rcx,2), %rax
-; NOBMI2-NEXT:    retq
+; BASE-LABEL: pdep_even_i64:
+; BASE:       # %bb.0:
+; BASE-NEXT:    movabsq $-281470681743361, %rax # imm = 0xFFFF0000FFFFFFFF
+; BASE-NEXT:    andq %rdi, %rax
+; BASE-NEXT:    andl $-65536, %edi # imm = 0xFFFF0000
+; BASE-NEXT:    shlq $16, %rdi
+; BASE-NEXT:    orq %rax, %rdi
+; BASE-NEXT:    movabsq $-71776119077928961, %rax # imm = 0xFF00FFFFFF00FFFF
+; BASE-NEXT:    andq %rdi, %rax
+; BASE-NEXT:    shlq $8, %rdi
+; BASE-NEXT:    movabsq $71776119077928960, %rcx # imm = 0xFF000000FF0000
+; BASE-NEXT:    andq %rdi, %rcx
+; BASE-NEXT:    orq %rax, %rcx
+; BASE-NEXT:    movabsq $-1080880403494997761, %rax # imm = 0xF0FFF0FFF0FFF0FF
+; BASE-NEXT:    andq %rcx, %rax
+; BASE-NEXT:    shlq $4, %rcx
+; BASE-NEXT:    movabsq $1080880403494997760, %rdx # imm = 0xF000F000F000F00
+; BASE-NEXT:    andq %rcx, %rdx
+; BASE-NEXT:    orq %rax, %rdx
+; BASE-NEXT:    movabsq $868082074056920076, %rax # imm = 0xC0C0C0C0C0C0C0C
+; BASE-NEXT:    andq %rdx, %rax
+; BASE-NEXT:    movabsq $-3472328296227680305, %rcx # imm = 0xCFCFCFCFCFCFCFCF
+; BASE-NEXT:    andq %rdx, %rcx
+; BASE-NEXT:    leaq (%rcx,%rax,4), %rax
+; BASE-NEXT:    movabsq $2459565876494606882, %rcx # imm = 0x2222222222222222
+; BASE-NEXT:    andq %rax, %rcx
+; BASE-NEXT:    movabsq $1229782938247303441, %rdx # imm = 0x1111111111111111
+; BASE-NEXT:    andq %rax, %rdx
+; BASE-NEXT:    leaq (%rdx,%rcx,2), %rax
+; BASE-NEXT:    retq
+;
+; PCLMUL-LABEL: pdep_even_i64:
+; PCLMUL:       # %bb.0:
+; PCLMUL-NEXT:    movq %rdi, %xmm0
+; PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm0
+; PCLMUL-NEXT:    movq %xmm0, %rax
+; PCLMUL-NEXT:    retq
 ;
 ; BMI2-LABEL: pdep_even_i64:
 ; BMI2:       # %bb.0:
@@ -239,40 +296,48 @@ define i64 @pdep_even_i64(i64 %x) {
 }
 
 define i64 @pdep_odd_i64(i64 %x) {
-; NOBMI2-LABEL: pdep_odd_i64:
-; NOBMI2:       # %bb.0:
-; NOBMI2-NEXT:    movabsq $9223231301513904127, %rax # imm = 0x7FFF80007FFFFFFF
-; NOBMI2-NEXT:    andq %rdi, %rax
-; NOBMI2-NEXT:    movl %edi, %ecx
-; NOBMI2-NEXT:    andl $-2147483648, %ecx # imm = 0x80000000
-; NOBMI2-NEXT:    shlq $32, %rcx
-; NOBMI2-NEXT:    orq %rax, %rcx
-; NOBMI2-NEXT:    andl $2147450880, %edi # imm = 0x7FFF8000
-; NOBMI2-NEXT:    shlq $16, %rdi
-; NOBMI2-NEXT:    orq %rcx, %rdi
-; NOBMI2-NEXT:    movabsq $-35888059538964481, %rax # imm = 0xFF807FFFFF807FFF
-; NOBMI2-NEXT:    andq %rdi, %rax
-; NOBMI2-NEXT:    shlq $8, %rdi
-; NOBMI2-NEXT:    movabsq $35888059538964480, %rcx # imm = 0x7F8000007F8000
-; NOBMI2-NEXT:    andq %rdi, %rcx
-; NOBMI2-NEXT:    orq %rax, %rcx
-; NOBMI2-NEXT:    movabsq $-540440201747498881, %rax # imm = 0xF87FF87FF87FF87F
-; NOBMI2-NEXT:    andq %rcx, %rax
-; NOBMI2-NEXT:    shlq $4, %rcx
-; NOBMI2-NEXT:    movabsq $540440201747498880, %rdx # imm = 0x780078007800780
-; NOBMI2-NEXT:    andq %rcx, %rdx
-; NOBMI2-NEXT:    orq %rax, %rdx
-; NOBMI2-NEXT:    movabsq $434041037028460038, %rax # imm = 0x606060606060606
-; NOBMI2-NEXT:    andq %rdx, %rax
-; NOBMI2-NEXT:    movabsq $-1736164148113840153, %rcx # imm = 0xE7E7E7E7E7E7E7E7
-; NOBMI2-NEXT:    andq %rdx, %rcx
-; NOBMI2-NEXT:    leaq (%rcx,%rax,4), %rax
-; NOBMI2-NEXT:    movabsq $1229782938247303441, %rcx # imm = 0x1111111111111111
-; NOBMI2-NEXT:    andq %rax, %rcx
-; NOBMI2-NEXT:    movabsq $-8608480567731124088, %rdx # imm = 0x8888888888888888
-; NOBMI2-NEXT:    andq %rax, %rdx
-; NOBMI2-NEXT:    leaq (%rdx,%rcx,2), %rax
-; NOBMI2-NEXT:    retq
+; BASE-LABEL: pdep_odd_i64:
+; BASE:       # %bb.0:
+; BASE-NEXT:    movabsq $9223231301513904127, %rax # imm = 0x7FFF80007FFFFFFF
+; BASE-NEXT:    andq %rdi, %rax
+; BASE-NEXT:    movl %edi, %ecx
+; BASE-NEXT:    andl $-2147483648, %ecx # imm = 0x80000000
+; BASE-NEXT:    shlq $32, %rcx
+; BASE-NEXT:    orq %rax, %rcx
+; BASE-NEXT:    andl $2147450880, %edi # imm = 0x7FFF8000
+; BASE-NEXT:    shlq $16, %rdi
+; BASE-NEXT:    orq %rcx, %rdi
+; BASE-NEXT:    movabsq $-35888059538964481, %rax # imm = 0xFF807FFFFF807FFF
+; BASE-NEXT:    andq %rdi, %rax
+; BASE-NEXT:    shlq $8, %rdi
+; BASE-NEXT:    movabsq $35888059538964480, %rcx # imm = 0x7F8000007F8000
+; BASE-NEXT:    andq %rdi, %rcx
+; BASE-NEXT:    orq %rax, %rcx
+; BASE-NEXT:    movabsq $-540440201747498881, %rax # imm = 0xF87FF87FF87FF87F
+; BASE-NEXT:    andq %rcx, %rax
+; BASE-NEXT:    shlq $4, %rcx
+; BASE-NEXT:    movabsq $540440201747498880, %rdx # imm = 0x780078007800780
+; BASE-NEXT:    andq %rcx, %rdx
+; BASE-NEXT:    orq %rax, %rdx
+; BASE-NEXT:    movabsq $434041037028460038, %rax # imm = 0x606060606060606
+; BASE-NEXT:    andq %rdx, %rax
+; BASE-NEXT:    movabsq $-1736164148113840153, %rcx # imm = 0xE7E7E7E7E7E7E7E7
+; BASE-NEXT:    andq %rdx, %rcx
+; BASE-NEXT:    leaq (%rcx,%rax,4), %rax
+; BASE-NEXT:    movabsq $1229782938247303441, %rcx # imm = 0x1111111111111111
+; BASE-NEXT:    andq %rax, %rcx
+; BASE-NEXT:    movabsq $-8608480567731124088, %rdx # imm = 0x8888888888888888
+; BASE-NEXT:    andq %rax, %rdx
+; BASE-NEXT:    leaq (%rdx,%rcx,2), %rax
+; BASE-NEXT:    retq
+;
+; PCLMUL-LABEL: pdep_odd_i64:
+; PCLMUL:       # %bb.0:
+; PCLMUL-NEXT:    movq %rdi, %xmm0
+; PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm0
+; PCLMUL-NEXT:    movq %xmm0, %rax
+; PCLMUL-NEXT:    addq %rax, %rax
+; PCLMUL-NEXT:    retq
 ;
 ; BMI2-LABEL: pdep_odd_i64:
 ; BMI2:       # %bb.0:
@@ -330,28 +395,52 @@ define i64 @pdep_near_even_i64(i64 %x) {
 
 ; Lowering a scalar square must respect noimplicitfloat even with PCLMUL.
 define i32 @pdep_even_noimplicitfloat_i32(i32 %x) noimplicitfloat {
-; NOBMI2-LABEL: pdep_even_noimplicitfloat_i32:
-; NOBMI2:       # %bb.0:
-; NOBMI2-NEXT:    # kill: def $edi killed $edi def $rdi
-; NOBMI2-NEXT:    movl %edi, %eax
-; NOBMI2-NEXT:    andl $-16711681, %eax # imm = 0xFF00FFFF
-; NOBMI2-NEXT:    shll $8, %edi
-; NOBMI2-NEXT:    andl $16711680, %edi # imm = 0xFF0000
-; NOBMI2-NEXT:    orl %eax, %edi
-; NOBMI2-NEXT:    movl %edi, %eax
-; NOBMI2-NEXT:    andl $-251662081, %eax # imm = 0xF0FFF0FF
-; NOBMI2-NEXT:    shll $4, %edi
-; NOBMI2-NEXT:    andl $251662080, %edi # imm = 0xF000F00
-; NOBMI2-NEXT:    orl %eax, %edi
-; NOBMI2-NEXT:    movl %edi, %eax
-; NOBMI2-NEXT:    andl $202116108, %eax # imm = 0xC0C0C0C
-; NOBMI2-NEXT:    andl $-808464433, %edi # imm = 0xCFCFCFCF
-; NOBMI2-NEXT:    leal (%rdi,%rax,4), %eax
-; NOBMI2-NEXT:    movl %eax, %ecx
-; NOBMI2-NEXT:    andl $572662306, %ecx # imm = 0x22222222
-; NOBMI2-NEXT:    andl $286331153, %eax # imm = 0x11111111
-; NOBMI2-NEXT:    leal (%rax,%rcx,2), %eax
-; NOBMI2-NEXT:    retq
+; BASE-LABEL: pdep_even_noimplicitfloat_i32:
+; BASE:       # %bb.0:
+; BASE-NEXT:    # kill: def $edi killed $edi def $rdi
+; BASE-NEXT:    movl %edi, %eax
+; BASE-NEXT:    andl $-16711681, %eax # imm = 0xFF00FFFF
+; BASE-NEXT:    shll $8, %edi
+; BASE-NEXT:    andl $16711680, %edi # imm = 0xFF0000
+; BASE-NEXT:    orl %eax, %edi
+; BASE-NEXT:    movl %edi, %eax
+; BASE-NEXT:    andl $-251662081, %eax # imm = 0xF0FFF0FF
+; BASE-NEXT:    shll $4, %edi
+; BASE-NEXT:    andl $251662080, %edi # imm = 0xF000F00
+; BASE-NEXT:    orl %eax, %edi
+; BASE-NEXT:    movl %edi, %eax
+; BASE-NEXT:    andl $202116108, %eax # imm = 0xC0C0C0C
+; BASE-NEXT:    andl $-808464433, %edi # imm = 0xCFCFCFCF
+; BASE-NEXT:    leal (%rdi,%rax,4), %eax
+; BASE-NEXT:    movl %eax, %ecx
+; BASE-NEXT:    andl $572662306, %ecx # imm = 0x22222222
+; BASE-NEXT:    andl $286331153, %eax # imm = 0x11111111
+; BASE-NEXT:    leal (%rax,%rcx,2), %eax
+; BASE-NEXT:    retq
+;
+; PCLMUL-LABEL: pdep_even_noimplicitfloat_i32:
+; PCLMUL:       # %bb.0:
+; PCLMUL-NEXT:    movl %edi, %ecx
+; PCLMUL-NEXT:    andl $-2004318072, %ecx # imm = 0x88888888
+; PCLMUL-NEXT:    movl %edi, %eax
+; PCLMUL-NEXT:    andl $572662306, %eax # imm = 0x22222222
+; PCLMUL-NEXT:    movl %eax, %edx
+; PCLMUL-NEXT:    imull %ecx, %edx
+; PCLMUL-NEXT:    movl %edi, %esi
+; PCLMUL-NEXT:    andl $286331153, %esi # imm = 0x11111111
+; PCLMUL-NEXT:    imull %esi, %esi
+; PCLMUL-NEXT:    xorl %edx, %esi
+; PCLMUL-NEXT:    andl $1145324612, %edi # imm = 0x44444444
+; PCLMUL-NEXT:    imull %edi, %edi
+; PCLMUL-NEXT:    xorl %edi, %edx
+; PCLMUL-NEXT:    xorl %esi, %edx
+; PCLMUL-NEXT:    andl $286331153, %edx # imm = 0x11111111
+; PCLMUL-NEXT:    imull %ecx, %ecx
+; PCLMUL-NEXT:    imull %eax, %eax
+; PCLMUL-NEXT:    xorl %ecx, %eax
+; PCLMUL-NEXT:    andl $1145324612, %eax # imm = 0x44444444
+; PCLMUL-NEXT:    orl %edx, %eax
+; PCLMUL-NEXT:    retq
 ;
 ; BMI2-LABEL: pdep_even_noimplicitfloat_i32:
 ; BMI2:       # %bb.0:
@@ -364,36 +453,43 @@ define i32 @pdep_even_noimplicitfloat_i32(i32 %x) noimplicitfloat {
 
 ; Scalarizing a single-element vector exposes the alternating mask.
 define <1 x i64> @pdep_even_v1i64(<1 x i64> %x) {
-; NOBMI2-LABEL: pdep_even_v1i64:
-; NOBMI2:       # %bb.0:
-; NOBMI2-NEXT:    movabsq $-281470681743361, %rax # imm = 0xFFFF0000FFFFFFFF
-; NOBMI2-NEXT:    andq %rdi, %rax
-; NOBMI2-NEXT:    andl $-65536, %edi # imm = 0xFFFF0000
-; NOBMI2-NEXT:    shlq $16, %rdi
-; NOBMI2-NEXT:    orq %rax, %rdi
-; NOBMI2-NEXT:    movabsq $-71776119077928961, %rax # imm = 0xFF00FFFFFF00FFFF
-; NOBMI2-NEXT:    andq %rdi, %rax
-; NOBMI2-NEXT:    shlq $8, %rdi
-; NOBMI2-NEXT:    movabsq $71776119077928960, %rcx # imm = 0xFF000000FF0000
-; NOBMI2-NEXT:    andq %rdi, %rcx
-; NOBMI2-NEXT:    orq %rax, %rcx
-; NOBMI2-NEXT:    movabsq $-1080880403494997761, %rax # imm = 0xF0FFF0FFF0FFF0FF
-; NOBMI2-NEXT:    andq %rcx, %rax
-; NOBMI2-NEXT:    shlq $4, %rcx
-; NOBMI2-NEXT:    movabsq $1080880403494997760, %rdx # imm = 0xF000F000F000F00
-; NOBMI2-NEXT:    andq %rcx, %rdx
-; NOBMI2-NEXT:    orq %rax, %rdx
-; NOBMI2-NEXT:    movabsq $868082074056920076, %rax # imm = 0xC0C0C0C0C0C0C0C
-; NOBMI2-NEXT:    andq %rdx, %rax
-; NOBMI2-NEXT:    movabsq $-3472328296227680305, %rcx # imm = 0xCFCFCFCFCFCFCFCF
-; NOBMI2-NEXT:    andq %rdx, %rcx
-; NOBMI2-NEXT:    leaq (%rcx,%rax,4), %rax
-; NOBMI2-NEXT:    movabsq $2459565876494606882, %rcx # imm = 0x2222222222222222
-; NOBMI2-NEXT:    andq %rax, %rcx
-; NOBMI2-NEXT:    movabsq $1229782938247303441, %rdx # imm = 0x1111111111111111
-; NOBMI2-NEXT:    andq %rax, %rdx
-; NOBMI2-NEXT:    leaq (%rdx,%rcx,2), %rax
-; NOBMI2-NEXT:    retq
+; BASE-LABEL: pdep_even_v1i64:
+; BASE:       # %bb.0:
+; BASE-NEXT:    movabsq $-281470681743361, %rax # imm = 0xFFFF0000FFFFFFFF
+; BASE-NEXT:    andq %rdi, %rax
+; BASE-NEXT:    andl $-65536, %edi # imm = 0xFFFF0000
+; BASE-NEXT:    shlq $16, %rdi
+; BASE-NEXT:    orq %rax, %rdi
+; BASE-NEXT:    movabsq $-71776119077928961, %rax # imm = 0xFF00FFFFFF00FFFF
+; BASE-NEXT:    andq %rdi, %rax
+; BASE-NEXT:    shlq $8, %rdi
+; BASE-NEXT:    movabsq $71776119077928960, %rcx # imm = 0xFF000000FF0000
+; BASE-NEXT:    andq %rdi, %rcx
+; BASE-NEXT:    orq %rax, %rcx
+; BASE-NEXT:    movabsq $-1080880403494997761, %rax # imm = 0xF0FFF0FFF0FFF0FF
+; BASE-NEXT:    andq %rcx, %rax
+; BASE-NEXT:    shlq $4, %rcx
+; BASE-NEXT:    movabsq $1080880403494997760, %rdx # imm = 0xF000F000F000F00
+; BASE-NEXT:    andq %rcx, %rdx
+; BASE-NEXT:    orq %rax, %rdx
+; BASE-NEXT:    movabsq $868082074056920076, %rax # imm = 0xC0C0C0C0C0C0C0C
+; BASE-NEXT:    andq %rdx, %rax
+; BASE-NEXT:    movabsq $-3472328296227680305, %rcx # imm = 0xCFCFCFCFCFCFCFCF
+; BASE-NEXT:    andq %rdx, %rcx
+; BASE-NEXT:    leaq (%rcx,%rax,4), %rax
+; BASE-NEXT:    movabsq $2459565876494606882, %rcx # imm = 0x2222222222222222
+; BASE-NEXT:    andq %rax, %rcx
+; BASE-NEXT:    movabsq $1229782938247303441, %rdx # imm = 0x1111111111111111
+; BASE-NEXT:    andq %rax, %rdx
+; BASE-NEXT:    leaq (%rdx,%rcx,2), %rax
+; BASE-NEXT:    retq
+;
+; PCLMUL-LABEL: pdep_even_v1i64:
+; PCLMUL:       # %bb.0:
+; PCLMUL-NEXT:    movq %rdi, %xmm0
+; PCLMUL-NEXT:    pclmulqdq $0, %xmm0, %xmm0
+; PCLMUL-NEXT:    movq %xmm0, %rax
+; PCLMUL-NEXT:    retq
 ;
 ; BMI2-LABEL: pdep_even_v1i64:
 ; BMI2:       # %bb.0:
@@ -675,6 +771,3 @@ define <4 x i32> @pdep_odd_v4i32(<4 x i32> %x) {
   %r = call <4 x i32> @llvm.pdep.v4i32(<4 x i32> %x, <4 x i32> splat (i32 -1431655766))
   ret <4 x i32> %r
 }
-;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
-; BASE: {{.*}}
-; PCLMUL: {{.*}}

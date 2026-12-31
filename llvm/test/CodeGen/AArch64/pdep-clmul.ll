@@ -3,18 +3,24 @@
 ; RUN: llc -mtriple=aarch64 -mattr=+aes < %s | FileCheck %s --check-prefixes=CHECK,AES
 ; RUN: llc -mtriple=aarch64 -mattr=+aes,+sve2-bitperm < %s | FileCheck %s --check-prefix=BITPERM
 
-; FIXME: Lower scalar PDEP with alternating masks to CLMUL when available.
 define i8 @pdep_even_i8(i8 %x) {
-; CHECK-LABEL: pdep_even_i8:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    lsr w8, w0, #2
-; CHECK-NEXT:    mov w9, #17 // =0x11
-; CHECK-NEXT:    bfi w0, w8, #4, #2
-; CHECK-NEXT:    mov w8, #68 // =0x44
-; CHECK-NEXT:    and w8, w8, w0, lsl #1
-; CHECK-NEXT:    and w9, w0, w9
-; CHECK-NEXT:    orr w0, w9, w8
-; CHECK-NEXT:    ret
+; BASE-LABEL: pdep_even_i8:
+; BASE:       // %bb.0:
+; BASE-NEXT:    lsr w8, w0, #2
+; BASE-NEXT:    mov w9, #17 // =0x11
+; BASE-NEXT:    bfi w0, w8, #4, #2
+; BASE-NEXT:    mov w8, #68 // =0x44
+; BASE-NEXT:    and w8, w8, w0, lsl #1
+; BASE-NEXT:    and w9, w0, w9
+; BASE-NEXT:    orr w0, w9, w8
+; BASE-NEXT:    ret
+;
+; AES-LABEL: pdep_even_i8:
+; AES:       // %bb.0:
+; AES-NEXT:    fmov s0, w0
+; AES-NEXT:    pmul v0.8b, v0.8b, v0.8b
+; AES-NEXT:    fmov w0, s0
+; AES-NEXT:    ret
 ;
 ; BITPERM-LABEL: pdep_even_i8:
 ; BITPERM:       // %bb.0:
@@ -29,20 +35,28 @@ define i8 @pdep_even_i8(i8 %x) {
 }
 
 define i8 @pdep_odd_i8(i8 %x) {
-; CHECK-LABEL: pdep_odd_i8:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov w8, #103 // =0x67
-; CHECK-NEXT:    lsr w9, w0, #3
-; CHECK-NEXT:    lsr w10, w0, #1
-; CHECK-NEXT:    and w8, w0, w8
-; CHECK-NEXT:    bfi w8, w9, #7, #25
-; CHECK-NEXT:    mov w9, #34 // =0x22
-; CHECK-NEXT:    bfi w8, w10, #3, #2
-; CHECK-NEXT:    mov w10, #-120 // =0xffffff88
-; CHECK-NEXT:    and w9, w9, w8, lsl #1
-; CHECK-NEXT:    and w8, w8, w10
-; CHECK-NEXT:    orr w0, w8, w9
-; CHECK-NEXT:    ret
+; BASE-LABEL: pdep_odd_i8:
+; BASE:       // %bb.0:
+; BASE-NEXT:    mov w8, #103 // =0x67
+; BASE-NEXT:    lsr w9, w0, #3
+; BASE-NEXT:    lsr w10, w0, #1
+; BASE-NEXT:    and w8, w0, w8
+; BASE-NEXT:    bfi w8, w9, #7, #25
+; BASE-NEXT:    mov w9, #34 // =0x22
+; BASE-NEXT:    bfi w8, w10, #3, #2
+; BASE-NEXT:    mov w10, #-120 // =0xffffff88
+; BASE-NEXT:    and w9, w9, w8, lsl #1
+; BASE-NEXT:    and w8, w8, w10
+; BASE-NEXT:    orr w0, w8, w9
+; BASE-NEXT:    ret
+;
+; AES-LABEL: pdep_odd_i8:
+; AES:       // %bb.0:
+; AES-NEXT:    fmov s0, w0
+; AES-NEXT:    pmul v0.8b, v0.8b, v0.8b
+; AES-NEXT:    fmov w8, s0
+; AES-NEXT:    lsl w0, w8, #1
+; AES-NEXT:    ret
 ;
 ; BITPERM-LABEL: pdep_odd_i8:
 ; BITPERM:       // %bb.0:
@@ -57,21 +71,28 @@ define i8 @pdep_odd_i8(i8 %x) {
 }
 
 define i16 @pdep_even_i16(i16 %x) {
-; CHECK-LABEL: pdep_even_i16:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    lsr w8, w0, #4
-; CHECK-NEXT:    mov w9, #-12337 // =0xffffcfcf
-; CHECK-NEXT:    mov w10, #4369 // =0x1111
-; CHECK-NEXT:    bfi w0, w8, #8, #4
-; CHECK-NEXT:    mov w8, #12336 // =0x3030
-; CHECK-NEXT:    and w8, w8, w0, lsl #2
-; CHECK-NEXT:    and w9, w0, w9
-; CHECK-NEXT:    orr w8, w9, w8
-; CHECK-NEXT:    mov w9, #17476 // =0x4444
-; CHECK-NEXT:    and w9, w9, w8, lsl #1
-; CHECK-NEXT:    and w8, w8, w10
-; CHECK-NEXT:    orr w0, w8, w9
-; CHECK-NEXT:    ret
+; BASE-LABEL: pdep_even_i16:
+; BASE:       // %bb.0:
+; BASE-NEXT:    lsr w8, w0, #4
+; BASE-NEXT:    mov w9, #-12337 // =0xffffcfcf
+; BASE-NEXT:    mov w10, #4369 // =0x1111
+; BASE-NEXT:    bfi w0, w8, #8, #4
+; BASE-NEXT:    mov w8, #12336 // =0x3030
+; BASE-NEXT:    and w8, w8, w0, lsl #2
+; BASE-NEXT:    and w9, w0, w9
+; BASE-NEXT:    orr w8, w9, w8
+; BASE-NEXT:    mov w9, #17476 // =0x4444
+; BASE-NEXT:    and w9, w9, w8, lsl #1
+; BASE-NEXT:    and w8, w8, w10
+; BASE-NEXT:    orr w0, w8, w9
+; BASE-NEXT:    ret
+;
+; AES-LABEL: pdep_even_i16:
+; AES:       // %bb.0:
+; AES-NEXT:    fmov s0, w0
+; AES-NEXT:    pmull v0.1q, v0.1d, v0.1d
+; AES-NEXT:    fmov w0, s0
+; AES-NEXT:    ret
 ;
 ; BITPERM-LABEL: pdep_even_i16:
 ; BITPERM:       // %bb.0:
@@ -86,25 +107,33 @@ define i16 @pdep_even_i16(i16 %x) {
 }
 
 define i16 @pdep_odd_i16(i16 %x) {
-; CHECK-LABEL: pdep_odd_i16:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov w8, #30847 // =0x787f
-; CHECK-NEXT:    lsr w9, w0, #7
-; CHECK-NEXT:    lsr w10, w0, #3
-; CHECK-NEXT:    and w8, w0, w8
-; CHECK-NEXT:    bfi w8, w9, #15, #17
-; CHECK-NEXT:    mov w9, #6168 // =0x1818
-; CHECK-NEXT:    bfi w8, w10, #7, #4
-; CHECK-NEXT:    mov w10, #-6169 // =0xffffe7e7
-; CHECK-NEXT:    and w9, w9, w8, lsl #2
-; CHECK-NEXT:    and w8, w8, w10
-; CHECK-NEXT:    mov w10, #-30584 // =0xffff8888
-; CHECK-NEXT:    orr w8, w8, w9
-; CHECK-NEXT:    mov w9, #8738 // =0x2222
-; CHECK-NEXT:    and w9, w9, w8, lsl #1
-; CHECK-NEXT:    and w8, w8, w10
-; CHECK-NEXT:    orr w0, w8, w9
-; CHECK-NEXT:    ret
+; BASE-LABEL: pdep_odd_i16:
+; BASE:       // %bb.0:
+; BASE-NEXT:    mov w8, #30847 // =0x787f
+; BASE-NEXT:    lsr w9, w0, #7
+; BASE-NEXT:    lsr w10, w0, #3
+; BASE-NEXT:    and w8, w0, w8
+; BASE-NEXT:    bfi w8, w9, #15, #17
+; BASE-NEXT:    mov w9, #6168 // =0x1818
+; BASE-NEXT:    bfi w8, w10, #7, #4
+; BASE-NEXT:    mov w10, #-6169 // =0xffffe7e7
+; BASE-NEXT:    and w9, w9, w8, lsl #2
+; BASE-NEXT:    and w8, w8, w10
+; BASE-NEXT:    mov w10, #-30584 // =0xffff8888
+; BASE-NEXT:    orr w8, w8, w9
+; BASE-NEXT:    mov w9, #8738 // =0x2222
+; BASE-NEXT:    and w9, w9, w8, lsl #1
+; BASE-NEXT:    and w8, w8, w10
+; BASE-NEXT:    orr w0, w8, w9
+; BASE-NEXT:    ret
+;
+; AES-LABEL: pdep_odd_i16:
+; AES:       // %bb.0:
+; AES-NEXT:    fmov s0, w0
+; AES-NEXT:    pmull v0.1q, v0.1d, v0.1d
+; AES-NEXT:    fmov w8, s0
+; AES-NEXT:    lsl w0, w8, #1
+; AES-NEXT:    ret
 ;
 ; BITPERM-LABEL: pdep_odd_i16:
 ; BITPERM:       // %bb.0:
@@ -119,23 +148,30 @@ define i16 @pdep_odd_i16(i16 %x) {
 }
 
 define i32 @pdep_even_i32(i32 %x) {
-; CHECK-LABEL: pdep_even_i32:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    lsr w8, w0, #8
-; CHECK-NEXT:    bfi w0, w8, #16, #8
-; CHECK-NEXT:    lsl w8, w0, #4
-; CHECK-NEXT:    and w9, w0, #0xf0fff0ff
-; CHECK-NEXT:    and w8, w8, #0xf000f00
-; CHECK-NEXT:    orr w8, w9, w8
-; CHECK-NEXT:    lsl w9, w8, #2
-; CHECK-NEXT:    and w8, w8, #0xcfcfcfcf
-; CHECK-NEXT:    and w9, w9, #0x30303030
-; CHECK-NEXT:    orr w8, w8, w9
-; CHECK-NEXT:    lsl w9, w8, #1
-; CHECK-NEXT:    and w8, w8, #0x11111111
-; CHECK-NEXT:    and w9, w9, #0x44444444
-; CHECK-NEXT:    orr w0, w8, w9
-; CHECK-NEXT:    ret
+; BASE-LABEL: pdep_even_i32:
+; BASE:       // %bb.0:
+; BASE-NEXT:    lsr w8, w0, #8
+; BASE-NEXT:    bfi w0, w8, #16, #8
+; BASE-NEXT:    lsl w8, w0, #4
+; BASE-NEXT:    and w9, w0, #0xf0fff0ff
+; BASE-NEXT:    and w8, w8, #0xf000f00
+; BASE-NEXT:    orr w8, w9, w8
+; BASE-NEXT:    lsl w9, w8, #2
+; BASE-NEXT:    and w8, w8, #0xcfcfcfcf
+; BASE-NEXT:    and w9, w9, #0x30303030
+; BASE-NEXT:    orr w8, w8, w9
+; BASE-NEXT:    lsl w9, w8, #1
+; BASE-NEXT:    and w8, w8, #0x11111111
+; BASE-NEXT:    and w9, w9, #0x44444444
+; BASE-NEXT:    orr w0, w8, w9
+; BASE-NEXT:    ret
+;
+; AES-LABEL: pdep_even_i32:
+; AES:       // %bb.0:
+; AES-NEXT:    fmov s0, w0
+; AES-NEXT:    pmull v0.1q, v0.1d, v0.1d
+; AES-NEXT:    fmov w0, s0
+; AES-NEXT:    ret
 ;
 ; BITPERM-LABEL: pdep_even_i32:
 ; BITPERM:       // %bb.0:
@@ -150,27 +186,35 @@ define i32 @pdep_even_i32(i32 %x) {
 }
 
 define i32 @pdep_odd_i32(i32 %x) {
-; CHECK-LABEL: pdep_odd_i32:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    lsr w8, w0, #15
-; CHECK-NEXT:    and w9, w0, #0x7fffffff
-; CHECK-NEXT:    lsr w10, w0, #7
-; CHECK-NEXT:    and w9, w9, #0xff807fff
-; CHECK-NEXT:    bfi w9, w8, #31, #1
-; CHECK-NEXT:    bfi w9, w10, #15, #8
-; CHECK-NEXT:    lsl w8, w9, #4
-; CHECK-NEXT:    and w9, w9, #0xf87ff87f
-; CHECK-NEXT:    and w8, w8, #0x7800780
-; CHECK-NEXT:    orr w8, w9, w8
-; CHECK-NEXT:    lsl w9, w8, #2
-; CHECK-NEXT:    and w8, w8, #0xe7e7e7e7
-; CHECK-NEXT:    and w9, w9, #0x18181818
-; CHECK-NEXT:    orr w8, w8, w9
-; CHECK-NEXT:    lsl w9, w8, #1
-; CHECK-NEXT:    and w8, w8, #0x88888888
-; CHECK-NEXT:    and w9, w9, #0x22222222
-; CHECK-NEXT:    orr w0, w8, w9
-; CHECK-NEXT:    ret
+; BASE-LABEL: pdep_odd_i32:
+; BASE:       // %bb.0:
+; BASE-NEXT:    lsr w8, w0, #15
+; BASE-NEXT:    and w9, w0, #0x7fffffff
+; BASE-NEXT:    lsr w10, w0, #7
+; BASE-NEXT:    and w9, w9, #0xff807fff
+; BASE-NEXT:    bfi w9, w8, #31, #1
+; BASE-NEXT:    bfi w9, w10, #15, #8
+; BASE-NEXT:    lsl w8, w9, #4
+; BASE-NEXT:    and w9, w9, #0xf87ff87f
+; BASE-NEXT:    and w8, w8, #0x7800780
+; BASE-NEXT:    orr w8, w9, w8
+; BASE-NEXT:    lsl w9, w8, #2
+; BASE-NEXT:    and w8, w8, #0xe7e7e7e7
+; BASE-NEXT:    and w9, w9, #0x18181818
+; BASE-NEXT:    orr w8, w8, w9
+; BASE-NEXT:    lsl w9, w8, #1
+; BASE-NEXT:    and w8, w8, #0x88888888
+; BASE-NEXT:    and w9, w9, #0x22222222
+; BASE-NEXT:    orr w0, w8, w9
+; BASE-NEXT:    ret
+;
+; AES-LABEL: pdep_odd_i32:
+; AES:       // %bb.0:
+; AES-NEXT:    fmov s0, w0
+; AES-NEXT:    pmull v0.1q, v0.1d, v0.1d
+; AES-NEXT:    fmov w8, s0
+; AES-NEXT:    lsl w0, w8, #1
+; AES-NEXT:    ret
 ;
 ; BITPERM-LABEL: pdep_odd_i32:
 ; BITPERM:       // %bb.0:
@@ -185,27 +229,34 @@ define i32 @pdep_odd_i32(i32 %x) {
 }
 
 define i64 @pdep_even_i64(i64 %x) {
-; CHECK-LABEL: pdep_even_i64:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    lsr x8, x0, #16
-; CHECK-NEXT:    bfi x0, x8, #32, #16
-; CHECK-NEXT:    lsl x8, x0, #8
-; CHECK-NEXT:    and x9, x0, #0xff00ffffff00ffff
-; CHECK-NEXT:    and x8, x8, #0xff000000ff0000
-; CHECK-NEXT:    orr x8, x9, x8
-; CHECK-NEXT:    lsl x9, x8, #4
-; CHECK-NEXT:    and x8, x8, #0xf0fff0fff0fff0ff
-; CHECK-NEXT:    and x9, x9, #0xf000f000f000f00
-; CHECK-NEXT:    orr x8, x8, x9
-; CHECK-NEXT:    lsl x9, x8, #2
-; CHECK-NEXT:    and x8, x8, #0xcfcfcfcfcfcfcfcf
-; CHECK-NEXT:    and x9, x9, #0x3030303030303030
-; CHECK-NEXT:    orr x8, x8, x9
-; CHECK-NEXT:    lsl x9, x8, #1
-; CHECK-NEXT:    and x8, x8, #0x1111111111111111
-; CHECK-NEXT:    and x9, x9, #0x4444444444444444
-; CHECK-NEXT:    orr x0, x8, x9
-; CHECK-NEXT:    ret
+; BASE-LABEL: pdep_even_i64:
+; BASE:       // %bb.0:
+; BASE-NEXT:    lsr x8, x0, #16
+; BASE-NEXT:    bfi x0, x8, #32, #16
+; BASE-NEXT:    lsl x8, x0, #8
+; BASE-NEXT:    and x9, x0, #0xff00ffffff00ffff
+; BASE-NEXT:    and x8, x8, #0xff000000ff0000
+; BASE-NEXT:    orr x8, x9, x8
+; BASE-NEXT:    lsl x9, x8, #4
+; BASE-NEXT:    and x8, x8, #0xf0fff0fff0fff0ff
+; BASE-NEXT:    and x9, x9, #0xf000f000f000f00
+; BASE-NEXT:    orr x8, x8, x9
+; BASE-NEXT:    lsl x9, x8, #2
+; BASE-NEXT:    and x8, x8, #0xcfcfcfcfcfcfcfcf
+; BASE-NEXT:    and x9, x9, #0x3030303030303030
+; BASE-NEXT:    orr x8, x8, x9
+; BASE-NEXT:    lsl x9, x8, #1
+; BASE-NEXT:    and x8, x8, #0x1111111111111111
+; BASE-NEXT:    and x9, x9, #0x4444444444444444
+; BASE-NEXT:    orr x0, x8, x9
+; BASE-NEXT:    ret
+;
+; AES-LABEL: pdep_even_i64:
+; AES:       // %bb.0:
+; AES-NEXT:    fmov d0, x0
+; AES-NEXT:    pmull v0.1q, v0.1d, v0.1d
+; AES-NEXT:    fmov x0, d0
+; AES-NEXT:    ret
 ;
 ; BITPERM-LABEL: pdep_even_i64:
 ; BITPERM:       // %bb.0:
@@ -220,31 +271,39 @@ define i64 @pdep_even_i64(i64 %x) {
 }
 
 define i64 @pdep_odd_i64(i64 %x) {
-; CHECK-LABEL: pdep_odd_i64:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    lsr x8, x0, #31
-; CHECK-NEXT:    and x9, x0, #0x7fffffffffffffff
-; CHECK-NEXT:    lsr x10, x0, #15
-; CHECK-NEXT:    and x9, x9, #0xffff80007fffffff
-; CHECK-NEXT:    bfi x9, x8, #63, #1
-; CHECK-NEXT:    bfi x9, x10, #31, #16
-; CHECK-NEXT:    lsl x8, x9, #8
-; CHECK-NEXT:    and x9, x9, #0xff807fffff807fff
-; CHECK-NEXT:    and x8, x8, #0x7f8000007f8000
-; CHECK-NEXT:    orr x8, x9, x8
-; CHECK-NEXT:    lsl x9, x8, #4
-; CHECK-NEXT:    and x8, x8, #0xf87ff87ff87ff87f
-; CHECK-NEXT:    and x9, x9, #0x780078007800780
-; CHECK-NEXT:    orr x8, x8, x9
-; CHECK-NEXT:    lsl x9, x8, #2
-; CHECK-NEXT:    and x8, x8, #0xe7e7e7e7e7e7e7e7
-; CHECK-NEXT:    and x9, x9, #0x1818181818181818
-; CHECK-NEXT:    orr x8, x8, x9
-; CHECK-NEXT:    lsl x9, x8, #1
-; CHECK-NEXT:    and x8, x8, #0x8888888888888888
-; CHECK-NEXT:    and x9, x9, #0x2222222222222222
-; CHECK-NEXT:    orr x0, x8, x9
-; CHECK-NEXT:    ret
+; BASE-LABEL: pdep_odd_i64:
+; BASE:       // %bb.0:
+; BASE-NEXT:    lsr x8, x0, #31
+; BASE-NEXT:    and x9, x0, #0x7fffffffffffffff
+; BASE-NEXT:    lsr x10, x0, #15
+; BASE-NEXT:    and x9, x9, #0xffff80007fffffff
+; BASE-NEXT:    bfi x9, x8, #63, #1
+; BASE-NEXT:    bfi x9, x10, #31, #16
+; BASE-NEXT:    lsl x8, x9, #8
+; BASE-NEXT:    and x9, x9, #0xff807fffff807fff
+; BASE-NEXT:    and x8, x8, #0x7f8000007f8000
+; BASE-NEXT:    orr x8, x9, x8
+; BASE-NEXT:    lsl x9, x8, #4
+; BASE-NEXT:    and x8, x8, #0xf87ff87ff87ff87f
+; BASE-NEXT:    and x9, x9, #0x780078007800780
+; BASE-NEXT:    orr x8, x8, x9
+; BASE-NEXT:    lsl x9, x8, #2
+; BASE-NEXT:    and x8, x8, #0xe7e7e7e7e7e7e7e7
+; BASE-NEXT:    and x9, x9, #0x1818181818181818
+; BASE-NEXT:    orr x8, x8, x9
+; BASE-NEXT:    lsl x9, x8, #1
+; BASE-NEXT:    and x8, x8, #0x8888888888888888
+; BASE-NEXT:    and x9, x9, #0x2222222222222222
+; BASE-NEXT:    orr x0, x8, x9
+; BASE-NEXT:    ret
+;
+; AES-LABEL: pdep_odd_i64:
+; AES:       // %bb.0:
+; AES-NEXT:    fmov d0, x0
+; AES-NEXT:    pmull v0.1q, v0.1d, v0.1d
+; AES-NEXT:    fmov x8, d0
+; AES-NEXT:    lsl x0, x8, #1
+; AES-NEXT:    ret
 ;
 ; BITPERM-LABEL: pdep_odd_i64:
 ; BITPERM:       // %bb.0:
@@ -299,27 +358,47 @@ define i64 @pdep_near_odd_i64(i64 %x) {
 ; With noimplicitfloat the scalar expansion must not introduce PMULL.
 ; FIXME: The separate SVE bitperm lowering still uses vector registers.
 define i64 @pdep_even_noimplicitfloat_i64(i64 %x) noimplicitfloat {
-; CHECK-LABEL: pdep_even_noimplicitfloat_i64:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    lsr x8, x0, #16
-; CHECK-NEXT:    bfi x0, x8, #32, #16
-; CHECK-NEXT:    lsl x8, x0, #8
-; CHECK-NEXT:    and x9, x0, #0xff00ffffff00ffff
-; CHECK-NEXT:    and x8, x8, #0xff000000ff0000
-; CHECK-NEXT:    orr x8, x9, x8
-; CHECK-NEXT:    lsl x9, x8, #4
-; CHECK-NEXT:    and x8, x8, #0xf0fff0fff0fff0ff
-; CHECK-NEXT:    and x9, x9, #0xf000f000f000f00
-; CHECK-NEXT:    orr x8, x8, x9
-; CHECK-NEXT:    lsl x9, x8, #2
-; CHECK-NEXT:    and x8, x8, #0xcfcfcfcfcfcfcfcf
-; CHECK-NEXT:    and x9, x9, #0x3030303030303030
-; CHECK-NEXT:    orr x8, x8, x9
-; CHECK-NEXT:    lsl x9, x8, #1
-; CHECK-NEXT:    and x8, x8, #0x1111111111111111
-; CHECK-NEXT:    and x9, x9, #0x4444444444444444
-; CHECK-NEXT:    orr x0, x8, x9
-; CHECK-NEXT:    ret
+; BASE-LABEL: pdep_even_noimplicitfloat_i64:
+; BASE:       // %bb.0:
+; BASE-NEXT:    lsr x8, x0, #16
+; BASE-NEXT:    bfi x0, x8, #32, #16
+; BASE-NEXT:    lsl x8, x0, #8
+; BASE-NEXT:    and x9, x0, #0xff00ffffff00ffff
+; BASE-NEXT:    and x8, x8, #0xff000000ff0000
+; BASE-NEXT:    orr x8, x9, x8
+; BASE-NEXT:    lsl x9, x8, #4
+; BASE-NEXT:    and x8, x8, #0xf0fff0fff0fff0ff
+; BASE-NEXT:    and x9, x9, #0xf000f000f000f00
+; BASE-NEXT:    orr x8, x8, x9
+; BASE-NEXT:    lsl x9, x8, #2
+; BASE-NEXT:    and x8, x8, #0xcfcfcfcfcfcfcfcf
+; BASE-NEXT:    and x9, x9, #0x3030303030303030
+; BASE-NEXT:    orr x8, x8, x9
+; BASE-NEXT:    lsl x9, x8, #1
+; BASE-NEXT:    and x8, x8, #0x1111111111111111
+; BASE-NEXT:    and x9, x9, #0x4444444444444444
+; BASE-NEXT:    orr x0, x8, x9
+; BASE-NEXT:    ret
+;
+; AES-LABEL: pdep_even_noimplicitfloat_i64:
+; AES:       // %bb.0:
+; AES-NEXT:    and x8, x0, #0x8888888888888888
+; AES-NEXT:    and x9, x0, #0x2222222222222222
+; AES-NEXT:    and x11, x0, #0x1111111111111111
+; AES-NEXT:    and x12, x0, #0x4444444444444444
+; AES-NEXT:    mul x10, x9, x8
+; AES-NEXT:    mul x11, x11, x11
+; AES-NEXT:    mul x12, x12, x12
+; AES-NEXT:    mul x8, x8, x8
+; AES-NEXT:    eor x11, x11, x10
+; AES-NEXT:    mul x9, x9, x9
+; AES-NEXT:    eor x10, x12, x10
+; AES-NEXT:    eor x10, x11, x10
+; AES-NEXT:    eor x8, x9, x8
+; AES-NEXT:    and x9, x10, #0x1111111111111111
+; AES-NEXT:    and x8, x8, #0x4444444444444444
+; AES-NEXT:    orr x0, x9, x8
+; AES-NEXT:    ret
 ;
 ; BITPERM-LABEL: pdep_even_noimplicitfloat_i64:
 ; BITPERM:       // %bb.0:
@@ -332,6 +411,3 @@ define i64 @pdep_even_noimplicitfloat_i64(i64 %x) noimplicitfloat {
   %r = call i64 @llvm.pdep.i64(i64 %x, i64 6148914691236517205) ; 0x5555555555555555
   ret i64 %r
 }
-;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
-; AES: {{.*}}
-; BASE: {{.*}}
