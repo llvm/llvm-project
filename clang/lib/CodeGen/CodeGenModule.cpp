@@ -369,6 +369,10 @@ bool CodeGenModule::shouldUseLLVMABILowering(unsigned CallingConv) const {
       T.getArch() == llvm::Triple::aarch64_be)
     return true;
 
+  // Only the ELFv2 ABI is implemented for PowerPC.
+  if (T.isPPC64() && T.isOSBinFormatELF() && getTarget().getABI() == "elfv2")
+    return true;
+
   if (T.getArch() == llvm::Triple::x86_64 && !T.isOSWindows() && !T.isUEFI() &&
       !T.isOSDarwin() && !T.isOSCygMing()) {
     switch (CallingConv) {
@@ -482,6 +486,17 @@ CodeGenModule::getLLVMABITargetInfo(llvm::abi::TypeBuilder &TB) {
                                   getLangOpts().getClangABICompat());
 
     TheLLVMABITargetInfo = llvm::abi::createAArch64TargetInfo(TB, Opts);
+    return *TheLLVMABITargetInfo;
+  }
+
+  case llvm::Triple::ppc64:
+  case llvm::Triple::ppc64le: {
+    llvm::abi::PPC64SVR4ABIOptions Opts;
+    Opts.SoftFloat = getCodeGenOpts().FloatABI == "soft";
+    Opts.IsCXX = getLangOpts().CPlusPlus;
+    initializeCommonABICompatInfo(Opts.CompatInfo,
+                                  getLangOpts().getClangABICompat());
+    TheLLVMABITargetInfo = llvm::abi::createPPC64SVR4TargetInfo(TB, Opts);
     return *TheLLVMABITargetInfo;
   }
 

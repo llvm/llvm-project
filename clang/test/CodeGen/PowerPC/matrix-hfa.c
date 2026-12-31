@@ -1,7 +1,14 @@
 // RUN: %clang_cc1 -target-feature +altivec \
 // RUN:   -triple powerpc64le-unknown-linux-gnu -fenable-matrix -emit-llvm \
 // RUN:   -o - %s | FileCheck %s --check-prefixes=CHECK,HFA
+// RUN: %clang_cc1 -fexperimental-abi-lowering -target-feature +altivec \
+// RUN:   -triple powerpc64le-unknown-linux-gnu -fenable-matrix -emit-llvm \
+// RUN:   -o - %s | FileCheck %s --check-prefixes=CHECK,HFA
 // RUN: %clang_cc1 -target-feature +altivec \
+// RUN:   -triple powerpc64le-unknown-linux-gnu -fenable-matrix \
+// RUN:   -fclang-abi-compat=23 -emit-llvm -o - %s | FileCheck %s \
+// RUN:   --check-prefixes=CHECK,COMPAT23
+// RUN: %clang_cc1 -fexperimental-abi-lowering -target-feature +altivec \
 // RUN:   -triple powerpc64le-unknown-linux-gnu -fenable-matrix \
 // RUN:   -fclang-abi-compat=23 -emit-llvm -o - %s | FileCheck %s \
 // RUN:   --check-prefixes=CHECK,COMPAT23
