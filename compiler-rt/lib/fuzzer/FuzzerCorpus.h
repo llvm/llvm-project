@@ -384,7 +384,7 @@ public:
       }
 
       // Remove most abundant rare feature.
-      IsRareFeature[Delete] = false;
+      IsRareFeature[MostAbundantRareFeatureIndices[0]] = false;
       RareFeatures[Delete] = RareFeatures.back();
       RareFeatures.pop_back();
 

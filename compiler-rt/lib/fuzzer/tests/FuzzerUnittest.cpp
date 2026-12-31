@@ -1395,6 +1395,22 @@ TEST(Entropic, UpdateFrequency) {
     EXPECT_LT(II->FeatureFreqs[Index - 1].first, II->FeatureFreqs[Index].first);
 }
 
+TEST(Entropic, EvictRareFeature) {
+  struct EntropicOptions Entropic = {true, 1, 1, false};
+  std::unique_ptr<InputCorpus> C(new InputCorpus("", Entropic));
+  std::unique_ptr<InputInfo> II(new InputInfo());
+
+  C->AddRareFeature(10);
+  C->UpdateFeatureFrequency(nullptr, 10);
+  C->AddRareFeature(20);
+  C->UpdateFeatureFrequency(nullptr, 10);
+  C->UpdateFeatureFrequency(nullptr, 20);
+  C->AddRareFeature(30);
+
+  C->UpdateFeatureFrequency(II.get(), 10);
+  EXPECT_TRUE(II->FeatureFreqs.empty());
+}
+
 double SubAndSquare(double X, double Y) {
   double R = X - Y;
   R = R * R;
