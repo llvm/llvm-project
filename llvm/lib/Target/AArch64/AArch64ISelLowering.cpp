@@ -13558,17 +13558,18 @@ SDValue AArch64TargetLowering::LowerSELECT_CC(
   if (Flags.hasNoSignedZeros()) {
     // Transform "a == 0.0 ? 0.0 : x" to "a == 0.0 ? a : x" and
     // "a != 0.0 ? x : 0.0" to "a != 0.0 ? x : a" to avoid materializing 0.0.
+    // The 0.0 must only be selected if a is a zero. With SETUEQ and SETONE it
+    // is also selected if a is a NaN.
     ConstantFPSDNode *RHSVal = dyn_cast<ConstantFPSDNode>(RHS);
     if (RHSVal && RHSVal->isZero()) {
       ConstantFPSDNode *CFVal = dyn_cast<ConstantFPSDNode>(FVal);
       ConstantFPSDNode *CTVal = dyn_cast<ConstantFPSDNode>(TVal);
 
-      if ((CC == ISD::SETEQ || CC == ISD::SETOEQ || CC == ISD::SETUEQ) &&
-          CTVal && CTVal->isZero() && TVal.getValueType() == LHS.getValueType())
+      if ((CC == ISD::SETEQ || CC == ISD::SETOEQ) && CTVal && CTVal->isZero() &&
+          TVal.getValueType() == LHS.getValueType())
         TVal = LHS;
-      else if ((CC == ISD::SETNE || CC == ISD::SETONE || CC == ISD::SETUNE) &&
-               CFVal && CFVal->isZero() &&
-               FVal.getValueType() == LHS.getValueType())
+      else if ((CC == ISD::SETNE || CC == ISD::SETUNE) && CFVal &&
+               CFVal->isZero() && FVal.getValueType() == LHS.getValueType())
         FVal = LHS;
     }
   }
