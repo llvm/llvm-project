@@ -17,10 +17,10 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<>} {
   } loc(#loc1)
 
 // CHECK-LABEL: func.func @test_dynamic_array(
-// CHECK:         %[[COUNT_SLOT:.*]] = fir.alloca index loc(#[[UNK:loc[0-9]+]])
-// CHECK:         %[[LB_SLOT:.*]] = fir.alloca index loc(#[[UNK]])
+// CHECK:         %[[COUNT_SLOT:.*]] = fir.alloca index loc(#[[LINE0:loc[0-9]*]])
+// CHECK:         %[[LB_SLOT:.*]] = fir.alloca index loc(#[[LINE0]])
 // CHECK-NOT:     llvm.intr.dbg.value
-// CHECK:         fir.store %arg2 to %[[LB_SLOT]] : !fir.ref<index> loc(#[[UNK]])
+// CHECK:         fir.store %arg2 to %[[LB_SLOT]] : !fir.ref<index> loc(#[[UNK:loc[0-9]+]])
 // CHECK:         fircg.ext_declare %[[LB_SLOT]] uniq_name("._QFtest_dynamic_arrayEarr2")
 // CHECK:         fir.store %arg1 to %[[COUNT_SLOT]] : !fir.ref<index> loc(#[[UNK]])
 // CHECK:         fircg.ext_declare %[[COUNT_SLOT]] uniq_name("._QFtest_dynamic_arrayEarr1")
@@ -116,5 +116,6 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<>} {
 // CHECK-NEXT:      fircg.ext_declare %[[TGT_SLOT]] uniq_name("._QFtest_target_regionEarr1")
 // CHECK-NEXT:      fircg.ext_declare %arg2(%[[EXTENT]])
 
-// CHECK:       #[[UNK]] = loc(unknown)
+// CHECK-DAG:   #[[LINE0]] = loc("test.f90":0:0)
+// CHECK-DAG:   #[[UNK]] = loc(unknown)
 } loc(#loc)
