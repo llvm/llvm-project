@@ -3325,7 +3325,12 @@ void ASTWriter::WriteSubStmt(ASTContext &Context, Stmt *S) {
 
   llvm::DenseMap<Stmt *, uint64_t>::iterator I = SubStmtEntries.find(S);
   if (I != SubStmtEntries.end()) {
-    Record.push_back(I->second);
+    // Write this offset relative to the DECLTYPES block so that it doesn't
+    // depend on the size of the unhashed control block.
+    assert(DeclTypesBlockStartOffset &&
+           I->second >= DeclTypesBlockStartOffset &&
+           "STMT_REF_PTR offset outside DECLTYPES block");
+    Record.push_back(I->second - DeclTypesBlockStartOffset);
     Stream.EmitRecord(serialization::STMT_REF_PTR, Record);
     return;
   }
