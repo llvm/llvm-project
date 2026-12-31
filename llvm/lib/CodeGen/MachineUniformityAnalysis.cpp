@@ -142,6 +142,14 @@ void llvm::GenericUniformityAnalysisImpl<
         continue;
       markDivergent(UserInstr);
 
+      // markDivergent already ignores an always-uniform user, but such a phi
+      // must stay off the temporal divergence list as well. The list records
+      // values that need to be materialized per lane outside the cycle, and a
+      // phi that only carries a wave-wide lane mask does not. Ordinary values
+      // used by an exit phi still do, so only the phi itself is skipped.
+      if (UserInstr.isPHI() && isAlwaysUniform(UserInstr))
+        continue;
+
       recordTemporalDivergence(Reg, &UserInstr, DefCycle);
     }
   }
