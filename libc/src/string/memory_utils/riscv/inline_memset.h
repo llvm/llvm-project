@@ -21,7 +21,7 @@
 namespace LIBC_NAMESPACE_DECL {
 
 [[maybe_unused]] LIBC_INLINE static void
-inline_memset_riscv_fast_misaligned(Ptr dst, uint8_t value, size_t count) {
+inline_memset_riscv64_fast_misaligned(Ptr dst, uint8_t value, size_t count) {
   using uint128_t = cpp::array<uint64_t, 2>;
   using uint256_t = cpp::array<uint64_t, 4>;
 
@@ -58,7 +58,7 @@ LIBC_FLATTEN LIBC_INLINE static void inline_memset_riscv(Ptr dst, uint8_t value,
                                                          size_t count) {
 #if defined(LIBC_TARGET_ARCH_IS_RISCV64) &&                                    \
     defined(LIBC_TARGET_CPU_HAS_RISCV_MISALIGNED_FAST)
-  return inline_memset_riscv_fast_misaligned(dst, value, count);
+  return inline_memset_riscv64_fast_misaligned(dst, value, count);
 #elif defined(LIBC_TARGET_ARCH_IS_RISCV64)
   return inline_memset_aligned_access_64bit(dst, value, count);
 #elif defined(LIBC_TARGET_ARCH_IS_RISCV32)
