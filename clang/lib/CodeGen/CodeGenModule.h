@@ -420,6 +420,20 @@ private:
   /// yet.
   llvm::DenseMap<StringRef, GlobalDecl> DeferredDecls;
 
+  /// Unmangled C++ deferred decls keyed by canonical GlobalDecl so
+  /// EmitGlobal() avoids eagerly mangling inline/header definitions that are
+  /// never referenced. Stores (GlobalDecl, insertion sequence) so on-demand
+  /// materialization into DeferredDecls preserves deterministic order.
+  llvm::DenseMap<GlobalDecl, std::pair<GlobalDecl, unsigned>>
+      DeferredDeclsByCanonical;
+  unsigned DeferredDeclSeq = 0;
+  bool HasRawMangledGlobal = false;
+
+  GlobalDecl getCanonicalGlobalDecl(GlobalDecl GD) const;
+  bool canDeferMangling(GlobalDecl GD, const ValueDecl *Global,
+                        bool MustEmit) const;
+  void materializeDeferredDecls();
+
   llvm::StringSet<llvm::BumpPtrAllocator> DeferredResolversToEmit;
 
   /// This is a list of deferred decls which we have seen that *are* actually
