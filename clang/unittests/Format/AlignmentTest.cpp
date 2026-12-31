@@ -3862,12 +3862,11 @@ TEST_F(AlignmentTest, AlignWithSpacesBinaryAndTernaryOperators) {
                "\t\t+ second_long_operand);\n"
                "}",
                EqualColStyle);
-  // Parenthesized ternary and deeply nested parentheses after '=' break
-  // (#192714).
-  auto Issue192714Style = getLLVMStyle();
-  Issue192714Style.UseTab = FormatStyle::UT_AlignWithSpaces;
-  Issue192714Style.IndentWidth = Issue192714Style.TabWidth =
-      Issue192714Style.ContinuationIndentWidth = 8;
+  // Parenthesized ternary and deeply nested parentheses after '=' break.
+  auto ParenthesizedStyle = getLLVMStyle();
+  ParenthesizedStyle.UseTab = FormatStyle::UT_AlignWithSpaces;
+  ParenthesizedStyle.IndentWidth = ParenthesizedStyle.TabWidth =
+      ParenthesizedStyle.ContinuationIndentWidth = 8;
   verifyFormat(
       "void f() {\n"
       "\tint c =                          // break\n"
@@ -3877,7 +3876,7 @@ TEST_F(AlignmentTest, AlignWithSpacesBinaryAndTernaryOperators) {
       "\t\t((((((((((((((((((((1111111111111111111 << 2 // break\n"
       "\t\t                    & 3))))))))))))))))))));\n"
       "}",
-      Issue192714Style);
+      ParenthesizedStyle);
 }
 
 } // namespace
