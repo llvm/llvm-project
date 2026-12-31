@@ -517,7 +517,6 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
                          Custom);
       setOperationAction(ISD::INSERT_SUBVECTOR, {MVT::v2i16, MVT::v4i8},
                          Custom);
-      setOperationAction(ISD::VECREDUCE_ADD, {MVT::v2i16, MVT::v4i8}, Custom);
     } else {
       VTs = P32VecVTs;
     }
@@ -7744,8 +7743,15 @@ bool RISCVTargetLowering::isVectorClearMaskLegal(ArrayRef<int> M,
   if (!Subtarget.hasStdExtP() || !VT.isSimple())
     return false;
   MVT SVT = VT.getSimpleVT();
-  return (SVT == MVT::v4i8 || SVT == MVT::v8i8 || SVT == MVT::v4i16) &&
-         isPackedPairShuffleMask(M);
+  if (SVT != MVT::v4i8 && SVT != MVT::v8i8 && SVT != MVT::v4i16)
+    return false;
+  if (isPackedPairShuffleMask(M))
+    return true;
+
+  // Clearing a 32-bit half on RV64 is PACK or PPAIREO.W with a zero operand.
+  SmallVector<int, 2> HalfMask;
+  return Subtarget.is64Bit() && SVT.getSizeInBits() == 64 &&
+         widenShuffleMaskElts(M.size() / 2, M, HalfMask);
 }
 
 bool RISCVTargetLowering::isShuffleMaskLegal(ArrayRef<int> M, EVT VT) const {
@@ -15022,14 +15028,6 @@ SDValue RISCVTargetLowering::lowerVECREDUCE(SDValue Op,
   SDLoc DL(Op);
   SDValue Vec = Op.getOperand(0);
   EVT VecEVT = Vec.getValueType();
-
-  // predsum sums the whole register, so zero the upper half.
-  if (Subtarget.hasStdExtP() && Subtarget.is64Bit() &&
-      (VecEVT == MVT::v4i8 || VecEVT == MVT::v2i16)) {
-    MVT WideVT = VecEVT.getSimpleVT().getDoubleNumVectorElementsVT();
-    Vec = widenPackedVectorWithZeros(DAG, DL, Vec, WideVT);
-    return DAG.getNode(ISD::VECREDUCE_ADD, DL, Op.getValueType(), Vec);
-  }
 
   unsigned BaseOpc = ISD::getVecReduceBaseOpcode(Op.getOpcode());
 
