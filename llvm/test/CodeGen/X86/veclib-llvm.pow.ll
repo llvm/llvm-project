@@ -75,77 +75,18 @@ define <8 x double> @test_pow_v8f64(<8 x double> %x, <8 x double> %y) nounwind {
 ;
 ; LIBMVEC-LABEL: test_pow_v8f64:
 ; LIBMVEC:       # %bb.0:
-; LIBMVEC-NEXT:    subq $184, %rsp
+; LIBMVEC-NEXT:    subq $104, %rsp
 ; LIBMVEC-NEXT:    vmovups %ymm3, {{[-0-9]+}}(%r{{[sb]}}p) # 32-byte Spill
-; LIBMVEC-NEXT:    vmovups %ymm2, {{[-0-9]+}}(%r{{[sb]}}p) # 32-byte Spill
 ; LIBMVEC-NEXT:    vmovups %ymm1, {{[-0-9]+}}(%r{{[sb]}}p) # 32-byte Spill
-; LIBMVEC-NEXT:    vmovups %ymm0, {{[-0-9]+}}(%r{{[sb]}}p) # 32-byte Spill
-; LIBMVEC-NEXT:    vextractf128 $1, %ymm0, %xmm0
-; LIBMVEC-NEXT:    vmovaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
-; LIBMVEC-NEXT:    vextractf128 $1, %ymm2, %xmm1
-; LIBMVEC-NEXT:    vmovaps %xmm1, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
-; LIBMVEC-NEXT:    vzeroupper
-; LIBMVEC-NEXT:    callq pow@PLT
-; LIBMVEC-NEXT:    vmovaps %xmm0, (%rsp) # 16-byte Spill
-; LIBMVEC-NEXT:    vpermilpd $1, {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm0 = mem[1,0]
-; LIBMVEC-NEXT:    vpermilpd $1, {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm1 = mem[1,0]
-; LIBMVEC-NEXT:    callq pow@PLT
-; LIBMVEC-NEXT:    vmovapd (%rsp), %xmm1 # 16-byte Reload
-; LIBMVEC-NEXT:    vunpcklpd {{.*#+}} xmm0 = xmm1[0],xmm0[0]
-; LIBMVEC-NEXT:    vmovapd %xmm0, (%rsp) # 16-byte Spill
+; LIBMVEC-NEXT:    vmovaps %ymm2, %ymm1
+; LIBMVEC-NEXT:    callq _ZGVdN4vv_pow@PLT
+; LIBMVEC-NEXT:    vmovups %ymm0, (%rsp) # 32-byte Spill
 ; LIBMVEC-NEXT:    vmovups {{[-0-9]+}}(%r{{[sb]}}p), %ymm0 # 32-byte Reload
-; LIBMVEC-NEXT:    # kill: def $xmm0 killed $xmm0 killed $ymm0
 ; LIBMVEC-NEXT:    vmovups {{[-0-9]+}}(%r{{[sb]}}p), %ymm1 # 32-byte Reload
-; LIBMVEC-NEXT:    # kill: def $xmm1 killed $xmm1 killed $ymm1
-; LIBMVEC-NEXT:    vzeroupper
-; LIBMVEC-NEXT:    callq pow@PLT
-; LIBMVEC-NEXT:    vmovaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
-; LIBMVEC-NEXT:    vpermilpd $1, {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm0 = mem[1,0]
-; LIBMVEC-NEXT:    vpermilpd $1, {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm1 = mem[1,0]
-; LIBMVEC-NEXT:    callq pow@PLT
-; LIBMVEC-NEXT:    vmovapd {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Reload
-; LIBMVEC-NEXT:    vunpcklpd {{.*#+}} xmm0 = xmm1[0],xmm0[0]
-; LIBMVEC-NEXT:    vinsertf128 $1, (%rsp), %ymm0, %ymm0 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    vmovupd %ymm0, {{[-0-9]+}}(%r{{[sb]}}p) # 32-byte Spill
-; LIBMVEC-NEXT:    vmovups {{[-0-9]+}}(%r{{[sb]}}p), %ymm0 # 32-byte Reload
-; LIBMVEC-NEXT:    vextractf128 $1, %ymm0, %xmm2
-; LIBMVEC-NEXT:    vmovaps %xmm2, (%rsp) # 16-byte Spill
-; LIBMVEC-NEXT:    vmovups {{[-0-9]+}}(%r{{[sb]}}p), %ymm0 # 32-byte Reload
-; LIBMVEC-NEXT:    vextractf128 $1, %ymm0, %xmm1
-; LIBMVEC-NEXT:    vmovaps %xmm1, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
-; LIBMVEC-NEXT:    vmovaps %xmm2, %xmm0
-; LIBMVEC-NEXT:    vzeroupper
-; LIBMVEC-NEXT:    callq pow@PLT
-; LIBMVEC-NEXT:    vmovaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
-; LIBMVEC-NEXT:    vpermilpd $1, (%rsp), %xmm0 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm0 = mem[1,0]
-; LIBMVEC-NEXT:    vpermilpd $1, {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm1 = mem[1,0]
-; LIBMVEC-NEXT:    callq pow@PLT
-; LIBMVEC-NEXT:    vmovapd {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Reload
-; LIBMVEC-NEXT:    vunpcklpd {{.*#+}} xmm0 = xmm1[0],xmm0[0]
-; LIBMVEC-NEXT:    vmovapd %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
-; LIBMVEC-NEXT:    vmovups {{[-0-9]+}}(%r{{[sb]}}p), %ymm0 # 32-byte Reload
-; LIBMVEC-NEXT:    # kill: def $xmm0 killed $xmm0 killed $ymm0
-; LIBMVEC-NEXT:    vmovups {{[-0-9]+}}(%r{{[sb]}}p), %ymm1 # 32-byte Reload
-; LIBMVEC-NEXT:    # kill: def $xmm1 killed $xmm1 killed $ymm1
-; LIBMVEC-NEXT:    vzeroupper
-; LIBMVEC-NEXT:    callq pow@PLT
-; LIBMVEC-NEXT:    vmovaps %xmm0, (%rsp) # 16-byte Spill
-; LIBMVEC-NEXT:    vpermilpd $1, {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm0 = mem[1,0]
-; LIBMVEC-NEXT:    vpermilpd $1, {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm1 = mem[1,0]
-; LIBMVEC-NEXT:    callq pow@PLT
-; LIBMVEC-NEXT:    vmovapd (%rsp), %xmm1 # 16-byte Reload
-; LIBMVEC-NEXT:    vunpcklpd {{.*#+}} xmm0 = xmm1[0],xmm0[0]
-; LIBMVEC-NEXT:    vinsertf128 $1, {{[-0-9]+}}(%r{{[sb]}}p), %ymm0, %ymm1 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    vmovups {{[-0-9]+}}(%r{{[sb]}}p), %ymm0 # 32-byte Reload
-; LIBMVEC-NEXT:    addq $184, %rsp
+; LIBMVEC-NEXT:    callq _ZGVdN4vv_pow@PLT
+; LIBMVEC-NEXT:    vmovaps %ymm0, %ymm1
+; LIBMVEC-NEXT:    vmovups (%rsp), %ymm0 # 32-byte Reload
+; LIBMVEC-NEXT:    addq $104, %rsp
 ; LIBMVEC-NEXT:    retq
 ;
 ; DARWIN-LABEL: test_pow_v8f64:
@@ -250,141 +191,18 @@ define <16 x float> @test_pow_v16f32(<16 x float> %x, <16 x float> %y) nounwind 
 ;
 ; LIBMVEC-LABEL: test_pow_v16f32:
 ; LIBMVEC:       # %bb.0:
-; LIBMVEC-NEXT:    subq $200, %rsp
+; LIBMVEC-NEXT:    subq $104, %rsp
 ; LIBMVEC-NEXT:    vmovups %ymm3, {{[-0-9]+}}(%r{{[sb]}}p) # 32-byte Spill
-; LIBMVEC-NEXT:    vmovups %ymm2, {{[-0-9]+}}(%r{{[sb]}}p) # 32-byte Spill
 ; LIBMVEC-NEXT:    vmovups %ymm1, {{[-0-9]+}}(%r{{[sb]}}p) # 32-byte Spill
-; LIBMVEC-NEXT:    vmovups %ymm0, {{[-0-9]+}}(%r{{[sb]}}p) # 32-byte Spill
-; LIBMVEC-NEXT:    vextractf128 $1, %ymm0, %xmm0
-; LIBMVEC-NEXT:    vmovaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
-; LIBMVEC-NEXT:    vextractf128 $1, %ymm2, %xmm1
-; LIBMVEC-NEXT:    vmovaps %xmm1, (%rsp) # 16-byte Spill
-; LIBMVEC-NEXT:    vzeroupper
-; LIBMVEC-NEXT:    callq powf@PLT
-; LIBMVEC-NEXT:    vmovaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
-; LIBMVEC-NEXT:    vmovshdup {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm0 = mem[1,1,3,3]
-; LIBMVEC-NEXT:    vmovshdup (%rsp), %xmm1 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm1 = mem[1,1,3,3]
-; LIBMVEC-NEXT:    callq powf@PLT
-; LIBMVEC-NEXT:    vmovaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Reload
-; LIBMVEC-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[0],xmm0[0],xmm1[2,3]
-; LIBMVEC-NEXT:    vmovaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
-; LIBMVEC-NEXT:    vpermilpd $1, {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm0 = mem[1,0]
-; LIBMVEC-NEXT:    vpermilpd $1, (%rsp), %xmm1 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm1 = mem[1,0]
-; LIBMVEC-NEXT:    callq powf@PLT
-; LIBMVEC-NEXT:    vmovaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Reload
-; LIBMVEC-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[0,1],xmm0[0],xmm1[3]
-; LIBMVEC-NEXT:    vmovaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
-; LIBMVEC-NEXT:    vpermilps $255, {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm0 = mem[3,3,3,3]
-; LIBMVEC-NEXT:    vpermilps $255, (%rsp), %xmm1 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm1 = mem[3,3,3,3]
-; LIBMVEC-NEXT:    callq powf@PLT
-; LIBMVEC-NEXT:    vmovaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Reload
-; LIBMVEC-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[0,1,2],xmm0[0]
-; LIBMVEC-NEXT:    vmovaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
+; LIBMVEC-NEXT:    vmovaps %ymm2, %ymm1
+; LIBMVEC-NEXT:    callq _ZGVdN8vv_powf@PLT
+; LIBMVEC-NEXT:    vmovups %ymm0, (%rsp) # 32-byte Spill
 ; LIBMVEC-NEXT:    vmovups {{[-0-9]+}}(%r{{[sb]}}p), %ymm0 # 32-byte Reload
-; LIBMVEC-NEXT:    # kill: def $xmm0 killed $xmm0 killed $ymm0
 ; LIBMVEC-NEXT:    vmovups {{[-0-9]+}}(%r{{[sb]}}p), %ymm1 # 32-byte Reload
-; LIBMVEC-NEXT:    # kill: def $xmm1 killed $xmm1 killed $ymm1
-; LIBMVEC-NEXT:    vzeroupper
-; LIBMVEC-NEXT:    callq powf@PLT
-; LIBMVEC-NEXT:    vmovaps %xmm0, (%rsp) # 16-byte Spill
-; LIBMVEC-NEXT:    vmovshdup {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm0 = mem[1,1,3,3]
-; LIBMVEC-NEXT:    vmovshdup {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm1 = mem[1,1,3,3]
-; LIBMVEC-NEXT:    callq powf@PLT
-; LIBMVEC-NEXT:    vmovaps (%rsp), %xmm1 # 16-byte Reload
-; LIBMVEC-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[0],xmm0[0],xmm1[2,3]
-; LIBMVEC-NEXT:    vmovaps %xmm0, (%rsp) # 16-byte Spill
-; LIBMVEC-NEXT:    vpermilpd $1, {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm0 = mem[1,0]
-; LIBMVEC-NEXT:    vpermilpd $1, {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm1 = mem[1,0]
-; LIBMVEC-NEXT:    callq powf@PLT
-; LIBMVEC-NEXT:    vmovaps (%rsp), %xmm1 # 16-byte Reload
-; LIBMVEC-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[0,1],xmm0[0],xmm1[3]
-; LIBMVEC-NEXT:    vmovaps %xmm0, (%rsp) # 16-byte Spill
-; LIBMVEC-NEXT:    vpermilps $255, {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm0 = mem[3,3,3,3]
-; LIBMVEC-NEXT:    vpermilps $255, {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm1 = mem[3,3,3,3]
-; LIBMVEC-NEXT:    callq powf@PLT
-; LIBMVEC-NEXT:    vmovaps (%rsp), %xmm1 # 16-byte Reload
-; LIBMVEC-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[0,1,2],xmm0[0]
-; LIBMVEC-NEXT:    vinsertf128 $1, {{[-0-9]+}}(%r{{[sb]}}p), %ymm0, %ymm0 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    vmovups %ymm0, {{[-0-9]+}}(%r{{[sb]}}p) # 32-byte Spill
-; LIBMVEC-NEXT:    vmovups {{[-0-9]+}}(%r{{[sb]}}p), %ymm0 # 32-byte Reload
-; LIBMVEC-NEXT:    vextractf128 $1, %ymm0, %xmm2
-; LIBMVEC-NEXT:    vmovaps %xmm2, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
-; LIBMVEC-NEXT:    vmovups {{[-0-9]+}}(%r{{[sb]}}p), %ymm0 # 32-byte Reload
-; LIBMVEC-NEXT:    vextractf128 $1, %ymm0, %xmm1
-; LIBMVEC-NEXT:    vmovaps %xmm1, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
-; LIBMVEC-NEXT:    vmovaps %xmm2, %xmm0
-; LIBMVEC-NEXT:    vzeroupper
-; LIBMVEC-NEXT:    callq powf@PLT
-; LIBMVEC-NEXT:    vmovaps %xmm0, (%rsp) # 16-byte Spill
-; LIBMVEC-NEXT:    vmovshdup {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm0 = mem[1,1,3,3]
-; LIBMVEC-NEXT:    vmovshdup {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm1 = mem[1,1,3,3]
-; LIBMVEC-NEXT:    callq powf@PLT
-; LIBMVEC-NEXT:    vmovaps (%rsp), %xmm1 # 16-byte Reload
-; LIBMVEC-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[0],xmm0[0],xmm1[2,3]
-; LIBMVEC-NEXT:    vmovaps %xmm0, (%rsp) # 16-byte Spill
-; LIBMVEC-NEXT:    vpermilpd $1, {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm0 = mem[1,0]
-; LIBMVEC-NEXT:    vpermilpd $1, {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm1 = mem[1,0]
-; LIBMVEC-NEXT:    callq powf@PLT
-; LIBMVEC-NEXT:    vmovaps (%rsp), %xmm1 # 16-byte Reload
-; LIBMVEC-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[0,1],xmm0[0],xmm1[3]
-; LIBMVEC-NEXT:    vmovaps %xmm0, (%rsp) # 16-byte Spill
-; LIBMVEC-NEXT:    vpermilps $255, {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm0 = mem[3,3,3,3]
-; LIBMVEC-NEXT:    vpermilps $255, {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm1 = mem[3,3,3,3]
-; LIBMVEC-NEXT:    callq powf@PLT
-; LIBMVEC-NEXT:    vmovaps (%rsp), %xmm1 # 16-byte Reload
-; LIBMVEC-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[0,1,2],xmm0[0]
-; LIBMVEC-NEXT:    vmovaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
-; LIBMVEC-NEXT:    vmovups {{[-0-9]+}}(%r{{[sb]}}p), %ymm0 # 32-byte Reload
-; LIBMVEC-NEXT:    # kill: def $xmm0 killed $xmm0 killed $ymm0
-; LIBMVEC-NEXT:    vmovups {{[-0-9]+}}(%r{{[sb]}}p), %ymm1 # 32-byte Reload
-; LIBMVEC-NEXT:    # kill: def $xmm1 killed $xmm1 killed $ymm1
-; LIBMVEC-NEXT:    vzeroupper
-; LIBMVEC-NEXT:    callq powf@PLT
-; LIBMVEC-NEXT:    vmovaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
-; LIBMVEC-NEXT:    vmovshdup {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm0 = mem[1,1,3,3]
-; LIBMVEC-NEXT:    vmovshdup {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm1 = mem[1,1,3,3]
-; LIBMVEC-NEXT:    callq powf@PLT
-; LIBMVEC-NEXT:    vmovaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Reload
-; LIBMVEC-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[0],xmm0[0],xmm1[2,3]
-; LIBMVEC-NEXT:    vmovaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
-; LIBMVEC-NEXT:    vpermilpd $1, {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm0 = mem[1,0]
-; LIBMVEC-NEXT:    vpermilpd $1, {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm1 = mem[1,0]
-; LIBMVEC-NEXT:    callq powf@PLT
-; LIBMVEC-NEXT:    vmovaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Reload
-; LIBMVEC-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[0,1],xmm0[0],xmm1[3]
-; LIBMVEC-NEXT:    vmovaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
-; LIBMVEC-NEXT:    vpermilps $255, {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm0 = mem[3,3,3,3]
-; LIBMVEC-NEXT:    vpermilps $255, {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    # xmm1 = mem[3,3,3,3]
-; LIBMVEC-NEXT:    callq powf@PLT
-; LIBMVEC-NEXT:    vmovaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm1 # 16-byte Reload
-; LIBMVEC-NEXT:    vinsertps {{.*#+}} xmm0 = xmm1[0,1,2],xmm0[0]
-; LIBMVEC-NEXT:    vinsertf128 $1, {{[-0-9]+}}(%r{{[sb]}}p), %ymm0, %ymm1 # 16-byte Folded Reload
-; LIBMVEC-NEXT:    vmovups {{[-0-9]+}}(%r{{[sb]}}p), %ymm0 # 32-byte Reload
-; LIBMVEC-NEXT:    addq $200, %rsp
+; LIBMVEC-NEXT:    callq _ZGVdN8vv_powf@PLT
+; LIBMVEC-NEXT:    vmovaps %ymm0, %ymm1
+; LIBMVEC-NEXT:    vmovups (%rsp), %ymm0 # 32-byte Reload
+; LIBMVEC-NEXT:    addq $104, %rsp
 ; LIBMVEC-NEXT:    retq
 ;
 ; DARWIN-LABEL: test_pow_v16f32:
