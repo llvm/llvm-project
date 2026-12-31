@@ -3,11 +3,11 @@
 #
 # CHECK-LABEL:  Name: .debug_info
 # CHECK:        Data: (
-# CHECK-NEXT:     0000: 22222222
+# CHECK-NEXT:     0000: 12131415
 #
 # CHECK-LABEL:  Name: .debug_lines
 # CHECK:        Data: (
-# CHECK-NEXT:     0000: 33333333
+# CHECK-NEXT:     0000: 15141312
 --- !ELF
 FileHeader:
   Class:           ELFCLASS32
@@ -22,7 +22,7 @@ Sections:
   - Name:            .debug_info
     Type:            SHT_PROGBITS
     AddressAlign:    0x1
-    Content:         11111111
+    Content:         01020304
   - Name:            .debug_lines
     Type:            SHT_PROGBITS
     AddressAlign:    0x1
@@ -44,7 +44,7 @@ Sections:
     Info:            .debug_lines
     Relocations:
       - Offset:          0x0
-        Addend:          0x22222222
+        Addend:          0x01020304
         Symbol:          var
         Type:            R_386_32
 Symbols:

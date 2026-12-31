@@ -47,6 +47,7 @@
 #include "llvm/Support/ARMBuildAttributes.h"
 #include "llvm/Support/CRC.h"
 #include "llvm/Support/Compression.h"
+#include "llvm/Support/Endian.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/MemoryBuffer.h"
@@ -3066,6 +3067,19 @@ static uint8_t *GetRelocationTarget(DataExtractor &debug_data,
   return data_buffer->GetBytes() + debug_data.GetSharedDataOffset() + offset;
 }
 
+/// Relocated values are stored in the byte order of the object file. The caller
+/// checks that it is big or little-endian.
+static llvm::endianness GetEndianness(const DataExtractor &data) {
+  switch (data.GetByteOrder()) {
+  case eByteOrderBig:
+    return llvm::endianness::big;
+  case eByteOrderLittle:
+    return llvm::endianness::little;
+  default:
+    llvm_unreachable("unsupported byte order");
+  }
+}
+
 static void ApplyELF64ABS64Relocation(Symtab *symtab, ELFRelocation &rel,
                                       DataExtractor &debug_data,
                                       Section *rel_section) {
@@ -3079,7 +3093,7 @@ static void ApplyELF64ABS64Relocation(Symtab *symtab, ELFRelocation &rel,
     if (!dst)
       return;
     uint64_t val_offset = value + ELFRelocation::RelocAddend64(rel);
-    memcpy(dst, &val_offset, sizeof(uint64_t));
+    llvm::support::endian::write64(dst, val_offset, GetEndianness(debug_data));
   }
 }
 
@@ -3104,7 +3118,8 @@ static void ApplyELF64ABS32Relocation(Symtab *symtab, ELFRelocation &rel,
                                        sizeof(uint32_t));
     if (!dst)
       return;
-    memcpy(dst, &truncated_addr, sizeof(uint32_t));
+    llvm::support::endian::write32(dst, truncated_addr,
+                                   GetEndianness(debug_data));
   }
 }
 
@@ -3128,8 +3143,8 @@ static void ApplyELF32ABS32RelRelocation(Symtab *symtab, ELFRelocation &rel,
     if (!dst)
       return;
     // Implicit addend is stored inline as a signed value.
-    int32_t addend;
-    memcpy(&addend, dst, sizeof(int32_t));
+    int32_t addend =
+        llvm::support::endian::read32(dst, GetEndianness(debug_data));
     // The sum must be positive. This extra check prevents UB from overflow in
     // the actual range check below.
     if (addend < 0 && static_cast<uint32_t>(-addend) > value) {
@@ -3142,7 +3157,7 @@ static void ApplyELF32ABS32RelRelocation(Symtab *symtab, ELFRelocation &rel,
       return;
     }
     uint32_t addr = value + addend;
-    memcpy(dst, &addr, sizeof(uint32_t));
+    llvm::support::endian::write32(dst, addr, GetEndianness(debug_data));
   }
 }
 
@@ -3151,6 +3166,11 @@ unsigned ObjectFileELF::ApplyRelocations(
     const ELFSectionHeader *symtab_hdr, const ELFSectionHeader *debug_hdr,
     DataExtractor &rel_data, DataExtractor &symtab_data,
     DataExtractor &debug_data, Section *rel_section) {
+  // The header of a broken file can have an invalid byte order.
+  if (debug_data.GetByteOrder() != eByteOrderBig &&
+      debug_data.GetByteOrder() != eByteOrderLittle)
+    return 0;
+
   ELFRelocation rel(rel_hdr->sh_type);
   lldb::addr_t offset = 0;
   const unsigned num_relocations = rel_hdr->sh_size / rel_hdr->sh_entsize;
@@ -3195,9 +3215,9 @@ unsigned ObjectFileELF::ApplyRelocations(
         case R_386_32:
           symbol = symtab->FindSymbolByID(reloc_symbol(rel));
           if (symbol) {
-            uint32_t *dst = reinterpret_cast<uint32_t *>(GetRelocationTarget(
+            uint8_t *dst = GetRelocationTarget(
                 debug_data, rel_section, ELFRelocation::RelocOffset32(rel),
-                sizeof(uint32_t)));
+                sizeof(uint32_t));
             if (!dst)
               break;
 
@@ -3205,9 +3225,11 @@ unsigned ObjectFileELF::ApplyRelocations(
             if (rel.IsRela()) {
               value += ELFRelocation::RelocAddend32(rel);
             } else {
-              value += *dst;
+              value +=
+                  llvm::support::endian::read32(dst, GetEndianness(debug_data));
             }
-            *dst = value;
+            llvm::support::endian::write32(dst, value,
+                                           GetEndianness(debug_data));
           } else {
             GetModule()->ReportError(".rel{0}[{1}] unknown symbol id: {2:d}",
                                      rel_section->GetName(), i,

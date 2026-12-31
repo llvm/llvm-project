@@ -1,0 +1,40 @@
+# RUN: yaml2obj %s -o %t
+# RUN: lldb-test object-file --contents %t | FileCheck %s
+
+## Test that relocations in a big-endian object file are applied in the byte
+## order of the file.
+
+# CHECK:      Name: .debug_info
+# CHECK:      Data:  (
+# CHECK-NEXT:     0000: 00001234 11223344 55667788
+# CHECK-NEXT: )
+
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2MSB
+  Type:            ET_REL
+  Machine:         EM_AARCH64
+Sections:
+  - Name:            .debug_str
+    Type:            SHT_PROGBITS
+  - Name:            .debug_info
+    Type:            SHT_PROGBITS
+    Content:         000000000000000000000000
+  - Name:            .rela.debug_info
+    Type:            SHT_RELA
+    Info:            .debug_info
+    Relocations:
+      - Offset:          0x0
+        Symbol:          .debug_str
+        Type:            R_AARCH64_ABS32
+        Addend:          0x1234
+      - Offset:          0x4
+        Symbol:          .debug_str
+        Type:            R_AARCH64_ABS64
+        Addend:          0x1122334455667788
+Symbols:
+  - Name:            .debug_str
+    Type:            STT_SECTION
+    Section:         .debug_str
+...
