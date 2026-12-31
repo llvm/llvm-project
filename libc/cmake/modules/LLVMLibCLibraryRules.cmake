@@ -171,7 +171,7 @@ function(create_header_library fq_target_name)
   endif()
 
   add_library(${fq_target_name} INTERFACE)
-  target_sources(${fq_target_name} INTERFACE ${ADD_HEADER_HDRS})
+  target_sources(${fq_target_name} PRIVATE ${ADD_HEADER_HDRS})
   if(ADD_HEADER_DEPENDS)
     # `*.__copied_hdr__`, `*.__generated_hdr__`, and other UTILITY targets
     # cannot be linked against; record only those with add_dependencies and rely

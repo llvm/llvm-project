@@ -5220,3 +5220,31 @@ void f() {
   struct __is_pod;
 }
 }
+
+namespace GH255964 {
+  template <class T> struct MakeSigned {
+    using type = __make_signed(T); // expected-error {{cannot determine underlying type of incomplete enumeration type 'GH255964::X'}}
+  };
+  enum X { // expected-note {{forward declaration of 'X'}}
+    a = sizeof(MakeSigned<X>::type) // expected-note {{in instantiation of template class 'GH255964::MakeSigned<GH255964::X>' requested here}}
+  };
+
+  template <class T> struct MakeUnsigned {
+    using type = __make_unsigned(T); // expected-error {{cannot determine underlying type of incomplete enumeration type 'GH255964::Y'}}
+  }; 
+  enum Y { // expected-note {{forward declaration of 'Y'}}
+    b = sizeof(MakeUnsigned<Y>::type) // expected-note {{in instantiation of template class 'GH255964::MakeUnsigned<GH255964::Y>' requested here}}
+  };
+
+#if __cplusplus >= 202002L
+  // Inside a requires-expression the failure makes the concept false instead of crashing.
+  template <class T>
+    concept CanMakeSigned = requires(T &&v) {
+      static_cast<__make_signed(__remove_reference_t(T))>(static_cast<T &&>(v));
+    };
+  enum Z {
+    c = CanMakeSigned<Z>,
+  };
+  static_assert(!CanMakeSigned<Z>, "");
+#endif
+} // namespace GH255964

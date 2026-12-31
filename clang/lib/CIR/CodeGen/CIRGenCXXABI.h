@@ -282,11 +282,10 @@ public:
                                         CharUnits vptrOffset) = 0;
 
   /// Build a virtual function pointer in the ABI-specific way.
-  virtual CIRGenCallee getVirtualFunctionPointer(CIRGenFunction &cgf,
-                                                 clang::GlobalDecl gd,
-                                                 Address thisAddr,
-                                                 mlir::Type ty,
-                                                 SourceLocation loc) = 0;
+  virtual CIRGenCallee
+  getVirtualFunctionPointer(CIRGenFunction &cgf, clang::GlobalDecl gd,
+                            Address thisAddr, mlir::Type ty, SourceLocation loc,
+                            const CallExpr *ce) = 0;
 
   /// Get the address point of the vtable for the given base subobject.
   virtual mlir::Value

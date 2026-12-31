@@ -780,7 +780,7 @@ MCSymbol *AsmPrinter::getSymbolPreferLocal(const GlobalValue &GV) const {
   const Module &M = *GV.getParent();
   if (M.getTargetTriple().isOSBinFormatELF() && GV.canBenefitFromLocalAlias()) {
     if (TM.getRelocationModel() != Reloc::Static &&
-        M.getPIELevel() == PIELevel::Default && GV.isDSOLocal())
+        M.getPIELevel() == PIELevel::Default && TM.shouldAssumeDSOLocal(&GV))
       return getSymbolWithGlobalValueBase(&GV, "$local");
   }
   return TM.getSymbol(&GV);
@@ -2420,6 +2420,9 @@ void AsmPrinter::emitFunctionBody() {
       // handled separately by the function section.
       if (!MBB.sameSection(&MF->front())) {
         if (MAI.hasDotTypeDotSizeDirective()) {
+          if (MBB.getSectionID() == MBBSectionID::ColdSectionID)
+            OutStreamer->emitSymbolAttribute(CurrentSectionBeginSym,
+                                             MCSA_ELF_TypeFunction);
           // Emit the size directive for the basic block section.
           const MCExpr *SizeExp = MCBinaryExpr::createSub(
               MCSymbolRefExpr::create(MBB.getEndSymbol(), OutContext),
@@ -4949,8 +4952,9 @@ void AsmPrinter::emitBasicBlockStart(const MachineBasicBlock &MBB) {
   for (auto &Handler : Handlers)
     Handler->beginCodeAlignment(MBB);
 
-  // Emit an alignment directive for this block, if needed.
-  const Align Alignment = MBB.getAlignment();
+  // Emit an alignment directive for this block, if needed. Block alignment is
+  // clamped to the largest alignment assemblers accept.
+  const Align Alignment = std::min(MBB.getAlignment(), Align(1ULL << 31));
   if (Alignment != Align(1))
     emitAlignment(Alignment, nullptr, MBB.getMaxBytesForAlignment());
 
@@ -5470,12 +5474,6 @@ FunctionAnalysisManager &getFAM(Module &M, ModuleAnalysisManager &MAM) {
   return MAM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
 }
 
-FunctionAnalysisManager &getFAM(MachineFunctionAnalysisManager &MFAM,
-                                MachineFunction &MF) {
-  return MFAM.getResult<FunctionAnalysisManagerMachineFunctionProxy>(MF)
-      .getManager();
-}
-
 MachineFunctionAnalysisManager &getMFAM(Module &M, ModuleAnalysisManager &MAM,
                                         MachineFunction &MF) {
   MachineFunctionAnalysisManager &MFAM =
@@ -5512,9 +5510,7 @@ void setupModuleAsmPrinter(Module &M, ModuleAnalysisManager &MAM,
     return &getMFAM(M, MAM, MF).getResult<MachineBlockHashInfoAnalysis>(MF);
   };
   AsmPrinter.GetBBSPR = [&MAM, &M](MachineFunction &MF) {
-    return getFAM(M, MAM)
-        .getCachedResult<BasicBlockSectionsProfileReaderAnalysis>(
-            MF.getFunction());
+    return MAM.getCachedResult<BasicBlockSectionsProfileReaderAnalysis>(M);
   };
   // TODO(boomanaiden154): Get GC working with the new pass manager.
   AsmPrinter.BeginGCAssembly = [](Module &M) {};
@@ -5557,10 +5553,9 @@ void setupMachineFunctionAsmPrinter(MachineFunctionAnalysisManager &MFAM,
   AsmPrinter.GetMBHI = [&MFAM](MachineFunction &MF) {
     return &MFAM.getResult<MachineBlockHashInfoAnalysis>(MF);
   };
-  AsmPrinter.GetBBSPR = [&MFAM](MachineFunction &MF) {
-    return getFAM(MFAM, MF)
-        .getCachedResult<BasicBlockSectionsProfileReaderAnalysis>(
-            MF.getFunction());
+  AsmPrinter.GetBBSPR = [&MAMProxy](MachineFunction &MF) {
+    return MAMProxy.getCachedResult<BasicBlockSectionsProfileReaderAnalysis>(
+        *MF.getFunction().getParent());
   };
   // TODO(boomanaiden154): Get GC working with the new pass manager.
   AsmPrinter.BeginGCAssembly = [](Module &M) {};

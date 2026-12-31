@@ -17,6 +17,7 @@
 #include "MCTargetDesc/LoongArchBaseInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/IR/Analysis.h"
 #include "llvm/IR/PassManager.h"
@@ -38,6 +39,19 @@ bool lowerLoongArchMachineInstrToMCInst(const MachineInstr *MI, MCInst &OutMI,
 bool lowerLoongArchMachineOperandToMCOperand(const MachineOperand &MO,
                                              MCOperand &MCOp,
                                              const AsmPrinter &AP);
+
+class LoongArchAvoidStoreForwardingBlocksPass
+    : public OptionalPassInfoMixin<LoongArchAvoidStoreForwardingBlocksPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
+};
+
+FunctionPass *createLoongArchAvoidStoreForwardingBlocksLegacyPass();
 
 class LoongArchDeadRegisterDefinitionsPass
     : public OptionalPassInfoMixin<LoongArchDeadRegisterDefinitionsPass> {
@@ -66,6 +80,10 @@ class LoongArchExpandAtomicPseudoPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createLoongArchExpandAtomicPseudoLegacyPass();
@@ -106,6 +124,10 @@ class LoongArchOptWInstrsPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createLoongArchOptWInstrsLegacyPass();
@@ -115,6 +137,10 @@ class LoongArchPreRAExpandPseudoPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createLoongArchPreRAExpandPseudoLegacyPass();
@@ -124,6 +150,10 @@ class LoongArchExpandPseudoPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createLoongArchExpandPseudoLegacyPass();
@@ -151,6 +181,7 @@ public:
 FunctionPass *createLoongArchPostRAFoldLoadOffsetLegacyPass();
 
 void initializeLoongArchAsmPrinterPass(PassRegistry &);
+void initializeLoongArchAvoidSFBLegacyPass(PassRegistry &);
 void initializeLoongArchDAGToDAGISelLegacyPass(PassRegistry &);
 void initializeLoongArchDeadRegisterDefinitionsLegacyPass(PassRegistry &);
 void initializeLoongArchFoldMemOffsetLegacyPass(PassRegistry &);

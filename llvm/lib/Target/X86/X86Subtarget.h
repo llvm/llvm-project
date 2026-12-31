@@ -19,6 +19,7 @@
 #include "X86SelectionDAGInfo.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
 #include "llvm/IR/CallingConv.h"
+#include "llvm/MC/MCSubtargetInfo.h"
 #include "llvm/TargetParser/Triple.h"
 #include <bitset>
 #include <climits>
@@ -264,6 +265,10 @@ public:
       return hasNoDomainDelay() || NoDomainDelayShuffle;
   }
 
+  // Avoid creating SSE4A instructions on AVX2-only targets to prevent VEX
+  // stalls.
+  bool useSSE4A() const { return hasSSE4A() && !slowSSE4A(); }
+
   // If there are no 512-bit vectors and we prefer not to use 512-bit registers,
   // disable them in the legalizer.
   bool useAVX512Regs() const {
@@ -452,6 +457,12 @@ public:
 
   AntiDepBreakMode getAntiDepBreakMode() const override {
     return TargetSubtargetInfo::ANTIDEP_CRITICAL;
+  }
+
+  unsigned getCacheLineSize() const override {
+    if (is64Bit())
+      return 64;
+    return MCSubtargetInfo::getCacheLineSize();
   }
 };
 

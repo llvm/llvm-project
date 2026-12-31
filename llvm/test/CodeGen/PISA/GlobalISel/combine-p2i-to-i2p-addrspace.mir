@@ -18,6 +18,7 @@
 # Same address space: p1 -> i64 -> p1. Should fold to COPY.
 ---
 name:            fold_same_addrspace
+legalized:       true
 tracksRegLiveness: true
 body:             |
   bb.0:
@@ -36,6 +37,7 @@ body:             |
 # to COPY because p1 != p2 even though both are 64-bit pointers.
 ---
 name:            no_fold_different_addrspace
+legalized:       true
 tracksRegLiveness: true
 body:             |
   bb.0:

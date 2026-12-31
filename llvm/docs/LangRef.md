@@ -2132,6 +2132,17 @@ define void @f() "no-sse" { ... }
     Specify the desired alignment, which must be a power of two, in
     parentheses.
 
+`"align-loops"="<n>"`
+:   This attribute sets the preferred alignment, in bytes, of loops in the
+    function, replacing the target's default preferred loop alignment. The
+    value is a base 10 integer which must be a power of two. A value of 1
+    requests no loop alignment. Per-loop `llvm.loop.align` metadata may still
+    raise the alignment of an individual loop, and a target may still prefer a
+    different alignment for particular loops. The backend may choose not to
+    align loops it considers cold, does not align loops in `minsize`
+    functions or, on most targets, `optsize` functions, and may limit the
+    alignment to what the object format or assembler supports.
+
 `"alloc-family"="FAMILY"`
 :   This indicates which "family" an allocator function is part of. To avoid
     collisions, the family name should match the mangled name of the primary
@@ -3858,6 +3869,14 @@ validity of existing pointers, as long as they always satisfy the properties
 described above. Allocated objects are not permitted to grow to the left or to
 shrink, nor can they have holes.
 
+Allocations created based on types (such as for `alloca`, `byval`, or globals)
+use the "allocation size" of the type, which is the size of the type rounded
+up to the ABI alignment of the type. Additionally, allocations may have an
+explicitly specified minimum alignment requirement. However, this alignment has
+no impact on the allocation size. In particular, if the explicit alignment is
+larger than the allocation size, accessing an offset larger than the size but
+smaller than the alignment still causes undefined behavior.
+
 (objectlifetime)=
 
 ### Object Lifetime
@@ -4076,7 +4095,7 @@ conservative assumptions. Here is an example set of rules that could be used
 to infer `captures`:
 
  * Volatile memory accesses capture the address of the pointer.
- * getelementptr, bitcast, addrspacecast, select, phi: Do not capture anything.
+ * getelementptr, bitcast to pointer types, addrspacecast, select, phi: Do not capture anything.
  * load, va_arg: Do not capture anything (unless volatile).
  * icmp, ptrtoaddr: Captures only address.
  * ptrtoint: Captures address and provenance.
@@ -4084,8 +4103,8 @@ to infer `captures`:
    captured.
  * store, atomicrmw, cmpxchg: Capture the address and provenance of the value
    operand. Do not capture the pointer operand (unless volatile).
- * Other (including insertvalue and insertelement): Conservatively assume
-   address and provenance are captured.
+ * Other (including insertvalue, insertelement, and bitcast to byte type):
+   Conservatively assume address and provenance are captured.
 
 (volatile)=
 
@@ -8877,8 +8896,9 @@ For example:
 !0 = !{!"llvm.loop.align", i32 64}
 ```
 
-The backend aligns the loop to the maximum of this value and the target's
-preferred loop alignment. This corresponds to the Clang `[[clang::code_align(N)]]`
+The backend aligns the loop to the maximum of this value and the preferred loop
+alignment, which is the target's default unless the function has the
+`"align-loops"` attribute. This corresponds to the Clang `[[clang::code_align(N)]]`
 statement attribute.
 
 #### '`irr_loop`' Metadata
@@ -17087,8 +17107,8 @@ external functions.
 ##### Syntax:
 
 This is an overloaded intrinsic. You can use
-`llvm.experimental.memset.pattern` on any sized type whose store size equals
-its allocation size, and for different address spaces.
+`llvm.experimental.memset.pattern` on any sized type with a non-zero store
+size that equals its allocation size, and for different address spaces.
 
 ```
 declare void @llvm.experimental.memset.pattern.p0.i128.i64(ptr <dest>, i128 <val>,
@@ -17109,8 +17129,8 @@ is the value with which to fill it, the third argument is an integer
 argument specifying the number of times to fill the value, and the fourth is a
 boolean indicating a volatile access.
 
-The type of the value must be sized, and its store size must equal its
-allocation size.
+The type of the value must be sized, and its store size must be non-zero and
+equal to its allocation size.
 
 The {ref}`align <attr_align>` parameter attribute can be provided
 for the first argument.
@@ -22458,7 +22478,10 @@ type and first argument.
 
 The intrinsic converts the native LLVM floating-point value to the arbitrary FP
 format specified by `interpretation`, applying the requested rounding mode and
-saturation behavior. The conversion is performed in two steps: first, the value is
+saturation behavior. This intrinsic does not depend on the
+{ref}`floating-point environment <floatenv>`. Subnormal inputs and results are not
+flushed to zero.
+The conversion is performed in two steps: first, the value is
 rounded according to the specified rounding mode to fit the target format's precision;
 then, if the rounded result exceeds the target format's representable range, saturation
 is applied according to the `saturation` parameter. The result is returned as an
@@ -22536,6 +22559,9 @@ overloaded on both its return type and first argument.
 
 The intrinsic interprets the integer value as arbitrary FP bits according to
 `interpretation`, then converts to the native LLVM floating-point result type.
+This intrinsic does not depend on the
+{ref}`floating-point environment <floatenv>`. Subnormal inputs and results are not
+flushed to zero.
 
 Conversions from arbitrary FP formats to native LLVM floating-point types are
 widening conversions (e.g., FP8 to FP16 or FP32), which are exact and require no rounding.

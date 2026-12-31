@@ -19,7 +19,7 @@
 namespace llvm {
 
 template <typename T> class ArrayRef;
-class AllocaInst;
+class Instruction;
 class DominatorTree;
 class AssumptionCache;
 
