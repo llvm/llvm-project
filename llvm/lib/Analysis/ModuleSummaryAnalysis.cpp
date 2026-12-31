@@ -455,6 +455,26 @@ static void computeFunctionSummary(
         ValueInfo.updateHotness(Hotness);
         if (CB->isTailCall())
           ValueInfo.setHasTailCall(true);
+
+        // Passes (such as DeadStoreElimination) can transform a call to an
+        // allocator function which has the `alloc-variant-zeroed` attribute set
+        // into a call to the named variant from the attribute. Record a
+        // reference edge so liveness analysis preserves the zeroed variant in
+        // case such a transformation occurs.
+        Attribute ZeroedAttr = CB->getFnAttr("alloc-variant-zeroed");
+        if (!ZeroedAttr.isValid())
+          ZeroedAttr = CalledFunction->getFnAttribute("alloc-variant-zeroed");
+        if (ZeroedAttr.isValid()) {
+          StringRef ZeroedVariantName = ZeroedAttr.getValueAsString();
+          if (!ZeroedVariantName.empty()) {
+            if (const GlobalValue *GV = M.getNamedValue(ZeroedVariantName))
+              RefEdges.insert(Index.getOrInsertValueInfo(GV));
+            else
+              RefEdges.insert(Index.getOrInsertValueInfo(
+                  GlobalValue::getGUIDAssumingExternalLinkage(
+                      GlobalValue::dropLLVMManglingEscape(ZeroedVariantName))));
+          }
+        }
       } else {
         HasUnknownCall = true;
         // If F is imported, a local linkage ifunc (e.g. target_clones on a
