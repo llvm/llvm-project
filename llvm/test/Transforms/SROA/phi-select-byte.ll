@@ -110,3 +110,231 @@ define i32 @neg_select_vector_cond(<2 x i1> %cond) {
   %load = load i32, ptr %sel.ptr, align 4
   ret i32 %load
 }
+
+define i32 @select_round_trip_multiple_uses(i1 %cond) {
+; CHECK-LABEL: define i32 @select_round_trip_multiple_uses(
+; CHECK-SAME: i1 [[COND:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    [[B:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
+; CHECK-NEXT:    store i32 2, ptr [[B]], align 4
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[COND]], ptr [[A]], ptr [[B]]
+; CHECK-NEXT:    [[SEL_BYTE:%.*]] = bitcast ptr [[SEL]] to b64
+; CHECK-NEXT:    [[SEL_PTR:%.*]] = bitcast b64 [[SEL_BYTE]] to ptr
+; CHECK-NEXT:    [[SEL_PTR2:%.*]] = bitcast b64 [[SEL_BYTE]] to ptr
+; CHECK-NEXT:    [[LOAD:%.*]] = load i32, ptr [[SEL_PTR]], align 4
+; CHECK-NEXT:    [[LOAD2:%.*]] = load i32, ptr [[SEL_PTR2]], align 4
+; CHECK-NEXT:    [[ADD:%.*]] = add i32 [[LOAD]], [[LOAD2]]
+; CHECK-NEXT:    ret i32 [[ADD]]
+;
+  %a = alloca i32, align 4
+  %b = alloca i32, align 4
+  store i32 1, ptr %a, align 4
+  store i32 2, ptr %b, align 4
+  %sel = select i1 %cond, ptr %a, ptr %b
+  %sel.byte = bitcast ptr %sel to b64
+  %sel.ptr = bitcast b64 %sel.byte to ptr
+  %sel.ptr2 = bitcast b64 %sel.byte to ptr
+  %load = load i32, ptr %sel.ptr, align 4
+  %load2 = load i32, ptr %sel.ptr2, align 4
+  %add = add i32 %load, %load2
+  ret i32 %add
+}
+
+define i32 @select_addrspace(i1 %cond, b64 %byte) {
+; CHECK-LABEL: define i32 @select_addrspace(
+; CHECK-SAME: i1 [[COND:%.*]], b64 [[BYTE:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
+; CHECK-NEXT:    [[A_0_A_BYTE_SROA_CAST:%.*]] = bitcast ptr [[A]] to b64
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[COND]], b64 [[A_0_A_BYTE_SROA_CAST]], b64 [[BYTE]]
+; CHECK-NEXT:    [[SEL_PTR:%.*]] = bitcast b64 [[SEL]] to ptr addrspace(1)
+; CHECK-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(1) [[SEL_PTR]], align 4
+; CHECK-NEXT:    ret i32 [[LOAD]]
+;
+  %a = alloca i32, align 4
+  store i32 1, ptr %a, align 4
+  %a.byte = bitcast ptr %a to b64
+  %sel = select i1 %cond, b64 %a.byte, b64 %byte
+  %sel.ptr = bitcast b64 %sel to ptr addrspace(1)
+  %load = load i32, ptr addrspace(1) %sel.ptr, align 4
+  ret i32 %load
+}
+
+define i32 @phi_duplicate_pred(i32 %arg, b64 %byte) {
+; CHECK-LABEL: define i32 @phi_duplicate_pred(
+; CHECK-SAME: i32 [[ARG:%.*]], b64 [[BYTE:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[A:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
+; CHECK-NEXT:    [[A_0_A_BYTE_SROA_CAST:%.*]] = bitcast ptr [[A]] to b64
+; CHECK-NEXT:    switch i32 [[ARG]], label %[[DEFAULT:.*]] [
+; CHECK-NEXT:      i32 0, label %[[END:.*]]
+; CHECK-NEXT:      i32 1, label %[[END]]
+; CHECK-NEXT:    ]
+; CHECK:       [[DEFAULT]]:
+; CHECK-NEXT:    br label %[[END]]
+; CHECK:       [[END]]:
+; CHECK-NEXT:    [[PHI:%.*]] = phi b64 [ [[BYTE]], %[[ENTRY]] ], [ [[BYTE]], %[[ENTRY]] ], [ [[A_0_A_BYTE_SROA_CAST]], %[[DEFAULT]] ]
+; CHECK-NEXT:    [[PHI_PTR:%.*]] = bitcast b64 [[PHI]] to ptr
+; CHECK-NEXT:    [[LOAD:%.*]] = load i32, ptr [[PHI_PTR]], align 4
+; CHECK-NEXT:    ret i32 [[LOAD]]
+;
+entry:
+  %a = alloca i32, align 4
+  store i32 1, ptr %a, align 4
+  %a.byte = bitcast ptr %a to b64
+  switch i32 %arg, label %default [
+  i32 0, label %end
+  i32 1, label %end
+  ]
+
+default:
+  br label %end
+
+end:
+  %phi = phi b64 [ %byte, %entry ], [ %byte, %entry ], [ %a.byte, %default ]
+  %phi.ptr = bitcast b64 %phi to ptr
+  %load = load i32, ptr %phi.ptr, align 4
+  ret i32 %load
+}
+
+define i32 @phi_of_select(i1 %cond, i1 %cond2, i1 %cond3) {
+; CHECK-LABEL: define i32 @phi_of_select(
+; CHECK-SAME: i1 [[COND:%.*]], i1 [[COND2:%.*]], i1 [[COND3:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[A:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    [[B:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    [[C:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
+; CHECK-NEXT:    store i32 2, ptr [[B]], align 4
+; CHECK-NEXT:    store i32 3, ptr [[C]], align 4
+; CHECK-NEXT:    [[C_0_C_BYTE_SROA_CAST:%.*]] = bitcast ptr [[C]] to b64
+; CHECK-NEXT:    br i1 [[COND]], label %[[IF_THEN:.*]], label %[[END:.*]]
+; CHECK:       [[IF_THEN]]:
+; CHECK-NEXT:    [[AND:%.*]] = select i1 [[COND2]], i1 [[COND3]], i1 false
+; CHECK-NEXT:    [[B_0_B_BYTE_SROA_CAST:%.*]] = bitcast ptr [[B]] to b64
+; CHECK-NEXT:    [[A_0_A_BYTE_SROA_CAST:%.*]] = bitcast ptr [[A]] to b64
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[AND]], b64 [[A_0_A_BYTE_SROA_CAST]], b64 [[B_0_B_BYTE_SROA_CAST]]
+; CHECK-NEXT:    br label %[[END]]
+; CHECK:       [[END]]:
+; CHECK-NEXT:    [[PHI:%.*]] = phi b64 [ [[C_0_C_BYTE_SROA_CAST]], %[[ENTRY]] ], [ [[SEL]], %[[IF_THEN]] ]
+; CHECK-NEXT:    [[PHI_PTR:%.*]] = bitcast b64 [[PHI]] to ptr
+; CHECK-NEXT:    [[LOAD:%.*]] = load i32, ptr [[PHI_PTR]], align 4
+; CHECK-NEXT:    ret i32 [[LOAD]]
+;
+entry:
+  %a = alloca i32, align 4
+  %b = alloca i32, align 4
+  %c = alloca i32, align 4
+  store i32 1, ptr %a, align 4
+  store i32 2, ptr %b, align 4
+  store i32 3, ptr %c, align 4
+  %a.byte = bitcast ptr %a to b64
+  %b.byte = bitcast ptr %b to b64
+  %c.byte = bitcast ptr %c to b64
+  br i1 %cond, label %if.then, label %end
+
+if.then:
+  %and = select i1 %cond2, i1 %cond3, i1 false
+  %sel = select i1 %and, b64 %a.byte, b64 %b.byte
+  br label %end
+
+end:
+  %phi = phi b64 [ %c.byte, %entry ], [ %sel, %if.then ]
+  %phi.ptr = bitcast b64 %phi to ptr
+  %load = load i32, ptr %phi.ptr, align 4
+  ret i32 %load
+}
+
+define i32 @neg_select_round_trip_addrspace(i1 %cond, ptr %ptr) {
+; CHECK-LABEL: define i32 @neg_select_round_trip_addrspace(
+; CHECK-SAME: i1 [[COND:%.*]], ptr [[PTR:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[COND]], ptr [[A]], ptr [[PTR]]
+; CHECK-NEXT:    [[SEL_BYTE:%.*]] = bitcast ptr [[SEL]] to b64
+; CHECK-NEXT:    [[SEL_PTR:%.*]] = bitcast b64 [[SEL_BYTE]] to ptr addrspace(1)
+; CHECK-NEXT:    [[LOAD:%.*]] = load i32, ptr addrspace(1) [[SEL_PTR]], align 4
+; CHECK-NEXT:    ret i32 [[LOAD]]
+;
+  %a = alloca i32, align 4
+  store i32 1, ptr %a, align 4
+  %sel = select i1 %cond, ptr %a, ptr %ptr
+  %sel.byte = bitcast ptr %sel to b64
+  %sel.ptr = bitcast b64 %sel.byte to ptr addrspace(1)
+  %load = load i32, ptr addrspace(1) %sel.ptr, align 4
+  ret i32 %load
+}
+
+; Unfolding recursive phis could expand them indefinitely.
+define i32 @neg_phi_of_phi(i1 %cond, b64 %byte) {
+; CHECK-LABEL: define i32 @neg_phi_of_phi(
+; CHECK-SAME: i1 [[COND:%.*]], b64 [[BYTE:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[A:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
+; CHECK-NEXT:    [[A_0_A_BYTE_SROA_CAST:%.*]] = bitcast ptr [[A]] to b64
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[PHI:%.*]] = phi b64 [ [[A_0_A_BYTE_SROA_CAST]], %[[ENTRY]] ], [ [[PHI2:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[PHI2]] = phi b64 [ [[BYTE]], %[[ENTRY]] ], [ [[PHI]], %[[LOOP]] ]
+; CHECK-NEXT:    [[PHI_PTR:%.*]] = bitcast b64 [[PHI]] to ptr
+; CHECK-NEXT:    [[LOAD:%.*]] = load i32, ptr [[PHI_PTR]], align 4
+; CHECK-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret i32 [[LOAD]]
+;
+entry:
+  %a = alloca i32, align 4
+  store i32 1, ptr %a, align 4
+  %a.byte = bitcast ptr %a to b64
+  br label %loop
+
+loop:
+  %phi = phi b64 [ %a.byte, %entry ], [ %phi2, %loop ]
+  %phi2 = phi b64 [ %byte, %entry ], [ %phi, %loop ]
+  %phi.ptr = bitcast b64 %phi to ptr
+  %load = load i32, ptr %phi.ptr, align 4
+  br i1 %cond, label %loop, label %exit
+
+exit:
+  ret i32 %load
+}
+
+; Unfolding recursive phis could expand them indefinitely.
+define i32 @neg_phi_of_select(i1 %cond, b64 %byte) {
+; CHECK-LABEL: define i32 @neg_phi_of_select(
+; CHECK-SAME: i1 [[COND:%.*]], b64 [[BYTE:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[A:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
+; CHECK-NEXT:    [[A_0_A_BYTE_SROA_CAST:%.*]] = bitcast ptr [[A]] to b64
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[PHI:%.*]] = phi b64 [ [[A_0_A_BYTE_SROA_CAST]], %[[ENTRY]] ], [ [[SEL2:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[COND]], b64 [[PHI]], b64 [[BYTE]]
+; CHECK-NEXT:    [[SEL2]] = select i1 [[COND]], b64 [[SEL]], b64 [[BYTE]]
+; CHECK-NEXT:    [[PHI_PTR:%.*]] = bitcast b64 [[PHI]] to ptr
+; CHECK-NEXT:    [[LOAD:%.*]] = load i32, ptr [[PHI_PTR]], align 4
+; CHECK-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret i32 [[LOAD]]
+;
+entry:
+  %a = alloca i32, align 4
+  store i32 1, ptr %a, align 4
+  %a.byte = bitcast ptr %a to b64
+  br label %loop
+
+loop:
+  %phi = phi b64 [ %a.byte, %entry ], [ %sel2, %loop ]
+  %sel = select i1 %cond, b64 %phi, b64 %byte
+  %sel2 = select i1 %cond, b64 %sel, b64 %byte
+  %phi.ptr = bitcast b64 %phi to ptr
+  %load = load i32, ptr %phi.ptr, align 4
+  br i1 %cond, label %loop, label %exit
+
+exit:
+  ret i32 %load
+}
