@@ -16,9 +16,14 @@
 #include "QueueManager.h"
 
 #include "ISO_Fortran_binding.h"
+#include "device.h"
 #include "openacc.h"
 
+#include "llvm/ADT/StringRef.h"
+
+#include <algorithm>
 #include <cstdint>
+#include <cstring>
 
 namespace llvm::acc::impl::f {
 #include "AccFImplDecls.inc"
@@ -102,7 +107,12 @@ void acc_delete_finalize_async(void *data_arg, size_t bytes,
 
 void *acc_deviceptr(void *data_arg) { ACC_API_NYI(); }
 
-void acc_free(void *data_dev) { ACC_API_NYI(); }
+void acc_free(void *data_dev) {
+  if (!data_dev)
+    return;
+  if (getDM().getDeviceOrAbort().deleteData(data_dev) != OFFLOAD_SUCCESS)
+    REPORT_FATAL() << "acc_free: " << data_dev << " could not be freed";
+}
 
 int64_t acc_get_default_async(void) { return getQM().getDefaultAsync(); }
 
@@ -118,13 +128,22 @@ int acc_get_num_devices(acc_device_t dev_type) {
 
 size_t acc_get_property(int dev_num, acc_device_t dev_type,
                         acc_device_property_t property) {
-  ACC_API_NYI();
+  return getDM().getProperty(dev_num, dev_type, property);
 }
 
 void acc_get_property_string(int dev_num, acc_device_t dev_type,
                              acc_device_property_t property,
                              CFI_cdesc_t *string) {
-  ACC_API_NYI();
+  std::optional<DeviceManagerTy::PropertyStringTy> Value =
+      getDM().getPropertyString(dev_num, dev_type, property);
+  // OpenACC 3.4, sec. 3.2.6: A property without a value is a blank string.
+  // Fortran strings are blank padded, and the value is truncated to fit.
+  StringRef Str = Value ? StringRef(*Value) : StringRef();
+  auto *Dest = static_cast<char *>(string->base_addr);
+  size_t Length = std::min(Str.size(), string->elem_len);
+  std::memcpy(Dest, Str.data(), Length);
+  std::memset(Dest + Length, ' ', string->elem_len - Length);
+  ODBG(ADT_APITrace) << "string = \"" << Str.take_front(Length) << "\"";
 }
 
 void *acc_hostptr(void *data_dev) { ACC_API_NYI(); }
@@ -135,7 +154,13 @@ void acc_init_device(int dev_num, acc_device_t dev_type) { ACC_API_NYI(); }
 
 int acc_is_present(void *data_arg, size_t bytes) { ACC_API_NYI(); }
 
-void *acc_malloc(size_t bytes) { ACC_API_NYI(); }
+void *acc_malloc(size_t bytes) {
+  // OpenACC 3.4, sec. 3.2.16: acc_malloc returns a null pointer if bytes is
+  // zero.
+  if (bytes == 0)
+    return nullptr;
+  return getDM().getDeviceOrAbort().allocData(bytes);
+}
 
 void acc_map_data(void *data_arg, void *data_dev, size_t bytes) {
   ACC_API_NYI();
