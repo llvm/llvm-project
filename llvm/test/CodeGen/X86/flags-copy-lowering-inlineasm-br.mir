@@ -3,7 +3,9 @@
 # RUN: llc -mtriple=x86_64-- -passes=x86-flags-copy-lowering -verify-machineinstrs -o - %s | FileCheck %s
 
 # An INLINEASM_BR ends its block, so the EFLAGS at the asm are the ones that
-# live into its default destination and its indirect targets alike.
+# live into its default destination and its indirect targets alike, and the
+# pass needs nothing special for it. These cases cover the ways that an EFLAGS
+# copy and an asm goto can meet.
 
 # The EFLAGS copy is in the default destination, so its value doesn't reach the
 # indirect target, which reads the asm's EFLAGS.
@@ -349,7 +351,7 @@ body: |
 ...
 
 # As above, but the second conditional branch also goes to the indirect target,
-# so both halves of the default destination branch to it.
+# so the second half of the split default destination branches to it too.
 ---
 name: test_split_block_after_inlineasm_br_shared_target
 body: |
@@ -730,8 +732,8 @@ body: |
     RET 0, $al
 ...
 
-# Splitting the default destination leaves the indirect target with an edge
-# from each half, so its PHI gets an entry for the new block too.
+# Splitting the default destination moves its edge to the indirect target to
+# the second half, so the target's PHI takes the new block in place of bb.1.
 ---
 name: test_split_block_shared_target_phi
 body: |
@@ -810,8 +812,7 @@ body: |
     RET 0, $eax
 ...
 
-# As above, with the successors in another order, which gives the edges the
-# same probabilities.
+# As above, with the successors in another order.
 ---
 name: test_split_block_shared_target_phi_other_order
 body: |
