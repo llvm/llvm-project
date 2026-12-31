@@ -113,13 +113,21 @@ void UnnecessaryValueParamCheck::check(const MatchFinder::MatchResult &Result) {
   // take a different branch of an if constexpr.
   if (const auto *Template = Function->getPrimaryTemplate()) {
     const unsigned Index = Param->getFunctionScopeIndex();
-    for (const auto *Other : Template->specializations()) {
-      if (Other->getCanonicalDecl() == Function->getCanonicalDecl() ||
+    const auto PatternParams =
+        Template->getTemplatedDecl()->parameters().take_front(Index + 1);
+    for (const auto *Specialization : Template->specializations()) {
+      // The latest redeclaration may not be the one with the body.
+      const FunctionDecl *Other = Specialization->getDefinition();
+      if (!Other || Other->getCanonicalDecl() == Function->getCanonicalDecl() ||
           Other->getTemplateSpecializationKind() ==
               TSK_ExplicitSpecialization ||
           !Other->doesThisDeclarationHaveABody())
         continue;
-      if (Other->getNumParams() != Function->getNumParams())
+      // Packs of different sizes shift the parameters that follow them.
+      if (Other->getNumParams() != Function->getNumParams() &&
+          llvm::any_of(PatternParams, [](const ParmVarDecl *P) {
+            return P->isParameterPack();
+          }))
         return;
       auto *OtherAnalyzer =
           FunctionParmMutationAnalyzer::getFunctionParmMutationAnalyzer(
