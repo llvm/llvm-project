@@ -500,10 +500,18 @@ public:
   /// Return iterator to the first non-pseudo instruction or end()
   /// if no such instruction was found.
   iterator getFirstNonPseudo();
+  const_iterator getFirstNonPseudo() const {
+    return const_cast<BinaryBasicBlock *>(this)->getFirstNonPseudo();
+  }
 
   /// Return a pointer to the first non-pseudo instruction in this basic
   /// block.  Returns nullptr if none exists.
   MCInst *getFirstNonPseudoInstr() {
+    auto II = getFirstNonPseudo();
+    return II == Instructions.end() ? nullptr : &*II;
+  }
+
+  const MCInst *getFirstNonPseudoInstr() const {
     auto II = getFirstNonPseudo();
     return II == Instructions.end() ? nullptr : &*II;
   }
@@ -525,6 +533,10 @@ public:
     auto RII = getLastNonPseudo();
     return RII == Instructions.rend() ? nullptr : &*RII;
   }
+
+  /// Erase any leading CFI instructions and update the block's entry CFI state
+  /// accordingly.
+  void eraseLeadingCFIInstrs();
 
   /// Set CFI state at entry to this basic block.
   void setCFIState(int32_t NewCFIState) {

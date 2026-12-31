@@ -16,6 +16,7 @@
 
 #include "MCTargetDesc/RISCVBaseInfo.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/IR/Analysis.h"
 #include "llvm/IR/PassManager.h"
@@ -82,6 +83,10 @@ class RISCVLateBranchOptPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 FunctionPass *createRISCVLateBranchOptLegacyPass();
 void initializeRISCVLateBranchOptLegacyPass(PassRegistry &);
@@ -91,6 +96,10 @@ class RISCVMakeCompressiblePass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 FunctionPass *createRISCVMakeCompressibleLegacyPass();
 void initializeRISCVMakeCompressibleLegacyPass(PassRegistry &);
@@ -125,6 +134,10 @@ class RISCVOptWInstrsPass : public OptionalPassInfoMixin<RISCVOptWInstrsPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createRISCVOptWInstrsLegacyPass();
@@ -135,6 +148,10 @@ class RISCVFoldMemOffsetPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createRISCVFoldMemOffsetLegacyPass();
@@ -145,6 +162,10 @@ class RISCVMergeBaseOffsetPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createRISCVMergeBaseOffsetLegacyPass();
@@ -168,6 +189,10 @@ class RISCVExpandPseudoPostRAPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createRISCVExpandPseudoPostRALegacyPass();
@@ -178,6 +203,10 @@ class RISCVExpandPseudoPreEmitPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createRISCVExpandPseudoPreEmitLegacyPass();
@@ -188,6 +217,10 @@ class RISCVExpandPseudoAtomicsPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createRISCVExpandPseudoAtomicsLegacyPass();
@@ -242,6 +275,10 @@ class RISCVMoveMergePass : public OptionalPassInfoMixin<RISCVMoveMergePass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createRISCVMoveMergeLegacyPass();
@@ -251,6 +288,10 @@ class RISCVPushPopOptPass : public OptionalPassInfoMixin<RISCVPushPopOptPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createRISCVPushPopOptLegacyPass();
@@ -261,6 +302,10 @@ class RISCVLoadStoreOptPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createRISCVLoadStoreOptLegacyPass();
@@ -271,6 +316,10 @@ class RISCVPreAllocZilsdOptPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createRISCVPreAllocZilsdOptLegacyPass();
@@ -299,6 +348,10 @@ class RISCVPostLegalizerCombinerPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA().setLegalized();
+  }
 };
 
 FunctionPass *createRISCVPostLegalizerCombinerLegacyPass();
@@ -309,6 +362,10 @@ class RISCVO0PreLegalizerCombinerPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createRISCVO0PreLegalizerCombinerLegacyPass();
@@ -319,6 +376,10 @@ class RISCVPreLegalizerCombinerPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createRISCVPreLegalizerCombinerLegacyPass();
@@ -342,6 +403,10 @@ class RISCVVLOptimizerPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 FunctionPass *createRISCVVLOptimizerLegacyPass();
@@ -366,6 +431,10 @@ class RISCVQCRelaxMarkingPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createRISCVQCRelaxMarkingLegacyPass();

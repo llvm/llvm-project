@@ -52,7 +52,6 @@
 #include "llvm/IR/Value.h"
 #include "llvm/Pass.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Utils/CallPromotionUtils.h"
@@ -69,11 +68,6 @@ using namespace llvm;
 
 STATISTIC(NumInlined, "Number of functions inlined");
 STATISTIC(NumDeleted, "Number of functions deleted because all callers found");
-
-/// Allows printing the contents of the advisor after each SCC inliner pass.
-static cl::opt<bool>
-    EnablePostSCCAdvisorPrinting("enable-scc-inline-advisor-printing",
-                                 cl::init(false), cl::Hidden);
 
 InlineAdvisor &
 InlinerPass::getAdvisor(const ModuleAnalysisManagerCGSCCProxy::Result &MAM,
@@ -114,12 +108,13 @@ InlinerPass::getAdvisor(const ModuleAnalysisManagerCGSCCProxy::Result &MAM,
   return *IAA->getAdvisor();
 }
 
-void makeFunctionBodyUnreachable(Function &F) {
-  F.dropAllReferences();
-  for (BasicBlock &BB : make_early_inc_range(F))
-    BB.eraseFromParent();
-  BasicBlock *BB = BasicBlock::Create(F.getContext(), "", &F);
-  new UnreachableInst(F.getContext(), BB);
+static bool isDiscardableCallee(Function &Callee, const LazyCallGraph &CG) {
+  return Callee.isDiscardableIfUnused() && !CG.isLibFunction(Callee);
+}
+
+static bool canDeleteCalleeEagerly(const Function &Callee) {
+  return Callee.hasLocalLinkage() || !Callee.hasComdat() ||
+         Callee.getComdat()->getUsers().size() == 1;
 }
 
 PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,
@@ -199,7 +194,11 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,
   // Capture updatable variable for the current SCC.
   auto *C = &InitialC;
 
-  llvm::scope_exit AdvisorOnExit([&] { Advisor.onPassExit(C); });
+  llvm::scope_exit AdvisorOnExit([&] {
+    Advisor.onPassExit(C);
+    if (Opts.scc_inline_advisor_printing)
+      Advisor.print(dbgs());
+  });
 
   if (Calls.empty())
     return PreservedAnalyses::all();
@@ -312,6 +311,22 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,
           &FAM.getResult<BlockFrequencyAnalysis>(*(CB->getCaller())),
           &FAM.getResult<BlockFrequencyAnalysis>(Callee));
 
+      // The callee will be deleted if this inlines its last use. Callees in
+      // this SCC are excluded since the calls in them may still be queued.
+      // Other callees have no queued calls. Calls are only queued from
+      // functions that were in this SCC, and one that is still called from
+      // this SCC when it would be split out still reaches it.
+      IFI.CalleeDeletedAfterInlining =
+          CalleeSCC != C && Callee.hasOneLiveUse() &&
+          isDiscardableCallee(Callee, CG) && canDeleteCalleeEagerly(Callee);
+
+      assert((!IFI.CalleeDeletedAfterInlining ||
+              none_of(drop_begin(Calls, I + 1),
+                      [&](const CallBase *QueuedCB) {
+                        return QueuedCB->getCaller() == &Callee;
+                      })) &&
+             "calls in a callee with a movable body are still queued");
+
       // For compile time reasons we try to only track inline history for the
       // calls where it may actually prevent inlining, which is inlining through
       // an SCC. This can happen if the callee is in a non-trivial SCC/RefSCC,
@@ -386,16 +401,21 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,
       // whether this makes the callee trivially dead. In that case, we can drop
       // the body of the function eagerly which may reduce the number of callers
       // of other functions to one, changing inline cost thresholds. Non-local
-      // discardable functions with comdats are checked later on.
+      // discardable functions with non-trivial comdats are checked later on.
       bool CalleeWasDeleted = false;
-      if (Callee.isDiscardableIfUnused() && Callee.hasZeroLiveUses() &&
-          !CG.isLibFunction(Callee)) {
-        if (Callee.hasLocalLinkage() || !Callee.hasComdat()) {
-          Calls.erase(std::remove_if(Calls.begin() + I + 1, Calls.end(),
-                                     [&](const CallBase *CB) {
-                                       return CB->getCaller() == &Callee;
-                                     }),
-                      Calls.end());
+      const bool CalleeIsDead =
+          Callee.hasZeroLiveUses() && isDiscardableCallee(Callee, CG);
+      assert((!IFI.CalleeDeletedAfterInlining || CalleeIsDead) &&
+             "callee body may have been moved, but callee is not dead");
+      if (IFI.CalleeDeletedAfterInlining || CalleeIsDead) {
+        if (IFI.CalleeDeletedAfterInlining || canDeleteCalleeEagerly(Callee)) {
+          if (!IFI.CalleeDeletedAfterInlining) {
+            Calls.erase(std::remove_if(Calls.begin() + I + 1, Calls.end(),
+                                       [&](const CallBase *CB) {
+                                         return CB->getCaller() == &Callee;
+                                       }),
+                        Calls.end());
+          }
 
           // Report inlining decision BEFORE deleting function contents, so we
           // can still access e.g. the DebugLoc
@@ -411,6 +431,7 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,
           DeadFunctionsInComdats.push_back(&Callee);
         }
       }
+
       if (!CalleeWasDeleted)
         Advice->recordInlining();
     }
@@ -530,14 +551,9 @@ ModuleInlinerWrapperPass::ModuleInlinerWrapperPass(InlineParams Params,
   // into the callers so that our optimizations can reflect that.
   // For PreLinkThinLTO pass, we disable hot-caller heuristic for sample PGO
   // because it makes profile annotation in the backend inaccurate.
-  if (MandatoryFirst) {
+  if (MandatoryFirst)
     PM.addPass(InlinerPass(/*OnlyMandatory*/ true));
-    if (EnablePostSCCAdvisorPrinting)
-      PM.addPass(InlineAdvisorAnalysisPrinterPass(dbgs()));
-  }
   PM.addPass(InlinerPass());
-  if (EnablePostSCCAdvisorPrinting)
-    PM.addPass(InlineAdvisorAnalysisPrinterPass(dbgs()));
 }
 
 PreservedAnalyses ModuleInlinerWrapperPass::run(Module &M,

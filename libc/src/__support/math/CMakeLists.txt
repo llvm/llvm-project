@@ -182,6 +182,7 @@ add_header_library(
     .asin_utils
     libc.src.__support.FPUtil.double_double
     libc.src.__support.FPUtil.dyadic_float
+    libc.src.__support.FPUtil.except_value_utils
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.multiply_add
@@ -197,6 +198,7 @@ add_header_library(
     asinhf.h
   DEPENDS
     .acoshf_utils
+    libc.src.__support.FPUtil.except_value_utils
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.polyeval
     libc.src.__support.FPUtil.multiply_add
@@ -231,19 +233,18 @@ add_header_library(
     .asin_utils
     libc.hdr.errno_macros
     libc.hdr.fenv_macros
+    libc.src.__support.common
     libc.src.__support.FPUtil.double_double
     libc.src.__support.FPUtil.dyadic_float
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.multiply_add
     libc.src.__support.FPUtil.nearest_integer
-    libc.src.__support.FPUtil.rounding_mode
     libc.src.__support.FPUtil.sqrt
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.cpu_features
-    libc.src.__support.sign
 )
 
 add_header_library(
@@ -270,7 +271,61 @@ add_header_library(
     libc.src.__support.FPUtil.dyadic_float
     libc.src.__support.FPUtil.multiply_add
     libc.src.__support.FPUtil.polyeval
+    libc.src.__support.macros.attributes
     libc.src.__support.macros.optimization
+)
+
+add_header_library(
+  atan2_utils
+  HDRS
+    atan2_utils.h
+  DEPENDS
+    .atan_utils
+    libc.src.__support.FPUtil.double_double
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.multiply_add
+    libc.src.__support.common
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.properties.cpu_features
+)
+
+add_header_library(
+  atan_accurate_128
+  HDRS
+    atan_accurate_128.h
+  DEPENDS
+    libc.src.__support.CPP.bit
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.big_int
+    libc.src.__support.common
+    libc.src.__support.frac128
+    libc.src.__support.frac64
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+    libc.src.__support.sign
+)
+
+add_header_library(
+  atan_double_eval
+  HDRS
+    atan_double_eval.h
+  DEPENDS
+    .atan2_utils
+    .atan_accurate_128
+    libc.hdr.fenv_macros
+    libc.src.__support.FPUtil.double_double
+    libc.src.__support.FPUtil.except_value_utils
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.multiply_add
+    libc.src.__support.FPUtil.polyeval
+    libc.src.__support.common
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+    libc.src.__support.sign
 )
 
 add_header_library(
@@ -278,12 +333,8 @@ add_header_library(
   HDRS
     atan.h
   DEPENDS
-    .atan_utils
-    libc.src.__support.FPUtil.double_double
-    libc.src.__support.FPUtil.fenv_impl
-    libc.src.__support.FPUtil.fp_bits
-    libc.src.__support.FPUtil.multiply_add
-    libc.src.__support.FPUtil.nearest_integer
+    .atan_double_eval
+    libc.src.__support.macros.config
     libc.src.__support.macros.optimization
 )
 
@@ -404,6 +455,7 @@ add_header_library(
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.macros.optimization
+    libc.src.__support.FPUtil.except_value_utils
 )
 
 add_header_library(
@@ -1897,6 +1949,16 @@ add_header_library(
 )
 
 add_header_library(
+  isnanbf16
+  HDRS
+    isnanbf16.h
+  DEPENDS
+    libc.src.__support.FPUtil.bfloat16
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.config
+)
+
+add_header_library(
   issignaling
   HDRS
     issignaling.h
@@ -2606,7 +2668,6 @@ add_header_library(
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
-    libc.src.__support.macros.properties.architectures
     libc.src.__support.macros.properties.compiler
     libc.src.__support.macros.properties.cpu_features
   FLAGS
@@ -2700,7 +2761,6 @@ add_header_library(
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
-    libc.src.__support.macros.properties.architectures
     libc.src.__support.macros.properties.compiler
     libc.src.__support.macros.properties.cpu_features
   FLAGS
@@ -3058,6 +3118,25 @@ add_header_library(
 )
 
 add_header_library(
+  coshbf16
+  HDRS
+    coshbf16.h
+  DEPENDS
+    .sinhcoshbf16_utils
+    libc.hdr.fenv_macros
+    libc.hdr.stdint_proxy
+    libc.src.__support.FPUtil.bfloat16
+    libc.src.__support.FPUtil.cast
+    libc.src.__support.FPUtil.except_value_utils
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.rounding_mode
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+)
+
+add_header_library(
   coshf16
   HDRS
     coshf16.h
@@ -3099,7 +3178,7 @@ add_header_library(
   HDRS
     ddivf128.h
   DEPENDS
-    libc.include.llvm-libc-types.float128
+    libc.src.__support.FPUtil.float128
     libc.src.__support.FPUtil.generic.div
     libc.src.__support.macros.config
 )
@@ -3118,7 +3197,7 @@ add_header_library(
   HDRS
     dmulf128.h
   DEPENDS
-    libc.include.llvm-libc-types.float128
+    libc.src.__support.FPUtil.float128
     libc.src.__support.FPUtil.generic.mul
     libc.src.__support.macros.config
 )
@@ -3137,7 +3216,7 @@ add_header_library(
   HDRS
     daddf128.h
   DEPENDS
-    libc.include.llvm-libc-types.float128
+    libc.src.__support.FPUtil.float128
     libc.src.__support.FPUtil.generic.add_sub
     libc.src.__support.macros.config
 )
@@ -3164,7 +3243,7 @@ add_header_library(
   HDRS
     dsubf128.h
   DEPENDS
-    libc.include.llvm-libc-types.float128
+    libc.src.__support.FPUtil.float128
     libc.src.__support.FPUtil.generic.add_sub
     libc.src.__support.macros.config
 )
@@ -3193,6 +3272,7 @@ add_header_library(
     libc.src.__support.FPUtil.polyeval
     libc.src.__support.FPUtil.rounding_mode
     libc.src.__support.macros.optimization
+    libc.src.__support.FPUtil.cast
 )
 
 add_header_library(
@@ -3236,6 +3316,7 @@ add_header_library(
     libc.src.__support.FPUtil.multiply_add
     libc.src.__support.FPUtil.polyeval
     libc.src.__support.macros.optimization
+    libc.src.__support.FPUtil.cast
 )
 
 add_header_library(
@@ -3264,8 +3345,8 @@ add_header_library(
     exp2f_float_utils.h
   DEPENDS
     libc.src.__support.CPP.bit
-    libc.src.__support.FPUtil.multiply_add
     libc.src.__support.FPUtil.polyeval
+    libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
 )
@@ -3276,6 +3357,7 @@ add_header_library(
     exp2f_integer_utils.h
   DEPENDS
     libc.hdr.fenv_macros
+    libc.hdr.stdint_proxy
     libc.src.__support.FPUtil.multiply_add
     libc.src.__support.FPUtil.polyeval
     libc.src.__support.frac64
@@ -3356,12 +3438,14 @@ add_header_library(
   DEPENDS
     .exp2f_integer_utils
     libc.hdr.fenv_macros
+    libc.hdr.stdint_proxy
     libc.src.__support.CPP.bit
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.frac64
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
+    libc.src.__support.math.check.exp_exceptions
 )
 
 add_header_library(
@@ -3531,6 +3615,7 @@ add_header_library(
   DEPENDS
     libc.include.llvm-libc-macros.float16_macros
     libc.src.__support.FPUtil.basic_operations
+    libc.src.__support.FPUtil.float16
     libc.src.__support.macros.config
   FLAGS
     MISC_MATH_BASIC_OPS_OPT
@@ -4431,6 +4516,7 @@ add_header_library(
   DEPENDS
     libc.src.__support.FPUtil.dyadic_float
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.polyeval
     libc.src.__support.big_int
     libc.src.__support.common
     libc.src.__support.frac128
@@ -4456,6 +4542,7 @@ add_header_library(
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.fp_bitwise
     libc.src.__support.FPUtil.multiply_add
+    libc.src.__support.FPUtil.polyeval
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
@@ -4473,7 +4560,7 @@ add_header_library(
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.fp_bitwise
     libc.src.__support.FPUtil.multiply_add
-    libc.src.__support.common
+    libc.src.__support.FPUtil.polyeval
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
@@ -4578,6 +4665,7 @@ add_header_library(
   DEPENDS
     .exp2f_integer_utils
     libc.hdr.fenv_macros
+    libc.hdr.stdint_proxy
     libc.src.__support.CPP.bit
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.macros.attributes
@@ -4648,6 +4736,7 @@ add_header_library(
     libc.src.__support.FPUtil.rounding_mode
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.cpu_features
+    libc.src.__support.FPUtil.cast
 )
 
 add_header_library(
@@ -4744,12 +4833,29 @@ add_header_library(
 )
 
 add_header_library(
+  exp10f_integer_eval
+  HDRS
+    exp10f_integer_eval.h
+  DEPENDS
+    .exp2f_integer_utils
+    libc.hdr.fenv_macros
+    libc.hdr.stdint_proxy
+    libc.src.__support.CPP.bit
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.frac64
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+)
+
+add_header_library(
   exp10f
   HDRS
     exp10f.h
   DEPENDS
     .exp10f_double_eval
     .exp10f_float_eval
+    .exp10f_integer_eval
     libc.src.__support.common
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
@@ -4795,15 +4901,20 @@ add_header_library(
     expm1.h
   DEPENDS
     .exp_constants
+    libc.hdr.fenv_macros
+    libc.src.__support.common
     libc.src.__support.CPP.bit
     libc.src.__support.FPUtil.double_double
     libc.src.__support.FPUtil.dyadic_float
     libc.src.__support.FPUtil.except_value_utils
+    libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.multiply_add
     libc.src.__support.FPUtil.polyeval
     libc.src.__support.integer_literals
+    libc.src.__support.macros.config
     libc.src.__support.macros.optimization
+    libc.src.__support.sign
 )
 
 add_header_library(
@@ -4812,13 +4923,18 @@ add_header_library(
     expm1f.h
   DEPENDS
     .common_constants
+    libc.hdr.fenv_macros
+    libc.src.__support.common
     libc.src.__support.FPUtil.except_value_utils
+    libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.multiply_add
     libc.src.__support.FPUtil.nearest_integer
     libc.src.__support.FPUtil.polyeval
     libc.src.__support.FPUtil.rounding_mode
+    libc.src.__support.macros.config
     libc.src.__support.macros.optimization
+    libc.src.__support.macros.properties.cpu_features
 )
 
 add_header_library(
@@ -4846,21 +4962,78 @@ add_header_library(
 )
 
 add_header_library(
+  hypot_double_eval
+  HDRS
+    hypot_double_eval.h
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.fenv_macros
+    libc.src.__support.CPP.bit
+    libc.src.__support.FPUtil.double_double
+    libc.src.__support.FPUtil.except_value_utils
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.multiply_add
+    libc.src.__support.FPUtil.sqrt
+    libc.src.__support.common
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+    libc.src.__support.uint128
+)
+
+add_header_library(
+  hypot_integer_eval
+  HDRS
+    hypot_integer_eval.h
+  DEPENDS
+    libc.src.__support.FPUtil.hypot
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+)
+
+add_header_library(
   hypot
   HDRS
     hypot.h
   DEPENDS
+    .hypot_double_eval
+    .hypot_integer_eval
+    libc.src.__support.common
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+    libc.src.__support.macros.properties.cpu_features
+)
+
+add_header_library(
+  hypotf_double_eval
+  HDRS
+    hypotf_double_eval.h
+  DEPENDS
+    libc.hdr.errno_macros
     libc.hdr.fenv_macros
-    libc.hdr.stdint_proxy
+    libc.src.__support.FPUtil.cast
     libc.src.__support.FPUtil.double_double
+    libc.src.__support.FPUtil.except_value_utils
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
-    libc.src.__support.FPUtil.hypot
     libc.src.__support.FPUtil.multiply_add
     libc.src.__support.FPUtil.sqrt
+    libc.src.__support.common
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
+    libc.src.__support.macros.properties.cpu_features
+)
+
+add_header_library(
+  hypotf_integer_eval
+  HDRS
+    hypotf_integer_eval.h
+  DEPENDS
+    libc.src.__support.FPUtil.hypot
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
 )
 
 add_header_library(
@@ -4868,12 +5041,12 @@ add_header_library(
   HDRS
     hypotf.h
   DEPENDS
-    libc.src.__support.FPUtil.double_double
-    libc.src.__support.FPUtil.fenv_impl
-    libc.src.__support.FPUtil.fp_bits
-    libc.src.__support.FPUtil.multiply_add
-    libc.src.__support.FPUtil.sqrt
+    .hypotf_double_eval
+    .hypotf_integer_eval
+    libc.src.__support.common
+    libc.src.__support.macros.config
     libc.src.__support.macros.optimization
+    libc.src.__support.macros.properties.cpu_features
 )
 
 add_header_library(
@@ -5331,7 +5504,6 @@ add_header_library(
     libc.src.__support.FPUtil.dyadic_float
     libc.src.__support.FPUtil.except_value_utils
     libc.src.__support.FPUtil.multiply_add
-    libc.src.__support.FPUtil.rounding_mode
     libc.src.__support.common
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
@@ -5343,11 +5515,16 @@ add_header_library(
   HDRS
     sincos_eval.h
   DEPENDS
+    libc.src.__support.common
     libc.src.__support.FPUtil.double_double
     libc.src.__support.FPUtil.dyadic_float
+    libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.multiply_add
     libc.src.__support.FPUtil.polyeval
     libc.src.__support.integer_literals
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.properties.cpu_features
 )
 
 add_header_library(
@@ -5364,6 +5541,7 @@ add_header_library(
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.cpu_features
+    libc.src.__support.FPUtil.except_value_utils
 )
 
 add_header_library(
@@ -5424,6 +5602,7 @@ add_header_library(
     libc.src.__support.common
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
+    libc.src.__support.FPUtil.cast
 )
 
 add_header_library(
@@ -5462,6 +5641,9 @@ add_header_library(
   DEPENDS
     .log_range_reduction
     .common_constants
+    libc.hdr.errno_macros
+    libc.hdr.fenv_macros
+    libc.src.__support.common
     libc.src.__support.FPUtil.double_double
     libc.src.__support.FPUtil.dyadic_float
     libc.src.__support.FPUtil.fenv_impl
@@ -5469,7 +5651,9 @@ add_header_library(
     libc.src.__support.FPUtil.multiply_add
     libc.src.__support.FPUtil.polyeval
     libc.src.__support.integer_literals
+    libc.src.__support.macros.config
     libc.src.__support.macros.optimization
+    libc.src.__support.sign
 )
 
 add_header_library(
@@ -5489,6 +5673,9 @@ add_header_library(
   DEPENDS
     .common_constants
     .log_range_reduction
+    libc.hdr.errno_macros
+    libc.hdr.fenv_macros
+    libc.src.__support.common
     libc.src.__support.FPUtil.double_double
     libc.src.__support.FPUtil.dyadic_float
     libc.src.__support.FPUtil.fenv_impl
@@ -5496,7 +5683,9 @@ add_header_library(
     libc.src.__support.FPUtil.multiply_add
     libc.src.__support.FPUtil.polyeval
     libc.src.__support.integer_literals
+    libc.src.__support.macros.config
     libc.src.__support.macros.optimization
+    libc.src.__support.sign
 )
 
 add_header_library(
@@ -5560,6 +5749,8 @@ add_header_library(
     log10f_double_eval.h
   DEPENDS
     .common_constants
+    libc.hdr.errno_macros
+    libc.hdr.fenv_macros
     libc.src.__support.FPUtil.except_value_utils
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
@@ -5570,6 +5761,7 @@ add_header_library(
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.cpu_features
+    libc.src.__support.sign
 )
 
 add_header_library(
@@ -5591,6 +5783,7 @@ add_header_library(
     .common_constants
     libc.src.__support.FPUtil.double_double
     libc.src.__support.FPUtil.dyadic_float
+    libc.src.__support.FPUtil.except_value_utils
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.multiply_add
@@ -5605,6 +5798,8 @@ add_header_library(
     log1pf_double_eval.h
   DEPENDS
     .acoshf_utils
+    libc.hdr.errno_macros
+    libc.hdr.fenv_macros
     libc.src.__support.FPUtil.except_value_utils
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
@@ -5613,6 +5808,7 @@ add_header_library(
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.cpu_features
+    libc.src.__support.sign
 )
 
 add_header_library(
@@ -5633,6 +5829,9 @@ add_header_library(
   DEPENDS
     .common_constants
     .log_range_reduction
+    libc.hdr.errno_macros
+    libc.hdr.fenv_macros
+    libc.src.__support.common
     libc.src.__support.FPUtil.double_double
     libc.src.__support.FPUtil.dyadic_float
     libc.src.__support.FPUtil.fenv_impl
@@ -5640,7 +5839,10 @@ add_header_library(
     libc.src.__support.FPUtil.multiply_add
     libc.src.__support.FPUtil.polyeval
     libc.src.__support.integer_literals
+    libc.src.__support.macros.config
     libc.src.__support.macros.optimization
+    libc.src.__support.macros.properties.cpu_features
+    libc.src.__support.sign
 )
 
 add_header_library(
@@ -5667,6 +5869,8 @@ add_header_library(
     log2f_double_eval.h
   DEPENDS
     .common_constants
+    libc.hdr.errno_macros
+    libc.hdr.fenv_macros
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.multiply_add
@@ -5675,6 +5879,7 @@ add_header_library(
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.cpu_features
+    libc.src.__support.sign
 )
 
 add_header_library(
@@ -5766,6 +5971,17 @@ add_header_library(
 )
 
 add_header_library(
+  log_constants
+  HDRS
+    log_constants.h
+  DEPENDS
+    libc.hdr.stdint_proxy
+    libc.src.__support.FPUtil.double_double
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+)
+
+add_header_library(
   log_range_reduction
   HDRS
     log_range_reduction.h
@@ -5809,23 +6025,60 @@ add_header_library(
 )
 
 add_header_library(
-  pow
+  pow_utils
   HDRS
-    pow.h
-    pow_fast.h
     pow_utils.h
-    pow_accurate_128.h
-    pow_accurate_256.h
   DEPENDS
     .common_constants
-    .exp_constants
-    .exp10
-    .exp2
-    .exp2_accurate_128
+    .log_constants
     libc.hdr.errno_macros
     libc.hdr.fenv_macros
+    libc.src.__support.CPP.bit
+    libc.src.__support.CPP.optional
+    libc.src.__support.FPUtil.double_double
+    libc.src.__support.FPUtil.except_value_utils
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.fp_bitwise
+    libc.src.__support.FPUtil.is_integer
+    libc.src.__support.FPUtil.multiply_add
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+    libc.src.__support.macros.properties.cpu_features
+    libc.src.__support.sign
+)
+
+add_header_library(
+  pow_accurate_256
+  HDRS
+    pow_accurate_256.h
+  DEPENDS
+    .log_constants
     libc.src.__support.big_int
-    libc.src.__support.common
+    libc.src.__support.CPP.bit
+    libc.src.__support.FPUtil.dyadic_float
+    libc.src.__support.frac64
+    libc.src.__support.frac128
+    libc.src.__support.frac256
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+    libc.src.__support.math_extras
+    libc.src.__support.sign
+)
+
+add_header_library(
+  pow_accurate_128
+  HDRS
+    pow_accurate_128.h
+  DEPENDS
+    .exp2_accurate_128
+    .exp_utils
+    .pow_accurate_256
+    .pow_utils
+    libc.hdr.errno_macros
+    libc.src.__support.big_int
     libc.src.__support.CPP.bit
     libc.src.__support.CPP.optional
     libc.src.__support.FPUtil.double_double
@@ -5834,18 +6087,82 @@ add_header_library(
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.is_integer
-    libc.src.__support.FPUtil.multiply_add
-    libc.src.__support.FPUtil.nearest_integer
     libc.src.__support.FPUtil.sqrt
     libc.src.__support.frac64
     libc.src.__support.frac128
-    libc.src.__support.frac256
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+    libc.src.__support.sign
+)
+
+add_header_library(
+  pow_double_eval
+  HDRS
+    pow_double_eval.h
+  DEPENDS
+    .common_constants
+    .exp10
+    .exp2
+    .exp_utils
+    .pow_accurate_128
+    .pow_utils
+    libc.hdr.errno_macros
+    libc.hdr.fenv_macros
+    libc.src.__support.CPP.bit
+    libc.src.__support.CPP.optional
+    libc.src.__support.FPUtil.double_double
+    libc.src.__support.FPUtil.dyadic_float
+    libc.src.__support.FPUtil.except_value_utils
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.fp_bitwise
+    libc.src.__support.FPUtil.is_integer
+    libc.src.__support.FPUtil.multiply_add
+    libc.src.__support.FPUtil.polyeval
+    libc.src.__support.FPUtil.sqrt
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.cpu_features
-    libc.src.__support.math_extras
     libc.src.__support.sign
+)
+
+add_header_library(
+  pow_double_eval_fast
+  HDRS
+    pow_double_eval_fast.h
+  DEPENDS
+    .common_constants
+    .exp_double_utils
+    .exp_utils
+    .log_constants
+    .pow_utils
+    libc.hdr.errno_macros
+    libc.src.__support.CPP.bit
+    libc.src.__support.FPUtil.double_double
+    libc.src.__support.FPUtil.except_value_utils
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.fp_bitwise
+    libc.src.__support.FPUtil.multiply_add
+    libc.src.__support.FPUtil.polyeval
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+    libc.src.__support.macros.properties.cpu_features
+    libc.src.__support.sign
+)
+
+add_header_library(
+  pow
+  HDRS
+    pow.h
+  DEPENDS
+    .pow_double_eval
+    .pow_double_eval_fast
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
 )
 
 add_header_library(
@@ -5860,6 +6177,7 @@ add_header_library(
     libc.src.__support.CPP.bit
     libc.src.__support.CPP.optional
     libc.src.__support.FPUtil.double_double
+    libc.src.__support.FPUtil.dyadic_float
     libc.src.__support.FPUtil.except_value_utils
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
@@ -5881,18 +6199,23 @@ add_header_library(
     .common_constants
     .exp_constants
     .powf_utils
+    libc.hdr.errno_macros
     libc.src.__support.CPP.bit
     libc.src.__support.CPP.optional
+    libc.src.__support.FPUtil.cast
     libc.src.__support.FPUtil.double_double
     libc.src.__support.FPUtil.except_value_utils
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.multiply_add
     libc.src.__support.FPUtil.nearest_integer
+    libc.src.__support.FPUtil.polyeval
     libc.src.__support.common
+    libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.cpu_features
+    libc.src.__support.FPUtil.cast
 )
 
 add_header_library(
@@ -5902,6 +6225,7 @@ add_header_library(
   DEPENDS
     .exp2f_float_utils
     .powf_utils
+    libc.hdr.errno_macros
     libc.src.__support.CPP.bit
     libc.src.__support.FPUtil.double_double
     libc.src.__support.FPUtil.except_value_utils
@@ -5909,7 +6233,9 @@ add_header_library(
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.multiply_add
     libc.src.__support.FPUtil.nearest_integer
+    libc.src.__support.FPUtil.polyeval
     libc.src.__support.common
+    libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.cpu_features
@@ -5950,11 +6276,15 @@ add_header_library(
     libc.hdr.errno_macros
     libc.src.__support.FPUtil.double_double
     libc.src.__support.FPUtil.dyadic_float
+    libc.src.__support.FPUtil.except_value_utils
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.multiply_add
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+    libc.src.__support.macros.properties.cpu_features
     libc.src.__support.math.range_reduction_double
     libc.src.__support.math.sincos_eval
-    libc.src.__support.macros.optimization
 )
 
 add_header_library(
@@ -5989,6 +6319,7 @@ add_header_library(
     libc.src.__support.FPUtil.polyeval
     libc.src.__support.FPUtil.rounding_mode
     libc.src.__support.macros.optimization
+    libc.src.__support.FPUtil.except_value_utils
 )
 
 add_header_library(
@@ -6063,6 +6394,7 @@ add_header_library(
     .exp2_accurate_128
     libc.src.__support.FPUtil.dyadic_float
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.polyeval
     libc.src.__support.common
     libc.src.__support.frac128
     libc.src.__support.frac64
@@ -6128,6 +6460,7 @@ add_header_library(
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.fp_bitwise
     libc.src.__support.FPUtil.multiply_add
+    libc.src.__support.FPUtil.polyeval
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
@@ -6191,6 +6524,23 @@ add_header_library(
     libc.src.__support.FPUtil.sqrt
     libc.src.__support.common
     libc.src.__support.macros.config
+)
+
+add_header_library(
+  rsqrtbf16
+  HDRS
+    rsqrtbf16.h
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.fenv_macros
+    libc.src.__support.FPUtil.bfloat16
+    libc.src.__support.FPUtil.cast
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.sqrt
+    libc.src.__support.common
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
 )
 
 add_header_library(
@@ -6259,7 +6609,11 @@ add_header_library(
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.multiply_add
+    libc.src.__support.FPUtil.polyeval
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
     libc.src.__support.macros.optimization
+    libc.src.__support.macros.properties.cpu_features
 )
 
 add_header_library(
@@ -6306,6 +6660,7 @@ add_header_library(
     libc.src.__support.common
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
+    libc.src.__support.FPUtil.except_value_utils
 )
 
 add_header_library(
@@ -6345,6 +6700,7 @@ add_header_library(
     .exp2_accurate_128
     libc.src.__support.FPUtil.dyadic_float
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.polyeval
     libc.src.__support.common
     libc.src.__support.frac128
     libc.src.__support.frac64
@@ -6370,6 +6726,7 @@ add_header_library(
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.fp_bitwise
     libc.src.__support.FPUtil.multiply_add
+    libc.src.__support.FPUtil.polyeval
     libc.src.__support.common
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
@@ -6401,6 +6758,7 @@ add_header_library(
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.cpu_features
+    libc.src.__support.FPUtil.except_value_utils
 )
 
 add_header_library(

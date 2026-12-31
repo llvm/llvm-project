@@ -1661,16 +1661,16 @@ define void @test_remv_16i16_narrow_splat_loop_masked(ptr %p, ptr %q, i8 %b, i32
 ; AVX1-NEXT:    .p2align 4
 ; AVX1-NEXT:  .LBB18_1: # %loop
 ; AVX1-NEXT:    # =>This Inner Loop Header: Depth=1
-; AVX1-NEXT:    vmovdqa (%rdi,%rcx), %xmm6
-; AVX1-NEXT:    vpmovzxbw {{.*#+}} xmm4 = xmm6[0],zero,xmm6[1],zero,xmm6[2],zero,xmm6[3],zero,xmm6[4],zero,xmm6[5],zero,xmm6[6],zero,xmm6[7],zero
-; AVX1-NEXT:    vpunpckhbw {{.*#+}} xmm5 = xmm6[8],xmm0[8],xmm6[9],xmm0[9],xmm6[10],xmm0[10],xmm6[11],xmm0[11],xmm6[12],xmm0[12],xmm6[13],xmm0[13],xmm6[14],xmm0[14],xmm6[15],xmm0[15]
-; AVX1-NEXT:    vpmaxub %xmm1, %xmm6, %xmm7
-; AVX1-NEXT:    vpcmpeqb %xmm7, %xmm6, %xmm7
+; AVX1-NEXT:    vmovdqa (%rdi,%rcx), %xmm4
+; AVX1-NEXT:    vpmovzxbw {{.*#+}} xmm5 = xmm4[0],zero,xmm4[1],zero,xmm4[2],zero,xmm4[3],zero,xmm4[4],zero,xmm4[5],zero,xmm4[6],zero,xmm4[7],zero
+; AVX1-NEXT:    vpunpckhbw {{.*#+}} xmm6 = xmm4[8],xmm0[8],xmm4[9],xmm0[9],xmm4[10],xmm0[10],xmm4[11],xmm0[11],xmm4[12],xmm0[12],xmm4[13],xmm0[13],xmm4[14],xmm0[14],xmm4[15],xmm0[15]
+; AVX1-NEXT:    vpmaxub %xmm1, %xmm4, %xmm7
+; AVX1-NEXT:    vpcmpeqb %xmm7, %xmm4, %xmm7
 ; AVX1-NEXT:    vpunpckhbw {{.*#+}} xmm8 = xmm7[8,8,9,9,10,10,11,11,12,12,13,13,14,14,15,15]
 ; AVX1-NEXT:    vpmovsxbw %xmm7, %xmm7
-; AVX1-NEXT:    vpshufd {{.*#+}} xmm9 = xmm6[2,3,2,3]
+; AVX1-NEXT:    vpshufd {{.*#+}} xmm9 = xmm4[2,3,2,3]
 ; AVX1-NEXT:    vpmovzxbd {{.*#+}} xmm9 = xmm9[0],zero,zero,zero,xmm9[1],zero,zero,zero,xmm9[2],zero,zero,zero,xmm9[3],zero,zero,zero
-; AVX1-NEXT:    vpshufd {{.*#+}} xmm10 = xmm6[3,3,3,3]
+; AVX1-NEXT:    vpshufd {{.*#+}} xmm10 = xmm4[3,3,3,3]
 ; AVX1-NEXT:    vpmovzxbd {{.*#+}} xmm10 = xmm10[0],zero,zero,zero,xmm10[1],zero,zero,zero,xmm10[2],zero,zero,zero,xmm10[3],zero,zero,zero
 ; AVX1-NEXT:    vinsertf128 $1, %xmm10, %ymm9, %ymm9
 ; AVX1-NEXT:    vcvtdq2ps %ymm9, %ymm9
@@ -1679,20 +1679,20 @@ define void @test_remv_16i16_narrow_splat_loop_masked(ptr %p, ptr %q, i8 %b, i32
 ; AVX1-NEXT:    vextractf128 $1, %ymm9, %xmm10
 ; AVX1-NEXT:    vpackusdw %xmm10, %xmm9, %xmm9
 ; AVX1-NEXT:    vpmullw %xmm2, %xmm9, %xmm9
-; AVX1-NEXT:    vpsubw %xmm9, %xmm5, %xmm9
-; AVX1-NEXT:    vpmovzxbd {{.*#+}} xmm10 = xmm6[0],zero,zero,zero,xmm6[1],zero,zero,zero,xmm6[2],zero,zero,zero,xmm6[3],zero,zero,zero
-; AVX1-NEXT:    vpshufd {{.*#+}} xmm6 = xmm6[1,1,1,1]
-; AVX1-NEXT:    vpmovzxbd {{.*#+}} xmm6 = xmm6[0],zero,zero,zero,xmm6[1],zero,zero,zero,xmm6[2],zero,zero,zero,xmm6[3],zero,zero,zero
-; AVX1-NEXT:    vinsertf128 $1, %xmm6, %ymm10, %ymm6
-; AVX1-NEXT:    vcvtdq2ps %ymm6, %ymm6
-; AVX1-NEXT:    vmulps %ymm3, %ymm6, %ymm6
-; AVX1-NEXT:    vcvttps2dq %ymm6, %ymm6
-; AVX1-NEXT:    vextractf128 $1, %ymm6, %xmm10
-; AVX1-NEXT:    vpackusdw %xmm10, %xmm6, %xmm6
-; AVX1-NEXT:    vpmullw %xmm2, %xmm6, %xmm6
-; AVX1-NEXT:    vpsubw %xmm6, %xmm4, %xmm6
-; AVX1-NEXT:    vpblendvb %xmm7, %xmm6, %xmm4, %xmm4
-; AVX1-NEXT:    vpblendvb %xmm8, %xmm9, %xmm5, %xmm5
+; AVX1-NEXT:    vpsubw %xmm9, %xmm6, %xmm9
+; AVX1-NEXT:    vpmovzxbd {{.*#+}} xmm10 = xmm4[0],zero,zero,zero,xmm4[1],zero,zero,zero,xmm4[2],zero,zero,zero,xmm4[3],zero,zero,zero
+; AVX1-NEXT:    vpshufd {{.*#+}} xmm4 = xmm4[1,1,1,1]
+; AVX1-NEXT:    vpmovzxbd {{.*#+}} xmm4 = xmm4[0],zero,zero,zero,xmm4[1],zero,zero,zero,xmm4[2],zero,zero,zero,xmm4[3],zero,zero,zero
+; AVX1-NEXT:    vinsertf128 $1, %xmm4, %ymm10, %ymm4
+; AVX1-NEXT:    vcvtdq2ps %ymm4, %ymm4
+; AVX1-NEXT:    vmulps %ymm3, %ymm4, %ymm4
+; AVX1-NEXT:    vcvttps2dq %ymm4, %ymm4
+; AVX1-NEXT:    vextractf128 $1, %ymm4, %xmm10
+; AVX1-NEXT:    vpackusdw %xmm10, %xmm4, %xmm4
+; AVX1-NEXT:    vpmullw %xmm2, %xmm4, %xmm4
+; AVX1-NEXT:    vpsubw %xmm4, %xmm5, %xmm4
+; AVX1-NEXT:    vpblendvb %xmm7, %xmm4, %xmm5, %xmm4
+; AVX1-NEXT:    vpblendvb %xmm8, %xmm9, %xmm6, %xmm5
 ; AVX1-NEXT:    vmovdqa %xmm5, 16(%rsi,%rcx,2)
 ; AVX1-NEXT:    vmovdqa %xmm4, (%rsi,%rcx,2)
 ; AVX1-NEXT:    addq $16, %rcx

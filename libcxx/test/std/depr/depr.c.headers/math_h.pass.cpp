@@ -9,6 +9,9 @@
 // Missing some math functions.
 // XFAIL: LLVM-LIBC-FIXME
 
+// Old traits don't work when _BitInt is tested.
+// XFAIL: FROZEN-CXX03-HEADERS-FIXME
+
 // <math.h>
 
 // GCC warns about signbit comparing `bool_v < 0`, which we're testing
@@ -905,14 +908,24 @@ struct CallThreeArgs {
 
 int main(int, char**) {
   types::for_each(types::integral_types(), test_single_arg</*PromoteResult=*/double>());
+#if TEST_HAS_BITINT
+  types::for_each(types::bit_ints_8_16_32_64(), test_single_arg</*PromoteResult=*/double>());
+#endif
   test_single_arg</*PromoteResult=*/float, /*Arg=*/float>();
   test_single_arg</*PromoteResult=*/double, /*Arg=*/double>();
   test_single_arg</*PromoteResult=*/long double, /*Arg=*/long double>();
 
   types::for_each(types::integral_types(), CallTwoArgs());
+#if TEST_HAS_BITINT
+  types::for_each(types::bit_ints_8_16_32_64(), CallTwoArgs());
+#endif
 
   types::for_each(
       types::integral_types(), test_two_args</*PromoteResult=*/long double, /*Arg1=*/void, /*Arg2=*/long double>());
+#if TEST_HAS_BITINT
+  types::for_each(types::bit_ints_8_16_32_64(),
+                  test_two_args</*PromoteResult=*/long double, /*Arg1=*/void, /*Arg2=*/long double>());
+#endif
 
   test_two_args</*PromoteResult=*/float, /*Args=*/float, float>();
   test_two_args</*PromoteResult=*/float, /*Args=*/double, double>();
@@ -922,6 +935,11 @@ int main(int, char**) {
   types::for_each(types::integral_types(), CallThreeArgs<double>());
   types::for_each(
       types::integral_types(), test_three_args</*PromoteResult=*/long double, /*Iterate*/ void, long double, double>());
+#if TEST_HAS_BITINT
+  types::for_each(types::bit_ints_8_16_32_64(), CallThreeArgs<double>());
+  types::for_each(types::bit_ints_8_16_32_64(),
+                  test_three_args</*PromoteResult=*/long double, /*Iterate*/ void, long double, double>());
+#endif
 
   test_three_args</*PromoteResult=*/float, /*Args=*/float, float, float>();
   test_three_args</*PromoteResult=*/double, /*Args=*/double, double, double>();

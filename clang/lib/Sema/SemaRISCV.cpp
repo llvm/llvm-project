@@ -169,6 +169,23 @@ static QualType RVVType2Qual(ASTContext &Context, const RVVType *Type) {
       QT = Context.getPointerType(QT);
     return QT;
   }
+  case ScalarTypeKind::FloatE2M1: {
+    // TODO: This is a workaround code to only support OFP4 RVV types without
+    // supporting scalar OFP4 types. We need to refactor after scalar types are
+    // supported.
+    assert(Type->isVector() && "Only support vector of OFP4 types.");
+    unsigned Scale = *Type->getScale();
+#define RVV_VECTOR_TYPE_OFP4(Name, Id, SingletonId, NumEls)                    \
+  if (Scale == NumEls)                                                         \
+    QT = Context.SingletonId;
+#include "clang/Basic/RISCVVTypes.def"
+    assert(!QT.isNull() && "Unsupported OFP4 vector type");
+    if (Type->isConstant())
+      QT = Context.getConstType(QT);
+    if (Type->isPointer())
+      QT = Context.getPointerType(QT);
+    return QT;
+  }
   case ScalarTypeKind::BFloat:
     QT = Context.BFloat16Ty;
     break;
@@ -1581,6 +1598,17 @@ void SemaRISCV::checkRVVTypeSupport(QualType Ty, SourceLocation Loc, Decl *D,
     }
   };
 
+  auto IsOFP4Type = [](const BuiltinType *BT) {
+    switch (BT->getKind()) {
+#define RVV_VECTOR_TYPE_OFP4(Name, Id, SingletonId, NumEls)                    \
+  case BuiltinType::Id:
+#include "clang/Basic/RISCVVTypes.def"
+      return true;
+    default:
+      return false;
+    }
+  };
+
   if (Info.ElementType->isSpecificBuiltinType(BuiltinType::Double) &&
       !FeatureMap.lookup("zve64d"))
     Diag(Loc, diag::err_riscv_type_requires_extension) << Ty << "zve64d";
@@ -1616,42 +1644,34 @@ void SemaRISCV::checkRVVTypeSupport(QualType Ty, SourceLocation Loc, Decl *D,
   // if we don't have at least zve32x supported, then we need to emit error.
   else if (!FeatureMap.lookup("zve32x"))
     Diag(Loc, diag::err_riscv_type_requires_extension) << Ty << "zve32x";
-  else if (IsOFP8Type(BT) && !FeatureMap.lookup("experimental-zvfofp8min"))
-    Diag(Loc, diag::err_riscv_type_requires_extension) << Ty << "zvfofp8min";
+  else if (IsOFP8Type(BT) && !FeatureMap.lookup("experimental-zvfofp8min") &&
+           !FeatureMap.lookup("xsfvfofp4min"))
+    Diag(Loc, diag::err_riscv_type_requires_extension)
+        << Ty << "zvfofp8min or xsfvfofp4min";
+  else if (IsOFP4Type(BT) && !FeatureMap.lookup("xsfvfofp4min"))
+    Diag(Loc, diag::err_riscv_type_requires_extension) << Ty << "xsfvfofp4min";
 }
 
 void SemaRISCV::checkConflictingStateAttributes(
     const FunctionDecl *CallerFD, const FunctionDecl *FD,
-    const FunctionProtoType::ExtProtoInfo &CalleeExtInfo, SourceLocation Loc) {
+    FunctionType::RISCVStateValue CallerState,
+    FunctionType::RISCVStateValue CalleeState, SourceLocation Loc) {
   ASTContext &Context = getASTContext();
 
   // Check if there's any conflicting call for every state, it should not be
   // any conflict if caller and callee are in different state.
-  if (!CallerFD ||
-      !(!FD || !FD->getBuiltinID() ||
-        Context.BuiltinInfo.isLibFunction(FD->getBuiltinID()) ||
-        Context.BuiltinInfo.isPredefinedLibFunction(FD->getBuiltinID())))
+  if (FD && FD->getBuiltinID() &&
+      !Context.BuiltinInfo.isLibFunction(FD->getBuiltinID()) &&
+      !Context.BuiltinInfo.isPredefinedLibFunction(FD->getBuiltinID()))
     return;
 
-  QualType CallerType = CallerFD->getType();
-  if (CallerType.isNull())
-    return;
-
-  const auto *FPT = CallerType->getAs<FunctionProtoType>();
-  if (!FPT)
-    return;
-
-  FunctionProtoType::ExtProtoInfo CallerExtInfo = FPT->getExtProtoInfo();
   llvm::StringMap<bool> CallerFeatureMap;
-  if (CallerExtInfo.RISCVAttributes & FunctionType::RISCVAttributeMask)
+  if (CallerState != FunctionType::RISCVNone)
     Context.getFunctionFeatureMap(CallerFeatureMap, CallerFD);
   // tuple(CallerAttr, CalleeAttr, required feature)
   const std::tuple<FunctionType::RISCVStateValue, FunctionType::RISCVStateValue,
                    StringRef>
-      RISCVStateInfo[] = {
-          {FunctionType::getRISCVXsfmmState(CallerExtInfo.RISCVAttributes),
-           FunctionType::getRISCVXsfmmState(CalleeExtInfo.RISCVAttributes),
-           "xsfmmbase"}};
+      RISCVStateInfo[] = {{CallerState, CalleeState, "xsfmmbase"}};
   for (auto [CallerAttr, CalleeAttr, RequiredFeature] : RISCVStateInfo) {
     // If both caller and callee are not attributed, then we're fine.
     if (CallerAttr == FunctionType::RISCVNone &&
@@ -1785,6 +1805,10 @@ void SemaRISCV::handleInterruptAttr(Decl *D, const ParsedAttr &AL) {
   if (!AL.checkAtMostNumArgs(SemaRef, 3))
     return;
 
+  bool HasMachine = false;
+  bool HasSupervisor = false;
+  bool HasPreemptible = false;
+  bool HasPushPop = false;
   bool HasSiFiveCLICType = false;
   bool HasUnaryType = false;
   bool ReportedDuplicateType = false;
@@ -1807,20 +1831,28 @@ void SemaRISCV::handleInterruptAttr(Decl *D, const ParsedAttr &AL) {
 
     switch (Type) {
     case RISCVInterruptAttr::machine:
-      // "machine" could be combined with the SiFive CLIC types, or could be
-      // just "machine".
+      // "machine" can be used alone, with ACLIC modifiers, or with SiFive CLIC
+      // types.
+      HasMachine = true;
+      break;
+    case RISCVInterruptAttr::supervisor:
+      HasSupervisor = true;
+      break;
+    case RISCVInterruptAttr::preemptible:
+      HasPreemptible = true;
+      break;
+    case RISCVInterruptAttr::pushpop:
+      HasPushPop = true;
       break;
     case RISCVInterruptAttr::SiFiveCLICPreemptible:
     case RISCVInterruptAttr::SiFiveCLICStackSwap:
       // SiFive-CLIC types can be combined with each other and "machine"
       HasSiFiveCLICType = true;
       break;
-    case RISCVInterruptAttr::supervisor:
     case RISCVInterruptAttr::rnmi:
     case RISCVInterruptAttr::qcinest:
     case RISCVInterruptAttr::qcinonest:
-      // "supervisor", "rnmi" and "qci-(no)nest" cannot be combined with any
-      // other types
+      // "rnmi" and "qci-(no)nest" cannot be combined with any other types.
       HasUnaryType = true;
       break;
     }
@@ -1837,7 +1869,13 @@ void SemaRISCV::handleInterruptAttr(Decl *D, const ParsedAttr &AL) {
     return;
   }
 
-  if (HasUnaryType && HasSiFiveCLICType) {
+  if (HasMachine && HasSupervisor) {
+    Diag(AL.getLoc(), diag::err_riscv_attribute_interrupt_invalid_combination);
+    return;
+  }
+
+  if (HasSiFiveCLICType &&
+      (HasUnaryType || HasSupervisor || HasPreemptible || HasPushPop)) {
     Diag(AL.getLoc(), diag::err_riscv_attribute_interrupt_invalid_combination);
     return;
   }
@@ -1857,6 +1895,34 @@ void SemaRISCV::handleInterruptAttr(Decl *D, const ParsedAttr &AL) {
 
   for (RISCVInterruptAttr::InterruptType Type : Types) {
     switch (Type) {
+    case RISCVInterruptAttr::rnmi: {
+      if (!HasFeature("smrnmi")) {
+        Diag(AL.getLoc(),
+             diag::err_riscv_attribute_interrupt_requires_extension)
+            << RISCVInterruptAttr::ConvertInterruptTypeToStr(Type) << "Smrnmi";
+        return;
+      }
+    } break;
+    case RISCVInterruptAttr::preemptible: {
+      if (!HasFeature(HasSupervisor ? "experimental-ssnip"
+                                    : "experimental-smnip")) {
+        Diag(AL.getLoc(),
+             diag::err_riscv_attribute_interrupt_requires_extension)
+            << RISCVInterruptAttr::ConvertInterruptTypeToStr(Type)
+            << (HasSupervisor ? "Ssnip" : "Smnip");
+        return;
+      }
+    } break;
+    case RISCVInterruptAttr::pushpop: {
+      if (!HasFeature(HasSupervisor ? "experimental-ssip"
+                                    : "experimental-smip")) {
+        Diag(AL.getLoc(),
+             diag::err_riscv_attribute_interrupt_requires_extension)
+            << RISCVInterruptAttr::ConvertInterruptTypeToStr(Type)
+            << (HasSupervisor ? "Ssip" : "Smip");
+        return;
+      }
+    } break;
     // The QCI interrupt types require Xqciint
     case RISCVInterruptAttr::qcinest:
     case RISCVInterruptAttr::qcinonest: {
@@ -1875,14 +1941,6 @@ void SemaRISCV::handleInterruptAttr(Decl *D, const ParsedAttr &AL) {
              diag::err_riscv_attribute_interrupt_requires_extension)
             << RISCVInterruptAttr::ConvertInterruptTypeToStr(Type)
             << "XSfmclic";
-        return;
-      }
-    } break;
-    case RISCVInterruptAttr::rnmi: {
-      if (!HasFeature("smrnmi")) {
-        Diag(AL.getLoc(),
-             diag::err_riscv_attribute_interrupt_requires_extension)
-            << RISCVInterruptAttr::ConvertInterruptTypeToStr(Type) << "Smrnmi";
         return;
       }
     } break;

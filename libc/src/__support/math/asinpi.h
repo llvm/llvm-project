@@ -1,9 +1,14 @@
-//===-- Implementation header for asinpi ------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation header for asinpi.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_ASINPI_H
@@ -17,7 +22,6 @@
 #include "src/__support/FPUtil/dyadic_float.h"
 #include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/FPUtil/nearest_integer.h"
-#include "src/__support/FPUtil/rounding_mode.h"
 #include "src/__support/FPUtil/sqrt.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
@@ -61,63 +65,15 @@ LIBC_INLINE double asinpi(double x) {
     using DoubleDouble = fputil::DoubleDouble;
 
     // For |x| < 2^-511, x^2 would underflow to subnormal, raising a
-    // spurious underflow exception. Since asinpi(x) = x/pi with correction
-    // x^2/(6*pi) < 2^-1024 relative (negligible), compute x/pi directly
-    // in DFloat128.
+    // spurious underflow exception. Since |asinpi(x) - x/pi| / |asinpi(x)| <
+    // x^2 / 6 < 2^-1024, compute x/pi directly in DFloat128. Converting via
+    // DyadicFloat::operator double() handles IEEE 754 before-/after-rounding
+    // tininess at the 2^-1022 boundary according to
+    // LIBC_MATH_UNDERFLOW_BOUNDARY.
     if (LIBC_UNLIKELY(x_exp < 512)) {
       DFloat128 x_f128(x);
       DFloat128 r = fputil::quick_mul(x_f128, ONE_OVER_PI_F128);
-      double result = static_cast<double>(r);
-
-      // IEEE 754 "after rounding" tininess: the 53-bit unlimited-exponent
-      // result is strictly between +-2^-1022. DyadicFloat's conversion
-      // checks the *IEEE subnormal* result (52-bit at the boundary), not
-      // the 53-bit unlimited-exponent result, so we detect it here.
-      int exp_hi = r.exponent + 127 + FPBits::EXP_BIAS;
-      if (LIBC_UNLIKELY(exp_hi <= 0) && !r.mantissa.is_zero()) {
-        bool raise_underflow = true;
-        // When exp_hi == 0, a carry in 53-bit rounding can push the
-        // result to exactly 2^-1022 (not tiny). Check for this.
-        if (exp_hi == 0) {
-          constexpr unsigned SHIFT_53 = 128 - FPBits::SIG_LEN - 1;
-          using MantT = typename DFloat128::MantissaType;
-          MantT m53 = r.mantissa >> SHIFT_53;
-          constexpr MantT ALL_ONES_53 = (MantT(1) << (FPBits::SIG_LEN + 1)) - 1;
-          if (m53 == ALL_ONES_53) {
-            // All 53 bits set. carry happens if rounding rounds away
-            // from zero at this precision.
-            bool round_bit =
-                static_cast<bool>((r.mantissa >> (SHIFT_53 - 1)) & 1);
-            MantT sticky_mask = (MantT(1) << (SHIFT_53 - 1)) - 1;
-            bool sticky = (r.mantissa & sticky_mask) != 0;
-            bool lsb = static_cast<bool>(m53 & 1);
-#ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
-            // Carry if round_bit && (lsb || sticky) (round half to even).
-            raise_underflow = !(round_bit && (lsb || sticky));
-#else
-            switch (fputil::quick_get_round()) {
-            case FE_TONEAREST:
-              // Carry if round_bit && (lsb || sticky) (round half to even).
-              raise_underflow = !(round_bit && (lsb || sticky));
-              break;
-            case FE_UPWARD:
-              raise_underflow = xbits.is_neg() || !(round_bit || sticky);
-              break;
-            case FE_DOWNWARD:
-              raise_underflow = !xbits.is_neg() || !(round_bit || sticky);
-              break;
-            case FE_TOWARDZERO:
-            default:
-              raise_underflow = true; // truncation never carries
-              break;
-            }
-#endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
-          }
-        }
-        if (raise_underflow)
-          fputil::raise_underflow_except_if_required<double>();
-      }
-      return result;
+      return static_cast<double>(r);
     }
 
     unsigned idx = 0;
@@ -147,7 +103,7 @@ LIBC_INLINE double asinpi(double x) {
 
 #ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
     DFloat128 u_hi(
-        fputil::multiply_add(static_cast<double>(idx), -0x1.0p-6, x_sq.hi));
+        fputil::sub_multiply(x_sq.hi, static_cast<double>(idx), 0x1.0p-6));
     DFloat128 u = fputil::quick_add(u_hi, DFloat128(x_sq.lo));
 #else
     DFloat128 x_sq_f128 = fputil::quick_mul(x_f128, x_f128);
@@ -200,7 +156,7 @@ LIBC_INLINE double asinpi(double x) {
   // where u = (1 - |x|) / 2.
 
   // u = (1 - |x|)/2
-  double u = fputil::multiply_add(x_abs, -0.5, 0.5);
+  double u = fputil::sub_multiply(0.5, x_abs, 0.5);
   // v_hi ~ sqrt(u).
   double v_hi = fputil::sqrt<double>(u);
 
@@ -215,7 +171,7 @@ LIBC_INLINE double asinpi(double x) {
   using DoubleDouble = fputil::DoubleDouble;
 
 #ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
-  double h = fputil::multiply_add(v_hi, -v_hi, u);
+  double h = fputil::sub_multiply(u, v_hi, v_hi);
 #else
   DoubleDouble v_hi_sq = fputil::exact_mult(v_hi, v_hi);
   double h = (u - v_hi_sq.hi) - v_hi_sq.lo;
@@ -247,7 +203,7 @@ LIBC_INLINE double asinpi(double x) {
   double r_upper = fputil::multiply_add(
       r.hi, x_sign, fputil::multiply_add(r_lo, x_sign, err));
   double r_lower = fputil::multiply_add(
-      r.hi, x_sign, fputil::multiply_add(r_lo, x_sign, -err));
+      r.hi, x_sign, fputil::multiply_sub(r_lo, x_sign, err));
 #else
   r_lo *= x_sign;
   r.hi *= x_sign;
@@ -270,7 +226,7 @@ LIBC_INLINE double asinpi(double x) {
 
   // Get the rounding error of vl = 2 * v_lo ~ h / vh
 #ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
-  double vl_lo = fputil::multiply_add(-v_hi, vl, h) / v_hi;
+  double vl_lo = fputil::sub_multiply(h, v_hi, vl) / v_hi;
 #else
   DoubleDouble vh_vl = fputil::exact_mult(v_hi, vl);
   double vl_lo = ((h - vh_vl.hi) - vh_vl.lo) / v_hi;
@@ -285,8 +241,7 @@ LIBC_INLINE double asinpi(double x) {
 
   // Perform computations in DFloat128:
   //   asinpi(x) = 0.5 - (v_hi + v_lo + vll) * P_pi(u).
-  DFloat128 y_f128(
-      fputil::multiply_add(static_cast<double>(idx), -0x1.0p-6, u));
+  DFloat128 y_f128(fputil::sub_multiply(u, static_cast<double>(idx), 0x1.0p-6));
 
   DFloat128 p_f128 = asinpi_eval(y_f128, idx);
   DFloat128 r0_f128 = fputil::quick_mul(m_v, p_f128);

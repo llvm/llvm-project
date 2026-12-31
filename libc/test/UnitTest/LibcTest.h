@@ -9,18 +9,6 @@
 #ifndef LLVM_LIBC_TEST_UNITTEST_LIBCTEST_H
 #define LLVM_LIBC_TEST_UNITTEST_LIBCTEST_H
 
-// This is defined as a simple macro in test.h so that it exists for platforms
-// that don't use our test infrastructure. It's defined as a proper function
-// below.
-#include "src/__support/macros/config.h"
-#ifdef libc_make_test_file_path
-#undef libc_make_test_file_path
-#endif // libc_make_test_file_path
-
-// This is defined as a macro here to avoid namespace issues.
-#define libc_make_test_file_path(file_name)                                    \
-  (LIBC_NAMESPACE::testing::libc_make_test_file_path_func(file_name))
-
 // This file can only include headers from src/__support/ or test/UnitTest. No
 // other headers should be included.
 
@@ -29,9 +17,10 @@
 #include "src/__support/CPP/string.h"
 #include "src/__support/CPP/string_view.h"
 #include "src/__support/CPP/type_traits.h"
-#include "src/__support/c_string.h"
+#include "src/__support/macros/config.h"
 #include "src/__support/macros/properties/compiler.h"
 #include "test/UnitTest/ExecuteFunction.h"
+#include "test/UnitTest/TestFilePath.h"
 #include "test/UnitTest/TestLogger.h"
 
 namespace LIBC_NAMESPACE_DECL {
@@ -44,40 +33,17 @@ namespace testing {
 // conditions for such cases.
 enum class TestCond { EQ, NE, LT, LE, GT, GE };
 
-// Source-compatible with GoogleMock's ::testing::MatchResultListener so custom
-// matchers work unchanged under both LibcTest and GoogleTest.
-class MatchResultListener {
-  TestLogger *logger;
-
-public:
-  LIBC_INLINE explicit MatchResultListener(TestLogger *logger)
-      : logger(logger) {}
-
-  LIBC_INLINE TestLogger *stream() { return logger; }
-  LIBC_INLINE bool IsInterested() const { return logger != nullptr; }
-
-  template <typename T>
-  LIBC_INLINE MatchResultListener &operator<<(const T &val) {
-    if (logger != nullptr)
-      *logger << val;
-    return *this;
-  }
-};
-
 struct MatcherBase {
-  using is_gtest_matcher = void;
-
-  template <typename Stream> LIBC_INLINE void DescribeTo(Stream *os) const {
-    *os << "matches";
-  }
-
-  template <typename Stream>
-  LIBC_INLINE void DescribeNegationTo(Stream *os) const {
-    *os << "does not match";
-  }
+  virtual ~MatcherBase() {}
+  virtual void explainError() { tlog << "unknown error\n"; }
+  // Override and return true to skip `explainError` step.
+  virtual bool is_silent() const { return false; }
 };
 
-template <typename T> struct Matcher : public MatcherBase {};
+template <typename T> struct Matcher : public MatcherBase {
+  bool match(const T &t);
+};
+
 namespace internal {
 
 // A simple location object to allow consistent passing of __FILE__ and
@@ -200,20 +166,6 @@ bool test_str_ne(const char *LHS, const char *RHS, const char *LHSStr,
 bool test_str_ne(const wchar_t *LHS, const wchar_t *RHS, const char *LHSStr,
                  const char *RHSStr, internal::Location Loc);
 
-void mark_match_failure(const char *lhs_str, const char *rhs_str, Location loc);
-
-template <typename MatcherT, typename ValType>
-LIBC_INLINE bool match_and_explain(MatcherT matcher, const ValType &value,
-                                   const char *matcher_str,
-                                   const char *value_str, Location loc) {
-  MatchResultListener null_listener(nullptr);
-  if (matcher.MatchAndExplain(value, &null_listener))
-    return true;
-  mark_match_failure(value_str, matcher_str, loc);
-  MatchResultListener listener(&tlog);
-  matcher.MatchAndExplain(value, &listener);
-  return false;
-}
 } // namespace internal
 
 struct TestOptions {
@@ -238,6 +190,17 @@ public:
   virtual void TearDown() {}
 
   static int runTests(const TestOptions &Options);
+
+  static bool testMatch(bool MatchResult, MatcherBase &Matcher,
+                        const char *LHSStr, const char *RHSStr,
+                        internal::Location Loc);
+
+  template <typename MatcherT, typename ValType>
+  static bool matchAndExplain(MatcherT &&Matcher, ValType Value,
+                              const char *MatcherStr, const char *ValueStr,
+                              internal::Location Loc) {
+    return testMatch(Matcher.match(Value), Matcher, ValueStr, MatcherStr, Loc);
+  }
 
   static bool testProcessExits(cpp::function_ref<void(void)> Func, int ExitCode,
                                const char *LHSStr, const char *RHSStr,
@@ -351,8 +314,6 @@ template <typename... Ts> struct Types {
 
 // Make Types visible in LIBC_NAMESPACE::testing.
 using internal::Types;
-
-CString libc_make_test_file_path_func(const char *file_name);
 
 } // namespace testing
 } // namespace LIBC_NAMESPACE_DECL
@@ -544,7 +505,7 @@ CString libc_make_test_file_path_func(const char *file_name);
 
 #define LIBC_TEST_MATCH_(MATCHER, MATCH, MATCHER_STR, MATCH_STR, RET_OR_EMPTY) \
   LIBC_TEST_SCAFFOLDING_(                                                      \
-      LIBC_NAMESPACE::testing::internal::match_and_explain(                    \
+      LIBC_NAMESPACE::testing::Test::matchAndExplain(                          \
           MATCHER, MATCH, MATCHER_STR, MATCH_STR, LIBC_TEST_LOC_()),           \
       RET_OR_EMPTY)
 

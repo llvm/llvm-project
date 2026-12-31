@@ -19,8 +19,10 @@
 
 #include "clang/Interpreter/IncrementalExecutor.h"
 #include "llvm/ADT/SmallString.h"
-#include <string>
-#include <vector>
+
+namespace llvm {
+class TargetMachine;
+} // namespace llvm
 
 namespace clang {
 
@@ -39,7 +41,8 @@ private:
 
 class WasmIncrementalExecutor : public IncrementalExecutor {
 public:
-  WasmIncrementalExecutor(llvm::Error &Err, std::vector<std::string> LLVMArgs);
+  WasmIncrementalExecutor(llvm::Error &Err,
+                          std::unique_ptr<llvm::TargetMachine> TargetMachine);
   ~WasmIncrementalExecutor() override;
 
   llvm::Error addModule(PartialTranslationUnit &PTU) override;
@@ -53,7 +56,7 @@ public:
 
 private:
   llvm::SmallString<256> TempDir;
-  std::vector<std::string> StoredLLVMArgs;
+  std::unique_ptr<llvm::TargetMachine> TM;
 };
 
 } // namespace clang

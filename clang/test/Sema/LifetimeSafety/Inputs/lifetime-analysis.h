@@ -81,6 +81,7 @@ reverse_iterator<Iterator> operator-(int, reverse_iterator<Iterator>);
 
 template <typename T, typename Alloc = allocator<T>>
 struct vector {
+  using value_type = T;
   using iterator = __gnu_cxx::basic_iterator<T>;
   using const_iterator = __gnu_cxx::basic_iterator<const T>;
   using reverse_iterator = std::reverse_iterator<iterator>;
@@ -109,6 +110,10 @@ struct vector {
 
   void push_back(const T&);
   void push_back(T&&);
+  template <typename... Args>
+  T& emplace_back(Args&&...);
+  template <typename... Args>
+  iterator emplace(const_iterator, Args&&...);
   const T& back() const;
   void pop_back();
   iterator insert(iterator, T&&);
@@ -138,20 +143,35 @@ struct flat_map {
 
 template<class Key,class T>
 struct unordered_map {
+  using key_type = Key;
+  using mapped_type = T;
+  using value_type = std::pair<const Key, T>;
   using iterator = __gnu_cxx::basic_iterator<std::pair<const Key, T>>;
   T& operator[](const Key& key);
   iterator begin();
   iterator end();
   iterator find(const Key& key);
+  template <class... Args>
+  void emplace(Args&&... args);
+  template <class... Args>
+  void try_emplace(const Key& key, Args&&... args);
+  template <class... Args>
+  void try_emplace(Key&& key, Args&&... args);
   iterator erase(iterator);
 };
 
 template<class Key>
 struct set {
+  using key_type = Key;
+  using value_type = Key;
   using iterator = __gnu_cxx::basic_iterator<const Key>;
   iterator begin();
   iterator end();
   void insert(const Key& key);
+  template <class K>
+  void insert(K&& key);
+  template <class... Args>
+  void emplace(Args&&... args);
   iterator erase(iterator);
   void extract(iterator);
   void clear();
@@ -168,16 +188,60 @@ struct multiset {
 
 template<class Key, class T>
 struct map {
+  using key_type = Key;
+  using mapped_type = T;
+  using value_type = std::pair<const Key, T>;
   using iterator = __gnu_cxx::basic_iterator<std::pair<const Key, T>>;
   T& operator[](const Key& key);
+  template <class K>
+  T& operator[](K&& key);
   iterator begin();
   iterator end();
   void insert(const std::pair<const Key, T>& value);
   template<class... Args>
   void emplace(Args&&... args);
+  template<class... Args>
+  iterator emplace_hint(iterator, Args&&... args);
+  template<class... Args>
+  void try_emplace(const Key& key, Args&&... args);
+  template<class... Args>
+  void try_emplace(Key&& key, Args&&... args);
+  template<class... Args>
+  iterator try_emplace(iterator, const Key& key, Args&&... args);
+  template<class... Args>
+  iterator try_emplace(iterator, Key&& key, Args&&... args);
+  template<class M>
+  void insert_or_assign(const Key& key, M&& obj);
+  template<class M>
+  void insert_or_assign(Key&& key, M&& obj);
+  template<class M>
+  iterator insert_or_assign(iterator, const Key& key, M&& obj);
+  template<class M>
+  iterator insert_or_assign(iterator, Key&& key, M&& obj);
   iterator erase(iterator);
   void clear();
 };
+
+template <typename T>
+struct deque {
+  using value_type = T;
+  template <typename... Args>
+  T& emplace_front(Args&&...);
+  template <typename... Args>
+  T& emplace_back(Args&&...);
+};
+
+template <typename T>
+struct forward_list {
+  using value_type = T;
+  using const_iterator = __gnu_cxx::basic_iterator<const T>;
+  const_iterator cbefore_begin() const;
+  template <typename... Args>
+  void emplace_after(const_iterator, Args&&...);
+};
+
+struct piecewise_construct_t {};
+inline constexpr piecewise_construct_t piecewise_construct{};
 
 template<class Key, class T>
 struct multimap {
@@ -280,6 +344,7 @@ struct shared_ptr {
 
 template<typename T>
 struct optional {
+  using value_type = T;
   optional();
   optional(const T&);
 
@@ -290,6 +355,9 @@ struct optional {
 
   template<typename U>
   optional(optional<U>&& __t);
+
+  template<typename... Args>
+  T& emplace(Args&&...);
 
   T *operator->();
   T &operator*() &;
@@ -303,7 +371,17 @@ optional<__decay(T)> make_optional(T&&);
 
 template<typename T>
 struct stack {
+  using value_type = T;
   T &top();
+  template <typename... Args>
+  void emplace(Args&&...);
+};
+
+template<typename T>
+struct queue {
+  using value_type = T;
+  template <typename... Args>
+  void emplace(Args&&...);
 };
 
 struct any {

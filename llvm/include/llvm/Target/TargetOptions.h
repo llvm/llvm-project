@@ -23,8 +23,6 @@
 #include <memory>
 
 namespace llvm {
-struct fltSemantics;
-class MachineFunction;
 class MemoryBuffer;
 
 namespace JumpTable {
@@ -278,9 +276,6 @@ public:
   /// -fstack-usage. If empty, it can be implied that -fstack-usage is not
   /// passed on the command line.
   std::string StackUsageFile;
-
-  /// If greater than 0, override TargetLoweringBase::PrefLoopAlignment.
-  unsigned LoopAlignment = 0;
 
   /// Vector math library to use.
   VectorLibrary VecLib = VectorLibrary::NoLibrary;

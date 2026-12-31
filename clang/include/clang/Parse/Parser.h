@@ -21,6 +21,7 @@
 #include "clang/Sema/SemaCodeCompletion.h"
 #include "clang/Sema/SemaObjC.h"
 #include "clang/Sema/SemaOpenMP.h"
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLForwardCompat.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Frontend/OpenMP/OMPContext.h"
@@ -664,9 +665,6 @@ private:
   // __except filter expression
   IdentifierInfo *Ident__exception_info, *Ident___exception_info,
       *Ident_GetExceptionInfo;
-  // __finally
-  IdentifierInfo *Ident__abnormal_termination, *Ident___abnormal_termination,
-      *Ident_AbnormalTermination;
 
   /// Contextual keywords for Microsoft extensions.
   IdentifierInfo *Ident__except;
@@ -1048,6 +1046,7 @@ private:
   void SkipFunctionBody();
 
   struct ParsedTemplateInfo;
+  class TemplateParameterDepthRAII;
 
   /// ParseFunctionDefinition - We parsed and verified that the specified
   /// Declarator is well formed.  If this is a K&R-style function, read the
@@ -1345,10 +1344,6 @@ private:
   typedef SmallVector<LateParsedDeclaration *, 2>
       LateParsedDeclarationsContainer;
 
-  /// Utility to re-enter a possibly-templated scope while parsing its
-  /// late-parsed components.
-  struct ReenterTemplateScopeRAII;
-
   /// Utility to re-enter a class scope while parsing its late-parsed
   /// components.
   struct ReenterClassScopeRAII;
@@ -1544,11 +1539,12 @@ private:
                                    ArrayRef<const DeclRefExpr *> ParamRefs,
                                    bool ReenteredProtoParams);
 
-  /// Helper function to move LateParsedTypeAttribute pointers from one list
-  /// to another. Filters type attributes from \p From and appends them to \p
-  /// To.
-  static void TakeTypeAttrsAppendingFrom(LateParsedAttrList &To,
-                                         LateParsedAttrList &From);
+  /// Moves the late-parsed type attributes out of \p From, appending a pointer
+  /// to each one's LateParsedTypeAttrInfo to \p To. \p To does not own the
+  /// LateParsedTypeAttribute objects: the caller must keep them alive while
+  /// \p To is in use (in a C record, CurRecordLateParsedTypeAttrs does).
+  static void TakeLateParsedTypeAttrInfos(LateParsedTypeAttrInfoList &To,
+                                          LateParsedAttrList &From);
 
   void ParseLexedPragmas(ParsingClass &Class);
   void ParseLexedPragma(LateParsedPragma &LP);
@@ -2812,11 +2808,13 @@ private:
   void ParseParameterDeclarationClause(
       Declarator &D, ParsedAttributes &attrs,
       SmallVectorImpl<DeclaratorChunk::ParamInfo> &ParamInfo,
-      SourceLocation &EllipsisLoc) {
+      SourceLocation &EllipsisLoc, TemplateParameterDepthRAII &TemplateDepth,
+      LateParsedAttrList *LateParamAttrs = nullptr) {
     return ParseParameterDeclarationClause(
-        D.getContext(), attrs, ParamInfo, EllipsisLoc,
+        D.getContext(), attrs, ParamInfo, EllipsisLoc, TemplateDepth,
         D.getCXXScopeSpec().isSet() &&
-            D.isFunctionDeclaratorAFunctionDeclaration());
+            D.isFunctionDeclaratorAFunctionDeclaration(),
+        LateParamAttrs);
   }
 
   /// ParseParameterDeclarationClause - Parse a (possibly empty) parameter-list
@@ -2857,7 +2855,9 @@ private:
   void ParseParameterDeclarationClause(
       DeclaratorContext DeclaratorContext, ParsedAttributes &attrs,
       SmallVectorImpl<DeclaratorChunk::ParamInfo> &ParamInfo,
-      SourceLocation &EllipsisLoc, bool IsACXXFunctionDeclaration = false);
+      SourceLocation &EllipsisLoc, TemplateParameterDepthRAII &TemplateDepth,
+      bool IsACXXFunctionDeclaration = false,
+      LateParsedAttrList *LateParamAttrs = nullptr);
 
   /// \verbatim
   /// [C90]   direct-declarator '[' constant-expression[opt] ']'
@@ -3894,8 +3894,9 @@ private:
   /// associated with the class's definition.
   void PopParsingClass(Sema::ParsingClassState);
 
-  ExprResult ParseStringLiteralExpression(bool AllowUserDefinedLiteral,
-                                          bool Unevaluated);
+  ExprResult
+  ParseStringLiteralExpression(bool AllowUserDefinedLiteral, bool Unevaluated,
+                               ConversionAction CA = CA_ToLiteralEncoding);
 
   /// This routine is called when the '@' is seen and consumed.
   /// Current token is an Identifier and is not a 'try'. This
@@ -4123,8 +4124,9 @@ private:
   /// suffix.
   bool isPostfixExpressionSuffixStart() {
     tok::TokenKind K = Tok.getKind();
-    return (K == tok::l_square || K == tok::l_paren || K == tok::period ||
-            K == tok::arrow || K == tok::plusplus || K == tok::minusminus);
+    return (K == tok::l_square || K == tok::l_paren || K == tok::lesslessless ||
+            K == tok::period || K == tok::arrow || K == tok::plusplus ||
+            K == tok::minusminus);
   }
 
   /// Once the leading part of a postfix-expression is parsed, this
@@ -6447,8 +6449,7 @@ private:
     // to the parse stream now.
     if (!OpenMPTokens.empty()) {
       PP.EnterToken(Tok, /*IsReinject*/ true);
-      PP.EnterTokenStream(OpenMPTokens, /*DisableMacroExpansion*/ true,
-                          /*IsReinject*/ true);
+      PP.EnterTokenStream(OpenMPTokens, TokenStreamMode::Reinject);
       ConsumeAnyToken(/*ConsumeCodeCompletionTok*/ true);
     }
   }
@@ -7165,7 +7166,6 @@ private:
   std::unique_ptr<PragmaHandler> PCSectionHandler;
   std::unique_ptr<PragmaHandler> MSCommentHandler;
   std::unique_ptr<PragmaHandler> MSDetectMismatchHandler;
-  std::unique_ptr<PragmaHandler> FPEvalMethodHandler;
   std::unique_ptr<PragmaHandler> FloatControlHandler;
   std::unique_ptr<PragmaHandler> MSPointersToMembers;
   std::unique_ptr<PragmaHandler> MSVtorDisp;
@@ -7379,7 +7379,7 @@ public:
   StmtResult
   ParseStatement(SourceLocation *TrailingElseLoc = nullptr,
                  ParsedStmtContext StmtCtx = ParsedStmtContext::SubStmt,
-                 LabelDecl *PrecedingLabel = nullptr);
+                 llvm::ArrayRef<LabelDecl *> PrecedingLabels = {});
 
   /// ParseStatementOrDeclaration - Read 'statement' or 'declaration'.
   /// \verbatim
@@ -7435,12 +7435,13 @@ public:
   StmtResult
   ParseStatementOrDeclaration(StmtVector &Stmts, ParsedStmtContext StmtCtx,
                               SourceLocation *TrailingElseLoc = nullptr,
-                              LabelDecl *PrecedingLabel = nullptr);
+                              llvm::ArrayRef<LabelDecl *> PrecedingLabels = {});
 
   StmtResult ParseStatementOrDeclarationAfterAttributes(
       StmtVector &Stmts, ParsedStmtContext StmtCtx,
       SourceLocation *TrailingElseLoc, ParsedAttributes &DeclAttrs,
-      ParsedAttributes &DeclSpecAttrs, LabelDecl *PrecedingLabel);
+      ParsedAttributes &DeclSpecAttrs,
+      llvm::ArrayRef<LabelDecl *> PrecedingLabels);
 
   /// Parse an expression statement.
   StmtResult ParseExprStatement(ParsedStmtContext StmtCtx);
@@ -7457,7 +7458,8 @@ public:
   /// \endverbatim
   ///
   StmtResult ParseLabeledStatement(ParsedAttributes &Attrs,
-                                   ParsedStmtContext StmtCtx);
+                                   ParsedStmtContext StmtCtx,
+                                   llvm::ArrayRef<LabelDecl *> PrecedingLabels);
 
   /// ParseCaseStatement
   /// \verbatim
@@ -7466,9 +7468,10 @@ public:
   /// [GNU]   'case' constant-expression '...' constant-expression ':' statement
   /// \endverbatim
   ///
-  StmtResult ParseCaseStatement(ParsedStmtContext StmtCtx,
-                                bool MissingCase = false,
-                                ExprResult Expr = ExprResult());
+  StmtResult
+  ParseCaseStatement(ParsedStmtContext StmtCtx, bool MissingCase = false,
+                     ExprResult Expr = ExprResult(),
+                     llvm::ArrayRef<LabelDecl *> PrecedingLabels = {});
 
   /// ParseDefaultStatement
   /// \verbatim
@@ -7477,9 +7480,12 @@ public:
   /// \endverbatim
   /// Note that this does not parse the 'statement' at the end.
   ///
-  StmtResult ParseDefaultStatement(ParsedStmtContext StmtCtx);
+  StmtResult
+  ParseDefaultStatement(ParsedStmtContext StmtCtx,
+                        llvm::ArrayRef<LabelDecl *> PrecedingLabels = {});
 
-  StmtResult ParseCompoundStatement(bool isStmtExpr = false);
+  StmtResult ParseCompoundStatement(bool isStmtExpr = false,
+                                    bool *StmtExprHasResult = nullptr);
 
   /// ParseCompoundStatement - Parse a "{}" block.
   ///
@@ -7505,7 +7511,8 @@ public:
   /// [GNU]   '__label__' identifier-list ';'
   /// \endverbatim
   ///
-  StmtResult ParseCompoundStatement(bool isStmtExpr, unsigned ScopeFlags);
+  StmtResult ParseCompoundStatement(bool isStmtExpr, unsigned ScopeFlags,
+                                    bool *StmtExprHasResult = nullptr);
 
   /// Parse any pragmas at the start of the compound expression. We handle these
   /// separately since some pragmas (FP_CONTRACT) must appear before any C
@@ -7522,7 +7529,8 @@ public:
   /// followed by a label and invoke the ActOnCompoundStmt action.  This expects
   /// the '{' to be the current token, and consume the '}' at the end of the
   /// block.  It does not manipulate the scope stack.
-  StmtResult ParseCompoundStatementBody(bool isStmtExpr = false);
+  StmtResult ParseCompoundStatementBody(bool isStmtExpr = false,
+                                        bool *StmtExprHasResult = nullptr);
 
   /// ParseParenExprOrCondition:
   /// \verbatim
@@ -7566,7 +7574,7 @@ public:
   /// [C++]   'switch' '(' condition ')' statement
   /// \endverbatim
   StmtResult ParseSwitchStatement(SourceLocation *TrailingElseLoc,
-                                  LabelDecl *PrecedingLabel);
+                                  llvm::ArrayRef<LabelDecl *> PrecedingLabels);
 
   /// ParseWhileStatement
   /// \verbatim
@@ -7575,7 +7583,7 @@ public:
   /// [C++]   'while' '(' condition ')' statement
   /// \endverbatim
   StmtResult ParseWhileStatement(SourceLocation *TrailingElseLoc,
-                                 LabelDecl *PrecedingLabel);
+                                 llvm::ArrayRef<LabelDecl *> PrecedingLabels);
 
   /// ParseDoStatement
   /// \verbatim
@@ -7583,7 +7591,7 @@ public:
   ///         'do' statement 'while' '(' expression ')' ';'
   /// \endverbatim
   /// Note: this lets the caller parse the end ';'.
-  StmtResult ParseDoStatement(LabelDecl *PrecedingLabel);
+  StmtResult ParseDoStatement(llvm::ArrayRef<LabelDecl *> PrecedingLabels);
 
   /// ParseForStatement
   /// \verbatim
@@ -7611,7 +7619,7 @@ public:
   /// [C++0x]   braced-init-list            [TODO]
   /// \endverbatim
   StmtResult ParseForStatement(SourceLocation *TrailingElseLoc,
-                               LabelDecl *PrecedingLabel,
+                               llvm::ArrayRef<LabelDecl *> PrecedingLabels,
                                CXXExpansionStmtDecl *ESD = nullptr);
 
   void ParseForRangeInitializerAfterColon(ForRangeInit &FRI,
@@ -7685,14 +7693,15 @@ public:
   ///       expression
   ///       expansion-init-list
   /// \endverbatim
-  StmtResult ParseExpansionStatement(SourceLocation *TrailingElseLoc,
-                                     LabelDecl *PrecedingLabel,
-                                     SourceLocation TemplateLoc);
+  StmtResult
+  ParseExpansionStatement(SourceLocation *TrailingElseLoc,
+                          llvm::ArrayRef<LabelDecl *> PrecedingLabels,
+                          SourceLocation TemplateLoc);
 
   StmtResult ParsePragmaLoopHint(StmtVector &Stmts, ParsedStmtContext StmtCtx,
                                  SourceLocation *TrailingElseLoc,
                                  ParsedAttributes &Attrs,
-                                 LabelDecl *PrecedingLabel);
+                                 llvm::ArrayRef<LabelDecl *> PrecedingLabels);
 
   void ParseMicrosoftIfExistsStatement(StmtVector &Stmts);
 
@@ -7983,6 +7992,10 @@ private:
     explicit TemplateParameterDepthRAII(unsigned &Depth)
         : Depth(Depth), AddedLevels(0) {}
 
+    TemplateParameterDepthRAII(const TemplateParameterDepthRAII &) = delete;
+    TemplateParameterDepthRAII &
+    operator=(const TemplateParameterDepthRAII &) = delete;
+
     ~TemplateParameterDepthRAII() { Depth -= AddedLevels; }
 
     void operator++() {
@@ -7993,13 +8006,22 @@ private:
       Depth += D;
       AddedLevels += D;
     }
-    void setAddedDepth(unsigned D) {
-      Depth = Depth - AddedLevels + D;
-      AddedLevels = D;
-    }
-
     unsigned getDepth() const { return Depth; }
-    unsigned getOriginalDepth() const { return Depth - AddedLevels; }
+  };
+
+  /// Utility to re-enter a possibly-templated scope while parsing its
+  /// late-parsed components.
+  struct ReenterTemplateScopeRAII {
+    MultiParseScope Scopes;
+    TemplateParameterDepthRAII CurTemplateDepthTracker;
+
+    ReenterTemplateScopeRAII(Parser &P, Decl *MaybeTemplated,
+                             bool Enter = true);
+    ReenterTemplateScopeRAII(Parser &P, const Declarator &D);
+
+    ReenterTemplateScopeRAII(const ReenterTemplateScopeRAII &) = delete;
+    ReenterTemplateScopeRAII &
+    operator=(const ReenterTemplateScopeRAII &) = delete;
   };
 
   /// Gathers and cleans up TemplateIdAnnotations when parsing of a

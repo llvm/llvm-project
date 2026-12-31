@@ -1350,12 +1350,12 @@ define <2 x i128> @v2i128_div_by_7(<2 x i128> %x) nounwind {
 ; SSE-NEXT:    pushq %rbx
 ; SSE-NEXT:    movq %rcx, %r9
 ; SSE-NEXT:    movq %rdx, %rcx
-; SSE-NEXT:    movabsq $1152921504606846975, %r14 # imm = 0xFFFFFFFFFFFFFFF
+; SSE-NEXT:    movabsq $1152921504606846975, %r11 # imm = 0xFFFFFFFFFFFFFFF
 ; SSE-NEXT:    movq %rsi, %rax
-; SSE-NEXT:    andq %r14, %rax
+; SSE-NEXT:    andq %r11, %rax
 ; SSE-NEXT:    movq %rsi, %rdx
 ; SSE-NEXT:    shrdq $60, %rcx, %rdx
-; SSE-NEXT:    andq %r14, %rdx
+; SSE-NEXT:    andq %r11, %rdx
 ; SSE-NEXT:    addq %rax, %rdx
 ; SSE-NEXT:    movq %rcx, %r10
 ; SSE-NEXT:    shrq $56, %r10
@@ -1369,21 +1369,21 @@ define <2 x i128> @v2i128_div_by_7(<2 x i128> %x) nounwind {
 ; SSE-NEXT:    addq %r10, %rdx
 ; SSE-NEXT:    subq %rdx, %rsi
 ; SSE-NEXT:    sbbq $0, %rcx
-; SSE-NEXT:    movabsq $-5270498306774157605, %r11 # imm = 0xB6DB6DB6DB6DB6DB
+; SSE-NEXT:    movabsq $-5270498306774157605, %rbx # imm = 0xB6DB6DB6DB6DB6DB
 ; SSE-NEXT:    movq %rsi, %r10
-; SSE-NEXT:    imulq %r11, %r10
-; SSE-NEXT:    movabsq $7905747460161236407, %rbx # imm = 0x6DB6DB6DB6DB6DB7
+; SSE-NEXT:    imulq %rbx, %r10
+; SSE-NEXT:    movabsq $7905747460161236407, %r14 # imm = 0x6DB6DB6DB6DB6DB7
 ; SSE-NEXT:    movq %rsi, %rax
-; SSE-NEXT:    mulq %rbx
+; SSE-NEXT:    mulq %r14
 ; SSE-NEXT:    movq %rax, %rsi
 ; SSE-NEXT:    addq %r10, %rdx
-; SSE-NEXT:    imulq %rbx, %rcx
+; SSE-NEXT:    imulq %r14, %rcx
 ; SSE-NEXT:    addq %rdx, %rcx
 ; SSE-NEXT:    movq %r9, %rax
-; SSE-NEXT:    andq %r14, %rax
+; SSE-NEXT:    andq %r11, %rax
 ; SSE-NEXT:    movq %r9, %rdx
 ; SSE-NEXT:    shrdq $60, %r8, %rdx
-; SSE-NEXT:    andq %r14, %rdx
+; SSE-NEXT:    andq %r11, %rdx
 ; SSE-NEXT:    addq %rax, %rdx
 ; SSE-NEXT:    movq %r8, %r10
 ; SSE-NEXT:    shrq $56, %r10
@@ -1396,11 +1396,11 @@ define <2 x i128> @v2i128_div_by_7(<2 x i128> %x) nounwind {
 ; SSE-NEXT:    addq %r10, %rdx
 ; SSE-NEXT:    subq %rdx, %r9
 ; SSE-NEXT:    sbbq $0, %r8
-; SSE-NEXT:    imulq %r9, %r11
+; SSE-NEXT:    imulq %r9, %rbx
 ; SSE-NEXT:    movq %r9, %rax
-; SSE-NEXT:    mulq %rbx
-; SSE-NEXT:    addq %r11, %rdx
-; SSE-NEXT:    imulq %rbx, %r8
+; SSE-NEXT:    mulq %r14
+; SSE-NEXT:    addq %rbx, %rdx
+; SSE-NEXT:    imulq %r14, %r8
 ; SSE-NEXT:    addq %rdx, %r8
 ; SSE-NEXT:    movq %rax, 16(%rdi)
 ; SSE-NEXT:    movq %rsi, (%rdi)
@@ -1419,12 +1419,12 @@ define <2 x i128> @v2i128_div_by_7(<2 x i128> %x) nounwind {
 ; AVX-NEXT:    pushq %rbx
 ; AVX-NEXT:    movq %rcx, %r9
 ; AVX-NEXT:    movq %rdx, %rcx
-; AVX-NEXT:    movabsq $1152921504606846975, %r14 # imm = 0xFFFFFFFFFFFFFFF
+; AVX-NEXT:    movabsq $1152921504606846975, %r11 # imm = 0xFFFFFFFFFFFFFFF
 ; AVX-NEXT:    movq %rsi, %rax
-; AVX-NEXT:    andq %r14, %rax
+; AVX-NEXT:    andq %r11, %rax
 ; AVX-NEXT:    movq %rsi, %rdx
 ; AVX-NEXT:    shrdq $60, %rcx, %rdx
-; AVX-NEXT:    andq %r14, %rdx
+; AVX-NEXT:    andq %r11, %rdx
 ; AVX-NEXT:    addq %rax, %rdx
 ; AVX-NEXT:    movq %rcx, %r10
 ; AVX-NEXT:    shrq $56, %r10
@@ -1438,21 +1438,21 @@ define <2 x i128> @v2i128_div_by_7(<2 x i128> %x) nounwind {
 ; AVX-NEXT:    addq %r10, %rdx
 ; AVX-NEXT:    subq %rdx, %rsi
 ; AVX-NEXT:    sbbq $0, %rcx
-; AVX-NEXT:    movabsq $-5270498306774157605, %r11 # imm = 0xB6DB6DB6DB6DB6DB
+; AVX-NEXT:    movabsq $-5270498306774157605, %rbx # imm = 0xB6DB6DB6DB6DB6DB
 ; AVX-NEXT:    movq %rsi, %r10
-; AVX-NEXT:    imulq %r11, %r10
-; AVX-NEXT:    movabsq $7905747460161236407, %rbx # imm = 0x6DB6DB6DB6DB6DB7
+; AVX-NEXT:    imulq %rbx, %r10
+; AVX-NEXT:    movabsq $7905747460161236407, %r14 # imm = 0x6DB6DB6DB6DB6DB7
 ; AVX-NEXT:    movq %rsi, %rax
-; AVX-NEXT:    mulq %rbx
+; AVX-NEXT:    mulq %r14
 ; AVX-NEXT:    movq %rax, %rsi
 ; AVX-NEXT:    addq %r10, %rdx
-; AVX-NEXT:    imulq %rbx, %rcx
+; AVX-NEXT:    imulq %r14, %rcx
 ; AVX-NEXT:    addq %rdx, %rcx
 ; AVX-NEXT:    movq %r9, %rax
-; AVX-NEXT:    andq %r14, %rax
+; AVX-NEXT:    andq %r11, %rax
 ; AVX-NEXT:    movq %r9, %rdx
 ; AVX-NEXT:    shrdq $60, %r8, %rdx
-; AVX-NEXT:    andq %r14, %rdx
+; AVX-NEXT:    andq %r11, %rdx
 ; AVX-NEXT:    addq %rax, %rdx
 ; AVX-NEXT:    movq %r8, %r10
 ; AVX-NEXT:    shrq $56, %r10
@@ -1465,11 +1465,11 @@ define <2 x i128> @v2i128_div_by_7(<2 x i128> %x) nounwind {
 ; AVX-NEXT:    addq %r10, %rdx
 ; AVX-NEXT:    subq %rdx, %r9
 ; AVX-NEXT:    sbbq $0, %r8
-; AVX-NEXT:    imulq %r9, %r11
+; AVX-NEXT:    imulq %r9, %rbx
 ; AVX-NEXT:    movq %r9, %rax
-; AVX-NEXT:    mulq %rbx
-; AVX-NEXT:    addq %r11, %rdx
-; AVX-NEXT:    imulq %rbx, %r8
+; AVX-NEXT:    mulq %r14
+; AVX-NEXT:    addq %rbx, %rdx
+; AVX-NEXT:    imulq %r14, %r8
 ; AVX-NEXT:    addq %rdx, %r8
 ; AVX-NEXT:    movq %rax, 16(%rdi)
 ; AVX-NEXT:    movq %rsi, (%rdi)
@@ -1840,13 +1840,13 @@ define <16 x i8> @test_remv_16i8(<16 x i8> %a, <16 x i8> %b) nounwind {
 ; SSE2-NEXT:    punpcklwd {{.*#+}} xmm6 = xmm6[0],xmm2[0],xmm6[1],xmm2[1],xmm6[2],xmm2[2],xmm6[3],xmm2[3]
 ; SSE2-NEXT:    cvtdq2ps %xmm6, %xmm6
 ; SSE2-NEXT:    mulps %xmm4, %xmm6
-; SSE2-NEXT:    cvttps2dq %xmm6, %xmm6
-; SSE2-NEXT:    packssdw %xmm5, %xmm6
-; SSE2-NEXT:    movdqa %xmm1, %xmm4
-; SSE2-NEXT:    punpckhbw {{.*#+}} xmm4 = xmm4[8,8,9,9,10,10,11,11,12,12,13,13,14,14,15,15]
-; SSE2-NEXT:    pmullw %xmm6, %xmm4
-; SSE2-NEXT:    movdqa {{.*#+}} xmm5 = [255,255,255,255,255,255,255,255]
-; SSE2-NEXT:    pand %xmm5, %xmm4
+; SSE2-NEXT:    cvttps2dq %xmm6, %xmm4
+; SSE2-NEXT:    packssdw %xmm5, %xmm4
+; SSE2-NEXT:    movdqa %xmm1, %xmm5
+; SSE2-NEXT:    punpckhbw {{.*#+}} xmm5 = xmm5[8,8,9,9,10,10,11,11,12,12,13,13,14,14,15,15]
+; SSE2-NEXT:    pmullw %xmm4, %xmm5
+; SSE2-NEXT:    movdqa {{.*#+}} xmm4 = [255,255,255,255,255,255,255,255]
+; SSE2-NEXT:    pand %xmm4, %xmm5
 ; SSE2-NEXT:    movdqa %xmm1, %xmm6
 ; SSE2-NEXT:    punpcklbw {{.*#+}} xmm6 = xmm6[0],xmm2[0],xmm6[1],xmm2[1],xmm6[2],xmm2[2],xmm6[3],xmm2[3],xmm6[4],xmm2[4],xmm6[5],xmm2[5],xmm6[6],xmm2[6],xmm6[7],xmm2[7]
 ; SSE2-NEXT:    movdqa %xmm6, %xmm7
@@ -1872,8 +1872,8 @@ define <16 x i8> @test_remv_16i8(<16 x i8> %a, <16 x i8> %b) nounwind {
 ; SSE2-NEXT:    packssdw %xmm7, %xmm2
 ; SSE2-NEXT:    punpcklbw {{.*#+}} xmm1 = xmm1[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
 ; SSE2-NEXT:    pmullw %xmm2, %xmm1
-; SSE2-NEXT:    pand %xmm5, %xmm1
-; SSE2-NEXT:    packuswb %xmm4, %xmm1
+; SSE2-NEXT:    pand %xmm4, %xmm1
+; SSE2-NEXT:    packuswb %xmm5, %xmm1
 ; SSE2-NEXT:    psubb %xmm1, %xmm0
 ; SSE2-NEXT:    retq
 ;
@@ -1882,54 +1882,54 @@ define <16 x i8> @test_remv_16i8(<16 x i8> %a, <16 x i8> %b) nounwind {
 ; SSE41-NEXT:    pshufd {{.*#+}} xmm2 = xmm1[3,3,3,3]
 ; SSE41-NEXT:    pmovzxbd {{.*#+}} xmm2 = xmm2[0],zero,zero,zero,xmm2[1],zero,zero,zero,xmm2[2],zero,zero,zero,xmm2[3],zero,zero,zero
 ; SSE41-NEXT:    cvtdq2ps %xmm2, %xmm2
-; SSE41-NEXT:    rcpps %xmm2, %xmm3
-; SSE41-NEXT:    movaps {{.*#+}} xmm2 = [1.00048828E+0,1.00048828E+0,1.00048828E+0,1.00048828E+0]
-; SSE41-NEXT:    mulps %xmm2, %xmm3
+; SSE41-NEXT:    rcpps %xmm2, %xmm2
+; SSE41-NEXT:    movaps {{.*#+}} xmm3 = [1.00048828E+0,1.00048828E+0,1.00048828E+0,1.00048828E+0]
+; SSE41-NEXT:    mulps %xmm3, %xmm2
 ; SSE41-NEXT:    pshufd {{.*#+}} xmm4 = xmm0[3,3,3,3]
 ; SSE41-NEXT:    pmovzxbd {{.*#+}} xmm4 = xmm4[0],zero,zero,zero,xmm4[1],zero,zero,zero,xmm4[2],zero,zero,zero,xmm4[3],zero,zero,zero
 ; SSE41-NEXT:    cvtdq2ps %xmm4, %xmm4
-; SSE41-NEXT:    mulps %xmm3, %xmm4
-; SSE41-NEXT:    cvttps2dq %xmm4, %xmm3
+; SSE41-NEXT:    mulps %xmm2, %xmm4
+; SSE41-NEXT:    cvttps2dq %xmm4, %xmm2
 ; SSE41-NEXT:    pshufd {{.*#+}} xmm4 = xmm1[2,3,2,3]
 ; SSE41-NEXT:    pmovzxbd {{.*#+}} xmm4 = xmm4[0],zero,zero,zero,xmm4[1],zero,zero,zero,xmm4[2],zero,zero,zero,xmm4[3],zero,zero,zero
 ; SSE41-NEXT:    cvtdq2ps %xmm4, %xmm4
 ; SSE41-NEXT:    rcpps %xmm4, %xmm4
-; SSE41-NEXT:    mulps %xmm2, %xmm4
+; SSE41-NEXT:    mulps %xmm3, %xmm4
 ; SSE41-NEXT:    pshufd {{.*#+}} xmm5 = xmm0[2,3,2,3]
 ; SSE41-NEXT:    pmovzxbd {{.*#+}} xmm5 = xmm5[0],zero,zero,zero,xmm5[1],zero,zero,zero,xmm5[2],zero,zero,zero,xmm5[3],zero,zero,zero
 ; SSE41-NEXT:    cvtdq2ps %xmm5, %xmm5
 ; SSE41-NEXT:    mulps %xmm4, %xmm5
 ; SSE41-NEXT:    cvttps2dq %xmm5, %xmm4
-; SSE41-NEXT:    packssdw %xmm3, %xmm4
-; SSE41-NEXT:    pmovzxbd {{.*#+}} xmm3 = xmm1[0],zero,zero,zero,xmm1[1],zero,zero,zero,xmm1[2],zero,zero,zero,xmm1[3],zero,zero,zero
-; SSE41-NEXT:    cvtdq2ps %xmm3, %xmm3
-; SSE41-NEXT:    rcpps %xmm3, %xmm3
-; SSE41-NEXT:    mulps %xmm2, %xmm3
+; SSE41-NEXT:    packssdw %xmm2, %xmm4
+; SSE41-NEXT:    pmovzxbd {{.*#+}} xmm2 = xmm1[0],zero,zero,zero,xmm1[1],zero,zero,zero,xmm1[2],zero,zero,zero,xmm1[3],zero,zero,zero
+; SSE41-NEXT:    cvtdq2ps %xmm2, %xmm2
+; SSE41-NEXT:    rcpps %xmm2, %xmm2
+; SSE41-NEXT:    mulps %xmm3, %xmm2
 ; SSE41-NEXT:    pmovzxbd {{.*#+}} xmm5 = xmm0[0],zero,zero,zero,xmm0[1],zero,zero,zero,xmm0[2],zero,zero,zero,xmm0[3],zero,zero,zero
 ; SSE41-NEXT:    cvtdq2ps %xmm5, %xmm5
-; SSE41-NEXT:    mulps %xmm3, %xmm5
-; SSE41-NEXT:    cvttps2dq %xmm5, %xmm3
+; SSE41-NEXT:    mulps %xmm2, %xmm5
+; SSE41-NEXT:    cvttps2dq %xmm5, %xmm2
 ; SSE41-NEXT:    pshufd {{.*#+}} xmm5 = xmm1[1,1,1,1]
 ; SSE41-NEXT:    pmovzxbd {{.*#+}} xmm5 = xmm5[0],zero,zero,zero,xmm5[1],zero,zero,zero,xmm5[2],zero,zero,zero,xmm5[3],zero,zero,zero
 ; SSE41-NEXT:    cvtdq2ps %xmm5, %xmm5
 ; SSE41-NEXT:    rcpps %xmm5, %xmm5
-; SSE41-NEXT:    mulps %xmm2, %xmm5
-; SSE41-NEXT:    pshufd {{.*#+}} xmm2 = xmm0[1,1,1,1]
-; SSE41-NEXT:    pmovzxbd {{.*#+}} xmm2 = xmm2[0],zero,zero,zero,xmm2[1],zero,zero,zero,xmm2[2],zero,zero,zero,xmm2[3],zero,zero,zero
-; SSE41-NEXT:    cvtdq2ps %xmm2, %xmm2
-; SSE41-NEXT:    mulps %xmm5, %xmm2
-; SSE41-NEXT:    cvttps2dq %xmm2, %xmm2
-; SSE41-NEXT:    packssdw %xmm2, %xmm3
-; SSE41-NEXT:    packuswb %xmm4, %xmm3
-; SSE41-NEXT:    movdqa %xmm3, %xmm2
-; SSE41-NEXT:    pmullw %xmm1, %xmm2
+; SSE41-NEXT:    mulps %xmm3, %xmm5
+; SSE41-NEXT:    pshufd {{.*#+}} xmm3 = xmm0[1,1,1,1]
+; SSE41-NEXT:    pmovzxbd {{.*#+}} xmm3 = xmm3[0],zero,zero,zero,xmm3[1],zero,zero,zero,xmm3[2],zero,zero,zero,xmm3[3],zero,zero,zero
+; SSE41-NEXT:    cvtdq2ps %xmm3, %xmm3
+; SSE41-NEXT:    mulps %xmm5, %xmm3
+; SSE41-NEXT:    cvttps2dq %xmm3, %xmm3
+; SSE41-NEXT:    packssdw %xmm3, %xmm2
+; SSE41-NEXT:    packuswb %xmm4, %xmm2
+; SSE41-NEXT:    movdqa %xmm2, %xmm3
+; SSE41-NEXT:    pmullw %xmm1, %xmm3
 ; SSE41-NEXT:    pmovzxbw {{.*#+}} xmm4 = [255,255,255,255,255,255,255,255]
-; SSE41-NEXT:    pand %xmm4, %xmm2
+; SSE41-NEXT:    pand %xmm4, %xmm3
 ; SSE41-NEXT:    pandn %xmm1, %xmm4
-; SSE41-NEXT:    pmaddubsw %xmm4, %xmm3
-; SSE41-NEXT:    psllw $8, %xmm3
-; SSE41-NEXT:    por %xmm2, %xmm3
-; SSE41-NEXT:    psubb %xmm3, %xmm0
+; SSE41-NEXT:    pmaddubsw %xmm4, %xmm2
+; SSE41-NEXT:    psllw $8, %xmm2
+; SSE41-NEXT:    por %xmm3, %xmm2
+; SSE41-NEXT:    psubb %xmm2, %xmm0
 ; SSE41-NEXT:    retq
 ;
 ; AVX1-LABEL: test_remv_16i8:
@@ -2262,4 +2262,89 @@ define <4 x i32> @test_remv_4i32(<4 x i32> %a, <4 x i32> %b) nounwind {
 ; AVX512BW-NEXT:    retq
   %res = urem <4 x i32> %a, %b
   ret <4 x i32> %res
+}
+
+define <8 x i8> @test_div11_8i8_optsize(<8 x i8> %a) optsize {
+; SSE2-LABEL: test_div11_8i8_optsize:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    pxor %xmm1, %xmm1
+; SSE2-NEXT:    movdqa %xmm0, %xmm2
+; SSE2-NEXT:    punpcklbw {{.*#+}} xmm2 = xmm2[0],xmm1[0],xmm2[1],xmm1[1],xmm2[2],xmm1[2],xmm2[3],xmm1[3],xmm2[4],xmm1[4],xmm2[5],xmm1[5],xmm2[6],xmm1[6],xmm2[7],xmm1[7]
+; SSE2-NEXT:    pmullw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2 # [117,0,117,0,117,0,117,0,117,0,117,0,117,0,117,0]
+; SSE2-NEXT:    psrlw $8, %xmm2
+; SSE2-NEXT:    packuswb %xmm1, %xmm2
+; SSE2-NEXT:    psubb %xmm2, %xmm0
+; SSE2-NEXT:    psrlw $1, %xmm0
+; SSE2-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SSE2-NEXT:    paddb %xmm2, %xmm0
+; SSE2-NEXT:    psrlw $3, %xmm0
+; SSE2-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SSE2-NEXT:    retq
+;
+; SSE41-LABEL: test_div11_8i8_optsize:
+; SSE41:       # %bb.0:
+; SSE41-NEXT:    pmovzxbw {{.*#+}} xmm1 = xmm0[0],zero,xmm0[1],zero,xmm0[2],zero,xmm0[3],zero,xmm0[4],zero,xmm0[5],zero,xmm0[6],zero,xmm0[7],zero
+; SSE41-NEXT:    pmullw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1 # [117,0,117,0,117,0,117,0,117,0,117,0,117,0,117,0]
+; SSE41-NEXT:    psrlw $8, %xmm1
+; SSE41-NEXT:    pxor %xmm2, %xmm2
+; SSE41-NEXT:    packuswb %xmm2, %xmm1
+; SSE41-NEXT:    psubb %xmm1, %xmm0
+; SSE41-NEXT:    psrlw $1, %xmm0
+; SSE41-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SSE41-NEXT:    paddb %xmm1, %xmm0
+; SSE41-NEXT:    psrlw $3, %xmm0
+; SSE41-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SSE41-NEXT:    retq
+;
+; AVX1-LABEL: test_div11_8i8_optsize:
+; AVX1:       # %bb.0:
+; AVX1-NEXT:    vpmovzxbw {{.*#+}} xmm1 = xmm0[0],zero,xmm0[1],zero,xmm0[2],zero,xmm0[3],zero,xmm0[4],zero,xmm0[5],zero,xmm0[6],zero,xmm0[7],zero
+; AVX1-NEXT:    vpmullw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %xmm1 # [117,0,117,0,117,0,117,0,117,0,117,0,117,0,117,0]
+; AVX1-NEXT:    vpsrlw $8, %xmm1, %xmm1
+; AVX1-NEXT:    vpxor %xmm2, %xmm2, %xmm2
+; AVX1-NEXT:    vpackuswb %xmm2, %xmm1, %xmm1
+; AVX1-NEXT:    vpsubb %xmm1, %xmm0, %xmm0
+; AVX1-NEXT:    vpsrlw $1, %xmm0, %xmm0
+; AVX1-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; AVX1-NEXT:    vpaddb %xmm1, %xmm0, %xmm0
+; AVX1-NEXT:    vpsrlw $3, %xmm0, %xmm0
+; AVX1-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; AVX1-NEXT:    retq
+;
+; AVX2NOBW-LABEL: test_div11_8i8_optsize:
+; AVX2NOBW:       # %bb.0:
+; AVX2NOBW-NEXT:    vpmovzxbw {{.*#+}} ymm1 = xmm0[0],zero,xmm0[1],zero,xmm0[2],zero,xmm0[3],zero,xmm0[4],zero,xmm0[5],zero,xmm0[6],zero,xmm0[7],zero,xmm0[8],zero,xmm0[9],zero,xmm0[10],zero,xmm0[11],zero,xmm0[12],zero,xmm0[13],zero,xmm0[14],zero,xmm0[15],zero
+; AVX2NOBW-NEXT:    vpmullw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm1, %ymm1 # [117,117,117,117,117,117,117,117,0,0,0,0,0,0,0,0]
+; AVX2NOBW-NEXT:    vpsrlw $8, %ymm1, %ymm1
+; AVX2NOBW-NEXT:    vextracti128 $1, %ymm1, %xmm2
+; AVX2NOBW-NEXT:    vpackuswb %xmm2, %xmm1, %xmm1
+; AVX2NOBW-NEXT:    vpsubb %xmm1, %xmm0, %xmm0
+; AVX2NOBW-NEXT:    vpsrlw $1, %xmm0, %xmm0
+; AVX2NOBW-NEXT:    vpbroadcastb {{.*#+}} xmm2 = [127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127]
+; AVX2NOBW-NEXT:    vpand %xmm2, %xmm0, %xmm0
+; AVX2NOBW-NEXT:    vpaddb %xmm1, %xmm0, %xmm0
+; AVX2NOBW-NEXT:    vpsrlw $3, %xmm0, %xmm0
+; AVX2NOBW-NEXT:    vpbroadcastb {{.*#+}} xmm1 = [31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31]
+; AVX2NOBW-NEXT:    vpand %xmm1, %xmm0, %xmm0
+; AVX2NOBW-NEXT:    vzeroupper
+; AVX2NOBW-NEXT:    retq
+;
+; AVX512BW-LABEL: test_div11_8i8_optsize:
+; AVX512BW:       # %bb.0:
+; AVX512BW-NEXT:    vpmovzxbw {{.*#+}} ymm1 = xmm0[0],zero,xmm0[1],zero,xmm0[2],zero,xmm0[3],zero,xmm0[4],zero,xmm0[5],zero,xmm0[6],zero,xmm0[7],zero,xmm0[8],zero,xmm0[9],zero,xmm0[10],zero,xmm0[11],zero,xmm0[12],zero,xmm0[13],zero,xmm0[14],zero,xmm0[15],zero
+; AVX512BW-NEXT:    vpmullw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %ymm1, %ymm1 # [117,117,117,117,117,117,117,117,0,0,0,0,0,0,0,0]
+; AVX512BW-NEXT:    vpsrlw $8, %ymm1, %ymm1
+; AVX512BW-NEXT:    vpmovwb %zmm1, %ymm1
+; AVX512BW-NEXT:    vpsubb %xmm1, %xmm0, %xmm0
+; AVX512BW-NEXT:    vpsrlw $1, %xmm0, %xmm0
+; AVX512BW-NEXT:    vpbroadcastb {{.*#+}} xmm2 = [127,127,127,127,127,127,127,127,127,127,127,127,127,127,127,127]
+; AVX512BW-NEXT:    vpand %xmm2, %xmm0, %xmm0
+; AVX512BW-NEXT:    vpaddb %xmm1, %xmm0, %xmm0
+; AVX512BW-NEXT:    vpsrlw $3, %xmm0, %xmm0
+; AVX512BW-NEXT:    vpbroadcastb {{.*#+}} xmm1 = [31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31]
+; AVX512BW-NEXT:    vpand %xmm1, %xmm0, %xmm0
+; AVX512BW-NEXT:    vzeroupper
+; AVX512BW-NEXT:    retq
+  %res = udiv <8 x i8> %a, splat (i8 11)
+  ret <8 x i8> %res
 }

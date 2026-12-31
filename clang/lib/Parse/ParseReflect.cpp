@@ -20,33 +20,39 @@ ExprResult Parser::ParseCXXReflectExpression() {
   // TODO(reflection) : support parsing for global namespace,
   // reflection-name, id-expression and remaining supports for
   // type-id (placeholder type, alias template, etc.)
-  EnterExpressionEvaluationContext Unevaluated(
-      Actions, Sema::ExpressionEvaluationContext::Unevaluated);
   assert(Tok.is(tok::caretcaret));
   SourceLocation CaretCaretLoc = ConsumeToken();
   SourceLocation OperandLoc = Tok.getLocation();
 
-  if (isCXXTypeId(TentativeCXXTypeIdContext::AsReflectionOperand)) {
-    TypeResult TR = ParseTypeName(/*TypeOf=*/nullptr);
-    if (TR.isInvalid())
-      return ExprError();
+  TypeSourceInfo *TSI = nullptr;
+  {
+    // The operand is unevaluated, but not the reflect-expression itself.
+    EnterExpressionEvaluationContext Unevaluated(
+        Actions, Sema::ExpressionEvaluationContext::Unevaluated);
 
-    TypeSourceInfo *TSI = nullptr;
-    QualType QT = Actions.GetTypeFromParser(TR.get(), &TSI);
+    if (isCXXTypeId(TentativeCXXTypeIdContext::AsReflectionOperand)) {
+      TypeResult TR = ParseTypeName(/*TypeOf=*/nullptr);
+      if (TR.isInvalid())
+        return ExprError();
 
-    if (QT.isNull())
-      return ExprError();
+      QualType QT = Actions.GetTypeFromParser(TR.get(), &TSI);
 
-    if (!TSI)
-      TSI = Actions.getASTContext().getTrivialTypeSourceInfo(QT, OperandLoc);
+      if (QT.isNull())
+        return ExprError();
 
-    QT = QT.getCanonicalType().getUnqualifiedType();
-    if (TSI && QT.getTypePtr()->isBuiltinType()) {
+      if (!TSI)
+        TSI = Actions.getASTContext().getTrivialTypeSourceInfo(QT, OperandLoc);
+
       // Only supports builtin types for now
-      return Actions.ActOnCXXReflectExpr(CaretCaretLoc, TSI);
+      QT = QT.getCanonicalType().getUnqualifiedType();
+      if (!QT.getTypePtr()->isBuiltinType())
+        TSI = nullptr;
     }
   }
 
-  Diag(OperandLoc, diag::err_cannot_reflect_operand);
-  return ExprError();
+  if (!TSI) {
+    Diag(OperandLoc, diag::err_cannot_reflect_operand);
+    return ExprError();
+  }
+  return Actions.ActOnCXXReflectExpr(CaretCaretLoc, TSI);
 }

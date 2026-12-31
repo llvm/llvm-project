@@ -28,7 +28,8 @@
 #include "flang/Optimizer/Support/InternalNames.h"
 #include "flang/Optimizer/Support/Utils.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMCodeGenIntrinsicOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMMemoryIntrinsicOps.h"
 #include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/Dialect/OpenMP/OpenMPDialect.h"
 #include "llvm/ADT/ArrayRef.h"
@@ -478,7 +479,8 @@ mlir::Value fir::FirOpBuilder::genTempDeclareOp(
       /*dummy_scope=*/nullptr,
       /*storage=*/nullptr,
       /*storage_offset=*/0, nameAttr, fortranAttrs, cuf::DataAttributeAttr{},
-      /*dummy_arg_no=*/mlir::IntegerAttr{});
+      /*dummy_arg_no=*/mlir::IntegerAttr{},
+      /*scope=*/nullptr);
 }
 
 mlir::Value fir::FirOpBuilder::genStackSave(mlir::Location loc) {
@@ -1242,7 +1244,7 @@ std::string fir::factory::uniqueCGIdent(llvm::StringRef prefix,
 
 mlir::Value fir::factory::locationToFilename(fir::FirOpBuilder &builder,
                                              mlir::Location loc) {
-  if (auto flc = mlir::dyn_cast<mlir::FileLineColLoc>(loc)) {
+  if (auto flc = loc->findInstanceOf<mlir::FileLineColLoc>()) {
     // must be encoded as asciiz, C string
     auto fn = flc.getFilename().str() + '\0';
     return fir::getBase(createStringLiteral(builder, loc, fn));
@@ -1253,7 +1255,7 @@ mlir::Value fir::factory::locationToFilename(fir::FirOpBuilder &builder,
 mlir::Value fir::factory::locationToLineNo(fir::FirOpBuilder &builder,
                                            mlir::Location loc,
                                            mlir::Type type) {
-  if (auto flc = mlir::dyn_cast<mlir::FileLineColLoc>(loc))
+  if (auto flc = loc->findInstanceOf<mlir::FileLineColLoc>())
     return builder.createIntegerConstant(loc, type, flc.getLine());
   return builder.createIntegerConstant(loc, type, 0);
 }
@@ -1462,12 +1464,19 @@ static bool recordTypeCanBeMemCopied(fir::RecordType recordType) {
 }
 
 static bool mayHaveFinalizer(fir::RecordType recordType,
-                             fir::FirOpBuilder &builder) {
-  if (auto typeInfo = builder.getModule().lookupSymbol<fir::TypeInfoOp>(
-          recordType.getName()))
+                             mlir::ModuleOp module) {
+  if (auto typeInfo =
+          module.lookupSymbol<fir::TypeInfoOp>(recordType.getName()))
     return !typeInfo.getNoFinal();
   // No info, be pessimistic.
   return true;
+}
+
+bool fir::factory::canAssignRecordWithCopy(fir::RecordType recordType,
+                                           mlir::ModuleOp module,
+                                           bool needFinalization) {
+  return !(needFinalization && mayHaveFinalizer(recordType, module)) &&
+         recordTypeCanBeMemCopied(recordType);
 }
 
 void fir::factory::genRecordAssignment(fir::FirOpBuilder &builder,
@@ -1506,8 +1515,8 @@ void fir::factory::genRecordAssignment(fir::FirOpBuilder &builder,
   bool noOverlap =
       isTemporaryLHS || (aa.alias(fir::getBase(lhs), fir::getBase(rhs)) ==
                          mlir::AliasResult::NoAlias);
-  if ((needFinalization && mayHaveFinalizer(recTy, builder)) ||
-      hasBoxOperands || !recordTypeCanBeMemCopied(recTy) || !disjoint) {
+  if (!canAssignRecordWithCopy(recTy, builder.getModule(), needFinalization) ||
+      hasBoxOperands || !disjoint) {
     auto to = fir::getBase(builder.createBox(loc, lhs));
     auto from = fir::getBase(builder.createBox(loc, rhs));
     // The runtime entry point may modify the LHS descriptor if it is

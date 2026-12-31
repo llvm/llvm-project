@@ -69,7 +69,7 @@ define void @caller_extern(ptr %src) optsize {
 ; CHECK-CF-RV32-NEXT:    lui a0, %hi(dest)
 ; CHECK-CF-RV32-NEXT:    addi a0, a0, %lo(dest)
 ; CHECK-CF-RV32-NEXT:    li a2, 7
-; CHECK-CF-RV32-NEXT:    tail memcpy
+; CHECK-CF-RV32-NEXT:    tail memcpy, t2
 ;
 ; CHECK-CF-RV64-LABEL: caller_extern:
 ; CHECK-CF-RV64:       # %bb.0: # %entry
@@ -78,7 +78,7 @@ define void @caller_extern(ptr %src) optsize {
 ; CHECK-CF-RV64-NEXT:    lui a0, %hi(dest)
 ; CHECK-CF-RV64-NEXT:    addi a0, a0, %lo(dest)
 ; CHECK-CF-RV64-NEXT:    li a2, 7
-; CHECK-CF-RV64-NEXT:    tail memcpy
+; CHECK-CF-RV64-NEXT:    tail memcpy, t2
 ;
 ; CHECK-CF-RV32-LARGE-LABEL: caller_extern:
 ; CHECK-CF-RV32-LARGE:       # %bb.0: # %entry
@@ -140,7 +140,7 @@ define void @caller_extern_pgso(ptr %src) !prof !14 {
 ; CHECK-CF-RV32-NEXT:    lui a0, %hi(dest_pgso)
 ; CHECK-CF-RV32-NEXT:    addi a0, a0, %lo(dest_pgso)
 ; CHECK-CF-RV32-NEXT:    li a2, 7
-; CHECK-CF-RV32-NEXT:    tail memcpy
+; CHECK-CF-RV32-NEXT:    tail memcpy, t2
 ;
 ; CHECK-CF-RV64-LABEL: caller_extern_pgso:
 ; CHECK-CF-RV64:       # %bb.0: # %entry
@@ -149,7 +149,7 @@ define void @caller_extern_pgso(ptr %src) !prof !14 {
 ; CHECK-CF-RV64-NEXT:    lui a0, %hi(dest_pgso)
 ; CHECK-CF-RV64-NEXT:    addi a0, a0, %lo(dest_pgso)
 ; CHECK-CF-RV64-NEXT:    li a2, 7
-; CHECK-CF-RV64-NEXT:    tail memcpy
+; CHECK-CF-RV64-NEXT:    tail memcpy, t2
 ;
 ; CHECK-CF-RV32-LARGE-LABEL: caller_extern_pgso:
 ; CHECK-CF-RV32-LARGE:       # %bb.0: # %entry

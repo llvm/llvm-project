@@ -1,10 +1,10 @@
 // Error cases for the composable predicate dag (all_of/any_of/not over
 // LibcallPredicate leaves).
 
-// RUN: not llvm-tblgen -gen-runtime-libcalls -I %p/../../include -DERR_NOT_ATOM %s 2>&1 | FileCheck -check-prefix=NOT-ATOM %s
-// RUN: not llvm-tblgen -gen-runtime-libcalls -I %p/../../include -DERR_BAD_OP %s 2>&1 | FileCheck -check-prefix=BAD-OP %s
-// RUN: not llvm-tblgen -gen-runtime-libcalls -I %p/../../include -DERR_NOT_ARITY %s 2>&1 | FileCheck -check-prefix=NOT-ARITY %s
-// RUN: not llvm-tblgen -gen-runtime-libcalls -I %p/../../include -DERR_EMPTY %s 2>&1 | FileCheck -check-prefix=EMPTY %s
+// RUN: not llvm-tblgen -gen-runtime-libcalls -I %llvm_include -DERR_NOT_ATOM %s 2>&1 | FileCheck -check-prefix=NOT-ATOM %s
+// RUN: not llvm-tblgen -gen-runtime-libcalls -I %llvm_include -DERR_BAD_OP %s 2>&1 | FileCheck -check-prefix=BAD-OP %s
+// RUN: not llvm-tblgen -gen-runtime-libcalls -I %llvm_include -DERR_NOT_ARITY %s 2>&1 | FileCheck -check-prefix=NOT-ARITY %s
+// RUN: not llvm-tblgen -gen-runtime-libcalls -I %llvm_include -DERR_EMPTY %s 2>&1 | FileCheck -check-prefix=EMPTY %s
 
 include "llvm/IR/RuntimeLibcallsImpl.td"
 

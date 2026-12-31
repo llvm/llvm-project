@@ -1,0 +1,25 @@
+// RUN: %clang_cc1 -disable-llvm-passes -triple spir -finclude-default-header -emit-llvm -o - %s | FileCheck %s
+
+// Check that '#pragma clang fp accuracy' only applies to the OpenCL sqrt
+// functions, and not to functions named sqrt in a namespace or class.
+
+namespace ns {
+float sqrt(float);
+}
+
+struct S {
+  static float4 sqrt(float4);
+};
+
+// CHECK-LABEL: define {{.*}}sqrt_scopes
+// CHECK: call{{.*}} float @_ZN2ns4sqrtEf({{[^!]*$}}
+// CHECK: call{{.*}} <4 x float> @_ZN{{.*}}1S4sqrtEDv4_f({{[^!]*$}}
+// CHECK: call{{.*}} float @_Z4sqrtf(float noundef %{{.*}}) #{{[0-9]+}}, !fpmath ![[ACC2:[0-9]+]]{{$}}
+float sqrt_scopes(float x, float4 v) {
+#pragma clang fp accuracy(2)
+  float r = ns::sqrt(x);
+  r += S::sqrt(v).x;
+  return r + sqrt(x);
+}
+
+// CHECK: ![[ACC2]] = !{float 2.000000e+00}

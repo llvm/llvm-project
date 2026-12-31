@@ -421,12 +421,16 @@ Example:
 
 Class:
 
-: `NamedDecl *`
+: `NamedDecl *` or `Expr *`
 
 Description:
 
-: This formatter indicates that the fully-qualified name of the declaration
-  should be printed, e.g., "`std::vector`" rather than "`vector`".
+: For a `NamedDecl *`, this formatter indicates that the fully-qualified name of
+  the declaration should be printed, e.g., "`std::vector`" rather than
+  "`vector`". For an `Expr *`, it prints the expression with canonicalized
+  types and expanded template arguments in qualified references (without
+  expanding the full contents of large arrays), used for failed boolean
+  requirement expressions.
 
 **"diff" format**
 
@@ -3111,7 +3115,7 @@ custom category, `DocCatConsumed`, that explains what consumed annotations are
 at a high level.
 
 Documentation content (whether it is for an attribute or a category) is written
-using reStructuredText (RST) syntax.
+using Markdown (MyST) syntax.
 
 After writing the documentation for the attribute, it should be locally tested
 to ensure that there are no issues generating the documentation on the server.
