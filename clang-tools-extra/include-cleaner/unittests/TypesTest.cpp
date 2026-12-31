@@ -8,8 +8,12 @@
 
 #include "clang-include-cleaner/Types.h"
 #include "TypesInternal.h"
+#include "clang/AST/ASTContext.h"
+#include "clang/AST/Decl.h"
+#include "clang/AST/DeclObjC.h"
 #include "clang/Basic/FileManager.h"
 #include "clang/Basic/FileSystemOptions.h"
+#include "clang/Testing/TestAST.h"
 #include "clang/Tooling/Inclusions/StandardLibrary.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
@@ -106,6 +110,51 @@ TEST(NormalizePathTest, CanonicalizesSeparators) {
 
 TEST(NormalizePathTest, PreservesRootPath) {
   EXPECT_EQ(normalizePath("/").str(), "/");
+}
+
+TEST(TypesTest, SymbolPrintingObjC) {
+  TestInputs Inputs("@interface MyClass\n"
+                    "- (void)myMethod:(int)x;\n"
+                    "+ (void)myClassMethod;\n"
+                    "@property int myProp;\n"
+                    "@end\n");
+  Inputs.ExtraArgs.push_back("-x");
+  Inputs.ExtraArgs.push_back("objective-c");
+  TestAST AST(Inputs);
+
+  ObjCMethodDecl *InstanceMethod = nullptr;
+  ObjCMethodDecl *ClassMethod = nullptr;
+  ObjCPropertyDecl *Property = nullptr;
+  for (Decl *D : AST.context().getTranslationUnitDecl()->decls()) {
+    if (auto *ID = dyn_cast<ObjCInterfaceDecl>(D)) {
+      for (ObjCMethodDecl *M : ID->methods()) {
+        if (M->getSelector().getAsString() == "myMethod:")
+          InstanceMethod = M;
+        else if (M->getSelector().getAsString() == "myClassMethod")
+          ClassMethod = M;
+      }
+      for (ObjCPropertyDecl *P : ID->properties()) {
+        Property = P;
+      }
+    }
+  }
+
+  auto SymbolToString = [](const Symbol &S) {
+    std::string Str;
+    llvm::raw_string_ostream OS(Str);
+    OS << S;
+    return OS.str();
+  };
+
+  ASSERT_NE(InstanceMethod, nullptr);
+  ASSERT_NE(ClassMethod, nullptr);
+  ASSERT_NE(Property, nullptr);
+  EXPECT_EQ(SymbolToString(Symbol(*InstanceMethod)), "-[MyClass myMethod:]");
+  EXPECT_EQ(SymbolToString(Symbol(*ClassMethod)), "+[MyClass myClassMethod]");
+  EXPECT_EQ(SymbolToString(Symbol(*Property)), "-[MyClass myProp]");
+  EXPECT_EQ(Symbol(*InstanceMethod).name(), "-[MyClass myMethod:]");
+  EXPECT_EQ(Symbol(*ClassMethod).name(), "+[MyClass myClassMethod]");
+  EXPECT_EQ(Symbol(*Property).name(), "-[MyClass myProp]");
 }
 
 } // namespace

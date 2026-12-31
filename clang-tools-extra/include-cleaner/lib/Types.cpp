@@ -8,6 +8,7 @@
 
 #include "clang-include-cleaner/Types.h"
 #include "TypesInternal.h"
+#include "clang/AST/ASTContext.h"
 #include "clang/AST/Decl.h"
 #include "clang/Basic/FileEntry.h"
 #include "llvm/ADT/STLExtras.h"
@@ -22,21 +23,20 @@
 namespace clang::include_cleaner {
 
 std::string Symbol::name() const {
-  switch (kind()) {
-  case include_cleaner::Symbol::Macro:
-    return macro().Name->getName().str();
-  case include_cleaner::Symbol::Declaration:
-    return llvm::dyn_cast<NamedDecl>(&declaration())
-        ->getQualifiedNameAsString();
-  }
-  llvm_unreachable("Unknown symbol kind");
+  std::string S;
+  llvm::raw_string_ostream OS(S);
+  OS << *this;
+  return S;
 }
 
 llvm::raw_ostream &operator<<(llvm::raw_ostream &OS, const Symbol &S) {
   switch (S.kind()) {
   case Symbol::Declaration:
-    if (const auto *ND = llvm::dyn_cast<NamedDecl>(&S.declaration()))
-      return OS << ND->getQualifiedNameAsString();
+    if (const auto *ND = llvm::dyn_cast<NamedDecl>(&S.declaration())) {
+      ND->getNameForDiagnostic(OS, ND->getASTContext().getPrintingPolicy(),
+                               /*Qualified=*/true);
+      return OS;
+    }
     return OS << S.declaration().getDeclKindName();
   case Symbol::Macro:
     return OS << S.macro().Name->getName();
