@@ -152,6 +152,12 @@ void SparcFrameLowering::emitPrologue(MachineFunction &MF,
       CFIBuilder.buildRegister(SP::O7, SP::I7);
     }
   }
+
+  // The unwinder reads the saved register windows from the stack.
+  if (MF.callsUnwindInit())
+    BuildMI(
+        MBB, MBBI, DebugLoc(),
+        Subtarget.getInstrInfo()->get(Subtarget.isV9() ? SP::FLUSHW : SP::TA3));
 }
 
 MachineBasicBlock::iterator SparcFrameLowering::
@@ -178,8 +184,18 @@ void SparcFrameLowering::emitEpilogue(MachineFunction &MF,
       *static_cast<const SparcInstrInfo *>(MF.getSubtarget().getInstrInfo());
   DebugLoc dl = MBBI->getDebugLoc();
   assert((MBBI->getOpcode() == SP::RETL || MBBI->getOpcode() == SP::TAIL_CALL ||
-          MBBI->getOpcode() == SP::TAIL_CALLri) &&
+          MBBI->getOpcode() == SP::TAIL_CALLri ||
+          MBBI->getOpcode() == SP::EH_RETURN) &&
          "Can only put epilog before 'retl' or 'tail_call' instruction!");
+  if (MBBI->getOpcode() == SP::EH_RETURN) {
+    // Overwrite the return address only here, since unwinding through a call
+    // in the body needs it.
+    MachineOperand &Handler = MBBI->getOperand(0);
+    BuildMI(MBB, MBBI, dl, TII.get(SP::ORrr), SP::I7)
+        .addReg(SP::G0)
+        .addReg(Handler.getReg());
+    Handler.setReg(SP::I7);
+  }
   if (!FuncInfo->isLeafProc()) {
     BuildMI(MBB, MBBI, dl, TII.get(SP::RESTORErr), SP::G0)
         .addReg(SP::G0)
@@ -290,6 +306,8 @@ bool SparcFrameLowering::isLeafProc(MachineFunction &MF) const
   SparcMachineFunctionInfo *SMFI = MF.getInfo<SparcMachineFunctionInfo>();
 
   if (MFI.hasCalls()               // has calls
+      || MF.callsEHReturn()        // returns with a restore
+      || MF.callsUnwindInit()      // flushes the caller's window
       || MRI.isPhysRegUsed(SP::O6) // %sp is used
       || hasFP(MF)                 // need %fp
       || MF.hasInlineAsm()         // has inline assembly

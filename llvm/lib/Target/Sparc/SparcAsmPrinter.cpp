@@ -31,6 +31,7 @@
 #include "llvm/MC/MCAsmInfo.h"
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCInst.h"
+#include "llvm/MC/MCInstBuilder.h"
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/MC/MCSymbol.h"
 #include "llvm/MC/TargetRegistry.h"
@@ -361,6 +362,14 @@ void SparcAsmPrinter::emitInstruction(const MachineInstr *MI) {
   case SP::GETPCX:
     LowerGETPCXAndEmitMCInsts(MI, getSubtargetInfo());
     return;
+  case SP::EH_RETURN: {
+    // jmp %o7+8; add %sp, %g1, %sp
+    EmitToStreamer(*OutStreamer, MCInstBuilder(SP::RETL).addImm(8));
+    EmitToStreamer(
+        *OutStreamer,
+        MCInstBuilder(SP::ADDrr).addReg(SP::O6).addReg(SP::O6).addReg(SP::G1));
+    return;
+  }
   }
   MachineBasicBlock::const_instr_iterator I = MI->getIterator();
   MachineBasicBlock::const_instr_iterator E = MI->getParent()->instr_end();
