@@ -5153,6 +5153,14 @@ X86TTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
     { ISD::FMAXNUM,    MVT::v2f64,   {  4,  6,  6,  6 } },
     { ISD::FSQRT,      MVT::f64,     { 32, 32,  1,  1 } }, // Nehalem from http://www.agner.org/
     { ISD::FSQRT,      MVT::v2f64,   { 32, 32,  1,  1 } }, // Nehalem from http://www.agner.org/
+    { ISD::FTRUNC,     MVT::f32,     {  8, 18, 12, 13 } }, // cvttps2dq/cvtdq2ps + range check
+    { ISD::FTRUNC,     MVT::v4f32,   {  8, 18, 12, 13 } }, // cvttps2dq/cvtdq2ps + range check
+    { ISD::FTRUNC,     MVT::f64,     {  9, 20, 12, 15 } }, // cvttsd2si/cvtsi2sd + range check
+    { ISD::FTRUNC,     MVT::v2f64,   { 12, 22, 17, 22 } }, // 2 x cvttsd2si/cvtsi2sd + range check
+    { ISD::FROUND,     MVT::f32,     {  8, 20, 14, 15 } }, // addss + ftrunc
+    { ISD::FROUND,     MVT::v4f32,   {  8, 20, 14, 15 } }, // addps + ftrunc
+    { ISD::FROUND,     MVT::f64,     {  9, 23, 15, 18 } }, // addsd + ftrunc
+    { ISD::FROUND,     MVT::v2f64,   { 12, 25, 19, 24 } }, // addpd + ftrunc
   };
   static const CostKindTblEntry SSE1CostTbl[] = {
     { ISD::FMAXNUM,    MVT::f32,     {  5,  5,  7,  7 } },
@@ -5413,6 +5421,14 @@ X86TTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
                                   CostKind))
       return TTI::TCC_Free;
     ISD = ISD::FSQRT;
+    break;
+  case Intrinsic::round:
+  case Intrinsic::trunc:
+    // Only the SSE2 expansion needs a table cost, and f64 is only expanded in
+    // 64-bit mode. ROUND* and libcalls are handled by the generic costs.
+    if (!ST->hasSSE41() &&
+        (ST->is64Bit() || !RetTy->getScalarType()->isDoubleTy()))
+      ISD = IID == Intrinsic::round ? ISD::FROUND : ISD::FTRUNC;
     break;
   case Intrinsic::sadd_with_overflow:
   case Intrinsic::ssub_with_overflow:
