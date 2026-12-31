@@ -19,7 +19,7 @@ define <1 x i64> @llrint_v1i64_v1f16(<1 x half> %x) nounwind {
 ;
 ; FP16-LABEL: llrint_v1i64_v1f16:
 ; FP16:       # %bb.0:
-; FP16-NEXT:    vcvttsh2si %xmm0, %rax
+; FP16-NEXT:    vcvtsh2si %xmm0, %rax
 ; FP16-NEXT:    retq
   %a = call <1 x i64> @llvm.XRINT.v1i64.v1f16(<1 x half> %x)
   ret <1 x i64> %a
