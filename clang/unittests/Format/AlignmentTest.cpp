@@ -3655,6 +3655,399 @@ TEST_F(AlignmentTest, InlineBracedListForIndentation) {
                Style);
 }
 
+TEST_F(AlignmentTest, AlignWithSpacesBinaryAndTernaryOperators) {
+  FormatStyle Style = getLLVMStyleWithColumns(60);
+  Style.UseTab = FormatStyle::UT_AlignWithSpaces;
+  Style.TabWidth = Style.IndentWidth = Style.ContinuationIndentWidth = 4;
+  Style.BreakBeforeBinaryOperators = FormatStyle::BOS_NonAssignment;
+  Style.AlignOperands = FormatStyle::OAS_AlignAfterOperator;
+  Style.BreakAfterOpenBracketFunction = true;
+  Style.BreakBeforeCloseBracketFunction = true;
+  Style.PackArguments.BinPack = FormatStyle::BPAS_OnePerLine;
+
+  // Binary operators after a continuation break keep continuation tabs.
+  verifyFormat("void f() {\n"
+               "\tlong_result_name =\n"
+               "\t\taaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+               "\t\t+ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;\n"
+               "}",
+               Style);
+
+  // File-scope braced-list binary expressions keep continuation tabs.
+  verifyFormat("const int flags[] = {\n"
+               "\tFLAG_FIRST_VERY_LONG_NAME_AAAAAAAAAAAAAAAAAAAA\n"
+               "\t\t| FLAG_SECOND_VERY_LONG_NAME_BBBBBBBBBBBBBB\n"
+               "\t\t| FLAG_THIRD_VERY_LONG_NAME_CCCCCCCCCCCCCCC,\n"
+               "};",
+               Style);
+
+  // Nested binary operator alignment inherits continuation tabs and aligns
+  // inner operators with spaces.
+  verifyFormat("void f() {\n"
+               "\tcall(\n"
+               "\t\taaaaaaaaaaaaaaaaaaaaaaaa > 0\n"
+               "\t\t\t&& bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
+               "\t\t\t       >= cccccccccccccccccccccccccccccc,\n"
+               "\t\tlast_arg\n"
+               "\t);\n"
+               "}",
+               Style);
+
+  // BreakBeforeBinaryOperators: All keeps continuation tabs on `=` and `+`.
+  Style.BreakBeforeBinaryOperators = FormatStyle::BOS_All;
+  verifyFormat("void f() {\n"
+               "\tlong_result_name\n"
+               "\t\t= aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+               "\t\t+ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;\n"
+               "}",
+               Style);
+
+  // AlignOperands: DontAlign keeps continuation tabs with BreakBefore.
+  Style.BreakBeforeBinaryOperators = FormatStyle::BOS_NonAssignment;
+  Style.AlignOperands = FormatStyle::OAS_DontAlign;
+  verifyFormat("void f() {\n"
+               "\tresult = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+               "\t\t+ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;\n"
+               "}",
+               Style);
+
+  // Chained '<<' anchors to the outer '<<', not a nested shift inside a call.
+  Style.AlignOperands = FormatStyle::OAS_Align;
+  Style.AlignAfterOpenBracket = false;
+  Style.BreakAfterOpenBracketFunction = false;
+  Style.BreakBeforeCloseBracketFunction = false;
+  Style.ColumnLimit = 70;
+  verifyFormat("void f() {\n"
+               "\tllvm::errs() << someFunctionName(\n"
+               "\t\taaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n"
+               "\t\tbbbbbbbbbbbbbbbbbb << cccccccccc)\n"
+               "\t             << dddddddddddddddddddd;\n"
+               "}",
+               Style);
+
+  // Standalone comment preceding a chained '<<' shares its alignment anchor.
+  Style.ColumnLimit = 40;
+  verifyFormat("void f() {\n"
+               "\tstream << first_long_operand\n"
+               "\t       // explanation\n"
+               "\t       << second;\n"
+               "}",
+               "void f() {\n"
+               "\tstream << first_long_operand\n"
+               "\t// explanation\n"
+               "\t<< second;\n"
+               "}",
+               Style);
+
+  // Chained ternary with AlignOperands: DontAlign still aligns ':' to '?' with
+  // spaces rather than tabs (getNewLineColumn uses QuestionColumn regardless of
+  // AlignOperands).
+  auto DontAlignTernaryStyle = getLLVMStyleWithColumns(45);
+  DontAlignTernaryStyle.UseTab = FormatStyle::UT_AlignWithSpaces;
+  DontAlignTernaryStyle.TabWidth = DontAlignTernaryStyle.IndentWidth =
+      DontAlignTernaryStyle.ContinuationIndentWidth = 4;
+  DontAlignTernaryStyle.AlignOperands = FormatStyle::OAS_DontAlign;
+  DontAlignTernaryStyle.BreakBeforeBinaryOperators = FormatStyle::BOS_All;
+  verifyFormat("void f() {\n"
+               "\tauto very_long_result_name\n"
+               "\t\t= first_condition_name ? first_value\n"
+               "\t\t: second_cond_name     ? second_value\n"
+               "\t\t                       : third_value;\n"
+               "}",
+               DontAlignTernaryStyle);
+
+  // Chained ternary whose ':' falls back to Indent (not QuestionColumn) keeps
+  // continuation tabs rather than anchoring to the earlier '?'.
+  auto ChainedIndentTernaryStyle = getLLVMStyleWithColumns(25);
+  ChainedIndentTernaryStyle.UseTab = FormatStyle::UT_AlignWithSpaces;
+  ChainedIndentTernaryStyle.TabWidth = ChainedIndentTernaryStyle.IndentWidth =
+      4;
+  ChainedIndentTernaryStyle.ContinuationIndentWidth = 8;
+  ChainedIndentTernaryStyle.AlignOperands = FormatStyle::OAS_DontAlign;
+  verifyFormat("void f() {\n"
+               "\tauto x = a  ? 1\n"
+               "\t\t\t: b ? 2\n"
+               "\t\t\t    : 3;\n"
+               "}",
+               ChainedIndentTernaryStyle);
+
+  // Wrapped assignment before ternary preserves continuation tabs on '?' and
+  // ':'.
+  Style.AlignAfterOpenBracket = true;
+  Style.ColumnLimit = 50;
+  Style.AlignOperands = FormatStyle::OAS_AlignAfterOperator;
+  verifyFormat("void f() {\n"
+               "\tint very_long_variable_name_for_value =\n"
+               "\t\tcondition_flag_name\n"
+               "\t\t\t? long_function_name(aaaaaaaaa,\n"
+               "\t\t\t                     bbbbbbbbb)\n"
+               "\t\t\t: else_value_here;\n"
+               "}",
+               Style);
+
+  // BreakBeforeTernaryOperators: false aligns the false operand with spaces
+  // rather than tabs past the wrapped line's continuation indent.
+  auto AfterTernaryStyle = getLLVMStyleWithColumns(0);
+  AfterTernaryStyle.UseTab = FormatStyle::UT_AlignWithSpaces;
+  AfterTernaryStyle.TabWidth = AfterTernaryStyle.IndentWidth =
+      AfterTernaryStyle.ContinuationIndentWidth = 4;
+  AfterTernaryStyle.AlignOperands = FormatStyle::OAS_Align;
+  AfterTernaryStyle.BreakBeforeTernaryOperators = false;
+  verifyNoChange("void f() {\n"
+                 "\tresult =\n"
+                 "\t\tflag ? first :\n"
+                 "\t\t       second;\n"
+                 "}",
+                 AfterTernaryStyle);
+
+  // Chained conditionals keep continuation tabs when ':' is not aligned to
+  // QuestionColumn, while nested true-branch ternaries stay scoped to their
+  // own '?'.
+  auto ChainedTernaryStyle = getLLVMStyleWithColumns(45);
+  ChainedTernaryStyle.UseTab = FormatStyle::UT_AlignWithSpaces;
+  ChainedTernaryStyle.TabWidth = ChainedTernaryStyle.IndentWidth =
+      ChainedTernaryStyle.ContinuationIndentWidth = 4;
+  ChainedTernaryStyle.AlignOperands = FormatStyle::OAS_Align;
+  verifyFormat("void f() {\n"
+               "\tauto very_long_result_name =\n"
+               "\t\tfirst_condition_name ? first_value\n"
+               "\t\t: second_cond_name   ? second_value\n"
+               "\t\t                     : third_value;\n"
+               "}",
+               ChainedTernaryStyle);
+  ChainedTernaryStyle.ColumnLimit = 35;
+  verifyFormat("void f() {\n"
+               "\tauto very_long_result_name =\n"
+               "\t\touter_cond ? inner_cond\n"
+               "\t\t                 ? aaa\n"
+               "\t\t                 : bbb\n"
+               "\t\t           : ccc;\n"
+               "}",
+               ChainedTernaryStyle);
+
+  // BreakBeforeBinaryOperators: None keeps continuation tabs after '=' break.
+  Style.BreakBeforeBinaryOperators = FormatStyle::BOS_None;
+  Style.AlignOperands = FormatStyle::OAS_Align;
+  verifyFormat("void f() {\n"
+               "\tlong_result_name =\n"
+               "\t\taaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +\n"
+               "\t\tbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;\n"
+               "}",
+               Style);
+
+  // Unequal IndentWidth and TabWidth crossing a tab stop.
+  Style.BreakBeforeBinaryOperators = FormatStyle::BOS_NonAssignment;
+  Style.IndentWidth = 4;
+  Style.TabWidth = 8;
+  Style.ContinuationIndentWidth = 4;
+  Style.ColumnLimit = 45;
+  verifyFormat("void f() {\n"
+               "    long_var_name =\n"
+               "\taaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+               "\t+ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb;\n"
+               "}",
+               Style);
+
+  // Equal numeric column with AlignAfterOpenBracket: false uses continuation
+  // tabs rather than alignment spaces.
+  auto EqualColStyle = getLLVMStyleWithColumns(35);
+  EqualColStyle.UseTab = FormatStyle::UT_AlignWithSpaces;
+  EqualColStyle.TabWidth = EqualColStyle.IndentWidth =
+      EqualColStyle.ContinuationIndentWidth = 4;
+  EqualColStyle.AlignAfterOpenBracket = false;
+  EqualColStyle.BreakBeforeBinaryOperators = FormatStyle::BOS_NonAssignment;
+  EqualColStyle.AlignOperands = FormatStyle::OAS_Align;
+  verifyFormat("void f() {\n"
+               "\tfoo(first_long_operand\n"
+               "\t\t+ second_long_operand);\n"
+               "}",
+               EqualColStyle);
+  // Parenthesized ternary and deeply nested parentheses after '=' break
+  // (#192714).
+  auto Issue192714Style = getLLVMStyle();
+  Issue192714Style.UseTab = FormatStyle::UT_AlignWithSpaces;
+  Issue192714Style.IndentWidth = Issue192714Style.TabWidth =
+      Issue192714Style.ContinuationIndentWidth = 8;
+  verifyFormat(
+      "void f() {\n"
+      "\tint c =                          // break\n"
+      "\t\t(1111111111111111111 ? 2 // break\n"
+      "\t\t                     : 3);\n"
+      "\tint d =                                              // break\n"
+      "\t\t((((((((((((((((((((1111111111111111111 << 2 // break\n"
+      "\t\t                    & 3))))))))))))))))))));\n"
+      "}",
+      Issue192714Style);
+}
+
+TEST_F(AlignmentTest, AlignWithSpacesNestedScopes) {
+  FormatStyle Style = getLLVMStyleWithColumns(60);
+  Style.UseTab = FormatStyle::UT_AlignWithSpaces;
+  Style.TabWidth = Style.IndentWidth = Style.ContinuationIndentWidth = 4;
+  Style.BreakBeforeBinaryOperators = FormatStyle::BOS_NonAssignment;
+  Style.AlignOperands = FormatStyle::OAS_AlignAfterOperator;
+  Style.BreakAfterOpenBracketFunction = true;
+  Style.BreakBeforeCloseBracketFunction = true;
+  Style.PackArguments.BinPack = FormatStyle::BPAS_OnePerLine;
+
+  // Nested calls on an aligned line propagate alignment so spaces, not tabs,
+  // are used past the parent's indent level.
+  verifyFormat("void f() {\n"
+               "\terr = (*cur_module)\n"
+               "\t          ->merge_loc_conf(\n"
+               "\t              aaaaaaaaaaaaaaaaaaaaaaaa,\n"
+               "\t              bbbbbbbbbbbbbbbbbbbbbbbb\n"
+               "\t          );\n"
+               "}",
+               Style);
+  verifyFormat("void f() {\n"
+               "\tint value = condition\n"
+               "\t              ? long_function_name(\n"
+               "\t                    aaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n"
+               "\t                    bbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
+               "\t                )\n"
+               "\t              : else_value;\n"
+               "}",
+               Style);
+  verifyFormat("void f() {\n"
+               "\tif (entries == 1\n"
+               "\t    && vod_memcmp(\n"
+               "\t           aaaaaaaaaaaaaaaaaaaaaaaa,\n"
+               "\t           bbbbbbbbbbbbbbbbbbbbbbbb\n"
+               "\t       ) == 0) {\n"
+               "\t\treturn;\n"
+               "\t}\n"
+               "}",
+               Style);
+
+  // Nested calls inside `if (call(...))` align past `if (` with spaces.
+  auto IfCallStyle = getLLVMStyleWithColumns(40);
+  IfCallStyle.UseTab = FormatStyle::UT_AlignWithSpaces;
+  IfCallStyle.TabWidth = IfCallStyle.IndentWidth =
+      IfCallStyle.ContinuationIndentWidth = 4;
+  verifyFormat("void f() {\n"
+               "\tif (call(\n"
+               "\t        aaaaaaaaaaaaaaaaaaaaaaaaaaaa)) {\n"
+               "\t\treturn;\n"
+               "\t}\n"
+               "}",
+               IfCallStyle);
+
+  // Nested calls in both branches of a wrapped ternary and in a wrapped '<<'
+  // chain align past '?' / ':' / '<<' with spaces consistently, while a call
+  // on a new line after a comment following '<<' keeps continuation tabs.
+  auto NoLimitStyle = getLLVMStyleWithColumns(0);
+  NoLimitStyle.UseTab = FormatStyle::UT_AlignWithSpaces;
+  NoLimitStyle.TabWidth = NoLimitStyle.IndentWidth =
+      NoLimitStyle.ContinuationIndentWidth = 4;
+  NoLimitStyle.BreakBeforeBinaryOperators = FormatStyle::BOS_NonAssignment;
+  NoLimitStyle.AlignOperands = FormatStyle::OAS_Align;
+  verifyNoChange("void f() {\n"
+                 "\tout\n"
+                 "\t\t<< foo(\n"
+                 "\t\t       a)\n"
+                 "\t\t<< bar(\n"
+                 "\t\t       b);\n"
+                 "}",
+                 NoLimitStyle);
+  verifyNoChange("void f() {\n"
+                 "\tresult =\n"
+                 "\t\tcondition\n"
+                 "\t\t\t? foo(\n"
+                 "\t\t\t      a)\n"
+                 "\t\t\t: bar(\n"
+                 "\t\t\t      b);\n"
+                 "}",
+                 NoLimitStyle);
+  verifyNoChange("void f() {\n"
+                 "\ts << // explanation\n"
+                 "\t\tfoo(\n"
+                 "\t\t\tvalue);\n"
+                 "}",
+                 NoLimitStyle);
+  auto AfterTernaryStyle = NoLimitStyle;
+  AfterTernaryStyle.BreakBeforeTernaryOperators = false;
+  verifyNoChange("void f() {\n"
+                 "\tresult =\n"
+                 "\t\tflag ? first :\n"
+                 "\t\t       bar(\n"
+                 "\t\t           b);\n"
+                 "}",
+                 AfterTernaryStyle);
+
+  // Plain continuations (including `return obj.f(...)` and `return !f(...)`)
+  // still use tabs.
+  verifyFormat("void f() {\n"
+               "\trc = obj->get_segment_durations(\n"
+               "\t\taaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n"
+               "\t\tbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
+               "\t);\n"
+               "}",
+               Style);
+  verifyFormat("bool f() {\n"
+               "\treturn Left.is(\n"
+               "\t\tTT_CSharpGenericTypeConstraint);\n"
+               "}\n"
+               "bool g() {\n"
+               "\treturn !check_fn(\n"
+               "\t\tTT_CSharpGenericTypeConstraint);\n"
+               "}",
+               IfCallStyle);
+  verifyFormat("void f() {\n"
+               "\tvery_long_lhs_variable_name =\n"
+               "\t\tvery_long_expression_object_name_aaaaaaaaaaaaaaaaa\n"
+               "\t\t\t->first_method_call(arg_a, arg_b)\n"
+               "\t\t\t->second_method_call(arg_c, arg_d);\n"
+               "}",
+               Style);
+  verifyNoChange("void f() {\n"
+                 "\touter(\n"
+                 "\t\tinner(leaf(\n"
+                 "\t\t\tvalue)));\n"
+                 "}",
+                 NoLimitStyle);
+
+  // UT_ForIndentation block-style initializer inside an aligned ternary keeps
+  // its structural indentation.
+  auto BlockInitStyle = getLLVMStyleWithColumns(0);
+  BlockInitStyle.UseTab = FormatStyle::UT_ForIndentation;
+  BlockInitStyle.TabWidth = BlockInitStyle.IndentWidth =
+      BlockInitStyle.ContinuationIndentWidth = 4;
+  BlockInitStyle.Cpp11BracedListStyle = FormatStyle::BLS_Block;
+  verifyNoChange("void f() {\n"
+                 "\tauto x = condition\n"
+                 "\t             ? T{\n"
+                 "\t\t               1,\n"
+                 "\t\t               2\n"
+                 "\t               }\n"
+                 "\t             : T{};\n"
+                 "}",
+                 BlockInitStyle);
+
+  // Propagated AlignedTo also lets AlignTokens count nested aligned call lines
+  // against ColumnLimit (even with UseTab: Never), while plain structural
+  // continuations still allow alignment.
+  auto AlignAssignStyle = getLLVMStyle();
+  AlignAssignStyle.AlignConsecutiveAssignments.Enabled = true;
+  verifyFormat(
+      "void f() {\n"
+      "  CanQual<FunctionProtoType> FPT = getFormalType(D);\n"
+      "  RequiredArgs Required = PassProtoArgs\n"
+      "                              ? RequiredArgs::forPrototypePlus(\n"
+      "                                    FPT, TotalPrefixArgs + "
+      "ExtraSuffixArgs)\n"
+      "                              : RequiredArgs::All;\n"
+      "}",
+      AlignAssignStyle);
+  AlignAssignStyle.ColumnLimit = 60;
+  verifyFormat("void f() {\n"
+               "  int very_long_name = 1;\n"
+               "  int x              = function(\n"
+               "      an_argument_that_almost_reaches_the_column_limit);\n"
+               "}",
+               AlignAssignStyle);
+}
+
 } // namespace
 } // namespace test
 } // namespace format

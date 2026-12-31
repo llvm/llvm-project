@@ -888,8 +888,11 @@ void ContinuationIndenter::addTokenOnCurrentLine(LineState &State, bool DryRun,
         break;
       Tok = Tok->Previous;
     }
-    if (Previous.PartOfMultiVariableDeclStmt)
+    if (Previous.PartOfMultiVariableDeclStmt) {
       CurrentState.LastSpace = CurrentState.VariablePos;
+      CurrentState.LastSpaceAlignedTo =
+          CurrentState.VariablePos > State.FirstIndent ? &Previous : nullptr;
+    }
   }
 
   unsigned Spaces = Current.SpacesRequiredBefore + ExtraSpaces;
@@ -1123,20 +1126,24 @@ void ContinuationIndenter::addTokenOnCurrentLine(LineState &State, bool DryRun,
     // Treat the condition inside an if as if it was a second function
     // parameter, i.e. let nested calls have a continuation indent.
     CurrentState.LastSpace = State.Column;
+    CurrentState.LastSpaceAlignedTo = &Previous;
     CurrentState.NestedBlockIndent = State.Column;
   } else if (Current.isNoneOf(tok::comment, tok::caret) &&
              ((Previous.isOneOf(tok::comma, TT_TrailingCommaVaOptRParen) &&
                Previous.isNot(TT_OverloadedOperator)) ||
               (Previous.is(tok::colon) && Previous.is(TT_ObjCMethodExpr)))) {
     CurrentState.LastSpace = State.Column;
+    CurrentState.LastSpaceAlignedTo = &Previous;
   } else if (Previous.is(TT_CtorInitializerColon) &&
              (!Current.isTrailingComment() || Current.NewlinesBefore > 0) &&
              Style.BreakConstructorInitializers ==
                  FormatStyle::BCIS_AfterColon) {
     CurrentState.Indent = State.Column;
     CurrentState.LastSpace = State.Column;
+    CurrentState.LastSpaceAlignedTo = &Previous;
   } else if (Previous.isOneOf(TT_ConditionalExpr, TT_CtorInitializerColon)) {
     CurrentState.LastSpace = State.Column;
+    CurrentState.LastSpaceAlignedTo = &Previous;
   } else if (Previous.isOneOf(TT_BinaryOperator, TT_EnumEqual) &&
              ((Previous.getPrecedence() != prec::Assignment &&
                (Previous.isNot(tok::lessless) || Previous.OperatorIndex != 0 ||
@@ -1144,11 +1151,14 @@ void ContinuationIndenter::addTokenOnCurrentLine(LineState &State, bool DryRun,
               Current.StartsBinaryExpression)) {
     // Indent relative to the RHS of the expression unless this is a simple
     // assignment without binary expression on the RHS.
-    if (Style.BreakBeforeBinaryOperators == FormatStyle::BOS_None)
+    if (Style.BreakBeforeBinaryOperators == FormatStyle::BOS_None) {
       CurrentState.LastSpace = State.Column;
+      CurrentState.LastSpaceAlignedTo = &Previous;
+    }
   } else if (Previous.is(TT_InheritanceColon)) {
     CurrentState.Indent = State.Column;
     CurrentState.LastSpace = State.Column;
+    CurrentState.LastSpaceAlignedTo = &Previous;
   } else if (Current.is(TT_CSharpGenericTypeConstraintColon)) {
     CurrentState.ColonPos = State.Column;
   } else if (Previous.opensScope()) {
@@ -1162,6 +1172,7 @@ void ContinuationIndenter::addTokenOnCurrentLine(LineState &State, bool DryRun,
       if (Next && Next->isMemberAccess() && State.Stack.size() > 1 &&
           State.Stack[State.Stack.size() - 2].CallContinuation == 0) {
         CurrentState.LastSpace = State.Column;
+        CurrentState.LastSpaceAlignedTo = &Previous;
       }
     }
   }
@@ -1311,25 +1322,19 @@ unsigned ContinuationIndenter::addTokenOnNewLine(LineState &State,
       (PreviousNonComment && PreviousNonComment->is(tok::question))) {
     CurrentState.BreakBeforeParameter = true;
   }
-  if (Current.is(TT_BinaryOperator) && Current.CanBreakBefore) {
+  const FormatToken *AlignedTo = CurrentState.AlignedTo;
+  if (Current.is(TT_BinaryOperator) && Current.CanBreakBefore)
     CurrentState.BreakBeforeParameter = false;
-    CurrentState.AlignedTo = &Current;
+  if (NextNonComment->is(tok::lessless) && CurrentState.FirstLessLessTok &&
+      State.Column == CurrentState.FirstLessLess) {
+    AlignedTo = CurrentState.FirstLessLessTok;
   }
-  if (Style.AlignOperands != FormatStyle::OAS_DontAlign &&
-      Current.is(TT_ConditionalExpr)) {
-    switch (Style.AlignOperands) {
-    case FormatStyle::OAS_Align:
-      CurrentState.AlignedTo = Current.is(tok::question)
-                                   ? Current.getPrevious(tok::equal)
-                                   : Current.getPrevious(tok::question);
-      break;
-    case FormatStyle::OAS_AlignAfterOperator:
-      if (Current.is(tok::colon))
-        CurrentState.AlignedTo = Current.getPrevious(tok::question);
-      break;
-    case FormatStyle::OAS_DontAlign:
-      break;
-    }
+  if (CurrentState.QuestionTok &&
+      ((NextNonComment->is(tok::colon) &&
+        NextNonComment->is(TT_ConditionalExpr)) ||
+       Previous.is(TT_ConditionalExpr)) &&
+      State.Column == CurrentState.QuestionColumn) {
+    AlignedTo = CurrentState.QuestionTok;
   }
 
   if (!DryRun) {
@@ -1351,17 +1356,21 @@ unsigned ContinuationIndenter::addTokenOnNewLine(LineState &State,
                                      State.Line->Type != LT_ImportStatement &&
                                      Current.isNot(TT_LineComment);
     Whitespaces.replaceWhitespace(Current, Newlines, State.Column, State.Column,
-                                  CurrentState.AlignedTo, ContinuePPDirective,
+                                  AlignedTo, ContinuePPDirective,
                                   IndentedFromColumn);
   }
 
-  if (!Current.isTrailingComment())
+  if (!Current.isTrailingComment()) {
     CurrentState.LastSpace = State.Column;
+    CurrentState.LastSpaceAlignedTo = AlignedTo;
+  }
   if (Current.is(tok::lessless)) {
     // If we are breaking before a "<<", we always want to indent relative to
     // RHS. This is necessary only for "<<", as we special-case it and don't
     // always indent relative to the RHS.
     CurrentState.LastSpace += 3; // 3 -> width of "<< ".
+    if (!CurrentState.LastSpaceAlignedTo)
+      CurrentState.LastSpaceAlignedTo = &Current;
   }
 
   State.StartOfLineLevel = Current.NestingLevel;
@@ -1881,10 +1890,12 @@ unsigned ContinuationIndenter::moveStateToNextToken(LineState &State,
   if (Current.isOneOf(TT_InheritanceColon, TT_CSharpGenericTypeConstraintColon))
     CurrentState.AvoidBinPacking = true;
   if (Current.is(tok::lessless) && Current.isNot(TT_OverloadedOperator)) {
-    if (CurrentState.FirstLessLess == 0)
+    if (CurrentState.FirstLessLess == 0) {
       CurrentState.FirstLessLess = State.Column;
-    else
+      CurrentState.FirstLessLessTok = &Current;
+    } else {
       CurrentState.LastOperatorWrapped = Newline;
+    }
   }
   if (Current.is(TT_BinaryOperator) && Current.isNot(tok::lessless))
     CurrentState.LastOperatorWrapped = Newline;
@@ -1908,14 +1919,18 @@ unsigned ContinuationIndenter::moveStateToNextToken(LineState &State,
   };
   if (IsWrappedConditional(Current))
     CurrentState.IsWrappedConditional = true;
-  if (Style.BreakBeforeTernaryOperators && Current.is(tok::question))
+  if (Style.BreakBeforeTernaryOperators && Current.is(tok::question)) {
     CurrentState.QuestionColumn = State.Column;
+    CurrentState.QuestionTok = &Current;
+  }
   if (!Style.BreakBeforeTernaryOperators && Current.isNot(tok::colon)) {
     const FormatToken *Previous = Current.Previous;
     while (Previous && Previous->isTrailingComment())
       Previous = Previous->Previous;
-    if (Previous && Previous->is(tok::question))
+    if (Previous && Previous->is(tok::question)) {
       CurrentState.QuestionColumn = State.Column;
+      CurrentState.QuestionTok = &Current;
+    }
   }
   if (!Current.opensScope() && !Current.closesScope() &&
       Current.isNot(TT_PointerOrReference)) {
@@ -1964,8 +1979,11 @@ unsigned ContinuationIndenter::moveStateToNextToken(LineState &State,
   }
   if (Current.isOneOf(TT_BinaryOperator, TT_ConditionalExpr) && Newline)
     CurrentState.NestedBlockIndent = State.Column + Current.ColumnWidth + 1;
-  if (Current.isOneOf(TT_LambdaLSquare, TT_LambdaArrow))
+  if (Current.isOneOf(TT_LambdaLSquare, TT_LambdaArrow)) {
     CurrentState.LastSpace = State.Column;
+    CurrentState.LastSpaceAlignedTo =
+        Newline ? CurrentState.AlignedTo : &Current;
+  }
   if (Current.is(TT_RequiresExpression) &&
       Style.RequiresExpressionIndentation == FormatStyle::REI_Keyword) {
     CurrentState.NestedBlockIndent = State.Column;
@@ -2100,9 +2118,15 @@ void ContinuationIndenter::moveStatePastFakeLParens(LineState &State,
         (!Style.isTableGen() ||
          (Previous && Previous->isOneOf(TT_TableGenDAGArgListComma,
                                         TT_TableGenDAGArgListCommaToBreak)))) {
-      NewParenState.Indent =
+      const auto BestIndent =
           std::max({IndentationAndAlignment(State.Column), NewParenState.Indent,
                     IndentationAndAlignment(CurrentState.LastSpace)});
+      if (!Newline && BestIndent.Total > NewParenState.Indent.Total &&
+          BestIndent.Total == State.Column &&
+          PrecedenceLevel > prec::Assignment) {
+        NewParenState.AlignedTo = &Current;
+      }
+      NewParenState.Indent = BestIndent;
     }
 
     // Special case for generic selection expressions, its comma-separated
@@ -2134,8 +2158,12 @@ void ContinuationIndenter::moveStatePastFakeLParens(LineState &State,
     //       ParameterToInnerFunction));
     //   OuterFunction(SomeObject.InnerFunctionCall( // break
     //       ParameterToInnerFunction));
-    if (PrecedenceLevel > prec::Unknown)
-      NewParenState.LastSpace = std::max(NewParenState.LastSpace, State.Column);
+    if (PrecedenceLevel > prec::Unknown &&
+        State.Column > NewParenState.LastSpace) {
+      NewParenState.LastSpace = State.Column;
+      if (!Newline)
+        NewParenState.LastSpaceAlignedTo = &Current;
+    }
     if (PrecedenceLevel != prec::Conditional &&
         Current.isNot(TT_UnaryOperator) && Style.AlignAfterOpenBracket) {
       NewParenState.StartOfFunctionCall = State.Column;
@@ -2212,6 +2240,7 @@ void ContinuationIndenter::moveStatePastScopeOpener(LineState &State,
 
   IndentationAndAlignment NewIndent = 0;
   unsigned LastSpace = CurrentState.LastSpace;
+  const FormatToken *InheritedAlignedTo = nullptr;
   bool AvoidBinPacking;
   bool BreakBeforeParameter = false;
   unsigned NestedBlockIndent = std::max(CurrentState.StartOfFunctionCall,
@@ -2225,8 +2254,10 @@ void ContinuationIndenter::moveStatePastScopeOpener(LineState &State,
       const auto Width = Style.BracedInitializerIndentWidth;
       NewIndent = IndentationAndAlignment(CurrentState.LastSpace) +
                   (Width < 0 ? Style.ContinuationIndentWidth : Width);
+      InheritedAlignedTo = CurrentState.LastSpaceAlignedTo;
     } else {
       NewIndent = CurrentState.LastSpace + Style.ContinuationIndentWidth;
+      InheritedAlignedTo = CurrentState.LastSpaceAlignedTo;
     }
     const FormatToken *NextNonComment = Current.getNextNonComment();
     AvoidBinPacking =
@@ -2246,9 +2277,11 @@ void ContinuationIndenter::moveStatePastScopeOpener(LineState &State,
                                      Style.BreakAfterOpenBracketFunction &&
                                      Current.is(tok::l_paren);
     unsigned EnclosingIndent = CurrentState.LastSpace;
-    if (!BreakAfterOpenParen) {
-      EnclosingIndent =
-          std::max(EnclosingIndent, CurrentState.StartOfFunctionCall);
+    InheritedAlignedTo = CurrentState.LastSpaceAlignedTo;
+    if (!BreakAfterOpenParen &&
+        CurrentState.StartOfFunctionCall > EnclosingIndent) {
+      EnclosingIndent = CurrentState.StartOfFunctionCall;
+      InheritedAlignedTo = CurrentState.AlignedTo;
     }
     NewIndent = IndentationAndAlignment(EnclosingIndent) +
                 Style.ContinuationIndentWidth;
@@ -2260,8 +2293,10 @@ void ContinuationIndenter::moveStatePastScopeOpener(LineState &State,
       // In this case the option DAS_BreakElements requires to align the
       // DAGArg elements to the operator.
       const FormatToken *Next = Current.Next;
-      if (Next && Next->is(TT_TableGenDAGArgOperatorID))
+      if (Next && Next->is(TT_TableGenDAGArgOperatorID)) {
         NewIndent = State.Column + Next->TokenText.size() + 2;
+        InheritedAlignedTo = &Current;
+      }
     }
 
     // Ensure that different different brackets force relative alignment, e.g.:
@@ -2269,8 +2304,12 @@ void ContinuationIndenter::moveStatePastScopeOpener(LineState &State,
     //                       int> v);
     // FIXME: We likely want to do this for more combinations of brackets.
     if (Current.is(tok::less) && Current.ParentBracket == tok::l_paren) {
-      NewIndent = std::max(NewIndent, CurrentState.Indent);
-      LastSpace = std::max(LastSpace, CurrentState.Indent.Total);
+      if (NewIndent < CurrentState.Indent) {
+        NewIndent = CurrentState.Indent;
+        InheritedAlignedTo = CurrentState.AlignedTo;
+      }
+      if (CurrentState.Indent.Total > LastSpace)
+        LastSpace = CurrentState.Indent.Total;
     }
 
     // If ObjCBinPackProtocolList is unspecified, fall back to BinPackParameters
@@ -2339,6 +2378,8 @@ void ContinuationIndenter::moveStatePastScopeOpener(LineState &State,
   State.Stack.push_back(
       ParenState(&Current, NewIndent, LastSpace, AvoidBinPacking, NoLineBreak));
   auto &NewState = State.Stack.back();
+  NewState.AlignedTo = InheritedAlignedTo;
+  NewState.LastSpaceAlignedTo = InheritedAlignedTo;
   NewState.NestedBlockIndent = NestedBlockIndent;
   NewState.BreakBeforeParameter = BreakBeforeParameter;
   NewState.HasMultipleNestedBlocks = (Current.BlockParameterCount > 1);
