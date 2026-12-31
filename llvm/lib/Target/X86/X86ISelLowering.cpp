@@ -23470,17 +23470,7 @@ static SDValue lowerFTRUNC_FROUND_SSE2(SDValue Op, SelectionDAG &DAG) {
         DAG.getNode(ISD::FADD, DL, VT, Abs, DAG.getConstantFP(Bias, DL, VT));
   }
 
-  MVT IntVT;
-  if (VT == MVT::f32)
-    IntVT = MVT::i32;
-  else if (VT == MVT::f64)
-    IntVT = MVT::i64;
-  else if (VT == MVT::v4f32)
-    IntVT = MVT::v4i32;
-  else if (VT == MVT::v2f64)
-    IntVT = MVT::v2i64;
-  else
-    llvm_unreachable("Unexpected type");
+  MVT IntVT = VT.changeTypeToInteger();
 
   const fltSemantics &Sem = VT.getFltSemantics();
   // Any threshold in [2^23, 2^31] for float (or [2^52, 2^63] for double) is

@@ -25,23 +25,23 @@ define i32 @test_lround_i32_f16(half %x) nounwind {
 ; X86-SSE2-NEXT:    movw %ax, (%esp)
 ; X86-SSE2-NEXT:    calll __extendhfsf2
 ; X86-SSE2-NEXT:    fstps {{[0-9]+}}(%esp)
-; X86-SSE2-NEXT:    movaps {{.*#+}} xmm2 = [NaN,NaN,NaN,NaN]
+; X86-SSE2-NEXT:    movaps {{.*#+}} xmm0 = [NaN,NaN,NaN,NaN]
 ; X86-SSE2-NEXT:    movss {{.*#+}} xmm1 = mem[0],zero,zero,zero
-; X86-SSE2-NEXT:    movaps %xmm1, %xmm0
-; X86-SSE2-NEXT:    andps %xmm2, %xmm0
+; X86-SSE2-NEXT:    movaps %xmm1, %xmm2
+; X86-SSE2-NEXT:    andps %xmm0, %xmm2
 ; X86-SSE2-NEXT:    movss {{.*#+}} xmm3 = [4.9999997E-1,0.0E+0,0.0E+0,0.0E+0]
-; X86-SSE2-NEXT:    addss %xmm0, %xmm3
+; X86-SSE2-NEXT:    addss %xmm2, %xmm3
 ; X86-SSE2-NEXT:    cvttps2dq %xmm3, %xmm3
 ; X86-SSE2-NEXT:    cvtdq2ps %xmm3, %xmm3
-; X86-SSE2-NEXT:    andps %xmm2, %xmm3
-; X86-SSE2-NEXT:    andnps %xmm1, %xmm2
-; X86-SSE2-NEXT:    orps %xmm2, %xmm3
-; X86-SSE2-NEXT:    cmpnltss {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0
-; X86-SSE2-NEXT:    movaps %xmm0, %xmm2
-; X86-SSE2-NEXT:    andnps %xmm3, %xmm2
-; X86-SSE2-NEXT:    andps %xmm1, %xmm0
-; X86-SSE2-NEXT:    orps %xmm2, %xmm0
-; X86-SSE2-NEXT:    movss %xmm0, (%esp)
+; X86-SSE2-NEXT:    andps %xmm0, %xmm3
+; X86-SSE2-NEXT:    andnps %xmm1, %xmm0
+; X86-SSE2-NEXT:    orps %xmm0, %xmm3
+; X86-SSE2-NEXT:    cmpnltss {{\.?LCPI[0-9]+_[0-9]+}}, %xmm2
+; X86-SSE2-NEXT:    movaps %xmm2, %xmm0
+; X86-SSE2-NEXT:    andnps %xmm3, %xmm0
+; X86-SSE2-NEXT:    andps %xmm1, %xmm2
+; X86-SSE2-NEXT:    orps %xmm0, %xmm2
+; X86-SSE2-NEXT:    movss %xmm2, (%esp)
 ; X86-SSE2-NEXT:    calll __truncsfhf2
 ; X86-SSE2-NEXT:    pextrw $0, %xmm0, %eax
 ; X86-SSE2-NEXT:    movw %ax, (%esp)
