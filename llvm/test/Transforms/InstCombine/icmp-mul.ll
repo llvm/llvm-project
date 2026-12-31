@@ -1733,3 +1733,135 @@ entry:
   %cmp = icmp slt i64 %mul1, %mul2
   ret i1 %cmp
 }
+
+; x * x static ConstantRange bounds
+
+define i1 @square_i16_nsw_max(i16 noundef %x) {
+; CHECK-LABEL: @square_i16_nsw_max(
+; CHECK-NEXT:    [[SQ:%.*]] = mul nsw i16 [[X:%.*]], [[X]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign ult i16 [[SQ]], 32762
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sq = mul nsw i16 %x, %x
+  %cmp = icmp ult i16 %sq, 32762 ; 0x7FFA
+  ret i1 %cmp
+}
+
+define i1 @square_i16_nsw_max_tight(i16 noundef %x) {
+; CHECK-LABEL: @square_i16_nsw_max_tight(
+; CHECK-NEXT:    [[SQ:%.*]] = mul nsw i16 [[X:%.*]], [[X]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign ult i16 [[SQ]], 32761
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sq = mul nsw i16 %x, %x
+  %cmp = icmp ult i16 %sq, 32761 ; 0x7FF9 (achievable: 181^2)
+  ret i1 %cmp
+}
+
+define i1 @square_i16_nsw_maybe_undef(i16 %x) {
+; CHECK-LABEL: @square_i16_nsw_maybe_undef(
+; CHECK-NEXT:    [[SQ:%.*]] = mul nsw i16 [[X:%.*]], [[X]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign ult i16 [[SQ]], 32762
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sq = mul nsw i16 %x, %x
+  %cmp = icmp ult i16 %sq, 32762
+  ret i1 %cmp
+}
+
+define i1 @square_i24_nsw_max(i24 noundef %x) {
+; CHECK-LABEL: @square_i24_nsw_max(
+; CHECK-NEXT:    [[SQ:%.*]] = mul nsw i24 [[X:%.*]], [[X]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign ult i24 [[SQ]], 8386817
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sq = mul nsw i24 %x, %x
+  %cmp = icmp ult i24 %sq, 8386817 ; 0x7FF901
+  ret i1 %cmp
+}
+
+define i1 @square_i8_nuw_umax(i8 noundef %x) {
+; CHECK-LABEL: @square_i8_nuw_umax(
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[X:%.*]], 16
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sq = mul nuw i8 %x, %x
+  %cmp = icmp ult i8 %sq, 226 ; 0xE2
+  ret i1 %cmp
+}
+
+define i1 @square_i8_nuw_umax_tight(i8 noundef %x) {
+; CHECK-LABEL: @square_i8_nuw_umax_tight(
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[X:%.*]], 15
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sq = mul nuw i8 %x, %x
+  %cmp = icmp ult i8 %sq, 225 ; 0xE1 (achievable: 15^2)
+  ret i1 %cmp
+}
+
+define i1 @square_i8_nuw_smin(i8 noundef %x) {
+; CHECK-LABEL: @square_i8_nuw_smin(
+; CHECK-NEXT:    [[SQ:%.*]] = mul nuw i8 [[X:%.*]], [[X]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i8 [[SQ]], -113
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sq = mul nuw i8 %x, %x
+  %cmp = icmp sge i8 %sq, -112 ; 0x90 (12^2)
+  ret i1 %cmp
+}
+
+define i1 @square_i8_nuw_smax(i8 noundef %x) {
+; CHECK-LABEL: @square_i8_nuw_smax(
+; CHECK-NEXT:    [[SQ:%.*]] = mul nuw i8 [[X:%.*]], [[X]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i8 [[SQ]], 122
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sq = mul nuw i8 %x, %x
+  %cmp = icmp sle i8 %sq, 121 ; 0x79 (11^2)
+  ret i1 %cmp
+}
+
+define i1 @square_i32_umax(i32 noundef %x) {
+; CHECK-LABEL: @square_i32_umax(
+; CHECK-NEXT:    [[SQ:%.*]] = mul i32 [[X:%.*]], [[X]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[SQ]], -6
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sq = mul i32 %x, %x
+  %cmp = icmp ult i32 %sq, -6 ; 0xFFFFFFFA
+  ret i1 %cmp
+}
+
+define i1 @square_i32_smax(i32 noundef %x) {
+; CHECK-LABEL: @square_i32_smax(
+; CHECK-NEXT:    [[SQ:%.*]] = mul i32 [[X:%.*]], [[X]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i32 [[SQ]], 2147483642
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sq = mul i32 %x, %x
+  %cmp = icmp slt i32 %sq, 2147483642 ; 0x7FFFFFFA
+  ret i1 %cmp
+}
+
+define i1 @square_i32_smin_even(i32 noundef %x) {
+; CHECK-LABEL: @square_i32_smin_even(
+; CHECK-NEXT:    [[SQ:%.*]] = mul i32 [[X:%.*]], [[X]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i32 [[SQ]], -2147483648
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sq = mul i32 %x, %x
+  %cmp = icmp sgt i32 %sq, -2147483648 ; INT_MIN unreachable for even width
+  ret i1 %cmp
+}
+
+define i1 @square_i31_smin_odd_negative(i31 noundef %x) {
+; CHECK-LABEL: @square_i31_smin_odd_negative(
+; CHECK-NEXT:    [[SQ:%.*]] = mul i31 [[X:%.*]], [[X]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i31 [[SQ]], -1073741824
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sq = mul i31 %x, %x
+  %cmp = icmp sgt i31 %sq, -1073741824 ; INT_MIN reachable for odd width (0x8000^2)
+  ret i1 %cmp
+}
