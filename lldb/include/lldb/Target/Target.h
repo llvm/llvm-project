@@ -1186,9 +1186,15 @@ public:
   ///
   /// Warning: if preloading is active and this is called in parallel with
   /// Target::GetOrCreateModule, this may result in a ABBA deadlock situation.
-  void ModulesDidLoad(ModuleList &module_list);
+  void ModulesDidLoad(
+      ModuleList &module_list,
+      const llvm::DenseSet<const BreakpointLocation *> &updated_locations = {});
 
   void ModulesDidUnload(ModuleList &module_list, bool delete_locations);
+
+  /// Update breakpoints after setting or clearing one section's load address.
+  /// Report a module unload only when its last mapping is gone.
+  void SectionLoadAddressChanged(const Section &section, bool loaded);
 
   void SymbolsDidLoad(ModuleList &module_list);
 

@@ -2299,12 +2299,7 @@ SBError SBTarget::SetSectionLoadAddress(lldb::SBSection section,
         } else {
           ProcessSP process_sp(target_sp->GetProcessSP());
           if (target_sp->SetSectionLoadAddress(section_sp, section_base_addr)) {
-            ModuleSP module_sp(section_sp->GetModule());
-            if (module_sp) {
-              ModuleList module_list;
-              module_list.Append(module_sp);
-              target_sp->ModulesDidLoad(module_list);
-            }
+            target_sp->SectionLoadAddressChanged(*section_sp, /*loaded=*/true);
             // Flush info in the process (stack frames, etc)
             if (process_sp)
               process_sp->Flush();
@@ -2331,12 +2326,7 @@ SBError SBTarget::ClearSectionLoadAddress(lldb::SBSection section) {
       if (section_sp) {
         ProcessSP process_sp(target_sp->GetProcessSP());
         if (target_sp->SetSectionUnloaded(section_sp)) {
-          ModuleSP module_sp(section_sp->GetModule());
-          if (module_sp) {
-            ModuleList module_list;
-            module_list.Append(module_sp);
-            target_sp->ModulesDidUnload(module_list, false);
-          }
+          target_sp->SectionLoadAddressChanged(*section_sp, /*loaded=*/false);
           // Flush info in the process (stack frames, etc)
           if (process_sp)
             process_sp->Flush();

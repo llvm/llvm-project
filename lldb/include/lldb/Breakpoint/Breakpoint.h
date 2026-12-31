@@ -27,6 +27,7 @@
 #include "lldb/Utility/StringList.h"
 #include "lldb/Utility/StructuredData.h"
 
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/StringSet.h"
 
 namespace lldb_private {
@@ -221,8 +222,25 @@ public:
   /// \param[in] delete_locations
   ///    If \b true then the modules were unloaded delete any locations in the
   ///    changed modules.
-  void ModulesChanged(ModuleList &changed_modules, bool load_event,
-                      bool delete_locations = false);
+  /// \param[in] updated_locations
+  ///    Locations already handled by the section mapping change.
+  void ModulesChanged(
+      ModuleList &changed_modules, bool load_event,
+      bool delete_locations = false,
+      const llvm::DenseSet<const BreakpointLocation *> &updated_locations = {});
+
+  /// Keep the owner alive while updating the location outside the list lock.
+  struct SiteUpdate {
+    lldb::BreakpointSP breakpoint_sp;
+    lldb::BreakpointLocationSP location_sp;
+    bool resolve;
+
+    void Apply() const;
+  };
+
+  /// Clear sites affected by a change to this section's load address.
+  void ClearSitesForSection(const Section &section,
+                            std::vector<SiteUpdate> &updates);
 
   /// Tells the breakpoint the old module \a old_module_sp has been replaced
   /// by new_module_sp (usually because the underlying file has been rebuilt,

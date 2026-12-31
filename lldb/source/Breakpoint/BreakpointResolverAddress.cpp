@@ -154,8 +154,13 @@ Searcher::CallbackReturn BreakpointResolverAddress::SearchCallback(
           m_addr.GetProcessAddress(&breakpoint.GetTarget());
       if (cur_load_location != m_resolved_addr) {
         m_resolved_addr = cur_load_location;
-        if (llvm::Error error = loc_sp->ClearBreakpointSite())
-          LLDB_LOG_ERROR(log, std::move(error), "{0}");
+        if (loc_sp->GetBreakpointSite()) {
+          // A section mapping change may already have moved the site.
+          if (loc_sp->IsBreakpointSiteUpToDate())
+            return Searcher::eCallbackReturnStop;
+          if (llvm::Error error = loc_sp->ClearBreakpointSite())
+            LLDB_LOG_ERROR(log, std::move(error), "{0}");
+        }
         if (llvm::Error error = loc_sp->ResolveBreakpointSite())
           LLDB_LOG_ERROR(log, std::move(error), "{0}");
       }

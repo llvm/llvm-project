@@ -10,9 +10,11 @@
 #include "lldb/Breakpoint/BreakpointID.h"
 #include "lldb/Breakpoint/BreakpointResolver.h"
 #include "lldb/Breakpoint/BreakpointResolverScripted.h"
+#include "lldb/Breakpoint/BreakpointSite.h"
 #include "lldb/Breakpoint/StoppointCallbackContext.h"
 #include "lldb/Core/Debugger.h"
 #include "lldb/Core/Module.h"
+#include "lldb/Core/Section.h"
 #include "lldb/Expression/DiagnosticManager.h"
 #include "lldb/Expression/ExpressionVariable.h"
 #include "lldb/Expression/UserExpression.h"
@@ -613,7 +615,76 @@ llvm::Error BreakpointLocation::ClearBreakpointSite() {
     m_bp_site_sp->RemoveConstituent(GetBreakpoint().GetID(), GetID());
 
   m_bp_site_sp.reset();
+  ClearIndirectTarget();
   return llvm::Error::success();
+}
+
+void BreakpointLocation::RecordIndirectTarget(addr_t resolver_addr,
+                                              const Address &symbol_address,
+                                              addr_t opcode_addr) {
+  Target &target = GetTarget();
+  Address implementation;
+  if (!target.ResolveLoadAddress(opcode_addr, implementation)) {
+    // An explicit child mapping can hide a sibling from reverse lookup.
+    // The resolver and implementation may still share a mapped ancestor.
+    for (SectionSP section = symbol_address.GetSection(); section;
+         section = section->GetParent()) {
+      const ProcessAddress base = section->GetLoadBaseProcessAddress(&target);
+      if (!base.IsInDefaultAddressSpace() || opcode_addr < base.GetValue())
+        continue;
+      const addr_t offset = opcode_addr - base.GetValue();
+      if (offset >= section->GetByteSize())
+        continue;
+      section->ResolveContainedAddress(offset, implementation);
+      break;
+    }
+  }
+
+  m_indirect_target = std::make_unique<IndirectTarget>(
+      IndirectTarget{resolver_addr, implementation});
+}
+
+bool BreakpointLocation::IsBreakpointSiteUpToDate() {
+  return m_bp_site_sp && GetSiteChange(nullptr) == SiteChange::Keep;
+}
+
+BreakpointLocation::SiteChange
+BreakpointLocation::GetSiteChange(const Section *section) {
+  if (!m_bp_site_sp)
+    return SiteChange::Keep;
+
+  auto affected = [section](const Address &address) {
+    if (!section)
+      return true;
+    SectionSP addr_section = address.GetSection();
+    return addr_section && addr_section->IsDescendant(section);
+  };
+
+  // A child can inherit its parent's mapping or fall back to its own.
+  // For an indirect function the location names the resolver, while the
+  // site belongs to the implementation, possibly in a different section.
+  if (affected(m_address)) {
+    const ProcessAddress addr =
+        IsIndirect() ? m_address.GetProcessAddress(&GetTarget())
+                     : m_address.GetOpcodeProcessAddress(&GetTarget());
+    const ProcessAddress old_addr =
+        IsIndirect() ? ProcessAddress(m_indirect_target->resolver_addr)
+                     : m_bp_site_sp->GetProcessAddress();
+    if (addr != old_addr) {
+      if (addr.GetValue() == LLDB_INVALID_ADDRESS ||
+          (IsIndirect() && !addr.IsInDefaultAddressSpace()))
+        return SiteChange::Remove;
+      return SiteChange::Move;
+    }
+  }
+
+  // Re-running an unchanged resolver would reuse its cached implementation.
+  if (IsIndirect() && m_indirect_target->implementation.IsSectionOffset() &&
+      affected(m_indirect_target->implementation) &&
+      m_indirect_target->implementation.GetOpcodeProcessAddress(&GetTarget()) !=
+          m_bp_site_sp->GetProcessAddress())
+    return SiteChange::Remove;
+  return SiteChange::Keep;
 }
 
 void BreakpointLocation::GetDescription(Stream *s,
@@ -879,7 +950,7 @@ void BreakpointLocation::SwapLocation(BreakpointLocationSP swap_from) {
   m_should_resolve_indirect_functions =
       swap_from->m_should_resolve_indirect_functions;
   m_is_reexported = swap_from->m_is_reexported;
-  m_is_indirect = swap_from->m_is_indirect;
+  m_indirect_target = std::move(swap_from->m_indirect_target);
   m_dil_expr_tree.reset();
   m_user_expression_sp.reset();
   m_condition_hash = 0;

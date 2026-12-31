@@ -130,11 +130,18 @@ public:
   /// \param[in] delete_locations
   ///   If \a load is \b false, then delete breakpoint locations when
   ///   when updating breakpoints.
-  void UpdateBreakpoints(ModuleList &module_list, bool load,
-                         bool delete_locations);
+  ///
+  /// \param[in] updated_locations
+  ///   Locations already handled by the section mapping change.
+  void UpdateBreakpoints(
+      ModuleList &module_list, bool load, bool delete_locations,
+      const llvm::DenseSet<const BreakpointLocation *> &updated_locations = {});
 
   void UpdateBreakpointsWhenModuleIsReplaced(lldb::ModuleSP old_module_sp,
                                              lldb::ModuleSP new_module_sp);
+
+  void ClearSitesForSection(const Section &section,
+                            std::vector<Breakpoint::SiteUpdate> &updates);
 
   void ClearAllBreakpointSites();
 

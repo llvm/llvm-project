@@ -14,6 +14,7 @@
 #include "lldb/Breakpoint/BreakpointPrecondition.h"
 #include "lldb/Breakpoint/BreakpointResolver.h"
 #include "lldb/Breakpoint/BreakpointResolverFileLine.h"
+#include "lldb/Breakpoint/BreakpointSite.h"
 #include "lldb/Core/Address.h"
 #include "lldb/Core/Architecture.h"
 #include "lldb/Core/Debugger.h"
@@ -566,10 +567,54 @@ void Breakpoint::ClearAllBreakpointSites() {
   m_locations.ClearAllBreakpointSites();
 }
 
+void Breakpoint::ClearSitesForSection(const Section &section,
+                                      std::vector<SiteUpdate> &updates) {
+  using SiteChange = BreakpointLocation::SiteChange;
+  Log *log = GetLog(LLDBLog::Breakpoints);
+  for (const auto &loc : m_locations.BreakpointLocations()) {
+    SiteChange change = loc->GetSiteChange(&section);
+    if (change == SiteChange::Keep)
+      continue;
+
+    if (llvm::Error error = loc->ClearBreakpointSite()) {
+      LLDB_LOG_ERROR(log, std::move(error), "{0}");
+      continue;
+    }
+    updates.push_back({shared_from_this(), loc, change == SiteChange::Move});
+  }
+}
+
+void Breakpoint::SiteUpdate::Apply() const {
+  // Another resolver can remove this breakpoint or just this location
+  // while the list locks are released.
+  auto is_current = [&] {
+    Target &target = breakpoint_sp->GetTarget();
+    return target.GetBreakpointByID(breakpoint_sp->GetID()) == breakpoint_sp &&
+           breakpoint_sp->FindLocationByID(location_sp->GetID(),
+                                           /*use_facade=*/false) == location_sp;
+  };
+  if (!is_current())
+    return;
+
+  if (resolve) {
+    if (llvm::Error error = location_sp->ResolveBreakpointSite())
+      LLDB_LOG_ERROR(GetLog(LLDBLog::Breakpoints), std::move(error), "{0}");
+    if (!is_current()) {
+      if (location_sp->IsResolved())
+        llvm::consumeError(location_sp->ClearBreakpointSite());
+      return;
+    }
+  }
+  if (!location_sp->IsResolved())
+    location_sp->SendBreakpointLocationChangedEvent(
+        eBreakpointEventTypeLocationsRemoved);
+}
+
 // ModulesChanged: Pass in a list of new modules, and
 
-void Breakpoint::ModulesChanged(ModuleList &module_list, bool load,
-                                bool delete_locations) {
+void Breakpoint::ModulesChanged(
+    ModuleList &module_list, bool load, bool delete_locations,
+    const llvm::DenseSet<const BreakpointLocation *> &updated_locations) {
   Log *log = GetLog(LLDBLog::Breakpoints);
   LLDB_LOGF(log,
             "Breakpoint::ModulesChanged: num_modules: %zu load: %i "
@@ -620,8 +665,11 @@ void Breakpoint::ModulesChanged(ModuleList &module_list, bool load,
         // look in all the new modules to resolve this location. Otherwise, if
         // it was set in this module, re-resolve it here.
         if (section_sp && section_sp->GetModule() == module_sp) {
-          if (!seen)
-            seen = true;
+          seen = true;
+          // A section change may have removed an indirect target or failed
+          // to move a site. Don't retry either under the list lock.
+          if (updated_locations.contains(break_loc_sp.get()))
+            continue;
 
           if (llvm::Error error = break_loc_sp->ResolveBreakpointSite()) {
             LLDB_LOG_ERROR(log, std::move(error),

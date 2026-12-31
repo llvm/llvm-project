@@ -202,6 +202,10 @@ public:
 
   lldb::BreakpointSiteSP GetBreakpointSite() const;
 
+  /// Check the current mappings of both the resolver and implementation
+  /// for an indirect function, or the opcode address for a regular site.
+  bool IsBreakpointSiteUpToDate();
+
   // The next section are generic report functions.
 
   /// Print a description of this breakpoint location to the stream \a s.
@@ -275,9 +279,15 @@ public:
   ///
   /// \return
   ///     \b true or \b false as given in the description above.
-  bool IsIndirect() { return m_is_indirect; }
+  bool IsIndirect() const { return m_indirect_target != nullptr; }
 
-  void SetIsIndirect(bool is_indirect) { m_is_indirect = is_indirect; }
+  /// Remember the resolver's load address and the implementation's section
+  /// and offset so we can detect changes to either mapping.
+  void RecordIndirectTarget(lldb::addr_t resolver_addr,
+                            const Address &symbol_address,
+                            lldb::addr_t opcode_addr);
+
+  void ClearIndirectTarget() { m_indirect_target.reset(); }
 
   /// Returns whether the address set in the breakpoint location was re-routed
   /// to the target of a re-exported symbol.
@@ -407,9 +417,12 @@ public:
 
 private:
   // Data members:
-  bool m_should_resolve_indirect_functions = false;
-  bool m_is_reexported = false;
-  bool m_is_indirect = false;
+  // Only the default address space supports indirect function resolution.
+  struct IndirectTarget {
+    lldb::addr_t resolver_addr;
+    Address implementation;
+  };
+  std::unique_ptr<IndirectTarget> m_indirect_target;
   ///< The address defining this location.
   Address m_address;
   ///< The breakpoint that produced this object.
@@ -437,6 +450,8 @@ private:
   /// location was given somewhere in the virtual inlined call stack since the
   /// Address always resolves to the lowest entry in the stack.
   std::optional<LineEntry> m_preferred_line_entry;
+  bool m_should_resolve_indirect_functions = false;
+  bool m_is_reexported = false;
   /// Because Facade locations don't have sites we can't use the presence of
   /// the site to mean this breakpoint is valid, but must manage the state
   /// directly.
@@ -451,6 +466,9 @@ private:
   void SetShouldResolveIndirectFunctions(bool do_resolve) {
     m_should_resolve_indirect_functions = do_resolve;
   }
+
+  enum class SiteChange { Keep, Remove, Move };
+  SiteChange GetSiteChange(const Section *section);
 
   void SendBreakpointLocationChangedEvent(lldb::BreakpointEventType eventKind);
 
