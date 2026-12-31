@@ -9,8 +9,10 @@
 #ifdef SVE_OVERLOADED_FORMS
 // A simple used,unused... macro, long enough to represent any SVE builtin.
 #define SVE_ACLE_FUNC(A1,A2_UNUSED,A3_UNUSED,A4) A1##A4
+#define SVE_ACLE_FUNC2(A1,A2_UNUSED) A1
 #else
 #define SVE_ACLE_FUNC(A1,A2,A3,A4) A1##A2##A3##A4
+#define SVE_ACLE_FUNC2(A1,A2) A1##A2
 #endif
 
 void test(svbool_t pg, float16_t f16, float32_t f32, float64_t f64) {
@@ -373,4 +375,64 @@ void test(svbool_t pg, float16_t f16, float32_t f32, float64_t f64) {
   // expected-error@+2 {{'svminmginm_n_f64_z' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
   // overload-error@+1 {{'svminmginm_z' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
   SVE_ACLE_FUNC(svminmginm,_n,_f64, _z)(pg, svundef_f64(), f64);
+
+  // expected-error@+2 {{'svmaxmgv_f16' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  // overload-error@+1 {{'svmaxmgv' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  SVE_ACLE_FUNC2(svmaxmgv,_f16)(pg, svundef_f16());
+  // expected-error@+2 {{'svmaxmgv_f32' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  // overload-error@+1 {{'svmaxmgv' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  SVE_ACLE_FUNC2(svmaxmgv,_f32)(pg, svundef_f32());
+  // expected-error@+2 {{'svmaxmgv_f64' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  // overload-error@+1 {{'svmaxmgv' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  SVE_ACLE_FUNC2(svmaxmgv,_f64)(pg, svundef_f64());
+
+  // expected-error@+2 {{'svminmgv_f16' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  // overload-error@+1 {{'svminmgv' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  SVE_ACLE_FUNC2(svminmgv,_f16)(pg, svundef_f16());
+  // expected-error@+2 {{'svminmgv_f32' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  // overload-error@+1 {{'svminmgv' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  SVE_ACLE_FUNC2(svminmgv,_f32)(pg, svundef_f32());
+  // expected-error@+2 {{'svminmgv_f64' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  // overload-error@+1 {{'svminmgv' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  SVE_ACLE_FUNC2(svminmgv,_f64)(pg, svundef_f64());
+
+  // expected-error@+2 {{'svmaxinmv_f16' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  // overload-error@+1 {{'svmaxinmv' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  SVE_ACLE_FUNC2(svmaxinmv,_f16)(pg, svundef_f16());
+  // expected-error@+2 {{'svmaxinmv_f32' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  // overload-error@+1 {{'svmaxinmv' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  SVE_ACLE_FUNC2(svmaxinmv,_f32)(pg, svundef_f32());
+  // expected-error@+2 {{'svmaxinmv_f64' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  // overload-error@+1 {{'svmaxinmv' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  SVE_ACLE_FUNC2(svmaxinmv,_f64)(pg, svundef_f64());
+
+  // expected-error@+2 {{'svmininmv_f16' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  // overload-error@+1 {{'svmininmv' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  SVE_ACLE_FUNC2(svmininmv,_f16)(pg, svundef_f16());
+  // expected-error@+2 {{'svmininmv_f32' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  // overload-error@+1 {{'svmininmv' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  SVE_ACLE_FUNC2(svmininmv,_f32)(pg, svundef_f32());
+  // expected-error@+2 {{'svmininmv_f64' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  // overload-error@+1 {{'svmininmv' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  SVE_ACLE_FUNC2(svmininmv,_f64)(pg, svundef_f64());
+
+  // expected-error@+2 {{'svmaxmginmv_f16' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  // overload-error@+1 {{'svmaxmginmv' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  SVE_ACLE_FUNC2(svmaxmginmv,_f16)(pg, svundef_f16());
+  // expected-error@+2 {{'svmaxmginmv_f32' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  // overload-error@+1 {{'svmaxmginmv' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  SVE_ACLE_FUNC2(svmaxmginmv,_f32)(pg, svundef_f32());
+  // expected-error@+2 {{'svmaxmginmv_f64' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  // overload-error@+1 {{'svmaxmginmv' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  SVE_ACLE_FUNC2(svmaxmginmv,_f64)(pg, svundef_f64());
+
+  // expected-error@+2 {{'svminmginmv_f16' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  // overload-error@+1 {{'svminmginmv' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  SVE_ACLE_FUNC2(svminmginmv,_f16)(pg, svundef_f16());
+  // expected-error@+2 {{'svminmginmv_f32' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  // overload-error@+1 {{'svminmginmv' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  SVE_ACLE_FUNC2(svminmginmv,_f32)(pg, svundef_f32());
+  // expected-error@+2 {{'svminmginmv_f64' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  // overload-error@+1 {{'svminmginmv' needs target feature (sve,(sve2p3|sme2p3),fpv2)|(sme,(sve2p3|sme2p3),fpv2)}}
+  SVE_ACLE_FUNC2(svminmginmv,_f64)(pg, svundef_f64());
 }
