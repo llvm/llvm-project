@@ -58,38 +58,6 @@ static unsigned typeToAddressSpace(const Type *Ty) {
   reportFatalInternalError("Unable to convert LLVM type to SPIRVType");
 }
 
-static bool
-storageClassRequiresExplictLayout(SPIRV::StorageClass::StorageClass SC) {
-  switch (SC) {
-  case SPIRV::StorageClass::Uniform:
-  case SPIRV::StorageClass::PushConstant:
-  case SPIRV::StorageClass::StorageBuffer:
-  case SPIRV::StorageClass::PhysicalStorageBufferEXT:
-    return true;
-  case SPIRV::StorageClass::UniformConstant:
-  case SPIRV::StorageClass::Input:
-  case SPIRV::StorageClass::Output:
-  case SPIRV::StorageClass::Workgroup:
-  case SPIRV::StorageClass::CrossWorkgroup:
-  case SPIRV::StorageClass::Private:
-  case SPIRV::StorageClass::Function:
-  case SPIRV::StorageClass::Generic:
-  case SPIRV::StorageClass::AtomicCounter:
-  case SPIRV::StorageClass::Image:
-  case SPIRV::StorageClass::CallableDataNV:
-  case SPIRV::StorageClass::IncomingCallableDataNV:
-  case SPIRV::StorageClass::RayPayloadNV:
-  case SPIRV::StorageClass::HitAttributeNV:
-  case SPIRV::StorageClass::IncomingRayPayloadNV:
-  case SPIRV::StorageClass::ShaderRecordBufferNV:
-  case SPIRV::StorageClass::CodeSectionINTEL:
-  case SPIRV::StorageClass::DeviceOnlyINTEL:
-  case SPIRV::StorageClass::HostOnlyINTEL:
-    return false;
-  }
-  llvm_unreachable("Unknown SPIRV::StorageClass enum");
-}
-
 SPIRVGlobalRegistry::SPIRVGlobalRegistry(DataLayout DL)
     : DL(DL), Bound(0), CurMF(nullptr) {}
 
@@ -2142,6 +2110,38 @@ bool SPIRVGlobalRegistry::isBitcastCompatible(SPIRVTypeInst Type1,
   return Bits1 > 0 && Bits1 == Bits2;
 }
 
+bool SPIRVGlobalRegistry::typesLogicallyMatch(SPIRVTypeInst Ty1,
+                                              SPIRVTypeInst Ty2) const {
+  if (Ty1->getOpcode() != Ty2->getOpcode())
+    return false;
+
+  if (Ty1->getNumOperands() != Ty2->getNumOperands())
+    return false;
+
+  if (Ty1->getOpcode() == SPIRV::OpTypeArray) {
+    // Array must have the same size.
+    if (Ty1->getOperand(2).getReg() != Ty2->getOperand(2).getReg())
+      return false;
+
+    SPIRVTypeInst ElemType1 = getSPIRVTypeForVReg(Ty1->getOperand(1).getReg());
+    SPIRVTypeInst ElemType2 = getSPIRVTypeForVReg(Ty2->getOperand(1).getReg());
+    return ElemType1 == ElemType2 || typesLogicallyMatch(ElemType1, ElemType2);
+  }
+
+  if (Ty1->getOpcode() == SPIRV::OpTypeStruct) {
+    for (unsigned I = 1; I < Ty1->getNumOperands(); I++) {
+      SPIRVTypeInst ElemType1 =
+          getSPIRVTypeForVReg(Ty1->getOperand(I).getReg());
+      SPIRVTypeInst ElemType2 =
+          getSPIRVTypeForVReg(Ty2->getOperand(I).getReg());
+      if (ElemType1 != ElemType2 && !typesLogicallyMatch(ElemType1, ElemType2))
+        return false;
+    }
+    return true;
+  }
+  return false;
+}
+
 SPIRV::StorageClass::StorageClass
 SPIRVGlobalRegistry::getPointerStorageClass(Register VReg) const {
   SPIRVTypeInst Type = getSPIRVTypeForVReg(VReg);
@@ -2163,7 +2163,7 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateVulkanBufferType(
   if (const MachineInstr *MI = findMI(Key, &MIRBuilder.getMF()))
     return MI;
 
-  bool ExplicitLayoutRequired = storageClassRequiresExplictLayout(SC);
+  bool ExplicitLayoutRequired = storageClassRequiresExplicitLayout(SC);
   // We need to get the SPIR-V type for the element here, so we can add the
   // decoration to it.
   auto *T = StructType::create(ElemType);
@@ -2705,7 +2705,7 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerType(
     BaseType = ArrTy;
   SPIRVTypeInst SpirvBaseType = getOrCreateSPIRVType(
       BaseType, MIRBuilder, SPIRV::AccessQualifier::ReadWrite,
-      storageClassRequiresExplictLayout(SC), EmitIR);
+      storageClassRequiresExplicitLayout(SC), EmitIR);
   assert(SpirvBaseType);
   return getOrCreateSPIRVPointerTypeInternal(SpirvBaseType, MIRBuilder, SC,
                                              ForceTyped);
@@ -2716,8 +2716,8 @@ SPIRVTypeInst SPIRVGlobalRegistry::changePointerStorageClass(
     MachineInstr &I) {
   [[maybe_unused]] SPIRV::StorageClass::StorageClass OldSC =
       getPointerStorageClass(PtrType);
-  assert(storageClassRequiresExplictLayout(OldSC) ==
-         storageClassRequiresExplictLayout(SC));
+  assert(storageClassRequiresExplicitLayout(OldSC) ==
+         storageClassRequiresExplicitLayout(SC));
 
   SPIRVTypeInst PointeeType = getPointeeType(PtrType);
   MachineIRBuilder MIRBuilder(I);
@@ -2728,7 +2728,7 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerType(
     SPIRVTypeInst BaseType, MachineIRBuilder &MIRBuilder,
     SPIRV::StorageClass::StorageClass SC, bool EmitIR) {
   const Type *LLVMType = getTypeForSPIRVType(BaseType);
-  assert(!storageClassRequiresExplictLayout(SC));
+  assert(!storageClassRequiresExplicitLayout(SC));
   SPIRVTypeInst R = getOrCreateSPIRVPointerType(LLVMType, MIRBuilder, SC,
                                                 /*ForceTyped=*/false, EmitIR);
   assert(

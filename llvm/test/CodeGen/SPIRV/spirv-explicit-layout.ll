@@ -81,6 +81,34 @@ entry:
 ; CHECK-NEXT: OpFunctionEnd
 }
 
+; CHECK: OpFunction %[[#]] None
+define external void @storage_buffer_store() {
+; CHECK-NEXT: OpLabel
+entry:
+; CHECK: %[[#ld:]] = OpLoad %[[#S]] %[[#private_var]]
+; CHECK-NEXT: %[[#copy:]] = OpCopyLogical %[[#S_explicit]] %[[#ld]]
+; CHECK-NEXT: OpStore %[[#storage_buffer]] %[[#copy]]
+  %1 = load %struct.S, ptr addrspace(10) @private, align 4
+  store %struct.S %1, ptr addrspace(11) @storage_buffer, align 4
+  ret void
+}
+
+; OpCopyMemory requires identical types, so memcpy loads and stores instead.
+; CHECK: OpFunction %[[#]] None
+define external void @storage_buffer_memcpy() {
+; CHECK-NEXT: OpLabel
+entry:
+; CHECK: %[[#ld:]] = OpLoad %[[#S_explicit]] %[[#storage_buffer]]
+; CHECK-NEXT: %[[#copy:]] = OpCopyLogical %[[#S]] %[[#ld]]
+; CHECK-NEXT: OpStore %[[#private_var]] %[[#copy]]
+  call void @llvm.memcpy.p10.p11.i32(ptr addrspace(10) align 4 @private, ptr addrspace(11) align 4 @storage_buffer, i32 160, i1 false)
+; CHECK: %[[#ld:]] = OpLoad %[[#S]] %[[#private_var]]
+; CHECK-NEXT: %[[#copy:]] = OpCopyLogical %[[#S_explicit]] %[[#ld]]
+; CHECK-NEXT: OpStore %[[#storage_buffer]] %[[#copy]]
+  call void @llvm.memcpy.p11.p10.i32(ptr addrspace(11) align 4 @storage_buffer, ptr addrspace(10) align 4 @private, i32 160, i1 false)
+  ret void
+}
+
 ; CHECK: OpFunction %[[#S]] None
 define external %struct.S @private_load() {
 ; CHECK-NEXT: OpLabel

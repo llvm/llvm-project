@@ -65,7 +65,7 @@ enum SpecialTypeKind {
   STK_MachineInstr,
   STK_VkBuffer,
   STK_Padding,
-  STK_ExplictLayoutType,
+  STK_ExplicitLayoutType,
   STK_UntypedPointer,
   STK_EncodedFloat,
   STK_Last = -1
@@ -182,7 +182,7 @@ inline IRHandle irhandle_encoded_float_vector(const MachineInstr *ScalarType,
 
 inline IRHandle irhandle_explict_layout_type(const Type *Ty) {
   const Type *WrpTy = unifyPtrType(Ty);
-  return irhandle_ptr(WrpTy, Ty->getTypeID(), STK_ExplictLayoutType);
+  return irhandle_ptr(WrpTy, Ty->getTypeID(), STK_ExplicitLayoutType);
 }
 
 inline IRHandle handle(const Type *Ty) {
