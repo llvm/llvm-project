@@ -85,7 +85,8 @@ static bool isCppAttribute(bool IsCpp, const FormatToken &Tok) {
   // We assume nobody will name an ObjC variable 'using'.
   if (AttrTok->startsSequence(tok::kw_using, tok::identifier, tok::colon))
     return true;
-  if (AttrTok->isNot(tok::identifier))
+  // C++26 annotation [[=expr]].
+  if (AttrTok->isNot(tok::identifier) && AttrTok->isNot(tok::equal))
     return false;
   while (AttrTok && !AttrTok->startsSequence(tok::r_square, tok::r_square)) {
     // ObjC message send. We assume nobody will use : in a C++11 attribute
