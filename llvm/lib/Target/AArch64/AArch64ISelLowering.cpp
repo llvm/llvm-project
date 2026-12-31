@@ -30553,6 +30553,29 @@ static SDValue performFlagSettingCombine(SDNode *N,
   return SDValue();
 }
 
+// A compare with a negative constant is SUBS x, -C, which is selected as a
+// CMN. performFlagSettingCombine finds no generic node for it, because the
+// DAG holds x + C as an ADD. SUBS x, -C and ADDS x, C compute the same value
+// and set the same flags, so use ADDS if (add x, C) exists. The minimum signed
+// value is its own negation, and there the overflow flags differ. A positive
+// constant needs nothing: x - C is selected as a SUBS and is merged with the
+// compare then.
+static SDValue performSUBSToADDSCombine(SDNode *N, SelectionDAG &DAG) {
+  auto *C = dyn_cast<ConstantSDNode>(N->getOperand(1));
+  if (!C || !C->getAPIntValue().isNegative() ||
+      C->getAPIntValue().isMinSignedValue())
+    return SDValue();
+
+  SDLoc DL(N);
+  SDValue LHS = N->getOperand(0);
+  EVT VT = N->getValueType(0);
+  SDValue NegC = DAG.getConstant(-C->getAPIntValue(), DL, VT);
+  if (!DAG.doesNodeExist(ISD::ADD, DAG.getVTList(VT), {LHS, NegC}))
+    return SDValue();
+
+  return DAG.getNode(AArch64ISD::ADDS, DL, N->getVTList(), LHS, NegC);
+}
+
 static SDValue performANDSCombine(SDNode *N,
                                   TargetLowering::DAGCombinerInfo &DCI) {
   SelectionDAG &DAG = DCI.DAG;
@@ -32888,7 +32911,9 @@ SDValue AArch64TargetLowering::PerformDAGCombine(SDNode *N,
   case AArch64ISD::ADDS:
     return performFlagSettingCombine(N, DCI, ISD::ADD);
   case AArch64ISD::SUBS:
-    return performFlagSettingCombine(N, DCI, ISD::SUB);
+    if (SDValue R = performFlagSettingCombine(N, DCI, ISD::SUB))
+      return R;
+    return performSUBSToADDSCombine(N, DAG);
   case AArch64ISD::BICi:
     return performBICiCombine(N, DAG, DCI);
   case ISD::XOR:

@@ -78,11 +78,9 @@ entry:
 define i1 @adds_cmn_imm(i32 %x, ptr %p) {
 ; CHECK-LABEL: adds_cmn_imm:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    cmn w0, #8
-; CHECK-NEXT:    add w9, w0, #8
-; CHECK-NEXT:    cset w8, lt
-; CHECK-NEXT:    str w9, [x1]
-; CHECK-NEXT:    mov w0, w8
+; CHECK-NEXT:    adds w8, w0, #8
+; CHECK-NEXT:    cset w0, lt
+; CHECK-NEXT:    str w8, [x1]
 ; CHECK-NEXT:    ret
   %add = add i32 %x, 8
   store i32 %add, ptr %p
@@ -93,11 +91,9 @@ define i1 @adds_cmn_imm(i32 %x, ptr %p) {
 define i1 @adds_cmn_imm_i64(i64 %x, ptr %p) {
 ; CHECK-LABEL: adds_cmn_imm_i64:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    cmn x0, #1, lsl #12 // =4096
-; CHECK-NEXT:    add x9, x0, #1, lsl #12 // =4096
-; CHECK-NEXT:    cset w8, hi
-; CHECK-NEXT:    str x9, [x1]
-; CHECK-NEXT:    mov w0, w8
+; CHECK-NEXT:    adds x8, x0, #1, lsl #12 // =4096
+; CHECK-NEXT:    cset w0, hi
+; CHECK-NEXT:    str x8, [x1]
 ; CHECK-NEXT:    ret
   %add = add i64 %x, 4096
   store i64 %add, ptr %p
@@ -108,12 +104,10 @@ define i1 @adds_cmn_imm_i64(i64 %x, ptr %p) {
 define i1 @adds_cmn_large_imm(i32 %x, ptr %p) {
 ; CHECK-LABEL: adds_cmn_large_imm:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov w8, #56507 // =0xdcbb
-; CHECK-NEXT:    movk w8, #65534, lsl #16
-; CHECK-NEXT:    cmp w0, w8
-; CHECK-NEXT:    add w8, w0, #18, lsl #12 // =73728
+; CHECK-NEXT:    mov w8, #9029 // =0x2345
+; CHECK-NEXT:    movk w8, #1, lsl #16
+; CHECK-NEXT:    adds w8, w0, w8
 ; CHECK-NEXT:    cset w0, lt
-; CHECK-NEXT:    add w8, w8, #837
 ; CHECK-NEXT:    str w8, [x1]
 ; CHECK-NEXT:    ret
   %add = add i32 %x, 74565

@@ -110,8 +110,7 @@ define double @test20(i32 %a, ...) {
 ; CHECK-NEXT:    str x10, [sp, #72]
 ; CHECK-NEXT:    tbz w8, #31, .LBB7_3
 ; CHECK-NEXT:  // %bb.1: // %vaarg.maybe_reg
-; CHECK-NEXT:    add w9, w8, #8
-; CHECK-NEXT:    cmn w8, #8
+; CHECK-NEXT:    adds w9, w8, #8
 ; CHECK-NEXT:    str w9, [sp, #88]
 ; CHECK-NEXT:    b.gt .LBB7_3
 ; CHECK-NEXT:  // %bb.2: // %vaarg.in_reg
