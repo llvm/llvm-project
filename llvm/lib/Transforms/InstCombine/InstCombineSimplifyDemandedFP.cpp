@@ -1323,6 +1323,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       Type *EltTy = VTy->getScalarType();
       const fltSemantics &FltSem = EltTy->getFltSemantics();
       DenormalMode Mode = F.getDenormalMode(FltSem);
+      const bool HasNSZ = FMF.noSignedZeros();
 
       FPClassTest SrcDemandedMask = fcNone;
       if (DemandedMask & fcNan)
@@ -1350,6 +1351,8 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       if (DemandedMask & fcNegZero)
         SrcDemandedMask |= fcNegFinite;
 
+      // TODO: Handle NSZ
+
       KnownFPClass KnownSrc;
       if (SimplifyDemandedFPClass(CI, 0, SrcDemandedMask, KnownSrc, SQ,
                                   Depth + 1))
@@ -1358,7 +1361,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       KnownBits KnownExpBits =
           ::computeKnownBits(CI->getArgOperand(1), SQ, Depth + 1);
 
-      Known = KnownFPClass::ldexp(KnownSrc, KnownExpBits, FltSem, Mode);
+      Known = KnownFPClass::ldexp(KnownSrc, KnownExpBits, FltSem, Mode, HasNSZ);
       Known.knownNot(~DemandedMask);
 
       return simplifyDemandedFPClassResult(CI, FMF, DemandedMask, Known,
