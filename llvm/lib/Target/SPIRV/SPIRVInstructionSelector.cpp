@@ -3074,12 +3074,17 @@ bool SPIRVInstructionSelector::selectAddrSpaceCast(Register ResVReg,
   SPIRV::StorageClass::StorageClass DstSC = GR.getPointerStorageClass(ResType);
 
   if (isASCastInGVar(MRI, ResVReg)) {
+    // Generic casts do not apply within CodeSectionINTEL or to storage classes
+    // that Generic does not overload.
+    bool IsFunPtrBitcast = SrcSC == SPIRV::StorageClass::CodeSectionINTEL &&
+                           DstSC != SPIRV::StorageClass::Generic &&
+                           (DstSC == SrcSC || !isGenericCastablePtr(DstSC));
     // AddrSpaceCast uses within OpVariable and OpConstantComposite instructions
     // are expressed by OpSpecConstantOp with an Opcode.
     // TODO: maybe insert a check whether the Kernel capability was declared and
     // so PtrCastToGeneric/GenericCastToPtr are available.
     unsigned SpecOpcode = [&]() -> unsigned {
-      if (SrcSC == SPIRV::StorageClass::CodeSectionINTEL)
+      if (IsFunPtrBitcast)
         return static_cast<uint32_t>(SPIRV::Opcode::Bitcast);
       if (DstSC == SPIRV::StorageClass::Generic && isGenericCastablePtr(SrcSC))
         return static_cast<uint32_t>(SPIRV::Opcode::PtrCastToGeneric);
@@ -3095,8 +3100,7 @@ bool SPIRVInstructionSelector::selectAddrSpaceCast(Register ResVReg,
     // too, but only if a cast is emitted below.
     bool ViaGeneric =
         isGenericCastablePtr(SrcSC) && isGenericCastablePtr(DstSC);
-    if (SrcSC != SPIRV::StorageClass::CodeSectionINTEL &&
-        (SpecOpcode || ViaGeneric)) {
+    if (!IsFunPtrBitcast && (SpecOpcode || ViaGeneric)) {
       SrcPtr = bitcastConstPtrToI8(I, SrcPtr);
       SrcPtrTy = GR.getSPIRVTypeForVReg(SrcPtr);
     }

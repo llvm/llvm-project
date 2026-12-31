@@ -1627,10 +1627,11 @@ Value *InstCombinerImpl::SimplifyDemandedVectorElts(Value *V,
 
   bool MadeChange = false;
   auto simplifyAndSetOp = [&](Instruction *Inst, unsigned OpNum, APInt Demanded,
-                              APInt &Undef) {
+                              APInt &Undef, bool AllowMultipleUsers = false) {
     auto *II = dyn_cast<IntrinsicInst>(Inst);
     Value *Op = II ? II->getArgOperand(OpNum) : Inst->getOperand(OpNum);
-    if (Value *V = SimplifyDemandedVectorElts(Op, Demanded, Undef, Depth + 1)) {
+    if (Value *V = SimplifyDemandedVectorElts(Op, Demanded, Undef, Depth + 1,
+                                              AllowMultipleUsers)) {
       replaceOperand(*Inst, OpNum, V);
       MadeChange = true;
     }
