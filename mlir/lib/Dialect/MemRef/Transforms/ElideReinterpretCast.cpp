@@ -474,8 +474,8 @@ using NonUnitDimMapping = SmallVector<std::pair<int64_t, int64_t>>;
 ///   memref<1>                <-> memref<1x1x1>
 ///
 /// Returns the mapping of non-unit dimensions from the source
-/// to the result MemRef if the reinterpret_cast preserved sizes and order (no
-/// transposition) of these dimensions.
+/// to the result MemRef if the reinterpret_cast preserved the sizes, order (no
+/// transposition), and strides of these dimensions.
 static std::optional<NonUnitDimMapping>
 getNonUnitDimMapping(memref::ReinterpretCastOp rc) {
   auto inputTy = cast<MemRefType>(rc.getSource().getType());
@@ -487,14 +487,28 @@ getNonUnitDimMapping(memref::ReinterpretCastOp rc) {
   if (!hasStaticZeroOffset(rc))
     return std::nullopt;
 
+  // The rewrite maps load indices directly onto the source, so the source must
+  // be a contiguous memref with a zero offset. A non-identity layout (for
+  // example, a subview with a nonzero offset) would make the result indices
+  // refer to a different base element than the source indices.
+  if (!inputTy.getLayout().isIdentity())
+    return std::nullopt;
+
   // Dynamic sizes/strides prevent precise reasoning about the underlying
   // reinterpret_cast, so only fully static shape metadata is accepted.
-  if (llvm::any_of(rc.getStaticSizes(), ShapedType::isDynamic) ||
+  if (!inputTy.hasStaticShape() || !outputTy.hasStaticShape() ||
+      llvm::any_of(rc.getStaticSizes(), ShapedType::isDynamic) ||
       llvm::any_of(rc.getStaticStrides(), ShapedType::isDynamic))
     return std::nullopt;
 
   ArrayRef<int64_t> inputShape = inputTy.getShape();
   ArrayRef<int64_t> outputShape = outputTy.getShape();
+  // The identity-layout source has row-major strides. The rewrite is only
+  // address-preserving if each preserved non-unit result dimension uses the
+  // same stride. Unit dimensions are always indexed at zero, so their result
+  // strides do not affect the address computation.
+  SmallVector<int64_t> inputStrides = computeStrides(inputShape);
+  ArrayRef<int64_t> outputStrides = rc.getStaticStrides();
   int64_t inputDim = 0;
   int64_t outputDim = 0;
   int64_t inputRank = inputTy.getRank();
@@ -502,7 +516,7 @@ getNonUnitDimMapping(memref::ReinterpretCastOp rc) {
   NonUnitDimMapping mapping;
 
   // The preserved non-unit dimensions must have the same static sizes and
-  // appear in the same order.
+  // strides, and appear in the same order.
   while (inputDim < inputRank || outputDim < outputRank) {
     if (inputDim < inputRank && inputShape[inputDim] == 1) {
       ++inputDim;
@@ -516,9 +530,8 @@ getNonUnitDimMapping(memref::ReinterpretCastOp rc) {
     if (inputDim == inputRank || outputDim == outputRank)
       return std::nullopt;
 
-    if (ShapedType::isDynamic(inputShape[inputDim]) ||
-        ShapedType::isDynamic(outputShape[outputDim]) ||
-        inputShape[inputDim] != outputShape[outputDim])
+    if (inputShape[inputDim] != outputShape[outputDim] ||
+        inputStrides[inputDim] != outputStrides[outputDim])
       return std::nullopt;
 
     mapping.push_back({inputDim, outputDim});
