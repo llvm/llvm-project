@@ -237,6 +237,10 @@
 #define LIBC_TARGET_CPU_GENERIC_VECTOR_SIZE_MAX __riscv_v_min_vlen
 #endif // __riscv_v_min_vlen
 
+#if defined(__riscv_misaligned_fast)
+#define LIBC_TARGET_CPU_HAS_RISCV_MISALIGNED_FAST
+#endif // __riscv_misaligned_fast
+
 #endif // LIBC_TARGET_ARCH_IS_ANY_RISCV
 
 // -----------------------------------------------------------------------------
