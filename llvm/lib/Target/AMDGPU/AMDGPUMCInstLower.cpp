@@ -110,9 +110,13 @@ bool AMDGPUMCInstLower::lowerOperand(const MachineOperand &MO,
   }
   case MachineOperand::MO_BlockAddress: {
     MCSymbol *Sym = AP.GetBlockAddressSymbol(MO.getBlockAddress());
-    const MCSymbolRefExpr *Expr =
+    const MCExpr *Expr =
         MCSymbolRefExpr::create(Sym, getSpecifier(MO.getTargetFlags()), Ctx);
-    assert(MO.getOffset() == 0);
+    int64_t Offset = MO.getOffset();
+    if (Offset != 0) {
+      Expr = MCBinaryExpr::createAdd(Expr, MCConstantExpr::create(Offset, Ctx),
+                                     Ctx);
+    }
     MCOp = MCOperand::createExpr(Expr);
     return true;
   }
@@ -509,11 +513,11 @@ void AMDGPUAsmPrinter::emitInstruction(const MachineInstr *MI) {
                              MF->getInfo<SIMachineFunctionInfo>(),
                              *OutStreamer);
 
-    if (isVerbose() && (MI->getOpcode() == AMDGPU::S_SET_VGPR_MSB ||
-                        (MI->getOpcode() == AMDGPU::S_SETREG_IMM32_B32 &&
-                         STI.hasVGPRMSBs()))) {
+    if (isVerbose() &&
+        (MI->getOpcode() == AMDGPU::S_SET_VGPR_MSB ||
+         (SIInstrInfo::isSSetRegImm32(MI->getOpcode()) && STI.hasVGPRMSBs()))) {
       std::optional<unsigned> V;
-      if (MI->getOpcode() == AMDGPU::S_SETREG_IMM32_B32)
+      if (SIInstrInfo::isSSetRegImm32(MI->getOpcode()))
         V = AMDGPU::convertSetRegImmToVgprMSBs(*MI,
                                                STI.hasSetregVGPRMSBFixup());
       else

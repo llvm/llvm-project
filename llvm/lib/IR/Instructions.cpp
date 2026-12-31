@@ -460,8 +460,8 @@ bool CallBase::paramHasAttr(unsigned ArgNo, Attribute::AttrKind Kind) const {
 
 bool CallBase::paramHasNonNullAttr(unsigned ArgNo,
                                    bool AllowUndefOrPoison) const {
-  assert(getArgOperand(ArgNo)->getType()->isPointerTy() &&
-         "Argument must be a pointer");
+  assert(getArgOperand(ArgNo)->getType()->isPtrOrPtrVectorTy() &&
+         "Argument must be a pointer or pointer vector");
   if (paramHasAttr(ArgNo, Attribute::NonNull) &&
       (AllowUndefOrPoison || paramHasAttr(ArgNo, Attribute::NoUndef)))
     return true;
@@ -3414,6 +3414,11 @@ bool CastInst::isBitOrNoopPointerCastable(Type *SrcTy, Type *DestTy,
       return (IntTy->getBitWidth() == DL.getPointerTypeSizeInBits(PtrTy) &&
               !DL.isNonIntegralPointerType(PtrTy));
 
+  // Bytes and pointers of the same size can be bitcast to each other.
+  if ((SrcTy->isByteOrByteVectorTy() && DestTy->isPtrOrPtrVectorTy()) ||
+      (SrcTy->isPtrOrPtrVectorTy() && DestTy->isByteOrByteVectorTy()))
+    return DL.getTypeSizeInBits(SrcTy) == DL.getTypeSizeInBits(DestTy);
+
   return isBitCastable(SrcTy, DestTy);
 }
 
@@ -4067,7 +4072,10 @@ bool ICmpInst::compare(const APInt &LHS, const APInt &RHS,
 
 bool FCmpInst::compare(const APFloat &LHS, const APFloat &RHS,
                        FCmpInst::Predicate Pred) {
-  APFloat::cmpResult R = LHS.compare(RHS);
+  return compare(LHS.compare(RHS), Pred);
+}
+
+bool FCmpInst::compare(APFloat::cmpResult R, FCmpInst::Predicate Pred) {
   switch (Pred) {
   default:
     llvm_unreachable("Invalid FCmp Predicate");

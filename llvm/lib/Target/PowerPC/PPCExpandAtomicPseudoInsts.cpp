@@ -17,6 +17,7 @@
 #include "PPCInstrInfo.h"
 
 #include "llvm/CodeGen/LivePhysRegs.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 
@@ -33,6 +34,10 @@ public:
   PPCExpandAtomicPseudoLegacy() : MachineFunctionPass(ID) {}
 
   bool runOnMachineFunction(MachineFunction &MF) override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 } // namespace
@@ -299,6 +304,8 @@ bool PPCExpandAtomicPseudoLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 PPCExpandAtomicPseudoPass::run(MachineFunction &MF,
                                MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   if (!expandAtomicPseudoInstruction(MF))
     return PreservedAnalyses::all();
   return getMachineFunctionPassPreservedAnalyses();

@@ -260,11 +260,6 @@ public:
   }
 
 private:
-  using EquivalenceClassRangeType =
-      llvm::iterator_range<llvm::EquivalenceClasses<Value>::member_iterator>;
-  /// Check that aliasInfo for `v` exists and return a reference to it.
-  EquivalenceClassRangeType getAliases(Value v) const;
-
   /// Cache definitions of tensor values.
   DenseMap<Value, SetVector<Value>> cachedDefinitions;
 

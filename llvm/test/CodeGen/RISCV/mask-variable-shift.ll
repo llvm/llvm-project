@@ -98,10 +98,10 @@ define i128 @mask_pair_128(i128 %x, i128 %y) {
 ; RV32-NEXT:    and a5, a7, a5
 ; RV32-NEXT:    and a1, t0, a1
 ; RV32-NEXT:    and a2, a2, a3
-; RV32-NEXT:    sw a5, 8(a0)
-; RV32-NEXT:    sw a1, 12(a0)
 ; RV32-NEXT:    sw a2, 0(a0)
 ; RV32-NEXT:    sw a4, 4(a0)
+; RV32-NEXT:    sw a5, 8(a0)
+; RV32-NEXT:    sw a1, 12(a0)
 ; RV32-NEXT:    addi sp, sp, 32
 ; RV32-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-NEXT:    ret

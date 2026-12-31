@@ -26,6 +26,7 @@
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -122,6 +123,10 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 
   static char ID;
@@ -648,6 +653,7 @@ bool X86CallFrameOptimizationLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86CallFrameOptimizationPass::run(MachineFunction &MF,
                                   MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   X86CallFrameOptimizationImpl Impl;
   bool Changed = Impl.runOnMachineFunction(MF);
   return Changed ? getMachineFunctionPassPreservedAnalyses()

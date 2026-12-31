@@ -1,0 +1,52 @@
+# This file is licensed under the Apache License v2.0 with LLVM Exceptions.
+# See https://llvm.org/LICENSE.txt for license information.
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+# Exhaustive tests for LLVM libc arpa/inet.h functions.
+
+load("//libc/test:libc_test_rules.bzl", "libc_test", "libc_test_library")
+
+package(default_visibility = ["//visibility:public"])
+
+licenses(["notice"])
+
+libc_test_library(
+    name = "exhaustive_test",
+    hdrs = ["exhaustive_test.h"],
+    deps = ["//libc/hdr:stdint_proxy"],
+)
+
+# Checks all 2^32 addresses in every notation and base, so it is only run when
+# requested explicitly.
+libc_test(
+    name = "inet_aton_test",
+    size = "enormous",
+    srcs = ["inet_aton_test.cpp"],
+    linkopts = ["-pthread"],
+    overlay_build_only = True,
+    tags = ["manual"],
+    deps = [
+        ":exhaustive_test",
+        "//libc/hdr/types:struct_in_addr",
+        "//libc/src/__support:ctype_utils",
+        "//libc/src/__support/net:byte_order",
+        "//libc/src/arpa/inet:inet_aton",
+    ],
+)
+
+# Checks all 2^32 addresses, so it is only run when requested explicitly.
+libc_test(
+    name = "inet_ntoa_test",
+    size = "enormous",
+    srcs = ["inet_ntoa_test.cpp"],
+    linkopts = ["-pthread"],
+    overlay_build_only = True,
+    tags = ["manual"],
+    deps = [
+        ":exhaustive_test",
+        "//libc/hdr/types:struct_in_addr",
+        "//libc/src/__support:ctype_utils",
+        "//libc/src/__support/net:byte_order",
+        "//libc/src/arpa/inet:inet_ntoa",
+    ],
+)
