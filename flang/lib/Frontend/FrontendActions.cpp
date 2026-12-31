@@ -888,12 +888,14 @@ void CodeGenAction::generateLLVMIR() {
   }
 
   // Apply default symbol visibility (-fvisibility=) to defined non-local
-  // globals and functions. Local-linkage and appending-linkage globals (such as
-  // llvm.global_ctors) must retain default visibility in LLVM IR, and the C
-  // entry point `main` stays default. Skip OpenMP target device compilations so
-  // device kernels and declare-target variables remain visible to the host
-  // runtime, and leave OpenMP critical lock globals (.gomp_critical_user_*) at
-  // default visibility so they are shared across shared library boundaries.
+  // globals and functions. Local-linkage symbols must retain default visibility
+  // in LLVM IR. Appending-linkage globals also keep it: LTO can merge two
+  // definitions of the same one only if their visibility matches, and clang
+  // emits llvm.global_ctors with default visibility. The C entry point `main`
+  // stays default. Skip OpenMP target device compilations so device kernels and
+  // declare-target variables remain visible to the host runtime. Leave OpenMP
+  // critical lock globals (.gomp_critical_user_*) at default visibility so they
+  // are shared across shared library boundaries.
   if (opts.getDefaultVisibility() != llvm::GlobalValue::DefaultVisibility &&
       !ci.getInvocation().getLangOpts().OpenMPIsTargetDevice) {
     llvm::GlobalValue::VisibilityTypes vis = opts.getDefaultVisibility();
