@@ -3,10 +3,10 @@
 // RUN: %clang_cc1 -triple dxil-pc-shadermodel6.3-library -finclude-default-header -std=hlsl202y -fsyntax-only -verify %s
 
 #if __HLSL_VERSION < 2028
-// expected-warning@#pi{{variable templates are a HLSL 202x extension}}
-// expected-warning@#zero{{variable templates are a HLSL 202x extension}}
-// expected-warning@#arr{{variable templates are a HLSL 202x extension}}
-// expected-warning@#max{{variable templates are a HLSL 202x extension}}
+// expected-warning@#pi{{variable templates are an HLSL 202x extension}}
+// expected-warning@#zero{{variable templates are an HLSL 202x extension}}
+// expected-warning@#arr{{variable templates are an HLSL 202x extension}}
+// expected-warning@#max{{variable templates are an HLSL 202x extension}}
 #endif
 
 using namespace hlsl;
