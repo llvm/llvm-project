@@ -2640,13 +2640,9 @@ bool SPIRVInstructionSelector::selectCopyMemory(MachineInstr &I) const {
       return diagnoseUnsupported(
           I, "OpCopyMemory requires operands to have logically matching types");
     // Each storage class gets its own instance of a type. Instances with the
-    // same layout are merged when the module is emitted, so only a copy
-    // between explicit and plain layouts needs OpCopyLogical.
-    LayoutsDiffer =
-        DstPointeeTy != SrcPointeeTy &&
-        storageClassRequiresExplicitLayout(GR.getPointerStorageClass(DstReg)) !=
-            storageClassRequiresExplicitLayout(
-                GR.getPointerStorageClass(SrcReg));
+    // same decorations are merged when the module is emitted, so only types
+    // whose offsets, strides or other decorations differ need OpCopyLogical.
+    LayoutsDiffer = !GR.haveSameDecorations(DstPointeeTy, SrcPointeeTy);
     Register SizeReg = I.getOperand(2).getReg();
     const MachineInstr *SizeDef = getDefInstrMaybeConstant(SizeReg, MRI);
     if (!SizeDef || SizeDef->getOpcode() != TargetOpcode::G_CONSTANT)

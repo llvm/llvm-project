@@ -10,6 +10,8 @@
 %struct.A = type { i32, float }
 %struct.B = type { i32, float }
 %struct.E = type {}
+%struct.U = type { { i64, i32 }, i32, i32 }
+%struct.V = type { <{ i64, i32 }>, i32, i32 }
 
 ; CHECK-DAG: OpName %[[#sb:]] "sb"
 ; CHECK-DAG: OpName %[[#u:]] "u"
@@ -21,6 +23,8 @@
 ; CHECK-DAG: OpName %[[#na:]] "na"
 ; CHECK-DAG: OpName %[[#nb:]] "nb"
 ; CHECK-DAG: OpName %[[#sbe:]] "sbe"
+; CHECK-DAG: OpName %[[#sbu:]] "sbu"
+; CHECK-DAG: OpName %[[#sbv:]] "sbv"
 ; CHECK-DAG: OpDecorate %[[#arr_explicit:]] ArrayStride 4
 ; CHECK-DAG: OpDecorate %[[#arrT_explicit:]] ArrayStride 16
 ; CHECK-DAG: %[[#uint:]] = OpTypeInt 32 0
@@ -41,6 +45,8 @@
 @nb = internal addrspace(10) global %struct.B poison
 @sbe = internal addrspace(11) global %struct.E poison
 @pe = internal addrspace(10) global %struct.E poison
+@sbu = internal addrspace(11) global %struct.U poison
+@sbv = internal addrspace(11) global %struct.V poison
 
 ; CHECK: OpFunction %[[#]] None
 define void @uniform_to_private() {
@@ -65,6 +71,17 @@ define void @uniform_to_storage_buffer() {
 ; CHECK-NOT: OpCopyLogical
 ; CHECK: OpCopyMemory %[[#sb]] %[[#u]]
   call void @llvm.memcpy.p11.p12.i32(ptr addrspace(11) align 4 @sb, ptr addrspace(12) align 4 @u, i32 64, i1 false)
+  ret void
+}
+
+; Both types have an explicit layout, but the packed member gives them
+; different offsets, so they are distinct types.
+; CHECK: OpFunction %[[#]] None
+define void @storage_buffer_different_offsets() {
+; CHECK: %[[#ld:]] = OpLoad %[[#]] %[[#sbv]]
+; CHECK-NEXT: %[[#cp:]] = OpCopyLogical %[[#]] %[[#ld]]
+; CHECK-NEXT: OpStore %[[#sbu]] %[[#cp]]
+  call void @llvm.memcpy.p11.p11.i32(ptr addrspace(11) align 8 @sbu, ptr addrspace(11) align 8 @sbv, i32 24, i1 false)
   ret void
 }
 

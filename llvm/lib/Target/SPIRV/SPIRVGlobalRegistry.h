@@ -468,6 +468,10 @@ public:
   // https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html#OpCopyLogical.
   bool typesLogicallyMatch(SPIRVTypeInst Ty1, SPIRVTypeInst Ty2) const;
 
+  // Returns true if the logically matching types Ty1 and Ty2 also have the
+  // same decorations, so they are emitted as one type.
+  bool haveSameDecorations(SPIRVTypeInst Ty1, SPIRVTypeInst Ty2) const;
+
   // Informs about removal of the machine instruction and invalidates data
   // structures referring this instruction.
   void invalidateMachineInstr(MachineInstr *MI);

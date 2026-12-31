@@ -58,6 +58,38 @@ static unsigned typeToAddressSpace(const Type *Ty) {
   reportFatalInternalError("Unable to convert LLVM type to SPIRVType");
 }
 
+static bool
+storageClassRequiresExplicitLayout(SPIRV::StorageClass::StorageClass SC) {
+  switch (SC) {
+  case SPIRV::StorageClass::Uniform:
+  case SPIRV::StorageClass::PushConstant:
+  case SPIRV::StorageClass::StorageBuffer:
+  case SPIRV::StorageClass::PhysicalStorageBufferEXT:
+    return true;
+  case SPIRV::StorageClass::UniformConstant:
+  case SPIRV::StorageClass::Input:
+  case SPIRV::StorageClass::Output:
+  case SPIRV::StorageClass::Workgroup:
+  case SPIRV::StorageClass::CrossWorkgroup:
+  case SPIRV::StorageClass::Private:
+  case SPIRV::StorageClass::Function:
+  case SPIRV::StorageClass::Generic:
+  case SPIRV::StorageClass::AtomicCounter:
+  case SPIRV::StorageClass::Image:
+  case SPIRV::StorageClass::CallableDataNV:
+  case SPIRV::StorageClass::IncomingCallableDataNV:
+  case SPIRV::StorageClass::RayPayloadNV:
+  case SPIRV::StorageClass::HitAttributeNV:
+  case SPIRV::StorageClass::IncomingRayPayloadNV:
+  case SPIRV::StorageClass::ShaderRecordBufferNV:
+  case SPIRV::StorageClass::CodeSectionINTEL:
+  case SPIRV::StorageClass::DeviceOnlyINTEL:
+  case SPIRV::StorageClass::HostOnlyINTEL:
+    return false;
+  }
+  llvm_unreachable("Unknown SPIRV::StorageClass enum");
+}
+
 SPIRVGlobalRegistry::SPIRVGlobalRegistry(DataLayout DL)
     : DL(DL), Bound(0), CurMF(nullptr) {}
 
@@ -2140,6 +2172,43 @@ bool SPIRVGlobalRegistry::typesLogicallyMatch(SPIRVTypeInst Ty1,
     return true;
   }
   return false;
+}
+
+// Returns the literal operands of the decorations on Ty, sorted so that the
+// order the decorations were added in does not matter.
+static SmallVector<SmallVector<int64_t>> getDecorations(SPIRVTypeInst Ty) {
+  SmallVector<SmallVector<int64_t>> Decorations;
+  const MachineRegisterInfo &MRI = Ty->getMF()->getRegInfo();
+  for (const MachineInstr &Use :
+       MRI.use_nodbg_instructions(Ty->getOperand(0).getReg())) {
+    if (Use.getOpcode() != SPIRV::OpDecorate &&
+        Use.getOpcode() != SPIRV::OpMemberDecorate)
+      continue;
+    SmallVector<int64_t> &Decoration = Decorations.emplace_back();
+    for (const MachineOperand &MO : Use.operands())
+      if (MO.isImm())
+        Decoration.push_back(MO.getImm());
+  }
+  llvm::sort(Decorations);
+  return Decorations;
+}
+
+// SPIRVModuleAnalysis merges types that have the same operands and
+// decorations, so this mirrors its comparison for types that logically match.
+bool SPIRVGlobalRegistry::haveSameDecorations(SPIRVTypeInst Ty1,
+                                              SPIRVTypeInst Ty2) const {
+  if (Ty1 == Ty2)
+    return true;
+  if (getDecorations(Ty1) != getDecorations(Ty2))
+    return false;
+  // An array's length is operand 2, so only operand 1 is a member type.
+  unsigned NumMembers =
+      Ty1->getOpcode() == SPIRV::OpTypeArray ? 2 : Ty1->getNumOperands();
+  for (unsigned I = 1; I < NumMembers; ++I)
+    if (!haveSameDecorations(getSPIRVTypeForVReg(Ty1->getOperand(I).getReg()),
+                             getSPIRVTypeForVReg(Ty2->getOperand(I).getReg())))
+      return false;
+  return true;
 }
 
 SPIRV::StorageClass::StorageClass

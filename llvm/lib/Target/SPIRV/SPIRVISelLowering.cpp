@@ -690,11 +690,9 @@ bool SPIRVTargetLowering::enforcePtrTypeCompatibility(
   // always version 1.4 or later, so OpCopyLogical is available.
   if (STI.isLogicalSPIRV() && PointeeType && OpType &&
       GR.typesLogicallyMatch(PointeeType, OpType)) {
-    // An empty struct has no member offsets, so its explicit-layout and plain
-    // instances become one type, and OpCopyLogical would be an invalid
-    // identity copy.
-    if (PointeeType->getOpcode() == SPIRV::OpTypeStruct &&
-        PointeeType->getNumOperands() == 1)
+    // Types with the same decorations are emitted as one type, and
+    // OpCopyLogical would be an invalid identity copy.
+    if (GR.haveSameDecorations(PointeeType, OpType))
       return true;
     if (I.getOperand(OpIdx).isDef())
       return insertLogicalCopyOnResult(I, PointeeType);

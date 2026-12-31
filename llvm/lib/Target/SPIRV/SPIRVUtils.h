@@ -226,39 +226,6 @@ constexpr bool isGenericCastablePtr(SPIRV::StorageClass::StorageClass SC) {
   }
 }
 
-// Returns true if types in storage class SC must have an explicit layout.
-constexpr bool
-storageClassRequiresExplicitLayout(SPIRV::StorageClass::StorageClass SC) {
-  switch (SC) {
-  case SPIRV::StorageClass::Uniform:
-  case SPIRV::StorageClass::PushConstant:
-  case SPIRV::StorageClass::StorageBuffer:
-  case SPIRV::StorageClass::PhysicalStorageBufferEXT:
-    return true;
-  case SPIRV::StorageClass::UniformConstant:
-  case SPIRV::StorageClass::Input:
-  case SPIRV::StorageClass::Output:
-  case SPIRV::StorageClass::Workgroup:
-  case SPIRV::StorageClass::CrossWorkgroup:
-  case SPIRV::StorageClass::Private:
-  case SPIRV::StorageClass::Function:
-  case SPIRV::StorageClass::Generic:
-  case SPIRV::StorageClass::AtomicCounter:
-  case SPIRV::StorageClass::Image:
-  case SPIRV::StorageClass::CallableDataNV:
-  case SPIRV::StorageClass::IncomingCallableDataNV:
-  case SPIRV::StorageClass::RayPayloadNV:
-  case SPIRV::StorageClass::HitAttributeNV:
-  case SPIRV::StorageClass::IncomingRayPayloadNV:
-  case SPIRV::StorageClass::ShaderRecordBufferNV:
-  case SPIRV::StorageClass::CodeSectionINTEL:
-  case SPIRV::StorageClass::DeviceOnlyINTEL:
-  case SPIRV::StorageClass::HostOnlyINTEL:
-    return false;
-  }
-  llvm_unreachable("Unknown SPIRV::StorageClass enum");
-}
-
 // Convert a SPIR-V storage class to the corresponding LLVM IR address space.
 // TODO: maybe the following two functions should be handled in the subtarget
 // to allow for different OpenCL vs Vulkan handling.
