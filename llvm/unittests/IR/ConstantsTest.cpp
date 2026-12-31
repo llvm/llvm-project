@@ -1006,7 +1006,10 @@ TEST(ConstantsTest, ToConstantRangeIntegerArray) {
   Constant *Array = ConstantArray::get(Ty, {Lo, PoisonValue::get(I7), Hi});
   EXPECT_EQ(Array->toConstantRange(), ConstantRange(APInt(7, 2), APInt(7, 6)));
 
-  Array = ConstantArray::get(Ty, {Lo, UndefValue::get(I7), Hi});
+  // The integer value of an external address is unknown.
+  Module M("test", Context);
+  Constant *Addr = ConstantExpr::getPtrToInt(M.getOrInsertGlobal("g", I7), I7);
+  Array = ConstantArray::get(Ty, {Lo, Addr, Hi});
   EXPECT_TRUE(Array->toConstantRange().isFullSet());
   EXPECT_TRUE(PoisonValue::get(Ty)->toConstantRange().isEmptySet());
   EXPECT_EQ(Constant::getNullValue(Ty)->toConstantRange(),
