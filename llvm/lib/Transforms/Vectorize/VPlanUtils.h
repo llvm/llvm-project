@@ -64,6 +64,20 @@ std::optional<int64_t> getConstantStride(VPValue *Addr, Type *AccessTy,
                                          PredicatedScalarEvolution &PSE,
                                          const Loop *L);
 
+/// Like getConstantStride, but for the SCEV \p AddrSCEV of an address.
+std::optional<int64_t> getConstantStride(const SCEV *AddrSCEV, Type *AccessTy,
+                                         PredicatedScalarEvolution &PSE,
+                                         const Loop *L);
+
+/// Returns the SCEV of the address \p Addr with the terms that are the same for
+/// all lanes of \p L but have no SCEV, like loads from addresses invariant in
+/// \p L, replaced by zero, for computing distances between lanes. It is not
+/// the SCEV of \p Addr. \p Addr must be the address of an unmasked memory
+/// access, so that poison in it is UB.
+const SCEV *getAddressSCEVForLaneDistance(VPValue *Addr,
+                                          PredicatedScalarEvolution &PSE,
+                                          const Loop *L);
+
 /// Returns true if \p Addr is an address SCEV that can be passed to
 /// TTI::getAddressComputationCost, i.e. the address SCEV is loop invariant, an
 /// affine AddRec (i.e. induction ), or an add expression of such operands or a
