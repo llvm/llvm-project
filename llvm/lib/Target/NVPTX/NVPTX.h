@@ -61,6 +61,7 @@ FunctionPass *createNVPTXLowerAllocaLegacyPass();
 FunctionPass *createNVPTXLowerUnreachableLegacyPass(bool TrapUnreachable,
                                                     bool NoTrapAfterNoreturn);
 FunctionPass *createNVPTXLowerAggrCopiesLegacyPass();
+FunctionPass *createNVPTXLowerFDivLegacyPass();
 FunctionPass *createNVPTXMarkKernelPtrsGlobalPass();
 FunctionPass *createNVPTXTagInvariantLoadsPass();
 FunctionPass *createNVPTXIRPeepholePass();
@@ -78,6 +79,7 @@ void initializeNVPTXAtomicLowerLegacyPassPass(PassRegistry &);
 void initializeNVPTXCanonicalizeDynamicSharedLegacyPassPass(PassRegistry &);
 void initializeNVPTXCtorDtorLoweringLegacyPass(PassRegistry &);
 void initializeNVPTXLowerAggrCopiesLegacyPassPass(PassRegistry &);
+void initializeNVPTXLowerFDivLegacyPassPass(PassRegistry &);
 void initializeNVPTXLowerAllocaLegacyPassPass(PassRegistry &);
 void initializeNVPTXLowerUnreachableLegacyPassPass(PassRegistry &);
 void initializeNVPTXLowerArgsLegacyPassPass(PassRegistry &);
@@ -180,6 +182,14 @@ public:
 class NVPTXLowerAllocaPass
     : public RequiredPassInfoMixin<NVPTXLowerAllocaPass> {
 public:
+  PreservedAnalyses run(Function &F, FunctionAnalysisManager &FAM);
+};
+
+class NVPTXLowerFDivPass : public RequiredPassInfoMixin<NVPTXLowerFDivPass> {
+  const TargetMachine &TM;
+
+public:
+  explicit NVPTXLowerFDivPass(const TargetMachine &TM) : TM(TM) {}
   PreservedAnalyses run(Function &F, FunctionAnalysisManager &FAM);
 };
 

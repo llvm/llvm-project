@@ -43,6 +43,7 @@
 ; O0-NEXT: nvptx-asm-printer-begin
 ; O0-NEXT: function
 ; O0-NEXT:   nvptx-lower-aggr-copies
+; O0-NEXT:   nvptx-lower-fdiv
 ; O0-NEXT:   nvptx-alloca-hoisting
 ; O0-NEXT:   machine-function
 ; O0-NEXT:     nvptx-isel
@@ -131,6 +132,7 @@
 ; O2-NEXT: nvptx-asm-printer-begin
 ; O2-NEXT: function
 ; O2-NEXT:   nvptx-lower-aggr-copies
+; O2-NEXT:   nvptx-lower-fdiv
 ; O2-NEXT:   nvptx-alloca-hoisting
 ; O2-NEXT:   machine-function
 ; O2-NEXT:     nvptx-isel

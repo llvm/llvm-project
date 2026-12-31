@@ -62,6 +62,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeNVPTXTarget() {
   initializeNVPTXLowerUnreachableLegacyPassPass(PR);
   initializeNVPTXCtorDtorLoweringLegacyPass(PR);
   initializeNVPTXLowerAggrCopiesLegacyPassPass(PR);
+  initializeNVPTXLowerFDivLegacyPassPass(PR);
   initializeNVPTXProxyRegErasureLegacyPassPass(PR);
   initializeNVPTXForwardParamsLegacyPassPass(PR);
   initializeNVPTXAddressFolderLegacyPassPass(PR);
@@ -298,6 +299,7 @@ void NVPTXPassConfig::addIRPasses() {
 
 bool NVPTXPassConfig::addInstSelector() {
   addPass(createNVPTXLowerAggrCopiesLegacyPass());
+  addPass(createNVPTXLowerFDivLegacyPass());
   addPass(createNVPTXAllocaHoistingLegacyPass());
   addPass(createNVPTXISelDag(getNVPTXTargetMachine(), getOptLevel()));
   addPass(createNVPTXReplaceImageHandlesLegacyPass());

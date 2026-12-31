@@ -211,6 +211,7 @@ void NVPTXCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
 
 Error NVPTXCodeGenPassBuilder::addInstSelector(PassManagerWrapper &PMW) {
   addFunctionPass(NVPTXLowerAggrCopiesPass(), PMW);
+  addFunctionPass(NVPTXLowerFDivPass(TM), PMW);
   addFunctionPass(NVPTXAllocaHoistingPass(), PMW);
   addMachineFunctionPass(NVPTXISelDAGToDAGPass(getTM(), getOptLevel()), PMW);
   addMachineFunctionPass(NVPTXReplaceImageHandlesPass(), PMW);

@@ -36,6 +36,7 @@ set(NVPTXCodeGen_sources
   NVPTXLowerAggrCopies.cpp
   NVPTXLowerAlloca.cpp
   NVPTXLowerArgs.cpp
+  NVPTXLowerFDiv.cpp
   NVPTXLowerUnreachable.cpp
   NVPTXMCExpr.cpp
   NVPTXMarkKernelPtrsGlobal.cpp
