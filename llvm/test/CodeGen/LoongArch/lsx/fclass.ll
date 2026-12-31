@@ -393,6 +393,81 @@ entry:
   ret void
 }
 
+;; Widened, with zeros and subnormals told apart by 8 >> (mag != 0)
+
+define void @vfclass_v2i32_zext_ne(ptr %dst, ptr %pa) {
+; LA32-LABEL: vfclass_v2i32_zext_ne:
+; LA32:       # %bb.0: # %entry
+; LA32-NEXT:    fld.s $fa0, $a1, 0
+; LA32-NEXT:    ld.w $a1, $a1, 4
+; LA32-NEXT:    vinsgr2vr.w $vr0, $a1, 1
+; LA32-NEXT:    vfclass.s $vr0, $vr0
+; LA32-NEXT:    vstelm.w $vr0, $a0, 0, 0
+; LA32-NEXT:    vstelm.w $vr0, $a0, 4, 1
+; LA32-NEXT:    ret
+;
+; LA64-LABEL: vfclass_v2i32_zext_ne:
+; LA64:       # %bb.0: # %entry
+; LA64-NEXT:    fld.d $fa0, $a1, 0
+; LA64-NEXT:    vfclass.s $vr0, $vr0
+; LA64-NEXT:    vstelm.d $vr0, $a0, 0, 0
+; LA64-NEXT:    ret
+entry:
+  %bits = load <2 x i32>, ptr %pa
+  %mag = and <2 x i32> %bits, splat (i32 2147483647)
+  %isnan = icmp ugt <2 x i32> %mag, splat (i32 2139095040)
+  %quiet = and <2 x i32> %bits, splat (i32 4194304)
+  %issnan = icmp eq <2 x i32> %quiet, zeroinitializer
+  %nan = select <2 x i1> %issnan, <2 x i32> splat (i32 1), <2 x i32> splat (i32 2)
+  %nonzero = icmp ne <2 x i32> %mag, zeroinitializer
+  %ext = zext <2 x i1> %nonzero to <2 x i32>
+  %c0 = lshr exact <2 x i32> splat (i32 8), %ext
+  %issub = icmp ult <2 x i32> %mag, splat (i32 8388608)
+  %c1 = select <2 x i1> %issub, <2 x i32> %c0, <2 x i32> splat (i32 2)
+  %isinf = icmp eq <2 x i32> %mag, splat (i32 2139095040)
+  %c2 = select <2 x i1> %isinf, <2 x i32> splat (i32 1), <2 x i32> %c1
+  %ispos = icmp sgt <2 x i32> %bits, splat (i32 -1)
+  %sh = select <2 x i1> %ispos, <2 x i32> splat (i32 6), <2 x i32> splat (i32 2)
+  %c3 = shl nuw nsw <2 x i32> %c2, %sh
+  %r = select <2 x i1> %isnan, <2 x i32> %nan, <2 x i32> %c3
+  store <2 x i32> %r, ptr %dst
+  ret void
+}
+
+;; Split, with zeros and subnormals told apart by 8 >> (mag != 0)
+
+define void @vfclass_v8i32_zext_ne(ptr %dst, ptr %pa) {
+; CHECK-LABEL: vfclass_v8i32_zext_ne:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 16
+; CHECK-NEXT:    vld $vr1, $a1, 0
+; CHECK-NEXT:    vfclass.s $vr0, $vr0
+; CHECK-NEXT:    vfclass.s $vr1, $vr1
+; CHECK-NEXT:    vst $vr1, $a0, 0
+; CHECK-NEXT:    vst $vr0, $a0, 16
+; CHECK-NEXT:    ret
+entry:
+  %bits = load <8 x i32>, ptr %pa
+  %mag = and <8 x i32> %bits, splat (i32 2147483647)
+  %isnan = icmp ugt <8 x i32> %mag, splat (i32 2139095040)
+  %quiet = and <8 x i32> %bits, splat (i32 4194304)
+  %issnan = icmp eq <8 x i32> %quiet, zeroinitializer
+  %nan = select <8 x i1> %issnan, <8 x i32> splat (i32 1), <8 x i32> splat (i32 2)
+  %nonzero = icmp ne <8 x i32> %mag, zeroinitializer
+  %ext = zext <8 x i1> %nonzero to <8 x i32>
+  %c0 = lshr exact <8 x i32> splat (i32 8), %ext
+  %issub = icmp ult <8 x i32> %mag, splat (i32 8388608)
+  %c1 = select <8 x i1> %issub, <8 x i32> %c0, <8 x i32> splat (i32 2)
+  %isinf = icmp eq <8 x i32> %mag, splat (i32 2139095040)
+  %c2 = select <8 x i1> %isinf, <8 x i32> splat (i32 1), <8 x i32> %c1
+  %ispos = icmp sgt <8 x i32> %bits, splat (i32 -1)
+  %sh = select <8 x i1> %ispos, <8 x i32> splat (i32 6), <8 x i32> splat (i32 2)
+  %c3 = shl nuw nsw <8 x i32> %c2, %sh
+  %r = select <8 x i1> %isnan, <8 x i32> %nan, <8 x i32> %c3
+  store <8 x i32> %r, ptr %dst
+  ret void
+}
+
 ;; Negative test: signaling and quiet NaNs are swapped
 
 define void @vfclass_s_swapped_nan(ptr %dst, ptr %pa) {
