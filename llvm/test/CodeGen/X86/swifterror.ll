@@ -923,6 +923,9 @@ handler2:
 define void @swifterror_isel(ptr) {
 ; CHECK-APPLE-LABEL: swifterror_isel:
 ; CHECK-APPLE:       ## %bb.0: ## %entry
+; CHECK-APPLE-NEXT:    testb %al, %al
+; CHECK-APPLE-NEXT:    jne LBB8_3
+; CHECK-APPLE-NEXT:  ## %bb.1: ## %.preheader
 ; CHECK-APPLE-NEXT:    pushq %r13
 ; CHECK-APPLE-NEXT:    .cfi_def_cfa_offset 16
 ; CHECK-APPLE-NEXT:    pushq %r12
@@ -931,9 +934,6 @@ define void @swifterror_isel(ptr) {
 ; CHECK-APPLE-NEXT:    .cfi_def_cfa_offset 32
 ; CHECK-APPLE-NEXT:    .cfi_offset %r12, -24
 ; CHECK-APPLE-NEXT:    .cfi_offset %r13, -16
-; CHECK-APPLE-NEXT:    testb %al, %al
-; CHECK-APPLE-NEXT:    jne LBB8_3
-; CHECK-APPLE-NEXT:  ## %bb.1: ## %.preheader
 ; CHECK-APPLE-NEXT:    movq %rdi, %r13
 ; CHECK-APPLE-NEXT:    ## implicit-def: $di
 ; CHECK-APPLE-NEXT:    ## implicit-def: $r12
@@ -942,9 +942,6 @@ define void @swifterror_isel(ptr) {
 ; CHECK-APPLE-NEXT:    movzwl (%rax), %edi
 ; CHECK-APPLE-NEXT:    jmp LBB8_2
 ; CHECK-APPLE-NEXT:  LBB8_3:
-; CHECK-APPLE-NEXT:    addq $8, %rsp
-; CHECK-APPLE-NEXT:    popq %r12
-; CHECK-APPLE-NEXT:    popq %r13
 ; CHECK-APPLE-NEXT:    retq
 ;
 ; CHECK-O0-LABEL: swifterror_isel:
@@ -984,6 +981,9 @@ define void @swifterror_isel(ptr) {
 ;
 ; CHECK-i386-LABEL: swifterror_isel:
 ; CHECK-i386:       ## %bb.0: ## %entry
+; CHECK-i386-NEXT:    testb %al, %al
+; CHECK-i386-NEXT:    jne LBB8_3
+; CHECK-i386-NEXT:  ## %bb.1: ## %.preheader
 ; CHECK-i386-NEXT:    pushl %edi
 ; CHECK-i386-NEXT:    .cfi_def_cfa_offset 8
 ; CHECK-i386-NEXT:    pushl %esi
@@ -992,9 +992,6 @@ define void @swifterror_isel(ptr) {
 ; CHECK-i386-NEXT:    .cfi_def_cfa_offset 32
 ; CHECK-i386-NEXT:    .cfi_offset %esi, -12
 ; CHECK-i386-NEXT:    .cfi_offset %edi, -8
-; CHECK-i386-NEXT:    testb %al, %al
-; CHECK-i386-NEXT:    jne LBB8_3
-; CHECK-i386-NEXT:  ## %bb.1: ## %.preheader
 ; CHECK-i386-NEXT:    movl 32(%esp), %esi
 ; CHECK-i386-NEXT:    leal 16(%esp), %edi
 ; CHECK-i386-NEXT:    ## implicit-def: $ax
@@ -1006,9 +1003,6 @@ define void @swifterror_isel(ptr) {
 ; CHECK-i386-NEXT:    movzwl (%eax), %eax
 ; CHECK-i386-NEXT:    jmp LBB8_2
 ; CHECK-i386-NEXT:  LBB8_3:
-; CHECK-i386-NEXT:    addl $20, %esp
-; CHECK-i386-NEXT:    popl %esi
-; CHECK-i386-NEXT:    popl %edi
 ; CHECK-i386-NEXT:    retl
 entry:
   %swifterror = alloca swifterror ptr, align 8

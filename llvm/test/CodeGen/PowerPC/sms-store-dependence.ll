@@ -20,15 +20,16 @@ define dso_local void @comp_method(ptr noalias nocapture noundef readonly %0, pt
 ; CHECK-NEXT:    li 8, 2
 ; CHECK-NEXT:    li 6, 8
 ; CHECK-NEXT:    addi 11, 7, 0
-; CHECK-NEXT:    std 30, -16(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    lbzu 9, 1(3)
 ; CHECK-NEXT:    add 12, 12, 10
 ; CHECK-NEXT:    extsb 9, 9
 ; CHECK-NEXT:    stbx 8, 4, 9
 ; CHECK-NEXT:    add 9, 9, 12
-; CHECK-NEXT:    bdz .LBB0_2
+; CHECK-NEXT:    bdz .LBB0_4
+; CHECK-NEXT:  # %bb.1:
+; CHECK-NEXT:    std 30, -16(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    .p2align 4
-; CHECK-NEXT:  .LBB0_1:
+; CHECK-NEXT:  .LBB0_2:
 ; CHECK-NEXT:    lbzu 0, 1(3)
 ; CHECK-NEXT:    sradi 12, 11, 2
 ; CHECK-NEXT:    add 11, 11, 7
@@ -39,10 +40,11 @@ define dso_local void @comp_method(ptr noalias nocapture noundef readonly %0, pt
 ; CHECK-NEXT:    stbx 6, 5, 9
 ; CHECK-NEXT:    add 9, 0, 12
 ; CHECK-NEXT:    stbx 8, 4, 0
-; CHECK-NEXT:    bdnz .LBB0_1
-; CHECK-NEXT:  .LBB0_2:
-; CHECK-NEXT:    sldi 3, 9, 2
+; CHECK-NEXT:    bdnz .LBB0_2
+; CHECK-NEXT:  # %bb.3:
 ; CHECK-NEXT:    ld 30, -16(1) # 8-byte Folded Reload
+; CHECK-NEXT:  .LBB0_4:
+; CHECK-NEXT:    sldi 3, 9, 2
 ; CHECK-NEXT:    add 3, 9, 3
 ; CHECK-NEXT:    stbx 6, 5, 3
 ; CHECK-NEXT:    blr

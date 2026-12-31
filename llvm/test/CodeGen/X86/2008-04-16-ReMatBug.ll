@@ -10,15 +10,15 @@
 define i16 @SQLDriversW(ptr %henv, i16 zeroext  %fDir, ptr %szDrvDesc, i16 signext  %cbDrvDescMax, ptr %pcbDrvDesc, ptr %szDrvAttr, i16 signext  %cbDrvAttrMax, ptr %pcbDrvAttr) nounwind  {
 ; CHECK-LABEL: SQLDriversW:
 ; CHECK:       ## %bb.0: ## %entry
+; CHECK-NEXT:    movb $1, %al
+; CHECK-NEXT:    testb %al, %al
+; CHECK-NEXT:    je LBB0_9
+; CHECK-NEXT:  ## %bb.1: ## %bb28
 ; CHECK-NEXT:    pushl %ebp
 ; CHECK-NEXT:    pushl %ebx
 ; CHECK-NEXT:    pushl %edi
 ; CHECK-NEXT:    pushl %esi
-; CHECK-NEXT:    subl $12, %esp
-; CHECK-NEXT:    movb $1, %al
-; CHECK-NEXT:    testb %al, %al
-; CHECK-NEXT:    je LBB0_1
-; CHECK-NEXT:  ## %bb.3: ## %bb28
+; CHECK-NEXT:    leal -{{[0-9]+}}(%esp), %esp
 ; CHECK-NEXT:    movl {{[0-9]+}}(%esp), %edx
 ; CHECK-NEXT:    movzwl {{[0-9]+}}(%esp), %ebp
 ; CHECK-NEXT:    movl {{[0-9]+}}(%esp), %esi
@@ -26,8 +26,8 @@ define i16 @SQLDriversW(ptr %henv, i16 zeroext  %fDir, ptr %szDrvDesc, i16 signe
 ; CHECK-NEXT:    movzwl {{[0-9]+}}(%esp), %edi
 ; CHECK-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; CHECK-NEXT:    movw $-2, %ax
-; CHECK-NEXT:    jne LBB0_6
-; CHECK-NEXT:  ## %bb.4: ## %bb37
+; CHECK-NEXT:    jne LBB0_4
+; CHECK-NEXT:  ## %bb.2: ## %bb37
 ; CHECK-NEXT:    movw $0, 40(%ecx)
 ; CHECK-NEXT:    movb $1, %al
 ; CHECK-NEXT:    testb %al, %al
@@ -51,17 +51,17 @@ define i16 @SQLDriversW(ptr %henv, i16 zeroext  %fDir, ptr %szDrvDesc, i16 signe
 ; CHECK-NEXT:    addl $48, %esp
 ; CHECK-NEXT:    xorl %ecx, %ecx
 ; CHECK-NEXT:    testb %cl, %cl
-; CHECK-NEXT:    je LBB0_1
-; CHECK-NEXT:  ## %bb.5:
+; CHECK-NEXT:    je LBB0_6
+; CHECK-NEXT:  ## %bb.3:
 ; CHECK-NEXT:    movl %ebx, %esi
 ; CHECK-NEXT:    movl {{[0-9]+}}(%esp), %edx
 ; CHECK-NEXT:    movzwl {{[0-9]+}}(%esp), %ebp
 ; CHECK-NEXT:    movzwl {{[0-9]+}}(%esp), %edi
 ; CHECK-NEXT:    movzwl {{[0-9]+}}(%esp), %ebx
-; CHECK-NEXT:  LBB0_6: ## %done
+; CHECK-NEXT:  LBB0_4: ## %done
 ; CHECK-NEXT:    xorl %ecx, %ecx
 ; CHECK-NEXT:    testb %cl, %cl
-; CHECK-NEXT:    je LBB0_7
+; CHECK-NEXT:    je LBB0_5
 ; CHECK-NEXT:  ## %bb.8: ## %bb167
 ; CHECK-NEXT:    subl $12, %esp
 ; CHECK-NEXT:    movl L_iodbcdm_global_lock$non_lazy_ptr, %ecx
@@ -70,8 +70,11 @@ define i16 @SQLDriversW(ptr %henv, i16 zeroext  %fDir, ptr %szDrvDesc, i16 signe
 ; CHECK-NEXT:    calll _pthread_mutex_unlock
 ; CHECK-NEXT:    addl $16, %esp
 ; CHECK-NEXT:    movl %esi, %eax
-; CHECK-NEXT:    jmp LBB0_2
-; CHECK-NEXT:  LBB0_7: ## %bb150
+; CHECK-NEXT:    jmp LBB0_7
+; CHECK-NEXT:  LBB0_9: ## %bb
+; CHECK-NEXT:    xorl %eax, %eax
+; CHECK-NEXT:    retl
+; CHECK-NEXT:  LBB0_5: ## %bb150
 ; CHECK-NEXT:    cwtl
 ; CHECK-NEXT:    subl $8, %esp
 ; CHECK-NEXT:    movswl %bp, %ecx
@@ -89,9 +92,9 @@ define i16 @SQLDriversW(ptr %henv, i16 zeroext  %fDir, ptr %szDrvDesc, i16 signe
 ; CHECK-NEXT:    pushl $1
 ; CHECK-NEXT:    calll _trace_SQLDriversW
 ; CHECK-NEXT:    addl $48, %esp
-; CHECK-NEXT:  LBB0_1: ## %bb
+; CHECK-NEXT:  LBB0_6: ## %bb137
 ; CHECK-NEXT:    xorl %eax, %eax
-; CHECK-NEXT:  LBB0_2: ## %bb
+; CHECK-NEXT:  LBB0_7: ## %bb137
 ; CHECK-NEXT:    addl $12, %esp
 ; CHECK-NEXT:    popl %esi
 ; CHECK-NEXT:    popl %edi

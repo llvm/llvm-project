@@ -171,6 +171,40 @@
     ret void
   }
 
+  define void @shrink_overlap_restore(i32 %a, i32 %b, i32 %d) {
+  entry:
+    %cmp0 = icmp sgt i32 %a, 0
+    br i1 %cmp0, label %save, label %clean_exit
+
+  save:
+    %cmp1 = icmp sgt i32 %b, 0
+    br i1 %cmp1, label %u1, label %c
+
+  u1:
+    %call1 = call i32 @fun()
+    br label %merge
+
+  c:
+    %cmp2 = icmp sgt i32 %d, 0
+    br i1 %cmp2, label %u2, label %bypass
+
+  u2:
+    %call2 = call i32 @fun()
+    br label %merge
+
+  bypass:
+    br label %exit
+
+  merge:
+    br label %exit
+
+  exit:
+    ret void
+
+  clean_exit:
+    ret void
+  }
+
   declare i32 @fun()
   declare i32 @fun2()
   declare void @abort()
@@ -436,30 +470,37 @@ body:             |
   ; CHECK-NEXT:   B %bb.3
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.3.BB2:
-  ; CHECK-NEXT:   successors: %bb.5(0x40000000), %bb.6(0x40000000)
+  ; CHECK-NEXT:   successors: %bb.5(0x40000000), %bb.7(0x40000000)
   ; CHECK-NEXT:   liveins: $w2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   dead $wzr = SUBSWri killed renamable $w2, 10, 0, implicit-def $nzcv
   ; CHECK-NEXT:   Bcc 0, %bb.5, implicit killed $nzcv
-  ; CHECK-NEXT:   B %bb.6
+  ; CHECK-NEXT:   B %bb.7
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.4.BB3:
-  ; CHECK-NEXT:   successors: %bb.6(0x80000000)
+  ; CHECK-NEXT:   successors: %bb.7(0x80000000)
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   ADJCALLSTACKDOWN 0, 0, implicit-def dead $sp, implicit $sp
   ; CHECK-NEXT:   BL @fun, csr_aarch64_aapcs, implicit-def dead $lr, implicit $sp, implicit-def $sp, implicit-def dead $w0
   ; CHECK-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def dead $sp, implicit $sp
-  ; CHECK-NEXT:   B %bb.6
+  ; CHECK-NEXT:   B %bb.7
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.5.BB4:
-  ; CHECK-NEXT:   successors: %bb.6(0x80000000)
+  ; CHECK-NEXT:   successors: %bb.7(0x80000000)
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   ADJCALLSTACKDOWN 0, 0, implicit-def dead $sp, implicit $sp
   ; CHECK-NEXT:   BL @fun2, csr_aarch64_aapcs, implicit-def dead $lr, implicit $sp, implicit-def $sp, implicit-def dead $w0
   ; CHECK-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def dead $sp, implicit $sp
+  ; CHECK-NEXT:   B %bb.7
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.6.exit:
   ; CHECK-NEXT:   RET_ReallyLR
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.7:
+  ; CHECK-NEXT:   successors: %bb.6(0x80000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   B %bb.6
+
   bb.0.entry:
     successors: %bb.1(0x50000000), %bb.6(0x30000000)
     liveins: $w0, $w1, $w2
@@ -890,6 +931,87 @@ body:             |
     ADJCALLSTACKUP 0, 0, implicit-def dead $sp, implicit $sp
 
   bb.3:
+    RET_ReallyLR
+
+...
+---
+name:            shrink_overlap_restore
+alignment:       4
+tracksDebugUserValues: true
+liveins:
+  - { reg: '$w0' }
+  - { reg: '$w1' }
+  - { reg: '$w2' }
+frameInfo:
+  maxAlignment:    1
+  adjustsStack:    true
+  hasCalls:        true
+  maxCallFrameSize: 0
+machineFunctionInfo: {}
+body:             |
+  ; CHECK-LABEL: name: shrink_overlap_restore
+  ; CHECK: savePoint:
+  ; CHECK-NEXT: - point: '%bb.1'
+  ; CHECK: restorePoint:
+  ; CHECK-NEXT: - point: '%bb.7'
+  ; CHECK-NOT: - point:
+  ; CHECK: bb.5.bypass:
+  ; CHECK: successors: %bb.7(0x80000000)
+  ; CHECK: B %bb.7
+  bb.0.entry:
+    successors: %bb.1(0x40000000), %bb.8(0x40000000)
+    liveins: $w0, $w1, $w2
+
+    dead $wzr = SUBSWri killed renamable $w0, 1, 0, implicit-def $nzcv
+    Bcc 11, %bb.1, implicit killed $nzcv
+    B %bb.8
+
+  bb.1.save:
+    successors: %bb.2(0x40000000), %bb.3(0x40000000)
+    liveins: $w1, $w2
+
+    dead $wzr = SUBSWri killed renamable $w1, 1, 0, implicit-def $nzcv
+    Bcc 11, %bb.2, implicit killed $nzcv
+    B %bb.3
+
+  bb.2.u1:
+    successors: %bb.6(0x80000000)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def dead $sp, implicit $sp
+    BL @fun, csr_aarch64_aapcs, implicit-def dead $lr, implicit $sp, implicit-def $sp, implicit-def dead $w0
+    ADJCALLSTACKUP 0, 0, implicit-def dead $sp, implicit $sp
+    B %bb.6
+
+  bb.3.c:
+    successors: %bb.4(0x40000000), %bb.5(0x40000000)
+    liveins: $w2
+
+    dead $wzr = SUBSWri killed renamable $w2, 1, 0, implicit-def $nzcv
+    Bcc 11, %bb.4, implicit killed $nzcv
+    B %bb.5
+
+  bb.4.u2:
+    successors: %bb.6(0x80000000)
+
+    ADJCALLSTACKDOWN 0, 0, implicit-def dead $sp, implicit $sp
+    BL @fun, csr_aarch64_aapcs, implicit-def dead $lr, implicit $sp, implicit-def $sp, implicit-def dead $w0
+    ADJCALLSTACKUP 0, 0, implicit-def dead $sp, implicit $sp
+    B %bb.6
+
+  bb.5.bypass:
+    successors: %bb.7(0x80000000)
+
+    B %bb.7
+
+  bb.6.merge:
+    successors: %bb.7(0x80000000)
+
+    B %bb.7
+
+  bb.7.exit:
+    RET_ReallyLR
+
+  bb.8.clean_exit:
     RET_ReallyLR
 
 ...

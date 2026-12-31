@@ -350,7 +350,8 @@ private:
 
   /// Not empty, if shrink-wrapping found a better place for the prologue.
   SaveRestorePoints SavePoints;
-  /// Not empty, if shrink-wrapping found a better place for the epilogue.
+  /// Epilogue placements chosen by shrink-wrapping. If SavePoints is nonempty
+  /// and RestorePoints is empty, no path with a frame needs an epilogue.
   SaveRestorePoints RestorePoints;
 
   /// Size of the UnsafeStack Frame

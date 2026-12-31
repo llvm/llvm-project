@@ -434,15 +434,14 @@ void PEIImpl::calculateSaveRestoreBlocks(MachineFunction &MF) {
            "Multiple save points are not yet supported!");
     const auto &SavePoint = *MFI.getSavePoints().begin();
     SaveBlocks.push_back(SavePoint.first);
-    assert(MFI.getRestorePoints().size() == 1 &&
-           "Multiple restore points are not yet supported!");
-    const auto &RestorePoint = *MFI.getRestorePoints().begin();
-    MachineBasicBlock *RestoreBlock = RestorePoint.first;
-    // If RestoreBlock does not have any successor and is not a return block
-    // then the end point is unreachable and we do not need to insert any
-    // epilogue.
-    if (!RestoreBlock->succ_empty() || RestoreBlock->isReturnBlock())
-      RestoreBlocks.push_back(RestoreBlock);
+    for (const auto &RestorePoint : MFI.getRestorePoints()) {
+      MachineBasicBlock *RestoreBlock = RestorePoint.first;
+      // If RestoreBlock does not have any successor and is not a return block
+      // then the end point is unreachable and we do not need to insert any
+      // epilogue.
+      if (!RestoreBlock->succ_empty() || RestoreBlock->isReturnBlock())
+        RestoreBlocks.push_back(RestoreBlock);
+    }
     return;
   }
 
@@ -546,65 +545,33 @@ static void assignCalleeSavedSpillSlots(MachineFunction &F,
   MFI.setCalleeSavedInfo(CSI);
 }
 
-/// Helper function to update the liveness information for the callee-saved
-/// registers.
-static void updateLiveness(MachineFunction &MF) {
-  MachineFrameInfo &MFI = MF.getFrameInfo();
-  // Visited will contain all the basic blocks that are in the region
-  // where the callee saved registers are alive:
-  // - Anything that is not Save or Restore -> LiveThrough.
-  // - Save -> LiveIn.
-  // - Restore -> LiveOut.
-  // The live-out is not attached to the block, so no need to keep
-  // Restore in this set.
-  SmallPtrSet<MachineBasicBlock *, 8> Visited;
+/// Update liveness for registers that share the same save and restore points.
+static void updateLiveness(MachineFunction &MF, MachineBasicBlock *Save,
+                           ArrayRef<MachineBasicBlock *> Restores) {
+  // The incoming CSR values are live before Save (including at its entry)
+  // and after each Restore (starting at its successors).
+  SmallPtrSet<MachineBasicBlock *, 8> OutsideRegion;
   SmallVector<MachineBasicBlock *, 8> WorkList;
   MachineBasicBlock *Entry = &MF.front();
 
-  assert(MFI.getSavePoints().size() < 2 &&
-         "Multiple save points not yet supported!");
-  MachineBasicBlock *Save = MFI.getSavePoints().empty()
-                                ? nullptr
-                                : (*MFI.getSavePoints().begin()).first;
-
-  if (!Save)
-    Save = Entry;
-
+  OutsideRegion.insert(Save);
   if (Entry != Save) {
     WorkList.push_back(Entry);
-    Visited.insert(Entry);
+    OutsideRegion.insert(Entry);
   }
-  Visited.insert(Save);
-
-  assert(MFI.getRestorePoints().size() < 2 &&
-         "Multiple restore points not yet supported!");
-  MachineBasicBlock *Restore = MFI.getRestorePoints().empty()
-                                   ? nullptr
-                                   : (*MFI.getRestorePoints().begin()).first;
-  if (Restore)
-    // By construction Restore cannot be visited, otherwise it
-    // means there exists a path to Restore that does not go
-    // through Save.
-    WorkList.push_back(Restore);
+  WorkList.append(Restores.begin(), Restores.end());
 
   while (!WorkList.empty()) {
     const MachineBasicBlock *CurBB = WorkList.pop_back_val();
-    // By construction, the region that is after the save point is
-    // dominated by the Save and post-dominated by the Restore.
-    if (CurBB == Save && Save != Restore)
-      continue;
-    // Enqueue all the successors not already visited.
-    // Those are by construction either before Save or after Restore.
     for (MachineBasicBlock *SuccBB : CurBB->successors())
-      if (Visited.insert(SuccBB).second)
+      if (OutsideRegion.insert(SuccBB).second)
         WorkList.push_back(SuccBB);
   }
 
-  const std::vector<CalleeSavedInfo> &CSI = MFI.getCalleeSavedInfo();
-
+  const std::vector<CalleeSavedInfo> &CSI = MF.getFrameInfo().getCalleeSavedInfo();
   MachineRegisterInfo &MRI = MF.getRegInfo();
   for (const CalleeSavedInfo &I : CSI) {
-    for (MachineBasicBlock *MBB : Visited) {
+    for (MachineBasicBlock *MBB : OutsideRegion) {
       MCRegister Reg = I.getReg();
       // Add the callee-saved register as live-in.
       // It's killed at the spill.
@@ -614,11 +581,10 @@ static void updateLiveness(MachineFunction &MF) {
     // If callee-saved register is spilled to another register rather than
     // spilling to stack, the destination register has to be marked as live for
     // each MBB between the prologue and epilogue so that it is not clobbered
-    // before it is reloaded in the epilogue. The Visited set contains all
-    // blocks outside of the region delimited by prologue/epilogue.
+    // before it is reloaded in an epilogue.
     if (I.isSpilledToReg()) {
       for (MachineBasicBlock &MBB : MF) {
-        if (Visited.count(&MBB))
+        if (OutsideRegion.contains(&MBB))
           continue;
         MCRegister DstReg = I.getDstReg();
         if (!MBB.isLiveIn(DstReg))
@@ -708,8 +674,11 @@ void PEIImpl::spillCalleeSavedRegs(MachineFunction &MF) {
       for (MachineBasicBlock *SaveBlock : SaveBlocks)
         insertCSRSaves(*SaveBlock, CSI);
 
-      // Update the live-in information of all the blocks up to the save point.
-      updateLiveness(MF);
+      // Without shrink-wrapping, keep the existing entry-only liveness setup.
+      ArrayRef<MachineBasicBlock *> Restores;
+      if (!MFI.getSavePoints().empty())
+        Restores = RestoreBlocks;
+      updateLiveness(MF, SaveBlocks.front(), Restores);
 
       for (MachineBasicBlock *RestoreBlock : RestoreBlocks)
         insertCSRRestores(*RestoreBlock, CSI);

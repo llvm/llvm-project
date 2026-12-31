@@ -2,7 +2,7 @@
 
 define void @ILLBeBack() #0 {
 ; CHECK-LABEL: @ILLBeBack
-; CHECK: bne {{[0-9]+}}, [[LABEL:\.[a-zA-Z0-9_]+]]
+; CHECK: bc 12, 20, [[LABEL:\.[a-zA-Z0-9_]+]]
 ; CHECK: [[LABEL]]:
 ; CHECK: bl __xray_FunctionExit
 bb:

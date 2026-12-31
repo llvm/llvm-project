@@ -1474,12 +1474,12 @@ define void @infiniteloop() "frame-pointer"="all" {
 ; ARM-ENABLE-LABEL: infiniteloop:
 ; ARM-ENABLE:       Lfunc_begin9:
 ; ARM-ENABLE-NEXT:  @ %bb.0: @ %entry
-; ARM-ENABLE-NEXT:    push {r4, r5, r7, lr}
-; ARM-ENABLE-NEXT:    add r7, sp, #8
 ; ARM-ENABLE-NEXT:    mov r0, #0
 ; ARM-ENABLE-NEXT:    cmp r0, #0
 ; ARM-ENABLE-NEXT:    bne LBB9_3
 ; ARM-ENABLE-NEXT:  @ %bb.1: @ %if.then
+; ARM-ENABLE-NEXT:    push {r4, r5, r7, lr}
+; ARM-ENABLE-NEXT:    add r7, sp, #8
 ; ARM-ENABLE-NEXT:    sub r1, sp, #16
 ; ARM-ENABLE-NEXT:    mov sp, r1
 ; ARM-ENABLE-NEXT:  LBB9_2: @ %for.body
@@ -1491,8 +1491,7 @@ define void @infiniteloop() "frame-pointer"="all" {
 ; ARM-ENABLE-NEXT:    str r0, [r1]
 ; ARM-ENABLE-NEXT:    b LBB9_2
 ; ARM-ENABLE-NEXT:  LBB9_3: @ %if.end
-; ARM-ENABLE-NEXT:    sub sp, r7, #8
-; ARM-ENABLE-NEXT:    pop {r4, r5, r7, pc}
+; ARM-ENABLE-NEXT:    bx lr
 ; ARM-ENABLE-NEXT:  Lfunc_end9:
 ;
 ; ARM-DISABLE-LABEL: infiniteloop:
@@ -1522,11 +1521,11 @@ define void @infiniteloop() "frame-pointer"="all" {
 ; THUMB-ENABLE-LABEL: infiniteloop:
 ; THUMB-ENABLE:       Lfunc_begin9:
 ; THUMB-ENABLE-NEXT:  @ %bb.0: @ %entry
-; THUMB-ENABLE-NEXT:    push {r4, r5, r7, lr}
-; THUMB-ENABLE-NEXT:    add r7, sp, #8
 ; THUMB-ENABLE-NEXT:    movs r0, #0
 ; THUMB-ENABLE-NEXT:    cbnz r0, LBB9_3
 ; THUMB-ENABLE-NEXT:  @ %bb.1: @ %if.then
+; THUMB-ENABLE-NEXT:    push {r4, r5, r7, lr}
+; THUMB-ENABLE-NEXT:    add r7, sp, #8
 ; THUMB-ENABLE-NEXT:    sub.w r0, sp, #16
 ; THUMB-ENABLE-NEXT:    mov sp, r0
 ; THUMB-ENABLE-NEXT:    movs r1, #0
@@ -1539,9 +1538,7 @@ define void @infiniteloop() "frame-pointer"="all" {
 ; THUMB-ENABLE-NEXT:    str r1, [r0]
 ; THUMB-ENABLE-NEXT:    b LBB9_2
 ; THUMB-ENABLE-NEXT:  LBB9_3: @ %if.end
-; THUMB-ENABLE-NEXT:    sub.w r4, r7, #8
-; THUMB-ENABLE-NEXT:    mov sp, r4
-; THUMB-ENABLE-NEXT:    pop {r4, r5, r7, pc}
+; THUMB-ENABLE-NEXT:    bx lr
 ; THUMB-ENABLE-NEXT:  Lfunc_end9:
 ;
 ; THUMB-DISABLE-LABEL: infiniteloop:
@@ -1593,12 +1590,12 @@ define void @infiniteloop2() "frame-pointer"="all" {
 ; ARM-ENABLE-LABEL: infiniteloop2:
 ; ARM-ENABLE:       Lfunc_begin10:
 ; ARM-ENABLE-NEXT:  @ %bb.0: @ %entry
-; ARM-ENABLE-NEXT:    push {r4, r5, r7, lr}
-; ARM-ENABLE-NEXT:    add r7, sp, #8
 ; ARM-ENABLE-NEXT:    mov r0, #0
 ; ARM-ENABLE-NEXT:    cmp r0, #0
 ; ARM-ENABLE-NEXT:    bne LBB10_3
 ; ARM-ENABLE-NEXT:  @ %bb.1: @ %if.then
+; ARM-ENABLE-NEXT:    push {r4, r5, r7, lr}
+; ARM-ENABLE-NEXT:    add r7, sp, #8
 ; ARM-ENABLE-NEXT:    sub r1, sp, #16
 ; ARM-ENABLE-NEXT:    mov sp, r1
 ; ARM-ENABLE-NEXT:  LBB10_2: @ %for.body
@@ -1614,8 +1611,7 @@ define void @infiniteloop2() "frame-pointer"="all" {
 ; ARM-ENABLE-NEXT:    mov r0, #1
 ; ARM-ENABLE-NEXT:    b LBB10_2
 ; ARM-ENABLE-NEXT:  LBB10_3: @ %if.end
-; ARM-ENABLE-NEXT:    sub sp, r7, #8
-; ARM-ENABLE-NEXT:    pop {r4, r5, r7, pc}
+; ARM-ENABLE-NEXT:    bx lr
 ; ARM-ENABLE-NEXT:  Lfunc_end10:
 ;
 ; ARM-DISABLE-LABEL: infiniteloop2:
@@ -1649,11 +1645,11 @@ define void @infiniteloop2() "frame-pointer"="all" {
 ; THUMB-ENABLE-LABEL: infiniteloop2:
 ; THUMB-ENABLE:       Lfunc_begin10:
 ; THUMB-ENABLE-NEXT:  @ %bb.0: @ %entry
-; THUMB-ENABLE-NEXT:    push {r4, r5, r7, lr}
-; THUMB-ENABLE-NEXT:    add r7, sp, #8
 ; THUMB-ENABLE-NEXT:    movs r0, #0
 ; THUMB-ENABLE-NEXT:    cbnz r0, LBB10_3
 ; THUMB-ENABLE-NEXT:  @ %bb.1: @ %if.then
+; THUMB-ENABLE-NEXT:    push {r4, r5, r7, lr}
+; THUMB-ENABLE-NEXT:    add r7, sp, #8
 ; THUMB-ENABLE-NEXT:    sub.w r0, sp, #16
 ; THUMB-ENABLE-NEXT:    mov sp, r0
 ; THUMB-ENABLE-NEXT:    movs r1, #0
@@ -1670,9 +1666,7 @@ define void @infiniteloop2() "frame-pointer"="all" {
 ; THUMB-ENABLE-NEXT:    movs r1, #1
 ; THUMB-ENABLE-NEXT:    b LBB10_2
 ; THUMB-ENABLE-NEXT:  LBB10_3: @ %if.end
-; THUMB-ENABLE-NEXT:    sub.w r4, r7, #8
-; THUMB-ENABLE-NEXT:    mov sp, r4
-; THUMB-ENABLE-NEXT:    pop {r4, r5, r7, pc}
+; THUMB-ENABLE-NEXT:    bx lr
 ; THUMB-ENABLE-NEXT:  Lfunc_end10:
 ;
 ; THUMB-DISABLE-LABEL: infiniteloop2:

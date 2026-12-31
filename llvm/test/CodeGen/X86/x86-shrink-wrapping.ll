@@ -645,34 +645,34 @@ define void @useLEA(ptr readonly %x) {
 ; ENABLE-NEXT:    cmpw $66, (%rdi)
 ; ENABLE-NEXT:    jne LBB8_9
 ; ENABLE-NEXT:  ## %bb.2: ## %lor.lhs.false
-; ENABLE-NEXT:    pushq %rax
-; ENABLE-NEXT:    .cfi_def_cfa_offset 16
 ; ENABLE-NEXT:    movq 8(%rdi), %rdi
 ; ENABLE-NEXT:    movzwl (%rdi), %eax
 ; ENABLE-NEXT:    leal -54(%rax), %ecx
 ; ENABLE-NEXT:    cmpl $14, %ecx
 ; ENABLE-NEXT:    ja LBB8_3
-; ENABLE-NEXT:  ## %bb.7: ## %lor.lhs.false
+; ENABLE-NEXT:  ## %bb.8: ## %lor.lhs.false
 ; ENABLE-NEXT:    movl $24599, %edx ## imm = 0x6017
 ; ENABLE-NEXT:    btl %ecx, %edx
 ; ENABLE-NEXT:    jae LBB8_3
-; ENABLE-NEXT:  LBB8_8:
-; ENABLE-NEXT:    addq $8, %rsp
 ; ENABLE-NEXT:  LBB8_9: ## %cleanup
 ; ENABLE-NEXT:    retq
 ; ENABLE-NEXT:  LBB8_3: ## %lor.lhs.false
 ; ENABLE-NEXT:    cmpl $134, %eax
-; ENABLE-NEXT:    je LBB8_8
+; ENABLE-NEXT:    je LBB8_9
 ; ENABLE-NEXT:  ## %bb.4: ## %lor.lhs.false
 ; ENABLE-NEXT:    cmpl $140, %eax
-; ENABLE-NEXT:    je LBB8_8
+; ENABLE-NEXT:    je LBB8_9
 ; ENABLE-NEXT:  ## %bb.5: ## %if.end.55
+; ENABLE-NEXT:    pushq %rax
+; ENABLE-NEXT:    .cfi_def_cfa_offset 16
 ; ENABLE-NEXT:    callq _find_temp_slot_from_address
 ; ENABLE-NEXT:    testq %rax, %rax
-; ENABLE-NEXT:    je LBB8_8
+; ENABLE-NEXT:    je LBB8_7
 ; ENABLE-NEXT:  ## %bb.6: ## %if.then.60
 ; ENABLE-NEXT:    movb $1, 57(%rax)
-; ENABLE-NEXT:    jmp LBB8_8
+; ENABLE-NEXT:  LBB8_7:
+; ENABLE-NEXT:    addq $8, %rsp
+; ENABLE-NEXT:    retq
 ;
 ; DISABLE-LABEL: useLEA:
 ; DISABLE:       ## %bb.0: ## %entry
@@ -806,6 +806,9 @@ attributes #0 = { noreturn nounwind }
 define void @infiniteloop() {
 ; ENABLE-LABEL: infiniteloop:
 ; ENABLE:       ## %bb.0: ## %entry
+; ENABLE-NEXT:    testb %al, %al
+; ENABLE-NEXT:    jne LBB10_3
+; ENABLE-NEXT:  ## %bb.1: ## %if.then
 ; ENABLE-NEXT:    pushq %rbp
 ; ENABLE-NEXT:    .cfi_def_cfa_offset 16
 ; ENABLE-NEXT:    .cfi_offset %rbp, -16
@@ -814,9 +817,6 @@ define void @infiniteloop() {
 ; ENABLE-NEXT:    pushq %rbx
 ; ENABLE-NEXT:    pushq %rax
 ; ENABLE-NEXT:    .cfi_offset %rbx, -24
-; ENABLE-NEXT:    testb %al, %al
-; ENABLE-NEXT:    jne LBB10_3
-; ENABLE-NEXT:  ## %bb.1: ## %if.then
 ; ENABLE-NEXT:    movq %rsp, %rax
 ; ENABLE-NEXT:    addq $-16, %rax
 ; ENABLE-NEXT:    movq %rax, %rsp
@@ -831,9 +831,6 @@ define void @infiniteloop() {
 ; ENABLE-NEXT:    movl %ecx, (%rax)
 ; ENABLE-NEXT:    jmp LBB10_2
 ; ENABLE-NEXT:  LBB10_3: ## %if.end
-; ENABLE-NEXT:    leaq -8(%rbp), %rsp
-; ENABLE-NEXT:    popq %rbx
-; ENABLE-NEXT:    popq %rbp
 ; ENABLE-NEXT:    retq
 ;
 ; DISABLE-LABEL: infiniteloop:
@@ -889,6 +886,9 @@ if.end:
 define void @infiniteloop2() {
 ; ENABLE-LABEL: infiniteloop2:
 ; ENABLE:       ## %bb.0: ## %entry
+; ENABLE-NEXT:    testb %al, %al
+; ENABLE-NEXT:    jne LBB11_5
+; ENABLE-NEXT:  ## %bb.1: ## %if.then
 ; ENABLE-NEXT:    pushq %rbp
 ; ENABLE-NEXT:    .cfi_def_cfa_offset 16
 ; ENABLE-NEXT:    .cfi_offset %rbp, -16
@@ -897,9 +897,6 @@ define void @infiniteloop2() {
 ; ENABLE-NEXT:    pushq %rbx
 ; ENABLE-NEXT:    pushq %rax
 ; ENABLE-NEXT:    .cfi_offset %rbx, -24
-; ENABLE-NEXT:    testb %al, %al
-; ENABLE-NEXT:    jne LBB11_5
-; ENABLE-NEXT:  ## %bb.1: ## %if.then
 ; ENABLE-NEXT:    movq %rsp, %rax
 ; ENABLE-NEXT:    addq $-16, %rax
 ; ENABLE-NEXT:    movq %rax, %rsp
@@ -929,9 +926,6 @@ define void @infiniteloop2() {
 ; ENABLE-NEXT:    ## InlineAsm End
 ; ENABLE-NEXT:    jmp LBB11_2
 ; ENABLE-NEXT:  LBB11_5: ## %if.end
-; ENABLE-NEXT:    leaq -8(%rbp), %rsp
-; ENABLE-NEXT:    popq %rbx
-; ENABLE-NEXT:    popq %rbp
 ; ENABLE-NEXT:    retq
 ;
 ; DISABLE-LABEL: infiniteloop2:
@@ -1476,14 +1470,14 @@ attributes #4 = { "frame-pointer"="all" }
 define void @infiniteLoopNoSuccessor() #5 {
 ; ENABLE-LABEL: infiniteLoopNoSuccessor:
 ; ENABLE:       ## %bb.0:
-; ENABLE-NEXT:    pushq %rbp
-; ENABLE-NEXT:    movq %rsp, %rbp
 ; ENABLE-NEXT:    movq _x@GOTPCREL(%rip), %rax
 ; ENABLE-NEXT:    cmpl $0, (%rax)
 ; ENABLE-NEXT:    je LBB17_2
 ; ENABLE-NEXT:  ## %bb.1:
 ; ENABLE-NEXT:    movl $0, (%rax)
 ; ENABLE-NEXT:  LBB17_2:
+; ENABLE-NEXT:    pushq %rbp
+; ENABLE-NEXT:    movq %rsp, %rbp
 ; ENABLE-NEXT:    xorl %eax, %eax
 ; ENABLE-NEXT:    callq _somethingElse
 ; ENABLE-NEXT:    movq _y@GOTPCREL(%rip), %rax
