@@ -1371,7 +1371,7 @@ public:
   /// contention.
   ///
   /// Returns the DS latency multiplier as a percentage. If LDS contention was
-  /// detected by AMDGPUPerfHintAnalysis and using coexec scheduler, returns
+  /// detected by AMDGPUPerfHintAnalysis, returns
   /// amdgpu-lds-contention-multiplier (default 300 = 3x). Otherwise returns
   /// 100 (no scaling).
   static unsigned getDSLatencyMultiplier(const MachineFunction &MF);

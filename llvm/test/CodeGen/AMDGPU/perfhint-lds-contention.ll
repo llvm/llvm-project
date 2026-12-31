@@ -8,7 +8,7 @@
 ; High LDS ratio: 2 LDS loads, 1 matrix op -> 2*2=4 >= 1, contention=true
 ; CHECK-LABEL: define void @high_lds_ratio(
 ; CHECK-SAME: #[[HIGH_ATTR:[0-9]+]]
-define void @high_lds_ratio(ptr addrspace(3) %lds, float %a, float %b, <32 x float> %c, ptr addrspace(1) %out) #2 {
+define void @high_lds_ratio(ptr addrspace(3) %lds, float %a, float %b, <32 x float> %c, ptr addrspace(1) %out) "amdgpu-sched-strategy"="coexec" {
 entry:
   br label %loop
 
@@ -34,7 +34,7 @@ exit:
 ; Low LDS ratio: 1 LDS load, 4 matrix ops -> 1*2=2 < 4, contention=false
 ; CHECK-LABEL: define void @low_lds_ratio(
 ; CHECK-SAME: #[[LOW_ATTR:[0-9]+]]
-define void @low_lds_ratio(ptr addrspace(3) %lds, float %a, float %b, <32 x float> %c, ptr addrspace(1) %out) #2 {
+define void @low_lds_ratio(ptr addrspace(3) %lds, float %a, float %b, <32 x float> %c, ptr addrspace(1) %out) "amdgpu-sched-strategy"="coexec" {
 entry:
   br label %loop
 
@@ -59,7 +59,7 @@ exit:
 ; Boundary case: 1 LDS load, 2 matrix ops -> 1*2=2 >= 2, contention=true
 ; CHECK-LABEL: define void @boundary_lds_ratio(
 ; CHECK-SAME: #[[BOUNDARY_ATTR:[0-9]+]]
-define void @boundary_lds_ratio(ptr addrspace(3) %lds, float %a, float %b, <32 x float> %c, ptr addrspace(1) %out) #2 {
+define void @boundary_lds_ratio(ptr addrspace(3) %lds, float %a, float %b, <32 x float> %c, ptr addrspace(1) %out) "amdgpu-sched-strategy"="coexec" {
 entry:
   br label %loop
 
@@ -82,7 +82,7 @@ exit:
 ; User-specified amdgpu-lds-contention="false" should not be overridden by heuristic
 ; CHECK-LABEL: define void @user_override_false(
 ; CHECK-SAME: #[[USER_FALSE_ATTR:[0-9]+]]
-define void @user_override_false(ptr addrspace(3) %lds, float %a, float %b, <32 x float> %c, ptr addrspace(1) %out) #3 {
+define void @user_override_false(ptr addrspace(3) %lds, float %a, float %b, <32 x float> %c, ptr addrspace(1) %out) "amdgpu-lds-contention"="false" "amdgpu-sched-strategy"="coexec" {
 entry:
   br label %loop
 
@@ -110,7 +110,7 @@ exit:
 ; The function should get memory-bound but NOT lds-contention.
 ; CHECK-LABEL: define void @separate_loops_no_contention(
 ; CHECK-SAME: #[[SEPARATE_LOOPS_ATTR:[0-9]+]]
-define void @separate_loops_no_contention(ptr addrspace(3) %lds, float %a, float %b, <32 x float> %c, ptr addrspace(1) %out) #4 {
+define void @separate_loops_no_contention(ptr addrspace(3) %lds, float %a, float %b, <32 x float> %c, ptr addrspace(1) %out) nounwind "amdgpu-sched-strategy"="coexec" {
 entry:
   br label %matrix_loop
 
@@ -141,12 +141,6 @@ exit:
   ret void
 }
 
-attributes #0 = { "amdgpu-lds-contention"="false" }
-attributes #1 = { nounwind }
-attributes #2 = { "amdgpu-sched-strategy"="coexec" }
-attributes #3 = { "amdgpu-lds-contention"="false" "amdgpu-sched-strategy"="coexec" }
-attributes #4 = { nounwind "amdgpu-sched-strategy"="coexec" }
-
 ; High ratio and boundary case should have lds-contention=true (same attribute group)
 ; CHECK-DAG: attributes #[[HIGH_ATTR]]{{.*}}"amdgpu-lds-contention"="true"
 ; Low ratio should have memory-bound but NOT lds-contention
@@ -155,5 +149,3 @@ attributes #4 = { nounwind "amdgpu-sched-strategy"="coexec" }
 ; CHECK-DAG: attributes #[[USER_FALSE_ATTR]] = { "amdgpu-lds-contention"="false" "amdgpu-memory-bound"="true" "amdgpu-sched-strategy"="coexec" }
 ; Separate loops (matrix-only + LDS-only) should have memory-bound but NOT lds-contention
 ; CHECK-DAG: attributes #[[SEPARATE_LOOPS_ATTR]] = { nounwind "amdgpu-memory-bound"="true" "amdgpu-sched-strategy"="coexec" }
-
-declare <32 x float> @llvm.amdgcn.mfma.f32.32x32x1f32(float, float, <32 x float>, i32 immarg, i32 immarg, i32 immarg)

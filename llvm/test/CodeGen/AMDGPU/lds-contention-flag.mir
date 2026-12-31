@@ -1,7 +1,7 @@
 # REQUIRES: asserts
-# RUN: llc -mtriple=amdgcn -mcpu=gfx1250 -run-pass=machine-scheduler -amdgpu-sched-strategy=coexec -debug-only=machine-scheduler -amdgpu-lds-contention-multiplier=100 %s -filetype=null 2>&1 | FileCheck -check-prefix=FAST %s
-# RUN: llc -mtriple=amdgcn -mcpu=gfx1250 -run-pass=machine-scheduler -amdgpu-sched-strategy=coexec -debug-only=machine-scheduler -amdgpu-lds-contention-multiplier=300 %s -filetype=null 2>&1 | FileCheck -check-prefix=CONTENTION %s
-# RUN: llc -mtriple=amdgcn -mcpu=gfx1250 -run-pass=machine-scheduler -amdgpu-sched-strategy=coexec -debug-only=machine-scheduler -amdgpu-lds-contention-multiplier=500 %s -filetype=null 2>&1 | FileCheck -check-prefix=CONTENTION_OVERRIDE %s
+# RUN: llc -mtriple=amdgpu12.50 -run-pass=machine-scheduler -amdgpu-sched-strategy=coexec -debug-only=machine-scheduler -amdgpu-lds-contention-multiplier=100 %s -filetype=null 2>&1 | FileCheck -check-prefix=FAST %s
+# RUN: llc -mtriple=amdgpu12.50 -run-pass=machine-scheduler -amdgpu-sched-strategy=coexec -debug-only=machine-scheduler -amdgpu-lds-contention-multiplier=300 %s -filetype=null 2>&1 | FileCheck -check-prefix=CONTENTION %s
+# RUN: llc -mtriple=amdgpu12.50 -run-pass=machine-scheduler -amdgpu-sched-strategy=coexec -debug-only=machine-scheduler -amdgpu-lds-contention-multiplier=500 %s -filetype=null 2>&1 | FileCheck -check-prefix=CONTENTION_OVERRIDE %s
 
 # Test that the -amdgpu-lds-contention-multiplier command line flag affects DS cycle
 # accounting in the coexec scheduler.
