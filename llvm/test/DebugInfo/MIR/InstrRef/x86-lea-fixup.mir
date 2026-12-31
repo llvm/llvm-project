@@ -118,3 +118,20 @@ body:             |
     RET64 $eax
 
 ...
+---
+# COREI7-LABEL: name: test_split_disp_first
+name:            test_split_disp_first
+debugInstrRef: true
+# COREI7:      debugValueSubstitutions:
+# COREI7-NEXT: - { srcinst: 1, srcop: 0, dstinst: 2, dstop: 0, subreg: 0 }
+body:             |
+  bb.0:
+    liveins: $rax, $rcx
+
+    $rax = LEA64r $rax, 1, $rcx, -94, $noreg, debug-instr-number 1
+    ; COREI7:      ADD64ri32
+    ; COREI7-NOT:  debug-instr-number
+    ; COREI7-NEXT: ADD64rr {{.*}} debug-instr-number 2
+    RET64 implicit $rax
+
+...

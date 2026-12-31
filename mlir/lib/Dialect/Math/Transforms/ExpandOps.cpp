@@ -18,13 +18,12 @@
 #include "mlir/IR/Matchers.h"
 #include "mlir/IR/TypeUtilities.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
+#include "llvm/Support/MathExtras.h"
 
 using namespace mlir;
 
-namespace mlir::math {
 #define GEN_PASS_DEF_MATHEXPANDOPSPASS
 #include "mlir/Dialect/Math/Transforms/Passes.h.inc"
-} // namespace mlir::math
 
 /// Returns true if the type is an unranked shaped type (e.g., tensor<*xf32>).
 /// Unranked types can't be expanded because tensor.splat requires ranked types.
@@ -644,7 +643,7 @@ static LogicalResult convertCtlzOp(math::CountLeadingZerosOp op,
 
   Value x = operand;
   Value count = createIntConst(loc, operandTy, 0, rewriter, operand);
-  for (int32_t bw = bitwidth; bw > 1; bw = bw / 2) {
+  for (int32_t bw = bitwidth; bw > 1; bw = llvm::divideCeil(bw, 2)) {
     auto half = bw / 2;
     auto bits = createIntConst(loc, operandTy, half, rewriter, operand);
     auto mask =

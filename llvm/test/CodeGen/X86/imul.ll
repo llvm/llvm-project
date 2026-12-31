@@ -5,7 +5,7 @@
 ; At least one of the test cases in here crashed when linearizing the DAG.
 ; RUN: llc < %s -mtriple=x86_64-pc-linux-gnu -pre-RA-sched=linearize | FileCheck %s --check-prefix=X64
 
-define i32 @mul4_32(i32 %A) {
+define i32 @mul4_32(i32 %A) nounwind {
 ; X64-LABEL: mul4_32:
 ; X64:       # %bb.0:
 ; X64-NEXT:    # kill: def $edi killed $edi def $rdi
@@ -21,7 +21,7 @@ define i32 @mul4_32(i32 %A) {
     ret i32 %mul
 }
 
-define i64 @mul4_64(i64 %A) {
+define i64 @mul4_64(i64 %A) nounwind {
 ; X64-LABEL: mul4_64:
 ; X64:       # %bb.0:
 ; X64-NEXT:    leaq (,%rdi,4), %rax
@@ -38,7 +38,7 @@ define i64 @mul4_64(i64 %A) {
     ret i64 %mul
 }
 
-define i32 @mul4096_32(i32 %A) {
+define i32 @mul4096_32(i32 %A) nounwind {
 ; X64-LABEL: mul4096_32:
 ; X64:       # %bb.0:
 ; X64-NEXT:    movl %edi, %eax
@@ -54,7 +54,7 @@ define i32 @mul4096_32(i32 %A) {
     ret i32 %mul
 }
 
-define i64 @mul4096_64(i64 %A) {
+define i64 @mul4096_64(i64 %A) nounwind {
 ; X64-LABEL: mul4096_64:
 ; X64:       # %bb.0:
 ; X64-NEXT:    movq %rdi, %rax
@@ -72,7 +72,7 @@ define i64 @mul4096_64(i64 %A) {
     ret i64 %mul
 }
 
-define i32 @mulmin4096_32(i32 %A) {
+define i32 @mulmin4096_32(i32 %A) nounwind {
 ; X64-LABEL: mulmin4096_32:
 ; X64:       # %bb.0:
 ; X64-NEXT:    movl %edi, %eax
@@ -90,7 +90,7 @@ define i32 @mulmin4096_32(i32 %A) {
     ret i32 %mul
 }
 
-define i64 @mulmin4096_64(i64 %A) {
+define i64 @mulmin4096_64(i64 %A) nounwind {
 ; X64-LABEL: mulmin4096_64:
 ; X64:       # %bb.0:
 ; X64-NEXT:    movq %rdi, %rax
@@ -112,7 +112,7 @@ define i64 @mulmin4096_64(i64 %A) {
     ret i64 %mul
 }
 
-define i32 @mul3_32(i32 %A) {
+define i32 @mul3_32(i32 %A) nounwind {
 ; X64-LABEL: mul3_32:
 ; X64:       # %bb.0:
 ; X64-NEXT:    # kill: def $edi killed $edi def $rdi
@@ -129,7 +129,7 @@ define i32 @mul3_32(i32 %A) {
     ret i32 %mul
 }
 
-define i64 @mul3_64(i64 %A) {
+define i64 @mul3_64(i64 %A) nounwind {
 ; X64-LABEL: mul3_64:
 ; X64:       # %bb.0:
 ; X64-NEXT:    leaq (%rdi,%rdi,2), %rax
@@ -147,7 +147,7 @@ define i64 @mul3_64(i64 %A) {
     ret i64 %mul
 }
 
-define i32 @mul40_32(i32 %A) {
+define i32 @mul40_32(i32 %A) nounwind {
 ; X64-LABEL: mul40_32:
 ; X64:       # %bb.0:
 ; X64-NEXT:    # kill: def $edi killed $edi def $rdi
@@ -165,7 +165,7 @@ define i32 @mul40_32(i32 %A) {
     ret i32 %mul
 }
 
-define i64 @mul40_64(i64 %A) {
+define i64 @mul40_64(i64 %A) nounwind {
 ; X64-LABEL: mul40_64:
 ; X64:       # %bb.0:
 ; X64-NEXT:    shlq $3, %rdi
@@ -214,7 +214,7 @@ define i32 @mul40_32_minsize(i32 %A) minsize {
     ret i32 %mul
 }
 
-define i32 @mul33_32(i32 %A) {
+define i32 @mul33_32(i32 %A) nounwind {
 ; X64-LABEL: mul33_32:
 ; X64:       # %bb.0:
 ; X64-NEXT:    movl %edi, %eax
@@ -233,7 +233,7 @@ define i32 @mul33_32(i32 %A) {
     ret i32 %mul
 }
 
-define i32 @mul31_32(i32 %A) {
+define i32 @mul31_32(i32 %A) nounwind {
 ; X64-LABEL: mul31_32:
 ; X64:       # %bb.0:
 ; X64-NEXT:    movl %edi, %eax
@@ -252,7 +252,7 @@ define i32 @mul31_32(i32 %A) {
     ret i32 %mul
 }
 
-define i32 @mul0_32(i32 %A) {
+define i32 @mul0_32(i32 %A) nounwind {
 ; X64-LABEL: mul0_32:
 ; X64:       # %bb.0:
 ; X64-NEXT:    xorl %eax, %eax
@@ -266,7 +266,7 @@ define i32 @mul0_32(i32 %A) {
     ret i32 %mul
 }
 
-define i32 @mul4294967295_32(i32 %A) {
+define i32 @mul4294967295_32(i32 %A) nounwind {
 ; X64-LABEL: mul4294967295_32:
 ; X64:       # %bb.0:
 ; X64-NEXT:    movl %edi, %eax
@@ -282,7 +282,7 @@ define i32 @mul4294967295_32(i32 %A) {
     ret i32 %mul
 }
 
-define i64 @mul18446744073709551615_64(i64 %A) {
+define i64 @mul18446744073709551615_64(i64 %A) nounwind {
 ; X64-LABEL: mul18446744073709551615_64:
 ; X64:       # %bb.0:
 ; X64-NEXT:    movq %rdi, %rax
@@ -300,7 +300,7 @@ define i64 @mul18446744073709551615_64(i64 %A) {
     ret i64 %mul
 }
 
-define i32 @test(i32 %a) {
+define i32 @test(i32 %a) nounwind {
 ; X64-LABEL: test:
 ; X64:       # %bb.0: # %entry
 ; X64-NEXT:    movl %edi, %eax
@@ -320,7 +320,7 @@ entry:
 	ret i32 %tmp3
 }
 
-define i32 @test1(i32 %a) {
+define i32 @test1(i32 %a) nounwind {
 ; X64-LABEL: test1:
 ; X64:       # %bb.0: # %entry
 ; X64-NEXT:    movl %edi, %eax
@@ -342,7 +342,7 @@ entry:
 }
 
 
-define i32 @test2(i32 %a) {
+define i32 @test2(i32 %a) nounwind {
 ; X64-LABEL: test2:
 ; X64:       # %bb.0: # %entry
 ; X64-NEXT:    movl %edi, %eax
@@ -362,7 +362,7 @@ entry:
 	ret i32 %tmp3
 }
 
-define i32 @test3(i32 %a) {
+define i32 @test3(i32 %a) nounwind {
 ; X64-LABEL: test3:
 ; X64:       # %bb.0: # %entry
 ; X64-NEXT:    movl %edi, %eax
@@ -384,7 +384,7 @@ entry:
 	ret i32 %tmp3
 }
 
-define i64 @test4(i64 %a) {
+define i64 @test4(i64 %a) nounwind {
 ; X64-LABEL: test4:
 ; X64:       # %bb.0: # %entry
 ; X64-NEXT:    movq %rdi, %rax
@@ -407,7 +407,7 @@ entry:
 	ret i64 %tmp3
 }
 
-define i64 @test5(i64 %a) {
+define i64 @test5(i64 %a) nounwind {
 ; X64-LABEL: test5:
 ; X64:       # %bb.0: # %entry
 ; X64-NEXT:    movq %rdi, %rax
@@ -419,8 +419,6 @@ define i64 @test5(i64 %a) {
 ; X86-LABEL: test5:
 ; X86:       # %bb.0: # %entry
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 8
-; X86-NEXT:    .cfi_offset %esi, -8
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %esi
 ; X86-NEXT:    movl %esi, %eax
@@ -432,7 +430,6 @@ define i64 @test5(i64 %a) {
 ; X86-NEXT:    subl %ecx, %edx
 ; X86-NEXT:    addl %esi, %edx
 ; X86-NEXT:    popl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 4
 ; X86-NEXT:    retl
 entry:
 	%tmp3 = mul i64 %a, -31
@@ -440,7 +437,7 @@ entry:
 }
 
 
-define i64 @test6(i64 %a) {
+define i64 @test6(i64 %a) nounwind {
 ; X64-LABEL: test6:
 ; X64:       # %bb.0: # %entry
 ; X64-NEXT:    movq %rdi, %rax
@@ -463,7 +460,7 @@ entry:
 	ret i64 %tmp3
 }
 
-define i64 @test7(i64 %a) {
+define i64 @test7(i64 %a) nounwind {
 ; X64-LABEL: test7:
 ; X64:       # %bb.0: # %entry
 ; X64-NEXT:    movq %rdi, %rax
@@ -475,8 +472,6 @@ define i64 @test7(i64 %a) {
 ; X86-LABEL: test7:
 ; X86:       # %bb.0: # %entry
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 8
-; X86-NEXT:    .cfi_offset %esi, -8
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl %eax, %esi
@@ -488,14 +483,13 @@ define i64 @test7(i64 %a) {
 ; X86-NEXT:    subl %ecx, %edx
 ; X86-NEXT:    subl %esi, %edx
 ; X86-NEXT:    popl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 4
 ; X86-NEXT:    retl
 entry:
 	%tmp3 = mul i64 %a, -33
 	ret i64 %tmp3
 }
 
-define i64 @testOverflow(i64 %a) {
+define i64 @testOverflow(i64 %a) nounwind {
 ; X64-LABEL: testOverflow:
 ; X64:       # %bb.0: # %entry
 ; X64-NEXT:    movq %rdi, %rax
@@ -506,8 +500,6 @@ define i64 @testOverflow(i64 %a) {
 ; X86-LABEL: testOverflow:
 ; X86:       # %bb.0: # %entry
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 8
-; X86-NEXT:    .cfi_offset %esi, -8
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl $-1, %edx
 ; X86-NEXT:    movl %ecx, %eax
@@ -518,14 +510,13 @@ define i64 @testOverflow(i64 %a) {
 ; X86-NEXT:    addl %esi, %edx
 ; X86-NEXT:    subl {{[0-9]+}}(%esp), %edx
 ; X86-NEXT:    popl %esi
-; X86-NEXT:    .cfi_def_cfa_offset 4
 ; X86-NEXT:    retl
 entry:
 	%tmp3 = mul i64 %a, 9223372036854775807
 	ret i64 %tmp3
 }
 
-define i64 @testNegOverflow(i64 %a) {
+define i64 @testNegOverflow(i64 %a) nounwind {
 ; X64-LABEL: testNegOverflow:
 ; X64:       # %bb.0: # %entry
 ; X64-NEXT:    movq %rdi, %rax

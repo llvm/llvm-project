@@ -50,7 +50,6 @@ class Type;
 class raw_ostream;
 enum FPClassTest : unsigned;
 struct DenormalFPEnv;
-struct DenormalMode;
 
 enum class AllocFnKind : uint64_t {
   Unknown = 0,
@@ -129,8 +128,6 @@ public:
 #define GET_ATTR_ENUM
     #include "llvm/IR/Attributes.inc"
     EndAttrKinds, ///< Sentinel value useful for loops
-    EmptyKey,     ///< Use as Empty key for DenseMap of AttrKind
-    TombstoneKey, ///< Use as Tombstone key for DenseMap of AttrKind
   };
 
   static const unsigned NumEnumAttrKinds = LastEnumAttr - FirstEnumAttr + 1;
@@ -426,17 +423,21 @@ public:
   }
 };
 
-/// The enum function attributes available in an AttributeListImpl, so that
-/// AttributeList can query them inline.
+/// Summary function attribute data stored in an AttributeListImpl, so that
+/// AttributeList can query it inline.
 class AttributeListImplBase {
 protected:
   AttributeBitSet AvailableFunctionAttrs;
+  MemoryEffects FunctionMemoryEffects = MemoryEffects::unknown();
 
 public:
   /// Return true if the function has an enum attribute of the given kind.
   bool hasFnAttribute(Attribute::AttrKind Kind) const {
     return AvailableFunctionAttrs.hasAttribute(Kind);
   }
+
+  /// Return the memory effects of the function attributes.
+  MemoryEffects getMemoryEffects() const { return FunctionMemoryEffects; }
 };
 
 //===----------------------------------------------------------------------===//
@@ -1117,7 +1118,9 @@ public:
   LLVM_ABI AllocFnKind getAllocKind() const;
 
   /// Returns memory effects of the function.
-  LLVM_ABI MemoryEffects getMemoryEffects() const;
+  MemoryEffects getMemoryEffects() const {
+    return pImpl ? pImpl->getMemoryEffects() : MemoryEffects::unknown();
+  }
 
   /// Return the attributes at the index as a string.
   LLVM_ABI std::string getAsString(unsigned Index,

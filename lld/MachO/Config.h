@@ -71,6 +71,7 @@ enum class ICFLevel {
   none,
   safe,
   safe_thunks,
+  relaxed_thunks,
   all,
 };
 
@@ -141,6 +142,7 @@ struct Configuration {
   bool emitChainedFixups = false;
   bool noFixupChainsIgnored = false;
   uint16_t chainedFixupsPointerFormat = 0;
+  bool bindAtLoad = false;
   bool emitRelativeMethodLists = false;
   bool thinLTOEmitImportsFiles;
   bool thinLTOEmitIndexFiles;
@@ -156,6 +158,7 @@ struct Configuration {
   bool ignoreOptimizationHints = false;
   bool forceExactCpuSubtypeMatch = false;
   uint32_t headerPad;
+  uint64_t segmentAlignment = 0;
   uint32_t dylibCompatibilityVersion = 0;
   uint32_t dylibCurrentVersion = 0;
   uint32_t timeTraceGranularity = 500;

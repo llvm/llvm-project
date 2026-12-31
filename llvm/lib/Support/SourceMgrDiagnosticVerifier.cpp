@@ -39,8 +39,8 @@ SourceMgrDiagnosticVerifier::getDiagKindStr(SourceMgr::DiagKind kind) {
 bool SourceMgrDiagnosticVerifier::ExpectedDiag::emitError(
     raw_ostream &os, SourceMgr &mgr, const Twine &msg) const {
   if (fileLoc.isValid()) {
-    SMRange range(fileLoc, SMLoc::getFromPointer(fileLoc.getPointer() +
-                                                 substring.size()));
+    // Highlight the whole directive, up to and including the closing '}}'.
+    SMRange range(fileLoc, SMLoc::getFromPointer(substring.end() + 2));
     printMessage(os, mgr, fileLoc, msg, range);
   } else {
     printMessage(os, mgr, fileLoc, msg);
@@ -49,11 +49,9 @@ bool SourceMgrDiagnosticVerifier::ExpectedDiag::emitError(
 }
 
 bool SourceMgrDiagnosticVerifier::ExpectedDiag::match(StringRef str) const {
-  // If this isn't a regex diagnostic, we simply check if the string was
-  // contained.
   if (substringRegex)
     return substringRegex->match(str);
-  return str.contains(substring);
+  return matchFullMessage ? str == substring : str.contains(substring);
 }
 
 bool SourceMgrDiagnosticVerifier::ExpectedDiag::computeRegex(raw_ostream &os,
@@ -85,7 +83,7 @@ bool SourceMgrDiagnosticVerifier::ExpectedDiag::computeRegex(raw_ostream &os,
     regexOS << '(' << regexBlock << ')';
     strToProcess = strToProcess.drop_front(regexEndIt + 2);
   }
-  substringRegex = Regex(regexStr);
+  substringRegex = Regex(matchFullMessage ? "^(" + regexStr + ")$" : regexStr);
   return true;
 }
 
@@ -106,8 +104,9 @@ static Regex buildExpectedRegex(ArrayRef<StringRef> prefixes) {
 }
 
 SourceMgrDiagnosticVerifier::SourceMgrDiagnosticVerifier(
-    ArrayRef<StringRef> prefixes)
-    : expected(buildExpectedRegex(prefixes)) {}
+    ArrayRef<StringRef> prefixes, bool matchFullMessage)
+    : expected(buildExpectedRegex(prefixes)),
+      matchFullMessage(matchFullMessage) {}
 
 MutableArrayRef<SourceMgrDiagnosticVerifier::ExpectedDiag>
 SourceMgrDiagnosticVerifier::computeExpectedDiags(raw_ostream &os,
@@ -116,7 +115,10 @@ SourceMgrDiagnosticVerifier::computeExpectedDiags(raw_ostream &os,
   // If the buffer is invalid, return an empty list.
   if (!buf)
     return {};
-  auto &expectedDiags = expectedDiagsPerFile[buf->getBufferIdentifier()];
+  auto [It, Inserted] = expectedDiagsPerBuffer.try_emplace(buf);
+  if (!Inserted)
+    return It->second;
+  auto &expectedDiags = It->second;
 
   // The number of the last line that did not correlate to a designator.
   unsigned lastNonDesignatorLine = 0;
@@ -155,6 +157,7 @@ SourceMgrDiagnosticVerifier::computeExpectedDiags(raw_ostream &os,
       kind = SourceMgr::DK_Note;
     }
     ExpectedDiag record(kind, lineNo + 1, expectedStart, matches[11]);
+    record.matchFullMessage = matchFullMessage;
 
     // Check to see if this is a regex match, i.e. it includes the `-re`.
     if (!matches[4].empty() && !record.computeRegex(os, mgr)) {
@@ -181,13 +184,36 @@ SourceMgrDiagnosticVerifier::computeExpectedDiags(raw_ostream &os,
     if (!offsetMatch.empty()) {
       // Get the integer value without the @ and +/- prefix.
       if (offsetMatch[0] == '+' || offsetMatch[0] == '-') {
-        int offset;
-        offsetMatch.drop_front().getAsInteger(0, offset);
+        // Parse as decimal so that e.g. '@+08' is not treated as octal.
+        unsigned offset;
+        if (offsetMatch.drop_front().getAsInteger(10, offset)) {
+          record.emitError(os, mgr,
+                           "invalid line offset '" + offsetMatch + "'");
+          ok = false;
+          continue;
+        }
 
-        if (offsetMatch.front() == '+')
+        if (offsetMatch.front() == '+') {
+          if (offset > e - record.lineNo) {
+            record.emitError(os, mgr,
+                             "line offset '" + offsetMatch +
+                                 "' is past the end of the file");
+            ok = false;
+            continue;
+          }
           record.lineNo += offset;
-        else
+        } else {
+          // Line 0 is allowed since MLIR uses it for the implicit top-level
+          // module.
+          if (offset > record.lineNo) {
+            record.emitError(os, mgr,
+                             "line offset '" + offsetMatch +
+                                 "' is before the start of the file");
+            ok = false;
+            continue;
+          }
           record.lineNo -= offset;
+        }
       } else if (offsetMatch.consume_front("unknown")) {
         if (record.colNo != 0) {
           record.emitError(os, mgr, "cannot specify a column with '@unknown'");
@@ -218,14 +244,6 @@ SourceMgrDiagnosticVerifier::computeExpectedDiags(raw_ostream &os,
   return expectedDiags;
 }
 
-std::optional<MutableArrayRef<SourceMgrDiagnosticVerifier::ExpectedDiag>>
-SourceMgrDiagnosticVerifier::getExpectedDiags(StringRef bufName) {
-  auto expectedDiags = expectedDiagsPerFile.find(bufName);
-  if (expectedDiags != expectedDiagsPerFile.end())
-    return MutableArrayRef<ExpectedDiag>(expectedDiags->second);
-  return std::nullopt;
-}
-
 SourceMgrDiagnosticVerifier::MatchResult SourceMgrDiagnosticVerifier::process(
     raw_ostream &os, SourceMgr &mgr, SourceMgr::DiagKind kind, bool hasLoc,
     const MemoryBuffer *buf, unsigned lineNo, unsigned colNo, StringRef message,
@@ -234,13 +252,12 @@ SourceMgrDiagnosticVerifier::MatchResult SourceMgrDiagnosticVerifier::process(
   if (hasLoc) {
     // If the buffer couldn't be resolved, `diags` stays empty: a diagnostic
     // with a location in an unknown file can never match anything.
-    if (buf) {
-      if (auto maybeDiags = getExpectedDiags(buf->getBufferIdentifier()))
-        diags = *maybeDiags;
-      else
-        diags = computeExpectedDiags(os, mgr, buf);
-    }
+    diags = computeExpectedDiags(os, mgr, buf);
   } else {
+    // A locationless diagnostic can match an '@unknown' directive written in
+    // any buffer, so scan all buffers to populate expectedUnknownLocDiags.
+    for (unsigned i = 0, e = mgr.getNumBuffers(); i != e; ++i)
+      (void)computeExpectedDiags(os, mgr, mgr.getMemoryBuffer(i + 1));
     diags = expectedUnknownLocDiags;
   }
 
@@ -298,12 +315,18 @@ bool SourceMgrDiagnosticVerifier::verify(raw_ostream &os, SourceMgr &mgr) {
                          " times)");
     ok = false;
   };
-  for (auto &expectedDiagsPair : expectedDiagsPerFile)
-    for (auto &diag : expectedDiagsPair.second)
+  // Check all buffers in registration order, including ones that were added
+  // after the verifier was created and had no diagnostics (e.g. included
+  // files). Clear the lists rather than the map so that calling verify()
+  // again does not rescan the buffers and report their directives again.
+  for (unsigned i = 0, e = mgr.getNumBuffers(); i != e; ++i) {
+    const MemoryBuffer *buf = mgr.getMemoryBuffer(i + 1);
+    for (auto &diag : computeExpectedDiags(os, mgr, buf))
       checkExpectedDiags(diag);
+    expectedDiagsPerBuffer[buf].clear();
+  }
   for (auto &diag : expectedUnknownLocDiags)
     checkExpectedDiags(diag);
-  expectedDiagsPerFile.clear();
   expectedUnknownLocDiags.clear();
   return ok;
 }

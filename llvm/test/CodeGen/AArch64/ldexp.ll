@@ -152,20 +152,20 @@ define <2 x float> @test_ldexp_v2f32_v2i32(<2 x float> %Val, <2 x i32> %Exp) {
 ; WINDOWS-NEXT:    // kill: def $d0 killed $d0 def $q0
 ; WINDOWS-NEXT:    mov s2, v0.s[1]
 ; WINDOWS-NEXT:    // kill: def $d1 killed $d1 def $q1
-; WINDOWS-NEXT:    stp q1, q0, [sp] // 32-byte Folded Spill
+; WINDOWS-NEXT:    stp q0, q1, [sp] // 32-byte Folded Spill
 ; WINDOWS-NEXT:    mov w0, v1.s[1]
 ; WINDOWS-NEXT:    fcvt d0, s2
 ; WINDOWS-NEXT:    bl ldexp
-; WINDOWS-NEXT:    ldr q1, [sp, #16] // 16-byte Reload
+; WINDOWS-NEXT:    ldr q1, [sp] // 16-byte Reload
 ; WINDOWS-NEXT:    fcvt s0, d0
 ; WINDOWS-NEXT:    fcvt d1, s1
-; WINDOWS-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; WINDOWS-NEXT:    ldr q0, [sp] // 16-byte Reload
+; WINDOWS-NEXT:    str q0, [sp] // 16-byte Spill
+; WINDOWS-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
 ; WINDOWS-NEXT:    fmov w0, s0
 ; WINDOWS-NEXT:    fmov d0, d1
 ; WINDOWS-NEXT:    bl ldexp
 ; WINDOWS-NEXT:    fcvt s0, d0
-; WINDOWS-NEXT:    ldr q1, [sp, #16] // 16-byte Reload
+; WINDOWS-NEXT:    ldr q1, [sp] // 16-byte Reload
 ; WINDOWS-NEXT:    mov v0.s[1], v1.s[0]
 ; WINDOWS-NEXT:    // kill: def $d0 killed $d0 killed $q0
 ; WINDOWS-NEXT:    .seh_startepilogue

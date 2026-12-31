@@ -99,3 +99,62 @@ define <4 x float>@test_const_3_maskz(<4 x float> %v0, <4 x float> %v1, <4 x flo
   %res = call <4 x float> @llvm.x86.avx512.maskz.vfmadd.ss(<4 x float> %v0,<4 x float> %v1, <4 x float> %v2,  i8 3, i32 4)
   ret < 4 x float> %res
 }
+
+; The square root is taken of %b and the upper elements come from %a.
+define <4 x float> @mask_sqrt_ss(<4 x float> %w, <4 x float> %a, <4 x float> %b, i8 %mask) {
+; CHECK-LABEL: mask_sqrt_ss:
+; CHECK:       ## %bb.0:
+; CHECK-NEXT:    kmovw %edi, %k1
+; CHECK-NEXT:    vsqrtss %xmm2, %xmm1, %xmm0 {%k1}
+; CHECK-NEXT:    retq
+  %b0 = extractelement <4 x float> %b, i64 0
+  %sqrt = call float @llvm.sqrt.f32(float %b0)
+  %w0 = extractelement <4 x float> %w, i64 0
+  %m = trunc i8 %mask to i1
+  %sel = select i1 %m, float %sqrt, float %w0
+  %res = insertelement <4 x float> %a, float %sel, i64 0
+  ret <4 x float> %res
+}
+
+define <4 x float> @maskz_sqrt_ss(<4 x float> %a, <4 x float> %b, i8 %mask) {
+; CHECK-LABEL: maskz_sqrt_ss:
+; CHECK:       ## %bb.0:
+; CHECK-NEXT:    kmovw %edi, %k1
+; CHECK-NEXT:    vsqrtss %xmm1, %xmm0, %xmm0 {%k1} {z}
+; CHECK-NEXT:    retq
+  %b0 = extractelement <4 x float> %b, i64 0
+  %sqrt = call float @llvm.sqrt.f32(float %b0)
+  %m = trunc i8 %mask to i1
+  %sel = select i1 %m, float %sqrt, float 0.0
+  %res = insertelement <4 x float> %a, float %sel, i64 0
+  ret <4 x float> %res
+}
+
+define <2 x double> @mask_sqrt_sd(<2 x double> %w, <2 x double> %a, <2 x double> %b, i8 %mask) {
+; CHECK-LABEL: mask_sqrt_sd:
+; CHECK:       ## %bb.0:
+; CHECK-NEXT:    kmovw %edi, %k1
+; CHECK-NEXT:    vsqrtsd %xmm2, %xmm1, %xmm0 {%k1}
+; CHECK-NEXT:    retq
+  %b0 = extractelement <2 x double> %b, i64 0
+  %sqrt = call double @llvm.sqrt.f64(double %b0)
+  %w0 = extractelement <2 x double> %w, i64 0
+  %m = trunc i8 %mask to i1
+  %sel = select i1 %m, double %sqrt, double %w0
+  %res = insertelement <2 x double> %a, double %sel, i64 0
+  ret <2 x double> %res
+}
+
+define <2 x double> @maskz_sqrt_sd(<2 x double> %a, <2 x double> %b, i8 %mask) {
+; CHECK-LABEL: maskz_sqrt_sd:
+; CHECK:       ## %bb.0:
+; CHECK-NEXT:    kmovw %edi, %k1
+; CHECK-NEXT:    vsqrtsd %xmm1, %xmm0, %xmm0 {%k1} {z}
+; CHECK-NEXT:    retq
+  %b0 = extractelement <2 x double> %b, i64 0
+  %sqrt = call double @llvm.sqrt.f64(double %b0)
+  %m = trunc i8 %mask to i1
+  %sel = select i1 %m, double %sqrt, double 0.0
+  %res = insertelement <2 x double> %a, double %sel, i64 0
+  ret <2 x double> %res
+}

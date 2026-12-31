@@ -12,6 +12,7 @@
 
 #include "mlir/Conversion/OpenACCToLLVM/ACCDataRuntime.h"
 #include "mlir/Conversion/OpenACCToLLVM/ACCToLLVMUtils.h"
+#include "mlir/IR/Matchers.h"
 
 #include "mlir/Dialect/LLVMIR/LLVMAggregateOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMArithOps.h"
@@ -226,8 +227,15 @@ static Value getElementSize(Operation *mapOp, OpenACCSupport &accSupport,
     return constantI64(loc, *size, rewriter);
 
   Type type = acc::getVarType(mapOp);
-  if (auto shaped = dyn_cast<ShapedType>(type))
+  if (auto shaped = dyn_cast<ShapedType>(type)) {
     type = shaped.getElementType();
+  } else if (auto pointerLike = dyn_cast_if_present<PointerLikeType>(
+                 acc::getVar(mapOp).getType())) {
+    // The bounds select elements of an array held by the variable, so the size
+    // of an element is the one of the array element, not of the whole array.
+    if (MemRefType memrefTy = pointerLike.getAsMemRefType(module))
+      type = memrefTy.getElementType();
+  }
   if (!type)
     return constantI64(loc, 0, rewriter);
   if (auto sizeAndAlignment =
@@ -246,7 +254,8 @@ static Value getBoundValue(Value value, Location loc,
 Value mlir::createACCDataDescriptor(Location loc, Value baseDescriptor,
                                     Type baseDescriptorType, uint32_t version,
                                     ValueRange bounds, Value elementSize,
-                                    ConversionPatternRewriter &rewriter) {
+                                    ConversionPatternRewriter &rewriter,
+                                    ArrayRef<int64_t> sourceShape) {
   MLIRContext *context = rewriter.getContext();
   Type i8Ty = rewriter.getI8Type();
   Type i32Ty = rewriter.getI32Type();
@@ -271,15 +280,31 @@ Value mlir::createACCDataDescriptor(Location loc, Value baseDescriptor,
   SmallVector<Value> extents;
   SmallVector<Value> strides;
   SmallVector<Value> starts;
-  for (Value boundValue : bounds) {
+  bool hasShape = sourceShape.size() == bounds.size();
+  for (auto [dim, boundValue] : llvm::enumerate(bounds)) {
     auto bound = cast<DataBoundsOp>(boundValue.getDefiningOp());
     lowerBounds.push_back(
         getBoundValue(bound.getLowerbound(), bound.getLoc(), rewriter));
-    upperBounds.push_back(
-        getBoundValue(bound.getUpperbound(), bound.getLoc(), rewriter));
-    Value sourceExtent =
-        bound.getSourceExtent() ? bound.getSourceExtent() : bound.getExtent();
-    extents.push_back(getBoundValue(sourceExtent, bound.getLoc(), rewriter));
+    Value upperBound =
+        getBoundValue(bound.getUpperbound(), bound.getLoc(), rewriter);
+    // A bound that states an extent does not state an upper bound, which is
+    // the last element of the section.
+    if (!bound.getUpperbound() && bound.getExtent()) {
+      Value one = constantI64(bound.getLoc(), 1, rewriter);
+      Value count = getBoundValue(bound.getExtent(), bound.getLoc(), rewriter);
+      Value last = LLVM::AddOp::create(rewriter, bound.getLoc(),
+                                       lowerBounds.back(), count);
+      upperBound = LLVM::SubOp::create(rewriter, bound.getLoc(), last, one);
+    }
+    upperBounds.push_back(upperBound);
+    int64_t shapeExtent = hasShape ? sourceShape[dim] : ShapedType::kDynamic;
+    if (!bound.getSourceExtent() && shapeExtent != ShapedType::kDynamic) {
+      extents.push_back(constantI64(bound.getLoc(), shapeExtent, rewriter));
+    } else {
+      Value sourceExtent =
+          bound.getSourceExtent() ? bound.getSourceExtent() : bound.getExtent();
+      extents.push_back(getBoundValue(sourceExtent, bound.getLoc(), rewriter));
+    }
     Value stride = getBoundValue(bound.getStride(), bound.getLoc(), rewriter);
     if (!bound.getStrideInBytes())
       stride =
@@ -415,8 +440,18 @@ Value mlir::createACCArgumentDescriptor(Operation *mapOp,
     auto version = static_cast<uint32_t>(
         getDataDescriptorKind(DataDescriptor::AccDataDescGeneric));
     Value descriptor = LLVM::ZeroOp::create(rewriter, loc, descriptorType);
+    // The bounds start with the innermost dimension and the shape of the array
+    // with the outermost one.
+    SmallVector<int64_t> sourceShape;
+    if (auto pointerLike = dyn_cast_if_present<PointerLikeType>(var.getType()))
+      if (MemRefType memrefTy =
+              pointerLike.getAsMemRefType(mapOp->getParentOfType<ModuleOp>()))
+        if (memrefTy.getRank() == static_cast<int64_t>(bounds.size()))
+          sourceShape.assign(memrefTy.getShape().rbegin(),
+                             memrefTy.getShape().rend());
     return createACCDataDescriptor(loc, descriptor, descriptorType, version,
-                                   bounds, elementSize(), rewriter);
+                                   bounds, elementSize(), rewriter,
+                                   sourceShape);
   }
   return LLVM::ZeroOp::create(rewriter, loc, ptrTy);
 }
@@ -432,7 +467,11 @@ LogicalResult mlir::emitACCDataRuntimeArgs(
     acc::OpenACCSupport &accSupport, const acc::ACCRuntimeCallConfig &config,
     ACCDataRuntimeArgs &runtimeArgs, const ACCDataCallOptions &options,
     SymbolTable *symbolTable) {
-  if (mappingOperands.size() != convertedOperands.size())
+  if (mappingOperands.size() != convertedOperands.size() ||
+      options.returnValueOperands.size() != options.returnValueBuffers.size() ||
+      options.operandsWithMapFlags.size() != options.operandMapFlags.size() ||
+      options.operandsWithRuntimeMapTypes.size() !=
+          options.operandRuntimeMapTypes.size())
     return failure();
 
   runtimeArgs.ident =
@@ -478,16 +517,25 @@ LogicalResult mlir::emitACCDataRuntimeArgs(
   constexpr unsigned noSlot = ~0u;
   runtimeArgs.returnAddressSlots.assign(options.returnAddressOperands.size(),
                                         noSlot);
+  SmallVector<unsigned> returnValueSlots(options.returnValueOperands.size(),
+                                         noSlot);
   SmallVector<ACCMappedObjectArgs> objects;
   for (auto [slot, object] : llvm::enumerate(mappedObjects)) {
     auto [operand, converted, firstField] = object;
     Operation *mapOp = operand.getDefiningOp();
     if (!isDataEntryOp(mapOp))
       return failure();
-    std::optional<MapFlags> mapFlags = computePackedMapFlags(mapOp);
-    if (!mapFlags)
-      return failure();
-    *mapFlags = config.postProcessMapFlags(mapOp, *mapFlags);
+    std::optional<MapFlags> mapFlags;
+    for (auto [withFlags, flags] :
+         llvm::zip_equal(options.operandsWithMapFlags, options.operandMapFlags))
+      if (withFlags == operand)
+        mapFlags = flags;
+    if (!mapFlags) {
+      mapFlags = computePackedMapFlags(mapOp);
+      if (!mapFlags)
+        return failure();
+      *mapFlags = config.postProcessMapFlags(mapOp, *mapFlags);
+    }
     LLVM_DEBUG(llvm::dbgs() << "mapping " << *mapOp << "\n  as "
                             << config.formatMapFlags(*mapFlags) << "\n");
 
@@ -521,6 +569,10 @@ LogicalResult mlir::emitACCDataRuntimeArgs(
         *mapFlags = *mapFlags | MapFlags::return_param;
         runtimeArgs.returnAddressSlots[index] = slot;
       }
+      for (auto [index, returned] :
+           llvm::enumerate(options.returnValueOperands))
+        if (returned == operand)
+          returnValueSlots[index] = slot;
     }
     int64_t mapType = config.getMapFlagsRuntimeValue(*mapFlags);
 
@@ -530,16 +582,33 @@ LogicalResult mlir::emitACCDataRuntimeArgs(
       return failure();
     args.size = *size;
     args.type = constantI64(mapLoc, mapType, rewriter);
+    for (auto [withMapType, runtimeMapType] :
+         llvm::zip_equal(options.operandsWithRuntimeMapTypes,
+                         options.operandRuntimeMapTypes))
+      if (withMapType == operand)
+        args.type =
+            LLVM::OrOp::create(rewriter, mapLoc, args.type, runtimeMapType);
     args.name = createACCMappedObjectName(
         mapLoc, operand, accSupport, globalSymbolRegion, symbolTable, rewriter);
     args.descriptor =
         createACCArgumentDescriptor(mapOp, converted, accSupport, rewriter);
     objects.push_back(args);
   }
-  if (llvm::is_contained(runtimeArgs.returnAddressSlots, noSlot))
+  if (llvm::is_contained(runtimeArgs.returnAddressSlots, noSlot) ||
+      llvm::is_contained(returnValueSlots, noSlot))
     return failure();
 
   createACCMappedObjectArrays(loc, objects, runtimeArgs, rewriter);
+  if (!returnValueSlots.empty()) {
+    Value null = LLVM::ZeroOp::create(
+        rewriter, loc, LLVM::LLVMPointerType::get(rewriter.getContext()));
+    SmallVector<Value> buffers(objects.size(), null);
+    for (auto [slot, buffer] :
+         llvm::zip_equal(returnValueSlots, options.returnValueBuffers))
+      buffers[slot] = buffer;
+    runtimeArgs.argValues =
+        createACCDataArray(loc, null.getType(), buffers, rewriter);
+  }
   return success();
 }
 
@@ -561,8 +630,18 @@ FailureOr<SmallVector<Value>> mlir::emitACCDataRuntimeCall(
         mappingOperands.front().getDefiningOp(),
         "unsupported OpenACC data-clause operand");
 
+  assert((!runtimeArgs.argValues ||
+          fn == RuntimeFunction::ACCRTL_tgt_acc_data_begin) &&
+         "only __tgt_acc_data_begin returns values");
   SmallVector<Value> arguments = runtimeArgs.getCallArgs();
   arguments.append(trailingArguments.begin(), trailingArguments.end());
+  if (fn == RuntimeFunction::ACCRTL_tgt_acc_data_begin) {
+    Value argValues = runtimeArgs.argValues;
+    if (!argValues)
+      argValues = LLVM::ZeroOp::create(
+          rewriter, loc, LLVM::LLVMPointerType::get(rewriter.getContext()));
+    arguments.push_back(argValues);
+  }
   if (failed(createRuntimeCall(loc, rewriter, globalSymbolRegion, symbolTable,
                                fn, config, arguments)))
     return failure();

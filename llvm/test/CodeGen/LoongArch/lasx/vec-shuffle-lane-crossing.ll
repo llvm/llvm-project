@@ -176,13 +176,13 @@ define void @three_input_lanes_v8i32(ptr %src, ptr %dst) {
 ; CHECK-NEXT:    vinsgr2vr.w $vr2, $a0, 2
 ; CHECK-NEXT:    xvpickve2gr.w $a0, $xr1, 5
 ; CHECK-NEXT:    vinsgr2vr.w $vr2, $a0, 3
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr0, 0
+; CHECK-NEXT:    movfr2gr.s $a0, $fa0
 ; CHECK-NEXT:    vinsgr2vr.w $vr3, $a0, 0
 ; CHECK-NEXT:    xvpickve2gr.w $a0, $xr0, 4
 ; CHECK-NEXT:    vinsgr2vr.w $vr3, $a0, 1
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr1, 0
+; CHECK-NEXT:    movfr2gr.s $a0, $fa1
 ; CHECK-NEXT:    vinsgr2vr.w $vr3, $a0, 2
-; CHECK-NEXT:    xvpickve2gr.w $a0, $xr0, 1
+; CHECK-NEXT:    movfrh2gr.s $a0, $fa0
 ; CHECK-NEXT:    vinsgr2vr.w $vr3, $a0, 3
 ; CHECK-NEXT:    xvpermi.q $xr3, $xr2, 2
 ; CHECK-NEXT:    xvst $xr3, $a1, 0

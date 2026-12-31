@@ -127,3 +127,11 @@ if [[ -n "${runtime_targets_needs_reconfig}" ]]; then
     |& tee ninja_runtimes_needs_reconfig2.log
   cp ${BUILD_DIR}/.ninja_log ninja_runtimes_needs_reconfig2.ninja_log
 fi
+
+start-group "Check Build Dependencies"
+
+# Run after building so Ninja has recorded the compiler dependencies.
+# Include check targets, whose dependencies may be excluded from all.
+ninja -C "${BUILD_DIR}" -t missingdeps all \
+  ${targets} ${runtime_targets} ${runtime_targets_needs_reconfig} \
+  |& tee ninja_missingdeps.log

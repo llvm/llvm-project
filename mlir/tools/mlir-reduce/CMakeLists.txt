@@ -7,6 +7,7 @@ endif()
 set(LIBS
   MLIRReduceLib
   MLIRRegisterAllDialects
+  MLIRRegisterAllExtensions
   MLIRRegisterAllPasses
   )
 

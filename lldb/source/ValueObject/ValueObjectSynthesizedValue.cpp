@@ -28,7 +28,7 @@ ValueObjectSynthesizedValue::ValueObjectSynthesizedValue(
     ExecutionContextScope *exe_scope, ValueObjectManager &manager,
     const lldb::ValueObjectSP &valobj_sp, lldb::ValueType type)
     : ValueObject(exe_scope, manager), m_valobj_sp(valobj_sp), m_type(type) {
-  SetName(valobj_sp->GetName());
+  SetName(valobj_sp->GetName().str());
 }
 
 ValueObjectSynthesizedValue::~ValueObjectSynthesizedValue() = default;

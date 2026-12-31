@@ -8,7 +8,7 @@
 .insn r  0x33,  0,  0, a0, a1 # expected-error:30 {{too few operands for instruction}}
 .insn i  0x13,  0,  a0, a1 # expected-error:27 {{too few operands for instruction}}
 
-.insn r  0x33,  0,  0, a0, 13 # expected-error:28 {{invalid operand for instruction}}
+.insn r  0x33,  0,  0, a0, 13 # expected-error:28 {{operand must be a register}}
 .insn i  0x13,  0, a0, a1, a2 # expected-error:28 {{operand must be a symbol with %lo/%pcrel_lo/%tprel_lo specifier or an integer in the range [-2048, 2047]}}
 
 .insn q  0x13,  0,  a0, a1, 13, 14 # expected-error:7 {{invalid instruction format}}

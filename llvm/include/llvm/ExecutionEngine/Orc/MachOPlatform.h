@@ -17,6 +17,7 @@
 #include "llvm/ExecutionEngine/Orc/Core.h"
 #include "llvm/ExecutionEngine/Orc/ExecutorProcessControl.h"
 #include "llvm/ExecutionEngine/Orc/ObjectLinkingLayer.h"
+#include "llvm/ExecutionEngine/Orc/Reexports.h"
 #include "llvm/ExecutionEngine/Orc/Shared/ExecutorAddress.h"
 #include "llvm/Support/Compiler.h"
 
@@ -303,13 +304,8 @@ private:
     DenseMap<JITDylib *, ObjCImageInfo> ObjCImageInfos;
   };
 
-  using GetJITDylibHeaderSendResultFn =
-      unique_function<void(Expected<ExecutorAddr>)>;
-  using GetJITDylibNameSendResultFn =
-      unique_function<void(Expected<StringRef>)>;
   using PushInitializersSendResultFn =
       unique_function<void(Expected<MachOJITDylibDepInfoMap>)>;
-  using SendSymbolAddressFn = unique_function<void(Expected<ExecutorAddr>)>;
   using PushSymbolsInSendResultFn = unique_function<void(Error)>;
 
   static bool supportedTarget(const Triple &TT);

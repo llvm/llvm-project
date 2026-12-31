@@ -35,7 +35,7 @@ namespace {
 struct BPOrdererMachO : lld::BPOrderer<BPOrdererMachO> {
   static uint64_t getSize(const Section &sec) { return sec.getSize(); }
   static bool isCodeSection(const Section &sec) {
-    return macho::isCodeSection(&sec);
+    return macho::isCodeSection(sec);
   }
   static std::string getSectionName(const Section &sec) {
     return (sec.getSegName() + sec.getName()).str();

@@ -20,6 +20,7 @@ add_llvm_component_library(LLVMCore
   Constants.cpp
   ConvergenceVerifier.cpp
   Core.cpp
+  CoroInstr.cpp
   CycleInfo.cpp
   DIBuilder.cpp
   DataLayout.cpp
@@ -70,6 +71,7 @@ add_llvm_component_library(LLVMCore
   PassManager.cpp
   PassRegistry.cpp
   PassTimingInfo.cpp
+  PISAIntrinsicUtils.cpp
   PrintPasses.cpp
   ProfDataUtils.cpp
   SafepointIRVerifier.cpp

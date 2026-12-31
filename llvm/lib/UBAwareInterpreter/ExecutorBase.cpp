@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "ExecutorBase.h"
+#include "llvm/UBAwareInterpreter/ExecutorBase.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringRef.h"
 
@@ -263,6 +263,35 @@ void ExecutorBase::executeMemSet(const AnyValue &Dest, const AnyValue &Val,
   fill(DstMO->getBytes().slice(DstOffset, Len), FillByte);
 }
 
+std::optional<std::string> ExecutorBase::readCString(const Pointer &Ptr) {
+  std::string Result;
+  const APInt &Address = Ptr.address();
+  uint64_t Offset = 0;
+
+  while (true) {
+    auto [MO, ValidOffset] = verifyMemAccess(
+        Ptr.getWithNewAddr(Address + Offset), 1, Align(1), /*IsStore=*/false);
+    if (!MO)
+      return std::nullopt;
+
+    Byte B = (*MO)[ValidOffset];
+    if (B.ConcreteMask != 0xFF) {
+      reportImmediateUB() << "Read uninitialized or poison memory while "
+                             "parsing C-string at offset "
+                          << Offset << ".";
+      return std::nullopt;
+    }
+
+    if (B.Value == 0)
+      break;
+
+    Result.push_back(static_cast<char>(B.Value));
+    ++Offset;
+  }
+
+  return Result;
+}
+
 void ExecutorBase::requestProgramExit(ProgramExitInfo::ProgramExitKind Kind,
                                       uint64_t ExitCode) {
   ExitInfo.emplace(Kind, ExitCode);
@@ -284,6 +313,8 @@ unsigned ExecutorBase::getIntSize() const {
 }
 
 void ExecutorBase::dumpStackTrace() const {
+  if (!CurrentFrame)
+    return;
   errs() << "Stacktrace:\n";
   const Frame *TheFrame = CurrentFrame;
   unsigned Index = 0;

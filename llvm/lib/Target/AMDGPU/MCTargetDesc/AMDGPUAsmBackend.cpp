@@ -29,7 +29,18 @@ namespace {
 
 class AMDGPUAsmBackend : public MCAsmBackend {
 public:
-  AMDGPUAsmBackend(const Target &T) : MCAsmBackend(llvm::endianness::little) {}
+  AMDGPUAsmBackend(const Target &T) : MCAsmBackend(llvm::endianness::little) {
+    constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
+#include "llvm/BinaryFormat/ELFRelocs/AMDGPU.def"
+#undef ELF_RELOC
+        {{"BFD_RELOC_NONE"}, ELF::R_AMDGPU_NONE},
+        {{"BFD_RELOC_32"}, ELF::R_AMDGPU_ABS32},
+        {{"BFD_RELOC_64"}, ELF::R_AMDGPU_ABS64},
+    };
+    static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
+    TargetRelocKinds = RelocKinds;
+  }
 
   void applyFixup(const MCFragment &, const MCFixup &, const MCValue &Target,
                   uint8_t *Data, uint64_t Value, bool IsResolved) override;
@@ -47,7 +58,6 @@ public:
   bool writeNopData(raw_ostream &OS, uint64_t Count,
                     const MCSubtargetInfo *STI) const override;
 
-  std::optional<MCFixupKind> getFixupKind(StringRef Name) const override;
   MCFixupKindInfo getFixupKindInfo(MCFixupKind Kind) const override;
 };
 
@@ -175,21 +185,6 @@ void AMDGPUAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
     Data[i] |= static_cast<uint8_t>((Value >> (i * 8)) & 0xff);
 }
 
-std::optional<MCFixupKind>
-AMDGPUAsmBackend::getFixupKind(StringRef Name) const {
-  auto Type = StringSwitch<unsigned>(Name)
-#define ELF_RELOC(Name, Value) .Case(#Name, Value)
-#include "llvm/BinaryFormat/ELFRelocs/AMDGPU.def"
-#undef ELF_RELOC
-                  .Case("BFD_RELOC_NONE", ELF::R_AMDGPU_NONE)
-                  .Case("BFD_RELOC_32", ELF::R_AMDGPU_ABS32)
-                  .Case("BFD_RELOC_64", ELF::R_AMDGPU_ABS64)
-                  .Default(~0u);
-  if (Type != ~0u)
-    return static_cast<MCFixupKind>(FirstLiteralRelocationKind + Type);
-  return std::nullopt;
-}
-
 MCFixupKindInfo AMDGPUAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
   const static MCFixupKindInfo Infos[AMDGPU::NumTargetFixupKinds] = {
       // name                   offset bits  flags
@@ -224,7 +219,6 @@ bool AMDGPUAsmBackend::writeNopData(raw_ostream &OS, uint64_t Count,
   // We are properly aligned, so write NOPs as requested.
   Count /= MinInstAlignment;
 
-  // FIXME: R600 support.
   // s_nop 0
   const uint32_t Encoded_S_NOP_0 = 0xbf800000;
 
@@ -242,14 +236,12 @@ bool AMDGPUAsmBackend::writeNopData(raw_ostream &OS, uint64_t Count,
 namespace {
 
 class ELFAMDGPUAsmBackend : public AMDGPUAsmBackend {
-  bool Is64Bit;
   bool HasRelocationAddend;
   uint8_t OSABI = ELF::ELFOSABI_NONE;
 
 public:
   ELFAMDGPUAsmBackend(const Target &T, const Triple &TT)
-      : AMDGPUAsmBackend(T), Is64Bit(TT.isAMDGCN()),
-        HasRelocationAddend(TT.getOS() == Triple::AMDHSA) {
+      : AMDGPUAsmBackend(T), HasRelocationAddend(TT.getOS() == Triple::AMDHSA) {
     switch (TT.getOS()) {
     case Triple::AMDHSA:
       OSABI = ELF::ELFOSABI_AMDGPU_HSA;
@@ -267,7 +259,7 @@ public:
 
   std::unique_ptr<MCObjectTargetWriter>
   createObjectTargetWriter() const override {
-    return createAMDGPUELFObjectWriter(Is64Bit, OSABI, HasRelocationAddend);
+    return createAMDGPUELFObjectWriter(OSABI, HasRelocationAddend);
   }
 };
 

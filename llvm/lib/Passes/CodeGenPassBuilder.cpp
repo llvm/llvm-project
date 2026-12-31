@@ -17,8 +17,12 @@
 #include "llvm/Analysis/CGSCCPassManager.h"
 #include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/Analysis/RuntimeLibcallInfo.h"
+#include "llvm/Analysis/StaticDataProfileInfo.h"
 #include "llvm/CodeGen/AsmPrinter.h"
 #include "llvm/CodeGen/AsmPrinterAnalysis.h"
+#include "llvm/CodeGen/BBSections.h"
+#include "llvm/CodeGen/BasicBlockPathCloning.h"
+#include "llvm/CodeGen/BasicBlockSectionsProfileReader.h"
 #include "llvm/CodeGen/BranchFoldingPass.h"
 #include "llvm/CodeGen/CFIFixup.h"
 #include "llvm/CodeGen/CodeGenPrepare.h"
@@ -40,20 +44,25 @@
 #include "llvm/CodeGen/IndirectBrExpand.h"
 #include "llvm/CodeGen/InitUndef.h"
 #include "llvm/CodeGen/InlineAsmPrepare.h"
+#include "llvm/CodeGen/InsertCodePrefetch.h"
 #include "llvm/CodeGen/InterleavedAccess.h"
 #include "llvm/CodeGen/InterleavedLoadCombine.h"
 #include "llvm/CodeGen/LiveDebugValuesPass.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/LocalStackSlotAllocation.h"
 #include "llvm/CodeGen/LowerEmuTLS.h"
+#include "llvm/CodeGen/MIRFSDiscriminator.h"
 #include "llvm/CodeGen/MIRPrinter.h"
+#include "llvm/CodeGen/MachineBlockHashInfo.h"
 #include "llvm/CodeGen/MachineBlockPlacement.h"
 #include "llvm/CodeGen/MachineCSE.h"
 #include "llvm/CodeGen/MachineCopyPropagation.h"
 #include "llvm/CodeGen/MachineFunctionAnalysis.h"
+#include "llvm/CodeGen/MachineFunctionPrinterPass.h"
 #include "llvm/CodeGen/MachineLICM.h"
 #include "llvm/CodeGen/MachineLateInstrsCleanup.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
+#include "llvm/CodeGen/MachineOutlinerPass.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/MachinePipeliner.h"
 #include "llvm/CodeGen/MachineScheduler.h"
@@ -71,6 +80,7 @@
 #include "llvm/CodeGen/RegAllocEvictionAdvisor.h"
 #include "llvm/CodeGen/RegAllocFast.h"
 #include "llvm/CodeGen/RegAllocGreedyPass.h"
+#include "llvm/CodeGen/RegAllocScoringPass.h"
 #include "llvm/CodeGen/RegUsageInfoCollector.h"
 #include "llvm/CodeGen/RegUsageInfoPropagate.h"
 #include "llvm/CodeGen/RegisterCoalescerPass.h"
@@ -88,8 +98,11 @@
 #include "llvm/CodeGen/SjLjEHPrepare.h"
 #include "llvm/CodeGen/StackColoring.h"
 #include "llvm/CodeGen/StackFrameLayoutAnalysisPass.h"
+#include "llvm/CodeGen/StackMapLivenessAnalysis.h"
 #include "llvm/CodeGen/StackProtector.h"
 #include "llvm/CodeGen/StackSlotColoring.h"
+#include "llvm/CodeGen/StaticDataAnnotator.h"
+#include "llvm/CodeGen/StaticDataSplitter.h"
 #include "llvm/CodeGen/TailDuplication.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/CodeGen/TwoAddressInstructionPass.h"
@@ -97,8 +110,11 @@
 #include "llvm/CodeGen/VirtRegMap.h"
 #include "llvm/CodeGen/WasmEHPrepare.h"
 #include "llvm/CodeGen/WinEHPrepare.h"
+#include "llvm/CodeGen/WindowsSecureHotPatching.h"
 #include "llvm/CodeGen/XRayInstrumentation.h"
+#include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/PassManager.h"
+#include "llvm/IR/ProfDataUtils.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/IRPrinter/IRPrintingPasses.h"
 #include "llvm/MC/MCAsmInfo.h"
@@ -120,6 +136,7 @@
 #include "llvm/Transforms/Scalar/ScalarizeMaskedMemIntrin.h"
 #include "llvm/Transforms/Utils/CanonicalizeFreezeInLoops.h"
 #include "llvm/Transforms/Utils/EntryExitInstrumenter.h"
+#include "llvm/Transforms/Utils/LowerGlobalDtors.h"
 #include "llvm/Transforms/Utils/LowerInvoke.h"
 #include "llvm/Transforms/Utils/ProfileVerify.h"
 #include <cassert>
@@ -128,12 +145,15 @@
 using namespace llvm;
 
 namespace llvm {
-extern cl::opt<bool> EnableProfcheckInPipeline;
-
 #define DUMMY_MACHINE_FUNCTION_ANALYSIS(NAME, CREATE_PASS)                     \
   AnalysisKey PASS_NAME::Key;
 #include "llvm/Passes/MachinePassRegistry.def"
 } // namespace llvm
+
+static bool isProfcheckInPipeline(const TargetMachine &TM) {
+  const cl::LibraryOptionsContext *C = TM.Options.MCOptions.LibraryOptions;
+  return C && getProfcheckInPipeline(*C);
+}
 
 CodeGenPassBuilder::CodeGenPassBuilder(TargetMachine &TM,
                                        const CGPassBuilderOption &Opts,
@@ -150,9 +170,14 @@ CodeGenPassBuilder::CodeGenPassBuilder(TargetMachine &TM,
     // If not explicitly specified, use target default.
     TM.Options.EnableIPRA |= TM.useIPRA();
   }
+  if (TM.Options.EnableIPRA)
+    Opt.RequiresCodeGenSCCOrder = true;
 
   if (Opt.EnableGlobalISelAbort)
     TM.Options.GlobalISelAbort = *Opt.EnableGlobalISelAbort;
+
+  if (Opt.FunctionSplitting)
+    TM.Options.FunctionSplitting = *Opt.FunctionSplitting;
 
   if (Opt.EnableRegAllocFastTied != cl::boolOrDefault::BOU_UNSET)
     TM.setEnableTiedFastRegAlloc(Opt.EnableRegAllocFastTied ==
@@ -238,6 +263,23 @@ void CodeGenPassBuilder::flushFPMsToMPM(PassManagerWrapper &PMW,
   PMW.FPM = FunctionPassManager();
 }
 
+Error CodeGenPassBuilder::registerAsmPrinter(ModuleAnalysisManager &MAM,
+                                             raw_pwrite_stream &Out,
+                                             raw_pwrite_stream *DwoOut,
+                                             CodeGenFileType FileType,
+                                             MCContext &Ctx) {
+  Expected<std::unique_ptr<MCStreamer>> MCStreamerOrErr =
+      TM.createMCStreamer(Out, DwoOut, FileType, Ctx);
+  if (!MCStreamerOrErr)
+    return MCStreamerOrErr.takeError();
+  std::unique_ptr<AsmPrinter> Printer(
+      TM.getTarget().createAsmPrinter(TM, std::move(*MCStreamerOrErr)));
+  if (!Printer)
+    return createStringError("failed to create AsmPrinter");
+  MAM.registerPass([&] { return AsmPrinterAnalysis(std::move(Printer)); });
+  return Error::success();
+}
+
 Error CodeGenPassBuilder::buildPipeline(
     ModulePassManager &MPM, ModuleAnalysisManager &MAM, raw_pwrite_stream &Out,
     raw_pwrite_stream *DwoOut, CodeGenFileType FileType, MCContext &Ctx) {
@@ -247,10 +289,19 @@ Error CodeGenPassBuilder::buildPipeline(
   setStartStopPasses(*StartStopInfo);
 
   CompletesPipeline = StartStopInfo->StopPass.empty();
-  bool PrintAsm = CompletesPipeline;
-  bool PrintMIR = !PrintAsm && FileType != CodeGenFileType::Null;
 
   PassManagerWrapper PMW(MPM);
+  if (auto Err = buildPipelineImpl(PMW, MAM, Out, DwoOut, FileType, Ctx))
+    return Err;
+
+  return verifyStartStop(*StartStopInfo);
+}
+
+Error CodeGenPassBuilder::buildPipelineImpl(
+    PassManagerWrapper &PMW, ModuleAnalysisManager &MAM, raw_pwrite_stream &Out,
+    raw_pwrite_stream *DwoOut, CodeGenFileType FileType, MCContext &Ctx) {
+  bool PrintAsm = CompletesPipeline;
+  bool PrintMIR = !PrintAsm && FileType != CodeGenFileType::Null;
 
   addModulePass(RequireAnalysisPass<MachineModuleAnalysis, Module>(), PMW,
                 /*Force=*/true);
@@ -263,19 +314,19 @@ Error CodeGenPassBuilder::buildPipeline(
   addModulePass(RequireAnalysisPass<LibcallLoweringModuleAnalysis, Module>(),
                 PMW,
                 /*Force=*/true);
+  if (Opt.SplitStaticData || TM.Options.EnableStaticDataPartitioning)
+    addModulePass(RequireAnalysisPass<StaticDataProfileInfoAnalysis, Module>(),
+                  PMW, /*Force=*/true);
+  if (TM.getBBSectionsType() == llvm::BasicBlockSection::List)
+    addModulePass(
+        RequireAnalysisPass<BasicBlockSectionsProfileReaderAnalysis, Module>(),
+        PMW, /*Force=*/true);
   addISelPasses(PMW);
   flushFPMsToMPM(PMW);
 
   if (PrintAsm) {
-    Expected<std::unique_ptr<MCStreamer>> MCStreamerOrErr =
-        TM.createMCStreamer(Out, DwoOut, FileType, Ctx);
-    if (!MCStreamerOrErr)
-      return MCStreamerOrErr.takeError();
-    std::unique_ptr<AsmPrinter> Printer(
-        TM.getTarget().createAsmPrinter(TM, std::move(*MCStreamerOrErr)));
-    if (!Printer)
-      return createStringError("failed to create AsmPrinter");
-    MAM.registerPass([&] { return AsmPrinterAnalysis(std::move(Printer)); });
+    if (auto Err = registerAsmPrinter(MAM, Out, DwoOut, FileType, Ctx))
+      return Err;
     addAsmPrinterBegin(PMW);
   }
 
@@ -300,7 +351,7 @@ Error CodeGenPassBuilder::buildPipeline(
   else if (PrintMIR)
     addModulePass(PrintMIRPass(Out), PMW, /*Force=*/true);
 
-  return verifyStartStop(*StartStopInfo);
+  return Error::success();
 }
 
 void CodeGenPassBuilder::setStartStopPasses(
@@ -362,10 +413,13 @@ Error CodeGenPassBuilder::verifyStartStop(
 }
 
 void CodeGenPassBuilder::addISelPasses(PassManagerWrapper &PMW) {
-  if (EnableProfcheckInPipeline) {
+  if (isProfcheckInPipeline(TM)) {
     addFunctionPass(ProfileInjectorPass(), PMW);
     flushFPMsToMPM(PMW);
   }
+
+  if (TM.getTargetTriple().isOSWindows())
+    addModulePass(WindowsSecureHotPatchingPass(), PMW);
 
   addGlobalMergePass(PMW);
   if (TM.useEmulatedTLS())
@@ -398,13 +452,14 @@ void CodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   if (getOptLevel() != CodeGenOptLevel::None && !Opt.DisableLSR) {
     // These passes do not use MSSA.
     LoopPassManager LPM;
-    LPM.addPass(CanonicalizeFreezeInLoopsPass());
-    LPM.addPass(LoopStrengthReducePass());
+    addLoopPass(CanonicalizeFreezeInLoopsPass(), LPM);
+    addLoopPass(LoopStrengthReducePass(), LPM);
     if (Opt.EnableLoopTermFold)
-      LPM.addPass(LoopTermFoldPass());
-    addFunctionPass(createFunctionToLoopPassAdaptor(std::move(LPM),
-                                                    /*UseMemorySSA=*/false),
-                    PMW);
+      addLoopPass(LoopTermFoldPass(), LPM);
+    if (!LPM.isEmpty())
+      addFunctionPass(createFunctionToLoopPassAdaptor(std::move(LPM),
+                                                      /*UseMemorySSA=*/false),
+                      PMW, /*Force=*/true);
   }
 
   // Run GC lowering passes for builtin collectors
@@ -415,6 +470,14 @@ void CodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   if (runBeforeAdding(ShadowStackGCLoweringPass::name())) {
     flushFPMsToMPM(PMW);
     addModulePass(ShadowStackGCLoweringPass(), PMW);
+  }
+
+  // For MachO, lower @llvm.global_dtors into @llvm.global_ctors with
+  // __cxa_atexit() calls to avoid emitting the deprecated __mod_term_func.
+  if (TM.getTargetTriple().isOSBinFormatMachO() &&
+      !Opt.DisableAtExitBasedGlobalDtorLowering) {
+    flushFPMsToMPM(PMW);
+    addModulePass(LowerGlobalDtorsPass(), PMW);
   }
 
   // Make sure that no unreachable blocks are instruction selected.
@@ -516,8 +579,10 @@ void CodeGenPassBuilder::addCodeGenPrepare(PassManagerWrapper &PMW) {
 void CodeGenPassBuilder::addISelPrepare(PassManagerWrapper &PMW) {
   addPreISel(PMW);
 
-  if (Opt.RequiresCodeGenSCCOrder && !AddInCGSCCOrder)
+  if (Opt.RequiresCodeGenSCCOrder && !AddInCGSCCOrder) {
+    flushFPMsToMPM(PMW);
     requireCGSCCOrder(PMW);
+  }
 
   addFunctionPass(InlineAsmPreparePass(), PMW);
   // Add both the safe stack and the stack protection passes: each of them will
@@ -530,7 +595,7 @@ void CodeGenPassBuilder::addISelPrepare(PassManagerWrapper &PMW) {
                         dbgs(), "\n\n*** Final LLVM Code input to ISel ***\n"),
                     PMW);
 
-  if (EnableProfcheckInPipeline) {
+  if (isProfcheckInPipeline(TM)) {
     flushFPMsToMPM(PMW);
     addModulePass(ProfileVerifierPass(), PMW);
   }
@@ -611,9 +676,10 @@ Error CodeGenPassBuilder::addCoreISelPasses(PassManagerWrapper &PMW) {
   // FinalizeISel.
   addMachineFunctionPass(FinalizeISelPass(), PMW);
 
-  // // Print the instruction selected machine code...
-  // printAndVerify("After Instruction Selection");
-
+  // Print the instruction selected machine code...
+  if (Opt.PrintAfterISel)
+    addMachineFunctionPass(
+        MachineFunctionPrinterPass(dbgs(), "After Instruction Selection"), PMW);
   return Error::success();
 }
 
@@ -658,6 +724,13 @@ Error CodeGenPassBuilder::addMachinePasses(PassManagerWrapper &PMW) {
   // Run pre-ra passes.
   addPreRegAlloc(PMW);
 
+  // Add a FSDiscriminator pass right before RA, so that we could get
+  // more precise SampleFDO profile for RA.
+  if (EnableFSDiscriminator) {
+    addMachineFunctionPass(
+        MIRAddFSDiscriminatorsPass(sampleprof::FSDiscriminatorPass::Pass1),
+        PMW);
+  }
   // Run register allocation and passes that are tightly coupled with it,
   // including phi elimination and scheduling.
   if (auto Err = Opt.OptimizeRegAlloc == cl::boolOrDefault::BOU_TRUE
@@ -748,6 +821,40 @@ Error CodeGenPassBuilder::addMachinePasses(PassManagerWrapper &PMW) {
 
   if (Opt.EnableGCEmptyBlocks)
     addMachineFunctionPass(GCEmptyBasicBlocksPass(), PMW);
+
+  if (EnableFSDiscriminator) {
+    addMachineFunctionPass(
+        MIRAddFSDiscriminatorsPass(sampleprof::FSDiscriminatorPass::PassLast),
+        PMW);
+  }
+
+  if (Opt.SplitStaticData || TM.Options.EnableStaticDataPartitioning) {
+    // The static data splitter pass is a machine function pass, and
+    // static data annotator pass is a module-wide pass. See the file comment
+    // in StaticDataAnnotator.cpp for the motivation.
+    addMachineFunctionPass(StaticDataSplitterPass(), PMW);
+    flushFPMsToMPM(PMW);
+    addModulePass(StaticDataAnnoatorPass(), PMW);
+  }
+
+  const bool SplitFunctionsWithPGO =
+      TM.Options.FunctionSplitting == FunctionSplittingMode::All;
+  const bool RunBBSections =
+      TM.getBBSectionsType() != llvm::BasicBlockSection::None ||
+      SplitFunctionsWithPGO;
+  if ((RunBBSections || TM.Options.BBAddrMap) && shouldEmitBBHash())
+    addMachineFunctionPass(
+        RequireAnalysisPass<MachineBlockHashInfoAnalysis, MachineFunction>(),
+        PMW);
+  if (RunBBSections) {
+    if (TM.getBBSectionsType() == llvm::BasicBlockSection::List) {
+      if (!Opt.BasicBlockSectionMatchInfer || Opt.PropellerMatchBBID)
+        addMachineFunctionPass(BasicBlockPathCloningPass(), PMW);
+      if (!Opt.BasicBlockSectionMatchInfer)
+        addMachineFunctionPass(InsertCodePrefetchPass(), PMW);
+    }
+    addMachineFunctionPass(BBSectionsPass(SplitFunctionsWithPGO), PMW);
+  }
 
   addPostBBSections(PMW);
 
@@ -867,6 +974,9 @@ Error CodeGenPassBuilder::addRegAssignAndRewriteOptimized(
   // Finally rewrite virtual registers.
   addMachineFunctionPass(VirtRegRewriterPass(), PMW);
 
+  // Regalloc scoring for ML-driven eviction - noop except when learning a new
+  // eviction policy.
+  addMachineFunctionPass(RegAllocScoringPass(), PMW);
   return Error::success();
 }
 
@@ -972,6 +1082,11 @@ void CodeGenPassBuilder::addMachineLateOptimization(PassManagerWrapper &PMW) {
 
 /// Add standard basic block placement passes.
 void CodeGenPassBuilder::addBlockPlacement(PassManagerWrapper &PMW) {
+  if (EnableFSDiscriminator) {
+    addMachineFunctionPass(
+        MIRAddFSDiscriminatorsPass(sampleprof::FSDiscriminatorPass::Pass2),
+        PMW);
+  }
   addMachineFunctionPass(MachineBlockPlacementPass(Opt.EnableTailMerge), PMW);
   // Run a separate pass to collect block placement statistics.
   if (Opt.EnableBlockPlacementStats)
