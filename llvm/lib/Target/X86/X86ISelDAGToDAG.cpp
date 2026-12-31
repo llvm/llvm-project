@@ -1121,6 +1121,27 @@ void X86DAGToDAGISel::PreprocessISelDAG() {
     }
 
     switch (N->getOpcode()) {
+    case ISD::FREEZE: {
+      // Selection turns a freeze into a copy, and no combines run after this,
+      // so a freeze of a scalar load that has no other use doesn't change the
+      // value. Drop it if the freeze has a single user, so that the load can
+      // still be folded into that user.
+      SDValue Src = N->getOperand(0);
+      auto *Ld = dyn_cast<LoadSDNode>(Src);
+      if (!Ld || !Ld->isSimple() || !Src.hasOneUse() || !N->hasOneUse() ||
+          N->getValueType(0).isVector())
+        break;
+      // Known bits from a range or from a memory type that isn't byte-sized
+      // (e.g. a zextload from i1) only hold if the loaded value is well
+      // defined, so selection must not use them for the frozen value.
+      if (Ld->getRanges() || !Ld->getMemoryVT().isByteSized())
+        break;
+      --I;
+      CurDAG->ReplaceAllUsesOfValueWith(SDValue(N, 0), Src);
+      ++I;
+      MadeChange = true;
+      continue;
+    }
     case X86ISD::VBROADCAST: {
       MVT VT = N->getSimpleValueType(0);
       // Emulate v32i16/v64i8 broadcast without BWI.

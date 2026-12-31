@@ -1744,14 +1744,14 @@ define <2 x i64> @merge_2i64_i64_21_freeze(ptr %ptr) nounwind {
 ; X86-SSE1-NEXT:    pushl %esi
 ; X86-SSE1-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-SSE1-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-SSE1-NEXT:    movl 20(%ecx), %edx
-; X86-SSE1-NEXT:    movl 16(%ecx), %esi
+; X86-SSE1-NEXT:    movl 16(%ecx), %edx
+; X86-SSE1-NEXT:    movl 20(%ecx), %esi
 ; X86-SSE1-NEXT:    movl 8(%ecx), %edi
 ; X86-SSE1-NEXT:    movl 12(%ecx), %ecx
 ; X86-SSE1-NEXT:    movl %ecx, 12(%eax)
 ; X86-SSE1-NEXT:    movl %edi, 8(%eax)
-; X86-SSE1-NEXT:    movl %edx, 4(%eax)
-; X86-SSE1-NEXT:    movl %esi, (%eax)
+; X86-SSE1-NEXT:    movl %esi, 4(%eax)
+; X86-SSE1-NEXT:    movl %edx, (%eax)
 ; X86-SSE1-NEXT:    popl %esi
 ; X86-SSE1-NEXT:    popl %edi
 ; X86-SSE1-NEXT:    retl $4
