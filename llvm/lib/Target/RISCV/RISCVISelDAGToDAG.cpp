@@ -4147,8 +4147,8 @@ bool RISCVDAGToDAGISel::SelectAddrRegReg(SDValue Addr, SDValue &Base,
 }
 
 // Return true if every use of N is the amount operand of a shift or rotate that
-// has not been selected yet. This should cover the nodes whose isel patterns use
-// selectShiftMask.
+// has not been selected yet. This should cover the nodes whose isel patterns
+// use selectShiftMask.
 static bool allUsesAreShiftAmounts(const SDNode *N) {
   return all_of(N->uses(), [](const SDUse &Use) {
     switch (Use.getUser()->getOpcode()) {
