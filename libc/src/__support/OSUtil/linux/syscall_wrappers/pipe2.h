@@ -18,8 +18,7 @@
 #include "src/__support/common.h"
 #include "src/__support/error_or.h"
 #include "src/__support/macros/config.h"
-#include "src/__support/macros/sanitizer.h" // LIBC_MSAN_UNPOISON
-#include <sys/syscall.h>                    // For syscall numbers
+#include <sys/syscall.h> // For syscall numbers
 
 namespace LIBC_NAMESPACE_DECL {
 namespace linux_syscalls {
@@ -29,9 +28,6 @@ LIBC_INLINE ErrorOr<int> pipe2(int pipefd[2], int flags) {
   ErrorOr<int> result = syscall_checked<int>(SYS_pipe2, pipefd, flags);
   LIBC_SANITIZER_SYSCALL_POST(pipe2, syscall_result_to_long(result), pipefd,
                               flags);
-  if (result.has_value()) {
-    LIBC_MSAN_UNPOISON(pipefd, sizeof(int) * 2);
-  }
   return result;
 }
 

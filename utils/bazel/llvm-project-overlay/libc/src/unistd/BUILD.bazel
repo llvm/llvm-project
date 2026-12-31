@@ -424,7 +424,6 @@ libc_function(
         "//libc/src/__support:libc_errno",
         "//libc/src/__support/OSUtil/linux/syscall_wrappers:pipe",
         "//libc/src/__support/macros:config",
-        "//libc/src/__support/macros:sanitizer",
         "//libc/src/errno",
     ],
 )
@@ -462,7 +461,6 @@ libc_function(
         "//libc/src/__support:libc_errno",
         "//libc/src/__support/OSUtil/linux/syscall_wrappers:pread",
         "//libc/src/__support/macros:config",
-        "//libc/src/__support/macros:sanitizer",
         "//libc/src/errno",
     ],
 )
@@ -500,7 +498,6 @@ libc_function(
         "//libc/src/__support:libc_errno",
         "//libc/src/__support/OSUtil/linux/syscall_wrappers:read",
         "//libc/src/__support/macros:config",
-        "//libc/src/__support/macros:sanitizer",
         "//libc/src/errno",
     ],
 )

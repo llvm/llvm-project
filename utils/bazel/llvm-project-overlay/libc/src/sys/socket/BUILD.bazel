@@ -154,7 +154,6 @@ libc_function(
         "//libc/src/__support/OSUtil:syscall",
         "//libc/src/__support/OSUtil/linux/syscall_wrappers:recvfrom",
         "//libc/src/__support/macros:config",
-        "//libc/src/__support/macros:sanitizer",
         "//libc/src/errno",
     ],
 )
@@ -342,7 +341,6 @@ libc_function(
         "//libc/src/__support/OSUtil:syscall",
         "//libc/src/__support/OSUtil/linux/syscall_wrappers:socketpair",
         "//libc/src/__support/macros:config",
-        "//libc/src/__support/macros:sanitizer",
         "//libc/src/errno",
     ],
 )
