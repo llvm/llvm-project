@@ -4333,6 +4333,16 @@ RISCVInstrInfo::partitionOutliningCandidates(
   return Groups;
 }
 
+// Size of a call or tail call to an outlined function. Both start out as an
+// 8-byte auipc+jalr pair. With linker relaxation the linker can usually turn
+// the pair into a single 4-byte jal, as long as the outlined function is
+// within the +/-1 MiB range of jal. The linker can sometimes do better and
+// use a 2-byte c.j or c.jal, but that depends on the final layout, so it is
+// not counted here.
+static unsigned getOutlinedCallSize(const RISCVSubtarget &STI) {
+  return STI.enableLinkerRelax() ? 4 : 8;
+}
+
 std::optional<std::unique_ptr<outliner::OutlinedFunction>>
 RISCVInstrInfo::getOutliningCandidateInfo(
     std::vector<outliner::Candidate> &RepeatedSequenceLocs,
@@ -4349,8 +4359,9 @@ RISCVInstrInfo::getOutliningCandidateInfo(
 
   // Each RepeatedSequenceLoc is identical.
   outliner::Candidate &Candidate = RepeatedSequenceLocs[0];
-  unsigned InstrSizeCExt =
-      Candidate.getMF()->getSubtarget<RISCVSubtarget>().hasStdExtZca() ? 2 : 4;
+  const RISCVSubtarget &CandSTI =
+      Candidate.getMF()->getSubtarget<RISCVSubtarget>();
+  unsigned InstrSizeCExt = CandSTI.hasStdExtZca() ? 2 : 4;
 
   // Count the number of CFI instructions in the candidate, if present.
   unsigned CFICount = 0;
@@ -4378,9 +4389,7 @@ RISCVInstrInfo::getOutliningCandidateInfo(
     SequenceSize += getInstSizeInBytes(MI);
 
   if (Candidate.back().isReturn()) {
-    // tail call = auipc + jalr in the worst case without linker relaxation.
-    // FIXME: This code suggests the JALR can be compressed - how?
-    unsigned CallOverhead = 4 + InstrSizeCExt;
+    unsigned CallOverhead = getOutlinedCallSize(CandSTI);
     for (auto &C : RepeatedSequenceLocs)
       C.setCallInfo(static_cast<unsigned>(MOCallID::TailCall), CallOverhead);
     // Using tail call we move ret instruction from caller to callee.
@@ -4395,9 +4404,15 @@ RISCVInstrInfo::getOutliningCandidateInfo(
     return std::nullopt;
 
   if (isThunkCall(Candidate.back())) {
-    // The call at the end stays in the outlined function as a tail call, and
-    // each caller gets an 8-byte call to the outlined function instead.
-    unsigned CallOverhead = 8;
+    // The call at the end stays in the outlined function as a tail call. The
+    // sequence size counts it as an 8-byte call, but after relaxation the
+    // original call would have been smaller, so charge the difference to
+    // each call site.
+    unsigned CallSize = getOutlinedCallSize(CandSTI);
+    unsigned Extra = 8 - CallSize;
+    if (Candidate.back().getOpcode() == RISCV::PseudoCALLIndirect)
+      Extra = 0;
+    unsigned CallOverhead = CallSize + Extra;
     for (auto &C : RepeatedSequenceLocs)
       C.setCallInfo(static_cast<unsigned>(MOCallID::Thunk), CallOverhead);
     return std::make_unique<outliner::OutlinedFunction>(
@@ -4424,10 +4439,10 @@ RISCVInstrInfo::getOutliningCandidateInfo(
   for (auto &C : RepeatedSequenceLocs) {
     MOCallID Call = *getCallKindForFrame(C, Frame, RegInfo);
     assert(getRequiredFrame(Call) == Frame && "Call doesn't fit the frame");
-    // A call is 8 bytes. Saving and restoring the link register adds two
-    // moves.
-    unsigned CallOverhead =
-        savesLinkReg(Call) ? InstrSizeCExt + 8 + InstrSizeCExt : 8;
+    // Saving and restoring the link register adds two moves.
+    unsigned CallOverhead = getOutlinedCallSize(CandSTI);
+    if (savesLinkReg(Call))
+      CallOverhead += 2 * InstrSizeCExt;
     C.setCallInfo(static_cast<unsigned>(Call), CallOverhead);
   }
 

@@ -24,20 +24,17 @@
 # even when C makes the return 2 bytes.
 
 # RELAX-NOC-LABEL: name: tail_above_0
-# RELAX-NOC-NOT: @OUTLINED_FUNCTION
-# RELAX-NOC: PseudoRET
+# RELAX-NOC: PseudoTAIL {{.*}}@OUTLINED_FUNCTION_{{[0-9]+}}
 # RELAX-NOC-LABEL: name: tail_below_0
 # RELAX-NOC-NOT: @OUTLINED_FUNCTION
 # RELAX-NOC: PseudoRET
 # RELAX-NOC-LABEL: name: tail_c_only_0
-# RELAX-NOC-NOT: @OUTLINED_FUNCTION
-# RELAX-NOC: PseudoRET
+# RELAX-NOC: PseudoTAIL {{.*}}@OUTLINED_FUNCTION_{{[0-9]+}}
 # RELAX-NOC-LABEL: name: call_below_0
 # RELAX-NOC-NOT: @OUTLINED_FUNCTION
 # RELAX-NOC: PseudoRET
 # RELAX-NOC-LABEL: name: call_above_0
-# RELAX-NOC-NOT: @OUTLINED_FUNCTION
-# RELAX-NOC: PseudoRET
+# RELAX-NOC: $x5 = PseudoCALLReg {{.*}}@OUTLINED_FUNCTION_{{[0-9]+}}
 # RELAX-NOC-LABEL: name: regsave_below_0
 # RELAX-NOC-NOT: @OUTLINED_FUNCTION
 # RELAX-NOC: PseudoRET
@@ -45,12 +42,12 @@
 # RELAX-NOC-NOT: @OUTLINED_FUNCTION
 # RELAX-NOC: PseudoRET
 # RELAX-NOC-LABEL: name: regsave_above_noc_0
-# RELAX-NOC-NOT: @OUTLINED_FUNCTION
-# RELAX-NOC: PseudoRET
+# RELAX-NOC: $x6 = ADDI $x5, 0
+# RELAX-NOC: $x5 = PseudoCALLReg {{.*}}@OUTLINED_FUNCTION_{{[0-9]+}}
+# RELAX-NOC: $x5 = ADDI $x6, 0
 
 # RELAX-C-LABEL: name: tail_above_0
-# RELAX-C-NOT: @OUTLINED_FUNCTION
-# RELAX-C: PseudoRET
+# RELAX-C: PseudoTAIL {{.*}}@OUTLINED_FUNCTION_{{[0-9]+}}
 # RELAX-C-LABEL: name: tail_below_0
 # RELAX-C-NOT: @OUTLINED_FUNCTION
 # RELAX-C: PseudoRET
@@ -60,14 +57,14 @@
 # RELAX-C-NOT: @OUTLINED_FUNCTION
 # RELAX-C: PseudoRET
 # RELAX-C-LABEL: name: call_above_0
-# RELAX-C-NOT: @OUTLINED_FUNCTION
-# RELAX-C: PseudoRET
+# RELAX-C: $x5 = PseudoCALLReg {{.*}}@OUTLINED_FUNCTION_{{[0-9]+}}
 # RELAX-C-LABEL: name: regsave_below_0
 # RELAX-C-NOT: @OUTLINED_FUNCTION
 # RELAX-C: PseudoRET
 # RELAX-C-LABEL: name: regsave_above_c_0
-# RELAX-C-NOT: @OUTLINED_FUNCTION
-# RELAX-C: PseudoRET
+# RELAX-C: $x6 = ADDI $x5, 0
+# RELAX-C: $x5 = PseudoCALLReg {{.*}}@OUTLINED_FUNCTION_{{[0-9]+}}
+# RELAX-C: $x5 = ADDI $x6, 0
 # RELAX-C-LABEL: name: regsave_above_noc_0
 # RELAX-C: $x6 = ADDI $x5, 0
 # RELAX-C: $x5 = PseudoCALLReg {{.*}}@OUTLINED_FUNCTION_{{[0-9]+}}
@@ -105,7 +102,8 @@
 # NO-RELAX-C-NOT: @OUTLINED_FUNCTION
 # NO-RELAX-C: PseudoRET
 # NO-RELAX-C-LABEL: name: tail_c_only_0
-# NO-RELAX-C: PseudoTAIL {{.*}}@OUTLINED_FUNCTION_{{[0-9]+}}
+# NO-RELAX-C-NOT: @OUTLINED_FUNCTION
+# NO-RELAX-C: PseudoRET
 # NO-RELAX-C-LABEL: name: call_below_0
 # NO-RELAX-C-NOT: @OUTLINED_FUNCTION
 # NO-RELAX-C: PseudoRET
