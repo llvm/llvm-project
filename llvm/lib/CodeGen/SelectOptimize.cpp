@@ -73,7 +73,7 @@ class SelectOptimizeImpl {
   const TargetSubtargetInfo *TSI = nullptr;
   const TargetLowering *TLI = nullptr;
   const TargetTransformInfo *TTI = nullptr;
-  const LoopInfo *LI = nullptr;
+  LoopInfo *LI = nullptr;
   BlockFrequencyInfo *BFI;
   ProfileSummaryInfo *PSI = nullptr;
   OptimizationRemarkEmitter *ORE = nullptr;
@@ -546,6 +546,7 @@ void SelectOptimizeImpl::convertProfitableSIGroups(SelectGroups &ProfSIGroups) {
     // breaking the semantics of the LLVM IR (e.g., cannot sink instructions
     // with side effects).
     SmallVector<std::stack<Instruction *>, 2> TrueSlices, FalseSlices;
+    Loop *L = LI->getLoopFor(ASI.Selects[0].getI()->getParent());
     typedef std::stack<Instruction *>::size_type StackSizeType;
     StackSizeType maxTrueSliceLen = 0, maxFalseSliceLen = 0;
     Instruction *SelectWithProfile = nullptr;
@@ -620,6 +621,8 @@ void SelectOptimizeImpl::convertProfitableSIGroups(SelectGroups &ProfSIGroups) {
     // attached to SplitPt in the splice.
     SplitPt.setHeadBit(true);
     BasicBlock *EndBlock = StartBlock->splitBasicBlock(SplitPt, "select.end");
+    if (L)
+      L->addBasicBlockToLoop(EndBlock, *LI);
     BFI->setBlockFreq(EndBlock, BFI->getBlockFreq(StartBlock));
     // Delete the unconditional branch that was just created by the split.
     StartBlock->getTerminator()->eraseFromParent();
@@ -672,6 +675,8 @@ void SelectOptimizeImpl::convertProfitableSIGroups(SelectGroups &ProfSIGroups) {
     if (!TrueSlicesInterleaved.empty() || HasSelectLike(ASI, true)) {
       TrueBlock = BasicBlock::Create(EndBlock->getContext(), "select.true.sink",
                                      EndBlock->getParent(), EndBlock);
+      if (L)
+        L->addBasicBlockToLoop(TrueBlock, *LI);
       TrueBranch = UncondBrInst::Create(EndBlock, TrueBlock);
       TrueBranch->setDebugLoc(LastSI.getI()->getDebugLoc());
       for (Instruction *TrueInst : TrueSlicesInterleaved)
@@ -681,6 +686,8 @@ void SelectOptimizeImpl::convertProfitableSIGroups(SelectGroups &ProfSIGroups) {
       FalseBlock =
           BasicBlock::Create(EndBlock->getContext(), "select.false.sink",
                              EndBlock->getParent(), EndBlock);
+      if (L)
+        L->addBasicBlockToLoop(FalseBlock, *LI);
       FalseBranch = UncondBrInst::Create(EndBlock, FalseBlock);
       FalseBranch->setDebugLoc(LastSI.getI()->getDebugLoc());
       for (Instruction *FalseInst : FalseSlicesInterleaved)
@@ -694,6 +701,8 @@ void SelectOptimizeImpl::convertProfitableSIGroups(SelectGroups &ProfSIGroups) {
 
       FalseBlock = BasicBlock::Create(StartBlock->getContext(), "select.false",
                                       EndBlock->getParent(), EndBlock);
+      if (L)
+        L->addBasicBlockToLoop(FalseBlock, *LI);
       auto *FalseBranch = UncondBrInst::Create(EndBlock, FalseBlock);
       FalseBranch->setDebugLoc(SI.getI()->getDebugLoc());
     }
@@ -761,6 +770,10 @@ void SelectOptimizeImpl::convertProfitableSIGroups(SelectGroups &ProfSIGroups) {
     for (SelectLike &SI : ASI.Selects)
       SI.getI()->eraseFromParent();
   }
+
+#if defined(EXPENSIVE_CHECKS)
+  LI->verify();
+#endif
 }
 
 void SelectOptimizeImpl::collectSelectGroups(BasicBlock &BB,
@@ -1210,7 +1223,8 @@ void SelectOptimizeImpl::getExclBackwardsSlice(Instruction *I,
     if (!Visited.insert(II).second)
       continue;
 
-    if (!II->hasOneUse())
+    if (!II->hasOneUse() ||
+        LI->getLoopFor(II->getParent()) != LI->getLoopFor(SI->getParent()))
       continue;
 
     // Cannot soundly sink instructions with side-effects.
