@@ -140,6 +140,28 @@ TEST(RegisterValueTest, GetScalarDataInTargetByteOrder) {
       llvm::ArrayRef(little_endian_bytes));
 }
 
+TEST(RegisterValueTest, GetDataSmallScalar) {
+  DataExtractor data;
+  lldb::offset_t offset = 0;
+
+  RegisterValue value8(uint8_t{0x12});
+  ASSERT_TRUE(value8.GetData(data));
+  ASSERT_EQ(data.GetByteSize(), 1u);
+  EXPECT_EQ(data.GetU8(&offset), 0x12u);
+
+  offset = 0;
+  RegisterValue value16(uint16_t{0x1234});
+  ASSERT_TRUE(value16.GetData(data));
+  ASSERT_EQ(data.GetByteSize(), 2u);
+  EXPECT_EQ(data.GetU16(&offset), 0x1234u);
+
+  uint8_t big_endian_bytes[] = {0x12, 0x34};
+  ASSERT_TRUE(
+      value16.GetData(data, sizeof(big_endian_bytes), lldb::eByteOrderBig));
+  EXPECT_EQ(llvm::ArrayRef(data.GetDataStart(), data.GetByteSize()),
+            llvm::ArrayRef(big_endian_bytes));
+}
+
 void TestSetValueFromData(const Scalar &etalon, void *src, size_t src_byte_size,
                           const lldb::ByteOrder endianness,
                           const RegisterValue::Type register_value_type) {
