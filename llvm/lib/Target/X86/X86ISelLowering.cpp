@@ -38333,10 +38333,13 @@ X86TargetLowering::EmitLoweredProbedAlloca(MachineInstr &MI,
   //                                                               + <- ----------- <- ------------ <- ----------- <- ------------ +
   //
   // The property we want to enforce is to never have more than [page alloc] between two probes.
+  //
+  // The memory at the stack pointer belongs to an object that is already in
+  // use, possibly by another thread. So it must only be read here.
 
-  const unsigned XORMIOpc =
-      TFI.Uses64BitFramePtr ? X86::XOR64mi32 : X86::XOR32mi;
-  addRegOffset(BuildMI(blockMBB, MIMD, TII->get(XORMIOpc)), physSPReg, 0)
+  const unsigned CMPMIOpc =
+      TFI.Uses64BitFramePtr ? X86::CMP64mi32 : X86::CMP32mi;
+  addRegOffset(BuildMI(blockMBB, MIMD, TII->get(CMPMIOpc)), physSPReg, 0)
       .addImm(0);
 
   BuildMI(blockMBB, MIMD, TII->get(getSUBriOpcode(TFI.Uses64BitFramePtr)),
