@@ -15,7 +15,6 @@
 
 #include "polly/ScopInliner.h"
 #include "polly/ScopDetection.h"
-#include "polly/ScopInliner.h"
 #include "llvm/Analysis/CallGraph.h"
 #include "llvm/Analysis/CallGraphSCCPass.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"

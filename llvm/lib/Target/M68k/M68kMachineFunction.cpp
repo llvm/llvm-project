@@ -12,7 +12,6 @@
 #include "M68kSubtarget.h"
 
 #include "llvm/CodeGen/MachineInstrBuilder.h"
-#include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/IR/Function.h"
 
 using namespace llvm;

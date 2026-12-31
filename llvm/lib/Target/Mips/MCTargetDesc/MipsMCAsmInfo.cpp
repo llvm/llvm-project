@@ -13,7 +13,6 @@
 #include "MipsMCAsmInfo.h"
 #include "MipsABIInfo.h"
 #include "MipsMCTargetDesc.h"
-#include "llvm/MC/MCSubtargetInfo.h"
 #include "llvm/MC/MCValue.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/TargetParser/Triple.h"
