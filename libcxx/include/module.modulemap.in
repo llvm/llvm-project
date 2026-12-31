@@ -815,7 +815,10 @@ module std {
     module rotate                                 { header "__algorithm/rotate.h" }
     module sample                                 { header "__algorithm/sample.h" }
     module search_n                               { header "__algorithm/search_n.h" }
-    module search                                 { header "__algorithm/search.h" }
+    module search                                 {
+      header "__algorithm/search.h"
+      export std.algorithm.simd_utils // TODO: Workaround for https://llvm.org/PR120108
+    }
     module set_difference                         { header "__algorithm/set_difference.h" }
     module set_intersection                       { header "__algorithm/set_intersection.h" }
     module set_symmetric_difference               { header "__algorithm/set_symmetric_difference.h" }
@@ -1448,7 +1451,10 @@ module std {
       header "__functional/compose.h"
       export std.functional.perfect_forward // inherited from and using its operators
     }
-    module default_searcher             { header "__functional/default_searcher.h" }
+    module default_searcher             {
+      header "__functional/default_searcher.h"
+      export std.algorithm.simd_utils // TODO: Workaround for https://llvm.org/PR120108
+    }
     module function                     { header "__functional/function.h" }
     module function_ref                 { header "__functional/function_ref.h" }
     module function_ref_common          { header "__functional/function_ref_common.h" }
@@ -2017,6 +2023,7 @@ module std {
     module split_view {
       header "__ranges/split_view.h"
       export std.functional.bind_back
+      export std.algorithm.simd_utils // TODO: Workaround for https://llvm.org/PR120108
     }
     module stride_view {
       header "__ranges/stride_view.h"
