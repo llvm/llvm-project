@@ -285,7 +285,7 @@ AMDGPUPerfHintAnalysis::FuncInfo *AMDGPUPerfHint::visit(const Function &F) {
   // Check for LDS contention per innermost cycle. Flag contention if any
   // individual cycle has LDS loads >= threshold ratio of matrix ops.
   // Only apply this heuristic when using the coexec scheduler.
-  bool UseCoExecScheduler = AMDGPU::getSchedStrategy(F) == "coexec";
+  bool UseCoExecScheduler = AMDGPU::getSchedStrategy(CLOpts, F) == "coexec";
   for (const auto &[Cycle, Counts] : CycleCounts) {
     unsigned LDSCount = Counts.first;
     unsigned MatrixCount = Counts.second;
@@ -355,8 +355,6 @@ bool AMDGPUPerfHint::isMemBound(const AMDGPUOptions &CLOpts,
 
   return FI.MemInstCost * 100 / FI.InstCost > CLOpts.membound_threshold;
 }
-
-<<<<<<< HEAD
 
 bool AMDGPUPerfHint::needLimitWave(const AMDGPUOptions &CLOpts,
                                    const AMDGPUPerfHintAnalysis::FuncInfo &FI) {

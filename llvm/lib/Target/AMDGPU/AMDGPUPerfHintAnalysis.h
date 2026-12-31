@@ -31,17 +31,10 @@ class LazyCallGraph;
 class AMDGPUPerfHintAnalysis {
 public:
   struct FuncInfo {
-<<<<<<< HEAD
     uint64_t MemInstCost;
     uint64_t InstCost;
     uint64_t IAMInstCost;      // Indirect access memory instruction count
     uint64_t LSMInstCost;      // Large stride memory instruction count
-=======
-    unsigned MemInstCost;
-    unsigned InstCost;
-    unsigned IAMInstCost;      // Indirect access memory instruction count
-    unsigned LSMInstCost;      // Large stride memory instruction count
->>>>>>> b1f5ddfd117e (Formatting)
     bool HasDenseGlobalMemAcc; // Set if at least 1 basic block has relatively
                                // high global memory access
     bool HasLDSContention; // Set if any loop has LDS loads >= 0.5 * WMMA/MFMA
