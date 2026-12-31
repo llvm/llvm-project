@@ -1236,14 +1236,24 @@ TEST(WalkAST, ObjCCategoryDeclDependsOnInterface) {
            {"-x", "objective-c"});
 }
 
-TEST(WalkAST, ObjCCategoryImplDependsOnInterface) {
+TEST(WalkAST, ObjCClassExtensionDependsOnInterface) {
   testWalk(R"objc(
     @interface $explicit^MyClass
     @end
   )objc",
            R"objc(
-    @interface MyClass (Category)
+    @interface ^MyClass ()
     @end
+  )objc",
+           {"-x", "objective-c"});
+}
+
+TEST(WalkAST, ObjCCategoryImplDependsOnInterfaceIfNoCategoryDecl) {
+  testWalk(R"objc(
+    @interface $explicit^MyClass
+    @end
+  )objc",
+           R"objc(
     @implementation ^MyClass (Category)
     @end
   )objc",
@@ -1259,6 +1269,18 @@ TEST(WalkAST, ObjCCategoryImplDependsOnCategoryDecl) {
   )objc",
            R"objc(
     @implementation MyClass (^Category)
+    @end
+  )objc",
+           {"-x", "objective-c"});
+
+  testWalk(R"objc(
+    @interface MyClass
+    @end
+    @interface MyClass (Category)
+    @end
+  )objc",
+           R"objc(
+    @implementation ^MyClass (Category)
     @end
   )objc",
            {"-x", "objective-c"});
