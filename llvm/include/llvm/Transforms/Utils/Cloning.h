@@ -18,7 +18,7 @@
 #define LLVM_TRANSFORMS_UTILS_CLONING_H
 
 #include "llvm/ADT/ArrayRef.h"
-#include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/Analysis/AssumptionCache.h"
@@ -38,7 +38,6 @@ class AAResults;
 class AllocaInst;
 class BasicBlock;
 class BlockFrequencyInfo;
-class DebugInfoFinder;
 class DominatorTree;
 class Function;
 class Instruction;
@@ -67,7 +66,8 @@ CloneModule(const Module &M, ValueToValueMapTy &VMap,
 /// This struct can be used to capture information about code
 /// being cloned, while it is being cloned.
 struct ClonedCodeInfo {
-  /// This is set to true if the cloned code contains a normal call instruction.
+  /// This is set to true if the cloned code contains a call, invoke or callbr
+  /// instruction.
   bool ContainsCalls = false;
 
   /// This is set to true if there is memprof related metadata (memprof or
@@ -76,7 +76,8 @@ struct ClonedCodeInfo {
 
   /// This is set to true if the cloned code contains a 'dynamic' alloca.
   /// Dynamic allocas are allocas that are either not in the entry block or they
-  /// are in the entry block but are not a constant size.
+  /// are in the entry block but are not a constant size or are used with
+  /// inalloca.
   bool ContainsDynamicAllocas = false;
 
   /// All cloned call sites that have operand bundles attached are appended to
@@ -91,12 +92,30 @@ struct ClonedCodeInfo {
 
   // Cloned calls that were originally an indirect call. They may be direct or
   // indirect after cloning.
-  SmallSetVector<const Value *, 4> OriginallyIndirectCalls;
+  SmallDenseSet<AssertingVH<const Value>, 4> OriginallyIndirectCalls;
 
   ClonedCodeInfo() = default;
 
   bool isSimplified(const Value *From, const Value *To) const {
     return OrigVMap.lookup(From) != To;
+  }
+
+  bool isOriginallyIndirectCall(const Value *V) const {
+    return OriginallyIndirectCalls.find_as(V) != OriginallyIndirectCalls.end();
+  }
+
+  bool removeOriginallyIndirectCall(const Value *V) {
+    if (auto It = OriginallyIndirectCalls.find_as(V);
+        It != OriginallyIndirectCalls.end()) {
+      OriginallyIndirectCalls.erase(It);
+      return true;
+    }
+    return false;
+  }
+
+  void replaceOriginallyIndirectCall(const Value *Old, const Value *New) {
+    if (removeOriginallyIndirectCall(Old))
+      OriginallyIndirectCalls.insert(New);
   }
 };
 
@@ -254,6 +273,16 @@ CloneAndPruneFunctionInto(Function *NewFunc, const Function *OldFunc,
                           SmallVectorImpl<ReturnInst *> &Returns,
                           const char *NameSuffix, ClonedCodeInfo &CodeInfo);
 
+/// Like CloneAndPruneFunctionInto, but moves the body of \p OldFunc into
+/// \p NewFunc instead of copying it, with \p ArgValues replacing its
+/// arguments. \p OldFunc is left with an unreachable body, so it must have no
+/// other uses that can be reached. \p OnBlockMerged is called when a block is
+/// merged into its predecessor.
+LLVM_ABI void moveAndPruneFunctionInto(
+    Function *NewFunc, Function *OldFunc, ArrayRef<Value *> ArgValues,
+    SmallVectorImpl<ReturnInst *> &Returns, ClonedCodeInfo &CodeInfo,
+    function_ref<void(BasicBlock *, BasicBlock *)> OnBlockMerged = nullptr);
+
 /// This class captures the data input to the InlineFunction call, and records
 /// the auxiliary results produced by it.
 class InlineFunctionInfo {
@@ -287,6 +316,11 @@ public:
   /// Update profile for callee as well as cloned version. We need to do this
   /// for regular inlining, but not for inlining from sample profile loader.
   bool UpdateProfile;
+
+  /// The callee is deleted after this call is inlined, so its body may be
+  /// moved into the caller instead of cloned. The call must be the only live
+  /// use of the callee. This is not cleared by reset().
+  bool CalleeDeletedAfterInlining = false;
 
   void reset() {
     StaticAllocas.clear();
@@ -379,9 +413,11 @@ LLVM_ABI Loop *cloneLoopWithPreheader(BasicBlock *Before, BasicBlock *LoopDomBB,
                                       DominatorTree *DT,
                                       SmallVectorImpl<BasicBlock *> &Blocks);
 
-/// Remaps instructions in \p Blocks using the mapping in \p VMap.
+/// Remaps instructions in \p Blocks using the mapping in \p VMap. If \p AC is
+/// given, the remapped llvm.assume calls are registered with it.
 LLVM_ABI void remapInstructionsInBlocks(ArrayRef<BasicBlock *> Blocks,
-                                        ValueToValueMapTy &VMap);
+                                        ValueToValueMapTy &VMap,
+                                        AssumptionCache *AC = nullptr);
 
 /// Split edge between BB and PredBB and duplicate all non-Phi instructions
 /// from BB between its beginning and the StopAt instruction into the split
@@ -421,18 +457,26 @@ identifyNoAliasScopesToClone(BasicBlock::iterator Start,
 /// MDNode onto the cloned scope.
 /// Be aware that the cloned scopes are still part of the original scope domain,
 /// unless that domain has disjoint scopes, in which case they are placed in a
-/// clone of the domain.
-LLVM_ABI void cloneNoAliasScopes(ArrayRef<MDNode *> NoAliasDeclScopes,
-                                 DenseMap<MDNode *, MDNode *> &ClonedScopes,
-                                 StringRef Ext, LLVMContext &Context);
+/// clone of the domain. ClonedDomains contains the mapping of such domains onto
+/// their clones.
+LLVM_ABI void
+cloneNoAliasScopes(ArrayRef<MDNode *> NoAliasDeclScopes,
+                   DenseMap<MDNode *, MDNode *> &ClonedScopes,
+                   DenseMap<const MDNode *, MDNode *> &ClonedDomains,
+                   StringRef Ext, LLVMContext &Context);
 
 /// Adapt the metadata for the specified instruction according to the
 /// provided mapping. This is normally used after cloning an instruction, when
 /// some noalias scopes needed to be cloned.
+/// Scopes that belong to a domain in ClonedDomains but are not in ClonedScopes
+/// (because they have no declaration in the cloned code) are also cloned into
+/// the cloned domain, using 'Ext' as an extension to their name, and added to
+/// ClonedScopes.
 LLVM_ABI void
 adaptNoAliasScopes(llvm::Instruction *I,
-                   const DenseMap<MDNode *, MDNode *> &ClonedScopes,
-                   LLVMContext &Context);
+                   DenseMap<MDNode *, MDNode *> &ClonedScopes,
+                   const DenseMap<const MDNode *, MDNode *> &ClonedDomains,
+                   StringRef Ext, LLVMContext &Context);
 
 /// Clone the specified noalias decl scopes. Then adapt all instructions in the
 /// NewBlocks basicblocks to the cloned versions.

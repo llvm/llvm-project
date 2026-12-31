@@ -18,6 +18,7 @@
 #include "RISCVInstrInfo.h"
 #include "RISCVSubtarget.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 
@@ -95,6 +96,10 @@ public:
 
   StringRef getPassName() const override {
     return RISCV_EXPAND_PSEUDO_ATOMICS_NAME;
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
   }
 };
 
@@ -409,12 +414,19 @@ void RISCVExpandPseudoAtomicsImpl::insertMaskedMerge(
   // We select bits from newval and oldval using:
   // https://graphics.stanford.edu/~seander/bithacks.html#MaskedMerge
   // r = oldval ^ ((oldval ^ newval) & masktargetdata);
-  BuildMI(MBB, DL, TII->get(RISCV::XOR), ScratchReg)
-      .addReg(OldValReg)
-      .addReg(NewValReg);
-  BuildMI(MBB, DL, TII->get(RISCV::AND), ScratchReg)
-      .addReg(ScratchReg)
-      .addReg(MaskReg);
+  // A zero newval reduces this to r = oldval ^ (oldval & masktargetdata).
+  if (NewValReg == RISCV::X0) {
+    BuildMI(MBB, DL, TII->get(RISCV::AND), ScratchReg)
+        .addReg(OldValReg)
+        .addReg(MaskReg);
+  } else {
+    BuildMI(MBB, DL, TII->get(RISCV::XOR), ScratchReg)
+        .addReg(OldValReg)
+        .addReg(NewValReg);
+    BuildMI(MBB, DL, TII->get(RISCV::AND), ScratchReg)
+        .addReg(ScratchReg)
+        .addReg(MaskReg);
+  }
   BuildMI(MBB, DL, TII->get(RISCV::XOR), DestReg)
       .addReg(OldValReg)
       .addReg(ScratchReg);
@@ -874,13 +886,19 @@ bool RISCVExpandPseudoAtomicsImpl::expandAtomicCmpXchg(
         .addMBB(LoopHeadBNETarget);
 
     // .looptail:
-    //   xor scratch, dest, newval
-    //   and scratch, scratch, mask
-    //   xor scratch, dest, scratch
+    //   xor scratch, scratch, newval
+    //   xor scratch, scratch, dest
     //   sc.w scratch, scratch, (adrr)
     //   bnez scratch, loophead
-    insertMaskedMerge(DL, LoopTailMBB, ScratchReg, DestReg, NewValReg, MaskReg,
-                      ScratchReg);
+    // scratch holds dest & mask from .loophead and newval is already masked,
+    // so no additional and is needed. A zero newval needs only the last xor.
+    if (NewValReg != RISCV::X0)
+      BuildMI(LoopTailMBB, DL, TII->get(RISCV::XOR), ScratchReg)
+          .addReg(ScratchReg)
+          .addReg(NewValReg);
+    BuildMI(LoopTailMBB, DL, TII->get(RISCV::XOR), ScratchReg)
+        .addReg(ScratchReg)
+        .addReg(DestReg);
     BuildMI(LoopTailMBB, DL, TII->get(getSCForRMW(Ordering, Width)), ScratchReg)
         .addReg(ScratchReg)
         .addReg(AddrReg);
@@ -913,6 +931,8 @@ FunctionPass *llvm::createRISCVExpandPseudoAtomicsLegacyPass() {
 PreservedAnalyses
 RISCVExpandPseudoAtomicsPass::run(MachineFunction &MF,
                                   MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   bool Changed = RISCVExpandPseudoAtomicsImpl().run(MF);
   if (!Changed)
     return PreservedAnalyses::all();

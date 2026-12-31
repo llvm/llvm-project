@@ -12,6 +12,7 @@
 //
 //===----------------------------------------------------------------------===//
 #include "llvm/Analysis/MLInlineAdvisor.h"
+#include "AnalysisOptions.h"
 #include "llvm/ADT/SCCIterator.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/BlockFrequencyInfo.h"
@@ -36,34 +37,6 @@
 
 using namespace llvm;
 
-static cl::opt<std::string> InteractiveChannelBaseName(
-    "inliner-interactive-channel-base", cl::Hidden,
-    cl::desc(
-        "Base file path for the interactive mode. The incoming filename should "
-        "have the name <inliner-interactive-channel-base>.in, while the "
-        "outgoing name should be <inliner-interactive-channel-base>.out"));
-static const std::string InclDefaultMsg =
-    (Twine("In interactive mode, also send the default policy decision: ") +
-     DefaultDecisionName + ".")
-        .str();
-static cl::opt<bool>
-    InteractiveIncludeDefault("inliner-interactive-include-default", cl::Hidden,
-                              cl::desc(InclDefaultMsg));
-
-enum class SkipMLPolicyCriteria { Never, IfCallerIsNotCold };
-
-static cl::opt<SkipMLPolicyCriteria> SkipPolicy(
-    "ml-inliner-skip-policy", cl::Hidden, cl::init(SkipMLPolicyCriteria::Never),
-    cl::values(clEnumValN(SkipMLPolicyCriteria::Never, "never", "never"),
-               clEnumValN(SkipMLPolicyCriteria::IfCallerIsNotCold,
-                          "if-caller-not-cold", "if the caller is not cold")));
-
-static cl::opt<std::string> ModelSelector("ml-inliner-model-selector",
-                                          cl::Hidden, cl::init(""));
-
-static cl::opt<bool> StopImmediatelyForTest("ml-inliner-stop-immediately",
-                                            cl::Hidden);
-
 #if defined(LLVM_HAVE_TF_AOT_INLINERSIZEMODEL)
 // codegen-ed file
 #include "InlinerSizeModel.h" // NOLINT
@@ -73,7 +46,7 @@ using CompiledModelType = NoopSavedModelImpl;
 #endif
 
 #include "llvm/Analysis/EmitCModelRunner.h"
-#include "llvm/Analysis/InlinerModels.h"
+#include "llvm/Analysis/InlinerModels.inc"
 
 enum class EmitCModelChoice {
   Default,
@@ -100,7 +73,8 @@ createEmitCModelRunner(LLVMContext &Ctx,
     return nullptr;
 #define MLGO_MODEL(CLASS_NAME, CLI_FLAG)                                       \
   case EmitCModelChoice::CLASS_NAME:                                           \
-    return std::make_unique<EmitCModelRunner<CLASS_NAME>>(Ctx, InputFeatures);
+    return EmitCModelRunner<CLASS_NAME>::createAndEnsureValid(Ctx,             \
+                                                              InputFeatures);
 #include "llvm/Analysis/InlinerModels.def"
   }
   llvm_unreachable("Unknown MLGO model type!");
@@ -109,33 +83,24 @@ createEmitCModelRunner(LLVMContext &Ctx,
 std::unique_ptr<InlineAdvisor>
 llvm::getReleaseModeAdvisor(Module &M, ModuleAnalysisManager &MAM,
                             std::function<bool(CallBase &)> GetDefaultAdvice) {
-  if (!isReleaseModelValid<CompiledModelType>(InteractiveChannelBaseName,
-                                              SelectedMLGOModel))
+  const AnalysisOptions &Opts = getAnalysisOptions(M);
+  if (!isReleaseModelValid<CompiledModelType>(
+          Opts.inliner_interactive_channel_base, SelectedMLGOModel))
     return nullptr;
   auto RunnerFactory = [&](const std::vector<TensorSpec> &InputFeatures)
       -> std::unique_ptr<MLModelRunner> {
     return createReleaseModeModelRunner<CompiledModelType>(
-        M.getContext(), InputFeatures, DecisionName, InteractiveChannelBaseName,
-        InlineDecisionSpec, createEmitCModelRunner,
-        EmbeddedModelRunnerOptions().setModelSelector(ModelSelector));
+        M.getContext(), InputFeatures, DecisionName,
+        Opts.inliner_interactive_channel_base.str(), InlineDecisionSpec,
+        createEmitCModelRunner,
+        EmbeddedModelRunnerOptions().setModelSelector(
+            Opts.ml_inliner_model_selector));
   };
   return std::make_unique<MLInlineAdvisor>(M, MAM, RunnerFactory,
                                            GetDefaultAdvice);
 }
 
 #define DEBUG_TYPE "inline-ml"
-
-static cl::opt<float> SizeIncreaseThreshold(
-    "ml-advisor-size-increase-threshold", cl::Hidden,
-    cl::desc("Maximum factor by which expected native size may increase before "
-             "blocking any further inlining."),
-    cl::init(2.0));
-
-static cl::opt<bool> KeepFPICache(
-    "ml-advisor-keep-fpi-cache", cl::Hidden,
-    cl::desc(
-        "For test - keep the ML Inline advisor's FunctionPropertiesInfo cache"),
-    cl::init(false));
 
 const std::vector<TensorSpec> &MLInlineAdvisor::getInitialFeatureMap() {
   // clang-format off
@@ -178,10 +143,11 @@ MLInlineAdvisor::MLInlineAdvisor(
     std::function<bool(CallBase &)> GetDefaultAdvice)
     : InlineAdvisor(
           M, MAM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager()),
-      GetDefaultAdvice(GetDefaultAdvice), FeatureMap(getInitialFeatureMap()),
+      Opts(getAnalysisOptions(M)), GetDefaultAdvice(GetDefaultAdvice),
+      FeatureMap(getInitialFeatureMap()),
       CG(MAM.getResult<LazyCallGraphAnalysis>(M)),
       UseIR2Vec(MAM.getCachedResult<IR2VecVocabAnalysis>(M) != nullptr),
-      InitialIRSize(getModuleIRSize()), CurrentIRSize(InitialIRSize),
+      InitialIRSize(getModuleIRSize()),
       PSI(MAM.getResult<ProfileSummaryAnalysis>(M)) {
   // Extract the 'call site height' feature - the position of a call site
   // relative to the farthest statically reachable SCC node. We don't mutate
@@ -219,6 +185,8 @@ MLInlineAdvisor::MLInlineAdvisor(
   for (auto KVP : FunctionLevels) {
     AllNodes.insert(KVP.first);
     EdgeCount += getLocalCalls(KVP.first->getFunction());
+    // Only count known nodes here. Others are added by onPassEntry when found.
+    updateIRSize(*KVP.first);
   }
   NodeCount = AllNodes.size();
 
@@ -234,7 +202,7 @@ MLInlineAdvisor::MLInlineAdvisor(
     FeatureMap.push_back(
         TensorSpec::createSpec<float>("caller_embedding", {IR2VecDim}));
   }
-  if (InteractiveIncludeDefault)
+  if (Opts.inliner_interactive_include_default)
     FeatureMap.push_back(DefaultDecisionSpec);
 
   ModelRunner = GetModelRunner(getFeatureMap());
@@ -243,11 +211,18 @@ MLInlineAdvisor::MLInlineAdvisor(
     return;
   }
   ModelRunner->switchContext("");
-  ForceStop = StopImmediatelyForTest;
+  ForceStop = Opts.ml_inliner_stop_immediately;
 }
 
 unsigned MLInlineAdvisor::getInitialFunctionLevel(const Function &F) const {
   return CG.lookup(F) ? FunctionLevels.at(CG.lookup(F)) : 0;
+}
+
+void MLInlineAdvisor::updateIRSize(const LazyCallGraph::Node &N) {
+  int64_t &LastIRSize = NodeIRSizes[&N];
+  const int64_t IRSize = getIRSize(N.getFunction());
+  CurrentIRSize += IRSize - LastIRSize;
+  LastIRSize = IRSize;
 }
 
 void MLInlineAdvisor::onPassEntry(LazyCallGraph::SCC *CurSCC) {
@@ -276,6 +251,7 @@ void MLInlineAdvisor::onPassEntry(LazyCallGraph::SCC *CurSCC) {
     assert(!N->isDead());
     NodesInLastSCC.erase(N);
     EdgeCount += getLocalCalls(N->getFunction());
+    updateIRSize(*N);
     const auto NLevel = FunctionLevels.at(N);
     for (const auto &E : *(*N)) {
       const auto *AdjNode = &E.getNode();
@@ -296,13 +272,17 @@ void MLInlineAdvisor::onPassEntry(LazyCallGraph::SCC *CurSCC) {
   // (Re)use NodesInLastSCC to remember the nodes in the SCC right now,
   // in case the SCC is split before onPassExit and some nodes are split out
   assert(NodesInLastSCC.empty());
-  for (const auto &N : *CurSCC)
+  for (const auto &N : *CurSCC) {
     NodesInLastSCC.insert(&N);
+    // Passes such as ArgumentPromotion also change callers in SCCs that were
+    // not visited yet.
+    updateIRSize(N);
+  }
 }
 
 void MLInlineAdvisor::onPassExit(LazyCallGraph::SCC *CurSCC) {
   // No need to keep this around - function passes will invalidate it.
-  if (!KeepFPICache)
+  if (!Opts.ml_advisor_keep_fpi_cache)
     FPICache.clear();
   if (!CurSCC || ForceStop)
     return;
@@ -311,18 +291,16 @@ void MLInlineAdvisor::onPassExit(LazyCallGraph::SCC *CurSCC) {
   // survived.
   EdgesOfLastSeenNodes = 0;
 
-  // Check on nodes that were in SCC onPassEntry
+  // Check on nodes that may have got added to SCC
+  for (const auto &N : *CurSCC)
+    if (NodesInLastSCC.insert(&N).second)
+      updateIRSize(N);
+
   for (const LazyCallGraph::Node *N : NodesInLastSCC) {
     assert(!N->isDead());
     EdgesOfLastSeenNodes += getLocalCalls(N->getFunction());
-  }
-
-  // Check on nodes that may have got added to SCC
-  for (const auto &N : *CurSCC) {
-    assert(!N.isDead());
-    auto I = NodesInLastSCC.insert(&N);
-    if (I.second)
-      EdgesOfLastSeenNodes += getLocalCalls(N.getFunction());
+    // onSuccessfulInlining already updated CurrentIRSize.
+    NodeIRSizes[N] = getIRSize(N->getFunction());
   }
   assert(NodeCount >= NodesInLastSCC.size());
   assert(EdgeCount >= EdgesOfLastSeenNodes);
@@ -336,7 +314,7 @@ int64_t MLInlineAdvisor::getLocalCalls(Function &F) {
 // analysis. Currently, we maintain minimal (and very simple) global state - the
 // number of functions and the number of static calls. We also keep track of the
 // total IR size in this module, to stop misbehaving policies at a certain bloat
-// factor (SizeIncreaseThreshold)
+// factor (-ml-advisor-size-increase-threshold)
 void MLInlineAdvisor::onSuccessfulInlining(const MLInlineAdvice &Advice,
                                            bool CalleeWasDeleted) {
   assert(!ForceStop);
@@ -385,7 +363,7 @@ void MLInlineAdvisor::onSuccessfulInlining(const MLInlineAdvice &Advice,
     }
     EdgeCount += (NewCallerAndCalleeEdges - Advice.CallerAndCalleeEdges);
   }
-  if (CurrentIRSize > SizeIncreaseThreshold * InitialIRSize)
+  if (CurrentIRSize > Opts.ml_advisor_size_increase_threshold * InitialIRSize)
     ForceStop = true;
 
   assert(CurrentIRSize >= 0 && EdgeCount >= 0 && NodeCount >= 0);
@@ -417,10 +395,10 @@ std::unique_ptr<InlineAdvice> MLInlineAdvisor::getAdviceImpl(CallBase &CB) {
   auto GetAssumptionCache = [&](Function &F) -> AssumptionCache & {
     return FAM.getResult<AssumptionAnalysis>(F);
   };
-  auto &TIR = FAM.getResult<TargetIRAnalysis>(Callee);
+  auto &TIR = FAM.getResult<TargetIRAnalysis>(Caller);
   auto &ORE = FAM.getResult<OptimizationRemarkEmitterAnalysis>(Caller);
 
-  if (SkipPolicy == SkipMLPolicyCriteria::IfCallerIsNotCold) {
+  if (Opts.ml_inliner_skip_policy == SkipMLPolicyCriteria::IfCallerIsNotCold) {
     if (!PSI.isFunctionEntryCold(&Caller)) {
       // Return a MLInlineAdvice, despite delegating to the default advice,
       // because we need to keep track of the internal state. This is different
@@ -468,14 +446,14 @@ std::unique_ptr<InlineAdvice> MLInlineAdvisor::getAdviceImpl(CallBase &CB) {
     CostEstimate = *IsCallSiteInlinable;
   }
 
+  if (Mandatory)
+    return getMandatoryAdvice(CB, true);
+
   const auto CostFeatures =
       llvm::getInliningCostFeatures(CB, TIR, GetAssumptionCache);
   if (!CostFeatures) {
     return std::make_unique<InlineAdvice>(this, CB, ORE, false);
   }
-
-  if (Mandatory)
-    return getMandatoryAdvice(CB, true);
 
   auto NumCtantParams = 0;
   for (auto I = CB.arg_begin(), E = CB.arg_end(); I != E; ++I) {
@@ -534,7 +512,8 @@ std::unique_ptr<InlineAdvice> MLInlineAdvisor::getAdviceImpl(CallBase &CB) {
         static_cast<InlineCostFeatureIndex>(I))) = CostFeatures->at(I);
   }
   // This one would have been set up to be right at the end.
-  if (!InteractiveChannelBaseName.empty() && InteractiveIncludeDefault)
+  if (!Opts.inliner_interactive_channel_base.empty() &&
+      Opts.inliner_interactive_include_default)
     *ModelRunner->getTensor<int64_t>(getFeatureMap().size() - 1) =
         GetDefaultAdvice(CB);
   return getAdviceFromModel(CB, ORE);
@@ -614,9 +593,13 @@ void MLInlineAdvice::reportContextForRemark(
     DiagnosticInfoOptimizationBase &OR) {
   using namespace ore;
   OR << NV("Callee", Callee->getName());
-  for (size_t I = 0; I < getAdvisor()->getFeatureMap().size(); ++I)
-    OR << NV(getAdvisor()->getFeatureMap()[I].name(),
-             *getAdvisor()->getModelRunner().getTensor<int64_t>(I));
+  const std::vector<TensorSpec> &Features = getAdvisor()->getFeatureMap();
+  for (size_t I = 0; I < Features.size(); ++I)
+    OR << NV(Features[I].name(),
+             tensorValueToString(
+                 static_cast<const char *>(
+                     getAdvisor()->getModelRunner().getTensorUntyped(I)),
+                 Features[I]));
   OR << NV("ShouldInline", isInliningRecommended());
 }
 

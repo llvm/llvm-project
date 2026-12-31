@@ -13,14 +13,13 @@
 #include "flang/Optimizer/Analysis/AliasAnalysis.h"
 #include "flang/Optimizer/Analysis/ArraySectionAnalyzer.h"
 #include "flang/Optimizer/Builder/BoxValue.h"
-#include "flang/Optimizer/Builder/CUFCommon.h"
 #include "flang/Optimizer/Builder/FIRBuilder.h"
 #include "flang/Optimizer/Builder/HLFIRTools.h"
 #include "flang/Optimizer/Builder/MutableBox.h"
-#include "flang/Optimizer/Dialect/CUF/Attributes/CUFAttr.h"
 #include "flang/Optimizer/HLFIR/HLFIROps.h"
 #include "flang/Optimizer/HLFIR/Passes.h"
 #include "flang/Optimizer/OpenMP/Passes.h"
+#include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Pass/Pass.h"
 #include "mlir/Support/LLVM.h"
@@ -28,10 +27,8 @@
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 
-namespace hlfir {
 #define GEN_PASS_DEF_INLINEHLFIRASSIGN
 #include "flang/Optimizer/HLFIR/Passes.h.inc"
-} // namespace hlfir
 
 #define DEBUG_TYPE "inline-hlfir-assign"
 
@@ -41,17 +38,15 @@ static llvm::cl::opt<bool> inlineAllocatableExprAssignFlag(
                    "hlfir.expr (e.g., from hlfir.elemental)"),
     llvm::cl::init(false));
 
-/// Returns true if \p op is CUDA Fortran device code. attributes(host,device)
-/// counts: this pass runs before the device copy is outlined, so the one
-/// func.func here becomes both copies.
-static bool isCUDADeviceCode(mlir::Operation *op) {
-  if (cuf::isCUDADeviceContext(op))
-    return true;
-  if (auto func = op->getParentOfType<mlir::func::FuncOp>())
-    if (auto procAttr =
-            func->getAttrOfType<cuf::ProcAttributeAttr>(cuf::getProcAttrName()))
-      return procAttr.getValue() == cuf::ProcAttribute::HostDevice;
-  return false;
+/// Return true if the loop nest implementing \p assign should be an acc.loop
+/// with the independent clause. In a kernels construct, the compiler decides
+/// which loops run in parallel, and the clause tells it that the iterations
+/// are independent, which it may not be able to prove, e.g. when the arrays
+/// are checked for overlap at run time. In a parallel construct, the
+/// assignment runs redundantly in every gang, and splitting its iterations
+/// among the gangs could race with the code that follows it.
+static bool shouldUseIndependentACCLoop(hlfir::AssignOp assign) {
+  return assign->getParentOfType<mlir::acc::KernelsOp>() != nullptr;
 }
 
 namespace {
@@ -80,13 +75,10 @@ namespace {
 class InlineHLFIRAssignConversion
     : public mlir::OpRewritePattern<hlfir::AssignOp> {
   bool onlyScalarRHS;
-  bool onlyCUDADeviceContext;
 
 public:
-  InlineHLFIRAssignConversion(mlir::MLIRContext *context, bool onlyScalarRHS,
-                              bool onlyCUDADeviceContext)
-      : OpRewritePattern(context), onlyScalarRHS(onlyScalarRHS),
-        onlyCUDADeviceContext(onlyCUDADeviceContext) {}
+  InlineHLFIRAssignConversion(mlir::MLIRContext *context, bool onlyScalarRHS)
+      : OpRewritePattern(context), onlyScalarRHS(onlyScalarRHS) {}
 
   llvm::LogicalResult
   matchAndRewrite(hlfir::AssignOp assign,
@@ -105,11 +97,6 @@ public:
     if (onlyScalarRHS && rhs.isArray())
       return rewriter.notifyMatchFailure(
           assign, "onlyScalarRHS: skipping array-to-array assignment");
-
-    // Host code keeps the runtime call so that a breakpoint on the assignment
-    // fires once, not once per element.
-    if (onlyCUDADeviceContext && !isCUDADeviceCode(assign))
-      return rewriter.notifyMatchFailure(assign, "skipping host code");
 
     mlir::Type rhsEleTy = rhs.getFortranElementType();
     if (!fir::isa_trivial(rhsEleTy))
@@ -158,6 +145,7 @@ public:
     builder.setInsertionPoint(assign);
 
     const bool useWorkshare = flangomp::shouldUseWorkshareLowering(assign);
+    const bool useACCLoop = shouldUseIndependentACCLoop(assign);
     mlir::ArrayAttr accessGroups;
     if (auto attrs = assign.getOperation()->getAttrOfType<mlir::ArrayAttr>(
             fir::getAccessGroupsAttrName()))
@@ -166,7 +154,7 @@ public:
     auto emitAssignFrom = [&](hlfir::Entity rhsEntity) {
       hlfir::genNoAliasArrayAssignment(
           loc, builder, rhsEntity, lhs, useWorkshare,
-          /*temporaryLHS=*/false, nullptr, accessGroups);
+          /*temporaryLHS=*/false, nullptr, accessGroups, useACCLoop);
     };
 
     if (rhsNeedsTemporary) {
@@ -188,7 +176,7 @@ public:
                 hlfir::createTempFromMold(loc, builder, lhs);
             hlfir::genNoAliasArrayAssignment(
                 loc, builder, rhs, temp, useWorkshare,
-                /*temporaryLHS=*/true, nullptr, accessGroups);
+                /*temporaryLHS=*/true, nullptr, accessGroups, useACCLoop);
             emitAssignFrom(temp);
             if (isHeapAlloc) {
               auto seqTy = mlir::cast<fir::SequenceType>(
@@ -322,6 +310,7 @@ public:
     //
     // The storage handler callback performs the actual assignment loop.
     bool useWorkshare = flangomp::shouldUseWorkshareLowering(assign);
+    bool useACCLoop = shouldUseIndependentACCLoop(assign);
     auto storageHandler = [&](fir::ExtendedValue storage) {
       hlfir::Entity lhsEntity{
           fir::getBase(fir::factory::createBoxValue(builder, loc, storage))};
@@ -331,7 +320,8 @@ public:
 
       // Generate loop nest to assign elements
       hlfir::LoopNest loopNest = hlfir::genLoopNest(
-          loc, builder, extents, /*isUnordered=*/true, useWorkshare);
+          loc, builder, extents, /*isUnordered=*/true, useWorkshare,
+          /*couldVectorize=*/true, useACCLoop);
       builder.setInsertionPointToStart(loopNest.body);
 
       // Get RHS element via hlfir.apply
@@ -379,29 +369,13 @@ public:
   void runOnOperation() override {
     mlir::MLIRContext *context = &getContext();
 
-    // Bail out before the greedy driver runs: it folds and removes dead ops
-    // as it walks, which would perturb host code at O0 even though the
-    // pattern rewrites nothing there.
-    if (onlyCUDADeviceContext) {
-      bool anyDeviceAssign = false;
-      getOperation()->walk([&](hlfir::AssignOp assign) {
-        if (!isCUDADeviceCode(assign))
-          return mlir::WalkResult::advance();
-        anyDeviceAssign = true;
-        return mlir::WalkResult::interrupt();
-      });
-      if (!anyDeviceAssign)
-        return;
-    }
-
     mlir::GreedyRewriteConfig config;
     // Prevent the pattern driver from merging blocks.
     config.setRegionSimplificationLevel(
         mlir::GreedySimplifyRegionLevel::Disabled);
 
     mlir::RewritePatternSet patterns(context);
-    patterns.insert<InlineHLFIRAssignConversion>(context, onlyScalarRHS,
-                                                 onlyCUDADeviceContext);
+    patterns.insert<InlineHLFIRAssignConversion>(context, onlyScalarRHS);
 
     // Optionally add the allocatable expr assignment pattern
     if (inlineAllocatableExprAssignFlag) {

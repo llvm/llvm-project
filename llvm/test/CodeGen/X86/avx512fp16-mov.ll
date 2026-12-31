@@ -1478,36 +1478,10 @@ define <8 x half> @movsh(<8 x half> %a, <8 x half> %b) {
 ; X64-NOVL-LABEL: movsh:
 ; X64-NOVL:       # %bb.0:
 ; X64-NOVL-NEXT:    vpshufb {{.*#+}} xmm2 = xmm0[0,1,14,15,0,1,2,3,4,5,6,7,14,15,10,11]
-; X64-NOVL-NEXT:    vmovsh {{.*#+}} xmm1 = xmm0[0],xmm1[1,2,3,4,5,6,7]
-; X64-NOVL-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm1[14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-NOVL-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm0[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-NOVL-NEXT:    vaddsh %xmm3, %xmm4, %xmm3
-; X64-NOVL-NEXT:    vshufps {{.*#+}} xmm4 = xmm1[3,3,3,3]
-; X64-NOVL-NEXT:    vpshufd {{.*#+}} xmm5 = xmm2[3,3,3,3]
-; X64-NOVL-NEXT:    vaddsh %xmm4, %xmm5, %xmm4
-; X64-NOVL-NEXT:    vpunpcklwd {{.*#+}} xmm3 = xmm4[0],xmm3[0],xmm4[1],xmm3[1],xmm4[2],xmm3[2],xmm4[3],xmm3[3]
-; X64-NOVL-NEXT:    vpsrldq {{.*#+}} xmm4 = xmm1[10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
-; X64-NOVL-NEXT:    vpshuflw {{.*#+}} xmm0 = xmm0[3,3,3,3,4,5,6,7]
-; X64-NOVL-NEXT:    vaddsh %xmm4, %xmm0, %xmm0
-; X64-NOVL-NEXT:    vshufpd {{.*#+}} xmm4 = xmm1[1,0]
-; X64-NOVL-NEXT:    vpshufd {{.*#+}} xmm5 = xmm2[2,3,0,1]
-; X64-NOVL-NEXT:    vaddsh %xmm4, %xmm5, %xmm4
-; X64-NOVL-NEXT:    vpunpcklwd {{.*#+}} xmm0 = xmm4[0],xmm0[0],xmm4[1],xmm0[1],xmm4[2],xmm0[2],xmm4[3],xmm0[3]
-; X64-NOVL-NEXT:    vpunpckldq {{.*#+}} xmm0 = xmm0[0],xmm3[0],xmm0[1],xmm3[1]
-; X64-NOVL-NEXT:    vpsrlq $48, %xmm1, %xmm3
-; X64-NOVL-NEXT:    vpsrlq $48, %xmm2, %xmm4
-; X64-NOVL-NEXT:    vaddsh %xmm3, %xmm4, %xmm3
-; X64-NOVL-NEXT:    vmovshdup {{.*#+}} xmm4 = xmm1[1,1,3,3]
-; X64-NOVL-NEXT:    vpshufd {{.*#+}} xmm5 = xmm2[1,1,3,3]
-; X64-NOVL-NEXT:    vaddsh %xmm4, %xmm5, %xmm4
-; X64-NOVL-NEXT:    vpunpcklwd {{.*#+}} xmm3 = xmm4[0],xmm3[0],xmm4[1],xmm3[1],xmm4[2],xmm3[2],xmm4[3],xmm3[3]
-; X64-NOVL-NEXT:    vaddsh %xmm1, %xmm2, %xmm4
-; X64-NOVL-NEXT:    vpsrld $16, %xmm1, %xmm1
-; X64-NOVL-NEXT:    vpsrld $16, %xmm2, %xmm2
-; X64-NOVL-NEXT:    vaddsh %xmm1, %xmm2, %xmm1
-; X64-NOVL-NEXT:    vpunpcklwd {{.*#+}} xmm1 = xmm4[0],xmm1[0],xmm4[1],xmm1[1],xmm4[2],xmm1[2],xmm4[3],xmm1[3]
-; X64-NOVL-NEXT:    vpunpckldq {{.*#+}} xmm1 = xmm1[0],xmm3[0],xmm1[1],xmm3[1]
-; X64-NOVL-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm1[0],xmm0[0]
+; X64-NOVL-NEXT:    vmovsh {{.*#+}} xmm0 = xmm0[0],xmm1[1,2,3,4,5,6,7]
+; X64-NOVL-NEXT:    vaddph %zmm0, %zmm2, %zmm0
+; X64-NOVL-NEXT:    # kill: def $xmm0 killed $xmm0 killed $zmm0
+; X64-NOVL-NEXT:    vzeroupper
 ; X64-NOVL-NEXT:    retq
   %res1 = shufflevector <8 x half> %a, <8 x half> %b, <8 x i32> <i32 0, i32 7, i32 0, i32 1, i32 2, i32 3, i32 7, i32 5>
   %res2 = shufflevector <8 x half> %a, <8 x half> %b, <8 x i32> <i32 0, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
@@ -2234,6 +2208,222 @@ define <4 x float> @regression2(ptr addrspace(1) %0, <4 x i32> %1, <4 x i32> %2,
   ret <4 x float> %15
 }
 
+; PR257563
+define <8 x float> @regression3(<8 x i64> %x) nounwind {
+; X64VL-LABEL: regression3:
+; X64VL:       # %bb.0:
+; X64VL-NEXT:    vextractf32x4 $2, %zmm0, %xmm1
+; X64VL-NEXT:    vextractps $2, %xmm1, %eax
+; X64VL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm2
+; X64VL-NEXT:    vmovd %xmm1, %eax
+; X64VL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm3
+; X64VL-NEXT:    vinsertps {{.*#+}} xmm2 = xmm3[0],xmm2[0],xmm3[2,3]
+; X64VL-NEXT:    vextractf32x4 $3, %zmm0, %xmm3
+; X64VL-NEXT:    vmovd %xmm3, %eax
+; X64VL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm4
+; X64VL-NEXT:    vinsertps {{.*#+}} xmm2 = xmm2[0,1],xmm4[0],xmm2[3]
+; X64VL-NEXT:    vpextrd $2, %xmm3, %eax
+; X64VL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm4
+; X64VL-NEXT:    vinsertps {{.*#+}} xmm2 = xmm2[0,1,2],xmm4[0]
+; X64VL-NEXT:    vextractps $2, %xmm0, %eax
+; X64VL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm4
+; X64VL-NEXT:    vmovq %xmm0, %rax
+; X64VL-NEXT:    movl %eax, %eax
+; X64VL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm5
+; X64VL-NEXT:    vinsertps {{.*#+}} xmm4 = xmm5[0],xmm4[0],xmm5[2,3]
+; X64VL-NEXT:    vextracti128 $1, %ymm0, %xmm5
+; X64VL-NEXT:    vmovd %xmm5, %eax
+; X64VL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm6
+; X64VL-NEXT:    vinsertps {{.*#+}} xmm4 = xmm4[0,1],xmm6[0],xmm4[3]
+; X64VL-NEXT:    vpextrd $2, %xmm5, %eax
+; X64VL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm6
+; X64VL-NEXT:    vinsertps {{.*#+}} xmm4 = xmm4[0,1,2],xmm6[0]
+; X64VL-NEXT:    vinsertf128 $1, %xmm2, %ymm4, %ymm2
+; X64VL-NEXT:    vpextrd $3, %xmm1, %eax
+; X64VL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm4
+; X64VL-NEXT:    vpextrd $1, %xmm1, %eax
+; X64VL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm1
+; X64VL-NEXT:    vinsertps {{.*#+}} xmm1 = xmm1[0],xmm4[0],xmm1[2,3]
+; X64VL-NEXT:    vpextrd $1, %xmm3, %eax
+; X64VL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm4
+; X64VL-NEXT:    vinsertps {{.*#+}} xmm1 = xmm1[0,1],xmm4[0],xmm1[3]
+; X64VL-NEXT:    vpextrd $3, %xmm3, %eax
+; X64VL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm3
+; X64VL-NEXT:    vinsertps {{.*#+}} xmm1 = xmm1[0,1,2],xmm3[0]
+; X64VL-NEXT:    vpextrd $3, %xmm0, %eax
+; X64VL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm3
+; X64VL-NEXT:    vpextrd $1, %xmm0, %eax
+; X64VL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm0
+; X64VL-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm3[0],xmm0[2,3]
+; X64VL-NEXT:    vpextrd $1, %xmm5, %eax
+; X64VL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm3
+; X64VL-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0,1],xmm3[0],xmm0[3]
+; X64VL-NEXT:    vpextrd $3, %xmm5, %eax
+; X64VL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm3
+; X64VL-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0,1,2],xmm3[0]
+; X64VL-NEXT:    vinsertf128 $1, %xmm1, %ymm0, %ymm0
+; X64VL-NEXT:    vmulps {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to8}, %ymm0, %ymm0
+; X64VL-NEXT:    vaddps %ymm2, %ymm0, %ymm0
+; X64VL-NEXT:    retq
+;
+; X86-LABEL: regression3:
+; X86:       # %bb.0:
+; X86-NEXT:    pushl %ebp
+; X86-NEXT:    movl %esp, %ebp
+; X86-NEXT:    andl $-8, %esp
+; X86-NEXT:    subl $192, %esp
+; X86-NEXT:    vpmovzxdq {{.*#+}} xmm1 = xmm0[0],zero,xmm0[1],zero
+; X86-NEXT:    vmovq %xmm1, {{[0-9]+}}(%esp)
+; X86-NEXT:    vpxor %xmm4, %xmm4, %xmm4
+; X86-NEXT:    vpunpckhdq {{.*#+}} xmm1 = xmm0[2],xmm4[2],xmm0[3],xmm4[3]
+; X86-NEXT:    vmovq %xmm1, {{[0-9]+}}(%esp)
+; X86-NEXT:    vextracti128 $1, %ymm0, %xmm1
+; X86-NEXT:    vpmovzxdq {{.*#+}} xmm2 = xmm1[0],zero,xmm1[1],zero
+; X86-NEXT:    vmovq %xmm2, {{[0-9]+}}(%esp)
+; X86-NEXT:    vpunpckhdq {{.*#+}} xmm2 = xmm1[2],xmm4[2],xmm1[3],xmm4[3]
+; X86-NEXT:    vmovq %xmm2, {{[0-9]+}}(%esp)
+; X86-NEXT:    vextracti32x4 $2, %zmm0, %xmm2
+; X86-NEXT:    vpmovzxdq {{.*#+}} xmm3 = xmm2[0],zero,xmm2[1],zero
+; X86-NEXT:    vmovq %xmm3, {{[0-9]+}}(%esp)
+; X86-NEXT:    vpunpckhdq {{.*#+}} xmm3 = xmm2[2],xmm4[2],xmm2[3],xmm4[3]
+; X86-NEXT:    vmovq %xmm3, {{[0-9]+}}(%esp)
+; X86-NEXT:    vextracti32x4 $3, %zmm0, %xmm3
+; X86-NEXT:    vpmovzxdq {{.*#+}} xmm5 = xmm3[0],zero,xmm3[1],zero
+; X86-NEXT:    vmovq %xmm5, {{[0-9]+}}(%esp)
+; X86-NEXT:    vpunpckhdq {{.*#+}} xmm4 = xmm3[2],xmm4[2],xmm3[3],xmm4[3]
+; X86-NEXT:    vmovq %xmm4, {{[0-9]+}}(%esp)
+; X86-NEXT:    vpsrlq $32, %xmm0, %xmm4
+; X86-NEXT:    vmovq %xmm4, {{[0-9]+}}(%esp)
+; X86-NEXT:    vpsrldq {{.*#+}} xmm0 = xmm0[12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X86-NEXT:    vmovlpd %xmm0, {{[0-9]+}}(%esp)
+; X86-NEXT:    vpsrlq $32, %xmm1, %xmm0
+; X86-NEXT:    vmovq %xmm0, {{[0-9]+}}(%esp)
+; X86-NEXT:    vpsrldq {{.*#+}} xmm0 = xmm1[12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X86-NEXT:    vmovlpd %xmm0, {{[0-9]+}}(%esp)
+; X86-NEXT:    vpsrlq $32, %xmm2, %xmm0
+; X86-NEXT:    vmovq %xmm0, {{[0-9]+}}(%esp)
+; X86-NEXT:    vpsrldq {{.*#+}} xmm0 = xmm2[12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X86-NEXT:    vmovlpd %xmm0, {{[0-9]+}}(%esp)
+; X86-NEXT:    vpsrlq $32, %xmm3, %xmm0
+; X86-NEXT:    vmovq %xmm0, {{[0-9]+}}(%esp)
+; X86-NEXT:    vpsrldq {{.*#+}} xmm0 = xmm3[12,13,14,15],zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero
+; X86-NEXT:    vmovlpd %xmm0, {{[0-9]+}}(%esp)
+; X86-NEXT:    fildll {{[0-9]+}}(%esp)
+; X86-NEXT:    fstps {{[0-9]+}}(%esp)
+; X86-NEXT:    fildll {{[0-9]+}}(%esp)
+; X86-NEXT:    fstps {{[0-9]+}}(%esp)
+; X86-NEXT:    fildll {{[0-9]+}}(%esp)
+; X86-NEXT:    fstps {{[0-9]+}}(%esp)
+; X86-NEXT:    fildll {{[0-9]+}}(%esp)
+; X86-NEXT:    fstps {{[0-9]+}}(%esp)
+; X86-NEXT:    fildll {{[0-9]+}}(%esp)
+; X86-NEXT:    fstps {{[0-9]+}}(%esp)
+; X86-NEXT:    fildll {{[0-9]+}}(%esp)
+; X86-NEXT:    fstps {{[0-9]+}}(%esp)
+; X86-NEXT:    fildll {{[0-9]+}}(%esp)
+; X86-NEXT:    fstps {{[0-9]+}}(%esp)
+; X86-NEXT:    fildll {{[0-9]+}}(%esp)
+; X86-NEXT:    fstps {{[0-9]+}}(%esp)
+; X86-NEXT:    fildll {{[0-9]+}}(%esp)
+; X86-NEXT:    fstps {{[0-9]+}}(%esp)
+; X86-NEXT:    fildll {{[0-9]+}}(%esp)
+; X86-NEXT:    fstps {{[0-9]+}}(%esp)
+; X86-NEXT:    fildll {{[0-9]+}}(%esp)
+; X86-NEXT:    fstps {{[0-9]+}}(%esp)
+; X86-NEXT:    fildll {{[0-9]+}}(%esp)
+; X86-NEXT:    fstps {{[0-9]+}}(%esp)
+; X86-NEXT:    fildll {{[0-9]+}}(%esp)
+; X86-NEXT:    fstps {{[0-9]+}}(%esp)
+; X86-NEXT:    fildll {{[0-9]+}}(%esp)
+; X86-NEXT:    fstps {{[0-9]+}}(%esp)
+; X86-NEXT:    fildll {{[0-9]+}}(%esp)
+; X86-NEXT:    fstps {{[0-9]+}}(%esp)
+; X86-NEXT:    fildll {{[0-9]+}}(%esp)
+; X86-NEXT:    fstps (%esp)
+; X86-NEXT:    vmovss {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; X86-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],mem[0],xmm0[2,3]
+; X86-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0,1],mem[0],xmm0[3]
+; X86-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0,1,2],mem[0]
+; X86-NEXT:    vmovss {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; X86-NEXT:    vinsertps {{.*#+}} xmm1 = xmm1[0],mem[0],xmm1[2,3]
+; X86-NEXT:    vinsertps {{.*#+}} xmm1 = xmm1[0,1],mem[0],xmm1[3]
+; X86-NEXT:    vinsertps {{.*#+}} xmm1 = xmm1[0,1,2],mem[0]
+; X86-NEXT:    vinsertf128 $1, %xmm1, %ymm0, %ymm0
+; X86-NEXT:    vmovss {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; X86-NEXT:    vinsertps {{.*#+}} xmm1 = xmm1[0],mem[0],xmm1[2,3]
+; X86-NEXT:    vinsertps {{.*#+}} xmm1 = xmm1[0,1],mem[0],xmm1[3]
+; X86-NEXT:    vinsertps {{.*#+}} xmm1 = xmm1[0,1,2],mem[0]
+; X86-NEXT:    vmovss {{.*#+}} xmm2 = mem[0],zero,zero,zero
+; X86-NEXT:    vinsertps {{.*#+}} xmm2 = xmm2[0],mem[0],xmm2[2,3]
+; X86-NEXT:    vinsertps {{.*#+}} xmm2 = xmm2[0,1],mem[0],xmm2[3]
+; X86-NEXT:    vinsertps {{.*#+}} xmm2 = xmm2[0,1,2],mem[0]
+; X86-NEXT:    vinsertf128 $1, %xmm2, %ymm1, %ymm1
+; X86-NEXT:    vmulps {{\.?LCPI[0-9]+_[0-9]+}}{1to8}, %ymm1, %ymm1
+; X86-NEXT:    vaddps %ymm0, %ymm1, %ymm0
+; X86-NEXT:    movl %ebp, %esp
+; X86-NEXT:    popl %ebp
+; X86-NEXT:    retl
+;
+; X64-NOVL-LABEL: regression3:
+; X64-NOVL:       # %bb.0:
+; X64-NOVL-NEXT:    vextractf32x4 $2, %zmm0, %xmm1
+; X64-NOVL-NEXT:    vextractps $2, %xmm1, %eax
+; X64-NOVL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm2
+; X64-NOVL-NEXT:    vmovd %xmm1, %eax
+; X64-NOVL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm3
+; X64-NOVL-NEXT:    vinsertps {{.*#+}} xmm2 = xmm3[0],xmm2[0],xmm3[2,3]
+; X64-NOVL-NEXT:    vextractf32x4 $3, %zmm0, %xmm3
+; X64-NOVL-NEXT:    vmovd %xmm3, %eax
+; X64-NOVL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm4
+; X64-NOVL-NEXT:    vinsertps {{.*#+}} xmm2 = xmm2[0,1],xmm4[0],xmm2[3]
+; X64-NOVL-NEXT:    vpextrd $2, %xmm3, %eax
+; X64-NOVL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm4
+; X64-NOVL-NEXT:    vinsertps {{.*#+}} xmm2 = xmm2[0,1,2],xmm4[0]
+; X64-NOVL-NEXT:    vextractps $2, %xmm0, %eax
+; X64-NOVL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm4
+; X64-NOVL-NEXT:    vmovq %xmm0, %rax
+; X64-NOVL-NEXT:    movl %eax, %eax
+; X64-NOVL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm5
+; X64-NOVL-NEXT:    vinsertps {{.*#+}} xmm4 = xmm5[0],xmm4[0],xmm5[2,3]
+; X64-NOVL-NEXT:    vextracti128 $1, %ymm0, %xmm5
+; X64-NOVL-NEXT:    vmovd %xmm5, %eax
+; X64-NOVL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm6
+; X64-NOVL-NEXT:    vinsertps {{.*#+}} xmm4 = xmm4[0,1],xmm6[0],xmm4[3]
+; X64-NOVL-NEXT:    vpextrd $2, %xmm5, %eax
+; X64-NOVL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm6
+; X64-NOVL-NEXT:    vinsertps {{.*#+}} xmm4 = xmm4[0,1,2],xmm6[0]
+; X64-NOVL-NEXT:    vinsertf128 $1, %xmm2, %ymm4, %ymm2
+; X64-NOVL-NEXT:    vpextrd $3, %xmm1, %eax
+; X64-NOVL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm4
+; X64-NOVL-NEXT:    vpextrd $1, %xmm1, %eax
+; X64-NOVL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm1
+; X64-NOVL-NEXT:    vinsertps {{.*#+}} xmm1 = xmm1[0],xmm4[0],xmm1[2,3]
+; X64-NOVL-NEXT:    vpextrd $1, %xmm3, %eax
+; X64-NOVL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm4
+; X64-NOVL-NEXT:    vinsertps {{.*#+}} xmm1 = xmm1[0,1],xmm4[0],xmm1[3]
+; X64-NOVL-NEXT:    vpextrd $3, %xmm3, %eax
+; X64-NOVL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm3
+; X64-NOVL-NEXT:    vinsertps {{.*#+}} xmm1 = xmm1[0,1,2],xmm3[0]
+; X64-NOVL-NEXT:    vpextrd $3, %xmm0, %eax
+; X64-NOVL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm3
+; X64-NOVL-NEXT:    vpextrd $1, %xmm0, %eax
+; X64-NOVL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm0
+; X64-NOVL-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0],xmm3[0],xmm0[2,3]
+; X64-NOVL-NEXT:    vpextrd $1, %xmm5, %eax
+; X64-NOVL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm3
+; X64-NOVL-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0,1],xmm3[0],xmm0[3]
+; X64-NOVL-NEXT:    vpextrd $3, %xmm5, %eax
+; X64-NOVL-NEXT:    vcvtsi2ss %rax, %xmm15, %xmm3
+; X64-NOVL-NEXT:    vinsertps {{.*#+}} xmm0 = xmm0[0,1,2],xmm3[0]
+; X64-NOVL-NEXT:    vinsertf128 $1, %xmm1, %ymm0, %ymm0
+; X64-NOVL-NEXT:    vbroadcastss {{.*#+}} ymm1 = [4.2949673E+9,4.2949673E+9,4.2949673E+9,4.2949673E+9,4.2949673E+9,4.2949673E+9,4.2949673E+9,4.2949673E+9]
+; X64-NOVL-NEXT:    vmulps %ymm1, %ymm0, %ymm0
+; X64-NOVL-NEXT:    vaddps %ymm2, %ymm0, %ymm0
+; X64-NOVL-NEXT:    retq
+  %conv = uitofp <8 x i64> %x to <8 x float>
+  ret <8 x float> %conv
+}
+
 ; Make sure load/stores of v4f16 are handled well on 32-bit targets where
 ; default widening legalization can't use i64.
 define void @load_store_v4f16(ptr %x, ptr %y, ptr %z) {
@@ -2258,22 +2448,11 @@ define void @load_store_v4f16(ptr %x, ptr %y, ptr %z) {
 ;
 ; X64-NOVL-LABEL: load_store_v4f16:
 ; X64-NOVL:       # %bb.0:
-; X64-NOVL-NEXT:    vmovq {{.*#+}} xmm0 = mem[0],zero
-; X64-NOVL-NEXT:    vmovq {{.*#+}} xmm1 = mem[0],zero
-; X64-NOVL-NEXT:    vpsrlq $48, %xmm1, %xmm2
-; X64-NOVL-NEXT:    vpsrlq $48, %xmm0, %xmm3
-; X64-NOVL-NEXT:    vaddsh %xmm2, %xmm3, %xmm2
-; X64-NOVL-NEXT:    vpshufd {{.*#+}} xmm3 = xmm1[1,1,3,3]
-; X64-NOVL-NEXT:    vpshufd {{.*#+}} xmm4 = xmm0[1,1,3,3]
-; X64-NOVL-NEXT:    vaddsh %xmm3, %xmm4, %xmm3
-; X64-NOVL-NEXT:    vpunpcklwd {{.*#+}} xmm2 = xmm3[0],xmm2[0],xmm3[1],xmm2[1],xmm3[2],xmm2[2],xmm3[3],xmm2[3]
-; X64-NOVL-NEXT:    vaddsh %xmm1, %xmm0, %xmm3
-; X64-NOVL-NEXT:    vpsrld $16, %xmm1, %xmm1
-; X64-NOVL-NEXT:    vpsrld $16, %xmm0, %xmm0
-; X64-NOVL-NEXT:    vaddsh %xmm1, %xmm0, %xmm0
-; X64-NOVL-NEXT:    vpunpcklwd {{.*#+}} xmm0 = xmm3[0],xmm0[0],xmm3[1],xmm0[1],xmm3[2],xmm0[2],xmm3[3],xmm0[3]
-; X64-NOVL-NEXT:    vpunpckldq {{.*#+}} xmm0 = xmm0[0],xmm2[0],xmm0[1],xmm2[1]
-; X64-NOVL-NEXT:    vmovq %xmm0, (%rdx)
+; X64-NOVL-NEXT:    vmovsd {{.*#+}} xmm0 = mem[0],zero
+; X64-NOVL-NEXT:    vmovsd {{.*#+}} xmm1 = mem[0],zero
+; X64-NOVL-NEXT:    vaddph %zmm1, %zmm0, %zmm0
+; X64-NOVL-NEXT:    vmovlps %xmm0, (%rdx)
+; X64-NOVL-NEXT:    vzeroupper
 ; X64-NOVL-NEXT:    retq
   %a = load <4 x half>, ptr %x
   %b = load <4 x half>, ptr %y
@@ -2337,10 +2516,10 @@ define void @pr52560(i8 %0, <2 x i16> %1, ptr %c) nounwind {
 ; X64VL-NEXT:    vmovdqu16 %xmm0, %xmm0 {%k1} {z}
 ; X64VL-NEXT:    vmovw %xmm0, %eax
 ; X64VL-NEXT:    testw %ax, %ax
-; X64VL-NEXT:    je .LBB123_2
+; X64VL-NEXT:    je .LBB124_2
 ; X64VL-NEXT:  # %bb.1: # %for.body.preheader
 ; X64VL-NEXT:    movb $0, (%rsi)
-; X64VL-NEXT:  .LBB123_2: # %for.end
+; X64VL-NEXT:  .LBB124_2: # %for.end
 ; X64VL-NEXT:    retq
 ;
 ; X86-LABEL: pr52560:
@@ -2352,11 +2531,11 @@ define void @pr52560(i8 %0, <2 x i16> %1, ptr %c) nounwind {
 ; X86-NEXT:    vmovdqu16 %xmm0, %xmm0 {%k1} {z}
 ; X86-NEXT:    vmovw %xmm0, %eax
 ; X86-NEXT:    testw %ax, %ax
-; X86-NEXT:    je .LBB123_2
+; X86-NEXT:    je .LBB124_2
 ; X86-NEXT:  # %bb.1: # %for.body.preheader
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movb $0, (%eax)
-; X86-NEXT:  .LBB123_2: # %for.end
+; X86-NEXT:  .LBB124_2: # %for.end
 ; X86-NEXT:    retl
 ;
 ; X64-NOVL-LABEL: pr52560:
@@ -2369,10 +2548,10 @@ define void @pr52560(i8 %0, <2 x i16> %1, ptr %c) nounwind {
 ; X64-NOVL-NEXT:    vmovdqu16 %zmm0, %zmm0 {%k1} {z}
 ; X64-NOVL-NEXT:    vmovw %xmm0, %eax
 ; X64-NOVL-NEXT:    testw %ax, %ax
-; X64-NOVL-NEXT:    je .LBB123_2
+; X64-NOVL-NEXT:    je .LBB124_2
 ; X64-NOVL-NEXT:  # %bb.1: # %for.body.preheader
 ; X64-NOVL-NEXT:    movb $0, (%rsi)
-; X64-NOVL-NEXT:  .LBB123_2: # %for.end
+; X64-NOVL-NEXT:  .LBB124_2: # %for.end
 ; X64-NOVL-NEXT:    vzeroupper
 ; X64-NOVL-NEXT:    retq
 entry:
@@ -2411,8 +2590,8 @@ define <16 x i32> @pr52561(<16 x i32> %a, <16 x i32> %b) "min-legal-vector-width
 ; X86-NEXT:    movl %esp, %ebp
 ; X86-NEXT:    andl $-32, %esp
 ; X86-NEXT:    subl $32, %esp
-; X86-NEXT:    vpaddd %ymm2, %ymm0, %ymm0
 ; X86-NEXT:    vpaddd 8(%ebp), %ymm1, %ymm1
+; X86-NEXT:    vpaddd %ymm2, %ymm0, %ymm0
 ; X86-NEXT:    vpbroadcastd {{.*#+}} ymm2 = [112,112,112,112,112,112,112,112]
 ; X86-NEXT:    vpaddd %ymm2, %ymm0, %ymm0
 ; X86-NEXT:    vpaddd %ymm2, %ymm1, %ymm1
@@ -2457,7 +2636,9 @@ define <8 x i16> @pr59628_xmm(i16 %arg) {
 ; X64-NOVL-LABEL: pr59628_xmm:
 ; X64-NOVL:       # %bb.0:
 ; X64-NOVL-NEXT:    vmovw %edi, %xmm0
-; X64-NOVL-NEXT:    vpcmpeqw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm1
+; X64-NOVL-NEXT:    vmovd %edi, %xmm1
+; X64-NOVL-NEXT:    vpbroadcastw %xmm1, %xmm1
+; X64-NOVL-NEXT:    vpcmpeqw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %xmm1
 ; X64-NOVL-NEXT:    vpandn %xmm0, %xmm1, %xmm0
 ; X64-NOVL-NEXT:    retq
   %I1 = insertelement <8 x i16> zeroinitializer, i16 %arg, i16 0

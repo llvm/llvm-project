@@ -65,6 +65,13 @@ def OpenACC_MapFlagsAttach : I32BitEnumAttrCaseBit<"attach", 23>;
 def OpenACC_MapFlagsDetach : I32BitEnumAttrCaseBit<"detach", 24>;
 def OpenACC_MapFlagsNoDeviceDescriptor
     : I32BitEnumAttrCaseBit<"no_device_descriptor", 25>;
+// `declare link`: the device storage is not present until a data clause maps
+// it.
+def OpenACC_MapFlagsLink : I32BitEnumAttrCaseBit<"link", 26>;
+// Look the object up instead of performing the clause's data action: translate
+// its address and return its value, with no attach and no reference counting.
+// The exit, given the same flags, does nothing.
+def OpenACC_MapFlagsLookupOnly : I32BitEnumAttrCaseBit<"lookup_only", 27>;
 
 def OpenACC_MapFlagsEnum : I32BitEnumAttr<
     "MapFlags", "OpenACC offload map-type flags",
@@ -78,7 +85,8 @@ def OpenACC_MapFlagsEnum : I32BitEnumAttr<
      OpenACC_MapFlagsDeviceResident, OpenACC_MapFlagsIfPresent,
      OpenACC_MapFlagsPresent, OpenACC_MapFlagsDescriptor,
      OpenACC_MapFlagsReduction, OpenACC_MapFlagsAttach,
-     OpenACC_MapFlagsDetach, OpenACC_MapFlagsNoDeviceDescriptor]> {
+     OpenACC_MapFlagsDetach, OpenACC_MapFlagsNoDeviceDescriptor,
+     OpenACC_MapFlagsLink, OpenACC_MapFlagsLookupOnly]> {
   let separator = ",";
   let cppNamespace = "::mlir::acc";
   let genSpecializedAttr = 0;
@@ -88,5 +96,21 @@ def OpenACC_MapFlagsEnum : I32BitEnumAttr<
 
 def OpenACC_MapFlagsAttr
     : EnumAttr<OpenACC_Dialect, OpenACC_MapFlagsEnum, "map_flags">;
+
+// How much of a compute region's parallel mapping is fixed by its source.
+def OpenACC_ParMappingPrescriptive : I32EnumAttrCase<"prescriptive", 0>;
+def OpenACC_ParMappingDescriptive : I32EnumAttrCase<"descriptive", 1>;
+def OpenACC_ParMappingExplicit : I32EnumAttrCase<"explicit_", 2, "explicit">;
+
+def OpenACC_ParMappingEnum : I32EnumAttr<
+    "ParMapping", "How the parallel mapping of a compute region is chosen",
+    [OpenACC_ParMappingPrescriptive, OpenACC_ParMappingDescriptive,
+     OpenACC_ParMappingExplicit]> {
+  let cppNamespace = "::mlir::acc";
+  let genSpecializedAttr = 0;
+}
+
+def OpenACC_ParMappingAttr
+    : EnumAttr<OpenACC_Dialect, OpenACC_ParMappingEnum, "par_mapping">;
 
 #endif // OPENACCCG_ENUMS

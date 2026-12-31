@@ -26,6 +26,7 @@
 #include "LanaiAluCode.h"
 #include "LanaiTargetMachine.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -33,7 +34,6 @@
 #include "llvm/CodeGen/RegisterScavenging.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/IR/Analysis.h"
-#include "llvm/Support/CommandLine.h"
 using namespace llvm;
 
 #define GET_INSTRMAP_INFO
@@ -42,11 +42,6 @@ using namespace llvm;
 #define DEBUG_TYPE "lanai-mem-alu-combiner"
 
 STATISTIC(NumLdStAluCombined, "Number of memory and ALU instructions combined");
-
-static llvm::cl::opt<bool> DisableMemAluCombiner(
-    "disable-lanai-mem-alu-combiner", llvm::cl::init(false),
-    llvm::cl::desc("Do not combine ALU and memory operators"),
-    llvm::cl::Hidden);
 
 namespace {
 typedef MachineBasicBlock::iterator MbbIterator;
@@ -407,10 +402,11 @@ bool LanaiMemAluCombinerImpl::combineMemAluInBasicBlock(MachineBasicBlock *BB) {
 // Driver function that iterates over the machine basic building blocks of a
 // machine function
 bool LanaiMemAluCombinerImpl::runOnMachineFunction(MachineFunction &MF) {
-  if (DisableMemAluCombiner)
+  const LanaiSubtarget &STI = MF.getSubtarget<LanaiSubtarget>();
+  if (!STI.getCLOpts().enable_mem_alu_combiner)
     return false;
 
-  TII = MF.getSubtarget<LanaiSubtarget>().getInstrInfo();
+  TII = STI.getInstrInfo();
   bool Modified = false;
   for (MachineBasicBlock &MBB : MF)
     Modified |= combineMemAluInBasicBlock(&MBB);
@@ -430,6 +426,7 @@ bool LanaiMemAluCombinerLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 LanaiMemAluCombinerPass::run(MachineFunction &MF,
                              MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   LanaiMemAluCombinerImpl Impl;
   return Impl.runOnMachineFunction(MF)
              ? getMachineFunctionPassPreservedAnalyses()

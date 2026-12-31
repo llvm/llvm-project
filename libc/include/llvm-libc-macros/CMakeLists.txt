@@ -43,6 +43,12 @@ add_macro_header(
 )
 
 add_macro_header(
+  arpa_nameser_macros
+  HDR
+    arpa-nameser-macros.h
+)
+
+add_macro_header(
   assert_macros
   HDR
     assert-macros.h
@@ -211,6 +217,12 @@ add_macro_header(
 )
 
 add_macro_header(
+  netinet_tcp_macros
+  HDR
+    netinet-tcp-macros.h
+)
+
+add_macro_header(
   offsetof_macro
   HDR
     offsetof-macro.h
@@ -281,6 +293,12 @@ add_macro_header(
 )
 
 add_macro_header(
+  sys_eventfd_macros
+  HDR
+    sys-eventfd-macros.h
+)
+
+add_macro_header(
   sys_file_macros
   HDR
     sys-file-macros.h
@@ -311,6 +329,14 @@ add_macro_header(
 )
 
 add_macro_header(
+  sys_shm_macros
+  HDR
+    sys-shm-macros.h
+  DEPENDS
+    .stdint_macros
+)
+
+add_macro_header(
   sys_stat_macros
   HDR
     sys-stat-macros.h
@@ -320,6 +346,12 @@ add_macro_header(
   sys_statfs_macros
   HDR
     sys-statfs-macros.h
+)
+
+add_macro_header(
+  sys_swap_macros
+  HDR
+    sys-swap-macros.h
 )
 
 add_macro_header(
@@ -400,6 +432,12 @@ add_macro_header(
 )
 
 add_macro_header(
+  sys_timerfd_macros
+  HDR
+    sys-timerfd-macros.h
+)
+
+add_macro_header(
   sys_wait_macros
   HDR
     sys-wait-macros.h
@@ -463,12 +501,6 @@ add_macro_header(
   stdckdint_macros
   HDR
     stdckdint-macros.h
-)
-
-add_macro_header(
-  dlfcn_macros
-  HDR
-    dlfcn-macros.h
 )
 
 add_macro_header(

@@ -7,16 +7,29 @@
 //===----------------------------------------------------------------------===//
 
 #include "math-entries.h"
-
-namespace Fortran::runtime {
-extern "C" {
+#include "flang/Common/erfc-scaled.h"
+#include "flang/Runtime/numeric.h"
 
 #if HAS_LDBL128 || HAS_FLOAT128
-CppTypeFor<TypeCategory::Real, 16> RTDEF(ErfcF128)(
-    CppTypeFor<TypeCategory::Real, 16> x) {
-  return Erfc<true>::invoke(x);
-}
-#endif
+namespace Fortran::runtime {
+namespace {
+using Real16 = CppTypeFor<TypeCategory::Real, 16>;
 
+struct ErfcScaledRuntimeOps {
+  static Real16 exp(Real16 x) { return Exp<true>::invoke(x); }
+  static Real16 erfc(Real16 x) { return Erfc<true>::invoke(x); }
+  static Real16 fma(Real16 x, Real16 y, Real16 z) {
+    return Fma<true>::invoke(x, y, z);
+  }
+};
+} // namespace
+
+extern "C" {
+Real16 RTDEF(ErfcF128)(Real16 x) { return Erfc<true>::invoke(x); }
+
+Real16 RTDEF(ErfcScaled16)(Real16 x) {
+  return common::ErfcScaledQuad<Real16, ErfcScaledRuntimeOps>(x);
+}
 } // extern "C"
 } // namespace Fortran::runtime
+#endif

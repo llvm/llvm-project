@@ -2,11 +2,11 @@
 # into the forwarding register has a memory operand and multiple defs.
 # The generated code was modified a bit in order to have the scenario.
 #
-# RUN: llc -emit-call-site-info -debug-entry-values -start-after=machineverifier -filetype=obj %s -o - \
+# RUN: llc -emit-call-site-info -debug-entry-values -start-before=x86-asm-printer -filetype=obj %s -o - \
 # RUN:  | llvm-dwarfdump - | FileCheck %s --implicit-check-not=DW_TAG_GNU_call_site_parameter
 #
 # Command: clang -g -O2 -Xclang -femit-debug-entry-values test.c
-#          -mllvm -stop-before=machineverifier -o test.mir -c
+#          -mllvm -stop-before=x86-asm-printer -o test.mir -c
 # extern void callee(int);
 # extern int y;
 #
@@ -81,7 +81,7 @@ stack:
       stack-id: default, callee-saved-register: '', callee-saved-restored: true, 
       debug-info-variable: '', debug-info-expression: '', debug-info-location: '' }
 callSites:
-  - { bb: 0, offset: 30, fwdArgRegs: 
+  - { bb: '%bb.0', offset: 30, fwdArgRegs:
       - { arg: 0, reg: '$edi' } }
 body:             |
   bb.0.entry:

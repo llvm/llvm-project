@@ -3,9 +3,15 @@ include(GNUInstallDirs)
 include(LLVMDistributionSupport)
 
 function(mlir_tablegen ofn)
-  tablegen(MLIR ${ARGV})
+  tablegen_internal(MLIR ${ARGV})
   set(TABLEGEN_OUTPUT ${TABLEGEN_OUTPUT} ${CMAKE_CURRENT_BINARY_DIR}/${ofn}
       PARENT_SCOPE)
+endfunction()
+
+# Invokes mlir-src-sharder; see tablegen_internal() for the calling convention.
+function(mlir_src_sharder ofn)
+  tablegen_internal(MLIR_SRC_SHARDER ${ARGV})
+  set(TABLEGEN_OUTPUT ${TABLEGEN_OUTPUT} PARENT_SCOPE)
 endfunction()
 
 # Clear out any pre-existing compile_commands file before processing. This
@@ -21,18 +27,10 @@ function(_pdll_tablegen project ofn)
     message(FATAL_ERROR "${project}_TABLEGEN_EXE not set")
   endif()
 
-  # Use depfile instead of globbing arbitrary *.td(s) for Ninja. We force
-  # CMake versions older than v3.30 on Windows to use the fallback behavior
-  # due to a depfile parsing bug on Windows paths in versions prior to 3.30.
-  # https://gitlab.kitware.com/cmake/cmake/-/issues/25943
-  # CMake versions older than v3.23 on other platforms use the fallback
-  # behavior as v3.22 and earlier fail to parse some depfiles that get
-  # generated, and this behavior was fixed in CMake commit
-  # e04a352cca523eba2ac0d60063a3799f5bb1c69e.
+  # Use depfile instead of globbing arbitrary *.td(s). CMP0116 is always NEW
+  # for non-Ninja generators.
   cmake_policy(GET CMP0116 cmp0116_state)
-  if(CMAKE_GENERATOR MATCHES "Ninja" AND cmp0116_state STREQUAL NEW
-     AND NOT (CMAKE_HOST_WIN32 AND CMAKE_VERSION VERSION_LESS 3.30)
-     AND NOT (CMAKE_VERSION VERSION_LESS 3.23))
+  if(NOT CMAKE_GENERATOR MATCHES "Ninja" OR cmp0116_state STREQUAL NEW)
     # CMake emits build targets as relative paths but Ninja doesn't identify
     # absolute path (in *.d) as relative path (in build.ninja). Post CMP0116,
     # CMake handles this discrepancy for us. Otherwise, we use the fallback
@@ -164,8 +162,7 @@ function(add_sharded_ops ops_target shard_count)
   foreach(index RANGE ${shard_count})
     set(SHARDED_SRC ${ops_target}.${index}.cpp)
     list(APPEND SHARDED_SRCS ${SHARDED_SRC})
-    tablegen(MLIR_SRC_SHARDER ${SHARDED_SRC} -op-shard-index=${index})
-    set(TABLEGEN_OUTPUT ${TABLEGEN_OUTPUT} ${CMAKE_CURRENT_BINARY_DIR}/${SHARDED_SRC})
+    mlir_src_sharder(${SHARDED_SRC} -op-shard-index=${index})
   endforeach()
   add_mlir_dialect_tablegen_target(MLIR${ops_target}ShardGen)
   set(SHARDED_SRCS ${SHARDED_SRCS} PARENT_SCOPE)
@@ -207,7 +204,7 @@ endfunction()
 function(add_mlir_doc doc_filename output_file output_directory command)
   set(LLVM_TARGET_DEFINITIONS ${doc_filename}.td)
   # The MLIR docs use Hugo, so we allow Hugo specific features here.
-  tablegen(MLIR ${output_file}.md ${command} -allow-hugo-specific-features ${ARGN})
+  mlir_tablegen(${output_file}.md ${command} -allow-hugo-specific-features ${ARGN})
   set(GEN_DOC_FILE ${MLIR_BINARY_DIR}/docs/${output_directory}${output_file}.md)
   add_custom_command(
           OUTPUT ${GEN_DOC_FILE}
@@ -293,8 +290,6 @@ function(add_mlir_example_library name)
   # MLIR libraries uniformly depend on LLVMSupport.  Just specify it once here.
   list(APPEND ARG_LINK_COMPONENTS Support)
   _check_llvm_components_usage(${name} ${ARG_LINK_LIBS})
-
-  list(APPEND ARG_DEPENDS mlir-generic-headers)
 
   llvm_add_library(${name} ${LIBTYPE} ${ARG_UNPARSED_ARGUMENTS} ${srcs} DEPENDS ${ARG_DEPENDS} LINK_COMPONENTS ${ARG_LINK_COMPONENTS} LINK_LIBS ${ARG_LINK_LIBS})
   set_target_properties(${name} PROPERTIES FOLDER "MLIR/Examples")
@@ -386,7 +381,6 @@ function(add_mlir_library name)
   endif()
   _check_llvm_components_usage(${name} ${ARG_LINK_LIBS})
 
-  list(APPEND ARG_DEPENDS mlir-generic-headers)
   llvm_add_library(${name} ${LIBTYPE} ${ARG_UNPARSED_ARGUMENTS} ${srcs} DEPENDS ${ARG_DEPENDS} LINK_COMPONENTS ${ARG_LINK_COMPONENTS} LINK_LIBS ${ARG_LINK_LIBS})
 
   if(TARGET ${name})
@@ -428,12 +422,16 @@ function(add_mlir_library name)
     get_mlir_filtered_link_libraries(NEW_LINK_LIBRARIES ${CURRENT_LINK_LIBRARIES})
     set_target_properties(${name} PROPERTIES LINK_LIBRARIES "${NEW_LINK_LIBRARIES}")
     list(APPEND AGGREGATE_DEPS ${NEW_LINK_LIBRARIES})
+    # EXPORT_PROPERTIES values cannot hold generator expressions; drop the
+    # generator-expression items.
+    set(IMPORTED_LINK_LIBRARIES ${CURRENT_LINK_LIBRARIES})
+    list(FILTER IMPORTED_LINK_LIBRARIES EXCLUDE REGEX "^\\$<")
     set_target_properties(${name} PROPERTIES
       EXPORT_PROPERTIES "MLIR_AGGREGATE_OBJECT_LIB_IMPORTED;MLIR_AGGREGATE_DEP_LIBS_IMPORTED"
       MLIR_AGGREGATE_OBJECTS "${AGGREGATE_OBJECTS}"
       MLIR_AGGREGATE_DEPS "${AGGREGATE_DEPS}"
       MLIR_AGGREGATE_OBJECT_LIB_IMPORTED "${AGGREGATE_OBJECT_LIB}"
-      MLIR_AGGREGATE_DEP_LIBS_IMPORTED "${CURRENT_LINK_LIBRARIES}"
+      MLIR_AGGREGATE_DEP_LIBS_IMPORTED "${IMPORTED_LINK_LIBRARIES}"
     )
 
     # In order for out-of-tree projects to build aggregates of this library,
@@ -476,9 +474,9 @@ endfunction(get_mlir_filtered_link_libraries)
 # against the superset of embedded entities and transitive deps.
 #
 # Arguments:
-#   PUBLIC_LIBS: list of dependent libraries to add to the
-#     INTERFACE_LINK_LIBRARIES property, exporting them to users. This list
-#     will be transitively filtered to exclude any EMBED_LIBS.
+#   PUBLIC_LIBS: list of dependent libraries linked into the aggregate
+#     without being embedded. This list will be transitively filtered to
+#     exclude any EMBED_LIBS.
 #   EMBED_LIBS: list of dependent libraries that should be embedded directly
 #     into this library. Each of these must be an add_mlir_library() library
 #     without DISABLE_AGGREGATE.
@@ -583,6 +581,7 @@ function(add_mlir_aggregate name)
     ${ARG_PUBLIC_LIBS}
   )
   target_sources(${name} PRIVATE ${_objects})
+  llvm_republish_generated_headers(${name} ${ARG_EMBED_LIBS})
 
   # Linux defaults to allowing undefined symbols in shared libraries whereas
   # many other platforms are more strict. We want these libraries to be
@@ -677,25 +676,25 @@ endfunction()
 # Declare the library associated with a dialect.
 function(add_mlir_dialect_library name)
   set_property(GLOBAL APPEND PROPERTY MLIR_DIALECT_LIBS ${name})
-  add_mlir_library(${ARGV} DEPENDS mlir-headers)
+  add_mlir_library(${ARGV})
 endfunction(add_mlir_dialect_library)
 
 # Declare the library associated with a conversion.
 function(add_mlir_conversion_library name)
   set_property(GLOBAL APPEND PROPERTY MLIR_CONVERSION_LIBS ${name})
-  add_mlir_library(${ARGV} DEPENDS mlir-headers)
+  add_mlir_library(${ARGV})
 endfunction(add_mlir_conversion_library)
 
 # Declare the library associated with an extension.
 function(add_mlir_extension_library name)
   set_property(GLOBAL APPEND PROPERTY MLIR_EXTENSION_LIBS ${name})
-  add_mlir_library(${ARGV} DEPENDS mlir-headers)
+  add_mlir_library(${ARGV})
 endfunction(add_mlir_extension_library)
 
 # Declare the library associated with a translation.
 function(add_mlir_translation_library name)
   set_property(GLOBAL APPEND PROPERTY MLIR_TRANSLATION_LIBS ${name})
-  add_mlir_library(${ARGV} DEPENDS mlir-headers)
+  add_mlir_library(${ARGV})
 endfunction(add_mlir_translation_library)
 
 # Verification tools to aid debugging.
@@ -746,10 +745,6 @@ endfunction(mlir_check_all_link_libraries)
 # part of the dylib (like test libraries), target_link_libraries() should be
 # used.
 function(mlir_target_link_libraries target type)
-  if (TARGET obj.${target})
-    target_link_libraries(obj.${target} ${type} ${ARGN})
-  endif()
-
   if (MLIR_LINK_MLIR_DYLIB)
     target_link_libraries(${target} ${type} MLIR)
   else()

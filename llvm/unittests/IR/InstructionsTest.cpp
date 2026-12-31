@@ -1973,42 +1973,44 @@ TEST(InstructionsTest, AtomicSyncscope) {
   FunctionType *FT = FunctionType::get(Type::getVoidTy(Ctx), {}, false);
   Function *F = Function::Create(FT, Function::ExternalLinkage, "Fun", M);
   BasicBlock *BB = BasicBlock::Create(Ctx, "Entry", F);
-  IRBuilder<> Builder(BB);
+  LLVMBuilderRef Builder = LLVMCreateBuilderForModule(wrap(&M));
+  LLVMPositionBuilderAtEnd(Builder, wrap(BB));
 
   // SyncScope-variants of LLVM C IRBuilder APIs are tested by llvm-c-test,
   // so cover the old versions (with a SingleThreaded argument) here.
-  Value *Ptr = ConstantPointerNull::get(Builder.getPtrTy());
+  Value *Ptr = ConstantPointerNull::get(PointerType::getUnqual(Ctx));
   Value *Val = ConstantInt::get(Type::getInt32Ty(Ctx), 0);
 
   // fence
-  LLVMValueRef Fence = LLVMBuildFence(
-      wrap(&Builder), LLVMAtomicOrderingSequentiallyConsistent, 0, "");
+  LLVMValueRef Fence =
+      LLVMBuildFence(Builder, LLVMAtomicOrderingSequentiallyConsistent, 0, "");
   EXPECT_FALSE(LLVMIsAtomicSingleThread(Fence));
-  Fence = LLVMBuildFence(wrap(&Builder),
-                         LLVMAtomicOrderingSequentiallyConsistent, 1, "");
+  Fence =
+      LLVMBuildFence(Builder, LLVMAtomicOrderingSequentiallyConsistent, 1, "");
   EXPECT_TRUE(LLVMIsAtomicSingleThread(Fence));
 
   // atomicrmw
-  LLVMValueRef AtomicRMW = LLVMBuildAtomicRMW(
-      wrap(&Builder), LLVMAtomicRMWBinOpXchg, wrap(Ptr), wrap(Val),
-      LLVMAtomicOrderingSequentiallyConsistent, 0);
+  LLVMValueRef AtomicRMW =
+      LLVMBuildAtomicRMW(Builder, LLVMAtomicRMWBinOpXchg, wrap(Ptr), wrap(Val),
+                         LLVMAtomicOrderingSequentiallyConsistent, 0);
   EXPECT_FALSE(LLVMIsAtomicSingleThread(AtomicRMW));
-  AtomicRMW = LLVMBuildAtomicRMW(wrap(&Builder), LLVMAtomicRMWBinOpXchg,
-                                 wrap(Ptr), wrap(Val),
-                                 LLVMAtomicOrderingSequentiallyConsistent, 1);
+  AtomicRMW =
+      LLVMBuildAtomicRMW(Builder, LLVMAtomicRMWBinOpXchg, wrap(Ptr), wrap(Val),
+                         LLVMAtomicOrderingSequentiallyConsistent, 1);
   EXPECT_TRUE(LLVMIsAtomicSingleThread(AtomicRMW));
 
   // cmpxchg
   LLVMValueRef CmpXchg =
-      LLVMBuildAtomicCmpXchg(wrap(&Builder), wrap(Ptr), wrap(Val), wrap(Val),
+      LLVMBuildAtomicCmpXchg(Builder, wrap(Ptr), wrap(Val), wrap(Val),
                              LLVMAtomicOrderingSequentiallyConsistent,
                              LLVMAtomicOrderingSequentiallyConsistent, 0);
   EXPECT_FALSE(LLVMIsAtomicSingleThread(CmpXchg));
-  CmpXchg =
-      LLVMBuildAtomicCmpXchg(wrap(&Builder), wrap(Ptr), wrap(Val), wrap(Val),
-                             LLVMAtomicOrderingSequentiallyConsistent,
-                             LLVMAtomicOrderingSequentiallyConsistent, 1);
+  CmpXchg = LLVMBuildAtomicCmpXchg(Builder, wrap(Ptr), wrap(Val), wrap(Val),
+                                   LLVMAtomicOrderingSequentiallyConsistent,
+                                   LLVMAtomicOrderingSequentiallyConsistent, 1);
   EXPECT_TRUE(LLVMIsAtomicSingleThread(CmpXchg));
+
+  LLVMDisposeBuilder(Builder);
 }
 
 TEST(InstructionsTest, CmpPredicate) {
@@ -2036,14 +2038,19 @@ TEST(InstructionsTest, CmpPredicate) {
 
 TEST(InstructionsTest, StripAndAccumulateConstantOffset) {
   LLVMContext C;
-  DataLayout DL;
-  std::unique_ptr<Module> M = parseIR(C, R"(
-  define void @foo(ptr %ptr, i64 %offset) {
-    %gep = getelementptr inbounds [1 x i8], ptr %ptr, i64 4, i64 %offset
-    ret void
-  })");
-  ASSERT_TRUE(M);
-  Value *GEP = &M->getFunction("foo")->getEntryBlock().front();
+  Module M("", C);
+  const DataLayout &DL = M.getDataLayout();
+  Type *PtrTy = PointerType::getUnqual(C);
+  Type *I8Ty = Type::getInt8Ty(C);
+  Type *I64Ty = Type::getInt64Ty(C);
+  FunctionType *FTy =
+      FunctionType::get(Type::getVoidTy(C), {PtrTy, I64Ty}, false);
+  Function *F = Function::Create(FTy, Function::ExternalLinkage, "foo", M);
+  BasicBlock *BB = BasicBlock::Create(C, "", F);
+  auto *GEP =
+      GetElementPtrInst::Create(ArrayType::get(I8Ty, 1), F->getArg(0),
+                                {ConstantInt::get(I64Ty, 4), F->getArg(1)},
+                                GEPNoWrapFlags::inBounds(), "gep", BB);
   APInt Offset(DL.getIndexTypeSizeInBits(GEP->getType()), 0);
   Value *Stripped = GEP->stripAndAccumulateConstantOffsets(
       DL, Offset, /*AllowNonInBounds=*/true);

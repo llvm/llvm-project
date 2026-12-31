@@ -33,6 +33,7 @@ add_mlir_library(MLIRExecutionEngineUtils
   ${MLIR_MAIN_INCLUDE_DIR}/mlir/ExecutionEngine
 
   DEPENDS
+  analysis_gen
   intrinsics_gen
 
   LINK_COMPONENTS
@@ -100,7 +101,6 @@ mlir_target_link_libraries(MLIRExecutionEngine PUBLIC
   MLIRExecutionEngineUtils
   MLIRLLVMDialect
   MLIRLLVMToLLVMIRTranslation
-  MLIROpenMPToLLVMIRTranslation
   MLIRTargetLLVMIRExport
   )
 

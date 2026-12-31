@@ -18,12 +18,12 @@
 ; CHECK:   %scevgep = getelementptr i8, ptr %A, i64 %[[offset]]
 
 ; CHECK: polly.stmt.bb9:
-; CHECK:   %polly.access.C{{.*}} = getelementptr double, ptr %C, i64 42
-; CHECK:   %polly.access.C{{.*}} = getelementptr double, ptr %C, i64 42
+; CHECK:   %polly.access.C{{.*}} = getelementptr i8, ptr %C, i64 336
+; CHECK:   %polly.access.C{{.*}} = getelementptr i8, ptr %C, i64 336
 
 ; CHECK: polly.stmt.bb5:
-; CHECK:   %polly.access.B{{.*}} = getelementptr double, ptr %B, i64 113
-; CHECK:   %polly.access.B{{.*}} = getelementptr double, ptr %B, i64 113
+; CHECK:   %polly.access.B{{.*}} = getelementptr i8, ptr %B, i64 904
+; CHECK:   %polly.access.B{{.*}} = getelementptr i8, ptr %B, i64 904
 
 
 target datalayout = "e-m:e-i64:64-f80:128-n8:16:32:64-S128"

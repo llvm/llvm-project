@@ -9,6 +9,7 @@
 #include "CPlusPlusLanguage.h"
 
 #include <cctype>
+#include <cstdlib>
 #include <cstring>
 
 #include <functional>
@@ -16,7 +17,9 @@
 #include <mutex>
 #include <set>
 
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Demangle/Demangle.h"
 #include "llvm/Demangle/ItaniumDemangle.h"
 #include "llvm/Support/ErrorExtras.h"
 
@@ -25,14 +28,18 @@
 #include "lldb/Core/Module.h"
 #include "lldb/Core/ModuleList.h"
 #include "lldb/Core/PluginManager.h"
+#include "lldb/Core/RichManglingContext.h"
 #include "lldb/Core/UniqueCStringMap.h"
 #include "lldb/DataFormatters/CXXFunctionPointer.h"
 #include "lldb/DataFormatters/DataVisualization.h"
 #include "lldb/DataFormatters/FormattersHelpers.h"
 #include "lldb/DataFormatters/VectorType.h"
+#include "lldb/Host/OptionParser.h"
+#include "lldb/Interpreter/OptionGroupLanguageExpression.h"
 #include "lldb/Interpreter/OptionValueProperties.h"
 #include "lldb/Symbol/SymbolFile.h"
 #include "lldb/Symbol/VariableList.h"
+#include "lldb/Target/Target.h"
 #include "lldb/Utility/ConstString.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
@@ -52,18 +59,37 @@
 #include "MsvcStl.h"
 #include "lldb/lldb-enumerations.h"
 
+#include "clang/Basic/Version.h"
+
 using namespace lldb;
 using namespace lldb_private;
 using namespace lldb_private::formatters;
 
 LLDB_PLUGIN_DEFINE(CPlusPlusLanguage)
 
+static Mangled::ManglingScheme g_itanium_scheme = Mangled::eManglingSchemeNone;
+static Mangled::ManglingScheme g_msvc_scheme = Mangled::eManglingSchemeNone;
+
+static bool IsCPlusPlusManglingScheme(Mangled::ManglingScheme scheme) {
+  // A scheme that couldn't be registered, because the registry was full, is
+  // eManglingSchemeNone.
+  return scheme != Mangled::eManglingSchemeNone &&
+         (scheme == g_itanium_scheme || scheme == g_msvc_scheme);
+}
+
 void CPlusPlusLanguage::Initialize() {
   PluginManager::RegisterPlugin(GetPluginNameStatic(), "C++ Language",
                                 CreateInstance, &DebuggerInitialize);
+  // "___Z" is a clang extension for block invocations.
+  g_itanium_scheme =
+      Mangled::RegisterManglingScheme({"_Z", "___Z"}, eLanguageTypeC_plus_plus);
+  g_msvc_scheme =
+      Mangled::RegisterManglingScheme({"?"}, eLanguageTypeC_plus_plus);
 }
 
 void CPlusPlusLanguage::Terminate() {
+  Mangled::UnregisterManglingScheme(g_msvc_scheme);
+  Mangled::UnregisterManglingScheme(g_itanium_scheme);
   PluginManager::UnregisterPlugin(CreateInstance);
 }
 
@@ -75,20 +101,19 @@ CPlusPlusLanguage::GetMethodName(llvm::StringRef full_name) const {
   return cpp_method;
 }
 
-std::pair<FunctionNameType, std::optional<ConstString>>
-CPlusPlusLanguage::GetFunctionNameInfo(ConstString name) const {
-  if (Mangled::IsMangledName(name.GetCString()))
+std::pair<FunctionNameType, std::optional<std::string>>
+CPlusPlusLanguage::GetFunctionNameInfo(llvm::StringRef name) const {
+  if (Mangled::IsMangledName(name))
     return {eFunctionNameTypeFull, std::nullopt};
 
   FunctionNameType func_name_type = eFunctionNameTypeNone;
-  CxxMethodName method(name.GetStringRef().str());
+  CxxMethodName method(name.str());
   llvm::StringRef basename = method.GetBasename();
   if (basename.empty()) {
     llvm::StringRef context;
-    func_name_type |=
-        (ExtractContextAndIdentifier(name.GetStringRef(), context, basename)
-             ? (eFunctionNameTypeMethod | eFunctionNameTypeBase)
-             : eFunctionNameTypeFull);
+    func_name_type |= (ExtractContextAndIdentifier(name, context, basename)
+                           ? (eFunctionNameTypeMethod | eFunctionNameTypeBase)
+                           : eFunctionNameTypeFull);
   } else {
     func_name_type |= (eFunctionNameTypeMethod | eFunctionNameTypeBase);
   }
@@ -102,17 +127,171 @@ CPlusPlusLanguage::GetFunctionNameInfo(ConstString name) const {
   if (basename.empty())
     return {func_name_type, std::nullopt};
   else
-    return {func_name_type, ConstString(basename)};
+    return {func_name_type, basename.str()};
 }
 
 bool CPlusPlusLanguage::SymbolNameFitsToLanguage(const Mangled &mangled) const {
-  auto mangling_scheme =
-      Mangled::GetManglingScheme(mangled.GetMangledName().GetStringRef());
-  return mangling_scheme == Mangled::eManglingSchemeItanium ||
-         mangling_scheme == Mangled::eManglingSchemeMSVC;
+  return IsCPlusPlusManglingScheme(
+      Mangled::GetManglingScheme(mangled.GetMangledName().GetStringRef()));
 }
 
-ConstString CPlusPlusLanguage::GetDemangledFunctionNameWithoutArguments(
+static char *GetMSVCDemangledStr(llvm::StringRef M) {
+  char *demangled_cstr = llvm::microsoftDemangle(
+      M, nullptr, nullptr,
+      llvm::MSDemangleFlags(
+          llvm::MSDF_NoAccessSpecifier | llvm::MSDF_NoCallingConvention |
+          llvm::MSDF_NoMemberType | llvm::MSDF_NoVariableType));
+
+  if (Log *log = GetLog(LLDBLog::Demangle)) {
+    if (demangled_cstr && demangled_cstr[0])
+      LLDB_LOGF(log, "demangled msvc: %s -> \"%s\"", M.data(), demangled_cstr);
+    else
+      LLDB_LOGF(log, "demangled msvc: %s -> error", M.data());
+  }
+
+  return demangled_cstr;
+}
+
+static std::pair<char *, DemangledNameInfo>
+GetItaniumDemangledStr(const char *M) {
+  char *demangled_cstr = nullptr;
+
+  DemangledNameInfo info;
+  llvm::ItaniumPartialDemangler ipd;
+  bool err = ipd.partialDemangle(M);
+  if (!err) {
+    // Default buffer and size (OutputBuffer will realloc in case it's too
+    // small).
+    size_t demangled_size = 80;
+    demangled_cstr = static_cast<char *>(std::malloc(80));
+
+    TrackingOutputBuffer OB(demangled_cstr, demangled_size);
+    demangled_cstr = ipd.finishDemangle(&OB);
+    info = std::move(OB.NameInfo);
+
+    assert(demangled_cstr &&
+           "finishDemangle must always succeed if partialDemangle did");
+    assert(demangled_cstr[OB.getCurrentPosition() - 1] == '\0' &&
+           "Expected demangled_size to return length including trailing null");
+  }
+
+  if (Log *log = GetLog(LLDBLog::Demangle)) {
+    if (demangled_cstr)
+      LLDB_LOGF(log, "demangled itanium: %s -> \"%s\"", M, demangled_cstr);
+    else
+      LLDB_LOGF(log, "demangled itanium: %s -> error: failed to demangle", M);
+
+    if (!info.hasBasename())
+      LLDB_LOGF(log,
+                "demangled itanium: %s -> error: failed to retrieve name info",
+                M);
+  }
+
+  return {demangled_cstr, std::move(info)};
+}
+
+Language::DemangledName
+CPlusPlusLanguage::DemangleSymbol(llvm::StringRef mangled,
+                                  Mangled::ManglingScheme scheme,
+                                  const DemangleOptions &options) const {
+  DemangledName demangled;
+  if (scheme == g_itanium_scheme) {
+    auto [demangled_cstr, info] = GetItaniumDemangledStr(mangled.str().c_str());
+    if (demangled_cstr) {
+      demangled.name = demangled_cstr;
+      std::free(demangled_cstr);
+    }
+    if (options.want_info)
+      demangled.info = std::move(info);
+  } else if (scheme == g_msvc_scheme) {
+    if (char *demangled_cstr = GetMSVCDemangledStr(mangled)) {
+      demangled.name = demangled_cstr;
+      std::free(demangled_cstr);
+    }
+  }
+  return demangled;
+}
+
+/// Returns true for the Itanium names that aren't worth indexing as functions.
+static bool SkipItaniumName(llvm::StringRef mangled) {
+  if (mangled.size() < 3 || !mangled.starts_with("_Z"))
+    return true;
+
+  // Avoid the following types of symbols in the index.
+  switch (mangled[2]) {
+  case 'G': // guard variables
+  case 'T': // virtual tables, VTT structures, typeinfo structures + names
+  case 'Z': // named local entities (if we eventually handle
+            // eSymbolTypeData, we will want this back)
+    return true;
+
+  default:
+    return false;
+  }
+}
+
+namespace {
+/// Parses Itanium or MSVC mangled function names. Their mangling doesn't tell
+/// whether a declaration context is a class or a namespace.
+class CPlusPlusMangledNameParser : public Language::MangledNameParser {
+public:
+  explicit CPlusPlusMangledNameParser(Mangled::ManglingScheme scheme)
+      : m_scheme(scheme) {}
+
+  std::optional<Mangled::FunctionNameParts>
+  Parse(const Mangled &mangled) override {
+    if (!ParseRichManglingInfo(mangled))
+      return std::nullopt;
+
+    Mangled::FunctionNameParts parts;
+    llvm::StringRef base_name = m_rmc.ParseFunctionBaseName();
+    if (base_name.empty())
+      return parts;
+
+    // Parsing the context reuses the buffer that base_name points into.
+    parts.basename = ConstString(base_name);
+    llvm::StringRef decl_context = m_rmc.ParseFunctionDeclContextName();
+    if (decl_context.empty()) {
+      parts.kind = Mangled::FunctionNameKind::TopLevel;
+      return parts;
+    }
+
+    parts.decl_context = ConstString(decl_context);
+    parts.kind = m_rmc.IsCtorOrDtor()
+                     ? Mangled::FunctionNameKind::ConstructorOrDestructor
+                     : Mangled::FunctionNameKind::Unknown;
+    return parts;
+  }
+
+private:
+  bool ParseRichManglingInfo(const Mangled &mangled) {
+    ConstString mangled_name = mangled.GetMangledName();
+    if (m_scheme == g_itanium_scheme)
+      return !SkipItaniumName(mangled_name) &&
+             m_rmc.FromItaniumName(mangled_name);
+
+    // There is no rich mangling info for MSVC names, so parse the demangled
+    // name with CPlusPlusLanguage::CxxMethodName instead.
+    ConstString demangled = mangled.GetDemangledName();
+    return !demangled.IsEmpty() && m_rmc.FromCxxMethodName(demangled);
+  }
+
+  Mangled::ManglingScheme m_scheme;
+  /// Instantiation of the demangler is expensive, so better use a single one
+  /// for all entries during batch processing.
+  RichManglingContext m_rmc;
+};
+} // namespace
+
+std::unique_ptr<Language::MangledNameParser>
+CPlusPlusLanguage::CreateMangledNameParser(
+    Mangled::ManglingScheme scheme) const {
+  if (!IsCPlusPlusManglingScheme(scheme))
+    return nullptr;
+  return std::make_unique<CPlusPlusMangledNameParser>(scheme);
+}
+
+std::string CPlusPlusLanguage::GetDemangledFunctionNameWithoutArguments(
     Mangled mangled) const {
   const char *mangled_name_cstr = mangled.GetMangledName().GetCString();
   ConstString demangled_name = mangled.GetDemangledName();
@@ -132,13 +311,13 @@ ConstString CPlusPlusLanguage::GetDemangledFunctionNameWithoutArguments(
         if (!cxx_method.GetContext().empty())
           shortname = cxx_method.GetContext().str() + "::";
         shortname += cxx_method.GetBasename().str();
-        return ConstString(shortname);
+        return shortname;
       }
     }
   }
   if (demangled_name)
-    return demangled_name;
-  return mangled.GetMangledName();
+    return demangled_name.GetString();
+  return mangled.GetMangledName().GetString();
 }
 
 // Static Functions
@@ -606,9 +785,9 @@ bool CPlusPlusLanguage::CxxMethodName::ContainsPath(llvm::StringRef path) {
   return false;
 }
 
-bool CPlusPlusLanguage::DemangledNameContainsPath(llvm::StringRef path,
-                                                  ConstString demangled) const {
-  CxxMethodName demangled_name(demangled.GetStringRef().str());
+bool CPlusPlusLanguage::DemangledNameContainsPath(
+    llvm::StringRef path, llvm::StringRef demangled) const {
+  CxxMethodName demangled_name(demangled.str());
   return demangled_name.ContainsPath(path);
 }
 
@@ -628,9 +807,9 @@ bool CPlusPlusLanguage::ExtractContextAndIdentifier(
   return false;
 }
 
-std::vector<ConstString> CPlusPlusLanguage::GenerateAlternateFunctionManglings(
-    const ConstString mangled_name) const {
-  std::vector<ConstString> alternates;
+std::vector<std::string> CPlusPlusLanguage::GenerateAlternateFunctionManglings(
+    llvm::StringRef mangled_name) const {
+  std::vector<std::string> alternates;
 
   /// Get a basic set of alternative manglings for the given symbol `name`, by
   /// making a few basic possible substitutions on basic types, storage duration
@@ -640,19 +819,17 @@ std::vector<ConstString> CPlusPlusLanguage::GenerateAlternateFunctionManglings(
 
   // Maybe we're looking for a const symbol but the debug info told us it was
   // non-const...
-  if (!strncmp(mangled_name.GetCString(), "_ZN", 3) &&
-      strncmp(mangled_name.GetCString(), "_ZNK", 4)) {
+  if (mangled_name.starts_with("_ZN") && !mangled_name.starts_with("_ZNK")) {
     std::string fixed_scratch("_ZNK");
-    fixed_scratch.append(mangled_name.GetCString() + 3);
-    alternates.push_back(ConstString(fixed_scratch));
+    fixed_scratch.append(mangled_name.drop_front(3));
+    alternates.push_back(std::move(fixed_scratch));
   }
 
   // Maybe we're looking for a static symbol but we thought it was global...
-  if (!strncmp(mangled_name.GetCString(), "_Z", 2) &&
-      strncmp(mangled_name.GetCString(), "_ZL", 3)) {
+  if (mangled_name.starts_with("_Z") && !mangled_name.starts_with("_ZL")) {
     std::string fixed_scratch("_ZL");
-    fixed_scratch.append(mangled_name.GetCString() + 2);
-    alternates.push_back(ConstString(fixed_scratch));
+    fixed_scratch.append(mangled_name.drop_front(2));
+    alternates.push_back(std::move(fixed_scratch));
   }
 
   auto *log = GetLog(LLDBLog::Language);
@@ -662,19 +839,19 @@ std::vector<ConstString> CPlusPlusLanguage::GenerateAlternateFunctionManglings(
   // char, 'h'-unsigned char.  If we're looking for symbols with a signed char
   // parameter, try finding matches which have the general case 'c'.
   if (auto char_fixup_or_err =
-          SubstituteType_ItaniumMangle(mangled_name.GetStringRef(), "a", "c")) {
+          SubstituteType_ItaniumMangle(mangled_name, "a", "c")) {
     // LLDB_LOG(log, "Substituted mangling {0} -> {1}", Mangled, Result);
     if (*char_fixup_or_err)
-      alternates.push_back(*char_fixup_or_err);
+      alternates.push_back(char_fixup_or_err->GetString());
   } else
     LLDB_LOG_ERROR(log, char_fixup_or_err.takeError(),
                    "Failed to substitute 'char' type mangling: {0}");
 
   // long long parameter mangling 'x', may actually just be a long 'l' argument
   if (auto long_fixup_or_err =
-          SubstituteType_ItaniumMangle(mangled_name.GetStringRef(), "x", "l")) {
+          SubstituteType_ItaniumMangle(mangled_name, "x", "l")) {
     if (*long_fixup_or_err)
-      alternates.push_back(*long_fixup_or_err);
+      alternates.push_back(long_fixup_or_err->GetString());
   } else
     LLDB_LOG_ERROR(log, long_fixup_or_err.takeError(),
                    "Failed to substitute 'long long' type mangling: {0}");
@@ -682,18 +859,18 @@ std::vector<ConstString> CPlusPlusLanguage::GenerateAlternateFunctionManglings(
   // unsigned long long parameter mangling 'y', may actually just be unsigned
   // long 'm' argument
   if (auto ulong_fixup_or_err =
-          SubstituteType_ItaniumMangle(mangled_name.GetStringRef(), "y", "m")) {
+          SubstituteType_ItaniumMangle(mangled_name, "y", "m")) {
     if (*ulong_fixup_or_err)
-      alternates.push_back(*ulong_fixup_or_err);
+      alternates.push_back(ulong_fixup_or_err->GetString());
   } else
     LLDB_LOG_ERROR(
         log, ulong_fixup_or_err.takeError(),
         "Failed to substitute 'unsigned long long' type mangling: {0}");
 
-  if (auto ctor_fixup_or_err = SubstituteStructorAliases_ItaniumMangle(
-          mangled_name.GetStringRef())) {
+  if (auto ctor_fixup_or_err =
+          SubstituteStructorAliases_ItaniumMangle(mangled_name)) {
     if (*ctor_fixup_or_err) {
-      alternates.push_back(*ctor_fixup_or_err);
+      alternates.push_back(ctor_fixup_or_err->GetString());
     }
   } else
     LLDB_LOG_ERROR(log, ctor_fixup_or_err.takeError(),
@@ -702,24 +879,24 @@ std::vector<ConstString> CPlusPlusLanguage::GenerateAlternateFunctionManglings(
   return alternates;
 }
 
-ConstString CPlusPlusLanguage::FindBestAlternateFunctionMangledName(
+std::string CPlusPlusLanguage::FindBestAlternateFunctionMangledName(
     const Mangled mangled, const SymbolContext &sym_ctx) const {
   ConstString demangled = mangled.GetDemangledName();
   if (!demangled)
-    return ConstString();
+    return {};
 
   CxxMethodName cpp_name(demangled.GetStringRef().str());
   std::string scope_qualified_name = cpp_name.GetScopeQualifiedName();
 
   if (!scope_qualified_name.size())
-    return ConstString();
+    return {};
 
   if (!sym_ctx.module_sp)
-    return ConstString();
+    return {};
 
   lldb_private::SymbolFile *sym_file = sym_ctx.module_sp->GetSymbolFile();
   if (!sym_file)
-    return ConstString();
+    return {};
 
   std::vector<ConstString> alternates;
   sym_file->GetMangledNamesForFunction(scope_qualified_name, alternates);
@@ -744,12 +921,12 @@ ConstString CPlusPlusLanguage::FindBestAlternateFunctionMangledName(
   }
 
   if (param_and_qual_matches.size())
-    return param_and_qual_matches[0]; // It is assumed that there will be only
-                                      // one!
+    return param_and_qual_matches[0].GetString(); // It is assumed that there
+                                                  // will be only one!
   else if (param_matches.size())
-    return param_matches[0]; // Return one of them as a best match
+    return param_matches[0].GetString(); // Return one of them as a best match
   else
-    return ConstString();
+    return {};
 }
 
 static void LoadLibCxxFormatters(lldb::TypeCategoryImplSP cpp_category_sp) {
@@ -1546,6 +1723,24 @@ static void LoadLibStdcppFormatters(lldb::TypeCategoryImplSP cpp_category_sp) {
 }
 
 static lldb_private::SyntheticChildrenFrontEnd *
+GenericAtomicSyntheticFrontEndCreator(CXXSyntheticChildren *children,
+                                      const lldb::ValueObjectSP &valobj_sp) {
+  if (!valobj_sp)
+    return nullptr;
+
+  if (IsMsvcStlAtomic(*valobj_sp))
+    return MsvcStlAtomicSyntheticFrontEndCreator(children, valobj_sp);
+  return LibStdcppAtomicSyntheticFrontEndCreator(children, valobj_sp);
+}
+
+static bool GenericAtomicSummaryProvider(ValueObject &valobj, Stream &stream,
+                                         const TypeSummaryOptions &options) {
+  if (IsMsvcStlAtomic(valobj))
+    return MsvcStlAtomicSummaryProvider(valobj, stream, options);
+  return LibStdcppAtomicSummaryProvider(valobj, stream, options);
+}
+
+static lldb_private::SyntheticChildrenFrontEnd *
 GenericSmartPointerSyntheticFrontEndCreator(CXXSyntheticChildren *children,
                                             lldb::ValueObjectSP valobj_sp) {
   if (!valobj_sp)
@@ -1894,6 +2089,9 @@ static void LoadCommonStlFormatters(lldb::TypeCategoryImplSP cpp_category_sp) {
           },
           "MSVC STL/libstdc++ std::wstring_view summary provider"));
 
+  AddCXXSynthetic(cpp_category_sp, GenericAtomicSyntheticFrontEndCreator,
+                  "std::atomic synthetic children", "^std::atomic<.+>$",
+                  stl_synth_flags, true);
   // NOTE: it is loaded as a common formatter because the libc++ version is not
   // in the `__1` namespace, hence we need to dispatch based on the class
   // layout.
@@ -1962,6 +2160,9 @@ static void LoadCommonStlFormatters(lldb::TypeCategoryImplSP cpp_category_sp) {
   AddCXXSummary(cpp_category_sp, ContainerSizeSummaryProvider,
                 "std::initializer_list summary provider",
                 "^std::initializer_list<.+>$", stl_summary_flags, true);
+  AddCXXSummary(cpp_category_sp, GenericAtomicSummaryProvider,
+                "std::atomic summary provider", "^std::atomic<.+>$",
+                stl_summary_flags, true);
   AddCXXSummary(cpp_category_sp, GenericSmartPointerSummaryProvider,
                 "MSVC STL/libstdc++ std::shared_ptr summary provider",
                 "^std::shared_ptr<.+>(( )?&)?$", stl_summary_flags, true);
@@ -2110,13 +2311,6 @@ static void LoadMsvcStlFormatters(lldb::TypeCategoryImplSP cpp_category_sp) {
 
   stl_summary_flags.SetDontShowChildren(false);
 
-  AddCXXSynthetic(cpp_category_sp, MsvcStlAtomicSyntheticFrontEndCreator,
-                  "MSVC STL std::atomic synthetic children",
-                  "^std::atomic<.+>$", stl_synth_flags, true);
-
-  AddCXXSummary(cpp_category_sp, MsvcStlAtomicSummaryProvider,
-                "MSVC STL std::atomic summary provider", "^std::atomic<.+>$",
-                stl_summary_flags, true);
   AddCXXSynthetic(cpp_category_sp, MsvcStlTreeIterSyntheticFrontEndCreator,
                   "MSVC STL tree iterator synthetic children",
                   "^std::_Tree(_const)?_iterator<.+>(( )?&)?$", stl_synth_flags,
@@ -2253,6 +2447,67 @@ lldb::TypeCategoryImplSP CPlusPlusLanguage::GetFormatters() {
   return g_category;
 }
 
+std::vector<lldb::LanguageType>
+CPlusPlusLanguage::GetFormatterLanguages(lldb::LanguageType language) const {
+  // The C++ formatters also apply to C values.
+  if (Language::LanguageIsC(language) ||
+      (Language::LanguageIsCPlusPlus(language) &&
+       language != lldb::eLanguageTypeObjC_plus_plus))
+    return {lldb::eLanguageTypeC_plus_plus};
+  return {};
+}
+
+bool CPlusPlusLanguage::IsCategoryApplicable(
+    lldb::LanguageType category_language,
+    lldb::LanguageType valobj_language) const {
+  if (category_language != lldb::eLanguageTypeC_plus_plus)
+    return Language::IsCategoryApplicable(category_language, valobj_language);
+  return Language::LanguageIsC(valobj_language) ||
+         valobj_language == lldb::eLanguageTypeC_plus_plus ||
+         valobj_language == lldb::eLanguageTypeRust;
+}
+
+#define LLDB_OPTIONS_expression_cplusplus
+#include "LanguageCPlusPlusOptions.inc"
+
+namespace {
+/// The options that C++ adds to the commands that evaluate expressions.
+class CPlusPlusExpressionOptions : public OptionGroupLanguageExpression {
+public:
+  llvm::ArrayRef<OptionDefinition> GetDefinitions() override {
+    return llvm::ArrayRef(g_expression_cplusplus_options);
+  }
+
+  Status SetOptionValue(uint32_t option_idx, llvm::StringRef option_arg,
+                        ExecutionContext *execution_context) override {
+    switch (GetDefinitions()[option_idx].short_option) {
+    case 'Q':
+      m_ignore_context_qualifiers = true;
+      break;
+    default:
+      llvm_unreachable("Unimplemented option");
+    }
+    return {};
+  }
+
+  void OptionParsingStarting(ExecutionContext *execution_context) override {
+    m_ignore_context_qualifiers = false;
+  }
+
+  void Apply(EvaluateExpressionOptions &options) const override {
+    options.SetCppIgnoreContextQualifiers(m_ignore_context_qualifiers);
+  }
+
+private:
+  bool m_ignore_context_qualifiers = false;
+};
+} // namespace
+
+std::unique_ptr<OptionGroupLanguageExpression>
+CPlusPlusLanguage::CreateExpressionOptions() {
+  return std::make_unique<CPlusPlusExpressionOptions>();
+}
+
 HardcodedFormatters::HardcodedSummaryFinder
 CPlusPlusLanguage::GetHardcodedSummaries() {
   static llvm::once_flag g_initialize;
@@ -2372,7 +2627,11 @@ bool CPlusPlusLanguage::IsNilReference(ValueObject &valobj) {
     return false;
   bool canReadValue = true;
   bool isZero = valobj.GetValueAsUnsigned(0, &canReadValue) == 0;
-  return canReadValue && isZero;
+  if (!canReadValue || !isZero)
+    return false;
+  // In an address space with a non-zero flat aperture base, target pointer 0
+  // maps to a valid non-zero load address rather than nullptr.
+  return valobj.GetPointerValue().address == 0;
 }
 
 bool CPlusPlusLanguage::IsSourceFile(llvm::StringRef file_path) const {
@@ -2767,6 +3026,17 @@ static PluginProperties &GetGlobalPluginProperties() {
 
 FormatEntity::Entry CPlusPlusLanguage::GetFunctionNameFormat() const {
   return GetGlobalPluginProperties().GetFunctionNameFormat();
+}
+
+std::string CPlusPlusLanguage::GetVersionInfo() const {
+  llvm::SmallVector<std::string, 2> lines;
+  std::string clang_rev = clang::getClangRevision();
+  if (!clang_rev.empty())
+    lines.push_back("  clang revision " + clang_rev);
+  std::string llvm_rev = clang::getLLVMRevision();
+  if (!llvm_rev.empty())
+    lines.push_back("  llvm revision " + llvm_rev);
+  return llvm::join(lines, "\n");
 }
 
 void CPlusPlusLanguage::DebuggerInitialize(Debugger &debugger) {

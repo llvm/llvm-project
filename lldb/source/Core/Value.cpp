@@ -26,6 +26,7 @@
 #include "lldb/Utility/FileSpec.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
+#include "lldb/Utility/RegisterType.h"
 #include "lldb/Utility/State.h"
 #include "lldb/Utility/Stream.h"
 #include "lldb/lldb-defines.h"
@@ -455,11 +456,11 @@ Status Value::GetValueAsData(ExecutionContext *exe_ctx, DataExtractor &data,
 
             if (module) {
               if (variable)
-                error = Status::FromErrorStringWithFormat(
-                    "unable to resolve the module for file address 0x%" PRIx64
-                    " for variable '%s' in %s",
-                    address, variable->GetName().AsCString(""),
-                    module->GetFileSpec().GetPath().c_str());
+                error = Status::FromErrorStringWithFormatv(
+                    "unable to resolve the module for file address {0:x} for "
+                    "variable '{1}' in {2}",
+                    address, variable->GetName(),
+                    module->GetFileSpec().GetPath());
               else
                 error = Status::FromErrorStringWithFormat(
                     "unable to resolve the module for file address 0x%" PRIx64
@@ -467,10 +468,10 @@ Status Value::GetValueAsData(ExecutionContext *exe_ctx, DataExtractor &data,
                     address, module->GetFileSpec().GetPath().c_str());
             } else {
               if (variable)
-                error = Status::FromErrorStringWithFormat(
-                    "unable to resolve the module for file address 0x%" PRIx64
-                    " for variable '%s'",
-                    address, variable->GetName().AsCString(""));
+                error = Status::FromErrorStringWithFormatv(
+                    "unable to resolve the module for file address {0:x} for "
+                    "variable '{1}'",
+                    address, variable->GetName());
               else
                 error = Status::FromErrorStringWithFormat(
                     "unable to resolve the module for file address 0x%" PRIx64,
@@ -493,10 +494,10 @@ Status Value::GetValueAsData(ExecutionContext *exe_ctx, DataExtractor &data,
     if (exe_ctx) {
       if (Target *target = exe_ctx->GetTargetPtr()) {
         ByteOrder byte_order = target->GetArchitecture().GetByteOrder();
-        // ValueObjectRegister stores typed vectors in target byte order and
-        // all other register buffers in host byte order.
+        // ValueObjectRegister stores structured register types in target byte
+        // order and all other register buffers in host byte order.
         if (m_context_type == ContextType::RegisterInfo &&
-            !llvm::isa_and_present<RegisterTypeVector>(
+            !llvm::isa_and_present<RegisterTypeComposite>(
                 GetRegisterInfo()->register_type))
           byte_order = endian::InlHostByteOrder();
         data.SetByteOrder(byte_order);

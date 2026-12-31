@@ -1,4 +1,4 @@
-// RUN: not llvm-tblgen -gen-runtime-libcalls -I %p/../../include %s 2>&1 | FileCheck -check-prefix=ERR %s
+// RUN: not llvm-tblgen -gen-runtime-libcalls -I %llvm_include %s 2>&1 | FileCheck -check-prefix=ERR %s
 
 include "llvm/IR/RuntimeLibcallsImpl.td"
 
@@ -21,4 +21,4 @@ def Libc : LibcallLibrary<"libc",
   (add LibcallImpls<(add func0, LibcallImpls<(add func1), isBar>), isFoo>)
 >;
 
-def TheSystemLibrary : SystemRuntimeLibrary<isTargetArch, (add Libc)>;
+def TheSystemLibrary : SystemRuntimeLibrary<isTargetArch, ["libc"]>;

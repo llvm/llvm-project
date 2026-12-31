@@ -47,7 +47,7 @@ attributes #0 = { readnone }
 ; CHECK-SAME:  !llvm.ptr {llvm.dereferenceable = 12 : i64}
 ; CHECK-SAME:  !llvm.ptr {llvm.dereferenceable_or_null = 42 : i64}
 ; CHECK-SAME:  f64 {llvm.inreg}
-; CHECK-SAME:  !llvm.ptr {llvm.nocapture}
+; CHECK-SAME:  !llvm.ptr {llvm.captures = #llvm.captures<none>}
 ; CHECK-SAME:  !llvm.ptr {llvm.nofree}
 ; CHECK-SAME:  !llvm.ptr {llvm.nonnull}
 ; CHECK-SAME:  !llvm.ptr {llvm.preallocated = f64}
@@ -85,6 +85,19 @@ define ptr @func_arg_attrs(
     ptr nofreeobj %arg24) {
   ret ptr %arg17
 }
+
+; CHECK-LABEL: @func_arg_captures
+; CHECK-SAME:  !llvm.ptr {llvm.captures = #llvm.captures<none>}
+; CHECK-SAME:  !llvm.ptr {llvm.captures = #llvm.captures<address>}
+; CHECK-SAME:  !llvm.ptr {llvm.captures = #llvm.captures<address_is_null, read_provenance>}
+; CHECK-SAME:  !llvm.ptr {llvm.captures = #llvm.captures<ret: address, provenance>}
+; CHECK-SAME:  !llvm.ptr {llvm.captures = #llvm.captures<address_is_null, ret: address>}
+declare ptr @func_arg_captures(
+    ptr captures(none),
+    ptr captures(address),
+    ptr captures(address_is_null, read_provenance),
+    ptr captures(ret: address, provenance),
+    ptr captures(address_is_null, ret: address))
 
 ; CHECK-LABEL: @sret
 ; CHECK-SAME:  !llvm.ptr {llvm.sret = i64}
@@ -133,6 +146,18 @@ declare noundef signext i32 @func_res_attr_signext()
 ; CHECK-LABEL: @func_res_attr_zeroext
 ; CHECK-SAME:  i32 {llvm.zeroext}
 declare zeroext i32 @func_res_attr_zeroext()
+
+; // -----
+
+; CHECK-LABEL: @func_res_attr_noext
+; CHECK-SAME:  i32 {llvm.noext}
+declare noext i32 @func_res_attr_noext()
+
+; // -----
+
+; CHECK-LABEL: @func_arg_attr_noext
+; CHECK-SAME:  i32 {llvm.noext}
+declare void @func_arg_attr_noext(i32 noext)
 
 ; // -----
 
@@ -188,33 +213,13 @@ define void @entry_count() !prof !1 {
 
 ; // -----
 
-; CHECK-LABEL: @synthetic_entry_count
-; CHECK-SAME:  attributes {function_entry_count = #llvm.function_entry_count<entry_count = 7, count_type = synthetic>}
-define void @synthetic_entry_count() !prof !2 {
-  ret void
-}
-
-!2 = !{!"synthetic_function_entry_count", i64 7}
-
-; // -----
-
 ; CHECK-LABEL: @entry_count_imports
 ; CHECK-SAME:  attributes {function_entry_count = #llvm.function_entry_count<entry_count = 7, imports = 1234, 18446744073709551615, 4, 1234>}
-define void @entry_count_imports() !prof !3 {
+define void @entry_count_imports() !prof !2 {
   ret void
 }
 
-!3 = !{!"function_entry_count", i64 7, i64 1234, i64 -1, i64 4, i64 1234}
-
-; // -----
-
-; CHECK-LABEL: @synthetic_entry_count_imports
-; CHECK-SAME:  attributes {function_entry_count = #llvm.function_entry_count<entry_count = 7, count_type = synthetic, imports = 1234>}
-define void @synthetic_entry_count_imports() !prof !4 {
-  ret void
-}
-
-!4 = !{!"synthetic_function_entry_count", i64 7, i64 1234}
+!2 = !{!"function_entry_count", i64 7, i64 1234, i64 -1, i64 4, i64 1234}
 
 ; // -----
 
@@ -369,6 +374,14 @@ define void @section_func() section ".section.name" {
   ret void
 }
 
+; // -----
+
+; CHECK-LABEL: @partitioned_func
+; CHECK-SAME: attributes {partition = "part2"}
+define void @partitioned_func() partition "part2" {
+  ret void
+}
+
 // -----
 
 ; CHECK-LABEL: local_unnamed_addr @local_unnamed_addr_func
@@ -486,6 +499,12 @@ declare void @willreturn_attribute() willreturn
 
 // -----
 
+; CHECK-LABEL: @strictfp_attribute
+; CHECK-SAME: attributes {strictfp}
+declare void @strictfp_attribute() strictfp
+
+// -----
+
 ; CHECK-LABEL: @noreturn_attribute
 ; CHECK-SAME: attributes {noreturn}
 declare void @noreturn_attribute() noreturn
@@ -598,3 +617,13 @@ declare void @default_func_attrs() "key"="value" "keyOnly"
 
 ; expected-warning @unknown {{'preallocated' attribute is invalid on current operation, skipping it}}
 declare void @test() preallocated(i32)
+
+; // -----
+
+; CHECK: llvm.func dllimport @dll_imp_fn()
+declare dllimport void @dll_imp_fn()
+
+; CHECK: llvm.func dllexport @dll_exp_fn() attributes {dso_local}
+define dso_local dllexport void @dll_exp_fn() {
+  ret void
+}

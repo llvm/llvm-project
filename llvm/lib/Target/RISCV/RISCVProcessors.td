@@ -43,7 +43,7 @@ class RISCVTuneInfo {
   bits<32> MaxLoadsPerMemcmpOptSize = 4;
   bits<32> MaxLoadsPerMemcmp = 8;
 
-  bits<8> MaxVectorCoalesceElts = 2;
+  bits<8> MaxVectorCoalesceElts = 1;
 
   // The direction of PostRA scheduling.
   code PostRASchedDirection = TopDown;
@@ -605,6 +605,7 @@ def SIFIVE_P870_D : RISCVProcessorModel<"sifive-p870-d", SiFiveP800Model,
                                         FeatureStdExtZfh,
                                         FeatureStdExtZifencei,
                                         FeatureStdExtZkr,
+                                        FeatureStdExtZvdot4a8i,
                                         FeatureStdExtZvfbfmin,
                                         FeatureStdExtZvfbfwma,
                                         FeatureStdExtZvfh,
@@ -614,9 +615,9 @@ def SIFIVE_P870_D : RISCVProcessorModel<"sifive-p870-d", SiFiveP800Model,
                                         FeatureStdExtZvksg,
                                         FeatureStdExtZvl128b,
                                         FeatureUnalignedScalarMem,
-                                        FeatureUnalignedVectorMem]),
+                                        FeatureUnalignedVectorMem,
+                                        FeatureFixSiFiveMAL9174]),
                                        [TuneNoDefaultUnroll,
-                                        TuneConditionalCompressedMoveFusion,
                                         TuneLUIADDIFusion,
                                         TuneAUIPCADDIFusion,
                                         TuneNoSinkSplatOperands,
@@ -780,6 +781,31 @@ def TENSTORRENT_ASCALON_XG : RISCVProcessorModel<"tt-ascalon-xg",
                                                  TTAscalonXGFeatures,
                                                  TTAscalonTuneFeatures>;
 
+// VeeR EH1 raises the minimum jump-table size: a jump-table dispatch costs
+// 4 to 10 cycles more than a predicted branch tree, and branch trees stay
+// ahead up to about 10 cases even when the switch value is random.
+class VeeREH1TuneInfo : RISCVTuneInfo {
+  let MinimumJumpTableEntries = 10;
+}
+
+// VeeR EH1 has no data cache and a single load/store unit, so clustering
+// loads gains no locality and only adds register pressure. Store clustering
+// stays on: disabling it measured neutral. Misaligned loads and stores to
+// idempotent memory are split by the core without a trap.
+def CHIPSALLIANCE_VEER_EH1 : RISCVProcessorModel<"chipsalliance-veer-eh1",
+                                                 VeeREH1Model,
+                                                 [Feature32Bit,
+                                                  FeatureStdExtI,
+                                                  FeatureStdExtZicsr,
+                                                  FeatureStdExtZifencei,
+                                                  FeatureStdExtM,
+                                                  FeatureStdExtC,
+                                                  FeatureUnalignedScalarMem],
+                                                 [TuneNoDefaultUnroll,
+                                                  TuneDisableMISchedLoadClustering,
+                                                  TunePostRAScheduler]>,
+                             VeeREH1TuneInfo;
+
 def XIANGSHAN_NANHU : RISCVProcessorModel<"xiangshan-nanhu",
                                           XiangShanNanHuModel,
                                           [Feature64Bit,
@@ -860,7 +886,8 @@ def SPACEMIT_A100 : RISCVProcessorModel<"spacemit-a100",
                                          TuneOptimizedNF2SegmentLoadStore,
                                          TuneOptimizedNF3SegmentLoadStore,
                                          TuneOptimizedNF4SegmentLoadStore,
-                                         TuneVXRMPipelineFlush]> {
+                                         TuneVXRMPipelineFlush,
+                                         TunePreferAscendingLoadStore]> {
   let MVendorID = 0x710;
   let MArchID = 0x8000000041000002;
   let MImpID =  0x10000000d5686200;
@@ -915,7 +942,8 @@ def SPACEMIT_X100 : RISCVProcessorModel<"spacemit-x100",
                                          FeatureStdExtZvksg,
                                          FeatureStdExtZvl256b,
                                          FeatureVendorXSMTVDot,
-                                         FeatureUnalignedScalarMem]),
+                                         FeatureUnalignedScalarMem,
+                                         FeatureUnalignedVectorMem]),
                                         [TuneDLenFactor2,
                                          TuneOptimizedNF2SegmentLoadStore,
                                          TuneOptimizedNF3SegmentLoadStore,
@@ -1075,58 +1103,425 @@ def AINEKKO_ERBIUM : RISCVProcessorModel<"an-erbium",
                                           FeatureStdExtC,
                                           FeatureVendorXAIFET]>;
 
-def XUANTIE_C910V2 : RISCVProcessorModel<"xt-c910v2",
-                                         GenericOOOModel,
-                                         !listconcat(RVB23S64Features,
+// XuanTie C-series basic functional support, under vendor canonical names.
+
+// Shared XuanTie vendor extension sets.
+defvar XuanTieXTHeadFeatures = [FeatureVendorXTHeadBa,
+                                FeatureVendorXTHeadBb,
+                                FeatureVendorXTHeadBs,
+                                FeatureVendorXTHeadCmo,
+                                FeatureVendorXTHeadCondMov,
+                                FeatureVendorXTHeadFMemIdx,
+                                FeatureVendorXTHeadMac,
+                                FeatureVendorXTHeadMemIdx,
+                                FeatureVendorXTHeadMemPair,
+                                FeatureVendorXTHeadSync];
+defvar XuanTieVFeatures = [FeatureStdExtV,
+                           FeatureStdExtZvfbfmin,
+                           FeatureStdExtZvfbfwma,
+                           FeatureStdExtZvfh,
+                           FeatureVendorXTHeadVdot];
+
+// XuanTie C906 series.
+defvar XuanTieC906Features = !listconcat([FeatureStdExtI,
+                                          Feature64Bit,
+                                          FeatureStdExtM,
+                                          FeatureStdExtA,
+                                          FeatureStdExtC,
+                                          FeatureUnalignedScalarMem],
+                                         XuanTieXTHeadFeatures);
+
+def XUANTIE_C9061T : RISCVProcessorModel<"xt-c9061t",
+                                         NoSchedModel,
+                                         XuanTieC906Features>;
+
+def XUANTIE_C9061FDT : RISCVProcessorModel<"xt-c9061fdt",
+                                           NoSchedModel,
+                                           !listconcat(XuanTieC906Features,
+                                                       [FeatureStdExtF,
+                                                        FeatureStdExtD,
+                                                        FeatureStdExtZfh])>;
+
+// XuanTie C907 series.
+// C907 implements the RVA22U64 platform except Zicclsm. The integer-only
+// configuration is the baseline; F/D and half-precision are added on top.
+defvar XuanTieC907Features = !listconcat(
+    !listremove(RVA22U64Features, [FeatureStdExtZicclsm,
+                                   FeatureStdExtF,
+                                   FeatureStdExtD,
+                                   FeatureStdExtZfhmin]),
+    [FeatureStdExtZihintntl,
+     FeatureStdExtZawrs,
+     FeatureStdExtZicond,
+     FeatureStdExtZcb,
+     FeatureStdExtZbc,
+     FeatureStdExtSvinval,
+     FeatureStdExtSvpbmt,
+     FeatureStdExtSvnapot,
+     FeatureStdExtSscofpmf,
+     FeatureStdExtSstc,
+     FeatureUnalignedScalarMem],
+    XuanTieXTHeadFeatures);
+defvar XuanTieC907FDFeatures = !listconcat(XuanTieC907Features,
+                                           [FeatureStdExtF,
+                                            FeatureStdExtD,
+                                            FeatureStdExtZfhmin,
+                                            FeatureStdExtZfa,
+                                            FeatureStdExtZfbfmin,
+                                            FeatureStdExtZfh,
+                                            FeatureStdExtZcd]);
+defvar XuanTieC907FDVFeatures = !listconcat(
+    XuanTieC907FDFeatures,
+    !listremove(XuanTieVFeatures, [FeatureVendorXTHeadVdot]));
+defvar XuanTieC907RV32Features = !listconcat(
+    !listremove(XuanTieC907Features, [Feature64Bit]), [Feature32Bit]);
+defvar XuanTieC907FDRV32Features = !listconcat(
+    !listremove(XuanTieC907FDFeatures, [Feature64Bit]),
+    [Feature32Bit, FeatureStdExtZcf]);
+defvar XuanTieC907FDVRV32Features = !listconcat(
+    !listremove(XuanTieC907FDVFeatures, [Feature64Bit]),
+    [Feature32Bit, FeatureStdExtZcf]);
+
+def XUANTIE_C9071T : RISCVProcessorModel<"xt-c9071t",
+                                         NoSchedModel,
+                                         XuanTieC907Features>;
+
+def XUANTIE_C9071FDT : RISCVProcessorModel<"xt-c9071fdt",
+                                           NoSchedModel,
+                                           XuanTieC907FDFeatures>;
+
+def XUANTIE_C9071FDVT : RISCVProcessorModel<"xt-c9071fdvt",
+                                            NoSchedModel,
+                                            XuanTieC907FDVFeatures>;
+
+def XUANTIE_C9071T_RV32 : RISCVProcessorModel<"xt-c9071t-rv32",
+                                              NoSchedModel,
+                                              XuanTieC907RV32Features>;
+
+def XUANTIE_C9071FDT_RV32 : RISCVProcessorModel<"xt-c9071fdt-rv32",
+                                                NoSchedModel,
+                                                XuanTieC907FDRV32Features>;
+
+def XUANTIE_C9071FDVT_RV32 : RISCVProcessorModel<"xt-c9071fdvt-rv32",
+                                                 NoSchedModel,
+                                                 XuanTieC907FDVRV32Features>;
+
+// XuanTie C908 series.
+defvar XuanTieVectorCryptoFeatures = [FeatureStdExtZvbc32e,
+                                      FeatureStdExtZvkgs,
+                                      FeatureStdExtZvknc,
+                                      FeatureStdExtZvkng,
+                                      FeatureStdExtZvksc,
+                                      FeatureStdExtZvksg];
+// C908 implements the RVA22U64 platform except Zicclsm. The integer-only
+// configuration is the baseline; F/D and half-precision are added on top.
+defvar XuanTieC908Features = !listconcat(
+    !listremove(RVA22U64Features, [FeatureStdExtZicclsm,
+                                   FeatureStdExtF,
+                                   FeatureStdExtD,
+                                   FeatureStdExtZfhmin]),
+    [FeatureStdExtZcb,
+     FeatureStdExtZbc,
+     FeatureStdExtSvinval,
+     FeatureStdExtSvpbmt,
+     FeatureUnalignedScalarMem],
+    XuanTieXTHeadFeatures);
+defvar XuanTieC908FDFeatures = !listconcat(XuanTieC908Features,
+                                           [FeatureStdExtF,
+                                            FeatureStdExtD,
+                                            FeatureStdExtZfhmin,
+                                            FeatureStdExtZfh]);
+defvar XuanTieC908VFeatures = !listconcat(XuanTieC908FDFeatures,
+                                          XuanTieVFeatures);
+defvar XuanTieC908V2PrivFeatures = [FeatureStdExtSmaia,
+                                    FeatureStdExtSmcsrind,
+                                    FeatureStdExtSsaia,
+                                    FeatureStdExtSscofpmf,
+                                    FeatureStdExtSscsrind,
+                                    FeatureStdExtSvvptc];
+defvar XuanTieC908V2Features = !listconcat(XuanTieC908FDFeatures,
+                                           [FeatureStdExtZfbfmin,
+                                            FeatureStdExtZcd],
+                                           XuanTieC908V2PrivFeatures);
+defvar XuanTieC908V2VFeatures = !listconcat(XuanTieC908V2Features,
+                                            XuanTieVFeatures);
+defvar XuanTieC908V2VKFeatures = !listconcat(XuanTieC908V2VFeatures,
+                                             XuanTieVectorCryptoFeatures,
+                                             [FeatureStdExtZvbb]);
+defvar XuanTieC908IV2Features = !listconcat(XuanTieC908Features,
+                                            XuanTieC908V2PrivFeatures);
+defvar XuanTieC908V2CPFeatures = !listremove(XuanTieC908V2Features,
+                                             XuanTieXTHeadFeatures);
+defvar XuanTieC908V2VCPFeatures = !listconcat(
+    XuanTieC908V2CPFeatures,
+    !listremove(XuanTieVFeatures, [FeatureVendorXTHeadVdot]));
+defvar XuanTieC908V2VKCPFeatures = !listconcat(XuanTieC908V2VCPFeatures,
+                                               XuanTieVectorCryptoFeatures,
+                                               [FeatureStdExtZvbb]);
+defvar XuanTieC908FDRV32Features = !listconcat(
+    !listremove(XuanTieC908FDFeatures, [Feature64Bit]), [Feature32Bit]);
+defvar XuanTieC908VRV32Features = !listconcat(
+    !listremove(XuanTieC908VFeatures, [Feature64Bit]), [Feature32Bit]);
+defvar XuanTieC908V2CPRV32Features = !listconcat(
+    !listremove(XuanTieC908V2CPFeatures, [Feature64Bit]),
+    [Feature32Bit, FeatureStdExtZcf]);
+defvar XuanTieC908V2RV32Features = !listconcat(
+    !listremove(XuanTieC908V2Features, [Feature64Bit]),
+    [Feature32Bit, FeatureStdExtZcf]);
+defvar XuanTieC908V2VCPRV32Features = !listconcat(
+    !listremove(XuanTieC908V2VCPFeatures, [Feature64Bit]),
+    [Feature32Bit, FeatureStdExtZcf]);
+defvar XuanTieC908V2VKCPRV32Features = !listconcat(
+    !listremove(XuanTieC908V2VKCPFeatures, [Feature64Bit]),
+    [Feature32Bit, FeatureStdExtZcf]);
+defvar XuanTieC908V2VRV32Features = !listconcat(
+    !listremove(XuanTieC908V2VFeatures, [Feature64Bit]),
+    [Feature32Bit, FeatureStdExtZcf]);
+defvar XuanTieC908V2VKRV32Features = !listconcat(
+    !listremove(XuanTieC908V2VKFeatures, [Feature64Bit]),
+    [Feature32Bit, FeatureStdExtZcf]);
+// XuanTie C908X series.
+defvar XuanTieC908XFeatures = !listconcat(XuanTieC908VFeatures,
+                                          [FeatureStdExtZcd,
+                                           FeatureStdExtSscofpmf,
+                                           FeatureStdExtZvl512b]);
+
+def XUANTIE_C9081T : RISCVProcessorModel<"xt-c9081t",
+                                         NoSchedModel,
+                                         XuanTieC908Features>;
+
+def XUANTIE_C9081FDT : RISCVProcessorModel<"xt-c9081fdt",
+                                           NoSchedModel,
+                                           XuanTieC908FDFeatures>;
+
+def XUANTIE_C9081FDVT : RISCVProcessorModel<"xt-c9081fdvt",
+                                            NoSchedModel,
+                                            XuanTieC908VFeatures>;
+
+def XUANTIE_C9082FDT : RISCVProcessorModel<"xt-c9082fdt",
+                                           NoSchedModel,
+                                           XuanTieC908V2Features>;
+
+def XUANTIE_C9082FDVT : RISCVProcessorModel<"xt-c9082fdvt",
+                                            NoSchedModel,
+                                            XuanTieC908V2VFeatures>;
+
+def XUANTIE_C9082FDVKT : RISCVProcessorModel<"xt-c9082fdvkt",
+                                             NoSchedModel,
+                                             XuanTieC908V2VKFeatures>;
+
+def XUANTIE_C9082T : RISCVProcessorModel<"xt-c9082t",
+                                         NoSchedModel,
+                                         XuanTieC908IV2Features>;
+
+def XUANTIE_C9082FD : RISCVProcessorModel<"xt-c9082fd",
+                                          NoSchedModel,
+                                          XuanTieC908V2CPFeatures>;
+
+def XUANTIE_C9082FDV : RISCVProcessorModel<"xt-c9082fdv",
+                                           NoSchedModel,
+                                           XuanTieC908V2VCPFeatures>;
+
+def XUANTIE_C9082FDVK : RISCVProcessorModel<"xt-c9082fdvk",
+                                            NoSchedModel,
+                                            XuanTieC908V2VKCPFeatures>;
+
+def XUANTIE_C9082 : RISCVProcessorModel<"xt-c9082",
+                                        NoSchedModel,
+                                        !listremove(XuanTieC908IV2Features,
+                                                    XuanTieXTHeadFeatures)>;
+
+def XUANTIE_C9081FDT_RV32 : RISCVProcessorModel<"xt-c9081fdt-rv32",
+                                                NoSchedModel,
+                                                XuanTieC908FDRV32Features>;
+
+def XUANTIE_C9081FDVT_RV32 : RISCVProcessorModel<"xt-c9081fdvt-rv32",
+                                                 NoSchedModel,
+                                                 XuanTieC908VRV32Features>;
+
+def XUANTIE_C9082FD_RV32 : RISCVProcessorModel<"xt-c9082fd-rv32",
+                                               NoSchedModel,
+                                               XuanTieC908V2CPRV32Features>;
+
+def XUANTIE_C9082FDT_RV32 : RISCVProcessorModel<"xt-c9082fdt-rv32",
+                                                NoSchedModel,
+                                                XuanTieC908V2RV32Features>;
+
+def XUANTIE_C9082FDV_RV32 : RISCVProcessorModel<"xt-c9082fdv-rv32",
+                                                NoSchedModel,
+                                                XuanTieC908V2VCPRV32Features>;
+
+def XUANTIE_C9082FDVK_RV32 : RISCVProcessorModel<"xt-c9082fdvk-rv32",
+                                                 NoSchedModel,
+                                                 XuanTieC908V2VKCPRV32Features>;
+
+def XUANTIE_C9082FDVT_RV32 : RISCVProcessorModel<"xt-c9082fdvt-rv32",
+                                                 NoSchedModel,
+                                                 XuanTieC908V2VRV32Features>;
+
+def XUANTIE_C9082FDVKT_RV32 : RISCVProcessorModel<"xt-c9082fdvkt-rv32",
+                                                  NoSchedModel,
+                                                  XuanTieC908V2VKRV32Features>;
+
+def XUANTIE_C908X1FDV : RISCVProcessorModel<"xt-c908x1fdv",
+                                            NoSchedModel,
+                                            !listremove(
+                                              XuanTieC908XFeatures,
+                                              !listconcat(
+                                                XuanTieXTHeadFeatures,
+                                                [FeatureVendorXTHeadVdot]))>;
+
+def XUANTIE_C908X1FDVT : RISCVProcessorModel<"xt-c908x1fdvt",
+                                             NoSchedModel,
+                                             XuanTieC908XFeatures>;
+
+// XuanTie C910/C920 series.
+defvar XuanTieC920Features = !listconcat(RVB23S64Features,
                                          [FeatureStdExtZfbfmin,
                                           FeatureStdExtZfh,
                                           FeatureStdExtZca,
                                           FeatureStdExtZcd,
                                           FeatureStdExtZbc,
-                                          FeatureVendorXTHeadBa,
-                                          FeatureVendorXTHeadBb,
-                                          FeatureVendorXTHeadBs,
-                                          FeatureVendorXTHeadCmo,
-                                          FeatureVendorXTHeadCondMov,
-                                          FeatureVendorXTHeadFMemIdx,
-                                          FeatureVendorXTHeadMac,
-                                          FeatureVendorXTHeadMemIdx,
-                                          FeatureVendorXTHeadMemPair,
-                                          FeatureVendorXTHeadSync,
-                                          FeatureUnalignedScalarMem]),
-                                         [TuneVXRMPipelineFlush,
-                                          TunePostRAScheduler]>;
+                                          FeatureUnalignedScalarMem]);
 
-def XUANTIE_C920V2 : RISCVProcessorModel<"xt-c920v2",
-                                         GenericOOOModel,
-                                         !listconcat(
-                                           !listremove(RVB23S64Features, [FeatureStdExtZicclsm]),
-                                           [FeatureStdExtV,
-                                            FeatureStdExtZfbfmin,
-                                            FeatureStdExtZfh,
-                                            FeatureStdExtZca,
-                                            FeatureStdExtZcd,
-                                            FeatureStdExtZbc,
-                                            FeatureStdExtZvfbfmin,
-                                            FeatureStdExtZvfbfwma,
-                                            FeatureStdExtZvfh,
-                                            FeatureVendorXTHeadBa,
-                                            FeatureVendorXTHeadBb,
-                                            FeatureVendorXTHeadBs,
-                                            FeatureVendorXTHeadCmo,
-                                            FeatureVendorXTHeadCondMov,
-                                            FeatureVendorXTHeadFMemIdx,
-                                            FeatureVendorXTHeadMac,
-                                            FeatureVendorXTHeadMemIdx,
-                                            FeatureVendorXTHeadMemPair,
-                                            FeatureVendorXTHeadSync,
-                                            FeatureVendorXTHeadVdot,
-                                            FeatureUnalignedScalarMem]),
-                                         [TuneVXRMPipelineFlush,
-                                          TunePostRAScheduler]>;
+def XUANTIE_C9101FDT : RISCVProcessorModel<"xt-c9101fdt",
+                                           GenericOOOModel,
+                                           !listconcat(XuanTieC920Features,
+                                                       XuanTieXTHeadFeatures),
+                                           [TunePostRAScheduler]>;
+
+def XUANTIE_C9202FDT : RISCVProcessorModel<"xt-c9202fdt",
+                                           GenericOOOModel,
+                                           !listconcat(XuanTieC920Features,
+                                                       XuanTieXTHeadFeatures),
+                                           [TunePostRAScheduler]>;
+
+def XUANTIE_C9202FDVT : RISCVProcessorModel<"xt-c9202fdvt",
+                                            GenericOOOModel,
+                                            !listconcat(
+                                              !listremove(XuanTieC920Features,
+                                                          [FeatureStdExtZicclsm]),
+                                              XuanTieXTHeadFeatures,
+                                              XuanTieVFeatures),
+                                            [TunePostRAScheduler]>;
+
+def XUANTIE_C9203FD : RISCVProcessorModel<"xt-c9203fd",
+                                          GenericOOOModel,
+                                          XuanTieC920Features,
+                                          [TunePostRAScheduler]>;
+
+// coprocessor exts omitted; ISA identical to c910v3 (not added).
+def XUANTIE_C9203FDT : RISCVProcessorModel<"xt-c9203fdt",
+                                           GenericOOOModel,
+                                           !listconcat(XuanTieC920Features,
+                                                       XuanTieXTHeadFeatures),
+                                           [TunePostRAScheduler]>;
+
+// vendor CP vector form has no xtheadvdot.
+def XUANTIE_C9203FDV : RISCVProcessorModel<"xt-c9203fdv",
+                                           GenericOOOModel,
+                                           !listconcat(
+                                             !listremove(XuanTieC920Features,
+                                                         [FeatureStdExtZicclsm]),
+                                             !listremove(XuanTieVFeatures,
+                                                         [FeatureVendorXTHeadVdot])),
+                                           [TunePostRAScheduler]>;
+
+// coprocessor exts omitted; ISA identical to c920v3 (not added).
+def XUANTIE_C9203FDVT : RISCVProcessorModel<"xt-c9203fdvt",
+                                            GenericOOOModel,
+                                            !listconcat(
+                                              !listremove(XuanTieC920Features,
+                                                          [FeatureStdExtZicclsm]),
+                                              XuanTieXTHeadFeatures,
+                                              XuanTieVFeatures),
+                                            [TunePostRAScheduler]>;
+
+// Deprecated compatibility names for xt-c9202fdt and xt-c9202fdvt.
+def : ProcessorAlias<"xt-c910v2", "xt-c9202fdt">;
+def : ProcessorAlias<"xt-c920v2", "xt-c9202fdvt">;
+
+defvar XuanTieC950Features = !listconcat(RVA23S64Features,
+                                         [FeatureStdExtZabha,
+                                          FeatureStdExtZacas,
+                                          FeatureStdExtZama16b,
+                                          FeatureStdExtZfh,
+                                          FeatureStdExtZbc,
+                                          FeatureStdExtZkr,
+                                          FeatureStdExtZiccamoc,
+                                          FeatureStdExtZicfilp,
+                                          FeatureStdExtZicfiss,
+                                          FeatureStdExtZalasr,
+                                          FeatureUnalignedScalarMem,
+                                          FeatureStdExtZvfh,
+                                          FeatureStdExtZvfbfwma,
+                                          FeatureVendorXTHeadVdot,
+                                          FeatureStdExtZvl256b]);
+
+// XuanTie C925/C930 series.
+defvar XuanTieC925BaseFeatures =
+    !listconcat(!listremove(XuanTieC950Features,
+                            !listconcat(XuanTieVFeatures,
+                                        [FeatureStdExtZvfhmin,
+                                         FeatureStdExtZvbb,
+                                         FeatureStdExtZvkt,
+                                         FeatureStdExtZvl256b])),
+                [FeatureStdExtZfbfmin]);
+defvar XuanTieC925VFeatures = !listconcat(XuanTieVFeatures,
+                                          [FeatureStdExtZvbb,
+                                           FeatureStdExtZvkt]);
+def XUANTIE_C9251FDT : RISCVProcessorModel<"xt-c9251fdt",
+                                           GenericOOOModel,
+                                           XuanTieC925BaseFeatures,
+                                           [TunePostRAScheduler]>;
+
+def XUANTIE_C9251FDVT : RISCVProcessorModel<"xt-c9251fdvt",
+                                            GenericOOOModel,
+                                            !listconcat(
+                                                XuanTieC925BaseFeatures,
+                                                XuanTieC925VFeatures),
+                                            [TunePostRAScheduler]>;
+
+def XUANTIE_C9251FDVKT : RISCVProcessorModel<"xt-c9251fdvkt",
+                                             GenericOOOModel,
+                                             !listconcat(
+                                                 XuanTieC925BaseFeatures,
+                                                 XuanTieC925VFeatures,
+                                                 XuanTieVectorCryptoFeatures),
+                                             [TunePostRAScheduler]>;
+
+// ISA identical to xt-c9251fdt (vendor feature lists equal).
+def XUANTIE_C9301FDT : RISCVProcessorModel<"xt-c9301fdt",
+                                           GenericOOOModel,
+                                           XuanTieC925BaseFeatures,
+                                           [TunePostRAScheduler]>;
+
+def XUANTIE_C9301FDVKT : RISCVProcessorModel<"xt-c9301fdvkt",
+                                             GenericOOOModel,
+                                             !listconcat(
+                                                 XuanTieC950Features,
+                                                 XuanTieVectorCryptoFeatures),
+                                             [TunePostRAScheduler]>;
+
+// XuanTie C950 series.
+def XUANTIE_C9501FDVT : RISCVProcessorModel<"xt-c9501fdvt",
+                                            GenericOOOModel,
+                                            XuanTieC950Features,
+                                            [TunePostRAScheduler]>;
+
+def XUANTIE_C9501FDVKT : RISCVProcessorModel<"xt-c9501fdvkt",
+                                             GenericOOOModel,
+                                             !listconcat(XuanTieC950Features,
+                                                         [FeatureStdExtZvbc32e,
+                                                          FeatureStdExtZvkgs,
+                                                          FeatureStdExtZvknc,
+                                                          FeatureStdExtZvkng,
+                                                          FeatureStdExtZvksc,
+                                                          FeatureStdExtZvksg]),
+                                             [TunePostRAScheduler]>;
 
 def GAISLER_GR765 : RISCVProcessorModel<"gaisler-gr765",
-                                        NoSchedModel,
+                                        GaislerGR765Model,
                                         [Feature64Bit,
                                          FeatureStdExtI,
                                          FeatureStdExtZifencei,

@@ -1,4 +1,4 @@
-// RUN: mlir-opt -test-spirv-func-signature-conversion -split-input-file %s | FileCheck %s
+// RUN: mlir-opt --test-spirv-func-signature-conversion --split-input-file %s | FileCheck %s
 
 // CHECK-LABEL: @simple_scalar
 // CHECK-SAME: (%[[ARG0:.+]]: i32)
@@ -272,5 +272,15 @@ func.func @legal_params_for_loop(%arg0: i32, %arg1: i32, %arg2: i32) -> i32 {
 // CHECK-LABEL: @dynamic_tensor_arg
 // CHECK-SAME: (%[[ARG0:.+]]: tensor<?x2xi8>)
 func.func @dynamic_tensor_arg(%arg0: tensor<?x2xi8>) {
+  return
+}
+
+// -----
+
+// Functions with tensor-of-vector args should not crash.
+
+// CHECK-LABEL: @tensor_of_vector_arg
+// CHECK-SAME: (%[[ARG0:.+]]: tensor<8x8xvector<4xi8>>)
+func.func @tensor_of_vector_arg(%arg0: tensor<8x8xvector<4xi8>>) {
   return
 }
