@@ -186,6 +186,15 @@ def mul24 : GICombineRule<
          [{ return matchCombine_mul24(*${mul}, ${matchinfo}); }]),
   (apply [{ applyCombine_mul24(*${mul}, ${matchinfo}); }])>;
 
+// Split s_buffer_load add offsets at the known alignment of the base
+def s_buffer_load_split_offset_matchdata : GIDefMatchData<"std::pair<uint32_t, uint32_t>">;
+let Predicates = [HasSMEMSGPRImmOffset] in
+def s_buffer_load_split_add_offset : GICombineRule<
+  (defs root:$add, s_buffer_load_split_offset_matchdata:$matchinfo),
+  (match (G_ADD i32:$dst, $x, $c):$add,
+         [{ return matchSBufferLoadSplitAddOffset(*${add}, ${matchinfo}); }]),
+  (apply [{ applySBufferLoadSplitAddOffset(*${add}, ${matchinfo}); }])>;
+
 // Detects s_mul_u64 instructions whose higher bits are zero/sign extended.
 def smulu64 : GICombineRule<
   (defs root:$smul, unsigned_matchinfo:$matchinfo),
@@ -462,5 +471,6 @@ def AMDGPURegBankCombiner : GICombiner<
    identity_combines, redundant_and, constant_fold_cast_op,
    cast_of_cast_combines, sext_trunc, zext_of_shift_amount_combines,
    d16_load, minmax_to_minmax3_combines, redundant_sext_inreg,
-   redundant_zext_sext_inreg, redundant_aext_sext_inreg, mul24]> {
+   redundant_zext_sext_inreg, redundant_aext_sext_inreg, mul24,
+   s_buffer_load_split_add_offset]> {
 }
