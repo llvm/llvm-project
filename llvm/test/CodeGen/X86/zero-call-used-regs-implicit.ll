@@ -11,6 +11,7 @@ define i32 @div(i32 %a, i32 %b) nounwind "zero-call-used-regs"="used-gpr" {
 ; I386-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; I386-NEXT:    cltd
 ; I386-NEXT:    idivl {{[0-9]+}}(%esp)
+; I386-NEXT:    xorl %edx, %edx
 ; I386-NEXT:    retl
 ;
 ; X86-64-LABEL: div:
@@ -19,6 +20,7 @@ define i32 @div(i32 %a, i32 %b) nounwind "zero-call-used-regs"="used-gpr" {
 ; X86-64-NEXT:    cltd
 ; X86-64-NEXT:    idivl %esi
 ; X86-64-NEXT:    xorl %edi, %edi
+; X86-64-NEXT:    xorl %edx, %edx
 ; X86-64-NEXT:    xorl %esi, %esi
 ; X86-64-NEXT:    retq
   %div = sdiv i32 %a, %b
@@ -85,12 +87,14 @@ define i32 @rdtsc() nounwind "zero-call-used-regs"="used-gpr" {
 ; I386:       # %bb.0:
 ; I386-NEXT:    rdtsc
 ; I386-NEXT:    movzbl %al, %eax
+; I386-NEXT:    xorl %edx, %edx
 ; I386-NEXT:    retl
 ;
 ; X86-64-LABEL: rdtsc:
 ; X86-64:       # %bb.0:
 ; X86-64-NEXT:    rdtsc
 ; X86-64-NEXT:    movzbl %al, %eax
+; X86-64-NEXT:    xorl %edx, %edx
 ; X86-64-NEXT:    retq
   %tsc = call i64 @llvm.x86.rdtsc()
   %trunc = trunc i64 %tsc to i32
@@ -108,6 +112,7 @@ define void @asm_clobber(i32 %a) nounwind "zero-call-used-regs"="used-gpr" {
 ; I386-NEXT:    #NO_APP
 ; I386-NEXT:    popl %ebx
 ; I386-NEXT:    xorl %eax, %eax
+; I386-NEXT:    xorl %ecx, %ecx
 ; I386-NEXT:    retl
 ;
 ; X86-64-LABEL: asm_clobber:
@@ -116,6 +121,7 @@ define void @asm_clobber(i32 %a) nounwind "zero-call-used-regs"="used-gpr" {
 ; X86-64-NEXT:    #APP
 ; X86-64-NEXT:    #NO_APP
 ; X86-64-NEXT:    popq %rbx
+; X86-64-NEXT:    xorl %ecx, %ecx
 ; X86-64-NEXT:    xorl %edi, %edi
 ; X86-64-NEXT:    retq
   call void asm sideeffect "", "r,~{ecx},~{ebx},~{xmm1},~{dirflag},~{fpsr},~{flags}"(i32 %a)
@@ -131,6 +137,8 @@ define void @asm_clobber_used(i32 %a) nounwind "zero-call-used-regs"="used" {
 ; I386-NEXT:    #NO_APP
 ; I386-NEXT:    popl %ebx
 ; I386-NEXT:    xorl %eax, %eax
+; I386-NEXT:    xorl %ecx, %ecx
+; I386-NEXT:    xorps %xmm1, %xmm1
 ; I386-NEXT:    retl
 ;
 ; X86-64-LABEL: asm_clobber_used:
@@ -139,7 +147,9 @@ define void @asm_clobber_used(i32 %a) nounwind "zero-call-used-regs"="used" {
 ; X86-64-NEXT:    #APP
 ; X86-64-NEXT:    #NO_APP
 ; X86-64-NEXT:    popq %rbx
+; X86-64-NEXT:    xorl %ecx, %ecx
 ; X86-64-NEXT:    xorl %edi, %edi
+; X86-64-NEXT:    xorps %xmm1, %xmm1
 ; X86-64-NEXT:    retq
   call void asm sideeffect "", "r,~{ecx},~{ebx},~{xmm1},~{dirflag},~{fpsr},~{flags}"(i32 %a)
   ret void
@@ -152,12 +162,14 @@ define i32 @asm_output(i32 %a) nounwind "zero-call-used-regs"="used-gpr" {
 ; I386-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; I386-NEXT:    #APP
 ; I386-NEXT:    #NO_APP
+; I386-NEXT:    xorl %ecx, %ecx
 ; I386-NEXT:    retl
 ;
 ; X86-64-LABEL: asm_output:
 ; X86-64:       # %bb.0:
 ; X86-64-NEXT:    #APP
 ; X86-64-NEXT:    #NO_APP
+; X86-64-NEXT:    xorl %ecx, %ecx
 ; X86-64-NEXT:    xorl %edi, %edi
 ; X86-64-NEXT:    retq
   %out = call { i32, i32 } asm sideeffect "", "={ax},={cx},r"(i32 %a)

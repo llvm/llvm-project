@@ -12,6 +12,8 @@ define void @used_gpr() nounwind "zero-call-used-regs"="used-gpr" {
 ; CHECK-NEXT:    //APP
 ; CHECK-NEXT:    //NO_APP
 ; CHECK-NEXT:    ldr x19, [sp], #16 // 8-byte Folded Reload
+; CHECK-NEXT:    mov x9, #0 // =0x0
+; CHECK-NEXT:    mov x10, #0 // =0x0
 ; CHECK-NEXT:    ret
 ;
 ; SVE-LABEL: used_gpr:
@@ -20,6 +22,8 @@ define void @used_gpr() nounwind "zero-call-used-regs"="used-gpr" {
 ; SVE-NEXT:    //APP
 ; SVE-NEXT:    //NO_APP
 ; SVE-NEXT:    ldr x19, [sp], #16 // 8-byte Folded Reload
+; SVE-NEXT:    mov x9, #0 // =0x0
+; SVE-NEXT:    mov x10, #0 // =0x0
 ; SVE-NEXT:    ret
   call void asm sideeffect "", "~{x9},~{w10},~{x19},~{v1},~{cc}"()
   ret void
@@ -32,6 +36,9 @@ define void @used() nounwind "zero-call-used-regs"="used" {
 ; CHECK-NEXT:    //APP
 ; CHECK-NEXT:    //NO_APP
 ; CHECK-NEXT:    ldr x19, [sp], #16 // 8-byte Folded Reload
+; CHECK-NEXT:    mov x9, #0 // =0x0
+; CHECK-NEXT:    mov x10, #0 // =0x0
+; CHECK-NEXT:    movi v1.2d, #0000000000000000
 ; CHECK-NEXT:    ret
 ;
 ; SVE-LABEL: used:
@@ -40,6 +47,9 @@ define void @used() nounwind "zero-call-used-regs"="used" {
 ; SVE-NEXT:    //APP
 ; SVE-NEXT:    //NO_APP
 ; SVE-NEXT:    ldr x19, [sp], #16 // 8-byte Folded Reload
+; SVE-NEXT:    mov x9, #0 // =0x0
+; SVE-NEXT:    mov x10, #0 // =0x0
+; SVE-NEXT:    mov z1.d, #0 // =0x0
 ; SVE-NEXT:    ret
   call void asm sideeffect "", "~{x9},~{w10},~{x19},~{v1},~{cc}"()
   ret void
@@ -51,12 +61,14 @@ define i32 @output() nounwind "zero-call-used-regs"="used-gpr" {
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    //APP
 ; CHECK-NEXT:    //NO_APP
+; CHECK-NEXT:    mov x9, #0 // =0x0
 ; CHECK-NEXT:    ret
 ;
 ; SVE-LABEL: output:
 ; SVE:       // %bb.0:
 ; SVE-NEXT:    //APP
 ; SVE-NEXT:    //NO_APP
+; SVE-NEXT:    mov x9, #0 // =0x0
 ; SVE-NEXT:    ret
   %out = call { i32, i32 } asm sideeffect "", "={w0},={w9}"()
   %w0 = extractvalue { i32, i32 } %out, 0

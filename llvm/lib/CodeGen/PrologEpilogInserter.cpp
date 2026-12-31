@@ -1254,9 +1254,14 @@ void PEIImpl::insertZeroCallUsedRegs(MachineFunction &MF) {
           if (!MO.isReg())
             continue;
 
+          // Implicit operands count as well, e.g. the remainder of a division,
+          // a fixed shift amount register or the clobbers of an inline asm.
+          // Those of calls and returns only describe the calling convention.
+          if (MO.isImplicit() && (MI.isCall() || MI.isReturn()))
+            continue;
+
           MCRegister Reg = MO.getReg();
-          if (AllocatableSet[Reg.id()] && !MO.isImplicit() &&
-              (MO.isDef() || MO.isUse()))
+          if (AllocatableSet[Reg.id()])
             UsedRegs.set(Reg.id());
         }
       }
