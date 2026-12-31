@@ -221,12 +221,12 @@ void NativeProcessNetBSD::MonitorSIGTRAP(lldb::pid_t pid) {
            info.psi_lwpid, info.psi_siginfo.si_code);
   NativeThreadNetBSD *thread = nullptr;
 
-  if (info.psi_lwpid > 0) {
+  // The process is resumed right away after a thread is created or exits, so
+  // leave the state of the threads alone for TRAP_LWP.
+  if (info.psi_lwpid > 0 && info.psi_siginfo.si_code != TRAP_LWP) {
     for (const auto &t : m_threads) {
-      if (t->GetID() == static_cast<lldb::tid_t>(info.psi_lwpid)) {
+      if (t->GetID() == static_cast<lldb::tid_t>(info.psi_lwpid))
         thread = static_cast<NativeThreadNetBSD *>(t.get());
-        break;
-      }
       static_cast<NativeThreadNetBSD *>(t.get())->SetStoppedWithNoReason();
     }
     if (!thread)
