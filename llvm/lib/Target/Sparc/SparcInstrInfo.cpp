@@ -20,6 +20,7 @@
 #include "llvm/CodeGen/MachineMemOperand.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/RegisterScavenging.h"
+#include "llvm/MC/MCInstBuilder.h"
 #include "llvm/Support/ErrorHandling.h"
 
 using namespace llvm;
@@ -800,6 +801,10 @@ unsigned SparcInstrInfo::getInstSizeInBytes(const MachineInstr &MI) const {
   if (Opcode == TargetOpcode::BUNDLE)
     return getInstBundleSize(MI);
 
+  if (Opcode == TargetOpcode::PATCHABLE_FUNCTION_ENTER)
+    return 4 * MI.getMF()->getFunction().getFnAttributeAsParsedInteger(
+                   "patchable-function-entry");
+
   if (MI.getOpcode() == SP::GETPCX) {
     const TargetMachine &TM = MI.getParent()->getParent()->getTarget();
     if (TM.isPositionIndependent())
@@ -825,6 +830,8 @@ unsigned SparcInstrInfo::getInstSizeInBytes(const MachineInstr &MI) const {
   }
   return get(Opcode).getSize();
 }
+
+MCInst SparcInstrInfo::getNop() const { return MCInstBuilder(SP::NOP); }
 
 bool SparcInstrInfo::analyzeCompare(const MachineInstr &MI, Register &SrcReg,
                                     Register &SrcReg2, int64_t &CmpMask,
