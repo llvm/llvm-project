@@ -38,13 +38,11 @@ body:             |
   ; RV32: bb.0:
   ; RV32-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; RV32-NEXT: {{  $}}
-  ; RV32-NEXT:   $x11 = ADDI $x10, 100
-  ; RV32-NEXT:   $x12 = ADDI $x11, 101
-  ; RV32-NEXT:   $x13 = ADDI $x12, 102
-  ; RV32-NEXT:   $x14 = ADDI $x13, 103
-  ; RV32-NEXT:   $x15 = ADDI $x14, 104
-  ; RV32-NEXT:   $x16 = ADDI $x15, 105
-  ; RV32-NEXT:   $x17 = ADDI $x16, 106
+  ; RV32-NEXT:   $x2 = ADDI $x2, -16
+  ; RV32-NEXT:   SW $x1, $x2, 12
+  ; RV32-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; RV32-NEXT:   $x1 = LW $x2, 12
+  ; RV32-NEXT:   $x2 = ADDI $x2, 16
   ; RV32-NEXT:   PseudoBR %bb.1
   ; RV32-NEXT: {{  $}}
   ; RV32-NEXT: bb.1:
@@ -56,13 +54,9 @@ body:             |
   ; XQCCMP: bb.0:
   ; XQCCMP-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; XQCCMP-NEXT: {{  $}}
-  ; XQCCMP-NEXT:   $x11 = ADDI $x10, 100
-  ; XQCCMP-NEXT:   $x12 = ADDI $x11, 101
-  ; XQCCMP-NEXT:   $x13 = ADDI $x12, 102
-  ; XQCCMP-NEXT:   $x14 = ADDI $x13, 103
-  ; XQCCMP-NEXT:   $x15 = ADDI $x14, 104
-  ; XQCCMP-NEXT:   $x16 = ADDI $x15, 105
-  ; XQCCMP-NEXT:   $x17 = ADDI $x16, 106
+  ; XQCCMP-NEXT:   QC_CM_PUSH 4, 0, implicit-def $x2, implicit $x2, implicit $x1
+  ; XQCCMP-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; XQCCMP-NEXT:   QC_CM_POP 4, 0, implicit-def $x2, implicit $x2, implicit-def $x1
   ; XQCCMP-NEXT:   PseudoBR %bb.1
   ; XQCCMP-NEXT: {{  $}}
   ; XQCCMP-NEXT: bb.1:
@@ -74,13 +68,11 @@ body:             |
   ; RV64: bb.0:
   ; RV64-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; RV64-NEXT: {{  $}}
-  ; RV64-NEXT:   $x11 = ADDI $x10, 100
-  ; RV64-NEXT:   $x12 = ADDI $x11, 101
-  ; RV64-NEXT:   $x13 = ADDI $x12, 102
-  ; RV64-NEXT:   $x14 = ADDI $x13, 103
-  ; RV64-NEXT:   $x15 = ADDI $x14, 104
-  ; RV64-NEXT:   $x16 = ADDI $x15, 105
-  ; RV64-NEXT:   $x17 = ADDI $x16, 106
+  ; RV64-NEXT:   $x2 = ADDI $x2, -16
+  ; RV64-NEXT:   SD $x1, $x2, 8
+  ; RV64-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; RV64-NEXT:   $x1 = LD $x2, 8
+  ; RV64-NEXT:   $x2 = ADDI $x2, 16
   ; RV64-NEXT:   PseudoBR %bb.1
   ; RV64-NEXT: {{  $}}
   ; RV64-NEXT: bb.1:
@@ -112,13 +104,11 @@ body:             |
   ; RV32: bb.0:
   ; RV32-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; RV32-NEXT: {{  $}}
-  ; RV32-NEXT:   $x11 = ADDI $x10, 100
-  ; RV32-NEXT:   $x12 = ADDI $x11, 101
-  ; RV32-NEXT:   $x13 = ADDI $x12, 102
-  ; RV32-NEXT:   $x14 = ADDI $x13, 103
-  ; RV32-NEXT:   $x15 = ADDI $x14, 104
-  ; RV32-NEXT:   $x16 = ADDI $x15, 105
-  ; RV32-NEXT:   $x17 = ADDI $x16, 106
+  ; RV32-NEXT:   $x2 = ADDI $x2, -16
+  ; RV32-NEXT:   SW $x1, $x2, 12
+  ; RV32-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; RV32-NEXT:   $x1 = LW $x2, 12
+  ; RV32-NEXT:   $x2 = ADDI $x2, 16
   ; RV32-NEXT:   PseudoBR %bb.1
   ; RV32-NEXT: {{  $}}
   ; RV32-NEXT: bb.1:
@@ -130,13 +120,9 @@ body:             |
   ; XQCCMP: bb.0:
   ; XQCCMP-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; XQCCMP-NEXT: {{  $}}
-  ; XQCCMP-NEXT:   $x11 = ADDI $x10, 100
-  ; XQCCMP-NEXT:   $x12 = ADDI $x11, 101
-  ; XQCCMP-NEXT:   $x13 = ADDI $x12, 102
-  ; XQCCMP-NEXT:   $x14 = ADDI $x13, 103
-  ; XQCCMP-NEXT:   $x15 = ADDI $x14, 104
-  ; XQCCMP-NEXT:   $x16 = ADDI $x15, 105
-  ; XQCCMP-NEXT:   $x17 = ADDI $x16, 106
+  ; XQCCMP-NEXT:   QC_CM_PUSH 4, 0, implicit-def $x2, implicit $x2, implicit $x1
+  ; XQCCMP-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; XQCCMP-NEXT:   QC_CM_POP 4, 0, implicit-def $x2, implicit $x2, implicit-def $x1
   ; XQCCMP-NEXT:   PseudoBR %bb.1
   ; XQCCMP-NEXT: {{  $}}
   ; XQCCMP-NEXT: bb.1:
@@ -148,13 +134,11 @@ body:             |
   ; RV64: bb.0:
   ; RV64-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; RV64-NEXT: {{  $}}
-  ; RV64-NEXT:   $x11 = ADDI $x10, 100
-  ; RV64-NEXT:   $x12 = ADDI $x11, 101
-  ; RV64-NEXT:   $x13 = ADDI $x12, 102
-  ; RV64-NEXT:   $x14 = ADDI $x13, 103
-  ; RV64-NEXT:   $x15 = ADDI $x14, 104
-  ; RV64-NEXT:   $x16 = ADDI $x15, 105
-  ; RV64-NEXT:   $x17 = ADDI $x16, 106
+  ; RV64-NEXT:   $x2 = ADDI $x2, -16
+  ; RV64-NEXT:   SD $x1, $x2, 8
+  ; RV64-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; RV64-NEXT:   $x1 = LD $x2, 8
+  ; RV64-NEXT:   $x2 = ADDI $x2, 16
   ; RV64-NEXT:   PseudoBR %bb.1
   ; RV64-NEXT: {{  $}}
   ; RV64-NEXT: bb.1:
@@ -186,13 +170,11 @@ body:             |
   ; RV32: bb.0:
   ; RV32-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; RV32-NEXT: {{  $}}
-  ; RV32-NEXT:   $x11 = ADDI $x10, 100
-  ; RV32-NEXT:   $x12 = ADDI $x11, 101
-  ; RV32-NEXT:   $x13 = ADDI $x12, 102
-  ; RV32-NEXT:   $x14 = ADDI $x13, 103
-  ; RV32-NEXT:   $x15 = ADDI $x14, 104
-  ; RV32-NEXT:   $x16 = ADDI $x15, 105
-  ; RV32-NEXT:   $x17 = ADDI $x16, 106
+  ; RV32-NEXT:   $x2 = ADDI $x2, -16
+  ; RV32-NEXT:   SW $x1, $x2, 12
+  ; RV32-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; RV32-NEXT:   $x1 = LW $x2, 12
+  ; RV32-NEXT:   $x2 = ADDI $x2, 16
   ; RV32-NEXT:   PseudoBR %bb.1
   ; RV32-NEXT: {{  $}}
   ; RV32-NEXT: bb.1:
@@ -204,13 +186,9 @@ body:             |
   ; XQCCMP: bb.0:
   ; XQCCMP-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; XQCCMP-NEXT: {{  $}}
-  ; XQCCMP-NEXT:   $x11 = ADDI $x10, 100
-  ; XQCCMP-NEXT:   $x12 = ADDI $x11, 101
-  ; XQCCMP-NEXT:   $x13 = ADDI $x12, 102
-  ; XQCCMP-NEXT:   $x14 = ADDI $x13, 103
-  ; XQCCMP-NEXT:   $x15 = ADDI $x14, 104
-  ; XQCCMP-NEXT:   $x16 = ADDI $x15, 105
-  ; XQCCMP-NEXT:   $x17 = ADDI $x16, 106
+  ; XQCCMP-NEXT:   QC_CM_PUSH 4, 0, implicit-def $x2, implicit $x2, implicit $x1
+  ; XQCCMP-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; XQCCMP-NEXT:   QC_CM_POP 4, 0, implicit-def $x2, implicit $x2, implicit-def $x1
   ; XQCCMP-NEXT:   PseudoBR %bb.1
   ; XQCCMP-NEXT: {{  $}}
   ; XQCCMP-NEXT: bb.1:
@@ -222,13 +200,11 @@ body:             |
   ; RV64: bb.0:
   ; RV64-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; RV64-NEXT: {{  $}}
-  ; RV64-NEXT:   $x11 = ADDI $x10, 100
-  ; RV64-NEXT:   $x12 = ADDI $x11, 101
-  ; RV64-NEXT:   $x13 = ADDI $x12, 102
-  ; RV64-NEXT:   $x14 = ADDI $x13, 103
-  ; RV64-NEXT:   $x15 = ADDI $x14, 104
-  ; RV64-NEXT:   $x16 = ADDI $x15, 105
-  ; RV64-NEXT:   $x17 = ADDI $x16, 106
+  ; RV64-NEXT:   $x2 = ADDI $x2, -16
+  ; RV64-NEXT:   SD $x1, $x2, 8
+  ; RV64-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_0, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; RV64-NEXT:   $x1 = LD $x2, 8
+  ; RV64-NEXT:   $x2 = ADDI $x2, 16
   ; RV64-NEXT:   PseudoBR %bb.1
   ; RV64-NEXT: {{  $}}
   ; RV64-NEXT: bb.1:
@@ -260,13 +236,11 @@ body:             |
   ; RV32: bb.0:
   ; RV32-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; RV32-NEXT: {{  $}}
-  ; RV32-NEXT:   $x11 = ADDI $x10, 200
-  ; RV32-NEXT:   $x12 = ADDI $x11, 201
-  ; RV32-NEXT:   $x13 = ADDI $x12, 202
-  ; RV32-NEXT:   $x14 = LW $x2, 8
-  ; RV32-NEXT:   $x15 = ADDI $x14, 204
-  ; RV32-NEXT:   $x16 = ADDI $x15, 205
-  ; RV32-NEXT:   $x17 = ADDI $x16, 206
+  ; RV32-NEXT:   $x2 = ADDI $x2, -16
+  ; RV32-NEXT:   SW $x1, $x2, 12
+  ; RV32-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_2, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; RV32-NEXT:   $x1 = LW $x2, 12
+  ; RV32-NEXT:   $x2 = ADDI $x2, 16
   ; RV32-NEXT:   PseudoBR %bb.1
   ; RV32-NEXT: {{  $}}
   ; RV32-NEXT: bb.1:
@@ -278,13 +252,9 @@ body:             |
   ; XQCCMP: bb.0:
   ; XQCCMP-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; XQCCMP-NEXT: {{  $}}
-  ; XQCCMP-NEXT:   $x11 = ADDI $x10, 200
-  ; XQCCMP-NEXT:   $x12 = ADDI $x11, 201
-  ; XQCCMP-NEXT:   $x13 = ADDI $x12, 202
-  ; XQCCMP-NEXT:   $x14 = LW $x2, 8
-  ; XQCCMP-NEXT:   $x15 = ADDI $x14, 204
-  ; XQCCMP-NEXT:   $x16 = ADDI $x15, 205
-  ; XQCCMP-NEXT:   $x17 = ADDI $x16, 206
+  ; XQCCMP-NEXT:   QC_CM_PUSH 4, 0, implicit-def $x2, implicit $x2, implicit $x1
+  ; XQCCMP-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_2, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; XQCCMP-NEXT:   QC_CM_POP 4, 0, implicit-def $x2, implicit $x2, implicit-def $x1
   ; XQCCMP-NEXT:   PseudoBR %bb.1
   ; XQCCMP-NEXT: {{  $}}
   ; XQCCMP-NEXT: bb.1:
@@ -296,13 +266,11 @@ body:             |
   ; RV64: bb.0:
   ; RV64-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; RV64-NEXT: {{  $}}
-  ; RV64-NEXT:   $x11 = ADDI $x10, 200
-  ; RV64-NEXT:   $x12 = ADDI $x11, 201
-  ; RV64-NEXT:   $x13 = ADDI $x12, 202
-  ; RV64-NEXT:   $x14 = LW $x2, 8
-  ; RV64-NEXT:   $x15 = ADDI $x14, 204
-  ; RV64-NEXT:   $x16 = ADDI $x15, 205
-  ; RV64-NEXT:   $x17 = ADDI $x16, 206
+  ; RV64-NEXT:   $x2 = ADDI $x2, -16
+  ; RV64-NEXT:   SD $x1, $x2, 8
+  ; RV64-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_2, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; RV64-NEXT:   $x1 = LD $x2, 8
+  ; RV64-NEXT:   $x2 = ADDI $x2, 16
   ; RV64-NEXT:   PseudoBR %bb.1
   ; RV64-NEXT: {{  $}}
   ; RV64-NEXT: bb.1:
@@ -334,13 +302,11 @@ body:             |
   ; RV32: bb.0:
   ; RV32-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; RV32-NEXT: {{  $}}
-  ; RV32-NEXT:   $x11 = ADDI $x10, 200
-  ; RV32-NEXT:   $x12 = ADDI $x11, 201
-  ; RV32-NEXT:   $x13 = ADDI $x12, 202
-  ; RV32-NEXT:   $x14 = LW $x2, 8
-  ; RV32-NEXT:   $x15 = ADDI $x14, 204
-  ; RV32-NEXT:   $x16 = ADDI $x15, 205
-  ; RV32-NEXT:   $x17 = ADDI $x16, 206
+  ; RV32-NEXT:   $x2 = ADDI $x2, -16
+  ; RV32-NEXT:   SW $x1, $x2, 12
+  ; RV32-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_2, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; RV32-NEXT:   $x1 = LW $x2, 12
+  ; RV32-NEXT:   $x2 = ADDI $x2, 16
   ; RV32-NEXT:   PseudoBR %bb.1
   ; RV32-NEXT: {{  $}}
   ; RV32-NEXT: bb.1:
@@ -352,13 +318,9 @@ body:             |
   ; XQCCMP: bb.0:
   ; XQCCMP-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; XQCCMP-NEXT: {{  $}}
-  ; XQCCMP-NEXT:   $x11 = ADDI $x10, 200
-  ; XQCCMP-NEXT:   $x12 = ADDI $x11, 201
-  ; XQCCMP-NEXT:   $x13 = ADDI $x12, 202
-  ; XQCCMP-NEXT:   $x14 = LW $x2, 8
-  ; XQCCMP-NEXT:   $x15 = ADDI $x14, 204
-  ; XQCCMP-NEXT:   $x16 = ADDI $x15, 205
-  ; XQCCMP-NEXT:   $x17 = ADDI $x16, 206
+  ; XQCCMP-NEXT:   QC_CM_PUSH 4, 0, implicit-def $x2, implicit $x2, implicit $x1
+  ; XQCCMP-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_2, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; XQCCMP-NEXT:   QC_CM_POP 4, 0, implicit-def $x2, implicit $x2, implicit-def $x1
   ; XQCCMP-NEXT:   PseudoBR %bb.1
   ; XQCCMP-NEXT: {{  $}}
   ; XQCCMP-NEXT: bb.1:
@@ -370,13 +332,11 @@ body:             |
   ; RV64: bb.0:
   ; RV64-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; RV64-NEXT: {{  $}}
-  ; RV64-NEXT:   $x11 = ADDI $x10, 200
-  ; RV64-NEXT:   $x12 = ADDI $x11, 201
-  ; RV64-NEXT:   $x13 = ADDI $x12, 202
-  ; RV64-NEXT:   $x14 = LW $x2, 8
-  ; RV64-NEXT:   $x15 = ADDI $x14, 204
-  ; RV64-NEXT:   $x16 = ADDI $x15, 205
-  ; RV64-NEXT:   $x17 = ADDI $x16, 206
+  ; RV64-NEXT:   $x2 = ADDI $x2, -16
+  ; RV64-NEXT:   SD $x1, $x2, 8
+  ; RV64-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_2, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; RV64-NEXT:   $x1 = LD $x2, 8
+  ; RV64-NEXT:   $x2 = ADDI $x2, 16
   ; RV64-NEXT:   PseudoBR %bb.1
   ; RV64-NEXT: {{  $}}
   ; RV64-NEXT: bb.1:
@@ -408,13 +368,11 @@ body:             |
   ; RV32: bb.0:
   ; RV32-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; RV32-NEXT: {{  $}}
-  ; RV32-NEXT:   $x11 = ADDI $x10, 200
-  ; RV32-NEXT:   $x12 = ADDI $x11, 201
-  ; RV32-NEXT:   $x13 = ADDI $x12, 202
-  ; RV32-NEXT:   $x14 = LW $x2, 8
-  ; RV32-NEXT:   $x15 = ADDI $x14, 204
-  ; RV32-NEXT:   $x16 = ADDI $x15, 205
-  ; RV32-NEXT:   $x17 = ADDI $x16, 206
+  ; RV32-NEXT:   $x2 = ADDI $x2, -16
+  ; RV32-NEXT:   SW $x1, $x2, 12
+  ; RV32-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_2, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; RV32-NEXT:   $x1 = LW $x2, 12
+  ; RV32-NEXT:   $x2 = ADDI $x2, 16
   ; RV32-NEXT:   PseudoBR %bb.1
   ; RV32-NEXT: {{  $}}
   ; RV32-NEXT: bb.1:
@@ -426,13 +384,9 @@ body:             |
   ; XQCCMP: bb.0:
   ; XQCCMP-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; XQCCMP-NEXT: {{  $}}
-  ; XQCCMP-NEXT:   $x11 = ADDI $x10, 200
-  ; XQCCMP-NEXT:   $x12 = ADDI $x11, 201
-  ; XQCCMP-NEXT:   $x13 = ADDI $x12, 202
-  ; XQCCMP-NEXT:   $x14 = LW $x2, 8
-  ; XQCCMP-NEXT:   $x15 = ADDI $x14, 204
-  ; XQCCMP-NEXT:   $x16 = ADDI $x15, 205
-  ; XQCCMP-NEXT:   $x17 = ADDI $x16, 206
+  ; XQCCMP-NEXT:   QC_CM_PUSH 4, 0, implicit-def $x2, implicit $x2, implicit $x1
+  ; XQCCMP-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_2, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; XQCCMP-NEXT:   QC_CM_POP 4, 0, implicit-def $x2, implicit $x2, implicit-def $x1
   ; XQCCMP-NEXT:   PseudoBR %bb.1
   ; XQCCMP-NEXT: {{  $}}
   ; XQCCMP-NEXT: bb.1:
@@ -444,13 +398,11 @@ body:             |
   ; RV64: bb.0:
   ; RV64-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; RV64-NEXT: {{  $}}
-  ; RV64-NEXT:   $x11 = ADDI $x10, 200
-  ; RV64-NEXT:   $x12 = ADDI $x11, 201
-  ; RV64-NEXT:   $x13 = ADDI $x12, 202
-  ; RV64-NEXT:   $x14 = LW $x2, 8
-  ; RV64-NEXT:   $x15 = ADDI $x14, 204
-  ; RV64-NEXT:   $x16 = ADDI $x15, 205
-  ; RV64-NEXT:   $x17 = ADDI $x16, 206
+  ; RV64-NEXT:   $x2 = ADDI $x2, -16
+  ; RV64-NEXT:   SD $x1, $x2, 8
+  ; RV64-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_2, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; RV64-NEXT:   $x1 = LD $x2, 8
+  ; RV64-NEXT:   $x2 = ADDI $x2, 16
   ; RV64-NEXT:   PseudoBR %bb.1
   ; RV64-NEXT: {{  $}}
   ; RV64-NEXT: bb.1:
@@ -482,13 +434,15 @@ body:             |
   ; RV32: bb.0:
   ; RV32-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; RV32-NEXT: {{  $}}
-  ; RV32-NEXT:   $x11 = ADDI $x10, 300
-  ; RV32-NEXT:   $x12 = ADDI $x11, 301
-  ; RV32-NEXT:   $x13 = ADDI $x12, 302
-  ; RV32-NEXT:   $x14 = ADDI $x13, 303
-  ; RV32-NEXT:   $x15 = ADDI $x14, 304
-  ; RV32-NEXT:   $x16 = ADDI $x15, 305
-  ; RV32-NEXT:   $x17 = ADDI $x16, 306
+  ; RV32-NEXT:   $x2 = ADDI $x2, -16
+  ; RV32-NEXT:   SW $x1, $x2, 12
+  ; RV32-NEXT:   CFI_INSTRUCTION remember_state
+  ; RV32-NEXT:   CFI_INSTRUCTION adjust_cfa_offset 16
+  ; RV32-NEXT:   CFI_INSTRUCTION escape 0x10, 0x01, 0x02, 0x72, 0x0c
+  ; RV32-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_1, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; RV32-NEXT:   $x1 = LW $x2, 12
+  ; RV32-NEXT:   $x2 = ADDI $x2, 16
+  ; RV32-NEXT:   CFI_INSTRUCTION restore_state
   ; RV32-NEXT:   PseudoBR %bb.1
   ; RV32-NEXT: {{  $}}
   ; RV32-NEXT: bb.1:
@@ -500,13 +454,13 @@ body:             |
   ; XQCCMP: bb.0:
   ; XQCCMP-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; XQCCMP-NEXT: {{  $}}
-  ; XQCCMP-NEXT:   $x11 = ADDI $x10, 300
-  ; XQCCMP-NEXT:   $x12 = ADDI $x11, 301
-  ; XQCCMP-NEXT:   $x13 = ADDI $x12, 302
-  ; XQCCMP-NEXT:   $x14 = ADDI $x13, 303
-  ; XQCCMP-NEXT:   $x15 = ADDI $x14, 304
-  ; XQCCMP-NEXT:   $x16 = ADDI $x15, 305
-  ; XQCCMP-NEXT:   $x17 = ADDI $x16, 306
+  ; XQCCMP-NEXT:   QC_CM_PUSH 4, 0, implicit-def $x2, implicit $x2, implicit $x1
+  ; XQCCMP-NEXT:   CFI_INSTRUCTION remember_state
+  ; XQCCMP-NEXT:   CFI_INSTRUCTION adjust_cfa_offset 16
+  ; XQCCMP-NEXT:   CFI_INSTRUCTION escape 0x10, 0x01, 0x02, 0x72, 0x0c
+  ; XQCCMP-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_1, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; XQCCMP-NEXT:   QC_CM_POP 4, 0, implicit-def $x2, implicit $x2, implicit-def $x1
+  ; XQCCMP-NEXT:   CFI_INSTRUCTION restore_state
   ; XQCCMP-NEXT:   PseudoBR %bb.1
   ; XQCCMP-NEXT: {{  $}}
   ; XQCCMP-NEXT: bb.1:
@@ -518,13 +472,15 @@ body:             |
   ; RV64: bb.0:
   ; RV64-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; RV64-NEXT: {{  $}}
-  ; RV64-NEXT:   $x11 = ADDI $x10, 300
-  ; RV64-NEXT:   $x12 = ADDI $x11, 301
-  ; RV64-NEXT:   $x13 = ADDI $x12, 302
-  ; RV64-NEXT:   $x14 = ADDI $x13, 303
-  ; RV64-NEXT:   $x15 = ADDI $x14, 304
-  ; RV64-NEXT:   $x16 = ADDI $x15, 305
-  ; RV64-NEXT:   $x17 = ADDI $x16, 306
+  ; RV64-NEXT:   $x2 = ADDI $x2, -16
+  ; RV64-NEXT:   SD $x1, $x2, 8
+  ; RV64-NEXT:   CFI_INSTRUCTION remember_state
+  ; RV64-NEXT:   CFI_INSTRUCTION adjust_cfa_offset 16
+  ; RV64-NEXT:   CFI_INSTRUCTION escape 0x10, 0x01, 0x02, 0x72, 0x08
+  ; RV64-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_1, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; RV64-NEXT:   $x1 = LD $x2, 8
+  ; RV64-NEXT:   $x2 = ADDI $x2, 16
+  ; RV64-NEXT:   CFI_INSTRUCTION restore_state
   ; RV64-NEXT:   PseudoBR %bb.1
   ; RV64-NEXT: {{  $}}
   ; RV64-NEXT: bb.1:
@@ -556,13 +512,15 @@ body:             |
   ; RV32: bb.0:
   ; RV32-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; RV32-NEXT: {{  $}}
-  ; RV32-NEXT:   $x11 = ADDI $x10, 300
-  ; RV32-NEXT:   $x12 = ADDI $x11, 301
-  ; RV32-NEXT:   $x13 = ADDI $x12, 302
-  ; RV32-NEXT:   $x14 = ADDI $x13, 303
-  ; RV32-NEXT:   $x15 = ADDI $x14, 304
-  ; RV32-NEXT:   $x16 = ADDI $x15, 305
-  ; RV32-NEXT:   $x17 = ADDI $x16, 306
+  ; RV32-NEXT:   $x2 = ADDI $x2, -16
+  ; RV32-NEXT:   SW $x1, $x2, 12
+  ; RV32-NEXT:   CFI_INSTRUCTION remember_state
+  ; RV32-NEXT:   CFI_INSTRUCTION adjust_cfa_offset 16
+  ; RV32-NEXT:   CFI_INSTRUCTION escape 0x10, 0x01, 0x02, 0x72, 0x0c
+  ; RV32-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_1, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; RV32-NEXT:   $x1 = LW $x2, 12
+  ; RV32-NEXT:   $x2 = ADDI $x2, 16
+  ; RV32-NEXT:   CFI_INSTRUCTION restore_state
   ; RV32-NEXT:   PseudoBR %bb.1
   ; RV32-NEXT: {{  $}}
   ; RV32-NEXT: bb.1:
@@ -574,13 +532,13 @@ body:             |
   ; XQCCMP: bb.0:
   ; XQCCMP-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; XQCCMP-NEXT: {{  $}}
-  ; XQCCMP-NEXT:   $x11 = ADDI $x10, 300
-  ; XQCCMP-NEXT:   $x12 = ADDI $x11, 301
-  ; XQCCMP-NEXT:   $x13 = ADDI $x12, 302
-  ; XQCCMP-NEXT:   $x14 = ADDI $x13, 303
-  ; XQCCMP-NEXT:   $x15 = ADDI $x14, 304
-  ; XQCCMP-NEXT:   $x16 = ADDI $x15, 305
-  ; XQCCMP-NEXT:   $x17 = ADDI $x16, 306
+  ; XQCCMP-NEXT:   QC_CM_PUSH 4, 0, implicit-def $x2, implicit $x2, implicit $x1
+  ; XQCCMP-NEXT:   CFI_INSTRUCTION remember_state
+  ; XQCCMP-NEXT:   CFI_INSTRUCTION adjust_cfa_offset 16
+  ; XQCCMP-NEXT:   CFI_INSTRUCTION escape 0x10, 0x01, 0x02, 0x72, 0x0c
+  ; XQCCMP-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_1, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; XQCCMP-NEXT:   QC_CM_POP 4, 0, implicit-def $x2, implicit $x2, implicit-def $x1
+  ; XQCCMP-NEXT:   CFI_INSTRUCTION restore_state
   ; XQCCMP-NEXT:   PseudoBR %bb.1
   ; XQCCMP-NEXT: {{  $}}
   ; XQCCMP-NEXT: bb.1:
@@ -592,13 +550,15 @@ body:             |
   ; RV64: bb.0:
   ; RV64-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; RV64-NEXT: {{  $}}
-  ; RV64-NEXT:   $x11 = ADDI $x10, 300
-  ; RV64-NEXT:   $x12 = ADDI $x11, 301
-  ; RV64-NEXT:   $x13 = ADDI $x12, 302
-  ; RV64-NEXT:   $x14 = ADDI $x13, 303
-  ; RV64-NEXT:   $x15 = ADDI $x14, 304
-  ; RV64-NEXT:   $x16 = ADDI $x15, 305
-  ; RV64-NEXT:   $x17 = ADDI $x16, 306
+  ; RV64-NEXT:   $x2 = ADDI $x2, -16
+  ; RV64-NEXT:   SD $x1, $x2, 8
+  ; RV64-NEXT:   CFI_INSTRUCTION remember_state
+  ; RV64-NEXT:   CFI_INSTRUCTION adjust_cfa_offset 16
+  ; RV64-NEXT:   CFI_INSTRUCTION escape 0x10, 0x01, 0x02, 0x72, 0x08
+  ; RV64-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_1, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; RV64-NEXT:   $x1 = LD $x2, 8
+  ; RV64-NEXT:   $x2 = ADDI $x2, 16
+  ; RV64-NEXT:   CFI_INSTRUCTION restore_state
   ; RV64-NEXT:   PseudoBR %bb.1
   ; RV64-NEXT: {{  $}}
   ; RV64-NEXT: bb.1:
@@ -630,13 +590,15 @@ body:             |
   ; RV32: bb.0:
   ; RV32-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; RV32-NEXT: {{  $}}
-  ; RV32-NEXT:   $x11 = ADDI $x10, 300
-  ; RV32-NEXT:   $x12 = ADDI $x11, 301
-  ; RV32-NEXT:   $x13 = ADDI $x12, 302
-  ; RV32-NEXT:   $x14 = ADDI $x13, 303
-  ; RV32-NEXT:   $x15 = ADDI $x14, 304
-  ; RV32-NEXT:   $x16 = ADDI $x15, 305
-  ; RV32-NEXT:   $x17 = ADDI $x16, 306
+  ; RV32-NEXT:   $x2 = ADDI $x2, -16
+  ; RV32-NEXT:   SW $x1, $x2, 12
+  ; RV32-NEXT:   CFI_INSTRUCTION remember_state
+  ; RV32-NEXT:   CFI_INSTRUCTION adjust_cfa_offset 16
+  ; RV32-NEXT:   CFI_INSTRUCTION escape 0x10, 0x01, 0x02, 0x72, 0x0c
+  ; RV32-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_1, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; RV32-NEXT:   $x1 = LW $x2, 12
+  ; RV32-NEXT:   $x2 = ADDI $x2, 16
+  ; RV32-NEXT:   CFI_INSTRUCTION restore_state
   ; RV32-NEXT:   PseudoBR %bb.1
   ; RV32-NEXT: {{  $}}
   ; RV32-NEXT: bb.1:
@@ -648,13 +610,13 @@ body:             |
   ; XQCCMP: bb.0:
   ; XQCCMP-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; XQCCMP-NEXT: {{  $}}
-  ; XQCCMP-NEXT:   $x11 = ADDI $x10, 300
-  ; XQCCMP-NEXT:   $x12 = ADDI $x11, 301
-  ; XQCCMP-NEXT:   $x13 = ADDI $x12, 302
-  ; XQCCMP-NEXT:   $x14 = ADDI $x13, 303
-  ; XQCCMP-NEXT:   $x15 = ADDI $x14, 304
-  ; XQCCMP-NEXT:   $x16 = ADDI $x15, 305
-  ; XQCCMP-NEXT:   $x17 = ADDI $x16, 306
+  ; XQCCMP-NEXT:   QC_CM_PUSH 4, 0, implicit-def $x2, implicit $x2, implicit $x1
+  ; XQCCMP-NEXT:   CFI_INSTRUCTION remember_state
+  ; XQCCMP-NEXT:   CFI_INSTRUCTION adjust_cfa_offset 16
+  ; XQCCMP-NEXT:   CFI_INSTRUCTION escape 0x10, 0x01, 0x02, 0x72, 0x0c
+  ; XQCCMP-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_1, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; XQCCMP-NEXT:   QC_CM_POP 4, 0, implicit-def $x2, implicit $x2, implicit-def $x1
+  ; XQCCMP-NEXT:   CFI_INSTRUCTION restore_state
   ; XQCCMP-NEXT:   PseudoBR %bb.1
   ; XQCCMP-NEXT: {{  $}}
   ; XQCCMP-NEXT: bb.1:
@@ -666,13 +628,15 @@ body:             |
   ; RV64: bb.0:
   ; RV64-NEXT:   liveins: $x10, $x5, $x6, $x7, $x28, $x29, $x30, $x31
   ; RV64-NEXT: {{  $}}
-  ; RV64-NEXT:   $x11 = ADDI $x10, 300
-  ; RV64-NEXT:   $x12 = ADDI $x11, 301
-  ; RV64-NEXT:   $x13 = ADDI $x12, 302
-  ; RV64-NEXT:   $x14 = ADDI $x13, 303
-  ; RV64-NEXT:   $x15 = ADDI $x14, 304
-  ; RV64-NEXT:   $x16 = ADDI $x15, 305
-  ; RV64-NEXT:   $x17 = ADDI $x16, 306
+  ; RV64-NEXT:   $x2 = ADDI $x2, -16
+  ; RV64-NEXT:   SD $x1, $x2, 8
+  ; RV64-NEXT:   CFI_INSTRUCTION remember_state
+  ; RV64-NEXT:   CFI_INSTRUCTION adjust_cfa_offset 16
+  ; RV64-NEXT:   CFI_INSTRUCTION escape 0x10, 0x01, 0x02, 0x72, 0x08
+  ; RV64-NEXT:   $x1 = PseudoCALLReg target-flags(riscv-call) @OUTLINED_FUNCTION_1, implicit-def $x1, implicit-def $x2, implicit-def $x11, implicit-def $x12, implicit-def $x13, implicit-def $x14, implicit-def $x15, implicit-def $x16, implicit-def $x17, implicit $x10, implicit $x2
+  ; RV64-NEXT:   $x1 = LD $x2, 8
+  ; RV64-NEXT:   $x2 = ADDI $x2, 16
+  ; RV64-NEXT:   CFI_INSTRUCTION restore_state
   ; RV64-NEXT:   PseudoBR %bb.1
   ; RV64-NEXT: {{  $}}
   ; RV64-NEXT: bb.1:

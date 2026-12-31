@@ -22,6 +22,7 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/Analysis/ValueTracking.h"
+#include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/CodeGen/CFIInstBuilder.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/MachineCombinerPattern.h"
@@ -3946,6 +3947,14 @@ enum class MOCallID : unsigned {
   // temporary first and copy it back after. Compatible with
   // MOFrameID::ReturnViaRA.
   CallViaRASaveRA,
+  // ra holds a value that is needed after the call and no temporary is free,
+  // so push ra on the stack first and pop it after. The sequence doesn't use
+  // sp. Compatible with MOFrameID::ReturnViaRA.
+  CallViaRASaveRAOnStack,
+  // Like CallViaRASaveRAOnStack, but the sequence uses sp. Every caller of
+  // the outlined function pushes ra the same way, so the outlined code can
+  // shift its sp offsets. Compatible with MOFrameID::ReturnViaRAFixSP.
+  CallViaRASaveRAOnStackFixSP,
   // "call ra, OUTLINED", replacing a direct or indirect call at the end of the
   // sequence. Compatible with MOFrameID::Thunk.
   Thunk,
@@ -3960,6 +3969,9 @@ enum class MOFrameID : unsigned {
   ReturnViaT0,
   // Ends in "ret".
   ReturnViaRA,
+  // Ends in "ret", and the sp offsets in the outlined code are shifted to
+  // make up for ra being pushed on the stack by every caller.
+  ReturnViaRAFixSP,
   // The sequence ends in a call, which becomes a tail call. The callee then
   // returns straight to the caller of the outlined function.
   Thunk,
@@ -3976,7 +3988,10 @@ static MOFrameID getRequiredFrame(MOCallID Call) {
     return MOFrameID::ReturnViaT0;
   case MOCallID::CallViaRA:
   case MOCallID::CallViaRASaveRA:
+  case MOCallID::CallViaRASaveRAOnStack:
     return MOFrameID::ReturnViaRA;
+  case MOCallID::CallViaRASaveRAOnStackFixSP:
+    return MOFrameID::ReturnViaRAFixSP;
   case MOCallID::Thunk:
     return MOFrameID::Thunk;
   }
@@ -3987,7 +4002,99 @@ static MOFrameID getRequiredFrame(MOCallID Call) {
 static MCRegister getLinkReg(MOFrameID Frame) {
   assert(Frame != MOFrameID::TailCall && Frame != MOFrameID::Thunk &&
          "A tail call has no link register");
-  return Frame == MOFrameID::ReturnViaRA ? RISCV::X1 : RISCV::X5;
+  return Frame == MOFrameID::ReturnViaT0 ? RISCV::X5 : RISCV::X1;
+}
+
+// True if the call pushes ra on the stack around the call.
+static bool savesRAOnStack(MOCallID Call) {
+  return Call == MOCallID::CallViaRASaveRAOnStack ||
+         Call == MOCallID::CallViaRASaveRAOnStackFixSP;
+}
+
+// How far sp moves to make room for ra: one stack-aligned slot.
+static unsigned getRAStackSaveAdjust(const RISCVSubtarget &STI) {
+  return STI.getFrameLowering()->getStackAlign().value();
+}
+
+// qc.cm.push {ra} and qc.cm.pop {ra} move sp by 16 and keep ra in the same
+// place as the plain sequence, in 2 bytes each.
+static bool useXqccmpForRAStackSave(const RISCVSubtarget &STI) {
+  return STI.hasVendorXqccmp() && !STI.is64Bit() &&
+         getRAStackSaveAdjust(STI) == 16;
+}
+
+// Bytes added around the call to push and pop ra.
+static unsigned getRAStackSaveCost(const RISCVSubtarget &STI) {
+  if (useXqccmpForRAStackSave(STI))
+    return 2 + 2;
+  // addi sp + store ra, then load ra + addi sp.
+  return STI.hasStdExtZca() ? 4 * 2 : 4 * 4;
+}
+
+// Return true if ra can be pushed on the stack around a call from C.
+static bool canSaveRAOnStack(const outliner::Candidate &C) {
+  const MachineFunction &MF = *C.getMF();
+  if (MF.isOutlined())
+    return false;
+  // Unwind info for the pushed ra assumes the CFA is based on sp.
+  const auto &STI = MF.getSubtarget<RISCVSubtarget>();
+  if (MF.needsFrameMoves() && STI.getFrameLowering()->hasFP(MF))
+    return false;
+  return true;
+}
+
+// Return true if this instruction uses sp only as the base of a load, store
+// or addi whose offset can grow by Adjust.
+static bool isSPOffsetFixable(const MachineInstr &MI, int64_t Adjust,
+                              const TargetRegisterInfo &TRI) {
+  if (MI.isDebugInstr() || (!MI.readsRegister(RISCV::X2, &TRI) &&
+                            !MI.modifiesRegister(RISCV::X2, &TRI)))
+    return true;
+  switch (MI.getOpcode()) {
+  case RISCV::LB:
+  case RISCV::LBU:
+  case RISCV::LH:
+  case RISCV::LHU:
+  case RISCV::LW:
+  case RISCV::LWU:
+  case RISCV::LD:
+  case RISCV::FLW:
+  case RISCV::FLD:
+  case RISCV::SB:
+  case RISCV::SH:
+  case RISCV::SW:
+  case RISCV::SD:
+  case RISCV::FSW:
+  case RISCV::FSD:
+  case RISCV::ADDI:
+    break;
+  default:
+    return false;
+  }
+  if (MI.getNumExplicitOperands() != 3 || !MI.getOperand(0).isReg() ||
+      MI.getOperand(0).getReg() == RISCV::X2 || !MI.getOperand(1).isReg() ||
+      MI.getOperand(1).getReg() != RISCV::X2 || !MI.getOperand(2).isImm())
+    return false;
+  return isInt<12>(MI.getOperand(2).getImm() + Adjust);
+}
+
+static bool canShiftSPOffsets(const outliner::Candidate &C, int64_t Adjust,
+                              const TargetRegisterInfo &TRI) {
+  return llvm::all_of(C, [&](const MachineInstr &MI) {
+    return isSPOffsetFixable(MI, Adjust, TRI);
+  });
+}
+
+// Return true if C can only be called through ra by pushing ra on the stack
+// and shifting the sp offsets in the outlined code.
+static bool needsSPFixToUseRA(const outliner::Candidate &C,
+                              const TargetRegisterInfo &TRI) {
+  const MachineFunction &MF = *C.getMF();
+  return MF.getFrameInfo().isCalleeSavedInfoValid() && canSaveRAOnStack(C) &&
+         C.isAvailableInsideSeq(RISCV::X1, TRI) &&
+         !C.isAvailableInsideSeq(RISCV::X2, TRI) &&
+         canShiftSPOffsets(
+             C, getRAStackSaveAdjust(MF.getSubtarget<RISCVSubtarget>()), TRI);
 }
 
 // True if the call saves the link register in a temporary around the call.
@@ -4192,6 +4299,11 @@ getCallKindForFrame(const outliner::Candidate &C, MOFrameID Frame,
   if (findRegisterToSaveLinkReg(C, LinkReg, TRI))
     return IsRA ? MOCallID::CallViaRASaveRA : MOCallID::CallViaT0SaveT0;
 
+  // No temporary is free, so push ra on the stack. The sequence must not use
+  // sp, as its offsets would be off.
+  if (IsRA && C.isAvailableInsideSeq(RISCV::X2, TRI) && canSaveRAOnStack(C))
+    return MOCallID::CallViaRASaveRAOnStack;
+
   return std::nullopt;
 }
 
@@ -4255,9 +4367,12 @@ bool RISCVInstrInfo::analyzeCandidate(const outliner::Candidate &C) const {
     return false;
   }
 
-  // Keep the candidate if it can be called through t0 or through ra.
+  // Keep the candidate if it can be called through t0 or through ra, or
+  // through ra by pushing it and shifting the sp offsets in the outlined
+  // code.
   return !getCallKindForFrame(C, MOFrameID::ReturnViaT0, RegInfo) &&
-         !getCallKindForFrame(C, MOFrameID::ReturnViaRA, RegInfo);
+         !getCallKindForFrame(C, MOFrameID::ReturnViaRA, RegInfo) &&
+         !needsSPFixToUseRA(C, RegInfo);
 }
 
 // Size of a call or tail call to an outlined function. Both start out as an
@@ -4276,6 +4391,8 @@ static unsigned getCallOverhead(MOCallID Call, const RISCVSubtarget &STI) {
   // Saving and restoring the link register adds two moves.
   if (savesLinkReg(Call))
     Size += 2 * (STI.hasStdExtZca() ? 2 : 4);
+  if (savesRAOnStack(Call))
+    Size += getRAStackSaveCost(STI);
   return Size;
 }
 
@@ -4365,6 +4482,11 @@ RISCVInstrInfo::partitionOutliningCandidates(
         FirstGroup.push_back(C);
       else if (getCallKindForFrame(C, Second, RegInfo))
         SecondGroup.push_back(C);
+      // getOutliningCandidateInfo may still call this copy through ra by
+      // pushing ra and shifting the sp offsets in the outlined code.
+      else if (needsSPFixToUseRA(C, RegInfo))
+        (First == MOFrameID::ReturnViaRA ? FirstGroup : SecondGroup)
+            .push_back(C);
     }
     return getFrameBenefit(FirstGroup, First, SequenceSize, MinRepeats,
                            RegInfo) +
@@ -4467,26 +4589,62 @@ RISCVInstrInfo::getOutliningCandidateInfo(
   }
 
   // Pick how the outlined function ends: "ret" if calling through ra saves
-  // at least as much as calling through t0, "jr t0" otherwise. Drop the
-  // candidates that can't be called that way. The groups made by
-  // partitionOutliningCandidates already fit one frame, so normally nothing
-  // is dropped here. It matters when this is called without that step, as
-  // global outlining does.
-  auto Score = [&](MOFrameID Frame) {
-    unsigned NumCalls = llvm::count_if(RepeatedSequenceLocs, [&](auto &C) {
-      return getCallKindForFrame(C, Frame, RegInfo).has_value();
-    });
-    return std::make_pair(getFrameBenefit(RepeatedSequenceLocs, Frame,
-                                          SequenceSize, MinRepeats, RegInfo),
+  // at least as much as calling through t0, "jr t0" otherwise. Candidates
+  // that can't be called that way are dropped below, unless the sp fix-up
+  // is used. The groups made by partitionOutliningCandidates already fit one
+  // frame, so normally nothing is dropped here. It matters when this is
+  // called without that step, as global outlining does.
+  auto Fits = [&](const outliner::Candidate &C, MOFrameID F) {
+    return getCallKindForFrame(C, F, RegInfo).has_value();
+  };
+  auto Score = [&](MOFrameID F) {
+    unsigned NumCalls = llvm::count_if(RepeatedSequenceLocs,
+                                       [&](auto &C) { return Fits(C, F); });
+    return std::make_pair(getFrameBenefit(RepeatedSequenceLocs, F, SequenceSize,
+                                          MinRepeats, RegInfo),
                           NumCalls);
   };
   MOFrameID Frame =
       Score(MOFrameID::ReturnViaT0) > Score(MOFrameID::ReturnViaRA)
           ? MOFrameID::ReturnViaT0
           : MOFrameID::ReturnViaRA;
-  llvm::erase_if(RepeatedSequenceLocs, [&](auto &C) {
-    return !getCallKindForFrame(C, Frame, RegInfo);
-  });
+
+  // Some copies may use sp and have no other way to be called. Like AArch64,
+  // either leave those inline, or make every copy push ra on the stack and
+  // shift the sp offsets in the outlined code, whichever is smaller.
+  unsigned Adjust = getRAStackSaveAdjust(CandSTI);
+  bool CanFixSP =
+      !Candidate.isAvailableInsideSeq(RISCV::X2, RegInfo) &&
+      llvm::all_of(RepeatedSequenceLocs, [&](const outliner::Candidate &C) {
+        return C.getMF()->getFrameInfo().isCalleeSavedInfoValid() &&
+               canSaveRAOnStack(C) &&
+               C.isAvailableInsideSeq(RISCV::X1, RegInfo) &&
+               canShiftSPOffsets(C, Adjust, RegInfo);
+      });
+  if (CanFixSP && llvm::any_of(RepeatedSequenceLocs,
+                               [&](auto &C) { return !Fits(C, Frame); })) {
+    unsigned NoFixBytes = 0;
+    for (auto &C : RepeatedSequenceLocs) {
+      if (std::optional<MOCallID> Call = getCallKindForFrame(C, Frame, RegInfo))
+        NoFixBytes += getCallOverhead(*Call, CandSTI);
+      else
+        NoFixBytes += SequenceSize;
+    }
+    unsigned FixCost =
+        getCallOverhead(MOCallID::CallViaRASaveRAOnStackFixSP, CandSTI);
+    if (NoFixBytes > RepeatedSequenceLocs.size() * FixCost) {
+      for (auto &C : RepeatedSequenceLocs)
+        C.setCallInfo(
+            static_cast<unsigned>(MOCallID::CallViaRASaveRAOnStackFixSP),
+            FixCost);
+      return std::make_unique<outliner::OutlinedFunction>(
+          RepeatedSequenceLocs, SequenceSize, InstrSizeCExt,
+          static_cast<unsigned>(MOFrameID::ReturnViaRAFixSP));
+    }
+  }
+
+  llvm::erase_if(RepeatedSequenceLocs,
+                 [&](auto &C) { return !Fits(C, Frame); });
   if (RepeatedSequenceLocs.size() < MinRepeats)
     return std::nullopt;
 
@@ -4584,6 +4742,19 @@ void RISCVInstrInfo::buildOutlinedFrame(
     return;
   }
 
+  // Every caller pushed ra, so sp is lower than in the original code. Shift
+  // the sp offsets to make up for it.
+  if (Frame == MOFrameID::ReturnViaRAFixSP) {
+    int64_t Adjust = getRAStackSaveAdjust(MF.getSubtarget<RISCVSubtarget>());
+    for (MachineInstr &MI : MBB) {
+      if (MI.isDebugInstr() || !MI.readsRegister(RISCV::X2, &RegInfo))
+        continue;
+      assert(isSPOffsetFixable(MI, Adjust, RegInfo) && "Can't shift sp use");
+      MachineOperand &Imm = MI.getOperand(2);
+      Imm.setImm(Imm.getImm() + Adjust);
+    }
+  }
+
   // Return through the same register the callers put the return address
   // in.
   MCRegister LinkReg = getLinkReg(Frame);
@@ -4637,6 +4808,75 @@ MachineBasicBlock::iterator RISCVInstrInfo::insertOutlinedCall(
                  .addGlobalAddress(M.getNamedValue(MF.getName()), 0,
                                    RISCVII::MO_CALL));
   };
+
+  if (savesRAOnStack(Call)) {
+    // ra is still needed after the call and no temporary is free, so keep it
+    // on the stack during the call:
+    //   addi sp, sp, -Adjust        (or qc.cm.push {ra}, -16)
+    //   sw   ra, Adjust-XLEN(sp)
+    //   call ra, OUTLINED_FUNCTION
+    //   lw   ra, Adjust-XLEN(sp)
+    //   addi sp, sp, Adjust         (or qc.cm.pop {ra}, 16)
+    const MachineFunction &CallerMF = *MBB.getParent();
+    const auto &CallerSTI = CallerMF.getSubtarget<RISCVSubtarget>();
+    int64_t Adjust = getRAStackSaveAdjust(CallerSTI);
+    int64_t Slot = Adjust - (CallerSTI.is64Bit() ? 8 : 4);
+    bool UseXqccmp = useXqccmpForRAStackSave(CallerSTI);
+    bool EmitCFI = CallerMF.needsFrameMoves();
+
+    MachineBasicBlock::iterator Pos = It;
+    if (UseXqccmp) {
+      BuildMI(MBB, Pos, DebugLoc(), get(RISCV::QC_CM_PUSH))
+          .addImm(RISCVZC::RA)
+          .addImm(0)
+          .addUse(RISCV::X1, RegState::Implicit);
+    } else {
+      BuildMI(MBB, Pos, DebugLoc(), get(RISCV::ADDI), RISCV::X2)
+          .addReg(RISCV::X2)
+          .addImm(-Adjust);
+      BuildMI(MBB, Pos, DebugLoc(),
+              get(CallerSTI.is64Bit() ? RISCV::SD : RISCV::SW))
+          .addReg(RISCV::X1)
+          .addReg(RISCV::X2)
+          .addImm(Slot);
+    }
+    // Tell debuggers and exception handling that sp moved and where ra is.
+    // This works because canSaveRAOnStack only allows it when the CFA is
+    // based on sp.
+    if (EmitCFI) {
+      CFIInstBuilder CFIBuilder(MBB, Pos, MachineInstr::NoFlags);
+      CFIBuilder.insertCFIInst(MCCFIInstruction::createRememberState(nullptr));
+      CFIBuilder.buildAdjustCFAOffset(Adjust);
+      // DW_CFA_expression ra, (DW_OP_breg2 Slot): ra is at sp + Slot.
+      unsigned RADwarf = RegInfo.getDwarfRegNum(RISCV::X1, /*IsEH=*/true);
+      char Expr[] = {dwarf::DW_CFA_expression, static_cast<char>(RADwarf), 2,
+                     static_cast<char>(dwarf::DW_OP_breg2),
+                     static_cast<char>(Slot)};
+      CFIBuilder.buildEscape(StringRef(Expr, sizeof(Expr)));
+    }
+    MachineBasicBlock::iterator CallPt = BuildCall(Pos);
+    if (UseXqccmp) {
+      BuildMI(MBB, Pos, DebugLoc(), get(RISCV::QC_CM_POP))
+          .addImm(RISCVZC::RA)
+          .addImm(0)
+          .addDef(RISCV::X1, RegState::ImplicitDefine);
+    } else {
+      BuildMI(MBB, Pos, DebugLoc(),
+              get(CallerSTI.is64Bit() ? RISCV::LD : RISCV::LW), RISCV::X1)
+          .addReg(RISCV::X2)
+          .addImm(Slot);
+      BuildMI(MBB, Pos, DebugLoc(), get(RISCV::ADDI), RISCV::X2)
+          .addReg(RISCV::X2)
+          .addImm(Adjust);
+    }
+    if (EmitCFI)
+      CFIInstBuilder(MBB, Pos, MachineInstr::NoFlags)
+          .insertCFIInst(MCCFIInstruction::createRestoreState(nullptr));
+
+    // Leave It on the last instruction we inserted.
+    It = std::prev(Pos);
+    return CallPt;
+  }
 
   if (!savesLinkReg(Call)) {
     It = BuildCall(It);
