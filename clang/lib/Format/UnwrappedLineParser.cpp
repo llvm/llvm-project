@@ -3429,7 +3429,6 @@ void UnwrappedLineParser::parseTryCatch() {
     while (FormatTok->is(tok::comma))
       nextToken();
 
-    // A mem-initializer-id can be a qualified name or a template-id.
     while (FormatTok->isOneOf(tok::identifier, tok::coloncolon)) {
       nextToken();
       if (FormatTok->is(tok::less)) {
@@ -3443,7 +3442,6 @@ void UnwrappedLineParser::parseTryCatch() {
         parseBracedList();
       }
 
-      // A mem-initializer can be a pack expansion.
       if (FormatTok->is(tok::ellipsis))
         nextToken();
 
