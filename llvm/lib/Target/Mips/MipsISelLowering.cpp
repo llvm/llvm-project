@@ -3848,10 +3848,18 @@ MipsTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
   if (IsTailCall && !IsMustTail && !Subtarget.getCLOpts().tail_calls)
     IsTailCall = false;
 
+  // A musttail call to a preemptible function cannot go through a lazy
+  // binding stub either. Load the callee's address as for a function pointer
+  // instead. The linker does not make a stub for a function whose address is
+  // taken, so $25 holds the real address and the callee sets up its own $gp.
+  bool LoadCalleeAddress = false;
   if (IsTailCall) {
     bool Eligible = isEligibleForTailCallOptimization(
         CCInfo, StackSize, *MF.getInfo<MipsFunctionInfo>());
-    if (!Eligible || !CalleeIsLocal) {
+    if (Eligible && !CalleeIsLocal && IsMustTail &&
+        isa<GlobalAddressSDNode>(Callee))
+      LoadCalleeAddress = true;
+    else if (!Eligible || !CalleeIsLocal) {
       IsTailCall = false;
       if (IsMustTail)
         report_fatal_error("failed to perform tail call elimination on a call "
@@ -4047,6 +4055,8 @@ MipsTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
 
       if (LocalLinkage)
         Callee = getAddrLocal(G, DL, Ty, DAG, ABI.IsN32() || ABI.IsN64());
+      else if (LoadCalleeAddress)
+        Callee = lowerGlobalAddress(Callee, DAG);
       else if (Subtarget.useXGOT()) {
         Callee = getAddrGlobalLargeGOT(G, DL, Ty, DAG, MipsII::MO_CALL_HI16,
                                        MipsII::MO_CALL_LO16, Chain,

@@ -331,6 +331,87 @@ def OpenACC_KernelEnvironmentOp
 }
 
 //===----------------------------------------------------------------------===//
+// acc.mapped_value
+//===----------------------------------------------------------------------===//
+
+def OpenACC_MappedValueOp
+    : OpenACC_Op<"mapped_value", [AllTypesMatch<["var", "result"]>]> {
+  let summary = "Host copy of the value that a kernel environment maps for one "
+                "of its data operands";
+  let description = [{
+    The `acc.mapped_value` operation gives the address of a host buffer that
+    holds the value of one data operand of the enclosing
+    `acc.kernel_environment`, as the data entry of that environment leaves it.
+    The runtime fills the buffer when the environment's data region begins,
+    before any kernel of the environment is launched, so host code in the
+    environment can pass parts of the value to a kernel instead of the kernel
+    reading them from device memory.
+
+    The value is the host value of the variable, in which the runtime replaced
+    the host address of the data it attached by the device address of that
+    data. For a descriptor, which holds the address of its data, the buffer
+    holds the host's descriptor with the device address of the data, whether or
+    not the descriptor itself has a device copy.
+
+    `var` must be the result of a data entry operation other than a
+    `deviceptr` one, defined outside the enclosing `acc.kernel_environment`,
+    and the size of its `varType` must be known at compile time. It is usually
+    a data operand of the environment. It may also be a clause of an enclosing
+    construct, such as an `acc.data`. The environment's data region then maps
+    that variable as well, with the flags that a kernel argument for it would
+    get, so that the variable is mapped when the value is taken. The buffer
+    holds one object of the type of `var`. The result has the type of `var` and
+    points to the buffer, which lives until the enclosing automatic allocation
+    scope ends.
+
+    For such a variable of an enclosing construct, `lookup_only` gives a
+    condition, defined outside the environment, under which the environment's
+    data region only looks the variable up: the runtime translates its address
+    and returns its value, with no attach and no reference counting, as the
+    `lookup_only` map flag says. Where the condition does not hold, the
+    variable is mapped with the flags of a kernel argument, as without the
+    operand. A construct whose clause has already mapped the variable passes
+    the condition that its clause acted.
+
+    The result is a view of `var`: the buffer holds the variable's value, so
+    what that value addresses is the variable's data. The operation reads
+    `var` and writes the buffer. The write stands for the environment's data
+    entry, which fills the buffer, and keeps loads from the buffer inside the
+    environment.
+
+    Example:
+
+    ```mlir
+    %desc = acc.present varPtr(%d : !llvm.ptr)
+        varType(!llvm.struct<(ptr, i64)>) -> !llvm.ptr
+    acc.kernel_environment dataOperands(%desc : !llvm.ptr) {
+      %buffer = acc.mapped_value %desc : !llvm.ptr
+      %value = llvm.load %buffer : !llvm.ptr -> !llvm.struct<(ptr, i64)>
+      %base = llvm.extractvalue %value[0] : !llvm.struct<(ptr, i64)>
+      %size = llvm.extractvalue %value[1] : !llvm.struct<(ptr, i64)>
+      gpu.launch_func @device_module::@kernel
+          blocks in (%c1, %c1, %c1) threads in (%c1, %c1, %c1)
+          args(%base : !llvm.ptr, %size : i64)
+    }
+    ```
+  }];
+
+  let arguments = (ins Arg<OpenACC_PointerLikeType, "",
+                           [MemRead<DefaultResource, 0, FullEffect>]>:$var,
+                       Optional<I1>:$lookupOnly);
+  let results = (outs Res<OpenACC_PointerLikeType, "",
+                          [MemWrite<DefaultResource, 0, FullEffect>]>:$result);
+  let assemblyFormat = [{
+    $var (`lookup_only` `(` $lookupOnly^ `)`)? attr-dict `:` type($var)
+  }];
+  let builders = [OpBuilder<(ins "Value":$var), [{
+    build($_builder, $_state, var.getType(), var, /*lookupOnly=*/Value());
+  }]>];
+  let hasCanonicalizeMethod = 1;
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
 // acc.firstprivate_map
 //===----------------------------------------------------------------------===//
 
@@ -751,7 +832,9 @@ def OpenACC_ComputeRegionOp
 //===----------------------------------------------------------------------===//
 
 def OpenACC_PredicateRegionOp
-    : OpenACC_Op<"predicate_region", [RecursiveMemoryEffects, NoTerminator]> {
+    : OpenACC_Op<"predicate_region",
+                 [RecursiveMemoryEffects,
+                  SingleBlockImplicitTerminator<"YieldOp">]> {
   let summary = "Groups operations at intermediate loop-nest points";
   let description = [{
     Groups statements within an `acc.compute_region` that sit at an
@@ -760,6 +843,10 @@ def OpenACC_PredicateRegionOp
     scope differs from that of surrounding partitioned loops, so predication
     and synchronization can be applied correctly during lowering. Corresponds
     to OpenACC single or redundant execution at nest transitions.
+
+    The region may optionally yield SSA values via `acc.yield`. A yielded value
+    is produced by single-mode execution inside the region and made available
+    afterward to all threads that did not execute the region.
 
     Example:
     ```mlir
@@ -796,8 +883,14 @@ def OpenACC_PredicateRegionOp
     } <{origin = "acc.parallel"}>
     ```
   }];
-  let regions = (region AnyRegion:$region);
-  let assemblyFormat = "$region attr-dict";
+  let results = (outs Variadic<AnyType>:$results);
+  let regions = (region SizedRegion<1>:$region);
+  let builders = [
+    OpBuilder<(ins), [{
+      build($_builder, $_state, TypeRange{});
+    }]>
+  ];
+  let assemblyFormat = "(`->` `(` type($results)^ `)`)? $region attr-dict";
   let hasVerifier = 1;
 }
 

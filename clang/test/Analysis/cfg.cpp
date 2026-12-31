@@ -952,6 +952,30 @@ void genericSelectsOneAssociation() {
   (void)_Generic(0, long: UnevalTmp().m(), int: UnevalTmp().m());
 }
 
+// Only the chosen subexpression is evaluated.
+// CHECK-LABEL: void chooseExprEvaluatesOneSide()
+// CHECK-NEXT:  [B2 (ENTRY)]
+// CHECK-NEXT:    Succs (1): B1
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B1]
+// WARNINGS-NEXT:    1: UnevalTmp() (CXXConstructExpr, UnevalTmp)
+// ANALYZER-NEXT:    1: UnevalTmp() (CXXConstructExpr, [B1.2], [B1.3], UnevalTmp)
+// CHECK-NEXT:    2: [B1.1] (BindTemporary)
+// CHECK-NEXT:    3: [B1.2]
+// CHECK-NEXT:    4: [B1.3].m
+// CHECK-NEXT:    5: [B1.4]()
+// CHECK-NEXT:    6: (void)__builtin_choose_expr(0, UnevalTmp().m(), [B1.5]) (CStyleCastExpr, ToVoid, void)
+// CHECK-NEXT:    7: (FullExprCleanup collected 1 MTE: [B1.2])
+// CHECK-NEXT:    8: ~UnevalTmp() (Temporary object destructor)
+// CHECK-NEXT:    Preds (1): B2
+// CHECK-NEXT:    Succs (1): B0
+// CHECK-EMPTY:
+// CHECK-NEXT:  [B0 (EXIT)]
+// CHECK-NEXT:    Preds (1): B1
+void chooseExprEvaluatesOneSide() {
+  (void)__builtin_choose_expr(0, UnevalTmp().m(), UnevalTmp().m());
+}
+
 // CHECK-LABEL: template<> int *PR18472<int>()
 // CHECK: [B2 (ENTRY)]
 // CHECK-NEXT:   Succs (1): B1
