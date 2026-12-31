@@ -435,7 +435,7 @@ public:
   /// Function to get the predicate enum value for a given index. Index is
   /// relative to the predicates section of the vocabulary. E.g., Index 0
   /// corresponds to the first predicate.
-  LLVM_ABI static CmpInst::Predicate getPredicate(unsigned Index) {
+  static CmpInst::Predicate getPredicate(unsigned Index) {
     assert(Index < MaxPredicateKinds && "Invalid predicate index");
     return getPredicateFromLocalIndex(Index);
   }
