@@ -315,13 +315,14 @@ bool llvm::isDereferenceableAndAlignedInLoop(
     LoadInst *LI, Loop *L, ScalarEvolution &SE, DominatorTree &DT,
     AssumptionCache *AC, SmallVectorImpl<const SCEVPredicate *> *Predicates) {
   auto &DL = LI->getDataLayout();
+  TypeSize TySize = DL.getTypeStoreSize(LI->getType());
   // Only fixed type is supported.
-  if (!DL.getTypeStoreSize(LI->getType()).isFixed())
+  if (!TySize.isFixed())
     return false;
   Value *Ptr = LI->getPointerOperand();
   const SCEV *PtrSCEV = SE.getSCEV(Ptr);
   APInt EltSize(DL.getIndexTypeSizeInBits(Ptr->getType()),
-                DL.getTypeStoreSize(LI->getType()).getFixedValue());
+                TySize.getFixedValue());
 
   // If given a uniform (i.e. non-varying) address, see if we can prove the
   // access is safe within the loop w/o needing predication.
