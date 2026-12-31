@@ -1188,6 +1188,9 @@ Error ProfiledBinary::loadSymbolsFromSymtab(const ObjectFile *Obj) {
 }
 
 Error ProfiledBinary::loadSymbolsFromDWARFUnit(DWARFUnit &CompilationUnit) {
+  if (Error E = CompilationUnit.tryExtractDIEsIfNeeded(/*CUDieOnly=*/false))
+    return makeProfgenError(
+        std::move(E), CompilationUnit.getContext().getDWARFObj().getFileName());
   for (const auto &DieInfo : CompilationUnit.dies()) {
     llvm::DWARFDie Die(&CompilationUnit, &DieInfo);
 
@@ -1252,34 +1255,25 @@ Error ProfiledBinary::loadSymbolsFromDWARFUnit(DWARFUnit &CompilationUnit) {
 }
 
 Error ProfiledBinary::loadSymbolsFromDWARF(ObjectFile &Obj) {
-  Error DWARFErr = Error::success();
+  std::optional<std::string> DWARFErr;
   auto ErrorHandler = [&](Error Err) {
-    if (DWARFErr)
-      consumeError(std::move(Err));
+    if (!DWARFErr)
+      DWARFErr = toString(std::move(Err));
     else
-      DWARFErr = makeProfgenError(std::move(Err), Obj.getFileName());
-  };
-  auto TakeError = [&](Error E) -> Error {
-    if (DWARFErr) {
-      consumeError(std::move(E));
-      return std::move(DWARFErr);
-    }
-    return E;
+      consumeError(std::move(Err));
   };
   auto DebugContext = llvm::DWARFContext::create(
       Obj, DWARFContext::ProcessDebugRelocations::Process, nullptr, DWPPath,
       ErrorHandler);
   if (DWARFErr)
-    return DWARFErr;
+    return makeProfgenError(*DWARFErr, Obj.getFileName());
 
-  for (const auto &CompilationUnit : DebugContext->compile_units()) {
+  for (const auto &CompilationUnit : DebugContext->compile_units())
     if (Error E = loadSymbolsFromDWARFUnit(*CompilationUnit))
-      return TakeError(std::move(E));
-    if (DWARFErr)
-      return DWARFErr;
-  }
+      return E;
+  // Catch any recoverable error triggered lazily (e.g. cross-unit DIE lookup).
   if (DWARFErr)
-    return DWARFErr;
+    return makeProfgenError(*DWARFErr, Obj.getFileName());
 
   // Handles DWO sections that can either be in .o, .dwo or .dwp files.
   uint32_t NumOfDWOMissing = 0;
@@ -1287,8 +1281,6 @@ Error ProfiledBinary::loadSymbolsFromDWARF(ObjectFile &Obj) {
     DWARFUnit *const DwarfUnit = CompilationUnit.get();
     if (DwarfUnit->getDWOId()) {
       DWARFUnit *DWOCU = DwarfUnit->getNonSkeletonUnitDIE(false).getDwarfUnit();
-      if (DWARFErr)
-        return DWARFErr;
       if (!DWOCU || !DWOCU->isDWOUnit()) {
         NumOfDWOMissing++;
         if (ShowDetailedWarning) {
@@ -1302,13 +1294,9 @@ Error ProfiledBinary::loadSymbolsFromDWARF(ObjectFile &Obj) {
         continue;
       }
       if (Error E = loadSymbolsFromDWARFUnit(*DWOCU))
-        return TakeError(std::move(E));
-      if (DWARFErr)
-        return DWARFErr;
+        return E;
     }
   }
-  if (DWARFErr)
-    return DWARFErr;
 
   if (NumOfDWOMissing)
     WithColor::warning()
@@ -1329,7 +1317,7 @@ Error ProfiledBinary::loadSymbolsFromDWARF(ObjectFile &Obj) {
                          << " start addresses with multiple symbols\n";
     AddrsWithMultipleSymbols.clear();
   }
-  return DWARFErr;
+  return Error::success();
 }
 
 void ProfiledBinary::populateSymbolListFromDWARF(
