@@ -47,6 +47,15 @@ struct MemRefToEmitCDialectInterface : public ConvertToEmitCPatternInterface {
       RewritePatternSet &patterns, std::optional<bool> lowerToCpp) const final {
     populateMemRefToEmitCConversionPatterns(patterns, typeConverter);
   }
+
+  void populateConvertToEmitCConversionPatternsForModule(
+      ConversionTarget &target, TypeConverter &typeConverter,
+      RewritePatternSet &patterns, std::optional<bool> lowerToCpp) const final {
+    // With no generic override, use the dedicated MemRef pass's C default.
+    populateMemRefToEmitCConversionPatterns(patterns, typeConverter,
+                                            lowerToCpp.value_or(false),
+                                            /*insertHeaders=*/true);
+  }
 };
 } // namespace
 

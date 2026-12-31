@@ -40,7 +40,7 @@ public:
   /// Initialize the internal state of the `convert-to-emitc` pass
   /// implementation. This method is invoked by `ConvertToEmitC::initialize`.
   /// This method returns whether the initialization process failed.
-  virtual LogicalResult initialize() = 0;
+  virtual LogicalResult initialize(bool moduleScope) = 0;
 
   /// Transform `op` to the EmitC dialect with the conversions available in the
   /// pass. The analysis manager can be used to query analyzes like
@@ -109,7 +109,7 @@ struct StaticConvertToEmitC : public ConvertToEmitCPassInterface {
   using ConvertToEmitCPassInterface::ConvertToEmitCPassInterface;
 
   /// Configure the conversion to EmitC at pass initialization.
-  LogicalResult initialize() final {
+  LogicalResult initialize(bool moduleScope) final {
     auto target = std::make_shared<ConversionTarget>(*context);
     auto typeConverter = std::make_shared<EmitCTypeConverter>(context);
 
@@ -117,8 +117,12 @@ struct StaticConvertToEmitC : public ConvertToEmitCPassInterface {
     target->addLegalDialect<emitc::EmitCDialect>();
     // Populate the patterns with the dialect interface.
     if (failed(visitInterfaces([&](ConvertToEmitCPatternInterface *iface) {
-          iface->populateConvertToEmitCConversionPatterns(
-              *target, *typeConverter, tempPatterns, lowerToCpp);
+          if (moduleScope)
+            iface->populateConvertToEmitCConversionPatternsForModule(
+                *target, *typeConverter, tempPatterns, lowerToCpp);
+          else
+            iface->populateConvertToEmitCConversionPatterns(
+                *target, *typeConverter, tempPatterns, lowerToCpp);
         })))
       return failure();
     this->patterns =
@@ -144,7 +148,7 @@ struct StaticConvertToEmitC : public ConvertToEmitCPassInterface {
 /// `ConvertToEmitCPatternInterface` dialect interface to delegate the injection
 /// of conversion patterns to dialects.
 class ConvertToEmitC : public impl::ConvertToEmitCBase<ConvertToEmitC> {
-  std::shared_ptr<const ConvertToEmitCPassInterface> impl;
+  std::shared_ptr<const ConvertToEmitCPassInterface> moduleImpl, nestedImpl;
 
 public:
   using impl::ConvertToEmitCBase<ConvertToEmitC>::ConvertToEmitCBase;
@@ -153,19 +157,30 @@ public:
   }
 
   LogicalResult initialize(MLIRContext *context) final {
-    std::shared_ptr<ConvertToEmitCPassInterface> impl;
     std::optional<bool> lowerToCppOverride;
     if (this->lowerToCpp.hasValue())
       lowerToCppOverride = this->lowerToCpp;
-    impl = std::make_shared<StaticConvertToEmitC>(context, filterDialects,
-                                                  lowerToCppOverride);
-    if (failed(impl->initialize()))
+    // Freeze both configurations here because the operation scope is only known
+    // in runOnOperation.
+    auto configure =
+        [&](bool moduleScope,
+            std::shared_ptr<const ConvertToEmitCPassInterface> &impl) {
+          auto conversion = std::make_shared<StaticConvertToEmitC>(
+              context, filterDialects, lowerToCppOverride);
+          if (failed(conversion->initialize(moduleScope)))
+            return failure();
+          impl = std::move(conversion);
+          return success();
+        };
+    if (failed(configure(/*moduleScope=*/true, moduleImpl)))
       return failure();
-    this->impl = impl;
-    return success();
+    return configure(/*moduleScope=*/false, nestedImpl);
   }
 
   void runOnOperation() final {
+    // A module-scoped conversion owns the include insertion point. A nested
+    // conversion may lower operations but cannot modify its parent module.
+    const auto &impl = isa<ModuleOp>(getOperation()) ? moduleImpl : nestedImpl;
     if (failed(impl->transform(getOperation(), getAnalysisManager())))
       return signalPassFailure();
   }

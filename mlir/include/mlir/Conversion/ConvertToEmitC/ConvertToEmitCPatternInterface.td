@@ -17,6 +17,16 @@ def ConvertToEmitCPatternInterface : DialectInterface<"ConvertToEmitCPatternInte
       (ins "::mlir::ConversionTarget &":$target, "::mlir::TypeConverter &":$typeConverter,
            "::mlir::RewritePatternSet &":$patterns,
            "::std::optional<bool>":$lowerToCpp)
+    >,
+    InterfaceMethod<[{
+        Populate patterns for a module-scoped conversion. Dialects that need
+        module-level includes can enable insertion here.
+      }],
+      "void", "populateConvertToEmitCConversionPatternsForModule",
+      (ins "::mlir::ConversionTarget &":$target, "::mlir::TypeConverter &":$typeConverter,
+           "::mlir::RewritePatternSet &":$patterns,
+           "::std::optional<bool>":$lowerToCpp),
+      [{ populateConvertToEmitCConversionPatterns(target, typeConverter, patterns, lowerToCpp); }]
     >
   ];
 }
