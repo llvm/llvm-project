@@ -422,3 +422,18 @@ func.func @tensor_expand(%t: tensor<?xf32>, %sz: index) -> (index, index) {
   %2 = "test.reify_bound"(%0) {dim = 1} : (tensor<4x?xf32>) -> (index)
   return %1, %2 : index, index
 }
+
+// -----
+
+// The bound of a dimension of a splat constant comes from the shaped type,
+// not from the splat element value.
+// CHECK-LABEL: func @splat_constant(
+//       CHECK:   %[[c2:.*]] = arith.constant 2 : index
+//       CHECK:   %[[c3:.*]] = arith.constant 3 : index
+//       CHECK:   return %[[c2]], %[[c3]]
+func.func @splat_constant() -> (index, index) {
+  %cst = arith.constant dense<0> : tensor<2x3xi32>
+  %d0 = "test.reify_bound"(%cst) {dim = 0} : (tensor<2x3xi32>) -> (index)
+  %d1 = "test.reify_bound"(%cst) {dim = 1} : (tensor<2x3xi32>) -> (index)
+  return %d0, %d1 : index, index
+}
