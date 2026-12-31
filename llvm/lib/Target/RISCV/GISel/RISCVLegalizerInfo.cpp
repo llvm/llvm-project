@@ -892,11 +892,11 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   };
 
   getActionDefinitionsBuilder({G_SITOFP, G_UITOFP})
-      .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
-                   typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST), IToFPVecPred))
       .legalFor(ST.hasStdExtF(), {{f32, sXLen}})
       .legalFor(ST.hasStdExtD(), {{f64, sXLen}})
       .legalFor(ST.hasStdExtZfh(), {{f16, sXLen}})
+      .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                   typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST), IToFPVecPred))
       .widenScalarToNextPow2(1)
       // Promote to XLen if the operation is legal.
       .widenScalarIf(
