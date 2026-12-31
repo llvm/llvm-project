@@ -2953,6 +2953,14 @@ static unsigned ParsePLTRelocations(
     llvm::StringRef symbol_name =
         strtab_data.PeekCStr(symbol.st_name).value_or("");
     uint64_t plt_index = plt_offset + i * plt_entsize;
+    // SPARC jump slot relocations apply to the PLT entries themselves.
+    if (hdr->e_machine == EM_SPARC) {
+      plt_index = ELFRelocation::RelocOffset32(rel) - plt_hdr->sh_addr;
+      plt_entsize = 12;
+    } else if (hdr->e_machine == EM_SPARCV9) {
+      plt_index = ELFRelocation::RelocOffset64(rel) - plt_hdr->sh_addr;
+      plt_entsize = 32;
+    }
 
     Symbol jump_symbol(
         i + start_id,          // Symbol table index

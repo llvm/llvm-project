@@ -1,0 +1,149 @@
+## SPARC jump slot relocations apply to the PLT entries themselves. The section
+## layouts are those of GNU ld.
+
+# RUN: yaml2obj --docnum=1 %s -o %t.32
+# RUN: %lldb -b -o "image dump symtab" %t.32 | FileCheck %s --check-prefix=V8
+
+# RUN: yaml2obj --docnum=2 %s -o %t.64
+# RUN: %lldb -b -o "image dump symtab" %t.64 | FileCheck %s --check-prefix=V9
+
+# V8: Trampoline 0x0000000000020034 0x000000000000000c 0x00000000 foo
+# V8: Trampoline 0x0000000000020040 0x000000000000000c 0x00000000 bar
+
+# V9: Trampoline 0x0000000000300180 0x0000000000000020 0x00000000 foo
+# V9: Trampoline 0x00000000003001a0 0x0000000000000020 0x00000000 bar
+
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS32
+  Data:            ELFDATA2MSB
+  Type:            ET_DYN
+  Machine:         EM_SPARC
+Sections:
+  - Name:            .dynsym
+    Type:            SHT_DYNSYM
+    Flags:           [ SHF_ALLOC ]
+    Address:         0x200
+    Link:            .dynstr
+    AddressAlign:    0x4
+  - Name:            .dynstr
+    Type:            SHT_STRTAB
+    Flags:           [ SHF_ALLOC ]
+    Address:         0x300
+    AddressAlign:    0x1
+  - Name:            .rela.plt
+    Type:            SHT_RELA
+    Flags:           [ SHF_ALLOC ]
+    Address:         0x400
+    Link:            .dynsym
+    AddressAlign:    0x4
+    Relocations:
+      - Offset:          0x20034
+        Symbol:          foo
+        Type:            0x15 # R_SPARC_JMP_SLOT
+      - Offset:          0x20040
+        Symbol:          bar
+        Type:            0x15 # R_SPARC_JMP_SLOT
+  - Name:            .dynamic
+    Type:            SHT_DYNAMIC
+    Flags:           [ SHF_WRITE, SHF_ALLOC ]
+    Address:         0x2000
+    Link:            .dynstr
+    AddressAlign:    0x4
+    Entries:
+      - Tag:             DT_SYMTAB
+        Value:           0x200
+      - Tag:             DT_SYMENT
+        Value:           0x10
+      - Tag:             DT_STRTAB
+        Value:           0x300
+      - Tag:             DT_JMPREL
+        Value:           0x400
+      - Tag:             DT_PLTREL
+        Value:           0x7
+      - Tag:             DT_PLTRELSZ
+        Value:           0x18
+      - Tag:             DT_NULL
+        Value:           0x0
+  - Name:            .plt
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_WRITE, SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x20004
+    AddressAlign:    0x4
+    Size:            0x4C
+DynamicSymbols:
+  - Name:            foo
+    Type:            STT_FUNC
+    Binding:         STB_GLOBAL
+  - Name:            bar
+    Type:            STT_FUNC
+    Binding:         STB_GLOBAL
+...
+
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2MSB
+  Type:            ET_DYN
+  Machine:         EM_SPARCV9
+Sections:
+  - Name:            .dynsym
+    Type:            SHT_DYNSYM
+    Flags:           [ SHF_ALLOC ]
+    Address:         0x200
+    Link:            .dynstr
+    AddressAlign:    0x8
+  - Name:            .dynstr
+    Type:            SHT_STRTAB
+    Flags:           [ SHF_ALLOC ]
+    Address:         0x300
+    AddressAlign:    0x1
+  - Name:            .rela.plt
+    Type:            SHT_RELA
+    Flags:           [ SHF_ALLOC ]
+    Address:         0x400
+    Link:            .dynsym
+    AddressAlign:    0x8
+    Relocations:
+      - Offset:          0x300180
+        Symbol:          foo
+        Type:            0x15 # R_SPARC_JMP_SLOT
+      - Offset:          0x3001A0
+        Symbol:          bar
+        Type:            0x15 # R_SPARC_JMP_SLOT
+  - Name:            .dynamic
+    Type:            SHT_DYNAMIC
+    Flags:           [ SHF_WRITE, SHF_ALLOC ]
+    Address:         0x2000
+    Link:            .dynstr
+    AddressAlign:    0x8
+    Entries:
+      - Tag:             DT_SYMTAB
+        Value:           0x200
+      - Tag:             DT_SYMENT
+        Value:           0x18
+      - Tag:             DT_STRTAB
+        Value:           0x300
+      - Tag:             DT_JMPREL
+        Value:           0x400
+      - Tag:             DT_PLTREL
+        Value:           0x7
+      - Tag:             DT_PLTRELSZ
+        Value:           0x30
+      - Tag:             DT_NULL
+        Value:           0x0
+  - Name:            .plt
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_WRITE, SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x300100
+    AddressAlign:    0x100
+    EntSize:         0x20
+    Size:            0xC0
+DynamicSymbols:
+  - Name:            foo
+    Type:            STT_FUNC
+    Binding:         STB_GLOBAL
+  - Name:            bar
+    Type:            STT_FUNC
+    Binding:         STB_GLOBAL
+...
