@@ -2932,7 +2932,7 @@ define void @cvdp2udw2qp(double %val, ptr nocapture %res) nounwind {
 ; CHECK-PPC64-NEXT:    stfd f2, 120(r1)
 ; CHECK-PPC64-NEXT:    fctidz f2, f1
 ; CHECK-PPC64-NEXT:    stfd f2, 112(r1)
-; CHECK-PPC64-NEXT:    blt cr0, .LBB52_2
+; CHECK-PPC64-NEXT:    bc 12, lt, .LBB52_2
 ; CHECK-PPC64-NEXT:  # %bb.1: # %entry
 ; CHECK-PPC64-NEXT:    ld r3, 120(r1)
 ; CHECK-PPC64-NEXT:    li r4, 1
@@ -3056,7 +3056,7 @@ define void @cvsp2udw2qp(float %val, ptr nocapture %res) nounwind {
 ; CHECK-PPC64-NEXT:    stfd f2, 120(r1)
 ; CHECK-PPC64-NEXT:    fctidz f2, f1
 ; CHECK-PPC64-NEXT:    stfd f2, 112(r1)
-; CHECK-PPC64-NEXT:    blt cr0, .LBB54_2
+; CHECK-PPC64-NEXT:    bc 12, lt, .LBB54_2
 ; CHECK-PPC64-NEXT:  # %bb.1: # %entry
 ; CHECK-PPC64-NEXT:    ld r3, 120(r1)
 ; CHECK-PPC64-NEXT:    li r4, 1
