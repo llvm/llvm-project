@@ -29,21 +29,23 @@ Error BitcodeReaderValueList::assignValue(unsigned Idx, Value *V,
     resize(Idx + 1);
 
   auto &Old = ValuePtrs[Idx];
-  if (!Old.first) {
-    Old.first = V;
-    Old.second = TypeID;
+  Value *PrevVal = Old.get();
+  if (!PrevVal) {
+    Old.set(V);
+    Old.TypeID = TypeID;
     return Error::success();
   }
 
-  assert(!isa<Constant>(&*Old.first) && "Shouldn't update constant");
+  assert(!isa<Constant>(PrevVal) && "Shouldn't update constant");
   // If there was a forward reference to this value, replace it.
-  Value *PrevVal = Old.first;
   if (PrevVal->getType() != V->getType())
     return createStringError(
         std::errc::illegal_byte_sequence,
         "Assigned value does not match type of forward declaration");
-  Old.first->replaceAllUsesWith(V);
+  PrevVal->replaceAllUsesWith(V);
   PrevVal->deleteValue();
+  if (isa<ConstantData>(V))
+    Old.set(V);
   return Error::success();
 }
 
@@ -57,7 +59,7 @@ Value *BitcodeReaderValueList::getValueFwdRef(unsigned Idx, Type *Ty,
   if (Idx >= size())
     resize(Idx + 1);
 
-  if (Value *V = ValuePtrs[Idx].first) {
+  if (Value *V = ValuePtrs[Idx].get()) {
     // If the types don't match, it's invalid.
     if (Ty && Ty != V->getType())
       return nullptr;
@@ -77,6 +79,7 @@ Value *BitcodeReaderValueList::getValueFwdRef(unsigned Idx, Type *Ty,
 
   // Create and return a placeholder, which will later be RAUW'd.
   Value *V = new Argument(Ty);
-  ValuePtrs[Idx] = {V, TyID};
+  ValuePtrs[Idx].set(V);
+  ValuePtrs[Idx].TypeID = TyID;
   return V;
 }
