@@ -1001,6 +1001,9 @@ bool AArch64MIPeepholeOptImpl::visitCopy(MachineInstr &MI) {
         SrcMI->getOperand(3).getImm() != 31)
       return RegSubRegPair();
     const MachineOperand &SrcMO = SrcMI->getOperand(1);
+    if (!SrcMO.getReg().isVirtual())
+      return RegSubRegPair();
+
     return RegSubRegPair(SrcMO.getReg(), SrcMO.getSubReg());
   };
   // Look for SUBREG_TO_REG(ORRWrr(WZR, COPY(X.sub_32)))

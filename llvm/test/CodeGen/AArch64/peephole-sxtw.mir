@@ -520,3 +520,20 @@ body: |
     $w0 = COPY %4
     RET_ReallyLR implicit $w0
 ...
+---
+name: sxtwPhysRegSource
+body: |
+  bb.0:
+    liveins: $x0
+    ; CHECK-LABEL: name: sxtwPhysRegSource
+    ; CHECK: liveins: $x0
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[SBFMXri:%[0-9]+]]:gpr64 = SBFMXri $x0, 0, 31
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr32 = COPY [[SBFMXri]].sub_32
+    ; CHECK-NEXT: $w0 = COPY [[COPY]]
+    ; CHECK-NEXT: RET_ReallyLR implicit $w0
+    %0:gpr64 = SBFMXri $x0, 0, 31
+    %1:gpr32 = COPY %0.sub_32
+    $w0 = COPY %1
+    RET_ReallyLR implicit $w0
+...
