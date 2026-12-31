@@ -31,7 +31,8 @@ define <16 x i16> @gathered_split_node_reorder(i1 %c, i1 %d, i16 %a0, i16 %b0, i
 ; CHECK-NEXT:    [[TMP15:%.*]] = insertelement <16 x i16> [[TMP14]], i16 [[MIN7]], i64 7
 ; CHECK-NEXT:    [[TMP16:%.*]] = shufflevector <8 x i16> [[TMP5]], <8 x i16> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP17:%.*]] = shufflevector <16 x i16> [[TMP15]], <16 x i16> [[TMP16]], <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 16, i32 17, i32 18, i32 19, i32 20, i32 21, i32 22, i32 23>
-; CHECK-NEXT:    [[TMP19:%.*]] = select <16 x i1> [[TMP7]], <16 x i16> [[TMP17]], <16 x i16> [[TMP17]]
+; CHECK-NEXT:    [[TMP18:%.*]] = shufflevector <16 x i16> [[TMP17]], <16 x i16> poison, <16 x i32> <i32 15, i32 14, i32 13, i32 12, i32 11, i32 10, i32 9, i32 8, i32 7, i32 6, i32 5, i32 4, i32 3, i32 2, i32 1, i32 0>
+; CHECK-NEXT:    [[TMP19:%.*]] = select <16 x i1> [[TMP7]], <16 x i16> [[TMP17]], <16 x i16> [[TMP18]]
 ; CHECK-NEXT:    [[TMP20:%.*]] = shufflevector <16 x i16> [[TMP19]], <16 x i16> poison, <16 x i32> <i32 15, i32 7, i32 14, i32 6, i32 13, i32 5, i32 12, i32 4, i32 11, i32 3, i32 10, i32 2, i32 9, i32 1, i32 8, i32 0>
 ; CHECK-NEXT:    ret <16 x i16> [[TMP20]]
 ;
