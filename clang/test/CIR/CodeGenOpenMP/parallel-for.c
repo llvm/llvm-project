@@ -63,9 +63,9 @@ void parallel_for() {
 // OGCG uses the signed
 // __kmpc_for_static_init_4/fini pair with a classic cond.true/false/end
 // upper-bound clamp and an omp.inner.for.cond/body/inc skeleton.
-// CIR also emits a trailing barrier after the loop that OGCG omits here,
-// this is an optimization opportunity that the OMP MLIR lowering could
-// also take advantage of in the future.
+// Neither path emits a trailing barrier after the loop: since the loop is
+// the entire body of the combined parallel region, the implicit barrier at
+// the end of the parallel region already synchronizes the threads.
 //
 // LLVM-CIR:       define internal void @[[OUTLINED]](
 // LLVM-CIR-SAME:    ptr noalias %{{.*}}, ptr noalias %{{.*}})
@@ -86,7 +86,7 @@ void parallel_for() {
 // LLVM-CIR-NEXT:    br i1 %[[LOOP_CMP]], label %[[LOOP_BODY:[^,]+]], label %[[LOOP_EXIT:[^ ,]+]]
 // LLVM-CIR:       {{^}}[[LOOP_EXIT]]:
 // LLVM-CIR-NEXT:    call void @__kmpc_for_static_fini(ptr {{.*}}, i32 %[[TID]])
-// LLVM-CIR:         call void @__kmpc_barrier(ptr {{.*}}, i32 %{{.*}})
+// LLVM-CIR-NOT:     call void @__kmpc_barrier
 // LLVM-CIR:       {{^}}[[LOOP_BODY]]:
 // LLVM-CIR:         call void @during(i32
 // LLVM-CIR:         %[[NEXT]] = add nuw i32 %[[IV]], 1

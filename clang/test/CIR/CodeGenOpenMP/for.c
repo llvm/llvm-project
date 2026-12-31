@@ -48,7 +48,11 @@ void emit_simple_for() {
 // __kmpc_for_static_init_4u/fini pair and synthesizes a canonical
 // omp_loop.header/cond/body/inc/exit skeleton; OGCG uses the signed
 // __kmpc_for_static_init_4/fini pair with a classic cond.true/false/end
-// clamp and an omp.inner.for.cond/body/inc skeleton.
+// clamp and an omp.inner.for.cond/body/inc skeleton. The body of the parallel
+// region is only the worksharing loop, so CIR marks the region as combined and
+// omits the loop-end barrier, which the implicit barrier at the end of the
+// parallel region makes redundant. OGCG keeps the barrier for the nested
+// directives.
 //
 // LLVM-CIR:       define internal void @[[SIMPLE_OUTLINED]](
 // LLVM-CIR-SAME:    ptr noalias %{{.*}}, ptr noalias %{{.*}}, ptr noalias nofreeobj %[[STRUCT:.*]])
@@ -71,7 +75,7 @@ void emit_simple_for() {
 // LLVM-CIR-NEXT:    br i1 %[[LOOP_CMP]], label %[[LOOP_BODY:[^,]+]], label %[[LOOP_EXIT:[^ ,]+]]
 // LLVM-CIR:       {{^}}[[LOOP_EXIT]]:
 // LLVM-CIR-NEXT:    call void @__kmpc_for_static_fini(ptr {{.*}}, i32 %[[TID]])
-// LLVM-CIR:         call void @__kmpc_barrier(ptr {{.*}}, i32 %{{.*}})
+// LLVM-CIR-NOT:     call void @__kmpc_barrier
 // LLVM-CIR:       {{^}}[[LOOP_BODY]]:
 // LLVM-CIR:         %[[J_VAL3:.*]] = load i32, ptr %[[J_PTR]], align 4
 // LLVM-CIR-NEXT:    call void @during(i32 noundef %[[J_VAL3]])
