@@ -91,6 +91,8 @@ defm : BoolField<"cgp-icmp-eq2icmp-st", "false",
   "Enable ICMP_EQ to ICMP_S(L|G)T conversion">;
 defm : ValueField<"cgp-max-address-users-to-scan", "unsigned", "100",
   "Max number of address users to look at">;
+defm : ValueField<"cgp-max-gep-base-loop-blocks", "unsigned", "16",
+  "Only compute constant-offset bases of indexed accesses in loop nests of at most this many blocks (0 to disable)">;
 defm : BoolField<"cgp-optimize-phi-types", "true",
   "Enable converting phi types in CodeGenPrepare">;
 defm : BoolField<"cgp-preheader-prot", "true",
