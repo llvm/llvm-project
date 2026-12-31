@@ -3,25 +3,17 @@
 ; RUN: llc -global-isel=1 -mtriple=amdgpu9.00 < %s | FileCheck -check-prefixes=CHECK,GISEL %s
 
 define i32 @bcnt032_inverse_for_vregs(i32 %val0) {
-; SDAG-LABEL: bcnt032_inverse_for_vregs:
-; SDAG:       ; %bb.0:
-; SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; SDAG-NEXT:    v_bcnt_u32_b32 v0, v0, 0
-; SDAG-NEXT:    v_cmp_ne_u32_e32 vcc, 32, v0
-; SDAG-NEXT:    v_cndmask_b32_e64 v0, 0, 1, vcc
-; SDAG-NEXT:    s_setpc_b64 s[30:31]
-;
-; GISEL-LABEL: bcnt032_inverse_for_vregs:
-; GISEL:       ; %bb.0:
-; GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GISEL-NEXT:    v_bcnt_u32_b32 v0, v0, 0
-; GISEL-NEXT:    v_sub_u32_e32 v0, 32, v0
-; GISEL-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v0
-; GISEL-NEXT:    v_cndmask_b32_e64 v0, 0, 1, vcc
-; GISEL-NEXT:    s_setpc_b64 s[30:31]
-  %result = call i32 @llvm.ctpop.i32(i32 %val0)
-  %result2 = sub i32 32, %result
-  %cmp = icmp ne i32 %result2, 0
+; CHECK-LABEL: bcnt032_inverse_for_vregs:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_not_b32_e32 v0, v0
+; CHECK-NEXT:    v_bcnt_u32_b32 v0, v0, 0
+; CHECK-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v0
+; CHECK-NEXT:    v_cndmask_b32_e64 v0, 0, 1, vcc
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+  %not = xor i32 %val0, -1
+  %result = call i32 @llvm.ctpop.i32(i32 %not)
+  %cmp = icmp ne i32 %result, 0
   %zext = zext i1 %cmp to i32
   ret i32 %zext
 }
@@ -30,25 +22,28 @@ define i32 @bcnt064_inverse_for_vregs(i64 %val0) {
 ; SDAG-LABEL: bcnt064_inverse_for_vregs:
 ; SDAG:       ; %bb.0:
 ; SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; SDAG-NEXT:    v_not_b32_e32 v0, v0
+; SDAG-NEXT:    v_not_b32_e32 v1, v1
 ; SDAG-NEXT:    v_bcnt_u32_b32 v0, v0, 0
 ; SDAG-NEXT:    v_bcnt_u32_b32 v0, v1, v0
-; SDAG-NEXT:    v_cmp_ne_u32_e32 vcc, 64, v0
+; SDAG-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v0
 ; SDAG-NEXT:    v_cndmask_b32_e64 v0, 0, 1, vcc
 ; SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GISEL-LABEL: bcnt064_inverse_for_vregs:
 ; GISEL:       ; %bb.0:
 ; GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GISEL-NEXT:    v_xor_b32_e32 v1, -1, v1
+; GISEL-NEXT:    v_xor_b32_e32 v0, -1, v0
 ; GISEL-NEXT:    v_bcnt_u32_b32 v1, v1, 0
 ; GISEL-NEXT:    v_bcnt_u32_b32 v0, v0, v1
-; GISEL-NEXT:    v_sub_co_u32_e32 v0, vcc, 64, v0
-; GISEL-NEXT:    v_subb_co_u32_e64 v1, s[4:5], 0, 0, vcc
+; GISEL-NEXT:    v_mov_b32_e32 v1, 0
 ; GISEL-NEXT:    v_cmp_ne_u64_e32 vcc, 0, v[0:1]
 ; GISEL-NEXT:    v_cndmask_b32_e64 v0, 0, 1, vcc
 ; GISEL-NEXT:    s_setpc_b64 s[30:31]
-  %result = call i64 @llvm.ctpop.i64(i64 %val0)
-  %result2 = sub i64 64, %result
-  %cmp = icmp ne i64 %result2, 0
+  %not = xor i64 %val0, -1
+  %result = call i64 @llvm.ctpop.i64(i64 %not)
+  %cmp = icmp ne i64 %result, 0
   %zext = zext i1 %cmp to i32
   ret i32 %zext
 }
@@ -56,8 +51,9 @@ define i32 @bcnt064_inverse_for_vregs(i64 %val0) {
 define amdgpu_ps i32 @bcnt032_ctpop_multiple_uses(i32 inreg %val0) {
 ; CHECK-LABEL: bcnt032_ctpop_multiple_uses:
 ; CHECK:       ; %bb.0:
-; CHECK-NEXT:    s_bcnt1_i32_b32 s1, s0
-; CHECK-NEXT:    s_bcnt0_i32_b32 s0, s0
+; CHECK-NEXT:    s_bcnt1_i32_b32 s0, s0
+; CHECK-NEXT:    s_sub_i32 s1, 32, s0
+; CHECK-NEXT:    s_cmp_lg_u32 s1, 0
 ; CHECK-NEXT:    ;;#ASMSTART
 ; CHECK-NEXT:    ; use s0
 ; CHECK-NEXT:    ;;#ASMEND
@@ -76,37 +72,21 @@ define amdgpu_ps i32 @bcnt032_ctpop_multiple_uses(i32 inreg %val0) {
 }
 
 define amdgpu_ps i32 @bcnt064_ctpop_multiple_uses(i64 inreg %val0) {
-; SDAG-LABEL: bcnt064_ctpop_multiple_uses:
-; SDAG:       ; %bb.0:
-; SDAG-NEXT:    s_bcnt1_i32_b64 s2, s[0:1]
-; SDAG-NEXT:    s_mov_b32 s5, 0
-; SDAG-NEXT:    s_bcnt0_i32_b64 s4, s[0:1]
-; SDAG-NEXT:    s_cmp_lg_u64 s[4:5], 0
-; SDAG-NEXT:    s_mov_b32 s3, s5
-; SDAG-NEXT:    s_cselect_b32 s0, 1, 0
-; SDAG-NEXT:    ;;#ASMSTART
-; SDAG-NEXT:    ; use s[2:3]
-; SDAG-NEXT:    ;;#ASMEND
-; SDAG-NEXT:    ;;#ASMSTART
-; SDAG-NEXT:    ; use s[4:5]
-; SDAG-NEXT:    ;;#ASMEND
-; SDAG-NEXT:    ; return to shader part epilog
-;
-; GISEL-LABEL: bcnt064_ctpop_multiple_uses:
-; GISEL:       ; %bb.0:
-; GISEL-NEXT:    s_bcnt1_i32_b64 s0, s[0:1]
-; GISEL-NEXT:    s_sub_u32 s2, 64, s0
-; GISEL-NEXT:    s_subb_u32 s3, 0, 0
-; GISEL-NEXT:    s_mov_b32 s1, 0
-; GISEL-NEXT:    s_cmp_lg_u64 s[2:3], 0
-; GISEL-NEXT:    ;;#ASMSTART
-; GISEL-NEXT:    ; use s[0:1]
-; GISEL-NEXT:    ;;#ASMEND
-; GISEL-NEXT:    s_cselect_b32 s0, 1, 0
-; GISEL-NEXT:    ;;#ASMSTART
-; GISEL-NEXT:    ; use s[2:3]
-; GISEL-NEXT:    ;;#ASMEND
-; GISEL-NEXT:    ; return to shader part epilog
+; CHECK-LABEL: bcnt064_ctpop_multiple_uses:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_bcnt1_i32_b64 s0, s[0:1]
+; CHECK-NEXT:    s_sub_u32 s2, 64, s0
+; CHECK-NEXT:    s_subb_u32 s3, 0, 0
+; CHECK-NEXT:    s_mov_b32 s1, 0
+; CHECK-NEXT:    s_cmp_lg_u64 s[2:3], 0
+; CHECK-NEXT:    ;;#ASMSTART
+; CHECK-NEXT:    ; use s[0:1]
+; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_cselect_b32 s0, 1, 0
+; CHECK-NEXT:    ;;#ASMSTART
+; CHECK-NEXT:    ; use s[2:3]
+; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    ; return to shader part epilog
   %result = call i64 @llvm.ctpop.i64(i64 %val0)
   %result2 = sub i64 64, %result
   call void asm "; use $0", "s"(i64 %result)
@@ -135,18 +115,6 @@ define amdgpu_ps i64 @bcnt064_ctpop_not(i64 inreg %val0) {
   %not = xor i64 %val0, -1
   %result = call i64 @llvm.ctpop.i64(i64 %not)
   ret i64 %result
-}
-
-define i32 @bcnt032_ctpop_not_for_vregs(i32 %val0) {
-; CHECK-LABEL: bcnt032_ctpop_not_for_vregs:
-; CHECK:       ; %bb.0:
-; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; CHECK-NEXT:    v_not_b32_e32 v0, v0
-; CHECK-NEXT:    v_bcnt_u32_b32 v0, v0, 0
-; CHECK-NEXT:    s_setpc_b64 s[30:31]
-  %not = xor i32 %val0, -1
-  %result = call i32 @llvm.ctpop.i32(i32 %not)
-  ret i32 %result
 }
 
 ; The inverted value has another use, so s_nand must not be split up.
@@ -188,9 +156,9 @@ define amdgpu_ps void @bcnt032_inverse_uniform_vgpr(float inreg %a, float inreg 
 ; GISEL-NEXT:    s_endpgm
   %add = fadd float %a, %b
   %val0 = bitcast float %add to i32
-  %result = call i32 @llvm.ctpop.i32(i32 %val0)
-  %result2 = sub i32 32, %result
-  store i32 %result2, ptr addrspace(1) %out
+  %not = xor i32 %val0, -1
+  %result = call i32 @llvm.ctpop.i32(i32 %not)
+  store i32 %result, ptr addrspace(1) %out
   ret void
 }
 
@@ -214,17 +182,16 @@ define amdgpu_ps void @bcnt064_inverse_uniform_vgpr(double inreg %a, double inre
 ; GISEL-NEXT:    v_add_f64 v[2:3], s[0:1], v[2:3]
 ; GISEL-NEXT:    v_readfirstlane_b32 s0, v2
 ; GISEL-NEXT:    v_readfirstlane_b32 s1, v3
-; GISEL-NEXT:    s_bcnt1_i32_b64 s0, s[0:1]
-; GISEL-NEXT:    s_sub_u32 s0, 64, s0
-; GISEL-NEXT:    s_subb_u32 s1, 0, 0
+; GISEL-NEXT:    s_bcnt0_i32_b64 s0, s[0:1]
+; GISEL-NEXT:    s_mov_b32 s1, 0
 ; GISEL-NEXT:    v_mov_b32_e32 v3, s1
 ; GISEL-NEXT:    v_mov_b32_e32 v2, s0
 ; GISEL-NEXT:    global_store_dwordx2 v[0:1], v[2:3], off
 ; GISEL-NEXT:    s_endpgm
   %add = fadd double %a, %b
   %val0 = bitcast double %add to i64
-  %result = call i64 @llvm.ctpop.i64(i64 %val0)
-  %result2 = sub i64 64, %result
-  store i64 %result2, ptr addrspace(1) %out
+  %not = xor i64 %val0, -1
+  %result = call i64 @llvm.ctpop.i64(i64 %not)
+  store i64 %result, ptr addrspace(1) %out
   ret void
 }
