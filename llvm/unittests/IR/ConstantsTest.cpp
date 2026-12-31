@@ -991,6 +991,31 @@ TEST(ConstantsTest, Float128Test) {
   LLVMContextDispose(C);
 }
 
+TEST(ConstantsTest, ToConstantRangeIntegerArray) {
+  LLVMContext Context;
+  Constant *Data =
+      ConstantDataArray::get(Context, ArrayRef<uint8_t>{254, 1, 0});
+  ASSERT_EQ(Data->toConstantRange().getBitWidth(), 8u);
+  EXPECT_EQ(Data->toConstantRange(), ConstantRange(APInt(8, 254), APInt(8, 2)));
+
+  // Non-standard integer widths use an operand for each element.
+  IntegerType *I7 = Type::getIntNTy(Context, 7);
+  ArrayType *Ty = ArrayType::get(I7, 3);
+  Constant *Lo = ConstantInt::get(I7, 2);
+  Constant *Hi = ConstantInt::get(I7, 5);
+  Constant *Array = ConstantArray::get(Ty, {Lo, PoisonValue::get(I7), Hi});
+  EXPECT_EQ(Array->toConstantRange(), ConstantRange(APInt(7, 2), APInt(7, 6)));
+
+  Array = ConstantArray::get(Ty, {Lo, UndefValue::get(I7), Hi});
+  EXPECT_TRUE(Array->toConstantRange().isFullSet());
+  EXPECT_TRUE(PoisonValue::get(Ty)->toConstantRange().isEmptySet());
+  EXPECT_EQ(Constant::getNullValue(Ty)->toConstantRange(),
+            ConstantRange(APInt(7, 0)));
+  EXPECT_TRUE(Constant::getNullValue(ArrayType::get(I7, 0))
+                  ->toConstantRange()
+                  .isEmptySet());
+}
+
 TEST(ConstantsTest, ToConstantRangeConstantByteVector) {
   LLVMContext Context;
   // Use 7-bit ByteType so the vector is not folded into ConstantDataVector

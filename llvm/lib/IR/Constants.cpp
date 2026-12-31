@@ -1972,28 +1972,33 @@ ConstantRange Constant::toConstantRange() const {
     return ConstantRange(CI->getValue());
 
   unsigned BitWidth = getType()->getScalarSizeInBits();
-  if (!getType()->isVectorTy())
+  if (auto *AT = dyn_cast<ArrayType>(getType())) {
+    BitWidth = AT->getElementType()->getIntegerBitWidth();
+    if (AT->getNumElements() == 0 || isa<PoisonValue>(this))
+      return ConstantRange::getEmpty(BitWidth);
+    if (isa<ConstantAggregateZero>(this))
+      return ConstantRange(APInt::getZero(BitWidth));
+  } else if (getType()->isVectorTy()) {
+    Constant *Splat = getSplatValue(/*AllowPoison=*/true);
+    if (auto *CI = dyn_cast_or_null<ConstantInt>(Splat))
+      return ConstantRange(CI->getValue());
+    if (auto *CB = dyn_cast_or_null<ConstantByte>(Splat))
+      return ConstantRange(CB->getValue());
+  } else {
     return ConstantRange::getFull(BitWidth);
+  }
 
-  if (auto *CI = dyn_cast_or_null<ConstantInt>(
-          getSplatValue(/*AllowPoison=*/true)))
-    return ConstantRange(CI->getValue());
-
-  if (auto *CB =
-          dyn_cast_or_null<ConstantByte>(getSplatValue(/*AllowPoison=*/true)))
-    return ConstantRange(CB->getValue());
-
-  if (auto *CDV = dyn_cast<ConstantDataVector>(this)) {
+  if (auto *CDS = dyn_cast<ConstantDataSequential>(this)) {
     ConstantRange CR = ConstantRange::getEmpty(BitWidth);
-    for (unsigned I = 0, E = CDV->getNumElements(); I < E; ++I)
-      CR = CR.unionWith(CDV->getElementAsAPInt(I));
+    for (uint64_t I = 0, E = CDS->getNumElements(); I < E; ++I)
+      CR = CR.unionWith(CDS->getElementAsAPInt(I));
     return CR;
   }
 
-  if (auto *CV = dyn_cast<ConstantVector>(this)) {
+  if (auto *CA = dyn_cast<ConstantAggregate>(this)) {
     ConstantRange CR = ConstantRange::getEmpty(BitWidth);
-    for (unsigned I = 0, E = CV->getNumOperands(); I < E; ++I) {
-      Constant *Elem = CV->getOperand(I);
+    for (unsigned I = 0, E = CA->getNumOperands(); I < E; ++I) {
+      Constant *Elem = CA->getOperand(I);
       if (!Elem)
         return ConstantRange::getFull(BitWidth);
       if (isa<PoisonValue>(Elem))

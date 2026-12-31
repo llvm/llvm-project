@@ -175,8 +175,9 @@ public:
   /// vector of constant integers, all equal, and the common value is returned.
   LLVM_ABI const APInt &getUniqueInteger() const;
 
-  /// Convert constant to an approximate constant range. For vectors, the
-  /// range is the union over the element ranges. Poison elements are ignored.
+  /// Convert a constant to an approximate constant range. For vectors and
+  /// arrays of integers, take the union of the element ranges, ignoring
+  /// poison elements.
   LLVM_ABI ConstantRange toConstantRange() const;
 
   /// Convert constant to an approximate constant floating point range. For
