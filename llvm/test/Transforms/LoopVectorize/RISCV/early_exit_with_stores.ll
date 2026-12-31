@@ -1473,9 +1473,9 @@ define void @reverse_interleaved_stores_before_early_exit(ptr noalias %dst, ptr 
 ; CHECK-NEXT:    [[UNCOUNTABLE_EXIT_MASK:%.*]] = call <vscale x 2 x i1> @llvm.mask.beforefirst.nxv2i1(<vscale x 2 x i1> [[TMP7]])
 ; CHECK-NEXT:    [[TMP9:%.*]] = mul i64 [[INDEX]], -4
 ; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP3]], i64 [[TMP9]]
-; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv2i16.p0.i64(<vscale x 2 x i16> splat (i16 1), ptr align 2 [[TMP10]], i64 -4, <vscale x 2 x i1> [[UNCOUNTABLE_EXIT_MASK]], i32 [[TMP2]])
+; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv2i16.p0.i64(<vscale x 2 x i16> splat (i16 1), ptr align 2 [[TMP10]], i64 range(i64 -4, -3) -4, <vscale x 2 x i1> [[UNCOUNTABLE_EXIT_MASK]], i32 [[TMP2]])
 ; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP4]], i64 [[TMP9]]
-; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv2i16.p0.i64(<vscale x 2 x i16> splat (i16 2), ptr align 2 [[TMP11]], i64 -4, <vscale x 2 x i1> [[UNCOUNTABLE_EXIT_MASK]], i32 [[TMP2]])
+; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv2i16.p0.i64(<vscale x 2 x i16> splat (i16 2), ptr align 2 [[TMP11]], i64 range(i64 -4, -3) -4, <vscale x 2 x i1> [[UNCOUNTABLE_EXIT_MASK]], i32 [[TMP2]])
 ; CHECK-NEXT:    [[TMP12:%.*]] = call i1 @llvm.vector.reduce.or.nxv2i1(<vscale x 2 x i1> [[TMP7]])
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP1]]
 ; CHECK-NEXT:    [[TMP13:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
@@ -1560,7 +1560,7 @@ define void @strided_store_after_early_exit(ptr noalias %dst, ptr align 2 derefe
 ; CHECK-NEXT:    [[TMP6:%.*]] = call <vscale x 8 x i1> @llvm.mask.beforefirst.nxv8i1(<vscale x 8 x i1> [[TMP5]])
 ; CHECK-NEXT:    [[TMP7:%.*]] = mul i64 [[INDEX]], 6
 ; CHECK-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP7]]
-; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[WIDE_LOAD]], ptr align 2 [[TMP8]], i64 6, <vscale x 8 x i1> [[TMP6]], i32 [[TMP2]])
+; CHECK-NEXT:    call void @llvm.experimental.vp.strided.store.nxv8i16.p0.i64(<vscale x 8 x i16> [[WIDE_LOAD]], ptr align 2 [[TMP8]], i64 range(i64 6, 7) 6, <vscale x 8 x i1> [[TMP6]], i32 [[TMP2]])
 ; CHECK-NEXT:    [[TMP9:%.*]] = call i1 @llvm.vector.reduce.or.nxv8i1(<vscale x 8 x i1> [[TMP5]])
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], [[TMP1]]
 ; CHECK-NEXT:    [[TMP10:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]

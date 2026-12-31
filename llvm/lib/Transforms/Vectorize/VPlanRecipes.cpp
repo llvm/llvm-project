@@ -2608,6 +2608,8 @@ void VPWidenIntrinsicRecipe::printRecipe(raw_ostream &O, const Twine &Indent,
 
 void VPWidenMemIntrinsicRecipe::execute(VPTransformState &State) {
   CallInst *MemI = createVectorCall(State);
+  applyAttrs(*MemI);
+  // TODO: Refine alignment handling to use VPIRAttributes consistently.
   MemI->addParamAttr(getAddrOpIdx(), Attribute::getWithAlignment(
                                          MemI->getContext(), Alignment));
   if (!MemI->getType()->isVoidTy())
@@ -2638,16 +2640,19 @@ Type *VPWidenMemIntrinsicRecipe::getAccessType(ElementCount VF) const {
 
 InstructionCost VPWidenMemIntrinsicRecipe::computeMemIntrinsicCost(
     Intrinsic::ID IID, Type *Ty, bool IsMasked, Align Alignment,
-    VPCostContext &Ctx) {
+    AttributeList Attrs, VPCostContext &Ctx) {
   return Ctx.TTI.getMemIntrinsicInstrCost(
-      MemIntrinsicCostAttributes(IID, Ty, IsMasked, Alignment), Ctx.CostKind);
+      MemIntrinsicCostAttributes(IID, Ty, IsMasked, Alignment, /*I=*/nullptr,
+                                 /*StrideVal=*/nullptr, Attrs),
+      Ctx.CostKind);
 }
 
 InstructionCost
 VPWidenMemIntrinsicRecipe::computeCost(ElementCount VF,
                                        VPCostContext &Ctx) const {
   return computeMemIntrinsicCost(getVectorIntrinsicID(), getAccessType(VF),
-                                 !match(getMask(), m_True()), Alignment, Ctx);
+                                 !match(getMask(), m_True()), Alignment,
+                                 getAttrs(), Ctx);
 }
 
 void VPHistogramRecipe::execute(VPTransformState &State) {

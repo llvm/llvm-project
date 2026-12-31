@@ -5903,12 +5903,12 @@ VPRecipeBuilder::widenCompressedLoadOrStore(VPInstruction *VPI) {
   if (VPI->getOpcode() == Instruction::Load)
     return new VPWidenMemIntrinsicRecipe(
         Intrinsic::masked_expandload, {Ptr, Mask, Plan.getPoison(AccessTy)},
-        AccessTy, Alignment, *VPI, VPI->getDebugLoc());
+        AccessTy, Alignment, *VPI, /*Attrs=*/{}, VPI->getDebugLoc());
 
   VPValue *StoredValue = VPI->getOperand(0);
-  return new VPWidenMemIntrinsicRecipe(Intrinsic::masked_compressstore,
-                                       {StoredValue, Ptr, Mask}, AccessTy,
-                                       Alignment, *VPI, VPI->getDebugLoc());
+  return new VPWidenMemIntrinsicRecipe(
+      Intrinsic::masked_compressstore, {StoredValue, Ptr, Mask}, AccessTy,
+      Alignment, *VPI, /*Attrs=*/{}, VPI->getDebugLoc());
 }
 
 bool VPRecipeBuilder::replaceWithFinalIfReductionStore(
