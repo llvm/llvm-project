@@ -375,7 +375,7 @@ static void renderRemarksHotnessOptions(const ArgList &Args,
 static bool shouldIgnoreUnsupportedTargetFeature(const Arg &TargetFeatureArg,
                                                  const llvm::Triple &T) {
   // Warn no-cumode for AMDGCN processors not supporing WGP mode.
-  if (!T.isAMDGCN())
+  if (!T.isAMDGPU())
     return false;
 
   llvm::AMDGPU::GPUKind GK =
@@ -742,7 +742,7 @@ static StringRef getAMDGPUTargetGPU(const llvm::Triple &T,
   // amdgpu9.0a-amd-amdhsa), the processor is implied by the triple and there is
   // no need to additionally pass -target-cpu. A major-family subarch (e.g.
   // amdgpu9) is not specific enough, so fall through to -mcpu in that case.
-  if (T.isAMDGCN()) {
+  if (T.isAMDGPU()) {
     llvm::Triple::SubArchType SubArch = T.getSubArch();
     if (SubArch != llvm::Triple::NoSubArch &&
         SubArch != llvm::AMDGPU::getMajorSubArch(SubArch))
@@ -1066,7 +1066,7 @@ void tools::addLTOOptions(const ToolChain &ToolChain, const ArgList &Args,
                           const InputInfoList &Inputs, bool IsThinLTO) {
   const llvm::Triple &Triple = ToolChain.getTriple();
   const bool IsOSAIX = Triple.isOSAIX();
-  const bool IsAMDGCN = Triple.isAMDGCN();
+  const bool IsAMDGCN = Triple.isAMDGPU();
   StringRef Linker = Args.getLastArgValue(options::OPT_fuse_ld_EQ);
   const char *LinkerPath = Args.MakeArgString(ToolChain.GetLinkerPath());
   const Driver &D = ToolChain.getDriver();
@@ -1679,7 +1679,7 @@ static bool hostNeedsOffloadRt(
       const ToolChain *DevTC = Entry.second;
       // FIXME: CUDA/HIPSPV copy the host mask and ignore device sanitizers.
       const llvm::Triple &TT = DevTC->getTriple();
-      if (!TT.isAMDGCN())
+      if (!TT.isAMDGPU())
         continue;
 
       for (BoundArch BA :
@@ -2907,11 +2907,11 @@ void tools::addOpenMPDeviceRTL(const Driver &D,
   LibraryPaths.emplace_back(P);
 
   OptSpecifier LibomptargetBCPathOpt =
-      Triple.isAMDGCN()  ? options::OPT_libomptarget_amdgpu_bc_path_EQ
+      Triple.isAMDGPU()  ? options::OPT_libomptarget_amdgpu_bc_path_EQ
       : Triple.isNVPTX() ? options::OPT_libomptarget_nvptx_bc_path_EQ
                          : options::OPT_libomptarget_spirv_bc_path_EQ;
 
-  StringRef ArchPrefix = Triple.isAMDGCN()  ? "amdgpu"
+  StringRef ArchPrefix = Triple.isAMDGPU()  ? "amdgpu"
                          : Triple.isNVPTX() ? "nvptx"
                                             : "spirv";
   std::string LibOmpTargetName = ("libomptarget-" + ArchPrefix + ".bc").str();
@@ -3024,7 +3024,7 @@ bool tools::addOpenCLBuiltinsLib(const Driver &D, const llvm::Triple &TT,
     return true;
 
   llvm::Triple::SubArchType SubArch = TT.getSubArch();
-  if (TT.isAMDGCN() && SubArch != llvm::Triple::NoSubArch) {
+  if (TT.isAMDGPU() && SubArch != llvm::Triple::NoSubArch) {
     // For AMDGPU with a subarch, try major version and generic fallbacks.
     // 1. Specific subarch (e.g., amdgpu9.0a-amd-amdhsa)
     // 2. Major subarch (e.g., amdgpu9-amd-amdhsa)
