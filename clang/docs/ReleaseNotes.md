@@ -1314,7 +1314,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - `__has_constexpr_builtin` now returns true for builtins that are implemented
   as keywords and can be constant evaluated, such as `__builtin_offsetof`,
   `__builtin_choose_expr`, `__builtin_bit_cast` and `__builtin_LINE`, and for
-  type and expression traits, matching `__has_builtin`. (#GH247079)
+  type and expression traits, matching `__has_builtin`. Both now also return
+  true for the `sizeof`-like traits, such as `__datasizeof`. (#GH247079)
 - `__reference_constructs_from_temporary` and `__reference_converts_from_temporary`
   now no longer drop cv-qualification from array types when they are the second
   arguments. (#GH198580)

@@ -96,6 +96,10 @@ the `<cmath>` header file to conditionally make a function constexpr whenever
 the constant evaluation of the corresponding builtin (for example,
 `std::fmax` calls `__builtin_fmax`) is supported in Clang.
 
+A result of 1 does not mean that every use of the builtin is a constant
+expression. For some builtins this also depends on the type of the argument, for
+example `__builtin_bit_cast` and `__builtin_vectorelements`.
+
 (langext-__has_feature-__has_extension)=
 (langext-has-feature-has-extension)=
 

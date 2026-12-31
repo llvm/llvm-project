@@ -1584,6 +1584,12 @@ static bool IsBuiltinTrait(Token &Tok) {
 #define TRANSFORM_TYPE_TRAIT_DEF(K, Spelling)                                  \
   case tok::kw___##Spelling:                                                   \
     return true;
+#define UNARY_EXPR_OR_TYPE_TRAIT(Spelling, Name, Key)                          \
+  case tok::kw_##Spelling:                                                     \
+    return true;
+#define CXX11_UNARY_EXPR_OR_TYPE_TRAIT(Spelling, Name, Key)                    \
+  case tok::kw_##Spelling:                                                     \
+    return true;
 
   switch (Tok.getKind()) {
   default:

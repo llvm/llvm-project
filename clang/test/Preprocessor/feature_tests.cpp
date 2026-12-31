@@ -111,13 +111,24 @@
     !__has_constexpr_builtin(__is_trivial) || \
     !__has_constexpr_builtin(__is_same_as) || \
     !__has_constexpr_builtin(__is_lvalue_expr) || \
-    !__has_constexpr_builtin(__reference_binds_to_temporary)
+    !__has_constexpr_builtin(__reference_binds_to_temporary) || \
+    !__has_constexpr_builtin(__datasizeof) || \
+    !__has_constexpr_builtin(__alignof) || \
+    !__has_constexpr_builtin(alignof) || \
+    !__has_constexpr_builtin(__builtin_vectorelements)
 #error Clang should have these constexpr builtins
 #endif
 
 // This is a C-only builtin.
 #if __has_constexpr_builtin(__builtin_types_compatible_p)
 #error Clang should not have this in C++ mode
+#endif
+
+#if !__has_builtin(__datasizeof) || \
+    !__has_builtin(__alignof) || \
+    !__has_builtin(alignof) || \
+    !__has_builtin(__builtin_vectorelements)
+#error Clang should have these
 #endif
 
 #if __has_constexpr_builtin(__builtin_va_arg)
