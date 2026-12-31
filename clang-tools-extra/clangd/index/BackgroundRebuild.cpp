@@ -12,15 +12,10 @@
 #include "support/Trace.h"
 
 #include <atomic>
-#include <chrono>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
-#include <numeric>
-#include <queue>
-#include <random>
 #include <string>
-#include <thread>
 
 namespace clang {
 namespace clangd {

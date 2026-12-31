@@ -16,8 +16,6 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include <cctype>
-#include <limits>
-#include <queue>
 #include <string>
 #include <utility>
 
