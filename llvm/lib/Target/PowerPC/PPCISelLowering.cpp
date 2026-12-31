@@ -896,6 +896,10 @@ PPCTargetLowering::PPCTargetLowering(const PPCTargetMachine &TM,
     // with merges, splats, etc.
     setOperationAction(ISD::VECTOR_SHUFFLE, MVT::v16i8, Custom);
 
+    // The default expansion is cheaper than VPERM for two-element vectors.
+    for (MVT VT : {MVT::v16i8, MVT::v8i16, MVT::v4i32, MVT::v4f32})
+      setOperationAction(ISD::VECTOR_SHUFFLE_VAR, VT, Custom);
+
     // Vector truncates to sub-word integer that fit in an Altivec/VSX register
     // are cheap, so handle them before they get expanded to scalar.
     setOperationAction(ISD::TRUNCATE, MVT::v8i8, Custom);
@@ -10804,6 +10808,41 @@ SDValue PPCTargetLowering::LowerVPERM(SDValue Op, SelectionDAG &DAG,
   return VPERMNode;
 }
 
+SDValue PPCTargetLowering::LowerVECTOR_SHUFFLE_VAR(SDValue Op,
+                                                   SelectionDAG &DAG) const {
+  SDLoc DL(Op);
+  EVT VT = Op.getValueType();
+  SDValue Idx = Op.getOperand(1);
+  EVT IdxVT = Idx.getValueType();
+  unsigned EltBits = VT.getScalarSizeInBits();
+  assert(IdxVT == VT.changeVectorElementTypeToInteger() &&
+         "Unexpected mask type for VECTOR_SHUFFLE_VAR");
+
+  // VPERM indexes bytes. Copy the scaled index into every byte of the element
+  // and add the offset of each byte. In-range indices never carry.
+  APInt ByteOffsets = APInt(32, 0x03020100).trunc(EltBits);
+  if (EltBits > 8) {
+    APInt Scale = APInt::getSplat(EltBits, APInt(8, EltBits / 8));
+    Idx = DAG.getNode(ISD::MUL, DL, IdxVT, Idx,
+                      DAG.getConstant(Scale, DL, IdxVT));
+  }
+
+  // VPERM numbers bytes in big-endian order, so little endian needs the
+  // complement, ~(Idx + ByteOffsets) == ~ByteOffsets - Idx.
+  if (Subtarget.isLittleEndian())
+    Idx = DAG.getNode(ISD::SUB, DL, IdxVT,
+                      DAG.getConstant(~ByteOffsets, DL, IdxVT), Idx);
+  else if (EltBits > 8)
+    Idx = DAG.getNode(ISD::ADD, DL, IdxVT, Idx,
+                      DAG.getConstant(ByteOffsets.byteSwap(), DL, IdxVT));
+
+  // Bit 4 of each index selects the input, so use the same vector for both.
+  SDValue Vec = DAG.getBitcast(MVT::v16i8, Op.getOperand(0));
+  SDValue Perm = DAG.getNode(PPCISD::VPERM, DL, MVT::v16i8, Vec, Vec,
+                             DAG.getBitcast(MVT::v16i8, Idx));
+  return DAG.getBitcast(VT, Perm);
+}
+
 /// getVectorCompareInfo - Given an intrinsic, return false if it is not a
 /// vector comparison.  If it is, return true and fill in Opc/isDot with
 /// information about the intrinsic.
@@ -12998,6 +13037,7 @@ SDValue PPCTargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
   // Vector-related lowering.
   case ISD::BUILD_VECTOR:       return LowerBUILD_VECTOR(Op, DAG);
   case ISD::VECTOR_SHUFFLE:     return LowerVECTOR_SHUFFLE(Op, DAG);
+  case ISD::VECTOR_SHUFFLE_VAR: return LowerVECTOR_SHUFFLE_VAR(Op, DAG);
   case ISD::INTRINSIC_WO_CHAIN: return LowerINTRINSIC_WO_CHAIN(Op, DAG);
   case ISD::SCALAR_TO_VECTOR:   return LowerSCALAR_TO_VECTOR(Op, DAG);
   case ISD::INSERT_VECTOR_ELT:  return LowerINSERT_VECTOR_ELT(Op, DAG);
