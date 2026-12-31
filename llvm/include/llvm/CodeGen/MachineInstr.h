@@ -1458,6 +1458,21 @@ public:
   /// the allocator lowers ties itself.
   LLVM_ABI bool mayFoldInlineAsmReg(Register Reg) const;
 
+  /// Returns true if \p Reg can be folded to its stack slot in this inline
+  /// asm in part, so that the rest needs a larger register class: the
+  /// operands of Reg that can be folded (see mayFoldInlineAsmRegOp()), and the
+  /// uses tied to them, are folded, and a new register takes the others. That
+  /// register needs only the class those operands allow, which must be larger
+  /// than the one all of Reg's operands here allow. E.g. on i686, a byte "rm"
+  /// operand reading sub_8bit of Reg needs GR32_ABCD, which an "r" operand of
+  /// Reg doesn't. The folded operands must read or write Reg. The new register
+  /// is reloaded before the asm if the others read Reg, and stored to the slot
+  /// after it if they write Reg, so the folded operands may write Reg only if
+  /// the others don't. The operands that keep a register are added to \p Kept.
+  LLVM_ABI bool
+  mayFoldInlineAsmRegPartly(Register Reg,
+                            SmallVectorImpl<unsigned> *Kept = nullptr) const;
+
   LLVM_ABI bool isStackAligningInlineAsm() const;
   LLVM_ABI InlineAsm::AsmDialect getInlineAsmDialect() const;
 
