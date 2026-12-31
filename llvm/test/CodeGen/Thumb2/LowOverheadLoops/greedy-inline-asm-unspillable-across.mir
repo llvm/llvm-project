@@ -1,0 +1,43 @@
+# RUN: not llc -mtriple=thumbv8.1m.main-none-none-eabi -mattr=+mve,+lob -run-pass=greedy -verify-machineinstrs %s -o /dev/null 2>&1 | FileCheck %s --implicit-check-not=error:
+
+# The asm clobbers every GPR but R7, the frame pointer, and LR, so its "=r"
+# output can only be in LR. LR holds the low-overhead loop counter %0, which
+# lives across the asm and can't be spilled, since t2LoopEndDec is an
+# unspillable terminator, nor moved, since GPRlr holds only LR. So the asm
+# can't be allocated. Greedy must report that at the asm, and not evict the
+# counter for the asm's output, which would only move the failure to the
+# counter and give an error that doesn't point at the asm.
+
+# CHECK: error: inline assembly requires more registers than available
+
+--- |
+  define void @test_hwloop_counter(ptr %p, i32 %n) #0 {
+    ret void
+  }
+
+  attributes #0 = { nounwind "frame-pointer"="all" }
+...
+---
+name:            test_hwloop_counter
+frameInfo:
+  framePointerPolicy: all
+body:             |
+  bb.0:
+    successors: %bb.1(0x80000000)
+    liveins: $r0, $r1
+
+    %0:gprlr = COPY $r1
+    %1:gpr = COPY $r0
+    %0:gprlr = t2DoLoopStart %0
+
+  bb.1:
+    successors: %bb.1(0x7c000000), %bb.2(0x04000000)
+
+    INLINEASM &"mov $0, #1", sideeffect attdialect, regdef:GPR, def %2:gpr, clobber, implicit-def dead early-clobber $r0, clobber, implicit-def dead early-clobber $r1, clobber, implicit-def dead early-clobber $r2, clobber, implicit-def dead early-clobber $r3, clobber, implicit-def dead early-clobber $r4, clobber, implicit-def dead early-clobber $r5, clobber, implicit-def dead early-clobber $r6, clobber, implicit-def dead early-clobber $r8, clobber, implicit-def dead early-clobber $r9, clobber, implicit-def dead early-clobber $r10, clobber, implicit-def dead early-clobber $r11, clobber, implicit-def dead early-clobber $r12
+    t2STRi12 %2, %1, 0, 14 /* CC::al */, $noreg :: (volatile store (s32) into %ir.p)
+    %0:gprlr = t2LoopEndDec %0, %bb.1, implicit-def dead $cpsr
+    t2B %bb.2, 14 /* CC::al */, $noreg
+
+  bb.2:
+    tBX_RET 14 /* CC::al */, $noreg
+...
