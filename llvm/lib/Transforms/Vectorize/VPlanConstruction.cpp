@@ -2147,19 +2147,20 @@ bool VPlanTransforms::handleFindLastReductions(VPlan &Plan) {
 
 /// Given a first argmin/argmax pattern with strict predicate consisting of
 /// 1) a MinOrMax reduction \p MinOrMaxPhiR producing \p MinOrMaxResult,
-/// 2) a wide induction \p WideIV,
-/// 3) a FindLastIV reduction \p FindLastIVPhiR using \p WideIV, whose final
-/// result is computed by \p FindIVSelect. Rewrite the FindLastIV reduction to
-/// compute the smallest index of the overall min/max value. The final value of
-/// the FindLastIV reduction is originally computed using
-/// \p FindIVSelect, \p FindIVCmp, and \p FindIVRdxResult, which are replaced
-/// and removed.
-/// Returns true if the pattern was handled successfully, false otherwise.
-static bool handleFirstArgMinOrMax(
-    VPlan &Plan, VPReductionPHIRecipe *MinOrMaxPhiR,
-    VPReductionPHIRecipe *FindLastIVPhiR, VPWidenIntOrFpInductionRecipe *WideIV,
-    VPInstruction *MinOrMaxResult, VPInstruction *FindIVSelect,
-    VPRecipeBase *FindIVCmp, VPInstruction *FindIVRdxResult) {
+/// 2) a FindLastIV reduction \p FindLastIVPhiR selecting an increasing index,
+/// whose final result is computed by \p FindIVSelect. Rewrite the FindLastIV
+/// reduction to compute the smallest index of the overall min/max value. The
+/// final value of the FindLastIV reduction is originally computed using \p
+/// FindIVSelect, \p FindIVCmp, and \p FindIVRdxResult, which are replaced and
+/// removed. Returns true if the pattern was handled successfully, false
+/// otherwise.
+static bool handleFirstArgMinOrMax(VPlan &Plan,
+                                   VPReductionPHIRecipe *MinOrMaxPhiR,
+                                   VPReductionPHIRecipe *FindLastIVPhiR,
+                                   VPInstruction *MinOrMaxResult,
+                                   VPInstruction *FindIVSelect,
+                                   VPRecipeBase *FindIVCmp,
+                                   VPInstruction *FindIVRdxResult) {
   assert(!FindLastIVPhiR->isInLoop() && !FindLastIVPhiR->isOrdered() &&
          "inloop and ordered reductions not supported");
   assert(FindLastIVPhiR->getVFScaleFactor() == 1 &&
@@ -2168,29 +2169,6 @@ static bool handleFirstArgMinOrMax(
   // TODO: support for FP in handleFirstArgMinOrMax
   if (RecurrenceDescriptor::isFloatingPointRecurrenceKind(
           MinOrMaxPhiR->getRecurrenceKind()))
-    return false;
-
-  Type *Ty = Plan.getVectorLoopRegion()->getCanonicalIVType();
-  // TODO: Support non (i.e., narrower than) canonical IV types.
-  // TODO: Emit remarks for failed transformations.
-  if (Ty != WideIV->getScalarType())
-    return false;
-
-  VPValue *HeaderMask = Plan.getVectorLoopRegion()->getHeaderMask();
-  auto *BackedgeVal = FindLastIVPhiR->getBackedgeValue();
-  auto *FindIVSelectVal = BackedgeVal;
-  if (HeaderMask && !match(BackedgeVal, m_Select(m_Specific(HeaderMask),
-                                                 m_VPValue(FindIVSelectVal),
-                                                 m_Specific(FindLastIVPhiR))))
-    return false;
-  auto *FindIVSelectR =
-      cast<VPSingleDefRecipe>(FindIVSelectVal->getDefiningRecipe());
-
-  assert(
-      match(FindIVSelectR, m_Select(m_VPValue(), m_VPValue(), m_VPValue())) &&
-      "backedge value must be a select");
-  if (FindIVSelectR->getOperand(1) != WideIV &&
-      FindIVSelectR->getOperand(2) != WideIV)
     return false;
 
   RecurKind FindIVKind = FindIVRdxResult->getRecurKind();
@@ -2262,6 +2240,7 @@ static bool handleFirstArgMinOrMax(
   auto *FinalMinOrMaxCmp =
       Builder.createICmp(CmpInst::ICMP_EQ, MinOrMaxExiting, MinOrMaxResult);
   VPValue *LastIVExiting = FindIVRdxResult->getOperand(0);
+  Type *Ty = LastIVExiting->getScalarType();
   VPValue *MaxIV = Plan.getConstantInt(
       NewFindIVKind == RecurKind::SMin
           ? APInt::getSignedMaxValue(Ty->getIntegerBitWidth())
@@ -2481,12 +2460,7 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
 
     bool IsStrictPredicate = CmpInst::isStrictPredicate(Pred);
     if (IsStrictPredicate) {
-      match(IVOp, m_TruncOrSelf(m_VPValue(IVOp)));
-      auto *WideIV = dyn_cast<VPWidenIntOrFpInductionRecipe>(IVOp);
-      // TODO: Drop widened induction variable restriction on first index.
-      if (!WideIV)
-        return false;
-      if (!handleFirstArgMinOrMax(Plan, MinOrMaxPhiR, FindIVPhiR, WideIV,
+      if (!handleFirstArgMinOrMax(Plan, MinOrMaxPhiR, FindIVPhiR,
                                   MinOrMaxResult, FindIVSelect, FindIVCmp,
                                   FindIVRdxResult))
         return false;
