@@ -268,6 +268,44 @@ define i32 @max_na_bi_minux_na_use2(i32 %A, i32 %Bi) {
   ret i32 %x
 }
 
+define i32 @max_na_bi_minux_na_use_inverted(i32 %A) {
+; CHECK-LABEL: define {{[^@]+}}@max_na_bi_minux_na_use_inverted
+; CHECK-SAME: (i32 [[A:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.umax.i32(i32 [[A]], i32 -32)
+; CHECK-NEXT:    [[L1:%.*]] = xor i32 [[TMP1]], -1
+; CHECK-NEXT:    [[X:%.*]] = sub i32 [[A]], [[TMP1]]
+; CHECK-NEXT:    call void @use32(i32 [[L1]])
+; CHECK-NEXT:    ret i32 [[X]]
+;
+  %not = xor i32 %A, -1
+  %l0 = icmp ult i32 %not, 31
+  %inv = xor i1 %l0, true
+  %l1 = select i1 %inv, i32 31, i32 %not
+  %x = sub i32 %l1, %not
+  call void @use32(i32 %l1)
+  ret i32 %x
+}
+
+define i32 @max_na_bi_minux_na_use2_inverted(i32 %A) {
+; CHECK-LABEL: define {{[^@]+}}@max_na_bi_minux_na_use2_inverted
+; CHECK-SAME: (i32 [[A:%.*]]) {
+; CHECK-NEXT:    [[NOT:%.*]] = xor i32 [[A]], -1
+; CHECK-NEXT:    [[L1:%.*]] = call i32 @llvm.umin.i32(i32 [[NOT]], i32 31)
+; CHECK-NEXT:    [[X:%.*]] = sub i32 [[L1]], [[NOT]]
+; CHECK-NEXT:    call void @use32(i32 [[L1]])
+; CHECK-NEXT:    call void @use32(i32 [[NOT]])
+; CHECK-NEXT:    ret i32 [[X]]
+;
+  %not = xor i32 %A, -1
+  %l0 = icmp ult i32 %not, 31
+  %inv = xor i1 %l0, true
+  %l1 = select i1 %inv, i32 31, i32 %not
+  %x = sub i32 %l1, %not
+  call void @use32(i32 %l1)
+  call void @use32(i32 %not)
+  ret i32 %x
+}
+
 define i32 @na_minus_max_na_bi_use2(i32 %A, i32 %Bi) {
 ; CHECK-LABEL: define {{[^@]+}}@na_minus_max_na_bi_use2
 ; CHECK-SAME: (i32 [[A:%.*]], i32 [[BI:%.*]]) {

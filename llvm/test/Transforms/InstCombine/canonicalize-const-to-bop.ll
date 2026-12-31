@@ -147,6 +147,7 @@ define i8 @flipped_strictness_predicate_and_constant(i8 %x, i8 %y) {
 
 declare void @use(i1)
 declare void @use_byte(i8)
+declare void @use_vec(<2 x i8>)
 
 define i8 @multi_use_cond_and_sel(i8 %x) {
 ; CHECK-LABEL: define i8 @multi_use_cond_and_sel(
@@ -163,6 +164,52 @@ define i8 @multi_use_cond_and_sel(i8 %x) {
   call void @use(i1 %cmp)
   %s = select i1 %cmp, i8 %add, i8 24
   call void @use_byte(i8 %s)
+  ret i8 %s
+}
+
+; Use ~9 for X > 8 and ~7 for X < 8 to exercise the flipped predicates.
+define i8 @multi_use_not_smin(i8 %x) {
+; CHECK-LABEL: define i8 @multi_use_not_smin(
+; CHECK-SAME: i8 [[X:%.*]]) {
+; CHECK-NEXT:    [[NOT:%.*]] = xor i8 [[X]], -1
+; CHECK-NEXT:    call void @use_byte(i8 [[NOT]])
+; CHECK-NEXT:    [[S:%.*]] = call i8 @llvm.smin.i8(i8 [[NOT]], i8 -10)
+; CHECK-NEXT:    ret i8 [[S]]
+;
+  %not = xor i8 %x, -1
+  call void @use_byte(i8 %not)
+  %cmp = icmp sgt i8 %x, 8
+  %s = select i1 %cmp, i8 %not, i8 -10
+  ret i8 %s
+}
+
+define i8 @multi_use_not_smax(i8 %x) {
+; CHECK-LABEL: define i8 @multi_use_not_smax(
+; CHECK-SAME: i8 [[X:%.*]]) {
+; CHECK-NEXT:    [[NOT:%.*]] = xor i8 [[X]], -1
+; CHECK-NEXT:    call void @use_byte(i8 [[NOT]])
+; CHECK-NEXT:    [[S:%.*]] = call i8 @llvm.smax.i8(i8 [[NOT]], i8 -8)
+; CHECK-NEXT:    ret i8 [[S]]
+;
+  %not = xor i8 %x, -1
+  call void @use_byte(i8 %not)
+  %cmp = icmp slt i8 %x, 8
+  %s = select i1 %cmp, i8 %not, i8 -8
+  ret i8 %s
+}
+
+define i8 @multi_use_not_umax(i8 %x) {
+; CHECK-LABEL: define i8 @multi_use_not_umax(
+; CHECK-SAME: i8 [[X:%.*]]) {
+; CHECK-NEXT:    [[NOT:%.*]] = xor i8 [[X]], -1
+; CHECK-NEXT:    call void @use_byte(i8 [[NOT]])
+; CHECK-NEXT:    [[S:%.*]] = call i8 @llvm.umax.i8(i8 [[NOT]], i8 -8)
+; CHECK-NEXT:    ret i8 [[S]]
+;
+  %not = xor i8 %x, -1
+  call void @use_byte(i8 %not)
+  %cmp = icmp ult i8 %x, 8
+  %s = select i1 %cmp, i8 %not, i8 -8
   ret i8 %s
 }
 
@@ -271,6 +318,22 @@ define <2 x i8> @vector_with_poison_negative(<2 x i8> %x) {
   %add = xor <2 x i8> %x, <i8 1, i8 poison>
   %cmp = icmp sgt <2 x i8> %x, <i8 0, i8 0>
   %s = select <2 x i1> %cmp, <2 x i8> %add, <2 x i8> <i8 1, i8 1>
+  ret <2 x i8> %s
+}
+
+define <2 x i8> @multi_use_not_vector_poison_negative(<2 x i8> %x) {
+; CHECK-LABEL: define <2 x i8> @multi_use_not_vector_poison_negative(
+; CHECK-SAME: <2 x i8> [[X:%.*]]) {
+; CHECK-NEXT:    [[NOT:%.*]] = xor <2 x i8> [[X]], <i8 -1, i8 poison>
+; CHECK-NEXT:    call void @use_vec(<2 x i8> [[NOT]])
+; CHECK-NEXT:    [[CMP:%.*]] = icmp slt <2 x i8> [[X]], splat (i8 8)
+; CHECK-NEXT:    [[S:%.*]] = select <2 x i1> [[CMP]], <2 x i8> [[NOT]], <2 x i8> <i8 -9, i8 poison>
+; CHECK-NEXT:    ret <2 x i8> [[S]]
+;
+  %not = xor <2 x i8> %x, <i8 -1, i8 poison>
+  call void @use_vec(<2 x i8> %not)
+  %cmp = icmp slt <2 x i8> %x, splat (i8 8)
+  %s = select <2 x i1> %cmp, <2 x i8> %not, <2 x i8> <i8 -9, i8 poison>
   ret <2 x i8> %s
 }
 
