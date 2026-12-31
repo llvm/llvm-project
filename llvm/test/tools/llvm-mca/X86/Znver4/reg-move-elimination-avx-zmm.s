@@ -308,13 +308,17 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:  1      0     0.17                        vmovaps	%zmm15, %zmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         6
+# CHECK-NEXT: Total number of mappings created:    0
+# CHECK-NEXT: Max number of mappings used:         0
 
 # CHECK:      *  Register File #1 -- Zn4FpPRF:
 # CHECK-NEXT:    Number of physical registers:     192
-# CHECK-NEXT:    Total number of mappings created: 16000
-# CHECK-NEXT:    Max number of mappings used:      6
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       16000  (100.0%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   6
 
 # CHECK:      *  Register File #2 -- Zn4IntegerPRF:
 # CHECK-NEXT:    Number of physical registers:     224
@@ -598,13 +602,17 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:  1      0     0.17                        vmovups	%zmm15, %zmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         6
+# CHECK-NEXT: Total number of mappings created:    0
+# CHECK-NEXT: Max number of mappings used:         0
 
 # CHECK:      *  Register File #1 -- Zn4FpPRF:
 # CHECK-NEXT:    Number of physical registers:     192
-# CHECK-NEXT:    Total number of mappings created: 16000
-# CHECK-NEXT:    Max number of mappings used:      6
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       16000  (100.0%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   6
 
 # CHECK:      *  Register File #2 -- Zn4IntegerPRF:
 # CHECK-NEXT:    Number of physical registers:     224
@@ -888,13 +896,17 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:  1      0     0.17                        vmovapd	%zmm15, %zmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         6
+# CHECK-NEXT: Total number of mappings created:    0
+# CHECK-NEXT: Max number of mappings used:         0
 
 # CHECK:      *  Register File #1 -- Zn4FpPRF:
 # CHECK-NEXT:    Number of physical registers:     192
-# CHECK-NEXT:    Total number of mappings created: 16000
-# CHECK-NEXT:    Max number of mappings used:      6
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       16000  (100.0%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   6
 
 # CHECK:      *  Register File #2 -- Zn4IntegerPRF:
 # CHECK-NEXT:    Number of physical registers:     224
@@ -1178,13 +1190,17 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:  1      0     0.17                        vmovupd	%zmm15, %zmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         6
+# CHECK-NEXT: Total number of mappings created:    0
+# CHECK-NEXT: Max number of mappings used:         0
 
 # CHECK:      *  Register File #1 -- Zn4FpPRF:
 # CHECK-NEXT:    Number of physical registers:     192
-# CHECK-NEXT:    Total number of mappings created: 16000
-# CHECK-NEXT:    Max number of mappings used:      6
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       16000  (100.0%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   6
 
 # CHECK:      *  Register File #2 -- Zn4IntegerPRF:
 # CHECK-NEXT:    Number of physical registers:     224
@@ -1468,13 +1484,17 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:  1      0     0.17                        vmovdqa32	%zmm15, %zmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         6
+# CHECK-NEXT: Total number of mappings created:    0
+# CHECK-NEXT: Max number of mappings used:         0
 
 # CHECK:      *  Register File #1 -- Zn4FpPRF:
 # CHECK-NEXT:    Number of physical registers:     192
-# CHECK-NEXT:    Total number of mappings created: 16000
-# CHECK-NEXT:    Max number of mappings used:      6
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       16000  (100.0%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   6
 
 # CHECK:      *  Register File #2 -- Zn4IntegerPRF:
 # CHECK-NEXT:    Number of physical registers:     224
@@ -1758,13 +1778,17 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:  1      0     0.17                        vmovdqa64	%zmm15, %zmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         6
+# CHECK-NEXT: Total number of mappings created:    0
+# CHECK-NEXT: Max number of mappings used:         0
 
 # CHECK:      *  Register File #1 -- Zn4FpPRF:
 # CHECK-NEXT:    Number of physical registers:     192
-# CHECK-NEXT:    Total number of mappings created: 16000
-# CHECK-NEXT:    Max number of mappings used:      6
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       16000  (100.0%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   6
 
 # CHECK:      *  Register File #2 -- Zn4IntegerPRF:
 # CHECK-NEXT:    Number of physical registers:     224
@@ -2048,13 +2072,17 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:  1      0     0.17                        vmovdqu8	%zmm15, %zmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         6
+# CHECK-NEXT: Total number of mappings created:    0
+# CHECK-NEXT: Max number of mappings used:         0
 
 # CHECK:      *  Register File #1 -- Zn4FpPRF:
 # CHECK-NEXT:    Number of physical registers:     192
-# CHECK-NEXT:    Total number of mappings created: 16000
-# CHECK-NEXT:    Max number of mappings used:      6
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       16000  (100.0%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   6
 
 # CHECK:      *  Register File #2 -- Zn4IntegerPRF:
 # CHECK-NEXT:    Number of physical registers:     224
@@ -2338,13 +2366,17 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:  1      0     0.17                        vmovdqu16	%zmm15, %zmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         6
+# CHECK-NEXT: Total number of mappings created:    0
+# CHECK-NEXT: Max number of mappings used:         0
 
 # CHECK:      *  Register File #1 -- Zn4FpPRF:
 # CHECK-NEXT:    Number of physical registers:     192
-# CHECK-NEXT:    Total number of mappings created: 16000
-# CHECK-NEXT:    Max number of mappings used:      6
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       16000  (100.0%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   6
 
 # CHECK:      *  Register File #2 -- Zn4IntegerPRF:
 # CHECK-NEXT:    Number of physical registers:     224
@@ -2628,13 +2660,17 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:  1      0     0.17                        vmovdqu32	%zmm15, %zmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         6
+# CHECK-NEXT: Total number of mappings created:    0
+# CHECK-NEXT: Max number of mappings used:         0
 
 # CHECK:      *  Register File #1 -- Zn4FpPRF:
 # CHECK-NEXT:    Number of physical registers:     192
-# CHECK-NEXT:    Total number of mappings created: 16000
-# CHECK-NEXT:    Max number of mappings used:      6
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       16000  (100.0%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   6
 
 # CHECK:      *  Register File #2 -- Zn4IntegerPRF:
 # CHECK-NEXT:    Number of physical registers:     224
@@ -2918,13 +2954,17 @@ vmovdqa32 %zmm15, %zmm0 {%k1}{z}
 # CHECK-NEXT:  1      0     0.17                        vmovdqu64	%zmm15, %zmm0
 
 # CHECK:      Register File statistics:
-# CHECK-NEXT: Total number of mappings created:    16000
-# CHECK-NEXT: Max number of mappings used:         6
+# CHECK-NEXT: Total number of mappings created:    0
+# CHECK-NEXT: Max number of mappings used:         0
 
 # CHECK:      *  Register File #1 -- Zn4FpPRF:
 # CHECK-NEXT:    Number of physical registers:     192
-# CHECK-NEXT:    Total number of mappings created: 16000
-# CHECK-NEXT:    Max number of mappings used:      6
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+# CHECK-NEXT:    Number of optimizable moves:      16000
+# CHECK-NEXT:    Number of moves eliminated:       16000  (100.0%)
+# CHECK-NEXT:    Number of zero moves:             0  (0.0%)
+# CHECK-NEXT:    Max moves eliminated per cycle:   6
 
 # CHECK:      *  Register File #2 -- Zn4IntegerPRF:
 # CHECK-NEXT:    Number of physical registers:     224
