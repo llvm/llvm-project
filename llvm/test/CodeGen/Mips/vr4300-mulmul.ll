@@ -25,6 +25,24 @@ entry:
 }
 
 
+; %then ends with a mul.s and falls through into %join, which starts with one.
+define float @fun_fallthrough(float %a, float %b, i1 %c) {
+; CHECK-LABEL: fun_fallthrough
+; CHECK: mul.s
+; CHECK-NEXT: nop
+; CHECK-NEXT: $BB2_2:
+; CHECK: mul.s
+entry:
+  br i1 %c, label %then, label %join
+then:
+  %m = fmul float %a, %b
+  br label %join
+join:
+  %p = phi float [ %m, %then ], [ %a, %entry ]
+  %r = fmul float %p, %b
+  ret float %r
+}
+
 ; Function Attrs: nofree nosync nounwind readnone speculatable willreturn
 declare void @llvm.dbg.value(metadata, metadata, metadata)
 

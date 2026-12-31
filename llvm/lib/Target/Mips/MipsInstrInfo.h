@@ -107,6 +107,11 @@ public:
 
   bool IsMfloOrMfhi(const MachineInstr &MI) const;
 
+  /// Predicate to determine if an instruction can trigger the VR4300 mul-mul
+  /// bug, that is, if it is a mul.s or mul.d. A multiplication after it can
+  /// then give a wrong result.
+  bool triggersVR4300MulMulBug(const MachineInstr &MI) const;
+
   /// Predicate to determine if an instruction has a forbidden slot.
   bool HasForbiddenSlot(const MachineInstr &MI) const;
 
