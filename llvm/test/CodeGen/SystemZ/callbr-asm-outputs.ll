@@ -31,3 +31,34 @@ ind:
   store i128 %r, ptr %q
   ret void
 }
+
+; An output in an access register, which the register allocator never hands
+; out, so no virtual register can have its class. The indirect target copies
+; it into a GR64 instead, as after a plain asm. SystemZ then makes the copy
+; read a virtual register that an EAR of a0 sets, so the copy can't be marked
+; as killing a0.
+define i64 @test_a0_output() {
+; CHECK-LABEL: test_a0_output:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:  # %bb.1: # %ft
+; CHECK-NEXT:    ear %r2, %a0
+; CHECK-NEXT:    br %r14
+; CHECK-NEXT:  .LBB1_2: # Inline asm indirect target
+; CHECK-NEXT:    # %ind
+; CHECK-NEXT:    # Label of block must be emitted
+; CHECK-NEXT:    ear %r1, %a0
+; CHECK-NEXT:    la %r2, 1(%r1)
+; CHECK-NEXT:    br %r14
+entry:
+  %r = callbr i64 asm "", "={a0},!i"()
+          to label %ft [label %ind]
+
+ft:
+  ret i64 %r
+
+ind:
+  %add = add i64 %r, 1
+  ret i64 %add
+}
