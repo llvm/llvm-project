@@ -397,6 +397,14 @@ class VectorType;
 
     bool useLoadStackGuardNode(const Module &M) const override;
 
+    /// True if the function has "probe-stack"="inline-asm" and its stack
+    /// allocations are probed inline.
+    bool hasInlineStackProbe(const MachineFunction &MF) const override;
+
+    /// The number of bytes that the stack pointer may move without a probe,
+    /// when the stack is probed inline.
+    unsigned getStackProbeSize(const MachineFunction &MF) const;
+
     Value *getIRStackGuard(IRBuilderBase &IRB,
                            const LibcallLoweringInfo &Libcalls) const override;
 
@@ -729,6 +737,8 @@ class VectorType;
 
     MachineBasicBlock *EmitLowered__chkstk(MachineInstr &MI,
                                            MachineBasicBlock *MBB) const;
+    MachineBasicBlock *EmitDynamicProbedAlloc(MachineInstr &MI,
+                                              MachineBasicBlock *MBB) const;
     MachineBasicBlock *EmitLowered__dbzchk(MachineInstr &MI,
                                            MachineBasicBlock *MBB) const;
     void addMVEVectorTypes(bool HasMVEFP);

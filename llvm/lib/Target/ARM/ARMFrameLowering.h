@@ -71,6 +71,13 @@ public:
   void adjustForSegmentedStacks(MachineFunction &MF,
                                 MachineBasicBlock &MBB) const override;
 
+  /// Replace the stack probing pseudo-instructions of the prologue with the
+  /// actual probing loops.
+  void inlineStackProbe(MachineFunction &MF,
+                        MachineBasicBlock &PrologueMBB) const override;
+
+  bool canUseAsPrologue(const MachineBasicBlock &MBB) const override;
+
   /// Returns true if the target will correctly handle shrink wrapping.
   bool enableShrinkWrapping(const MachineFunction &MF) const override;
 
