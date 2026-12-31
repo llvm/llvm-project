@@ -7,8 +7,8 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// Fast double-precision implementation of atan2(y, x) with < 1 ULP accuracy in
-/// FE_TONEAREST and < 2 ULP for all rounding modes.
+/// Fast and small-table double-precision implementations of atan2(y, x) with
+/// < 1 ULP accuracy in FE_TONEAREST and < 2 ULP for all rounding modes.
 ///
 //===----------------------------------------------------------------------===//
 
@@ -50,7 +50,14 @@ namespace fast {
 LIBC_INLINE_VAR constexpr uint32_t ATAN2_FAST_MIN_EXP = 64u;
 LIBC_INLINE_VAR constexpr uint32_t ATAN2_FAST_MAX_EXP = 0x7f9u;
 
-// Exponent difference cutoffs for fast atan2:
+// Biased exponent range for min(|x|, |y|) on the double_eval_small hot path
+// (where exp_diff < 5 and atan2_range_reduction<3> uses non-FMA div<false>):
+// - Lower bound 200 (2^-823): keeps non-FMA p_ll normal with no underflow.
+// - Upper bound 0x7e8 (2^1001): keeps 8 * max_d + idx * min_d < 2^1011 normal.
+LIBC_INLINE_VAR constexpr uint32_t ATAN2_SMALL_MIN_EXP = 200u;
+LIBC_INLINE_VAR constexpr uint32_t ATAN2_SMALL_MAX_EXP = 0x7e8u;
+
+// Exponent difference cutoffs for fast/small atan2:
 // - exp_diff >= 28 (|y / x| < 2^-27) in Quadrant I/IV:
 //     |atan(r) - r| < r^3 / 3 < ulp(r) / 6, so returning y / x stays within
 //     < 1 ULP in FE_TONEAREST and < 2 ULP for all rounding modes.
@@ -111,7 +118,40 @@ LIBC_ALWAYS_INLINE double atan2_fast_core(double max_d, double min_d,
   return base.hi + delta;
 }
 
-// Handle inputs outside the hot path for double_eval_fast.
+// Core 8-interval DoubleDouble evaluation for exp_diff < 5 using ATAN_I_SMALL.
+// Total error < 1 ULP in FE_TONEAREST and < 2 ULP in directed modes.
+LIBC_ALWAYS_INLINE double atan2_small_core(double max_d, double min_d,
+                                           uint64_t max_abs, uint64_t min_abs,
+                                           uint32_t exp_diff, uint64_t octant) {
+  unsigned idx = atan2_index_small(max_abs, min_abs, exp_diff);
+  constexpr double SCALE = 8.0;
+  double final_sign;
+  DoubleDouble base = atan2_octant_const_small(octant, idx, final_sign);
+
+  // DoubleDouble range reduction:
+  //   u = u.hi + u.lo
+  //     ~ final_sign * (8 * min_d - idx * max_d) / (8 * max_d + idx * min_d)
+  double k = idx_to_double(idx);
+  DoubleDouble u = atan2_range_reduction</*N_BITS=*/3>(
+      max_d, min_d, max_d * SCALE, min_d * SCALE, final_sign, k);
+
+  double u_sq = u.hi * u.hi;
+  double u_3 = u.hi * u_sq;
+  // r.hi + r.lo = base.hi + u.hi
+  DoubleDouble r = fputil::exact_add</*FAST2SUM=*/true>(base.hi, u.hi);
+  // p ~ -1/3 + u.hi^2/5 - u.hi^4/7 + u.hi^6/9 - u.hi^8/11
+  double p = fputil::estrin_polyeval(u_sq, ATAN2_SMALL_COEFFS);
+  double lo_sum = base.lo + u.lo;
+  // poly_term ~ base.lo + u.lo - u.hi^3/3 + ... - u.hi^11/11
+  double poly_term = fputil::multiply_add(u_3, p, lo_sum);
+  double r_lo = r.lo + poly_term;
+  return r.hi + r_lo;
+}
+
+// Handle inputs outside the hot path for double_eval_fast (SMALL == false)
+// and double_eval_small (SMALL == true). Parameterizing on SMALL ensures
+// double_eval_small never references ATAN_I or INV_MANT.
+template <bool SMALL>
 LIBC_COLD LIBC_NOINLINE LIBC_INLINE double atan2_fast_exceptional(double y,
                                                                   double x) {
   FPBits x_bits(x), y_bits(y);
@@ -251,8 +291,12 @@ LIBC_COLD LIBC_NOINLINE LIBC_INLINE double atan2_fast_exceptional(double y,
   }
 
   // Normalized main range (exp_diff < 5) for subnormals or extreme exponents.
-  return atan2_fast_core(max_d, min_d, max_norm_u, min_norm_u, exp_diff,
-                         octant);
+  if constexpr (SMALL)
+    return atan2_small_core(max_d, min_d, max_norm_u, min_norm_u, exp_diff,
+                            octant);
+  else
+    return atan2_fast_core(max_d, min_d, max_norm_u, min_norm_u, exp_diff,
+                           octant);
 }
 
 } // namespace fast
@@ -304,7 +348,7 @@ LIBC_ALWAYS_INLINE double atan2(double y, double x) {
   if (LIBC_UNLIKELY(exp_diff >= 5u ||
                     (min_exp - ATAN2_FAST_MIN_EXP) >=
                         (ATAN2_FAST_MAX_EXP - ATAN2_FAST_MIN_EXP)))
-    return atan2_fast_exceptional(y, x);
+    return atan2_fast_exceptional</*SMALL=*/false>(y, x);
 
   double max_d = FPBits(max_abs).get_val();
   double min_d = FPBits(min_abs).get_val();
@@ -314,6 +358,49 @@ LIBC_ALWAYS_INLINE double atan2(double y, double x) {
 }
 
 } // namespace double_eval_fast
+
+namespace double_eval_small {
+
+// Small-table double-precision atan2(y, x) using 8 intervals (ATAN_I_SMALL)
+// with error < 1 ULP in FE_TONEAREST and < 2 ULP for all rounding modes.
+//
+// Uses the same exceptional and small-ratio paths as double_eval_fast, and on
+// the hot path (exp_diff < 5, min_exp in
+// [ATAN2_SMALL_MIN_EXP, ATAN2_SMALL_MAX_EXP)) performs 8-interval DoubleDouble
+// range reduction with atan2_index_small (|u| < 2^-4 + 2^-11) and
+// ATAN2_SMALL_COEFFS (< 1 ULP in RN, < 2 ULP in directed modes), with no
+// reference to ATAN_I or INV_MANT.
+LIBC_ALWAYS_INLINE double atan2(double y, double x) {
+  using namespace atan_double_internal;
+  using namespace atan_double_internal::fast;
+
+  FPBits x_bits(x), y_bits(y);
+  uint64_t x_u = x_bits.uintval();
+  uint64_t y_u = y_bits.uintval();
+  uint64_t x_abs = x_u & ~FPBits::SIGN_MASK;
+  uint64_t y_abs = y_u & ~FPBits::SIGN_MASK;
+
+  bool recip = x_abs < y_abs;
+  uint64_t max_abs = recip ? y_abs : x_abs;
+  uint64_t min_abs = recip ? x_abs : y_abs;
+
+  uint32_t max_exp = static_cast<uint32_t>(max_abs >> FPBits::FRACTION_LEN);
+  uint32_t min_exp = static_cast<uint32_t>(min_abs >> FPBits::FRACTION_LEN);
+  uint32_t exp_diff = max_exp - min_exp;
+
+  if (LIBC_UNLIKELY(exp_diff >= 5u ||
+                    (min_exp - ATAN2_SMALL_MIN_EXP) >=
+                        (ATAN2_SMALL_MAX_EXP - ATAN2_SMALL_MIN_EXP)))
+    return atan2_fast_exceptional</*SMALL=*/true>(y, x);
+
+  double max_d = FPBits(max_abs).get_val();
+  double min_d = FPBits(min_abs).get_val();
+  uint64_t octant = ((x_u >> 61) & 4ULL) | ((y_u >> 62) & 2ULL) |
+                    static_cast<uint64_t>(recip);
+  return atan2_small_core(max_d, min_d, max_abs, min_abs, exp_diff, octant);
+}
+
+} // namespace double_eval_small
 
 } // namespace math
 } // namespace LIBC_NAMESPACE_DECL

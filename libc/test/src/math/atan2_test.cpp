@@ -53,6 +53,10 @@ LIBC_NOINLINE double atan2_double_eval_fast(double y, double x) {
   return LIBC_NAMESPACE::math::double_eval_fast::atan2(y, x);
 }
 
+LIBC_NOINLINE double atan2_double_eval_small(double y, double x) {
+  return LIBC_NAMESPACE::math::double_eval_small::atan2(y, x);
+}
+
 class Atan2Test : public LIBC_NAMESPACE::testing::FPTest<double> {
 public:
   void test_tricky_inputs(double (*func)(double, double), double ulp_tolerance,
@@ -220,6 +224,10 @@ LIST_ATAN2_TESTS(DoubleEval, atan2_double_eval,
                  /*dir_ulp_tolerance=*/0.5,
                  /*all_rounding=*/ALL_ROUNDING_EVAL);
 LIST_ATAN2_TESTS(DoubleEvalFast, atan2_double_eval_fast,
+                 /*ulp_tolerance=*/1.0,
+                 /*dir_ulp_tolerance=*/2.0,
+                 /*all_rounding=*/ALL_ROUNDING_EVAL);
+LIST_ATAN2_TESTS(DoubleEvalSmall, atan2_double_eval_small,
                  /*ulp_tolerance=*/1.0,
                  /*dir_ulp_tolerance=*/2.0,
                  /*all_rounding=*/ALL_ROUNDING_EVAL);
