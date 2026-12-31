@@ -328,3 +328,219 @@ define void @test_rm_byte_pair(i8 %a, i32 %b, i8 %e) {
   call void asm sideeffect "# $0 $1 $2", "r,rm,r,~{eax},~{ecx},~{ebx},~{esi},~{edi},~{ebp},~{dirflag},~{fpsr},~{flags}"(i8 %a, i32 %b, i8 %e)
   ret void
 }
+
+; Two "rm" inputs, four 'q' inputs, and an "r" input, with the clobbers
+; leaving EAX, EBX, ECX, EDX, ESI, and EDI. Both "rm" inputs have to be read
+; from memory, as choosing 'm' for them did. Folding one would leave just
+; enough registers if the other took ESI or EDI, but the fast register
+; allocator gives it one of EAX, EBX, ECX, and EDX, leaving none for the last
+; 'q' input.
+;
+;   void test_fewest_regression_i686(int *p) {
+;     asm volatile("# %0 %1 %2 %3 %4 %5 %6"
+;                  : : "rm"(p[0]), "rm"(p[1]), "q"(p[2]), "q"(p[3]),
+;                      "q"(p[4]), "q"(p[5]), "r"(p[6]) : "ebp");
+;   }
+define void @test_fewest_regression_i686(ptr %p) {
+; GREEDY_RA-LABEL: test_fewest_regression_i686:
+; GREEDY_RA:       # %bb.0: # %entry
+; GREEDY_RA-NEXT:    pushl %ebp
+; GREEDY_RA-NEXT:    .cfi_def_cfa_offset 8
+; GREEDY_RA-NEXT:    pushl %ebx
+; GREEDY_RA-NEXT:    .cfi_def_cfa_offset 12
+; GREEDY_RA-NEXT:    pushl %edi
+; GREEDY_RA-NEXT:    .cfi_def_cfa_offset 16
+; GREEDY_RA-NEXT:    pushl %esi
+; GREEDY_RA-NEXT:    .cfi_def_cfa_offset 20
+; GREEDY_RA-NEXT:    subl $8, %esp
+; GREEDY_RA-NEXT:    .cfi_def_cfa_offset 28
+; GREEDY_RA-NEXT:    .cfi_offset %esi, -20
+; GREEDY_RA-NEXT:    .cfi_offset %edi, -16
+; GREEDY_RA-NEXT:    .cfi_offset %ebx, -12
+; GREEDY_RA-NEXT:    .cfi_offset %ebp, -8
+; GREEDY_RA-NEXT:    movl 28(%esp), %eax
+; GREEDY_RA-NEXT:    movl (%eax), %ecx
+; GREEDY_RA-NEXT:    movl %ecx, 4(%esp) # 4-byte Spill
+; GREEDY_RA-NEXT:    movl 4(%eax), %ecx
+; GREEDY_RA-NEXT:    movl %ecx, (%esp) # 4-byte Spill
+; GREEDY_RA-NEXT:    movl 8(%eax), %ebx
+; GREEDY_RA-NEXT:    movl 12(%eax), %edx
+; GREEDY_RA-NEXT:    movl 16(%eax), %ecx
+; GREEDY_RA-NEXT:    movl 20(%eax), %esi
+; GREEDY_RA-NEXT:    movl 24(%eax), %edi
+; GREEDY_RA-NEXT:    movl %esi, %eax
+; GREEDY_RA-NEXT:    #APP # 8-byte Folded Reload
+; GREEDY_RA-NEXT:    # 4(%esp) (%esp) %ebx %edx %ecx %eax %edi
+; GREEDY_RA-NEXT:    #NO_APP
+; GREEDY_RA-NEXT:    addl $8, %esp
+; GREEDY_RA-NEXT:    .cfi_def_cfa_offset 20
+; GREEDY_RA-NEXT:    popl %esi
+; GREEDY_RA-NEXT:    .cfi_def_cfa_offset 16
+; GREEDY_RA-NEXT:    popl %edi
+; GREEDY_RA-NEXT:    .cfi_def_cfa_offset 12
+; GREEDY_RA-NEXT:    popl %ebx
+; GREEDY_RA-NEXT:    .cfi_def_cfa_offset 8
+; GREEDY_RA-NEXT:    popl %ebp
+; GREEDY_RA-NEXT:    .cfi_def_cfa_offset 4
+; GREEDY_RA-NEXT:    retl
+;
+; FAST_RA-LABEL: test_fewest_regression_i686:
+; FAST_RA:       # %bb.0: # %entry
+; FAST_RA-NEXT:    pushl %ebp
+; FAST_RA-NEXT:    .cfi_def_cfa_offset 8
+; FAST_RA-NEXT:    pushl %ebx
+; FAST_RA-NEXT:    .cfi_def_cfa_offset 12
+; FAST_RA-NEXT:    pushl %esi
+; FAST_RA-NEXT:    .cfi_def_cfa_offset 16
+; FAST_RA-NEXT:    subl $8, %esp
+; FAST_RA-NEXT:    .cfi_def_cfa_offset 24
+; FAST_RA-NEXT:    .cfi_offset %esi, -16
+; FAST_RA-NEXT:    .cfi_offset %ebx, -12
+; FAST_RA-NEXT:    .cfi_offset %ebp, -8
+; FAST_RA-NEXT:    movl 24(%esp), %esi
+; FAST_RA-NEXT:    movl (%esi), %eax
+; FAST_RA-NEXT:    movl %eax, 4(%esp) # 4-byte Spill
+; FAST_RA-NEXT:    movl 4(%esi), %eax
+; FAST_RA-NEXT:    movl %eax, (%esp) # 4-byte Spill
+; FAST_RA-NEXT:    movl 8(%esi), %eax
+; FAST_RA-NEXT:    movl 12(%esi), %ecx
+; FAST_RA-NEXT:    movl 16(%esi), %edx
+; FAST_RA-NEXT:    movl 20(%esi), %ebx
+; FAST_RA-NEXT:    movl 24(%esi), %esi
+; FAST_RA-NEXT:    #APP # 8-byte Folded Reload
+; FAST_RA-NEXT:    # 4(%esp) (%esp) %eax %ecx %edx %ebx %esi
+; FAST_RA-NEXT:    #NO_APP
+; FAST_RA-NEXT:    addl $8, %esp
+; FAST_RA-NEXT:    .cfi_def_cfa_offset 16
+; FAST_RA-NEXT:    popl %esi
+; FAST_RA-NEXT:    .cfi_def_cfa_offset 12
+; FAST_RA-NEXT:    popl %ebx
+; FAST_RA-NEXT:    .cfi_def_cfa_offset 8
+; FAST_RA-NEXT:    popl %ebp
+; FAST_RA-NEXT:    .cfi_def_cfa_offset 4
+; FAST_RA-NEXT:    retl
+entry:
+  %a = load i32, ptr %p
+  %q1 = getelementptr i32, ptr %p, i32 1
+  %b = load i32, ptr %q1
+  %q2 = getelementptr i32, ptr %p, i32 2
+  %c = load i32, ptr %q2
+  %q3 = getelementptr i32, ptr %p, i32 3
+  %d = load i32, ptr %q3
+  %q4 = getelementptr i32, ptr %p, i32 4
+  %e = load i32, ptr %q4
+  %q5 = getelementptr i32, ptr %p, i32 5
+  %f = load i32, ptr %q5
+  %q6 = getelementptr i32, ptr %p, i32 6
+  %g = load i32, ptr %q6
+  call void asm sideeffect "# $0 $1 $2 $3 $4 $5 $6", "rm,rm,q,q,q,q,r,~{ebp},~{dirflag},~{fpsr},~{flags}"(i32 %a, i32 %b, i32 %c, i32 %d, i32 %e, i32 %f, i32 %g)
+  ret void
+}
+
+; The same with two short "rm" inputs and four char 'q' inputs.
+;
+;   void test_fewest_unrelated_i686(short *p, char *q, int *r) {
+;     asm volatile("# %0 %1 %2 %3 %4 %5 %6"
+;                  : : "rm"(p[0]), "rm"(p[1]), "q"(q[0]), "q"(q[1]),
+;                      "q"(q[2]), "q"(q[3]), "r"(*r) : "ebp");
+;   }
+define void @test_fewest_unrelated_i686(ptr %p, ptr %q, ptr %r) {
+; GREEDY_RA-LABEL: test_fewest_unrelated_i686:
+; GREEDY_RA:       # %bb.0: # %entry
+; GREEDY_RA-NEXT:    pushl %ebp
+; GREEDY_RA-NEXT:    .cfi_def_cfa_offset 8
+; GREEDY_RA-NEXT:    pushl %ebx
+; GREEDY_RA-NEXT:    .cfi_def_cfa_offset 12
+; GREEDY_RA-NEXT:    pushl %edi
+; GREEDY_RA-NEXT:    .cfi_def_cfa_offset 16
+; GREEDY_RA-NEXT:    pushl %esi
+; GREEDY_RA-NEXT:    .cfi_def_cfa_offset 20
+; GREEDY_RA-NEXT:    pushl %eax
+; GREEDY_RA-NEXT:    .cfi_def_cfa_offset 24
+; GREEDY_RA-NEXT:    .cfi_offset %esi, -20
+; GREEDY_RA-NEXT:    .cfi_offset %edi, -16
+; GREEDY_RA-NEXT:    .cfi_offset %ebx, -12
+; GREEDY_RA-NEXT:    .cfi_offset %ebp, -8
+; GREEDY_RA-NEXT:    movl 32(%esp), %ebp
+; GREEDY_RA-NEXT:    movl 28(%esp), %ecx
+; GREEDY_RA-NEXT:    movl 24(%esp), %edx
+; GREEDY_RA-NEXT:    movzwl (%edx), %eax
+; GREEDY_RA-NEXT:    movw %ax, 2(%esp) # 2-byte Spill
+; GREEDY_RA-NEXT:    movzwl 2(%edx), %edi
+; GREEDY_RA-NEXT:    movzbl (%ecx), %ebx
+; GREEDY_RA-NEXT:    movzbl 1(%ecx), %eax
+; GREEDY_RA-NEXT:    movzbl 2(%ecx), %edx
+; GREEDY_RA-NEXT:    movzbl 3(%ecx), %ecx
+; GREEDY_RA-NEXT:    movl (%ebp), %esi
+; GREEDY_RA-NEXT:    #APP # 2-byte Folded Reload
+; GREEDY_RA-NEXT:    # 2(%esp) %di %bl %al %dl %cl %esi
+; GREEDY_RA-NEXT:    #NO_APP
+; GREEDY_RA-NEXT:    addl $4, %esp
+; GREEDY_RA-NEXT:    .cfi_def_cfa_offset 20
+; GREEDY_RA-NEXT:    popl %esi
+; GREEDY_RA-NEXT:    .cfi_def_cfa_offset 16
+; GREEDY_RA-NEXT:    popl %edi
+; GREEDY_RA-NEXT:    .cfi_def_cfa_offset 12
+; GREEDY_RA-NEXT:    popl %ebx
+; GREEDY_RA-NEXT:    .cfi_def_cfa_offset 8
+; GREEDY_RA-NEXT:    popl %ebp
+; GREEDY_RA-NEXT:    .cfi_def_cfa_offset 4
+; GREEDY_RA-NEXT:    retl
+;
+; FAST_RA-LABEL: test_fewest_unrelated_i686:
+; FAST_RA:       # %bb.0: # %entry
+; FAST_RA-NEXT:    pushl %ebp
+; FAST_RA-NEXT:    .cfi_def_cfa_offset 8
+; FAST_RA-NEXT:    pushl %ebx
+; FAST_RA-NEXT:    .cfi_def_cfa_offset 12
+; FAST_RA-NEXT:    pushl %edi
+; FAST_RA-NEXT:    .cfi_def_cfa_offset 16
+; FAST_RA-NEXT:    pushl %esi
+; FAST_RA-NEXT:    .cfi_def_cfa_offset 20
+; FAST_RA-NEXT:    pushl %eax
+; FAST_RA-NEXT:    .cfi_def_cfa_offset 24
+; FAST_RA-NEXT:    .cfi_offset %esi, -20
+; FAST_RA-NEXT:    .cfi_offset %edi, -16
+; FAST_RA-NEXT:    .cfi_offset %ebx, -12
+; FAST_RA-NEXT:    .cfi_offset %ebp, -8
+; FAST_RA-NEXT:    movl 32(%esp), %esi
+; FAST_RA-NEXT:    movl 28(%esp), %edi
+; FAST_RA-NEXT:    movl 24(%esp), %eax
+; FAST_RA-NEXT:    movzwl (%eax), %ecx
+; FAST_RA-NEXT:    movw %cx, 2(%esp) # 2-byte Spill
+; FAST_RA-NEXT:    movzwl 2(%eax), %eax
+; FAST_RA-NEXT:    movw %ax, (%esp) # 2-byte Spill
+; FAST_RA-NEXT:    movzbl (%edi), %eax
+; FAST_RA-NEXT:    movzbl 1(%edi), %ecx
+; FAST_RA-NEXT:    movzbl 2(%edi), %edx
+; FAST_RA-NEXT:    movzbl 3(%edi), %ebx
+; FAST_RA-NEXT:    movl (%esi), %esi
+; FAST_RA-NEXT:    #APP # 4-byte Folded Reload
+; FAST_RA-NEXT:    # 2(%esp) (%esp) %al %cl %dl %bl %esi
+; FAST_RA-NEXT:    #NO_APP
+; FAST_RA-NEXT:    addl $4, %esp
+; FAST_RA-NEXT:    .cfi_def_cfa_offset 20
+; FAST_RA-NEXT:    popl %esi
+; FAST_RA-NEXT:    .cfi_def_cfa_offset 16
+; FAST_RA-NEXT:    popl %edi
+; FAST_RA-NEXT:    .cfi_def_cfa_offset 12
+; FAST_RA-NEXT:    popl %ebx
+; FAST_RA-NEXT:    .cfi_def_cfa_offset 8
+; FAST_RA-NEXT:    popl %ebp
+; FAST_RA-NEXT:    .cfi_def_cfa_offset 4
+; FAST_RA-NEXT:    retl
+entry:
+  %a = load i16, ptr %p
+  %p1 = getelementptr i16, ptr %p, i32 1
+  %b = load i16, ptr %p1
+  %c = load i8, ptr %q
+  %q1 = getelementptr i8, ptr %q, i32 1
+  %d = load i8, ptr %q1
+  %q2 = getelementptr i8, ptr %q, i32 2
+  %e = load i8, ptr %q2
+  %q3 = getelementptr i8, ptr %q, i32 3
+  %f = load i8, ptr %q3
+  %g = load i32, ptr %r
+  call void asm sideeffect "# $0 $1 $2 $3 $4 $5 $6", "rm,rm,q,q,q,q,r,~{ebp},~{dirflag},~{fpsr},~{flags}"(i16 %a, i16 %b, i8 %c, i8 %d, i8 %e, i8 %f, i32 %g)
+  ret void
+}
