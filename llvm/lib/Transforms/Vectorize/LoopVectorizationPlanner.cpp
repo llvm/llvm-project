@@ -13,6 +13,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "LoopVectorizationPlanner.h"
+#include "VPlanHelpers.h"
 #include "VPlanUtils.h"
 #include "VectorizeOptions.h"
 #include "llvm/Analysis/LoopInfo.h"
@@ -111,6 +112,33 @@ bool VFSelectionContext::isLegalGatherOrScatter(bool IsLoad, Type *ScalarTy,
   return Opts.force_target_supports_gather_scatter_ops ||
          (IsLoad ? TTI.isLegalMaskedGather(VectorTy, Alignment)
                  : TTI.isLegalMaskedScatter(VectorTy, Alignment));
+}
+
+bool VFSelectionContext::canMaskAccess(const VPInstruction &MemI) const {
+  assert(!Legal->getCompressedPtrInfo(
+             getLoadStorePointerOperand(MemI.getUnderlyingInstr())) &&
+         "compressed accesses are not supported");
+  bool IsLoad = MemI.getOpcode() == Instruction::Load;
+  VPValue *Addr = MemI.getOperand(IsLoad ? 0 : 1);
+  Type *ScalarTy = vputils::getLoadStoreValueType(&MemI);
+  std::optional<int64_t> Stride =
+      vputils::getConstantStride(Addr, ScalarTy, PSE, TheLoop);
+  Align Alignment = getLoadStoreAlignment(MemI.getUnderlyingInstr());
+  if ((Stride == 1 || Stride == -1) &&
+      isLegalMaskedLoadOrStore(IsLoad, ScalarTy, Alignment,
+                               Addr->getScalarType()->getPointerAddressSpace()))
+    return true;
+  auto IsLegalGatherOrScatterForSomeVF = [&](ElementCount MinVF,
+                                             ElementCount MaxVF) {
+    return MaxVF.isNonZero() &&
+           any_of(VFRange(MinVF, MaxVF * 2), [&](ElementCount VF) {
+             return isLegalGatherOrScatter(IsLoad, ScalarTy, Alignment, VF);
+           });
+  };
+  return IsLegalGatherOrScatterForSomeVF(ElementCount::getFixed(2),
+                                         MaxVFs.FixedVF) ||
+         IsLegalGatherOrScatterForSomeVF(ElementCount::getScalable(1),
+                                         MaxVFs.ScalableVF);
 }
 
 bool VFSelectionContext::supportsScalableVectors() const {
@@ -652,6 +680,16 @@ void VFSelectionContext::collectInLoopReductions() {
         RecurrenceDescriptor::isFindLastRecurrenceKind(Kind))
       continue;
 
+    // Reductions used on uncountable early exits are computed outside the
+    // loop.
+    if (Legal->hasUncountableEarlyExit() && !useOrderedReductions(RdxDesc) &&
+        any_of(RdxDesc.getLoopExitInstr()->uses(), [this](Use &U) {
+          auto *ExitPhi = dyn_cast<PHINode>(U.getUser());
+          return ExitPhi && !TheLoop->contains(ExitPhi) &&
+                 ExitPhi->getIncomingBlock(U) != TheLoop->getLoopLatch();
+        }))
+      continue;
+
     // If the target would prefer this reduction to happen "in-loop", then we
     // want to record it as such.
     if (!Opts.prefer_inloop_reductions && !useOrderedReductions(RdxDesc) &&
@@ -672,11 +710,10 @@ void VFSelectionContext::collectInLoopReductions() {
   }
 }
 
-bool LoopVectorizationPlanner::isMoreProfitable(const VectorizationFactor &A,
-                                                const VectorizationFactor &B,
-                                                const unsigned MaxTripCount,
-                                                bool HasTail,
-                                                bool IsEpilogue) const {
+bool LoopVectorizationPlanner::isMoreProfitable(
+    const VectorizationFactor &A, const VPlan &PlanA,
+    const VectorizationFactor &B, const VPlan &PlanB,
+    const unsigned MaxTripCount, bool HasTail, bool IsEpilogue) const {
   InstructionCost CostA = A.Cost;
   InstructionCost CostB = B.Cost;
 
@@ -704,8 +741,8 @@ bool LoopVectorizationPlanner::isMoreProfitable(const VectorizationFactor &A,
   }
 
   // Improve estimate for the vector width if it is scalable.
-  unsigned EstimatedWidthA = A.Width.getKnownMinValue();
-  unsigned EstimatedWidthB = B.Width.getKnownMinValue();
+  unsigned EstimatedWidthA = PlanA.getEffectiveVF(A.Width).getKnownMinValue();
+  unsigned EstimatedWidthB = PlanB.getEffectiveVF(B.Width).getKnownMinValue();
   if (std::optional<unsigned> VScale = Config.getVScaleForTuning()) {
     if (A.Width.isScalable())
       EstimatedWidthA *= *VScale;
@@ -771,12 +808,14 @@ bool LoopVectorizationPlanner::isMoreProfitable(const VectorizationFactor &A,
 }
 
 bool LoopVectorizationPlanner::isMoreProfitable(const VectorizationFactor &A,
+                                                const VPlan &PlanA,
                                                 const VectorizationFactor &B,
+                                                const VPlan &PlanB,
                                                 bool HasTail,
                                                 bool IsEpilogue) const {
   const unsigned MaxTripCount = PSE.getSmallConstantMaxTripCount();
-  return LoopVectorizationPlanner::isMoreProfitable(A, B, MaxTripCount, HasTail,
-                                                    IsEpilogue);
+  return LoopVectorizationPlanner::isMoreProfitable(
+      A, PlanA, B, PlanB, MaxTripCount, HasTail, IsEpilogue);
 }
 
 // TODO: we could return a pair of values that specify the max VF and

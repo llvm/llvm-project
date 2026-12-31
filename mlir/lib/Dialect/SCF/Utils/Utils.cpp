@@ -296,8 +296,8 @@ void mlir::generateUnrolledLoop(
     Block *loopBodyBlock, Value iv, uint64_t unrollFactor,
     function_ref<Value(unsigned, Value, OpBuilder)> ivRemapFn,
     function_ref<void(unsigned, Operation *, OpBuilder)> annotateFn,
-    ValueRange iterArgs, ValueRange yieldedValues,
-    IRMapping *clonedToSrcOpsMap) {
+    ValueRange iterArgs, ValueRange yieldedValues, IRMapping *clonedToSrcOpsMap,
+    SmallVectorImpl<SmallVector<Value>> *unrolledYieldedValues) {
 
   // Check if the op was cloned from another source op, and return it if found
   // (or the same op if not found)
@@ -352,6 +352,9 @@ void mlir::generateUnrolledLoop(
     // Update yielded values.
     for (unsigned i = 0, e = lastYielded.size(); i < e; i++)
       lastYielded[i] = operandMap.lookupOrDefault(yieldedValues[i]);
+    if (unrolledYieldedValues)
+      unrolledYieldedValues->emplace_back(lastYielded.begin(),
+                                          lastYielded.end());
   }
 
   // Make sure we annotate the Ops in the original body. We do this last so that
@@ -1176,7 +1179,7 @@ LogicalResult mlir::coalescePerfectlyNestedSCFForLoops(scf::ForOp op) {
   return result;
 }
 
-void mlir::collapseParallelLoops(
+scf::ParallelOp mlir::collapseParallelLoops(
     RewriterBase &rewriter, scf::ParallelOp loops,
     ArrayRef<std::vector<unsigned>> combinedDimensions) {
   OpBuilder::InsertionGuard g(rewriter);
@@ -1226,9 +1229,10 @@ void mlir::collapseParallelLoops(
   // value. The remainders then determine based on that range, which iteration
   // of the original induction value this represents. This is a normalized value
   // that is un-normalized already by the previous logic.
+  SmallVector<Value> newIVs(loops.getNumLoops());
   auto newPloop = scf::ParallelOp::create(
-      rewriter, loc, lowerBounds, upperBounds, steps,
-      [&](OpBuilder &insideBuilder, Location, ValueRange ploopIVs) {
+      rewriter, loc, lowerBounds, upperBounds, steps, loops.getInitVals(),
+      [&](OpBuilder &insideBuilder, Location, ValueRange ploopIVs, ValueRange) {
         for (unsigned i = 0, e = combinedDimensions.size(); i < e; ++i) {
           Value previous = ploopIVs[i];
           unsigned numberCombinedDimensions = combinedDimensions[i].size();
@@ -1239,8 +1243,7 @@ void mlir::collapseParallelLoops(
             // Determine the current induction value's current loop iteration
             Value iv = arith::RemSIOp::create(insideBuilder, loc, previous,
                                               normalizedUpperBounds[idx]);
-            replaceAllUsesInRegionWith(loops.getBody()->getArgument(idx), iv,
-                                       loops.getRegion());
+            newIVs[idx] = iv;
 
             // Remove the effect of the current induction value to prepare for
             // the next value.
@@ -1250,17 +1253,19 @@ void mlir::collapseParallelLoops(
 
           // The final induction value is just the remaining value.
           unsigned idx = combinedDimensions[i][0];
-          replaceAllUsesInRegionWith(loops.getBody()->getArgument(idx),
-                                     previous, loops.getRegion());
+          newIVs[idx] = previous;
         }
       });
 
-  // Replace the old loop with the new loop.
-  loops.getBody()->back().erase();
-  newPloop.getBody()->getOperations().splice(
-      Block::iterator(newPloop.getBody()->back()),
-      loops.getBody()->getOperations());
-  loops.erase();
+  // The builder inserts an empty scf.reduce only when there are no reductions.
+  // Drop that terminator and move the original one over with the body, so a
+  // loop with reductions keeps its scf.reduce and its results.
+  if (loops.getInitVals().empty())
+    rewriter.eraseOp(newPloop.getBody()->getTerminator());
+  rewriter.mergeBlocks(loops.getBody(), newPloop.getBody(), newIVs);
+  // Replace uses of the results.
+  rewriter.replaceOp(loops, newPloop);
+  return newPloop;
 }
 
 // Hoist the ops within `outer` that appear before `inner`.
@@ -1710,6 +1715,29 @@ mlir::getConstLoopTripCounts(mlir::LoopLikeOpInterface loopOp) {
   return tripCounts;
 }
 
+/// Makes `reduceOp` reduce the values of all the copies of the unrolled loop
+/// body, combining `unrolledReduced` into `reduced` with the reduction
+/// functions, which reassociates them.
+static void combineUnrolledAssociativeReductions(
+    RewriterBase &rewriter, scf::ReduceOp reduceOp, SmallVector<Value> reduced,
+    ArrayRef<SmallVector<Value>> unrolledReduced) {
+  OpBuilder::InsertionGuard guard(rewriter);
+  rewriter.setInsertionPoint(reduceOp);
+  for (auto [idx, reduction] : llvm::enumerate(reduceOp.getReductions())) {
+    Block &reduceBlock = reduction.front();
+    for (ArrayRef<Value> copyReduced : unrolledReduced) {
+      IRMapping mapping;
+      mapping.map(reduceBlock.getArgument(0), reduced[idx]);
+      mapping.map(reduceBlock.getArgument(1), copyReduced[idx]);
+      for (Operation &reduceBodyOp : reduceBlock.without_terminator())
+        rewriter.clone(reduceBodyOp, mapping);
+      reduced[idx] = mapping.lookupOrDefault(
+          cast<scf::ReduceReturnOp>(reduceBlock.getTerminator()).getResult());
+    }
+  }
+  rewriter.modifyOpInPlace(reduceOp, [&]() { reduceOp->setOperands(reduced); });
+}
+
 FailureOr<scf::ParallelOp> mlir::parallelLoopUnrollByFactors(
     scf::ParallelOp op, ArrayRef<uint64_t> unrollFactors,
     RewriterBase &rewriter,
@@ -1756,16 +1784,29 @@ FailureOr<scf::ParallelOp> mlir::parallelLoopUnrollByFactors(
   for (auto step : *maybeFoldSteps)
     steps.push_back(static_cast<size_t>(*getConstantIntValue(step)));
 
+  // The unrolled iterations share the reduction functions, which therefore
+  // cannot use values computed by an iteration.
+  auto reduceOp = cast<scf::ReduceOp>(op.getBody()->getTerminator());
+  SetVector<Value> usedByReductions;
+  getUsedValuesDefinedAbove(reduceOp.getReductions(), usedByReductions);
+  if (!llvm::all_of(usedByReductions, [&](Value value) {
+        return op.isDefinedOutsideOfLoop(value);
+      }))
+    return rewriter.notifyMatchFailure(
+        op, "Reduction functions using values defined in the loop are not "
+            "supported");
+
   for (unsigned dimIdx = firstLoopDimIdx; dimIdx < numLoops; dimIdx++) {
     const uint64_t unrollFactor = unrollFactors[dimIdx - firstLoopDimIdx];
     if (unrollFactor == 1)
       continue;
     const size_t origStep = steps[dimIdx];
     const int64_t newStep = origStep * unrollFactor;
-    IRMapping clonedToSrcOpsMap;
 
     ValueRange iterArgs = ValueRange(op.getRegionIterArgs());
     auto yieldedValues = op.getBody()->getTerminator()->getOperands();
+    SmallVector<Value> reduced(yieldedValues);
+    SmallVector<SmallVector<Value>> unrolledReduced;
 
     generateUnrolledLoop(
         op.getBody(), op.getInductionVars()[dimIdx], unrollFactor,
@@ -1777,7 +1818,13 @@ FailureOr<scf::ParallelOp> mlir::parallelLoopUnrollByFactors(
           return affine::AffineApplyOp::create(b, iv.getLoc(), map,
                                                ValueRange{iv});
         },
-        /*annotateFn*/ annotateFn, iterArgs, yieldedValues, &clonedToSrcOpsMap);
+        /*annotateFn*/ annotateFn, iterArgs, yieldedValues, clonedToSrcOpsMap,
+        &unrolledReduced);
+
+    // The terminator reduces a single value per reduction, while each copy of
+    // the body computes its own.
+    combineUnrolledAssociativeReductions(rewriter, reduceOp, std::move(reduced),
+                                         unrolledReduced);
 
     // Update loop step
     auto prevInsertPoint = rewriter.saveInsertionPoint();

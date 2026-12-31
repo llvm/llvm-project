@@ -1,0 +1,13 @@
+// RUN: cir-opt %s --verify-roundtrip | FileCheck %s
+
+// CHECK-LABEL: cir.func @type_test
+cir.func @type_test(%arg0: !cir.vptr) {
+  // CHECK: cir.vtable.type_test %arg0, "_ZTS1A" : !cir.vptr
+  %0 = cir.vtable.type_test %arg0, "_ZTS1A" : !cir.vptr
+  // CHECK: cir.vtable.type_test %arg0, "_ZTS1A" public : !cir.vptr
+  %1 = cir.vtable.type_test %arg0, "_ZTS1A" public : !cir.vptr
+  // CHECK: cir.vtable.type_test %arg0, "_ZTSN12_GLOBAL__N_11BE" internal : !cir.vptr
+  %2 = cir.vtable.type_test %arg0, "_ZTSN12_GLOBAL__N_11BE" internal : !cir.vptr
+  cir.assume %0 : !cir.bool
+  cir.return
+}

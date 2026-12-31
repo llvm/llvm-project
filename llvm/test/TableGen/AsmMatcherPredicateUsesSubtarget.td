@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-asm-matcher -I %p/../../include %s | FileCheck %s
+// RUN: llvm-tblgen -gen-asm-matcher -I %llvm_include %s | FileCheck %s
 
 include "llvm/Target/Target.td"
 
@@ -46,7 +46,7 @@ def InstA : Instruction {
   let AsmString = "foo $rd, $a, $b, $c";
 }
 
-// CHECK-LABEL: static unsigned validateOperandClass(MCParsedAsmOperand &GOp, MatchClassKind Kind, const MCSubtargetInfo &STI) {
+// CHECK-LABEL: static unsigned validateOperandClass(const MCParsedAsmOperand &GOp, MatchClassKind Kind, const MCSubtargetInfo &STI) {
 // CHECK:       case MCK_DefaultSubtargetOp: {
 // CHECK-NEXT:    DiagnosticPredicate DP(Operand.isDefaultSubtargetOp(STI));
 // CHECK:       case MCK_PlainImm: {

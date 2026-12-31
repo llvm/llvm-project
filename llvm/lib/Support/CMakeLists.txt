@@ -204,11 +204,9 @@ add_llvm_component_library(LLVMSupport
   DataExtractor.cpp
   Debug.cpp
   DebugCounter.cpp
-  DeltaAlgorithm.cpp
   DeltaTree.cpp
   DenseMap.cpp
   DivisionByConstantInfo.cpp
-  DAGDeltaAlgorithm.cpp
   DJB.cpp
   DXILABI.cpp
   DynamicAPInt.cpp
@@ -223,6 +221,7 @@ add_llvm_component_library(LLVMSupport
   FileUtilities.cpp
   FileOutputBuffer.cpp
   FloatingPointMode.cpp
+  FPFold.cpp
   FoldingSet.cpp
   FormattedStream.cpp
   FormatVariadic.cpp
@@ -260,8 +259,10 @@ add_llvm_component_library(LLVMSupport
   PGOOptions.cpp
   Parallel.cpp
   PluginLoader.cpp
+  PrefixMapper.cpp
   PrettyStackTrace.cpp
   RandomNumberGenerator.cpp
+  RedirectingFileSystem.cpp
   IntegerInclusiveInterval.cpp
   Regex.cpp
   RewriteBuffer.cpp
@@ -286,8 +287,7 @@ add_llvm_component_library(LLVMSupport
   StringMap.cpp
   StringSaver.cpp
   StringRef.cpp
-  SuffixTreeNode.cpp
-  SuffixTree.cpp
+  SuffixArray.cpp
   SystemUtils.cpp
   TarWriter.cpp
   TextEncoding.cpp
@@ -360,6 +360,11 @@ add_llvm_component_library(LLVMSupport
   LINK_COMPONENTS
   Demangle
   )
+if(MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  # cl.exe does not export the members of an explicit template instantiation
+  # that the precompiled header has already instantiated.
+  set_source_files_properties(SmallVector.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+endif()
 
 # Link ICU library if it is an external library.
 if(ICU_FOUND AND NOT HAVE_WINDOWS_ICU)

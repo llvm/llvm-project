@@ -80,7 +80,7 @@ void test5(void)
 
   // .l3.p1 = { [0] = g1 } implicitly sets [1] to zero
   // CHECK: call void @llvm.memcpy{{.*}}ptr align 1 @g1, i64 6, i1 false)
-  // CHECK: getelementptr{{.*}}%struct.P1, ptr{{.*}}i64 1
+  // CHECK: getelementptr{{.*}}i8, ptr{{.*}}i64 6
   // CHECK: call void @llvm.memset{{.*}}i8 0, i64 6, i1 false)
 
   // .l3.p1[1].x[1] = 'x'
@@ -92,7 +92,7 @@ void test5(void)
 // CHECK-LABEL: test6
 void test6(void)
 {
-  // CHECK: [[LP:%[a-z0-9]+]] = getelementptr{{.*}}%struct.LLP2P2, ptr{{.*}}, i32 0, i32 0
+  // CHECK: [[LP:%[a-z0-9]+]] = getelementptr{{.*}}i8, ptr{{.*}}, i64 0
   // CHECK: call {{.*}}get456789(ptr {{.*}}sret{{.*}} [[LP]])
 
   // CHECK: [[CALL:%[a-z0-9]+]] = call {{.*}}@get235()

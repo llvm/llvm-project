@@ -13,6 +13,7 @@
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/Support/CommandLine.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "gtest/gtest.h"
 
 using namespace llvm;
@@ -485,8 +486,9 @@ TEST_F(VPVerifierTest, testRUN_VPLAN_PASS) {
   VPBB1->appendRecipe(DefI);
 
   const char *Args[] = {"prog", "-vplan-verify-each"};
-  ASSERT_TRUE(
-      cl::parseCommandLineOptions(C.getLibraryOptions(), Args, "", &nulls()));
+  cl::LibraryOptionsContext Options;
+  ASSERT_TRUE(cl::parseCommandLineOptions(Options, Args, "", &nulls()));
+  C.setLibraryOptions(Options);
   auto NopPass = [](VPlan &Plan) {};
   EXPECT_DEATH(
       { VPlanTransforms::runPass("simplifyRecipes", NopPass, Plan); },
@@ -596,7 +598,7 @@ TEST_F(VPIRVerifierTest, BranchOnTwoCondsLatchHeaderVerification) {
   BasicBlock *LoopHeader = F->getEntryBlock().getSingleSuccessor();
   // Build a plain CFG VPlan with BranchOnTwoConds as the latch terminator
   // (3 successors), without wrapping blocks in loop regions.
-  auto Plan = buildVPlan(LoopHeader, UncountableExitStyle::ReadOnly,
+  auto Plan = buildVPlan(LoopHeader, /*HasUncountableExits=*/true,
                          /*CreateLoopRegions=*/false);
 
   auto *MiddleVPBB =

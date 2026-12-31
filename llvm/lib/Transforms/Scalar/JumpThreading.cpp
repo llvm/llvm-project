@@ -69,6 +69,7 @@
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/Cloning.h"
 #include "llvm/Transforms/Utils/Local.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include "llvm/Transforms/Utils/SSAUpdater.h"
 #include "llvm/Transforms/Utils/ValueMapper.h"
 #include <cassert>
@@ -642,6 +643,8 @@ bool JumpThreadingPass::computeValueKnownInPredecessorsImpl(
       return false;
     // X | true -> true
     // X & false -> false
+    // false | false -> false
+    // true & true -> true
     Value *Op0, *Op1;
     if (match(I, m_LogicalOr(m_Value(Op0), m_Value(Op1))) ||
         match(I, m_LogicalAnd(m_Value(Op0), m_Value(Op1)))) {
@@ -655,13 +658,11 @@ bool JumpThreadingPass::computeValueKnownInPredecessorsImpl(
       if (LHSVals.empty() && RHSVals.empty())
         return false;
 
-      ConstantInt *InterestingVal;
-      if (match(I, m_LogicalOr()))
-        InterestingVal = ConstantInt::getTrue(I->getContext());
-      else
-        InterestingVal = ConstantInt::getFalse(I->getContext());
+      bool IsOr = match(I, m_LogicalOr());
+      ConstantInt *InterestingVal = ConstantInt::getBool(I->getContext(), IsOr);
+      ConstantInt *OtherVal = ConstantInt::getBool(I->getContext(), !IsOr);
 
-      SmallPtrSet<BasicBlock*, 4> LHSKnownBBs;
+      SmallPtrSet<BasicBlock *, 4> LHSKnownBBs, LHSOtherBBs;
 
       // Scan for the sentinel.  If we find an undef, force it to the
       // interesting value: x|undef -> true and x&undef -> false.
@@ -669,6 +670,8 @@ bool JumpThreadingPass::computeValueKnownInPredecessorsImpl(
         if (LHSVal.first == InterestingVal || isa<UndefValue>(LHSVal.first)) {
           Result.emplace_back(InterestingVal, LHSVal.second);
           LHSKnownBBs.insert(LHSVal.second);
+        } else if (LHSVal.first == OtherVal) {
+          LHSOtherBBs.insert(LHSVal.second);
         }
       for (const auto &RHSVal : RHSVals)
         if (RHSVal.first == InterestingVal || isa<UndefValue>(RHSVal.first)) {
@@ -676,6 +679,12 @@ bool JumpThreadingPass::computeValueKnownInPredecessorsImpl(
           // re-add it.
           if (!LHSKnownBBs.count(RHSVal.second))
             Result.emplace_back(InterestingVal, RHSVal.second);
+        } else if (RHSVal.first == OtherVal &&
+                   LHSOtherBBs.count(RHSVal.second)) {
+          // Neither operand is the interesting value; both are the same
+          // (other) constant, so the result is that constant too. Neither is
+          // undef, so this also holds for the select forms.
+          Result.emplace_back(OtherVal, RHSVal.second);
         }
 
       return !Result.empty();
@@ -1506,7 +1515,7 @@ Constant *JumpThreadingPass::evaluateOnPredecessorEdge(BasicBlock *BB,
 
 Constant *JumpThreadingPass::evaluateOnPredecessorEdge(
     BasicBlock *BB, BasicBlock *PredPredBB, Value *V, const DataLayout &DL,
-    SmallPtrSet<Value *, 8> &Visited) {
+    SmallPtrSet<Value *, 8> &Visited, const Use *U) {
   if (!Visited.insert(V).second)
     return nullptr;
   llvm::scope_exit _([&Visited, V]() { Visited.erase(V); });
@@ -1521,7 +1530,7 @@ Constant *JumpThreadingPass::evaluateOnPredecessorEdge(
   // Consult LVI if V is not an instruction in BB or PredBB.
   Instruction *I = dyn_cast<Instruction>(V);
   if (!I || (I->getParent() != BB && I->getParent() != PredBB)) {
-    return LVI->getConstantOnEdge(V, PredPredBB, PredBB, nullptr);
+    return LVI->getConstantOnEdge(V, PredPredBB, PredBB, nullptr, U);
   }
 
   // Look into a PHI argument.
@@ -1538,10 +1547,14 @@ Constant *JumpThreadingPass::evaluateOnPredecessorEdge(
   // instructions in unreachable code and check before going into recursion.
   if (CmpInst *CondCmp = dyn_cast<CmpInst>(V)) {
     if (CondCmp->getParent() == BB) {
-      Constant *Op0 = evaluateOnPredecessorEdge(
-          BB, PredPredBB, CondCmp->getOperand(0), DL, Visited);
-      Constant *Op1 = evaluateOnPredecessorEdge(
-          BB, PredPredBB, CondCmp->getOperand(1), DL, Visited);
+      // Pass the uses of the operands as well, so as to allow folding of
+      // comparisons, which do not expose pointer provenance.
+      Constant *Op0 =
+          evaluateOnPredecessorEdge(BB, PredPredBB, CondCmp->getOperand(0), DL,
+                                    Visited, &CondCmp->getOperandUse(0));
+      Constant *Op1 =
+          evaluateOnPredecessorEdge(BB, PredPredBB, CondCmp->getOperand(1), DL,
+                                    Visited, &CondCmp->getOperandUse(1));
       if (Op0 && Op1) {
         return ConstantFoldCompareInstOperands(CondCmp->getPredicate(), Op0,
                                                Op1, DL);

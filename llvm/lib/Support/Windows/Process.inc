@@ -77,6 +77,10 @@ size_t Process::GetMallocUsage() {
   return size;
 }
 
+std::optional<ProcessStatistics> Process::getStatistics() {
+  return std::nullopt;
+}
+
 void Process::GetTimeUsage(TimePoint<> &elapsed,
                            std::chrono::nanoseconds &user_time,
                            std::chrono::nanoseconds &sys_time) {
@@ -171,7 +175,9 @@ static std::error_code WildcardExpand(StringRef Arg,
   // directory portion of the file path.  For example, it doesn't handle
   // "*\foo.c" nor "s?c\bar.cpp".
   WIN32_FIND_DATAW FileData;
-  HANDLE FindHandle = FindFirstFileW(ArgW.data(), &FileData);
+  HANDLE FindHandle = ::FindFirstFileExW(ArgW.data(), FindExInfoBasic,
+                                         &FileData, FindExSearchNameMatch, NULL,
+                                         FIND_FIRST_EX_LARGE_FETCH);
   if (FindHandle == INVALID_HANDLE_VALUE) {
     Args.push_back(Arg.data());
     return EC;

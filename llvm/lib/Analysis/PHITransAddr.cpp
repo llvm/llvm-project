@@ -36,6 +36,15 @@ static bool canPHITrans(Instruction *Inst) {
   return false;
 }
 
+static bool castFlagsAreSubset(const CastInst *ReplCast, const CastInst *Orig) {
+  if (isa<PossiblyNonNegInst>(ReplCast))
+    return !ReplCast->hasNonNeg() || Orig->hasNonNeg();
+  if (isa<TruncInst>(ReplCast))
+    return (!ReplCast->hasNoUnsignedWrap() || Orig->hasNoUnsignedWrap()) &&
+           (!ReplCast->hasNoSignedWrap() || Orig->hasNoSignedWrap());
+  return !ReplCast->hasPoisonGeneratingFlags();
+}
+
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 LLVM_DUMP_METHOD void PHITransAddr::dump() const {
   if (!Addr) {
@@ -121,9 +130,8 @@ static void RemoveInstInputs(Value *V,
   assert(!isa<PHINode>(I) && "Error, removing something that isn't an input");
 
   // Otherwise, it must have instruction inputs itself.  Zap them recursively.
-  for (Value *Op : I->operands())
-    if (Instruction *OpInst = dyn_cast<Instruction>(Op))
-      RemoveInstInputs(OpInst, InstInputs);
+  for (auto *OpInst : make_isa_range<Instruction>(I->operands()))
+    RemoveInstInputs(OpInst, InstInputs);
 }
 
 Value *PHITransAddr::translateSubExpr(Value *V, BasicBlock *CurBB,
@@ -191,8 +199,10 @@ Value *PHITransAddr::translateSubExpr(Value *V, BasicBlock *CurBB,
     // Find an available version of this cast.
 
     // Try to simplify cast first.
-    if (Value *V = simplifyCastInst(Cast->getOpcode(), PHIIn, Cast->getType(),
-                                    {DL, TLI, DT, AC})) {
+    if (Value *V =
+            simplifyCastInst(Cast->getOpcode(), PHIIn, Cast->getType(),
+                             isa<PossiblyNonNegInst>(Cast) && Cast->hasNonNeg(),
+                             {DL, TLI, DT, AC})) {
       RemoveInstInputs(PHIIn, InstInputs);
       return addAsInput(V);
     }
@@ -207,6 +217,7 @@ Value *PHITransAddr::translateSubExpr(Value *V, BasicBlock *CurBB,
         if (CastInst *CastI = dyn_cast<CastInst>(U))
           if (CastI->getOpcode() == Cast->getOpcode() &&
               CastI->getType() == Cast->getType() &&
+              castFlagsAreSubset(CastI, Cast) &&
               (!DT || DT->dominates(CastI->getParent(), PredBB)))
             return CastI;
       }
@@ -245,15 +256,18 @@ Value *PHITransAddr::translateSubExpr(Value *V, BasicBlock *CurBB,
       return nullptr;
 
     for (User *U : APHIOp->users()) {
-      if (GetElementPtrInst *GEPI = dyn_cast<GetElementPtrInst>(U))
+      if (GetElementPtrInst *GEPI = dyn_cast<GetElementPtrInst>(U)) {
+        bool FlagsAreSubset = (GEPI->getNoWrapFlags() &
+                               GEP->getNoWrapFlags()) == GEPI->getNoWrapFlags();
         if (GEPI->getType() == GEP->getType() &&
             GEPI->getSourceElementType() == GEP->getSourceElementType() &&
-            GEPI->getNumOperands() == GEPOps.size() &&
+            GEPI->getNumOperands() == GEPOps.size() && FlagsAreSubset &&
             GEPI->getParent()->getParent() == CurBB->getParent() &&
             (!DT || DT->dominates(GEPI->getParent(), PredBB))) {
           if (std::equal(GEPOps.begin(), GEPOps.end(), GEPI->op_begin()))
             return GEPI;
         }
+      }
     }
     return nullptr;
   }
@@ -299,12 +313,17 @@ Value *PHITransAddr::translateSubExpr(Value *V, BasicBlock *CurBB,
 
     // Otherwise, see if we have this add available somewhere.
     for (User *U : LHS->users()) {
-      if (BinaryOperator *BO = dyn_cast<BinaryOperator>(U))
-        if (BO->getOpcode() == Instruction::Add &&
-            BO->getOperand(0) == LHS && BO->getOperand(1) == RHS &&
+      if (BinaryOperator *BO = dyn_cast<BinaryOperator>(U)) {
+        if (BO->getOpcode() != Instruction::Add)
+          continue;
+        bool FlagsAreSubset = (!BO->hasNoSignedWrap() || isNSW) &&
+                              (!BO->hasNoUnsignedWrap() || isNUW);
+        if (BO->getOperand(0) == LHS && BO->getOperand(1) == RHS &&
+            FlagsAreSubset &&
             BO->getParent()->getParent() == CurBB->getParent() &&
             (!DT || DT->dominates(BO->getParent(), PredBB)))
           return BO;
+      }
     }
 
     return nullptr;
@@ -371,8 +390,14 @@ Value *PHITransAddr::findAvailableSelectArmAddr(Value *Cond, BasicBlock *CurBB,
   Value *Base = Target.BasePtr;
   if (!Target.Index || !Base->hasUseList())
     return nullptr;
+
+  // Reject values from later blocks. The base is reused unchanged, while the
+  // index may also be defined in CurBB because it is translated below.
   if (auto *BaseI = dyn_cast<Instruction>(Base);
-      BaseI && BaseI->getParent() == CurBB)
+      BaseI && !DT->properlyDominates(BaseI->getParent(), CurBB))
+    return nullptr;
+  if (auto *IndexI = dyn_cast<Instruction>(Target.Index);
+      IndexI && !DT->dominates(IndexI->getParent(), CurBB))
     return nullptr;
 
   // Translate the index along the edge and fold its constant addends into the
@@ -392,20 +417,23 @@ Value *PHITransAddr::findAvailableSelectArmAddr(Value *Cond, BasicBlock *CurBB,
 
   // Look for an available GEP chain over the same base with an equal linear
   // expression.
-  static constexpr unsigned MaxGEPsToVisit = 32;
+  // Count every user, not only matching GEPs: a base such as a global can
+  // have an unbounded use list, and this runs for each load query.
+  static constexpr unsigned MaxUsersToVisit = 32;
   unsigned NumScanned = 0;
   SmallVector<Value *, 8> Worklist = {Base};
   while (!Worklist.empty()) {
     Value *Ptr = Worklist.pop_back_val();
     for (User *U : Ptr->users()) {
+      if (++NumScanned > MaxUsersToVisit)
+        return nullptr;
+
       auto *GEPI = dyn_cast<GetElementPtrInst>(U);
       // Skip vector GEPs: decomposeLinearExpression requires a scalar pointer.
       if (!GEPI || GEPI->getType() != Addr->getType() ||
           GEPI->getFunction() != CurBB->getParent() ||
           !DT->dominates(GEPI->getParent(), PredBB))
         continue;
-      if (++NumScanned > MaxGEPsToVisit)
-        return nullptr;
       LinearExpression E = decomposeLinearExpression(DL, GEPI);
       if (E.BasePtr == Base && E.Index == Target.Index &&
           E.Scale == Target.Scale && E.Offset == Target.Offset)
@@ -421,6 +449,22 @@ SelectInst *PHITransAddr::getSelect() const {
     if (auto *SI = dyn_cast<SelectInst>(I))
       return SI;
   return nullptr;
+}
+
+std::optional<SelectAddr>
+PHITransAddr::translateSelectArms(const PHITransAddr &Translated,
+                                  BasicBlock *CurBB, BasicBlock *PredBB,
+                                  const DominatorTree *DT) const {
+  if (Translated.getAddr())
+    return std::nullopt;
+  SelectInst *Select = Translated.getSelect();
+  if (!Select)
+    return std::nullopt;
+  SelectAddr::SelectAddrs Addrs = PHITransAddr(*this).translateValue(
+      CurBB, PredBB, DT, Select->getCondition());
+  if (!Addrs.first || !Addrs.second)
+    return std::nullopt;
+  return SelectAddr(Select, Addrs);
 }
 
 /// PHITranslateWithInsertion - PHI translate this value into the specified

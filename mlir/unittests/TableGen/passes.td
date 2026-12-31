@@ -32,3 +32,13 @@ def TestPassWithCustomConstructor : Pass<"test"> {
 
   let constructor = "::createTestPassWithCustomConstructor()";
 }
+
+def TestPassWithCppNamespace : Pass<"test"> {
+  let summary = "Test pass with a C++ namespace";
+
+  let cppNamespace = "::mlir::test";
+
+  let options = [
+    Option<"testOption", "testOption", "int", "0", "Test option">
+  ];
+}

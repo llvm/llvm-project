@@ -14,6 +14,7 @@
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Utility/ArchSpec.h"
 #include "lldb/Utility/RegisterValue.h"
+#include "llvm/Support/Endian.h"
 
 #include <map>
 
@@ -78,9 +79,7 @@ struct ARMEmulatorTester : public EmulateInstructionARM {
                                     size_t length) {
     auto *tester = static_cast<ARMEmulatorTester *>(instruction);
     if (length == 4 && (addr & 3) == 0) {
-      uint32_t value;
-      memcpy(&value, dst, 4);
-      tester->memory[addr] = value;
+      tester->memory[addr] = llvm::support::endian::read32le(dst);
       return 4;
     }
     return 0;

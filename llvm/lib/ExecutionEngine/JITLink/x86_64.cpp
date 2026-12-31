@@ -56,6 +56,8 @@ const char *getEdgeKindName(Edge::Kind K) {
     return "BranchPCRel32ToPtrJumpStub";
   case BranchPCRel32ToPtrJumpStubBypassable:
     return "BranchPCRel32ToPtrJumpStubBypassable";
+  case BranchPCRel32Direct:
+    return "BranchPCRel32Direct";
   case RequestGOTAndTransformToDelta32:
     return "RequestGOTAndTransformToDelta32";
   case RequestGOTAndTransformToDelta64:

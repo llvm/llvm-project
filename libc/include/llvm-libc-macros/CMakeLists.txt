@@ -349,6 +349,12 @@ add_macro_header(
 )
 
 add_macro_header(
+  sys_swap_macros
+  HDR
+    sys-swap-macros.h
+)
+
+add_macro_header(
   sys_mman_macros
   HDR
     sys-mman-macros.h
@@ -495,12 +501,6 @@ add_macro_header(
   stdckdint_macros
   HDR
     stdckdint-macros.h
-)
-
-add_macro_header(
-  dlfcn_macros
-  HDR
-    dlfcn-macros.h
 )
 
 add_macro_header(

@@ -159,9 +159,9 @@ define void @int24_int24_pair(i24 signext %tmp1, i24 signext %tmp2, ptr %ref.tmp
 ; CHECK-NEXT:    movw %di, (%rdx)
 ; CHECK-NEXT:    shrl $16, %edi
 ; CHECK-NEXT:    movb %dil, 2(%rdx)
-; CHECK-NEXT:    movw %si, 4(%rdx)
+; CHECK-NEXT:    movw %si, 3(%rdx)
 ; CHECK-NEXT:    shrl $16, %esi
-; CHECK-NEXT:    movb %sil, 6(%rdx)
+; CHECK-NEXT:    movb %sil, 5(%rdx)
 ; CHECK-NEXT:    retq
   %t1 = zext i24 %tmp2 to i48
   %t2 = shl nuw i48 %t1, 24

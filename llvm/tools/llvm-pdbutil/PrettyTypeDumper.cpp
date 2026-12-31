@@ -274,8 +274,6 @@ void TypeDumper::start(const PDBSymbolExe &Exe) {
 }
 
 void TypeDumper::dump(const PDBSymbolTypeEnum &Symbol) {
-  assert(opts::pretty::Enums);
-
   EnumDumper Dumper(Printer);
   Dumper.start(Symbol);
 }
@@ -290,8 +288,6 @@ void TypeDumper::dump(const PDBSymbolTypeUDT &Symbol) {
 }
 
 void TypeDumper::dump(const PDBSymbolTypeTypedef &Symbol) {
-  assert(opts::pretty::Typedefs);
-
   TypedefDumper Dumper(Printer);
   Dumper.start(Symbol);
 }

@@ -3492,7 +3492,9 @@ struct FormatStyle {
 
   /// Insert braces after control statements (`if`, `else`, `for`, `do`,
   /// and `while`) in C++ unless the control statements are inside macro
-  /// definitions or the braces would enclose preprocessor directives.
+  /// definitions or a preprocessor directive separates a control statement
+  /// from its body. Braces may enclose preprocessor directives within a body
+  /// when the same closing-brace position is safe in every branch.
   /// \warning
   ///  Setting this option to `true` could lead to incorrect code formatting
   ///  due to clang-format's lack of complete semantic information. As such,
@@ -4061,7 +4063,17 @@ struct FormatStyle {
     ///      }
     ///    }
     /// \endcode
-    NI_All
+    NI_All,
+    /// Indent in Non-anonymous namespaces.
+    /// \code
+    ///    namespace out {
+    ///      int i;
+    ///      namespace {
+    ///      int i;
+    ///      }
+    ///    }
+    /// \endcode
+    NI_NonAnonymous,
   };
 
   /// The indentation used for namespaces.
@@ -6428,11 +6440,10 @@ struct FormatStyle {
 private:
   FormatStyleSet StyleSet;
 
-  friend std::error_code
-  parseConfiguration(llvm::MemoryBufferRef Config, FormatStyle *Style,
-                     bool AllowUnknownOptions,
-                     llvm::SourceMgr::DiagHandlerTy DiagHandler,
-                     void *DiagHandlerCtxt, bool IsDotHFile);
+  friend std::error_code parseConfiguration(
+      llvm::MemoryBufferRef Config, FormatStyle *Style,
+      bool AllowUnknownOptions, llvm::SourceMgr::DiagHandlerTy DiagHandler,
+      void *DiagHandlerCtxt, bool IsDotHFile, LanguageKind FileLanguage);
 };
 
 /// Returns a format style complying with the LLVM coding standards:
@@ -6494,11 +6505,12 @@ bool getPredefinedStyle(StringRef Name, FormatStyle::LanguageKind Language,
 /// format options are occurred.
 ///
 /// If set all diagnostics are emitted through the DiagHandler.
-std::error_code
-parseConfiguration(llvm::MemoryBufferRef Config, FormatStyle *Style,
-                   bool AllowUnknownOptions = false,
-                   llvm::SourceMgr::DiagHandlerTy DiagHandler = nullptr,
-                   void *DiagHandlerCtx = nullptr, bool IsDotHFile = false);
+std::error_code parseConfiguration(
+    llvm::MemoryBufferRef Config, FormatStyle *Style,
+    bool AllowUnknownOptions = false,
+    llvm::SourceMgr::DiagHandlerTy DiagHandler = nullptr,
+    void *DiagHandlerCtx = nullptr, bool IsDotHFile = false,
+    FormatStyle::LanguageKind FileLanguage = FormatStyle::LK_None);
 
 /// Like above but accepts an unnamed buffer.
 inline std::error_code parseConfiguration(StringRef Config, FormatStyle *Style,

@@ -12,6 +12,7 @@
 #include "mlir/Dialect/EmitC/IR/EmitC.h"
 #include "mlir/IR/PatternMatch.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/StringRef.h"
 
 namespace mlir {
@@ -36,7 +37,7 @@ void populateExpressionPatterns(RewritePatternSet &patterns);
 
 void populateWrapFuncInClass(
     RewritePatternSet &patterns, StringRef funcName, StringRef classNameFormat,
-    DenseMap<FuncOp, llvm::DenseSet<GlobalOp>> &globalsToMove);
+    DenseMap<FuncOp, llvm::SetVector<GlobalOp>> &globalsToMove);
 
 //===----------------------------------------------------------------------===//
 // The AddReflectionMap pass.

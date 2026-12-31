@@ -312,7 +312,7 @@ static uptr ThreadDescriptorSizeFallback() {
 #    endif
 
 #    if defined(__alpha__)
-  return 1824;  // from glibc 2.43
+  return 1040;  // offsetof(struct pthread, specific_used), as for s390/sparc
 #    endif
 
 #    if defined(__hppa__)
@@ -549,8 +549,6 @@ static struct tls_tcb *ThreadSelfTlsTcb() {
 #    endif
   return tcb;
 }
-
-uptr ThreadSelf() { return (uptr)ThreadSelfTlsTcb()->tcb_pthread; }
 
 int GetSizeFromHdr(struct dl_phdr_info *info, size_t size, void *data) {
   const Elf_Phdr *hdr = info->dlpi_phdr;

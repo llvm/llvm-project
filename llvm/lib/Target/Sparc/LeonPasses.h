@@ -16,7 +16,6 @@
 #include "llvm/Pass.h"
 
 namespace llvm {
-class SparcSubtarget;
 
 class LLVM_LIBRARY_VISIBILITY SparcErrataWorkaroundLegacy
     : public MachineFunctionPass {
@@ -31,6 +30,10 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
   }
 };
 

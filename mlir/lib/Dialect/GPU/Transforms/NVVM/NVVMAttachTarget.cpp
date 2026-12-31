@@ -15,14 +15,13 @@
 
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
 #include "mlir/Dialect/LLVMIR/NVVMAttributes.h"
+#include "mlir/Dialect/LLVMIR/NVVMDialectDecl.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/Pass/Pass.h"
 #include "llvm/Support/Regex.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_GPUNVVMATTACHTARGET
 #include "mlir/Dialect/GPU/Transforms/NVVM/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::NVVM;

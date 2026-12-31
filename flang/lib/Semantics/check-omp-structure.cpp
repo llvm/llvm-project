@@ -260,14 +260,25 @@ void OmpStructureChecker::CheckTempDescriptorMappings() {
   llvm::omp::Version version{context_.langOptions().getOpenMPVersion()};
   for (const auto &[symbol, source] : tempDescriptorEnterMaps_) {
     if (tempDescriptorExitMaps_.find(symbol) == tempDescriptorExitMaps_.end()) {
-      if (version >= 61) {
-        context_.Warn(common::UsageWarning::OpenMPUsage, source,
-            "The map of '%s' may include a descriptor that is created locally. Mapping this descriptor without an appropriate TARGET EXIT DATA in the same scope may result in the device retaining an invalid descriptor reference. To avoid mapping the descriptor utilize OpenMP's ref_ptee reference modifier to map just the data"_warn_en_US,
-            symbol->name());
+      parser::Message *message{nullptr};
+      if (symbol->owner().IsDerivedType() && IsAllocatable(*symbol)) {
+        // A component's descriptor belongs to the containing object and can
+        // be released from another scope.
+        message = context_.Warn(common::UsageWarning::OpenMPUsage, source,
+            "Mapping allocatable component '%s' may leave its descriptor mapped when only the allocated storage is released"_warn_en_US,
+            source);
+        if (message) {
+          message->Attach(source,
+              "A TARGET EXIT DATA through a nonallocatable assumed-shape dummy does not identify the original descriptor; release the component directly or through an ALLOCATABLE dummy"_en_US);
+        }
       } else {
-        context_.Warn(common::UsageWarning::OpenMPUsage, source,
+        message = context_.Warn(common::UsageWarning::OpenMPUsage, source,
             "The map of '%s' may include a descriptor that is created locally. Mapping this descriptor without an appropriate TARGET EXIT DATA in the same scope may result in the device retaining an invalid descriptor reference"_warn_en_US,
             symbol->name());
+      }
+      if (message && version >= 60) {
+        message->Attach(source,
+            "Use the 'ref_ptee' map modifier to map only the data"_en_US);
       }
     }
   }
@@ -569,6 +580,15 @@ private:
   const UnorderedSymbolSet &iteratorSymbols_;
   bool found_{false};
 };
+
+bool OmpStructureChecker::InExecutionPart() const {
+  return !partStack_.empty() && partStack_.back() == PartKind::ExecutionPart;
+}
+
+bool OmpStructureChecker::InSpecificationPart() const {
+  return !partStack_.empty() &&
+      partStack_.back() == PartKind::SpecificationPart;
+}
 
 bool OmpStructureChecker::IsAllowedClause(llvm::omp::Clause clauseId) {
   // Do not do clause checks while processing METADIRECTIVE.
@@ -1245,12 +1265,18 @@ void OmpStructureChecker::CheckDirectiveInDoConcurrent(parser::CharBlock source,
 void OmpStructureChecker::AddClauses(
     llvm::iterator_range<ClauseIterator> beginClauses,
     llvm::iterator_range<ClauseIterator> endClauses) {
+  llvm::SmallVector<const parser::OmpClause *> reductionClauses;
   // Record the clauses in the directive context.
   auto addClause{[&](const parser::OmpClause &clause) {
     llvm::omp::Clause clauseId{clause.Id()};
     AddClauseToCrtContext(clauseId);
     SetContextClause(clause);
     SetContextClauseInfo(clauseId);
+    if (clauseId == llvm::omp::OMPC_reduction ||
+        clauseId == llvm::omp::OMPC_in_reduction ||
+        clauseId == llvm::omp::OMPC_task_reduction) {
+      reductionClauses.push_back(&clause);
+    }
   }};
 
   for (const parser::OmpClause &clause : beginClauses) {
@@ -1261,6 +1287,7 @@ void OmpStructureChecker::AddClauses(
       addClause(clause);
     }
   }
+  CheckReductionStorageOverlap(reductionClauses);
 }
 
 void OmpStructureChecker::CheckMultipleOccurrence(
@@ -1449,6 +1476,17 @@ private:
 template <typename T>
 DirectiveSpellingVisitor(T &&) -> DirectiveSpellingVisitor<T>;
 
+void OmpStructureChecker::CheckNoOpenMPAssumption(
+    const parser::OmpDirectiveName &dirName) {
+  if (llvm::any_of(llvm::reverse(dirStack_), [this](const auto *parent) {
+        return omp::IsActiveNoOpenMPAssumption(*parent, context_);
+      })) {
+    context_.Warn(common::UsageWarning::OpenMPUsage, dirName.source,
+        "The %s directive may violate an enclosing ASSUME NO_OPENMP assumption"_warn_en_US,
+        GetUpperName(dirName.v, context_.langOptions().getOpenMPVersion()));
+  }
+}
+
 void OmpStructureChecker::Enter(const parser::OpenMPConstruct &x) {
   constructStack_.push_back(&x);
 
@@ -1462,8 +1500,12 @@ void OmpStructureChecker::Enter(const parser::OpenMPConstruct &x) {
   if (dirName.v == llvm::omp::Directive::OMPD_section) {
     return;
   }
+  const auto &spec{GetOmpDirectiveSpecification(x)};
+  if (omp::IsExecutableDirective(spec)) {
+    CheckNoOpenMPAssumption(dirName);
+  }
   PushContextAndClauseSets(dirName.source, dirName.v);
-  dirStack_.push_back(&GetOmpDirectiveSpecification(x));
+  dirStack_.push_back(&spec);
   CheckDirectiveDeprecation(x);
   CheckDirectiveInPureProcedure(dirName.source, dirName.v, *dirStack_.back());
   CheckDirectiveInDoConcurrent(dirName.source, dirName.v, *dirStack_.back());
@@ -1948,6 +1990,7 @@ void OmpStructureChecker::Enter(const parser::OmpBeginDirective &x) {
   switch (x.DirId()) {
   case llvm::omp::Directive::OMPD_metadirective:
     // Delimited METADIRECTIVE
+    FindUnreachableMetadirectiveVariants(x.Clauses());
     EnterDirectiveNest(MetadirectiveNest);
     break;
   default:
@@ -2186,7 +2229,14 @@ void OmpStructureChecker::Enter(const parser::OmpAssumesDirective &directive) {
   const parser::CharBlock source{directive.v.DirName().source};
   const Scope &scope{
       GetProgramUnitOrBlockConstructContaining(context_.FindScope(source))};
-  if (!scope.IsModule() && scope.kind() != Scope::Kind::Subprogram) {
+  // An interface body is not a subprogram. Its specification part is the only
+  // one nested in another specification part. Its scope alone cannot tell it
+  // apart from a MODULE PROCEDURE in the same module or submodule, which
+  // shares that scope.
+  bool inInterfaceBody{partStack_.size() > 1 &&
+      partStack_[partStack_.size() - 2] == PartKind::SpecificationPart};
+  if (inInterfaceBody ||
+      (!scope.IsModule() && scope.kind() != Scope::Kind::Subprogram)) {
     context_.Say(source,
         "ASSUMES directive must appear in the specification part of a module or subprogram"_err_en_US);
   }
@@ -2639,12 +2689,15 @@ void OmpStructureChecker::Enter(const parser::OmpAllocateDirective &x) {
   const parser::OmpDirectiveName &dirName{beginSpec.DirName()};
   ++allocateDirectiveLevel_;
 
-  bool isExecutable{partStack_.back() == PartKind::ExecutionPart};
+  bool isExecutable{InExecutionPart()};
 
   llvm::omp::Version version{context_.langOptions().getOpenMPVersion()};
-  if (isExecutable && allocateDirectiveLevel_ == 1 && version >= 52) {
-    context_.Warn(common::UsageWarning::OpenMPUsage, dirName.source,
-        "The executable form of the OpenMP ALLOCATE directive has been deprecated, please use ALLOCATORS instead"_warn_en_US);
+  if (isExecutable && allocateDirectiveLevel_ == 1) {
+    CheckNoOpenMPAssumption(dirName);
+    if (version >= 52) {
+      context_.Warn(common::UsageWarning::OpenMPUsage, dirName.source,
+          "The executable form of the OpenMP ALLOCATE directive has been deprecated, please use ALLOCATORS instead"_warn_en_US);
+    }
   }
 
   CheckIndividualAllocateDirective(x, isExecutable);
@@ -2682,7 +2735,7 @@ void OmpStructureChecker::Enter(const parser::OmpAllocateDirective &x) {
 }
 
 void OmpStructureChecker::Leave(const parser::OmpAllocateDirective &x) {
-  bool isExecutable{partStack_.back() == PartKind::ExecutionPart};
+  bool isExecutable{InExecutionPart()};
   if (isExecutable && allocateDirectiveLevel_ == 1) {
     CheckExecutableAllocateDirective(x);
   }
@@ -2894,9 +2947,9 @@ void OmpStructureChecker::Leave(const parser::OmpDeclareTargetDirective &x) {
       context_.Say(x.source,
           "If the DECLARE TARGET directive has a clause, it must contain at least one ENTER clause or LINK clause"_err_en_US);
     }
-    if (indirectClause && !enterClause) {
+    if (indirectClause && !enterClause && !toClause) {
       context_.Say(x.source,
-          "The INDIRECT clause cannot be used without the ENTER clause with the DECLARE TARGET directive."_err_en_US);
+          "The INDIRECT clause cannot be used without the ENTER or TO clause with the DECLARE TARGET directive."_err_en_US);
     }
     llvm::omp::Version version{context_.langOptions().getOpenMPVersion()};
     if (toClause && version >= 52) {
@@ -2904,6 +2957,39 @@ void OmpStructureChecker::Leave(const parser::OmpDeclareTargetDirective &x) {
           "The usage of TO clause on DECLARE TARGET directive has been deprecated. Use ENTER clause instead."_warn_en_US);
       SetAllowedClauseOverride(llvm::omp::Clause::OMPC_to,
           llvm::omp::Directive::OMPD_declare_target, /*ignored*/ version);
+    }
+    if (indirectClause) {
+      // The restriction applies only when the argument evaluates to true; an
+      // absent argument defaults to true.
+      bool isIndirect{true};
+      if (const auto &indirectExpr{
+              std::get<parser::OmpClause::Indirect>(indirectClause->u).v.v}) {
+        const auto &parserExpr{parser::UnwrapRef<parser::Expr>(*indirectExpr)};
+        if (auto &&expr{GetEvaluateExpr(parserExpr)}) {
+          if (evaluate::IsConstantExpr(*expr)) {
+            isIndirect = GetLogicalValue(*expr).value_or(true);
+          } else {
+            context_.Say(indirectClause->source,
+                "The argument of the INDIRECT clause must be a constant scalar logical expression"_err_en_US);
+            // Avoid a secondary DEVICE_TYPE diagnostic for an invalid argument.
+            isIndirect = false;
+          }
+        }
+      }
+      // The INDIRECT clause is only allowed together with DEVICE_TYPE(ANY) (an
+      // absent DEVICE_TYPE clause also implies ANY). A host- or device-only
+      // procedure cannot be the target of an indirect device invocation.
+      const parser::OmpClause *deviceTypeClause{
+          FindClause(llvm::omp::Clause::OMPC_device_type)};
+      if (isIndirect && deviceTypeClause) {
+        const auto &deviceType{
+            std::get<parser::OmpClause::DeviceType>(deviceTypeClause->u)};
+        if (deviceType.v.v !=
+            parser::OmpDeviceTypeClause::DeviceTypeDescription::Any) {
+          context_.Say(x.source,
+              "Only the DEVICE_TYPE(ANY) clause is allowed with the INDIRECT clause on the DECLARE TARGET directive"_err_en_US);
+        }
+      }
     }
   }
 
@@ -4294,12 +4380,9 @@ bool OmpStructureChecker::CheckReductionOperator(
     const parser::Name *name{std::get_if<parser::Name>(&procD.u)};
     bool valid{false};
     if (name && name->symbol) {
-      const SourceName &realName{name->symbol->GetUltimate().name()};
-      valid =
-          llvm::is_contained({"max", "min", "iand", "ior", "ieor"}, realName);
-      if (!valid) {
-        valid = name->symbol->GetUltimate().detailsIf<UserReductionDetails>();
-      }
+      const Symbol &ultimate{name->symbol->GetUltimate()};
+      valid = IsAllowedReductionFunction(ultimate.name()) ||
+          ultimate.detailsIf<UserReductionDetails>();
     }
     if (!valid) {
       context_.Say(source,
@@ -4672,6 +4755,142 @@ void OmpStructureChecker::CheckReductionArraySection(
       if (const auto *arrayElement{GetArrayElementFromObj(ompObject)}) {
         CheckArraySection(*arrayElement, GetLastName(*dataRef), clauseId);
       }
+    }
+  }
+}
+
+namespace {
+struct ReductionIndexRange {
+  std::int64_t lower;
+  std::int64_t upper;
+};
+
+struct ReductionSelection {
+  const Symbol *symbol;
+  parser::CharBlock source;
+  llvm::omp::Clause clause;
+  std::vector<ReductionIndexRange> dimensions;
+  bool isBare;
+};
+
+std::optional<ReductionIndexRange> GetReductionSubscriptRange(
+    evaluate::FoldingContext &foldingContext,
+    const evaluate::NamedEntity &entity, std::size_t dimension,
+    const parser::SectionSubscript &subscript) {
+  std::optional<std::int64_t> lower, upper;
+  std::optional<std::int64_t> stride{1};
+  if (const auto *index{std::get_if<parser::IntExpr>(&subscript.u)}) {
+    lower = upper = GetIntValue(*index);
+  } else if (const auto *triplet{
+                 std::get_if<parser::SubscriptTriplet>(&subscript.u)}) {
+    const std::optional<parser::Subscript> &lo{std::get<0>(triplet->t)};
+    const std::optional<parser::Subscript> &hi{std::get<1>(triplet->t)};
+    const std::optional<parser::Subscript> &step{std::get<2>(triplet->t)};
+    lower = lo ? GetIntValue(*lo)
+               : evaluate::ToInt64(evaluate::GetRawLowerBound(
+                     foldingContext, entity, dimension));
+    upper = hi ? GetIntValue(*hi)
+               : evaluate::ToInt64(evaluate::GetRawUpperBound(
+                     foldingContext, entity, dimension));
+    stride = step ? GetIntValue(*step) : 1;
+  }
+  // A nonunit stride with more than one element is not contiguous and
+  // receives the existing contiguity diagnostic. A singleton still
+  // selects exactly its lower bound.
+  if (!lower || !upper || !stride || *upper < *lower || *stride <= 0 ||
+      (*stride != 1 && *lower != *upper)) {
+    return std::nullopt;
+  }
+  return ReductionIndexRange{*lower, *upper};
+}
+
+std::optional<ReductionSelection> GetReductionSelection(
+    evaluate::FoldingContext &foldingContext, const parser::OmpObject &object,
+    const parser::OmpClause &clause) {
+  const parser::ArrayElement *array{GetArrayElementFromObj(object)};
+  const parser::Name *base{nullptr};
+  if (array) {
+    base = std::get_if<parser::Name>(&array->Base().u);
+  } else if (const auto *designator{
+                 std::get_if<parser::Designator>(&object.u)}) {
+    if (const auto *dataRef{std::get_if<parser::DataRef>(&designator->u)}) {
+      base = std::get_if<parser::Name>(&dataRef->u);
+    }
+  }
+  if (!base || !base->symbol) {
+    return std::nullopt;
+  }
+  evaluate::NamedEntity entity{base->symbol->GetUltimate()};
+  if (entity.Rank() == 0) {
+    return std::nullopt; // Scalar duplicates are diagnosed elsewhere.
+  }
+  ReductionSelection current{&base->symbol->GetUltimate(),
+      GetObjectSource(object).value_or(clause.source), clause.Id(), {}, !array};
+  // Every valid element of a whole array belongs to it, even when its
+  // extent is only known at run time.
+  if (!array) {
+    return current;
+  }
+  const std::list<parser::SectionSubscript> &subscripts{array->Subscripts()};
+  if (subscripts.size() != static_cast<std::size_t>(entity.Rank())) {
+    return std::nullopt;
+  }
+  for (const auto &[dimension, subscript] : llvm::enumerate(subscripts)) {
+    std::optional<ReductionIndexRange> range{GetReductionSubscriptRange(
+        foldingContext, entity, dimension, subscript)};
+    if (!range) {
+      return std::nullopt;
+    }
+    current.dimensions.push_back(*range);
+  }
+  return current;
+}
+
+bool ReductionSelectionsOverlap(
+    const ReductionSelection &x, const ReductionSelection &y) {
+  if (x.symbol != y.symbol) {
+    return false;
+  }
+  if (x.isBare || y.isBare) {
+    return true;
+  }
+  for (const auto &[lhs, rhs] : llvm::zip_equal(x.dimensions, y.dimensions)) {
+    if (lhs.upper < rhs.lower || rhs.upper < lhs.lower) {
+      return false;
+    }
+  }
+  return true;
+}
+} // namespace
+
+void OmpStructureChecker::CheckReductionStorageOverlap(
+    llvm::ArrayRef<const parser::OmpClause *> reductionClauses) {
+  std::vector<ReductionSelection> previous;
+  for (const parser::OmpClause *clause : reductionClauses) {
+    const parser::OmpObjectList &objects{*GetOmpObjectList(*clause)};
+    for (const parser::OmpObject &object : objects.v) {
+      std::optional<ReductionSelection> current{
+          GetReductionSelection(context_.foldingContext(), object, *clause)};
+      if (!current) {
+        continue;
+      }
+      for (const ReductionSelection &earlier : previous) {
+        if (earlier.isBare && current->isBare) {
+          continue;
+        }
+        if (ReductionSelectionsOverlap(earlier, *current)) {
+          context_
+              .Say(current->source,
+                  "%s list item selects storage already selected by another %s list item"_err_en_US,
+                  parser::omp::GetUpperName(current->clause,
+                      context_.langOptions().getOpenMPVersion()),
+                  parser::omp::GetUpperName(earlier.clause,
+                      context_.langOptions().getOpenMPVersion()))
+              .Attach(earlier.source, "Previous selection is here"_en_US);
+          break;
+        }
+      }
+      previous.push_back(std::move(*current));
     }
   }
 }
@@ -5331,8 +5550,8 @@ void OmpStructureChecker::Enter(const parser::OmpClause::Map &x) {
     }
   }
 
-  // Track temporary descriptor maps to warn about enter maps without matching
-  // exits in this scope. Reference modifiers control descriptor mapping
+  // Track descriptor maps to warn about enter maps without matching exits in
+  // this scope. Reference modifiers control descriptor mapping
   // explicitly. Iterator-dependent maps transfer only selected data, so they
   // neither introduce a descriptor map nor release one on exit.
   bool hasRefModifier{
@@ -5369,6 +5588,11 @@ void OmpStructureChecker::Enter(const parser::OmpClause::Map &x) {
           auto maybeSource{GetObjectSource(object)};
           parser::CharBlock source{
               maybeSource.value_or(GetContext().clauseSource)};
+          if (sym->owner().IsDerivedType() && IsAllocatable(*sym)) {
+            if (const auto *designator{GetDesignatorFromObj(object)}) {
+              source = designator->source;
+            }
+          }
           if (llvm::is_contained(leafs, Directive::OMPD_target_enter_data)) {
             tempDescriptorEnterMaps_.emplace(sym, source);
           } else {
@@ -6751,6 +6975,9 @@ struct NameHelper {
   static const parser::Name *Visit(const parser::ArrayElement &x) {
     return Visit(x.Base());
   }
+  static const parser::Name *Visit(const parser::StructureComponent &x) {
+    return &x.Component();
+  }
   static const parser::Name *Visit(const parser::Designator &x) {
     return common::visit([](auto &&s) { return Visit(s); }, x.u);
   }
@@ -6796,6 +7023,23 @@ void OmpStructureChecker::Enter(
 
 void OmpStructureChecker::Enter(const parser::OmpClause::DynamicAllocators &x) {
   CheckAllowedRequiresClause(llvm::omp::Clause::OMPC_dynamic_allocators);
+}
+
+void OmpStructureChecker::Enter(const parser::OmpClause::NoOpenmp &clause) {
+  if (clause.v &&
+      GetContext().directive == llvm::omp::Directive::OMPD_assumes) {
+    context_.Say(GetContext().clauseSource,
+        "NO_OPENMP clause with an argument on ASSUMES directive"_todo_en_US);
+    return;
+  }
+  llvm::omp::Version version{context_.langOptions().getOpenMPVersion()};
+  llvm::omp::Version since{60};
+  if (clause.v && version < since) {
+    context_.Say(GetContext().clauseSource,
+        "An argument to %s is an %s feature, %s"_warn_en_US,
+        parser::omp::GetUpperName(llvm::omp::Clause::OMPC_no_openmp, version),
+        ThisVersion(since), TryVersion(since));
+  }
 }
 
 void OmpStructureChecker::Enter(const parser::OmpClause::ReverseOffload &x) {
@@ -6887,6 +7131,7 @@ void OmpStructureChecker::Enter(const parser::OmpClause::ThreadLimit &x) {
 }
 
 void OmpStructureChecker::Enter(const parser::OpenMPInteropConstruct &x) {
+  llvm::omp::Version version{context_.langOptions().getOpenMPVersion()};
   bool isDependClauseOccurred{false};
   bool hasInitClause{false};
   int targetCount{0}, targetSyncCount{0};
@@ -7017,6 +7262,21 @@ void OmpStructureChecker::Enter(const parser::OpenMPInteropConstruct &x) {
                           "The foreign-runtime-identifier in a `prefer_type` modifier must be a constant expression of integer OpenMP type or a base language string literal"_err_en_US);
                     }
                   }
+                }
+                // The brace form is new in OpenMP 6.0.
+                auto isBraced =
+                    [](const parser::OmpPreferenceSpecification &prefSpec) {
+                      return std::holds_alternative<
+                          std::list<parser::OmpPreferenceSelector>>(prefSpec.u);
+                    };
+                llvm::omp::Version v60{60};
+                if (version < v60 && llvm::any_of(preferType->v, isBraced)) {
+                  auto &desc =
+                      llvm::omp::getDescriptor(llvm::omp::Modifier::PreferType);
+                  context_.Warn(common::UsageWarning::OpenMPFuture,
+                      OmpGetModifierSource(modifiers, preferType),
+                      "A preference-selector in the '%s' modifier is an %s feature, %s"_warn_en_US,
+                      desc.getName(), ThisVersion(v60), TryVersion(v60));
                 }
               }
               const auto *interopVar{parser::Unwrap<parser::OmpObject>(

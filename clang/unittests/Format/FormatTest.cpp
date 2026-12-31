@@ -3007,6 +3007,18 @@ TEST_F(FormatTest, ShortEnums) {
                Style);
 }
 
+TEST_F(FormatTest, ShortEnumsWithoutColumnLimit) {
+  FormatStyle Style = getLLVMStyle();
+  Style.ColumnLimit = 0;
+  verifyNoChange("enum { A, B, C };", Style);
+  verifyNoChange("enum {\n"
+                 "  A,\n"
+                 "  B,\n"
+                 "  C\n"
+                 "};",
+                 Style);
+}
+
 TEST_F(FormatTest, ShortCompoundRequirement) {
   constexpr StringRef Code("template <typename T>\n"
                            "concept c = requires(T x) {\n"
@@ -4491,6 +4503,28 @@ TEST_F(FormatTest, FormatsNamespaces) {
                "int i;\n"
                "} // namespace in\n"
                "} // namespace out",
+               Style);
+
+  Style.NamespaceIndentation = FormatStyle::NI_NonAnonymous;
+  verifyFormat("namespace A {\n"
+               "  int A;\n"
+               "}\n"
+               "namespace {\n"
+               "int A;\n"
+               "}",
+               Style);
+
+  Style.FixNamespaceComments = false;
+  verifyFormat("namespace A {\n"
+               "  namespace {\n"
+               "  int A;\n"
+               "  }\n"
+               "}\n"
+               "namespace {\n"
+               "namespace B {\n"
+               "  int B;\n"
+               "}\n"
+               "}",
                Style);
 
   FormatStyle ShortInlineFunctions = getLLVMStyle();
@@ -6154,8 +6188,16 @@ TEST_F(FormatTest, HashInMacroDefinition) {
                Style);
   verifyFormat("#define A void # ## #", Style);
 
-  Style.ColumnLimit = 60;
+  Style.ColumnLimit = 42;
   Style.AlignEscapedNewlines = FormatStyle::ENAS_DontAlign;
+  verifyFormat("#define M(f, ...) \\\n"
+               "  auto f = call(firstArgument, \\\n"
+               "                ##__VA_ARGS__);",
+               "#define M(f, ...) \\\n"
+               "  auto f = call(firstArgument, ##__VA_ARGS__);",
+               Style);
+
+  Style.ColumnLimit = 60;
   verifyFormat(
       "#define MACRO(Name) \\\n"
       "  struct LongPrefix##Name##LongSuffix< \\\n"
@@ -6170,6 +6212,19 @@ TEST_F(FormatTest, HashInMacroDefinition) {
                "    GEN_ID(one);\n"
                "  }\n"
                "}");
+}
+
+TEST_F(FormatTest, WrapsGNUVariadicMacroArguments) {
+  auto Style = getLLVMStyleWithColumns(40);
+  Style.AlignEscapedNewlines = FormatStyle::ENAS_DontAlign;
+  verifyFormat("#define F(...) \\\n"
+               "  f(long_argument_name, \\\n"
+               "    \"first string\" \\\n"
+               "    \"second string\", \\\n"
+               "    ##__VA_ARGS__)",
+               "#define F(...) f(long_argument_name, "
+               "\"first string\" \"second string\", ##__VA_ARGS__)",
+               Style);
 }
 
 TEST_F(FormatTest, RespectWhitespaceInMacroDefinitions) {
@@ -6528,6 +6583,20 @@ TEST_F(FormatTest, LayoutMacroDefinitionsStatementsSpanningBlocks) {
                "    g();  \\\n"
                "  });",
                getLLVMStyleWithColumns(11));
+}
+
+TEST_F(FormatTest, RejectsIncludeGuardFollowedByAnotherDirective) {
+  auto Style = getLLVMStyle();
+  Style.IndentPPDirectives = FormatStyle::PPDIS_BeforeHash;
+  verifyFormat("#ifndef HEADER_H\n"
+               "  #define HEADER_H\n"
+               "#endif\n"
+               "#define OTHER",
+               "#ifndef HEADER_H\n"
+               "#define HEADER_H\n"
+               "#endif\n"
+               "#define OTHER",
+               Style);
 }
 
 TEST_F(FormatTest, IndentPreprocessorDirectives) {
@@ -11925,6 +11994,11 @@ TEST_F(FormatTest, UnderstandsTemplateParameters) {
   verifyFormat("bool x = 5 < a<int>::x;");
   verifyFormat("bool x = a < 4 ? a > 2 : false;");
   verifyFormat("bool x = f() ? a < 2 : a > 2;");
+  verifyFormat("bool g() { return cond ? y < 1 : y > (a); }");
+  verifyFormat("bool g() { return cond ? y < 1 : y > T{a}; }");
+  verifyFormat("void g() { cond ? y < 1 : y > (a); }");
+  verifyFormat("bool g() { return cond ? y < a ? 1 : 2 : y > (b); }");
+  verifyFormat("bool g() { return cond ? cond2 ? y < 1 : z : y > (a); }");
 
   verifyGoogleFormat("A<A<int>> a;");
   verifyGoogleFormat("A<A<A<int>>> a;");
@@ -21533,6 +21607,17 @@ TEST_F(FormatTest, FormatsLambdas) {
                "          }};\n"
                "}",
                LLVMWithBeforeLambdaBody);
+  verifyFormat("if ([]()\n"
+               "    {\n"
+               "      return true;\n"
+               "    }()) {\n"
+               "}",
+               LLVMWithBeforeLambdaBody);
+  verifyFormat("fun([]()\n"
+               "    {\n"
+               "      return 17;\n"
+               "    });",
+               LLVMWithBeforeLambdaBody);
 
   LLVMWithBeforeLambdaBody.AllowShortLambdasOnASingleLine =
       FormatStyle::SLS_Empty;
@@ -22087,6 +22172,17 @@ TEST_F(FormatTest, LambdaWithLineComments) {
                "  }, []() {}\n"
                ");",
                LLVMWithBeforeLambdaBody);
+}
+
+TEST_F(FormatTest, LambdaWithCommentedStreamOperators) {
+  verifyFormat("consume([](int value) -> ns::Result {\n"
+               "  out\n"
+               "      // value\n"
+               "      << value\n"
+               "      // flush\n"
+               "      << endl;\n"
+               "  return {};\n"
+               "});");
 }
 
 TEST_F(FormatTest, EmptyLinesInLambdas) {
@@ -22918,6 +23014,11 @@ TEST_F(FormatTest, DoNotCrashOnInvalidInput) {
   verifyNoCrash(
       "#xxxx??x<xxxxxxx||??x<xxxxxxx and xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
   verifyNoCrash("a &alias & =");
+  verifyNoCrash("void f() requires ((a && b) {}");
+  verifyNoCrash("template <typename... T> int foo()\n"
+                "  requires ((C<T> && ... && ... && C<T> ) {\n"
+                "    return 42;\n"
+                "  }");
 }
 
 TEST_F(FormatTest, FormatsTableGenCode) {

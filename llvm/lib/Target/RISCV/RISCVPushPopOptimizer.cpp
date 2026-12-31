@@ -14,6 +14,7 @@
 #include "RISCV.h"
 #include "RISCVInstrInfo.h"
 #include "RISCVMachineFunctionInfo.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
@@ -38,6 +39,10 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
   }
 };
 
@@ -107,6 +112,13 @@ bool RISCVPushPopOptImpl::usePopRet(MachineBasicBlock::iterator &MBBI,
                                 PopDesc.NumImplicitDefs;
   for (unsigned i = FirstNonDeclaredOp; i < MBBI->getNumOperands(); ++i)
     PopRetBuilder.add(MBBI->getOperand(i));
+
+  for (auto I = std::next(MBBI); I != NextI;) {
+    if (I->isCFIInstruction())
+      I = I->eraseFromParent();
+    else
+      ++I;
+  }
 
   MBBI->eraseFromParent();
   NextI->eraseFromParent();
@@ -178,11 +190,21 @@ bool RISCVPushPopOptImpl::runOnMachineFunction(MachineFunction &MF) {
         RetMBBI == MBB.begin())
       continue;
 
-    // The previous instruction should be a POP.
-    auto PopMBBI = prev_nodbg(RetMBBI, MBB.begin());
-    if (isPop(PopMBBI->getOpcode()) &&
-        PopMBBI->getFlag(MachineInstr::FrameDestroy))
-      Modified |= usePopRet(PopMBBI, RetMBBI, adjustRetVal(PopMBBI));
+    // Skip CFI and debug instructions between POP and RET to find the POP.
+    auto PopMBBI = RetMBBI;
+    while (PopMBBI != MBB.begin()) {
+      --PopMBBI;
+
+      if (PopMBBI->isCFIInstruction() || PopMBBI->isDebugInstr() ||
+          PopMBBI->isPseudoProbe())
+        continue;
+
+      if (isPop(PopMBBI->getOpcode()) &&
+          PopMBBI->getFlag(MachineInstr::FrameDestroy))
+        Modified |= usePopRet(PopMBBI, RetMBBI, adjustRetVal(PopMBBI));
+
+      break;
+    }
   }
 
   return Modified;
@@ -204,6 +226,8 @@ bool RISCVPushPopOptLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 RISCVPushPopOptPass::run(MachineFunction &MF,
                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   RISCVPushPopOptImpl Impl;
   return Impl.runOnMachineFunction(MF)
              ? getMachineFunctionPassPreservedAnalyses()

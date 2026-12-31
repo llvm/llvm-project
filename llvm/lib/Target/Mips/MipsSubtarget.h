@@ -91,9 +91,6 @@ class MipsSubtarget : public MipsGenSubtargetInfo {
   // Used to avoid printing ginv warnings multiple times.
   static bool GINVWarningPrinted;
 
-  // Used to avoid printing Mips1 warnings multiple times.
-  static bool MIPS1WarningPrinted;
-
   // Used to avoid printing virt warnings multiple times.
   static bool VirtWarningPrinted;
 
@@ -154,8 +151,21 @@ class MipsSubtarget : public MipsGenSubtargetInfo {
   // IsR5900 - CPU is R5900 (PlayStation 2 Emotion Engine).
   bool IsR5900;
 
+  // IsLoongson2E/IsLoongson2F - CPU is a Loongson 2E or 2F.
+  bool IsLoongson2E = false;
+  bool IsLoongson2F = false;
+
   // FixR5900 - Enable R5900 short loop erratum fix.
   bool FixR5900;
+
+  // UseLLSC - Use ll and sc for atomic operations and sync for fences. The
+  // processors that have them set this. MIPS I and the R5900 do not, but it
+  // can be given for them when the kernel emulates these instructions.
+  bool UseLLSC = false;
+
+  // UseSync - Use sync for fences. The processors that have it set this, and
+  // UseLLSC implies it.
+  bool UseSync = false;
 
   // UseSmallSection - Small section is used.
   bool UseSmallSection;
@@ -227,6 +237,10 @@ class MipsSubtarget : public MipsGenSubtargetInfo {
   // Disable use of the `jal` instruction.
   bool UseLongCalls = false;
 
+  // Assume that lock-free native-width atomics are available without ll and
+  // sc.
+  bool HasForcedAtomics = false;
+
   // Assume 32-bit GOT.
   bool UseXGOT = false;
 
@@ -258,6 +272,7 @@ public:
   bool enablePostRAScheduler() const override;
   void getCriticalPathRCs(RegClassVector &CriticalPathRCs) const override;
   CodeGenOptLevel getOptLevelToEnablePostRAScheduler() const override;
+  void mirFileLoaded(MachineFunction &MF) const override;
 
   bool isABI_N64() const;
   bool isABI_N32() const;
@@ -290,6 +305,7 @@ public:
   bool hasMips3() const { return MipsArchVersion >= Mips3; }
   bool hasMips4() const { return MipsArchVersion >= Mips4; }
   bool hasMips5() const { return MipsArchVersion >= Mips5; }
+  bool hasMips3_32r2() const { return HasMips3_32r2; }
   bool hasMips4_32() const { return HasMips4_32; }
   bool hasMips4_32r2() const { return HasMips4_32r2; }
   bool hasMips32() const {
@@ -322,6 +338,10 @@ public:
   bool hasCnMips() const { return HasCnMips; }
   bool hasCnMipsP() const { return HasCnMipsP; }
   bool isR5900() const { return IsR5900; }
+  bool isLoongson2E() const { return IsLoongson2E; }
+  bool isLoongson2F() const { return IsLoongson2F; }
+  bool useLLSC() const { return UseLLSC; }
+  bool useSync() const { return UseSync; }
   bool fixR5900() const { return FixR5900; }
 
   bool isLittle() const { return IsLittle; }
@@ -367,6 +387,7 @@ public:
   bool hasCRC() const { return HasCRC; }
   bool hasVirt() const { return HasVirt; }
   bool hasGINV() const { return HasGINV; }
+  bool hasForcedAtomics() const { return HasForcedAtomics; }
   bool useIndirectJumpsHazard() const {
     return UseIndirectJumpsHazard && hasMips32r2();
   }

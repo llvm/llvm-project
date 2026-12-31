@@ -22,7 +22,9 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/Store.h"
 #include "llvm/ADT/FoldingSet.h"
 #include "llvm/ADT/ImmutableMap.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/Allocator.h"
+#include <functional>
 #include <optional>
 #include <utility>
 
@@ -39,17 +41,18 @@ class AnalysisManager;
 class CallEvent;
 class CallEventManager;
 
-typedef std::unique_ptr<ConstraintManager>(*ConstraintManagerCreator)(
-    ProgramStateManager &, ExprEngine *);
-typedef std::unique_ptr<StoreManager>(*StoreManagerCreator)(
-    ProgramStateManager &);
+using ConstraintManagerCreator =
+    std::function<std::unique_ptr<ConstraintManager>(ProgramStateManager &,
+                                                     ExprEngine *)>;
+using StoreManagerCreator =
+    std::function<std::unique_ptr<StoreManager>(ProgramStateManager &)>;
 
 //===----------------------------------------------------------------------===//
 // ProgramStateTrait - Traits used by the Generic Data Map of a ProgramState.
 //===----------------------------------------------------------------------===//
 
 template <typename T> struct ProgramStateTrait {
-  typedef typename T::data_type data_type;
+  using data_type = typename T::data_type;
   static inline void *MakeVoidPtr(data_type D) { return (void*) D; }
   static inline data_type MakeData(void *const* P) {
     return P ? (data_type) *P : (data_type) 0;
@@ -70,7 +73,7 @@ template <typename T> struct ProgramStateTrait {
 ///  values will never change.
 class ProgramState : public llvm::FoldingSetNode {
 public:
-  typedef llvm::ImmutableMap<const void *, void *> GenericDataMap;
+  using GenericDataMap = llvm::ImmutableMap<const void *, void *>;
 
 private:
   void operator=(const ProgramState& R) = delete;
@@ -125,7 +128,7 @@ private:
   }
   ProgramStateRef cloneAsPosteriorlyOverconstrained() const;
 
-  unsigned refCount;
+  mutable unsigned refCount;
 
   /// makeWithStore - Return a ProgramState with the same values as the current
   ///  state with the exception of using the specified Store.
@@ -142,6 +145,7 @@ public:
   /// Copy ctor - We must explicitly define this or else the "Next" ptr
   ///  in FoldingSetNode will also get copied.
   ProgramState(const ProgramState &RHS);
+  ProgramState(ProgramState &&RHS);
 
   ~ProgramState();
 
@@ -316,9 +320,6 @@ public:
   /// be triggered by this event.
   ///
   /// \param Regions the set of regions to be invalidated.
-  /// \param Elem The CFG Element that caused the invalidation.
-  /// \param BlockCount The number of times the current basic block has been
-  ///        visited.
   /// \param CausesPointerEscape the flag is set to true when the invalidation
   ///        entails escape of a symbol (representing a pointer). For example,
   ///        due to it being passed as an argument in a call.
@@ -327,15 +328,14 @@ public:
   ///        the call and should be considered directly invalidated.
   /// \param ITraits information about special handling for particular regions
   ///        or symbols.
-  [[nodiscard]] ProgramStateRef invalidateRegions(
-      ArrayRef<const MemRegion *> Regions, ConstCFGElementRef Elem,
-      unsigned BlockCount, const StackFrame *SF, bool CausesPointerEscape,
-      InvalidatedSymbols *IS = nullptr, const CallEvent *Call = nullptr,
-      RegionAndSymbolInvalidationTraits *ITraits = nullptr) const;
+  [[nodiscard]] ProgramStateRef
+  invalidateRegions(ArrayRef<const MemRegion *> Regions, const StackFrame *SF,
+                    bool CausesPointerEscape, InvalidatedSymbols *IS = nullptr,
+                    const CallEvent *Call = nullptr,
+                    RegionAndSymbolInvalidationTraits *ITraits = nullptr) const;
 
   [[nodiscard]] ProgramStateRef
-  invalidateRegions(ArrayRef<SVal> Values, ConstCFGElementRef Elem,
-                    unsigned BlockCount, const StackFrame *SF,
+  invalidateRegions(ArrayRef<SVal> Values, const StackFrame *SF,
                     bool CausesPointerEscape, InvalidatedSymbols *IS = nullptr,
                     const CallEvent *Call = nullptr,
                     RegionAndSymbolInvalidationTraits *ITraits = nullptr) const;
@@ -483,8 +483,10 @@ public:
   void dump() const;
 
 private:
-  friend void ProgramStateRetain(const ProgramState *state);
-  friend void ProgramStateRelease(const ProgramState *state);
+  friend struct llvm::IntrusiveRefCntPtrInfo<const ProgramState>;
+
+  void retain() const { ++refCount; }
+  void release() const;
 
   SVal desugarReference(SVal Val) const;
   SVal wrapSymbolicRegion(SVal Base) const;
@@ -496,19 +498,39 @@ private:
 
 class ProgramStateManager {
   friend class ProgramState;
-  friend void ProgramStateRelease(const ProgramState *state);
+
 private:
   /// Eng - The ExprEngine that owns this state manager.
   ExprEngine *Eng; /* Can be null. */
 
   EnvironmentManager                   EnvMgr;
   std::unique_ptr<StoreManager>        StoreMgr;
-  std::unique_ptr<ConstraintManager>   ConstraintMgr;
 
   ProgramState::GenericDataMap::Factory     GDMFactory;
 
-  typedef llvm::DenseMap<const void *, std::pair<void *, void (*)(void *)>>
-      GDMContextsTy;
+  /// Owns the GDM contexts:
+  /// Maps a GDM key to its context and to the function that destroys it.
+  class GDMContextsTy {
+  public:
+    using GDMKey = void *;
+    using ConstGDMKey = const void *;
+    using DeleterTy = void (*)(GDMKey);
+    using ContextAndDeleter = std::pair<GDMKey, DeleterTy>;
+
+    GDMContextsTy() = default;
+    GDMContextsTy(const GDMContextsTy &) = delete;
+    GDMContextsTy &operator=(const GDMContextsTy &) = delete;
+
+    ~GDMContextsTy() {
+      for (auto [Ctx, Deleter] : llvm::make_second_range(Contexts))
+        Deleter(Ctx);
+    }
+
+    ContextAndDeleter &operator[](ConstGDMKey Key) { return Contexts[Key]; }
+
+  private:
+    llvm::DenseMap<ConstGDMKey, ContextAndDeleter> Contexts;
+  };
   GDMContextsTy GDMContexts;
 
   /// StateSet - FoldingSet containing all the states created for analyzing
@@ -526,6 +548,14 @@ private:
 
   /// A vector of ProgramStates that we can reuse.
   std::vector<ProgramState *> freeStates;
+
+  /// Declared last, so that it is destroyed first. A constraint manager may
+  /// cache ProgramStateRefs, and releasing a state needs the members above
+  /// (the state set, the allocator, the GDM contexts, ...) to still be alive.
+  std::unique_ptr<ConstraintManager> ConstraintMgr;
+
+  /// Called when the reference count of \p State drops to zero.
+  void freeState(ProgramState *State);
 
 public:
   ProgramStateManager(ASTContext &Ctx,
@@ -598,7 +628,7 @@ public:
     StoreMgr->iterBindings(state->getStore(), F);
   }
 
-  ProgramStateRef getPersistentState(ProgramState &Impl);
+  ProgramStateRef getPersistentState(ProgramState &&Impl);
   ProgramStateRef getPersistentStateWithGDM(ProgramStateRef FromState,
                                            ProgramStateRef GDMState);
 
@@ -689,6 +719,12 @@ public:
 //===----------------------------------------------------------------------===//
 // Out-of-line method definitions for ProgramState.
 //===----------------------------------------------------------------------===//
+
+inline void ProgramState::release() const {
+  assert(refCount > 0);
+  if (--refCount == 0)
+    stateMgr->freeState(const_cast<ProgramState *>(this));
+}
 
 inline ConstraintManager &ProgramState::getConstraintManager() const {
   return stateMgr->getConstraintManager();
@@ -879,7 +915,7 @@ CB ProgramState::scanReachableSymbols(
 /// SymbolVisitor. Terminates recursive traversal when the visitor function
 /// returns false.
 class ScanReachableSymbols {
-  typedef llvm::DenseSet<const void*> VisitedItems;
+  using VisitedItems = llvm::DenseSet<const void *>;
 
   VisitedItems visited;
   ProgramStateRef state;

@@ -106,6 +106,8 @@ These manipulate the control stack and program counter. Both `if` and `ifelse` e
 
 Every `Integer` value on the data stack is signed. `+`, `-`, `*`, `/`, `%`, `=`, `!=`, `<`, `>`, `=<`, `>=` are defined for `Integer` (and deprecated `Int`/`UInt`) and operate on the operands' mathematical values.
 
+`=` and `!=` are additionally defined for `String` operands, and compare the strings' contents. The result is an `Integer` (`1` if the condition holds, `0` otherwise). Mixing a `String` with a non-`String` operand is an error.
+
 `<<`, `>>`, `&`, `|`, `^`, `~` are bitwise operations and operate on an `Integer`'s underlying two's complement bit pattern rather than its mathematical value. Because a bitwise operation never treats its operands as having a sign, `>>` is always a logical (zero-filling) shift, not an arithmetic shift, and a negative operand is not an error.
 
 ```{eval-rst}
@@ -146,41 +148,42 @@ For security reasons the list of functions callable with `call` is predefined. T
 Method is one of a predefined set of *Selectors*.
 
 ```{eval-rst}
-====  ===============================  ====================================================================  ======================================
-Sel.  Mnemonic                         Stack Effect                                                          Description
-----  -------------------------------  --------------------------------------------------------------------  --------------------------------------
-0x00  ``summary``                      ``(Object @summary -> String)``                                       ``SBValue::GetSummary``
-0x01  ``type_summary``                 ``(Object @type_summary -> String)``                                  ``SBValue::GetTypeSummary``
-0x10  ``get_num_children``             ``(Object @get_num_children -> Integer)``                             ``SBValue::GetNumChildren``
-0x11  ``get_child_at_index``           ``(Object Integer @get_child_at_index -> Object)``                    ``SBValue::GetChildAtIndex``
-0x12  ``get_child_with_name``          ``(Object String @get_child_with_name -> Object)``                    ``SBValue::GetChildMemberWithName``
-0x13  ``get_child_index``              ``(Object String @get_child_index -> Integer)``                       ``SBValue::GetChildIndex``
-0x14  ``get_parent``                   ``(Object @get_parent -> Object)``                                    ``SBValue::GetParent``
-0x15  ``get_type``                     ``(Object @get_type -> Type)``                                        ``SBValue::GetType``
-0x16  ``get_template_argument_type``   ``(Type Integer @get_template_argument_type -> Type)``                ``SBValue::GetTemplateArgumentType``
-0x17  ``cast``                         ``(Object Type @cast -> Object)``                                     ``SBValue::Cast``
-0x18  ``get_synthetic_value``          ``(Object @get_synthetic_value -> Object)``                           ``SBValue::GetSyntheticValue``
-0x19  ``get_non_synthetic_value``      ``(Object @get_non_synthetic_value -> Object)``                       ``SBValue::GetNonSyntheticValue``
-0x20  ``get_value``                    ``(Object @get_value -> Object)``                                     ``SBValue::GetValue``
-0x21  ``get_value_as_unsigned``        ``(Object @get_value_as_unsigned -> Integer)``                        ``SBValue::GetValueAsUnsigned``
-0x22  ``get_value_as_signed``          ``(Object @get_value_as_signed -> Integer)``                          ``SBValue::GetValueAsSigned``
-0x23  ``get_value_as_address``         ``(Object @get_value_as_address -> Integer)``                         ``SBValue::GetValueAsAddress``
-0x24  ``clone``                        ``(Object String @clone -> Object)``                                  ``SBValue::Clone``
-0x25  ``get_pointee_type``             ``(Type @get_pointee_type -> Type)``                                  ``SBType::GetPointeeType``
-0x26  ``get_byte_size``                ``(Type @get_byte_size -> Integer)``                                  ``SBType::GetByteSize``
-0x27  ``create_child_at_offset``       ``(Object String Integer Type @create_child_at_offset -> Object)``    ``SBValue::CreateChildAtOffset``
-0x28  ``get_byte_stride``              ``(Type @get_byte_stride -> Integer)``                                ``SBType::GetByteStride``
-0x40  ``read_memory_byte``             ``(UInt @read_memory_byte -> UInt)``                                  ``Target::ReadMemory``
-0x41  ``read_memory_uint32``           ``(UInt @read_memory_uint32 -> UInt)``                                ``Target::ReadMemory``
-0x42  ``read_memory_int32``            ``(UInt @read_memory_int32 -> Int)``                                  ``Target::ReadMemory``
-0x43  ``read_memory_uint64``           ``(UInt @read_memory_uint64 -> UInt)``                                ``Target::ReadMemory``
-0x44  ``read_memory_int64``            ``(UInt @read_memory_int64 -> Int)``                                  ``Target::ReadMemory``
-0x45  ``read_memory_address``          ``(UInt @read_memory_uint64 -> UInt)``                                ``Target::ReadMemory``
-0x46  ``read_memory``                  ``(UInt Type @read_memory -> Object)``                                ``Target::ReadMemory``
-0x50  ``fmt``                          ``(arg0 ... argN String @fmt -> String)``                             ``llvm::formatv``
-0x51  ``sprintf``                      ``(String arg0 ... sprintf -> String)``                               ``sprintf``
-0x52  ``strlen``                       ``(String strlen -> Integer)``                                        ``strlen in bytes``
-====  ===============================  ====================================================================  ======================================
+====  ===============================  =====================================================================  ======================================
+Sel.  Mnemonic                         Stack Effect                                                           Description
+----  -------------------------------  ---------------------------------------------------------------------  --------------------------------------
+0x00  ``summary``                      ``(Object @summary -> String)``                                        ``SBValue::GetSummary``
+0x01  ``type_summary``                 ``(Object @type_summary -> String)``                                   ``SBValue::GetTypeSummary``
+0x10  ``get_num_children``             ``(Object @get_num_children -> Integer)``                              ``SBValue::GetNumChildren``
+0x11  ``get_child_at_index``           ``(Object Integer @get_child_at_index -> Object)``                     ``SBValue::GetChildAtIndex``
+0x12  ``get_child_with_name``          ``(Object String @get_child_with_name -> Object)``                     ``SBValue::GetChildMemberWithName``
+0x13  ``get_child_index``              ``(Object String @get_child_index -> Integer)``                        ``SBValue::GetChildIndex``
+0x14  ``get_parent``                   ``(Object @get_parent -> Object)``                                     ``SBValue::GetParent``
+0x15  ``get_type``                     ``(Object @get_type -> Type)``                                         ``SBValue::GetType``
+0x16  ``get_template_argument_type``   ``(Type Integer @get_template_argument_type -> Type)``                 ``SBValue::GetTemplateArgumentType``
+0x17  ``cast``                         ``(Object Type @cast -> Object)``                                      ``SBValue::Cast``
+0x18  ``get_synthetic_value``          ``(Object @get_synthetic_value -> Object)``                            ``SBValue::GetSyntheticValue``
+0x19  ``get_non_synthetic_value``      ``(Object @get_non_synthetic_value -> Object)``                        ``SBValue::GetNonSyntheticValue``
+0x20  ``get_value``                    ``(Object @get_value -> Object)``                                      ``SBValue::GetValue``
+0x21  ``get_value_as_unsigned``        ``(Object @get_value_as_unsigned -> Integer)``                         ``SBValue::GetValueAsUnsigned``
+0x22  ``get_value_as_signed``          ``(Object @get_value_as_signed -> Integer)``                           ``SBValue::GetValueAsSigned``
+0x23  ``get_value_as_address``         ``(Object @get_value_as_address -> Integer)``                          ``SBValue::GetValueAsAddress``
+0x24  ``clone``                        ``(Object String @clone -> Object)``                                   ``SBValue::Clone``
+0x25  ``get_pointee_type``             ``(Type @get_pointee_type -> Type)``                                   ``SBType::GetPointeeType``
+0x26  ``get_byte_size``                ``(Type @get_byte_size -> Integer)``                                   ``SBType::GetByteSize``
+0x27  ``create_child_at_offset``       ``(Object String Integer Type @create_child_at_offset -> Object)``     ``SBValue::CreateChildAtOffset``
+0x28  ``get_byte_stride``              ``(Type @get_byte_stride -> Integer)``                                 ``SBType::GetByteStride``
+0x29  ``create_value_from_address``    ``(Object String Integer Type @create_value_from_address -> Object)``  ``SBValue::CreateValueFromAddress``
+0x40  ``read_memory_byte``             ``(UInt @read_memory_byte -> UInt)``                                   ``Target::ReadMemory``
+0x41  ``read_memory_uint32``           ``(UInt @read_memory_uint32 -> UInt)``                                 ``Target::ReadMemory``
+0x42  ``read_memory_int32``            ``(UInt @read_memory_int32 -> Int)``                                   ``Target::ReadMemory``
+0x43  ``read_memory_uint64``           ``(UInt @read_memory_uint64 -> UInt)``                                 ``Target::ReadMemory``
+0x44  ``read_memory_int64``            ``(UInt @read_memory_int64 -> Int)``                                   ``Target::ReadMemory``
+0x45  ``read_memory_address``          ``(UInt @read_memory_uint64 -> UInt)``                                 ``Target::ReadMemory``
+0x46  ``read_memory``                  ``(UInt Type @read_memory -> Object)``                                 ``Target::ReadMemory``
+0x50  ``fmt``                          ``(arg0 ... argN String @fmt -> String)``                              ``llvm::formatv``
+0x51  ``sprintf``                      ``(String arg0 ... sprintf -> String)``                                ``sprintf``
+0x52  ``strlen``                       ``(String strlen -> Integer)``                                         ``strlen in bytes``
+====  ===============================  =====================================================================  ======================================
 ```
 
 ### Formatting strings
@@ -245,12 +248,19 @@ The version number is increased whenever an incompatible change is made, either 
 
 Space between two records may be padded with NULL bytes.
 
-A record consists of a dictionary key, which is a type name or regex.
+A record consists of a type key, which is a name or regex.
 
-- Length of the key in bytes (ULEB128)
-- The key (UTF-8)
+- Length of the type key in bytes (ULEB128)
+- The type key (UTF-8)
 
 A regex has to start with `^`, which is part of the regular expression.
+
+In version 3 and later, the type key is followed by the name of the category that the record's formatters are all added to.
+
+- Length of the category name in bytes (ULEB128)
+- The category name (UTF-8)
+
+An empty category name means the `default` category. If the category does not exist, LLDB creates and enables it. An existing category is used as is, and its enabled state is not changed.
 
 After this comes a flag bitfield, which is a ULEB-encoded `lldb::TypeOptions` bitfield.
 
@@ -264,7 +274,7 @@ This is followed by one or more dictionary values that immediately follow each o
 
 ### Calling conventions
 
-A record's version number (see [Embedding](#embedding)) also determines the calling convention of its methods. This includes how `self` (aka `this`) is represented. This section describes version 2; see [Version 1](#version-1) for the differences in version 1.
+A record's version number (see [Embedding](#embedding)) also determines the calling convention of its methods. This includes how `self` (aka `this`) is represented.
 
 The runtime owns `self`, a `Dictionary` that starts out empty. The runtime passes a reference to `self` as the first argument to every method except `@summary`, followed by that method's arguments (if any). Methods may modify `self` in place, and do not return it. The runtime's ownership of `self` ensures modifications to the `Dictionary` are visible to subsequent method calls.
 
@@ -298,9 +308,11 @@ Execution begins at the first byte in the program. The program counter of the vi
 
 Errors are unrecoverable, the entire expression will fail if any kind of error is encountered.
 
-## Version 1
+## Version Changes
 
-Version 1 records use the same record layout as version 2 (see [Embedding](#embedding)), but an older calling convention:
+Version 3 added an optional category name to the record layout.
+
+Version 1 and 2 use the same record layout (see [Embedding](#embedding)), but Version 1 use an older calling convention:
 
 - There is no `self` dictionary. Instead, `self` is whatever is left on the data stack after `@init` and `@update` run. Nothing constrains its shape: it can be zero, one, or many values (written `Object+` below), and it is passed to the other methods in place of the `Dictionary`.
 - If `@init` is not specified, `self` is the given Object.

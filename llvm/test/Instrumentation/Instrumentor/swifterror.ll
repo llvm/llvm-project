@@ -19,15 +19,15 @@ define swiftcc ptr @arg_load_store(ptr swifterror %error, i32 %x) {
 ; CHECK-SAME: ptr swifterror [[ERROR:%.*]], i32 [[X:%.*]]) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = alloca <{ i32, i32, [4 x i8], i32 }>, align 8
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP1]], ptr @__instrumentor_value_pack, i64 16, i1 false)
-; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw <{ i32, i32, [4 x i8], i32 }>, ptr [[TMP1]], i32 0, i32 3
+; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 12
 ; CHECK-NEXT:    store i32 [[X]], ptr [[TMP2]], align 4
 ; CHECK-NEXT:    call void @__instrumentor_pre_function(ptr @arg_load_store, ptr @__instrumentor_.str.3, i32 2, ptr [[TMP1]], i8 0, i32 5) #[[ATTR1]]
-; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i32 12
+; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i8, ptr [[TMP1]], i64 12
 ; CHECK-NEXT:    [[TMP4:%.*]] = load i32, ptr [[TMP3]], align 4
 ; CHECK-NEXT:    store ptr null, ptr [[ERROR]], align 8
 ; CHECK-NEXT:    [[E:%.*]] = load ptr, ptr [[ERROR]], align 8
 ; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP1]], ptr @__instrumentor_value_pack, i64 16, i1 false)
-; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw <{ i32, i32, [4 x i8], i32 }>, ptr [[TMP1]], i32 0, i32 3
+; CHECK-NEXT:    [[TMP5:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 12
 ; CHECK-NEXT:    store i32 [[X]], ptr [[TMP5]], align 4
 ; CHECK-NEXT:    call void @__instrumentor_post_function(ptr @arg_load_store, ptr @__instrumentor_.str.3, i32 2, ptr [[TMP1]], i8 0, i32 -6) #[[ATTR1]]
 ; CHECK-NEXT:    ret ptr [[E]]
