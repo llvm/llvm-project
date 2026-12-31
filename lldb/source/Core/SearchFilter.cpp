@@ -9,6 +9,7 @@
 #include "lldb/Core/SearchFilter.h"
 
 #include "lldb/Breakpoint/Breakpoint.h"
+#include "lldb/Core/Debugger.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Core/ModuleList.h"
 #include "lldb/Symbol/CompileUnit.h"
@@ -22,7 +23,9 @@
 
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/ErrorHandling.h"
+#include "llvm/Support/ThreadPool.h"
 
+#include <algorithm>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -213,6 +216,56 @@ void SearchFilter::Search(Searcher &searcher) {
   }
 
   DoModuleIteration(empty_sc, searcher);
+}
+
+void SearchFilter::LoadDeferredSymbols(const char *caller) {
+  if (!m_target_sp)
+    return;
+  m_target_sp->GetImages().LoadDeferredSymbols(
+      m_target_sp->GetParallelModuleLoad(),
+      [this](const ModuleSP &module_sp) { return ModulePasses(module_sp); },
+      caller);
+}
+
+void SearchFilter::SearchLoadingDeferredSymbols(Searcher &searcher,
+                                                const char *caller) {
+  if (!m_target_sp)
+    return;
+  if (searcher.GetDepth() != lldb::eSearchDepthModule) {
+    LoadDeferredSymbols(caller);
+    Search(searcher);
+    return;
+  }
+
+  std::vector<ModuleSP> modules;
+  ModuleList module_list = m_target_sp->GetImages();
+  for (ModuleSP module_sp : module_list.ModulesNoLocking())
+    if (ModulePasses(module_sp))
+      modules.push_back(module_sp);
+
+  // Enough modules per batch to keep the thread pool busy, and few enough
+  // that a search that stops early loads few symbols it doesn't need.
+  // Without parallel loading, loading a module's symbols before the search
+  // reaches it saves nothing, so a batch is one module.
+  const bool parallelize = m_target_sp->GetParallelModuleLoad();
+  const size_t num_threads =
+      std::max<size_t>(Debugger::GetThreadPool().getMaxConcurrency(), 1);
+  const size_t batch_size = parallelize ? 4 * num_threads : 1;
+  for (size_t begin = 0; begin < modules.size(); begin += batch_size) {
+    const size_t end = std::min(begin + batch_size, modules.size());
+    ModuleList batch;
+    for (size_t i = begin; i < end; ++i)
+      batch.Append(modules[i]);
+    batch.LoadDeferredSymbols(parallelize, nullptr, caller);
+    for (size_t i = begin; i < end; ++i) {
+      SymbolContext matching_context(m_target_sp, modules[i]);
+      Searcher::CallbackReturn should_continue =
+          searcher.SearchCallback(*this, matching_context, nullptr);
+      if (should_continue == Searcher::eCallbackReturnStop ||
+          should_continue == Searcher::eCallbackReturnPop)
+        return;
+    }
+  }
 }
 
 void SearchFilter::SearchInModuleList(Searcher &searcher, ModuleList &modules) {

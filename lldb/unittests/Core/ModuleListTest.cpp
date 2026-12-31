@@ -34,6 +34,7 @@
 
 #include <cstdlib>
 #include <optional>
+#include <set>
 #include <string>
 
 using namespace lldb;
@@ -396,6 +397,110 @@ Symbols:
       Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
       ASSERT_NE(symtab, nullptr);
       EXPECT_FALSE(symtab->AreSymbolsLoaded());
+    }
+  }
+}
+
+// LoadDeferredSymbols() loads the deferred symbols of the modules that its
+// filter picks, or of all of them, on the thread pool with more modules than
+// the pool has threads, or on this thread, and passes its caller to each load
+// as the reason.
+TEST(ModuleListTest, LoadDeferredSymbols) {
+  SubsystemRAII<FileSystem, HostInfo, ObjectFileELF, SymbolFileSymtab>
+      subsystems;
+  std::call_once(TestUtilities::g_debugger_initialize_flag,
+                 []() { Debugger::Initialize(nullptr); });
+
+  // An index cache directory of its own, with Bloom filters on.
+  llvm::SmallString<128> cache_dir;
+  ASSERT_FALSE(
+      llvm::sys::fs::createUniqueDirectory("lldb-load-deferred", cache_dir));
+  llvm::scope_exit remove_cache_dir(
+      [&] { llvm::sys::fs::remove_directories(cache_dir); });
+  ModuleListProperties &properties =
+      ModuleList::GetGlobalModuleListProperties();
+  const FileSpec saved_path = properties.GetLLDBIndexCachePath();
+  const bool saved_bloom_filter = properties.GetLLDBIndexCacheTypeBloomFilter();
+  properties.SetLLDBIndexCachePath(FileSpec(cache_dir));
+  properties.SetLLDBIndexCacheTypeBloomFilter(true);
+  llvm::scope_exit restore_settings([&] {
+    properties.SetLLDBIndexCachePath(saved_path);
+    properties.SetLLDBIndexCacheTypeBloomFilter(saved_bloom_filter);
+  });
+
+  auto ExpectedFile = TestFile::fromYaml(R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_DYN
+  Machine:         EM_X86_64
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    AddressAlign:    0x0000000000000010
+    Size:            0x10
+Symbols:
+  - Name:            main
+    Type:            STT_FUNC
+    Section:         .text
+    Size:            0x10
+    Binding:         STB_GLOBAL
+...
+)");
+  ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+
+  // The first session loads the symbols, and saves the filter.
+  {
+    auto module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+    module_sp->PreloadSymbols();
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+    ASSERT_TRUE(symtab->AreSymbolsLoaded());
+  }
+
+  for (bool parallelize : {true, false}) {
+    SCOPED_TRACE(parallelize ? "in parallel" : "on this thread");
+    // Preloading creates the deferred symbol tables, as it does when a target
+    // adds modules.
+    const size_t num_modules =
+        3 * Debugger::GetThreadPool().getMaxConcurrency() + 1;
+    ModuleList module_list;
+    std::vector<ModuleSP> modules;
+    for (size_t i = 0; i < num_modules; ++i) {
+      modules.push_back(std::make_shared<Module>(ExpectedFile->moduleSpec()));
+      module_list.Append(modules.back());
+    }
+    module_list.PreloadSymbols(/*parallelize=*/true);
+    auto symtab = [&modules](size_t i) {
+      return modules[i]->GetSymtab(/*can_create=*/false);
+    };
+    for (size_t i = 0; i < num_modules; ++i) {
+      ASSERT_NE(symtab(i), nullptr);
+      ASSERT_FALSE(symtab(i)->AreSymbolsLoaded());
+    }
+
+    std::set<Module *> even;
+    for (size_t i = 0; i < num_modules; i += 2)
+      even.insert(modules[i].get());
+    module_list.LoadDeferredSymbols(parallelize,
+                                    [&even](const ModuleSP &module_sp) {
+                                      return even.count(module_sp.get()) > 0;
+                                    });
+    for (size_t i = 0; i < num_modules; ++i) {
+      SCOPED_TRACE(i);
+      EXPECT_EQ(symtab(i)->AreSymbolsLoaded(), i % 2 == 0);
+    }
+
+    module_list.LoadDeferredSymbols(parallelize);
+    for (size_t i = 0; i < num_modules; ++i) {
+      SCOPED_TRACE(i);
+      EXPECT_TRUE(symtab(i)->AreSymbolsLoaded());
+      std::optional<Symtab::DeferredLoadStats> stats =
+          symtab(i)->GetDeferredLoadStats();
+      ASSERT_TRUE(stats);
+      EXPECT_EQ(stats->reason, "TestBody");
     }
   }
 }

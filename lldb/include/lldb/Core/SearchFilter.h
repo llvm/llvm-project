@@ -176,6 +176,30 @@ public:
   ///
   virtual void SearchInModuleList(Searcher &searcher, ModuleList &modules);
 
+  /// Load the deferred symbols of the target's modules that pass this
+  /// filter, in parallel unless target.parallel-module-load is off, before a
+  /// search that needs every module's symbols, like one by regular
+  /// expression.  See ModuleList::LoadDeferredSymbols().
+  ///
+  /// \param[in] caller
+  ///     The function that needs the symbols, for the deferred loads' log
+  ///     and statistics.
+  void LoadDeferredSymbols(const char *caller = __builtin_FUNCTION());
+
+  /// Search the target's modules that pass this filter, as Search() does,
+  /// for a module-depth \a searcher that needs the symbols of every module
+  /// it reaches and may stop early, like a completion that matches a regular
+  /// expression until it has enough matches.  The modules are searched a
+  /// batch at a time, after loading the batch's deferred symbols in
+  /// parallel, so the symbols of modules that the search never reaches stay
+  /// deferred.  With target.parallel-module-load off, a batch is one module.
+  ///
+  /// \param[in] caller
+  ///     The function that needs the symbols, for the deferred loads' log
+  ///     and statistics.
+  void SearchLoadingDeferredSymbols(Searcher &searcher,
+                                    const char *caller = __builtin_FUNCTION());
+
   /// This determines which items are REQUIRED for the filter to pass. For
   /// instance, if you are filtering by Compilation Unit, obviously symbols
   /// that have no compilation unit can't pass  So return eSymbolContextCU and
