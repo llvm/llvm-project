@@ -1281,73 +1281,29 @@ define <16 x i8> @merge_16i8_i8_FEDCBA9876543210(ptr %ptr) nounwind uwtable noin
 ;
 ; X86-SSE1-LABEL: merge_16i8_i8_FEDCBA9876543210:
 ; X86-SSE1:       # %bb.0:
-; X86-SSE1-NEXT:    pushl %ebx
+; X86-SSE1-NEXT:    pushl %edi
 ; X86-SSE1-NEXT:    .cfi_def_cfa_offset 8
 ; X86-SSE1-NEXT:    pushl %esi
 ; X86-SSE1-NEXT:    .cfi_def_cfa_offset 12
-; X86-SSE1-NEXT:    subl $12, %esp
-; X86-SSE1-NEXT:    .cfi_def_cfa_offset 24
 ; X86-SSE1-NEXT:    .cfi_offset %esi, -12
-; X86-SSE1-NEXT:    .cfi_offset %ebx, -8
+; X86-SSE1-NEXT:    .cfi_offset %edi, -8
 ; X86-SSE1-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-SSE1-NEXT:    movl {{[0-9]+}}(%esp), %esi
-; X86-SSE1-NEXT:    movzbl 15(%esi), %ecx
-; X86-SSE1-NEXT:    movb %cl, {{[-0-9]+}}(%e{{[sb]}}p) # 1-byte Spill
-; X86-SSE1-NEXT:    movzbl 14(%esi), %ecx
-; X86-SSE1-NEXT:    movb %cl, {{[-0-9]+}}(%e{{[sb]}}p) # 1-byte Spill
-; X86-SSE1-NEXT:    movzbl 13(%esi), %ecx
-; X86-SSE1-NEXT:    movb %cl, {{[-0-9]+}}(%e{{[sb]}}p) # 1-byte Spill
-; X86-SSE1-NEXT:    movzbl 12(%esi), %ecx
-; X86-SSE1-NEXT:    movb %cl, {{[-0-9]+}}(%e{{[sb]}}p) # 1-byte Spill
-; X86-SSE1-NEXT:    movzbl 11(%esi), %ecx
-; X86-SSE1-NEXT:    movb %cl, {{[-0-9]+}}(%e{{[sb]}}p) # 1-byte Spill
-; X86-SSE1-NEXT:    movzbl 10(%esi), %ecx
-; X86-SSE1-NEXT:    movb %cl, {{[-0-9]+}}(%e{{[sb]}}p) # 1-byte Spill
-; X86-SSE1-NEXT:    movzbl 9(%esi), %ecx
-; X86-SSE1-NEXT:    movb %cl, {{[-0-9]+}}(%e{{[sb]}}p) # 1-byte Spill
-; X86-SSE1-NEXT:    movzbl 8(%esi), %ecx
-; X86-SSE1-NEXT:    movb %cl, {{[-0-9]+}}(%e{{[sb]}}p) # 1-byte Spill
-; X86-SSE1-NEXT:    movzbl 7(%esi), %ecx
-; X86-SSE1-NEXT:    movb %cl, {{[-0-9]+}}(%e{{[sb]}}p) # 1-byte Spill
-; X86-SSE1-NEXT:    movzbl 6(%esi), %ecx
-; X86-SSE1-NEXT:    movb %cl, {{[-0-9]+}}(%e{{[sb]}}p) # 1-byte Spill
-; X86-SSE1-NEXT:    movb 5(%esi), %bh
-; X86-SSE1-NEXT:    movb 4(%esi), %bl
-; X86-SSE1-NEXT:    movb 3(%esi), %dh
-; X86-SSE1-NEXT:    movb 2(%esi), %ch
-; X86-SSE1-NEXT:    movb (%esi), %cl
-; X86-SSE1-NEXT:    movb 1(%esi), %dl
-; X86-SSE1-NEXT:    movb %cl, 15(%eax)
-; X86-SSE1-NEXT:    movb %dl, 14(%eax)
-; X86-SSE1-NEXT:    movb %ch, 13(%eax)
-; X86-SSE1-NEXT:    movb %dh, 12(%eax)
-; X86-SSE1-NEXT:    movb %bl, 11(%eax)
-; X86-SSE1-NEXT:    movb %bh, 10(%eax)
-; X86-SSE1-NEXT:    movzbl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 1-byte Folded Reload
-; X86-SSE1-NEXT:    movb %cl, 9(%eax)
-; X86-SSE1-NEXT:    movzbl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 1-byte Folded Reload
-; X86-SSE1-NEXT:    movb %cl, 8(%eax)
-; X86-SSE1-NEXT:    movzbl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 1-byte Folded Reload
-; X86-SSE1-NEXT:    movb %cl, 7(%eax)
-; X86-SSE1-NEXT:    movzbl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 1-byte Folded Reload
-; X86-SSE1-NEXT:    movb %cl, 6(%eax)
-; X86-SSE1-NEXT:    movzbl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 1-byte Folded Reload
-; X86-SSE1-NEXT:    movb %cl, 5(%eax)
-; X86-SSE1-NEXT:    movzbl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 1-byte Folded Reload
-; X86-SSE1-NEXT:    movb %cl, 4(%eax)
-; X86-SSE1-NEXT:    movzbl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 1-byte Folded Reload
-; X86-SSE1-NEXT:    movb %cl, 3(%eax)
-; X86-SSE1-NEXT:    movzbl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 1-byte Folded Reload
-; X86-SSE1-NEXT:    movb %cl, 2(%eax)
-; X86-SSE1-NEXT:    movzbl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 1-byte Folded Reload
-; X86-SSE1-NEXT:    movb %cl, 1(%eax)
-; X86-SSE1-NEXT:    movzbl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 1-byte Folded Reload
-; X86-SSE1-NEXT:    movb %cl, (%eax)
-; X86-SSE1-NEXT:    addl $12, %esp
-; X86-SSE1-NEXT:    .cfi_def_cfa_offset 12
+; X86-SSE1-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-SSE1-NEXT:    movl 12(%ecx), %edx
+; X86-SSE1-NEXT:    bswapl %edx
+; X86-SSE1-NEXT:    movl 8(%ecx), %esi
+; X86-SSE1-NEXT:    bswapl %esi
+; X86-SSE1-NEXT:    movl (%ecx), %edi
+; X86-SSE1-NEXT:    movl 4(%ecx), %ecx
+; X86-SSE1-NEXT:    bswapl %ecx
+; X86-SSE1-NEXT:    bswapl %edi
+; X86-SSE1-NEXT:    movl %edi, 12(%eax)
+; X86-SSE1-NEXT:    movl %ecx, 8(%eax)
+; X86-SSE1-NEXT:    movl %esi, 4(%eax)
+; X86-SSE1-NEXT:    movl %edx, (%eax)
 ; X86-SSE1-NEXT:    popl %esi
 ; X86-SSE1-NEXT:    .cfi_def_cfa_offset 8
-; X86-SSE1-NEXT:    popl %ebx
+; X86-SSE1-NEXT:    popl %edi
 ; X86-SSE1-NEXT:    .cfi_def_cfa_offset 4
 ; X86-SSE1-NEXT:    retl $4
 ;
