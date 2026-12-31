@@ -1118,6 +1118,25 @@ func.func @drop_known_unit_constant_low_high(%arg0: tensor<1x383x128xf32>) -> te
 
 // -----
 
+func.func @drop_unit_dim_negative_padding(%arg0: tensor<1x3xf32>) -> tensor<1x?xf32> {
+  %min = arith.constant -9223372036854775808 : index
+  %neg = arith.constant -1 : index
+  %zero = arith.constant 0.0 : f32
+  %padded = tensor.pad %arg0 low[0, %min] high[0, %neg] {
+  ^bb0(%i: index, %j: index):
+    tensor.yield %zero : f32
+  } : tensor<1x3xf32> to tensor<1x?xf32>
+  return %padded : tensor<1x?xf32>
+}
+// CHECK-LABEL: func @drop_unit_dim_negative_padding
+// CHECK-DAG:   %[[MIN:.*]] = arith.constant -9223372036854775808 : index
+// CHECK-DAG:   %[[NEG:.*]] = arith.constant -1 : index
+// CHECK:       tensor.pad %{{.*}} low[%[[MIN]]] high[%[[NEG]]]
+// CHECK-SLICES-LABEL: func @drop_unit_dim_negative_padding
+// CHECK-SLICES: tensor.pad %{{.*}} low[%{{[^]]+}}] high[%{{[^]]+}}]
+
+// -----
+
 func.func @drop_unit_dim_mixed_static_dynamic(%arg0: tensor<1x?xf32>) -> tensor<1x16xf32> {
   %c0 = arith.constant 0 : index
   %c1 = arith.constant 1 : index
