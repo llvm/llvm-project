@@ -38,7 +38,13 @@ math_test(name = "acospif")
 
 math_test(name = "acospif16")
 
-math_test(name = "asin")
+math_test(
+    name = "asin",
+    deps = [
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/math:asin_double_eval",
+    ],
+)
 
 math_test(
     name = "asinbf16",

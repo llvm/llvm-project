@@ -27,7 +27,14 @@ math_mpfr_test(name = "acoshf")
 
 math_mpfr_test(name = "acospif")
 
-math_mpfr_test(name = "asin")
+math_mpfr_test(
+    name = "asin",
+    deps = [
+        "//libc/src/__support:common",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/math:asin_double_eval",
+    ],
+)
 
 math_mpfr_test(
     name = "acoshbf16",

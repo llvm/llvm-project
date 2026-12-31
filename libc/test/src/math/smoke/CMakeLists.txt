@@ -5381,6 +5381,14 @@ add_fp_unittest(
   SRCS
     asin_test.cpp
   DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.fenv_macros
+    libc.hdr.math_macros
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.optimization
+    libc.src.__support.math.asin_double_eval
     libc.src.math.asin
 )
 

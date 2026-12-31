@@ -3038,6 +3038,11 @@ add_fp_unittest(
   SRCS
     asin_test.cpp
   DEPENDS
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.common
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.optimization
+    libc.src.__support.math.asin_double_eval
     libc.src.math.asin
 )
 
