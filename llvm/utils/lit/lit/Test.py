@@ -11,6 +11,8 @@ from lit.BooleanExpression import BooleanExpression
 from lit.TestTimes import read_test_times
 
 if TYPE_CHECKING:
+    import argparse
+
     # Only needed for annotations. Importing them at runtime would create a
     # circular import.
     import lit.LitConfig
@@ -363,6 +365,18 @@ class Test:
 
     def getExecPath(self) -> str:
         return self.suite.getExecPath(self.path_in_suite)
+
+    def applyXfailOptions(
+        self, opts: argparse.Namespace | lit.LitConfig.LitConfig
+    ) -> None:
+        if not opts.xfail and not opts.xfail_not:
+            return
+        test_file = os.sep.join(self.path_in_suite)
+        full_name = self.getFullName()
+        if test_file in opts.xfail or full_name in opts.xfail:
+            self.xfails.append("*")
+        if test_file in opts.xfail_not or full_name in opts.xfail_not:
+            self.xfail_not = True
 
     def isExpectedToFail(self) -> bool:
         """

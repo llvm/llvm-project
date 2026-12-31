@@ -233,7 +233,8 @@ class GoogleTest(TestFormat):
             stream_msg = f"\n{out}\n--\nexit: {exitCode}\n--\n"
             return lit.Test.FAIL, shard_header + stream_msg + errmsg
 
-        if exitCode == 0:
+        # Check for XPASS before lit applies --max-failures to the shard.
+        if exitCode == 0 and not litConfig.xfail:
             return lit.Test.PASS, ""
 
         def get_test_stdout(test_name: str) -> str:
@@ -251,11 +252,12 @@ class GoogleTest(TestFormat):
             assert False, f"gtest did not report the result for " + test_name
 
         found_failed_test = False
+        case_codes = set()
 
         with open(test.gtest_json_file, encoding="utf-8") as f:
             jf = json.load(f)
 
-            if use_shuffle:
+            if use_shuffle and "random_seed" in jf:
                 shard_env["GTEST_RANDOM_SEED"] = str(jf["random_seed"])
             output = get_shard_header(shard_env) + "\n"
 
@@ -264,13 +266,22 @@ class GoogleTest(TestFormat):
                     result = testinfo["result"]
                     if result == "SUPPRESSED" or result == "SKIPPED":
                         continue
+                    if "failures" in testinfo:
+                        found_failed_test = True
+                    if litConfig.xfail:
+                        subtest = self._make_subtest(
+                            test, testcase["name"], testinfo, litConfig
+                        )
+                        code = subtest.result.code
+                        case_codes.add(code)
+                        if not code.isFailure:
+                            continue
                     testname = testcase["name"] + "." + testinfo["name"]
                     header = f"Script:\n--\n%s --gtest_filter=%s\n--\n" % (
                         " ".join(cmd),
                         testname,
                     )
                     if "failures" in testinfo:
-                        found_failed_test = True
                         output += header
                         test_out = get_test_stdout(testname)
                         if test_out:
@@ -282,12 +293,23 @@ class GoogleTest(TestFormat):
                         output += header
                         output += "unresolved test result\n"
 
-        # In some situations, like running tests with sanitizers, all test passes but
-        # the shard could still fail due to memory issues.
-        if not found_failed_test:
-            output += f"\n{out}\n--\nexit: {exitCode}\n--\n"
+        if exitCode != 0 and not found_failed_test:
+            return lit.Test.FAIL, output + f"\n{out}\n--\nexit: {exitCode}\n--\n"
 
-        return lit.Test.FAIL, output
+        if not litConfig.xfail:
+            return lit.Test.FAIL, output
+        if lit.Test.FAIL in case_codes:
+            if test.isExpectedToFail():
+                # Otherwise setResult() would turn FAIL into XFAIL.
+                test.xfail_not = True
+            return lit.Test.FAIL, output
+        if lit.Test.UNRESOLVED in case_codes:
+            return lit.Test.UNRESOLVED, output
+        if lit.Test.XPASS in case_codes:
+            return lit.Test.XPASS, output
+        if lit.Test.XFAIL in case_codes:
+            return lit.Test.XFAIL, output
+        return lit.Test.PASS, ""
 
     def prepareCmd(self, cmd: list[str]) -> list[str]:
         """Insert interpreter if needed.
@@ -306,6 +328,33 @@ class GoogleTest(TestFormat):
             else:
                 cmd = shlex.split(self.run_under) + cmd
         return cmd
+
+    @staticmethod
+    def _make_subtest(
+        test: lit.Test.Test,
+        suite_name: str,
+        testinfo: dict,
+        opts: argparse.Namespace | LitConfig,
+    ) -> lit.Test.Test:
+        # Strip <index>/<count>, or <dir>/<binary> without sharding.
+        path = test.path_in_suite[:-2] + (suite_name, testinfo["name"])
+        subtest = lit.Test.Test(test.suite, path, test.config, test.file_path)
+        subtest.applyXfailOptions(opts)
+        if opts.filter_out and opts.filter_out.search(subtest.getFullName()):
+            code = lit.Test.EXCLUDED
+        elif testinfo["result"] == "SKIPPED":
+            code = lit.Test.SKIPPED
+        elif "failures" in testinfo:
+            if test.isExpectedToFail() and not subtest.xfail_not:
+                code = lit.Test.XFAIL
+            else:
+                code = lit.Test.FAIL
+        elif testinfo["result"] == "COMPLETED":
+            code = lit.Test.PASS
+        else:
+            code = lit.Test.UNRESOLVED
+        subtest.setResult(lit.Test.Result(code))
+        return subtest
 
     @staticmethod
     def post_process_shard_results(
@@ -347,55 +396,36 @@ class GoogleTest(TestFormat):
                         if testinfo["result"] == "SUPPRESSED":
                             continue
 
-                        testPath = test.path_in_suite[:-2] + (
-                            testcase["name"],
-                            testinfo["name"],
+                        subtest = GoogleTest._make_subtest(
+                            test, testcase["name"], testinfo, opts
                         )
-                        subtest = lit.Test.Test(
-                            test.suite, testPath, test.config, test.file_path
-                        )
-
-                        testname = testcase["name"] + "." + testinfo["name"]
-                        header = f"Script:\n--\n%s --gtest_filter=%s\n--\n" % (
-                            test.file_path,
-                            testname,
-                        )
-
-                        output = ""
-                        if "failures" in testinfo:
-                            # Remember that this shard's non-zero exit code is
-                            # accounted for by a test we know about, even if
-                            # that test ends up excluded just below.
+                        res = subtest.result
+                        # Report the shard only if no case explains its failure.
+                        if "failures" in testinfo or (
+                            res.code.isFailure and res.code is test.result.code
+                        ):
                             has_failure_in_shard = True
 
-                        # A gtest shard is a single lit test, so --filter-out
-                        # cannot select individual gtest cases at discovery
-                        # time. Apply it here, where the real names are known.
-                        if opts.filter_out.search(subtest.getFullName()):
-                            returnCode = lit.Test.EXCLUDED
-                        elif testinfo["result"] == "SKIPPED":
-                            returnCode = lit.Test.SKIPPED
-                        elif "failures" in testinfo:
-                            returnCode = (
-                                lit.Test.XFAIL
-                                if test.isExpectedToFail()
-                                else lit.Test.FAIL
+                        if res.code in (
+                            lit.Test.XFAIL,
+                            lit.Test.FAIL,
+                            lit.Test.UNRESOLVED,
+                        ):
+                            testname = testcase["name"] + "." + testinfo["name"]
+                            res.output = (
+                                f"Script:\n--\n{test.file_path} "
+                                f"--gtest_filter={testname}\n--\n"
                             )
-                            output = header
-                            for fail in testinfo["failures"]:
-                                output += fail["failure"] + "\n"
-                        elif testinfo["result"] == "COMPLETED":
-                            returnCode = lit.Test.PASS
-                        else:
-                            returnCode = lit.Test.UNRESOLVED
-                            output = header + "unresolved test result\n"
+                            if res.code is lit.Test.UNRESOLVED:
+                                res.output += "unresolved test result\n"
+                            else:
+                                for fail in testinfo["failures"]:
+                                    res.output += fail["failure"] + "\n"
 
-                        elapsed_time = float(testinfo["time"][:-1])
-                        res = lit.Test.Result(returnCode, output, elapsed_time)
+                        res.elapsed = float(testinfo["time"][:-1])
                         res.pid = test.result.pid or 0
                         res.start = start_time
-                        start_time = start_time + elapsed_time
-                        subtest.setResult(res)
+                        start_time += res.elapsed
 
                         selected_tests.append(subtest)
                         discovered_tests.append(subtest)
