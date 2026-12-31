@@ -408,6 +408,8 @@ def NotHasAddNoCarryInsts : Predicate<"!Subtarget->hasAddNoCarryInsts()">;
 
 def UseVGPRIndexMode : Predicate<"Subtarget->useVGPRIndexMode()">;
 def NotUseVGPRIndexMode : Predicate<"!Subtarget->useVGPRIndexMode()">;
+def HasMovrelOrVGPRIndexMode :
+  Predicate<"Subtarget->hasMovrel() || Subtarget->hasVGPRIndexMode()">;
 
 def HasXNACKEnabled : Predicate<"Subtarget->isXNACKEnabled()">;
 
