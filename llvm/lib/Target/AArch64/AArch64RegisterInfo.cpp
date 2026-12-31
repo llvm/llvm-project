@@ -21,6 +21,7 @@
 #include "MCTargetDesc/AArch64InstPrinter.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/BinaryFormat/Dwarf.h"
+#include "llvm/CodeGen/LiveInterval.h"
 #include "llvm/CodeGen/LiveRegMatrix.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -30,9 +31,14 @@
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/Function.h"
+#include "llvm/Support/CommandLine.h"
 #include "llvm/TargetParser/Triple.h"
 
 using namespace llvm;
+
+static cl::opt<bool> EnableCompactRegionSplitCost(
+    "aarch64-enable-compact-region-split-cost", cl::Hidden, cl::init(true),
+    cl::desc("Compare compact region split costs for SVE vector registers"));
 
 #define GET_CC_REGISTER_LISTS
 #include "AArch64GenCallingConv.inc"
@@ -42,6 +48,15 @@ using namespace llvm;
 AArch64RegisterInfo::AArch64RegisterInfo(const Triple &TT, unsigned HwMode)
     : AArch64GenRegisterInfo(AArch64::LR, 0, 0, 0, HwMode), TT(TT) {
   AArch64_MC::initLLVMToCVRegMapping(this);
+}
+
+bool AArch64RegisterInfo::shouldConsiderCompactRegionSplitCost(
+    const MachineFunction &MF, const LiveInterval &VirtReg) const {
+  // "Compact" region splits can be worth it for Z registers when they span
+  // multiple function calls using the non-SVE AAPCS64.
+  return EnableCompactRegionSplitCost &&
+         AArch64::ZPRRegClass.hasSubClassEq(
+             MF.getRegInfo().getRegClass(VirtReg.reg()));
 }
 
 /// Return whether the register needs a CFI entry. Not all unwinders may know

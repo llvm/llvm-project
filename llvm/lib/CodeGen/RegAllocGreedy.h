@@ -318,6 +318,8 @@ private:
   BlockFrequency calcGlobalSplitCost(GlobalSplitCandidate &,
                                      const AllocationOrder &Order);
   bool calcCompactRegion(GlobalSplitCandidate &);
+  std::optional<BlockFrequency>
+  calcCompactRegionSplitCost(GlobalSplitCandidate &, const AllocationOrder &);
   void splitAroundRegion(LiveRangeEdit &, ArrayRef<unsigned>);
   void calcGapWeights(MCRegister, SmallVectorImpl<float> &);
   void evictInterference(const LiveInterval &, MCRegister,
