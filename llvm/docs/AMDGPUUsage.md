@@ -1645,6 +1645,18 @@ supported for the `amdgcn` target.
   -
   -
   -
+* - *reserved for future use*
+  - 17
+  -
+  -
+  -
+  -
+* - Descriptor Heap
+  - 18
+  - N/A
+  - N/A
+  - 32
+  - 0
 * - Streamout Registers
   - 128
   - N/A
@@ -1858,6 +1870,21 @@ supported for the `amdgcn` target.
   However, `llvm.amdgcn.s.buffer.load` becomes
   `llvm.amdgcn.ptr.s.buffer.load` and needs to be annotated with `!invariant.load`
   to preserve the old merging behavior. This migration was already done in clang.
+
+**Descriptor Heap**
+
+: Address space 18 is a 32-bit integral pointer holding the low 32 bits of the
+  address of a buffer descriptor in the GFX13 descriptor heap. The hardware
+  supplies the upper 32 bits, which are set up outside the shader program. The
+  value is therefore an unsigned byte offset into the 4GB-aligned block of memory
+  that contains the heap.
+
+  Operations using these pointers typically first load the descriptor from the
+  memory that the pointer points at and then perform whatever memory accesses
+  they need to do for their core purpose (e.g., writing to a buffer described by
+  the descriptor). Those latter accesses are indirect, and so the descriptor heap
+  pointer itself cannot be used to draw no-alias conclusions about those indirect
+  accesses.
 
 **Buffer Strided Pointer**
 

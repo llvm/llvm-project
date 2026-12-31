@@ -94,5 +94,5 @@ entry:
 
 attributes #0 = { norecurse }
 ;.
-; CHECK: [[META0]] = !{i32 1, i32 5, i32 6, i32 16}
+; CHECK: [[META0]] = !{i32 1, i32 5, i32 6, i32 19}
 ;.

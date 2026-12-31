@@ -26,7 +26,7 @@ namespace llvm {
 /// memory locations.
 namespace AMDGPUAS {
 enum : unsigned {
-  MAX_AMDGPU_ADDRESS = 15,
+  MAX_AMDGPU_ADDRESS = 18,
 
   FLAT_ADDRESS = 0,   ///< Address space for flat memory.
   GLOBAL_ADDRESS = 1, ///< Address space for global memory (RAT0, VTX0).
@@ -63,7 +63,7 @@ enum : unsigned {
 
   RESERVED_ADDRESS_SPACE_17 = 17, ///< Reserved for downstream use.
 
-  RESERVED_ADDRESS_SPACE_18 = 18, ///< Reserved for downstream use.
+  DESCRIPTOR_HEAP = 18, ///< 32-bit pointer into the descriptor heap.
 
   RESERVED_ADDRESS_SPACE_19 = 19, ///< Reserved for downstream use.
 
@@ -92,7 +92,6 @@ inline bool isReservedAddressSpace(unsigned AS) {
   case RESERVED_ADDRESS_SPACE_14:
   case RESERVED_ADDRESS_SPACE_16:
   case RESERVED_ADDRESS_SPACE_17:
-  case RESERVED_ADDRESS_SPACE_18:
   case RESERVED_ADDRESS_SPACE_19:
   case RESERVED_ADDRESS_SPACE_20:
     return true;

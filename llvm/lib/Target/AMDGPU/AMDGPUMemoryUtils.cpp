@@ -542,7 +542,8 @@ SIAtomicAddrSpace toSIAtomicAddrSpace(unsigned LLVMAddrSpace) {
   constexpr unsigned SizeOfLLVMToSIAtomicAddrSpaceMapping =
       sizeof(LLVMToSIAtomicAddrSpaceMapping) /
       sizeof(LLVMToSIAtomicAddrSpaceMapping[0]);
-  if (LLVMAddrSpace > AMDGPUAS::MAX_AMDGPU_ADDRESS)
+  if (LLVMAddrSpace > AMDGPUAS::MAX_AMDGPU_ADDRESS ||
+      LLVMAddrSpace == AMDGPUAS::DESCRIPTOR_HEAP)
     return SIAtomicAddrSpace::GLOBAL;
   if (LLVMAddrSpace < SizeOfLLVMToSIAtomicAddrSpaceMapping)
     return LLVMToSIAtomicAddrSpaceMapping[LLVMAddrSpace];

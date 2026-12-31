@@ -7,11 +7,23 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/IR/AutoUpgrade.h"
+#include "llvm/IR/DataLayout.h"
 #include "gtest/gtest.h"
 
 using namespace llvm;
 
 namespace {
+
+TEST(DataLayoutUpgradeTest, DescriptorHeap) {
+  for (StringRef Layout :
+       {"e-p1:64:64", "e-ni:7-p1:64:64", "e-p18:32:32", "e-ni:19-p1:64:64"}) {
+    std::string Upgraded = UpgradeDataLayoutString(Layout, "amdgcn");
+    DataLayout DL(Upgraded);
+    EXPECT_EQ(DL.getPointerSizeInBits(18), 32u);
+    EXPECT_FALSE(DL.isNonIntegralAddressSpace(18));
+    EXPECT_EQ(UpgradeDataLayoutString(Upgraded, "amdgcn"), Upgraded);
+  }
+}
 
 TEST(DataLayoutUpgradeTest, ValidDataLayoutUpgrade) {
   std::string DL1 =
@@ -42,16 +54,16 @@ TEST(DataLayoutUpgradeTest, ValidDataLayoutUpgrade) {
   EXPECT_EQ(UpgradeDataLayoutString("e-p:64:64", "amdgcn"),
             "m:e-e-p:64:64-G1-ni:7:8:9-p7:160:256:256:32-p8:128:128:128:48-p9:"
             "192:256:256:32-p10:32:32-p11:32:32-p13:32:32-p14:32:32-"
-            "p15:32:32");
+            "p15:32:32-p18:32:32");
   EXPECT_EQ(UpgradeDataLayoutString("e-p:64:64-G1", "amdgcn"),
             "m:e-e-p:64:64-G1-ni:7:8:9-p7:160:256:256:32-p8:128:128:128:48-p9:"
             "192:256:256:32-p10:32:32-p11:32:32-p13:32:32-p14:32:32-"
-            "p15:32:32");
+            "p15:32:32-p18:32:32");
   // Check that the old AMDGCN p8:128:128 definition is upgraded
   EXPECT_EQ(UpgradeDataLayoutString("e-p:64:64-p8:128:128-G1", "amdgcn"),
             "m:e-e-p:64:64-p8:128:128:128:48-G1-ni:7:8:9-p7:160:256:256:32-p9:"
             "192:256:256:32-p10:32:32-p11:32:32-p13:32:32-p14:32:32-"
-            "p15:32:32");
+            "p15:32:32-p18:32:32");
 
   // Ensure that the non-integral direction for address space 8 doesn't get
   // added in to pointer declarations.
@@ -66,7 +78,7 @@ TEST(DataLayoutUpgradeTest, ValidDataLayoutUpgrade) {
       "1024-v2048:2048-n32:64-S32-A5-G1-ni:7:8:9-p7:160:256:256:32-p8:128:128:"
       "128:48-p9:192:256:256:32-p10:32:32-p11:32:32-p13:32:32-p14:32:"
       "32"
-      "-p15:32:32");
+      "-p15:32:32-p18:32:32");
 
   // Check that SystemZ adds -S64 if needed.
   EXPECT_EQ(UpgradeDataLayoutString(
@@ -162,36 +174,39 @@ TEST(DataLayoutUpgradeTest, NoDataLayoutUpgrade) {
   EXPECT_EQ(UpgradeDataLayoutString("e-p:64:64-G2", "amdgcn"),
             "m:e-e-p:64:64-G2-ni:7:8:9-p7:160:256:256:32-p8:128:128:128:48-p9:"
             "192:256:256:32-p10:32:32-p11:32:32-p13:32:32-p14:32:32"
-            "-p15:32:32");
+            "-p15:32:32-p18:32:32");
   EXPECT_EQ(UpgradeDataLayoutString("G2-e-p:64:64", "amdgcn"),
             "m:e-G2-e-p:64:64-ni:7:8:9-p7:160:256:256:32-p8:128:128:128:48-p9:"
             "192:256:256:32-p10:32:32-p11:32:32-p13:32:32-p14:32:32"
-            "-p15:32:32");
+            "-p15:32:32-p18:32:32");
   EXPECT_EQ(UpgradeDataLayoutString("e-p:64:64-G0", "amdgcn"),
             "m:e-e-p:64:64-G0-ni:7:8:9-p7:160:256:256:32-p8:128:128:128:48-p9:"
             "192:256:256:32-p10:32:32-p11:32:32-p13:32:32-p14:32:32"
-            "-p15:32:32");
+            "-p15:32:32-p18:32:32");
 
   // Check that AMDGCN targets don't add already declared address space 7.
-  EXPECT_EQ(UpgradeDataLayoutString("e-p:64:64-p7:64:64", "amdgcn"),
-            "m:e-e-p:64:64-p7:64:64-G1-ni:7:8:9-p8:128:128:128:48-p9:192:256:"
-            "256:32-p10:32:32-p11:32:32-p13:32:32-p14:32:32-p15:32:32");
-  EXPECT_EQ(UpgradeDataLayoutString("p7:64:64-G2-e-p:64:64", "amdgcn"),
-            "m:e-p7:64:64-G2-e-p:64:64-ni:7:8:9-p8:128:128:128:48-p9:192:256:"
-            "256:32-p10:32:32-p11:32:32-p13:32:32-p14:32:32-p15:32:32");
-  EXPECT_EQ(UpgradeDataLayoutString("e-p:64:64-p7:64:64-G1", "amdgcn"),
-            "m:e-e-p:64:64-p7:64:64-G1-ni:7:8:9-p8:128:128:128:48-p9:192:256:"
-            "256:32-p10:32:32-p11:32:32-p13:32:32-p14:32:32-p15:32:32");
+  EXPECT_EQ(
+      UpgradeDataLayoutString("e-p:64:64-p7:64:64", "amdgcn"),
+      "m:e-e-p:64:64-p7:64:64-G1-ni:7:8:9-p8:128:128:128:48-p9:192:256:"
+      "256:32-p10:32:32-p11:32:32-p13:32:32-p14:32:32-p15:32:32-p18:32:32");
+  EXPECT_EQ(
+      UpgradeDataLayoutString("p7:64:64-G2-e-p:64:64", "amdgcn"),
+      "m:e-p7:64:64-G2-e-p:64:64-ni:7:8:9-p8:128:128:128:48-p9:192:256:"
+      "256:32-p10:32:32-p11:32:32-p13:32:32-p14:32:32-p15:32:32-p18:32:32");
+  EXPECT_EQ(
+      UpgradeDataLayoutString("e-p:64:64-p7:64:64-G1", "amdgcn"),
+      "m:e-e-p:64:64-p7:64:64-G1-ni:7:8:9-p8:128:128:128:48-p9:192:256:"
+      "256:32-p10:32:32-p11:32:32-p13:32:32-p14:32:32-p15:32:32-p18:32:32");
 
   // Check that AMDGCN targets don't add already declared address space 15.
   EXPECT_EQ(UpgradeDataLayoutString("e-p:64:64-p15:32:32", "amdgcn"),
             "m:e-e-p:64:64-p15:32:32-G1-ni:7:8:9-p7:160:256:256:32-p8:128:128:"
             "128:48-p9:192:256:256:32-p10:32:32-p11:32:32-p13:32:32-"
-            "p14:32:32");
+            "p14:32:32-p18:32:32");
   EXPECT_EQ(UpgradeDataLayoutString("p15:32:32-G2-e-p:64:64", "amdgcn"),
             "m:e-p15:32:32-G2-e-p:64:64-ni:7:8:9-p7:160:256:256:32-p8:128:128:"
             "128:48-p9:192:256:256:32-p10:32:32-p11:32:32-p13:32:32-"
-            "p14:32:32");
+            "p14:32:32-p18:32:32");
 
   // Check that SPIR & SPIRV targets don't add -G1 if there is already a -G
   // flag.
@@ -247,9 +262,10 @@ TEST(DataLayoutUpgradeTest, EmptyDataLayout) {
   EXPECT_EQ(DL2, "e-m:e-p:32:32-i64:64-f80:128-n8:16:32:64-S128");
 
   // Check that AMDGPU targets add G1 if it's not present.
-  EXPECT_EQ(UpgradeDataLayoutString("", "amdgcn"),
-            "m:e-G1-ni:7:8:9-p7:160:256:256:32-p8:128:128:128:48-p9:192:256:"
-            "256:32-p10:32:32-p11:32:32-p13:32:32-p14:32:32-p15:32:32");
+  EXPECT_EQ(
+      UpgradeDataLayoutString("", "amdgcn"),
+      "m:e-G1-ni:7:8:9-p7:160:256:256:32-p8:128:128:128:48-p9:192:256:"
+      "256:32-p10:32:32-p11:32:32-p13:32:32-p14:32:32-p15:32:32-p18:32:32");
 
   // Check that SPIR & SPIRV targets add G1 if it's not present.
   EXPECT_EQ(UpgradeDataLayoutString("", "spir"), "G1");

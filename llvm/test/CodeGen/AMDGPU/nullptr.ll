@@ -144,7 +144,7 @@
 @nullptr18 = global ptr addrspace(18) addrspacecast (ptr null to ptr addrspace(18))
 
 ; CHECK-LABEL: nullptr18_null:
-; GCN-NEXT: .quad 0
+; GCN-NEXT: .long 0
 @nullptr18_null = global ptr addrspace(18) null
 
 ; CHECK-LABEL: nullptr19:
