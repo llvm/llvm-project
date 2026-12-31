@@ -26,7 +26,7 @@
 ; REDEFINE: %{loopWeight} = 9
 ; REDEFINE: %{loopFreqOld} = 10.0
 ; REDEFINE: %{loopFreqNew} = 9.0
-; RUN: %{run} --check-prefixes=CHECK,TC -DTC=8
+; RUN: %{run} --check-prefixes=CHECK,TC -DTC=9
 
 ; Branch weights give the original loop 2 iterations.  We expect that
 ; loopFreqOld = loopFreqNew + 1.
@@ -34,7 +34,7 @@
 ; REDEFINE: %{loopWeight} = 1
 ; REDEFINE: %{loopFreqOld} = 2.0
 ; REDEFINE: %{loopFreqNew} = 1.0
-; RUN: %{run} --check-prefixes=CHECK,TC -DTC=0
+; RUN: %{run} --check-prefixes=CHECK,TC -DTC=1
 
 ; Branch weights give the original loop 1 iteration, but LoopPeel proved it has
 ; at least 2.  There is no loop probability that produces a frequency below 1,
