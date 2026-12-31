@@ -6074,6 +6074,16 @@ bool AMDGPULegalizerInfo::legalizeFDIV16(MachineInstr &MI,
     Quot = B.buildFMA(F32, Err, Rcp, Quot, Flags);
   // Do not let the G_FPTRUNC be contracted into the multiply-add.
   auto RDst = B.buildFPTrunc(F16, Quot, Flags & ~MachineInstr::FmContract);
+
+  // TODO: The fixup could be omitted if both of these hold:
+  // - The fdiv has ninf, or the denominator is known never to be zero or
+  //   infinity and the numerator is known never to be infinity.
+  // - The fdiv has nsz, or the numerator is known never to be negative zero.
+  // Without the fixup the result is only wrong for these operands:
+  // - finite non-zero / zero and infinity / finite give NaN instead of
+  //   infinity.
+  // - finite / infinity gives NaN instead of zero.
+  // - -0 / positive finite non-zero gives +0 instead of -0.
   B.buildIntrinsic(Intrinsic::amdgcn_div_fixup, Res)
       .addUse(RDst.getReg(0))
       .addUse(RHS)

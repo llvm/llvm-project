@@ -14012,6 +14012,16 @@ SDValue SITargetLowering::LowerFDIV16(SDValue Op, SelectionDAG &DAG) const {
   // multiply-add.
   SDValue RDst = DAG.getNode(ISD::FP_ROUND, SL, MVT::f16, Quot,
                              DAG.getTargetConstant(0, SL, MVT::i32));
+
+  // TODO: The fixup could be omitted if both of these hold:
+  // - The fdiv has ninf, or the denominator is known never to be zero or
+  //   infinity and the numerator is known never to be infinity.
+  // - The fdiv has nsz, or the numerator is known never to be negative zero.
+  // Without the fixup the result is only wrong for these operands:
+  // - finite non-zero / zero and infinity / finite give NaN instead of
+  //   infinity.
+  // - finite / infinity gives NaN instead of zero.
+  // - -0 / positive finite non-zero gives +0 instead of -0.
   return DAG.getNode(AMDGPUISD::DIV_FIXUP, SL, MVT::f16, RDst, RHS, LHS,
                      Op->getFlags());
 }
