@@ -1,9 +1,14 @@
-// RUN: %clang_cc1 -fsyntax-only -Wno-int-conversion -triple x86_64-linux -verify %s
+// RUN: %clang_cc1 -Wno-int-conversion -triple x86_64-linux -emit-llvm -o - %s | FileCheck %s
 
-// Check that the pointer->int conversion error is not downgradable for the
-// pointer argument to __builtin_assume_aligned.
+// With the int-conversion error disabled, the integer argument is converted to
+// the 'const void *' parameter like any other argument, so CodeGen sees a
+// pointer (GH110914).
 
+// CHECK-LABEL: define {{.*}} @test(
+// CHECK:         [[CONV:%.*]] = sext i32 %{{.*}} to i64
+// CHECK-NEXT:    [[PTR:%.*]] = inttoptr i64 [[CONV]] to ptr
+// CHECK-NEXT:    call void @llvm.assume(i1 true) [ "align"(ptr [[PTR]], i64 32) ]
 int test(int *a, int b) {
-  a = (int *)__builtin_assume_aligned(b, 32); // expected-error {{non-pointer argument to '__builtin_assume_aligned' is not allowed}}
-  int *y = __builtin_assume_aligned(1, 1); // expected-error {{non-pointer argument to '__builtin_assume_aligned' is not allowed}}
+  a = (int *)__builtin_assume_aligned(b, 32);
+  return a[0];
 }

@@ -74,7 +74,8 @@ int test13(int *a) {
 }
 
 int test14(int *a, int b) {
-  a = (int *)__builtin_assume_aligned(b, 32); // expected-error {{non-pointer argument to '__builtin_assume_aligned' is not allowed}}
+  a = (int *)__builtin_assume_aligned(b, 32); // expected-error {{incompatible integer to pointer conversion passing 'int' to parameter of type 'const void *'}}
+  a = (int *)__builtin_assume_aligned(1.0, 32); // expected-error {{passing 'double' to parameter of incompatible type 'const void *'}}
 }
 
 int test15(int *b) {
@@ -97,6 +98,12 @@ void test17_pass_object_size(void *p __attribute__((pass_object_size(0))));
 int test17(int *a) {
   a = __builtin_assume_aligned(test17_enable_if, 32); // expected-error {{cannot take address of function 'test17_enable_if'}}
   a = __builtin_assume_aligned(test17_pass_object_size, 32); // expected-error {{cannot take address of function 'test17_pass_object_size'}}
+  return a[0];
+}
+
+// GH63517: a null pointer constant converts to the 'const void *' parameter.
+int test18(int *a) {
+  a = __builtin_assume_aligned(0, 32);
   return a[0];
 }
 
