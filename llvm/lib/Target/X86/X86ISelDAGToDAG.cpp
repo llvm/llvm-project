@@ -4285,11 +4285,6 @@ bool X86DAGToDAGISel::matchBitExtract(SDNode *Node) {
 
   SDValue NBits;
   bool NegateNBits;
-  // The bitwidth of the value that the matched pattern operates on. This can
-  // be narrower than the node's type when the pattern was widened during type
-  // legalization, e.g. an i16 pattern that is visible as an i32 node with an
-  // explicit 0xFFFF mask.
-  unsigned MatchedBitwidth = NVT.getSizeInBits();
 
   // If we have BMI2's BZHI, we are ok with muti-use patterns.
   // Else, if we only have BMI1's BEXTR, we require one-use.
@@ -4371,9 +4366,8 @@ bool X86DAGToDAGISel::matchBitExtract(SDNode *Node) {
 
   // Try to match potentially-truncated shift amount as `(bitwidth - y)`,
   // or leave the shift amount as-is, but then we'll have to negate it.
-  auto canonicalizeShiftAmt = [&NBits, &NegateNBits, &MatchedBitwidth](
-                                  SDValue ShiftAmt, unsigned Bitwidth) {
-    MatchedBitwidth = Bitwidth;
+  auto canonicalizeShiftAmt = [&NBits, &NegateNBits](SDValue ShiftAmt,
+                                                     unsigned Bitwidth) {
     NBits = ShiftAmt;
     NegateNBits = true;
     // Skip over a truncate of the shift amount, if any.
@@ -4427,20 +4421,9 @@ bool X86DAGToDAGISel::matchBitExtract(SDNode *Node) {
     if (Node->getOpcode() != ISD::SRL)
       return false;
     SDValue N0 = Node->getOperand(0);
-    unsigned Bitwidth = N0.getSimpleValueType().getSizeInBits();
-    if (N0->getOpcode() == ISD::AND) {
-      if (auto *C = dyn_cast<ConstantSDNode>(N0->getOperand(1))) {
-        if (C->getZExtValue() == 65535) {
-          Bitwidth = 16;
-          N0 = N0->getOperand(0);
-        } else if (C->getZExtValue() == 255) {
-          Bitwidth = 8;
-          N0 = N0->getOperand(0);
-        }
-      }
-    }
     if (N0->getOpcode() != ISD::SHL)
       return false;
+    unsigned Bitwidth = N0.getSimpleValueType().getSizeInBits();
     SDValue N1 = Node->getOperand(1);
     SDValue N01 = N0->getOperand(1);
     // Both of the shifts must be by the exact same value.
@@ -4533,7 +4516,7 @@ bool X86DAGToDAGISel::matchBitExtract(SDNode *Node) {
   // We might have matched the amount of high bits to be cleared,
   // but we want the amount of low bits to be kept, so negate it then.
   if (NegateNBits) {
-    SDValue BitWidthC = CurDAG->getConstant(MatchedBitwidth, DL, MVT::i32);
+    SDValue BitWidthC = CurDAG->getConstant(OVT.getSizeInBits(), DL, MVT::i32);
     insertDAGNode(*CurDAG, SDValue(Node, 0), BitWidthC);
 
     NBits = CurDAG->getNode(ISD::SUB, DL, MVT::i32, BitWidthC, NBits);

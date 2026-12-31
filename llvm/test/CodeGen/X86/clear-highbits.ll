@@ -165,9 +165,10 @@ define i16 @clear_highbits16_c0(i16 %val, i16 %numhighbits) nounwind {
 ; X86-BMI2-LABEL: clear_highbits16_c0:
 ; X86-BMI2:       # %bb.0:
 ; X86-BMI2-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
-; X86-BMI2-NEXT:    movl $16, %ecx
-; X86-BMI2-NEXT:    subl %eax, %ecx
-; X86-BMI2-NEXT:    bzhil %ecx, {{[0-9]+}}(%esp), %eax
+; X86-BMI2-NEXT:    movzwl {{[0-9]+}}(%esp), %ecx
+; X86-BMI2-NEXT:    movl $16, %edx
+; X86-BMI2-NEXT:    subl %eax, %edx
+; X86-BMI2-NEXT:    bzhil %edx, %ecx, %eax
 ; X86-BMI2-NEXT:    # kill: def $ax killed $ax killed $eax
 ; X86-BMI2-NEXT:    retl
 ;
@@ -207,9 +208,10 @@ define i16 @clear_highbits16_c1_indexzext(i16 %val, i8 %numhighbits) nounwind {
 ; X86-BMI2-LABEL: clear_highbits16_c1_indexzext:
 ; X86-BMI2:       # %bb.0:
 ; X86-BMI2-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
-; X86-BMI2-NEXT:    movl $16, %ecx
-; X86-BMI2-NEXT:    subl %eax, %ecx
-; X86-BMI2-NEXT:    bzhil %ecx, {{[0-9]+}}(%esp), %eax
+; X86-BMI2-NEXT:    movzwl {{[0-9]+}}(%esp), %ecx
+; X86-BMI2-NEXT:    movl $16, %edx
+; X86-BMI2-NEXT:    subl %eax, %edx
+; X86-BMI2-NEXT:    bzhil %edx, %ecx, %eax
 ; X86-BMI2-NEXT:    # kill: def $ax killed $ax killed $eax
 ; X86-BMI2-NEXT:    retl
 ;
@@ -347,9 +349,10 @@ define i16 @clear_highbits16_c4_commutative(i16 %val, i16 %numhighbits) nounwind
 ; X86-BMI2-LABEL: clear_highbits16_c4_commutative:
 ; X86-BMI2:       # %bb.0:
 ; X86-BMI2-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
-; X86-BMI2-NEXT:    movl $16, %ecx
-; X86-BMI2-NEXT:    subl %eax, %ecx
-; X86-BMI2-NEXT:    bzhil %ecx, {{[0-9]+}}(%esp), %eax
+; X86-BMI2-NEXT:    movzwl {{[0-9]+}}(%esp), %ecx
+; X86-BMI2-NEXT:    movl $16, %edx
+; X86-BMI2-NEXT:    subl %eax, %edx
+; X86-BMI2-NEXT:    bzhil %edx, %ecx, %eax
 ; X86-BMI2-NEXT:    # kill: def $ax killed $ax killed $eax
 ; X86-BMI2-NEXT:    retl
 ;
@@ -1446,5 +1449,45 @@ define i32 @clear_highbits32_48_extrause(i32 %val, i32 %numlowbits, ptr %escape)
   %mask = lshr i32 -1, %numhighbits
   store i32 %mask, ptr %escape
   %masked = and i32 %mask, %val
+  ret i32 %masked
+}
+
+; The shift amount can be more than 16 here, so this must not become a BZHI.
+define i32 @clear_highbits32_masked_shl(i32 %val, i32 %numhighbits) nounwind {
+; X86-NOBMI2-LABEL: clear_highbits32_masked_shl:
+; X86-NOBMI2:       # %bb.0:
+; X86-NOBMI2-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
+; X86-NOBMI2-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NOBMI2-NEXT:    shll %cl, %eax
+; X86-NOBMI2-NEXT:    movzwl %ax, %eax
+; X86-NOBMI2-NEXT:    shrl %cl, %eax
+; X86-NOBMI2-NEXT:    retl
+;
+; X86-BMI2-LABEL: clear_highbits32_masked_shl:
+; X86-BMI2:       # %bb.0:
+; X86-BMI2-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
+; X86-BMI2-NEXT:    shlxl %eax, {{[0-9]+}}(%esp), %ecx
+; X86-BMI2-NEXT:    movzwl %cx, %ecx
+; X86-BMI2-NEXT:    shrxl %eax, %ecx, %eax
+; X86-BMI2-NEXT:    retl
+;
+; X64-NOBMI2-LABEL: clear_highbits32_masked_shl:
+; X64-NOBMI2:       # %bb.0:
+; X64-NOBMI2-NEXT:    movl %esi, %ecx
+; X64-NOBMI2-NEXT:    shll %cl, %edi
+; X64-NOBMI2-NEXT:    movzwl %di, %eax
+; X64-NOBMI2-NEXT:    # kill: def $cl killed $cl killed $ecx
+; X64-NOBMI2-NEXT:    shrl %cl, %eax
+; X64-NOBMI2-NEXT:    retq
+;
+; X64-BMI2-LABEL: clear_highbits32_masked_shl:
+; X64-BMI2:       # %bb.0:
+; X64-BMI2-NEXT:    shlxl %esi, %edi, %eax
+; X64-BMI2-NEXT:    movzwl %ax, %eax
+; X64-BMI2-NEXT:    shrxl %esi, %eax, %eax
+; X64-BMI2-NEXT:    retq
+  %shl = shl i32 %val, %numhighbits
+  %and = and i32 %shl, 65535
+  %masked = lshr i32 %and, %numhighbits
   ret i32 %masked
 }
