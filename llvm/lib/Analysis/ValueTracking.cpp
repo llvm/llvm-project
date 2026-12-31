@@ -5752,6 +5752,8 @@ static bool isSameUnderlyingObjectInLoop(const PHINode *PN,
 const Value *llvm::getUnderlyingObject(const Value *V, unsigned MaxLookup,
                                        bool MustPreserveProvenance) {
   for (unsigned Count = 0; MaxLookup == 0 || Count < MaxLookup; ++Count) {
+    if (isa<Argument, AllocaInst, GlobalVariable>(V))
+      return V;
     if (auto *GEP = dyn_cast<GEPOperator>(V)) {
       const Value *PtrOp = GEP->getPointerOperand();
       if (!PtrOp->getType()->isPointerTy()) // Only handle scalar pointer base.
