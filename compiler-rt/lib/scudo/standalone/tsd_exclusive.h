@@ -61,11 +61,11 @@ template <class Allocator> struct TSDRegistryExT {
     Instance->init();
     CHECK_EQ(pthread_key_create(&PThreadKey, teardownThread<Allocator>), 0);
     FallbackTSD.init(Instance);
-    atomic_store_relaxed(&Initialized, 1);
+    atomic_store(&Initialized, 1, memory_order_release);
   }
 
   void initOnceMaybe(Allocator *Instance) {
-    if (LIKELY(atomic_load_relaxed(&Initialized) != 0))
+    if (LIKELY(atomic_load(&Initialized, memory_order_acquire) != 0))
       return;
     init(Instance); // Sets Initialized.
   }
