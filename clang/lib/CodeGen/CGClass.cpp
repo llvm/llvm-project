@@ -57,7 +57,8 @@ CharUnits CodeGenModule::getClassPointerAlignment(const CXXRecordDecl *RD) {
 /// Return the smallest possible amount of storage that might be allocated
 /// starting from the beginning of an object of a particular class.
 ///
-/// This may be smaller than sizeof(RD) if RD has virtual base classes.
+/// This may be smaller than sizeof(RD) if RD has virtual base classes, and it
+/// may be zero if RD can be a base class subobject which occupies no storage.
 CharUnits CodeGenModule::getMinimumClassObjectSize(const CXXRecordDecl *RD) {
   if (!RD->hasDefinition())
     return CharUnits::One();
@@ -65,12 +66,21 @@ CharUnits CodeGenModule::getMinimumClassObjectSize(const CXXRecordDecl *RD) {
   auto &layout = getContext().getASTRecordLayout(RD);
 
   // If the class is final, then we know that the pointer points to an
-  // object of that type and can use the full alignment.
+  // object of that type and can use the full size.
   if (RD->isEffectivelyFinal())
     return layout.getSize();
 
   // Otherwise, we have to assume it could be a subclass.
-  return std::max(layout.getNonVirtualSize(), CharUnits::One());
+  CharUnits NVSize = layout.getNonVirtualSize();
+
+  // With the Microsoft record layout, a base class with a non-virtual size of
+  // zero can be placed at the very end of the object, where no storage
+  // remains. The Itanium record layout always reserves storage for an empty
+  // base class, even though its non-virtual size can be zero.
+  if (getTarget().hasMicrosoftRecordLayout())
+    return NVSize;
+
+  return std::max(NVSize, CharUnits::One());
 }
 
 /// Return the best known alignment for a pointer to a virtual base,

@@ -1216,7 +1216,7 @@ public:
   CharUnits getClassPointerAlignment(const CXXRecordDecl *CD);
 
   /// Returns the minimum object size for an object of the given class type
-  /// (or a class derived from it).
+  /// (or a class derived from it). This can be zero.
   CharUnits getMinimumClassObjectSize(const CXXRecordDecl *CD);
 
   /// Returns the minimum object size for an object of the given type.
