@@ -19,6 +19,7 @@
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <optional>
@@ -510,6 +511,20 @@ void llvm::createMemCpyLoopKnownSize(Instruction *InsertBefore, Value *SrcAddr,
          "Bytes copied should match size in the call!");
 }
 
+static ScalableVectorType *
+getMemcpyScalableVectorType(LLVMContext &Ctx, const TargetTransformInfo &TTI) {
+  TypeSize Width =
+      TTI.getRegisterBitWidth(TargetTransformInfo::RGK_ScalableVector);
+  // The target may report a zero register width despite supporting
+  // scalable vectors, e.g. in AArch64 streaming mode.
+  if (Width.getKnownMinValue() < 8)
+    return nullptr;
+
+  unsigned MinElts = Width.getKnownMinValue() / 8;
+  auto *VecTy = ScalableVectorType::get(Type::getInt8Ty(Ctx), MinElts);
+  return TTI.isTypeLegal(VecTy) ? VecTy : nullptr;
+}
+
 void llvm::createMemCpyLoopUnknownSize(
     Instruction *InsertBefore, Value *SrcAddr, Value *DstAddr, Value *CopyLen,
     Align SrcAlign, Align DstAlign, bool SrcIsVolatile, bool DstIsVolatile,
@@ -518,8 +533,21 @@ void llvm::createMemCpyLoopUnknownSize(
     std::optional<uint64_t> AverageTripCount) {
   BasicBlock *PreLoopBB = InsertBefore->getParent();
   Function *ParentFunc = PreLoopBB->getParent();
-  const DataLayout &DL = ParentFunc->getDataLayout();
   LLVMContext &Ctx = PreLoopBB->getContext();
+  ScalableVectorType *VecTy;
+  // Create a loop of scalable vector loads and stores when possible.
+  // Masked memory intrinsics cannot represent volatile or atomic accesses.
+  // noimplicitfloat also prohibits introducing integer vector operations.
+  if (!AtomicElementSize && !SrcIsVolatile && !DstIsVolatile &&
+      !ParentFunc->hasFnAttribute(Attribute::NoImplicitFloat) &&
+      TTI.supportsScalableVectors() &&
+      (VecTy = getMemcpyScalableVectorType(Ctx, TTI))) {
+    createMemCpyAsScalableLoop(InsertBefore, SrcAddr, DstAddr, CopyLen,
+                               SrcAlign, DstAlign, CanOverlap, VecTy);
+    return;
+  }
+
+  const DataLayout &DL = ParentFunc->getDataLayout();
   MDBuilder MDB(Ctx);
   MDNode *NewDomain = MDB.createAnonymousAliasScopeDomain("MemCopyDomain");
   StringRef Name = "MemCopyAliasScope";
@@ -610,6 +638,152 @@ void llvm::createMemCpyLoopUnknownSize(
     ResLoad->setAtomic(AtomicOrdering::Unordered);
     ResStore->setAtomic(AtomicOrdering::Unordered);
   }
+}
+
+// Expand a variable-length memcpy into a scalable-vector loop. The preheader
+// skips the loop if the copy fits in one vector. Each iteration copies a full
+// vector and updates the remaining byte count. Once at most one vector remains,
+// the epilogue finishes the copy with a masked load and store.
+//
+//   mem.ph ---------> mem.epilog --> mem.resume
+//     |                   ^
+//     v                   |
+//   mem.loop -------------+
+//     ^  |
+//     +--+
+void llvm::createMemCpyAsScalableLoop(Instruction *InsertBefore, Value *SrcAddr,
+                                      Value *DstAddr, Value *CopyLen,
+                                      Align SrcAlign, Align DstAlign,
+                                      bool CanOverlap,
+                                      ScalableVectorType *VecTy) {
+  // Create skeleton blocks for the loop expansion.
+  // Instructions preceding InsertBefore remain in ParentBlock,
+  // while InsertBefore and subsequent instructions are moved to ResumeBlock.
+  BasicBlock *ParentBlock = InsertBefore->getParent();
+  BasicBlock *PHBlock = ParentBlock->splitBasicBlock(InsertBefore, "mem.ph");
+  BasicBlock *LoopBlock = PHBlock->splitBasicBlock(InsertBefore, "mem.loop");
+  BasicBlock *LoopEpilog =
+      LoopBlock->splitBasicBlock(InsertBefore, "mem.epilog");
+  BasicBlock *ResumeBlock =
+      LoopEpilog->splitBasicBlock(InsertBefore, "mem.resume");
+
+  // Fill in the preheader.
+  BasicBlock::iterator InsertPt(ParentBlock->getTerminator());
+  IRBuilder<> Builder(&*InsertPt);
+  Module *M = ParentBlock->getModule();
+  LLVMContext &Ctx = InsertBefore->getContext();
+
+  // Use the default pointer index width for the stride, with a minimum of
+  // 32 bits to accommodate the active lane count.
+  const DataLayout &DL = M->getDataLayout();
+  IntegerType *StrideTy =
+      Builder.getIntNTy(std::max(32u, DL.getIndexSizeInBits(/*AS=*/0)));
+
+  // Count remaining bytes in a type that can hold both the length and the
+  // runtime vector stride.
+  unsigned CountBits = std::max(StrideTy->getBitWidth(),
+                                CopyLen->getType()->getIntegerBitWidth());
+  IntegerType *CountTy = Builder.getIntNTy(CountBits);
+  Value *Length = Builder.CreateZExt(CopyLen, CountTy);
+
+  Builder.SetInsertPoint(PHBlock->getTerminator());
+  // Each iteration advances by a multiple of the minimum vector size, which
+  // may be smaller than the alignment of the original pointers.
+  uint64_t MinStride = DL.getTypeStoreSize(VecTy).getKnownMinValue();
+  Align PartSrcAlign = commonAlignment(SrcAlign, MinStride);
+  Align PartDstAlign = commonAlignment(DstAlign, MinStride);
+  Type *SrcTy = SrcAddr->getType()->getScalarType();
+  Type *DestTy = DstAddr->getType()->getScalarType();
+
+  Value *ScaledNumElts =
+      Builder.CreateElementCount(StrideTy, VecTy->getElementCount());
+  Value *Stride = Builder.CreateZExt(ScaledNumElts, CountTy);
+  Value *LoopGuard = Builder.CreateICmpUGT(Length, Stride);
+  Builder.CreateCondBr(LoopGuard, LoopBlock, LoopEpilog);
+  PHBlock->getTerminator()->eraseFromParent();
+
+  auto CreatePHINode = [&](Type *Ty, unsigned NumValues,
+                           BasicBlock *IncomingBB0, Value *IncomingValue0,
+                           BasicBlock *IncomingBB1 = nullptr,
+                           Value *IncomingValue1 = nullptr) {
+    PHINode *PHI = Builder.CreatePHI(Ty, NumValues);
+    PHI->addIncoming(IncomingValue0, IncomingBB0);
+    if (IncomingBB1)
+      PHI->addIncoming(IncomingValue1, IncomingBB1);
+    return PHI;
+  };
+
+  // Set Insert point to loop body.
+  Builder.SetInsertPoint(LoopBlock->getTerminator());
+
+  // Current source and destination addresses, starting at the original
+  // pointers and advancing by one vector each iteration.
+  PHINode *Dst = CreatePHINode(DestTy, 2, PHBlock, DstAddr);
+  PHINode *Src = CreatePHINode(SrcTy, 2, PHBlock, SrcAddr);
+  PHINode *Remaining = CreatePHINode(CountTy, 2, PHBlock, Length);
+
+  // Creating the load/store for "mem.loop".
+  LoadInst *Load = Builder.CreateAlignedLoad(VecTy, Src, PartSrcAlign);
+  StoreInst *Store = Builder.CreateAlignedStore(Load, Dst, PartDstAlign);
+
+  // Advance both pointers by one full vector for the next iteration.
+  Value *NextSrc = Builder.CreateGEP(Builder.getInt8Ty(), Src, ScaledNumElts);
+  Value *NextDst = Builder.CreateGEP(Builder.getInt8Ty(), Dst, ScaledNumElts);
+
+  Src->addIncoming(NextSrc, LoopBlock);
+  Dst->addIncoming(NextDst, LoopBlock);
+
+  Value *NextRemaining = Builder.CreateNUWSub(Remaining, Stride);
+  Remaining->addIncoming(NextRemaining, LoopBlock);
+  // Keep looping while the next destination address is still within the
+  // region that can be copied with full (unmasked) vectors.
+  Builder.CreateCondBr(Builder.CreateICmpUGT(NextRemaining, Stride), LoopBlock,
+                       LoopEpilog);
+  LoopBlock->getTerminator()->eraseFromParent();
+
+  // Creating PHI nodes for "mem.epilog".
+  Builder.SetInsertPoint(LoopEpilog->getTerminator());
+  // Addresses and remaining length at the epilog entry: either the original
+  // values (the main loop was skipped) or the values after the main loop.
+  PHINode *DestEpi =
+      CreatePHINode(DestTy, 2, PHBlock, DstAddr, LoopBlock, NextDst);
+  PHINode *SrcEpi =
+      CreatePHINode(SrcTy, 2, PHBlock, SrcAddr, LoopBlock, NextSrc);
+  PHINode *TailLength =
+      CreatePHINode(CountTy, 2, PHBlock, Length, LoopBlock, NextRemaining);
+  // At most one vector remains, so the active lane count fits in i32.
+  IntegerType *ActiveLaneTy = Builder.getInt32Ty();
+  Value *ActiveLanes = Builder.CreateTrunc(TailLength, ActiveLaneTy);
+
+  // Activate one lane per remaining byte for the masked load and store.
+  Type *BoolVecTy =
+      VectorType::get(Builder.getInt1Ty(), VecTy->getElementCount());
+  Function *ActiveMaskFunc = Intrinsic::getOrInsertDeclaration(
+      M, Intrinsic::get_active_lane_mask, {BoolVecTy, ActiveLaneTy});
+
+  Value *Zero = ConstantInt::get(ActiveLaneTy, 0);
+  CallInst *Mask = Builder.CreateCall(ActiveMaskFunc, {Zero, ActiveLanes});
+  CallInst *MaskedLoad =
+      Builder.CreateMaskedLoad(VecTy, SrcEpi, PartSrcAlign, Mask);
+  CallInst *MaskedStore =
+      Builder.CreateMaskedStore(MaskedLoad, DestEpi, PartDstAlign, Mask);
+
+  // Disjointness holds across the entire copy, including the masked epilogue.
+  if (!CanOverlap) {
+    MDBuilder MDB(Ctx);
+    MDNode *NewDomain = MDB.createAnonymousAliasScopeDomain("MemCopyDomain");
+    StringRef Name = "MemCopyAliasScope";
+    MDNode *NewScope = MDB.createAnonymousAliasScope(NewDomain, Name);
+    MDNode *ScopeList = MDNode::get(Ctx, NewScope);
+    Load->setMetadata(LLVMContext::MD_alias_scope, ScopeList);
+    MaskedLoad->setMetadata(LLVMContext::MD_alias_scope, ScopeList);
+    Store->setMetadata(LLVMContext::MD_noalias, ScopeList);
+    MaskedStore->setMetadata(LLVMContext::MD_noalias, ScopeList);
+  }
+
+  LoopEpilog->getTerminator()->eraseFromParent();
+  // Finally, continue in the block with the code after the memcpy.
+  UncondBrInst::Create(ResumeBlock, LoopEpilog);
 }
 
 // If \p Addr1 and \p Addr2 are pointers to different address spaces, create an
