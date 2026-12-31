@@ -305,9 +305,8 @@ define i64 @lshr_by_sext_inreg_complement(i64 %x, i32 signext %y) {
 ;
 ; RV64I-LABEL: lshr_by_sext_inreg_complement:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    li a2, 63
-; RV64I-NEXT:    sub a2, a2, a1
-; RV64I-NEXT:    srl a0, a0, a2
+; RV64I-NEXT:    not a1, a1
+; RV64I-NEXT:    srl a0, a0, a1
 ; RV64I-NEXT:    ret
   %a = sub nsw i32 63, %y
   %b = zext nneg i32 %a to i64
@@ -341,9 +340,8 @@ define i64 @shl_by_sext_inreg_negate(i64 %x, i32 signext %y) {
 ;
 ; RV64I-LABEL: shl_by_sext_inreg_negate:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    li a2, 64
-; RV64I-NEXT:    sub a2, a2, a1
-; RV64I-NEXT:    sll a0, a0, a2
+; RV64I-NEXT:    neg a1, a1
+; RV64I-NEXT:    sll a0, a0, a1
 ; RV64I-NEXT:    ret
   %a = sub nsw i32 64, %y
   %b = zext nneg i32 %a to i64
@@ -373,7 +371,6 @@ define i64 @ashr_by_sext_inreg_add_bitwidth(i64 %x, i32 signext %y) {
 ;
 ; RV64I-LABEL: ashr_by_sext_inreg_add_bitwidth:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    addi a1, a1, 64
 ; RV64I-NEXT:    sra a0, a0, a1
 ; RV64I-NEXT:    ret
   %a = add nsw i32 %y, 64
@@ -416,10 +413,9 @@ define i64 @multiple_shifts_by_sext_inreg_complement(i64 %x, i64 %z, i32 signext
 ;
 ; RV64I-LABEL: multiple_shifts_by_sext_inreg_complement:
 ; RV64I:       # %bb.0:
-; RV64I-NEXT:    li a3, 63
-; RV64I-NEXT:    sub a3, a3, a2
-; RV64I-NEXT:    srl a0, a0, a3
-; RV64I-NEXT:    sll a1, a1, a3
+; RV64I-NEXT:    not a2, a2
+; RV64I-NEXT:    srl a0, a0, a2
+; RV64I-NEXT:    sll a1, a1, a2
 ; RV64I-NEXT:    xor a0, a0, a1
 ; RV64I-NEXT:    ret
   %a = sub nsw i32 63, %y

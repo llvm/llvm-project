@@ -4146,12 +4146,76 @@ bool RISCVDAGToDAGISel::SelectAddrRegReg(SDValue Addr, SDValue &Base,
   return true;
 }
 
+// Return true if every use of N is the amount operand of a shift or rotate that
+// has not been selected yet. This should cover the nodes whose isel patterns use
+// selectShiftMask.
+static bool allUsesAreShiftAmounts(const SDNode *N) {
+  return all_of(N->uses(), [](const SDUse &Use) {
+    switch (Use.getUser()->getOpcode()) {
+    default:
+      return false;
+    case ISD::SHL:
+    case ISD::SRA:
+    case ISD::SRL:
+    case ISD::ROTL:
+    case ISD::ROTR:
+    case ISD::SSHLSAT:
+    case ISD::USHLSAT:
+    case RISCVISD::SLLW:
+    case RISCVISD::SRAW:
+    case RISCVISD::SRLW:
+    case RISCVISD::ROLW:
+    case RISCVISD::RORW:
+    case RISCVISD::PSLL:
+    case RISCVISD::PSRL:
+    case RISCVISD::PSRA:
+    case RISCVISD::PWSLL:
+    case RISCVISD::PWSLA:
+    case RISCVISD::PNSRL:
+    case RISCVISD::PNSRA:
+    case RISCVISD::PNSRAR:
+    case RISCVISD::PNCLIP:
+    case RISCVISD::PNCLIPU:
+    case RISCVISD::PNCLIPR:
+    case RISCVISD::PNCLIPRU:
+    case RISCVISD::SHA:
+    case RISCVISD::SHAR:
+    case RISCVISD::SHL:
+    case RISCVISD::SHLR:
+    case RISCVISD::SSHA:
+    case RISCVISD::SSHAR:
+    case RISCVISD::SSHL:
+    case RISCVISD::SSHLR:
+      return Use.getOperandNo() == 1;
+    case ISD::FSHL:
+    case ISD::FSHR:
+    case RISCVISD::NSRL:
+    case RISCVISD::NSRA:
+    case RISCVISD::NSRAR:
+    case RISCVISD::NCLIP:
+    case RISCVISD::NCLIPU:
+    case RISCVISD::NCLIPR:
+    case RISCVISD::NCLIPRU:
+      return Use.getOperandNo() == 2;
+    }
+  });
+}
+
 bool RISCVDAGToDAGISel::selectShiftMask(SDValue N, unsigned ShiftWidth,
                                         SDValue &ShAmt) {
   // Shift instructions on RISC-V only read the lower 5 or 6 bits of the shift
   // amount. Look through an AND that doesn't affect those bits.
   if (!selectShiftAmountMask(N, ShiftWidth, ShAmt))
     ShAmt = N;
+
+  // Look through a SIGN_EXTEND_INREG that preserves the bits we read. Only do
+  // this if it isn't needed elsewhere, otherwise we may duplicate the operation
+  // feeding it.
+  if (ShAmt.getOpcode() == ISD::SIGN_EXTEND_INREG &&
+      cast<VTSDNode>(ShAmt.getOperand(1))->getVT().getSizeInBits() >=
+          Log2_32(ShiftWidth) &&
+      allUsesAreShiftAmounts(ShAmt.getNode()))
+    ShAmt = ShAmt.getOperand(0);
 
   if (ShAmt.getOpcode() == ISD::ADD &&
       isa<ConstantSDNode>(ShAmt.getOperand(1))) {
