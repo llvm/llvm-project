@@ -1005,7 +1005,6 @@ families:
       float128: atan2f128
       bfloat16: atan2bf16
     accuracy:
-      double: 1 ULP
       float128: 1 ULP
     c-definition: 7.12.4.4
     c-error: F.10.1.4

@@ -39,6 +39,10 @@ LIBC_INLINE_VAR constexpr DoubleDouble PI_OVER_2 = {0x1.1a62633145c07p-54,
                                                     0x1.921fb54442d18p+0};
 LIBC_INLINE_VAR constexpr DoubleDouble MPI_OVER_2 = {-0x1.1a62633145c07p-54,
                                                      -0x1.921fb54442d18p+0};
+LIBC_INLINE_VAR constexpr DoubleDouble PI_OVER_4 = {0x1.1a62633145c07p-55,
+                                                    0x1.921fb54442d18p-1};
+LIBC_INLINE_VAR constexpr DoubleDouble THREE_PI_OVER_4 = {0x1.a79394c9e8a0ap-54,
+                                                          0x1.2d97c7f3321d2p+1};
 
 // Constant adjustment and sign indexed by
 //   octant = (x_sign << 2) | (y_sign << 1) | recip.
@@ -159,6 +163,21 @@ LIBC_ALWAYS_INLINE unsigned atan_index_n6(uint64_t x_abs, bool gt1) {
       idx = 0u;
   }
   return idx;
+}
+
+// Compute index idx in [0, 64] approximating round(64 * min / max) for
+// exp_diff in [0, 7] using INV_MANT[j].
+// Using offset 0x1fc0'0000 ensures:
+//   64 * min / max > 2^-1 * idx when idx > 0 (exact num_r)
+//   |u| < 2^-7 + 2^-9
+//   idx >= 2 and ulp(u) <= ulp(atan(min / max)) / 4 for exp_diff < 5
+LIBC_ALWAYS_INLINE unsigned atan2_index_n6(uint64_t max_abs, uint64_t min_abs,
+                                           uint32_t exp_diff) {
+  unsigned j = static_cast<unsigned>((max_abs >> 46) & 63u);
+  uint64_t inv = static_cast<uint64_t>(INV_MANT[j]);
+  uint64_t my_unshifted = ((min_abs >> 31) & 0x1f'ffffULL) | 0x20'0000ULL;
+  uint64_t my = my_unshifted >> exp_diff;
+  return static_cast<unsigned>((my * inv + 0x1fc0'0000ULL) >> 30);
 }
 
 // Compute index idx in [0, 8] approximating round(8 * min / max) without a
