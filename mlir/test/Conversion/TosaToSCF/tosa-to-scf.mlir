@@ -1,4 +1,4 @@
-// RUN: mlir-opt --split-input-file --tosa-to-scf %s -verify-diagnostics -o -| FileCheck %s
+// RUN: mlir-opt --split-input-file --tosa-to-scf %s -verify-diagnostics -o - | FileCheck --implicit-check-not=tensor.cast %s
 
 // CHECK-LABEL: func @while_test
 // CHECK-SAME: ([[ARG0:%.+]]: tensor<i32>)
@@ -82,4 +82,80 @@ func.func @scatter_test(%values_in: tensor<3x7x5xi32>, %indices : tensor<3x6xi32
 
   // CHECK: return [[RESULT_0]] : tensor<3x7x5xi32>
 	return %0 : tensor<3x7x5xi32>
+}
+
+// -----
+
+// CHECK-LABEL: func @while_static_to_dynamic
+func.func @while_static_to_dynamic(%n: tensor<i32>, %x: tensor<1xi32>) -> tensor<?xi32> {
+  // CHECK: scf.while {{.*}} : (tensor<i32>, tensor<1xi32>) -> (tensor<i32>, tensor<1xi32>)
+  // CHECK: ^bb0({{.*}}, [[V:%.+]]: tensor<1xi32>):
+  // CHECK: [[IN:%.+]] = tensor.cast [[V]] : tensor<1xi32> to tensor<?xi32>
+  // CHECK: [[TWICE:%.+]] = tosa.add [[IN]], [[IN]]
+  // CHECK: [[OUT:%.+]] = tensor.cast [[TWICE]] : tensor<?xi32> to tensor<1xi32>
+  // CHECK: scf.yield {{.*}}, [[OUT]]
+  // CHECK: [[RES:%.+]] = tensor.cast {{.*}} : tensor<1xi32> to tensor<?xi32>
+  // CHECK: return [[RES]]
+  %0:2 = tosa.while_loop (%i = %n, %v = %x) : (tensor<i32>, tensor<1xi32>) -> (tensor<i32>, tensor<?xi32>) {
+    %zero = "tosa.const"() <{values = dense<0> : tensor<i32>}> : () -> tensor<i32>
+    %c = tosa.greater %i, %zero : (tensor<i32>, tensor<i32>) -> tensor<i1>
+    tosa.yield %c : tensor<i1>
+  } do {
+  ^bb0(%i: tensor<i32>, %v: tensor<?xi32>):
+    %minus_one = "tosa.const"() <{values = dense<-1> : tensor<i32>}> : () -> tensor<i32>
+    %next = tosa.add %i, %minus_one : (tensor<i32>, tensor<i32>) -> tensor<i32>
+    %twice = tosa.add %v, %v : (tensor<?xi32>, tensor<?xi32>) -> tensor<?xi32>
+    tosa.yield %next, %twice : tensor<i32>, tensor<?xi32>
+  }
+  return %0#1 : tensor<?xi32>
+}
+
+// -----
+
+// CHECK-LABEL: func @while_dynamic_to_static
+func.func @while_dynamic_to_static(%n: tensor<i32>, %x: tensor<?xi32>) -> tensor<?xi32> {
+  // CHECK: scf.while {{.*}} : (tensor<i32>, tensor<?xi32>) -> (tensor<i32>, tensor<?xi32>)
+  // CHECK: ^bb0({{.*}}, [[V:%.+]]: tensor<?xi32>):
+  // CHECK: [[IN:%.+]] = tensor.cast [[V]] : tensor<?xi32> to tensor<1xi32>
+  // CHECK: [[TWICE:%.+]] = tosa.add [[IN]], [[IN]]
+  // CHECK: [[OUT:%.+]] = tensor.cast [[TWICE]] : tensor<1xi32> to tensor<?xi32>
+  // CHECK: scf.yield {{.*}}, [[OUT]]
+  // CHECK: return {{.*}} : tensor<?xi32>
+  %0:2 = tosa.while_loop (%i = %n, %v = %x) : (tensor<i32>, tensor<?xi32>) -> (tensor<i32>, tensor<?xi32>) {
+    %zero = "tosa.const"() <{values = dense<0> : tensor<i32>}> : () -> tensor<i32>
+    %c = tosa.greater %i, %zero : (tensor<i32>, tensor<i32>) -> tensor<i1>
+    tosa.yield %c : tensor<i1>
+  } do {
+  ^bb0(%i: tensor<i32>, %v: tensor<1xi32>):
+    %minus_one = "tosa.const"() <{values = dense<-1> : tensor<i32>}> : () -> tensor<i32>
+    %next = tosa.add %i, %minus_one : (tensor<i32>, tensor<i32>) -> tensor<i32>
+    %twice = tosa.add %v, %v : (tensor<1xi32>, tensor<1xi32>) -> tensor<1xi32>
+    %twice_dyn = tensor.cast %twice : tensor<1xi32> to tensor<?xi32>
+    tosa.yield %next, %twice_dyn : tensor<i32>, tensor<?xi32>
+  }
+  return %0#1 : tensor<?xi32>
+}
+
+// -----
+
+// CHECK-LABEL: func @while_init_to_cond_cast
+// CHECK-SAME: ({{%.+}}: tensor<i32>, [[X:%.+]]: tensor<?xi32>)
+func.func @while_init_to_cond_cast(%n: tensor<i32>, %x: tensor<?xi32>) -> tensor<?xi32> {
+  // CHECK: [[INIT:%.+]] = tensor.cast [[X]] : tensor<?xi32> to tensor<1xi32>
+  // CHECK: [[WHILE:%.+]]:2 = scf.while ({{.*}} = [[INIT]]) : (tensor<i32>, tensor<1xi32>) -> (tensor<i32>, tensor<1xi32>)
+  // CHECK: [[RES:%.+]] = tensor.cast [[WHILE]]#1 : tensor<1xi32> to tensor<?xi32>
+  // CHECK: return [[RES]]
+  %0:2 = "tosa.while_loop"(%n, %x) ({
+  ^bb0(%i: tensor<i32>, %v: tensor<1xi32>):
+    %zero = "tosa.const"() <{values = dense<0> : tensor<i32>}> : () -> tensor<i32>
+    %c = tosa.greater %i, %zero : (tensor<i32>, tensor<i32>) -> tensor<i1>
+    tosa.yield %c : tensor<i1>
+  }, {
+  ^bb0(%i: tensor<i32>, %v: tensor<1xi32>):
+    %minus_one = "tosa.const"() <{values = dense<-1> : tensor<i32>}> : () -> tensor<i32>
+    %next = tosa.add %i, %minus_one : (tensor<i32>, tensor<i32>) -> tensor<i32>
+    %twice = tosa.add %v, %v : (tensor<1xi32>, tensor<1xi32>) -> tensor<1xi32>
+    tosa.yield %next, %twice : tensor<i32>, tensor<1xi32>
+  }) : (tensor<i32>, tensor<?xi32>) -> (tensor<i32>, tensor<?xi32>)
+  return %0#1 : tensor<?xi32>
 }
