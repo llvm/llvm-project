@@ -1080,22 +1080,21 @@ define void @as6_i56_odd_divergent(ptr addrspace(6) %p, ptr addrspace(1) %out) {
 ; GFX1250:       ; %bb.0:
 ; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    v_add_nc_u32_e32 v4, 4, v0
-; GFX1250-NEXT:    s_mov_b32 s1, 0
 ; GFX1250-NEXT:    v_dual_mov_b32 v3, v2 :: v_dual_mov_b32 v2, v1
-; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_3) | instid1(VALU_DEP_1)
-; GFX1250-NEXT:    v_readfirstlane_b32 s0, v4
-; GFX1250-NEXT:    v_add_nc_u32_e32 v4, 6, v0
+; GFX1250-NEXT:    v_add_nc_u32_e32 v1, 4, v0
+; GFX1250-NEXT:    s_mov_b32 s1, 0
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_3) | instid1(VALU_DEP_1)
+; GFX1250-NEXT:    v_readfirstlane_b32 s0, v1
 ; GFX1250-NEXT:    s_load_b32 s2, s[0:1], 0x0 nv
-; GFX1250-NEXT:    s_wait_xcnt 0x0
-; GFX1250-NEXT:    v_readfirstlane_b32 s0, v4
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_dual_mov_b32 v4, s2 :: v_dual_add_nc_u32 v1, 6, v0
+; GFX1250-NEXT:    v_readfirstlane_b32 s0, v1
 ; GFX1250-NEXT:    s_load_u8 s3, s[0:1], 0x0 nv
 ; GFX1250-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX1250-NEXT:    s_load_b32 s0, s[0:1], 0x0 nv
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    v_dual_mov_b32 v4, s2 :: v_dual_mov_b32 v1, s3
-; GFX1250-NEXT:    v_mov_b32_e32 v0, s0
+; GFX1250-NEXT:    v_dual_mov_b32 v1, s3 :: v_dual_mov_b32 v0, s0
 ; GFX1250-NEXT:    s_clause 0x2
 ; GFX1250-NEXT:    global_store_b32 v[2:3], v0, off
 ; GFX1250-NEXT:    global_store_b8 v[2:3], v1, off offset:6

@@ -30,7 +30,12 @@ image_atomic_add v252, v2, s[8:15] dmask:0x1 tfe
 // NOGFX9: :[[@LINE-2]]:1: error: image data size does not match dmask and tfe
 // NOGFX90A: :[[@LINE-3]]:46: error: invalid operand for instruction
 
-image_atomic_add v[6:7], v255, s[8:15] dmask:0x2
+image_atomic_add v[6:7], v254, s[8:15] dmask:0x2
+// NOGCN: :[[@LINE-1]]:1: error: image data size does not match dmask and tfe
+// NOGFX9: :[[@LINE-2]]:1: error: image data size does not match dmask and tfe
+// NOGFX90A: :[[@LINE-3]]:1: error: image data size does not match dmask
+
+image_atomic_add v[6:7], v254, s[8:15] dmask:0xf
 // NOGCN: :[[@LINE-1]]:1: error: image data size does not match dmask and tfe
 // NOGFX9: :[[@LINE-2]]:1: error: image data size does not match dmask and tfe
 // NOGFX90A: :[[@LINE-3]]:1: error: image data size does not match dmask
@@ -39,11 +44,6 @@ image_atomic_add v[6:7], v255, s[8:15] dmask:0x2 tfe
 // NOGCN: :[[@LINE-1]]:40: error: invalid atomic image dmask
 // NOGFX9: :[[@LINE-2]]:40: error: invalid atomic image dmask
 // NOGFX90A: :[[@LINE-3]]:50: error: invalid operand for instruction
-
-image_atomic_add v[6:7], v255, s[8:15] dmask:0xf
-// NOGCN: :[[@LINE-1]]:1: error: image data size does not match dmask and tfe
-// NOGFX9: :[[@LINE-2]]:1: error: image data size does not match dmask and tfe
-// NOGFX90A: :[[@LINE-3]]:1: error: image data size does not match dmask
 
 image_atomic_cmpswap v[4:7], v[192:195], s[28:35] dmask:0xe tfe
 // NOGCN: :[[@LINE-1]]:51: error: invalid atomic image dmask
@@ -64,6 +64,10 @@ image_load v4, v[236:239], s[28:35] tfe
 // NOGCN: :[[@LINE-1]]:1: error: image data size does not match dmask and tfe
 // NOGFX9: :[[@LINE-2]]:1: error: image data size does not match dmask, d16 and tfe
 // NOGFX90A: :[[@LINE-3]]:37: error: invalid operand for instruction
+
+// gfx90a requires an even VGPR for a single-dword vaddr.
+image_load v[0:3], v1, s[8:15] dmask:0xf unorm
+// NOGFX90A: :[[@LINE-1]]:1: error: operands are not valid for this GPU or mode
 
 image_load v[4:5], v[236:239], s[28:35] dmask:0x7
 // NOGCN: :[[@LINE-1]]:1: error: image data size does not match dmask and tfe
