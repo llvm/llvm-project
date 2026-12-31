@@ -3207,7 +3207,7 @@ define void @mulhu_v16i16(ptr %x) {
 ; RV32-NEXT:    vmv.s.x v8, a1
 ; RV32-NEXT:    vsetvli zero, zero, e8, m1, ta, ma
 ; RV32-NEXT:    vmv.v.i v9, 0
-; RV32-NEXT:    vmv1r.v v0, v8
+; RV32-NEXT:    vmmv.m v0, v8
 ; RV32-NEXT:    vmerge.vim v9, v9, 1, v0
 ; RV32-NEXT:    vle16.v v12, (a0)
 ; RV32-NEXT:    vsetvli zero, zero, e16, m2, ta, ma
@@ -3228,7 +3228,7 @@ define void @mulhu_v16i16(ptr %x) {
 ; RV32-NEXT:    vadd.vv v10, v10, v14
 ; RV32-NEXT:    vsetvli zero, zero, e8, m1, ta, ma
 ; RV32-NEXT:    vmerge.vim v9, v9, 2, v0
-; RV32-NEXT:    vmv1r.v v0, v8
+; RV32-NEXT:    vmmv.m v0, v8
 ; RV32-NEXT:    vmerge.vim v12, v9, 1, v0
 ; RV32-NEXT:    vsetvli zero, zero, e16, m2, ta, ma
 ; RV32-NEXT:    vsext.vf2 v8, v12

@@ -33,7 +33,7 @@ define <8 x i1> @v8i1_v16i1(<16 x i1>) {
 ; RV32-NEXT:    vslide1down.vx v9, v9, a1
 ; RV32-NEXT:    srli a0, a0, 31
 ; RV32-NEXT:    vslide1down.vx v10, v10, a0
-; RV32-NEXT:    vmv1r.v v0, v8
+; RV32-NEXT:    vmmv.m v0, v8
 ; RV32-NEXT:    vslidedown.vi v9, v10, 4, v0.t
 ; RV32-NEXT:    vand.vi v8, v9, 1
 ; RV32-NEXT:    vmsne.vi v0, v8, 0
@@ -68,7 +68,7 @@ define <8 x i1> @v8i1_v16i1(<16 x i1>) {
 ; RV64-NEXT:    vslide1down.vx v9, v9, a1
 ; RV64-NEXT:    srli a0, a0, 63
 ; RV64-NEXT:    vslide1down.vx v10, v10, a0
-; RV64-NEXT:    vmv1r.v v0, v8
+; RV64-NEXT:    vmmv.m v0, v8
 ; RV64-NEXT:    vslidedown.vi v9, v10, 4, v0.t
 ; RV64-NEXT:    vand.vi v8, v9, 1
 ; RV64-NEXT:    vmsne.vi v0, v8, 0

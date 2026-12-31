@@ -243,7 +243,7 @@ define <vscale x 32 x bfloat> @vp_roundtozero_nxv32bf16(<vscale x 32 x bfloat> %
 ; CHECK-NEXT:    vfsgnj.vv v24, v8, v24, v0.t
 ; CHECK-NEXT:    vsetvli zero, zero, e16, m4, ta, ma
 ; CHECK-NEXT:    vfncvtbf16.f.f.w v8, v24
-; CHECK-NEXT:    vmv1r.v v0, v7
+; CHECK-NEXT:    vmmv.m v0, v7
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m8, ta, ma
 ; CHECK-NEXT:    vfcvt.rtz.x.f.v v24, v16, v0.t
 ; CHECK-NEXT:    vfcvt.f.x.v v24, v24, v0.t
@@ -277,7 +277,7 @@ define <vscale x 32 x bfloat> @vp_roundtozero_nxv32bf16_unmasked(<vscale x 32 x 
 ; CHECK-NEXT:    vfsgnj.vv v24, v8, v24, v0.t
 ; CHECK-NEXT:    vsetvli zero, zero, e16, m4, ta, ma
 ; CHECK-NEXT:    vfncvtbf16.f.f.w v8, v24
-; CHECK-NEXT:    vmv1r.v v0, v7
+; CHECK-NEXT:    vmmv.m v0, v7
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m8, ta, ma
 ; CHECK-NEXT:    vfcvt.rtz.x.f.v v24, v16, v0.t
 ; CHECK-NEXT:    vfcvt.f.x.v v24, v24, v0.t
@@ -675,7 +675,7 @@ define <vscale x 32 x half> @vp_roundtozero_nxv32f16(<vscale x 32 x half> %va, <
 ; ZVFHMIN-NEXT:    vfsgnj.vv v24, v8, v24, v0.t
 ; ZVFHMIN-NEXT:    vsetvli zero, zero, e16, m4, ta, ma
 ; ZVFHMIN-NEXT:    vfncvt.f.f.w v8, v24
-; ZVFHMIN-NEXT:    vmv1r.v v0, v7
+; ZVFHMIN-NEXT:    vmmv.m v0, v7
 ; ZVFHMIN-NEXT:    vsetvli zero, zero, e32, m8, ta, ma
 ; ZVFHMIN-NEXT:    vfcvt.rtz.x.f.v v24, v16, v0.t
 ; ZVFHMIN-NEXT:    vfcvt.f.x.v v24, v24, v0.t
@@ -723,7 +723,7 @@ define <vscale x 32 x half> @vp_roundtozero_nxv32f16_unmasked(<vscale x 32 x hal
 ; ZVFHMIN-NEXT:    vfsgnj.vv v24, v8, v24, v0.t
 ; ZVFHMIN-NEXT:    vsetvli zero, zero, e16, m4, ta, ma
 ; ZVFHMIN-NEXT:    vfncvt.f.f.w v8, v24
-; ZVFHMIN-NEXT:    vmv1r.v v0, v7
+; ZVFHMIN-NEXT:    vmmv.m v0, v7
 ; ZVFHMIN-NEXT:    vsetvli zero, zero, e32, m8, ta, ma
 ; ZVFHMIN-NEXT:    vfcvt.rtz.x.f.v v24, v16, v0.t
 ; ZVFHMIN-NEXT:    vfcvt.f.x.v v24, v24, v0.t
@@ -1502,7 +1502,7 @@ define <vscale x 16 x double> @vp_roundtozero_nxv16f64(<vscale x 16 x double> %v
 ; RV32ZVFH-NEXT:    vfcvt.f.x.v v24, v24, v0.t
 ; RV32ZVFH-NEXT:    vsetvli zero, zero, e64, m8, ta, mu
 ; RV32ZVFH-NEXT:    vfsgnj.vv v8, v24, v8, v0.t
-; RV32ZVFH-NEXT:    vmv1r.v v0, v7
+; RV32ZVFH-NEXT:    vmmv.m v0, v7
 ; RV32ZVFH-NEXT:    vsetvli zero, zero, e64, m8, ta, ma
 ; RV32ZVFH-NEXT:    vfcvt.rtz.x.f.v v24, v16, v0.t
 ; RV32ZVFH-NEXT:    vfcvt.f.x.v v24, v24, v0.t
@@ -1524,7 +1524,7 @@ define <vscale x 16 x double> @vp_roundtozero_nxv16f64(<vscale x 16 x double> %v
 ; RV64ZVFH-NEXT:    vfcvt.f.x.v v24, v24, v0.t
 ; RV64ZVFH-NEXT:    vsetvli zero, zero, e64, m8, ta, mu
 ; RV64ZVFH-NEXT:    vfsgnj.vv v8, v24, v8, v0.t
-; RV64ZVFH-NEXT:    vmv1r.v v0, v7
+; RV64ZVFH-NEXT:    vmmv.m v0, v7
 ; RV64ZVFH-NEXT:    vsetvli zero, zero, e64, m8, ta, ma
 ; RV64ZVFH-NEXT:    vfcvt.rtz.x.f.v v24, v16, v0.t
 ; RV64ZVFH-NEXT:    vfcvt.f.x.v v24, v24, v0.t
@@ -1545,7 +1545,7 @@ define <vscale x 16 x double> @vp_roundtozero_nxv16f64(<vscale x 16 x double> %v
 ; RV32ZVFHMIN-NEXT:    vfcvt.f.x.v v24, v24, v0.t
 ; RV32ZVFHMIN-NEXT:    vsetvli zero, zero, e64, m8, ta, mu
 ; RV32ZVFHMIN-NEXT:    vfsgnj.vv v8, v24, v8, v0.t
-; RV32ZVFHMIN-NEXT:    vmv1r.v v0, v7
+; RV32ZVFHMIN-NEXT:    vmmv.m v0, v7
 ; RV32ZVFHMIN-NEXT:    vsetvli zero, zero, e64, m8, ta, ma
 ; RV32ZVFHMIN-NEXT:    vfcvt.rtz.x.f.v v24, v16, v0.t
 ; RV32ZVFHMIN-NEXT:    vfcvt.f.x.v v24, v24, v0.t
@@ -1567,7 +1567,7 @@ define <vscale x 16 x double> @vp_roundtozero_nxv16f64(<vscale x 16 x double> %v
 ; RV64ZVFHMIN-NEXT:    vfcvt.f.x.v v24, v24, v0.t
 ; RV64ZVFHMIN-NEXT:    vsetvli zero, zero, e64, m8, ta, mu
 ; RV64ZVFHMIN-NEXT:    vfsgnj.vv v8, v24, v8, v0.t
-; RV64ZVFHMIN-NEXT:    vmv1r.v v0, v7
+; RV64ZVFHMIN-NEXT:    vmmv.m v0, v7
 ; RV64ZVFHMIN-NEXT:    vsetvli zero, zero, e64, m8, ta, ma
 ; RV64ZVFHMIN-NEXT:    vfcvt.rtz.x.f.v v24, v16, v0.t
 ; RV64ZVFHMIN-NEXT:    vfcvt.f.x.v v24, v24, v0.t
@@ -1592,7 +1592,7 @@ define <vscale x 16 x double> @vp_roundtozero_nxv16f64_unmasked(<vscale x 16 x d
 ; RV32ZVFH-NEXT:    vfcvt.f.x.v v24, v24, v0.t
 ; RV32ZVFH-NEXT:    vsetvli zero, zero, e64, m8, ta, mu
 ; RV32ZVFH-NEXT:    vfsgnj.vv v8, v24, v8, v0.t
-; RV32ZVFH-NEXT:    vmv1r.v v0, v7
+; RV32ZVFH-NEXT:    vmmv.m v0, v7
 ; RV32ZVFH-NEXT:    vsetvli zero, zero, e64, m8, ta, ma
 ; RV32ZVFH-NEXT:    vfcvt.rtz.x.f.v v24, v16, v0.t
 ; RV32ZVFH-NEXT:    vfcvt.f.x.v v24, v24, v0.t
@@ -1614,7 +1614,7 @@ define <vscale x 16 x double> @vp_roundtozero_nxv16f64_unmasked(<vscale x 16 x d
 ; RV64ZVFH-NEXT:    vfcvt.f.x.v v24, v24, v0.t
 ; RV64ZVFH-NEXT:    vsetvli zero, zero, e64, m8, ta, mu
 ; RV64ZVFH-NEXT:    vfsgnj.vv v8, v24, v8, v0.t
-; RV64ZVFH-NEXT:    vmv1r.v v0, v7
+; RV64ZVFH-NEXT:    vmmv.m v0, v7
 ; RV64ZVFH-NEXT:    vsetvli zero, zero, e64, m8, ta, ma
 ; RV64ZVFH-NEXT:    vfcvt.rtz.x.f.v v24, v16, v0.t
 ; RV64ZVFH-NEXT:    vfcvt.f.x.v v24, v24, v0.t
@@ -1635,7 +1635,7 @@ define <vscale x 16 x double> @vp_roundtozero_nxv16f64_unmasked(<vscale x 16 x d
 ; RV32ZVFHMIN-NEXT:    vfcvt.f.x.v v24, v24, v0.t
 ; RV32ZVFHMIN-NEXT:    vsetvli zero, zero, e64, m8, ta, mu
 ; RV32ZVFHMIN-NEXT:    vfsgnj.vv v8, v24, v8, v0.t
-; RV32ZVFHMIN-NEXT:    vmv1r.v v0, v7
+; RV32ZVFHMIN-NEXT:    vmmv.m v0, v7
 ; RV32ZVFHMIN-NEXT:    vsetvli zero, zero, e64, m8, ta, ma
 ; RV32ZVFHMIN-NEXT:    vfcvt.rtz.x.f.v v24, v16, v0.t
 ; RV32ZVFHMIN-NEXT:    vfcvt.f.x.v v24, v24, v0.t
@@ -1657,7 +1657,7 @@ define <vscale x 16 x double> @vp_roundtozero_nxv16f64_unmasked(<vscale x 16 x d
 ; RV64ZVFHMIN-NEXT:    vfcvt.f.x.v v24, v24, v0.t
 ; RV64ZVFHMIN-NEXT:    vsetvli zero, zero, e64, m8, ta, mu
 ; RV64ZVFHMIN-NEXT:    vfsgnj.vv v8, v24, v8, v0.t
-; RV64ZVFHMIN-NEXT:    vmv1r.v v0, v7
+; RV64ZVFHMIN-NEXT:    vmmv.m v0, v7
 ; RV64ZVFHMIN-NEXT:    vsetvli zero, zero, e64, m8, ta, ma
 ; RV64ZVFHMIN-NEXT:    vfcvt.rtz.x.f.v v24, v16, v0.t
 ; RV64ZVFHMIN-NEXT:    vfcvt.f.x.v v24, v24, v0.t
