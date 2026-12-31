@@ -52031,31 +52031,23 @@ static SDValue getFPReciprocalQuotient(SDValue X, SDValue Y, SelectionDAG &DAG,
                                        const X86Subtarget &Subtarget,
                                        const SDLoc &DL) {
   EVT FPVT = X.getValueType();
-  unsigned NumElts = FPVT.getVectorNumElements();
-  // A splat divisor only needs one estimate, which every chunk then shares.
-  bool SplatY =
-      (Y.getOpcode() == ISD::SINT_TO_FP || Y.getOpcode() == ISD::UINT_TO_FP) &&
-      DAG.isSplatValue(Y.getOperand(0));
-  unsigned ChunkElts = Subtarget.useAVX512Regs() ? 16
-                       : Subtarget.hasAVX()      ? 8
-                                                 : 4;
   // The estimate is a target node and this runs before type legalization, so
   // build it on legal chunks of y. The multiplies are legalized as usual.
-  unsigned WideElts = std::max<unsigned>(PowerOf2Ceil(NumElts), 4);
-  ChunkElts = std::min(ChunkElts, WideElts);
+  unsigned WideElts =
+      std::max<unsigned>(PowerOf2Ceil(FPVT.getVectorNumElements()), 4);
   EVT WideVT = EVT::getVectorVT(*DAG.getContext(), MVT::f32, WideElts);
   if (WideVT != FPVT)
     Y = DAG.getInsertSubvector(DL, DAG.getUNDEF(WideVT), Y, 0);
 
-  MVT ChunkVT = MVT::getVectorVT(MVT::f32, ChunkElts);
-  unsigned RcpOpc =
-      (ChunkElts == 16 || Subtarget.hasVLX()) ? X86ISD::RCP14 : X86ISD::FRCP;
-  SmallVector<SDValue, 4> Rcps;
-  for (unsigned I = 0; I != WideElts; I += ChunkElts) {
-    SDValue YC = DAG.getExtractSubvector(DL, ChunkVT, Y, SplatY ? 0 : I);
-    Rcps.push_back(DAG.getNode(RcpOpc, DL, ChunkVT, YC));
-  }
-  SDValue Rcp = DAG.getNode(ISD::CONCAT_VECTORS, DL, WideVT, Rcps);
+  auto RcpBuilder = [&Subtarget](SelectionDAG &DAG, const SDLoc &DL,
+                                 ArrayRef<SDValue> Ops) {
+    EVT VT = Ops[0].getValueType();
+    unsigned Opc = VT.is512BitVector() || Subtarget.hasVLX() ? X86ISD::RCP14
+                                                             : X86ISD::FRCP;
+    return DAG.getNode(Opc, DL, VT, Ops);
+  };
+  SDValue Rcp = SplitOpsAndApply(DAG, Subtarget, DL, WideVT, {Y}, RcpBuilder,
+                                 /*CheckBWI=*/false);
   if (WideVT != FPVT)
     Rcp = DAG.getExtractSubvector(DL, FPVT, Rcp, 0);
 
