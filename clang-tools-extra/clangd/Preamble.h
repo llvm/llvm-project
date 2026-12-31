@@ -32,6 +32,7 @@
 #include "clang-include-cleaner/Record.h"
 #include "support/Path.h"
 #include "clang/AST/ASTContext.h"
+#include "clang/Basic/LangOptions.h"
 #include "clang/Basic/SourceManager.h"
 #include "clang/Basic/TargetOptions.h"
 #include "clang/Frontend/CompilerInvocation.h"
@@ -107,6 +108,10 @@ struct PreambleData {
   // crashes when deserializing preamble, this enables consumers to use the
   // same target (without reparsing CompileCommand).
   std::unique_ptr<TargetOptions> TargetOpts = nullptr;
+  // Language options used when building the preamble. Changes in language
+  // options (e.g. C++ standard) can cause crashes when reusing a stale
+  // preamble, so consumers use the same language options as the preamble.
+  std::unique_ptr<LangOptions> LangOpts = nullptr;
   PrecompiledPreamble Preamble;
   std::vector<Diag> Diags;
   // Processes like code completions and go-to-definitions will need #include
