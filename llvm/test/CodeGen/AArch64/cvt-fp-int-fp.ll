@@ -25,11 +25,13 @@ entry:
   ret float %conv1
 }
 
+; The integer has 32 bits here, so this can't use the 16-bit "fcvtzs h0, h0",
+; which saturates at 32767.
 define half @t3(half %x)  {
 ; CHECK-LABEL: t3:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    fcvtzs h0, h0
-; CHECK-NEXT:    scvtf h0, h0
+; CHECK-NEXT:    fcvtzs w8, h0
+; CHECK-NEXT:    scvtf h0, w8
 ; CHECK-NEXT:    ret
 entry:
   %conv = fptosi half %x to i32
@@ -243,8 +245,8 @@ entry:
 define half @t3_strict(half %x) #0 {
 ; CHECK-LABEL: t3_strict:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    fcvtzs h0, h0
-; CHECK-NEXT:    scvtf h0, h0
+; CHECK-NEXT:    fcvtzs w8, h0
+; CHECK-NEXT:    scvtf h0, w8
 ; CHECK-NEXT:    ret
 entry:
   %conv = call i32 @llvm.experimental.constrained.fptosi.i32.f16(half %x, metadata !"fpexcept.strict") #0

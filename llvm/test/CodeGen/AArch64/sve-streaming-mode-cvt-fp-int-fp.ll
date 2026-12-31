@@ -75,8 +75,8 @@ define half @t3(half %x)  {
 ;
 ; USE-FPRCVT-LABEL: t3:
 ; USE-FPRCVT:       // %bb.0: // %entry
-; USE-FPRCVT-NEXT:    fcvtzs h0, h0
-; USE-FPRCVT-NEXT:    scvtf h0, h0
+; USE-FPRCVT-NEXT:    fcvtzs w8, h0
+; USE-FPRCVT-NEXT:    scvtf h0, w8
 ; USE-FPRCVT-NEXT:    ret
 entry:
   %conv = fptosi half %x to i32
