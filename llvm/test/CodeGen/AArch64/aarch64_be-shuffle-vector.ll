@@ -93,3 +93,160 @@ define <4 x i32> @xtn_shuffle_uzp1_poison_v4i32(<4 x i32> %a) {
   ret <4 x i32> %r
 
 }
+
+; A BUILD_VECTOR of lanes from three or four vectors becomes a tbl. Where the
+; lanes of a source are wider than the lanes of the result, the table has to
+; pick the low bytes of each lane on big-endian too.
+define <16 x i8> @tbl4_v4i8(<4 x i8> %a, <4 x i8> %b, <4 x i8> %c, <4 x i8> %d) {
+; CHECKLE-LABEL: tbl4_v4i8:
+; CHECKLE:       // %bb.0:
+; CHECKLE-NEXT:    // kill: def $d3 killed $d3 killed $q0_q1_q2_q3 def $q0_q1_q2_q3
+; CHECKLE-NEXT:    adrp x8, .LCPI4_0
+; CHECKLE-NEXT:    // kill: def $d2 killed $d2 killed $q0_q1_q2_q3 def $q0_q1_q2_q3
+; CHECKLE-NEXT:    ldr q4, [x8, :lo12:.LCPI4_0]
+; CHECKLE-NEXT:    // kill: def $d1 killed $d1 killed $q0_q1_q2_q3 def $q0_q1_q2_q3
+; CHECKLE-NEXT:    // kill: def $d0 killed $d0 killed $q0_q1_q2_q3 def $q0_q1_q2_q3
+; CHECKLE-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v4.16b
+; CHECKLE-NEXT:    ret
+;
+; CHECKBE-LABEL: tbl4_v4i8:
+; CHECKBE:       // %bb.0:
+; CHECKBE-NEXT:    // kill: def $d3 killed $d3 def $q3
+; CHECKBE-NEXT:    // kill: def $d2 killed $d2 def $q2
+; CHECKBE-NEXT:    // kill: def $d1 killed $d1 def $q1
+; CHECKBE-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECKBE-NEXT:    adrp x8, .LCPI4_0
+; CHECKBE-NEXT:    add x8, x8, :lo12:.LCPI4_0
+; CHECKBE-NEXT:    rev64 v6.16b, v3.16b
+; CHECKBE-NEXT:    rev64 v5.16b, v2.16b
+; CHECKBE-NEXT:    rev64 v4.16b, v1.16b
+; CHECKBE-NEXT:    rev64 v3.16b, v0.16b
+; CHECKBE-NEXT:    ld1 { v0.16b }, [x8]
+; CHECKBE-NEXT:    tbl v0.16b, { v3.16b, v4.16b, v5.16b, v6.16b }, v0.16b
+; CHECKBE-NEXT:    rev64 v0.16b, v0.16b
+; CHECKBE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
+; CHECKBE-NEXT:    ret
+  %x = shufflevector <4 x i8> %a, <4 x i8> %b, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+  %y = shufflevector <4 x i8> %c, <4 x i8> %d, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+  %z = shufflevector <8 x i8> %x, <8 x i8> %y, <16 x i32> <i32 0, i32 4, i32 8, i32 12, i32 1, i32 5, i32 9, i32 13, i32 2, i32 6, i32 10, i32 14, i32 3, i32 7, i32 11, i32 15>
+  ret <16 x i8> %z
+}
+
+define <8 x i16> @tbl3_v2i16(<2 x i16> %a, <2 x i16> %b, <2 x i16> %c) {
+; CHECKLE-LABEL: tbl3_v2i16:
+; CHECKLE:       // %bb.0:
+; CHECKLE-NEXT:    // kill: def $d2 killed $d2 killed $q0_q1_q2 def $q0_q1_q2
+; CHECKLE-NEXT:    adrp x8, .LCPI5_0
+; CHECKLE-NEXT:    ldr q3, [x8, :lo12:.LCPI5_0]
+; CHECKLE-NEXT:    // kill: def $d1 killed $d1 killed $q0_q1_q2 def $q0_q1_q2
+; CHECKLE-NEXT:    // kill: def $d0 killed $d0 killed $q0_q1_q2 def $q0_q1_q2
+; CHECKLE-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b }, v3.16b
+; CHECKLE-NEXT:    ret
+;
+; CHECKBE-LABEL: tbl3_v2i16:
+; CHECKBE:       // %bb.0:
+; CHECKBE-NEXT:    // kill: def $d2 killed $d2 def $q2
+; CHECKBE-NEXT:    // kill: def $d1 killed $d1 def $q1
+; CHECKBE-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECKBE-NEXT:    adrp x8, .LCPI5_0
+; CHECKBE-NEXT:    add x8, x8, :lo12:.LCPI5_0
+; CHECKBE-NEXT:    rev64 v4.16b, v2.16b
+; CHECKBE-NEXT:    rev64 v3.16b, v1.16b
+; CHECKBE-NEXT:    rev64 v2.16b, v0.16b
+; CHECKBE-NEXT:    ld1 { v0.16b }, [x8]
+; CHECKBE-NEXT:    tbl v0.16b, { v2.16b, v3.16b, v4.16b }, v0.16b
+; CHECKBE-NEXT:    rev64 v0.16b, v0.16b
+; CHECKBE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
+; CHECKBE-NEXT:    ret
+  %x = shufflevector <2 x i16> %a, <2 x i16> %b, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+  %y = shufflevector <2 x i16> %c, <2 x i16> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+  %z = shufflevector <4 x i16> %x, <4 x i16> %y, <8 x i32> <i32 0, i32 2, i32 4, i32 1, i32 3, i32 5, i32 poison, i32 poison>
+  ret <8 x i16> %z
+}
+
+define <8 x i8> @tbl4_v2i8(<2 x i8> %a, <2 x i8> %b, <2 x i8> %c, <2 x i8> %d) {
+; CHECKLE-LABEL: tbl4_v2i8:
+; CHECKLE:       // %bb.0:
+; CHECKLE-NEXT:    // kill: def $d3 killed $d3 killed $q1_q2_q3_q4 def $q1_q2_q3_q4
+; CHECKLE-NEXT:    adrp x8, .LCPI6_0
+; CHECKLE-NEXT:    // kill: def $d2 killed $d2 killed $q1_q2_q3_q4 def $q1_q2_q3_q4
+; CHECKLE-NEXT:    ldr d5, [x8, :lo12:.LCPI6_0]
+; CHECKLE-NEXT:    fmov d4, d1
+; CHECKLE-NEXT:    fmov d1, d0
+; CHECKLE-NEXT:    tbl v0.8b, { v1.16b, v2.16b, v3.16b, v4.16b }, v5.8b
+; CHECKLE-NEXT:    ret
+;
+; CHECKBE-LABEL: tbl4_v2i8:
+; CHECKBE:       // %bb.0:
+; CHECKBE-NEXT:    // kill: def $d1 killed $d1 def $q1
+; CHECKBE-NEXT:    rev64 v7.16b, v1.16b
+; CHECKBE-NEXT:    // kill: def $d3 killed $d3 def $q3
+; CHECKBE-NEXT:    // kill: def $d2 killed $d2 def $q2
+; CHECKBE-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECKBE-NEXT:    adrp x8, .LCPI6_0
+; CHECKBE-NEXT:    add x8, x8, :lo12:.LCPI6_0
+; CHECKBE-NEXT:    rev64 v6.16b, v3.16b
+; CHECKBE-NEXT:    rev64 v5.16b, v2.16b
+; CHECKBE-NEXT:    rev64 v4.16b, v0.16b
+; CHECKBE-NEXT:    ld1 { v0.8b }, [x8]
+; CHECKBE-NEXT:    tbl v0.8b, { v4.16b, v5.16b, v6.16b, v7.16b }, v0.8b
+; CHECKBE-NEXT:    rev64 v0.8b, v0.8b
+; CHECKBE-NEXT:    ret
+  %x = shufflevector <2 x i8> %a, <2 x i8> %b, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
+  %y = shufflevector <2 x i8> %c, <2 x i8> %d, <4 x i32> <i32 3, i32 0, i32 1, i32 2>
+  %z = shufflevector <4 x i8> %x, <4 x i8> %y, <8 x i32> <i32 0, i32 5, i32 2, i32 7, i32 4, i32 1, i32 6, i32 3>
+  ret <8 x i8> %z
+}
+
+define <8 x i16> @tbl3_v4i32(<4 x i32> %a, <4 x i32> %b, <4 x i32> %c) {
+; CHECKLE-LABEL: tbl3_v4i32:
+; CHECKLE:       // %bb.0:
+; CHECKLE-NEXT:    // kill: def $q2 killed $q2 killed $q0_q1_q2 def $q0_q1_q2
+; CHECKLE-NEXT:    adrp x8, .LCPI7_0
+; CHECKLE-NEXT:    ldr q3, [x8, :lo12:.LCPI7_0]
+; CHECKLE-NEXT:    // kill: def $q1 killed $q1 killed $q0_q1_q2 def $q0_q1_q2
+; CHECKLE-NEXT:    // kill: def $q0 killed $q0 killed $q0_q1_q2 def $q0_q1_q2
+; CHECKLE-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b }, v3.16b
+; CHECKLE-NEXT:    ret
+;
+; CHECKBE-LABEL: tbl3_v4i32:
+; CHECKBE:       // %bb.0:
+; CHECKBE-NEXT:    rev64 v2.16b, v2.16b
+; CHECKBE-NEXT:    rev64 v1.16b, v1.16b
+; CHECKBE-NEXT:    adrp x8, .LCPI7_0
+; CHECKBE-NEXT:    add x8, x8, :lo12:.LCPI7_0
+; CHECKBE-NEXT:    rev64 v0.16b, v0.16b
+; CHECKBE-NEXT:    ext v4.16b, v2.16b, v2.16b, #8
+; CHECKBE-NEXT:    ext v3.16b, v1.16b, v1.16b, #8
+; CHECKBE-NEXT:    ext v2.16b, v0.16b, v0.16b, #8
+; CHECKBE-NEXT:    ld1 { v0.16b }, [x8]
+; CHECKBE-NEXT:    tbl v0.16b, { v2.16b, v3.16b, v4.16b }, v0.16b
+; CHECKBE-NEXT:    rev64 v0.16b, v0.16b
+; CHECKBE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
+; CHECKBE-NEXT:    ret
+  %e0 = extractelement <4 x i32> %a, i32 0
+  %e1 = extractelement <4 x i32> %b, i32 1
+  %e2 = extractelement <4 x i32> %c, i32 2
+  %e3 = extractelement <4 x i32> %a, i32 3
+  %e4 = extractelement <4 x i32> %b, i32 0
+  %e5 = extractelement <4 x i32> %c, i32 1
+  %e6 = extractelement <4 x i32> %a, i32 2
+  %e7 = extractelement <4 x i32> %b, i32 3
+  %t0 = trunc i32 %e0 to i16
+  %t1 = trunc i32 %e1 to i16
+  %t2 = trunc i32 %e2 to i16
+  %t3 = trunc i32 %e3 to i16
+  %t4 = trunc i32 %e4 to i16
+  %t5 = trunc i32 %e5 to i16
+  %t6 = trunc i32 %e6 to i16
+  %t7 = trunc i32 %e7 to i16
+  %i0 = insertelement <8 x i16> poison, i16 %t0, i32 0
+  %i1 = insertelement <8 x i16> %i0, i16 %t1, i32 1
+  %i2 = insertelement <8 x i16> %i1, i16 %t2, i32 2
+  %i3 = insertelement <8 x i16> %i2, i16 %t3, i32 3
+  %i4 = insertelement <8 x i16> %i3, i16 %t4, i32 4
+  %i5 = insertelement <8 x i16> %i4, i16 %t5, i32 5
+  %i6 = insertelement <8 x i16> %i5, i16 %t6, i32 6
+  %i7 = insertelement <8 x i16> %i6, i16 %t7, i32 7
+  ret <8 x i16> %i7
+}
