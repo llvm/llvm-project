@@ -519,6 +519,40 @@ func.func @return_sharding_offs(%arg0: tensor<?x?xf32>) -> (tensor<?x?xf32>, !sh
 }
 
 // -----
+// A leading replicated dimension must not shift the offsets out of row 0.
+shard.grid @grid0(shape = 4)
+// CHECK-LABEL: func.func @return_sharding_offsets_with_replicated_dimension(
+func.func @return_sharding_offsets_with_replicated_dimension() -> !shard.sharding {
+  %sharding = shard.sharding @grid0 split_axes = [[], [0]] sharded_dims_offsets = [0, 2, 5, 9, 14] : !shard.sharding
+  // CHECK-DAG: [[OFFS:%.*]] = arith.constant dense<[0, 2, 5, 9, 14]> : tensor<5xi64>
+  // CHECK: tensor.empty() : tensor<1x5xi64>
+  // CHECK: tensor.insert_slice [[OFFS]] into {{.*}}[0, 0] [1, 5] [1, 1] : tensor<5xi64> into tensor<1x5xi64>
+  return %sharding : !shard.sharding
+}
+
+// -----
+// Empty split groups consume neither offsets nor rows. The shorter first
+// row consumes only three offsets despite its padded width of five.
+shard.grid @grid0(shape = 2x4)
+// CHECK-LABEL: func.func @return_sharding_offsets_with_empty_groups(
+// CHECK-SAME: [[OFFSET:%.*]]: i64
+func.func @return_sharding_offsets_with_empty_groups(%offset: i64) -> !shard.sharding {
+  %sharding = shard.sharding @grid0 split_axes = [[], [0], [], [1], []]
+    sharded_dims_offsets = [0, %offset, 8, 0, 2, 5, 9, 14] : !shard.sharding
+  // CHECK-DAG: [[LONG:%.*]] = arith.constant dense<[0, 2, 5, 9, 14]> : tensor<5xi64>
+  // CHECK-DAG: [[C0:%.*]] = arith.constant 0 : i64
+  // CHECK-DAG: [[C8:%.*]] = arith.constant 8 : i64
+  // CHECK-DAG: [[PAD:%.*]] = arith.constant -9223372036854775808 : i64
+  // CHECK: [[EMPTY:%.*]] = tensor.empty() : tensor<2x5xi64>
+  // CHECK: [[INIT:%.*]] = linalg.fill ins([[PAD]] : i64) outs([[EMPTY]] : tensor<2x5xi64>)
+  // CHECK: [[SHORT:%.*]] = tensor.from_elements [[C0]], [[OFFSET]], [[C8]] : tensor<3xi64>
+  // CHECK: [[ROW0:%.*]] = tensor.insert_slice [[SHORT]] into [[INIT]][0, 0] [1, 3] [1, 1]
+  // CHECK: [[ROWS:%.*]] = tensor.insert_slice [[LONG]] into [[ROW0]][1, 0] [1, 5] [1, 1]
+  // CHECK: tensor.cast [[ROWS]] : tensor<2x5xi64> to tensor<?x?xi64>
+  return %sharding : !shard.sharding
+}
+
+// -----
 shard.grid @grid_1d_4(shape = 4)
 // CHECK-LABEL: func.func @mlp_1dgrid(
 // CHECK-SAME: [[varg0:%.*]]: tensor<512x512xf32>, [[varg1:%.*]]: tensor<2048x256xf32>, [[varg2:%.*]]: tensor<256x2048xf32>) -> tensor<512x2048xf32>
