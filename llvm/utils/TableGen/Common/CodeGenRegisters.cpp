@@ -765,6 +765,11 @@ CodeGenRegisterClass::CodeGenRegisterClass(CodeGenRegBank &RegBank,
       RegsWithSuperRegsTopoSigs(RegBank.getNumTopoSigs()), EnumValue(-1),
       TSFlags(0) {
   GeneratePressureSet = R->getValueAsBit("GeneratePressureSet");
+  PreservePressureSet = R->getValueAsBit("PreservePressureSet");
+  if (PreservePressureSet && !GeneratePressureSet)
+    PrintFatalError(R->getLoc(),
+                    "PreservePressureSet requires GeneratePressureSet");
+
   for (const Record *Type : R->getValueAsListOfDefs("RegTypes"))
     VTs.push_back(getValueTypeByHwMode(Type, RegBank.getHwModes()));
 
@@ -2218,9 +2223,8 @@ void CodeGenRegBank::enforceRegUnitIntervals() {
 
 // Find a set in UniqueSets with the same elements as Set.
 // Return an iterator into UniqueSets.
-static std::vector<RegUnitSet>::const_iterator
-findRegUnitSet(const std::vector<RegUnitSet> &UniqueSets,
-               const RegUnitSet &Set) {
+static std::vector<RegUnitSet>::iterator
+findRegUnitSet(std::vector<RegUnitSet> &UniqueSets, const RegUnitSet &Set) {
   return llvm::find_if(
       UniqueSets, [&Set](const RegUnitSet &I) { return I.Units == Set.Units; });
 }
@@ -2255,13 +2259,18 @@ void CodeGenRegBank::pruneUnitSets() {
   std::vector<unsigned> SuperSetIDs;
   unsigned EndIdx = RegUnitSets.size();
   for (auto [SubIdx, SubSet] : enumerate(RegUnitSets)) {
+    if (SubSet.Preserve) {
+      SuperSetIDs.push_back(SubIdx);
+      continue;
+    }
+
     unsigned SuperIdx = 0;
     for (; SuperIdx != EndIdx; ++SuperIdx) {
       if (SuperIdx == SubIdx)
         continue;
 
       unsigned UnitWeight = RegUnits[SubSet.Units[0]].Weight;
-      const RegUnitSet &SuperSet = RegUnitSets[SuperIdx];
+      RegUnitSet &SuperSet = RegUnitSets[SuperIdx];
       if (isRegUnitSubSet(SubSet.Units, SuperSet.Units) &&
           (SubSet.Units.size() + 3 > SuperSet.Units.size()) &&
           UnitWeight == RegUnits[SuperSet.Units[0]].Weight &&
@@ -2269,12 +2278,10 @@ void CodeGenRegBank::pruneUnitSets() {
         LLVM_DEBUG({
           dbgs() << "UnitSet " << SubIdx << " subsumed by " << SuperIdx << '\n';
         });
-        // We can pick any of the set names for the merged set. Go for the
-        // shortest one to avoid picking the name of one of the classes that are
-        // artificially created by tablegen. So "FPR128_lo" instead of
-        // "QQQQ_with_qsub3_in_FPR128_lo".
-        if (RegUnitSets[SubIdx].Name.size() < RegUnitSets[SuperIdx].Name.size())
-          RegUnitSets[SuperIdx].Name = RegUnitSets[SubIdx].Name;
+        // Prefer shorter names over synthesized names such as
+        // "QQQQ_with_qsub3_in_FPR128_lo" unless the superset is preserved.
+        if (!SuperSet.Preserve && SubSet.Name.size() < SuperSet.Name.size())
+          SuperSet.Name = SubSet.Name;
         break;
       }
     }
@@ -2284,10 +2291,8 @@ void CodeGenRegBank::pruneUnitSets() {
   // Populate PrunedUnitSets with each equivalence class's superset.
   std::vector<RegUnitSet> PrunedUnitSets;
   PrunedUnitSets.reserve(SuperSetIDs.size());
-  for (unsigned SuperIdx : SuperSetIDs) {
-    PrunedUnitSets.emplace_back(RegUnitSets[SuperIdx].Name);
-    PrunedUnitSets.back().Units = std::move(RegUnitSets[SuperIdx].Units);
-  }
+  for (unsigned SuperIdx : SuperSetIDs)
+    PrunedUnitSets.push_back(std::move(RegUnitSets[SuperIdx]));
   RegUnitSets = std::move(PrunedUnitSets);
 }
 
@@ -2319,11 +2324,19 @@ void CodeGenRegBank::computeRegUnitSets() {
 
     // Compute a sorted list of units in this class.
     RegUnitSet RUSet(RC.getName());
+    RUSet.Preserve = RC.PreservePressureSet;
     RC.buildRegUnitSet(*this, RUSet.Units);
 
-    // Find an existing RegUnitSet.
-    if (findRegUnitSet(RegUnitSets, RUSet) == RegUnitSets.end())
+    // Classes with identical units share a set. Prefer the shortest name
+    // among the classes that explicitly preserve it.
+    auto It = findRegUnitSet(RegUnitSets, RUSet);
+    if (It == RegUnitSets.end()) {
       RegUnitSets.push_back(std::move(RUSet));
+    } else if (RUSet.Preserve) {
+      if (!It->Preserve || RUSet.Name.size() < It->Name.size())
+        It->Name = std::move(RUSet.Name);
+      It->Preserve = true;
+    }
   }
 
   if (RegUnitSets.empty())

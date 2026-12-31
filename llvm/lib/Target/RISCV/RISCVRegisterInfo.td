@@ -1064,6 +1064,8 @@ def ZZZ_VRMF2NoV0 : VReg<VMF2VTs, (add VRNoV0), 1> {
 def VMV0 : VReg<VMaskVTs, (add V0), 1> {
   let DiagnosticType = "InvalidRegClassVMV0";
   let DiagnosticString = "register must be v0";
+  // Track pressure on v0 separately from register groups starting at v0.
+  let PreservePressureSet = true;
 }
 
 // The register class is added for inline assembly for vector mask types.

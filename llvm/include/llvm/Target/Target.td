@@ -373,6 +373,10 @@ class RegisterClass<string namespace, list<ValueType> regTypes, int alignment,
   // synthesized from it. Set to 0 to inhibit unneeded pressure sets.
   bit GeneratePressureSet = true;
 
+  // Keep this class's pressure set even if a slightly larger set contains it.
+  // Requires GeneratePressureSet. Synthesized subclasses do not inherit this.
+  bit PreservePressureSet = false;
+
   // Weight override for register pressure calculation. This is the value
   // TargetRegisterClass::getRegClassWeight() will return. The weight is in
   // units of pressure for this register class. If unset tablegen will
