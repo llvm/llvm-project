@@ -88,6 +88,7 @@
 #include "AArch64Subtarget.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/SmallSet.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -129,6 +130,10 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
   }
 };
 
@@ -256,6 +261,8 @@ FunctionPass *llvm::createAArch64SRLTDefineSuperRegsLegacyPass() {
 PreservedAnalyses
 AArch64SRLTDefineSuperRegsPass::run(MachineFunction &MF,
                                     MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   const bool Changed = AArch64SRLTDefineSuperRegsImpl().run(MF);
   if (!Changed)
     return PreservedAnalyses::all();

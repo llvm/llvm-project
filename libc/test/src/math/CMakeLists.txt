@@ -3190,7 +3190,10 @@ add_fp_unittest(
   DEPENDS
     libc.src.math.atan
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.common
+    libc.src.__support.macros.attributes
     libc.src.__support.macros.optimization
+    libc.src.__support.math.atan_double_eval
 )
 
 add_fp_unittest(
@@ -3338,7 +3341,13 @@ add_fp_unittest(
   SRCS
     pow_test.cpp
   DEPENDS
+    libc.hdr.stdint_proxy
     libc.src.math.pow
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.optimization
+    libc.src.__support.math.pow_double_eval
+    libc.src.__support.math.pow_double_eval_fast
 )
 
 add_fp_unittest(

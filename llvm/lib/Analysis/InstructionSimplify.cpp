@@ -4313,9 +4313,9 @@ static Value *simplifyFCmpInst(CmpPredicate Pred, Value *LHS, Value *RHS,
         fcmpToClassTest(Pred, *Q.getFunction(), LHS, C);
     if (ClassVal) {
       FullKnownClassLHS = computeLHSClass();
-      if ((FullKnownClassLHS->getKnownFPClasses() & ClassTest) == fcNone)
+      if (FullKnownClassLHS->isKnownNever(ClassTest))
         return getFalse(RetTy);
-      if ((FullKnownClassLHS->getKnownFPClasses() & ~ClassTest) == fcNone)
+      if (FullKnownClassLHS->isKnownAlways(ClassTest))
         return getTrue(RetTy);
     }
   }

@@ -80,7 +80,7 @@
 ; CHECK:     fentry-insert
 ; CHECK:     xray-instrumentation
 ; CHECK:     patchable-function
-; CHECK:     lanai-delay-slot-fillter
+; CHECK:     lanai-delay-slot-filler
 ; CHECK:     funclet-layout
 ; CHECK:     remove-loads-into-fake-uses
 ; CHECK:     stackmap-liveness

@@ -33,6 +33,9 @@ def SDT_LoongArchVSW : SDTypeProfile<1, 2, [SDTCisVec<0>, SDTCisVec<1>, SDTCisVT
 def SDT_LoongArchVreplgr2vr : SDTypeProfile<1, 1, [SDTCisInt<0>, SDTCisVec<0>, SDTCisInt<1>]>;
 def SDT_LoongArchVFRECIPE : SDTypeProfile<1, 1, [SDTCisFP<0>, SDTCisVec<0>, SDTCisSameAs<0, 1>]>;
 def SDT_LoongArchVFRSQRTE : SDTypeProfile<1, 1, [SDTCisFP<0>, SDTCisVec<0>, SDTCisSameAs<0, 1>]>;
+def SDT_LoongArchVFCLASS : SDTypeProfile<1, 1, [SDTCisInt<0>, SDTCisFP<1>,
+                                                SDTCisSameNumEltsAs<0, 1>,
+                                                SDTCisSameSizeAs<0, 1>]>;
 def SDT_LoongArchVLDREPL : SDTypeProfile<1, 1, [SDTCisVec<0>, SDTCisPtrTy<1>]>;
 def SDT_LoongArchVMSKCOND : SDTypeProfile<1, 1, [SDTCisInt<0>, SDTCisVec<1>]>;
 def SDT_LoongArchVFCVT_S_D : SDTypeProfile<1, 2, [SDTCisVec<0>, SDTCisFP<0>,
@@ -91,10 +94,14 @@ def loongarch_vpermi : SDNode<"LoongArchISD::VPERMI", SDT_LoongArchV2RUimm>;
 def loongarch_vfrecipe: SDNode<"LoongArchISD::FRECIPE", SDT_LoongArchVFRECIPE>;
 def loongarch_vfrsqrte: SDNode<"LoongArchISD::FRSQRTE", SDT_LoongArchVFRSQRTE>;
 def loongarch_vflogb: SDNode<"LoongArchISD::VFLOGB", SDTFPUnaryOp>;
+def loongarch_vfclass: SDNode<"LoongArchISD::VFCLASS", SDT_LoongArchVFCLASS>;
 
 // Vector floating-point maximum / minimum by magnitude
 def loongarch_vfmaxa: SDNode<"LoongArchISD::VFMAXA", SDTFPBinOp>;
 def loongarch_vfmina: SDNode<"LoongArchISD::VFMINA", SDTFPBinOp>;
+
+// Vector sign transfer: a < 0 ? -b : (a == 0 ? 0 : b)
+def loongarch_vsigncov: SDNode<"LoongArchISD::VSIGNCOV", SDT_LoongArchV2R>;
 
 // Vector logicial left / right shift by immediate
 def loongarch_vslli : SDNode<"LoongArchISD::VSLLI", SDT_LoongArchV1RUimm>;
@@ -2422,7 +2429,7 @@ def : Pat<(xor (vt LSX128:$vj), (vt LSX128:$vk)),
           (VXOR_V LSX128:$vj, LSX128:$vk)>;
 // VNOR_V
 foreach vt = [v16i8, v8i16, v4i32, v2i64] in
-def : Pat<(vnot (or (vt LSX128:$vj), (vt LSX128:$vk))),
+def : Pat<(not (or (vt LSX128:$vj), (vt LSX128:$vk))),
           (VNOR_V LSX128:$vj, LSX128:$vk)>;
 // VANDN_V
 foreach vt = [v16i8, v8i16, v4i32, v2i64] in
@@ -2430,7 +2437,7 @@ def : Pat<(loongarch_vandn (vt LSX128:$vj), (vt LSX128:$vk)),
           (VANDN_V LSX128:$vj, LSX128:$vk)>;
 // VORN_V
 foreach vt = [v16i8, v8i16, v4i32, v2i64] in
-def : Pat<(or (vt LSX128:$vj), (vt (vnot LSX128:$vk))),
+def : Pat<(or (vt LSX128:$vj), (vt (not LSX128:$vk))),
           (VORN_V LSX128:$vj, LSX128:$vk)>;
 
 // VANDI_B
@@ -2452,10 +2459,10 @@ foreach vt = [v8i16, v4i32, v2i64] in
 def : Pat<(xor (vt LSX128:$vj), (vt (vsplat_i8_uimm8 grlenimm:$imm))),
           (VXORI_B LSX128:$vj, grlenimm:$imm)>;
 // VNORI_B
-def : Pat<(vnot (or (v16i8 LSX128:$vj), (v16i8 (SplatPat_uimm8 uimm8:$imm)))),
+def : Pat<(not (or (v16i8 LSX128:$vj), (v16i8 (SplatPat_uimm8 uimm8:$imm)))),
           (VNORI_B LSX128:$vj, uimm8:$imm)>;
 foreach vt = [v8i16, v4i32, v2i64] in
-def : Pat<(vnot (or (vt LSX128:$vj), (vt (vsplat_i8_uimm8 grlenimm:$imm)))),
+def : Pat<(not (or (vt LSX128:$vj), (vt (vsplat_i8_uimm8 grlenimm:$imm)))),
           (VNORI_B LSX128:$vj, grlenimm:$imm)>;
 
 // VBSLL_V
@@ -2513,10 +2520,10 @@ defm : PatVrW<loongarch_vexth, "VEXTH">;
 defm : PatVrWU<loongarch_vexth_u, "VEXTH">;
 
 // VCLO_{B/H/W/D}
-def : Pat<(ctlz (vnot v16i8:$vj)), (VCLO_B v16i8:$vj)>;
-def : Pat<(ctlz (vnot v8i16:$vj)), (VCLO_H v8i16:$vj)>;
-def : Pat<(ctlz (vnot v4i32:$vj)), (VCLO_W v4i32:$vj)>;
-def : Pat<(ctlz (vnot v2i64:$vj)), (VCLO_D v2i64:$vj)>;
+def : Pat<(ctlz (not v16i8:$vj)), (VCLO_B v16i8:$vj)>;
+def : Pat<(ctlz (not v8i16:$vj)), (VCLO_H v8i16:$vj)>;
+def : Pat<(ctlz (not v4i32:$vj)), (VCLO_W v4i32:$vj)>;
+def : Pat<(ctlz (not v2i64:$vj)), (VCLO_D v2i64:$vj)>;
 
 // VCLZ_{B/H/W/D}
 defm : PatVr<ctlz, "VCLZ">;
@@ -2729,6 +2736,12 @@ defm : PatVrF<fsqrt, "VFSQRT">;
 
 // VFLOGB_{S/D}
 defm : PatVrF<loongarch_vflogb, "VFLOGB">;
+
+// VFCLASS_{S/D}
+def : Pat<(v4i32 (loongarch_vfclass (v4f32 LSX128:$vj))),
+          (VFCLASS_S LSX128:$vj)>;
+def : Pat<(v2i64 (loongarch_vfclass (v2f64 LSX128:$vj))),
+          (VFCLASS_D LSX128:$vj)>;
 
 // VFRECIP_{S/D}
 def : Pat<(fdiv vsplatf32_fpimm_eq_1, v4f32:$vj),
@@ -3220,6 +3233,9 @@ defm : PatVrVr<avgfloors, "VAVG">;
 defm : PatVrVr<avgceils, "VAVGR">;
 defm : PatVrVrU<avgflooru, "VAVG">;
 defm : PatVrVrU<avgceilu, "VAVGR">;
+
+// VSIGNCOV_{B/H/W/D}
+defm : PatVrVr<loongarch_vsigncov, "VSIGNCOV">;
 
 // abs
 def : Pat<(abs v16i8:$vj), (VSIGNCOV_B v16i8:$vj, v16i8:$vj)>;

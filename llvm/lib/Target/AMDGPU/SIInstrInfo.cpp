@@ -113,9 +113,9 @@ static bool canRemat(const MachineInstr &MI) {
     return true;
 
   if (SIInstrInfo::isSMRD(MI)) {
-    return !MI.memoperands_empty() && !MI.hasOrderedMemoryRef() &&
+    return !MI.memoperands_empty() &&
            llvm::all_of(MI.memoperands(), [](const MachineMemOperand *MMO) {
-             return MMO->isLoad() && MMO->isInvariant();
+             return MMO->isLoad() && MMO->isInvariant() && MMO->isUnordered();
            });
   }
 
@@ -2707,8 +2707,9 @@ bool SIInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
     // post-RA scheduler.
     MIBundleBuilder Bundler(MBB, MI);
     Bundler.append(BuildMI(MF, DL, get(AMDGPU::S_GETPC_B64), Reg));
-    if (Op.isGlobal())
-      Op.setOffset(Op.getOffset() + 4);
+    // See SI_PC_ADD_REL_OFFSET above for the 4-byte correction.
+    assert(Op.isGlobal() || Op.isBlockAddress());
+    Op.setOffset(Op.getOffset() + 4);
     Bundler.append(
         BuildMI(MF, DL, get(AMDGPU::S_ADD_U64), Reg).addReg(Reg).add(Op));
 
