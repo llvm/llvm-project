@@ -283,6 +283,16 @@ define void @strong_not_buffer_address_taken() #2 {
   ret void
 }
 
+;; A value too wide for 64 bits is an unknown value too. Truncating it would
+;; turn this one into 0, which opts out.
+; CHECK-LABEL: wide_value:
+; CHECK:         __security_cookie
+define void @wide_value() #0 {
+  %a = alloca i32, !stack-protector !7
+  call void @use(ptr %a)
+  ret void
+}
+
 attributes #0 = { sspstrong uwtable "stack-protector-gs-buffer"="true" }
 attributes #1 = { sspreq uwtable "stack-protector-gs-buffer"="true" }
 attributes #2 = { sspstrong uwtable }
@@ -294,3 +304,4 @@ attributes #2 = { sspstrong uwtable }
 !4 = !{!"large"}
 !5 = !{!"huge"}
 !6 = !{i32 7}
+!7 = !{i128 18446744073709551616}

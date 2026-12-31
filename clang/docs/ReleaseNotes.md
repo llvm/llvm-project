@@ -606,8 +606,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `int x; read(fd, &x, len);` with `len > sizeof(x)`), the overflow is no longer
   detected by that function's cookie. MSVC has the same limitation. In the
   other direction, objects MSVC treats as buffers that
-  `-fstack-protector-strong` did not (an array of pointers, for example) are
-  now protected.
+  `-fstack-protector-strong` did not (a struct of four `int`s whose address is
+  never taken, for example) are now protected.
+
+  Since `clang-cl` no longer defaults to a GCC-compatible level, it no longer
+  defines `__SSP_STRONG__`.
 
   **To keep the previous behavior:**
   - for a whole translation unit, pass `/clang:-fstack-protector-strong`;

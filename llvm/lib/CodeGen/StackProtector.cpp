@@ -84,7 +84,8 @@ static std::optional<uint32_t> getSSPAllocaMD(const AllocaInst &AI) {
     return std::nullopt;
   // An unknown value from a newer producer errs towards more protection rather
   // than less.
-  uint64_t V = CI->getZExtValue();
+  // The constant may be of any width, so saturate instead of truncating.
+  uint64_t V = CI->getLimitedValue();
   return V <= SSPAMD_NotBuffer ? static_cast<uint32_t>(V)
                                : static_cast<uint32_t>(SSPAMD_Force);
 }

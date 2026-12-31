@@ -2941,10 +2941,12 @@ fn -> other_fn -> other_fn ; fn is norecurse
     not cause a function to be protected, and no alloca is classified from its
     IR type. Stack layout rules are unchanged.
 
-    If a function with an `ssp` or `sspstrong` attribute but no
+    If a function with an `sspstrong` or `sspreq` attribute but no
     `"stack-protector-gs-buffer"` attribute is inlined into a calling function
-    that has one, the attribute is dropped from the caller, so that inlining
-    cannot weaken the callee's protection.
+    that has one, the attribute is dropped from the caller, which is then judged
+    by the callee's stronger heuristic. The inlined allocas stay subject to the
+    rules the callee was compiled with, but an alloca with no marker is no longer
+    treated as a buffer just for lacking one.
 
 (strictfp)=
 
