@@ -40,6 +40,7 @@
 #include "llvm/IR/Value.h"
 #include "llvm/Support/Allocator.h"
 #include "llvm/Support/Casting.h"
+#include "llvm/Support/DebugCounter.h"
 #include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/StringSaver.h"
 #include "llvm/Support/VirtualFileSystem.h"
@@ -1633,6 +1634,9 @@ public:
   /// The virtual file system used for inputs.
   IntrusiveRefCntPtr<vfs::FileSystem> FS;
 
+  /// Debug counters for this context.
+  DebugCounters DebugCounterInstance;
+
   std::unique_ptr<DiagnosticHandler> DiagHandler;
   bool RespectDiagnosticFilters = false;
   bool DiagnosticsHotnessRequested = false;
@@ -1772,9 +1776,6 @@ public:
   ConstantInt *TheTrueVal = nullptr;
   ConstantInt *TheFalseVal = nullptr;
 
-  ConstantByte *TheTrueByteVal = nullptr;
-  ConstantByte *TheFalseByteVal = nullptr;
-
   // Basic type instances.
   Type VoidTy, LabelTy, HalfTy, BFloatTy, FloatTy, DoubleTy, MetadataTy,
       TokenTy;
@@ -1816,6 +1817,29 @@ public:
 
   /// CustomMDKindNames - Map to hold the metadata string to ID mapping.
   StringMap<unsigned> CustomMDKindNames;
+
+  /// DbgMarkers indexed by Instruction::DbgMarkerIndex. Entry 0 is unused. A
+  /// free entry holds the index of the next free entry.
+  SmallVector<DbgMarker *, 0> DbgMarkers;
+  /// Index of the first free DbgMarkers entry, or 0.
+  unsigned FreeDbgMarker = 0;
+
+  unsigned addDbgMarker(LLVMContext &Ctx, DbgMarker &M) {
+    if (unsigned Idx = FreeDbgMarker) {
+      FreeDbgMarker = reinterpret_cast<uintptr_t>(DbgMarkers[Idx]);
+      DbgMarkers[Idx] = &M;
+      return Idx;
+    }
+    if (DbgMarkers.empty())
+      DbgMarkers.push_back(nullptr);
+    DbgMarkers.push_back(&M);
+    Ctx.DbgMarkerTable = DbgMarkers.data();
+    return DbgMarkers.size() - 1;
+  }
+  void removeDbgMarker(unsigned Idx) {
+    DbgMarkers[Idx] = reinterpret_cast<DbgMarker *>(uintptr_t(FreeDbgMarker));
+    FreeDbgMarker = Idx;
+  }
 
   /// Collection of metadata attachments in this context.
   SmallVector<MDAttachment, 0> Metadatas;
@@ -1921,6 +1945,10 @@ public:
   std::string DefaultTargetFeatures;
 
   cl::LibraryOptionsContext LibraryOptions;
+
+  /// Update library options. This must be the only place where LibraryOptions
+  /// is modified.
+  void setLibraryOptions(const cl::LibraryOptionsContext &);
 
   /// The next available source atom group number. The front end is responsible
   /// for assigning source atom numbers, but certain optimisations need to

@@ -52,7 +52,7 @@ std::string ValueObjectDynamicValue::GetTypeName() {
   const bool success = UpdateValueIfNeeded(false);
   if (success) {
     if (m_dynamic_type_info.HasName())
-      return m_dynamic_type_info.GetName().GetString();
+      return m_dynamic_type_info.GetName();
   }
   return m_parent->GetTypeName();
 }
@@ -69,7 +69,7 @@ std::string ValueObjectDynamicValue::GetQualifiedTypeName() {
   const bool success = UpdateValueIfNeeded(false);
   if (success) {
     if (m_dynamic_type_info.HasName())
-      return m_dynamic_type_info.GetName().GetString();
+      return m_dynamic_type_info.GetName();
   }
   return m_parent->GetQualifiedTypeName();
 }
@@ -80,7 +80,7 @@ std::string ValueObjectDynamicValue::GetDisplayTypeName() {
     if (m_dynamic_type_info.HasType())
       return GetCompilerType().GetDisplayTypeName();
     if (m_dynamic_type_info.HasName())
-      return m_dynamic_type_info.GetName().GetString();
+      return m_dynamic_type_info.GetName();
   }
   return m_parent->GetDisplayTypeName();
 }

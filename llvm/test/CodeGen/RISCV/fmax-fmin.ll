@@ -5,12 +5,7 @@
 define float @maxnum_f32(float %x, float %y) nounwind {
 ; R32-LABEL: maxnum_f32:
 ; R32:       # %bb.0:
-; R32-NEXT:    addi sp, sp, -16
-; R32-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; R32-NEXT:    call fmaxf
-; R32-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; R32-NEXT:    addi sp, sp, 16
-; R32-NEXT:    ret
+; R32-NEXT:    tail fmaxf
 ;
 ; R64-LABEL: maxnum_f32:
 ; R64:       # %bb.0:
@@ -80,12 +75,7 @@ define double @maxnum_f64(double %x, double %y) nounwind {
 ;
 ; R64-LABEL: maxnum_f64:
 ; R64:       # %bb.0:
-; R64-NEXT:    addi sp, sp, -16
-; R64-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; R64-NEXT:    call fmax
-; R64-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; R64-NEXT:    addi sp, sp, 16
-; R64-NEXT:    ret
+; R64-NEXT:    tail fmax
   %r = call double @llvm.maxnum.f64(double %x, double %y)
   ret double %r
 }
@@ -154,12 +144,7 @@ define double @maxnum_f64_nnan(double %x, double %y) nounwind {
 define float @minnum_f32(float %x, float %y) nounwind {
 ; R32-LABEL: minnum_f32:
 ; R32:       # %bb.0:
-; R32-NEXT:    addi sp, sp, -16
-; R32-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; R32-NEXT:    call fminf
-; R32-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; R32-NEXT:    addi sp, sp, 16
-; R32-NEXT:    ret
+; R32-NEXT:    tail fminf
 ;
 ; R64-LABEL: minnum_f32:
 ; R64:       # %bb.0:
@@ -229,12 +214,7 @@ define double @minnum_f64(double %x, double %y) nounwind {
 ;
 ; R64-LABEL: minnum_f64:
 ; R64:       # %bb.0:
-; R64-NEXT:    addi sp, sp, -16
-; R64-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; R64-NEXT:    call fmin
-; R64-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; R64-NEXT:    addi sp, sp, 16
-; R64-NEXT:    ret
+; R64-NEXT:    tail fmin
   %r = call double @llvm.minnum.f64(double %x, double %y)
   ret double %r
 }
@@ -319,17 +299,9 @@ define double @minnum_f64_after_store(double %x, double %y, ptr %p) nounwind {
 ;
 ; R64-LABEL: minnum_f64_after_store:
 ; R64:       # %bb.0:
-; R64-NEXT:    addi sp, sp, -16
-; R64-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
-; R64-NEXT:    sd s0, 0(sp) # 8-byte Folded Spill
-; R64-NEXT:    mv s0, a2
-; R64-NEXT:    call fmin
-; R64-NEXT:    li a1, 42
-; R64-NEXT:    sw a1, 0(s0)
-; R64-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
-; R64-NEXT:    ld s0, 0(sp) # 8-byte Folded Reload
-; R64-NEXT:    addi sp, sp, 16
-; R64-NEXT:    ret
+; R64-NEXT:    li a3, 42
+; R64-NEXT:    sw a3, 0(a2)
+; R64-NEXT:    tail fmin
   %r = call double @llvm.minnum.f64(double %x, double %y)
   store volatile i32 42, ptr %p, align 4
   ret double %r

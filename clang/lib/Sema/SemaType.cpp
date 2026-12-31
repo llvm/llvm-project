@@ -5891,6 +5891,8 @@ static TypeSourceInfo *GetFullTypeForDeclarator(TypeProcessingState &state,
       // Note: core issue 778 clarifies that, if there are any unexpanded
       // parameter packs in the type of the non-type template parameter, then
       // it expands those parameter packs.
+      if (LangOpts.HLSL && LangOpts.getHLSLVersion() < LangOptions::HLSL_202x)
+        S.Diag(D.getEllipsisLoc(), diag::ext_hlsl_variadic_templates);
       if (T->containsUnexpandedParameterPack())
         T = Context.getPackExpansionType(T, std::nullopt);
       else
@@ -10859,6 +10861,12 @@ QualType Sema::BuiltinChangeSignedness(QualType BaseType, UTTKind UKind,
        BaseType->getAs<BitIntType>()->getNumBits() < 2)) {
     Diag(Loc, diag::err_make_signed_integral_only)
         << IsMakeSigned << BaseType->isBitIntType() << BaseType << 0;
+    return QualType();
+  }
+
+  if (auto *ED = BaseType->getAsEnumDecl(); ED && !ED->isComplete()) {
+    Diag(Loc, diag::err_underlying_type_of_incomplete_enum) << BaseType;
+    Diag(ED->getLocation(), diag::note_forward_declaration) << ED;
     return QualType();
   }
 

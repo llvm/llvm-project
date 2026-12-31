@@ -661,9 +661,16 @@ void AddAliasTagsPass::runOnAliasInterface(fir::FirAliasTagOpInterface op,
   if (auto declOp = source.origin.instantiationPoint) {
     auto declareOp = mlir::dyn_cast<fir::DeclareOp>(declOp);
     assert(declareOp && "Instantiation point must be fir.declare");
-    if (mlir::Value explicitScope = declareOp.getExplicitScope())
+    if (mlir::Value explicitScope = declareOp.getExplicitScope()) {
       scopeOp = mlir::dyn_cast_or_null<fir::DummyScopeOp>(
           explicitScope.getDefiningOp());
+      if (!scopeOp) {
+        LLVM_DEBUG(llvm::dbgs().indent(2)
+                   << "Non-dummy_scope explicit scope, no tag for " << *op
+                   << "\n");
+        return;
+      }
+    }
   }
 
   // If the function has several procedure instances (it has been inlined

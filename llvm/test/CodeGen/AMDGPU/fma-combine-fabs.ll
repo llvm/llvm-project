@@ -483,33 +483,56 @@ define float @fadd_fabs_fmul_multi_use_mul_f32(float %a, float %b, float %c, ptr
 }
 
 define float @fsub_fabs_fmul_f32(float %a, float %b, float %c) #0 {
-; GFX90A-LABEL: fsub_fabs_fmul_f32:
-; GFX90A:       ; %bb.0:
-; GFX90A-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX90A-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX90A-NEXT:    v_sub_f32_e64 v0, |v0|, v2
-; GFX90A-NEXT:    s_setpc_b64 s[30:31]
+; GFX90A-SDAG-LABEL: fsub_fabs_fmul_f32:
+; GFX90A-SDAG:       ; %bb.0:
+; GFX90A-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-SDAG-NEXT:    v_fma_f32 v0, |v0|, |v1|, -v2
+; GFX90A-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
-; GFX1200-LABEL: fsub_fabs_fmul_f32:
-; GFX1200:       ; %bb.0:
-; GFX1200-NEXT:    s_wait_loadcnt_dscnt 0x0
-; GFX1200-NEXT:    s_wait_expcnt 0x0
-; GFX1200-NEXT:    s_wait_samplecnt 0x0
-; GFX1200-NEXT:    s_wait_bvhcnt 0x0
-; GFX1200-NEXT:    s_wait_kmcnt 0x0
-; GFX1200-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX1200-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1200-NEXT:    v_sub_f32_e64 v0, |v0|, v2
-; GFX1200-NEXT:    s_setpc_b64 s[30:31]
+; GFX90A-GISEL-LABEL: fsub_fabs_fmul_f32:
+; GFX90A-GISEL:       ; %bb.0:
+; GFX90A-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX90A-GISEL-NEXT:    v_sub_f32_e64 v0, |v0|, v2
+; GFX90A-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
-; GFX1250-LABEL: fsub_fabs_fmul_f32:
-; GFX1250:       ; %bb.0:
-; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
-; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-NEXT:    v_sub_f32_e64 v0, |v0|, v2
-; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+; GFX1200-SDAG-LABEL: fsub_fabs_fmul_f32:
+; GFX1200-SDAG:       ; %bb.0:
+; GFX1200-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_expcnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_samplecnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_bvhcnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-SDAG-NEXT:    v_fma_f32 v0, |v0|, |v1|, -v2
+; GFX1200-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1200-GISEL-LABEL: fsub_fabs_fmul_f32:
+; GFX1200-GISEL:       ; %bb.0:
+; GFX1200-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_expcnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_samplecnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_bvhcnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1200-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1200-GISEL-NEXT:    v_sub_f32_e64 v0, |v0|, v2
+; GFX1200-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-SDAG-LABEL: fsub_fabs_fmul_f32:
+; GFX1250-SDAG:       ; %bb.0:
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-SDAG-NEXT:    v_fma_f32 v0, |v0|, |v1|, -v2
+; GFX1250-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1250-GISEL-LABEL: fsub_fabs_fmul_f32:
+; GFX1250-GISEL:       ; %bb.0:
+; GFX1250-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    v_sub_f32_e64 v0, |v0|, v2
+; GFX1250-GISEL-NEXT:    s_set_pc_i64 s[30:31]
   %mul = fmul contract float %a, %b
   %abs = call float @llvm.fabs.f32(float %mul)
   %sub = fsub contract float %abs, %c
@@ -517,33 +540,56 @@ define float @fsub_fabs_fmul_f32(float %a, float %b, float %c) #0 {
 }
 
 define float @fsub_fabs_fmul_commuted_f32(float %a, float %b, float %c) #0 {
-; GFX90A-LABEL: fsub_fabs_fmul_commuted_f32:
-; GFX90A:       ; %bb.0:
-; GFX90A-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX90A-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX90A-NEXT:    v_sub_f32_e64 v0, v2, |v0|
-; GFX90A-NEXT:    s_setpc_b64 s[30:31]
+; GFX90A-SDAG-LABEL: fsub_fabs_fmul_commuted_f32:
+; GFX90A-SDAG:       ; %bb.0:
+; GFX90A-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-SDAG-NEXT:    v_fma_f32 v0, -|v0|, |v1|, v2
+; GFX90A-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
-; GFX1200-LABEL: fsub_fabs_fmul_commuted_f32:
-; GFX1200:       ; %bb.0:
-; GFX1200-NEXT:    s_wait_loadcnt_dscnt 0x0
-; GFX1200-NEXT:    s_wait_expcnt 0x0
-; GFX1200-NEXT:    s_wait_samplecnt 0x0
-; GFX1200-NEXT:    s_wait_bvhcnt 0x0
-; GFX1200-NEXT:    s_wait_kmcnt 0x0
-; GFX1200-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX1200-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1200-NEXT:    v_sub_f32_e64 v0, v2, |v0|
-; GFX1200-NEXT:    s_setpc_b64 s[30:31]
+; GFX90A-GISEL-LABEL: fsub_fabs_fmul_commuted_f32:
+; GFX90A-GISEL:       ; %bb.0:
+; GFX90A-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX90A-GISEL-NEXT:    v_sub_f32_e64 v0, v2, |v0|
+; GFX90A-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
-; GFX1250-LABEL: fsub_fabs_fmul_commuted_f32:
-; GFX1250:       ; %bb.0:
-; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
-; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-NEXT:    v_sub_f32_e64 v0, v2, |v0|
-; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+; GFX1200-SDAG-LABEL: fsub_fabs_fmul_commuted_f32:
+; GFX1200-SDAG:       ; %bb.0:
+; GFX1200-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_expcnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_samplecnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_bvhcnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-SDAG-NEXT:    v_fma_f32 v0, -|v0|, |v1|, v2
+; GFX1200-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1200-GISEL-LABEL: fsub_fabs_fmul_commuted_f32:
+; GFX1200-GISEL:       ; %bb.0:
+; GFX1200-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_expcnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_samplecnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_bvhcnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1200-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1200-GISEL-NEXT:    v_sub_f32_e64 v0, v2, |v0|
+; GFX1200-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-SDAG-LABEL: fsub_fabs_fmul_commuted_f32:
+; GFX1250-SDAG:       ; %bb.0:
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-SDAG-NEXT:    v_fma_f32 v0, -|v0|, |v1|, v2
+; GFX1250-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1250-GISEL-LABEL: fsub_fabs_fmul_commuted_f32:
+; GFX1250-GISEL:       ; %bb.0:
+; GFX1250-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    v_sub_f32_e64 v0, v2, |v0|
+; GFX1250-GISEL-NEXT:    s_set_pc_i64 s[30:31]
   %mul = fmul contract float %a, %b
   %abs = call float @llvm.fabs.f32(float %mul)
   %sub = fsub contract float %c, %abs
@@ -552,12 +598,18 @@ define float @fsub_fabs_fmul_commuted_f32(float %a, float %b, float %c) #0 {
 
 ; FMAD on gfx90a with flushed denormals fuses without any fast math flags, while the FMA path on gfx1200 must not.
 define float @fsub_fabs_fmul_no_flags_f32(float %a, float %b, float %c) #0 {
-; GFX90A-LABEL: fsub_fabs_fmul_no_flags_f32:
-; GFX90A:       ; %bb.0:
-; GFX90A-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX90A-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX90A-NEXT:    v_sub_f32_e64 v0, |v0|, v2
-; GFX90A-NEXT:    s_setpc_b64 s[30:31]
+; GFX90A-SDAG-LABEL: fsub_fabs_fmul_no_flags_f32:
+; GFX90A-SDAG:       ; %bb.0:
+; GFX90A-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-SDAG-NEXT:    v_mad_f32 v0, |v0|, |v1|, -v2
+; GFX90A-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX90A-GISEL-LABEL: fsub_fabs_fmul_no_flags_f32:
+; GFX90A-GISEL:       ; %bb.0:
+; GFX90A-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX90A-GISEL-NEXT:    v_sub_f32_e64 v0, |v0|, v2
+; GFX90A-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1200-LABEL: fsub_fabs_fmul_no_flags_f32:
 ; GFX1200:       ; %bb.0:
@@ -586,33 +638,56 @@ define float @fsub_fabs_fmul_no_flags_f32(float %a, float %b, float %c) #0 {
 }
 
 define half @fsub_fabs_fmul_f16(half %a, half %b, half %c) #0 {
-; GFX90A-LABEL: fsub_fabs_fmul_f16:
-; GFX90A:       ; %bb.0:
-; GFX90A-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX90A-NEXT:    v_mul_f16_e32 v0, v0, v1
-; GFX90A-NEXT:    v_sub_f16_e64 v0, |v0|, v2
-; GFX90A-NEXT:    s_setpc_b64 s[30:31]
+; GFX90A-SDAG-LABEL: fsub_fabs_fmul_f16:
+; GFX90A-SDAG:       ; %bb.0:
+; GFX90A-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-SDAG-NEXT:    v_fma_f16 v0, |v0|, |v1|, -v2
+; GFX90A-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
-; GFX1200-LABEL: fsub_fabs_fmul_f16:
-; GFX1200:       ; %bb.0:
-; GFX1200-NEXT:    s_wait_loadcnt_dscnt 0x0
-; GFX1200-NEXT:    s_wait_expcnt 0x0
-; GFX1200-NEXT:    s_wait_samplecnt 0x0
-; GFX1200-NEXT:    s_wait_bvhcnt 0x0
-; GFX1200-NEXT:    s_wait_kmcnt 0x0
-; GFX1200-NEXT:    v_mul_f16_e32 v0.l, v0.l, v1.l
-; GFX1200-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1200-NEXT:    v_sub_f16_e64 v0.l, |v0.l|, v2.l
-; GFX1200-NEXT:    s_setpc_b64 s[30:31]
+; GFX90A-GISEL-LABEL: fsub_fabs_fmul_f16:
+; GFX90A-GISEL:       ; %bb.0:
+; GFX90A-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-GISEL-NEXT:    v_mul_f16_e32 v0, v0, v1
+; GFX90A-GISEL-NEXT:    v_sub_f16_e64 v0, |v0|, v2
+; GFX90A-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
-; GFX1250-LABEL: fsub_fabs_fmul_f16:
-; GFX1250:       ; %bb.0:
-; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
-; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    v_mul_f16_e32 v0.l, v0.l, v1.l
-; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-NEXT:    v_sub_f16_e64 v0.l, |v0.l|, v2.l
-; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+; GFX1200-SDAG-LABEL: fsub_fabs_fmul_f16:
+; GFX1200-SDAG:       ; %bb.0:
+; GFX1200-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_expcnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_samplecnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_bvhcnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-SDAG-NEXT:    v_fma_f16 v0.l, |v0.l|, |v1.l|, -v2.l
+; GFX1200-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1200-GISEL-LABEL: fsub_fabs_fmul_f16:
+; GFX1200-GISEL:       ; %bb.0:
+; GFX1200-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_expcnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_samplecnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_bvhcnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-GISEL-NEXT:    v_mul_f16_e32 v0.l, v0.l, v1.l
+; GFX1200-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1200-GISEL-NEXT:    v_sub_f16_e64 v0.l, |v0.l|, v2.l
+; GFX1200-GISEL-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1250-SDAG-LABEL: fsub_fabs_fmul_f16:
+; GFX1250-SDAG:       ; %bb.0:
+; GFX1250-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-SDAG-NEXT:    v_fma_f16 v0.l, |v0.l|, |v1.l|, -v2.l
+; GFX1250-SDAG-NEXT:    s_set_pc_i64 s[30:31]
+;
+; GFX1250-GISEL-LABEL: fsub_fabs_fmul_f16:
+; GFX1250-GISEL:       ; %bb.0:
+; GFX1250-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    v_mul_f16_e32 v0.l, v0.l, v1.l
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-GISEL-NEXT:    v_sub_f16_e64 v0.l, |v0.l|, v2.l
+; GFX1250-GISEL-NEXT:    s_set_pc_i64 s[30:31]
   %mul = fmul contract half %a, %b
   %abs = call half @llvm.fabs.f16(half %mul)
   %sub = fsub contract half %abs, %c
@@ -623,23 +698,17 @@ define bfloat @fsub_fabs_fmul_bf16(bfloat %a, bfloat %b, bfloat %c) #0 {
 ; GFX90A-SDAG-LABEL: fsub_fabs_fmul_bf16:
 ; GFX90A-SDAG:       ; %bb.0:
 ; GFX90A-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX90A-SDAG-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
-; GFX90A-SDAG-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
-; GFX90A-SDAG-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX90A-SDAG-NEXT:    v_bfe_u32 v1, v0, 16, 1
+; GFX90A-SDAG-NEXT:    s_mov_b32 s4, 0x8000
+; GFX90A-SDAG-NEXT:    v_xor_b32_sdwa v2, s4, v2 dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
 ; GFX90A-SDAG-NEXT:    s_movk_i32 s4, 0x7fff
-; GFX90A-SDAG-NEXT:    v_add3_u32 v1, v1, v0, s4
-; GFX90A-SDAG-NEXT:    v_or_b32_e32 v3, 0x400000, v0
-; GFX90A-SDAG-NEXT:    v_cmp_u_f32_e32 vcc, v0, v0
-; GFX90A-SDAG-NEXT:    v_cndmask_b32_e32 v0, v1, v3, vcc
-; GFX90A-SDAG-NEXT:    v_and_b32_sdwa v0, s4, v0 dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:WORD_1
-; GFX90A-SDAG-NEXT:    v_lshlrev_b32_e32 v1, 16, v2
-; GFX90A-SDAG-NEXT:    v_sub_f32_e32 v0, v0, v1
-; GFX90A-SDAG-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX90A-SDAG-NEXT:    v_add3_u32 v1, v1, v0, s4
-; GFX90A-SDAG-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX90A-SDAG-NEXT:    v_cmp_u_f32_e32 vcc, v0, v0
-; GFX90A-SDAG-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc
+; GFX90A-SDAG-NEXT:    v_and_b32_sdwa v1, s4, v1 dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
+; GFX90A-SDAG-NEXT:    v_and_b32_sdwa v0, s4, v0 dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:DWORD src1_sel:DWORD
+; GFX90A-SDAG-NEXT:    v_fmac_f32_e32 v2, v0, v1
+; GFX90A-SDAG-NEXT:    v_bfe_u32 v0, v2, 16, 1
+; GFX90A-SDAG-NEXT:    v_add3_u32 v0, v0, v2, s4
+; GFX90A-SDAG-NEXT:    v_or_b32_e32 v1, 0x400000, v2
+; GFX90A-SDAG-NEXT:    v_cmp_u_f32_e32 vcc, v2, v2
+; GFX90A-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc
 ; GFX90A-SDAG-NEXT:    v_lshrrev_b32_e32 v0, 16, v0
 ; GFX90A-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -674,32 +743,23 @@ define bfloat @fsub_fabs_fmul_bf16(bfloat %a, bfloat %b, bfloat %c) #0 {
 ; GFX1200-SDAG-NEXT:    s_wait_samplecnt 0x0
 ; GFX1200-SDAG-NEXT:    s_wait_bvhcnt 0x0
 ; GFX1200-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-SDAG-NEXT:    v_xor_b16 v2.l, 0x8000, v2.l
+; GFX1200-SDAG-NEXT:    v_and_b16 v1.l, 0x7fff, v1.l
+; GFX1200-SDAG-NEXT:    v_and_b16 v0.l, 0x7fff, v0.l
+; GFX1200-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX1200-SDAG-NEXT:    v_lshlrev_b32_e32 v2, 16, v2
 ; GFX1200-SDAG-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
+; GFX1200-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX1200-SDAG-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
-; GFX1200-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1200-SDAG-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX1200-SDAG-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX1200-SDAG-NEXT:    v_or_b32_e32 v3, 0x400000, v0
-; GFX1200-SDAG-NEXT:    v_cmp_u_f32_e32 vcc_lo, v0, v0
-; GFX1200-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_1) | instid1(VALU_DEP_1)
-; GFX1200-SDAG-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
-; GFX1200-SDAG-NEXT:    s_wait_alu depctr_va_vcc(0)
-; GFX1200-SDAG-NEXT:    v_cndmask_b32_e32 v0, v1, v3, vcc_lo
-; GFX1200-SDAG-NEXT:    v_mov_b16_e32 v0.l, v2.l
-; GFX1200-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1200-SDAG-NEXT:    v_and_b16 v1.l, 0x7fff, v0.h
-; GFX1200-SDAG-NEXT:    v_lshlrev_b32_e32 v0, 16, v0
-; GFX1200-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1200-SDAG-NEXT:    v_lshlrev_b32_e32 v1, 16, v1
-; GFX1200-SDAG-NEXT:    v_sub_f32_e32 v0, v1, v0
+; GFX1200-SDAG-NEXT:    v_fmac_f32_e32 v2, v0, v1
 ; GFX1200-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_3)
-; GFX1200-SDAG-NEXT:    v_bfe_u32 v1, v0, 16, 1
-; GFX1200-SDAG-NEXT:    v_or_b32_e32 v2, 0x400000, v0
-; GFX1200-SDAG-NEXT:    v_cmp_u_f32_e32 vcc_lo, v0, v0
-; GFX1200-SDAG-NEXT:    v_add3_u32 v1, v1, v0, 0x7fff
+; GFX1200-SDAG-NEXT:    v_bfe_u32 v0, v2, 16, 1
+; GFX1200-SDAG-NEXT:    v_or_b32_e32 v1, 0x400000, v2
+; GFX1200-SDAG-NEXT:    v_cmp_u_f32_e32 vcc_lo, v2, v2
+; GFX1200-SDAG-NEXT:    v_add3_u32 v0, v0, v2, 0x7fff
 ; GFX1200-SDAG-NEXT:    s_wait_alu depctr_va_vcc(0)
 ; GFX1200-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1200-SDAG-NEXT:    v_cndmask_b32_e32 v0, v1, v2, vcc_lo
+; GFX1200-SDAG-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
 ; GFX1200-SDAG-NEXT:    v_mov_b16_e32 v0.l, v0.h
 ; GFX1200-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -741,11 +801,11 @@ define bfloat @fsub_fabs_fmul_bf16(bfloat %a, bfloat %b, bfloat %c) #0 {
 ; GFX1250-SDAG:       ; %bb.0:
 ; GFX1250-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-SDAG-NEXT:    v_pk_mul_bf16 v0, v0, v1
-; GFX1250-SDAG-NEXT:    v_mov_b16_e32 v1.l, v2.l
-; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX1250-SDAG-NEXT:    v_xor_b16 v2.l, 0x8000, v2.l
+; GFX1250-SDAG-NEXT:    v_and_b16 v1.l, 0x7fff, v1.l
 ; GFX1250-SDAG-NEXT:    v_and_b16 v0.l, 0x7fff, v0.l
-; GFX1250-SDAG-NEXT:    v_pk_add_bf16 v0, v0, v1 neg_lo:[0,1] neg_hi:[0,1]
+; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1250-SDAG-NEXT:    v_pk_fma_bf16 v0, v0, v1, v2
 ; GFX1250-SDAG-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-LABEL: fsub_fabs_fmul_bf16:
@@ -826,10 +886,10 @@ define float @fsub_fabs_fmul_multi_use_mul_f32(float %a, float %b, float %c, ptr
 ; GFX90A-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX90A-SDAG-NEXT:    v_mov_b32_e32 v5, v4
 ; GFX90A-SDAG-NEXT:    v_mov_b32_e32 v4, v3
-; GFX90A-SDAG-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX90A-SDAG-NEXT:    global_store_dword v[4:5], v0, off
+; GFX90A-SDAG-NEXT:    v_mul_f32_e32 v3, v0, v1
+; GFX90A-SDAG-NEXT:    v_fma_f32 v0, |v0|, |v1|, -v2
+; GFX90A-SDAG-NEXT:    global_store_dword v[4:5], v3, off
 ; GFX90A-SDAG-NEXT:    s_waitcnt vmcnt(0)
-; GFX90A-SDAG-NEXT:    v_sub_f32_e64 v0, |v0|, v2
 ; GFX90A-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX90A-GISEL-LABEL: fsub_fabs_fmul_multi_use_mul_f32:
@@ -843,30 +903,43 @@ define float @fsub_fabs_fmul_multi_use_mul_f32(float %a, float %b, float %c, ptr
 ; GFX90A-GISEL-NEXT:    v_sub_f32_e64 v0, |v0|, v2
 ; GFX90A-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
-; GFX1200-LABEL: fsub_fabs_fmul_multi_use_mul_f32:
-; GFX1200:       ; %bb.0:
-; GFX1200-NEXT:    s_wait_loadcnt_dscnt 0x0
-; GFX1200-NEXT:    s_wait_expcnt 0x0
-; GFX1200-NEXT:    s_wait_samplecnt 0x0
-; GFX1200-NEXT:    s_wait_bvhcnt 0x0
-; GFX1200-NEXT:    s_wait_kmcnt 0x0
-; GFX1200-NEXT:    v_mul_f32_e32 v1, v0, v1
-; GFX1200-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1200-NEXT:    v_sub_f32_e64 v0, |v1|, v2
-; GFX1200-NEXT:    s_wait_storecnt 0x0
-; GFX1200-NEXT:    global_store_b32 v[3:4], v1, off scope:SCOPE_SYS
-; GFX1200-NEXT:    s_wait_storecnt 0x0
-; GFX1200-NEXT:    s_setpc_b64 s[30:31]
+; GFX1200-SDAG-LABEL: fsub_fabs_fmul_multi_use_mul_f32:
+; GFX1200-SDAG:       ; %bb.0:
+; GFX1200-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_expcnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_samplecnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_bvhcnt 0x0
+; GFX1200-SDAG-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-SDAG-NEXT:    v_mul_f32_e32 v5, v0, v1
+; GFX1200-SDAG-NEXT:    v_fma_f32 v0, |v0|, |v1|, -v2
+; GFX1200-SDAG-NEXT:    s_wait_storecnt 0x0
+; GFX1200-SDAG-NEXT:    global_store_b32 v[3:4], v5, off scope:SCOPE_SYS
+; GFX1200-SDAG-NEXT:    s_wait_storecnt 0x0
+; GFX1200-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX1200-GISEL-LABEL: fsub_fabs_fmul_multi_use_mul_f32:
+; GFX1200-GISEL:       ; %bb.0:
+; GFX1200-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_expcnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_samplecnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_bvhcnt 0x0
+; GFX1200-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1200-GISEL-NEXT:    v_mul_f32_e32 v1, v0, v1
+; GFX1200-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; GFX1200-GISEL-NEXT:    v_sub_f32_e64 v0, |v1|, v2
+; GFX1200-GISEL-NEXT:    s_wait_storecnt 0x0
+; GFX1200-GISEL-NEXT:    global_store_b32 v[3:4], v1, off scope:SCOPE_SYS
+; GFX1200-GISEL-NEXT:    s_wait_storecnt 0x0
+; GFX1200-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1250-SDAG-LABEL: fsub_fabs_fmul_multi_use_mul_f32:
 ; GFX1250-SDAG:       ; %bb.0:
 ; GFX1250-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-SDAG-NEXT:    v_mul_f32_e32 v1, v0, v1
 ; GFX1250-SDAG-NEXT:    v_dual_mov_b32 v5, v4 :: v_dual_mov_b32 v4, v3
-; GFX1250-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX1250-SDAG-NEXT:    v_sub_f32_e64 v0, |v1|, v2
-; GFX1250-SDAG-NEXT:    global_store_b32 v[4:5], v1, off scope:SCOPE_SYS
+; GFX1250-SDAG-NEXT:    v_mul_f32_e32 v3, v0, v1
+; GFX1250-SDAG-NEXT:    v_fma_f32 v0, |v0|, |v1|, -v2
+; GFX1250-SDAG-NEXT:    global_store_b32 v[4:5], v3, off scope:SCOPE_SYS
 ; GFX1250-SDAG-NEXT:    s_wait_storecnt 0x0
 ; GFX1250-SDAG-NEXT:    s_set_pc_i64 s[30:31]
 ;
@@ -1119,12 +1192,18 @@ define float @neg_fadd_fabs_of_fadd_f32(float %a, float %b, float %c) #0 {
 
 ; Negative: the fmul lacks the contract flag, so the FMA path must not fold.
 define float @neg_fsub_fabs_fmul_no_contract_mul_f32(float %a, float %b, float %c) #0 {
-; GFX90A-LABEL: neg_fsub_fabs_fmul_no_contract_mul_f32:
-; GFX90A:       ; %bb.0:
-; GFX90A-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX90A-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX90A-NEXT:    v_sub_f32_e64 v0, |v0|, v2
-; GFX90A-NEXT:    s_setpc_b64 s[30:31]
+; GFX90A-SDAG-LABEL: neg_fsub_fabs_fmul_no_contract_mul_f32:
+; GFX90A-SDAG:       ; %bb.0:
+; GFX90A-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-SDAG-NEXT:    v_mad_f32 v0, |v0|, |v1|, -v2
+; GFX90A-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX90A-GISEL-LABEL: neg_fsub_fabs_fmul_no_contract_mul_f32:
+; GFX90A-GISEL:       ; %bb.0:
+; GFX90A-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX90A-GISEL-NEXT:    v_sub_f32_e64 v0, |v0|, v2
+; GFX90A-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1200-LABEL: neg_fsub_fabs_fmul_no_contract_mul_f32:
 ; GFX1200:       ; %bb.0:
@@ -1154,12 +1233,18 @@ define float @neg_fsub_fabs_fmul_no_contract_mul_f32(float %a, float %b, float %
 
 ; Negative: the fsub lacks the contract flag, so the FMA path must not fold.
 define float @neg_fsub_fabs_fmul_no_contract_sub_f32(float %a, float %b, float %c) #0 {
-; GFX90A-LABEL: neg_fsub_fabs_fmul_no_contract_sub_f32:
-; GFX90A:       ; %bb.0:
-; GFX90A-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX90A-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX90A-NEXT:    v_sub_f32_e64 v0, |v0|, v2
-; GFX90A-NEXT:    s_setpc_b64 s[30:31]
+; GFX90A-SDAG-LABEL: neg_fsub_fabs_fmul_no_contract_sub_f32:
+; GFX90A-SDAG:       ; %bb.0:
+; GFX90A-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-SDAG-NEXT:    v_mad_f32 v0, |v0|, |v1|, -v2
+; GFX90A-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX90A-GISEL-LABEL: neg_fsub_fabs_fmul_no_contract_sub_f32:
+; GFX90A-GISEL:       ; %bb.0:
+; GFX90A-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX90A-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX90A-GISEL-NEXT:    v_sub_f32_e64 v0, |v0|, v2
+; GFX90A-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1200-LABEL: neg_fsub_fabs_fmul_no_contract_sub_f32:
 ; GFX1200:       ; %bb.0:

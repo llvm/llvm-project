@@ -162,6 +162,64 @@ exit:
   ret void
 }
 
+; The estimated trip count of 42 already accounts for two peeled iterations.
+; Peeling one more iteration makes %value constant in the remaining loop, so peeling is chosen over unrolling.
+; The peeled count should increase to 3 and the estimate should drop to 41.
+define void @already_peeled(ptr %p, i64 %n) {
+; CHECK-LABEL: define void @already_peeled(
+; CHECK-SAME: ptr [[P:%.*]], i64 [[N:%.*]]) {
+; CHECK:  [[ENTRY:.*:]]
+; CHECK:    br label %[[LOOP_PEEL_BEGIN:.*]]
+; CHECK:  [[LOOP_PEEL_BEGIN]]:
+; CHECK:    br label %[[LOOP_PEEL:.*]]
+; CHECK:  [[LOOP_PEEL]]:
+; CHECK:    br i1 [[DONE_PEEL:%.*]], label %[[EXIT:.*]], label %[[LOOP_PEEL_NEXT:.*]]
+; CHECK:  [[LOOP_PEEL_NEXT]]:
+; CHECK:    br label %[[LOOP_PEEL_NEXT1:.*]]
+; CHECK:  [[LOOP_PEEL_NEXT1]]:
+; CHECK:    br label %[[ENTRY_PEEL_NEWPH:.*]]
+; CHECK:  [[ENTRY_PEEL_NEWPH]]:
+; CHECK:    br label %[[LOOP:.*]]
+; CHECK:  [[LOOP]]:
+; CHECK:    br i1 [[DONE:%.*]], label %[[EXIT_LOOPEXIT:.*]], label %[[LOOP]], !llvm.loop [[LOOP16:![0-9]+]]
+; CHECK:  [[EXIT_LOOPEXIT]]:
+; CHECK:    br label %[[EXIT]]
+; CHECK:  [[EXIT]]:
+;
+; FORCED-LABEL: define void @already_peeled(
+; FORCED-SAME: ptr [[P:%.*]], i64 [[N:%.*]]) {
+; FORCED:  [[ENTRY:.*:]]
+; FORCED:    br i1 [[TMP1:%.*]], label %[[LOOP_EPIL_PREHEADER:.*]], label %[[ENTRY_NEW:.*]]
+; FORCED:  [[ENTRY_NEW]]:
+; FORCED:    br label %[[LOOP:.*]]
+; FORCED:  [[LOOP]]:
+; FORCED:    br i1 [[NITER_NCMP_3:%.*]], label %[[EXIT_UNR_LCSSA:.*]], label %[[LOOP]], !llvm.loop [[LOOP18:![0-9]+]]
+; FORCED:  [[EXIT_UNR_LCSSA]]:
+; FORCED:    br i1 [[LCMP_MOD:%.*]], label %[[LOOP_EPIL_PREHEADER]], label %[[EXIT:.*]]
+; FORCED:  [[LOOP_EPIL_PREHEADER]]:
+; FORCED:    br label %[[LOOP_EPIL:.*]]
+; FORCED:  [[LOOP_EPIL]]:
+; FORCED:    br i1 [[EPIL_ITER_CMP:%.*]], label %[[LOOP_EPIL]], label %[[EXIT_EPILOG_LCSSA:.*]], !llvm.loop [[LOOP21:![0-9]+]]
+; FORCED:  [[EXIT_EPILOG_LCSSA]]:
+; FORCED:    br label %[[EXIT]]
+; FORCED:  [[EXIT]]:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %value = phi i32 [ 0, %entry ], [ 1, %loop ]
+  %ptr = getelementptr i32, ptr %p, i64 %iv
+  store i32 %value, ptr %ptr
+  %iv.next = add nuw i64 %iv, 1
+  %done = icmp eq i64 %iv.next, %n
+  br i1 %done, label %exit, label %loop, !llvm.loop !7
+
+exit:
+  ret void
+}
+
 !0 = !{!"function_entry_count", i64 1000}
 !1 = !{!"branch_weights", i32 1, i32 1023}
 !2 = distinct !{!2, !4}
@@ -169,6 +227,9 @@ exit:
 !4 = !{!"llvm.loop.estimated_trip_count", i32 0}
 !5 = !{!"llvm.loop.estimated_trip_count", i32 1024}
 !6 = !{!"branch_weights", i32 1023, i32 1}
+!7 = distinct !{!7, !8, !9}
+!8 = !{!"llvm.loop.estimated_trip_count", i32 42}
+!9 = !{!"llvm.loop.peeled.count", i32 2}
 ;.
 ; CHECK: [[PROF0]] = !{!"function_entry_count", i64 1000}
 ; CHECK: [[PROF1]] = !{!"branch_weights", i32 1, i32 1023}
@@ -186,6 +247,9 @@ exit:
 ; CHECK: [[LOOP13]] = distinct !{[[LOOP13]], [[META7]]}
 ; CHECK: [[PROF14]] = !{!"branch_weights", i32 2097152, i32 2145386496}
 ; CHECK: [[LOOP15]] = distinct !{[[LOOP15]], [[META3]], [[META11]]}
+; CHECK: [[LOOP16]] = distinct !{[[LOOP16]], [[META17:![0-9]+]], [[META18:![0-9]+]]}
+; CHECK: [[META17]] = !{!"llvm.loop.peeled.count", i32 3}
+; CHECK: [[META18]] = !{!"llvm.loop.estimated_trip_count", i32 41}
 ;.
 ; FORCED: [[PROF0]] = !{!"function_entry_count", i64 1000}
 ; FORCED: [[PROF1]] = !{!"branch_weights", i32 6285314, i32 2141198334}
@@ -205,4 +269,9 @@ exit:
 ; FORCED: [[PROF15]] = !{!"branch_weights", i32 2097152, i32 2145386496}
 ; FORCED: [[PROF16]] = !{!"branch_weights", i32 2097146, i32 2145386502}
 ; FORCED: [[LOOP17]] = distinct !{[[LOOP17]], [[META4]], [[META5]]}
+; FORCED: [[LOOP18]] = distinct !{[[LOOP18]], [[META19:![0-9]+]], [[META20:![0-9]+]], [[META5]]}
+; FORCED: [[META19]] = !{!"llvm.loop.peeled.count", i32 2}
+; FORCED: [[META20]] = !{!"llvm.loop.estimated_trip_count", i32 10}
+; FORCED: [[LOOP21]] = distinct !{[[LOOP21]], [[META22:![0-9]+]], [[META5]]}
+; FORCED: [[META22]] = !{!"llvm.loop.estimated_trip_count", i32 2}
 ;.

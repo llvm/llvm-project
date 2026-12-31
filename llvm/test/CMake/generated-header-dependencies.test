@@ -18,6 +18,8 @@
 # DEFINE:   -DCMAKE_CXX_COMPILER_ARG1="%cmake_cxx_compiler_arg1" \
 # DEFINE:   %cmake_host_flags \
 # DEFINE:   -DCMAKE_MAKE_PROGRAM="%cmake_make_program" \
+# DEFINE:   -DCMAKE_AR="%cmake_ar" \
+# DEFINE:   -DCMAKE_RANLIB="%cmake_ranlib" \
 # DEFINE:   -DLLVM_SOURCE_DIR="%llvm_src_root"
 # RUN: %{configure} -B %t/build
 # RUN: not %{configure} -B %t/error-build -DPROBE_ERRORS=ON 2>&1 | \

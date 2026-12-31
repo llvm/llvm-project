@@ -15,6 +15,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "RelocScan.h"
 #include "Symbols.h"
 #include "Target.h"
 #include "llvm/BinaryFormat/ELF.h"
@@ -33,6 +34,8 @@ public:
   MSP430(Ctx &);
   RelExpr getRelExpr(RelType type, const Symbol &s,
                      const uint8_t *loc) const override;
+  void scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
+                       unsigned shard) override;
   void relocate(uint8_t *loc, const Relocation &rel,
                 uint64_t val) const override;
 };
@@ -43,9 +46,12 @@ MSP430::MSP430(Ctx &ctx) : TargetInfo(ctx) {
   trapInstr = {0x43, 0x43, 0x43, 0x43};
 }
 
+// Only needed to support relocations used by relocateNonAlloc.
 RelExpr MSP430::getRelExpr(RelType type, const Symbol &s,
                            const uint8_t *loc) const {
   switch (type) {
+  case R_MSP430_NONE:
+    return R_NONE;
   case R_MSP430_10_PCREL:
   case R_MSP430_16_PCREL:
   case R_MSP430_16_PCREL_BYTE:
@@ -55,6 +61,47 @@ RelExpr MSP430::getRelExpr(RelType type, const Symbol &s,
     return R_PC;
   default:
     return R_ABS;
+  }
+}
+
+void MSP430::scanSectionImpl(InputSection &sec, ArrayRef<Elf_Rela> rels,
+                             unsigned shard) {
+  RelocScan rs(ctx, &sec, shard);
+  sec.relocations.reserve(rels.size());
+  for (const Elf_Rela &rel : rels) {
+    uint32_t symIdx = rel.getSymbol(false);
+    Symbol &sym = sec.file->getSymbol(symIdx);
+    uint64_t offset = rel.r_offset;
+    RelType type = rel.getType(false);
+    if (sym.isUndefined() && symIdx != 0 &&
+        rs.maybeReportUndefined(cast<Undefined>(sym), offset))
+      continue;
+    int64_t addend = rel.r_addend;
+    switch (type) {
+    case R_MSP430_NONE:
+      continue;
+
+    // Absolute relocations:
+    case R_MSP430_8:
+    case R_MSP430_16:
+    case R_MSP430_16_BYTE:
+    case R_MSP430_32:
+      rs.process(R_ABS, type, offset, sym, addend);
+      continue;
+
+    // PC-relative relocations:
+    case R_MSP430_10_PCREL:
+    case R_MSP430_16_PCREL:
+    case R_MSP430_16_PCREL_BYTE:
+      rs.processR_PC(type, offset, addend, sym);
+      continue;
+
+    default:
+      Err(ctx) << getErrorLoc(ctx, sec.content().data() + offset)
+               << "unknown relocation (" << type.v << ") against symbol "
+               << &sym;
+      continue;
+    }
   }
 }
 
