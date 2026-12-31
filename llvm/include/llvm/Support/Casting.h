@@ -18,6 +18,7 @@
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/type_traits.h"
 #include <cassert>
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <type_traits>
