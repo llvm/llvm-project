@@ -490,6 +490,9 @@ specializeToNamedContraction(RewriterBase &rewriter, GenericOp genericOp,
     return specializeLinalgMmt4D(rewriter, genericOp, castTy, dims);
   if (dims.m.size() != 1 || dims.n.size() != 1 || dims.k.size() != 1)
     return failure();
+  // `linalg.batch_matmul` supports only a single batch dimension.
+  if (dims.batch.size() > 1)
+    return failure();
 
   // Check rank of operands
   auto indexingMaps = genericOp.getIndexingMapsArray();
