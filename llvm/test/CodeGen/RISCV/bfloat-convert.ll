@@ -1447,8 +1447,8 @@ define bfloat @fcvt_bf16_l_ashr(i64 %a) nounwind {
 ; RV32ID-NEXT:    srli a0, a0, 11
 ; RV32ID-NEXT:    or a0, a0, a2
 ; RV32ID-NEXT:    srai a1, a1, 11
-; RV32ID-NEXT:    call __floatdisf
-; RV32ID-NEXT:    call __truncsfbf2
+; RV32ID-NEXT:    call __floatdidf
+; RV32ID-NEXT:    call __truncdfbf2
 ; RV32ID-NEXT:    fmv.x.w a0, fa0
 ; RV32ID-NEXT:    lui a1, 1048560
 ; RV32ID-NEXT:    or a0, a0, a1
@@ -1487,8 +1487,8 @@ define bfloat @fcvt_bf16_l_ashr(i64 %a) nounwind {
 ; RV64ID-NEXT:    addi sp, sp, -16
 ; RV64ID-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
 ; RV64ID-NEXT:    srai a0, a0, 11
-; RV64ID-NEXT:    fcvt.s.l fa0, a0
-; RV64ID-NEXT:    call __truncsfbf2
+; RV64ID-NEXT:    fcvt.d.l fa0, a0
+; RV64ID-NEXT:    call __truncdfbf2
 ; RV64ID-NEXT:    fmv.x.w a0, fa0
 ; RV64ID-NEXT:    lui a1, 1048560
 ; RV64ID-NEXT:    or a0, a0, a1
@@ -1523,8 +1523,8 @@ define bfloat @fcvt_bf16_lu_lshr(i64 %a) nounwind {
 ; RV32ID-NEXT:    srli a0, a0, 11
 ; RV32ID-NEXT:    or a0, a0, a2
 ; RV32ID-NEXT:    srli a1, a1, 11
-; RV32ID-NEXT:    call __floatundisf
-; RV32ID-NEXT:    call __truncsfbf2
+; RV32ID-NEXT:    call __floatundidf
+; RV32ID-NEXT:    call __truncdfbf2
 ; RV32ID-NEXT:    fmv.x.w a0, fa0
 ; RV32ID-NEXT:    lui a1, 1048560
 ; RV32ID-NEXT:    or a0, a0, a1
@@ -1561,8 +1561,8 @@ define bfloat @fcvt_bf16_lu_lshr(i64 %a) nounwind {
 ; RV64ID-NEXT:    addi sp, sp, -16
 ; RV64ID-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
 ; RV64ID-NEXT:    srli a0, a0, 11
-; RV64ID-NEXT:    fcvt.s.lu fa0, a0
-; RV64ID-NEXT:    call __truncsfbf2
+; RV64ID-NEXT:    fcvt.d.lu fa0, a0
+; RV64ID-NEXT:    call __truncdfbf2
 ; RV64ID-NEXT:    fmv.x.w a0, fa0
 ; RV64ID-NEXT:    lui a1, 1048560
 ; RV64ID-NEXT:    or a0, a0, a1

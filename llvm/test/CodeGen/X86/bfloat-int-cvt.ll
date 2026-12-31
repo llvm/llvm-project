@@ -787,12 +787,10 @@ define bfloat @uitofp_afn_i32_to_bf16(i32 %a) nounwind {
 define bfloat @sitofp_i25_to_bf16(i25 %a) nounwind {
 ; CHECK-LABEL: sitofp_i25_to_bf16:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    pushq %rax
 ; CHECK-NEXT:    shll $7, %edi
 ; CHECK-NEXT:    sarl $7, %edi
-; CHECK-NEXT:    vcvtsi2sd %edi, %xmm15, %xmm0
-; CHECK-NEXT:    callq __truncdfbf2@PLT
-; CHECK-NEXT:    popq %rax
+; CHECK-NEXT:    vcvtsi2ss %edi, %xmm15, %xmm0
+; CHECK-NEXT:    vcvtneps2bf16 %xmm0, %xmm0
 ; CHECK-NEXT:    retq
   %cvt = sitofp i25 %a to bfloat
   ret bfloat %cvt
@@ -812,3 +810,82 @@ define bfloat @uitofp_i48_to_bf16(i48 %a) nounwind {
   ret bfloat %cvt
 }
 
+;
+; Strict uitofp/sitofp
+;
+
+define bfloat @strict_uitofp_i32_to_bf16(i32 %a) nounwind strictfp {
+; BF16-LABEL: strict_uitofp_i32_to_bf16:
+; BF16:       # %bb.0:
+; BF16-NEXT:    pushq %rax
+; BF16-NEXT:    vcvtusi2sd %edi, %xmm15, %xmm0
+; BF16-NEXT:    callq __truncdfbf2@PLT
+; BF16-NEXT:    # kill: def $ax killed $ax def $eax
+; BF16-NEXT:    vmovd %eax, %xmm0
+; BF16-NEXT:    popq %rax
+; BF16-NEXT:    retq
+;
+; AVX10_2-LABEL: strict_uitofp_i32_to_bf16:
+; AVX10_2:       # %bb.0:
+; AVX10_2-NEXT:    pushq %rax
+; AVX10_2-NEXT:    vcvtusi2sd %edi, %xmm15, %xmm0
+; AVX10_2-NEXT:    callq __truncdfbf2@PLT
+; AVX10_2-NEXT:    # kill: def $ax killed $ax def $eax
+; AVX10_2-NEXT:    vmovw %eax, %xmm0
+; AVX10_2-NEXT:    popq %rax
+; AVX10_2-NEXT:    retq
+  %cvt = call bfloat @llvm.experimental.constrained.uitofp.bf16.i32(i32 %a, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
+  ret bfloat %cvt
+}
+
+define bfloat @strict_sitofp_i32_to_bf16(i32 %a) nounwind strictfp {
+; BF16-LABEL: strict_sitofp_i32_to_bf16:
+; BF16:       # %bb.0:
+; BF16-NEXT:    pushq %rax
+; BF16-NEXT:    vcvtsi2sd %edi, %xmm15, %xmm0
+; BF16-NEXT:    callq __truncdfbf2@PLT
+; BF16-NEXT:    # kill: def $ax killed $ax def $eax
+; BF16-NEXT:    vmovd %eax, %xmm0
+; BF16-NEXT:    popq %rax
+; BF16-NEXT:    retq
+;
+; AVX10_2-LABEL: strict_sitofp_i32_to_bf16:
+; AVX10_2:       # %bb.0:
+; AVX10_2-NEXT:    pushq %rax
+; AVX10_2-NEXT:    vcvtsi2sd %edi, %xmm15, %xmm0
+; AVX10_2-NEXT:    callq __truncdfbf2@PLT
+; AVX10_2-NEXT:    # kill: def $ax killed $ax def $eax
+; AVX10_2-NEXT:    vmovw %eax, %xmm0
+; AVX10_2-NEXT:    popq %rax
+; AVX10_2-NEXT:    retq
+  %cvt = call bfloat @llvm.experimental.constrained.sitofp.bf16.i32(i32 %a, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
+  ret bfloat %cvt
+}
+
+define bfloat @strict_sitofp_i22_to_bf16(i22 %a) nounwind strictfp {
+; BF16-LABEL: strict_sitofp_i22_to_bf16:
+; BF16:       # %bb.0:
+; BF16-NEXT:    pushq %rax
+; BF16-NEXT:    shll $10, %edi
+; BF16-NEXT:    sarl $10, %edi
+; BF16-NEXT:    vcvtsi2ss %edi, %xmm15, %xmm0
+; BF16-NEXT:    callq __truncsfbf2@PLT
+; BF16-NEXT:    # kill: def $ax killed $ax def $eax
+; BF16-NEXT:    vmovd %eax, %xmm0
+; BF16-NEXT:    popq %rax
+; BF16-NEXT:    retq
+;
+; AVX10_2-LABEL: strict_sitofp_i22_to_bf16:
+; AVX10_2:       # %bb.0:
+; AVX10_2-NEXT:    pushq %rax
+; AVX10_2-NEXT:    shll $10, %edi
+; AVX10_2-NEXT:    sarl $10, %edi
+; AVX10_2-NEXT:    vcvtsi2ss %edi, %xmm15, %xmm0
+; AVX10_2-NEXT:    callq __truncsfbf2@PLT
+; AVX10_2-NEXT:    # kill: def $ax killed $ax def $eax
+; AVX10_2-NEXT:    vmovw %eax, %xmm0
+; AVX10_2-NEXT:    popq %rax
+; AVX10_2-NEXT:    retq
+  %cvt = call bfloat @llvm.experimental.constrained.sitofp.bf16.i22(i22 %a, metadata !"round.dynamic", metadata !"fpexcept.strict") strictfp
+  ret bfloat %cvt
+}

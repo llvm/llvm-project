@@ -2963,8 +2963,10 @@ SDValue DAGTypeLegalizer::SoftPromoteHalfRes_XINT_TO_FP(SDNode *N) {
                     N->getOpcode() == ISD::STRICT_UINT_TO_FP;
   unsigned ActiveBits = IsUnsigned
                             ? DAG.computeKnownBits(Src).countMaxActiveBits()
-                            : DAG.ComputeMaxSignificantBits(Src);
-  bool UseF64 = isTypeLegal(MVT::f64);
+                            : DAG.ComputeMaxSignificantBits(Src) - 1;
+  bool UseF64 = isTypeLegal(MVT::f64) &&
+                (TLI.getOperationAction(ISD::FP_TO_BF16, MVT::f64) !=
+                 TargetLowering::Expand);
   EVT F64VT = MVT::f64;
   unsigned NVTPrec = APFloat::semanticsPrecision(NVT.getFltSemantics());
   unsigned F64Prec = APFloat::semanticsPrecision(F64VT.getFltSemantics());
