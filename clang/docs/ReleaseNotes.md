@@ -2067,6 +2067,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `.mjs` and `.cjs` files by default.
 - Add `NonAnonymous` option to `NamespaceIndentation` to indent declarations inside
   named namespaces while leaving anonymous namespaces unindented.
+- Recognize `.cu` files as source files by default when determining
+  the main header during include sorting.
 
 ### libclang
 
