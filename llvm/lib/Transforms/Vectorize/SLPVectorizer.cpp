@@ -32316,6 +32316,11 @@ void BoUpSLP::computeMinimumValueSizes() {
            (!isa<OverflowingBinaryOperator>(UI) ||
             !Candidate.UserIgnoreSet.contains(UI));
   };
+  // The instructions, emitted after the demanded bits are computed, are unknown
+  // to the analysis, which reports all their bits as demanded.
+  auto IsFullyDemanded = [&](Instruction *I) {
+    return !DB->isInstructionDead(I) && DB->getDemandedBits(I).isAllOnes();
+  };
   // Returns true if any non-demoted downstream integer user (looking through
   // reduction ops, whose own wrap flags are dropped) has poison-generating
   // annotations or there are too many users to check.
@@ -32333,7 +32338,7 @@ void BoUpSLP::computeMinimumValueSizes() {
               continue;
             if (IsPoisonOp(UI))
               return true;
-            if (!DB->getDemandedBits(UI).isAllOnes())
+            if (!IsFullyDemanded(UI))
               Worklist.push_back(UI);
           }
         }
@@ -32589,8 +32594,7 @@ void BoUpSLP::computeMinimumValueSizes() {
     for (const auto &P : ProtectedStops) {
       const TreeEntry *DefTE = P.first;
       Instruction *UI = P.second;
-      if (!IsPoisonOp(UI) &&
-          (DB->getDemandedBits(UI).isAllOnes() || !HasUnsafePoisonUsers(UI)))
+      if (!IsPoisonOp(UI) && (IsFullyDemanded(UI) || !HasUnsafePoisonUsers(UI)))
         continue;
       auto AddOwners = [&](auto Owners) {
         for (const TreeEntry *UserTE : Owners) {
@@ -36680,6 +36684,16 @@ public:
             VectorValuesAndScales.empty()
                 ? isBoolBitmaskRdx(RdxKind, NarrowedLeafShifts, DL)
                 : BoolBitmask::None;
+
+        // The vector parts get users only after the last one is emitted, so
+        // the demanded bits, computed in between, miss the bits they demand.
+        // Compute them before that, if the remaining values may form a tree.
+        if (accumulate(drop_begin(ReducedVals, I + 1),
+                       NumReducedVals - Pos - ReduxWidth,
+                       [](unsigned Num, ArrayRef<Value *> Vals) -> unsigned {
+                         return Num + Vals.size();
+                       }) > 1)
+          (void)V.DB->getDemandedBits(Root);
 
         // Vectorize a tree.
         Value *VectorizedRoot = V.vectorizeTree(
