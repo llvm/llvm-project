@@ -21,6 +21,7 @@
 #include "llvm/MC/MCSubtargetInfo.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Support/Compiler.h"
+#include "llvm/TargetParser/IntelGPUTargetParser.h"
 
 #define GET_INSTRINFO_MC_DESC
 #define ENABLE_INSTR_PREDICATE_VERIFIER
@@ -33,6 +34,13 @@
 #include "SPIRVGenRegisterInfo.inc"
 
 using namespace llvm;
+
+StringRef SPIRV::getTuneCPU(StringRef CPU) {
+  // Intel IGCA targets are passed via -target-cpu but are not actually real
+  // processors, so we pass an empty string as TuneCPU if the CPU is an IGCA
+  // target to avoid a processor table lookup.
+  return IntelGPU::parseIGCATarget(CPU).isValid() ? StringRef() : CPU;
+}
 
 static MCInstrInfo *createSPIRVMCInstrInfo() {
   MCInstrInfo *X = new MCInstrInfo();
@@ -47,7 +55,7 @@ static MCRegisterInfo *createSPIRVMCRegisterInfo(const Triple &TT) {
 
 static MCSubtargetInfo *
 createSPIRVMCSubtargetInfo(const Triple &TT, StringRef CPU, StringRef FS) {
-  return createSPIRVMCSubtargetInfoImpl(TT, CPU, /*TuneCPU*/ CPU, FS);
+  return createSPIRVMCSubtargetInfoImpl(TT, CPU, SPIRV::getTuneCPU(CPU), FS);
 }
 
 static MCTargetStreamer *createTargetAsmStreamer(MCStreamer &S,

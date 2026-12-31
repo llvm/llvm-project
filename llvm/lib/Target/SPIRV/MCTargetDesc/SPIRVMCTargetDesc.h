@@ -13,6 +13,7 @@
 #ifndef LLVM_LIB_TARGET_SPIRV_MCTARGETDESC_SPIRVMCTARGETDESC_H
 #define LLVM_LIB_TARGET_SPIRV_MCTARGETDESC_SPIRVMCTARGETDESC_H
 
+#include "llvm/ADT/StringRef.h"
 #include "llvm/Support/DataTypes.h"
 #include <cassert>
 
@@ -48,6 +49,9 @@ MCAsmBackend *createSPIRVAsmBackend(const Target &T, const MCSubtargetInfo &STI,
 #include "SPIRVGenSubtargetInfo.inc"
 
 namespace llvm::SPIRV {
+
+StringRef getTuneCPU(StringRef CPU);
+
 inline unsigned getIDFromRegister(unsigned Reg) {
   assert(Reg & (1U << 31));
   return Reg & ~(1U << 31);
