@@ -141,3 +141,32 @@ for.cond.cleanup:                                 ; preds = %vector.body
   ret void
 }
 
+
+; Scatter with a byte stride smaller than the element size has overlapping
+; elements, so the strided store's unordered semantics are not allowed.
+define void @scatter_overlapping_stride(ptr %p, <4 x i32> %v) {
+; CHECK-LABEL: @scatter_overlapping_stride(
+; CHECK-NEXT:    [[PTRS:%.*]] = getelementptr i8, ptr [[P:%.*]], <4 x i64> <i64 0, i64 1, i64 2, i64 3>
+; CHECK-NEXT:    call void @llvm.masked.scatter.v4i32.v4p0(<4 x i32> [[V:%.*]], <4 x ptr> align 1 [[PTRS]], <4 x i1> splat (i1 true))
+; CHECK-NEXT:    ret void
+;
+  %ptrs = getelementptr i8, ptr %p, <4 x i64> <i64 0, i64 1, i64 2, i64 3>
+  call void @llvm.masked.scatter.v4i32.v4p0(<4 x i32> %v, <4 x ptr> %ptrs, i32 1, <4 x i1> splat (i1 true))
+  ret void
+}
+
+; Zero stride scatter must store the last element.
+define void @scatter_zero_stride(ptr %p, <4 x i32> %v) {
+; CHECK-LABEL: @scatter_zero_stride(
+; CHECK-NEXT:    [[HEAD:%.*]] = insertelement <4 x ptr> poison, ptr [[P:%.*]], i32 0
+; CHECK-NEXT:    [[PTRS:%.*]] = shufflevector <4 x ptr> [[HEAD]], <4 x ptr> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    call void @llvm.masked.scatter.v4i32.v4p0(<4 x i32> [[V:%.*]], <4 x ptr> align 4 [[PTRS]], <4 x i1> splat (i1 true))
+; CHECK-NEXT:    ret void
+;
+  %head = insertelement <4 x ptr> poison, ptr %p, i32 0
+  %ptrs = shufflevector <4 x ptr> %head, <4 x ptr> poison, <4 x i32> zeroinitializer
+  call void @llvm.masked.scatter.v4i32.v4p0(<4 x i32> %v, <4 x ptr> %ptrs, i32 4, <4 x i1> splat (i1 true))
+  ret void
+}
+
+declare void @llvm.masked.scatter.v4i32.v4p0(<4 x i32>, <4 x ptr>, i32 immarg, <4 x i1>)
