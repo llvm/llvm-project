@@ -341,14 +341,15 @@ void MachineOperand::ChangeToRegister(Register Reg, bool isDef, bool isImp,
 /// operand. Note that this should stay in sync with the hash_value overload
 /// below.
 bool MachineOperand::isIdenticalTo(const MachineOperand &Other) const {
+  // Once the operand kinds match, SubReg_TargetFlags has the same
+  // meaning for both operands and can be compared directly.
   if (getType() != Other.getType() ||
-      getTargetFlags() != Other.getTargetFlags())
+      SubReg_TargetFlags != Other.SubReg_TargetFlags)
     return false;
 
   switch (getType()) {
   case MachineOperand::MO_Register:
-    return getReg() == Other.getReg() && isDef() == Other.isDef() &&
-           getSubReg() == Other.getSubReg();
+    return getReg() == Other.getReg() && isDef() == Other.isDef();
   case MachineOperand::MO_Immediate:
     return getImm() == Other.getImm();
   case MachineOperand::MO_CImmediate:
