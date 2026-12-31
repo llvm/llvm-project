@@ -1683,6 +1683,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Clang no longer rejects immediate-escalating expressions in constexpr member
   functions of class templates.
 
+- Fixed a bug where reduced BMIs could embed merged module-local lookup tables
+  from imported modules, causing unnecessary BMI changes and downstream
+  recompilations.
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
