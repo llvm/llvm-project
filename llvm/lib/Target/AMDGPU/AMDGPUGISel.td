@@ -265,6 +265,8 @@ def : GINodeEquiv<G_STORE, AMDGPUatomic_st_glue> {
 
 def : GINodeEquiv<G_ATOMIC_CMPXCHG, atomic_cmp_swap_glue>;
 def : GINodeEquiv<G_ATOMICRMW_XCHG, atomic_swap_glue>;
+def : GINodeEquiv<G_ATOMICRMW_XCHG, atomic_swap_anyty>;
+def : GINodeEquiv<G_ATOMICRMW_XCHG, atomic_swap_anyty_glue>;
 def : GINodeEquiv<G_ATOMICRMW_ADD, atomic_load_add_glue>;
 def : GINodeEquiv<G_ATOMICRMW_SUB, atomic_load_sub_glue>;
 def : GINodeEquiv<G_ATOMICRMW_AND, atomic_load_and_glue>;
@@ -281,6 +283,8 @@ def : GINodeEquiv<G_AMDGPU_FFBL_B32, AMDGPUffbl_b32_impl>;
 def : GINodeEquiv<G_AMDGPU_FMIN_LEGACY, AMDGPUfmin_legacy>;
 def : GINodeEquiv<G_AMDGPU_FMAX_LEGACY, AMDGPUfmax_legacy>;
 def : GINodeEquiv<G_AMDGPU_RCP_IFLAG, AMDGPUrcp_iflag>;
+def : GINodeEquiv<G_AMDGPU_FMUL_MIX_F16, AMDGPUfmul_mix_f16>;
+def : GINodeEquiv<G_AMDGPU_FADD_MIX_F16, AMDGPUfadd_mix_f16>;
 
 def : GINodeEquiv<G_AMDGPU_CVT_F32_UBYTE0, AMDGPUcvt_f32_ubyte0>;
 def : GINodeEquiv<G_AMDGPU_CVT_F32_UBYTE1, AMDGPUcvt_f32_ubyte1>;

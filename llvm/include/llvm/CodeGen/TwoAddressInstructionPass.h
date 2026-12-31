@@ -19,6 +19,11 @@ class TwoAddressInstructionPass
 public:
   LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
                                  MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoPHIs();
+  }
+
   MachineFunctionProperties getSetProperties() const {
     return MachineFunctionProperties().setTiedOpsRewritten();
   }

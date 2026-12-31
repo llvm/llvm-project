@@ -1,0 +1,29 @@
+# REQUIRES: asserts
+# RUN: not llc -mtriple=x86_64 -run-pass=register-coalescer -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64 -passes=register-coalescer -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64 -run-pass=rename-independent-subregs -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64 -passes=rename-independent-subregs -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64 -run-pass=two-address-instruction -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64 -passes=two-address-instruction -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64 -run-pass=x86-fast-tile-config -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64 -passes=x86-fast-tile-config -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64 -passes=x86-tile-config -filetype=null %s 2>&1 | FileCheck %s
+
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function has_phi.
+# CHECK-NEXT: Required properties: NoPHIs
+# CHECK-NEXT: Current properties: IsSSA, TracksLiveness{{$}}
+---
+name:            has_phi
+body:             |
+  bb.0:
+    liveins: $edi
+    %0:gr32 = COPY $edi
+
+  bb.1:
+    %1:gr32 = PHI %0, %bb.0, %1, %bb.1
+    JMP_1 %bb.1
+...

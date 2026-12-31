@@ -16,6 +16,7 @@
 #include "AArch64Subtarget.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/CodeGen/IndirectThunks.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
@@ -515,6 +516,10 @@ public:
   AArch64SLSHardeningLegacy() : ThunkInserterPass(ID) {}
 
   StringRef getPassName() const override { return AARCH64_SLS_HARDENING_NAME; }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 } // end anonymous namespace
@@ -538,6 +543,8 @@ AArch64SLSHardeningPass::~AArch64SLSHardeningPass() = default;
 PreservedAnalyses
 AArch64SLSHardeningPass::run(MachineFunction &MF,
                              MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   MachineModuleAnalysis::Result *MMI =
       MFAM.getResult<ModuleAnalysisManagerMachineFunctionProxy>(MF)
           .getCachedResult<MachineModuleAnalysis>(

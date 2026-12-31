@@ -32,7 +32,7 @@ using namespace llvm;
 
 static StringRef knownBundleName(unsigned BundleTagID) {
   switch (BundleTagID) {
-#define ATTR(Name, Str)                                                        \
+#define ATTR(Name, Str, Properties)                                            \
   case LLVMContext::OB_##Name:                                                 \
     return #Str;
 #include "llvm/IR/BundleAttributes.def"
@@ -372,8 +372,12 @@ void LLVMContext::setOptPassGate(OptPassGate& OPG) {
   pImpl->setOptPassGate(OPG);
 }
 
+DebugCounters &LLVMContext::getDebugCounters() {
+  return pImpl->DebugCounterInstance;
+}
+
 void LLVMContext::setLibraryOptions(const cl::LibraryOptionsContext &O) {
-  pImpl->LibraryOptions.assign(O);
+  pImpl->setLibraryOptions(O);
 }
 
 const cl::LibraryOptionsContext &LLVMContext::getLibraryOptions() const {

@@ -2,7 +2,6 @@
 ; RUN: llc -mtriple=aarch64-unknown-linux-gnu < %s | FileCheck %s --check-prefixes=CHECK,CHECK-SD
 ; RUN: llc -mtriple=aarch64-unknown-linux-gnu -global-isel -global-isel-abort=2 2>&1 < %s | FileCheck %s --check-prefixes=CHECK,CHECK-GI
 
-; CHECK-GI:       warning: Instruction selection used fallback path for freeze_v2i8
 
 %struct.T = type { i32, i32 }
 
@@ -37,10 +36,18 @@ define float @freeze_float() {
 }
 
 define <2 x i8> @freeze_v2i8() {
-; CHECK-LABEL: freeze_v2i8:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    add v0.2s, v0.2s, v0.2s
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: freeze_v2i8:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    add v0.2s, v0.2s, v0.2s
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_v2i8:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    mov b0, v0.b[1]
+; CHECK-GI-NEXT:    fmov w8, s0
+; CHECK-GI-NEXT:    mov v0.s[1], w8
+; CHECK-GI-NEXT:    add v0.2s, v0.2s, v0.2s
+; CHECK-GI-NEXT:    ret
   %y1 = freeze <2 x i8> undef
   %t1 = add <2 x i8> %y1, %y1
   ret <2 x i8> %t1
@@ -755,4 +762,76 @@ define i1 @freeze_vecreduce_umax(<8 x i16> %a0) nounwind {
   %f = freeze i16 %r
   %c = icmp eq i16 %f, 0
   ret i1 %c
+}
+
+define i32 @freeze_neon_smaxv_v16i8(<16 x i8> %a0) nounwind {
+; CHECK-SD-LABEL: freeze_neon_smaxv_v16i8:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    smaxv b0, v0.16b
+; CHECK-SD-NEXT:    fmov w0, s0
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_neon_smaxv_v16i8:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    smaxv b0, v0.16b
+; CHECK-GI-NEXT:    fmov w8, s0
+; CHECK-GI-NEXT:    sxtb w0, w8
+; CHECK-GI-NEXT:    ret
+  %r = call i32 @llvm.aarch64.neon.smaxv.i32.v16i8(<16 x i8> %a0)
+  %f = freeze i32 %r
+  ret i32 %f
+}
+
+define i32 @freeze_neon_sminv_v16i8(<16 x i8> %a0) nounwind {
+; CHECK-SD-LABEL: freeze_neon_sminv_v16i8:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    sminv b0, v0.16b
+; CHECK-SD-NEXT:    fmov w0, s0
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_neon_sminv_v16i8:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    sminv b0, v0.16b
+; CHECK-GI-NEXT:    fmov w8, s0
+; CHECK-GI-NEXT:    sxtb w0, w8
+; CHECK-GI-NEXT:    ret
+  %r = call i32 @llvm.aarch64.neon.sminv.i32.v16i8(<16 x i8> %a0)
+  %f = freeze i32 %r
+  ret i32 %f
+}
+
+define i32 @freeze_neon_umaxv_v16i8(<16 x i8> %a0) nounwind {
+; CHECK-SD-LABEL: freeze_neon_umaxv_v16i8:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    umaxv b0, v0.16b
+; CHECK-SD-NEXT:    fmov w0, s0
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_neon_umaxv_v16i8:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    umaxv b0, v0.16b
+; CHECK-GI-NEXT:    fmov w8, s0
+; CHECK-GI-NEXT:    uxtb w0, w8
+; CHECK-GI-NEXT:    ret
+  %r = call i32 @llvm.aarch64.neon.umaxv.i32.v16i8(<16 x i8> %a0)
+  %f = freeze i32 %r
+  ret i32 %f
+}
+
+define i32 @freeze_neon_uminv_v16i8(<16 x i8> %a0) nounwind {
+; CHECK-SD-LABEL: freeze_neon_uminv_v16i8:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    uminv b0, v0.16b
+; CHECK-SD-NEXT:    fmov w0, s0
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: freeze_neon_uminv_v16i8:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    uminv b0, v0.16b
+; CHECK-GI-NEXT:    fmov w8, s0
+; CHECK-GI-NEXT:    uxtb w0, w8
+; CHECK-GI-NEXT:    ret
+  %r = call i32 @llvm.aarch64.neon.uminv.i32.v16i8(<16 x i8> %a0)
+  %f = freeze i32 %r
+  ret i32 %f
 }

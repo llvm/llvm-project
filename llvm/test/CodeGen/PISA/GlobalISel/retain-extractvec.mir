@@ -3,6 +3,7 @@
 
 ---
 name: retain_extract_subvector
+legalized:       true
 body: |
   bb.0:
     ; CHECK-LABEL: name: retain_extract_subvector

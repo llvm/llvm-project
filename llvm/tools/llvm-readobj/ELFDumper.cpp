@@ -1481,6 +1481,7 @@ constexpr EnumStringDef<unsigned, 2> ElfHeaderMipsFlagsDefs[] = {
     ENUM_ENT(EF_MIPS_MACH_3900, "3900"),
     ENUM_ENT(EF_MIPS_MACH_4010, "4010"),
     ENUM_ENT(EF_MIPS_MACH_4100, "4100"),
+    ENUM_ENT(EF_MIPS_MACH_ALLEGREX, "allegrex"),
     ENUM_ENT(EF_MIPS_MACH_4650, "4650"),
     ENUM_ENT(EF_MIPS_MACH_4120, "4120"),
     ENUM_ENT(EF_MIPS_MACH_4111, "4111"),
@@ -3222,6 +3223,7 @@ constexpr EnumStringDef<unsigned> ElfMipsISAExtTypeDefs[] = {
   {{"NEC VR5400"},              Mips::AFL_EXT_5400},
   {{"NEC VR5500"},              Mips::AFL_EXT_5500},
   {{"RMI Xlr"},                 Mips::AFL_EXT_XLR},
+  {{"Sony PSP Allegrex"},       Mips::AFL_EXT_ALLEGREX},
   {{"Toshiba R3900"},           Mips::AFL_EXT_3900},
   {{"Toshiba R5900"},           Mips::AFL_EXT_5900},
 };

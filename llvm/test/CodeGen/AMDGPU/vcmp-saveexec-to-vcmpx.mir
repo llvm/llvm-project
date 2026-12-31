@@ -49,8 +49,8 @@ body: |
 # GCN-LABEL: name: vcmp_saveexec_to_mov_vcmpx_check_abs
 # GFX1010: V_CMP_LT_F32_e64
 # GFX1010: S_AND_SAVEEXEC_B64
-# GFX1030: S_MOV_B64
-# GFX1030-NEXT: V_CMPX_LT_F32_nosdst_e64 0, 953267991, 2
+# GFX1030-NOT: S_MOV_B64
+# GFX1030: V_CMPX_LT_F32_nosdst_e64 0, 953267991, 2
 name: vcmp_saveexec_to_mov_vcmpx_check_abs
 body: |
   bb.0:
@@ -68,7 +68,7 @@ body: |
 # GCN-LABEL: name: vcmp_saveexec_to_mov_vcmpx_check_many_instrs
 # GFX1010: V_CMP_LT_F32_e64
 # GFX1010: S_AND_SAVEEXEC_B64
-# GFX1030: S_MOV_B64
+# GFX1030-NOT: S_MOV_B64
 # GFX1030: V_CMPX_LT_F32_nosdst_e64 0, 953267991, 2
 name: vcmp_saveexec_to_mov_vcmpx_check_many_instrs
 body: |

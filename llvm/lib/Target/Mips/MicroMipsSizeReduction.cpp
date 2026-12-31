@@ -14,6 +14,7 @@
 #include "MipsInstrInfo.h"
 #include "MipsSubtarget.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachinePassManager.h"
@@ -53,9 +54,9 @@ enum ReduceType {
 
 // Information about immediate field restrictions
 struct ImmField {
-  ImmField() : ImmFieldOperand(-1), Shift(0), LBound(0), HBound(0) {}
-  ImmField(uint8_t Shift, int16_t LBound, int16_t HBound,
-           int8_t ImmFieldOperand)
+  constexpr ImmField() : ImmFieldOperand(-1), Shift(0), LBound(0), HBound(0) {}
+  constexpr ImmField(uint8_t Shift, int16_t LBound, int16_t HBound,
+                     int8_t ImmFieldOperand)
       : ImmFieldOperand(ImmFieldOperand), Shift(Shift), LBound(LBound),
         HBound(HBound) {}
   int8_t ImmFieldOperand; // Immediate operand, -1 if it does not exist
@@ -67,9 +68,9 @@ struct ImmField {
 /// Information about operands
 // TODO: Will be extended when additional optimizations are added
 struct OpInfo {
-  OpInfo(enum OperandTransfer TransferOperands)
+  constexpr OpInfo(enum OperandTransfer TransferOperands)
       : TransferOperands(TransferOperands) {}
-  OpInfo() : TransferOperands(OT_NA) {}
+  constexpr OpInfo() : TransferOperands(OT_NA) {}
 
   enum OperandTransfer
       TransferOperands; ///< Operands to transfer to the new instruction
@@ -77,7 +78,7 @@ struct OpInfo {
 
 // Information about opcodes
 struct OpCodes {
-  OpCodes(unsigned WideOpc, unsigned NarrowOpc)
+  constexpr OpCodes(unsigned WideOpc, unsigned NarrowOpc)
       : WideOpc(WideOpc), NarrowOpc(NarrowOpc) {}
 
   unsigned WideOpc;   ///< Wide opcode
@@ -97,9 +98,9 @@ struct ReduceEntry {
   struct OpInfo OpInf;                ///< Characteristics of operands
   struct ImmField Imm;                ///< Characteristics of immediate field
 
-  ReduceEntry(enum ReduceType RType, struct OpCodes Op,
-              bool (*F)(ReduceEntryFunArgs *Arguments), struct OpInfo OpInf,
-              struct ImmField Imm)
+  constexpr ReduceEntry(enum ReduceType RType, struct OpCodes Op,
+                        bool (*F)(ReduceEntryFunArgs *Arguments),
+                        struct OpInfo OpInf, struct ImmField Imm)
       : eRType(RType), ReduceFunction(F), Ops(Op), OpInf(OpInf), Imm(Imm) {}
 
   unsigned NarrowOpc() const { return Ops.NarrowOpc; }
@@ -136,8 +137,6 @@ struct ReduceEntryFunArgs {
       : MI(argMI), Entry(argEntry), MipsII(argMipsII), NextMII(argNextMII) {}
 };
 
-typedef llvm::SmallVector<ReduceEntry, 32> ReduceEntryVector;
-
 class MicroMipsSizeReduceLegacy : public MachineFunctionPass {
 public:
   static char ID;
@@ -152,6 +151,10 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
   }
 };
 
@@ -629,7 +632,7 @@ static bool ReduceXORtoXOR16(ReduceEntryFunArgs *Arguments) {
 // Table with transformation rules for each instruction.
 // This table must be sorted by WideOpc as a main criterion and
 // ReduceType as a sub-criterion (when wide opcodes are the same).
-static ReduceEntryVector ReduceTable = {
+static constexpr ReduceEntry ReduceTable[] = {
     // ReduceType, OpCodes, ReduceFunction,
     // OpInfo(TransferOperands),
     // ImmField(Shift, LBound, HBound, ImmFieldPosition)
@@ -709,20 +712,11 @@ static bool ReduceMI(const MachineBasicBlock::instr_iterator &MII,
   unsigned Opcode = MI->getOpcode();
 
   // Search the table.
-  ReduceEntryVector::const_iterator Start = std::begin(ReduceTable);
-  ReduceEntryVector::const_iterator End = std::end(ReduceTable);
-
-  std::pair<ReduceEntryVector::const_iterator,
-            ReduceEntryVector::const_iterator>
-      Range = std::equal_range(Start, End, Opcode);
-
-  if (Range.first == Range.second)
-    return false;
-
-  for (ReduceEntryVector::const_iterator Entry = Range.first;
-       Entry != Range.second; ++Entry) {
+  ArrayRef Table = ReduceTable;
+  auto Range = std::equal_range(Table.begin(), Table.end(), Opcode);
+  for (const ReduceEntry *Entry = Range.first; Entry != Range.second; ++Entry) {
     ReduceEntryFunArgs Arguments(&(*MII), *Entry, MipsII, NextMII);
-    if (((*Entry).ReduceFunction)(&Arguments))
+    if (Entry->ReduceFunction(&Arguments))
       return true;
   }
   return false;
@@ -781,6 +775,8 @@ bool MicroMipsSizeReduceLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 MicroMipsSizeReducePass::run(MachineFunction &MF,
                              MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   return runMipsSizeReduce(MF) ? getMachineFunctionPassPreservedAnalyses()
                                      .preserveSet<CFGAnalyses>()
                                : PreservedAnalyses::all();
