@@ -158,6 +158,13 @@ AccFortranObjectViewModel<mlir::acc::UnwrapPrivateOp>::getViewSource(
   return mlir::cast<mlir::acc::UnwrapPrivateOp>(op).getViewSource();
 }
 
+template <>
+mlir::Value AccFortranObjectViewModel<mlir::acc::MappedValueOp>::getViewSource(
+    mlir::Operation *op, mlir::OpResult resultView) const {
+  detail::verifyFortranObjectViewResult(op, resultView);
+  return mlir::cast<mlir::acc::MappedValueOp>(op).getVar();
+}
+
 static fir::StoredSource valueOf(mlir::OpOperand &operand) {
   return {fir::StoredSourceKind::Operand, &operand, {}};
 }
@@ -389,6 +396,8 @@ void OutlineIdentityOperandDeclareModel<
     declareOp.getDummyScopeMutable().clear();
     declareOp->removeAttr(declareOp.getDummyArgNoAttrName());
   }
+  if (declareOp.getScope())
+    declareOp.getScopeMutable().clear();
 }
 
 template <>
@@ -399,6 +408,8 @@ void OutlineIdentityOperandDeclareModel<
     declareOp.getDummyScopeMutable().clear();
     declareOp->removeAttr(declareOp.getDummyArgNoAttrName());
   }
+  if (declareOp.getScope())
+    declareOp.getScopeMutable().clear();
 }
 
 // Helper to recursively process address-of operations in derived type

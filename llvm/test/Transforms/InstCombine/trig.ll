@@ -130,6 +130,19 @@ define float @coshAcoshInverse(float %x)  {
   ret float %call1
 }
 
+define float @tanAtanInverseNoBuiltin(float %x) {
+; CHECK-LABEL: define float @tanAtanInverseNoBuiltin(
+; CHECK-SAME: float [[X:%.*]]) {
+; CHECK-NEXT:    [[CALL:%.*]] = call fast float @atanf(float [[X]]) #[[ATTR:[0-9]+]]
+; CHECK-NEXT:    [[CALL1:%.*]] = call fast float @tanf(float [[CALL]])
+; CHECK-NEXT:    ret float [[CALL1]]
+; CHECK: attributes #[[ATTR]] = { nobuiltin }
+;
+  %call = call fast float @atanf(float %x) nobuiltin
+  %call1 = call fast float @tanf(float %call)
+  ret float %call1
+}
+
 declare float @asinhf(float)
 declare float @sinhf(float)
 declare float @acoshf(float)

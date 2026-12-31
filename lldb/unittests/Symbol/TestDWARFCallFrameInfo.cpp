@@ -665,3 +665,63 @@ Symbols:
   ASSERT_NE(nullptr, plan_up);
   EXPECT_GE(plan_up->GetRowCount(), 1);
 }
+
+// DW_CFA_restore and DW_CFA_restore_extended reinstate the rule from the CIE's
+// initial instructions, including ahead of the first row creation instruction.
+TEST_F(DWARFCallFrameInfoTest, RestoreBeforeFirstRow) {
+  auto ExpectedFile = TestFile::fromYaml(R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_REL
+  Machine:         EM_X86_64
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x0000000000001130
+    AddressAlign:    0x0000000000000010
+    Content:         0F1F00
+  - Name:            .debug_frame
+    Type:            SHT_PROGBITS
+    AddressAlign:    0x0000000000000008
+    # CIE (length=0x14, CIE_id=0xFFFFFFFF, version=4)
+    #   CFA=RSP+8: RIP=[CFA-8]
+    # FDE (length=0x1C, CIE_offset=0)
+    #   DW_CFA_offset: RIP -16
+    #   DW_CFA_restore: RIP
+    #   DW_CFA_offset: RBP -16
+    #   DW_CFA_restore_extended: RBP
+    #   DW_CFA_nop:
+    Content:         14000000FFFFFFFF040008000178100C07089001000000001C00000000000000301100000000000003000000000000009002D08602060600
+Symbols:
+  - Name:            restore
+    Type:            STT_FUNC
+    Section:         .text
+    Value:           0x0000000000001130
+    Size:            0x0000000000000003
+    Binding:         STB_GLOBAL
+...
+)");
+  ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+
+  auto module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+  SectionList *list = module_sp->GetSectionList();
+  ASSERT_NE(nullptr, list);
+
+  auto section_sp = list->FindSectionByType(eSectionTypeDWARFDebugFrame, false);
+  ASSERT_NE(nullptr, section_sp);
+
+  DWARFCallFrameInfo cfi(*module_sp->GetObjectFile(), section_sp,
+                         DWARFCallFrameInfo::DWARF);
+
+  const Symbol *sym =
+      module_sp->FindFirstSymbolWithNameAndType("restore", eSymbolTypeAny);
+  ASSERT_NE(nullptr, sym);
+
+  std::unique_ptr<UnwindPlan> plan_up = cfi.GetUnwindPlan(sym->GetAddress());
+  ASSERT_TRUE(plan_up);
+  ASSERT_EQ(1, plan_up->GetRowCount());
+  EXPECT_THAT(plan_up->GetRowAtIndex(0), testing::Pointee(GetExpectedRow0()));
+}

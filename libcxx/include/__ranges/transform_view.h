@@ -181,7 +181,7 @@ template <input_range _View, copy_constructible _Fn>
   requires __transform_view_constraints<_View, _Fn>
 template <bool _Const>
 class transform_view<_View, _Fn>::__iterator
-    : public __transform_view_iterator_category_base<_View, __maybe_const<_Const, _Fn>> {
+    : public __transform_view_iterator_category_base<__maybe_const<_Const, _View>, __maybe_const<_Const, _Fn>> {
 
   using _Parent _LIBCPP_NODEBUG = __maybe_const<_Const, transform_view>;
   using _Base _LIBCPP_NODEBUG   = __maybe_const<_Const, _View>;
@@ -202,7 +202,7 @@ class transform_view<_View, _Fn>::__iterator
 public:
   iterator_t<_Base> __current_ = iterator_t<_Base>();
 
-  using iterator_concept = typename __transform_view_iterator_concept<_View>::type;
+  using iterator_concept = typename __transform_view_iterator_concept<_Base>::type;
   using value_type       = remove_cvref_t<invoke_result_t<__maybe_const<_Const, _Fn>&, range_reference_t<_Base>>>;
   using difference_type  = range_difference_t<_Base>;
 

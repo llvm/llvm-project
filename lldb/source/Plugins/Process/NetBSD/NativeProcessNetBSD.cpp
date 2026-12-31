@@ -17,6 +17,9 @@
 #include "lldb/Utility/State.h"
 #include "llvm/Support/Errno.h"
 
+#include <chrono>
+#include <thread>
+
 // System includes - They have to be included after framework includes because
 // they define some macros which collide with variable names in other modules
 // clang-format off
@@ -132,7 +135,7 @@ NativeProcessNetBSD::Extension
 NativeProcessNetBSD::Manager::GetSupportedExtensions() const {
   return Extension::multiprocess | Extension::fork | Extension::vfork |
          Extension::pass_signals | Extension::auxv | Extension::libraries_svr4 |
-         Extension::savecore;
+         Extension::savecore | Extension::siginfo_read;
 }
 
 // Public Instance Methods
@@ -561,7 +564,13 @@ Status NativeProcessNetBSD::Resume(const ResumeActionList &resume_actions) {
   return ret;
 }
 
-Status NativeProcessNetBSD::Halt() { return StopProcess(GetID()); }
+Status NativeProcessNetBSD::Halt() {
+  // Nothing to do if the process is already stopped.
+  if (StateIsStoppedState(m_state, false))
+    return Status();
+
+  return StopProcess(GetID());
+}
 
 Status NativeProcessNetBSD::Detach() {
   Status error;
@@ -585,7 +594,7 @@ Status NativeProcessNetBSD::Signal(int signo) {
   return error;
 }
 
-Status NativeProcessNetBSD::Interrupt() { return StopProcess(GetID()); }
+Status NativeProcessNetBSD::Interrupt() { return Halt(); }
 
 Status NativeProcessNetBSD::Kill() {
   Log *log = GetLog(POSIXLog::Process);
@@ -614,6 +623,17 @@ Status NativeProcessNetBSD::Kill() {
     // We can try to kill a process in these states.
     break;
   }
+
+  // SIGKILL alone does not release the threads of a stopped process, which then
+  // never finishes exiting. PT_KILL does, but does not wake up a thread that
+  // was stopped while sleeping, so SIGKILL is needed as well.
+  if (StateIsStoppedState(m_state, false)) {
+    error = PtraceWrapper(PT_KILL, GetID());
+    if (error.Fail())
+      return error;
+  }
+
+  m_kill_requested = true;
 
   if (kill(GetID(), SIGKILL) != 0) {
     error = Status::FromErrno();
@@ -745,11 +765,6 @@ Status NativeProcessNetBSD::PopulateMemoryRegionCache() {
   return Status();
 }
 
-lldb::addr_t NativeProcessNetBSD::GetSharedLibraryInfoAddress() {
-  // punt on this for now
-  return LLDB_INVALID_ADDRESS;
-}
-
 size_t NativeProcessNetBSD::UpdateThreads() { return m_threads.size(); }
 
 Status NativeProcessNetBSD::SetBreakpoint(lldb::addr_t addr, uint32_t size,
@@ -828,7 +843,12 @@ void NativeProcessNetBSD::SigchldHandler() {
     MonitorExited(wait_pid, wait_status);
   else {
     assert(wait_status.type == WaitStatus::Stop);
-    MonitorCallback(wait_pid, wait_status.status);
+    // Another thread can still report a stop after the process was killed.
+    if (m_kill_requested) {
+      SetState(StateType::eStateStopped, false);
+      Kill();
+    } else
+      MonitorCallback(wait_pid, wait_status.status);
   }
 }
 
@@ -880,7 +900,15 @@ void NativeProcessNetBSD::RemoveThread(lldb::tid_t thread_id) {
 Status NativeProcessNetBSD::Attach() {
   // Attach to the requested process.
   // An attach will cause the thread to stop with a SIGSTOP.
-  Status status = PtraceWrapper(PT_ATTACH, m_pid);
+  // PT_ATTACH fails with EBUSY while the process is in execve, so retry for a
+  // second.  EBUSY also means that it is already traced, so do not wait longer.
+  Status status;
+  for (int retries = 100;; --retries) {
+    status = PtraceWrapper(PT_ATTACH, m_pid);
+    if (status.GetError() != EBUSY || retries == 0)
+      break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
   if (status.Fail())
     return status;
 

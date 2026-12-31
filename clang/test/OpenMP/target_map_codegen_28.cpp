@@ -69,19 +69,22 @@ struct SSB{
 // &p->pr,    &p->pr[0], sizeof(void*),         ATTACH
 
 // CK29-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK29-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
+// CK29-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
 // CK29-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
-// CK29-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
+// CK29-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK29-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
 // CK29-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
 
-// CK29-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK29-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK29-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK29-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK29-DAG: store ptr [[THIS:%.+]], ptr [[BP0]]
 // CK29-DAG: store ptr [[THIS]], ptr [[P0]]
 
-// CK29-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-// CK29-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
+// CK29-64-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 8
+// CK29-32-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 4
+// CK29-64-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 8
+// CK29-32-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 4
 // CK29-DAG: store ptr [[PR_DEREF_LOAD:%.+]], ptr [[BP1]]
 // CK29-DAG: store ptr [[SEC1:%.+]], ptr [[P1]]
 
@@ -100,8 +103,10 @@ struct SSB{
 // CK29-DAG: [[P_LOAD1]] = load ptr, ptr [[THIS_P1:%[^,]+]]
 // CK29-DAG: [[THIS_P1]] = getelementptr inbounds nuw i8, ptr [[THIS]], {{i32|i64}} 0
 
-// CK29-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 2
-// CK29-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 2
+// CK29-64-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 16
+// CK29-32-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 8
+// CK29-64-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 16
+// CK29-32-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 8
 // CK29-DAG: store ptr [[PR_DEREF:%.+]], ptr [[BP2]]
 // CK29-DAG: store ptr [[SEC1:%.+]], ptr [[P2]]
 
@@ -118,19 +123,22 @@ struct SSB{
 // &pr->p,    &pr->p[0], sizeof(void*),         ATTACH
 
 // CK29-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK29-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
+// CK29-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
 // CK29-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
-// CK29-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
+// CK29-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK29-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
 // CK29-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
 
-// CK29-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK29-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK29-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK29-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK29-DAG: store ptr [[THIS:%.+]], ptr [[BP0]]
 // CK29-DAG: store ptr [[THIS]], ptr [[P0]]
 
-// CK29-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-// CK29-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
+// CK29-64-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 8
+// CK29-32-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 4
+// CK29-64-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 8
+// CK29-32-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 4
 // CK29-DAG: store ptr [[PR_P_LOAD:%.+]], ptr [[BP1]]
 // CK29-DAG: store ptr [[SEC1:%.+]], ptr [[P1]]
 
@@ -149,8 +157,10 @@ struct SSB{
 // CK29-64-DAG: [[PR1]] = getelementptr inbounds nuw i8, ptr [[THIS]], i64 8
 // CK29-32-DAG: [[PR1]] = getelementptr inbounds nuw i8, ptr [[THIS]], i32 4
 
-// CK29-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 2
-// CK29-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 2
+// CK29-64-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 16
+// CK29-32-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 8
+// CK29-64-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 16
+// CK29-32-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 8
 // CK29-DAG: store ptr [[PR_P]], ptr [[BP2]]
 // CK29-DAG: store ptr [[SEC1:%.+]], ptr [[P2]]
 
@@ -167,19 +177,22 @@ struct SSB{
 // &pr->pr,    &pr->pr[0], sizeof(void*),          ATTACH
 
 // CK29-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK29-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
+// CK29-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
 // CK29-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
-// CK29-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
+// CK29-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK29-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
 // CK29-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
 
-// CK29-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK29-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK29-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK29-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK29-DAG: store ptr [[THIS:%.+]], ptr [[BP0]]
 // CK29-DAG: store ptr [[THIS]], ptr [[P0]]
 
-// CK29-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-// CK29-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
+// CK29-64-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 8
+// CK29-32-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 4
+// CK29-64-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 8
+// CK29-32-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 4
 // CK29-DAG: store ptr [[PR_PR_DEREF_LOAD:%.+]], ptr [[BP1]]
 // CK29-DAG: store ptr [[SEC1:%.+]], ptr [[P1]]
 
@@ -202,8 +215,10 @@ struct SSB{
 // CK29-64-DAG: [[PR1]] = getelementptr inbounds nuw i8, ptr [[THIS]], i64 8
 // CK29-32-DAG: [[PR1]] = getelementptr inbounds nuw i8, ptr [[THIS]], i32 4
 
-// CK29-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 2
-// CK29-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 2
+// CK29-64-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 16
+// CK29-32-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 8
+// CK29-64-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 16
+// CK29-32-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 8
 // CK29-DAG: store ptr [[PR_PR_DEREF:%.+]], ptr [[BP2]]
 // CK29-DAG: store ptr [[SEC1:%.+]], ptr [[P2]]
 

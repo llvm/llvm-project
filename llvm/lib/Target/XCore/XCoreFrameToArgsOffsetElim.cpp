@@ -13,6 +13,7 @@
 #include "XCore.h"
 #include "XCoreInstrInfo.h"
 #include "XCoreSubtarget.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -75,6 +76,7 @@ bool XCoreFrameToArgsOffsetEliminationLegacy::runOnMachineFunction(
 
 PreservedAnalyses XCoreFrameToArgsOffsetEliminationPass::run(
     MachineFunction &MF, MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   return runFrameToArgOffsetElimination(MF)
              ? getMachineFunctionPassPreservedAnalyses()
                    .preserveSet<CFGAnalyses>()

@@ -1037,16 +1037,15 @@ define <4 x i32> @abd_select_zext_diff_sizes(<4 x i16> %a16, <4 x i8> %b8) {
 ;
 ; CHECK-GI-LABEL: abd_select_zext_diff_sizes:
 ; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    movi d2, #0xff00ff00ff00ff
-; CHECK-GI-NEXT:    movi v3.2d, #0x0000ff000000ff
+; CHECK-GI-NEXT:    movi v2.2d, #0x0000ff000000ff
+; CHECK-GI-NEXT:    ushll v3.4s, v1.4h, #0
+; CHECK-GI-NEXT:    bic v1.4h, #255, lsl #8
 ; CHECK-GI-NEXT:    ushll v4.4s, v0.4h, #0
-; CHECK-GI-NEXT:    and v2.8b, v1.8b, v2.8b
-; CHECK-GI-NEXT:    ushll v1.4s, v1.4h, #0
-; CHECK-GI-NEXT:    and v1.16b, v1.16b, v3.16b
-; CHECK-GI-NEXT:    cmhs v2.4h, v0.4h, v2.4h
-; CHECK-GI-NEXT:    sub v3.4s, v4.4s, v1.4s
-; CHECK-GI-NEXT:    usubw v0.4s, v1.4s, v0.4h
-; CHECK-GI-NEXT:    sshll v1.4s, v2.4h, #0
+; CHECK-GI-NEXT:    cmhs v1.4h, v0.4h, v1.4h
+; CHECK-GI-NEXT:    and v2.16b, v3.16b, v2.16b
+; CHECK-GI-NEXT:    sshll v1.4s, v1.4h, #0
+; CHECK-GI-NEXT:    sub v3.4s, v4.4s, v2.4s
+; CHECK-GI-NEXT:    usubw v0.4s, v2.4s, v0.4h
 ; CHECK-GI-NEXT:    bif v0.16b, v3.16b, v1.16b
 ; CHECK-GI-NEXT:    ret
   %b16 = zext <4 x i8> %b8 to <4 x i16>

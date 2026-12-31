@@ -8,6 +8,16 @@
   define void @load_store_v2i64(ptr %a, ptr %b) { entry: ret void }
   define void @load_store_v4f32(ptr %a, ptr %b) { entry: ret void }
   define void @load_store_v2f64(ptr %a, ptr %b) { entry: ret void }
+  define void @b_511(ptr %p) { entry: ret void }
+  define void @b_512(ptr %p) { entry: ret void }
+  define void @w_2044(ptr %p) { entry: ret void }
+  define void @w_neg_2048(ptr %p) { entry: ret void }
+  define void @w_neg_2052(ptr %p) { entry: ret void }
+  define void @w_6(ptr %p) { entry: ret void }
+  define void @h_1022(ptr %p) { entry: ret void }
+  define void @h_1024(ptr %p) { entry: ret void }
+  define void @d_4088(ptr %p) { entry: ret void }
+  define void @d_4096(ptr %p) { entry: ret void }
 
 ...
 ---
@@ -145,6 +155,249 @@ body:             |
     %1:gprb(p0) = COPY $r5
     %2:fprb(<2 x s64>) = G_LOAD %1(p0) :: (load (<2 x s64>) from %ir.b)
     G_STORE %2(<2 x s64>), %0(p0) :: (store (<2 x s64>) into %ir.a)
+    RetRA
+
+...
+
+# MSA offsets are signed 10-bit immediates scaled by the element size.
+# Offsets outside the range or indivisible by the scale use the computed address.
+---
+name:            b_511
+legalized:       true
+regBankSelected: true
+body:             |
+  bb.1.entry:
+    liveins: $r4
+
+    ; P5600-LABEL: name: b_511
+    ; P5600: liveins: $r4
+    ; P5600-NEXT: {{  $}}
+    ; P5600-NEXT: [[COPY:%[0-9]+]]:gpr32 = COPY $r4
+    ; P5600-NEXT: [[LD_B:%[0-9]+]]:msa128b = LD_B [[COPY]], 511 :: (volatile load (<16 x s8>))
+    ; P5600-NEXT: ST_B [[LD_B]], [[COPY]], 511 :: (volatile store (<16 x s8>))
+    ; P5600-NEXT: RetRA
+    %0:gprb(p0) = COPY $r4
+    %1:gprb(s32) = G_CONSTANT i32 511
+    %2:gprb(p0) = G_PTR_ADD %0, %1(s32)
+    %3:fprb(<16 x s8>) = G_LOAD %2(p0) :: (volatile load (<16 x s8>))
+    G_STORE %3(<16 x s8>), %2(p0) :: (volatile store (<16 x s8>))
+    RetRA
+
+...
+---
+name:            b_512
+legalized:       true
+regBankSelected: true
+body:             |
+  bb.1.entry:
+    liveins: $r4
+
+    ; P5600-LABEL: name: b_512
+    ; P5600: liveins: $r4
+    ; P5600-NEXT: {{  $}}
+    ; P5600-NEXT: [[COPY:%[0-9]+]]:gpr32 = COPY $r4
+    ; P5600-NEXT: [[ORi:%[0-9]+]]:gpr32 = ORi $r0, 512
+    ; P5600-NEXT: [[ADDu:%[0-9]+]]:gpr32 = ADDu [[COPY]], [[ORi]]
+    ; P5600-NEXT: [[LD_B:%[0-9]+]]:msa128b = LD_B [[ADDu]], 0 :: (volatile load (<16 x s8>))
+    ; P5600-NEXT: ST_B [[LD_B]], [[ADDu]], 0 :: (volatile store (<16 x s8>))
+    ; P5600-NEXT: RetRA
+    %0:gprb(p0) = COPY $r4
+    %1:gprb(s32) = G_CONSTANT i32 512
+    %2:gprb(p0) = G_PTR_ADD %0, %1(s32)
+    %3:fprb(<16 x s8>) = G_LOAD %2(p0) :: (volatile load (<16 x s8>))
+    G_STORE %3(<16 x s8>), %2(p0) :: (volatile store (<16 x s8>))
+    RetRA
+
+...
+---
+name:            w_2044
+legalized:       true
+regBankSelected: true
+body:             |
+  bb.1.entry:
+    liveins: $r4
+
+    ; P5600-LABEL: name: w_2044
+    ; P5600: liveins: $r4
+    ; P5600-NEXT: {{  $}}
+    ; P5600-NEXT: [[COPY:%[0-9]+]]:gpr32 = COPY $r4
+    ; P5600-NEXT: [[LD_W:%[0-9]+]]:msa128w = LD_W [[COPY]], 2044 :: (volatile load (<4 x s32>))
+    ; P5600-NEXT: ST_W [[LD_W]], [[COPY]], 2044 :: (volatile store (<4 x s32>))
+    ; P5600-NEXT: RetRA
+    %0:gprb(p0) = COPY $r4
+    %1:gprb(s32) = G_CONSTANT i32 2044
+    %2:gprb(p0) = G_PTR_ADD %0, %1(s32)
+    %3:fprb(<4 x s32>) = G_LOAD %2(p0) :: (volatile load (<4 x s32>))
+    G_STORE %3(<4 x s32>), %2(p0) :: (volatile store (<4 x s32>))
+    RetRA
+
+...
+---
+name:            w_neg_2048
+legalized:       true
+regBankSelected: true
+body:             |
+  bb.1.entry:
+    liveins: $r4
+
+    ; P5600-LABEL: name: w_neg_2048
+    ; P5600: liveins: $r4
+    ; P5600-NEXT: {{  $}}
+    ; P5600-NEXT: [[COPY:%[0-9]+]]:gpr32 = COPY $r4
+    ; P5600-NEXT: [[LD_W:%[0-9]+]]:msa128w = LD_W [[COPY]], -2048 :: (volatile load (<4 x s32>))
+    ; P5600-NEXT: ST_W [[LD_W]], [[COPY]], -2048 :: (volatile store (<4 x s32>))
+    ; P5600-NEXT: RetRA
+    %0:gprb(p0) = COPY $r4
+    %1:gprb(s32) = G_CONSTANT i32 -2048
+    %2:gprb(p0) = G_PTR_ADD %0, %1(s32)
+    %3:fprb(<4 x s32>) = G_LOAD %2(p0) :: (volatile load (<4 x s32>))
+    G_STORE %3(<4 x s32>), %2(p0) :: (volatile store (<4 x s32>))
+    RetRA
+
+...
+---
+name:            w_neg_2052
+legalized:       true
+regBankSelected: true
+body:             |
+  bb.1.entry:
+    liveins: $r4
+
+    ; P5600-LABEL: name: w_neg_2052
+    ; P5600: liveins: $r4
+    ; P5600-NEXT: {{  $}}
+    ; P5600-NEXT: [[COPY:%[0-9]+]]:gpr32 = COPY $r4
+    ; P5600-NEXT: [[ADDiu:%[0-9]+]]:gpr32 = ADDiu $r0, 63484
+    ; P5600-NEXT: [[ADDu:%[0-9]+]]:gpr32 = ADDu [[COPY]], [[ADDiu]]
+    ; P5600-NEXT: [[LD_W:%[0-9]+]]:msa128w = LD_W [[ADDu]], 0 :: (volatile load (<4 x s32>))
+    ; P5600-NEXT: ST_W [[LD_W]], [[ADDu]], 0 :: (volatile store (<4 x s32>))
+    ; P5600-NEXT: RetRA
+    %0:gprb(p0) = COPY $r4
+    %1:gprb(s32) = G_CONSTANT i32 -2052
+    %2:gprb(p0) = G_PTR_ADD %0, %1(s32)
+    %3:fprb(<4 x s32>) = G_LOAD %2(p0) :: (volatile load (<4 x s32>))
+    G_STORE %3(<4 x s32>), %2(p0) :: (volatile store (<4 x s32>))
+    RetRA
+
+...
+---
+name:            w_6
+legalized:       true
+regBankSelected: true
+body:             |
+  bb.1.entry:
+    liveins: $r4
+
+    ; P5600-LABEL: name: w_6
+    ; P5600: liveins: $r4
+    ; P5600-NEXT: {{  $}}
+    ; P5600-NEXT: [[COPY:%[0-9]+]]:gpr32 = COPY $r4
+    ; P5600-NEXT: [[ORi:%[0-9]+]]:gpr32 = ORi $r0, 6
+    ; P5600-NEXT: [[ADDu:%[0-9]+]]:gpr32 = ADDu [[COPY]], [[ORi]]
+    ; P5600-NEXT: [[LD_W:%[0-9]+]]:msa128w = LD_W [[ADDu]], 0 :: (volatile load (<4 x s32>))
+    ; P5600-NEXT: ST_W [[LD_W]], [[ADDu]], 0 :: (volatile store (<4 x s32>))
+    ; P5600-NEXT: RetRA
+    %0:gprb(p0) = COPY $r4
+    %1:gprb(s32) = G_CONSTANT i32 6
+    %2:gprb(p0) = G_PTR_ADD %0, %1(s32)
+    %3:fprb(<4 x s32>) = G_LOAD %2(p0) :: (volatile load (<4 x s32>))
+    G_STORE %3(<4 x s32>), %2(p0) :: (volatile store (<4 x s32>))
+    RetRA
+
+...
+---
+name:            h_1022
+legalized:       true
+regBankSelected: true
+body:             |
+  bb.1.entry:
+    liveins: $r4
+
+    ; P5600-LABEL: name: h_1022
+    ; P5600: liveins: $r4
+    ; P5600-NEXT: {{  $}}
+    ; P5600-NEXT: [[COPY:%[0-9]+]]:gpr32 = COPY $r4
+    ; P5600-NEXT: [[LD_H:%[0-9]+]]:msa128h = LD_H [[COPY]], 1022 :: (volatile load (<8 x s16>))
+    ; P5600-NEXT: ST_H [[LD_H]], [[COPY]], 1022 :: (volatile store (<8 x s16>))
+    ; P5600-NEXT: RetRA
+    %0:gprb(p0) = COPY $r4
+    %1:gprb(s32) = G_CONSTANT i32 1022
+    %2:gprb(p0) = G_PTR_ADD %0, %1(s32)
+    %3:fprb(<8 x s16>) = G_LOAD %2(p0) :: (volatile load (<8 x s16>))
+    G_STORE %3(<8 x s16>), %2(p0) :: (volatile store (<8 x s16>))
+    RetRA
+
+...
+---
+name:            h_1024
+legalized:       true
+regBankSelected: true
+body:             |
+  bb.1.entry:
+    liveins: $r4
+
+    ; P5600-LABEL: name: h_1024
+    ; P5600: liveins: $r4
+    ; P5600-NEXT: {{  $}}
+    ; P5600-NEXT: [[COPY:%[0-9]+]]:gpr32 = COPY $r4
+    ; P5600-NEXT: [[ORi:%[0-9]+]]:gpr32 = ORi $r0, 1024
+    ; P5600-NEXT: [[ADDu:%[0-9]+]]:gpr32 = ADDu [[COPY]], [[ORi]]
+    ; P5600-NEXT: [[LD_H:%[0-9]+]]:msa128h = LD_H [[ADDu]], 0 :: (volatile load (<8 x s16>))
+    ; P5600-NEXT: ST_H [[LD_H]], [[ADDu]], 0 :: (volatile store (<8 x s16>))
+    ; P5600-NEXT: RetRA
+    %0:gprb(p0) = COPY $r4
+    %1:gprb(s32) = G_CONSTANT i32 1024
+    %2:gprb(p0) = G_PTR_ADD %0, %1(s32)
+    %3:fprb(<8 x s16>) = G_LOAD %2(p0) :: (volatile load (<8 x s16>))
+    G_STORE %3(<8 x s16>), %2(p0) :: (volatile store (<8 x s16>))
+    RetRA
+
+...
+---
+name:            d_4088
+legalized:       true
+regBankSelected: true
+body:             |
+  bb.1.entry:
+    liveins: $r4
+
+    ; P5600-LABEL: name: d_4088
+    ; P5600: liveins: $r4
+    ; P5600-NEXT: {{  $}}
+    ; P5600-NEXT: [[COPY:%[0-9]+]]:gpr32 = COPY $r4
+    ; P5600-NEXT: [[LD_D:%[0-9]+]]:msa128d = LD_D [[COPY]], 4088 :: (volatile load (<2 x s64>))
+    ; P5600-NEXT: ST_D [[LD_D]], [[COPY]], 4088 :: (volatile store (<2 x s64>))
+    ; P5600-NEXT: RetRA
+    %0:gprb(p0) = COPY $r4
+    %1:gprb(s32) = G_CONSTANT i32 4088
+    %2:gprb(p0) = G_PTR_ADD %0, %1(s32)
+    %3:fprb(<2 x s64>) = G_LOAD %2(p0) :: (volatile load (<2 x s64>))
+    G_STORE %3(<2 x s64>), %2(p0) :: (volatile store (<2 x s64>))
+    RetRA
+
+...
+---
+name:            d_4096
+legalized:       true
+regBankSelected: true
+body:             |
+  bb.1.entry:
+    liveins: $r4
+
+    ; P5600-LABEL: name: d_4096
+    ; P5600: liveins: $r4
+    ; P5600-NEXT: {{  $}}
+    ; P5600-NEXT: [[COPY:%[0-9]+]]:gpr32 = COPY $r4
+    ; P5600-NEXT: [[ORi:%[0-9]+]]:gpr32 = ORi $r0, 4096
+    ; P5600-NEXT: [[ADDu:%[0-9]+]]:gpr32 = ADDu [[COPY]], [[ORi]]
+    ; P5600-NEXT: [[LD_D:%[0-9]+]]:msa128d = LD_D [[ADDu]], 0 :: (volatile load (<2 x s64>))
+    ; P5600-NEXT: ST_D [[LD_D]], [[ADDu]], 0 :: (volatile store (<2 x s64>))
+    ; P5600-NEXT: RetRA
+    %0:gprb(p0) = COPY $r4
+    %1:gprb(s32) = G_CONSTANT i32 4096
+    %2:gprb(p0) = G_PTR_ADD %0, %1(s32)
+    %3:fprb(<2 x s64>) = G_LOAD %2(p0) :: (volatile load (<2 x s64>))
+    G_STORE %3(<2 x s64>), %2(p0) :: (volatile store (<2 x s64>))
     RetRA
 
 ...

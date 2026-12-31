@@ -109,10 +109,11 @@ for.end:
 ; is directly used, without shl/ashr on the way.
 
 ; VF8-LABEL: @doit2
+; VF8: [[STEP:%.+]] = freeze i64 %step
 ; VF8: vector.body:
 ; VF8-NEXT:  [[INDEX:%.+]] = phi i64 [ 0, %vector.ph ]
-; VF8-NEXT:  [[OFFSET_IDX:%.+]] = mul i64 [[INDEX]], %step
-; VF8-NEXT:  [[MUL1:%.+]] = mul i64 1, %step
+; VF8-NEXT:  [[OFFSET_IDX:%.+]] = mul i64 [[INDEX]], [[STEP]]
+; VF8-NEXT:  [[MUL1:%.+]] = mul i64 1, [[STEP]]
 ; VF8-NEXT:  [[ADD1:%.+]] = add i64 [[OFFSET_IDX]], [[MUL1]]
 ; VF8:       getelementptr inbounds i32, ptr %in, i64 [[OFFSET_IDX]]
 ; VF8:       getelementptr inbounds i32, ptr %in, i64 [[ADD1]]

@@ -6,8 +6,5 @@ lldbinline.MakeInlineTest(
     globals(),
     [
         decorators.requireExpressionEvaluation,
-        decorators.expectedFailureAll(
-            debug_info=["pdb"], bugnumber="llvm.org/pr149498"
-        ),
     ],
 )

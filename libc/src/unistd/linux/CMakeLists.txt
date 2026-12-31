@@ -876,6 +876,20 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  setdomainname
+  SRCS
+    setdomainname.cpp
+  HDRS
+    ../setdomainname.h
+  DEPENDS
+    libc.hdr.types.size_t
+    libc.src.__support.OSUtil.linux.syscall_wrappers.setdomainname
+    libc.src.__support.error_or
+    libc.src.__support.libc_errno
+    libc.src.errno.errno
+)
+
+add_entrypoint_object(
   setegid
   SRCS
     setegid.cpp

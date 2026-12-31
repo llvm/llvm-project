@@ -1,9 +1,14 @@
-//===-- Collection of utils for asin/acos -----------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Shared lookup tables and polynomial helpers for asin and acos variants.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_ASIN_UTILS_H
@@ -15,7 +20,9 @@
 #include "src/__support/FPUtil/nearest_integer.h"
 #include "src/__support/FPUtil/polyeval.h"
 #include "src/__support/integer_literals.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
+#include "src/__support/macros/optimization.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
@@ -39,12 +46,6 @@ LIBC_INLINE LIBC_CONSTEXPR float asin_eval_float(float xsq) {
 
 using DoubleDouble = fputil::DoubleDouble;
 using DFloat128 = fputil::DyadicFloat<128>;
-
-LIBC_INLINE_VAR constexpr DoubleDouble PI = {0x1.1a62633145c07p-53,
-                                             0x1.921fb54442d18p1};
-
-LIBC_INLINE_VAR constexpr DoubleDouble PI_OVER_TWO = {0x1.1a62633145c07p-54,
-                                                      0x1.921fb54442d18p0};
 
 // > Q = fpminimax(asin(x)/x, [|0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24|],
 //                 [|1, D...|], [0, 0.5]);
@@ -74,6 +75,21 @@ LIBC_INLINE double asin_eval(double xsq) {
   double d1 = fputil::multiply_add(x4, c3, c2);
   double d2 = fputil::multiply_add(x4, c5, c4);
   return fputil::polyeval(x8, d0, d1, d2);
+}
+
+// Evaluate P(u) = E(u^2) + u * O(u^2) using a non-unrolled even-odd split
+// Horner loop over ASINF_COEFFS for small-table double-precision asin/acos
+// (depth 6, 5 iterations, 96-byte table).
+LIBC_MATH_SMALL_TABLES_INLINE double asin_eval_horner(double u) {
+  double u2 = u * u;
+  double pe = ASINF_COEFFS[10];
+  double po = ASINF_COEFFS[11];
+  LIBC_LOOP_NOUNROLL
+  for (int i = 8; i >= 0; i -= 2) {
+    pe = fputil::multiply_add(u2, pe, ASINF_COEFFS[i]);
+    po = fputil::multiply_add(u2, po, ASINF_COEFFS[i + 1]);
+  }
+  return fputil::multiply_add(u, po, pe);
 }
 
 // the coefficients for the polynomial approximation of asin(x)/(pi*x) in the
@@ -596,12 +612,6 @@ LIBC_INLINE_VAR constexpr DFloat128 ASIN_COEFFS_F128[17][16] = {
         {Sign::POS, -129, 0x9d19c289'fc0e8aa4'f351418b'b760ce90_u128},
     },
 };
-
-LIBC_INLINE_VAR constexpr DFloat128 PI_OVER_TWO_F128 = {
-    Sign::POS, -127, 0xc90fdaa2'2168c234'c4c6628b'80dc1cd1_u128};
-
-LIBC_INLINE_VAR constexpr DFloat128 PI_F128 = {
-    Sign::POS, -126, 0xc90fdaa2'2168c234'c4c6628b'80dc1cd1_u128};
 
 LIBC_INLINE constexpr DFloat128 asin_eval(const DFloat128 &u, unsigned idx) {
   return fputil::polyeval(u, ASIN_COEFFS_F128[idx][0], ASIN_COEFFS_F128[idx][1],

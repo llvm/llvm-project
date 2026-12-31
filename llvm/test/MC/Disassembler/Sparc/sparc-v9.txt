@@ -213,6 +213,13 @@
 # CHECK: rdpr %fq, %i5
 0xbb 0x53 0xc0 0x00
 
+## As in GNU objdump, wrpr with %g0 prints the short forms.
+# CHECK: wrpr %g1, %pstate
+0x8d 0x90 0x40 0x00
+
+# CHECK: wrpr 666, %pstate
+0x8d 0x90 0x22 0x9a
+
 ## The immediates of movr and movcc are signed.
 # CHECK: movrz %o0, -512, %o1
 0x93 0x7a 0x26 0x00

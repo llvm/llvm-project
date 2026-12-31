@@ -149,7 +149,7 @@ public:
   std::optional<Value *> simplifyDemandedVectorEltsIntrinsic(
       InstCombiner &IC, IntrinsicInst &II, APInt DemandedElts, APInt &UndefElts,
       APInt &UndefElts2, APInt &UndefElts3,
-      std::function<void(Instruction *, unsigned, APInt, APInt &)>
+      std::function<void(Instruction *, unsigned, APInt, APInt &, bool)>
           SimplifyAndSetOp) const override;
 
   TypeSize
@@ -562,7 +562,8 @@ public:
     return ST->enableSelectOptimize();
   }
 
-  bool shouldTreatInstructionLikeSelect(const Instruction *I) const override;
+  bool shouldTreatInstructionLikeSelect(const Instruction *I,
+                                        bool IsLeader) const override;
 
   unsigned getStoreMinimumVF(unsigned VF, Type *ScalarMemTy, Type *ScalarValTy,
                              Align Alignment,

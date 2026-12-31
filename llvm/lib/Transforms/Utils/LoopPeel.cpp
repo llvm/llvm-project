@@ -1412,12 +1412,10 @@ void llvm::peelLoop(Loop *L, unsigned PeelCount, bool PeelLast, LoopInfo *LI,
   // while examining it in isolation without considering the probability of
   // actually reaching it, we store the new trip count as separate metadata.
   if (auto EstimatedTripCount = getLoopEstimatedTripCount(L)) {
-    unsigned EstimatedTripCountNew = *EstimatedTripCount;
-    if (EstimatedTripCountNew < TotalPeeled)
-      EstimatedTripCountNew = 0;
-    else
-      EstimatedTripCountNew -= TotalPeeled;
-    setLoopEstimatedTripCount(L, EstimatedTripCountNew);
+    // The estimate already accounts for the AlreadyPeeled iterations.
+    // Subtract only the iterations peeled by this call.
+    setLoopEstimatedTripCount(L, *EstimatedTripCount -
+                                     std::min(*EstimatedTripCount, PeelCount));
   }
 
   if (Loop *ParentLoop = L->getParentLoop())
