@@ -727,6 +727,20 @@ static bool hasPHIs(const MachineFunction &MF) {
          });
 }
 
+/// Return true if \p Br, a terminator after an INLINEASM_BR, is a branch to
+/// the asm's default destination: one that always goes to its only block
+/// operand.
+static bool isInlineAsmBrDefaultBranch(const MachineInstr &Br) {
+  // isUnconditionalBranch() also requires !isIndirectBranch(), which a direct
+  // branch can fail: MSP430BranchSelect relaxes an out-of-range JMP to Bi
+  // ("br #imm"), a direct absolute branch that MSP430InstrInfo.td marks
+  // isIndirectBranch. A branch through a register has no block operand, so
+  // requiring exactly one still rules out a real indirect branch.
+  return Br.isBranch() && Br.isBarrier() &&
+         count_if(Br.operands(),
+                  [](const MachineOperand &MO) { return MO.isMBB(); }) == 1;
+}
+
 /// Find where \p MBB, which ends in the INLINEASM_BR \p AsmBr, goes after the
 /// asm, as analyzeBranch() would: set \p TBB to the target of the branch after
 /// the asm, or leave it null if the asm falls through. Return false if the
@@ -741,12 +755,12 @@ bool MachineVerifier::analyzeInlineAsmBrBlock(const MachineBasicBlock *MBB,
     return false;
   }
 
-  // verifyInlineAsm() reports anything but an unconditional branch after the
-  // asm.
+  // verifyInlineAsm() reports anything after the asm but a branch to its
+  // default destination.
   MachineBasicBlock::const_iterator Br =
       next_nodbg(MachineBasicBlock::const_iterator(AsmBr), MBB->end());
   if (Br != MBB->end()) {
-    if (!Br->isUnconditionalBranch())
+    if (!isInlineAsmBrDefaultBranch(*Br))
       return false;
     TBB = MBB->getInlineAsmBrBranchDest();
     return TBB != nullptr;
@@ -1069,8 +1083,8 @@ void MachineVerifier::verifyInlineAsm(const MachineInstr *MI) {
     // analyzeBranch() can't describe the asm's block, so updateTerminator()
     // and SplitCriticalEdge() handle it themselves, which they can do only if
     // the asm falls through to its default destination or is followed by a
-    // single unconditional branch to it. A non-terminator after the asm is
-    // reported as one after the first terminator.
+    // single branch to it. A non-terminator after the asm is reported as one
+    // after the first terminator.
     if (!MI->isBundledWithPred()) {
       SmallVector<const MachineInstr *, 2> TermsAfter;
       for (const MachineInstr &Term : make_range(
@@ -1079,8 +1093,10 @@ void MachineVerifier::verifyInlineAsm(const MachineInstr *MI) {
           TermsAfter.push_back(&Term);
 
       if (TermsAfter.size() > 1 ||
-          (TermsAfter.size() == 1 && !TermsAfter[0]->isUnconditionalBranch()))
-        report("INLINEASM_BR may be followed only by an unconditional branch",
+          (TermsAfter.size() == 1 &&
+           !isInlineAsmBrDefaultBranch(*TermsAfter[0])))
+        report("INLINEASM_BR may be followed only by a branch to its default "
+               "destination",
                MI);
     }
   }
