@@ -1,8 +1,7 @@
-; RUN: llc -verify-machineinstrs < %s -mtriple=ppc32-- | grep rotrw: | count 1
-; RUN: llc -verify-machineinstrs < %s -mtriple=ppc32-- | grep rotlw: | count 1
-; RUN: llc -verify-machineinstrs < %s -mtriple=ppc32-- | grep rotlwi: | count 1
-; RUN: llc -verify-machineinstrs < %s -mtriple=ppc32-- | grep rotrwi: | count 1
+; RUN: llc -verify-machineinstrs < %s -mtriple=ppc32-- | FileCheck %s
 
+; CHECK-LABEL: rotlw:
+; CHECK: rotlw{{ }}
 define i32 @rotlw(i32 %x, i32 %sh) {
 entry:
 	%tmp.7 = sub i32 32, %sh		; <i32> [#uses=1]
@@ -12,6 +11,8 @@ entry:
 	ret i32 %tmp.12
 }
 
+; CHECK-LABEL: rotrw:
+; CHECK: rotlw{{ }}
 define i32 @rotrw(i32 %x, i32 %sh) {
 entry:
 	%tmp.3 = trunc i32 %sh to i8		; <i8> [#uses=1]
@@ -22,6 +23,8 @@ entry:
 	ret i32 %tmp.12
 }
 
+; CHECK-LABEL: rotlwi:
+; CHECK: rotlwi{{ }}
 define i32 @rotlwi(i32 %x) {
 entry:
 	%tmp.7 = lshr i32 %x, 27		; <i32> [#uses=2]
@@ -30,6 +33,8 @@ entry:
 	ret i32 %tmp.9
 }
 
+; CHECK-LABEL: rotrwi:
+; CHECK: rotlwi{{ }}
 define i32 @rotrwi(i32 %x) {
 entry:
 	%tmp.3 = lshr i32 %x, 5		; <i32> [#uses=2]

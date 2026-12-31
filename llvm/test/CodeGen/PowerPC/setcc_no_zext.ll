@@ -1,9 +1,11 @@
-; RUN: llc -verify-machineinstrs < %s -mtriple=ppc32-- | not grep rlwinm
+; RUN: llc -verify-machineinstrs < %s -mtriple=ppc32-- | FileCheck %s
 
 ; FIXME: This optimization has temporarily regressed with crbits enabled by
 ; default at the default CodeOpt level.
 ; XFAIL: *
 
+; CHECK-LABEL: setcc_one_or_zero:
+; CHECK-NOT: rlwinm
 define i32 @setcc_one_or_zero(ptr %a) {
 entry:
         %tmp.1 = icmp ne ptr %a, null          ; <i1> [#uses=1]

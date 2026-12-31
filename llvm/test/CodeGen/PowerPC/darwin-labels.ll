@@ -1,4 +1,6 @@
-; RUN: llc -verify-machineinstrs < %s | grep 'foo bar":'
+; RUN: llc -verify-machineinstrs < %s | FileCheck %s
+
+; CHECK: foo bar":
 
 target datalayout = "E-p:32:32"
 target triple = "powerpc-unknown-linux-gnu.2.0"

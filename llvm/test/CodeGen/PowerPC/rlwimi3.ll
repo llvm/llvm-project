@@ -1,7 +1,8 @@
 ; REQUIRES: asserts
-; RUN: llc -verify-machineinstrs < %s -mtriple=ppc32-- -stats 2>&1 | \
-; RUN:   grep "Number of machine instrs printed" | grep 12
+; RUN: llc -verify-machineinstrs < %s -mtriple=ppc32-- -stats 2>&1 | FileCheck %s
 
+; CHECK-LABEL: Trans16Bit:
+; CHECK: 12{{.*}}Number of machine instrs printed
 define i16 @Trans16Bit(i32 %srcA, i32 %srcB, i32 %alpha) {
 	%tmp1 = shl i32 %srcA, 15		; <i32> [#uses=1]
 	%tmp2 = and i32 %tmp1, 32505856		; <i32> [#uses=1]
