@@ -34,6 +34,9 @@ namespace detail {
 /// SPIR-V with 64-bit pointers.
 static constexpr std::string_view DeviceBinaryArchSPIRV64 = "spirv64";
 
+/// PISA assembly, finalized by the Level Zero driver.
+static constexpr std::string_view DeviceBinaryArchPISA = "pisa";
+
 } // namespace detail
 _LIBSYCL_END_NAMESPACE_SYCL
 

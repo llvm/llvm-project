@@ -20,6 +20,7 @@
 #include <detail/suppress_extra_warnings.hpp>
 
 _LIBSYCL_SUPPRESS_EXTRA_WARNINGS_BEGIN
+#include <llvm/ADT/SmallString.h>
 #include <llvm/Object/OffloadBinary.h>
 _LIBSYCL_SUPPRESS_EXTRA_WARNINGS_END
 
@@ -83,8 +84,7 @@ private:
 /// This class manages data parsing of device images.
 class DeviceImageManager {
 public:
-  explicit DeviceImageManager(std::unique_ptr<llvm::object::OffloadBinary> Bin)
-      : MBin(std::move(Bin)), MTargetArch(MBin->getTriple().split('-').first) {}
+  explicit DeviceImageManager(std::unique_ptr<llvm::object::OffloadBinary> Bin);
   // Explicitly delete copy constructor/operator= to avoid unintentional copies.
   DeviceImageManager(const DeviceImageManager &) = delete;
   DeviceImageManager &operator=(const DeviceImageManager &) = delete;
@@ -100,12 +100,25 @@ public:
   /// \return the architecture component of this image's target triple.
   std::string_view getTargetArch() const { return MTargetArch; }
 
+  /// \return the bytes to hand to liboffload to create a program. This is the
+  /// raw image for SPIR-V, whose format liboffload detects by its magic. A
+  /// PISA image is plain text, so it is passed wrapped in a single-entry
+  /// OffloadBinary that tells liboffload the image kind.
+  llvm::StringRef getProgramBinary() const {
+    return MWrappedImage.empty() ? MBin->getImage()
+                                 : llvm::StringRef(MWrappedImage);
+  }
+
 private:
   std::unique_ptr<llvm::object::OffloadBinary> MBin;
 
   // Points into the image's triple string, so it stays valid exactly as long as
   // the fat binary this image was parsed from is registered.
   std::string_view MTargetArch;
+
+  // Standalone OffloadBinary holding only this image; empty if the raw image
+  // is passed to liboffload.
+  llvm::SmallString<0> MWrappedImage;
 };
 
 } // namespace detail
