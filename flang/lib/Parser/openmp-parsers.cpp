@@ -1279,7 +1279,8 @@ TYPE_PARSER(sourced(construct<OmpWhenClause::Modifier>( //
 TYPE_PARSER(construct<OmpAppendArgsClause::OmpAppendOp>(
     "INTEROP" >> parenthesized(nonemptyList(Parser<OmpInteropType>{}))))
 
-TYPE_PARSER(construct<OmpApplyClause::Modifier>(Parser<OmpLoopModifier>{}))
+TYPE_PARSER(
+    sourced(construct<OmpApplyClause::Modifier>(Parser<OmpLoopModifier>{})))
 
 TYPE_PARSER(sourced(construct<OmpLoopModifier>(
     "FUSED" >> pure(llvm::omp::LoopModifier::OMPLM_fused) ||
