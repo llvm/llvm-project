@@ -1005,8 +1005,13 @@ protected:
   ErrorOr<SampleContextFrames> readContextFromTable(size_t *RetIdx = nullptr);
 
   /// Read a context indirectly via the CSNameTable if the profile has context,
-  /// otherwise same as readStringFromTable, also return its hash value.
-  ErrorOr<std::pair<SampleContext, uint64_t>> readSampleContextFromTable();
+  /// otherwise same as readStringFromTable. If \p RetIdx is non-null, store its
+  /// table index in *RetIdx.
+  ErrorOr<SampleContext> readSampleContextFromTable(size_t *RetIdx = nullptr);
+
+  /// Same as readSampleContextFromTable, also returning its MD5 hash value.
+  ErrorOr<std::pair<SampleContext, uint64_t>>
+  readSampleContextAndHashFromTable();
 
   /// Read all virtual functions' vtable access counts for \p FProfile.
   std::error_code readCallsiteVTableProf(FunctionSamples &FProfile);
