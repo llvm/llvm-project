@@ -5,9 +5,6 @@
 // All runtimes contain the same object, so it is enough to check one of them.
 // REQUIRES: internal_symbolizer, asan
 
-// Older versions do not have __isoc23_* functions.
-// REQUIRES: glibc-2.38
-
 // RUN: rm -rf %t && split-file %s %t
 // RUN: %clang -print-runtime-dir | tr -d '\n' > %t/dir
 // RUN: llvm-nm -f posix -g %{readfile:%t/dir}/libclang_rt.asan.a > %t/nm
@@ -28,7 +25,6 @@ _ZN11__sanitizer14internal_lstatEPKcPv U
 _ZN11__sanitizer15internal_strlenEPKc U
 _ZN11__sanitizer16internal_iserrorEmPi U
 _ZN11__sanitizer17internal_snprintfEPcmPKcz U
-__ctype_b_loc U
 __errno_location U
 __interceptor_pread w
 __interceptor_pthread_cond_broadcast w
@@ -42,9 +38,6 @@ __interceptor_pthread_mutexattr_init w
 __interceptor_pthread_mutexattr_settype w
 __interceptor_read w
 __interceptor_realpath w
-__isoc23_strtol U
-__isoc23_strtoll U
-__isoc23_strtoull U
 __sanitizer_internal_memcpy U
 __sanitizer_internal_memmove U
 __sanitizer_internal_memset U
@@ -67,20 +60,15 @@ fwrite U
 getauxval U
 getcwd U
 getenv U
-isalnum U
 isalpha U
 isatty U
-isxdigit U
 lseek U
 madvise U
 malloc U
 memchr U
 memcmp U
-modf U
 munmap U
 posix_madvise U
-printf U
-putchar U
 qsort U
 readlink U
 realloc U
@@ -88,14 +76,9 @@ sigfillset U
 sigprocmask U
 snprintf U
 stderr U
-strcmp U
 strerror_r U
-strncmp U
-strtod U
 strtof U
 syscall U
-tolower U
-toupper U
 unlink U
 vfprintf U
 write U
