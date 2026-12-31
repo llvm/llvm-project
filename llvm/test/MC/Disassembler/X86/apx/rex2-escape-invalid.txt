@@ -1,0 +1,17 @@
+# RUN: not llvm-mc --disassemble %s -triple=x86_64 2>&1 | FileCheck %s
+
+## syscall
+# CHECK: :[[#@LINE+1]]:2: warning: invalid instruction encoding
+[0xd5,0x00,0x0f,0x05]
+
+## cpuid
+# CHECK: :[[#@LINE+1]]:2: warning: invalid instruction encoding
+[0xd5,0x00,0x0f,0xa2]
+
+## emms, REX2.W=1
+# CHECK: :[[#@LINE+1]]:2: warning: invalid instruction encoding
+[0xd5,0x08,0x0f,0x77]
+
+## Three-byte escape
+# CHECK: :[[#@LINE+1]]:2: warning: invalid instruction encoding
+[0xd5,0x00,0x0f,0x38,0xf0,0x00]
