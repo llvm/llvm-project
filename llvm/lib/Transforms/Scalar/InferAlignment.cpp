@@ -31,8 +31,9 @@
 using namespace llvm;
 using namespace llvm::PatternMatch;
 
-static bool tryToImproveAlign(
-    Instruction *I, function_ref<Align(Value *PtrOp, Align OldAlign)> Fn) {
+static bool
+tryToImproveAlign(Instruction *I,
+                  function_ref<Align(Value *PtrOp, Align OldAlign)> Fn) {
 
   if (auto *PtrOp = getLoadStorePointerOperand(I)) {
     Align OldAlign = getLoadStoreAlignment(I);
