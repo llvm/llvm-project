@@ -59,43 +59,74 @@ static void getKernelVersion(uint32_t *Val) {
   }
 }
 
-/// Check whether the kernel supports THP via corresponding sysfs entry.
-/// thp works only starting from 5.10
-static bool hasPagecacheTHPSupport() {
-  char Buf[64];
-
-  int FD = __open("/sys/kernel/mm/transparent_hugepage/enabled",
-                  0 /* O_RDONLY */, 0);
-  if (FD < 0)
-    return false;
-
-  memset(Buf, 0, sizeof(Buf));
-  const size_t Res = __read(FD, Buf, sizeof(Buf));
-  if (Res < 0)
-    return false;
-
-  if (!strStr(Buf, "[always]") && !strStr(Buf, "[madvise]")) {
-    DEBUG(report("[hugify] THP support is not enabled.\n");)
-    return false;
-  }
-
+/// Check whether the kernel version supports pagecache THP (5.10+).
+static bool hasPagecacheTHPKernelVersion() {
   struct KernelVersionTy {
     uint32_t major;
     uint32_t minor;
     uint32_t release;
   };
 
-  KernelVersionTy KernelVersion;
+  KernelVersionTy KernelVersion = {0, 0, 0};
 
   getKernelVersion((uint32_t *)&KernelVersion);
-  if (KernelVersion.major >= 6 ||
-      (KernelVersion.major == 5 && KernelVersion.minor >= 10))
-    return true;
-
-  return false;
+  return KernelVersion.major >= 6 ||
+         (KernelVersion.major == 5 && KernelVersion.minor >= 10);
 }
 
-static void hugifyForOldKernel(uint8_t *From, uint8_t *To) {
+static bool parseVmaHeader(const char *Line, uintptr_t &Start, uintptr_t &End) {
+  const char *Dash = Line;
+  while (*Dash != '\0' && *Dash != '-')
+    ++Dash;
+  if (*Dash != '-')
+    return false;
+  Start = hexToLong(Line, '-');
+  if (Start == 0)
+    return false;
+  End = hexToLong(Dash + 1, ' ');
+  return End > Start;
+}
+
+/// Check whether the VMA containing \p Addr is reported as THPeligible in
+/// /proc/self/smaps. Returns true if eligible or if eligibility cannot be
+/// determined (e.g., /proc is unavailable).
+static bool isVmaTHPEligible(uintptr_t Addr) {
+  int FD = __open("/proc/self/smaps", O_RDONLY, 0);
+  if (FD < 0) {
+    DEBUG(report("[hugify] cannot open /proc/self/smaps.\n");)
+    return true;
+  }
+
+  SmapsReader Reader(FD);
+  char Line[128];
+  bool InTargetVma = false;
+
+  while (Reader.readLine(Line, sizeof(Line))) {
+    uintptr_t Start = 0, End = 0;
+    if (parseVmaHeader(Line, Start, End)) {
+      if (InTargetVma || Start > Addr)
+        break;
+      InTargetVma = (Start <= Addr && Addr < End);
+      continue;
+    }
+
+    if (InTargetVma && strnCmp(Line, "THPeligible:", 12) == 0) {
+      const char *Ptr = Line + 12;
+      while (*Ptr == ' ' || *Ptr == '\t')
+        ++Ptr;
+      if (*Ptr != '\0')
+        return *Ptr == '1';
+      break;
+    }
+  }
+
+  return true;
+}
+
+/// Move hot code into an anonymous mapping backed by THP. Used on kernels
+/// without pagecache THP support (e.g., < 5.10 or lacking
+/// CONFIG_READ_ONLY_THP_FOR_FS).
+static void hugifyWithAnonPages(uint8_t *From, uint8_t *To) {
   const size_t Size = To - From;
 
   uint8_t *Mem = reinterpret_cast<uint8_t *>(
@@ -126,7 +157,7 @@ static void hugifyForOldKernel(uint8_t *From, uint8_t *To) {
   }
 
   // Mark the hot code page to be huge page.
-  if (__madvise(From, Size, 14 /* MADV_HUGEPAGE */) == -1) {
+  if (__madvise(From, Size, 14 /* MADV_HUGEPAGE */) < 0) {
     char Msg[] = "[hugify] setting MADV_HUGEPAGE is failed\n";
     reportError(Msg, sizeof(Msg));
   }
@@ -154,17 +185,33 @@ extern "C" void __bolt_hugify_self_impl() {
   DEBUG(reportNumber("[hugify] aligned huge page from: ", (uint64_t)From, 16);)
   DEBUG(reportNumber("[hugify] aligned huge page to: ", (uint64_t)To, 16);)
 
-  if (!hasPagecacheTHPSupport()) {
+  if (!hasPagecacheTHPKernelVersion()) {
     DEBUG(report(
               "[hugify] workaround with memory alignment for kernel < 5.10\n");)
-    hugifyForOldKernel(From, To);
+    hugifyWithAnonPages(From, To);
     return;
   }
 
-  if (__madvise(From, (To - From), 14 /* MADV_HUGEPAGE */) == -1) {
+  if (__madvise(From, (To - From), 14 /* MADV_HUGEPAGE */) < 0) {
     char Msg[] = "[hugify] failed to allocate large page\n";
     // TODO: allow user to control the failure behavior.
     reportError(Msg, sizeof(Msg));
+  }
+
+  // On kernels < 7.2 without CONFIG_READ_ONLY_THP_FOR_FS (the default on most
+  // distributions), or when the filesystem/VMA does not support file-backed
+  // THP, madvise(MADV_HUGEPAGE) still returns 0 but khugepaged silently skips
+  // collapsing the file-backed .text VMA. Check THPeligible in /proc/self/smaps
+  // and fall back to anonymous THP if the VMA is not eligible.
+  //
+  // Note: THPeligible is also 0 when transparent_hugepage/enabled is [never].
+  // Since we cannot tell whether pagecache THP is supported in that case (and
+  // THP may be enabled later at runtime), we still fall back as a best-effort
+  // attempt to maximize the chance of getting huge pages.
+  if (!isVmaTHPEligible((uintptr_t)HotStart)) {
+    DEBUG(report("[hugify] file-backed VMA is not THP-eligible, falling back "
+                 "to anonymous THP\n");)
+    hugifyWithAnonPages(From, To);
   }
 }
 
