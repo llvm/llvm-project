@@ -78,6 +78,7 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "InstrRefBasedImpl.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/STLExtras.h"
@@ -124,7 +125,6 @@
 #include <utility>
 #include <vector>
 
-#include "InstrRefBasedImpl.h"
 #include "LiveDebugValues.h"
 #include <optional>
 

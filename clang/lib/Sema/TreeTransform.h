@@ -10510,6 +10510,17 @@ TreeTransform<Derived>::TransformOMPAssumeDirective(OMPAssumeDirective *D) {
 }
 
 template <typename Derived>
+StmtResult TreeTransform<Derived>::TransformOMPTaskgraphDirective(
+    OMPTaskgraphDirective *D) {
+  DeclarationNameInfo DirName;
+  getDerived().getSema().OpenMP().StartOpenMPDSABlock(
+      OMPD_taskgraph, DirName, nullptr, D->getBeginLoc());
+  StmtResult Res = getDerived().TransformOMPExecutableDirective(D);
+  getDerived().getSema().OpenMP().EndOpenMPDSABlock(Res.get());
+  return Res;
+}
+
+template <typename Derived>
 StmtResult
 TreeTransform<Derived>::TransformOMPErrorDirective(OMPErrorDirective *D) {
   DeclarationNameInfo DirName;
@@ -16509,6 +16520,11 @@ TreeTransform<Derived>::TransformLambdaExpr(LambdaExpr *E) {
   CXXRecordDecl::LambdaDependencyKind DependencyKind =
       CXXRecordDecl::LDK_Unknown;
   DeclContext *DC = getSema().CurContext;
+  std::optional<EnterExpressionEvaluationContext> SaveExpansionContext;
+  if (auto *CXXExpansion = dyn_cast<CXXExpansionStmtDecl>(DC))
+    SaveExpansionContext.emplace(
+        SemaRef, SemaRef.parentEvaluationContext().Context, CXXExpansion);
+
   // A RequiresExprBodyDecl is not interesting for dependencies.
   // For the following case,
   //

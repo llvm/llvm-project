@@ -156,6 +156,7 @@ static ArchTreeEdge archTree[] = {
     // MIPS32 extensions.
     {EF_MIPS_ARCH_32R2, EF_MIPS_ARCH_32},
     // MIPS II extensions.
+    {EF_MIPS_ARCH_2 | EF_MIPS_MACH_ALLEGREX, EF_MIPS_ARCH_2},
     {EF_MIPS_ARCH_3, EF_MIPS_ARCH_2},
     {EF_MIPS_ARCH_32, EF_MIPS_ARCH_2},
     // MIPS I extensions.
@@ -190,6 +191,8 @@ static StringRef getMachName(uint32_t flags) {
     return "r4010";
   case EF_MIPS_MACH_4100:
     return "r4100";
+  case EF_MIPS_MACH_ALLEGREX:
+    return "allegrex";
   case EF_MIPS_MACH_4650:
     return "r4650";
   case EF_MIPS_MACH_4120:

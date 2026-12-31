@@ -919,8 +919,22 @@ static void* mremap_interceptor(ThreadState* thr, uptr pc, Mremap real_mremap,
   } else {
     if (aligned_old_size > 0 && !fixed_unmap)
       UnmapShadow(thr, (uptr)old_address, aligned_old_size);
-    if (flags & MREMAP_FIXED)
+    if ((flags & MREMAP_FIXED) && aligned_new_size > 0) {
       UnmapShadow(thr, (uptr)res, aligned_new_size);
+      // The destination may be .text with read-only MapRodata shadow, which
+      // MADV_DONTNEED keeps read-only. Remap it with MADV_DONTDUMP, as
+      // InitializeShadowMemory does, so it merges with the surrounding shadow
+      // VMA.
+      uptr shadow_beg = RoundUpTo((uptr)MemToShadow((uptr)res), page_size);
+      uptr shadow_end = RoundDownTo(
+          (uptr)(MemToShadow((uptr)res + aligned_new_size - 1) + kShadowCnt),
+          page_size);
+      if (shadow_beg < shadow_end) {
+        if (!MmapFixedSuperNoReserve(shadow_beg, shadow_end - shadow_beg))
+          Die();
+        DontDumpShadow(shadow_beg, shadow_end - shadow_beg);
+      }
+    }
     MemoryRangeImitateWriteOrResetRange(thr, pc, (uptr)res, aligned_new_size);
   }
   return res;

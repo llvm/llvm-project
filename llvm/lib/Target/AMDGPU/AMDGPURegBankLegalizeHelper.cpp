@@ -1154,17 +1154,20 @@ bool RegBankLegalizeHelper::lowerExtrVecEltToSel(MachineInstr &MI) {
   LLT VecTy = MRI.getType(Src);
   LLT ScalarTy = VecTy.getScalarType();
   unsigned NumElts = VecTy.getNumElements();
-  MachineRegisterInfo::VRegAttrs VgprRB_EltTy = {VgprRB, ScalarTy};
+  const RegisterBank *SrcRB = MRI.getRegBank(Src);
+  bool IsSGPR = SrcRB == SgprRB;
+  MachineRegisterInfo::VRegAttrs SrcRB_EltTy = {SrcRB, ScalarTy};
 
-  auto Unmerge = B.buildUnmerge(VgprRB_EltTy, Src);
+  auto Unmerge = B.buildUnmerge(SrcRB_EltTy, Src);
 
-  if (ScalarTy.getSizeInBits() == 32) {
+  if (IsSGPR || ScalarTy.getSizeInBits() == 32) {
+    MachineRegisterInfo::VRegAttrs CmpTy = IsSGPR ? SgprRB_I32 : VccRB_S1;
     Register PrevSelect = Unmerge.getReg(0);
     for (unsigned I = 1; I < NumElts; ++I) {
       auto IdxConst = B.buildConstant({SgprRB, MRI.getType(Idx)}, I);
-      auto Cmp = B.buildICmp(CmpInst::ICMP_EQ, VccRB_S1, Idx, IdxConst);
+      auto Cmp = B.buildICmp(CmpInst::ICMP_EQ, CmpTy, Idx, IdxConst);
       PrevSelect =
-          B.buildSelect(VgprRB_EltTy, Cmp, Unmerge.getReg(I), PrevSelect)
+          B.buildSelect(SrcRB_EltTy, Cmp, Unmerge.getReg(I), PrevSelect)
               .getReg(0);
     }
     B.buildCopy(Dst, PrevSelect);
@@ -2029,7 +2032,8 @@ LLT RegBankLegalizeHelper::getBTyFromID(RegBankLLTMappingApplyID ID, LLT Ty) {
   case SgprB64_ReadFirstLane:
   case UniInVgprB64:
     if (Ty == LLT::scalar(64) || Ty == LLT::fixed_vector(2, 32) ||
-        Ty == LLT::fixed_vector(4, 16) || isAnyPtr(Ty, 64))
+        Ty == LLT::fixed_vector(4, 16) || isAnyPtr(Ty, 64) ||
+        (Ty.isPointerVector() && Ty.getSizeInBits() == 64))
       return Ty;
     return LLT();
   case SgprB96:
