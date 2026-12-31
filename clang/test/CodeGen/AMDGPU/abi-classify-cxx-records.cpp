@@ -77,6 +77,41 @@ void arg_derived_pair(DerivedPair d) {}
 // CHECK: define {{.*}}void @_Z16arg_derived_pair11DerivedPair([2 x i32] %[[D:[^)]+]])
 // GCN:   store [2 x i32] %[[D]], ptr addrspace(5) %{{.*}}, align 4
 
+// The inherited array fills the 16-register budget. One more int exceeds it.
+struct Base16 {
+  int a[16];
+};
+struct EmptyBits {
+  unsigned : 0;
+};
+struct Derived16 : Base16, EmptyBits {};
+struct Derived17 : Derived16 {
+  int last;
+};
+struct TwoBases : Derived16, TrivialBase {};
+struct Tail {
+  int a[3];
+};
+
+Derived16 ret16() { return {}; }
+
+// CHECK-LABEL: define {{.*}}%struct.Derived16 @_Z5ret16v()
+
+Derived17 ret17() { return {}; }
+
+// CHECK-LABEL: define {{.*}}void @_Z5ret17v(ptr {{.*}}sret(%struct.Derived17)
+
+void arg17(TwoBases) {}
+
+// CHECK-LABEL: define {{.*}}void @_Z5arg178TwoBases(
+// CHECK-SAME: ptr {{.*}}byref(%struct.TwoBases)
+
+// The first argument leaves no registers for the second.
+void arg16(Derived16, Tail) {}
+
+// CHECK-LABEL: define {{.*}}void @_Z5arg169Derived164Tail(
+// CHECK-SAME: %struct.Base16 {{[^,]+}}, ptr {{.*}}byref(%struct.Tail)
+
 // A data member pointer is passed as its i64 offset.
 MemberPtrHolder ret_member_ptr() { return {nullptr}; }
 
