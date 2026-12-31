@@ -65,6 +65,7 @@ private:
   bool legalizeFPExtTrunc(MachineInstr &MI, MachineIRBuilder &MIB) const;
   bool legalizeVecTrunc(MachineInstr &MI, MachineIRBuilder &MIB) const;
   bool legalizeFPToIMask(MachineInstr &MI, MachineIRBuilder &MIB) const;
+  bool legalizeIToFPMask(MachineInstr &MI, MachineIRBuilder &MIB) const;
   bool legalizeLoadStore(MachineInstr &MI, LegalizerHelper &Helper,
                          MachineIRBuilder &MIB) const;
 };
