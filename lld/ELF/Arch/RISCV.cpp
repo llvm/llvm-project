@@ -9,15 +9,18 @@
 #include "InputFiles.h"
 #include "OutputSections.h"
 #include "RelocScan.h"
+#include "SymbolTable.h"
 #include "Symbols.h"
 #include "SyntheticSections.h"
 #include "Target.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/Support/ELFAttributes.h"
 #include "llvm/Support/LEB128.h"
 #include "llvm/Support/RISCVAttributeParser.h"
 #include "llvm/Support/RISCVAttributes.h"
 #include "llvm/Support/TimeProfiler.h"
 #include "llvm/TargetParser/RISCVISAInfo.h"
+#include <optional>
 
 using namespace llvm;
 using namespace llvm::object;
@@ -27,10 +30,62 @@ using namespace lld;
 using namespace lld::elf;
 
 namespace {
+struct ZcmtJvtEntry {
+  const Symbol *sym = nullptr;
+  int64_t addend = 0;
+  bool usePlt = false;
+};
+
+class RISCVJvtSection final : public SyntheticSection {
+public:
+  explicit RISCVJvtSection(Ctx &ctx)
+      : SyntheticSection(ctx, ".riscv.jvt", SHT_PROGBITS,
+                         SHF_ALLOC | SHF_EXECINSTR, 64) {
+    entsize = ctx.arg.wordsize;
+  }
+
+  size_t getSize() const override { return entries.size() * ctx.arg.wordsize; }
+  bool isNeeded() const override { return keep; }
+  void writeTo(uint8_t *buf) override {
+    for (const ZcmtJvtEntry &entry : entries) {
+      uint64_t va = 0;
+      if (entry.sym)
+        va = (entry.usePlt ? entry.sym->getPltVA(ctx) : entry.sym->getVA(ctx)) +
+             entry.addend;
+      if (ctx.arg.is64) {
+        write64(ctx, buf, va);
+        buf += 8;
+      } else {
+        write32(ctx, buf, va);
+        buf += 4;
+      }
+    }
+  }
+
+  bool keep = false;
+  SmallVector<ZcmtJvtEntry, 0> entries;
+};
+
+struct ZcmtSite {
+  InputSection *sec;
+  uint64_t offset;
+  Defined *mapping;
+};
+
+struct ZcmtCandidateGroup {
+  Symbol *sym = nullptr;
+  int64_t addend = 0;
+  bool usePlt = false;
+  bool isJalt = false;
+  uint64_t benefit = 0;
+  uint64_t firstSeen = 0;
+  SmallVector<ZcmtSite, 0> sites;
+};
 
 class RISCV final : public TargetInfo {
 public:
   RISCV(Ctx &);
+  void initTargetSpecificSections() override;
   uint32_t calcEFlags() const override;
   int64_t getImplicitAddend(const uint8_t *buf, RelType type) const override;
   void writeGotHeader(uint8_t *buf) const override;
@@ -57,6 +112,18 @@ public:
   InputSection *baseSec = nullptr;
   // r_offset and r_addend pairs.
   SmallVector<std::pair<uint64_t, uint64_t>, 0> synthesizedAligns;
+
+  mutable std::unique_ptr<RISCVJvtSection> jvtSec;
+  mutable Defined *jvtSym = nullptr;
+  mutable DenseMap<std::pair<const InputSection *, uint64_t>, uint8_t>
+      zcmtSelectedSites;
+  mutable bool zcmtSelected = false;
+  mutable bool zcmtSelectionDone = false;
+
+  std::optional<uint8_t> getZcmtIndex(const InputSection &sec,
+                                      uint64_t offset) const;
+  bool selectZcmtCandidates() const;
+  void discardEmptyJvt() const;
 };
 
 } // end anonymous namespace
@@ -67,6 +134,7 @@ public:
 #define INTERNAL_R_RISCV_GPREL_S 257
 #define INTERNAL_R_RISCV_X0REL_I 258
 #define INTERNAL_R_RISCV_X0REL_S 259
+#define INTERNAL_R_RISCV_ZCMT_JUMP 260
 
 const uint64_t dtpOffset = 0x800;
 
@@ -715,6 +783,316 @@ static bool relaxable(ArrayRef<Relocation> relocs, size_t i) {
   return i + 1 != relocs.size() && relocs[i + 1].type == R_RISCV_RELAX;
 }
 
+static uint16_t encodeZcmtJump(uint8_t index) {
+  return 0xa002 | (uint16_t(index) << 2);
+}
+
+std::optional<uint8_t> RISCV::getZcmtIndex(const InputSection &sec,
+                                           uint64_t offset) const {
+  auto it = zcmtSelectedSites.find({&sec, offset});
+  if (it == zcmtSelectedSites.end())
+    return std::nullopt;
+  return it->second;
+}
+
+static std::optional<bool> getZcmtKind(const InputSection &sec,
+                                       const Relocation &r) {
+  uint32_t rd;
+  if (r.type == R_RISCV_JAL) {
+    uint32_t insn = read32le(sec.content().data() + r.offset);
+    rd = extractBits(insn, 11, 7);
+  } else {
+    uint64_t insnPair = read64le(sec.content().data() + r.offset);
+    rd = extractBits(insnPair, 32 + 11, 32 + 7);
+  }
+  if (rd == X_X0)
+    return false;
+  if (rd == X_RA)
+    return true;
+  return std::nullopt;
+}
+
+static bool sameZcmtGroup(const ZcmtCandidateGroup &group, const Symbol *sym,
+                          int64_t addend, bool usePlt, bool isJalt) {
+  return group.sym == sym && group.addend == addend && group.usePlt == usePlt &&
+         group.isJalt == isJalt;
+}
+
+static uint64_t getZcmtBenefit(RelType origType, RelType relaxedType) {
+  if (origType == R_RISCV_CALL || origType == R_RISCV_CALL_PLT) {
+    if (relaxedType == R_RISCV_NONE)
+      return 6;
+    if (relaxedType == R_RISCV_JAL)
+      return 2;
+    return 0;
+  }
+  if (origType == R_RISCV_JAL &&
+      (relaxedType == R_RISCV_NONE || relaxedType == R_RISCV_JAL))
+    return 2;
+  return 0;
+}
+
+// Relocations and symbol anchors both use original input-section offsets.
+static void advanceZcmtMapping(ArrayRef<SymbolAnchor> &anchors, uint64_t offset,
+                               Defined *&mapping) {
+  while (!anchors.empty() && anchors.front().offset <= offset) {
+    const SymbolAnchor &a = anchors.front();
+    anchors = anchors.drop_front();
+    if (a.end || !a.d->isLocal() || a.d->type != STT_NOTYPE || a.d->size)
+      continue;
+    StringRef name = a.d->getName().split('.').first;
+    if (name == "$x" || name == "$d" || name.starts_with("$xrv"))
+      mapping = a.d;
+  }
+}
+
+static Expected<std::string> getZcmtMappingArch(StringRef arch) {
+  auto info = RISCVISAInfo::parseNormalizedArchString(arch);
+  if (!info)
+    return info.takeError();
+  auto exts = (*info)->getExtensions();
+
+  auto addExt = [&](StringRef name, RISCVISAUtils::ExtensionVersion version) {
+    auto [it, inserted] = exts.try_emplace(name.str(), version);
+    if (!inserted && std::tie(it->second.Major, it->second.Minor) <
+                         std::tie(version.Major, version.Minor))
+      it->second = version;
+  };
+  addExt("zca", {1, 0});
+  addExt("zicsr", {2, 0});
+  addExt("zcmt", {1, 0});
+
+  auto result = RISCVISAInfo::createFromExtMap((*info)->getXLen(), exts);
+  if (!result)
+    return result.takeError();
+  return (*result)->toString();
+}
+
+// Bare $x uses the file attributes. An explicit $x<ISA> must preserve the
+// region's other extensions and any dot-prefixed uniquifier.
+static StringRef getZcmtMappingName(Ctx &ctx, StringRef name) {
+  StringRef base = name.split('.').first;
+  if (base == "$x")
+    return name;
+  if (base == "$d")
+    return {};
+  auto arch = getZcmtMappingArch(base.drop_front(2));
+  if (!arch) {
+    consumeError(arch.takeError());
+    return {};
+  }
+  return ctx.saver.save("$x" + *arch + name.drop_front(base.size()));
+}
+
+static void addZcmtCandidate(SmallVectorImpl<ZcmtCandidateGroup> &groups,
+                             ZcmtSite site, const Relocation &r,
+                             uint64_t benefit, bool isJalt, uint64_t ordinal) {
+  const bool usePlt = r.expr == R_PLT_PC;
+  for (ZcmtCandidateGroup &group : groups) {
+    if (!sameZcmtGroup(group, r.sym, r.addend, usePlt, isJalt))
+      continue;
+    group.benefit += benefit;
+    group.sites.push_back(site);
+    return;
+  }
+
+  ZcmtCandidateGroup &group = groups.emplace_back();
+  group.sym = r.sym;
+  group.addend = r.addend;
+  group.usePlt = usePlt;
+  group.isJalt = isJalt;
+  group.benefit = benefit;
+  group.firstSeen = ordinal;
+  group.sites.push_back(site);
+}
+
+bool RISCV::selectZcmtCandidates() const {
+  assert(jvtSec && "JVT synthetic section must exist before Zcmt selection");
+  zcmtSelectionDone = true;
+  zcmtSelectedSites.clear();
+  jvtSec->entries.clear();
+
+  SmallVector<ZcmtCandidateGroup, 0> jtGroups;
+  SmallVector<ZcmtCandidateGroup, 0> jaltGroups;
+  SmallVector<InputSection *, 0> storage;
+  // Cache the augmented name by input name; an empty result denotes a region
+  // whose ISA cannot be combined with Zcmt.
+  DenseMap<StringRef, StringRef> mappingNames;
+  uint64_t ordinal = 0;
+
+  for (OutputSection *osec : ctx.outputSections) {
+    if (!(osec->flags & SHF_EXECINSTR))
+      continue;
+    for (InputSection *sec : getInputSections(*osec, storage)) {
+      const RelaxAux *aux = sec->relaxAux();
+      if (!aux || !aux->relocDeltas)
+        continue;
+
+      MutableArrayRef<Relocation> relocs = sec->relocs();
+      ArrayRef<SymbolAnchor> anchors(aux->anchors);
+      Defined *mapping = nullptr;
+      for (auto [i, r] : llvm::enumerate(relocs)) {
+        if (r.type != R_RISCV_CALL && r.type != R_RISCV_CALL_PLT &&
+            r.type != R_RISCV_JAL)
+          continue;
+        if (!relaxable(relocs, i))
+          continue;
+        if (!r.sym || (r.sym->isUndefined() && !r.sym->isUndefWeak()))
+          continue;
+
+        std::optional<bool> kind = getZcmtKind(*sec, r);
+        if (!kind)
+          continue;
+
+        uint64_t benefit = getZcmtBenefit(r.type, aux->relocTypes[i]);
+        if (benefit == 0)
+          continue;
+
+        advanceZcmtMapping(anchors, r.offset, mapping);
+        Defined *rename = nullptr;
+        if (mapping) {
+          StringRef name = mapping->getName();
+          auto [it, inserted] = mappingNames.try_emplace(name);
+          if (inserted)
+            it->second = getZcmtMappingName(ctx, name);
+          if (it->second.empty())
+            continue;
+          if (it->second != name)
+            rename = mapping;
+        }
+        addZcmtCandidate(*kind ? jaltGroups : jtGroups, {sec, r.offset, rename},
+                         r, benefit, *kind, ordinal++);
+      }
+    }
+  }
+
+  auto orderGroups = [](const ZcmtCandidateGroup &a,
+                        const ZcmtCandidateGroup &b) {
+    if (a.benefit != b.benefit)
+      return a.benefit > b.benefit;
+    return a.firstSeen < b.firstSeen;
+  };
+  llvm::stable_sort(jtGroups, orderGroups);
+  llvm::stable_sort(jaltGroups, orderGroups);
+
+  SmallVector<uint64_t, 33> jtPrefix(1, 0);
+  for (size_t i = 0, e = std::min<size_t>(32, jtGroups.size()); i != e; ++i)
+    jtPrefix.push_back(jtPrefix.back() + jtGroups[i].benefit);
+  SmallVector<uint64_t, 225> jaltPrefix(1, 0);
+  for (size_t i = 0, e = std::min<size_t>(224, jaltGroups.size()); i != e; ++i)
+    jaltPrefix.push_back(jaltPrefix.back() + jaltGroups[i].benefit);
+
+  const int64_t entryWidth = ctx.arg.wordsize;
+  int64_t bestNet = 0;
+  size_t bestJt = 0;
+  size_t bestJalt = 0;
+  for (size_t k = 1, e = jtPrefix.size(); k != e; ++k) {
+    int64_t net = int64_t(jtPrefix[k]) - int64_t(k) * entryWidth;
+    if (net > bestNet) {
+      bestNet = net;
+      bestJt = k;
+      bestJalt = 0;
+    }
+  }
+
+  const size_t freeJt = std::min<size_t>(32, jtGroups.size());
+  for (size_t m = 1, e = jaltPrefix.size(); m != e; ++m) {
+    int64_t net = int64_t(jtPrefix[freeJt]) + int64_t(jaltPrefix[m]) -
+                  int64_t(32 + m) * entryWidth;
+    if (net > bestNet) {
+      bestNet = net;
+      bestJt = freeJt;
+      bestJalt = m;
+    }
+  }
+
+  if (bestNet <= 0) {
+    if (jvtSym)
+      Err(ctx) << "__jvt_base$ is referenced but no profitable Zcmt jump "
+                  "table was selected";
+    jvtSec->keep = false;
+    discardEmptyJvt();
+    return false;
+  }
+
+  DenseMap<const Symbol *, StringRef> renamedMappings;
+  auto addSelectedSites = [&](const ZcmtCandidateGroup &group, uint8_t index) {
+    for (auto [sec, offset, mapping] : group.sites) {
+      zcmtSelectedSites[{sec, offset}] = index;
+      if (mapping)
+        renamedMappings.try_emplace(mapping,
+                                    mappingNames.lookup(mapping->getName()));
+    }
+  };
+  auto setEntry = [&](size_t index, const ZcmtCandidateGroup &group) {
+    jvtSec->entries[index] = {group.sym, group.addend, group.usePlt};
+  };
+
+  const size_t entryCount = bestJalt ? 32 + bestJalt : bestJt;
+  jvtSec->entries.resize(entryCount);
+  for (size_t i = 0; i != bestJt; ++i) {
+    addSelectedSites(jtGroups[i], i);
+    setEntry(i, jtGroups[i]);
+  }
+  for (size_t i = 0; i != bestJalt; ++i) {
+    const uint8_t index = 32 + i;
+    addSelectedSites(jaltGroups[i], index);
+    setEntry(index, jaltGroups[i]);
+  }
+
+  if (Symbol *s = ctx.symtab->find("__jvt_base$"))
+    if ((s->isDefined() || s->isCommon()) && s != jvtSym) {
+      Err(ctx) << "duplicate definition of __jvt_base$";
+      return false;
+    }
+  const bool hadEarlyJvtSym = jvtSym;
+  if (!jvtSym) {
+    jvtSym = cast<Defined>(ctx.symtab->addSymbol(
+        Defined{ctx.internalFile, "__jvt_base$", STB_GLOBAL, STV_HIDDEN,
+                STT_NOTYPE, 0, 0, jvtSec.get()}));
+  }
+  if (ctx.in.symTab && !hadEarlyJvtSym)
+    ctx.in.symTab->addSymbol(jvtSym);
+
+  if (ctx.in.symTab && !renamedMappings.empty())
+    ctx.in.symTab->renameLocalSymbols(renamedMappings);
+  zcmtSelected = true;
+  return true;
+}
+
+void RISCV::discardEmptyJvt() const {
+  if (!jvtSec || !jvtSec->getParent())
+    return;
+
+  OutputSection *osec = jvtSec->getParent();
+  // A linker script may place .riscv.jvt into another output section such as
+  // .text. Only remove the parent when it is the orphan output section created
+  // solely for this synthetic input section.
+  const bool orphanJvt =
+      osec->name == ".riscv.jvt" &&
+      llvm::is_contained(ctx.script->orphanSections, jvtSec.get());
+  for (SectionCommand *cmd : osec->commands) {
+    auto *isd = dyn_cast<InputSectionDescription>(cmd);
+    if (!isd)
+      continue;
+    llvm::erase(isd->sectionBases, jvtSec.get());
+    llvm::erase(isd->sections, jvtSec.get());
+  }
+  llvm::erase(ctx.inputSections, jvtSec.get());
+  llvm::erase(ctx.script->orphanSections, jvtSec.get());
+  jvtSec->parent = nullptr;
+  if (orphanJvt) {
+    llvm::erase(ctx.outputSections, osec);
+    llvm::erase_if(ctx.script->sectionCommands, [&](const SectionCommand *cmd) {
+      if (auto *osd = dyn_cast<OutputDesc>(cmd))
+        return &osd->osec == osec;
+      return false;
+    });
+    for (auto [i, sec] : llvm::enumerate(ctx.outputSections))
+      sec->sectionIndex = i + 1;
+  }
+}
+
 static void tlsdescToIe(Ctx &ctx, uint8_t *loc, const Relocation &rel,
                         uint64_t val) {
   switch (rel.type) {
@@ -773,6 +1151,7 @@ void RISCV::relocateAlloc(InputSection &sec, uint8_t *buf) const {
     case R_RISCV_ALIGN:
     case R_RISCV_RELAX:
     case R_RISCV_TPREL_ADD:
+    case INTERNAL_R_RISCV_ZCMT_JUMP:
       continue;
     case R_RISCV_TLSDESC_HI20:
       if (rel.expr == R_TLSDESC_PC) {
@@ -1051,8 +1430,23 @@ static bool relax(Ctx &ctx, int pass, InputSection &sec) {
       }
       break;
     }
+    case R_RISCV_JAL:
+      if (std::optional<uint8_t> index = static_cast<const RISCV &>(*ctx.target)
+                                             .getZcmtIndex(sec, r.offset)) {
+        aux.relocTypes[i] = INTERNAL_R_RISCV_ZCMT_JUMP;
+        aux.writes.push_back(encodeZcmtJump(*index));
+        remove = 2;
+      }
+      break;
     case R_RISCV_CALL:
     case R_RISCV_CALL_PLT:
+      if (std::optional<uint8_t> index = static_cast<const RISCV &>(*ctx.target)
+                                             .getZcmtIndex(sec, r.offset)) {
+        aux.relocTypes[i] = INTERNAL_R_RISCV_ZCMT_JUMP;
+        aux.writes.push_back(encodeZcmtJump(*index));
+        remove = 6;
+        break;
+      }
       // Prevent oscillation between states by disallowing the increment of
       // `remove` after a few passes.
       if (relaxable(relocs, i)) {
@@ -1140,6 +1534,8 @@ bool RISCV::relaxOnce(int pass) const {
       if (sec->relaxAux())
         changed |= relax(ctx, pass, *sec);
   }
+  if (!changed && jvtSec && !zcmtSelectionDone)
+    changed = selectZcmtCandidates();
   return changed;
 }
 
@@ -1313,6 +1709,10 @@ void RISCV::finalizeRelax(int passes) const {
             skip = 4;
             write32le(p, aux.writes[writesIdx++]);
             break;
+          case INTERNAL_R_RISCV_ZCMT_JUMP:
+            skip = 2;
+            write16le(p, aux.writes[writesIdx++]);
+            break;
           case R_RISCV_32:
             // Used by relaxTlsLe to write a uint32_t then suppress the handling
             // in relocateAlloc.
@@ -1343,6 +1743,21 @@ void RISCV::finalizeRelax(int passes) const {
         } while (++i != e && rels[i].offset == cur);
         delta = aux.relocDeltas[i - 1];
       }
+      if (zcmtSelected) {
+        bool eraseNextRelax = false;
+        llvm::erase_if(sec->relocations, [&](const Relocation &rel) {
+          if (rel.type == INTERNAL_R_RISCV_ZCMT_JUMP) {
+            eraseNextRelax = true;
+            return true;
+          }
+          if (eraseNextRelax && rel.type == R_RISCV_RELAX) {
+            eraseNextRelax = false;
+            return true;
+          }
+          eraseNextRelax = false;
+          return false;
+        });
+      }
     }
   }
 }
@@ -1367,6 +1782,7 @@ public:
   DenseMap<unsigned, unsigned> intAttr;
   DenseMap<unsigned, StringRef> strAttr;
   size_t size = 0;
+  bool hasZcmt = false;
 };
 } // namespace
 
@@ -1567,6 +1983,10 @@ mergeAttributesSection(Ctx &ctx,
 
   if (hasArch && xlen != 0) {
     if (auto result = RISCVISAInfo::createFromExtMap(xlen, exts)) {
+      // Checking Zcmt alone is sufficient here. createFromExtMap adds its
+      // dependencies (Zca and Zicsr) and rejects Zcmt together with Zcd
+      // because their instruction encodings overlap.
+      merged.hasZcmt = (*result)->hasExtension("zcmt");
       merged.strAttr.try_emplace(RISCVAttrs::ARCH,
                                  ctx.saver.save((*result)->toString()));
     } else {
@@ -1637,6 +2057,48 @@ void elf::mergeRISCVAttributesSections(Ctx &ctx) {
   // Add the merged section.
   ctx.inputSections.insert(ctx.inputSections.begin() + place,
                            mergeAttributesSection(ctx, sections));
+}
+
+void RISCV::initTargetSpecificSections() {
+  if (!ctx.arg.relaxZcmt || ctx.arg.relocatable)
+    return;
+  if (ctx.arg.shared || ctx.arg.pie) {
+    Warn(ctx) << "--relax-tbljal is disabled for PIE and shared links";
+    return;
+  }
+  if (!ctx.arg.relax) {
+    Warn(ctx) << "--relax-tbljal requires --relax";
+    return;
+  }
+
+  // Table jumps must not raise the ISA requirements of the linked image.
+  const auto *attrs =
+      static_cast<const RISCVAttributesSection *>(ctx.in.riscvAttributes.get());
+  if (!attrs || !attrs->hasZcmt)
+    return;
+
+  for (InputFile *file : ctx.objectFiles)
+    if ((file->eflags & EF_RISCV_RVC) == 0) {
+      Warn(ctx) << "--relax-tbljal is disabled because " << file
+                << " is not marked RVC-capable";
+      return;
+    }
+
+  jvtSec = std::make_unique<RISCVJvtSection>(ctx);
+  jvtSec->keep = true;
+  ctx.inputSections.push_back(jvtSec.get());
+
+  if (Symbol *s = ctx.symtab->find("__jvt_base$")) {
+    if (s->isDefined() || s->isCommon()) {
+      Err(ctx) << "duplicate definition of __jvt_base$";
+      return;
+    }
+    ctx.synthesizedSymbols.push_back(s);
+    s->resolve(ctx, Defined{ctx.internalFile, StringRef(), STB_GLOBAL,
+                            STV_HIDDEN, STT_NOTYPE, 0, 0, jvtSec.get()});
+    s->isUsedInRegularObj = true;
+    jvtSym = cast<Defined>(s);
+  }
 }
 
 void elf::setRISCVTargetInfo(Ctx &ctx) { ctx.target.reset(new RISCV(ctx)); }
