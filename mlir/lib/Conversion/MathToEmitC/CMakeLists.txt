@@ -17,6 +17,7 @@ add_mlir_conversion_library(MLIRMathToEmitC
   PUBLIC
   MLIREmitCCommonConversion
   MLIREmitCDialect
+  MLIREmitCTransforms
   MLIRMathDialect
   MLIRPass
   MLIRTransformUtils
