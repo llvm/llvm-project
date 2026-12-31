@@ -991,8 +991,6 @@ families:
       float16: atanf16
       float128: atanf128
       bfloat16: atanbf16
-    accuracy:
-      double: 1 ULP
     c-definition: 7.12.4.3
     c-error: F.10.1.3
     in-latest-posix: ''

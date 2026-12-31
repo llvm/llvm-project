@@ -18,7 +18,6 @@
 #include "clang/AST/ExprConcepts.h"
 #include "clang/AST/RecursiveASTVisitor.h"
 #include "clang/AST/TextNodeDumper.h"
-#include "clang/Basic/OperatorPrecedence.h"
 #include "clang/Sema/EnterExpressionEvaluationContext.h"
 #include "clang/Sema/Initialization.h"
 #include "clang/Sema/Overload.h"
@@ -69,73 +68,26 @@ public:
 };
 } // namespace
 
-bool Sema::CheckConstraintExpression(const Expr *ConstraintExpression,
-                                     Token NextToken, bool *PossibleNonPrimary,
-                                     bool IsTrailingRequiresClause) {
+bool Sema::CheckConstraintExpression(const Expr *ConstraintExpression) {
   // C++2a [temp.constr.atomic]p1
   // ..E shall be a constant expression of type bool.
-
   ConstraintExpression = ConstraintExpression->IgnoreParenImpCasts();
+  if (LogicalBinOp BO = ConstraintExpression)
+    return CheckConstraintExpression(BO.getLHS()) &&
+           CheckConstraintExpression(BO.getRHS());
 
-  if (LogicalBinOp BO = ConstraintExpression) {
-    return CheckConstraintExpression(BO.getLHS(), NextToken,
-                                     PossibleNonPrimary) &&
-           CheckConstraintExpression(BO.getRHS(), NextToken,
-                                     PossibleNonPrimary);
-  } else if (auto *C = dyn_cast<ExprWithCleanups>(ConstraintExpression))
-    return CheckConstraintExpression(C->getSubExpr(), NextToken,
-                                     PossibleNonPrimary);
+  if (ConstraintExpression->isTypeDependent())
+    return true;
 
   QualType Type = ConstraintExpression->getType();
-
-  auto CheckForNonPrimary = [&] {
-    if (!PossibleNonPrimary)
-      return;
-
-    *PossibleNonPrimary =
-        // We have the following case:
-        // template<typename> requires func(0) struct S { };
-        // The user probably isn't aware of the parentheses required around
-        // the function call, and we're only going to parse 'func' as the
-        // primary-expression, and complain that it is of non-bool type.
-        //
-        // However, if we're in a lambda, this might also be:
-        // []<typename> requires var () {};
-        // Which also looks like a function call due to the lambda parentheses,
-        // but unlike the first case, isn't an error, so this check is skipped.
-        (NextToken.is(tok::l_paren) &&
-         (IsTrailingRequiresClause ||
-          (Type->isDependentType() &&
-           isa<UnresolvedLookupExpr>(ConstraintExpression) &&
-           !dyn_cast_if_present<LambdaScopeInfo>(getCurFunction())) ||
-          Type->isFunctionType() ||
-          Type->isSpecificBuiltinType(BuiltinType::Overload))) ||
-        // We have the following case:
-        // template<typename T> requires size_<T> == 0 struct S { };
-        // The user probably isn't aware of the parentheses required around
-        // the binary operator, and we're only going to parse 'func' as the
-        // first operand, and complain that it is of non-bool type.
-        getBinOpPrecedence(NextToken.getKind(),
-                           /*GreaterThanIsOperator=*/true,
-                           getLangOpts().CPlusPlus11) > prec::LogicalAnd;
-  };
-
-  // An atomic constraint!
-  if (ConstraintExpression->isTypeDependent()) {
-    CheckForNonPrimary();
-    return true;
-  }
 
   if (!Context.hasSameUnqualifiedType(Type, Context.BoolTy)) {
     Diag(ConstraintExpression->getExprLoc(),
          diag::err_non_bool_atomic_constraint)
         << Type << ConstraintExpression->getSourceRange();
-    CheckForNonPrimary();
     return false;
   }
 
-  if (PossibleNonPrimary)
-    *PossibleNonPrimary = false;
   return true;
 }
 
