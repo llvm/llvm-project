@@ -14,6 +14,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/Scalar/LoopSimplifyCFG.h"
+#include "ScalarOptions.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/DomTreeUpdater.h"
@@ -25,7 +26,6 @@
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/ProfDataUtils.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Transforms/Scalar.h"
 #include "llvm/Transforms/Scalar/LoopPassManager.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
@@ -34,9 +34,6 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "loop-simplifycfg"
-
-static cl::opt<bool> EnableTermFolding("enable-loop-simplifycfg-term-folding",
-                                       cl::init(true));
 
 STATISTIC(NumTerminatorsFolded,
           "Number of terminators folded to unconditional branches");
@@ -515,9 +512,15 @@ private:
       for (auto *Succ : successors(BB))
         if (Succ != TheOnlySucc) {
           DeadSuccessors.insert(Succ);
-          // If our successor lies in a different loop, we don't want to remove
-          // the one-input Phi because it is a LCSSA Phi.
-          bool PreserveLCSSAPhi = !L.contains(Succ);
+          // If another predecessor needs an LCSSA PHI node, preserve it.
+          bool PreserveLCSSAPhi =
+              any_of(predecessors(Succ), [&](BasicBlock *Pred) {
+                if (Pred == BB)
+                  return false;
+
+                Loop *PredLoop = LI.getLoopFor(Pred);
+                return PredLoop && !PredLoop->contains(Succ);
+              });
           Succ->removePredecessor(BB, PreserveLCSSAPhi);
           if (MSSAU)
             MSSAU->removeEdge(BB, Succ);
@@ -528,15 +531,13 @@ private:
       // If TheOnlySucc was BB's successor more than once, after transform it
       // will be its successor only once. Remove redundant inputs from
       // TheOnlySucc's Phis.
-      bool PreserveLCSSAPhi = !L.contains(TheOnlySucc);
       for (unsigned Dup = 1; Dup < TheOnlySuccDuplicates; ++Dup)
-        TheOnlySucc->removePredecessor(BB, PreserveLCSSAPhi);
+        TheOnlySucc->removePredecessor(BB);
       if (MSSAU && TheOnlySuccDuplicates > 1)
         MSSAU->removeDuplicatePhiEdgesBetween(BB, TheOnlySucc);
 
-      IRBuilder<> Builder(BB->getContext());
       Instruction *Term = BB->getTerminator();
-      Builder.SetInsertPoint(Term);
+      IRBuilder<> Builder(Term);
       Builder.CreateBr(TheOnlySucc);
       Term->eraseFromParent();
 
@@ -668,11 +669,12 @@ public:
 
 /// Turn branches and switches with known constant conditions into unconditional
 /// branches.
-static bool constantFoldTerminators(Loop &L, DominatorTree &DT, LoopInfo &LI,
+static bool constantFoldTerminators(const ScalarOptions &Opts, Loop &L,
+                                    DominatorTree &DT, LoopInfo &LI,
                                     ScalarEvolution &SE,
                                     MemorySSAUpdater *MSSAU,
                                     bool &IsLoopDeleted) {
-  if (!EnableTermFolding)
+  if (!Opts.enable_loop_simplifycfg_term_folding)
     return false;
 
   // To keep things simple, only process loops with single latch. We
@@ -724,10 +726,11 @@ static bool mergeBlocksIntoPredecessors(Loop &L, DominatorTree &DT,
 static bool simplifyLoopCFG(Loop &L, DominatorTree &DT, LoopInfo &LI,
                             ScalarEvolution &SE, MemorySSAUpdater *MSSAU,
                             bool &IsLoopDeleted) {
+  const ScalarOptions &Opts = getScalarOptions(L);
   bool Changed = false;
 
   // Constant-fold terminators with known constant conditions.
-  Changed |= constantFoldTerminators(L, DT, LI, SE, MSSAU, IsLoopDeleted);
+  Changed |= constantFoldTerminators(Opts, L, DT, LI, SE, MSSAU, IsLoopDeleted);
 
   if (IsLoopDeleted)
     return true;

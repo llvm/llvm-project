@@ -761,7 +761,13 @@ int main(int argc, char **argv) {
       // Output system libraries only if linking against a static
       // library (since the shared library links to all system libs
       // already)
-      OS << (LinkMode == LinkModeStatic ? LLVM_SYSTEM_LIBS : "") << '\n';
+      if (LinkMode == LinkModeStatic) {
+        OS << LLVM_SYSTEM_LIBS;
+        if (HostTriple.isOSDarwin() &&
+            is_contained(RequiredLibs, "LLVMDsymutil"))
+          OS << " -framework CoreFoundation";
+      }
+      OS << '\n';
     }
   } else if (!Components.empty()) {
     WithColor::error(errs(), "llvm-config")

@@ -26,6 +26,8 @@ void ScalarEnumerationTraits<object::ImageKind>::enumeration(
   ECase(IMG_Cubin);
   ECase(IMG_Fatbinary);
   ECase(IMG_PTX);
+  ECase(IMG_SPIRV);
+  ECase(IMG_PISA);
   ECase(IMG_LAST);
 #undef ECase
   IO.enumFallback<Hex16>(Value);
@@ -39,9 +41,16 @@ void ScalarEnumerationTraits<object::OffloadKind>::enumeration(
   ECase(OFK_Cuda);
   ECase(OFK_HIP);
   ECase(OFK_SYCL);
+  ECase(OFK_OpenACC);
   ECase(OFK_LAST);
 #undef ECase
   IO.enumFallback<Hex16>(Value);
+}
+
+void ScalarEnumerationTraits<compression::Format>::enumeration(
+    IO &IO, compression::Format &Value) {
+  IO.enumCase(Value, "zlib", compression::Format::Zlib);
+  IO.enumCase(Value, "zstd", compression::Format::Zstd);
 }
 
 void MappingTraits<OffloadYAML::Binary>::mapping(IO &IO,
@@ -53,6 +62,7 @@ void MappingTraits<OffloadYAML::Binary>::mapping(IO &IO,
   IO.mapOptional("Size", O.Size);
   IO.mapOptional("EntriesOffset", O.EntriesOffset);
   IO.mapOptional("EntriesCount", O.EntriesCount);
+  IO.mapOptional("Compression", O.Compression);
   IO.mapRequired("Members", O.Members);
   IO.setContext(nullptr);
 }

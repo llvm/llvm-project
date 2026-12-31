@@ -788,7 +788,7 @@ private:
 
   /// Set by findRoots.
   Pattern *MatchRoot = nullptr;
-  SmallDenseSet<InstructionPattern *, 2> ApplyRoots;
+  SmallSetVector<InstructionPattern *, 2> ApplyRoots;
 
   SmallVector<MatchDataDef, 2> MatchDatas;
   SmallVector<PatternAlternatives, 1> PermutationsToEmit;
@@ -1037,6 +1037,15 @@ bool CombineRuleBuilder::addApplyPattern(std::unique_ptr<Pattern> Pat) {
     return false;
   }
 
+  // GIHasOneUse is a match-only predicate and cannot appear in 'apply'.
+  if (const auto *BP = dyn_cast<BuiltinPattern>(Pat.get())) {
+    if (BP->getBuiltinKind() == BI_HasOneUse) {
+      PrintError("'" + BP->getInstName() +
+                 "' cannot be used in a 'apply' pattern");
+      return false;
+    }
+  }
+
   if (auto *CXXPat = dyn_cast<CXXPattern>(Pat.get()))
     CXXPat->setIsApply();
 
@@ -1051,11 +1060,13 @@ bool CombineRuleBuilder::addMatchPattern(std::unique_ptr<Pattern> Pat) {
     return false;
   }
 
-  // For now, none of the builtins can appear in 'match'.
+  // Most builtins cannot appear in 'match', except GIHasOneUse.
   if (const auto *BP = dyn_cast<BuiltinPattern>(Pat.get())) {
-    PrintError("'" + BP->getInstName() +
-               "' cannot be used in a 'match' pattern");
-    return false;
+    if (BP->getBuiltinKind() != BI_HasOneUse) {
+      PrintError("'" + BP->getInstName() +
+                 "' cannot be used in a 'match' pattern");
+      return false;
+    }
   }
 
   MatchPats[Name] = std::move(Pat);
@@ -1371,6 +1382,9 @@ bool CombineRuleBuilder::checkSemantics() {
       }
       break;
     }
+    case BI_HasOneUse:
+      // GIHasOneUse is a match-only predicate, not valid in apply patterns.
+      break;
     }
   }
 
@@ -1620,8 +1634,12 @@ bool CombineRuleBuilder::emitMatchPattern(CodeExpansions &CE,
 
     if (!emitPatFragMatchPattern(CE, Alts, M, &IM, *PFP, SeenPats))
       return false;
-  } else if (isa<BuiltinPattern>(&IP)) {
-    llvm_unreachable("No match builtins known!");
+  } else if (const auto *BP = dyn_cast<BuiltinPattern>(&IP)) {
+    if (BP->getBuiltinKind() == BI_HasOneUse) {
+      IM.addPredicate<OneUsePredicateMatcher>();
+    } else {
+      llvm_unreachable("No match builtins known!");
+    }
   } else {
     llvm_unreachable("Unknown kind of InstructionPattern!");
   }
@@ -1643,9 +1661,23 @@ bool CombineRuleBuilder::emitMatchPattern(CodeExpansions &CE,
         return false;
       continue;
     }
-    case Pattern::K_Builtin:
+    case Pattern::K_Builtin: {
+      const auto *BP = cast<BuiltinPattern>(Pat.get());
+      if (BP->getBuiltinKind() == BI_HasOneUse) {
+        assert(BP->getNumInstOperands() == 1 && "GIHasOneUse takes 1 operand");
+        StringRef OpName = BP->getOperand(0).getOperandName();
+        const auto *DefPat = MatchOpTable.getDef(OpName);
+        if (!DefPat) {
+          PrintError("GIHasOneUse: operand '" + OpName + "' not defined");
+          return false;
+        }
+        auto &InsnMatcher = M.getInstructionMatcher(DefPat->getName());
+        InsnMatcher.addPredicate<OneUsePredicateMatcher>();
+        continue;
+      }
       PrintError("No known match builtins");
       return false;
+    }
     case Pattern::K_CodeGenInstruction:
       cast<InstructionPattern>(Pat.get())->reportUnreachable(RuleDef.getLoc());
       return false;
@@ -1701,9 +1733,6 @@ bool CombineRuleBuilder::emitMatchPattern(CodeExpansions &CE,
           return false;
         continue;
       }
-      case Pattern::K_Builtin:
-        PrintError("No known match builtins");
-        return false;
       case Pattern::K_CodeGenInstruction:
         cast<InstructionPattern>(Pat.get())->reportUnreachable(
             RuleDef.getLoc());
@@ -2130,16 +2159,26 @@ bool CombineRuleBuilder::emitCodeGenInstructionApplyImmOperand(
     RuleMatcher &M, BuildMIAction &DstMI, const CodeGenInstructionPattern &P,
     const InstructionOperand &O) {
   // If we have a type, we implicitly emit a G_CONSTANT, except for G_CONSTANT
-  // itself where we emit a CImm.
+  // itself (which needs a CImm) and G_FCONSTANT (which needs an FP immediate).
+  // The pattern grammar has no fp literals, so a G_FCONSTANT immediate is an
+  // IEEE bit pattern of the immediate's type (0 is +0.0 for every FP width).
   //
   // No type means we emit a simple imm.
-  // G_CONSTANT is a special case and needs a CImm though so this is likely a
-  // mistake.
+  // G_CONSTANT/G_FCONSTANT are special cases and need a typed immediate
+  // though so this is likely a mistake.
   const bool isGConstant = P.is("G_CONSTANT");
+  const bool isGFConstant = P.is("G_FCONSTANT");
   const auto Ty = O.getType();
   if (!Ty) {
     if (isGConstant) {
       PrintError("'G_CONSTANT' immediate must be typed!");
+      PrintNote("while emitting pattern '" + P.getName() + "' (" +
+                P.getInstName() + ")");
+      return false;
+    }
+
+    if (isGFConstant) {
+      PrintError("'G_FCONSTANT' immediate must be typed!");
       PrintNote("while emitting pattern '" + P.getName() + "' (" +
                 P.getInstName() + ")");
       return false;
@@ -2155,6 +2194,11 @@ bool CombineRuleBuilder::emitCodeGenInstructionApplyImmOperand(
 
   if (isGConstant) {
     DstMI.addRenderer<ImmRenderer>(O.getImmValue(), *ImmTy);
+    return true;
+  }
+
+  if (isGFConstant) {
+    DstMI.addRenderer<ImmRenderer>(O.getImmValue(), *ImmTy, /*IsFP=*/true);
     return true;
   }
 
@@ -2182,6 +2226,9 @@ bool CombineRuleBuilder::emitBuiltinApplyPattern(
       M.addAction<EraseInstAction>(/*InsnID*/ 0);
     return true;
   }
+  case BI_HasOneUse:
+    llvm_unreachable("GIHasOneUse cannot be used in apply patterns!");
+
   case BI_ReplaceReg: {
     StringRef Old = P.getOperand(0).getOperandName();
     StringRef New = P.getOperand(1).getOperandName();
@@ -2404,7 +2451,6 @@ bool CombineRuleBuilder::emitCodeGenInstructionMatchPattern(
 /// associated function/data structures.
 class GICombinerEmitter final : public GlobalISelMatchTableExecutorEmitter {
   const RecordKeeper &Records;
-  StringRef Name;
   const CodeGenTarget &Target;
   const Record *Combiner;
   unsigned NextRuleID = 0;
@@ -2456,7 +2502,7 @@ class GICombinerEmitter final : public GlobalISelMatchTableExecutorEmitter {
 
 public:
   explicit GICombinerEmitter(const RecordKeeper &RK,
-                             const CodeGenTarget &Target, StringRef Name,
+                             const CodeGenTarget &Target,
                              const Record *Combiner);
   ~GICombinerEmitter() override = default;
 
@@ -2468,7 +2514,7 @@ void GICombinerEmitter::emitRuleConfigImpl(raw_ostream &OS) {
   OS << "struct " << getRuleConfigClassName() << " {\n"
      << "  SparseBitVector<> DisabledRules;\n\n"
      << "  bool isRuleEnabled(unsigned RuleID) const;\n"
-     << "  bool parseCommandLineOption();\n"
+     << "  bool parseCommandLineOption(std::optional<StringRef>);\n"
      << "  bool setRuleEnabled(StringRef RuleIdentifier);\n"
      << "  bool setRuleDisabled(StringRef RuleIdentifier);\n"
      << "};\n\n";
@@ -2505,7 +2551,7 @@ void GICombinerEmitter::emitRuleConfigImpl(raw_ostream &OS) {
      << "    if (!First || !Last)\n"
      << "      return std::nullopt;\n"
      << "    if (First >= Last)\n"
-     << "      report_fatal_error(\"Beginning of range should be before "
+     << "      reportFatalUsageError(\"Beginning of range should be before "
         "end of range\");\n"
      << "    return {{*First, *Last + 1}};\n"
      << "  }\n"
@@ -2530,43 +2576,22 @@ void GICombinerEmitter::emitRuleConfigImpl(raw_ostream &OS) {
        << "}\n\n";
   }
 
-  OS << "static std::vector<std::string> " << Name << "Option;\n"
-     << "static cl::list<std::string> " << Name << "DisableOption(\n"
-     << "    \"" << Name.lower() << "-disable-rule\",\n"
-     << "    cl::desc(\"Disable one or more combiner rules temporarily in "
-     << "the " << Name << " pass\"),\n"
-     << "    cl::CommaSeparated,\n"
-     << "    cl::Hidden,\n"
-     << "    cl::cat(GICombinerOptionCategory),\n"
-     << "    cl::callback([](const std::string &Str) {\n"
-     << "      " << Name << "Option.push_back(Str);\n"
-     << "    }));\n"
-     << "static cl::list<std::string> " << Name << "OnlyEnableOption(\n"
-     << "    \"" << Name.lower() << "-only-enable-rule\",\n"
-     << "    cl::desc(\"Disable all rules in the " << Name
-     << " pass then re-enable the specified ones\"),\n"
-     << "    cl::Hidden,\n"
-     << "    cl::cat(GICombinerOptionCategory),\n"
-     << "    cl::callback([](const std::string &CommaSeparatedArg) {\n"
-     << "      StringRef Str = CommaSeparatedArg;\n"
-     << "      " << Name << "Option.push_back(\"*\");\n"
-     << "      do {\n"
-     << "        auto X = Str.split(\",\");\n"
-     << "        " << Name << "Option.push_back((\"!\" + X.first).str());\n"
-     << "        Str = X.second;\n"
-     << "      } while (!Str.empty());\n"
-     << "    }));\n"
-     << "\n\n"
-     << "bool " << getRuleConfigClassName()
+  OS << "bool " << getRuleConfigClassName()
      << "::isRuleEnabled(unsigned RuleID) const {\n"
      << "    return  !DisabledRules.test(RuleID);\n"
      << "}\n"
-     << "bool " << getRuleConfigClassName() << "::parseCommandLineOption() {\n"
-     << "  for (StringRef Identifier : " << Name << "Option) {\n"
-     << "    bool Enabled = Identifier.consume_front(\"!\");\n"
-     << "    if (Enabled && !setRuleEnabled(Identifier))\n"
+     << "bool " << getRuleConfigClassName() << "::parseCommandLineOption(\n"
+     << "    std::optional<StringRef> EnableRules) {\n"
+     << "  if (!EnableRules)\n"
+     << "    return true;\n"
+     << "  setRuleDisabled(\"*\");\n"
+     << "  if (EnableRules->empty())\n"
+     << "    return true;\n"
+     << "  for (StringRef Identifier : llvm::split(*EnableRules, ',')) {\n"
+     << "    bool Disabled = Identifier.consume_front(\"!\");\n"
+     << "    if (!Disabled && !setRuleEnabled(Identifier))\n"
      << "      return false;\n"
-     << "    if (!Enabled && !setRuleDisabled(Identifier))\n"
+     << "    if (Disabled && !setRuleDisabled(Identifier))\n"
      << "      return false;\n"
      << "  }\n"
      << "  return true;\n"
@@ -2721,8 +2746,8 @@ void GICombinerEmitter::emitRunCustomAction(raw_ostream &OS) {
 
 GICombinerEmitter::GICombinerEmitter(const RecordKeeper &RK,
                                      const CodeGenTarget &Target,
-                                     StringRef Name, const Record *Combiner)
-    : Records(RK), Name(Name), Target(Target), Combiner(Combiner) {}
+                                     const Record *Combiner)
+    : Records(RK), Target(Target), Combiner(Combiner) {}
 
 MatchTable
 GICombinerEmitter::buildMatchTable(MutableArrayRef<RuleMatcher> Rules) {
@@ -2818,8 +2843,6 @@ void GICombinerEmitter::run(raw_ostream &OS) {
   {
     IfDefGuardEmitter If(OS, "GET_GICOMBINER_DEPS");
     OS << "#include \"llvm/ADT/SparseBitVector.h\"\n";
-    NamespaceEmitter LlvmNS(OS, "llvm");
-    OS << "extern cl::OptionCategory GICombinerOptionCategory;\n";
   }
 
   // GET_GICOMBINER_TYPES, which needs to be included before the declaration of
@@ -2858,7 +2881,7 @@ static void EmitGICombiner(const RecordKeeper &RK, raw_ostream &OS) {
     const Record *CombinerDef = RK.getDef(Combiner);
     if (!CombinerDef)
       PrintFatalError("Could not find " + Combiner);
-    GICombinerEmitter(RK, Target, Combiner, CombinerDef).run(OS);
+    GICombinerEmitter(RK, Target, CombinerDef).run(OS);
   }
 }
 

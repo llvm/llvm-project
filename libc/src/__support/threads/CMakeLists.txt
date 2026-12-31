@@ -58,6 +58,17 @@ if(TARGET libc.src.__support.threads.${LIBC_TARGET_OS}.tcb)
   )
 endif()
 
+if(TARGET libc.src.__support.threads.${LIBC_TARGET_OS}.stack_size)
+  add_header_library(
+    stack_size
+    HDRS
+      stack_size.h
+    DEPENDS
+      .${LIBC_TARGET_OS}.stack_size
+      libc.src.__support.macros.properties.os
+  )
+endif()
+
 if(TARGET libc.src.__support.threads.${LIBC_TARGET_OS}.futex_utils)
   add_header_library(
     futex_utils
@@ -149,6 +160,7 @@ add_header_library(
     .tcb
     .thread_attributes
     libc.hdr.stdint_proxy
+    libc.hdr.types.clockid_t
     libc.hdr.types.struct_sched_param
     libc.src.__support.common
     libc.src.__support.error_or
@@ -167,6 +179,7 @@ if(TARGET libc.src.__support.threads.${LIBC_TARGET_OS}.thread)
       .cleanup_stack
       .mutex
       .${LIBC_TARGET_OS}.thread
+      libc.hdr.limits_macros
       libc.hdr.types.struct___pthread_cleanup_frame
       libc.src.__support.fixedvector
       libc.src.__support.CPP.array

@@ -40,6 +40,9 @@ add_custom_target(lldb-sbapi-dwarf-enums
 set_target_properties(lldb-sbapi-dwarf-enums PROPERTIES FOLDER "LLDB/Tablegenning")
 
 add_lldb_library(liblldb ${liblldb_library_type} ${option_framework}
+  # liblldb defines LLDB_IN_LIBLLDB, which conflicts the definitions from the PCH.
+  DISABLE_PCH_REUSE
+
   SBAddress.cpp
   SBAddressRange.cpp
   SBAddressRangeList.cpp
@@ -71,6 +74,7 @@ add_lldb_library(liblldb ${liblldb_library_type} ${option_framework}
   SBFrameList.cpp
   SBFunction.cpp
   SBHostOS.cpp
+  SBInitializationOptions.cpp
   SBInstruction.cpp
   SBInstructionList.cpp
   SBLanguageRuntime.cpp
@@ -96,6 +100,7 @@ add_lldb_library(liblldb ${liblldb_library_type} ${option_framework}
   SBSection.cpp
   SBSourceManager.cpp
   SBStatisticsOptions.cpp
+  SBStopReturnValue.cpp
   SBStream.cpp
   SBStringList.cpp
   SBStructuredData.cpp
@@ -295,13 +300,7 @@ file(GLOB root_public_headers ${LLDB_SOURCE_DIR}/include/lldb/lldb-*.h)
 file(GLOB root_private_headers ${LLDB_SOURCE_DIR}/include/lldb/lldb-private*.h)
 list(REMOVE_ITEM root_public_headers ${root_private_headers})
 
-add_custom_command(
-  OUTPUT ${lldb_header_staging_dir}
-  COMMAND ${CMAKE_COMMAND} -E make_directory ${lldb_header_staging_dir}
-  COMMENT "LLDB headers: create staging directory for LLDB headers")
-
-add_custom_target(liblldb-header-staging-dir DEPENDS ${lldb_header_staging_dir})
-set_target_properties(liblldb-header-staging-dir PROPERTIES FOLDER "LLDB/Resources/liblldb-header-staging")
+file(MAKE_DIRECTORY ${lldb_header_staging_dir})
 
 find_program(unifdef_EXECUTABLE unifdef)
 
@@ -328,8 +327,7 @@ foreach(header
         ${LLDB_SOURCE_DIR}/scripts/version-header-fix.py
         -i ${header} -o ${staged_header}
         -m ${LLDB_VERSION_MAJOR} -n ${LLDB_VERSION_MINOR} -p ${LLDB_VERSION_PATCH})
-  endif()
-  if(unifdef_EXECUTABLE)
+  elseif(unifdef_EXECUTABLE)
     # unifdef returns 0 when the file is unchanged and 1 if something was changed.
     # That means if we successfully remove SWIG code, the build system believes
     # that the command has failed and stops. This is undesirable.
@@ -341,7 +339,7 @@ foreach(header
   add_custom_target(liblldb-stage-header-${basename} DEPENDS ${staged_header})
   set_target_properties(liblldb-stage-header-${basename} PROPERTIES FOLDER "LLDB/Resources/liblldb-header-staging")
 
-  add_dependencies(liblldb-stage-header-${basename} lldb-sbapi-dwarf-enums liblldb-header-staging-dir)
+  add_dependencies(liblldb-stage-header-${basename} lldb-sbapi-dwarf-enums)
   add_dependencies(liblldb-header-staging liblldb-stage-header-${basename})
   add_custom_command(
     OUTPUT ${staged_header}

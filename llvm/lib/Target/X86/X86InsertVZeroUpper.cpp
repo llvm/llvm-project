@@ -19,6 +19,7 @@
 #include "X86Subtarget.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -41,11 +42,6 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "x86-insert-vzeroupper"
-
-static cl::opt<bool>
-    UseVZeroUpper("x86-use-vzeroupper", cl::Hidden,
-                  cl::desc("Minimize AVX to SSE transition penalty"),
-                  cl::init(true));
 
 STATISTIC(NumVZU, "Number of vzeroupper instructions inserted");
 
@@ -277,11 +273,8 @@ static bool processBasicBlock(MachineBasicBlock &MBB,
 /// Loop over all of the basic blocks, inserting vzeroupper instructions before
 /// function calls.
 static bool insertVZeroUpper(MachineFunction &MF) {
-  if (!UseVZeroUpper)
-    return false;
-
   const X86Subtarget &ST = MF.getSubtarget<X86Subtarget>();
-  if (!ST.hasAVX() || !ST.insertVZEROUPPER())
+  if (!ST.getCLOpts().use_vzeroupper || !ST.hasAVX() || !ST.insertVZEROUPPER())
     return false;
 
   MachineRegisterInfo &MRI = MF.getRegInfo();
@@ -360,6 +353,7 @@ bool X86InsertVZeroUpperLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86InsertVZeroUpperPass::run(MachineFunction &MF,
                              MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   return insertVZeroUpper(MF) ? getMachineFunctionPassPreservedAnalyses()
                                     .preserveSet<CFGAnalyses>()
                               : PreservedAnalyses::all();

@@ -1,4 +1,4 @@
-# RUN: llc -emit-call-site-info -start-after=machineverifier -filetype=obj -o - %s \
+# RUN: llc -emit-call-site-info -start-before=x86-asm-printer -filetype=obj -o - %s \
 # RUN:     | llvm-dwarfdump - | FileCheck %s --implicit-check-not=DW_TAG_GNU_call_site_parameter
 
 ## This test would previously trigger an assertion when trying to describe the
@@ -49,7 +49,7 @@
 name:            b
 alignment:       16
 callSites:
-  - { bb: 0, offset: 1, fwdArgRegs: 
+  - { bb: '%bb.0', offset: 1, fwdArgRegs:
       - { arg: 0, reg: '$cx' } }
 body:             |
   bb.0.entry:

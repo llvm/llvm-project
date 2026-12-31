@@ -13,9 +13,11 @@
 #include "llvm/Option/Arg.h"
 #include "llvm/Option/ArgList.h"
 #include "llvm/Option/OptTable.h"
+#include "llvm/Option/OptionsStruct.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
+#include "llvm/Support/TypeSize.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
 #include <cstring>
@@ -46,9 +48,11 @@ void Option::print(raw_ostream &O, bool AddNewLine) const {
     P(InputClass);
     P(UnknownClass);
     P(FlagClass);
+    P(FlagOrEqClass);
     P(JoinedClass);
     P(ValuesClass);
     P(SeparateClass);
+    P(SeparateOrEqClass);
     P(CommaJoinedClass);
     P(MultiArgClass);
     P(JoinedOrSeparateClass);
@@ -216,6 +220,23 @@ std::unique_ptr<Arg> Option::acceptInternal(const ArgList &Args,
       A->getValues().push_back(Args.getArgString(Index++));
     return A;
   }
+  case FlagOrEqClass:
+  case SeparateOrEqClass: {
+    const char *Rest = Args.getArgString(Index) + SpellingSize;
+    if (*Rest == '=')
+      return std::make_unique<Arg>(*this, CurArg, Index++, Rest + 1);
+    if (*Rest)
+      return nullptr;
+    if (getKind() == FlagOrEqClass)
+      return std::make_unique<Arg>(*this, CurArg, Index++);
+
+    Index += 2;
+    if (Index > Args.getNumInputArgStrings() ||
+        Args.getArgString(Index - 1) == nullptr)
+      return nullptr;
+    return std::make_unique<Arg>(*this, CurArg, Index - 2,
+                                 Args.getArgString(Index - 1));
+  }
   case RemainingArgsJoinedClass: {
     auto A = std::make_unique<Arg>(*this, CurArg, Index);
     if (SpellingSize != ArgStringSize) {
@@ -288,4 +309,26 @@ std::unique_ptr<Arg> Option::accept(const ArgList &Args, StringRef CurArg,
     // A Flag alias for a Joined option must provide an argument.
     UnaliasedA->getValues().push_back("");
   return UnaliasedA;
+}
+
+bool llvm::opt::parseArgValue(StringRef S, ElementCount &V) {
+  unsigned MinValue;
+  if (!S.getAsInteger(0, MinValue)) {
+    V = ElementCount::getFixed(MinValue);
+    return true;
+  }
+
+  if (!S.consume_front("vscale"))
+    return false;
+
+  S = S.ltrim();
+  if (!S.consume_front('x'))
+    return false;
+
+  S = S.ltrim();
+  if (S.getAsInteger(0, MinValue))
+    return false;
+
+  V = ElementCount::getScalable(MinValue);
+  return true;
 }

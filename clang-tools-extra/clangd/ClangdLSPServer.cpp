@@ -35,6 +35,7 @@
 #include "llvm/Support/Error.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/JSON.h"
+#include "llvm/Support/Path.h"
 #include "llvm/Support/SHA1.h"
 #include "llvm/Support/ScopedPrinter.h"
 #include "llvm/Support/raw_ostream.h"
@@ -728,6 +729,12 @@ void ClangdLSPServer::onSync(const NoParams &, Callback<std::nullptr_t> Reply) {
 void ClangdLSPServer::onDocumentDidOpen(
     const DidOpenTextDocumentParams &Params) {
   PathRef File = Params.textDocument.uri.file();
+  StringRef TrailingComponent = llvm::sys::path::filename(File);
+  if (llvm::sys::path::is_separator(File.back()) || TrailingComponent == ".." ||
+      TrailingComponent == ".") {
+    elog("Ignoring didOpen for directory: {0}", File);
+    return;
+  }
 
   const std::string &Contents = Params.textDocument.text;
 
@@ -1660,7 +1667,7 @@ void ClangdLSPServer::onAST(const ASTParams &Params,
 }
 
 ClangdLSPServer::ClangdLSPServer(Transport &Transp, const ThreadsafeFS &TFS,
-                                 const ClangdLSPServer::Options &Opts)
+                                 ClangdLSPServer::Options &&Opts)
     : ShouldProfile(/*Period=*/std::chrono::minutes(5),
                     /*Delay=*/std::chrono::minutes(1)),
       ShouldCleanupMemory(/*Period=*/std::chrono::minutes(1),
@@ -1668,12 +1675,13 @@ ClangdLSPServer::ClangdLSPServer(Transport &Transp, const ThreadsafeFS &TFS,
       BackgroundContext(Context::current().clone()), Transp(Transp),
       MsgHandler(new MessageHandler(*this)), TFS(TFS),
       SupportedSymbolKinds(defaultSymbolKinds()),
-      SupportedCompletionItemKinds(defaultCompletionItemKinds()), Opts(Opts) {
-  if (Opts.ConfigProvider) {
-    assert(!Opts.ContextProvider &&
+      SupportedCompletionItemKinds(defaultCompletionItemKinds()),
+      Opts(std::move(Opts)) {
+  if (this->Opts.ConfigProvider) {
+    assert(!this->Opts.ContextProvider &&
            "Only one of ConfigProvider and ContextProvider allowed!");
     this->Opts.ContextProvider = ClangdServer::createConfiguredContextProvider(
-        Opts.ConfigProvider, this);
+        this->Opts.ConfigProvider.get(), this);
   }
   LSPBinder Bind(this->Handlers, *this);
   Bind.method("initialize", this, &ClangdLSPServer::onInitialize);

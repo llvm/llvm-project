@@ -13,11 +13,11 @@
 #ifndef LLVM_LIB_TRANSFORMS_COROUTINES_COROCLONER_H
 #define LLVM_LIB_TRANSFORMS_COROUTINES_COROCLONER_H
 
+#include "llvm/IR/CoroInstr.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/Support/TimeProfiler.h"
 #include "llvm/Transforms/Coroutines/ABI.h"
-#include "llvm/Transforms/Coroutines/CoroInstr.h"
 #include "llvm/Transforms/Utils/ValueMapper.h"
 
 namespace llvm::coro {
@@ -63,7 +63,7 @@ protected:
       : OrigF(OrigF), Suffix(Suffix), Shape(Shape),
         FKind(Shape.ABI == ABI::Async ? CloneKind::Async
                                       : CloneKind::Continuation),
-        Builder(OrigF.getContext()), TTI(TTI), NewF(NewF),
+        Builder(*OrigF.getParent()), TTI(TTI), NewF(NewF),
         ActiveSuspend(ActiveSuspend) {
     assert(Shape.ABI == ABI::Retcon || Shape.ABI == ABI::RetconOnce ||
            Shape.ABI == ABI::Async);
@@ -75,7 +75,7 @@ public:
   BaseCloner(Function &OrigF, const Twine &Suffix, coro::Shape &Shape,
              CloneKind FKind, TargetTransformInfo &TTI)
       : OrigF(OrigF), Suffix(Suffix), Shape(Shape), FKind(FKind),
-        Builder(OrigF.getContext()), TTI(TTI) {}
+        Builder(*OrigF.getParent()), TTI(TTI) {}
 
   virtual ~BaseCloner() = default;
 

@@ -26,6 +26,7 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
@@ -41,9 +42,6 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "bpf-mi-zext-elim"
-
-static cl::opt<int> GotolAbsLowBound("gotol-abs-low-bound", cl::Hidden,
-  cl::init(INT16_MAX >> 1), cl::desc("Specify gotol lower bound"));
 
 STATISTIC(ZExtElemNum, "Number of zero extension shifts eliminated");
 
@@ -87,6 +85,10 @@ public:
   static char ID;
   BPFMIPeepholeLegacy() : MachineFunctionPass(ID) {}
   bool runOnMachineFunction(MachineFunction &MF) override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 // Initialize class variables.
@@ -230,8 +232,14 @@ bool BPFMIPeepholeImpl::eliminateZExtSeq() {
             .addReg(SubReg)
             .addImm(BPF::sub_32);
 
-        SllMI->eraseFromParent();
-        MovMI->eraseFromParent();
+        // The results of the mov and of the left shift can have other users.
+        if (MRI->hasOneNonDBGUse(ShfReg)) {
+          bool MovIsDead = MRI->hasOneNonDBGUse(MovMI->getOperand(0).getReg());
+
+          SllMI->eraseFromParent();
+          if (MovIsDead)
+            MovMI->eraseFromParent();
+        }
         // MI is the right shift, we can't erase it in it's own iteration.
         // Mark it to ToErase, and erase in the next iteration.
         ToErase = &MI;
@@ -311,6 +319,7 @@ bool BPFMIPeepholeLegacy::runOnMachineFunction(MachineFunction &MF) {
 
 PreservedAnalyses BPFMIPeepholePass::run(MachineFunction &MF,
                                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   BPFMIPeepholeImpl Impl;
   return Impl.runOnMachineFunction(MF)
              ? getMachineFunctionPassPreservedAnalyses()
@@ -359,6 +368,10 @@ public:
   static char ID;
   BPFMIPreEmitPeepholeLegacy() : MachineFunctionPass(ID) {}
   bool runOnMachineFunction(MachineFunction &MF) override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 // Initialize class variables.
@@ -415,7 +428,8 @@ bool BPFMIPreEmitPeepholeImpl::in16BitRange(int Num) {
   // Well, the cut-off is not precisely at 16bit range since
   // new codes are added during the transformation. So let us
   // a little bit conservative.
-  return Num >= -GotolAbsLowBound && Num <= GotolAbsLowBound;
+  int Bound = MF->getSubtarget<BPFSubtarget>().getCLOpts().gotol_abs_low_bound;
+  return Num >= -Bound && Num <= Bound;
 }
 
 // Before cpu=v4, only 16bit branch target offset (-0x8000 to 0x7fff)
@@ -494,11 +508,14 @@ bool BPFMIPreEmitPeepholeImpl::adjustBranch() {
     }
 
     const BasicBlock *TermBB = MBB->getBasicBlock();
+    // 'if r1 == r2 goto' has three operands, 'unwind_goto' has one.
+    MachineOperand &CondTarget =
+        CondJmp->getOperand(CondJmp->getNumExplicitOperands() - 1);
     int Dist;
 
     // (3). conditional jmp to another bb or follow through.
     if (!UncondJmp) {
-      CondTargetBB = CondJmp->getOperand(2).getMBB();
+      CondTargetBB = CondTarget.getMBB();
       MachineBasicBlock *FollowBB = FollowThroughBB[MBB];
       Dist = SoFarNumInsns[CondTargetBB] - CondTargetBB->size() - CurrNumInsns;
       if (in16BitRange(Dist))
@@ -527,16 +544,7 @@ bool BPFMIPreEmitPeepholeImpl::adjustBranch() {
       MF->insert(MBB_I, New_B1);
 
       // replace B2 cond jump
-      if (CondJmp->getOperand(1).isReg())
-        BuildMI(*MBB, MachineBasicBlock::iterator(*CondJmp), CondJmp->getDebugLoc(), TII->get(CondJmp->getOpcode()))
-            .addReg(CondJmp->getOperand(0).getReg())
-            .addReg(CondJmp->getOperand(1).getReg())
-            .addMBB(New_B1);
-      else
-        BuildMI(*MBB, MachineBasicBlock::iterator(*CondJmp), CondJmp->getDebugLoc(), TII->get(CondJmp->getOpcode()))
-            .addReg(CondJmp->getOperand(0).getReg())
-            .addImm(CondJmp->getOperand(1).getImm())
-            .addMBB(New_B1);
+      CondTarget.setMBB(New_B1);
 
       // it is possible that CondTargetBB and FollowBB are the same. But the
       // above Dist checking should already filtered this case.
@@ -552,13 +560,12 @@ bool BPFMIPreEmitPeepholeImpl::adjustBranch() {
 
       New_B0->addSuccessor(FollowBB);
       New_B1->addSuccessor(CondTargetBB);
-      CondJmp->eraseFromParent();
       Changed = true;
       continue;
     }
 
     //  (4). conditional jmp followed by an unconditional jmp.
-    CondTargetBB = CondJmp->getOperand(2).getMBB();
+    CondTargetBB = CondTarget.getMBB();
     JmpBB = UncondJmp->getOperand(0).getMBB();
 
     // We have
@@ -587,16 +594,7 @@ bool BPFMIPreEmitPeepholeImpl::adjustBranch() {
       MF->insert(++MBB->getIterator(), New_B);
 
       // replace B2 cond jump
-      if (CondJmp->getOperand(1).isReg())
-        BuildMI(*MBB, MachineBasicBlock::iterator(*CondJmp), CondJmp->getDebugLoc(), TII->get(CondJmp->getOpcode()))
-            .addReg(CondJmp->getOperand(0).getReg())
-            .addReg(CondJmp->getOperand(1).getReg())
-            .addMBB(New_B);
-      else
-        BuildMI(*MBB, MachineBasicBlock::iterator(*CondJmp), CondJmp->getDebugLoc(), TII->get(CondJmp->getOpcode()))
-            .addReg(CondJmp->getOperand(0).getReg())
-            .addImm(CondJmp->getOperand(1).getImm())
-            .addMBB(New_B);
+      CondTarget.setMBB(New_B);
 
       if (CondTargetBB != JmpBB)
         MBB->removeSuccessor(CondTargetBB);
@@ -606,7 +604,6 @@ bool BPFMIPreEmitPeepholeImpl::adjustBranch() {
       BuildMI(New_B, CondJmp->getDebugLoc(), TII->get(BPF::JMPL)).addMBB(CondTargetBB);
 
       New_B->addSuccessor(CondTargetBB);
-      CondJmp->eraseFromParent();
       Changed = true;
     }
 
@@ -755,17 +752,18 @@ bool BPFMIPreEmitPeepholeImpl::removeMayGotoZero() {
   return Changed;
 }
 
-// If the last insn in a funciton is 'JAL &bpf_unreachable', let us add an
-// 'exit' insn after that insn. This will ensure no fallthrough at the last
+// If the last non-debug insn in a function is 'JAL &bpf_unreachable', let us
+// add an 'exit' insn after it. This will ensure no fallthrough at the last
 // insn, making kernel verification easier.
 bool BPFMIPreEmitPeepholeImpl::addExitAfterUnreachable() {
   MachineBasicBlock &MBB = MF->back();
-  MachineInstr &MI = MBB.back();
-  if (MI.getOpcode() != BPF::JAL || !MI.getOperand(0).isGlobal() ||
-      MI.getOperand(0).getGlobal()->getName() != BPF_TRAP)
+  auto MBBI = MBB.getLastNonDebugInstr(/*SkipPseudoOp=*/false);
+  if (MBBI == MBB.end() || MBBI->getOpcode() != BPF::JAL ||
+      !MBBI->getOperand(0).isGlobal() ||
+      MBBI->getOperand(0).getGlobal()->getName() != BPF_TRAP)
     return false;
 
-  BuildMI(&MBB, MI.getDebugLoc(), TII->get(BPF::RET));
+  BuildMI(&MBB, MBBI->getDebugLoc(), TII->get(BPF::RET));
   return true;
 }
 
@@ -789,6 +787,8 @@ bool BPFMIPreEmitPeepholeLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 BPFMIPreEmitPeepholePass::run(MachineFunction &MF,
                               MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   BPFMIPreEmitPeepholeImpl Impl;
   return Impl.runOnMachineFunction(MF)
              ? getMachineFunctionPassPreservedAnalyses()

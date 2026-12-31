@@ -111,6 +111,7 @@ protected:
   // error, and we shouldn't be asking for it here.
   const MLModelRunner &getRunner() const { return *Runner; }
   float getPriorityImpl(const LiveInterval &LI) const;
+  void populateInputFeatures(const LiveInterval &LI) const;
   unsigned getPriority(const LiveInterval &LI) const override;
 
 private:
@@ -250,13 +251,16 @@ public:
 
   void logRewardIfNeeded(const MachineFunction &MF,
                          llvm::function_ref<float()> GetReward) override {
-    if (!Log || !Log->hasAnyObservationForContext(MF.getName()))
+    if (!Log)
+      return;
+    std::string Ctx = getContextName(MF);
+    if (!Log->hasAnyObservationForContext(Ctx))
       return;
     // The function pass manager would run all the function passes for a
     // function, so we assume the last context belongs to this function. If
     // this invariant ever changes, we can implement at that time switching
     // contexts. At this point, it'd be an error
-    if (Log->currentContext() != MF.getName()) {
+    if (Log->currentContext() != Ctx) {
       MF.getFunction().getContext().emitError(
           "The training log context shouldn't have had changed.");
     }
@@ -268,9 +272,10 @@ public:
   getAdvisor(const MachineFunction &MF, const RAGreedy &RA,
              SlotIndexes &SI) override {
     if (!Runner)
-      return nullptr;
-    if (Log) {
-      Log->switchContext(MF.getName());
+      return std::make_unique<DefaultPriorityAdvisor>(MF, RA, &SI);
+    if (Log && LastFunctionNumber != MF.getFunctionNumber()) {
+      LastFunctionNumber = MF.getFunctionNumber();
+      Log->switchContext(getContextName(MF));
     }
     return std::make_unique<DevelopmentModePriorityAdvisor>(
         MF, RA, &SI, Runner.get(), Log.get());
@@ -278,6 +283,11 @@ public:
 
   std::unique_ptr<MLModelRunner> Runner;
   std::unique_ptr<Logger> Log;
+  std::optional<unsigned> LastFunctionNumber;
+
+  static std::string getContextName(const MachineFunction &MF) {
+    return getLoggerContextName(MF.getName(), MF.getFunctionNumber());
+  }
 };
 
 class DevelopmentModePriorityAdvisorAnalysisLegacy final
@@ -343,14 +353,17 @@ static unsigned convertAdviceToPriority(double Advice) {
   return static_cast<unsigned>(Advice);
 }
 
-float MLPriorityAdvisor::getPriorityImpl(const LiveInterval &LI) const {
+void MLPriorityAdvisor::populateInputFeatures(const LiveInterval &LI) const {
   const unsigned Size = LI.getSize();
   LiveRangeStage Stage = RA.getExtraInfo().getStage(LI);
 
   *Runner->getTensor<int64_t>(0) = static_cast<int64_t>(Size);
   *Runner->getTensor<int64_t>(1) = static_cast<int64_t>(Stage);
   *Runner->getTensor<float>(2) = static_cast<float>(LI.weight());
+}
 
+float MLPriorityAdvisor::getPriorityImpl(const LiveInterval &LI) const {
+  populateInputFeatures(LI);
   return Runner->evaluate<float>();
 }
 
@@ -368,13 +381,14 @@ unsigned
 DevelopmentModePriorityAdvisor::getPriority(const LiveInterval &LI) const {
   unsigned Prio = 0;
 
+  populateInputFeatures(LI);
   if (isa<ModelUnderTrainingRunner>(getRunner())) {
     Prio = convertAdviceToPriority(MLPriorityAdvisor::getPriorityImpl(LI));
   } else {
     Prio = getDefaultAdvisor().getPriority(LI);
   }
 
-  if (TrainingLog.empty())
+  if (!Log)
     return Prio;
 
   // TODO(mtrofin): when we support optional rewards, this can go away. In the

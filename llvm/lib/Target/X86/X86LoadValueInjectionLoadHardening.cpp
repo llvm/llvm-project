@@ -45,6 +45,7 @@
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineDominanceFrontier.h"
 #include "llvm/CodeGen/MachineDominators.h"
@@ -56,7 +57,6 @@
 #include "llvm/CodeGen/RDFGraph.h"
 #include "llvm/CodeGen/RDFLiveness.h"
 #include "llvm/InitializePasses.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/DOTGraphTraits.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/DynamicLibrary.h"
@@ -73,34 +73,6 @@ STATISTIC(NumFunctionsConsidered, "Number of functions analyzed");
 STATISTIC(NumFunctionsMitigated, "Number of functions for which mitigations "
                                  "were deployed");
 STATISTIC(NumGadgets, "Number of LVI gadgets detected during analysis");
-
-static cl::opt<std::string> OptimizePluginPath(
-    PASS_KEY "-opt-plugin",
-    cl::desc("Specify a plugin to optimize LFENCE insertion"), cl::Hidden);
-
-static cl::opt<bool> NoConditionalBranches(
-    PASS_KEY "-no-cbranch",
-    cl::desc("Don't treat conditional branches as disclosure gadgets. This "
-             "may improve performance, at the cost of security."),
-    cl::init(false), cl::Hidden);
-
-static cl::opt<bool> EmitDot(
-    PASS_KEY "-dot",
-    cl::desc(
-        "For each function, emit a dot graph depicting potential LVI gadgets"),
-    cl::init(false), cl::Hidden);
-
-static cl::opt<bool> EmitDotOnly(
-    PASS_KEY "-dot-only",
-    cl::desc("For each function, emit a dot graph depicting potential LVI "
-             "gadgets, and do not insert any fences"),
-    cl::init(false), cl::Hidden);
-
-static cl::opt<bool> EmitDotVerify(
-    PASS_KEY "-dot-verify",
-    cl::desc("For each function, emit a dot graph to stdout depicting "
-             "potential LVI gadgets, used for testing purposes only"),
-    cl::init(false), cl::Hidden);
 
 static llvm::sys::DynamicLibrary OptimizeDL;
 typedef int (*OptimizeCutT)(unsigned int *Nodes, unsigned int NodesSize,
@@ -142,6 +114,10 @@ public:
 
   StringRef getPassName() const override { return X86LVILHPassName; }
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
+  }
   bool runOnMachineFunction(MachineFunction &MF) override;
 
   static char ID;
@@ -260,6 +236,7 @@ bool X86LoadValueInjectionLoadHardeningImpl::run(
   LLVM_DEBUG(dbgs() << "***** " << X86LVILHPassName << " : " << MF.getName()
                     << " *****\n");
   STI = &MF.getSubtarget<X86Subtarget>();
+  const X86Options &CLOpts = STI->getCLOpts();
 
   // FIXME: support 32-bit
   if (!STI->is64Bit())
@@ -274,12 +251,12 @@ bool X86LoadValueInjectionLoadHardeningImpl::run(
   if (Graph == nullptr)
     return false; // didn't find any gadgets
 
-  if (EmitDotVerify) {
+  if (CLOpts.lvi_load_dot_verify) {
     writeGadgetGraph(outs(), MF, Graph.get());
     return false;
   }
 
-  if (EmitDot || EmitDotOnly) {
+  if (CLOpts.lvi_load_dot || CLOpts.lvi_load_dot_only) {
     LLVM_DEBUG(dbgs() << "Emitting gadget graph...\n");
     std::error_code FileError;
     std::string FileName = "lvi.";
@@ -291,16 +268,16 @@ bool X86LoadValueInjectionLoadHardeningImpl::run(
     writeGadgetGraph(FileOut, MF, Graph.get());
     FileOut.close();
     LLVM_DEBUG(dbgs() << "Emitting gadget graph... Done\n");
-    if (EmitDotOnly)
+    if (CLOpts.lvi_load_dot_only)
       return false;
   }
 
   int FencesInserted;
-  if (!OptimizePluginPath.empty()) {
+  if (!CLOpts.lvi_load_opt_plugin.empty()) {
     if (!OptimizeDL.isValid()) {
       std::string ErrorMsg;
       OptimizeDL = llvm::sys::DynamicLibrary::getPermanentLibrary(
-          OptimizePluginPath.c_str(), &ErrorMsg);
+          CLOpts.lvi_load_opt_plugin.str().c_str(), &ErrorMsg);
       if (!ErrorMsg.empty())
         report_fatal_error(Twine("Failed to load opt plugin: \"") + ErrorMsg +
                            "\"");
@@ -401,7 +378,7 @@ X86LoadValueInjectionLoadHardeningImpl::getGadgetGraph(
 
             // Check whether this use can transmit (leak) its value.
             if (instrUsesRegToAccessMemory(UseMI, UseMO.getReg()) ||
-                (!NoConditionalBranches &&
+                (!STI->getCLOpts().lvi_load_no_cbranch &&
                  instrUsesRegToBranch(UseMI, UseMO.getReg()))) {
               Transmitters[Def.Id].push_back(Use.Addr->getOwner(DFG).Id);
               if (UseMI.mayLoad())
@@ -493,9 +470,9 @@ X86LoadValueInjectionLoadHardeningImpl::getGadgetGraph(
   std::function<void(MachineBasicBlock *, GraphIter, unsigned)> TraverseCFG =
       [&](MachineBasicBlock *MBB, GraphIter GI, unsigned ParentDepth) {
         unsigned LoopDepth = MLI.getLoopDepth(MBB);
-        if (!MBB->empty()) {
-          // Always add the first instruction in each block
-          auto NI = MBB->begin();
+        auto NI = MBB->getFirstNonDebugInstr(/*SkipPseudoOp=*/false);
+        if (NI != MBB->end()) {
+          // Always add the first non-debug instruction in each block.
           auto BeginBB = MaybeAddNode(&*NI);
           Builder.addEdge(ParentDepth, GI, BeginBB.first);
           if (!BlocksVisited.insert(MBB).second)
@@ -816,6 +793,8 @@ bool X86LoadValueInjectionLoadHardeningLegacy::runOnMachineFunction(
 
 PreservedAnalyses X86LoadValueInjectionLoadHardeningPass::run(
     MachineFunction &MF, MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   // Bail early (without computing analyses) if LVI load hardening is disabled.
   if (!MF.getSubtarget<X86Subtarget>().useLVILoadHardening()) {
     return PreservedAnalyses::all();

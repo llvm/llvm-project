@@ -34,7 +34,16 @@ enum class RelocSectionSymType {
   None,     // Never use section symbols
 };
 
+enum class ShowMCInstMode {
+  None,
+  Full,
+  Compact,
+};
+
 class StringRef;
+namespace cl {
+class LibraryOptionsContext;
+} // namespace cl
 
 class MCTargetOptions {
 public:
@@ -53,7 +62,6 @@ public:
   bool MCIncrementalLinkerCompatible : 1;
   bool FDPIC : 1;
   bool ShowMCEncoding : 1;
-  bool ShowMCInst : 1;
   bool AsmVerbose : 1;
 
   /// Preserve Comments in Assembly.
@@ -66,6 +74,9 @@ public:
 
   bool ImplicitMapSyms = false;
 
+  /// Use relocations for DWARF cross-section offsets in Mach-O.
+  bool MachORelocatableDwarf = false;
+
   // If true, prefer R_X86_64_[REX_]GOTPCRELX to R_X86_64_GOTPCREL on x86-64
   // ELF.
   bool X86RelaxRelocations = true;
@@ -77,6 +88,8 @@ public:
 
   // For ELF relocations, controls section symbol conversion.
   RelocSectionSymType RelocSectionSym = RelocSectionSymType::All;
+
+  ShowMCInstMode ShowMCInst = ShowMCInstMode::None;
 
   std::optional<unsigned> OutputAsmVariant;
 
@@ -132,6 +145,11 @@ public:
   // and TType encodings; on AArch64/PPC64 only the FDE CFI encoding changes
   // (personality/LSDA/TType already default to sdata8).
   bool LargeEHEncoding = false;
+
+  // The library options of the compilation, usually its LLVMContext's.
+  // TODO: Make it non-null once every tool sets it. Null means the global
+  // values.
+  const cl::LibraryOptionsContext *LibraryOptions = nullptr;
 
   LLVM_ABI MCTargetOptions();
 

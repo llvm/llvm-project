@@ -231,6 +231,16 @@ def NonnullGlobalConstantsChecker: Checker<"NonnilStringConstants">,
   Documentation<NotDocumented>,
   Hidden;
 
+def LifetimeModeling : Checker<"LifetimeModeling">,
+  HelpText<"Model lifetime annotations for other checkers">,
+  Documentation<NotDocumented>,
+  Hidden;
+
+def StackUseAfterScope : Checker<"StackUseAfterScope">,
+  HelpText<"Check for uses of stack objects after their scope has ended">,
+  Dependencies<[LifetimeModeling]>,
+  Documentation<HasDocumentation>;
+
 } // end "core"
 
 let ParentPackage = CoreAlpha in {
@@ -289,19 +299,9 @@ def StdVariantChecker : Checker<"StdVariant">,
   HelpText<"Check for bad type access for std::variant.">,
   Documentation<HasDocumentation>;
 
-def LifetimeModeling : Checker<"LifetimeModeling">,
-  HelpText<"Model lifetime annotations for other checkers">,
-  Documentation<NotDocumented>,
-  Hidden;
-
 def UseAfterLifetimeEnd : Checker<"UseAfterLifetimeEnd">,
   HelpText<"Check for uses of references or pointers that "
            "outlive their bound object">,
-  Dependencies<[LifetimeModeling]>,
-  Documentation<HasDocumentation>;
-
-def DanglingPtrDeref : Checker<"DanglingPtrDeref">,
-  HelpText<"Check for dereferences of a dangling pointer">,
   Dependencies<[LifetimeModeling]>,
   Documentation<HasDocumentation>;
 
@@ -625,10 +625,6 @@ def PthreadLockChecker : Checker<"PthreadLock">,
                   Released>
   ]>,
   Dependencies<[PthreadLockBase]>,
-  Documentation<HasDocumentation>;
-
-def SimpleStreamChecker : Checker<"SimpleStream">,
-  HelpText<"Check for misuses of stream APIs">,
   Documentation<HasDocumentation>;
 
 } // end "alpha.unix"
@@ -1482,6 +1478,12 @@ def AnalysisOrderChecker : Checker<"AnalysisOrder">,
                   Released,
                   Hide>,
     CmdLineOption<Boolean,
+                  "LifetimeEnd",
+                  "",
+                  "false",
+                  Released,
+                  Hide>,
+    CmdLineOption<Boolean,
                   "RegionChanges",
                   "",
                   "false",
@@ -1787,7 +1789,7 @@ def UnretainedCallArgsChecker : Checker<"UnretainedCallArgsChecker">,
   Documentation<HasDocumentation>;
 
 def UnborrowedCallArgsChecker : Checker<"UnborrowedCallArgsChecker">,
-  HelpText<"Check call arguments holding a loan on a CanBorrow object that is not guarded by a Borrow.">,
+  HelpText<"Check call arguments holding a loan on a CanBorrow object that is not guarded by const or a Borrow.">,
   Documentation<HasDocumentation>;
 
 def UncountedLocalVarsChecker : Checker<"UncountedLocalVarsChecker">,
@@ -1807,11 +1809,11 @@ def UnretainedLocalVarsChecker : Checker<"UnretainedLocalVarsChecker">,
   Documentation<HasDocumentation>;
 
 def UnborrowedLocalVarsChecker : Checker<"UnborrowedLocalVarsChecker">,
-  HelpText<"Check local variables holding a loan on a CanBorrow object that is not guarded by a Borrow.">,
+  HelpText<"Check local variables holding a loan on a CanBorrow object that is not guarded by const or a Borrow.">,
   Documentation<HasDocumentation>;
 
 def UnborrowedLambdaCapturesChecker : Checker<"UnborrowedLambdaCapturesChecker">,
-  HelpText<"Check lambda captures holding a loan on a CanBorrow object that is not guarded by a Borrow.">,
+  HelpText<"Check lambda captures holding a loan on a CanBorrow object that is not guarded by const or a Borrow.">,
   Documentation<HasDocumentation>;
 
 def RetainPtrCtorAdoptChecker : Checker<"RetainPtrCtorAdoptChecker">,

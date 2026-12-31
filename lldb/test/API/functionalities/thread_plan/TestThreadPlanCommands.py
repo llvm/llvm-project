@@ -2,7 +2,6 @@
 Test that thread plan listing, and deleting works.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 import lldbsuite.test.lldbutil as lldbutil
@@ -12,7 +11,6 @@ from lldbsuite.test.lldbtest import *
 class TestThreadPlanCommands(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
 
-    @skipIfWindows
     def test_thread_plan_actions(self):
         self.build()
         self.main_source_file = lldb.SBFileSpec("main.c")
@@ -107,7 +105,7 @@ class TestThreadPlanCommands(TestBase):
                 result_idx += 1
 
     def thread_plan_test(self):
-        (target, process, thread, bkpt) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, bkpt = lldbutil.run_to_source_breakpoint(
             self, "Set a breakpoint here", self.main_source_file
         )
 

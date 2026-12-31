@@ -16,7 +16,6 @@
 #include "MipsMachineFunction.h"
 #include "MipsSEInstrInfo.h"
 #include "MipsSubtarget.h"
-#include "MipsTargetMachine.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -33,9 +32,6 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "mips-reg-info"
-
-MipsSERegisterInfo::MipsSERegisterInfo(const MipsSubtarget &STI)
-    : MipsRegisterInfo(STI) {}
 
 bool MipsSERegisterInfo::
 requiresRegisterScavenging(const MachineFunction &MF) const {
@@ -145,8 +141,7 @@ void MipsSERegisterInfo::eliminateFI(MachineBasicBlock::iterator II,
   MachineFrameInfo &MFI = MF.getFrameInfo();
   MipsFunctionInfo *MipsFI = MF.getInfo<MipsFunctionInfo>();
 
-  MipsABIInfo ABI =
-      static_cast<const MipsTargetMachine &>(MF.getTarget()).getABI();
+  MipsABIInfo ABI = MF.getSubtarget<MipsSubtarget>().getABI();
   const MipsRegisterInfo *RegInfo =
     static_cast<const MipsRegisterInfo *>(MF.getSubtarget().getRegisterInfo());
 
@@ -175,7 +170,9 @@ void MipsSERegisterInfo::eliminateFI(MachineBasicBlock::iterator II,
       IsISRRegFI)
     FrameReg = ABI.GetStackPtr();
   else if (RegInfo->hasStackRealignment(MF)) {
-    if (MFI.hasVarSizedObjects() && !MFI.isFixedObjectIndex(FrameIndex))
+    const auto *TFI = static_cast<const MipsFrameLowering *>(
+        MF.getSubtarget().getFrameLowering());
+    if (TFI->hasBP(MF) && !MFI.isFixedObjectIndex(FrameIndex))
       FrameReg = ABI.GetBasePtr();
     else if (MFI.isFixedObjectIndex(FrameIndex))
       FrameReg = getFrameRegister(MF);

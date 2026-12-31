@@ -1,6 +1,6 @@
-; RUN: opt -mtriple=amdgpu6.00-- -S -lowerswitch -amdgpu-unify-divergent-exit-nodes -verify -structurizecfg -verify -si-annotate-control-flow -simplifycfg-require-and-preserve-domtree=1 %s | FileCheck -check-prefix=IR %s
-; RUN: opt -mtriple=amdgpu11.00-- -mattr=+wavefrontsize64 -S -lowerswitch -amdgpu-unify-divergent-exit-nodes -verify -structurizecfg -verify -si-annotate-control-flow -simplifycfg-require-and-preserve-domtree=1 %s | FileCheck -check-prefix=IR %s
-; RUN: llc -mtriple=amdgpu6.00 -simplifycfg-require-and-preserve-domtree=1 < %s | FileCheck -check-prefix=GCN %s
+; RUN: opt -S -passes=lower-switch %s | opt -mtriple=amdgpu6.00-- -S -amdgpu-unify-divergent-exit-nodes -structurizecfg -si-annotate-control-flow -verify-each | FileCheck -check-prefix=IR %s
+; RUN: opt -S -passes=lower-switch %s | opt -mtriple=amdgpu11.00-- -mattr=+wavefrontsize64 -S -amdgpu-unify-divergent-exit-nodes -structurizecfg -si-annotate-control-flow -verify-each | FileCheck -check-prefix=IR %s
+; RUN: llc -mtriple=amdgpu6.00 < %s | FileCheck -check-prefix=GCN %s
 
 ; Add an extra verifier runs. There were some cases where invalid IR
 ; was produced but happened to be fixed by the later passes.
@@ -68,9 +68,8 @@
 ; GCN-DAG:  s_xor_b64
 
 ; GCN: ; %LeafBlock1
-; GCN-NEXT: v_cmp_ne_u32_e32    vcc, 2,
 ; GCN-NEXT: s_mov_b64           [[EXIT0]], exec
-; GCN-NEXT: s_and_b64           [[EXIT1]], vcc, exec
+; GCN-NEXT: v_cmp_ne_u32_e64    [[EXIT1]], 2,
 
 ; GCN: ; %Flow
 ; GCN-NEXT: s_andn2_saveexec_b64
@@ -80,10 +79,8 @@
 ; GCN-DAG:  v_cmp_ne_u32_e64    [[INV:s\[[0-9]+:[0-9]+\]]], 1,
 ; GCN-DAG:  s_andn2_b64         [[EXIT0]], [[EXIT0]], exec
 ; GCN-DAG:  s_andn2_b64         [[EXIT1]], [[EXIT1]], exec
-; GCN-DAG:  s_and_b64           [[TMP0:s\[[0-9]+:[0-9]+\]]], vcc, exec
-; GCN-DAG:  s_and_b64           [[TMP1:s\[[0-9]+:[0-9]+\]]], [[INV]], exec
-; GCN-DAG:  s_or_b64            [[EXIT0]], [[EXIT0]], [[TMP0]]
-; GCN-DAG:  s_or_b64            [[EXIT1]], [[EXIT1]], [[TMP1]]
+; GCN-DAG:  s_or_b64            [[EXIT0]], [[EXIT0]], vcc
+; GCN-DAG:  s_or_b64            [[EXIT1]], [[EXIT1]], [[INV]]
 
 ; GCN: ; %Flow4
 ; GCN-NEXT: s_or_b64            exec, exec,
@@ -361,7 +358,7 @@ exit1:                                     ; preds = %LeafBlock, %LeafBlock1
 ; GCN: s_cmp_gt_i32 s0, 1
 ; GCN: s_cbranch_scc0 [[FLOW:.LBB[0-9]+_[0-9]+]]
 
-; GCN: v_cmp_ne_u32_e32 vcc, 7, v0
+; GCN: v_cmp_ne_u32_e64 s{{\[[0-9]+:[0-9]+\]}}, 7, v0
 
 ; GCN: {{^}}[[FLOW]]:
 
@@ -631,16 +628,19 @@ uniform.ret:
   ret void
 }
 
+; The uniform region is not structurized.
+
 ; IR-LABEL: @uniform_complex_multi_ret_nest_in_divergent_triangle(
-; IR: Flow1:                                            ; preds = %uniform.ret1, %uniform.multi.exit.region
-; IR: %6 = phi i1 [ false, %uniform.ret1 ], [ true, %uniform.multi.exit.region ]
-; IR: br i1 %6, label %uniform.if, label %Flow2
+; IR: uniform.multi.exit.region:                        ; preds = %Flow
+; IR: br i1 %uniform.cond0, label %uniform.if, label %uniform.ret1, !structurizecfg.uniform
 
-; IR: Flow:                                             ; preds = %uniform.then, %uniform.if
-; IR: %7 = phi i1 [ %uniform.cond2, %uniform.then ], [ %uniform.cond1.inv, %uniform.if ]
-; IR: br i1 %7, label %uniform.endif, label %uniform.ret0
+; IR: uniform.if:                                       ; preds = %uniform.multi.exit.region
+; IR: br i1 %uniform.cond1, label %uniform.then, label %uniform.endif, !structurizecfg.uniform
 
-; IR: UnifiedReturnBlock:                               ; preds = %Flow3, %Flow2
+; IR: uniform.then:                                     ; preds = %uniform.if
+; IR: br i1 %uniform.cond2, label %uniform.ret0, label %uniform.endif, !structurizecfg.uniform
+
+; IR: UnifiedReturnBlock:                               ; preds = %Flow, %uniform.ret1, %uniform.ret0
 ; IR-NEXT: call void @llvm.amdgcn.end.cf.i64(i64 %5)
 ; IR-NEXT: ret void
 define amdgpu_kernel void @uniform_complex_multi_ret_nest_in_divergent_triangle(i32 %arg0) #0 {
@@ -724,7 +724,7 @@ bb5:                                              ; preds = %bb3
 ; IR: br i1 [[CND:%.*]], label %[[LOOP:.*]], label %[[EXP:.*]]
 
 ; IR: [[LOOP]]:
-; IR-NEXT: br i1 false, label %DummyReturnBlock, label %[[LOOP]]
+; IR-NEXT: br i1 true, label %[[LOOP]], label %DummyReturnBlock
 
 ; IR: [[EXP]]:
 ; IR-NEXT: call void @llvm.amdgcn.exp.compr.v2f16(i32 0, i32 15, <2 x half> <half 1.000000e+00, half 0.000000e+00>, <2 x half> <half 0.000000e+00, half 1.000000e+00>, i1 true, i1 true)

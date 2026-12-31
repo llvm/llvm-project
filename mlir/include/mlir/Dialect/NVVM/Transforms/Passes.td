@@ -11,7 +11,12 @@
 
 include "mlir/Pass/PassBase.td"
 
-def NVVMOptimizeForTargetPass : Pass<"llvm-optimize-for-nvvm-target"> {
+class NVVMPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::NVVM";
+}
+
+def NVVMOptimizeForTargetPass : NVVMPass<"llvm-optimize-for-nvvm-target"> {
   let summary = "Optimize NVVM IR";
 }
 

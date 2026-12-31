@@ -8,7 +8,6 @@
 ///
 /// \file
 /// This file provides a LoopVectorizationPlanner class.
-/// InnerLoopVectorizer vectorizes loops which contain only one basic
 /// LoopVectorizationPlanner - drives the vectorization process after having
 /// passed Legality checks.
 /// The planner builds and optimizes the Vectorization Plans which record the
@@ -25,6 +24,7 @@
 #define LLVM_TRANSFORMS_VECTORIZE_LOOPVECTORIZATIONPLANNER_H
 
 #include "VPlan.h"
+#include "VPlanUtils.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Support/InstructionCost.h"
@@ -44,12 +44,11 @@ class LoopVectorizationCostModel;
 class PredicatedScalarEvolution;
 class LoopVectorizeHints;
 class RecurrenceDescriptor;
-class LoopVersioning;
 class OptimizationRemarkEmitter;
 class TargetLibraryInfo;
-class VPRecipeBuilder;
 struct VPRegisterUsage;
 struct VFRange;
+struct VectorizeOptions;
 
 /// \return An upper bound for vscale based on TTI or the vscale_range
 /// attribute.
@@ -97,45 +96,53 @@ void reportVectorization(OptimizationRemarkEmitter *ORE, Loop *TheLoop,
 
 } // namespace LoopVectorizationUtils
 
-/// VPlan-based builder utility analogous to IRBuilder.
-class VPBuilder {
+/// Default inserter for VPBuilderBase, inserting \p R before \p It.
+struct VPBuilderDefaultInserter {
+  void insertHelper(VPRecipeBase *R, VPBasicBlock::iterator It) {
+    R->insertBefore(It);
+  }
+};
+
+/// VPlan-based builder utility similar to IRBuilder. Recipes are inserted via
+/// \p InserterTy.
+template <typename InserterTy> class VPBuilderBase : public InserterTy {
 private:
   class VPInsertPoint {
-    VPBasicBlock *Block = nullptr;
     VPBasicBlock::iterator Iterator;
 
   public:
     /// Creates a new insertion point which doesn't point to anything.
     VPInsertPoint() = default;
 
-    /// Creates a new insertion point to insert at \p Iterator in \p Block.
-    VPInsertPoint(VPBasicBlock *Block, VPBasicBlock::iterator Iterator)
-        : Block(Block), Iterator(Iterator) {}
+    /// Creates a new insertion point to insert before \p Iterator.
+    VPInsertPoint(VPBasicBlock::iterator Iterator) : Iterator(Iterator) {}
 
     /// Creates a new insertion point to insert before \p R.
-    VPInsertPoint(VPRecipeBase *R)
-        : Block(R->getParent()), Iterator(R->getIterator()) {}
+    VPInsertPoint(VPRecipeBase *R) : Iterator(R->getIterator()) {}
 
     /// Creates a new insertion point to insert at the end of \p Block.
-    VPInsertPoint(VPBasicBlock *Block) : Block(Block), Iterator(Block->end()) {}
+    VPInsertPoint(VPBasicBlock *Block) : Iterator(Block->end()) {}
 
     /// Returns true if this insert point is set.
-    operator bool() const { return Block; }
+    operator bool() const { return Iterator.isValid(); }
 
-    VPBasicBlock *getBlock() const { return Block; }
+    VPBasicBlock *getBlock() const {
+      return Iterator.isValid() ? Iterator.getNodeParent() : nullptr;
+    }
     VPBasicBlock::iterator getIterator() const { return Iterator; }
 
     operator VPRecipeBase *() const {
-      return Iterator == Block->end() ? nullptr : &*Iterator;
+      return Iterator == getBlock()->end() ? nullptr : &*Iterator;
     }
   };
 
   VPInsertPoint InsertPt;
 
-  /// Insert \p VPI in BB at InsertPt if BB is set.
+protected:
+  /// Insert \p R at InsertPt if InsertPt is set.
   template <typename T> T *tryInsertInstruction(T *R) {
     if (InsertPt)
-      InsertPt.getBlock()->insert(R, InsertPt.getIterator());
+      InserterTy::insertHelper(R, InsertPt.getIterator());
     return R;
   }
 
@@ -153,18 +160,19 @@ public:
     return *InsertPt.getBlock()->getPlan();
   }
 
-  VPBuilder() = default;
-  VPBuilder(const VPInsertPoint &IP) : InsertPt(IP) {}
-  VPBuilder(VPBasicBlock *TheBB, VPBasicBlock::iterator IP)
-      : InsertPt(TheBB, IP) {}
+  VPBuilderBase() = default;
+  VPBuilderBase(const VPInsertPoint &IP) : InsertPt(IP) {}
+  VPBuilderBase(InserterTy Inserter) : InserterTy(Inserter) {}
 
   /// Get the recipe at the current insert point or nullptr if the insert point
   /// is the end of the block.
   VPRecipeBase *getRecipeAtInsertPoint() const { return InsertPt; }
 
-  /// Create a VPBuilder to insert after \p R.
-  static VPBuilder getToInsertAfter(VPRecipeBase *R) {
-    return {R->getParent(), std::next(R->getIterator())};
+  VPBasicBlock *getInsertBlock() const { return InsertPt.getBlock(); }
+
+  /// Create a builder to insert after \p R.
+  static VPBuilderBase getToInsertAfter(VPRecipeBase *R) {
+    return VPBuilderBase(std::next(R->getIterator()));
   }
 
   /// Sets the current insert point to a previously-saved location.
@@ -175,14 +183,10 @@ public:
     assert(IP && "Attempting to set a null insert point");
     InsertPt = IP;
   }
-  void setInsertPoint(VPBasicBlock *TheBB, VPBasicBlock::iterator IP) {
-    assert(TheBB && "Attempting to set a null insert point");
-    InsertPt = VPInsertPoint(TheBB, IP);
-  }
 
   /// Insert \p R at the current insertion point. Returns \p R unchanged.
   template <typename T> [[maybe_unused]] T *insert(T *R) {
-    InsertPt.getBlock()->insert(R, InsertPt.getIterator());
+    InserterTy::insertHelper(R, InsertPt.getIterator());
     return R;
   }
 
@@ -193,10 +197,10 @@ public:
                               const VPIRFlags &Flags = {},
                               const VPIRMetadata &MD = {},
                               DebugLoc DL = DebugLoc::getUnknown(),
-                              const Twine &Name = "",
-                              Type *ResultTy = nullptr) {
-    VPInstruction *NewVPInst = tryInsertInstruction(
-        new VPInstruction(Opcode, Operands, Flags, MD, DL, Name, ResultTy));
+                              const Twine &Name = "", Type *ResultTy = nullptr,
+                              const VPIRAttributes &Attrs = {}) {
+    VPInstruction *NewVPInst = tryInsertInstruction(new VPInstruction(
+        Opcode, Operands, Flags, MD, DL, Name, ResultTy, Attrs));
     NewVPInst->setUnderlyingValue(Inst);
     return NewVPInst;
   }
@@ -341,7 +345,16 @@ public:
   /// result, then select between \p TrueVal and \p FalseVal.
   VPInstruction *createAnyOfReduction(VPValue *ChainOp, VPValue *TrueVal,
                                       VPValue *FalseVal,
-                                      DebugLoc DL = DebugLoc::getUnknown());
+                                      DebugLoc DL = DebugLoc::getUnknown()) {
+    assert(ChainOp->getScalarType()->isIntegerTy(1) &&
+           "ChainOp must be i1 for AnyOf reduction");
+    VPIRFlags Flags(RecurKind::Or, /*IsOrdered=*/false, /*IsInLoop=*/false,
+                    FastMathFlags());
+    auto *OrReduce = createNaryOp(VPInstruction::ComputeReductionResult,
+                                  {ChainOp}, Flags, DL);
+    auto *Freeze = createNaryOp(Instruction::Freeze, {OrReduce}, DL);
+    return createSelect(Freeze, TrueVal, FalseVal, DL, "rdx.select");
+  }
 
   VPInstruction *createPtrAdd(VPValue *Ptr, VPValue *Offset,
                               DebugLoc DL = DebugLoc::getUnknown(),
@@ -420,19 +433,21 @@ public:
                                   const VPIRMetadata &Metadata = {}) {
     return tryInsertInstruction(new VPInstruction(
         Opcode, Op, Flags.value_or(VPIRFlags::getDefaultFlags(Opcode)),
-        Metadata, DL, "", ResultTy));
+        Metadata, DL, "", ResultTy, /*Attrs=*/{},
+        /*GeneratesSingleScalar=*/true));
   }
 
   /// Create a scalar call to the intrinsic \p IntrinsicID with \p Operands, and
   /// result type \p ResultTy
   VPInstruction *createScalarIntrinsic(Intrinsic::ID IntrinsicID,
                                        ArrayRef<VPValue *> Operands,
-                                       Type *ResultTy, DebugLoc DL) {
+                                       Type *ResultTy, DebugLoc DL,
+                                       const Twine &Name = "") {
     VPlan &Plan = getPlan();
     SmallVector<VPValue *, 2> Ops(Operands);
     Ops.push_back(Plan.getConstantInt(8 * sizeof(IntrinsicID), IntrinsicID));
     return tryInsertInstruction(new VPInstruction(VPInstruction::Intrinsic, Ops,
-                                                  {}, {}, DL, "", ResultTy));
+                                                  {}, {}, DL, Name, ResultTy));
   }
 
   /// Create a scalar llvm.vscale call.
@@ -468,6 +483,14 @@ public:
     return createNaryOp(Instruction::Freeze, Op, DL, Name);
   }
 
+  /// Create a freeze of \p Op that only generates a single scalar.
+  VPInstruction *createScalarFreeze(VPValue *Op,
+                                    DebugLoc DL = DebugLoc::getUnknown()) {
+    return tryInsertInstruction(new VPInstruction(
+        Instruction::Freeze, Op, /*Flags=*/{}, /*MD=*/{}, DL, /*Name=*/"",
+        /*ResultTy=*/nullptr, /*Attrs=*/{}, /*GeneratesSingleScalar=*/true));
+  }
+
   VPWidenCastRecipe *createWidenCast(Instruction::CastOps Opcode, VPValue *Op,
                                      Type *ResultTy) {
     assert(Op->getScalarType() != ResultTy &&
@@ -478,21 +501,23 @@ public:
 
   /// Create a single-scalar recipe with \p Opcode and \p Operands without
   /// inserting it.
-  static VPSingleDefRecipe *createSingleScalarOp(unsigned Opcode,
-                                                 ArrayRef<VPValue *> Operands,
-                                                 VPValue *Mask,
-                                                 const VPIRFlags &Flags,
-                                                 const VPIRMetadata &Metadata,
-                                                 DebugLoc DL, Instruction *UV) {
+  static VPSingleDefRecipe *
+  createSingleScalarOp(unsigned Opcode, ArrayRef<VPValue *> Operands,
+                       VPValue *Mask, const VPIRFlags &Flags,
+                       const VPIRMetadata &Metadata, DebugLoc DL,
+                       Type *ResultTy, Instruction *UV) {
     if (Instruction::isCast(Opcode)) {
       assert(!Mask && "Cast cannot be predicated");
       auto *VPI = new VPInstruction(Opcode, Operands, Flags, Metadata, DL,
-                                    UV->getName(), UV->getType());
+                                    UV->getName(), ResultTy, /*Attrs=*/{},
+                                    /*GeneratesSingleScalar=*/true);
       VPI->setUnderlyingValue(UV);
       return VPI;
     }
-    return new VPReplicateRecipe(UV, Operands, /*IsSingleScalar=*/true, Mask,
-                                 Flags, Metadata, DL);
+    auto *RepR = new VPReplicateRecipe(UV, Operands, /*IsSingleScalar=*/true,
+                                       Mask, Flags, Metadata, DL);
+    assert(RepR->getScalarType() == ResultTy && "unexpected result type");
+    return RepR;
   }
 
   VPScalarIVStepsRecipe *
@@ -519,7 +544,34 @@ public:
   /// with element type \p SourceElementTy.
   VPSingleDefRecipe *createConsecutiveVectorPointer(VPValue *Ptr,
                                                     Type *SourceElementTy,
-                                                    bool Reverse, DebugLoc DL);
+                                                    bool Reverse, DebugLoc DL) {
+    VPlan &Plan = getPlan();
+    GEPNoWrapFlags Flags = vputils::getGEPFlagsForPtr(Ptr);
+    if (Reverse) {
+      // When folding the tail, we may compute an address that we don't in the
+      // original scalar loop: drop the GEP no-wrap flags in this case.
+      // Otherwise preserve existing flags without no-unsigned-wrap, as we will
+      // emit negative indices.
+      GEPNoWrapFlags ReverseFlags = Plan.hasTailFolded()
+                                        ? GEPNoWrapFlags::none()
+                                        : Flags.withoutNoUnsignedWrap();
+      return tryInsertInstruction(
+          new VPVectorEndPointerRecipe(Ptr, &Plan.getVF(), SourceElementTy,
+                                       /*Stride=*/-1, ReverseFlags, DL));
+    }
+    Type *StrideTy = Plan.getDataLayout().getIndexType(Ptr->getScalarType());
+    VPValue *StrideOne = Plan.getConstantInt(StrideTy, 1);
+    return createVectorPointer(Ptr, SourceElementTy, StrideOne, Flags, DL);
+  }
+
+  VPWidenIntrinsicRecipe *
+  createWidenIntrinsic(Intrinsic::ID VectorIntrinsicID,
+                       ArrayRef<VPValue *> CallArguments, Type *Ty,
+                       const VPIRFlags &Flags = {}, const VPIRMetadata &MD = {},
+                       DebugLoc DL = DebugLoc::getUnknown()) {
+    return tryInsertInstruction(new VPWidenIntrinsicRecipe(
+        VectorIntrinsicID, CallArguments, Ty, Flags, MD, DL));
+  }
 
   VPWidenMemIntrinsicRecipe *createWidenMemIntrinsic(
       Intrinsic::ID VectorIntrinsicID, ArrayRef<VPValue *> CallArguments,
@@ -532,21 +584,22 @@ public:
   /// be null).
   VPWidenLoadRecipe *createWidenLoad(LoadInst &Load, VPValue *Addr,
                                      VPValue *Mask, bool Consecutive,
+                                     Align Alignment,
                                      const VPIRMetadata &Metadata,
                                      DebugLoc DL) {
-    return tryInsertInstruction(
-        new VPWidenLoadRecipe(Load, Addr, Mask, Consecutive, Metadata, DL));
+    return tryInsertInstruction(new VPWidenLoadRecipe(
+        Load, Addr, Mask, Consecutive, Alignment, Metadata, DL));
   }
 
   /// Create a recipe widening \p Store, storing \p StoredVal to \p Addr with
   /// \p Mask (may be null).
   VPWidenStoreRecipe *createWidenStore(StoreInst &Store, VPValue *Addr,
                                        VPValue *StoredVal, VPValue *Mask,
-                                       bool Consecutive,
+                                       bool Consecutive, Align Alignment,
                                        const VPIRMetadata &Metadata,
                                        DebugLoc DL) {
     return tryInsertInstruction(new VPWidenStoreRecipe(
-        Store, Addr, StoredVal, Mask, Consecutive, Metadata, DL));
+        Store, Addr, StoredVal, Mask, Consecutive, Alignment, Metadata, DL));
   }
 
   //===--------------------------------------------------------------------===//
@@ -556,11 +609,11 @@ public:
   /// RAII object that stores the current insertion point and restores it when
   /// the object is destroyed.
   class InsertPointGuard {
-    VPBuilder &Builder;
+    VPBuilderBase &Builder;
     VPInsertPoint InsertPt;
 
   public:
-    InsertPointGuard(VPBuilder &B) : Builder(B), InsertPt(B.InsertPt) {}
+    InsertPointGuard(VPBuilderBase &B) : Builder(B), InsertPt(B.InsertPt) {}
 
     InsertPointGuard(const InsertPointGuard &) = delete;
     InsertPointGuard &operator=(const InsertPointGuard &) = delete;
@@ -597,14 +650,6 @@ struct VectorizationFactor {
   static VectorizationFactor Disabled() {
     return {ElementCount::getFixed(1), 0, 0};
   }
-
-  bool operator==(const VectorizationFactor &rhs) const {
-    return Width == rhs.Width && Cost == rhs.Cost;
-  }
-
-  bool operator!=(const VectorizationFactor &rhs) const {
-    return !(*this == rhs);
-  }
 };
 
 /// A class that represents two vectorization factors (initialized with 0 by
@@ -638,16 +683,32 @@ struct FixedScalableVFPair {
 /// Holds state needed to make cost decisions before computing costs per-VF,
 /// including the maximum VFs.
 class VFSelectionContext {
+  using VectorKind = TargetTransformInfo::VectorKind;
   /// \return True if maximizing vector bandwidth is enabled by the target or
   /// user options, for the given register kind (scalable or fixed-width).
-  bool useMaxBandwidth(bool IsScalable) const;
+  bool useMaxBandwidth(VectorKind Kind, Type *ElementTy = nullptr) const;
+  bool useMaxBandwidth(bool IsScalable, Type *ElementTy = nullptr) const {
+    return useMaxBandwidth(
+        IsScalable ? VectorKind::Scalable : VectorKind::FixedWidth, ElementTy);
+  }
+
+  struct TypeWidths {
+    unsigned SmallestTypeForMaxBandwidth;
+    unsigned SmallestType;
+    unsigned WidestType;
+  };
+
+  /// \return The size (in bits) of the of the types used to determine the
+  /// possible VFs. That is the widest type in the loop and the smallest type
+  /// the target wants to maximize vector bandwidth for. We ignore values that
+  /// remain scalar such as 64 bit loop indices.
+  TypeWidths getTypeWidthsForVFSelection() const;
 
   /// \return the maximized element count based on the targets vector
   /// registers and the loop trip-count, but limited to a maximum safe VF.
   /// This is a helper function of computeFeasibleMaxVF.
   ElementCount getMaximizedVFForTarget(unsigned MaxTripCount,
-                                       unsigned SmallestType,
-                                       unsigned WidestType,
+                                       const TypeWidths &TyWidths,
                                        ElementCount MaxSafeVF, unsigned UserIC,
                                        bool FoldTailByMasking,
                                        bool RequiresScalarEpilogue);
@@ -671,6 +732,7 @@ class VFSelectionContext {
   /// return the value returned by the corresponding TTI method.
   void initializeVScaleForTuning();
 
+  const VectorizeOptions &Opts;
   const TargetTransformInfo &TTI;
   const LoopVectorizationLegality *Legal;
   const Loop *TheLoop;
@@ -704,6 +766,10 @@ class VFSelectionContext {
   /// computeFeasibleMaxVF.
   std::optional<unsigned> MaxSafeElements;
 
+  /// Maximum fixed and scalable VFs VPlans are built for. Set by
+  /// LoopVectorizationPlanner::plan from computeMaxVF.
+  FixedScalableVFPair MaxVFs;
+
   /// Map of scalar integer values to the smallest bitwidth they can be legally
   /// represented as. The vector equivalents of these values should be truncated
   /// to this type.
@@ -717,14 +783,15 @@ public:
   /// or profile information.
   const bool OptForSize;
 
-  VFSelectionContext(const TargetTransformInfo &TTI,
+  VFSelectionContext(const VectorizeOptions &Opts,
+                     const TargetTransformInfo &TTI,
                      const LoopVectorizationLegality *Legal,
                      const Loop *TheLoop, const Function &F,
                      PredicatedScalarEvolution &PSE, DemandedBits *DB,
                      OptimizationRemarkEmitter *ORE,
                      const LoopVectorizeHints *Hints, bool OptForSize)
-      : TTI(TTI), Legal(Legal), TheLoop(TheLoop), F(F), PSE(PSE), DB(DB),
-        ORE(ORE), Hints(Hints),
+      : Opts(Opts), TTI(TTI), Legal(Legal), TheLoop(TheLoop), F(F), PSE(PSE),
+        DB(DB), ORE(ORE), Hints(Hints),
         CostKind(F.hasMinSize() ? TTI::TCK_CodeSize : TTI::TCK_RecipThroughput),
         OptForSize(OptForSize) {
     initializeVScaleForTuning();
@@ -732,6 +799,8 @@ public:
 
   /// \return The vscale value used for tuning the cost model.
   std::optional<unsigned> getVScaleForTuning() const { return VScaleForTuning; }
+
+  const VectorizeOptions &getOpts() const { return Opts; }
 
   const TargetTransformInfo &getTTI() const { return TTI; }
 
@@ -757,11 +826,6 @@ public:
   void collectElementTypesForWidening(
       const SmallPtrSetImpl<const Value *> *ValuesToIgnore = nullptr);
 
-  /// \return The size (in bits) of the smallest and widest types in the code
-  /// that need to be vectorized. We ignore values that remain scalar such as
-  /// 64 bit loop indices.
-  std::pair<unsigned, unsigned> getSmallestAndWidestTypes() const;
-
   /// \return An upper bound for the vectorization factors for both
   /// fixed and scalable vectorization, where the minimum-known number of
   /// elements is a power-of-2 larger than zero. If scalable vectorization is
@@ -781,6 +845,8 @@ public:
   /// vectorization factor for EVL-based vectorization.
   std::optional<unsigned> getMaxSafeElements() const { return MaxSafeElements; }
 
+  void setMaxVFs(FixedScalableVFPair VFs) { MaxVFs = VFs; }
+
   /// Returns true if we should use strict in-order reductions for the given
   /// RdxDesc. This is true if the -enable-strict-reductions flag is passed,
   /// the IsOrdered flag of RdxDesc is set and we do not allow reordering
@@ -799,6 +865,11 @@ public:
   /// factor \p VF.
   bool isLegalGatherOrScatter(bool IsLoad, Type *ScalarTy, Align Alignment,
                               ElementCount VF) const;
+
+  /// Returns true if the load or store \p MemI can be vectorized as a masked
+  /// consecutive access, or as a masked gather/scatter for some feasible VF.
+  /// Assumes \p MemI is not a compressed access.
+  bool canMaskAccess(const VPInstruction &MemI) const;
 
   /// Split reductions into those that happen in the loop, and those that
   /// happen outside. In-loop reductions are collected into InLoopReductions.
@@ -836,6 +907,8 @@ public:
 /// Planner drives the vectorization process after having passed
 /// Legality checks.
 class LoopVectorizationPlanner {
+  const VectorizeOptions &Opts;
+
   /// The loop that we evaluate.
   Loop *OrigLoop;
 
@@ -854,14 +927,13 @@ class LoopVectorizationPlanner {
   /// The legality analysis.
   LoopVectorizationLegality *Legal;
 
-  /// The profitability analysis. Cleared after making cost based decisions.
+  /// The profitability analysis. Cleared after making cost-based decisions.
+  /// Replaced by the epilogue cost model for the duration of
+  /// planForEpilogueTF().
   std::unique_ptr<LoopVectorizationCostModel> CM;
 
   /// VF selection state independent of cost-modeling decisions.
   VFSelectionContext &Config;
-
-  /// The interleaved access analysis.
-  InterleavedAccessInfo &IAI;
 
   PredicatedScalarEvolution &PSE;
 
@@ -899,8 +971,8 @@ public:
       Loop *L, LoopInfo *LI, DominatorTree *DT, const TargetLibraryInfo *TLI,
       const TargetTransformInfo &TTI, LoopVectorizationLegality *Legal,
       std::unique_ptr<LoopVectorizationCostModel> CM,
-      VFSelectionContext &Config, InterleavedAccessInfo &IAI,
-      PredicatedScalarEvolution &PSE, OptimizationRemarkEmitter *ORE,
+      VFSelectionContext &Config, PredicatedScalarEvolution &PSE,
+      OptimizationRemarkEmitter *ORE,
       std::function<const BranchProbabilityInfo &()> GetBPI);
 
   ~LoopVectorizationPlanner();
@@ -913,6 +985,15 @@ public:
 
   /// Destroy the cost model.
   void clearCostModel();
+
+  /// Return true if there is at least one VPlan for a vector VF
+  bool hasVectorPlan() const {
+    return any_of(
+        VPlans, [&](const VPlanPtr &Plan) { return !Plan->hasScalarVFOnly(); });
+  }
+
+  /// Returns true if there is at least one VPlan.
+  bool hasAPlan() const { return !VPlans.empty(); }
 
   /// Build VPlans for the specified \p UserVF and \p UserIC if they are
   /// non-zero or all applicable candidate VFs otherwise. If vectorization and
@@ -936,10 +1017,14 @@ public:
                                  InstructionCost LoopCost);
 
   /// Generate the IR code for the vectorized loop captured in VPlan \p BestPlan
-  /// according to the best selected \p VF and  \p UF.
+  /// according to the best selected \p VF and \p UF. \p HasRuntimeChecks is
+  /// used to decide whether runtime unrolling of the scalar loop is disabled.
   ///
   /// TODO: \p EpilogueVecKind should be removed once the re-use issue has been
   /// fixed.
+  ///
+  /// When vectorizing the main loop, \p TrackedBlocks are updated to the
+  /// VPIRBasicBlocks wrapping the blocks generated for them.
   ///
   /// Returns a mapping of SCEVs to their expanded IR values.
   /// Note that this is a temporary workaround needed due to the current
@@ -951,9 +1036,10 @@ public:
   };
   DenseMap<const SCEV *, Value *>
   executePlan(ElementCount VF, unsigned UF, VPlan &BestPlan,
-              InnerLoopVectorizer &LB, DominatorTree *DT,
+              bool HasRuntimeChecks,
               EpilogueVectorizationKind EpilogueVecKind =
-                  EpilogueVectorizationKind::None);
+                  EpilogueVectorizationKind::None,
+              MutableArrayRef<VPBasicBlock *> TrackedBlocks = {});
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
   void printPlans(raw_ostream &O);
@@ -970,7 +1056,7 @@ public:
   /// \p Predicate on Range.Start, possibly decreasing Range.End such that the
   /// returned value holds for the entire \p Range.
   static bool
-  getDecisionAndClampRange(const std::function<bool(ElementCount)> &Predicate,
+  getDecisionAndClampRange(function_ref<bool(ElementCount)> Predicate,
                            VFRange &Range);
 
   /// \return A VPlan for the most profitable epilogue vectorization, with its
@@ -986,13 +1072,16 @@ public:
   /// Emit remarks for recipes with invalid costs in the available VPlans.
   void emitInvalidCostRemarks(OptimizationRemarkEmitter *ORE);
 
-  /// Create a check to \p Plan to see if the vector loop should be executed
-  /// based on its trip count.
-  void addMinimumIterationCheck(VPlan &Plan, ElementCount VF, unsigned UF,
+  /// Create a check to the entry of \p Plan to see if the vector loop in \p
+  /// GuardedPlan should be executed based on its trip count.
+  void addMinimumIterationCheck(VPlan &Plan, const VPlan &GuardedPlan,
+                                ElementCount VF, unsigned UF,
                                 ElementCount MinProfitableTripCount) const;
 
-  /// Attach the runtime checks of \p RTChecks to \p Plan.
+  /// Attach the runtime checks of \p RTChecks to \p Plan. \p VF and \p UF are
+  /// used to compute the thresholds of difference checks.
   void attachRuntimeChecks(VPlan &Plan, GeneratedRTChecks &RTChecks,
+                           ElementCount VF, unsigned UF,
                            bool HasBranchWeights) const;
 
   /// Update loop metadata and profile info for both the scalar remainder loop
@@ -1012,6 +1101,10 @@ public:
       bool DisableRuntimeUnroll, bool UnrollVectorizedLoop);
 
 private:
+  /// Build VPlan for the forced epilogue VF. If vectorization and tail-folding
+  /// should be avoided up-front, no tail-folded plans are generated.
+  bool planForEpilogueTF();
+
   /// Build an initial VPlan, with HCFG wrapping the original scalar loop and
   /// scalar transformations applied. Returns null if an initial VPlan cannot
   /// be built.
@@ -1039,15 +1132,16 @@ private:
   void addReductionResultComputation(VPlanPtr &Plan, ElementCount MinVF);
 
   /// Returns true if the per-lane cost of VectorizationFactor A is lower than
-  /// that of B.
-  bool isMoreProfitable(const VectorizationFactor &A,
-                        const VectorizationFactor &B, bool HasTail,
-                        bool IsEpilogue = false) const;
+  /// that of B. \p PlanA and \p PlanB are the plans for \p A and \p B.
+  bool isMoreProfitable(const VectorizationFactor &A, const VPlan &PlanA,
+                        const VectorizationFactor &B, const VPlan &PlanB,
+                        bool HasTail, bool IsEpilogue = false) const;
 
   /// Returns true if the per-lane cost of VectorizationFactor A is lower than
   /// that of B in the context of vectorizing a loop with known \p MaxTripCount.
-  bool isMoreProfitable(const VectorizationFactor &A,
-                        const VectorizationFactor &B,
+  /// \p PlanA and \p PlanB are the plans for \p A and \p B.
+  bool isMoreProfitable(const VectorizationFactor &A, const VPlan &PlanA,
+                        const VectorizationFactor &B, const VPlan &PlanB,
                         const unsigned MaxTripCount, bool HasTail,
                         bool IsEpilogue = false) const;
 
@@ -1055,16 +1149,6 @@ private:
   /// epilogue, assuming the main loop is vectorized by \p MainPlan.
   bool isCandidateForEpilogueVectorization(VPlan &MainPlan) const;
 };
-
-/// A helper function that returns true if the given type is irregular. The
-/// type is irregular if its allocated size doesn't equal the store size of an
-/// element of the corresponding vector type.
-inline bool hasIrregularType(Type *Ty, const DataLayout &DL) {
-  // Determine if an array of N elements of type Ty is "bitcast compatible"
-  // with a <N x Ty> vector.
-  // This is only true if there is no padding between the array elements.
-  return DL.getTypeAllocSizeInBits(Ty) != DL.getTypeSizeInBits(Ty);
-}
 
 } // namespace llvm
 

@@ -111,6 +111,7 @@ def SME2Unsupported : AArch64Unsupported {
 
 def SMEUnsupported : AArch64Unsupported {
   let F = !listconcat([HasSME, HasSMEI16I64, HasSMEF16F16, HasSMEF64F64, HasSMEFA64,
+                      HasNonStreamingMatMulFP64_or_SVE_PERM256,
                        HasSMEandIsNonStreamingSafe],
                       SME2Unsupported.F);
 }
@@ -139,6 +140,7 @@ include "AArch64SchedExynosM5.td"
 include "AArch64SchedThunderX.td"
 include "AArch64SchedThunderX2T99.td"
 include "AArch64SchedA64FX.td"
+include "AArch64SchedMONAKA.td"
 include "AArch64SchedThunderX3T110.td"
 include "AArch64SchedTSV110.td"
 include "AArch64SchedHIP12.td"

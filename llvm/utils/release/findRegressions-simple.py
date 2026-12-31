@@ -1,11 +1,11 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 
 from __future__ import print_function
 import re, string, sys, os, time, math
 
 DEBUG = 0
 
-(tp, exp) = ("compile", "exec")
+tp, exp = ("compile", "exec")
 
 
 def parse(file):

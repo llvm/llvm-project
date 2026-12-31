@@ -25,8 +25,7 @@ define nofpclass(inf norm sub zero) <2 x half> @ret_only_nan_vec(<2 x half> %x, 
 define nofpclass(inf norm sub zero qnan) half @ret_only_snan(half %x, half %y, half %z) {
 ; CHECK-LABEL: define nofpclass(qnan inf zero sub norm) half @ret_only_snan(
 ; CHECK-SAME: half [[X:%.*]], half [[Y:%.*]], half [[Z:%.*]]) {
-; CHECK-NEXT:    [[RESULT:%.*]] = call half @llvm.fma.f16(half [[X]], half [[Y]], half [[Z]])
-; CHECK-NEXT:    ret half [[RESULT]]
+; CHECK-NEXT:    ret half poison
 ;
   %result = call half @llvm.fma.f16(half %x, half %y, half %z)
   ret half %result
@@ -362,5 +361,81 @@ define nofpclass(snan) half @qnan_result_demands_snan_src2(i1 %cond, half %unkno
   %result = call half @llvm.fma.f16(half %unknown1, half %unknown2, half %select)
   ret half %result
 }
+
+; fma can rule out NaN in places that fmuladd cannot. This is because fma can
+; distinguish between exact infinities and overflow.
+
+define nofpclass(inf zero sub norm) half @ret__only_nan__fma__no_nan_inf_zero__no_nan_inf_zero__no_nan_pinf(half nofpclass(nan inf zero) %arg0, half nofpclass(nan inf zero) %arg1, half nofpclass(nan pinf) %arg2) {
+; CHECK-LABEL: define nofpclass(inf zero sub norm) half @ret__only_nan__fma__no_nan_inf_zero__no_nan_inf_zero__no_nan_pinf(
+; CHECK-SAME: half nofpclass(nan inf zero) [[ARG0:%.*]], half nofpclass(nan inf zero) [[ARG1:%.*]], half nofpclass(nan pinf) [[ARG2:%.*]]) {
+; CHECK-NEXT:    ret half poison
+;
+  %result = call half @llvm.fma.f16(half %arg0, half %arg1, half %arg2)
+  ret half %result
+}
+
+define nofpclass(inf zero sub norm) half @ret__only_nan__fmuladd__no_nan_inf_zero__no_nan_inf_zero__no_nan_pinf(half nofpclass(nan inf zero) %arg0, half nofpclass(nan inf zero) %arg1, half nofpclass(nan pinf) %arg2) {
+; CHECK-LABEL: define nofpclass(inf zero sub norm) half @ret__only_nan__fmuladd__no_nan_inf_zero__no_nan_inf_zero__no_nan_pinf(
+; CHECK-SAME: half nofpclass(nan inf zero) [[ARG0:%.*]], half nofpclass(nan inf zero) [[ARG1:%.*]], half nofpclass(nan pinf) [[ARG2:%.*]]) {
+; CHECK-NEXT:    ret half +qnan
+;
+  %result = call half @llvm.fmuladd.f16(half %arg0, half %arg1, half %arg2)
+  ret half %result
+}
+
+define nofpclass(inf zero sub norm) half @ret__only_nan__fma__no_nan_inf_zero__no_nan_inf_zero__no_nan_ninf(half nofpclass(nan inf zero) %arg0, half nofpclass(nan inf zero) %arg1, half nofpclass(nan ninf) %arg2) {
+; CHECK-LABEL: define nofpclass(inf zero sub norm) half @ret__only_nan__fma__no_nan_inf_zero__no_nan_inf_zero__no_nan_ninf(
+; CHECK-SAME: half nofpclass(nan inf zero) [[ARG0:%.*]], half nofpclass(nan inf zero) [[ARG1:%.*]], half nofpclass(nan ninf) [[ARG2:%.*]]) {
+; CHECK-NEXT:    ret half poison
+;
+  %result = call half @llvm.fma.f16(half %arg0, half %arg1, half %arg2)
+  ret half %result
+}
+
+define nofpclass(inf zero sub norm) half @ret__only_nan__fmuladd__no_nan_inf_zero__no_nan_inf_zero__no_nan_ninf(half nofpclass(nan inf zero) %arg0, half nofpclass(nan inf zero) %arg1, half nofpclass(nan ninf) %arg2) {
+; CHECK-LABEL: define nofpclass(inf zero sub norm) half @ret__only_nan__fmuladd__no_nan_inf_zero__no_nan_inf_zero__no_nan_ninf(
+; CHECK-SAME: half nofpclass(nan inf zero) [[ARG0:%.*]], half nofpclass(nan inf zero) [[ARG1:%.*]], half nofpclass(nan ninf) [[ARG2:%.*]]) {
+; CHECK-NEXT:    ret half +qnan
+;
+  %result = call half @llvm.fmuladd.f16(half %arg0, half %arg1, half %arg2)
+  ret half %result
+}
+
+define nofpclass(inf zero sub norm) half @ret__only_nan__fma_square__no_nan_inf_zero__no_nan_pinf(half noundef nofpclass(nan inf zero) %arg0, half nofpclass(nan pinf) %arg1) {
+; CHECK-LABEL: define nofpclass(inf zero sub norm) half @ret__only_nan__fma_square__no_nan_inf_zero__no_nan_pinf(
+; CHECK-SAME: half noundef nofpclass(nan inf zero) [[ARG0:%.*]], half nofpclass(nan pinf) [[ARG1:%.*]]) {
+; CHECK-NEXT:    ret half poison
+;
+  %result = call half @llvm.fma.f16(half %arg0, half %arg0, half %arg1)
+  ret half %result
+}
+
+define nofpclass(inf zero sub norm) half @ret__only_nan__fmuladd_square__no_nan_inf_zero__no_nan_pinf(half noundef nofpclass(nan inf zero) %arg0, half nofpclass(nan pinf) %arg1) {
+; CHECK-LABEL: define nofpclass(inf zero sub norm) half @ret__only_nan__fmuladd_square__no_nan_inf_zero__no_nan_pinf(
+; CHECK-SAME: half noundef nofpclass(nan inf zero) [[ARG0:%.*]], half nofpclass(nan pinf) [[ARG1:%.*]]) {
+; CHECK-NEXT:    ret half +qnan
+;
+  %result = call half @llvm.fmuladd.f16(half %arg0, half %arg0, half %arg1)
+  ret half %result
+}
+
+define nofpclass(inf zero sub norm) half @ret__only_nan__fma_square__no_nan_inf_zero__no_nan_ninf(half noundef nofpclass(nan inf zero) %arg0, half nofpclass(nan ninf) %arg1) {
+; CHECK-LABEL: define nofpclass(inf zero sub norm) half @ret__only_nan__fma_square__no_nan_inf_zero__no_nan_ninf(
+; CHECK-SAME: half noundef nofpclass(nan inf zero) [[ARG0:%.*]], half nofpclass(nan ninf) [[ARG1:%.*]]) {
+; CHECK-NEXT:    ret half poison
+;
+  %result = call half @llvm.fma.f16(half %arg0, half %arg0, half %arg1)
+  ret half %result
+}
+
+define nofpclass(inf zero sub norm) half @ret__only_nan__fmuladd_square__no_nan_inf_zero__no_nan_ninf(half noundef nofpclass(nan inf zero) %arg0, half nofpclass(nan ninf) %arg1) {
+; CHECK-LABEL: define nofpclass(inf zero sub norm) half @ret__only_nan__fmuladd_square__no_nan_inf_zero__no_nan_ninf(
+; CHECK-SAME: half noundef nofpclass(nan inf zero) [[ARG0:%.*]], half nofpclass(nan ninf) [[ARG1:%.*]]) {
+; CHECK-NEXT:    ret half poison
+;
+  %result = call half @llvm.fmuladd.f16(half %arg0, half %arg0, half %arg1)
+  ret half %result
+}
+
 
 !0 = !{}

@@ -24,6 +24,7 @@
 #include "llvm/CodeGen/GlobalISel/GIMatchTableExecutorImpl.h"
 #include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -100,6 +101,10 @@ public:
 
   bool runOnMachineFunction(MachineFunction &MF) override;
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA().setLegalized();
+  }
 };
 } // end anonymous namespace
 
@@ -127,16 +132,16 @@ runCombinerOnMachineFunction(MachineFunction &MF,
                              function_ref<GISelCSEInfo *()> GetCSEInfo) {
   if (MF.getProperties().hasFailedISel())
     return false;
-  assert(MF.getProperties().hasLegalized() && "Expected a legalized function?");
   const Function &F = MF.getFunction();
   bool EnableOpt =
       MF.getTarget().getOptLevel() != CodeGenOptLevel::None && !ShouldSkip;
 
+  const WebAssemblySubtarget &ST = MF.getSubtarget<WebAssemblySubtarget>();
   WebAssemblyPostLegalizerCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().webassemblypostlegalizercombiner_only_enable_rule))
     reportFatalUsageError("Invalid rule identifier");
 
-  const WebAssemblySubtarget &ST = MF.getSubtarget<WebAssemblySubtarget>();
   const auto *LI = ST.getLegalizerInfo();
 
   GISelValueTracking *VT = GetVT();
@@ -190,6 +195,7 @@ bool WebAssemblyPostLegalizerCombinerLegacy::runOnMachineFunction(
 
 PreservedAnalyses WebAssemblyPostLegalizerCombinerPass::run(
     MachineFunction &MF, MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   bool Changed = runCombinerOnMachineFunction(
       MF,
       [&]() {
@@ -201,5 +207,7 @@ PreservedAnalyses WebAssemblyPostLegalizerCombinerPass::run(
       [&]() { return MFAM.getResult<GISelCSEAnalysis>(MF).get(); });
   return Changed ? getMachineFunctionPassPreservedAnalyses()
                        .preserveSet<CFGAnalyses>()
+                       .preserve<GISelValueTrackingAnalysis>()
+                       .preserve<GISelCSEAnalysis>()
                  : PreservedAnalyses::all();
 }

@@ -23,6 +23,7 @@
 #include "clang/AST/NestedNameSpecifier.h"
 #include "clang/AST/TemplateBase.h"
 #include "clang/AST/Type.h"
+#include "clang/Basic/PartialDiagnostic.h"
 #include "clang/Basic/SourceLocation.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/Support/ErrorHandling.h"
@@ -128,7 +129,7 @@ public:
   bool isSatisfied() const {
     assert(!isValueDependent() &&
            "isSatisfied called on a dependent ConceptSpecializationExpr");
-    return Satisfaction->IsSatisfied;
+    return Satisfaction->isSatisfied();
   }
 
   /// \brief Get elaborated satisfaction info about the template arguments'
@@ -186,11 +187,26 @@ private:
 public:
   struct SubstitutionDiagnostic {
     StringRef SubstitutedEntity;
-    // FIXME: Store diagnostics semantically and not as prerendered strings.
-    //  Fixing this probably requires serialization of PartialDiagnostic
-    //  objects.
-    SourceLocation DiagLoc;
-    StringRef DiagMessage;
+    // FIXME: Serialization and AST import still render PartialDiagnostic to a
+    //  string because PartialDiagnostic arguments are not yet serialized.
+    llvm::PointerUnion<const ConstraintSubstitutionDiagnostic *,
+                       const PartialDiagnosticAt *>
+        Diag;
+
+    SourceLocation getDiagLoc() const {
+      if (const auto *PD = dyn_cast<const PartialDiagnosticAt *>(Diag))
+        return PD->first;
+      return cast<const ConstraintSubstitutionDiagnostic *>(Diag)->first;
+    }
+
+    StringRef formatDiagMessage(DiagnosticsEngine &Diags,
+                                SmallVectorImpl<char> &Buf) const {
+      if (const auto *PD = dyn_cast<const PartialDiagnosticAt *>(Diag)) {
+        PD->second.EmitToString(Diags, Buf);
+        return StringRef(Buf.data(), Buf.size());
+      }
+      return cast<const ConstraintSubstitutionDiagnostic *>(Diag)->second;
+    }
   };
 
   Requirement(RequirementKind Kind, bool IsDependent,
@@ -463,7 +479,7 @@ public:
       : Requirement(RK_Nested,
                     /*IsDependent=*/false,
                     /*ContainsUnexpandedParameterPack*/ false,
-                    Satisfaction->IsSatisfied),
+                    Satisfaction->isSatisfied()),
         Satisfaction(Satisfaction), HasInvalidConstraint(true),
         InvalidConstraintEntity(InvalidConstraintEntity) {}
 

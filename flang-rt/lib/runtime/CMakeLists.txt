@@ -95,11 +95,13 @@ set(supported_sources
   pseudo-unit.cpp
   ragged.cpp
   reduction.cpp
+  reduce.cpp
   stat.cpp
   stl-overrides.cpp
   stop.cpp
   sum.cpp
   support.cpp
+  temporary-stack.cpp
   terminator.cpp
   tools.cpp
   transformational.cpp
@@ -193,6 +195,7 @@ set(gpu_sources
   type-info.cpp
   utf.cpp
   work-queue.cpp
+  stl-overrides.cpp
   complex-powi.cpp
   reduce.cpp
   reduction.cpp
@@ -280,6 +283,19 @@ endfunction ()
 # libflang_rt.runtime{.a/.so}. If they also provide an importable .mod, add them
 # to flang_module_target(... PUBLIC).
 if (FLANG_RT_FORTRAN_MODULES)
+  set_property(SOURCE iso_c_binding.f90
+    APPEND PROPERTY COMPILE_DEFINITIONS
+      FLANG_RT_SIZEOF_INT_FAST16_T=${FLANG_RT_SIZEOF_INT_FAST16_T}
+      FLANG_RT_SIZEOF_INT_FAST32_T=${FLANG_RT_SIZEOF_INT_FAST32_T}
+  )
+
+  # Runtime type information requires __fortran_type_info.mod, which itself
+  # depends on __fortran_builtins.mod.
+  set_property(SOURCE __fortran_builtins.f90
+    APPEND PROPERTY
+      COMPILE_OPTIONS -Xflang -fno-runtime-type-info -mmlir -ignore-missing-type-desc
+  )
+
   add_flangrt_library(flang-rt-mod OBJECT
     ${module_sources}
   )
@@ -314,7 +330,7 @@ if (NOT FLANG_RT_ENABLE_STATIC AND NOT FLANG_RT_ENABLE_SHARED)
   return ()
 endif ()
 
-if ("${LLVM_DEFAULT_TARGET_TRIPLE}" MATCHES "^amdgcn|^nvptx")
+if ("${LLVM_DEFAULT_TARGET_TRIPLE}" MATCHES "^amdgpu|^amdgcn|^nvptx")
   set(sources ${gpu_sources})
 elseif(FLANG_RT_EXPERIMENTAL_OFFLOAD_SUPPORT STREQUAL "CUDA")
   set(sources ${supported_sources})

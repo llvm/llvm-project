@@ -186,15 +186,20 @@ entry:
 }
 
 ; V8-LABEL:    test_utos_stou
+; V8-DAG:      fitod
+; V8-DAG:      faddd
 ; V8:          fdtos
 ; V8:          fstoi
 
 ; V9-LABEL:    test_utos_stou
+; V9-DAG:      fitod
+; V9-DAG:      faddd
 ; V9:          fdtos
 ; V9:          fstoi
 
 ; SPARC64-LABEL:    test_utos_stou
-; SPARC64:     fdtos
+; SPARC64-NOT: fsubd
+; SPARC64:     fxtos
 ; SPARC64:     fstoi
 
 define void @test_utos_stou(i32 %a, ptr %ptr0, ptr %ptr1) {
@@ -217,6 +222,9 @@ entry:
 
 ; SPARC64-LABEL:    test_uxtod_dtoux
 ; SPARC64-NOT:          call __floatundidf
+; SPARC64-NOT:          sethi 1133568
+; SPARC64:              fxtod
+; SPARC64:              fmovrdlz
 ; SPARC64-NOT:          call __floatunsdfdi
 
 define void @test_uxtod_dtoux(i64 %a, ptr %ptr0, ptr %ptr1) {
@@ -228,17 +236,25 @@ entry:
   ret void
 }
 
+; The unsigned value is converted as signed with fitod and 2^32 is added
+; for values with the sign bit set, which keeps +0.0 for zero in every
+; rounding mode. 64-bit SPARC zero extends and uses fxtod.
+
 ; V8-LABEL:    test_utod_dtou
-; V8-NOT:      fitod
+; V8-DAG:      fitod
+; V8-DAG:      faddd
 ; V8:          fdtoi
 
 ; V9-LABEL:    test_utod_dtou
-; V9-NOT:      fitod
+; V9-DAG:      fitod
+; V9-DAG:      faddd
 ; V9:          fdtoi
 
 ; SPARC64-LABEL:    test_utod_dtou
 ; SPARC64-NOT:      fitod
-; SPARC64:          fdtoi
+; SPARC64-NOT:      fsubd
+; SPARC64-DAG:      fxtod
+; SPARC64-DAG:      fdtoi
 
 define void @test_utod_dtou(i32 %a, double %b, ptr %ptr0, ptr %ptr1) {
 entry:
