@@ -1036,8 +1036,8 @@ Error llvm::writeToOutput(StringRef OutputFileName,
   }
   Out.flush();
 
-  // Do not replace the output file with an incomplete one, e.g. when the disk is
-  // full.
+  // Do not replace the output file with an incomplete one, e.g. when the disk
+  // is full.
   if (std::error_code EC = Out.error()) {
     Out.clear_error();
     return joinErrors(createFileError(OutputFileName, EC), Temp->discard());
