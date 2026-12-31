@@ -26,7 +26,7 @@ define internal i32 @f(%struct.S %s.coerce) {
 ; CHECK:       [[FOR_COND]]:
 ; CHECK-NEXT:    [[I_0:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[INC:%.*]], %[[FOR_COND]] ]
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i32 [[I_0]], 1
-; CHECK-NEXT:    [[INC]] = add nsw i32 [[I_0]], 1
+; CHECK-NEXT:    [[INC]] = add nuw nsw i32 [[I_0]], 1
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[FOR_COND]], label %[[IF_END:.*]]
 ; CHECK:       [[IF_END]]:
 ; CHECK-NEXT:    ret i32 poison
