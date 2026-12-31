@@ -3194,6 +3194,7 @@ add_fp_unittest(
     libc.src.__support.macros.attributes
     libc.src.__support.macros.optimization
     libc.src.__support.math.atan_double_eval
+    libc.src.__support.math.atan_double_eval_fast
 )
 
 add_fp_unittest(
