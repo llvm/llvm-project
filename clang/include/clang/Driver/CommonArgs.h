@@ -54,6 +54,9 @@ void renderDebugInfoCompressionArgs(const llvm::opt::ArgList &Args,
                                     llvm::opt::ArgStringList &CmdArgs,
                                     const Driver &D, const ToolChain &TC);
 
+void renderMemProfileArgs(const Driver &D, const llvm::opt::ArgList &Args,
+                          llvm::opt::ArgStringList &CmdArgs);
+
 /// Whether Mach-O objects for \p T with DWARF \p DwarfVersion relocate offsets
 /// between DWARF sections.
 bool useMachORelocatableDwarf(const llvm::Triple &T, unsigned DwarfVersion);
