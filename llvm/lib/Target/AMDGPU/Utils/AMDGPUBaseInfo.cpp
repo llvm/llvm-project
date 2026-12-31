@@ -958,12 +958,16 @@ unsigned getBitOp2(unsigned Opc) {
   default:
     return 0;
   case AMDGPU::V_AND_B32_e32:
+  case AMDGPU::V_AND_B32_e64:
     return 0x40;
   case AMDGPU::V_OR_B32_e32:
+  case AMDGPU::V_OR_B32_e64:
     return 0x54;
   case AMDGPU::V_XOR_B32_e32:
+  case AMDGPU::V_XOR_B32_e64:
     return 0x14;
   case AMDGPU::V_XNOR_B32_e32:
+  case AMDGPU::V_XNOR_B32_e64:
     return 0x41;
   }
 }

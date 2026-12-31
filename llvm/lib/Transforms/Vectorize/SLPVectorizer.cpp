@@ -399,7 +399,7 @@ public:
   bool canVersionBlockForRuntimeChecks(BasicBlock *BB) const;
 
   /// Returns true if the runtime alias checks can be safely emitted to guard
-  /// the vectorized region.
+  /// the vectorized region. Drops the checks if they guard only scalar code.
   bool canVersionForRuntimeChecks();
 
   /// Returns true if \p BB is a scalar fallback block created by runtime alias
@@ -28433,9 +28433,19 @@ bool BoUpSLP::canVersionBlockForRuntimeChecks(BasicBlock *BB) const {
 bool BoUpSLP::canVersionForRuntimeChecks() {
   if (Shared.RTChecks.BasePairs.empty() || !Shared.RTChecks.BB)
     return false;
+  BasicBlock *BB = Shared.RTChecks.BB;
+  // If all the nodes of the block are trimmed, nothing relies on the dropped
+  // dependencies. Keep the original order of the block and freeze the empty set
+  // of the checks.
+  if (none_of(make_range(BB->getFirstNonPHIIt(), BB->end()),
+              [&](Instruction &I) { return isVectorized(&I); })) {
+    BlocksSchedules[BB]->clear();
+    Shared.RTChecks.clear();
+    Shared.RTChecksFinalized = true;
+    return true;
+  }
   if (Shared.RTChecks.BasePairs.size() > Opts.slp_max_runtime_alias_checks)
     return false;
-  BasicBlock *BB = Shared.RTChecks.BB;
   // Block-level preconditions (loop/optsize/duplicability/...) are the same
   // ones used to gate the optimistic retry, so reuse them here.
   if (!canVersionBlockForRuntimeChecks(BB))
@@ -28446,17 +28456,19 @@ bool BoUpSLP::canVersionForRuntimeChecks() {
   // (header PHIs, dominating definitions) are reused as-is by the clone. If
   // such an outside operand is itself vectorized by this tree, vectorizeTree()
   // will delete its scalar, leaving the clone with a dangling, out-of-tree use.
-  // Versioning cannot model that, so bail out.
-  for (Instruction &I : make_filter_range(*BB, [](Instruction &I) {
-         return !isa<PHINode>(&I) && !I.isTerminator();
-       })) {
-    for (Instruction *OpI : make_isa_range<Instruction>(I.operands())) {
-      bool DefinedInBody =
-          OpI->getParent() == BB && !isa<PHINode>(OpI) && !OpI->isTerminator();
-      if (!DefinedInBody && isVectorized(OpI))
-        return false;
-    }
-  }
+  // Also, the nodes outside the body may gather the body values, which do not
+  // dominate them after versioning. Versioning cannot model that, so bail out.
+  if (any_of(Candidate.VectorizableTree,
+             [&](const std::unique_ptr<TreeEntry> &TE) {
+               return any_of(
+                   concat<Value *const>(TE->Scalars, TE->getReassocScalars()),
+                   [&](Value *V) {
+                     auto *I = dyn_cast<Instruction>(V);
+                     return I && (I->getParent() != BB || isa<PHINode>(I)) &&
+                            isVectorized(I);
+                   });
+             }))
+    return false;
 
   SmallPtrSet<const Value *, 8> Bases;
   for (const auto &P : Shared.RTChecks.BasePairs) {
