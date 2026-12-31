@@ -10,6 +10,7 @@ set(LLVM_LINK_COMPONENTS
   IRPrinter
   MC
   MIRParser
+  Object
   Passes
   ScalarOpts
   SelectionDAG

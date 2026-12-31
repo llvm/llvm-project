@@ -575,7 +575,7 @@ private:
 
   /// Emit a specified accelerator table.
   template <typename AccelTableT>
-  void emitAccel(AccelTableT &Accel, MCSection *Section, StringRef TableName);
+  void emitAccel(AccelTableT &Accel, MCSection *Section);
 
   /// Emit DWARF v5 accelerator table.
   void emitAccelDebugNames();
