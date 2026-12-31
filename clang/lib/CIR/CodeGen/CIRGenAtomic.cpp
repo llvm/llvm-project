@@ -100,6 +100,11 @@ public:
 
   bool emitMemSetZeroIfNecessary() const;
 
+  mlir::Value getAtomicSizeValue() const {
+    CharUnits size = cgf.getContext().toCharUnitsFromBits(atomicSizeInBits);
+    return cgf.getBuilder().getConstInt(loc, cgf.sizeTy, size.getQuantity());
+  }
+
   mlir::Value getScalarRValValueOrNull(RValue rvalue) const;
 
   /// Cast the given pointer to an integer pointer suitable for atomic
@@ -1762,8 +1767,24 @@ void CIRGenFunction::emitAtomicStore(RValue rvalue, LValue dest,
 
     // Check whether we should use a library call.
     if (atomics.shouldUseLibCall()) {
-      assert(!cir::MissingFeatures::atomicUseLibCall());
-      cgm.errorNYI(loc, "emitAtomicStore: atomic store with library call");
+      // Produce a source address.
+      Address srcAddr = atomics.materializeRValue(rvalue, loc);
+
+      // void __atomic_store(size_t size, void *mem, void *val, int order)
+      CallArgList args;
+      args.add(RValue::get(atomics.getAtomicSizeValue()),
+               getContext().getSizeType());
+      args.add(RValue::get(builder.createPtrBitcast(atomics.getAtomicPointer(),
+                                                    voidTy)),
+               getContext().VoidPtrTy);
+      args.add(RValue::get(
+                   builder.createPtrBitcast(srcAddr.emitRawPointer(), voidTy)),
+               getContext().VoidPtrTy);
+      args.add(
+          RValue::get(builder.getConstInt(loc, convertType(getContext().IntTy),
+                                          static_cast<uint64_t>(order))),
+          getContext().IntTy);
+      emitAtomicLibCall(*this, "__atomic_store", getContext().VoidTy, args);
       return;
     }
 
