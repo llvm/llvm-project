@@ -2268,82 +2268,6 @@ const CodeGenSubRegIndex *GlobalISelEmitter::inferSubRegIndexForNode(
   return CGRegs.findSubRegIdx(SubRegInit->getDef());
 }
 
-static void collectModes(std::set<unsigned> &Modes, const TreePatternNode &N) {
-  for (const TypeSetByHwMode &VTS : N.getExtTypes())
-    for (const auto &I : VTS)
-      Modes.insert(I.first);
-
-  for (const TreePatternNode &Child : N.children())
-    collectModes(Modes, Child);
-}
-
-/// Return true if every type in \p N has a type for \p Mode.
-static bool hasTypesForMode(const TreePatternNode &N, unsigned Mode) {
-  for (const TypeSetByHwMode &VTS : N.getExtTypes()) {
-    if (!VTS.hasMode(Mode) && !VTS.hasDefault())
-      return false;
-    if (VTS.get(Mode).empty())
-      return false;
-  }
-  return all_of(N.children(), [&](const TreePatternNode &C) {
-    return hasTypesForMode(C, Mode);
-  });
-}
-
-/// Since HwMode based types aren't expanded into separate patterns, a pattern
-/// may only be valid for some of the HwModes. Return a predicate that checks
-/// for those HwModes, or an empty string if the pattern is valid for all of
-/// them. This matches the predicates that were used when the patterns were
-/// expanded.
-static std::string getHwModeCheck(const PatternToMatch &P,
-                                  const CodeGenHwModes &CGH) {
-  const TreePatternNode &Src = P.getSrcPattern();
-  const TreePatternNode &Dst = P.getDstPattern();
-  if (!Src.hasProperTypeByHwMode() && !Dst.hasProperTypeByHwMode())
-    return "";
-
-  std::set<unsigned> Modes;
-  collectModes(Modes, Src);
-  collectModes(Modes, Dst);
-
-  SmallVector<unsigned> ValidModes;
-  for (unsigned M : Modes)
-    if (hasTypesForMode(Src, M) && hasTypesForMode(Dst, M))
-      ValidModes.push_back(M);
-
-  // If the pattern is valid for every mode it mentions and there's a default
-  // mode, there's nothing to check.
-  if (ValidModes.size() == Modes.size() && Modes.count(DefaultMode))
-    return "";
-
-  std::string DefaultCheck;
-  std::string Check;
-  for (unsigned M : Modes) {
-    if (M == DefaultMode)
-      continue;
-    std::string PredicateCheck;
-    raw_string_ostream PS(PredicateCheck);
-    SubtargetFeatureInfo::emitPredicateCheck(PS, CGH.getMode(M).Predicates);
-    if (!DefaultCheck.empty())
-      DefaultCheck += " && ";
-    DefaultCheck += "!(" + PredicateCheck + ")";
-    if (is_contained(ValidModes, M)) {
-      if (!Check.empty())
-        Check += " || ";
-      Check += "(" + PredicateCheck + ")";
-    }
-  }
-  if (is_contained(ValidModes, DefaultMode)) {
-    if (!Check.empty())
-      Check += " || ";
-    Check += "(" + DefaultCheck + ")";
-  }
-  // There is no valid mode. Use a check that can never pass.
-  if (Check.empty())
-    return "false";
-  return Check;
-}
-
 Expected<RuleMatcher> GlobalISelEmitter::runOnPattern(const PatternToMatch &P) {
   // Keep track of the matchers and actions to emit.
   int Score = P.getPatternComplexity(CGP);
@@ -2358,7 +2282,7 @@ Expected<RuleMatcher> GlobalISelEmitter::runOnPattern(const PatternToMatch &P) {
   if (auto Error = importRulePredicates(M, Predicates))
     return std::move(Error);
 
-  std::string HwModeCheck = getHwModeCheck(P, Target.getHwModes());
+  std::string HwModeCheck = P.getHwModeCheck(Target.getHwModes());
   if (!HwModeCheck.empty())
     M.addHwModeIdx(declareHwModeCheck(HwModeCheck));
 

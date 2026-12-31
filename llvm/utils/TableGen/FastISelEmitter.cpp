@@ -253,7 +253,7 @@ struct OperandsSignature {
       // For now, all the operands must have the same type (if they aren't
       // immediates).  Note that this causes us to reject variable sized shifts
       // on X86.
-      if (Op.getExtType(0) != TypeSetByHwMode(VT))
+      if (Op.getExtType(0).getSingleType() != VT)
         return false;
 
       const DefInit *OpDI = dyn_cast<DefInit>(Op.getLeafValue());
@@ -571,6 +571,14 @@ void FastISelMap::collectPatterns(const CodeGenDAGPatterns &CGP) {
 
     // Get the predicate that guards this pattern.
     std::string PredicateCheck = Pattern.getPredicateCheck();
+    std::string HwModeCheck = Pattern.getHwModeCheck(Target.getHwModes());
+    if (HwModeCheck == "false")
+      continue;
+
+    if (PredicateCheck.empty())
+      PredicateCheck = std::move(HwModeCheck);
+    else if (!HwModeCheck.empty())
+      PredicateCheck += " && (" + HwModeCheck + ')';
 
     // Ok, we found a pattern that we can handle. Remember it.
     InstructionMemo Memo(Pattern.getDstPattern().getOperator()->getName(),

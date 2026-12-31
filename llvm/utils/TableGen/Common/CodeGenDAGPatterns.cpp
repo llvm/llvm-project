@@ -14,6 +14,7 @@
 #include "CodeGenDAGPatterns.h"
 #include "CodeGenInstruction.h"
 #include "CodeGenRegisters.h"
+#include "SubtargetFeatureInfo.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLExtras.h"
@@ -31,6 +32,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <iterator>
+#include <set>
 using namespace llvm;
 
 #define DEBUG_TYPE "dag-patterns"
@@ -108,16 +110,13 @@ ValueTypeByHwMode TypeSetByHwMode::getValueTypeByHwMode(bool SkipEmpty) const {
 }
 
 std::optional<MVT> TypeSetByHwMode::getSingleType() const {
-  if (!hasDefault())
-    return std::nullopt;
+  std::optional<MVT> VT;
+  for (const auto &[Mode, Set] : *this) {
+    if (Set.size() != 1 || (VT && *VT != *Set.begin()))
+      return std::nullopt;
 
-  const SetType &DefaultSet = get(DefaultMode);
-  if (DefaultSet.size() != 1)
-    return std::nullopt;
-
-  MVT VT = *DefaultSet.begin();
-  if (*this != TypeSetByHwMode(VT))
-    return std::nullopt;
+    VT = *Set.begin();
+  }
 
   return VT;
 }
@@ -1593,6 +1592,79 @@ std::string PatternToMatch::getPredicateCheck() const {
   }
 
   return std::string(PredicateCheck);
+}
+
+static void collectModes(std::set<unsigned> &Modes, const TreePatternNode &N) {
+  for (const TypeSetByHwMode &VTS : N.getExtTypes())
+    for (const auto &I : VTS)
+      Modes.insert(I.first);
+
+  for (const TreePatternNode &Child : N.children())
+    collectModes(Modes, Child);
+}
+
+/// Return true if every type in \p N has a type for \p Mode.
+static bool hasTypesForMode(const TreePatternNode &N, unsigned Mode) {
+  for (const TypeSetByHwMode &VTS : N.getExtTypes()) {
+    if (!VTS.hasMode(Mode) && !VTS.hasDefault())
+      return false;
+    if (VTS.get(Mode).empty())
+      return false;
+  }
+
+  return all_of(N.children(), [&](const TreePatternNode &C) {
+    return hasTypesForMode(C, Mode);
+  });
+}
+
+std::string PatternToMatch::getHwModeCheck(const CodeGenHwModes &CGH) const {
+  const TreePatternNode &Src = getSrcPattern();
+  const TreePatternNode &Dst = getDstPattern();
+  if (!Src.hasProperTypeByHwMode() && !Dst.hasProperTypeByHwMode())
+    return "";
+
+  std::set<unsigned> Modes;
+  collectModes(Modes, Src);
+  collectModes(Modes, Dst);
+
+  SmallVector<unsigned> ValidModes;
+  for (unsigned M : Modes)
+    if (hasTypesForMode(Src, M) && hasTypesForMode(Dst, M))
+      ValidModes.push_back(M);
+
+  // If the pattern is valid for every mode it mentions and there's a default
+  // mode, there's nothing to check.
+  if (ValidModes.size() == Modes.size() && Modes.count(DefaultMode))
+    return "";
+
+  std::string DefaultCheck;
+  std::string Check;
+  for (unsigned M : Modes) {
+    if (M == DefaultMode)
+      continue;
+    std::string PredicateCheck;
+    raw_string_ostream PS(PredicateCheck);
+    SubtargetFeatureInfo::emitPredicateCheck(PS, CGH.getMode(M).Predicates);
+    if (!DefaultCheck.empty())
+      DefaultCheck += " && ";
+    DefaultCheck += "!(" + PredicateCheck + ")";
+    if (is_contained(ValidModes, M)) {
+      if (!Check.empty())
+        Check += " || ";
+      Check += "(" + PredicateCheck + ")";
+    }
+  }
+
+  if (is_contained(ValidModes, DefaultMode)) {
+    if (!Check.empty())
+      Check += " || ";
+    Check += "(" + DefaultCheck + ")";
+  }
+
+  // There is no valid mode. Use a check that can never pass.
+  if (Check.empty())
+    return "false";
+  return Check;
 }
 
 //===----------------------------------------------------------------------===//
