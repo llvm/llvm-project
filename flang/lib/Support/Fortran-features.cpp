@@ -11,8 +11,11 @@
 #include "flang/Parser/characters.h"
 #include "flang/Support/Fortran.h"
 #include "llvm/ADT/StringRef.h"
+#include <array>
 #include <string>
 #include <string_view>
+#include <unordered_map>
+#include <utility>
 
 namespace Fortran::common {
 
@@ -76,56 +79,87 @@ std::string CamelCaseToLowerCaseHyphenated(std::string_view x) {
 }
 } // namespace details
 
-LanguageFeatureControl::LanguageFeatureControl() {
-  // Initialize the bidirectional maps with the default spellings.
-  cliOptions_.reserve(LanguageFeature_enumSize + UsageWarning_enumSize);
-  ForEachLanguageFeature([&](auto feature) {
-    std::string_view name{Fortran::common::EnumToString(feature)};
-    std::string cliOption{details::CamelCaseToLowerCaseHyphenated(name)};
-    cliOptions_.insert({cliOption, {feature}});
-    languageFeatureCliCanonicalSpelling_[EnumToInt(feature)] =
-        std::move(cliOption);
-  });
+struct LanguageFeatureControl::CliSpellingTables {
+  // Map from Cli syntax of language features and usage warnings to their enum
+  // values.
+  std::unordered_map<std::string, LanguageFeatureOrWarning> cliOptions;
+  // Map from deprecated Cli spellings to their canonical replacements.
+  std::unordered_map<std::string, std::string> deprecatedCliOptions;
+  // These two arrays map the enum values to their canonical Cli spellings.
+  std::array<std::string, LanguageFeature_enumSize>
+      languageFeatureCliCanonicalSpelling;
+  std::array<std::string, UsageWarning_enumSize>
+      usageWarningCliCanonicalSpelling;
+};
 
-  ForEachUsageWarning([&](auto warning) {
-    std::string_view name{Fortran::common::EnumToString(warning)};
-    std::string cliOption{details::CamelCaseToLowerCaseHyphenated(name)};
-    cliOptions_.insert({cliOption, {warning}});
-    usageWarningCliCanonicalSpelling_[EnumToInt(warning)] =
-        std::move(cliOption);
-  });
+const LanguageFeatureControl::CliSpellingTables &
+LanguageFeatureControl::DefaultCliSpellingTables() {
+  static const CliSpellingTables defaults{[] {
+    CliSpellingTables tables;
+    // Initialize the bidirectional maps with the default spellings.
+    tables.cliOptions.reserve(LanguageFeature_enumSize + UsageWarning_enumSize);
+    ForEachLanguageFeature([&](auto feature) {
+      std::string_view name{Fortran::common::EnumToString(feature)};
+      std::string cliOption{details::CamelCaseToLowerCaseHyphenated(name)};
+      tables.cliOptions.insert({cliOption, {feature}});
+      tables.languageFeatureCliCanonicalSpelling[EnumToInt(feature)] =
+          std::move(cliOption);
+    });
 
-  // Register deprecated "open-mp-*" and "open-acc-*" spellings as aliases.
-  // The canonical spellings are now "openmp-*" and "openacc-*".
-  auto makeDeprecatedSpelling = [](std::string_view canonical) {
-    std::string deprecated{canonical};
-    bool replaced{false};
-    for (auto [deprecatedForm, canonicalForm] : compoundNameFixups) {
-      // Reverse direction: canonical -> deprecated.
-      for (auto pos{deprecated.find(canonicalForm)}; pos != std::string::npos;
-          pos = deprecated.find(canonicalForm, pos + deprecatedForm.size())) {
-        deprecated.replace(pos, canonicalForm.size(), deprecatedForm);
-        replaced = true;
+    ForEachUsageWarning([&](auto warning) {
+      std::string_view name{Fortran::common::EnumToString(warning)};
+      std::string cliOption{details::CamelCaseToLowerCaseHyphenated(name)};
+      tables.cliOptions.insert({cliOption, {warning}});
+      tables.usageWarningCliCanonicalSpelling[EnumToInt(warning)] =
+          std::move(cliOption);
+    });
+
+    // Register deprecated "open-mp-*" and "open-acc-*" spellings as aliases.
+    // The canonical spellings are now "openmp-*" and "openacc-*".
+    auto makeDeprecatedSpelling = [](std::string_view canonical) {
+      std::string deprecated{canonical};
+      bool replaced{false};
+      for (auto [deprecatedForm, canonicalForm] : compoundNameFixups) {
+        // Reverse direction: canonical -> deprecated.
+        for (auto pos{deprecated.find(canonicalForm)}; pos != std::string::npos;
+            pos = deprecated.find(canonicalForm, pos + deprecatedForm.size())) {
+          deprecated.replace(pos, canonicalForm.size(), deprecatedForm);
+          replaced = true;
+        }
       }
-    }
-    return std::pair{deprecated, replaced};
-  };
-  ForEachLanguageFeature([&](auto feature) {
-    std::string_view canonical{
-        languageFeatureCliCanonicalSpelling_[EnumToInt(feature)]};
-    auto [deprecated, replaced]{makeDeprecatedSpelling(canonical)};
-    if (replaced) {
-      AddDeprecatedCliSpelling(feature, deprecated, std::string{canonical});
-    }
-  });
-  ForEachUsageWarning([&](auto warning) {
-    std::string_view canonical{
-        usageWarningCliCanonicalSpelling_[EnumToInt(warning)]};
-    auto [deprecated, replaced]{makeDeprecatedSpelling(canonical)};
-    if (replaced) {
-      AddDeprecatedCliSpelling(warning, deprecated, std::string{canonical});
-    }
-  });
+      return std::pair{deprecated, replaced};
+    };
+    ForEachLanguageFeature([&](auto feature) {
+      std::string_view canonical{
+          tables.languageFeatureCliCanonicalSpelling[EnumToInt(feature)]};
+      auto [deprecated, replaced]{makeDeprecatedSpelling(canonical)};
+      if (replaced) {
+        tables.cliOptions.insert({deprecated, {feature}});
+        tables.deprecatedCliOptions.insert(
+            {std::move(deprecated), std::string{canonical}});
+      }
+    });
+    ForEachUsageWarning([&](auto warning) {
+      std::string_view canonical{
+          tables.usageWarningCliCanonicalSpelling[EnumToInt(warning)]};
+      auto [deprecated, replaced]{makeDeprecatedSpelling(canonical)};
+      if (replaced) {
+        tables.cliOptions.insert({deprecated, {warning}});
+        tables.deprecatedCliOptions.insert(
+            {std::move(deprecated), std::string{canonical}});
+      }
+    });
+    return tables;
+  }()};
+  return defaults;
+}
+
+const LanguageFeatureControl::CliSpellingTables &
+LanguageFeatureControl::cliSpellingTables() const {
+  return cliSpellingTables_ ? *cliSpellingTables_ : DefaultCliSpellingTables();
+}
+
+LanguageFeatureControl::LanguageFeatureControl() {
 
   // These features must be explicitly enabled by command line options.
   disable_.set(LanguageFeature::OldDebugLines);
@@ -243,10 +277,41 @@ std::optional<LanguageControlFlag> LanguageFeatureControl::FindWarning(
     negated = true;
     input = input.substr(3);
   }
-  if (auto it{cliOptions_.find(std::string{input})}; it != cliOptions_.end()) {
+  const auto &cliOptions{cliSpellingTables().cliOptions};
+  if (auto it{cliOptions.find(std::string{input})}; it != cliOptions.end()) {
     return std::make_pair(it->second, !negated);
   }
   return std::nullopt;
+}
+
+void LanguageFeatureControl::AddAlternativeCliSpelling(
+    LanguageFeature f, std::string input) {
+  auto tables{std::make_shared<CliSpellingTables>(cliSpellingTables())};
+  tables->cliOptions.insert({std::move(input), {f}});
+  cliSpellingTables_ = std::move(tables);
+}
+
+void LanguageFeatureControl::AddAlternativeCliSpelling(
+    UsageWarning w, std::string input) {
+  auto tables{std::make_shared<CliSpellingTables>(cliSpellingTables())};
+  tables->cliOptions.insert({std::move(input), {w}});
+  cliSpellingTables_ = std::move(tables);
+}
+
+void LanguageFeatureControl::AddDeprecatedCliSpelling(LanguageFeature f,
+    const std::string &deprecated, const std::string &canonical) {
+  auto tables{std::make_shared<CliSpellingTables>(cliSpellingTables())};
+  tables->cliOptions.insert({deprecated, {f}});
+  tables->deprecatedCliOptions.insert({deprecated, canonical});
+  cliSpellingTables_ = std::move(tables);
+}
+
+void LanguageFeatureControl::AddDeprecatedCliSpelling(UsageWarning w,
+    const std::string &deprecated, const std::string &canonical) {
+  auto tables{std::make_shared<CliSpellingTables>(cliSpellingTables())};
+  tables->cliOptions.insert({deprecated, {w}});
+  tables->deprecatedCliOptions.insert({deprecated, canonical});
+  cliSpellingTables_ = std::move(tables);
 }
 
 std::optional<std::string_view> LanguageFeatureControl::CheckDeprecatedSpelling(
@@ -257,8 +322,9 @@ std::optional<std::string_view> LanguageFeatureControl::CheckDeprecatedSpelling(
   if (llvm::StringRef{input}.starts_with("no-")) {
     input = input.substr(3);
   }
-  if (auto it{deprecatedCliOptions_.find(std::string{input})};
-      it != deprecatedCliOptions_.end()) {
+  const auto &deprecatedCliOptions{cliSpellingTables().deprecatedCliOptions};
+  if (auto it{deprecatedCliOptions.find(std::string{input})};
+      it != deprecatedCliOptions.end()) {
     return it->second;
   }
   return std::nullopt;
@@ -274,16 +340,32 @@ bool LanguageFeatureControl::EnableWarning(std::string_view input) {
 
 void LanguageFeatureControl::ReplaceCliCanonicalSpelling(
     LanguageFeature f, std::string input) {
-  cliOptions_.erase(languageFeatureCliCanonicalSpelling_[EnumToInt(f)]);
-  cliOptions_.insert({input, {f}});
-  languageFeatureCliCanonicalSpelling_[EnumToInt(f)] = std::move(input);
+  auto tables{std::make_shared<CliSpellingTables>(cliSpellingTables())};
+  tables->cliOptions.erase(
+      tables->languageFeatureCliCanonicalSpelling[EnumToInt(f)]);
+  tables->cliOptions.insert({input, {f}});
+  tables->languageFeatureCliCanonicalSpelling[EnumToInt(f)] = std::move(input);
+  cliSpellingTables_ = std::move(tables);
 }
 
 void LanguageFeatureControl::ReplaceCliCanonicalSpelling(
     UsageWarning w, std::string input) {
-  cliOptions_.erase(usageWarningCliCanonicalSpelling_[EnumToInt(w)]);
-  cliOptions_.insert({input, {w}});
-  usageWarningCliCanonicalSpelling_[EnumToInt(w)] = std::move(input);
+  auto tables{std::make_shared<CliSpellingTables>(cliSpellingTables())};
+  tables->cliOptions.erase(
+      tables->usageWarningCliCanonicalSpelling[EnumToInt(w)]);
+  tables->cliOptions.insert({input, {w}});
+  tables->usageWarningCliCanonicalSpelling[EnumToInt(w)] = std::move(input);
+  cliSpellingTables_ = std::move(tables);
+}
+
+std::string_view LanguageFeatureControl::getDefaultCliSpelling(
+    LanguageFeature f) const {
+  return cliSpellingTables().languageFeatureCliCanonicalSpelling[EnumToInt(f)];
+}
+
+std::string_view LanguageFeatureControl::getDefaultCliSpelling(
+    UsageWarning w) const {
+  return cliSpellingTables().usageWarningCliCanonicalSpelling[EnumToInt(w)];
 }
 
 std::vector<const char *> LanguageFeatureControl::GetNames(

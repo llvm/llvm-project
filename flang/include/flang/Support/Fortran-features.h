@@ -11,6 +11,7 @@
 
 #include "Fortran.h"
 #include "flang/Common/enum-set.h"
+#include <memory>
 #include <string_view>
 #include <vector>
 
@@ -103,7 +104,6 @@ using LanguageControlFlag =
 class LanguageFeatureControl {
 public:
   LanguageFeatureControl();
-  LanguageFeatureControl(const LanguageFeatureControl &) = default;
 
   void Enable(LanguageFeature f, bool yes = true) { disable_.set(f, !yes); }
   void EnableWarning(LanguageFeature f, bool yes = true) {
@@ -140,50 +140,31 @@ public:
   // to allow a flexible many-to-one mapping from Cli spellings to enum values.
   // Taking a string by value because the functions own this string after the
   // call.
-  void AddAlternativeCliSpelling(LanguageFeature f, std::string input) {
-    cliOptions_.insert({input, {f}});
-  }
-  void AddAlternativeCliSpelling(UsageWarning w, std::string input) {
-    cliOptions_.insert({input, {w}});
-  }
+  void AddAlternativeCliSpelling(LanguageFeature f, std::string input);
+  void AddAlternativeCliSpelling(UsageWarning w, std::string input);
   void AddDeprecatedCliSpelling(LanguageFeature f,
-      const std::string &deprecated, const std::string &canonical) {
-    cliOptions_.insert({deprecated, {f}});
-    deprecatedCliOptions_.insert({deprecated, canonical});
-  }
+      const std::string &deprecated, const std::string &canonical);
   void AddDeprecatedCliSpelling(UsageWarning w, const std::string &deprecated,
-      const std::string &canonical) {
-    cliOptions_.insert({deprecated, {w}});
-    deprecatedCliOptions_.insert({deprecated, canonical});
-  }
+      const std::string &canonical);
   // Returns the canonical spelling if the input is a deprecated spelling.
   std::optional<std::string_view> CheckDeprecatedSpelling(
       std::string_view input) const;
   void ReplaceCliCanonicalSpelling(LanguageFeature f, std::string input);
   void ReplaceCliCanonicalSpelling(UsageWarning w, std::string input);
-  std::string_view getDefaultCliSpelling(LanguageFeature f) const {
-    return languageFeatureCliCanonicalSpelling_[EnumToInt(f)];
-  };
-  std::string_view getDefaultCliSpelling(UsageWarning w) const {
-    return usageWarningCliCanonicalSpelling_[EnumToInt(w)];
-  };
+  std::string_view getDefaultCliSpelling(LanguageFeature f) const;
+  std::string_view getDefaultCliSpelling(UsageWarning w) const;
   // Return all spellings of operators names, depending on features enabled
   std::vector<const char *> GetNames(LogicalOperator) const;
   std::vector<const char *> GetNames(RelationalOperator) const;
 
 private:
-  // Map from Cli syntax of language features and usage warnings to their enum
-  // values.
-  std::unordered_map<std::string, LanguageFeatureOrWarning> cliOptions_;
-  // Map from deprecated Cli spellings to their canonical replacements.
-  std::unordered_map<std::string, std::string> deprecatedCliOptions_;
-  // These two arrays map the enum values to their cannonical Cli spellings.
-  // Since each of the CanonicalSpelling is a string in the domain of the map
-  // above we just use a view of the string instead of another copy.
-  std::array<std::string, LanguageFeature_enumSize>
-      languageFeatureCliCanonicalSpelling_;
-  std::array<std::string, UsageWarning_enumSize>
-      usageWarningCliCanonicalSpelling_;
+  struct CliSpellingTables;
+  static const CliSpellingTables &DefaultCliSpellingTables();
+  const CliSpellingTables &cliSpellingTables() const;
+
+  // Null means use DefaultCliSpellingTables().
+  // Cloned on write by the CLI spelling mutators.
+  std::shared_ptr<const CliSpellingTables> cliSpellingTables_;
   LanguageFeatures disable_;
   LanguageFeatures warnLanguage_;
   UsageWarnings warnUsage_;
