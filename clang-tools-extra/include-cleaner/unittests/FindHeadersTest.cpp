@@ -678,5 +678,72 @@ TEST_F(HeadersForSymbolTest, ExporterNoNameMatch) {
                                            physicalHeader("exporter/foo.h")));
 }
 
+TEST_F(HeadersForSymbolTest, ObjCClassForwardDeclDroppedWhenDefinitionPresent) {
+  Inputs.Code = R"objc(
+    #include "fwd.h"
+    #include "def.h"
+  )objc";
+  Inputs.ExtraFiles["fwd.h"] = guard(R"objc(
+    @class Foo;
+  )objc");
+  Inputs.ExtraFiles["def.h"] = guard(R"objc(
+    @interface Foo
+    @end
+  )objc");
+  Inputs.ExtraArgs.push_back("-x");
+  Inputs.ExtraArgs.push_back("objective-c");
+  buildAST();
+  EXPECT_THAT(headersFor("Foo"), ElementsAre(physicalHeader("def.h")));
+}
+
+TEST_F(HeadersForSymbolTest,
+       ObjCProtocolForwardDeclDroppedWhenDefinitionPresent) {
+  Inputs.Code = R"objc(
+    #include "fwd.h"
+    #include "def.h"
+  )objc";
+  Inputs.ExtraFiles["fwd.h"] = guard(R"objc(
+    @protocol Foo;
+  )objc");
+  Inputs.ExtraFiles["def.h"] = guard(R"objc(
+    @protocol Foo
+    @end
+  )objc");
+  Inputs.ExtraArgs.push_back("-x");
+  Inputs.ExtraArgs.push_back("objective-c");
+  buildAST();
+  EXPECT_THAT(headersFor("Foo"), ElementsAre(physicalHeader("def.h")));
+}
+
+TEST_F(HeadersForSymbolTest, ObjCForwardDeclKeptWhenNoDefinition) {
+  Inputs.Code = R"objc(
+    #include "fwd.h"
+  )objc";
+  Inputs.ExtraFiles["fwd.h"] = guard(R"objc(
+    @class Foo;
+    @protocol Bar;
+  )objc");
+  Inputs.ExtraArgs.push_back("-x");
+  Inputs.ExtraArgs.push_back("objective-c");
+  buildAST();
+  EXPECT_THAT(headersFor("Foo"), ElementsAre(physicalHeader("fwd.h")));
+  EXPECT_THAT(headersFor("Bar"), ElementsAre(physicalHeader("fwd.h")));
+}
+
+TEST_F(HeadersForSymbolTest, ObjCForwardDeclAndDefinitionInSameHeader) {
+  Inputs.Code = R"objc(
+    #include "same.h"
+  )objc";
+  Inputs.ExtraFiles["same.h"] = guard(R"objc(
+    @class Foo;
+    @interface Foo
+    @end
+  )objc");
+  Inputs.ExtraArgs.push_back("-x");
+  Inputs.ExtraArgs.push_back("objective-c");
+  buildAST();
+  EXPECT_THAT(headersFor("Foo"), ElementsAre(physicalHeader("same.h")));
+}
+
 } // namespace
 } // namespace clang::include_cleaner

@@ -445,6 +445,79 @@ TEST_F(AnalyzeTest, ImplicitOperatorNewDeleteNotUnused) {
   EXPECT_THAT(Results.Unused, testing::IsEmpty());
 }
 
+TEST_F(AnalyzeTest, ObjCForwardDeclUnusedWhenDefinitionPresent) {
+  Inputs.FileName = "model.m";
+  Inputs.ExtraArgs.push_back("-x");
+  Inputs.ExtraArgs.push_back("objective-c");
+  Inputs.Code = R"objc(
+#import "model.h"
+#import "view.h"
+#import "type.h"
+
+@implementation MyModel (ViewModel)
+- (MyType *)prop { return (void *)0; }
+@end
+)objc";
+  Inputs.ExtraFiles["view.h"] = guard(R"objc(
+@class MyType;
+@protocol MyViewModel
+@property(readonly) MyType *prop;
+@end
+@interface MyView
+@end
+)objc");
+  Inputs.ExtraFiles["type.h"] = guard(R"objc(
+@interface MyType
+@end
+)objc");
+  Inputs.ExtraFiles["model.h"] = guard(R"objc(
+#import "view.h"
+@interface MyModel
+@end
+@interface MyModel (ViewModel) <MyViewModel>
+@end
+)objc");
+  TestAST AST(Inputs);
+  std::vector<Decl *> DeclsInTU;
+  for (auto *D : AST.context().getTranslationUnitDecl()->decls())
+    DeclsInTU.push_back(D);
+  auto Results = analyze(DeclsInTU, {}, PP.Includes, &PI, AST.preprocessor());
+  const Include *ViewInc = PP.Includes.atLine(3);
+  ASSERT_EQ(ViewInc->Spelled, "view.h");
+  EXPECT_THAT(Results.Unused, ElementsAre(ViewInc));
+}
+
+TEST_F(AnalyzeTest, ObjCProtocolForwardDeclUnusedWhenDefinitionPresent) {
+  Inputs.FileName = "main.m";
+  Inputs.ExtraArgs.push_back("-x");
+  Inputs.ExtraArgs.push_back("objective-c");
+  Inputs.Code = R"objc(
+#import "proto_def.h"
+#import "proto_fwd.h"
+
+void test(id<MyProto> x) {}
+)objc";
+  Inputs.ExtraFiles["proto_def.h"] = guard(R"objc(
+@protocol MyProto
+- (void)foo;
+@end
+)objc");
+  Inputs.ExtraFiles["proto_fwd.h"] = guard(R"objc(
+@protocol MyProto;
+@interface SomeUnrelatedView
+- (void)bar:(id<MyProto>)p;
+@end
+)objc");
+  TestAST AST(Inputs);
+  std::vector<Decl *> DeclsInTU;
+  for (auto *D : AST.context().getTranslationUnitDecl()->decls())
+    DeclsInTU.push_back(D);
+  auto Results = analyze(DeclsInTU, {}, PP.Includes, &PI, AST.preprocessor());
+  const Include *FwdInc = PP.Includes.atLine(3);
+  ASSERT_EQ(FwdInc->Spelled, "proto_fwd.h");
+  EXPECT_THAT(Results.Unused, ElementsAre(FwdInc));
+}
+
 TEST(FixIncludes, Basic) {
   llvm::StringRef Code = R"cpp(#include "d.h"
 #include "a.h"
