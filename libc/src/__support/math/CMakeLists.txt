@@ -403,11 +403,34 @@ add_header_library(
 )
 
 add_header_library(
+  atan2_double_eval_fast
+  HDRS
+    atan2_double_eval_fast.h
+  DEPENDS
+    .atan2_utils
+    libc.hdr.errno_macros
+    libc.hdr.fenv_macros
+    libc.src.__support.CPP.bit
+    libc.src.__support.FPUtil.double_double
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.multiply_add
+    libc.src.__support.FPUtil.polyeval
+    libc.src.__support.common
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+    libc.src.__support.macros.properties.cpu_features
+    libc.src.__support.sign
+)
+
+add_header_library(
   atan2
   HDRS
     atan2.h
   DEPENDS
     .atan2_double_eval
+    .atan2_double_eval_fast
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
 )
