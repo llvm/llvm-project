@@ -351,6 +351,18 @@ public:
     return Res->second;
   }
 
+  // Re-associate a SPIR-V type instruction with a different LLVM type after
+  // the instruction's operands were rewritten in place. I128 legalization,
+  // for example, replaces OpTypeInt 128 with OpTypeVector <2 x i64> when
+  // SPV_ALTERA_arbitrary_precision_integers is unavailable. Without this, the
+  // SPIR-V->LLVM map would still report the old type and the type cache
+  // record would be stale (the instruction's hash changed), so later lookups
+  // could resurrect the old type instruction or create duplicates.
+  void updateRewrittenType(SPIRVTypeInst Ty, const Type *NewLLVMType) {
+    SPIRVToLLVMType[Ty] = NewLLVMType;
+    add(SPIRV::handle(NewLLVMType), Ty);
+  }
+
   // Return a pointee's type, or nullptr otherwise.
   SPIRVTypeInst getPointeeType(SPIRVTypeInst PtrType);
 
