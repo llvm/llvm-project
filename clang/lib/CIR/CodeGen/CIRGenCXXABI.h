@@ -350,6 +350,10 @@ public:
   /// for all calls.
   virtual bool canCallMismatchedFunctionType() const { return true; }
 
+  /// Returns true if the ABI registers global destructors through sterm
+  /// finalizers instead of atexit/__cxa_atexit.
+  virtual bool useSinitAndSterm() const { return false; }
+
   /// Gets the mangle context.
   clang::MangleContext &getMangleContext() { return *mangleContext; }
 

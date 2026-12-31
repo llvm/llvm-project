@@ -144,6 +144,12 @@ static void emitDeclDestroy(CIRGenFunction &cgf, const VarDecl *vd,
     return;
 
   case QualType::DK_cxx_destructor:
+    // XL registers global destructors with sterm finalizers instead of
+    // atexit.
+    if (cgf.cgm.getCXXABI().useSinitAndSterm()) {
+      cgf.cgm.errorNYI(vd->getSourceRange(), "global destructor: sterm");
+      return;
+    }
     break;
 
   case QualType::DK_objc_strong_lifetime:
