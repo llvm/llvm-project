@@ -69,6 +69,82 @@ TEST(ModuleUtils, AppendToUsedList2) {
   EXPECT_EQ(1, getListSize(*M, "llvm.used"));
 }
 
+TEST(ModuleUtils, AppendToUsedListPreservesAttributes) {
+  LLVMContext C;
+  std::unique_ptr<Module> M = parseIR(C, R"(
+    @x = addrspace(1) global i32 0
+    @y = addrspace(1) global i32 0
+    @llvm.compiler.used = appending thread_local addrspace(2) global [1 x ptr addrspace(4)]
+        [ptr addrspace(4) addrspacecast (ptr addrspace(1) @x to ptr addrspace(4))],
+        section "custom.meta"
+    @llvm.used = appending thread_local(initialexec) addrspace(3) global [1 x ptr addrspace(4)]
+        [ptr addrspace(4) addrspacecast (ptr addrspace(1) @x to ptr addrspace(4))]
+  )");
+
+  GlobalValue *Y = M->getGlobalVariable("y");
+  ASSERT_NE(nullptr, Y);
+
+  auto CheckList = [&](StringRef Name, unsigned AS,
+                       GlobalValue::ThreadLocalMode TLS, StringRef Section) {
+    GlobalVariable *GV = M->getGlobalVariable(Name);
+    ASSERT_NE(nullptr, GV);
+    auto *ATy = cast<ArrayType>(GV->getValueType());
+    EXPECT_EQ(2u, ATy->getNumElements());
+    EXPECT_EQ(PointerType::get(C, 4), ATy->getElementType());
+    EXPECT_EQ(AS, GV->getAddressSpace());
+    EXPECT_EQ(TLS, GV->getThreadLocalMode());
+    EXPECT_EQ(Section, GV->getSection());
+  };
+
+  appendToCompilerUsed(*M, {Y});
+  CheckList("llvm.compiler.used", 2u, GlobalValue::GeneralDynamicTLSModel,
+            "custom.meta");
+
+  appendToUsed(*M, {Y});
+  CheckList("llvm.used", 3u, GlobalValue::InitialExecTLSModel, "");
+}
+
+TEST(ModuleUtils, AppendToUsedListHandlesExternalDeclarations) {
+  LLVMContext C;
+  std::unique_ptr<Module> M = parseIR(C, R"(
+    @x = addrspace(1) global i32 0
+    @llvm.compiler.used = external global i32
+    @llvm.used = external addrspace(1) global [0 x ptr addrspace(4)]
+  )");
+
+  GlobalValue *X = M->getGlobalVariable("x");
+  ASSERT_NE(nullptr, X);
+
+  appendToCompilerUsed(*M, {X});
+  GlobalVariable *CompilerUsed = M->getGlobalVariable("llvm.compiler.used");
+  ASSERT_NE(nullptr, CompilerUsed);
+  auto *CompilerUsedTy = cast<ArrayType>(CompilerUsed->getValueType());
+  EXPECT_EQ(1u, CompilerUsedTy->getNumElements());
+  EXPECT_EQ(PointerType::getUnqual(C), CompilerUsedTy->getElementType());
+  EXPECT_EQ(0u, CompilerUsed->getAddressSpace());
+  EXPECT_EQ("llvm.metadata", CompilerUsed->getSection());
+
+  appendToUsed(*M, {X});
+  GlobalVariable *Used = M->getGlobalVariable("llvm.used");
+  ASSERT_NE(nullptr, Used);
+  auto *UsedTy = cast<ArrayType>(Used->getValueType());
+  EXPECT_EQ(1u, UsedTy->getNumElements());
+  EXPECT_EQ(PointerType::get(C, 4), UsedTy->getElementType());
+  EXPECT_EQ(1u, Used->getAddressSpace());
+  EXPECT_EQ("llvm.metadata", Used->getSection());
+
+  std::unique_ptr<Module> M2 = parseIR(C, R"(
+    @x = global i32 0
+    @llvm.compiler.used = external global i32
+    @llvm.used = external global [0 x ptr], section "custom.meta"
+  )");
+  appendToCompilerUsed(*M2, {});
+  EXPECT_EQ(nullptr, M2->getGlobalVariable("llvm.compiler.used"));
+  appendToUsed(*M2, {M2->getGlobalVariable("x")});
+  ASSERT_NE(nullptr, M2->getGlobalVariable("llvm.used"));
+  EXPECT_EQ("custom.meta", M2->getGlobalVariable("llvm.used")->getSection());
+}
+
 using AppendFnType = decltype(&appendToGlobalCtors);
 using TransformFnType = decltype(&transformGlobalCtors);
 using ParamType = std::tuple<StringRef, AppendFnType, TransformFnType>;
