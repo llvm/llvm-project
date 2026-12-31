@@ -43,6 +43,7 @@ llvm_tablegen(AMDGPUOptions.inc -gen-opt-parser-defs)
 add_public_tablegen_target(AMDGPUCommonTableGen)
 
 add_llvm_target(AMDGPUCodeGen
+  AMDGPUSim/MIRAdapter.cpp
   AMDGPUAliasAnalysis.cpp
   AMDGPUAlignWideVALURuns.cpp
   AMDGPUAlwaysInlinePass.cpp
@@ -83,6 +84,7 @@ add_llvm_target(AMDGPUCodeGen
   AMDGPULowerKernelAttributes.cpp
   AMDGPULowerModuleLDSPass.cpp
   AMDGPUPrepareAGPRAlloc.cpp
+  AMDGPUPreRAHazardRecognizer.cpp
   AMDGPULowerExecSync.cpp
   AMDGPUSwLowerLDS.cpp
   AMDGPUMachineFunctionInfo.cpp
@@ -96,6 +98,7 @@ add_llvm_target(AMDGPUCodeGen
   AMDGPULowerVGPREncoding.cpp
   AMDGPUMCResourceInfo.cpp
   AMDGPUMarkLastScratchLoad.cpp
+  AMDGPUMFMAToAGPR.cpp
   AMDGPUMIRFormatter.cpp
   AMDGPUNextUseAnalysis.cpp
   AMDGPUPerfHintAnalysis.cpp
@@ -121,6 +124,7 @@ add_llvm_target(AMDGPUCodeGen
   AMDGPUSelectionDAGInfo.cpp
   AMDGPUSetWavePriority.cpp
   AMDGPUSplitModule.cpp
+  AMDGPUStaticSimulator.cpp
   AMDGPUSubtarget.cpp
   AMDGPUTargetMachine.cpp
   AMDGPUTargetObjectFile.cpp
@@ -141,6 +145,7 @@ add_llvm_target(AMDGPUCodeGen
   GCNPreRALongBranchReg.cpp
   GCNRegPressure.cpp
   GCNRematStrategy.cpp
+  GCNRewriteMFMAForm.cpp
   GCNRewritePartialRegUses.cpp
   GCNSchedStrategy.cpp
   GCNSubtarget.cpp
@@ -203,6 +208,7 @@ add_llvm_target(AMDGPUCodeGen
   LINK_COMPONENTS
   AMDGPUDesc
   AMDGPUInfo
+  AMDGPUSim
   AMDGPUUtils
   Analysis
   AsmPrinter
@@ -232,6 +238,7 @@ add_llvm_target(AMDGPUCodeGen
   AMDGPU
   )
 
+add_subdirectory(AMDGPUSim)
 add_subdirectory(AsmParser)
 add_subdirectory(Disassembler)
 add_subdirectory(MCA)

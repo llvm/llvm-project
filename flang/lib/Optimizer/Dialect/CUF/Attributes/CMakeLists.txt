@@ -4,6 +4,10 @@ add_flang_library(CUFAttrs
 
   DEPENDS
   CUFAttrsIncGen
+  # CUFAttr.cpp includes CUFDialect.h, which includes the generated
+  # CUFDialect.h.inc. Order on the generator rather than linking CUFDialect,
+  # which depends on CUFAttrs and would create a library cycle.
+  CUFOpsIncGen
 
   LINK_COMPONENTS
   AsmParser
@@ -13,10 +17,3 @@ add_flang_library(CUFAttrs
   MLIR_LIBS
   MLIRTargetLLVMIRExport
 )
-
-# CUFAttr.cpp includes the CUF dialect declarations. The link is added here
-# and not through LINK_LIBS: a keyword there would change the visibility of
-# the LLVM components in shared-library exports.
-target_link_libraries(CUFAttrs PRIVATE
-  "$<BUILD_LOCAL_INTERFACE:$<COMPILE_ONLY:CUFDialect>>")
-llvm_add_generated_header_bridge(CUFAttrs)

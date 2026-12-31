@@ -71,6 +71,21 @@ public:
   void setEnd(SourceLocation L) { Range.setEnd(L); }
 };
 
+/// Marks the tokens lexed while it is alive as part of an operand whose value
+/// is used or not.  Like GCC, __has_include, __has_include_next and
+/// __has_embed do not look up the file in an operand whose value is not used.
+class UnevaluatedOperandRAII {
+  Preprocessor &PP;
+  bool OldUnevaluated;
+
+public:
+  UnevaluatedOperandRAII(Preprocessor &PP, bool Unevaluated)
+      : PP(PP), OldUnevaluated(PP.isInUnevaluatedPPOperand()) {
+    PP.setInUnevaluatedPPOperand(Unevaluated);
+  }
+  ~UnevaluatedOperandRAII() { PP.setInUnevaluatedPPOperand(OldUnevaluated); }
+};
+
 } // end anonymous namespace
 
 static bool EvaluateDirectiveSubExpr(PPValue &LHS, unsigned MinPrec,
@@ -236,6 +251,9 @@ static bool EvaluateValue(PPValue &Result, Token &PeekTok, DefinedTracker &DT,
   DT.State = DefinedTracker::Unknown;
 
   Result.setIdentifier(nullptr);
+
+  // The tokens lexed below belong to this value.
+  UnevaluatedOperandRAII Unevaluated(PP, !ValueLive);
 
   if (PeekTok.is(tok::code_completion)) {
     if (PP.getCodeCompletionHandler())
@@ -644,7 +662,10 @@ static bool EvaluateDirectiveSubExpr(PPValue &LHS, unsigned MinPrec,
 
     // Consume the operator, remembering the operator's location for reporting.
     SourceLocation OpLoc = PeekTok.getLocation();
-    PP.LexNonComment(PeekTok);
+    {
+      UnevaluatedOperandRAII Unevaluated(PP, !RHSIsLive);
+      PP.LexNonComment(PeekTok);
+    }
 
     PPValue RHS(LHS.getBitWidth());
     // Parse the RHS of the operator.
@@ -837,11 +858,14 @@ static bool EvaluateDirectiveSubExpr(PPValue &LHS, unsigned MinPrec,
         PP.Diag(OpLoc, diag::note_matching) << tok::question;
         return true;
       }
+      bool AfterColonLive = ValueLive && LHS.Val == 0;
       // Consume the :.
-      PP.LexNonComment(PeekTok);
+      {
+        UnevaluatedOperandRAII Unevaluated(PP, !AfterColonLive);
+        PP.LexNonComment(PeekTok);
+      }
 
       // Evaluate the value after the :.
-      bool AfterColonLive = ValueLive && LHS.Val == 0;
       PPValue AfterColonVal(LHS.getBitWidth());
       DefinedTracker DT;
       if (EvaluateValue(AfterColonVal, PeekTok, DT, AfterColonLive, PP))
@@ -893,6 +917,10 @@ Preprocessor::EvaluateDirectiveExpression(IdentifierLoc &IfNDefMacro,
                                           Token &Tok, bool &EvaluatedDefined,
                                           bool CheckForEoD) {
   SaveAndRestore PPDir(ParsingIfOrElifDirective, true);
+  // The value of this expression is used even if it is nested in an operand
+  // whose value is not, such as the limit of a __has_embed on the right-hand
+  // side of '0 &&': the limit is still checked.
+  SaveAndRestore Evaluated(InUnevaluatedPPOperand, false);
   // Save the current state of 'DisableMacroExpansion' and reset it to false. If
   // 'DisableMacroExpansion' is true, then we must be in a macro argument list
   // in which case a directive is undefined behavior.  We want macros to be able

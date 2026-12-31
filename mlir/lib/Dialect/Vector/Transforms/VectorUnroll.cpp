@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "mlir/Dialect/Affine/IR/AffineOps.h"
+#include "mlir/Dialect/MemRef/Utils/MemRefUtils.h"
 #include "mlir/Dialect/Utils/IndexingUtils.h"
 #include "mlir/Dialect/Vector/Transforms/LoweringPatterns.h"
 #include "mlir/Dialect/Vector/Transforms/VectorTransforms.h"
@@ -162,20 +163,39 @@ checkSupportedMaskedTransferUnrolling(TransferOpTy xferOp,
   return success();
 }
 
-/// Return true if a non-trailing vector dim is scalable, or if the target
-/// shape would split the scalable trailing vector dim. Scalable dims must
-/// remain whole because tile offsets are static.
-/// TODO: Splitting the trailing scalable dim could be supported with
+/// Return true if unrolling `vectorType` to `targetShape` would split a
+/// scalable dim. Scalable dims must remain whole because tile offsets are
+/// static. `targetShape` must have the same rank as `vectorType`.
+static bool splitsScalableDim(VectorType vectorType,
+                              ArrayRef<int64_t> targetShape) {
+  for (auto [dimSize, isScalable, tileSize] : llvm::zip_equal(
+           vectorType.getShape(), vectorType.getScalableDims(), targetShape)) {
+    if (isScalable && dimSize != tileSize)
+      return true;
+  }
+  return false;
+}
+
+/// Fail if `vectorType` can't be unrolled to `targetShape` because of its
+/// scalable dims. Only an unsplit scalable trailing dim is supported, which is
+/// all these patterns need so far. `targetShape` must have the same rank as
+/// `vectorType`.
+/// TODO: Splitting a scalable dim could be supported with
 /// `vector.scalable.extract` and `vector.scalable.insert`.
-static bool hasUnsupportedScalableDims(VectorType vectorType,
-                                       ArrayRef<int64_t> targetShape) {
-  ArrayRef<bool> scalableDims = vectorType.getScalableDims();
-  if (scalableDims.empty())
-    return false;
-  if (llvm::is_contained(scalableDims.drop_back(), true))
-    return true;
-  return scalableDims.back() &&
-         vectorType.getShape().back() != targetShape.back();
+static LogicalResult checkSupportedScalableUnrolling(
+    Operation *op, VectorType vectorType, ArrayRef<int64_t> targetShape,
+    PatternRewriter &rewriter, bool allowNonTrailingScalable = false) {
+  if (!vectorType.isScalable())
+    return success();
+
+  bool unsupportedScalableDim =
+      !allowNonTrailingScalable &&
+      llvm::is_contained(vectorType.getScalableDims().drop_back(), true);
+  if (unsupportedScalableDim || splitsScalableDim(vectorType, targetShape))
+    return rewriter.notifyMatchFailure(
+        op, "only an unsplit scalable trailing vector dim is supported");
+
+  return success();
 }
 
 /// Return the map from vector dims to the dims of the mask of `xferOp` (see
@@ -298,9 +318,9 @@ struct UnrollTransferReadPattern
       return rewriter.notifyMatchFailure(
           readOp,
           "expected source input vector rank to match target shape rank");
-    if (hasUnsupportedScalableDims(sourceVectorType, *targetShape))
-      return rewriter.notifyMatchFailure(
-          readOp, "only an unsplit scalable trailing vector dim is supported");
+    if (failed(checkSupportedScalableUnrolling(readOp, sourceVectorType,
+                                               *targetShape, rewriter)))
+      return failure();
 
     // Prepare the result vector;
     Value result =
@@ -376,9 +396,9 @@ struct UnrollTransferWritePattern
       return rewriter.notifyMatchFailure(
           writeOp,
           "expected source input vector rank to match target shape rank");
-    if (hasUnsupportedScalableDims(sourceVectorType, *targetShape))
-      return rewriter.notifyMatchFailure(
-          writeOp, "only an unsplit scalable trailing vector dim is supported");
+    if (failed(checkSupportedScalableUnrolling(writeOp, sourceVectorType,
+                                               *targetShape, rewriter)))
+      return failure();
 
     SmallVector<Value> originalIndices(writeOp.getIndices().begin(),
                                        writeOp.getIndices().end());
@@ -441,8 +461,39 @@ struct UnrollContractionPattern
     SmallVector<int64_t> originalSize = *contractOp.getIterationShapeToUnroll();
 
     Location loc = contractOp.getLoc();
-    unsigned accIndex = vector::ContractionOp::getAccOperandIndex();
-    AffineMap dstAffineMap = contractOp.getIndexingMapsArray()[accIndex];
+
+    // 1. Extract info for LHS
+    auto lhs = contractOp.getLhs();
+    AffineMap lhsPermutationMap = contractOp.getIndexingMapsArray()[0];
+    SmallVector<int64_t> lhsNewShape =
+        applyPermutationMap(lhsPermutationMap, ArrayRef<int64_t>(*targetShape));
+
+    if (failed(checkSupportedScalableUnrolling(
+            contractOp, lhs.getType(), lhsNewShape, rewriter,
+            /*allowNonTrailingScalablea=*/true)))
+      return failure();
+
+    // 2. Extract info for RHS
+    auto rhs = contractOp.getRhs();
+    AffineMap rhsPermutationMap = contractOp.getIndexingMapsArray()[1];
+    SmallVector<int64_t> rhsNewShape =
+        applyPermutationMap(rhsPermutationMap, ArrayRef<int64_t>(*targetShape));
+
+    if (failed(checkSupportedScalableUnrolling(
+            contractOp, rhs.getType(), rhsNewShape, rewriter,
+            /*allowNonTrailingScalablea=*/true)))
+      return failure();
+
+    // 3. Extract info for ACC
+    auto acc = contractOp.getAcc();
+    AffineMap accPermutationMap = contractOp.getIndexingMapsArray()[2];
+    SmallVector<int64_t> accNewShape =
+        applyPermutationMap(accPermutationMap, ArrayRef<int64_t>(*targetShape));
+
+    // Since lhs and rhs include all dim sizes, there are no scalable flags left
+    // to verify.
+
+    // Cache for accumulators
     llvm::MapVector<
         SmallVector<int64_t>, Value,
         llvm::DenseMap<SmallVector<int64_t>, unsigned, OffsetMapInfo>>
@@ -458,58 +509,57 @@ struct UnrollContractionPattern
       loopOrder = options.unrollOrderForContractOp;
     }
 
+    // The operands of a contraction can have different ranks, e.g. for matvec.
+    SmallVector<int64_t> lhsStrides(lhsNewShape.size(), 1);
+    SmallVector<int64_t> rhsStrides(rhsNewShape.size(), 1);
+    SmallVector<int64_t> accStrides(accNewShape.size(), 1);
+
+    // 4. Unroll
     for (SmallVector<int64_t> offsets :
          StaticTileOffsetRange(originalSize, *targetShape, loopOrder)) {
       SmallVector<Value> slicesOperands(contractOp.getNumOperands());
 
-      // Helper to compute the new shape of each operand and extract the slice.
-      auto extractOperand = [&](unsigned index, Value operand,
-                                AffineMap permutationMap,
-                                ArrayRef<int64_t> operandOffets) {
-        SmallVector<int64_t> operandShape = applyPermutationMap(
-            permutationMap, ArrayRef<int64_t>(*targetShape));
-        SmallVector<int64_t> operandStrides(operandOffets.size(), 1);
-        slicesOperands[index] =
-            rewriter.createOrFold<vector::ExtractStridedSliceOp>(
-                loc, operand, operandOffets, operandShape, operandStrides);
-      };
-
-      // Extract the new lhs operand.
-      AffineMap lhsPermutationMap = contractOp.getIndexingMapsArray()[0];
+      // 4.1. Extract the new operands
+      // LHS
       SmallVector<int64_t> lhsOffets =
           applyPermutationMap(lhsPermutationMap, ArrayRef<int64_t>(offsets));
-      extractOperand(0, contractOp.getLhs(), lhsPermutationMap, lhsOffets);
+      slicesOperands[0] = rewriter.createOrFold<vector::ExtractStridedSliceOp>(
+          loc, lhs, lhsOffets, lhsNewShape, lhsStrides);
 
-      // Extract the new rhs operand.
-      AffineMap rhsPermutationMap = contractOp.getIndexingMapsArray()[1];
+      // RHS
       SmallVector<int64_t> rhsOffets =
           applyPermutationMap(rhsPermutationMap, ArrayRef<int64_t>(offsets));
-      extractOperand(1, contractOp.getRhs(), rhsPermutationMap, rhsOffets);
+      slicesOperands[1] = rewriter.createOrFold<vector::ExtractStridedSliceOp>(
+          loc, rhs, rhsOffets, rhsNewShape, rhsStrides);
 
-      AffineMap accPermutationMap = contractOp.getIndexingMapsArray()[2];
+      // ACC
       SmallVector<int64_t> accOffets =
           applyPermutationMap(accPermutationMap, ArrayRef<int64_t>(offsets));
+      auto *accIt = accCache.find(accOffets);
       // If a version of the accumulator has already been computed, use it
       // otherwise extract the first version from the original operand.
-      auto *accIt = accCache.find(accOffets);
-      if (accIt != accCache.end())
-        slicesOperands[2] = accIt->second;
-      else
-        extractOperand(2, contractOp.getAcc(), accPermutationMap, accOffets);
+      slicesOperands[2] =
+          accIt != accCache.end()
+              ? accIt->second
+              : rewriter.createOrFold<vector::ExtractStridedSliceOp>(
+                    loc, acc, accOffets, accNewShape, accStrides);
 
-      SmallVector<int64_t> dstShape =
-          applyPermutationMap(dstAffineMap, ArrayRef<int64_t>(*targetShape));
-      auto targetType = VectorType::get(dstShape, dstVecType.getElementType());
+      // 4.2. Createa new contraction Op
+      SmallVector<int64_t> dstShape = applyPermutationMap(
+          accPermutationMap, ArrayRef<int64_t>(*targetShape));
+      auto targetType = VectorType::get(dstShape, dstVecType.getElementType(),
+                                        dstVecType.getScalableDims());
       Operation *newOp = cloneOpWithOperandsAndTypes(
           rewriter, loc, contractOp, slicesOperands, targetType);
 
       SmallVector<int64_t> dstOffets =
-          applyPermutationMap(dstAffineMap, ArrayRef<int64_t>(offsets));
+          applyPermutationMap(accPermutationMap, ArrayRef<int64_t>(offsets));
       // Save the accumulated value untill all the loops are unrolled since
       // reduction loop keep updating the accumulator.
       accCache[dstOffets] = newOp->getResult(0);
     }
-    // Assemble back the accumulator into a single vector.
+
+    // 5. Assemble back the accumulator into a single vector.
     Value result = arith::ConstantOp::create(rewriter, loc, dstVecType,
                                              rewriter.getZeroAttr(dstVecType));
     for (const auto &it : accCache) {
@@ -666,9 +716,9 @@ struct UnrollElementwisePattern : public RewritePattern {
               adjustedTargetShape.begin() + rankDiff, 1);
     std::copy(targetShape->begin(), targetShape->end(),
               adjustedTargetShape.begin() + rankDiff);
-    if (hasUnsupportedScalableDims(dstVecType, adjustedTargetShape))
-      return rewriter.notifyMatchFailure(
-          op, "only an unsplit scalable trailing vector dim is supported");
+    if (failed(checkSupportedScalableUnrolling(op, dstVecType,
+                                               adjustedTargetShape, rewriter)))
+      return failure();
 
     int64_t adjustedTargetShapeRank = adjustedTargetShape.size();
     // Prepare the result vector.
@@ -856,10 +906,9 @@ struct UnrollGatherPattern : public OpRewritePattern<vector::GatherOp> {
       return rewriter.notifyMatchFailure(
           gatherOp,
           "expected source input vector rank to match target shape rank");
-    if (hasUnsupportedScalableDims(sourceVectorType, *targetShape))
-      return rewriter.notifyMatchFailure(
-          gatherOp,
-          "only an unsplit scalable trailing vector dim is supported");
+    if (failed(checkSupportedScalableUnrolling(gatherOp, sourceVectorType,
+                                               *targetShape, rewriter)))
+      return failure();
     SmallVector<int64_t> strides(targetShape->size(), 1);
     Location loc = gatherOp.getLoc();
     ArrayRef<int64_t> originalSize = gatherOp.getVectorType().getShape();
@@ -937,8 +986,11 @@ struct UnrollLoadPattern : public OpRewritePattern<vector::LoadOp> {
          StaticTileOffsetRange(originalShape, *targetShape, loopOrder)) {
       SmallVector<Value> indices =
           sliceLoadStoreIndices(rewriter, loc, loadOp.getIndices(), offsets);
-      Value slicedLoad = vector::LoadOp::create(rewriter, loc, targetVecType,
-                                                loadOp.getBase(), indices);
+      Value slicedLoad = vector::LoadOp::create(
+          rewriter, loc, targetVecType, loadOp.getBase(), indices,
+          loadOp.getNontemporal(),
+          memref::getAlignmentAfterOffset(loadOp.getMaybeAlign(),
+                                          loadOp.getMemRefType(), offsets));
       result = rewriter.createOrFold<vector::InsertStridedSliceOp>(
           loc, slicedLoad, result, offsets, strides);
     }
@@ -982,7 +1034,10 @@ struct UnrollStorePattern : public OpRewritePattern<vector::StoreOp> {
           sliceLoadStoreIndices(rewriter, loc, storeOp.getIndices(), offsets);
       Value slice = rewriter.createOrFold<vector::ExtractStridedSliceOp>(
           loc, vector, offsets, *targetShape, strides);
-      vector::StoreOp::create(rewriter, loc, slice, base, indices);
+      vector::StoreOp::create(
+          rewriter, loc, slice, base, indices, storeOp.getNontemporal(),
+          memref::getAlignmentAfterOffset(storeOp.getMaybeAlign(),
+                                          storeOp.getMemRefType(), offsets));
     }
     rewriter.eraseOp(storeOp);
     return success();

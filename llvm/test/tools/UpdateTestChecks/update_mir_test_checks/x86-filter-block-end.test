@@ -1,0 +1,12 @@
+# REQUIRES: x86-registered-target
+## Check that a blank line that comes right after lines removed by
+## --filter-out is left out of the checks. CHECK-NEXT would be wrong for it,
+## since the removed lines come between it and the previous match.
+
+# RUN: cp -f %S/Inputs/x86-filter-block-end.ll %t.ll && %update_mir_test_checks --filter-out="RET" %t.ll
+# RUN: diff -u %S/Inputs/x86-filter-block-end.ll.filter-out.expected %t.ll
+# RUN: llc < %t.ll -mtriple=x86_64 -stop-after=finalize-isel | FileCheck %t.ll
+
+## Check that running the script again does not change the result:
+# RUN: %update_mir_test_checks --filter-out="RET" %t.ll
+# RUN: diff -u %S/Inputs/x86-filter-block-end.ll.filter-out.expected %t.ll

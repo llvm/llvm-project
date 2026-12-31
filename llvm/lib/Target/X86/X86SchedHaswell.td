@@ -264,19 +264,11 @@ defm : HWWriteResPair<WriteFAdd,    [HWPort1],  3, [1], 1, 5>;
 defm : HWWriteResPair<WriteFAddX,   [HWPort1],  3, [1], 1, 6>;
 defm : HWWriteResPair<WriteFAddY,   [HWPort1],  3, [1], 1, 7>;
 defm : HWWriteResPair<WriteFAddZ,   [HWPort1],  3, [1], 1, 7>; // Unsupported = 1
-defm : HWWriteResPair<WriteFAdd64,  [HWPort1],  3, [1], 1, 5>;
-defm : HWWriteResPair<WriteFAdd64X, [HWPort1],  3, [1], 1, 6>;
-defm : HWWriteResPair<WriteFAdd64Y, [HWPort1],  3, [1], 1, 7>;
-defm : HWWriteResPair<WriteFAdd64Z, [HWPort1],  3, [1], 1, 7>; // Unsupported = 1
 
 defm : HWWriteResPair<WriteFCmp,    [HWPort1],  3, [1], 1, 5>;
 defm : HWWriteResPair<WriteFCmpX,   [HWPort1],  3, [1], 1, 6>;
 defm : HWWriteResPair<WriteFCmpY,   [HWPort1],  3, [1], 1, 7>;
 defm : HWWriteResPair<WriteFCmpZ,   [HWPort1],  3, [1], 1, 7>; // Unsupported = 1
-defm : HWWriteResPair<WriteFCmp64,  [HWPort1],  3, [1], 1, 5>;
-defm : HWWriteResPair<WriteFCmp64X, [HWPort1],  3, [1], 1, 6>;
-defm : HWWriteResPair<WriteFCmp64Y, [HWPort1],  3, [1], 1, 7>;
-defm : HWWriteResPair<WriteFCmp64Z, [HWPort1],  3, [1], 1, 7>; // Unsupported = 1
 
 defm : HWWriteResPair<WriteFCom,    [HWPort1],  3>;
 defm : HWWriteResPair<WriteFComX,   [HWPort1],  3>;
@@ -285,10 +277,6 @@ defm : HWWriteResPair<WriteFMul,    [HWPort01],  5, [1], 1, 5>;
 defm : HWWriteResPair<WriteFMulX,   [HWPort01],  5, [1], 1, 6>;
 defm : HWWriteResPair<WriteFMulY,   [HWPort01],  5, [1], 1, 7>;
 defm : HWWriteResPair<WriteFMulZ,   [HWPort01],  5, [1], 1, 7>; // Unsupported = 1
-defm : HWWriteResPair<WriteFMul64,  [HWPort01],  5, [1], 1, 5>;
-defm : HWWriteResPair<WriteFMul64X, [HWPort01],  5, [1], 1, 6>;
-defm : HWWriteResPair<WriteFMul64Y, [HWPort01],  5, [1], 1, 7>;
-defm : HWWriteResPair<WriteFMul64Z, [HWPort01],  5, [1], 1, 7>; // Unsupported = 1
 
 defm : HWWriteResPair<WriteFDiv,    [HWPort0,HWFPDivider], 13, [1,7], 1, 5>;
 defm : HWWriteResPair<WriteFDivX,   [HWPort0,HWFPDivider], 13, [1,7], 1, 6>;
@@ -463,8 +451,6 @@ defm : HWWriteResPair<WritePackY,  [HWPort5], 1, [1], 1, 7>;
 defm : HWWriteResPair<WritePackZ,  [HWPort5], 1, [1], 1, 7>; // Unsupported = 1
 defm : HWWriteResPair<WritePBLENDDX,   [HWPort015], 1, [1], 1, 6>;
 defm : HWWriteResPair<WritePBLENDDY,   [HWPort015], 1, [1], 1, 7>;
-defm : HWWriteResPair<WritePBLENDWX,   [HWPort5], 1, [1], 1, 6>;
-defm : HWWriteResPair<WritePBLENDWY,   [HWPort5], 1, [1], 1, 7>;
 defm : HWWriteResPair<WriteShuffle256, [HWPort5], 3, [1], 1, 7>;
 defm : HWWriteResPair<WriteVPMOV256, [HWPort5], 3, [1], 1, 7>;
 defm : HWWriteResPair<WriteVarShuffle256, [HWPort5], 3, [1], 1, 7>;

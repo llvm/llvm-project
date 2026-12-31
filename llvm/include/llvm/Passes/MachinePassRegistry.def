@@ -110,7 +110,7 @@ MACHINE_FUNCTION_PASS("pipeliner", MachinePipelinerPass())
 MACHINE_FUNCTION_PASS("post-RA-hazard-rec", PostRAHazardRecognizerPass())
 MACHINE_FUNCTION_PASS("post-RA-sched", PostRASchedulerPass(TM))
 MACHINE_FUNCTION_PASS("postra-machine-sink", PostRAMachineSinkingPass())
-MACHINE_FUNCTION_PASS("postmisched", PostMachineSchedulerPass(TM))
+MACHINE_FUNCTION_PASS("post-mi-sched", PostMachineSchedulerPass(TM))
 MACHINE_FUNCTION_PASS("post-ra-pseudos", ExpandPostRAPseudosPass())
 MACHINE_FUNCTION_PASS("print<gisel-value-tracking-fpclass>",
                       GISelValueTrackingFPClassPrinterPass(errs()))
@@ -236,12 +236,6 @@ MACHINE_FUNCTION_PASS_WITH_PARAMS(
 #define DUMMY_FUNCTION_PASS(NAME, PASS_NAME)
 #endif
 #undef DUMMY_FUNCTION_PASS
-
-#ifndef DUMMY_MACHINE_MODULE_PASS
-#define DUMMY_MACHINE_MODULE_PASS(NAME, PASS_NAME)
-#endif
-DUMMY_MACHINE_MODULE_PASS("machine-outliner", MachineOutlinerPass)
-#undef DUMMY_MACHINE_MODULE_PASS
 
 #ifndef DUMMY_MACHINE_FUNCTION_PASS
 #define DUMMY_MACHINE_FUNCTION_PASS(NAME, PASS_NAME)

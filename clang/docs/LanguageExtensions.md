@@ -1796,7 +1796,6 @@ More information can be found [here](Modules.md).
 | Pack Indexing                                 | `__cpp_pack_indexing`              | C++26         | C++03         |
 | `= delete ("should have a reason");`          | `__cpp_deleted_function`           | C++26         | C++03         |
 | Variadic Friends                              | `__cpp_variadic_friend`            | C++26         | C++03         |
-| Trivial Relocatability                        | `__cpp_trivial_relocatability`     | C++26         | C++03         |
 | `#embed`                                      | `__cpp_pp_embed`                   | C++26         | C++03         |
 |``auto()`` cast                                | `__cpp_auto_cast`                  | C++26         | C++03         |
 | Pack Indexing for Template Names              | `__cpp_pack_indexing >= 202606L`   | C++2d         | C++03         |

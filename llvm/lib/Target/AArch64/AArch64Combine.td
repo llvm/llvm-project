@@ -457,8 +457,9 @@ def split_store_zero_128 : GICombineRule<
 // their low half is a v2i32 and their low 32 bits are lane 0.
 def and_keep_low_64_v4i32 : GICombineRule<
   (defs root:$dst),
-  (match (G_AND v4i32:$dst, $src, $mask),
-         [{ return isVectorLowLaneMask(${mask}.getReg(), 64, MRI); }]),
+  (match (G_AND $dst, $src, $mask),
+         [{ return MRI.getType(${dst}.getReg()).getScalarSizeInBits() == 32 &&
+                   isVectorLowLaneMask(${mask}.getReg(), 128, 64, MRI); }]),
   (apply (G_EXTRACT_SUBVECTOR v2i32:$lo, $src, 0),
          (G_CONCAT_VECTORS $dst, $lo, (v2i32 0)))>;
 
@@ -466,7 +467,7 @@ def and_keep_low_64 : GICombineRule<
   (defs root:$dst),
   (match (G_AND $dst, $src, $mask),
          [{ return MRI.getType(${dst}.getReg()).getScalarSizeInBits() != 32 &&
-                   isVectorLowLaneMask(${mask}.getReg(), 64, MRI); }]),
+                   isVectorLowLaneMask(${mask}.getReg(), 128, 64, MRI); }]),
   (apply (G_BITCAST v4i32:$view, $src),
          (G_EXTRACT_SUBVECTOR v2i32:$lo, $view, 0),
          (G_CONCAT_VECTORS v4i32:$cat, $lo, (v2i32 0)),
@@ -474,8 +475,9 @@ def and_keep_low_64 : GICombineRule<
 
 def and_keep_low_32_v4i32 : GICombineRule<
   (defs root:$dst),
-  (match (G_AND v4i32:$dst, $src, $mask),
-         [{ return isVectorLowLaneMask(${mask}.getReg(), 32, MRI); }]),
+  (match (G_AND $dst, $src, $mask),
+         [{ return MRI.getType(${dst}.getReg()).getScalarSizeInBits() == 32 &&
+                   isVectorLowLaneMask(${mask}.getReg(), 128, 32, MRI); }]),
   (apply (G_EXTRACT_VECTOR_ELT i32:$elt, $src, (i64 0)),
          (G_INSERT_VECTOR_ELT $dst, (v4i32 0), $elt, (i64 0)))>;
 
@@ -483,15 +485,43 @@ def and_keep_low_32 : GICombineRule<
   (defs root:$dst),
   (match (G_AND $dst, $src, $mask),
          [{ return MRI.getType(${dst}.getReg()).getScalarSizeInBits() != 32 &&
-                   isVectorLowLaneMask(${mask}.getReg(), 32, MRI); }]),
+                   isVectorLowLaneMask(${mask}.getReg(), 128, 32, MRI); }]),
   (apply (G_BITCAST v4i32:$view, $src),
          (G_EXTRACT_VECTOR_ELT i32:$elt, $view, (i64 0)),
          (G_INSERT_VECTOR_ELT v4i32:$ins, (v4i32 0), $elt, (i64 0)),
          (G_BITCAST $dst, $ins))>;
 
+// For 64-bit vectors, use the 128-bit form: widen with an undefined upper
+// half, keep lane 0 with an insert into zero, which selects to fmov s, and
+// take the low half back.
+def and_keep_low_32_v2i32 : GICombineRule<
+  (defs root:$dst),
+  (match (G_AND $dst, $src, $mask),
+         [{ return MRI.getType(${dst}.getReg()).getScalarSizeInBits() == 32 &&
+                   isVectorLowLaneMask(${mask}.getReg(), 64, 32, MRI); }]),
+  (apply (G_IMPLICIT_DEF v2i32:$undef),
+         (G_CONCAT_VECTORS v4i32:$wide, $src, $undef),
+         (G_EXTRACT_VECTOR_ELT i32:$elt, $wide, (i64 0)),
+         (G_INSERT_VECTOR_ELT v4i32:$ins, (v4i32 0), $elt, (i64 0)),
+         (G_EXTRACT_SUBVECTOR $dst, $ins, 0))>;
+
+def and_keep_low_32_64bit : GICombineRule<
+  (defs root:$dst),
+  (match (G_AND $dst, $src, $mask),
+         [{ return MRI.getType(${dst}.getReg()).getScalarSizeInBits() != 32 &&
+                   isVectorLowLaneMask(${mask}.getReg(), 64, 32, MRI); }]),
+  (apply (G_BITCAST v2i32:$view, $src),
+         (G_IMPLICIT_DEF v2i32:$undef),
+         (G_CONCAT_VECTORS v4i32:$wide, $view, $undef),
+         (G_EXTRACT_VECTOR_ELT i32:$elt, $wide, (i64 0)),
+         (G_INSERT_VECTOR_ELT v4i32:$ins, (v4i32 0), $elt, (i64 0)),
+         (G_EXTRACT_SUBVECTOR v2i32:$lo, $ins, 0),
+         (G_BITCAST $dst, $lo))>;
+
 def and_keep_low_bits : GICombineGroup<[
   and_keep_low_64_v4i32, and_keep_low_64,
-  and_keep_low_32_v4i32, and_keep_low_32
+  and_keep_low_32_v4i32, and_keep_low_32,
+  and_keep_low_32_v2i32, and_keep_low_32_64bit
 ]>;
 
 def vector_sext_inreg_to_shift : GICombineRule<
@@ -524,6 +554,15 @@ def trunc_or_to_addhn : GICombineRule<
                                        ${trunc_src}.getReg(), ${src1}.getReg(),
                                        ${src2}.getReg()); }]),
   (apply (G_ADDHN $dst, $src1, $src2))
+>;
+
+def hoist_bitcast_from_concat : GICombineRule<
+  (defs root:$root),
+  (match (G_BITCAST $cast_high, $high),
+         (G_CONCAT_VECTORS $dst, $low, $cast_high):$root,
+         [{ return matchHoistBitcastFromConcat(*${root}, ${high}.getReg(),
+                                               Helper, MRI); }]),
+  (apply [{ applyHoistBitcastFromConcat(*${root}, ${high}.getReg(), B); }])
 >;
 
 // Post-legalization combines which should happen at all optimization levels.
@@ -566,7 +605,8 @@ def AArch64PostLegalizerCombiner
                         mul_const, redundant_sext_inreg,
                         redundant_zext_sext_inreg, redundant_aext_sext_inreg,
                         redundant_aext_unmerge_sext_inreg, redundant_zext_unmerge_sext_inreg,
-                        form_bitfield_extract, ubfx_sign_bit_to_lshr, rotate_out_of_range,
+                        form_bitfield_extract, ubfx_sign_bit_to_lshr, ubfx_lsb0_to_and,
+                        rotate_out_of_range,
                         icmp_to_true_false_known_bits, overflow_combines,
                         select_combines, select_zero_true, select_zero_false, select_not,
                         fold_merge_to_zext, merge_combines, combine_build_unmerge_to_shuffle,
@@ -574,7 +614,7 @@ def AArch64PostLegalizerCombiner
                         ptr_add_immed_chain, shift_immed_chain, overlapping_and,
                         split_store_zero_128, undef_combines,
                         select_to_minmax, or_to_bsp, trunc_or_to_addhn,
-                        combine_concat_vector,
+                        combine_concat_vector, hoist_bitcast_from_concat,
                         combine_build_vector_of_bitcast,
                         commute_constant_to_rhs, extract_vec_elt_combines,
                         push_freeze_to_prevent_poison_from_propagating,

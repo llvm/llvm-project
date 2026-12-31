@@ -49,21 +49,19 @@ void TypeSystemClike::Terminate() {
   PluginManager::UnregisterPlugin(CreateInstance);
 }
 
-ConstString TypeSystemClike::DeclGetName(void *opaque_decl) {
-  return ConstString();
-}
+std::string TypeSystemClike::DeclGetName(void *opaque_decl) { return {}; }
 
 CompilerType TypeSystemClike::GetTypeForDecl(void *opaque_decl) {
   return CompilerType();
 }
 
-ConstString TypeSystemClike::DeclContextGetName(void *opaque_decl_ctx) {
-  return ConstString();
+std::string TypeSystemClike::DeclContextGetName(void *opaque_decl_ctx) {
+  return {};
 }
 
-ConstString
+std::string
 TypeSystemClike::DeclContextGetScopeQualifiedName(void *opaque_decl_ctx) {
-  return ConstString();
+  return {};
 }
 
 bool TypeSystemClike::DeclContextIsClassMethod(void *opaque_decl_ctx) {
@@ -211,14 +209,14 @@ bool TypeSystemClike::GetPtrAuthAddressDiversity(
   return false;
 }
 
-ConstString TypeSystemClike::GetTypeName(lldb::opaque_compiler_type_t type,
+std::string TypeSystemClike::GetTypeName(lldb::opaque_compiler_type_t type,
                                          bool BaseOnly) {
-  return ConstString();
+  return {};
 }
 
-ConstString
+std::string
 TypeSystemClike::GetDisplayTypeName(lldb::opaque_compiler_type_t type) {
-  return ConstString();
+  return {};
 }
 
 uint32_t

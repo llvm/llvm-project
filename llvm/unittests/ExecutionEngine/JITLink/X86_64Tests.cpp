@@ -143,10 +143,9 @@ TEST(X86_64, BranchPCRel32StubKinds) {
     EXPECT_THAT_ERROR(applyFixup(G, B, E, nullptr), Succeeded());
   }
 
+  auto Content = B.getContent();
   auto ReadDisp = [&](size_t Offset) {
-    int32_t Disp;
-    memcpy(&Disp, B.getContent().data() + Offset, sizeof(Disp));
-    return Disp;
+    return ((const support::little32_t *)(Content.data() + Offset))->value();
   };
   // Target - (Fixup + 4).
   EXPECT_EQ(ReadDisp(6), 0x20000 - (0x10000 + 6 + 4));

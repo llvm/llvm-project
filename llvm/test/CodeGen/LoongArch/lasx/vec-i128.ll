@@ -284,3 +284,112 @@ entry:
   store <4 x i64> %w, ptr %res2
   ret void
 }
+
+;; The load of %a is also used by an add with an operand in GPRs.
+define void @add_v2i128_gpr_user(ptr %res0, ptr %res1, ptr %a0, ptr %a1, i128 %c0, i128 %c1) nounwind {
+; LA32-LABEL: add_v2i128_gpr_user:
+; LA32:       # %bb.0: # %entry
+; LA32-NEXT:    addi.w $sp, $sp, -16
+; LA32-NEXT:    st.w $fp, $sp, 12 # 4-byte Folded Spill
+; LA32-NEXT:    st.w $s0, $sp, 8 # 4-byte Folded Spill
+; LA32-NEXT:    ld.w $a6, $a5, 12
+; LA32-NEXT:    ld.w $a7, $a5, 8
+; LA32-NEXT:    ld.w $t0, $a5, 0
+; LA32-NEXT:    ld.w $a5, $a5, 4
+; LA32-NEXT:    ld.w $t1, $a4, 12
+; LA32-NEXT:    xvld $xr0, $a2, 0
+; LA32-NEXT:    ld.w $a2, $a4, 8
+; LA32-NEXT:    ld.w $t2, $a4, 0
+; LA32-NEXT:    ld.w $a4, $a4, 4
+; LA32-NEXT:    xvpickve2gr.w $t3, $xr0, 7
+; LA32-NEXT:    xvpickve2gr.w $t4, $xr0, 6
+; LA32-NEXT:    xvpickve2gr.w $t5, $xr0, 4
+; LA32-NEXT:    xvpickve2gr.w $t6, $xr0, 5
+; LA32-NEXT:    vpickve2gr.w $t7, $vr0, 3
+; LA32-NEXT:    xvld $xr1, $a3, 0
+; LA32-NEXT:    vpickve2gr.w $a3, $vr0, 2
+; LA32-NEXT:    movfr2gr.s $t8, $fa0
+; LA32-NEXT:    movfrh2gr.s $fp, $fa0
+; LA32-NEXT:    xvadd.q $xr0, $xr0, $xr1
+; LA32-NEXT:    add.w $a4, $fp, $a4
+; LA32-NEXT:    add.w $t2, $t8, $t2
+; LA32-NEXT:    sltu $t8, $t2, $t8
+; LA32-NEXT:    add.w $a4, $a4, $t8
+; LA32-NEXT:    sltu $s0, $a4, $fp
+; LA32-NEXT:    xor $fp, $a4, $fp
+; LA32-NEXT:    sltui $fp, $fp, 1
+; LA32-NEXT:    masknez $s0, $s0, $fp
+; LA32-NEXT:    maskeqz $t8, $t8, $fp
+; LA32-NEXT:    or $t8, $t8, $s0
+; LA32-NEXT:    add.w $a2, $a3, $a2
+; LA32-NEXT:    add.w $t8, $a2, $t8
+; LA32-NEXT:    sltu $fp, $t8, $a2
+; LA32-NEXT:    add.w $t1, $t7, $t1
+; LA32-NEXT:    sltu $a2, $a2, $a3
+; LA32-NEXT:    add.w $a2, $t1, $a2
+; LA32-NEXT:    add.w $a2, $a2, $fp
+; LA32-NEXT:    add.w $a3, $t6, $a5
+; LA32-NEXT:    add.w $a5, $t5, $t0
+; LA32-NEXT:    sltu $t0, $a5, $t5
+; LA32-NEXT:    add.w $a3, $a3, $t0
+; LA32-NEXT:    sltu $t1, $a3, $t6
+; LA32-NEXT:    xor $t5, $a3, $t6
+; LA32-NEXT:    sltui $t5, $t5, 1
+; LA32-NEXT:    masknez $t1, $t1, $t5
+; LA32-NEXT:    maskeqz $t0, $t0, $t5
+; LA32-NEXT:    or $t0, $t0, $t1
+; LA32-NEXT:    add.w $a7, $t4, $a7
+; LA32-NEXT:    add.w $t0, $a7, $t0
+; LA32-NEXT:    sltu $t1, $t0, $a7
+; LA32-NEXT:    add.w $a6, $t3, $a6
+; LA32-NEXT:    sltu $a7, $a7, $t4
+; LA32-NEXT:    add.w $a6, $a6, $a7
+; LA32-NEXT:    add.w $a6, $a6, $t1
+; LA32-NEXT:    xvst $xr0, $a0, 0
+; LA32-NEXT:    st.w $a5, $a1, 16
+; LA32-NEXT:    st.w $a3, $a1, 20
+; LA32-NEXT:    st.w $t2, $a1, 0
+; LA32-NEXT:    st.w $a4, $a1, 4
+; LA32-NEXT:    st.w $t0, $a1, 24
+; LA32-NEXT:    st.w $a6, $a1, 28
+; LA32-NEXT:    st.w $t8, $a1, 8
+; LA32-NEXT:    st.w $a2, $a1, 12
+; LA32-NEXT:    ld.w $s0, $sp, 8 # 4-byte Folded Reload
+; LA32-NEXT:    ld.w $fp, $sp, 12 # 4-byte Folded Reload
+; LA32-NEXT:    addi.w $sp, $sp, 16
+; LA32-NEXT:    ret
+;
+; LA64-LABEL: add_v2i128_gpr_user:
+; LA64:       # %bb.0: # %entry
+; LA64-NEXT:    xvld $xr0, $a2, 0
+; LA64-NEXT:    xvpickve2gr.d $a2, $xr0, 2
+; LA64-NEXT:    xvld $xr1, $a3, 0
+; LA64-NEXT:    xvpickve2gr.d $a3, $xr0, 3
+; LA64-NEXT:    movfr2gr.d $t0, $fa0
+; LA64-NEXT:    vpickve2gr.d $t1, $vr0, 1
+; LA64-NEXT:    xvadd.q $xr0, $xr0, $xr1
+; LA64-NEXT:    add.d $a5, $t1, $a5
+; LA64-NEXT:    add.d $a4, $t0, $a4
+; LA64-NEXT:    sltu $t0, $a4, $t0
+; LA64-NEXT:    add.d $a5, $a5, $t0
+; LA64-NEXT:    add.d $a3, $a3, $a7
+; LA64-NEXT:    add.d $a6, $a2, $a6
+; LA64-NEXT:    sltu $a2, $a6, $a2
+; LA64-NEXT:    add.d $a2, $a3, $a2
+; LA64-NEXT:    xvst $xr0, $a0, 0
+; LA64-NEXT:    st.d $a6, $a1, 16
+; LA64-NEXT:    st.d $a2, $a1, 24
+; LA64-NEXT:    st.d $a4, $a1, 0
+; LA64-NEXT:    st.d $a5, $a1, 8
+; LA64-NEXT:    ret
+entry:
+  %a = load <2 x i128>, ptr %a0
+  %b = load <2 x i128>, ptr %a1
+  %c.0 = insertelement <2 x i128> poison, i128 %c0, i32 0
+  %c = insertelement <2 x i128> %c.0, i128 %c1, i32 1
+  %x = add <2 x i128> %a, %b
+  %y = add <2 x i128> %a, %c
+  store <2 x i128> %x, ptr %res0
+  store <2 x i128> %y, ptr %res1
+  ret void
+}

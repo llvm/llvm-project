@@ -64,8 +64,10 @@ static void applyNoFPClassAttr(AnyValue &V, FPClassTest NoFPClass) {
 }
 
 static void applyNonNullAttr(AnyValue &V, unsigned AS, const DataLayout &DL) {
-  if (V.isPointer() && V.asPointer().isNullPtr(AS, DL))
-    V = AnyValue::poison();
+  forEachScalarValue(V, [AS, &DL](AnyValue &Scalar) {
+    if (Scalar.isPointer() && Scalar.asPointer().isNullPtr(AS, DL))
+      Scalar = AnyValue::poison();
+  });
 }
 
 static void applyAlignAttr(AnyValue &V, Align Alignment) {
@@ -427,6 +429,48 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
           APFloat Result = ScalarFn(ValidatedOperand.asFloat());
 
           return handleFMFFlags(Result, FMF, /*IsInput=*/false);
+        });
+  }
+
+  /// The unary counterpart of visitFPBinOpWithResult, for operations that
+  /// compute a new value from the operand instead of only changing its sign.
+  AnyValue
+  visitFPUnOpWithResult(Type *RetTy, const FastMathFlags &FMF,
+                        const AnyValue &Operand,
+                        function_ref<APFloat(const APFloat &)> ScalarFn) {
+    DenormalMode DenormMode = getCurrentDenormalMode(RetTy);
+
+    if (!Ctx.isDefaultFPEnv())
+      reportImmediateUB() << "Non-constrained floating-point operation assumes "
+                             "default floating-point environment";
+
+    return computeUnOp(
+        RetTy, Operand, [&](const AnyValue &OperandInner) -> AnyValue {
+          if (OperandInner.isPoison())
+            return AnyValue::poison();
+
+          AnyValue ValidatedOperand =
+              handleFMFFlags(OperandInner, FMF, /*IsInput=*/true);
+          if (ValidatedOperand.isPoison())
+            return ValidatedOperand;
+
+          // Flush input denormals.
+          APFloat FOperand = handleDenormal(ValidatedOperand.asFloat(),
+                                            DenormMode.Input, /*IsInput=*/true);
+
+          APFloat RawResult = ScalarFn(FOperand);
+
+          // Flush output denormals and handle fast-math flags.
+          AnyValue FResult = handleFMFFlags(
+              handleDenormal(RawResult, DenormMode.Output, /*IsInput=*/false),
+              FMF,
+              /*IsInput=*/false);
+
+          if (FResult.isPoison())
+            return FResult;
+
+          APFloat Result = FResult.asFloat();
+          return applyNaNPropagation(Result, {&FOperand});
         });
   }
 
@@ -839,6 +883,39 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
     return AnyValue();
   }
 
+  /// Load a 32-bit relative offset from \p Ptr + \p Offset, then add it to \p
+  /// Ptr.
+  AnyValue callLoadRelativeIntrinsic(CallBase &CB, const AnyValue &Ptr,
+                                     const AnyValue &Offset) {
+    unsigned IndexBitWidth = DL.getIndexSizeInBits(0);
+    GEPNoWrapFlags NW = GEPNoWrapFlags::none();
+
+    AnyValue AccumulatedOffset = AnyValue::poison();
+    AnyValue OffsetAddr =
+        Offset.isInteger()
+            ? Ctx.computePtrAdd(Ptr,
+                                Offset.asInteger().sextOrTrunc(IndexBitWidth),
+                                NW, AccumulatedOffset)
+            : AnyValue::poison();
+
+    AnyValue Loaded =
+        load(OffsetAddr, Align(4), Type::getInt32Ty(CB.getContext()),
+             /*NoUndef=*/false);
+
+    AnyValue ResultPtr =
+        Loaded.isInteger()
+            ? Ctx.computePtrAdd(Ptr,
+                                Loaded.asInteger().sextOrTrunc(IndexBitWidth),
+                                NW, AccumulatedOffset)
+            : AnyValue::poison();
+    if (ResultPtr.isPoison())
+      return AnyValue::poison();
+    // Recover provenance of target via inttoptr, instead of using the
+    // provenance from the base pointer.
+    return ResultPtr.asPointer().getWithNewProvenance(
+        Ctx.getWildcardProvenance());
+  }
+
   /// Returns the oracle function if \p CB is an llvm.speculative.load in
   /// oracle form, nullptr otherwise.
   static Function *getSpeculativeLoadOracle(const CallBase &CB) {
@@ -957,14 +1034,6 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
     return IsStore ? AnyValue() : Data;
   }
 
-  /// Returns \p Ptr, the pointer argument of the VP memory intrinsic \p CB.
-  /// Without an align attribute it must have the ABI alignment of \p Ty.
-  AnyValue withVPDefaultAlign(CallBase &CB, AnyValue Ptr, Type *Ty) {
-    if (!cast<VPIntrinsic>(CB).getPointerAlignment())
-      applyAlignAttr(Ptr, DL.getABITypeAlign(Ty));
-    return Ptr;
-  }
-
   /// Implements llvm.vp.{load,store,gather,scatter} as the corresponding masked
   /// intrinsic. Lanes at or past \p EVL are disabled even if their \p Mask lane
   /// is poison.
@@ -996,9 +1065,8 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
   /// Implements llvm.experimental.vp.strided.{load,store} as a vp.gather or
   /// vp.scatter of the pointers <Ptr, Ptr + Stride, Ptr + 2 * Stride, ...>,
   /// where \p Stride is signed and the arithmetic wraps in the pointer index
-  /// type. Lane 0 is \p Ptr even if \p Stride is poison. The alignment, from
-  /// an align attribute or else the element type's ABI alignment, only applies
-  /// to \p Ptr, not to the other lanes' pointers.
+  /// type. Lane 0 is \p Ptr even if \p Stride is poison. The align attribute
+  /// only applies to \p Ptr, not to the other lanes' pointers.
   AnyValue callVPStridedLoadStoreIntrinsic(CallBase &CB, const AnyValue &Ptr,
                                            const AnyValue &Stride,
                                            const AnyValue &Mask,
@@ -2077,6 +2145,44 @@ public:
           RetTy, FMF, Args[0],
           [](const APFloat &Operand) -> APFloat { return abs(Operand); });
     }
+    case Intrinsic::floor:
+    case Intrinsic::ceil:
+    case Intrinsic::trunc:
+    case Intrinsic::rint:
+    case Intrinsic::nearbyint:
+    case Intrinsic::round:
+    case Intrinsic::roundeven: {
+      RoundingMode RM;
+      switch (IID) {
+      case Intrinsic::floor:
+        RM = RoundingMode::TowardNegative;
+        break;
+      case Intrinsic::ceil:
+        RM = RoundingMode::TowardPositive;
+        break;
+      case Intrinsic::trunc:
+        RM = RoundingMode::TowardZero;
+        break;
+      case Intrinsic::round:
+        RM = RoundingMode::NearestTiesToAway;
+        break;
+      case Intrinsic::roundeven:
+      // rint and nearbyint round to nearest in the default floating-point
+      // environment.
+      case Intrinsic::rint:
+      case Intrinsic::nearbyint:
+        RM = RoundingMode::NearestTiesToEven;
+        break;
+      default:
+        llvm_unreachable("Unexpected FP rounding intrinsic ID");
+      }
+      return visitFPUnOpWithResult(RetTy, FMF, Args[0],
+                                   [RM](const APFloat &Operand) -> APFloat {
+                                     APFloat Res = Operand;
+                                     Res.roundToIntegral(RM);
+                                     return Res;
+                                   });
+    }
     case Intrinsic::fma: {
       return visitFPTriOpWithResult(
           RetTy, FMF, Args[0], Args[1], Args[2],
@@ -2166,6 +2272,8 @@ public:
     case Intrinsic::memset_inline:
       executeMemSet(Args[0], Args[1], Args[2]);
       return AnyValue();
+    case Intrinsic::load_relative:
+      return callLoadRelativeIntrinsic(CB, Args[0], Args[1]);
     case Intrinsic::speculative_load:
       assert(!getSpeculativeLoadOracle(CB) &&
              "oracle form must be handled earlier");
@@ -2195,40 +2303,32 @@ public:
                                           MaskedAddrMode::Compressed,
                                           /*IsStore=*/true);
     case Intrinsic::vp_load:
-      return callVPLoadStoreIntrinsic(
-          CB, withVPDefaultAlign(CB, Args[0], RetTy), Args[1], Args[2],
-          AnyValue::getPoisonValue(Ctx, RetTy), MaskedAddrMode::Consecutive,
-          /*IsStore=*/false);
+      return callVPLoadStoreIntrinsic(CB, Args[0], Args[1], Args[2],
+                                      AnyValue::getPoisonValue(Ctx, RetTy),
+                                      MaskedAddrMode::Consecutive,
+                                      /*IsStore=*/false);
     case Intrinsic::vp_store:
-      return callVPLoadStoreIntrinsic(
-          CB, withVPDefaultAlign(CB, Args[1], CB.getArgOperand(0)->getType()),
-          Args[2], Args[3], Args[0], MaskedAddrMode::Consecutive,
-          /*IsStore=*/true);
+      return callVPLoadStoreIntrinsic(CB, Args[1], Args[2], Args[3], Args[0],
+                                      MaskedAddrMode::Consecutive,
+                                      /*IsStore=*/true);
     case Intrinsic::vp_gather:
-      return callVPLoadStoreIntrinsic(
-          CB, withVPDefaultAlign(CB, Args[0], RetTy->getScalarType()), Args[1],
-          Args[2], AnyValue::getPoisonValue(Ctx, RetTy),
-          MaskedAddrMode::PerLane,
-          /*IsStore=*/false);
+      return callVPLoadStoreIntrinsic(CB, Args[0], Args[1], Args[2],
+                                      AnyValue::getPoisonValue(Ctx, RetTy),
+                                      MaskedAddrMode::PerLane,
+                                      /*IsStore=*/false);
     case Intrinsic::vp_scatter:
-      return callVPLoadStoreIntrinsic(
-          CB,
-          withVPDefaultAlign(CB, Args[1],
-                             CB.getArgOperand(0)->getType()->getScalarType()),
-          Args[2], Args[3], Args[0], MaskedAddrMode::PerLane,
-          /*IsStore=*/true);
+      return callVPLoadStoreIntrinsic(CB, Args[1], Args[2], Args[3], Args[0],
+                                      MaskedAddrMode::PerLane,
+                                      /*IsStore=*/true);
     case Intrinsic::experimental_vp_strided_load:
       return callVPStridedLoadStoreIntrinsic(
-          CB, withVPDefaultAlign(CB, Args[0], RetTy->getScalarType()), Args[1],
-          Args[2], Args[3], AnyValue::getPoisonValue(Ctx, RetTy),
+          CB, Args[0], Args[1], Args[2], Args[3],
+          AnyValue::getPoisonValue(Ctx, RetTy),
           /*IsStore=*/false);
     case Intrinsic::experimental_vp_strided_store:
-      return callVPStridedLoadStoreIntrinsic(
-          CB,
-          withVPDefaultAlign(CB, Args[1],
-                             CB.getArgOperand(0)->getType()->getScalarType()),
-          Args[2], Args[3], Args[4], Args[0],
-          /*IsStore=*/true);
+      return callVPStridedLoadStoreIntrinsic(CB, Args[1], Args[2], Args[3],
+                                             Args[4], Args[0],
+                                             /*IsStore=*/true);
     case Intrinsic::vp_merge: {
       std::vector<AnyValue> Cond(Args[0].asAggregate());
       const AnyValue &EVL = Args[3];
@@ -2473,12 +2573,10 @@ public:
           CRAttr.isValid())
         applyNoFPClassAttr(V, CRAttr.getNoFPClass());
     }
-    if (Ty->isPointerTy()) {
+    if (Ty->isPtrOrPtrVectorTy()) {
       if (AttrsAtCallSite.hasAttribute(Attribute::NonNull) ||
           AttrsAtCallee.hasAttribute(Attribute::NonNull))
         applyNonNullAttr(V, Ty->getPointerAddressSpace(), DL);
-    }
-    if (Ty->isPtrOrPtrVectorTy()) {
       if (MaybeAlign Align = AttrsAtCallSite.getAlignment())
         applyAlignAttr(V, *Align);
       if (MaybeAlign Align = AttrsAtCallee.getAlignment())
@@ -2647,6 +2745,15 @@ public:
         Callee->getCallingConv() != CB.getCallingConv()) {
       reportImmediateUB()
           << "Mismatched calling convention between callee and callsite.";
+      return;
+    }
+
+    SmallVector<Function *, 4> CallCallees;
+    if (CB.getCalleesMetadata(CallCallees) &&
+        !is_contained(CallCallees, Callee)) {
+      reportImmediateUB() << "The callee @" << Callee->getName()
+                          << " is not listed in the !callees metadata "
+                          << *CB.getMetadata(LLVMContext::MD_callees);
       return;
     }
 

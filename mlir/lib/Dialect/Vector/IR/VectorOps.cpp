@@ -1115,14 +1115,18 @@ static LogicalResult verifyOutputShape(
       return op.emitOpError(
           "expected all dimensions to be either a LHS or a RHS dimension");
     SmallVector<AffineExpr, 4> extents(lhsMap.getNumInputs());
+    SmallVector<AffineExpr, 4> extentsScalable(lhsMap.getNumInputs());
     for (auto pair :
          {std::make_pair(lhsType, lhsMap), std::make_pair(rhsType, rhsMap)}) {
       VectorType v = pair.first;
       auto map = pair.second;
       for (unsigned idx = 0, e = v.getRank(); idx < e; ++idx) {
         unsigned pos = map.getDimPosition(idx);
-        if (!extents[pos])
+        if (!extents[pos]) {
           extents[pos] = getAffineConstantExpr(v.getShape()[idx], ctx);
+          extentsScalable[pos] =
+              getAffineConstantExpr(v.getScalableDims()[idx], ctx);
+        }
       }
     }
     if (!llvm::all_of(extents, [](AffineExpr e) { return e; }))
@@ -1132,8 +1136,13 @@ static LogicalResult verifyOutputShape(
     AffineMap resMap = op.getIndexingMapsArray()[2];
     auto extentsMap = AffineMap::get(/*dimCount=*/extents.size(),
                                      /*symbolCount=*/0, extents, ctx);
+    auto extentsMapScalable =
+        AffineMap::get(/*dimCount=*/extentsScalable.size(),
+                       /*symbolCount=*/0, extentsScalable, ctx);
     // Compose the resMap with the extentsMap, which is a constant map.
     AffineMap expectedMap = simplifyAffineMap(resMap.compose(extentsMap));
+    AffineMap expectedMapScalable =
+        simplifyAffineMap(resMap.compose(extentsMapScalable));
     assert(llvm::all_of(expectedMap.getResults(),
                         llvm::IsaPred<AffineConstantExpr>) &&
            "expected constant extent along all dimensions.");
@@ -1142,13 +1151,16 @@ static LogicalResult verifyOutputShape(
         llvm::map_to_vector<4>(expectedMap.getResults(), [](AffineExpr e) {
           return cast<AffineConstantExpr>(e).getValue();
         });
-    auto expected =
-        VectorType::get(expectedShape, resVectorType.getElementType(),
-                        resVectorType.getScalableDims());
-    if (resVectorType != expected || accVectorType != expected)
+    auto expectedScalableDims = llvm::map_to_vector<4>(
+        expectedMapScalable.getResults(), [](AffineExpr e) {
+          return cast<AffineConstantExpr>(e).getValue() != 0;
+        });
+    auto expectedType = VectorType::get(
+        expectedShape, resVectorType.getElementType(), expectedScalableDims);
+    if (resVectorType != expectedType || accVectorType != expectedType)
       return op.emitOpError(
                  "invalid accumulator/result vector shape, expected: ")
-             << expected;
+             << expectedType;
   }
   return success();
 }
@@ -7884,6 +7896,8 @@ public:
 /// only permutes within these groups.
 ///
 /// Groups are either contiguous sequences of 1s, or non-1s (1-element groups).
+/// A scalable `[1]` has runtime size `vscale`, so it is treated as a non-unit
+/// dim.
 /// Consider broadcasting 4x1x1x7 to 2x3x4x5x6x7. This is equivalent to
 /// broadcasting from 1x1x4x1x1x7.
 ///                   ^^^ ^ ^^^ ^
@@ -7919,14 +7933,20 @@ public:
 
     ArrayRef<int64_t> permutation = transpose.getPermutation();
     ArrayRef<int64_t> inputShape = inputType.getShape();
+    ArrayRef<bool> inputDimIsScalable = inputType.getScalableDims();
     int64_t inputRank = inputType.getRank();
     int64_t outputRank = transpose.getType().getRank();
     int64_t deltaRank = outputRank - inputRank;
 
+    auto isNonScalableUnitDim = [&](int64_t dim) {
+      return inputShape[dim] == 1 && !inputDimIsScalable[dim];
+    };
+
     int low = 0;
     for (int inputIndex = 0; inputIndex < inputRank; ++inputIndex) {
-      bool notOne = inputShape[inputIndex] != 1;
-      bool prevNotOne = (inputIndex != 0 && inputShape[inputIndex - 1] != 1);
+      bool notOne = !isNonScalableUnitDim(inputIndex);
+      bool prevNotOne =
+          (inputIndex != 0 && !isNonScalableUnitDim(inputIndex - 1));
       bool groupEndFound = notOne || prevNotOne;
       if (groupEndFound) {
         int high = inputIndex + deltaRank;

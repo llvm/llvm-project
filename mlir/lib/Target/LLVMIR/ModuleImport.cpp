@@ -1324,20 +1324,10 @@ LogicalResult ModuleImport::convertIFuncs() {
   return success();
 }
 
-LogicalResult ModuleImport::convertDataLayout() {
-  Location loc = mlirModule.getLoc();
-  DataLayoutImporter dataLayoutImporter(
-      context, llvmModule->getDataLayout().getStringRepresentation());
-  if (!dataLayoutImporter.getDataLayoutSpec())
-    return emitError(loc, "cannot translate data layout: ")
-           << dataLayoutImporter.getLastToken();
-
-  for (StringRef token : dataLayoutImporter.getUnhandledTokens())
-    emitWarning(loc, "unhandled data layout token: ") << token;
-
-  mlirModule->setDiscardableAttr(DLTIDialect::kDataLayoutAttrName,
-                                 dataLayoutImporter.getDataLayoutSpec());
-  return success();
+void ModuleImport::convertDataLayout() {
+  DataLayoutSpecInterface spec = mlir::importDataLayout(
+      llvmModule->getDataLayout(), context, mlirModule.getLoc());
+  mlirModule->setDiscardableAttr(DLTIDialect::kDataLayoutAttrName, spec);
 }
 
 void ModuleImport::convertTargetTriple() {
@@ -1693,6 +1683,8 @@ LogicalResult ModuleImport::convertAlias(llvm::GlobalAlias *alias) {
   if (alias->hasAtLeastLocalUnnamedAddr())
     aliasOp.setUnnamedAddr(convertUnnamedAddrFromLLVM(alias->getUnnamedAddr()));
   aliasOp.setVisibility_(convertVisibilityFromLLVM(alias->getVisibility()));
+  aliasOp.setDllStorageClass(
+      convertDLLStorageClassFromLLVM(alias->getDLLStorageClass()));
 
   return success();
 }
@@ -1840,8 +1832,12 @@ LogicalResult ModuleImport::convertGlobal(llvm::GlobalVariable *globalVar) {
   }
   if (globalVar->hasSection())
     globalOp.setSection(globalVar->getSection());
+  if (globalVar->hasPartition())
+    globalOp.setPartition(globalVar->getPartition());
   globalOp.setVisibility_(
       convertVisibilityFromLLVM(globalVar->getVisibility()));
+  globalOp.setDllStorageClass(
+      convertDLLStorageClassFromLLVM(globalVar->getDLLStorageClass()));
 
   if (globalVar->hasComdat())
     globalOp.setComdatAttr(comdatMapping.lookup(globalVar->getComdat()));
@@ -3007,9 +3003,10 @@ FlatSymbolRefAttr ModuleImport::getPersonalityAsAttr(llvm::Function *f) {
   return FlatSymbolRefAttr();
 }
 
-static void processMemoryEffects(llvm::Function *func, LLVMFuncOp funcOp) {
-  llvm::MemoryEffects memEffects = func->getMemoryEffects();
-
+/// Converts LLVM memory effects to a `MemoryEffectsAttr`. Returns a null
+/// attribute when the effects match the default (read/write) value.
+static MemoryEffectsAttr convertMemoryEffects(MLIRContext *context,
+                                              llvm::MemoryEffects memEffects) {
   auto othermem = convertModRefInfoFromLLVM(
       memEffects.getModRef(llvm::MemoryEffects::Location::Other));
   auto argMem = convertModRefInfoFromLLVM(
@@ -3023,12 +3020,18 @@ static void processMemoryEffects(llvm::Function *func, LLVMFuncOp funcOp) {
   auto targetMem1 = convertModRefInfoFromLLVM(
       memEffects.getModRef(llvm::MemoryEffects::Location::TargetMem1));
   auto memAttr =
-      MemoryEffectsAttr::get(funcOp.getContext(), othermem, argMem,
-                             inaccessibleMem, errnoMem, targetMem0, targetMem1);
-  // Only set the attr when it does not match the default value.
+      MemoryEffectsAttr::get(context, othermem, argMem, inaccessibleMem,
+                             errnoMem, targetMem0, targetMem1);
   if (memAttr.isReadWrite())
-    return;
-  funcOp.setMemoryEffectsAttr(memAttr);
+    return {};
+  return memAttr;
+}
+
+static void processMemoryEffects(llvm::Function *func, LLVMFuncOp funcOp) {
+  // Only set the attr when it does not match the default value.
+  if (MemoryEffectsAttr memAttr =
+          convertMemoryEffects(funcOp.getContext(), func->getMemoryEffects()))
+    funcOp.setMemoryEffectsAttr(memAttr);
 }
 
 static void processDenormalFPEnv(llvm::Function *func, LLVMFuncOp funcOp) {
@@ -3330,18 +3333,10 @@ ModuleImport::convertArgOrResultAttrSet(llvm::AttributeSet llvmAttrSet) {
     if (!llvmAttr.isValid())
       continue;
 
-    // TODO: Import captures(none) as a nocapture unit attribute until the
-    // LLVM dialect switches to the captures representation.
-    if (llvmAttr.hasKindAsEnum() &&
-        llvmAttr.getKindAsEnum() == llvm::Attribute::Captures) {
-      if (llvm::capturesNothing(llvmAttr.getCaptureInfo()))
-        paramAttrs.push_back(
-            builder.getNamedAttr(mlirName, builder.getUnitAttr()));
-      continue;
-    }
-
     Attribute mlirAttr;
-    if (llvmAttr.isTypeAttribute())
+    if (llvmKind == llvm::Attribute::Captures)
+      mlirAttr = builder.getAttr<LLVM::CapturesAttr>(llvmAttr.getCaptureInfo());
+    else if (llvmAttr.isTypeAttribute())
       mlirAttr = TypeAttr::get(convertType(llvmAttr.getValueAsType()));
     else if (llvmAttr.isIntAttribute())
       mlirAttr = builder.getI64IntegerAttr(llvmAttr.getValueAsInt());
@@ -3427,6 +3422,15 @@ LogicalResult ModuleImport::convertInvokeAttributes(llvm::InvokeInst *inst,
   llvm::AttributeList invokeAttrs = inst->getAttributes();
   op.setUniformWorkGroupSize(
       invokeAttrs.getFnAttr("uniform-work-group-size").isValid());
+  op.setNoUnwind(invokeAttrs.getFnAttr(llvm::Attribute::NoUnwind).isValid());
+  op.setWillReturn(
+      invokeAttrs.getFnAttr(llvm::Attribute::WillReturn).isValid());
+  op.setNoreturn(invokeAttrs.getFnAttr(llvm::Attribute::NoReturn).isValid());
+
+  // Only set the attribute when it does not match the default value.
+  if (MemoryEffectsAttr memAttr =
+          convertMemoryEffects(op.getContext(), inst->getMemoryEffects()))
+    op.setMemoryEffectsAttr(memAttr);
   return convertCallBaseAttributes(inst, op);
 }
 
@@ -3477,24 +3481,9 @@ LogicalResult ModuleImport::convertCallAttributes(llvm::CallInst *inst,
       callAttrs.getFnAttr(llvm::Attribute::AlwaysInline).isValid());
   op.setInlineHint(callAttrs.getFnAttr(llvm::Attribute::InlineHint).isValid());
 
-  llvm::MemoryEffects memEffects = inst->getMemoryEffects();
-  ModRefInfo othermem = convertModRefInfoFromLLVM(
-      memEffects.getModRef(llvm::MemoryEffects::Location::Other));
-  ModRefInfo argMem = convertModRefInfoFromLLVM(
-      memEffects.getModRef(llvm::MemoryEffects::Location::ArgMem));
-  ModRefInfo inaccessibleMem = convertModRefInfoFromLLVM(
-      memEffects.getModRef(llvm::MemoryEffects::Location::InaccessibleMem));
-  ModRefInfo errnoMem = convertModRefInfoFromLLVM(
-      memEffects.getModRef(llvm::MemoryEffects::Location::ErrnoMem));
-  ModRefInfo targetMem0 = convertModRefInfoFromLLVM(
-      memEffects.getModRef(llvm::MemoryEffects::Location::TargetMem0));
-  ModRefInfo targetMem1 = convertModRefInfoFromLLVM(
-      memEffects.getModRef(llvm::MemoryEffects::Location::TargetMem1));
-  auto memAttr =
-      MemoryEffectsAttr::get(op.getContext(), othermem, argMem, inaccessibleMem,
-                             errnoMem, targetMem0, targetMem1);
   // Only set the attribute when it does not match the default value.
-  if (!memAttr.isReadWrite())
+  if (MemoryEffectsAttr memAttr =
+          convertMemoryEffects(op.getContext(), inst->getMemoryEffects()))
     op.setMemoryEffectsAttr(memAttr);
 
   convertNoBuiltinAttrs(op.getContext(), callAttrs.getFnAttrs(), op);
@@ -3540,7 +3529,12 @@ LogicalResult ModuleImport::processFunction(llvm::Function *func) {
   if (func->hasSection())
     funcOp.setSection(StringRef(func->getSection()));
 
+  if (func->hasPartition())
+    funcOp.setPartition(func->getPartition());
+
   funcOp.setVisibility_(convertVisibilityFromLLVM(func->getVisibility()));
+  funcOp.setDllStorageClass(
+      convertDLLStorageClassFromLLVM(func->getDLLStorageClass()));
 
   if (func->hasComdat())
     funcOp.setComdatAttr(comdatMapping.lookup(func->getComdat()));
@@ -3960,8 +3954,7 @@ OwningOpRef<ModuleOp> mlir::translateLLVMIRToModule(
                             importStructsAsLiterals);
   if (failed(moduleImport.initializeImportInterface()))
     return {};
-  if (failed(moduleImport.convertDataLayout()))
-    return {};
+  moduleImport.convertDataLayout();
   if (failed(moduleImport.convertComdats()))
     return {};
   if (failed(moduleImport.convertMetadata()))

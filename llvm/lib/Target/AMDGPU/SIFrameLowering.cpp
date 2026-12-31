@@ -2322,8 +2322,7 @@ static bool isAnyRootLiveIn(const SparseBitVector<> &LiveInRoots,
 void SIFrameLowering::spillCalleeSavedRegisterWithoutBlockOps(
     MachineBasicBlock &MBB, MachineBasicBlock::iterator MI,
     const CalleeSavedInfo &CS, const SIInstrInfo *TII,
-    const SIRegisterInfo &TRI,
-    const std::optional<SparseBitVector<>> &LiveInRoots) const {
+    const SIRegisterInfo &TRI, const SparseBitVector<> &LiveInRoots) const {
   MCRegister Reg = CS.getReg();
 
   // We assume a sortUniqueLiveIns later
@@ -2334,13 +2333,11 @@ void SIFrameLowering::spillCalleeSavedRegisterWithoutBlockOps(
         .addReg(Reg, getKillRegState(true));
   } else {
     const TargetRegisterClass *RC = TRI.getMinimalPhysRegClass(Reg);
-    bool IsKill = true;
     // If this value was already livein, we probably have a direct use of
     // the incoming register value, so don't kill at the spill point. This
     // happens since we pass some special inputs (workgroup IDs) in the
     // callee saved range.
-    if (LiveInRoots)
-      IsKill = !isAnyRootLiveIn(*LiveInRoots, TRI, Reg);
+    bool IsKill = !isAnyRootLiveIn(LiveInRoots, TRI, Reg);
     TII->storeRegToStackSlotCFI(MBB, MI, Reg, IsKill, CS.getFrameIdx(), RC);
   }
 }
@@ -2353,16 +2350,13 @@ bool SIFrameLowering::spillCalleeSavedRegisters(
   const GCNSubtarget &ST = MF->getSubtarget<GCNSubtarget>();
   const SIInstrInfo *TII = ST.getInstrInfo();
 
-  std::optional<SparseBitVector<>> LiveInRoots;
-  if (MBB.getParent()->getRegInfo().tracksLiveness())
-    LiveInRoots = buildLiveInRoots(MBB, TRI);
+  SparseBitVector<> LiveInRoots = buildLiveInRoots(MBB, TRI);
 
   if (!ST.useVGPRBlockOpsForCSR()) {
     for (const CalleeSavedInfo &CS : CSI)
       spillCalleeSavedRegisterWithoutBlockOps(MBB, MI, CS, TII, TRI,
                                               LiveInRoots);
-    if (LiveInRoots)
-      MBB.sortUniqueLiveIns();
+    MBB.sortUniqueLiveIns();
     return true;
   }
 
@@ -2404,11 +2398,9 @@ bool SIFrameLowering::spillCalleeSavedRegisters(
     // VGPRs in the register block is reserved (e.g. if it's a WWM register),
     // then the whole block will be marked as reserved and `updateLiveness` will
     // skip it.
-    if (LiveInRoots)
-      MBB.addLiveIn(Reg);
+    MBB.addLiveIn(Reg);
   }
-  if (LiveInRoots)
-    MBB.sortUniqueLiveIns();
+  MBB.sortUniqueLiveIns();
 
   return true;
 }

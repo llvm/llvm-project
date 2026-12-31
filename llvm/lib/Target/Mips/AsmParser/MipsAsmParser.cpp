@@ -166,6 +166,10 @@ class MipsAsmParser : public MCTargetAsmParser, public MipsInstEmitter {
   // in .set noreorder mode, as with GNU as.
   bool InMacroExpansion = false;
   unsigned MacroInsts = 0;
+  // The odd FPR operands of the instruction being matched, when
+  // -mno-odd-spreg is in effect. Whether they are allowed depends on the
+  // instruction.
+  SmallVector<SMLoc, 2> OddFPRLocs;
   MCRegister GPReg;
   unsigned CpSaveLocation;
   /// If true, then CpSaveLocation is a register, otherwise it's an offset.
@@ -297,6 +301,8 @@ class MipsAsmParser : public MCTargetAsmParser, public MipsInstEmitter {
 
   bool expandAliasImmediate(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
                             const MCSubtargetInfo *STI);
+
+  bool checkBranchOffset(const MCOperand &Offset, SMLoc IDLoc);
 
   bool expandBranchImm(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
                        const MCSubtargetInfo *STI);
@@ -501,7 +507,10 @@ class MipsAsmParser : public MCTargetAsmParser, public MipsInstEmitter {
     FeatureBits &= ~MipsAssemblerOptions::AllArchRelatedMask;
     STI.setFeatureBits(FeatureBits);
     FeatureBits = STI.ToggleFeature(ArchFeature);
-    // Like GNU as, select 64-bit FPRs for MIPS III and later, and MIPS32r6.
+    // Like GNU as, select 64-bit GPRs for MIPS III and later, and 64-bit FPRs
+    // for those and MIPS32r6.
+    if (FeatureBits[Mips::FeatureMips3] && !FeatureBits[Mips::FeatureGP64Bit])
+      FeatureBits = STI.ToggleFeature(Mips::FeatureGP64Bit);
     if ((FeatureBits[Mips::FeatureMips3] ||
          FeatureBits[Mips::FeatureMips32r6]) &&
         !FeatureBits[Mips::FeatureFP64Bit])
@@ -656,6 +665,9 @@ public:
     return !(getSTI().hasFeature(Mips::FeatureNoOddSPReg));
   }
 
+  void noteOddFPR(SMLoc Loc) { OddFPRLocs.push_back(Loc); }
+  bool checkOddFPRs(const MCInst &Inst);
+
   bool inMicroMipsMode() const {
     return getSTI().hasFeature(Mips::FeatureMicroMips);
   }
@@ -764,8 +776,10 @@ public:
     return getSTI().hasFeature(Mips::FeatureMips16);
   }
 
+  // MIPS I has no trap instructions, so use break there even with
+  // use-tcc-in-div.
   bool useTraps() const {
-    return getSTI().hasFeature(Mips::FeatureUseTCCInDIV);
+    return getSTI().hasFeature(Mips::FeatureUseTCCInDIV) && hasMips2();
   }
 
   bool useSoftFloat() const {
@@ -1172,11 +1186,8 @@ public:
     assert(N == 1 && "Invalid number of operands!");
     Inst.addOperand(MCOperand::createReg(getFGR32Reg()));
     // FIXME: We ought to do this for -integrated-as without -via-file-asm too.
-    // FIXME: This should propagate failure up to parseStatement.
     if (!AsmParser.useOddSPReg() && RegIdx.Index & 1)
-      AsmParser.getParser().printError(
-          StartLoc, "-mno-odd-spreg prohibits the use of odd FPU "
-                    "registers");
+      AsmParser.noteOddFPR(StartLoc);
   }
 
   void addStrictlyFGR32AsmRegOperands(MCInst &Inst, unsigned N) const {
@@ -1184,8 +1195,7 @@ public:
     Inst.addOperand(MCOperand::createReg(getFGR32Reg()));
     // FIXME: We ought to do this for -integrated-as without -via-file-asm too.
     if (!AsmParser.useOddSPReg() && RegIdx.Index & 1)
-      AsmParser.Error(StartLoc, "-mno-odd-spreg prohibits the use of odd FPU "
-                                "registers");
+      AsmParser.noteOddFPR(StartLoc);
   }
 
   void addFCCAsmRegOperands(MCInst &Inst, unsigned N) const {
@@ -1990,13 +2000,8 @@ bool MipsAsmParser::processInstruction(MCInst &Inst, SMLoc IDLoc,
     case Mips::BNE_MM:
       assert(MCID.getNumOperands() == 3 && "unexpected number of operands");
       Offset = Inst.getOperand(2);
-      if (!Offset.isImm())
-        break; // We'll deal with this situation later on when applying fixups.
-      if (!isIntN(inMicroMipsMode() ? 17 : 18, Offset.getImm()))
-        return Error(IDLoc, "branch target out of range");
-      if (offsetToAlignment(Offset.getImm(),
-                            (inMicroMipsMode() ? Align(2) : Align(4))))
-        return Error(IDLoc, "branch to misaligned address");
+      if (checkBranchOffset(Offset, IDLoc))
+        return true;
       break;
     case Mips::BGEZ:
     case Mips::BGTZ:
@@ -2020,13 +2025,8 @@ bool MipsAsmParser::processInstruction(MCInst &Inst, SMLoc IDLoc,
     case Mips::BC2NEZC_MMR6:
       assert(MCID.getNumOperands() == 2 && "unexpected number of operands");
       Offset = Inst.getOperand(1);
-      if (!Offset.isImm())
-        break; // We'll deal with this situation later on when applying fixups.
-      if (!isIntN(inMicroMipsMode() ? 17 : 18, Offset.getImm()))
-        return Error(IDLoc, "branch target out of range");
-      if (offsetToAlignment(Offset.getImm(),
-                            (inMicroMipsMode() ? Align(2) : Align(4))))
-        return Error(IDLoc, "branch to misaligned address");
+      if (checkBranchOffset(Offset, IDLoc))
+        return true;
       break;
     case Mips::BGEC:    case Mips::BGEC_MMR6:
     case Mips::BLTC:    case Mips::BLTC_MMR6:
@@ -4165,6 +4165,19 @@ bool MipsAsmParser::expandUncondBranchMMPseudo(MCInst &Inst, SMLoc IDLoc,
   return false;
 }
 
+// A numeric branch target is an offset, which must fit the 16-bit offset field
+// of a branch. An expression is checked later when the fixup is applied.
+bool MipsAsmParser::checkBranchOffset(const MCOperand &Offset, SMLoc IDLoc) {
+  if (!Offset.isImm())
+    return false;
+  if (!isIntN(inMicroMipsMode() ? 17 : 18, Offset.getImm()))
+    return Error(IDLoc, "branch target out of range");
+  if (offsetToAlignment(Offset.getImm(),
+                        inMicroMipsMode() ? Align(2) : Align(4)))
+    return Error(IDLoc, "branch to misaligned address");
+  return false;
+}
+
 bool MipsAsmParser::expandBranchImm(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
                                     const MCSubtargetInfo *STI) {
   MipsTargetStreamer &TOut = getTargetStreamer();
@@ -4177,6 +4190,8 @@ bool MipsAsmParser::expandBranchImm(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
   const MCOperand &MemOffsetOp = Inst.getOperand(2);
   assert((MemOffsetOp.isImm() || MemOffsetOp.isExpr()) &&
          "expected immediate or expression operand");
+  if (checkBranchOffset(MemOffsetOp, IDLoc))
+    return true;
 
   bool IsLikely = false;
 
@@ -4203,7 +4218,7 @@ bool MipsAsmParser::expandBranchImm(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
 
   int64_t ImmValue = ImmOp.getImm();
   if (ImmValue == 0) {
-    if (IsLikely) {
+    if (IsLikely && MemOffsetOp.isExpr()) {
       TOut.emitRRX(OpCode, DstRegOp.getReg(), Mips::R0,
                    MCOperand::createExpr(MemOffsetOp.getExpr()), IDLoc, STI);
       TOut.emitRRI(Mips::SLL, Mips::R0, Mips::R0, 0, IDLoc, STI);
@@ -4459,7 +4474,9 @@ bool MipsAsmParser::expandCondBranches(MCInst &Inst, SMLoc IDLoc,
   unsigned PseudoOpcode = Inst.getOpcode();
   MCRegister SrcReg = Inst.getOperand(0).getReg();
   const MCOperand &TrgOp = Inst.getOperand(1);
-  const MCExpr *OffsetExpr = Inst.getOperand(2).getExpr();
+  const MCOperand &OffsetOp = Inst.getOperand(2);
+  if (checkBranchOffset(OffsetOp, IDLoc))
+    return true;
 
   unsigned ZeroSrcOpcode, ZeroTrgOpcode;
   bool ReverseOrderSLT, IsUnsigned, IsLikely, AcceptsEquality;
@@ -4593,37 +4610,31 @@ bool MipsAsmParser::expandCondBranches(MCInst &Inst, SMLoc IDLoc,
     // with GAS' behaviour. However, they may not generate the most efficient
     // code in some circumstances.
     if (PseudoOpcode == Mips::BLT) {
-      TOut.emitRX(Mips::BLTZ, Mips::R0, MCOperand::createExpr(OffsetExpr),
-                  IDLoc, STI);
+      TOut.emitRX(Mips::BLTZ, Mips::R0, OffsetOp, IDLoc, STI);
       return false;
     }
     if (PseudoOpcode == Mips::BLE) {
-      TOut.emitRX(Mips::BLEZ, Mips::R0, MCOperand::createExpr(OffsetExpr),
-                  IDLoc, STI);
+      TOut.emitRX(Mips::BLEZ, Mips::R0, OffsetOp, IDLoc, STI);
       Warning(IDLoc, "branch is always taken");
       return false;
     }
     if (PseudoOpcode == Mips::BGE) {
-      TOut.emitRX(Mips::BGEZ, Mips::R0, MCOperand::createExpr(OffsetExpr),
-                  IDLoc, STI);
+      TOut.emitRX(Mips::BGEZ, Mips::R0, OffsetOp, IDLoc, STI);
       Warning(IDLoc, "branch is always taken");
       return false;
     }
     if (PseudoOpcode == Mips::BGT) {
-      TOut.emitRX(Mips::BGTZ, Mips::R0, MCOperand::createExpr(OffsetExpr),
-                  IDLoc, STI);
+      TOut.emitRX(Mips::BGTZ, Mips::R0, OffsetOp, IDLoc, STI);
       return false;
     }
     if (PseudoOpcode == Mips::BGTU) {
-      TOut.emitRRX(Mips::BNE, Mips::R0, Mips::R0,
-                   MCOperand::createExpr(OffsetExpr), IDLoc, STI);
+      TOut.emitRRX(Mips::BNE, Mips::R0, Mips::R0, OffsetOp, IDLoc, STI);
       return false;
     }
     if (AcceptsEquality) {
       // If both registers are $0 and the pseudo-branch accepts equality, it
       // will always be taken, so we emit an unconditional branch.
-      TOut.emitRRX(Mips::BEQ, Mips::R0, Mips::R0,
-                   MCOperand::createExpr(OffsetExpr), IDLoc, STI);
+      TOut.emitRRX(Mips::BEQ, Mips::R0, Mips::R0, OffsetOp, IDLoc, STI);
       Warning(IDLoc, "branch is always taken");
       return false;
     }
@@ -4647,8 +4658,7 @@ bool MipsAsmParser::expandCondBranches(MCInst &Inst, SMLoc IDLoc,
       // the pseudo-branch will always be taken, so we emit an unconditional
       // branch.
       // This only applies to unsigned pseudo-branches.
-      TOut.emitRRX(Mips::BEQ, Mips::R0, Mips::R0,
-                   MCOperand::createExpr(OffsetExpr), IDLoc, STI);
+      TOut.emitRRX(Mips::BEQ, Mips::R0, Mips::R0, OffsetOp, IDLoc, STI);
       Warning(IDLoc, "branch is always taken");
       return false;
     }
@@ -4666,16 +4676,15 @@ bool MipsAsmParser::expandCondBranches(MCInst &Inst, SMLoc IDLoc,
       // Because only BLEU and BGEU branch on equality, we can use the
       // AcceptsEquality variable to decide when to emit the BEQZ.
       TOut.emitRRX(AcceptsEquality ? Mips::BEQ : Mips::BNE,
-                   IsSrcRegZero ? TrgReg : SrcReg, Mips::R0,
-                   MCOperand::createExpr(OffsetExpr), IDLoc, STI);
+                   IsSrcRegZero ? TrgReg : SrcReg, Mips::R0, OffsetOp, IDLoc,
+                   STI);
       return false;
     }
     // If we have a signed pseudo-branch and one of the registers is $0,
     // we can use an appropriate compare-to-zero branch. We select which one
     // to use in the switch statement above.
     TOut.emitRX(IsSrcRegZero ? ZeroSrcOpcode : ZeroTrgOpcode,
-                IsSrcRegZero ? TrgReg : SrcReg,
-                MCOperand::createExpr(OffsetExpr), IDLoc, STI);
+                IsSrcRegZero ? TrgReg : SrcReg, OffsetOp, IDLoc, STI);
     return false;
   }
 
@@ -4709,8 +4718,7 @@ bool MipsAsmParser::expandCondBranches(MCInst &Inst, SMLoc IDLoc,
 
   TOut.emitRRX(IsLikely ? (AcceptsEquality ? Mips::BEQL : Mips::BNEL)
                         : (AcceptsEquality ? Mips::BEQ : Mips::BNE),
-               ATRegNum, Mips::R0, MCOperand::createExpr(OffsetExpr), IDLoc,
-               STI);
+               ATRegNum, Mips::R0, OffsetOp, IDLoc, STI);
   return false;
 }
 
@@ -6452,17 +6460,39 @@ static SMLoc RefineErrorLoc(const SMLoc Loc, const OperandVector &Operands,
   return Loc;
 }
 
+// When the FPRs are 32 bits wide, the odd FPRs hold the upper halves of
+// doubles, so like GNU as, -mno-odd-spreg still allows them in single-precision
+// loads, stores and moves between a GPR and an FPR.
+bool MipsAsmParser::checkOddFPRs(const MCInst &Inst) {
+  if (OddFPRLocs.empty())
+    return false;
+
+  const MCInstrDesc &Desc = MII.get(Inst.getOpcode());
+  if (!isFP64bit() && !isABI_FPXX() &&
+      (Desc.mayLoad() || Desc.mayStore() ||
+       (Desc.TSFlags & MipsII::IsCopMove) ||
+       Inst.getOpcode() == Mips::LoadImmSingleFGR))
+    return false;
+
+  for (SMLoc Loc : OddFPRLocs)
+    Error(Loc, "-mno-odd-spreg prohibits the use of odd FPU registers");
+  return true;
+}
+
 bool MipsAsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
                                             OperandVector &Operands,
                                             MCStreamer &Out,
                                             uint64_t &ErrorInfo,
                                             bool MatchingInlineAsm) {
   MCInst Inst;
+  OddFPRLocs.clear();
   unsigned MatchResult =
       MatchInstructionImpl(Operands, Inst, ErrorInfo, MatchingInlineAsm);
 
   switch (MatchResult) {
   case Match_Success:
+    if (checkOddFPRs(Inst))
+      return true;
     if (processInstruction(Inst, IDLoc, Out, STI))
       return true;
     return false;

@@ -20,7 +20,7 @@ void privatized() {
 // CHECK:      acc.private.recipe @privatization__ZTS14HasCoercedCtor : !cir.ptr<!rec_HasCoercedCtor> init {
 // CHECK-NEXT:   ^bb0(%{{[^,)]+}}: !cir.ptr<!rec_HasCoercedCtor>
 // CHECK-NEXT:   %[[COERCE:.*]] = cir.alloca "coerce" {{.*}} : !cir.ptr<!rec_anon_struct>
-// CHECK-NEXT:   cir.alloca "openacc.private.init"
+// CHECK-NEXT:   %[[INIT_ALLOCA:.*]] = cir.alloca "openacc.private.init"
 // CHECK-NEXT:   %[[TMP:.*]] = cir.alloca "agg.tmp{{[0-9]*}}" align(4) : !cir.ptr<!rec_Triple>
 // CHECK:        %[[VIEW:.*]] = cir.cast bitcast %[[COERCE]] : !cir.ptr<!rec_anon_struct> -> !cir.ptr<!rec_Triple>
 // CHECK-NEXT:   cir.copy %[[TMP]] align(4) to %[[VIEW]] align(8) : !cir.ptr<!rec_Triple>

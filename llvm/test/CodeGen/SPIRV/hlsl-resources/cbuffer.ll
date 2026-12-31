@@ -2,22 +2,22 @@
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv1.6-vulkan1.3-library %s -o - -filetype=obj | spirv-val --target-env vulkan1.3 %}
 ; Test that uses of cbuffer members are handled correctly.
 
-; CHECK-DAG: OpDecorate %[[MyCBuffer:[0-9]+]] DescriptorSet 0
-; CHECK-DAG: OpDecorate %[[MyCBuffer]] Binding 0
-; CHECK-DAG: OpMemberDecorate %[[__cblayout_MyCBuffer:[0-9]+]] 0 Offset 0
-; CHECK-DAG: OpMemberDecorate %[[__cblayout_MyCBuffer]] 1 Offset 16
-; CHECK-DAG: %[[uint:[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: %[[uint_0:[0-9]+]] = OpConstant %[[uint]] 0{{$}}
-; CHECK-DAG: %[[uint_1:[0-9]+]] = OpConstant %[[uint]] 1{{$}}
-; CHECK-DAG: %[[float:[0-9]+]] = OpTypeFloat 32
-; CHECK-DAG: %[[v4float:[0-9]+]] = OpTypeVector %[[float]] 4
-; CHECK-DAG: %[[MyStruct:[0-9]+]] = OpTypeStruct %[[v4float]]
-; CHECK-DAG: %[[__cblayout_MyCBuffer]] = OpTypeStruct %[[MyStruct]] %[[v4float]]
-; CHECK-DAG: %[[wrapper:[0-9]+]] = OpTypeStruct %[[__cblayout_MyCBuffer]]
-; CHECK-DAG: %[[wrapper_ptr_t:[0-9]+]] = OpTypePointer Uniform %[[wrapper]]
-; CHECK-DAG: %[[MyCBuffer]] = OpVariable %[[wrapper_ptr_t]] Uniform
-; CHECK-DAG: %[[_ptr_Uniform_v4float:[0-9]+]] = OpTypePointer Uniform %[[v4float]]
-; CHECK-DAG: %[[_ptr_Uniform_float:[0-9]+]] = OpTypePointer Uniform %[[float]]
+; CHECK-DAG: OpDecorate %[[#MyCBuffer:]] DescriptorSet 0
+; CHECK-DAG: OpDecorate %[[#MyCBuffer]] Binding 0
+; CHECK-DAG: OpMemberDecorate %[[#__cblayout_MyCBuffer:]] 0 Offset 0
+; CHECK-DAG: OpMemberDecorate %[[#__cblayout_MyCBuffer]] 1 Offset 16
+; CHECK-DAG: %[[#uint:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#uint_0:]] = OpConstant %[[#uint]] 0{{$}}
+; CHECK-DAG: %[[#uint_1:]] = OpConstant %[[#uint]] 1{{$}}
+; CHECK-DAG: %[[#float:]] = OpTypeFloat 32
+; CHECK-DAG: %[[#v4float:]] = OpTypeVector %[[#float]] 4
+; CHECK-DAG: %[[#MyStruct:]] = OpTypeStruct %[[#v4float]]
+; CHECK-DAG: %[[#__cblayout_MyCBuffer]] = OpTypeStruct %[[#MyStruct]] %[[#v4float]]
+; CHECK-DAG: %[[#wrapper:]] = OpTypeStruct %[[#__cblayout_MyCBuffer]]
+; CHECK-DAG: %[[#wrapper_ptr_t:]] = OpTypePointer Uniform %[[#wrapper]]
+; CHECK-DAG: %[[#MyCBuffer]] = OpVariable %[[#wrapper_ptr_t]] Uniform
+; CHECK-DAG: %[[#_ptr_Uniform_v4float:]] = OpTypePointer Uniform %[[#v4float]]
+; CHECK-DAG: %[[#_ptr_Uniform_float:]] = OpTypePointer Uniform %[[#float]]
 
 %MyStruct = type { <4 x float> }
 %__cblayout_MyCBuffer = type <{ %MyStruct, <4 x float> }>
@@ -30,18 +30,18 @@
 
 define void @main() #0 {
 entry:
-; CHECK: %[[tmp:[0-9]+]] = OpCopyObject %[[wrapper_ptr_t]] %[[MyCBuffer]]
+; CHECK: %[[#tmp:]] = OpCopyObject %[[#wrapper_ptr_t]] %[[#MyCBuffer]]
   %MyCBuffer.cb_h.i.i = tail call target("spirv.VulkanBuffer", %__cblayout_MyCBuffer, 2, 0) @llvm.spv.resource.handlefrombinding(i32 0, i32 0, i32 1, i32 0, ptr nonnull @MyCBuffer.str)
   store target("spirv.VulkanBuffer", %__cblayout_MyCBuffer, 2, 0) %MyCBuffer.cb_h.i.i, ptr @MyCBuffer.cb, align 8
   %0 = tail call target("spirv.Image", float, 5, 2, 0, 0, 2, 3) @llvm.spv.resource.handlefrombinding.tspirv.Image_f32_5_2_0_0_2_3t(i32 0, i32 0, i32 1, i32 0, ptr nonnull @.str)
 
-; CHECK: %[[tmp_ptr:[0-9]+]] = OpAccessChain {{%[0-9]+}} %[[tmp]] %[[uint_0]] %[[uint_0]]
-; CHECK: %[[v_ptr:.+]] = OpAccessChain %[[_ptr_Uniform_v4float]] %[[tmp]] %[[uint_0]] %[[uint_1]]
-; CHECK: %[[s_ptr_gep:[0-9]+]] = OpInBoundsAccessChain %[[_ptr_Uniform_float]] %[[tmp_ptr]] %[[uint_0]] %[[uint_1]]
-; CHECK: %[[s_val:.+]] = OpLoad %[[float]] %[[s_ptr_gep]]
+; CHECK: %[[#tmp_ptr:]] = OpAccessChain %[[#]] %[[#tmp]] %[[#uint_0]] %[[#uint_0]]
+; CHECK: %[[#v_ptr:]] = OpAccessChain %[[#_ptr_Uniform_v4float]] %[[#tmp]] %[[#uint_0]] %[[#uint_1]]
+; CHECK: %[[#s_ptr_gep:]] = OpInBoundsAccessChain %[[#_ptr_Uniform_float]] %[[#tmp_ptr]] %[[#uint_0]] %[[#uint_1]]
+; CHECK: %[[#s_val:]] = OpLoad %[[#float]] %[[#s_ptr_gep]]
   %load_from_gep = load float, ptr addrspace(12) getelementptr inbounds (%MyStruct, ptr addrspace(12) @s, i32 0, i32 0, i32 1), align 4
 
-; CHECK: %[[v_val:.+]] = OpLoad %[[v4float]] %[[v_ptr]]
+; CHECK: %[[#v_val:]] = OpLoad %[[#v4float]] %[[#v_ptr]]
   %load_v = load <4 x float>, ptr addrspace(12) @v, align 16
 
   %extract_v = extractelement <4 x float> %load_v, i64 0

@@ -82,10 +82,10 @@ define i256 @udiv256(i256 %a, i256 %b) nounwind {
 ; CHECK-NEXT:    stp x0, x1, [sp, #96]
 ; CHECK-NEXT:    adcs x9, x14, xzr
 ; CHECK-NEXT:    mvn w19, w11
-; CHECK-NEXT:    stp q0, q0, [sp, #64]
+; CHECK-NEXT:    str x2, [sp, #112]
 ; CHECK-NEXT:    adcs x10, x13, xzr
 ; CHECK-NEXT:    eor x18, x18, #0x3f
-; CHECK-NEXT:    str x2, [sp, #112]
+; CHECK-NEXT:    stp q0, q0, [sp, #64]
 ; CHECK-NEXT:    adcs x12, x12, xzr
 ; CHECK-NEXT:    ldp x15, x17, [x16, #8]
 ; CHECK-NEXT:    ldr x14, [x16, #24]
@@ -296,10 +296,10 @@ define i256 @sdiv256(i256 %a, i256 %b) nounwind {
 ; CHECK-NEXT:    stp x13, x14, [sp, #96]
 ; CHECK-NEXT:    and x19, x3, #0x3f
 ; CHECK-NEXT:    adcs x18, x18, xzr
-; CHECK-NEXT:    stp q0, q0, [sp, #64]
+; CHECK-NEXT:    stp x15, x16, [sp, #112]
 ; CHECK-NEXT:    mvn w20, w3
 ; CHECK-NEXT:    eor x19, x19, #0x3f
-; CHECK-NEXT:    stp x15, x16, [sp, #112]
+; CHECK-NEXT:    stp q0, q0, [sp, #64]
 ; CHECK-NEXT:    adcs x0, x0, xzr
 ; CHECK-NEXT:    ldp x5, x7, [x4, #8]
 ; CHECK-NEXT:    ldr x6, [x4, #24]
@@ -492,16 +492,16 @@ define i256 @urem256(i256 %a, i256 %b) nounwind {
 ; CHECK-NEXT:    stp x0, x1, [sp, #112]
 ; CHECK-NEXT:    sub x13, x12, x8
 ; CHECK-NEXT:    add x12, sp, #80
-; CHECK-NEXT:    adds x8, x8, #1
+; CHECK-NEXT:    stp x2, x3, [sp, #128]
 ; CHECK-NEXT:    ubfx x14, x13, #6, #2
 ; CHECK-NEXT:    add x12, x12, #32
 ; CHECK-NEXT:    mvn w20, w13
+; CHECK-NEXT:    adds x8, x8, #1
 ; CHECK-NEXT:    and x18, x13, #0x3f
-; CHECK-NEXT:    adcs x9, x9, xzr
 ; CHECK-NEXT:    sub x12, x12, x14, lsl #3
 ; CHECK-NEXT:    stp q0, q0, [sp, #80]
+; CHECK-NEXT:    adcs x9, x9, xzr
 ; CHECK-NEXT:    eor x18, x18, #0x3f
-; CHECK-NEXT:    stp x2, x3, [sp, #128]
 ; CHECK-NEXT:    adcs x10, x10, xzr
 ; CHECK-NEXT:    ldp x14, x16, [x12, #8]
 ; CHECK-NEXT:    ldr x15, [x12, #24]
@@ -739,15 +739,15 @@ define i256 @srem256(i256 %a, i256 %b) nounwind {
 ; CHECK-NEXT:    add x10, x10, #32
 ; CHECK-NEXT:    stp x22, x23, [sp, #112]
 ; CHECK-NEXT:    ubfx x2, x9, #6, #2
+; CHECK-NEXT:    stp x11, x12, [sp, #128]
 ; CHECK-NEXT:    adds x17, x17, #1
 ; CHECK-NEXT:    and x6, x9, #0x3f
 ; CHECK-NEXT:    adcs x18, x18, xzr
 ; CHECK-NEXT:    mvn w7, w9
-; CHECK-NEXT:    eor x6, x6, #0x3f
 ; CHECK-NEXT:    sub x10, x10, x2, lsl #3
 ; CHECK-NEXT:    stp q0, q0, [sp, #80]
+; CHECK-NEXT:    eor x6, x6, #0x3f
 ; CHECK-NEXT:    adcs x0, x0, xzr
-; CHECK-NEXT:    stp x11, x12, [sp, #128]
 ; CHECK-NEXT:    ldp x3, x5, [x10, #8]
 ; CHECK-NEXT:    ldr x4, [x10, #24]
 ; CHECK-NEXT:    ldr x10, [x10]
@@ -979,10 +979,10 @@ define i256 @sdiv256_const(i256 %a) nounwind {
 ; CHECK-NEXT:    sub x17, x17, x0, lsl #3
 ; CHECK-NEXT:    stp x12, x13, [sp, #96]
 ; CHECK-NEXT:    adcs x10, x10, xzr
-; CHECK-NEXT:    stp q0, q0, [sp, #64]
+; CHECK-NEXT:    str x14, [sp, #112]
 ; CHECK-NEXT:    mvn w5, w18
 ; CHECK-NEXT:    eor x4, x4, #0x3f
-; CHECK-NEXT:    str x14, [sp, #112]
+; CHECK-NEXT:    stp q0, q0, [sp, #64]
 ; CHECK-NEXT:    adcs x11, x11, xzr
 ; CHECK-NEXT:    ldp x0, x2, [x17, #8]
 ; CHECK-NEXT:    ldr x3, [x17]
