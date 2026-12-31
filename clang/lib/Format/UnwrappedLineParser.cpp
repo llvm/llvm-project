@@ -3456,7 +3456,7 @@ void UnwrappedLineParser::parseTryCatch() {
     auto *Colon = FormatTok;
     // We are in a function try block, what comes is an initializer list.
     nextToken();
-    if (FormatTok->is(tok::identifier)) {
+    if (FormatTok->isOneOf(tok::identifier, tok::coloncolon)) {
       HasCtorInitializer = true;
       Colon->setFinalizedType(TT_CtorInitializerColon);
     }
@@ -3466,14 +3466,21 @@ void UnwrappedLineParser::parseTryCatch() {
     while (FormatTok->is(tok::comma))
       nextToken();
 
-    while (FormatTok->is(tok::identifier)) {
+    while (FormatTok->isOneOf(tok::identifier, tok::coloncolon)) {
       nextToken();
+      if (FormatTok->is(tok::less)) {
+        nextToken();
+        parseBracedList(/*IsAngleBracket=*/true);
+      }
       if (FormatTok->is(tok::l_paren)) {
         parseParens();
       } else if (FormatTok->is(tok::l_brace)) {
         nextToken();
         parseBracedList();
       }
+
+      if (FormatTok->is(tok::ellipsis))
+        nextToken();
 
       // In case identifiers were removed by clang-tidy, what might follow is
       // multiple commas in sequence - after the first identifier.

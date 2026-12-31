@@ -4672,8 +4672,9 @@ unsigned TokenAnnotator::splitPenalty(const AnnotatedLine &Line,
   if (Left.is(tok::l_paren) && InFunctionDecl && Style.AlignAfterOpenBracket)
     return 100;
   if (Left.is(tok::l_paren) && Left.Previous &&
-      (Left.Previous->isOneOf(tok::kw_for, tok::kw__Generic) ||
-       Left.Previous->isIf())) {
+      ((Left.Previous->is(tok::kw_for) && !Style.BreakAfterOpenBracketLoop) ||
+       Left.Previous->is(tok::kw__Generic) ||
+       (Left.Previous->isIf() && !Style.BreakAfterOpenBracketIf))) {
     return 1000;
   }
   if (Left.is(tok::equal) && InFunctionDecl)
