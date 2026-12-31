@@ -98,6 +98,10 @@ public:
   }
 
 private:
+  using BranchSite = std::pair<ConcatInputSection *, Relocation *>;
+  using DeferredBranch =
+      std::tuple<ConcatInputSection *, Relocation *, Defined *>;
+
   std::vector<ConcatInputSection *> thunks;
   /// \return true if the target in \p r is in range from the location in \p
   /// isec. If the target isec is not finalized, \return false.
@@ -123,6 +127,17 @@ private:
   bool isTargetStubsAndInRange(const ConcatInputSection &isec,
                                const Relocation &r,
                                std::optional<uint64_t> estimatedStubsEnd) const;
+  /// Scan branch relocations in inputs[begin..end), redirecting finalized
+  /// targets with an existing in-range thunk and recording branches that need a
+  /// thunk or deferral.
+  void scanBatch(size_t begin, size_t end,
+                 llvm::SmallVectorImpl<BranchSite> &needsThunk,
+                 llvm::SmallVectorImpl<DeferredBranch> &deferred);
+  /// Resolve deferred branches once all inputs are finalized, returning the
+  /// number of branches redirected to thunks.
+  size_t
+  resolveDeferredBranches(ArrayRef<DeferredBranch> deferred,
+                          std::optional<uint64_t> estimatedStubsEnd) const;
   /// The number of relocations updated to point to thunks.
   size_t thunkCallCount = 0;
 };
