@@ -1513,11 +1513,11 @@ bool CFGBuilder::alwaysAdd(const Stmt *stmt) {
 
 CFGBlock *CFGBuilder::addVLASizeExprs(const Type *type) {
   CFGBlock *LastBlock = nullptr;
-  while(type) {
+  while (type) {
     if (const auto *VarArrayTy = dyn_cast<VariableArrayType>(type)) {
       type = VarArrayTy->getElementType().getTypePtr();
       if (VarArrayTy->getSizeExpr()) {
-        if (CFGBlock *SizeBlock = addStmt(VarArrayTy->getSizeExpr())){
+        if (CFGBlock *SizeBlock = addStmt(VarArrayTy->getSizeExpr())) {
           LastBlock = SizeBlock;
         }
       }
