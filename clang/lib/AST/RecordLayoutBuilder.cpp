@@ -22,6 +22,14 @@
 
 using namespace clang;
 
+/// Records at or above this size are diagnosed with err_struct_too_large: their
+/// size in bits must fit in a signed 64-bit integer (toCharUnitsFromBits) and
+/// in the target's size_t.
+static CharUnits getMaxRecordSize(const ASTContext &Context) {
+  unsigned SizeTypeBits = Context.getTypeSize(Context.getSizeType());
+  return CharUnits::fromQuantity(1LL << std::min(SizeTypeBits, 60u));
+}
+
 namespace {
 
 /// BaseSubobjectInfo - Represents a single base subobject in a complete class.
@@ -571,6 +579,9 @@ protected:
   /// Size - The current size of the record layout.
   uint64_t Size;
 
+  /// The size at which the record is too large; see getMaxRecordSize().
+  CharUnits MaxSize;
+
   /// Alignment - The current alignment of the record layout.
   CharUnits Alignment;
 
@@ -584,6 +595,11 @@ protected:
   CharUnits UnadjustedAlignment;
 
   SmallVector<uint64_t, 16> FieldOffsets;
+
+  /// Whether a size reached MaxSize. Such sizes are pinned at MaxSize / 2 so
+  /// that the layout stays representable.
+  LLVM_PREFERRED_TYPE(bool)
+  unsigned IsOversized : 1;
 
   /// Whether the external AST source has provided a layout for this
   /// record.
@@ -684,11 +700,12 @@ protected:
   ItaniumRecordLayoutBuilder(const ASTContext &Context,
                              EmptySubobjectMap *EmptySubobjects)
       : Context(Context), EmptySubobjects(EmptySubobjects), Size(0),
-        Alignment(CharUnits::One()), PreferredAlignment(CharUnits::One()),
+        MaxSize(getMaxRecordSize(Context)), Alignment(CharUnits::One()),
+        PreferredAlignment(CharUnits::One()),
         UnpackedAlignment(CharUnits::One()),
-        UnadjustedAlignment(CharUnits::One()), UseExternalLayout(false),
-        InferAlignment(false), Packed(false), IsUnion(false),
-        IsMac68kAlign(false),
+        UnadjustedAlignment(CharUnits::One()), IsOversized(false),
+        UseExternalLayout(false), InferAlignment(false), Packed(false),
+        IsUnion(false), IsMac68kAlign(false),
         IsNaturalAlign(!Context.getTargetInfo().getTriple().isOSAIX()),
         IsMsStruct(false), UnfilledBitsInLastUnit(0),
         LastBitfieldStorageUnitSize(0), MaxFieldAlignment(CharUnits::Zero()),
@@ -796,14 +813,28 @@ protected:
 
   DiagnosticBuilder Diag(SourceLocation Loc, unsigned DiagID);
 
+  /// Pin a size that reached MaxSize and flag the record as too large.
+  CharUnits clampSize(CharUnits NewSize) {
+    if (NewSize < MaxSize)
+      return NewSize;
+    IsOversized = true;
+    return MaxSize / 2;
+  }
+  uint64_t clampSizeInBits(uint64_t NewSizeInBits) {
+    if (NewSizeInBits < Context.toBits(MaxSize))
+      return NewSizeInBits;
+    IsOversized = true;
+    return Context.toBits(MaxSize / 2);
+  }
+
   CharUnits getSize() const {
     assert(Size % Context.getCharWidth() == 0);
     return Context.toCharUnitsFromBits(Size);
   }
   uint64_t getSizeInBits() const { return Size; }
 
-  void setSize(CharUnits NewSize) { Size = Context.toBits(NewSize); }
-  void setSize(uint64_t NewSize) { Size = NewSize; }
+  void setSize(CharUnits NewSize) { Size = Context.toBits(clampSize(NewSize)); }
+  void setSize(uint64_t NewSize) { Size = clampSizeInBits(NewSize); }
 
   CharUnits getAlignment() const { return Alignment; }
 
@@ -813,8 +844,10 @@ protected:
   }
   uint64_t getDataSizeInBits() const { return DataSize; }
 
-  void setDataSize(CharUnits NewSize) { DataSize = Context.toBits(NewSize); }
-  void setDataSize(uint64_t NewSize) { DataSize = NewSize; }
+  void setDataSize(CharUnits NewSize) {
+    DataSize = Context.toBits(clampSize(NewSize));
+  }
+  void setDataSize(uint64_t NewSize) { DataSize = clampSizeInBits(NewSize); }
 
   ItaniumRecordLayoutBuilder(const ItaniumRecordLayoutBuilder &) = delete;
   void operator=(const ItaniumRecordLayoutBuilder &) = delete;
@@ -1511,10 +1544,11 @@ void ItaniumRecordLayoutBuilder::LayoutWideBitField(uint64_t FieldSize,
     FieldOffset = llvm::alignTo(getDataSizeInBits(), Context.toBits(TypeAlign));
 
     uint64_t NewSizeInBits = FieldOffset + FieldSize;
+    uint64_t RoundedSizeInBits =
+        llvm::alignTo(NewSizeInBits, Context.getTargetInfo().getCharAlign());
 
-    setDataSize(
-        llvm::alignTo(NewSizeInBits, Context.getTargetInfo().getCharAlign()));
-    UnfilledBitsInLastUnit = getDataSizeInBits() - NewSizeInBits;
+    setDataSize(RoundedSizeInBits);
+    UnfilledBitsInLastUnit = RoundedSizeInBits - NewSizeInBits;
   }
 
   // Place this field at the current location.
@@ -1834,8 +1868,9 @@ void ItaniumRecordLayoutBuilder::LayoutBitField(const FieldDecl *D) {
   } else {
     uint64_t NewSizeInBits = FieldOffset + FieldSize;
     uint64_t CharAlignment = Context.getTargetInfo().getCharAlign();
-    setDataSize(llvm::alignTo(NewSizeInBits, CharAlignment));
-    UnfilledBitsInLastUnit = getDataSizeInBits() - NewSizeInBits;
+    uint64_t RoundedSizeInBits = llvm::alignTo(NewSizeInBits, CharAlignment);
+    setDataSize(RoundedSizeInBits);
+    UnfilledBitsInLastUnit = RoundedSizeInBits - NewSizeInBits;
 
     // The only time we can get here for an ms_struct is if this is a
     // zero-width bitfield, which doesn't count as anything for the
@@ -2098,19 +2133,18 @@ void ItaniumRecordLayoutBuilder::LayoutField(const FieldDecl *D,
     EffectiveFieldSize = FieldSize = FieldSize + ExtraSizeForAsan;
   }
 
-  // Reserve space for this field.
+  // Reserve space for this field. Combine the sizes in characters, since a
+  // field's size in bits need not fit in 64 bits.
   if (!IsOverlappingEmptyField) {
-    uint64_t EffectiveFieldSizeInBits = Context.toBits(EffectiveFieldSize);
     if (IsUnion)
-      setDataSize(std::max(getDataSizeInBits(), EffectiveFieldSizeInBits));
+      setDataSize(std::max(getDataSize(), EffectiveFieldSize));
     else
       setDataSize(FieldOffset + EffectiveFieldSize);
 
     PaddedFieldSize = std::max(PaddedFieldSize, FieldOffset + FieldSize);
     setSize(std::max(getSizeInBits(), getDataSizeInBits()));
   } else {
-    setSize(std::max(getSizeInBits(),
-                     (uint64_t)Context.toBits(FieldOffset + FieldSize)));
+    setSize(std::max(getSize(), FieldOffset + FieldSize));
   }
 
   // Remember max struct/class ABI-specified alignment.
@@ -2154,7 +2188,7 @@ void ItaniumRecordLayoutBuilder::FinishLayout(const NamedDecl *D) {
 
   // If we have any remaining field tail padding, include that in the overall
   // size.
-  setSize(std::max(getSizeInBits(), (uint64_t)Context.toBits(PaddedFieldSize)));
+  setSize(std::max(getSize(), PaddedFieldSize));
 
   // Finally, round the size of the record up to the alignment of the
   // record itself.
@@ -2564,7 +2598,8 @@ struct MicrosoftRecordLayoutBuilder {
   MicrosoftRecordLayoutBuilder(const ASTContext &Context,
                                EmptySubobjectMap *EmptySubobjects)
       : Context(Context), EmptySubobjects(EmptySubobjects),
-        RemainingBitsInField(0) {}
+        MaxSize(getMaxRecordSize(Context)), RemainingBitsInField(0),
+        IsOversized(false) {}
 
 private:
   MicrosoftRecordLayoutBuilder(const MicrosoftRecordLayoutBuilder &) = delete;
@@ -2617,6 +2652,13 @@ public:
   void placeFieldAtBitOffset(uint64_t FieldOffset) {
     FieldOffsets.push_back(FieldOffset);
   }
+  /// Pin a size that reached MaxSize and flag the record as too large.
+  CharUnits clampSize(CharUnits NewSize) {
+    if (NewSize < MaxSize)
+      return NewSize;
+    IsOversized = true;
+    return MaxSize / 2;
+  }
   /// Compute the set of virtual bases for which vtordisps are required.
   void computeVtorDispSet(
       llvm::SmallPtrSetImpl<const CXXRecordDecl *> &HasVtorDispSet,
@@ -2626,6 +2668,8 @@ public:
 
   /// The size of the record being laid out.
   CharUnits Size;
+  /// The size at which the record is too large; see getMaxRecordSize().
+  CharUnits MaxSize;
   /// The non-virtual size of the record layout.
   CharUnits NonVirtualSize;
   /// The data size of the record layout.
@@ -2683,6 +2727,9 @@ public:
 
   /// True if the external AST source provided a layout for this record.
   bool UseExternalLayout : 1;
+  /// True if a size reached MaxSize. Such sizes are pinned at MaxSize / 2 so
+  /// that the layout stays representable.
+  bool IsOversized : 1;
 
   /// The layout provided by the external AST source. Only active if
   /// UseExternalLayout is true.
@@ -2807,7 +2854,7 @@ void MicrosoftRecordLayoutBuilder::layout(const RecordDecl *RD) {
   MinEmptyStructSize = CharUnits::fromQuantity(4);
   initializeLayout(RD);
   layoutFields(RD);
-  DataSize = Size = Size.alignTo(Alignment);
+  DataSize = Size = clampSize(Size.alignTo(Alignment));
   RequiredAlignment = std::max(
       RequiredAlignment, Context.toCharUnitsFromBits(RD->getMaxAlignment()));
   finalizeLayout(RD);
@@ -2828,7 +2875,7 @@ void MicrosoftRecordLayoutBuilder::cxxLayout(const CXXRecordDecl *RD) {
   if (!MaxFieldAlignment.isZero())
     RoundingAlignment = std::min(RoundingAlignment, MaxFieldAlignment);
   if (!UseExternalLayout)
-    Size = Size.alignTo(RoundingAlignment);
+    Size = clampSize(Size.alignTo(RoundingAlignment));
   NonVirtualSize = Size;
   RequiredAlignment = std::max(
       RequiredAlignment, Context.toCharUnitsFromBits(RD->getMaxAlignment()));
@@ -3033,7 +3080,7 @@ void MicrosoftRecordLayoutBuilder::layoutNonVirtualBase(
     }
   }
   Bases.insert(std::make_pair(BaseDecl, BaseOffset));
-  Size += BaseLayout.getNonVirtualSize();
+  Size = clampSize(Size + BaseLayout.getNonVirtualSize());
   DataSize = Size;
   PreviousBaseLayout = &BaseLayout;
 }
@@ -3096,9 +3143,9 @@ void MicrosoftRecordLayoutBuilder::layoutField(const FieldDecl *FD) {
   placeFieldAtOffset(FieldOffset);
 
   if (!IsOverlappingEmptyField)
-    DataSize = std::max(DataSize, FieldOffset + Info.Size);
+    DataSize = clampSize(std::max(DataSize, FieldOffset + Info.Size));
 
-  Size = std::max(Size, FieldOffset + Info.Size);
+  Size = clampSize(std::max(Size, FieldOffset + Info.Size));
 }
 
 void MicrosoftRecordLayoutBuilder::layoutBitField(const FieldDecl *FD) {
@@ -3141,7 +3188,7 @@ void MicrosoftRecordLayoutBuilder::layoutBitField(const FieldDecl *FD) {
     uint64_t UnpaddedFieldOffsetInBits =
         Context.toBits(DataSize) - RemainingBitsInField;
     placeFieldAtOffset(FieldOffset);
-    Size = FieldOffset + Info.Size;
+    Size = clampSize(FieldOffset + Info.Size);
     Alignment = std::max(Alignment, Info.NonRequiredAlignment);
     RemainingBitsInField = Context.toBits(Info.Size) - Width;
     ::CheckFieldPadding(Context, IsUnion, Context.toBits(FieldOffset),
@@ -3173,7 +3220,7 @@ MicrosoftRecordLayoutBuilder::layoutZeroWidthBitField(const FieldDecl *FD) {
         Context.toBits(DataSize) - RemainingBitsInField;
     placeFieldAtOffset(FieldOffset);
     RemainingBitsInField = 0;
-    Size = FieldOffset;
+    Size = clampSize(FieldOffset);
     Alignment = std::max(Alignment, Info.NonRequiredAlignment);
     ::CheckFieldPadding(Context, IsUnion, Context.toBits(FieldOffset),
                         UnpaddedFieldOffsetInBits, FD);
@@ -3203,7 +3250,7 @@ void MicrosoftRecordLayoutBuilder::injectVBPtr(const CXXRecordDecl *RD) {
   // alignment.
   CharUnits Offset = (FieldStart - InjectionSite)
                          .alignTo(std::max(RequiredAlignment, Alignment));
-  Size += Offset;
+  Size = clampSize(Size + Offset);
   for (uint64_t &FieldOffset : FieldOffsets)
     FieldOffset += Context.toBits(Offset);
   for (BaseOffsetsMapTy::value_type &Base : Bases)
@@ -3231,7 +3278,7 @@ void MicrosoftRecordLayoutBuilder::injectVFPtr(const CXXRecordDecl *RD) {
     return;
   }
 
-  Size += Offset;
+  Size = clampSize(Size + Offset);
 
   // If we're using an external layout, the fields offsets have already
   // accounted for this adjustment.
@@ -3277,7 +3324,7 @@ void MicrosoftRecordLayoutBuilder::layoutVirtualBases(const CXXRecordDecl *RD) {
     if ((PreviousBaseLayout && PreviousBaseLayout->endsWithZeroSizedObject() &&
          BaseLayout.leadsWithZeroSizedBase() && !recordUsesEBO(RD)) ||
         HasVtordisp) {
-      Size = Size.alignTo(VtorDispAlignment) + VtorDispSize;
+      Size = clampSize(Size.alignTo(VtorDispAlignment) + VtorDispSize);
       Alignment = std::max(VtorDispAlignment, Alignment);
     }
     // Insert the virtual base.
@@ -3295,7 +3342,7 @@ void MicrosoftRecordLayoutBuilder::layoutVirtualBases(const CXXRecordDecl *RD) {
 
     VBases.insert(std::make_pair(BaseDecl,
         ASTRecordLayout::VBaseInfo(BaseOffset, HasVtordisp)));
-    Size = BaseOffset + BaseLayout.getNonVirtualSize();
+    Size = clampSize(BaseOffset + BaseLayout.getNonVirtualSize());
     PreviousBaseLayout = &BaseLayout;
   }
 }
@@ -3322,7 +3369,7 @@ void MicrosoftRecordLayoutBuilder::finalizeLayout(const RecordDecl *RD) {
     if (!MaxFieldAlignment.isZero())
       RoundingAlignment = std::min(RoundingAlignment, MaxFieldAlignment);
     RoundingAlignment = std::max(RoundingAlignment, RequiredAlignment);
-    Size = Size.alignTo(RoundingAlignment);
+    Size = clampSize(Size.alignTo(RoundingAlignment));
   }
   if (Size.isZero()) {
     if (!recordUsesEBO(RD) || !cast<CXXRecordDecl>(RD)->isEmpty()) {
@@ -3478,12 +3525,14 @@ ASTContext::getASTRecordLayout(const RecordDecl *D) const {
   if (Entry) return *Entry;
 
   const ASTRecordLayout *NewEntry = nullptr;
+  bool IsOversized = false;
 
   if (getTargetInfo().hasMicrosoftRecordLayout()) {
     if (const auto *RD = dyn_cast<CXXRecordDecl>(D)) {
       EmptySubobjectMap EmptySubobjects(*this, RD);
       MicrosoftRecordLayoutBuilder Builder(*this, &EmptySubobjects);
       Builder.cxxLayout(RD);
+      IsOversized = Builder.IsOversized;
       NewEntry = new (*this) ASTRecordLayout(
           *this, Builder.Size, Builder.Alignment, Builder.Alignment,
           Builder.Alignment, Builder.RequiredAlignment,
@@ -3498,6 +3547,7 @@ ASTContext::getASTRecordLayout(const RecordDecl *D) const {
     } else {
       MicrosoftRecordLayoutBuilder Builder(*this, /*EmptySubobjects=*/nullptr);
       Builder.layout(D);
+      IsOversized = Builder.IsOversized;
       NewEntry = new (*this) ASTRecordLayout(
           *this, Builder.Size, Builder.Alignment, Builder.Alignment,
           Builder.Alignment, Builder.RequiredAlignment,
@@ -3509,6 +3559,7 @@ ASTContext::getASTRecordLayout(const RecordDecl *D) const {
       EmptySubobjectMap EmptySubobjects(*this, RD);
       ItaniumRecordLayoutBuilder Builder(*this, &EmptySubobjects);
       Builder.Layout(RD);
+      IsOversized = Builder.IsOversized;
 
       // In certain situations, we are allowed to lay out objects in the
       // tail-padding of base classes.  This is ABI-dependent.
@@ -3536,6 +3587,7 @@ ASTContext::getASTRecordLayout(const RecordDecl *D) const {
     } else {
       ItaniumRecordLayoutBuilder Builder(*this, /*EmptySubobjects=*/nullptr);
       Builder.Layout(D);
+      IsOversized = Builder.IsOversized;
 
       NewEntry = new (*this) ASTRecordLayout(
           *this, Builder.getSize(), Builder.Alignment,
@@ -3548,14 +3600,12 @@ ASTContext::getASTRecordLayout(const RecordDecl *D) const {
 
   ASTRecordLayouts[D] = NewEntry;
 
-  // Cap at the target's size_t width (up to 60 bits) so oversized layouts on
-  // narrow targets are diagnosed instead of overflowing size_t in codegen.
-  uint64_t MaxStructSizeInBytes =
-      1ULL << std::min<unsigned>(getTypeSize(getSizeType()), 60);
-  CharUnits StructSize = NewEntry->getSize();
-  if (static_cast<uint64_t>(StructSize.getQuantity()) >= MaxStructSizeInBytes) {
+  // The builders pin an oversized record below the limit and flag it; the size
+  // check covers externally provided layouts.
+  CharUnits MaxSize = getMaxRecordSize(*this);
+  if (IsOversized || NewEntry->getSize() >= MaxSize) {
     getDiagnostics().Report(D->getLocation(), diag::err_struct_too_large)
-        << D->getName() << MaxStructSizeInBytes;
+        << D->getName() << static_cast<uint64_t>(MaxSize.getQuantity());
   }
 
   if (getLangOpts().DumpRecordLayouts) {
