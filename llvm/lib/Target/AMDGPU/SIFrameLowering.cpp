@@ -2045,12 +2045,22 @@ void SIFrameLowering::determineCalleeSaves(MachineFunction &MF,
     MF.begin()->sortUniqueLiveIns();
   }
 
-  // Remove any VGPRs used in the return value because these do not need to be saved.
-  // This prevents CSR restore from clobbering return VGPRs.
+  // Return VGPRs should not be callee saved, however the outgoing arguments of
+  // a chain call may be in VGPRs preserved by amdgpu_cs_chain_preserve.
+  // Skipping those prevents CSR restore from clobbering the outgoing VGPRs.
   if (ReturnMI) {
-    for (auto &Op : ReturnMI->operands()) {
-      if (Op.isReg())
-        SavedVGPRs.reset(Op.getReg());
+    const MachineRegisterInfo &MRI = MF.getRegInfo();
+    bool IsChainCall = TII->isChainCallOpcode(ReturnMI->getOpcode());
+    for (const MachineOperand &Op : ReturnMI->operands()) {
+      if (!Op.isReg() || !TRI->isVectorRegister(MRI, Op.getReg()))
+        continue;
+      // SavedVGPRs/CSR are in vgpr32 granularity. Use the containing VGPR32
+      // of a lo16/hi16 operand.
+      for (MCRegister Reg : TRI->superregs_inclusive(Op.getReg().asMCReg())) {
+        assert((IsChainCall || !SavedVGPRs.test(Reg)) &&
+               "return register must not be callee saved");
+        SavedVGPRs.reset(Reg);
+      }
     }
   }
 
