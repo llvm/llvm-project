@@ -1,8 +1,7 @@
 // RUN: %clang --target=amdgpu-amd-amdhsa --print-supported-subarches | FileCheck %s
 
 // RUN: %clang --target=amdgpu9-amd-amdhsa --print-supported-subarches \
-// RUN:   | FileCheck --check-prefix=MAJOR --implicit-check-not=amdgpu9.0a \
-// RUN:       --implicit-check-not=amdgpu9.4 --implicit-check-not=amdgpu6 %s
+// RUN:   | FileCheck --check-prefix=MAJOR %s
 
 // RUN: %clang --target=amdgpu11.00-amd-amdhsa --print-supported-subarches \
 // RUN:   | FileCheck --check-prefix=MINOR --implicit-check-not=amdgpu11.01 %s
@@ -36,9 +35,15 @@
 // CHECK: {{^}}amdgpu12.60{{ +}}wavefrontsize32{{ +}}amdgpu12.5{{ +}}gfx1260{{$}}
 
 // Only the subarch in the triple and the ones it covers.
+// MAJOR-NOT: {{.}}
 // MAJOR: {{^}}amdgpu9     wavefrontsize64  amdgpu9  gfx9-generic{{$}}
 // MAJOR-NEXT: {{^}}amdgpu9.00  wavefrontsize64  amdgpu9  gfx900{{$}}
-// MAJOR: {{^}}amdgpu9.0c  wavefrontsize64  amdgpu9  gfx90c{{$}}
+// MAJOR-NEXT: {{^}}amdgpu9.02  wavefrontsize64  amdgpu9  gfx902{{$}}
+// MAJOR-NEXT: {{^}}amdgpu9.04  wavefrontsize64  amdgpu9  gfx904{{$}}
+// MAJOR-NEXT: {{^}}amdgpu9.06  wavefrontsize64  amdgpu9  gfx906{{$}}
+// MAJOR-NEXT: {{^}}amdgpu9.09  wavefrontsize64  amdgpu9  gfx909{{$}}
+// MAJOR-NEXT: {{^}}amdgpu9.0c  wavefrontsize64  amdgpu9  gfx90c{{$}}
+// MAJOR-NOT: {{.}}
 
 // MINOR: {{^}}amdgpu11.00  wavefrontsize32,wavefrontsize64  amdgpu11  gfx1100{{$}}
 

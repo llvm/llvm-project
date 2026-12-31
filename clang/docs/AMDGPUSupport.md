@@ -65,6 +65,9 @@ Each line has four fields separated by one or more spaces:
    `-mcpu` is not needed with it. This field is for legacy systems that
    still map between processor names and subarchitectures.
 
+   The `-` is a placeholder for a generic processor that is not
+   implemented yet. Build for the covered subarchitectures instead.
+
 If the triple names a subarchitecture, only it and the
 subarchitectures it covers are listed:
 
