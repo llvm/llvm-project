@@ -2261,8 +2261,7 @@ SDValue M68kTargetLowering::LowerSELECT(SDValue Op, SelectionDAG &DAG) const {
 
   // If condition flag is set by a M68kISD::CMP, then use it as the condition
   // setting operand in place of the M68kISD::SETCC.
-  unsigned CondOpcode = Cond.getOpcode();
-  if (CondOpcode == M68kISD::SETCC) {
+  if (Cond.getOpcode() == M68kISD::SETCC) {
     CC = Cond.getOperand(0);
 
     SDValue Cmp = Cond.getOperand(1);
@@ -2388,8 +2387,7 @@ SDValue M68kTargetLowering::LowerBRCOND(SDValue Op, SelectionDAG &DAG) const {
 
   // If condition flag is set by a M68kISD::CMP, then use it as the condition
   // setting operand in place of the M68kISD::SETCC.
-  unsigned CondOpcode = Cond.getOpcode();
-  if (CondOpcode == M68kISD::SETCC) {
+  if (Cond.getOpcode() == M68kISD::SETCC) {
     CC = Cond.getOperand(0);
 
     SDValue Cmp = Cond.getOperand(1);
@@ -2412,7 +2410,6 @@ SDValue M68kTargetLowering::LowerBRCOND(SDValue Op, SelectionDAG &DAG) const {
       }
     }
   }
-  CondOpcode = Cond.getOpcode();
   if (isOverflowArithmetic(Cond, *this)) {
     SDValue Result;
     M68k::CondCode CCode;
