@@ -506,9 +506,9 @@ struct MergedNodesT {
   std::vector<NodeT *> getNodes() const {
     std::vector<NodeT *> Result;
     Result.reserve(A.size() + B.size() + C.size());
-    append_range(Result, A);
-    append_range(Result, B);
-    append_range(Result, C);
+    Result.insert(Result.end(), A.begin(), A.end());
+    Result.insert(Result.end(), B.begin(), B.end());
+    Result.insert(Result.end(), C.begin(), C.end());
     return Result;
   }
 
@@ -544,8 +544,8 @@ MergedNodesT mergeNodes(const std::vector<NodeT *> &X,
                         const std::vector<NodeT *> &Y, size_t MergeOffset,
                         MergeTypeT MergeType) {
   // Split the first chain, X, into X1 and X2.
-  ArrayRef<NodeT *> X1(&*X.begin(), MergeOffset);
-  ArrayRef<NodeT *> X2(&*X.begin() + MergeOffset, &*X.end());
+  ArrayRef<NodeT *> X1 = ArrayRef(X).take_front(MergeOffset);
+  ArrayRef<NodeT *> X2 = ArrayRef(X).drop_front(MergeOffset);
 
   // Construct a new chain from the three existing ones.
   switch (MergeType) {

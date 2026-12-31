@@ -899,6 +899,23 @@ TEST_F(AArch64SelectionDAGTest, ComputeKnownBits_VSHL) {
   EXPECT_EQ(Known.One, APInt(8, 0x80));
 }
 
+// ABS_MIN_POISON returns poison for INT_MIN, but it never creates undef.
+TEST_F(AArch64SelectionDAGTest, canCreateUndefOrPoison_ABS_MIN_POISON) {
+  SDLoc Loc;
+  auto Op = DAG->getCopyFromReg(DAG->getEntryNode(), Loc,
+                                Register::index2VirtReg(0), MVT::i32);
+  auto Abs = DAG->getNode(ISD::ABS_MIN_POISON, Loc, MVT::i32, Op);
+  EXPECT_TRUE(DAG->canCreateUndefOrPoison(Abs));
+  EXPECT_TRUE(DAG->canCreateUndefOrPoison(Abs, UndefPoisonKind::PoisonOnly));
+  EXPECT_FALSE(DAG->canCreateUndefOrPoison(Abs, UndefPoisonKind::UndefOnly));
+
+  // The input can't be INT_MIN if it has more than one sign bit.
+  auto SExt = DAG->getNode(ISD::SIGN_EXTEND_INREG, Loc, MVT::i32, Op,
+                           DAG->getValueType(MVT::i8));
+  auto AbsSExt = DAG->getNode(ISD::ABS_MIN_POISON, Loc, MVT::i32, SExt);
+  EXPECT_FALSE(DAG->canCreateUndefOrPoison(AbsSExt));
+}
+
 // Piggy-backing on the AArch64 tests to verify
 // SelectionDAG::KnownToBeAPowerOfTwo.
 TEST_F(AArch64SelectionDAGTest, KnownToBeAPowerOfTwo_Constants) {
@@ -1887,6 +1904,28 @@ TEST_F(AArch64SelectionDAGTest, ComputeKnownFPClass_UndefAndPoison) {
   EXPECT_EQ(Known.getKnownFPClasses(), fcNone);
   EXPECT_TRUE(Known.getSignBit().has_value());
   EXPECT_FALSE(*Known.getSignBit());
+}
+
+TEST_F(AArch64SelectionDAGTest, CanCreateUndefOrPoison_ORRi) {
+  SDLoc Loc;
+  auto VecVT = MVT::v4i32;
+  auto X = DAG->getConstant(0x04, Loc, VecVT);
+  auto Imm = DAG->getConstant(0x01, Loc, MVT::i32);
+  auto Shift = DAG->getConstant(0x08, Loc, MVT::i32);
+  auto Op = DAG->getNode(AArch64ISD::ORRi, Loc, VecVT, X, Imm, Shift);
+  EXPECT_FALSE(DAG->canCreateUndefOrPoison(Op));
+  EXPECT_TRUE(DAG->isGuaranteedNotToBeUndefOrPoison(Op));
+}
+
+TEST_F(AArch64SelectionDAGTest, CanCreateUndefOrPoison_BICi) {
+  SDLoc Loc;
+  auto VecVT = MVT::v4i32;
+  auto X = DAG->getConstant(0x04, Loc, VecVT);
+  auto Imm = DAG->getConstant(0x01, Loc, MVT::i32);
+  auto Shift = DAG->getConstant(0x08, Loc, MVT::i32);
+  auto Op = DAG->getNode(AArch64ISD::BICi, Loc, VecVT, X, Imm, Shift);
+  EXPECT_FALSE(DAG->canCreateUndefOrPoison(Op));
+  EXPECT_TRUE(DAG->isGuaranteedNotToBeUndefOrPoison(Op));
 }
 
 } // end namespace llvm

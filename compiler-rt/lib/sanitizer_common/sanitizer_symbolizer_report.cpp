@@ -16,6 +16,7 @@
 #include "sanitizer_flags.h"
 #include "sanitizer_procmaps.h"
 #include "sanitizer_report_decorator.h"
+#include "sanitizer_report_receiver.h"
 #include "sanitizer_stacktrace.h"
 #include "sanitizer_stacktrace_printer.h"
 #include "sanitizer_symbolizer.h"
@@ -302,6 +303,13 @@ void HandleDeadlySignal(void *siginfo, void *context, u32 tid,
   StartReportDeadlySignal();
   ScopedErrorReportLock rl;
   SignalContext sig(siginfo, context);
+  {
+    ReportNotifier notifier(SanitizerToolName, sig.IsStackOverflow()
+                                                   ? "stack-overflow"
+                                                   : sig.Describe());
+    if (sig.is_memory_access && sig.is_true_faulting_addr)
+      notifier.NotifyAddress(sig.addr, 0, kReportAddressFault);
+  }
   ReportDeadlySignal(sig, tid, unwind, unwind_context);
   Report("ABORTING\n");
   Die();

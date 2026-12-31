@@ -9,13 +9,13 @@
 #ifndef LLDB_INTERPRETER_OPTIONVALUEENUMERATION_H
 #define LLDB_INTERPRETER_OPTIONVALUEENUMERATION_H
 
-#include "lldb/Core/UniqueCStringMap.h"
 #include "lldb/Interpreter/OptionValue.h"
-#include "lldb/Utility/ConstString.h"
 #include "lldb/Utility/Status.h"
 #include "lldb/Utility/Stream.h"
 #include "lldb/Utility/StreamString.h"
 #include "lldb/lldb-private-types.h"
+#include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringMap.h"
 
 namespace lldb_private {
 
@@ -27,8 +27,7 @@ public:
     enum_type value;
     const char *description;
   };
-  typedef UniqueCStringMap<EnumeratorInfo> EnumerationMap;
-  typedef EnumerationMap::Entry EnumerationMapEntry;
+  typedef llvm::StringMap<EnumeratorInfo> EnumerationMap;
 
   OptionValueEnumeration(const OptionEnumValues &enumerators, enum_type value);
 
@@ -70,6 +69,10 @@ public:
 protected:
   void SetEnumerations(const OptionEnumValues &enumerators);
   void DumpEnum(Stream &strm, enum_type value);
+
+  /// Returns the enumerator names in sorted order, so that output is
+  /// deterministic.
+  llvm::SmallVector<llvm::StringRef> GetSortedNames() const;
 
   void ClearImpl() override {
     m_current_value = m_default_value;

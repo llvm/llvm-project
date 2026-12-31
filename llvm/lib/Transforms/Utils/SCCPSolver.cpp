@@ -68,7 +68,8 @@ bool SCCPSolver::isOverdefined(const ValueLatticeElement &LV) {
 }
 
 bool SCCPSolver::tryToReplaceWithConstant(Value *V) {
-  Constant *Const = getConstantOrNull(V);
+  bool MayHaveDifferentProvenance = false;
+  Constant *Const = getConstantOrNull(V, &MayHaveDifferentProvenance);
   if (!Const)
     return false;
   // Replacing `musttail` instructions with constant breaks `musttail` invariant
@@ -91,20 +92,21 @@ bool SCCPSolver::tryToReplaceWithConstant(Value *V) {
 
   // For pointer constants derived from PredicateInfo, the constant may have
   // different provenance. Take this into account during constant pointer
-  // propagation.
-  if (V->getType()->isPointerTy()) {
-    const auto &LV = getLatticeValueFor(V);
-    if (LV.mayHaveDifferentProvenance()) {
-      const DataLayout &DL = getDataLayout();
-      bool Changed = V->replaceUsesWithIf(Const, [&](Use &U) {
-        bool CanReplace = canReplacePointersInUseIfEqual(U, Const, DL);
-        if (CanReplace)
-          LLVM_DEBUG(dbgs() << "  Constant pointer: " << *Const << " = " << *V
-                            << '\n');
-        return CanReplace;
-      });
-      return Changed;
-    }
+  // propagation. Conservatively do not replace aggregates containing such a
+  // pointer constant.
+  if (MayHaveDifferentProvenance) {
+    if (!V->getType()->isPointerTy())
+      return false;
+
+    const DataLayout &DL = getDataLayout();
+    bool Changed = V->replaceUsesWithIf(Const, [&](Use &U) {
+      bool CanReplace = canReplacePointersInUseIfEqual(U, Const, DL);
+      if (CanReplace)
+        LLVM_DEBUG(dbgs() << "  Constant pointer: " << *Const << " = " << *V
+                          << '\n');
+      return CanReplace;
+    });
+    return Changed;
   }
 
   LLVM_DEBUG(dbgs() << "  Constant: " << *Const << " = " << *V << '\n');
@@ -244,6 +246,8 @@ static bool replaceSignedInst(SCCPSolver &Solver,
                                    : Instruction::UIToFP,
                                Op0, Inst.getType(), "", Inst.getIterator());
     NewInst->setNonNeg();
+    if (isa<SIToFPInst>(Inst))
+      NewInst->copyFastMathFlags(&Inst);
     break;
   }
   case Instruction::AShr: {
@@ -540,7 +544,7 @@ static void inferAttribute(Function *F, unsigned AttrIndex,
   }
   // Infer nonnull attribute.
   if (Val.isNotConstant() && Val.getNotConstant()->getType()->isPointerTy() &&
-      Val.getNotConstant()->isNullValue() &&
+      isa<ConstantPointerNull>(Val.getNotConstant()) &&
       !F->hasAttributeAtIndex(AttrIndex, Attribute::NonNull)) {
     F->addAttributeAtIndex(AttrIndex,
                            Attribute::get(F->getContext(), Attribute::NonNull));
@@ -1057,7 +1061,8 @@ public:
 
   Constant *getConstant(const ValueLatticeElement &LV, Type *Ty) const;
 
-  Constant *getConstantOrNull(Value *V) const;
+  Constant *getConstantOrNull(Value *V,
+                              bool *MayHaveDifferentProvenance = nullptr) const;
 
   void setLatticeValueForSpecializationArguments(Function *F,
                                        const SmallVectorImpl<ArgInfo> &Args);
@@ -1213,8 +1218,11 @@ Constant *SCCPInstVisitor::getConstant(const ValueLatticeElement &LV,
   return nullptr;
 }
 
-Constant *SCCPInstVisitor::getConstantOrNull(Value *V) const {
+Constant *
+SCCPInstVisitor::getConstantOrNull(Value *V,
+                                   bool *MayHaveDifferentProvenance) const {
   Constant *Const = nullptr;
+  bool MaybeDifferentProvenance = false;
   if (V->getType()->isStructTy()) {
     std::vector<ValueLatticeElement> LVs = getStructLatticeValueFor(V);
     if (any_of(LVs, SCCPSolver::isOverdefined))
@@ -1223,6 +1231,7 @@ Constant *SCCPInstVisitor::getConstantOrNull(Value *V) const {
     auto *ST = cast<StructType>(V->getType());
     for (unsigned I = 0, E = ST->getNumElements(); I != E; ++I) {
       const ValueLatticeElement &LV = LVs[I];
+      MaybeDifferentProvenance |= LV.mayHaveDifferentProvenance();
       ConstVals.push_back(SCCPSolver::isConstant(LV)
                               ? getConstant(LV, ST->getElementType(I))
                               : UndefValue::get(ST->getElementType(I)));
@@ -1232,9 +1241,13 @@ Constant *SCCPInstVisitor::getConstantOrNull(Value *V) const {
     const ValueLatticeElement &LV = getLatticeValueFor(V);
     if (SCCPSolver::isOverdefined(LV))
       return nullptr;
+    MaybeDifferentProvenance = LV.mayHaveDifferentProvenance();
     Const = SCCPSolver::isConstant(LV) ? getConstant(LV, V->getType())
                                        : UndefValue::get(V->getType());
   }
+  if (MayHaveDifferentProvenance)
+    *MayHaveDifferentProvenance = MaybeDifferentProvenance;
+
   assert(Const && "Constant is nullptr here!");
   return Const;
 }
@@ -1545,12 +1558,17 @@ void SCCPInstVisitor::visitCastInst(CastInst &I) {
   if (OpSt.isUnknownOrUndef())
     return;
 
+  bool OpMayHaveDifferentProvenance = OpSt.mayHaveDifferentProvenance();
   if (Constant *OpC = getConstant(OpSt, I.getOperand(0)->getType())) {
     // Fold the constant as we build.
     if (Constant *C =
             ConstantFoldCastOperand(I.getOpcode(), OpC, I.getType(), DL)) {
-      auto &LV = ValueState[&I];
-      mergeInValue(LV, &I, ValueLatticeElement::get(C));
+      // The operand of the cast may differ in provenance from its pointer
+      // constant, and so may the result of the cast.
+      ValueLatticeElement Res = ValueLatticeElement::get(C);
+      if (OpMayHaveDifferentProvenance && I.getType()->isPtrOrPtrVectorTy())
+        Res.setMayHaveDifferentProvenance(true);
+      mergeInValue(ValueState[&I], &I, Res);
       return;
     }
   }
@@ -1747,9 +1765,16 @@ void SCCPInstVisitor::visitFreezeInst(FreezeInst &I) {
   if (V0State.isUnknownOrUndef())
     return;
 
-  if (SCCPSolver::isConstant(V0State) &&
-      isGuaranteedNotToBeUndefOrPoison(getConstant(V0State, I.getType())))
-    return (void)markConstant(IV, &I, getConstant(V0State, I.getType()));
+  if (SCCPSolver::isConstant(V0State)) {
+    Constant *C = getConstant(V0State, I.getType());
+    if (isGuaranteedNotToBeUndefOrPoison(C)) {
+      ValueLatticeElement Res = ValueLatticeElement::get(C);
+      // A frozen pointer derives its provenance from its operand, and the
+      // constant being propagated may differ in provenance from the operand.
+      Res.setMayHaveDifferentProvenance(V0State.mayHaveDifferentProvenance());
+      return (void)mergeInValue(IV, &I, Res);
+    }
+  }
 
   markOverdefined(&I);
 }
@@ -1855,7 +1880,8 @@ void SCCPInstVisitor::visitGetElementPtrInst(GetElementPtrInst &I) {
     return;
 
   // gep inbounds/nuw of non-null is non-null.
-  if (PtrState.isNotConstant() && PtrState.getNotConstant()->isNullValue()) {
+  if (PtrState.isNotConstant() &&
+      isa<ConstantPointerNull>(PtrState.getNotConstant())) {
     if (I.hasNoUnsignedWrap() ||
         (I.isInBounds() &&
          !NullPointerIsDefined(I.getFunction(), I.getAddressSpace())))
@@ -2519,8 +2545,10 @@ Constant *SCCPSolver::getConstant(const ValueLatticeElement &LV,
   return Visitor->getConstant(LV, Ty);
 }
 
-Constant *SCCPSolver::getConstantOrNull(Value *V) const {
-  return Visitor->getConstantOrNull(V);
+Constant *
+SCCPSolver::getConstantOrNull(Value *V,
+                              bool *MayHaveDifferentProvenance) const {
+  return Visitor->getConstantOrNull(V, MayHaveDifferentProvenance);
 }
 
 void SCCPSolver::setLatticeValueForSpecializationArguments(Function *F,

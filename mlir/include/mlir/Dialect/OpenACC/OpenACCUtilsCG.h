@@ -135,6 +135,18 @@ void setChunkSizeAttr(Operation *op, int64_t chunkSize);
 /// Return the chunk size carried by \p op, if any.
 std::optional<int64_t> getChunkSize(Operation *op);
 
+/// Set the `acc.vector_chunk_size` attribute on \p op.
+void setVectorChunkSizeAttr(Operation *op, int64_t chunkSize);
+
+/// Return the vector chunk size carried by \p op, if any.
+std::optional<int64_t> getVectorChunkSize(Operation *op);
+
+/// Set the `acc.vector_unroll` attribute on \p op.
+void setVectorUnrollAttr(Operation *op, int64_t factor);
+
+/// Return the vector unroll factor carried by \p op, if any.
+std::optional<int64_t> getVectorUnroll(Operation *op);
+
 /// Return whether this loop's trip count sized its grid dimension.
 ///
 /// When set, a grid-stride loop runs at most one iteration per lane while
