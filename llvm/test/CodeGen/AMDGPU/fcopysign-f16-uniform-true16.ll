@@ -131,8 +131,9 @@ define void @hi16_to_vgpr32_repro(ptr addrspace(1) inreg %out, half inreg %x, fl
 ; GCN-NEXT:  ; %bb.1: ; %big
 ; GCN-NEXT:    s_mov_b32 s2, s2
 ; GCN-NEXT:    s_mov_b32 s4, -2.0
-; GCN-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GCN-NEXT:    v_fma_mixlo_f16 v0, s2, s2, s4 op_sel_hi:[1,1,0]
+; GCN-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GCN-NEXT:    v_fma_mix_f32 v0, s2, s2, s4 op_sel_hi:[1,1,0]
+; GCN-NEXT:    v_cvt_f16_f32_e32 v0.l, v0
 ; GCN-NEXT:    s_branch .LBB2_3
 ; GCN-NEXT:  .LBB2_2: ; %small
 ; GCN-NEXT:    v_mul_f16_e64 v0.l, s2, s2
@@ -150,8 +151,9 @@ define void @hi16_to_vgpr32_repro(ptr addrspace(1) inreg %out, half inreg %x, fl
 ; FAKE16-NEXT:    s_cbranch_vccz .LBB2_2
 ; FAKE16-NEXT:  ; %bb.1: ; %big
 ; FAKE16-NEXT:    s_mov_b32 s4, -2.0
-; FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; FAKE16-NEXT:    v_fma_mixlo_f16 v0, s2, s2, s4 op_sel_hi:[1,1,0]
+; FAKE16-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; FAKE16-NEXT:    v_fma_mix_f32 v0, s2, s2, s4 op_sel_hi:[1,1,0]
+; FAKE16-NEXT:    v_cvt_f16_f32_e32 v0, v0
 ; FAKE16-NEXT:    s_branch .LBB2_3
 ; FAKE16-NEXT:  .LBB2_2: ; %small
 ; FAKE16-NEXT:    v_mul_f16_e64 v0, s2, s2
