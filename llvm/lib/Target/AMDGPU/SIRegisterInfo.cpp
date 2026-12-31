@@ -4629,6 +4629,47 @@ unsigned SIRegisterInfo::getNumUsedPhysRegs(const MachineRegisterInfo &MRI,
   return 0;
 }
 
+unsigned
+SIRegisterInfo::getNumAllocatedVGPRsRequired(const MachineFunction &MF) const {
+  const MachineFrameInfo &FrameInfo = MF.getFrameInfo();
+  // A tail call isn't considered a call for MachineFrameInfo's purposes.
+  if (!FrameInfo.hasCalls() && !FrameInfo.hasTailCall()) {
+    return getNumUsedPhysRegs(MF.getRegInfo(), AMDGPU::VGPR_32RegClass,
+                              /*IncludeCalls=*/false);
+  }
+
+  unsigned NumVGPRs = 0;
+  for (const MachineBasicBlock &MBB : MF) {
+    for (const MachineInstr &MI : MBB) {
+      if (MI.isCall() || MI.isMetaInstruction())
+        continue;
+      for (const MachineOperand &MO : MI.operands()) {
+        if (!MO.isReg() || !MO.getReg())
+          continue;
+        const TargetRegisterClass *RC = getPhysRegBaseClass(MO.getReg());
+        if (!RC || !isVGPRClass(RC))
+          continue;
+        unsigned Width =
+            static_cast<unsigned>(divideCeil(getRegSizeInBits(*RC), 32));
+        NumVGPRs = std::max(NumVGPRs, getHWRegIndex(MO.getReg()) + Width);
+      }
+    }
+  }
+  assert(NumVGPRs <= ST.getAddressableNumArchVGPRs() &&
+         "uses a VGPR the function cannot address");
+  return NumVGPRs;
+}
+
+bool SIRegisterInfo::mayBeLastAllocatedVGPR(MCRegister Reg,
+                                            unsigned NumVGPRs) const {
+  assert(AMDGPU::VGPR_32RegClass.contains(Reg) && "expected a 32-bit VGPR");
+  unsigned Granule =
+      AMDGPU::getVGPRAllocGranule(ST.getTargetID().getGPUKind(), ST.isWave32());
+  unsigned Idx = getHWRegIndex(Reg);
+  // A Reg above NumVGPRs can still be the last VGPR the wave owns.
+  return (Idx + 1) % Granule == 0 && Idx + 1 >= NumVGPRs;
+}
+
 SmallVector<StringLiteral>
 SIRegisterInfo::getVRegFlagsOfReg(Register Reg,
                                   const MachineFunction &MF) const {
