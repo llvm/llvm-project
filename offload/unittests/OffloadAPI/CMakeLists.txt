@@ -50,6 +50,8 @@ add_offload_unittest("platform"
     platform/olRegisterRPCCallback.cpp
     platform/olIteratePlatforms.cpp)
 
+# olIsValidBinary tests create OffloadBinary images.
+set(LLVM_LINK_COMPONENTS Object)
 add_offload_unittest("program"
     program/olCreateProgram.cpp
     program/olIsValidBinary.cpp
@@ -57,6 +59,7 @@ add_offload_unittest("program"
     program/olDestroyProgram.cpp
     program/olGetProgramInfo.cpp
     program/olGetProgramInfoSize.cpp)
+unset(LLVM_LINK_COMPONENTS)
 
 add_offload_unittest("queue"
     queue/olCreateQueue.cpp
