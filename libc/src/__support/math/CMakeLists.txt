@@ -1,9 +1,9 @@
 add_subdirectory(check)
 
 add_header_library(
-  acos
+  acos_double_eval
   HDRS
-    acos.h
+    acos_double_eval.h
   DEPENDS
     .asin_utils
     libc.src.__support.FPUtil.double_double
@@ -13,9 +13,20 @@ add_header_library(
     libc.src.__support.FPUtil.multiply_add
     libc.src.__support.FPUtil.polyeval
     libc.src.__support.FPUtil.sqrt
+    libc.src.__support.macros.config
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.types
     libc.src.__support.macros.properties.cpu_features
+)
+
+add_header_library(
+  acos
+  HDRS
+    acos.h
+  DEPENDS
+    .acos_double_eval
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
 )
 
 add_header_library(
@@ -175,9 +186,9 @@ add_header_library(
 )
 
 add_header_library(
-  asin
+  asin_double_eval
   HDRS
-    asin.h
+    asin_double_eval.h
   DEPENDS
     .asin_utils
     libc.src.__support.FPUtil.double_double
@@ -188,8 +199,19 @@ add_header_library(
     libc.src.__support.FPUtil.multiply_add
     libc.src.__support.FPUtil.polyeval
     libc.src.__support.FPUtil.sqrt
+    libc.src.__support.macros.config
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.cpu_features
+)
+
+add_header_library(
+  asin
+  HDRS
+    asin.h
+  DEPENDS
+    .asin_double_eval
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
 )
 
 add_header_library(
