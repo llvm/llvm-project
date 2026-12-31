@@ -40009,6 +40009,27 @@ bool SLPVectorizerPass::vectorizeChainsInBlock(
   return Changed;
 }
 
+/// Returns true if \p Seed is on a recurrence of its single-block loop. Pairing
+/// it with a scalar off the recurrence would add the moves into and out of the
+/// vector to every iteration.
+static bool isOnLoopRecurrence(Instruction *Seed) {
+  // Limits compile time in large blocks.
+  constexpr unsigned VisitLimit = 128;
+  BasicBlock *BB = Seed->getParent();
+  SmallPtrSet<Instruction *, 32> Visited;
+  SmallVector<Instruction *> Worklist{Seed};
+  while (!Worklist.empty() && Visited.size() < VisitLimit) {
+    for (Instruction *Op : make_isa_range<Instruction>(
+             Worklist.pop_back_val()->operand_values())) {
+      if (Op == Seed)
+        return true;
+      if (Op->getParent() == BB && Visited.insert(Op).second)
+        Worklist.push_back(Op);
+    }
+  }
+  return false;
+}
+
 bool SLPVectorizerPass::vectorizePoorThroughputSeeds(
     ArrayRef<Instruction *> Candidates, BoUpSLP &R,
     function_ref<bool(ArrayRef<Value *>)> Filter) {
@@ -40025,12 +40046,74 @@ bool SLPVectorizerPass::vectorizePoorThroughputSeeds(
     SeedKeys.try_emplace(I, getSeedGroupKey(I, *TLI));
     Seeds.push_back(I);
   }
+  if (Seeds.size() < 2)
+    return false;
+  auto GetLatency = [&](Instruction *I) {
+    InstructionCost Cost = TTI->getInstructionCost(I, TTI::TCK_Latency);
+    return Cost.isValid() ? Cost : InstructionCost(1);
+  };
+  struct SeedInfo {
+    Instruction *I;
+    SeedGroupKey Key;
+    unsigned TypeId;
+    bool OnRecurrence;
+    InstructionCost Ready;
+  };
+  SmallVector<SeedInfo> Infos;
+  SmallDenseMap<Type *, unsigned> TypeIds;
+  SmallDenseMap<Instruction *, InstructionCost> Finish;
+  BasicBlock *BB = cast<Instruction>(Seeds.front())->getParent();
+  const bool IsLoop = is_contained(successors(BB), BB);
+  for (Instruction &I : *BB) {
+    InstructionCost Ready = 0;
+    if (!isa<PHINode>(I))
+      for (Instruction *Op : make_isa_range<Instruction>(I.operand_values()))
+        Ready = std::max(Ready, Finish.lookup(Op));
+    if (auto It = SeedKeys.find(&I); It != SeedKeys.end()) {
+      unsigned TypeId =
+          TypeIds.try_emplace(I.getType(), TypeIds.size()).first->second;
+      Infos.push_back(
+          {&I, It->second, TypeId, IsLoop && isOnLoopRecurrence(&I), Ready});
+      if (Infos.size() == Seeds.size())
+        break;
+    }
+    Finish.try_emplace(&I, isa<PHINode>(I) ? 0 : Ready + GetLatency(&I));
+  }
+  auto IsLess = [](const SeedInfo &A, const SeedInfo &B) {
+    if (A.Key.less(B.Key))
+      return true;
+    if (B.Key.less(A.Key))
+      return false;
+    return std::tie(A.TypeId, A.OnRecurrence) <
+           std::tie(B.TypeId, B.OnRecurrence);
+  };
+  stable_sort(Infos, [&](const SeedInfo &A, const SeedInfo &B) {
+    if (IsLess(A, B))
+      return true;
+    return !IsLess(B, A) && A.Ready < B.Ready;
+  });
+  // If the operands of two scalars are ready further apart than the latency of
+  // the op, the first scalar is done before the second can start. Pairing them
+  // saves nothing and delays the first.
+  SmallDenseMap<Value *, unsigned> Clusters;
+  unsigned Cluster = 0;
+  for (auto [Idx, Info] : enumerate(Infos)) {
+    if (Idx > 0) {
+      const SeedInfo &Prev = Infos[Idx - 1];
+      if (IsLess(Prev, Info) || Info.Ready - Prev.Ready > GetLatency(Prev.I))
+        ++Cluster;
+    }
+    Clusters.try_emplace(Info.I, Cluster);
+  }
   return vectorizeSeeds(
       Seeds,
-      [&](Value *V1, Value *V2) {
-        return SeedKeys.at(V1).less(SeedKeys.at(V2));
-      },
-      R, Filter);
+      [&](Value *V1, Value *V2) { return Clusters.at(V1) < Clusters.at(V2); },
+      R,
+      [&](ArrayRef<Value *> VL) {
+        // tryToVectorizeSequence would pair the single seeds of different
+        // clusters in its final attempt.
+        return VL.size() > 1 && (!Filter || Filter(VL));
+      });
 }
 
 // Seed the groups with scalars not stored locally (e.g. the store is sunk to
