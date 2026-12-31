@@ -878,22 +878,19 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
           F ? F->getDenormalMode(
                   II->getType()->getScalarType()->getFltSemantics())
             : DenormalMode::getDynamic();
-      const bool IsMultiUnitFPType =
-          V->getType()->getScalarType()->isMultiUnitFPType();
 
       switch (IID) {
       case Intrinsic::trunc:
         Known = KnownFPClass::trunc(KnownSrc, Mode);
         break;
       case Intrinsic::floor:
-        Known = KnownFPClass::floor(KnownSrc, IsMultiUnitFPType, Mode);
+        Known = KnownFPClass::floor(KnownSrc, Mode);
         break;
       case Intrinsic::ceil:
-        Known = KnownFPClass::ceil(KnownSrc, IsMultiUnitFPType, Mode);
+        Known = KnownFPClass::ceil(KnownSrc, Mode);
         break;
       default:
-        Known =
-            KnownFPClass::roundToIntegral(KnownSrc, IsMultiUnitFPType, Mode);
+        Known = KnownFPClass::roundToIntegral(KnownSrc, Mode);
         break;
       }
       break;
@@ -960,9 +957,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
           F ? F->getDenormalMode(
                   II->getType()->getScalarType()->getFltSemantics())
             : DenormalMode::getDynamic();
-      const bool IsMultiUnitFPType =
-          V->getType()->getScalarType()->isMultiUnitFPType();
-      Known = KnownFPClass::log(KnownSrc, Mode, IsMultiUnitFPType);
+      Known = KnownFPClass::log(KnownSrc, Mode);
       break;
     }
     case Intrinsic::pow: {
@@ -1540,13 +1535,10 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
           computeKnownFPClass(II->getArgOperand(0), DemandedElts,
                               InterestedSrcs, KnownSrc, Q, Depth + 1);
 
-          const bool IsMultiUnitFPType =
-              V->getType()->getScalarType()->isMultiUnitFPType();
-
           if (Indices[0] == 0)
-            Known = KnownFPClass::sinpi(KnownSrc, IsMultiUnitFPType);
+            Known = KnownFPClass::sinpi(KnownSrc);
           else if (Indices[0] == 1)
-            Known = KnownFPClass::cospi(KnownSrc, IsMultiUnitFPType);
+            Known = KnownFPClass::cospi(KnownSrc);
           return;
         }
         default:

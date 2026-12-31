@@ -1840,20 +1840,19 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     LLT Ty = MRI.getType(Val).getScalarType();
     const fltSemantics &FltSem = getFltSemanticForLLT(Ty);
     DenormalMode Mode = MF->getDenormalMode(FltSem);
-    const bool IsMultiUnitFPType = &FltSem == &APFloat::PPCDoubleDouble();
 
     switch (Opcode) {
     case TargetOpcode::G_INTRINSIC_TRUNC:
       Known = KnownFPClass::trunc(KnownSrc, Mode);
       break;
     case TargetOpcode::G_FFLOOR:
-      Known = KnownFPClass::floor(KnownSrc, IsMultiUnitFPType, Mode);
+      Known = KnownFPClass::floor(KnownSrc, Mode);
       break;
     case TargetOpcode::G_FCEIL:
-      Known = KnownFPClass::ceil(KnownSrc, IsMultiUnitFPType, Mode);
+      Known = KnownFPClass::ceil(KnownSrc, Mode);
       break;
     default:
-      Known = KnownFPClass::roundToIntegral(KnownSrc, IsMultiUnitFPType, Mode);
+      Known = KnownFPClass::roundToIntegral(KnownSrc, Mode);
       break;
     }
     break;
@@ -1902,8 +1901,7 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     LLT Ty = MRI.getType(Val).getScalarType();
     const fltSemantics &FltSem = getFltSemanticForLLT(Ty);
     DenormalMode Mode = MF->getDenormalMode(FltSem);
-    bool IsMultiUnitFPType = &FltSem == &APFloat::PPCDoubleDouble();
-    Known = KnownFPClass::log(KnownSrc, Mode, IsMultiUnitFPType);
+    Known = KnownFPClass::log(KnownSrc, Mode);
     break;
   }
   case TargetOpcode::G_FPOW: {

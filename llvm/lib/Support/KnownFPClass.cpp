@@ -795,8 +795,8 @@ static KnownFPClass fadd_constant(const APFloat &CLHS, const KnownFPClass &RHS_,
 
   KnownFPClass Known = fadd_impl(LHS, RHS, RM);
 
-  // Only refine for normal constants, excluding PPCDoubleDouble.
-  if (CLHS.isNormal() && &Semantics != &APFloat::PPCDoubleDouble()) {
+  // Only refine for normal constants.
+  if (CLHS.isNormal()) {
     int MinExp = APFloat::semanticsMinExponent(Semantics);
     int Precision = static_cast<int>(APFloat::semanticsPrecision(Semantics));
     int ThresholdExp = MinExp + Precision - 1;
@@ -1302,15 +1302,14 @@ KnownFPClass KnownFPClass::exp(const KnownFPClass &KnownSrc) {
   return Known;
 }
 
-KnownFPClass KnownFPClass::log(const KnownFPClass &KnownSrc_, DenormalMode Mode,
-                               bool IsMultiUnitFPType) {
+KnownFPClass KnownFPClass::log(const KnownFPClass &KnownSrc_,
+                               DenormalMode Mode) {
   KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
   KnownFPClass Known;
 
-  // PPCDoubleDouble can represent the exact value of 1.0 + subnormal, and
-  // log(1.0 + subnormal) = subnormal.
-  if (!IsMultiUnitFPType)
-    Known.knownNot(fcNegZero | fcSubnormal);
+  // Note that this is incorrect for PPCDoubleDouble, which can represent the
+  // exact value of 1.0 + subnormal, and log(1.0 + subnormal) = subnormal.
+  Known.knownNot(fcNegZero | fcSubnormal);
 
   Known.propagateNonSNaN(KnownSrc);
 
@@ -1323,8 +1322,7 @@ KnownFPClass KnownFPClass::log(const KnownFPClass &KnownSrc_, DenormalMode Mode,
   if (KnownSrc.isKnownNever(fcZero))
     Known.knownNot(fcNegInf);
 
-  // This only matters for PPCDoubleDouble.
-  return applyOutputDenormalMode(Known, Mode);
+  return Known;
 }
 
 KnownFPClass KnownFPClass::sqrt(const KnownFPClass &KnownSrc_,
@@ -1373,8 +1371,7 @@ KnownFPClass KnownFPClass::sin(const KnownFPClass &KnownSrc) {
   return Known;
 }
 
-KnownFPClass KnownFPClass::sinpi(const KnownFPClass &KnownSrc,
-                                 bool IsMultiUnitFPType) {
+KnownFPClass KnownFPClass::sinpi(const KnownFPClass &KnownSrc) {
   KnownFPClass Known;
 
   Known.propagateNonSNaN(KnownSrc);
@@ -1384,8 +1381,8 @@ KnownFPClass KnownFPClass::sinpi(const KnownFPClass &KnownSrc,
   if (KnownSrc.isKnownNeverNaN() && KnownSrc.isKnownNeverInfinity())
     Known.knownNot(fcNan);
 
-  // sinpi is only subnormal if x is subnormal, except for PPCDoubleDouble.
-  if (KnownSrc.isKnownNeverSubnormal() && !IsMultiUnitFPType)
+  // sinpi is only subnormal if x is subnormal.
+  if (KnownSrc.isKnownNeverSubnormal())
     Known.knownNot(fcSubnormal);
 
   return Known;
@@ -1404,8 +1401,7 @@ KnownFPClass KnownFPClass::cos(const KnownFPClass &KnownSrc) {
   return Known;
 }
 
-KnownFPClass KnownFPClass::cospi(const KnownFPClass &KnownSrc,
-                                 bool IsMultiUnitFPType) {
+KnownFPClass KnownFPClass::cospi(const KnownFPClass &KnownSrc) {
   KnownFPClass Known;
 
   Known.propagateNonSNaN(KnownSrc);
@@ -1415,9 +1411,8 @@ KnownFPClass KnownFPClass::cospi(const KnownFPClass &KnownSrc,
   if (KnownSrc.isKnownNeverNaN() && KnownSrc.isKnownNeverInfinity())
     Known.knownNot(fcNan);
 
-  // cospi is never subnormal, except for PPCDoubleDouble.
-  if (!IsMultiUnitFPType)
-    Known.knownNot(fcSubnormal);
+  // cospi is never subnormal.
+  Known.knownNot(fcSubnormal);
 
   return Known;
 }
@@ -1627,7 +1622,6 @@ static KnownFPClass fpconvert(const KnownFPClass &KnownSrc_,
   };
 
   // Return unknown for types we have not validated.
-  // TODO: Add support for lossless casts to PPCDoubleDouble.
   if (!IsSupported(SrcType) || !IsSupported(DstType))
     return Known;
 
@@ -1750,7 +1744,6 @@ KnownFPClass KnownFPClass::fptrunc(const KnownFPClass &KnownSrc,
 }
 
 KnownFPClass KnownFPClass::roundToIntegral(const KnownFPClass &KnownSrc_,
-                                           bool MayBeMultiUnitFPType,
                                            DenormalMode Mode) {
   KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
 
@@ -1761,16 +1754,11 @@ KnownFPClass KnownFPClass::roundToIntegral(const KnownFPClass &KnownSrc_,
 
   Known.propagateNonNaN(KnownSrc);
 
-  // Pass through infinities, except PPCDoubleDouble is a special case for
-  // intrinsics. While it is possible to refine +-inf results for
-  // PPCDoubleDouble (roundToIntegral(positive) cannot be -inf for example), it
-  // is not worth implementing for a rarely used type.
-  if (!MayBeMultiUnitFPType) {
-    if (KnownSrc.isKnownNeverPosInfinity())
-      Known.knownNot(fcPosInf);
-    if (KnownSrc.isKnownNeverNegInfinity())
-      Known.knownNot(fcNegInf);
-  }
+  // Pass through infinities.
+  if (KnownSrc.isKnownNeverPosInfinity())
+    Known.knownNot(fcPosInf);
+  if (KnownSrc.isKnownNeverNegInfinity())
+    Known.knownNot(fcNegInf);
 
   if (KnownSrc.isKnownNever(fcPosNormal | fcPosSubnormal))
     Known.knownNot(fcPosNormal);
@@ -1795,9 +1783,6 @@ KnownFPClass KnownFPClass::trunc(const KnownFPClass &KnownSrc_,
   KnownFPClass Known;
   Known.knownNot(fcSubnormal);
   Known.propagateNonNaN(KnownSrc);
-
-  // PPCDoubleDouble will not overflow for trunc as the magnitude never
-  // increases.
 
   // trunc(x) == -inf iff x == -inf
   if (KnownSrc.isKnownNeverNegInfinity())
@@ -1827,15 +1812,14 @@ KnownFPClass KnownFPClass::trunc(const KnownFPClass &KnownSrc_,
 }
 
 KnownFPClass KnownFPClass::floor(const KnownFPClass &KnownSrc_,
-                                 bool IsMultiUnitFPType, DenormalMode Mode) {
+                                 DenormalMode Mode) {
   KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
   KnownFPClass Known;
   Known.knownNot(fcSubnormal);
   Known.propagateNonNaN(KnownSrc);
 
-  // PPCDoubleDouble can overflow to negative infinity. See roundToIntegral for
-  // rationale.
-  if (!IsMultiUnitFPType && KnownSrc.isKnownNeverNegInfinity())
+  // floor(x) == -inf iff x == -inf
+  if (KnownSrc.isKnownNeverNegInfinity())
     Known.knownNot(fcNegInf);
 
   // floor(x) <= -1.0 iff x < -0.0
@@ -1862,7 +1846,7 @@ KnownFPClass KnownFPClass::floor(const KnownFPClass &KnownSrc_,
 }
 
 KnownFPClass KnownFPClass::ceil(const KnownFPClass &KnownSrc_,
-                                bool IsMultiUnitFPType, DenormalMode Mode) {
+                                DenormalMode Mode) {
   KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
   KnownFPClass Known;
   Known.knownNot(fcSubnormal);
@@ -1888,9 +1872,8 @@ KnownFPClass KnownFPClass::ceil(const KnownFPClass &KnownSrc_,
   if (KnownSrc.isKnownNever(fcPosNormal | fcPosSubnormal))
     Known.knownNot(fcPosNormal);
 
-  // PPCDoubleDouble can overflow to positive infinity. See roundToIntegral for
-  // rationale.
-  if (!IsMultiUnitFPType && KnownSrc.isKnownNeverPosInfinity())
+  // ceil(x) == +inf iff x == +inf
+  if (KnownSrc.isKnownNeverPosInfinity())
     Known.knownNot(fcPosInf);
 
   return Known;
@@ -1952,13 +1935,10 @@ KnownFPClass KnownFPClass::ldexp(const KnownFPClass &KnownSrc_,
   else if (KnownSrc.cannotBeOrderedGreaterThanZero())
     Known.knownNot(OrderedGreaterThanZeroMask);
 
-  // TODO: determine when it is safe to rule out subnormal for ppcf128.
-  if (&Flt != &APFloat::PPCDoubleDouble()) {
-    unsigned Precision = APFloat::semanticsPrecision(Flt);
-    const int MantissaBits = Precision - 1;
-    if (ConstantRangeExpMin.sge(MantissaBits))
-      Known.knownNot(fcSubnormal);
-  }
+  unsigned Precision = APFloat::semanticsPrecision(Flt);
+  const int MantissaBits = Precision - 1;
+  if (ConstantRangeExpMin.sge(MantissaBits))
+    Known.knownNot(fcSubnormal);
 
   if (ConstantRangeExpMax.isNonPositive()) {
     // If we know the power is <= 0, can't introduce inf
