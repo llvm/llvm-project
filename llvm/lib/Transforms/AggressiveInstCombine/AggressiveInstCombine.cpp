@@ -21,9 +21,11 @@
 #include "llvm/Analysis/ConstantFolding.h"
 #include "llvm/Analysis/DomTreeUpdater.h"
 #include "llvm/Analysis/GlobalsModRef.h"
+#include "llvm/Analysis/Loads.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
+#include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/Function.h"
@@ -36,6 +38,7 @@
 #include "llvm/ProfileData/InstrProf.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/CommandLine.h"
+#include "llvm/Support/MathExtras.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/BuildLibCalls.h"
 #include "llvm/Transforms/Utils/Local.h"
@@ -1953,18 +1956,9 @@ getStrideAndModOffsetOfGEP(Value *PtrOp, const DataLayout &DL) {
 
 /// If C is a constant patterned array and all valid loaded results for given
 /// alignment are same to a constant, return that constant.
-static bool foldPatternedLoads(Instruction &I, const DataLayout &DL) {
-  auto *LI = dyn_cast<LoadInst>(&I);
-  if (!LI || LI->isVolatile())
-    return false;
-
-  // We can only fold the load if it is from a constant global with definitive
-  // initializer. Skip expensive logic if this is not the case.
-  auto *PtrOp = LI->getPointerOperand();
-  auto *GV = dyn_cast<GlobalVariable>(getUnderlyingObject(PtrOp));
-  if (!GV || !GV->isConstant() || !GV->hasDefinitiveInitializer())
-    return false;
-
+static bool foldPatternedLoads(LoadInst *LI, GlobalVariable *GV,
+                               const DataLayout &DL) {
+  Value *PtrOp = LI->getPointerOperand();
   // Bail for large initializers in excess of 4K to avoid too many scans.
   Constant *C = GV->getInitializer();
   uint64_t GVSize = DL.getTypeAllocSize(C->getType());
@@ -1993,8 +1987,83 @@ static bool foldPatternedLoads(Instruction &I, const DataLayout &DL) {
     if (Ca != ConstantFoldLoadFromConst(C, LoadTy, ConstOffset, DL))
       return false;
 
-  I.replaceAllUsesWith(Ca);
+  LI->replaceAllUsesWith(Ca);
 
+  return true;
+}
+
+/// Bound the possible values of an integer load from a constant global.
+static ConstantRange getConstantLoadRange(LoadInst &LI, GlobalVariable &GV) {
+  constexpr unsigned MaxElements = 32;
+  unsigned BitWidth = LI.getType()->getIntegerBitWidth();
+  ConstantRange Full = ConstantRange::getFull(BitWidth);
+  if (auto Lookup = ConstGlobalLoad::fromLoadInst(&LI)) {
+    uint64_t Count = Lookup->getElementCount();
+    if (!Count || Count > MaxElements)
+      return Full;
+
+    ConstantRange Range = ConstantRange::getEmpty(BitWidth);
+    for (uint64_t I = 0; I != Count; ++I) {
+      auto *CI = dyn_cast_or_null<ConstantInt>(Lookup->getElementAt(I));
+      if (!CI)
+        return Full;
+      Range = Range.unionWith(CI->getValue());
+      if (Range.isFullSet())
+        break;
+    }
+    return Range;
+  }
+
+  // Multiple variable indices can prevent a linear decomposition. If the
+  // global and load both have element alignment, the offset must be a
+  // multiple of the stride. The entire array then gives a conservative range.
+  auto *Table = dyn_cast<ConstantDataArray>(GV.getInitializer());
+  if (!Table || Table->getElementType() != LI.getType() ||
+      Table->getNumElements() > MaxElements)
+    return Full;
+
+  uint64_t Stride = LI.getDataLayout().getTypeAllocSize(LI.getType());
+  if (!isPowerOf2_64(Stride) || GV.getAlign().valueOrOne().value() < Stride ||
+      LI.getAlign().value() < Stride)
+    return Full;
+  return Table->toConstantRange();
+}
+
+/// Fold a constant global load or annotate it with the range of possible
+/// values.
+static bool foldConstantLoad(LoadInst &LI, const DataLayout &DL) {
+  if (LI.isVolatile())
+    return false;
+  auto *GV =
+      dyn_cast<GlobalVariable>(getUnderlyingObject(LI.getPointerOperand()));
+  if (!GV || !GV->isConstant() || !GV->hasDefinitiveInitializer())
+    return false;
+
+  if (foldPatternedLoads(&LI, GV, DL))
+    return true;
+
+  if (!LI.isSimple() || !LI.getType()->isIntegerTy())
+    return false;
+
+  ConstantRange Range = getConstantLoadRange(LI, *GV);
+  if (Range.isFullSet() || Range.isEmptySet())
+    return false;
+
+  if (const MDNode *MD = LI.getMetadata(LLVMContext::MD_range)) {
+    if (MD->getNumOperands() != 2)
+      return false;
+    ConstantRange OldRange = getConstantRangeFromMetadata(*MD);
+    std::optional<ConstantRange> Intersection =
+        Range.exactIntersectWith(OldRange);
+    if (!Intersection || Intersection->isEmptySet() ||
+        *Intersection == OldRange)
+      return false;
+    Range = *Intersection;
+  }
+
+  LI.setMetadata(LLVMContext::MD_range,
+                 MDBuilder(LI.getContext())
+                     .createRange(Range.getLower(), Range.getUpper()));
   return true;
 }
 
@@ -2746,8 +2815,8 @@ static bool foldUnusualPatterns(Function &F, DominatorTree &DT,
         MadeChange |= foldMulHigh(I);
         break;
       case Instruction::Load:
-        MadeChange |= tryToRecognizeTableBasedPatterns(I, DL, TTI, AC, DT);
-        MadeChange |= foldPatternedLoads(I, DL);
+        MadeChange |= tryToRecognizeTableBasedPatterns(I, DL, TTI, AC, DT) ||
+                      foldConstantLoad(cast<LoadInst>(I), DL);
         break;
       case Instruction::Or:
         MadeChange |= foldConsecutiveLoads(I, DL, TTI, AA, DT);

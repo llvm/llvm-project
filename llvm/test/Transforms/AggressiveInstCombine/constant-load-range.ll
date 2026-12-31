@@ -40,9 +40,8 @@ target datalayout = "e-p:64:64"
 define i1 @unsigned_lookup(i64 %idx) {
 ; RANGE-LABEL: @unsigned_lookup(
 ; RANGE-NEXT:    [[P:%.*]] = getelementptr inbounds [4 x i32], ptr @table, i64 0, i64 [[IDX:%.*]]
-; RANGE-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
-; RANGE-NEXT:    [[CMP:%.*]] = icmp ult i32 [[V]], 3
-; RANGE-NEXT:    ret i1 [[CMP]]
+; RANGE-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !range [[RNG0:![0-9]+]]
+; RANGE-NEXT:    ret i1 true
 ;
 ; FOLD-LABEL: @unsigned_lookup(
 ; FOLD-NEXT:    ret i1 true
@@ -56,9 +55,8 @@ define i1 @unsigned_lookup(i64 %idx) {
 define i1 @signed_lookup(i64 %idx) {
 ; RANGE-LABEL: @signed_lookup(
 ; RANGE-NEXT:    [[P:%.*]] = getelementptr inbounds [4 x i8], ptr @signed, i64 0, i64 [[IDX:%.*]]
-; RANGE-NEXT:    [[V:%.*]] = load i8, ptr [[P]], align 1
-; RANGE-NEXT:    [[CMP:%.*]] = icmp sge i8 [[V]], -2
-; RANGE-NEXT:    ret i1 [[CMP]]
+; RANGE-NEXT:    [[V:%.*]] = load i8, ptr [[P]], align 1, !range [[RNG1:![0-9]+]]
+; RANGE-NEXT:    ret i1 true
 ;
 ; FOLD-LABEL: @signed_lookup(
 ; FOLD-NEXT:    ret i1 true
@@ -71,14 +69,13 @@ define i1 @signed_lookup(i64 %idx) {
 
 define i32 @constant_gep_offset(i64 %idx) {
 ; RANGE-LABEL: @constant_gep_offset(
-; RANGE-NEXT:    [[BASE:%.*]] = getelementptr inbounds i8, ptr @table, i64 0
-; RANGE-NEXT:    [[P:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 [[IDX:%.*]]
-; RANGE-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
+; RANGE-NEXT:    [[P:%.*]] = getelementptr inbounds i32, ptr @table, i64 [[IDX:%.*]]
+; RANGE-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !range [[RNG0]]
 ; RANGE-NEXT:    ret i32 [[V]]
 ;
 ; FOLD-LABEL: @constant_gep_offset(
 ; FOLD-NEXT:    [[P:%.*]] = getelementptr inbounds [4 x i8], ptr @table, i64 [[IDX:%.*]]
-; FOLD-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
+; FOLD-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !range [[RNG0:![0-9]+]]
 ; FOLD-NEXT:    ret i32 [[V]]
 ;
   %base = getelementptr inbounds i8, ptr @table, i64 0
@@ -90,12 +87,12 @@ define i32 @constant_gep_offset(i64 %idx) {
 define i32 @strengthen_existing_range(i64 %idx) {
 ; RANGE-LABEL: @strengthen_existing_range(
 ; RANGE-NEXT:    [[P:%.*]] = getelementptr inbounds i32, ptr @table, i64 [[IDX:%.*]]
-; RANGE-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !range [[RNG0:![0-9]+]]
+; RANGE-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !range [[RNG2:![0-9]+]]
 ; RANGE-NEXT:    ret i32 [[V]]
 ;
 ; FOLD-LABEL: @strengthen_existing_range(
 ; FOLD-NEXT:    [[P:%.*]] = getelementptr inbounds [4 x i8], ptr @table, i64 [[IDX:%.*]]
-; FOLD-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !range [[RNG0:![0-9]+]]
+; FOLD-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !range [[RNG1:![0-9]+]]
 ; FOLD-NEXT:    ret i32 [[V]]
 ;
   %p = getelementptr inbounds i32, ptr @table, i64 %idx
@@ -106,12 +103,12 @@ define i32 @strengthen_existing_range(i64 %idx) {
 define i32 @keep_multirange(i64 %idx) {
 ; RANGE-LABEL: @keep_multirange(
 ; RANGE-NEXT:    [[P:%.*]] = getelementptr inbounds i32, ptr @table, i64 [[IDX:%.*]]
-; RANGE-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !range [[RNG1:![0-9]+]]
+; RANGE-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !range [[RNG3:![0-9]+]]
 ; RANGE-NEXT:    ret i32 [[V]]
 ;
 ; FOLD-LABEL: @keep_multirange(
 ; FOLD-NEXT:    [[P:%.*]] = getelementptr inbounds [4 x i8], ptr @table, i64 [[IDX:%.*]]
-; FOLD-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !range [[RNG1:![0-9]+]]
+; FOLD-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !range [[RNG2:![0-9]+]]
 ; FOLD-NEXT:    ret i32 [[V]]
 ;
   %p = getelementptr inbounds i32, ptr @table, i64 %idx
@@ -223,7 +220,7 @@ define i32 @multi_index_lookup(i1 %x, i1 %y, i1 %z) {
 ; RANGE-NEXT:    [[P:%.*]] = getelementptr inbounds nuw i32, ptr @aligned_table, i64 [[A]]
 ; RANGE-NEXT:    [[Q:%.*]] = getelementptr inbounds nuw i32, ptr [[P]], i64 [[B]]
 ; RANGE-NEXT:    [[R:%.*]] = getelementptr inbounds nuw i32, ptr [[Q]], i64 [[C]]
-; RANGE-NEXT:    [[V:%.*]] = load i32, ptr [[R]], align 4
+; RANGE-NEXT:    [[V:%.*]] = load i32, ptr [[R]], align 4, !range [[RNG0]]
 ; RANGE-NEXT:    ret i32 [[V]]
 ;
 ; FOLD-LABEL: @multi_index_lookup(
@@ -233,7 +230,7 @@ define i32 @multi_index_lookup(i1 %x, i1 %y, i1 %z) {
 ; FOLD-NEXT:    [[P:%.*]] = getelementptr inbounds nuw [4 x i8], ptr @aligned_table, i64 [[A]]
 ; FOLD-NEXT:    [[Q:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[P]], i64 [[B]]
 ; FOLD-NEXT:    [[R:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[Q]], i64 [[C]]
-; FOLD-NEXT:    [[V:%.*]] = load i32, ptr [[R]], align 4
+; FOLD-NEXT:    [[V:%.*]] = load i32, ptr [[R]], align 4, !range [[RNG0]]
 ; FOLD-NEXT:    ret i32 [[V]]
 ;
   %a = select i1 %x, i64 4, i64 0
@@ -269,12 +266,12 @@ define i32 @unknown_relative_alignment(i64 %a, i64 %b) {
 define i32 @strided_lookup(i64 %idx) {
 ; RANGE-LABEL: @strided_lookup(
 ; RANGE-NEXT:    [[P:%.*]] = getelementptr inbounds [2 x i32], ptr @strided, i64 [[IDX:%.*]]
-; RANGE-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
+; RANGE-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !range [[RNG0]]
 ; RANGE-NEXT:    ret i32 [[V]]
 ;
 ; FOLD-LABEL: @strided_lookup(
 ; FOLD-NEXT:    [[P:%.*]] = getelementptr inbounds [8 x i8], ptr @strided, i64 [[IDX:%.*]]
-; FOLD-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
+; FOLD-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4, !range [[RNG0]]
 ; FOLD-NEXT:    ret i32 [[V]]
 ;
   %p = getelementptr inbounds [2 x i32], ptr @strided, i64 %idx
@@ -301,9 +298,12 @@ define i2 @full_range(i64 %idx) {
 !0 = !{i32 1, i32 4}
 !1 = !{i32 0, i32 1, i32 2, i32 5}
 ;.
-; RANGE: [[RNG0]] = !{i32 1, i32 4}
-; RANGE: [[RNG1]] = !{i32 0, i32 1, i32 2, i32 5}
+; RANGE: [[RNG0]] = !{i32 0, i32 3}
+; RANGE: [[RNG1]] = !{i8 -2, i8 2}
+; RANGE: [[RNG2]] = !{i32 1, i32 3}
+; RANGE: [[RNG3]] = !{i32 0, i32 1, i32 2, i32 5}
 ;.
-; FOLD: [[RNG0]] = !{i32 1, i32 4}
-; FOLD: [[RNG1]] = !{i32 0, i32 1, i32 2, i32 5}
+; FOLD: [[RNG0]] = !{i32 0, i32 3}
+; FOLD: [[RNG1]] = !{i32 1, i32 3}
+; FOLD: [[RNG2]] = !{i32 0, i32 1, i32 2, i32 5}
 ;.
