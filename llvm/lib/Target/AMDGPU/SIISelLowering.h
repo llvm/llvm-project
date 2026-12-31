@@ -296,10 +296,6 @@ private:
   unsigned isCFIntrinsic(const SDNode *Intr) const;
 
 public:
-  /// \returns True if fixup needs to be emitted for given global value \p GV,
-  /// false otherwise.
-  bool shouldEmitFixup(const GlobalValue *GV) const;
-
   /// \returns True if GOT relocation needs to be emitted for given global value
   /// \p GV, false otherwise.
   bool shouldEmitGOTReloc(const GlobalValue *GV) const;
@@ -627,6 +623,10 @@ public:
 
   bool isCanonicalized(SelectionDAG &DAG, SDValue Op,
                        SDNodeFlags UserFlags = {}, unsigned MaxDepth = 5) const;
+
+  /// Returns true if AMDGPUISD::FADD_MIX_F16 / G_AMDGPU_FADD_MIX_F16 can be
+  /// selected in \p MF.
+  bool hasFAddMixF16(const MachineFunction &MF) const;
 
   /// Returns true if \p Op is provably canonical (no FCANONICALIZE needed).
   /// \p QueryVT is the scalar FP type being checked, threaded unchanged

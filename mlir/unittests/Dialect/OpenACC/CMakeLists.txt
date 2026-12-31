@@ -22,6 +22,7 @@ mlir_target_link_libraries(MLIROpenACCTests
   PRIVATE
   MLIRIR
   MLIRAffineDialect
+  MLIRAnalysis
   MLIRComplexDialect
   MLIRDLTIDialect
   MLIRFuncDialect

@@ -444,3 +444,97 @@ entry:
   %result = call i32 asm sideeffect "; in $1 out $0", "=s,0"(i32 %value)
   ret void
 }
+
+define void @callbr_untied_sgpr_constraint_divergent_value(ptr addrspace(1) %out, i32 %val) {
+; CHECK-LABEL: callbr_untied_sgpr_constraint_divergent_value:
+; CHECK:       ; %bb.0: ; %entry
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_readfirstlane_b32 s0, v2
+; CHECK-NEXT:    ;;#ASMSTART
+; CHECK-NEXT:    ; in s0 out s0
+; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_nop 1
+; CHECK-NEXT:    v_mov_b32_e32 v2, s0
+; CHECK-NEXT:    global_store_dword v[0:1], v2, off
+; CHECK-NEXT:    s_waitcnt vmcnt(0)
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+entry:
+  %result = callbr i32 asm "; in $1 out $0", "=s,s"(i32 %val) to label %cont []
+
+cont:
+  store i32 %result, ptr addrspace(1) %out
+  ret void
+}
+
+define void @callbr_tied_sgpr_constraint_divergent_value(ptr addrspace(1) %out, i32 %val) {
+; CHECK-LABEL: callbr_tied_sgpr_constraint_divergent_value:
+; CHECK:       ; %bb.0: ; %entry
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_readfirstlane_b32 s0, v2
+; CHECK-NEXT:    ;;#ASMSTART
+; CHECK-NEXT:    ; in s0 out s0
+; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_nop 1
+; CHECK-NEXT:    v_mov_b32_e32 v2, s0
+; CHECK-NEXT:    global_store_dword v[0:1], v2, off
+; CHECK-NEXT:    s_waitcnt vmcnt(0)
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+entry:
+  %result = callbr i32 asm "; in $1 out $0", "=s,0"(i32 %val) to label %cont []
+
+cont:
+  store i32 %result, ptr addrspace(1) %out
+  ret void
+}
+
+define void @callbr_tied_sgpr_tuple_v4i32_constraint(ptr addrspace(1) %out, <4 x i32> %val) {
+; CHECK-LABEL: callbr_tied_sgpr_tuple_v4i32_constraint:
+; CHECK:       ; %bb.0: ; %entry
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_readfirstlane_b32 s3, v5
+; CHECK-NEXT:    v_readfirstlane_b32 s2, v4
+; CHECK-NEXT:    v_readfirstlane_b32 s1, v3
+; CHECK-NEXT:    v_readfirstlane_b32 s0, v2
+; CHECK-NEXT:    ;;#ASMSTART
+; CHECK-NEXT:    ; in s[0:3] out s[0:3]
+; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:    s_nop 0
+; CHECK-NEXT:    v_mov_b64_e32 v[4:5], s[2:3]
+; CHECK-NEXT:    v_mov_b64_e32 v[2:3], s[0:1]
+; CHECK-NEXT:    global_store_dwordx4 v[0:1], v[2:5], off
+; CHECK-NEXT:    s_waitcnt vmcnt(0)
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+entry:
+  %result = callbr <4 x i32> asm "; in $1 out $0", "=s,0"(<4 x i32> %val) to label %cont []
+
+cont:
+  store <4 x i32> %result, ptr addrspace(1) %out
+  ret void
+}
+
+define void @callbr_indirect_target_sgpr_constraint_divergent_value(ptr addrspace(1) %out, i32 %val) {
+; CHECK-LABEL: callbr_indirect_target_sgpr_constraint_divergent_value:
+; CHECK:       ; %bb.0: ; %entry
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_readfirstlane_b32 s0, v2
+; CHECK-NEXT:    ;;#ASMSTART
+; CHECK-NEXT:    ; use s0 .LBB19_2
+; CHECK-NEXT:    ;;#ASMEND
+; CHECK-NEXT:  ; %bb.1: ; %cont
+; CHECK-NEXT:    v_mov_b32_e32 v2, 1
+; CHECK-NEXT:    global_store_dword v[0:1], v2, off
+; CHECK-NEXT:  .LBB19_2: ; Inline asm indirect target
+; CHECK-NEXT:    ; %indirect
+; CHECK-NEXT:    ; Label of block must be emitted
+; CHECK-NEXT:    s_waitcnt vmcnt(0)
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+entry:
+  callbr void asm "; use $0 ${1:l}", "s,!i"(i32 %val) to label %cont [label %indirect]
+
+cont:
+  store i32 1, ptr addrspace(1) %out
+  ret void
+
+indirect:
+  ret void
+}

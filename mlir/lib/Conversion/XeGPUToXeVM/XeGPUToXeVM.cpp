@@ -265,8 +265,7 @@ class CreateNdDescToXeVMPattern
   // the limit it misses.
   LogicalResult checkMemoryRestrictions(xegpu::CreateNdDescOp op,
                                         int64_t rank) const {
-    const auto *uArch =
-        xegpu::uArch::getUArch(xegpu::getChipStr(op).value_or(""));
+    const auto *uArch = xegpu::getUArch(op);
     // Without a known target chip there is no uArch to check against, so the
     // descriptor must be accepted as-is.
     if (!uArch)
@@ -1271,6 +1270,10 @@ class LoadStoreMatrixToXeVMPattern : public OpConversionPattern<OpType> {
     if (offsets.empty())
       return rewriter.notifyMatchFailure(op, "Expected offset to be provided.");
 
+    if (!op.getSubgroupBlockIoAttr() && !xegpu::getUArch(op))
+      return rewriter.notifyMatchFailure(
+          op, "Unsupported target uArch for chunk load/store lowering.");
+
     auto loc = op.getLoc();
     auto ctxt = rewriter.getContext();
     Value baseAddr32 = adaptor.getMemDesc();
@@ -1342,16 +1345,6 @@ class LoadStoreMatrixToXeVMPattern : public OpConversionPattern<OpType> {
         rewriter.eraseOp(op);
       }
       return success();
-    }
-
-    if (valOrResVecTy.getNumElements() >= 1) {
-      auto chipOpt = xegpu::getChipStr(op);
-      if (!chipOpt ||
-          (*chipOpt != "pvc" && *chipOpt != "bmg" && *chipOpt != "cri")) {
-        // the lowering for chunk load only works for pvc, bmg or cri
-        return rewriter.notifyMatchFailure(
-            op, "The lowering is specific to pvc, bmg or cri.");
-      }
     }
 
     // The payload shape says where in the matrix each element lives, which the
@@ -1524,18 +1517,14 @@ class DpasToXeVMPattern : public OpConversionPattern<xegpu::DpasOp> {
     auto resultType = cast<VectorType>(op.getResultType());
 
     // get the correct dpasInst by getting info from chip
-    auto chipStr = xegpu::getChipStr(op);
-    if (!chipStr)
-      return rewriter.notifyMatchFailure(op, "cannot determine target chip");
-
-    const auto *uArch = mlir::xegpu::uArch::getUArch(*chipStr);
+    const auto *uArch = xegpu::getUArch(op);
     if (!uArch)
       return rewriter.notifyMatchFailure(op, "unsupported target uArch");
 
-    auto *dpasInst = const_cast<xegpu::uArch::SubgroupMatrixMultiplyAcc *>(
+    const auto *dpasInst =
         llvm::dyn_cast_or_null<xegpu::uArch::SubgroupMatrixMultiplyAcc>(
             uArch->getInstruction(
-                xegpu::uArch::InstructionKind::SubgroupMatrixMultiplyAcc)));
+                xegpu::uArch::InstructionKind::SubgroupMatrixMultiplyAcc));
     if (!dpasInst)
       return rewriter.notifyMatchFailure(op,
                                          "DPAS not supported by target uArch");
@@ -1674,13 +1663,32 @@ class DpasMxToXeVMPattern : public OpConversionPattern<xegpu::DpasMxOp> {
     auto resVecTy =
         cast<VectorType>(getTypeConverter()->convertType(op.getType()));
 
-    auto chipStr = xegpu::getChipStr(op);
-    if (!chipStr)
-      return rewriter.notifyMatchFailure(op, "cannot determine target chip");
-
-    const auto *uArch = xegpu::uArch::getUArch(*chipStr);
+    const auto *uArch = xegpu::getUArch(op);
     if (!uArch)
       return rewriter.notifyMatchFailure(op, "unsupported target uArch");
+
+    const auto *dpasMxInst = llvm::dyn_cast_or_null<
+        xegpu::uArch::SubgroupScaledMatrixMultiplyAcc>(uArch->getInstruction(
+        xegpu::uArch::InstructionKind::SubgroupScaledMatrixMultiplyAcc));
+    if (!dpasMxInst)
+      return rewriter.notifyMatchFailure(
+          op, "scaled MMA not supported by target uArch");
+
+    auto checkSupportedTypes = [&](ShapedType vecTy,
+                                   xegpu::uArch::MMAOpndKind kind) -> bool {
+      return llvm::is_contained(dpasMxInst->getSupportedTypes(*ctxt, kind),
+                                vecTy.getElementType());
+    };
+
+    if (!checkSupportedTypes(aTy, xegpu::uArch::MMAOpndKind::MatrixA))
+      return rewriter.notifyMatchFailure(
+          op, "A-matrix element type not supported by target uArch");
+    if (!checkSupportedTypes(bTy, xegpu::uArch::MMAOpndKind::MatrixB))
+      return rewriter.notifyMatchFailure(
+          op, "B-matrix element type not supported by target uArch");
+    if (!checkSupportedTypes(resVecTy, xegpu::uArch::MMAOpndKind::MatrixD))
+      return rewriter.notifyMatchFailure(
+          op, "result/accumulator element type not supported by target uArch");
 
     // TODO: Add supported shape check
 

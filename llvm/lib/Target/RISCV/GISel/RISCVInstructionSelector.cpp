@@ -167,6 +167,7 @@ private:
     return selectVSplatUimm(Root, Bits);
   }
   ComplexRendererFns selectVSplat(MachineOperand &Root) const;
+  ComplexRendererFns selectVFSplat(MachineOperand &Root) const;
 
   ComplexRendererFns selectVMNOTOp(MachineOperand &Root) const;
   ComplexRendererFns selectSHXADDOp(MachineOperand &Root, unsigned ShAmt) const;
@@ -558,6 +559,24 @@ RISCVInstructionSelector::selectVSplat(MachineOperand &Root) const {
   return {{[=](MachineInstrBuilder &MIB) { MIB.addReg(ScalarReg); }}};
 }
 
+InstructionSelector::ComplexRendererFns
+RISCVInstructionSelector::selectVFSplat(MachineOperand &Root) const {
+  if (!Root.isReg())
+    return std::nullopt;
+
+  Register ScalarReg = findVSplatScalar(Root.getReg(), *MRI);
+  if (!ScalarReg)
+    return std::nullopt;
+
+  // Only FP splats. Integer splats, including i64 splats in an FPR on RV32,
+  // are matched by selectVSplat.
+  if (!MRI->getType(ScalarReg).isFloat() ||
+      RBI.getRegBank(ScalarReg, *MRI, TRI)->getID() != RISCV::FPRBRegBankID)
+    return std::nullopt;
+
+  return {{[=](MachineInstrBuilder &MIB) { MIB.addReg(ScalarReg); }}};
+}
+
 // Match a G_XOR with a G_VMSET_VL operand and return the other operand.
 InstructionSelector::ComplexRendererFns
 RISCVInstructionSelector::selectVMNOTOp(MachineOperand &Root) const {
@@ -604,7 +623,10 @@ RISCVInstructionSelector::selectSHXADDOp(MachineOperand &Root,
 
   if (LeftShift.has_value()) {
     assert(Mask.getBitWidth() == XLen && "Unexpected mask size!");
-    assert(C2 > 0 && C2 < XLen && "Unexpected shift amount!");
+
+    if (C2 <= 0 || C2 >= XLen)
+      return std::nullopt;
+
     if (*LeftShift)
       Mask &= maskTrailingZeros<uint64_t>(C2);
     else
@@ -652,6 +674,10 @@ RISCVInstructionSelector::selectSHXADDOp(MachineOperand &Root,
     LeftShift = false;
 
   if (LeftShift.has_value() && Mask.isShiftedMask()) {
+    if (C2 <= 0 || C2 >= XLen)
+      return std::nullopt;
+
+    assert(Mask.getBitWidth() == XLen && "Unexpected mask size!");
     unsigned Leading = XLen - Mask.getActiveBits();
     unsigned Trailing = Mask.countr_zero();
 
@@ -697,7 +723,8 @@ RISCVInstructionSelector::selectSHXADD_UWOp(MachineOperand &Root,
   if (mi_match(RootReg, *MRI,
                m_OneUse(m_GAnd(m_OneUse(m_GShl(m_Reg(RegX), m_ICst(C2))),
                                m_ICst(Mask))))) {
-    assert(C2 > 0 && C2 < Mask.getBitWidth() && "Unexpected shift amount!");
+    if (C2 <= 0 || C2 >= Mask.getBitWidth())
+      return std::nullopt;
     Mask &= maskTrailingZeros<uint64_t>(C2);
 
     if (Mask.isShiftedMask()) {
@@ -1527,8 +1554,20 @@ bool RISCVInstructionSelector::select(MachineInstr &MI) {
     return true;
   }
 
-  if (selectImpl(MI, *CoverageInfo))
+  // Remember the neighbors of MI to find the instructions selectImpl builds.
+  MachineBasicBlock &MBB = *MI.getParent();
+  MachineInstr *Prev = MI.getPrevNode();
+  MachineInstr *Next = MI.getNextNode();
+  if (selectImpl(MI, *CoverageInfo)) {
+    // The imported patterns do not run the post-ISel hook, which adds the
+    // implicit FRM use for a dynamic rounding mode.
+    auto Begin = Prev ? std::next(Prev->getIterator()) : MBB.begin();
+    auto End = Next ? Next->getIterator() : MBB.end();
+    for (MachineInstr &NewMI : make_range(Begin, End))
+      if (NewMI.getDesc().hasPostISelHook())
+        STI.getTargetLowering()->AdjustInstrPostInstrSelection(NewMI, nullptr);
     return true;
+  }
 
   switch (Opc) {
   case TargetOpcode::G_BITCAST:
@@ -1724,6 +1763,7 @@ bool RISCVInstructionSelector::select(MachineInstr &MI) {
   }
   case TargetOpcode::G_JUMP_TABLE:
   case TargetOpcode::G_CONSTANT_POOL:
+  case TargetOpcode::G_BLOCK_ADDR:
     return selectAddr(MI);
   case TargetOpcode::G_BRCOND: {
     Register LHS, RHS;
@@ -2289,7 +2329,8 @@ bool RISCVInstructionSelector::selectAddr(MachineInstr &MI, bool IsLocal,
                                           bool IsExternWeak) const {
   assert((MI.getOpcode() == TargetOpcode::G_GLOBAL_VALUE ||
           MI.getOpcode() == TargetOpcode::G_JUMP_TABLE ||
-          MI.getOpcode() == TargetOpcode::G_CONSTANT_POOL) &&
+          MI.getOpcode() == TargetOpcode::G_CONSTANT_POOL ||
+          MI.getOpcode() == TargetOpcode::G_BLOCK_ADDR) &&
          "Unexpected opcode");
 
   const MachineOperand &DispMO = MI.getOperand(1);

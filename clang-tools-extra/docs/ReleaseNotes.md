@@ -119,6 +119,10 @@ infrastructure are described first, followed by tool-specific sections.
   `__attribute__((...))` and `__declspec(...)`) from the declaration to the
   generated out-of-line definition.
 
+- The `Add using-declaration` tweak now removes redundant namespace qualifiers
+  from all unshadowed occurrences of the symbol within the target scope, rather
+  than only the selected occurrence.
+
 #### Signature help
 
 - Parameters declared with a `decltype` are now displayed as the type the
@@ -160,10 +164,15 @@ infrastructure are described first, followed by tool-specific sections.
   `ImplementationFileExtensions` contains an invalid entry, such as one with a
   leading dot. The invalid option is now reported as a warning.
 
+- {program}`clang-tidy` now recognizes files without an extension as
+  headers when `HeaderFileExtensions` includes the empty string. This fixes
+  false positives in {doc}`misc-use-internal-linkage
+  <clang-tidy/checks/misc/use-internal-linkage>`.
+
 - Added a new {program}`clang-tidy` command line option `-sarif-export=<file>`
   in which clang-tidy diagnostics are exported in the [SARIF](https://sarifweb.azurewebsites.net/)
   format.
-  
+
 #### New checks
 
 - New {doc}`bugprone-macro-condition
@@ -282,6 +291,11 @@ infrastructure are described first, followed by tool-specific sections.
   <clang-tidy/checks/bugprone/std-namespace-modification>` when checking
   lambda closure types used as template arguments.
 
+- Improved {doc}`bugprone-string-literal-with-embedded-nul
+  <clang-tidy/checks/bugprone/string-literal-with-embedded-nul>` to also check
+  `std::basic_string_view` construction and `std::basic_string` construction
+  with an explicit allocator.
+
 - Improved {doc}`bugprone-unchecked-optional-access
   <clang-tidy/checks/bugprone/unchecked-optional-access>` check:
 
@@ -292,6 +306,14 @@ infrastructure are described first, followed by tool-specific sections.
     Boolean model that avoids relying on a SAT solver. Previously, only SAT was
     available. This leads to faster analysis, but the trade-off is more false
     positives (when has value checks involve correlated variables or ORs).
+
+  - Fixed a crash and false positives when `ASSERT_TRUE` or `ASSERT_FALSE` is
+    given a temporary optional, such as `ASSERT_TRUE(std::optional<int>(opt))`.
+
+- Fixed false positives in {doc}`concurrency-mt-unsafe
+  <clang-tidy/checks/concurrency/mt-unsafe>` when calling functions with
+  internal linkage (such as those in anonymous namespaces or declared `static`)
+  that share a name with an unsafe library function.
 
 - Improved {doc}`cppcoreguidelines-missing-std-forward
   <clang-tidy/checks/cppcoreguidelines/missing-std-forward>` check by diagnosing
@@ -534,6 +556,10 @@ infrastructure are described first, followed by tool-specific sections.
   - Fixed false positives on parentheses that determine the deduced type in
     `decltype((x))` and in the initializers and return statements of
     `decltype(auto)` declarations.
+
+- Improved {doc}`readability-redundant-smartptr-get
+  <clang-tidy/checks/readability/redundant-smartptr-get>` check by diagnosing
+  redundant `get()` calls on smart pointers returned through type aliases.
 
 - Improved {doc}`readability-simplify-boolean-expr
   <clang-tidy/checks/readability/simplify-boolean-expr>` check:
