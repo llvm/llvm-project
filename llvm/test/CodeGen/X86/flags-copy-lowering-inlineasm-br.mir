@@ -891,9 +891,8 @@ body: |
 ...
 
 # Both arms put the same saved EFLAGS, %2, back before they merge at bb.3,
-# each with its own COPY. The INLINEASM_BR in bb.3 doesn't touch them, but
-# with it in the function, the pass checks every path into bb.3 for other
-# EFLAGS, and the other arm's COPY brings in %2's EFLAGS too.
+# each with its own COPY, so every path into bb.3 brings it %2's EFLAGS. The
+# INLINEASM_BR in bb.3 doesn't touch them.
 ---
 name: test_two_copies_same_def_with_unrelated_inlineasm_br
 body: |
