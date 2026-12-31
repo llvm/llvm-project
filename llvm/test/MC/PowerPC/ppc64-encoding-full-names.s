@@ -22,3 +22,19 @@
 # CHECK-LE: paddi r1, 0, 6400000, 0            # encoding: [0x61,0x00,0x00,0x06,
 # CHECK-LE-SAME:                                            0x00,0xa8,0x20,0x38]
             paddi 1, 0, 6400000, 0
+
+# CHECK-BE: xxextractuw vs7, vs63, 15          # encoding: [0xf0,0xef,0xfa,0x96]
+# CHECK-LE: xxextractuw vs7, vs63, 15          # encoding: [0x96,0xfa,0xef,0xf0]
+            xxextractuw 7, 63, 15
+
+# CHECK-BE: xxextractuw vs7, vs63, 15          # encoding: [0xf0,0xef,0xfa,0x96]
+# CHECK-LE: xxextractuw vs7, vs63, 15          # encoding: [0x96,0xfa,0xef,0xf0]
+            xxextractuw %vs7, %vs63, 15
+
+# CHECK-BE: xxextractuw vs7, vs63, 15          # encoding: [0xf0,0xef,0xfa,0x96]
+# CHECK-LE: xxextractuw vs7, vs63, 15          # encoding: [0x96,0xfa,0xef,0xf0]
+            xxextractuw %f7, %vs63, 15
+
+# CHECK-BE: xxextractuw vs40, vs63, 15         # encoding: [0xf1,0x0f,0xfa,0x97]
+# CHECK-LE: xxextractuw vs40, vs63, 15         # encoding: [0x97,0xfa,0x0f,0xf1]
+            xxextractuw %vs40, %vs63, 15

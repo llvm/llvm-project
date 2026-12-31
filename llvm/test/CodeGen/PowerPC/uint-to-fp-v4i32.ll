@@ -71,8 +71,8 @@ entry:
 define dso_local <2 x double> @test2(<4 x i32> %a, <4 x i32> %b) {
 ; P9BE-LABEL: test2:
 ; P9BE:       # %bb.0: # %entry
-; P9BE-NEXT:    xxextractuw f0, v2, 0
-; P9BE-NEXT:    xxextractuw f1, v3, 4
+; P9BE-NEXT:    xxextractuw vs0, v2, 0
+; P9BE-NEXT:    xxextractuw vs1, v3, 4
 ; P9BE-NEXT:    xscvuxddp f0, f0
 ; P9BE-NEXT:    xscvuxddp f1, f1
 ; P9BE-NEXT:    xxmrghd v2, vs0, vs1
@@ -80,8 +80,8 @@ define dso_local <2 x double> @test2(<4 x i32> %a, <4 x i32> %b) {
 ;
 ; P9LE-LABEL: test2:
 ; P9LE:       # %bb.0: # %entry
-; P9LE-NEXT:    xxextractuw f0, v2, 12
-; P9LE-NEXT:    xxextractuw f1, v3, 8
+; P9LE-NEXT:    xxextractuw vs0, v2, 12
+; P9LE-NEXT:    xxextractuw vs1, v3, 8
 ; P9LE-NEXT:    xscvuxddp f0, f0
 ; P9LE-NEXT:    xscvuxddp f1, f1
 ; P9LE-NEXT:    xxmrghd v2, vs1, vs0

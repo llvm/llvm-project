@@ -1614,7 +1614,7 @@ let Predicates = [HasVSX, HasP9Vector] in {
   // FIXME: Setting the hasSideEffects flag here to match current behaviour.
   let hasSideEffects = 1 in
   def XXEXTRACTUW : XX2_RD6_UIM5_RS6<60, 165,
-                                  (outs vsfrc:$XT), (ins vsrc:$XB, u4imm:$UIM5),
+                                  (outs vsrc:$XT), (ins vsrc:$XB, u4imm:$UIM5),
                                   "xxextractuw $XT, $XB, $UIM5", IIC_VecFP, []>;
 
   // Vector Insert Exponent DP/SP
@@ -3924,7 +3924,8 @@ def : Pat<(f128 (any_uint_to_fp (i64 (PPCmfvsr f64:$src)))),
 // The word is in word element 1 of the VSR in either endianness.
 def : Pat<(f128 (uint_to_fp (i32 (PPCmfvsr f64:$src)))),
           (f128 (XSCVUDQP
-                  (XXEXTRACTUW (SUBREG_TO_REG $src, sub_64), 4)))>;
+                  (EXTRACT_SUBREG
+                    (XXEXTRACTUW (SUBREG_TO_REG $src, sub_64), 4), sub_64)))>;
 
 // Convert (Un)Signed Word -> QP.
 def : Pat<(f128 (any_sint_to_fp i32:$src)),
@@ -3966,7 +3967,7 @@ def : Pat<(i64 (int_ppc_scalar_extract_expq  f128:$vA)),
 def : Pat<(v4i32 (int_ppc_vsx_xxinsertw v4i32:$A, v2i64:$B, imm:$IMM)),
           (v4i32 (XXINSERTW $A, $B, imm:$IMM))>;
 def : Pat<(v2i64 (int_ppc_vsx_xxextractuw v2i64:$A, imm:$IMM)),
-          (v2i64 (COPY_TO_REGCLASS (XXEXTRACTUW $A, imm:$IMM), VSRC))>;
+          (v2i64 (XXEXTRACTUW $A, imm:$IMM))>;
 
 // Vector Reverse
 def : Pat<(v8i16 (bswap v8i16 :$A)),
@@ -4224,21 +4225,21 @@ defm : ScalToVecWPermute<
   (SUBREG_TO_REG (LXSIHZX ForceXForm:$src), sub_64)>;
 
 def : Pat<(f32 (PPCfcfidus (f64 (PPCmtvsrz (i32 (extractelt v4i32:$A, 0)))))),
-          (f32 (XSCVUXDSP (XXEXTRACTUW $A, 0)))>;
+          (f32 (XSCVUXDSP (EXTRACT_SUBREG (XXEXTRACTUW $A, 0), sub_64)))>;
 def : Pat<(f32 (PPCfcfidus (f64 (PPCmtvsrz (i32 (extractelt v4i32:$A, 1)))))),
-          (f32 (XSCVUXDSP (XXEXTRACTUW $A, 4)))>;
+          (f32 (XSCVUXDSP (EXTRACT_SUBREG (XXEXTRACTUW $A, 4), sub_64)))>;
 def : Pat<(f32 (PPCfcfidus (f64 (PPCmtvsrz (i32 (extractelt v4i32:$A, 2)))))),
-          (f32 (XSCVUXDSP (XXEXTRACTUW $A, 8)))>;
+          (f32 (XSCVUXDSP (EXTRACT_SUBREG (XXEXTRACTUW $A, 8), sub_64)))>;
 def : Pat<(f32 (PPCfcfidus (f64 (PPCmtvsrz (i32 (extractelt v4i32:$A, 3)))))),
-          (f32 (XSCVUXDSP (XXEXTRACTUW $A, 12)))>;
+          (f32 (XSCVUXDSP (EXTRACT_SUBREG (XXEXTRACTUW $A, 12), sub_64)))>;
 def : Pat<(f64 (PPCfcfidu (f64 (PPCmtvsrz (i32 (extractelt v4i32:$A, 0)))))),
-          (f64 (XSCVUXDDP (XXEXTRACTUW $A, 0)))>;
+          (f64 (XSCVUXDDP (EXTRACT_SUBREG (XXEXTRACTUW $A, 0), sub_64)))>;
 def : Pat<(f64 (PPCfcfidu (f64 (PPCmtvsrz (i32 (extractelt v4i32:$A, 1)))))),
-          (f64 (XSCVUXDDP (XXEXTRACTUW $A, 4)))>;
+          (f64 (XSCVUXDDP (EXTRACT_SUBREG (XXEXTRACTUW $A, 4), sub_64)))>;
 def : Pat<(f64 (PPCfcfidu (f64 (PPCmtvsrz (i32 (extractelt v4i32:$A, 2)))))),
-          (f64 (XSCVUXDDP (XXEXTRACTUW $A, 8)))>;
+          (f64 (XSCVUXDDP (EXTRACT_SUBREG (XXEXTRACTUW $A, 8), sub_64)))>;
 def : Pat<(f64 (PPCfcfidu (f64 (PPCmtvsrz (i32 (extractelt v4i32:$A, 3)))))),
-          (f64 (XSCVUXDDP (XXEXTRACTUW $A, 12)))>;
+          (f64 (XSCVUXDDP (EXTRACT_SUBREG (XXEXTRACTUW $A, 12), sub_64)))>;
 def : Pat<(v4i32 (insertelt v4i32:$A, i32:$B, 0)),
           (v4i32 (XXINSERTW v4i32:$A, AlignValues.I32_TO_BE_WORD1, 0))>;
 def : Pat<(v4i32 (insertelt v4i32:$A, DblToInt.B, 0)),
@@ -4408,7 +4409,8 @@ foreach Idx = [0,2,3] in {
 }
 foreach Idx = 0-3 in {
   def : Pat<(f128 (uint_to_fp (i32 (extractelt v4i32:$src, Idx)))),
-            (f128 (XSCVUDQP (XXEXTRACTUW $src, !shl(Idx, 2))))>;
+            (f128 (XSCVUDQP (EXTRACT_SUBREG
+                            (XXEXTRACTUW $src, !shl(Idx, 2)), sub_64)))>;
 }
 
 // (Un)Signed HWord vector extract -> QP/DP/SP
@@ -4495,21 +4497,21 @@ foreach Idx = 0-15 in {
 // Little endian Power9 subtarget.
 let Predicates = [HasVSX, HasP9Vector, IsLittleEndian] in {
 def : Pat<(f32 (PPCfcfidus (f64 (PPCmtvsrz (i32 (extractelt v4i32:$A, 0)))))),
-          (f32 (XSCVUXDSP (XXEXTRACTUW $A, 12)))>;
+          (f32 (XSCVUXDSP (EXTRACT_SUBREG (XXEXTRACTUW $A, 12), sub_64)))>;
 def : Pat<(f32 (PPCfcfidus (f64 (PPCmtvsrz (i32 (extractelt v4i32:$A, 1)))))),
-          (f32 (XSCVUXDSP (XXEXTRACTUW $A, 8)))>;
+          (f32 (XSCVUXDSP (EXTRACT_SUBREG (XXEXTRACTUW $A, 8), sub_64)))>;
 def : Pat<(f32 (PPCfcfidus (f64 (PPCmtvsrz (i32 (extractelt v4i32:$A, 2)))))),
-          (f32 (XSCVUXDSP (XXEXTRACTUW $A, 4)))>;
+          (f32 (XSCVUXDSP (EXTRACT_SUBREG (XXEXTRACTUW $A, 4), sub_64)))>;
 def : Pat<(f32 (PPCfcfidus (f64 (PPCmtvsrz (i32 (extractelt v4i32:$A, 3)))))),
-          (f32 (XSCVUXDSP (XXEXTRACTUW $A, 0)))>;
+          (f32 (XSCVUXDSP (EXTRACT_SUBREG (XXEXTRACTUW $A, 0), sub_64)))>;
 def : Pat<(f64 (PPCfcfidu (f64 (PPCmtvsrz (i32 (extractelt v4i32:$A, 0)))))),
-          (f64 (XSCVUXDDP (XXEXTRACTUW $A, 12)))>;
+          (f64 (XSCVUXDDP (EXTRACT_SUBREG (XXEXTRACTUW $A, 12), sub_64)))>;
 def : Pat<(f64 (PPCfcfidu (f64 (PPCmtvsrz (i32 (extractelt v4i32:$A, 1)))))),
-          (f64 (XSCVUXDDP (XXEXTRACTUW $A, 8)))>;
+          (f64 (XSCVUXDDP (EXTRACT_SUBREG (XXEXTRACTUW $A, 8), sub_64)))>;
 def : Pat<(f64 (PPCfcfidu (f64 (PPCmtvsrz (i32 (extractelt v4i32:$A, 2)))))),
-          (f64 (XSCVUXDDP (XXEXTRACTUW $A, 4)))>;
+          (f64 (XSCVUXDDP (EXTRACT_SUBREG (XXEXTRACTUW $A, 4), sub_64)))>;
 def : Pat<(f64 (PPCfcfidu (f64 (PPCmtvsrz (i32 (extractelt v4i32:$A, 3)))))),
-          (f64 (XSCVUXDDP (XXEXTRACTUW $A, 0)))>;
+          (f64 (XSCVUXDDP (EXTRACT_SUBREG (XXEXTRACTUW $A, 0), sub_64)))>;
 def : Pat<(v4i32 (insertelt v4i32:$A, i32:$B, 0)),
           (v4i32 (XXINSERTW v4i32:$A, AlignValues.I32_TO_BE_WORD1, 12))>;
 def : Pat<(v4i32 (insertelt v4i32:$A, DblToInt.B, 0)),
@@ -4696,7 +4698,8 @@ def : Pat<(f128 (sint_to_fp (i32 (extractelt v4i32:$src, 2)))),
 
 foreach Idx = [[0,12],[1,8],[2,4],[3,0]] in {
   def : Pat<(f128 (uint_to_fp (i32 (extractelt v4i32:$src, !head(Idx))))),
-            (f128 (XSCVUDQP (XXEXTRACTUW $src, !head(!tail(Idx)))))>;
+            (f128 (XSCVUDQP (EXTRACT_SUBREG
+                            (XXEXTRACTUW $src, !head(!tail(Idx))), sub_64)))>;
 }
 
 // (Un)Signed HWord vector extract -> QP/DP/SP
