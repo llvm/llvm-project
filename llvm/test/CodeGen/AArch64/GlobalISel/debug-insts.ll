@@ -53,6 +53,18 @@ define void @debug_value(i32 %in) #0 !dbg !16 {
   ret void
 }
 
+; CHECK-LABEL: name: debug_no_realign_stack
+; CHECK: [[ADDR:%[0-9]+]]:_(p0) = G_DYN_STACKALLOC
+; CHECK: DBG_VALUE [[ADDR]](p0), 0, !20, !DIExpression(), debug-location !21
+; CHECK: DBG_VALUE [[ADDR]](p0), $noreg, !20, !DIExpression(DW_OP_deref), debug-location !21
+define void @debug_no_realign_stack() "no-realign-stack" !dbg !19 {
+entry:
+  %addr = alloca i32, align 32
+  call void @llvm.dbg.declare(metadata ptr %addr, metadata !20, metadata !DIExpression()), !dbg !21
+  call void @llvm.dbg.value(metadata ptr %addr, i64 0, metadata !20, metadata !DIExpression(DW_OP_deref)), !dbg !21
+  ret void, !dbg !21
+}
+
 ; Function Attrs: nounwind readnone
 declare void @llvm.dbg.declare(metadata, metadata, metadata)
 declare void @llvm.dbg.value(metadata, i64, metadata, metadata)
@@ -80,3 +92,6 @@ declare void @llvm.dbg.value(metadata, i64, metadata, metadata)
 !16 = distinct !DISubprogram(name: "foo", scope: !1, file: !1, line: 1, type: !8, isLocal: false, isDefinition: true, scopeLine: 1, flags: DIFlagPrototyped, isOptimized: false, unit: !0, retainedNodes: !2)
 !17 = !DILocalVariable(name: "in", arg: 1, scope: !16, file: !1, line: 1, type: !10)
 !18 = !DILocation(line: 1, column: 14, scope: !16)
+!19 = distinct !DISubprogram(name: "foo", scope: !1, file: !1, line: 1, type: !8, isLocal: false, isDefinition: true, scopeLine: 1, flags: DIFlagPrototyped, isOptimized: false, unit: !0, retainedNodes: !2)
+!20 = !DILocalVariable(name: "in", arg: 1, scope: !19, file: !1, line: 1, type: !10)
+!21 = !DILocation(line: 1, column: 14, scope: !19)
