@@ -164,12 +164,12 @@ exit:
 ; exit value of the inner IV. Its SCEV is an AddRec of the inner loop, but all
 ; lanes leave the inner loop at the same iteration, so the loads have
 ; outer-loop stride 3.
-; TODO: Form a load group.
 define void @load_group_with_inner_exit_value(ptr noalias %dst, ptr noalias %src, i64 %N, i64 %M) {
 ; CHECK-LABEL: VPlan for loop in 'load_group_with_inner_exit_value'
-; CHECK:      WIDEN ir<%v0> = load ir<%p0>, align 4
-; CHECK:      WIDEN ir<%v1> = load ir<%p1>, align 4
-; CHECK:      WIDEN ir<%v2> = load ir<%p2>, align 4
+; CHECK:      INTERLEAVE-GROUP with factor 3, ir<%p0>
+; CHECK:        ir<%v0> = load from index 0
+; CHECK:        ir<%v1> = load from index 1
+; CHECK:        ir<%v2> = load from index 2
 ; CHECK:      WIDEN store ir<%gep.dst>, ir<%s>, align 4
 ;
 entry:
@@ -209,11 +209,11 @@ exit:
 
 ; Loads of src[2i + j.exit + {0,1}] in the outer latch, where the step of the
 ; innermost IV j is the IV %k of the middle loop.
-; TODO: Form a load group.
 define void @load_group_with_inner_exit_value_middle_step(ptr noalias %dst, ptr noalias %src, i64 %N, i64 %M) {
 ; CHECK-LABEL: VPlan for loop in 'load_group_with_inner_exit_value_middle_step'
-; CHECK:      WIDEN ir<%v0> = load ir<%p0>, align 4
-; CHECK:      WIDEN ir<%v1> = load ir<%p1>, align 4
+; CHECK:      INTERLEAVE-GROUP with factor 2, ir<%p0>
+; CHECK:        ir<%v0> = load from index 0
+; CHECK:        ir<%v1> = load from index 1
 ; CHECK:      WIDEN store ir<%gep.dst>, ir<%s>, align 4
 ;
 entry:
@@ -262,11 +262,11 @@ exit:
 
 ; Loads of src[2i + k.exit + j.exit + {0,1}] in the outer latch: an AddRec of
 ; the innermost loop whose start is an AddRec of the middle loop.
-; TODO: Form a load group.
 define void @load_group_with_inner_exit_value_three_loops(ptr noalias %dst, ptr noalias %src, i64 %N, i64 %M) {
 ; CHECK-LABEL: VPlan for loop in 'load_group_with_inner_exit_value_three_loops'
-; CHECK:      WIDEN ir<%v0> = load ir<%p0>, align 4
-; CHECK:      WIDEN ir<%v1> = load ir<%p1>, align 4
+; CHECK:      INTERLEAVE-GROUP with factor 2, ir<%p0>
+; CHECK:        ir<%v0> = load from index 0
+; CHECK:        ir<%v1> = load from index 1
 ; CHECK:      WIDEN store ir<%gep.dst>, ir<%s>, align 4
 ;
 entry:

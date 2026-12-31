@@ -376,9 +376,11 @@ static bool writesDisjointLocationsPerIteration(VPValue *Addr, Type *StoredTy,
       !GEP->getGEPNoWrapFlags().hasNoUnsignedSignedWrap() ||
       !VPDT.dominates(VPBB, Latch))
     return false;
+  // Require an AddRec of OuterLoop itself; a nested-loop AddRec can visit the
+  // same address at different (outer, inner) iterations.
   auto *Idx = dyn_cast<SCEVAddRecExpr>(
       vputils::getSCEVExprForVPValue(GEP->getOperand(1), PSE, OuterLoop));
-  if (!Idx || !Idx->hasNoUnsignedWrap())
+  if (!Idx || Idx->getLoop() != OuterLoop || !Idx->hasNoUnsignedWrap())
     return false;
 
   // Stride != 0 ensures no write-after-write.
