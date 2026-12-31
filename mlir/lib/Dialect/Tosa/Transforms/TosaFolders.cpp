@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include <functional>
 #include <numeric>
 
 #include "mlir/Dialect/Tosa/IR/TosaOps.h"
@@ -19,6 +18,7 @@
 #include "mlir/Dialect/Utils/IndexingUtils.h"
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/BuiltinTypes.h"
+#include "mlir/IR/DialectResourceBlobManager.h"
 #include "mlir/IR/Matchers.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
@@ -27,108 +27,6 @@ using namespace mlir;
 using namespace mlir::tosa;
 
 namespace {
-
-/// Apply the given transformation \p toApply to every element of the tensor to
-/// be transformed \p toTransform.
-///
-/// Elements of \p toTransform are extracted as \p SrcValueType.
-///
-/// \returns A tensor with the same size as \p toTransform, containing
-/// \p TargetValueType values of type \p TargetType.
-template <class SrcValType, class TargetValType, class TargetType>
-DenseElementsAttr applyElementWise(
-    const DenseElementsAttr &toTransform,
-    const std::function<TargetValType(const SrcValType &)> &toApply,
-    TargetType targetType) {
-  SmallVector<TargetValType> transformedValues;
-  // We already know the amount of values we will insert, reserve space for
-  // all of them to avoid dynamic resizing
-  transformedValues.reserve(toTransform.getNumElements());
-  for (auto val : toTransform.getValues<SrcValType>()) {
-    auto transformedVal = toApply(val);
-    transformedValues.push_back(transformedVal);
-  }
-
-  // Make sure that the output tensor has the expected output type
-  auto inShape = toTransform.getType();
-  auto outTy = inShape.cloneWith({}, targetType);
-
-  return DenseElementsAttr::get(outTy, transformedValues);
-}
-
-template DenseElementsAttr applyElementWise<APFloat, APFloat, FloatType>(
-    const DenseElementsAttr &toTransform,
-    const std::function<APFloat(const APFloat &)> &toApply,
-    FloatType targetType);
-
-/// Function that checks if the type contained in \p toCheck is float.
-LogicalResult notifyIfNotFloat(TypedValue<TensorType> toCheck, TosaOp location,
-                               PatternRewriter &rewriter) {
-  if (isa<FloatType>(toCheck.getType().getElementType())) {
-    return success();
-  }
-  return rewriter.notifyMatchFailure(location,
-                                     "Unexpected input tensor type: the "
-                                     "TOSA spec only allows floats");
-}
-
-/// Function that checks if \p toCheck is a dense TOSA constant tensor.
-LogicalResult notifyIfNoTosaDenseConstantTensor(TypedValue<TensorType> toCheck,
-                                                TosaOp location,
-                                                PatternRewriter &rewriter) {
-  // Check whether the tensor is constant and dense
-  // TODO We currently ensure the tensor is dense by using the correct type for
-  // the bind_value, however we do not actually need this value. It would be
-  // nicer to only have a check here.
-  DenseElementsAttr tmp;
-  if (!matchPattern(toCheck, m_Constant(&tmp))) {
-    return rewriter.notifyMatchFailure(location,
-                                       "Non-const or non-dense input tensor");
-  }
-
-  // Make sure it actually is a TOSA constant (the match allows for other
-  // constants as well)
-  if (isa<ConstOp>(toCheck.getDefiningOp())) {
-    return success();
-  }
-
-  return rewriter.notifyMatchFailure(location,
-                                     "The reciprocal can only be folded if "
-                                     "it operates on a TOSA constant");
-}
-
-/// Function that checks if \p toCheck is a dense TOSA constant float tensor.
-LogicalResult notifyIfNotConstantFloatTosaTensor(TypedValue<TensorType> toCheck,
-                                                 TosaOp location,
-                                                 PatternRewriter &rewriter) {
-  auto floatCheck = notifyIfNotFloat(toCheck, location, rewriter);
-  if (failed(floatCheck)) {
-    return floatCheck;
-  }
-  return notifyIfNoTosaDenseConstantTensor(toCheck, location, rewriter);
-}
-
-/// Heuristic to decide when to replace a unary operation on a constant with the
-/// folded value.
-/// Folding operations on constants can lead to an increased memory usage
-/// whenever the input cannot be replaced but a new constant is inserted. Hence,
-/// this will currently only suggest folding when the memory impact is
-/// negligible.
-/// Takes the \p unaryOp and the constant input \p values.
-/// \returns Whether folding should be applied.
-bool constantUnaryOpShouldBeFolded(TosaOp unaryOp, DenseElementsAttr values) {
-  assert(unaryOp->getNumOperands() == 1);
-  auto inputOp = unaryOp->getOperand(0);
-
-  // If the input is a splat, we don't care for the number of users
-  if (isa<SplatElementsAttr>(values)) {
-    return true;
-  }
-
-  // If this is the only use of the tensor it should be replaced as no
-  // additional memory is required
-  return inputOp.hasOneUse();
-}
 
 template <typename RangeType>
 auto transposeValues(const RangeType &data, ShapedType inputType,
@@ -308,42 +206,54 @@ struct TosaFoldConstantTranspose : public OpRewritePattern<tosa::TransposeOp> {
 };
 
 struct TosaFoldConstantReciprocal : public OpRewritePattern<ReciprocalOp> {
-
   using Base::Base;
 
   LogicalResult matchAndRewrite(ReciprocalOp recip,
                                 PatternRewriter &rewriter) const override {
-    auto inputTensor = recip.getInput1();
-
-    // Check that we can apply folding
-    auto preCondCheck =
-        notifyIfNotConstantFloatTosaTensor(inputTensor, recip, rewriter);
-    if (failed(preCondCheck)) {
-      return preCondCheck;
-    }
-
-    // Extract the tensor values
-    DenseElementsAttr inputValues;
-    matchPattern(inputTensor, m_Constant(&inputValues));
-
-    // Check whether this should be folded.
-    if (!constantUnaryOpShouldBeFolded(recip, inputValues)) {
+    auto input = recip.getInput1();
+    auto constant = input.getDefiningOp<ConstOp>();
+    if (!constant || !isa<FloatType>(input.getType().getElementType()))
       return rewriter.notifyMatchFailure(
-          recip, "Currently, reciprocals will only be folded if the input "
-                 "tensor has a single user");
-    }
+          recip, "expected a floating-point TOSA constant");
 
-    if (inputTensor.getType() != recip.getType())
+    if (input.getType() != recip.getType())
       return rewriter.notifyMatchFailure(
           recip, "input tensor and reciprocal output have different type");
 
-    // Create a new tensor with the updated values
-    auto newTensor = applyElementWise<APFloat, APFloat, FloatType>(
-        inputValues, &ReciprocalOp::calcOneElement,
-        cast<FloatType>(inputValues.getElementType()));
+    auto values = dyn_cast<DenseElementsAttr>(constant.getValues());
+    if (!values) {
+      auto resource = dyn_cast<DenseResourceElementsAttr>(constant.getValues());
+      if (!resource)
+        return rewriter.notifyMatchFailure(recip,
+                                           "unsupported constant storage");
+      if (!resource.getType().hasStaticShape())
+        return rewriter.notifyMatchFailure(
+            recip, "resource tensor must have a static shape");
+      auto *blob = resource.getRawHandle().getBlob();
+      if (!blob || !DenseElementsAttr::isValidRawBuffer(resource.getType(),
+                                                        blob->getData()))
+        return rewriter.notifyMatchFailure(recip, "unavailable resource data");
+      values = DenseElementsAttr::getFromRawBuffer(resource.getType(),
+                                                   blob->getData());
+    }
 
-    // Replace the use of the reciprocal with the transformed tensor
-    rewriter.replaceOpWithNewOp<ConstOp>(recip, newTensor.getType(), newTensor);
+    // Shared inputs remain live after folding, so only fold non-splats when
+    // the input has a single use to avoid increasing constant memory.
+    if (!input.hasOneUse() && !values.isSplat())
+      return rewriter.notifyMatchFailure(
+          recip, "folding a shared non-splat constant is disabled");
+
+    SmallVector<APFloat> result;
+    if (values.isSplat()) {
+      result.push_back(
+          ReciprocalOp::calcOneElement(values.getSplatValue<APFloat>()));
+    } else {
+      result.reserve(values.getNumElements());
+      for (const APFloat &value : values.getValues<APFloat>())
+        result.push_back(ReciprocalOp::calcOneElement(value));
+    }
+    auto folded = DenseElementsAttr::get(values.getType(), result);
+    rewriter.replaceOpWithNewOp<ConstOp>(recip, recip.getType(), folded);
     return success();
   }
 };

@@ -135,3 +135,32 @@ func.func @reciprocal_of_const_sparse() -> tensor<32xbf16> {
     %1 = "tosa.reciprocal"(%0) : (tensor<32xbf16>) -> tensor<32xbf16>
     return %1 : tensor<32xbf16>
 }
+
+// CHECK-LABEL: @reciprocal_shared_dense
+func.func @reciprocal_shared_dense() -> (tensor<2xf32>, tensor<2xf32>, tensor<2xf32>) {
+  // CHECK-DAG: %[[INPUT:.*]] = tosa.const values(dense<[2.000000e+00, 4.000000e+00]> : tensor<2xf32>)
+  // CHECK: %[[RESULT:.*]] = tosa.reciprocal %[[INPUT]]
+  // CHECK: return %[[INPUT]], %[[RESULT]], %[[RESULT]]
+  %input = tosa.const values(dense<[2.0, 4.0]> : tensor<2xf32>) : () -> tensor<2xf32>
+  %result = tosa.reciprocal %input : (tensor<2xf32>) -> tensor<2xf32>
+  return %input, %result, %result : tensor<2xf32>, tensor<2xf32>, tensor<2xf32>
+}
+
+// Splats have negligible memory cost even when the input has other uses.
+// CHECK-LABEL: @reciprocal_shared_splat
+func.func @reciprocal_shared_splat() -> (tensor<197x1xf32>, tensor<197x1xf32>) {
+  // CHECK-DAG: %[[INPUT:.*]] = tosa.const values(dense<4.000000e+00> : tensor<197x1xf32>)
+  // CHECK-DAG: %[[RESULT:.*]] = tosa.const values(dense<2.500000e-01> : tensor<197x1xf32>)
+  // CHECK: return %[[INPUT]], %[[RESULT]]
+  %input = tosa.const values(dense<4.0> : tensor<197x1xf32>) : () -> tensor<197x1xf32>
+  %result = tosa.reciprocal %input : (tensor<197x1xf32>) -> tensor<197x1xf32>
+  return %input, %result : tensor<197x1xf32>, tensor<197x1xf32>
+}
+
+// CHECK-LABEL: @reciprocal_runtime
+func.func @reciprocal_runtime(%input: tensor<1x12x197x1xf32>) -> tensor<1x12x197x1xf32> {
+  // CHECK-NEXT: %[[RESULT:.*]] = tosa.reciprocal %arg0
+  // CHECK-NEXT: return %[[RESULT]]
+  %result = tosa.reciprocal %input : (tensor<1x12x197x1xf32>) -> tensor<1x12x197x1xf32>
+  return %result : tensor<1x12x197x1xf32>
+}
