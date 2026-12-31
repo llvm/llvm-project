@@ -14692,6 +14692,11 @@ SDValue SITargetLowering::LowerATOMIC_CMP_SWAP(SDValue Op,
 SDValue
 SITargetLowering::performUCharToFloatCombine(SDNode *N,
                                              DAGCombinerInfo &DCI) const {
+  // A uniform conversion has an SALU form; the byte conversions are VALU only
+  // and would pull the users of the result onto the VALU.
+  if (!N->isDivergent() && Subtarget->hasSALUFloatInsts())
+    return SDValue();
+
   EVT VT = N->getValueType(0);
   EVT ScalarVT = VT.getScalarType();
   if (ScalarVT != MVT::f32 && ScalarVT != MVT::f16)
