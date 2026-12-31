@@ -2254,10 +2254,10 @@ static bool foldUntilFit(MutableArrayRef<AsmOperandReg> Regs,
 /// its registers overlaps registers of that class, e.g. once for GR64 against
 /// GR32. That, and keeping physreg uses out of the defs' registers, errs
 /// toward folding more than necessary rather than running out of registers.
-/// If folding can't make them fit by that estimate, only what they need if
-/// each register takes the fewest registers it can is folded, and if that
-/// can't make them fit either, every foldable register that the asm only
-/// reads, as choosing 'm' for an "rm" input did.
+/// If folding can't make them fit by that estimate, every foldable register
+/// that the asm only reads is folded, as choosing 'm' for an "rm" input did,
+/// and so are the outputs that need folding for the operands to fit if each
+/// register takes the fewest registers it can.
 void RegAllocFastImpl::selectInlineAsmRegsToFold(
     const MachineInstr &MI, SmallVectorImpl<Register> &ToFold) const {
   // Most inline asm has no foldable operand, so skip the analysis below.
@@ -2360,25 +2360,34 @@ void RegAllocFastImpl::selectInlineAsmRegsToFold(
                    *TRI, ToFold))
     return;
 
-  // The estimate errs high, so the operands may fit anyway, and folding more
-  // than they need can then keep them from fitting: this allocator assigns
-  // them in order, without looking ahead. So start over, and fold only what
-  // they need if each takes the fewest registers it can and the defs can take
-  // the physreg uses' registers.
+  // The estimate errs high, so the operands may fit anyway. Folding every
+  // foldable register that the asm only reads, as below, keeps what compiled
+  // when an "rm" input was always 'm', but never folds an output. So start
+  // over, and find what to fold if each register takes the fewest registers
+  // it can and the defs can take the physreg uses' registers. That count errs
+  // low, e.g. it counts a GR32 register as taking no GR32_ABCD register, since
+  // it could take ESI or EDI, so it can fold fewer inputs than the operands
+  // need. Fold the inputs that it leaves too, so that this only adds outputs
+  // to what the fallback below folds.
   for (AsmOperandReg &R : Regs)
     R.Folded = false;
 
   ToFold.clear();
   if (foldUntilFit(Regs, PhysDefs, UseTaken, /*Fewest=*/true, *RegClassInfo,
-                   *TRI, ToFold))
+                   *TRI, ToFold)) {
+    for (const AsmOperandReg &R : Regs)
+      if (R.Foldable && !R.InDefs && !R.Folded)
+        ToFold.push_back(R.Reg);
+
     return;
+  }
 
   // Even that can find no fit when the estimate is wrong, e.g. it counts DL
   // and DH as two registers of GR32 although they share EDX. Fold every
   // foldable register that the asm only reads then, as choosing 'm' for its
-  // "rm" inputs did, so that what compiled that way still does. Folding a
-  // register the asm writes could take a register from another operand (see
-  // above), and wasn't done before.
+  // "rm" inputs did, so that what compiled that way still does. Folding an
+  // output as well could keep the others from fitting, since this allocator
+  // assigns them in order without looking ahead.
   ToFold.clear();
   for (const AsmOperandReg &R : Regs)
     if (R.Foldable && !R.InDefs)

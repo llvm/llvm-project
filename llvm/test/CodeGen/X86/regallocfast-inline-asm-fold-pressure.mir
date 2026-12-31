@@ -804,3 +804,58 @@ body: |
     INLINEASM &"", sideeffect attdialect, reguse:GR64_NOREX2 foldable, %2, clobber, implicit-def dead early-clobber $rax, clobber, implicit-def dead early-clobber $rbx, clobber, implicit-def dead early-clobber $rcx, clobber, implicit-def dead early-clobber $rdx, clobber, implicit-def dead early-clobber $rsi, clobber, implicit-def dead early-clobber $rdi, clobber, implicit-def dead early-clobber $rbp, clobber, implicit-def dead early-clobber $r8, clobber, implicit-def dead early-clobber $r9, clobber, implicit-def dead early-clobber $r10, clobber, implicit-def dead early-clobber $r11, clobber, implicit-def dead early-clobber $r12, clobber, implicit-def dead early-clobber $r13, clobber, implicit-def dead early-clobber $r14, clobber, implicit-def dead early-clobber $r15
     RET 0
 ...
+---
+# Two "rm" inputs, four 'Q' inputs, and an "r" input, with the clobbers
+# leaving RAX, RBX, RCX, RDX, RSI, and RDI, as from
+#
+#   void test_fewest_regression(int *p) {
+#     asm volatile("# %0 %1 %2 %3 %4 %5 %6"
+#                  : : "rm"(p[0]), "rm"(p[1]), "Q"(p[2]), "Q"(p[3]),
+#                      "Q"(p[4]), "Q"(p[5]), "r"(p[6])
+#                  : "rbp", "r8", "r9", "r10", "r11", "r12", "r13", "r14",
+#                    "r15");
+#   }
+#
+# compiled with -O2 -mllvm -regalloc=fast. Both "rm" inputs are folded, as
+# choosing 'm' for them did. Folding one would leave just enough registers if
+# the other took RSI or RDI, but this allocator gives it one of RAX, RBX, RCX,
+# and RDX, leaving none for the last 'Q' input. Counting each register as the
+# fewest registers of a class it can take misses that, since a GR32 register
+# that could take ESI or EDI counts as taking no GR32_ABCD register.
+name:            test_fewest_regression
+body:             |
+  bb.0:
+    liveins: $rdi
+
+    ; CHECK-LABEL: name: test_fewest_regression
+    ; CHECK: liveins: $rdi
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: renamable $eax = MOV32rm renamable $rdi, 1, $noreg, 0, $noreg :: (load (s32))
+    ; CHECK-NEXT: MOV32mr %stack.0, 1, $noreg, 0, $noreg, killed renamable $eax :: (store (s32) into %stack.0)
+    ; CHECK-NEXT: renamable $eax = MOV32rm renamable $rdi, 1, $noreg, 4, $noreg :: (load (s32))
+    ; CHECK-NEXT: MOV32mr %stack.1, 1, $noreg, 0, $noreg, killed renamable $eax :: (store (s32) into %stack.1)
+    ; CHECK-NEXT: renamable $eax = MOV32rm renamable $rdi, 1, $noreg, 8, $noreg :: (load (s32))
+    ; CHECK-NEXT: renamable $ecx = MOV32rm renamable $rdi, 1, $noreg, 12, $noreg :: (load (s32))
+    ; CHECK-NEXT: renamable $edx = MOV32rm renamable $rdi, 1, $noreg, 16, $noreg :: (load (s32))
+    ; CHECK-NEXT: renamable $ebx = MOV32rm renamable $rdi, 1, $noreg, 20, $noreg :: (load (s32))
+    ; CHECK-NEXT: renamable $esi = MOV32rm killed renamable $rdi, 1, $noreg, 24, $noreg :: (load (s32))
+    ; CHECK-NEXT: INLINEASM &"# $0 $1 $2 $3 $4 $5 $6", sideeffect mayload attdialect, mem:m ops:5, %stack.0, 1, $noreg, 0, $noreg, mem:m ops:5, %stack.1, 1, $noreg, 0, $noreg, reguse:GR32_ABCD, killed renamable $eax, reguse:GR32_ABCD, killed renamable $ecx, reguse:GR32_ABCD, killed renamable $edx, reguse:GR32_ABCD, killed renamable $ebx, reguse:GR32_NOREX2, killed renamable $esi, clobber, implicit-def dead early-clobber $rbp, clobber, implicit-def dead early-clobber $r8, clobber, implicit-def dead early-clobber $r9, clobber, implicit-def dead early-clobber $r10, clobber, implicit-def dead early-clobber $r11, clobber, implicit-def dead early-clobber $r12, clobber, implicit-def dead early-clobber $r13, clobber, implicit-def dead early-clobber $r14, clobber, implicit-def dead early-clobber $r15 :: (load (s32) from %stack.0), (load (s32) from %stack.1)
+    ; CHECK-NEXT: RET 0
+    %7:gr64 = COPY $rdi
+    %8:gr32 = MOV32rm %7, 1, $noreg, 0, $noreg :: (load (s32))
+    %9:gr32 = MOV32rm %7, 1, $noreg, 4, $noreg :: (load (s32))
+    %10:gr32 = MOV32rm %7, 1, $noreg, 8, $noreg :: (load (s32))
+    %11:gr32 = MOV32rm %7, 1, $noreg, 12, $noreg :: (load (s32))
+    %12:gr32 = MOV32rm %7, 1, $noreg, 16, $noreg :: (load (s32))
+    %13:gr32 = MOV32rm %7, 1, $noreg, 20, $noreg :: (load (s32))
+    %14:gr32 = MOV32rm %7, 1, $noreg, 24, $noreg :: (load (s32))
+    %0:gr32_norex2 = COPY %8
+    %1:gr32_norex2 = COPY %9
+    %2:gr32_abcd = COPY %10
+    %3:gr32_abcd = COPY %11
+    %4:gr32_abcd = COPY %12
+    %5:gr32_abcd = COPY %13
+    %6:gr32_norex2 = COPY %14
+    INLINEASM &"# $0 $1 $2 $3 $4 $5 $6", sideeffect attdialect, reguse:GR32_NOREX2 foldable, %0, reguse:GR32_NOREX2 foldable, %1, reguse:GR32_ABCD, %2, reguse:GR32_ABCD, %3, reguse:GR32_ABCD, %4, reguse:GR32_ABCD, %5, reguse:GR32_NOREX2, %6, clobber, implicit-def dead early-clobber $rbp, clobber, implicit-def dead early-clobber $r8, clobber, implicit-def dead early-clobber $r9, clobber, implicit-def dead early-clobber $r10, clobber, implicit-def dead early-clobber $r11, clobber, implicit-def dead early-clobber $r12, clobber, implicit-def dead early-clobber $r13, clobber, implicit-def dead early-clobber $r14, clobber, implicit-def dead early-clobber $r15
+    RET 0
+...
