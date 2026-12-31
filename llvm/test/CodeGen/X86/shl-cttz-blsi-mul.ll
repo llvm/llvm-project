@@ -41,8 +41,8 @@ define i32 @mul_nonzero(i32 %x, i32 %y){
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    orl $2, %eax
-; X86-NEXT:    blsil %eax, %eax
-; X86-NEXT:    imull {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    tzcntl %eax, %eax
+; X86-NEXT:    shlxl %eax, {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    retl
 ;
 ; NOBMI-LABEL: mul_nonzero:
@@ -57,15 +57,17 @@ define i32 @mul_nonzero(i32 %x, i32 %y){
 ; BMI-LABEL: mul_nonzero:
 ; BMI:       # %bb.0:
 ; BMI-NEXT:    orl $2, %esi
-; BMI-NEXT:    blsil %esi, %eax
-; BMI-NEXT:    imull %edi, %eax
+; BMI-NEXT:    tzcntl %esi, %eax
+; BMI-NEXT:    shlxl %eax, %edi, %eax
 ; BMI-NEXT:    retq
 ;
 ; BMI1ONLY-LABEL: mul_nonzero:
 ; BMI1ONLY:       # %bb.0:
 ; BMI1ONLY-NEXT:    orl $2, %esi
-; BMI1ONLY-NEXT:    blsil %esi, %eax
-; BMI1ONLY-NEXT:    imull %edi, %eax
+; BMI1ONLY-NEXT:    movl %edi, %eax
+; BMI1ONLY-NEXT:    tzcntl %esi, %ecx
+; BMI1ONLY-NEXT:    # kill: def $cl killed $cl killed $ecx
+; BMI1ONLY-NEXT:    shll %cl, %eax
 ; BMI1ONLY-NEXT:    retq
     %y2 = or i32 %y, 2
     %neg = sub i32 0, %y2
@@ -124,8 +126,8 @@ define i32 @mul_nonzero_commuted(i32 %x, i32 %y){
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    orl $2, %eax
-; X86-NEXT:    blsil %eax, %eax
-; X86-NEXT:    imull {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    tzcntl %eax, %eax
+; X86-NEXT:    shlxl %eax, {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    retl
 ;
 ; NOBMI-LABEL: mul_nonzero_commuted:
@@ -140,15 +142,17 @@ define i32 @mul_nonzero_commuted(i32 %x, i32 %y){
 ; BMI-LABEL: mul_nonzero_commuted:
 ; BMI:       # %bb.0:
 ; BMI-NEXT:    orl $2, %esi
-; BMI-NEXT:    blsil %esi, %eax
-; BMI-NEXT:    imull %edi, %eax
+; BMI-NEXT:    tzcntl %esi, %eax
+; BMI-NEXT:    shlxl %eax, %edi, %eax
 ; BMI-NEXT:    retq
 ;
 ; BMI1ONLY-LABEL: mul_nonzero_commuted:
 ; BMI1ONLY:       # %bb.0:
 ; BMI1ONLY-NEXT:    orl $2, %esi
-; BMI1ONLY-NEXT:    blsil %esi, %eax
-; BMI1ONLY-NEXT:    imull %edi, %eax
+; BMI1ONLY-NEXT:    movl %edi, %eax
+; BMI1ONLY-NEXT:    tzcntl %esi, %ecx
+; BMI1ONLY-NEXT:    # kill: def $cl killed $cl killed $ecx
+; BMI1ONLY-NEXT:    shll %cl, %eax
 ; BMI1ONLY-NEXT:    retq
     %y2 = or i32 %y, 2
     %neg = sub i32 0, %y2
@@ -199,15 +203,17 @@ define i64 @mul_nonzero_i64(i64 %x, i64 %y){
 ; BMI-LABEL: mul_nonzero_i64:
 ; BMI:       # %bb.0:
 ; BMI-NEXT:    orq $2, %rsi
-; BMI-NEXT:    blsiq %rsi, %rax
-; BMI-NEXT:    imulq %rdi, %rax
+; BMI-NEXT:    tzcntq %rsi, %rax
+; BMI-NEXT:    shlxq %rax, %rdi, %rax
 ; BMI-NEXT:    retq
 ;
 ; BMI1ONLY-LABEL: mul_nonzero_i64:
 ; BMI1ONLY:       # %bb.0:
 ; BMI1ONLY-NEXT:    orq $2, %rsi
-; BMI1ONLY-NEXT:    blsiq %rsi, %rax
-; BMI1ONLY-NEXT:    imulq %rdi, %rax
+; BMI1ONLY-NEXT:    movq %rdi, %rax
+; BMI1ONLY-NEXT:    tzcntq %rsi, %rcx
+; BMI1ONLY-NEXT:    # kill: def $cl killed $cl killed $rcx
+; BMI1ONLY-NEXT:    shlq %cl, %rax
 ; BMI1ONLY-NEXT:    retq
     %y2 = or i64 %y, 2
     %neg = sub i64 0, %y2
@@ -239,16 +245,18 @@ define i16 @mul_nonzero_i16(i16 %x, i16 %y){
 ; BMI-LABEL: mul_nonzero_i16:
 ; BMI:       # %bb.0:
 ; BMI-NEXT:    orl $2, %esi
-; BMI-NEXT:    blsil %esi, %eax
-; BMI-NEXT:    imull %edi, %eax
+; BMI-NEXT:    tzcntl %esi, %eax
+; BMI-NEXT:    shlxl %eax, %edi, %eax
 ; BMI-NEXT:    # kill: def $ax killed $ax killed $eax
 ; BMI-NEXT:    retq
 ;
 ; BMI1ONLY-LABEL: mul_nonzero_i16:
 ; BMI1ONLY:       # %bb.0:
 ; BMI1ONLY-NEXT:    orl $2, %esi
-; BMI1ONLY-NEXT:    blsil %esi, %eax
-; BMI1ONLY-NEXT:    imull %edi, %eax
+; BMI1ONLY-NEXT:    movl %edi, %eax
+; BMI1ONLY-NEXT:    tzcntl %esi, %ecx
+; BMI1ONLY-NEXT:    # kill: def $cl killed $cl killed $ecx
+; BMI1ONLY-NEXT:    shll %cl, %eax
 ; BMI1ONLY-NEXT:    # kill: def $ax killed $ax killed $eax
 ; BMI1ONLY-NEXT:    retq
     %y2 = or i16 %y, 2
