@@ -111,18 +111,14 @@ define <16 x i8> @tbl4_v4i8(<4 x i8> %a, <4 x i8> %b, <4 x i8> %c, <4 x i8> %d) 
 ;
 ; CHECKBE-LABEL: tbl4_v4i8:
 ; CHECKBE:       // %bb.0:
-; CHECKBE-NEXT:    // kill: def $d3 killed $d3 def $q3
-; CHECKBE-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECKBE-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECKBE-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECKBE-NEXT:    rev64 v4.4h, v0.4h
 ; CHECKBE-NEXT:    adrp x8, .LCPI4_0
 ; CHECKBE-NEXT:    add x8, x8, :lo12:.LCPI4_0
-; CHECKBE-NEXT:    rev64 v6.16b, v3.16b
-; CHECKBE-NEXT:    rev64 v5.16b, v2.16b
-; CHECKBE-NEXT:    rev64 v4.16b, v1.16b
-; CHECKBE-NEXT:    rev64 v3.16b, v0.16b
+; CHECKBE-NEXT:    rev64 v5.4h, v1.4h
 ; CHECKBE-NEXT:    ld1 { v0.16b }, [x8]
-; CHECKBE-NEXT:    tbl v0.16b, { v3.16b, v4.16b, v5.16b, v6.16b }, v0.16b
+; CHECKBE-NEXT:    rev64 v6.4h, v2.4h
+; CHECKBE-NEXT:    rev64 v7.4h, v3.4h
+; CHECKBE-NEXT:    tbl v0.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v0.16b
 ; CHECKBE-NEXT:    rev64 v0.16b, v0.16b
 ; CHECKBE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; CHECKBE-NEXT:    ret
@@ -145,17 +141,14 @@ define <8 x i16> @tbl3_v2i16(<2 x i16> %a, <2 x i16> %b, <2 x i16> %c) {
 ;
 ; CHECKBE-LABEL: tbl3_v2i16:
 ; CHECKBE:       // %bb.0:
-; CHECKBE-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECKBE-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECKBE-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECKBE-NEXT:    rev64 v3.2s, v0.2s
 ; CHECKBE-NEXT:    adrp x8, .LCPI5_0
 ; CHECKBE-NEXT:    add x8, x8, :lo12:.LCPI5_0
-; CHECKBE-NEXT:    rev64 v4.16b, v2.16b
-; CHECKBE-NEXT:    rev64 v3.16b, v1.16b
-; CHECKBE-NEXT:    rev64 v2.16b, v0.16b
+; CHECKBE-NEXT:    rev64 v4.2s, v1.2s
 ; CHECKBE-NEXT:    ld1 { v0.16b }, [x8]
-; CHECKBE-NEXT:    tbl v0.16b, { v2.16b, v3.16b, v4.16b }, v0.16b
-; CHECKBE-NEXT:    rev64 v0.16b, v0.16b
+; CHECKBE-NEXT:    rev64 v5.2s, v2.2s
+; CHECKBE-NEXT:    tbl v0.16b, { v3.16b, v4.16b, v5.16b }, v0.16b
+; CHECKBE-NEXT:    rev64 v0.8h, v0.8h
 ; CHECKBE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; CHECKBE-NEXT:    ret
   %x = shufflevector <2 x i16> %a, <2 x i16> %b, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
@@ -178,17 +171,13 @@ define <8 x i8> @tbl4_v2i8(<2 x i8> %a, <2 x i8> %b, <2 x i8> %c, <2 x i8> %d) {
 ;
 ; CHECKBE-LABEL: tbl4_v2i8:
 ; CHECKBE:       // %bb.0:
-; CHECKBE-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECKBE-NEXT:    rev64 v7.16b, v1.16b
-; CHECKBE-NEXT:    // kill: def $d3 killed $d3 def $q3
-; CHECKBE-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECKBE-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECKBE-NEXT:    rev64 v4.2s, v0.2s
 ; CHECKBE-NEXT:    adrp x8, .LCPI6_0
 ; CHECKBE-NEXT:    add x8, x8, :lo12:.LCPI6_0
-; CHECKBE-NEXT:    rev64 v6.16b, v3.16b
-; CHECKBE-NEXT:    rev64 v5.16b, v2.16b
-; CHECKBE-NEXT:    rev64 v4.16b, v0.16b
+; CHECKBE-NEXT:    rev64 v5.2s, v2.2s
 ; CHECKBE-NEXT:    ld1 { v0.8b }, [x8]
+; CHECKBE-NEXT:    rev64 v6.2s, v3.2s
+; CHECKBE-NEXT:    rev64 v7.2s, v1.2s
 ; CHECKBE-NEXT:    tbl v0.8b, { v4.16b, v5.16b, v6.16b, v7.16b }, v0.8b
 ; CHECKBE-NEXT:    rev64 v0.8b, v0.8b
 ; CHECKBE-NEXT:    ret
@@ -211,17 +200,17 @@ define <8 x i16> @tbl3_v4i32(<4 x i32> %a, <4 x i32> %b, <4 x i32> %c) {
 ;
 ; CHECKBE-LABEL: tbl3_v4i32:
 ; CHECKBE:       // %bb.0:
-; CHECKBE-NEXT:    rev64 v2.16b, v2.16b
-; CHECKBE-NEXT:    rev64 v1.16b, v1.16b
+; CHECKBE-NEXT:    rev64 v2.4s, v2.4s
+; CHECKBE-NEXT:    rev64 v1.4s, v1.4s
 ; CHECKBE-NEXT:    adrp x8, .LCPI7_0
 ; CHECKBE-NEXT:    add x8, x8, :lo12:.LCPI7_0
-; CHECKBE-NEXT:    rev64 v0.16b, v0.16b
+; CHECKBE-NEXT:    rev64 v0.4s, v0.4s
 ; CHECKBE-NEXT:    ext v4.16b, v2.16b, v2.16b, #8
 ; CHECKBE-NEXT:    ext v3.16b, v1.16b, v1.16b, #8
 ; CHECKBE-NEXT:    ext v2.16b, v0.16b, v0.16b, #8
 ; CHECKBE-NEXT:    ld1 { v0.16b }, [x8]
 ; CHECKBE-NEXT:    tbl v0.16b, { v2.16b, v3.16b, v4.16b }, v0.16b
-; CHECKBE-NEXT:    rev64 v0.16b, v0.16b
+; CHECKBE-NEXT:    rev64 v0.8h, v0.8h
 ; CHECKBE-NEXT:    ext v0.16b, v0.16b, v0.16b, #8
 ; CHECKBE-NEXT:    ret
   %e0 = extractelement <4 x i32> %a, i32 0
