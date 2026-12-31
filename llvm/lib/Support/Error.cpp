@@ -53,6 +53,7 @@ static ErrorErrorCategory &getErrorErrorCat() {
 void ErrorInfoBase::anchor() {}
 char ErrorInfoBase::ID = 0;
 char ErrorList::ID = 0;
+template class LLVM_EXPORT_TEMPLATE llvm::ErrorInfo<llvm::ErrorList>;
 void ECError::anchor() {}
 char ECError::ID = 0;
 char StringError::ID = 0;
