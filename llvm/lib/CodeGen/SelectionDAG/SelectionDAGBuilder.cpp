@@ -13409,12 +13409,17 @@ static void readPhysRegsAtBlockEntry(SDValue &V, MachineBasicBlock &MBB,
     // restores it, which the target lowers. Otherwise, use VT's class, which
     // leaves the register allocator the most choice, if VT has one and it
     // contains PhysReg. An Untyped register pair, such as an i128 on SystemZ,
-    // has none, so it keeps the pair's own class.
+    // has none, so it keeps the pair's own class. A register that the
+    // allocator never hands out, such as RISC-V's vl or SystemZ's a0, has no
+    // class that a virtual register can have, so it gets VT's class too, as
+    // in the asm's own block.
     const TargetRegisterClass *RC = TRI->getMinimalPhysRegClass(PhysReg);
     bool CrossCopy = RC->expensiveOrImpossibleToCopy();
+    bool Unallocatable = !RC->isAllocatable();
     if (CrossCopy)
       RC = TRI->getCrossCopyRegClass(RC);
-    else if (TLI.isTypeLegal(VT) && TLI.getRegClassFor(VT)->contains(PhysReg))
+    else if (TLI.isTypeLegal(VT) &&
+             (Unallocatable || TLI.getRegClassFor(VT)->contains(PhysReg)))
       RC = TLI.getRegClassFor(VT);
 
     // This marks PhysReg live-in, once, and reuses the copy if another output
@@ -13423,8 +13428,11 @@ static void readPhysRegsAtBlockEntry(SDValue &V, MachineBasicBlock &MBB,
 
     // The copy kills PhysReg. When nothing clobbers PhysReg before the
     // restore, the peephole optimizer removes the restore, so the read after
-    // it then uses PhysReg past that kill.
-    if (CrossCopy)
+    // it then uses PhysReg past that kill. A copy from a register that the
+    // allocator never hands out can be rewritten to read it into a virtual
+    // register first, as SystemZ does for an access register, which would
+    // leave the kill on that virtual register.
+    if (CrossCopy || Unallocatable)
       DAG.getMachineFunction()
           .getRegInfo()
           .getVRegDef(VReg)
