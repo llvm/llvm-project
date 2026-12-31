@@ -81,3 +81,259 @@ if.end:                      ; preds = %if.then, %entry
   %call1.i = tail call i32 @test1(i64 %i1)
   ret i32 0
 }
+
+define <4 x i32> @phi_masks_select(<4 x i32> %a, <4 x i32> %b, <4 x i32> %x, <4 x i32> %y, i1 %p) {
+; CHECK-LABEL: phi_masks_select:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    sub sp, sp, #80
+; CHECK-NEXT:    str x30, [sp, #64] // 8-byte Spill
+; CHECK-NEXT:    .cfi_def_cfa_offset 80
+; CHECK-NEXT:    .cfi_offset w30, -16
+; CHECK-NEXT:    stp q2, q3, [sp, #32] // 32-byte Folded Spill
+; CHECK-NEXT:    tbz w0, #0, .LBB2_2
+; CHECK-NEXT:  // %bb.1: // %t
+; CHECK-NEXT:    stp q0, q1, [sp] // 32-byte Folded Spill
+; CHECK-NEXT:    bl g1
+; CHECK-NEXT:    ldp q1, q0, [sp] // 32-byte Folded Reload
+; CHECK-NEXT:    ldr q2, [sp, #32] // 16-byte Reload
+; CHECK-NEXT:    cmgt v0.4s, v0.4s, v1.4s
+; CHECK-NEXT:    b .LBB2_3
+; CHECK-NEXT:  .LBB2_2: // %f
+; CHECK-NEXT:    bl g2
+; CHECK-NEXT:    ldr q2, [sp, #32] // 16-byte Reload
+; CHECK-NEXT:    cmlt v0.4s, v2.4s, #0
+; CHECK-NEXT:  .LBB2_3: // %join
+; CHECK-NEXT:    ldr q1, [sp, #48] // 16-byte Reload
+; CHECK-NEXT:    ldr x30, [sp, #64] // 8-byte Reload
+; CHECK-NEXT:    bsl v0.16b, v2.16b, v1.16b
+; CHECK-NEXT:    add sp, sp, #80
+; CHECK-NEXT:    ret
+  br i1 %p, label %t, label %f
+t:
+  call void @g1()
+  %c1 = icmp slt <4 x i32> %a, %b
+  %m1 = sext <4 x i1> %c1 to <4 x i32>
+  br label %join
+f:
+  call void @g2()
+  %m2 = ashr <4 x i32> %x, splat (i32 31)
+  br label %join
+join:
+  %m = phi <4 x i32> [ %m1, %t ], [ %m2, %f ]
+  %c = trunc <4 x i32> %m to <4 x i1>
+  %s = select <4 x i1> %c, <4 x i32> %x, <4 x i32> %y
+  ret <4 x i32> %s
+}
+
+define i4 @phi_masks_const_bitmask(<4 x float> %a, <4 x float> %b, i1 %p) {
+; CHECK-LABEL: phi_masks_const_bitmask:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    tbz w0, #0, .LBB3_2
+; CHECK-NEXT:  // %bb.1: // %t
+; CHECK-NEXT:    sub sp, sp, #48
+; CHECK-NEXT:    str x30, [sp, #32] // 8-byte Spill
+; CHECK-NEXT:    .cfi_def_cfa_offset 48
+; CHECK-NEXT:    .cfi_offset w30, -16
+; CHECK-NEXT:    stp q0, q1, [sp] // 32-byte Folded Spill
+; CHECK-NEXT:    bl g1
+; CHECK-NEXT:    ldp q1, q0, [sp] // 32-byte Folded Reload
+; CHECK-NEXT:    ldr x30, [sp, #32] // 8-byte Reload
+; CHECK-NEXT:    fcmgt v0.4s, v0.4s, v1.4s
+; CHECK-NEXT:    add sp, sp, #48
+; CHECK-NEXT:    b .LBB3_3
+; CHECK-NEXT:  .LBB3_2:
+; CHECK-NEXT:    adrp x8, .LCPI3_0
+; CHECK-NEXT:    ldr q0, [x8, :lo12:.LCPI3_0]
+; CHECK-NEXT:  .LBB3_3: // %join
+; CHECK-NEXT:    adrp x8, .LCPI3_1
+; CHECK-NEXT:    ldr q1, [x8, :lo12:.LCPI3_1]
+; CHECK-NEXT:    and v0.16b, v0.16b, v1.16b
+; CHECK-NEXT:    addv s0, v0.4s
+; CHECK-NEXT:    fmov w0, s0
+; CHECK-NEXT:    ret
+  br i1 %p, label %t, label %join
+t:
+  call void @g1()
+  %c1 = fcmp olt <4 x float> %a, %b
+  %m1 = sext <4 x i1> %c1 to <4 x i32>
+  br label %join
+join:
+  %m = phi <4 x i32> [ %m1, %t ], [ <i32 -1, i32 0, i32 -1, i32 -1>, %0 ]
+  %c = trunc <4 x i32> %m to <4 x i1>
+  %r = bitcast <4 x i1> %c to i4
+  ret i4 %r
+}
+
+define <8 x i16> @phi_masks_ashr(<8 x i16> %a, <8 x i16> %b, <8 x i16> %x, i1 %p) {
+; CHECK-LABEL: phi_masks_ashr:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    sub sp, sp, #48
+; CHECK-NEXT:    str x30, [sp, #32] // 8-byte Spill
+; CHECK-NEXT:    .cfi_def_cfa_offset 48
+; CHECK-NEXT:    .cfi_offset w30, -16
+; CHECK-NEXT:    tbz w0, #0, .LBB4_2
+; CHECK-NEXT:  // %bb.1: // %t
+; CHECK-NEXT:    stp q0, q1, [sp] // 32-byte Folded Spill
+; CHECK-NEXT:    bl g1
+; CHECK-NEXT:    ldp q1, q0, [sp] // 32-byte Folded Reload
+; CHECK-NEXT:    cmhi v0.8h, v1.8h, v0.8h
+; CHECK-NEXT:    b .LBB4_3
+; CHECK-NEXT:  .LBB4_2: // %f
+; CHECK-NEXT:    str q2, [sp, #16] // 16-byte Spill
+; CHECK-NEXT:    bl g2
+; CHECK-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
+; CHECK-NEXT:    cmlt v0.8h, v0.8h, #0
+; CHECK-NEXT:  .LBB4_3: // %join
+; CHECK-NEXT:    ldr x30, [sp, #32] // 8-byte Reload
+; CHECK-NEXT:    add sp, sp, #48
+; CHECK-NEXT:    ret
+  br i1 %p, label %t, label %f
+t:
+  call void @g1()
+  %c1 = icmp ugt <8 x i16> %a, %b
+  %m1 = sext <8 x i1> %c1 to <8 x i16>
+  br label %join
+f:
+  call void @g2()
+  %m2 = ashr <8 x i16> %x, splat (i16 15)
+  br label %join
+join:
+  %m = phi <8 x i16> [ %m1, %t ], [ %m2, %f ]
+  %r = ashr <8 x i16> %m, splat (i16 7)
+  ret <8 x i16> %r
+}
+
+define <4 x i32> @phi_known_zero_and(<4 x i32> %a, <4 x i8> %b, i1 %p, i1 %q) {
+; CHECK-LABEL: phi_known_zero_and:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    sub sp, sp, #32
+; CHECK-NEXT:    str d8, [sp, #16] // 8-byte Spill
+; CHECK-NEXT:    str x30, [sp, #24] // 8-byte Spill
+; CHECK-NEXT:    .cfi_def_cfa_offset 32
+; CHECK-NEXT:    .cfi_offset w30, -8
+; CHECK-NEXT:    .cfi_offset b8, -16
+; CHECK-NEXT:    tbz w0, #0, .LBB5_2
+; CHECK-NEXT:  // %bb.1: // %t
+; CHECK-NEXT:    str q0, [sp] // 16-byte Spill
+; CHECK-NEXT:    bl g1
+; CHECK-NEXT:    movi v0.2d, #0x0000ff000000ff
+; CHECK-NEXT:    ldr q1, [sp] // 16-byte Reload
+; CHECK-NEXT:    and v0.16b, v1.16b, v0.16b
+; CHECK-NEXT:    b .LBB5_5
+; CHECK-NEXT:  .LBB5_2: // %e
+; CHECK-NEXT:    tbz w1, #0, .LBB5_4
+; CHECK-NEXT:  // %bb.3: // %f
+; CHECK-NEXT:    fmov d8, d1
+; CHECK-NEXT:    bl g2
+; CHECK-NEXT:    bic v8.4h, #255, lsl #8
+; CHECK-NEXT:    ushll v0.4s, v8.4h, #0
+; CHECK-NEXT:    b .LBB5_5
+; CHECK-NEXT:  .LBB5_4:
+; CHECK-NEXT:    adrp x8, .LCPI5_0
+; CHECK-NEXT:    ldr q0, [x8, :lo12:.LCPI5_0]
+; CHECK-NEXT:  .LBB5_5: // %join
+; CHECK-NEXT:    ldr x30, [sp, #24] // 8-byte Reload
+; CHECK-NEXT:    ldr d8, [sp, #16] // 8-byte Reload
+; CHECK-NEXT:    add sp, sp, #32
+; CHECK-NEXT:    ret
+  br i1 %p, label %t, label %e
+e:
+  br i1 %q, label %f, label %join
+t:
+  call void @g1()
+  %z1 = and <4 x i32> %a, splat (i32 255)
+  br label %join
+f:
+  call void @g2()
+  %z2 = zext <4 x i8> %b to <4 x i32>
+  br label %join
+join:
+  %z = phi <4 x i32> [ %z1, %t ], [ %z2, %f ], [ <i32 1, i32 2, i32 3, i32 4>, %e ]
+  %r = and <4 x i32> %z, splat (i32 1023)
+  ret <4 x i32> %r
+}
+
+define <4 x i32> @phi_bool_vector_select(<4 x i32> %a, <4 x i32> %b, <4 x i32> %x, <4 x i32> %y, i1 %p) {
+; CHECK-LABEL: phi_bool_vector_select:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    sub sp, sp, #80
+; CHECK-NEXT:    str x30, [sp, #64] // 8-byte Spill
+; CHECK-NEXT:    .cfi_def_cfa_offset 80
+; CHECK-NEXT:    .cfi_offset w30, -16
+; CHECK-NEXT:    stp q2, q3, [sp, #32] // 32-byte Folded Spill
+; CHECK-NEXT:    str q0, [sp, #16] // 16-byte Spill
+; CHECK-NEXT:    tbz w0, #0, .LBB6_2
+; CHECK-NEXT:  // %bb.1: // %t
+; CHECK-NEXT:    str q1, [sp] // 16-byte Spill
+; CHECK-NEXT:    bl g1
+; CHECK-NEXT:    ldp q1, q0, [sp] // 32-byte Folded Reload
+; CHECK-NEXT:    ldr q2, [sp, #32] // 16-byte Reload
+; CHECK-NEXT:    cmgt v0.4s, v1.4s, v0.4s
+; CHECK-NEXT:    b .LBB6_3
+; CHECK-NEXT:  .LBB6_2: // %f
+; CHECK-NEXT:    bl g2
+; CHECK-NEXT:    ldp q0, q2, [sp, #16] // 32-byte Folded Reload
+; CHECK-NEXT:    cmeq v0.4s, v0.4s, v2.4s
+; CHECK-NEXT:  .LBB6_3: // %join
+; CHECK-NEXT:    xtn v0.4h, v0.4s
+; CHECK-NEXT:    ushll v0.4s, v0.4h, #0
+; CHECK-NEXT:    ldr q1, [sp, #48] // 16-byte Reload
+; CHECK-NEXT:    ldr x30, [sp, #64] // 8-byte Reload
+; CHECK-NEXT:    shl v0.4s, v0.4s, #31
+; CHECK-NEXT:    cmlt v0.4s, v0.4s, #0
+; CHECK-NEXT:    bsl v0.16b, v2.16b, v1.16b
+; CHECK-NEXT:    add sp, sp, #80
+; CHECK-NEXT:    ret
+  br i1 %p, label %t, label %f
+t:
+  call void @g1()
+  %c1 = icmp slt <4 x i32> %a, %b
+  br label %join
+f:
+  call void @g2()
+  %c2 = icmp eq <4 x i32> %a, %x
+  br label %join
+join:
+  %c = phi <4 x i1> [ %c1, %t ], [ %c2, %f ]
+  %s = select <4 x i1> %c, <4 x i32> %x, <4 x i32> %y
+  ret <4 x i32> %s
+}
+
+define <4 x i32> @phi_masks_arg_select(<4 x i32> %a, <4 x i32> %b, <4 x i32> %x, <4 x i32> %y, i1 %p) {
+; CHECK-LABEL: phi_masks_arg_select:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    tbz w0, #0, .LBB7_2
+; CHECK-NEXT:  // %bb.1: // %t
+; CHECK-NEXT:    sub sp, sp, #80
+; CHECK-NEXT:    str x30, [sp, #64] // 8-byte Spill
+; CHECK-NEXT:    .cfi_def_cfa_offset 80
+; CHECK-NEXT:    .cfi_offset w30, -16
+; CHECK-NEXT:    stp q0, q1, [sp] // 32-byte Folded Spill
+; CHECK-NEXT:    stp q2, q3, [sp, #32] // 32-byte Folded Spill
+; CHECK-NEXT:    bl g1
+; CHECK-NEXT:    ldp q1, q2, [sp, #16] // 32-byte Folded Reload
+; CHECK-NEXT:    ldr q0, [sp] // 16-byte Reload
+; CHECK-NEXT:    ldr q3, [sp, #48] // 16-byte Reload
+; CHECK-NEXT:    ldr x30, [sp, #64] // 8-byte Reload
+; CHECK-NEXT:    cmgt v1.4s, v1.4s, v0.4s
+; CHECK-NEXT:    add sp, sp, #80
+; CHECK-NEXT:  .LBB7_2: // %join
+; CHECK-NEXT:    shl v0.4s, v1.4s, #31
+; CHECK-NEXT:    cmlt v0.4s, v0.4s, #0
+; CHECK-NEXT:    bsl v0.16b, v2.16b, v3.16b
+; CHECK-NEXT:    ret
+  br i1 %p, label %t, label %join
+t:
+  call void @g1()
+  %c1 = icmp slt <4 x i32> %a, %b
+  %m1 = sext <4 x i1> %c1 to <4 x i32>
+  br label %join
+join:
+  %m = phi <4 x i32> [ %m1, %t ], [ %b, %0 ]
+  %c = trunc <4 x i32> %m to <4 x i1>
+  %s = select <4 x i1> %c, <4 x i32> %x, <4 x i32> %y
+  ret <4 x i32> %s
+}
+
+declare void @g1()
+declare void @g2()
