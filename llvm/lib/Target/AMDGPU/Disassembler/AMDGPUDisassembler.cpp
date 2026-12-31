@@ -62,7 +62,8 @@ AMDGPUDisassembler::AMDGPUDisassembler(const MCSubtargetInfo &STI,
       MAI(Ctx.getAsmInfo()),
       HwModeRegClass(STI.getHwMode(MCSubtargetInfo::HwMode_RegInfo)),
       TargetMaxInstBytes(AMDGPU::getMaxInstLength(STI)),
-      TargetID(AMDGPU::createAMDGPUTargetID(STI, "")),
+      TargetID(AMDGPU::TargetID::createFromSubtargetFeatures(
+          STI.getTargetTriple(), STI.getCPU(), "")),
       CodeObjectVersion(AMDGPU::getDefaultAMDHSACodeObjectVersion()) {
   for (auto [Symbol, Code] : AMDGPU::UCVersion::getGFXVersions())
     createConstantSymbolExpr(Symbol, Code);
