@@ -78,3 +78,41 @@ define amdgpu_ps i32 @bcnt064_ctpop_multiple_uses(i64 inreg %val0) {
   %zext = zext i1 %cmp to i32
   ret i32 %zext
 }
+
+; The source is uniform but computed in a VGPR.
+define amdgpu_ps void @bcnt032_inverse_uniform_vgpr(float inreg %a, float inreg %b, ptr addrspace(1) %out) {
+; CHECK-LABEL: bcnt032_inverse_uniform_vgpr:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    v_mov_b32_e32 v2, s1
+; CHECK-NEXT:    v_add_f32_e32 v2, s0, v2
+; CHECK-NEXT:    v_bcnt_u32_b32 v2, v2, 0
+; CHECK-NEXT:    v_sub_u32_e32 v2, 32, v2
+; CHECK-NEXT:    global_store_dword v[0:1], v2, off
+; CHECK-NEXT:    s_endpgm
+  %add = fadd float %a, %b
+  %val0 = bitcast float %add to i32
+  %result = call i32 @llvm.ctpop.i32(i32 %val0)
+  %result2 = sub i32 32, %result
+  store i32 %result2, ptr addrspace(1) %out
+  ret void
+}
+
+define amdgpu_ps void @bcnt064_inverse_uniform_vgpr(double inreg %a, double inreg %b, ptr addrspace(1) %out) {
+; CHECK-LABEL: bcnt064_inverse_uniform_vgpr:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    v_mov_b32_e32 v2, s2
+; CHECK-NEXT:    v_mov_b32_e32 v3, s3
+; CHECK-NEXT:    v_add_f64 v[2:3], s[0:1], v[2:3]
+; CHECK-NEXT:    v_bcnt_u32_b32 v2, v2, 0
+; CHECK-NEXT:    v_bcnt_u32_b32 v2, v3, v2
+; CHECK-NEXT:    v_sub_u32_e32 v2, 64, v2
+; CHECK-NEXT:    v_mov_b32_e32 v3, 0
+; CHECK-NEXT:    global_store_dwordx2 v[0:1], v[2:3], off
+; CHECK-NEXT:    s_endpgm
+  %add = fadd double %a, %b
+  %val0 = bitcast double %add to i64
+  %result = call i64 @llvm.ctpop.i64(i64 %val0)
+  %result2 = sub i64 64, %result
+  store i64 %result2, ptr addrspace(1) %out
+  ret void
+}

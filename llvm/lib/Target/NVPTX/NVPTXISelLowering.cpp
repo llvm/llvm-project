@@ -6035,6 +6035,24 @@ void NVPTXTargetLowering::getTgtMemIntrinsic(
     Info.align = Align(4);
     Infos.push_back(Info);
     return;
+  case Intrinsic::nvvm_tcgen05_commit_cg1:
+  case Intrinsic::nvvm_tcgen05_commit_cg2:
+  case Intrinsic::nvvm_tcgen05_commit_mc_cg1:
+  case Intrinsic::nvvm_tcgen05_commit_mc_cg2:
+  case Intrinsic::nvvm_tcgen05_commit_smem_a_read_cg1:
+  case Intrinsic::nvvm_tcgen05_commit_smem_a_read_cg2:
+  case Intrinsic::nvvm_tcgen05_commit_smem_a_read_mc_cg1:
+  case Intrinsic::nvvm_tcgen05_commit_smem_a_read_mc_cg2:
+    // The mbarrier object is read and updated; recording the pointer keeps
+    // its address space, which selects the generic or .shared::cluster form.
+    Info.opc = ISD::INTRINSIC_VOID;
+    Info.memVT = MVT::i64;
+    Info.ptrVal = I.getArgOperand(0);
+    Info.offset = 0;
+    Info.flags = MachineMemOperand::MOLoad | MachineMemOperand::MOStore;
+    Info.align = Align(8);
+    Infos.push_back(Info);
+    return;
   }
 }
 
