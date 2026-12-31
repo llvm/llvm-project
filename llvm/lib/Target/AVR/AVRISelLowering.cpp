@@ -1090,7 +1090,7 @@ bool AVRTargetLowering::isLegalAddressingMode(const DataLayout &DL,
   }
 
   // Flash memory instructions only allow zero offsets.
-  if (isa<PointerType>(Ty) && AS == AVR::ProgramMemory) {
+  if (AS == AVR::ProgramMemory && Offs != 0) {
     return false;
   }
 
