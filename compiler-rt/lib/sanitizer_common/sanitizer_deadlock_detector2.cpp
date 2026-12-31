@@ -320,21 +320,20 @@ void DD::MutexBeforeUnlock(DDCallback *cb, DDMutex *m, bool wlock) {
   }
 }
 
-void DD::MutexDestroy(DDCallback *cb, DDMutex *m) {
-  VPrintf(2, "#%llu: DD::MutexDestroy(%p)\n",
-      cb->lt->ctx, m);
-  DDLogicalThread *lt = cb->lt;
-
+void DD::MutexDestroy(DDCallback* cb, DDMutex* m) {
   if (m->id == kNoId)
     return;
-
-  // Remove the mutex from lt->locked if there.
-  int last = lt->nlocked - 1;
-  for (int i = last; i >= 0; i--) {
-    if (lt->locked[i].id == m->id) {
-      lt->locked[i] = lt->locked[last];
-      lt->nlocked--;
-      break;
+  if (cb && cb->lt) {
+    DDLogicalThread* lt = cb->lt;
+    VPrintf(2, "#%llu: DD::MutexDestroy(%p)\n", lt->ctx, m);
+    // Remove the mutex from lt->locked if there.
+    int last = lt->nlocked - 1;
+    for (int i = last; i >= 0; i--) {
+      if (lt->locked[i].id == m->id) {
+        lt->locked[i] = lt->locked[last];
+        lt->nlocked--;
+        break;
+      }
     }
   }
 
@@ -351,6 +350,7 @@ void DD::MutexDestroy(DDCallback *cb, DDMutex *m) {
     SpinMutexLock l(&mtx);
     free_id.push_back(m->id);
   }
+  m->id = kNoId;
 }
 
 void DD::CycleCheck(DDPhysicalThread *pt, DDLogicalThread *lt,
