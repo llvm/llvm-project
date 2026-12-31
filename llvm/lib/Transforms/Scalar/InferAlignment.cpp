@@ -26,7 +26,7 @@
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Transforms/Scalar.h"
 #include "llvm/Transforms/Utils/Local.h"
-#include <list>
+#include <deque>
 
 using namespace llvm;
 using namespace llvm::PatternMatch;
@@ -127,13 +127,17 @@ bool inferAlignment(Function &F, AssumptionCache &AC, DominatorTree &DT) {
   // pass first, because it may improve the alignments we infer below.
   for (BasicBlock &BB : F) {
     for (Instruction &I : BB) {
-      Changed |= tryToImproveAlign(
-          DL, &I, [&](Value *PtrOp, Align OldAlign, Align PrefAlign) {
-            if (PrefAlign > OldAlign)
-              return std::max(OldAlign,
-                              tryEnforceAlignment(PtrOp, PrefAlign, DL));
-            return OldAlign;
-          });
+      if (auto *PtrOp = getLoadStorePointerOperand(&I)) {
+        Align OldAlign = getLoadStoreAlignment(&I);
+        Align PrefAlign = DL.getPrefTypeAlign(getLoadStoreType(&I));
+        if (PrefAlign > OldAlign) {
+          Align NewAlign = tryEnforceAlignment(PtrOp, PrefAlign, DL);
+          if (NewAlign > OldAlign) {
+            setLoadStoreAlignment(&I, NewAlign);
+            Changed = true;
+          }
+        }
+      }
     }
   }
 
@@ -177,7 +181,7 @@ bool inferAlignment(Function &F, AssumptionCache &AC, DominatorTree &DT) {
   };
 
   // AlignmentScope is unmovable.
-  std::list<AlignmentScope> Stack;
+  std::deque<AlignmentScope> Stack;
   Stack.emplace_back(DT.getRootNode(), BestBasePointerAligns);
   while (!Stack.empty()) {
     AlignmentScope &Top = Stack.back();
