@@ -8023,14 +8023,14 @@ define signext i32 @atomicrmw_umax_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind
 ; RV64I-ZALRSC-NEXT:    sc.w a3, a3, (a0)
 ; RV64I-ZALRSC-NEXT:    bnez a3, .LBB62_3
 ; RV64I-ZALRSC-NEXT:  # %bb.6: # %then
-; RV64I-ZALRSC-NEXT:    sext.w a0, a1
+; RV64I-ZALRSC-NEXT:    mv a0, a1
 ; RV64I-ZALRSC-NEXT:    ret
 ; RV64I-ZALRSC-NEXT:  .LBB62_2: # %else
 ; RV64I-ZALRSC-NEXT:    lw a1, 0(a0)
 ; RV64I-ZALRSC-NEXT:    seqz a2, a1
 ; RV64I-ZALRSC-NEXT:    add a2, a1, a2
 ; RV64I-ZALRSC-NEXT:    sw a2, 0(a0)
-; RV64I-ZALRSC-NEXT:    sext.w a0, a1
+; RV64I-ZALRSC-NEXT:    mv a0, a1
 ; RV64I-ZALRSC-NEXT:    ret
   br i1 %c, label %then, label %else
 
