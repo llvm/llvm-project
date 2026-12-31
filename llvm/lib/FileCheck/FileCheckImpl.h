@@ -870,14 +870,15 @@ struct FileCheckString {
                FileCheckDiagList *Diags) const;
 
   /// Verifies that there is a single line in the given \p Buffer. Errors are
-  /// reported against \p SM.
-  bool CheckNext(const SourceMgr &SM, StringRef Buffer) const;
+  /// reported against \p SM if \p PrintDiags.
+  bool CheckNext(const SourceMgr &SM, StringRef Buffer, bool PrintDiags) const;
   /// Verifies that there is no newline in the given \p Buffer. Errors are
-  /// reported against \p SM.
-  bool CheckSame(const SourceMgr &SM, StringRef Buffer) const;
+  /// reported against \p SM if \p PrintDiags.
+  bool CheckSame(const SourceMgr &SM, StringRef Buffer, bool PrintDiags) const;
   /// Verifies that none of the strings in \p NotStrings are found in the given
-  /// \p Buffer. Errors are reported against \p SM and diagnostics recorded in
-  /// \p Diags according to the verbosity level set in \p Req.
+  /// \p Buffer. Errors are reported against \p SM. According to the verbosity
+  /// level set in \p Req, diagnostics are recorded in \p Diags or printed if
+  /// \p Diags is \c nullptr.
   bool CheckNot(const SourceMgr &SM, StringRef Buffer,
                 const std::vector<const DagNotPrefixInfo *> &NotStrings,
                 const FileCheckRequest &Req, FileCheckDiagList *Diags) const;

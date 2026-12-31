@@ -108,15 +108,16 @@ warnings not covered by any `CHECK:` patterns.
 :::
 
 :::{option} --dump-input <value>
-Dump input to stderr, adding annotations representing currently enabled
-diagnostics. When there are multiple occurrences of this option, the
-`<value>` that appears earliest in the list below has precedence. The
-default is `fail`.
+Instead of printing diagnostics about the input in the traditional
+compiler-diagnostic format, dump the input to stderr alongside annotations
+representing the diagnostics. When there are multiple occurrences of this
+option, the `<value>` that appears earliest in the list below has precedence.
+The default is `fail`.
 
 - `help` - Explain input dump and quit
 - `always` - Always dump input
 - `fail` - Dump input on failure
-- `never` - Never dump input
+- `never` - Never dump input (enable traditional diagnostics)
 :::
 
 :::{option} --dump-input-context <N>

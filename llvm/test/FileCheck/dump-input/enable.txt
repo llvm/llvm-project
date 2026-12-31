@@ -88,8 +88,8 @@ BADVAL:{{F|f}}ile{{C|c}}heck{{.*}}: for the --dump-input option: Cannot find opt
 ; RUN: %ProtectFileCheckOutput \
 ; RUN: not FileCheck -input-file %t.err %t.check -check-prefix=CHECK \
 ; RUN:               -match-full-lines -v 2>&1 | \
-; RUN:   FileCheck %s -match-full-lines -DCHK_FILE=%t.check \
-; RUN:                -check-prefixes=NOTRACE,ERR,DUMP-ERR,DUMP-ERR-V
+; RUN:   FileCheck %s -match-full-lines -DCHK_FILE=%t.check -DIN_FILE=%t.err \
+; RUN:                -check-prefixes=DUMP-ERR,DUMP-ERR-V
 
 ;--------------------------------------------------
 ; Check -dump-input=fail.
@@ -108,8 +108,8 @@ BADVAL:{{F|f}}ile{{C|c}}heck{{.*}}: for the --dump-input option: Cannot find opt
 ; RUN: %ProtectFileCheckOutput \
 ; RUN: not FileCheck -input-file %t.err %t.check -check-prefix=CHECK \
 ; RUN:               -match-full-lines -dump-input=fail 2>&1 | \
-; RUN:   FileCheck %s -match-full-lines -DCHK_FILE=%t.check \
-; RUN:             -check-prefixes=NOTRACE,ERR,DUMP-ERR
+; RUN:   FileCheck %s -match-full-lines -DCHK_FILE=%t.check -DIN_FILE=%t.err \
+; RUN:             -check-prefixes=DUMP-ERR
 
 ; FileCheck success, -v => no dump, no trace.
 ; RUN: %ProtectFileCheckOutput \
@@ -122,8 +122,8 @@ BADVAL:{{F|f}}ile{{C|c}}heck{{.*}}: for the --dump-input option: Cannot find opt
 ; RUN: %ProtectFileCheckOutput \
 ; RUN: not FileCheck -input-file %t.err %t.check -check-prefix=CHECK \
 ; RUN:               -match-full-lines -dump-input=fail -v 2>&1 | \
-; RUN:   FileCheck %s -match-full-lines -DCHK_FILE=%t.check \
-; RUN:                -check-prefixes=NOTRACE,ERR,DUMP-ERR,DUMP-ERR-V
+; RUN:   FileCheck %s -match-full-lines -DCHK_FILE=%t.check -DIN_FILE=%t.err \
+; RUN:                -check-prefixes=DUMP-ERR,DUMP-ERR-V
 
 ;--------------------------------------------------
 ; Check -dump-input=always.
@@ -132,15 +132,16 @@ BADVAL:{{F|f}}ile{{C|c}}heck{{.*}}: for the --dump-input option: Cannot find opt
 ; FileCheck success, -v => dump, no trace.
 ; RUN: %ProtectFileCheckOutput \
 ; RUN: FileCheck -input-file %t.good %t.check -check-prefix=CHECK \
-; RUN:           -match-full-lines -dump-input=always -v 2>&1 \
-; RUN: | FileCheck %s -match-full-lines -check-prefixes=NOTRACE,DUMP-OK
+; RUN:           -match-full-lines -dump-input=always -v 2>&1 | \
+; RUN:   FileCheck %s -match-full-lines -DCHK_FILE=%t.check -DIN_FILE=%t.good \
+; RUN:                -check-prefixes=DUMP-OK
 
 ; FileCheck fail, -v => dump, no trace.
 ; RUN: %ProtectFileCheckOutput \
 ; RUN: not FileCheck -input-file %t.err %t.check -check-prefix=CHECK \
 ; RUN:               -match-full-lines -dump-input=always -v 2>&1 | \
-; RUN:   FileCheck %s -match-full-lines -DCHK_FILE=%t.check \
-; RUN:                -check-prefixes=NOTRACE,ERR,DUMP-ERR,DUMP-ERR-V
+; RUN:   FileCheck %s -match-full-lines -DCHK_FILE=%t.check -DIN_FILE=%t.err \
+; RUN:                -check-prefixes=DUMP-ERR,DUMP-ERR-V
 
 ;--------------------------------------------------
 ; Check multiple -dump-input options.
@@ -162,8 +163,8 @@ BADVAL:{{F|f}}ile{{C|c}}heck{{.*}}: for the --dump-input option: Cannot find opt
 ; RUN: not FileCheck -input-file %t.err %t.check -check-prefix=CHECK \
 ; RUN:               -match-full-lines -dump-input=fail -dump-input=fail -v \
 ; RUN:               2>&1 | \
-; RUN:   FileCheck %s -match-full-lines -DCHK_FILE=%t.check \
-; RUN:                -check-prefixes=NOTRACE,ERR,DUMP-ERR,DUMP-ERR-V
+; RUN:   FileCheck %s -match-full-lines -DCHK_FILE=%t.check -DIN_FILE=%t.err \
+; RUN:                -check-prefixes=DUMP-ERR,DUMP-ERR-V
 
 ;- - - - - - - - - - - - - - - - - - - - - - - - -
 ; Check precedence.
@@ -179,16 +180,17 @@ BADVAL:{{F|f}}ile{{C|c}}heck{{.*}}: for the --dump-input option: Cannot find opt
 ; RUN: %ProtectFileCheckOutput \
 ; RUN: FileCheck -input-file %t.good %t.check -check-prefix=CHECK \
 ; RUN:           -match-full-lines -dump-input=always -dump-input=fail \
-; RUN:           -v 2>&1 \
-; RUN: | FileCheck %s -match-full-lines -check-prefixes=NOTRACE,DUMP-OK
+; RUN:           -v 2>&1 | \
+; RUN:   FileCheck %s -match-full-lines -DCHK_FILE=%t.check -DIN_FILE=%t.good \
+; RUN:                -check-prefixes=DUMP-OK
 
 ; fail, never => fail (FileCheck fail => dump)
 ; RUN: %ProtectFileCheckOutput \
 ; RUN: not FileCheck -input-file %t.err %t.check -check-prefix=CHECK \
 ; RUN:               -match-full-lines -dump-input=fail -dump-input=never -v \
 ; RUN:               2>&1 | \
-; RUN:   FileCheck %s -match-full-lines -DCHK_FILE=%t.check \
-; RUN:                -check-prefixes=NOTRACE,ERR,DUMP-ERR,DUMP-ERR-V
+; RUN:   FileCheck %s -match-full-lines -DCHK_FILE=%t.check -DIN_FILE=%t.err \
+; RUN:                -check-prefixes=DUMP-ERR,DUMP-ERR-V
 
 ;- - - - - - - - - - - - - - - - - - - - - - - - -
 ; Check that order doesn't matter.
@@ -198,8 +200,9 @@ BADVAL:{{F|f}}ile{{C|c}}heck{{.*}}: for the --dump-input option: Cannot find opt
 ; RUN: %ProtectFileCheckOutput \
 ; RUN: FileCheck -input-file %t.good %t.check -check-prefix=CHECK \
 ; RUN:           -match-full-lines -dump-input=fail -dump-input=always \
-; RUN:           -v 2>&1 \
-; RUN: | FileCheck %s -match-full-lines -check-prefixes=NOTRACE,DUMP-OK
+; RUN:           -v 2>&1 | \
+; RUN:   FileCheck %s -match-full-lines -DCHK_FILE=%t.check -DIN_FILE=%t.good \
+; RUN:                -check-prefixes=DUMP-OK
 
 ;- - - - - - - - - - - - - - - - - - - - - - - - -
 ; Check that FILECHECK_OPTS isn't handled differently.
@@ -208,14 +211,16 @@ BADVAL:{{F|f}}ile{{C|c}}heck{{.*}}: for the --dump-input option: Cannot find opt
 ; always, fail => always (FileCheck success => dump)
 ; RUN: %ProtectFileCheckOutput FILECHECK_OPTS=-dump-input=always \
 ; RUN: FileCheck -input-file %t.good %t.check -check-prefix=CHECK \
-; RUN:           -match-full-lines -dump-input=fail -v 2>&1 \
-; RUN: | FileCheck %s -match-full-lines -check-prefixes=NOTRACE,DUMP-OK
+; RUN:           -match-full-lines -dump-input=fail -v 2>&1 | \
+; RUN:   FileCheck %s -match-full-lines -DCHK_FILE=%t.check -DIN_FILE=%t.good \
+; RUN:                -check-prefixes=DUMP-OK
 
 ; fail, always => always (FileCheck success => dump)
 ; RUN: %ProtectFileCheckOutput FILECHECK_OPTS=-dump-input=fail \
 ; RUN: FileCheck -input-file %t.good %t.check -check-prefix=CHECK \
-; RUN:           -match-full-lines -dump-input=always -v 2>&1 \
-; RUN: | FileCheck %s -match-full-lines -check-prefixes=NOTRACE,DUMP-OK
+; RUN:           -match-full-lines -dump-input=always -v 2>&1 | \
+; RUN:   FileCheck %s -match-full-lines -DCHK_FILE=%t.check -DIN_FILE=%t.good \
+; RUN:                -check-prefixes=DUMP-OK
 
 ; END.
 
@@ -232,20 +237,32 @@ BADVAL:{{F|f}}ile{{C|c}}heck{{.*}}: for the --dump-input option: Cannot find opt
 ;       TRACE:{{.*}}remark:{{.*}}
 ; NOTRACE-NOT:remark:
 
-; Error diagnostics are never suppressed.
 ; ERR:{{.*}}error:{{.*}}
 
 ; NODUMP-NOT:<<<<<<
 
-;      DUMP-OK:Input was:
-; DUMP-OK-NEXT:<<<<<<
-; DUMP-OK-NEXT:         1: hello 
-; DUMP-OK-NEXT:check:1     ^~~~~
-; DUMP-OK-NEXT:         2: world 
-; DUMP-OK-NEXT:next:2      ^~~~~
-; DUMP-OK-NEXT:>>>>>>
+;   DUMP-OK-NOT:{{.|\n}}
+;       DUMP-OK:Input file: [[IN_FILE]]
+;  DUMP-OK-NEXT:Check file: [[CHK_FILE]]
+; DUMP-OK-EMPTY:
+;  DUMP-OK-NEXT:-dump-input=help explains the following input dump.
+; DUMP-OK-EMPTY:
+;  DUMP-OK-NEXT:Input was:
+;  DUMP-OK-NEXT:<<<<<<
+;  DUMP-OK-NEXT:         1: hello 
+;  DUMP-OK-NEXT:check:1     ^~~~~
+;  DUMP-OK-NEXT:         2: world 
+;  DUMP-OK-NEXT:next:2      ^~~~~
+;  DUMP-OK-NEXT:>>>>>>
+;   DUMP-OK-NOT:{{.}}
 
-;        DUMP-ERR:Input was:
+;    DUMP-ERR-NOT:{{.|\n}}
+;        DUMP-ERR:Input file: [[IN_FILE]]
+;   DUMP-ERR-NEXT:Check file: [[CHK_FILE]]
+;  DUMP-ERR-EMPTY:
+;   DUMP-ERR-NEXT:-dump-input=help explains the following input dump.
+;  DUMP-ERR-EMPTY:
+;   DUMP-ERR-NEXT:Input was:
 ;   DUMP-ERR-NEXT:<<<<<<
 ;   DUMP-ERR-NEXT:          1: hello 
 ; DUMP-ERR-V-NEXT:check:1      ^~~~~
@@ -257,3 +274,4 @@ BADVAL:{{F|f}}ile{{C|c}}heck{{.*}}: for the --dump-input option: Cannot find opt
 ;   DUMP-ERR-NEXT:next:2'4     ?         possible intended match
 ;   DUMP-ERR-NEXT:next:2'5             } search range end (exclusive)
 ;   DUMP-ERR-NEXT:>>>>>>
+;    DUMP-ERR-NOT:{{.}}
