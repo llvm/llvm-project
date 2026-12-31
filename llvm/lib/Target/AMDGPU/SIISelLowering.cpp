@@ -14692,8 +14692,9 @@ SDValue SITargetLowering::LowerATOMIC_CMP_SWAP(SDValue Op,
 SDValue
 SITargetLowering::performUCharToFloatCombine(SDNode *N,
                                              DAGCombinerInfo &DCI) const {
-  // A uniform conversion has an SALU form; the byte conversions are VALU only
-  // and would pull the users of the result onto the VALU.
+  // If the conversion is uniform and this GPU supports scalar float
+  // instructions, skip the vector-only optimization so that the result and its
+  // users can stay on the SALU.
   if (!N->isDivergent() && Subtarget->hasSALUFloatInsts())
     return SDValue();
 
