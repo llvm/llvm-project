@@ -866,6 +866,22 @@ struct FoldFillWithPad final : public OpRewritePattern<tensor::PadOp> {
 struct FoldInsertPadIntoFill : public OpRewritePattern<tensor::InsertSliceOp> {
   using Base::Base;
 
+  /// Return the inclusive end of a non-empty, ascending static slice dimension.
+  static std::optional<int64_t> getLastIndex(tensor::InsertSliceOp op,
+                                             unsigned dim) {
+    if (op.isDynamicOffset(dim) || op.isDynamicSize(dim) ||
+        op.isDynamicStride(dim))
+      return std::nullopt;
+
+    int64_t size = op.getStaticSize(dim);
+    int64_t stride = op.getStaticStride(dim);
+    int64_t span, end;
+    if (size <= 0 || stride <= 0 || llvm::MulOverflow(size - 1, stride, span) ||
+        llvm::AddOverflow(op.getStaticOffset(dim), span, end))
+      return std::nullopt;
+    return end;
+  }
+
   LogicalResult matchAndRewrite(tensor::InsertSliceOp insertOp,
                                 PatternRewriter &rewriter) const override {
     auto srcPadOp = insertOp.getSource().getDefiningOp<tensor::PadOp>();
@@ -875,6 +891,13 @@ struct FoldInsertPadIntoFill : public OpRewritePattern<tensor::InsertSliceOp> {
     if (insertOp.getType().getRank() != insertOp.getSourceType().getRank())
       return failure();
 
+    SmallVector<OpFoldResult> strides = insertOp.getMixedStrides();
+    auto constantStrides = getConstantIntValues(strides);
+    if (!constantStrides ||
+        llvm::any_of(*constantStrides, [](int64_t s) { return s <= 0; }))
+      return rewriter.notifyMatchFailure(insertOp,
+                                         "expected positive constant strides");
+
     // Walk back the tensor.insert_slice chain and find the first destination
     // value at the start of the chain.
     Value firstDest = insertOp.getDest();
@@ -883,31 +906,20 @@ struct FoldInsertPadIntoFill : public OpRewritePattern<tensor::InsertSliceOp> {
         return failure();
 
       // Make sure the range of values accessed are disjoint. Without this, we
-      // cannot fold tensor.pad away.
-      bool disjoint = false;
-      for (int i = 0, e = prevOp.getType().getRank(); i < e; ++i) {
-        // If the dimension has dynamic offset/size, we cannot guarantee
-        // disjoint. So just skip it.
-        if (insertOp.isDynamicOffset(i) || insertOp.isDynamicSize(i) ||
-            insertOp.isDynamicStride(i) || prevOp.isDynamicOffset(i) ||
-            prevOp.isDynamicSize(i) || prevOp.isDynamicStride(i))
-          continue;
-
-        // Get the range start and end, inclusively for both.
-        int64_t prevStart = prevOp.getStaticOffset(i);
-        int64_t prevEnd = prevStart + (prevOp.getStaticSize(i) - 1) *
-                                          prevOp.getStaticStride(i);
-        int64_t nextStart = insertOp.getStaticOffset(i);
-        int64_t nextEnd = nextStart + (insertOp.getStaticSize(i) - 1) *
-                                          insertOp.getStaticStride(i);
-        if (prevEnd < nextStart || nextEnd < prevStart) {
-          disjoint = true;
-          break;
-        }
+      // cannot fold tensor.pad away. An empty slice accesses no elements.
+      bool disjoint = llvm::is_contained(prevOp.getStaticSizes(), 0) ||
+                      llvm::is_contained(insertOp.getStaticSizes(), 0);
+      for (unsigned i = 0, e = prevOp.getType().getRank(); i < e && !disjoint;
+           ++i) {
+        auto prevEnd = getLastIndex(prevOp, i);
+        auto nextEnd = getLastIndex(insertOp, i);
+        disjoint = prevEnd && nextEnd &&
+                   (*prevEnd < insertOp.getStaticOffset(i) ||
+                    *nextEnd < prevOp.getStaticOffset(i));
       }
 
       if (!disjoint)
-        break;
+        return failure();
       firstDest = prevOp.getDest();
     }
 
@@ -923,25 +935,31 @@ struct FoldInsertPadIntoFill : public OpRewritePattern<tensor::InsertSliceOp> {
     if (!padValue || dstFillOp.value() != padValue)
       return failure();
 
+    // An empty source inserts only padding, and its shifted offset may be past
+    // the end of the destination.
+    RankedTensorType srcPadType = srcPadOp.getSourceType();
+    if (llvm::is_contained(srcPadType.getShape(), 0)) {
+      rewriter.replaceOp(insertOp, insertOp.getDest());
+      return success();
+    }
+
     SmallVector<OpFoldResult> lowPads = srcPadOp.getMixedLowPad();
     SmallVector<OpFoldResult> oldOffsets = insertOp.getMixedOffsets();
 
     Location loc = insertOp.getLoc();
-    MLIRContext *context = getContext();
-
     AffineExpr sym0, sym1;
-    bindSymbols(context, sym0, sym1);
-    auto addMap = AffineMap::get(0, 2, {sym0 + sym1}, context);
+    bindSymbols(getContext(), sym0, sym1);
 
-    // Calculate the new offsets for the insert. It should be the old offsets
-    // plus low padding sizes.
+    // Calculate the new offsets for the insert: oldOffset + lowPad * stride.
+    // Since stride is a positive integer constant, the expression stays affine.
     SmallVector<OpFoldResult, 4> newOffsets;
-    for (const auto &p : llvm::zip(lowPads, oldOffsets)) {
+    newOffsets.reserve(oldOffsets.size());
+    for (auto [offset, low, stride] :
+         llvm::zip_equal(oldOffsets, lowPads, *constantStrides)) {
       newOffsets.push_back(affine::makeComposedFoldedAffineApply(
-          rewriter, loc, addMap, {std::get<0>(p), std::get<1>(p)}));
+          rewriter, loc, sym0 + sym1 * stride, {offset, low}));
     }
 
-    RankedTensorType srcPadType = srcPadOp.getSourceType();
     SmallVector<OpFoldResult, 4> newSizes;
     for (int i = 0, e = srcPadType.getRank(); i < e; ++i) {
       if (srcPadType.isDynamicDim(i)) {
@@ -955,7 +973,7 @@ struct FoldInsertPadIntoFill : public OpRewritePattern<tensor::InsertSliceOp> {
 
     rewriter.replaceOpWithNewOp<tensor::InsertSliceOp>(
         insertOp, srcPadOp.getSource(), insertOp.getDest(), newOffsets,
-        newSizes, insertOp.getMixedStrides());
+        newSizes, strides);
     return success();
   }
 };
