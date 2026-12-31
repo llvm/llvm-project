@@ -28,6 +28,7 @@
 #include "lld/Common/Strings.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/Support/BLAKE3.h"
 #include "llvm/Support/Parallel.h"
@@ -1085,6 +1086,23 @@ static void maybeShuffle(Ctx &ctx, DenseMap<const InputSection *, int> &order) {
   }
 }
 
+// Strip a trailing ".llvm.<hash>" ThinLTO promotion suffix when nothing follows
+// the hash. Leaving trailing suffixes such as ".cold" or ".__part.<N>" intact
+// keeps split cold sections out of the hot ordered region, and preserving
+// ".__uniq.<hash>" avoids colliding distinct static functions.
+static StringRef stripLlvmSuffix(StringRef name) {
+  size_t i = name.size();
+  while (i > 0 && llvm::isHexDigit(name[i - 1]))
+    --i;
+  constexpr StringLiteral llvmSuffix = ".llvm.";
+  if (i == name.size() || i <= llvmSuffix.size())
+    return name;
+  StringRef prefix = name.take_front(i);
+  if (prefix.consume_back(llvmSuffix))
+    return prefix;
+  return name;
+}
+
 // Return section order within an InputSectionDescription.
 // If both --symbol-ordering-file and call graph profile are present, the order
 // file takes precedence, but the call graph profile is still used for symbols
@@ -1109,63 +1127,118 @@ static DenseMap<const InputSection *, int> buildSectionOrder(Ctx &ctx) {
     return sectionOrder;
 
   struct SymbolOrderEntry {
-    int priority;
+    int nextFallback;
     bool present;
+    bool exact;
+  };
+  struct SymbolOrderSlot {
+    int exactIdx = -1;
+    int fallbackHead = -1;
   };
 
   // Build a map from symbols to their priorities. Symbols that didn't
   // appear in the symbol ordering file have the lowest priority 0.
   // All explicitly mentioned symbols have negative (higher) priorities.
-  DenseMap<CachedHashStringRef, SymbolOrderEntry> symbolOrder;
-  int priority = -sectionOrder.size() - ctx.arg.symbolOrderingFile.size();
-  for (StringRef s : ctx.arg.symbolOrderingFile)
-    symbolOrder.insert({CachedHashStringRef(s), {priority++, false}});
+  // Also link each entry into a per-root fallback chain (stripping trailing
+  // ".llvm.<hash>" ThinLTO promotion suffixes) inside the same map so lookups
+  // avoid probing a second hash table.
+  SmallVector<SymbolOrderEntry, 0> entries;
+  entries.reserve(ctx.arg.symbolOrderingFile.size());
+  DenseMap<CachedHashStringRef, SymbolOrderSlot> symbolOrder;
+  symbolOrder.reserve(ctx.arg.symbolOrderingFile.size());
+  for (StringRef s : ctx.arg.symbolOrderingFile) {
+    int idx = entries.size();
+    SymbolOrderSlot &slot = symbolOrder[CachedHashStringRef(s)];
+    assert(slot.exactIdx == -1);
+    slot.exactIdx = idx;
+    StringRef root = stripLlvmSuffix(s);
+    SymbolOrderSlot &rootSlot =
+        root == s ? slot : symbolOrder[CachedHashStringRef(root)];
+    entries.push_back({rootSlot.fallbackHead, false, false});
+    rootSlot.fallbackHead = idx;
+  }
 
   // We want both global and local symbols. We get the global ones from the
   // symbol table (in chunks) and iterate the object files for the local ones.
   // Looking up every symbol in symbolOrder is expensive, so do lookups in
   // parallel and then process the matches serially.
-  using Matches = SmallVector<std::pair<Symbol *, SymbolOrderEntry *>, 0>;
-  std::vector<std::pair<ArrayRef<Symbol *>, Matches>> work;
+  using Matches = SmallVector<std::pair<Symbol *, int>, 0>;
+  struct WorkItem {
+    ArrayRef<Symbol *> syms;
+    Matches exactMatches;
+    Matches fallbackMatches;
+  };
+  std::vector<WorkItem> work;
   const size_t chunkSize = 4096;
   for (ArrayRef<Symbol *> syms = ctx.symtab->getSymbols(); !syms.empty();
        syms = syms.drop_front(std::min(chunkSize, syms.size())))
-    work.emplace_back(syms.take_front(chunkSize), Matches());
+    work.push_back({syms.take_front(chunkSize), {}, {}});
   for (ELFFileBase *file : ctx.objectFiles)
-    work.emplace_back(file->getLocalSymbols(), Matches());
+    work.push_back({file->getLocalSymbols(), {}, {}});
 
   // The symbol table chunks from the getSymbols() loop above contain most of
   // the work in the first few items. Use parallelForEachFineGrained() to
   // split them over more than one or two threads.
-  parallelForEachFineGrained(work, [&](auto &pair) {
-    auto &[syms, matches] = pair;
-    for (Symbol *sym : syms) {
-      auto it = symbolOrder.find(CachedHashStringRef(sym->getName()));
-      if (it != symbolOrder.end())
-        matches.emplace_back(sym, &it->second);
+  parallelForEachFineGrained(work, [&](WorkItem &item) {
+    for (Symbol *sym : item.syms) {
+      StringRef name = sym->getName();
+      if (name.empty())
+        continue;
+      if (auto it = symbolOrder.find(CachedHashStringRef(name));
+          it != symbolOrder.end()) {
+        if (it->second.exactIdx != -1)
+          item.exactMatches.emplace_back(sym, it->second.exactIdx);
+        else
+          item.fallbackMatches.emplace_back(sym, it->second.fallbackHead);
+        continue;
+      }
+      StringRef root = stripLlvmSuffix(name);
+      if (root == name)
+        continue;
+      if (auto it = symbolOrder.find(CachedHashStringRef(root));
+          it != symbolOrder.end() && it->second.fallbackHead != -1)
+        item.fallbackMatches.emplace_back(sym, it->second.fallbackHead);
     }
   });
 
-  for (const auto &[syms, matches] : work) {
-    for (auto [sym, ent] : matches) {
-      ent->present = true;
+  int basePriority = -sectionOrder.size() - ctx.arg.symbolOrderingFile.size();
+  auto recordMatch = [&](Symbol *sym, int idx) {
+    entries[idx].present = true;
 
-      maybeWarnUnorderableSymbol(ctx, sym);
+    maybeWarnUnorderableSymbol(ctx, sym);
 
-      if (auto *d = dyn_cast<Defined>(sym)) {
-        if (auto *sec = d->section) {
-          int &priority = sectionOrder[sec];
-          priority = std::min(priority, ent->priority);
-        }
+    if (auto *d = dyn_cast<Defined>(sym)) {
+      if (auto *sec = d->section) {
+        int &priority = sectionOrder[sec];
+        priority = std::min(priority, basePriority + idx);
       }
+    }
+  };
+
+  for (const WorkItem &item : work) {
+    for (auto [sym, idx] : item.exactMatches) {
+      entries[idx].exact = true;
+      recordMatch(sym, idx);
+    }
+  }
+  for (const WorkItem &item : work) {
+    for (auto [sym, head] : item.fallbackMatches) {
+      // The fallback chain is linked newest-first, so the last non-exact entry
+      // has the smallest index (highest priority).
+      int bestIdx = -1;
+      for (int idx = head; idx != -1; idx = entries[idx].nextFallback)
+        if (!entries[idx].exact)
+          bestIdx = idx;
+      if (bestIdx != -1)
+        recordMatch(sym, bestIdx);
     }
   }
 
   if (ctx.arg.warnSymbolOrdering)
-    for (auto orderEntry : symbolOrder)
-      if (!orderEntry.second.present)
+    for (auto [idx, ent] : llvm::enumerate(entries))
+      if (!ent.present)
         Warn(ctx) << "symbol ordering file: no such symbol: "
-                  << orderEntry.first.val();
+                  << ctx.arg.symbolOrderingFile[idx];
 
   return sectionOrder;
 }
