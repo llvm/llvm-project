@@ -816,7 +816,7 @@ private:
                                Stmt *S);
   void addFullExprCleanupMarker(TempDtorContext &Context,
                                 const ExprWithCleanups *CleanupExpr);
-  CFGBlock *createVABlock(const Type *type);
+  CFGBlock *addVLASizeExprs(const Type *type);
   CFGBlock *createScopeChangesHandlingBlock(LocalScope::const_iterator SrcPos,
                                             CFGBlock *SrcBlk,
                                             LocalScope::const_iterator DstPost,
@@ -1511,24 +1511,26 @@ bool CFGBuilder::alwaysAdd(const Stmt *stmt) {
   return true;
 }
 
-CFGBlock *CFGBuilder::createVABlock(const Type *type) {
-  CFGBlock *lastBlock = nullptr;
-  while (type) {
-    if (const auto *varArrayTy = dyn_cast<VariableArrayType>(type)) {
-      type = varArrayTy->getElementType().getTypePtr();
-      if (varArrayTy->getSizeExpr()) {
-        lastBlock = addStmt(varArrayTy->getSizeExpr());
+CFGBlock *CFGBuilder::addVLASizeExprs(const Type *type) {
+  CFGBlock *LastBlock = nullptr;
+  while(type) {
+    if (const auto *VarArrayTy = dyn_cast<VariableArrayType>(type)) {
+      type = VarArrayTy->getElementType().getTypePtr();
+      if (VarArrayTy->getSizeExpr()) {
+        if (CFGBlock *SizeBlock = addStmt(VarArrayTy->getSizeExpr())){
+          LastBlock = SizeBlock;
+        }
       }
-    } else if (const auto *arrayTy = dyn_cast<ArrayType>(type)) {
-      type = arrayTy->getElementType().getTypePtr();
-    } else if (const auto *pointerTy = type->getAs<PointerType>()) {
-      type = pointerTy->getPointeeType().getTypePtr();
-    } else if (const auto *parenTy = dyn_cast<ParenType>(type)) {
-      type = parenTy->getInnerType().getTypePtr();
+    } else if (const auto *ArrayTy = dyn_cast<ArrayType>(type)) {
+      type = ArrayTy->getElementType().getTypePtr();
+    } else if (const auto *PointerTy = dyn_cast<PointerType>(type)) {
+      type = PointerTy->getPointeeType().getTypePtr();
+    } else if (const auto *ParenTy = dyn_cast<ParenType>(type)) {
+      type = ParenTy->getInnerType().getTypePtr();
     } else
-      return lastBlock;
-  }
-  return lastBlock;
+      return LastBlock;
+  };
+  return nullptr;
 }
 
 void CFGBuilder::consumeConstructionContext(
@@ -3119,7 +3121,7 @@ CFGBlock *CFGBuilder::VisitDeclSubExpr(DeclStmt *DS) {
     appendStmt(Block, DS);
 
     CFGBlock *LastBlock = Block;
-    if (CFGBlock *Block = createVABlock(T)) {
+    if (CFGBlock *Block = addVLASizeExprs(T)) {
       LastBlock = Block;
     }
     return LastBlock;
@@ -3212,7 +3214,7 @@ CFGBlock *CFGBuilder::VisitDeclSubExpr(DeclStmt *DS) {
     }
   }
 
-  if (CFGBlock *Block = createVABlock(VD->getType().getTypePtr())) {
+  if (CFGBlock *Block = addVLASizeExprs(VD->getType().getTypePtr())) {
     LastBlock = Block;
   }
 
@@ -4479,7 +4481,7 @@ CFGBlock *CFGBuilder::VisitUnaryExprOrTypeTraitExpr(UnaryExprOrTypeTraitExpr *E,
   CFGBlock *lastBlock = Block;
 
   if (E->isArgumentType()) {
-    if (CFGBlock *Block = createVABlock(E->getArgumentType().getTypePtr())) {
+    if (CFGBlock *Block = addVLASizeExprs(E->getArgumentType().getTypePtr())) {
       lastBlock = Block;
     }
   }
