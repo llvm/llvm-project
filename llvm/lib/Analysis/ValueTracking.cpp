@@ -8878,8 +8878,9 @@ std::optional<bool> llvm::isImpliedByDomCondition(CmpPredicate Pred,
 }
 
 static void setLimitsForBinOp(const BinaryOperator &BO, APInt &Lower,
-                              APInt &Upper, const InstrInfoQuery &IIQ,
-                              bool PreferSignedRange) {
+                              APInt &Upper, const SimplifyQuery &SQ,
+                              bool PreferSignedRange, unsigned Depth) {
+  const InstrInfoQuery &IIQ = SQ.IIQ;
   unsigned Width = Lower.getBitWidth();
   const APInt *C;
   uint64_t ShAmt;
@@ -9096,6 +9097,66 @@ static void setLimitsForBinOp(const BinaryOperator &BO, APInt &Lower,
     else if (match(BO.getOperand(0), m_APInt(C)))
       // 'urem C, x' produces [0, C].
       Upper = *C + 1;
+    break;
+
+  case Instruction::Mul:
+    if (BO.getOperand(0) == BO.getOperand(1) &&
+        isGuaranteedNotToBeUndef(BO.getOperand(0), SQ.AC, SQ.CtxI, SQ.DT,
+                                 Depth + 1)) {
+      bool HasNSW = IIQ.hasNoSignedWrap(&BO);
+      bool HasNUW = IIQ.hasNoUnsignedWrap(&BO);
+      if (HasNSW) {
+        // x * x with nsw is in [0, floor(sqrt(SMAX))^2].
+        APInt Root = APInt::getSignedMaxValue(Width).sqrtFloor();
+        Upper = Root * Root + 1;
+      } else if (HasNUW) {
+        if (PreferSignedRange) {
+          // Signed max is floor(sqrt(SMAX))^2.
+          APInt MaxRoot = APInt::getSignedMaxValue(Width).sqrtFloor();
+          Upper = MaxRoot * MaxRoot + 1;
+          // Signed min is ceil(sqrt(INT_MIN))^2 if it fits in Width bits.
+          if (Width == 2) {
+            // In i2, x * x is in {0, 1}, so no negative values are possible.
+            Lower = APInt::getZero(Width);
+          } else {
+            APInt MinRoot = APInt::getSignedMinValue(Width).sqrtFloor();
+            if (Width % 2 == 0)
+              MinRoot += 1;
+            Lower = MinRoot * MinRoot;
+          }
+        } else {
+          // Unsigned max is floor(sqrt(UMAX))^2.
+          APInt Root = APInt::getMaxValue(Width).sqrtFloor();
+          Upper = Root * Root + 1;
+        }
+      } else {
+        // No wrap flags.
+        if (Width <= 3) {
+          if (Width == 2) {
+            Upper = APInt(Width, 2);
+          } else if (Width == 3) {
+            if (PreferSignedRange) {
+              Lower = APInt::getSignedMinValue(Width);
+              Upper = APInt(Width, 2);
+            } else {
+              Upper = APInt(Width, 5);
+            }
+          }
+        } else if (PreferSignedRange) {
+          // For even widths >= 4, INT_MIN has an odd number of trailing zeros
+          // and cannot be a square, so smin is INT_MIN + 1.
+          Lower = APInt::getSignedMinValue(Width);
+          if (Width % 2 == 0)
+            Lower += 1;
+          // For Width >= 5, smax is SMAX - 6 (0x7...F9). For i4, smax is 4.
+          Upper = (Width == 4) ? APInt(Width, 5)
+                               : APInt::getSignedMaxValue(Width) - 5;
+        } else {
+          // For Width >= 4, umax is UMAX - 6 (0x...F9).
+          Upper = APInt::getMaxValue(Width) - 5;
+        }
+      }
+    }
     break;
 
   default:
@@ -9320,7 +9381,7 @@ ConstantRange llvm::computeConstantRange(const Value *V, bool ForSigned,
     APInt Lower = APInt(BitWidth, 0);
     APInt Upper = APInt(BitWidth, 0);
     // TODO: Return ConstantRange.
-    setLimitsForBinOp(*BO, Lower, Upper, SQ.IIQ, ForSigned);
+    setLimitsForBinOp(*BO, Lower, Upper, SQ, ForSigned, Depth);
     CR = ConstantRange::getNonEmpty(Lower, Upper);
   } else if (auto *II = dyn_cast<IntrinsicInst>(V))
     CR = getRangeForIntrinsic(*II, SQ.IIQ.UseInstrInfo);

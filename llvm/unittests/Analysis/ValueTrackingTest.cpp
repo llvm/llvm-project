@@ -4296,3 +4296,64 @@ TEST_P(FindAllocaForValueTest, findAllocaForValueZeroOffset) {
 
 INSTANTIATE_TEST_SUITE_P(FindAllocaForValueTest, FindAllocaForValueTest,
                          ::testing::ValuesIn(FindAllocaForValueTests));
+
+TEST(ComputeConstantRangeSquareTest, ExhaustiveSmallWidths) {
+  for (unsigned W = 1; W <= 8; ++W) {
+    unsigned Mod = 1u << W;
+    int64_t SMinVal = -(1LL << (W - 1));
+    int64_t SMaxVal = (1LL << (W - 1)) - 1;
+    uint64_t UMaxVal = Mod - 1;
+
+    for (unsigned Flags = 0; Flags < 4; ++Flags) {
+      bool HasNUW = Flags & 1;
+      bool HasNSW = Flags & 2;
+      std::string FlagStr =
+          std::string(HasNUW ? " nuw" : "") + std::string(HasNSW ? " nsw" : "");
+
+      std::string IR = "define i" + std::to_string(W) + " @test(i" +
+                       std::to_string(W) + " noundef %x) {\n" + "  %sq = mul" +
+                       FlagStr + " i" + std::to_string(W) + " %x, %x\n  ret i" +
+                       std::to_string(W) + " %sq\n}\n";
+
+      LLVMContext Ctx;
+      SMDiagnostic Err;
+      auto M = parseAssemblyString(IR, Err, Ctx);
+      ASSERT_TRUE(M) << Err.getMessage();
+      Function *F = M->getFunction("test");
+      Instruction *Sq = &F->getEntryBlock().front();
+      SimplifyQuery SQ(M->getDataLayout(), Sq);
+
+      APInt ExactUMin = APInt::getMaxValue(W);
+      APInt ExactUMax = APInt::getZero(W);
+      APInt ExactSMin = APInt::getSignedMaxValue(W);
+      APInt ExactSMax = APInt::getSignedMinValue(W);
+
+      for (unsigned X = 0; X < Mod; ++X) {
+        uint64_t SqU = uint64_t(X) * uint64_t(X);
+        int64_t SX = (X >= (1u << (W - 1))) ? int64_t(X) - int64_t(Mod) : X;
+        int64_t SqS = SX * SX;
+        if (HasNUW && SqU > UMaxVal)
+          continue;
+        if (HasNSW && (SqS < SMinVal || SqS > SMaxVal))
+          continue;
+        APInt V(W, SqU & UMaxVal);
+        if (V.ult(ExactUMin))
+          ExactUMin = V;
+        if (V.ugt(ExactUMax))
+          ExactUMax = V;
+        if (V.slt(ExactSMin))
+          ExactSMin = V;
+        if (V.sgt(ExactSMax))
+          ExactSMax = V;
+      }
+
+      ConstantRange CRU = computeConstantRange(Sq, /*ForSigned=*/false, SQ);
+      EXPECT_EQ(CRU, ConstantRange::getNonEmpty(ExactUMin, ExactUMax + 1))
+          << "Unsigned mismatch for i" << W << FlagStr;
+
+      ConstantRange CRS = computeConstantRange(Sq, /*ForSigned=*/true, SQ);
+      EXPECT_EQ(CRS, ConstantRange::getNonEmpty(ExactSMin, ExactSMax + 1))
+          << "Signed mismatch for i" << W << FlagStr;
+    }
+  }
+}

@@ -1738,9 +1738,7 @@ entry:
 
 define i1 @square_i16_nsw_max(i16 noundef %x) {
 ; CHECK-LABEL: @square_i16_nsw_max(
-; CHECK-NEXT:    [[SQ:%.*]] = mul nsw i16 [[X:%.*]], [[X]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign ult i16 [[SQ]], 32762
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %sq = mul nsw i16 %x, %x
   %cmp = icmp ult i16 %sq, 32762 ; 0x7FFA
@@ -1771,9 +1769,7 @@ define i1 @square_i16_nsw_maybe_undef(i16 %x) {
 
 define i1 @square_i24_nsw_max(i24 noundef %x) {
 ; CHECK-LABEL: @square_i24_nsw_max(
-; CHECK-NEXT:    [[SQ:%.*]] = mul nsw i24 [[X:%.*]], [[X]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign ult i24 [[SQ]], 8386817
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %sq = mul nsw i24 %x, %x
   %cmp = icmp ult i24 %sq, 8386817 ; 0x7FF901
@@ -1782,8 +1778,7 @@ define i1 @square_i24_nsw_max(i24 noundef %x) {
 
 define i1 @square_i8_nuw_umax(i8 noundef %x) {
 ; CHECK-LABEL: @square_i8_nuw_umax(
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[X:%.*]], 16
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %sq = mul nuw i8 %x, %x
   %cmp = icmp ult i8 %sq, 226 ; 0xE2
@@ -1802,9 +1797,7 @@ define i1 @square_i8_nuw_umax_tight(i8 noundef %x) {
 
 define i1 @square_i8_nuw_smin(i8 noundef %x) {
 ; CHECK-LABEL: @square_i8_nuw_smin(
-; CHECK-NEXT:    [[SQ:%.*]] = mul nuw i8 [[X:%.*]], [[X]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i8 [[SQ]], -113
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %sq = mul nuw i8 %x, %x
   %cmp = icmp sge i8 %sq, -112 ; 0x90 (12^2)
@@ -1813,9 +1806,7 @@ define i1 @square_i8_nuw_smin(i8 noundef %x) {
 
 define i1 @square_i8_nuw_smax(i8 noundef %x) {
 ; CHECK-LABEL: @square_i8_nuw_smax(
-; CHECK-NEXT:    [[SQ:%.*]] = mul nuw i8 [[X:%.*]], [[X]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i8 [[SQ]], 122
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %sq = mul nuw i8 %x, %x
   %cmp = icmp sle i8 %sq, 121 ; 0x79 (11^2)
@@ -1824,9 +1815,7 @@ define i1 @square_i8_nuw_smax(i8 noundef %x) {
 
 define i1 @square_i32_umax(i32 noundef %x) {
 ; CHECK-LABEL: @square_i32_umax(
-; CHECK-NEXT:    [[SQ:%.*]] = mul i32 [[X:%.*]], [[X]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[SQ]], -6
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %sq = mul i32 %x, %x
   %cmp = icmp ult i32 %sq, -6 ; 0xFFFFFFFA
@@ -1835,9 +1824,7 @@ define i1 @square_i32_umax(i32 noundef %x) {
 
 define i1 @square_i32_smax(i32 noundef %x) {
 ; CHECK-LABEL: @square_i32_smax(
-; CHECK-NEXT:    [[SQ:%.*]] = mul i32 [[X:%.*]], [[X]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i32 [[SQ]], 2147483642
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %sq = mul i32 %x, %x
   %cmp = icmp slt i32 %sq, 2147483642 ; 0x7FFFFFFA
@@ -1846,9 +1833,7 @@ define i1 @square_i32_smax(i32 noundef %x) {
 
 define i1 @square_i32_smin_even(i32 noundef %x) {
 ; CHECK-LABEL: @square_i32_smin_even(
-; CHECK-NEXT:    [[SQ:%.*]] = mul i32 [[X:%.*]], [[X]]
-; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i32 [[SQ]], -2147483648
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 true
 ;
   %sq = mul i32 %x, %x
   %cmp = icmp sgt i32 %sq, -2147483648 ; INT_MIN unreachable for even width
