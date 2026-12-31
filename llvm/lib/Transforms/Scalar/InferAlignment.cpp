@@ -32,14 +32,12 @@ using namespace llvm;
 using namespace llvm::PatternMatch;
 
 static bool tryToImproveAlign(
-    const DataLayout &DL, Instruction *I,
-    function_ref<Align(Value *PtrOp, Align OldAlign, Align PrefAlign)> Fn) {
+    Instruction *I, function_ref<Align(Value *PtrOp, Align OldAlign)> Fn) {
 
   if (auto *PtrOp = getLoadStorePointerOperand(I)) {
     Align OldAlign = getLoadStoreAlignment(I);
-    Align PrefAlign = DL.getPrefTypeAlign(getLoadStoreType(I));
 
-    Align NewAlign = Fn(PtrOp, OldAlign, PrefAlign);
+    Align NewAlign = Fn(PtrOp, OldAlign);
     if (NewAlign > OldAlign) {
       setLoadStoreAlignment(I, NewAlign);
       return true;
@@ -49,7 +47,7 @@ static bool tryToImproveAlign(
   Value *PtrOp;
   const APInt *Const;
   if (match(I, m_And(m_PtrToIntOrAddr(m_Value(PtrOp)), m_APInt(Const)))) {
-    Align ActualAlign = Fn(PtrOp, Align(1), Align(1));
+    Align ActualAlign = Fn(PtrOp, Align(1));
     if (Const->ult(ActualAlign.value())) {
       I->replaceAllUsesWith(Constant::getNullValue(I->getType()));
       return true;
@@ -61,7 +59,7 @@ static bool tryToImproveAlign(
     }
   }
   if (match(I, m_Trunc(m_PtrToIntOrAddr(m_Value(PtrOp))))) {
-    Align ActualAlign = Fn(PtrOp, Align(1), Align(1));
+    Align ActualAlign = Fn(PtrOp, Align(1));
     if (Log2(ActualAlign) >= I->getType()->getScalarSizeInBits()) {
       I->replaceAllUsesWith(Constant::getNullValue(I->getType()));
       return true;
@@ -88,7 +86,7 @@ static bool tryToImproveAlign(
     // poison pointer, so it must not seed the base pointer alignment.
     Align OldAlign = II->getParamAlign(ArgNo).valueOrOne();
     Align KnownAlign = II->isPassingUndefUB(ArgNo) ? OldAlign : Align(1);
-    Align NewAlign = Fn(Arg, KnownAlign, Align(1));
+    Align NewAlign = Fn(Arg, KnownAlign);
     if (NewAlign <= OldAlign)
       continue;
 
@@ -187,8 +185,8 @@ bool inferAlignment(Function &F, AssumptionCache &AC, DominatorTree &DT) {
     AlignmentScope &Top = Stack.back();
     if (Top.BB) {
       for (Instruction &I : *Top.BB) {
-        Changed |= tryToImproveAlign(
-            DL, &I, [&](Value *PtrOp, Align OldAlign, Align PrefAlign) {
+        Changed |=
+            tryToImproveAlign(&I, [&](Value *PtrOp, Align OldAlign) {
               return std::max(InferFromKnownBits(I, PtrOp),
                               InferFromBasePointer(PtrOp, OldAlign));
             });
