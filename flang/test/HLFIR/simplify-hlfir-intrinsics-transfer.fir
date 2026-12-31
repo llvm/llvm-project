@@ -216,7 +216,10 @@ func.func @test_array_char(%source: !fir.ref<!fir.array<10xi64>>, %mold: !fir.re
 // ALL:         ^bb0(%[[I:.*]]: index):
 // ALL:           %[[ELT:.*]] = hlfir.designate %[[SOURCE]] (%[[I]])  : (!fir.ref<!fir.array<10xi64>>, index) -> !fir.ref<i64>
 // ALL:           %[[VIEW:.*]] = fir.convert %[[ELT]] : (!fir.ref<i64>) -> !fir.ref<!fir.char<1,8>>
-// ALL:           hlfir.yield_element %[[VIEW]] : !fir.ref<!fir.char<1,8>>
+// ALL:           %[[COPY:.*]] = hlfir.as_expr %[[VIEW]] : (!fir.ref<!fir.char<1,8>>) -> !hlfir.expr<!fir.char<1,8>>
+// ALL:           hlfir.yield_element %[[COPY]] : !hlfir.expr<!fir.char<1,8>> cleanup {
+// ALL:             hlfir.destroy %[[COPY]] : !hlfir.expr<!fir.char<1,8>>
+// ALL:           }
 
 // Scalar SOURCE and array MOLD.
 func.func @test_array_scalar_source(%source: !fir.ref<i64>, %mold: !fir.ref<!fir.array<1xi32>>) -> !hlfir.expr<2xi32> {
