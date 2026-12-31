@@ -250,10 +250,8 @@ define <2 x double> @vslide1up_v2f64_inverted(<2 x double> %v, double %b) {
 ; CHECK-LABEL: vslide1up_v2f64_inverted:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
-; CHECK-NEXT:    vrgather.vi v9, v8, 0
-; CHECK-NEXT:    vsetvli zero, zero, e64, m1, tu, ma
-; CHECK-NEXT:    vfmv.s.f v9, fa0
-; CHECK-NEXT:    vmv1r.v v8, v9
+; CHECK-NEXT:    vfslide1up.vf v9, v8, fa0
+; CHECK-NEXT:    vmv.v.v v8, v9
 ; CHECK-NEXT:    ret
   %v1 = shufflevector <2 x double> %v, <2 x double> poison, <2 x i32> <i32 0, i32 0>
   %v2 = insertelement <2 x double> %v1, double %b, i64 0
@@ -264,9 +262,7 @@ define <4 x i8> @vslide1up_4xi8_inverted(<4 x i8> %v, i8 %b) {
 ; CHECK-LABEL: vslide1up_4xi8_inverted:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
-; CHECK-NEXT:    vslideup.vi v9, v8, 1
-; CHECK-NEXT:    vsetvli zero, zero, e8, mf4, tu, ma
-; CHECK-NEXT:    vmv.s.x v9, a0
+; CHECK-NEXT:    vslide1up.vx v9, v8, a0
 ; CHECK-NEXT:    vmv1r.v v8, v9
 ; CHECK-NEXT:    ret
   %v1 = shufflevector <4 x i8> %v, <4 x i8> poison, <4 x i32> <i32 poison, i32 0, i32 1, i32 2>
@@ -394,4 +390,315 @@ define <2 x i8> @vslide1up_4xi8_neg_length_changing(<4 x i8> %v, i8 %b) {
   %v1 = insertelement <4 x i8> %v, i8 %b, i64 0
   %v2 = shufflevector <4 x i8> %v1, <4 x i8> %v, <2 x i32> <i32 0, i32 4>
   ret <2 x i8> %v2
+}
+
+define <4 x float> @vslide1up_4xf32_inverted(<4 x float> %v, float %b) {
+; CHECK-LABEL: vslide1up_4xf32_inverted:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
+; CHECK-NEXT:    vfslide1up.vf v9, v8, fa0
+; CHECK-NEXT:    vmv.v.v v8, v9
+; CHECK-NEXT:    ret
+  %v1 = shufflevector <4 x float> %v, <4 x float> poison, <4 x i32> <i32 poison, i32 0, i32 1, i32 2>
+  %v2 = insertelement <4 x float> %v1, float %b, i64 0
+  ret <4 x float> %v2
+}
+
+define <8 x float> @vslide1up_8xf32_inverted(<8 x float> %v, float %b) {
+; CHECK-LABEL: vslide1up_8xf32_inverted:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
+; CHECK-NEXT:    vfslide1up.vf v10, v8, fa0
+; CHECK-NEXT:    vmv.v.v v8, v10
+; CHECK-NEXT:    ret
+  %v1 = shufflevector <8 x float> %v, <8 x float> poison, <8 x i32> <i32 poison, i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6>
+  %v2 = insertelement <8 x float> %v1, float %b, i64 0
+  ret <8 x float> %v2
+}
+
+define <16 x float> @vslide1up_16xf32_inverted(<16 x float> %v, float %b) {
+; CHECK-LABEL: vslide1up_16xf32_inverted:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 16, e32, m4, ta, ma
+; CHECK-NEXT:    vfslide1up.vf v12, v8, fa0
+; CHECK-NEXT:    vmv.v.v v8, v12
+; CHECK-NEXT:    ret
+  %v1 = shufflevector <16 x float> %v, <16 x float> poison, <16 x i32> <i32 poison, i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14>
+  %v2 = insertelement <16 x float> %v1, float %b, i64 0
+  ret <16 x float> %v2
+}
+
+define <4 x double> @vslide1up_4xf64_inverted(<4 x double> %v, double %b) {
+; CHECK-LABEL: vslide1up_4xf64_inverted:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 4, e64, m2, ta, ma
+; CHECK-NEXT:    vfslide1up.vf v10, v8, fa0
+; CHECK-NEXT:    vmv.v.v v8, v10
+; CHECK-NEXT:    ret
+  %v1 = shufflevector <4 x double> %v, <4 x double> poison, <4 x i32> <i32 poison, i32 0, i32 1, i32 2>
+  %v2 = insertelement <4 x double> %v1, double %b, i64 0
+  ret <4 x double> %v2
+}
+
+define <4 x half> @vslide1up_4xf16_inverted(<4 x half> %v, half %b) {
+; ZVFH-LABEL: vslide1up_4xf16_inverted:
+; ZVFH:       # %bb.0:
+; ZVFH-NEXT:    vsetivli zero, 4, e16, mf2, ta, ma
+; ZVFH-NEXT:    vfslide1up.vf v9, v8, fa0
+; ZVFH-NEXT:    vmv1r.v v8, v9
+; ZVFH-NEXT:    ret
+;
+; ZVFHMIN-LABEL: vslide1up_4xf16_inverted:
+; ZVFHMIN:       # %bb.0:
+; ZVFHMIN-NEXT:    fmv.x.h a0, fa0
+; ZVFHMIN-NEXT:    vsetivli zero, 4, e16, mf2, ta, ma
+; ZVFHMIN-NEXT:    vslide1up.vx v9, v8, a0
+; ZVFHMIN-NEXT:    vmv1r.v v8, v9
+; ZVFHMIN-NEXT:    ret
+  %v1 = shufflevector <4 x half> %v, <4 x half> poison, <4 x i32> <i32 poison, i32 0, i32 1, i32 2>
+  %v2 = insertelement <4 x half> %v1, half %b, i64 0
+  ret <4 x half> %v2
+}
+
+define <4 x i32> @vslide1up_4xi32_inverted(<4 x i32> %v, i32 %b) {
+; CHECK-LABEL: vslide1up_4xi32_inverted:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
+; CHECK-NEXT:    vslide1up.vx v9, v8, a0
+; CHECK-NEXT:    vmv.v.v v8, v9
+; CHECK-NEXT:    ret
+  %v1 = shufflevector <4 x i32> %v, <4 x i32> poison, <4 x i32> <i32 poison, i32 0, i32 1, i32 2>
+  %v2 = insertelement <4 x i32> %v1, i32 %b, i64 0
+  ret <4 x i32> %v2
+}
+
+define <8 x i32> @vslide1up_8xi32_inverted(<8 x i32> %v, i32 %b) {
+; CHECK-LABEL: vslide1up_8xi32_inverted:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 8, e32, m2, ta, ma
+; CHECK-NEXT:    vslide1up.vx v10, v8, a0
+; CHECK-NEXT:    vmv.v.v v8, v10
+; CHECK-NEXT:    ret
+  %v1 = shufflevector <8 x i32> %v, <8 x i32> poison, <8 x i32> <i32 poison, i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6>
+  %v2 = insertelement <8 x i32> %v1, i32 %b, i64 0
+  ret <8 x i32> %v2
+}
+
+define <2 x i64> @vslide1up_2xi64_inverted(<2 x i64> %v, i64 %b) {
+; RV32-LABEL: vslide1up_2xi64_inverted:
+; RV32:       # %bb.0:
+; RV32-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
+; RV32-NEXT:    vrgather.vi v9, v8, 0
+; RV32-NEXT:    vsetivli zero, 2, e32, m1, tu, ma
+; RV32-NEXT:    vslide1down.vx v9, v9, a0
+; RV32-NEXT:    vslide1down.vx v9, v9, a1
+; RV32-NEXT:    vmv1r.v v8, v9
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: vslide1up_2xi64_inverted:
+; RV64:       # %bb.0:
+; RV64-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
+; RV64-NEXT:    vslide1up.vx v9, v8, a0
+; RV64-NEXT:    vmv.v.v v8, v9
+; RV64-NEXT:    ret
+  %v1 = shufflevector <2 x i64> %v, <2 x i64> poison, <2 x i32> <i32 poison, i32 0>
+  %v2 = insertelement <2 x i64> %v1, i64 %b, i64 0
+  ret <2 x i64> %v2
+}
+
+define <4 x i64> @vslide1up_4xi64_inverted(<4 x i64> %v, i64 %b) {
+; RV32-LABEL: vslide1up_4xi64_inverted:
+; RV32:       # %bb.0:
+; RV32-NEXT:    vsetivli zero, 4, e64, m2, ta, ma
+; RV32-NEXT:    vslideup.vi v10, v8, 1
+; RV32-NEXT:    vsetivli zero, 2, e32, m1, tu, ma
+; RV32-NEXT:    vslide1down.vx v10, v10, a0
+; RV32-NEXT:    vslide1down.vx v10, v10, a1
+; RV32-NEXT:    vmv2r.v v8, v10
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: vslide1up_4xi64_inverted:
+; RV64:       # %bb.0:
+; RV64-NEXT:    vsetivli zero, 4, e64, m2, ta, ma
+; RV64-NEXT:    vslide1up.vx v10, v8, a0
+; RV64-NEXT:    vmv.v.v v8, v10
+; RV64-NEXT:    ret
+  %v1 = shufflevector <4 x i64> %v, <4 x i64> poison, <4 x i32> <i32 poison, i32 0, i32 1, i32 2>
+  %v2 = insertelement <4 x i64> %v1, i64 %b, i64 0
+  ret <4 x i64> %v2
+}
+
+define <3 x float> @vslide1up_3xf32_inverted(<3 x float> %v, float %b) {
+; CHECK-LABEL: vslide1up_3xf32_inverted:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
+; CHECK-NEXT:    vfmv.v.f v9, fa0
+; CHECK-NEXT:    vfmv.f.s fa5, v8
+; CHECK-NEXT:    vslidedown.vi v8, v8, 1
+; CHECK-NEXT:    vfmv.f.s fa4, v8
+; CHECK-NEXT:    vfslide1down.vf v8, v9, fa5
+; CHECK-NEXT:    vfslide1down.vf v8, v8, fa4
+; CHECK-NEXT:    vslidedown.vi v8, v8, 1
+; CHECK-NEXT:    ret
+  %v1 = shufflevector <3 x float> %v, <3 x float> poison, <3 x i32> <i32 poison, i32 0, i32 1>
+  %v2 = insertelement <3 x float> %v1, float %b, i64 0
+  ret <3 x float> %v2
+}
+
+define <4 x i32> @vslide1up_4xi32_inverted_partial_poison(<4 x i32> %v, i32 %b) {
+; CHECK-LABEL: vslide1up_4xi32_inverted_partial_poison:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
+; CHECK-NEXT:    vslide1up.vx v9, v8, a0
+; CHECK-NEXT:    vmv.v.v v8, v9
+; CHECK-NEXT:    ret
+  %v1 = shufflevector <4 x i32> %v, <4 x i32> poison, <4 x i32> <i32 poison, i32 0, i32 poison, i32 2>
+  %v2 = insertelement <4 x i32> %v1, i32 %b, i64 0
+  ret <4 x i32> %v2
+}
+
+define <4 x i32> @vslide1up_4xi32_inverted_two_sources(<4 x i32> %v1, <4 x i32> %v2, i32 %b) {
+; CHECK-LABEL: vslide1up_4xi32_inverted_two_sources:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
+; CHECK-NEXT:    vslide1up.vx v9, v8, a0
+; CHECK-NEXT:    vmv.v.v v8, v9
+; CHECK-NEXT:    ret
+  %shuf = shufflevector <4 x i32> %v1, <4 x i32> %v2, <4 x i32> <i32 5, i32 0, i32 1, i32 2>
+  %res = insertelement <4 x i32> %shuf, i32 %b, i64 0
+  ret <4 x i32> %res
+}
+
+define <4 x i32> @vslide1up_4xi32_inverted_rhs_src(<4 x i32> %v1, <4 x i32> %v2, i32 %b) {
+; CHECK-LABEL: vslide1up_4xi32_inverted_rhs_src:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
+; CHECK-NEXT:    vslide1up.vx v8, v9, a0
+; CHECK-NEXT:    ret
+  %shuf = shufflevector <4 x i32> %v1, <4 x i32> %v2, <4 x i32> <i32 1, i32 4, i32 5, i32 6>
+  %res = insertelement <4 x i32> %shuf, i32 %b, i64 0
+  ret <4 x i32> %res
+}
+
+define <2 x double> @vslide1up_2xf64_swap_inverted(<2 x double> %v, double %b) {
+; CHECK-LABEL: vslide1up_2xf64_swap_inverted:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 2, e64, m1, ta, ma
+; CHECK-NEXT:    vfslide1up.vf v9, v8, fa0
+; CHECK-NEXT:    vmv.v.v v8, v9
+; CHECK-NEXT:    ret
+  %v1 = shufflevector <2 x double> %v, <2 x double> poison, <2 x i32> <i32 1, i32 0>
+  %v2 = insertelement <2 x double> %v1, double %b, i64 0
+  ret <2 x double> %v2
+}
+
+define <4 x float> @vslide1up_4xf32_inverted_fadd(<4 x float> %v, float %b) {
+; CHECK-LABEL: vslide1up_4xf32_inverted_fadd:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    lui a0, 260096
+; CHECK-NEXT:    fmv.w.x fa5, a0
+; CHECK-NEXT:    fadd.s fa5, fa0, fa5
+; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
+; CHECK-NEXT:    vfslide1up.vf v9, v8, fa5
+; CHECK-NEXT:    vmv.v.v v8, v9
+; CHECK-NEXT:    ret
+  %x = fadd float %b, 1.0
+  %v1 = shufflevector <4 x float> %v, <4 x float> poison, <4 x i32> <i32 poison, i32 0, i32 1, i32 2>
+  %v2 = insertelement <4 x float> %v1, float %x, i64 0
+  ret <4 x float> %v2
+}
+
+define <4 x i1> @vslide1up_4xi1_inverted_neg(<4 x i1> %v, i1 %b) {
+; CHECK-LABEL: vslide1up_4xi1_inverted_neg:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 4, e8, mf4, ta, ma
+; CHECK-NEXT:    vmv.v.i v8, 0
+; CHECK-NEXT:    vmerge.vim v9, v8, 1, v0
+; CHECK-NEXT:    vslideup.vi v10, v9, 1
+; CHECK-NEXT:    vmsne.vi v0, v10, 0
+; CHECK-NEXT:    vmerge.vim v8, v8, 1, v0
+; CHECK-NEXT:    vsetvli zero, zero, e8, mf4, tu, ma
+; CHECK-NEXT:    vmv.s.x v8, a0
+; CHECK-NEXT:    vsetvli zero, zero, e8, mf4, ta, ma
+; CHECK-NEXT:    vand.vi v8, v8, 1
+; CHECK-NEXT:    vmsne.vi v0, v8, 0
+; CHECK-NEXT:    ret
+  %v1 = shufflevector <4 x i1> %v, <4 x i1> poison, <4 x i32> <i32 poison, i32 0, i32 1, i32 2>
+  %v2 = insertelement <4 x i1> %v1, i1 %b, i64 0
+  ret <4 x i1> %v2
+}
+
+define <4 x i32> @vslide1up_4xi32_inverted_multiuse_neg(<4 x i32> %v, i32 %b, ptr %p) {
+; CHECK-LABEL: vslide1up_4xi32_inverted_multiuse_neg:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
+; CHECK-NEXT:    vslideup.vi v9, v8, 1
+; CHECK-NEXT:    vse32.v v9, (a1)
+; CHECK-NEXT:    vsetvli zero, zero, e32, m1, tu, ma
+; CHECK-NEXT:    vmv.s.x v9, a0
+; CHECK-NEXT:    vmv1r.v v8, v9
+; CHECK-NEXT:    ret
+  %v1 = shufflevector <4 x i32> %v, <4 x i32> poison, <4 x i32> <i32 poison, i32 0, i32 1, i32 2>
+  store <4 x i32> %v1, ptr %p
+  %v2 = insertelement <4 x i32> %v1, i32 %b, i64 0
+  ret <4 x i32> %v2
+}
+
+define <4 x i32> @vslide1up_4xi32_inverted_all_poison_neg(<4 x i32> %v, i32 %b) {
+; CHECK-LABEL: vslide1up_4xi32_inverted_all_poison_neg:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
+; CHECK-NEXT:    vmv.s.x v8, a0
+; CHECK-NEXT:    ret
+  %v1 = shufflevector <4 x i32> %v, <4 x i32> poison, <4 x i32> <i32 poison, i32 poison, i32 poison, i32 poison>
+  %v2 = insertelement <4 x i32> %v1, i32 %b, i64 0
+  ret <4 x i32> %v2
+}
+
+define <4 x i32> @vslide1up_4xi32_inverted_wrong_idx_neg(<4 x i32> %v, i32 %b) {
+; CHECK-LABEL: vslide1up_4xi32_inverted_wrong_idx_neg:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
+; CHECK-NEXT:    vmv.s.x v10, a0
+; CHECK-NEXT:    vslideup.vi v9, v8, 1
+; CHECK-NEXT:    vsetivli zero, 2, e32, m1, tu, ma
+; CHECK-NEXT:    vslideup.vi v9, v10, 1
+; CHECK-NEXT:    vmv1r.v v8, v9
+; CHECK-NEXT:    ret
+  %v1 = shufflevector <4 x i32> %v, <4 x i32> poison, <4 x i32> <i32 poison, i32 0, i32 1, i32 2>
+  %v2 = insertelement <4 x i32> %v1, i32 %b, i64 1
+  ret <4 x i32> %v2
+}
+
+define <4 x i32> @vslide1up_4xi32_inverted_non_slide_neg(<4 x i32> %v, i32 %b) {
+; CHECK-LABEL: vslide1up_4xi32_inverted_non_slide_neg:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    lui a1, %hi(.LCPI46_0)
+; CHECK-NEXT:    addi a1, a1, %lo(.LCPI46_0)
+; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
+; CHECK-NEXT:    vle32.v v10, (a1)
+; CHECK-NEXT:    vrgather.vv v9, v8, v10
+; CHECK-NEXT:    vsetvli zero, zero, e32, m1, tu, ma
+; CHECK-NEXT:    vmv.s.x v9, a0
+; CHECK-NEXT:    vmv1r.v v8, v9
+; CHECK-NEXT:    ret
+  %v1 = shufflevector <4 x i32> %v, <4 x i32> poison, <4 x i32> <i32 poison, i32 0, i32 2, i32 1>
+  %v2 = insertelement <4 x i32> %v1, i32 %b, i64 0
+  ret <4 x i32> %v2
+}
+
+define <4 x i32> @vslide1up_4xi32_inverted_dyn_idx_neg(<4 x i32> %v, i32 %b, i64 %idx) {
+; CHECK-LABEL: vslide1up_4xi32_inverted_dyn_idx_neg:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 4, e32, m1, ta, ma
+; CHECK-NEXT:    vmv.s.x v10, a0
+; CHECK-NEXT:    vslideup.vi v9, v8, 1
+; CHECK-NEXT:    addi a0, a1, 1
+; CHECK-NEXT:    vsetvli zero, a0, e32, m1, tu, ma
+; CHECK-NEXT:    vslideup.vx v9, v10, a1
+; CHECK-NEXT:    vmv1r.v v8, v9
+; CHECK-NEXT:    ret
+  %v1 = shufflevector <4 x i32> %v, <4 x i32> poison, <4 x i32> <i32 poison, i32 0, i32 1, i32 2>
+  %v2 = insertelement <4 x i32> %v1, i32 %b, i64 %idx
+  ret <4 x i32> %v2
 }
