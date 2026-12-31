@@ -503,7 +503,6 @@ bool MIRParserImpl::initializeCallSiteInfo(
     PerFunctionMIParsingState &PFS, const yaml::MachineFunction &YamlMF) {
   MachineFunction &MF = PFS.MF;
   SMDiagnostic Error;
-  const TargetMachine &TM = MF.getTarget();
   for (auto &YamlCSInfo : YamlMF.CallSitesInfo) {
     const yaml::MachineInstrLoc &MILoc = YamlCSInfo.CallLocation;
     const MachineInstr *CallI;
@@ -529,14 +528,19 @@ bool MIRParserImpl::initializeCallSiteInfo(
                                                         /*isSigned=*/false));
       }
     }
+    for (const yaml::FlowStringValue &Callee : YamlCSInfo.Callees) {
+      Function *F = MF.getFunction().getParent()->getFunction(Callee.Value);
+      if (!F) {
+        return error(Callee.SourceRange.Start,
+                     "use of undefined function '" + Callee.Value + "'");
+      }
+      CSInfo.Callees.push_back(F);
+    }
 
-    if (TM.Options.EmitCallSiteInfo || TM.Options.EmitCallGraphSection)
-      MF.addCallSiteInfo(&*CallI, std::move(CSInfo));
+    if (!MF.needsCallSiteInfo(CSInfo))
+      return error("call site info provided but not used");
+    MF.addCallSiteInfo(&*CallI, std::move(CSInfo));
   }
-
-  if (!YamlMF.CallSitesInfo.empty() &&
-      !(TM.Options.EmitCallSiteInfo || TM.Options.EmitCallGraphSection))
-    return error("call site info provided but not used");
   return false;
 }
 
