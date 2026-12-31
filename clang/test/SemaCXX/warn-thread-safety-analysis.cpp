@@ -9004,3 +9004,19 @@ void testNamespaceUnion() {
 }
 
 } // namespace AnonymousMembers
+
+namespace LongSlotName {
+
+// A long conversion operator name must not leak.
+class LOCKABLE VeryLongMutexTypeNameThatExceedsSSO {};
+void unlock(VeryLongMutexTypeNameThatExceedsSSO &m) UNLOCK_FUNCTION(m);
+
+struct Holder {
+  operator VeryLongMutexTypeNameThatExceedsSSO &();
+};
+
+void test(Holder &h) {
+  unlock(h); // expected-warning {{releasing mutex 'h.operator LongSlotName::VeryLongMutexTypeNameThatExceedsSSO &()' that was not held}}
+}
+
+} // namespace LongSlotName
