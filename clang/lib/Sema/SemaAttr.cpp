@@ -990,6 +990,16 @@ void Sema::ActOnPragmaMSSeg(SourceLocation PragmaLocation,
   Stack->Act(PragmaLocation, Action, StackSlotLabel, SegmentName);
 }
 
+/// Called on well formed \#pragma enum(small|pop).
+void Sema::ActOnPragmaEnum(SourceLocation PragmaLocation,
+                           PragmaMsStackAction Action, bool Value) {
+  if (Action & PSK_Pop && EnumStack.Stack.empty())
+    Diag(PragmaLocation, diag::warn_pragma_pop_failed) << "enum"
+                                                       << "stack empty";
+
+  EnumStack.Act(PragmaLocation, Action, StringRef(), Value);
+}
+
 /// Called on well formed \#pragma strict_gs_check().
 void Sema::ActOnPragmaMSStrictGuardStackCheck(SourceLocation PragmaLocation,
                                               PragmaMsStackAction Action,

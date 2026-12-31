@@ -4652,6 +4652,10 @@ void Parser::ParseDeclarationSpecifiers(
       HandlePragmaMSPointersToMembers();
       continue;
 
+    case tok::annot_pragma_enum:
+      HandlePragmaEnum();
+      continue;
+
     case tok::annot_pragma_export:
       HandlePragmaExport();
       continue;
@@ -5055,6 +5059,11 @@ void Parser::ParseStructUnionBody(SourceLocation RecordLoc,
 
     if (Tok.is(tok::annot_pragma_align)) {
       HandlePragmaAlign();
+      continue;
+    }
+
+    if (Tok.is(tok::annot_pragma_enum)) {
+      HandlePragmaEnum();
       continue;
     }
 
