@@ -12,6 +12,7 @@
 #include "SIDefines.h"
 
 #include "llvm/ADT/StringRef.h"
+#include <optional>
 
 namespace llvm {
 
@@ -128,6 +129,10 @@ struct GFXVersion {
 };
 
 ArrayRef<GFXVersion> getGFXVersions();
+
+/// \returns The UC_VERSION_GFX* code for the subtarget, or std::nullopt if
+/// there is none.
+std::optional<unsigned> getVersionCode(const MCSubtargetInfo &STI);
 
 } // namespace UCVersion
 

@@ -700,6 +700,24 @@ ArrayRef<GFXVersion> getGFXVersions() {
   return Versions;
 }
 
+std::optional<unsigned> getVersionCode(const MCSubtargetInfo &STI) {
+  StringRef Symbol;
+  if (isGFX10(STI))
+    Symbol = "UC_VERSION_GFX10";
+  else if (isGFX11(STI))
+    Symbol = "UC_VERSION_GFX11";
+  else if (isGFX12(STI))
+    Symbol = "UC_VERSION_GFX12";
+  else
+    return std::nullopt;
+
+  const GFXVersion *Version =
+      find_if(getGFXVersions(),
+              [&](const GFXVersion &V) { return V.Symbol == Symbol; });
+  assert(Version != getGFXVersions().end() && "missing UC_VERSION_GFX* code");
+  return Version->Code;
+}
+
 } // namespace UCVersion
 
 } // namespace llvm::AMDGPU
