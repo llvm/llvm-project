@@ -294,11 +294,57 @@ RegScavenger::spill(Register Reg, const TargetRegisterClass &RC, int SPAdj,
     TRI->eliminateFrameIndex(II, SPAdj, FIOperandNum, this);
 
     // Restore the scavenged register before its use (or first terminator).
-    TII->loadRegFromStackSlot(*MBB, UseMI, Reg, FI, &RC, Register());
-    II = std::prev(UseMI);
+    // If its last use is an asm goto, the asm may also jump to its labels,
+    // where a restore after it never runs, and once the asm is a terminator,
+    // nothing but a branch may follow it. So restore the register at the top
+    // of each block that the asm goes to without passing UseMI, if the
+    // register is live into it.
+    const MachineInstr *LastUse =
+        UseMI == MBB->begin() ? nullptr : &*std::prev(UseMI);
+    bool AfterAsmBr =
+        LastUse && LastUse->getOpcode() == TargetOpcode::INLINEASM_BR;
+    SmallVector<std::pair<MachineBasicBlock *, MachineBasicBlock::iterator>, 4>
+        Restores;
+    if (!AfterAsmBr || !LastUse->isTerminator())
+      Restores.emplace_back(MBB, UseMI);
 
-    FIOperandNum = getFrameIndexOperandNum(*II);
-    TRI->eliminateFrameIndex(II, SPAdj, FIOperandNum, this);
+    if (AfterAsmBr) {
+      for (MachineBasicBlock *Succ : MBB->successors()) {
+        // While the asm isn't a terminator, its default destination comes
+        // after UseMI.
+        if (!LastUse->isTerminator() &&
+            none_of(LastUse->operands(), [Succ](const MachineOperand &MO) {
+              return MO.isMBB() && MO.getMBB() == Succ;
+            }))
+          continue;
+
+        LiveRegUnits SuccLiveIns(*TRI);
+        SuccLiveIns.addLiveIns(*Succ);
+        if (SuccLiveIns.available(Reg))
+          continue;
+
+        // A restore at the top of a block that other blocks reach too would
+        // overwrite the value that they leave in the register.
+        if (any_of(Succ->predecessors(), [this](const MachineBasicBlock *Pred) {
+              return Pred != MBB;
+            })) {
+          LastUse->emitInlineAsmError(
+              "asm goto has no free register to address its stack operand");
+          break;
+        }
+
+        Restores.emplace_back(Succ, Succ->begin());
+      }
+    }
+
+    for (auto [RestoreMBB, RestoreBefore] : Restores) {
+      TII->loadRegFromStackSlot(*RestoreMBB, RestoreBefore, Reg, FI, &RC,
+                                Register());
+      II = std::prev(RestoreBefore);
+
+      FIOperandNum = getFrameIndexOperandNum(*II);
+      TRI->eliminateFrameIndex(II, SPAdj, FIOperandNum, this);
+    }
   }
   return Scavenged[SI];
 }
