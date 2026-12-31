@@ -40,6 +40,14 @@ static bool isAllGatherAllSliceFoldable(AllGatherOp gatherOp,
          gatherOp.getGatherAxis() == sliceOp.getSliceAxis();
 }
 
+// An all_gather replicates its result across all devices of the group defined
+// by its grid and grid axes, so a value it produces is replicated over that
+// group.
+static bool isReplicatedOverGroup(Value value, AllGatherOp withinGroup) {
+  auto sourceGather = value.getDefiningOp<AllGatherOp>();
+  return sourceGather && haveSameGridAndGridAxes(sourceGather, withinGroup);
+}
+
 template <typename OuterOp, typename InnerOp>
 static LogicalResult foldAllGatherAllSlice(OuterOp outerOp, InnerOp innerOp,
                                            PatternRewriter &rewriter) {
@@ -57,6 +65,21 @@ static LogicalResult foldAllGatherAllSlice(OuterOp outerOp, InnerOp innerOp,
   }
 
   if (!isAllGatherAllSliceFoldable(gatherOp, sliceOp))
+    return failure();
+
+  // all_slice performs no communication: it crops each device's own local data
+  // to the slice for its in-group index. So all_gather(all_slice(x)) returns x
+  // only when x is replicated over the group, which an all_gather on the same
+  // grid and grid axes establishes. The other direction holds for any x.
+  if constexpr (std::is_same_v<OuterOp, AllGatherOp>) {
+    if (!isReplicatedOverGroup(sliceOp.getInput(), gatherOp))
+      return failure();
+  }
+
+  // The outer op is replaced by the input of the inner one, so their types must
+  // agree. The op verifiers only constrain a result dimension that is static,
+  // so a dynamic dimension can leave the two types unequal even for a legal op.
+  if (outerOp.getResult().getType() != innerOp.getInput().getType())
     return failure();
 
   rewriter.replaceOp(outerOp, innerOp.getInput());
@@ -165,8 +188,9 @@ struct AllReduceAllSliceSimplification : OpRewritePattern<AllSliceOp> {
   }
 };
 
-// Simplify all_slice(all_gather(x)) and all_gather(all_slice(x)) to x when
-// both ops share grid, grid_axes, and axis.
+// Simplify all_slice(all_gather(x)) and all_gather(all_slice(x)) to x when both
+// ops share grid, grid_axes, and axis. The second one additionally needs x to
+// be replicated over the group, see foldAllGatherAllSlice.
 template <typename OuterOp, typename InnerOp>
 struct AllGatherAllSliceSimplification : OpRewritePattern<OuterOp> {
   using OpRewritePattern<OuterOp>::OpRewritePattern;
@@ -187,20 +211,21 @@ void populateSimplifyPatterns(RewritePatternSet &patterns,
   populateAllReduceEndomorphismSimplifyPatterns<arith::AddIOp>(
       patterns, ReductionKind::Sum);
 
+  // arith.minui and arith.maxui are deliberately not registered: a reduction
+  // of `min`/`max` lowers to MPI_MIN/MPI_MAX, which compare i32 as signed, so
+  // the unsigned combiners are not the reduction's own operator.
   populateAllReduceEndomorphismSimplifyPatterns<arith::MinimumFOp>(
       patterns, ReductionKind::Min);
   populateAllReduceEndomorphismSimplifyPatterns<arith::MinSIOp>(
-      patterns, ReductionKind::Min);
-  populateAllReduceEndomorphismSimplifyPatterns<arith::MinUIOp>(
       patterns, ReductionKind::Min);
 
   populateAllReduceEndomorphismSimplifyPatterns<arith::MaximumFOp>(
       patterns, ReductionKind::Max);
   populateAllReduceEndomorphismSimplifyPatterns<arith::MaxSIOp>(
       patterns, ReductionKind::Max);
-  populateAllReduceEndomorphismSimplifyPatterns<arith::MaxUIOp>(
-      patterns, ReductionKind::Max);
 
+  // Both directions are registered, but all_gather(all_slice(x)) only folds
+  // when foldAllGatherAllSlice can prove x to be replicated over the group.
   patterns.add<AllReduceAllSliceSimplification,
                AllGatherAllSliceSimplification<AllSliceOp, AllGatherOp>,
                AllGatherAllSliceSimplification<AllGatherOp, AllSliceOp>>(
