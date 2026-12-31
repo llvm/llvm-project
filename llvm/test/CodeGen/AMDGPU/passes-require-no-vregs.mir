@@ -26,6 +26,9 @@
 # RUN: not llc -mtriple=amdgpu9.00 -run-pass=amdgpu-wait-sgpr-hazards -filetype=null %s 2>&1 | FileCheck %s
 # RUN: not llc -mtriple=amdgpu9.00 -passes=amdgpu-wait-sgpr-hazards -filetype=null %s 2>&1 | FileCheck %s
 
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=si-late-branch-lowering -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=amdgpu9.00 -passes=si-late-branch-lowering -filetype=null %s 2>&1 | FileCheck %s
+
 # CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function has_vregs.
 # CHECK-NEXT: Required properties: NoVRegs
 # CHECK-NEXT: Current properties: IsSSA, NoPHIs, TracksLiveness{{$}}
