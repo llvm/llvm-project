@@ -236,6 +236,12 @@ void IntegerRangeAnalysis::visitNonControlFlowArguments(
         propagateIfChanged(ivEntry, ivEntry->join(IntegerValueRange{ivRange}));
       }
     }
+    // The loop bounds only describe the induction variables. Other values, such
+    // as the results of `scf.parallel` and `scf.forall`, are unknown.
+    for (auto [input, lattice] :
+         llvm::zip_equal(nonSuccessorInputs, nonSuccessorInputLattices))
+      if (!llvm::is_contained(*maybeIvs, input))
+        setToEntryState(lattice);
     return;
   }
 
