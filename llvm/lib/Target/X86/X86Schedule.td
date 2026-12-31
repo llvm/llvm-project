@@ -45,7 +45,7 @@ multiclass X86WriteRes<SchedWrite SchedRW,
 class X86FoldableSchedWrite : SchedWrite {
   // The SchedWrite to use when a load is folded into the instruction.
   SchedWrite Folded;
-  // The SchedRead to tag register operands than don't need to be ready
+  // The SchedRead to tag register operands that don't need to be ready
   // until the folded load has completed.
   SchedRead ReadAfterFold;
 }
@@ -58,6 +58,25 @@ multiclass X86SchedWritePair<SchedRead ReadAfter = ReadAfterLd> {
   def NAME : X86FoldableSchedWrite {
     let Folded = !cast<SchedWrite>(NAME#"Ld");
     let ReadAfterFold = ReadAfter;
+  }
+}
+
+// Register operations with a folded store variant.
+class X86FoldableSchedWriteStore : SchedWrite {
+  SchedWrite Folded;
+}
+
+multiclass X86SchedWriteStorePair {
+  def St : SchedWrite;
+  def NAME : X86FoldableSchedWriteStore {
+    let Folded = !cast<SchedWrite>(NAME#"St");
+  }
+}
+
+multiclass X86SchedWriteStorePairFallback<X86FoldableSchedWrite Fallback> {
+  def St : SchedWriteFallback<Fallback.Folded>;
+  def NAME : X86FoldableSchedWriteStore, SchedWriteFallback<Fallback> {
+    let Folded = !cast<SchedWrite>(NAME#"St");
   }
 }
 
@@ -97,6 +116,14 @@ class X86SchedWriteWidths<X86FoldableSchedWrite sScl,
   X86FoldableSchedWrite XMM = s128; // XMM operations.
   X86FoldableSchedWrite YMM = s256; // YMM operations.
   X86FoldableSchedWrite ZMM = s512; // ZMM operations.
+}
+
+class X86SchedWriteStoreWidths<X86FoldableSchedWriteStore s128,
+                               X86FoldableSchedWriteStore s256,
+                               X86FoldableSchedWriteStore s512> {
+  X86FoldableSchedWriteStore XMM = s128;
+  X86FoldableSchedWriteStore YMM = s256;
+  X86FoldableSchedWriteStore ZMM = s512;
 }
 
 // Multiclass that wraps X86SchedWriteWidths for each fp vector type.
@@ -493,12 +520,10 @@ defm WriteCvtPH2PS  : X86SchedWritePair<ReadAfterVecXLd>; // Half -> Float size 
 defm WriteCvtPH2PSY : X86SchedWritePair<ReadAfterVecYLd>; // Half -> Float size conversion (YMM).
 defm WriteCvtPH2PSZ : X86SchedWritePair<ReadAfterVecYLd>; // Half -> Float size conversion (ZMM).
 
-def  WriteCvtPS2PH    : SchedWrite; // // Float -> Half size conversion.
-def  WriteCvtPS2PHY   : SchedWrite; // // Float -> Half size conversion (YMM).
-def  WriteCvtPS2PHZ   : SchedWrite; // // Float -> Half size conversion (ZMM).
-def  WriteCvtPS2PHSt  : SchedWrite; // // Float -> Half + store size conversion.
-def  WriteCvtPS2PHYSt : SchedWrite; // // Float -> Half + store size conversion (YMM).
-def  WriteCvtPS2PHZSt : SchedWrite; // // Float -> Half + store size conversion (ZMM).
+// Float -> half conversion in a register or with a folded store.
+defm WriteCvtPS2PH  : X86SchedWriteStorePair;
+defm WriteCvtPS2PHY : X86SchedWriteStorePair;
+defm WriteCvtPS2PHZ : X86SchedWriteStorePair;
 
 // CRC32 instruction.
 defm WriteCRC32 : X86SchedWritePair<ReadAfterLd>;
@@ -537,6 +562,19 @@ defm WriteFVarShuffle256 : X86SchedWritePair<ReadAfterVecYLd>; // Fp 256-bit wid
 defm WriteShuffle256 : X86SchedWritePair<ReadAfterVecYLd>; // 256-bit width vector shuffles.
 defm WriteVPMOV256 : X86SchedWritePair<ReadAfterVecYLd>; // 256-bit width packed vector width-changing move.
 defm WriteVarShuffle256 : X86SchedWritePair<ReadAfterVecYLd>; // 256-bit width vector variable shuffles.
+// AVX-512 vector operations with expanding loads or folded stores.
+defm WriteVecExpand : X86SchedWritePairFallback<WriteVarShuffle256, ReadAfterVecYLd>;
+defm WriteVecCompressX : X86SchedWriteStorePairFallback<WriteVarShuffle256>;
+defm WriteVecCompressY : X86SchedWriteStorePairFallback<WriteVarShuffle256>;
+defm WriteVecCompressZ : X86SchedWriteStorePairFallback<WriteVarShuffle256>;
+def WriteVecCompressMaskedX : SchedWriteFallback<WriteVecCompressX>;
+def WriteVecCompressMaskedY : SchedWriteFallback<WriteVecCompressY>;
+def WriteVecCompressMaskedZ : SchedWriteFallback<WriteVecCompressZ>;
+def WriteVecExpandMasked : SchedWriteFallback<WriteVecExpand>;
+defm WriteVecTruncateX : X86SchedWriteStorePairFallback<WriteVPMOV256>;
+defm WriteVecTruncateY : X86SchedWriteStorePairFallback<WriteVPMOV256>;
+defm WriteVecTruncateZ : X86SchedWriteStorePairFallback<WriteVPMOV256>;
+
 defm WriteVarVecShift  : X86SchedWritePair<ReadAfterVecXLd>; // Variable vector shifts.
 defm WriteVarVecShiftY : X86SchedWritePair<ReadAfterVecYLd>; // Variable vector shifts (YMM).
 defm WriteVarVecShiftZ : X86SchedWritePair<ReadAfterVecYLd>; // Variable vector shifts (ZMM).
@@ -732,9 +770,12 @@ def SchedWritePSADBW
 def SchedWriteVecExtend
  : X86SchedWriteWidths<WriteShuffle, WriteShuffleX,
                        WriteVPMOV256, WriteVPMOV256>;
+def SchedWriteVecCompress
+ : X86SchedWriteStoreWidths<WriteVecCompressX, WriteVecCompressY,
+                            WriteVecCompressZ>;
 def SchedWriteVecTruncate
- : X86SchedWriteWidths<WriteVPMOV256, WriteVPMOV256,
-                       WriteVPMOV256, WriteVPMOV256>;
+ : X86SchedWriteStoreWidths<WriteVecTruncateX, WriteVecTruncateY,
+                            WriteVecTruncateZ>;
 def SchedWriteShuffle
  : X86SchedWriteWidths<WriteShuffle, WriteShuffleX,
                        WriteShuffleY, WriteShuffleZ>;
