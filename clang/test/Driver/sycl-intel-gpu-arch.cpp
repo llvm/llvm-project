@@ -33,7 +33,7 @@
 // RUN:   --offload-arch=igca_30r,xe-mtl-u -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-MIXED-PHASES %s
 // CHK-MIXED-PHASES: offload, "device-sycl (spirv64-unknown-unknown:igca_30r)"
-// CHK-MIXED-PHASES-NOT: device-sycl (spirv
+// CHK-MIXED-PHASES-NOT: "device-sycl (spirv64-unknown-unknown:
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=igca_30r,xe-mtl-u -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-MIXED %s
@@ -78,11 +78,13 @@
 // CHK-XARCH-QUIET-NOT: warning:
 // CHK-XARCH-QUIET-NOT: error:
 
-/// Static libraries are searched for the IGCA target of an Intel GPU, once for
-/// Intel GPUs that share it.
+/// At link time, static libraries are searched for the IGCA target of an Intel
+/// GPU, once for Intel GPUs that share it. The first clang-linker-wrapper links
+/// the device code of this file when it is compiled.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-arch=xe-mtl-u,xe-mtl-h %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-EXTRACT %s
+// CHK-EXTRACT: clang-linker-wrapper"{{.*}} "--emit-fatbin-only"
 // CHK-EXTRACT: clang-linker-wrapper"
 // CHK-EXTRACT-SAME: "--should-extract=igca_30r"
 // CHK-EXTRACT-NOT: --should-extract=
@@ -99,7 +101,7 @@
 // RUN:   --offload-arch=xe-pvc --offload-arch=igca_20ca -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-NO-TARGETS-32 %s
 // CHK-NO-TARGETS-32: offload, "device-sycl (spirv32-unknown-unknown:igca_20ca)"
-// CHK-NO-TARGETS-32-NOT: device-sycl (spirv
+// CHK-NO-TARGETS-32-NOT: "device-sycl (spirv{{(32|64)}}-unknown-unknown:
 
 /// Two names of one device give one device image that lists both, and
 /// --no-offload-arch removes a name.

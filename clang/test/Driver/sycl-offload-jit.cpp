@@ -1,9 +1,9 @@
 /// Perform several driver tests for SYCL offloading for JIT
 
-/// Check the phases graph with -fsycl. Use of -fsycl enables offload
-// RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl %s 2>&1 \
+/// Check the phases graph with -fsycl -fgpu-rdc.
+// RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl -fgpu-rdc %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-PHASES %s
-// RUN: %clang_cl -ccc-print-phases --target=x86_64-pc-windows-msvc -fsycl -- %s 2>&1 \
+// RUN: %clang_cl -ccc-print-phases --target=x86_64-pc-windows-msvc -fsycl -fgpu-rdc -- %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-PHASES %s
 // CHK-PHASES: 0: input, "[[INPUT:.+\.cpp]]", c++, (host-sycl)
 // CHK-PHASES-NEXT: 1: preprocessor, {0}, c++-cpp-output, (host-sycl)
@@ -63,13 +63,13 @@
 /// Without -fsycl-device-only, the SYCL device code is embedded in the host
 /// output, so it stays bitcode with -S. The host output is still assembly, or
 /// LLVM IR with -emit-llvm.
+// RUN: %clang -### -fsycl -fgpu-rdc -S %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-S-DEVICE-BC,CHK-S-HOST-ASM %s
 // RUN: %clang -### -fsycl -S %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-S-DEVICE-BC,CHK-S-HOST-ASM %s
-// RUN: %clang -### -fsycl -fno-gpu-rdc -S %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-S-DEVICE-BC,CHK-S-HOST-ASM %s
-// RUN: %clang -### -fsycl -S -emit-llvm %s 2>&1 \
+// RUN: %clang -### -fsycl -fgpu-rdc -S -emit-llvm %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-S-DEVICE-BC,CHK-S-HOST-LL %s
-// RUN: %clang -### -fsycl -fno-gpu-rdc -S -emit-llvm %s 2>&1 \
+// RUN: %clang -### -fsycl -S -emit-llvm %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-S-DEVICE-BC,CHK-S-HOST-LL %s
 // CHK-S-DEVICE-BC: "-cc1"{{.*}} "-fsycl-is-device" {{.*}} "-emit-llvm-bc"
 // CHK-S-DEVICE-BC-SAME: "-o" "[[DEVICE_BC:[^"]*\.bc]]"
@@ -79,21 +79,34 @@
 // CHK-S-HOST-LL: "-cc1"{{.*}} "-fsycl-is-host"{{.*}} "-emit-llvm"
 // CHK-S-HOST-LL-SAME: "-o" "{{[^"]*}}.ll"
 
-/// Check that SYCL compilation defaults to relocatable device code (-fgpu-rdc
-/// is passed to both the device and the host -cc1 invocation) and that
-/// -fno-gpu-rdc disables it.
+/// Check that SYCL compilation defaults to non-relocatable device code, as for
+/// CUDA and HIP, and that -fgpu-rdc passes -fgpu-rdc to both the device and the
+/// host -cc1 invocation.
 // RUN: %clang -### -fsycl -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-SYCL-RDC,CHK-SYCL-RDC-HOST %s
-// RUN: %clang -### -fsycl -fgpu-rdc -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefixes=CHK-SYCL-RDC,CHK-SYCL-RDC-HOST %s
+// RUN:   | FileCheck -check-prefix=CHK-SYCL-NORDC %s
 // RUN: %clang -### -fsycl -fno-gpu-rdc -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-SYCL-NORDC %s
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-arch=igca_30r,xe-bmg-g21 -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-SYCL-NORDC %s
+// RUN: %clang -### -fsycl -fgpu-rdc -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-SYCL-RDC,CHK-SYCL-RDC-HOST %s
+// RUN: %clang -### -fsycl -fno-gpu-rdc -fgpu-rdc -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefixes=CHK-SYCL-RDC,CHK-SYCL-RDC-HOST %s
 // CHK-SYCL-RDC: "-cc1"{{.*}} "-fsycl-is-device" {{.*}} "-fgpu-rdc"
 // CHK-SYCL-RDC-HOST: "-cc1"{{.*}} "-fsycl-is-host" {{.*}} "-fgpu-rdc"
 // CHK-SYCL-NORDC-NOT: "-fgpu-rdc"
+// CHK-SYCL-NORDC: clang-linker-wrapper{{.*}} "--emit-fatbin-only"
+// CHK-SYCL-NORDC: "-cc1"{{.*}} "-fsycl-is-host" {{.*}} "-foffload-include-binary"
+// CHK-SYCL-NORDC-NOT: "-fgpu-rdc"
+
+/// -Xarch_device -fgpu-rdc decides for the device compilation.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fsycl-device-only \
+// RUN:   -Xarch_device -fgpu-rdc -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-SYCL-RDC %s
 
 /// Check the phases graph in non-RDC mode.
-// RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc %s 2>&1 \
+// RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=CHK-PHASES-NORDC %s
 // CHK-PHASES-NORDC: 6: backend, {5}, ir, (device-sycl)
 // CHK-PHASES-NORDC-NEXT: 7: offload, "device-sycl (spirv64-unknown-unknown)" {6}, ir
@@ -106,7 +119,7 @@
 
 /// With multiple architectures the packaged binary holds an entry per
 /// architecture, and a single fat binary is expected to reach the host.
-// RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc \
+// RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=xe-pvc --offload-arch=xe-bmg-g21 \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefixes=CHK-PHASES-NORDC-ARCHS %s
 // CHK-PHASES-NORDC-ARCHS: 7: offload, "device-sycl (spirv64-unknown-unknown:igca_20ca)" {6}, ir
@@ -123,17 +136,35 @@
 // RUN:   --offload-targets=nvptx64-nvidia-cuda -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-NVPTX %s
 // CHK-NVPTX: error: invalid or unsupported offload target: 'nvptx64-nvidia-cuda'
+
+/// With -foffload-via-llvm, as for HIP, the device code is not finalized at
+/// compile time; it is linked when the program is linked.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -foffload-via-llvm \
 // RUN:   --offload-arch=sm_80 -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-NVPTX-VIA-LLVM %s
+// RUN:   | FileCheck -check-prefixes=CHK-NVPTX-VIA-LLVM,CHK-VIA-LLVM-NORDC %s \
+// RUN:     --implicit-check-not=clang-linker-wrapper
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -foffload-via-llvm \
+// RUN:   --offload-arch=gfx90a -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-VIA-LLVM-NORDC %s \
+// RUN:     --implicit-check-not=clang-linker-wrapper
 // CHK-NVPTX-VIA-LLVM-NOT: error:
 // CHK-NVPTX-VIA-LLVM: "-cc1" "-triple" "nvptx64-nvidia-cuda-llvm"
+// CHK-VIA-LLVM-NORDC: llvm-offload-binary"
+// CHK-VIA-LLVM-NORDC: "-cc1" "-triple" "x86_64-unknown-linux-gnu"{{.*}} "-foffload-include-binary"
 
-/// Multiple device triples are not supported today in non-RDC mode.
-// RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc \
-// RUN:   --offload-targets=spirv64-unknown-unknown,spirv32-unknown-unknown -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-NORDC-MULTI-TRIPLE %s
-// CHK-NORDC-MULTI-TRIPLE: error: '-fno-gpu-rdc' is not supported with multiple SYCL offloading targets
+/// Non-RDC mode supports several IGCA targets: each IGCA target gets its own
+/// device compile, and all device images go into one fat binary.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-arch=igca_30r,igca_20 -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-NORDC-MULTI-ARCH %s \
+// RUN:     --implicit-check-not=error:
+// CHK-NORDC-MULTI-ARCH-DAG: "-cc1" "-triple" "spirv64-unknown-unknown"{{.*}} "-fsycl-is-device"{{.*}}-igca_20-
+// CHK-NORDC-MULTI-ARCH-DAG: "-cc1" "-triple" "spirv64-unknown-unknown"{{.*}} "-fsycl-is-device"{{.*}}-igca_30r-
+// CHK-NORDC-MULTI-ARCH: llvm-offload-binary"
+// CHK-NORDC-MULTI-ARCH-SAME: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_20,
+// CHK-NORDC-MULTI-ARCH-SAME: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,
+// CHK-NORDC-MULTI-ARCH: clang-linker-wrapper"{{.*}} "--emit-fatbin-only"
+// CHK-NORDC-MULTI-ARCH: "-cc1"{{.*}} "-fsycl-is-host" {{.*}} "-foffload-include-binary"
 
 /// Multiple device triples are supported in RDC mode.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fgpu-rdc \
@@ -144,7 +175,7 @@
 // CHK-RDC-MULTI-TRIPLE: "-cc1" "-triple" "spirv64-unknown-unknown"{{.*}} "-fsycl-is-device"
 
 /// A single target repeated is one target.
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown,spirv64-unknown-unknown -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-NORDC-DUP-TRIPLE %s
 // CHK-NORDC-DUP-TRIPLE-NOT: error:
@@ -153,7 +184,7 @@
 /// Check that in non-RDC mode clang-linker-wrapper finalizes the packaged
 /// device images into a fat binary rather than a host object, and that the
 /// binary is included into the host compilation via -foffload-include-binary.
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc -c %s 2>&1 \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-NORDC-INCLUDE %s \
 // RUN:     --implicit-check-not='"-fembed-offload-object='
 // CHK-NORDC-INCLUDE: clang-linker-wrapper{{.*}} "--linker-path={{.*}}clang-sycl-linker" "--emit-fatbin-only" "-o" "[[FB:.*]].syclfb"
@@ -167,7 +198,7 @@
 // CHK-RDC-EMBED: "-cc1"{{.*}} "-fsycl-is-host"{{.*}} "-fembed-offload-object=
 
 /// -v reaches the per-TU device finalize and the wrapper itself.
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc -v -c %s 2>&1 \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -v -c %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-NORDC-VERBOSE %s
 // CHK-NORDC-VERBOSE: clang-linker-wrapper{{.*}} "--device-compiler=spirv64-unknown-unknown=-v"
 // CHK-NORDC-VERBOSE-SAME: "--wrapper-verbose"
@@ -177,10 +208,10 @@
 /// per-TU device finalize to llvm-lto, which would write bitcode where a
 /// finalized device image is expected; the device link is unaffected and the
 /// binary is still included at compile time.
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   -flto -c %s 2>&1 | FileCheck -check-prefix=CHK-NORDC-LTO %s \
 // RUN:     --implicit-check-not=llvm-lto
-// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc \
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   -flto %s 2>&1 | FileCheck -check-prefix=CHK-NORDC-LTO %s \
 // RUN:     --implicit-check-not=llvm-lto
 // CHK-NORDC-LTO: clang-linker-wrapper{{.*}} "--linker-path={{.*}}clang-sycl-linker" "--emit-fatbin-only"
@@ -219,13 +250,14 @@
 // RUN:   | FileCheck -check-prefix=CHK-SPLIT-INVALID %s
 // CHK-SPLIT-INVALID: error: invalid value 'bogus' in '-fsycl-device-image-split='
 
-/// Check -fsycl-device-image-split is unused when not linking (e.g. -c).
-// RUN: %clang -### -c --target=x86_64-unknown-linux-gnu -fsycl -fsycl-device-image-split=kernel %s 2>&1 \
+/// Check -fsycl-device-image-split is unused with -fgpu-rdc when not linking
+/// (e.g. -c).
+// RUN: %clang -### -c --target=x86_64-unknown-linux-gnu -fsycl -fgpu-rdc -fsycl-device-image-split=kernel %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-SPLIT-UNUSED %s
 // CHK-SPLIT-UNUSED: warning: argument unused during compilation: '-fsycl-device-image-split=kernel'
 
 /// In non-RDC mode the split does happen while compiling.
-// RUN: %clang -### -c --target=x86_64-unknown-linux-gnu -fsycl -fno-gpu-rdc \
+// RUN: %clang -### -c --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   -fsycl-device-image-split=kernel %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=CHK-SPLIT-KERNEL %s \
 // RUN:     --implicit-check-not='argument unused during compilation'
