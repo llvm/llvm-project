@@ -1970,6 +1970,13 @@ static void computeKnownBitsFromOperator(const Operator *I,
         case Instruction::Shl:
           // A shl recurrence will only increase the tailing zeros
           Known.Zero.setLowBits(KnownStart.countMinTrailingZeros());
+          // A shl nsw recurrence keeps the sign of the start value.
+          if (Q.IIQ.hasNoSignedWrap(cast<OverflowingBinaryOperator>(BO))) {
+            if (KnownStart.isNonNegative())
+              Known.makeNonNegative();
+            else if (KnownStart.isNegative())
+              Known.makeNegative();
+          }
           break;
         case Instruction::LShr:
         case Instruction::UDiv:

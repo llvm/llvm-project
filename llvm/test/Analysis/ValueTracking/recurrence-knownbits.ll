@@ -317,18 +317,14 @@ exit:
   ret i64 %res
 }
 
-; TODO: The icmp should fold to false.
 define i1 @test_shl_nsw_nonneg(i1 %c, i64 %x) {
 ; CHECK-LABEL: @test_shl_nsw_nonneg(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
-; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 1, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[IV_NEXT]] = shl nsw i64 [[IV]], [[X:%.*]]
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[EXIT:%.*]], label [[LOOP]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[RES:%.*]] = icmp slt i64 [[IV]], 0
-; CHECK-NEXT:    ret i1 [[RES]]
+; CHECK-NEXT:    ret i1 false
 ;
 entry:
   br label %loop
@@ -364,18 +360,14 @@ exit:
   ret i1 %res
 }
 
-; TODO: The icmp should fold to true.
 define i1 @test_shl_nsw_neg(i1 %c, i64 %x) {
 ; CHECK-LABEL: @test_shl_nsw_neg(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
-; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ -1, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[IV_NEXT]] = shl nsw i64 [[IV]], [[X:%.*]]
 ; CHECK-NEXT:    br i1 [[C:%.*]], label [[EXIT:%.*]], label [[LOOP]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[RES:%.*]] = icmp slt i64 [[IV]], 0
-; CHECK-NEXT:    ret i1 [[RES]]
+; CHECK-NEXT:    ret i1 true
 ;
 entry:
   br label %loop
