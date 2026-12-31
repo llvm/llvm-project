@@ -19167,6 +19167,7 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
 
   // Only push through overflow nodes before type legalization to avoid
   // interfering with expanded carry chains.
+  // TODO: Support other multi-result nodes (see #246053).
   bool HasMultipleResults = N0->getNumValues() != 1;
   if (HasMultipleResults &&
       (LegalTypes || !ISD::isOverflowIntrOpRes(N0.getValue(1))))
