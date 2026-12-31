@@ -345,6 +345,22 @@ func.func @test_vector.transfer_read(%arg0: memref<?x?xf32>) {
 
 // -----
 
+func.func @transfer_read_invalid_map(%m: memref<8xf32>, %i: index, %pad: f32) {
+  // expected-error@+1 {{expected 'permutation_map' to be an affine map}}
+  %0 = vector.transfer_read %m[%i], %pad {permutation_map = 0 : i32} : memref<8xf32>, vector<4xf32>
+  return
+}
+
+// -----
+
+func.func @transfer_write_invalid_map(%m: memref<8xf32>, %i: index, %v: vector<4xf32>) {
+  // expected-error@+1 {{expected 'permutation_map' to be an affine map}}
+  vector.transfer_write %v, %m[%i] {permutation_map = 0 : i32} : vector<4xf32>, memref<8xf32>
+  return
+}
+
+// -----
+
 #map1 = affine_map<(d0, d1, d2) -> (d0, 0, 0)>
 func.func @main(%m:  memref<1xi32>, %2: vector<1x32xi1>) -> vector<1x32xi32> {
   %0 = arith.constant 1 : index

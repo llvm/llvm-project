@@ -5426,8 +5426,11 @@ ParseResult TransferReadOp::parse(OpAsmParser &parser, OperationState &result) {
                               "rank(source) != rank(destination)");
     permMap = getTransferMinorIdentityMap(shapedType, vectorType);
     result.attributes.set(permMapAttrName, AffineMapAttr::get(permMap));
+  } else if (auto mapAttr = llvm::dyn_cast<AffineMapAttr>(permMapAttr)) {
+    permMap = mapAttr.getValue();
   } else {
-    permMap = llvm::cast<AffineMapAttr>(permMapAttr).getValue();
+    return parser.emitError(parser.getNameLoc(),
+                            "expected 'permutation_map' to be an affine map");
   }
   auto inBoundsAttrName = TransferReadOp::getInBoundsAttrName(result.name);
   Attribute inBoundsAttr = result.attributes.get(inBoundsAttrName);
@@ -5930,8 +5933,11 @@ ParseResult TransferWriteOp::parse(OpAsmParser &parser,
                               "rank(source) != rank(destination)");
     permMap = getTransferMinorIdentityMap(shapedType, vectorType);
     result.attributes.set(permMapAttrName, AffineMapAttr::get(permMap));
+  } else if (auto mapAttr = llvm::dyn_cast<AffineMapAttr>(permMapAttr)) {
+    permMap = mapAttr.getValue();
   } else {
-    permMap = llvm::cast<AffineMapAttr>(permMapAttr).getValue();
+    return parser.emitError(parser.getNameLoc(),
+                            "expected 'permutation_map' to be an affine map");
   }
   auto inBoundsAttrName = TransferWriteOp::getInBoundsAttrName(result.name);
   Attribute inBoundsAttr = result.attributes.get(inBoundsAttrName);
