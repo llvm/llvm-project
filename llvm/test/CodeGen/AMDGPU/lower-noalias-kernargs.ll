@@ -289,9 +289,9 @@ define amdgpu_kernel void @aliasinfo_mixed_intrinsics_NA(ptr addrspace(1) noalia
 ; CHECK-NEXT:    [[OUT_LOAD:%.*]] = load ptr addrspace(1), ptr addrspace(4) [[OUT_KERNARG_OFFSET]], align 4, !invariant.load [[META0]]
 ; CHECK-NEXT:    [[VAL1:%.*]] = call <4 x float> @llvm.amdgcn.global.load.tr.b256.v4f32.p1(ptr addrspace(1) [[IN_LOAD]]), !noalias [[META34:![0-9]+]]
 ; CHECK-NEXT:    [[VAL2:%.*]] = call <4 x float> @llvm.amdgcn.global.load.tr.b256.v4f32.p1(ptr addrspace(1) [[INOUT_LOAD]]), !noalias [[META38:![0-9]+]]
-; CHECK-NEXT:    call void @llvm.memcpy.p1.p1.i64(ptr addrspace(1) [[OUT_LOAD]], ptr addrspace(1) [[INOUT_LOAD]], i64 16, i1 false), !alias.scope [[META34]]
+; CHECK-NEXT:    call void @llvm.memcpy.p1.p1.i64(ptr addrspace(1) [[OUT_LOAD]], ptr addrspace(1) [[INOUT_LOAD]], i64 16, i1 false), !alias.scope [[META34]], !amdgpu.operand.scopes [[META39:![0-9]+]]
 ; CHECK-NEXT:    [[VAL3:%.*]] = fmul <4 x float> [[VAL1]], [[VAL2]]
-; CHECK-NEXT:    store <4 x float> [[VAL3]], ptr addrspace(1) [[INOUT_LOAD]], align 16, !alias.scope [[META39:![0-9]+]]
+; CHECK-NEXT:    store <4 x float> [[VAL3]], ptr addrspace(1) [[INOUT_LOAD]], align 16, !alias.scope [[META40:![0-9]+]]
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -341,11 +341,11 @@ define amdgpu_kernel void @aliasinfo_mixed_intrinsics_NA_AS(ptr addrspace(1) noa
 ; CHECK-NEXT:    [[INOUT_LOAD:%.*]] = load ptr addrspace(1), ptr addrspace(4) [[INOUT_KERNARG_OFFSET]], align 4, !invariant.load [[META0]]
 ; CHECK-NEXT:    [[OUT_KERNARG_OFFSET:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[ALIASINFO_MIXED_INTRINSICS_NA_AS_KERNARG_SEGMENT]], i64 52
 ; CHECK-NEXT:    [[OUT_LOAD:%.*]] = load ptr addrspace(1), ptr addrspace(4) [[OUT_KERNARG_OFFSET]], align 4, !invariant.load [[META0]]
-; CHECK-NEXT:    [[VAL1:%.*]] = call <4 x float> @llvm.amdgcn.global.load.tr.b256.v4f32.p1(ptr addrspace(1) [[IN_LOAD]]), !alias.scope [[META6]], !noalias [[META40:![0-9]+]]
-; CHECK-NEXT:    [[VAL2:%.*]] = call <4 x float> @llvm.amdgcn.global.load.tr.b256.v4f32.p1(ptr addrspace(1) [[INOUT_LOAD]]), !alias.scope [[META6]], !noalias [[META44:![0-9]+]]
-; CHECK-NEXT:    call void @llvm.memcpy.p1.p1.i64(ptr addrspace(1) [[OUT_LOAD]], ptr addrspace(1) [[INOUT_LOAD]], i64 16, i1 false), !alias.scope [[META40]], !noalias [[META6]]
+; CHECK-NEXT:    [[VAL1:%.*]] = call <4 x float> @llvm.amdgcn.global.load.tr.b256.v4f32.p1(ptr addrspace(1) [[IN_LOAD]]), !alias.scope [[META6]], !noalias [[META41:![0-9]+]]
+; CHECK-NEXT:    [[VAL2:%.*]] = call <4 x float> @llvm.amdgcn.global.load.tr.b256.v4f32.p1(ptr addrspace(1) [[INOUT_LOAD]]), !alias.scope [[META6]], !noalias [[META45:![0-9]+]]
+; CHECK-NEXT:    call void @llvm.memcpy.p1.p1.i64(ptr addrspace(1) [[OUT_LOAD]], ptr addrspace(1) [[INOUT_LOAD]], i64 16, i1 false), !alias.scope [[META41]], !noalias [[META6]], !amdgpu.operand.scopes [[META46:![0-9]+]]
 ; CHECK-NEXT:    [[VAL3:%.*]] = fmul <4 x float> [[VAL1]], [[VAL2]]
-; CHECK-NEXT:    store <4 x float> [[VAL3]], ptr addrspace(1) [[INOUT_LOAD]], align 16, !alias.scope [[META45:![0-9]+]], !noalias [[META6]]
+; CHECK-NEXT:    store <4 x float> [[VAL3]], ptr addrspace(1) [[INOUT_LOAD]], align 16, !alias.scope [[META47:![0-9]+]], !noalias [[META6]]
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -368,10 +368,10 @@ define amdgpu_kernel void @aliasinfo_captured_before_call(ptr addrspace(1) noali
 ; CHECK-NEXT:    [[P_LOAD:%.*]] = load ptr addrspace(1), ptr addrspace(4) [[P_KERNARG_OFFSET]], align 4, !invariant.load [[META0]]
 ; CHECK-NEXT:    [[OUT_KERNARG_OFFSET:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[ALIASINFO_CAPTURED_BEFORE_CALL_KERNARG_SEGMENT]], i64 44
 ; CHECK-NEXT:    [[OUT_LOAD:%.*]] = load ptr addrspace(1), ptr addrspace(4) [[OUT_KERNARG_OFFSET]], align 4, !invariant.load [[META0]]
-; CHECK-NEXT:    store ptr addrspace(1) [[P_LOAD]], ptr addrspace(3) @cap, align 8, !noalias [[META46:![0-9]+]]
+; CHECK-NEXT:    store ptr addrspace(1) [[P_LOAD]], ptr addrspace(3) @cap, align 8, !noalias [[META48:![0-9]+]]
 ; CHECK-NEXT:    call void @readwrite_no_ptr_args()
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr addrspace(1) [[P_LOAD]], align 4, !alias.scope [[META46]]
-; CHECK-NEXT:    store i32 [[V]], ptr addrspace(1) [[OUT_LOAD]], align 4, !noalias [[META46]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr addrspace(1) [[P_LOAD]], align 4, !alias.scope [[META48]]
+; CHECK-NEXT:    store i32 [[V]], ptr addrspace(1) [[OUT_LOAD]], align 4, !noalias [[META48]]
 ; CHECK-NEXT:    ret void
 ;
   store ptr addrspace(1) %p, ptr addrspace(3) @cap
@@ -390,10 +390,10 @@ define amdgpu_kernel void @aliasinfo_captured_before_call_ptr_arg(ptr addrspace(
 ; CHECK-NEXT:    [[P_LOAD:%.*]] = load ptr addrspace(1), ptr addrspace(4) [[P_KERNARG_OFFSET]], align 4, !invariant.load [[META0]]
 ; CHECK-NEXT:    [[OUT_KERNARG_OFFSET:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[ALIASINFO_CAPTURED_BEFORE_CALL_PTR_ARG_KERNARG_SEGMENT]], i64 44
 ; CHECK-NEXT:    [[OUT_LOAD:%.*]] = load ptr addrspace(1), ptr addrspace(4) [[OUT_KERNARG_OFFSET]], align 4, !invariant.load [[META0]]
-; CHECK-NEXT:    store ptr addrspace(1) [[P_LOAD]], ptr addrspace(3) @cap, align 8, !noalias [[META49:![0-9]+]]
+; CHECK-NEXT:    store ptr addrspace(1) [[P_LOAD]], ptr addrspace(3) @cap, align 8, !noalias [[META51:![0-9]+]]
 ; CHECK-NEXT:    call void @readwrite_with_ptr_arg(ptr addrspace(1) [[OUT_LOAD]])
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr addrspace(1) [[P_LOAD]], align 4, !alias.scope [[META49]]
-; CHECK-NEXT:    store i32 [[V]], ptr addrspace(1) [[OUT_LOAD]], align 4, !noalias [[META49]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr addrspace(1) [[P_LOAD]], align 4, !alias.scope [[META51]]
+; CHECK-NEXT:    store i32 [[V]], ptr addrspace(1) [[OUT_LOAD]], align 4, !noalias [[META51]]
 ; CHECK-NEXT:    ret void
 ;
   store ptr addrspace(1) %p, ptr addrspace(3) @cap
@@ -412,10 +412,10 @@ define amdgpu_kernel void @aliasinfo_captured_after_call(ptr addrspace(1) noalia
 ; CHECK-NEXT:    [[P_LOAD:%.*]] = load ptr addrspace(1), ptr addrspace(4) [[P_KERNARG_OFFSET]], align 4, !invariant.load [[META0]]
 ; CHECK-NEXT:    [[OUT_KERNARG_OFFSET:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[ALIASINFO_CAPTURED_AFTER_CALL_KERNARG_SEGMENT]], i64 44
 ; CHECK-NEXT:    [[OUT_LOAD:%.*]] = load ptr addrspace(1), ptr addrspace(4) [[OUT_KERNARG_OFFSET]], align 4, !invariant.load [[META0]]
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr addrspace(1) [[P_LOAD]], align 4, !alias.scope [[META52:![0-9]+]]
-; CHECK-NEXT:    call void @readwrite_no_ptr_args(), !noalias [[META52]]
-; CHECK-NEXT:    store ptr addrspace(1) [[P_LOAD]], ptr addrspace(3) @cap, align 8, !noalias [[META52]]
-; CHECK-NEXT:    store i32 [[V]], ptr addrspace(1) [[OUT_LOAD]], align 4, !noalias [[META52]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr addrspace(1) [[P_LOAD]], align 4, !alias.scope [[META54:![0-9]+]]
+; CHECK-NEXT:    call void @readwrite_no_ptr_args(), !noalias [[META54]]
+; CHECK-NEXT:    store ptr addrspace(1) [[P_LOAD]], ptr addrspace(3) @cap, align 8, !noalias [[META54]]
+; CHECK-NEXT:    store i32 [[V]], ptr addrspace(1) [[OUT_LOAD]], align 4, !noalias [[META54]]
 ; CHECK-NEXT:    ret void
 ;
   %v = load i32, ptr addrspace(1) %p
@@ -434,10 +434,10 @@ define amdgpu_kernel void @aliasinfo_captured_before_argmemonly_call(ptr addrspa
 ; CHECK-NEXT:    [[P_LOAD:%.*]] = load ptr addrspace(1), ptr addrspace(4) [[P_KERNARG_OFFSET]], align 4, !invariant.load [[META0]]
 ; CHECK-NEXT:    [[OUT_KERNARG_OFFSET:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[ALIASINFO_CAPTURED_BEFORE_ARGMEMONLY_CALL_KERNARG_SEGMENT]], i64 44
 ; CHECK-NEXT:    [[OUT_LOAD:%.*]] = load ptr addrspace(1), ptr addrspace(4) [[OUT_KERNARG_OFFSET]], align 4, !invariant.load [[META0]]
-; CHECK-NEXT:    store ptr addrspace(1) [[P_LOAD]], ptr addrspace(3) @cap, align 8, !noalias [[META55:![0-9]+]]
-; CHECK-NEXT:    call void @argmemonly_rw_with_ptr_arg(ptr addrspace(1) [[OUT_LOAD]]), !noalias [[META55]]
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr addrspace(1) [[P_LOAD]], align 4, !alias.scope [[META55]]
-; CHECK-NEXT:    store i32 [[V]], ptr addrspace(1) [[OUT_LOAD]], align 4, !noalias [[META55]]
+; CHECK-NEXT:    store ptr addrspace(1) [[P_LOAD]], ptr addrspace(3) @cap, align 8, !noalias [[META57:![0-9]+]]
+; CHECK-NEXT:    call void @argmemonly_rw_with_ptr_arg(ptr addrspace(1) [[OUT_LOAD]]), !noalias [[META57]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr addrspace(1) [[P_LOAD]], align 4, !alias.scope [[META57]]
+; CHECK-NEXT:    store i32 [[V]], ptr addrspace(1) [[OUT_LOAD]], align 4, !noalias [[META57]]
 ; CHECK-NEXT:    ret void
 ;
   store ptr addrspace(1) %p, ptr addrspace(3) @cap
@@ -458,9 +458,9 @@ define amdgpu_kernel void @aliasinfo_no_scope_on_nonargmem_call(ptr addrspace(1)
 ; CHECK-NEXT:    [[Q_LOAD:%.*]] = load ptr addrspace(1), ptr addrspace(4) [[Q_KERNARG_OFFSET]], align 4, !invariant.load [[META0]]
 ; CHECK-NEXT:    [[OUT_KERNARG_OFFSET:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[ALIASINFO_NO_SCOPE_ON_NONARGMEM_CALL_KERNARG_SEGMENT]], i64 52
 ; CHECK-NEXT:    [[OUT_LOAD:%.*]] = load ptr addrspace(1), ptr addrspace(4) [[OUT_KERNARG_OFFSET]], align 4, !invariant.load [[META0]]
-; CHECK-NEXT:    call void @readwrite_with_ptr_arg(ptr addrspace(1) [[P_LOAD]]), !noalias [[META58:![0-9]+]]
-; CHECK-NEXT:    [[W:%.*]] = load i32, ptr addrspace(1) [[Q_LOAD]], align 4, !alias.scope [[META58]]
-; CHECK-NEXT:    store i32 [[W]], ptr addrspace(1) [[OUT_LOAD]], align 4, !noalias [[META61:![0-9]+]]
+; CHECK-NEXT:    call void @readwrite_with_ptr_arg(ptr addrspace(1) [[P_LOAD]]), !noalias [[META60:![0-9]+]]
+; CHECK-NEXT:    [[W:%.*]] = load i32, ptr addrspace(1) [[Q_LOAD]], align 4, !alias.scope [[META60]]
+; CHECK-NEXT:    store i32 [[W]], ptr addrspace(1) [[OUT_LOAD]], align 4, !noalias [[META63:![0-9]+]]
 ; CHECK-NEXT:    ret void
 ;
   call void @readwrite_with_ptr_arg(ptr addrspace(1) %p)
@@ -479,8 +479,8 @@ define amdgpu_kernel void @aliasinfo_inaccessiblemem_call(ptr addrspace(1) noali
 ; CHECK-NEXT:    [[OUT_KERNARG_OFFSET:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[ALIASINFO_INACCESSIBLEMEM_CALL_KERNARG_SEGMENT]], i64 44
 ; CHECK-NEXT:    [[OUT_LOAD:%.*]] = load ptr addrspace(1), ptr addrspace(4) [[OUT_KERNARG_OFFSET]], align 4, !invariant.load [[META0]]
 ; CHECK-NEXT:    call void @inaccessible_only()
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr addrspace(1) [[P_LOAD]], align 4, !alias.scope [[META63:![0-9]+]]
-; CHECK-NEXT:    store i32 [[V]], ptr addrspace(1) [[OUT_LOAD]], align 4, !noalias [[META63]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr addrspace(1) [[P_LOAD]], align 4, !alias.scope [[META65:![0-9]+]]
+; CHECK-NEXT:    store i32 [[V]], ptr addrspace(1) [[OUT_LOAD]], align 4, !noalias [[META65]]
 ; CHECK-NEXT:    ret void
 ;
   call void @inaccessible_only()
@@ -511,8 +511,8 @@ define amdgpu_kernel void @aliasinfo_unknown_object_deep_gep(ptr addrspace(1) no
 ; CHECK-NEXT:    [[G11:%.*]] = getelementptr i8, ptr addrspace(1) [[G10]], i64 1
 ; CHECK-NEXT:    [[GBACK:%.*]] = getelementptr i8, ptr addrspace(1) [[G11]], i64 -11
 ; CHECK-NEXT:    store i32 42, ptr addrspace(1) [[GBACK]], align 4
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr addrspace(1) [[P_LOAD]], align 4, !alias.scope [[META66:![0-9]+]]
-; CHECK-NEXT:    store i32 [[V]], ptr addrspace(1) [[OUT_LOAD]], align 4, !noalias [[META66]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr addrspace(1) [[P_LOAD]], align 4, !alias.scope [[META68:![0-9]+]]
+; CHECK-NEXT:    store i32 [[V]], ptr addrspace(1) [[OUT_LOAD]], align 4, !noalias [[META68]]
 ; CHECK-NEXT:    ret void
 ;
   %g1 = getelementptr i8, ptr addrspace(1) %p, i64 1
@@ -592,34 +592,36 @@ attributes #4 = { nounwind memory(inaccessiblemem: readwrite) }
 ; CHECK: [[META36]] = distinct !{[[META36]], i1 true, !"aliasinfo_mixed_intrinsics_NA"}
 ; CHECK: [[META37]] = distinct !{[[META37]], [[META36]], !"out"}
 ; CHECK: [[META38]] = !{[[META37]]}
-; CHECK: [[META39]] = !{[[META35]]}
-; CHECK: [[META40]] = !{[[META10]], [[META41:![0-9]+]], [[META43:![0-9]+]]}
-; CHECK: [[META41]] = distinct !{[[META41]], [[META42:![0-9]+]], !"inout"}
-; CHECK: [[META42]] = distinct !{[[META42]], i1 true, !"aliasinfo_mixed_intrinsics_NA_AS"}
-; CHECK: [[META43]] = distinct !{[[META43]], [[META42]], !"out"}
-; CHECK: [[META44]] = !{[[META10]], [[META43]]}
-; CHECK: [[META45]] = !{[[META10]], [[META41]]}
-; CHECK: [[META46]] = !{[[META47:![0-9]+]]}
-; CHECK: [[META47]] = distinct !{[[META47]], [[META48:![0-9]+]], !"p"}
-; CHECK: [[META48]] = distinct !{[[META48]], i1 true, !"aliasinfo_captured_before_call"}
-; CHECK: [[META49]] = !{[[META50:![0-9]+]]}
-; CHECK: [[META50]] = distinct !{[[META50]], [[META51:![0-9]+]], !"p"}
-; CHECK: [[META51]] = distinct !{[[META51]], i1 true, !"aliasinfo_captured_before_call_ptr_arg"}
-; CHECK: [[META52]] = !{[[META53:![0-9]+]]}
-; CHECK: [[META53]] = distinct !{[[META53]], [[META54:![0-9]+]], !"p"}
-; CHECK: [[META54]] = distinct !{[[META54]], i1 true, !"aliasinfo_captured_after_call"}
-; CHECK: [[META55]] = !{[[META56:![0-9]+]]}
-; CHECK: [[META56]] = distinct !{[[META56]], [[META57:![0-9]+]], !"p"}
-; CHECK: [[META57]] = distinct !{[[META57]], i1 true, !"aliasinfo_captured_before_argmemonly_call"}
-; CHECK: [[META58]] = !{[[META59:![0-9]+]]}
-; CHECK: [[META59]] = distinct !{[[META59]], [[META60:![0-9]+]], !"q"}
-; CHECK: [[META60]] = distinct !{[[META60]], i1 true, !"aliasinfo_no_scope_on_nonargmem_call"}
-; CHECK: [[META61]] = !{[[META62:![0-9]+]], [[META59]]}
-; CHECK: [[META62]] = distinct !{[[META62]], [[META60]], !"p"}
-; CHECK: [[META63]] = !{[[META64:![0-9]+]]}
-; CHECK: [[META64]] = distinct !{[[META64]], [[META65:![0-9]+]], !"p"}
-; CHECK: [[META65]] = distinct !{[[META65]], i1 true, !"aliasinfo_inaccessiblemem_call"}
-; CHECK: [[META66]] = !{[[META67:![0-9]+]]}
-; CHECK: [[META67]] = distinct !{[[META67]], [[META68:![0-9]+]], !"p"}
-; CHECK: [[META68]] = distinct !{[[META68]], i1 true, !"aliasinfo_unknown_object_deep_gep"}
+; CHECK: [[META39]] = !{[[META34]], [[META38]], [[META40]], null, null}
+; CHECK: [[META40]] = !{[[META35]]}
+; CHECK: [[META41]] = !{[[META10]], [[META42:![0-9]+]], [[META44:![0-9]+]]}
+; CHECK: [[META42]] = distinct !{[[META42]], [[META43:![0-9]+]], !"inout"}
+; CHECK: [[META43]] = distinct !{[[META43]], i1 true, !"aliasinfo_mixed_intrinsics_NA_AS"}
+; CHECK: [[META44]] = distinct !{[[META44]], [[META43]], !"out"}
+; CHECK: [[META45]] = !{[[META10]], [[META44]]}
+; CHECK: [[META46]] = !{[[META41]], [[META45]], [[META47]], null, null}
+; CHECK: [[META47]] = !{[[META10]], [[META42]]}
+; CHECK: [[META48]] = !{[[META49:![0-9]+]]}
+; CHECK: [[META49]] = distinct !{[[META49]], [[META50:![0-9]+]], !"p"}
+; CHECK: [[META50]] = distinct !{[[META50]], i1 true, !"aliasinfo_captured_before_call"}
+; CHECK: [[META51]] = !{[[META52:![0-9]+]]}
+; CHECK: [[META52]] = distinct !{[[META52]], [[META53:![0-9]+]], !"p"}
+; CHECK: [[META53]] = distinct !{[[META53]], i1 true, !"aliasinfo_captured_before_call_ptr_arg"}
+; CHECK: [[META54]] = !{[[META55:![0-9]+]]}
+; CHECK: [[META55]] = distinct !{[[META55]], [[META56:![0-9]+]], !"p"}
+; CHECK: [[META56]] = distinct !{[[META56]], i1 true, !"aliasinfo_captured_after_call"}
+; CHECK: [[META57]] = !{[[META58:![0-9]+]]}
+; CHECK: [[META58]] = distinct !{[[META58]], [[META59:![0-9]+]], !"p"}
+; CHECK: [[META59]] = distinct !{[[META59]], i1 true, !"aliasinfo_captured_before_argmemonly_call"}
+; CHECK: [[META60]] = !{[[META61:![0-9]+]]}
+; CHECK: [[META61]] = distinct !{[[META61]], [[META62:![0-9]+]], !"q"}
+; CHECK: [[META62]] = distinct !{[[META62]], i1 true, !"aliasinfo_no_scope_on_nonargmem_call"}
+; CHECK: [[META63]] = !{[[META64:![0-9]+]], [[META61]]}
+; CHECK: [[META64]] = distinct !{[[META64]], [[META62]], !"p"}
+; CHECK: [[META65]] = !{[[META66:![0-9]+]]}
+; CHECK: [[META66]] = distinct !{[[META66]], [[META67:![0-9]+]], !"p"}
+; CHECK: [[META67]] = distinct !{[[META67]], i1 true, !"aliasinfo_inaccessiblemem_call"}
+; CHECK: [[META68]] = !{[[META69:![0-9]+]]}
+; CHECK: [[META69]] = distinct !{[[META69]], [[META70:![0-9]+]], !"p"}
+; CHECK: [[META70]] = distinct !{[[META70]], i1 true, !"aliasinfo_unknown_object_deep_gep"}
 ;.
