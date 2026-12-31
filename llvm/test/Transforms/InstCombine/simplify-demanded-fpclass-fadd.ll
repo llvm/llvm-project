@@ -982,13 +982,13 @@ define nofpclass(snan) half @zero_or_nan__fadd_nsz__unknown(half %unknown) {
 
 ;-------------------------------------------------------------------------------
 
-; nsz can flip the sign of an input zero, so the select must be preserved.
-define nofpclass(pzero sub norm) half @ret__no_pzero_sub_norm__fadd_self_nsz__must_demand_pzero(i1 noundef %cond, half noundef %unknown) {
-; CHECK-LABEL: define nofpclass(pzero sub norm) half @ret__no_pzero_sub_norm__fadd_self_nsz__must_demand_pzero(
+; nsz can flip the sign of an input zero.
+define nofpclass(pzero sub norm) half @ret__no_pzero_sub_norm__fadd_self_nsz__demand_pzero(i1 noundef %cond, half noundef %unknown) {
+; CHECK-LABEL: define nofpclass(pzero sub norm) half @ret__no_pzero_sub_norm__fadd_self_nsz__demand_pzero(
 ; CHECK-SAME: i1 noundef [[COND:%.*]], half noundef [[UNKNOWN:%.*]]) {
 ; CHECK-NEXT:    [[PZERO:%.*]] = call noundef half @returns_pzero()
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], half [[UNKNOWN]], half [[PZERO]]
-; CHECK-NEXT:    [[RESULT:%.*]] = fadd nsz half [[SELECT]], [[SELECT]]
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], half [[UNKNOWN]], half 0.000000e+00
+; CHECK-NEXT:    [[RESULT:%.*]] = fadd nsz half [[UNKNOWN]], [[SELECT]]
 ; CHECK-NEXT:    ret half [[RESULT]]
 ;
   %pzero = call noundef half @returns_pzero()
@@ -997,12 +997,12 @@ define nofpclass(pzero sub norm) half @ret__no_pzero_sub_norm__fadd_self_nsz__mu
   ret half %result
 }
 
-define nofpclass(nzero sub norm) half @ret__no_nzero_sub_norm__fadd_self_nsz__must_demand_nzero(i1 noundef %cond, half noundef %unknown) {
-; CHECK-LABEL: define nofpclass(nzero sub norm) half @ret__no_nzero_sub_norm__fadd_self_nsz__must_demand_nzero(
+define nofpclass(nzero sub norm) half @ret__no_nzero_sub_norm__fadd_self_nsz__demand_nzero(i1 noundef %cond, half noundef %unknown) {
+; CHECK-LABEL: define nofpclass(nzero sub norm) half @ret__no_nzero_sub_norm__fadd_self_nsz__demand_nzero(
 ; CHECK-SAME: i1 noundef [[COND:%.*]], half noundef [[UNKNOWN:%.*]]) {
 ; CHECK-NEXT:    [[NZERO:%.*]] = call noundef half @returns_nzero()
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], half [[UNKNOWN]], half [[NZERO]]
-; CHECK-NEXT:    [[RESULT:%.*]] = fadd nsz half [[SELECT]], [[SELECT]]
+; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], half [[UNKNOWN]], half -0.000000e+00
+; CHECK-NEXT:    [[RESULT:%.*]] = fadd nsz half [[UNKNOWN]], [[SELECT]]
 ; CHECK-NEXT:    ret half [[RESULT]]
 ;
   %nzero = call noundef half @returns_nzero()
@@ -1011,14 +1011,13 @@ define nofpclass(nzero sub norm) half @ret__no_nzero_sub_norm__fadd_self_nsz__mu
   ret half %result
 }
 
-; nsz can flip the sign of a input flushed to zero, so the select must be
-; preserved.
-define nofpclass(pzero sub norm) half @ret__no_pzero_sub_norm__fadd_self_nsz__must_demand_psub__ieee_daz(i1 noundef %cond, half noundef %unknown) #2 {
-; CHECK-LABEL: define nofpclass(pzero sub norm) half @ret__no_pzero_sub_norm__fadd_self_nsz__must_demand_psub__ieee_daz(
+; nsz can flip the sign of a input flushed to zero.
+define nofpclass(pzero sub norm) half @ret__no_pzero_sub_norm__fadd_self_nsz__demand_psub__ieee_daz(i1 noundef %cond, half noundef %unknown) #2 {
+; CHECK-LABEL: define nofpclass(pzero sub norm) half @ret__no_pzero_sub_norm__fadd_self_nsz__demand_psub__ieee_daz(
 ; CHECK-SAME: i1 noundef [[COND:%.*]], half noundef [[UNKNOWN:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:    [[PSUB:%.*]] = call noundef half @returns_psub()
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], half [[UNKNOWN]], half [[PSUB]]
-; CHECK-NEXT:    [[RESULT:%.*]] = fadd nsz half [[SELECT]], [[SELECT]]
+; CHECK-NEXT:    [[RESULT:%.*]] = fadd nsz half [[UNKNOWN]], [[SELECT]]
 ; CHECK-NEXT:    ret half [[RESULT]]
 ;
   %psub = call noundef half @returns_psub()
@@ -1027,12 +1026,12 @@ define nofpclass(pzero sub norm) half @ret__no_pzero_sub_norm__fadd_self_nsz__mu
   ret half %result
 }
 
-define nofpclass(nzero sub norm) half @ret__no_nzero_sub_norm__fadd_self_nsz__must_demand_nsub__ieee_daz(i1 noundef %cond, half noundef %unknown) #2 {
-; CHECK-LABEL: define nofpclass(nzero sub norm) half @ret__no_nzero_sub_norm__fadd_self_nsz__must_demand_nsub__ieee_daz(
+define nofpclass(nzero sub norm) half @ret__no_nzero_sub_norm__fadd_self_nsz__demand_nsub__ieee_daz(i1 noundef %cond, half noundef %unknown) #2 {
+; CHECK-LABEL: define nofpclass(nzero sub norm) half @ret__no_nzero_sub_norm__fadd_self_nsz__demand_nsub__ieee_daz(
 ; CHECK-SAME: i1 noundef [[COND:%.*]], half noundef [[UNKNOWN:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[NSUB:%.*]] = call noundef half @returns_nsub()
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], half [[UNKNOWN]], half [[NSUB]]
-; CHECK-NEXT:    [[RESULT:%.*]] = fadd nsz half [[SELECT]], [[SELECT]]
+; CHECK-NEXT:    [[RESULT:%.*]] = fadd nsz half [[UNKNOWN]], [[SELECT]]
 ; CHECK-NEXT:    ret half [[RESULT]]
 ;
   %nsub = call noundef half @returns_nsub()

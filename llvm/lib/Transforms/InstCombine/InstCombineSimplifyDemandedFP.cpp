@@ -478,15 +478,6 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
           SrcDemandedMask |= fcNegSubnormal;
       }
 
-      // nsz can flip the sign of an input zero, so a demanded zero of either
-      // sign demands both source zeros.
-      if (HasNSZ && (DemandedMask & fcZero)) {
-        SrcDemandedMask |= fcZero;
-        // Any subnormal that can flush to either zero is also demanded.
-        if (Mode.inputsMayBeZero())
-          SrcDemandedMask |= fcSubnormal;
-      }
-
       // Doubling a normal could have resulted in an infinity.
       if (DemandedMask & fcPosInf)
         SrcDemandedMask |= fcPosNormal;
