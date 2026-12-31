@@ -38,20 +38,20 @@ constexpr bool test() {
   // Test `chunk_view.end()` when V models only input_range
   {
     std::ranges::chunk_view<
-        std::ranges::subrange<cpp17_input_iterator<int*>, sentinel_wrapper<cpp17_input_iterator<int*>>>>
+        std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>, sentinel_wrapper<cpp17_input_iterator<std::vector<int>::iterator>>>>
         chunked =
-            std::ranges::subrange<cpp17_input_iterator<int*>, sentinel_wrapper<cpp17_input_iterator<int*>>>(
-                cpp17_input_iterator<int*>(vector.data()),
-                sentinel_wrapper<cpp17_input_iterator<int*>>(
-                    cpp17_input_iterator<int*>(vector.data() + vector.size()))) |
+            std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>, sentinel_wrapper<cpp17_input_iterator<std::vector<int>::iterator>>>(
+                cpp17_input_iterator<std::vector<int>::iterator>(vector.begin()),
+                sentinel_wrapper<cpp17_input_iterator<std::vector<int>::iterator>>(
+                    cpp17_input_iterator<std::vector<int>::iterator>(vector.end()))) |
             std::views::chunk(3);
     std::ranges::chunk_view<
-        std::ranges::subrange<cpp17_input_iterator<const int*>, sentinel_wrapper<cpp17_input_iterator<const int*>>>>
+        std::ranges::subrange<cpp17_input_iterator<std::vector<int>::const_iterator>, sentinel_wrapper<cpp17_input_iterator<std::vector<int>::const_iterator>>>>
         const_chunked =
-            std::ranges::subrange<cpp17_input_iterator<const int*>, sentinel_wrapper<cpp17_input_iterator<const int*>>>(
-                cpp17_input_iterator<const int*>(std::as_const(vector).data()),
-                sentinel_wrapper<cpp17_input_iterator<const int*>>(
-                    cpp17_input_iterator<const int*>(std::as_const(vector).data() + std::as_const(vector).size()))) |
+            std::ranges::subrange<cpp17_input_iterator<std::vector<int>::const_iterator>, sentinel_wrapper<cpp17_input_iterator<std::vector<int>::const_iterator>>>(
+                cpp17_input_iterator<std::vector<int>::const_iterator>(std::as_const(vector).begin()),
+                sentinel_wrapper<cpp17_input_iterator<std::vector<int>::const_iterator>>(
+                    cpp17_input_iterator<std::vector<int>::const_iterator>(std::as_const(vector).end()))) |
             std::views::chunk(3);
 
     static_assert(noexcept(chunked.end()));
