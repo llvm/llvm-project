@@ -253,9 +253,24 @@ template <class X> struct is_simple_type {
 template <typename To, typename From, typename Enable = void>
 struct CastIsPossible {
   static inline bool isPossible(const From &f) {
-    return isa_impl_wrap<
-        To, const From,
-        typename simplify_type<const From>::SimpleType>::doit(f);
+    // Handle plain object pointers directly when neither From nor its
+    // pointer-to-const counterpart specializes simplify_type. Plain pointers
+    // are by far the most common operands, and going through isa_impl_wrap
+    // instantiates and emits several extra forwarding functions per (To, From)
+    // pair.
+    if constexpr (std::is_pointer_v<From> &&
+                  std::is_object_v<std::remove_pointer_t<From>> &&
+                  is_simple_type<From>::value &&
+                  is_simple_type<const std::remove_pointer_t<From> *>::value) {
+      using Pointee = std::remove_const_t<std::remove_pointer_t<From>>;
+      const Pointee *P = f;
+      assert(P && "isa<> used on a null pointer");
+      return isa_impl<To, Pointee>::doit(*P);
+    } else {
+      return isa_impl_wrap<
+          To, const From,
+          typename simplify_type<const From>::SimpleType>::doit(f);
+    }
   }
 };
 
