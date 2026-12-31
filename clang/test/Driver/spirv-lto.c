@@ -13,6 +13,16 @@
 // RUN: %clang -ccc-print-phases --target=spirv64 -flto %t/a.o %t/b.o 2>&1 | FileCheck --check-prefix=CHECK-POSITIVE-PHASES-OBJ %s
 // RUN: not %clang -### --target=spirv64 -flto %t/a.o %t/b.o --sycl-link 2>&1 | FileCheck --check-prefix=CHECK-ERROR %s
 
+// The optimization options are passed to llvm-lto.
+// RUN: %clang -### --target=spirv64 -flto -O1 %t/a.o %t/b.o 2>&1 | FileCheck --check-prefix=CHECK-OPTIONS %s
+// CHECK-OPTIONS: llvm-lto{{(.exe)?}}" "-O1" "{{[^"]*}}a.o" "{{[^"]*}}b.o" "-o" "a.out" "-enable-lto-internalization=false"
+// RUN: %clang -### --target=spirv64 -flto -O2 -fno-vectorize -fno-slp-vectorize %t/a.o %t/b.o 2>&1 | FileCheck --check-prefix=CHECK-VECTORIZE %s
+// CHECK-VECTORIZE: llvm-lto{{(.exe)?}}" "-O2" "-vectorize-loops=0" "-vectorize-slp=0" "{{[^"]*}}a.o"
+
+// Linker options come after the optimization options, so they override them.
+// RUN: %clang -### --target=spirv64 -flto -O2 -Wl,-O0 %t/a.o %t/b.o 2>&1 | FileCheck --check-prefix=CHECK-LINKER-OPT %s
+// CHECK-LINKER-OPT: llvm-lto{{(.exe)?}}" "-O2" "-O0" "{{[^"]*}}a.o"
+
 // CHECK-POSITIVE-TOOL: llvm-lto{{.*}} "{{.*}}a-{{.*}}.o" "{{.*}}b-{{.*}}.o" "--disable-verify" "-o" "a.out" "-enable-lto-internalization=false"
 
 // CHECK-POSITIVE-PHASES: 0: input, "{{.*}}a.c", c
