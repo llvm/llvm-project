@@ -390,9 +390,17 @@ def int_amdgcn_log : PureIntrinsic<
 // denormals. There is no reason to use this for f16 as it does
 // support denormals, and the generic exp2 intrinsic should be
 // preferred.
-def int_amdgcn_exp2 : PureIntrinsic<
-  [llvm_anyfloat_ty], [LLVMMatchType<0>]
+def int_amdgcn_exp2_f32 : PureIntrinsic<
+  [llvm_float_ty], [llvm_float_ty]
+>, ClangBuiltin<"__builtin_amdgcn_exp2f">;
+
+def int_amdgcn_exp2_f16 : PureIntrinsic<
+  [llvm_half_ty], [llvm_half_ty]
 >;
+
+def int_amdgcn_exp2_bf16 : PureIntrinsic<
+  [llvm_bfloat_ty], [llvm_bfloat_ty]
+>, ClangBuiltin<"__builtin_amdgcn_exp2_bf16">;
 
 def int_amdgcn_log_clamp : PureIntrinsic<
   [llvm_anyfloat_ty], [LLVMMatchType<0>]
