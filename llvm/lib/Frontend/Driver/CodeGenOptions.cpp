@@ -35,6 +35,8 @@ convertDriverVectorLibraryToVectorLibrary(llvm::driver::VectorLibrary VecLib) {
     return llvm::VectorLibrary::ArmPL;
   case llvm::driver::VectorLibrary::AMDLIBM:
     return llvm::VectorLibrary::AMDLIBM;
+  case llvm::driver::VectorLibrary::LLVM:
+    return llvm::VectorLibrary::LLVM;
   }
   llvm_unreachable("Unexpected driver::VectorLibrary");
 }
