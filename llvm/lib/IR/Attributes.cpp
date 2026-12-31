@@ -1528,11 +1528,13 @@ AttributeListImpl::AttributeListImpl(ArrayRef<AttributeSet> Sets)
   // There's memory after the node where we can store the entries in.
   llvm::copy(Sets, getTrailingObjects());
 
-  // Initialize AvailableFunctionAttrs and AvailableSomewhereAttrs
-  // summary bitsets.
+  // Initialize AvailableFunctionAttrs, AvailableSomewhereAttrs, and
+  // FunctionMemoryEffects summaries.
   for (const auto &I : Sets[attrIdxToArrayIdx(AttributeList::FunctionIndex)])
     if (!I.isStringAttribute())
       AvailableFunctionAttrs.addAttribute(I.getKindAsEnum());
+  FunctionMemoryEffects =
+      Sets[attrIdxToArrayIdx(AttributeList::FunctionIndex)].getMemoryEffects();
 
   for (const auto &Set : Sets)
     for (const auto &I : Set)
@@ -2092,10 +2094,6 @@ UWTableKind AttributeList::getUWTableKind() const {
 
 AllocFnKind AttributeList::getAllocKind() const {
   return getFnAttrs().getAllocKind();
-}
-
-MemoryEffects AttributeList::getMemoryEffects() const {
-  return getFnAttrs().getMemoryEffects();
 }
 
 std::string AttributeList::getAsString(unsigned Index, bool InAttrGrp) const {
