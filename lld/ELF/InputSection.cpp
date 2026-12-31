@@ -605,13 +605,16 @@ void InputSection::copyRelocations(Ctx &ctx, uint8_t *buf,
       else if (ctx.arg.relocatable && (sec->flags & SHF_ALLOC) &&
                type != target.noneRel)
         sec->addReloc({R_ABS, type, rel.offset, addend, &sym});
-    } else if (ctx.arg.emachine == EM_PPC && type == R_PPC_PLTREL24 &&
+    } else if (ctx.arg.emachine == EM_PPC &&
+               is_contained({R_PPC_PLTREL24, R_PPC_PLT16_LO, R_PPC_PLT16_HA,
+                             R_PPC_PLTSEQ, R_PPC_PLTCALL},
+                            type) &&
                p->r_addend >= 0x8000 && sec->file->ppc32Got2) {
-      // Similar to R_MIPS_GPREL{16,32}. If the addend of R_PPC_PLTREL24
-      // indicates that r30 is relative to the input section .got2
-      // (r_addend>=0x8000), after linking, r30 should be relative to the output
-      // section .got2 . To compensate for the shift, adjust r_addend by
-      // ppc32Got->outSecOff.
+      // Similar to R_MIPS_GPREL{16,32}. If the addend of R_PPC_PLTREL24 or an
+      // inline PLT relocation indicates that r30 is relative to the input
+      // section .got2 (r_addend>=0x8000), after linking, r30 should be relative
+      // to the output section .got2 . To compensate for the shift, adjust
+      // r_addend by ppc32Got->outSecOff.
       p->r_addend += sec->file->ppc32Got2->outSecOff;
     }
   }
@@ -1014,6 +1017,12 @@ uint64_t InputSection::getRelocTargetVA(Ctx &ctx, const Relocation &r,
     // stores _GLOBAL_OFFSET_TABLE_ or .got2+0x8000. The addend is ignored for
     // target VA computation.
     return r.sym->getPltVA(ctx) - p;
+  case RE_PPC32_GOTPLT:
+    // As with RE_PPC32_PLTREL, the addend only describes r30, which is not used
+    // in position-dependent output.
+    if (!ctx.arg.isPic)
+      return r.sym->getGotPltVA(ctx);
+    return r.sym->getGotPltVA(ctx) - getPPC32GotBase(ctx, file, a);
   case RE_PPC64_CALL: {
     uint64_t symVA = r.sym->getVA(ctx, a);
     // If we have an undefined weak symbol, we might get here with a symbol

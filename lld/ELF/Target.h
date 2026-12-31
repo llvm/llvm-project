@@ -245,6 +245,7 @@ bool isMicroMips(Ctx &);
 bool isMipsR6(Ctx &);
 
 void writePPC32GlinkSection(Ctx &, uint8_t *buf, size_t numEntries);
+uint64_t getPPC32GotBase(Ctx &, const InputFile *file, int64_t addend);
 
 unsigned getPPCDFormOp(unsigned secondaryOp);
 unsigned getPPCDSFormOp(unsigned secondaryOp);

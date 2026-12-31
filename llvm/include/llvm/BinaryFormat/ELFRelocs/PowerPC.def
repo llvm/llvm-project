@@ -76,6 +76,8 @@
 #undef R_PPC_GOT_DTPREL16_HA
 #undef R_PPC_TLSGD
 #undef R_PPC_TLSLD
+#undef R_PPC_PLTSEQ
+#undef R_PPC_PLTCALL
 #undef R_PPC_REL16
 #undef R_PPC_REL16_LO
 #undef R_PPC_REL16_HI
@@ -149,6 +151,8 @@ ELF_RELOC(R_PPC_GOT_DTPREL16_HI,        93)
 ELF_RELOC(R_PPC_GOT_DTPREL16_HA,        94)
 ELF_RELOC(R_PPC_TLSGD,                  95)
 ELF_RELOC(R_PPC_TLSLD,                  96)
+ELF_RELOC(R_PPC_PLTSEQ,                 119)
+ELF_RELOC(R_PPC_PLTCALL,                120)
 ELF_RELOC(R_PPC_IRELATIVE,              248)
 ELF_RELOC(R_PPC_REL16,                  249)
 ELF_RELOC(R_PPC_REL16_LO,               250)
