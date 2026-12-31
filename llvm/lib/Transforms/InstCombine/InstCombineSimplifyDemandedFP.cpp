@@ -306,13 +306,6 @@ simplifyDemandedUseFPClassFPTrunc(InstCombinerImpl &IC, Instruction &I,
                                   RoundingMode RM, FastMathFlags FMF,
                                   FPClassTest DemandedMask, KnownFPClass &Known,
                                   const SimplifyQuery &SQ, unsigned Depth) {
-  // No support for multi-unit-fp-types (Such as PPCDoubleDouble).
-  if (I.getType()->getScalarType()->isMultiUnitFPType() ||
-      I.getOperand(0)->getType()->getScalarType()->isMultiUnitFPType()) {
-    Known.resetAll();
-    return nullptr;
-  }
-
   const fltSemantics &DstTy = I.getType()->getScalarType()->getFltSemantics();
   const fltSemantics &SrcTy =
       I.getOperand(0)->getType()->getScalarType()->getFltSemantics();
@@ -395,12 +388,6 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
   assert(Known == KnownFPClass() && "expected uninitialized state");
 
   Type *VTy = I->getType();
-
-  // No support for PPCDoubleDouble.
-  if (VTy->getScalarType()->isMultiUnitFPType()) {
-    Known.resetAll();
-    return nullptr;
-  }
 
   FastMathFlags FMF;
   if (auto *FPOp = dyn_cast<FPMathOperator>(I)) {
@@ -866,13 +853,6 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
         *this, *I, RoundingMode::NearestTiesToEven, FMF, DemandedMask, Known,
         SQ, Depth);
   case Instruction::FPExt: {
-    // No support for multi-unit-fp-types (Such as PPCDoubleDouble).
-    if (I->getType()->getScalarType()->isMultiUnitFPType() ||
-        I->getOperand(0)->getType()->getScalarType()->isMultiUnitFPType()) {
-      Known.resetAll();
-      return nullptr;
-    }
-
     const fltSemantics &DstTy = VTy->getScalarType()->getFltSemantics();
     const fltSemantics &SrcTy =
         I->getOperand(0)->getType()->getScalarType()->getFltSemantics();
@@ -1200,26 +1180,28 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       Type *EltTy = VTy->getScalarType();
       bool IsMultiUnitFPType = EltTy->isMultiUnitFPType();
 
-      FPClassTest DemandedSrcMask = DemandedMask & (fcNan | fcPosInf);
-      if (DemandedMask & fcNan)
-        DemandedSrcMask |= fcNan;
-
       DenormalMode Mode = F.getDenormalMode(EltTy->getFltSemantics());
+
+      FPClassTest DemandedSrcMask = fcNone;
 
       // log(x) can be negative zero or subnormal if x is close to +1.0 for the
       // PPCDoubleDouble type.
-      if (IsMultiUnitFPType && (DemandedMask & (fcNegZero | fcSubnormal))) {
+      if (IsMultiUnitFPType &&
+          (DemandedMask & (fcNegZero | fcSubnormal | fcPosNormal))) {
         DemandedSrcMask |= fcPosNormal;
         // Note that DoubleAPFloat::isDenormal considers 1.0 + DBL_TRUE_MIN to
         // be denormal, which APFloat::classify treats as fcSubnormal.
         DemandedSrcMask |= fcPosSubnormal;
       }
 
-      // log(x < 0) = nan
-      if (DemandedMask & fcNan)
-        DemandedSrcMask |= (fcNegative & ~fcNegZero);
+      if (DemandedMask & fcSNan)
+        DemandedSrcMask |= fcSNan;
 
-      // log(0) = -inf
+      // log(x < 0.0) == qNaN
+      if (DemandedMask & fcQNan)
+        DemandedSrcMask |= fcNan | fcNegInf | fcNegNormal | fcNegSubnormal;
+
+      // log(0.0) == -inf
       if (DemandedMask & fcNegInf) {
         DemandedSrcMask |= fcZero;
 
@@ -1228,12 +1210,21 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
           DemandedSrcMask |= fcSubnormal;
       }
 
-      if (DemandedMask & fcNormal)
-        DemandedSrcMask |= fcNormal | fcSubnormal;
+      // log(x) < 0.0 when x < 1.0
+      if (DemandedMask & fcNegNormal)
+        DemandedSrcMask |= fcPosNormal | fcPosSubnormal;
 
-      // log(1) = 0
-      if (DemandedMask & fcZero)
+      // log(1.0) == +0.0
+      if (DemandedMask & fcPosZero)
         DemandedSrcMask |= fcPosNormal;
+
+      // log(x) > 0.0 when x > 1.0
+      if (DemandedMask & fcPosNormal)
+        DemandedSrcMask |= fcPosNormal;
+
+      // log(+inf) == +inf
+      if (DemandedMask & fcPosInf)
+        DemandedSrcMask |= fcPosInf;
 
       KnownFPClass KnownSrc;
       if (SimplifyDemandedFPClass(I, 0, DemandedSrcMask, KnownSrc, SQ,

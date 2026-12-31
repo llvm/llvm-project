@@ -60,7 +60,14 @@ math_mpfr_test(
     deps = ["//libc/src/__support/FPUtil:float128"],
 )
 
-math_mpfr_test(name = "atan")
+math_mpfr_test(
+    name = "atan",
+    deps = [
+        "//libc/src/__support:common",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/math:atan_double_eval",
+    ],
+)
 
 math_mpfr_test(
     name = "atanbf16",

@@ -1,5 +1,7 @@
-; RUN: opt < %s -passes='cgscc(inline)' -S | grep sample
-; RUN: opt < %s -passes='cgscc(inline)' -S | grep example
+; RUN: opt < %s -passes='cgscc(inline)' -S | FileCheck %s
+
+; CHECK: sample
+; CHECK: example
 
 	%IntArray = type { i32, [0 x ptr] }
 

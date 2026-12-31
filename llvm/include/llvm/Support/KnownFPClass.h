@@ -63,6 +63,16 @@ enum class FPClassMask : unsigned {
   LLVM_MARK_AS_BITMASK_ENUM(/* LargestValue = */ kfcPosQNan)
 };
 
+/// KnownFPClass is guaranteed to support the following types:
+/// - Binary IEEE: fp16, fp32, fp64, fp128
+/// - Others: bf16, x86_fp80
+///
+/// Other types may not be supported and can produce incorrect analysis.
+/// Unsupported types include, but are not limited to:
+/// - Types that are smaller than 16 bits (like GPU floats)
+/// - PPCDoubleDouble (ppc_fp128)
+/// - IBM HexFloat
+/// - ARM 16-bit finite only type
 class KnownFPClass {
   FPClassMask KnownFPMask = FPClassMask::kfcAllFlags;
 
@@ -413,6 +423,14 @@ public:
 
   /// Report known bits for a float with provided semantics.
   LLVM_ABI KnownBits toKnownBits(const fltSemantics &FltSemantics) const;
+
+  /// Report the known inclusive unsigned range.
+  LLVM_ABI std::pair<APInt, APInt>
+  toUnsignedRange(const fltSemantics &FltSemantics) const;
+
+  /// Report the known inclusive signed range.
+  LLVM_ABI std::pair<APInt, APInt>
+  toSignedRange(const fltSemantics &FltSemantics) const;
 
   /// Report known values for fadd
   LLVM_ABI static KnownFPClass fadd(const KnownFPClass &LHS,

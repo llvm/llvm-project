@@ -12,7 +12,7 @@
 
 target triple = "x86_64-unknown-linux-gnu"
 
-define internal i32 @f(i32 %x) {
+define i32 @f(i32 %x) {
   %y = add i32 %x, 1
   ret i32 %y
 }

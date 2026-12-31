@@ -6,6 +6,7 @@
 
 ---
 name: sbfx_i32_offset_72
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -26,6 +27,7 @@ body:             |
 
 ---
 name: ubfx_i32_offset_72
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -46,6 +48,7 @@ body:             |
 
 ---
 name: sbfx_i32_offset_32
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -66,6 +69,7 @@ body:             |
 
 ---
 name: ubfx_i32_offset_32
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -87,6 +91,7 @@ body:             |
 
 ---
 name: sbfx_i32_offset_31
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -107,6 +112,7 @@ body:             |
 
 ---
 name: ubfx_i32_offset_31
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -129,6 +135,7 @@ body:             |
 
 ---
 name: ubfx_i32_offset_variable
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0, $vgpr1
@@ -152,6 +159,7 @@ body:             |
 
 ---
 name: sbfx_i64_offset_40
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0_vgpr1
@@ -172,6 +180,7 @@ body:             |
 
 ---
 name: ubfx_i64_offset_40
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0_vgpr1
@@ -192,6 +201,7 @@ body:             |
 
 ---
 name: sbfx_i64_offset_72
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0_vgpr1
@@ -211,6 +221,7 @@ body:             |
 
 ---
 name: ubfx_i64_offset_72
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0_vgpr1
@@ -230,6 +241,7 @@ body:             |
 
 ---
 name: sbfx_i64_offset_64
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0_vgpr1
@@ -250,6 +262,7 @@ body:             |
 
 ---
 name: ubfx_i64_offset_64
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0_vgpr1
@@ -269,6 +282,7 @@ body:             |
 
 ---
 name: sbfx_i64_offset_63
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0_vgpr1
@@ -289,6 +303,7 @@ body:             |
 
 ---
 name: ubfx_i64_offset_63
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0_vgpr1
