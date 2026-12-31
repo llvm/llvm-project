@@ -421,6 +421,7 @@ defm SPV_INTEL_device_barrier : ExtensionOperand<147, [EnvOpenCL]>;
 defm SPV_INTEL_rounded_divide_sqrt : ExtensionOperand<148, [EnvOpenCL]>;
 defm SPV_INTEL_sigmoid : ExtensionOperand<149, [EnvOpenCL]>;
 defm SPV_EXT_float8 : ExtensionOperand<150, [EnvVulkan, EnvOpenCL]>;
+defm SPV_INTEL_maximum_registers : ExtensionOperand<151, [EnvOpenCL]>;
 
 //===----------------------------------------------------------------------===//
 // Multiclass used to define Capabilities enum values and at the same time
@@ -682,6 +683,7 @@ defm LongVectorEXT : CapabilityOperand<5425, 0, 0, [SPV_EXT_long_vector], []>;
 defm SigmoidINTEL : CapabilityOperand<6167, 0, 0, [SPV_INTEL_sigmoid], []>;
 defm Float8EXT : CapabilityOperand<4212, 0, 0, [SPV_EXT_float8], []>;
 defm Float8CooperativeMatrixEXT : CapabilityOperand<4213, 0, 0, [SPV_EXT_float8], [Float8EXT, CooperativeMatrixKHR]>;
+defm RegisterLimitsINTEL : CapabilityOperand<6460, 0, 0, [SPV_INTEL_maximum_registers], []>;
 
 //===----------------------------------------------------------------------===//
 // Multiclass used to define SourceLanguage enum values and at the same time
@@ -903,6 +905,9 @@ defm ArithmeticPoisonKHR : ExecutionModeOperand<5157, [PoisonFreezeKHR]>;
 // END TODO-SPIRV
 defm FPFastMathDefault : ExecutionModeOperand<6028, [FloatControls2]>;
 defm MaximallyReconvergesKHR : ExecutionModeOperand<6023, [Shader]>;
+defm MaximumRegistersINTEL : ExecutionModeOperand<6461, [RegisterLimitsINTEL]>;
+defm MaximumRegistersIdINTEL : ExecutionModeOperand<6462, [RegisterLimitsINTEL]>;
+defm NamedMaximumRegistersINTEL : ExecutionModeOperand<6463, [RegisterLimitsINTEL]>;
 
 //===----------------------------------------------------------------------===//
 // Multiclass used to define StorageClass enum values and at the same time

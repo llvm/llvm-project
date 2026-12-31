@@ -111,6 +111,7 @@ constexpr EnumStringDef<SPIRV::Extension::Extension> SPIRVExtensionDefs[] = {
     ENTRY(SPV_INTEL_predicated_io)
     ENTRY(SPV_KHR_maximal_reconvergence)
     ENTRY(SPV_INTEL_kernel_attributes)
+    ENTRY(SPV_INTEL_maximum_registers)
     ENTRY(SPV_ALTERA_blocking_pipes)
     ENTRY(SPV_ALTERA_arbitrary_precision_fixed_point)
     ENTRY(SPV_EXT_image_raw10_raw12)

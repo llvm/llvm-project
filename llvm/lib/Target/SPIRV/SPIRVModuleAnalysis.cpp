@@ -3148,6 +3148,11 @@ static void collectReqs(const Module &M, SPIRV::ModuleAnalysisInfo &MAI,
       MAI.Reqs.getAndAddRequirements(
           SPIRV::OperandCategory::ExecutionModeOperand,
           SPIRV::ExecutionMode::VecTypeHint, ST);
+    if (F.getMetadata("MaximumRegisters") &&
+        ST.canUseExtension(SPIRV::Extension::SPV_INTEL_maximum_registers)) {
+      MAI.Reqs.addExtension(SPIRV::Extension::SPV_INTEL_maximum_registers);
+      MAI.Reqs.addCapability(SPIRV::Capability::RegisterLimitsINTEL);
+    }
 
     if (F.hasOptNone()) {
       if (ST.canUseExtension(SPIRV::Extension::SPV_INTEL_optnone)) {
