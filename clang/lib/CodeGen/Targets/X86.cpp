@@ -1965,8 +1965,17 @@ static X86AVXABILevel getEffectiveX86AVXABILevel(CodeGenTypes &CGT,
 
   X86AVXABILevel Level = GlobalAVXLevel;
   // TargetVersionAttr does not apply to x86.
-  // FIXME: Handling TargetClonesAttr and CPUSpecificAttr is intentionally
-  // deferred to a follow-up.
+  // FIXME: Handling CPUSpecificAttr is intentionally deferred to a follow-up.
+
+  // TargetClonesAttr always uses the GlobalAVXLevel for the following
+  // reasons:
+  // 1) It implies the creation of a resolver function which must be capable of
+  //    invoking all option functions.
+  // 2) All arguments and the return type of the function must be handled in the
+  //    same way across all target options, which is necessarily determined by
+  //    the GlobalAVXLevel.
+  // 3) Any arguments or return type handled differently by different target
+  //    options would lead to incorrect invocations in the resolver.
   if (!FD || !FD->hasAttr<TargetAttr>())
     return Level;
 
