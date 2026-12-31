@@ -671,25 +671,11 @@ entry:
 ; Check the use of the overflow bit in combination with a select instruction.
 ;
 define i32 @saddo.select.i32(i32 %v1, i32 %v2) {
-; CHECK-SD-LABEL: saddo.select.i32:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    cmn w0, w1
-; CHECK-SD-NEXT:    csel w0, w0, w1, vs
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: saddo.select.i32:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    cmn w0, w1
-; CHECK-GI-NEXT:    cset w8, vs
-; CHECK-GI-NEXT:    tst w8, #0x1
-; CHECK-GI-NEXT:    csel w0, w0, w1, ne
-; CHECK-GI-NEXT:    ret
-;
-; CHECK-FI-LABEL: saddo.select.i32:
-; CHECK-FI:       // %bb.0: // %entry
-; CHECK-FI-NEXT:    cmn w0, w1
-; CHECK-FI-NEXT:    csel w0, w0, w1, vs
-; CHECK-FI-NEXT:    ret
+; CHECK-LABEL: saddo.select.i32:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    cmn w0, w1
+; CHECK-NEXT:    csel w0, w0, w1, vs
+; CHECK-NEXT:    ret
 entry:
   %t = call {i32, i1} @llvm.sadd.with.overflow.i32(i32 %v1, i32 %v2)
   %obit = extractvalue {i32, i1} %t, 1
@@ -724,25 +710,11 @@ entry:
 }
 
 define i64 @saddo.select.i64(i64 %v1, i64 %v2) {
-; CHECK-SD-LABEL: saddo.select.i64:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    cmn x0, x1
-; CHECK-SD-NEXT:    csel x0, x0, x1, vs
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: saddo.select.i64:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    cmn x0, x1
-; CHECK-GI-NEXT:    cset w8, vs
-; CHECK-GI-NEXT:    tst w8, #0x1
-; CHECK-GI-NEXT:    csel x0, x0, x1, ne
-; CHECK-GI-NEXT:    ret
-;
-; CHECK-FI-LABEL: saddo.select.i64:
-; CHECK-FI:       // %bb.0: // %entry
-; CHECK-FI-NEXT:    cmn x0, x1
-; CHECK-FI-NEXT:    csel x0, x0, x1, vs
-; CHECK-FI-NEXT:    ret
+; CHECK-LABEL: saddo.select.i64:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    cmn x0, x1
+; CHECK-NEXT:    csel x0, x0, x1, vs
+; CHECK-NEXT:    ret
 entry:
   %t = call {i64, i1} @llvm.sadd.with.overflow.i64(i64 %v1, i64 %v2)
   %obit = extractvalue {i64, i1} %t, 1
@@ -777,25 +749,11 @@ entry:
 }
 
 define i32 @uaddo.select.i32(i32 %v1, i32 %v2) {
-; CHECK-SD-LABEL: uaddo.select.i32:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    cmn w0, w1
-; CHECK-SD-NEXT:    csel w0, w0, w1, hs
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: uaddo.select.i32:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    cmn w0, w1
-; CHECK-GI-NEXT:    cset w8, hs
-; CHECK-GI-NEXT:    tst w8, #0x1
-; CHECK-GI-NEXT:    csel w0, w0, w1, ne
-; CHECK-GI-NEXT:    ret
-;
-; CHECK-FI-LABEL: uaddo.select.i32:
-; CHECK-FI:       // %bb.0: // %entry
-; CHECK-FI-NEXT:    cmn w0, w1
-; CHECK-FI-NEXT:    csel w0, w0, w1, hs
-; CHECK-FI-NEXT:    ret
+; CHECK-LABEL: uaddo.select.i32:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    cmn w0, w1
+; CHECK-NEXT:    csel w0, w0, w1, hs
+; CHECK-NEXT:    ret
 entry:
   %t = call {i32, i1} @llvm.uadd.with.overflow.i32(i32 %v1, i32 %v2)
   %obit = extractvalue {i32, i1} %t, 1
@@ -830,25 +788,11 @@ entry:
 }
 
 define i64 @uaddo.select.i64(i64 %v1, i64 %v2) {
-; CHECK-SD-LABEL: uaddo.select.i64:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    cmn x0, x1
-; CHECK-SD-NEXT:    csel x0, x0, x1, hs
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: uaddo.select.i64:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    cmn x0, x1
-; CHECK-GI-NEXT:    cset w8, hs
-; CHECK-GI-NEXT:    tst w8, #0x1
-; CHECK-GI-NEXT:    csel x0, x0, x1, ne
-; CHECK-GI-NEXT:    ret
-;
-; CHECK-FI-LABEL: uaddo.select.i64:
-; CHECK-FI:       // %bb.0: // %entry
-; CHECK-FI-NEXT:    cmn x0, x1
-; CHECK-FI-NEXT:    csel x0, x0, x1, hs
-; CHECK-FI-NEXT:    ret
+; CHECK-LABEL: uaddo.select.i64:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    cmn x0, x1
+; CHECK-NEXT:    csel x0, x0, x1, hs
+; CHECK-NEXT:    ret
 entry:
   %t = call {i64, i1} @llvm.uadd.with.overflow.i64(i64 %v1, i64 %v2)
   %obit = extractvalue {i64, i1} %t, 1
@@ -883,25 +827,11 @@ entry:
 }
 
 define i32 @ssubo.select.i32(i32 %v1, i32 %v2) {
-; CHECK-SD-LABEL: ssubo.select.i32:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    cmp w0, w1
-; CHECK-SD-NEXT:    csel w0, w0, w1, vs
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: ssubo.select.i32:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    cmp w0, w1
-; CHECK-GI-NEXT:    cset w8, vs
-; CHECK-GI-NEXT:    tst w8, #0x1
-; CHECK-GI-NEXT:    csel w0, w0, w1, ne
-; CHECK-GI-NEXT:    ret
-;
-; CHECK-FI-LABEL: ssubo.select.i32:
-; CHECK-FI:       // %bb.0: // %entry
-; CHECK-FI-NEXT:    cmp w0, w1
-; CHECK-FI-NEXT:    csel w0, w0, w1, vs
-; CHECK-FI-NEXT:    ret
+; CHECK-LABEL: ssubo.select.i32:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    cmp w0, w1
+; CHECK-NEXT:    csel w0, w0, w1, vs
+; CHECK-NEXT:    ret
 entry:
   %t = call {i32, i1} @llvm.ssub.with.overflow.i32(i32 %v1, i32 %v2)
   %obit = extractvalue {i32, i1} %t, 1
@@ -936,25 +866,11 @@ entry:
 }
 
 define i64 @ssubo.select.i64(i64 %v1, i64 %v2) {
-; CHECK-SD-LABEL: ssubo.select.i64:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    cmp x0, x1
-; CHECK-SD-NEXT:    csel x0, x0, x1, vs
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: ssubo.select.i64:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    cmp x0, x1
-; CHECK-GI-NEXT:    cset w8, vs
-; CHECK-GI-NEXT:    tst w8, #0x1
-; CHECK-GI-NEXT:    csel x0, x0, x1, ne
-; CHECK-GI-NEXT:    ret
-;
-; CHECK-FI-LABEL: ssubo.select.i64:
-; CHECK-FI:       // %bb.0: // %entry
-; CHECK-FI-NEXT:    cmp x0, x1
-; CHECK-FI-NEXT:    csel x0, x0, x1, vs
-; CHECK-FI-NEXT:    ret
+; CHECK-LABEL: ssubo.select.i64:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    cmp x0, x1
+; CHECK-NEXT:    csel x0, x0, x1, vs
+; CHECK-NEXT:    ret
 entry:
   %t = call {i64, i1} @llvm.ssub.with.overflow.i64(i64 %v1, i64 %v2)
   %obit = extractvalue {i64, i1} %t, 1
@@ -989,25 +905,11 @@ entry:
 }
 
 define i32 @usubo.select.i32(i32 %v1, i32 %v2) {
-; CHECK-SD-LABEL: usubo.select.i32:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    cmp w0, w1
-; CHECK-SD-NEXT:    csel w0, w0, w1, lo
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: usubo.select.i32:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    cmp w0, w1
-; CHECK-GI-NEXT:    cset w8, lo
-; CHECK-GI-NEXT:    tst w8, #0x1
-; CHECK-GI-NEXT:    csel w0, w0, w1, ne
-; CHECK-GI-NEXT:    ret
-;
-; CHECK-FI-LABEL: usubo.select.i32:
-; CHECK-FI:       // %bb.0: // %entry
-; CHECK-FI-NEXT:    cmp w0, w1
-; CHECK-FI-NEXT:    csel w0, w0, w1, lo
-; CHECK-FI-NEXT:    ret
+; CHECK-LABEL: usubo.select.i32:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    cmp w0, w1
+; CHECK-NEXT:    csel w0, w0, w1, lo
+; CHECK-NEXT:    ret
 entry:
   %t = call {i32, i1} @llvm.usub.with.overflow.i32(i32 %v1, i32 %v2)
   %obit = extractvalue {i32, i1} %t, 1
@@ -1042,30 +944,30 @@ entry:
 }
 
 define i64 @usubo.select.i64(i64 %v1, i64 %v2) {
-; CHECK-SD-LABEL: usubo.select.i64:
-; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    cmp x0, x1
-; CHECK-SD-NEXT:    csel x0, x0, x1, lo
-; CHECK-SD-NEXT:    ret
-;
-; CHECK-GI-LABEL: usubo.select.i64:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    cmp x0, x1
-; CHECK-GI-NEXT:    cset w8, lo
-; CHECK-GI-NEXT:    tst w8, #0x1
-; CHECK-GI-NEXT:    csel x0, x0, x1, ne
-; CHECK-GI-NEXT:    ret
-;
-; CHECK-FI-LABEL: usubo.select.i64:
-; CHECK-FI:       // %bb.0: // %entry
-; CHECK-FI-NEXT:    cmp x0, x1
-; CHECK-FI-NEXT:    csel x0, x0, x1, lo
-; CHECK-FI-NEXT:    ret
+; CHECK-LABEL: usubo.select.i64:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    cmp x0, x1
+; CHECK-NEXT:    csel x0, x0, x1, lo
+; CHECK-NEXT:    ret
 entry:
   %t = call {i64, i1} @llvm.usub.with.overflow.i64(i64 %v1, i64 %v2)
   %obit = extractvalue {i64, i1} %t, 1
   %ret = select i1 %obit, i64 %v1, i64 %v2
   ret i64 %ret
+}
+
+define i64 @usubo.select.diff.i64(i64 %x, i64 %y) {
+; CHECK-LABEL: usubo.select.diff.i64:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    subs x8, x0, x1
+; CHECK-NEXT:    csel x0, x0, x8, lo
+; CHECK-NEXT:    ret
+entry:
+  %pair = call { i64, i1 } @llvm.usub.with.overflow.i64(i64 %x, i64 %y)
+  %diff = extractvalue { i64, i1 } %pair, 0
+  %borrow = extractvalue { i64, i1 } %pair, 1
+  %result = select i1 %borrow, i64 %x, i64 %diff
+  ret i64 %result
 }
 
 define i1 @usubo.not.i64(i64 %v1, i64 %v2) {
