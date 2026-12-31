@@ -118,6 +118,11 @@ public:
       return Cascade;
     }
 
+    /// Give \p Reg a cascade newer than any live range has, so that it may
+    /// evict all of them. Cascades keep eviction from looping only while
+    /// they grow, so this is for a live range that nothing evicts afterward.
+    void assignNewCascade(Register Reg) { setCascade(Reg, NextCascade++); }
+
     unsigned getCascadeOrCurrentNext(Register Reg) const {
       unsigned Cascade = getCascade(Reg);
       if (!Cascade)
@@ -379,6 +384,8 @@ private:
                                      unsigned);
   bool tryRecoloringCandidates(PQueue &, SmallVectorImpl<Register> &,
                                SmallVirtRegSet &, RecoloringStack &, unsigned);
+  MCRegister tryEvictForInlineAsmDef(const LiveInterval &, AllocationOrder &,
+                                     SmallVectorImpl<Register> &);
   void tryHintRecoloring(const LiveInterval &, DenseSet<Register> &);
   void tryHintsRecoloring();
 
