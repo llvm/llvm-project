@@ -202,7 +202,8 @@ public:
     return !(Lhs == Rhs);
   }
 
-  /// Convert this node to a string, assuming it is scalar.
+  /// Convert this node to a string, assuming it is scalar. Binary is converted
+  /// to base64.
   LLVM_ABI std::string toString() const;
 
   /// Convert the StringRef and use it to set this DocNode (assuming scalar). If
