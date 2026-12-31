@@ -52,25 +52,25 @@
   }
 
 /// Binary operations with rounding mode.
-#define APFLOAT_BINARY_OP_ROUNDING_MODE(OP, ROUNDING_MODE)                     \
+#define APFLOAT_BINARY_OP_ROUNDING_MODE(OP)                                    \
   MLIR_APFLOAT_WRAPPERS_EXPORT uint64_t _mlir_apfloat_##OP(                    \
-      int32_t semantics, uint64_t a, uint64_t b) {                             \
+      int32_t semantics, uint64_t a, uint64_t b, int32_t roundingMode) {       \
     const llvm::fltSemantics &sem = llvm::APFloatBase::EnumToSemantics(        \
         static_cast<llvm::APFloatBase::Semantics>(semantics));                 \
     unsigned bitWidth = llvm::APFloatBase::semanticsSizeInBits(sem);           \
     llvm::APFloat lhs(sem, llvm::APInt(bitWidth, a));                          \
     llvm::APFloat rhs(sem, llvm::APInt(bitWidth, b));                          \
-    lhs.OP(rhs, ROUNDING_MODE);                                                \
+    lhs.OP(rhs, static_cast<llvm::RoundingMode>(roundingMode));                \
     return lhs.bitcastToAPInt().getZExtValue();                                \
   }
 
 extern "C" {
 
 #define BIN_OPS_WITH_ROUNDING(X)                                               \
-  X(add, llvm::RoundingMode::NearestTiesToEven)                                \
-  X(subtract, llvm::RoundingMode::NearestTiesToEven)                           \
-  X(multiply, llvm::RoundingMode::NearestTiesToEven)                           \
-  X(divide, llvm::RoundingMode::NearestTiesToEven)
+  X(add)                                                                       \
+  X(subtract)                                                                  \
+  X(multiply)                                                                  \
+  X(divide)
 
 BIN_OPS_WITH_ROUNDING(APFLOAT_BINARY_OP_ROUNDING_MODE)
 #undef BIN_OPS_WITH_ROUNDING
@@ -90,16 +90,17 @@ MLIR_APFLOAT_WRAPPERS_EXPORT void printApFloat(int32_t semantics, uint64_t a) {
 }
 
 MLIR_APFLOAT_WRAPPERS_EXPORT uint64_t
-_mlir_apfloat_convert(int32_t inSemantics, int32_t outSemantics, uint64_t a) {
+_mlir_apfloat_convert(int32_t inSemantics, int32_t outSemantics, uint64_t a,
+                      int32_t roundingMode) {
   const llvm::fltSemantics &inSem = llvm::APFloatBase::EnumToSemantics(
       static_cast<llvm::APFloatBase::Semantics>(inSemantics));
   const llvm::fltSemantics &outSem = llvm::APFloatBase::EnumToSemantics(
       static_cast<llvm::APFloatBase::Semantics>(outSemantics));
   unsigned bitWidthIn = llvm::APFloatBase::semanticsSizeInBits(inSem);
   llvm::APFloat val(inSem, llvm::APInt(bitWidthIn, a));
-  // TODO: Custom rounding modes are not supported yet.
   bool losesInfo;
-  val.convert(outSem, llvm::RoundingMode::NearestTiesToEven, &losesInfo);
+  val.convert(outSem, static_cast<llvm::RoundingMode>(roundingMode),
+              &losesInfo);
   llvm::APInt result = val.bitcastToAPInt();
   return result.getZExtValue();
 }
