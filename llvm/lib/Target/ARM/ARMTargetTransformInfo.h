@@ -288,6 +288,8 @@ public:
 
   bool maybeLoweredToCall(Instruction &I) const;
   bool isLoweredToCall(const Function *F) const override;
+  unsigned getInlineCallPenalty(const Function *F, const CallBase &Call,
+                                unsigned DefaultCallPenalty) const override;
   bool isHardwareLoopProfitable(Loop *L, ScalarEvolution &SE,
                                 AssumptionCache &AC, TargetLibraryInfo *LibInfo,
                                 HardwareLoopInfo &HWLoopInfo) const override;
