@@ -96,24 +96,15 @@ TEST_F(LlvmLibcStrToLongDblTest, ClingerFastPathFloat80Simple) {
 }
 
 TEST_F(LlvmLibcStrToLongDblTest, Float80DirectedRounding) {
-#if __SIZEOF_LONG_DOUBLE__ == 16
-  constexpr uint32_t EXP_ROUND_BIT = 16447;
-  constexpr uint32_t EXP_MSB1 = 16449;
-#elif __SIZEOF_LONG_DOUBLE__ == 12
-  constexpr uint32_t EXP_ROUND_BIT = 16415;
-  constexpr uint32_t EXP_MSB1 = 16417;
-#else
-#error "unhandled long double type"
-#endif
   // msb == 0: round bit set, sticky bits zero (2^64 + 1).
-  eisel_lemire_test(0x1'00000000'00000001_u128, 0, 0x8000000000000000,
-                    EXP_ROUND_BIT, internal::RoundDirection::Down);
-  eisel_lemire_test(0x1'00000000'00000001_u128, 0, 0x8000000000000001,
-                    EXP_ROUND_BIT, internal::RoundDirection::Up);
-  // msb == 1: extra bit shifted out above HALFWAY_CONSTANT.
-  eisel_lemire_test(0x6666666666666669, 1, 0x8000000000000003, EXP_MSB1,
+  eisel_lemire_test(0x1'00000000'00000001_u128, 0, 0x8000000000000000, 16447,
                     internal::RoundDirection::Down);
-  eisel_lemire_test(0x6666666666666669, 1, 0x8000000000000004, EXP_MSB1,
+  eisel_lemire_test(0x1'00000000'00000001_u128, 0, 0x8000000000000001, 16447,
+                    internal::RoundDirection::Up);
+  // msb == 1: extra bit shifted out above HALFWAY_CONSTANT.
+  eisel_lemire_test(0x6666666666666669, 1, 0x8000000000000003, 16449,
+                    internal::RoundDirection::Down);
+  eisel_lemire_test(0x6666666666666669, 1, 0x8000000000000004, 16449,
                     internal::RoundDirection::Up);
   // HPD fallback (exp_10 > 347).
   simple_decimal_conversion_test("1.0000000000000000000001e400",

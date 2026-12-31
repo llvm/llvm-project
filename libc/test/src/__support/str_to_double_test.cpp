@@ -9,6 +9,7 @@
 #include "hdr/stdint_proxy.h"
 #include "src/__support/macros/config.h"
 #include "str_to_fp_test.h"
+#include "test/UnitTest/RoundingModeUtils.h"
 
 namespace LIBC_NAMESPACE_DECL {
 using LlvmLibcStrToDblTest = LlvmLibcStrToFloatTest<double>;
@@ -204,6 +205,74 @@ TEST_F(LlvmLibcStrToDblTest, BinaryExpToFloat64DirectedRounding) {
                            internal::RoundDirection::Down);
   binary_exp_to_float_test(1ULL, -2000, false, 0x1, 0, ERANGE,
                            internal::RoundDirection::Up);
+}
+
+TEST_F(LlvmLibcStrToDblTest, ClingerFastPathFloat64DirectedRounding) {
+  using fputil::testing::ForceRoundingMode;
+  using fputil::testing::RoundingMode;
+  auto expect_res = [&](cpp::optional<internal::ExpandedFloat<double>> res,
+                        uint64_t mant, int32_t exp) {
+    ASSERT_TRUE(res.has_value());
+    EXPECT_EQ(res->mantissa, mant);
+    EXPECT_EQ(res->exponent, exp);
+  };
+
+  // Pass constant arguments directly to clinger_fast_path so it inlines and
+  // exercises the barrier against constant folding under -fno-rounding-math.
+  {
+    ForceRoundingMode r(RoundingMode::Downward);
+    if (r.success) {
+      expect_res(internal::clinger_fast_path<double>(
+                     {1, -1}, internal::RoundDirection::Down),
+                 0x19999999999999, 1019);
+      expect_res(internal::clinger_fast_path<double>(
+                     {1, -1}, internal::RoundDirection::Up),
+                 0x1999999999999a, 1019);
+      expect_res(internal::clinger_fast_path<double>(
+                     {3, -1}, internal::RoundDirection::Down),
+                 0x13333333333333, 1021);
+      expect_res(internal::clinger_fast_path<double>(
+                     {3, -1}, internal::RoundDirection::Up),
+                 0x13333333333334, 1021);
+      expect_res(internal::clinger_fast_path<double>(
+                     {1, 23}, internal::RoundDirection::Down),
+                 0x152d02c7e14af6, 1099);
+      expect_res(internal::clinger_fast_path<double>(
+                     {1, 23}, internal::RoundDirection::Up),
+                 0x152d02c7e14af7, 1099);
+      expect_res(internal::clinger_fast_path<double>(
+                     {123, 0}, internal::RoundDirection::Down),
+                 0x1ec00000000000, 1029);
+      expect_res(internal::clinger_fast_path<double>(
+                     {123, 0}, internal::RoundDirection::Up),
+                 0x1ec00000000000, 1029);
+    }
+  }
+  {
+    ForceRoundingMode r(RoundingMode::Upward);
+    if (r.success) {
+      expect_res(internal::clinger_fast_path<double>(
+                     {1, -1}, internal::RoundDirection::Down),
+                 0x19999999999999, 1019);
+      expect_res(internal::clinger_fast_path<double>(
+                     {3, -1}, internal::RoundDirection::Up),
+                 0x13333333333334, 1021);
+      expect_res(internal::clinger_fast_path<double>(
+                     {1, 23}, internal::RoundDirection::Up),
+                 0x152d02c7e14af7, 1099);
+    }
+  }
+  {
+    ForceRoundingMode r(RoundingMode::TowardZero);
+    if (r.success) {
+      expect_res(internal::clinger_fast_path<double>(
+                     {1, -1}, internal::RoundDirection::Down),
+                 0x19999999999999, 1019);
+      expect_res(internal::clinger_fast_path<double>(
+                     {1, 23}, internal::RoundDirection::Down),
+                 0x152d02c7e14af6, 1099);
+    }
+  }
 }
 
 } // namespace LIBC_NAMESPACE_DECL

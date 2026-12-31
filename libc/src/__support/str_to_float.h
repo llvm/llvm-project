@@ -86,6 +86,10 @@ set_implicit_bit<long double>(fputil::FPBits<long double> &result) {
 }
 #endif // LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80
 
+// Returns the overflow representation for `round`. When saturating to max
+// finite (`RoundDirection::Down`), the mantissa omits the leading 1 bit
+// (`FRACTION_MASK`, matching `binary_exp_to_float`); callers apply
+// `set_mantissa` / `set_implicit_bit`.
 template <class T>
 LIBC_INLINE FloatConvertReturn<T> overflow_result(RoundDirection round) {
   using FPBits = typename fputil::FPBits<T>;
@@ -689,7 +693,6 @@ clinger_fast_path(ExpandedFloat<T> init_num,
     return cpp::nullopt;
   }
 
-  FPBits result;
   T float_mantissa;
   if constexpr (is_big_int_v<StorageType> || sizeof(T) > sizeof(uint64_t)) {
     float_mantissa =
@@ -699,9 +702,9 @@ clinger_fast_path(ExpandedFloat<T> init_num,
     float_mantissa = static_cast<T>(mantissa);
   }
 
-  if (exp_10 == 0) {
-    result = FPBits(float_mantissa);
-  }
+  using VolatileT = cpp::conditional_t<cpp::is_class_v<T>, T, volatile T>;
+
+  T raw_result = float_mantissa;
   if (exp_10 > 0) {
     if (exp_10 > ClingerConsts<T>::EXACT_POWERS_OF_TEN +
                      ClingerConsts<T>::DIGITS_IN_MANTISSA) {
@@ -716,25 +719,40 @@ clinger_fast_path(ExpandedFloat<T> init_num,
     if (float_mantissa > ClingerConsts<T>::MAX_EXACT_INT) {
       return cpp::nullopt;
     }
-    result =
-        FPBits(float_mantissa * ClingerConsts<T>::POWERS_OF_TEN_ARRAY[exp_10]);
+    if (round != RoundDirection::Nearest) {
+      // Prevent constant-folding the multiply when inlined with constant
+      // arguments under default `-fno-rounding-math`.
+      VolatileT mantissa_barrier = float_mantissa;
+      float_mantissa = static_cast<T>(mantissa_barrier);
+    }
+    raw_result = float_mantissa * ClingerConsts<T>::POWERS_OF_TEN_ARRAY[exp_10];
   } else if (exp_10 < 0) {
     if (exp_10 < -ClingerConsts<T>::EXACT_POWERS_OF_TEN) {
       return cpp::nullopt;
     }
-    result =
-        FPBits(float_mantissa / ClingerConsts<T>::POWERS_OF_TEN_ARRAY[-exp_10]);
+    if (round != RoundDirection::Nearest) {
+      // Prevent constant-folding the divide when inlined with constant
+      // arguments under default `-fno-rounding-math`.
+      VolatileT mantissa_barrier = float_mantissa;
+      float_mantissa = static_cast<T>(mantissa_barrier);
+    }
+    raw_result =
+        float_mantissa / ClingerConsts<T>::POWERS_OF_TEN_ARRAY[-exp_10];
   }
 
+  FPBits result;
   // If the rounding mode is not nearest, then the sign of the number may affect
   // the result. To make sure the rounding mode is respected properly, the
   // calculation is redone with a negative result, and the rounding mode is used
   // to select the correct result.
-  if (round != RoundDirection::Nearest) {
-    // Prevent folding `(-a) * b` into `-(a * b)` (e.g. fnmul/vnmul) or
-    // hoisting `-` from `-negative_result` back into the multiply/divide under
-    // default `-fno-rounding-math`.
-    using VolatileT = cpp::conditional_t<cpp::is_class_v<T>, T, volatile T>;
+  if (round != RoundDirection::Nearest && exp_10 != 0) {
+    // Pin `raw_result` before any subsequent rounding-mode change and prevent
+    // folding `(-a) * b` into `-(a * b)` (e.g. fnmul/vnmul) or hoisting `-`
+    // from `-negative_result` back into the multiply/divide under default
+    // `-fno-rounding-math`.
+    VolatileT result_barrier = raw_result;
+    result = FPBits(static_cast<T>(result_barrier));
+
     VolatileT neg_mantissa_barrier = -float_mantissa;
     T neg_mantissa = static_cast<T>(neg_mantissa_barrier);
     VolatileT neg_result_barrier =
@@ -762,6 +780,8 @@ clinger_fast_path(ExpandedFloat<T> init_num,
         result = lower_result;
       }
     }
+  } else {
+    result = FPBits(raw_result);
   }
 
   ExpandedFloat<T> output;

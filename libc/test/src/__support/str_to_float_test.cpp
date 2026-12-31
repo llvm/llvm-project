@@ -9,6 +9,7 @@
 #include "hdr/stdint_proxy.h"
 #include "src/__support/macros/config.h"
 #include "str_to_fp_test.h"
+#include "test/UnitTest/RoundingModeUtils.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
@@ -121,6 +122,51 @@ TEST_F(LlvmLibcStrToFltTest, BinaryExpToFloat32DirectedRounding) {
                            internal::RoundDirection::Down);
   binary_exp_to_float_test(1u, -200, false, 0x1u, 0, ERANGE,
                            internal::RoundDirection::Up);
+}
+
+TEST_F(LlvmLibcStrToFltTest, ClingerFastPathFloat32DirectedRounding) {
+  using fputil::testing::ForceRoundingMode;
+  using fputil::testing::RoundingMode;
+  auto expect_res = [&](cpp::optional<internal::ExpandedFloat<float>> res,
+                        uint32_t mant, int32_t exp) {
+    ASSERT_TRUE(res.has_value());
+    EXPECT_EQ(res->mantissa, mant);
+    EXPECT_EQ(res->exponent, exp);
+  };
+
+  {
+    ForceRoundingMode r(RoundingMode::Downward);
+    if (r.success) {
+      expect_res(internal::clinger_fast_path<float>(
+                     {1, -1}, internal::RoundDirection::Down),
+                 0xccccccu, 123);
+      expect_res(internal::clinger_fast_path<float>(
+                     {1, -1}, internal::RoundDirection::Up),
+                 0xcccccdu, 123);
+      expect_res(internal::clinger_fast_path<float>(
+                     {123, 0}, internal::RoundDirection::Down),
+                 0xf60000u, 133);
+    }
+  }
+  {
+    ForceRoundingMode r(RoundingMode::Upward);
+    if (r.success) {
+      expect_res(internal::clinger_fast_path<float>(
+                     {1, 11}, internal::RoundDirection::Down),
+                 0xba43b7u, 163);
+      expect_res(internal::clinger_fast_path<float>(
+                     {1, 11}, internal::RoundDirection::Up),
+                 0xba43b8u, 163);
+    }
+  }
+  {
+    ForceRoundingMode r(RoundingMode::TowardZero);
+    if (r.success) {
+      expect_res(internal::clinger_fast_path<float>(
+                     {1, -1}, internal::RoundDirection::Down),
+                 0xccccccu, 123);
+    }
+  }
 }
 
 } // namespace LIBC_NAMESPACE_DECL
