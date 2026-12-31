@@ -2,6 +2,30 @@
 # RUN: not llc -mtriple=riscv32 -run-pass=riscv-load-store-opt -filetype=null %s 2>&1 | FileCheck %s
 # RUN: not llc -mtriple=riscv32 -passes=riscv-load-store-opt -filetype=null %s 2>&1 | FileCheck %s
 
+# RUN: not llc -mtriple=riscv32 -run-pass=riscv-expand-pseudo-atomics -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=riscv32 -passes=riscv-expand-pseudo-atomics -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=riscv32 -run-pass=riscv-expand-pseudo-post-ra -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=riscv32 -passes=riscv-expand-pseudo-post-ra -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=riscv32 -run-pass=riscv-expand-pseudo-pre-emit -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=riscv32 -passes=riscv-expand-pseudo-pre-emit -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=riscv32 -run-pass=riscv-move-merge -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=riscv32 -passes=riscv-move-merge -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=riscv32 -run-pass=riscv-push-pop-opt -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=riscv32 -passes=riscv-push-pop-opt -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=riscv32 -run-pass=riscv-make-compressible -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=riscv32 -passes=riscv-make-compressible -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=riscv32 -run-pass=riscv-late-branch-opt -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=riscv32 -passes=riscv-late-branch-opt -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=riscv32 -run-pass=riscv-qc-relax-marking -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=riscv32 -passes=riscv-qc-relax-marking -filetype=null %s 2>&1 | FileCheck %s
+
 # CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function has_vregs.
 # CHECK-NEXT: Required properties: NoVRegs
 # CHECK-NEXT: Current properties: IsSSA, NoPHIs, TracksLiveness{{$}}
