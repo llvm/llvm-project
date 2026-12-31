@@ -640,12 +640,24 @@ def ACCComputeLowering
     2. Compute construct conversion: `acc.parallel`, `acc.kernels`, and
        `acc.serial` are replaced by `acc.kernel_environment` containing
        `acc.compute_region`.
+
+    Each compute construct with a file location also gets the kernel name
+    `<function symbol><line><suffix>` in `kernel_func_name` of its
+    `acc.compute_region`. The suffix is set by `kernel-name-suffix`. For code
+    that was inlined into the function, the line is the one of the outermost
+    call site.
   }];
   let dependentDialects = [
     "mlir::arith::ArithDialect",
     "mlir::scf::SCFDialect"
   ];
-  let options = [ AccDeviceTypeOption ];
+  let options = [
+    AccDeviceTypeOption,
+    Option<"kernelNameSuffix", "kernel-name-suffix", "std::string",
+           /*default=*/"\"_gpu\"",
+           "Suffix added to the kernel names, which are made of the function "
+           "symbol and the line of the compute construct">
+  ];
 }
 
 def ACCRoutineLowering : OpenACCPass<"acc-routine-lowering", "mlir::ModuleOp"> {
@@ -706,6 +718,24 @@ def ACCBindRoutine
     `acc-materialize-routine-bind-targets`.
   }];
   let options = [ AccDeviceTypeOption ];
+}
+
+def ACCRoutineSlotAnalysis
+    : OpenACCPass<"acc-routine-slot-analysis", "mlir::ModuleOp"> {
+  let summary = "Analyze the routines of a module for acc-cg-to-gpu";
+  let description = [{
+    `acc-cg-to-gpu` lowers one function at a time and may not look into the
+    other functions of the module, which may be lowered at the same time. This
+    pass computes what it needs to know about them: the workgroup memory each
+    `acc routine` takes for its privates, and whether a routine may be called
+    back by the routines it calls.
+
+    Schedule it directly before the `acc-cg-to-gpu` pipelines: the analysis
+    describes the module as it is then, so no pass in between may change
+    calls, routines or their privates. Without it, `acc-cg-to-gpu` places no
+    private of a region that calls a function in shared memory, and keeps the
+    privates of a routine that calls a function on the heap.
+  }];
 }
 
 def ACCCGToGPU : OpenACCInterfacePass<"acc-cg-to-gpu", "mlir::FunctionOpInterface"> {

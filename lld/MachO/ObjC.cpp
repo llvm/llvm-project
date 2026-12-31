@@ -19,6 +19,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Bitcode/BitcodeReader.h"
+#include "llvm/Support/Endian.h"
 #include "llvm/Support/TimeProfiler.h"
 
 #include <optional>
@@ -723,7 +724,7 @@ void ObjcCategoryMerger::parseProtocolListInfo(const ConcatInputSection *isec,
   // Theoretically protocol count can be either 32b or 64b, depending on
   // platform pointer size, but to simplify implementation we always just read
   // the lower 32b which should be good enough.
-  uint32_t protocolCount = *reinterpret_cast<const uint32_t *>(
+  uint32_t protocolCount = llvm::support::endian::read32le(
       ptrListSym->isec()->data.data() + listHeaderLayout.structSizeOffset);
 
   ptrList.structCount += protocolCount;
@@ -775,9 +776,9 @@ bool ObjcCategoryMerger::parsePointerListInfo(const ConcatInputSection *isec,
   auto *ptrListSym = dyn_cast_or_null<Defined>(cast<Symbol *>(reloc->referent));
   assert(ptrListSym && "Reloc does not have a valid Defined");
 
-  uint32_t thisStructSize = *reinterpret_cast<const uint32_t *>(
+  uint32_t thisStructSize = llvm::support::endian::read32le(
       ptrListSym->isec()->data.data() + listHeaderLayout.structSizeOffset);
-  uint32_t thisStructCount = *reinterpret_cast<const uint32_t *>(
+  uint32_t thisStructCount = llvm::support::endian::read32le(
       ptrListSym->isec()->data.data() + listHeaderLayout.structCountOffset);
   assert(thisStructSize == ptrList.pointersPerStruct * target->wordSize);
 
@@ -893,14 +894,13 @@ Defined *ObjcCategoryMerger::emitAndLinkProtocolList(
   uint32_t bodySize = (ptrList.structCount * target->wordSize) +
                       /*header(count)*/ protocolListHeaderLayout.totalSize +
                       /*extra null value*/ target->wordSize;
-  llvm::ArrayRef<uint8_t> bodyData = newSectionData(bodySize);
+  llvm::MutableArrayRef<uint8_t> bodyData = newSectionData(bodySize);
 
   // This theoretically can be either 32b or 64b, but writing just the first 32b
   // is good enough
-  const uint32_t *ptrProtoCount = reinterpret_cast<const uint32_t *>(
-      bodyData.data() + protocolListHeaderLayout.protocolCountOffset);
-
-  *const_cast<uint32_t *>(ptrProtoCount) = ptrList.allPtrs.size();
+  llvm::support::endian::write32le(
+      bodyData.data() + protocolListHeaderLayout.protocolCountOffset,
+      ptrList.allPtrs.size());
 
   ConcatInputSection *listSec = make<ConcatInputSection>(
       *infoCategoryWriter.catPtrListInfo.inputSection, bodyData,
@@ -951,15 +951,13 @@ void ObjcCategoryMerger::emitAndLinkPointerList(
   // Generate body
   uint32_t bodySize =
       listHeaderLayout.totalSize + (ptrList.structSize * ptrList.structCount);
-  llvm::ArrayRef<uint8_t> bodyData = newSectionData(bodySize);
+  llvm::MutableArrayRef<uint8_t> bodyData = newSectionData(bodySize);
 
-  const uint32_t *ptrStructSize = reinterpret_cast<const uint32_t *>(
-      bodyData.data() + listHeaderLayout.structSizeOffset);
-  const uint32_t *ptrStructCount = reinterpret_cast<const uint32_t *>(
-      bodyData.data() + listHeaderLayout.structCountOffset);
-
-  *const_cast<uint32_t *>(ptrStructSize) = ptrList.structSize;
-  *const_cast<uint32_t *>(ptrStructCount) = ptrList.structCount;
+  llvm::support::endian::write32le(
+      bodyData.data() + listHeaderLayout.structSizeOffset, ptrList.structSize);
+  llvm::support::endian::write32le(bodyData.data() +
+                                       listHeaderLayout.structCountOffset,
+                                   ptrList.structCount);
 
   ConcatInputSection *listSec = make<ConcatInputSection>(
       *infoCategoryWriter.catPtrListInfo.inputSection, bodyData,
@@ -1034,11 +1032,10 @@ Defined *ObjcCategoryMerger::emitCategoryBody(const std::string &name,
                                               int64_t baseClassAddend,
                                               const std::string &baseClassName,
                                               ObjFile *objFile) {
-  llvm::ArrayRef<uint8_t> bodyData = newSectionData(catLayout.totalSize);
+  llvm::MutableArrayRef<uint8_t> bodyData = newSectionData(catLayout.totalSize);
 
-  uint32_t *ptrSize = (uint32_t *)(const_cast<uint8_t *>(bodyData.data()) +
-                                   catLayout.sizeOffset);
-  *ptrSize = catLayout.totalSize;
+  llvm::support::endian::write32le(bodyData.data() + catLayout.sizeOffset,
+                                   catLayout.totalSize);
 
   ConcatInputSection *newBodySec =
       make<ConcatInputSection>(*infoCategoryWriter.catBodyInfo.inputSection,

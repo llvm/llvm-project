@@ -1184,7 +1184,8 @@ static unsigned getCallOpcode(const MachineFunction &CallerF, bool IsIndirect,
 }
 
 // returns true if 'Arg' is marked 'returned' and is returned in x0.
-static bool isPassedAndReturnedInX0(const CallLowering::ArgInfo &Arg, MachineFunction &MF) {
+static bool isPassedAndReturnedInX0(const CallLowering::ArgInfo &Arg,
+                                    MachineFunction &MF) {
   const auto &TLI = *MF.getSubtarget<AArch64Subtarget>().getTargetLowering();
   return Arg.Flags[0].isReturned() &&
          TLI.getValueType(MF.getDataLayout(), Arg.Ty) == MVT::i64;
