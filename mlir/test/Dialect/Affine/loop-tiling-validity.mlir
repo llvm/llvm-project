@@ -47,3 +47,59 @@ func.func @illegal_loop_with_diag_dependence() {
 
   return
 }
+
+// -----
+
+// The dependence vector is (+1, -1). The second component is exactly -1
+// (lb == ub), so hyper-rectangular tiling must reject this loop nest.
+
+// No tiling here.
+// CHECK-LABEL: func.func @illegal_loop_with_constant_negative_dependence()
+// CHECK:       affine.for %{{.*}} = 1 to 64 {
+// CHECK-NEXT:    affine.for %{{.*}} = 0 to 63 {
+func.func @illegal_loop_with_constant_negative_dependence() {
+  %A = memref.alloc() : memref<64x64xi64>
+  %c1 = arith.constant 1 : i64
+
+  affine.for %i = 1 to 64 {
+    affine.for %j = 0 to 63 {
+      %v = affine.load %A[%i - 1, %j + 1] : memref<64x64xi64>
+      %n = arith.addi %v, %c1 : i64
+      affine.store %n, %A[%i, %j] : memref<64x64xi64>
+    }
+  }
+
+  return
+}
+
+// -----
+
+// The dependence vector is (+1, 0, -1). The negative component belongs to
+// the innermost loop, which is outside the tiled band.
+// Tiling the outer two loops is legal because the dependence components in
+// the band are non-negative (+1, 0).
+
+// CHECK-LABEL: func.func @legal_tiling_with_negative_dependence_outside_band()
+// CHECK:       affine.for %{{.*}} = 1 to 64 step 32 {
+// CHECK-NEXT:    affine.for %{{.*}} = 0 to 64 step 32 {
+// CHECK-NEXT:      affine.for %{{.*}} =
+// CHECK-NEXT:        affine.for %{{.*}} =
+// CHECK-NEXT:          %{{.*}} = arith.constant 1 : i64
+// CHECK-NEXT:          affine.for %{{.*}} = 0 to 63 {
+func.func @legal_tiling_with_negative_dependence_outside_band() {
+  %A = memref.alloc() : memref<64x64x64xi64>
+
+  affine.for %i = 1 to 64 {
+    affine.for %j = 0 to 64 {
+      // Keep k outside the tiled band by breaking perfect nesting.
+      %c1 = arith.constant 1 : i64
+      affine.for %k = 0 to 63 {
+        %v = affine.load %A[%i - 1, %j, %k + 1] : memref<64x64x64xi64>
+        %n = arith.addi %v, %c1 : i64
+        affine.store %n, %A[%i, %j, %k] : memref<64x64x64xi64>
+      }
+    }
+  }
+
+  return
+}
