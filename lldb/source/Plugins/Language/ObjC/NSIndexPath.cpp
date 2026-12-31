@@ -62,8 +62,8 @@ public:
 
     m_uint_star_type = ast->GetPointerSizedIntType(false);
 
-    static ConstString g__indexes("_indexes");
-    static ConstString g__length("_length");
+    static constexpr llvm::StringLiteral g__indexes("_indexes");
+    static constexpr llvm::StringLiteral g__length("_length");
 
     ProcessSP process_sp = m_backend.GetProcessSP();
     if (!process_sp)
@@ -191,7 +191,7 @@ protected:
         idx_name.Printf("[%" PRIu64 "]", (uint64_t)idx);
 
         return parent.CreateChildValueObjectFromScalar(
-            m_process, scalar, desired_type, idx_name.GetString());
+            m_process, scalar, desired_type, idx_name.GetString().str());
       }
 
       void Clear() {

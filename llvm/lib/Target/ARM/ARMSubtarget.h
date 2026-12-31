@@ -28,9 +28,9 @@
 #include "llvm/CodeGen/RegisterBankInfo.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
 #include "llvm/MC/MCInstrItineraries.h"
-#include "llvm/MC/MCSchedule.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/Target/TargetOptions.h"
+#include "llvm/TargetParser/ARMTargetParser.h"
 #include "llvm/TargetParser/Triple.h"
 #include <bitset>
 #include <memory>
@@ -38,6 +38,22 @@
 
 #define GET_SUBTARGETINFO_HEADER
 #include "ARMGenSubtargetInfo.inc"
+
+namespace llvm {
+enum class TailPredication {
+  Disabled,
+  EnabledNoReductions,
+  Enabled,
+  ForceEnabledNoReductions,
+  ForceEnabled
+};
+
+// For controlling conversion of memcpy into Tail Predicated loop.
+enum class TPLoopMemTransfer { ForceDisabled, ForceEnabled, Allow };
+} // namespace llvm
+
+#define OPTIONS_STRUCT_DECL
+#include "ARMOptions.inc"
 
 namespace llvm {
 
@@ -50,7 +66,7 @@ protected:
   enum ARMProcFamilyEnum {
     Others,
 #define ARM_PROCESSOR_FAMILY(ENUM) ENUM,
-#include "llvm/TargetParser/ARMTargetParserDef.inc"
+#include "ARMGenTargetDef.inc"
 #undef ARM_PROCESSOR_FAMILY
   };
   enum ARMProcClassEnum {
@@ -62,7 +78,7 @@ protected:
   };
   enum ARMArchEnum {
 #define ARM_ARCHITECTURE(ENUM) ENUM,
-#include "llvm/TargetParser/ARMTargetParserDef.inc"
+#include "ARMGenTargetDef.inc"
 #undef ARM_ARCHITECTURE
   };
 
@@ -124,6 +140,8 @@ public:
   };
 
 protected:
+  const ARMOptions &CLOpts;
+
 // Bool members corresponding to the SubtargetFeatures defined in tablegen
 #define GET_SUBTARGETINFO_MACRO(ATTRIBUTE, DEFAULT, GETTER)                    \
   bool ATTRIBUTE = DEFAULT;
@@ -138,18 +156,10 @@ protected:
   /// ARMArch - ARM architecture
   ARMArchEnum ARMArch = ARMv4t;
 
-  /// UseMulOps - True if non-microcoded fused integer multiply-add and
-  /// multiply-subtract instructions should be used.
-  bool UseMulOps = false;
-
   /// SupportsTailCall - True if the OS supports tail call. The dynamic linker
   /// must be able to synthesize call stubs for interworking between ARM and
   /// Thumb.
   bool SupportsTailCall = false;
-
-  /// RestrictIT - If true, the subtarget disallows generation of complex IT
-  ///  blocks.
-  bool RestrictIT = false;
 
   /// stackAlignment - The minimum alignment known to hold of the stack frame on
   /// entry to the function and which must be maintained by every function.
@@ -195,9 +205,6 @@ protected:
   /// TargetTriple - What processor and OS we're targeting.
   Triple TargetTriple;
 
-  /// SchedModel - Processor specific instruction costs.
-  MCSchedModel SchedModel;
-
   /// Selected instruction itineraries (one entry per itinerary class.)
   InstrItineraryData InstrItins;
 
@@ -206,13 +213,22 @@ protected:
 
   const ARMBaseTargetMachine &TM;
 
+  /// The floating-point ABI in effect for this subtarget.
+  FloatABI::ABIType FloatABIType;
+
+  /// The ABI in effect.
+  const ARM::ARMABI ABI;
+
 public:
   /// This constructor initializes the data members to match that
   /// of the specified triple.
   ///
   ARMSubtarget(const Triple &TT, const std::string &CPU, const std::string &FS,
                const ARMBaseTargetMachine &TM, bool IsLittle,
+               FloatABI::ABIType FloatABI, ARM::ARMABI ABI,
                bool MinSize = false, DenormalMode DM = DenormalMode::getIEEE());
+
+  const ARMOptions &getCLOpts() const { return CLOpts; }
 
   /// getMaxInlineSizeThreshold - Returns the maximum memset / memcpy size
   /// that still makes it profitable to inline the call.
@@ -317,7 +333,7 @@ public:
     return HasDataBarrier || (hasV6Ops() && !isThumb());
   }
 
-  bool useMulOps() const { return UseMulOps; }
+  bool useMulOps() const { return CLOpts.use_mulops; }
   bool useFPVMLx() const { return !SlowFPVMLx; }
   bool useFPVFMx() const {
     return !isTargetDarwin() && hasVFP4Base() && !SlowFPVFMx;
@@ -366,6 +382,18 @@ public:
   }
   /// @}
 
+  /// Returns the floating-point ABI in effect for this subtarget.
+  FloatABI::ABIType getFloatABI() const { return FloatABIType; }
+
+  /// Returns true if the subtarget uses the hard floating-point ABI.
+  bool isTargetHardFloat() const { return FloatABIType == FloatABI::Hard; }
+
+  bool isAPCS_ABI() const { return ABI == ARM::ARM_ABI_APCS; }
+  bool isAAPCS_ABI() const {
+    return ABI == ARM::ARM_ABI_AAPCS || ABI == ARM::ARM_ABI_AAPCS16;
+  }
+  bool isAAPCS16_ABI() const { return ABI == ARM::ARM_ABI_AAPCS16; }
+
   bool isReadTPSoft() const {
     return !(isReadTPTPIDRURW() || isReadTPTPIDRURO() || isReadTPTPIDRPRW());
   }
@@ -408,13 +436,11 @@ public:
 
   bool allowsUnalignedMem() const { return !StrictAlign; }
 
-  bool restrictIT() const { return RestrictIT; }
+  bool restrictIT() const { return CLOpts.restrict_it; }
 
   const std::string & getCPUString() const { return CPUString; }
 
   bool isLittle() const { return IsLittle; }
-
-  unsigned getMispredictionPenalty() const;
 
   /// Returns true if machine scheduler should be enabled.
   bool enableMachineScheduler() const override;
@@ -502,8 +528,8 @@ public:
     return MVEVectorCostFactor;
   }
 
-  bool ignoreCSRForAllocationOrder(const MachineFunction &MF,
-                                   MCRegister PhysReg) const override;
+  void getCSRAllocationOrderMask(const MachineFunction &MF,
+                                 BitVector &Mask) const override;
   unsigned getGPRAllocationOrder(const MachineFunction &MF) const;
 };
 

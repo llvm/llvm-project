@@ -394,6 +394,14 @@ public:
   LLVM_ABI static KnownBits usub_sat(const KnownBits &LHS,
                                      const KnownBits &RHS);
 
+  /// Compute knownbits resulting from llvm.sshl.sat(LHS, RHS)
+  LLVM_ABI static KnownBits sshl_sat(const KnownBits &LHS,
+                                     const KnownBits &RHS);
+
+  /// Compute knownbits resulting from llvm.ushl.sat(LHS, RHS)
+  LLVM_ABI static KnownBits ushl_sat(const KnownBits &LHS,
+                                     const KnownBits &RHS);
+
   /// Compute knownbits resulting from APIntOps::avgFloorS
   LLVM_ABI static KnownBits avgFloorS(const KnownBits &LHS,
                                       const KnownBits &RHS);
@@ -479,6 +487,12 @@ public:
   /// Compute known bits for clmul(LHS, RHS).
   LLVM_ABI static KnownBits clmul(const KnownBits &LHS, const KnownBits &RHS);
 
+  /// Compute known bits for pext(Val, Mask).
+  LLVM_ABI static KnownBits pext(const KnownBits &Val, const KnownBits &Mask);
+
+  /// Compute known bits for pdep(Val, Mask).
+  LLVM_ABI static KnownBits pdep(const KnownBits &Val, const KnownBits &Mask);
+
   /// Determine if these known bits always give the same ICMP_EQ result.
   LLVM_ABI static std::optional<bool> eq(const KnownBits &LHS,
                                          const KnownBits &RHS);
@@ -545,6 +559,9 @@ public:
   /// Compute known bits for the absolute value.
   LLVM_ABI KnownBits abs(bool IntMinIsPoison = false) const;
 
+  /// Compute known bits for the count of leading zeros.
+  LLVM_ABI KnownBits ctlz(bool ZeroIsPoison = false) const;
+
   /// Compute known bits for horizontal add for a vector with NumElts
   /// elements, where each element has the known bits represented by this
   /// object.
@@ -583,6 +600,14 @@ private:
   // operation with the low-bits set.
   static KnownBits remGetLowBits(const KnownBits &LHS, const KnownBits &RHS);
 };
+
+namespace SignBitsOps {
+
+/// Compute the number of sign bits after rotating a value.
+LLVM_ABI unsigned rot(unsigned SrcSignBits, unsigned BitWidth,
+                      std::optional<APInt> RotAmt, bool IsRotateRight);
+
+} // end namespace SignBitsOps
 
 inline KnownBits operator&(KnownBits LHS, const KnownBits &RHS) {
   LHS &= RHS;

@@ -9,10 +9,11 @@
 #ifndef LLVM_LIB_TARGET_AMDGPU_SIWHOLEQUADMODE_H
 #define LLVM_LIB_TARGET_AMDGPU_SIWHOLEQUADMODE_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
-class SIWholeQuadModePass : public OptionalPassInfoMixin<SIWholeQuadModePass> {
+class SIWholeQuadModePass : public RequiredPassInfoMixin<SIWholeQuadModePass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);

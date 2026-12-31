@@ -12,7 +12,13 @@
 
 #include "clang/Basic/LangOptions.h"
 #include "clang/Basic/LangStandard.h"
+#include "clang/Config/config.h"
+#include "llvm/ADT/APFloat.h"
+#include "llvm/ADT/SmallString.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/raw_ostream.h"
+#include <algorithm>
+#include <cmath>
 
 using namespace clang;
 
@@ -123,6 +129,7 @@ void LangOptions::setLangDefaults(LangOptions &Opts, Language Lang,
   Opts.CPlusPlus20 = Std.isCPlusPlus20();
   Opts.CPlusPlus23 = Std.isCPlusPlus23();
   Opts.CPlusPlus26 = Std.isCPlusPlus26();
+  Opts.CPlusPlus29 = Std.isCPlusPlus29();
   Opts.GNUMode = Std.isGNUMode();
   Opts.GNUCVersion = 0;
   Opts.HexFloats = Std.hasHexFloats();
@@ -130,46 +137,67 @@ void LangOptions::setLangDefaults(LangOptions &Opts, Language Lang,
   Opts.Digraphs = Std.hasDigraphs();
   Opts.RawStringLiterals = Std.hasRawStringLiterals();
   Opts.AllowLiteralDigitSeparator = Std.allowLiteralDigitSeparator();
-  Opts.NamedLoops = Std.isC2y();
-
   Opts.HLSL = Lang == Language::HLSL;
   if (Opts.HLSL) {
     if (Opts.IncludeDefaultHeader)
       Includes.push_back("hlsl.h");
     // Set maximum matrix dimension to 4 for HLSL
     Opts.MaxMatrixDimension = 4;
+    // Set default fp contract mode to fast
+    Opts.setDefaultFPContractMode(LangOptions::FPM_Fast);
   }
 
   // Set OpenCL Version.
   Opts.OpenCL = Std.isOpenCL();
-  if (LangStd == LangStandard::lang_opencl10)
+  switch (LangStd) {
+  case LangStandard::lang_opencl10:
     Opts.OpenCLVersion = 100;
-  else if (LangStd == LangStandard::lang_opencl11)
+    break;
+  case LangStandard::lang_opencl11:
     Opts.OpenCLVersion = 110;
-  else if (LangStd == LangStandard::lang_opencl12)
+    break;
+  case LangStandard::lang_opencl12:
     Opts.OpenCLVersion = 120;
-  else if (LangStd == LangStandard::lang_opencl20)
+    break;
+  case LangStandard::lang_opencl20:
     Opts.OpenCLVersion = 200;
-  else if (LangStd == LangStandard::lang_opencl30)
+    break;
+  case LangStandard::lang_opencl30:
     Opts.OpenCLVersion = 300;
-  else if (LangStd == LangStandard::lang_openclcpp10)
+    break;
+  case LangStandard::lang_opencl31:
+    Opts.OpenCLVersion = 310;
+    break;
+  case LangStandard::lang_openclcpp10:
     Opts.OpenCLCPlusPlusVersion = 100;
-  else if (LangStd == LangStandard::lang_openclcpp2021)
+    break;
+  case LangStandard::lang_openclcpp2021:
     Opts.OpenCLCPlusPlusVersion = 202100;
-  else if (LangStd == LangStandard::lang_hlsl2015)
+    break;
+  case LangStandard::lang_hlsl2015:
     Opts.HLSLVersion = (unsigned)LangOptions::HLSL_2015;
-  else if (LangStd == LangStandard::lang_hlsl2016)
+    break;
+  case LangStandard::lang_hlsl2016:
     Opts.HLSLVersion = (unsigned)LangOptions::HLSL_2016;
-  else if (LangStd == LangStandard::lang_hlsl2017)
+    break;
+  case LangStandard::lang_hlsl2017:
     Opts.HLSLVersion = (unsigned)LangOptions::HLSL_2017;
-  else if (LangStd == LangStandard::lang_hlsl2018)
+    break;
+  case LangStandard::lang_hlsl2018:
     Opts.HLSLVersion = (unsigned)LangOptions::HLSL_2018;
-  else if (LangStd == LangStandard::lang_hlsl2021)
+    break;
+  case LangStandard::lang_hlsl2021:
     Opts.HLSLVersion = (unsigned)LangOptions::HLSL_2021;
-  else if (LangStd == LangStandard::lang_hlsl202x)
+    break;
+  case LangStandard::lang_hlsl202x:
     Opts.HLSLVersion = (unsigned)LangOptions::HLSL_202x;
-  else if (LangStd == LangStandard::lang_hlsl202y)
+    break;
+  case LangStandard::lang_hlsl202y:
     Opts.HLSLVersion = (unsigned)LangOptions::HLSL_202y;
+    break;
+  default:
+    break;
+  }
 
   // OpenCL has some additional defaults.
   if (Opts.OpenCL) {
@@ -194,14 +222,6 @@ void LangOptions::setLangDefaults(LangOptions &Opts, Language Lang,
   Opts.HIP = Lang == Language::HIP;
   Opts.CUDA = Lang == Language::CUDA || Opts.HIP;
   if (Opts.HIP) {
-    // HIP toolchain does not support 'Fast' FPOpFusion in backends since it
-    // fuses multiplication/addition instructions without contract flag from
-    // device library functions in LLVM bitcode, which causes accuracy loss in
-    // certain math functions, e.g. tan(-1e20) becomes -0.933 instead of 0.8446.
-    // For device library functions in bitcode to work, 'Strict' or 'Standard'
-    // FPOpFusion options in backends is needed. Therefore 'fast-honor-pragmas'
-    // FP contract option is used to allow fuse across statements in frontend
-    // whereas respecting contract flag in backend.
     Opts.setDefaultFPContractMode(LangOptions::FPM_FastHonorPragmas);
   } else if (Opts.CUDA) {
     if (T.isSPIRV()) {
@@ -221,6 +241,42 @@ void LangOptions::setLangDefaults(LangOptions &Opts, Language Lang,
   Opts.PreserveVec3Type = Opts.HLSL;
 }
 
+unsigned FPOptions::encodeFPAccuracy(float ULPs) {
+  assert(ULPs >= 0.0f && std::isfinite(ULPs) && "invalid accuracy");
+  if (ULPs < 0.5f)
+    return FPAccuracyZeroULP;
+
+  // With ULPs = F * 2^Exp and F in [0.5, 1), the significand 4 + (K & 3) is
+  // F * 8 rounded down, and the exponent K >> 2 is Exp.
+  int Exp;
+  float F = std::frexp(ULPs, &Exp);
+  unsigned Code = 2 + 4 * Exp + (static_cast<unsigned>(F * 8) - 4);
+  return std::min(Code, FPAccuracyMaxCode);
+}
+
+std::optional<float> FPOptions::decodeFPAccuracy(unsigned Code) {
+  assert(Code <= FPAccuracyMaxCode && "invalid accuracy code");
+  if (Code == FPAccuracyUnspecified)
+    return std::nullopt;
+  if (Code == FPAccuracyZeroULP)
+    return 0.0f;
+  unsigned K = Code - 2;
+  return std::ldexp(static_cast<float>(4 + (K & 3)),
+                    static_cast<int>(K >> 2) - 3);
+}
+
+void FPOptions::printFPAccuracy(raw_ostream &OS, unsigned Code) {
+  std::optional<float> ULPs = decodeFPAccuracy(Code);
+  if (!ULPs) {
+    OS << "default";
+    return;
+  }
+
+  SmallString<16> Str;
+  llvm::APFloat(*ULPs).toString(Str);
+  OS << Str;
+}
+
 FPOptions FPOptions::defaultWithoutTrailingStorage(const LangOptions &LO) {
   FPOptions result(LO);
   return result;
@@ -237,16 +293,25 @@ FPOptionsOverride FPOptions::getChangesSlow(const FPOptions &Base) const {
 
 LLVM_DUMP_METHOD void FPOptions::dump() {
 #define FP_OPTION(NAME, TYPE, WIDTH, PREVIOUS)                                 \
-  llvm::errs() << "\n " #NAME " " << get##NAME();
+  if (NAME##Mask != FPAccuracyMask)                                            \
+    llvm::errs() << "\n " #NAME " " << get##NAME();
 #include "clang/Basic/FPOptions.def"
+  llvm::errs() << "\n FPAccuracy ";
+  printFPAccuracy(llvm::errs(), getFPAccuracy());
   llvm::errs() << "\n";
 }
 
 LLVM_DUMP_METHOD void FPOptionsOverride::dump() {
 #define FP_OPTION(NAME, TYPE, WIDTH, PREVIOUS)                                 \
-  if (has##NAME##Override())                                                   \
+  if (has##NAME##Override() &&                                                 \
+      FPOptions::NAME##Mask != FPOptions::FPAccuracyMask)                      \
     llvm::errs() << "\n " #NAME " Override is " << get##NAME##Override();
 #include "clang/Basic/FPOptions.def"
+  if (hasFPAccuracyOverride()) {
+    llvm::errs() << "\n FPAccuracy Override is ";
+    FPOptions::printFPAccuracy(llvm::errs(), getFPAccuracyOverride());
+  }
+
   llvm::errs() << "\n";
 }
 
@@ -255,7 +320,9 @@ std::optional<uint32_t> LangOptions::getCPlusPlusLangStd() const {
     return std::nullopt;
 
   LangStandard::Kind Std;
-  if (CPlusPlus26)
+  if (CPlusPlus29)
+    Std = LangStandard::lang_cxx29;
+  else if (CPlusPlus26)
     Std = LangStandard::lang_cxx26;
   else if (CPlusPlus23)
     Std = LangStandard::lang_cxx23;

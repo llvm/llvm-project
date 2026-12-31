@@ -55,8 +55,10 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/CodeGen/LiveRegUnits.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
+#include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/Support/Debug.h"
 
 using namespace llvm;
@@ -105,6 +107,11 @@ public:
   }
   StringRef getPassName() const override {
     return "AArch64 Redundant Copy Elimination";
+  }
+
+  void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
+    MachineFunctionPass::getAnalysisUsage(AU);
   }
 };
 char AArch64RedundantCopyEliminationLegacy::ID = 0;
@@ -509,6 +516,7 @@ bool AArch64RedundantCopyEliminationLegacy::runOnMachineFunction(
 PreservedAnalyses
 AArch64RedundantCopyEliminationPass::run(MachineFunction &MF,
                                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   const bool Changed = AArch64RedundantCopyEliminationImpl().run(MF);
   if (!Changed)
     return PreservedAnalyses::all();

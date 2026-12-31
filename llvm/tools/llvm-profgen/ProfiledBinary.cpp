@@ -8,7 +8,6 @@
 
 #include "ProfiledBinary.h"
 #include "ErrorHandling.h"
-#include "MissingFrameInferrer.h"
 #include "Options.h"
 #include "ProfileGenerator.h"
 #include "llvm/ADT/StringExtras.h"
@@ -16,16 +15,13 @@
 #include "llvm/DebugInfo/PDB/IPDBSession.h"
 #include "llvm/DebugInfo/PDB/PDB.h"
 #include "llvm/DebugInfo/PDB/PDBSymbolFunc.h"
-#include "llvm/DebugInfo/Symbolize/SymbolizableModule.h"
-#include "llvm/Demangle/Demangle.h"
-#include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Object/COFF.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/Format.h"
-#include "llvm/Support/TargetSelect.h"
 #include "llvm/TargetParser/Triple.h"
+#include <limits>
 #include <optional>
 
 #define DEBUG_TYPE "load-binary"
@@ -72,7 +68,7 @@ static cl::opt<std::string>
 
 static cl::list<std::string> DisassembleFunctions(
     "disassemble-functions", cl::CommaSeparated,
-    cl::desc("List of functions to print disassembly for. Accept demangled "
+    cl::desc("List of functions to print disassembly for. Accept mangled "
              "names only. Only work with show-disassembly-only"),
     cl::cat(ProfGenCategory));
 
@@ -81,7 +77,22 @@ static cl::opt<bool>
                  cl::desc("Generate the profile for Linux kernel binary."),
                  cl::cat(ProfGenCategory));
 
+static cl::opt<bool>
+    WarnNotSymbolized("warn-not-symbolized", cl::init(false),
+                      cl::desc("Generate warnings for unsymbolized addresses"),
+                      cl::cat(ProfGenCategory));
+
 namespace sampleprof {
+
+// Internal suffixes which are not reflected in the source code.
+static constexpr StringRef CanonicalSuffixes[] = {
+    // Internal suffixes from CoroSplit pass
+    ".cleanup", ".destroy", ".resume",
+    // Internal suffixes from Bolt
+    ".cold", ".warm",
+    // Compiler/LTO internal
+    ".llvm.", ".part.", ".isra.", ".constprop.", ".lto_priv."};
+static const StringRef CoroSuffixes[] = {".cleanup", ".destroy", ".resume"};
 
 static const Target *getTarget(const ObjectFile *Obj) {
   Triple TheTriple = Obj->makeTriple();
@@ -167,9 +178,8 @@ void BinarySizeContextTracker::trackInlineesOptimizedAway(
     for (auto &ProbeFrame : reverse(ProbeContext)) {
       StringRef CallerName = ProbeFrame.first;
       LineLocation CallsiteLoc(ProbeFrame.second, 0);
-      SizeContext =
-          SizeContext->getOrCreateChildContext(CallsiteLoc,
-                                               FunctionId(CallerName));
+      SizeContext = SizeContext->getOrCreateChildContext(
+          CallsiteLoc, FunctionId(CallerName));
     }
     // Add 0 size to make known.
     SizeContext->addFunctionSize(0);
@@ -185,16 +195,16 @@ void BinarySizeContextTracker::trackInlineesOptimizedAway(
   ProbeContext.pop_back();
 }
 
-ProfiledBinary::ProfiledBinary(const StringRef ExeBinPath,
+ProfiledBinary::ProfiledBinary(const cl::LibraryOptionsContext &LibraryOptions,
+                               const StringRef ExeBinPath,
                                const StringRef DebugBinPath)
-    : Path(ExeBinPath), DebugBinaryPath(DebugBinPath),
-      SymbolizerOpts(getSymbolizerOpts()), ProEpilogTracker(this),
+    : LibraryOptions(LibraryOptions), Path(ExeBinPath),
+      DebugBinaryPath(DebugBinPath), SymbolizerOpts(getSymbolizerOpts()),
+      ProEpilogTracker(this),
       Symbolizer(std::make_unique<symbolize::LLVMSymbolizer>(SymbolizerOpts)),
       TrackFuncContextSize(EnableCSPreInliner && UseContextCostForPreInliner) {
   // Point to executable binary if debug info binary is not specified.
   SymbolizerPath = DebugBinPath.empty() ? ExeBinPath : DebugBinPath;
-  if (InferMissingFrames)
-    MissingContextInferrer = std::make_unique<MissingFrameInferrer>(this);
 }
 
 ProfiledBinary::~ProfiledBinary() = default;
@@ -218,7 +228,7 @@ void ProfiledBinary::warnNoFuncEntry() {
       NoFuncEntryNum++;
       if (ShowDetailedWarning)
         WithColor::warning()
-            << "Failed to determine function entry for " << F.first
+            << "Failed to determine function entry for " << F.first()
             << " due to inconsistent name from symbol table and dwarf info.\n";
     }
   }
@@ -250,6 +260,10 @@ void ProfiledBinary::load(StringRef TripleStr) {
   // Find the preferred load address for text sections.
   setPreferredTextSegmentAddresses(Obj);
 
+  // Collect executable text section ranges so that function symbols and DWARF
+  // ranges can be validated against actual code sections.
+  collectTextSections(Obj);
+
   // For shared libraries, read build ID to filter perfscript addresses
   // in [buildid:]addr format. Main executables (including PIE) use empty
   // FilterBuildID since their addresses have no buildid prefix.
@@ -270,7 +284,9 @@ void ProfiledBinary::load(StringRef TripleStr) {
   ObjectFile *PseudoProbeObj = nullptr;
   if (!DebugBinaryPath.empty()) {
     DebugBinary = unwrapOrError(createBinary(DebugBinaryPath), DebugBinaryPath);
-    ObjectFile *DebugObj = cast<ObjectFile>(DebugBinary.getBinary());
+    auto *DebugObj = dyn_cast<ObjectFile>(DebugBinary.getBinary());
+    if (!DebugObj)
+      exitWithError("not a valid object file", DebugBinaryPath);
     loadSymbolsFromDWARF(*DebugObj);
     if (checkPseudoProbe(DebugObj, DebugBinaryPath))
       PseudoProbeObj = DebugObj;
@@ -288,7 +304,7 @@ void ProfiledBinary::load(StringRef TripleStr) {
     populateSymbolAddressList(Obj);
 
   if (ShowDisassemblyOnly && PseudoProbeObj)
-    decodePseudoProbe(PseudoProbeObj);
+    decodePseudoProbe(PseudoProbeObj, /*ProfileIsCS=*/false);
 
   if (LoadFunctionFromSymbol && usePseudoProbes())
     loadSymbolsFromSymtab(Obj);
@@ -307,15 +323,17 @@ void ProfiledBinary::load(StringRef TripleStr) {
 
 bool ProfiledBinary::inlineContextEqual(uint64_t Address1, uint64_t Address2) {
   const SampleContextFrameVector &Context1 =
-      getCachedFrameLocationStack(Address1);
+      getCachedFrameLocationStack(Address1).Frames;
   const SampleContextFrameVector &Context2 =
-      getCachedFrameLocationStack(Address2);
+      getCachedFrameLocationStack(Address2).Frames;
   if (Context1.size() != Context2.size())
     return false;
   if (Context1.empty())
     return false;
-  // The leaf frame contains location within the leaf, and it
-  // needs to be remove that as it's not part of the calling context
+  // Ignore the location within the leaf frame since it is not part of the
+  // calling context, but still require matching leaf function names.
+  if (Context1.back().Func != Context2.back().Func)
+    return false;
   return std::equal(Context1.begin(), Context1.begin() + Context1.size() - 1,
                     Context2.begin(), Context2.begin() + Context2.size() - 1);
 }
@@ -327,17 +345,22 @@ ProfiledBinary::getExpandedContext(const SmallVectorImpl<uint64_t> &Stack,
   if (Stack.empty())
     return ContextVec;
   // Process from frame root to leaf
-  for (auto Address : Stack) {
-    const SampleContextFrameVector &ExpandedContext =
-        getCachedFrameLocationStack(Address);
+  for (size_t I = 0, E = Stack.size(); I != E; ++I) {
+    const FrameLocationStack &ExpandedContext =
+        getCachedFrameLocationStack(Stack[I]);
     // An instruction without a valid debug line will be ignored by sample
     // processing
-    if (ExpandedContext.empty())
+    if (ExpandedContext.Frames.empty())
       return SampleContextFrameVector();
+    // Truncate the caller prefix at an invalid non-leaf callsite location.
+    if (I + 1 < E && !ExpandedContext.HasValidLeafLoc) {
+      ContextVec.clear();
+      continue;
+    }
     // Set WasLeafInlined to the size of inlined frame count for the last
     // address which is leaf
-    WasLeafInlined = (ExpandedContext.size() > 1);
-    ContextVec.append(ExpandedContext);
+    WasLeafInlined = (ExpandedContext.Frames.size() > 1);
+    ContextVec.append(ExpandedContext.Frames);
   }
 
   // Replace with decoded base discriminator
@@ -362,22 +385,20 @@ template <class ELFT>
 void ProfiledBinary::setPreferredTextSegmentAddresses(const ELFFile<ELFT> &Obj,
                                                       StringRef FileName) {
   const auto &PhdrRange = unwrapOrError(Obj.program_headers(), FileName);
-  // FIXME: This should be the page size of the system running profiling.
-  // However such info isn't available at post-processing time, assuming
-  // 4K page now. Note that we don't use EXEC_PAGESIZE from <linux/param.h>
-  // because we may build the tools on non-linux.
-  uint64_t PageSize = 0x1000;
+  bool SeenFirstLoadableSegment = false;
   for (const typename ELFT::Phdr &Phdr : PhdrRange) {
     if (Phdr.p_type == ELF::PT_INTERP)
       HasInterp = true;
     if (Phdr.p_type == ELF::PT_LOAD) {
-      if (!FirstLoadableAddress)
-        FirstLoadableAddress = Phdr.p_vaddr & ~(PageSize - 1U);
+      if (!SeenFirstLoadableSegment) {
+        // Derive the preferred address corresponding to file offset zero
+        // without assuming a page size.
+        FirstLoadableAddress = Phdr.p_vaddr - Phdr.p_offset;
+        SeenFirstLoadableSegment = true;
+      }
       if (Phdr.p_flags & ELF::PF_X) {
-        // Segments will always be loaded at a page boundary.
-        PreferredTextSegmentAddresses.push_back(Phdr.p_vaddr &
-                                                ~(PageSize - 1U));
-        TextSegmentOffsets.push_back(Phdr.p_offset & ~(PageSize - 1U));
+        PreferredTextSegmentAddresses.push_back(Phdr.p_vaddr);
+        TextSegmentOffsets.push_back(Phdr.p_offset);
       } else {
         PhdrInfo Info;
         Info.FileOffset = Phdr.p_offset;
@@ -453,6 +474,56 @@ void ProfiledBinary::setPreferredTextSegmentAddresses(const ObjectFile *Obj) {
     llvm_unreachable("invalid object format");
 }
 
+static bool isExecutableTextSection(const SectionRef &Section) {
+  if (!Section.isText())
+    return false;
+  // ELF SectionRef::isText() only checks SHF_EXECINSTR; require SHF_ALLOC as
+  // well so non-allocated sections are not treated as runtime code.
+  if (isa<ELFObjectFileBase>(Section.getObject()))
+    return ELFSectionRef(Section).getFlags() & ELF::SHF_ALLOC;
+  return true;
+}
+
+void ProfiledBinary::collectTextSections(const ObjectFile *Obj) {
+  for (const SectionRef &Section : Obj->sections()) {
+    if (!isExecutableTextSection(Section))
+      continue;
+    const uint64_t Size = Section.getSize();
+    if (Size == 0)
+      continue;
+    const uint64_t Start = Section.getAddress();
+    // Skip sections whose end address cannot be represented.
+    if (Start > std::numeric_limits<uint64_t>::max() - Size)
+      continue;
+    TextSections.emplace_back(Start, Start + Size);
+  }
+
+  llvm::sort(TextSections);
+  // Merge overlapping or adjacent intervals.
+  RangesTy Merged;
+  for (const auto &Range : TextSections) {
+    if (!Merged.empty() && Range.first <= Merged.back().second)
+      Merged.back().second = std::max(Merged.back().second, Range.second);
+    else
+      Merged.push_back(Range);
+  }
+  TextSections = std::move(Merged);
+}
+
+bool ProfiledBinary::isValidTextRange(uint64_t Start, uint64_t End) const {
+  if (Start >= End)
+    return false;
+  auto It =
+      llvm::upper_bound(TextSections, Start,
+                        [](uint64_t Addr, const RangesTy::value_type &Range) {
+                          return Addr < Range.first;
+                        });
+  if (It == TextSections.begin())
+    return false;
+  --It;
+  return End <= It->second;
+}
+
 bool ProfiledBinary::checkPseudoProbe(const ObjectFile *Obj,
                                       StringRef ObjPath) {
   if (UseDwarfCorrelation)
@@ -481,7 +552,8 @@ bool ProfiledBinary::checkPseudoProbe(const ObjectFile *Obj,
   return false;
 }
 
-void ProfiledBinary::decodePseudoProbe(const ObjectFile *Obj) {
+void ProfiledBinary::decodePseudoProbe(const ObjectFile *Obj,
+                                       bool ProfileIsCS) {
   if (!usePseudoProbes())
     return;
 
@@ -498,9 +570,11 @@ void ProfiledBinary::decodePseudoProbe(const ObjectFile *Obj) {
         auto GUID = Function::getGUIDAssumingExternalLinkage(F.first());
         if (auto StartAddr = SymbolStartAddrs.lookup(GUID)) {
           FuncStartAddresses[GUID] = StartAddr;
-          FuncRange &Range = StartAddrToFuncRangeMap[StartAddr];
-          GuidFilter.insert(
-              Function::getGUIDAssumingExternalLinkage(Range.getFuncName()));
+          if (FuncRange *Range = findFuncRangeForStartAddr(StartAddr))
+            GuidFilter.insert(
+                Function::getGUIDAssumingExternalLinkage(Range->getFuncName()));
+          else
+            GuidFilter.insert(GUID);
         }
       }
     }
@@ -544,14 +618,25 @@ void ProfiledBinary::decodePseudoProbe(const ObjectFile *Obj) {
     }
   }
 
-  // Build TopLevelProbeFrameMap to track size for optimized inlinees when probe
-  // is available
-  if (TrackFuncContextSize) {
-    for (auto &Child : ProbeDecoder.getDummyInlineRoot().getChildren()) {
-      auto *Frame = &Child;
-      StringRef FuncName =
-          ProbeDecoder.getFuncDescForGUID(Frame->Guid)->FuncName;
-      TopLevelProbeFrameMap[FuncName] = Frame;
+  // The maps below are only consumed by CS profile generation.
+  if (ProfileIsCS) {
+    // Selected functions have all their probes decoded, including call probes
+    // with no samples. Limit ICP classification to this existing decoded data.
+    if (EnableCSPreInliner && CSPreinlHonorICPLimits)
+      for (const MCDecodedPseudoProbe &Probe :
+           ProbeDecoder.getAddress2ProbesMap())
+        if (Probe.isIndirectCall())
+          IndirectCallProbes.insert({Probe.getGuid(), Probe.getIndex()});
+
+    // Build TopLevelProbeFrameMap to track size for optimized inlinees when
+    // probe is available
+    if (TrackFuncContextSize) {
+      for (auto &Child : ProbeDecoder.getDummyInlineRoot().getChildren()) {
+        auto *Frame = &Child;
+        StringRef FuncName =
+            ProbeDecoder.getFuncDescForGUID(Frame->Guid)->FuncName;
+        TopLevelProbeFrameMap[FuncName] = Frame;
+      }
     }
   }
 
@@ -559,11 +644,11 @@ void ProfiledBinary::decodePseudoProbe(const ObjectFile *Obj) {
     ProbeDecoder.printGUID2FuncDescMap(outs());
 }
 
-void ProfiledBinary::decodePseudoProbe() {
+void ProfiledBinary::decodePseudoProbe(bool ProfileIsCS) {
   OwningBinary<Binary> OBinary =
       unwrapOrError(createBinary(PseudoProbeBinPath), PseudoProbeBinPath);
   auto *Obj = cast<ObjectFile>(OBinary.getBinary());
-  decodePseudoProbe(Obj);
+  decodePseudoProbe(Obj, ProfileIsCS);
 }
 
 void ProfiledBinary::setIsFuncEntry(FuncRange *FuncRange,
@@ -587,9 +672,17 @@ bool ProfiledBinary::dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
   std::size_t SE = Symbols.size();
   uint64_t SectionAddress = Section.getAddress();
   uint64_t SectSize = Section.getSize();
+  uint64_t SectionEnd =
+      SectionAddress + std::min<uint64_t>(SectSize, Bytes.size());
   uint64_t StartAddress = Symbols[SI].Addr;
+  // Linker-script symbols (e.g., _etext or page-dir markers in arm64 vmlinux)
+  // can be associated with a text section while having addresses outside its
+  // bounds. Skip out-of-bounds symbols and clamp the disassembly range to the
+  // section end.
+  if (StartAddress < SectionAddress || StartAddress >= SectionEnd)
+    return true;
   uint64_t NextStartAddress =
-      (SI + 1 < SE) ? Symbols[SI + 1].Addr : SectionAddress + SectSize;
+      (SI + 1 < SE) ? std::min(Symbols[SI + 1].Addr, SectionEnd) : SectionEnd;
   FuncRange *FRange = findFuncRange(StartAddress);
   setIsFuncEntry(FRange, FunctionSamples::getCanonicalFnName(Symbols[SI].Name));
   StringRef SymbolName =
@@ -630,8 +723,10 @@ bool ProfiledBinary::dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
         if (Cur < 40)
           outs().indent(40 - Cur);
         InstructionPointer IP(this, Address);
-        outs() << getReversedLocWithContext(
-            symbolize(IP, ShowCanonicalFnName, ShowPseudoProbe));
+        FrameLocationStack LocStack =
+            symbolize(IP, ShowCanonicalFnName, ShowPseudoProbe);
+        outs() << getReversedLocWithContext(LocStack.Frames,
+                                            LocStack.HasValidLeafLoc);
       }
       outs() << "\n";
     }
@@ -663,30 +758,27 @@ bool ProfiledBinary::dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
       }
 
       // Record branch target addresses for branches and calls.
-      if (MCDesc.isCall() || MCDesc.isBranch()) {
-        uint64_t Target = 0;
-        if (MIA->evaluateBranch(Inst, Address, Size, Target))
-          BranchTargetAddressSet.insert(Target);
-      }
+      uint64_t Target = 0;
+      bool EvaluateSuccess =
+          (MCDesc.isCall() ||
+           (MCDesc.isBranch() && !MCDesc.isIndirectBranch())) &&
+          MIA->evaluateBranch(Inst, Address, Size, Target);
+      if (EvaluateSuccess)
+        BranchTargetAddressSet.insert(Target);
 
-      // Record potential call targets for tail frame inference later-on.
-      if (InferMissingFrames && FRange) {
-        uint64_t Target = 0;
-        [[maybe_unused]] bool Err =
-            MIA->evaluateBranch(Inst, Address, Size, Target);
-        if (MCDesc.isCall()) {
-          // Indirect call targets are unknown at this point. Recording the
-          // unknown target (zero) for further LBR-based refinement.
-          MissingContextInferrer->CallEdges[Address].insert(Target);
-        } else if (MCDesc.isUnconditionalBranch()) {
-          assert(Err &&
+      // Record potential tail call sites for missing frame inference later on.
+      // Call sites are already tracked in CallAddressSet.
+      if (InferMissingFrames && usePseudoProbes() && FRange &&
+          !MCDesc.isCall()) {
+        if (MCDesc.isUnconditionalBranch()) {
+          assert(EvaluateSuccess &&
                  "target should be known for unconditional direct branch");
           // Any inter-function unconditional jump is considered tail call at
           // this point. This is not 100% accurate and could further be
           // optimized based on some source annotation.
           FuncRange *ToFRange = findFuncRange(Target);
           if (ToFRange && ToFRange->Func != FRange->Func)
-            MissingContextInferrer->TailCallEdges[Address].insert(Target);
+            TailCallAddressSet.insert(Address);
           LLVM_DEBUG({
             dbgs() << "Direct Tail call: " << format("%8" PRIx64 ":", Address);
             IPrinter->printInst(&Inst, Address + Size, "", *STI.get(), dbgs());
@@ -695,9 +787,7 @@ bool ProfiledBinary::dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
         } else if (MCDesc.isIndirectBranch() && MCDesc.isBarrier()) {
           // This is an indirect branch but not necessarily an indirect tail
           // call. The isBarrier check is to filter out conditional branch.
-          // Similar with indirect call targets, recording the unknown target
-          // (zero) for further LBR-based refinement.
-          MissingContextInferrer->TailCallEdges[Address].insert(Target);
+          TailCallAddressSet.insert(Address);
           LLVM_DEBUG({
             dbgs() << "Indirect Tail call: "
                    << format("%8" PRIx64 ":", Address);
@@ -737,7 +827,7 @@ void ProfiledBinary::setUpDisassembler(const ObjectFile *Obj) {
   if (!MRI)
     exitWithError("no register info for target " + TheTriple.str(), FileName);
 
-  MCTargetOptions MCOptions;
+  MCOptions.LibraryOptions = &LibraryOptions;
   AsmInfo.reset(TheTarget->createMCAsmInfo(*MRI, TheTriple, MCOptions));
   if (!AsmInfo)
     exitWithError("no assembly info for target " + TheTriple.str(), FileName);
@@ -745,6 +835,16 @@ void ProfiledBinary::setUpDisassembler(const ObjectFile *Obj) {
   Expected<SubtargetFeatures> Features = Obj->getFeatures();
   if (!Features)
     exitWithError(Features.takeError(), FileName);
+  // AArch64 object files do not generally carry complete ISA feature metadata,
+  // so the subtarget would default to the baseline (Armv8.0-A) feature set.
+  // That disassembler cannot decode feature-gated instructions (LSE atomics,
+  // RCPC loads, SVE, ...) that are pervasive in modern AArch64 binaries; they
+  // would be miscounted as "invalid instructions" and, worse, their addresses
+  // would be absent from the code/branch maps used for sample attribution.
+  // Enable all instructions so the disassembler recognizes whatever the
+  // compiler emitted, matching llvm-objdump's default for AArch64.
+  if (TheTriple.isAArch64())
+    Features->AddFeature("+all");
   STI.reset(
       TheTarget->createMCSubtargetInfo(TheTriple, "", Features->getString()));
   if (!STI)
@@ -755,11 +855,10 @@ void ProfiledBinary::setUpDisassembler(const ObjectFile *Obj) {
     exitWithError("no instruction info for target " + TheTriple.str(),
                   FileName);
 
-  MCContext Ctx(TheTriple, *AsmInfo, *MRI, *STI);
-  std::unique_ptr<MCObjectFileInfo> MOFI(
-      TheTarget->createMCObjectFileInfo(Ctx, /*PIC=*/false));
-  Ctx.setObjectFileInfo(MOFI.get());
-  DisAsm.reset(TheTarget->createMCDisassembler(*STI, Ctx));
+  Ctx = std::make_unique<MCContext>(TheTriple, *AsmInfo, *MRI, *STI);
+  MOFI.reset(TheTarget->createMCObjectFileInfo(*Ctx, /*PIC=*/false));
+  Ctx->setObjectFileInfo(MOFI.get());
+  DisAsm.reset(TheTarget->createMCDisassembler(*STI, *Ctx));
   if (!DisAsm)
     exitWithError("no disassembler for target " + TheTriple.str(), FileName);
 
@@ -802,17 +901,12 @@ void ProfiledBinary::disassemble(const ObjectFile *Obj) {
   for (section_iterator SI = Obj->section_begin(), SE = Obj->section_end();
        SI != SE; ++SI) {
     const SectionRef &Section = *SI;
-    if (!Section.isText())
+    if (!isExecutableTextSection(Section))
       continue;
 
-    uint64_t ImageLoadAddr = getPreferredBaseAddress();
-    uint64_t SectionAddress = Section.getAddress() - ImageLoadAddr;
     uint64_t SectSize = Section.getSize();
     if (!SectSize)
       continue;
-
-    // Register the text section.
-    TextSections.insert({SectionAddress, SectSize});
 
     StringRef SectionName = unwrapOrError(Section.getName(), FileName);
 
@@ -823,8 +917,10 @@ void ProfiledBinary::disassemble(const ObjectFile *Obj) {
              << "]:\n\n";
     }
 
-    if (isa<ELFObjectFileBase>(Obj) && SectionName == ".plt")
+    if (isa<ELFObjectFileBase>(Obj) && SectionName == ".plt") {
+      PLTRange = {Section.getAddress(), Section.getAddress() + SectSize};
       continue;
+    }
 
     // Get the section data.
     ArrayRef<uint8_t> Bytes =
@@ -891,14 +987,6 @@ void ProfiledBinary::populateSymbolAddressList(const ObjectFile *Obj) {
 
 void ProfiledBinary::loadSymbolsFromSymtab(const ObjectFile *Obj) {
   // Load binary functions from symbol table when Debug info is incomplete.
-  // Strip the internal suffixes which are not reflected in the DWARF info.
-  const SmallVector<StringRef, 10> Suffixes(
-      {// Internal suffixes from CoroSplit pass
-       ".cleanup", ".destroy", ".resume",
-       // Internal suffixes from Bolt
-       ".cold", ".warm",
-       // Compiler/LTO internal
-       ".llvm.", ".part.", ".isra.", ".constprop.", ".lto_priv."});
   StringRef FileName = Obj->getFileName();
 
   // COFF symtab does not have size field. Try to load size from PDB instead.
@@ -924,6 +1012,12 @@ void ProfiledBinary::loadSymbolsFromSymtab(const ObjectFile *Obj) {
 
   for (const SymbolRef &Symbol : Obj->symbols()) {
     const SymbolRef::Type Type = unwrapOrError(Symbol.getType(), FileName);
+    if (Type != SymbolRef::ST_Function)
+      continue;
+    section_iterator SecI = unwrapOrError(Symbol.getSection(), FileName);
+    if (SecI == Obj->section_end() || !isExecutableTextSection(*SecI))
+      continue;
+
     const uint64_t StartAddr = unwrapOrError(Symbol.getAddress(), FileName);
     const StringRef Name = unwrapOrError(Symbol.getName(), FileName);
     uint64_t Size = 0;
@@ -939,24 +1033,24 @@ void ProfiledBinary::loadSymbolsFromSymtab(const ObjectFile *Obj) {
       }
     }
 
-    if (Size == 0 || Type != SymbolRef::ST_Function)
+    if (Size == 0)
       continue;
 
     const uint64_t EndAddr = StartAddr + Size;
+    if (!isValidTextRange(StartAddr, EndAddr))
+      continue;
     const StringRef SymName =
-        FunctionSamples::getCanonicalFnName(Name, Suffixes);
-    assert(StartAddr < EndAddr && StartAddr >= getPreferredBaseAddress() &&
-           "Function range is invalid.");
+        FunctionSamples::getCanonicalFnName(Name, CanonicalSuffixes);
 
     auto Range = findFuncRange(StartAddr);
     if (!Range) {
       assert(findFuncRange(EndAddr - 1) == nullptr &&
              "Function range overlaps with existing functions.");
       // Function from symbol table not found previously in DWARF, store ranges.
-      auto Ret = BinaryFunctions.emplace(SymName, BinaryFunction());
+      auto Ret = BinaryFunctions.try_emplace(SymName);
       auto &Func = Ret.first->second;
       if (Ret.second) {
-        Func.FuncName = Ret.first->first;
+        Func.FuncName = Ret.first->first();
         HashBinaryFunctions[Function::getGUIDAssumingExternalLinkage(SymName)] =
             &Func;
       }
@@ -1020,37 +1114,42 @@ void ProfiledBinary::loadSymbolsFromDWARFUnit(DWARFUnit &CompilationUnit) {
     if (!Name)
       continue;
 
+    auto CanonName = FunctionSamples::getCanonicalCoroFnName(Name);
     auto RangesOrError = Die.getAddressRanges();
     if (!RangesOrError)
-      continue;
+      exitWithError(RangesOrError.takeError(),
+                    CompilationUnit.getContext().getDWARFObj().getFileName());
     const DWARFAddressRangesVector &Ranges = RangesOrError.get();
 
     if (Ranges.empty())
       continue;
 
     // Different DWARF symbols can have same function name, search or create
-    // BinaryFunction indexed by the name.
-    auto Ret = BinaryFunctions.emplace(Name, BinaryFunction());
-    auto &Func = Ret.first->second;
-    if (Ret.second)
-      Func.FuncName = Ret.first->first;
-
+    // BinaryFunction indexed by the name after at least one valid range is
+    // found.
+    BinaryFunction *Func = nullptr;
     for (const auto &Range : Ranges) {
       uint64_t StartAddress = Range.LowPC;
       uint64_t EndAddress = Range.HighPC;
 
-      if (EndAddress <= StartAddress ||
-          StartAddress < getPreferredBaseAddress())
+      if (!isValidTextRange(StartAddress, EndAddress))
         continue;
+
+      if (!Func) {
+        auto Ret = BinaryFunctions.try_emplace(CanonName);
+        Func = &Ret.first->second;
+        if (Ret.second)
+          Func->FuncName = Ret.first->first();
+      }
 
       // We may want to know all ranges for one function. Here group the
       // ranges and store them into BinaryFunction.
-      Func.Ranges.emplace_back(StartAddress, EndAddress);
+      Func->Ranges.emplace_back(StartAddress, EndAddress);
 
       auto R = StartAddrToFuncRangeMap.emplace(StartAddress, FuncRange());
       if (R.second) {
         FuncRange &FRange = R.first->second;
-        FRange.Func = &Func;
+        FRange.Func = Func;
         FRange.StartAddress = StartAddress;
         FRange.EndAddress = EndAddress;
       } else {
@@ -1066,10 +1165,12 @@ void ProfiledBinary::loadSymbolsFromDWARFUnit(DWARFUnit &CompilationUnit) {
 }
 
 void ProfiledBinary::loadSymbolsFromDWARF(ObjectFile &Obj) {
+  auto ErrorHandler = [&](Error Err) {
+    exitWithError(std::move(Err), Obj.getFileName());
+  };
   auto DebugContext = llvm::DWARFContext::create(
-      Obj, DWARFContext::ProcessDebugRelocations::Process, nullptr, DWPPath);
-  if (!DebugContext)
-    exitWithError("Error creating the debug info context", Path);
+      Obj, DWARFContext::ProcessDebugRelocations::Process, nullptr, DWPPath,
+      ErrorHandler);
 
   for (const auto &CompilationUnit : DebugContext->compile_units())
     loadSymbolsFromDWARFUnit(*CompilationUnit);
@@ -1080,7 +1181,7 @@ void ProfiledBinary::loadSymbolsFromDWARF(ObjectFile &Obj) {
     DWARFUnit *const DwarfUnit = CompilationUnit.get();
     if (DwarfUnit->getDWOId()) {
       DWARFUnit *DWOCU = DwarfUnit->getNonSkeletonUnitDIE(false).getDwarfUnit();
-      if (!DWOCU->isDWOUnit()) {
+      if (!DWOCU || !DWOCU->isDWOUnit()) {
         NumOfDWOMissing++;
         if (ShowDetailedWarning) {
           std::string DWOName = dwarf::toString(
@@ -1106,7 +1207,7 @@ void ProfiledBinary::loadSymbolsFromDWARF(ObjectFile &Obj) {
   // Populate the hash binary function map for MD5 function name lookup. This
   // is done after BinaryFunctions are finalized.
   for (auto &BinaryFunction : BinaryFunctions) {
-    HashBinaryFunctions[MD5Hash(StringRef(BinaryFunction.first))] =
+    HashBinaryFunctions[MD5Hash(BinaryFunction.first())] =
         &BinaryFunction.second;
   }
 
@@ -1135,9 +1236,9 @@ symbolize::LLVMSymbolizer::Options ProfiledBinary::getSymbolizerOpts() const {
   return SymbolizerOpts;
 }
 
-SampleContextFrameVector ProfiledBinary::symbolize(const InstructionPointer &IP,
-                                                   bool UseCanonicalFnName,
-                                                   bool UseProbeDiscriminator) {
+FrameLocationStack ProfiledBinary::symbolize(const InstructionPointer &IP,
+                                             bool UseCanonicalFnName,
+                                             bool UseProbeDiscriminator) {
   assert(this == IP.Binary &&
          "Binary should only symbolize its own instruction");
   DIInliningInfo InlineStack =
@@ -1145,7 +1246,7 @@ SampleContextFrameVector ProfiledBinary::symbolize(const InstructionPointer &IP,
                         SymbolizerPath.str(), getSectionedAddress(IP.Address)),
                     SymbolizerPath);
 
-  SampleContextFrameVector CallStack;
+  FrameLocationStack CallStack;
   for (int32_t I = InlineStack.getNumberOfFrames() - 1; I >= 0; I--) {
     const auto &CallerFrame = InlineStack.getFrame(I);
     if (CallerFrame.FunctionName.empty() ||
@@ -1154,32 +1255,58 @@ SampleContextFrameVector ProfiledBinary::symbolize(const InstructionPointer &IP,
 
     StringRef FunctionName(CallerFrame.FunctionName);
     if (UseCanonicalFnName)
-      FunctionName = FunctionSamples::getCanonicalFnName(FunctionName);
+      FunctionName =
+          FunctionSamples::getCanonicalFnName(FunctionName, CanonicalSuffixes);
+    else
+      FunctionName =
+          FunctionSamples::getCanonicalFnName(FunctionName, CoroSuffixes);
 
-    uint32_t Discriminator = CallerFrame.Discriminator;
-    uint32_t LineOffset = (CallerFrame.Line - CallerFrame.StartLine) & 0xffff;
+    auto It = NameStrings.insert(FunctionName);
+    FunctionId FuncId(It.first->getKey());
+
     if (UseProbeDiscriminator) {
-      LineOffset =
-          PseudoProbeDwarfDiscriminator::extractProbeIndex(Discriminator);
-      Discriminator = 0;
+      uint32_t LineOffset = PseudoProbeDwarfDiscriminator::extractProbeIndex(
+          CallerFrame.Discriminator);
+      CallStack.Frames.emplace_back(FuncId, LineLocation(LineOffset, 0));
+      CallStack.HasValidLeafLoc = true;
+      continue;
     }
 
-    LineLocation Line(LineOffset, Discriminator);
-    auto It = NameStrings.insert(FunctionName.str());
-    CallStack.emplace_back(FunctionId(StringRef(*It.first)), Line);
+    // Line == 0 or StartLine == 0 has no valid relative line offset. Keep the
+    // frame so enclosing functions still account for total samples and byte
+    // sizes, and stop descending into inlined callees.
+    if (CallerFrame.Line == 0 || CallerFrame.StartLine == 0) {
+      CallStack.Frames.emplace_back(FuncId, LineLocation(0, 0));
+      CallStack.HasValidLeafLoc = false;
+      break;
+    }
+
+    uint32_t LineOffset = (CallerFrame.Line - CallerFrame.StartLine) & 0xffff;
+    CallStack.Frames.emplace_back(
+        FuncId, LineLocation(LineOffset, CallerFrame.Discriminator));
+    CallStack.HasValidLeafLoc = true;
+  }
+
+  if (WarnNotSymbolized && CallStack.Frames.empty()) {
+    uint64_t VAddr = IP.Address + BaseAddress - getPreferredBaseAddress();
+    if (isVaddrMMapped(VAddr))
+      WithColor::warning() << "Failed to symbolize address "
+                           << format("%8" PRIx64, IP.Address)
+                           << " (vaddr=" << format("%8" PRIx64, VAddr) << ")\n";
   }
 
   return CallStack;
 }
 
+DIGlobal ProfiledBinary::symbolizeData(uint64_t Address) {
+  return unwrapOrError(Symbolizer->symbolizeData(SymbolizerPath.str(),
+                                                 getSectionedAddress(Address)),
+                       SymbolizerPath);
+}
+
 StringRef ProfiledBinary::symbolizeDataAddress(uint64_t Address) {
-  DIGlobal DataDIGlobal =
-      unwrapOrError(Symbolizer->symbolizeData(SymbolizerPath.str(),
-                                              getSectionedAddress(Address)),
-                    SymbolizerPath);
-  decltype(NameStrings)::iterator Iter;
-  std::tie(Iter, std::ignore) = NameStrings.insert(DataDIGlobal.Name);
-  return StringRef(*Iter);
+  DIGlobal DataDIGlobal = symbolizeData(Address);
+  return NameStrings.insert(DataDIGlobal.Name).first->getKey();
 }
 
 void ProfiledBinary::computeInlinedContextSizeForRange(uint64_t RangeBegin,
@@ -1194,11 +1321,11 @@ void ProfiledBinary::computeInlinedContextSizeForRange(uint64_t RangeBegin,
     return;
 
   do {
-    const SampleContextFrameVector SymbolizedCallStack =
+    const FrameLocationStack SymbolizedCallStack =
         getFrameLocationStack(IP.Address, usePseudoProbes());
     uint64_t Size = AddressToInstSizeMap[IP.Address];
     // Record instruction size for the corresponding context
-    FuncSizeTracker.addInstructionForContext(SymbolizedCallStack, Size);
+    FuncSizeTracker.addInstructionForContext(SymbolizedCallStack.Frames, Size);
 
   } while (IP.advance() && IP.Address < RangeEnd);
 }
@@ -1242,15 +1369,15 @@ void ProfiledBinary::loadSymbolsFromPseudoProbe() {
           InlineTreeNode = static_cast<MCDecodedPseudoProbeInlineTree *>(
               InlineTreeNode->Parent);
 
-        auto TopLevelProbes = InlineTreeNode->getProbes();
-        [[maybe_unused]] auto TopProbe = TopLevelProbes.begin();
-        assert(TopProbe != TopLevelProbes.end() &&
-               TopProbe->getAddress() >= StartAddr &&
-               TopProbe->getAddress() < EndAddr &&
+        assert(llvm::any_of(InlineTreeNode->getProbes(),
+                            [Start = StartAddr, End = EndAddr](const auto &P) {
+                              return P.getAddress() >= Start &&
+                                     P.getAddress() < End;
+                            }) &&
                "Top level pseudo probe does not match function range");
 
         const auto *ProbeDesc = getFuncDescForGUID(InlineTreeNode->Guid);
-        auto Ret = PseudoProbeNames.emplace(Func, ProbeDesc->FuncName);
+        auto Ret = PseudoProbeNames.try_emplace(Func, ProbeDesc->FuncName);
         if (!Ret.second && Ret.first->second != ProbeDesc->FuncName &&
             ShowDetailedWarning)
           WithColor::warning()
@@ -1272,12 +1399,6 @@ StringRef ProfiledBinary::findPseudoProbeName(const BinaryFunction *Func) {
   if (ProbeName == PseudoProbeNames.end())
     return StringRef();
   return ProbeName->second;
-}
-
-void ProfiledBinary::inferMissingFrames(
-    const SmallVectorImpl<uint64_t> &Context,
-    SmallVectorImpl<uint64_t> &NewContext) {
-  MissingContextInferrer->inferMissingFrames(Context, NewContext);
 }
 
 InstructionPointer::InstructionPointer(const ProfiledBinary *Binary,

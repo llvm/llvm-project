@@ -1,6 +1,7 @@
 """
 Test that argdumper is a viable launching strategy.
 """
+
 import os
 
 
@@ -10,6 +11,7 @@ from lldbsuite.test.lldbtest import *
 from lldbsuite.test import lldbutil
 
 
+@requireNotWasm("no host shell to expand arguments")
 class LaunchWithShellExpandTestCase(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
 

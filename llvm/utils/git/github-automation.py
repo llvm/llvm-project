@@ -73,6 +73,8 @@ def format_author(user) -> str:
 
 
 class IssueSubscriber:
+    COMMENT_TAG = "<!--LLVM MISSED-OPT INSTCOMBINE COMMENT-->"
+
     @property
     def team_name(self) -> str:
         return self._team_name
@@ -86,6 +88,34 @@ class IssueSubscriber:
         self._team_name = "issue-subscribers-{}".format(label_name).lower()
 
     def run(self) -> bool:
+        if self.team_name.endswith("miscompilation:undef"):
+            comment = textwrap.dedent("""
+                Undef values are deprecated. Unless this miscompilation is observable in real-world programs, we don't want to fix it.
+            """)
+            self.issue.create_comment(comment)
+            return True
+
+        if self.team_name.endswith("missed-optimization") or self.team_name.endswith(
+            "llvm:instcombine"
+        ):
+            labels = [x.name for x in self.issue.get_labels()]
+            if "missed-optimization" in labels and "llvm:instcombine" in labels:
+                for existing_comment in self.issue.get_comments():
+                    if self.COMMENT_TAG in existing_comment.body:
+                        return True
+                comment = textwrap.dedent(f"""
+                    {self.COMMENT_TAG}
+                    This issue has been tagged as a missed optimization in InstCombine.
+                    
+                    For the issue submitter: Please ensure that the issue explains in which real-world context the optimization is useful. Link to specific code if possible. If there is no real-world motivation, explain how you found this missed optimization (e.g. via fuzzing, looking at optimizations in other compilers, etc.) and why you think the optimization is worth implementing.
+                    
+                    For contributors:
+                    * Check that the issue has a real-world motivation. If it does *not* have one, do *not* create a PR without prior explicit approval from InstCombine maintainers.
+                    * Follow the [InstCombine contributor guide](https://llvm.org/docs/InstCombineContributorGuide.html).
+                """)
+                self.issue.create_comment(comment)
+                return True
+
         team = _get_current_team(self.team_name, self.org.get_teams())
         if not team:
             print(f"couldn't find team named {self.team_name}")
@@ -245,10 +275,41 @@ def get_user_values_str(values: list) -> str:
 class PRGreeter:
     COMMENT_TAG = "<!--LLVM NEW CONTRIBUTOR COMMENT-->\n"
 
+    # NOTE: Please keep this in sync with .github/new-prs-labeler.yml
+    SPECIFIC_CONTRIBUTOR_GUIDE_LIST = {
+        "The [InstCombine Contributor Guide](https://llvm.org/docs/InstCombineContributorGuide.html) lays out a series of rules that contributions to InstCombine (and other middle-end components) should follow.": [
+            # llvm:instcombine + llvm:vectorcombine + ValueTracking/ConstantFold code
+            "llvm/include/llvm/Analysis/ConstantFolding.h",
+            "llvm/include/llvm/Analysis/InstructionSimplify.h",
+            "llvm/include/llvm/IR/ConstantFold.h",
+            "llvm/include/llvm/IR/ConstantFolder.h",
+            "llvm/include/llvm/Transforms/InstCombine/",
+            "llvm/include/llvm/Transforms/Vectorize/VectorCombine.h",
+            "llvm/lib/Analysis/ConstantFolding.cpp",
+            "llvm/lib/Analysis/InstructionSimplify.cpp",
+            "llvm/lib/Analysis/ValueTracking.cpp",
+            "llvm/lib/IR/ConstantFold.cpp",
+            "llvm/lib/Transforms/InstCombine/",
+            "llvm/lib/Transforms/Vectorize/VectorCombine.cpp",
+            "llvm/test/Analysis/ValueTracking/",
+            "llvm/test/Transforms/InstCombine/",
+            "llvm/test/Transforms/InstSimplify/",
+            "llvm/test/Transforms/VectorCombine/",
+        ]
+    }
+
     def __init__(self, token: str, repo: str, pr_number: int, author: str):
         repo = github.Github(auth=github.Auth.Token(token)).get_repo(repo)
         self.pr = repo.get_issue(pr_number).as_pull_request()
         self.author = author
+        # Determine additional guidelines according to change set.
+        self.specific_contributor_guide = ""
+        filenames = [file.filename for file in self.pr.get_files()]
+        for desc, glob_list in PRGreeter.SPECIFIC_CONTRIBUTOR_GUIDE_LIST.items():
+            if any(
+                pattern in filename for pattern in glob_list for filename in filenames
+            ):
+                self.specific_contributor_guide += f"* {desc}\n"
 
     def run(self) -> bool:
         # We assume that this is only called for a PR that has just been opened
@@ -262,15 +323,17 @@ Hello @{self.author} :wave:
 
 Thank you for submitting a Pull Request (PR) to the LLVM Project. Since this is your first PR, here are a few useful links covering our main contribution policies and review practices.
 
-* All contributions to LLVM must follow our [LLVM AI Tool Use Policy](https://llvm.org/docs/AIToolPolicy.html). In particular, if you used AI while working on this PR, remember to add a note to the PR description.
+* All contributions to LLVM must follow our [LLVM AI Tool Use Policy](https://llvm.org/docs/AIToolPolicy.html). In particular, PR descriptions must not be AI generated, and any AI use must be disclosed in the PR description.
 * The [LLVM Code-Review Policy and Practices](https://llvm.org/docs/CodeReview.html) document contains practical information about the PR process, including how patches are reviewed and accepted, and who can review a PR.
 * Our [LLVM Developer Policy](https://llvm.org/docs/DeveloperPolicy.html) describes our expectations for code quality, commit summaries and contains notes on our CI system.
-
-Please reply to this message to confirm that you have read these policies, especially the LLVM AI Tool Use Policy, and that any AI tool usage has been noted in the PR description.
+{self.specific_contributor_guide}
+> [!IMPORTANT]
+> Please reply to this message to confirm that you have read these policies, especially the LLVM AI Tool Use Policy, and that any AI tool usage has been noted in the PR description.
 
 ---
 
-### Frequently asked questions
+<details>
+<summary>Frequently asked questions</summary>
 
 **How do I add reviewers?**
 
@@ -285,6 +348,8 @@ If you have not received any comments on your PR after a week, you can request a
 **Are any special GitHub settings required to contribute to LLVM?**
 
 We only require contributors to have a public email address associated with their GitHub commits, see this [section](https://llvm.org/docs/DeveloperPolicy.html#email-addresses) of LLVM Developer Policy for details.
+
+</details>
 
 ---
 
@@ -303,11 +368,9 @@ class CommitRequestGreeter:
 
     def run(self) -> bool:
         # Post greeter comment:
-        comment = textwrap.dedent(
-            f"""
+        comment = textwrap.dedent(f"""
             @{self.issue.user.login} thank you for applying for commit access.  Please  review the project's [code review policy](https://llvm.org/docs/CodeReview.html).
-        """
-        )
+        """)
         self.issue.create_comment(comment)
 
         # Post activity summary:
@@ -508,7 +571,7 @@ class ReleaseWorkflow:
 
     @property
     def push_url(self) -> str:
-        return "https://{}@github.com/{}".format(
+        return "https://x-access-token:{}@github.com/{}".format(
             self.branch_repo_token, self.branch_repo_name
         )
 
@@ -891,6 +954,7 @@ pr_subscriber_parser.add_argument("--issue-number", type=int, required=True)
 
 pr_greeter_parser = subparsers.add_parser("pr-greeter")
 pr_greeter_parser.add_argument("--issue-number", type=int, required=True)
+pr_greeter_parser.add_argument("--author", type=str, required=True)
 
 commit_request_greeter = subparsers.add_parser("commit-request-greeter")
 commit_request_greeter.add_argument("--issue-number", type=int, required=True)

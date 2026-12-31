@@ -11,6 +11,7 @@
 #include "lldb/Host/FileSystem.h"
 #include "lldb/Host/Host.h"
 #include "lldb/Host/ProcessLaunchInfo.h"
+#include "lldb/Host/common/TCPSocket.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
 #include "llvm/ADT/StringExtras.h"
@@ -73,12 +74,13 @@ llvm::Error PlatformWebInspectorWasm::LaunchPlatformServer() {
                                     kServerBinary);
 
   // Find two free TCP ports.
-  llvm::Expected<uint16_t> expected_platform_port = FindFreeTCPPort();
+  llvm::Expected<uint16_t> expected_platform_port = TCPSocket::FindFreePort();
   if (!expected_platform_port)
     return expected_platform_port.takeError();
   uint16_t platform_port = *expected_platform_port;
 
-  llvm::Expected<uint16_t> expected_debugserver_port = FindFreeTCPPort();
+  llvm::Expected<uint16_t> expected_debugserver_port =
+      TCPSocket::FindFreePort();
   if (!expected_debugserver_port)
     return expected_debugserver_port.takeError();
   uint16_t debugserver_port = *expected_debugserver_port;
@@ -171,7 +173,21 @@ bool PlatformWebInspectorWasm::GetProcessInfo(lldb::pid_t pid,
                    "EnsureConnected failed: {0}");
     return false;
   }
-  return PlatformWasm::GetProcessInfo(pid, proc_info);
+  if (PlatformWasm::GetProcessInfo(pid, proc_info))
+    return true;
+  // The webinspector-wasm gdb-server only implements bulk process
+  // enumeration, not per-pid lookup. Fall back to FindProcesses when the
+  // per-pid query returns nothing.
+  ProcessInstanceInfoMatch match;
+  ProcessInstanceInfoList all;
+  PlatformWasm::FindProcesses(match, all);
+  for (const ProcessInstanceInfo &info : all) {
+    if (info.GetProcessID() == pid) {
+      proc_info = info;
+      return true;
+    }
+  }
+  return false;
 }
 
 lldb::ProcessSP

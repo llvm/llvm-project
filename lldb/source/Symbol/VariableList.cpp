@@ -69,7 +69,7 @@ uint32_t VariableList::FindVariableIndex(const VariableSP &var_sp) {
   return UINT32_MAX;
 }
 
-VariableSP VariableList::FindVariable(ConstString name,
+VariableSP VariableList::FindVariable(llvm::StringRef name,
                                       bool include_static_members) const {
   for (const auto &var_sp : m_variables)
     if (var_sp->NameMatches(name))
@@ -78,7 +78,7 @@ VariableSP VariableList::FindVariable(ConstString name,
   return {};
 }
 
-VariableSP VariableList::FindVariable(ConstString name,
+VariableSP VariableList::FindVariable(llvm::StringRef name,
                                       lldb::ValueType value_type,
                                       bool include_static_members) const {
   for (const auto &var_sp : m_variables)
@@ -140,14 +140,6 @@ uint32_t VariableList::FindIndexForVariable(Variable *variable) {
       return std::distance(begin, pos);
   }
   return UINT32_MAX;
-}
-
-size_t VariableList::MemorySize() const {
-  size_t mem_size = sizeof(VariableList);
-  const_iterator pos, end = m_variables.end();
-  for (pos = m_variables.begin(); pos != end; ++pos)
-    mem_size += (*pos)->MemorySize();
-  return mem_size;
 }
 
 size_t VariableList::GetSize() const { return m_variables.size(); }

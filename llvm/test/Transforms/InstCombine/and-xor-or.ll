@@ -2602,6 +2602,46 @@ define i32 @and_not_or_or_not_or_xor_use6(i32 %a, i32 %b, i32 %c) {
   ret i32 %or3
 }
 
+; Test (~(A | B) & C) | ~(C | (A ^ B)) when the first not has -1 on the LHS
+; (learned via a loop PHI that simplifies to -1 mid-InstCombine).
+define i8 @and_not_or_or_not_or_xor_commuted_not(i8 %a, i8 %b, i8 %c, i8 %y, i1 %cond) {
+; CHECK-LABEL: define {{[^@]+}}@and_not_or_or_not_or_xor_commuted_not
+; CHECK-SAME: (i8 [[A:%.*]], i8 [[B:%.*]], i8 [[C:%.*]], i8 [[Y:%.*]], i1 [[COND:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    br i1 [[COND]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[AB:%.*]] = or i8 [[A]], [[B]]
+; CHECK-NEXT:    [[AXB:%.*]] = xor i8 [[A]], [[B]]
+; CHECK-NEXT:    [[CY:%.*]] = or i8 [[C]], [[AXB]]
+; CHECK-NEXT:    [[TMP0:%.*]] = and i8 [[AB]], [[CY]]
+; CHECK-NEXT:    [[R:%.*]] = xor i8 [[TMP0]], -1
+; CHECK-NEXT:    ret i8 [[R]]
+;
+entry:
+  br label %loop
+
+loop:
+  %p = phi i8 [ -1, %entry ], [ %pn, %loop ]
+  %ab = or i8 %a, %b
+  %axb = xor i8 %a, %b
+  %cy = or i8 %c, %axb
+  %noty = xor i8 %cy, -1
+  %q2 = and i8 %p, %noty
+  %x = xor i8 %p, %ab
+  %op0 = and i8 %x, %c
+  %r = or i8 %op0, %q2
+  %a1 = and i8 %p, %y
+  %ny = xor i8 %y, -1
+  %a2 = and i8 %p, %ny
+  %pn = or i8 %a1, %a2
+  br i1 %cond, label %loop, label %exit
+
+exit:
+  ret i8 %r
+}
+
 ; (a | ~(b & c)) & ~(a & (b ^ c)) --> ~(a | b) | (a ^ b ^ c)
 ; This pattern is not handled because the result is more undefined than a source.
 ; It is invalid as is, but feezing %a and %b will make it valid.
@@ -4245,6 +4285,201 @@ define i32 @trunc_trunc_xor_uses(i65 %x, i65 %y) {
   call void @use(i32 %sy)
   %r = xor i32 %sx, %sy
   ret i32 %r
+}
+
+define i8 @trunc_nuw_trunc_nuw_xor(i16 %x, i16 %y) {
+; CHECK-LABEL: define {{[^@]+}}@trunc_nuw_trunc_nuw_xor
+; CHECK-SAME: (i16 [[X:%.*]], i16 [[Y:%.*]]) {
+; CHECK-NEXT:    [[R1:%.*]] = xor i16 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = trunc nuw i16 [[R1]] to i8
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %sx = trunc nuw i16 %x to i8
+  %sy = trunc nuw i16 %y to i8
+  %r = xor i8 %sx, %sy
+  ret i8 %r
+}
+
+define i8 @trunc_nsw_trunc_nsw_xor(i16 %x, i16 %y) {
+; CHECK-LABEL: define {{[^@]+}}@trunc_nsw_trunc_nsw_xor
+; CHECK-SAME: (i16 [[X:%.*]], i16 [[Y:%.*]]) {
+; CHECK-NEXT:    [[R1:%.*]] = xor i16 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = trunc nsw i16 [[R1]] to i8
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %sx = trunc nsw i16 %x to i8
+  %sy = trunc nsw i16 %y to i8
+  %r = xor i8 %sx, %sy
+  ret i8 %r
+}
+
+define i8 @neg_trunc_nsw_trunc_nuw_xor(i16 %x, i16 %y) {
+; CHECK-LABEL: define {{[^@]+}}@neg_trunc_nsw_trunc_nuw_xor
+; CHECK-SAME: (i16 [[X:%.*]], i16 [[Y:%.*]]) {
+; CHECK-NEXT:    [[R1:%.*]] = xor i16 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = trunc i16 [[R1]] to i8
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %sx = trunc nsw i16 %x to i8
+  %sy = trunc nuw i16 %y to i8
+  %r = xor i8 %sx, %sy
+  ret i8 %r
+}
+
+define i8 @neg_trunc_nuw_trunc_xor(i16 %x, i16 %y) {
+; CHECK-LABEL: define {{[^@]+}}@neg_trunc_nuw_trunc_xor
+; CHECK-SAME: (i16 [[X:%.*]], i16 [[Y:%.*]]) {
+; CHECK-NEXT:    [[R1:%.*]] = xor i16 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = trunc i16 [[R1]] to i8
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %sx = trunc nuw i16 %x to i8
+  %sy = trunc i16 %y to i8
+  %r = xor i8 %sx, %sy
+  ret i8 %r
+}
+
+define i8 @neg_trunc_nsw_trunc_xor(i16 %x, i16 %y) {
+; CHECK-LABEL: define {{[^@]+}}@neg_trunc_nsw_trunc_xor
+; CHECK-SAME: (i16 [[X:%.*]], i16 [[Y:%.*]]) {
+; CHECK-NEXT:    [[R1:%.*]] = xor i16 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = trunc i16 [[R1]] to i8
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %sx = trunc nsw i16 %x to i8
+  %sy = trunc i16 %y to i8
+  %r = xor i8 %sx, %sy
+  ret i8 %r
+}
+
+define i8 @trunc_nuw_trunc_nuw_or(i16 %x, i16 %y) {
+; CHECK-LABEL: define {{[^@]+}}@trunc_nuw_trunc_nuw_or
+; CHECK-SAME: (i16 [[X:%.*]], i16 [[Y:%.*]]) {
+; CHECK-NEXT:    [[R1:%.*]] = or i16 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = trunc nuw i16 [[R1]] to i8
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %sx = trunc nuw i16 %x to i8
+  %sy = trunc nuw i16 %y to i8
+  %r = or i8 %sx, %sy
+  ret i8 %r
+}
+
+define i8 @trunc_nsw_trunc_nsw_or(i16 %x, i16 %y) {
+; CHECK-LABEL: define {{[^@]+}}@trunc_nsw_trunc_nsw_or
+; CHECK-SAME: (i16 [[X:%.*]], i16 [[Y:%.*]]) {
+; CHECK-NEXT:    [[R1:%.*]] = or i16 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = trunc nsw i16 [[R1]] to i8
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %sx = trunc nsw i16 %x to i8
+  %sy = trunc nsw i16 %y to i8
+  %r = or i8 %sx, %sy
+  ret i8 %r
+}
+
+define i8 @neg_trunc_nsw_trunc_nuw_or(i16 %x, i16 %y) {
+; CHECK-LABEL: define {{[^@]+}}@neg_trunc_nsw_trunc_nuw_or
+; CHECK-SAME: (i16 [[X:%.*]], i16 [[Y:%.*]]) {
+; CHECK-NEXT:    [[R1:%.*]] = or i16 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = trunc i16 [[R1]] to i8
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %sx = trunc nsw i16 %x to i8
+  %sy = trunc nuw i16 %y to i8
+  %r = or i8 %sx, %sy
+  ret i8 %r
+}
+
+define i8 @neg_trunc_nuw_trunc_or(i16 %x, i16 %y) {
+; CHECK-LABEL: define {{[^@]+}}@neg_trunc_nuw_trunc_or
+; CHECK-SAME: (i16 [[X:%.*]], i16 [[Y:%.*]]) {
+; CHECK-NEXT:    [[R1:%.*]] = or i16 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = trunc i16 [[R1]] to i8
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %sx = trunc nuw i16 %x to i8
+  %sy = trunc i16 %y to i8
+  %r = or i8 %sx, %sy
+  ret i8 %r
+}
+
+define i8 @neg_trunc_nsw_trunc_or(i16 %x, i16 %y) {
+; CHECK-LABEL: define {{[^@]+}}@neg_trunc_nsw_trunc_or
+; CHECK-SAME: (i16 [[X:%.*]], i16 [[Y:%.*]]) {
+; CHECK-NEXT:    [[R1:%.*]] = or i16 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = trunc i16 [[R1]] to i8
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %sx = trunc nsw i16 %x to i8
+  %sy = trunc i16 %y to i8
+  %r = or i8 %sx, %sy
+  ret i8 %r
+}
+
+define i8 @trunc_nuw_trunc_nuw_and(i16 %x, i16 %y) {
+; CHECK-LABEL: define {{[^@]+}}@trunc_nuw_trunc_nuw_and
+; CHECK-SAME: (i16 [[X:%.*]], i16 [[Y:%.*]]) {
+; CHECK-NEXT:    [[R1:%.*]] = and i16 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = trunc nuw i16 [[R1]] to i8
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %sx = trunc nuw i16 %x to i8
+  %sy = trunc nuw i16 %y to i8
+  %r = and i8 %sx, %sy
+  ret i8 %r
+}
+
+define i8 @trunc_nsw_trunc_nsw_and(i16 %x, i16 %y) {
+; CHECK-LABEL: define {{[^@]+}}@trunc_nsw_trunc_nsw_and
+; CHECK-SAME: (i16 [[X:%.*]], i16 [[Y:%.*]]) {
+; CHECK-NEXT:    [[R1:%.*]] = and i16 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = trunc nsw i16 [[R1]] to i8
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %sx = trunc nsw i16 %x to i8
+  %sy = trunc nsw i16 %y to i8
+  %r = and i8 %sx, %sy
+  ret i8 %r
+}
+
+define i8 @trunc_nsw_trunc_nuw_and(i16 %x, i16 %y) {
+; CHECK-LABEL: define {{[^@]+}}@trunc_nsw_trunc_nuw_and
+; CHECK-SAME: (i16 [[X:%.*]], i16 [[Y:%.*]]) {
+; CHECK-NEXT:    [[R1:%.*]] = and i16 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = trunc nuw i16 [[R1]] to i8
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %sx = trunc nsw i16 %x to i8
+  %sy = trunc nuw i16 %y to i8
+  %r = and i8 %sx, %sy
+  ret i8 %r
+}
+
+define i8 @trunc_nuw_trunc_and(i16 %x, i16 %y) {
+; CHECK-LABEL: define {{[^@]+}}@trunc_nuw_trunc_and
+; CHECK-SAME: (i16 [[X:%.*]], i16 [[Y:%.*]]) {
+; CHECK-NEXT:    [[R1:%.*]] = and i16 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = trunc nuw i16 [[R1]] to i8
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %sx = trunc nuw i16 %x to i8
+  %sy = trunc i16 %y to i8
+  %r = and i8 %sx, %sy
+  ret i8 %r
+}
+
+define i8 @neg_trunc_nsw_trunc_and(i16 %x, i16 %y) {
+; CHECK-LABEL: define {{[^@]+}}@neg_trunc_nsw_trunc_and
+; CHECK-SAME: (i16 [[X:%.*]], i16 [[Y:%.*]]) {
+; CHECK-NEXT:    [[R1:%.*]] = and i16 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = trunc i16 [[R1]] to i8
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %sx = trunc nsw i16 %x to i8
+  %sy = trunc i16 %y to i8
+  %r = and i8 %sx, %sy
+  ret i8 %r
 }
 
 define i16 @and_zext_zext(i8 %x, i4 %y) {

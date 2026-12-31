@@ -4,46 +4,43 @@ permissions:
   contents: read
 on:
   pull_request:
-    branches: [ "main" ]
     paths:
       - 'libc/**'
       - '.github/workflows/libc-freebsd-vm-tests.yml'
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    if: github.repository_owner == 'llvm'
+    timeout-minutes: 120
+    runs-on: ubuntu-26.04
     
     steps:
-    - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
     
     # MPFR is required by some of the mathlib tests.
     - name: Setup FreeBSD
-      uses: vmactions/freebsd-vm@5b592a73e766fea2379264365f3a1a6b089ec989
+      uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
       with:
         usesh: true
         sync: nfs
-        release: "15.0"
+        release: "15"
         mem: 12288
         run: |
           pkg update
           pkg upgrade -y
-          pkg install -y mpfr gmp mpc ninja cmake llvm22 python3
+          pkg install -y ninja cmake llvm22 python3
 
     # Use MinSizeRel to reduce the size of the build.
-    # Notice that CMP0141=NEW and MSVC_DEBUG_INFORMATION_FORMAT=Embedded are required
-    # by the sccache tool.
     - name: Configure CMake
       shell: freebsd {0}
       run: >
         cmake -B build
         -DCMAKE_CXX_COMPILER=clang++22
         -DCMAKE_C_COMPILER=clang22
-        -DCMAKE_BUILD_TYPE=RelWithDebInfo
+        -DCMAKE_BUILD_TYPE=MinSizeRel
         -DLLVM_ENABLE_RUNTIMES=libc
-        -DLLVM_LIBC_MPFR_INSTALL_PATH=/usr/local
-        -DLIBC_MPC_INSTALL_PATH=/usr/local
         -G Ninja
         -S runtimes
 

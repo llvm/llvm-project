@@ -15,6 +15,7 @@
 #include "clang/Basic/MacroBuilder.h"
 #include "clang/Basic/TargetBuiltins.h"
 #include "llvm/ADT/StringSwitch.h"
+#include "llvm/ADT/Twine.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/RISCVTargetParser.h"
 #include <optional>
@@ -216,6 +217,15 @@ void RISCVTargetInfo::getTargetDefines(const LangOptions &Opts,
     Builder.defineMacro("__riscv_v_elen_fp", Twine(MaxELenFp));
   }
 
+  if (ISAInfo->hasExtension("xsfmm128t"))
+    Builder.defineMacro("__riscv_min_xsfmm_te", Twine(128));
+  else if (ISAInfo->hasExtension("xsfmm64t"))
+    Builder.defineMacro("__riscv_min_xsfmm_te", Twine(64));
+  else if (ISAInfo->hasExtension("xsfmm32t"))
+    Builder.defineMacro("__riscv_min_xsfmm_te", Twine(32));
+  else if (ISAInfo->hasExtension("xsfmm16t"))
+    Builder.defineMacro("__riscv_min_xsfmm_te", Twine(16));
+
   if (ISAInfo->hasExtension("c"))
     Builder.defineMacro("__riscv_compressed");
 
@@ -242,7 +252,7 @@ void RISCVTargetInfo::getTargetDefines(const LangOptions &Opts,
       Builder.defineMacro("__riscv_32e");
   }
 
-  if (Opts.CFProtectionReturn && ISAInfo->hasExtension("zicfiss"))
+  if (Opts.CFProtectionReturn && ISAInfo->hasExtension("zimop"))
     Builder.defineMacro("__riscv_shadow_stack");
 
   if (Opts.CFProtectionBranch) {
@@ -371,7 +381,7 @@ bool RISCVTargetInfo::initFeatureMap(
 std::optional<std::pair<unsigned, unsigned>>
 RISCVTargetInfo::getVScaleRange(const LangOptions &LangOpts,
                                 ArmStreamingKind IsArmStreamingFunction,
-                                llvm::StringMap<bool> *FeatureMap) const {
+                                const llvm::StringMap<bool> *FeatureMap) const {
   // RISCV::RVVBitsPerBlock is 64.
   unsigned VScaleMin = ISAInfo->getMinVLen() / llvm::RISCV::RVVBitsPerBlock;
 
@@ -642,4 +652,26 @@ bool RISCVTargetInfo::validateCpuIs(StringRef CPUName) const {
          "__builtin_cpu_is() is only supported for Linux.");
 
   return llvm::RISCV::hasValidCPUModel(CPUName);
+}
+
+bool RISCVTargetInfo::checkCFBranchLabelSchemeSupported(
+    const CFBranchLabelSchemeKind Scheme, DiagnosticsEngine &Diags) const {
+  // TODO: Allow the default func-sig scheme to be selected after backend
+  // implements it
+  switch (Scheme) {
+  case CFBranchLabelSchemeKind::Default:
+    return true;
+  case CFBranchLabelSchemeKind::Unlabeled:
+    return true;
+  case CFBranchLabelSchemeKind::FuncSig:
+    Diags.Report(diag::err_opt_unsupported_with_suggest)
+        << (Twine("-mcf-branch-label-scheme=") +
+            getCFBranchLabelSchemeFlagVal(CFBranchLabelSchemeKind::FuncSig))
+               .str()
+        << (Twine("-mcf-branch-label-scheme=") +
+            getCFBranchLabelSchemeFlagVal(CFBranchLabelSchemeKind::Unlabeled))
+               .str();
+    return false;
+  }
+  return TargetInfo::checkCFBranchLabelSchemeSupported(Scheme, Diags);
 }

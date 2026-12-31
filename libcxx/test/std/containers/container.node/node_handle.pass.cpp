@@ -8,12 +8,19 @@
 
 // UNSUPPORTED: c++03, c++11, c++14
 
-#include <unordered_set>
-#include <unordered_map>
-#include <set>
+#include <cassert>
+#include <functional>
 #include <map>
-#include "test_macros.h"
+#include <memory>
+#include <scoped_allocator>
+#include <set>
+#include <type_traits>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+
 #include "min_allocator.h"
+#include "test_macros.h"
 
 // [container.node.overview] Table 83.
 template <class K, class T, class C1, class C2, class H1, class H2, class E1, class E2, class A_set, class A_map>
@@ -106,8 +113,24 @@ static_assert(
                               min_allocator<std::pair<const Static, int>>>::value,
     "");
 
+// LWG4159: uses_allocator_v<NH, A> is false for each node handle type NH and any type A.
 template <class Container>
-void test_node_handle_operations() {
+constexpr bool node_type_does_not_use_allocator =
+    !std::uses_allocator_v<typename Container::node_type, typename Container::allocator_type> &&
+    !std::uses_allocator_v<typename Container::node_type, std::allocator<char>> &&
+    !std::uses_allocator_v<typename Container::node_type, int>;
+
+static_assert(node_type_does_not_use_allocator<std::map<int, int>>);
+static_assert(node_type_does_not_use_allocator<std::multimap<int, int>>);
+static_assert(node_type_does_not_use_allocator<std::set<int>>);
+static_assert(node_type_does_not_use_allocator<std::multiset<int>>);
+static_assert(node_type_does_not_use_allocator<std::unordered_map<int, int>>);
+static_assert(node_type_does_not_use_allocator<std::unordered_multimap<int, int>>);
+static_assert(node_type_does_not_use_allocator<std::unordered_set<int>>);
+static_assert(node_type_does_not_use_allocator<std::unordered_multiset<int>>);
+
+template <class Container>
+TEST_CONSTEXPR_CXX26 bool test_node_handle_operations() {
   Container c;
 
   typename Container::node_type nt1, nt2 = c.extract(c.emplace().first);
@@ -117,10 +140,12 @@ void test_node_handle_operations() {
   std::swap(nt1, nt2);
   assert(nt1.get_allocator() == c.get_allocator());
   assert(nt2.empty());
+
+  return true;
 }
 
 template <class Container>
-void test_node_handle_operations_multi() {
+TEST_CONSTEXPR_CXX26 bool test_node_handle_operations_multi() {
   Container c;
 
   typename Container::node_type nt1, nt2 = c.extract(c.emplace());
@@ -130,30 +155,76 @@ void test_node_handle_operations_multi() {
   std::swap(nt1, nt2);
   assert(nt1.get_allocator() == c.get_allocator());
   assert(nt2.empty());
+
+  return true;
 }
 
 template <class>
-void test_typedef() {}
-
-template <class Container>
-void test_insert_return_type() {
-  test_typedef<typename Container::insert_return_type>();
+TEST_CONSTEXPR_CXX26 bool test_typedef() {
+  return true;
 }
 
-int main(int, char**) {
+template <class Container>
+TEST_CONSTEXPR_CXX26 bool test_insert_return_type() {
+  test_typedef<typename Container::insert_return_type>();
+  return true;
+}
+
+// LWG4159: an allocator that performs uses-allocator construction does not pass itself to a node handle.
+template <class Container>
+void test_uses_allocator_construction() {
+  using NH    = typename Container::node_type;
+  using Alloc = std::scoped_allocator_adaptor<std::allocator<std::pair<const int, NH>>>;
+
+  Container c;
+  c.emplace();
+  std::map<int, NH, std::less<int>, Alloc> m;
+  m.emplace(1, c.extract(c.begin()));
+  assert(!m.begin()->second.empty());
+}
+
+TEST_CONSTEXPR_CXX26 bool test() {
   test_node_handle_operations<std::map<int, int>>();
   test_node_handle_operations_multi<std::multimap<int, int>>();
   test_node_handle_operations<std::set<int>>();
-  test_node_handle_operations_multi<std::multiset<int>>();
-  test_node_handle_operations<std::unordered_map<int, int>>();
-  test_node_handle_operations_multi<std::unordered_multimap<int, int>>();
-  test_node_handle_operations<std::unordered_set<int>>();
-  test_node_handle_operations_multi<std::unordered_multiset<int>>();
+
+  // FIXME: update when other containers are made constexpr
+  if (!TEST_IS_CONSTANT_EVALUATED) {
+    test_node_handle_operations_multi<std::multiset<int>>();
+    test_node_handle_operations<std::unordered_map<int, int>>();
+    test_node_handle_operations_multi<std::unordered_multimap<int, int>>();
+    test_node_handle_operations<std::unordered_set<int>>();
+    test_node_handle_operations_multi<std::unordered_multiset<int>>();
+  }
 
   test_insert_return_type<std::map<int, int>>();
   test_insert_return_type<std::set<int>>();
-  test_insert_return_type<std::unordered_map<int, int>>();
-  test_insert_return_type<std::unordered_set<int>>();
 
+  // FIXME: update when other containers are made constexpr
+  if (!TEST_IS_CONSTANT_EVALUATED) {
+    test_insert_return_type<std::unordered_map<int, int>>();
+    test_insert_return_type<std::unordered_set<int>>();
+  }
+
+  // scoped_allocator_adaptor is not constexpr
+  if (!TEST_IS_CONSTANT_EVALUATED) {
+    test_uses_allocator_construction<std::map<int, int>>();
+    test_uses_allocator_construction<std::multimap<int, int>>();
+    test_uses_allocator_construction<std::set<int>>();
+    test_uses_allocator_construction<std::multiset<int>>();
+    test_uses_allocator_construction<std::unordered_map<int, int>>();
+    test_uses_allocator_construction<std::unordered_multimap<int, int>>();
+    test_uses_allocator_construction<std::unordered_set<int>>();
+    test_uses_allocator_construction<std::unordered_multiset<int>>();
+  }
+
+  return true;
+}
+
+int main(int, char**) {
+  test();
+#if TEST_STD_VER >= 26
+  static_assert(test());
+#endif
   return 0;
 }

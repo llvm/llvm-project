@@ -1,6 +1,5 @@
 """Test that the 'add-dsym', aka 'target symbols add', command informs the user about success or failure."""
 
-
 import os
 import time
 import lldb
@@ -9,7 +8,7 @@ from lldbsuite.test.lldbtest import *
 from lldbsuite.test import lldbutil
 
 
-@skipUnlessDarwin
+@requireDarwin
 class AddDsymCommandCase(TestBase):
     SHARED_BUILD_TESTCASE = False
 

@@ -8,13 +8,10 @@
 
 #include "LLDBUtils.h"
 #include "DAPError.h"
-#include "JSONUtils.h"
 #include "lldb/API/SBCommandInterpreter.h"
 #include "lldb/API/SBCommandReturnObject.h"
 #include "lldb/API/SBDebugger.h"
 #include "lldb/API/SBFrame.h"
-#include "lldb/API/SBMutex.h"
-#include "lldb/API/SBStringList.h"
 #include "lldb/API/SBStructuredData.h"
 #include "lldb/API/SBThread.h"
 #include "lldb/lldb-defines.h"
@@ -22,48 +19,31 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/Support/ConvertUTF.h"
 #include "llvm/Support/Error.h"
-#include "llvm/Support/JSON.h"
+#include "llvm/Support/ErrorExtras.h"
 #include "llvm/Support/raw_ostream.h"
 
 #include <cstdint>
 #include <cstring>
-#include <mutex>
 #include <system_error>
 
 namespace lldb_dap {
 
-static bool RunLLDBCommands(lldb::SBDebugger &debugger, llvm::StringRef prefix,
-                            const llvm::ArrayRef<protocol::String> &commands,
-                            llvm::raw_ostream &strm,
-                            bool parse_command_directives, bool echo_commands) {
+llvm::Error RunLLDBCommands(lldb::SBDebugger &debugger,
+                            llvm::ArrayRef<protocol::String> commands,
+                            lldb::SBExecutionContext context,
+                            bool stop_on_error, bool quiet,
+                            llvm::raw_ostream &strm) {
   if (commands.empty())
-    return true;
+    return llvm::Error::success();
 
-  bool did_print_prefix = false;
-
-  // We only need the prompt when echoing commands.
-  std::string prompt_string;
-  if (echo_commands) {
-    prompt_string = "(lldb) ";
-
-    // Get the current prompt from settings.
-    if (const lldb::SBStructuredData prompt = debugger.GetSetting("prompt")) {
-      const size_t prompt_length = prompt.GetStringValue(nullptr, 0);
-
-      if (prompt_length != 0) {
-        prompt_string.resize(prompt_length + 1);
-        prompt.GetStringValue(prompt_string.data(), prompt_string.length());
-      }
-    }
-  }
-
+  const llvm::StringRef prompt = debugger.GetPrompt();
   lldb::SBCommandInterpreter interp = debugger.GetCommandInterpreter();
   for (llvm::StringRef command : commands) {
     lldb::SBCommandReturnObject result;
-    bool quiet_on_success = false;
+    bool quiet_on_success = quiet;
     bool check_error = false;
 
-    while (parse_command_directives) {
+    while (true) {
       if (command.starts_with("?")) {
         command = command.drop_front();
         quiet_on_success = true;
@@ -75,53 +55,23 @@ static bool RunLLDBCommands(lldb::SBDebugger &debugger, llvm::StringRef prefix,
       }
     }
 
-    interp.HandleCommand(command.str().c_str(), result,
-                         /*add_to_history=*/true);
+    // `command.data` is fine since it is view to a null terminated String.
+    interp.HandleCommand(command.data(), context, result,
+                         /*add_to_history=*/false);
 
     const bool got_error = !result.Succeeded();
-    // The if statement below is assuming we always print out `!` prefixed
-    // lines. The only time we don't print is when we have `quiet_on_success ==
-    // true` and we don't have an error.
-    if (quiet_on_success ? got_error : true) {
-      if (!did_print_prefix && !prefix.empty()) {
-        strm << prefix << "\n";
-        did_print_prefix = true;
-      }
+    const llvm::StringRef error = result.GetError();
+    if (!quiet_on_success || got_error)
+      strm << prompt << command << '\n' << result.GetOutput() << error;
 
-      if (echo_commands)
-        strm << prompt_string.c_str() << command << '\n';
-
-      auto output_len = result.GetOutputSize();
-      if (output_len) {
-        const char *output = result.GetOutput();
-        strm << output;
-      }
-      auto error_len = result.GetErrorSize();
-      if (error_len) {
-        const char *error = result.GetError();
-        strm << error;
-      }
+    if (got_error && (stop_on_error || check_error)) {
+      llvm::StringRef message = error.rtrim();
+      if (message.empty())
+        message = "the command failed";
+      return llvm::createStringErrorV("`{0}`: {1}", command, message);
     }
-    if (check_error && got_error)
-      return false; // Stop running commands.
   }
-  return true;
-}
-
-std::string RunLLDBCommands(lldb::SBDebugger &debugger, lldb::SBMutex mutex,
-                            llvm::StringRef prefix,
-                            const llvm::ArrayRef<protocol::String> &commands,
-                            bool &required_command_failed,
-                            bool parse_command_directives, bool echo_commands) {
-  // Ensure a single command is evaluated at a time.
-  std::lock_guard<lldb::SBMutex> guard(mutex);
-  required_command_failed = false;
-  std::string s;
-  llvm::raw_string_ostream strm(s);
-  required_command_failed =
-      !RunLLDBCommands(debugger, prefix, commands, strm,
-                       parse_command_directives, echo_commands);
-  return s;
+  return llvm::Error::success();
 }
 
 bool ThreadHasStopReason(lldb::SBThread &thread) {
@@ -155,6 +105,7 @@ bool ThreadHasStopReason(lldb::SBThread &thread) {
     return false;
   }
   case lldb::eStopReasonThreadExiting:
+  case lldb::eStopReasonDynamicLoader:
   case lldb::eStopReasonInvalid:
   case lldb::eStopReasonNone:
     break;
@@ -179,29 +130,17 @@ uint64_t MakeDAPFrameID(lldb::SBFrame &frame) {
 
 lldb::StopDisassemblyType
 GetStopDisassemblyDisplay(lldb::SBDebugger &debugger) {
-  lldb::StopDisassemblyType result =
-      lldb::StopDisassemblyType::eStopDisassemblyTypeNoDebugInfo;
   lldb::SBStructuredData string_result =
       debugger.GetSetting("stop-disassembly-display");
-  const size_t result_length = string_result.GetStringValue(nullptr, 0);
-  if (result_length > 0) {
-    std::string result_string(result_length, '\0');
-    string_result.GetStringValue(result_string.data(), result_length + 1);
-
-    result =
-        llvm::StringSwitch<lldb::StopDisassemblyType>(result_string)
-            .Case("never", lldb::StopDisassemblyType::eStopDisassemblyTypeNever)
-            .Case("always",
-                  lldb::StopDisassemblyType::eStopDisassemblyTypeAlways)
-            .Case("no-source",
-                  lldb::StopDisassemblyType::eStopDisassemblyTypeNoSource)
-            .Case("no-debuginfo",
-                  lldb::StopDisassemblyType::eStopDisassemblyTypeNoDebugInfo)
-            .Default(
-                lldb::StopDisassemblyType::eStopDisassemblyTypeNoDebugInfo);
-  }
-
-  return result;
+  return llvm::StringSwitch<lldb::StopDisassemblyType>(
+             GetStringValue(string_result))
+      .Case("never", lldb::StopDisassemblyType::eStopDisassemblyTypeNever)
+      .Case("always", lldb::StopDisassemblyType::eStopDisassemblyTypeAlways)
+      .Case("no-source",
+            lldb::StopDisassemblyType::eStopDisassemblyTypeNoSource)
+      .Case("no-debuginfo",
+            lldb::StopDisassemblyType::eStopDisassemblyTypeNoDebugInfo)
+      .Default(lldb::StopDisassemblyType::eStopDisassemblyTypeNoDebugInfo);
 }
 
 llvm::Error ToError(const lldb::SBError &error, bool show_user) {
@@ -210,8 +149,8 @@ llvm::Error ToError(const lldb::SBError &error, bool show_user) {
 
   return llvm::make_error<DAPError>(
       /*message=*/error.GetCString(),
-      /*EC=*/std::error_code(error.GetError(), std::generic_category()),
-      /*show_user=*/show_user);
+      /*show_user=*/show_user,
+      /*EC=*/std::error_code(error.GetError(), std::generic_category()));
 }
 
 std::string GetStringValue(const lldb::SBStructuredData &data) {
@@ -222,8 +161,8 @@ std::string GetStringValue(const lldb::SBStructuredData &data) {
   if (!str_length)
     return "";
 
-  std::string str(str_length, 0);
-  data.GetStringValue(str.data(), str_length + 1);
+  std::string str(str_length - 1, 0);
+  data.GetStringValue(str.data(), str_length);
   return str;
 }
 

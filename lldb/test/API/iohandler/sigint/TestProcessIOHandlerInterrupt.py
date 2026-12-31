@@ -10,6 +10,7 @@ from lldbsuite.test.lldbtest import *
 from lldbsuite.test.lldbpexpect import PExpectTest
 
 
+@requireSignals  # no signal support
 class TestCase(PExpectTest):
     SHARED_BUILD_TESTCASE = False
 
@@ -41,5 +42,3 @@ class TestCase(PExpectTest):
         self.child.sendeof()
         self.child.expect("Process .* exited")
         self.expect_prompt()
-
-        self.quit()

@@ -65,7 +65,15 @@ LLT llvm::getLLTForType(Type &Ty, const DataLayout &DL) {
     if (Ty.isIntegerTy())
       return LLT::integer(SizeInBits);
 
-    return LLT::scalar(SizeInBits);
+    // Byte values share an LLT with same-sized integers. The byte type's
+    // per-bit poison and pointer-provenance properties are mid-end concepts
+    // that have no MIR-level representation; matching SDAG (which lowers
+    // byte EVT to integer EVT) keeps verifier and target rules unified.
+    if (Ty.isByteTy())
+      return LLT::integer(SizeInBits);
+
+    // Fall back to integer types for anything else.
+    return LLT::integer(SizeInBits);
   }
 
   if (Ty.isTokenTy())
@@ -110,7 +118,7 @@ const llvm::fltSemantics &llvm::getFltSemanticForLLT(LLT Ty) {
   assert((Ty.isAnyScalar() || Ty.isFloat()) &&
          "Expected a any scalar or float type.");
 
-  // Any scalar type always matches IEEE format
+  // Infer floating-point semantics from the size of untyped scalars.
   // FIXME: Remove this handling
   if (Ty.isAnyScalar()) {
     switch (Ty.getSizeInBits()) {
@@ -122,6 +130,8 @@ const llvm::fltSemantics &llvm::getFltSemanticForLLT(LLT Ty) {
       return APFloat::IEEEsingle();
     case 64:
       return APFloat::IEEEdouble();
+    case 80:
+      return APFloat::x87DoubleExtended();
     case 128:
       return APFloat::IEEEquad();
     }

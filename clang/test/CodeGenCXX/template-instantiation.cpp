@@ -9,7 +9,7 @@
 
 // Negative checks go under prefix "CHECK2" to avoid interference with CHECK and CHECK-DAG.
 // CHECK2-NOT: @_ZN7PR100014kBarE = external global i32
-// CHECK2-NOT: @_ZTVN5test118stdio_sync_filebufIwEE ={{.*}} constant
+// CHECK2-NOT: @_ZTVN5test118stdio_sync_filebufIwEE ={{.*}}constant
 // CHECK2-NOT: _ZTVN5test315basic_fstreamXXIcEE
 // CHECK2-NOT: @_ZTVN5test018stdio_sync_filebufIA1_iEE
 // CHECK2-NOT: @_ZTVN5test018stdio_sync_filebufIA2_iEE
@@ -203,4 +203,17 @@ namespace PR10666 {
     h1(s1); h1(s2); h1(s3);
     h2(s1); h2(s2); h2(s3);
   }
+}
+
+// The friend template definition used to be instantiated in the wrong template
+// context, so foo<U>{} stayed dependent and IR generation crashed.
+namespace GH89400 {
+  template <typename T> struct foo {
+    template <typename U> friend foo<U> make_foo() { return foo<U>{}; }
+  };
+  template <typename U> foo<U> make_foo();
+  // CHECK-LABEL: define void @_ZN7GH894004testEv()
+  // CHECK: call void @_ZN7GH894008make_fooIiEENS_3fooIT_EEv()
+  // CHECK-LABEL: define linkonce_odr void @_ZN7GH894008make_fooIiEENS_3fooIT_EEv()
+  void test() { make_foo<int>(); }
 }

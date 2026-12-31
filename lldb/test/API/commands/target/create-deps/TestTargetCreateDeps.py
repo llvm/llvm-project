@@ -3,13 +3,13 @@ Test that loading of dependents works correctly for all the potential
 combinations.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
 from lldbsuite.test import lldbutil
 
 
+@skipIfTargetDoesNotSupportSharedLibraries()
 @skipIfWindows  # Windows deals differently with shared libs.
 class TargetDependentsTestCase(TestBase):
     NO_DEBUG_INFO_TESTCASE = True

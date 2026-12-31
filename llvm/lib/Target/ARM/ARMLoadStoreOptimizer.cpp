@@ -32,6 +32,7 @@
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/CodeGen/LiveRegUnits.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
@@ -48,7 +49,6 @@
 #include "llvm/CodeGen/TargetLowering.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
-#include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/Type.h"
@@ -56,7 +56,6 @@
 #include "llvm/MC/MCInstrDesc.h"
 #include "llvm/Pass.h"
 #include "llvm/Support/Allocator.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
@@ -83,15 +82,6 @@ STATISTIC(NumSTRD2STM,  "Number of strd instructions turned back into stm");
 STATISTIC(NumLDRD2LDR,  "Number of ldrd instructions turned back into ldr's");
 STATISTIC(NumSTRD2STR,  "Number of strd instructions turned back into str's");
 
-/// This switch disables formation of double/multi instructions that could
-/// potentially lead to (new) alignment traps even with CCR.UNALIGN_TRP
-/// disabled. This can be used to create libraries that are robust even when
-/// users provoke undefined behaviour by supplying misaligned pointers.
-/// \see mayCombineMisaligned()
-static cl::opt<bool>
-AssumeMisalignedLoadStores("arm-assume-misaligned-load-store", cl::Hidden,
-    cl::init(false), cl::desc("Be more conservative in ARM load/store opt"));
-
 #define ARM_LOAD_STORE_OPT_NAME "ARM load / store optimization pass"
 
 namespace {
@@ -99,20 +89,19 @@ namespace {
 /// Post- register allocation pass the combine load / store instructions to
 /// form ldm / stm instructions.
 struct ARMLoadStoreOpt {
-  const MachineFunction *MF;
   const TargetInstrInfo *TII;
   const TargetRegisterInfo *TRI;
   const ARMSubtarget *STI;
   const TargetLowering *TL;
   ARMFunctionInfo *AFI;
   LiveRegUnits LiveRegs;
-  RegisterClassInfo RegClassInfo;
+  const RegisterClassInfo *RCI = nullptr;
   MachineBasicBlock::const_iterator LiveRegPos;
   bool LiveRegsValid;
-  bool RegClassInfoValid;
   bool isThumb1, isThumb2;
 
-  bool runOnMachineFunction(MachineFunction &Fn);
+  bool runOnMachineFunction(MachineFunction &Fn,
+                            const RegisterClassInfo &RegClassInfo);
 
 private:
   /// A set of load/store MachineInstrs with same base register sorted by
@@ -153,6 +142,8 @@ private:
   SmallVector<const MergeCandidate *, 4> Candidates;
   SmallVector<MachineInstr *, 4> MergeBaseCandidates;
 
+  MachineBasicBlock::iterator eraseInstr(MachineBasicBlock::iterator MI);
+
   void moveLiveRegsBefore(const MachineBasicBlock &MBB,
                           MachineBasicBlock::const_iterator Before);
   unsigned findFreeReg(const TargetRegisterClass &RegClass);
@@ -180,7 +171,7 @@ private:
                            MachineBasicBlock::iterator &MBBI);
   bool MergeBaseUpdateLoadStore(MachineInstr *MI);
   bool MergeBaseUpdateLSMultiple(MachineInstr *MI);
-  bool MergeBaseUpdateLSDouble(MachineInstr &MI) const;
+  bool MergeBaseUpdateLSDouble(MachineInstr &MI);
   bool LoadStoreMultipleOpti(MachineBasicBlock &MBB);
   bool MergeReturnIntoLDM(MachineBasicBlock &MBB);
   bool CombineMovBx(MachineBasicBlock &MBB);
@@ -198,14 +189,23 @@ struct ARMLoadStoreOptLegacy : public MachineFunctionPass {
   }
 
   StringRef getPassName() const override { return ARM_LOAD_STORE_OPT_NAME; }
+
+  void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.addRequired<MachineRegisterClassInfoWrapperPass>();
+    AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
+    MachineFunctionPass::getAnalysisUsage(AU);
+  }
 };
 
 char ARMLoadStoreOptLegacy::ID = 0;
 
 } // end anonymous namespace
 
-INITIALIZE_PASS(ARMLoadStoreOptLegacy, "arm-ldst-opt", ARM_LOAD_STORE_OPT_NAME,
-                false, false)
+INITIALIZE_PASS_BEGIN(ARMLoadStoreOptLegacy, "arm-ldst-opt",
+                      ARM_LOAD_STORE_OPT_NAME, false, false)
+INITIALIZE_PASS_DEPENDENCY(MachineRegisterClassInfoWrapperPass)
+INITIALIZE_PASS_END(ARMLoadStoreOptLegacy, "arm-ldst-opt",
+                    ARM_LOAD_STORE_OPT_NAME, false, false)
 
 static bool definesCPSR(const MachineInstr &MI) {
   for (const auto &MO : MI.operands()) {
@@ -585,15 +585,17 @@ void ARMLoadStoreOpt::UpdateBaseRegUses(MachineBasicBlock &MBB,
   }
 }
 
+MachineBasicBlock::iterator
+ARMLoadStoreOpt::eraseInstr(MachineBasicBlock::iterator MI) {
+  if (LiveRegsValid && LiveRegPos == MI)
+    LiveRegsValid = false;
+  return MI->eraseFromParent();
+}
+
 /// Return the first register of class \p RegClass that is not in \p Regs.
 unsigned ARMLoadStoreOpt::findFreeReg(const TargetRegisterClass &RegClass) {
-  if (!RegClassInfoValid) {
-    RegClassInfo.runOnMachineFunction(*MF);
-    RegClassInfoValid = true;
-  }
-
-  for (unsigned Reg : RegClassInfo.getOrder(&RegClass))
-    if (LiveRegs.available(Reg) && !MF->getRegInfo().isReserved(Reg))
+  for (unsigned Reg : RCI->getOrder(&RegClass))
+    if (LiveRegs.available(Reg))
       return Reg;
   return 0;
 }
@@ -935,7 +937,7 @@ MachineInstr *ARMLoadStoreOpt::MergeOpsUpdate(const MergeCandidate &Cand) {
 
   // Remove instructions which have been merged.
   for (MachineInstr *MI : Cand.Instrs)
-    MBB.erase(MI);
+    eraseInstr(MI);
 
   // Determine range between the earliest removed instruction and the new one.
   if (EarliestAtBegin)
@@ -1045,7 +1047,8 @@ void ARMLoadStoreOpt::FormCandidates(const MemOpQueue &MemOps) {
       CanMergeToLSMulti = CanMergeToLSDouble = false;
 
     // Should we be conservative?
-    if (AssumeMisalignedLoadStores && !mayCombineMisaligned(*STI, *MI))
+    if (STI->getCLOpts().assume_misaligned_load_store &&
+        !mayCombineMisaligned(*STI, *MI))
       CanMergeToLSMulti = CanMergeToLSDouble = false;
 
     // vldm / vstm limit are 32 for S variants, 16 for D variants.
@@ -1347,7 +1350,7 @@ bool ARMLoadStoreOpt::MergeBaseUpdateLSMultiple(MachineInstr *MI) {
   }
   if (MergeInstr != MBB.end()) {
     LLVM_DEBUG(dbgs() << "  Erasing old increment: " << *MergeInstr);
-    MBB.erase(MergeInstr);
+    eraseInstr(MergeInstr);
   }
 
   unsigned NewOpc = getUpdatingLSMultipleOpcode(Opcode, Mode);
@@ -1364,7 +1367,7 @@ bool ARMLoadStoreOpt::MergeBaseUpdateLSMultiple(MachineInstr *MI) {
   MIB.setMemRefs(MI->memoperands());
 
   LLVM_DEBUG(dbgs() << "  Added new load/store: " << *MIB);
-  MBB.erase(MBBI);
+  eraseInstr(MBBI);
   return true;
 }
 
@@ -1521,7 +1524,7 @@ bool ARMLoadStoreOpt::MergeBaseUpdateLoadStore(MachineInstr *MI) {
     }
   }
   LLVM_DEBUG(dbgs() << "  Erasing old increment: " << *MergeInstr);
-  MBB.erase(MergeInstr);
+  eraseInstr(MergeInstr);
 
   ARM_AM::AddrOpc AddSub = Offset < 0 ? ARM_AM::sub : ARM_AM::add;
 
@@ -1610,12 +1613,12 @@ bool ARMLoadStoreOpt::MergeBaseUpdateLoadStore(MachineInstr *MI) {
       LLVM_DEBUG(dbgs() << "  Added new instruction: " << *MIB);
     }
   }
-  MBB.erase(MBBI);
+  eraseInstr(MBBI);
 
   return true;
 }
 
-bool ARMLoadStoreOpt::MergeBaseUpdateLSDouble(MachineInstr &MI) const {
+bool ARMLoadStoreOpt::MergeBaseUpdateLSDouble(MachineInstr &MI) {
   unsigned Opcode = MI.getOpcode();
   assert((Opcode == ARM::t2LDRDi8 || Opcode == ARM::t2STRDi8) &&
          "Must have t2STRDi8 or t2LDRDi8");
@@ -1651,7 +1654,7 @@ bool ARMLoadStoreOpt::MergeBaseUpdateLSDouble(MachineInstr &MI) const {
       return false;
   }
   LLVM_DEBUG(dbgs() << "  Erasing old increment: " << *MergeInstr);
-  MBB.erase(MergeInstr);
+  eraseInstr(MergeInstr);
 
   DebugLoc DL = MI.getDebugLoc();
   MachineInstrBuilder MIB = BuildMI(MBB, MBBI, DL, TII->get(NewOpc));
@@ -1673,7 +1676,7 @@ bool ARMLoadStoreOpt::MergeBaseUpdateLSDouble(MachineInstr &MI) const {
   MIB.cloneMemRefs(MI);
 
   LLVM_DEBUG(dbgs() << "  Added new load/store: " << *MIB);
-  MBB.erase(MBBI);
+  eraseInstr(MBBI);
   return true;
 }
 
@@ -1799,7 +1802,7 @@ bool ARMLoadStoreOpt::FixInvalidRegPairOp(MachineBasicBlock &MBB,
   bool OddUndef = MI->getOperand(1).isUndef();
   bool BaseKill = BaseOp.isKill();
   bool BaseUndef = BaseOp.isUndef();
-  assert((isT2 || MI->getOperand(3).getReg() == ARM::NoRegister) &&
+  assert((isT2 || !MI->getOperand(3).getReg().isValid()) &&
          "register offset not handled below");
   int OffImm = getMemoryOpOffset(*MI);
   Register PredReg;
@@ -1813,21 +1816,23 @@ bool ARMLoadStoreOpt::FixInvalidRegPairOp(MachineBasicBlock &MBB,
       : (isT2 ? ARM::t2STMIA : ARM::STMIA);
     if (isLd) {
       BuildMI(MBB, MBBI, MBBI->getDebugLoc(), TII->get(NewOpc))
-        .addReg(BaseReg, getKillRegState(BaseKill))
-        .addImm(Pred).addReg(PredReg)
-        .addReg(EvenReg, getDefRegState(isLd) | getDeadRegState(EvenDeadKill))
-        .addReg(OddReg,  getDefRegState(isLd) | getDeadRegState(OddDeadKill))
-        .cloneMemRefs(*MI);
+          .add(BaseOp)
+          .addImm(Pred)
+          .addReg(PredReg)
+          .addReg(EvenReg, getDefRegState(isLd) | getDeadRegState(EvenDeadKill))
+          .addReg(OddReg, getDefRegState(isLd) | getDeadRegState(OddDeadKill))
+          .cloneMemRefs(*MI);
       ++NumLDRD2LDM;
     } else {
       BuildMI(MBB, MBBI, MBBI->getDebugLoc(), TII->get(NewOpc))
-        .addReg(BaseReg, getKillRegState(BaseKill))
-        .addImm(Pred).addReg(PredReg)
-        .addReg(EvenReg,
-                getKillRegState(EvenDeadKill) | getUndefRegState(EvenUndef))
-        .addReg(OddReg,
-                getKillRegState(OddDeadKill)  | getUndefRegState(OddUndef))
-        .cloneMemRefs(*MI);
+          .add(BaseOp)
+          .addImm(Pred)
+          .addReg(PredReg)
+          .addReg(EvenReg,
+                  getKillRegState(EvenDeadKill) | getUndefRegState(EvenUndef))
+          .addReg(OddReg,
+                  getKillRegState(OddDeadKill) | getUndefRegState(OddUndef))
+          .cloneMemRefs(*MI);
       ++NumSTRD2STM;
     }
   } else {
@@ -1873,7 +1878,7 @@ bool ARMLoadStoreOpt::FixInvalidRegPairOp(MachineBasicBlock &MBB,
       ++NumSTRD2STR;
   }
 
-  MBBI = MBB.erase(MBBI);
+  MBBI = eraseInstr(MBBI);
   return true;
 }
 
@@ -2066,7 +2071,7 @@ bool ARMLoadStoreOpt::MergeReturnIntoLDM(MachineBasicBlock &MBB) {
       PrevMI.setDesc(TII->get(NewOpc));
       MO.setReg(ARM::PC);
       PrevMI.copyImplicitOps(*MBB.getParent(), *MBBI);
-      MBB.erase(MBBI);
+      eraseInstr(MBBI);
       return true;
     }
   }
@@ -2092,23 +2097,23 @@ bool ARMLoadStoreOpt::CombineMovBx(MachineBasicBlock &MBB) {
           .addReg(Use.getReg(), RegState::Kill)
           .add(predOps(ARMCC::AL))
           .copyImplicitOps(*MBBI);
-      MBB.erase(MBBI);
-      MBB.erase(Prev);
+      eraseInstr(MBBI);
+      eraseInstr(Prev);
       return true;
     }
 
   llvm_unreachable("tMOVr doesn't kill a reg before tBX_RET?");
 }
 
-bool ARMLoadStoreOpt::runOnMachineFunction(MachineFunction &Fn) {
-  MF = &Fn;
+bool ARMLoadStoreOpt::runOnMachineFunction(
+    MachineFunction &Fn, const RegisterClassInfo &RegClassInfo) {
   STI = &Fn.getSubtarget<ARMSubtarget>();
   TL = STI->getTargetLowering();
   AFI = Fn.getInfo<ARMFunctionInfo>();
   TII = STI->getInstrInfo();
   TRI = STI->getRegisterInfo();
+  RCI = &RegClassInfo;
 
-  RegClassInfoValid = false;
   isThumb2 = AFI->isThumb2Function();
   isThumb1 = AFI->isThumbFunction() && !isThumb2;
 
@@ -2137,7 +2142,8 @@ bool ARMLoadStoreOptLegacy::runOnMachineFunction(MachineFunction &MF) {
   if (skipFunction(MF.getFunction()))
     return false;
   ARMLoadStoreOpt Impl;
-  return Impl.runOnMachineFunction(MF);
+  return Impl.runOnMachineFunction(
+      MF, getAnalysis<MachineRegisterClassInfoWrapperPass>().getRCI());
 }
 
 #define ARM_PREALLOC_LOAD_STORE_OPT_NAME                                       \
@@ -2149,7 +2155,6 @@ namespace {
 /// locations close to make it more likely they will be combined later.
 struct ARMPreAllocLoadStoreOpt {
   AliasAnalysis *AA;
-  const DataLayout *TD;
   const TargetInstrInfo *TII;
   const TargetRegisterInfo *TRI;
   const ARMSubtarget *STI;
@@ -2189,7 +2194,12 @@ struct ARMPreAllocLoadStoreOptLegacy : public MachineFunctionPass {
     AU.addRequired<AAResultsWrapperPass>();
     AU.addRequired<MachineDominatorTreeWrapperPass>();
     AU.addPreserved<MachineDominatorTreeWrapperPass>();
+    AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 };
 
@@ -2203,20 +2213,14 @@ INITIALIZE_PASS_DEPENDENCY(MachineDominatorTreeWrapperPass)
 INITIALIZE_PASS_END(ARMPreAllocLoadStoreOptLegacy, "arm-prera-ldst-opt",
                     ARM_PREALLOC_LOAD_STORE_OPT_NAME, false, false)
 
-// Limit the number of instructions to be rescheduled.
-// FIXME: tune this limit, and/or come up with some better heuristics.
-static cl::opt<unsigned> InstReorderLimit("arm-prera-ldst-opt-reorder-limit",
-                                          cl::init(8), cl::Hidden);
-
 bool ARMPreAllocLoadStoreOpt::runOnMachineFunction(MachineFunction &Fn,
                                                    AliasAnalysis *AAIn,
                                                    MachineDominatorTree *DTIn) {
-  if (AssumeMisalignedLoadStores)
+  if (Fn.getSubtarget<ARMSubtarget>().getCLOpts().assume_misaligned_load_store)
     return false;
 
   AA = AAIn;
   DT = DTIn;
-  TD = &Fn.getDataLayout();
   STI = &Fn.getSubtarget<ARMSubtarget>();
   TII = STI->getInstrInfo();
   TRI = STI->getRegisterInfo();
@@ -2389,7 +2393,7 @@ bool ARMPreAllocLoadStoreOpt::RescheduleOps(
       }
 
       // Don't try to reschedule too many instructions.
-      if (NumMove == InstReorderLimit)
+      if (NumMove == STI->getCLOpts().prera_ldst_opt_reorder_limit)
         break;
 
       // Found a mergeable instruction; save information about it.
@@ -3335,18 +3339,22 @@ FunctionPass *llvm::createARMLoadStoreOptLegacyPass(bool PreAlloc) {
 PreservedAnalyses
 ARMLoadStoreOptPass::run(MachineFunction &MF,
                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   ARMLoadStoreOpt Impl;
-  bool Changed = Impl.runOnMachineFunction(MF);
+  bool Changed = Impl.runOnMachineFunction(
+      MF, MFAM.getResult<MachineRegisterClassAnalysis>(MF));
   if (!Changed)
     return PreservedAnalyses::all();
   PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
   PA.preserveSet<CFGAnalyses>();
+  PA.preserve<MachineRegisterClassAnalysis>();
   return PA;
 }
 
 PreservedAnalyses
 ARMPreAllocLoadStoreOptPass::run(MachineFunction &MF,
                                  MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   ARMPreAllocLoadStoreOpt Impl;
   AliasAnalysis *AA =
       &MFAM.getResult<FunctionAnalysisManagerMachineFunctionProxy>(MF)

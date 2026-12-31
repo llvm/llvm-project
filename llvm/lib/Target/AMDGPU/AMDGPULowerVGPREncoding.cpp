@@ -46,6 +46,7 @@
 #include "SIDefines.h"
 #include "SIInstrInfo.h"
 #include "llvm/ADT/bit.h"
+#include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/MathExtras.h"
 
@@ -196,19 +197,20 @@ private:
   MachineBasicBlock::instr_iterator
   handleCoissue(MachineBasicBlock::instr_iterator I);
 
-  /// S_SET_VGPR_MSB immediately after S_SETREG_IMM32_B32 targeting MODE is
+  /// S_SET_VGPR_MSB immediately after an S_SETREG variant targeting MODE is
   /// silently dropped on GFX1250. When set, the next S_SET_VGPR_MSB insertion
   /// must be preceded by S_NOP to avoid the hazard.
   bool needNopBeforeSetVGPRMSB(MachineBasicBlock::instr_iterator I);
 
-  /// Handle S_SETREG_IMM32_B32 targeting MODE register. On certain hardware,
-  /// this instruction clobbers VGPR MSB bits[12:19], so we need to restore
-  /// the current mode. \returns true if the instruction was modified or a
-  /// new one was inserted.
+  /// Handle an S_SETREG_IMM32_B32 variant targeting MODE register. On certain
+  /// hardware, this instruction clobbers VGPR MSB bits[12:19], so we need to
+  /// restore the current mode. \returns true if the instruction was modified
+  /// or a new one was inserted.
   bool handleSetregMode(MachineInstr &MI);
 
-  /// Update bits[12:19] of the imm operand in S_SETREG_IMM32_B32 to contain
-  /// the VGPR MSB mode value. \returns true if the immediate was changed.
+  /// Update bits[12:19] of the imm operand in an S_SETREG_IMM32_B32 variant to
+  /// contain the VGPR MSB mode value. \returns true if the immediate was
+  /// changed.
   bool updateSetregModeImm(MachineInstr &MI, int64_t ModeValue);
 };
 
@@ -250,11 +252,7 @@ bool AMDGPULowerVGPREncoding::setMode(ModeTy NewMode,
 
   MachineBasicBlock::instr_iterator InsertPt = handleClause(I);
   InsertPt = handleCoissue(InsertPt);
-  // Case 2 match in handleSetregMode: the setreg's imm[12:19] matched
-  // current MSBs, but the next VALU needs different MSBs, so this
-  // S_SET_VGPR_MSB would land right after the setreg. Insert S_NOP to
-  // prevent it from being silently dropped.
-  if (needNopBeforeSetVGPRMSB(I))
+  if (needNopBeforeSetVGPRMSB(InsertPt))
     BuildMI(*MBB, InsertPt, {}, TII->get(AMDGPU::S_NOP)).addImm(0);
   MostRecentModeSet =
       BuildMI(*MBB, InsertPt, {}, TII->get(AMDGPU::S_SET_VGPR_MSB))
@@ -432,23 +430,41 @@ AMDGPULowerVGPREncoding::handleCoissue(MachineBasicBlock::instr_iterator I) {
   return I;
 }
 
+/// Returns whether \p MI is an S_SETREG variant targeting MODE.
+static bool isSetregMode(const MachineInstr &MI, const SIInstrInfo &TII) {
+  if (!SIInstrInfo::isSSetReg(MI.getOpcode()))
+    return false;
+
+  const MachineOperand *SIMM16Op =
+      TII.getNamedOperand(MI, AMDGPU::OpName::simm16);
+  auto [HwRegId, _Offset, _Size] =
+      AMDGPU::Hwreg::HwregEncoding::decode(SIMM16Op->getImm());
+  return HwRegId == AMDGPU::Hwreg::ID_MODE;
+}
+
 bool AMDGPULowerVGPREncoding::needNopBeforeSetVGPRMSB(
     MachineBasicBlock::instr_iterator I) {
-  while (I != MBB->begin()) {
-    I = std::prev(I);
-    if (I->getOpcode() == AMDGPU::S_SETREG_IMM32_B32) {
-      MachineOperand *SIMM16Op =
-          TII->getNamedOperand(*I, AMDGPU::OpName::simm16);
-      auto [HwRegId, Offset, Size] =
-          AMDGPU::Hwreg::HwregEncoding::decode(SIMM16Op->getImm());
-      if (HwRegId == AMDGPU::Hwreg::ID_MODE)
+  MachineBasicBlock *CurrentMBB = MBB;
+  while (true) {
+    // Walk the block backward until we hit a non-meta instruction or the
+    // beginning of the block.
+    while (I != CurrentMBB->instr_begin()) {
+      I = std::prev(I);
+      if (isSetregMode(*I, *TII))
         return true;
+      if (!I->isMetaInstruction())
+        return false;
     }
-    if (!I->isMetaInstruction())
+
+    // Look for a potential fallthrough predecessor block. When it ends with a
+    // setreg targeting MODE we need to insert a S_NOP too. We assume that an
+    // explicit jump to the current block from the block that would otherwise
+    // have naturally fallen through to it will remain in the final assembly.
+    CurrentMBB = CurrentMBB->getPrevNode();
+    if (!CurrentMBB || !CurrentMBB->canFallThrough())
       return false;
+    I = CurrentMBB->instr_end();
   }
-  // FIXME: Return true if the previous MBB falls through and ends with
-  // S_SETREG_IMM32_B32.
   return false;
 }
 
@@ -463,7 +479,7 @@ static int64_t convertModeToSetregFormat(int64_t Mode) {
 
 bool AMDGPULowerVGPREncoding::updateSetregModeImm(MachineInstr &MI,
                                                   int64_t ModeValue) {
-  assert(MI.getOpcode() == AMDGPU::S_SETREG_IMM32_B32);
+  assert(SIInstrInfo::isSSetRegImm32(MI.getOpcode()));
 
   // Convert from S_SET_VGPR_MSB format to MODE register format
   int64_t SetregMode = convertModeToSetregFormat(ModeValue);
@@ -471,8 +487,8 @@ bool AMDGPULowerVGPREncoding::updateSetregModeImm(MachineInstr &MI,
   MachineOperand *ImmOp = TII->getNamedOperand(MI, AMDGPU::OpName::imm);
   int64_t OldImm = ImmOp->getImm();
   // Note that Offset is ignored for mode bits here.
-  int64_t NewImm =
-      (OldImm & ~AMDGPU::Hwreg::VGPR_MSB_MASK) | (SetregMode << VGPRMSBShift);
+  int64_t NewImm = (OldImm & ~int64_t(AMDGPU::Hwreg::VGPR_MSB_MASK)) |
+                   (SetregMode << VGPRMSBShift);
   ImmOp->setImm(NewImm);
   return NewImm != OldImm;
 }
@@ -480,8 +496,8 @@ bool AMDGPULowerVGPREncoding::updateSetregModeImm(MachineInstr &MI,
 bool AMDGPULowerVGPREncoding::handleSetregMode(MachineInstr &MI) {
   using namespace AMDGPU::Hwreg;
 
-  assert(MI.getOpcode() == AMDGPU::S_SETREG_IMM32_B32 &&
-         "only S_SETREG_IMM32_B32 needs to be handled");
+  assert(SIInstrInfo::isSSetRegImm32(MI.getOpcode()) &&
+         "only S_SETREG_IMM32_B32 variants need to be handled");
 
   LLVM_DEBUG(dbgs() << "  handleSetregMode: " << MI);
 
@@ -552,7 +568,7 @@ bool AMDGPULowerVGPREncoding::handleSetregMode(MachineInstr &MI) {
 
 bool AMDGPULowerVGPREncoding::run(MachineFunction &MF) {
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
-  if (!ST.has1024AddressableVGPRs())
+  if (!ST.hasVGPRMSBs())
     return false;
 
   TII = ST.getInstrInfo();
@@ -595,7 +611,7 @@ bool AMDGPULowerVGPREncoding::run(MachineFunction &MF) {
 
       if (MI.getOpcode() == AMDGPU::S_CLAUSE) {
         assert(!ClauseRemaining && "Nested clauses are not supported");
-        ClauseLen = MI.getOperand(0).getImm();
+        ClauseLen = static_cast<unsigned>(MI.getOperand(0).getImm());
         ClauseBreaks = (ClauseLen >> 8) & 15;
         ClauseLen = ClauseRemaining = (ClauseLen & 63) + 1;
         Clause = &MI;
@@ -604,7 +620,7 @@ bool AMDGPULowerVGPREncoding::run(MachineFunction &MF) {
         continue;
       }
 
-      if (MI.getOpcode() == AMDGPU::S_SETREG_IMM32_B32 &&
+      if (SIInstrInfo::isSSetRegImm32(MI.getOpcode()) &&
           ST.hasSetregVGPRMSBFixup()) {
         Changed |= handleSetregMode(MI);
         continue;

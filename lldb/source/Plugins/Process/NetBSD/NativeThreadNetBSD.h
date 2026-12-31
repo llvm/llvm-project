@@ -47,6 +47,9 @@ public:
 
   Status RemoveHardwareBreakpoint(lldb::addr_t addr) override;
 
+  llvm::Expected<std::unique_ptr<llvm::MemoryBuffer>>
+  GetSiginfo() const override;
+
 private:
   // Interface for friend classes
 
@@ -71,9 +74,7 @@ private:
 
   // Member Variables
   lldb::StateType m_state;
-  ThreadStopInfo m_stop_info;
   std::unique_ptr<NativeRegisterContextNetBSD> m_reg_context_up;
-  std::string m_stop_description;
   using WatchpointIndexMap = std::map<lldb::addr_t, uint32_t>;
   WatchpointIndexMap m_watchpoint_index_map;
   WatchpointIndexMap m_hw_break_index_map;

@@ -27,6 +27,7 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/CodeGen/LazyMachineBlockFrequencyInfo.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -35,13 +36,13 @@
 #include "llvm/CodeGen/MachineOperand.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/MachineSizeOpts.h"
+#include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/CodeGen/TargetOpcodes.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/Function.h"
 #include "llvm/MC/MCInstrDesc.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MathExtras.h"
@@ -53,11 +54,6 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "x86-optimize-leas"
-
-static cl::opt<bool>
-    DisableX86LEAOpt("disable-x86-lea-opt", cl::Hidden,
-                     cl::desc("X86: Disable LEA optimizations."),
-                     cl::init(false));
 
 STATISTIC(NumSubstLEAs, "Number of LEA instruction substitutions");
 STATISTIC(NumRedundantLEAs, "Number of redundant LEA instructions removed");
@@ -118,25 +114,7 @@ namespace llvm {
 template <> struct DenseMapInfo<MemOpKey> {
   using PtrInfo = DenseMapInfo<const MachineOperand *>;
 
-  static inline MemOpKey getEmptyKey() {
-    return MemOpKey(PtrInfo::getEmptyKey(), PtrInfo::getEmptyKey(),
-                    PtrInfo::getEmptyKey(), PtrInfo::getEmptyKey(),
-                    PtrInfo::getEmptyKey());
-  }
-
-  static inline MemOpKey getTombstoneKey() {
-    return MemOpKey(PtrInfo::getTombstoneKey(), PtrInfo::getTombstoneKey(),
-                    PtrInfo::getTombstoneKey(), PtrInfo::getTombstoneKey(),
-                    PtrInfo::getTombstoneKey());
-  }
-
   static unsigned getHashValue(const MemOpKey &Val) {
-    // Checking any field of MemOpKey is enough to determine if the key is
-    // empty or tombstone.
-    assert(Val.Disp != PtrInfo::getEmptyKey() && "Cannot hash the empty key");
-    assert(Val.Disp != PtrInfo::getTombstoneKey() &&
-           "Cannot hash the tombstone key");
-
     hash_code Hash = hash_combine(*Val.Operands[0], *Val.Operands[1],
                                   *Val.Operands[2], *Val.Operands[3]);
 
@@ -174,12 +152,6 @@ template <> struct DenseMapInfo<MemOpKey> {
   }
 
   static bool isEqual(const MemOpKey &LHS, const MemOpKey &RHS) {
-    // Checking any field of MemOpKey is enough to determine if the key is
-    // empty or tombstone.
-    if (RHS.Disp == PtrInfo::getEmptyKey())
-      return LHS.Disp == PtrInfo::getEmptyKey();
-    if (RHS.Disp == PtrInfo::getTombstoneKey())
-      return LHS.Disp == PtrInfo::getTombstoneKey();
     return LHS == RHS;
   }
 };
@@ -290,7 +262,6 @@ private:
 
   MachineRegisterInfo *MRI = nullptr;
   const X86InstrInfo *TII = nullptr;
-  const X86RegisterInfo *TRI = nullptr;
 };
 
 class X86OptimizeLEAsLegacy : public MachineFunctionPass {
@@ -309,7 +280,12 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.addRequired<ProfileSummaryInfoWrapperPass>();
     AU.addRequired<LazyMachineBlockFrequencyInfoPass>();
+    AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 };
 
@@ -348,8 +324,8 @@ bool X86OptimizeLEAsImpl::chooseBestLEA(
     const SmallVectorImpl<MachineInstr *> &List, const MachineInstr &MI,
     MachineInstr *&BestLEA, int64_t &AddrDispShift, int &Dist) {
   const MCInstrDesc &Desc = MI.getDesc();
-  int MemOpNo = X86II::getMemoryOperandNo(Desc.TSFlags) +
-                X86II::getOperandBias(Desc);
+  int MemOpNo = X86II::getMemoryOperandIdx(Desc);
+  assert(MemOpNo >= 0 && "Expected a memory operand");
 
   BestLEA = nullptr;
 
@@ -367,8 +343,8 @@ bool X86OptimizeLEAsImpl::chooseBestLEA(
     // example MOV8mr_NOREX. We could constrain the register class of the LEA
     // def to suit MI, however since this case is very rare and hard to
     // reproduce in a test it's just more reliable to skip the LEA.
-    if (TII->getRegClass(Desc, MemOpNo + X86::AddrBaseReg) !=
-        MRI->getRegClass(DefMI->getOperand(0).getReg()))
+    if (!TII->getRegClass(Desc, MemOpNo + X86::AddrBaseReg)
+             ->hasSubClassEq(MRI->getRegClass(DefMI->getOperand(0).getReg())))
       continue;
 
     // Choose the closest LEA instruction from the list, prior to MI if
@@ -423,7 +399,8 @@ int64_t X86OptimizeLEAsImpl::getAddrDispShift(const MachineInstr &MI1,
 // Check that the Last LEA can be replaced by the First LEA. To be so,
 // these requirements must be met:
 // 1) Addresses calculated by LEAs differ only by displacement.
-// 2) Def registers of LEAs belong to the same class.
+// 2) The def register of the First LEA is in the class of the def register of
+//    the Last LEA.
 // 3) All uses of the Last LEA def register are replaceable, thus the
 //    register is used only as address base.
 bool X86OptimizeLEAsImpl::isReplaceable(const MachineInstr &First,
@@ -432,12 +409,13 @@ bool X86OptimizeLEAsImpl::isReplaceable(const MachineInstr &First,
   assert(isLEA(First) && isLEA(Last) &&
          "The function works only with LEA instructions");
 
-  // Make sure that LEA def registers belong to the same class. There may be
-  // instructions (like MOV8mr_NOREX) which allow a limited set of registers to
-  // be used as their operands, so we must be sure that replacing one LEA
-  // with another won't lead to putting a wrong register in the instruction.
-  if (MRI->getRegClass(First.getOperand(0).getReg()) !=
-      MRI->getRegClass(Last.getOperand(0).getReg()))
+  // Make sure that the First LEA def register is in the class of the Last LEA
+  // def register. There may be instructions (like MOV8mr_NOREX) which allow a
+  // limited set of registers to be used as their operands, so we must be sure
+  // that replacing one LEA with another won't lead to putting a wrong register
+  // in the instruction.
+  if (!MRI->getRegClass(Last.getOperand(0).getReg())
+           ->hasSubClassEq(MRI->getRegClass(First.getOperand(0).getReg())))
     return false;
 
   // Get new address displacement.
@@ -450,15 +428,12 @@ bool X86OptimizeLEAsImpl::isReplaceable(const MachineInstr &First,
     MachineInstr &MI = *MO.getParent();
 
     // Get the number of the first memory operand.
-    const MCInstrDesc &Desc = MI.getDesc();
-    int MemOpNo = X86II::getMemoryOperandNo(Desc.TSFlags);
+    int MemOpNo = X86II::getMemoryOperandIdx(MI.getDesc());
 
     // If the use instruction has no memory operand - the LEA is not
     // replaceable.
     if (MemOpNo < 0)
       return false;
-
-    MemOpNo += X86II::getOperandBias(Desc);
 
     // If the address base of the use instruction is not the LEA def register -
     // the LEA is not replaceable.
@@ -514,14 +489,11 @@ bool X86OptimizeLEAsImpl::removeRedundantAddrCalc(MemOpMap &LEAs) {
       continue;
 
     // Get the number of the first memory operand.
-    const MCInstrDesc &Desc = MI.getDesc();
-    int MemOpNo = X86II::getMemoryOperandNo(Desc.TSFlags);
+    int MemOpNo = X86II::getMemoryOperandIdx(MI.getDesc());
 
     // If instruction has no memory operand - skip it.
     if (MemOpNo < 0)
       continue;
-
-    MemOpNo += X86II::getOperandBias(Desc);
 
     // Do not call chooseBestLEA if there was no matching LEA
     auto Insns = LEAs.find(getMemOpKey(MI, MemOpNo));
@@ -553,9 +525,6 @@ bool X86OptimizeLEAsImpl::removeRedundantAddrCalc(MemOpMap &LEAs) {
                   InstrPos[&*std::prev(MachineBasicBlock::iterator(DefMI))]) &&
              "Instruction positioning is broken");
     }
-
-    // Since we can possibly extend register lifetime, clear kill flags.
-    MRI->clearKillFlags(DefMI->getOperand(0).getReg());
 
     ++NumSubstLEAs;
     LLVM_DEBUG(dbgs() << "OptimizeLEAs: Candidate to replace: "; MI.dump(););
@@ -675,10 +644,8 @@ bool X86OptimizeLEAsImpl::removeRedundantLEAs(MemOpMap &LEAs) {
           }
 
           // Get the number of the first memory operand.
-          const MCInstrDesc &Desc = MI.getDesc();
-          int MemOpNo =
-              X86II::getMemoryOperandNo(Desc.TSFlags) +
-              X86II::getOperandBias(Desc);
+          int MemOpNo = X86II::getMemoryOperandIdx(MI.getDesc());
+          assert(MemOpNo >= 0 && "Expected a memory operand");
 
           // Update address base.
           MO.setReg(FirstVReg);
@@ -690,9 +657,6 @@ bool X86OptimizeLEAsImpl::removeRedundantLEAs(MemOpMap &LEAs) {
           else if (!Op.isJTI())
             Op.setOffset(Op.getOffset() + AddrDispShift);
         }
-
-        // Since we can possibly extend register lifetime, clear kill flags.
-        MRI->clearKillFlags(FirstVReg);
 
         ++NumRedundantLEAs;
         LLVM_DEBUG(dbgs() << "OptimizeLEAs: Remove redundant LEA: ";
@@ -721,12 +685,12 @@ bool X86OptimizeLEAsImpl::runOnMachineFunction(
     MachineBlockFrequencyInfo *MBFI) {
   bool Changed = false;
 
-  if (DisableX86LEAOpt)
+  const X86Subtarget &ST = MF.getSubtarget<X86Subtarget>();
+  if (ST.getCLOpts().disable_x86_lea_opt)
     return false;
 
   MRI = &MF.getRegInfo();
-  TII = MF.getSubtarget<X86Subtarget>().getInstrInfo();
-  TRI = MF.getSubtarget<X86Subtarget>().getRegisterInfo();
+  TII = ST.getInstrInfo();
 
   // Process all basic blocks.
   for (auto &MBB : MF) {
@@ -768,6 +732,7 @@ bool X86OptimizeLEAsLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86OptimizeLEAsPass::run(MachineFunction &MF,
                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   ProfileSummaryInfo *PSI =
       MFAM.getResult<ModuleAnalysisManagerMachineFunctionProxy>(MF)
           .getCachedResult<ProfileSummaryAnalysis>(

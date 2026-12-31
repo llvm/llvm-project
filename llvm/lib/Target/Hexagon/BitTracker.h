@@ -26,7 +26,8 @@ class MachineRegisterInfo;
 class MachineBasicBlock;
 class MachineFunction;
 class raw_ostream;
-class TargetRegisterClass;
+class MCRegisterClass;
+using TargetRegisterClass = MCRegisterClass;
 class TargetRegisterInfo;
 
 struct BitTracker {
@@ -60,6 +61,7 @@ private:
   void visitNonBranch(const MachineInstr &MI);
   void visitBranchesFrom(const MachineInstr &BI);
   void visitUsesOf(Register Reg);
+  bool putRefCell(RegisterRef RD);
 
   using CFGEdge = std::pair<int, int>;
   using EdgeSetType = std::set<CFGEdge>;

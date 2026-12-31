@@ -19,7 +19,7 @@
 template <typename T> using Private = __gpu_private T;
 template <typename T> using Constant = __gpu_constant T;
 template <typename T> using Local = __gpu_local T;
-template <typename T> using Global = __gpu_local T;
+template <typename T> using Global = __gpu_global T;
 
 // See definition in OpenMP (omp.h.var/omp_lib.(F90|h).var)
 #define omp_initial_device -1
@@ -104,9 +104,12 @@ enum kmp_sched_t {
 
 struct TaskDescriptorTy;
 using TaskFnTy = int32_t (*)(int32_t global_tid, TaskDescriptorTy *taskDescr);
+/// The leading fields of the compiler's kmp_task_t.
 struct TaskDescriptorTy {
   void *Payload;
   TaskFnTy TaskFn;
+  /// Where an untied task resumes when it is next executed.
+  int32_t PartId;
 };
 
 using LaneMaskTy = uint64_t;

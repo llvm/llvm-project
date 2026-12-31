@@ -268,48 +268,50 @@ define i128 @cmov_bsf128(i128 %x, i128 %y) nounwind {
 ; X86-NEXT:    subl $16, %esp
 ; X86-NEXT:    movl 32(%ebp), %ecx
 ; X86-NEXT:    movl 24(%ebp), %edx
-; X86-NEXT:    movl 28(%ebp), %edi
-; X86-NEXT:    movl %edi, %eax
-; X86-NEXT:    orl 36(%ebp), %eax
-; X86-NEXT:    movl %edx, %esi
-; X86-NEXT:    orl %ecx, %esi
-; X86-NEXT:    orl %eax, %esi
+; X86-NEXT:    movl 36(%ebp), %ebx
+; X86-NEXT:    movl 28(%ebp), %esi
+; X86-NEXT:    movl %esi, %eax
+; X86-NEXT:    orl %ebx, %eax
+; X86-NEXT:    movl %edx, %edi
+; X86-NEXT:    orl %ecx, %edi
+; X86-NEXT:    orl %eax, %edi
 ; X86-NEXT:    movl 8(%ebp), %eax
 ; X86-NEXT:    je .LBB8_1
 ; X86-NEXT:  # %bb.2: # %cond.false
 ; X86-NEXT:    testl %edx, %edx
 ; X86-NEXT:    jne .LBB8_3
 ; X86-NEXT:  # %bb.4: # %cond.false
-; X86-NEXT:    rep bsfl %edi, %ebx
-; X86-NEXT:    addl $32, %ebx
+; X86-NEXT:    rep bsfl %esi, %edi
+; X86-NEXT:    addl $32, %edi
 ; X86-NEXT:    testl %ecx, %ecx
 ; X86-NEXT:    je .LBB8_7
 ; X86-NEXT:  .LBB8_6:
-; X86-NEXT:    rep bsfl %ecx, %esi
+; X86-NEXT:    rep bsfl %ecx, %ebx
 ; X86-NEXT:    jmp .LBB8_8
 ; X86-NEXT:  .LBB8_1:
-; X86-NEXT:    movl $128, %ebx
+; X86-NEXT:    movl $128, %edi
 ; X86-NEXT:    jmp .LBB8_11
 ; X86-NEXT:  .LBB8_3:
-; X86-NEXT:    rep bsfl %edx, %ebx
+; X86-NEXT:    rep bsfl %edx, %edi
 ; X86-NEXT:    testl %ecx, %ecx
 ; X86-NEXT:    jne .LBB8_6
 ; X86-NEXT:  .LBB8_7: # %cond.false
-; X86-NEXT:    rep bsfl 36(%ebp), %esi
-; X86-NEXT:    addl $32, %esi
+; X86-NEXT:    rep bsfl %ebx, %ebx
+; X86-NEXT:    addl $32, %ebx
 ; X86-NEXT:  .LBB8_8: # %cond.false
 ; X86-NEXT:    movl %edx, %ecx
-; X86-NEXT:    orl %edi, %ecx
+; X86-NEXT:    orl %esi, %ecx
 ; X86-NEXT:    jne .LBB8_10
 ; X86-NEXT:  # %bb.9: # %cond.false
-; X86-NEXT:    addl $64, %esi
-; X86-NEXT:    movl %esi, %ebx
+; X86-NEXT:    addl $64, %ebx
+; X86-NEXT:    movl %ebx, %edi
 ; X86-NEXT:  .LBB8_10: # %cond.false
 ; X86-NEXT:    movl 32(%ebp), %ecx
+; X86-NEXT:    movl 36(%ebp), %ebx
 ; X86-NEXT:  .LBB8_11: # %cond.end
 ; X86-NEXT:    orl %ecx, %edx
-; X86-NEXT:    orl 36(%ebp), %edi
-; X86-NEXT:    orl %edx, %edi
+; X86-NEXT:    orl %ebx, %esi
+; X86-NEXT:    orl %edx, %esi
 ; X86-NEXT:    je .LBB8_12
 ; X86-NEXT:  # %bb.13: # %cond.end
 ; X86-NEXT:    xorl %ecx, %ecx
@@ -320,12 +322,12 @@ define i128 @cmov_bsf128(i128 %x, i128 %y) nounwind {
 ; X86-NEXT:    movl 52(%ebp), %esi
 ; X86-NEXT:    movl 48(%ebp), %edx
 ; X86-NEXT:    movl 44(%ebp), %ecx
-; X86-NEXT:    movl 40(%ebp), %ebx
+; X86-NEXT:    movl 40(%ebp), %edi
 ; X86-NEXT:  .LBB8_14: # %cond.end
 ; X86-NEXT:    movl %esi, 12(%eax)
 ; X86-NEXT:    movl %edx, 8(%eax)
 ; X86-NEXT:    movl %ecx, 4(%eax)
-; X86-NEXT:    movl %ebx, (%eax)
+; X86-NEXT:    movl %edi, (%eax)
 ; X86-NEXT:    leal -12(%ebp), %esp
 ; X86-NEXT:    popl %esi
 ; X86-NEXT:    popl %edi

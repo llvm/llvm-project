@@ -3,7 +3,6 @@
 Test that the expression parser returns proper Unicode strings.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -23,7 +22,7 @@ from lldbsuite.test import lldbutil
 # }
 
 
-@skipIfWasm  # no expression evaluation
+@requireExpressionEvaluation
 class UnicodeLiteralsTestCase(TestBase):
     def test_expr1(self):
         """Test that the expression parser returns proper Unicode strings."""

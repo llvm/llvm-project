@@ -2,20 +2,21 @@
 Tests that frame variable and expr work for
 C++ unions and their static data members.
 """
+
 import lldb
 from lldbsuite.test.lldbtest import *
 from lldbsuite.test.decorators import *
 import lldbsuite.test.lldbutil as lldbutil
 
 
-@skipIfWasm  # no expression evaluation
+@requireExpressionEvaluation
 class CppUnionStaticMembersTestCase(TestBase):
     def test_print_union(self):
         """Tests that frame variable and expr work
         for union with static data members"""
         self.build()
 
-        (target, process, main_thread, _) = lldbutil.run_to_source_breakpoint(
+        target, process, main_thread, _ = lldbutil.run_to_source_breakpoint(
             self, "return 0", lldb.SBFileSpec("main.cpp")
         )
 
@@ -33,13 +34,12 @@ class CppUnionStaticMembersTestCase(TestBase):
             result_children=[ValueCheck(name="val", value="137")],
         )
 
-    @expectedFailureWindows
     def test_expr_union_static_members(self):
         """Tests that frame variable and expr work
         for union static data members"""
         self.build()
 
-        (target, process, main_thread, _) = lldbutil.run_to_source_breakpoint(
+        target, process, main_thread, _ = lldbutil.run_to_source_breakpoint(
             self, "return 0", lldb.SBFileSpec("main.cpp")
         )
 
@@ -50,14 +50,16 @@ class CppUnionStaticMembersTestCase(TestBase):
             result_children=[ValueCheck(name="val", value="42")],
         )
 
-    @expectedFailureWindows
+    @expectedFailureAll(
+        bugnumber="llvm.org/pr149498", oslist=["windows"], debug_info="pdb"
+    )
     def test_union_in_anon_namespace(self):
         """Tests that frame variable and expr work
         for union static data members in anonymous
         namespaces"""
         self.build()
 
-        (target, process, main_thread, _) = lldbutil.run_to_source_breakpoint(
+        target, process, main_thread, _ = lldbutil.run_to_source_breakpoint(
             self, "return 0", lldb.SBFileSpec("main.cpp")
         )
 

@@ -14,6 +14,7 @@
 #include "FormatStringParsing.h"
 #include "clang/Basic/LangOptions.h"
 #include "clang/Basic/TargetInfo.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/ConvertUTF.h"
 #include <optional>
 
@@ -21,6 +22,7 @@ using clang::analyze_format_string::ArgType;
 using clang::analyze_format_string::ConversionSpecifier;
 using clang::analyze_format_string::FormatSpecifier;
 using clang::analyze_format_string::FormatStringHandler;
+using clang::analyze_format_string::FormatStringParser;
 using clang::analyze_format_string::LengthModifier;
 using clang::analyze_format_string::OptionalAmount;
 using namespace clang;
@@ -33,8 +35,8 @@ FormatStringHandler::~FormatStringHandler() {}
 // scanf format strings.
 //===----------------------------------------------------------------------===//
 
-OptionalAmount clang::analyze_format_string::ParseAmount(const char *&Beg,
-                                                         const char *E) {
+OptionalAmount FormatStringParser::parseAmount(const char *&Beg,
+                                               const char *E) const {
   const char *I = Beg;
   UpdateOnReturn<const char *> UpdateBeg(Beg, I);
 
@@ -59,22 +61,40 @@ OptionalAmount clang::analyze_format_string::ParseAmount(const char *&Beg,
   return OptionalAmount();
 }
 
-OptionalAmount clang::analyze_format_string::ParseNonPositionAmount(
-    const char *&Beg, const char *E, unsigned &argIndex) {
+bool FormatStringParser::parseWidthModifier(const char *&I, const char *E,
+                                            unsigned &BitWidth,
+                                            unsigned &ModifierLength) const {
+  StringRef W = StringRef(I, E - I).take_while(llvm::isDigit);
+  if (W.empty() || W.front() == '0')
+    return false;
+
+  if (W.getAsInteger(10, BitWidth))
+    return false;
+
+  I = W.end();
+  ModifierLength += W.size();
+
+  return true;
+}
+
+OptionalAmount
+FormatStringParser::parseNonPositionAmount(const char *&Beg, const char *E,
+                                           unsigned &argIndex) const {
   if (*Beg == '*') {
     ++Beg;
     return OptionalAmount(OptionalAmount::Arg, argIndex++, Beg, 0, false);
   }
 
-  return ParseAmount(Beg, E);
+  return parseAmount(Beg, E);
 }
 
-OptionalAmount clang::analyze_format_string::ParsePositionAmount(
-    FormatStringHandler &H, const char *Start, const char *&Beg, const char *E,
-    PositionContext p) {
+OptionalAmount
+FormatStringParser::parsePositionAmount(const char *Start, const char *&Beg,
+                                        const char *E,
+                                        PositionContext p) const {
   if (*Beg == '*') {
     const char *I = Beg + 1;
-    const OptionalAmount &Amt = ParseAmount(I, E);
+    const OptionalAmount &Amt = parseAmount(I, E);
 
     if (Amt.getHowSpecified() == OptionalAmount::NotSpecified) {
       H.HandleInvalidPosition(Beg, I - Beg, p);
@@ -109,18 +129,18 @@ OptionalAmount clang::analyze_format_string::ParsePositionAmount(
     return OptionalAmount(false);
   }
 
-  return ParseAmount(Beg, E);
+  return parseAmount(Beg, E);
 }
 
-bool clang::analyze_format_string::ParseFieldWidth(
-    FormatStringHandler &H, FormatSpecifier &CS, const char *Start,
-    const char *&Beg, const char *E, unsigned *argIndex) {
+bool FormatStringParser::parseFieldWidth(FormatSpecifier &CS, const char *Start,
+                                         const char *&Beg, const char *E,
+                                         unsigned *argIndex) const {
   // FIXME: Support negative field widths.
   if (argIndex) {
-    CS.setFieldWidth(ParseNonPositionAmount(Beg, E, *argIndex));
+    CS.setFieldWidth(parseNonPositionAmount(Beg, E, *argIndex));
   } else {
-    const OptionalAmount Amt = ParsePositionAmount(
-        H, Start, Beg, E, analyze_format_string::FieldWidthPos);
+    const OptionalAmount Amt = parsePositionAmount(
+        Start, Beg, E, analyze_format_string::FieldWidthPos);
 
     if (Amt.isInvalid())
       return true;
@@ -129,14 +149,12 @@ bool clang::analyze_format_string::ParseFieldWidth(
   return false;
 }
 
-bool clang::analyze_format_string::ParseArgPosition(FormatStringHandler &H,
-                                                    FormatSpecifier &FS,
-                                                    const char *Start,
-                                                    const char *&Beg,
-                                                    const char *E) {
+bool FormatStringParser::parseArgPosition(FormatSpecifier &FS,
+                                          const char *Start, const char *&Beg,
+                                          const char *E) const {
   const char *I = Beg;
 
-  const OptionalAmount &Amt = ParseAmount(I, E);
+  const OptionalAmount &Amt = parseAmount(I, E);
 
   if (I == E) {
     // No more characters left?
@@ -165,11 +183,9 @@ bool clang::analyze_format_string::ParseArgPosition(FormatStringHandler &H,
   return false;
 }
 
-bool clang::analyze_format_string::ParseVectorModifier(FormatStringHandler &H,
-                                                       FormatSpecifier &FS,
-                                                       const char *&I,
-                                                       const char *E,
-                                                       const LangOptions &LO) {
+bool FormatStringParser::parseVectorModifier(FormatSpecifier &FS,
+                                             const char *&I,
+                                             const char *E) const {
   if (!LO.OpenCL)
     return false;
 
@@ -182,7 +198,7 @@ bool clang::analyze_format_string::ParseVectorModifier(FormatStringHandler &H,
       return true;
     }
 
-    OptionalAmount NumElts = ParseAmount(I, E);
+    OptionalAmount NumElts = parseAmount(I, E);
     if (NumElts.getHowSpecified() != OptionalAmount::Constant) {
       H.HandleIncompleteSpecifier(Start, E - Start);
       return true;
@@ -194,11 +210,9 @@ bool clang::analyze_format_string::ParseVectorModifier(FormatStringHandler &H,
   return false;
 }
 
-bool clang::analyze_format_string::ParseLengthModifier(FormatSpecifier &FS,
-                                                       const char *&I,
-                                                       const char *E,
-                                                       const LangOptions &LO,
-                                                       bool IsScanf) {
+bool FormatStringParser::parseLengthModifier(FormatSpecifier &FS,
+                                             const char *&I,
+                                             const char *E) const {
   LengthModifier::Kind lmKind = LengthModifier::None;
   const char *lmPosition = I;
   switch (*I) {
@@ -286,7 +300,45 @@ bool clang::analyze_format_string::ParseLengthModifier(FormatSpecifier &FS,
     ++I;
     lmKind = LengthModifier::AsInt3264;
     break;
+  case 'H':
+    if (LO.C23) {
+      lmKind = LengthModifier::AsDecimal32;
+      ++I;
+      break;
+    }
+    return false;
+  case 'D':
+    if (LO.C23) {
+      ++I;
+      if (I != E && *I == 'D') {
+        ++I;
+        lmKind = LengthModifier::AsDecimal128;
+      } else {
+        lmKind = LengthModifier::AsDecimal64;
+      }
+      break;
+    }
+    return false;
   case 'w':
+    if (LO.C23) {
+      const char *WidthModifier = I + 1;
+      unsigned BitWidth = 0;
+      unsigned ModifierLength = 1;
+
+      LengthModifier::Kind WidthKind = LengthModifier::AsIntN;
+      if (WidthModifier != E && *WidthModifier == 'f') {
+        WidthModifier = I + 2;
+        ModifierLength = 2;
+        WidthKind = LengthModifier::AsFastIntN;
+      }
+
+      if (parseWidthModifier(WidthModifier, E, BitWidth, ModifierLength)) {
+        I = WidthModifier;
+        FS.setLengthModifier(
+            LengthModifier(lmPosition, WidthKind, BitWidth, ModifierLength));
+        return true;
+      }
+    }
     lmKind = LengthModifier::AsWide;
     ++I;
     break;
@@ -296,8 +348,9 @@ bool clang::analyze_format_string::ParseLengthModifier(FormatSpecifier &FS,
   return true;
 }
 
-bool clang::analyze_format_string::ParseUTF8InvalidSpecifier(
-    const char *SpecifierBegin, const char *FmtStrEnd, unsigned &Len) {
+bool FormatStringParser::parseUTF8InvalidSpecifier(const char *SpecifierBegin,
+                                                   const char *FmtStrEnd,
+                                                   unsigned &Len) const {
   if (SpecifierBegin + 1 >= FmtStrEnd)
     return false;
 
@@ -415,6 +468,9 @@ ArgType::matchesType(ASTContext &C, QualType argTy) const {
   case InvalidTy:
     llvm_unreachable("ArgType must be valid");
 
+  case UnsupportedTy:
+    return NoMatch;
+
   case UnknownTy:
     return Match;
 
@@ -464,7 +520,7 @@ ArgType::matchesType(ASTContext &C, QualType argTy) const {
   }
 
   case SpecificTy: {
-    if (TK != TypeKind::DontCare) {
+    if (TK == TypeKind::SizeT || TK == TypeKind::PtrdiffT) {
       return matchesSizeTPtrdiffT(C, argTy, T);
     }
 
@@ -691,6 +747,8 @@ ArgType::matchesArgType(ASTContext &C, const ArgType &Other) const {
   // Per matchesType.
   if (K == AK::InvalidTy || Other.K == AK::InvalidTy)
     return NoMatch;
+  if (K == AK::UnsupportedTy || Other.K == AK::UnsupportedTy)
+    return NoMatch;
   if (K == AK::UnknownTy || Other.K == AK::UnknownTy)
     return Match;
 
@@ -774,6 +832,22 @@ ArgType ArgType::makeVectorType(ASTContext &C, unsigned NumElts) const {
   return ArgType(Vec, Name);
 }
 
+ArgType ArgType::makeIntNType(ASTContext &Ctx, const LengthModifier &LengthMod,
+                              bool Signed) {
+  bool IsFast = LengthMod.getKind() == LengthModifier::AsFastIntN;
+  QualType Ty =
+      IsFast ? Ctx.getLeastIntTypeForBitwidth(LengthMod.getBitWidth(), Signed)
+             : Ctx.getIntTypeForBitwidth(LengthMod.getBitWidth(), Signed);
+  if (Ty.isNull())
+    return ArgType::Invalid();
+
+  ArgType Res(Ty);
+  Res.TK = IsFast ? (Signed ? TypeKind::FastIntN : TypeKind::FastUIntN)
+                  : (Signed ? TypeKind::IntN : TypeKind::UIntN);
+  Res.BitWidth = LengthMod.getBitWidth();
+  return Res;
+}
+
 QualType ArgType::getRepresentativeType(ASTContext &C) const {
   QualType Res;
   switch (K) {
@@ -781,6 +855,8 @@ QualType ArgType::getRepresentativeType(ASTContext &C) const {
     llvm_unreachable("No representative type for Invalid ArgType");
   case UnknownTy:
     llvm_unreachable("No representative type for Unknown ArgType");
+  case UnsupportedTy:
+    llvm_unreachable("No representative type for Unsupported ArgType");
   case AnyCharTy:
     Res = C.CharTy;
     break;
@@ -815,11 +891,41 @@ QualType ArgType::getRepresentativeType(ASTContext &C) const {
 }
 
 std::string ArgType::getRepresentativeTypeName(ASTContext &C) const {
-  std::string S = getRepresentativeType(C).getAsString(C.getPrintingPolicy());
+  std::string S;
+  if (K != UnsupportedTy)
+    S = getRepresentativeType(C).getAsString(C.getPrintingPolicy());
+
   std::string Alias;
   if (Name) {
     // Use a specific name for this type, e.g. "size_t".
     Alias = Name;
+  } else {
+    const char *Prefix = nullptr;
+    switch (TK) {
+    case TypeKind::IntN:
+      Prefix = "int";
+      break;
+    case TypeKind::UIntN:
+      Prefix = "uint";
+      break;
+    case TypeKind::FastIntN:
+      Prefix = "int_fast";
+      break;
+    case TypeKind::FastUIntN:
+      Prefix = "uint_fast";
+      break;
+    case TypeKind::DontCare:
+    case TypeKind::SizeT:
+    case TypeKind::PtrdiffT:
+      break;
+    }
+    if (Prefix) {
+      Alias = Prefix;
+      Alias += std::to_string(BitWidth);
+      Alias += "_t";
+    }
+  }
+  if (!Alias.empty()) {
     if (Ptr) {
       // If ArgType is actually a pointer to T, append an asterisk.
       Alias += (Alias[Alias.size() - 1] == '*') ? "*" : " *";
@@ -829,9 +935,11 @@ std::string ArgType::getRepresentativeTypeName(ASTContext &C) const {
       Alias.clear();
   }
 
-  if (!Alias.empty())
-    return std::string("'") + Alias + "' (aka '" + S + "')";
-  return std::string("'") + S + "'";
+  if (Alias.empty())
+    return std::string("'") + S + "'";
+
+  return std::string("'") + Alias + "'" +
+         (K == UnsupportedTy ? "" : " (aka '" + S + "')");
 }
 
 //===----------------------------------------------------------------------===//
@@ -847,7 +955,7 @@ analyze_format_string::OptionalAmount::getArgType(ASTContext &Ctx) const {
 // Methods on LengthModifier.
 //===----------------------------------------------------------------------===//
 
-const char *analyze_format_string::LengthModifier::toString() const {
+StringRef analyze_format_string::LengthModifier::toString() const {
   switch (kind) {
   case AsChar:
     return "hh";
@@ -875,6 +983,15 @@ const char *analyze_format_string::LengthModifier::toString() const {
     return "I64";
   case AsLongDouble:
     return "L";
+  case AsDecimal32:
+    return "H";
+  case AsDecimal64:
+    return "D";
+  case AsDecimal128:
+    return "DD";
+  case AsIntN:
+  case AsFastIntN:
+    return StringRef(Position, getLength());
   case AsAllocate:
     return "a";
   case AsMAllocate:
@@ -884,7 +1001,7 @@ const char *analyze_format_string::LengthModifier::toString() const {
   case None:
     return "";
   }
-  return nullptr;
+  llvm_unreachable("Invalid LengthModifier Kind!");
 }
 
 //===----------------------------------------------------------------------===//
@@ -1085,6 +1202,8 @@ bool FormatSpecifier::hasValidLengthModifier(const TargetInfo &Target,
     case ConversionSpecifier::XArg:
     case ConversionSpecifier::nArg:
       return true;
+    case ConversionSpecifier::FreeBSDbArg:
+      return Target.getTriple().isOSOpenBSD();
     case ConversionSpecifier::FreeBSDrArg:
     case ConversionSpecifier::FreeBSDyArg:
       return Target.getTriple().isOSFreeBSD() || Target.getTriple().isPS();
@@ -1125,6 +1244,8 @@ bool FormatSpecifier::hasValidLengthModifier(const TargetInfo &Target,
     case ConversionSpecifier::ScanListArg:
     case ConversionSpecifier::ZArg:
       return true;
+    case ConversionSpecifier::FreeBSDbArg:
+      return Target.getTriple().isOSOpenBSD();
     case ConversionSpecifier::FreeBSDrArg:
     case ConversionSpecifier::FreeBSDyArg:
       return Target.getTriple().isOSFreeBSD() || Target.getTriple().isPS();
@@ -1155,6 +1276,35 @@ bool FormatSpecifier::hasValidLengthModifier(const TargetInfo &Target,
     default:
       return false;
     }
+
+  case LengthModifier::AsIntN:
+  case LengthModifier::AsFastIntN: {
+    if (!LO.C23)
+      return false;
+
+    TargetInfo::IntType TargetType =
+        LM.getKind() == LengthModifier::AsIntN
+            ? Target.getIntTypeByWidth(LM.getBitWidth(), /*IsSigned=*/true)
+            : Target.getLeastIntTypeByWidth(LM.getBitWidth(),
+                                            /*IsSigned=*/true);
+    if (TargetType == TargetInfo::NoInt)
+      return false;
+
+    switch (CS.getKind()) {
+    case ConversionSpecifier::bArg:
+    case ConversionSpecifier::BArg:
+    case ConversionSpecifier::dArg:
+    case ConversionSpecifier::iArg:
+    case ConversionSpecifier::oArg:
+    case ConversionSpecifier::uArg:
+    case ConversionSpecifier::xArg:
+    case ConversionSpecifier::XArg:
+    case ConversionSpecifier::nArg:
+      return true;
+    default:
+      return false;
+    }
+  }
 
   case LengthModifier::AsAllocate:
     switch (CS.getKind()) {
@@ -1202,6 +1352,23 @@ bool FormatSpecifier::hasValidLengthModifier(const TargetInfo &Target,
     default:
       return false;
     }
+
+  case LengthModifier::AsDecimal32:
+  case LengthModifier::AsDecimal64:
+  case LengthModifier::AsDecimal128:
+    switch (CS.getKind()) {
+    case ConversionSpecifier::aArg:
+    case ConversionSpecifier::AArg:
+    case ConversionSpecifier::eArg:
+    case ConversionSpecifier::EArg:
+    case ConversionSpecifier::fArg:
+    case ConversionSpecifier::FArg:
+    case ConversionSpecifier::gArg:
+    case ConversionSpecifier::GArg:
+      return LO.C23;
+    default:
+      return false;
+    }
   }
   llvm_unreachable("Invalid LengthModifier Kind!");
 }
@@ -1217,6 +1384,11 @@ bool FormatSpecifier::hasStandardLengthModifier() const {
   case LengthModifier::AsSizeT:
   case LengthModifier::AsPtrDiff:
   case LengthModifier::AsLongDouble:
+  case LengthModifier::AsDecimal32:
+  case LengthModifier::AsDecimal64:
+  case LengthModifier::AsDecimal128:
+  case LengthModifier::AsIntN:
+  case LengthModifier::AsFastIntN:
     return true;
   case LengthModifier::AsAllocate:
   case LengthModifier::AsMAllocate:

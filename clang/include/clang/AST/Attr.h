@@ -38,6 +38,7 @@ namespace clang {
 class ASTContext;
 class AttributeCommonInfo;
 class FunctionDecl;
+class OMPAdjustArgsDescriptor;
 class OMPTraitInfo;
 class OpenACCClause;
 struct StructuralEquivalenceContext;
@@ -115,6 +116,8 @@ public:
 
   bool isEquivalent(const Attr &Other,
                     StructuralEquivalenceContext &Context) const;
+
+  void Profile(llvm::FoldingSetNodeID &ID, const ASTContext &Ctx) const;
 
   // Pretty print this attribute.
   void printPretty(raw_ostream &OS, const PrintingPolicy &Policy) const;
@@ -339,6 +342,16 @@ public:
 
   /// Is this parameter index valid?
   bool isValid() const { return IsValid; }
+
+  /// Does this parameter index refer to the C++ implicit 'this' parameter?
+  ///
+  /// Such an index has no AST-level encoding (\c getASTIndex excludes the
+  /// implicit object parameter), so callers that need the AST index must check
+  /// this first and handle the implicit object argument specially.
+  bool isThis() const {
+    assert(isValid() && "ParamIdx must be valid");
+    return HasThis && Idx == 1;
+  }
 
   /// Get the parameter index as it would normally be encoded for attributes at
   /// the source level of representation: one-origin including any C++ implicit

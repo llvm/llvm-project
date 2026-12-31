@@ -1,6 +1,5 @@
 """Test lldb reloads the inferior after it was changed during the session."""
 
-
 import time
 import lldb
 from lldbsuite.test.decorators import *
@@ -9,6 +8,7 @@ from lldbsuite.test import configuration
 from lldbsuite.test import lldbutil
 
 
+@requireNotWasm("wasm has no memory-protection faults/signals")
 class ChangedInferiorTestCase(TestBase):
     SHARED_BUILD_TESTCASE = False
 

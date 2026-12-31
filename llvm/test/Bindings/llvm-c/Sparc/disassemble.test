@@ -1,0 +1,6 @@
+; RUN: llvm-c-test --disassemble < %s | FileCheck %s
+
+sparcv9-linux-gnu NULL 40 00 00 02 10 80 00 02
+;CHECK: triple: sparcv9-linux-gnu, features: NULL
+;CHECK: 40 00 00 02                  call .+8
+;CHECK: 10 80 00 02                  ba .+8

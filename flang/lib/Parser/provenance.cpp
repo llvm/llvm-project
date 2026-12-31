@@ -8,6 +8,7 @@
 
 #include "flang/Parser/provenance.h"
 #include "flang/Common/idioms.h"
+#include "llvm/Support/FileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
 #include <set>
@@ -206,6 +207,21 @@ const SourceFile *AllSources::ReadStandardInput(llvm::raw_ostream &error) {
   return nullptr;
 }
 
+std::vector<std::string> AllSources::GetIncludedFilePaths() const {
+  std::vector<std::string> paths;
+  std::set<std::string> seen;
+  for (const auto &source : ownedSourceFiles_) {
+    const std::string &path{source->path()};
+    if (path.empty() || path == "-") {
+      continue;
+    }
+    if (seen.insert(path).second) {
+      paths.push_back(path);
+    }
+  }
+  return paths;
+}
+
 ProvenanceRange AllSources::AddIncludedFile(
     const SourceFile &source, ProvenanceRange from, bool isModule) {
   ProvenanceRange covers{range_.NextAfter(), source.bytes()};
@@ -283,7 +299,15 @@ void AllSources::EmitMessage(llvm::raw_ostream &o,
           [&](const Inclusion &inc) {
             std::size_t offset{origin.covers.MemberOffset(range->start())};
             SourcePosition pos{inc.source.GetSourcePosition(offset)};
-            o << pos.path << ':' << pos.line << ':' << pos.column << ": ";
+            // When -fdiagnostics-absolute-paths is in effect, resolve the
+            // source path to a simplified absolute path.
+            llvm::StringRef path{pos.path.get()};
+            llvm::SmallString<256> absPath;
+            if (getShowAbsolutePaths() &&
+                !llvm::sys::fs::real_path(path, absPath)) {
+              path = absPath;
+            }
+            o << path << ':' << pos.line << ':' << pos.column << ": ";
             EmitPrefix(o, color, prefix, this->getShowColors());
             o << message << '\n';
             if (echoSourceLine) {

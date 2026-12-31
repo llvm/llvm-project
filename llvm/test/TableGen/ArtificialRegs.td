@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-register-info -register-info-debug -I %p/../../include %s -o - 2>&1 >/dev/null | FileCheck %s --implicit-check-not=RegisterClass
+// RUN: llvm-tblgen -gen-register-info -register-info-debug -I %llvm_include %s -o - 2>&1 >/dev/null | FileCheck %s --implicit-check-not=RegisterClass
 
 include "llvm/Target/Target.td"
 
@@ -25,7 +25,7 @@ def DA : RegisterClass<"D", [i64], 64, (add D0, A)>;
 // Make sure there are no DA_and_RA and DA_with_hi kind of
 // classes that only contain artificial registers or are inferred
 // copies of already existing register classes that only differ
-// in the presence of artificial regsiters.
+// in the presence of artificial registers.
 //
 // CHECK-LABEL: RegisterClass RA:
 // CHECK-NEXT: SpillSize:

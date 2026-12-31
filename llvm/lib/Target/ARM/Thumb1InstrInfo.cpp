@@ -35,10 +35,6 @@ MCInst Thumb1InstrInfo::getNop() const {
       .addReg(0);
 }
 
-unsigned Thumb1InstrInfo::getUnindexedOpcode(unsigned Opc) const {
-  return 0;
-}
-
 void Thumb1InstrInfo::copyPhysReg(MachineBasicBlock &MBB,
                                   MachineBasicBlock::iterator I,
                                   const DebugLoc &DL, Register DestReg,
@@ -62,10 +58,14 @@ void Thumb1InstrInfo::copyPhysReg(MachineBasicBlock &MBB,
     UsedRegs.addLiveOuts(MBB);
 
     auto InstUpToI = MBB.end();
-    while (InstUpToI != I)
+    while (InstUpToI != I) {
       // The pre-decrement is on purpose here.
       // We want to have the liveness right before I.
-      UsedRegs.stepBackward(*--InstUpToI);
+      --InstUpToI;
+      if (InstUpToI->isDebugInstr())
+        continue;
+      UsedRegs.stepBackward(*InstUpToI);
+    }
 
     if (UsedRegs.available(ARM::CPSR)) {
       BuildMI(MBB, I, DL, get(ARM::tMOVSr), DestReg)
@@ -79,7 +79,7 @@ void Thumb1InstrInfo::copyPhysReg(MachineBasicBlock &MBB,
     BitVector Allocatable = RegInfo->getAllocatableSet(
         MF, RegInfo->getRegClass(ARM::hGPRRegClassID));
 
-    Register TmpReg = ARM::NoRegister;
+    Register TmpReg;
     // Prefer R12 as it is known to not be preserved anyway
     if (UsedRegs.available(ARM::R12) && Allocatable.test(ARM::R12)) {
       TmpReg = ARM::R12;
@@ -179,7 +179,7 @@ void Thumb1InstrInfo::expandLoadStackGuard(
          "TLS stack protector not supported for Thumb1 targets");
 
   unsigned Instr;
-  if (!GV->isDSOLocal())
+  if (!MF.getTarget().shouldAssumeDSOLocal(GV))
     Instr = ARM::tLDRLIT_ga_pcrel;
   else if (ST.genExecuteOnly() && ST.hasV8MBaselineOps())
     Instr = ARM::t2MOVi32imm;

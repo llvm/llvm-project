@@ -118,13 +118,24 @@ typedef struct vm_range_t {
 } vm_range_t;
 typedef kern_return_t (*memory_reader_t)(task_t, vm_address_t, vm_size_t, void **);
 typedef void (*vm_range_recorder_t)(task_t, void *, unsigned, vm_range_t *, unsigned);
+
+#if __has_feature(ptrauth_calls)
+#define MALLOC_INTROSPECT_FN_PTR(fn) __ptrauth(/*ptrauth_key_process_independent_code*/ 0, 1, __builtin_ptrauth_string_discriminator("malloc_introspect_fn." #fn)) fn
+#define MALLOC_INTROSPECT_TBL_PTR(ptr) __ptrauth(/* ptrauth_key_process_independent_data*/ 2, 0, __builtin_ptrauth_string_discriminator("malloc_introspect_tbl")) ptr
+#else
+#define MALLOC_INTROSPECT_FN_PTR(fn) fn
+#define MALLOC_INTROSPECT_TBL_PTR(ptr) ptr
+#endif
+
 typedef struct malloc_introspection_t {
-    kern_return_t (*enumerator)(task_t task, void *, unsigned type_mask, vm_address_t zone_address, memory_reader_t reader, vm_range_recorder_t recorder); /* enumerates all the malloc pointers in use */
+    kern_return_t (*MALLOC_INTROSPECT_FN_PTR(enumerator))(task_t task, void *, unsigned type_mask, vm_address_t zone_address, memory_reader_t reader, vm_range_recorder_t recorder); /* enumerates all the malloc pointers in use */
 } malloc_introspection_t;
+
 typedef struct malloc_zone_t {
     void *reserved1[12];
-    struct malloc_introspection_t	*introspect;
+    struct malloc_introspection_t	*MALLOC_INTROSPECT_TBL_PTR(introspect);
 } malloc_zone_t;
+
 kern_return_t malloc_get_all_zones(task_t, memory_reader_t, vm_address_t **, unsigned *);
 memory_reader_t task_peek = [](task_t, vm_address_t remote_address, vm_size_t, void **local_memory) -> kern_return_t {
     *local_memory = (void*) remote_address;
@@ -932,7 +943,7 @@ def find_variable(debugger, command, exe_ctx, result, internal_dict):
         default=False,
     )
     try:
-        (options, args) = parser.parse_args(command_args)
+        options, args = parser.parse_args(command_args)
     except:
         return
 
@@ -960,7 +971,7 @@ def ptr_refs(debugger, command, exe_ctx, result, internal_dict):
     command_args = shlex.split(command)
     parser = get_ptr_refs_options()
     try:
-        (options, args) = parser.parse_args(command_args)
+        options, args = parser.parse_args(command_args)
     except:
         return
 
@@ -1062,7 +1073,7 @@ def cstr_refs(debugger, command, exe_ctx, result, internal_dict):
     command_args = shlex.split(command)
     parser = get_cstr_refs_options()
     try:
-        (options, args) = parser.parse_args(command_args)
+        options, args = parser.parse_args(command_args)
     except:
         return
 
@@ -1166,7 +1177,7 @@ def malloc_info(debugger, command, exe_ctx, result, internal_dict):
     command_args = shlex.split(command)
     parser = get_malloc_info_options()
     try:
-        (options, args) = parser.parse_args(command_args)
+        options, args = parser.parse_args(command_args)
     except:
         return
     malloc_info_impl(exe_ctx, result, options, args)
@@ -1197,7 +1208,7 @@ struct $malloc_match {
 typedef struct callback_baton_t {
     range_callback_t callback;
     unsigned num_matches;
-    $malloc_match matches[2]; // Two items so they can be NULL terminated
+    $malloc_match matches[2]; // Two items so they can be null-terminated
     void *ptr;
 } callback_baton_t;
 range_callback_t range_callback = [](task_t task, void *baton, unsigned type, uintptr_t ptr_addr, uintptr_t ptr_size) -> void {
@@ -1272,13 +1283,10 @@ thread_stack_t stacks[NUM_STACKS];""" % (
             process.target.GetStackRedZoneSize(),
         )
         for stack_dict in stack_dicts:
-            result += (
-                """
+            result += """
 stacks[%(index)u].tid  = 0x%(tid)x;
 stacks[%(index)u].base = 0x%(base)x;
-stacks[%(index)u].size = 0x%(size)x;"""
-                % stack_dict
-            )
+stacks[%(index)u].size = 0x%(size)x;""" % stack_dict
         return result
     else:
         return ""
@@ -1323,17 +1331,12 @@ def get_sections_ranges_struct(process):
         result = """
 #define NUM_SEGMENTS %u
 typedef struct segment_range_t { uint64_t base; uint32_t size; } segment_range_t;
-segment_range_t segments[NUM_SEGMENTS];""" % (
-            segment_dicts_len,
-        )
+segment_range_t segments[NUM_SEGMENTS];""" % (segment_dicts_len,)
         for idx, segment_dict in enumerate(segment_dicts):
             segment_dict["index"] = idx
-            result += (
-                """
+            result += """
 segments[%(index)u].base = 0x%(base)x;
-segments[%(index)u].size = 0x%(size)x;"""
-                % segment_dict
-            )
+segments[%(index)u].size = 0x%(size)x;""" % segment_dict
         return result
     else:
         return ""
@@ -1358,7 +1361,7 @@ def objc_refs(debugger, command, exe_ctx, result, internal_dict):
     command_args = shlex.split(command)
     parser = get_objc_refs_options()
     try:
-        (options, args) = parser.parse_args(command_args)
+        options, args = parser.parse_args(command_args)
     except:
         return
 

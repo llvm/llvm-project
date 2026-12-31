@@ -42,7 +42,6 @@
 #include "llvm/MC/MCSymbolCOFF.h"
 #include "llvm/MC/MCTargetOptions.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/Format.h"
 #include "llvm/Support/MD5.h"
@@ -54,7 +53,6 @@
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
 #include <cassert>
-#include <climits>
 #include <cstddef>
 #include <cstdint>
 #include <ctime>
@@ -624,6 +622,9 @@ private:
   StringRef parseStringToEndOfStatement() override;
 
   bool parseTextItem(std::string &Data);
+  bool parseTextList(std::string &Result, StringRef IDVal);
+  bool setTextVariable(Variable &Var, StringRef Name, StringRef Value,
+                       SMLoc NameLoc, Variable::RedefinableKind Redefinable);
 
   unsigned getBinOpPrecedence(AsmToken::TokenKind K,
                               MCBinaryExpr::Opcode &Kind);
@@ -717,6 +718,7 @@ private:
     DK_END,
     DK_PUSHFRAME,
     DK_PUSHREG,
+    DK_PUSH2REGS,
     DK_SAVEREG,
     DK_SAVEXMM128,
     DK_SETFRAME,
@@ -749,6 +751,7 @@ private:
     BI_DATASIZE,
     BI_MODEL,
     BI_STACK,
+    BI_UNWINDVERSION,
   };
 
   /// Maps builtin name --> BuiltinSymbol enum, for builtins handled by this
@@ -854,6 +857,7 @@ private:
                                       StringRef Name);
 
   // "=", "equ", "textequ"
+  std::string getEquateText();
   bool parseDirectiveEquate(StringRef IDVal, StringRef Name,
                             DirectiveKind DirKind, SMLoc NameLoc);
 
@@ -958,12 +962,6 @@ private:
 };
 
 } // end anonymous namespace
-
-namespace llvm {
-
-extern cl::opt<unsigned> AsmMacroMaxNestingDepth;
-
-} // end namespace llvm
 
 enum { DEFAULT_ADDRSPACE = 0 };
 
@@ -1113,6 +1111,15 @@ bool MasmParser::expandMacros() {
   return false;
 }
 
+static const AsmToken &skipLineContinuations(AsmLexer &Lexer) {
+  while (Lexer.is(AsmToken::BackSlash) &&
+         Lexer.peekTok().is(AsmToken::EndOfStatement)) {
+    Lexer.Lex();
+    Lexer.Lex();
+  }
+  return Lexer.getTok();
+}
+
 const AsmToken &MasmParser::Lex(ExpandKind ExpandNextToken) {
   if (Lexer.getTok().is(AsmToken::Error))
     Error(Lexer.getErrLoc(), Lexer.getErr());
@@ -1153,13 +1160,7 @@ const AsmToken &MasmParser::Lex(ExpandKind ExpandNextToken) {
     tok = &Lexer.Lex();
   }
 
-  // Recognize and bypass line continuations.
-  while (tok->is(AsmToken::BackSlash) &&
-         peekTok().is(AsmToken::EndOfStatement)) {
-    // Eat both the backslash and the end of statement.
-    Lexer.Lex();
-    tok = &Lexer.Lex();
-  }
+  tok = &skipLineContinuations(Lexer);
 
   if (tok->is(AsmToken::Eof)) {
     // If this is the end of an included file, pop the parent file off the
@@ -1420,6 +1421,17 @@ bool MasmParser::parsePrimaryExpr(const MCExpr *&Res, SMLoc &EndLoc,
         return true;
       Res = MCUnaryExpr::createNot(Res, getContext(), FirstTokenLoc);
       return false;
+    }
+    // Parse IMAGEREL operator.
+    if (Identifier.equals_insensitive("imagerel")) {
+      if (parsePrimaryExpr(Res, EndLoc, nullptr))
+        return true;
+      if (const MCExpr *ModifiedRes =
+              applySpecifier(Res, MCSymbolRefExpr::VK_COFF_IMGREL32)) {
+        Res = ModifiedRes;
+        return false;
+      }
+      return Error(FirstTokenLoc, "cannot apply 'imagerel' to this expression");
     }
     // Parse directional local label references.
     if (Identifier.equals_insensitive("@b") ||
@@ -2196,7 +2208,6 @@ bool MasmParser::parseStatement(ParseStatementInfo &Info,
   case DK_ASSIGN:
   case DK_EQU:
   case DK_TEXTEQU:
-    Lex();
     return parseDirectiveEquate(nextVal, IDVal, DirKind, IDLoc);
   case DK_BYTE:
     if (afterNextTok.is(AsmToken::Identifier) &&
@@ -2396,12 +2407,8 @@ void MasmParser::DiagHandler(const SMDiagnostic &Diag, void *Context) {
 
   // Like SourceMgr::printMessage() we need to print the include stack if any
   // before printing the message.
-  unsigned DiagCurBuffer = DiagSrcMgr.FindBufferContainingLoc(DiagLoc);
-  if (!Parser->SavedDiagHandler && DiagCurBuffer &&
-      DiagCurBuffer != DiagSrcMgr.getMainFileID()) {
-    SMLoc ParentIncludeLoc = DiagSrcMgr.getParentIncludeLoc(DiagCurBuffer);
-    DiagSrcMgr.PrintIncludeStack(ParentIncludeLoc, OS);
-  }
+  if (!Parser->SavedDiagHandler)
+    DiagSrcMgr.printIncludeStackForDiagnostic(DiagLoc, OS);
 
   // If we have not parsed a cpp hash line filename comment or the source
   // manager changed or buffer changed (like in a nested include) then just
@@ -2745,7 +2752,7 @@ bool MasmParser::handleMacroEntry(const MCAsmMacro *M, SMLoc NameLoc,
                                   AsmToken::TokenKind ArgumentEndTok) {
   // Arbitrarily limit macro nesting depth (default matches 'as'). We can
   // eliminate this, although we should protect against infinite loops.
-  unsigned MaxNestingDepth = AsmMacroMaxNestingDepth;
+  unsigned MaxNestingDepth = MAI.getAsmMacroMaxNestingDepth();
   if (ActiveMacros.size() == MaxNestingDepth) {
     std::ostringstream MaxNestingDepthError;
     MaxNestingDepthError << "macros cannot be nested more than "
@@ -2908,6 +2915,39 @@ bool MasmParser::parseIdentifier(StringRef &Res,
   return false;
 }
 
+std::string MasmParser::getEquateText() {
+  AsmLexer TextLexer(MAI);
+  TextLexer.setLexMasmStrings(true);
+
+  SmallString<64> Text;
+  const char *Begin = getTok().getEndLoc().getPointer();
+  unsigned Buffer = CurBuffer;
+  for (unsigned Depth = EndStatementAtEOFStack.size(); Depth; --Depth) {
+    bool EndStatementAtEOF = EndStatementAtEOFStack[Depth - 1];
+    TextLexer.setBuffer(SrcMgr.getMemoryBuffer(Buffer)->getBuffer(), Begin,
+                        EndStatementAtEOF);
+    TextLexer.Lex();
+    while (skipLineContinuations(TextLexer).isNot(AsmToken::EndOfStatement) &&
+           TextLexer.isNot(AsmToken::Eof))
+      TextLexer.Lex();
+
+    Text += StringRef(Begin, TextLexer.getTok().getLoc().getPointer() - Begin);
+    if (TextLexer.is(AsmToken::EndOfStatement) || EndStatementAtEOF)
+      break;
+
+    // The EQU keyword can be in a text macro, with part or all of its value
+    // after the macro invocation.
+    SMLoc ResumeLoc = SrcMgr.getParentIncludeLoc(Buffer);
+    if (!ResumeLoc.isValid())
+      break;
+    if (!Text.empty())
+      Text += ' ';
+    Buffer = SrcMgr.FindBufferContainingLoc(ResumeLoc);
+    Begin = ResumeLoc.getPointer();
+  }
+  return Text.str().trim().str();
+}
+
 /// parseDirectiveEquate:
 ///  ::= name "=" expression
 ///    | name "equ" expression    (not redefinable)
@@ -2915,6 +2955,11 @@ bool MasmParser::parseIdentifier(StringRef &Res,
 ///    | name "textequ" text-list (redefinability unspecified)
 bool MasmParser::parseDirectiveEquate(StringRef IDVal, StringRef Name,
                                       DirectiveKind DirKind, SMLoc NameLoc) {
+  std::string EquateText;
+  if (DirKind == DK_EQU)
+    EquateText = getEquateText();
+  Lex(DirKind == DK_TEXTEQU ? DoNotExpandMacros : ExpandMacros);
+
   auto BuiltinIt = BuiltinSymbolMap.find(Name.lower());
   if (BuiltinIt != BuiltinSymbolMap.end())
     return Error(NameLoc, "cannot redefine a built-in symbol");
@@ -2925,54 +2970,46 @@ bool MasmParser::parseDirectiveEquate(StringRef IDVal, StringRef Name,
   }
 
   SMLoc StartLoc = Lexer.getLoc();
-  if (DirKind == DK_EQU || DirKind == DK_TEXTEQU) {
-    // "equ" and "textequ" both allow text expressions.
-    std::string Value;
-    std::string TextItem;
-    if (!parseTextItem(TextItem)) {
-      Value += TextItem;
-
-      // Accept a text-list, not just one text-item.
-      auto parseItem = [&]() -> bool {
-        if (parseTextItem(TextItem))
-          return TokError("expected text item");
-        Value += TextItem;
-        return false;
-      };
-      if (parseOptionalToken(AsmToken::Comma) && parseMany(parseItem))
-        return addErrorSuffix(" in '" + Twine(IDVal) + "' directive");
-
-      if (!Var.IsText || Var.TextValue != Value) {
-        switch (Var.Redefinable) {
-        case Variable::NOT_REDEFINABLE:
-          return Error(getTok().getLoc(), "invalid variable redefinition");
-        case Variable::WARN_ON_REDEFINITION:
-          if (Warning(NameLoc, "redefining '" + Name +
-                                   "', already defined on the command line")) {
-            return true;
-          }
-          break;
-        default:
-          break;
-        }
-      }
-      Var.IsText = true;
-      Var.TextValue = Value;
-      Var.Redefinable = Variable::REDEFINABLE;
-
-      return false;
-    }
-  }
-  if (DirKind == DK_TEXTEQU)
-    return TokError("expected <text> in '" + Twine(IDVal) + "' directive");
-
-  // Parse as expression assignment.
   const MCExpr *Expr;
   SMLoc EndLoc;
-  if (parseExpression(Expr, EndLoc))
+  bool ParsedExpr = false;
+
+  switch (DirKind) {
+  case DK_TEXTEQU: {
+    // textMacroDir: TEXTEQU/CATSTR accept a textList.
+    std::string Value;
+    if (!parseTextList(Value, IDVal))
+      return setTextVariable(Var, Name, Value, NameLoc, Variable::REDEFINABLE);
+    return TokError("expected <text> in '" + Twine(IDVal) + "' directive");
+  }
+  case DK_EQU: {
+    // equDir: EQU accepts equType ::= immExpr | textLiteral.
+    std::string Value;
+    if (!parseAngleBracketString(Value))
+      return setTextVariable(Var, Name, Value, NameLoc, Variable::REDEFINABLE);
+
+    // A value that isn't a single expression (e.g. "DWORD PTR") defines a
+    // text macro.
+    size_t NumPendingErrors = PendingErrors.size();
+    if (!parseExpression(Expr, EndLoc) &&
+        getTok().is(AsmToken::EndOfStatement)) {
+      ParsedExpr = true;
+      break;
+    }
+    PendingErrors.resize(NumPendingErrors);
+    while (getTok().isNot(AsmToken::EndOfStatement) &&
+           getTok().isNot(AsmToken::Eof))
+      Lex(DoNotExpandMacros);
+    return setTextVariable(Var, Name, EquateText, NameLoc,
+                           Variable::REDEFINABLE);
+  }
+  default:
+    break;
+  }
+
+  // Parse as expression assignment.
+  if (!ParsedExpr && parseExpression(Expr, EndLoc))
     return addErrorSuffix(" in '" + Twine(IDVal) + "' directive");
-  StringRef ExprAsString = StringRef(
-      StartLoc.getPointer(), EndLoc.getPointer() - StartLoc.getPointer());
 
   int64_t Value;
   if (!Expr->evaluateAsAbsolute(Value, getStreamer().getAssemblerPtr())) {
@@ -2982,27 +3019,11 @@ bool MasmParser::parseDirectiveEquate(StringRef IDVal, StringRef Name,
           "expected absolute expression; not all symbols have known values",
           {StartLoc, EndLoc});
 
-    // Not an absolute expression; define as a text replacement.
-    if (!Var.IsText || Var.TextValue != ExprAsString) {
-      switch (Var.Redefinable) {
-      case Variable::NOT_REDEFINABLE:
-        return Error(getTok().getLoc(), "invalid variable redefinition");
-      case Variable::WARN_ON_REDEFINITION:
-        if (Warning(NameLoc, "redefining '" + Name +
-                                 "', already defined on the command line")) {
-          return true;
-        }
-        break;
-      default:
-        break;
-      }
-    }
-
-    Var.IsText = true;
-    Var.TextValue = ExprAsString.str();
-    Var.Redefinable = Variable::REDEFINABLE;
-
-    return false;
+    // Not an absolute expression; define a text macro. Use the text as
+    // written, without expanding text macros (matching ml64's output), rather
+    // than the parsed tokens, which may come from text macro expansions.
+    return setTextVariable(Var, Name, EquateText, NameLoc,
+                           Variable::REDEFINABLE);
   }
 
   auto *Sym = static_cast<MCSymbolCOFF *>(getContext().parseSymbol(Var.Name));
@@ -3016,9 +3037,8 @@ bool MasmParser::parseDirectiveEquate(StringRef IDVal, StringRef Name,
       return Error(getTok().getLoc(), "invalid variable redefinition");
     case Variable::WARN_ON_REDEFINITION:
       if (Warning(NameLoc, "redefining '" + Name +
-                               "', already defined on the command line")) {
+                               "', already defined on the command line"))
         return true;
-      }
       break;
     default:
       break;
@@ -3158,6 +3178,46 @@ bool MasmParser::parseTextItem(std::string &Data) {
   }
   }
   llvm_unreachable("unhandled token kind");
+}
+
+/// textList ::= textItem | textList , [ ;; ] textItem
+bool MasmParser::parseTextList(std::string &Result, StringRef IDVal) {
+  std::string TextItem;
+  if (parseTextItem(TextItem))
+    return true;
+  Result += TextItem;
+  while (getTok().is(AsmToken::Comma)) {
+    Lex(DoNotExpandMacros);
+    if (getTok().is(AsmToken::EndOfStatement))
+      Lex(DoNotExpandMacros);
+    if (parseTextItem(TextItem))
+      return TokError("expected text item in '" + Twine(IDVal) + "' directive");
+    Result += TextItem;
+  }
+  return false;
+}
+
+/// Check redefinition rules and assign a text variable.
+bool MasmParser::setTextVariable(Variable &Var, StringRef Name, StringRef Value,
+                                 SMLoc NameLoc,
+                                 Variable::RedefinableKind Redefinable) {
+  if (!Var.IsText || Var.TextValue != Value) {
+    switch (Var.Redefinable) {
+    case Variable::NOT_REDEFINABLE:
+      return Error(getTok().getLoc(), "invalid variable redefinition");
+    case Variable::WARN_ON_REDEFINITION:
+      if (Warning(NameLoc, "redefining '" + Name +
+                               "', already defined on the command line"))
+        return true;
+      break;
+    default:
+      break;
+    }
+  }
+  Var.IsText = true;
+  Var.TextValue = Value.str();
+  Var.Redefinable = Redefinable;
+  return false;
 }
 
 /// parseDirectiveAscii:
@@ -4223,9 +4283,9 @@ bool MasmParser::emitAlignTo(int64_t Alignment) {
     // Check whether we should use optimal code alignment for this align
     // directive.
     const MCSection *Section = getStreamer().getCurrentSectionOnly();
-    if (MAI.useCodeAlign(*Section)) {
+    if (Section->isText()) {
       getStreamer().emitCodeAlignment(Align(Alignment),
-                                      &getTargetParser().getSTI(),
+                                      getTargetParser().getSTI(),
                                       /*MaxBytesToEmit=*/0);
     } else {
       // FIXME: Target specific behavior about how the "extra" bytes are filled.
@@ -4509,7 +4569,8 @@ bool MasmParser::parseDirectiveExtern() {
     SMLoc TypeLoc = getTok().getLoc();
     if (parseIdentifier(TypeName))
       return Error(TypeLoc, "expected type");
-    if (!TypeName.equals_insensitive("proc")) {
+    if (!TypeName.equals_insensitive("proc") &&
+        !TypeName.equals_insensitive("near")) {
       AsmTypeInfo Type;
       if (lookUpType(TypeName, Type))
         return Error(TypeLoc, "unrecognized type");
@@ -4614,11 +4675,11 @@ bool MasmParser::parseDirectiveComm(bool IsLocal) {
   // Create the Symbol as a common or local common with Size and Pow2Alignment.
   if (IsLocal) {
     getStreamer().emitLocalCommonSymbol(Sym, Size,
-                                        Align(1ULL << Pow2Alignment));
+                                        Align::fromLog2(Pow2Alignment));
     return false;
   }
 
-  getStreamer().emitCommonSymbol(Sym, Size, Align(1ULL << Pow2Alignment));
+  getStreamer().emitCommonSymbol(Sym, Size, Align::fromLog2(Pow2Alignment));
   return false;
 }
 
@@ -4627,18 +4688,24 @@ bool MasmParser::parseDirectiveComm(bool IsLocal) {
 ///              [[text]]
 ///              [[text]] delimiter [[text]]
 bool MasmParser::parseDirectiveComment(SMLoc DirectiveLoc) {
-  std::string FirstLine = parseStringTo(AsmToken::EndOfStatement);
-  size_t DelimiterEnd = FirstLine.find_first_of("\b\t\v\f\r\x1A ");
-  assert(DelimiterEnd != std::string::npos);
-  StringRef Delimiter = StringRef(FirstLine).take_front(DelimiterEnd);
-  if (Delimiter.empty())
+  // Scan the raw source rather than tokens: the comment text need not lex as
+  // valid tokens, and the delimiter may follow a ';'.
+  StringRef Buffer = SrcMgr.getMemoryBuffer(CurBuffer)->getBuffer();
+  StringRef Text =
+      Buffer.drop_front(getTok().getLoc().getPointer() - Buffer.data());
+  size_t Start = Text.find_first_not_of("\b\t\v\f\r\x1A ");
+  if (Start == StringRef::npos || Text[Start] == '\n')
     return Error(DirectiveLoc, "no delimiter in 'comment' directive");
-  do {
-    if (getTok().is(AsmToken::Eof))
-      return Error(DirectiveLoc, "unmatched delimiter in 'comment' directive");
-    Lex();  // eat end of statement
-  } while (
-      !StringRef(parseStringTo(AsmToken::EndOfStatement)).contains(Delimiter));
+
+  // The delimiter is the first non-blank character; the comment ends with the
+  // line that next contains it, which may be the first line.
+  size_t End = Text.find(Text[Start], Start + 1);
+  if (End == StringRef::npos)
+    return Error(DirectiveLoc, "unmatched delimiter in 'comment' directive");
+  End = std::min(Text.find('\n', End), Text.size());
+  jumpToLoc(SMLoc::getFromPointer(Text.data() + End), CurBuffer,
+            EndStatementAtEOFStack.back());
+  Lex();
   return parseEOL();
 }
 
@@ -5306,9 +5373,15 @@ void MasmParser::initializeDirectiveKindMap() {
   DirectiveKindMap[".errnz"] = DK_ERRNZ;
   DirectiveKindMap[".pushframe"] = DK_PUSHFRAME;
   DirectiveKindMap[".pushreg"] = DK_PUSHREG;
+  DirectiveKindMap[".push2reg"] = DK_PUSH2REGS;
+  DirectiveKindMap[".pop2reg"] = DK_PUSH2REGS;
+  DirectiveKindMap[".popreg"] = DK_PUSHREG;
   DirectiveKindMap[".savereg"] = DK_SAVEREG;
+  DirectiveKindMap[".restorereg"] = DK_SAVEREG;
   DirectiveKindMap[".savexmm128"] = DK_SAVEXMM128;
+  DirectiveKindMap[".restorexmm128"] = DK_SAVEXMM128;
   DirectiveKindMap[".setframe"] = DK_SETFRAME;
+  DirectiveKindMap[".unsetframe"] = DK_SETFRAME;
   DirectiveKindMap[".radix"] = DK_RADIX;
   DirectiveKindMap["db"] = DK_DB;
   DirectiveKindMap["dd"] = DK_DD;
@@ -5756,19 +5829,10 @@ static int rewritesSort(const AsmRewrite *AsmRewriteA,
 
 bool MasmParser::defineMacro(StringRef Name, StringRef Value) {
   Variable &Var = Variables[Name.lower()];
-  if (Var.Name.empty()) {
+  if (Var.Name.empty())
     Var.Name = Name;
-  } else if (Var.Redefinable == Variable::NOT_REDEFINABLE) {
-    return Error(SMLoc(), "invalid variable redefinition");
-  } else if (Var.Redefinable == Variable::WARN_ON_REDEFINITION &&
-             Warning(SMLoc(), "redefining '" + Name +
-                                  "', already defined on the command line")) {
-    return true;
-  }
-  Var.Redefinable = Variable::WARN_ON_REDEFINITION;
-  Var.IsText = true;
-  Var.TextValue = Value.str();
-  return false;
+  return setTextVariable(Var, Name, Value, SMLoc(),
+                         Variable::WARN_ON_REDEFINITION);
 }
 
 bool MasmParser::lookUpField(StringRef Name, AsmFieldInfo &Info) const {
@@ -6074,7 +6138,7 @@ bool MasmParser::parseMSInlineAsm(
         OS << "]";
       break;
     case AOK_Label:
-      OS << Ctx.getAsmInfo().getPrivateLabelPrefix() << AR.Label;
+      OS << Ctx.getAsmInfo().getInternalSymbolPrefix() << AR.Label;
       break;
     case AOK_Input:
       OS << '$' << InputIdx++;
@@ -6139,6 +6203,7 @@ void MasmParser::initializeBuiltinSymbolMaps() {
   // Numeric built-ins (supported in all versions)
   BuiltinSymbolMap["@version"] = BI_VERSION;
   BuiltinSymbolMap["@line"] = BI_LINE;
+  BuiltinSymbolMap["@unwindversion"] = BI_UNWINDVERSION;
 
   // Text built-ins (supported in all versions)
   BuiltinSymbolMap["@date"] = BI_DATE;
@@ -6186,6 +6251,9 @@ const MCExpr *MasmParser::evaluateBuiltinValue(BuiltinSymbol Symbol,
                                    ActiveMacros.front()->ExitBuffer);
     return MCConstantExpr::create(Line, getContext());
   }
+  case BI_UNWINDVERSION:
+    return MCConstantExpr::create(getStreamer().getDefaultWinCFIUnwindVersion(),
+                                  getContext());
   }
   llvm_unreachable("unhandled built-in symbol");
 }

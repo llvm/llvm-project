@@ -9,6 +9,7 @@
 #ifndef LLVM_CODEGEN_REMOVELOADSINTOFAKEUSES_H
 #define LLVM_CODEGEN_REMOVELOADSINTOFAKEUSES_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
@@ -16,8 +17,8 @@ namespace llvm {
 class RemoveLoadsIntoFakeUsesPass
     : public OptionalPassInfoMixin<RemoveLoadsIntoFakeUsesPass> {
 public:
-  PreservedAnalyses run(MachineFunction &MF,
-                        MachineFunctionAnalysisManager &MFAM);
+  LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
+                                 MachineFunctionAnalysisManager &MFAM);
 
   MachineFunctionProperties getRequiredProperties() const {
     return MachineFunctionProperties().setNoVRegs();

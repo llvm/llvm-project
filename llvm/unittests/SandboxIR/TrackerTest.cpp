@@ -2053,6 +2053,140 @@ define i32 @foo(i32 %arg0, i32 %arg1) {
   EXPECT_EQ(Ctx.getTracker().nestingDepth(), 0u);
   EXPECT_EQ(Add1->getOperand(0), Arg0);
   Checker.expectNoDiff();
+
+  // Check nested checkpoint with no changes after last save.
+  Ctx.save();
+  Add1->setOperand(0, Arg1);
+  Ctx.save();
+  Ctx.accept();
+  Ctx.revert();
+
+  // Check revert(/*RevertAll=*/true)
+  Checker.save();
+  Ctx.save();
+  EXPECT_EQ(Ctx.getTracker().nestingDepth(), 1u);
+  Add1->setOperand(0, Arg1);
+  Add1->setOperand(0, Arg1);
+  Ctx.save();
+  EXPECT_EQ(Ctx.getTracker().nestingDepth(), 2u);
+  Add1->setOperand(0, Arg0);
+  Ctx.revert(/*RevertAll=*/true);
+  EXPECT_EQ(Ctx.getTracker().nestingDepth(), 0u);
+  Checker.expectNoDiff();
+
+  // Check revert(/*RevertAll=*/false)
+  Checker.save();
+  Ctx.save();
+  EXPECT_EQ(Ctx.getTracker().nestingDepth(), 1u);
+  Add1->setOperand(0, Arg1);
+  Ctx.save();
+  EXPECT_EQ(Ctx.getTracker().nestingDepth(), 2u);
+  Add1->setOperand(0, Arg0);
+  Ctx.revert(/*RevertAll=*/false);
+  EXPECT_EQ(Ctx.getTracker().nestingDepth(), 1u);
+  EXPECT_EQ(Add1->getOperand(0), Arg1);
+  Ctx.revert(/*RevertAll=*/false);
+  EXPECT_EQ(Ctx.getTracker().nestingDepth(), 0u);
+  Checker.expectNoDiff();
+
+  // Check accept(/*AcceptAll=*/false)
+  auto *OrigOp = Add1->getOperand(0);
+  Ctx.save();
+  EXPECT_EQ(Ctx.getTracker().nestingDepth(), 1u);
+  Add1->setOperand(0, Arg1);
+  Ctx.save();
+  EXPECT_EQ(Ctx.getTracker().nestingDepth(), 2u);
+  Add1->setOperand(0, Arg0);
+  Ctx.accept(/*RevertAll=*/false);
+  EXPECT_EQ(Ctx.getTracker().nestingDepth(), 1u);
+  EXPECT_EQ(Add1->getOperand(0), Arg0);
+  Ctx.accept(/*RevertAll=*/false);
+  EXPECT_EQ(Ctx.getTracker().nestingDepth(), 0u);
+  EXPECT_EQ(Add1->getOperand(0), Arg0);
+  Add1->setOperand(0, OrigOp);
+
+  // Check accept(/*AcceptAll=*/true)
+  Ctx.save();
+  EXPECT_EQ(Ctx.getTracker().nestingDepth(), 1u);
+  Add1->setOperand(0, Arg1);
+  Ctx.save();
+  EXPECT_EQ(Ctx.getTracker().nestingDepth(), 2u);
+  Add1->setOperand(0, Arg0);
+  Ctx.accept(/*RevertAll=*/true);
+  EXPECT_EQ(Ctx.getTracker().nestingDepth(), 0u);
+  EXPECT_EQ(Add1->getOperand(0), Arg0);
+}
+
+TEST_F(TrackerTest, NestedCheckpointsDump) {
+  parseIR(C, R"IR(
+define i32 @foo(i32 %arg0, i32 %arg1) {
+  %add0 = add i32 %arg0, %arg0
+  %add1 = add i32 %add0, %add0
+  ret i32 %add1
+}
+)IR");
+  Function &LLVMF = *M->getFunction("foo");
+  sandboxir::Context Ctx(C);
+
+  auto *F = Ctx.createFunction(&LLVMF);
+  auto *BB = &*F->begin();
+  auto It = BB->begin();
+  sandboxir::Instruction *Add0 = &*It++;
+  sandboxir::Instruction *Add1 = &*It++;
+  std::string Str;
+  raw_string_ostream OS(Str);
+
+  // A save() with no IR changes.
+  Ctx.save();
+  Str.clear();
+  Ctx.getTracker().print(OS);
+  EXPECT_EQ("\n" + Str, R"DUMP(
+<Snapshot 0>
+)DUMP");
+
+  // Second save() back-to-back with no IR changes in between.
+  Ctx.save();
+  Str.clear();
+  Ctx.getTracker().print(OS);
+  EXPECT_EQ("\n" + Str, R"DUMP(
+<Snapshot 0>
+<Snapshot 1>
+)DUMP");
+
+  // Print after an IR change.
+  Add0->moveAfter(Add1);
+  Str.clear();
+  Ctx.getTracker().print(OS);
+  EXPECT_EQ("\n" + Str, R"DUMP(
+<Snapshot 0>
+<Snapshot 1>
+0. MoveInstr
+)DUMP");
+
+  // Save after the last IR change.
+  Ctx.save();
+  Str.clear();
+  Ctx.getTracker().print(OS);
+  EXPECT_EQ("\n" + Str, R"DUMP(
+<Snapshot 0>
+<Snapshot 1>
+0. MoveInstr
+<Snapshot 2>
+)DUMP");
+
+  // A second back-to-back save() with no IR changes in between.
+  Ctx.save();
+  Str.clear();
+  Ctx.getTracker().print(OS);
+  EXPECT_EQ("\n" + Str, R"DUMP(
+<Snapshot 0>
+<Snapshot 1>
+0. MoveInstr
+<Snapshot 2>
+<Snapshot 3>
+)DUMP");
+
+  Ctx.revert(true);
 }
 
 #endif // NDEBUG

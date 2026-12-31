@@ -10,7 +10,10 @@
 #ifndef LLVM_LIB_TARGET_AMDGPU_SIDEFINES_H
 #define LLVM_LIB_TARGET_AMDGPU_SIDEFINES_H
 
+#include "llvm/MC/MCInst.h"
 #include "llvm/MC/MCInstrDesc.h"
+#include "llvm/MC/MCInstrInfo.h"
+#include "llvm/Support/AMDGPUAddrSpace.h"
 
 namespace llvm {
 
@@ -47,11 +50,17 @@ enum {
   GFX1170 = 11,
   GFX12 = 12,
   GFX1250 = 13,
-  GFX13 = 14,
+  GFX1260 = 14,
+  GFX13 = 15,
 };
 }
 
 namespace SIInstrFlags {
+
+// Raw TSFlags bit constants — use the predicate functions below instead of
+// testing these directly. This namespace makes accidental direct use a
+// compile error outside of SIDefines.h itself.
+namespace DontUseRawTSFlags {
 // This needs to be kept in sync with the field bits in InstSI.
 enum : uint64_t {
   // Low bits - basic encoding information.
@@ -120,7 +129,9 @@ enum : uint64_t {
 
   VOP3_OPSEL = UINT64_C(1) << 42,
   maybeAtomic = UINT64_C(1) << 43,
-  renamedInGFX9 = UINT64_C(1) << 44,
+
+  // A load or store pseudo of the VGPR "as memory" address space (13).
+  VGPRAsMem = UINT64_C(1) << 44,
 
   // Is a clamp on FP type.
   FPClamp = UINT64_C(1) << 45,
@@ -137,9 +148,6 @@ enum : uint64_t {
 
   // Is a packed VOP3P instruction.
   IsPacked = UINT64_C(1) << 49,
-
-  // Is a D16 buffer instruction.
-  D16Buf = UINT64_C(1) << 50,
 
   // FLAT instruction accesses FLAT_GLBL segment.
   FlatGlobal = UINT64_C(1) << 51,
@@ -180,6 +188,226 @@ enum : uint64_t {
   // Is a SWMMAC instruction.
   IsSWMMAC = UINT64_C(1) << 63,
 };
+} // namespace DontUseRawTSFlags
+
+// Predicate functions over TSFlags — the single place where raw TSFlags bit
+// tests are written. All callers (SIInstrInfo methods, MC-layer code) go
+// through these so that bit-layout changes require updating only this file.
+//
+// getTSFlags is overloaded for MCInstrDesc, (MCInstrInfo, Opcode), and
+// (MCInstrInfo, MCInst) here; SIInstrInfo.h adds a MachineInstr overload in
+// namespace llvm so ADL finds it when predicates are instantiated with
+// MachineInstr.
+
+constexpr uint64_t getTSFlags(const MCInstrDesc &Desc) { return Desc.TSFlags; }
+inline uint64_t getTSFlags(const MCInstrInfo &MII, unsigned Opcode) {
+  return MII.get(Opcode).TSFlags;
+}
+inline uint64_t getTSFlags(const MCInstrInfo &MII, const MCInst &Inst) {
+  return MII.get(Inst.getOpcode()).TSFlags;
+}
+
+template <typename... T> constexpr bool isSALU(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::SALU;
+}
+template <typename... T> constexpr bool isVALU(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::VALU;
+}
+template <typename... T> constexpr bool isSOP1(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::SOP1;
+}
+template <typename... T> constexpr bool isSOP2(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::SOP2;
+}
+template <typename... T> constexpr bool isSOPC(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::SOPC;
+}
+template <typename... T> constexpr bool isSOPK(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::SOPK;
+}
+template <typename... T> constexpr bool isSOPP(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::SOPP;
+}
+template <typename... T> constexpr bool isVOP1(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::VOP1;
+}
+template <typename... T> constexpr bool isVOP2(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::VOP2;
+}
+template <typename... T> constexpr bool isVOPC(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::VOPC;
+}
+template <typename... T> constexpr bool isVOP3(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::VOP3;
+}
+template <typename... T> constexpr bool isVOP3P(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::VOP3P;
+}
+template <typename... T> constexpr bool isVOP3Like(const T &...O) {
+  return getTSFlags(O...) &
+         (DontUseRawTSFlags::VOP3 | DontUseRawTSFlags::VOP3P);
+}
+template <typename... T> constexpr bool isVINTRP(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::VINTRP;
+}
+template <typename... T> constexpr bool isSDWA(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::SDWA;
+}
+template <typename... T> constexpr bool isDPP(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::DPP;
+}
+template <typename... T> constexpr bool isTRANS(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::TRANS;
+}
+template <typename... T> constexpr bool isMUBUF(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::MUBUF;
+}
+template <typename... T> constexpr bool isMTBUF(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::MTBUF;
+}
+template <typename... T> constexpr bool isBuffer(const T &...O) {
+  return getTSFlags(O...) &
+         (DontUseRawTSFlags::MUBUF | DontUseRawTSFlags::MTBUF);
+}
+template <typename... T> constexpr bool isSMRD(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::SMRD;
+}
+template <typename... T> constexpr bool isMIMG(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::MIMG;
+}
+template <typename... T> constexpr bool isVIMAGE(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::VIMAGE;
+}
+template <typename... T> constexpr bool isVSAMPLE(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::VSAMPLE;
+}
+template <typename... T> constexpr bool isEXP(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::EXP;
+}
+template <typename... T> constexpr bool isFLAT(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::FLAT;
+}
+template <typename... T> constexpr bool isDS(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::DS;
+}
+template <typename... T> constexpr bool isSpill(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::Spill;
+}
+template <typename... T> constexpr bool isLDSDIR(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::LDSDIR;
+}
+template <typename... T> constexpr bool isVINTERP(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::VINTERP;
+}
+template <typename... T> constexpr bool isWQM(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::WQM;
+}
+template <typename... T> constexpr bool isDisableWQM(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::DisableWQM;
+}
+template <typename... T> constexpr bool isGather4(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::Gather4;
+}
+template <typename... T> constexpr bool usesTENSOR_CNT(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::TENSOR_CNT;
+}
+template <typename... T> constexpr bool isScalarStore(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::SCALAR_STORE;
+}
+template <typename... T> constexpr bool isFixedSize(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::FIXED_SIZE;
+}
+template <typename... T> constexpr bool usesASYNC_CNT(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::ASYNC_CNT;
+}
+template <typename... T> constexpr bool hasVOP3OpSel(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::VOP3_OPSEL;
+}
+template <typename... T> constexpr bool isMaybeAtomic(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::maybeAtomic;
+}
+template <typename... T> constexpr bool isVGPRAsMem(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::VGPRAsMem;
+}
+template <typename... T> constexpr bool hasFPClamp(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::FPClamp;
+}
+template <typename... T> constexpr bool hasIntClamp(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::IntClamp;
+}
+template <typename... T> constexpr bool hasClampLo(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::ClampLo;
+}
+template <typename... T> constexpr bool hasClampHi(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::ClampHi;
+}
+template <typename... T> constexpr bool isPacked(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::IsPacked;
+}
+template <typename... T> constexpr bool isFlatGlobal(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::FlatGlobal;
+}
+template <typename... T> constexpr bool usesFPDPRounding(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::FPDPRounding;
+}
+template <typename... T> constexpr bool isFPAtomic(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::FPAtomic;
+}
+template <typename... T> constexpr bool isMAI(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::IsMAI;
+}
+template <typename... T> constexpr bool isDOT(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::IsDOT;
+}
+template <typename... T> constexpr bool isFlatScratch(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::FlatScratch;
+}
+template <typename... T> constexpr bool isAtomicNoRet(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::IsAtomicNoRet;
+}
+template <typename... T> constexpr bool isAtomicRet(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::IsAtomicRet;
+}
+template <typename... T> constexpr bool isWMMA(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::IsWMMA;
+}
+template <typename... T> constexpr bool isTiedSourceNotRead(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::TiedSourceNotRead;
+}
+template <typename... T> constexpr bool isNeverUniform(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::IsNeverUniform;
+}
+template <typename... T> constexpr bool isGWS(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::GWS;
+}
+template <typename... T> constexpr bool isSWMMAC(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::IsSWMMAC;
+}
+template <typename... T> constexpr bool isVOPD3(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::VOPD3;
+}
+template <typename... T> constexpr bool usesVM_CNT(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::VM_CNT;
+}
+template <typename... T> constexpr bool usesLGKM_CNT(const T &...O) {
+  return getTSFlags(O...) & DontUseRawTSFlags::LGKM_CNT;
+}
+
+// Compound predicates.
+template <typename... T> constexpr bool isAtomic(const T &...O) {
+  return isAtomicNoRet(O...) || isAtomicRet(O...);
+}
+template <typename... T> constexpr bool isSegmentSpecificFLAT(const T &...O) {
+  return isFlatGlobal(O...) || isFlatScratch(O...);
+}
+// Any image-family instruction: pre-gfx11 MIMG, gfx11+ VIMAGE or VSAMPLE.
+template <typename... T> constexpr bool isImage(const T &...O) {
+  return isMIMG(O...) || isVIMAGE(O...) || isVSAMPLE(O...);
+}
+// Vector memory: buffer + image + flat.
+template <typename... T> constexpr bool isVMEM(const T &...O) {
+  return isMUBUF(O...) || isMTBUF(O...) || isImage(O...) || isFLAT(O...);
+}
 
 // v_cmp_class_* etc. use a 10-bit mask for what operation is checked.
 // The result is true if any of these tests are true.
@@ -198,6 +426,9 @@ enum ClassFlags : unsigned {
 }
 
 namespace AMDGPU {
+
+inline constexpr uint8_t BitOp3SrcBits[3] = {0xf0, 0xcc, 0xaa};
+
 enum OperandType : unsigned {
   /// Operands with register, 32-bit, or 64-bit immediate
   OPERAND_REG_IMM_INT32 = MCOI::OPERAND_FIRST_TARGET,
@@ -207,13 +438,16 @@ enum OperandType : unsigned {
   OPERAND_REG_IMM_FP64,
   OPERAND_REG_IMM_BF16,
   OPERAND_REG_IMM_FP16,
+  OPERAND_REG_IMM_NOINLINE_FP16,
   OPERAND_REG_IMM_V2BF16,
   OPERAND_REG_IMM_V2FP16,
   OPERAND_REG_IMM_V2FP16_SPLAT,
   OPERAND_REG_IMM_V2INT16,
+  OPERAND_REG_IMM_V2INT64,
   OPERAND_REG_IMM_NOINLINE_V2FP16,
   OPERAND_REG_IMM_V2INT32,
   OPERAND_REG_IMM_V2FP32,
+  OPERAND_REG_IMM_V2FP64,
 
   /// Operands with register or inline constant
   OPERAND_REG_INLINE_C_INT16,
@@ -247,11 +481,50 @@ enum OperandType : unsigned {
   // Operand for source modifiers for VOP instructions
   OPERAND_INPUT_MODS,
 
+  // Register only operands
+  OPERAND_REG_BF16,
+  OPERAND_REG_FP16,
+  OPERAND_REG_FP32,
+  OPERAND_REG_FP64,
+  OPERAND_REG_INT1,
+  OPERAND_REG_INT16,
+  OPERAND_REG_INT32,
+  OPERAND_REG_INT64,
+  OPERAND_REG_V16BF16,
+  OPERAND_REG_V16FP16,
+  OPERAND_REG_V16FP32,
+  OPERAND_REG_V16INT16,
+  OPERAND_REG_V16INT32,
+  OPERAND_REG_V2BF16,
+  OPERAND_REG_V2FP16,
+  OPERAND_REG_V2FP32,
+  OPERAND_REG_V2FP64,
+  OPERAND_REG_V2INT16,
+  OPERAND_REG_V2INT32,
+  OPERAND_REG_V2INT64,
+  OPERAND_REG_V32BF16,
+  OPERAND_REG_V32FP16,
+  OPERAND_REG_V32FP32,
+  OPERAND_REG_V32INT32,
+  OPERAND_REG_V3INT32,
+  OPERAND_REG_V4FP16,
+  OPERAND_REG_V4FP32,
+  OPERAND_REG_V4FP64,
+  OPERAND_REG_V4INT16,
+  OPERAND_REG_V4INT32,
+  OPERAND_REG_V6INT32,
+  OPERAND_REG_V8BF16,
+  OPERAND_REG_V8FP16,
+  OPERAND_REG_V8FP32,
+  OPERAND_REG_V8FP64,
+  OPERAND_REG_V8INT16,
+  OPERAND_REG_V8INT32,
+
   // Operand for SDWA instructions
   OPERAND_SDWA_VOPC_DST,
 
   OPERAND_REG_IMM_FIRST = OPERAND_REG_IMM_INT32,
-  OPERAND_REG_IMM_LAST = OPERAND_REG_IMM_V2FP32,
+  OPERAND_REG_IMM_LAST = OPERAND_REG_IMM_V2FP64,
 
   OPERAND_REG_INLINE_C_FIRST = OPERAND_REG_INLINE_C_INT16,
   OPERAND_REG_INLINE_C_LAST = OPERAND_REG_INLINE_AC_FP64,
@@ -261,6 +534,9 @@ enum OperandType : unsigned {
 
   OPERAND_SRC_FIRST = OPERAND_REG_IMM_INT32,
   OPERAND_SRC_LAST = OPERAND_REG_INLINE_C_LAST,
+
+  OPERAND_REG_FIRST = OPERAND_REG_BF16,
+  OPERAND_REG_LAST = OPERAND_SDWA_VOPC_DST,
 
   OPERAND_KIMM_FIRST = OPERAND_KIMM32,
   OPERAND_KIMM_LAST = OPERAND_KIMM64
@@ -334,7 +610,8 @@ namespace EncValues { // Encoding values of enum9/8/7 operands
 
 enum : unsigned {
   SGPR_MIN = 0,
-  SGPR_MAX_SI = 101,
+  SGPR_MAX_SI = 103,
+  SGPR_MAX_VI = 101,
   SGPR_MAX_GFX10 = 105,
   TTMP_VI_MIN = 112,
   TTMP_VI_MAX = 123,
@@ -344,6 +621,7 @@ enum : unsigned {
   INLINE_INTEGER_C_POSITIVE_MAX = 192, // 64
   INLINE_INTEGER_C_MAX = 208,
   INLINE_FLOATING_C_MIN = 240,
+  INLINE_FLOATING_C_MAX_GFX6_GFX7 = 247,
   INLINE_FLOATING_C_MAX = 248,
   LITERAL64_CONST = 254,
   LITERAL_CONST = 255,
@@ -413,15 +691,28 @@ enum CPol {
 
   SWZ = 1 << 6, // Swizzle bit
 
-  SCAL = 1 << 11, // Scale offset bit
+  // Cache fill size
+  CFS_SHIFT = 7,
+  CFS_MASK = 0x3,
+  CFS = CFS_MASK << CFS_SHIFT,
+  CFS_256B = 0 << CFS_SHIFT,
+  CFS_128B = 1 << CFS_SHIFT,
+  CFS_64B = 2 << CFS_SHIFT,
+  CFS_32B = 3 << CFS_SHIFT,
 
-  ALL = TH | SCOPE | NV,
+  ALL = TH | SCOPE | NV | CFS,
+
+  SCAL = 1 << 9, // Scale offset bit
 
   // Helper bits
-  TH_TYPE_LOAD = 1 << 7,    // TH_LOAD policy
-  TH_TYPE_STORE = 1 << 8,   // TH_STORE policy
-  TH_TYPE_ATOMIC = 1 << 9,  // TH_ATOMIC policy
-  TH_REAL_BYPASS = 1 << 10, // is TH=3 bypass policy or not
+  TH_TYPE_LOAD = 1 << 27,   // TH_LOAD policy
+  TH_TYPE_STORE = 1 << 28,  // TH_STORE policy
+  TH_TYPE_ATOMIC = 1 << 29, // TH_ATOMIC policy
+  TH_REAL_BYPASS = 1 << 30, // is TH=3 bypass policy or not
+  // A numeric TH, encoded as is.
+  TH_TYPE_RAW = TH_TYPE_LOAD | TH_TYPE_STORE | TH_TYPE_ATOMIC,
+  // TH_PREFETCH policy
+  TH_TYPE_PREFETCH = 1 << 26,
 
   // Volatile (used to preserve/signal operation volatility for buffer
   // operations not a real instruction bit)
@@ -429,6 +720,27 @@ enum CPol {
   // The set of "cache policy" bits used for compiler features that
   // do not correspond to handware features.
   VIRTUAL_BITS = VOLATILE,
+};
+
+// TH values of vmem prefetch instructions.
+enum PrefetchTH {
+  PREFETCH_RT_SPEC = 0,
+  PREFETCH_RT_NONSPEC = 1,
+  PREFETCH_HT_SPEC = 2,
+  PREFETCH_HT_NONSPEC = 3,
+  PREFETCH_NT_RT_SPEC = 4,
+  PREFETCH_RT_NT_SPEC = 5,
+  PREFETCH_NT_HT_SPEC = 6,
+
+  // With vmem-prefetch-512b, th 4-7 are 512B versions of th 0-3.
+  PREFETCH_RT_SPEC_256B = 0,
+  PREFETCH_RT_NONSPEC_256B = 1,
+  PREFETCH_HT_SPEC_256B = 2,
+  PREFETCH_HT_NONSPEC_256B = 3,
+  PREFETCH_RT_SPEC_512B = 4,
+  PREFETCH_RT_NONSPEC_512B = 5,
+  PREFETCH_HT_SPEC_512B = 6,
+  PREFETCH_HT_NONSPEC_512B = 7,
 };
 
 } // namespace CPol
@@ -1114,6 +1426,8 @@ namespace VirtRegFlag {
 enum Register_Flag : uint8_t {
   // Register operand in a whole-wave mode operation.
   WWM_REG = 1 << 0,
+  // Scratch register written under a widened EXEC mask for an LDS flush.
+  LDS_FLUSH_SCRATCH = 1 << 1,
 };
 
 } // namespace VirtRegFlag
@@ -1132,11 +1446,21 @@ enum Type {
   NAMED_BARRIER_LAST = 16,
 };
 
-enum {
-  BARRIER_SCOPE_WORKGROUP = 0,
-};
-
 } // namespace Barrier
+
+namespace SyntheticAperture {
+/// Synthetic aperture numbers. This is OR'd with the high
+/// bits of the LDS aperture pointer.
+///
+/// NOTE: This is also documented in AMDGPUUsage.
+enum SyntheticAperture {
+  None = 0x00000000,
+
+  BARRIER = 0x00000001,
+  VGPR = 0x00000003,
+};
+} // namespace SyntheticAperture
+
 } // namespace AMDGPU
 
 // clang-format off

@@ -30,7 +30,6 @@
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
-#include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
 #include "llvm/CodeGen/MachineOperand.h"
 #include "llvm/CodeGen/MachineOptimizationRemarkEmitter.h"
@@ -67,7 +66,7 @@
 
 using namespace llvm;
 
-#define DEBUG_TYPE "prologepilog"
+#define DEBUG_TYPE "prolog-epilog"
 
 using MBBVector = SmallVector<MachineBasicBlock *, 4>;
 
@@ -161,8 +160,6 @@ STATISTIC(NumBytesStackSpace,
 
 void PEILegacy::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.setPreservesCFG();
-  AU.addPreserved<MachineLoopInfoWrapperPass>();
-  AU.addPreserved<MachineDominatorTreeWrapperPass>();
   AU.addRequired<MachineOptimizationRemarkEmitterPass>();
   MachineFunctionPass::getAnalysisUsage(AU);
 }
@@ -285,6 +282,8 @@ bool PEIImpl::run(MachineFunction &MF) {
   if (TRI->requiresRegisterScavenging(MF) && FrameIndexVirtualScavenging)
     scavengeFrameVirtualRegs(MF, *RS);
 
+  insertZeroCallUsedRegs(MF);
+
   // Warn on stack size when we exceeds the given limit.
   MachineFrameInfo &MFI = MF.getFrameInfo();
   uint64_t StackSize = MFI.getStackSize();
@@ -362,13 +361,22 @@ PrologEpilogInserterPass::run(MachineFunction &MF,
                               MachineFunctionAnalysisManager &MFAM) {
   MachineOptimizationRemarkEmitter &ORE =
       MFAM.getResult<MachineOptimizationRemarkEmitterAnalysis>(MF);
+  unsigned OriginalBlockIDCount = MF.getNumBlockIDs();
   if (!PEIImpl(&ORE).run(MF))
     return PreservedAnalyses::all();
 
-  return getMachineFunctionPassPreservedAnalyses()
-      .preserveSet<CFGAnalyses>()
-      .preserve<MachineDominatorTreeAnalysis>()
-      .preserve<MachineLoopAnalysis>();
+  // We change the CFG in multiple cases, such as with stack-clash protection
+  // enabled, segmented stacks, and HiPE. The only CFG modifications the pass
+  // ever performs add blocks, so we can just check the block count. We
+  // use getNumBlockIDs to avoid the O(N) walk of MF.size(). This is safe
+  // because we never call RenumberBlocks, so getNumBlockIDs strictly increases
+  // whenever a new block is inserted.
+  // TODO: We should propagate this info directly once we are done with NewPM
+  // transition.
+  if (MF.getNumBlockIDs() != OriginalBlockIDCount)
+    return getMachineFunctionPassPreservedAnalyses();
+
+  return getMachineFunctionPassPreservedAnalyses().preserveSet<CFGAnalyses>();
 }
 
 /// Calculate the MaxCallFrameSize variable for the function's frame
@@ -523,7 +531,8 @@ static void assignCalleeSavedSpillSlots(MachineFunction &F,
         // the TargetRegisterClass if the stack alignment is smaller. Use the
         // min.
         Alignment = std::min(Alignment, TFI->getStackAlign());
-        FrameIdx = MFI.CreateStackObject(Size, Alignment, true);
+        FrameIdx = MFI.CreateStackObject(Size, Alignment, true, nullptr,
+                                         RegInfo->getSpillStackID(*RC));
         MFI.setIsCalleeSavedObjectIndex(FrameIdx, true);
       } else {
         // Spill it to the stack where we must.
@@ -1178,9 +1187,6 @@ void PEIImpl::insertPrologEpilogCode(MachineFunction &MF) {
   for (MachineBasicBlock *RestoreBlock : RestoreBlocks)
     TFI.emitEpilogue(MF, *RestoreBlock);
 
-  // Zero call used registers before restoring callee-saved registers.
-  insertZeroCallUsedRegs(MF);
-
   for (MachineBasicBlock *SaveBlock : SaveBlocks)
     TFI.inlineStackProbe(MF, *SaveBlock);
 
@@ -1277,8 +1283,11 @@ void PEIImpl::insertZeroCallUsedRegs(MachineFunction &MF) {
     // Want only registers used for arguments.
     if (OnlyArg) {
       if (OnlyUsed) {
-        if (!LiveIns[Reg.id()])
-          continue;
+        for (MCRegister LiveReg : LiveIns.set_bits()) {
+          if (TRI.regsOverlap(Reg, LiveReg))
+            RegsToZero.set(LiveReg);
+        }
+        continue;
       } else if (!TRI.isArgumentRegister(MF, Reg)) {
         continue;
       }
@@ -1335,7 +1344,7 @@ void PEIImpl::insertZeroCallUsedRegs(MachineFunction &MF) {
   }
 
   // Don't clear registers that must be preserved.
-  for (const MCPhysReg *CSRegs = TRI.getCalleeSavedRegs(&MF);
+  for (const MCPhysReg *CSRegs = MF.getRegInfo().getCalleeSavedRegs();
        MCPhysReg CSReg = *CSRegs; ++CSRegs)
     for (MCRegister Reg : TRI.sub_and_superregs_inclusive(CSReg))
       RegsToZero.reset(Reg.id());
@@ -1343,7 +1352,7 @@ void PEIImpl::insertZeroCallUsedRegs(MachineFunction &MF) {
   const TargetFrameLowering &TFI = *MF.getSubtarget().getFrameLowering();
   for (MachineBasicBlock &MBB : MF)
     if (MBB.isReturnBlock())
-      TFI.emitZeroCallUsedRegs(RegsToZero, MBB);
+      TFI.emitZeroCallUsedRegs(RegsToZero, MBB, RS);
 }
 
 /// Replace all FrameIndex operands with physical register references and actual
@@ -1427,6 +1436,16 @@ bool PEIImpl::replaceFrameIndexDebugInstr(MachineFunction &MF, MachineInstr &MI,
       // location expression. Also after doing this we change the DBG_VALUE
       // to be direct.
       if (MI.isIndirectDebugValue() && DIExpr->isImplicit()) {
+        // DW_OP_deref_size may not read more than the size of an address.
+        if (Size > MF.getDataLayout().getPointerSize()) {
+          LLVM_DEBUG(dbgs() << "Dropping location of object larger than an "
+                               "address: "
+                            << MI);
+          MI.setDebugValueUndef();
+          return true;
+        }
+        assert(isUInt<8>(Size) &&
+               "DW_OP_deref_size operand must fit in a byte");
         SmallVector<uint64_t, 2> Ops = {dwarf::DW_OP_deref_size, Size};
         bool WithStackValue = true;
         DIExpr = DIExpression::prependOpcodes(DIExpr, Ops, WithStackValue);

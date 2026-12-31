@@ -17,12 +17,34 @@ endif ()
 
 set(OFFLOAD_UNITTESTS_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
+# Level Zero kernels need the `spirv-dynamic-local-memory` module flag to get
+# the same local memory lowering as SYCL and OpenMP. Clang only sets the flag
+# for those languages, so link a small bitcode module carrying it into every
+# kernel.
+if("level_zero" IN_LIST LIBOMPTARGET_PLUGINS_TO_BUILD)
+  set(spirv_dir ${CMAKE_CURRENT_BINARY_DIR}/OffloadAPI/device_code)
+  set(spirv_flags_ll ${spirv_dir}/spirv-dynamic-local-memory.ll)
+  set(OFFLOAD_SPIRV_FLAGS_BC ${spirv_dir}/spirv-dynamic-local-memory.bc)
+  file(WRITE ${spirv_flags_ll}
+    "target triple = \"spirv64-intel\"\n"
+    "!llvm.module.flags = !{!0}\n"
+    "!0 = !{i32 7, !\"spirv-dynamic-local-memory\", i32 1}\n")
+  add_custom_command(
+    OUTPUT ${OFFLOAD_SPIRV_FLAGS_BC}
+    COMMAND ${CMAKE_CXX_COMPILER} --driver-mode=gcc --target=spirv64-intel
+            -c -emit-llvm ${spirv_flags_ll} -o ${OFFLOAD_SPIRV_FLAGS_BC}
+    DEPENDS ${spirv_flags_ll}
+  )
+  add_custom_target(OffloadSPIRVFlags DEPENDS ${OFFLOAD_SPIRV_FLAGS_BC})
+endif()
+
 function(add_offload_test_device_code test_filename test_name)
   cmake_parse_arguments(
     "OFFLOAD_TESTS" "WITH_DEVICE_MATH_LIBS" "" "" ${ARGN})
 
   set(SRC_PATH ${CMAKE_CURRENT_SOURCE_DIR}/${test_filename})
   set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+  set(compile_flags -nostdlibinc -nogpulib)
 
   # Try to build with support for NVPTX devices.
   if("cuda" IN_LIST LIBOMPTARGET_PLUGINS_TO_BUILD)
@@ -40,7 +62,7 @@ function(add_offload_test_device_code test_filename test_name)
     endif()
 
     if(nvptx_arch AND CUDAToolkit_FOUND)
-      set(nvptx_compile_flags ${OFFLOAD_TESTS_UNPARSED_ARGUMENTS})
+      set(nvptx_compile_flags ${compile_flags} ${OFFLOAD_TESTS_UNPARSED_ARGUMENTS})
 
       if(OFFLOAD_TESTS_WITH_DEVICE_MATH_LIBS)
         file(GLOB libdevice_paths "${CUDAToolkit_LIBRARY_ROOT}/nvvm/libdevice/libdevice.*.bc")
@@ -58,7 +80,7 @@ function(add_offload_test_device_code test_filename test_name)
         COMMAND ${CMAKE_CXX_COMPILER}
         -I${OFFLOAD_UNITTESTS_DIR}
         --target=nvptx64-nvidia-cuda -march=${nvptx_arch}
-        -nogpulib --cuda-path=${cuda_path} -flto ${nvptx_compile_flags}
+        --cuda-path=${cuda_path} -flto ${nvptx_compile_flags}
         ${SRC_PATH} -o ${output_file}
         DEPENDS ${SRC_PATH}
       )
@@ -77,7 +99,7 @@ function(add_offload_test_device_code test_filename test_name)
     endif()
 
     if(amdgpu_arch)
-      set(amdgpu_compile_flags ${OFFLOAD_TESTS_UNPARSED_ARGUMENTS})
+      set(amdgpu_compile_flags ${compile_flags} ${OFFLOAD_TESTS_UNPARSED_ARGUMENTS})
 
       if(OFFLOAD_TESTS_WITH_DEVICE_MATH_LIBS)
         find_package(AMDDeviceLibs QUIET HINTS ${CMAKE_INSTALL_PREFIX} PATHS /opt/rocm)
@@ -95,7 +117,7 @@ function(add_offload_test_device_code test_filename test_name)
         COMMAND ${CMAKE_CXX_COMPILER}
         -I${OFFLOAD_UNITTESTS_DIR}
         --target=amdgcn-amd-amdhsa -mcpu=${amdgpu_arch}
-        -nogpulib -flto ${amdgpu_compile_flags} ${SRC_PATH} -o ${output_file}
+        -flto ${amdgpu_compile_flags} ${SRC_PATH} -o ${output_file}
         DEPENDS ${SRC_PATH}
       )
       add_custom_target(${test_name}.amdgpu DEPENDS ${output_file})
@@ -104,7 +126,7 @@ function(add_offload_test_device_code test_filename test_name)
 
   # Try to build with support for Level Zero SPIRV devices.
   if("level_zero" IN_LIST LIBOMPTARGET_PLUGINS_TO_BUILD)
-    set(spirv_compile_flags ${OFFLOAD_TESTS_UNPARSED_ARGUMENTS})
+    set(spirv_compile_flags ${compile_flags} ${OFFLOAD_TESTS_UNPARSED_ARGUMENTS})
     set(output_file "${CMAKE_CURRENT_BINARY_DIR}/${test_name}.spirv64.bin")
     # TODO: Building for specific devices is not implemented yet.
     # TODO: Remove the -ffreestanding flag once libc can be built for spirv64.
@@ -114,10 +136,12 @@ function(add_offload_test_device_code test_filename test_name)
       -I${OFFLOAD_UNITTESTS_DIR}
       --target=spirv64-intel
       -ffreestanding
-      -nogpulib -flto ${spirv_compile_flags} ${SRC_PATH} -o ${output_file}
-      DEPENDS ${SRC_PATH}
+      -Xclang -mlink-bitcode-file -Xclang ${OFFLOAD_SPIRV_FLAGS_BC}
+      -flto ${spirv_compile_flags} ${SRC_PATH} -o ${output_file}
+      DEPENDS ${SRC_PATH} ${OFFLOAD_SPIRV_FLAGS_BC}
     )
     add_custom_target(${test_name}.spirv64 DEPENDS ${output_file})
+    add_dependencies(${test_name}.spirv64 OffloadSPIRVFlags)
   endif()
 
   # Create a single dependency target for the device code.
@@ -142,9 +166,15 @@ function(add_offload_unittest test_dirname)
     ${CMAKE_CURRENT_SOURCE_DIR}/common/Environment.cpp
     ${files})
   add_dependencies(${target_name} ${PLUGINS_TEST_COMMON} offload_device_binaries)
-  target_compile_definitions(${target_name} PRIVATE DEVICE_CODE_PATH="${OFFLOAD_TEST_DEVICE_CODE_PATH}")
+  # Define the TARGET_NAME and DEBUG_PREFIX used by the debug macros, so that
+  # messages are attributed to the test suite emitting them.
+  target_compile_definitions(${target_name} PRIVATE
+    DEVICE_CODE_PATH="${OFFLOAD_TEST_DEVICE_CODE_PATH}"
+    TARGET_NAME=${target_name}
+    DEBUG_PREFIX="${target_name}")
   target_link_libraries(${target_name} PRIVATE ${PLUGINS_TEST_COMMON})
   target_include_directories(${target_name} PRIVATE ${PLUGINS_TEST_INCLUDE})
+  set_target_properties(${target_name} PROPERTIES BUILD_RPATH "${LIBOMPTARGET_LIBRARY_DIR}")
 endfunction()
 
 function(add_conformance_test test_name)

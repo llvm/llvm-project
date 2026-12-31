@@ -95,30 +95,22 @@ bool AddressRange::ContainsLoadAddress(const Address &addr,
                                        Target *target) const {
   if (addr.GetSection() == m_base_addr.GetSection())
     return (addr.GetOffset() - m_base_addr.GetOffset()) < GetByteSize();
-  addr_t load_base_addr = GetBaseAddress().GetLoadAddress(target);
-  if (load_base_addr == LLDB_INVALID_ADDRESS)
-    return false;
-
-  addr_t load_addr = addr.GetLoadAddress(target);
-  if (load_addr == LLDB_INVALID_ADDRESS)
-    return false;
-
-  if (load_base_addr <= load_addr)
-    return (load_addr - load_base_addr) < GetByteSize();
-
-  return false;
+  return ContainsLoadAddress(addr.GetProcessAddress(target), target);
 }
 
-bool AddressRange::ContainsLoadAddress(addr_t load_addr, Target *target) const {
-  if (load_addr == LLDB_INVALID_ADDRESS)
+bool AddressRange::ContainsLoadAddress(const ProcessAddress &load_addr,
+                                       Target *target) const {
+  if (load_addr.GetValue() == LLDB_INVALID_ADDRESS)
     return false;
 
-  addr_t load_base_addr = GetBaseAddress().GetLoadAddress(target);
-  if (load_base_addr == LLDB_INVALID_ADDRESS)
+  const ProcessAddress load_base_addr =
+      GetBaseAddress().GetProcessAddress(target);
+  if (load_base_addr.GetValue() == LLDB_INVALID_ADDRESS ||
+      load_base_addr.GetAddressSpace() != load_addr.GetAddressSpace())
     return false;
 
-  if (load_base_addr <= load_addr)
-    return (load_addr - load_base_addr) < GetByteSize();
+  if (load_base_addr.GetValue() <= load_addr.GetValue())
+    return (load_addr.GetValue() - load_base_addr.GetValue()) < GetByteSize();
 
   return false;
 }
@@ -191,8 +183,8 @@ bool AddressRange::Dump(Stream *s, Target *target, Address::DumpStyle style,
     if (show_module) {
       ModuleSP module_sp(GetBaseAddress().GetModule());
       if (module_sp)
-        s->Printf("%s", module_sp->GetFileSpec().GetFilename().AsCString(
-                            "<Unknown>"));
+        s->Format("{0}", module_sp->GetFileSpec().GetFilename().nonEmptyOr(
+                             "<Unknown>"));
     }
     DumpAddressRange(s->AsRawOstream(), vmaddr, vmaddr + GetByteSize(),
                      addr_size);
@@ -225,17 +217,17 @@ bool AddressRange::GetDescription(Stream *s, Target *target) const {
 
   // Either no target or the address wasn't resolved, print as
   // <module>[<file-addr>-<file-addr>)
-  const char *file_name = "";
+  llvm::StringRef file_name;
   const auto section_sp = m_base_addr.GetSection();
   if (section_sp) {
     if (const auto object_file = section_sp->GetObjectFile())
-      file_name = object_file->GetFileSpec().GetFilename().AsCString(nullptr);
+      file_name = object_file->GetFileSpec().GetFilename();
   }
   start_addr = m_base_addr.GetFileAddress();
   const addr_t end_addr = (start_addr == LLDB_INVALID_ADDRESS)
                               ? LLDB_INVALID_ADDRESS
                               : start_addr + GetByteSize();
-  s->Printf("%s[0x%" PRIx64 "-0x%" PRIx64 ")", file_name, start_addr, end_addr);
+  s->Format("{0}[{1:x}-{2:x})", file_name, start_addr, end_addr);
   return true;
 }
 

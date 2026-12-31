@@ -17,8 +17,8 @@ macro(add_host_subdirectory group)
 endmacro()
 
 add_host_subdirectory(common
-  common/ConPTYUtils.cpp
   common/DiagnosticsRendering.cpp
+  common/DomainSocket.cpp
   common/FileAction.cpp
   common/FileCache.cpp
   common/File.cpp
@@ -30,7 +30,6 @@ add_host_subdirectory(common
   common/HostProcess.cpp
   common/HostThread.cpp
   common/JSONTransport.cpp
-  common/LZMA.cpp
   common/LockFileBase.cpp
   common/MainLoopBase.cpp
   common/MemoryMonitor.cpp
@@ -52,8 +51,19 @@ add_host_subdirectory(common
   common/ThreadLauncher.cpp
   common/UDPSocket.cpp
   common/XML.cpp
+  common/XMLParser.cpp
   common/ZipFileResolver.cpp
   )
+
+add_host_subdirectory(common
+  common/ScriptInterpreterRuntimeLoader.cpp
+  )
+
+if (LLDB_ENABLE_PYTHON)
+  add_host_subdirectory(common
+    common/PythonRuntimeLoader.cpp
+    )
+endif()
 
 if (LLDB_ENABLE_LIBEDIT)
   add_host_subdirectory(common
@@ -66,10 +76,11 @@ add_host_subdirectory(posix
   )
 
 if (CMAKE_SYSTEM_NAME MATCHES "Windows")
-  add_subdirectory(windows/PythonPathSetup)
   add_host_subdirectory(windows
+    windows/ConPTYUtils.cpp
     windows/ConnectionConPTYWindows.cpp
     windows/ConnectionGenericFileWindows.cpp
+    windows/DomainSocketWindows.cpp
     windows/FileSystem.cpp
     windows/FileWindows.cpp
     windows/Host.cpp
@@ -84,9 +95,14 @@ if (CMAKE_SYSTEM_NAME MATCHES "Windows")
     windows/ProcessRunLock.cpp
     windows/WindowsFileAction.cpp
     )
+  if (LLDB_ENABLE_PYTHON)
+    add_host_subdirectory(windows
+      windows/PythonRuntimeLoaderWindows.cpp
+      )
+  endif()
 else()
   add_host_subdirectory(posix
-    posix/DomainSocket.cpp
+    posix/DomainSocketPosix.cpp
     posix/FilePosix.cpp
     posix/FileSystemPosix.cpp
     posix/HostInfoPosix.cpp
@@ -95,9 +111,21 @@ else()
     posix/LockFilePosix.cpp
     posix/MainLoopPosix.cpp
     posix/PipePosix.cpp
-    posix/ProcessLauncherPosixFork.cpp
     posix/Support.cpp
     )
+
+  if (NOT EMSCRIPTEN)
+    add_host_subdirectory(posix
+      posix/ProcessLauncherPosixFork.cpp
+      )
+  endif()
+
+  # Darwin has its own framework-aware implementation.
+  if (LLDB_ENABLE_PYTHON AND NOT CMAKE_SYSTEM_NAME MATCHES "Darwin")
+    add_host_subdirectory(posix
+      posix/PythonRuntimeLoaderPosix.cpp
+      )
+  endif()
 
   if (CMAKE_SYSTEM_NAME MATCHES "Darwin")
     add_subdirectory(macosx/objcxx)
@@ -110,12 +138,20 @@ else()
       macosx/cfcpp/CFCMutableSet.cpp
       macosx/cfcpp/CFCString.cpp
       )
+    if (LLDB_ENABLE_PYTHON)
+      add_host_subdirectory(macosx
+        macosx/PythonRuntimeLoaderDarwin.cpp
+        )
+    endif()
     if(APPLE_EMBEDDED)
       set_property(SOURCE macosx/Host.mm APPEND PROPERTY
                COMPILE_DEFINITIONS "NO_XPC_SERVICES=1")
     endif()
-
-
+  elseif (CMAKE_SYSTEM_NAME MATCHES "Emscripten")
+    add_host_subdirectory(emscripten
+      emscripten/Host.cpp
+      emscripten/HostInfoEmscripten.cpp
+      )
   elseif (CMAKE_SYSTEM_NAME MATCHES "Linux|Android")
     add_host_subdirectory(linux
       linux/AbstractSocket.cpp
@@ -160,17 +196,11 @@ set(EXTRA_LIBS)
 if (CMAKE_SYSTEM_NAME MATCHES "NetBSD")
   list(APPEND EXTRA_LIBS kvm)
 endif()
-if (LLDB_ENABLE_LIBXML2)
-  list(APPEND EXTRA_LIBS LibXml2::LibXml2)
-endif()
 if (HAVE_LIBDL)
   list(APPEND EXTRA_LIBS ${CMAKE_DL_LIBS})
 endif()
 if (LLDB_ENABLE_LIBEDIT)
   list(APPEND EXTRA_LIBS LibEdit::LibEdit)
-endif()
-if (LLDB_ENABLE_LZMA)
-  list(APPEND EXTRA_LIBS ${LIBLZMA_LIBRARIES})
 endif()
 if (WIN32)
   list(APPEND LLDB_SYSTEM_LIBS psapi)
@@ -196,5 +226,7 @@ add_lldb_library(lldbHost NO_PLUGIN_DEPENDENCIES
     ${EXTRA_LIBS}
     ${LLDBObjCLibs}
     ${LLDB_LIBEDIT_LIBS}
+  ALLOWED_INTERNAL_DEPENDENCIES
+    lldbUtility
+    lldbHostMacOSXObjCXX
   )
-

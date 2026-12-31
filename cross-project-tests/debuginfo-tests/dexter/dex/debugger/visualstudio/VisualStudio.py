@@ -22,6 +22,7 @@ from dex.utils.Exceptions import Error, LoadDebuggerException
 from dex.utils.Imports import load_module
 from dex.utils.ReturnCode import ReturnCode
 
+
 def _load_com_module():
     try:
         return load_module(
@@ -58,6 +59,7 @@ class DbgEvent(IntEnum):
 
     first = dbgEventReasonNone
     last = dbgEventReasonContextSwitch
+
 
 class VisualStudio(
     DebuggerBase, metaclass=abc.ABCMeta
@@ -394,14 +396,12 @@ class VisualStudio(
         )
 
     def get_stack_frames(self, step_index: int) -> StepIR:
-        raise NotImplementedError(
-            "--use-script debugging not supported in visual studio yet."
-        )
+        raise NotImplementedError("--use-heuristic required for visual studio.")
 
-    def collect_watches(self, step: StepIR, watches: List[str]):
-        raise NotImplementedError(
-            "--use-script debugging not supported in visual studio yet."
-        )
+    def collect_watches(
+        self, step: StepIR, frame_idx: int, watches: List[str], scope_watches: List[str]
+    ):
+        raise NotImplementedError("--use-heuristic required for visual studio.")
 
     @property
     def is_running(self):

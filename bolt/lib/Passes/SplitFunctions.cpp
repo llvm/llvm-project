@@ -22,6 +22,7 @@
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/FormatVariadic.h"
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <memory>
 #include <numeric>
@@ -141,6 +142,7 @@ struct SplitCacheDirected final : public SplitStrategy {
   explicit SplitCacheDirected(BinaryContext &BC) : BC(BC) {
     initializeAuxiliaryVariables();
     buildCallGraph();
+    buildCallEdges();
   }
 
   // When some functions are hot-warm split and others are hot-warm-cold split,
@@ -194,10 +196,20 @@ private:
   DenseMap<const BinaryBasicBlock *, size_t> GlobalIndices;
   DenseMap<const BinaryBasicBlock *, size_t> BBSizes;
   DenseMap<const BinaryBasicBlock *, size_t> BBOffsets;
+  DenseMap<const BinaryFunction *, const BinaryBasicBlock *> FrontBlocks;
 
   // Call graph.
   std::vector<SmallVector<const BinaryBasicBlock *, 0>> Callers;
   std::vector<SmallVector<const BinaryBasicBlock *, 0>> Callees;
+
+  struct CallEdge {
+    size_t SrcGI;
+    size_t DstGI;
+    const BinaryFunction *SrcBF;
+    CallInfo CI;
+  };
+  // Executed calls, collected once for extractCoverCalls.
+  std::vector<CallEdge> CallEdges;
 
   bool shouldConsiderForCallGraph(const BinaryFunction &BF) {
     // Only a subset of the functions in the binary will be considered
@@ -209,6 +221,8 @@ private:
     for (BinaryFunction *BF : BC.getOutputBinaryFunctions()) {
       if (!shouldConsiderForCallGraph(*BF))
         continue;
+
+      FrontBlocks[BF] = &BF->front();
 
       // Calculate the size of each BB after hot-cold splitting.
       // This populates BinaryBasicBlock::OutputAddressRange which
@@ -323,6 +337,39 @@ private:
     return std::make_pair(OldHotEndAddr, NewHotEndAddr);
   }
 
+  void buildCallEdges() {
+    if (opts::CallScale == 0)
+      return;
+
+    for (const BinaryFunction *DstBF : BC.getOutputBinaryFunctions()) {
+      // DstBF->front() might race as another thread might be adding
+      // trampoline blocks to it, which potentially invalidates
+      // BF::BasicBlocks. Do the safe thing and load a previously
+      // recorded pointer for the front basic block of this function.
+      const BinaryBasicBlock *DstBB = FrontBlocks.lookup(DstBF);
+      if (!DstBB)
+        continue;
+
+      if (DstBB->getKnownExecutionCount() == 0)
+        continue;
+
+      const size_t DstGI = GlobalIndices[DstBB];
+      for (const BinaryBasicBlock *SrcBB : Callers[DstGI]) {
+        const BinaryFunction *SrcBF = SrcBB->getFunction();
+        const size_t CallCount = SrcBB->getKnownExecutionCount();
+
+        const size_t SrcGI = GlobalIndices[SrcBB];
+
+        const size_t SrcBBEndAddr = BBOffsets[SrcBB] + BBSizes[SrcBB];
+        const size_t DstBBStartAddr = BBOffsets[DstBB];
+        const size_t CallLength =
+            AbsoluteDifference(SrcBBEndAddr, DstBBStartAddr);
+        const CallInfo CI{CallLength, CallCount};
+        CallEdges.push_back({SrcGI, DstGI, SrcBF, CI});
+      }
+    }
+  }
+
   /// Get a collection of "shortenable" calls, that is, calls of type X->Y
   /// when the function order is [... X ... BF ... Y ...].
   /// If the hot fragment size of BF is reduced, then such calls are guaranteed
@@ -337,36 +384,16 @@ private:
     const BinaryBasicBlock *ThisBB = &(ThisBF->front());
     const size_t ThisGI = GlobalIndices[ThisBB];
 
-    for (const BinaryFunction *DstBF : BC.getOutputBinaryFunctions()) {
-      if (!shouldConsiderForCallGraph(*DstBF))
+    for (const CallEdge &E : CallEdges) {
+      if (ThisBF == E.SrcBF)
         continue;
 
-      const BinaryBasicBlock *DstBB = &(DstBF->front());
-      if (DstBB->getKnownExecutionCount() == 0)
+      const bool IsCoverCall = (E.SrcGI < ThisGI && ThisGI < E.DstGI) ||
+                               (E.DstGI <= ThisGI && ThisGI < E.SrcGI);
+      if (!IsCoverCall)
         continue;
 
-      const size_t DstGI = GlobalIndices[DstBB];
-      for (const BinaryBasicBlock *SrcBB : Callers[DstGI]) {
-        const BinaryFunction *SrcBF = SrcBB->getFunction();
-        if (ThisBF == SrcBF)
-          continue;
-
-        const size_t CallCount = SrcBB->getKnownExecutionCount();
-
-        const size_t SrcGI = GlobalIndices[SrcBB];
-
-        const bool IsCoverCall = (SrcGI < ThisGI && ThisGI < DstGI) ||
-                                 (DstGI <= ThisGI && ThisGI < SrcGI);
-        if (!IsCoverCall)
-          continue;
-
-        const size_t SrcBBEndAddr = BBOffsets[SrcBB] + BBSizes[SrcBB];
-        const size_t DstBBStartAddr = BBOffsets[DstBB];
-        const size_t CallLength =
-            AbsoluteDifference(SrcBBEndAddr, DstBBStartAddr);
-        const CallInfo CI{CallLength, CallCount};
-        CoverCalls.emplace_back(CI);
-      }
+      CoverCalls.emplace_back(E.CI);
     }
     return CoverCalls;
   }
@@ -582,6 +609,29 @@ private:
   }
 };
 
+// std::uniform_int_distribution and std::shuffle are implementation-defined:
+// libstdc++ and libc++ produce different sequences from the same engine and
+// seed. The helpers below provide reproducible alternatives so that random
+// splitting is deterministic across C++ standard library implementations (and
+// therefore across host platforms) for a given --bolt-seed.
+
+// Draw a value uniformly from the inclusive range [Lo, Hi].
+template <typename DiffT, typename GenT>
+static DiffT portableUniform(GenT &Gen, DiffT Lo, DiffT Hi) {
+  assert(Hi >= Lo && "Empty range");
+  const uint64_t Range = static_cast<uint64_t>(Hi - Lo) + 1;
+  const uint64_t Draw = static_cast<uint64_t>(Gen()) - GenT::min();
+  return Lo + static_cast<DiffT>(Draw % Range);
+}
+
+// Fisher-Yates shuffle using portableUniform for index selection.
+template <typename It, typename GenT>
+static void portableShuffle(It First, It Last, GenT &Gen) {
+  using DiffT = typename std::iterator_traits<It>::difference_type;
+  for (DiffT I = (Last - First) - 1; I > 0; --I)
+    std::swap(First[I], First[portableUniform<DiffT>(Gen, 0, I)]);
+}
+
 struct SplitRandom2 final : public SplitStrategy {
   std::minstd_rand0 Gen;
 
@@ -598,8 +648,7 @@ struct SplitRandom2 final : public SplitStrategy {
 
     // We want to split at least one block
     const auto LastSplitPoint = std::max<DiffT>(NumBlocks - 1, 1);
-    std::uniform_int_distribution<DiffT> Dist(1, LastSplitPoint);
-    const DiffT SplitPoint = Dist(Gen);
+    const DiffT SplitPoint = portableUniform<DiffT>(Gen, 1, LastSplitPoint);
     for (BinaryBasicBlock *BB : llvm::make_range(Start + SplitPoint, End))
       BB->setFragmentNum(FragmentNum::cold());
 
@@ -628,16 +677,16 @@ struct SplitRandomN final : public SplitStrategy {
     // We want to generate at least two fragment if possible, but if there is
     // only one block, no splits are possible.
     const auto MinimumSplits = std::min<DiffT>(MaximumSplits, 1);
-    std::uniform_int_distribution<DiffT> Dist(MinimumSplits, MaximumSplits);
     // Choose how many splits to perform
-    const DiffT NumSplits = Dist(Gen);
+    const DiffT NumSplits =
+        portableUniform<DiffT>(Gen, MinimumSplits, MaximumSplits);
 
     // Draw split points from a lottery
     SmallVector<unsigned, 0> Lottery(MaximumSplits);
     // Start lottery at 1, because there is no meaningful splitpoint before the
     // first block.
     std::iota(Lottery.begin(), Lottery.end(), 1u);
-    std::shuffle(Lottery.begin(), Lottery.end(), Gen);
+    portableShuffle(Lottery.begin(), Lottery.end(), Gen);
     Lottery.resize(NumSplits);
     llvm::sort(Lottery);
 

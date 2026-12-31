@@ -9,15 +9,21 @@
 #ifndef LLVM_CODEGEN_TWOADDRESSINSTRUCTIONPASS_H
 #define LLVM_CODEGEN_TWOADDRESSINSTRUCTIONPASS_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
 
 class TwoAddressInstructionPass
-    : public OptionalPassInfoMixin<TwoAddressInstructionPass> {
+    : public RequiredPassInfoMixin<TwoAddressInstructionPass> {
 public:
-  PreservedAnalyses run(MachineFunction &MF,
-                        MachineFunctionAnalysisManager &MFAM);
+  LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
+                                 MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoPHIs();
+  }
+
   MachineFunctionProperties getSetProperties() const {
     return MachineFunctionProperties().setTiedOpsRewritten();
   }

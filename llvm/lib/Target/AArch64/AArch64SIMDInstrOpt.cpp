@@ -36,7 +36,9 @@
 #include "AArch64Subtarget.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
@@ -45,6 +47,7 @@
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineOperand.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
+#include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/CodeGen/TargetSchedule.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
@@ -52,7 +55,6 @@
 #include "llvm/MC/MCSchedule.h"
 #include "llvm/Pass.h"
 #include <map>
-#include <unordered_map>
 
 using namespace llvm;
 
@@ -78,7 +80,7 @@ public:
 
   using SIMDInstrTableMap = std::map<std::pair<unsigned, std::string>, bool>;
 
-  using InterlEarlyExitMap = std::unordered_map<std::string, bool>;
+  using InterlEarlyExitMap = StringMap<bool>;
 
   // The two maps below are used to cache decisions instead of recomputing. Note
   // that we're only storing references, the data is scoped at the Pass level to
@@ -176,6 +178,15 @@ struct AArch64SIMDInstrOptLegacy : public MachineFunctionPass {
 
   StringRef getPassName() const override {
     return AARCH64_VECTOR_BY_ELEMENT_OPT_NAME;
+  }
+
+  void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
+    MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 };
 
@@ -763,6 +774,7 @@ bool AArch64SIMDInstrOptLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 AArch64SIMDInstrOptPass::run(MachineFunction &MF,
                              MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   const bool Changed =
       AArch64SIMDInstrOptImpl(SIMDInstrTable, InterlEarlyExit).run(MF);
   if (!Changed)

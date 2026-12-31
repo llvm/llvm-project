@@ -1,4 +1,5 @@
-""" Testing separate debug info loading for base binary with a symlink. """
+"""Testing separate debug info loading for base binary with a symlink."""
+
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -7,7 +8,7 @@ from lldbsuite.test import lldbutil
 
 class TestTargetSymbolsSepDebugSymlink(TestBase):
     @no_debug_info_test  # Prevent the genaration of the dwarf version of this test
-    @skipUnlessPlatform(["linux"])
+    @requireLinux
     @skipIf(hostoslist=["windows"])
     @skipIfRemote  # llvm.org/pr36237
     def test_target_symbols_sepdebug_symlink_case(self):

@@ -22,7 +22,7 @@ using namespace llvm::jitlink;
 TEST(LinkGraphTest, Construction) {
   // Check that LinkGraph construction works as expected.
   LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
-              Triple("x86_64-apple-darwin"), SubtargetFeatures(),
+              Triple("x86_64-apple-darwin"), 8, SubtargetFeatures(),
               getGenericEdgeKindName);
   EXPECT_EQ(G.getName(), "foo");
   EXPECT_EQ(G.getTargetTriple().str(), "x86_64-apple-darwin");
@@ -37,7 +37,7 @@ TEST(LinkGraphTest, Construction) {
 TEST(LinkGraphTest, AddressAccess) {
   // Check that we can get addresses for blocks, symbols, and edges.
   LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
-              Triple("x86_64-apple-darwin"), SubtargetFeatures(),
+              Triple("x86_64-apple-darwin"), 8, SubtargetFeatures(),
               getGenericEdgeKindName);
 
   auto &Sec1 =
@@ -54,10 +54,29 @@ TEST(LinkGraphTest, AddressAccess) {
   EXPECT_EQ(B1.getFixupAddress(E1), B1Addr + 8) << "Incorrect fixup address";
 }
 
+TEST(LinkGraphTest, EdgeOffsetAbove4GiB) {
+  // A block covers a whole section, which (e.g. for debug info) can exceed
+  // 4 GiB. Check that edge offsets past 4 GiB are not truncated.
+  LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
+              Triple("x86_64-unknown-linux-gnu"), 8, SubtargetFeatures(),
+              getGenericEdgeKindName);
+  auto &Sec = G.createSection(".debug_line", orc::MemProt::Read);
+  orc::ExecutorAddr BAddr(0x1000);
+  auto &B = G.createContentBlock(Sec, BlockContent, BAddr, 8, 0);
+  auto &S = G.addDefinedSymbol(B, 0, "S", 4, Linkage::Strong, Scope::Default,
+                               false, false);
+  constexpr Edge::OffsetT Offset = (1ULL << 32) + 0x10;
+  B.addEdge(Edge::FirstRelocation, Offset, S, 0);
+  auto &E = *B.edges().begin();
+
+  EXPECT_EQ(E.getOffset(), Offset) << "Edge offset truncated";
+  EXPECT_EQ(B.getFixupAddress(E), BAddr + Offset) << "Incorrect fixup address";
+}
+
 TEST(LinkGraphTest, DefinedSymbolProperties) {
   // Check that Section::empty behaves as expected.
   LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
-              Triple("x86_64-apple-darwin"), SubtargetFeatures(),
+              Triple("x86_64-apple-darwin"), 8, SubtargetFeatures(),
               getGenericEdgeKindName);
   auto &Sec =
       G.createSection("__data", orc::MemProt::Read | orc::MemProt::Write);
@@ -87,7 +106,7 @@ TEST(LinkGraphTest, DefinedSymbolProperties) {
 TEST(LinkGraphTest, SectionEmpty) {
   // Check that Section::empty behaves as expected.
   LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
-              Triple("x86_64-apple-darwin"), SubtargetFeatures(),
+              Triple("x86_64-apple-darwin"), 8, SubtargetFeatures(),
               getGenericEdgeKindName);
   auto &Sec1 =
       G.createSection("__data.1", orc::MemProt::Read | orc::MemProt::Write);
@@ -106,7 +125,7 @@ TEST(LinkGraphTest, SectionEmpty) {
 TEST(LinkGraphTest, BlockAndSymbolIteration) {
   // Check that we can iterate over blocks within Sections and across sections.
   LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
-              Triple("x86_64-apple-darwin"), SubtargetFeatures(),
+              Triple("x86_64-apple-darwin"), 8, SubtargetFeatures(),
               getGenericEdgeKindName);
   auto &Sec1 =
       G.createSection("__data.1", orc::MemProt::Read | orc::MemProt::Write);
@@ -160,7 +179,7 @@ TEST(LinkGraphTest, BlockAndSymbolIteration) {
 TEST(LinkGraphTest, EdgeIteration) {
   // Check that we can iterate over blocks within Sections and across sections.
   LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
-              Triple("x86_64-apple-darwin"), SubtargetFeatures(),
+              Triple("x86_64-apple-darwin"), 8, SubtargetFeatures(),
               getGenericEdgeKindName);
   auto &Sec1 =
       G.createSection("__data.1", orc::MemProt::Read | orc::MemProt::Write);
@@ -190,7 +209,7 @@ TEST(LinkGraphTest, EdgeIteration) {
 TEST(LinkGraphTest, ContentAccessAndUpdate) {
   // Check that we can make a defined symbol external.
   LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
-              Triple("x86_64-apple-darwin"), SubtargetFeatures(),
+              Triple("x86_64-apple-darwin"), 8, SubtargetFeatures(),
               getGenericEdgeKindName);
   auto &Sec =
       G.createSection("__data", orc::MemProt::Read | orc::MemProt::Write);
@@ -280,7 +299,7 @@ TEST(LinkGraphTest, ContentAccessAndUpdate) {
 TEST(LinkGraphTest, FindSymbolsByName) {
   // Check that we can make defined and absolute symbols external.
   LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
-              Triple("x86_64-apple-darwin"), SubtargetFeatures(),
+              Triple("x86_64-apple-darwin"), 8, SubtargetFeatures(),
               getGenericEdgeKindName);
   auto &Sec =
       G.createSection("__data", orc::MemProt::Read | orc::MemProt::Write);
@@ -325,7 +344,7 @@ TEST(LinkGraphTest, FindSymbolsByName) {
 TEST(LinkGraphTest, MakeExternal) {
   // Check that we can make defined and absolute symbols external.
   LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
-              Triple("x86_64-apple-darwin"), SubtargetFeatures(),
+              Triple("x86_64-apple-darwin"), 8, SubtargetFeatures(),
               getGenericEdgeKindName);
   auto &Sec =
       G.createSection("__data", orc::MemProt::Read | orc::MemProt::Write);
@@ -396,7 +415,7 @@ TEST(LinkGraphTest, MakeExternal) {
 TEST(LinkGraphTest, MakeAbsolute) {
   // Check that we can make defined and external symbols absolute.
   LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
-              Triple("x86_64-apple-darwin"), SubtargetFeatures(),
+              Triple("x86_64-apple-darwin"), 8, SubtargetFeatures(),
               getGenericEdgeKindName);
   auto &Sec =
       G.createSection("__data", orc::MemProt::Read | orc::MemProt::Write);
@@ -466,7 +485,7 @@ TEST(LinkGraphTest, MakeAbsolute) {
 TEST(LinkGraphTest, MakeDefined) {
   // Check that we can make an external symbol defined.
   LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
-              Triple("x86_64-apple-darwin"), SubtargetFeatures(),
+              Triple("x86_64-apple-darwin"), 8, SubtargetFeatures(),
               getGenericEdgeKindName);
   auto &Sec =
       G.createSection("__data", orc::MemProt::Read | orc::MemProt::Write);
@@ -515,7 +534,7 @@ TEST(LinkGraphTest, MakeDefined) {
 TEST(LinkGraphTest, TransferDefinedSymbol) {
   // Check that we can transfer a defined symbol from one block to another.
   LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
-              Triple("x86_64-apple-darwin"), SubtargetFeatures(),
+              Triple("x86_64-apple-darwin"), 8, SubtargetFeatures(),
               getGenericEdgeKindName);
   auto &Sec =
       G.createSection("__data", orc::MemProt::Read | orc::MemProt::Write);
@@ -551,7 +570,7 @@ TEST(LinkGraphTest, TransferDefinedSymbolAcrossSections) {
   // Check that we can transfer a defined symbol from an existing block in one
   // section to another.
   LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
-              Triple("x86_64-apple-darwin"), SubtargetFeatures(),
+              Triple("x86_64-apple-darwin"), 8, SubtargetFeatures(),
               getGenericEdgeKindName);
   auto &Sec1 =
       G.createSection("__data.1", orc::MemProt::Read | orc::MemProt::Write);
@@ -586,7 +605,7 @@ TEST(LinkGraphTest, TransferBlock) {
   // Check that we can transfer a block (and all associated symbols) from one
   // section to another.
   LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
-              Triple("x86_64-apple-darwin"), SubtargetFeatures(),
+              Triple("x86_64-apple-darwin"), 8, SubtargetFeatures(),
               getGenericEdgeKindName);
   auto &Sec1 =
       G.createSection("__data.1", orc::MemProt::Read | orc::MemProt::Write);
@@ -635,7 +654,7 @@ TEST(LinkGraphTest, MergeSections) {
   // Check that we can transfer a block (and all associated symbols) from one
   // section to another.
   LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
-              Triple("x86_64-apple-darwin"), SubtargetFeatures(),
+              Triple("x86_64-apple-darwin"), 8, SubtargetFeatures(),
               getGenericEdgeKindName);
   auto &Sec1 =
       G.createSection("__data.1", orc::MemProt::Read | orc::MemProt::Write);
@@ -722,7 +741,7 @@ TEST(LinkGraphTest, MergeSections) {
 TEST(LinkGraphTest, SplitBlock) {
   // Check that the LinkGraph::splitBlock test works as expected.
   LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
-              Triple("x86_64-apple-darwin"), SubtargetFeatures(),
+              Triple("x86_64-apple-darwin"), 8, SubtargetFeatures(),
               getGenericEdgeKindName);
   auto &Sec =
       G.createSection("__data", orc::MemProt::Read | orc::MemProt::Write);
@@ -835,7 +854,7 @@ TEST(LinkGraphTest, SplitBlock) {
 
 TEST(LinkGraphTest, GraphAllocationMethods) {
   LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
-              Triple("x86_64-apple-darwin"), SubtargetFeatures(),
+              Triple("x86_64-apple-darwin"), 8, SubtargetFeatures(),
               getGenericEdgeKindName);
 
   // Test allocation of sized, uninitialized buffer.
@@ -857,7 +876,7 @@ TEST(LinkGraphTest, GraphAllocationMethods) {
 TEST(LinkGraphTest, IsCStringBlockTest) {
   // Check that the LinkGraph::splitBlock test works as expected.
   LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
-              Triple("x86_64-apple-darwin"), SubtargetFeatures(),
+              Triple("x86_64-apple-darwin"), 8, SubtargetFeatures(),
               getGenericEdgeKindName);
   auto &Sec =
       G.createSection("__data", orc::MemProt::Read | orc::MemProt::Write);
@@ -882,7 +901,7 @@ TEST(LinkGraphTest, IsCStringBlockTest) {
 
 TEST(LinkGraphTest, BasicLayoutHonorsNoAlloc) {
   LinkGraph G("foo", std::make_shared<orc::SymbolStringPool>(),
-              Triple("x86_64-apple-darwin"), SubtargetFeatures(),
+              Triple("x86_64-apple-darwin"), 8, SubtargetFeatures(),
               getGenericEdgeKindName);
 
   // Create a regular section and block.

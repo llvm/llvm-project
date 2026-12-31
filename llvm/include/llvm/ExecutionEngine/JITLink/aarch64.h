@@ -17,6 +17,7 @@
 #include "llvm/ExecutionEngine/JITLink/JITLink.h"
 #include "llvm/ExecutionEngine/Orc/Shared/MemoryFlags.h"
 #include "llvm/Support/Compiler.h"
+#include "llvm/Support/Endian.h"
 
 namespace llvm {
 namespace jitlink {
@@ -137,6 +138,48 @@ enum EdgeKind_aarch64 : Edge::Kind {
   ///   - The result of the fixup expression must fit into an int26 otherwise an
   ///     out-of-range error will be returned.
   Branch26PCRel,
+
+  /// A 26-bit PC-relative branch to a pointer jump stub.
+  ///
+  /// This edge kind has the same fixup expression as Branch26PCRel, but further
+  /// identifies the call/branch as being to a pointer jump stub (e.g. an ELF
+  /// PLT entry). Stub-building passes (e.g. PLTTableManager) should not route
+  /// edges of this kind through additional stubs, even if the target is
+  /// external to the graph.
+  ///
+  /// Fixup expression:
+  ///   Fixup <- (Target - Fixup + Addend) >> 2 : int26
+  ///
+  /// Errors:
+  ///   - The result of the unshifted part of the fixup expression must be
+  ///     32-bit aligned otherwise an alignment error will be returned.
+  ///   - The result of the fixup expression must fit into an int26 otherwise an
+  ///     out-of-range error will be returned.
+  Branch26PCRelToPtrJumpStub,
+
+  /// A 26-bit PC-relative branch that is bound directly to its target.
+  ///
+  /// This edge kind has the same fixup expression as Branch26PCRel, but
+  /// indicates that the producer of the edge guarantees that the target will be
+  /// within range of the fixup, and that the branch should not be redirected
+  /// (e.g. to support interposition). Stub-building passes (e.g.
+  /// PLTTableManager) should not route edges of this kind through stubs, even
+  /// if the target is external to the graph.
+  ///
+  /// Fixup expression:
+  ///   Fixup <- (Target - Fixup + Addend) >> 2 : int26
+  ///
+  /// Notes:
+  ///   "Direct" refers to how the branch is bound (not via a stub), rather than
+  /// to the instruction: all Branch26PCRel variants fix up direct (immediate)
+  /// branch instructions.
+  ///
+  /// Errors:
+  ///   - The result of the unshifted part of the fixup expression must be
+  ///     32-bit aligned otherwise an alignment error will be returned.
+  ///   - The result of the fixup expression must fit into an int26 otherwise an
+  ///     out-of-range error will be returned.
+  Branch26PCRelDirect,
 
   /// A 14-bit PC-relative test and branch.
   ///
@@ -456,7 +499,7 @@ inline bool isLDRLiteral(uint32_t Instr) {
 // should be shifted right by.
 //
 // The shift value varies by the data size of LD/ST instruction.
-// For instance, LDH instructoin needs the address to be shifted
+// For instance, LDH instruction needs the address to be shifted
 // right by 1.
 inline unsigned getPageOffset12Shift(uint32_t Instr) {
   constexpr uint32_t Vec128Mask = 0x04800000;
@@ -493,6 +536,11 @@ inline unsigned getMoveWide16Shift(uint32_t Instr) {
 }
 
 /// Apply fixup expression for edge to block content.
+///
+/// \tparam Endianness the target endianness applied to data fixups. In BE8
+///        mode instructions remain little-endian (the A64 ISA is
+///        word-invariant), so only data fixups use this value.
+template <llvm::endianness Endianness>
 inline Error applyFixup(LinkGraph &G, Block &B, const Edge &E,
                         const Symbol *GOTSymbol) {
   using namespace support;
@@ -504,14 +552,14 @@ inline Error applyFixup(LinkGraph &G, Block &B, const Edge &E,
   switch (E.getKind()) {
   case Pointer64: {
     uint64_t Value = E.getTarget().getAddress().getValue() + E.getAddend();
-    *(ulittle64_t *)FixupPtr = Value;
+    endian::write64<Endianness>(FixupPtr, Value);
     break;
   }
   case Pointer32: {
     uint64_t Value = E.getTarget().getAddress().getValue() + E.getAddend();
     if (Value > std::numeric_limits<uint32_t>::max())
       return makeTargetOutOfRangeError(G, B, E);
-    *(ulittle32_t *)FixupPtr = Value;
+    endian::write32<Endianness>(FixupPtr, Value);
     break;
   }
   case Delta32:
@@ -528,12 +576,14 @@ inline Error applyFixup(LinkGraph &G, Block &B, const Edge &E,
       if (Value < std::numeric_limits<int32_t>::min() ||
           Value > std::numeric_limits<int32_t>::max())
         return makeTargetOutOfRangeError(G, B, E);
-      *(little32_t *)FixupPtr = Value;
+      endian::write32<Endianness>(FixupPtr, static_cast<uint32_t>(Value));
     } else
-      *(little64_t *)FixupPtr = Value;
+      endian::write64<Endianness>(FixupPtr, static_cast<uint64_t>(Value));
     break;
   }
-  case Branch26PCRel: {
+  case Branch26PCRel:
+  case Branch26PCRelToPtrJumpStub:
+  case Branch26PCRelDirect: {
     assert((FixupAddress.getValue() & 0x3) == 0 &&
            "Branch-inst is not 32-bit aligned");
 
@@ -870,7 +920,10 @@ public:
   }
 
   bool visitEdge(LinkGraph &G, Block *B, Edge &E) {
-    if (E.getKind() == aarch64::Branch26PCRel && !E.getTarget().isDefined()) {
+    // Don't route edges with nonzero addends through stubs: the addend applies
+    // to the target, not the stub.
+    if (E.getKind() == aarch64::Branch26PCRel && E.getAddend() == 0 &&
+        !E.getTarget().isDefined()) {
       DEBUG_WITH_TYPE("jitlink", {
         dbgs() << "  Fixing " << G.getEdgeKindName(E.getKind()) << " edge at "
                << B->getFixupAddress(E) << " (" << B->getAddress() << " + "

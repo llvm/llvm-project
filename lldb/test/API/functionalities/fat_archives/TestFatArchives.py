@@ -2,7 +2,6 @@
 Test some lldb command abbreviations.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -12,7 +11,7 @@ from lldbsuite.test import lldbutil
 class FatArchiveTestCase(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
 
-    @skipUnlessDarwin
+    @requireDarwin
     def test_breakpoint_resolution_dwarf(self):
         if self.getArchitecture() == "x86_64":
             self.build()

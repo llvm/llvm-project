@@ -168,10 +168,8 @@ void BreakpointLocationList::ResolveAllBreakpointSites() {
   Log *log = GetLog(LLDBLog::Breakpoints);
 
   for (pos = m_locations.begin(); pos != end; ++pos) {
-    if ((*pos)->IsEnabled()) {
-      if (llvm::Error error = (*pos)->ResolveBreakpointSite())
-        LLDB_LOG_ERROR(log, std::move(error), "{0}");
-    }
+    if (llvm::Error error = (*pos)->ResolveBreakpointSite())
+      LLDB_LOG_ERROR(log, std::move(error), "{0}");
   }
 }
 
@@ -207,7 +205,7 @@ void BreakpointLocationList::GetDescription(Stream *s,
   collection::iterator pos, end = m_locations.end();
 
   for (pos = m_locations.begin(); pos != end; ++pos) {
-    s->Printf(" ");
+    s->PutCString(" ");
     (*pos)->GetDescription(s, level);
   }
 }

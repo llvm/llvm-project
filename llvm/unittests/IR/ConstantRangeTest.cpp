@@ -14,6 +14,7 @@
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/Operator.h"
 #include "llvm/Support/KnownBits.h"
+#include "llvm/Support/KnownFPClass.h"
 #include "gtest/gtest.h"
 
 using namespace llvm;
@@ -958,7 +959,7 @@ TEST_F(ConstantRangeTest, AddWithNoWrap) {
       [](const APInt &N1, const APInt &N2) -> std::optional<APInt> {
         bool IsOverflow1, IsOverflow2;
         APInt Res1 = N1.uadd_ov(N2, IsOverflow1);
-        APInt Res2 = N1.sadd_ov(N2, IsOverflow2);
+        [[maybe_unused]] APInt Res2 = N1.sadd_ov(N2, IsOverflow2);
         if (IsOverflow1 || IsOverflow2)
           return std::nullopt;
         assert(Res1 == Res2 && "Addition results differ?");
@@ -1030,7 +1031,7 @@ TEST_F(ConstantRangeTest, SubWithNoWrap) {
       [](const APInt &N1, const APInt &N2) -> std::optional<APInt> {
         bool IsOverflow1, IsOverflow2;
         APInt Res1 = N1.usub_ov(N2, IsOverflow1);
-        APInt Res2 = N1.ssub_ov(N2, IsOverflow2);
+        [[maybe_unused]] APInt Res2 = N1.ssub_ov(N2, IsOverflow2);
         if (IsOverflow1 || IsOverflow2)
           return std::nullopt;
         assert(Res1 == Res2 && "Subtraction results differ?");
@@ -1197,7 +1198,7 @@ TEST_F(ConstantRangeTest, MultiplyWithNoWrap) {
       [](const APInt &N1, const APInt &N2) -> std::optional<APInt> {
         bool IsOverflow1, IsOverflow2;
         APInt Res1 = N1.umul_ov(N2, IsOverflow1);
-        APInt Res2 = N1.smul_ov(N2, IsOverflow2);
+        [[maybe_unused]] APInt Res2 = N1.smul_ov(N2, IsOverflow2);
         if (IsOverflow1 || IsOverflow2)
           return std::nullopt;
         assert(Res1 == Res2 && "Multiplication results differ?");
@@ -1613,7 +1614,7 @@ TEST_F(ConstantRangeTest, ShlWithNoWrap) {
       [](const APInt &N1, const APInt &N2) -> std::optional<APInt> {
         bool IsOverflow1, IsOverflow2;
         APInt Res1 = N1.ushl_ov(N2, IsOverflow1);
-        APInt Res2 = N1.sshl_ov(N2, IsOverflow2);
+        [[maybe_unused]] APInt Res2 = N1.sshl_ov(N2, IsOverflow2);
         if (IsOverflow1 || IsOverflow2)
           return std::nullopt;
         assert(Res1 == Res2 && "Left shift results differ?");
@@ -2101,6 +2102,9 @@ void TestNoWrapRegionExhaustive(Instruction::BinaryOps BinOp,
 
       ConstantRange NoWrap =
           ConstantRange::makeGuaranteedNoWrapRegion(BinOp, CR, NoWrapKind);
+      if (const APInt *C = CR.getSingleElement())
+        EXPECT_EQ(NoWrap,
+                  ConstantRange::makeExactNoWrapRegion(BinOp, *C, NoWrapKind));
       EnumerateAPInts(Bits, [&](const APInt &N1) {
         bool NoOverflow = true;
         bool Overflow = true;
@@ -2643,6 +2647,35 @@ TEST_F(ConstantRangeTest, FromKnownBitsExhaustive) {
   }
 }
 
+TEST_F(ConstantRangeTest, FromKnownFPClass) {
+  const fltSemantics &Sem = APFloat::IEEEhalf();
+  auto Unsigned = [&](KnownFPClass Known) {
+    return ConstantRange::fromKnownFPClass(Known, Sem, /*IsSigned=*/false);
+  };
+  auto Signed = [&](KnownFPClass Known) {
+    return ConstantRange::fromKnownFPClass(Known, Sem, /*IsSigned=*/true);
+  };
+
+  EXPECT_TRUE(Unsigned(fcAllFlags).isFullSet());
+  EXPECT_TRUE(Signed(fcAllFlags).isFullSet());
+  EXPECT_TRUE(Unsigned(fcNone).isFullSet());
+  EXPECT_TRUE(Signed(fcNone).isFullSet());
+
+  // Different ranges will be reported for a signed and unsigned range.
+  EXPECT_EQ(Unsigned(fcNegSubnormal | fcPosNormal),
+            ConstantRange(APInt(16, 0x0400), APInt(16, 0x8400)));
+  EXPECT_EQ(Signed(fcNegSubnormal | fcPosNormal),
+            ConstantRange(APInt(16, 0x8001), APInt(16, 0x7C00)));
+
+  // [-0.0, +0.0] wraps in the signed domain.
+  EXPECT_EQ(Signed(fcZero),
+            ConstantRange(APInt(16, 0x8000), APInt(16, 0x0001)));
+
+  // Max is 0xFFFF, so Max + 1 wraps to 0 without being a full range.
+  EXPECT_EQ(Unsigned(FPClassMask::kfcNegQNan),
+            ConstantRange(APInt(16, 0xFE00), APInt(16, 0x0000)));
+}
+
 TEST_F(ConstantRangeTest, ToKnownBits) {
   EnumerateInterestingConstantRanges([&](const ConstantRange &CR) {
     KnownBits Known = CR.toKnownBits();
@@ -2730,7 +2763,11 @@ TEST_F(ConstantRangeTest, UShlSat) {
       [](const ConstantRange &CR1, const ConstantRange &CR2) {
         return CR1.ushl_sat(CR2);
       },
-      [](const APInt &N1, const APInt &N2) { return N1.ushl_sat(N2); },
+      [](const APInt &N1, const APInt &N2) -> std::optional<APInt> {
+        if (N2.uge(N2.getBitWidth()))
+          return std::nullopt;
+        return N1.ushl_sat(N2);
+      },
       PreferSmallestUnsigned);
 }
 
@@ -2770,7 +2807,11 @@ TEST_F(ConstantRangeTest, SShlSat) {
       [](const ConstantRange &CR1, const ConstantRange &CR2) {
         return CR1.sshl_sat(CR2);
       },
-      [](const APInt &N1, const APInt &N2) { return N1.sshl_sat(N2); },
+      [](const APInt &N1, const APInt &N2) -> std::optional<APInt> {
+        if (N2.uge(N2.getBitWidth()))
+          return std::nullopt;
+        return N1.sshl_sat(N2);
+      },
       PreferSmallestSigned);
 }
 
@@ -2820,6 +2861,11 @@ TEST_F(ConstantRangeTest, Ctpop) {
   TestUnaryOpExhaustive(
       [](const ConstantRange &CR) { return CR.ctpop(); },
       [](const APInt &N) { return APInt(N.getBitWidth(), N.popcount()); });
+}
+
+TEST_F(ConstantRangeTest, SqrtFloor) {
+  TestUnaryOpExhaustive([](const ConstantRange &CR) { return CR.sqrtFloor(); },
+                        [](const APInt &N) { return N.sqrtFloor(); });
 }
 
 TEST_F(ConstantRangeTest, castOps) {
@@ -2962,6 +3008,38 @@ TEST_F(ConstantRangeTest, binaryOr) {
       },
       [](const APInt &N1, const APInt &N2) { return N1 | N2; }, PreferSmallest,
       CheckSingleElementsOnly);
+}
+
+TEST_F(ConstantRangeTest, binaryOrDisjoint) {
+  auto Range = [](uint64_t Lo, uint64_t Hi) {
+    return ConstantRange(APInt(8, Lo), APInt(8, Hi));
+  };
+  auto DisjointOr = [](const ConstantRange &CR1, const ConstantRange &CR2) {
+    return CR1.binaryOr(CR2, /*IsDisjoint=*/true);
+  };
+
+  // The addition gives the tighter bound, [32, 45), vs [32, 48) from the 'or'.
+  EXPECT_EQ(DisjointOr(Range(0, 13), Range(32, 33)), Range(32, 45));
+  // The 'or' gives the tighter bound, [0, 4), vs [0, 7) from the addition.
+  EXPECT_EQ(DisjointOr(Range(0, 4), Range(0, 4)), Range(0, 4));
+  // Lower bound from the addition ([3, 7)), upper bound from the 'or' ([2, 6)).
+  EXPECT_EQ(DisjointOr(Range(1, 2), Range(2, 6)), Range(3, 6));
+  // The lower bound requires 'nsw': 1 + 127 sign-wraps, so 128 is excluded.
+  EXPECT_EQ(DisjointOr(Range(1, 4), Range(127, 129)), Range(129, 132));
+  // The lower bound requires 'nuw': 1 + 255 would unsigned wrap.
+  EXPECT_EQ(DisjointOr(Range(1, 3), Range(1, 255)), Range(2, 0));
+  // Operands that always overlap produce poison.
+  EXPECT_EQ(DisjointOr(Range(128, 200), Range(128, 200)),
+            ConstantRange::getEmpty(8));
+
+  TestBinaryOpExhaustive(
+      DisjointOr,
+      [](const APInt &N1, const APInt &N2) -> std::optional<APInt> {
+        if (N1.intersects(N2))
+          return std::nullopt;
+        return N1 | N2;
+      },
+      PreferSmallest, CheckSingleElementsOnly);
 }
 
 TEST_F(ConstantRangeTest, binaryXor) {

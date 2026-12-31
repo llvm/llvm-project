@@ -121,6 +121,15 @@ size_t Process::GetMallocUsage() {
 #endif
 }
 
+std::optional<ProcessStatistics> Process::getStatistics() {
+#if defined(HAVE_GETRUSAGE)
+  struct rusage RU;
+  if (::getrusage(RUSAGE_SELF, &RU) == 0)
+    return toProcessStatistics(RU);
+#endif
+  return std::nullopt;
+}
+
 void Process::GetTimeUsage(TimePoint<> &elapsed,
                            std::chrono::nanoseconds &user_time,
                            std::chrono::nanoseconds &sys_time) {

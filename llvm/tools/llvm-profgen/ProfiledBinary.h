@@ -11,7 +11,10 @@
 
 #include "CallContext.h"
 #include "ErrorHandling.h"
+#include "llvm/ADT/AddressRanges.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/DebugInfo/DWARF/DWARFContext.h"
@@ -43,10 +46,13 @@
 #include <vector>
 
 namespace llvm {
+namespace cl {
+class LibraryOptionsContext;
+} // namespace cl
+
 namespace sampleprof {
 
 class ProfiledBinary;
-class MissingFrameInferrer;
 
 struct InstructionPointer {
   const ProfiledBinary *Binary;
@@ -113,13 +119,21 @@ struct FuncRange {
   StringRef getFuncName() { return Func->FuncName; }
 };
 
+/// Symbolized inline frame stack for a single instruction address.
+struct FrameLocationStack {
+  SampleContextFrameVector Frames;
+  /// True if Frames is non-empty and Frames.back() has a valid line location.
+  /// Earlier frames are always valid.
+  bool HasValidLeafLoc = false;
+};
+
 // PrologEpilog address tracker, used to filter out broken stack samples
 // Currently we use a heuristic size (two) to infer prolog and epilog
 // based on the start address and return address. In the future,
 // we will switch to Dwarf CFI based tracker
 struct PrologEpilogTracker {
   // A set of prolog and epilog addresses. Used by virtual unwinding.
-  std::unordered_set<uint64_t> PrologEpilogSet;
+  DenseSet<uint64_t> PrologEpilogSet;
   ProfiledBinary *Binary;
   PrologEpilogTracker(ProfiledBinary *Bin) : Binary(Bin){};
 
@@ -136,7 +150,7 @@ struct PrologEpilogTracker {
   }
 
   // Take the last two addresses before the return address as epilog
-  void inferEpilogAddresses(std::unordered_set<uint64_t> &RetAddrs) {
+  void inferEpilogAddresses(DenseSet<uint64_t> &RetAddrs) {
     for (auto Addr : RetAddrs) {
       PrologEpilogSet.insert(Addr);
       InstructionPointer IP(Binary, Addr);
@@ -200,6 +214,7 @@ struct MMapEvent {
 };
 
 class ProfiledBinary {
+  const cl::LibraryOptionsContext &LibraryOptions;
   // The executable binary file.
   object::OwningBinary<object::Binary> OBinary;
   // Absolute path of the executable binary.
@@ -214,9 +229,9 @@ class ProfiledBinary {
   StringRef SymbolizerPath;
   // Options used to configure the symbolizer
   symbolize::LLVMSymbolizer::Options SymbolizerOpts;
-  // The runtime base address that the first executable segment is loaded at.
+  // The runtime base address used to canonicalize sampled addresses.
   uint64_t BaseAddress = 0;
-  // The runtime base address that the first loadabe segment is loaded at.
+  // The preferred base address derived from the first loadable segment.
   uint64_t FirstLoadableAddress = 0;
   // The preferred load address of each executable segment.
   std::vector<uint64_t> PreferredTextSegmentAddresses;
@@ -224,26 +239,31 @@ class ProfiledBinary {
   std::vector<uint64_t> TextSegmentOffsets;
 
   // Mutiple MC component info
+  MCTargetOptions MCOptions;
   std::unique_ptr<const MCRegisterInfo> MRI;
   std::unique_ptr<const MCAsmInfo> AsmInfo;
   std::unique_ptr<const MCSubtargetInfo> STI;
   std::unique_ptr<const MCInstrInfo> MII;
+  std::unique_ptr<MCContext> Ctx;
+  std::unique_ptr<MCObjectFileInfo> MOFI;
   std::unique_ptr<MCDisassembler> DisAsm;
   std::unique_ptr<const MCInstrAnalysis> MIA;
   std::unique_ptr<MCInstPrinter> IPrinter;
-  // A list of text sections sorted by start RVA and size. Used to check
-  // if a given RVA is a valid code address.
-  std::set<std::pair<uint64_t, uint64_t>> TextSections;
+  // Executable text sections represented as sorted, non-overlapping preferred
+  // virtual address intervals [Start, End). Used to validate function ranges.
+  RangesTy TextSections;
+  // Address range of .plt, which is not disassembled.
+  llvm::AddressRange PLTRange;
 
   // A map of mapping function name to BinaryFunction info.
-  std::unordered_map<std::string, BinaryFunction> BinaryFunctions;
+  StringMap<BinaryFunction> BinaryFunctions;
 
   // Lookup BinaryFunctions using the function name's MD5 hash. Needed if the
   // profile is using MD5.
-  std::unordered_map<uint64_t, BinaryFunction *> HashBinaryFunctions;
+  DenseMap<uint64_t, BinaryFunction *> HashBinaryFunctions;
 
   // A list of binary functions that have samples.
-  std::unordered_set<const BinaryFunction *> ProfiledFunctions;
+  SmallPtrSet<const BinaryFunction *, 0> ProfiledFunctions;
 
   // GUID to symbol start address map
   DenseMap<uint64_t, uint64_t> SymbolStartAddrs;
@@ -254,7 +274,7 @@ class ProfiledBinary {
       AlternativeFunctionGUIDs;
 
   // Mapping of profiled binary function to its pseudo probe name
-  std::unordered_map<const BinaryFunction *, StringRef> PseudoProbeNames;
+  DenseMap<const BinaryFunction *, StringRef> PseudoProbeNames;
 
   // These maps are for temporary use of warning diagnosis.
   DenseSet<int64_t> AddrsWithMultipleSymbols;
@@ -269,33 +289,35 @@ class ProfiledBinary {
   std::map<uint64_t, FuncRange> StartAddrToFuncRangeMap;
 
   // Address to context location map. Used to expand the context.
-  std::unordered_map<uint64_t, SampleContextFrameVector> AddressToLocStackMap;
+  // getCachedFrameLocationStack returns references to the mapped values while
+  // later queries insert, so the values' addresses must be stable: keep
+  // std::unordered_map.
+  std::unordered_map<uint64_t, FrameLocationStack> AddressToLocStackMap;
 
   // Address to instruction size map. Also used for quick Address lookup.
-  std::unordered_map<uint64_t, uint64_t> AddressToInstSizeMap;
+  DenseMap<uint64_t, uint64_t> AddressToInstSizeMap;
 
   // An array of Addresses of all instructions sorted in increasing order. The
   // sorting is needed to fast advance to the next forward/backward instruction.
   std::vector<uint64_t> CodeAddressVec;
   // A set of call instruction addresses. Used by virtual unwinding.
-  std::unordered_set<uint64_t> CallAddressSet;
+  DenseSet<uint64_t> CallAddressSet;
   // A set of return instruction addresses. Used by virtual unwinding.
-  std::unordered_set<uint64_t> RetAddressSet;
+  DenseSet<uint64_t> RetAddressSet;
   // An ordered set of unconditional branch instruction addresses.
   std::set<uint64_t> UncondBranchAddrSet;
   // A set of branch instruction addresses.
-  std::unordered_set<uint64_t> BranchAddressSet;
+  DenseSet<uint64_t> BranchAddressSet;
   // A set of indirect branch instruction addresses.
-  std::unordered_set<uint64_t> IndirectBranchAddressSet;
+  DenseSet<uint64_t> IndirectBranchAddressSet;
+  // A set of potential tail call instruction addresses. Populated only when
+  // missing frame inference and pseudo probes are enabled.
+  DenseSet<uint64_t> TailCallAddressSet;
   // A set of branch target addresses (destinations of branches/calls).
-  std::unordered_set<uint64_t> BranchTargetAddressSet;
+  DenseSet<uint64_t> BranchTargetAddressSet;
 
   // Estimate and track function prolog and epilog ranges.
   PrologEpilogTracker ProEpilogTracker;
-
-  // Infer missing frames due to compiler optimizations such as tail call
-  // elimination.
-  std::unique_ptr<MissingFrameInferrer> MissingContextInferrer;
 
   // Track function sizes under different context
   BinarySizeContextTracker FuncSizeTracker;
@@ -304,10 +326,13 @@ class ProfiledBinary {
   std::unique_ptr<symbolize::LLVMSymbolizer> Symbolizer;
 
   // String table owning function name strings created from the symbolizer.
-  std::unordered_set<std::string> NameStrings;
+  StringSet<> NameStrings;
 
   // MMap events for PT_LOAD segments without 'x' memory protection flag.
   std::map<uint64_t, MMapEvent, std::greater<uint64_t>> NonTextMMapEvents;
+
+  // Deduplicated address ranges mapped for the profiled binary.
+  llvm::AddressRanges MMapRanges;
 
   // Records the file offset, file size and virtual address of program headers.
   struct PhdrInfo {
@@ -325,8 +350,14 @@ class ProfiledBinary {
   // Pseudo probe decoder
   MCPseudoProbeDecoder ProbeDecoder;
 
-  // Function name to probe frame map for top-level outlined functions.
+  // Function name to probe frame map for top-level outlined functions. Filled
+  // by decodePseudoProbe for CS profiles when context-size tracking is on.
   StringMap<MCDecodedPseudoProbeInlineTree *> TopLevelProbeFrameMap;
+
+  // Indirect call probes by (function GUID, probe index), from the decoded
+  // functions. Filled by decodePseudoProbe for CS profiles when pre-inliner
+  // ICP checks are on.
+  DenseSet<std::pair<uint64_t, uint32_t>> IndirectCallProbes;
 
   bool UseFSDiscriminator = false;
 
@@ -372,10 +403,18 @@ class ProfiledBinary {
   void setPreferredTextSegmentAddresses(const object::COFFObjectFile *Obj,
                                         StringRef FileName);
 
+  // Collect preferred virtual address intervals of executable text sections
+  // from the executable binary.
+  void collectTextSections(const object::ObjectFile *Obj);
+
+  // Return true if [Start, End) is a non-empty address range fully contained
+  // in an executable text section.
+  bool isValidTextRange(uint64_t Start, uint64_t End) const;
+
   // Return true if pseudo probe in Obj is usable.
   bool checkPseudoProbe(const object::ObjectFile *Obj, StringRef ObjPath);
 
-  void decodePseudoProbe(const object::ObjectFile *Obj);
+  void decodePseudoProbe(const object::ObjectFile *Obj, bool ProfileIsCS);
 
   void checkUseFSDiscriminator(
       const object::ObjectFile *Obj,
@@ -413,12 +452,13 @@ class ProfiledBinary {
                           SectionSymbolsTy &Symbols,
                           const object::SectionRef &Section);
   /// Symbolize a given instruction pointer and return a full call context.
-  SampleContextFrameVector symbolize(const InstructionPointer &IP,
-                                     bool UseCanonicalFnName = false,
-                                     bool UseProbeDiscriminator = false);
+  FrameLocationStack symbolize(const InstructionPointer &IP,
+                               bool UseCanonicalFnName = false,
+                               bool UseProbeDiscriminator = false);
 
 public:
-  ProfiledBinary(const StringRef ExeBinPath, const StringRef DebugBinPath);
+  ProfiledBinary(const cl::LibraryOptionsContext &LibraryOptions,
+                 const StringRef ExeBinPath, const StringRef DebugBinPath);
   ~ProfiledBinary();
 
   /// Decode the interesting parts of the binary and build internal data
@@ -430,12 +470,18 @@ public:
   ///   generation.
   void load(StringRef TripleStr = "");
 
+  /// Symbolize a data address and return the DIGlobal info.
+  DIGlobal symbolizeData(uint64_t Address);
+
   /// Symbolize an address and return the symbol name. The returned StringRef is
   /// owned by this ProfiledBinary object.
   StringRef symbolizeDataAddress(uint64_t Address);
 
-  void decodePseudoProbe();
+  void decodePseudoProbe(bool ProfileIsCS);
 
+  const cl::LibraryOptionsContext &getLibraryOptions() const {
+    return LibraryOptions;
+  }
   StringRef getPath() const { return Path; }
   StringRef getName() const { return llvm::sys::path::filename(Path); }
   const Triple &getTriple() const { return TheTriple; }
@@ -448,15 +494,17 @@ public:
   // Return the build ID used for filtering perfscript addresses.
   StringRef getFilterBuildID() const { return FilterBuildID; }
 
-  // Canonicalize to use preferred load address as base address.
+  // Translate a runtime address to its preferred virtual address.
   uint64_t canonicalizeVirtualAddress(uint64_t Address) {
     return Address - BaseAddress + getPreferredBaseAddress();
   }
-  // Return the preferred load address for the first executable segment.
+  // Return the preferred base used to canonicalize sampled addresses.
   uint64_t getPreferredBaseAddress() const {
-    return PreferredTextSegmentAddresses[0];
+    if (IsCOFF)
+      return PreferredTextSegmentAddresses[0];
+    return PreferredTextSegmentAddresses[0] - TextSegmentOffsets[0];
   }
-  // Return the preferred load address for the first loadable segment.
+  // Return the preferred base address derived from the first loadable segment.
   uint64_t getFirstLoadableAddress() const { return FirstLoadableAddress; }
   // Return the file offset for the first executable segment.
   uint64_t getTextSegmentOffset() const { return TextSegmentOffsets[0]; }
@@ -478,6 +526,10 @@ public:
     return AddressToInstSizeMap.find(Address) != AddressToInstSizeMap.end();
   }
 
+  bool addressInPLT(uint64_t Address) const {
+    return PLTRange.contains(Address);
+  }
+
   bool addressIsCall(uint64_t Address) const {
     return CallAddressSet.count(Address);
   }
@@ -493,6 +545,9 @@ public:
   }
   bool addressIsIndirectBranch(uint64_t Address) const {
     return IndirectBranchAddressSet.count(Address);
+  }
+  bool addressIsTailCall(uint64_t Address) const {
+    return TailCallAddressSet.count(Address);
   }
   bool addressIsTransfer(uint64_t Address) {
     return BranchAddressSet.count(Address) || RetAddressSet.count(Address) ||
@@ -571,22 +626,22 @@ public:
     return FRange->Func->Ranges;
   }
 
-  const std::unordered_map<std::string, BinaryFunction> &
-  getAllBinaryFunctions() {
+  const StringMap<BinaryFunction> &getAllBinaryFunctions() {
     return BinaryFunctions;
   }
 
-  std::unordered_set<const BinaryFunction *> &getProfiledFunctions() {
+  SmallPtrSetImpl<const BinaryFunction *> &getProfiledFunctions() {
     return ProfiledFunctions;
   }
 
-  void setProfiledFunctions(std::unordered_set<const BinaryFunction *> &Funcs) {
-    ProfiledFunctions = Funcs;
+  void setProfiledFunctions(SmallPtrSetImpl<const BinaryFunction *> &Funcs) {
+    ProfiledFunctions.clear();
+    ProfiledFunctions.insert_range(Funcs);
   }
 
   BinaryFunction *getBinaryFunction(FunctionId FName) {
     if (FName.isStringRef()) {
-      auto I = BinaryFunctions.find(FName.str());
+      auto I = BinaryFunctions.find(FName.stringRef());
       if (I == BinaryFunctions.end())
         return nullptr;
       return &I->second;
@@ -601,22 +656,19 @@ public:
     return FuncSizeTracker.getFuncSizeForContext(ContextNode);
   }
 
-  void inferMissingFrames(const SmallVectorImpl<uint64_t> &Context,
-                          SmallVectorImpl<uint64_t> &NewContext);
-
   // Load the symbols from debug table and populate into symbol list.
   void populateSymbolListFromDWARF(ProfileSymbolList &SymbolList);
 
-  SampleContextFrameVector
-  getFrameLocationStack(uint64_t Address, bool UseProbeDiscriminator = false) {
+  FrameLocationStack getFrameLocationStack(uint64_t Address,
+                                           bool UseProbeDiscriminator = false) {
     InstructionPointer IP(this, Address);
     return symbolize(IP, SymbolizerOpts.UseSymbolTable, UseProbeDiscriminator);
   }
 
-  const SampleContextFrameVector &
+  const FrameLocationStack &
   getCachedFrameLocationStack(uint64_t Address,
                               bool UseProbeDiscriminator = false) {
-    auto I = AddressToLocStackMap.emplace(Address, SampleContextFrameVector());
+    auto I = AddressToLocStackMap.try_emplace(Address);
     if (I.second) {
       I.first->second = getFrameLocationStack(Address, UseProbeDiscriminator);
     }
@@ -624,17 +676,15 @@ public:
   }
 
   std::optional<SampleContextFrame> getInlineLeafFrameLoc(uint64_t Address) {
-    const auto &Stack = getCachedFrameLocationStack(Address);
-    if (Stack.empty())
+    const FrameLocationStack &Stack = getCachedFrameLocationStack(Address);
+    if (!Stack.HasValidLeafLoc)
       return {};
-    return Stack.back();
+    assert(!Stack.Frames.empty() &&
+           "Valid leaf location requires non-empty frame stack");
+    return Stack.Frames.back();
   }
 
   void flushSymbolizer() { Symbolizer.reset(); }
-
-  MissingFrameInferrer *getMissingContextInferrer() {
-    return MissingContextInferrer.get();
-  }
 
   // Compare two addresses' inline context
   bool inlineContextEqual(uint64_t Add1, uint64_t Add2);
@@ -684,6 +734,12 @@ public:
     return ProbeDecoder.getFuncDescForGUID(GUID);
   }
 
+  // Returns whether a decoded copy of function \p GUID has an indirect call
+  // probe with index \p Index. The probe itself need not have samples.
+  bool isIndirectCallProbe(uint64_t GUID, uint32_t Index) const {
+    return IndirectCallProbes.contains({GUID, Index});
+  }
+
   const MCPseudoProbeFuncDesc *
   getInlinerDescForProbe(const MCDecodedPseudoProbe *Probe) {
     return ProbeDecoder.getInlinerDescForProbe(Probe);
@@ -721,6 +777,22 @@ public:
     }
     NonTextMMapEvents[Event.Address] = Event;
     return Error::success();
+  }
+
+  // Record a half-open MMAP range while coalescing duplicate and overlapping
+  // events.
+  void addMMapRange(uint64_t Address, uint64_t Size) {
+    uint64_t End = Address + Size;
+    // Ignore malformed events whose range cannot be represented.
+    if (End < Address)
+      return;
+    MMapRanges.insert(llvm::AddressRange(Address, End));
+  }
+
+  // Check if a given virtual address is covered by any of the mmap ranges for
+  // the profiled binary.
+  bool isVaddrMMapped(uint64_t VAddr) const {
+    return MMapRanges.contains(VAddr);
   }
 
   // Given a non-text runtime address, canonicalize it to the virtual address in

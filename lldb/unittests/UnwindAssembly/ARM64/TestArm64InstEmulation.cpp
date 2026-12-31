@@ -9,6 +9,7 @@
 
 #include "gtest/gtest.h"
 
+#include <optional>
 #include <vector>
 
 #include "Plugins/UnwindAssembly/InstEmulation/UnwindAssemblyInstEmulation.h"
@@ -21,7 +22,16 @@
 
 #include "Plugins/Disassembler/LLVMC/DisassemblerLLVMC.h"
 #include "Plugins/Instruction/ARM64/EmulateInstructionARM64.h"
-#include "Plugins/Process/Utility/lldb-arm64-register-enums.h"
+#include "Plugins/ObjectFile/ELF/ObjectFileELF.h"
+#include "Plugins/SymbolFile/Symtab/SymbolFileSymtab.h"
+#include "TestingSupport/TestUtilities.h"
+#include "Utility/ARM64_DWARF_Registers.h"
+#include "lldb/Core/Module.h"
+#include "lldb/Host/FileSystem.h"
+#include "lldb/Host/HostInfo.h"
+#include "lldb/Symbol/Symbol.h"
+#include "llvm/ADT/StringExtras.h"
+#include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/TargetSelect.h"
 
 using namespace lldb;
@@ -43,13 +53,21 @@ void TestArm64InstEmulation::SetUpTestCase() {
   llvm::InitializeAllAsmPrinters();
   llvm::InitializeAllTargetMCs();
   llvm::InitializeAllDisassemblers();
+  FileSystem::Initialize();
+  HostInfo::Initialize();
   DisassemblerLLVMC::Initialize();
   EmulateInstructionARM64::Initialize();
+  ObjectFileELF::Initialize();
+  SymbolFileSymtab::Initialize();
 }
 
 void TestArm64InstEmulation::TearDownTestCase() {
-  DisassemblerLLVMC::Terminate();
+  SymbolFileSymtab::Terminate();
+  ObjectFileELF::Terminate();
   EmulateInstructionARM64::Terminate();
+  DisassemblerLLVMC::Terminate();
+  HostInfo::Terminate();
+  FileSystem::Terminate();
 }
 
 TEST_F(TestArm64InstEmulation, TestSimpleDarwinFunction) {
@@ -61,7 +79,7 @@ TEST_F(TestArm64InstEmulation, TestSimpleDarwinFunction) {
 
   const UnwindPlan::Row *row;
   AddressRange sample_range;
-  UnwindPlan unwind_plan(eRegisterKindLLDB);
+  UnwindPlan unwind_plan(eRegisterKindDWARF);
   UnwindPlan::Row::AbstractRegisterLocation regloc;
 
   // 'int main() { }' compiled for arm64-apple-ios with clang
@@ -87,76 +105,77 @@ TEST_F(TestArm64InstEmulation, TestSimpleDarwinFunction) {
 
   EXPECT_TRUE(engine->GetNonCallSiteUnwindPlanFromAssembly(
       sample_range, data, sizeof(data), unwind_plan));
+  EXPECT_EQ(eRegisterKindDWARF, unwind_plan.GetRegisterKind());
 
   // CFA=sp +0 => fp= <same> lr= <same>
   row = unwind_plan.GetRowForFunctionOffset(0);
   EXPECT_EQ(0, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(0, row->GetCFAValue().GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_fp_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::fp, regloc));
   EXPECT_TRUE(regloc.IsSame());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_lr_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::lr, regloc));
   EXPECT_TRUE(regloc.IsSame());
 
   // CFA=sp+16 => fp=[CFA-16] lr=[CFA-8]
   row = unwind_plan.GetRowForFunctionOffset(4);
   EXPECT_EQ(4, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(16, row->GetCFAValue().GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_fp_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::fp, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-16, regloc.GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_lr_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::lr, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-8, regloc.GetOffset());
 
   // CFA=fp+16 => fp=[CFA-16] lr=[CFA-8]
   row = unwind_plan.GetRowForFunctionOffset(8);
   EXPECT_EQ(8, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_fp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::fp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(16, row->GetCFAValue().GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_fp_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::fp, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-16, regloc.GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_lr_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::lr, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-8, regloc.GetOffset());
 
   // CFA=sp+16 => fp=[CFA-16] lr=[CFA-8]
   row = unwind_plan.GetRowForFunctionOffset(16);
   EXPECT_EQ(16, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(16, row->GetCFAValue().GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_fp_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::fp, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-16, regloc.GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_lr_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::lr, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-8, regloc.GetOffset());
 
   // CFA=sp +0 => fp= <same> lr= <same>
   row = unwind_plan.GetRowForFunctionOffset(20);
   EXPECT_EQ(20, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(0, row->GetCFAValue().GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_fp_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::fp, regloc));
   EXPECT_TRUE(regloc.IsSame());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_lr_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::lr, regloc));
   EXPECT_TRUE(regloc.IsSame());
 }
 
@@ -169,7 +188,7 @@ TEST_F(TestArm64InstEmulation, TestMediumDarwinFunction) {
 
   const UnwindPlan::Row *row;
   AddressRange sample_range;
-  UnwindPlan unwind_plan(eRegisterKindLLDB);
+  UnwindPlan unwind_plan(eRegisterKindDWARF);
   UnwindPlan::Row::AbstractRegisterLocation regloc;
 
   // disassembly of -[NSPlaceholderString initWithBytes:length:encoding:]
@@ -220,35 +239,35 @@ TEST_F(TestArm64InstEmulation, TestMediumDarwinFunction) {
   // 0: CFA=sp +0 =>
   row = unwind_plan.GetRowForFunctionOffset(0);
   EXPECT_EQ(0, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(0, row->GetCFAValue().GetOffset());
 
   // 4: CFA=sp+48 => x21=[CFA-40] x22=[CFA-48]
   row = unwind_plan.GetRowForFunctionOffset(4);
   EXPECT_EQ(4, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_EQ(48, row->GetCFAValue().GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_x21_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::x21, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-40, regloc.GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_x22_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::x22, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-48, regloc.GetOffset());
 
   // 8: CFA=sp+48 => x19=[CFA-24] x20=[CFA-32] x21=[CFA-40] x22=[CFA-48]
   row = unwind_plan.GetRowForFunctionOffset(8);
   EXPECT_EQ(8, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_EQ(48, row->GetCFAValue().GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_x19_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::x19, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-24, regloc.GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_x20_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::x20, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-32, regloc.GetOffset());
 
@@ -256,14 +275,14 @@ TEST_F(TestArm64InstEmulation, TestMediumDarwinFunction) {
   // fp=[CFA-16] lr=[CFA-8]
   row = unwind_plan.GetRowForFunctionOffset(12);
   EXPECT_EQ(12, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_EQ(48, row->GetCFAValue().GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_fp_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::fp, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-16, regloc.GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_lr_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::lr, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-8, regloc.GetOffset());
 
@@ -271,7 +290,7 @@ TEST_F(TestArm64InstEmulation, TestMediumDarwinFunction) {
   // fp=[CFA-16] lr=[CFA-8]
   row = unwind_plan.GetRowForFunctionOffset(16);
   EXPECT_EQ(16, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_fp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::fp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(16, row->GetCFAValue().GetOffset());
 
@@ -279,7 +298,7 @@ TEST_F(TestArm64InstEmulation, TestMediumDarwinFunction) {
   // fp=[CFA-16] lr=[CFA-8]
   row = unwind_plan.GetRowForFunctionOffset(28);
   EXPECT_EQ(28, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(48, row->GetCFAValue().GetOffset());
 
@@ -290,10 +309,10 @@ TEST_F(TestArm64InstEmulation, TestMediumDarwinFunction) {
 
   // I'd prefer if these restored registers were cleared entirely instead of set
   // to IsSame...
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_fp_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::fp, regloc));
   EXPECT_TRUE(regloc.IsSame());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_lr_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::lr, regloc));
   EXPECT_TRUE(regloc.IsSame());
 
   // 36: CFA=sp+48 => x19= <same> x20= <same> x21=[CFA-40] x22=[CFA-48] fp=
@@ -301,24 +320,24 @@ TEST_F(TestArm64InstEmulation, TestMediumDarwinFunction) {
   row = unwind_plan.GetRowForFunctionOffset(36);
   EXPECT_EQ(36, row->GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_x19_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::x19, regloc));
   EXPECT_TRUE(regloc.IsSame());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_x20_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::x20, regloc));
   EXPECT_TRUE(regloc.IsSame());
 
   // 40: CFA=sp +0 => x19= <same> x20= <same> x21= <same> x22= <same> fp= <same>
   // lr= <same>
   row = unwind_plan.GetRowForFunctionOffset(40);
   EXPECT_EQ(40, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(0, row->GetCFAValue().GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_x21_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::x21, regloc));
   EXPECT_TRUE(regloc.IsSame());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_x22_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::x22, regloc));
   EXPECT_TRUE(regloc.IsSame());
 }
 
@@ -331,7 +350,7 @@ TEST_F(TestArm64InstEmulation, TestFramelessThreeEpilogueFunction) {
 
   const UnwindPlan::Row *row;
   AddressRange sample_range;
-  UnwindPlan unwind_plan(eRegisterKindLLDB);
+  UnwindPlan unwind_plan(eRegisterKindDWARF);
   UnwindPlan::Row::AbstractRegisterLocation regloc;
 
   // disassembly of JSC::ARM64LogicalImmediate::findBitRange<16u>
@@ -374,49 +393,49 @@ TEST_F(TestArm64InstEmulation, TestFramelessThreeEpilogueFunction) {
   // 0: CFA=sp +0 =>
   row = unwind_plan.GetRowForFunctionOffset(0);
   EXPECT_EQ(0, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(0, row->GetCFAValue().GetOffset());
 
   row = unwind_plan.GetRowForFunctionOffset(32);
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(0, row->GetCFAValue().GetOffset());
 
-  EXPECT_FALSE(row->GetRegisterInfo(gpr_x19_arm64, regloc));
-  EXPECT_FALSE(row->GetRegisterInfo(gpr_x20_arm64, regloc));
-  EXPECT_FALSE(row->GetRegisterInfo(gpr_x21_arm64, regloc));
-  EXPECT_FALSE(row->GetRegisterInfo(gpr_x22_arm64, regloc));
-  EXPECT_FALSE(row->GetRegisterInfo(gpr_x23_arm64, regloc));
-  EXPECT_FALSE(row->GetRegisterInfo(gpr_x24_arm64, regloc));
-  EXPECT_FALSE(row->GetRegisterInfo(gpr_x25_arm64, regloc));
-  EXPECT_FALSE(row->GetRegisterInfo(gpr_x26_arm64, regloc));
-  EXPECT_FALSE(row->GetRegisterInfo(gpr_x27_arm64, regloc));
-  EXPECT_FALSE(row->GetRegisterInfo(gpr_x28_arm64, regloc));
+  EXPECT_FALSE(row->GetRegisterInfo(arm64_dwarf::x19, regloc));
+  EXPECT_FALSE(row->GetRegisterInfo(arm64_dwarf::x20, regloc));
+  EXPECT_FALSE(row->GetRegisterInfo(arm64_dwarf::x21, regloc));
+  EXPECT_FALSE(row->GetRegisterInfo(arm64_dwarf::x22, regloc));
+  EXPECT_FALSE(row->GetRegisterInfo(arm64_dwarf::x23, regloc));
+  EXPECT_FALSE(row->GetRegisterInfo(arm64_dwarf::x24, regloc));
+  EXPECT_FALSE(row->GetRegisterInfo(arm64_dwarf::x25, regloc));
+  EXPECT_FALSE(row->GetRegisterInfo(arm64_dwarf::x26, regloc));
+  EXPECT_FALSE(row->GetRegisterInfo(arm64_dwarf::x27, regloc));
+  EXPECT_FALSE(row->GetRegisterInfo(arm64_dwarf::x28, regloc));
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_fp_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::fp, regloc));
   EXPECT_TRUE(regloc.IsSame());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_lr_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::lr, regloc));
   EXPECT_TRUE(regloc.IsSame());
 
   row = unwind_plan.GetRowForFunctionOffset(36);
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(0, row->GetCFAValue().GetOffset());
 
   row = unwind_plan.GetRowForFunctionOffset(52);
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(0, row->GetCFAValue().GetOffset());
 
   row = unwind_plan.GetRowForFunctionOffset(56);
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(0, row->GetCFAValue().GetOffset());
 
   row = unwind_plan.GetRowForFunctionOffset(60);
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(0, row->GetCFAValue().GetOffset());
 }
@@ -430,7 +449,7 @@ TEST_F(TestArm64InstEmulation, TestRegisterSavedTwice) {
 
   const UnwindPlan::Row *row;
   AddressRange sample_range;
-  UnwindPlan unwind_plan(eRegisterKindLLDB);
+  UnwindPlan unwind_plan(eRegisterKindDWARF);
   UnwindPlan::Row::AbstractRegisterLocation regloc;
 
   // disassembly of mach_msg_sever_once from libsystem_kernel.dylib for iOS.
@@ -504,21 +523,21 @@ TEST_F(TestArm64InstEmulation, TestRegisterSavedTwice) {
 
   row = unwind_plan.GetRowForFunctionOffset(36);
   EXPECT_EQ(28, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_fp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::fp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(16, row->GetCFAValue().GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_x20_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::x20, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-32, regloc.GetOffset());
 
   row = unwind_plan.GetRowForFunctionOffset(40);
   EXPECT_EQ(28, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_fp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::fp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(16, row->GetCFAValue().GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_x20_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::x20, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-32, regloc.GetOffset());
 }
@@ -532,7 +551,7 @@ TEST_F(TestArm64InstEmulation, TestRegisterDoubleSpills) {
 
   const UnwindPlan::Row *row;
   AddressRange sample_range;
-  UnwindPlan unwind_plan(eRegisterKindLLDB);
+  UnwindPlan unwind_plan(eRegisterKindDWARF);
   UnwindPlan::Row::AbstractRegisterLocation regloc;
 
   // this file built with clang for iOS arch arm64 optimization -Os
@@ -580,6 +599,7 @@ TEST_F(TestArm64InstEmulation, TestRegisterDoubleSpills) {
   };
 
   // UnwindPlan we expect:
+  // (The plan records the saves of dN as saves of vN.)
   //   0: CFA=sp +0 =>
   //   4: CFA=sp+96 => d14=[CFA-88] d15=[CFA-96]
   //   8: CFA=sp+96 => d12=[CFA-72] d13=[CFA-80] d14=[CFA-88] d15=[CFA-96]
@@ -620,77 +640,77 @@ TEST_F(TestArm64InstEmulation, TestRegisterDoubleSpills) {
   //  d13=[CFA-80] d14=[CFA-88] d15=[CFA-96]
   row = unwind_plan.GetRowForFunctionOffset(28);
   EXPECT_EQ(28, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_fp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::fp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(16, row->GetCFAValue().GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(fpu_d15_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::v15, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-96, regloc.GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(fpu_d14_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::v14, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-88, regloc.GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(fpu_d13_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::v13, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-80, regloc.GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(fpu_d12_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::v12, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-72, regloc.GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(fpu_d11_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::v11, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-64, regloc.GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(fpu_d10_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::v10, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-56, regloc.GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(fpu_d9_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::v9, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-48, regloc.GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(fpu_d8_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::v8, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-40, regloc.GetOffset());
 
   //  60: CFA=sp +0 =>
   row = unwind_plan.GetRowForFunctionOffset(60);
   EXPECT_EQ(60, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(0, row->GetCFAValue().GetOffset());
 
-  if (row->GetRegisterInfo(fpu_d8_arm64, regloc)) {
+  if (row->GetRegisterInfo(arm64_dwarf::v8, regloc)) {
     EXPECT_TRUE(regloc.IsSame());
   }
-  if (row->GetRegisterInfo(fpu_d9_arm64, regloc)) {
+  if (row->GetRegisterInfo(arm64_dwarf::v9, regloc)) {
     EXPECT_TRUE(regloc.IsSame());
   }
-  if (row->GetRegisterInfo(fpu_d10_arm64, regloc)) {
+  if (row->GetRegisterInfo(arm64_dwarf::v10, regloc)) {
     EXPECT_TRUE(regloc.IsSame());
   }
-  if (row->GetRegisterInfo(fpu_d11_arm64, regloc)) {
+  if (row->GetRegisterInfo(arm64_dwarf::v11, regloc)) {
     EXPECT_TRUE(regloc.IsSame());
   }
-  if (row->GetRegisterInfo(fpu_d12_arm64, regloc)) {
+  if (row->GetRegisterInfo(arm64_dwarf::v12, regloc)) {
     EXPECT_TRUE(regloc.IsSame());
   }
-  if (row->GetRegisterInfo(fpu_d13_arm64, regloc)) {
+  if (row->GetRegisterInfo(arm64_dwarf::v13, regloc)) {
     EXPECT_TRUE(regloc.IsSame());
   }
-  if (row->GetRegisterInfo(fpu_d14_arm64, regloc)) {
+  if (row->GetRegisterInfo(arm64_dwarf::v14, regloc)) {
     EXPECT_TRUE(regloc.IsSame());
   }
-  if (row->GetRegisterInfo(fpu_d15_arm64, regloc)) {
+  if (row->GetRegisterInfo(arm64_dwarf::v15, regloc)) {
     EXPECT_TRUE(regloc.IsSame());
   }
-  if (row->GetRegisterInfo(gpr_x27_arm64, regloc)) {
+  if (row->GetRegisterInfo(arm64_dwarf::x27, regloc)) {
     EXPECT_TRUE(regloc.IsSame());
   }
-  if (row->GetRegisterInfo(gpr_x28_arm64, regloc)) {
+  if (row->GetRegisterInfo(arm64_dwarf::x28, regloc)) {
     EXPECT_TRUE(regloc.IsSame());
   }
 }
@@ -704,7 +724,7 @@ TEST_F(TestArm64InstEmulation, TestCFARegisterTrackedAcrossJumps) {
 
   const UnwindPlan::Row *row;
   AddressRange sample_range;
-  UnwindPlan unwind_plan(eRegisterKindLLDB);
+  UnwindPlan unwind_plan(eRegisterKindDWARF);
   UnwindPlan::Row::AbstractRegisterLocation regloc;
 
   uint8_t data[] = {
@@ -766,14 +786,14 @@ TEST_F(TestArm64InstEmulation, TestCFARegisterTrackedAcrossJumps) {
   // Confirm CFA at mid-func epilogue 'ret' is $sp+0
   row = unwind_plan.GetRowForFunctionOffset(40);
   EXPECT_EQ(40, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(0, row->GetCFAValue().GetOffset());
 
   // After the 'ret', confirm we're back to the correct CFA of $fp+16
   row = unwind_plan.GetRowForFunctionOffset(44);
   EXPECT_EQ(44, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_fp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::fp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(16, row->GetCFAValue().GetOffset());
 
@@ -781,7 +801,7 @@ TEST_F(TestArm64InstEmulation, TestCFARegisterTrackedAcrossJumps) {
   // real epilogue -- we still get the Row at offset 44.
   row = unwind_plan.GetRowForFunctionOffset(60);
   EXPECT_EQ(44, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_fp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::fp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(16, row->GetCFAValue().GetOffset());
 
@@ -789,7 +809,7 @@ TEST_F(TestArm64InstEmulation, TestCFARegisterTrackedAcrossJumps) {
   // defining the CFA in terms of $sp.
   row = unwind_plan.GetRowForFunctionOffset(64);
   EXPECT_EQ(64, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(32, row->GetCFAValue().GetOffset());
 }
@@ -803,7 +823,7 @@ TEST_F(TestArm64InstEmulation, TestCFAResetToSP) {
 
   const UnwindPlan::Row *row;
   AddressRange sample_range;
-  UnwindPlan unwind_plan(eRegisterKindLLDB);
+  UnwindPlan unwind_plan(eRegisterKindDWARF);
   UnwindPlan::Row::AbstractRegisterLocation regloc;
 
   // The called_from_nodebug() from TestStepNoDebug.py
@@ -846,14 +866,14 @@ TEST_F(TestArm64InstEmulation, TestCFAResetToSP) {
   // Confirm CFA before epilogue instructions is in terms of $fp
   row = unwind_plan.GetRowForFunctionOffset(12);
   EXPECT_EQ(12, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_fp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::fp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
 
   // Confirm that after restoring $fp to caller's value, CFA is now in
   // terms of $sp
   row = unwind_plan.GetRowForFunctionOffset(16);
   EXPECT_EQ(16, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
 }
 
@@ -866,7 +886,7 @@ TEST_F(TestArm64InstEmulation, TestPrologueStartsWithStrD8) {
 
   const UnwindPlan::Row *row;
   AddressRange sample_range;
-  UnwindPlan unwind_plan(eRegisterKindLLDB);
+  UnwindPlan unwind_plan(eRegisterKindDWARF);
   UnwindPlan::Row::AbstractRegisterLocation regloc;
 
   // The sample function is built with 'clang --target aarch64 -O1':
@@ -896,6 +916,7 @@ TEST_F(TestArm64InstEmulation, TestPrologueStartsWithStrD8) {
   // clang-format on
 
   // UnwindPlan we expect:
+  // (The plan records the saves of dN as saves of vN.)
   //   0: CFA=sp +0 =>
   //   4: CFA=sp+32 => d8=[CFA-32]
   //   8: CFA=sp+32 => fp=[CFA-24] lr=[CFA-16] d8=[CFA-32]
@@ -913,54 +934,54 @@ TEST_F(TestArm64InstEmulation, TestPrologueStartsWithStrD8) {
   //   4: CFA=sp+32 => d8=[CFA-32]
   row = unwind_plan.GetRowForFunctionOffset(4);
   EXPECT_EQ(4, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(32, row->GetCFAValue().GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(fpu_d8_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::v8, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-32, regloc.GetOffset());
 
   //  16: CFA=fp+24 => x19=[CFA-8] fp=[CFA-24] lr=[CFA-16] d8=[CFA-32]
   row = unwind_plan.GetRowForFunctionOffset(16);
   EXPECT_EQ(16, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_fp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::fp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(24, row->GetCFAValue().GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_x19_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::x19, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-8, regloc.GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_fp_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::fp, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-24, regloc.GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(gpr_lr_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::lr, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-16, regloc.GetOffset());
 
-  EXPECT_TRUE(row->GetRegisterInfo(fpu_d8_arm64, regloc));
+  EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::v8, regloc));
   EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
   EXPECT_EQ(-32, regloc.GetOffset());
 
   //  28: CFA=sp +0 => x19=<same> fp=<same> lr=<same> d8=<same>
   row = unwind_plan.GetRowForFunctionOffset(28);
   EXPECT_EQ(28, row->GetOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset() == true);
   EXPECT_EQ(0, row->GetCFAValue().GetOffset());
 
-  if (row->GetRegisterInfo(gpr_x19_arm64, regloc)) {
+  if (row->GetRegisterInfo(arm64_dwarf::x19, regloc)) {
     EXPECT_TRUE(regloc.IsSame());
   }
-  if (row->GetRegisterInfo(gpr_fp_arm64, regloc)) {
+  if (row->GetRegisterInfo(arm64_dwarf::fp, regloc)) {
     EXPECT_TRUE(regloc.IsSame());
   }
-  if (row->GetRegisterInfo(gpr_lr_arm64, regloc)) {
+  if (row->GetRegisterInfo(arm64_dwarf::lr, regloc)) {
     EXPECT_TRUE(regloc.IsSame());
   }
-  if (row->GetRegisterInfo(fpu_d8_arm64, regloc)) {
+  if (row->GetRegisterInfo(arm64_dwarf::v8, regloc)) {
     EXPECT_TRUE(regloc.IsSame());
   }
 }
@@ -974,7 +995,7 @@ TEST_F(TestArm64InstEmulation, TestMidFunctionEpilogueAndBackwardsJump) {
 
   const UnwindPlan::Row *row;
   AddressRange sample_range;
-  UnwindPlan unwind_plan(eRegisterKindLLDB);
+  UnwindPlan unwind_plan(eRegisterKindDWARF);
   UnwindPlan::Row::AbstractRegisterLocation regloc;
 
   // clang-format off
@@ -1029,7 +1050,7 @@ TEST_F(TestArm64InstEmulation, TestMidFunctionEpilogueAndBackwardsJump) {
   row = unwind_plan.GetRowForFunctionOffset(12);
   EXPECT_EQ(12, row->GetOffset());
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset());
-  EXPECT_EQ(row->GetCFAValue().GetRegisterNumber(), gpr_fp_arm64);
+  EXPECT_EQ(row->GetCFAValue().GetRegisterNumber(), arm64_dwarf::fp);
   EXPECT_EQ(row->GetCFAValue().GetOffset(), 16);
 
   // +16 and +20 are the same as +12.
@@ -1043,7 +1064,7 @@ TEST_F(TestArm64InstEmulation, TestMidFunctionEpilogueAndBackwardsJump) {
   row = unwind_plan.GetRowForFunctionOffset(24);
   EXPECT_EQ(24, row->GetOffset());
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_EQ(row->GetCFAValue().GetOffset(), 48);
 
   // $sp has been restored
@@ -1051,7 +1072,7 @@ TEST_F(TestArm64InstEmulation, TestMidFunctionEpilogueAndBackwardsJump) {
   row = unwind_plan.GetRowForFunctionOffset(28);
   EXPECT_EQ(28, row->GetOffset());
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset());
-  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == gpr_sp_arm64);
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
   EXPECT_EQ(row->GetCFAValue().GetOffset(), 0);
 
   // Row for offset +32 should not inherit the state of the `ret` instruction
@@ -1063,7 +1084,7 @@ TEST_F(TestArm64InstEmulation, TestMidFunctionEpilogueAndBackwardsJump) {
   EXPECT_EQ(32, row->GetOffset());
   {
     UnwindPlan::Row::AbstractRegisterLocation loc;
-    EXPECT_TRUE(row->GetRegisterInfo(gpr_x22_arm64, loc));
+    EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::x22, loc));
     EXPECT_TRUE(loc.IsAtCFAPlusOffset());
     EXPECT_EQ(loc.GetOffset(), -32);
   }
@@ -1075,14 +1096,299 @@ TEST_F(TestArm64InstEmulation, TestMidFunctionEpilogueAndBackwardsJump) {
   row = unwind_plan.GetRowForFunctionOffset(52);
   EXPECT_EQ(52, row->GetOffset());
   EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset());
-  EXPECT_EQ(row->GetCFAValue().GetRegisterNumber(), gpr_fp_arm64);
+  EXPECT_EQ(row->GetCFAValue().GetRegisterNumber(), arm64_dwarf::fp);
   EXPECT_EQ(row->GetCFAValue().GetOffset(), 16);
 
   row = unwind_plan.GetRowForFunctionOffset(64);
   {
     UnwindPlan::Row::AbstractRegisterLocation loc;
-    EXPECT_TRUE(row->GetRegisterInfo(gpr_x22_arm64, loc));
+    EXPECT_TRUE(row->GetRegisterInfo(arm64_dwarf::x22, loc));
     EXPECT_TRUE(loc.IsAtCFAPlusOffset());
     EXPECT_EQ(loc.GetOffset(), -32);
   }
+}
+
+namespace {
+/// `caller` occupies the first kCallerSize bytes of .text and
+/// OUTLINED_FUNCTION_TEST follows immediately after it.
+constexpr size_t kCallerSize = 16;
+
+/// An ELF module holding a `caller` function at 0x1000 immediately followed by
+/// an OUTLINED_FUNCTION_TEST helper.
+struct OutlinedFunctionFixture {
+  std::optional<TestFile> file;
+  ModuleSP module_sp;
+  Address caller_addr;
+};
+
+/// \param text the contents of .text: the \a caller_size bytes of `caller`,
+/// followed by the body of OUTLINED_FUNCTION_TEST.
+std::optional<OutlinedFunctionFixture>
+MakeOutlinedFunctionFixture(llvm::ArrayRef<uint8_t> text,
+                            size_t caller_size = kCallerSize) {
+  OutlinedFunctionFixture fixture;
+
+  llvm::Expected<TestFile> file = TestFile::fromYaml(
+      llvm::formatv(R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_EXEC
+  Machine:         EM_AARCH64
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x1000
+    AddressAlign:    0x4
+    Content:         {0}
+Symbols:
+  - Name:            caller
+    Type:            STT_FUNC
+    Section:         .text
+    Value:           0x1000
+    Size:            {1}
+  - Name:            OUTLINED_FUNCTION_TEST
+    Type:            STT_FUNC
+    Section:         .text
+    Value:           {3}
+    Size:            {2}
+...
+)",
+                    llvm::toHex(text), caller_size, text.size() - caller_size,
+                    llvm::format_hex(0x1000 + caller_size, 6))
+          .str());
+  if (!file)
+    return std::nullopt;
+  fixture.file = std::move(*file);
+
+  fixture.module_sp = std::make_shared<Module>(fixture.file->moduleSpec());
+  if (!fixture.module_sp)
+    return std::nullopt;
+
+  if (!fixture.module_sp->ResolveFileAddress(0x1000, fixture.caller_addr))
+    return std::nullopt;
+
+  return fixture;
+}
+} // namespace
+
+// Test that the assembly-scan unwind plan generator can follow outlined
+// functions.
+TEST_F(TestArm64InstEmulation, TestOutlinedPrologueIsFollowed) {
+  // clang-format off
+  uint8_t text[] = {
+      // 0x1000 <caller>
+      0xfd, 0x7b, 0xbf, 0xa9, // 0xa9bf7bfd : stp x29, x30, [sp, #-0x10]!
+      0x03, 0x00, 0x00, 0x94, // 0x94000003 : bl  OUTLINED_FUNCTION_TEST
+      0x1f, 0x20, 0x03, 0xd5, // 0xd503201f : nop
+      0xc0, 0x03, 0x5f, 0xd6, // 0xd65f03c0 : ret
+
+      // 0x1010 <OUTLINED_FUNCTION_TEST>
+      0xf4, 0x4f, 0xbe, 0xa9, // 0xa9be4ff4 : stp x20, x19, [sp, #-0x20]!
+      0xf6, 0x57, 0x01, 0xa9, // 0xa90157f6 : stp x22, x21, [sp, #0x10]
+      0xfd, 0x83, 0x00, 0x91, // 0x910083fd : add x29, sp, #0x20
+      0xc0, 0x03, 0x5f, 0xd6, // 0xd65f03c0 : ret
+  };
+  // clang-format on
+
+  auto fixture = MakeOutlinedFunctionFixture(text);
+  ASSERT_TRUE(fixture.has_value());
+
+  std::unique_ptr<UnwindAssemblyInstEmulation> engine(
+      static_cast<UnwindAssemblyInstEmulation *>(
+          UnwindAssemblyInstEmulation::CreateInstance(
+              fixture->module_sp->GetArchitecture())));
+  ASSERT_NE(nullptr, engine);
+
+  AddressRange sample_range(fixture->caller_addr, kCallerSize);
+
+  UnwindPlan unwind_plan(eRegisterKindDWARF);
+  EXPECT_TRUE(engine->GetNonCallSiteUnwindPlanFromAssembly(
+      sample_range, text, kCallerSize, unwind_plan));
+
+  UnwindPlan::Row::AbstractRegisterLocation regloc;
+
+  // Before the call only the caller's own inline save is known.
+  const UnwindPlan::Row *row = unwind_plan.GetRowForFunctionOffset(4);
+  ASSERT_NE(nullptr, row);
+  EXPECT_EQ(4, row->GetOffset());
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
+  EXPECT_EQ(16, row->GetCFAValue().GetOffset());
+  EXPECT_FALSE(row->GetRegisterInfo(arm64_dwarf::x19, regloc));
+
+  // After the call, everything in the outlined function should be in the plan.
+  row = unwind_plan.GetRowForFunctionOffset(8);
+  ASSERT_NE(nullptr, row);
+  EXPECT_EQ(8, row->GetOffset());
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::fp);
+  EXPECT_TRUE(row->GetCFAValue().IsRegisterPlusOffset());
+  EXPECT_EQ(16, row->GetCFAValue().GetOffset());
+
+  for (auto [reg, offset] :
+       {std::pair(arm64_dwarf::x19, -40), std::pair(arm64_dwarf::x20, -48),
+        std::pair(arm64_dwarf::x21, -24), std::pair(arm64_dwarf::x22, -32),
+        std::pair(arm64_dwarf::fp, -16), std::pair(arm64_dwarf::lr, -8)}) {
+    SCOPED_TRACE(reg);
+    EXPECT_TRUE(row->GetRegisterInfo(reg, regloc));
+    EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
+    EXPECT_EQ(offset, regloc.GetOffset());
+  }
+}
+
+// Test that an outlined function with control flow is not used when creating
+// the unwind plan.
+TEST_F(TestArm64InstEmulation, TestBranchingOutlinedFunctionIsNotFollowed) {
+  // clang-format off
+  uint8_t text[] = {
+      // 0x1000 <caller>
+      0xfd, 0x7b, 0xbf, 0xa9, // 0xa9bf7bfd : stp x29, x30, [sp, #-0x10]!
+      0x03, 0x00, 0x00, 0x94, // 0x94000003 : bl  OUTLINED_FUNCTION_TEST
+      0x1f, 0x20, 0x03, 0xd5, // 0xd503201f : nop
+      0xc0, 0x03, 0x5f, 0xd6, // 0xd65f03c0 : ret
+
+      // 0x1010 <OUTLINED_FUNCTION_TEST>
+      0xf4, 0x4f, 0xbe, 0xa9, // 0xa9be4ff4 : stp x20, x19, [sp, #-0x20]!
+      0x40, 0x00, 0x00, 0xb4, // 0xb4000040 : cbz x0, #8 <- the branch
+      0xf6, 0x57, 0x01, 0xa9, // 0xa90157f6 : stp x22, x21, [sp, #0x10]
+      0xfd, 0x83, 0x00, 0x91, // 0x910083fd : add x29, sp, #0x20
+      0xc0, 0x03, 0x5f, 0xd6, // 0xd65f03c0 : ret
+  };
+  // clang-format on
+
+  auto fixture = MakeOutlinedFunctionFixture(text);
+  ASSERT_TRUE(fixture.has_value());
+
+  std::unique_ptr<UnwindAssemblyInstEmulation> engine(
+      static_cast<UnwindAssemblyInstEmulation *>(
+          UnwindAssemblyInstEmulation::CreateInstance(
+              fixture->module_sp->GetArchitecture())));
+  ASSERT_NE(nullptr, engine);
+
+  AddressRange sample_range(fixture->caller_addr, kCallerSize);
+
+  UnwindPlan unwind_plan(eRegisterKindDWARF);
+  EXPECT_TRUE(engine->GetNonCallSiteUnwindPlanFromAssembly(
+      sample_range, text, kCallerSize, unwind_plan));
+
+  // The call adds no row of its own: the state after it is still the one
+  // established at offset 4 by the caller's own save.
+  UnwindPlan::Row::AbstractRegisterLocation regloc;
+  const UnwindPlan::Row *row = unwind_plan.GetRowForFunctionOffset(8);
+  ASSERT_NE(nullptr, row);
+  EXPECT_EQ(4, row->GetOffset());
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
+  EXPECT_EQ(16, row->GetCFAValue().GetOffset());
+  for (uint32_t reg : {arm64_dwarf::x19, arm64_dwarf::x20, arm64_dwarf::x21,
+                       arm64_dwarf::x22}) {
+    SCOPED_TRACE(reg);
+    EXPECT_FALSE(row->GetRegisterInfo(reg, regloc));
+  }
+}
+
+// Test that temporarily moving the link register's contents to a scratch
+// register, then restoring it after calling an outlined function can still be
+// recognized by the scanner.
+TEST_F(TestArm64InstEmulation, TestReturnAddressSpilledAfterCallIsRecorded) {
+  constexpr size_t kCallerSizeWithMoves = 24;
+  // clang-format off
+  uint8_t text[] = {
+      // 0x1000 <caller>
+      0xe2, 0x03, 0x1e, 0xaa, // 0xaa1e03e2 : mov x2, x30 <- stash lr in x2
+      0x05, 0x00, 0x00, 0x94, // 0x94000005 : bl  OUTLINED_FUNCTION_TEST
+      0xfe, 0x03, 0x02, 0xaa, // 0xaa0203fe : mov x30, x2 <- restore lr
+      0xfd, 0x7b, 0xbf, 0xa9, // 0xa9bf7bfd : stp x29, x30, [sp, #-0x10]! <- store lr on the stack
+      0x1f, 0x20, 0x03, 0xd5, // 0xd503201f : nop
+      0xc0, 0x03, 0x5f, 0xd6, // 0xd65f03c0 : ret
+
+      // 0x1018 <OUTLINED_FUNCTION_TEST>
+      0xf4, 0x4f, 0xbe, 0xa9, // 0xa9be4ff4 : stp x20, x19, [sp, #-0x20]!
+      0xc0, 0x03, 0x5f, 0xd6, // 0xd65f03c0 : ret
+  };
+  // clang-format on
+
+  auto fixture = MakeOutlinedFunctionFixture(text, kCallerSizeWithMoves);
+  ASSERT_TRUE(fixture.has_value());
+
+  std::unique_ptr<UnwindAssemblyInstEmulation> engine(
+      static_cast<UnwindAssemblyInstEmulation *>(
+          UnwindAssemblyInstEmulation::CreateInstance(
+              fixture->module_sp->GetArchitecture())));
+  ASSERT_NE(nullptr, engine);
+
+  AddressRange sample_range(fixture->caller_addr, kCallerSizeWithMoves);
+
+  UnwindPlan unwind_plan(eRegisterKindDWARF);
+  EXPECT_TRUE(engine->GetNonCallSiteUnwindPlanFromAssembly(
+      sample_range, text, kCallerSizeWithMoves, unwind_plan));
+
+  // Offset 16 is where the effects of everything up to and including the stp
+  // at offset 12 are visible.
+  const UnwindPlan::Row *row = unwind_plan.GetRowForFunctionOffset(16);
+  ASSERT_NE(nullptr, row);
+  EXPECT_EQ(16, row->GetOffset());
+  EXPECT_TRUE(row->GetCFAValue().GetRegisterNumber() == arm64_dwarf::sp);
+  EXPECT_EQ(48, row->GetCFAValue().GetOffset());
+
+  UnwindPlan::Row::AbstractRegisterLocation regloc;
+  for (auto [reg, offset] :
+       {std::pair(arm64_dwarf::x19, -24), std::pair(arm64_dwarf::x20, -32),
+        std::pair(arm64_dwarf::fp, -48), std::pair(arm64_dwarf::lr, -40)}) {
+    SCOPED_TRACE(reg);
+    EXPECT_TRUE(row->GetRegisterInfo(reg, regloc));
+    EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
+    EXPECT_EQ(offset, regloc.GetOffset());
+  }
+}
+
+// Without a move putting the return address back, the register really does
+// hold the address the call just produced, so storing it is not a spill of
+// this function's return address.
+TEST_F(TestArm64InstEmulation, TestReturnAddressClobberedByCallIsNotRecorded) {
+  // clang-format off
+  uint8_t text[] = {
+      // 0x1000 <caller>
+      0x04, 0x00, 0x00, 0x94, // 0x94000004 : bl  OUTLINED_FUNCTION_TEST
+      0xfd, 0x7b, 0xbf, 0xa9, // 0xa9bf7bfd : stp x29, x30, [sp, #-0x10]!
+      0x1f, 0x20, 0x03, 0xd5, // 0xd503201f : nop
+      0xc0, 0x03, 0x5f, 0xd6, // 0xd65f03c0 : ret
+
+      // 0x1010 <OUTLINED_FUNCTION_TEST>
+      0xf4, 0x4f, 0xbe, 0xa9, // 0xa9be4ff4 : stp x20, x19, [sp, #-0x20]!
+      0xc0, 0x03, 0x5f, 0xd6, // 0xd65f03c0 : ret
+  };
+  // clang-format on
+
+  auto fixture = MakeOutlinedFunctionFixture(text);
+  ASSERT_TRUE(fixture.has_value());
+
+  std::unique_ptr<UnwindAssemblyInstEmulation> engine(
+      static_cast<UnwindAssemblyInstEmulation *>(
+          UnwindAssemblyInstEmulation::CreateInstance(
+              fixture->module_sp->GetArchitecture())));
+  ASSERT_NE(nullptr, engine);
+
+  AddressRange sample_range(fixture->caller_addr, kCallerSize);
+
+  UnwindPlan unwind_plan(eRegisterKindDWARF);
+  EXPECT_TRUE(engine->GetNonCallSiteUnwindPlanFromAssembly(
+      sample_range, text, kCallerSize, unwind_plan));
+
+  const UnwindPlan::Row *row = unwind_plan.GetRowForFunctionOffset(8);
+  ASSERT_NE(nullptr, row);
+
+  // The outlined spills and the frame pointer are still recovered.
+  UnwindPlan::Row::AbstractRegisterLocation regloc;
+  for (auto [reg, offset] :
+       {std::pair(arm64_dwarf::x19, -24), std::pair(arm64_dwarf::x20, -32),
+        std::pair(arm64_dwarf::fp, -48)}) {
+    SCOPED_TRACE(reg);
+    EXPECT_TRUE(row->GetRegisterInfo(reg, regloc));
+    EXPECT_TRUE(regloc.IsAtCFAPlusOffset());
+    EXPECT_EQ(offset, regloc.GetOffset());
+  }
+
+  EXPECT_FALSE(row->GetRegisterInfo(arm64_dwarf::lr, regloc) &&
+               regloc.IsAtCFAPlusOffset());
 }

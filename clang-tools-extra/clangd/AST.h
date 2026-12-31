@@ -21,6 +21,9 @@
 #include "clang/AST/TypeLoc.h"
 #include "clang/Basic/SourceLocation.h"
 #include "clang/Lex/MacroInfo.h"
+#include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include <optional>
 #include <string>
@@ -192,7 +195,7 @@ std::vector<const Attr *> getAttributes(const DynTypedNode &);
 /// function will return bar. Note that the result might be sub-optimal for
 /// classes, e.g. when the \p ND is a member of the base class.
 ///
-/// This version considers all the using namespace directives before \p
+/// This considers all the using namespace directives before \p
 /// InsertionPoint. i.e, if you have `using namespace
 /// clang::clangd::bar`, this function will return an empty string for the
 /// example above since no qualification is necessary in that case.
@@ -202,22 +205,6 @@ std::string getQualification(ASTContext &Context,
                              const DeclContext *DestContext,
                              SourceLocation InsertionPoint,
                              const NamedDecl *ND);
-
-/// This function uses the \p VisibleNamespaces to figure out if a shorter
-/// qualification is sufficient for \p ND, and ignores any using namespace
-/// directives. It can be useful if there's no AST for the DestContext, but some
-/// pseudo-parsing is done. i.e. if \p ND is ns1::ns2::X and \p DestContext is
-/// ns1::, users can provide `ns2::` as visible to change the result to be
-/// empty.
-/// Elements in VisibleNamespaces should be in the form: `ns::`, with trailing
-/// "::".
-/// Note that this is just textual and might be incorrect. e.g. when there are
-/// two namespaces ns1::a and ns2::a, the function will early exit if "a::" is
-/// present in \p VisibleNamespaces, no matter whether it is from ns1:: or ns2::
-std::string getQualification(ASTContext &Context,
-                             const DeclContext *DestContext,
-                             const NamedDecl *ND,
-                             llvm::ArrayRef<std::string> VisibleNamespaces);
 
 /// Whether we must avoid computing linkage for D during code completion.
 /// Clang aggressively caches linkage computation, which is stable after the AST
@@ -260,6 +247,24 @@ bool isLikelyForwardingFunction(const FunctionTemplateDecl *FT);
 /// constructors that might be forwarded to.
 SmallVector<const CXXConstructorDecl *, 1>
 searchConstructorsInForwardingFunction(const FunctionDecl *FD);
+
+/// Cache mapping forwarding function instantiations (e.g. `make_unique<T>`)
+/// to the constructors they ultimately call.
+using ForwardingToConstructorCache =
+    llvm::DenseMap<const FunctionDecl *,
+                   SmallVector<const CXXConstructorDecl *, 1>>;
+
+/// Returns the constructors that FD forwards to, if FD is a template
+/// instantiation of a likely forwarding function (see
+/// `isLikelyForwardingFunction`). Results are memoized in `Cache`. Returns
+/// an empty range for non-forwarding functions; the cache is only populated
+/// for true forwarding instantiations to keep its size bounded.
+///
+/// FD must not be null. The returned ArrayRef is owned by `Cache`; consume
+/// it before any other call that may insert into the same cache.
+ArrayRef<const CXXConstructorDecl *>
+getForwardedConstructors(const FunctionDecl *FD,
+                         ForwardingToConstructorCache &Cache);
 
 } // namespace clangd
 } // namespace clang

@@ -19,13 +19,13 @@ bool isExpansionLocInHeaderFile(SourceLocation Loc, const SourceManager &SM,
   return isFileExtension(SM.getFilename(ExpansionLoc), HeaderFileExtensions);
 }
 
-bool isPresumedLocInHeaderFile(SourceLocation Loc, SourceManager &SM,
+bool isPresumedLocInHeaderFile(SourceLocation Loc, const SourceManager &SM,
                                const FileExtensionsSet &HeaderFileExtensions) {
   const PresumedLoc PresumedLocation = SM.getPresumedLoc(Loc);
   return isFileExtension(PresumedLocation.getFilename(), HeaderFileExtensions);
 }
 
-bool isSpellingLocInHeaderFile(SourceLocation Loc, SourceManager &SM,
+bool isSpellingLocInHeaderFile(SourceLocation Loc, const SourceManager &SM,
                                const FileExtensionsSet &HeaderFileExtensions) {
   const SourceLocation SpellingLoc = SM.getSpellingLoc(Loc);
   return isFileExtension(SM.getFilename(SpellingLoc), HeaderFileExtensions);
@@ -55,8 +55,6 @@ bool parseFileExtensions(StringRef AllFileExtensions,
 std::optional<StringRef>
 getFileExtension(StringRef FileName, const FileExtensionsSet &FileExtensions) {
   StringRef Extension = llvm::sys::path::extension(FileName);
-  if (Extension.empty())
-    return std::nullopt;
   // Skip "." prefix.
   if (!FileExtensions.contains(Extension.substr(1)))
     return std::nullopt;

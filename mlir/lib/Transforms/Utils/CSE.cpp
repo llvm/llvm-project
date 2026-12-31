@@ -19,10 +19,13 @@
 #include "llvm/ADT/DenseMapInfo.h"
 #include "llvm/ADT/ScopedHashTable.h"
 #include "llvm/Support/Allocator.h"
+#include "llvm/Support/DebugLog.h"
 #include "llvm/Support/RecyclingAllocator.h"
 #include <deque>
 
 using namespace mlir;
+
+#define DEBUG_TYPE "cse"
 
 namespace {
 struct SimpleOperationInfo : public llvm::DenseMapInfo<Operation *> {
@@ -38,9 +41,6 @@ struct SimpleOperationInfo : public llvm::DenseMapInfo<Operation *> {
     auto *rhs = const_cast<Operation *>(rhsC);
     if (lhs == rhs)
       return true;
-    if (lhs == getTombstoneKey() || lhs == getEmptyKey() ||
-        rhs == getTombstoneKey() || rhs == getEmptyKey())
-      return false;
     return OperationEquivalence::isEquivalentTo(
         const_cast<Operation *>(lhsC), const_cast<Operation *>(rhsC),
         OperationEquivalence::IgnoreLocations);
@@ -72,13 +72,13 @@ private:
   using ScopedMapTy = llvm::ScopedHashTable<Operation *, Operation *,
                                             SimpleOperationInfo, AllocatorTy>;
 
-  /// Cache holding MemoryEffects information between two operations. The first
-  /// operation is stored has the key. The second operation is stored inside a
-  /// pair in the value. The pair also hold the MemoryEffects between those
-  /// two operations. If the MemoryEffects is nullptr then we assume there is
-  /// no operation with MemoryEffects::Write between the two operations.
-  using MemEffectsCache =
-      DenseMap<Operation *, std::pair<Operation *, MemoryEffects::Effect *>>;
+  /// Index writes and unknown effects in block order, retaining each read's
+  /// progress through the index for resource-specific queries.
+  struct MemEffectsCache {
+    SmallVector<Operation *> writes;
+    DenseMap<Operation *, unsigned> nextWrite;
+    Operation *lastScanned = nullptr;
+  };
 
   /// Represents a single entry in the depth first traversal of a CFG.
   struct CFGStackNode {
@@ -98,27 +98,27 @@ private:
   /// Attempt to eliminate a redundant operation. Returns success if the
   /// operation was marked for removal, failure otherwise.
   LogicalResult simplifyOperation(ScopedMapTy &knownValues, Operation *op,
-                                  bool hasSSADominance);
+                                  bool hasSSADominance,
+                                  MemEffectsCache &memEffectsCache);
   void simplifyBlock(ScopedMapTy &knownValues, Block *bb, bool hasSSADominance);
   void simplifyRegion(ScopedMapTy &knownValues, Region &region);
 
-  /// Erase all operations queued for deletion by the simplification routines.
-  void eraseDeadOps(bool *changed);
+  /// Erase opertion that were marked as dead during simplification, and remove
+  /// their associated dominator trees.
+  void eraseDeadOp(Operation *op);
 
   void replaceUsesAndDelete(ScopedMapTy &knownValues, Operation *op,
                             Operation *existing, bool hasSSADominance);
 
   /// Check if there is side-effecting operations other than the given effect
   /// between the two operations.
-  bool hasOtherSideEffectingOpInBetween(Operation *fromOp, Operation *toOp);
+  bool hasOtherSideEffectingOpInBetween(Operation *fromOp, Operation *toOp,
+                                        MemEffectsCache &memEffectsCache);
 
   /// A rewriter for modifying the IR.
   RewriterBase &rewriter;
 
-  /// Operations marked as dead and to be erased.
-  std::vector<Operation *> opsToErase;
   DominanceInfo *domInfo = nullptr;
-  MemEffectsCache memEffectsCache;
 
   // Various statistics.
   int64_t numCSE = 0;
@@ -129,37 +129,6 @@ private:
 void CSEDriver::replaceUsesAndDelete(ScopedMapTy &knownValues, Operation *op,
                                      Operation *existing,
                                      bool hasSSADominance) {
-  // If we find one then replace all uses of the current operation with the
-  // existing one and mark it for deletion. We can only replace an operand in
-  // an operation if it has not been visited yet.
-  if (hasSSADominance) {
-    // If the region has SSA dominance, then we are guaranteed to have not
-    // visited any use of the current operation.
-    // Replace all uses, but do not remove the operation yet.
-    rewriter.replaceAllOpUsesWith(op, existing->getResults());
-    opsToErase.push_back(op);
-  } else {
-    // When the region does not have SSA dominance, we need to check if we
-    // have visited a use before replacing any use.
-    auto wasVisited = [&](OpOperand &operand) {
-      return !knownValues.count(operand.getOwner());
-    };
-    if (auto *rewriteListener =
-            dyn_cast_if_present<RewriterBase::Listener>(rewriter.getListener()))
-      for (Value v : op->getResults())
-        if (all_of(v.getUses(), wasVisited))
-          rewriteListener->notifyOperationReplaced(op, existing);
-
-    // Replace all uses, but do not remove the operation yet. This does not
-    // notify the listener because the original op is not erased.
-    rewriter.replaceUsesWithIf(op->getResults(), existing->getResults(),
-                               wasVisited);
-
-    // There may be some remaining uses of the operation.
-    if (op->use_empty())
-      opsToErase.push_back(op);
-  }
-
   // If the existing operation has an unknown location and the current
   // operation doesn't, then set the existing op's location to that of the
   // current op.
@@ -167,88 +136,109 @@ void CSEDriver::replaceUsesAndDelete(ScopedMapTy &knownValues, Operation *op,
     existing->setLoc(op->getLoc());
 
   ++numCSE;
+
+  // If we find one then replace all uses of the current operation with the
+  // existing one and delete it.
+  if (hasSSADominance) {
+    // If the region has SSA dominance, then we are guaranteed to have not
+    // visited any use of the current operation.
+    // Replace all uses, but do not remove the operation yet.
+    rewriter.replaceAllOpUsesWith(op, existing->getResults());
+    eraseDeadOp(op);
+    return;
+  }
+
+  // When the region does not have SSA dominance, we need to check if we
+  // have visited a use before replacing any use.
+  auto wasVisited = [&](OpOperand &operand) {
+    return !knownValues.count(operand.getOwner());
+  };
+  if (auto *rewriteListener =
+          dyn_cast_if_present<RewriterBase::Listener>(rewriter.getListener()))
+    for (Value v : op->getResults())
+      if (all_of(v.getUses(), wasVisited))
+        rewriteListener->notifyOperationReplaced(op, existing);
+
+  // Replace all uses, but do not remove the operation yet. This does not
+  // notify the listener because the original op is not erased.
+  rewriter.replaceUsesWithIf(op->getResults(), existing->getResults(),
+                             wasVisited);
+
+  // There may be some remaining uses of the operation.
+  if (op->use_empty())
+    eraseDeadOp(op);
 }
 
 bool CSEDriver::hasOtherSideEffectingOpInBetween(Operation *fromOp,
-                                                 Operation *toOp) {
+                                                 Operation *toOp,
+                                                 MemEffectsCache &cache) {
   assert(fromOp->getBlock() == toOp->getBlock());
   assert(hasEffect<MemoryEffects::Read>(fromOp) &&
          "expected read effect on fromOp");
   assert(hasEffect<MemoryEffects::Read>(toOp) &&
          "expected read effect on toOp");
+  if (fromOp->getNextNode() == toOp)
+    return false;
 
-  // Collect the read effects of fromOp. A write can only block CSE if it
-  // can conflict with one of these reads.
   SmallVector<MemoryEffects::EffectInstance> readEffects;
-  if (auto memOp = dyn_cast<MemoryEffectOpInterface>(fromOp)) {
-    SmallVector<MemoryEffects::EffectInstance> fromEffects;
-    memOp.getEffects(fromEffects);
-    for (MemoryEffects::EffectInstance &e : fromEffects)
-      if (isa<MemoryEffects::Read>(e.getEffect()))
-        readEffects.push_back(e);
-  }
-
-  Operation *nextOp = fromOp->getNextNode();
-  auto result =
-      memEffectsCache.try_emplace(fromOp, std::make_pair(fromOp, nullptr));
-  if (!result.second) {
-    auto memEffectsCachePair = result.first->second;
-    if (memEffectsCachePair.second == nullptr) {
-      // No MemoryEffects::Write has been detected until the cached operation.
-      // Continue looking from the cached operation to toOp.
-      nextOp = memEffectsCachePair.first;
-    } else {
-      // MemoryEffects::Write has been detected before so there is no need to
-      // check further.
+  cast<MemoryEffectOpInterface>(fromOp).getEffects(readEffects);
+  auto getEffects = [](Operation *op) {
+    LDBG() << "CSE checking effects: " << op->getName();
+    // TODO: Cache recursive effects in shared infrastructure to avoid quadratic
+    // walks when CSE also visits nested operations.
+    return getEffectsRecursively(op);
+  };
+  auto canConflict = [&](const auto &effects) {
+    if (!effects)
       return true;
-    }
-  }
-  while (nextOp && nextOp != toOp) {
-    std::optional<SmallVector<MemoryEffects::EffectInstance>> effects =
-        getEffectsRecursively(nextOp);
-    if (!effects) {
-      // TODO: Do we need to handle other effects generically?
-      // If the operation does not implement the MemoryEffectOpInterface we
-      // conservatively assume it writes.
-      result.first->second =
-          std::make_pair(nextOp, MemoryEffects::Write::get());
-      return true;
-    }
+    return llvm::any_of(*effects, [&](const auto &effect) {
+      if (!isa<MemoryEffects::Write>(effect.getEffect()))
+        return false;
+      SideEffects::Resource *writeResource = effect.getResource();
+      return llvm::any_of(readEffects, [&](const auto &readEffect) {
+        SideEffects::Resource *readResource = readEffect.getResource();
+        if (writeResource->isDisjointFrom(readResource))
+          return false;
+        if (readEffect.getValue() && !writeResource->isAddressable())
+          return false;
+        if (effect.getValue() && !readResource->isAddressable())
+          return false;
+        return true;
+      });
+    });
+  };
 
-    for (const MemoryEffects::EffectInstance &effect : *effects) {
-      if (isa<MemoryEffects::Write>(effect.getEffect())) {
-        // A write on a resource disjoint from all read resources cannot
-        // conflict with the reads being CSE'd.
-        SideEffects::Resource *writeResource = effect.getResource();
-        bool canConflict =
-            llvm::any_of(readEffects, [&](const auto &readEffect) {
-              SideEffects::Resource *readResource = readEffect.getResource();
-              if (writeResource->isDisjointFrom(readResource))
-                return false;
-              // A pointer-based access to an addressable resource cannot
-              // conflict with a non-addressable resource.
-              if (readEffect.getValue() && !writeResource->isAddressable())
-                return false;
-              if (effect.getValue() && !readResource->isAddressable())
-                return false;
-              return true;
-            });
-        if (canConflict) {
-          result.first->second = {nextOp, MemoryEffects::Write::get()};
-          return true;
-        }
-      }
-    }
-    nextOp = nextOp->getNextNode();
+  auto isBefore = [](Operation *a, Operation *b) {
+    return a->isBeforeInBlock(b);
+  };
+  auto first = llvm::upper_bound(cache.writes, fromOp, isBefore);
+  unsigned &nextWrite = cache.nextWrite[fromOp];
+  nextWrite = std::max(nextWrite, unsigned(first - cache.writes.begin()));
+  for (; nextWrite < cache.writes.size(); ++nextWrite)
+    if (canConflict(getEffects(cache.writes[nextWrite])))
+      return true;
+
+  // Index only already simplified operations: the query endpoint may be erased.
+  for (Operation *op = cache.lastScanned->getNextNode(); op != toOp;
+       op = op->getNextNode()) {
+    cache.lastScanned = op;
+    auto effects = getEffects(op);
+    if (effects && llvm::none_of(*effects, [](const auto &effect) {
+          return isa<MemoryEffects::Write>(effect.getEffect());
+        }))
+      continue;
+    cache.writes.push_back(op);
+    if (fromOp->isBeforeInBlock(op) && canConflict(effects))
+      return true;
+    nextWrite = cache.writes.size();
   }
-  result.first->second = std::make_pair(toOp, nullptr);
   return false;
 }
 
 /// Attempt to eliminate a redundant operation.
 LogicalResult CSEDriver::simplifyOperation(ScopedMapTy &knownValues,
-                                           Operation *op,
-                                           bool hasSSADominance) {
+                                           Operation *op, bool hasSSADominance,
+                                           MemEffectsCache &memEffectsCache) {
   // Don't simplify terminator operations.
   if (op->hasTrait<OpTrait::IsTerminator>())
     return failure();
@@ -268,10 +258,13 @@ LogicalResult CSEDriver::simplifyOperation(ScopedMapTy &knownValues,
     if (!hasSingleEffect<MemoryEffects::Read>(op))
       return failure();
 
+    if (!memEffectsCache.lastScanned)
+      memEffectsCache.lastScanned = op;
+
     // Look for an existing definition for the operation.
     if (auto *existing = knownValues.lookup(op)) {
       if (existing->getBlock() == op->getBlock() &&
-          !hasOtherSideEffectingOpInBetween(existing, op)) {
+          !hasOtherSideEffectingOpInBetween(existing, op, memEffectsCache)) {
         // The operation that can be deleted has been reach with no
         // side-effecting operations in between the existing operation and
         // this one so we can remove the duplicate.
@@ -296,12 +289,13 @@ LogicalResult CSEDriver::simplifyOperation(ScopedMapTy &knownValues,
 
 void CSEDriver::simplifyBlock(ScopedMapTy &knownValues, Block *bb,
                               bool hasSSADominance) {
+  MemEffectsCache memEffectsCache;
   for (auto &op : llvm::make_early_inc_range(*bb)) {
     // If the operation is already trivially dead just add it to the erase list.
     // This also avoids calling `simplifyRegion` on dead region ops
     // unnecessarily.
     if (isOpTriviallyDead(&op)) {
-      opsToErase.push_back(&op);
+      eraseDeadOp(&op);
       ++numDCE;
       continue;
     }
@@ -323,11 +317,10 @@ void CSEDriver::simplifyBlock(ScopedMapTy &knownValues, Block *bb,
     }
 
     // If the operation is simplified, we don't process any held regions.
-    if (succeeded(simplifyOperation(knownValues, &op, hasSSADominance)))
+    if (succeeded(simplifyOperation(knownValues, &op, hasSSADominance,
+                                    memEffectsCache)))
       continue;
   }
-  // Clear the MemoryEffects cache since its usage is by block only.
-  memEffectsCache.clear();
 }
 
 void CSEDriver::simplifyRegion(ScopedMapTy &knownValues, Region &region) {
@@ -385,20 +378,15 @@ void CSEDriver::simplifyRegion(ScopedMapTy &knownValues, Region &region) {
   }
 }
 
-void CSEDriver::eraseDeadOps(bool *changed) {
-  // Erase any operations that were marked as dead during simplification, and
-  // remove their associated dominator trees.
-  for (auto *op : opsToErase) {
-    for (Region &region : op->getRegions())
-      domInfo->invalidate(&region);
-    rewriter.eraseOp(op);
-  }
-  if (changed)
-    *changed = !opsToErase.empty();
-  opsToErase.clear();
+void CSEDriver::eraseDeadOp(Operation *op) {
+  for (Region &region : op->getRegions())
+    domInfo->invalidate(&region);
+  rewriter.eraseOp(op);
 
-  // Note: CSE does currently not remove ops with regions, so DominanceInfo
-  // does not have to be invalidated.
+  // Note: CSE only removes ops within blocks, without adding or removing
+  // blocks themselves. Since DominanceInfo captures relationships between
+  // the direct blocks of the region being analyzed, not the blocks inside
+  // any nested regions of those ops, it remains valid after CSE.
 }
 
 void CSEDriver::simplify(Operation *op, bool *changed) {
@@ -406,13 +394,15 @@ void CSEDriver::simplify(Operation *op, bool *changed) {
   ScopedMapTy knownValues;
   for (auto &region : op->getRegions())
     simplifyRegion(knownValues, region);
-  eraseDeadOps(changed);
+  if (changed)
+    *changed = numCSE || numDCE;
 }
 
 void CSEDriver::simplify(Region &region, bool *changed) {
   ScopedMapTy knownValues;
   simplifyRegion(knownValues, region);
-  eraseDeadOps(changed);
+  if (changed)
+    *changed = numCSE || numDCE;
 }
 
 void mlir::eliminateCommonSubExpressions(RewriterBase &rewriter,

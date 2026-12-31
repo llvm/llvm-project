@@ -20,10 +20,16 @@ namespace llvm {
 class Function;
 
 class InstCountPass : public RequiredPassInfoMixin<InstCountPass> {
-public:
-  explicit InstCountPass() {}
+  bool IsPreOptimization;
 
-  PreservedAnalyses run(Function &F, FunctionAnalysisManager &FAM);
+public:
+  explicit InstCountPass(bool IsPreOptimization = false)
+      : IsPreOptimization(IsPreOptimization) {}
+
+  LLVM_ABI PreservedAnalyses run(Function &F, FunctionAnalysisManager &FAM);
+  LLVM_ABI void
+  printPipeline(raw_ostream &OS,
+                function_ref<StringRef(StringRef)> MapClassName2PassName);
 };
 
 } // end namespace llvm

@@ -20,10 +20,11 @@
 using namespace llvm;
 
 void LiveRegUnits::removeRegsNotPreserved(const uint32_t *RegMask) {
-  for (MCRegUnit U : TRI->regunits()) {
-    for (MCRegUnitRootIterator RootReg(U, TRI); RootReg.isValid(); ++RootReg) {
+  for (unsigned U : Units.set_bits()) {
+    for (MCRegUnitRootIterator RootReg(static_cast<MCRegUnit>(U), TRI);
+         RootReg.isValid(); ++RootReg) {
       if (MachineOperand::clobbersPhysReg(RegMask, *RootReg)) {
-        Units.reset(static_cast<unsigned>(U));
+        Units.reset(U);
         break;
       }
     }
@@ -41,50 +42,66 @@ void LiveRegUnits::addRegsInMask(const uint32_t *RegMask) {
   }
 }
 
-void LiveRegUnits::stepBackward(const MachineInstr &MI) {
-  assert(!MI.isDebugInstr() &&
-         "Debug instructions must not affect liveness calculation");
-
+template <typename RangeT>
+static void stepBackwardImpl(LiveRegUnits &LRU, RangeT &&Ops) {
   // Remove defined registers and regmask kills from the set.
-  for (const MachineOperand &MOP : MI.operands()) {
+  for (const MachineOperand &MOP : Ops) {
     if (MOP.isReg()) {
-      if (MOP.isDef() && MOP.getReg().isPhysical())
-        removeReg(MOP.getReg());
+      if (MOP.isDef() && !MOP.isDebug() && MOP.getReg().isPhysical())
+        LRU.removeReg(MOP.getReg());
       continue;
     }
 
     if (MOP.isRegMask()) {
-      removeRegsNotPreserved(MOP.getRegMask());
+      LRU.removeRegsNotPreserved(MOP.getRegMask());
       continue;
     }
   }
 
   // Add uses to the set.
-  for (const MachineOperand &MOP : MI.operands()) {
-    if (!MOP.isReg() || !MOP.readsReg())
+  for (const MachineOperand &MOP : Ops) {
+    if (!MOP.isReg() || !MOP.readsReg() || MOP.isDebug())
       continue;
 
     if (MOP.getReg().isPhysical())
-      addReg(MOP.getReg());
+      LRU.addReg(MOP.getReg());
   }
 }
 
-void LiveRegUnits::accumulate(const MachineInstr &MI) {
+void LiveRegUnits::stepBackward(const MachineInstr &MI) {
+  assert(!MI.isDebugInstr() &&
+         "Debug instructions must not affect liveness calculation");
+
+  if (MI.isBundled())
+    stepBackwardImpl(*this, const_mi_bundle_ops(MI));
+  else
+    stepBackwardImpl(*this, MI.operands());
+}
+
+template <typename RangeT>
+static void accumulateImpl(LiveRegUnits &LRU, RangeT &&Ops) {
   // Add defs, uses and regmask clobbers to the set.
-  for (const MachineOperand &MOP : MI.operands()) {
+  for (const MachineOperand &MOP : Ops) {
     if (MOP.isReg()) {
-      if (!MOP.getReg().isPhysical())
+      if (MOP.isDebug() || !MOP.getReg().isPhysical())
         continue;
       if (MOP.isDef() || MOP.readsReg())
-        addReg(MOP.getReg());
+        LRU.addReg(MOP.getReg());
       continue;
     }
 
     if (MOP.isRegMask()) {
-      addRegsInMask(MOP.getRegMask());
+      LRU.addRegsInMask(MOP.getRegMask());
       continue;
     }
   }
+}
+
+void LiveRegUnits::accumulate(const MachineInstr &MI) {
+  if (MI.isBundled())
+    accumulateImpl(*this, const_mi_bundle_ops(MI));
+  else
+    accumulateImpl(*this, MI.operands());
 }
 
 /// Add live-in registers of basic block \p MBB to \p LiveUnits.
@@ -105,17 +122,8 @@ static void addBlockLiveOuts(LiveRegUnits &LiveUnits,
 static void addCalleeSavedRegs(LiveRegUnits &LiveUnits,
                                const MachineFunction &MF) {
   const MachineRegisterInfo &MRI = MF.getRegInfo();
-  const MachineFrameInfo &MFI = MF.getFrameInfo();
-  for (const MCPhysReg *CSR = MRI.getCalleeSavedRegs(); CSR && *CSR; ++CSR) {
-    const unsigned N = *CSR;
-
-    const auto &CSI = MFI.getCalleeSavedInfo();
-    auto Info =
-        llvm::find_if(CSI, [N](auto Info) { return Info.getReg() == N; });
-    // If we have no info for this callee-saved register, assume it is liveout
-    if (Info == CSI.end() || Info->isRestored())
-      LiveUnits.addReg(N);
-  }
+  for (const MCPhysReg *CSR = MRI.getCalleeSavedRegs(); CSR && *CSR; ++CSR)
+    LiveUnits.addReg(*CSR);
 }
 
 void LiveRegUnits::addPristines(const MachineFunction &MF) {
@@ -153,8 +161,14 @@ void LiveRegUnits::addLiveOuts(const MachineBasicBlock &MBB) {
   // For the return block: Add all callee saved registers.
   if (MBB.isReturnBlock()) {
     const MachineFrameInfo &MFI = MF.getFrameInfo();
-    if (MFI.isCalleeSavedInfoValid())
+    if (MFI.isCalleeSavedInfoValid()) {
       addCalleeSavedRegs(*this, MF);
+      // We assume callee-saved registers without CalleeSavedInfo are liveout.
+      for (const CalleeSavedInfo &Info : MFI.getCalleeSavedInfo()) {
+        if (!Info.isRestored())
+          removeReg(Info.getReg());
+      }
+    }
   }
 }
 

@@ -16,15 +16,15 @@ using namespace lldb_private;
 namespace lldb_private {
 /// Fetches the abort frame location depending on the current platform.
 ///
-/// \param[in] os
-///    The target's os type.
+/// \param[in] triple
+///    The target's triple.
 /// \param[in,out] location
 ///    The struct that will contain the abort module spec and symbol names.
 /// \return
 ///    \b true, if the platform is supported
 ///    \b false, otherwise.
-bool GetAbortLocation(llvm::Triple::OSType os, SymbolLocation &location) {
-  switch (os) {
+bool GetAbortLocation(const llvm::Triple &triple, SymbolLocation &location) {
+  switch (triple.getOS()) {
   case llvm::Triple::Darwin:
   case llvm::Triple::MacOSX:
   case llvm::Triple::IOS:
@@ -34,15 +34,36 @@ bool GetAbortLocation(llvm::Triple::OSType os, SymbolLocation &location) {
   case llvm::Triple::DriverKit:
   case llvm::Triple::XROS:
     location.module_spec = FileSpec("libsystem_kernel.dylib");
-    location.symbols.push_back(ConstString("__pthread_kill"));
+    location.symbols.push_back("__pthread_kill");
     break;
   case llvm::Triple::Linux:
     location.module_spec = FileSpec("libc.so.6");
-    location.symbols.push_back(ConstString("raise"));
-    location.symbols.push_back(ConstString("__GI_raise"));
-    location.symbols.push_back(ConstString("gsignal"));
-    location.symbols.push_back(ConstString("pthread_kill"));
+    location.symbols.push_back("raise");
+    location.symbols.push_back("__GI_raise");
+    location.symbols.push_back("gsignal");
+    location.symbols.push_back("pthread_kill");
     location.symbols_are_regex = true;
+    break;
+  case llvm::Triple::OpenBSD:
+    // abort() calls raise(), which signals the thread with thrkill(2). The
+    // name of libc has its version in it and a static executable has libc
+    // in it, so match on the symbol only.
+    location.symbols.push_back("thrkill");
+    location.symbols.push_back("_thread_sys_thrkill");
+    location.symbols.push_back("_libc_thrkill");
+    break;
+  case llvm::Triple::Win32:
+    if (!triple.isWindowsMSVCEnvironment()) {
+      Log *log = GetLog(LLDBLog::Unwind);
+      LLDB_LOG(log, "AssertFrameRecognizer::GetAbortLocation Unsupported "
+                    "Windows environment");
+      return false;
+    }
+    // Windows MSVC CRT can be statically or dynamically linked. With dynamic
+    // linking, abort lives in ucrtbase.dll. With static linking it's embedded
+    // in the executable.
+    // Match on the symbol only to handle both.
+    location.symbols.push_back("abort");
     break;
   default:
     Log *log = GetLog(LLDBLog::Unwind);
@@ -55,15 +76,15 @@ bool GetAbortLocation(llvm::Triple::OSType os, SymbolLocation &location) {
 
 /// Fetches the assert frame location depending on the current platform.
 ///
-/// \param[in] os
-///    The target's os type.
+/// \param[in] triple
+///    The target's triple.
 /// \param[in,out] location
 ///    The struct that will contain the assert module spec and symbol names.
 /// \return
 ///    \b true, if the platform is supported
 ///    \b false, otherwise.
-bool GetAssertLocation(llvm::Triple::OSType os, SymbolLocation &location) {
-  switch (os) {
+bool GetAssertLocation(const llvm::Triple &triple, SymbolLocation &location) {
+  switch (triple.getOS()) {
   case llvm::Triple::Darwin:
   case llvm::Triple::MacOSX:
   case llvm::Triple::IOS:
@@ -73,12 +94,28 @@ bool GetAssertLocation(llvm::Triple::OSType os, SymbolLocation &location) {
   case llvm::Triple::DriverKit:
   case llvm::Triple::XROS:
     location.module_spec = FileSpec("libsystem_c.dylib");
-    location.symbols.push_back(ConstString("__assert_rtn"));
+    location.symbols.push_back("__assert_rtn");
     break;
   case llvm::Triple::Linux:
     location.module_spec = FileSpec("libc.so.6");
-    location.symbols.push_back(ConstString("__assert_fail"));
-    location.symbols.push_back(ConstString("__GI___assert_fail"));
+    location.symbols.push_back("__assert_fail");
+    location.symbols.push_back("__GI___assert_fail");
+    break;
+  case llvm::Triple::OpenBSD:
+    // See comment in GetAbortLocation for why we skip the module check.
+    location.symbols.push_back("__assert2");
+    location.symbols.push_back("_libc___assert2");
+    location.symbols.push_back("__assert");
+    break;
+  case llvm::Triple::Win32:
+    if (!triple.isWindowsMSVCEnvironment()) {
+      Log *log = GetLog(LLDBLog::Unwind);
+      LLDB_LOG(log, "AssertFrameRecognizer::GetAssertLocation Unsupported "
+                    "Windows environment");
+      return false;
+    }
+    // See comment in GetAbortLocation for why we skip the module check.
+    location.symbols.push_back("_wassert");
     break;
   default:
     Log *log = GetLog(LLDBLog::Unwind);
@@ -91,22 +128,22 @@ bool GetAssertLocation(llvm::Triple::OSType os, SymbolLocation &location) {
 
 void RegisterAssertFrameRecognizer(Process *process) {
   Target &target = process->GetTarget();
-  llvm::Triple::OSType os = target.GetArchitecture().GetTriple().getOS();
+  const llvm::Triple &triple = target.GetArchitecture().GetTriple();
   SymbolLocation location;
 
-  if (!GetAbortLocation(os, location))
+  if (!GetAbortLocation(triple, location))
     return;
 
   if (!location.symbols_are_regex) {
     target.GetFrameRecognizerManager().AddRecognizer(
         std::make_shared<AssertFrameRecognizer>(),
-        location.module_spec.GetFilename(), location.symbols,
+        location.module_spec.GetFilename().str(), location.symbols,
         Mangled::ePreferDemangled,
         /*first_instruction_only*/ false);
     return;
   }
   std::string module_re = "^";
-  for (char c : location.module_spec.GetFilename().GetStringRef()) {
+  for (char c : location.module_spec.GetFilename()) {
     if (c == '.')
       module_re += '\\';
     module_re += c;
@@ -117,7 +154,7 @@ void RegisterAssertFrameRecognizer(Process *process) {
        ++it) {
     if (it != location.symbols.cbegin())
       symbol_re += '|';
-    symbol_re += it->GetStringRef();
+    symbol_re += *it;
   }
   // Strip the trailing @VER symbol version.
   symbol_re += ")(@.*)?$";
@@ -136,10 +173,10 @@ AssertFrameRecognizer::RecognizeFrame(lldb::StackFrameSP frame_sp) {
   ThreadSP thread_sp = frame_sp->GetThread();
   ProcessSP process_sp = thread_sp->GetProcess();
   Target &target = process_sp->GetTarget();
-  llvm::Triple::OSType os = target.GetArchitecture().GetTriple().getOS();
+  const llvm::Triple &triple = target.GetArchitecture().GetTriple();
   SymbolLocation location;
 
-  if (!GetAssertLocation(os, location))
+  if (!GetAssertLocation(triple, location))
     return RecognizedStackFrameSP();
 
   const uint32_t frames_to_fetch = 6;
@@ -160,11 +197,15 @@ AssertFrameRecognizer::RecognizeFrame(lldb::StackFrameSP frame_sp) {
     SymbolContext sym_ctx =
         prev_frame_sp->GetSymbolContext(eSymbolContextEverything);
 
-    if (!sym_ctx.module_sp ||
+    if (!sym_ctx.module_sp)
+      continue;
+    // Some platforms match on the symbol only, because the abort/assert
+    // symbols may live in the executable or in a library whose name varies.
+    if (location.module_spec &&
         !sym_ctx.module_sp->GetFileSpec().FileEquals(location.module_spec))
       continue;
 
-    ConstString func_name = sym_ctx.GetFunctionName();
+    llvm::StringRef func_name(sym_ctx.GetFunctionName());
 
     if (llvm::is_contained(location.symbols, func_name)) {
       // We go a frame beyond the assert location because the most relevant

@@ -1,7 +1,6 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 
 import sys
-
 
 sys.stdout.write("a line on stdout\n")
 sys.stdout.flush()

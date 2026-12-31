@@ -485,6 +485,145 @@ join:
   ret void
 }
 
+; Both loads have the same !mem.cache_hint node so we preserve it after GVN deduplication.
+define i64 @test_mem_cache_hint_both(ptr %p) {
+; CHECK-LABEL: define i64 @test_mem_cache_hint_both
+; CHECK-SAME: (ptr [[P:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = load i64, ptr [[P]], align 4, !mem.cache_hint [[META11:![0-9]+]]
+; CHECK-NEXT:    [[C:%.*]] = add i64 [[A]], [[A]]
+; CHECK-NEXT:    ret i64 [[C]]
+;
+  %a = load i64, ptr %p, !mem.cache_hint !12
+  %b = load i64, ptr %p, !mem.cache_hint !12
+  %c = add i64 %a, %b
+  ret i64 %c
+}
+
+; Cache hint values can be integer constants.
+define i64 @test_mem_cache_hint_integer_value(ptr %p) {
+; CHECK-LABEL: define i64 @test_mem_cache_hint_integer_value
+; CHECK-SAME: (ptr [[P:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = load i64, ptr [[P]], align 4, !mem.cache_hint [[META13:![0-9]+]]
+; CHECK-NEXT:    [[C:%.*]] = add i64 [[A]], [[A]]
+; CHECK-NEXT:    ret i64 [[C]]
+;
+  %a = load i64, ptr %p, !mem.cache_hint !14
+  %b = load i64, ptr %p, !mem.cache_hint !14
+  %c = add i64 %a, %b
+  ret i64 %c
+}
+
+; Only one load has !mem.cache_hint so we drop the metadata after GVN deduplication.
+define i64 @test_mem_cache_hint_one(ptr %p) {
+; CHECK-LABEL: define i64 @test_mem_cache_hint_one
+; CHECK-SAME: (ptr [[P:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = load i64, ptr [[P]], align 4
+; CHECK-NEXT:    [[C:%.*]] = add i64 [[A]], [[A]]
+; CHECK-NEXT:    ret i64 [[C]]
+;
+  %a = load i64, ptr %p, !mem.cache_hint !12
+  %b = load i64, ptr %p
+  %c = add i64 %a, %b
+  ret i64 %c
+}
+
+; Both loads have different !mem.cache_hint metadata so we drop the metadata.
+; TODO: delegate to TTI to let targets decide how to merge differing payloads.
+define i64 @test_mem_cache_hint_diff(ptr %p) {
+; CHECK-LABEL: define i64 @test_mem_cache_hint_diff
+; CHECK-SAME: (ptr [[P:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = load i64, ptr [[P]], align 4
+; CHECK-NEXT:    [[C:%.*]] = add i64 [[A]], [[A]]
+; CHECK-NEXT:    ret i64 [[C]]
+;
+  %a = load i64, ptr %p, !mem.cache_hint !12
+  %b = load i64, ptr %p, !mem.cache_hint !16
+  %c = add i64 %a, %b
+  ret i64 %c
+}
+
+; Load of a pointer select replaced by a select of two dominating loads: the
+; reused loads' metadata did not constrain the replaced load and must be
+; combined with it, or the new select could be poison where the load was not.
+
+define i32 @load_of_select_range_dropped(ptr %a, ptr %b, i1 %c) {
+; CHECK-LABEL: define i32 @load_of_select_range_dropped
+; CHECK-SAME: (ptr [[A:%.*]], ptr [[B:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:    [[L1:%.*]] = load i32, ptr [[A]], align 4
+; CHECK-NEXT:    [[L2:%.*]] = load i32, ptr [[B]], align 4
+; CHECK-NEXT:    [[P:%.*]] = select i1 [[C]], ptr [[A]], ptr [[B]]
+; CHECK-NEXT:    [[TMP1:%.*]] = select i1 [[C]], i32 [[L1]], i32 [[L2]]
+; CHECK-NEXT:    [[UNUSED:%.*]] = add i32 [[L1]], [[L2]]
+; CHECK-NEXT:    ret i32 [[TMP1]]
+;
+  %l1 = load i32, ptr %a, align 4, !range !18
+  %l2 = load i32, ptr %b, align 4
+  %p = select i1 %c, ptr %a, ptr %b
+  %r = load i32, ptr %p, align 4
+  %unused = add i32 %l1, %l2
+  ret i32 %r
+}
+
+define i32 @load_of_select_range_merged(ptr %a, ptr %b, i1 %c) {
+; CHECK-LABEL: define i32 @load_of_select_range_merged
+; CHECK-SAME: (ptr [[A:%.*]], ptr [[B:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:    [[L1:%.*]] = load i32, ptr [[A]], align 4, !range [[RNG15:![0-9]+]]
+; CHECK-NEXT:    [[L2:%.*]] = load i32, ptr [[B]], align 4, !range [[RNG15]]
+; CHECK-NEXT:    [[P:%.*]] = select i1 [[C]], ptr [[A]], ptr [[B]]
+; CHECK-NEXT:    [[TMP1:%.*]] = select i1 [[C]], i32 [[L1]], i32 [[L2]]
+; CHECK-NEXT:    [[UNUSED:%.*]] = add i32 [[L1]], [[L2]]
+; CHECK-NEXT:    ret i32 [[TMP1]]
+;
+  %l1 = load i32, ptr %a, align 4, !range !18
+  %l2 = load i32, ptr %b, align 4, !range !18
+  %p = select i1 %c, ptr %a, ptr %b
+  %r = load i32, ptr %p, align 4, !range !19
+  %unused = add i32 %l1, %l2
+  ret i32 %r
+}
+
+; The false side is forwarded from a store; only the load side is affected.
+define i32 @load_of_select_range_dropped_store_side(ptr noalias %a, ptr noalias %b, i1 %c, i32 %v) {
+; CHECK-LABEL: define i32 @load_of_select_range_dropped_store_side
+; CHECK-SAME: (ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], i1 [[C:%.*]], i32 [[V:%.*]]) {
+; CHECK-NEXT:    [[L1:%.*]] = load i32, ptr [[A]], align 4
+; CHECK-NEXT:    store i32 [[V]], ptr [[B]], align 4
+; CHECK-NEXT:    [[P:%.*]] = select i1 [[C]], ptr [[A]], ptr [[B]]
+; CHECK-NEXT:    [[TMP1:%.*]] = select i1 [[C]], i32 [[L1]], i32 [[V]]
+; CHECK-NEXT:    [[UNUSED:%.*]] = add i32 [[L1]], 1
+; CHECK-NEXT:    ret i32 [[TMP1]]
+;
+  %l1 = load i32, ptr %a, align 4, !range !18
+  store i32 %v, ptr %b, align 4
+  %p = select i1 %c, ptr %a, ptr %b
+  %r = load i32, ptr %p, align 4
+  %unused = add i32 %l1, 1
+  ret i32 %r
+}
+
+; The false side is forwarded from a store whose value happens to be a load of
+; an unrelated address. That load is not a CSE of the replaced load, so its
+; metadata is left alone.
+define i32 @load_of_select_store_of_load_kept(ptr noalias %a, ptr noalias %b, ptr noalias %q, i1 %c) {
+; CHECK-LABEL: define i32 @load_of_select_store_of_load_kept
+; CHECK-SAME: (ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[Q:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:    [[L1:%.*]] = load i32, ptr [[A]], align 4
+; CHECK-NEXT:    [[X:%.*]] = load i32, ptr [[Q]], align 4, !range [[RNG16:![0-9]+]]
+; CHECK-NEXT:    store i32 [[X]], ptr [[B]], align 4
+; CHECK-NEXT:    [[P:%.*]] = select i1 [[C]], ptr [[A]], ptr [[B]]
+; CHECK-NEXT:    [[TMP1:%.*]] = select i1 [[C]], i32 [[L1]], i32 [[X]]
+; CHECK-NEXT:    [[UNUSED:%.*]] = add i32 [[L1]], 1
+; CHECK-NEXT:    ret i32 [[TMP1]]
+;
+  %l1 = load i32, ptr %a, align 4
+  %x = load i32, ptr %q, align 4, !range !18
+  store i32 %x, ptr %b, align 4
+  %p = select i1 %c, ptr %a, ptr %b
+  %r = load i32, ptr %p, align 4
+  %unused = add i32 %l1, 1
+  ret i32 %r
+}
+
 !0 = !{i32 0, i32 2}
 !1 = !{i32 3, i32 5}
 !2 = !{i32 2, i32 5}
@@ -497,6 +636,14 @@ join:
 !9 = !{i32 1, i32 5}
 !10 = !{i32 5, i32 1}
 !11 = !{}
+!12 = !{ i32 0, !13 }
+!13 = !{ !"nvvm.l1_eviction", !"first" }
+!14 = !{ i32 0, !15 }
+!15 = !{ !"nvvm.prefetch_bytes", i32 128 }
+!16 = !{ i32 0, !17 }
+!17 = !{ !"nvvm.l1_eviction", !"last" }
+!18 = !{i32 0, i32 10}
+!19 = !{i32 20, i32 30}
 ;.
 ; CHECK: attributes #[[ATTR0:[0-9]+]] = { memory(none) }
 ;.
@@ -511,4 +658,10 @@ join:
 ; CHECK: [[RNG8]] = !{i64 0, i64 10}
 ; CHECK: [[RNG9]] = !{i64 0, i64 10, i64 20, i64 30}
 ; CHECK: [[RNG10]] = !{i64 10, i64 30}
+; CHECK: [[META11]] = !{i32 0, [[META12:![0-9]+]]}
+; CHECK: [[META12]] = !{!"nvvm.l1_eviction", !"first"}
+; CHECK: [[META13]] = !{i32 0, [[META14:![0-9]+]]}
+; CHECK: [[META14]] = !{!"nvvm.prefetch_bytes", i32 128}
+; CHECK: [[RNG15]] = !{i32 0, i32 10, i32 20, i32 30}
+; CHECK: [[RNG16]] = !{i32 0, i32 10}
 ;.

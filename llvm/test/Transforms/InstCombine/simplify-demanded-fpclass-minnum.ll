@@ -58,8 +58,7 @@ define nofpclass(inf norm sub zero) float @ret_only_nan(float %x, float %y) {
 define nofpclass(inf norm sub zero qnan) float @ret_only_snan(float %x, float %y) {
 ; CHECK-LABEL: define nofpclass(qnan inf zero sub norm) float @ret_only_snan(
 ; CHECK-SAME: float [[X:%.*]], float [[Y:%.*]]) {
-; CHECK-NEXT:    [[RESULT:%.*]] = call nsz float @llvm.minnum.f32(float [[X]], float [[Y]])
-; CHECK-NEXT:    ret float [[RESULT]]
+; CHECK-NEXT:    ret float poison
 ;
   %result = call float @llvm.minnum.f32(float %x, float %y)
   ret float %result
@@ -1722,7 +1721,7 @@ define nofpclass(snan) float @not_nan__minnum_noundef_md__not_nan(float nofpclas
 ; CHECK-NEXT:    [[RESULT:%.*]] = call nnan float @llvm.minnum.f32(float [[NOT_NAN0]], float [[NOT_NAN1]])
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
-  %result = call float @llvm.minnum.f32(float %not.nan0, float %not.nan1), !noundef !0, !unknown.md !0
+  %result = call noundef float @llvm.minnum.f32(float %not.nan0, float %not.nan1), !unknown.md !0
   ret float %result
 }
 

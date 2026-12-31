@@ -2,14 +2,13 @@
 Test example snippets from the lldb 'help expression' output.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
 from lldbsuite.test import lldbutil
 
 
-@skipIfWasm  # no expression evaluation
+@requireExpressionEvaluation
 class Radar9673644TestCase(TestBase):
     def setUp(self):
         # Call super's setUp().

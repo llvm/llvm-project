@@ -15,7 +15,7 @@ import tempfile
 import time
 from lldbsuite.test import configuration
 from lldbsuite.test.lldbtest import *
-from lldbsuite.test.decorators import skipIfWasm
+from lldbsuite.test.decorators import requireSocketPermission, skipIfWasm
 from lldbsuite.support import seven
 from lldbgdbserverutils import *
 import logging
@@ -57,9 +57,10 @@ class GdbRemoteTestCaseFactory(type):
 
 
 @skipIfWasm  # wasm uses runtime's GDB stub, not lldb-server
+@requireSocketPermission  # the tests talk to the debug monitor over a socket
 class GdbRemoteTestCaseBase(Base, metaclass=GdbRemoteTestCaseFactory):
     # Default time out in seconds. The timeout is increased tenfold under Asan.
-    DEFAULT_TIMEOUT = 20 * (10 if ("ASAN_OPTIONS" in os.environ) else 1)
+    DEFAULT_TIMEOUT = 60 * (10 if ("ASAN_OPTIONS" in os.environ) else 1)
     # Default sleep time in seconds. The sleep time is doubled under Asan.
     DEFAULT_SLEEP = 5 * (2 if ("ASAN_OPTIONS" in os.environ) else 1)
 
@@ -559,6 +560,17 @@ class GdbRemoteTestCaseBase(Base, metaclass=GdbRemoteTestCaseFactory):
         server.send_ack()
 
     def add_verified_launch_packets(self, launch_args):
+        if os.environ.get("LLDB_LAUNCH_FLAG_USE_PIPES", "0") == "1":
+            self.test_sequence.add_log_lines(
+                [
+                    "read packet: %s"
+                    % gdbremote_packet_encode_string(
+                        "QSetSTDIOWindowSize:cols=0;rows=0"
+                    ),
+                    "send packet: $OK#00",
+                ],
+                True,
+            )
         self.test_sequence.add_log_lines(
             [
                 "read packet: %s" % build_gdbremote_A_packet(launch_args),
@@ -933,6 +945,7 @@ class GdbRemoteTestCaseBase(Base, metaclass=GdbRemoteTestCaseFactory):
         "fork-events",
         "vfork-events",
         "memory-tagging",
+        "address-spaces",
         "qSaveCore",
         "native-signals",
         "QNonStop",
@@ -940,6 +953,11 @@ class GdbRemoteTestCaseBase(Base, metaclass=GdbRemoteTestCaseFactory):
         "SupportedCompressions",
         "MultiMemRead",
         "jMultiBreakpoint",
+        "accelerator-plugins",
+        "lldb-settings",
+        "ExpediteStack",
+        "ExpediteRecentReads",
+        "ExpediteShortReads",
     ]
 
     def parse_qSupported_response(self, context):
@@ -1665,7 +1683,7 @@ class GdbRemoteTestCaseBase(Base, metaclass=GdbRemoteTestCaseFactory):
         # Might need to work through function entry prologue code.
         args["expected_g_c1"] = "1"
         args["expected_g_c2"] = "1"
-        (state_reached, step_count) = self.count_single_steps_until_true(
+        state_reached, step_count = self.count_single_steps_until_true(
             main_thread_id,
             self.g_c1_c2_contents_are,
             args,
@@ -1678,7 +1696,7 @@ class GdbRemoteTestCaseBase(Base, metaclass=GdbRemoteTestCaseFactory):
         # Verify we hit the next state.
         args["expected_g_c1"] = "1"
         args["expected_g_c2"] = "0"
-        (state_reached, step_count) = self.count_single_steps_until_true(
+        state_reached, step_count = self.count_single_steps_until_true(
             main_thread_id,
             self.g_c1_c2_contents_are,
             args,
@@ -1716,7 +1734,7 @@ class GdbRemoteTestCaseBase(Base, metaclass=GdbRemoteTestCaseFactory):
         # Verify we hit the next state.
         args["expected_g_c1"] = "0"
         args["expected_g_c2"] = "0"
-        (state_reached, step_count) = self.count_single_steps_until_true(
+        state_reached, step_count = self.count_single_steps_until_true(
             main_thread_id,
             self.g_c1_c2_contents_are,
             args,
@@ -1730,7 +1748,7 @@ class GdbRemoteTestCaseBase(Base, metaclass=GdbRemoteTestCaseFactory):
         # Verify we hit the next state.
         args["expected_g_c1"] = "0"
         args["expected_g_c2"] = "1"
-        (state_reached, step_count) = self.count_single_steps_until_true(
+        state_reached, step_count = self.count_single_steps_until_true(
             main_thread_id,
             self.g_c1_c2_contents_are,
             args,

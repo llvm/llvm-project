@@ -15,19 +15,26 @@ add_mlir_dialect_library(MLIRGPUPipelines
   MLIRAffineToStandard
   MLIRAMDGPUToROCDL
   MLIRArithToLLVM
+  MLIRArithTransforms
   MLIRFuncToLLVM
+  MLIRGPUNVVMTransforms
+  MLIRGPUROCDLTransforms
   MLIRGPUToLLVMSPV
   MLIRGPUToNVVMTransforms
   MLIRGPUToROCDLTransforms
+  MLIRGPUTransforms
+  MLIRGPUXeVMTransforms
   MLIRIndexToLLVM
   MLIRMathToLLVM
   MLIRMathToXeVM
+  MLIRMathTransforms
   MLIRNVGPUToNVVM
   MLIRNVVMToLLVM
   MLIRReconcileUnrealizedCasts
   MLIRSCFToControlFlow
   MLIRVectorToLLVMPass
   MLIRVectorToSCF
+  MLIRVectorToXeGPU
   MLIRXeGPUTransforms
   MLIRXeGPUToXeVM
   MLIRXeVMToLLVM

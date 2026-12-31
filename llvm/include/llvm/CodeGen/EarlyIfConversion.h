@@ -9,6 +9,7 @@
 #ifndef LLVM_CODEGEN_EARLYIFCONVERSION_H
 #define LLVM_CODEGEN_EARLYIFCONVERSION_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
@@ -16,8 +17,12 @@ namespace llvm {
 class EarlyIfConverterPass
     : public OptionalPassInfoMixin<EarlyIfConverterPass> {
 public:
-  PreservedAnalyses run(MachineFunction &MF,
-                        MachineFunctionAnalysisManager &MFAM);
+  LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
+                                 MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 } // namespace llvm

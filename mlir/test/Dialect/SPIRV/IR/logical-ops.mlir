@@ -1,4 +1,4 @@
-// RUN: mlir-opt -split-input-file -verify-diagnostics %s | FileCheck %s
+// RUN: mlir-opt --split-input-file --verify-diagnostics %s | FileCheck %s
 
 //===----------------------------------------------------------------------===//
 // spirv.Any
@@ -175,6 +175,24 @@ func.func @isnan_scalar(%arg0: f32) -> i1 {
 func.func @isnan_vector(%arg0: vector<2xf32>) -> vector<2xi1> {
   // CHECK: spirv.IsNan {{.*}} : vector<2xf32>
   %0 = spirv.IsNan %arg0 : vector<2xf32>
+  return %0 : vector<2xi1>
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.IsNormal
+//===----------------------------------------------------------------------===//
+
+func.func @isnormal_scalar(%arg0: f32) -> i1 {
+  // CHECK: spirv.IsNormal {{.*}} : f32
+  %0 = spirv.IsNormal %arg0 : f32
+  return %0 : i1
+}
+
+func.func @isnormal_vector(%arg0: vector<2xf32>) -> vector<2xi1> {
+  // CHECK: spirv.IsNormal {{.*}} : vector<2xf32>
+  %0 = spirv.IsNormal %arg0 : vector<2xf32>
   return %0 : vector<2xi1>
 }
 

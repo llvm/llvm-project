@@ -4,6 +4,8 @@
 ; RUN: llc < %s -mtriple=i686-unknown -mattr=+xop | FileCheck %s --check-prefixes=CHECK,X86XOP
 ; RUN: llc < %s -mtriple=i686-unknown -mattr=+avx512bw,+avx512vl,+gfni | FileCheck %s --check-prefixes=CHECK,GFNI,X86GFNI
 ; RUN: llc < %s -mtriple=x86_64-unknown -mattr=+avx512bw,+avx512vl,+gfni | FileCheck %s --check-prefixes=CHECK,GFNI,X64GFNI
+; RUN: llc < %s -mtriple=x86_64-unknown -mattr=+avx512bw,+avx512vl,+avx512bmm | FileCheck %s --check-prefixes=CHECK,BMM
+; RUN: llc < %s -mtriple=x86_64-unknown -mattr=+avx512bw,+avx512vl,+gfni,+avx512bmm | FileCheck %s --check-prefixes=CHECK,BMM
 
 ; These tests just check that the plumbing is in place for @llvm.bitreverse. The
 ; actual output is massive at the moment as llvm.bitreverse is not yet legal.
@@ -98,6 +100,12 @@ define <2 x i16> @test_bitreverse_v2i16(<2 x i16> %a) nounwind {
 ; X64GFNI-NEXT:    vpshufb {{.*#+}} xmm0 = xmm0[1,0,3,2,5,4,7,6,9,8,11,10,13,12,15,14]
 ; X64GFNI-NEXT:    vgf2p8affineqb $0, {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to2}, %xmm0, %xmm0 # [1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128]
 ; X64GFNI-NEXT:    retq
+;
+; BMM-LABEL: test_bitreverse_v2i16:
+; BMM:       # %bb.0:
+; BMM-NEXT:    vpshufb {{.*#+}} xmm0 = xmm0[1,0,3,2,5,4,7,6,9,8,11,10,13,12,15,14]
+; BMM-NEXT:    vbitrevb %xmm0, %xmm0
+; BMM-NEXT:    retq
   %b = call <2 x i16> @llvm.bitreverse.v2i16(<2 x i16> %a)
   ret <2 x i16> %b
 }
@@ -194,6 +202,14 @@ define i64 @test_bitreverse_i64(i64 %a) nounwind {
 ; X64GFNI-NEXT:    vmovq %xmm0, %rax
 ; X64GFNI-NEXT:    bswapq %rax
 ; X64GFNI-NEXT:    retq
+;
+; BMM-LABEL: test_bitreverse_i64:
+; BMM:       # %bb.0:
+; BMM-NEXT:    vmovq %rdi, %xmm0
+; BMM-NEXT:    vbitrevb %xmm0, %xmm0
+; BMM-NEXT:    vmovq %xmm0, %rax
+; BMM-NEXT:    bswapq %rax
+; BMM-NEXT:    retq
   %b = call i64 @llvm.bitreverse.i64(i64 %a)
   ret i64 %b
 }
@@ -267,6 +283,14 @@ define i32 @test_bitreverse_i32(i32 %a) nounwind {
 ; X64GFNI-NEXT:    vmovd %xmm0, %eax
 ; X64GFNI-NEXT:    bswapl %eax
 ; X64GFNI-NEXT:    retq
+;
+; BMM-LABEL: test_bitreverse_i32:
+; BMM:       # %bb.0:
+; BMM-NEXT:    vmovd %edi, %xmm0
+; BMM-NEXT:    vbitrevb %xmm0, %xmm0
+; BMM-NEXT:    vmovd %xmm0, %eax
+; BMM-NEXT:    bswapl %eax
+; BMM-NEXT:    retq
   %b = call i32 @llvm.bitreverse.i32(i32 %a)
   ret i32 %b
 }
@@ -345,6 +369,15 @@ define i24 @test_bitreverse_i24(i24 %a) nounwind {
 ; X64GFNI-NEXT:    bswapl %eax
 ; X64GFNI-NEXT:    shrl $8, %eax
 ; X64GFNI-NEXT:    retq
+;
+; BMM-LABEL: test_bitreverse_i24:
+; BMM:       # %bb.0:
+; BMM-NEXT:    vmovd %edi, %xmm0
+; BMM-NEXT:    vbitrevb %xmm0, %xmm0
+; BMM-NEXT:    vmovd %xmm0, %eax
+; BMM-NEXT:    bswapl %eax
+; BMM-NEXT:    shrl $8, %eax
+; BMM-NEXT:    retq
   %b = call i24 @llvm.bitreverse.i24(i24 %a)
   ret i24 %b
 }
@@ -423,6 +456,15 @@ define i16 @test_bitreverse_i16(i16 %a) nounwind {
 ; X64GFNI-NEXT:    rolw $8, %ax
 ; X64GFNI-NEXT:    # kill: def $ax killed $ax killed $eax
 ; X64GFNI-NEXT:    retq
+;
+; BMM-LABEL: test_bitreverse_i16:
+; BMM:       # %bb.0:
+; BMM-NEXT:    vmovd %edi, %xmm0
+; BMM-NEXT:    vbitrevb %xmm0, %xmm0
+; BMM-NEXT:    vmovd %xmm0, %eax
+; BMM-NEXT:    rolw $8, %ax
+; BMM-NEXT:    # kill: def $ax killed $ax killed $eax
+; BMM-NEXT:    retq
   %b = call i16 @llvm.bitreverse.i16(i16 %a)
   ret i16 %b
 }
@@ -488,6 +530,14 @@ define i8 @test_bitreverse_i8(i8 %a) {
 ; X64GFNI-NEXT:    vmovd %xmm0, %eax
 ; X64GFNI-NEXT:    # kill: def $al killed $al killed $eax
 ; X64GFNI-NEXT:    retq
+;
+; BMM-LABEL: test_bitreverse_i8:
+; BMM:       # %bb.0:
+; BMM-NEXT:    vmovd %edi, %xmm0
+; BMM-NEXT:    vbitrevb %xmm0, %xmm0
+; BMM-NEXT:    vmovd %xmm0, %eax
+; BMM-NEXT:    # kill: def $al killed $al killed $eax
+; BMM-NEXT:    retq
   %b = call i8 @llvm.bitreverse.i8(i8 %a)
   ret i8 %b
 }
@@ -557,6 +607,15 @@ define i4 @test_bitreverse_i4(i4 %a) {
 ; X64GFNI-NEXT:    shrb $4, %al
 ; X64GFNI-NEXT:    # kill: def $al killed $al killed $eax
 ; X64GFNI-NEXT:    retq
+;
+; BMM-LABEL: test_bitreverse_i4:
+; BMM:       # %bb.0:
+; BMM-NEXT:    vmovd %edi, %xmm0
+; BMM-NEXT:    vbitrevb %xmm0, %xmm0
+; BMM-NEXT:    vmovd %xmm0, %eax
+; BMM-NEXT:    shrb $4, %al
+; BMM-NEXT:    # kill: def $al killed $al killed $eax
+; BMM-NEXT:    retq
   %b = call i4 @llvm.bitreverse.i4(i4 %a)
   ret i4 %b
 }
@@ -584,6 +643,11 @@ define <2 x i16> @fold_v2i16() {
 ; GFNI:       # %bb.0:
 ; GFNI-NEXT:    vmovss {{.*#+}} xmm0 = [61440,240,0,0,0,0,0,0]
 ; GFNI-NEXT:    ret{{[l|q]}}
+;
+; BMM-LABEL: fold_v2i16:
+; BMM:       # %bb.0:
+; BMM-NEXT:    vmovss {{.*#+}} xmm0 = [61440,240,0,0,0,0,0,0]
+; BMM-NEXT:    retq
   %b = call <2 x i16> @llvm.bitreverse.v2i16(<2 x i16> <i16 15, i16 3840>)
   ret <2 x i16> %b
 }
@@ -644,6 +708,12 @@ define i8 @identity_i8(i8 %a) {
 ; X64GFNI-NEXT:    movl %edi, %eax
 ; X64GFNI-NEXT:    # kill: def $al killed $al killed $eax
 ; X64GFNI-NEXT:    retq
+;
+; BMM-LABEL: identity_i8:
+; BMM:       # %bb.0:
+; BMM-NEXT:    movl %edi, %eax
+; BMM-NEXT:    # kill: def $al killed $al killed $eax
+; BMM-NEXT:    retq
   %b = call i8 @llvm.bitreverse.i8(i8 %a)
   %c = call i8 @llvm.bitreverse.i8(i8 %b)
   ret i8 %c
@@ -667,6 +737,10 @@ define <2 x i16> @identity_v2i16(<2 x i16> %a) {
 ; GFNI-LABEL: identity_v2i16:
 ; GFNI:       # %bb.0:
 ; GFNI-NEXT:    ret{{[l|q]}}
+;
+; BMM-LABEL: identity_v2i16:
+; BMM:       # %bb.0:
+; BMM-NEXT:    retq
   %b = call <2 x i16> @llvm.bitreverse.v2i16(<2 x i16> %a)
   %c = call <2 x i16> @llvm.bitreverse.v2i16(<2 x i16> %b)
   ret <2 x i16> %c
@@ -788,16 +862,16 @@ define i128 @test_bitreverse_i128(i128 %a) nounwind {
 ; X64-NEXT:    bswapq %rsi
 ; X64-NEXT:    movq %rsi, %rax
 ; X64-NEXT:    shrq $4, %rax
-; X64-NEXT:    movabsq $1085102592571150095, %rdx # imm = 0xF0F0F0F0F0F0F0F
-; X64-NEXT:    andq %rdx, %rax
-; X64-NEXT:    andq %rdx, %rsi
+; X64-NEXT:    movabsq $1085102592571150095, %rcx # imm = 0xF0F0F0F0F0F0F0F
+; X64-NEXT:    andq %rcx, %rax
+; X64-NEXT:    andq %rcx, %rsi
 ; X64-NEXT:    shlq $4, %rsi
 ; X64-NEXT:    orq %rax, %rsi
-; X64-NEXT:    movabsq $3689348814741910323, %rcx # imm = 0x3333333333333333
+; X64-NEXT:    movabsq $3689348814741910323, %rdx # imm = 0x3333333333333333
 ; X64-NEXT:    movq %rsi, %rax
-; X64-NEXT:    andq %rcx, %rax
+; X64-NEXT:    andq %rdx, %rax
 ; X64-NEXT:    shrq $2, %rsi
-; X64-NEXT:    andq %rcx, %rsi
+; X64-NEXT:    andq %rdx, %rsi
 ; X64-NEXT:    leaq (%rsi,%rax,4), %rax
 ; X64-NEXT:    movabsq $6148914691236517205, %rsi # imm = 0x5555555555555555
 ; X64-NEXT:    movq %rax, %r8
@@ -808,15 +882,15 @@ define i128 @test_bitreverse_i128(i128 %a) nounwind {
 ; X64-NEXT:    bswapq %rdi
 ; X64-NEXT:    movq %rdi, %r8
 ; X64-NEXT:    shrq $4, %r8
-; X64-NEXT:    andq %rdx, %r8
-; X64-NEXT:    andq %rdx, %rdi
+; X64-NEXT:    andq %rcx, %r8
+; X64-NEXT:    andq %rcx, %rdi
 ; X64-NEXT:    shlq $4, %rdi
 ; X64-NEXT:    orq %r8, %rdi
-; X64-NEXT:    movq %rdi, %rdx
-; X64-NEXT:    andq %rcx, %rdx
+; X64-NEXT:    movq %rdi, %rcx
+; X64-NEXT:    andq %rdx, %rcx
 ; X64-NEXT:    shrq $2, %rdi
-; X64-NEXT:    andq %rcx, %rdi
-; X64-NEXT:    leaq (%rdi,%rdx,4), %rcx
+; X64-NEXT:    andq %rdx, %rdi
+; X64-NEXT:    leaq (%rdi,%rcx,4), %rcx
 ; X64-NEXT:    movq %rcx, %rdx
 ; X64-NEXT:    andq %rsi, %rdx
 ; X64-NEXT:    shrq %rcx
@@ -863,6 +937,17 @@ define i128 @test_bitreverse_i128(i128 %a) nounwind {
 ; X64GFNI-NEXT:    vmovq %xmm0, %rax
 ; X64GFNI-NEXT:    vpextrq $1, %xmm0, %rdx
 ; X64GFNI-NEXT:    retq
+;
+; BMM-LABEL: test_bitreverse_i128:
+; BMM:       # %bb.0:
+; BMM-NEXT:    vmovq %rdi, %xmm0
+; BMM-NEXT:    vmovq %rsi, %xmm1
+; BMM-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm1[0],xmm0[0]
+; BMM-NEXT:    vpshufb {{.*#+}} xmm0 = xmm0[7,6,5,4,3,2,1,0,15,14,13,12,11,10,9,8]
+; BMM-NEXT:    vbitrevb %xmm0, %xmm0
+; BMM-NEXT:    vmovq %xmm0, %rax
+; BMM-NEXT:    vpextrq $1, %xmm0, %rdx
+; BMM-NEXT:    retq
   %b = call i128 @llvm.bitreverse.i128(i128 %a)
   ret i128 %b
 }
@@ -1158,6 +1243,22 @@ define i256 @test_bitreverse_i256(i256 %a) nounwind {
 ; X64GFNI-NEXT:    vmovdqu %ymm0, (%rdi)
 ; X64GFNI-NEXT:    vzeroupper
 ; X64GFNI-NEXT:    retq
+;
+; BMM-LABEL: test_bitreverse_i256:
+; BMM:       # %bb.0:
+; BMM-NEXT:    movq %rdi, %rax
+; BMM-NEXT:    vmovq %rsi, %xmm0
+; BMM-NEXT:    vmovq %rdx, %xmm1
+; BMM-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm1[0],xmm0[0]
+; BMM-NEXT:    vmovq %rcx, %xmm1
+; BMM-NEXT:    vmovq %r8, %xmm2
+; BMM-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm2[0],xmm1[0]
+; BMM-NEXT:    vinserti128 $1, %xmm0, %ymm1, %ymm0
+; BMM-NEXT:    vpshufb {{.*#+}} ymm0 = ymm0[7,6,5,4,3,2,1,0,15,14,13,12,11,10,9,8,23,22,21,20,19,18,17,16,31,30,29,28,27,26,25,24]
+; BMM-NEXT:    vbitrevb %ymm0, %ymm0
+; BMM-NEXT:    vmovdqu %ymm0, (%rdi)
+; BMM-NEXT:    vzeroupper
+; BMM-NEXT:    retq
   %b = call i256 @llvm.bitreverse.i256(i256 %a)
   ret i256 %b
 }
@@ -1718,6 +1819,28 @@ define i512 @test_bitreverse_i512(i512 %a) nounwind {
 ; X64GFNI-NEXT:    vmovdqu64 %zmm0, (%rdi)
 ; X64GFNI-NEXT:    vzeroupper
 ; X64GFNI-NEXT:    retq
+;
+; BMM-LABEL: test_bitreverse_i512:
+; BMM:       # %bb.0:
+; BMM-NEXT:    movq %rdi, %rax
+; BMM-NEXT:    vmovq %rsi, %xmm0
+; BMM-NEXT:    vmovq %rdx, %xmm1
+; BMM-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm1[0],xmm0[0]
+; BMM-NEXT:    vmovq %rcx, %xmm1
+; BMM-NEXT:    vmovq %r8, %xmm2
+; BMM-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm2[0],xmm1[0]
+; BMM-NEXT:    vinserti128 $1, %xmm0, %ymm1, %ymm0
+; BMM-NEXT:    vpshufd {{.*#+}} xmm1 = mem[2,3,0,1]
+; BMM-NEXT:    vmovq %r9, %xmm2
+; BMM-NEXT:    vmovq {{.*#+}} xmm3 = mem[0],zero
+; BMM-NEXT:    vpunpcklqdq {{.*#+}} xmm2 = xmm3[0],xmm2[0]
+; BMM-NEXT:    vinserti128 $1, %xmm2, %ymm1, %ymm1
+; BMM-NEXT:    vinserti64x4 $1, %ymm0, %zmm1, %zmm0
+; BMM-NEXT:    vpshufb {{.*#+}} zmm0 = zmm0[7,6,5,4,3,2,1,0,15,14,13,12,11,10,9,8,23,22,21,20,19,18,17,16,31,30,29,28,27,26,25,24,39,38,37,36,35,34,33,32,47,46,45,44,43,42,41,40,55,54,53,52,51,50,49,48,63,62,61,60,59,58,57,56]
+; BMM-NEXT:    vbitrevb %zmm0, %zmm0
+; BMM-NEXT:    vmovdqu64 %zmm0, (%rdi)
+; BMM-NEXT:    vzeroupper
+; BMM-NEXT:    retq
   %b = call i512 @llvm.bitreverse.i512(i512 %a)
   ret i512 %b
 }
@@ -1732,7 +1855,7 @@ define i528 @large_promotion(i528 %A) nounwind {
 ; X86-NEXT:    pushl %ebx
 ; X86-NEXT:    pushl %edi
 ; X86-NEXT:    pushl %esi
-; X86-NEXT:    subl $60, %esp
+; X86-NEXT:    subl $52, %esp
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
@@ -1755,7 +1878,8 @@ define i528 @large_promotion(i528 %A) nounwind {
 ; X86-NEXT:    andl $1431633920, %ebp # imm = 0x55550000
 ; X86-NEXT:    shrl %ebx
 ; X86-NEXT:    andl $1431633920, %ebx # imm = 0x55550000
-; X86-NEXT:    leal (%ebx,%ebp,2), %ebp
+; X86-NEXT:    leal (%ebx,%ebp,2), %ebx
+; X86-NEXT:    movl %ebx, (%esp) # 4-byte Spill
 ; X86-NEXT:    bswapl %edi
 ; X86-NEXT:    movl %edi, %ebx
 ; X86-NEXT:    andl $252645135, %ebx # imm = 0xF0F0F0F
@@ -1790,7 +1914,8 @@ define i528 @large_promotion(i528 %A) nounwind {
 ; X86-NEXT:    andl $1431655765, %edi # imm = 0x55555555
 ; X86-NEXT:    shrl %esi
 ; X86-NEXT:    andl $1431655765, %esi # imm = 0x55555555
-; X86-NEXT:    leal (%esi,%edi,2), %ebx
+; X86-NEXT:    leal (%esi,%edi,2), %esi
+; X86-NEXT:    movl %esi, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
 ; X86-NEXT:    bswapl %edx
 ; X86-NEXT:    movl %edx, %esi
 ; X86-NEXT:    andl $252645135, %esi # imm = 0xF0F0F0F
@@ -1919,24 +2044,6 @@ define i528 @large_promotion(i528 %A) nounwind {
 ; X86-NEXT:    andl $1431655765, %ecx # imm = 0x55555555
 ; X86-NEXT:    shrl %eax
 ; X86-NEXT:    andl $1431655765, %eax # imm = 0x55555555
-; X86-NEXT:    leal (%eax,%ecx,2), %edi
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    bswapl %eax
-; X86-NEXT:    movl %eax, %ecx
-; X86-NEXT:    andl $252645135, %ecx # imm = 0xF0F0F0F
-; X86-NEXT:    shll $4, %ecx
-; X86-NEXT:    shrl $4, %eax
-; X86-NEXT:    andl $252645135, %eax # imm = 0xF0F0F0F
-; X86-NEXT:    orl %ecx, %eax
-; X86-NEXT:    movl %eax, %ecx
-; X86-NEXT:    andl $858993459, %ecx # imm = 0x33333333
-; X86-NEXT:    shrl $2, %eax
-; X86-NEXT:    andl $858993459, %eax # imm = 0x33333333
-; X86-NEXT:    leal (%eax,%ecx,4), %eax
-; X86-NEXT:    movl %eax, %ecx
-; X86-NEXT:    andl $1431655765, %ecx # imm = 0x55555555
-; X86-NEXT:    shrl %eax
-; X86-NEXT:    andl $1431655765, %eax # imm = 0x55555555
 ; X86-NEXT:    leal (%eax,%ecx,2), %eax
 ; X86-NEXT:    movl %eax, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
@@ -1956,27 +2063,7 @@ define i528 @large_promotion(i528 %A) nounwind {
 ; X86-NEXT:    andl $1431655765, %ecx # imm = 0x55555555
 ; X86-NEXT:    shrl %eax
 ; X86-NEXT:    andl $1431655765, %eax # imm = 0x55555555
-; X86-NEXT:    leal (%eax,%ecx,2), %eax
-; X86-NEXT:    movl %eax, (%esp) # 4-byte Spill
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    bswapl %eax
-; X86-NEXT:    movl %eax, %ecx
-; X86-NEXT:    andl $252645135, %ecx # imm = 0xF0F0F0F
-; X86-NEXT:    shll $4, %ecx
-; X86-NEXT:    shrl $4, %eax
-; X86-NEXT:    andl $252645135, %eax # imm = 0xF0F0F0F
-; X86-NEXT:    orl %ecx, %eax
-; X86-NEXT:    movl %eax, %ecx
-; X86-NEXT:    andl $858993459, %ecx # imm = 0x33333333
-; X86-NEXT:    shrl $2, %eax
-; X86-NEXT:    andl $858993459, %eax # imm = 0x33333333
-; X86-NEXT:    leal (%eax,%ecx,4), %eax
-; X86-NEXT:    movl %eax, %ecx
-; X86-NEXT:    andl $1431655765, %ecx # imm = 0x55555555
-; X86-NEXT:    shrl %eax
-; X86-NEXT:    andl $1431655765, %eax # imm = 0x55555555
-; X86-NEXT:    leal (%eax,%ecx,2), %eax
-; X86-NEXT:    movl %eax, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; X86-NEXT:    leal (%eax,%ecx,2), %ebp
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    bswapl %eax
 ; X86-NEXT:    movl %eax, %ecx
@@ -2034,6 +2121,42 @@ define i528 @large_promotion(i528 %A) nounwind {
 ; X86-NEXT:    andl $1431655765, %eax # imm = 0x55555555
 ; X86-NEXT:    leal (%eax,%ecx,2), %eax
 ; X86-NEXT:    movl %eax, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    bswapl %eax
+; X86-NEXT:    movl %eax, %ecx
+; X86-NEXT:    andl $252645135, %ecx # imm = 0xF0F0F0F
+; X86-NEXT:    shll $4, %ecx
+; X86-NEXT:    shrl $4, %eax
+; X86-NEXT:    andl $252645135, %eax # imm = 0xF0F0F0F
+; X86-NEXT:    orl %ecx, %eax
+; X86-NEXT:    movl %eax, %ecx
+; X86-NEXT:    andl $858993459, %ecx # imm = 0x33333333
+; X86-NEXT:    shrl $2, %eax
+; X86-NEXT:    andl $858993459, %eax # imm = 0x33333333
+; X86-NEXT:    leal (%eax,%ecx,4), %eax
+; X86-NEXT:    movl %eax, %ecx
+; X86-NEXT:    andl $1431655765, %ecx # imm = 0x55555555
+; X86-NEXT:    shrl %eax
+; X86-NEXT:    andl $1431655765, %eax # imm = 0x55555555
+; X86-NEXT:    leal (%eax,%ecx,2), %ebx
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    bswapl %eax
+; X86-NEXT:    movl %eax, %ecx
+; X86-NEXT:    andl $252645135, %ecx # imm = 0xF0F0F0F
+; X86-NEXT:    shll $4, %ecx
+; X86-NEXT:    shrl $4, %eax
+; X86-NEXT:    andl $252645135, %eax # imm = 0xF0F0F0F
+; X86-NEXT:    orl %ecx, %eax
+; X86-NEXT:    movl %eax, %ecx
+; X86-NEXT:    andl $858993459, %ecx # imm = 0x33333333
+; X86-NEXT:    shrl $2, %eax
+; X86-NEXT:    andl $858993459, %eax # imm = 0x33333333
+; X86-NEXT:    leal (%eax,%ecx,4), %eax
+; X86-NEXT:    movl %eax, %ecx
+; X86-NEXT:    andl $1431655765, %ecx # imm = 0x55555555
+; X86-NEXT:    shrl %eax
+; X86-NEXT:    andl $1431655765, %eax # imm = 0x55555555
+; X86-NEXT:    leal (%eax,%ecx,2), %esi
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    bswapl %eax
 ; X86-NEXT:    movl %eax, %ecx
@@ -2052,56 +2175,55 @@ define i528 @large_promotion(i528 %A) nounwind {
 ; X86-NEXT:    shrl %eax
 ; X86-NEXT:    andl $1431655765, %eax # imm = 0x55555555
 ; X86-NEXT:    leal (%eax,%ecx,2), %edx
-; X86-NEXT:    movl %ebp, %esi
-; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Reload
-; X86-NEXT:    shrdl $16, %ecx, %esi
-; X86-NEXT:    movl %ebx, %eax
-; X86-NEXT:    shrdl $16, %ebx, %ecx
-; X86-NEXT:    movl %ecx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
-; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Reload
-; X86-NEXT:    shrdl $16, %ecx, %eax
-; X86-NEXT:    movl %eax, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
-; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %eax # 4-byte Reload
-; X86-NEXT:    shrdl $16, %eax, %ecx
-; X86-NEXT:    movl %ecx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
-; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Reload
-; X86-NEXT:    shrdl $16, %ecx, %eax
-; X86-NEXT:    movl %eax, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
-; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %eax # 4-byte Reload
-; X86-NEXT:    shrdl $16, %eax, %ecx
-; X86-NEXT:    movl %ecx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
-; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Reload
-; X86-NEXT:    shrdl $16, %ecx, %eax
-; X86-NEXT:    movl %eax, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
-; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %eax # 4-byte Reload
-; X86-NEXT:    shrdl $16, %eax, %ecx
-; X86-NEXT:    movl %ecx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
-; X86-NEXT:    shrdl $16, %edi, %eax
-; X86-NEXT:    movl %eax, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; X86-NEXT:    movl (%esp), %edi # 4-byte Reload
 ; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %eax # 4-byte Reload
 ; X86-NEXT:    shrdl $16, %eax, %edi
-; X86-NEXT:    movl %edi, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
-; X86-NEXT:    movl (%esp), %ecx # 4-byte Reload
+; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Reload
 ; X86-NEXT:    shrdl $16, %ecx, %eax
 ; X86-NEXT:    movl %eax, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %eax # 4-byte Reload
+; X86-NEXT:    shrdl $16, %eax, %ecx
+; X86-NEXT:    movl %ecx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Reload
+; X86-NEXT:    shrdl $16, %ecx, %eax
+; X86-NEXT:    movl %eax, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %eax # 4-byte Reload
+; X86-NEXT:    shrdl $16, %eax, %ecx
+; X86-NEXT:    movl %ecx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Reload
+; X86-NEXT:    shrdl $16, %ecx, %eax
+; X86-NEXT:    movl %eax, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %eax # 4-byte Reload
+; X86-NEXT:    shrdl $16, %eax, %ecx
+; X86-NEXT:    movl %ecx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Reload
+; X86-NEXT:    shrdl $16, %ecx, %eax
+; X86-NEXT:    movl %eax, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %eax # 4-byte Reload
+; X86-NEXT:    shrdl $16, %eax, %ecx
+; X86-NEXT:    movl %ecx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; X86-NEXT:    shrdl $16, %ebp, %eax
+; X86-NEXT:    movl %eax, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %eax # 4-byte Reload
+; X86-NEXT:    shrdl $16, %eax, %ebp
+; X86-NEXT:    movl %ebp, (%esp) # 4-byte Spill
 ; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ebp # 4-byte Reload
-; X86-NEXT:    shrdl $16, %ebp, %ecx
-; X86-NEXT:    movl %ecx, (%esp) # 4-byte Spill
-; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ebx # 4-byte Reload
-; X86-NEXT:    shrdl $16, %ebx, %ebp
-; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %edi # 4-byte Reload
-; X86-NEXT:    shrdl $16, %edi, %ebx
-; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Reload
-; X86-NEXT:    shrdl $16, %ecx, %edi
-; X86-NEXT:    shrdl $16, %edx, %ecx
+; X86-NEXT:    shrdl $16, %ebp, %eax
+; X86-NEXT:    movl %eax, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %eax # 4-byte Reload
+; X86-NEXT:    shrdl $16, %eax, %ebp
+; X86-NEXT:    shrdl $16, %ebx, %eax
+; X86-NEXT:    movl %eax, %ecx
+; X86-NEXT:    shrdl $16, %esi, %ebx
+; X86-NEXT:    shrdl $16, %edx, %esi
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    movl %ecx, 60(%eax)
-; X86-NEXT:    movl %edi, 56(%eax)
-; X86-NEXT:    movl %ebx, 52(%eax)
+; X86-NEXT:    movl %esi, 60(%eax)
+; X86-NEXT:    movl %ebx, 56(%eax)
+; X86-NEXT:    movl %ecx, 52(%eax)
 ; X86-NEXT:    movl %ebp, 48(%eax)
-; X86-NEXT:    movl (%esp), %ecx # 4-byte Reload
-; X86-NEXT:    movl %ecx, 44(%eax)
 ; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Reload
+; X86-NEXT:    movl %ecx, 44(%eax)
+; X86-NEXT:    movl (%esp), %ecx # 4-byte Reload
 ; X86-NEXT:    movl %ecx, 40(%eax)
 ; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Reload
 ; X86-NEXT:    movl %ecx, 36(%eax)
@@ -2121,10 +2243,10 @@ define i528 @large_promotion(i528 %A) nounwind {
 ; X86-NEXT:    movl %ecx, 8(%eax)
 ; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Reload
 ; X86-NEXT:    movl %ecx, 4(%eax)
-; X86-NEXT:    movl %esi, (%eax)
+; X86-NEXT:    movl %edi, (%eax)
 ; X86-NEXT:    shrl $16, %edx
 ; X86-NEXT:    movw %dx, 64(%eax)
-; X86-NEXT:    addl $60, %esp
+; X86-NEXT:    addl $52, %esp
 ; X86-NEXT:    popl %esi
 ; X86-NEXT:    popl %edi
 ; X86-NEXT:    popl %ebx
@@ -2374,11 +2496,11 @@ define i528 @large_promotion(i528 %A) nounwind {
 ; X86XOP-NEXT:    vpextrd $1, %xmm2, %eax
 ; X86XOP-NEXT:    shrdl $16, %eax, %ecx
 ; X86XOP-NEXT:    movl %ecx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
-; X86XOP-NEXT:    vpextrd $2, %xmm2, %ebp
-; X86XOP-NEXT:    shrdl $16, %ebp, %eax
+; X86XOP-NEXT:    vpextrd $2, %xmm2, %ebx
+; X86XOP-NEXT:    shrdl $16, %ebx, %eax
 ; X86XOP-NEXT:    movl %eax, (%esp) # 4-byte Spill
 ; X86XOP-NEXT:    vpextrd $3, %xmm2, %edi
-; X86XOP-NEXT:    shrdl $16, %edi, %ebp
+; X86XOP-NEXT:    shrdl $16, %edi, %ebx
 ; X86XOP-NEXT:    vextractf128 $1, %ymm1, %xmm1
 ; X86XOP-NEXT:    vpperm %xmm0, %xmm1, %xmm0, %xmm0
 ; X86XOP-NEXT:    vmovd %xmm0, %esi
@@ -2387,14 +2509,14 @@ define i528 @large_promotion(i528 %A) nounwind {
 ; X86XOP-NEXT:    shrdl $16, %edx, %esi
 ; X86XOP-NEXT:    vpextrd $2, %xmm0, %ecx
 ; X86XOP-NEXT:    shrdl $16, %ecx, %edx
-; X86XOP-NEXT:    vpextrd $3, %xmm0, %ebx
-; X86XOP-NEXT:    shrdl $16, %ebx, %ecx
+; X86XOP-NEXT:    vpextrd $3, %xmm0, %ebp
+; X86XOP-NEXT:    shrdl $16, %ebp, %ecx
 ; X86XOP-NEXT:    movl {{[0-9]+}}(%esp), %eax
 ; X86XOP-NEXT:    movl %ecx, 60(%eax)
 ; X86XOP-NEXT:    movl %edx, 56(%eax)
 ; X86XOP-NEXT:    movl %esi, 52(%eax)
 ; X86XOP-NEXT:    movl %edi, 48(%eax)
-; X86XOP-NEXT:    movl %ebp, 44(%eax)
+; X86XOP-NEXT:    movl %ebx, 44(%eax)
 ; X86XOP-NEXT:    movl (%esp), %ecx # 4-byte Reload
 ; X86XOP-NEXT:    movl %ecx, 40(%eax)
 ; X86XOP-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Reload
@@ -2417,8 +2539,8 @@ define i528 @large_promotion(i528 %A) nounwind {
 ; X86XOP-NEXT:    movl %ecx, 4(%eax)
 ; X86XOP-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ecx # 4-byte Reload
 ; X86XOP-NEXT:    movl %ecx, (%eax)
-; X86XOP-NEXT:    shrl $16, %ebx
-; X86XOP-NEXT:    movw %bx, 64(%eax)
+; X86XOP-NEXT:    shrl $16, %ebp
+; X86XOP-NEXT:    movw %bp, 64(%eax)
 ; X86XOP-NEXT:    addl $44, %esp
 ; X86XOP-NEXT:    popl %esi
 ; X86XOP-NEXT:    popl %edi
@@ -2533,31 +2655,261 @@ define i528 @large_promotion(i528 %A) nounwind {
 ; X64GFNI-NEXT:    vpmovsxbw {{.*#+}} xmm3 = [15,16,17,18,15,20,21,22]
 ; X64GFNI-NEXT:    vpermw %zmm0, %zmm3, %zmm3
 ; X64GFNI-NEXT:    vinserti128 $1, %xmm2, %ymm3, %ymm2
-; X64GFNI-NEXT:    vextracti32x4 $2, %zmm0, %xmm3
-; X64GFNI-NEXT:    vpsrldq {{.*#+}} xmm3 = xmm3[6,7,8,9,10,11,12,13,14,15],zero,zero,zero,zero,zero,zero
-; X64GFNI-NEXT:    vextracti32x4 $3, %zmm0, %xmm4
-; X64GFNI-NEXT:    vpsrldq {{.*#+}} xmm5 = xmm4[6,7,8,9,10,11,12,13,14,15],zero,zero,zero,zero,zero,zero
-; X64GFNI-NEXT:    vinsertf128 $1, %xmm5, %ymm3, %ymm3
+; X64GFNI-NEXT:    vextracti64x4 $1, %zmm0, %ymm3
+; X64GFNI-NEXT:    vpsrldq {{.*#+}} ymm3 = ymm3[6,7,8,9,10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,ymm3[22,23,24,25,26,27,28,29,30,31],zero,zero,zero,zero,zero,zero
 ; X64GFNI-NEXT:    vpunpcklqdq {{.*#+}} ymm2 = ymm2[0],ymm3[0],ymm2[2],ymm3[2]
 ; X64GFNI-NEXT:    vpxor %xmm3, %xmm3, %xmm3
-; X64GFNI-NEXT:    vpmovsxbw {{.*#+}} ymm5 = [16,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]
-; X64GFNI-NEXT:    vpermi2w %ymm3, %ymm0, %ymm5
-; X64GFNI-NEXT:    vinserti64x4 $1, %ymm2, %zmm5, %zmm0
-; X64GFNI-NEXT:    vpbroadcastq {{[0-9]+}}(%rsp), %zmm2
-; X64GFNI-NEXT:    vpshufb {{.*#+}} zmm2 = zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zmm2[63,62,61,60,59,58,57,56]
-; X64GFNI-NEXT:    vgf2p8affineqb $0, %zmm1, %zmm2, %zmm1
+; X64GFNI-NEXT:    vpmovsxbw {{.*#+}} ymm4 = [16,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]
+; X64GFNI-NEXT:    vpermi2w %ymm3, %ymm0, %ymm4
+; X64GFNI-NEXT:    vinserti64x4 $1, %ymm2, %zmm4, %zmm2
+; X64GFNI-NEXT:    vpbroadcastq {{[0-9]+}}(%rsp), %zmm3
+; X64GFNI-NEXT:    vpshufb {{.*#+}} zmm3 = zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zmm3[63,62,61,60,59,58,57,56]
+; X64GFNI-NEXT:    vgf2p8affineqb $0, %zmm1, %zmm3, %zmm1
 ; X64GFNI-NEXT:    vextracti32x4 $3, %zmm1, %xmm1
 ; X64GFNI-NEXT:    vpextrq $1, %xmm1, %rcx
 ; X64GFNI-NEXT:    shrq $48, %rcx
 ; X64GFNI-NEXT:    vmovd %ecx, %xmm1
-; X64GFNI-NEXT:    vporq %zmm0, %zmm1, %zmm0
-; X64GFNI-NEXT:    vpextrq $1, %xmm4, %rcx
+; X64GFNI-NEXT:    vporq %zmm2, %zmm1, %zmm1
+; X64GFNI-NEXT:    vextracti32x4 $3, %zmm0, %xmm0
+; X64GFNI-NEXT:    vpextrq $1, %xmm0, %rcx
 ; X64GFNI-NEXT:    shrq $48, %rcx
 ; X64GFNI-NEXT:    movw %cx, 64(%rdi)
-; X64GFNI-NEXT:    vmovdqu64 %zmm0, (%rdi)
+; X64GFNI-NEXT:    vmovdqu64 %zmm1, (%rdi)
 ; X64GFNI-NEXT:    vzeroupper
 ; X64GFNI-NEXT:    retq
+;
+; BMM-LABEL: large_promotion:
+; BMM:       # %bb.0:
+; BMM-NEXT:    movq %rdi, %rax
+; BMM-NEXT:    vmovq %rsi, %xmm0
+; BMM-NEXT:    vmovq %rdx, %xmm1
+; BMM-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm1[0],xmm0[0]
+; BMM-NEXT:    vmovq %rcx, %xmm1
+; BMM-NEXT:    vmovq %r8, %xmm2
+; BMM-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm2[0],xmm1[0]
+; BMM-NEXT:    vinserti128 $1, %xmm0, %ymm1, %ymm0
+; BMM-NEXT:    vpshufd {{.*#+}} xmm1 = mem[2,3,0,1]
+; BMM-NEXT:    vmovq %r9, %xmm2
+; BMM-NEXT:    vmovq {{.*#+}} xmm3 = mem[0],zero
+; BMM-NEXT:    vpunpcklqdq {{.*#+}} xmm2 = xmm3[0],xmm2[0]
+; BMM-NEXT:    vinserti128 $1, %xmm2, %ymm1, %ymm1
+; BMM-NEXT:    vinserti64x4 $1, %ymm0, %zmm1, %zmm0
+; BMM-NEXT:    vpshufb {{.*#+}} zmm0 = zmm0[7,6,5,4,3,2,1,0,15,14,13,12,11,10,9,8,23,22,21,20,19,18,17,16,31,30,29,28,27,26,25,24,39,38,37,36,35,34,33,32,47,46,45,44,43,42,41,40,55,54,53,52,51,50,49,48,63,62,61,60,59,58,57,56]
+; BMM-NEXT:    vbitrevb %zmm0, %zmm0
+; BMM-NEXT:    vpmovsxbw {{.*#+}} xmm1 = [23,24,25,26,23,28,29,30]
+; BMM-NEXT:    vpermw %zmm0, %zmm1, %zmm1
+; BMM-NEXT:    vpmovsxbw {{.*#+}} xmm2 = [15,16,17,18,15,20,21,22]
+; BMM-NEXT:    vpermw %zmm0, %zmm2, %zmm2
+; BMM-NEXT:    vinserti128 $1, %xmm1, %ymm2, %ymm1
+; BMM-NEXT:    vextracti64x4 $1, %zmm0, %ymm2
+; BMM-NEXT:    vpsrldq {{.*#+}} ymm2 = ymm2[6,7,8,9,10,11,12,13,14,15],zero,zero,zero,zero,zero,zero,ymm2[22,23,24,25,26,27,28,29,30,31],zero,zero,zero,zero,zero,zero
+; BMM-NEXT:    vpunpcklqdq {{.*#+}} ymm1 = ymm1[0],ymm2[0],ymm1[2],ymm2[2]
+; BMM-NEXT:    vpxor %xmm2, %xmm2, %xmm2
+; BMM-NEXT:    vpmovsxbw {{.*#+}} ymm3 = [16,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]
+; BMM-NEXT:    vpermi2w %ymm2, %ymm0, %ymm3
+; BMM-NEXT:    vinserti64x4 $1, %ymm1, %zmm3, %zmm1
+; BMM-NEXT:    vpbroadcastq {{[0-9]+}}(%rsp), %zmm2
+; BMM-NEXT:    vpshufb {{.*#+}} zmm2 = zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zero,zmm2[63,62,61,60,59,58,57,56]
+; BMM-NEXT:    vbitrevb %zmm2, %zmm2
+; BMM-NEXT:    vextracti32x4 $3, %zmm2, %xmm2
+; BMM-NEXT:    vpextrq $1, %xmm2, %rcx
+; BMM-NEXT:    shrq $48, %rcx
+; BMM-NEXT:    vmovd %ecx, %xmm2
+; BMM-NEXT:    vporq %zmm1, %zmm2, %zmm1
+; BMM-NEXT:    vextracti32x4 $3, %zmm0, %xmm0
+; BMM-NEXT:    vpextrq $1, %xmm0, %rcx
+; BMM-NEXT:    shrq $48, %rcx
+; BMM-NEXT:    movw %cx, 64(%rdi)
+; BMM-NEXT:    vmovdqu64 %zmm1, (%rdi)
+; BMM-NEXT:    vzeroupper
+; BMM-NEXT:    retq
   %Z = call i528 @llvm.bitreverse.i528(i528 %A)
   ret i528 %Z
 }
 declare i528 @llvm.bitreverse.i528(i528)
+
+define void @PR250985(ptr %in, ptr %out) nounwind {
+; X86-LABEL: PR250985:
+; X86:       # %bb.0:
+; X86-NEXT:    pushl %ebx
+; X86-NEXT:    pushl %esi
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %esi
+; X86-NEXT:    cmpb $0, 14(%esi)
+; X86-NEXT:    setne %cl
+; X86-NEXT:    shlb $2, %cl
+; X86-NEXT:    cmpb $0, 15(%esi)
+; X86-NEXT:    setne %dl
+; X86-NEXT:    shlb $3, %dl
+; X86-NEXT:    orb %cl, %dl
+; X86-NEXT:    cmpb $0, 12(%esi)
+; X86-NEXT:    setne %ch
+; X86-NEXT:    cmpb $0, 13(%esi)
+; X86-NEXT:    setne %cl
+; X86-NEXT:    addb %cl, %cl
+; X86-NEXT:    orb %ch, %cl
+; X86-NEXT:    orb %dl, %cl
+; X86-NEXT:    cmpb $0, 10(%esi)
+; X86-NEXT:    setne %dl
+; X86-NEXT:    shlb $2, %dl
+; X86-NEXT:    cmpb $0, 11(%esi)
+; X86-NEXT:    setne %ch
+; X86-NEXT:    shlb $3, %ch
+; X86-NEXT:    orb %dl, %ch
+; X86-NEXT:    cmpb $0, 8(%esi)
+; X86-NEXT:    setne %dh
+; X86-NEXT:    cmpb $0, 9(%esi)
+; X86-NEXT:    setne %dl
+; X86-NEXT:    addb %dl, %dl
+; X86-NEXT:    orb %dh, %dl
+; X86-NEXT:    orb %ch, %dl
+; X86-NEXT:    cmpb $0, 6(%esi)
+; X86-NEXT:    setne %ch
+; X86-NEXT:    shlb $2, %ch
+; X86-NEXT:    cmpb $0, 7(%esi)
+; X86-NEXT:    setne %bl
+; X86-NEXT:    shlb $3, %bl
+; X86-NEXT:    orb %ch, %bl
+; X86-NEXT:    cmpb $0, 4(%esi)
+; X86-NEXT:    setne %ch
+; X86-NEXT:    cmpb $0, 5(%esi)
+; X86-NEXT:    setne %dh
+; X86-NEXT:    addb %dh, %dh
+; X86-NEXT:    orb %ch, %dh
+; X86-NEXT:    orb %bl, %dh
+; X86-NEXT:    cmpb $0, 2(%esi)
+; X86-NEXT:    setne %ch
+; X86-NEXT:    shlb $2, %ch
+; X86-NEXT:    cmpb $0, 3(%esi)
+; X86-NEXT:    setne %bl
+; X86-NEXT:    shlb $3, %bl
+; X86-NEXT:    orb %ch, %bl
+; X86-NEXT:    cmpb $0, (%esi)
+; X86-NEXT:    setne %bh
+; X86-NEXT:    cmpb $0, 1(%esi)
+; X86-NEXT:    setne %ch
+; X86-NEXT:    addb %ch, %ch
+; X86-NEXT:    orb %bh, %ch
+; X86-NEXT:    orb %bl, %ch
+; X86-NEXT:    rolb $4, %ch
+; X86-NEXT:    orb %dh, %ch
+; X86-NEXT:    movb %ch, %dh
+; X86-NEXT:    andb $51, %dh
+; X86-NEXT:    shlb $2, %dh
+; X86-NEXT:    shrb $2, %ch
+; X86-NEXT:    andb $51, %ch
+; X86-NEXT:    orb %dh, %ch
+; X86-NEXT:    movb %ch, %dh
+; X86-NEXT:    andb $85, %dh
+; X86-NEXT:    addb %dh, %dh
+; X86-NEXT:    shrb %ch
+; X86-NEXT:    andb $85, %ch
+; X86-NEXT:    orb %dh, %ch
+; X86-NEXT:    rolb $4, %dl
+; X86-NEXT:    orb %cl, %dl
+; X86-NEXT:    movb %dl, %cl
+; X86-NEXT:    andb $51, %cl
+; X86-NEXT:    shlb $2, %cl
+; X86-NEXT:    shrb $2, %dl
+; X86-NEXT:    andb $51, %dl
+; X86-NEXT:    orb %cl, %dl
+; X86-NEXT:    movb %dl, %cl
+; X86-NEXT:    andb $85, %cl
+; X86-NEXT:    addb %cl, %cl
+; X86-NEXT:    shrb %dl
+; X86-NEXT:    andb $85, %dl
+; X86-NEXT:    orb %cl, %dl
+; X86-NEXT:    movb %dl, 1(%eax)
+; X86-NEXT:    movb %ch, (%eax)
+; X86-NEXT:    popl %esi
+; X86-NEXT:    popl %ebx
+; X86-NEXT:    retl
+;
+; X64-LABEL: PR250985:
+; X64:       # %bb.0:
+; X64-NEXT:    movdqu (%rdi), %xmm0
+; X64-NEXT:    pxor %xmm1, %xmm1
+; X64-NEXT:    pcmpeqb %xmm0, %xmm1
+; X64-NEXT:    pmovmskb %xmm1, %eax
+; X64-NEXT:    notl %eax
+; X64-NEXT:    movd %eax, %xmm0
+; X64-NEXT:    movdqa %xmm0, %xmm1
+; X64-NEXT:    psrlw $4, %xmm1
+; X64-NEXT:    movdqa {{.*#+}} xmm2 = [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15]
+; X64-NEXT:    pand %xmm2, %xmm1
+; X64-NEXT:    pand %xmm2, %xmm0
+; X64-NEXT:    psllw $4, %xmm0
+; X64-NEXT:    por %xmm1, %xmm0
+; X64-NEXT:    movdqa %xmm0, %xmm1
+; X64-NEXT:    psrlw $2, %xmm1
+; X64-NEXT:    movdqa {{.*#+}} xmm2 = [51,51,51,51,51,51,51,51,51,51,51,51,51,51,51,51]
+; X64-NEXT:    pand %xmm2, %xmm1
+; X64-NEXT:    pand %xmm2, %xmm0
+; X64-NEXT:    psllw $2, %xmm0
+; X64-NEXT:    por %xmm1, %xmm0
+; X64-NEXT:    movdqa %xmm0, %xmm1
+; X64-NEXT:    psrlw $1, %xmm1
+; X64-NEXT:    movdqa {{.*#+}} xmm2 = [85,85,85,85,85,85,85,85,85,85,85,85,85,85,85,85]
+; X64-NEXT:    pand %xmm2, %xmm1
+; X64-NEXT:    pand %xmm2, %xmm0
+; X64-NEXT:    paddb %xmm0, %xmm0
+; X64-NEXT:    por %xmm1, %xmm0
+; X64-NEXT:    movd %xmm0, %eax
+; X64-NEXT:    movw %ax, (%rsi)
+; X64-NEXT:    retq
+;
+; X86XOP-LABEL: PR250985:
+; X86XOP:       # %bb.0:
+; X86XOP-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86XOP-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86XOP-NEXT:    vpxor %xmm0, %xmm0, %xmm0
+; X86XOP-NEXT:    vpcomneqb (%ecx), %xmm0, %xmm0
+; X86XOP-NEXT:    vpmovmskb %xmm0, %ecx
+; X86XOP-NEXT:    vmovd %ecx, %xmm0
+; X86XOP-NEXT:    vpperm {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0, %xmm0
+; X86XOP-NEXT:    vpextrw $0, %xmm0, (%eax)
+; X86XOP-NEXT:    retl
+;
+; X86GFNI-LABEL: PR250985:
+; X86GFNI:       # %bb.0:
+; X86GFNI-NEXT:    pushl %ebp
+; X86GFNI-NEXT:    movl %esp, %ebp
+; X86GFNI-NEXT:    andl $-16, %esp
+; X86GFNI-NEXT:    subl $16, %esp
+; X86GFNI-NEXT:    movl 12(%ebp), %eax
+; X86GFNI-NEXT:    movl 8(%ebp), %ecx
+; X86GFNI-NEXT:    vmovdqu (%ecx), %xmm0
+; X86GFNI-NEXT:    vptestmb %xmm0, %xmm0, %k0
+; X86GFNI-NEXT:    kmovw %k0, (%esp)
+; X86GFNI-NEXT:    vmovdqa (%esp), %xmm0
+; X86GFNI-NEXT:    vgf2p8affineqb $0, {{\.?LCPI[0-9]+_[0-9]+}}{1to2}, %xmm0, %xmm0 # [1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128]
+; X86GFNI-NEXT:    vpextrw $0, %xmm0, (%eax)
+; X86GFNI-NEXT:    movl %ebp, %esp
+; X86GFNI-NEXT:    popl %ebp
+; X86GFNI-NEXT:    retl
+;
+; X64GFNI-LABEL: PR250985:
+; X64GFNI:       # %bb.0:
+; X64GFNI-NEXT:    vmovdqu (%rdi), %xmm0
+; X64GFNI-NEXT:    vptestmb %xmm0, %xmm0, %k0
+; X64GFNI-NEXT:    kmovw %k0, -{{[0-9]+}}(%rsp)
+; X64GFNI-NEXT:    vmovdqa -{{[0-9]+}}(%rsp), %xmm0
+; X64GFNI-NEXT:    vgf2p8affineqb $0, {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to2}, %xmm0, %xmm0 # [1,2,4,8,16,32,64,128,1,2,4,8,16,32,64,128]
+; X64GFNI-NEXT:    vpextrw $0, %xmm0, (%rsi)
+; X64GFNI-NEXT:    retq
+;
+; BMM-LABEL: PR250985:
+; BMM:       # %bb.0:
+; BMM-NEXT:    vmovdqu (%rdi), %xmm0
+; BMM-NEXT:    vptestmb %xmm0, %xmm0, %k0
+; BMM-NEXT:    kmovw %k0, -{{[0-9]+}}(%rsp)
+; BMM-NEXT:    vbitrevb -{{[0-9]+}}(%rsp), %xmm0
+; BMM-NEXT:    vpextrw $0, %xmm0, (%rsi)
+; BMM-NEXT:    retq
+  %v = load <16 x i8>, ptr %in, align 1
+  %cmp = icmp ne <16 x i8> %v, zeroinitializer
+  %bc = bitcast <16 x i1> %cmp to <2 x i8>
+  %rev = tail call <2 x i8> @llvm.bitreverse.v2i8(<2 x i8> %bc)
+  store <2 x i8> %rev, ptr %out, align 1
+  ret void
+}

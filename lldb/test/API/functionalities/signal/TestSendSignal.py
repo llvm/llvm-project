@@ -1,13 +1,12 @@
 """Test that lldb command 'process signal SIGUSR1' to send a signal to the inferior works."""
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
 from lldbsuite.test import lldbutil
 
 
-@skipIfNoSignals
+@requireSignals
 class SendSignalTestCase(TestBase):
     def setUp(self):
         # Call super's setUp().
@@ -16,7 +15,7 @@ class SendSignalTestCase(TestBase):
         self.line = line_number("main.c", "Put breakpoint here")
 
     @expectedFailureNetBSD(bugnumber="llvm.org/pr43959")
-    @skipIfWindows  # Windows does not support signals
+    @requirePOSIX  # Windows does not support signals
     def test_with_run_command(self):
         """Test that lldb command 'process signal SIGUSR1' sends a signal to the inferior process."""
         self.build()
@@ -45,7 +44,7 @@ class SendSignalTestCase(TestBase):
         launch_info.SetListener(process_listener)
         error = lldb.SBError()
         process = target.Launch(launch_info, error)
-        self.assertTrue(process, PROCESS_IS_VALID)
+        self.assertSuccess(error)
 
         self.runCmd("process handle -n False -p True -s True SIGUSR1")
 

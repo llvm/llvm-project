@@ -11,6 +11,8 @@ add_mlir_translation_library(MLIRSPIRVBinaryUtils
   SPIRVBinaryUtils.cpp
 
   LINK_LIBS PUBLIC
+  # SPIRVBinaryUtils.h includes SPIRVEnums.h.
+  "$<COMPILE_ONLY:MLIRSPIRVDialect>"
   MLIRIR
   MLIRSupport
   )
@@ -27,6 +29,10 @@ add_mlir_translation_library(MLIRSPIRVTranslateRegistration
 
 add_mlir_dialect_library(MLIRSPIRVTarget
   Target.cpp
+
+  # Target.cpp includes llvm/IR/Attributes.h.
+  DEPENDS
+  intrinsics_gen
 
   LINK_LIBS PUBLIC
   MLIRIR

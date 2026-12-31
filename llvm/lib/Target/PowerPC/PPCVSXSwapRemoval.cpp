@@ -79,6 +79,7 @@ struct PPCVSXSwapEntry {
   unsigned int SpecialHandling : 3;
   unsigned int WebRejected : 1;
   unsigned int WillRemove : 1;
+  unsigned int HasUnanalyzableDef : 1;
 };
 
 enum SHValues {
@@ -92,9 +93,7 @@ enum SHValues {
   SH_COPYWIDEN
 };
 
-struct PPCVSXSwapRemoval : public MachineFunctionPass {
-
-  static char ID;
+class PPCVSXSwapRemovalImpl {
   const PPCInstrInfo *TII;
   MachineFunction *MF;
   MachineRegisterInfo *MRI;
@@ -110,9 +109,6 @@ struct PPCVSXSwapRemoval : public MachineFunctionPass {
   // Swap entries are represented by their VSEId fields.
   EquivalenceClasses<int> *EC;
 
-  PPCVSXSwapRemoval() : MachineFunctionPass(ID) {}
-
-private:
   // Initialize data structures.
   void initialize(MachineFunction &MFParm);
 
@@ -183,10 +179,7 @@ private:
 
 public:
   // Main entry point for this pass.
-  bool runOnMachineFunction(MachineFunction &MF) override {
-    if (skipFunction(MF.getFunction()))
-      return false;
-
+  bool run(MachineFunction &MF) {
     // If we don't have VSX on the subtarget, don't do anything.
     // Also, on Power 9 the load and store ops preserve element order and so
     // the swaps are not required.
@@ -209,12 +202,30 @@ public:
     return Changed;
   }
 };
+
+class PPCVSXSwapRemovalLegacy : public MachineFunctionPass {
+public:
+  static char ID;
+
+  PPCVSXSwapRemovalLegacy() : MachineFunctionPass(ID) {}
+
+  bool runOnMachineFunction(MachineFunction &MF) override {
+    if (skipFunction(MF.getFunction()))
+      return false;
+    return PPCVSXSwapRemovalImpl().run(MF);
+  }
+
+  void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.setPreservesCFG();
+    MachineFunctionPass::getAnalysisUsage(AU);
+  }
+};
 } // end anonymous namespace
 
 // Initialize data structures for this pass.  In particular, clear the
 // swap vector and allocate the equivalence class mapping before
 // processing each function.
-void PPCVSXSwapRemoval::initialize(MachineFunction &MFParm) {
+void PPCVSXSwapRemovalImpl::initialize(MachineFunction &MFParm) {
   MF = &MFParm;
   MRI = &MF->getRegInfo();
   TII = MF->getSubtarget<PPCSubtarget>().getInstrInfo();
@@ -236,7 +247,7 @@ void PPCVSXSwapRemoval::initialize(MachineFunction &MFParm) {
 // Create an entry in the swap vector for each instruction that mentions
 // a full vector register, recording various characteristics of the
 // instructions there.
-bool PPCVSXSwapRemoval::gatherVectorInstructions() {
+bool PPCVSXSwapRemovalImpl::gatherVectorInstructions() {
   bool RelevantFunction = false;
 
   for (MachineBasicBlock &MBB : *MF) {
@@ -534,8 +545,8 @@ bool PPCVSXSwapRemoval::gatherVectorInstructions() {
 
 // Add an entry to the swap vector and swap map, and make a
 // singleton equivalence class for the entry.
-int PPCVSXSwapRemoval::addSwapEntry(MachineInstr *MI,
-                                  PPCVSXSwapEntry& SwapEntry) {
+int PPCVSXSwapRemovalImpl::addSwapEntry(MachineInstr *MI,
+                                        PPCVSXSwapEntry &SwapEntry) {
   SwapEntry.VSEMI = MI;
   SwapEntry.VSEId = SwapVector.size();
   SwapVector.push_back(SwapEntry);
@@ -553,8 +564,8 @@ int PPCVSXSwapRemoval::addSwapEntry(MachineInstr *MI,
 // physical register is encountered, we stop the search and
 // flag the swap entry indicated by VecIdx (the original
 // XXPERMDI) as mentioning a physical register.
-unsigned PPCVSXSwapRemoval::lookThruCopyLike(unsigned SrcReg,
-                                             unsigned VecIdx) {
+unsigned PPCVSXSwapRemovalImpl::lookThruCopyLike(unsigned SrcReg,
+                                                 unsigned VecIdx) {
   MachineInstr *MI = MRI->getVRegDef(SrcReg);
   if (!MI->isCopyLike())
     return SrcReg;
@@ -579,7 +590,7 @@ unsigned PPCVSXSwapRemoval::lookThruCopyLike(unsigned SrcReg,
 // of a value returned from a call, or definition of a parameter to a
 // call.  Computations with physical register mentions are flagged
 // as such so their containing webs will not be optimized.
-void PPCVSXSwapRemoval::formWebs() {
+void PPCVSXSwapRemovalImpl::formWebs() {
 
   LLVM_DEBUG(dbgs() << "\n*** Forming webs for swap removal ***\n\n");
 
@@ -611,7 +622,12 @@ void PPCVSXSwapRemoval::formWebs() {
       if (!MO.isUse())
         continue;
 
-      MachineInstr* DefMI = MRI->getVRegDef(Reg);
+      MachineInstr *DefMI = MRI->getVRegDef(Reg);
+      if (!DefMI) {
+        SwapVector[EntryIdx].HasUnanalyzableDef = 1;
+        continue;
+      }
+
       assert(SwapMap.contains(DefMI) &&
              "Inconsistency: def of vector reg not found in swap map!");
       int DefIdx = SwapMap[DefMI];
@@ -631,7 +647,7 @@ void PPCVSXSwapRemoval::formWebs() {
 // containing computations from being optimized.  When such conditions are
 // found, mark the representative of the computation's equivalence class
 // as rejected.
-void PPCVSXSwapRemoval::recordUnoptimizableWebs() {
+void PPCVSXSwapRemovalImpl::recordUnoptimizableWebs() {
 
   LLVM_DEBUG(dbgs() << "\n*** Rejecting webs for swap removal ***\n\n");
 
@@ -647,14 +663,14 @@ void PPCVSXSwapRemoval::recordUnoptimizableWebs() {
     // permuted region.
     if (SwapVector[EntryIdx].MentionsPhysVR ||
         SwapVector[EntryIdx].MentionsPartialVR ||
+        SwapVector[EntryIdx].HasUnanalyzableDef ||
         !(SwapVector[EntryIdx].IsSwappable || SwapVector[EntryIdx].IsSwap)) {
 
       SwapVector[Repr].WebRejected = 1;
 
-      LLVM_DEBUG(
-          dbgs() << format("Web %d rejected for physreg, partial reg, or not "
-                           "swap[pable]\n",
-                           Repr));
+      LLVM_DEBUG(dbgs() << format("Web %d rejected for physreg, partial reg, "
+                                  "unanalyzable def, or not swap[pable]\n",
+                                  Repr));
       LLVM_DEBUG(dbgs() << "  in " << EntryIdx << ": ");
       LLVM_DEBUG(SwapVector[EntryIdx].VSEMI->dump());
       LLVM_DEBUG(dbgs() << "\n");
@@ -765,7 +781,7 @@ void PPCVSXSwapRemoval::recordUnoptimizableWebs() {
 // has not been marked rejected, mark each such swap for removal.
 // (Removal is delayed in case optimization has disturbed the pattern,
 // such that multiple loads feed the same swap, etc.)
-void PPCVSXSwapRemoval::markSwapsForRemoval() {
+void PPCVSXSwapRemovalImpl::markSwapsForRemoval() {
 
   LLVM_DEBUG(dbgs() << "\n*** Marking swaps for removal ***\n\n");
 
@@ -816,9 +832,9 @@ void PPCVSXSwapRemoval::markSwapsForRemoval() {
 // FIXME: When inserting a swap, we should check whether SrcReg is
 // defined by another swap:  SrcReg = XXPERMDI Reg, Reg, 2;  If so,
 // then instead we should generate a copy from Reg to DstReg.
-void PPCVSXSwapRemoval::insertSwap(MachineInstr *MI,
-                                   MachineBasicBlock::iterator InsertPoint,
-                                   unsigned DstReg, unsigned SrcReg) {
+void PPCVSXSwapRemovalImpl::insertSwap(MachineInstr *MI,
+                                       MachineBasicBlock::iterator InsertPoint,
+                                       unsigned DstReg, unsigned SrcReg) {
   BuildMI(*MI->getParent(), InsertPoint, MI->getDebugLoc(),
           TII->get(PPC::XXPERMDI), DstReg)
     .addReg(SrcReg)
@@ -831,7 +847,7 @@ void PPCVSXSwapRemoval::insertSwap(MachineInstr *MI,
 // here.
 // FIXME: Additional opportunities will be phased in with subsequent
 // patches.
-void PPCVSXSwapRemoval::handleSpecialSwappables(int EntryIdx) {
+void PPCVSXSwapRemovalImpl::handleSpecialSwappables(int EntryIdx) {
   switch (SwapVector[EntryIdx].SpecialHandling) {
 
   default:
@@ -957,7 +973,7 @@ void PPCVSXSwapRemoval::handleSpecialSwappables(int EntryIdx) {
 
 // Walk the swap vector and replace each entry marked for removal with
 // a copy operation.
-bool PPCVSXSwapRemoval::removeSwaps() {
+bool PPCVSXSwapRemovalImpl::removeSwaps() {
 
   LLVM_DEBUG(dbgs() << "\n*** Removing swaps ***\n\n");
 
@@ -985,7 +1001,7 @@ bool PPCVSXSwapRemoval::removeSwaps() {
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 // For debug purposes, dump the contents of the swap vector.
-LLVM_DUMP_METHOD void PPCVSXSwapRemoval::dumpSwapVector() {
+LLVM_DUMP_METHOD void PPCVSXSwapRemovalImpl::dumpSwapVector() {
 
   for (unsigned EntryIdx = 0; EntryIdx < SwapVector.size(); ++EntryIdx) {
 
@@ -1007,6 +1023,8 @@ LLVM_DUMP_METHOD void PPCVSXSwapRemoval::dumpSwapVector() {
       dbgs() << "physreg ";
     if (SwapVector[EntryIdx].MentionsPartialVR)
       dbgs() << "partialreg ";
+    if (SwapVector[EntryIdx].HasUnanalyzableDef)
+      dbgs() << "unanalyzabledef ";
 
     if (SwapVector[EntryIdx].IsSwappable) {
       dbgs() << "swappable ";
@@ -1056,11 +1074,20 @@ LLVM_DUMP_METHOD void PPCVSXSwapRemoval::dumpSwapVector() {
 }
 #endif
 
-INITIALIZE_PASS_BEGIN(PPCVSXSwapRemoval, DEBUG_TYPE,
-                      "PowerPC VSX Swap Removal", false, false)
-INITIALIZE_PASS_END(PPCVSXSwapRemoval, DEBUG_TYPE,
-                    "PowerPC VSX Swap Removal", false, false)
+INITIALIZE_PASS(PPCVSXSwapRemovalLegacy, DEBUG_TYPE, "PowerPC VSX Swap Removal",
+                false, false)
 
-char PPCVSXSwapRemoval::ID = 0;
-FunctionPass*
-llvm::createPPCVSXSwapRemovalPass() { return new PPCVSXSwapRemoval(); }
+char PPCVSXSwapRemovalLegacy::ID = 0;
+FunctionPass *llvm::createPPCVSXSwapRemovalLegacyPass() {
+  return new PPCVSXSwapRemovalLegacy();
+}
+
+PreservedAnalyses
+PPCVSXSwapRemovalPass::run(MachineFunction &MF,
+                           MachineFunctionAnalysisManager &MFAM) {
+  if (!PPCVSXSwapRemovalImpl().run(MF))
+    return PreservedAnalyses::all();
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
+}

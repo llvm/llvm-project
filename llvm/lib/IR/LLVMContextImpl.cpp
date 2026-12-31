@@ -12,14 +12,13 @@
 
 #include "LLVMContextImpl.h"
 #include "AttributeImpl.h"
+#include "IROptions.h"
 #include "llvm/ADT/StringMapEntry.h"
-#include "llvm/ADT/iterator.h"
 #include "llvm/IR/DiagnosticHandler.h"
 #include "llvm/IR/LLVMRemarkStreamer.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/OptBisect.h"
 #include "llvm/IR/Type.h"
-#include "llvm/IR/Use.h"
 #include "llvm/IR/User.h"
 #include "llvm/Remarks/RemarkStreamer.h"
 #include "llvm/Support/Compiler.h"
@@ -40,7 +39,19 @@ LLVMContextImpl::LLVMContextImpl(LLVMContext &C)
       Int64Ty(C, 64), Int128Ty(C, 128), Byte1Ty(C, 1), Byte8Ty(C, 8),
       Byte16Ty(C, 16), Byte32Ty(C, 32), Byte64Ty(C, 64), Byte128Ty(C, 128) {}
 
+void LLVMContextImpl::getAllMetadataNodes(
+    SmallVectorImpl<MDNode *> &Nodes) const {
+  Nodes.append(DistinctMDNodes.begin(), DistinctMDNodes.end());
+#define HANDLE_MDNODE_LEAF_UNIQUABLE(CLASS)                                    \
+  Nodes.append(CLASS##s.begin(), CLASS##s.end());
+#include "llvm/IR/Metadata.def"
+  Nodes.append(TemporaryMDNodes.begin(), TemporaryMDNodes.end());
+}
+
 LLVMContextImpl::~LLVMContextImpl() {
+  if (LibraryOptions.get<IROptions>().debug_counter_print_all)
+    DebugCounterInstance.print(dbgs());
+
 #ifndef NDEBUG
   // Check that any variable location records that fell off the end of a block
   // when it's terminator was removed were eventually replaced. This assertion
@@ -103,6 +114,8 @@ LLVMContextImpl::~LLVMContextImpl() {
     I->dropAllReferences();
   for (auto *I : VectorConstants)
     I->dropAllReferences();
+  for (auto *I : ConstantPtrAuths)
+    I->dropAllReferences();
   ExprConstants.freeConstants();
   ArrayConstants.freeConstants();
   StructConstants.freeConstants();
@@ -126,6 +139,7 @@ LLVMContextImpl::~LLVMContextImpl() {
   FPConstants.clear();
   FPSplatConstants.clear();
   CDSConstants.clear();
+  TheNoneToken.reset();
 
   // Destroy attribute node lists.
   for (FoldingSetIterator<AttributeSetNode> I = AttrsSetNodes.begin(),
@@ -237,4 +251,17 @@ OptPassGate &LLVMContextImpl::getOptPassGate() const {
 
 void LLVMContextImpl::setOptPassGate(OptPassGate& OPG) {
   this->OPG = &OPG;
+}
+
+void LLVMContextImpl::setLibraryOptions(const cl::LibraryOptionsContext &O) {
+  LibraryOptions.assign(O);
+
+  // Re-initialize debug counters with new configuration.
+  const IROptions &Opts = LibraryOptions.get<IROptions>();
+  DebugCounterInstance = DebugCounters(Opts.debug_counter_print_all,
+                                       Opts.debug_counter_print_queries,
+                                       Opts.debug_counter_break_on_last);
+  for (StringRef CounterSpec : Opts.debug_counter)
+    if (Error E = DebugCounterInstance.addCounter(CounterSpec))
+      reportFatalUsageError(std::move(E));
 }

@@ -2,7 +2,6 @@
 Test process attach/resume.
 """
 
-
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -11,13 +10,13 @@ from lldbsuite.test import lldbutil
 exe_name = "AttachResume"  # Must match Makefile
 
 
-@skipIfTargetDoesNotSupportThreads()
+@requireThreadSupport
 class AttachResumeTestCase(TestBase):
     NO_DEBUG_INFO_TESTCASE = True
 
     @skipIfRemote
     @expectedFailureNetBSD
-    @skipIfWindows  # llvm.org/pr24778, llvm.org/pr21753
+    @skipIfWindowsAndNoLLDBServer  # llvm.org/pr24778, llvm.org/pr21753
     def test_attach_continue_interrupt_detach(self):
         """Test attach/continue/interrupt/detach"""
         self.build()

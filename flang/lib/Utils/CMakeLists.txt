@@ -9,15 +9,11 @@
 add_flang_library(FortranUtils
   OpenMP.cpp
 
-  DEPENDS
-  FIRDialect
-  FIRBuilder
-  HLFIRDialect
-
   LINK_LIBS
   FIRDialect
+  FIRDialectSupport
   FIRBuilder
-  FortranEvaluate
+  FIRSupport
   FortranSupport
   HLFIRDialect
  

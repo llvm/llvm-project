@@ -62,6 +62,11 @@ def ADDI : RRI8_Inst<0x02, (outs AR:$t), (ins AR:$s, imm8:$imm8),
   let r = 0x0C;
 }
 
+// LowerImmediate keeps an imm8_sh8 constant as an immediate when its only user
+// is an ADD, expecting ADDMI to absorb it. Prefer ADDMI over ADDX2/4/8 so that
+// (add (shl x, N), imm8_sh8) does not select ADDXN with the constant as a
+// register operand.
+let AddedComplexity = 10 in
 def ADDMI : RRI8_Inst<0x02, (outs AR:$t), (ins AR:$s, imm8_sh8:$imm_sh8),
                      "addmi\t$t, $s, $imm_sh8",
                      [(set AR:$t, (add AR:$s, imm8_sh8:$imm_sh8))]> {
@@ -84,6 +89,9 @@ def MOVI : RRI8_Inst<0x02, (outs AR:$t), (ins imm12m:$imm),
                     "movi\t$t, $imm",
                     [(set AR:$t, imm12m:$imm)]> {
   bits<12> imm;
+
+  let isReMaterializable = 1;
+  let isAsCheapAsAMove = 1;
 
   let imm8{7-0} = imm{7-0};
   let s{3-0} = imm{11-8};
@@ -508,6 +516,7 @@ def ILL : CALLX_Inst<0x00, 0x00, 0x00, (outs), (ins),
   let n = 0x0;
   let r = 0;
   let s = 0;
+  let isTrap = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -654,6 +663,7 @@ def ILL_N : RRRN_Inst<0x0D, (outs), (ins),
   let r = 0xF;
   let s = 0x0;
   let t = 0x6;
+  let isTrap = 1;
 }
 
 def MOV_N : RRRN_Inst<0x0D, (outs AR:$t), (ins AR:$s),
@@ -665,7 +675,10 @@ def : InstAlias<"mov\t $t, $s", (OR AR:$t, AR:$s, AR:$s)>;
 
 def MOVI_N : RI7_Inst<0xc, 0x0, (outs AR:$s), (ins imm32n_95:$imm7),
                      "movi.n\t$s, $imm7",
-                     [(set AR:$s, imm32n_95:$imm7)]>, Requires<[HasDensity]>;
+                     [(set AR:$s, imm32n_95:$imm7)]>, Requires<[HasDensity]> {
+  let isReMaterializable = 1;
+  let isAsCheapAsAMove = 1;
+}
 
 def : InstAlias<"_movi.n\t$s, $imm7", (MOVI_N AR:$s, imm32n_95:$imm7)>;
 
@@ -1401,7 +1414,7 @@ let Predicates = [HasRegionProtection] in {
 // Debug instructions
 //===----------------------------------------------------------------------===//
 
-let isBarrier = 1, isTerminator = 1 in {
+let isBarrier = 1, isTerminator = 1, isTrap = 1 in {
   def BREAK : RRR_Inst<0x00, 0x00, 0x00, (outs), (ins uimm4:$s, uimm4:$t),
                       "break\t$s, $t", []>, Requires<[HasDebug]> {
     let r = 0x04;
@@ -1419,7 +1432,25 @@ let isBarrier = 1, isTerminator = 1 in {
 
 def : InstAlias<"_break.n\t$imm", (BREAK_N uimm4:$imm)>;
 
-def : Pat<(trap), (BREAK (i32 1), (i32 15))>;
+def : Pat<(trap), (ILL)>;
+def : Pat<(debugtrap), (ILL)>;
+
+let AddedComplexity = 15 in {
+  def : Pat<(trap), (ILL_N)>,
+      Requires<[HasDensity]>;
+  def : Pat<(debugtrap), (ILL_N)>,
+      Requires<[HasDensity]>;
+}
+
+let AddedComplexity = 20 in {
+  def : Pat<(debugtrap), (BREAK (i32 1), (i32 15))>,
+      Requires<[HasDebug]>;
+}
+
+let AddedComplexity = 25 in {
+  def : Pat<(debugtrap), (BREAK_N (i32 1))>,
+      Requires<[HasDensity, HasDebug]>;
+}
 
 // Load instruction
 def LDDR32P : RRR_Inst<0x00, 0x00, 0x00, (outs AR:$s), (ins),
@@ -1539,6 +1570,76 @@ let usesCustomInserter = 1, Predicates = [HasS32C1I] in {
                                    "!atomic_cmp_swap_32_p, $dst, $ptr, $cmp, $swap",
                                    [(set AR:$dst, (atomic_cmp_swap_i32 AR:$ptr, AR:$cmp, AR:$swap))]>;
 }
+
+//===----------------------------------------------------------------------===//
+// Xtensa ESP32S2 Instructions
+//===----------------------------------------------------------------------===//
+let Predicates = [HasESP32S2Ops] in {
+  def WR_MASK_GPIO_OUT : RRR_Inst<0x0, 0x06, 0x0, (outs), (ins AR:$s, AR:$t),
+                                 "wr_mask_gpio_out\t$s, $t", []> {
+    let r = 0x2;
+  }
+
+  def SET_BIT_GPIO_OUT : RRR_Inst<0x0, 0x06, 0x0, (outs), (ins select_256:$imm),
+                                 "set_bit_gpio_out\t$imm", []> {
+    bits<8> imm;
+
+    let r = 0x1;
+    let s = imm{7-4};
+    let t = imm{3-0};
+  }
+
+  def CLR_BIT_GPIO_OUT : RRR_Inst<0x0, 0x06, 0x0, (outs), (ins select_256:$imm),
+                                 "clr_bit_gpio_out\t$imm", []> {
+    bits<8> imm;
+
+    let r = 0x0;
+    let s = imm{7-4};
+    let t = imm{3-0};
+  }
+
+  def GET_GPIO_IN : RRR_Inst<0x0, 0x06, 0x0, (outs AR:$t), (ins),
+                            "get_gpio_in\t$t", []> {
+    let r = 0x3;
+    let s = 0x0;
+  }
+}
+
+//===----------------------------------------------------------------------===//
+// Xtensa ESP32S3 Instructions
+//===----------------------------------------------------------------------===//
+
+let Predicates = [HasESP32S3Ops] in {
+  def EE_WR_MASK_GPIO_OUT : RRR_Inst<0x04, 0x02, 0x07, (outs), (ins AR:$t, AR:$s),
+                                    "ee.wr_mask_gpio_out\t$t, $s", []> {
+    let r = 0x4;
+  }
+
+  def EE_SET_BIT_GPIO_OUT : RRR_Inst<0x04, 0x05, 0x07, (outs), (ins select_256:$imm),
+                                "ee.set_bit_gpio_out\t$imm", []> {
+    bits<8> imm;
+
+    let r = 0x4;
+    let s = imm{7-4};
+    let t = imm{3-0};
+  }
+
+  def EE_CLR_BIT_GPIO_OUT : RRR_Inst<0x04, 0x06, 0x07, (outs), (ins select_256:$imm),
+                                "ee.clr_bit_gpio_out\t$imm", []> {
+    bits<8> imm;
+
+    let r = 0x4;
+    let s = imm{7-4};
+    let t = imm{3-0};
+  }
+
+  def EE_GET_GPIO_IN : RRR_Inst<0x04, 0x05, 0x06, (outs AR:$t), (ins),
+                               "ee.get_gpio_in\t$t", []> {
+    let r = 0x0;
+    let s = 0x8;
+  }
+}
+include "XtensaS3DSPInstrInfo.td"
 
 //===----------------------------------------------------------------------===//
 // DSP Instructions

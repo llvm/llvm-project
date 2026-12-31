@@ -191,7 +191,7 @@ getLocationRegionIfReference(const Expr *E, const ExplodedNode *N,
       return nullptr;
 
     if (FD->getType()->isReferenceType()) {
-      SVal StructSVal = N->getState()->getLValue(VD, N->getLocationContext());
+      SVal StructSVal = N->getState()->getLValue(VD, N->getStackFrame());
       return N->getState()->getLValue(FD, StructSVal).getAsRegion();
     }
     return nullptr;
@@ -202,7 +202,7 @@ getLocationRegionIfReference(const Expr *E, const ExplodedNode *N,
     return nullptr;
   if (LookingForReference && !VD->getType()->isReferenceType())
     return nullptr;
-  return N->getState()->getLValue(VD, N->getLocationContext()).getAsRegion();
+  return N->getState()->getLValue(VD, N->getStackFrame()).getAsRegion();
 }
 
 /// Comparing internal representations of symbolic values (via
@@ -216,25 +216,25 @@ getLocationRegionIfReference(const Expr *E, const ExplodedNode *N,
 static bool hasVisibleUpdate(const ExplodedNode *LeftNode, SVal LeftVal,
                              const ExplodedNode *RightNode, SVal RightVal) {
   if (LeftVal == RightVal)
-    return true;
+    return false;
 
   const auto LLCV = LeftVal.getAs<nonloc::LazyCompoundVal>();
   if (!LLCV)
-    return false;
+    return true;
 
   const auto RLCV = RightVal.getAs<nonloc::LazyCompoundVal>();
   if (!RLCV)
-    return false;
+    return true;
 
-  return LLCV->getRegion() == RLCV->getRegion() &&
-    LLCV->getStore() == LeftNode->getState()->getStore() &&
-    RLCV->getStore() == RightNode->getState()->getStore();
+  return LLCV->getRegion() != RLCV->getRegion() ||
+         LLCV->getStore() != LeftNode->getState()->getStore() ||
+         RLCV->getStore() != RightNode->getState()->getStore();
 }
 
 static std::optional<SVal> getSValForVar(const Expr *CondVarExpr,
                                          const ExplodedNode *N) {
   ProgramStateRef State = N->getState();
-  const LocationContext *LCtx = N->getLocationContext();
+  const StackFrame *SF = N->getStackFrame();
 
   assert(CondVarExpr);
   CondVarExpr = CondVarExpr->IgnoreImpCasts();
@@ -245,11 +245,11 @@ static std::optional<SVal> getSValForVar(const Expr *CondVarExpr,
   // capture variable. We most likely need to duplicate that logic here.
   if (const auto *DRE = dyn_cast<DeclRefExpr>(CondVarExpr))
     if (const auto *VD = dyn_cast<VarDecl>(DRE->getDecl()))
-      return State->getSVal(State->getLValue(VD, LCtx));
+      return State->getSVal(State->getLValue(VD, SF));
 
   if (const auto *ME = dyn_cast<MemberExpr>(CondVarExpr))
     if (const auto *FD = dyn_cast<FieldDecl>(ME->getMemberDecl()))
-      if (auto FieldL = State->getSVal(ME, LCtx).getAs<Loc>())
+      if (auto FieldL = State->getSVal(ME, SF).getAs<Loc>())
         return State->getRawSVal(*FieldL, FD->getType());
 
   return std::nullopt;
@@ -313,10 +313,12 @@ static bool isFunctionMacroExpansion(SourceLocation Loc,
 
 /// \return Whether \c RegionOfInterest was modified at \p N,
 /// where \p ValueAfter is \c RegionOfInterest's value at the end of the
-/// stack frame.
+/// stack frame. \p IsStoreSameAsAfter tells if the store at \p N is the same
+/// as at the end of the stack frame, so the value at \p N is \p ValueAfter.
 static bool wasRegionOfInterestModifiedAt(const SubRegion *RegionOfInterest,
                                           const ExplodedNode *N,
-                                          SVal ValueAfter) {
+                                          SVal ValueAfter,
+                                          bool IsStoreSameAsAfter) {
   ProgramStateRef State = N->getState();
   ProgramStateManager &Mgr = N->getState()->getStateManager();
 
@@ -332,7 +334,8 @@ static bool wasRegionOfInterestModifiedAt(const SubRegion *RegionOfInterest,
         return true;
 
   // SVal after the state is possibly different.
-  SVal ValueAtN = N->getState()->getSVal(RegionOfInterest);
+  SVal ValueAtN = IsStoreSameAsAfter ? ValueAfter
+                                     : N->getState()->getSVal(RegionOfInterest);
   if (!Mgr.getSValBuilder()
            .areEqual(State, ValueAtN, ValueAfter)
            .isConstrainedTrue() &&
@@ -346,14 +349,14 @@ static bool wasRegionOfInterestModifiedAt(const SubRegion *RegionOfInterest,
 // Implementation of BugReporterVisitor.
 //===----------------------------------------------------------------------===//
 
-PathDiagnosticPieceRef BugReporterVisitor::getEndPath(BugReporterContext &,
-                                                      const ExplodedNode *,
-                                                      PathSensitiveBugReport &) {
+PathDiagnosticPieceRef
+BugReporterVisitor::getEndPath(const ExplodedNode *, BugReporterContext &,
+                               PathSensitiveBugReport &) {
   return nullptr;
 }
 
-void BugReporterVisitor::finalizeVisitor(BugReporterContext &,
-                                         const ExplodedNode *,
+void BugReporterVisitor::finalizeVisitor(const ExplodedNode *,
+                                         BugReporterContext &,
                                          PathSensitiveBugReport &) {}
 
 PathDiagnosticPieceRef
@@ -378,11 +381,10 @@ BugReporterVisitor::getDefaultEndPath(const BugReporterContext &BRC,
 //===----------------------------------------------------------------------===//
 
 bool NoStateChangeFuncVisitor::isModifiedInFrame(const ExplodedNode *N) {
-  const LocationContext *Ctx = N->getLocationContext();
-  const StackFrame *SF = Ctx->getStackFrame();
-  if (!FramesModifyingCalculated.count(SF))
+  const StackFrame *SF = N->getStackFrame();
+  if (!FramesModifyingCalculated.contains(SF))
     findModifyingFrames(N);
-  return FramesModifying.count(SF);
+  return FramesModifying.contains(SF);
 }
 
 void NoStateChangeFuncVisitor::markFrameAsModifying(const StackFrame *SF) {
@@ -391,7 +393,7 @@ void NoStateChangeFuncVisitor::markFrameAsModifying(const StackFrame *SF) {
     if (!p.second)
       break; // Frame and all its parents already inserted.
 
-    SF = SF->getParent()->getStackFrame();
+    SF = SF->getParent();
   }
 }
 
@@ -420,8 +422,7 @@ void NoStateChangeFuncVisitor::findModifyingFrames(
 
   assert(CallExitBeginN->getLocationAs<CallExitBegin>());
 
-  const StackFrame *const OriginalSF =
-      CallExitBeginN->getLocationContext()->getStackFrame();
+  const StackFrame *const OriginalSF = CallExitBeginN->getStackFrame();
 
   const ExplodedNode *CurrCallExitBeginN = CallExitBeginN;
   const StackFrame *CurrentSF = OriginalSF;
@@ -451,7 +452,7 @@ void NoStateChangeFuncVisitor::findModifyingFrames(
       //     F.field = 0; // note: 0 assigned to 'F.field'
       //                  // note: returning without writing to 'F.field'
       //   }
-      if (CE->getCalleeContext() == OriginalSF) {
+      if (CE->getCalleeStackFrame() == OriginalSF) {
         markFrameAsModifying(CurrentSF);
         break;
       }
@@ -465,8 +466,7 @@ void NoStateChangeFuncVisitor::findModifyingFrames(
 PathDiagnosticPieceRef NoStateChangeFuncVisitor::VisitNode(
     const ExplodedNode *N, BugReporterContext &BR, PathSensitiveBugReport &R) {
 
-  const LocationContext *Ctx = N->getLocationContext();
-  const StackFrame *SF = Ctx->getStackFrame();
+  const StackFrame *SF = N->getStackFrame();
   ProgramStateRef State = N->getState();
   auto CallExitLoc = N->getLocationAs<CallExitBegin>();
 
@@ -523,14 +523,17 @@ static bool potentiallyWritesIntoIvar(const Decl *Parent,
                                       const ObjCIvarDecl *Ivar) {
   using namespace ast_matchers;
   const char *IvarBind = "Ivar";
-  if (!Parent || !Parent->hasBody())
+  if (!Parent)
+    return false;
+  Stmt *Body = Parent->getBody();
+  if (!Body)
     return false;
   StatementMatcher WriteIntoIvarM = binaryOperator(
       hasOperatorName("="),
       hasLHS(ignoringParenImpCasts(
           objcIvarRefExpr(hasDeclaration(equalsNode(Ivar))).bind(IvarBind))));
   StatementMatcher ParentM = stmt(hasDescendant(WriteIntoIvarM));
-  auto Matches = match(ParentM, *Parent->getBody(), Parent->getASTContext());
+  auto Matches = match(ParentM, *Body, Parent->getASTContext());
   for (BoundNodes &Match : Matches) {
     auto IvarRef = Match.getNodeAs<ObjCIvarRefExpr>(IvarBind);
     if (IvarRef->isFreeIvar())
@@ -646,8 +649,7 @@ static bool isPointerToConst(QualType Ty) {
 PathDiagnosticPieceRef NoStoreFuncVisitor::maybeEmitNoteForParameters(
     PathSensitiveBugReport &R, const CallEvent &Call, const ExplodedNode *N) {
   ArrayRef<ParmVarDecl *> Parameters = Call.parameters();
-  for (unsigned I = 0; I < Call.getNumArgs() && I < Parameters.size(); ++I) {
-    const ParmVarDecl *PVD = Parameters[I];
+  for (auto [I, PVD] : enumerate(Parameters.take_front(Call.getNumArgs()))) {
     SVal V = Call.getArgSVal(I);
     bool ParamIsReferenceType = PVD->getType()->isReferenceType();
     std::string ParamName = PVD->getNameAsString();
@@ -682,9 +684,16 @@ PathDiagnosticPieceRef NoStoreFuncVisitor::maybeEmitNoteForParameters(
 
 bool NoStoreFuncVisitor::wasModifiedBeforeCallExit(
     const ExplodedNode *CurrN, const ExplodedNode *CallExitBeginN) {
-  return ::wasRegionOfInterestModifiedAt(
-      RegionOfInterest, CurrN,
-      CallExitBeginN->getState()->getSVal(RegionOfInterest));
+  // The value of the region only depends on the store, and most nodes of a
+  // stack frame share the store of the call exit, so look it up only once.
+  if (CallExitBeginN != LastCallExitBeginN) {
+    LastCallExitBeginN = CallExitBeginN;
+    ValueAtLastCallExitBegin =
+        CallExitBeginN->getState()->getSVal(RegionOfInterest);
+  }
+  return wasRegionOfInterestModifiedAt(
+      RegionOfInterest, CurrN, ValueAtLastCallExitBegin,
+      CurrN->getState()->getStore() == CallExitBeginN->getState()->getStore());
 }
 
 static llvm::StringLiteral WillBeUsedForACondition =
@@ -740,7 +749,7 @@ bool NoStoreFuncVisitor::prettyPrintRegionName(const RegionVector &FieldChain,
     R = cast<SubRegion>(R)->getSuperRegion();
   }
   std::reverse(RegionSequence.begin(), RegionSequence.end());
-  RegionSequence.append(FieldChain.begin(), FieldChain.end());
+  llvm::append_range(RegionSequence, FieldChain);
 
   StringRef Sep;
   for (const MemRegion *R : RegionSequence) {
@@ -835,7 +844,8 @@ public:
       }
     }
 
-    if (wasRegionOfInterestModifiedAt(RegionOfInterest, N, ValueAtDereference))
+    if (wasRegionOfInterestModifiedAt(RegionOfInterest, N, ValueAtDereference,
+                                      /*IsStoreSameAsAfter=*/false))
       WasModified = true;
 
     return nullptr;
@@ -859,6 +869,8 @@ public:
 
   void Profile(llvm::FoldingSetNodeID &ID) const override {
     ID.AddPointer(getTag());
+    ID.AddPointer(RegionOfInterest);
+    ID.Add(ValueAtDereference);
   }
 
 private:
@@ -867,7 +879,6 @@ private:
   std::optional<SourceLocation> matchAssignment(const ExplodedNode *N) {
     const Stmt *S = N->getStmtForDiagnostics();
     ProgramStateRef State = N->getState();
-    auto *LCtx = N->getLocationContext();
     if (!S)
       return std::nullopt;
 
@@ -875,7 +886,7 @@ private:
       if (const auto *VD = dyn_cast<VarDecl>(DS->getSingleDecl()))
         if (const Expr *RHS = VD->getInit())
           if (RegionOfInterest->isSubRegionOf(
-                  State->getLValue(VD, LCtx).getAsRegion()))
+                  State->getLValue(VD, N->getStackFrame()).getAsRegion()))
             return RHS->getBeginLoc();
     } else if (const auto *BO = dyn_cast<BinaryOperator>(S)) {
       const MemRegion *R = N->getSVal(BO->getLHS()).getAsRegion();
@@ -926,15 +937,17 @@ public:
 
   void Profile(llvm::FoldingSetNodeID &ID) const override {
     ID.AddPointer(ReturnVisitor::getTag());
+    ID.AddPointer(&getParentTracker());
     ID.AddPointer(CalleeSF);
     ID.AddBoolean(EnableNullFPSuppression);
+    ID.AddInteger(static_cast<int>(TKind));
   }
 
   PathDiagnosticPieceRef visitNodeInitial(const ExplodedNode *N,
                                           BugReporterContext &BRC,
                                           PathSensitiveBugReport &BR) {
     // Only print a message at the interesting return statement.
-    if (N->getLocationContext() != CalleeSF)
+    if (N->getStackFrame() != CalleeSF)
       return nullptr;
 
     std::optional<StmtPoint> SP = N->getLocationAs<StmtPoint>();
@@ -1065,7 +1078,7 @@ public:
     if (!CE)
       return nullptr;
 
-    if (CE->getCalleeContext() != CalleeSF)
+    if (CE->getCalleeStackFrame() != CalleeSF)
       return nullptr;
 
     Mode = Satisfied;
@@ -1119,7 +1132,7 @@ public:
     llvm_unreachable("Invalid visit mode!");
   }
 
-  void finalizeVisitor(BugReporterContext &, const ExplodedNode *,
+  void finalizeVisitor(const ExplodedNode *, BugReporterContext &,
                        PathSensitiveBugReport &BR) override {
     if (EnableNullFPSuppression && ShouldInvalidate)
       BR.markInvalid(ReturnVisitor::getTag(), CalleeSF);
@@ -1170,10 +1183,12 @@ public:
 void StoreSiteFinder::Profile(llvm::FoldingSetNodeID &ID) const {
   static int tag = 0;
   ID.AddPointer(&tag);
+  ID.AddPointer(&getParentTracker());
   ID.AddPointer(R);
   ID.Add(V);
   ID.AddInteger(static_cast<int>(Options.Kind));
   ID.AddBoolean(Options.EnableNullFPSuppression);
+  ID.AddPointer(OriginSF);
 }
 
 /// Returns true if \p N represents the DeclStmt declaring and initializing
@@ -1205,8 +1220,7 @@ static bool isInitializationOfVar(const ExplodedNode *N, const VarRegion *VR) {
   }
 
   assert(VR->getDecl()->hasLocalStorage());
-  const LocationContext *LCtx = N->getLocationContext();
-  return FrameSpace->getStackFrame() == LCtx->getStackFrame();
+  return FrameSpace->getStackFrame() == N->getStackFrame();
 }
 
 static bool isObjCPointer(const MemRegion *R) {
@@ -1278,27 +1292,15 @@ static void showBRDiagnostics(llvm::raw_svector_ostream &OS, StoreInfo SI) {
     SI.Origin->printPretty(OS);
 
   } else if (SI.StoreKind == StoreInfo::Initialization) {
-    // We don't need to check here, all these conditions were
-    // checked by StoreSiteFinder, when it figured out that it is
-    // initialization.
-    const auto *DS =
-        cast<DeclStmt>(SI.StoreSite->getLocationAs<PostStmt>()->getStmt());
-
-    if (SI.Value.isUndef()) {
-      if (isa<VarRegion>(SI.Dest)) {
-        const auto *VD = cast<VarDecl>(DS->getSingleDecl());
-
-        if (VD->getInit()) {
-          OS << (HasPrefix ? "initialized" : "Initializing")
-             << " to a garbage value";
-        } else {
-          OS << (HasPrefix ? "declared" : "Declaring")
-             << " without an initial value";
-        }
+    if (const auto *VR = dyn_cast<VarRegion>(SI.Dest)) {
+      const VarDecl *VD = VR->getDecl();
+      if (!VD->getInit() && !VD->hasGlobalStorage()) {
+        OS << (HasPrefix ? "declared" : "Declared")
+           << " without an initial value";
+        return;
       }
-    } else {
-      OS << (HasPrefix ? "initialized" : "Initialized") << " here";
     }
+    OS << (HasPrefix ? "initialized" : "Initialized") << " here";
   }
 }
 
@@ -1419,7 +1421,7 @@ static const Expr *tryExtractInitializerFromList(const InitListExpr *ILE,
 
   // Push each sub-region onto the stack.
   std::stack<const TypedValueRegion *> TVRStack;
-  while (isa<FieldRegion>(TVR) || isa<ElementRegion>(TVR)) {
+  while (isa<FieldRegion, ElementRegion>(TVR)) {
     // We found a region that matches the type of the init list,
     // so we assume this is the outer-most region. This can happen
     // if the initializer list is inside a class. If our assumption
@@ -1511,14 +1513,18 @@ PathDiagnosticPieceRef StoreSiteFinder::VisitNode(const ExplodedNode *Succ,
   // (2) Succ has this binding and is a PostStore node for this region, i.e.
   //     the same binding was re-assigned here.
   if (!StoreSite) {
-    if (Succ->getState()->getSVal(R) != V)
-      return nullptr;
-
-    if (hasVisibleUpdate(Pred, Pred->getState()->getSVal(R), Succ, V)) {
+    // The value of the region only depends on the store. If the store is
+    // unchanged, the value can't have been updated, so only a re-assignment of
+    // the same value could make this node a store site.
+    if (Succ->getState()->getStore() == Pred->getState()->getStore() ||
+        !hasVisibleUpdate(Pred, Pred->getState()->getSVal(R), Succ, V)) {
       std::optional<PostStore> PS = Succ->getLocationAs<PostStore>();
       if (!PS || PS->getLocationValue() != R)
         return nullptr;
     }
+
+    if (Succ->getState()->getSVal(R) != V)
+      return nullptr;
 
     StoreSite = Succ;
 
@@ -1560,7 +1566,7 @@ PathDiagnosticPieceRef StoreSiteFinder::VisitNode(const ExplodedNode *Succ,
 
           std::stack<const SubRegion *> SRStack;
           const SubRegion *SR = cast<SubRegion>(R);
-          while (isa<FieldRegion>(SR) || isa<ElementRegion>(SR)) {
+          while (isa<FieldRegion, ElementRegion>(SR)) {
             SRStack.push(SR);
             SR = cast<SubRegion>(SR->getSuperRegion());
           }
@@ -1568,7 +1574,7 @@ PathDiagnosticPieceRef StoreSiteFinder::VisitNode(const ExplodedNode *Succ,
           // Get the region for the object we copied/moved from.
           const auto *OriginEx = CE->getArg(0);
           const auto OriginVal =
-              State->getSVal(OriginEx, Succ->getLocationContext());
+              State->getSVal(OriginEx, Succ->getStackFrame());
 
           // Pop the stored field regions and apply them to the origin
           // object in the same order we had them on the copy.
@@ -1616,14 +1622,16 @@ PathDiagnosticPieceRef StoreSiteFinder::VisitNode(const ExplodedNode *Succ,
           ProgramStateManager &StateMgr = BRC.getStateManager();
           CallEventManager &CallMgr = StateMgr.getCallEventManager();
 
-          CallEventRef<> Call = CallMgr.getCaller(CE->getCalleeContext(),
-                                                  Succ->getState());
+          CallEventRef<> Call =
+              CallMgr.getCaller(CE->getCalleeStackFrame(), Succ->getState());
           InitE = Call->getArgExpr(Param->getFunctionScopeIndex());
         } else {
           // Handle Objective-C 'self'.
           assert(isa<ImplicitParamDecl>(VR->getDecl()));
-          InitE = cast<ObjCMessageExpr>(CE->getCalleeContext()->getCallSite())
-                      ->getInstanceReceiver()->IgnoreParenCasts();
+          InitE =
+              cast<ObjCMessageExpr>(CE->getCalleeStackFrame()->getCallSite())
+                  ->getInstanceReceiver()
+                  ->IgnoreParenCasts();
         }
         IsParam = true;
       }
@@ -1721,10 +1729,6 @@ PathDiagnosticPieceRef StoreSiteFinder::VisitNode(const ExplodedNode *Succ,
       !OriginSF->isParentOf(StoreSite->getStackFrame()))
     return nullptr;
 
-  // Okay, we've found the binding. Emit an appropriate message.
-  SmallString<256> sbuf;
-  llvm::raw_svector_ostream os(sbuf);
-
   StoreInfo SI = {StoreInfo::Assignment, // default kind
                   StoreSite,
                   InitE,
@@ -1781,7 +1785,7 @@ const char *TrackConstraintBRVisitor::getTag() {
 }
 
 bool TrackConstraintBRVisitor::isZeroCheck() const {
-  return !Assumption && Constraint.getAs<Loc>();
+  return !Assumption && isa<Loc>(Constraint);
 }
 
 bool TrackConstraintBRVisitor::isUnderconstrained(const ExplodedNode *N) const {
@@ -1883,10 +1887,10 @@ SuppressInlineDefensiveChecksVisitor::VisitNode(const ExplodedNode *Succ,
     IsSatisfied = true;
 
     // Check if this is inlined defensive checks.
-    const LocationContext *CurLC = Succ->getLocationContext();
-    const LocationContext *ReportLC = BR.getErrorNode()->getLocationContext();
-    if (CurLC != ReportLC && !CurLC->isParentOf(ReportLC)) {
-      BR.markInvalid("Suppress IDC", CurLC);
+    const StackFrame *CurSF = Succ->getStackFrame();
+    const StackFrame *ReportSF = BR.getErrorNode()->getStackFrame();
+    if (CurSF != ReportSF && !CurSF->isParentOf(ReportSF)) {
+      BR.markInvalid("Suppress IDC", CurSF);
       return nullptr;
     }
 
@@ -1908,7 +1912,7 @@ SuppressInlineDefensiveChecksVisitor::VisitNode(const ExplodedNode *Succ,
       if (!CurStmt->getBeginLoc().isMacroID())
         return nullptr;
 
-      const CFGStmtMap *Map = CurLC->getAnalysisDeclContext()->getCFGStmtMap();
+      const CFGStmtMap *Map = CurSF->getAnalysisDeclContext()->getCFGStmtMap();
       CurTerminatorStmt = Map->getBlock(CurStmt)->getTerminatorStmt();
     } else {
       return nullptr;
@@ -1924,7 +1928,7 @@ SuppressInlineDefensiveChecksVisitor::VisitNode(const ExplodedNode *Succ,
       // Suppress reports unless we are in that same macro.
       if (!BugLoc.isMacroID() ||
           getMacroName(BugLoc, BRC) != getMacroName(TerminatorLoc, BRC)) {
-        BR.markInvalid("Suppress Macro IDC", CurLC);
+        BR.markInvalid("Suppress Macro IDC", CurSF);
       }
       return nullptr;
     }
@@ -1963,6 +1967,8 @@ public:
   void Profile(llvm::FoldingSetNodeID &ID) const override {
     static int x = 0;
     ID.AddPointer(&x);
+    ID.AddPointer(&getParentTracker());
+    ID.AddPointer(Origin);
   }
 
   PathDiagnosticPieceRef VisitNode(const ExplodedNode *N,
@@ -1985,9 +1991,9 @@ constructDebugPieceForTrackedCondition(const Expr *Cond,
       BRC.getSourceManager(), BRC.getASTContext().getLangOpts()));
 
   return std::make_shared<PathDiagnosticEventPiece>(
-      PathDiagnosticLocation::createBegin(
-          Cond, BRC.getSourceManager(), N->getLocationContext()),
-          (Twine() + "Tracking condition '" + ConditionText + "'").str());
+      PathDiagnosticLocation::createBegin(Cond, BRC.getSourceManager(),
+                                          N->getStackFrame()),
+      (Twine() + "Tracking condition '" + ConditionText + "'").str());
 }
 
 static bool isAssertlikeBlock(const CFGBlock *B, ASTContext &Context) {
@@ -2181,7 +2187,7 @@ PathDiagnosticPieceRef StoreHandler::constructNote(StoreInfo SI,
   PathDiagnosticLocation L;
   if (P.getAs<CallEnter>() && SI.SourceOfTheValue)
     L = PathDiagnosticLocation(SI.SourceOfTheValue, BRC.getSourceManager(),
-                               P.getLocationContext());
+                               P.getStackFrame());
 
   if (!L.isValid() || !L.asLocation().isValid())
     L = PathDiagnosticLocation::create(P, BRC.getSourceManager());
@@ -2386,14 +2392,14 @@ class InlinedFunctionCallHandler final : public ExpressionHandler {
     // as a 'StmtPoint' so we have to bypass it.
     const bool BypassCXXNewExprEval = isa<CXXNewExpr>(E);
 
-    // This is moving forward when we enter into another context.
+    // This is moving forward when we enter into another stack frame.
     const StackFrame *CurrentSF = ExprNode->getStackFrame();
 
     do {
       // If that is satisfied we found our statement as an inlined call.
       if (std::optional<CallExitEnd> CEE =
               ExprNode->getLocationAs<CallExitEnd>())
-        if (CEE->getCalleeContext()->getCallSite() == E)
+        if (CEE->getCalleeStackFrame()->getCallSite() == E)
           break;
 
       // Try to move forward to the end of the call-chain.
@@ -2408,7 +2414,7 @@ class InlinedFunctionCallHandler final : public ExpressionHandler {
       //        conservatively evaluated allocator.
       if (!BypassCXXNewExprEval)
         if (std::optional<StmtPoint> SP = ExprNode->getLocationAs<StmtPoint>())
-          // See if we do not enter into another context.
+          // See if we do not enter into another stack frame.
           if (SP->getStmt() == E && CurrentSF == PredSF)
             break;
 
@@ -2426,8 +2432,8 @@ class InlinedFunctionCallHandler final : public ExpressionHandler {
     if (!CEE)
       return {};
 
-    const StackFrame *CalleeContext = CEE->getCalleeContext();
-    if (CalleeContext->getCallSite() != E)
+    const StackFrame *CalleeSF = CEE->getCalleeStackFrame();
+    if (CalleeSF->getCallSite() != E)
       return {};
 
     // Check the return value.
@@ -2448,7 +2454,7 @@ class InlinedFunctionCallHandler final : public ExpressionHandler {
         EnableNullFPSuppression = State->isNull(*RetLoc).isConstrainedTrue();
 
     PathSensitiveBugReport &Report = getParentTracker().getReport();
-    Report.addVisitor<ReturnVisitor>(&getParentTracker(), CalleeContext,
+    Report.addVisitor<ReturnVisitor>(&getParentTracker(), CalleeSF,
                                      EnableNullFPSuppression, Options,
                                      Opts.Kind);
     return {true};
@@ -2469,7 +2475,7 @@ public:
 
     // If the expression is not an "lvalue expression", we can still
     // track the constraints on its contents.
-    SVal V = LVState->getSValAsScalarOrLoc(Inner, LVNode->getLocationContext());
+    SVal V = LVState->getSValAsScalarOrLoc(Inner, LVNode->getStackFrame());
 
     // Is it a symbolic value?
     if (auto L = V.getAs<loc::MemRegionVal>()) {
@@ -2556,14 +2562,14 @@ public:
     }
 
     ProgramStateRef RVState = RVNode->getState();
-    SVal V = RVState->getSValAsScalarOrLoc(E, RVNode->getLocationContext());
+    SVal V = RVState->getSValAsScalarOrLoc(E, RVNode->getStackFrame());
     const auto *BO = dyn_cast<BinaryOperator>(E);
 
     if (!BO || !BO->isMultiplicativeOp() || !V.isZeroConstant())
       return {};
 
-    SVal RHSV = RVState->getSVal(BO->getRHS(), RVNode->getLocationContext());
-    SVal LHSV = RVState->getSVal(BO->getLHS(), RVNode->getLocationContext());
+    SVal RHSV = RVState->getSVal(BO->getRHS(), RVNode->getStackFrame());
+    SVal LHSV = RVState->getSVal(BO->getLHS(), RVNode->getStackFrame());
 
     // Track both LHS and RHS of a multiplication.
     if (BO->getOpcode() == BO_Mul) {
@@ -2708,7 +2714,7 @@ NilReceiverBRVisitor::VisitNode(const ExplodedNode *N, BugReporterContext &BRC,
                                      /*EnableNullFPSuppression*/ false});
   // Issue a message saying that the method was skipped.
   PathDiagnosticLocation L(Receiver, BRC.getSourceManager(),
-                                     N->getLocationContext());
+                           N->getStackFrame());
   return std::make_shared<PathDiagnosticEventPiece>(L, OS.str());
 }
 
@@ -2840,7 +2846,7 @@ ConditionBRVisitor::VisitTrueTest(const Expr *Cond, BugReporterContext &BRC,
                                   const ExplodedNode *N, bool TookTrue) {
   ProgramStateRef CurrentState = N->getState();
   ProgramStateRef PrevState = N->getFirstPred()->getState();
-  const LocationContext *LCtx = N->getLocationContext();
+  const StackFrame *SF = N->getStackFrame();
 
   // If the constraint information is changed between the current and the
   // previous program state we assuming the newly seen constraint information.
@@ -2858,7 +2864,7 @@ ConditionBRVisitor::VisitTrueTest(const Expr *Cond, BugReporterContext &BRC,
   // this is not a "real" assumption.
   bool IsAssuming =
       !BRC.getStateManager().haveEqualConstraints(CurrentState, PrevState) ||
-      CurrentState->getSVal(Cond, LCtx).isUnknownOrUndef();
+      CurrentState->getSVal(Cond, SF).isUnknownOrUndef();
 
   // These will be modified in code below, but we need to preserve the original
   //  values in case we want to throw the generic message.
@@ -2905,7 +2911,7 @@ ConditionBRVisitor::VisitTrueTest(const Expr *Cond, BugReporterContext &BRC,
   if (!IsAssuming)
     return nullptr;
 
-  PathDiagnosticLocation Loc(Cond, BRC.getSourceManager(), LCtx);
+  PathDiagnosticLocation Loc(Cond, BRC.getSourceManager(), SF);
   if (!Loc.isValid() || !Loc.asLocation().isValid())
     return nullptr;
 
@@ -2914,13 +2920,15 @@ ConditionBRVisitor::VisitTrueTest(const Expr *Cond, BugReporterContext &BRC,
 }
 
 bool ConditionBRVisitor::patternMatch(const Expr *Ex, const Expr *ParentEx,
-                                      raw_ostream &Out, BugReporterContext &BRC,
-                                      PathSensitiveBugReport &report,
+                                      const Expr *OtherEx, raw_ostream &Out,
+                                      BugReporterContext &BRC,
+                                      PathSensitiveBugReport &Report,
                                       const ExplodedNode *N,
-                                      std::optional<bool> &prunable,
+                                      std::optional<bool> &Prunable,
                                       bool IsSameFieldName) {
   const Expr *OriginalExpr = Ex;
   Ex = Ex->IgnoreParenCasts();
+  OtherEx = OtherEx->IgnoreParenCasts();
 
   if (isa<GNUNullExpr, ObjCBoolLiteralExpr, CXXBoolLiteralExpr, IntegerLiteral,
           FloatingLiteral>(Ex)) {
@@ -2944,17 +2952,17 @@ bool ConditionBRVisitor::patternMatch(const Expr *Ex, const Expr *ParentEx,
     const bool quotes = isa<VarDecl>(DR->getDecl());
     if (quotes) {
       Out << '\'';
-      const LocationContext *LCtx = N->getLocationContext();
       const ProgramState *state = N->getState().get();
-      if (const MemRegion *R = state->getLValue(cast<VarDecl>(DR->getDecl()),
-                                                LCtx).getAsRegion()) {
-        if (report.isInteresting(R))
-          prunable = false;
+      if (const MemRegion *R =
+              state->getLValue(cast<VarDecl>(DR->getDecl()), N->getStackFrame())
+                  .getAsRegion()) {
+        if (Report.isInteresting(R))
+          Prunable = false;
         else {
           const ProgramState *state = N->getState().get();
           SVal V = state->getSVal(R);
-          if (report.isInteresting(V))
-            prunable = false;
+          if (Report.isInteresting(V))
+            Prunable = false;
         }
       }
     }
@@ -2979,7 +2987,9 @@ bool ConditionBRVisitor::patternMatch(const Expr *Ex, const Expr *ParentEx,
       }
     }
 
-    Out << IL->getValue();
+    bool IsAnySigned = Ex->getType()->isSignedIntegerOrEnumerationType() ||
+                       OtherEx->getType()->isSignedIntegerOrEnumerationType();
+    IL->getValue().print(Out, /*isSigned=*/IsAnySigned);
     return false;
   }
 
@@ -3018,10 +3028,12 @@ PathDiagnosticPieceRef ConditionBRVisitor::VisitTrueTest(
   SmallString<128> LhsString, RhsString;
   {
     llvm::raw_svector_ostream OutLHS(LhsString), OutRHS(RhsString);
-    const bool isVarLHS = patternMatch(BExpr->getLHS(), BExpr, OutLHS, BRC, R,
-                                       N, shouldPrune, IsSameFieldName);
-    const bool isVarRHS = patternMatch(BExpr->getRHS(), BExpr, OutRHS, BRC, R,
-                                       N, shouldPrune, IsSameFieldName);
+    const bool isVarLHS =
+        patternMatch(BExpr->getLHS(), BExpr, BExpr->getRHS(), OutLHS, BRC, R, N,
+                     shouldPrune, IsSameFieldName);
+    const bool isVarRHS =
+        patternMatch(BExpr->getRHS(), BExpr, BExpr->getLHS(), OutRHS, BRC, R, N,
+                     shouldPrune, IsSameFieldName);
 
     shouldInvert = !isVarLHS && isVarRHS;
   }
@@ -3082,7 +3094,7 @@ PathDiagnosticPieceRef ConditionBRVisitor::VisitTrueTest(
   }
 
   Out << (shouldInvert ? LhsString : RhsString);
-  const LocationContext *LCtx = N->getLocationContext();
+  const StackFrame *SF = N->getStackFrame();
   const SourceManager &SM = BRC.getSourceManager();
 
   if (isVarAnInterestingCondition(BExpr->getLHS(), N, &R) ||
@@ -3100,18 +3112,18 @@ PathDiagnosticPieceRef ConditionBRVisitor::VisitTrueTest(
       if (LhsME && LhsME->getMemberLoc().isValid())
         Loc = PathDiagnosticLocation(LhsME->getMemberLoc(), SM);
       else
-        Loc = PathDiagnosticLocation(BExpr->getLHS(), SM, LCtx);
+        Loc = PathDiagnosticLocation(BExpr->getLHS(), SM, SF);
     } else {
       if (RhsME && RhsME->getMemberLoc().isValid())
         Loc = PathDiagnosticLocation(RhsME->getMemberLoc(), SM);
       else
-        Loc = PathDiagnosticLocation(BExpr->getRHS(), SM, LCtx);
+        Loc = PathDiagnosticLocation(BExpr->getRHS(), SM, SF);
     }
 
     return std::make_shared<PathDiagnosticPopUpPiece>(Loc, Message);
   }
 
-  PathDiagnosticLocation Loc(Cond, SM, LCtx);
+  PathDiagnosticLocation Loc(Cond, SM, SF);
   auto event = std::make_shared<PathDiagnosticEventPiece>(Loc, Message);
   if (shouldPrune)
     event->setPrunable(*shouldPrune);
@@ -3131,8 +3143,8 @@ PathDiagnosticPieceRef ConditionBRVisitor::VisitConditionVariable(
   if (!printValue(CondVarExpr, Out, N, TookTrue, /*IsAssuming=*/true))
     return nullptr;
 
-  const LocationContext *LCtx = N->getLocationContext();
-  PathDiagnosticLocation Loc(CondVarExpr, BRC.getSourceManager(), LCtx);
+  PathDiagnosticLocation Loc(CondVarExpr, BRC.getSourceManager(),
+                             N->getStackFrame());
 
   if (isVarAnInterestingCondition(CondVarExpr, N, &report))
     Out << WillBeUsedForACondition;
@@ -3161,18 +3173,18 @@ PathDiagnosticPieceRef ConditionBRVisitor::VisitTrueTest(
   if (!printValue(DRE, Out, N, TookTrue, IsAssuming))
     return nullptr;
 
-  const LocationContext *LCtx = N->getLocationContext();
+  const StackFrame *SF = N->getStackFrame();
 
   if (isVarAnInterestingCondition(DRE, N, &report))
     Out << WillBeUsedForACondition;
 
   // If we know the value create a pop-up note to the 'DRE'.
   if (!IsAssuming) {
-    PathDiagnosticLocation Loc(DRE, BRC.getSourceManager(), LCtx);
+    PathDiagnosticLocation Loc(DRE, BRC.getSourceManager(), SF);
     return std::make_shared<PathDiagnosticPopUpPiece>(Loc, Out.str());
   }
 
-  PathDiagnosticLocation Loc(Cond, BRC.getSourceManager(), LCtx);
+  PathDiagnosticLocation Loc(Cond, BRC.getSourceManager(), SF);
   auto event = std::make_shared<PathDiagnosticEventPiece>(Loc, Out.str());
 
   if (isInterestingExpr(DRE, N, &report))
@@ -3194,14 +3206,14 @@ PathDiagnosticPieceRef ConditionBRVisitor::VisitTrueTest(
   if (!printValue(ME, Out, N, TookTrue, IsAssuming))
     return nullptr;
 
-  const LocationContext *LCtx = N->getLocationContext();
   PathDiagnosticLocation Loc;
 
   // If we know the value create a pop-up note to the member of the MemberExpr.
   if (!IsAssuming && ME->getMemberLoc().isValid())
     Loc = PathDiagnosticLocation(ME->getMemberLoc(), BRC.getSourceManager());
   else
-    Loc = PathDiagnosticLocation(Cond, BRC.getSourceManager(), LCtx);
+    Loc = PathDiagnosticLocation(Cond, BRC.getSourceManager(),
+                                 N->getStackFrame());
 
   if (!Loc.isValid() || !Loc.asLocation().isValid())
     return nullptr;
@@ -3263,93 +3275,6 @@ bool ConditionBRVisitor::isPieceMessageGeneric(
 }
 
 //===----------------------------------------------------------------------===//
-// Implementation of LikelyFalsePositiveSuppressionBRVisitor.
-//===----------------------------------------------------------------------===//
-
-void LikelyFalsePositiveSuppressionBRVisitor::finalizeVisitor(
-    BugReporterContext &BRC, const ExplodedNode *N,
-    PathSensitiveBugReport &BR) {
-  // Here we suppress false positives coming from system headers. This list is
-  // based on known issues.
-  const AnalyzerOptions &Options = BRC.getAnalyzerOptions();
-  const Decl *D = N->getLocationContext()->getDecl();
-
-  if (AnalysisDeclContext::isInStdNamespace(D)) {
-    // Skip reports within the 'std' namespace. Although these can sometimes be
-    // the user's fault, we currently don't report them very well, and
-    // Note that this will not help for any other data structure libraries, like
-    // TR1, Boost, or llvm/ADT.
-    if (Options.ShouldSuppressFromCXXStandardLibrary) {
-      BR.markInvalid(getTag(), nullptr);
-      return;
-    } else {
-      // If the complete 'std' suppression is not enabled, suppress reports
-      // from the 'std' namespace that are known to produce false positives.
-
-      // The analyzer issues a false use-after-free when std::list::pop_front
-      // or std::list::pop_back are called multiple times because we cannot
-      // reason about the internal invariants of the data structure.
-      if (const auto *MD = dyn_cast<CXXMethodDecl>(D)) {
-        const CXXRecordDecl *CD = MD->getParent();
-        if (CD->getName() == "list") {
-          BR.markInvalid(getTag(), nullptr);
-          return;
-        }
-      }
-
-      // The analyzer issues a false positive when the constructor of
-      // std::__independent_bits_engine from algorithms is used.
-      if (const auto *MD = dyn_cast<CXXConstructorDecl>(D)) {
-        const CXXRecordDecl *CD = MD->getParent();
-        if (CD->getName() == "__independent_bits_engine") {
-          BR.markInvalid(getTag(), nullptr);
-          return;
-        }
-      }
-
-      for (const LocationContext *LCtx = N->getLocationContext(); LCtx;
-           LCtx = LCtx->getParent()) {
-        const auto *MD = dyn_cast<CXXMethodDecl>(LCtx->getDecl());
-        if (!MD)
-          continue;
-
-        const CXXRecordDecl *CD = MD->getParent();
-        // The analyzer issues a false positive on
-        //   std::basic_string<uint8_t> v; v.push_back(1);
-        // and
-        //   std::u16string s; s += u'a';
-        // because we cannot reason about the internal invariants of the
-        // data structure.
-        if (CD->getName() == "basic_string") {
-          BR.markInvalid(getTag(), nullptr);
-          return;
-        }
-
-        // The analyzer issues a false positive on
-        //    std::shared_ptr<int> p(new int(1)); p = nullptr;
-        // because it does not reason properly about temporary destructors.
-        if (CD->getName() == "shared_ptr") {
-          BR.markInvalid(getTag(), nullptr);
-          return;
-        }
-      }
-    }
-  }
-
-  // Skip reports within the sys/queue.h macros as we do not have the ability to
-  // reason about data structure shapes.
-  const SourceManager &SM = BRC.getSourceManager();
-  FullSourceLoc Loc = BR.getLocation().asLocation();
-  while (Loc.isMacroID()) {
-    Loc = Loc.getSpellingLoc();
-    if (SM.getFilename(Loc).ends_with("sys/queue.h")) {
-      BR.markInvalid(getTag(), nullptr);
-      return;
-    }
-  }
-}
-
-//===----------------------------------------------------------------------===//
 // Implementation of UndefOrNullArgVisitor.
 //===----------------------------------------------------------------------===//
 
@@ -3366,13 +3291,10 @@ UndefOrNullArgVisitor::VisitNode(const ExplodedNode *N, BugReporterContext &BRC,
 
   // Check if one of the arguments is the region the visitor is tracking.
   CallEventManager &CEMgr = BRC.getStateManager().getCallEventManager();
-  CallEventRef<> Call = CEMgr.getCaller(CEnter->getCalleeContext(), State);
-  unsigned Idx = 0;
-  ArrayRef<ParmVarDecl *> parms = Call->parameters();
+  CallEventRef<> Call = CEMgr.getCaller(CEnter->getCalleeStackFrame(), State);
 
-  for (const auto ParamDecl : parms) {
+  for (auto [Idx, ParamDecl] : llvm::enumerate(Call->parameters())) {
     const MemRegion *ArgReg = Call->getArgSVal(Idx).getAsRegion();
-    ++Idx;
 
     // Are we tracking the argument or its subregion?
     if ( !ArgReg || !R->isSubRegionOf(ArgReg->StripCasts()))
@@ -3392,11 +3314,11 @@ UndefOrNullArgVisitor::VisitNode(const ExplodedNode *N, BugReporterContext &BRC,
     if (T->getPointeeType().isConstQualified())
       continue;
 
-    // Mark the call site (LocationContext) as interesting if the value of the
+    // Mark the call site (StackFrame) as interesting if the value of the
     // argument is undefined or '0'/'NULL'.
     SVal BoundVal = State->getSVal(R);
     if (BoundVal.isUndef() || BoundVal.isZeroConstant()) {
-      BR.markInteresting(CEnter->getCalleeContext());
+      BR.markInteresting(CEnter->getCalleeStackFrame());
       return nullptr;
     }
   }

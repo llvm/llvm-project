@@ -63,9 +63,6 @@ static bool IsBetterCanonical(const GlobalVariable &A,
   if (A.hasLocalLinkage() && !B.hasLocalLinkage())
     return false;
 
-  if (A.hasGlobalUnnamedAddr() != B.hasGlobalUnnamedAddr())
-    return A.hasGlobalUnnamedAddr();
-
   return !A.hasComdat();
 }
 
@@ -85,22 +82,22 @@ static Align getAlign(GlobalVariable *GV) {
 static bool
 isUnmergeableGlobal(GlobalVariable *GV,
                     const SmallPtrSetImpl<const GlobalValue *> &UsedGlobals) {
-  // Only process constants with initializers in the default address space.
+  // Only process unnamed_addr constants with initializers in the default
+  // address space.
   return !GV->isConstant() || !GV->hasDefinitiveInitializer() ||
-         GV->getType()->getAddressSpace() != 0 || GV->hasSection() ||
+         !GV->hasGlobalUnnamedAddr() || GV->getType()->getAddressSpace() != 0 ||
+         GV->hasSection() ||
          // Don't touch thread-local variables.
          GV->isThreadLocal() ||
          // Don't touch values marked with attribute(used).
          UsedGlobals.count(GV);
 }
 
-enum class CanMerge { No, Yes };
-static CanMerge makeMergeable(GlobalVariable *Old, GlobalVariable *New) {
-  if (!Old->hasGlobalUnnamedAddr() && !New->hasGlobalUnnamedAddr())
-    return CanMerge::No;
-  if (Old->hasMetadataOtherThanDebugLoc())
-    return CanMerge::No;
-  assert(!New->hasMetadataOtherThanDebugLoc());
+static bool canMerge(const GlobalVariable *Old, const GlobalVariable *New) {
+  assert(Old->hasGlobalUnnamedAddr() && New->hasGlobalUnnamedAddr());
+  if (Old->hasMetadataOtherThanDebugLocAndGuid())
+    return false;
+  assert(!New->hasMetadataOtherThanDebugLocAndGuid());
 
   // Merging constants with different comdats means one group cannot in general
   // be dropped independently without the other group now having an invalid
@@ -109,11 +106,9 @@ static CanMerge makeMergeable(GlobalVariable *Old, GlobalVariable *New) {
   // when the old constant has a comdat group because it has local linkage and
   // is therefore not the comdat key.
   if (Old->getComdat() != New->getComdat() && New->hasComdat())
-    return CanMerge::No;
+    return false;
 
-  if (!Old->hasGlobalUnnamedAddr())
-    New->setUnnamedAddr(GlobalValue::UnnamedAddr::None);
-  return CanMerge::Yes;
+  return true;
 }
 
 static void replace(Module &M, GlobalVariable *Old, GlobalVariable *New) {
@@ -175,8 +170,8 @@ static bool mergeConstants(Module &M) {
       if (GV.isWeakForLinker())
         continue;
 
-      // Don't touch globals with metadata other then !dbg.
-      if (GV.hasMetadataOtherThanDebugLoc())
+      // Don't touch globals with metadata other than !dbg or !guid.
+      if (GV.hasMetadataOtherThanDebugLocAndGuid())
         continue;
 
       Constant *Init = GV.getInitializer();
@@ -218,7 +213,7 @@ static bool mergeConstants(Module &M) {
       if (Slot == &GV)
         continue;
 
-      if (makeMergeable(&GV, Slot) == CanMerge::No)
+      if (!canMerge(&GV, Slot))
         continue;
 
       // Make all uses of the duplicate constant use the canonical version.
@@ -250,5 +245,10 @@ static bool mergeConstants(Module &M) {
 PreservedAnalyses ConstantMergePass::run(Module &M, ModuleAnalysisManager &) {
   if (!mergeConstants(M))
     return PreservedAnalyses::all();
-  return PreservedAnalyses::none();
+
+  // Only global variables were changed.
+  PreservedAnalyses PA;
+  PA.preserve<FunctionAnalysisManagerModuleProxy>();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
 }
