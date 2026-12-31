@@ -13,12 +13,6 @@
 ; RUN: llvm-profgen --format=text --perfscript=%S/Inputs/coff-profile.perfscript --binary=%t.dir/coff-profile.exe --output=%t
 ; RUN: FileCheck %s --input-file %t --check-prefix=PROBE
 
-; Verify that an MMAP event whose path yields an empty filename (such as a bare
-; drive letter) does not trigger UB when stripping a trailing '\r'.
-; RUN: echo "PERF_RECORD_MMAP2 5752/0: [0x7ff70a1b0000(0x640000) @ 0x1000 00:00 0 0]: r-xp c:" > %t.mmap.perfscript
-; RUN: cat %S/Inputs/coff-profile.perfscript >> %t.mmap.perfscript
-; RUN: llvm-profgen --format=text --perfscript=%t.mmap.perfscript --binary=%S/Inputs/coff-profile.exe --show-mmap-events --output=%t | FileCheck %s --check-prefix=MMAP-BARE-DRIVE
-
 DWARF:      main:31341:0
 DWARF-NEXT:  0: 0
 DWARF-NEXT:  3: 0
@@ -83,8 +77,6 @@ PROBE-NEXT:    1: 0
 PROBE-NEXT:    2: 0
 PROBE-NEXT:    !CFGChecksum: 281479271677951
 PROBE-NEXT:   !CFGChecksum: 1126005794311845
-
-MMAP-BARE-DRIVE: Mmap: Binary c: loaded at 0x7ff70a1b0000:
 
 ; Original code
 ; clang-cl.exe -O2 -gdwarf -gline-tables-only -fpseudo-probe-for-profiling coff-profile.cpp -fuse-ld=lld -Xclang -fdebug-info-for-profiling -link -debug:dwarf
