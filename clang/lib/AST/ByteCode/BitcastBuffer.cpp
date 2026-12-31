@@ -19,7 +19,6 @@ static inline bool bitof(const std::byte *B, Bits BitIndex) {
 
 void BitcastBuffer::pushData(const std::byte *In, Bits BitOffset, Bits BitWidth,
                              Endian TargetEndianness) {
-  // FIXME: Check Endianness?
   if (canFastPath(BitOffset, BitWidth)) {
     Bits DstBit =
         getDataBitIndex(BitOffset, BitWidth, TargetEndianness, Bits::zero());
@@ -48,7 +47,6 @@ void BitcastBuffer::copyBits(Bits BitOffset, Bits BitWidth, Bits FullBitWidth,
 
   DstMemory.reserve(FullBitWidth.roundToBytes());
 
-  // FIXME: Check Endianness?
   if (canFastPath(BitOffset, BitWidth)) {
     Bits BitIndex =
         getDataBitIndex(BitOffset, BitWidth, TargetEndianness, Bits::zero());
