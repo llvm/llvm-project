@@ -8716,6 +8716,19 @@ static SDValue combineInvertedVMSK(SDNode *N, SelectionDAG &DAG,
       DAG.getConstant(Width - 1, DL, GRLenVT), DAG.getConstant(0, DL, GRLenVT));
 }
 
+// Return true if V is a constant splat of a single byte, which can be encoded
+// in the immediate of [X]V{AND/OR/XOR/NOR}I.B whatever the element type is.
+static bool isConstantByteSplat(SDValue V) {
+  auto *BV = dyn_cast<BuildVectorSDNode>(peekThroughBitcasts(V));
+  APInt SplatValue, SplatUndef;
+  unsigned SplatBitSize;
+  bool HasAnyUndefs;
+  return BV &&
+         BV->isConstantSplat(SplatValue, SplatUndef, SplatBitSize, HasAnyUndefs,
+                             /*MinSplatBits=*/8) &&
+         SplatBitSize == 8;
+}
+
 static SDValue performXORCombine(SDNode *N, SelectionDAG &DAG,
                                  TargetLowering::DAGCombinerInfo &DCI,
                                  const LoongArchSubtarget &Subtarget) {
@@ -8727,6 +8740,36 @@ static SDValue performXORCombine(SDNode *N, SelectionDAG &DAG,
 
   SDValue N0 = N->getOperand(0);
   SDValue N1 = N->getOperand(1);
+
+  // NOT(VANDN(x, C)) -> OR(x, NOT(C))
+  if (N0.getOpcode() == LoongArchISD::VANDN && N0.hasOneUse() &&
+      ISD::isBuildVectorAllOnes(N1) && isConstantByteSplat(N0.getOperand(1))) {
+    SDLoc DL(N);
+    EVT VT = N->getValueType(0);
+    return DAG.getNode(ISD::OR, DL, VT, N0.getOperand(0),
+                       DAG.getNOT(DL, N0.getOperand(1), VT));
+  }
+
+  // NOT(XOR(VANDN(x, C), y)) -> XOR(OR(x, NOT(C)), y)
+  // Start from the inner XOR, as the NOT is not revisited when the VANDN is
+  // created. The two NOTs are folded afterwards.
+  if (N->hasOneUse()) {
+    SDNode *User = N->use_begin()->getUser();
+    if (User->getOpcode() == ISD::XOR &&
+        ISD::isBuildVectorAllOnes(User->getOperand(1))) {
+      SDValue VAndN = N0, Other = N1;
+      if (VAndN.getOpcode() != LoongArchISD::VANDN)
+        std::swap(VAndN, Other);
+      if (VAndN.getOpcode() == LoongArchISD::VANDN && VAndN.hasOneUse() &&
+          isConstantByteSplat(VAndN.getOperand(1))) {
+        SDLoc DL(N);
+        EVT VT = N->getValueType(0);
+        SDValue Or = DAG.getNode(ISD::OR, DL, VT, VAndN.getOperand(0),
+                                 DAG.getNOT(DL, VAndN.getOperand(1), VT));
+        return DAG.getNOT(DL, DAG.getNode(ISD::XOR, DL, VT, Or, Other), VT);
+      }
+    }
+  }
 
   // Fold (xor (setcc constant, y, setlt), 1) -> (setcc y, constant + 1, setlt).
   // After SETGE/SETLE/SETUGE/SETULE are expanded into an inverted SETLT, this
@@ -10597,34 +10640,20 @@ static SDValue performVANDNCombine(SDNode *N, SelectionDAG &DAG,
     }
   }
 
+  // VANDN(OR(x, C1), C2) -> VANDN(x, AND(C2, NOT(C1)))
+  if (N0.getOpcode() == ISD::OR && N0.hasOneUse() &&
+      isConstantByteSplat(N0.getOperand(1)) && isConstantByteSplat(N1)) {
+    SDValue NotC1 = DAG.getNOT(DL, N0.getOperand(1), VT);
+    return DAG.getNode(LoongArchISD::VANDN, DL, VT, N0.getOperand(0),
+                       DAG.getNode(ISD::AND, DL, VT, N1, NotC1));
+  }
+
   // Folds for better commutativity:
   if (N1->hasOneUse()) {
     // VANDN(x,NOT(y)) -> AND(NOT(x),NOT(y)) -> NOT(OR(X,Y)).
     if (SDValue Not = isNOT(N1, DAG))
       return DAG.getNOT(
           DL, DAG.getNode(ISD::OR, DL, VT, N0, DAG.getBitcast(VT, Not)), VT);
-
-    // VANDN(x, SplatVector(Imm)) -> AND(NOT(x), NOT(SplatVector(~Imm)))
-    // -> NOT(OR(x, SplatVector(-Imm))
-    // Combination is performed only when VT is v16i8/v32i8, using `vnori.b` to
-    // gain benefits.
-    if (!DCI.isBeforeLegalizeOps() && (VT == MVT::v16i8 || VT == MVT::v32i8) &&
-        N1.getOpcode() == ISD::BUILD_VECTOR) {
-      if (SDValue SplatValue =
-              cast<BuildVectorSDNode>(N1.getNode())->getSplatValue()) {
-        if (!N1->isOnlyUserOf(SplatValue.getNode()))
-          return SDValue();
-
-        if (auto *C = dyn_cast<ConstantSDNode>(SplatValue)) {
-          uint8_t NCVal = static_cast<uint8_t>(~(C->getSExtValue()));
-          SDValue Not =
-              DAG.getSplat(VT, DL, DAG.getTargetConstant(NCVal, DL, MVT::i8));
-          return DAG.getNOT(
-              DL, DAG.getNode(ISD::OR, DL, VT, N0, DAG.getBitcast(VT, Not)),
-              VT);
-        }
-      }
-    }
   }
 
   return SDValue();

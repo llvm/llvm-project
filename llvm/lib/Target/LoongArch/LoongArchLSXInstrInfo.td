@@ -283,6 +283,9 @@ foreach N = [5] in
 def vsplat_i8_uimm8 : ComplexPattern<vAny, 1, "selectVSplatImm<8, 8>",
                                      [build_vector, bitconvert]>;
 
+def vsplat_i8_uimm8_inv : ComplexPattern<vAny, 1, "selectVSplatUimm8Inv",
+                                         [build_vector, bitconvert]>;
+
 def vsplat_uimm_inv_pow2 : ComplexPattern<vAny, 1, "selectVSplatUimmInvPow2",
                                           [build_vector, bitconvert]>;
 
@@ -2463,6 +2466,11 @@ def : Pat<(not (or (v16i8 LSX128:$vj), (v16i8 (SplatPat_uimm8 uimm8:$imm)))),
           (VNORI_B LSX128:$vj, uimm8:$imm)>;
 foreach vt = [v8i16, v4i32, v2i64] in
 def : Pat<(not (or (vt LSX128:$vj), (vt (vsplat_i8_uimm8 grlenimm:$imm)))),
+          (VNORI_B LSX128:$vj, grlenimm:$imm)>;
+// (~vj & imm) -> ~(vj | ~imm)
+foreach vt = [v16i8, v8i16, v4i32, v2i64] in
+def : Pat<(loongarch_vandn (vt LSX128:$vj),
+                           (vt (vsplat_i8_uimm8_inv grlenimm:$imm))),
           (VNORI_B LSX128:$vj, grlenimm:$imm)>;
 
 // VBSLL_V

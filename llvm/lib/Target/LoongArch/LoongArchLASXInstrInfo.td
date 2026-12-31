@@ -2184,6 +2184,11 @@ def : Pat<(not (or (v32i8 LASX256:$xj), (v32i8 (SplatPat_uimm8 uimm8:$imm)))),
 foreach vt = [v16i16, v8i32, v4i64] in
 def : Pat<(not (or (vt LASX256:$xj), (vt (vsplat_i8_uimm8 grlenimm:$imm)))),
           (XVNORI_B LASX256:$xj, grlenimm:$imm)>;
+// (~xj & imm) -> ~(xj | ~imm)
+foreach vt = [v32i8, v16i16, v8i32, v4i64] in
+def : Pat<(loongarch_vandn (vt LASX256:$xj),
+                           (vt (vsplat_i8_uimm8_inv grlenimm:$imm))),
+          (XVNORI_B LASX256:$xj, grlenimm:$imm)>;
 
 // XVBSLL_V
 foreach vt = [v32i8, v16i16, v8i32, v4i64, v8f32,
